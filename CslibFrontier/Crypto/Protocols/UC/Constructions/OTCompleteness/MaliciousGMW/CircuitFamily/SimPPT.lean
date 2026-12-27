@@ -44,8 +44,11 @@ encoded-state bound, constant global `Machine.IsReplyBounded`, uniform strict-PP
   `hC : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode`, matching
   `CircuitFamily.HybridPPT`. Because `maliciousGMWCircuitFamilySim` never emits
   `.inl (some (.output _))`, its global reply-length bound is the constant `3 * n + 14` with **no**
-  `PolynomiallyBounded wOut` hypothesis, and `maliciousGMWCircuitFamilySim_boundedState` requires no
-  uniformity hypothesis at all.
+  `PolynomiallyBounded wOut` hypothesis; `maliciousGMWCircuitFamilySim_boundedState` requires no
+  uniformity hypothesis at all; `polyBounded_maliciousGMWCircuitFamilySim_stateBound` assumes only
+  `PolynomiallyBounded (gmwCircuitFamilyCap n wIn wOut C)` (no computability); and
+  `DenseAuthState.computableInPolyTime_syncHonest` takes `wIn` in binary (`encNat`) rather than
+  unary (`encUnary`).
 * **No `of_finite`, `Decoder.finite`, or `encFinite` on wires, wire tables, states, or circuits.**
   Neither this module nor `CircuitFamily.Simulator` imports `MaliciousGMW.Certificates` or
   `MaliciousGMW.SimStep`. The simulator state uses the computable `denseAuthStateDecoder n` (with
@@ -88,11 +91,6 @@ encoded-state bound, constant global `Machine.IsReplyBounded`, uniform strict-PP
   certificates for the `DenseAuthState` transitions.
 * `Cslib.Crypto.Protocols.UC.computableInPolyTime_gmwFamilyExtractInput`: polynomial-time
   certificate for row-major corrupted-input extraction.
-* `Cslib.Crypto.Protocols.UC.isOraclePPTOn_gmwFamilyPollSubmitted`,
-  `Cslib.Crypto.Protocols.UC.isOraclePPTOn_gmwFamilyFlushCorrupt`,
-  `Cslib.Crypto.Protocols.UC.isOraclePPTOn_gmwFamilyCorruptOpenReply`,
-  `Cslib.Crypto.Protocols.UC.isOraclePPTOn_gmwFamilyDeliverOpenSync`: uniform strict oracle-PPT
-  certificates for the four lowered simulator subprograms.
 * `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilySim_boundedState`,
   `Cslib.Crypto.Protocols.UC.polyBounded_maliciousGMWCircuitFamilySim_stateBound`,
   `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilySimCert_boundedState`: unconditional
@@ -593,16 +591,16 @@ private theorem computable_spec_lookupInBounds (n : ℕ) {γ : Type} {encIn : γ
       ((optionSome (encAuthGMWWireOp n)).comp (snd _ _)) (const none))).of_enc_eq fun a =>
     congrArg _ (by cases (spec a).find? (·.1 == w a) <;> rfl)
 
-/-- Synchronizing honest parties via `DenseAuthState.syncHonest` from unary capacity `M`, unary
-input width `wIn`, `encGMWWireSpec n` specification, `encFinFn n (encList encNat)` per-party opening
-lists, `encFinite (Finset (Fin n))` corruption set, and `encBitString n` submission flags is
-polynomial-time for every `n : ℕ` (including `n = 0`). -/
+/-- Synchronizing honest parties via `DenseAuthState.syncHonest` from unary capacity `M`, binary
+input width `wIn` (`encNat`), `encGMWWireSpec n` specification, `encFinFn n (encList encNat)`
+per-party opening lists, `encFinite (Finset (Fin n))` corruption set, and `encBitString n`
+submission flags is polynomial-time for every `n : ℕ` (including `n = 0`). -/
 @[fun_prop] theorem DenseAuthState.computableInPolyTime_syncHonest (n : ℕ) {γ : Type}
     {encIn : γ ↪ List Bool} {M wIn : γ → ℕ} {spec : γ → List (ℕ × AuthGMWWireOp n)}
     {openWires : γ → Fin n → List ℕ} {Cset : γ → Finset (Fin n)}
     {submitted : γ → Fin n → Bool} {s : γ → DenseAuthState n}
     (hM : ComputableInPolyTime M encIn encUnary)
-    (hwIn : ComputableInPolyTime wIn encIn encUnary)
+    (hwIn : ComputableInPolyTime wIn encIn encNat)
     (hspec : ComputableInPolyTime spec encIn (encGMWWireSpec n))
     (hopen : ComputableInPolyTime openWires encIn (encFinFn n (encList encNat)))
     (hCset : ComputableInPolyTime Cset encIn (encFinite (Finset (Fin n))))
@@ -628,8 +626,8 @@ polynomial-time for every `n : ℕ` (including `n = 0`). -/
         else (s a).inputVal.getD w (fun _ => none) j)
       encIn (encList (encFinFn n encOptBool)) :=
     listTabulate hM (finFn fun j : Fin n => by
-      have hslot := bool_and' ((unary_mul' (const j.val) (hwIn.comp ha)).unary_le' hwU)
-        (hwU.unary_lt' (unary_mul' (const (j.val + 1)) (hwIn.comp ha)))
+      have hslot := bool_and' (binary_le' (binary_mul' (const j.val) (hwIn.comp ha)) hwB)
+        (binary_lt' hwB (binary_mul' (const (j.val + 1)) (hwIn.comp ha)))
       have hold := (finFn_apply encOptBool j).comp
         (listGetDWithInput (encDenseAuthState_inputVal_polyTime n (hs.comp ha)) hwU (fun _ => none))
       exact ((hsyncJ j).ite' (hslot.ite' (const (some false)) (const none)) hold).of_enc_eq fun p =>
@@ -717,35 +715,27 @@ private theorem computable_idealReply_submitted (n : ℕ) [NeZero n] :
         match r with | .inr (.status st) => st.submitted | _ => fun _ => false)
       (sfeFamilyIdealNetPort n).reply (encBitString n) := by
   let dec := Decoder.option ((Decoder.bitString n).pair ((Decoder.bitString n).pair Decoder.bool))
-  have hraw : ComputableInPolyTime (fun r : SFEBackdoorReply n => (sfeBackPort n).reply r)
-      (sfeBackPort n).reply encBits := of_eq fun _ => rfl
+  have hraw : ComputableInPolyTime (sfeBackPort n).reply (sfeBackPort n).reply encBits :=
+    of_eq fun _ => rfl
   have hdec := optionGetDWithInput
     (optionMapWithInput (f := fun _ (t : BitString n × BitString n × Bool) => t.1)
       (dec.computableInPolyTime.comp hraw) (by realize_ppt))
     (const (fun _ : Fin n => false))
-  have hback : ComputableInPolyTime
-      (fun r : SFEBackdoorReply n =>
-        match r with | .status st => st.submitted | .ack => fun _ => false)
-      (sfeBackPort n).reply (encBitString n) :=
-    ((hraw.decide_eq' (const ((sfeBackPort n).reply .ack))).ite'
-      (const fun _ => false) hdec).of_enc_eq fun r => congrArg (encBitString n) (by
-        cases r with
-        | ack => simp
-        | status st =>
-          have hne : (sfeBackPort n).reply (.status st) ≠ (sfeBackPort n).reply .ack :=
-            fun h => by cases (sfeBackPort n).reply.injective h
-          simp only [decide_eq_false hne, Bool.false_eq_true, ↓reduceIte, Function.comp_apply]
-          rw [sfeBackPort_reply_status]
-          have hd := dec.decode_enc (some (st.submitted, st.delivered, st.aborted))
-          change st.submitted = ((dec.decode _).map Prod.fst).getD (fun _ => false)
-          rw [hd]
-          rfl)
-  exact (sumElim (const fun _ => false) hback).of_enc_eq fun r => by
-    rcases r with _ | (_ | _) <;> rfl
+  have hback := (hraw.decide_eq' (const ((sfeBackPort n).reply .ack))).ite'
+    (const fun _ : Fin n => false) hdec
+  refine (sumElim (const fun _ => false) hback).of_enc_eq fun r => congrArg (encBitString n) ?_
+  rcases r with _ | (st | _)
+  · rfl
+  · have hne : (sfeBackPort n).reply (.status st) ≠ (sfeBackPort n).reply .ack :=
+      (sfeBackPort n).reply.injective.ne (by simp)
+    simp only [Sum.elim_inr, decide_eq_false hne, Bool.false_eq_true, ↓reduceIte,
+      Function.comp_apply]
+    rw [sfeBackPort_reply_status]
+    exact (congrArg (fun o => (o.map Prod.fst).getD (fun _ => false))
+      (dec.decode_enc (some (st.submitted, st.delivered, st.aborted)))).symm
+  · simp
 
-/-- Lowered `gmwFamilyPollSubmitted n` is uniform strict oracle-PPT over `sfeFamilyIdealNetPort n`
-for every fixed `n ≥ 1` (`[NeZero n]`) and unary-computable reply-length cap `lim`. -/
-theorem isOraclePPTOn_gmwFamilyPollSubmitted (n : ℕ) [NeZero n] {γ : Type}
+private theorem isOraclePPTOn_gmwFamilyPollSubmitted (n : ℕ) [NeZero n] {γ : Type}
     {encIn : γ ↪ List Bool} {lim : γ → ℕ}
     (hlim : ComputableInPolyTime lim encIn encUnary) :
     IsOraclePPTOn (Operation := Unit) encIn (encBitString n) fun a =>
@@ -753,15 +743,12 @@ theorem isOraclePPTOn_gmwFamilyPollSubmitted (n : ℕ) [NeZero n] {γ : Type}
         (gmwFamilyPollSubmitted n) :=
   let port := sfeFamilyIdealNetPort n
   port.lowerWith_bind
-    (port.isOraclePPTOn_netCall
-      (const (Sum.inr SFEBackdoor.query : GMWCircuitFamilyIdealQ n)) hlim)
+    (port.isOraclePPTOn_netCall (const (Sum.inr SFEBackdoor.query)) hlim)
     ((port.lowerWith_pure (lim := fun z => lim z.1)
       ((computable_idealReply_submitted n).comp (snd encIn port.reply))).of_eq
       fun ⟨_, r⟩ => by rcases r with _ | (_ | _) <;> rfl)
 
-/-- Lowered `gmwFamilyFlushCorrupt` is uniform strict oracle-PPT over `sfeFamilyIdealNetPort n` for
-every fixed `n ≥ 1` (`[NeZero n]`). -/
-theorem isOraclePPTOn_gmwFamilyFlushCorrupt (n : ℕ) [NeZero n] {γ : Type}
+private theorem isOraclePPTOn_gmwFamilyFlushCorrupt (n : ℕ) [NeZero n] {γ : Type}
     {encIn : γ ↪ List Bool} {lim wIn : γ → ℕ} {Cset : γ → Finset (Fin n)}
     {s : γ → DenseAuthState n}
     (hlim : ComputableInPolyTime lim encIn encUnary)
@@ -775,19 +762,15 @@ theorem isOraclePPTOn_gmwFamilyFlushCorrupt (n : ℕ) [NeZero n] {γ : Type}
   refine (WordInterface.net port).isOraclePPTOn_lowerWith_foldlM_const
     (List.finRange n) (const ()) fun c _ => ?_
   have ha := fst encIn encUnit
-  have hmem := computable_finset_mem (hCset.comp ha) (const (encOut := encFinEnum (Fin n)) c)
-  have hext := computableInPolyTime_gmwFamilyExtractInput n (hwIn.comp ha) (hs.comp ha) (const c)
   have hin : ComputableInPolyTime
       (fun p : γ × Unit => SFEInput.input (gmwFamilyExtractInput (wIn p.1) (s p.1) c))
       (encProd encIn encUnit) sfeFamilyInputPort.query :=
-    ((optionSome encBits).comp hext).of_enc_eq fun _ => rfl
-  have hq : ComputableInPolyTime
-      (fun p : γ × Unit =>
-        (Sum.inl (c, SFEInput.input (gmwFamilyExtractInput (wIn p.1) (s p.1) c)) :
-          GMWCircuitFamilyIdealQ n))
-      (encProd encIn encUnit) port.query := by realize_ppt [port]
-  exact port.lowerWith_ite hmem
-    (port.lowerWith_queryPure (hlim.comp ha) hq (const ()))
+    ((optionSome encBits).comp
+      (computableInPolyTime_gmwFamilyExtractInput n (hwIn.comp ha) (hs.comp ha)
+        (const c))).of_enc_eq fun _ => rfl
+  exact port.lowerWith_ite
+    (computable_finset_mem (hCset.comp ha) (const (encOut := encFinEnum (Fin n)) c))
+    (port.lowerWith_queryPure (by realize_ppt) (by realize_ppt [port]) (const ()))
     (port.lowerWith_pure (const ()))
 
 private theorem computable_sfeReply_openBit (n : ℕ) [NeZero n] {γ : Type}
@@ -799,48 +782,26 @@ private theorem computable_sfeReply_openBit (n : ℕ) [NeZero n] {γ : Type}
         | .inl (some (.output y)) => some (AuthGMWOutput.opened (y.getD (idx p.1) false))
         | _ => fall p.1)
       (encProd encIn (sfeFamilyIdealNetPort n).reply) (authGMWPartyPort n).reply := by
-  let eR := (authGMWPartyPort n).reply
-  let eL := (sfeFamilyPartyPort n).reply
-  let mk (a : γ) (y : List Bool) : Option AuthGMWOutput :=
-    if y.getD (idx a) false then some (.opened true) else some (.opened false)
-  have hopt : ComputableInPolyTime
-      (fun p : γ × Option (SFEOutput (List Bool)) => p.2.map (sfeOutputEquiv (List Bool)))
-      (encProd encIn eL) (encSilentOption (encSilentOption encBits)) :=
-    (snd _ _).of_enc_eq fun ⟨_, o⟩ => by rcases o with _ | (_ | _) <;> rfl
-  have hf1 := hfall.comp (fst encIn eL)
-  have hbit := listGetD_binary (encA := encBool) false (bitsToList.comp (snd _ encBits))
-    ((hidx.comp (fst encIn eL)).comp ((fst _ (encSilentOption encBits)).comp (fst _ encBits)))
-  have hopen := hbit.ite'
-    (const (encOut := eR) (some (AuthGMWOutput.opened true)))
-    (const (encOut := eR) (some (AuthGMWOutput.opened false)))
   have hL : ComputableInPolyTime
-      (fun p : γ × Option (SFEOutput (List Bool)) => match p.2 with
-        | some (.output y) => some (AuthGMWOutput.opened (y.getD (idx p.1) false))
-        | _ => fall p.1) (encProd encIn eL) eR :=
-    (optionElimWithInput (body := fun (p : γ × Option (SFEOutput (List Bool))) o =>
-        o.elim (fall p.1) (mk p.1)) hopt hf1
-      (optionElimWithInput (body := fun ((a, _), _) y => mk a y)
-        (snd _ (encSilentOption encBits)) (hf1.comp (fst _ _)) hopen)).of_enc_eq fun ⟨_, o⟩ =>
-      congrArg _ (by
-        rcases o with _ | (y | _) <;> try rfl
-        dsimp only [Option.map_some, sfeOutputEquiv, Equiv.coe_fn_mk, Option.elim_some, mk]
-        cases y.getD _ false <;> rfl)
-  exact (sumElimSnd (ed := eR)
-    (left := fun a o => match o with
-      | some (.output y) => some (AuthGMWOutput.opened (y.getD (idx a) false))
-      | _ => fall a)
-    (right := fun a (_ : SFEBackdoorReply n) => fall a)
-    hL (by realize_ppt [eR])).of_enc_eq fun ⟨_, r⟩ => by
+      (fun o : Option (SFEOutput (List Bool)) => o.map (sfeOutputEquiv (List Bool)))
+      (sfeFamilyPartyPort n).reply (encSilentOption (encSilentOption encBits)) :=
+    of_eq fun o => by rcases o with _ | (_ | _) <;> rfl
+  have hout := (sumElim (optionGetDWithInput hL (const none))
+    (const (encIn := (sfeBackPort n).reply) none)).comp (snd encIn (sfeFamilyIdealNetPort n).reply)
+  have hbit := listGetD_binary (encA := encBool) false (bitsToList.comp (snd _ encBits))
+    (hidx.comp ((fst encIn (sfeFamilyIdealNetPort n).reply).comp (fst _ encBits)))
+  exact (optionElimWithInput (fallback := fun p : γ × GMWCircuitFamilyIdealR n => fall p.1)
+    (body := fun (p : γ × GMWCircuitFamilyIdealR n) (y : List Bool) =>
+      some (AuthGMWOutput.opened (y.getD (idx p.1) false)))
+    hout (by realize_ppt)
+    (computable_optBool_map_opened n ((optionSome encBool).comp hbit))).of_enc_eq fun ⟨_, r⟩ => by
     rcases r with (_ | (_ | _)) | _ <;> rfl
 
-/-- Lowered `gmwFamilyCorruptOpenReply` is uniform strict oracle-PPT over `sfeFamilyIdealNetPort n`
-for every fixed `n ≥ 1` (`[NeZero n]`), using binary-indexed wire/output lookups and `binary_mod'`.
--/
-theorem isOraclePPTOn_gmwFamilyCorruptOpenReply (n : ℕ) [NeZero n] {γ : Type}
+private theorem isOraclePPTOn_gmwFamilyCorruptOpenReply (n : ℕ) [NeZero n] {γ : Type}
     {encIn : γ ↪ List Bool} {lim wIn : γ → ℕ} {code : γ → CircuitCode}
     {s : γ → DenseAuthState n} {i : γ → Fin n} {w : γ → ℕ}
     (hlim : ComputableInPolyTime lim encIn encUnary)
-    (hwIn : ComputableInPolyTime wIn encIn encUnary)
+    (hwIn : ComputableInPolyTime wIn encIn encNat)
     (hcode : ComputableInPolyTime code encIn Boolean.encCode)
     (hs : ComputableInPolyTime s encIn (encDenseAuthState n))
     (hi : ComputableInPolyTime i encIn (encFinEnum (Fin n)))
@@ -849,32 +810,26 @@ theorem isOraclePPTOn_gmwFamilyCorruptOpenReply (n : ℕ) [NeZero n] {γ : Type}
       ProbOracleComp.lowerWith (WordInterface.net (sfeFamilyIdealNetPort n)) (lim a)
         (gmwFamilyCorruptOpenReply (wIn a) (code a) (s a) (i a) (w a)) := by
   let port := sfeFamilyIdealNetPort n
-  have hMB := unary_to_binary.comp (computableInPolyTime_gmwCodeCap n hwIn hcode)
-  have hbaseB := unary_to_binary.comp (computableInPolyTime_gmwCodeOutBase n hwIn hcode)
+  have h2nw := binary_mul' (const 2) (binary_mul' (const n) hwIn)
+  have hbaseB := binary_add' (binary_add' h2nw (const 2))
+    (binary_mul' (const 3) (unary_to_binary.comp (length_list' hcode.fst')))
+  have hMB := binary_add' hbaseB (unary_to_binary.comp (length_list' hcode.snd'))
   have hwOutB := unary_to_binary.comp ((unary_div_const n).comp (length_list' hcode.snd'))
-  have hzbB : ComputableInPolyTime (fun a => gmwZeroBarrier n (wIn a)) encIn encNat := by
-    dsimp only [gmwZeroBarrier]
-    realize_ppt
   have hfall := computable_optBool_map_opened n (computable_dense_wireAt hs hw)
-  have hj := binary_mod' (binary_sub' hw hbaseB) hwOutB
-  have hq : ComputableInPolyTime
-      (fun a => (Sum.inl (i a, SFEInput.query) : GMWCircuitFamilyIdealQ n)) encIn port.query := by
-    realize_ppt [port]
-  have hpost := computable_sfeReply_openBit n hj hfall
+  have hpost := computable_sfeReply_openBit n (binary_mod' (binary_sub' hw hbaseB) hwOutB) hfall
   exact port.lowerWith_cond (bool_and' (binary_lt' hw hMB) (computable_dense_openedBit hs hw hi))
-    (port.lowerWith_ite (hw.decide_eq' hzbB)
+    (port.lowerWith_ite (hw.decide_eq' (binary_add' h2nw (const 1)))
       (port.lowerWith_pure (const (some (AuthGMWOutput.opened false))))
       (port.lowerWith_ite (binary_le' hbaseB hw)
-        (port.lowerWith_bind (port.isOraclePPTOn_netCall hq hlim)
+        (port.lowerWith_bind
+          (port.isOraclePPTOn_netCall (by realize_ppt [port]) hlim)
           ((port.lowerWith_pure (lim := fun z => lim z.1) hpost).of_eq
             fun ⟨_, r⟩ => by rcases r with (_ | (_ | _)) | _ <;> rfl))
         (port.lowerWith_pure hfall)))
     (port.lowerWith_cond (encDenseAuthState_aborted_polyTime n hs)
       (port.lowerWith_pure (const (some AuthGMWOutput.aborted))) (port.lowerWith_pure (const none)))
 
-/-- Lowered `gmwFamilyDeliverOpenSync` is uniform strict oracle-PPT over `sfeFamilyIdealNetPort n`
-for every fixed `n ≥ 1` (`[NeZero n]`). -/
-theorem isOraclePPTOn_gmwFamilyDeliverOpenSync (n : ℕ) [NeZero n] {γ : Type}
+private theorem isOraclePPTOn_gmwFamilyDeliverOpenSync (n : ℕ) [NeZero n] {γ : Type}
     {encIn : γ ↪ List Bool} {lim wIn : γ → ℕ} {code : γ → CircuitCode}
     {Cset : γ → Finset (Fin n)} {s₁ s₂ : γ → DenseAuthState n} {w : γ → ℕ} {r : γ → Fin n}
     (hlim : ComputableInPolyTime lim encIn encUnary)
@@ -889,10 +844,7 @@ theorem isOraclePPTOn_gmwFamilyDeliverOpenSync (n : ℕ) [NeZero n] {γ : Type}
       ProbOracleComp.lowerWith (WordInterface.net (sfeFamilyIdealNetPort n)) (lim a)
         (gmwFamilyDeliverOpenSync (wIn a) (code a) (Cset a) (s₁ a) (s₂ a) (w a) (r a)) := by
   let port := sfeFamilyIdealNetPort n
-  have hflip := bool_and' (computable_dense_openedBit hs₂ hw hr)
-    (bool_not.comp (computable_dense_openedBit hs₁ hw hr))
-  have hall := allWithInput
-    (test := fun a u => (s₂ a).opened.getD u (fun _ => false) (r a))
+  have hall := allWithInput (test := fun a u => (s₂ a).opened.getD u (fun _ => false) (r a))
     (computableInPolyTime_gmwCodePartyOpenWires n hwIn hcode hr)
     (computable_dense_openedBit (hs₂.comp (fst encIn encNat)) (snd encIn encNat)
       (hr.comp (fst encIn encNat)))
@@ -900,16 +852,15 @@ theorem isOraclePPTOn_gmwFamilyDeliverOpenSync (n : ℕ) [NeZero n] {γ : Type}
       encIn (sfeBackPort n).query :=
     ((optionSome _).comp ((optionSome (encFinEnum (Fin n))).comp hr)).of_enc_eq fun a =>
       sfeBackPort_query_apply n (.deliver (r a))
-  have hdelQ : ComputableInPolyTime
-      (fun a => (Sum.inr (SFEBackdoor.deliver (r a)) : GMWCircuitFamilyIdealQ n))
-      encIn port.query := by realize_ppt [port]
-  have hdel := port.lowerWith_cond (ec := encUnit)
-    (bool_or' (computable_finset_mem hCset hr) hall)
-    (port.lowerWith_queryPure hlim hdelQ (const (encOut := encUnit) ()))
+  have hdel := port.lowerWith_cond (ec := encUnit) (bool_or' (computable_finset_mem hCset hr) hall)
+    (port.lowerWith_queryPure (q := fun a => Sum.inr (.deliver (r a))) hlim
+      (by realize_ppt [port]) (const (encOut := encUnit) ()))
     (port.lowerWith_pure (const (encOut := encUnit) ()))
   simp only [gmwFamilyDeliverOpenSync, Array.getD_eq_getD_getElem?, List.getElem?_toArray,
     ← List.getD_eq_getElem?_getD]
-  exact port.lowerWith_cond hflip
+  exact port.lowerWith_cond
+    (bool_and' (computable_dense_openedBit hs₂ hw hr)
+      (bool_not.comp (computable_dense_openedBit hs₁ hw hr)))
     (port.lowerWith_bind (isOraclePPTOn_gmwFamilyFlushCorrupt n hlim hwIn hCset hs₁)
       (hdel.preprocess (fst encIn encUnit)))
     (port.lowerWith_pure (const ()))
@@ -932,7 +883,7 @@ private theorem computable_sim_sync (n : ℕ) {wIn wOut : ℕ → ℕ}
   have hw := hwIn.comp hκ
   have hc := hC.comp hκ
   exact DenseAuthState.computableInPolyTime_syncHonest n
-    (computableInPolyTime_gmwCodeCap n hw hc) hw
+    (computableInPolyTime_gmwCodeCap n hw hc) (by realize_ppt)
     (computableInPolyTime_gmwCodeWireSpec n hw hc)
     (finFn fun r => computableInPolyTime_gmwCodePartyOpenWires n hw hc (const r))
     (encSimCtx_corrupted_polyTime n hctx) hsub (encSimCtx_state_polyTime n hctx)
@@ -957,27 +908,30 @@ private theorem isOraclePPTOn_sim_pollSync (n : ℕ) [NeZero n] {wIn wOut : ℕ 
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
     (hwIn : ComputableInPolyTime wIn encUnary encUnary)
     (hC : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode)
-    {γ : Type} {encIn : γ ↪ List Bool} {ctx : γ → SimCtx n}
-    (hctx : ComputableInPolyTime ctx encIn (encSimCtx n))
-    {k : γ → DenseAuthState n →
+    {Q : Type} {eQ : Q ↪ List Bool}
+    {k : SimCtx n × Q →
       ProbOracleComp (netSpec (GMWCircuitFamilyIdealQ n) (GMWCircuitFamilyIdealR n))
         (GMWCircuitFamilyRealR n × DenseAuthState n)}
-    (hk : IsOraclePPTOn (Operation := Unit) (encProd encIn (encDenseAuthState n)) (encSimOut n)
-      fun (a, s₁) =>
-        ProbOracleComp.lowerWith (WordInterface.net (sfeFamilyIdealNetPort n))
-          (ctx a).replyBound (k a s₁)) :
-    IsOraclePPTOn (Operation := Unit) encIn (encSimOut n) fun a =>
-      ProbOracleComp.lowerWith (WordInterface.net (sfeFamilyIdealNetPort n)) (ctx a).replyBound (do
+    (hk : IsOraclePPTOn (Operation := Unit) (encProd (encSimCtx n) eQ) (encSimOut n)
+      fun p => ProbOracleComp.lowerWith (WordInterface.net (sfeFamilyIdealNetPort n))
+        p.1.replyBound (k p)) :
+    IsOraclePPTOn (Operation := Unit) (encProd (encSimCtx n) eQ) (encSimOut n) fun p =>
+      ProbOracleComp.lowerWith (WordInterface.net (sfeFamilyIdealNetPort n)) p.1.replyBound (do
         let sub ← gmwFamilyPollSubmitted n
-        k a ((ctx a).state.syncHonest
-          (gmwCodeCap n (wIn (ctx a).secParam) (C (ctx a).secParam).code) (wIn (ctx a).secParam)
-          (gmwCodeWireSpec n (wIn (ctx a).secParam) (C (ctx a).secParam).code)
-          (gmwCodePartyOpenWires n (wIn (ctx a).secParam) (C (ctx a).secParam).code)
-          (ctx a).corrupted sub)) :=
-  let hp := fst encIn (encBitString n)
+        let s₁ := p.1.state.syncHonest
+          (gmwCodeCap n (wIn p.1.secParam) (C p.1.secParam).code) (wIn p.1.secParam)
+          (gmwCodeWireSpec n (wIn p.1.secParam) (C p.1.secParam).code)
+          (gmwCodePartyOpenWires n (wIn p.1.secParam) (C p.1.secParam).code)
+          p.1.corrupted sub
+        k ({ p.1 with state := s₁ }, p.2)) :=
+  let hp := fst (encProd (encSimCtx n) eQ) (encBitString n)
+  let hctx := hp.fst'
+  let hctx' := encSimCtx_mk_polyTime n (encSimCtx_secParam_polyTime n hctx)
+    (encSimCtx_replyBound_polyTime n hctx) (encSimCtx_corrupted_polyTime n hctx)
+    (computable_sim_sync n C hwIn hC hctx (snd _ _))
   (sfeFamilyIdealNetPort n).lowerWith_bind
     (isOraclePPTOn_gmwFamilyPollSubmitted n (by realize_ppt))
-    (hk.preprocess (hp.prod (computable_sim_sync n C hwIn hC (hctx.comp hp) (snd _ _))))
+    (hk.preprocess (hctx'.prod hp.snd'))
 
 private theorem computable_sim_capBin (n : ℕ) {wIn wOut : ℕ → ℕ}
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
@@ -1000,40 +954,36 @@ private theorem computable_authGMWInput_queryOpen? (n : ℕ) [NeZero n] :
     dsimp only [Function.comp_apply]
     cases x <;> rfl
 
-private theorem computable_authGMWBackQ_kind (n : ℕ) [NeZero n] :
+private theorem computable_authGMWBackQ_deliverOpen? (n : ℕ) [NeZero n] :
     ComputableInPolyTime
-      (fun q : AuthGMWBackQ n => match q with
-        | .abort => none | .deliverOpen w r => some (some (w, r)) | _ => some none)
-      (authGMWBackPort n).query
-      (encSilentOption (encSilentOption (encProd encNat (encFinEnum (Fin n))))) :=
-  let eWR := encProd encNat (encFinEnum (Fin n))
-  ((authGMWBackQ_elim_poly n (eg := encUnit) (ed := encSilentOption (encSilentOption eWR))
-    (fun _ _ => some none) (fun _ _ => some none) (fun _ _ => some none)
-    (fun _ wr => some (some wr)) (fun _ _ => none)
-    (const (some none)) (const (some none)) (const (some none))
-    (by realize_ppt [eWR]) (const none)).comp
+      (fun q : AuthGMWBackQ n => match q with | .deliverOpen w r => some (w, r) | _ => none)
+      (authGMWBackPort n).query (encSilentOption (encProd encNat (encFinEnum (Fin n)))) :=
+  ((authGMWBackQ_elim_poly n (eg := encUnit)
+    (ed := encSilentOption (encProd encNat (encFinEnum (Fin n))))
+    (fun _ _ => none) (fun _ _ => none) (fun _ _ => none) (fun _ wr => some wr) (fun _ _ => none)
+    (const none) (const none) (const none) (by realize_ppt) (const none)).comp
     ((const ()).prod id')).of_enc_eq fun q => by
     dsimp only [Function.comp_apply]
     cases q <;> rfl
 
 private def simPartyCont (n : ℕ) {wIn wOut : ℕ → ℕ}
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
-    (p : SimCtx n × (Fin n × AuthGMWInput n)) (s₁ : DenseAuthState n) :
+    (p : SimCtx n × (Fin n × AuthGMWInput n)) :
     ProbOracleComp (netSpec (GMWCircuitFamilyIdealQ n) (GMWCircuitFamilyIdealR n))
       (GMWCircuitFamilyRealR n × DenseAuthState n) :=
   let wI := wIn p.1.secParam
   let code := (C p.1.secParam).code
   match p.2.2 with
   | .queryOpen w => do
-    let rep ← gmwFamilyCorruptOpenReply wI code s₁ p.2.1 w
-    return (.inr (.inr (.inl rep)), s₁)
+    let rep ← gmwFamilyCorruptOpenReply wI code p.1.state p.2.1 w
+    return (.inr (.inr (.inl rep)), p.1.state)
   | _ =>
-    let (rep, s₂) := s₁.stepInput (gmwCodeCap n wI code) p.2.1 p.2.2
+    let (rep, s₂) := p.1.state.stepInput (gmwCodeCap n wI code) p.2.1 p.2.2
     return (.inr (.inr (.inl rep)), s₂)
 
 private def simBackCont (n : ℕ) {wIn wOut : ℕ → ℕ}
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
-    (p : SimCtx n × AuthGMWBackQ n) (s₁ : DenseAuthState n) :
+    (p : SimCtx n × AuthGMWBackQ n) :
     ProbOracleComp (netSpec (GMWCircuitFamilyIdealQ n) (GMWCircuitFamilyIdealR n))
       (GMWCircuitFamilyRealR n × DenseAuthState n) :=
   let wI := wIn p.1.secParam
@@ -1044,15 +994,15 @@ private def simBackCont (n : ℕ) {wIn wOut : ℕ → ℕ}
     if p.1.corrupted.Nonempty then do
       let _ ← queryNet (NetQ := GMWCircuitFamilyIdealQ n)
         (NetR := GMWCircuitFamilyIdealR n) (.inr .abort)
-      return (.inr (.inr (.inr .ack)), { s₁ with aborted := true })
+      return (.inr (.inr (.inr .ack)), { p.1.state with aborted := true })
     else
-      return (.inr (.inr (.inr .ack)), s₁)
+      return (.inr (.inr (.inr .ack)), p.1.state)
   | .deliverOpen w r =>
-    let s₂ := (s₁.stepBackdoor M (.deliverOpen w r)).2
-    gmwFamilyDeliverOpenSync wI code p.1.corrupted s₁ s₂ w r >>= fun _ =>
+    let s₂ := (p.1.state.stepBackdoor M (.deliverOpen w r)).2
+    gmwFamilyDeliverOpenSync wI code p.1.corrupted p.1.state s₂ w r >>= fun _ =>
       pure (.inr (.inr (.inr .ack)), s₂)
   | _ =>
-    let (rep, s₂) := s₁.stepBackdoor M p.2
+    let (rep, s₂) := p.1.state.stepBackdoor M p.2
     return (.inr (.inr (.inr rep)), s₂)
 
 private theorem isOraclePPTOn_sim_party (n : ℕ) [NeZero n] {wIn wOut : ℕ → ℕ}
@@ -1073,65 +1023,35 @@ private theorem isOraclePPTOn_sim_party (n : ℕ) [NeZero n] {wIn wOut : ℕ →
             let sub ← gmwFamilyPollSubmitted n
             let s₁ := ctx.state.syncHonest M wI (gmwCodeWireSpec n wI code)
               (gmwCodePartyOpenWires n wI code) ctx.corrupted sub
-            simPartyCont n C (ctx, (i, x)) s₁
+            simPartyCont n C ({ ctx with state := s₁ }, (i, x))
           else
             pure (.inr (.inr (.inl none)), ctx.state)) := by
   let port := sfeFamilyIdealNetPort n
-  let eIn := encProd (encSimCtx n) (authGMWPartyPort n).query
   have hctx := fst (encSimCtx n) (authGMWPartyPort n).query
   have hi := (snd (encSimCtx n) (authGMWPartyPort n).query).fst'
   have hx := (snd (encSimCtx n) (authGMWPartyPort n).query).snd'
+  have hs := encSimCtx_state_polyTime n hctx
   have hCs := encSimCtx_corrupted_polyTime n hctx
-  have hs₀ := encSimCtx_state_polyTime n hctx
-  have hMB := computable_sim_capBin n C hwIn hC hctx
-  have hstep₀ := DenseAuthState.computableInPolyTime_stepInput n hMB hi hx hs₀
-  refine port.lowerWith_ite (by realize_ppt)
-    (port.lowerWith_pure (computable_wrapPartyOut n hstep₀.fst' hstep₀.snd'))
+  have hst := DenseAuthState.computableInPolyTime_stepInput n
+    (computable_sim_capBin n C hwIn hC hctx) hi hx hs
+  have hstep := port.lowerWith_pure (lim := fun p => p.1.replyBound)
+    (computable_wrapPartyOut n hst.fst' hst.snd')
+  refine port.lowerWith_ite (by realize_ppt) hstep
     (port.lowerWith_ite (computable_finset_mem hCs hi)
-      (isOraclePPTOn_sim_pollSync n C hwIn hC hctx (k := simPartyCont n C) ?_)
-      (port.lowerWith_pure (computable_wrapPartyOut n (const none) hs₀)))
-  have hp := fst eIn (encDenseAuthState n)
-  have hs₁ := snd eIn (encDenseAuthState n)
-  have hstep₁ := DenseAuthState.computableInPolyTime_stepInput n
-    (hMB.comp hp) (hi.comp hp) (hx.comp hp) hs₁
-  refine ((WordInterface.net port).isOraclePPTOn_lowerWith_optionCases encNat
-    (lim := fun ((ctx, _), _) => ctx.replyBound)
-    (hs := fun ((ctx, i, _), s₁) w => simPartyCont n C (ctx, i, .queryOpen w) s₁)
-    ((computable_authGMWInput_queryOpen? n).comp (hx.comp hp)) ?_
-    (port.lowerWith_pure (lim := fun ((ctx, _), _) => ctx.replyBound)
-      (computable_wrapPartyOut n hstep₁.fst' hstep₁.snd'))).of_eq
-    fun ⟨⟨_, _, x⟩, _⟩ => by cases x <;> rfl
-  dsimp only [simPartyCont]
-  have hpw := fst (encProd eIn (encDenseAuthState n)) encNat
-  have hκw := encSimCtx_secParam_polyTime n (hctx.comp (hp.comp hpw))
-  exact port.lowerWith_bind
-    (isOraclePPTOn_gmwFamilyCorruptOpenReply n
-      (encSimCtx_replyBound_polyTime n (hctx.comp (hp.comp hpw)))
-      (hwIn.comp hκw) (hC.comp hκw) (hs₁.comp hpw) ((hi.comp hp).comp hpw) (snd _ encNat))
-    (port.lowerWith_pure (computable_wrapPartyOut n (snd _ _) ((hs₁.comp hpw).comp (fst _ _))))
-
-private theorem isOraclePPTOn_sim_back_deliver (n : ℕ) [NeZero n] {wIn wOut : ℕ → ℕ}
-    (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
-    (hwIn : ComputableInPolyTime wIn encUnary encUnary)
-    (hC : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode)
-    {γ : Type} {encIn : γ ↪ List Bool}
-    {ctx : γ → SimCtx n} {s₁ : γ → DenseAuthState n} {w : γ → ℕ} {r : γ → Fin n}
-    (hctx : ComputableInPolyTime ctx encIn (encSimCtx n))
-    (hs₁ : ComputableInPolyTime s₁ encIn (encDenseAuthState n))
-    (hw : ComputableInPolyTime w encIn encNat)
-    (hr : ComputableInPolyTime r encIn (encFinEnum (Fin n))) :
-    IsOraclePPTOn (Operation := Unit) encIn (encSimOut n) fun a =>
-      ProbOracleComp.lowerWith (WordInterface.net (sfeFamilyIdealNetPort n)) (ctx a).replyBound
-        (simBackCont n C (ctx a, .deliverOpen (w a) (r a)) (s₁ a)) := by
-  dsimp only [simBackCont]
-  have hs₂ := (DenseAuthState.computableInPolyTime_stepBackdoor n
-    (computable_sim_capBin n C hwIn hC hctx)
-    (computable_authGMWBackQ_deliverOpen hw hr) hs₁).snd'
-  exact (sfeFamilyIdealNetPort n).lowerWith_bind
-    (isOraclePPTOn_gmwFamilyDeliverOpenSync n (by realize_ppt)
-      (by realize_ppt) (by realize_ppt) (by realize_ppt) hs₁ hs₂ hw hr)
-    ((sfeFamilyIdealNetPort n).lowerWith_pure
-      (computable_wrapBackOut n (const AuthGMWBackR.ack) (by realize_ppt)))
+      (isOraclePPTOn_sim_pollSync n C hwIn hC (k := simPartyCont n C) ?_)
+      (port.lowerWith_pure (computable_wrapPartyOut n (const none) hs)))
+  have hpw := fst (encProd (encSimCtx n) (authGMWPartyPort n).query) encNat
+  have hκw := encSimCtx_secParam_polyTime n (hctx.comp hpw)
+  exact ((WordInterface.net port).isOraclePPTOn_lowerWith_optionCases encNat
+    (hs := fun (ctx, i, _) w => simPartyCont n C (ctx, i, .queryOpen w))
+    ((computable_authGMWInput_queryOpen? n).comp hx)
+    (port.lowerWith_bind
+      (isOraclePPTOn_gmwFamilyCorruptOpenReply n
+        (encSimCtx_replyBound_polyTime n (hctx.comp hpw))
+        (unary_to_binary.comp (hwIn.comp hκw)) (hC.comp hκw) (hs.comp hpw)
+        (hi.comp hpw) (snd _ encNat))
+      (port.lowerWith_pure (computable_wrapPartyOut n (snd _ _) ((hs.comp hpw).comp (fst _ _)))))
+    hstep).of_eq fun ⟨_, _, x⟩ => by cases x <;> rfl
 
 private theorem isOraclePPTOn_sim_backdoor (n : ℕ) [NeZero n] {wIn wOut : ℕ → ℕ}
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
@@ -1151,58 +1071,39 @@ private theorem isOraclePPTOn_sim_backdoor (n : ℕ) [NeZero n] {wIn wOut : ℕ 
             let sub ← gmwFamilyPollSubmitted n
             let s₁ := ctx.state.syncHonest M wI (gmwCodeWireSpec n wI code)
               (gmwCodePartyOpenWires n wI code) ctx.corrupted sub
-            simBackCont n C (ctx, bq) s₁) := by
+            simBackCont n C ({ ctx with state := s₁ }, bq)) := by
   let port := sfeFamilyIdealNetPort n
-  let eIn := encProd (encSimCtx n) (authGMWBackPort n).query
   let eWR := encProd encNat (encFinEnum (Fin n))
   have hctx := fst (encSimCtx n) (authGMWBackPort n).query
   have hbq := snd (encSimCtx n) (authGMWBackPort n).query
+  have hs := encSimCtx_state_polyTime n hctx
   have hCs := encSimCtx_corrupted_polyTime n hctx
+  have hlim := encSimCtx_replyBound_polyTime n hctx
   have hMB := computable_sim_capBin n C hwIn hC hctx
-  have hstep₀ := DenseAuthState.computableInPolyTime_stepBackdoor n hMB hbq
-    (encSimCtx_state_polyTime n hctx)
-  refine port.lowerWith_ite (by realize_ppt)
-    (port.lowerWith_pure (computable_wrapBackOut n hstep₀.fst' hstep₀.snd'))
-    (isOraclePPTOn_sim_pollSync n C hwIn hC hctx (k := simBackCont n C) ?_)
-  have hp := fst eIn (encDenseAuthState n)
-  have hs₁ := snd eIn (encDenseAuthState n)
-  have hab := port.lowerWith_ite (computable_finset_nonempty (hCs.comp hp))
-    (port.lowerWith_queryPure (encSimCtx_replyBound_polyTime n (hctx.comp hp)) (const (.inr .abort))
-      (computable_wrapBackOut n (const .ack) (computable_dense_withAborted hs₁)))
-    (port.lowerWith_pure (computable_wrapBackOut n (const .ack) hs₁))
-  have hstep₁ := DenseAuthState.computableInPolyTime_stepBackdoor n (hMB.comp hp) (hbq.comp hp) hs₁
-  refine ((WordInterface.net port).isOraclePPTOn_lowerWith_optionCases (encSilentOption eWR)
-    (lim := fun ((ctx, _), _) => ctx.replyBound)
-    (hs := fun ((ctx, bq), s₁) o => o.elim
-      (let (rep, s₂) := s₁.stepBackdoor
-        (gmwCodeCap n (wIn ctx.secParam) (C ctx.secParam).code) bq
-       pure (.inr (.inr (.inr rep)), s₂))
-      (fun (w, r) => simBackCont n C (ctx, .deliverOpen w r) s₁))
-    ((computable_authGMWBackQ_kind n).comp (hbq.comp hp)) ?_ hab).of_eq
-    fun ⟨⟨_, bq⟩, _⟩ => by cases bq <;> rfl
-  exact (WordInterface.net port).isOraclePPTOn_lowerWith_optionCases eWR
-    (snd _ (encSilentOption eWR))
-    (isOraclePPTOn_sim_back_deliver n C hwIn hC
-      (by realize_ppt [eIn, eWR]) (by realize_ppt [eIn, eWR])
-      (by realize_ppt [eIn, eWR]) (by realize_ppt [eIn, eWR]))
-    (port.lowerWith_pure (computable_wrapBackOut n
-      (hstep₁.fst'.comp (fst _ _)) (hstep₁.snd'.comp (fst _ _))))
-
-private theorem computable_simCtx_normalize (n : ℕ) {wIn wOut : ℕ → ℕ}
-    (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
-    (hwIn : ComputableInPolyTime wIn encUnary encUnary)
-    (hC : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode) :
-    ComputableInPolyTime
-      (fun ctx : SimCtx n =>
-        { ctx with state :=
-            ctx.state.normalizeCap (gmwCodeCap n (wIn ctx.secParam) (C ctx.secParam).code) })
-      (encSimCtx n) (encSimCtx n) :=
-  let hκ := encSimCtx_secParam_polyTime n .id'
-  encSimCtx_mk_polyTime n hκ (encSimCtx_replyBound_polyTime n .id')
-    (encSimCtx_corrupted_polyTime n .id')
-    (DenseAuthState.computableInPolyTime_normalizeCap n
-      (computableInPolyTime_gmwCodeCap n (hwIn.comp hκ) (hC.comp hκ))
-      (encSimCtx_state_polyTime n .id'))
+  have hst := DenseAuthState.computableInPolyTime_stepBackdoor n hMB hbq hs
+  have hstep := port.lowerWith_pure (lim := fun p => p.1.replyBound)
+    (computable_wrapBackOut n hst.fst' hst.snd')
+  refine port.lowerWith_ite (by realize_ppt) hstep
+    (isOraclePPTOn_sim_pollSync n C hwIn hC (k := simBackCont n C) ?_)
+  have hab := port.lowerWith_ite (computable_finset_nonempty hCs)
+    (port.lowerWith_queryPure hlim (const (.inr .abort))
+      (computable_wrapBackOut n (const AuthGMWBackR.ack) (computable_dense_withAborted hs)))
+    (port.lowerWith_pure (computable_wrapBackOut n (const AuthGMWBackR.ack) hs))
+  have hpd := fst (encProd (encSimCtx n) (authGMWBackPort n).query) eWR
+  have hwr := snd (encProd (encSimCtx n) (authGMWBackPort n).query) eWR
+  have hκd := encSimCtx_secParam_polyTime n (hctx.comp hpd)
+  have hs₂ := (DenseAuthState.computableInPolyTime_stepBackdoor n (hMB.comp hpd)
+    (computable_authGMWBackQ_deliverOpen hwr.fst' hwr.snd') (hs.comp hpd)).snd'
+  exact (port.lowerWith_ite (hbq.decide_eq' (const AuthGMWBackQ.abort)) hab
+    ((WordInterface.net port).isOraclePPTOn_lowerWith_optionCases eWR
+      (hs := fun (ctx, _) (w, r) => simBackCont n C (ctx, .deliverOpen w r))
+      ((computable_authGMWBackQ_deliverOpen? n).comp hbq)
+      (port.lowerWith_bind
+        (isOraclePPTOn_gmwFamilyDeliverOpenSync n (hlim.comp hpd) (hwIn.comp hκd) (hC.comp hκd)
+          (hCs.comp hpd) (hs.comp hpd) hs₂ hwr.fst' hwr.snd')
+        (port.lowerWith_pure (computable_wrapBackOut n (const AuthGMWBackR.ack)
+          (hs₂.comp (fst _ _)))))
+      hstep)).of_eq fun ⟨_, bq⟩ => by cases bq <;> rfl
 
 private theorem isOraclePPTOn_simCert_handle (n : ℕ) [NeZero n] {wIn wOut : ℕ → ℕ}
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
@@ -1217,34 +1118,28 @@ private theorem isOraclePPTOn_simCert_handle (n : ℕ) [NeZero n] {wIn wOut : �
           (fun _ _ => WordCodec.ofDecoder (denseAuthStateDecoder n)) p req sw) := by
   let port := sfeFamilyIdealNetPort n
   let real := gmwCircuitFamilyRealNetPort n
-  let eH := encHandlerCall (encPPTParam n) (encFinite Unit) encBits
-  have hdisp : IsOraclePPTOn (Operation := Unit) (encProd (encSimCtx n) real.query) (encSimOut n)
-      fun (ctx, q) =>
-        ProbOracleComp.lowerWith (WordInterface.net port) ctx.replyBound
-          ((maliciousGMWCircuitFamilySimHandle n wIn wOut C ctx.secParam ctx.corrupted q).run
-            ctx.state) := by
-    have hprep := computable_simCtx_normalize n C hwIn hC
-    refine IsOraclePPTOn.of_sum_snd ?_
-      (IsOraclePPTOn.of_sum_snd ?_ (IsOraclePPTOn.of_sum_snd ?_ ?_))
-    · exact port.lowerWith_pure ((const (Sum.inl none)).prod
-        (encSimCtx_state_polyTime n (hprep.comp (fst _ _))))
-    · exact port.lowerWith_pure ((const (Sum.inr (Sum.inl ()))).prod
-        (encSimCtx_state_polyTime n (hprep.comp (fst _ _))))
-    · exact (isOraclePPTOn_sim_party n C hwIn hC).preprocess
-        ((hprep.comp (fst _ _)).prod (snd _ _))
-    · exact (isOraclePPTOn_sim_backdoor n C hwIn hC).preprocess
-        ((hprep.comp (fst _ _)).prod (snd _ _))
+  have hnoop {Q : Type} (eQ : Q ↪ List Bool) (r : GMWCircuitFamilyRealR n) :=
+    port.lowerWith_pure (lim := fun p : SimCtx n × Q => p.1.replyBound)
+      ((const (encOut := real.reply) r).prod (encSimCtx_state_polyTime n (fst (encSimCtx n) eQ)))
+  have hdisp := IsOraclePPTOn.sumElimSnd (hnoop (sfeFamilyPartyPort n).query (.inl none))
+    (IsOraclePPTOn.sumElimSnd (hnoop encUnit (.inr (.inl ())))
+      (IsOraclePPTOn.sumElimSnd
+        (isOraclePPTOn_sim_party n C hwIn hC) (isOraclePPTOn_sim_backdoor n C hwIn hC)))
   have hqd := real.queryDecoder.computableInPolyTime
   have hsd := (denseAuthStateDecoder n).computableInPolyTime
   have hin : ComputableInPolyTime (fun x : PPTParam n × (Unit × List Bool) × List Bool =>
       (({ secParam := x.1.secParam, replyBound := x.1.replyBound, corrupted := x.1.corrupted,
-          state := (denseAuthStateDecoder n).decode x.2.2 } : SimCtx n),
-       real.queryDecoder.decode x.2.1.2)) eH (encProd (encSimCtx n) real.query) := by
-    realize_ppt [eH]
+          state := ((denseAuthStateDecoder n).decode x.2.2).normalizeCap
+            (gmwCodeCap n (wIn x.1.secParam) (C x.1.secParam).code) } : SimCtx n),
+       real.queryDecoder.decode x.2.1.2))
+      (encHandlerCall (encPPTParam n) (encFinite Unit) encBits)
+      (encProd (encSimCtx n) real.query) := by realize_ppt
   exact ((hdisp.map (of_eq (encOut := encProd encBits encBits)
     (f := fun r : GMWCircuitFamilyRealR n × DenseAuthState n =>
       (real.reply r.1, encDenseAuthState n r.2)) fun _ => rfl)).preprocess hin).of_eq
-    fun ⟨_, ⟨⟨⟩, _⟩, _⟩ => rfl
+    fun ⟨_, ⟨⟨⟩, w⟩, _⟩ => by
+      dsimp only [wordHandle, WordInterface.net, real]
+      rcases (gmwCircuitFamilyRealNetPort n).queryDecoder.decode w with _ | (⟨⟩ | (_ | _)) <;> rfl
 
 end SimCert
 
@@ -1266,17 +1161,18 @@ theorem maliciousGMWCircuitFamilySim_boundedState (n : ℕ) (wIn wOut : ℕ → 
   DenseAuthState.length_enc_le_of_valid
     (allOut_maliciousGMWCircuitFamilySimHandle n wIn wOut C κ Cset q s y hy).1
 
-/-- For every uniform circuit family with unary-computable `wIn`, the simulator's encoded-state cap
+/-- Whenever the wire-ID capacity schedule `gmwCircuitFamilyCap n wIn wOut C` is
+`PolynomiallyBounded`, the simulator's encoded-state cap
 `p ↦ denseAuthStateBound n (gmwCircuitFamilyCap n wIn wOut C p.secParam)` is `PolyBounded` in
-`(encPPTParam n p).length`. -/
+`(encPPTParam n p).length` (for every `n : ℕ`, including `n = 0`, with no computability
+hypothesis). -/
 theorem polyBounded_maliciousGMWCircuitFamilySim_stateBound (n : ℕ) {wIn wOut : ℕ → ℕ}
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
-    (hwIn : ComputableInPolyTime wIn encUnary encUnary)
-    (hC : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode) :
+    (hcap : PolynomiallyBounded (gmwCircuitFamilyCap n wIn wOut C)) :
     PolyBounded (fun p : PPTParam n => (encPPTParam n p).length)
       (fun p => denseAuthStateBound n (gmwCircuitFamilyCap n wIn wOut C p.secParam)) := by
-  have hcapP := ((computableInPolyTime_gmwCircuitFamilyCap_unary n hwIn hC).comp
-    (encPPTParam_secParam_polyTime n .id')).polyBounded
+  have hcapP := PolyBounded.of_polynomiallyBounded_comp hcap
+    (encPPTParam_secParam_polyTime n .id').polyBounded
   dsimp only [denseAuthStateBound]
   growth_poly [hcapP]
 
@@ -1335,7 +1231,8 @@ def maliciousGMWCircuitFamilySimCert (n : ℕ) [NeZero n] {wIn wOut : ℕ → �
   handle := isOraclePPTOn_simCert_handle n C hwIn hC
   normalize := WordCodec.computable_normalize_ofDecoder (denseAuthStateDecoder n)
   growth p _ := denseAuthStateBound n (gmwCircuitFamilyCap n wIn wOut C p.secParam)
-  growth_poly := (polyBounded_maliciousGMWCircuitFamilySim_stateBound n C hwIn hC).comp
+  growth_poly := (polyBounded_maliciousGMWCircuitFamilySim_stateBound n C
+      (computableInPolyTime_gmwCircuitFamilyCap_unary n hwIn hC).polynomiallyBounded).comp
     (ComputableInPolyTime.fst (encPPTParam n) encBits).polyBounded_length
   preserve p _ _ _ h := by
     obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp h
@@ -1395,7 +1292,8 @@ theorem isPPT_compSim_maliciousGMWCircuitFamilySim (n : ℕ) [NeZero n] {wIn wOu
     (maliciousGMWCircuitFamilySimCert n C hwIn hC)
     (maliciousGMWCircuitFamilySim_isReplyBounded n wIn wOut C)
     (fun p => denseAuthStateBound n (gmwCircuitFamilyCap n wIn wOut C p.secParam))
-    (polyBounded_maliciousGMWCircuitFamilySim_stateBound n C hwIn hC)
+    (polyBounded_maliciousGMWCircuitFamilySim_stateBound n C
+      (computableInPolyTime_gmwCircuitFamilyCap_unary n hwIn hC).polynomiallyBounded)
     fun p q s _ hy =>
       (maliciousGMWCircuitFamilySimCert_boundedState n C hwIn hC p q s hy).trans (le_max_left _ _)
 

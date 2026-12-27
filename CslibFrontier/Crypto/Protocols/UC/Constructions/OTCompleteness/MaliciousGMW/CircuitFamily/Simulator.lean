@@ -77,8 +77,6 @@ Uniform strict-PPT certification (`Adversary.IsPPT`), unconditional encoded-stat
   party when `Cset ≠ Finset.univ`.
 * `Cslib.Crypto.Protocols.UC.gmwFamilyDeliverOpenSync`: ideal-world flush-and-deliver sync
   triggered when `deliverOpen w r` newly opens wire `w` to party `r`.
-* `Cslib.Crypto.Protocols.UC.gmwFamilyIdealToTyped`: fixed-width ideal-network oracle adapter from
-  `GMWCircuitFamilyIdealQ n` to `GMWAuthIdealQ n wIn₀` (short-circuiting wrong-length inputs).
 * `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilySimHandle`,
   `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilySim`: uniform straight-line simulator handler
   and `Adversary` over `DenseAuthState n`.
@@ -98,8 +96,7 @@ Uniform strict-PPT certification (`Adversary.IsPPT`), unconditional encoded-stat
   `Cslib.Crypto.Protocols.UC.isQueryBounded_maliciousGMWCircuitFamilySimHandle`,
   `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilySim_polyBounded`: coin-freeness and constant
   `n + 2` ideal-query budget per activation.
-* `Cslib.Crypto.Protocols.UC.simulate_maliciousGMWCircuitFamilySimHandle_inr`,
-  `Cslib.Crypto.Protocols.UC.absorbAdversary_maliciousGMWCircuitFamilySim`,
+* `Cslib.Crypto.Protocols.UC.absorbAdversary_maliciousGMWCircuitFamilySim`,
   `Cslib.Crypto.Protocols.UC.eval_exec_maliciousGMWCircuitFamilySim_eq_typed`,
   `Cslib.Crypto.Protocols.UC.eval_exec_compSim_maliciousGMWCircuitFamilySim_eq_typed`: exact
   zero-error Hop 4 intertwining and execution bridges to `maliciousGMWAuthSim`.
@@ -505,10 +502,14 @@ theorem maliciousGMWCircuitFamilySim_polyBounded (n : ℕ) (wIn wOut : ℕ → �
 
 /-! ### Hop 4: exact fixed-`κ` bridge to `maliciousGMWAuthSim` -/
 
+section Hop4
+
+open ProbOracleComp DenseAuthState
+
 /-- Fixed-width ideal-network oracle adapter translating `GMWCircuitFamilyIdealQ n` queries to
 `GMWAuthIdealQ n wIn₀` (short-circuiting wrong-length `.input` payloads to `pure (.inl none)`) and
 embedding `BitString wOut₀` outputs back via `sfeOutputOfBitString`. -/
-@[expose] def gmwFamilyIdealToTyped {n : ℕ} (wIn₀ wOut₀ : ℕ) :
+private def gmwFamilyIdealToTyped {n : ℕ} (wIn₀ wOut₀ : ℕ) :
     GMWCircuitFamilyIdealQ n →
       ProbOracleComp (netSpec (GMWAuthIdealQ n wIn₀) (GMWAuthIdealR n wOut₀))
         (GMWCircuitFamilyIdealR n)
@@ -540,13 +541,11 @@ private theorem simulate_flushCorrupt_list {n M : ℕ} (wIn₀ wOut₀ : ℕ) (C
   induction L with
   | nil => rfl
   | cons c cs ih =>
-    simp only [List.foldlM_cons, gmwSimFlushCorruptAux]
-    by_cases hc : c ∈ Cset
-    · simp only [hc, ↓reduceIte, bind_assoc, pure_bind, ProbOracleComp.simulate_bind, queryNet,
-        ProbOracleComp.simulate_query, gmwFamilyIdealToTyped, sfeInputToBitString?,
+    by_cases hc : c ∈ Cset <;>
+      simp only [List.foldlM_cons, gmwSimFlushCorruptAux, hc, ↓reduceIte, bind_assoc, pure_bind,
+        simulate_bind, queryNet, simulate_query, gmwFamilyIdealToTyped, sfeInputToBitString?,
         gmwFamilyExtractInput_eq_ofFn wIn₀ hs c, List.length_ofFn, BitString.ofList_ofFn,
         bind_map_left, ih]
-    · simp only [hc, ↓reduceIte, pure_bind, ih]
 
 private theorem simulate_corruptOpenReply {n wIn₀ wOut₀ : ℕ}
     (C₀ : Circuit Boolean.signature (n * wIn₀) (n * wOut₀))
@@ -555,27 +554,22 @@ private theorem simulate_corruptOpenReply {n wIn₀ wOut₀ : ℕ}
         (gmwFamilyCorruptOpenReply wIn₀ C₀.code s i w) =
       gmwSimCorruptOpenReply C₀ (s.toBoundedAuthState (gmwCapVal n wIn₀ wOut₀ C₀)).toAuthState
         i w := by
-  have ha := DenseAuthState.toAuthState_toBoundedAuthState_of_valid hs
-  have hdiv : C₀.code.2.length / n = wOut₀ := by
-    simp only [Circuit.code, List.length_ofFn, Nat.mul_div_right _ i.pos]
+  have hdiv : C₀.code.2.length / n = wOut₀ := by simp [Circuit.code, Nat.mul_div_right _ i.pos]
   dsimp only [gmwFamilyCorruptOpenReply, gmwSimCorruptOpenReply]
-  rw [gmwCodeCap_eq_gmwCapVal, gmwCodeOutBase_eq_gmwOutBase, hdiv, ha]
+  rw [gmwCodeCap_eq_gmwCapVal, gmwCodeOutBase_eq_gmwOutBase, hdiv,
+    toAuthState_toBoundedAuthState_of_valid hs]
   simp only [Bool.and_eq_true, decide_eq_true_eq]
-  split_ifs with h1 h2 h3 h4 h4 <;> try rfl
-  · simp only [queryNet, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-      gmwFamilyIdealToTyped, sfeInputToBitString?, bind_map_left]
-    refine bind_congr fun r => ?_
-    rcases r with (_ | (y | _)) | _ <;> try rfl
-    have hj : (w - gmwOutBase n wIn₀ C₀) % wOut₀ < wOut₀ :=
-      Nat.mod_lt _ (Nat.pos_of_ne_zero fun h0 => by
-        have := gmwCapVal_eq n wIn₀ wOut₀ C₀
-        simp only [h0, Nat.mul_zero, Nat.add_zero] at this
-        omega)
-    simp only [Sum.map_inl, Option.map_some, sfeOutputOfBitString, ProbOracleComp.simulate_pure,
-      List.getD_eq_getElem?_getD, List.getElem?_ofFn, hj, ↓reduceDIte, Option.getD_some]
-    rfl
-  · exact absurd ⟨h3, h1.1⟩ h4
-  · exact absurd h4.1 h3
+  split_ifs with h1 h2 h3 h4 h4 <;> try first | rfl | tauto
+  have hcap := gmwCapVal_eq n wIn₀ wOut₀ C₀
+  have hj : (w - gmwOutBase n wIn₀ C₀) % wOut₀ < wOut₀ :=
+    Nat.mod_lt _ (Nat.pos_of_mul_pos_left (by omega : 0 < n * wOut₀))
+  simp only [queryNet, simulate_bind, simulate_query, gmwFamilyIdealToTyped, sfeInputToBitString?,
+    bind_map_left]
+  refine bind_congr fun r => ?_
+  rcases r with (_ | (y | _)) | _ <;> try rfl
+  simp only [Sum.map_inl, Option.map_some, sfeOutputOfBitString, simulate_pure,
+    List.getD_eq_getElem?_getD, List.getElem?_ofFn, hj, ↓reduceDIte, Option.getD_some]
+  rfl
 
 private theorem sync_code_eq {n wIn₀ wOut₀ : ℕ}
     (C₀ : Circuit Boolean.signature (n * wIn₀) (n * wOut₀)) (Cset : Finset (Fin n))
@@ -618,20 +612,16 @@ private theorem simulate_deliverOpen_sync {n wIn₀ wOut₀ : ℕ}
       else pure ()) := by
   intro M s₂ a₁ a₂
   have ho₁ : a₁.opened = fun u j => s₁.opened.getD u (fun _ => false) j :=
-    congrArg AuthGMWState.opened (DenseAuthState.toAuthState_toBoundedAuthState_of_valid hs₁)
-  have ha₂ : (s₂.toBoundedAuthState M).toAuthState = a₂ :=
-    congrArg Prod.snd (DenseAuthState.stepBackdoor_toAuthState hs₁ (.deliverOpen w r))
+    congrArg AuthGMWState.opened (toAuthState_toBoundedAuthState_of_valid hs₁)
+  have h₂ : (s₂.toBoundedAuthState M).toAuthState = a₂ :=
+    congrArg Prod.snd (stepBackdoor_toAuthState hs₁ (.deliverOpen w r))
   have ho₂ : a₂.opened = fun u j => s₂.opened.getD u (fun _ => false) j :=
-    ha₂ ▸ congrArg AuthGMWState.opened
-      (DenseAuthState.toAuthState_toBoundedAuthState_of_valid (hs₁.stepBackdoor _))
-  have hfl : ProbOracleComp.simulate (gmwFamilyIdealToTyped wIn₀ wOut₀)
-      (gmwFamilyFlushCorrupt wIn₀ Cset s₁) = gmwSimFlushCorrupt Cset a₁ :=
-    simulate_flushCorrupt_list wIn₀ wOut₀ Cset hs₁ (List.finRange n)
-  dsimp only [gmwFamilyDeliverOpenSync]
+    h₂ ▸ congrArg AuthGMWState.opened (toAuthState_toBoundedAuthState_of_valid (hs₁.stepBackdoor _))
+  dsimp only [gmwFamilyDeliverOpenSync, gmwFamilyFlushCorrupt, gmwSimFlushCorrupt]
   simp only [Array.getD_eq_getD_getElem?, List.getElem?_toArray, ← List.getD_eq_getElem?_getD,
     ho₁, ho₂, gmwCodePartyOpenWires_eq_gmwPartyOpenWires, Bool.or_eq_true, decide_eq_true_eq]
-  split_ifs <;> simp [ProbOracleComp.simulate_bind, hfl, queryNet, ProbOracleComp.simulate_query,
-    gmwFamilyIdealToTyped, ProbOracleComp.simulate_pure]
+  split_ifs <;> simp only [simulate_bind, simulate_flushCorrupt_list wIn₀ wOut₀ Cset hs₁, queryNet,
+    simulate_query, gmwFamilyIdealToTyped, simulate_pure, bind_map_left, a₁, M]
 
 private theorem map_simulate_pure_step {n M wIn₀ wOut₀ : ℕ} {R : Type}
     (tag : R → GMWAuthComposeNetR n) {p : R × DenseAuthState n} {q : R × AuthGMWState n}
@@ -651,79 +641,49 @@ private theorem map_simulate_pure_step {n M wIn₀ wOut₀ : ℕ} {R : Type}
   simp only [Prod.map_apply, id_eq, Prod.mk.injEq] at h
   simp only [ProbOracleComp.simulate_pure, map_pure, Prod.map_apply, id_eq, Sum.map_inr, h.1, h.2]
 
-/-- Single-step Hop 4 simulation equation on every composed-network query `.inr cq`: translating
-`maliciousGMWCircuitFamilySimHandle`'s ideal queries via `gmwFamilyIdealToTyped` and projecting its
-post-state via `DenseAuthState.toBoundedAuthState` matches `maliciousGMWAuthSim` from *every*
-(possibly unreachable) `s : DenseAuthState n`. -/
-theorem simulate_maliciousGMWCircuitFamilySimHandle_inr {n : ℕ} (wIn wOut : ℕ → ℕ)
+private theorem simulate_maliciousGMWCircuitFamilySimHandle_inr {n : ℕ} (wIn wOut : ℕ → ℕ)
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
     (κ : ℕ) (Cset : Finset (Fin n)) (cq : GMWAuthComposeNetQ n) (s : DenseAuthState n) :
     let M := gmwCapVal n (wIn κ) (wOut κ) (C κ)
     Prod.map _root_.id (DenseAuthState.toBoundedAuthState M) <$>
         ProbOracleComp.simulate (gmwFamilyIdealToTyped (wIn κ) (wOut κ))
-          ((maliciousGMWCircuitFamilySimHandle n wIn wOut C κ Cset (.inr cq)).run s) =
+          (maliciousGMWCircuitFamilySimHandle n wIn wOut C κ Cset (.inr cq) s) =
       Prod.map (Sum.map (Option.map sfeOutputOfBitString) _root_.id) _root_.id <$>
-        ((maliciousGMWAuthSim n (wIn κ) (wOut κ) (C κ) κ Cset).handle (.inr cq)).run
+        (maliciousGMWAuthSim n (wIn κ) (wOut κ) (C κ) κ Cset).handle (.inr cq)
           (s.toBoundedAuthState M) := by
   dsimp only [maliciousGMWCircuitFamilySimHandle, maliciousGMWAuthSim, StateT.run]
   rw [gmwCodeCap_eq_gmwCapVal n (wIn κ) (wOut κ) (C κ)]
-  have hs₀ := DenseAuthState.valid_normalizeCap (gmwCapVal n (wIn κ) (wOut κ) (C κ)) s
-  have hnorm :=
-    DenseAuthState.toBoundedAuthState_normalizeCap (gmwCapVal n (wIn κ) (wOut κ) (C κ)) s
-  by_cases hU : Cset = Finset.univ
-  · rcases cq with ⟨⟩ | (⟨i, x⟩ | bq)
-    · simp [hU, hnorm]
-    · simp only [hU, ↓reduceIte]
-      exact map_simulate_pure_step (fun r => .inr (.inl r))
-        (hnorm ▸ DenseAuthState.stepInput_toBoundedAuthState hs₀ i x)
-    · simp only [hU, ↓reduceIte]
-      exact map_simulate_pure_step (fun r => .inr (.inr r))
-        (hnorm ▸ DenseAuthState.stepBackdoor_toBoundedAuthState hs₀ bq)
-  · rcases cq with ⟨⟩ | (⟨i, x⟩ | bq)
-    · simp [hU, hnorm]
-    · by_cases hi : i ∈ Cset
-      · simp only [hU, hi, ↓reduceIte, ProbOracleComp.simulate_bind, simulate_pollSubmitted,
-          bind_map_left, map_bind]
-        refine bind_congr fun st => ?_
-        obtain ⟨hs₁, hb₁, ha₁⟩ := sync_code_eq (C κ) Cset st.submitted s
-        cases x with
-        | queryOpen w =>
-          simp only [ProbOracleComp.simulate_bind, simulate_corruptOpenReply (C κ) hs₁ i w,
-            ProbOracleComp.simulate_pure, map_bind, map_pure, Prod.map_apply, id_eq, Sum.map_inr]
-          rw [ha₁, hb₁]
-        | _ =>
-          exact map_simulate_pure_step (fun r => .inr (.inl r))
-            (ha₁ ▸ DenseAuthState.stepInput_toBoundedAuthState hs₁ i _)
-      · simp [hU, hi, hnorm]
-    · simp only [hU, ↓reduceIte, ProbOracleComp.simulate_bind, simulate_pollSubmitted,
-        bind_map_left, map_bind]
+  set M := gmwCapVal n (wIn κ) (wOut κ) (C κ)
+  have hs₀ := valid_normalizeCap M s
+  have hnorm := toBoundedAuthState_normalizeCap M s
+  rcases cq with ⟨⟩ | (⟨i, x⟩ | bq) <;> dsimp only
+  · simp [hnorm]
+  · split_ifs
+    · exact map_simulate_pure_step (.inr ∘ .inl) (hnorm ▸ stepInput_toBoundedAuthState hs₀ i x)
+    · simp only [simulate_bind, simulate_pollSubmitted, bind_map_left, map_bind]
+      refine bind_congr fun st => ?_
+      obtain ⟨hs₁, hb₁, ha₁⟩ := sync_code_eq (C κ) Cset st.submitted s
+      cases x with
+      | queryOpen w => simp [simulate_corruptOpenReply (C κ) hs₁ i w, hb₁, hb₁ ▸ ha₁, M]
+      | _ => exact map_simulate_pure_step (.inr ∘ .inl) (ha₁ ▸ stepInput_toBoundedAuthState hs₁ i _)
+    · simp [hnorm]
+  · by_cases hU : Cset = Finset.univ
+    · simpa only [hU, ↓reduceIte, Function.comp_apply] using
+        map_simulate_pure_step (.inr ∘ .inr) (hnorm ▸ stepBackdoor_toBoundedAuthState hs₀ bq)
+    · simp only [hU, ↓reduceIte, simulate_bind, simulate_pollSubmitted, bind_map_left, map_bind]
       refine bind_congr fun st => ?_
       obtain ⟨hs₁, hb₁, ha₁⟩ := sync_code_eq (C κ) Cset st.submitted s
       cases bq with
       | abort =>
-        by_cases hne : Cset.Nonempty
-        · simp only [hne, ↓reduceIte, ProbOracleComp.simulate_bind, queryNet,
-            ProbOracleComp.simulate_query, gmwFamilyIdealToTyped, ProbOracleComp.simulate_pure,
-            bind_map_left, map_bind, map_pure, Prod.map_apply, id_eq, Sum.map_inr,
-            DenseAuthState.toBoundedAuthState_with_aborted, ha₁]
-        · simp [hne, hb₁]
+        by_cases hne : Cset.Nonempty <;> simp [hne, queryNet, gmwFamilyIdealToTyped,
+          toBoundedAuthState_with_aborted, hb₁, hb₁ ▸ ha₁, M]
       | deliverOpen w r =>
-        have h := ha₁ ▸ DenseAuthState.stepBackdoor_toBoundedAuthState hs₁ (.deliverOpen w r)
-        have hsy := simulate_deliverOpen_sync (C κ) Cset hs₁ w r
-        dsimp only at hsy
-        rw [ha₁] at hsy
-        simp only [ProbOracleComp.simulate_bind, hsy, map_bind]
-        exact bind_congr fun _ => map_simulate_pure_step (fun _ => .inr (.inr .ack)) h
+        simp only [simulate_bind, simulate_deliverOpen_sync (C κ) Cset hs₁ w r, ha₁, map_bind, M]
+        exact bind_congr fun _ => map_simulate_pure_step (fun _ => .inr (.inr .ack))
+          (ha₁ ▸ stepBackdoor_toBoundedAuthState hs₁ (.deliverOpen w r))
       | _ =>
-        exact map_simulate_pure_step (fun r => .inr (.inr r))
-          (ha₁ ▸ DenseAuthState.stepBackdoor_toBoundedAuthState hs₁ _)
+        exact map_simulate_pure_step (.inr ∘ .inr) (ha₁ ▸ stepBackdoor_toBoundedAuthState hs₁ _)
 
-private theorem runFrom_map_query {ι₁ ι₂ : Type} {I₁ : ι₁ → Type} {I₂ : ι₂ → Type}
-    (M : Machine I₁ I₂) {β : Type} (q : ι₂) (f : I₂ q → β) (s : M.State) :
-    M.runFrom (f <$> ProbOracleComp.query q) s = Prod.map f _root_.id <$> (M.handle q).run s := by
-  rw [Machine.runFrom_map, Machine.runFrom_query]
-
-open ProbOracleComp in
 /-- At every fixed security parameter `κ`, absorbing the fixed-circuit
 `maliciousGMWAuthSim n (wIn κ) (wOut κ) (C κ)` into `gmwToTypedRealEnv (wIn κ) (wOut κ) Z` produces
 the exact same ideal-world `ProbOracleComp` at `(κ, z)` as applying
@@ -739,62 +699,36 @@ theorem absorbAdversary_maliciousGMWCircuitFamilySim (n : ℕ) (wIn wOut : ℕ �
         (gmwToTypedRealEnv (wIn κ) (wOut κ) Z) κ z =
       sfeToTypedEnv (wIn κ) (wOut κ)
         (absorbAdversary Cset (maliciousGMWCircuitFamilySim n wIn wOut C) Z) κ z := by
-  let M₁ := liftAdversary (n := n) (In := SFEInput (BitString (wIn κ)))
-    (Out := SFEOutput (BitString (wOut κ))) (maliciousGMWAuthSim n (wIn κ) (wOut κ) (C κ) κ Cset)
-  let M₂ := liftAdversary (n := n) (In := SFEInput (List Bool)) (Out := SFEOutput (List Bool))
-    (maliciousGMWCircuitFamilySim n wIn wOut C κ Cset)
-  let φ : M₂.State → M₁.State :=
-    DenseAuthState.toBoundedAuthState (gmwCapVal n (wIn κ) (wOut κ) (C κ))
   have hcap := gmwCodeCap_eq_gmwCapVal n (wIn κ) (wOut κ) (C κ)
   dsimp only [absorbAdversary, gmwToTypedRealEnv, sfeToTypedEnv]
-  refine Machine.link_simulate_left M₁ M₂ φ _ _ ?_ (fun q s => ?_) (Z κ z)
-  · simp only [M₁, M₂, φ, liftAdversary, Machine.liftRight, maliciousGMWAuthSim,
-      maliciousGMWCircuitFamilySim, map_pure, hcap, DenseAuthState.toBoundedAuthState_empty]
-  · rcases q with ⟨i, x⟩ | (⟨i, x⟩ | cq)
-    · dsimp only [queryParty]
-      cases hx : sfeInputToBitString? (wIn κ) x with
-      | none =>
-        refine (Machine.runFrom_pure M₁ none (φ s)).trans ?_
-        simp only [M₂, liftAdversary, Machine.liftRight, StateT.run, StateT.lift,
-          simulate_bind, simulate_query, simulate_pure, hx, pure_bind, map_pure]
-        rfl
-      | some x' =>
-        refine (runFrom_map_query M₁ (.inl (i, x')) _ (φ s)).trans ?_
-        simp only [M₁, M₂, liftAdversary, Machine.liftRight, StateT.run, StateT.lift, simulate_bind,
-          simulate_query, simulate_pure, hx, map_eq_bind_pure_comp, bind_assoc, pure_bind]
-        rfl
-    · have hnorm :=
-        DenseAuthState.toBoundedAuthState_normalizeCap (gmwCapVal n (wIn κ) (wOut κ) (C κ)) s
-      dsimp only [queryAdv]
-      cases hx : sfeInputToBitString? (wIn κ) x with
-      | none =>
-        refine (Machine.runFrom_pure M₁ (Sum.inl none) (φ s)).trans ?_
-        simp only [M₂, φ, liftAdversary, Machine.liftRight, maliciousGMWCircuitFamilySim,
-          maliciousGMWCircuitFamilySimHandle, StateT.run, hcap, Machine.liftRightProgram_pure,
-          simulate_pure, map_pure]
-        exact congrArg (fun b => pure (Sum.inl none, b)) hnorm.symm
-      | some x' =>
-        refine (runFrom_map_query M₁ (.inr (.inl (i, x'))) _ (φ s)).trans ?_
-        dsimp only [M₁, M₂, φ, liftAdversary, Machine.liftRight, maliciousGMWAuthSim,
-          maliciousGMWCircuitFamilySim, maliciousGMWCircuitFamilySimHandle, StateT.run]
-        rw [hcap]
-        by_cases hU : Cset = Finset.univ <;>
-          simp [hU, Machine.liftRightProgram_pure, Prod.map_apply, hnorm]
-    · refine (runFrom_map_query M₁ (.inr (.inr cq)) _ (φ s)).trans ?_
-      dsimp only [M₁, M₂, φ, liftAdversary, Machine.liftRight, maliciousGMWCircuitFamilySim,
-        StateT.run]
-      change DenseAuthState n at s
-      have hsim := simulate_maliciousGMWCircuitFamilySimHandle_inr wIn wOut C κ Cset cq s
-      dsimp only [StateT.run] at hsim
-      rw [Machine.liftRightProgram_eq_simulate, Machine.liftRightProgram_eq_simulate,
-        ← simulate_map, ← hsim]
-      refine (simulate_map ..).trans (congrArg (Functor.map _) ?_)
-      refine (simulate_simulate ..).trans (Eq.trans ?_ (simulate_simulate ..).symm)
-      refine congrArg (ProbOracleComp.simulate · _) (funext fun iq => ?_)
-      rcases iq with ⟨i, x⟩ | bq
-      · cases hx : sfeInputToBitString? (wIn κ) x <;>
-          simp [gmwFamilyIdealToTyped, queryNet, simulate_map, simulate_query, hx]
-      · simp [gmwFamilyIdealToTyped, queryNet, simulate_map, simulate_query]
+  refine Machine.link_simulate_left _ _ (toBoundedAuthState (gmwCapVal n (wIn κ) (wOut κ) (C κ)))
+    _ _ (by simp [liftAdversary, Machine.liftRight, maliciousGMWAuthSim,
+      maliciousGMWCircuitFamilySim, hcap, toBoundedAuthState_empty]) (fun q s => ?_) (Z κ z)
+  change DenseAuthState n at s
+  match q with
+  | .inl (i, x) | .inr (.inl (i, x)) =>
+    cases hx : sfeInputToBitString? (wIn κ) x <;>
+      simp [queryParty, queryAdv, liftAdversary, Machine.liftRight, maliciousGMWAuthSim,
+        maliciousGMWCircuitFamilySim, maliciousGMWCircuitFamilySimHandle, StateT.run, StateT.lift,
+        Machine.runFrom_pure, Machine.runFrom_query, Machine.liftRightProgram_pure, hx, hcap,
+        DenseAuthState.toBoundedAuthState_normalizeCap, map_eq_bind_pure_comp, bind_assoc]
+  | .inr (.inr cq) =>
+    let M₁ := liftAdversary (n := n) (In := SFEInput (BitString (wIn κ)))
+      (Out := SFEOutput (BitString (wOut κ))) (maliciousGMWAuthSim n (wIn κ) (wOut κ) (C κ) κ Cset)
+    let f : GMWAuthRealR n (wOut κ) → GMWCircuitFamilyRealR n :=
+      Sum.map (Option.map sfeOutputOfBitString) _root_.id
+    refine (Machine.runFrom_map M₁ f (query (Sum.inr (Sum.inr cq))) _).trans
+      ((congrArg (fun p => Prod.map f _root_.id <$> p)
+        (Machine.runFrom_query M₁ (.inr (.inr cq)) (s.toBoundedAuthState _))).trans ?_)
+    dsimp only [M₁, f, liftAdversary, Machine.liftRight, maliciousGMWCircuitFamilySim, StateT.run]
+    rw [Machine.liftRightProgram_eq_simulate, Machine.liftRightProgram_eq_simulate, ← simulate_map,
+      ← simulate_maliciousGMWCircuitFamilySimHandle_inr wIn wOut C κ Cset cq s]
+    refine (simulate_map ..).trans (congrArg (Functor.map _)
+      ((simulate_simulate ..).trans (Eq.trans ?_ (simulate_simulate ..).symm)))
+    refine congrArg (ProbOracleComp.simulate · _) (funext fun iq => ?_)
+    rcases iq with ⟨i, x⟩ | bq <;>
+      simp only [gmwFamilyIdealToTyped, queryNet, simulate_map, simulate_query]
+    cases sfeInputToBitString? (wIn κ) x <;> simp
 
 /-- **Hop 4 (direct simulator bridge):** at every fixed security parameter `κ`, executing
 `fsfeCircuitFamily n wIn wOut C` with `maliciousGMWCircuitFamilySim n wIn wOut C` against any
@@ -841,6 +775,8 @@ theorem eval_exec_compSim_maliciousGMWCircuitFamilySim_eq_typed (n : ℕ) (wIn w
         Cset (sfePartyToTypedEnv (wIn κ) (wOut κ) Z) κ z).eval := by
   rw [exec_compSim, exec_compSim (fsfe _).toProtocol, absorbAdversary_gmwToTypedAdv,
     eval_exec_maliciousGMWCircuitFamilySim_eq_typed]
+
+end Hop4
 
 end Cslib.Crypto.Protocols.UC
 

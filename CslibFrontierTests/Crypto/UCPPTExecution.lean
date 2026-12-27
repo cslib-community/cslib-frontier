@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
@@ -1279,8 +1280,9 @@ private example (p : PPTParam 2) (q : GMWCircuitFamilyRealQ 2) (s : DenseAuthSta
     OracleComp.IsQueryBounded
       ((maliciousGMWCircuitFamilySimHandle 2 w w simAndFamily p.secParam p.corrupted q).run s) 4 ∧
     (∀ R : Type, IsEmpty (WordPort (Fin 0 × SFEInput (List Bool)) R)) :=
-  ⟨polyBounded_maliciousGMWCircuitFamilySim_stateBound 2 simAndFamily computable_succWidth
-      computable_simAndFamily_code,
+  ⟨polyBounded_maliciousGMWCircuitFamilySim_stateBound 2 simAndFamily
+      (computableInPolyTime_gmwCircuitFamilyCap_unary 2 computable_succWidth
+        computable_simAndFamily_code).polynomiallyBounded,
    fun _ hy => maliciousGMWCircuitFamilySimCert_boundedState 2 simAndFamily computable_succWidth
       computable_simAndFamily_code p q s hy,
    fun _ hy => length_reply_maliciousGMWCircuitFamilySim_le 2 _ _ simAndFamily p.secParam
@@ -1292,8 +1294,17 @@ private example (p : PPTParam 2) (q : GMWCircuitFamilyRealQ 2) (s : DenseAuthSta
    fun _ => ⟨fun wp => (wp.queryDecoder.decode []).1.elim0⟩⟩
 
 /-- Direct checks for the `DenseAuthState` and `gmwFamilyExtractInput` polynomial-time certificates
-(including `n = 0` for `evalWireOp` and `syncHonest`). -/
-private example :
+(including `n = 0` for `evalWireOp` and `syncHonest`, exponential binary-encoded `wIn κ = 2 ^ κ` for
+`syncHonest` at `n = 2`, and `polyBounded_maliciousGMWCircuitFamilySim_stateBound` under a pure
+`PolynomiallyBounded` capacity premise with no computability hypothesis, including an arbitrary
+non-uniform `b : ℕ → Bool` growing wiring family). -/
+private example (n : ℕ) (wIn wOut : ℕ → ℕ)
+    (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
+    (hcap : PolynomiallyBounded (gmwCircuitFamilyCap n wIn wOut C)) (b : ℕ → Bool) :
+    let w := fun κ : ℕ => κ + 1
+    let Cnonunif : (κ : ℕ) → Circuit Boolean.signature (2 * w κ) (2 * w κ) := fun κ =>
+      Circuit.wiring Boolean.signature fun u =>
+        if b κ then u else ⟨0, Nat.mul_pos (by decide) (Nat.succ_pos κ)⟩
     ComputableInPolyTime
       (fun s : DenseAuthState 0 => s.evalWireOp 0 (.gate (.const true)))
       (encDenseAuthState 0) (encSilentOption encBool) ∧
@@ -1307,6 +1318,14 @@ private example :
       (fun s : DenseAuthState 0 => s.syncHonest 2 0 [] Fin.elim0 ∅ Fin.elim0)
       (encDenseAuthState 0) (encDenseAuthState 0) ∧
     ComputableInPolyTime
+      (fun p : ℕ × DenseAuthState 2 =>
+        p.2.syncHonest (p.1 + 1) (2 ^ p.1) [] (fun _ => []) {1} (fun _ => true))
+      (encProd encUnary (encDenseAuthState 2)) (encDenseAuthState 2) ∧
+    PolyBounded (fun p : PPTParam n => (encPPTParam n p).length)
+      (fun p => denseAuthStateBound n (gmwCircuitFamilyCap n wIn wOut C p.secParam)) ∧
+    PolyBounded (fun p : PPTParam 2 => (encPPTParam 2 p).length)
+      (fun p => denseAuthStateBound 2 (gmwCircuitFamilyCap 2 w w Cnonunif p.secParam)) ∧
+    ComputableInPolyTime
       (fun s : DenseAuthState 2 => gmwFamilyExtractInput 3 s 1)
       (encDenseAuthState 2) encBits :=
   ⟨DenseAuthState.computableInPolyTime_evalWireOp 0 .id' (.const 0) (.const _),
@@ -1314,6 +1333,16 @@ private example :
    DenseAuthState.computableInPolyTime_stepBackdoor 2 (.const 8) (.const _) .id',
    DenseAuthState.computableInPolyTime_syncHonest 0 (.const 2) (.const 0) (.const [])
       (.const Fin.elim0) (.const ∅) (.const Fin.elim0) .id',
+   DenseAuthState.computableInPolyTime_syncHonest 2
+      (computable_succWidth.comp (.fst _ _))
+      (ComputableInPolyTime.binary_two_pow.comp (.fst _ _))
+      (.const []) (.const fun _ => []) (.const {1}) (.const fun _ => true) (.snd _ _),
+   polyBounded_maliciousGMWCircuitFamilySim_stateBound n C hcap,
+   polyBounded_maliciousGMWCircuitFamilySim_stateBound 2 _
+      (polynomiallyBounded_iff_le.mpr ⟨8, 1, fun κ => by
+        simp only [gmwCircuitFamilyCap_eq_code, gmwCodeCap, gmwCodeOutBase, gmwGateBase,
+          Circuit.code, Circuit.wiring, Program.code, List.length_nil, List.length_ofFn, pow_one]
+        omega⟩),
    computableInPolyTime_gmwFamilyExtractInput 2 (.const 3) .id' (.const 1)⟩
 
 end CslibFrontierTests.Crypto.MaliciousGMWCircuitFamilySimTests
