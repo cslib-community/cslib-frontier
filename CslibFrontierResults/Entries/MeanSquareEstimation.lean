@@ -98,6 +98,12 @@ register_result "mean-square-estimation-errors" where
     Cslib.Probability.affineError_eq_trace,
     Cslib.Probability.affineError_lt_linearError_iff
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit 6116e2febd (before a rebase) \
+    against the page images of Problems 4.1 to 4.3. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23242#issuecomment-8118321363"
   scope := "Random vectors with finite second moments. The mean squared error of a best linear \
     estimate is the mean square of the vector minus the mean square of the estimate. The source \
     states this for vectors with mean zero, where these are variances; here the means are \
