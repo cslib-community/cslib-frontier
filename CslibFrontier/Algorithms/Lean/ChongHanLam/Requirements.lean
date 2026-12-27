@@ -49,6 +49,8 @@ weight of a missing edge that is not primary while its other entry is still stor
   lighter edges.
 * `Cslib.Algorithms.ChongHanLam.Light`: a weight whose base has fewer than `N` vertices.
 * `Cslib.Algorithms.ChongHanLam.IsPrimary`: the lightest edge between two trees.
+* `Cslib.Algorithms.ChongHanLam.IsCore`: the end, in a small tree, of the lightest edge
+  leaving it.
 * `Cslib.Algorithms.ChongHanLam.State`: the lists and thresholds of a thread.
 * `Cslib.Algorithms.ChongHanLam.Requirements`: R1 to R5.
 * `Cslib.Algorithms.ChongHanLam.output`: the edges a thread reports.
@@ -148,6 +150,112 @@ theorem _root_.Cslib.Multigraph.IsLightestLeaving.isPrimary {B : Set E} {v : V} 
       ⟨b, a, hab.trans Sym2.eq_swap, Joins.trans hx' hyb,
         fun ha => hy' (Joins.trans ha hxa.symm)⟩
 
+/-- The base of the lightest edge leaving a tree of a larger forest, at a vertex of the
+tree, lies in the tree. -/
+theorem _root_.Cslib.Multigraph.IsLightestLeaving.base_subset {B C : Set E} {v p : V}
+    {l : E} (hl : IsLightestLeaving ends w S (joined ends C v) l) (hBC : B ⊆ C)
+    (hp : p ∈ joined ends C v) : base ends w S B p (w l) ⊆ joined ends C v := by
+  intro z hz
+  by_contra hzn
+  obtain ⟨k, hk, hkcut⟩ := Joins.exists_mem_edgeCut hz hp hzn
+  rcases hk with hk | ⟨hkS, hklt⟩
+  · exact notMem_edgeCut_joined (hBC hk) v hkcut
+  · exact (hl.le k hkS hkcut).not_gt hklt
+
+/-- For distinct weights, an edge of the minimum spanning forest outside a forest `B`
+inside it is primary for `B` ([ChongHanLam2001], §4, pp. 305–306). -/
+theorem isPrimary_of_mem_msf (hw : Function.Injective w) {B : Set E}
+    (hB : B ⊆ msf ends w S) {e : E} (he : e ∈ msf ends w S) (heB : e ∉ B) :
+    IsPrimary ends w S B e := by
+  intro f hf x y a b hxy hab hxa hyb
+  by_contra hlt
+  rw [not_le] at hlt
+  have hlight : {g | g ∈ msf ends w S ∧ w g ≤ w f} ⊆ (msf ends w S : Set E) \ {e} :=
+    fun g hg => ⟨hg.1, fun h => (hg.2.trans_lt hlt).ne (congrArg w h)⟩
+  have hab' := (joins_msf_of_mem (w := w) hf hab).mono hlight
+  have hsub : B ⊆ (msf ends w S : Set E) \ {e} := fun g hg => ⟨hB hg, fun h => heB (h ▸ hg)⟩
+  exact isAcyclic_iff.1 (isAcyclic_msf w hw) e he x y hxy
+    (((hxa.mono hsub).trans hab').trans (hyb.mono hsub).symm)
+
+/-- Two trees with an edge of `S` between them have a primary edge between them, which is
+the lightest such edge. -/
+theorem exists_isPrimary_le {B : Set E} {e : E} {x y : V} (he : e ∈ S)
+    (hxy : ends e = s(x, y)) :
+    ∃ e₀ x₀ y₀, e₀ ∈ S ∧ ends e₀ = s(x₀, y₀) ∧ Joins ends B x x₀ ∧ Joins ends B y y₀ ∧
+      IsPrimary ends w S B e₀ ∧ w e₀ ≤ w e := by
+  classical
+  set K : Finset E := S.filter fun k =>
+    ∃ p q, ends k = s(p, q) ∧ Joins ends B x p ∧ Joins ends B y q
+  have heK : e ∈ K := Finset.mem_filter.2 ⟨he, x, y, hxy, Joins.refl _, Joins.refl _⟩
+  obtain ⟨e₀, he₀K, hmin⟩ := K.exists_min_image w ⟨e, heK⟩
+  obtain ⟨he₀S, x₀, y₀, hxy₀, hxx₀, hyy₀⟩ := Finset.mem_filter.1 he₀K
+  refine ⟨e₀, x₀, y₀, he₀S, hxy₀, hxx₀, hyy₀,
+    fun k hk p q p' q' hpq hpq' hpp' hqq' => hmin k (Finset.mem_filter.2 ⟨hk, ?_⟩), hmin e heK⟩
+  rcases Sym2.eq_iff.1 (hxy₀.symm.trans hpq) with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · exact ⟨p', q', hpq', hxx₀.trans hpp', hyy₀.trans hqq'⟩
+  · exact ⟨q', p', hpq'.trans Sym2.eq_swap, hxx₀.trans hqq', hyy₀.trans hpp'⟩
+
+/-- `a` is the core of a small tree: the end, in a tree of `B` with fewer than `N`
+vertices, of the lightest edge `f` leaving the tree. -/
+structure IsCore (ends : E → Sym2 V) (w : E → W) (S : Finset E) (N : ℕ) (B : Set E) (a : V)
+    (f : E) : Prop where
+  /-- The tree has fewer than `N` vertices. -/
+  small : (joined ends B a).encard < N
+  /-- `f` is the lightest edge leaving the tree. -/
+  lightest : IsLightestLeaving ends w S (joined ends B a) f
+  /-- `a` is an end of `f`. -/
+  mem : a ∈ ends f
+
+/-- A tree with fewer than `N` vertices that an edge leaves has a core. -/
+theorem exists_isCore {B : Set E} {v : V} (hv : (joined ends B v).encard < N)
+    (hex : ∃ e ∈ S, e ∈ (toGraph ends).edgeCut (joined ends B v)) :
+    ∃ a f, Joins ends B v a ∧ IsCore ends w S N B a f := by
+  obtain ⟨e, he, hcut⟩ := hex
+  obtain ⟨f, hf⟩ := exists_isLightestLeaving (w := w) he hcut
+  obtain ⟨a, b, hab, ha, -⟩ := exists_ends_of_mem_edgeCut_joined hf.mem_edgeCut
+  have heq := joined_eq_of_joins (ends := ends) (B := B) ha
+  exact ⟨a, f, ha, heq ▸ hv, heq ▸ hf, hab ▸ Sym2.mem_mk_left a b⟩
+
+/-- A tree that an edge of light weight leaves has a core. -/
+theorem Light.exists_isCore {B : Set E} {x y : V} {e : E} (hl : Light ends w S N B x (w e))
+    (he : e ∈ S) (hxy : ends e = s(x, y)) (hy : ¬Joins ends B x y) :
+    ∃ a f, Joins ends B x a ∧ IsCore ends w S N B a f :=
+  Cslib.Algorithms.ChongHanLam.exists_isCore
+    ((Set.encard_le_encard (joined_mono Set.subset_union_left x)).trans_lt hl)
+    ⟨e, he, mem_edgeCut_joined hxy hy⟩
+
+namespace IsCore
+
+variable {B : Set E} {a : V} {f : E}
+
+/-- The far end of the lightest leaving edge is outside the tree. -/
+theorem exists_ends (h : IsCore ends w S N B a f) : ∃ b, ends f = s(a, b) ∧ ¬Joins ends B a b := by
+  obtain ⟨p, q, (hpq : ends f = s(p, q)), -, hq⟩ := Graph.mem_edgeCut_iff.1 h.lightest.mem_edgeCut
+  have ha := h.mem
+  rw [hpq, Sym2.mem_iff] at ha
+  rcases ha with rfl | rfl
+  · exact ⟨q, hpq, hq⟩
+  · exact absurd (mem_joined_self B a) hq
+
+/-- The weight of the lightest leaving edge of a small tree is light. -/
+theorem light (h : IsCore ends w S N B a f) : Light ends w S N B a (w f) :=
+  (Set.encard_le_encard (h.lightest.base_subset subset_rfl (mem_joined_self B a))).trans_lt
+    h.small
+
+/-- For distinct weights, a part of a small tree contains the core when an edge leaving
+the part is the lightest edge leaving the tree. -/
+theorem mem_of_isLightestLeaving (h : IsCore ends w S N B a f) (hw : Function.Injective w)
+    {P : Set V} (hP : P ⊆ joined ends B a) {l : E} (hl : l ∈ (toGraph ends).edgeCut P)
+    (hlT : IsLightestLeaving ends w S (joined ends B a) l) : a ∈ P := by
+  obtain ⟨a', b', hab', ha', hb'⟩ := exists_ends_of_mem_edgeCut_of_subset hP hl hlT.mem_edgeCut
+  obtain ⟨b, hab, -⟩ := h.exists_ends
+  rw [hlT.unique hw h.lightest] at hab'
+  rcases Sym2.eq_iff.1 (hab'.symm.trans hab) with ⟨rfl, -⟩ | ⟨-, rfl⟩
+  · exact ha'
+  · exact absurd (mem_joined_self _ _) hb'
+
+end IsCore
+
 /-- The lists of a thread. A list belongs to the vertices that `group` joins. `group` is
 kept beside the forest because it can join less: a phase merges lists only along the new
 forest edges that are stored at both ends. -/
@@ -201,28 +309,36 @@ namespace Requirements
 
 variable {B : Set E} {c : ℕ} {σ : State V E W}
 
--- The lightest edge leaving a tree with fewer than `N` vertices is light and primary, so
--- R3 stores it at its end in the tree.
-private theorem exists_mem_darts (h : Requirements ends w S N B c σ) {v : V}
-    (hv : (joined ends B v).encard < N) {f : E}
-    (hf : IsLightestLeaving ends w S (joined ends B v) f) :
-    ∃ a, Joins ends B v a ∧ (f, a) ∈ σ.darts ∧ Light ends w S N B a (w f) := by
-  obtain ⟨a, b, hab, ha, hb⟩ := exists_ends_of_mem_edgeCut_joined hf.mem_edgeCut
-  have hbase : base ends w S B a (w f) = joined ends B v := by
-    rw [base, ← joined_eq_of_joins (Joins.mono Set.subset_union_left ha), joined_union_eq]
-    exact fun g hg hgcut => (hf.le g hg.1 hgcut).not_gt hg.2
-  have hlight : Light ends w S N B a (w f) := by rwa [Light, hbase]
-  exact ⟨a, ha, h.mem_of_light hf.mem hab hb hf.isPrimary hlight, hlight⟩
+/-- R3 for a larger forest: an edge that is light and primary for a forest containing `B`
+is stored, since it is light and primary for `B`. -/
+theorem mem_of_light_of_subset (h : Requirements ends w S N B c σ) {C : Set E} (hBC : B ⊆ C)
+    {x y : V} {e : E} (he : e ∈ S) (hxy : ends e = s(x, y)) (hy : ¬Joins ends C x y)
+    (hprim : IsPrimary ends w S C e) (hl : Light ends w S N C x (w e)) : (e, x) ∈ σ.darts :=
+  h.mem_of_light he hxy (fun hj => hy (hj.mono hBC)) (hprim.mono hBC) (hl.mono hBC le_rfl)
+
+/-- The lightest edge leaving a small tree of a forest containing `B` is stored at its end
+in the tree: it is light and primary. -/
+theorem mem_darts_of_isCore (h : Requirements ends w S N B c σ) {C : Set E} (hBC : B ⊆ C)
+    {a : V} {f : E} (hc : IsCore ends w S N C a f) : (f, a) ∈ σ.darts := by
+  obtain ⟨b, hab, hb⟩ := hc.exists_ends
+  exact h.mem_of_light_of_subset hBC hc.lightest.mem hab hb hc.lightest.isPrimary hc.light
+
+/-- R4 as it is used: a weight that is light at a live vertex is below its threshold. -/
+theorem lt_threshold_of_light (h : Requirements ends w S N B c σ) {u : V} {α : W}
+    (hu : u ∈ σ.live) (hl : Light ends w S N B u α) : (α : WithTop W) < σ.threshold u := by
+  cases hth : σ.threshold u with
+  | top => exact WithTop.coe_lt_top _
+  | coe β =>
+    exact WithTop.coe_lt_coe.2 (lt_of_not_ge fun hle =>
+      h.threshold_heavy hu hth (hl.mono subset_rfl hle))
 
 /-- R1: a tree with fewer than `N` vertices that an edge leaves is represented. -/
 theorem represented (h : Requirements ends w S N B c σ) {v : V}
     (hv : (joined ends B v).encard < N)
     (hex : ∃ e ∈ S, e ∈ (toGraph ends).edgeCut (joined ends B v)) :
     ∃ u ∈ σ.live, Joins ends B v u := by
-  obtain ⟨e, he, hcut⟩ := hex
-  obtain ⟨f, hf⟩ := exists_isLightestLeaving (w := w) he hcut
-  obtain ⟨a, ha, hmem, -⟩ := h.exists_mem_darts hv hf
-  exact ⟨a, (h.external hmem).2.1, ha⟩
+  obtain ⟨a, f, hva, hc⟩ := exists_isCore (w := w) hv hex
+  exact ⟨a, (h.external (h.mem_darts_of_isCore subset_rfl hc)).2.1, hva⟩
 
 /-- With lists of length at most one, every reported edge is the lightest edge leaving
 its tree. -/
@@ -255,15 +371,10 @@ theorem covers (h : Requirements ends w S N B c σ) {v : V}
     (hv : (joined ends B v).encard < N)
     (hex : ∃ e ∈ S, e ∈ (toGraph ends).edgeCut (joined ends B v)) :
     ∃ g ∈ output w σ, IsLightestLeaving ends w S (joined ends B v) g := by
-  obtain ⟨e, he, hcut⟩ := hex
-  obtain ⟨f, hf⟩ := exists_isLightestLeaving (w := w) he hcut
-  obtain ⟨a, -, hmem, hlight⟩ := h.exists_mem_darts hv hf
-  refine ⟨f, ⟨a, hmem, ?_⟩, hf⟩
-  cases hth : σ.threshold a with
-  | top => exact WithTop.coe_lt_top _
-  | coe α =>
-    exact WithTop.coe_lt_coe.2 (lt_of_not_ge fun hle =>
-      h.threshold_heavy (h.external hmem).2.1 hth (hlight.mono subset_rfl hle))
+  obtain ⟨a, f, hva, hc⟩ := exists_isCore (w := w) hv hex
+  have hmem := h.mem_darts_of_isCore subset_rfl hc
+  exact ⟨f, ⟨a, hmem, h.lt_threshold_of_light (h.external hmem).2.1 hc.light⟩,
+    joined_eq_of_joins hva ▸ hc.lightest⟩
 
 /-- Lists of length at most one that meet the requirements for the first `n` stages, with
 size bound `2 ^ (n + 1)`, report stage `n + 1`: the summary of [ChongHanLam2001], §4
@@ -352,6 +463,12 @@ theorem encard_lightPrimary_le (hw : Function.Injective w) {B : Set E} {g c : �
   have := Nat.mul_le_mul_right g (show c + 1 ≤ #F from hc)
   omega
 
+/-- The size bound `2 ^ i` fits the length bound `2 ^ (i - a) - 1` and trees of `2 ^ a`
+vertices. -/
+theorem two_pow_le_succ_mul_two_pow (i a : ℕ) : 2 ^ i ≤ (2 ^ (i - a) - 1 + 1) * 2 ^ a := by
+  rw [Nat.sub_add_cancel Nat.one_le_two_pow, ← pow_add]
+  exact Nat.pow_le_pow_right two_pos le_tsub_add
+
 /-- **Lemma 4.1 of [ChongHanLam2001]** (p. 306). For distinct weights, a tree of the first
 `a` stages has at most `2 ^ (i - a) - 1` primary leaving edges that are light for the size
 bound `2 ^ i`. The paper has `a = a_j = i - ⌊i / 2 ^ j⌋`. For `i < a` the bound is `0`: no
@@ -359,9 +476,8 @@ edge leaving such a tree is light. -/
 theorem _root_.Cslib.Multigraph.IsStaged.encard_lightPrimary_le {B : ℕ → Set E} {a : ℕ}
     (h : IsStaged ends w S B a) (hw : Function.Injective w) (i : ℕ) (v : V) :
     (lightPrimary ends w S (2 ^ i) (upTo B a) v).encard ≤ (2 ^ (i - a) - 1 : ℕ) :=
-  Cslib.Algorithms.ChongHanLam.encard_lightPrimary_le hw h.grown (by
-    rw [Nat.sub_add_cancel Nat.one_le_two_pow, ← pow_add]
-    exact Nat.pow_le_pow_right two_pos le_tsub_add) v
+  Cslib.Algorithms.ChongHanLam.encard_lightPrimary_le hw h.grown
+    (two_pow_le_succ_mul_two_pow i a) v
 
 end LightPrimary
 
@@ -377,7 +493,6 @@ noncomputable def lighterAt (ends : E → Sym2 V) (w : E → W) (S : Finset E) (
     Finset E :=
   {f ∈ S | x ∈ ends f ∧ w f < w e}
 
-open scoped Classical in
 theorem mem_lighterAt {x : V} {e f : E} :
     f ∈ lighterAt ends w S x e ↔ f ∈ S ∧ x ∈ ends f ∧ w f < w e := by
   simp [lighterAt]

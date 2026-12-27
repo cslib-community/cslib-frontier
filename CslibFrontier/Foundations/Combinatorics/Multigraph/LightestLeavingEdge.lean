@@ -138,6 +138,17 @@ theorem exists_ends_of_mem_edgeCut_joined {B : Set E} {e : E} {v : V}
   obtain ⟨a, b, hab, ha, hb⟩ := Graph.mem_edgeCut_iff.1 h
   exact ⟨a, b, hab, ha, fun hj => hb (Joins.trans ha hj)⟩
 
+/-- An edge that leaves a set and a larger set has an end in the smaller set and its
+other end outside the larger one. -/
+theorem exists_ends_of_mem_edgeCut_of_subset {P Q : Set V} (hPQ : P ⊆ Q) {e : E}
+    (hP : e ∈ (toGraph ends).edgeCut P) (hQ : e ∈ (toGraph ends).edgeCut Q) :
+    ∃ a b, ends e = s(a, b) ∧ a ∈ P ∧ b ∉ Q := by
+  obtain ⟨p, q, (hpq : ends e = s(p, q)), hp, -⟩ := Graph.mem_edgeCut_iff.1 hP
+  obtain ⟨a, b, (hab : ends e = s(a, b)), -, hb⟩ := Graph.mem_edgeCut_iff.1 hQ
+  rcases Sym2.eq_iff.1 (hpq.symm.trans hab) with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · exact ⟨p, q, hpq, hp, hb⟩
+  · exact absurd (hPQ hp) hb
+
 /-- Pairwise unjoined vertices whose trees have at least `g` vertices and lie in `P`
 number at most `|P| / g`: their trees are disjoint subsets of `P`. -/
 theorem card_mul_le_encard_of_not_joins {ι : Type*} (s : Finset ι) (r : ι → V) {B : Set E}
@@ -172,6 +183,11 @@ theorem exists_isLightestLeaving {P : Set V} {e : E} (he : e ∈ S)
     ⟨e, mem_filter.2 ⟨he, hcut⟩⟩
   rw [mem_filter] at hf
   exact ⟨f, hf.1, hf.2, fun g hg hgcut => hmin g (mem_filter.2 ⟨hg, hgcut⟩)⟩
+
+/-- For distinct weights, a set has at most one lightest leaving edge. -/
+theorem IsLightestLeaving.unique (hw : Function.Injective w) {P : Set V} {e f : E}
+    (he : IsLightestLeaving ends w S P e) (hf : IsLightestLeaving ends w S P f) : e = f :=
+  hw (le_antisymm (he.le f hf.mem hf.mem_edgeCut) (hf.le e he.mem he.mem_edgeCut))
 
 /-- The lightest edge leaving a vertex set is in the minimum spanning forest, by the
 cut property. -/
@@ -493,12 +509,16 @@ theorem Grown.joins_iff [Finite V] {B : Set E} {k : ℕ} (hB : Grown ends S B k)
   rw [Set.ncard_union_eq hdisj] at hle
   omega
 
+/-- The edges of stages `a + 1` to `b`. -/
+@[expose] def between (B : ℕ → Set E) (a b : ℕ) : Set E :=
+  {e | ∃ j, a < j ∧ j ≤ b ∧ e ∈ B j}
+
 /-- The edges of stages `1` to `k`. -/
 @[expose] def upTo (B : ℕ → Set E) (k : ℕ) : Set E :=
-  {e | ∃ j, 1 ≤ j ∧ j ≤ k ∧ e ∈ B j}
+  between B 0 k
 
 @[simp] theorem upTo_zero (B : ℕ → Set E) : upTo B 0 = ∅ :=
-  Set.eq_empty_of_forall_notMem fun _ ⟨_, h₁, h₀, _⟩ => absurd (h₁.trans h₀) (by decide)
+  Set.eq_empty_of_forall_notMem fun _ ⟨_, h₁, h₀, _⟩ => Nat.not_lt_of_le h₀ h₁
 
 theorem upTo_succ (B : ℕ → Set E) (k : ℕ) : upTo B (k + 1) = upTo B k ∪ B (k + 1) := by
   ext e
@@ -510,6 +530,23 @@ theorem upTo_succ (B : ℕ → Set E) (k : ℕ) : upTo B (k + 1) = upTo B k ∪ 
   · rintro (⟨j, h₁, hj, he⟩ | he)
     · exact ⟨j, h₁, hj.trans (Nat.le_succ k), he⟩
     · exact ⟨k + 1, Nat.succ_pos k, le_rfl, he⟩
+
+/-- The stages up to `a` are among the stages up to a later `b`. -/
+theorem upTo_mono (B : ℕ → Set E) {a b : ℕ} (h : a ≤ b) : upTo B a ⊆ upTo B b :=
+  fun _ ⟨j, h₁, hj, he⟩ => ⟨j, h₁, hj.trans h, he⟩
+
+/-- The stages `1` to `a` and `a + 1` to `b` are the stages `1` to `b`. -/
+theorem upTo_union_between (B : ℕ → Set E) {a b : ℕ} (h : a ≤ b) :
+    upTo B a ∪ between B a b = upTo B b := by
+  ext e
+  constructor
+  · rintro (he | ⟨j, haj, hjb, he⟩)
+    · exact upTo_mono B h he
+    · exact ⟨j, Nat.zero_lt_of_lt haj, hjb, he⟩
+  · rintro ⟨j, h₁, hjb, he⟩
+    rcases Nat.lt_or_ge a j with haj | hja
+    · exact .inr ⟨j, haj, hjb, he⟩
+    · exact .inl ⟨j, h₁, hja, he⟩
 
 /-- The first `n` stages of [ChongHanLam2001], procedure Iterative-MST (§2, p. 301).
 Every edge of stage `i + 1` is the lightest edge leaving some tree of stages `1` to `i`,

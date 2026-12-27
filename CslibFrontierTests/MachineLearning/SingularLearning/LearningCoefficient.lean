@@ -27,7 +27,8 @@ Boundary witnesses for `LearningCoefficient`, `LearningCoefficient.Regular`,
 `LearningCoefficient.MonomialZeta` and `LearningCoefficient.PartitionLimit`:
 * tied and distinct monomial exponents give different multiplicities, pole orders and
   partition constants;
-* the fixed-ball theorem locates the monomial pole from the endpoint moment;
+* on sufficiently small balls, volume bounds recover the monomial pole order and analyticity
+  to its right.
 * a function bounded below by a positive constant has coefficient `⊤`;
 * the zero function on `ℝ` has volume exponent at most `0` in the unit ball;
 * `x ^ 2 + x ^ 3` has coefficient `1 / 2` at its zero critical point `0`;
@@ -287,14 +288,17 @@ example {ι : Type*} [Fintype ι] {a : ι → ℝ} {r l : ℝ}
   have hpos := hv.2.1
   exact_mod_cast neg_lt_zero.mpr (show (0 : ℤ) < ↑(#{i | (a i)⁻¹ = l}) by exact_mod_cast hpos)
 
-open Metric in
--- The real integral and the monomial volume bounds locate the pole without its order formula.
-example {ι : Type} [Fintype ι] {a : ι → ℝ} {l r : ℝ} (ha : ∀ i, 0 < a i)
-    (hl : IsLeast (Set.range fun i => (a i)⁻¹) l) (hr : 0 < r) :
-    meromorphicOrderAt (absMonomialZeta a r) (-(l : ℂ)) < 0 := by
-  have hv := volumeBounds_absMonomial ha hl hr
+open Metric Finset in
+-- Recover the monomial pole order from volume bounds without the monomial order formula.
+example {ι : Type} [Fintype ι] {a : ι → ℝ} {l : ℝ} (ha : ∀ i, 0 < a i)
+    (hl : IsLeast (Set.range fun i => (a i)⁻¹) l) :
+    ∀ᶠ r : ℝ in 𝓝[>] 0, meromorphicOrderAt (absMonomialZeta a r) (-(l : ℂ)) =
+      ↑(-((#{i | (a i)⁻¹ = l} : ℕ) : ℤ)) ∧
+        ∀ z : ℂ, -l < z.re → AnalyticAt ℂ (absMonomialZeta a r) z := by
   obtain ⟨i, hi⟩ := hl.1
   have hl' := (inv_pos.mpr (ha i)).trans_eq hi
+  have hv := (hasVolumeOrder_absMonomial ha hl).zeta_rightmost hl'
+  filter_upwards [self_mem_nhdsWithin, hv] with r (hr : 0 < r) h
   have hm : AEMeasurable (absMonomial a) (volume.restrict (ball (0 : ι → ℝ) r)) := by
     rw [funext (absMonomial_eq a)]
     exact (Finset.measurable_prod Finset.univ fun j _ =>
@@ -305,10 +309,14 @@ example {ι : Type} [Fintype ι] {a : ι → ℝ} {l r : ℝ} (ha : ∀ i, 0 < a
     rw [absMonomial_eq]
     exact Finset.prod_le_prod₀ (fun j _ => Real.rpow_nonneg (abs_nonneg _) _)
       fun j _ => Real.rpow_le_rpow (abs_nonneg _) (h j).le (ha j).le
-  exact (zeta_rightmost_of_negPowerIntegral_eq_top measure_ball_lt_top.ne hm ⟨_, hb⟩ hl'
-    hv.volumeExponent_eq.ge (hv.negPowerIntegral_eq_top hm hl')
-    (meromorphic_absMonomialZeta a r _) (fun z hz =>
-      ((absMonomialZeta_rightmost ha hl hr).1 z hz).2.symm)).1
+  refine h measure_ball_lt_top.ne hm ⟨_, hb⟩ _ (meromorphic_absMonomialZeta a r _) ?_
+  intro z hz
+  symm
+  apply (integral_absMonomial_cpow hr ?_).2
+  intro j
+  have hlt := lt_of_le_of_lt (neg_le_neg (hl.2 (Set.mem_range_self j))) hz
+  rw [mul_comm, ← div_lt_iff₀ (ha j), neg_div, one_div]
+  exact hlt
 
 open scoped Real
 
