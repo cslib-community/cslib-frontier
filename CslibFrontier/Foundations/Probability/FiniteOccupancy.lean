@@ -26,7 +26,7 @@ occupancies need not be independent.
 
 ## Main results
 
-* `Finset.card_lt_half_occupied_le` bounds the probability of fewer than
+* `Cslib.ForMathlib.Finset.card_lt_half_occupied_le` bounds the probability of fewer than
   half the expected number of occupied boxes by four divided by the mean.
 
 ## References
@@ -36,7 +36,9 @@ occupancies need not be independent.
 
 public section
 
-namespace Finset
+open Finset
+
+namespace Cslib.ForMathlib.Finset
 
 variable {Ω ι : Type*} (F : Finset Ω) (I : Finset ι) (E : ι → Ω → Prop)
   [∀ i, DecidablePred (E i)] {q : ℝ}
@@ -73,12 +75,15 @@ private theorem centered_empty_sum_sq_le
 
 /-- If empty-box indicators are pairwise nonpositively correlated and have the
 same expectation, fewer than half the expected number `μ` of occupied boxes
-occurs with probability at most `4/μ`. -/
+occurs with probability at most `4/μ` when `μ > 0`. The count bound also
+holds for zero mean. -/
 theorem card_lt_half_occupied_le
     (h : ∀ i ∈ I, (#{x ∈ F | E i x} : ℝ) = #F * q)
     (h₂ : ∀ i ∈ I, ∀ j ∈ I, i ≠ j → (#{x ∈ F | E i x ∧ E j x} : ℝ) ≤ #F * q ^ 2)
-    {μ : ℝ} (hμ : μ = #I * (1 - q)) (hp : 0 < μ) :
+    {μ : ℝ} (hμ : μ = #I * (1 - q)) :
     (#{x ∈ F | (#{i ∈ I | ¬ E i x} : ℝ) < μ / 2} : ℝ) * μ ≤ 4 * #F := by
+  rcases le_or_gt μ 0 with hp | hp
+  · exact (mul_nonpos_of_nonneg_of_nonpos (by positivity) hp).trans (by positivity)
   have hv := centered_empty_sum_sq_le F I E h h₂
   rw [← hμ] at hv
   have hb : (#{x ∈ F | (#{i ∈ I | ¬ E i x} : ℝ) < μ / 2} : ℝ) * (μ / 2) ^ 2 ≤
@@ -94,4 +99,4 @@ theorem card_lt_half_occupied_le
   apply le_of_mul_le_mul_right _ hp
   linarith
 
-end Finset
+end Cslib.ForMathlib.Finset

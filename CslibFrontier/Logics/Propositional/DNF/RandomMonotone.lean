@@ -397,7 +397,7 @@ private theorem occupied_mean_ge (x : BitString n) (hw : 8 ≤ w) (hn : n = w ^ 
     nlinarith
 
 private theorem few_sensitive (s : ℕ) (x : BitString n) (hm : 0 < #(miss w x))
-    {μ : ℝ} (hμ : μ = #{i | x i = false} * (1 - (1 - singleProb w x) ^ s)) (hp : 0 < μ) :
+    {μ : ℝ} (hμ : μ = #{i | x i = false} * (1 - (1 - singleProb w x) ^ s)) (hp : 0 ≤ μ) :
     (#{R ∈ falseTables s w x | (sensitivityAt (formula R).eval x : ℝ) < μ / 2} : ℝ) * μ ≤
       4 * #(falseTables s w x) := by
   let E (i : Fin n) (R : Fin s → Fin w → Fin n) := ∀ j, R j ∉ near w x {i}
@@ -406,10 +406,10 @@ private theorem few_sensitive (s : ℕ) (x : BitString n) (hm : 0 < #(miss w x))
         #(falseTables s w x) * (1 - singleProb w x) ^ s := by
     simpa only [filter_singleton, ite_eq_left (mem_filter.mp hi).2, card_singleton,
       Nat.cast_one, one_mul] using avoid_count s x hm {i}
-  refine le_trans ?_ (card_lt_half_occupied_le (falseTables s w x) _ E he
+  refine le_trans ?_ (ForMathlib.Finset.card_lt_half_occupied_le (falseTables s w x) _ E he
     (fun _ hi _ hk hne => avoid_pair_le s x hm (mem_filter.mp hi).2 (mem_filter.mp hk).2 hne)
-    hμ hp)
-  refine mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (card_le_card ?_)) hp.le
+    hμ)
+  refine mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (card_le_card ?_)) hp
   intro R hR
   obtain ⟨hf, hlt⟩ := mem_filter.mp hR
   refine mem_filter.mpr ⟨hf, lt_of_le_of_lt (Nat.cast_le.mpr (card_le_card ?_)) hlt⟩
