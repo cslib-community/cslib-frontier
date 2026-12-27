@@ -19,7 +19,6 @@ import CslibFrontier.Tactic.RealizePPT
 has a polynomial bound. The state may be mixed and need not have an efficient preparation.
 For a fixed advice family, changing the classical input or reply bound leaves the state unchanged.
 
-`QuantumAdvice.Placed.exists_closed_run` compares a native closed run with its lowering.
 A typed environment has its own wire labels. `QuantumAdvice.Placed` compares its entire
 initial register with the advice at the chosen positions, padding unused wires with zeros.
 `DepQEnvironmentOn.IsQPTWithAdvice` combines this requirement with the same uniform
@@ -30,6 +29,10 @@ function of the auxiliary word. One width schedule works for all words. The stat
 on additional work wires is zero. `DepQEnvironmentOn.IsQPTWithFullRegister` allows
 arbitrary initial states on an entire polynomially bounded register layout.
 
+## Main results
+
+`QuantumAdvice.Placed.exists_closed_run` identifies the output of a native closed run
+with that of its lowering on a device above any prescribed size threshold.
 For a closed device, `IsQPTWithAdvice` bounds the additional workspace by a polynomial.
 `exists_advised_output` gives one such polynomial for every advice family supplied to a
 fixed program. `DepQEnvironmentOn.IsQPTWithAdvice.closed` applies this result to a

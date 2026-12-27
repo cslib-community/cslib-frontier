@@ -100,7 +100,11 @@ theorem QuantumAdviceIndistinguishable.nonuniform {p q : ℕ → PMF (List Bool)
     (h : QuantumAdviceIndistinguishable p q) : NonuniformQPTIndistinguishable p q :=
   fun T hT => h .empty T (isQPTWithAdvice_empty_iff.mpr hT)
 
--- A single fixed input bit already separates the games without advice.
+-- The same challenge law works for every admissible test and both forms of advice.
+private example (p : ℕ → PMF (List Bool)) : QuantumAdviceIndistinguishable p p :=
+  fun _ _ _ => Game.Indistinguishable.refl _ _
+
+-- Distinct fixed words can already be separated without advice.
 private example {x y : List Bool} (hne : x ≠ y) :
     ¬ QuantumAdviceIndistinguishable (fun _ => PMF.pure x) (fun _ => PMF.pure y) :=
   fun h => not_nonuniformQPTIndistinguishable_pure hne h.nonuniform
