@@ -208,7 +208,7 @@ from the theorem about them. `Netlist.mnaWithCapacitance` does this for one capa
     E := Matrix.of fun r j => c.eEntryWithValues bs v r j
     F := Matrix.of fun r j => c.fEntryWithValues bs v r j }
 
-theorem getD_valueInputs (hn : (rs.map (·.branch)).Nodup) {r k : ℕ} (hr : r < c.size)
+private theorem getD_valueInputs (hn : (rs.map (·.branch)).Nodup) {r k : ℕ} (hr : r < c.size)
     (hk : k < rs.length) : sparseGet ((c.valueInputs rs).getD r []) k =
       if c.nodes ≤ r ∧ (rs.getD k default).branch = r - c.nodes then 1 else 0 := by
   rw [valueInputs]

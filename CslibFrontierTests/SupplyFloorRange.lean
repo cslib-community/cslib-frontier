@@ -177,6 +177,13 @@ example : { esrCert with ellipsoid.rate := 0 }.check (tolerance (1 / 10)) esr 3 
     { esrCert with rest := [] }.check (tolerance (1 / 10)) esr 3 0 load [⟨11, 13⟩] false =
       false := by decide +kernel
 
+/-- Limits in the wrong order are rejected, for the source, for a tolerance and for the values of a
+branch. Nothing is within such limits, so the claim would be empty. -/
+example : esrCert.check (tolerance (1 / 10)) esr 3 0 load [⟨13, 11⟩] false = false ∧
+    esrCert.check (tolerance (-1 / 10)) esr 3 0 load [⟨11, 13⟩] false = false ∧
+    esrCert.toSupplyRangeCert.check esr.netlist (((tolerance (1 / 10)).valueRanges esr).map fun r =>
+      { r with lo := r.hi, hi := r.lo }) 3 0 load [⟨11, 13⟩] false = false := by decide +kernel
+
 /-! ### A varying source -/
 
 /-- The netlist of a cable with an ideal capacitor: the nodes are `in`, `m`, `bus`. -/

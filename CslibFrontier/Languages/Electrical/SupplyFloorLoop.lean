@@ -121,12 +121,12 @@ The output is the distance of the voltage from the floor. -/
     output := row 0 L.floor }
 
 /-- **The checker** for the circuits with the components of `c`, except for the branches of `rs`,
-whose values are in their ranges. -/
+whose values are in their ranges. A range whose limits are in the wrong order is rejected. -/
 @[expose] def check (jumps : Bool) : Bool :=
   let c' := c.withClamp p q
-  c.check && c'.check && L.check && decide (rs.map (·.branch)).Nodup &&
+  c.check && c'.check && L.check && (U.all fun u => decide (u.lo ≤ u.hi)) &&
     (rs.all fun r => decide (r.branch < c.branches.length) &&
-      (c'.branch r.branch).elem.value?.isSome && decide (0 < r.lo)) &&
+      (c'.branch r.branch).elem.value?.isSome && decide (0 < r.lo) && decide (r.lo ≤ r.hi)) &&
     cert.dec.check c'.size c'.eSparse c'.fSparse &&
     cert.real.check cert.dec c'.size c'.eSparse c'.fSparse (c'.gainInputs rs) &&
     isEquilibriumSparse c'.size c'.fSparse (c'.sourceList (portMiddle c L U)) cert.rest &&
@@ -334,27 +334,6 @@ private theorem hi_getD_natAdd (k : Fin rs.length) :
         ((c.withClamp p q).value (rs.getD k default).branch) (rs.getD k default).lo := by
   simp [loop, List.getD_eq_getElem?_getD]
 
-/-- The gains of values in their ranges are in the limits of the loop, if the ranges of the ports
-are not empty. -/
-private theorem gains_mem {v : ℕ → ℝ} (hrs : ∀ r ∈ rs, 0 < r.lo ∧
-      0 ≤ (c.withClamp p q).value r.branch ∧ (r.lo : ℝ) ≤ v r.branch ∧ v r.branch ≤ r.hi)
-    (hU : ∀ j : Fin (c.withClamp p q).inputs, (portRange c L U j).lo ≤ (portRange c L U j).hi)
-    (k : Fin ((c.withClamp p q).inputs + rs.length)) :
-    ((cert.loop c rs p q L U).lo.getD k 0 : ℚ) ≤ gains c rs p q v k ∧
-      gains c rs p q v k ≤ ((cert.loop c rs p q L U).hi.getD k 0 : ℚ) := by
-  refine Fin.addCases (fun j => ?_) (fun k => ?_) k
-  · have := hU j
-    simp only [gains, Fin.append_left, Pi.zero_apply]
-    rw [lo_getD_castAdd, hi_getD_castAdd, portMiddle]
-    constructor
-    · exact_mod_cast (by linarith : _ ≤ (0 : ℚ))
-    · exact_mod_cast (by linarith : (0 : ℚ) ≤ _)
-  · obtain ⟨h₁, h₂, h₃, h₄⟩ := hrs (rs.getD k default) (by simp [List.getD_eq_getElem?_getD])
-    simp only [gains, Fin.append_right]
-    rw [lo_getD_natAdd, hi_getD_natAdd, cast_valueGain, cast_valueGain]
-    exact ⟨valueGain_antitone _ (Rat.cast_nonneg.2 h₂) ((Rat.cast_pos.2 h₁).trans_le h₃) h₄,
-      valueGain_antitone _ (Rat.cast_nonneg.2 h₂) (Rat.cast_pos.2 h₁) h₃⟩
-
 /-- **The inputs of the loop are in their sectors**, if the ports and the values are in their
 ranges. -/
 private theorem isAdmissible {v : ℕ → ℝ} (hrs : ∀ r ∈ rs, 0 < r.lo ∧
@@ -389,7 +368,7 @@ private theorem isAdmissible {v : ℕ → ℝ} (hrs : ∀ r ∈ rs, 0 < r.lo ∧
 /-! ### The correspondence, for the equations -/
 
 /-- `middleSystem` with the inputs `deviation` is the system with the values `v`. -/
-private theorem isSolutionOn_middleSystem_iff (hn : (rs.map (·.branch)).Nodup)
+private theorem isSolutionOn_middleSystem_iff
     (hrs : ∀ b ∈ rs.map (·.branch), ((c.withClamp p q).branch b).elem.value?.isSome)
     (hc : ∀ b ∈ rs.map (·.branch), (c.withClamp p q).value b ≠ 0) {v : ℕ → ℝ}
     (hv : ∀ b ∈ rs.map (·.branch), v b ≠ 0) {ω : ℝ → Fin (c.withClamp p q).inputs → ℝ}
@@ -398,7 +377,7 @@ private theorem isSolutionOn_middleSystem_iff (hn : (rs.map (·.branch)).Nodup)
     (hw : ∀ t ∈ s, w t = deviation c rs p q L U v (ω t) (z t)) :
     (middleSystem c rs p q L U).IsSolutionOn w z s ↔
       ((c.withClamp p q).mnaWithValues (rs.map (·.branch)) v).IsSolutionOn ω z s := by
-  rw [← Netlist.isSolutionOn_gainSystem_iff hn hrs hc hv]
+  rw [← Netlist.isSolutionOn_gainSystem_iff hrs (fun b hb _ => hc b hb) fun b hb _ => hv b hb]
   refine forall₂_congr fun t ht => ?_
   rw [hw t ht]
   let μ : Fin (c.withClamp p q).inputs → ℝ := fun j => portMiddle c L U j
@@ -418,22 +397,21 @@ private theorem isSolutionOn_middleSystem_iff (hn : (rs.map (·.branch)).Nodup)
   exact iff_of_eq (congrArg (HasDerivWithinAt (fun τ => ((c.withClamp p q).gainSystem rs).E *ᵥ z τ)
     · s t) hrhs)
 
-/-- The branches of an accepted certificate have positive values in `c` and in the circuit. -/
-private theorem values_of_check {jumps : Bool} (h : cert.check c rs p q L U jumps = true)
-    {v : ℕ → ℝ} (hv : ∀ r ∈ rs, (r.lo : ℝ) ≤ v r.branch ∧ v r.branch ≤ r.hi) :
+/-- The branches of an accepted certificate have positive values in `c` and in their ranges. -/
+theorem values_of_check {jumps : Bool} (h : cert.check c rs p q L U jumps = true) :
     ∀ r ∈ rs, 0 < r.lo ∧ ((c.withClamp p q).branch r.branch).elem.value?.isSome ∧
-      0 < (c.withClamp p q).value r.branch ∧ (r.lo : ℝ) ≤ v r.branch ∧ v r.branch ≤ r.hi := by
+      0 < (c.withClamp p q).value r.branch := by
   simp only [check, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨-, hc'⟩, -⟩, -⟩, hrs⟩, -⟩, -⟩, -⟩, -⟩, -⟩ := h
-  exact fun r hr => ⟨(hrs r hr).2, (hrs r hr).1.2, Netlist.value_pos hc' ((hrs r hr).1.1.trans_le
-    (by simp [Netlist.withClamp])) (hrs r hr).1.2, hv r hr⟩
+  exact fun r hr => ⟨(hrs r hr).1.2, (hrs r hr).1.1.2, Netlist.value_pos hc'
+    ((hrs r hr).1.1.1.trans_le (by simp [Netlist.withClamp])) (hrs r hr).1.1.2⟩
 
-/-- **The coordinates of an accepted certificate**, for the values `v` in their ranges: a function
+/-- **The coordinates of an accepted certificate**, for nonzero values `v`: a function
 `x` of the charges and fluxes that turns the solutions of the equations into the solutions of the
 loop, in both directions, and the output of the loop into the distance of the voltage from the
 floor. -/
 theorem exists_coordinates {jumps : Bool} (h : cert.check c rs p q L U jumps = true)
-    {v : ℕ → ℝ} (hv : ∀ r ∈ rs, (r.lo : ℝ) ≤ v r.branch ∧ v r.branch ≤ r.hi) :
+    {v : ℕ → ℝ} (hv : ∀ r ∈ rs, v r.branch ≠ 0) :
     let T := (c.withClamp p q).mnaWithValues (rs.map (·.branch)) v
     ∃ x : (Fin (c.withClamp p q).size → ℝ) → Fin cert.dec.k → ℝ,
       (∀ {z z'}, x z = x z' ↔ T.E *ᵥ z = T.E *ᵥ z') ∧
@@ -449,17 +427,16 @@ theorem exists_coordinates {jumps : Bool} (h : cert.check c rs p q L U jumps = t
             affine ((cert.loop c rs p q L U).state.getD i []) (y t) (w t)) s t) →
           (∀ t ∈ s, IsLoopInput cert c rs p q L U v (ω t) (y t) (w t)) →
           ∃ z, T.IsSolutionOn ω z s ∧ ∀ t, x (z t) = y t := by
-  have hval := values_of_check h hv
-  simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨⟨⟨⟨⟨-, hn⟩, -⟩, hd⟩, he⟩, hz₀⟩, -⟩ := h.1
+  have hval := values_of_check h
+  simp only [check, Bool.and_eq_true] at h
+  obtain ⟨⟨⟨⟨-, hd⟩, he⟩, hz₀⟩, -⟩ := h.1
   have hrs : ∀ b ∈ rs.map (·.branch), ((c.withClamp p q).branch b).elem.value?.isSome ∧
       (c.withClamp p q).value b ≠ 0 ∧ v b ≠ 0 := fun b hb => by
     obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hb
-    obtain ⟨h₁, h₂, h₃, h₄, -⟩ := hval r hr
-    exact ⟨h₂, h₃.ne', ((Rat.cast_pos.2 h₁).trans_le h₄).ne'⟩
+    exact ⟨(hval r hr).2.1, (hval r hr).2.2.ne', hv r hr⟩
   obtain ⟨Q, hQ, hloop⟩ := exists_loop (L := L) (U := U) hd he hz₀
   have hiff {ω z w s} := isSolutionOn_middleSystem_iff (L := L) (U := U) (ω := ω) (z := z) (w := w)
-    (s := s) hn (fun b hb => (hrs b hb).1) (fun b hb => (hrs b hb).2.1) fun b hb => (hrs b hb).2.2
+    (s := s) (fun b hb => (hrs b hb).1) (fun b hb => (hrs b hb).2.1) fun b hb => (hrs b hb).2.2
   refine ⟨fun z => Q *ᵥ (z - realOfList _ cert.rest), fun {z z'} => ?_, fun {ω s} hs =>
     ⟨fun {z} hz => ⟨fun t => deviation c rs p q L U v (ω t) (z t), fun t ht => ?_⟩,
       fun {y w} hy hw => ?_⟩⟩
@@ -492,7 +469,8 @@ theorem isAdmissible_of_check {jumps : Bool} (h : cert.check c rs p q L U jumps 
       ω j ∈ (portRange c L U j).toSet) {x : Fin cert.dec.k → ℝ}
     {w : Fin ((c.withClamp p q).inputs + rs.length) → ℝ}
     (hw : IsLoopInput cert c rs p q L U v ω x w) : (cert.loop c rs p q L U).IsAdmissible x w :=
-  isAdmissible (fun r hr => (values_of_check h hv r hr).imp_right fun h => ⟨h.2.1.le, h.2.2⟩) hω hw
+  isAdmissible (fun r hr => ⟨(values_of_check h r hr).1, (values_of_check h r hr).2.2.le, hv r hr⟩)
+    hω hw
 
 /-! ### The circuits with values in the ranges -/
 
@@ -517,23 +495,20 @@ private theorem variesTo_withClamp {v : ℕ → ℚ} {c₁ : Netlist} (h : c.Var
 private theorem branch_of_check {jumps : Bool} (h : cert.check c rs p q L U jumps = true) :
     (c.withClamp p q).check = true ∧ ∀ r ∈ rs, r.branch < c.branches.length := by
   simp only [check, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
-  exact ⟨h.1.1.1.1.1.1.1.1.2, fun r hr => (h.1.1.1.1.1.2 r hr).1.1⟩
+  exact ⟨h.1.1.1.1.1.1.1.1.2, fun r hr => (h.1.1.1.1.1.2 r hr).1.1.1⟩
 
-/-- The circuits of an accepted certificate are well formed. -/
+/-- The circuits of an accepted certificate with positive values are well formed. -/
 theorem check_withClamp {jumps : Bool} (h : cert.check c rs p q L U jumps = true)
-    {v : ℕ → ℚ} {c₁ : Netlist} (hc₁ : c.VariesTo rs v c₁)
-    (hv : ∀ r ∈ rs, r.lo ≤ v r.branch ∧ v r.branch ≤ r.hi) : (c₁.withClamp p q).check = true := by
+    {v : ℕ → ℚ} {c₁ : Netlist} (hc₁ : c.VariesTo rs v c₁) (hv : ∀ r ∈ rs, 0 < v r.branch) :
+    (c₁.withClamp p q).check = true := by
   obtain ⟨hc', hrs⟩ := branch_of_check h
   refine (variesTo_withClamp hc₁ hrs).check hc' fun b hb => ?_
   obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hb
-  have hv' : ∀ r ∈ rs, (r.lo : ℝ) ≤ v r.branch ∧ (v r.branch : ℝ) ≤ r.hi := fun r hr => by
-    exact_mod_cast hv r hr
-  exact (values_of_check h (v := fun b => v b) hv' r hr).1.trans_le (hv r hr).1
+  exact hv r hr
 
-/-- The equations of a circuit `c₁` with values in the ranges are those of `c` with these values. -/
+/-- The equations of a circuit `c₁` with other values are those of `c` with these values. -/
 theorem transport_of_check {jumps : Bool} (h : cert.check c rs p q L U jumps = true)
     {v : ℕ → ℚ} {c₁ : Netlist} (hc₁ : c.VariesTo rs v c₁)
-    (hv : ∀ r ∈ rs, r.lo ≤ v r.branch ∧ v r.branch ≤ r.hi)
     (motive : ∀ N m, DescriptorSystem (Fin N) (Fin m) → Prop) :
     motive _ _ (c₁.withClamp p q).mna ↔
       motive _ _ ((c.withClamp p q).mnaWithValues (rs.map (·.branch)) fun b => v b) := by
@@ -541,7 +516,7 @@ theorem transport_of_check {jumps : Bool} (h : cert.check c rs p q L U jumps = t
   have hsome : ∀ b ∈ rs.map (·.branch), ((c.withClamp p q).branch b).elem.value?.isSome :=
     fun b hb => by
       obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hb
-      exact (values_of_check h (v := fun b => v b) (fun r hr => by exact_mod_cast hv r hr) r hr).2.1
+      exact (values_of_check h r hr).2.1
   have hN : (c₁.withClamp p q).size = (c.withClamp p q).size := by
     simp only [Netlist.size, hV.nodes, hV.length]
   have hent (r : Fin (c₁.withClamp p q).size) := hV.entries hsome (r.is_lt.trans_eq hN)

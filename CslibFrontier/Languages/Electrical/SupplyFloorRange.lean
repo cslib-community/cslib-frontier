@@ -111,7 +111,7 @@ variable {c p q}
 
 /-- **A supply that holds up, for a single trajectory** on `[0, ∞)`. -/
 theorem HoldsUpWithin.floor_lt {L : SupplyLoad} {U : List SignalRange} {jumps : Bool}
-    (h : c.HoldsUpWithin p q L U jumps) (hL : L.check = true) {u : ℝ → Fin c.inputs → ℝ} {w : ℝ → ℝ}
+    (h : c.HoldsUpWithin p q L U jumps) {u : ℝ → Fin c.inputs → ℝ} {w : ℝ → ℝ}
     {φ : ℝ → Fin c.nodes → ℝ} {i : ℝ → Fin (c.withClamp p q).branches.length → ℝ}
     (h₀ : ∃ v, c.InputsWithin U v ∧ c.IsRestStart p q L v (φ 0) (i 0))
     (hφ : (c.withClamp p q).IsTrajectoryOn (fun t => ClampCert.clampInput c p q (u t) (w t)) φ i
@@ -120,22 +120,15 @@ theorem HoldsUpWithin.floor_lt {L : SupplyLoad} {U : List SignalRange} {jumps : 
     (hj : jumps = false → ContinuousOn (fun t => potential (φ t) p - potential (φ t) q) (Ici 0) ∧
       w 0 ∈ Icc (L.minCurrent : ℝ) L.peak) :
     ∀ t ≥ 0, L.floor < potential (φ t) p - potential (φ t) q := by
-  have hsub (k : ℕ) : Icc (k : ℝ) ((k + 1 : ℕ) : ℝ) ⊆ Ici 0 := fun s hs => k.cast_nonneg.trans hs.1
-  have H := h (fun k => k) (fun _ => u) (fun _ => w) (fun _ => φ) (fun _ => i) Nat.strictMono_cast
-    (by simpa using h₀) (fun k => hφ.mono (hsub k)) (fun k s hs => hu s (hsub k hs))
-    (fun _ => rfl) (fun k s hs => hw s (hsub k hs))
-  -- the load is in its range at the times `k`, by induction
-  have hrange : jumps = false → ∀ k : ℕ, w k ∈ Icc (L.minCurrent : ℝ) L.peak := fun hf k => by
-    induction k using Nat.strong_induction_on with
-    | _ k ih =>
-      cases k with
-      | zero => simpa using (hj hf).2
-      | succ k =>
-        exact SupplyFloorCert.mem_Icc_of_admits hL (hw _ (Nat.cast_nonneg _)) (H k (fun _ m hm =>
-          ⟨(hj hf).1.mono (hsub m), ih m (Nat.lt_succ_of_le hm)⟩) _
-            (right_mem_Icc.2 (Nat.cast_le.2 k.le_succ))).le
-  exact fun t ht => H ⌊t⌋₊ (fun hf m _ => ⟨(hj hf).1.mono (hsub m), hrange hf m⟩) t
-    ⟨Nat.floor_le ht, by exact_mod_cast (Nat.lt_floor_add_one t).le⟩
+  intro t ht
+  have hsub (k : ℕ) : Icc ((k : ℝ) * (t + 1)) ((k + 1 : ℕ) * (t + 1)) ⊆ Ici 0 := fun s hs =>
+    (by positivity : 0 ≤ (k : ℝ) * (t + 1)).trans hs.1
+  refine h (fun k => k * (t + 1)) (fun _ => u) (fun _ => w) (fun _ => φ) (fun _ => i)
+    (Nat.strictMono_cast.mul_const (by linarith)) (by simpa using h₀)
+    (fun k => hφ.mono (hsub k)) (fun k s hs => hu s (hsub k hs)) (fun _ => rfl)
+    (fun k s hs => hw s (hsub k hs)) 0 (fun hf m hm => ?_) t ⟨by simpa using ht, by simp⟩
+  obtain rfl := Nat.le_zero.1 hm
+  exact ⟨(hj hf).1.mono (hsub 0), by simpa using (hj hf).2⟩
 
 /-- Inputs without ranges are zero. -/
 private theorem eq_zero_of_inputsWithin {v : Fin c.inputs → ℝ} (hv : c.InputsWithin [] v) : v = 0 :=
@@ -186,7 +179,8 @@ private theorem equationsHoldUp {jumps : Bool} (h : cert.check c rs p q L U jump
     {v : ℕ → ℝ} (hv : ∀ r ∈ rs, (r.lo : ℝ) ≤ v r.branch ∧ v r.branch ≤ r.hi) :
     EquationsHoldUp c p q L U jumps _ _
       ((c.withClamp p q).mnaWithValues (rs.map (·.branch)) v) := by
-  obtain ⟨x, hx, hsol⟩ := exists_coordinates h hv
+  obtain ⟨x, hx, hsol⟩ := exists_coordinates h fun r hr =>
+    ((Rat.cast_pos.2 (values_of_check h r hr).1).trans_le (hv r hr).1).ne'
   have hadm {ω x w} := isAdmissible_of_check h hv (ω := ω) (x := x) (w := w)
   simp only [check, Bool.and_eq_true, Bool.or_eq_true] at h
   obtain ⟨⟨-, hE⟩, hj⟩ := h
@@ -232,9 +226,10 @@ which are constant and in their ranges. -/
 theorem holdsUpWithin_of_check {jumps : Bool} (h : cert.check c rs p q L U jumps = true)
     {v : ℕ → ℚ} {c₁ : Netlist} (hc₁ : c.VariesTo rs v c₁)
     (hv : ∀ r ∈ rs, r.lo ≤ v r.branch ∧ v r.branch ≤ r.hi) : c₁.HoldsUpWithin p q L U jumps := by
-  have H := (transport_of_check h hc₁ hv (EquationsHoldUp c p q L U jumps)).2
+  have H := (transport_of_check h hc₁ (EquationsHoldUp c p q L U jumps)).2
     (equationsHoldUp h fun r hr => by exact_mod_cast hv r hr)
-  have hc₁' := check_withClamp h hc₁ hv
+  have hc₁' := check_withClamp h hc₁ fun r hr =>
+    (values_of_check h r hr).1.trans_le (hv r hr).1
   simp only [check, Bool.and_eq_true] at h
   have hL := h.1.1.1.1.1.1.1.2
   have hvolt := voltage_append (p := p) (q := q) hc₁
@@ -266,10 +261,13 @@ structure SupplyBoxCert extends SupplyRangeCert where
   /-- The parameter values of the instance that is reduced. They need not be admitted. -/
   centre : List ℚ
 
-/-- The checker: `SupplyRangeCert.check` for the centre and the ranges of the declared branches. -/
+/-- The checker: `SupplyRangeCert.check` for the centre and the ranges of the declared branches. A
+tolerance whose limits are in the wrong order is rejected, since it admits no instance. -/
 @[expose] def SupplyBoxCert.check (cert : SupplyBoxCert) (D : ToleranceDecl) (P : ParsedNetlist)
     (p q : ℕ) (L : SupplyLoad) (U : List SignalRange) (jumps : Bool) : Bool :=
-  cert.toSupplyRangeCert.check (D.substitute cert.centre P).netlist (D.valueRanges P) p q L U jumps
+  (D.all fun t => decide (t.lo ≤ t.hi)) &&
+    cert.toSupplyRangeCert.check (D.substitute cert.centre P).netlist (D.valueRanges P) p q L U
+      jumps
 
 /-- **Every instance holds up.** If the certificate is accepted for the netlist `P` and the
 tolerances `D`, the supply of every admitted instance holds up under every load within its limits,
@@ -279,7 +277,8 @@ theorem SupplyBoxCert.holdsUpWithin_of_check {cert : SupplyBoxCert} {D : Toleran
     (h : cert.check D P p q L U jumps = true) {θ : List ℚ} (hθ : D.Admits θ) :
     (D.substitute θ P).netlist.HoldsUpWithin p q L U jumps := by
   obtain ⟨hv, hmem⟩ := ToleranceDecl.variesTo_substitute (P := P) cert.centre hθ
-  exact SupplyRangeCert.holdsUpWithin_of_check h hv hmem
+  simp only [check, Bool.and_eq_true] at h
+  exact SupplyRangeCert.holdsUpWithin_of_check h.2 hv hmem
 
 end Text
 
