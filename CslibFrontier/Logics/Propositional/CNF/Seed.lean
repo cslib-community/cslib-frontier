@@ -1,0 +1,161 @@
+/-
+Copyright (c) 2026 Vincent Liew. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Vincent Liew
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Logics.Propositional.CNF.Coding
+import CslibFrontier.Foundations.Data.BitString.Agree
+
+/-!
+# Unit clauses and random seeds for CNF
+
+Process coordinates in increasing order of rank. A clause demands a value if
+its other literals have already become false. A successful run follows every
+demand, and uses its seed at exactly the coordinates with no demand. This
+describes the execution by its trace, without constructing residual formulas.
+Conflicting demands admit no output.
+
+## Main results
+
+* `IsSeedOutput.unique` and `IsSeedOutput.eval` give determinism and soundness.
+* `seedProb_eq` counts the seeds producing any particular satisfying assignment.
+* `two_rpow_le_seedProb_mul` bounds its probability via the average forced count.
+* `one_div_le_forced_fraction` bounds the chance of forcing a sensitive coordinate.
+
+## References
+
+* [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014], Exercise 4.17(a–d), p. 109.
+* [R. Paturi, P. Pudlák, F. Zane, *Satisfiability coding lemma*][PaturiPudlakZane1999].
+-/
+
+@[expose] public section
+
+namespace Cslib.Logic.PL.CNF
+
+open Finset
+
+variable {n w : ℕ} {φ : CNF (Fin n)} {σ : Equiv.Perm (Fin n)} {r x y : BitString n}
+
+/-- At the step for `i`, a residual clause is the single literal `(i,b)`.
+Identical copies of the same literal count only once. -/
+def Demands (φ : CNF (Fin n)) (σ : Equiv.Perm (Fin n)) (x : BitString n)
+    (i : Fin n) (b : Bool) : Prop :=
+  ∃ c ∈ φ, (i, b) ∈ c ∧ ∀ l ∈ c, l ≠ (i, b) → σ l.1 < σ i ∧ x l.1 ≠ l.2
+
+/-- The graph of the non-aborting executions in Exercise 4.17.
+Here `σ i` is the position of `i`, the inverse of the permutation in the book. -/
+def IsSeedOutput (φ : CNF (Fin n)) (σ : Equiv.Perm (Fin n)) (r x : BitString n) : Prop :=
+  ∀ i, (∀ b, φ.Demands σ x i b → x i = b) ∧
+    ((¬ ∃ b, φ.Demands σ x i b) → x i = r i)
+
+private theorem Demands.congr_prefix {i : Fin n} {b : Bool} (h : φ.Demands σ x i b)
+    (he : ∀ j, σ j < σ i → x j = y j) : φ.Demands σ y i b := by
+  obtain ⟨c, hc, hi, hr⟩ := h
+  refine ⟨c, hc, hi, fun l hl hn => ?_⟩
+  obtain ⟨hlt, hf⟩ := hr l hl hn
+  exact ⟨hlt, (he _ hlt) ▸ hf⟩
+
+/-- The first difference between two traces would have identical demands and seed. -/
+theorem IsSeedOutput.unique (hx : φ.IsSeedOutput σ r x) (hy : φ.IsSeedOutput σ r y) :
+    x = y := by
+  by_contra hn
+  have : Nonempty {i // x i ≠ y i} := nonempty_subtype.2 (Function.ne_iff.1 hn)
+  obtain ⟨⟨i, hi⟩, hm⟩ := Finite.exists_min (fun i : {i // x i ≠ y i} => σ i)
+  have he (j) (hj : σ j < σ i) : x j = y j := by_contra fun h => hj.not_ge (hm ⟨j, h⟩)
+  apply hi
+  by_cases hd : ∃ b, φ.Demands σ x i b
+  · obtain ⟨b, hb⟩ := hd
+    exact ((hx i).1 b hb).trans ((hy i).1 b (hb.congr_prefix he)).symm
+  · refine ((hx i).2 hd).trans ((hy i).2 ?_).symm
+    exact fun ⟨b, hb⟩ => hd ⟨b, hb.congr_prefix fun j hj => (he j hj).symm⟩
+
+/-- **Exercise 4.17(a)** [O'Donnell][ODonnell2014]. The last variable of
+each initially nonempty clause prevents a falsifying output. -/
+theorem IsSeedOutput.eval (h : φ.IsSeedOutput σ r x) (hne : [] ∉ φ) : φ.eval x = true := by
+  refine (CNF.eval_eq_true_iff x φ).2 fun c hc => (Clause.eval_eq_true_iff x c).2 ?_
+  by_contra! hf
+  have hne' : c.toFinset.Nonempty := List.toFinset_nonempty.mpr (by
+    intro he
+    exact hne (he ▸ hc))
+  obtain ⟨⟨i, b⟩, hi, hlast⟩ := exists_max_image c.toFinset (fun l => σ l.1) hne'
+  have hmem := List.mem_toFinset.mp hi
+  refine hf _ hmem ((h i).1 b ⟨c, hc, hmem, fun l hl hn => ⟨?_, hf l hl⟩⟩)
+  refine lt_of_le_of_ne (hlast l (List.mem_toFinset.mpr hl)) fun he => hn ?_
+  have he' : l.1 = i := σ.injective he
+  have h₁ : x i ≠ b := hf _ hmem
+  have h₂ := hf l hl
+  rw [he'] at h₂
+  exact Prod.ext he' (by cases h : x i <;> grind)
+
+/-- An initially empty clause is never a unit clause. The printed procedure
+can return the seed on this unsatisfiable formula. -/
+theorem empty_clause_seedOutput (σ : Equiv.Perm (Fin n)) (r : BitString n) :
+    IsSeedOutput [[]] σ r r ∧ CNF.eval r [[]] = false := by
+  simp [IsSeedOutput, Demands]
+
+private theorem Demands.eq_of_eval {i : Fin n} {b : Bool} (h : φ.Demands σ x i b)
+    (hx : φ.eval x = true) : x i = b := by
+  obtain ⟨c, hc, _, hr⟩ := h
+  obtain ⟨l, hl, he⟩ := (Clause.eval_eq_true_iff _ _).1 ((CNF.eval_eq_true_iff _ _).1 hx c hc)
+  obtain rfl : l = (i, b) := by_contra fun hn => (hr l hl hn).2 he
+  exact he
+
+/-- A satisfying assignment is produced precisely by the seeds agreeing off its
+forced coordinates. In particular the assignment itself is such a seed. -/
+theorem isSeedOutput_iff (hx : φ.eval x = true) :
+    φ.IsSeedOutput σ r x ↔ r ∈ φ.agreeOffForced σ x := by
+  simp only [agreeOffForced, mem_filter, mem_univ, true_and]
+  constructor
+  · intro h i hi
+    refine ((h i).2 ?_).symm
+    rintro ⟨b, hb⟩
+    exact hi (mem_forced.mpr (show φ.Demands σ x i (x i) from (hb.eq_of_eval hx).symm ▸ hb))
+  · intro h i
+    exact ⟨fun _ hb => hb.eq_of_eval hx,
+      fun hn => (h i fun hi => hn ⟨x i, mem_forced.mp hi⟩).symm⟩
+
+open scoped Classical in
+/-- Probability of producing `x` for independent uniform order and seed. -/
+noncomputable def seedProb (φ : CNF (Fin n)) (x : BitString n) : ℝ :=
+  ∑ σ : Equiv.Perm (Fin n), (1 / n.factorial : ℝ) *
+    ((#{r : BitString n | φ.IsSeedOutput σ r x} : ℝ) / 2 ^ n)
+
+/-- **Exercise 4.17(b)** [O'Donnell][ODonnell2014]. Each of the unforced
+coordinates costs one independent fair bit. -/
+theorem seedProb_eq (hx : φ.eval x = true) :
+    φ.seedProb x = ∑ σ : Equiv.Perm (Fin n), (1 / n.factorial : ℝ) *
+      (1 / 2) ^ (n - (φ.forced σ x).card) := by
+  classical
+  refine sum_congr rfl fun σ _ => congrArg (_ * ·) ?_
+  have h : {r : BitString n | φ.IsSeedOutput σ r x} = φ.agreeOffForced σ x := by
+    ext
+    simp only [mem_filter, mem_univ, true_and, isSeedOutput_iff hx]
+  rw [h, agreeOffForced, BitString.card_filter_forall_notMem_eq, Nat.cast_pow, Nat.cast_ofNat,
+    div_pow, one_pow, div_eq_div_iff (by positivity) (by positivity), ← pow_add, one_mul,
+    Nat.add_sub_of_le (by simpa using card_le_univ (φ.forced σ x))]
+
+/-- **Exercise 4.17(c)** [O'Donnell][ODonnell2014]. Exponentiating the mean
+forced count gives a lower bound on the scaled success probability. -/
+theorem two_rpow_le_seedProb_mul (hx : φ.eval x = true) :
+    (2 : ℝ) ^ ((∑ σ : Equiv.Perm (Fin n), ((φ.forced σ x).card : ℝ)) / n.factorial) ≤
+      2 ^ n * φ.seedProb x := by
+  rw [seedProb_eq hx, mul_sum]
+  refine (two_rpow_average_card_forced_le φ x).trans_eq (sum_congr rfl fun σ _ => ?_)
+  rw [mul_left_comm, div_pow, one_pow, ← mul_div_assoc, mul_one,
+    eq_div_iff (by positivity), ← pow_add,
+    Nat.add_sub_of_le (by simpa using card_le_univ (φ.forced σ x))]
+
+/-- **Exercise 4.17(d)** [O'Donnell][ODonnell2014]. An isolated direction is
+last in a critical clause with probability at least `1/w`. -/
+theorem one_div_le_forced_fraction (hw : 1 ≤ w) (hk : ∀ c ∈ φ, c.length ≤ w)
+    (hx : φ.eval x = true) {i : Fin n} (hi : φ.eval (Function.update x i (!x i)) = false) :
+    (1 : ℝ) / w ≤
+      (#{σ : Equiv.Perm (Fin n) | i ∈ φ.forced σ x} : ℝ) / n.factorial := by
+  rw [div_le_div_iff₀ (by positivity) (by positivity), one_mul, mul_comm]
+  exact_mod_cast factorial_le_mul_card_filter_mem_forced hk hx hi
+
+end Cslib.Logic.PL.CNF
