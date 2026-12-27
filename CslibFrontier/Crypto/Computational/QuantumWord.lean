@@ -109,17 +109,17 @@ private example {x y : List Bool} (hne : x ≠ y) :
     ¬ QuantumAdviceIndistinguishable (fun _ => PMF.pure x) (fun _ => PMF.pure y) :=
   fun h => not_nonuniformQPTIndistinguishable_pure hne h.nonuniform
 
-/-- On words of a fixed polynomial length, one polynomial wire budget and one polynomial
-device-call budget cover all challenges. The input combines a framed auxiliary word
-and the challenge. The call budget bounds every request length as well. -/
+/-- One polynomial wire budget and one polynomial call budget cover all challenges
+up to a polynomial length bound. Both budgets charge the framed auxiliary word and
+the challenge. The call budget also bounds the length of each request. -/
 theorem Protocols.UC.Quantum.IsQPTWithAdvice.paired_resources
-    {T : ℕ → List Bool → Game} {a : QuantumAdvice}
-    (h : IsQPTWithAdvice a encBool T) {aux : ℕ → List Bool} {len : ℕ → ℕ}
+    {β : Type} {output : β ↪ List Bool} {T : ℕ → List Bool → PMF β} {a : QuantumAdvice}
+    (h : IsQPTWithAdvice a output T) {aux : ℕ → List Bool} {len : ℕ → ℕ}
     (haux : PolynomiallyBounded (fun k => (aux k).length)) (hlen : PolynomiallyBounded len) :
-    ∃ (prog : ℕ → List Bool → FunctionOracleComp (DeviceOperation ⊕ Empty) Bool)
-      (wires calls : ℕ → ℕ), IsOraclePPT encBool prog ∧
+    ∃ (prog : ℕ → List Bool → FunctionOracleComp (DeviceOperation ⊕ Empty) β)
+      (wires calls : ℕ → ℕ), IsOraclePPT output prog ∧
       PolynomiallyBounded wires ∧ PolynomiallyBounded calls ∧
-      ∀ k u, List.length u = len k →
+      ∀ k u, u.length ≤ len k →
         let input := encProd encBits encBits (aux k, u)
         (prog k input).IsQueryBounded (calls k) ∧
         ((prog k input).QueriesSatisfy fun req => req.2.length ≤ calls k) ∧
@@ -138,13 +138,16 @@ theorem Protocols.UC.Quantum.IsQPTWithAdvice.paired_resources
     (PolynomiallyBounded.const c).mul ((ht.add (PolynomiallyBounded.const 2)).pow d), ?_⟩
   intro k u hu
   let input := encProd encBits encBits (aux k, u)
-  have hi : k + input.length = total k := by
-    simp only [input, length_encProd, encBits_apply, hu, total]
-  have hcall := hc k input
-  rw [hi] at hcall
-  have hsize : a.width k + p.eval (k + input.length) ≤ wires k := by
-    rw [hi]
-  exact ⟨hcall.1, hcall.2, _, heq k input (wires k) hsize⟩
+  have hi : k + input.length ≤ total k := by
+    simp only [input, length_encProd, encBits_apply, total]
+    exact Nat.add_le_add_left (Nat.add_le_add_left hu _) _
+  have hbudget : c * (k + input.length + 2) ^ d ≤ calls k :=
+    Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hi 2) d)
+  have hsize : a.width k + p.eval (k + input.length) ≤ wires k :=
+    Nat.add_le_add_left (p.eval_mono hi) _
+  obtain ⟨hcount, hlength⟩ := hc k input
+  exact ⟨hcount.mono hbudget, hlength.mono fun _ hq => hq.trans hbudget, _,
+    heq k input (wires k) hsize⟩
 
 /-! ## Extending encoded tests to all input words
 
