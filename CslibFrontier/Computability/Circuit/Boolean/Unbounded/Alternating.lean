@@ -22,22 +22,27 @@ towards size, and only the bottom layer contributes to width.
 
 * `Cslib.Circuits.Boolean.Unbounded.Layers`: successive layers with a common gate type per layer.
 * `Cslib.Circuits.Boolean.Unbounded.Alternating`: a circuit of depth at least two with one output.
-* `Alternating.eval`, `Alternating.size` and `Alternating.width`: semantics and resource measures.
+* `Cslib.Circuits.Boolean.Unbounded.Alternating.eval` evaluates the output.
+* `Cslib.Circuits.Boolean.Unbounded.Alternating.size` and
+  `Cslib.Circuits.Boolean.Unbounded.Alternating.width` give the resource measures.
 
 ## Main results
 
-* `Alternating.eval_ofNormalForm_true` and `Alternating.eval_ofNormalForm_false` give the DNF
-  and CNF semantics. `Alternating.size_ofNormalForm` and `Alternating.width_ofNormalForm`
-  show both costs are preserved.
-* `Alternating.exists_circuit` compiles to the shared circuit model with one extra charged gate
-  for the output and no increase in AND/OR depth.
+* `Cslib.Circuits.Boolean.Unbounded.Alternating.eval_ofNormalForm_true` and
+  `Cslib.Circuits.Boolean.Unbounded.Alternating.eval_ofNormalForm_false` give the DNF
+  and CNF semantics.
+* `Cslib.Circuits.Boolean.Unbounded.Alternating.size_ofNormalForm` and
+  `Cslib.Circuits.Boolean.Unbounded.Alternating.width_ofNormalForm` preserve both measures.
+* `Cslib.Circuits.Boolean.Unbounded.Alternating.exists_circuit` compiles to the general
+  circuit model with one extra charged gate for the output, one free negation per input
+  and no increase in AND/OR depth.
 
 ## References
 
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014], §4.5, pp. 103–104.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Boolean.Unbounded
 
@@ -55,21 +60,25 @@ inductive Layers (n : ℕ) : ℕ → Bool → ℕ → Type where
 variable {n d m : ℕ} {a : Bool}
 
 /-- Evaluate a conjunction or disjunction, including empty fan-in. -/
-def Layers.combine {ι : Type} (a : Bool) (v : ι → Bool) (l : List ι) : Bool :=
+@[expose] def Layers.combine {ι : Type} (a : Bool) (v : ι → Bool) (l : List ι) : Bool :=
   if a then l.all v else l.any v
 
 /-- Values of all gates in the final layer on the input `x`. -/
-def Layers.eval : {d m : ℕ} → {a : Bool} → Layers n d a m → BitString n → Fin m → Bool
+@[expose] def Layers.eval : {d m : ℕ} → {a : Bool} → Layers n d a m → BitString n → Fin m → Bool
   | _, _, _, .bottom a src _, x, j => combine a (Literal.eval x) (src j)
   | _, _, _, @Layers.step _ _ _ _ a prev src _, x, j => combine (!a) (prev.eval x) (src j)
 
 /-- Number of AND and OR gates, including the last layer. -/
-def Layers.gates : {d m : ℕ} → {a : Bool} → Layers n d a m → ℕ
+@[expose] def Layers.gates : {d m : ℕ} → {a : Bool} → Layers n d a m → ℕ
   | _, m, _, .bottom .. => m
   | _, m, _, .step prev .. => prev.gates + m
 
+/-- The total gate count includes every gate of the last layer. -/
+theorem Layers.last_le_gates (L : Layers n d a m) : m ≤ L.gates := by
+  cases L <;> simp [Layers.gates]
+
 /-- Largest fan-in in the first layer, or zero when that layer is empty. -/
-def Layers.width : {d m : ℕ} → {a : Bool} → Layers n d a m → ℕ
+@[expose] def Layers.width : {d m : ℕ} → {a : Bool} → Layers n d a m → ℕ
   | _, _, _, .bottom _ src _ => Finset.univ.sup fun j => (src j).length
   | _, _, _, .step prev .. => prev.width
 
@@ -85,13 +94,13 @@ structure Alternating (n d : ℕ) where
 namespace Alternating
 
 /-- The value of the unique output. -/
-def eval (C : Alternating n d) (x : BitString n) : Bool := C.layers.eval x 0
+@[expose] def eval (C : Alternating n d) (x : BitString n) : Bool := C.layers.eval x 0
 
 /-- Interior gates only, as in [O'Donnell, Definition 4.27][ODonnell2014]. -/
-def size (C : Alternating n d) : ℕ := C.layers.gates - 1
+@[expose] def size (C : Alternating n d) : ℕ := C.layers.gates - 1
 
 /-- Maximum bottom fan-in, as in [O'Donnell, Definition 4.27][ODonnell2014]. -/
-def width (C : Alternating n d) : ℕ := C.layers.width
+@[expose] def width (C : Alternating n d) : ℕ := C.layers.width
 
 /-- Give each term (or clause) its own gate. The output reads all these gates. -/
 def ofNormalForm (a : Bool) (φ : DNF (Fin n)) (h : ∀ t ∈ φ, (t.map Prod.fst).Nodup) :
@@ -109,12 +118,7 @@ variable (φ : DNF (Fin n)) (h : ∀ t ∈ φ, (t.map Prod.fst).Nodup)
 @[simp] theorem width_ofNormalForm (a : Bool) : (ofNormalForm a φ h).width = φ.width := by
   refine eq_of_forall_ge_iff fun w => ?_
   simp only [width, ofNormalForm, Layers.width, Finset.sup_le_iff, Finset.mem_univ,
-    true_implies, DNF.width_le_iff]
-  constructor
-  · intro H t ht
-    obtain ⟨j, rfl⟩ := List.mem_iff_get.mp ht
-    exact H j
-  · exact fun H j => H _ (List.get_mem _ _)
+    true_implies, DNF.width_le_iff, List.forall_mem_iff_get]
 
 /-- AND gates followed by an OR compute the original DNF. -/
 @[simp] theorem eval_ofNormalForm_true (x : BitString n) :
@@ -225,20 +229,20 @@ private theorem realized_layers (L : Layers n d a m) : Realized L.eval d L.gates
   | @step d k m a prev src _ ih => exact ih.combine (!a) src
 
 /-- Compile the strict layers to an ordinary unbounded fan-in circuit. Negations
-are free in AND/OR depth and cost, and the output contributes exactly one gate.
+are free in AND/OR depth and cost. The compiler emits one negation for each
+input and one gate for the output in addition to the interior gates.
 Every shared node is compiled once, even if it has no uses. -/
 theorem exists_circuit (C : Alternating n d) :
     ∃ G : Circuit signature n 1, G.Computes interpretation (single C.eval) ∧
-      G.program.cost andOrCost = C.size + 1 ∧ G.depthWith andOrCost ≤ d := by
+      G.program.cost andOrCost = C.size + 1 ∧ G.size = n + C.size + 1 ∧
+      G.depthWith andOrCost ≤ d := by
   obtain ⟨p, u, hp, hu⟩ := realized_layers C.layers
-  have hpos : 1 ≤ C.layers.gates := by
-    suffices ∀ {a m} (L : Layers n d a m), m ≤ L.gates from this C.layers
-    intro a m L
-    cases L <;> simp [Layers.gates]
-  refine ⟨⟨p, u⟩, fun x => funext fun i => ?_, hp.trans (Nat.sub_add_cancel hpos).symm,
+  have hg : C.size + 1 = C.layers.gates := Nat.sub_add_cancel C.layers.last_le_gates
+  refine ⟨⟨p, u⟩, fun x => funext fun i => ?_, hp.trans hg.symm, ?_,
     (Circuit.depthWith_le_iff _ _).mpr fun j => (hu j).1⟩
-  rw [Subsingleton.elim i 0]
-  exact (hu 0).2 x
+  · rw [Subsingleton.elim i 0]
+    exact (hu 0).2 x
+  · rw [Nat.add_assoc, hg]
 
 end Alternating
 

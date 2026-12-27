@@ -44,6 +44,8 @@ This module defines the product `p`-random restriction distribution `R_p` on
   normalization of `rpWeight p` over `PartialAssignment (Fin n)`.
 * `Cslib.BitString.rpProb_nonneg`, `Cslib.BitString.rpProb_mono`: basic probability properties of
   `rpProb`.
+* `Cslib.BitString.rpProb_le_mul_of_assign`: comparison of event masses by fixing a common
+  set of free coordinates.
 * `Cslib.BitString.rpWeight_eq_mul_update_some`: ratio identity for fixing a free coordinate.
 * `Cslib.BitString.sum_rpWeight_mul_pow_card_inter_free`: generating function for the number
   of free coordinates in a given set.
@@ -123,8 +125,8 @@ theorem rpWeight_eq_pow (p : ℝ) (ρ : PartialAssignment (Fin n)) :
   rw [card_univ, Fintype.card_fin] at hc
   rw [← Nat.sub_eq_of_eq_add' hc.symm]
 
-/-- Fixing `s` previously free coordinates changes the weight by the same ratio
-regardless of their values. -/
+/-- When `ρ` has `s` more free coordinates than `θ`, their weights differ by a factor
+of `(2p/(1-p))^s`. Neither restriction needs to extend the other. -/
 theorem rpWeight_ratio {ρ θ : PartialAssignment (Fin n)} {p : ℝ} {s : ℕ} (hp : p ≠ 1)
     (h : #ρ.free = #θ.free + s) :
     rpWeight p ρ = (2 * p / (1 - p)) ^ s * rpWeight p θ := by
@@ -134,6 +136,28 @@ theorem rpWeight_ratio {ρ θ : PartialAssignment (Fin n)} {p : ℝ} {s : ℕ} (
   simp only [div_pow, mul_pow]
   have ht : 1 - p ≠ 0 := sub_ne_zero.mpr hp.symm
   field_simp
+
+/-- If all restrictions in `A` leave `S` free and fixing `S` to `a` sends them
+into `B`, the mass of `A` is bounded by the mass of `B` times the weight ratio.
+Freeing `S` recovers the original restriction, so no multiplicity factor is needed. -/
+theorem rpProb_le_mul_of_assign {p : ℝ} (hp : 0 ≤ p) (hp' : p < 1)
+    {A B : Finset (PartialAssignment (Fin n))} (S : Finset (Fin n)) (a : BitString n)
+    (hfree : ∀ ρ ∈ A, S ⊆ ρ.free) (hmap : ∀ ρ ∈ A, ρ.assign S a ∈ B) :
+    rpProb p A ≤ (2 * p / (1 - p)) ^ #S * rpProb p B := by
+  let f := fun ρ : PartialAssignment (Fin n) => ρ.assign S a
+  have hinj : Set.InjOn f ↑A := by
+    intro ρ hρ θ hθ he
+    have h := congrArg (fun τ : PartialAssignment (Fin n) => τ.unassign (∅ ∪ S)) he
+    simpa only [f, PartialAssignment.unassign_union_assign (hfree ρ hρ),
+      PartialAssignment.unassign_union_assign (hfree θ hθ), PartialAssignment.unassign_empty]
+      using h
+  have hsum : rpProb p A = (2 * p / (1 - p)) ^ #S * rpProb p (A.image f) := by
+    rw [rpProb, rpProb, sum_image hinj, mul_sum]
+    refine sum_congr rfl fun ρ hρ => rpWeight_ratio hp'.ne ?_
+    rw [PartialAssignment.free_assign, card_sdiff_add_card_eq_card (hfree ρ hρ)]
+  rw [hsum]
+  exact mul_le_mul_of_nonneg_left (rpProb_mono hp hp'.le (image_subset_iff.mpr hmap))
+    (pow_nonneg (div_nonneg (by positivity) (sub_nonneg.mpr hp'.le)) _)
 
 /-- When `ρ i = none` and `p ≠ 1`,
 `rpWeight p ρ = (2 * p / (1 - p)) * rpWeight p (update ρ i (some b))`. -/

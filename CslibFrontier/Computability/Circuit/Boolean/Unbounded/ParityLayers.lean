@@ -12,9 +12,6 @@ public import CslibFrontier.Foundations.Data.BitString.Parity
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Logics.Propositional.CNF.TruthTable
 import CslibFrontier.Logics.Propositional.Parity
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Ring
 
 /-!
 # Parity by alternating layers
@@ -26,8 +23,8 @@ so no extra layer is needed to combine the tests.
 
 ## Main results
 
-* `isLeast_parity_normal_forms` attains the lower bounds for DNF and CNF.
-* `Alternating.exists_parity` gives the depth-size upper bound.
+* `Cslib.Logic.PL.isLeast_parity_normal_forms` attains the lower bounds for DNF and CNF.
+* `Cslib.Circuits.Boolean.Unbounded.Alternating.exists_parity` gives the depth-size upper bound.
 
 ## References
 
@@ -63,28 +60,23 @@ private theorem split_block (s : Finset (Fin n)) (hs : #s ≤ b * k) :
       ∀ x, parityOn s x = parity b (fun j => parityOn (B j) x) := by
   obtain ⟨e⟩ : Nonempty (↥s ↪ Fin b × Fin k) :=
     Function.Embedding.nonempty_of_card_le (by simpa using hs)
-  let B (j : Fin b) := (univ.filter fun i : ↥s => (e i).1 = j).image Subtype.val
+  let f (i : ↥s) := (e i).1
+  let B (j : Fin b) := (s.attach.filter fun i => f i = j).image Subtype.val
   have hu : univ.biUnion B = s := by
-    ext i
-    simp only [B, mem_biUnion, mem_univ, true_and, mem_image, mem_filter]
-    exact ⟨fun ⟨_, l, _, hl⟩ => hl ▸ l.property, fun hi => ⟨_, ⟨i, hi⟩, rfl, rfl⟩⟩
+    unfold B
+    rw [← biUnion_image, biUnion_filter_eq_of_maps_to (fun i _ => mem_univ (f i)),
+      attach_image_val]
   have hd : (↑(univ : Finset (Fin b)) : Set (Fin b)).PairwiseDisjoint B := by
-    intro i _ j _ hij
-    apply disjoint_left.mpr
-    intro l hl hl'
-    obtain ⟨u, hu, rfl⟩ := mem_image.mp hl
-    obtain ⟨v, hv, hvu⟩ := mem_image.mp hl'
-    obtain rfl := Subtype.ext hvu
-    exact hij ((mem_filter.mp hu).2.symm.trans (mem_filter.mp hv).2)
+    intro i hi j hj hij
+    exact (disjoint_image Subtype.val_injective).mpr
+      (Set.pairwiseDisjoint_filter f _ s.attach hi hj hij)
   refine ⟨B, ?_, fun x => (congrArg (parityOn · x) hu).symm.trans (parityOn_biUnion hd x)⟩
   intro j
   refine card_image_le.trans ?_
-  let f := fun i : ↥s => (e i).2
-  have hf : Set.InjOn f ↑(univ.filter fun i : ↥s => (e i).1 = j) := by
-    intro i hi l hl h
-    exact e.injective (Prod.ext ((mem_filter.mp hi).2.trans (mem_filter.mp hl).2.symm) h)
-  rw [← card_image_of_injOn hf]
-  exact (card_le_univ _).trans_eq (Fintype.card_fin k)
+  refine le_trans (card_le_card_of_injOn (fun i : ↥s => (e i).2)
+    (fun _ _ => mem_univ _) ?_) (by simp)
+  intro i hi l hl h
+  exact e.injective (Prod.ext ((mem_filter.mp hi).2.trans (mem_filter.mp hl).2.symm) h)
 
 -- Each sign of each block has a set of witnesses in the same layer.
 private def Encodes (L : Layers n k a m) (S : I → Finset (Fin n)) : Prop :=
@@ -148,15 +140,9 @@ private theorem encode_step {S : I → Finset (Fin n)} {B : I × Fin b → Finse
       L'.eval x (e (i, y)) = (!a) ↔ (fun j => parityOn (B (i, j)) x) = y := by
     rw [show L'.eval x (e (i, y)) = Layers.combine (!a) (L.eval x) (src (i, y)).toList by
       simp only [L', Layers.eval, Equiv.symm_apply_apply], Bool.eq_not_iff, Ne, combine_iff]
-    simp only [src, mem_biUnion, mem_univ, true_and, not_exists, not_and, funext_iff]
-    constructor
-    · intro h j
-      by_contra hne
-      obtain ⟨l, hl, he⟩ := (hT (i, j) (!y j) x).mp (Bool.eq_not_iff.mpr hne)
-      exact h l ⟨j, hl⟩ he
-    · rintro h l ⟨j, hl⟩ he
-      have hne := (hT (i, j) (!y j) x).mpr ⟨l, hl, he⟩
-      simp [h j] at hne
+    simp only [src, mem_biUnion, mem_univ, true_and, ← exists_and_right]
+    rw [exists_comm]
+    simp only [← hT, Bool.eq_not_iff, not_exists, not_not, funext_iff]
   refine ⟨_, L', ?_, ?_⟩
   · intro i v
     refine ⟨(univ.filter fun y => parity b y = v).image fun y => e (i, y), fun x => ?_⟩

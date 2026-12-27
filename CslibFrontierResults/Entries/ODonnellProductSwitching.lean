@@ -28,5 +28,5 @@ register_result "odonnell-product-switching" where
     p in [0,1], leave each coordinate free independently with probability p and otherwise \
     fix it to an independent fair bit. For every natural k, the probability that the \
     restricted function has decision tree complexity at least k is at most (5pw)^k. \
-    At k = 1 the event is nonconstancy by complexity_eq_zero_iff. This includes w = 0, \
-    arbitrary repetitions and both signs of a variable in a term or clause."
+    At k = 1 the event is nonconstancy by complexity_eq_zero_iff. Width zero is allowed. \
+    Both signs may occur, and each repeated literal counts toward the width bound."
