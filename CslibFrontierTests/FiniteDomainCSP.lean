@@ -381,20 +381,21 @@ example :
 
 -- Negative boundary witness: binary equality `eqSem` on `Fin 3` fails the projection-quotient
 -- hypothesis `hproj` of `npComplete_of_proj_quotient_on_core` because any core image has size ≤ 1,
--- so no surjective map `S → Bool` exists.
-example : ¬ ∃ (r : Fin 3 → Fin 3),
+-- so no `ProjQuotient` exists (in particular no surjective `Q.coord : Q.dom → Bool`).
+example : ¬ ∃ r : Fin 3 → Fin 3,
     CSP.HasPolymorphism neqArity eqSem (fun x : Fin 1 → Fin 3 ↦ r (x 0)) ∧
     IsCore neqArity (restrictSem eqSem (Set.range r)) ∧
-    ∃ (dim : ℕ) (S : Set (Fin dim → Set.range r)) (h : S → Bool),
-      Function.Surjective h := by
-  rintro ⟨r, _, hcore, dim, S, h, hsurj⟩
-  obtain ⟨s₀, hs₀⟩ := hsurj false
-  obtain ⟨s₁, hs₁⟩ := hsurj true
+    Nonempty (ProjQuotient (arityWithConsts neqArity)
+      (@semWithConsts (Set.range r) Unit (Classical.decEq _)
+        (restrictSem eqSem (Set.range r)))) := by
+  rintro ⟨r, _, hcore, ⟨Q⟩⟩
+  obtain ⟨s₀, hs₀⟩ := Q.surj false
+  obtain ⟨s₁, hs₁⟩ := Q.surj true
   have hne : s₀ ≠ s₁ := fun heq ↦ by
     rw [heq, hs₁] at hs₀
     exact Bool.false_ne_true hs₀.symm
   have hvalNe : s₀.val ≠ s₁.val := fun heq ↦ hne (Subtype.ext heq)
-  obtain ⟨i, hi⟩ : ∃ i : Fin dim, s₀.val i ≠ s₁.val i := by
+  obtain ⟨i, hi⟩ : ∃ i : Fin Q.dim, s₀.val i ≠ s₁.val i := by
     by_contra hall; push Not at hall; exact hvalNe (funext hall)
   have hconst : CSP.HasPolymorphism neqArity (restrictSem eqSem (Set.range r))
       (fun _ : Fin 1 → Set.range r ↦ s₀.val i) := by
@@ -404,8 +405,9 @@ example : ¬ ∃ (r : Fin 3 → Fin 3),
     simp [neqArity, restrictSem, eqSem, List.ofFn_succ]
   exact hi ((hcore (fun _ ↦ s₀.val i) hconst).1 rfl).symm
 
--- Positive witness 1: `SelfDualThreeSAT` satisfies the projection-quotient hypothesis `hproj` of
--- `npComplete_of_proj_quotient_on_core` (`r = id`, `dim = 1`, `S = Set.univ`, `h t = (t 0).val`).
+-- Positive witness: `SelfDualThreeSAT` satisfies the projection-quotient hypothesis `hproj` of
+-- `npComplete_of_proj_quotient_on_core` (`r = id`, `dim = 1`, `dom = Set.univ`,
+-- `coord t = (t.val 0).val`).
 private theorem not_hasSchaefer_selfDualThreeSAT :
     ¬ CSP.HasSchaeferPolymorphism SelfDualThreeSAT.arity SelfDualThreeSAT.sem := by
   rintro (h | h | h | h | h | h)
@@ -500,9 +502,14 @@ example : NPComplete SelfDualThreeSAT.enc
   refine npComplete_of_proj_quotient_on_core SelfDualThreeSAT.encSign
     SelfDualThreeSAT.arity SelfDualThreeSAT.sem ?_
   refine ⟨id, fun _ ↦ isPolymorphism_projection (0 : Fin 1) _,
-    isCore_selfDualThreeSAT_range_id, 1, Set.univ,
-    fun _ _ _ _ _ _ ↦ Set.mem_univ _, fun t ↦ (t.val 0).val,
-    fun b ↦ ⟨⟨fun _ ↦ ⟨b, ⟨b, rfl⟩⟩, Set.mem_univ _⟩, rfl⟩, ?_⟩
+    isCore_selfDualThreeSAT_range_id, ⟨{
+      dim := 1
+      dom := Set.univ
+      inv := fun _ _ _ _ _ _ ↦ Set.mem_univ _
+      coord := fun t ↦ (t.val 0).val
+      surj := fun b ↦ ⟨⟨fun _ ↦ ⟨b, ⟨b, rfl⟩⟩, Set.mem_univ _⟩, rfl⟩
+      proj := ?_
+    }⟩⟩
   intro m hm f hf
   let fB : (Fin m → Bool) → Bool := fun a ↦ (f (fun j ↦ ⟨a j, ⟨a j, rfl⟩⟩)).val
   have hfB : CSP.HasPolymorphism SelfDualThreeSAT.arity SelfDualThreeSAT.sem fB := by
@@ -532,302 +539,6 @@ example : NPComplete SelfDualThreeSAT.enc
   · have := congrFun hneg (fun _ : Fin m ↦ false)
     rw [hfFalse] at this
     exact (Bool.false_ne_true this).elim
-
--- Positive witness 2: `K₃` (`neqArity`, `neqSem` on `Fin 3`) satisfies `hproj` of
--- `npComplete_of_proj_quotient_on_core`: every positive-arity idempotent polymorphism of `≠` on
--- `Fin 3` is a coordinate projection, so any surjective map `Fin 3 → Bool` yields a projection
--- quotient on `K₃`.
-private theorem k3_binary_conservative {f : (Fin 2 → Fin 3) → Fin 3}
-    (hneq : ∀ a b : Fin 2 → Fin 3, (∀ j, a j ≠ b j) → f a ≠ f b)
-    (hidem : ∀ c : Fin 3, f (fun _ ↦ c) = c) (a b : Fin 3) :
-    f ![a, b] = a ∨ f ![a, b] = b := by
-  by_cases hab : a = b
-  · subst hab
-    have hv : (![a, a] : Fin 2 → Fin 3) = (fun _ ↦ a) :=
-      funext fun j ↦ by fin_cases j <;> rfl
-    exact Or.inl (by rw [hv, hidem a])
-  · have hc : ∃ c : Fin 3, c ≠ a ∧ c ≠ b := by revert hab a b; decide
-    obtain ⟨c, hca, hcb⟩ := hc
-    have hne : f ![a, b] ≠ c := by
-      rw [← hidem c]
-      exact hneq ![a, b] (fun _ ↦ c) (fun j ↦ by fin_cases j <;> simp [hca.symm, hcb.symm])
-    revert hne hca hcb hab; generalize f ![a, b] = v; revert a b c v; decide
-
-private theorem k3_binary_idem_proj_left {f : (Fin 2 → Fin 3) → Fin 3}
-    (hneq : ∀ a b : Fin 2 → Fin 3, (∀ j, a j ≠ b j) → f a ≠ f b)
-    (hidem : ∀ c : Fin 3, f (fun _ ↦ c) = c)
-    (h01 : f ![0, 1] = 0) :
-    ∀ x, f x = x 0 := by
-  have hdiag : ∀ c : Fin 3, f ![c, c] = c := fun c ↦ by
-    have hv : (![c, c] : Fin 2 → Fin 3) = (fun _ ↦ c) :=
-      funext fun j ↦ by fin_cases j <;> rfl
-    rw [hv, hidem c]
-  have hcons := k3_binary_conservative hneq hidem
-  have hpair : ∀ a b c d : Fin 3, a ≠ c → b ≠ d → f ![a, b] ≠ f ![c, d] := fun a b c d hac hbd ↦
-    hneq ![a, b] ![c, d] (fun j ↦ by fin_cases j <;> simp [hac, hbd])
-  have h20 : f ![2, 0] = 2 := (hcons 2 0).resolve_right fun h ↦
-    hpair 2 0 0 1 (by decide) (by decide) (h.trans h01.symm)
-  have h12 : f ![1, 2] = 1 := (hcons 1 2).resolve_right fun h ↦
-    hpair 1 2 2 0 (by decide) (by decide) (h.trans h20.symm)
-  have h10 : f ![1, 0] = 1 := (hcons 1 0).resolve_right fun h ↦
-    hpair 1 0 0 1 (by decide) (by decide) (h.trans h01.symm)
-  have h21 : f ![2, 1] = 2 := (hcons 2 1).resolve_right fun h ↦
-    hpair 2 1 1 2 (by decide) (by decide) (h.trans h12.symm)
-  have h02 : f ![0, 2] = 0 := (hcons 0 2).resolve_right fun h ↦
-    hpair 0 2 2 0 (by decide) (by decide) (h.trans h20.symm)
-  intro x
-  have hvec : x = ![x 0, x 1] := funext fun j ↦ by fin_cases j <;> rfl
-  rw [hvec]
-  generalize x 0 = a; generalize x 1 = b
-  fin_cases a <;> fin_cases b <;> simpa using (by
-    first | exact hdiag _ | assumption : _)
-
-private theorem k3_binary_idem_proj {f : (Fin 2 → Fin 3) → Fin 3}
-    (hneq : ∀ a b : Fin 2 → Fin 3, (∀ j, a j ≠ b j) → f a ≠ f b)
-    (hidem : ∀ c : Fin 3, f (fun _ ↦ c) = c) :
-    (∀ x, f x = x 0) ∨ (∀ x, f x = x 1) := by
-  rcases k3_binary_conservative hneq hidem 0 1 with h01 | h01
-  · exact Or.inl (k3_binary_idem_proj_left hneq hidem h01)
-  · let g : (Fin 2 → Fin 3) → Fin 3 := fun x ↦ f ![x 1, x 0]
-    have hgneq : ∀ a b : Fin 2 → Fin 3, (∀ j, a j ≠ b j) → g a ≠ g b := fun a b hab ↦
-      hneq ![a 1, a 0] ![b 1, b 0] (fun j ↦ by fin_cases j <;> simp [hab 0, hab 1])
-    have hgidem : ∀ c : Fin 3, g (fun _ ↦ c) = c := fun c ↦ by
-      have hv : (![c, c] : Fin 2 → Fin 3) = (fun _ ↦ c) :=
-        funext fun j ↦ by fin_cases j <;> rfl
-      simpa [g, hv] using hidem c
-    have hg01 : g ![0, 1] = 0 :=
-      (k3_binary_conservative hneq hidem 1 0).resolve_left fun h ↦
-        hneq ![1, 0] ![0, 1] (fun j ↦ by fin_cases j <;> decide) (h.trans h01.symm)
-    have hg := k3_binary_idem_proj_left hgneq hgidem hg01
-    refine Or.inr fun x ↦ ?_
-    have hvec : ![x 0, x 1] = x := funext fun j ↦ by fin_cases j <;> rfl
-    simpa [g, hvec] using hg ![x 1, x 0]
-
-private theorem k3_ternary_eq_proj_of_dup {f : (Fin 3 → Fin 3) → Fin 3}
-    (hneq : ∀ a b : Fin 3 → Fin 3, (∀ j, a j ≠ b j) → f a ≠ f b)
-    (idx : Fin 3)
-    (h2 : ∀ x : Fin 3 → Fin 3, (x 0 = x 1 ∨ x 0 = x 2 ∨ x 1 = x 2) → f x = x idx)
-    (x : Fin 3 → Fin 3) : f x = x idx := by
-  by_cases hdup : x 0 = x 1 ∨ x 0 = x 2 ∨ x 1 = x 2
-  · exact h2 x hdup
-  · push Not at hdup
-    have hxInj : Function.Injective x := fun i j hij ↦ by
-      by_contra hne
-      fin_cases i <;> fin_cases j <;> simp_all
-    have hne_other : ∀ j : Fin 3, j ≠ idx → f x ≠ x j := fun j hj ↦ by
-      let y : Fin 3 → Fin 3 := fun i ↦ if i = idx then x j else x idx
-      have hydup : y 0 = y 1 ∨ y 0 = y 2 ∨ y 1 = y 2 := by fin_cases idx <;> simp [y]
-      have hfy : f y = x j := by rw [h2 y hydup]; simp [y]
-      rw [← hfy]
-      refine hneq x y fun i ↦ ?_
-      by_cases hi : i = idx
-      · subst hi; simp only [y, ↓reduceIte]; exact hxInj.ne hj.symm
-      · simp only [y, hi, ↓reduceIte]; exact hxInj.ne hi
-    obtain ⟨j, hj⟩ := Finite.surjective_of_injective hxInj (f x)
-    by_cases hji : j = idx
-    · exact hji ▸ hj.symm
-    · exact (hne_other j hji hj.symm).elim
-
-private theorem k3_ternary_idem_proj {f : (Fin 3 → Fin 3) → Fin 3}
-    (hneq : ∀ a b : Fin 3 → Fin 3, (∀ j, a j ≠ b j) → f a ≠ f b)
-    (hminor : ∀ p q : Fin 3, p ≠ q →
-      ∃ k : Fin 3, ∀ x : Fin 3 → Fin 3, x p = x q → f x = x k) :
-    ∃ idx : Fin 3, ∀ x, f x = x idx := by
-  obtain ⟨k01, hk01⟩ := hminor 0 1 (by decide)
-  obtain ⟨k02, hk02⟩ := hminor 0 2 (by decide)
-  obtain ⟨k12, hk12⟩ := hminor 1 2 (by decide)
-  have h01 : (∀ x : Fin 3 → Fin 3, x 0 = x 1 → f x = x 0) ∨
-      (∀ x : Fin 3 → Fin 3, x 0 = x 1 → f x = x 2) := by
-    fin_cases k01
-    · exact Or.inl hk01
-    · exact Or.inl fun x h ↦ (hk01 x h).trans h.symm
-    · exact Or.inr hk01
-  have h02 : (∀ x : Fin 3 → Fin 3, x 0 = x 2 → f x = x 0) ∨
-      (∀ x : Fin 3 → Fin 3, x 0 = x 2 → f x = x 1) := by
-    fin_cases k02
-    · exact Or.inl hk02
-    · exact Or.inr hk02
-    · exact Or.inl fun x h ↦ (hk02 x h).trans h.symm
-  have h12 : (∀ x : Fin 3 → Fin 3, x 1 = x 2 → f x = x 1) ∨
-      (∀ x : Fin 3 → Fin 3, x 1 = x 2 → f x = x 0) := by
-    fin_cases k12
-    · exact Or.inr hk12
-    · exact Or.inl hk12
-    · exact Or.inl fun x h ↦ (hk12 x h).trans h.symm
-  have hpair3 : ∀ a b c a' b' c' : Fin 3, a ≠ a' → b ≠ b' → c ≠ c' →
-      f ![a, b, c] ≠ f ![a', b', c'] := fun a b c a' b' c' ha hb hc ↦
-    hneq ![a, b, c] ![a', b', c'] (fun j ↦ by fin_cases j <;> simp [ha, hb, hc])
-  rcases h01 with h01 | h01 <;> rcases h12 with h12 | h12
-  · rcases h02 with h02 | h02
-    · exfalso
-      have hn0 := (h12 ![2, 0, 0] rfl) ▸ hpair3 0 1 2 2 0 0 (by decide) (by decide) (by decide)
-      have hn1 := (h02 ![1, 2, 1] rfl) ▸ hpair3 0 1 2 1 2 1 (by decide) (by decide) (by decide)
-      have hn2 := (h01 ![2, 2, 1] rfl) ▸ hpair3 0 1 2 2 2 1 (by decide) (by decide) (by decide)
-      revert hn0 hn1 hn2; generalize f ![0, 1, 2] = v; revert v; decide
-    · exact ⟨1, k3_ternary_eq_proj_of_dup hneq 1 fun x hx ↦
-        hx.elim (fun h ↦ (h01 x h).trans h) fun h ↦ h.elim (h02 x) (h12 x)⟩
-  · rcases h02 with h02 | h02
-    · exact ⟨0, k3_ternary_eq_proj_of_dup hneq 0 fun x hx ↦
-        hx.elim (h01 x) fun h ↦ h.elim (h02 x) (h12 x)⟩
-    · exact absurd ((h02 ![0, 1, 0] rfl).trans (h12 ![1, 2, 2] rfl).symm)
-        (hpair3 0 1 0 1 2 2 (by decide) (by decide) (by decide))
-  · rcases h02 with h02 | h02
-    · exact ⟨2, k3_ternary_eq_proj_of_dup hneq 2 fun x hx ↦
-        hx.elim (h01 x) fun h ↦
-          h.elim (fun h' ↦ (h02 x h').trans h') (fun h' ↦ (h12 x h').trans h')⟩
-    · exact absurd ((h01 ![0, 0, 1] rfl).trans (h02 ![2, 1, 2] rfl).symm)
-        (hpair3 0 0 1 2 1 2 (by decide) (by decide) (by decide))
-  · exact absurd ((h01 ![0, 0, 1] rfl).trans (h12 ![1, 2, 2] rfl).symm)
-      (hpair3 0 0 1 1 2 2 (by decide) (by decide) (by decide))
-
-private theorem k3_ge4_idem_proj {m : ℕ} {f : (Fin (m + 4) → Fin 3) → Fin 3}
-    (hminor : ∀ p q : Fin (m + 4), p ≠ q →
-      ∃ k : Fin (m + 4), ∀ x : Fin (m + 4) → Fin 3, x p = x q → f x = x k) :
-    ∃ idx : Fin (m + 4), ∀ x, f x = x idx := by
-  let δ : Fin (m + 4) → Fin (m + 4) → Fin 3 := fun a j ↦ if j = a then 1 else 0
-  have hδ_one {p q k : Fin (m + 4)}
-      (hk : ∀ x : Fin (m + 4) → Fin 3, x p = x q → f x = x k) (hkp : k ≠ p) (hkq : k ≠ q) :
-      f (δ k) = 1 := by
-    simpa [δ] using hk (δ k) (by simp [δ, hkp.symm, hkq.symm])
-  have hex_idx : ∃ idx : Fin (m + 4), f (δ idx) = 1 := by
-    by_contra hall
-    push Not at hall
-    let i0 : Fin (m + 4) := ⟨0, by omega⟩
-    let i1 : Fin (m + 4) := ⟨1, by omega⟩
-    let i2 : Fin (m + 4) := ⟨2, by omega⟩
-    let i3 : Fin (m + 4) := ⟨3, by omega⟩
-    obtain ⟨k01, hk01⟩ := hminor i0 i1 (by simp [i0, i1])
-    obtain ⟨k23, hk23⟩ := hminor i2 i3 (by simp [i2, i3])
-    have h01_in : k01 = i0 ∨ k01 = i1 := by
-      by_contra h; push Not at h; exact hall k01 (hδ_one hk01 h.1 h.2)
-    have h23_in : k23 = i2 ∨ k23 = i3 := by
-      by_contra h; push Not at h; exact hall k23 (hδ_one hk23 h.1 h.2)
-    let y : Fin (m + 4) → Fin 3 := fun j ↦ if j = i0 ∨ j = i1 then 1 else 0
-    have hy01 : f y = 1 := by rw [hk01 y (by simp [y])]; rcases h01_in with rfl | rfl <;> simp [y]
-    have hy23 : f y = 0 := by
-      have hne : i2 ≠ i0 ∧ i2 ≠ i1 ∧ i3 ≠ i0 ∧ i3 ≠ i1 := by simp [i0, i1, i2, i3]
-      rw [hk23 y (by simp [y, hne])]
-      rcases h23_in with rfl | rfl <;> simp [y, hne]
-    exact absurd (hy01.symm.trans hy23) (by decide)
-  obtain ⟨idx, hidx⟩ := hex_idx
-  have huniq : ∀ a : Fin (m + 4), a ≠ idx → f (δ a) ≠ 1 := fun a ha hfa ↦ by
-    have hcard : 1 < (((Finset.univ : Finset (Fin (m + 4))).erase a).erase idx).card := by
-      have h1 : ((Finset.univ : Finset (Fin (m + 4))).erase a).card = m + 3 := by simp
-      rw [Finset.card_erase_of_mem (Finset.mem_erase.mpr ⟨ha.symm, Finset.mem_univ _⟩), h1]
-      omega
-    obtain ⟨p, hp, q, hq, hpq⟩ := Finset.one_lt_card.mp hcard
-    simp only [Finset.mem_erase, Finset.mem_univ, and_true] at hp hq
-    obtain ⟨k, hk⟩ := hminor p q hpq
-    have h1 := hidx ▸ hk (δ idx) (by simp [δ, hp.1, hq.1])
-    have h2 := hfa ▸ hk (δ a) (by simp [δ, hp.2, hq.2])
-    by_cases hki : k = idx
-    · subst hki; simp [δ, ha.symm] at h2
-    · simp [δ, hki] at h1
-  refine ⟨idx, fun x ↦ ?_⟩
-  obtain ⟨p, q, hpq, hxpq⟩ := Fintype.exists_ne_map_eq_of_card_lt x
-    (by simp : Fintype.card (Fin 3) < Fintype.card (Fin (m + 4)))
-  obtain ⟨k, hk⟩ := hminor p q hpq
-  have hfx := hk x hxpq
-  by_cases hidx_in : idx = p ∨ idx = q
-  · have hk_in : k = p ∨ k = q := by
-      by_contra h; push Not at h
-      exact huniq k (by rintro rfl; exact hidx_in.elim h.1 h.2) (hδ_one hk h.1 h.2)
-    rw [hfx]
-    rcases hidx_in with rfl | rfl <;> rcases hk_in with rfl | rfl <;>
-      first | rfl | exact hxpq | exact hxpq.symm
-  · push Not at hidx_in
-    have h1 := hidx ▸ hk (δ idx) (by simp [δ, Ne.symm hidx_in.1, Ne.symm hidx_in.2])
-    have hki : k = idx := by by_contra hne; simp [δ, hne] at h1
-    rwa [hki] at hfx
-
-private theorem k3_idem_is_proj : ∀ (m : ℕ), 0 < m → ∀ (f : (Fin m → Fin 3) → Fin 3),
-    (∀ a b : Fin m → Fin 3, (∀ j, a j ≠ b j) → f a ≠ f b) →
-    (∀ c : Fin 3, f (fun _ ↦ c) = c) →
-    ∃ idx : Fin m, ∀ x, f x = x idx := by
-  intro m hm
-  induction m using Nat.strongRecOn with
-  | ind m ih =>
-    intro f hneq hidem
-    match m with
-    | 0 => omega
-    | 1 =>
-      refine ⟨0, fun x ↦ ?_⟩
-      have hx : x = fun _ ↦ x 0 := funext fun j ↦ by rw [Subsingleton.elim j 0]
-      rw [hx, hidem]
-    | 2 =>
-      rcases k3_binary_idem_proj hneq hidem with h0 | h1
-      · exact ⟨0, h0⟩
-      · exact ⟨1, h1⟩
-    | m' + 3 =>
-      have hminor : ∀ (p q : Fin (m' + 3)), p ≠ q →
-          ∃ k : Fin (m' + 3), ∀ x : Fin (m' + 3) → Fin 3, x p = x q → f x = x k := by
-        intro p q hpq
-        obtain ⟨p', hp'⟩ := Fin.exists_succAbove_eq hpq
-        let g : (Fin (m' + 2) → Fin 3) → Fin 3 := fun u ↦ f (q.insertNth (u p') u)
-        have hgNeq : ∀ a b : Fin (m' + 2) → Fin 3, (∀ j, a j ≠ b j) → g a ≠ g b := fun a b hab ↦
-          hneq _ _ fun j ↦ q.succAboveCases (by simpa using hab p') (fun i ↦ by simpa using hab i) j
-        have hgIdem : ∀ c : Fin 3, g (fun _ ↦ c) = c := fun c ↦ by
-          have heq : q.insertNth c (fun _ : Fin (m' + 2) ↦ c) = fun _ ↦ c := funext fun j ↦
-            q.succAboveCases (by simp) (fun i ↦ by simp) j
-          simpa [g, heq] using hidem c
-        obtain ⟨k', hk'⟩ := ih (m' + 2) (by omega) (by omega) g hgNeq hgIdem
-        refine ⟨q.succAbove k', fun x hxpq ↦ ?_⟩
-        have hrec : q.insertNth (q.removeNth x p') (q.removeNth x) = x := by
-          have : q.removeNth x p' = x q := by simpa [Fin.removeNth, hp'] using hxpq
-          rw [this, Fin.insertNth_self_removeNth]
-        calc f x = g (q.removeNth x) := by dsimp only [g]; rw [hrec]
-          _ = q.removeNth x k' := hk' (q.removeNth x)
-          _ = x (q.succAbove k') := rfl
-      cases m' with
-      | zero => exact k3_ternary_idem_proj hneq hminor
-      | succ m'' => exact k3_ge4_idem_proj hminor
-
-example (encUnit : Unit ↪ List Bool) :
-    NPComplete (encCSP encUnit encNat) (ExactCSPSAT (Fin 3) neqArity neqSem) := by
-  refine npComplete_of_proj_quotient_on_core encUnit neqArity neqSem ?_
-  refine ⟨id, fun _ ↦ isPolymorphism_projection (0 : Fin 1) _, ?_, 1, Set.univ,
-    fun _ _ _ _ _ _ ↦ Set.mem_univ _, fun t ↦ decide ((t.val 0).val = (0 : Fin 3)), ?_, ?_⟩
-  · intro e he
-    have hinj : Function.Injective e := by
-      intro x y hxy
-      have hsub := (isCore_neq (fun a ↦ (e ⟨a, ⟨a, rfl⟩⟩).val) fun r a ha ↦ by
-        have hres := he r (fun j i ↦ ⟨a j i, ⟨a j i, rfl⟩⟩) fun j ↦ by
-          rw [CSP.mem_relation_iff]
-          simpa [restrictSem, List.map_ofFn, Function.comp_def] using CSP.mem_relation_iff.mp (ha j)
-        rw [CSP.mem_relation_iff] at hres ⊢
-        simpa [restrictSem, List.map_ofFn, Function.comp_def] using hres).1
-      exact Subtype.ext (hsub (congrArg Subtype.val hxy))
-    exact ⟨hinj, Finite.surjective_of_injective hinj⟩
-  · intro b
-    cases b
-    · exact ⟨⟨fun _ ↦ ⟨1, ⟨1, rfl⟩⟩, Set.mem_univ _⟩, by decide⟩
-    · exact ⟨⟨fun _ ↦ ⟨0, ⟨0, rfl⟩⟩, Set.mem_univ _⟩, by decide⟩
-  · intro m hm f hf
-    let f3 : (Fin m → Fin 3) → Fin 3 := fun a ↦ (f (fun j ↦ ⟨a j, ⟨a j, rfl⟩⟩)).val
-    have hneq : ∀ a b : Fin m → Fin 3, (∀ j, a j ≠ b j) → f3 a ≠ f3 b := by
-      intro a b hab
-      have hres := hf (Sum.inl ()) (fun j i ↦ if i.val = 0 then ⟨a j, ⟨a j, rfl⟩⟩
-        else ⟨b j, ⟨b j, rfl⟩⟩) fun j ↦ by
-        rw [CSP.mem_relation_iff]
-        simp [arityWithConsts, semWithConsts, restrictSem, neqArity, neqSem, List.ofFn_succ, hab j]
-      rw [CSP.mem_relation_iff] at hres
-      simpa [arityWithConsts, semWithConsts, restrictSem, neqArity, neqSem, List.ofFn_succ,
-        Subtype.ext_iff, f3] using hres
-    have hidem : ∀ c : Fin 3, f3 (fun _ ↦ c) = c := by
-      intro c
-      have hres := hf (Sum.inr ⟨c, ⟨c, rfl⟩⟩) (fun _ _ ↦ ⟨c, ⟨c, rfl⟩⟩) fun _ ↦ by
-        rw [CSP.mem_relation_iff]
-        simp [arityWithConsts, semWithConsts, List.ofFn_succ]
-      rw [CSP.mem_relation_iff] at hres
-      have hEq : f (fun _ ↦ ⟨c, ⟨c, rfl⟩⟩) = ⟨c, ⟨c, rfl⟩⟩ := by
-        simpa [arityWithConsts, semWithConsts, List.ofFn_succ] using hres
-      exact congrArg Subtype.val hEq
-    obtain ⟨idx, hidx⟩ := k3_idem_is_proj m hm f3 hneq hidem
-    exact ⟨idx, fun xs ↦ by
-      have hval := hidx (fun j ↦ ((xs j).val 0).val)
-      have hval' : (f (fun j ↦ (xs j).val 0)).val = ((xs idx).val 0).val := by
-        simpa [f3] using hval
-      simp only [applySubpow, hval']⟩
 
 end CslibFrontierTests.FiniteDomainCSP
 end Section_FiniteDomainCSP
