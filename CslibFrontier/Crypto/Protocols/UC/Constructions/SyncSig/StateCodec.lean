@@ -470,7 +470,7 @@ private theorem syncNetStepsLeft_le {n : ℕ} {W : Type} (rounds : ℕ) (s : Syn
   split_ifs <;> omega
 
 /-- Registering a key never increases `syncNetStepsLeft`. -/
-theorem syncNetStepsLeft_registerKey_le {n : ℕ} {W : Type} (rounds : ℕ)
+private theorem syncNetStepsLeft_registerKey_le {n : ℕ} {W : Type} (rounds : ℕ)
     (s : SyncNetState n W) (i : Fin n) (pk : List Bool) :
     syncNetStepsLeft rounds (s.registerKey i pk) ≤ syncNetStepsLeft rounds s := by
   dsimp only [SyncNetState.registerKey]

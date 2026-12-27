@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.ForgerCertificate
+public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.Certificates
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.Simulation
 import CslibFrontier.Crypto.Protocols.UC.Norm
@@ -234,7 +235,7 @@ private theorem forge_regKey_pks {n : ℕ} {C : Finset (Fin n)} {keys : Fin n �
     split_ifs
     · exact Or.inr (Function.update_self _ _ _)
     · exact hpk j hj
-  · rw [syncNet_registerKey_pks_ne _ hne]
+  · rw [SyncNetState.registerKey_pks_ne _ hne]
     exact hpk j hj
 
 private theorem forgeStep_inv_send {n : ℕ} (S : WordSignatureScheme) (sender : Fin n) (rounds : ℕ)

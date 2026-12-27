@@ -8,6 +8,8 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.Certificates
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.Simulation
@@ -19,6 +21,7 @@ import CslibFrontier.Crypto.Protocols.UC.Functionality.KeyExchange
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 set_option linter.privateModule false
@@ -874,6 +877,460 @@ private theorem eval_ideal_forgeTagEnv_eq_false
     rcases Finset.mem_union.mp hmem with hm | hm
     · exact (hnf4.2.2.2.1 _ hm).elim hnf4.2.1 (by decide)
     · exact (hnf4.2.2.2.2.1 _ hm).elim hnf4.2.1 (by decide)
+
+private def forgeTagCap (e : EnvParam) : ℕ :=
+  2 * e.secParam + 128
+
+private theorem forgeTagCap_poly :
+    ComputableInPolyTime forgeTagCap encEnvParam encUnary := by
+  unfold forgeTagCap
+  fun_prop
+
+private def forgeTagExtractPk : SyncSigRealR 2 → List Bool
+  | .inr (.inr (.inr (.key (some k)))) => k
+  | _ => []
+
+private def forgeTagInboxHit : Option (SyncSigOut 2 (List Bool)) → Bool
+  | some (.inbox _ cs) => decide (⟨[false], [0]⟩ ∈ cs)
+  | _ => false
+
+private theorem forgeTagExtractPk_poly :
+    ComputableInPolyTime forgeTagExtractPk (syncSigRealNetPort 2).reply encBits := by
+  let eBackSum := encSum (encSilentOption encBits)
+    (encSum (encProd encNat (encProd encBool (encSignedChainSet 2))) (encSum encBool encBool))
+  have hopt : ComputableInPolyTime (fun o : Option (List Bool) => o.elim [] id)
+      (encSilentOption encBits) encBits :=
+    ComputableInPolyTime.id'.optionElimWithInput (.const [])
+      (ComputableInPolyTime.snd _ encBits)
+  have hback : ComputableInPolyTime
+      (Sum.elim (fun o : Option (List Bool) => o.elim [] id) fun _ => ([] : List Bool))
+      eBackSum encBits :=
+    ComputableInPolyTime.sumElim hopt (.const [])
+  have heqv : ComputableInPolyTime (syncNetBackREquiv 2) (syncNetBackPort 2).reply eBackSum :=
+    .of_eq fun _ => rfl
+  have hfull := ComputableInPolyTime.sumElim
+      (ComputableInPolyTime.const (encIn := (syncSigPartyPort 2).reply) ([] : List Bool))
+    (ComputableInPolyTime.sumElim
+      (ComputableInPolyTime.const (encIn := (syncSigProtoNetPort 2).reply) ([] : List Bool))
+      (ComputableInPolyTime.sumElim
+        (ComputableInPolyTime.const (encIn := (syncNetPartyPort 2).reply) ([] : List Bool))
+        (hback.comp heqv)))
+  exact hfull.of_enc_eq fun r => congrArg encBits (by
+    rcases r with _ | _ | _ | (⟨_ | _⟩ | _ | _ | _) <;> rfl)
+
+private theorem forgeTagInboxHit_poly :
+    ComputableInPolyTime forgeTagInboxHit (syncSigPartyPort 2).reply encBool := by
+  have heqv : ComputableInPolyTime (syncSigOutEquiv 2) (syncSigInPort 2).reply
+      (encSilentOption (encProd encNat (encChainSet 2))) := .of_eq fun _ => rfl
+  have hmem : ComputableInPolyTime
+      (fun p : SyncSigOut 2 (List Bool) × (ℕ × Finset (SyncSigChain 2 (List Bool))) =>
+        decide (⟨[false], [0]⟩ ∈ p.2.2))
+      (encProd (syncSigInPort 2).reply (encProd encNat (encChainSet 2))) encBool :=
+    computable_sortedFinset_mem (.const _)
+      ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _))
+  let innerFn : SyncSigOut 2 (List Bool) → Bool :=
+    fun o => (syncSigOutEquiv 2 o).elim false fun p => decide (⟨[false], [0]⟩ ∈ p.2)
+  have hinner : ComputableInPolyTime innerFn (syncSigInPort 2).reply encBool :=
+    heqv.optionElimWithInput (.const false) hmem
+  have hbody : ComputableInPolyTime
+      (fun p : Option (SyncSigOut 2 (List Bool)) × SyncSigOut 2 (List Bool) => innerFn p.2)
+      (encProd (encSilentOption (syncSigInPort 2).reply) (syncSigInPort 2).reply) encBool :=
+    hinner.comp (ComputableInPolyTime.snd (encSilentOption (syncSigInPort 2).reply) _)
+  have hres : ComputableInPolyTime
+      (fun out : Option (SyncSigOut 2 (List Bool)) => out.elim false fun o => innerFn o)
+      (syncSigPartyPort 2).reply encBool :=
+    ComputableInPolyTime.id'.optionElimWithInput (.const false) hbody
+  exact hres.of_enc_eq fun out => congrArg encBool (by
+    rcases out with _ | (_ | _) <;> rfl)
+
+private theorem forgeTagInjectReq_poly :
+    ComputableInPolyTime
+      (fun pk : List Bool =>
+        (syncSigRealNetPort 2).query
+          (.inr (.inr (.inr (.inject 0 ⟨[false], [⟨0, pk ++ [false]⟩]⟩)))))
+      encBits encBits := by
+  let eFin := encFinEnum (Fin 2)
+  let eQ2 := encProd eFin (encSyncSignedChain 2)
+  let eQ1 := encSum eFin eQ2
+  let eQ0 := encSum eFin eQ1
+  have hsig : ComputableInPolyTime (fun pk : List Bool => pk ++ [false]) encBits encBits := by
+    polytime
+  have hent : ComputableInPolyTime (fun pk : List Bool => (⟨0, pk ++ [false]⟩ : SyncSignedEntry 2))
+      encBits (encSyncSignedEntry 2) :=
+    ((ComputableInPolyTime.const (0 : Fin 2)).prod hsig).of_enc_eq fun _ => rfl
+  have hlst : ComputableInPolyTime
+      (fun pk : List Bool => ([⟨0, pk ++ [false]⟩] : List (SyncSignedEntry 2)))
+      encBits (encList (encSyncSignedEntry 2)) :=
+    (ComputableInPolyTime.cons (encSyncSignedEntry 2)).comp (hent.prod (.const []))
+  have hsc : ComputableInPolyTime
+      (fun pk : List Bool => (⟨[false], [⟨0, pk ++ [false]⟩]⟩ : SyncSignedChain 2))
+      encBits (encSyncSignedChain 2) :=
+    ((ComputableInPolyTime.const [false]).prod hlst).of_enc_eq fun _ => rfl
+  have hopt := (ComputableInPolyTime.optionSome eQ0).comp
+    ((ComputableInPolyTime.sumInr eFin eQ1).comp
+      ((ComputableInPolyTime.sumInr eFin eQ2).comp
+        ((ComputableInPolyTime.const (0 : Fin 2)).prod hsc)))
+  have hbq : ComputableInPolyTime
+      (fun pk : List Bool => (SyncNetBackQ.inject 0 ⟨[false], [⟨0, pk ++ [false]⟩]⟩ :
+        SyncNetBackQ 2 (SyncSignedChain 2)))
+      encBits (syncNetBackPort 2).query := hopt.of_enc_eq fun _ => rfl
+  exact ((ComputableInPolyTime.sumInr (syncSigPartyPort 2).query
+    (syncSigFullNetPort 2).query).comp
+    ((ComputableInPolyTime.sumInr (syncSigProtoNetPort 2).query
+      (WordPort.sum (syncNetPartyPort 2) (syncNetBackPort 2)).query).comp
+      ((ComputableInPolyTime.sumInr (syncNetPartyPort 2).query
+        (syncNetBackPort 2).query).comp hbq))).encoding_comp
+
+/-- `forgeTagEnv` is uniform strict oracle PPT over `(syncSigPartyPort 2, syncSigRealNetPort 2)`.
+-/
+private theorem forgeTagEnv_isPPT :
+    forgeTagEnv.IsPPT (syncSigPartyPort 2) (syncSigRealNetPort 2) := by
+  let iE := WordInterface.exec (syncSigPartyPort 2) (syncSigRealNetPort 2)
+  let q1 : (Fin 2 × SyncSigIn 2 (List Bool)) ⊕ SyncSigRealQ 2 :=
+    .inl (0, .sendRound 0 {⟨[true], [0]⟩})
+  let q2 : (Fin 2 × SyncSigIn 2 (List Bool)) ⊕ SyncSigRealQ 2 :=
+    .inr (.inr (.inr (.inr (.inspectKey 0))))
+  let q3 : List Bool → (Fin 2 × SyncSigIn 2 (List Bool)) ⊕ SyncSigRealQ 2 :=
+    fun pk => .inr (.inr (.inr (.inr (.inject 0 ⟨[false], [⟨0, pk ++ [false]⟩]⟩))))
+  let q4 : (Fin 2 × SyncSigIn 2 (List Bool)) ⊕ SyncSigRealQ 2 :=
+    .inr (.inr (.inr (.inr .advanceRound)))
+  let q5 : (Fin 2 × SyncSigIn 2 (List Bool)) ⊕ SyncSigRealQ 2 := .inl (0, .readInbox)
+  let hqConst {γ : Type} {eg : γ ↪ List Bool} (q : (Fin 2 × SyncSigIn 2 (List Bool)) ⊕
+      SyncSigRealQ 2) {lim : γ → ℕ} (hlim : ComputableInPolyTime lim eg encUnary) :
+      IsOraclePPTOn eg (iE.reply q) fun a =>
+        ProbOracleComp.lowerWith iE (lim a) (ProbOracleComp.query q) :=
+    IsOraclePPTOn.iff_encoded.mpr (iE.isOraclePPTOn_lowerWith_query (.const _) (.const _) hlim)
+  have h5 : IsOraclePPTOn (encProd encEnvParam (syncSigRealNetPort 2).reply) encBool fun z =>
+      ProbOracleComp.lowerWith iE z.1.replyBound
+        (ProbOracleComp.query q5 >>= fun out => pure (forgeTagInboxHit out)) :=
+    iE.isOraclePPTOn_lowerWith_bind (hqConst q5 (by fun_prop))
+      (iE.isOraclePPTOn_lowerWith_pure (forgeTagInboxHit_poly.comp (ComputableInPolyTime.snd _ _)))
+  have h4 : IsOraclePPTOn (encProd encEnvParam (syncSigRealNetPort 2).reply) encBool fun z =>
+      ProbOracleComp.lowerWith iE z.1.replyBound
+        (ProbOracleComp.query q4 >>= fun _ =>
+          ProbOracleComp.query q5 >>= fun out => pure (forgeTagInboxHit out)) :=
+    iE.isOraclePPTOn_lowerWith_bind (hqConst q4 (by fun_prop))
+      (h5.preprocess (ComputableInPolyTime.fst _ _))
+  have h3 : IsOraclePPTOn (encProd encEnvParam (syncSigRealNetPort 2).reply) encBool fun z =>
+      ProbOracleComp.lowerWith iE z.1.replyBound
+        (ProbOracleComp.query (q3 (forgeTagExtractPk z.2)) >>= fun _ =>
+          ProbOracleComp.query q4 >>= fun _ =>
+            ProbOracleComp.query q5 >>= fun out => pure (forgeTagInboxHit out)) := by
+    have hq3 := IsOraclePPTOn.iff_encoded.mpr (iE.isOraclePPTOn_lowerWith_query
+      (query := fun z : EnvParam × SyncSigRealR 2 => q3 (forgeTagExtractPk z.2))
+      (limit := fun z => z.1.replyBound) (.const (Sum.inr ()))
+      (forgeTagInjectReq_poly.comp (forgeTagExtractPk_poly.comp (ComputableInPolyTime.snd _ _)))
+      (by fun_prop))
+    exact iE.isOraclePPTOn_lowerWith_bind hq3 (h4.preprocess (ComputableInPolyTime.fst _ _))
+  have h2 : IsOraclePPTOn encEnvParam encBool fun e =>
+      ProbOracleComp.lowerWith iE e.replyBound
+        (ProbOracleComp.query q2 >>= fun kr =>
+          ProbOracleComp.query (q3 (forgeTagExtractPk kr)) >>= fun _ =>
+            ProbOracleComp.query q4 >>= fun _ =>
+              ProbOracleComp.query q5 >>= fun out => pure (forgeTagInboxHit out)) :=
+    iE.isOraclePPTOn_lowerWith_bind (hqConst q2 (by fun_prop)) h3
+  exact iE.isOraclePPTOn_lowerWith_bind (hqConst q1 (by fun_prop))
+    (h2.preprocess (ComputableInPolyTime.fst _ _))
+
+private theorem forgeTag_fit_step {State : Type} (κ b L : ℕ)
+    (oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool))
+    {q : (Fin 2 × SyncSigIn 2 (List Bool)) ⊕ SyncSigRealQ 2}
+    {r : execSpec 2 (SyncSigIn 2 (List Bool)) (SyncSigOut 2 (List Bool))
+      (SyncSigRealQ 2) (SyncSigRealR 2) q}
+    {keys : Fin 2 → SyncSigKeyPair} {net net' : SyncNetState 2 (SyncSignedChain 2)} {sO : State}
+    {k : _ → ProbOracleComp (execSpec 2 (SyncSigIn 2 (List Bool)) (SyncSigOut 2 (List Bool))
+      (SyncSigRealQ 2) (SyncSigRealR 2)) Bool}
+    (hstep : syncSigRoutedProtoStep tagWordSig 0 1 {1} keys q net = pure (r, net'))
+    (hlen : ((WordInterface.exec (syncSigPartyPort 2) (syncSigRealNetPort 2)).reply q r).length ≤ L)
+    (hk : RepliesFitOn (corruptRouter {1} (syncSigProtocol tagWordSig 2 0 1 κ {1}))
+      WordInterface.empty (WordInterface.exec (syncSigPartyPort 2) (syncSigRealNetPort 2))
+      b L oracle (k r) (keys, net') sO) :
+    RepliesFitOn (corruptRouter {1} (syncSigProtocol tagWordSig 2 0 1 κ {1}))
+      WordInterface.empty (WordInterface.exec (syncSigPartyPort 2) (syncSigRealNetPort 2))
+      b L oracle (ProbOracleComp.query q >>= k) (keys, net) sO := by
+  have hrun : ProbOracleComp.runWith oracle (ProbOracleComp.lowerWith WordInterface.empty b
+      (((corruptRouter {1} (syncSigProtocol tagWordSig 2 0 1 κ {1})).handle q).run (keys, net)))
+      sO = PMF.pure ((r, (keys, net')), sO) :=
+    (runWith_lowerWith_empty b oracle _ sO).trans
+      ((congrArg (PMF.map fun a => (a, sO))
+        (closeEval_corruptRouter_syncSigProtocol tagWordSig 0 1 κ {1} q (keys, net))).trans
+        (by
+          rw [hstep, ProbComp.eval_pure]
+          dsimp only [PMF.map]
+          exact (congrArg (fun μ => PMF.bind μ _) (PMF.pure_bind (r, net') _)).trans
+            (PMF.pure_bind (r, (keys, net')) _)))
+  refine RepliesFitOn.query (fun y hy => ?_) fun x hx => ?_
+  · have hy' : y = ((r, (keys, net')), sO) :=
+      (PMF.mem_support_pure_iff _ _).mp (Eq.mp (congrArg (fun μ => y ∈ μ.support) hrun) hy)
+    simpa [hy'] using hlen
+  · have hx' : x = ((r, (keys, net')), sO) :=
+      (PMF.mem_support_pure_iff _ _).mp (Eq.mp (congrArg (fun μ => x ∈ μ.support) hrun) hx)
+    rcases hx' with ⟨rfl, rfl⟩
+    exact hk
+
+private theorem forgeTag_steps_eq (κ : ℕ) :
+    let pk : List Bool := true :: encUnary κ
+    let keys : Fin 2 → SyncSigKeyPair :=
+      fun i => if i ∈ ({1} : Finset (Fin 2)) then ⟨[], []⟩ else ⟨pk, pk⟩
+    let scT : SyncSignedChain 2 := ⟨[true], [⟨0, pk ++ [true]⟩]⟩
+    let scF : SyncSignedChain 2 := ⟨[false], [⟨0, pk ++ [false]⟩]⟩
+    let net0 : SyncNetState 2 (SyncSignedChain 2) := { corrupt := {1} }
+    let net1 := ((net0.registerKey 0 pk).onInput 1 0 (.sendRound 0 {scT})).2
+    let net2 := (net1.onBackdoor 1 (.inject 0 scF)).2
+    let net3 := (net2.onBackdoor 1 .advanceRound).2
+    syncSigRoutedProtoStep tagWordSig 0 1 {1} keys
+      (.inl (0, .sendRound 0 {⟨[true], [0]⟩})) net0 = pure (some .ack, net1) ∧
+    syncSigRoutedProtoStep tagWordSig 0 1 {1} keys
+      (.inr (.inr (.inr (.inr (.inspectKey 0))))) net1 =
+      pure (.inr (.inr (.inr (.key (some pk)))), net1) ∧
+    syncSigRoutedProtoStep tagWordSig 0 1 {1} keys
+      (.inr (.inr (.inr (.inr (.inject 0 scF))))) net1 =
+      pure (.inr (.inr (.inr (.injected true))), net2) ∧
+    syncSigRoutedProtoStep tagWordSig 0 1 {1} keys
+      (.inr (.inr (.inr (.inr .advanceRound)))) net2 =
+      pure (.inr (.inr (.inr (.advanced true))), net3) ∧
+    syncSigRoutedProtoStep tagWordSig 0 1 {1} keys (.inl (0, .readInbox)) net3 =
+      pure (some (.inbox 1 {⟨[true], [0]⟩, ⟨[false], [0]⟩}), net3) := by
+  intro pk keys scT scF net0 net1 net2 net3
+  have h01 : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
+  have hne : ({1} : Finset (Fin 2)).Nonempty := ⟨1, Finset.mem_singleton_self 1⟩
+  have hbatch : ∀ pks prev,
+      signRoundBatch tagWordSig (0 : Fin 2) 0 pk 0 pks prev {⟨[true], [0]⟩} = pure {scT} :=
+      fun pks prev => by
+    have hvc : validSendChains tagWordSig (0 : Fin 2) 0 0 pks prev {⟨[true], [0]⟩} =
+        {⟨[true], [0]⟩} := by
+      simp [validSendChains, Finset.filter_singleton, canSendFrom]
+    simp only [signRoundBatch, signRoundBatchM, validSendList, hvc, sortedFinsetList_singleton]
+    simp [tagWordSig, assembleSignedBatch, extendSignedChain, scT]
+  have hcr1 : net1.currentRound = 0 := by
+    simp [net1, net0, SyncNetState.onInput, h01, SyncNetState.registerKey]
+  have hpks1 : net1.pks 0 = some pk := by
+    simp [net1, net0, SyncNetState.onInput, h01, SyncNetState.registerKey]
+  have hc1 : net1.corrupt = {1} := by
+    simp [net1, net0, SyncNetState.onInput, h01, SyncNetState.registerKey]
+  have hrdy1 : net1.ready 0 = true := by
+    simp [net1, net0, SyncNetState.onInput, h01, SyncNetState.registerKey]
+  have hcr2 : net2.currentRound = 0 := by
+    simp [net2, SyncNetState.onBackdoor, hcr1, hne, hc1]
+  have hc2 : net2.corrupt = {1} := by
+    simp [net2, SyncNetState.onBackdoor, hcr1, hne, hc1]
+  have hall2 : ∀ i : Fin 2, i ∉ net2.corrupt → net2.ready i = true := fun i hi => by
+    fin_cases i
+    · simp [net2, SyncNetState.onBackdoor, hcr1, hne, hc1, hrdy1]
+    · exact absurd (by simp [hc2]) hi
+  have hcond : ((0 : Fin 2) ∉ net2.corrupt → net2.ready 0 = true) ∧
+      ((1 : Fin 2) ∉ net2.corrupt → net2.ready 1 = true) := ⟨hall2 0, hall2 1⟩
+  have hcr3 : net3.currentRound = 1 := by
+    dsimp only [net3, SyncNetState.onBackdoor]
+    simp only [hcr2, Nat.zero_lt_one, true_and, Fin.forall_fin_two, ite_eq_left hcond]
+  have hpks3 : net3.pks 0 = some pk := by
+    dsimp only [net3, net2, SyncNetState.onBackdoor]
+    split_ifs <;> exact hpks1
+  have hprev3 : net3.prevInbox 0 = {scT, scF} := by
+    have hf : (Finset.univ.filter fun p : Fin 2 => p ∉ ({1} : Finset (Fin 2))) = {0} := by decide
+    have hho : honestOutboxPkts {1} net2.outbox = {scT} := by
+      have hob2 : net2.outbox 0 = {scT} := by
+        simp [net2, SyncNetState.onBackdoor, hne, net1, SyncNetState.onInput, h01, net0]
+      rw [honestOutboxPkts, hf, Finset.singleton_biUnion, hob2]
+    have hinj0 : net2.injected 0 = {scF} := by
+      simp [net2, SyncNetState.onBackdoor, hne, net1, SyncNetState.onInput, h01, net0]
+    have hcond1 : ((0 : Fin 2) ∉ ({1} : Finset (Fin 2)) → net2.ready 0 = true) ∧
+        ((1 : Fin 2) ∉ ({1} : Finset (Fin 2)) → net2.ready 1 = true) := by
+      simpa only [hc2] using hcond
+    dsimp only [SyncNetState.prevInbox, net3, SyncNetState.onBackdoor]
+    simp only [hcr2, Nat.zero_lt_one, true_and, Fin.forall_fin_two, hc2, hho, ite_eq_left hcond1,
+      hinj0, Finset.singleton_union]
+  have himg3 : (verifiedInbox tagWordSig 0 net3.pks 1 (net3.prevInbox 0)).image
+      SyncSignedChain.toChain = {⟨[true], [0]⟩, ⟨[false], [0]⟩} := by
+    have hf : verifiedInbox tagWordSig 0 net3.pks 1 (net3.prevInbox 0) = {scT, scF} := by
+      simp [verifiedInbox, hprev3, Finset.filter_insert, Finset.filter_singleton,
+        SyncSignedChain.verify, hpks3, tagWordSig, scT, scF]
+    rw [hf, Finset.image_insert, Finset.image_singleton]
+    rfl
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · simp [syncSigRoutedProtoStep, syncSigProtocolStep, h01, keys, hbatch, net1, net0]
+  · simp [syncSigRoutedProtoStep, syncSigProtocolStep, routedPure_inr, SyncNetState.onBackdoor,
+      hpks1]
+  · simp [syncSigRoutedProtoStep, syncSigProtocolStep, routedPure_inr, net2,
+      SyncNetState.onBackdoor, hcr1, hne, hc1]
+  · dsimp only [syncSigRoutedProtoStep, syncSigProtocolStep, routedPure_inr, net3,
+      SyncNetState.onBackdoor]
+    simp only [hcr2, Nat.zero_lt_one, true_and, Fin.forall_fin_two, ite_eq_left hcond, map_pure]
+  · simp only [syncSigRoutedProtoStep, syncSigProtocolStep, h01, ↓reduceIte, hcr3,
+      show (1 : ℕ) ≠ 0 by decide, himg3]
+    rfl
+
+private theorem forgeTagEnv_repliesFit (e : EnvParam) (State : Type)
+    (oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool))
+    (sO : State)
+    (s0 : (corruptRouter {1} (syncSigProtocol tagWordSig 2 0 1 e.secParam {1})).State)
+    (hs0 : s0 ∈ (corruptRouter {1}
+      (syncSigProtocol tagWordSig 2 0 1 e.secParam {1})).init.eval.support) :
+    RepliesFitOn (corruptRouter {1} (syncSigProtocol tagWordSig 2 0 1 e.secParam {1}))
+      WordInterface.empty (WordInterface.exec (syncSigPartyPort 2) (syncSigRealNetPort 2))
+      e.replyBound (forgeTagCap e) oracle (forgeTagEnv e.secParam e.aux) s0 sO := by
+  let pk : List Bool := true :: encUnary e.secParam
+  let keys : Fin 2 → SyncSigKeyPair :=
+    fun i => if i ∈ ({1} : Finset (Fin 2)) then ⟨[], []⟩ else ⟨pk, pk⟩
+  let scF : SyncSignedChain 2 := ⟨[false], [⟨0, pk ++ [false]⟩]⟩
+  have hkeys : (sampleHonestKeys tagWordSig 2 e.secParam {1}).eval = PMF.pure keys := by
+    have hpi : sampleHonestKeys tagWordSig 2 e.secParam {1} =
+        OracleComp.pi fun i => pure (keys i) := by
+      simp only [sampleHonestKeys, keys]
+      exact congrArg OracleComp.pi (funext fun i => by
+        by_cases hi : i ∈ ({1} : Finset (Fin 2)) <;> simp [hi, tagWordSig, pk])
+    rw [hpi, ProbComp.eval_pi_pure]
+  have hs0_eq : s0 = (keys, ({ corrupt := {1} } : SyncNetState 2 (SyncSignedChain 2))) := by
+    have hsinit := syncSigProtocol_init_eq tagWordSig (0 : Fin 2) 1 e.secParam {1}
+    have hinit : (corruptRouter {1} (syncSigProtocol tagWordSig 2 0 1 e.secParam {1})).init.eval =
+        PMF.pure (keys, ({ corrupt := {1} } : SyncNetState 2 (SyncSignedChain 2))) :=
+      (congrArg ProbComp.eval hsinit).trans ((ProbComp.eval_map _ _).trans <| by
+        rw [hkeys]
+        dsimp only [PMF.map]
+        simp only [PMF.pure_bind]
+        rfl)
+    have hs0' := Eq.mp (congrArg (fun μ => s0 ∈ μ.support) hinit) hs0
+    exact (PMF.mem_support_pure_iff _ _).mp hs0'
+  subst hs0_eq
+  obtain ⟨hs1, hs2, hs3, hs4, hs5⟩ := forgeTag_steps_eq e.secParam
+  let eBackR := encSum (encSilentOption encBits)
+    (encSum (encProd encNat (encProd encBool (encSignedChainSet 2))) (encSum encBool encBool))
+  have hl1 : ((WordInterface.exec (syncSigPartyPort 2) (syncSigRealNetPort 2)).reply
+      (.inl (0, .sendRound 0 {⟨[true], [0]⟩})) (some .ack)).length ≤ forgeTagCap e := by
+    rw [show (WordInterface.exec (syncSigPartyPort 2) (syncSigRealNetPort 2)).reply
+      (.inl (0, .sendRound 0 {⟨[true], [0]⟩})) (some .ack) =
+      (syncSigPartyPort 2).reply (some .ack) from rfl, length_syncSigPartyPort_reply]
+    dsimp only [forgeTagCap]
+    omega
+  have hl2 : ((WordInterface.exec (syncSigPartyPort 2) (syncSigRealNetPort 2)).reply
+      (.inr (.inr (.inr (.inr (.inspectKey 0)))))
+      (.inr (.inr (.inr (.key (some pk)))))).length ≤ forgeTagCap e := by
+    change (encSum (syncSigPartyPort 2).reply (encSum (syncSigProtoNetPort 2).reply
+      (encSum (syncNetPartyPort 2).reply eBackR))
+      (.inr (.inr (.inr (.inl (some pk)))))).length ≤ forgeTagCap e
+    dsimp only [pk, forgeTagCap, encUnary_apply]
+    enc_len [eBackR]
+  have hl3 : ((WordInterface.exec (syncSigPartyPort 2) (syncSigRealNetPort 2)).reply
+      (.inr (.inr (.inr (.inr (.inject 0 scF)))))
+      (.inr (.inr (.inr (.injected true))))).length ≤ forgeTagCap e := by
+    change (encSum (syncSigPartyPort 2).reply (encSum (syncSigProtoNetPort 2).reply
+      (encSum (syncNetPartyPort 2).reply eBackR))
+      (.inr (.inr (.inr (.inr (.inr (.inl true))))))).length ≤ forgeTagCap e
+    dsimp only [forgeTagCap]
+    enc_len [eBackR]
+  have hl4 : ((WordInterface.exec (syncSigPartyPort 2) (syncSigRealNetPort 2)).reply
+      (.inr (.inr (.inr (.inr .advanceRound))))
+      (.inr (.inr (.inr (.advanced true))))).length ≤ forgeTagCap e := by
+    change (encSum (syncSigPartyPort 2).reply (encSum (syncSigProtoNetPort 2).reply
+      (encSum (syncNetPartyPort 2).reply eBackR))
+      (.inr (.inr (.inr (.inr (.inr (.inr true))))))).length ≤ forgeTagCap e
+    dsimp only [forgeTagCap]
+    enc_len [eBackR]
+  have hl5 : ((WordInterface.exec (syncSigPartyPort 2) (syncSigRealNetPort 2)).reply
+      (.inl (0, .readInbox)) (some (.inbox 1 {⟨[true], [0]⟩, ⟨[false], [0]⟩}))).length ≤
+      forgeTagCap e := by
+    change ((syncSigPartyPort 2).reply (some (.inbox 1 {⟨[true], [0]⟩, ⟨[false], [0]⟩}))).length ≤
+      forgeTagCap e
+    rw [length_syncSigPartyPort_reply]
+    dsimp only [encChainSet, forgeTagCap]
+    have hn1 : (encNat 1).length ≤ 8 := by decide
+    have hf0 : (encFinEnum (Fin 2) 0).length ≤ 8 := by decide
+    rw [length_encSortedFinset, Finset.sum_insert (by decide), Finset.sum_singleton,
+      length_encSyncSigChain, length_encSyncSigChain]
+    enc_len [hn1, hf0]
+  dsimp only [forgeTagEnv, queryParty, queryAdv]
+  exact forgeTag_fit_step e.secParam e.replyBound (forgeTagCap e) oracle hs1 hl1 <|
+    forgeTag_fit_step e.secParam e.replyBound (forgeTagCap e) oracle hs2 hl2 <|
+    forgeTag_fit_step e.secParam e.replyBound (forgeTagCap e) oracle hs3 hl3 <|
+    forgeTag_fit_step e.secParam e.replyBound (forgeTagCap e) oracle hs4 hl4 <|
+    forgeTag_fit_step e.secParam e.replyBound (forgeTagCap e) oracle hs5 hl5 (.pure _ _ _)
+
+/-- `forgeTagEnv` is genuinely admitted by `syncSigSource`'s test profile against `dummyAdversary`
+at `C = {1}` (`IsPPT`, `AdversaryCap`, and `ProtocolCap`). -/
+private theorem forgeTagEnv_tests_syncSigSource :
+    (syncSigSource tagWordSig 2 0 1 (syncSigRealNetPort 2)).Tests
+      (syncSigPartyPort 2) (syncSigRealNetPort 2) (dummyAdversary 2 _ _) {1} forgeTagEnv := by
+  refine ⟨forgeTagEnv_isPPT, ?_, ?_⟩
+  · apply Computational.ReplyCap.of_global
+    simpa only [dummyAdversary, liftAdversary, Machine.liftRight_id] using
+      (Machine.isReplyBounded_id (n := 2)
+        (WordInterface.exec (syncSigPartyPort 2) (syncSigRealNetPort 2)))
+  · dsimp only [Computational.ProtocolCap]
+    rw [absorbAdversary_dummy]
+    exact ⟨forgeTagCap, forgeTagCap_poly, fun e State oracle sO s0 hs0 =>
+      forgeTagEnv_repliesFit e State oracle sO s0 hs0⟩
+
+/-- Profiled computational UC falsification witness: `syncSigProtocol tagWordSig 2 0 1` does not
+emulate `fSyncSigWord 2 0 1` over `(syncSigSource, syncSigTarget)` at `syncSigRealNetPort 2`. -/
+private theorem not_emulatesOn_tagWordSig :
+    ¬ Computational.EmulatesOn (syncSigPartyPort 2) (syncSigRealNetPort 2)
+      (syncSigSource tagWordSig 2 0 1 (syncSigRealNetPort 2)) (syncSigTarget 2 _ _)
+      (syncSigProtocol tagWordSig 2 0 1) (fSyncSigWord 2 0 1).toProtocol := by
+  intro hEm
+  obtain ⟨Sim, hW⟩ := hEm (dummyAdversary 2 _ _) (syncSigSource_eligible_dummy tagWordSig 2 0 1)
+  have hclose := hW.close {1} forgeTagEnv forgeTagEnv_tests_syncSigSource
+  have hneg := hclose (fun _ => pure ([] : List Bool))
+    (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
+  have heq : (fun κ => Game.advantage
+      (Computational.sampled
+        (exec (syncSigProtocol tagWordSig 2 0 1) (dummyAdversary 2 _ _) {1} forgeTagEnv)
+        (fun _ => pure []) κ)
+      (Computational.sampled
+        (exec (fSyncSigWord 2 0 1).toProtocol Sim {1} forgeTagEnv)
+        (fun _ => pure []) κ)) = fun _ => (1 : ℝ≥0) := by
+    funext κ
+    have hreal : Computational.sampled
+        (exec (syncSigProtocol tagWordSig 2 0 1) (dummyAdversary 2 _ _) {1} forgeTagEnv)
+        (fun _ => pure []) κ = PMF.pure true := by
+      rw [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind]
+      exact eval_real_forgeTagEnv κ []
+    have hideal : Computational.sampled
+        (exec (fSyncSigWord 2 0 1).toProtocol Sim {1} forgeTagEnv)
+        (fun _ => pure []) κ = PMF.pure false := by
+      rw [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind]
+      exact eval_ideal_forgeTagEnv_eq_false Sim κ []
+    simp [Game.advantage, Game.succProbability, hreal, hideal]
+  rw [heq] at hneg
+  exact not_negligible_const (one_ne_zero : (1 : ℝ≥0) ≠ 0) hneg
+
+/-- Instantiates `succProbability_eufCmaGame_syncSigCutForger` on `forgeTagEnv` (`n = 2, C = {1}`),
+witnessing non-zero dyadic-scaled EUF-CMA success probability against `tagWordSig`. -/
+private theorem forgeTagEnv_cutForger_witness (κ : ℕ) (z : List Bool) :
+    ((2 - ({1} : Finset (Fin 2)).card : ℕ) : ℝ≥0) * Game.succProbability
+        (tagWordSig.eufCmaGame (syncSigForger tagWordSig 2 0 1 {1} forgeTagEnv
+          (fun _ => pure z)) κ).eval =
+      ((dyadicSize (2 - ({1} : Finset (Fin 2)).card) : ℕ) : ℝ≥0) * Game.succProbability
+        (tagWordSig.eufCmaGame (syncSigCutForger tagWordSig 2 0 1 {1} forgeTagEnv
+          (fun _ => pure z) (fun κ mLen => κ + mLen + 2) forgeTagCap) κ).eval ∧
+    Game.succProbability (tagWordSig.eufCmaGame (syncSigCutForger tagWordSig 2 0 1 {1} forgeTagEnv
+      (fun _ => pure z) (fun κ mLen => κ + mLen + 2) forgeTagCap) κ).eval ≠ 0 := by
+  have hsig : ∀ keys ∈ (tagWordSig.keyGen κ).eval.support, ∀ msg sig,
+      sig ∈ (tagWordSig.sign keys.2 msg).eval.support → sig.length ≤ κ + msg.length + 2 := by
+    intro keys hk msg sig hsig'
+    simp only [tagWordSig, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hk hsig'
+    subst hk hsig'
+    simp only [List.length_append, List.length_cons]
+    enc_len
+  have hcut := succProbability_eufCmaGame_syncSigCutForger tagWordSig 0 1 {1} forgeTagEnv
+    (fun _ => pure z) (fun κ mLen => κ + mLen + 2) forgeTagCap κ hsig
+    fun e State oracle sO s0 hs0 => forgeTagEnv_repliesFit e State oracle sO s0 hs0
+  refine ⟨hcut, fun h0 => ?_⟩
+  have hadv := advantage_syncSigProtocol_le_eufCma tagWordSig 0 1 (dummyAdversary 2 _ _) {1}
+    forgeTagEnv (fun _ => pure z) κ
+  have hreal : Computational.sampled
+      (exec (syncSigProtocol tagWordSig 2 0 1) (dummyAdversary 2 _ _) {1} forgeTagEnv)
+      (fun _ => pure z) κ = PMF.pure true := by
+    rw [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind]
+    exact eval_real_forgeTagEnv κ z
+  have hideal : Computational.sampled
+      (exec (fSyncSigWord 2 0 1).toProtocol
+        (compSim (syncSigSim tagWordSig 2 0 1) (dummyAdversary 2 _ _)) {1} forgeTagEnv)
+      (fun _ => pure z) κ = PMF.pure false := by
+    rw [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind]
+    exact eval_ideal_forgeTagEnv_eq_false _ κ z
+  rw [hreal, hideal, absorbAdversary_dummy, hcut, h0, mul_zero] at hadv
+  simp [Game.advantage, Game.succProbability] at hadv
+
 
 /-- Adversarial separation witness (`tagWordSig`, `n = 2, sender = 0, rounds = 1, C = {1}`):
 real-vs-ideal advantage is `1` for every simulator `Sim` (while `C = ∅` is `0`), matching the

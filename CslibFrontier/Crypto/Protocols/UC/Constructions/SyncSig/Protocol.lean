@@ -74,7 +74,8 @@ with interactive Turing machine UC [Canetti2020].
   `Cslib.Crypto.Protocols.UC.encSyncSignedChain`, `Cslib.Crypto.Protocols.UC.encSignedChainSet`,
   `Cslib.Crypto.Protocols.UC.syncNetInPort`, `Cslib.Crypto.Protocols.UC.syncNetBackPort`,
   `Cslib.Crypto.Protocols.UC.syncSigProtoNetPort`, `Cslib.Crypto.Protocols.UC.syncSigFullNetPort`,
-  `Cslib.Crypto.Protocols.UC.syncSigRealNetPort`: binary encodings and total word ports.
+  `Cslib.Crypto.Protocols.UC.syncSigRealNetPort`,
+  `Cslib.Crypto.Protocols.UC.SyncSigExecSpec`: binary encodings, total word ports, and query spec.
 * `Cslib.Crypto.Protocols.UC.syncSigHybrid`, `Cslib.Crypto.Protocols.UC.syncSigProtocol`,
   `Cslib.Crypto.Protocols.UC.syncSigProtocolStep`: the `fSyncNet`-hybrid protocol, its composition
   with `fSyncNet`, and its closed single-activation step.
@@ -241,6 +242,12 @@ abbrev SyncSigIdealQ (n : ℕ) : Type :=
 /-- Statically routed network reply type of `fSyncSigWord` / `fsyncSig`. -/
 abbrev SyncSigIdealR (n : ℕ) : Type :=
   RoutedNetR (SyncSigOut n (List Bool)) (SyncSigBackR n (List Bool))
+
+/-- Environment-facing query specification of `syncSigProtocol` behind `corruptRouter`. -/
+abbrev SyncSigExecSpec (n : ℕ) :
+    (Fin n × SyncSigIn n (List Bool)) ⊕ SyncSigRealQ n → Type :=
+  execSpec n (SyncSigIn n (List Bool)) (SyncSigOut n (List Bool))
+    (SyncSigRealQ n) (SyncSigRealR n)
 
 /-- Equivalence presenting `SyncNetIn (SyncSignedChain n)` as an optional sum. -/
 @[expose] def syncNetInEquiv (n : ℕ) :

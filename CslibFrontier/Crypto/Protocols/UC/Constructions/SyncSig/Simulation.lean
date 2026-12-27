@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.ForgerCertificate
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.LazySim
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Protocols.UC.Norm
@@ -309,8 +310,9 @@ private theorem syncSigRealStep_eq_ideal_send (hg : Good S sender C keys s) {i :
       verifiedInbox_ite_zero, Finset.filter_filter, ProbComp.eval_map, PMF.map_comp,
       Function.comp_def, SyncNetState.onInput, SyncNetState.registerKey_corrupt,
       SyncNetState.registerKey_currentRound, SyncNetState.registerKey_ready,
-      syncNet_registerKey_outbox, syncNet_registerKey_injected, syncNet_registerKey_prevHonest,
-      syncNet_registerKey_prevInjected, hg.netCorrupt, not_false_eq_true,
+      SyncNetState.registerKey_outbox, SyncNetState.registerKey_injected,
+      SyncNetState.registerKey_prevHonest, SyncNetState.registerKey_prevInjected,
+      hg.netCorrupt, not_false_eq_true,
       SyncSigSimState.cacheOutbox]
   · obtain ⟨hci, hno⟩ := good_send_inactive (chains := chains) hg hc
     simp only [syncSigRealStep, syncSigIdealStep, syncSigRoutedProtoStep, syncSigProtocolStep,
@@ -367,7 +369,7 @@ private theorem good_regKey (hg : Good S sender C keys s) (i : Fin n) (pk : List
         (by simpa using (hg.honestOutbox j hj).2 sc (by simpa using hsc))⟩,
     hg.idealInjEmpty, fun hC j => by simpa using hg.emptyNoInj hC j, fun hr j => by
       have hr' : 0 < s.net.currentRound := by simpa using hr
-      simpa [SyncNetState.prevInbox, syncNet_registerKey_pks_of_pos hr'] using hg.prevEq hr' j⟩
+      simpa [SyncNetState.prevInbox, SyncNetState.registerKey_pks_of_pos hr'] using hg.prevEq hr' j⟩
 
 private theorem good_advance_inj (hg : Good S sender C keys s)
     (hlt : s.net.currentRound < rounds)
@@ -458,13 +460,13 @@ private theorem good_sendRound (hk : SyncSigKeysOk S κ C keys) (hg : Good S sen
         none⟩ := by
   rcases hc with ⟨rfl, hlt, hrdy⟩
   set net₁ := s.net.registerKey i (keys i).pk
-  have hpk₁ := syncNet_registerKey_pks_self_of_or (hg.honestPk i hi)
+  have hpk₁ := SyncNetState.registerKey_pks_self_of_or (hg.honestPk i hi)
     (fun h => hg.honestPkSet i hi (Or.inl h))
   obtain ⟨sigs, hsigs, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp
     (by simpa only [signRoundBatch, signRoundBatchM, ProbComp.eval_map] using hpkts)
   obtain ⟨hslen, hsver⟩ := mem_support_mapM_sign (hk i hi) _ hsigs
   obtain ⟨himg, hver⟩ := assembleSignedBatch_spec (pks' := net₁.pks)
-    (fun h => syncNet_registerKey_pks_of_pos h i _) hpk₁ (by simpa using hslen)
+    (fun h => SyncNetState.registerKey_pks_of_pos h i _) hpk₁ (by simpa using hslen)
     (fun p hp => hsver _ (mem_zip_map_msg hp))
   have hvc := good_validSendChains_eq hg i chains
   have hgr := good_regKey hg i (keys i).pk (fun _ => rfl)

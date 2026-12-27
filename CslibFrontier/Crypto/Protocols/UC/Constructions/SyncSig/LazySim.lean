@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.ForgerCertificate
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.Protocol
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Crypto.Protocols.UC.Norm
@@ -21,9 +21,8 @@ Proves the first simulation hybrid for `#1212`: using `Machine.eval_run_eq_of_ke
 `ProbComp.eval_bind_pi_update_of` / `ProbComp.eval_bind_pi_update`, the ideal execution of
 `(fSyncSigWord n sender rounds).toProtocol` with the straight-line lazy-signing simulator
 `syncSigSim S n sender rounds` has the exact same output distribution as running the eager ideal
-step `syncSigEagerStep` directly over `sampleHonestKeys`. Also collects shared
-`SyncNetState.registerKey`
-and `syncSigApplyInjections` interface lemmas reused by
+step `syncSigEagerStep` directly over `sampleHonestKeys`. Also collects the shared
+`syncNet_registerKey_honestPk` and `syncSigApplyInjections` interface lemmas reused by
 `CslibFrontier/Crypto/Protocols/UC/Constructions/SyncSig/Simulation.lean`.
 
 ## Main definitions
@@ -34,14 +33,7 @@ and `syncSigApplyInjections` interface lemmas reused by
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.syncNet_registerKey_pks_ne`,
-  `Cslib.Crypto.Protocols.UC.syncNet_registerKey_outbox`,
-  `Cslib.Crypto.Protocols.UC.syncNet_registerKey_injected`,
-  `Cslib.Crypto.Protocols.UC.syncNet_registerKey_prevHonest`,
-  `Cslib.Crypto.Protocols.UC.syncNet_registerKey_prevInjected`,
-  `Cslib.Crypto.Protocols.UC.syncNet_registerKey_pks_of_pos`,
-  `Cslib.Crypto.Protocols.UC.syncNet_registerKey_pks_self_of_or`,
-  `Cslib.Crypto.Protocols.UC.syncNet_registerKey_honestPk`: field and slot invariants of
+* `Cslib.Crypto.Protocols.UC.syncNet_registerKey_honestPk`: honest-party slot invariant of
   `SyncNetState.registerKey`.
 * `Cslib.Crypto.Protocols.UC.mem_syncSigApplyInjections_injected`,
   `Cslib.Crypto.Protocols.UC.syncSigIdealAdvance_eq`: batch-injection and round-advance lemmas.
@@ -62,57 +54,7 @@ namespace Cslib.Crypto.Protocols.UC
 open Turing.MultiTapeTM Cslib.Probability
 open scoped ENNReal NNReal BigOperators
 
-/-! ### Pure `registerKey`, `fSyncSigWord` batch-injection, and polling helpers -/
-
-/-- `SyncNetState.registerKey` leaves `outbox` unchanged. -/
-@[scoped simp] theorem syncNet_registerKey_outbox {n : ℕ} {W : Type} (s : SyncNetState n W)
-    (i : Fin n) (pk : List Bool) : (s.registerKey i pk).outbox = s.outbox := by
-  dsimp only [SyncNetState.registerKey]
-  split_ifs <;> rfl
-
-/-- `SyncNetState.registerKey` leaves `injected` unchanged. -/
-@[scoped simp] theorem syncNet_registerKey_injected {n : ℕ} {W : Type} (s : SyncNetState n W)
-    (i : Fin n) (pk : List Bool) : (s.registerKey i pk).injected = s.injected := by
-  dsimp only [SyncNetState.registerKey]
-  split_ifs <;> rfl
-
-/-- `SyncNetState.registerKey` leaves `prevHonest` unchanged. -/
-@[scoped simp] theorem syncNet_registerKey_prevHonest {n : ℕ} {W : Type} (s : SyncNetState n W)
-    (i : Fin n) (pk : List Bool) : (s.registerKey i pk).prevHonest = s.prevHonest := by
-  dsimp only [SyncNetState.registerKey]
-  split_ifs <;> rfl
-
-/-- `SyncNetState.registerKey` leaves `prevInjected` unchanged. -/
-@[scoped simp] theorem syncNet_registerKey_prevInjected {n : ℕ} {W : Type} (s : SyncNetState n W)
-    (i : Fin n) (pk : List Bool) : (s.registerKey i pk).prevInjected = s.prevInjected := by
-  dsimp only [SyncNetState.registerKey]
-  split_ifs <;> rfl
-
-/-- `SyncNetState.registerKey` leaves `pks` unchanged after round `0`. -/
-theorem syncNet_registerKey_pks_of_pos {n : ℕ} {W : Type} {s : SyncNetState n W}
-    (hr : 0 < s.currentRound) (i : Fin n) (pk : List Bool) :
-    (s.registerKey i pk).pks = s.pks := by
-  simp [SyncNetState.registerKey, Nat.ne_of_gt hr]
-
-/-- `SyncNetState.registerKey` leaves every other party's public-key entry unchanged. -/
-theorem syncNet_registerKey_pks_ne {n : ℕ} {W : Type} (s : SyncNetState n W)
-    {i j : Fin n} (hne : j ≠ i) (pk : List Bool) :
-    (s.registerKey i pk).pks j = s.pks j := by
-  dsimp only [SyncNetState.registerKey]
-  split_ifs
-  · exact Function.update_of_ne hne _ _
-  · rfl
-
-/-- Registering `pk` at `i` fixes `pks i = some pk` whenever `pks i` was unset or `pk`. -/
-theorem syncNet_registerKey_pks_self_of_or {n : ℕ} {W : Type} {s : SyncNetState n W}
-    {i : Fin n} {pk : List Bool} (hor : s.pks i = none ∨ s.pks i = some pk)
-    (hpos : 0 < s.currentRound → s.pks i = some pk) : (s.registerKey i pk).pks i = some pk := by
-  by_cases hr : s.currentRound = 0
-  · rcases hor with h0 | h1
-    · simp [SyncNetState.registerKey, hr, h0]
-    · simp [SyncNetState.registerKey, hr, h1]
-  · simpa [syncNet_registerKey_pks_of_pos (Nat.pos_of_ne_zero hr)] using
-      hpos (Nat.pos_of_ne_zero hr)
+/-! ### Honest-key registration, `fSyncSigWord` batch-injection, and polling helpers -/
 
 /-- `SyncNetState.registerKey` preserves honest parties' `none ∨ some (keys j).pk` invariant. -/
 theorem syncNet_registerKey_honestPk {n : ℕ} {W : Type} {C : Finset (Fin n)}
@@ -124,8 +66,8 @@ theorem syncNet_registerKey_honestPk {n : ℕ} {W : Type} {C : Finset (Fin n)}
       (s.registerKey i pk).pks j = some (keys j).pk := fun j hj => by
   rcases eq_or_ne j i with rfl | hne
   · obtain rfl := hi hj
-    exact Or.inr (syncNet_registerKey_pks_self_of_or (hpk j hj) (hset j hj))
-  · rw [syncNet_registerKey_pks_ne s hne pk]
+    exact Or.inr (SyncNetState.registerKey_pks_self_of_or (hpk j hj) (hset j hj))
+  · rw [SyncNetState.registerKey_pks_ne s hne pk]
     exact hpk j hj
 
 private abbrev SimSt (n : ℕ) := SyncSigSimState n
@@ -362,7 +304,7 @@ private theorem pksView_regKey_comm (st : SyncSigSimState n) (rdy : Fin n → Bo
           simp [SyncNetState.registerKey, syncSigPksView, hr, hj, hri, hpi]
       · cases hpi : st.net.pks j <;>
           simp [SyncNetState.registerKey, syncSigPksView, hr, hj, hpi]
-    · simp only [syncNet_registerKey_pks_ne _ hne, syncSigPksView]
+    · simp only [SyncNetState.registerKey_pks_ne _ hne, syncSigPksView]
   · simp [SyncNetState.registerKey, hr]
 
 private theorem sampleMissing_regKey (st : SyncSigSimState n) (views : Fin n → SyncSigPartyView n)
@@ -373,11 +315,12 @@ private theorem sampleMissing_regKey (st : SyncSigSimState n) (views : Fin n →
   congr 1
   funext j
   simp only [SyncNetState.registerKey_ready, SyncNetState.registerKey_currentRound,
-    syncNet_registerKey_outbox,
-    SyncNetState.prevInbox, syncNet_registerKey_prevHonest, syncNet_registerKey_prevInjected]
+    SyncNetState.registerKey_outbox,
+    SyncNetState.prevInbox, SyncNetState.registerKey_prevHonest,
+    SyncNetState.registerKey_prevInjected]
   split_ifs
   · exact signRoundBatchM_congr_pks S sender j _ _
-      (fun hr => ⟨syncNet_registerKey_pks_of_pos hr i pk, rfl⟩) _
+      (fun hr => ⟨SyncNetState.registerKey_pks_of_pos hr i pk, rfl⟩) _
   · rfl
 
 private theorem simInv_regKey {C : Finset (Fin n)} {st : SimSt n} {idl : WordSt n}
@@ -536,7 +479,7 @@ private theorem simInv_cacheOutbox {C : Finset (Fin n)} {st : SimSt n} {idl : Wo
     fun j hj hc => (eq_or_ne j i).elim
       (fun h' => by
         subst h'
-        exact syncNet_registerKey_pks_self_of_or (h.honestPk j hj) fun hr =>
+        exact SyncNetState.registerKey_pks_self_of_or (h.honestPk j hj) fun hr =>
           h.honestPkSet j hj (Or.inl hr))
       fun hne => (simInv_regKey h i (st.keys i).pk (fun _ => rfl)).honestPkSet j hj
         (by simpa [SyncSigSimState.cacheOutbox, hne] using hc),
@@ -554,8 +497,8 @@ private theorem simKernel_regKey (st : SyncSigSimState n) (idl : SyncSigWordStat
   have hp := pksView_regKey_comm C st idl.ready i pk hpk
   rcases st with ⟨keys, ⟨cor, curR, pks, rdy, ob, inj, ph, pi⟩⟩
   simp only [mkEager, SyncNetState.registerKey_corrupt, SyncNetState.registerKey_currentRound,
-    syncNet_registerKey_injected, syncNet_registerKey_prevHonest,
-    syncNet_registerKey_prevInjected] at hp ⊢
+    SyncNetState.registerKey_injected, SyncNetState.registerKey_prevHonest,
+    SyncNetState.registerKey_prevInjected] at hp ⊢
   rw [← hp]
   dsimp only [SyncNetState.registerKey]
   split_ifs <;> rfl
@@ -603,13 +546,13 @@ private theorem pksView_registerKey_ready {C : Finset (Fin n)} {st : SyncSigSimS
     rcases eq_or_ne j i with rfl | hne
     · simp only [syncSigPksView, hi, not_false_eq_true, Function.update_self, true_or, and_self,
         ↓reduceIte]
-      refine syncNet_registerKey_pks_self_of_or ?_ fun hr => by
+      refine SyncNetState.registerKey_pks_self_of_or ?_ fun hr => by
         simp [mkEager, syncSigPksView, hi, show 0 < st.net.currentRound from hr]
       dsimp only [mkEager, syncSigPksView]
       split_ifs
       · exact Or.inr rfl
       · exact h.honestPk j hi
-    · simp only [syncNet_registerKey_pks_ne _ hne, mkEager, syncSigPksView,
+    · simp only [SyncNetState.registerKey_pks_ne _ hne, mkEager, syncSigPksView,
         Function.update_of_ne hne]
 
 private theorem simKernel_step_send {st : SimSt n} {idl : WordSt n} (h : SimInv rounds C (st, idl))
@@ -712,27 +655,28 @@ private theorem simKernel_inspectParty_sample (st : SyncSigSimState n) (idl : Sy
       · simp [SyncSigSimState.cacheOutbox]
       · simp only [SyncSigSimState.cacheOutbox, Function.update_of_ne hne,
           SyncNetState.registerKey_ready, SyncNetState.registerKey_currentRound,
-          syncNet_registerKey_outbox, SyncNetState.prevInbox, syncNet_registerKey_prevHonest,
-          syncNet_registerKey_prevInjected, progs, missingProgs]
+          SyncNetState.registerKey_outbox, SyncNetState.prevInbox,
+          SyncNetState.registerKey_prevHonest, SyncNetState.registerKey_prevInjected,
+          progs, missingProgs]
         split_ifs
         · exact signRoundBatchM_congr_pks S sender j _ _
-            (fun hr => ⟨syncNet_registerKey_pks_of_pos hr i _, rfl⟩) _
+            (fun hr => ⟨SyncNetState.registerKey_pks_of_pos hr i _, rfl⟩) _
         · rfl)
   have hpk : syncSigPksView C st.keys st.net.currentRound
       (st.net.registerKey i (st.keys i).pk).pks idl.ready =
       syncSigPksView C st.keys st.net.currentRound st.net.pks idl.ready := funext fun j => by
     rcases eq_or_ne j i with rfl | hne
     · simp [syncSigPksView, hi, hir]
-    · simp [syncSigPksView, syncNet_registerKey_pks_ne _ hne]
+    · simp [syncSigPksView, SyncNetState.registerKey_pks_ne _ hne]
   have hupd := ProbComp.eval_bind_pi_update_of progs i (pure pkts)
   simp only [ProbComp.eval_pure, PMF.pure_bind] at hupd
   dsimp only [simKernel]
   rw [hsm, ← hupd]
   simp only [PMF.map_comp, Function.comp_def, Function.update_self, mkEager,
     SyncSigSimState.cacheOutbox, SyncNetState.registerKey_corrupt,
-    SyncNetState.registerKey_currentRound, syncNet_registerKey_injected,
-    syncNet_registerKey_prevHonest,
-    syncNet_registerKey_prevInjected, hpk]
+    SyncNetState.registerKey_currentRound, SyncNetState.registerKey_injected,
+    SyncNetState.registerKey_prevHonest,
+    SyncNetState.registerKey_prevInjected, hpk]
 
 private theorem readyEq_of_not_inspect {C : Finset (Fin n)} {st : SyncSigSimState n}
     {idl : SyncSigWordState n} (h : SimInv rounds C (st, idl)) {i : Fin n}

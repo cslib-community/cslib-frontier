@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Probabilistic.UniformNat
 public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.Protocol
-public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.FinFnLength
@@ -54,8 +53,7 @@ certificate `isOraclePPT_syncSigCutForger` (`#1212`).
 * `Cslib.Crypto.Protocols.UC.SyncSigForgery`,
   `Cslib.Crypto.Protocols.UC.verifiedInjectedEntries`,
   `Cslib.Crypto.Protocols.UC.findSyncSigForgery`: deterministic honest-signer forgery extractor.
-* `Cslib.Crypto.Protocols.UC.SyncSigExecSpec`,
-  `Cslib.Crypto.Protocols.UC.syncSigExecDefault`,
+* `Cslib.Crypto.Protocols.UC.syncSigExecDefault`,
   `Cslib.Crypto.Protocols.UC.SyncSigForgeState`,
   `Cslib.Crypto.Protocols.UC.syncSigForgeLive`,
   `Cslib.Crypto.Protocols.UC.syncSigForgeMachine`: latching reduction machine embedding the
@@ -128,12 +126,6 @@ structure SyncSigForgery (n : ℕ) : Type where
     (injected : Fin n → Finset (SyncSignedChain n)) : Option (SyncSigForgery n) :=
   (verifiedInjectedEntries S sender pks curR injected).find? fun fg =>
     decide (fg.signer ∉ C) && !decide (fg.msg ∈ signed fg.signer)
-
-/-- Environment-facing query specification of `syncSigProtocol` behind `corruptRouter`. -/
-abbrev SyncSigExecSpec (n : ℕ) :
-    (Fin n × SyncSigIn n (List Bool)) ⊕ SyncSigRealQ n → Type :=
-  execSpec n (SyncSigIn n (List Bool)) (SyncSigOut n (List Bool))
-    (SyncSigRealQ n) (SyncSigRealR n)
 
 /-- Default reply returned by `syncSigForgeMachine` once a forgery has been latched. -/
 @[expose] def syncSigExecDefault {n : ℕ} :
