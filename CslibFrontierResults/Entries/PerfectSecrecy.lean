@@ -193,12 +193,12 @@ register_result "shannon-pure-product" where
     Cslib.Crypto.Protocols.PerfectSecrecy.isPure_prod_of_commute,
     Cslib.Crypto.Protocols.PerfectSecrecy.uniformOfFintype_map_prodSystem_apply_eq,
     Cslib.Crypto.Protocols.PerfectSecrecy.not_isPureSystem_prod_self]
-  review := .agentReviewed
-  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 agent \
-    started from the author's session, on 2026-12-22 UTC, PASS at 6983b9667c, against the 1949 \
-    journal text (Jiejun Kong's retypeset edition, original pagination), §6, pp. 670–673, and §7, \
-    pp. 673–678 (agent review, not human review). That check covers isPure_prod_of_commute and \
-    not_isPureSystem_prod_self; the other theorems were added later and are not covered by it."
+  reviewNote := "Not source-checked as a whole. An earlier agent source check (0 human reviews) by \
+    a separate-context Claude Opus 5.5 agent started from the author's session, on 2026-12-22 UTC, \
+    PASS at 6983b9667c, against the 1949 journal text (Jiejun Kong's retypeset edition, original \
+    pagination), §6, pp. 670–673, and §7, pp. 673–678 (agent review, not human review), covered \
+    only isPure_prod_of_commute and not_isPureSystem_prod_self; the other theorems, the title and \
+    the scope were added later."
   scope := "A correction. Theorem 2 states that the product of two pure ciphers which commute is \
     pure, and its proof assumes only TᵢRⱼ = RₗTₘ. For ciphers that commute only as systems the \
     statement is refuted: on three letters, the cipher with the two maps (1 2) and x ↦ x + 1, \
