@@ -27,8 +27,8 @@ authenticated-GMW, or string-OT functionality remains.
 
 The straight-line simulator `maliciousGMW2WordDummySimOfBitOT wIn wOut C` lifts
 `authGMW2WordSimOfBitOT (gmwCap 2 wIn wOut C)` past the outer network via `hybridSim` and composes
-it on top of `maliciousGMWAuthSim 2 wIn wOut C`. It does not depend on the corruption set, the
-environment, or the auxiliary-input sampler.
+it on top of `maliciousGMWAuthSim 2 wIn wOut C`. It is chosen independently of the corruption set,
+the environment, or the auxiliary-input sampler.
 
 ## Error and call budgets
 

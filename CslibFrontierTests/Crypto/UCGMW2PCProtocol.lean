@@ -32,8 +32,6 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousG
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.CircuitFamily.CodeLayout
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.CircuitFamily.DenseAuthState
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.CircuitFamily.HybridPPT
-import all CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Hybrid
-import all CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Layout
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd
 import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.AndWordState -- shake: keep
 import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
@@ -4200,6 +4198,7 @@ private theorem gmwCap_andCircuit : gmwCap 2 1 1 andCircuit 60 = 11 := by
   decide
 
 private theorem gmwHybridBudget_andCircuit : gmwHybridBudget 2 1 1 andCircuit = 13 := by
+  rw [gmwHybridBudget_eq, gmwWireSpec_eq, gmwOutBase_eq]
   decide
 
 private theorem err_andCircuit_bounds :
