@@ -53,7 +53,7 @@ and neither is the refinement of the pitch to a quarter of a sample.
 * `Cslib.IMBE.initialPitch_mem`: the estimate is one of the periods.
 * `Cslib.IMBE.apply_forwardPitch_le`: what the preference for shorter periods can cost.
 * `Cslib.IMBE.initialPitch_error_le`: the bound on the cumulative error of the estimate.
-  `Cslib.IMBE.initialPitch_error_eq`: what this error is.
+* `Cslib.IMBE.initialPitch_error_eq`: what this error is.
 
 ## References
 
@@ -230,40 +230,38 @@ otherwise the forward estimate. The standard starts with `e = 0` and the period 
 
 variable (E E₁ E₂ : ℕ → ℝ) {q : ℕ} (e : ℝ)
 
+private theorem initialPitch_eq_or :
+    let b := bestNear E q
+    let C := forwardError E E₁ E₂
+    initialPitch E E₁ E₂ q e = (b, E b + e) ∧ (E b + e ≤ 0.48 ∨ E b + e ≤ C (forwardPitch C)) ∨
+      initialPitch E E₁ E₂ q e = (forwardPitch C, C (forwardPitch C)) := by
+  intro b C
+  by_cases h : E b + e ≤ 0.48 ∨ E b + e ≤ C (forwardPitch C)
+  · exact .inl ⟨ite_eq_left h, h⟩
+  · exact .inr (ite_eq_right h)
+
 /-- The estimate is one of the periods of the standard. -/
 theorem initialPitch_mem (hq : q ∈ periods) : (initialPitch E E₁ E₂ q e).1 ∈ periods := by
-  have hb := (mem_nearPeriods.1 (bestNear_mem E hq)).1
-  have hf := forwardPitch_mem (forwardError E E₁ E₂)
-  simp only [initialPitch]
-  generalize bestNear E q = b at hb ⊢
-  generalize forwardPitch _ = p at hf ⊢
-  split_ifs
-  exacts [hb, hf]
+  rcases initialPitch_eq_or E E₁ E₂ e (q := q) with ⟨h, -⟩ | h <;> simp only [h]
+  exacts [(mem_nearPeriods.1 (bestNear_mem E hq)).1, forwardPitch_mem (forwardError E E₁ E₂)]
 
 /-- The error of the estimate is its backward cumulative error, and then it is near the estimate for
 the frame before, or its forward cumulative error. -/
 theorem initialPitch_error_eq (hq : q ∈ periods) :
     let P := initialPitch E E₁ E₂ q e
     P.1 ∈ nearPeriods q ∧ P.2 = E P.1 + e ∨ P.2 = forwardError E E₁ E₂ P.1 := by
-  have h := bestNear_mem E hq
-  simp only [initialPitch]
-  generalize bestNear E q = b at h ⊢
-  generalize forwardPitch _ = p
-  split_ifs
-  exacts [.inl ⟨h, rfl⟩, .inr rfl]
+  intro P
+  rcases initialPitch_eq_or E E₁ E₂ e (q := q) with ⟨h, -⟩ | h <;> simp only [P, h]
+  exacts [.inl ⟨bestNear_mem E hq, trivial⟩, .inr trivial]
 
 /-- **The cumulative error of the estimate** is at most 0.48, or at most 3.5 times the forward
 cumulative error of any period. -/
 theorem initialPitch_error_le {p : ℕ} (hp : p ∈ periods) :
     (initialPitch E E₁ E₂ q e).2 ≤ max 0.48 (3.5 * forwardError E E₁ E₂ p) := by
-  have h : forwardError E E₁ E₂ (forwardPitch (forwardError E E₁ E₂)) ≤
-      max 0.48 (3.5 * forwardError E E₁ E₂ p) :=
-    (apply_forwardPitch_le (forwardError E E₁ E₂) hp).trans
-      (max_le (le_max_right _ _) (le_max_of_le_left (by norm_num)))
-  simp only [initialPitch]
-  generalize forwardPitch _ = g at h ⊢
-  split_ifs with hc
-  · exact hc.elim (fun h' => h'.trans (le_max_left _ _)) fun h' => h'.trans h
+  have h := (apply_forwardPitch_le (forwardError E E₁ E₂) hp).trans
+    (max_le (le_max_right (0.48 : ℝ) _) (le_max_of_le_left (by norm_num)))
+  rcases initialPitch_eq_or E E₁ E₂ e (q := q) with ⟨h', hc⟩ | h' <;> rw [h']
+  · exact hc.elim (fun hc => hc.trans (le_max_left _ _)) fun hc => hc.trans h
   · exact h
 
 /-- The fractions of the longest period. A third of it is 81.33 half samples, and a fifth 48.8. -/

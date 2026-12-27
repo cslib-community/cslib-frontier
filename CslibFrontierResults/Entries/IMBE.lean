@@ -69,6 +69,14 @@ register_result "imbe-pitch-tracking" where
     Cslib.IMBE.bestNear_le,
     Cslib.IMBE.bestPeriod_le
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked the \
+    definitions, all registered statements and the entry against the page images of the standard, \
+    also by a simulation written from the flow charts: in full at commit 2b2549a46af9, and the \
+    later changes at commit b2c3ef36e470. Records: \
+    https://github.com/cslib-community/cslib-frontier/pull/23421#issuecomment-8127840890 and \
+    https://github.com/cslib-community/cslib-frontier/pull/23421#issuecomment-8127868728"
   scope := "The standard gives the algorithm; the theorems are not in it. The error functions of \
     the frames are any real functions, and periods are counted in half samples. The first theorem \
     says that a search over one frame at a time finds the least forward cumulative error over all \
