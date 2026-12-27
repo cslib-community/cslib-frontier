@@ -7,6 +7,7 @@ Authors: Karn Seth
 module
 -- upstream: local-only (test)
 
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWSimWordState
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordOfHCom2OT
 import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment
 import CslibFrontier.Crypto.Protocols.UC.HybridFunctionality
@@ -788,7 +789,14 @@ private example {Q R : Type}
         ((WordPort.party (n := 3) hcomMulIn).sum hcomMulBackPort)
         (embedDummySim (0 : Fin 3) 2 (by decide)
           (dummyAdversary 2 (RoutedNetQ 2 HComMulInput HComMulBackdoor)
-            (RoutedNetR HComMulOutput HComMulBackR))) := by
+            (RoutedNetR HComMulOutput HComMulBackR))) ∧
+      (embedDummySim (0 : Fin 3) 2 (by decide)
+          (dummyAdversary 2 (RoutedNetQ 2 HComMulInput HComMulBackdoor)
+            (RoutedNetR HComMulOutput HComMulBackR))).PolyBounded 1 ∧
+      (∀ (ZE : Environment 3 (AuthGMWInput 3) AuthGMWOutput
+          (AuthGMWOfHCom2OTRealQ 3) (AuthGMWOfHCom2OTRealR 3)) (qZ : ℕ),
+          OracleComp.IsQueryBounded (ZE κ z) qZ →
+          OracleComp.IsQueryBounded (restrictPairEnv (0 : Fin 3) 2 (by decide) ZE κ z) qZ) := by
   have hpc0 : pairCount 0 = 0 := by decide
   have hpc1 : pairCount 1 = 0 := by decide
   have hpc2 : pairCount 2 = 1 := by decide
@@ -807,7 +815,9 @@ private example {Q R : Type}
     SteadyAdversaryAdmissible.hetMultiHybridSim (authGMWPartyPort 1) (authGMWNetPort 1)
       (fun j => j.elim0) (fun j => j.elim0) (fun j => j.elim0) (fun j => j.elim0),
     (steadyAdversaryAdmissible_dummy 2 hcomMulIdealNetPort).embedDummySim
-      hcomMulIn 0 2 (by decide)⟩
+      hcomMulIn 0 2 (by decide),
+    embedDummySim_polyBounded (0 : Fin 3) 2 (by decide) (dummyAdversary_polyBounded 2 _ _),
+    fun _ _ hZE => restrictPairEnv_isQueryBounded (0 : Fin 3) 2 (by decide) hZE⟩
 
 /-- Trivially broken 3-party protocol that unconditionally answers every party activation with
 `some (.opened true)` without any committed or opened wire. -/

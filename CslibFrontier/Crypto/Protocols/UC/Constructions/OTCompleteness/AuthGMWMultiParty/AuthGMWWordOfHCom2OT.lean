@@ -133,7 +133,6 @@ inherited synchronous-barrier and implicit-broadcast stand-ins:
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.authGMWWordProtocolOfHCom2OT_isPPT`,
-  `Cslib.Crypto.Protocols.UC.steadyAdversaryAdmissible_authGMWSimWord`,
   `Cslib.Crypto.Protocols.UC.steadyAdversaryAdmissible_authGMWWordTailSimOfHCom2OT`,
   `Cslib.Crypto.Protocols.UC.steadyAdversaryAdmissible_authGMWWordSimOfHCom2OT`,
   `Cslib.Crypto.Protocols.UC.authGMWWordSimOfHCom2OT_isPPT`,
@@ -312,32 +311,6 @@ theorem authGMWWordProtocolOfHCom2OT_isPPT (n : ℕ) [NeZero n] {cap : ℕ → �
       | zero => exact multiHComWordProtocol_isPPT n (computable_authGMWMultiCap n hcap)
       | succ e => exact ⟨certMul.embedPair (pair0 e) (pair1 e) (pair0_ne_pair1 e)⟩)
 
-/-- `authGMWSimWord n cap` is `SteadyAdversaryAdmissible` against `authGMWIdealNetPort n` for every
-fixed `n ≥ 1` whenever `cap` is computable in polynomial time from unary `κ` to binary `encNat`. -/
-theorem steadyAdversaryAdmissible_authGMWSimWord (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
-    (hcap : ComputableInPolyTime cap encUnary encNat) :
-    SteadyAdversaryAdmissible (authGMWIdealNetPort n) (authGMWRealNetPort n)
-      (authGMWSimWord n cap) := by
-  let c := authGMWSimWordCertificate n hcap
-  let cSteady : PPTCertificate (authGMWSimWord n cap)
-      (WordInterface.net (authGMWIdealNetPort n)) (WordInterface.net (authGMWRealNetPort n)) :=
-    { c with
-      growth p w := AuthGMWSimWordState.simStepFactor n p.secParam (cap p.secParam) *
-        (((authGMWRealNetPort n).query ((authGMWRealNetPort n).queryDecoder.decode w)).length + 1)
-      growth_poly := AuthGMWSimWordState.polyBounded_simGrowth n hcap
-      preserve p req s _ hr := by
-        unfold wordHandle at hr
-        rw [WordCodec.decode_enc] at hr
-        obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-        exact (authGMWSimWordCertificate_step_le n hcap p.secParam p.corrupted p.replyBound
-          _ s y hy).2 }
-  refine ⟨⟨cSteady, fun _ _ _ => le_rfl⟩,
-    fun _ w => AuthGMWSimWordState.simCostBound n ((authGMWRealNetPort n).queryDecoder.decode w),
-    ?_, fun p w s => AuthGMWSimWordState.isCostBounded_authGMWSimWord cap p.secParam p.corrupted
-      ((authGMWRealNetPort n).queryDecoder.decode w) s⟩
-  have hq := (authGMWRealNetPort n).queryDecoder.computableInPolyTime.encoding_comp
-  realize_ppt [AuthGMWSimWordState.simCostBound]
-
 /-- `authGMWWordTailSimOfHCom2OT n cap` is `SteadyAdversaryAdmissible` against
 `authGMWOfHCom2RealNetPort n` whenever `cap` is computable in polynomial time from unary `κ` to
 binary `encNat`. -/
@@ -499,39 +472,6 @@ private theorem hComMulWordSlotSimOfOT_polyBounded :
         fun _ => by simp))
     (relayAdversary_polyBounded 2 _ _)).mono fun _ => by simp
 
-private theorem embedDummySim_polyBounded' {n : ℕ} {In Out NQ₁ NR₁ NQ₂ NR₂ : Type}
-    (p0 p1 : Fin n) (hne : p0 ≠ p1)
-    {S : Adversary 2 (RoutedNetQ 2 In NQ₁) (RoutedNetR Out NR₁)
-      (RoutedNetQ 2 In NQ₂) (RoutedNetR Out NR₂)} {p : Polynomial ℕ} (hS : S.PolyBounded p) :
-    (embedDummySim p0 p1 hne S).PolyBounded p := fun κ C => by
-  have hM := hS κ (pairCorrupt p0 p1 hne C)
-  have hlift {α : Type} {prog : ProbOracleComp (netSpec (RoutedNetQ 2 In NQ₂)
-      (RoutedNetR Out NR₂)) α} (h : OracleComp.IsQueryBounded prog (p.eval κ)) :
-      OracleComp.IsQueryBounded (liftRoutedProgram p0 p1 hne prog) (p.eval κ) :=
-    h.interpret fun | .inl _ => .query _ | .inr _ => .query _
-  refine ⟨hM.1, fun q s => ?_⟩
-  rcases q with ⟨i, x⟩ | nq
-  · dsimp only [embedDummySim]
-    cases pairIndex p0 p1 hne i with
-    | none => exact .pure _ _
-    | some j => exact hlift (hM.2 (.inl (j, x)) s)
-  · exact hlift (hM.2 (.inr nq) s)
-
-private theorem restrictPairEnv_isQueryBounded' {n : ℕ} {In Out NQ NR : Type}
-    (p0 p1 : Fin n) (hne : p0 ≠ p1)
-    {Z : Environment n In Out (RoutedNetQ n In NQ) (RoutedNetR Out NR)}
-    {κ q : ℕ} {z : List Bool} (hZ : OracleComp.IsQueryBounded (Z κ z) q) :
-    OracleComp.IsQueryBounded (restrictPairEnv p0 p1 hne Z κ z) q :=
-  hZ.interpret fun
-    | .inl _ => .query _
-    | .inr (.inl (i, _)) => by
-        dsimp only [OracleComp.sumHandler, restrictQuery]
-        cases pairIndex p0 p1 hne i <;> first | exact .pure _ 1 | exact .query _
-    | .inr (.inr (.inl (i, _))) => by
-        dsimp only [OracleComp.sumHandler, restrictQuery]
-        cases pairIndex p0 p1 hne i <;> first | exact .pure _ 1 | exact .query _
-    | .inr (.inr (.inr _)) => .query _
-
 private abbrev authGMWTailSubs (n : ℕ) {NQ NR : Type}
     (π₀ : Protocol n (AuthGMWSubIn n 0) (AuthGMWSubOut n 0)
       (MultiHComCompNetQ n) MultiHComCompNetR)
@@ -594,7 +534,7 @@ private theorem isQueryBounded_tailOTHopEnv (n : ℕ) (cap : ℕ → ℕ) (C : F
     (authGMWTailSubs_polyBounded n cap (hComMulAbsOT_polyBounded _) fun _ => by simp)
     (authGMWTailSubs_polyBounded n cap (hComMulAbsHCom2_polyBounded _) fun _ => by simp)
     (Fin.cases ((dummyAdversary_polyBounded n _ _).mono fun _ => by simp) fun k =>
-      embedDummySim_polyBounded' (pair0 k) (pair1 k) (pair0_ne_pair1 k)
+      embedDummySim_polyBounded (pair0 k) (pair1 k) (pair0_ne_pair1 k)
         hComMulWordSlotSimOfOT_polyBounded) hq e.succ
 
 end CallBudgets
@@ -710,7 +650,7 @@ private theorem advantage_tailOT_le (n : ℕ) (cap : ℕ → ℕ) (C : Finset (F
     hComMulWordSlotSimOfOT C _ κ z).trans_le ?_
   rw [advantage, ← eval_exec_hComMulWordOfHCom2OT_eq_abs, ← eval_exec_hComMulWordOfHCom2_eq_abs]
   exact advantage_hComMulWordProtocolOfHCom2OT_slotSim_le (authGMWPairCap cap) _ _ κ _ z
-    (restrictPairEnv_isQueryBounded' (pair0 e) (pair1 e) (pair0_ne_pair1 e)
+    (restrictPairEnv_isQueryBounded (pair0 e) (pair1 e) (pair0_ne_pair1 e)
       (isQueryBounded_tailOTHopEnv n cap C Z κ q z hq e))
 
 /-- Replacing all `pairCount n` pairwise `fHComMulWord` sessions of
