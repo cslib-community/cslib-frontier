@@ -67,7 +67,7 @@ chosen as the extended GRS code with every finite locator and infinity.
 The resulting concatenation has dimension 21 and distance at least 9
 [Roth2006], Problem 5.19(2–5). -/
 theorem exists_roth_quaternary_concatenation [Fintype F] [DecidableEq F]
-    [FiniteDimensional F E] (hF : Fintype.card F = 4) (hE : Module.finrank F E = 3)
+    (hF : Fintype.card F = 4) (hE : Module.finrank F E = 3)
     {α : E} (hα : orderOf α = 9) :
     ∃ enc : E →ₗ[F] (Option (Fin 4) → F), Function.Injective enc ∧
       minDist (LinearMap.range enc : Set (Option (Fin 4) → F)) = 3 ∧
@@ -75,6 +75,9 @@ theorem exists_roth_quaternary_concatenation [Fintype F] [DecidableEq F]
       9 ≤ minDist (linearConcatCode (fun _ => enc) (bchCode E 9 α 0 3) :
         Set (Fin 9 × Option (Fin 4) → F)) := by
   classical
+  let : FiniteDimensional F E := FiniteDimensional.of_finrank_pos (by
+    rw [hE]
+    decide)
   let loc : Fin 4 ≃ F := Fintype.equivOfCardEq ((Fintype.card_fin 4).trans hF.symm)
   let H := grsParityCheckAtInfinity loc (1 : Option (Fin 4) → F) 2
   let inner := parityCheckCode H
