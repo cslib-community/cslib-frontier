@@ -217,20 +217,20 @@ register_result "hunsberger-posenato-cstn-reaction-time" where
     It did not build the code."
   scope := "Theorem 24 of the source: a decision can use what was observed at least a time e > 0 \
     earlier, and in the new network an observation can be used at once. The source omits the \
-    proof. Finitely many time-points and propositions, and labels on constraints only, as in the \
-    source. Propositions can share an observation. For two time-points and a label there is one \
-    bound, instead of a set of constraints. No time is before 0, and a strategy ends within some \
-    horizon; the source asks for neither. Times lie in any linearly ordered commutative group, \
-    such as the real numbers of the source. The first corollary is Theorem 14, for observations \
-    that can be used after more than e, and only later in the new network. It asks that scenarios \
-    agree on what the first one has observed, instead of equal histories, which is equivalent for \
-    finitely many time-points. The other two are not stated in the source: the propagation rules, \
-    and a program for bounds and a reaction time that are integer multiples of one positive \
-    element, decide whether there is a strategy. The corollary on the rules needs an Archimedean \
-    group and a long enough horizon. In the new network, observations made at one time are \
-    ordered, as in the entry hunsberger-posenato-cstn-dynamic-consistency. Theorem 27, which \
-    compares rules for the two networks, is not covered. There is no claim about the running \
-    time."
+    proof. Finitely many propositions, and labels on constraints only, as in the source, where the \
+    time-points are finitely many too. Propositions can share an observation. For two time-points \
+    and a label there is one bound, instead of a set of constraints. No time is before 0, and a \
+    strategy ends within some horizon; the source asks for neither. Times lie in any linearly \
+    ordered commutative group, such as the real numbers of the source. The first corollary is \
+    Theorem 14, for observations that can be used after more than e, and only later in the new \
+    network. It asks that scenarios agree on what the first one has observed, instead of equal \
+    histories, which is equivalent for finitely many time-points. The other two are not stated in \
+    the source: the propagation rules, and a program for bounds and a reaction time that are \
+    integer multiples of one positive element, decide whether there is a strategy. The corollary \
+    on the rules needs finitely many time-points, an Archimedean group and a long enough horizon. \
+    In the new network, observations made at one time are ordered, as in the entry \
+    hunsberger-posenato-cstn-dynamic-consistency. Theorem 27, which compares rules for the two \
+    networks, is not covered. There is no claim about the running time."
 
 register_result "cairo-comin-rizzi-cstn-short-reaction-time" where
   title := "With integer bounds, a conditional simple temporal network is dynamically consistent \
@@ -265,10 +265,10 @@ register_result "cairo-comin-rizzi-cstn-short-reaction-time" where
     Posenato (2018), which is equivalent for such finite networks. One of the n time-points is \
     fixed at 0 and none comes before it. The source has no such time-point; a network without one \
     needs an extra time-point here, which counts in n. A strategy ends within some horizon, which \
-    the source does not ask for. Times lie in any Archimedean ordered field, such as the real \
+    the source does not ask for. Times lie in any linearly ordered field, such as the real \
     numbers. The corollary is the second half of Theorem 2: a shorter reaction time does no harm. \
-    The source does not prove the theorem; the proof here rounds all times to multiples of the \
-    reaction time."
+    The source does not prove the theorem; the proof here shortens long gaps and then rounds all \
+    times to multiples of the reaction time."
 
 register_result "cairo-rizzi-cstn-pspace-hard" where
   title := "Dynamic consistency of conditional simple temporal networks is PSPACE-hard (Cairo and \

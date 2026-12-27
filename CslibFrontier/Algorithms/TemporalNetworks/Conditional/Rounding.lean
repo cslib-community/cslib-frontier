@@ -7,12 +7,11 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
-public import Cslib.Init
+public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Ring.Defs
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Int.Cast.Defs
 import CslibFrontier.Foundations.Data.Finset.Rank
-import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Algebra.Order.Ring.Int
 import Mathlib.Tactic.Linarith
 
