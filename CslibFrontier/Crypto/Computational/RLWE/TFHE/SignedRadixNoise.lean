@@ -1603,10 +1603,11 @@ theorem succProbability_tfheSignedExtendDecodeErrorGame_of_lt
   simp [tfheSignedExtendDecodeErrorGame, Nat.not_le_of_gt hlt, Game.succProbability, PMF.pure_apply]
 
 /-- Exact `= 1` failure of `tfheSignedExtendDecodeErrorGame` under a unit-limb shift `q / (2 * B)`
-on limb `0` of `aErrLaw` (`k ≠ 0`, `k' ≠ 0`, `a 0 + 1 < 2 * B`, input decoding budget on limb `0`,
-and limb-`0` noise support; requires zero PBS hypotheses). -/
+on limb `0` of `aErrLaw` (`k ≠ 0`, with `a 0 + 1 < 2 * B`, input decoding budget on limb `0`, and
+limb-`0` noise support guarded on `k ≤ k'`; when `k' < k`, failure is unconditional; requires zero
+PBS hypotheses). -/
 theorem succProbability_tfheSignedExtendDecodeErrorGame_shift_eq_one
-    {n d q ℓ_br ℓ_ks ℓ_pf k k' : ℕ} [NeZero d] [NeZero q] (hk : k ≠ 0) (hk' : k' ≠ 0)
+    {n d q ℓ_br ℓ_ks ℓ_pf k k' : ℕ} [NeZero d] [NeZero q] (hk : k ≠ 0)
     (B B_in b_br b_ks b_pf b_out ℓ_out : ℕ)
     (sInLaw : PMF (Fin n → Bool)) (sRLWELaw : PMF (Negacyclic ℤ d))
     (aErrLaw : PMF (Fin k → ℤ))
@@ -1615,16 +1616,19 @@ theorem succProbability_tfheSignedExtendDecodeErrorGame_shift_eq_one
       PMF ((Fin d → Fin ℓ_pf → Negacyclic ℤ d) × (Fin ℓ_pf → Negacyclic ℤ d)))
     (kskErrLaw : PMF (Fin d → Fin ℓ_ks → ℤ))
     (a : Fin k → ℕ)
-    (ha0 : a ⟨0, Nat.pos_of_ne_zero hk⟩ + 1 < 2 * B)
-    (hbudget_in : 2 * (2 * B * B_in + (a ⟨0, Nat.pos_of_ne_zero hk⟩ + 1) * (q % (2 * B))) < q)
-    (hA_supp : ∀ e ∈ aErrLaw.support, |e ⟨0, Nat.pos_of_ne_zero hk⟩| ≤ (B_in : ℤ)) :
+    (ha0 : k ≤ k' → a ⟨0, Nat.pos_of_ne_zero hk⟩ + 1 < 2 * B)
+    (hbudget_in :
+      k ≤ k' → 2 * (2 * B * B_in + (a ⟨0, Nat.pos_of_ne_zero hk⟩ + 1) * (q % (2 * B))) < q)
+    (hA_supp : k ≤ k' → ∀ e ∈ aErrLaw.support, |e ⟨0, Nat.pos_of_ne_zero hk⟩| ≤ (B_in : ℤ)) :
     let i0 : Fin k := ⟨0, Nat.pos_of_ne_zero hk⟩
     (tfheSignedExtendDecodeErrorGame (k' := k') q B b_br b_ks b_pf b_out ℓ_out sInLaw sRLWELaw
       (aErrLaw.map fun e => Function.update e i0 (e i0 + ((q / (2 * B) : ℕ) : ℤ)))
       bkErrLaw pfksMaskErrLaw pfksBodyErrLaw kskErrLaw a).succProbability = 1 := by
   intro i0
   by_cases hk_le : k ≤ k'
-  · refine Game.succProbability_eq_one_of_toOuterMeasure_false_zero ?_
+  · have h0_lt : (0 : ℕ) < k' := lt_of_lt_of_le (Nat.pos_of_ne_zero hk) hk_le
+    have hk' : k' ≠ 0 := Nat.ne_of_gt h0_lt
+    refine Game.succProbability_eq_one_of_toOuterMeasure_false_zero ?_
     simp only [tfheSignedExtendDecodeErrorGame, hk_le, ↓reduceDIte, hk', ↓reduceIte]
     refine PMF.toOuterMeasure_bind_le _ _ _ fun s_in => PMF.toOuterMeasure_bind_le _ _ _ fun S =>
       PMF.toOuterMeasure_bind_le _ _ _ fun a_A => ?_
@@ -1634,11 +1638,10 @@ theorem succProbability_tfheSignedExtendDecodeErrorGame_shift_eq_one
         e = Function.update e₀ i0 (e₀ i0 + ((q / (2 * B) : ℕ) : ℤ))) {false}
       (ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp fun e he => by
         obtain ⟨e₀, he₀, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp he
-        exact ⟨e₀, hA_supp e₀ he₀, rfl⟩)
+        exact ⟨e₀, hA_supp hk_le e₀ he₀, rfl⟩)
       fun e_A ⟨e₀, he₀, he_eq⟩ => PMF.toOuterMeasure_bind_le _ _ _ fun cbk =>
         PMF.toOuterMeasure_bind_le _ _ _ fun ksk => ?_).trans_eq (by simp)
     rw [he_eq]
-    have h0_lt : (0 : ℕ) < k' := Nat.pos_of_ne_zero hk'
     have hct_eq := signedExtend_zero_ct_eq hk hk_le h0_lt B b_br b_ks b_pf b_out ℓ_out cbk ksk
       (fun i => lweEncrypt (binarySecret q s_in) (a_A i)
         (((a i * (q / (2 * B)) : ℕ) : ZMod q) +
@@ -1648,7 +1651,7 @@ theorem succProbability_tfheSignedExtendDecodeErrorGame_shift_eq_one
         (((a i0 * (q / (2 * B)) : ℕ) : ZMod q) +
           ((e₀ i0 + ((q / (2 * B) : ℕ) : ℤ) : ℤ) : ZMod q))).phase (binarySecret q s_in)) =
         ((a i0 + 1 : ℕ) : ZMod (2 * B)) := by
-      refine encryptsLimb_decode_tight ⟨ha0, e₀ i0, ?_, he₀⟩ hbudget_in
+      refine encryptsLimb_decode_tight ⟨ha0 hk_le, e₀ i0, ?_, he₀⟩ (hbudget_in hk_le)
       rw [phase_lweEncrypt]
       simp only [Nat.add_mul, Nat.one_mul, Nat.cast_add, Int.cast_add, Int.cast_natCast]; ring
     rw [show (pure : Bool → PMF Bool) = PMF.pure from rfl]
@@ -1660,7 +1663,8 @@ theorem succProbability_tfheSignedExtendDecodeErrorGame_shift_eq_one
     simp only [hk, Nat.pos_of_ne_zero hk, ↓reduceIte, ↓reduceDIte, hct_eq, hdec0] at h0
     have hv := congrArg ZMod.val
       (h0 : ((a i0 + 1 : ℕ) : ZMod (2 * B)) = ((a i0 : ℕ) : ZMod (2 * B)))
-    rw [ZMod.val_natCast_of_lt ha0, ZMod.val_natCast_of_lt (Nat.lt_of_succ_lt ha0)] at hv
+    rw [ZMod.val_natCast_of_lt (ha0 hk_le),
+      ZMod.val_natCast_of_lt (Nat.lt_of_succ_lt (ha0 hk_le))] at hv
     exact Nat.succ_ne_self _ hv
   · exact succProbability_tfheSignedExtendDecodeErrorGame_of_lt (Nat.lt_of_not_le hk_le)
       B b_br b_ks b_pf b_out ℓ_out sInLaw sRLWELaw _ bkErrLaw pfksMaskErrLaw pfksBodyErrLaw
@@ -1876,8 +1880,8 @@ private example :
     (fun _ _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hS)
   have hext1 := succProbability_tfheSignedExtendDecodeErrorGame_shift_eq_one
     (n := 1) (d := 16) (q := q) (ℓ_br := 30) (ℓ_ks := 30) (ℓ_pf := 30) (k := 2) (k' := 3)
-    (by decide) (by decide) 4 5 1 1 1 1 30 witSR_sIn witSR_sRLWE eA bk pf pf ks ![2, 2]
-    (by decide) (by decide) (fun e he => hA e he _)
+    (by decide) 4 5 1 1 1 1 30 witSR_sIn witSR_sRLWE eA bk pf pf ks ![2, 2]
+    (fun _ => by decide) (fun _ => by decide) (fun _ e he => hA e he _)
   exact ⟨lt_of_le_of_lt hsub (by
       have ht := witSR_pair_tails_lt_one
       norm_num at ht ⊢
@@ -1929,8 +1933,8 @@ private example (sInLaw : PMF (Fin 2 → Bool)) (sRLWELaw : PMF (Negacyclic ℤ 
     0 0 _ 0 0 0 0 (by simp) (by simp) (fun _ _ => he2_tail) (by simp) (by simp) (by simp) (by simp)
   have hext_eq1 := succProbability_tfheSignedExtendDecodeErrorGame_shift_eq_one
     (n := 2) (d := 3) (q := 108) (ℓ_br := 1) (ℓ_ks := 1) (ℓ_pf := 1) (k := 2) (k' := 2)
-    (by decide) (by decide) 4 5 0 0 0 0 1 sInLaw sRLWELaw e2 bk0 pf0 pf0 ks0 ![2, 2]
-    (by decide) (by decide) (fun e he => witSR_supps.2.2.1 e he _)
+    (by decide) 4 5 0 0 0 0 1 sInLaw sRLWELaw e2 bk0 pf0 pf0 ks0 ![2, 2]
+    (fun _ => by decide) (fun _ => by decide) (fun _ e he => witSR_supps.2.2.1 e he _)
   have h0k := succProbability_tfheSignedExtendDecodeErrorGame_le (k := 0) (k' := 2) (d := 3)
     (q := 4) (by decide) 0 0 0 0 0 1 1 0 0 0 0 0 sInLaw sRLWELaw a0 bk0 pf0 pf0 ks0 Fin.elim0
     (fun i => i.elim0) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
@@ -2005,7 +2009,8 @@ private example :
 
 -- W2d: Narrowing (`k' < k`) vs equal-width (`k = k' = 2`) at `B = 4, q = 65, B_in = 3`:
 -- narrowing `k = 2 → k' = 1` on `![2, 0]` (`+2`) and `![1, 3]` (`-3`) fails with exact
--- `succProbability = 1`, while `k = k' = 2` under bounded noise `|e i| ≤ 3` succeeds with `= 0`.
+-- `succProbability = 1`, narrowing `k = 2 → k' = 0` under `shift_eq_one` needs neither `k' ≠ 0`
+-- nor `B`/`aErrLaw` bounds, while `k = k' = 2` under bounded noise `|e i| ≤ 3` succeeds with `= 0`.
 private example (sInLaw : PMF (Fin 1 → Bool)) (sRLWELaw : PMF (Negacyclic ℤ 16))
     (bk : PMF ((Fin 1 → Fin 1 → Negacyclic ℤ 16) × (Fin 1 → Fin 1 → Negacyclic ℤ 16)))
     (pf : PMF ((Fin 16 → Fin 1 → Negacyclic ℤ 16) × (Fin 1 → Negacyclic ℤ 16)))
@@ -2015,6 +2020,10 @@ private example (sInLaw : PMF (Fin 1 → Bool)) (sRLWELaw : PMF (Negacyclic ℤ 
       ks ![2, 0]).succProbability = 1 ∧
     (tfheSignedExtendDecodeErrorGame (k := 2) (k' := 1) 65 4 0 0 0 0 1 sInLaw sRLWELaw eA bk pf pf
       ks ![1, 3]).succProbability = 1 ∧
+    (∀ aAny : PMF (Fin 2 → ℤ),
+      (tfheSignedExtendDecodeErrorGame (k := 2) (k' := 0) 65 0 0 0 0 0 1 sInLaw sRLWELaw
+        (aAny.map fun e => Function.update e ⟨0, by decide⟩ (e ⟨0, by decide⟩ + ((65 / 0 : ℕ) : ℤ)))
+        bk pf pf ks ![2, 0]).succProbability = 1) ∧
     (tfheSignedExtendDecodeErrorGame (k := 2) (k' := 2) 65 4 0 0 0 0 1 sInLaw sRLWELaw eA bk pf pf
       ks ![2, 0]).succProbability = 0 := by
   intro eA
@@ -2030,6 +2039,11 @@ private example (sInLaw : PMF (Fin 1 → Bool)) (sRLWELaw : PMF (Negacyclic ℤ 
       sRLWELaw eA bk pf pf ks ![2, 0],
     succProbability_tfheSignedExtendDecodeErrorGame_of_lt (by decide) 4 0 0 0 0 1 sInLaw sRLWELaw
       eA bk pf pf ks ![1, 3],
+    fun aAny => succProbability_tfheSignedExtendDecodeErrorGame_shift_eq_one
+      (n := 1) (d := 16) (q := 65) (ℓ_br := 1) (ℓ_ks := 1) (ℓ_pf := 1) (k := 2) (k' := 0)
+      (by decide) 0 0 0 0 0 0 1 sInLaw sRLWELaw aAny bk pf pf ks ![2, 0]
+      (fun h => absurd h (by decide)) (fun h => absurd h (by decide))
+      (fun h => absurd h (by decide)),
     nonpos_iff_eq_zero.mp (by simpa only [OfNat.ofNat_ne_zero, show (65 : ℕ) ≠ 1 by decide,
       or_self, lt_irrefl, ↓reduceIte] using h0)⟩
 

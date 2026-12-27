@@ -1148,9 +1148,9 @@ private example :
     ext3, hext3_val.trans (by decide),
     fun i => by simpa only [i.isLt, ↓reduceIte] using hext3_enc i⟩
 
--- Positive and negative sign-extension boundary witness at `B = 4`: widening `2 → 3` preserves
--- both `+2` (`![2, 0]`) and `-3` (`![1, 3]`), whereas narrowing `2 → 1` flips `+2` (`![2]`) to
--- `-2` and `-3` (`![1]`) to `+1` and admits no valid 1-limb base-4 representation of `+2` or `-3`.
+-- Sign-extension boundary witness at `B = 4`: widening `2 → 3` preserves `+2` (`![2, 0]`; negative
+-- widening `-5` is checked above), whereas narrowing `2 → 1` flips `+2` (`![2]`) to `-2` and `-3`
+-- (`![1]`) to `+1` and admits no valid 1-limb base-4 representation of `+2` or `-3`.
 private example :
     let mkA (v : Fin 2 → ℕ) : Fin 2 → LWECiphertext 1 268435455 := fun i => witCt ![1] 1 (v i)
     (∃ ext : Fin 3 → ℕ, signedOfDigits 4 ext = 2 ∧
