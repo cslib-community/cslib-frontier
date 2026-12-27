@@ -220,45 +220,91 @@ section ConcreteAndWordWitnesses
 
 open Cslib.Probability.ControlTime
 
-/-- Fixed-group concrete `< 1` regime instantiation for both typed `evalBindingGame` and raw-word
-`evalBindingWordGame`: for any pairing group family `P`, membership check `cm`, fixed group
-description `d₀`, and degree schedule `deg`, a `B'`-dependent cutoff `WithinTSDHControl` bound
-below `1 / 2` (`1 / 4` below state cutoff `S₀ + sGlue`) transfers at `n = 4` to concrete
-evaluation-binding success probability strictly below `1` (`1 / 4 + 1 / 2 ^ 4 < 1`). -/
-private example (P : PairingGroupFamily) (cm : CanonicalElemMembership P.G₀) (d₀ : P.G₀.Desc)
-    (deg : ℕ → ℕ) :
-    (∃ sGlue : ℕ,
-      ∀ (S₀ : ℕ) (B : ControlProfile), B.states ≤ S₀ →
-        Game.SuccWithin (P.tsdhGame (fun _ => PMF.pure d₀) deg) (WithinTSDHControl P)
-          (fun _ B' => if B'.states ≤ S₀ + sGlue then (1 / 4 : ℝ≥0) else 1) →
-        ∀ (adversary : P.EvalBindingAdversary), WithinEvalBindingControl P 4 B adversary →
-          (P.evalBindingGame (P.kzgHonestSetup (fun _ => PMF.pure d₀) deg)
-            adversary 4).succProbability < 1) ∧
-    (∃ sGlue : ℕ,
-      ∀ (S₀ : ℕ) (B : ControlProfile), B.states ≤ S₀ →
-        Game.SuccWithin (P.tsdhGame (fun _ => PMF.pure d₀) deg) (WithinTSDHControl P)
-          (fun _ B' => if B'.states ≤ S₀ + sGlue then (1 / 4 : ℝ≥0) else 1) →
-        ∀ (adversary : P.EvalBindingWordAdversary), WithinEvalBindingWordControl P 4 B adversary →
-          (P.evalBindingWordGame cm (P.kzgHonestSetup (fun _ => PMF.pure d₀) deg)
-            adversary 4).succProbability < 1) := by
-  obtain ⟨k₁, s₁, c₁, d₁, _, _, hTyped⟩ :=
+-- Fixed-group concrete `< 1` regime witness for typed `evalBindingGame`: uniform overheads
+-- `(kGlue, sGlue, c, d)` depending only on `P` (hoisted outside `d₀`, `deg`, and `B`) map any
+-- polynomially bounded `ControlProfile` `B` to a polynomially bounded wrapper profile
+-- `W := keepPrepPostControlProfile kGlue sGlue c d B`. Gating the `WithinTSDHControl` cutoff
+-- surface on all four axes (`k = 4`, `B'.tapes ≤ W.tapes`, `B'.states ≤ W.states`, and
+-- `∀ m, B'.profile m ≤ W.profile m`) at `1 / 4` (requiring `4 ≤ P.G₀.order d₀` to sit above the
+-- `1 / q` `zeroTauTSDHAdversary` floor) transfers at `n = 4` to `≤ 1 / 4 + 1 / 2 ^ 4 < 1`.
+open scoped Classical in
+private example (P : PairingGroupFamily) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ∀ (d₀ : P.G₀.Desc) (deg : ℕ → ℕ) (B : ControlProfile),
+        PolynomiallyBounded B.profile →
+        let W := keepPrepPostControlProfile kGlue sGlue c d B
+        let ε : ℕ → ControlProfile → ℝ≥0 := fun k B' =>
+          if k = 4 ∧ B'.tapes ≤ W.tapes ∧ B'.states ≤ W.states ∧
+              ∀ m, B'.profile m ≤ W.profile m then (1 / 4 : ℝ≥0) else 1
+        Game.SuccWithin (P.tsdhGame (fun _ => PMF.pure d₀) deg) (WithinTSDHControl P) ε →
+          PolynomiallyBounded W.profile ∧
+            ∀ (adversary : P.EvalBindingAdversary), WithinEvalBindingControl P 4 B adversary →
+              (P.evalBindingGame (P.kzgHonestSetup (fun _ => PMF.pure d₀) deg)
+                adversary 4).succProbability ≤ (1 / 4 : ℝ≥0) + (1 / 2 ^ 4 : ℝ≥0) ∧
+              (P.evalBindingGame (P.kzgHonestSetup (fun _ => PMF.pure d₀) deg)
+                adversary 4).succProbability < 1 := by
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hTyped⟩ :=
     exists_evalBinding_succWithin_of_tSDHControlWithin P
-  obtain ⟨k₂, s₂, c₂, d₂, _, _, hWord⟩ :=
+  refine ⟨kGlue, sGlue, c, d, hc, hd, ?_⟩
+  intro d₀ deg B hB W ε hTSDH
+  refine ⟨polynomiallyBounded_keepPrepPostSteps hB, fun adv hw => ?_⟩
+  have hle := hTyped _ deg ε hTSDH 4 B adv hw
+  have hε : ε 4 W = 1 / 4 :=
+    ite_eq_left_iff.mpr fun h => absurd ⟨rfl, le_rfl, le_rfl, fun _ => le_rfl⟩ h
+  change _ ≤ ε 4 W + (1 / 2 ^ 4 : ℝ≥0) at hle
+  rw [hε] at hle
+  exact ⟨hle, hle.trans_lt (kzgEvalBindingConcreteBound_lt_one (by decide) (by norm_num))⟩
+
+-- Fixed-group concrete `< 1` regime witness for raw-word `evalBindingWordGame`: uniform overheads
+-- `(kGlue, sGlue, c, d)` depending only on `(P, cm)` (hoisted outside `d₀`, `deg`, and `B`) lift
+-- any polynomially bounded `B` to `W := keepPrepPostControlProfile kGlue sGlue c d B`, and gating
+-- the `WithinTSDHControl` cutoff on all four axes (`k = 4`, `B'.tapes`, `B'.states`, `B'.profile`)
+-- at `1 / 4` (intended for `4 ≤ P.G₀.order d₀`) transfers at `n = 4` to `≤ 1 / 4 + 1 / 2 ^ 4 < 1`.
+open scoped Classical in
+private example (P : PairingGroupFamily) (cm : CanonicalElemMembership P.G₀) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ∀ (d₀ : P.G₀.Desc) (deg : ℕ → ℕ) (B : ControlProfile),
+        PolynomiallyBounded B.profile →
+        let W := keepPrepPostControlProfile kGlue sGlue c d B
+        let ε : ℕ → ControlProfile → ℝ≥0 := fun k B' =>
+          if k = 4 ∧ B'.tapes ≤ W.tapes ∧ B'.states ≤ W.states ∧
+              ∀ m, B'.profile m ≤ W.profile m then (1 / 4 : ℝ≥0) else 1
+        Game.SuccWithin (P.tsdhGame (fun _ => PMF.pure d₀) deg) (WithinTSDHControl P) ε →
+          PolynomiallyBounded W.profile ∧
+            ∀ (adversary : P.EvalBindingWordAdversary),
+              WithinEvalBindingWordControl P 4 B adversary →
+              (P.evalBindingWordGame cm (P.kzgHonestSetup (fun _ => PMF.pure d₀) deg)
+                adversary 4).succProbability ≤ (1 / 4 : ℝ≥0) + (1 / 2 ^ 4 : ℝ≥0) ∧
+              (P.evalBindingWordGame cm (P.kzgHonestSetup (fun _ => PMF.pure d₀) deg)
+                adversary 4).succProbability < 1 := by
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hWord⟩ :=
     exists_evalBindingWord_succWithin_of_tSDHControlWithin P cm
-  have hlt : (1 / 4 : ℝ≥0) + (1 / 2 ^ 4 : ℝ≥0) < 1 :=
-    kzgEvalBindingConcreteBound_lt_one (by decide) (by norm_num)
-  refine ⟨⟨s₁, fun S₀ B hB hTSDH adv hw => ?_⟩,
-    ⟨s₂, fun S₀ B hB hTSDH adv hw => ?_⟩⟩
-  · have hle := hTyped _ deg _ hTSDH 4 B adv hw
-    have hst : (keepPrepPostControlProfile k₁ s₁ c₁ d₁ B).states ≤ S₀ + s₁ := by
-      dsimp [keepPrepPostControlProfile]; omega
-    simp only [hst, ↓reduceIte] at hle
-    exact hle.trans_lt hlt
-  · have hle := hWord _ deg _ hTSDH 4 B adv hw
-    have hst : (keepPrepPostControlProfile k₂ s₂ c₂ d₂ B).states ≤ S₀ + s₂ := by
-      dsimp [keepPrepPostControlProfile]; omega
-    simp only [hst, ↓reduceIte] at hle
-    exact hle.trans_lt hlt
+  refine ⟨kGlue, sGlue, c, d, hc, hd, ?_⟩
+  intro d₀ deg B hB W ε hTSDH
+  refine ⟨polynomiallyBounded_keepPrepPostSteps hB, fun adv hw => ?_⟩
+  have hle := hWord _ deg ε hTSDH 4 B adv hw
+  have hε : ε 4 W = 1 / 4 :=
+    ite_eq_left_iff.mpr fun h => absurd ⟨rfl, le_rfl, le_rfl, fun _ => le_rfl⟩ h
+  change _ ≤ ε 4 W + (1 / 2 ^ 4 : ℝ≥0) at hle
+  rw [hε] at hle
+  exact ⟨hle, hle.trans_lt (kzgEvalBindingConcreteBound_lt_one (by decide) (by norm_num))⟩
+
+-- Input-reading `∀ n` witnesses for `WithinTSDHControl`, `WithinEvalBindingControl`, and
+-- `WithinEvalBindingWordControl` on `testPairing`: `testPairingEvalBindingAdversary` reads
+-- `secParam`, `degree`, `groupParameters`, and `srs.g1Tau`, and feeds all three resource classes
+-- with polynomially bounded step profiles.
+private example :
+    (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n : ℕ, WithinTSDHControl testPairing n B
+        (testPairing.evalBindingToTSDH testPairingEvalBindingAdversary)) ∧
+    (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n : ℕ, WithinEvalBindingControl testPairing n B testPairingEvalBindingAdversary) ∧
+    (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n : ℕ, WithinEvalBindingWordControl testPairing n B fun n d deg srs =>
+        EvalEquivocation.encode d <$> testPairingEvalBindingAdversary n d deg srs) :=
+  ⟨exists_withinControlProfile_of_isPPTOn isPPT_evalBindingToTSDH_testPairing,
+   exists_withinControlProfile_of_isPPTOn testPairingEvalBindingAdversary_isPPT,
+   exists_withinControlProfile_of_isPPTOn testPairingEvalBindingAdversary_isPPT⟩
 
 /-- Concrete fixed-group sharpness witness on `testPairing` at `d11` (`q = 11`): any finite-control
 bound on `tsdhGame`, typed `evalBindingGame`, or raw-word `evalBindingWordGame` admitting the
