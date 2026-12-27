@@ -12,11 +12,13 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.PrefixSums
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BoundedTable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListSum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.FinFnLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Append
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Computability.Probabilistic.Vector
+import CslibFrontier.Foundations.Data.Nat.AddPow
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -225,12 +227,6 @@ private theorem length_netBack_inject_le {n : ℕ} [NeZero n] (j : Fin n)
 
 /-! ### Batch-signing length bound -/
 
-private theorem sum_zip_fst_le {α β : Type} (f : α → ℕ) :
-    ∀ (xs : List α) (ys : List β), ((xs.zip ys).map fun p => f p.1).sum ≤ (xs.map f).sum
-  | [], _ => by simp
-  | _ :: _, [] => by simp
-  | _ :: xs, _ :: ys => Nat.add_le_add_left (sum_zip_fst_le f xs ys) _
-
 private theorem sum_pickPrefix_le {n : ℕ} (S : WordSignatureScheme) (sender i : Fin n)
     (curR : ℕ) (pks : Fin n → Option (List Bool)) (prevPkts : Finset (SyncSignedChain n))
     (chains : Finset (SyncSigChain n (List Bool))) :
@@ -331,7 +327,16 @@ theorem length_assembleSignedBatch_le {n : ℕ} (S : WordSignatureScheme)
       exact Nat.mul_le_mul_left _ hvcLen
   have hpref : ∑ ch ∈ vc, pref ch ≤ (encSignedChainSet n prevPkts).length :=
     sum_pickPrefix_le S sender i curR pks prevPkts chains
-  have htot := (h1.trans (sum_zip_fst_le (fun ch => pref ch + extra ch) items sigs)).trans_eq h2
+  have hsub : List.Sublist ((items.zip sigs).map Prod.fst) items := by
+    rw [← List.take_of_length_le (by simp : (items.zip sigs).length ≤ sigs.length),
+      List.zip, List.take_zipWith, List.take_length, ← List.zip,
+      List.map_fst_zip (by simp)]
+    exact List.take_sublist _ _
+  have hzip : ((items.zip sigs).map fun p => pref p.1 + extra p.1).sum ≤
+      (items.map fun ch => pref ch + extra ch).sum := by
+    have hsum := (hsub.map fun ch => pref ch + extra ch).sum_le_sum fun _ _ => Nat.zero_le _
+    simpa only [List.map_map, Function.comp_def] using hsum
+  have htot := (h1.trans hzip).trans_eq h2
   nlinarith
 
 /-- Key-length reserve included in `syncSigPadTail` so `S.sign` output lengths decouple from `q`
@@ -348,14 +353,6 @@ theorem syncSigBatchExtra_mono (n cS dS : ℕ) {q₁ q₂ : ℕ} (h : q₁ ≤ q
     syncSigBatchExtra n cS dS q₁ ≤ syncSigBatchExtra n cS dS q₂ := by
   dsimp only [syncSigBatchExtra]
   gcongr
-
-private theorem add_pow_le_two_pow (a b d : ℕ) : (a + b) ^ d ≤ 2 ^ d * (a ^ d + b ^ d) := by
-  have hle : a + b ≤ 2 * max a b := by omega
-  refine ((Nat.pow_le_pow_left hle d).trans_eq (Nat.mul_pow 2 _ d)).trans
-    (Nat.mul_le_mul_left _ ?_)
-  rcases le_total a b with h | h
-  · simp [max_eq_right h]
-  · simp [max_eq_left h]
 
 private theorem length_syncSigBatch_le {m cS dS q : ℕ} {S : WordSignatureScheme}
     (hsign : ∀ x : List Bool × List Bool, ∀ sig ∈ (S.sign x.1 x.2).eval.support,
@@ -399,7 +396,8 @@ private theorem length_syncSigBatch_le {m cS dS q : ℕ} {S : WordSignatureSchem
     rw [List.getElem_zip]
     refine h1.trans ((Nat.mul_le_mul_left cS (Nat.pow_le_pow_left (by omega : _ ≤ L + qc) dS)).trans
       ?_)
-    simpa only [B, Nat.mul_assoc] using Nat.mul_le_mul_left cS (add_pow_le_two_pow L qc dS)
+    simpa only [B, Nat.mul_assoc] using
+      Nat.mul_le_mul_left cS (Cslib.ForMathlib.Nat.add_pow_le_two_pow_mul L qc dS)
   have hlen := length_assembleSignedBatch_le S sender i st.net.currentRound st.net.pks
     (st.net.prevInbox i) chains sigs B hB
   dsimp only at hlen
@@ -618,11 +616,6 @@ private theorem length_honestOutboxPkts_le {n : ℕ} (C : Finset (Fin n))
   (length_encSortedFinset_biUnion_le (encSyncSignedChain n) _ outbox).trans
     (Finset.sum_le_sum_of_subset (Finset.filter_subset _ _))
 
-private theorem sum_finFn_le {n : ℕ} {α : Type} (e : α ↪ List Bool) (f : Fin n → α) :
-    ∑ p : Fin n, (e (f p)).length ≤ (encFinFn n e f).length := by
-  rw [length_encFinFn]
-  exact Finset.sum_le_sum fun _ _ => by omega
-
 private theorem length_net_onInput_le {m : ℕ} (rounds : ℕ) (i : Fin (m + 1))
     (x : SyncNetIn (SyncSignedChain (m + 1)))
     (s : SyncNetState (m + 1) (SyncSignedChain (m + 1))) :
@@ -687,7 +680,8 @@ private theorem length_net_onBackdoor_le {m : ℕ} (rounds : ℕ)
           prevInjected := s.injected })
         hc.1 rfl le_rfl
       have hr := length_encNat_add_le s.currentRound 1
-      have hh := (length_honestOutboxPkts_le s.corrupt s.outbox).trans (sum_finFn_le _ s.outbox)
+      have hh := (length_honestOutboxPkts_le s.corrupt s.outbox).trans
+        (sum_length_le_encFinFn _ s.outbox)
       refine ⟨by omega, ?_⟩
       rw [length_encNetState, length_encNetState]
       dsimp only
@@ -855,7 +849,7 @@ private theorem length_simPadded_advance_le {m rounds cS dS δ B : ℕ} (C : Fin
           omega
         · simp only [pksNow, hj, not_false_eq_true, ↓reduceIte, length_encKeyPair]
           enc_len
-    have hk := sum_finFn_le encSyncSigKeyPair st.keys
+    have hk := sum_length_le_encFinFn encSyncSigKeyPair st.keys
     simp only [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.card_univ,
       Fintype.card_fin, smul_eq_mul, encSyncSigKeys] at hsum ⊢
     omega
@@ -865,7 +859,7 @@ private theorem length_simPadded_advance_le {m rounds cS dS δ B : ℕ} (C : Fin
           4 * syncSigKeyReserve (m + 1) cS dS st.keys + δ) := by
     refine (length_honestOutboxPkts_le C fullOut).trans
       ((Finset.sum_le_sum fun i _ => hfull i).trans ?_)
-    have hob := sum_finFn_le (encSignedChainSet (m + 1)) st.net.outbox
+    have hob := sum_length_le_encFinFn (encSignedChainSet (m + 1)) st.net.outbox
     simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
       smul_eq_mul, Nat.mul_add]
     omega
@@ -1049,23 +1043,6 @@ variable {n : ℕ} {γ : Type} {eg : γ ↪ List Bool}
     ComputableInPolyTime (fun x => (⟨msg x, es x⟩ : SyncSignedChain n))
       eg (encSyncSignedChain n) :=
   (hm.prod he).of_enc_eq fun _ => rfl
-
-@[local fun_prop] private theorem cpt_chain_msg {ch : γ → SyncSigChain n (List Bool)}
-    (h : ComputableInPolyTime ch eg (encSyncSigChain n)) :
-    ComputableInPolyTime (fun x => (ch x).msg) eg encBits :=
-  (ComputableInPolyTime.fst encBits (encList (encFinEnum (Fin n)))).comp (h.of_enc_eq fun _ => rfl)
-
-@[local fun_prop] private theorem cpt_chain_signers {ch : γ → SyncSigChain n (List Bool)}
-    (h : ComputableInPolyTime ch eg (encSyncSigChain n)) :
-    ComputableInPolyTime (fun x => (ch x).signers) eg (encList (encFinEnum (Fin n))) :=
-  (ComputableInPolyTime.snd encBits (encList (encFinEnum (Fin n)))).comp (h.of_enc_eq fun _ => rfl)
-
-@[local fun_prop] private theorem cpt_chain_mk {msg : γ → List Bool} {ps : γ → List (Fin n)}
-    (hm : ComputableInPolyTime msg eg encBits)
-    (hp : ComputableInPolyTime ps eg (encList (encFinEnum (Fin n)))) :
-    ComputableInPolyTime (fun x => (⟨msg x, ps x⟩ : SyncSigChain n (List Bool)))
-      eg (encSyncSigChain n) :=
-  (hm.prod hp).of_enc_eq fun _ => rfl
 
 /-- `SyncSignedChain.toChain` is computable in polynomial time. -/
 @[scoped fun_prop] theorem computable_syncSignedChain_toChain {sc : γ → SyncSignedChain n}
@@ -1481,15 +1458,8 @@ theorem computable_syncNet_inject (rounds : ℕ) :
       (encProd (encSyncNetState m)
         (encProd (encFinEnum (Fin (m + 1))) (encSyncSignedChain (m + 1))))
       (encProd (syncNetBackPort (m + 1)).reply (encSyncNetState m)) := by
-  have _ : ComputableInPolyTime
-      (fun s : SyncNetState (m + 1) (SyncSignedChain (m + 1)) => decide s.corrupt.Nonempty)
-      (encSyncNetState m) encBool :=
-    (show ComputableInPolyTime (fun s : SyncNetState (m + 1) (SyncSignedChain (m + 1)) =>
-        !(sortedFinsetList (encFinEnum (Fin (m + 1))) s.corrupt).isEmpty)
-        (encSyncNetState m) encBool by realize_ppt).of_enc_eq fun _ => congrArg encBool <| by
-      rw [Bool.eq_iff_iff, Bool.not_eq_true', List.isEmpty_eq_false_iff_exists_mem,
-        decide_eq_true_iff, Finset.Nonempty]
-      simp only [mem_sortedFinsetList]
+  have _ := computable_sortedFinset_nonempty (enc := encFinEnum (Fin (m + 1)))
+    (by realize_ppt : ComputableInPolyTime SyncNetState.corrupt (encSyncNetState m) _)
   realize_ppt [SyncNetState.onBackdoor]
 
 private theorem cpt_net_onBackdoor (rounds : ℕ) :
@@ -1595,22 +1565,6 @@ end StatePolyTime
 
 /-! ### Polynomial-time padding, unpadding, and simulator initialization -/
 
-private theorem cpt_nat_lookup (f : ℕ → ℕ) :
-    ∀ M : ℕ, ComputableInPolyTime (fun x : ℕ => if x ≤ M then f x else 0) encNat encUnary
-  | 0 => (ComputableInPolyTime.ite_decide (encA := encNat) (encB := encUnary)
-      (condition := fun x => x = 0)
-      (by realize_ppt) (.const (f 0)) (.const 0)).of_enc_eq fun x => by
-        by_cases hx : x = 0 <;> simp [hx]
-  | M + 1 => (ComputableInPolyTime.ite_decide (encA := encNat) (encB := encUnary)
-      (condition := fun x => x = M + 1)
-      (by realize_ppt) (.const (f (M + 1))) (cpt_nat_lookup f M)).of_enc_eq fun x =>
-        congrArg encUnary (by
-          by_cases hx : x = M + 1
-          · subst hx
-            simp
-          · simp only [hx, ↓reduceIte]
-            split_ifs <;> omega)
-
 private theorem cpt_sum_not_bool {n : ℕ} {γ : Type} {eg : γ ↪ List Bool} {f : γ → Fin n → Bool}
     (hf : ∀ i, ComputableInPolyTime (fun x => f x i) eg encBool) :
     ComputableInPolyTime (fun x => ∑ i : Fin n, if f x i then 0 else 1) eg encUnary :=
@@ -1626,8 +1580,8 @@ private theorem cpt_netStepsLeft (m rounds : ℕ) :
   have _ : ComputableInPolyTime
       (fun s : SyncNetState (m + 1) (SyncSignedChain (m + 1)) => rounds - s.currentRound)
       (encSyncNetState m) encUnary :=
-    ((cpt_nat_lookup (fun r => rounds - r) rounds).comp (g := SyncNetState.currentRound)
-      (by realize_ppt)).of_enc_eq fun _ =>
+    ((ComputableInPolyTime.binary_boundedTable (fun r => rounds - r) rounds).comp
+      (g := SyncNetState.currentRound) (by realize_ppt)).of_enc_eq fun _ =>
       congrArg encUnary (by
         dsimp only [Function.comp_apply]
         split_ifs <;> omega)
@@ -1651,13 +1605,13 @@ theorem computable_syncSigPadded_pad_unpad {α : Type} {m : ℕ} (encRaw : α �
   have hst := ComputableInPolyTime.unary_to_binary.comp ((cpt_netStepsLeft m rounds).comp hn)
   have _ : ComputableInPolyTime
       (fun s => syncSigStepFactor (m + 1) ^ syncNetStepsLeft rounds (getNet s)) encRaw encUnary :=
-    ((cpt_nat_lookup (fun t => syncSigStepFactor (m + 1) ^ t)
+    ((ComputableInPolyTime.binary_boundedTable (fun t => syncSigStepFactor (m + 1) ^ t)
       (syncNetMaxSteps (m + 1) rounds)).comp hst).of_enc_eq fun s => by
       simp [Function.comp_apply, syncNetStepsLeft_le rounds (getNet s)]
   have _ : ComputableInPolyTime
       (fun s => syncSigStepFactor (m + 1) ^ syncNetStepsLeft rounds (getNet s) - 1)
       encRaw encUnary :=
-    ((cpt_nat_lookup (fun t => syncSigStepFactor (m + 1) ^ t - 1)
+    ((ComputableInPolyTime.binary_boundedTable (fun t => syncSigStepFactor (m + 1) ^ t - 1)
       (syncNetMaxSteps (m + 1) rounds)).comp hst).of_enc_eq fun s => by
       simp [Function.comp_apply, syncNetStepsLeft_le rounds (getNet s)]
   have _ := ComputableInPolyTime.encoding_length encRaw

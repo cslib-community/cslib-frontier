@@ -453,21 +453,6 @@ private def tagWordSig : WordSignatureScheme where
     simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hk hsig
     simp [hk.1, hk.2, hsig]
 
-private theorem sortedFinsetList_singleton {α : Type} (enc : α ↪ List Bool) (a : α) :
-    sortedFinsetList enc {a} = [a] := by
-  have hmem : ∀ x, x ∈ sortedFinsetList enc {a} ↔ x = a := fun x => by simp
-  have hnd := nodup_sortedFinsetList enc {a}
-  cases hl : sortedFinsetList enc {a} with
-  | nil => exact absurd ((hmem a).mpr rfl) (by simp [hl])
-  | cons b bs =>
-    have hb : b = a := (hmem b).mp (by simp [hl])
-    cases bs with
-    | nil => simp [hb]
-    | cons c cs =>
-      have hc : c = a := (hmem c).mp (by simp [hl])
-      rw [hl, hb, hc, List.nodup_cons] at hnd
-      exact absurd List.mem_cons_self hnd.1
-
 private def corrupt12 : Finset (Fin 3) := {1, 2}
 
 private def pk0 : List Bool := [true]

@@ -13,8 +13,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.StateCodec
+import CslibFrontier.Crypto.Protocols.UC.PPT.LowerPi
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
-import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -387,27 +387,6 @@ theorem syncSigProtocol_isPPT (S : WordSignatureScheme) (n : ℕ) [NeZero n]
 
 /-! ### Strict-PPT certificate for `syncSigSim` and `compSim` closure -/
 
-private theorem isOraclePPTOn_lowerWith_pi {Q R α β : Type} (port : WordPort Q R)
-    {eA : α ↪ List Bool} {eB : β ↪ List Bool} {lim : α → ℕ} :
-    ∀ {k : ℕ} {f : Fin k → α → ProbOracleComp (netSpec Q R) β},
-      (∀ j, IsOraclePPTOn eA eB fun a =>
-        ProbOracleComp.lowerWith (WordInterface.net port) (lim a) (f j a)) →
-      IsOraclePPTOn eA (encFinFn k eB) fun a =>
-        ProbOracleComp.lowerWith (WordInterface.net port) (lim a) (OracleComp.pi fun j => f j a)
-  | 0, _, _ => port.lowerWith_pure (.const _)
-  | k + 1, _, hf => by
-    have _ : ComputableInPolyTime (List.ofFn : (Fin k → β) → List β)
-        (encFinFn k eB) (encList eB) := .of_eq fun _ => rfl
-    have hcons : ComputableInPolyTime (fun p : (α × β) × (Fin k → β) => Fin.cons p.1.2 p.2)
-        (encProd (encProd eA eB) (encFinFn k eB)) (encFinFn (k + 1) eB) :=
-      (show ComputableInPolyTime (fun p : (α × β) × (Fin k → β) => p.1.2 :: List.ofFn p.2)
-        (encProd (encProd eA eB) (encFinFn k eB)) (encList eB) by realize_ppt).of_enc_eq
-        fun ⟨⟨_, _⟩, _⟩ => by simp [encFinFn_apply, List.ofFn_succ]
-    refine port.lowerWith_bind (hf 0) ?_
-    exact (((isOraclePPTOn_lowerWith_pi port fun j => hf j.succ).preprocess
-      (ComputableInPolyTime.fst eA eB)).map_with hcons).of_eq fun _ => by
-        rw [ProbOracleComp.lowerWith_map]
-
 private theorem cpt_extractPartyView (m : ℕ) :
     ComputableInPolyTime (extractSyncSigPartyView (n := m + 1))
       (syncSigIdealNetPort (m + 1)).reply (encSyncSigPartyView m) := by
@@ -426,7 +405,7 @@ private theorem oppt_pollParties {m : ℕ} {α : Type} {eA : α ↪ List Bool} {
     (hlim : ComputableInPolyTime lim eA encUnary) :
     IsOraclePPTOn eA (encFinFn (m + 1) (encSyncSigPartyView m)) fun a =>
       ProbOracleComp.lowerWith (idealIface (m + 1)) (lim a) (pollSyncSigParties (m + 1)) :=
-  isOraclePPTOn_lowerWith_pi (syncSigIdealNetPort (m + 1)) fun i =>
+  (idealIface (m + 1)).isOraclePPTOn_lowerWith_pi fun i =>
     (((syncSigIdealNetPort (m + 1)).isOraclePPTOn_netCall
       (.const (.inr (.inspectParty i))) hlim).map (cpt_extractPartyView m)).of_eq fun _ => by
       rw [ProbOracleComp.lowerWith_map]
