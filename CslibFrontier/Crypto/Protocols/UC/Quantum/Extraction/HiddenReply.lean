@@ -864,7 +864,7 @@ public section
 state `ρ`, and any `[0, 1]`-valued score `f`, the expected score under `layoutExtractRO` differs
 from `tableHiddenRO` by at most `8 * q * √(2 / 2 ^ n)`. -/
 theorem abs_expect_layoutExtractRO_sub_tableHiddenRO_le
-    {X : Type} [Fintype X] [LinearOrder X] {a n m q : ℕ}
+    {X : Type} [Fintype X] [DecidableEq X] [LinearOrder X] {a n m q : ℕ}
     (addr : (Fin a → Bool) → Option X) {O : Type} [Wires O]
     (L : OracleLayout.DBLayout O X n) (rec : Fin m ↪ O) (hrec : L.MissesDB rec)
     (recEnc : Option X ↪ (Fin m → Bool)) {WZ β : Type} [Wires WZ] [Fintype β]
@@ -876,6 +876,7 @@ theorem abs_expect_layoutExtractRO_sub_tableHiddenRO_le
     |∑ b, f b * (((layoutExtractRO addr L rec hrec recEnc).run Z ρ) b).toReal -
       ∑ b, f b * (((tableHiddenRO addr).run Z ρ) b).toReal| ≤
       8 * (q : ℝ) * √(2 / (2 : ℝ) ^ n) := by
+  obtain rfl : ‹DecidableEq X› = LinearOrder.toDecidableEq := Subsingleton.elim _ _
   obtain ⟨p, φ, hφ, hrun⟩ := QMachine.run_eq_bind_pure ρ
   rw [hrun (layoutExtractRO addr L rec hrec recEnc) Z, hrun (tableHiddenRO addr) Z]
   simp_rw [mul_comm (f _), Cslib.Probability.PMF.sum_bind_mul]
@@ -891,7 +892,7 @@ theorem abs_expect_layoutExtractRO_sub_tableHiddenRO_le
 `ρ`, the distinguishing advantage between `extractRO` and `tableHiddenRO` is at most
 `8 * q * √(2 / 2 ^ n)`. -/
 theorem abs_extractRO_sub_tableHiddenRO_le
-    {X : Type} [Fintype X] [LinearOrder X] {a n q : ℕ}
+    {X : Type} [Fintype X] [DecidableEq X] [LinearOrder X] {a n q : ℕ}
     (addr : (Fin a → Bool) → Option X) {WZ : Type} [Wires WZ]
     (Z : ProbOracleComp (QPorts WZ (HiddenPort.Lend (X := X) a n) HiddenPort.Reply) Bool)
     (hZ : OracleComp.IsCostBounded (portCost HiddenPort.queryReadCost) Z q)

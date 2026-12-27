@@ -308,12 +308,6 @@ private theorem sqrt_two_div_pow11 : √((2 : ℝ) / 2 ^ 11) = 1 / 32 := by
   rw [show (2 : ℝ) / 2 ^ 11 = (1 / 32 : ℝ) ^ 2 by norm_num,
     Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 1 / 32)]
 
-private theorem tableHiddenRO_addr1_decEq_eq :
-    @tableHiddenRO Bool _ instDecidableEqBool 1 11 addr1 =
-      @tableHiddenRO Bool _ (fun a b => @LinearOrder.toDecidableEq Bool Bool.linearOrder a b)
-        1 11 addr1 := by
-  congr 1
-
 /-- Run without an extraction request (`q = 1`, `r = 1`, `n = 11`, arbitrary mixed state `ρ`):
 distinguishing advantage at most `1 / 4` and late-disagreement probability at most `1 / 3`. -/
 example {Ref : Type} [Fintype Ref] [DecidableEq Ref] (t : Fin 11 → Bool)
@@ -329,9 +323,7 @@ example {Ref : Type} [Fintype Ref] [DecidableEq Ref] (t : Fin 11 → Bool)
     OracleComp.IsCostBounded.liftBind_iff.mpr
       ⟨by simp [portCost, HiddenPort.readCost], fun _ => OracleComp.IsCostBounded.pure _ _⟩
   constructor
-  · have h := abs_extractRO_sub_tableHiddenRO_le addr1 (hiddenNoExtract t) hq ρ
-    rw [tableHiddenRO_addr1_decEq_eq]
-    refine h.trans ?_
+  · refine (abs_extractRO_sub_tableHiddenRO_le addr1 (hiddenNoExtract t) hq ρ).trans ?_
     rw [sqrt_two_div_pow11]
     norm_num
   · refine (prob_extractRO_lateDisagree_le addr1 (hiddenNoExtract t) hq hr ρ).trans ?_
@@ -372,10 +364,8 @@ example {Ref : Type} [Fintype Ref] [DecidableEq Ref] (t₁ t₂ : Fin 11 → Boo
       ⟨by simp [portCost, HiddenPort.readCost], fun _ => ?_⟩
     exact OracleComp.IsCostBounded.pure _ _
   constructor
-  · have h := abs_expect_layoutExtractRO_sub_tableHiddenRO_le addr1 extraLayout recWires
-      extraLayout_misses_rec recEnc (hiddenMultiExtract t₁ t₂) hq ρ f hf0 hf1
-    rw [tableHiddenRO_addr1_decEq_eq]
-    refine h.trans ?_
+  · refine (abs_expect_layoutExtractRO_sub_tableHiddenRO_le addr1 extraLayout recWires
+      extraLayout_misses_rec recEnc (hiddenMultiExtract t₁ t₂) hq ρ f hf0 hf1).trans ?_
     rw [sqrt_two_div_pow11]
     norm_num
   · refine (prob_extractRO_lateDisagree_le addr1 (hiddenMultiExtract t₁ t₂) hq hr ρ).trans ?_
