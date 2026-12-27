@@ -100,7 +100,7 @@ private theorem edgeListSearchProg_searchEdges {K V w base : ℕ} {e : HeapLayou
   obtain ⟨dist, hsafe, hv, hheap', hd, h₁, h₂, h₃, hfr, hmod, hcost⟩ :=
     edgeListSearchProg_spec hV hT (Fin.last n) hwf hes hbase hfit hβ hK hKV hK2 hheap hTs hdisj
   refine ⟨hsafe, hv, hheap', fun p => ⟨?_, ?_⟩, hfr, hmod, hcost⟩
-  · rw [boundedSearch_eq_of_passes hL hS hh hC h₁ (hg ▸ h₂) (hg ▸ h₃), ← hd]
+  · rw [boundedSearch_eq_of_passes hL hS hh hC ⟨0, h₁⟩ (hg ▸ h₂) (hg ▸ h₃), ← hd]
     rfl
   · have hp : Dictionary.Memory.decode (s'.mem (T.base + p)) = dist p.castSucc := hd p.castSucc
     cases hx : s'.mem (T.base + p) with

@@ -272,8 +272,7 @@ private def StepResult (P : Places) (N : STNU (Fin n) (Fin m) ℤ) (W : ℕ) (h�
 /-- The numbers in the tables before and after the edges become shorter. -/
 private theorem bounded_of_tracks {W H i B : ℕ} {T : STNU.Tables n m} {N : STNU (Fin n) (Fin m) ℤ}
     {r : STNU.Rounds n m ℤ} {h₀ : Fin n → ℤ} {k : Fin m} (hW : N.Within W)
-    (hH : ∀ p, (h₀ p).natAbs ≤ H) (hB : H + (n + i + 2) * W ≤ B) (htr : N.Tracks W h₀ i T r)
-    (hka : N.act k ≠ N.tgt k) :
+    (hH : ∀ p, (h₀ p).natAbs ≤ H) (hB : H + (n + i + 2) * W ≤ B) (htr : N.Tracks W h₀ i T r) :
     Bounded B T N (r.pot[·]) ∧ Bounded B (T.shorten N k ((N.close r k)[·])) N (r.pot[·]) := by
   have hb₁ : (n + i + 1) * W ≤ (n + i + 2) * W := Nat.mul_le_mul_right W (by omega)
   have hb₂ : n * W ≤ (n + i + 2) * W := Nat.mul_le_mul_right W (by omega)
@@ -292,7 +291,7 @@ private theorem bounded_of_tracks {W H i B : ℕ} {T : STNU.Tables n m} {N : STN
   exact ⟨⟨hpotB, fun hc => (List.mem_append.mp hc).elim
       (fun hc => (htr.natAbs_le hW hc).trans (by omega)) hlower⟩,
     ⟨hpotB, fun hc => (List.mem_append.mp hc).elim
-      (fun hc => (htr.natAbs_shorten_le hW hka hc).trans (by omega)) hlower⟩⟩
+      (fun hc => (htr.natAbs_shorten_le hW hc).trans (by omega)) hlower⟩⟩
 
 /-- The memory after the round, which changes only the ordinary edges, the potential and the mark,
 and the update of the queue holds the next state. -/
@@ -362,7 +361,7 @@ private theorem linkStepProg_spec {w B W H i cap : ℕ} {e : HeapLayout}
   have hL₀ := hW.lower_nonneg k
   have hka : N.act k ≠ N.tgt k := fun e => hA k ⟨k, e.symm⟩
   have hb : W ≤ (n + i + 2) * W := Nat.le_mul_of_pos_left W (by omega)
-  obtain ⟨hB₁, hB₂⟩ := bounded_of_tracks hW hH hB htr hka
+  obtain ⟨hB₁, hB₂⟩ := bounded_of_tracks hW hH hB htr
   obtain ⟨c, hsafe₃, hrun⟩ := roundProg_spec (k := k) hV hD hround' hka htgt htr.represents htr.pot
     hB₁ hB₂ (by omega) (by omega) hwf hs.recs hs.lowers hs.pot hs.single hs.ends hout hfit hBw hheap
   obtain ⟨b, s₃, hb₃, hs₃, hround₁, hmod₃, hrecs₃, hres₃, hsingle₃, hheap₃, hfr₃, hcost₃⟩ :=
