@@ -29,10 +29,12 @@ symmetries of Tribes.
 
 ## Main results
 
-* `exists_expect_eq_zero_influence_le_of_tribes` gives an exactly unbiased
+* `Cslib.BitString.exists_expect_eq_zero_influence_le_add` controls the increase in each
+  influence when extending a truth set to half of the cube.
+* `Cslib.BitString.exists_expect_eq_zero_influence_le_of_tribes` gives an exactly unbiased
   function with small influences for every Tribes input length.
-* `expect_sub_expect_sq_mul_log_card_div_le_totalInfluence` gives the logarithmic
-  lower bound from KKL when the coordinates are interchangeable.
+* `Cslib.BitString.expect_sub_expect_sq_mul_log_card_div_le_totalInfluence` gives the
+  logarithmic lower bound from KKL when the coordinates are interchangeable.
 
 ## References
 
@@ -56,13 +58,17 @@ private theorem exists_superset_expect_bitVal_eq_half [Nonempty ι]
   have hc : Fintype.card (ι → Bool) = m * 2 := by
     rw [Fintype.card_fun, Fintype.card_bool, show m = 2 ^ (Fintype.card ι - 1) from rfl,
       ← pow_succ, Nat.sub_add_cancel Fintype.card_pos]
-  have hm : (0 : ℝ) < m := by unfold m; positivity
+  have hm : (0 : ℝ) < m := by
+    unfold m
+    positivity
   have hs : #{x | f x = true} ≤ m := by
     rw [Fintype.expect_eq_sum_div_card, hc, Nat.cast_mul, Nat.cast_ofNat] at hf
     simp only [bitVal, sum_boole] at hf
     rw [div_le_iff₀ (by positivity)] at hf
     exact_mod_cast (show (#{x | f x = true} : ℝ) ≤ m by linarith)
-  obtain ⟨S, hS, hcard⟩ := exists_superset_card_eq hs (by rw [hc]; omega)
+  obtain ⟨S, hS, hcard⟩ := exists_superset_card_eq hs (by
+    rw [hc]
+    omega)
   refine ⟨fun x => decide (x ∈ S), fun x => ?_, ?_⟩
   · cases h : f x with
     | false => exact Bool.false_le _
@@ -121,7 +127,9 @@ theorem exists_expect_eq_zero_influence_le_of_tribes {w : ℕ} (hw : 1 ≤ w) :
     have h := pow_tribesSize_add_one_lt_one_div_two w
     rw [pow_succ] at h
     have hpow : (2⁻¹ : ℝ) ^ (w - 1) = 2 * 2⁻¹ ^ w := by
-      conv => rhs; rw [← Nat.sub_add_cancel hw, pow_succ]
+      conv =>
+        rhs
+        rw [← Nat.sub_add_cancel hw, pow_succ]
       ring
     rw [hpow]
     have hle := pow_le_pow_of_le_one
