@@ -27,6 +27,8 @@ empty before and after each of them.
   search, in time `O(m + n log n)` for `n` vertices and `m` edges, amortized against the potential
   of the heap. The search uses `2 n + 5 m + 1` fresh cells, and changes no other cell outside the
   heap and the table.
+* `Cslib.Algorithms.Lean.Dijkstra.Native.Fibonacci.realizes_edgeListSearchProg`: the machine code of
+  the search.
 -/
 
 public section
@@ -166,7 +168,7 @@ theorem edgeListSearchProg_spec {n K V w base : ℕ} {e : HeapLayout} (hV : Vali
     ∃ dist : Dictionary.State n, edgeListSearchSafe w x s ∧
       (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s p) ∧
       EmptyHeap hV s' ∧ (∀ u : Fin n, Dictionary.Memory.decode (s'.mem (T.base + u)) = dist u) ∧
-      (∃ d, dist src = some d) ∧
+      dist src = some 0 ∧
       (∀ v d, dist v = some d → Passes (edgeAdjacency es) β [(src, 0)] v d) ∧
       (∀ u v d c, dist u = some d → d < β u → (v, c) ∈ edgeAdjacency es u →
         ∃ d' ≤ d + c, dist v = some d') ∧

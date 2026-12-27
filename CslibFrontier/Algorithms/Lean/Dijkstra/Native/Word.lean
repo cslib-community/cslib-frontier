@@ -29,10 +29,14 @@ separate requirements; the source equalities assign no free native cost to the s
 
 * `relaxWord`, `scanWord`, `loopWord`, `clientWord`: the natural-argument client.
 * `runWord`: read the graph input and allocate before executing that client.
+* `boundWord`, `boundedStepWord`, `boundedLoopWord`, `boundedSearchWord`: the bounded search from
+  one vertex.
 
 ## Main results
 
 * `relaxWord_eq`, `scanWord_eq`, `loopWord_eq`, `clientWord_eq`: exact linked-source transport.
+* `boundedStepWord_eq`, `boundedLoopWord_eq`, `boundedSearchWord_eq`: the same for the bounded
+  search.
 * `runWord_eq_binary`: the canonical binary-heap instance is the original memory program.
 -/
 

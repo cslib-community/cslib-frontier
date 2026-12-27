@@ -7,8 +7,9 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.CountingSort
+public import CslibFrontier.Computability.WordRAM.Realization.RecordOps
 public import CslibFrontier.DataStructure.AdjacencyList.Memory
+import CslibFrontier.Algorithms.WordRAM.CountingSort
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize

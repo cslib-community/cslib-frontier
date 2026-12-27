@@ -120,7 +120,7 @@ theorem boundedSearch_run {n K V w : ℕ} {e : HeapLayout} (hV : ValidHeap w n K
       nativeMethods.searchSafe w (e, ⟨T, n, A.offsets, A.edges, src⟩) s ∧
       (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s p) ∧
       M.inv s' ∧ M.abs s' = (IndexedMinPQ.empty n, dist, adj) ∧
-      (∃ d, dist src = some d) ∧
+      dist src = some 0 ∧
       (∀ v d, dist v = some d → Passes adj β [(src, 0)] v d) ∧
       (∀ u v d c, dist u = some d → d < β u → (v, c) ∈ adj u → ∃ d' ≤ d + c, dist v = some d') ∧
       s'.frontier = s.frontier ∧ (∀ b < s.frontier, b ∉ M.footprint s → s'.mem b = s.mem b) ∧
@@ -141,7 +141,7 @@ theorem boundedSearch_run {n K V w : ℕ} {e : HeapLayout} (hV : ValidHeap w n K
   · intro v k hk
     have : M.abs s = _ := habs
     cases (congrFun (congrArg Prod.fst this) v).symm.trans hk
-  · obtain ⟨d, -, hd⟩ := h₄ src 0 (by simp)
-    exact ⟨d, hd⟩
+  · obtain ⟨d, hd₀, hd⟩ := h₄ src 0 (by simp)
+    rw [hd, Nat.le_zero.mp hd₀]
 
 end Cslib.Algorithms.Lean.Dijkstra.Native.Fibonacci
