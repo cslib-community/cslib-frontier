@@ -8,10 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.DNF.RandomMonotone
-public import CslibFrontier.Foundations.BooleanAnalysis.Majority
+public import CslibFrontier.Foundations.Data.BitString.Sign
+public import CslibFrontier.Foundations.Data.BitString.Threshold
+public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Computability.DecisionTree.Influence
 import CslibFrontier.Computability.QueryComplexity.Threshold
+import CslibFrontier.Foundations.BooleanAnalysis.Majority
 import CslibFrontier.Foundations.Data.BitString.Balanced
 import CslibFrontier.Probability.BitString.Rademacher
 
