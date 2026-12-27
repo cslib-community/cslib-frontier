@@ -108,15 +108,6 @@ theorem isNondeterministic_iff_linearIndependent (h : HasAutocorrelation x r) :
     rw [h.autocorrelationMatrix_eq_gram, Matrix.det_gram_ne_zero_iff_linearIndependent]
     exact hx.comp (fun i : Fin m => (-i : ℤ)) fun i j hij => Fin.ext (by simpa using hij)
 
-/-- **Problem 4.7**: a linear combination of the windowed samples of a nondeterministic process is
-zero only if each coefficient is zero where the window `w` is not. -/
-theorem eq_zero_of_sum_window_eq_zero (h : HasAutocorrelation x r) (hr : IsNondeterministic r)
-    {s : Finset ℤ} {w a : ℤ → ℝ} (h0 : ∑ j ∈ s, a j • w j • x j = 0) {j : ℤ} (hj : j ∈ s)
-    (hw : w j ≠ 0) : a j = 0 := by
-  have := linearIndependent_iff'.1 (h.isNondeterministic_iff_linearIndependent.1 hr) s
-    (fun j => a j * w j) (by simpa only [mul_smul] using h0) j hj
-  exact (mul_eq_zero.1 this).resolve_right hw
-
 private theorem mem_span_of_le (h : HasAutocorrelation x r) {d : ℕ}
     (h0 : (levinson r d).error = 0) {n k : ℤ} (hk : n - d ≤ k) :
     x k ∈ span ℝ (x '' Ico (n - d) n) := by
@@ -150,6 +141,19 @@ theorem mem_span_of_error_eq_zero (h : HasAutocorrelation x r) {d : ℕ}
     · rintro ⟨i, hi, rfl⟩; exact ⟨-i, ⟨by have := hi.2; lia, by have := hi.1; lia⟩, rfl⟩
 
 end Normed
+
+/-- **Problem 4.7**: a linear combination of the windowed samples of a nondeterministic process has
+norm zero only if each coefficient is zero where the window `w` is not. -/
+theorem eq_zero_of_sum_window_eq_zero {E : Type*} [SeminormedAddCommGroup E]
+    [InnerProductSpace ℝ E] {x : ℤ → E} {r : ℤ → ℝ} (h : HasAutocorrelation x r)
+    (hr : IsNondeterministic r) {s : Finset ℤ} {w a : ℤ → ℝ}
+    (h0 : ‖∑ j ∈ s, a j • w j • x j‖ = 0) {j : ℤ} (hj : j ∈ s) (hw : w j ≠ 0) : a j = 0 := by
+  have h' : HasAutocorrelation (fun n => SeparationQuotient.mkCLM ℝ E (x n)) r := h
+  rw [← SeparationQuotient.norm_mk, norm_eq_zero] at h0
+  change SeparationQuotient.mkCLM ℝ E _ = 0 at h0
+  have := linearIndependent_iff'.1 (h'.isNondeterministic_iff_linearIndependent.1 hr) s
+    (fun j => a j * w j) (by simpa only [map_sum, map_smul, mul_smul] using h0) j hj
+  exact (mul_eq_zero.1 this).resolve_right hw
 
 /-- **The rank of the autocorrelation matrices of a deterministic process**: if `d` is the least
 memory that gives a perfect prediction, then the rank grows with the order up to `d` and then stays

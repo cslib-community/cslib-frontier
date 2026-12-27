@@ -419,11 +419,12 @@ register_result "singular-autocorrelation" where
     d, is less than its order. In this case each value, also a past one, is a linear combination \
     of any d consecutive values; the source states this for the future values. A process is \
     nondeterministic exactly if its values are linearly independent; the source calls them \
-    linearly independent with probability one. The finite span, the linear independence and \
-    Problem 4.7 are stated for a normed space, where equality stands for equality with \
-    probability one. Problem 4.7 holds for each coefficient at which the window is not zero; the \
-    source leaves this condition out. Not included: the claim of the source, pp. 111-112, that \
-    the matrix of the covariance method is always positive definite if the autocorrelation \
-    matrices are positive definite. It cannot hold for all samples: for independent random signs \
-    the autocorrelation matrices are the identity, but constant samples have positive probability \
-    and give a singular matrix for memory at least two. This example is not formalized."
+    linearly independent with probability one. The finite span and the linear independence are \
+    stated for a normed space, where equality stands for equality with probability one. Problem \
+    4.7 only asks that the linear combination has norm zero, and holds for each coefficient at \
+    which the window is not zero; the source leaves this condition out. Not included: the claim \
+    of the source, pp. 111-112, that the matrix of the covariance method is always positive \
+    definite if the autocorrelation matrices are positive definite. It cannot hold for all \
+    samples: for independent random signs the autocorrelation matrices are the identity, but \
+    constant samples have positive probability and give a singular matrix for memory at least \
+    two. This example is not formalized."
