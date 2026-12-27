@@ -14,7 +14,6 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Foundations.BooleanAnalysis.TribesAsymptotics
 import CslibFrontier.Logics.Propositional.DNF.ReadOnce
-import Mathlib.Analysis.SpecificLimits.Basic
 
 /-!
 # Fourier one-norm of Tribes
@@ -102,7 +101,6 @@ theorem exists_width_two_large_spectralNorm (hn : 2 ≤ n) :
   have hr : √(3 / 2 : ℝ) ≤ 2 := by rw [Real.sqrt_le_iff]; norm_num
   have hh := hpow.trans (mul_le_mul_of_nonneg_left hr (by positivity))
   linarith [abs_nonneg (2 * (3 / 4 : ℝ) ^ s - 1)]
-
 
 private theorem tribes_norm_bounds {w : ℕ} (hw : 1 ≤ w) :
     (2 : ℝ) ^ tribesSize w / 2 ≤
