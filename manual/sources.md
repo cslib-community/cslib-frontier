@@ -3612,7 +3612,7 @@ Ka Wong Chong, Yijie Han and Tak Wah Lam.
 "Concurrent threads and optimal parallel minimum spanning trees algorithm."
 *Journal of the ACM* 48(2), 297–323, 2001 (bibliography key `ChongHanLam2001`).
 DOI: [10.1145/375827.375847](https://doi.org/10.1145/375827.375847).
-§2 (pp. 300–302), §3.2 (pp. 303–304), §4 (pp. 305–307), §5 (pp. 307–317) and the Appendix (pp. 320–321) of the journal version were checked against the development below.
+§2 (pp. 300–302), §3.2 (pp. 303–304), §3.3 (pp. 304–305), §4 (pp. 305–307), §5 (pp. 307–317) and the Appendix (pp. 320–321) of the journal version were checked against the development below.
 [LightestLeavingEdge.lean](../CslibFrontier/Foundations/Combinatorics/Multigraph/LightestLeavingEdge.lean) formalizes their graph statements: Lemmas 2.1 and 2.2 (p. 300), the stages of procedure Iterative-MST and their invariant (p. 301), Lemma 2.3 (p. 302) and the Claim of the Appendix (p. 320).
 The results are stated for multigraphs that need not be connected, Lemma 2.3 for a vertex subset of a tree where the paper has a connected subtree, and the Claim both for connections in the graph and for connections by the tree's own edges.
 [Requirements.lean](../CslibFrontier/Algorithms/Lean/ChongHanLam/Requirements.lean) formalizes §4: the requirements R1 to R5 on the lists of a thread (pp. 305 and 307), Lemma 4.1 (p. 306), the summary that lists of length one report a stage (p. 307), and the lists of Phase 0 (p. 305).
@@ -3621,7 +3621,10 @@ Lemma 4.1 is stated for the stages of §2, and the lists of Phase 0 are shown to
 [Phase.lean](../CslibFrontier/Algorithms/Lean/ChongHanLam/Phase.lean) defines a phase of a thread on those lists (steps 1 to 3 of procedure Thread i, p. 317), and [Preservation.lean](../CslibFrontier/Algorithms/Lean/ChongHanLam/Preservation.lean) proves that the lists after a phase that receives further stages satisfy the requirements for the new forest (§5, pp. 307–316).
 The length bound of step 1(b) is a parameter that is at least the paper's bound, and the removal of step 2(b) is a test on the lists alone.
 [Threads.lean](../CslibFrontier/Algorithms/Lean/ChongHanLam/Threads.lean) defines the threads on those lists, with the stages each phase receives (§3.2, pp. 303–304) and the report of procedure Thread i (p. 317), and proves that the reports are stages of §2, so that the first `⌊log₂ |V|⌋` of them are the minimum spanning forest of a finite graph with distinct weights and no loops or parallel edges.
-Not formalized: the running times stated in §2 (p. 301), the supersteps at which the phases of §3.2 run, the merging of lists by pointers of §3.3, and the time and processor bounds of §6.
+[CircularLists.lean](../CslibFrontier/Foundations/Combinatorics/Multigraph/CircularLists.lean) formalizes the merging of §3.3 (p. 304, Figure 3 on p. 305) for lists given as the cycles of a permutation of entries: if every edge of a forest and its mate exchange their successors, the resulting lists are those of the trees of the forest.
+It states the merge for lists that may have been merged before, and for finitely many stored entries.
+The paper states the merge by an example, without proof, and credits the technique to Tarjan and Vishkin [1985] (p. 304).
+Not formalized: the running times stated in §2 (p. 301), the supersteps at which the phases of §3.2 run, the pointers and the `O(1)` time of the merging of §3.3 with its remark on missing mates, and the time and processor bounds of §6.
 Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) as context for the intermediate `O(log n)`-round parallel pointer-jumping forest-flattening step (Chong–Han–Lam's `O(log n)`-time `EREW` PRAM optimal MST algorithm is not formalized there).
 
 <a id="choukumarsolomon2019"></a>
