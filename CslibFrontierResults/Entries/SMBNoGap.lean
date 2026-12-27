@@ -31,8 +31,8 @@ register_result "smb-no-gap-lemma" where
   review := .recorded
   scope := "First half only, Hₖ ↘ H∞. The second half, H = H∞, is not stated: it needs a two-sided \
     stationary process on a probability space, with a bridge identifying its Hₖ with the \
-    conditional entropies of a StationarySource (Rate.lean), neither of which cslib- \
-    frontier has yet. The source's finite-alphabet stationary ergodic process is \
+    conditional entropies of a StationarySource (Rate.lean), neither of which \
+    cslib-frontier has yet. The source's finite-alphabet stationary ergodic process is \
     generalized: X₀ is any measurable random variable with finitely many values, its past \
     X₋₁, X₋₂, … is any sequence of measurable maps into any measurable space, and the \
     measure is any finite measure; neither stationarity nor ergodicity is used. Hₖ and H∞ \
