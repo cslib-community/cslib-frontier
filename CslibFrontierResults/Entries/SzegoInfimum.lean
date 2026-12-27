@@ -28,6 +28,13 @@ register_result "szego-infimum" where
     Cslib.ForMathlib.Szego.infimum_eq,
     Cslib.ForMathlib.Szego.infimum_pos_iff
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-180 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked \
+    both registered statements, the definition and the entry at commit 85cff95f82 against \
+    Section 3 of Bingham. Since then only its \
+    wording suggestions were applied; no registered statement has changed. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23069#issuecomment-8108090973"
   scope := "A nonnegative integrable weight on a circle of any length with the normalized \
     measure. The infimum is over all complex polynomials with constant coefficient one, of any \
     degree. It is the geometric mean of the weight if the weight is positive almost everywhere \

@@ -254,6 +254,13 @@ register_result "infinite-past-prediction-error" where
     Cslib.LinearPrediction.HasSpectralDensity.norm_innovation_sq_eq_infimum,
     Cslib.LinearPrediction.HasSpectralDensity.norm_sq_eq
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-180 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked \
+    all registered statements, the definitions and the entry at commit 85cff95f82 against the page \
+    images of Section 4.9 of Gersho and Gray and Section 3 of Bingham. Since then only its \
+    wording suggestions were applied; no registered statement has changed. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23069#issuecomment-8108090973"
   scope := "A stationary sequence in a real inner product space whose autocorrelation values are \
     the Fourier coefficients of a nonnegative integrable spectral density. The frequency is a \
     point of a circle of any length, with the normalized measure; the circle of Gersho and Gray \
