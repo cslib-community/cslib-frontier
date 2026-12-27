@@ -39,7 +39,8 @@ the sense in which the Kahn–Kalai–Linial theorem
 influence of at least `Var log n / (4 n)`, is sharp up to the constant
 [KahnKalaiLinial1988] [O'Donnell, Sections 4.2 and 9.6][ODonnell2014]: no constant above `8` can
 replace `1 / 4` for all large `n` (`Cslib.BitString.exists_forall_influence_lt_mul_log_div`). The
-asymptotic `1 ± o(1)` form is not formalized.
+asymptotic `1 ± o(1)` form is proved in
+`CslibFrontier.Foundations.BooleanAnalysis.TribesAsymptotics`.
 
 ## Main results
 
