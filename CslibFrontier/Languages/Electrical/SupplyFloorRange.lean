@@ -21,11 +21,9 @@ assumptions with one certificate.
   at once with the load current. Below the floor nothing is assumed of the load, so a load that
   jumps could jump there, and the conclusion is false in general. The statement for this case
   (`jumps = false` in `Netlist.HoldsUpWithin`) therefore assumes that the **voltage is continuous**,
-  except at given times, after which the load current is not above `SupplyLoad.peak`. For a load
-  current without jumps that starts in its range this is no restriction
-  (`SupplyRangeCert.floor_lt_of_continuousOn`). If the certificate shows that the voltage depends on
-  the state alone, the statement holds without this assumption, for loads that jump
-  (`jumps = true`), as in `Netlist.HoldsUp`.
+  except at given times, after which the load current is not above `SupplyLoad.peak`. If the
+  certificate shows that the voltage depends on the state alone, the statement holds without this
+  assumption, for loads that jump (`jumps = true`), as in `Netlist.HoldsUp`.
 * **Varying sources.** The input ports of the netlist may have any signals within given ranges
   (`SignalRange`), at any speed.
 * **Tolerances.** The statement holds for every circuit whose resistors, capacitors and inductors
