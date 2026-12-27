@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.TrinomialRoth
 public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.TrinomialRothRuckenstein.SudanBox
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 public import CslibFrontier.Foundations.Data.Code.ListDecoding
+import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.TrinomialRothRuckenstein.Internal.BivSolver
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits

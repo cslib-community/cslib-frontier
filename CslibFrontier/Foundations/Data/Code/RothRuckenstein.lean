@@ -11,11 +11,12 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.Code.Hadamard
 public import CslibFrontier.Foundations.LinearAlgebra.KernelVector
 public import Mathlib.Algebra.Polynomial.Bivariate
-public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
+public import Mathlib.Algebra.Polynomial.CoeffList
 public import Mathlib.Algebra.Polynomial.Roots
 import CslibFrontier.Init
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Code.SudanInterpolant
+import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -567,9 +568,7 @@ theorem mem_rrRoots_iff {enumF : List F} (hfull : ∀ β : F, β ∈ enumF)
   simp only [rrRoots, List.mem_map, List.mem_filter, decide_eq_true_eq]
   obtain ⟨Q_k, hmem⟩ := mem_rrLevels_complete hfull hQ k (Polynomial.ofCoeffList cs) hQeval
   have hpref_eq : (List.ofFn fun i : Fin k => (Polynomial.ofCoeffList cs).coeff i.val) = cs := by
-    refine List.ext_getElem (by simp [hlen]) fun i hi1 hi2 => ?_
-    rw [List.getElem_ofFn, Polynomial.coeff_ofCoeffList, List.getD_eq_getElem?_getD,
-      List.getElem?_eq_getElem hi2, Option.getD_some]
+    rw [← Polynomial.coeffsBelow_eq_ofFn, ← hlen, Polynomial.coeffsBelow_ofCoeffList]
   rw [hpref_eq] at hmem
   obtain ⟨_, heval⟩ := mem_rrLevels_sound hQ k hmem
   have hQk0 : Q_k.coeff 0 = 0 := by

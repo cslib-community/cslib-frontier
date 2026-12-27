@@ -110,16 +110,6 @@ def coeffsBelow (P : R[X]) (n : ℕ) : List R := (List.range n).map P.coeff
 @[simp] theorem length_coeffsBelow (P : R[X]) (n : ℕ) : (P.coeffsBelow n).length = n := by
   simp only [coeffsBelow, List.length_map, List.length_range]
 
-/-- The first `n` coefficients of a polynomial of degree less than `n` give the polynomial back. -/
-theorem ofCoeffList_coeffsBelow {P : R[X]} {n : ℕ} (hP : P.natDegree < n) :
-    ofCoeffList (P.coeffsBelow n) = P := by
-  ext i
-  by_cases hi : i < n
-  · simp [coeff_ofCoeffList, coeffsBelow, List.getD_eq_getElem?_getD, hi]
-  · rw [coeff_ofCoeffList,
-      List.getD_eq_default _ _ (by simpa [coeffsBelow] using Nat.le_of_not_lt hi),
-      coeff_eq_zero_of_natDegree_lt (hP.trans_le (Nat.le_of_not_lt hi))]
-
 /-- The first coefficients can also be indexed by the finite type of positions. -/
 theorem coeffsBelow_eq_ofFn (P : R[X]) (n : ℕ) :
     P.coeffsBelow n = List.ofFn (fun i : Fin n => P.coeff i.val) := by
@@ -136,6 +126,16 @@ theorem ofCoeffList_coeffsBelow_of_degree_lt {P : R[X]} {n : ℕ} (hP : P.degree
   · have hni := Nat.le_of_not_lt hi
     rw [List.getD_eq_default _ _ (by simpa using hni),
       coeff_eq_zero_of_degree_lt (hP.trans_le (WithBot.coe_le_coe.mpr hni))]
+
+/-- The first `n` coefficients recover a polynomial with natural degree less than `n`. -/
+theorem ofCoeffList_coeffsBelow {P : R[X]} {n : ℕ} (hP : P.natDegree < n) :
+    ofCoeffList (P.coeffsBelow n) = P :=
+  ofCoeffList_coeffsBelow_of_degree_lt (degree_le_natDegree.trans_lt (WithBot.coe_lt_coe.mpr hP))
+
+/-- Reading back as many coefficients as the input list included recovers that list. -/
+theorem coeffsBelow_ofCoeffList (l : List R) : (ofCoeffList l).coeffsBelow l.length = l :=
+  ofCoeffList_injective_of_length_eq (by simp)
+    (ofCoeffList_coeffsBelow_of_degree_lt (degree_ofCoeffList_lt l))
 
 /-- Concatenating coefficient lists shifts the second polynomial past the first. -/
 theorem ofCoeffList_append (l₁ l₂ : List R) :
