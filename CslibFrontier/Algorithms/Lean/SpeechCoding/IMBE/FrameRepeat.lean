@@ -39,6 +39,7 @@ never causes a frame repeat.
 * `Cslib.IMBE.IsRepeat`: the test of Section 7.7, with equations (97) and (98).
 * `Cslib.IMBE.IsMuted`: the test of Section 7.8.
 * `Cslib.IMBE.DecoderState.next`: the state of the decoder after a frame, equations (99) to (104).
+* `Cslib.IMBE.DecoderState.run`: the state after a list of frames, one after the other.
 
 ## Main results
 
@@ -49,6 +50,8 @@ never causes a frame repeat.
 * `Cslib.IMBE.isMuted_run_replicate`: some frame, received 32 times, makes the decoder mute.
 * `Cslib.IMBE.not_isMuted_run_of_clean`: five frames without corrected errors end the muting.
 * `Cslib.IMBE.not_isRepeat_of_burst`: a burst of three symbols causes no frame repeat.
+* `Cslib.IMBE.params_next_of_burst`: after such a burst the decoder uses the decoded parameters,
+  unless it mutes.
 
 ## Implementation notes
 
@@ -83,33 +86,33 @@ open BitString Cslib.Code.XorLinear
 /-- The number of errors that the decoder corrects in each of the vectors `c 0` to `c 3`, the values
 `ε 0` to `ε 3` of Section 7.6. As in `decodeVectors`, the vectors `c 1` to `c 3` are first
 demodulated with the decoded `u 0`. -/
-def golayErrors (c : CodeVectors) (j : Fin 4) : ℕ :=
+@[expose] def golayErrors (c : CodeVectors) (j : Fin 4) : ℕ :=
   nearestErrors golayEncode
     (c.golay j ^^^ (modulation (nearestMessage golayEncode (c.golay 0))).golay j)
 
 /-- The number of errors that the decoder corrects in each of the vectors `c 4` to `c 6`, the values
 `ε 4` to `ε 6` of Section 7.6. -/
-def hammingErrors (c : CodeVectors) (j : Fin 3) : ℕ :=
+@[expose] def hammingErrors (c : CodeVectors) (j : Fin 3) : ℕ :=
   nearestErrors hammingEncode
     (c.hamming j ^^^ (modulation (nearestMessage golayEncode (c.golay 0))).hamming j)
 
 /-- The total number of corrected errors `ε_T`, equation (95). -/
-def totalErrors (c : CodeVectors) : ℕ :=
+@[expose] def totalErrors (c : CodeVectors) : ℕ :=
   ∑ j, golayErrors c j + ∑ j, hammingErrors c j
 
 /-- The estimate of the error rate of the current frame, equation (96), from the estimate `r` of the
 previous frame and the total `εT` of corrected errors. -/
-noncomputable def nextErrorRate (r : ℝ) (εT : ℕ) : ℝ :=
+@[expose] noncomputable def nextErrorRate (r : ℝ) (εT : ℕ) : ℝ :=
   0.95 * r + 0.000365 * εT
 
 /-- The frame repeat test of Section 7.7: the decoded pitch code `b0` is not one of the 208 codes 0
 to 207, or equations (97) and (98) hold. Here `ε0` is the number of errors corrected in `c 0`, `εT`
 the total and `r` the estimate of the error rate. -/
-def IsRepeat (b0 ε0 εT : ℕ) (r : ℝ) : Prop :=
+@[expose] def IsRepeat (b0 ε0 εT : ℕ) (r : ℝ) : Prop :=
   207 < b0 ∨ 2 ≤ ε0 ∧ 10 + 40 * r ≤ εT
 
 /-- The muting test of Section 7.8: the estimate of the error rate is above `0.0875`. -/
-def IsMuted (r : ℝ) : Prop :=
+@[expose] def IsMuted (r : ℝ) : Prop :=
   0.0875 < r
 
 /-- What the decoder keeps from one frame to the next: the model parameters of the previous frame
@@ -199,8 +202,9 @@ private theorem errors_le_one_of_burst (u : Payload) (r : List Bool) (s : ℕ)
     fun j => (eh j (hh j)).trans_le (hh j)⟩
 
 /-- A frame in which the decoder corrects 15 errors: three in each Golay vector and one in each
-Hamming vector. -/
-theorem exists_totalErrors_eq_fifteen : ∃ r : List Bool, totalErrors (deinterleave r) = 15 := by
+Hamming vector, sent as a full frame of 144 bits. -/
+theorem exists_totalErrors_eq_fifteen :
+    ∃ r : List Bool, r.length = 144 ∧ totalErrors (deinterleave r) = 15 := by
   let u : Payload := ⟨fun _ => 0, fun _ => 0, 0⟩
   let c : CodeVectors :=
     { golay := fun j => (encodeVectors u).golay j ^^^ 7#23
@@ -209,7 +213,7 @@ theorem exists_totalErrors_eq_fifteen : ∃ r : List Bool, totalErrors (deinterl
   have h3 : weight (equivBitVec.symm (7#23)) = 3 := by decide
   have h1 : weight (equivBitVec.symm (1#15)) = 1 := by decide
   obtain ⟨hg, hh⟩ := errors_of_weight_le (u := u) (c := c) (by simp [c, xor_xor_cancel_comm, h3])
-  refine ⟨interleave c, ?_⟩
+  refine ⟨interleave c, by simp [interleave, FrameVectors.toList, length_channelOrder], ?_⟩
   rw [deinterleave_interleave]
   simp only [totalErrors, hg _ (by simp [c, xor_xor_cancel_comm, h3]),
     hh _ (by simp [c, xor_xor_cancel_comm, h1]), c, xor_xor_cancel_comm, h3, h1]

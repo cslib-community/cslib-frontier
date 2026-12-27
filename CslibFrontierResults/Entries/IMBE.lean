@@ -290,9 +290,11 @@ register_result "imbe-frame-repeat" where
     Hamming codes are perfect, so the estimate of the error rate stays below 0.1095. From the \
     initial estimate 0 of Annex A the decoder does not mute in the first 31 frames, and a frame \
     with 15 corrected errors received 32 times makes it mute. From any estimate it reaches, five \
-    frames without corrected errors end the muting. All errors within three consecutive symbols \
-    cause no frame repeat. Equation (98) writes the estimate without an index; the definitions \
-    use that of the current frame, which Section 7.6 names as controlling the frame repeat. \
+    frames without corrected errors end the muting. For a frame sent by the encoder with \
+    one of the 208 valid pitch codes and its number of harmonics, all errors within three \
+    consecutive symbols cause no frame repeat. Equation (98) writes the estimate without an \
+    index; the definitions use that of the current frame, which Section 7.6 names as \
+    controlling the frame repeat. \
     The model parameters are of any type, and a repeated or muted frame keeps those of the \
     previous frame; the comfort noise of the muting is not modelled. The estimate is a real \
     number, updated after every frame, also a repeated or muted one. Flow Chart 9 differs from \

@@ -100,7 +100,7 @@ theorem nearestMessage_encode_xor (hadd : ∀ a b, f (a ^^^ b) = f a ^^^ f b)
 
 /-- The number of bits that the nearest-codeword decoder changes in `v`: the distance from `v` to
 the codeword of the decoded message. -/
-def nearestErrors (f : BitVec k → BitVec n) (v : BitVec n) : ℕ :=
+@[expose] def nearestErrors (f : BitVec k → BitVec n) (v : BitVec n) : ℕ :=
   weight (equivBitVec.symm (v ^^^ f (nearestMessage f v)))
 
 /-- The decoder changes no more bits than the distance to any codeword. -/
