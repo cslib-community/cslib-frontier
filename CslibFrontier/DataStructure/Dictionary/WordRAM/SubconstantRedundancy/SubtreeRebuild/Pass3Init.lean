@@ -391,10 +391,6 @@ private abbrev p3i_descRep (h : ValidRegime U V n R p_min q_min p_max q_max)
     (canonicalTreeLayout h w base).mm.streamBase (canonicalTreeLayout h w base).dfs.descBaseOff
     (canonicalTreeLayout h w base).dfs.descFieldBits w (canonicalSchedule h).cap m
 
-private theorem p3i_cut_le_tb (h : ValidRegime U V n R p_min q_min p_max q_max) (k : ℕ) :
-    coreStreamCut h k ≤ layoutTotalBits h :=
-  (coreStreamCut_mono h (Nat.le_add_right k 26)).trans (Nat.sub_le _ 1)
-
 private theorem p3i_depth_fit {w : ℕ} (h : ValidRegime U V n R p_min q_min p_max q_max)
     (hctx : CanonicalPreForestCtx h w) : Fits w (canonicalSchedule h).depth := by
   let P := canonicalSchedule h
@@ -413,7 +409,8 @@ private theorem p3i_read_eq {w base off k : ℕ}
     readBitsAt (canonicalTreeLayout h w base).mm.streamBase off k w m' =
       readBitsAt (canonicalTreeLayout h w base).mm.streamBase off k w m :=
   readBitsAt_eq_of_coreModifies (tot := layoutTotalBits h) h r hmod hkw hlo hhi
-    (hhi.trans (p3i_cut_le_tb h _)) (canonical_streamBase_add_eq (w := w) (base := base) h).le hout
+    (hhi.trans (coreStreamCut_le_layoutTotalBits h _))
+    (canonical_streamBase_add_eq (w := w) (base := base) h).le hout
 
 private theorem p3i_span_read_eq {w base ℓ u : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max)
@@ -432,7 +429,8 @@ private theorem p3i_span_read_eq {w base ℓ u : ℕ}
   have hfit := nodeSpanWith_fit h (.inl rfl) h2 hℓ hu f
   exact readBitsAt_eq_of_coreModifies_of_fits (tot := layoutTotalBits h) h p.port hmod
     (hwf.mem_fits _) (hwf'.mem_fits _) (Nat.le_add_right _ _) hfit
-    (hfit.trans (p3i_cut_le_tb h _)) (canonical_streamBase_add_eq (w := w) (base := base) h).le
+    (hfit.trans (coreStreamCut_le_layoutTotalBits h _))
+    (canonical_streamBase_add_eq (w := w) (base := base) h).le
     fun j hj => hout _ ⟨show p.off ≤ _ by omega, show _ < p.off + p.len by omega⟩
 
 private theorem p3i_initFp_port_empty (h : ValidRegime U V n R p_min q_min p_max q_max)
@@ -583,15 +581,6 @@ private theorem p3i_mirror_tail {w base ℓ₀ j : ℕ}
   dsimp only [nodeSpanWith, CoreRegion.toFin, coreStreamCut] at hsd
   rwa [← Nat.add_assoc] at hsd
 
-private theorem p3i_range_node {P : TreeSchedule} {ℓ₀ j r : ℕ}
-    (h0j : ℓ₀ ≤ j) (u₀ : Fin (P.numNodes ℓ₀)) (hr : r < subtreeCount P ℓ₀ j) :
-    ∃ hlt : subtreeBase P ℓ₀ u₀.val j + r < P.numNodes j,
-      P.InSubtree ℓ₀ u₀ j ⟨subtreeBase P ℓ₀ u₀.val j + r, hlt⟩ := by
-  have hbd := subtreeBase_add_count_le P h0j u₀
-  have hlt : subtreeBase P ℓ₀ u₀.val j + r < P.numNodes j := by omega
-  exact ⟨hlt, (inSubtree_iff_range P u₀ ⟨_, hlt⟩).mpr
-    ⟨h0j, Nat.le_add_right _ _, Nat.add_lt_add_left hr _⟩⟩
-
 /-! ## Section 3: Step, Loop, and Top-Level Specifications -/
 
 private theorem pass3InitLeafStep_spec {w base ℓ₀ r : ℕ}
@@ -618,7 +607,7 @@ private theorem pass3InitLeafStep_spec {w base ℓ₀ r : ℕ}
         (3 ≤ P.depth → p3i_seedMirrored P w tl.mm.streamBase P.depth u s₀.mem t'.mem) := by
   intro P tl bU u
   have hctx := canonical_preForest_ctx h hU
-  obtain ⟨hu_lt, hu_in⟩ := p3i_range_node hℓ₀ u₀ hr
+  obtain ⟨hu_lt, hu_in⟩ := inSubtree_of_rel hℓ₀ u₀ hr
   let v : Fin (P.numNodes P.depth) := ⟨u, hu_lt⟩
   have hfr_t' : base + totalSpaceWords h w ≤ t.frontier := hfr₀.trans_eq hfr_t.symm
   have hfr_f := canonical_forest_frontier hfr_t'
@@ -681,7 +670,7 @@ private theorem pass3InitInnerNodeStep_spec {w base ℓ₀ j r : ℕ}
         (3 ≤ j → p3i_seedMirrored P w tl.mm.streamBase j u s₀.mem t'.mem) := by
   intro P tl bU u
   have hctx := canonical_preForest_ctx h hU
-  obtain ⟨hu_lt, hu_in⟩ := p3i_range_node h0j u₀ hr
+  obtain ⟨hu_lt, hu_in⟩ := inSubtree_of_rel h0j u₀ hr
   let v : Fin (P.numNodes j) := ⟨u, hu_lt⟩
   let ie := nodeInnerTableEnv h w tl.mm.streamBase j u
   have hfr_t' : base + totalSpaceWords h w ≤ t.frontier := hfr₀.trans_eq hfr_t.symm
@@ -779,14 +768,14 @@ private theorem pass3InitLeafLoop_spec {w base ℓ₀ : ℕ}
     (fun k hk t ⟨hfr_t, hwf_t, hmod_t, hprev⟩ _ => ?_)
     (fun t ⟨hfr_t, hwf_t, hmod_t, hall⟩ _ => ⟨hfr_t, hwf_t, hmod_t, fun v hv => ?_,
       fun _ h1 h2 => absurd h2 (Nat.not_lt.mpr h1)⟩)
-  · obtain ⟨hu_lt, hu_in⟩ := p3i_range_node hℓ₀ u₀ hk
+  · obtain ⟨hu_lt, hu_in⟩ := inSubtree_of_rel hℓ₀ u₀ hk
     obtain ⟨hp, hft⟩ := pass3InitLeafStep_spec hU hfr₀ hwf₀ hℓ₀ hdesc₀ hk hfr_t hwf_t hmod_t
     refine ⟨hp, hft.mono le_rfl fun _ t' ⟨hfr', hwf', hcm, hz, hsm⟩ =>
       ⟨hfr', hwf', hmod_t.trans (p3i_nodeStep_widen P.two_le_depth le_rfl hu_in hcm),
         fun r hr => ?_⟩⟩
     rcases Nat.eq_or_lt_of_le (Nat.lt_succ_iff.mp hr) with rfl | hlt
     · exact ⟨hz, hsm⟩
-    · obtain ⟨hr_lt, _⟩ := p3i_range_node hℓ₀ u₀ (hlt.trans hk)
+    · obtain ⟨hr_lt, _⟩ := inSubtree_of_rel hℓ₀ u₀ (hlt.trans hk)
       obtain ⟨ksp, ksd, _⟩ :=
         p3i_nodeStep_keep_preds (m₀ := s₀.mem) hwf_t hwf' hcm P.two_le_depth le_rfl hu_lt
       obtain ⟨hz0, hsm0⟩ := hprev r hlt
@@ -829,7 +818,7 @@ private theorem pass3InitInnerLvlStep_spec {w base ℓ₀ j : ℕ}
         (3 ≤ j → p3i_seedMirrored P w tl.mm.streamBase j (bU + r) s₀.mem s.mem))
     ⟨hi, fun _ hr => (Nat.not_lt_zero _ hr).elim⟩
     (fun k hk s ⟨hs, hprev⟩ _ => by
-      obtain ⟨hu_lt, hu_in⟩ := p3i_range_node h0j u₀ hk
+      obtain ⟨hu_lt, hu_in⟩ := inSubtree_of_rel h0j u₀ hk
       obtain ⟨hp, hft⟩ := pass3InitInnerNodeStep_spec hU hV hfr₀ hwf₀ hdesc₀ h0j h2 hlt hk
         hs.fr hs.wf hs.mod
       refine ⟨hp, hft.mono le_rfl fun _ s' ⟨hfr', hwf', hcm, hie, hsm⟩ => ?_⟩
@@ -845,7 +834,7 @@ private theorem pass3InitInnerLvlStep_spec {w base ℓ₀ j : ℕ}
               ((hs.inner_done j' hj1 hj2 v hv).2 h3)⟩⟩, fun r hr => ?_⟩
       rcases Nat.eq_or_lt_of_le (Nat.lt_succ_iff.mp hr) with rfl | hrl
       · exact ⟨hie, hsm⟩
-      · obtain ⟨hr_lt, _⟩ := p3i_range_node h0j u₀ (hrl.trans hk)
+      · obtain ⟨hr_lt, _⟩ := inSubtree_of_rel h0j u₀ (hrl.trans hk)
         exact ⟨kin _ _ h2 hlt hr_lt (.inr (show bU + r ≠ bU + k by omega)) (hprev r hrl).1,
           fun h3 => ksd _ _ h3 hlt.le hr_lt (.inr (show bU + r ≠ bU + k by omega))
             ((hprev r hrl).2 h3)⟩)
