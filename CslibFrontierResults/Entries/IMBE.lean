@@ -285,9 +285,12 @@ register_result "imbe-closed-loop" where
   review := .agentReviewed
   reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
     authoring fleet, not human review), in a context separate from the code review, checked all \
-    registered statements, the definitions and the entry at commit 68117465874d against the page \
-    images of the sources. Record: \
-    https://github.com/cslib-community/cslib-frontier/pull/23376#issuecomment-8126339414"
+    registered statements, the definitions and the entry at commit 68117465874d against the \
+    sources: the page images of the book and of pp. 27 and 35 of the standard, and the text of \
+    its pp. 26 and 34. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23376#issuecomment-8126339414 \
+    It then checked the changed statements and the scope at commit 35302b7f1273. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23376#issuecomment-8126356916"
   scope := "The standard describes the coder; the error bounds are not in it. The theorem bounds \
     the energy of the error of the decoded logarithms of the amplitudes, in every frame whose \
     prediction residuals are within the ranges of the quantizers. The bound depends on the step \

@@ -618,7 +618,9 @@ register_result "predictive-quantization" where
     authoring fleet, not human review), in a context separate from the code review, checked all \
     registered statements, the definitions and the entry at commit 68117465874d against the page \
     images of the sources. Record: \
-    https://github.com/cslib-community/cslib-frontier/pull/23376#issuecomment-8126339414"
+    https://github.com/cslib-community/cslib-frontier/pull/23376#issuecomment-8126339414 \
+    It then checked the changed statements and the scope at commit 35302b7f1273. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23376#issuecomment-8126356916"
   scope := "The input is a sequence in any group, written additively, from time zero on. The \
     predictor is any function of the values reproduced before, and it may change with time, like \
     the quantizer. The theorem says that the error of each reproduced value is the error of the \
@@ -647,7 +649,9 @@ register_result "closed-loop-prediction-gain" where
     authoring fleet, not human review), in a context separate from the code review, checked all \
     registered statements, the definitions and the entry at commit 68117465874d against the page \
     images of the sources. Record: \
-    https://github.com/cslib-community/cslib-frontier/pull/23376#issuecomment-8126339414"
+    https://github.com/cslib-community/cslib-frontier/pull/23376#issuecomment-8126339414 \
+    It then checked the changed statements and the scope at commit 35302b7f1273. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23376#issuecomment-8126356916"
   scope := "A real Gaussian process with mean zero, which does not have to be stationary, and a \
     coder that starts at time zero, with any measurable predictors and quantizers. The source \
     compares the prediction gains; the theorem compares the prediction errors, which is the same \
