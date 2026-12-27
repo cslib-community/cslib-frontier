@@ -48,6 +48,7 @@ and the autocorrelation `r` are `filter r j A = 0` for `1 ≤ j ≤ m`: by
 * `Cslib.LinearPrediction.HasAutocorrelation.abs_reflection_le_one`: the bound on the reflection
   coefficients.
 * `Cslib.LinearPrediction.hasAutocorrelation_toLp`: random variables with finite second moments.
+* `Cslib.LinearPrediction.stepUpOnce_stepDown`: a step up inverts a step down.
 * `Cslib.LinearPrediction.stepDown_stepUp`: a step down inverts a step up.
 
 ## References
@@ -97,6 +98,18 @@ theorem filter_reflect_of_even {x : ℤ → E} (hx : x.Even) (n : ℤ) {A : K[X]
     (hA : A.natDegree ≤ N) : filter x n (A.reflect N) = filter x (N - n) A := by
   rw [filter_reflect x n hA, funext hx]
 
+/-- One more unit of delay. -/
+theorem filter_X_mul (x : ℤ → E) (n : ℤ) (A : K[X]) :
+    filter x n (X * A) = filter x (n - 1) A := by
+  have h : (X * A).natDegree < A.natDegree + 1 + 1 := by
+    refine Nat.lt_succ_of_le (natDegree_mul_le.trans ?_)
+    rw [add_comm]; exact Nat.add_le_add_left natDegree_X_le _
+  rw [filter_eq_sum_range x n h, filter_eq_sum_range x _ A.natDegree.lt_succ_self,
+    Finset.sum_range_succ', coeff_X_mul_zero, zero_smul, add_zero]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  rw [coeff_X_mul, Nat.cast_succ]
+  congr 2; ring
+
 end Filter
 
 /-! ### Step up and step down -/
@@ -142,6 +155,14 @@ theorem reflect_stepUp_succ (κ : ℕ → K) (m : ℕ) : (stepUp κ (m + 1)).ref
     (stepUp κ m).reflect (m + 1) + C (κ m) * stepUp κ m := by
   rw [stepUp, stepUpOnce, reflect_add, reflect_C_mul, reflect_reflect]
 
+/-- The filter with memory `m` depends only on the first `m` reflection coefficients. -/
+theorem stepUp_congr {κ κ' : ℕ → K} {m : ℕ} (h : ∀ i < m, κ i = κ' i) :
+    stepUp κ m = stepUp κ' m := by
+  induction m with
+  | zero => rfl
+  | succ m ih => rw [stepUp, stepUp, ih fun i hi => h i (hi.trans m.lt_succ_self),
+      h m m.lt_succ_self]
+
 end StepUp
 
 section StepDown
@@ -162,6 +183,21 @@ theorem stepDown_stepUp {κ : ℕ → K} {m : ℕ} (h : κ m ^ 2 ≠ 1) :
         C (1 - κ m ^ 2) * stepUp κ m := by
     rw [map_sub, map_one, map_pow]; noncomm_ring
   rw [h', ← mul_assoc, ← map_mul, inv_mul_cancel₀ (sub_ne_zero.2 (Ne.symm h)), map_one, one_mul]
+
+/-- **A step up inverts a step down**, if the square of the last coefficient is not one. -/
+theorem stepUpOnce_stepDown {A : K[X]} {m : ℕ}
+    (h : A.coeff (m + 1) ^ 2 ≠ 1) :
+    stepUpOnce m (A.coeff (m + 1)) (stepDown m A) = A := by
+  have h' : 1 - A.coeff (m + 1) ^ 2 ≠ 0 := sub_ne_zero.2 (Ne.symm h)
+  have hc : Commute (A.coeff (m + 1)) (1 - A.coeff (m + 1) ^ 2)⁻¹ :=
+    ((Commute.one_right _).sub_right ((Commute.refl _).pow_right 2)).inv_right₀
+  rw [stepUpOnce, stepDown, reflect_C_mul, reflect_sub, reflect_C_mul, reflect_reflect,
+    ← mul_assoc, ← C_mul, hc.eq, C_mul, mul_assoc, ← mul_add]
+  have h₂ : A - C (A.coeff (m + 1)) * A.reflect (m + 1) +
+      C (A.coeff (m + 1)) * (A.reflect (m + 1) - C (A.coeff (m + 1)) * A) =
+        C (1 - A.coeff (m + 1) ^ 2) * A := by
+    rw [map_sub, map_one, map_pow]; noncomm_ring
+  rw [h₂, ← mul_assoc, ← C_mul, inv_mul_cancel₀ h', map_one, one_mul]
 
 end StepDown
 
@@ -246,13 +282,15 @@ theorem error_levinson_eq_sum (r : ℤ → K) (m : ℕ) :
     filter_eq_sum_range _ 0 (Nat.lt_succ_of_le (natDegree_levinson_le r m))]
   simp only [zero_sub, neg_neg, smul_eq_mul]
 
-private theorem filter_zero_levinson {r : ℤ → K} (hr : r.Even) (m : ℕ) :
+/-- The output at lag zero of the filter of the recursion, for the autocorrelation as input, is the
+error. -/
+theorem filter_zero_levinson {r : ℤ → K} (hr : r.Even) (m : ℕ) :
     filter r 0 (levinson r m).poly = (levinson r m).error := by
   rw [← filter_neg_levinson, funext hr]
 
 /-- The recursion keeps the normal equations, if the error is zero only together with the next
 correlation. -/
-private theorem filter_levinson {r : ℤ → K} (hr : r.Even) {m : ℕ}
+theorem filter_levinson {r : ℤ → K} (hr : r.Even) {m : ℕ}
     (hD : ∀ i < m, (levinson r i).error = 0 → filter r (i + 1) (levinson r i).poly = 0) :
     ∀ j ∈ Finset.Icc 1 m, filter r j (levinson r m).poly = 0 := by
   induction m with
