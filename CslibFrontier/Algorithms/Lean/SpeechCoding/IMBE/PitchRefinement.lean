@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.HarmonicFit
 public import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.Pitch
 public import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.PitchTracking
 
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Foundations.Data.List.ArgMin
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -75,7 +76,8 @@ includes. -/
   ⌊⌊0.9254 * π / ω - 0.5⌋ * (256 / (2 * π)) * ω⌋
 
 /-- The error `E_R` of a fundamental frequency, equation (24): the squared distance of the spectrum
-`S` from its best synthetic spectrum, over the bins from 50 to `lastBin ω`. -/
+`S` from the synthetic spectrum fitted over whole harmonic bands, over the bins from 50 to
+`lastBin ω`. -/
 @[expose] noncomputable def refinementError (w : ℤ → ℝ) (S : ℤ → ℂ) (ω : ℝ) : ℝ :=
   ∑ m ∈ Icc 50 (lastBin ω), ‖S m - synthetic w ω (amplitude w ω S) m‖ ^ 2
 
@@ -157,8 +159,7 @@ theorem lastBin_mem_Icc {ω : ℝ} (h : 2 * π / ω ∈ Set.Icc 19.875 123.125) 
     linarith
   rw [lastBin, mul_assoc, Set.mem_Icc, Int.le_floor, ← Int.lt_add_one_iff, Int.floor_lt]
   generalize (⌊0.9254 * π / ω - 0.5⌋ : ℤ) = n at h1 h2 ⊢
-  push_cast
-  constructor <;> nlinarith
+  constructor <;> cast_nlinarith
 
 /-- A synthetic spectrum has the error zero at its own frequency, if the bands are at least one bin
 wide. The window is as in `eq_amplitude_of_window_nonneg`. -/

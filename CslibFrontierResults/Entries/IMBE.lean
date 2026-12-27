@@ -95,6 +95,7 @@ register_result "imbe-pitch-tracking" where
 register_result "imbe-pitch-refinement" where
   title := "Pitch refinement in the Project 25 IMBE encoder"
   topic := "signal processing"
+  original := true
   sources := [
     { paper := TIA102BABA,
       theorem := "The pitch refinement, equations (24) to (30) and Flow Chart 12",
