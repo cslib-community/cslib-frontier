@@ -342,6 +342,15 @@ register_result "rational-density-simulation" where
     Cslib.LinearPrediction.HasAutocorrelation.poly_levinson_eq,
     Cslib.LinearPrediction.existsUnique_filter_eq
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit b2645b7f83 (before a rebase) \
+    against the page images of Sections 4.7 and 4.10 of Gersho and Gray. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23104#issuecomment-8111556689 The \
+    same agent then checked the later changes of the title and the scope at commit 03deb68237. \
+    Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23104#issuecomment-8111556964"
   scope := "Sequences in a real inner product space, for example random processes with finite \
     second moments. The white noise is an orthogonal sequence with constant mean square; \
     independence and Gaussian values are not needed. The recursion is A y = B e for two \
