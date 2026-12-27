@@ -31,9 +31,9 @@ equivalence for finite idempotent algebras:
   prime `p > Nat.card α` ([Barto and Kozik][BartoKozik2012], Section 4 Theorem 4.1 and Section 4.1
   Theorem 4.2, p. 19).
 * A finite idempotent algebra admits a Taylor term if and only if it admits a WNU term
-  ([Barto, Krokhin, and Willard][BartoKrokhinWillard2017], Section 4.4 Theorem 41, p. 18;
-  cf. [Barto and Kozik][BartoKozik2012], Section 4 Theorem 4.1). Siggers-term equivalence is
-  not proved here.
+  (Maróti–McKenzie, via [Barto and Kozik][BartoKozik2012], Section 4.2 Corollary 4.17, p. 25;
+  alongside [Barto, Krokhin, and Willard][BartoKrokhinWillard2017], Section 4.4 Theorem 41,
+  p. 18). Siggers-term equivalence is not proved here.
 
 ## Arity and boundary conventions
 
@@ -59,8 +59,9 @@ satisfy `HasCyclicTerm p` (for every prime `p`, hence `2 ≤ p`) and `HasWNUTerm
   Theorem ([Barto and Kozik][BartoKozik2012], Section 4 Theorem 4.1 / Section 4.1 Theorem 4.2,
   proved via Definition 4.3 and Lemma 4.4, pp. 19–24).
 * `Cslib.Logic.Polymorphism.IdemAlg.hasTaylorTerm_iff_hasWNUTerm`: equivalence of Taylor and WNU
-  terms on finite idempotent algebras ([Barto, Krokhin, and Willard][BartoKrokhinWillard2017],
-  Section 4.4 Theorem 41).
+  terms on finite idempotent algebras (Maróti–McKenzie, via [Barto and Kozik][BartoKozik2012],
+  Section 4.2 Corollary 4.17, p. 25; alongside
+  [Barto, Krokhin, and Willard][BartoKrokhinWillard2017], Section 4.4 Theorem 41, p. 18).
 
 ## Proof outline
 
@@ -1588,10 +1589,10 @@ theorem exists_cyclicTerm_of_hasTaylorTerm {sig : AlgSig} {α : Type*} [Finite �
   exact exists_cyclicTerm_of_forall_isCyclicRel A hp.two_le fun _ hR hne hcyc =>
     exists_const_of_isCyclicRel A ht hp hcard hR hne hcyc
 
-/-- **Taylor–WNU equivalence** ([Barto, Krokhin, and Willard][BartoKrokhinWillard2017], Section 4.4
-Theorem 41, p. 18; cf. [Barto and Kozik][BartoKozik2012], Section 4 Theorem 4.1): a finite
-idempotent algebra admits a Taylor term if and only if it admits a weak near-unanimity term.
-Siggers-term equivalence is not proved here. -/
+/-- **Taylor–WNU equivalence** (Maróti–McKenzie, via [Barto and Kozik][BartoKozik2012], Section 4.2
+Corollary 4.17, p. 25; alongside [Barto, Krokhin, and Willard][BartoKrokhinWillard2017],
+Section 4.4 Theorem 41, p. 18): a finite idempotent algebra admits a Taylor term if and only if it
+admits a weak near-unanimity term. Siggers-term equivalence is not proved here. -/
 theorem hasTaylorTerm_iff_hasWNUTerm {sig : AlgSig} {α : Type*} [Finite α]
     (A : IdemAlg sig α) :
     A.HasTaylorTerm ↔ A.HasWNUTerm := by

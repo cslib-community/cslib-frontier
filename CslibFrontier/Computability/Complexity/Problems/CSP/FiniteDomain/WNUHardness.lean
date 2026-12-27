@@ -19,21 +19,32 @@ import Mathlib.Tactic.FinCases
 /-!
 # Algebraic NP-Hardness for Finite-Domain CSPs without Taylor or WNU Polymorphisms
 
-This module establishes the full Bulatov–Zhuk NP-hardness arm for finite-domain exact-arity CSPs
-(`Cslib.Complexity.ExactCSPSAT`) in native multi-tape Turing machine `Cslib.Complexity.NPComplete`:
+This module establishes the native polynomial-time many-one consequence
+(`Cslib.Complexity.NPComplete` / `Cslib.Complexity.PolyTimeHard`) of the Bulatov–Zhuk NP-hardness
+arm for finite-domain exact-arity CSPs (`Cslib.Complexity.ExactCSPSAT`), retaining the full
+log-space reduction endpoint of [Barto, Krokhin, and Willard][BartoKrokhinWillard2017], Section 4.4
+Corollary 42 (p. 18; log-space reduction convention in Section 3, p. 7) as open:
 
 * If no core endomorphic image of `(arity, sem)` has a Taylor term on its constant-expansion
   polymorphism algebra `constPolyIdemAlg`, then `ExactCSPSAT D arity sem` is `NPComplete`
-  ([Barto, Krokhin, and Willard][BartoKrokhinWillard2017], Section 4.4 Corollary 42, p. 18;
+  (native polynomial-time many-one consequence of
+  [Barto, Krokhin, and Willard][BartoKrokhinWillard2017], Section 4.4 Corollary 42, p. 18,
+  log-space reduction convention in Section 3, p. 7; full log-space endpoint remains open;
   cf. [Bodirsky][Bodirsky2026], Section 49.5).
 * If `(arity, sem)` admits no idempotent weak near-unanimity polymorphism on any core endomorphic
   image (`¬ HasWNUOnCore arity sem`), then `ExactCSPSAT D arity sem` is `NPComplete`
-  ([Barto, Krokhin, and Willard][BartoKrokhinWillard2017], Section 4.4 Theorem 41 & Corollary 42;
-  [Barto and Kozik][BartoKozik2012], Section 4 Theorem 4.1).
+  (native polynomial-time many-one consequence of
+  [Barto, Krokhin, and Willard][BartoKrokhinWillard2017], Section 4.4 Theorem 41 & Corollary 42,
+  p. 18, log-space reduction convention in Section 3, p. 7, and
+  [Barto and Kozik][BartoKozik2012], Section 4 Theorem 4.1 & Section 4.2 Corollary 4.17, p. 25;
+  full log-space endpoint remains open).
 
 ## Scope distinction
 
-This module proves the NP-hardness arm only (`¬ HasWNUOnCore → NPComplete`). It does not prove
+This module proves the native polynomial-time many-one NP-hardness consequence only
+(`¬ HasWNUOnCore → NPComplete`, using `PolyTimeHard` rather than log-space reductions). The full
+log-space reduction endpoint of [Barto, Krokhin, and Willard][BartoKrokhinWillard2017], Section 4.4
+Corollary 42 (Section 3, p. 7; Section 4.4, p. 18) remains open. It also does not prove
 Siggers-term equivalence, Zhuk's special WNU / four-type structure theorem, cycle-consistency, or
 the tractable `P` arm (`HasWNUOnCore → ∈ P`). Note `HasWNUOnCore` holds automatically for empty `D`,
 subsingleton `D`, empty `Rel`, and all-empty relation templates.
@@ -45,12 +56,15 @@ subsingleton `D`, empty `Rel`, and all-empty relation templates.
 
 ## Main results
 
-* `Cslib.Complexity.FinCSP.npComplete_of_not_hasTaylorOnCore`: NP-completeness when no core
-  endomorphic image admits a Taylor term on its constant-expansion polymorphism algebra
-  [Barto, Krokhin, and Willard][BartoKrokhinWillard2017], Section 4.4 Corollary 42.
-* `Cslib.Complexity.FinCSP.npComplete_of_not_hasWNUOnCore`: NP-completeness when
-  `¬ HasWNUOnCore arity sem` [Barto, Krokhin, and Willard][BartoKrokhinWillard2017], Section 4.4
-  Theorem 41 & Corollary 42.
+* `Cslib.Complexity.FinCSP.npComplete_of_not_hasTaylorOnCore`: native polynomial-time
+  `NPComplete` / `PolyTimeHard` consequence when no core endomorphic image admits a Taylor term on
+  its constant-expansion polymorphism algebra (background:
+  [Barto, Krokhin, and Willard][BartoKrokhinWillard2017], Section 4.4 Corollary 42, p. 18; full
+  log-space reduction endpoint from Section 3, p. 7 remains open).
+* `Cslib.Complexity.FinCSP.npComplete_of_not_hasWNUOnCore`: native polynomial-time
+  `NPComplete` / `PolyTimeHard` consequence when `¬ HasWNUOnCore arity sem` (background:
+  [Barto, Krokhin, and Willard][BartoKrokhinWillard2017], Section 4.4 Theorem 41 & Corollary 42,
+  p. 18; full log-space reduction endpoint from Section 3, p. 7 remains open).
 
 ## References
 
@@ -100,10 +114,13 @@ theorem hasPolymorphism_constPolyIdemAlg_eval {D Rel : Type*} [DecidableEq D]
 
 public section
 
-/-- **No-Taylor NP-completeness for finite-domain CSPs**
-([Barto, Krokhin, and Willard][BartoKrokhinWillard2017], Section 4.4 Corollary 42, p. 18;
-cf. [Bodirsky][Bodirsky2026], Section 49.5): if no core endomorphic image of `(arity, sem)` has a
-Taylor term on `constPolyIdemAlg`, then `ExactCSPSAT D arity sem` is native `NPComplete`. -/
+/-- **Native polynomial-time no-Taylor NP-completeness for finite-domain CSPs**: if no core
+endomorphic image of `(arity, sem)` has a Taylor term on `constPolyIdemAlg`, then
+`ExactCSPSAT D arity sem` is native `NPComplete` (`PolyTimeHard`, polynomial-time many-one
+reductions). This proves the native polynomial-time many-one consequence of
+[Barto, Krokhin, and Willard][BartoKrokhinWillard2017], Section 4.4 Corollary 42 (p. 18; log-space
+reduction convention in Section 3, p. 7; cf. [Bodirsky][Bodirsky2026], Section 49.5); the full
+log-space reduction endpoint of Corollary 42 remains open. -/
 theorem npComplete_of_not_hasTaylorOnCore {D : Type*} [Finite D]
     {Rel : Type} [Finite Rel] (encRel : Rel ↪ List Bool)
     (arity : Rel → ℕ) (sem : Rel → List D → Bool)
@@ -118,11 +135,14 @@ theorem npComplete_of_not_hasTaylorOnCore {D : Type*} [Finite D]
     ⟨r, hr, hcore,
       (IdemAlg.not_hasTaylorTerm_iff_exists_projQuotient _).mp (hno r hr hcore)⟩
 
-/-- **No-WNU NP-completeness for finite-domain CSPs**
-([Barto, Krokhin, and Willard][BartoKrokhinWillard2017], Section 4.4 Theorem 41 & Corollary 42,
-p. 18; [Barto and Kozik][BartoKozik2012], Section 4 Theorem 4.1): if `(arity, sem)` admits no
-idempotent WNU polymorphism on any core endomorphic image, then `ExactCSPSAT D arity sem` is native
-`NPComplete`. -/
+/-- **Native polynomial-time no-WNU NP-completeness for finite-domain CSPs**: if `(arity, sem)`
+admits no idempotent WNU polymorphism on any core endomorphic image, then `ExactCSPSAT D arity sem`
+is native `NPComplete` (`PolyTimeHard`, polynomial-time many-one reductions). This proves the
+native polynomial-time many-one consequence of
+[Barto, Krokhin, and Willard][BartoKrokhinWillard2017], Section 4.4 Theorem 41 & Corollary 42
+(p. 18; log-space reduction convention in Section 3, p. 7; with [Barto and Kozik][BartoKozik2012],
+Section 4 Theorem 4.1 & Section 4.2 Corollary 4.17, p. 25); the full log-space reduction endpoint
+of Corollary 42 remains open. -/
 theorem npComplete_of_not_hasWNUOnCore {D : Type*} [Finite D]
     {Rel : Type} [Finite Rel] (encRel : Rel ↪ List Bool)
     (arity : Rel → ℕ) (sem : Rel → List D → Bool)
