@@ -39,18 +39,11 @@ open scoped InnerProductSpace
 
 namespace Cslib.LinearPrediction
 
-/-- The output of the filter `1 - a z⁻¹`. -/
-private theorem filter_one_sub {K E : Type*} [CommRing K] [AddCommGroup E] [Module K E]
-    (x : ℤ → E) (n : ℤ) (a : K) : filter x n (1 - C a * X) = x n - a • x (n - 1) := by
-  have h : (1 - C a * X : K[X]).natDegree ≤ 1 := by compute_degree
-  rw [filter_eq_sum_range x n (Nat.lt_succ_of_le h), Finset.sum_range_succ, Finset.sum_range_one]
-  simp [coeff_one, coeff_X, sub_eq_add_neg]
-
 /-- The filter `1 - a z⁻¹` solves the normal equations of all lags for the autocorrelation
 `a ^ |k|`. -/
 private theorem filter_pow_natAbs {K : Type*} [Field K] (a : K) (k : ℕ) :
     filter (fun k : ℤ => a ^ k.natAbs) (k + 1) (1 - C a * X) = 0 := by
-  rw [filter_one_sub, add_sub_cancel_right, Int.natAbs_natCast,
+  rw [filter_one_sub_C_mul_X, add_sub_cancel_right, Int.natAbs_natCast,
     show ((k : ℤ) + 1).natAbs = k + 1 by omega, pow_succ', smul_eq_mul, sub_self]
 
 /-- **The optimal predictors for the autocorrelation `a ^ |k|`** are the same for every memory
@@ -58,7 +51,7 @@ private theorem filter_pow_natAbs {K : Type*} [Field K] (a : K) (k : ℕ) :
 theorem levinson_pow_natAbs {K : Type*} [Field K] (a : K) (m : ℕ) :
     levinson (fun k => a ^ k.natAbs) (m + 1) = ⟨1 - C a * X, 1 - a ^ 2⟩ := by
   induction m with
-  | zero => rw [levinson_one]; simp [sub_eq_add_neg]
+  | zero => rw [levinson_one]; simp
   | succ m ih =>
     have h : reflection (fun k : ℤ => a ^ k.natAbs) (m + 1) = 0 := by
       rw [reflection, Predictor.nextReflection, ih, filter_pow_natAbs, neg_zero, zero_div]
@@ -77,7 +70,7 @@ theorem hasAutocorrelation_sub_smul [SeminormedAddCommGroup E] [InnerProductSpac
     (h : HasAutocorrelation x fun k => a ^ k.natAbs) :
     HasAutocorrelation (fun n => x n - a • x (n - 1)) (Pi.single 0 (1 - a ^ 2)) := by
   have := h.filter_of_filter_eq_zero (filter_pow_natAbs a)
-  simpa [filter_one_sub, coeff_one, coeff_X, ← sq] using this
+  simpa [filter_one_sub_C_mul_X, coeff_one, coeff_X, ← sq] using this
 
 /-- The best prediction of a sequence with the autocorrelation `a ^ |k|` from its infinite past is
 `a • x (n - 1)`. -/
@@ -91,8 +84,8 @@ theorem innovation_eq_sub_smul [NormedAddCommGroup E] [InnerProductSpace ℝ E]
   · intro m hm
     obtain ⟨k, rfl⟩ : ∃ k : ℕ, n = m + k + 1 := ⟨(n - m - 1).toNat, by omega⟩
     have := h.inner_filter (m + k + 1) (k + 1) (1 - C a * X)
-    rwa [filter_pow_natAbs, filter_one_sub, show (m + k + 1 - (k + 1) : ℤ) = m by ring,
-      real_inner_comm] at this
+    rwa [filter_pow_natAbs, filter_one_sub_C_mul_X,
+      show (m + k + 1 - (k + 1) : ℤ) = m by ring, real_inner_comm] at this
 
 /-- The bound `|a| ≤ 1` follows from the autocorrelation. -/
 private example [SeminormedAddCommGroup E] [InnerProductSpace ℝ E]

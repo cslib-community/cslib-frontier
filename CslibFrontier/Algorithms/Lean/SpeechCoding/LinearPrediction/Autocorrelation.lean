@@ -200,7 +200,7 @@ theorem norm_filter_eq_zero_iff (h : HasAutocorrelation x r) (n : ℤ) {A : ℝ[
     rw [← h.inner_filter n]
     exact abs_nonpos_iff.1 ((abs_real_inner_le_norm _ _).trans_eq (by rw [h0, zero_mul]))
   · intro h0
-    rw [← sq_eq_zero_iff, ← real_inner_self_eq_norm_sq, h.inner_filter_filter n A A hA]
+    rw [← sq_eq_zero_iff, ← real_inner_self_eq_norm_sq, h.inner_filter_filter_self n A A hA]
     exact Finset.sum_eq_zero fun i hi => by rw [h0 i (Finset.mem_range.1 hi), mul_zero]
 
 /-- **A process is nondeterministic exactly if no nonzero filter with finite memory has the output
