@@ -140,10 +140,12 @@ register_result "finite-domain-csp-hom-sub-pow-pp-interp" where
   scope := "If direction of Bodirsky2026 Theorem 38.10 (subpowers and quotients → \
     pp-interpretations), using Chen2006CSP Theorem 3.13 as the Inv–Pol ingredient (cf. \
     BartoKrokhinWillard2017 Section 4.2, Theorem 32, p. 14). Assumes finite host domain D, \
-    arbitrary target domain E, positive dimension 0 < dim, nonempty invariant subpower \
-    S ⊆ D^dim, surjection h : S → E with polymorphism-invariant kernel, and nonempty \
-    interpreted source relations (hne, matching PPDefEq without a primitive falsity \
-    constant ⊥). Does not prove the converse direction of Theorem 38.10."
+    arbitrary target domain E, positive dimension 0 < dim, nonempty subpower S ⊆ D^dim \
+    invariant under every positive-arity host polymorphism (hS), surjection h : S → E whose \
+    kernel (hker) and every interpreted source-relation preimage under h (hrel) are invariant \
+    under every positive-arity host polymorphism, and nonempty interpreted source relations \
+    (hne, matching PPDefEq without a primitive falsity constant ⊥). Does not prove the \
+    converse direction of Theorem 38.10."
 
 register_result "finite-domain-csp-np-complete-proj-quotient" where
   title := "A projection quotient on the constant expansion of a finite core implies \

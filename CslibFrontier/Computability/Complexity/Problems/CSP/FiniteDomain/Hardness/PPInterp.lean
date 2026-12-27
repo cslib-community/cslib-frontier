@@ -159,13 +159,14 @@ private theorem ppInterpLiftCSP_satisfiable_iff {D E : Type*} {Src : Type}
       (ppInterpLiftCSP dim F).Satisfiable (ppInterpLiftSem dom coord srcArity srcSem) := by
   classical
   let blk (τ : ℕ → D) (v : ℕ) : Fin dim → D := fun j ↦ τ ((v + 1) * dim + j.val)
-  have hmap (c : Constraint Src ℕ) (hc : c.scope.length = srcArity c.rel)
-      (σ : ℕ → E) (f : Fin (srcArity c.rel) → E)
-      (hf : ∀ i : Fin (srcArity c.rel), f i = σ (c.scope[i.val]'(hc.symm ▸ i.isLt))) :
-      List.ofFn f = c.scope.map σ :=
-    (congrArg List.ofFn (funext hf)).trans <|
-      List.ext_getElem (by simp only [List.length_ofFn, List.length_map, hc])
-        fun _ _ _ ↦ by simp only [List.getElem_ofFn, List.getElem_map]
+  have hmap {n : ℕ} (l : List ℕ) (hl : l.length = n)
+      (σ : ℕ → E) (f : Fin n → E)
+      (hf : ∀ i : Fin n, f i = σ (l[i.val]'(hl.symm ▸ i.isLt))) :
+      List.ofFn f = l.map σ := by
+    cases hl
+    exact (congrArg List.ofFn (funext hf)).trans <|
+      (List.map_ofFn (f := fun i : Fin l.length ↦ l[i.val]) (g := σ)).symm.trans
+        (congrArg (List.map σ) List.ofFn_getElem)
   have heval (τ : ℕ → D) (c : Constraint Src ℕ) (hc : c.scope.length = srcArity c.rel) :
       ppInterpLiftSem dom coord srcArity srcSem (some c.rel)
           ((c.scope.flatMap (ppInterpLiftVar dim)).map τ) = true ↔
@@ -202,14 +203,14 @@ private theorem ppInterpLiftCSP_satisfiable_iff {D E : Type*} {Src : Type}
     refine ⟨τ, by simpa only [τ, Nat.div_eq_of_lt (Fin.isLt _), Nat.zero_sub,
         Nat.mod_eq_of_lt (Fin.isLt _), Fin.eta] using (pick 0).property,
       fun c hc ↦ (heval τ c (hwf c hc)).mpr ⟨fun i ↦ (hτ _).symm ▸ (pick _).property, ?_⟩⟩
-    rw [hmap c (hwf c hc) σ _ fun i ↦
+    rw [hmap c.scope (hwf c hc) σ _ fun i ↦
       (congrArg coord (Subtype.ext (hτ _))).trans (Classical.choose_spec (hsurj _))]
     exact hσ c hc
   · rintro ⟨τ, h0, hτ⟩
     let σ : ℕ → E := fun v ↦ if h : blk τ v ∈ dom then coord ⟨blk τ v, h⟩ else coord ⟨_, h0⟩
     refine ⟨σ, fun c hc ↦ ?_⟩
     obtain ⟨hdom, hsat⟩ := (heval τ c (hwf c hc)).mp (hτ c hc)
-    rwa [hmap c (hwf c hc) σ _ fun i ↦ by simp only [σ, hdom i, ↓reduceDIte]] at hsat
+    rwa [hmap c.scope (hwf c hc) σ _ fun i ↦ by simp only [σ, hdom i, ↓reduceDIte]] at hsat
 
 /-- The preimage of a nonempty relation under a surjective coordinate map is nonempty. -/
 theorem nonempty_relPreimage {D E : Type*} {dim n : ℕ}
