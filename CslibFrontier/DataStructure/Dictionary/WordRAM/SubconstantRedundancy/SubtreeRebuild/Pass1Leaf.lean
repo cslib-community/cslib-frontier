@@ -1009,7 +1009,7 @@ theorem stepAndPushWait_seeds_spec
     dsimp only [tl]
     rw [hs₁, hr₁, hs₂, hs₂_eq, hr₂, hwe_eq]
     exact ⟨h2, hm, hsi_pre, hbw_pre, forestBitOffOf P, wl, rfl, cnext.id.isLt, cm.id.isLt,
-      hwl_len, hwl₁, hwe_fbo, hctx.fit_fbo, hfr₁_f⟩
+      hwl_len, fun _ => hwl_fresh, hwl₁, hwe_fbo, hctx.fit_fbo, hfr₁_f⟩
   · dsimp only [stepAndPushWaitProg, arg, stepWaitCtxOf]
     rw [Nat.add_sub_cancel, hwp_def]
     refine Memory.FramedTriple.mono

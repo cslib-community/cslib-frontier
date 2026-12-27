@@ -1170,7 +1170,8 @@ private theorem pass3WriteInnerItem_spec {w base j u sc k q highV opMode val : �
   · dsimp only [Pass3WriteInnerItemPre, a]
     rw [hbr, hbs, hrie', hs₁e, show ie.w = w from rfl, hrr, hrs, hrve, hs₂e]
     exact ⟨hbd_p, show _ < 2 ^ w by omega, show _ < 2 ^ w by omega, hrc_p,
-      ⟨layoutTotalBits h, rfl, hsc, hk, hm_lt, hq_w, hv_w, by omega, hp_tb', hfit_tb, hfr_tb⟩⟩
+      ⟨layoutTotalBits h, rfl, hsc, hk, hq.trans_le (Nat.le_pow_clog Nat.one_lt_two _), hval_p,
+        hm_lt, hq_w, hv_w, .inl (by omega), by omega, hp_tb', hfit_tb, hfr_tb⟩⟩
   · unfold pass3WriteInnerItemProg
     dsimp only [a]
     refine hb_ft.call_eq (c₂ := 16) (Set.empty_subset _) ?_

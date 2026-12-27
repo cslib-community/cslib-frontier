@@ -127,7 +127,8 @@ def dfsInnerProbeProg (a : DfsNodeProbeArgs) : Memory.Prog ℕ :=
 @[expose] def DfsInnerProbePre (w : ℕ) (a : DfsNodeProbeArgs) (s : Memory.State) : Prop :=
   a.env.sc.w = w ∧
   (0 < a.desc.tableCap → ∃ totalBits,
-      a.idJ < 2 ^ a.desc.idBits ∧ 2 * a.desc.tableCap * (a.desc.idBits + 4) ≤ w ∧
+      a.idJ < 2 ^ a.desc.idBits ∧ a.desc.tableCap ≤ 2 ^ (a.desc.idBits + 4) ∧
+      2 * a.desc.tableCap * (a.desc.idBits + 4) ≤ w ∧
       a.env.dfsScratchOff + a.desc.sub3RelOff +
         (a.vRel + 1) * (a.desc.nodeHashSeedBits + a.desc.tableCap * (a.desc.idBits + 4)) ≤
         totalBits ∧
@@ -159,9 +160,10 @@ private theorem inner_bounds_of_pre {w : ℕ} {d : DfsNodeProbeArgs} {s : Memory
     Fits w nodeOff ∧ Fits w (d.desc.nodeHashSeedBits + capW) ∧
     W < w ∧ capW < w ∧
     BitAccessPre w ⟨d.env.sc.streamBase, nodeOff, capW, d.env.sc.w⟩ s ∧
-    d.idJ + 1 < 2 ^ (d.desc.idBits + 2) ∧ 2 * d.desc.tableCap * W ≤ w := by
+    d.idJ + 1 < 2 ^ (d.desc.idBits + 2) ∧ d.desc.tableCap ≤ 2 ^ (d.desc.idBits + 4) ∧
+    2 * d.desc.tableCap * W ≤ w := by
   have hpos := Nat.pos_of_ne_zero h0
-  obtain ⟨totalBits, hidJ, h2, hbd, hbd_fit, hfr⟩ := h.2 hpos
+  obtain ⟨totalBits, hidJ, hcap_le, h2, hbd, hbd_fit, hfr⟩ := h.2 hpos
   have := Nat.mul_pos hpos (Nat.add_pos_right d.desc.idBits (by decide : 0 < 4))
   have hcapW_lt : d.desc.tableCap * (d.desc.idBits + 4) < w := by
     rw [Nat.mul_assoc] at h2
@@ -172,7 +174,7 @@ private theorem inner_bounds_of_pre {w : ℕ} {d : DfsNodeProbeArgs} {s : Memory
     ⟨totalBits, h.1, Nat.zero_lt_of_lt hcapW_lt, hcapW_lt.le, by
       dsimp only
       omega, hfr⟩,
-    (Nat.pow_add 2 d.desc.idBits 2).symm ▸ by omega, h2⟩
+    (Nat.pow_add 2 d.desc.idBits 2).symm ▸ by omega, hcap_le, h2⟩
 
 /-- Unconditional state-preservation for `dfsInnerProbeProg`. -/
 theorem clientState_dfsInnerProbeProg (a : DfsNodeProbeArgs) (s : Memory.State) :
@@ -246,7 +248,7 @@ theorem realizesBounded_dfsInnerProbe :
   all_goals try simp only [Nat.shiftLeft_eq, Nat.one_mul]
   all_goals try exact Nat.two_pow_pos _
   all_goals try exact (Nat.sub_pos_of_lt (Nat.one_lt_two_pow (Nat.succ_ne_zero _))).ne'
-  all_goals obtain ⟨h1, h2, hW, hcapW, hba, hid1, htwo⟩ := inner_bounds_of_pre h ‹_›
+  all_goals obtain ⟨h1, h2, hW, hcapW, hba, hid1, hcap_le, htwo⟩ := inner_bounds_of_pre h ‹_›
   · exact h1
   · exact h2
   · exact hW.trans Nat.lt_two_pow_self
@@ -260,7 +262,8 @@ theorem realizesBounded_dfsInnerProbe :
   · exact Nat.pow_lt_pow_right Nat.one_lt_two hW
   · exact Nat.pow_lt_pow_right Nat.one_lt_two ((Nat.add_lt_add_left (by decide) _).trans hW)
   · rw [clientState_readBitsAtGenProg, clientResult_readBitsAtGenProg]
-    refine ⟨htwo, hid1, Nat.and_le_right.trans_lt (cleanMask_lt _ _), fun j hj => ?_⟩
+    refine ⟨Nat.add_assoc d.desc.idBits 2 2 ▸ hcap_le, htwo, hid1,
+      Nat.and_le_right.trans_lt (cleanMask_lt _ _), fun j hj => ?_⟩
     change laneGet (d.desc.idBits + 4) (_ &&& (swarOnes _ _ * _)) j < _
     rw [laneGet_cleanMask_and, ite_eq_left hj]
     exact Nat.mod_lt _ (Nat.two_pow_pos _)
@@ -1028,7 +1031,7 @@ private example : ∃ (w : ℕ) (aIn0 aIn1 : DfsNodeProbeArgs) (sIn : Memory.Sta
   have h3 : readBitsAt 0 8 1 8 sLf.mem = 1 := by decide
   refine ⟨8, ⟨e1, { d1 with tableCap := 0 }, 0, 0⟩, ⟨e1, d1, 0, 0⟩, sIn,
     ⟨{ e1 with leafChooseUn := 0 }, d1, 0, 0⟩, ⟨e1, d1, 0, 0⟩, sLf,
-    ⟨rfl, fun _ => ⟨8, Nat.zero_lt_one, le_rfl, h4_8, hf4, hp8⟩⟩, ?_,
+    ⟨rfl, fun _ => ⟨8, Nat.zero_lt_one, by decide, le_rfl, h4_8, hf4, hp8⟩⟩, ?_,
     ⟨rfl, fun h => absurd h (lt_irrefl 0)⟩, (clientResult_dfsInnerProbeProg _ _).trans rfl,
     ⟨16, rfl, Nat.zero_lt_one, h1_8, Nat.zero_lt_one, h1_8, Nat.zero_lt_one,
       h1_16, hf1, h9_16, hf9, hp16⟩, ?_,

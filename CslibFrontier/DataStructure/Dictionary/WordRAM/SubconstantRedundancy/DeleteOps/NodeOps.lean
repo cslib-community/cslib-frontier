@@ -1034,8 +1034,8 @@ private theorem nodeReplaceSub_inner_spec
       (hmbd.le.trans ((Nat.le_add_right _ _).trans ho))) (Or.inl (hhi.trans (wp.r.fbo_pay.trans
         (innerPayload_bounds_canonical h w tl.mm.streamBase ℓ h2 hlt u).1)))) (by decide)
   · rw [hbi_r]
-    exact ⟨hbi_p, ⟨layoutTotalBits h, _, rfl, kOld.isLt, yCur.isLt, hir₁.metaRep,
-      hir₁.quotBits_le_w, hir₁.valBits_le_w, hmbd_tb, hpbd, hrdy₁.hfit_tb, hrdy₁.hfr_st⟩⟩
+    exact ⟨hbi_p, ⟨layoutTotalBits h, _, _, _, rfl, kOld.isLt, yCur.isLt, qNew.isLt, vNew.isLt,
+      fun _ _ => hnew, hir₁, hmbd_tb, hpbd, hrdy₁.hfit_tb, hrdy₁.hfr_st⟩⟩
   · refine (FramedTriple.of_readOnly hbi_v hbi_s hbi_r hbi_m.le).call_eq (c₂ := 16)
       (Set.empty_subset _) ?_
     refine hir_eq.call_eq_tail subset_rfl ?_
@@ -1421,8 +1421,11 @@ private example :
     dsimp only [sampleNodeEnv, sub3ParamsOfSub]
     rw [hie]
     refine ⟨⟨sample_loc_pre (by decide) hfr₃, ?_⟩,
-      ⟨10000, tbl.tableMeta, rfl, by decide, by decide, hrep₃.metaRep, by decide, by decide,
-        by decide, by decide, by decide, hfr0.trans_eq hfr₃.symm⟩⟩
+      ⟨10000, 2, 2, tbl, rfl, by decide, by decide, by decide, by decide,
+        fun _ _ hm => by
+          obtain ⟨i, hi⟩ := (tbl.tableMeta.mem_dom_iff _).mp (Finset.mem_of_mem_erase hm)
+          exact absurd (congrArg Fin.val (Option.some.inj hi)) Nat.zero_ne_one,
+        hrep₃, by decide, by decide, by decide, hfr0.trans_eq hfr₃.symm⟩⟩
     dsimp only
     rw [hld, hd₃]
     decide

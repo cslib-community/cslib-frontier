@@ -24,7 +24,7 @@ import CslibFrontier.Tactic.WramOmega
 # Bitstream-Backed SWAR Lane Locator and Waiting Lists on the Word RAM
 
 Intermediate Word-RAM realization step toward `#5349` ([LiLiangYuZhou2024], Sections 5.2 and 5.3,
-`arXiv:2310.20536v1`). Compiles the unsorted unique-match SWAR lane locator (`swarFindEqGenProg`)
+`arXiv:2310.20536v1`). Compiles the unsorted lowest-match SWAR lane locator (`swarFindEqGenProg`)
 and single-word SWAR `WaitingList` (`wait{Clear,Lookup,Push,Remove,Pop}GenProg`) over
 `SuccinctWhpSwarProg`, `Bitstream`, and `SwarOnes` into parameter-free (`¬ReadsWidth`) `Memory.Prog`
 subroutines with `Memory.FramedTriple` (`cost ≤ 6` lookup, `≤ 12` clear, `≤ 18` push/remove/pop)
@@ -33,7 +33,7 @@ and `RealizesBounded .exact` certificates.
 ## Main definitions
 
 * `SwarFindEqArgs`, `encSwarFindEqArgs`, `swarEqMask`, `swarFindEq`, `swarFindEqGenProg`,
-  `SwarFindEqPre`: unique-match SWAR locator.
+  `SwarFindEqPre`: lowest-match SWAR locator.
 * `WaitListEnv`, `encWaitListEnv`, `waitSliceBits`, `waitKeysOff`, `waitValsOff`, `WaitingListRep`:
   `7`-word environment, offsets, and representation invariant for bitstream waiting lists.
 * `waitClearGenProg`, `WaitClearPre`, `waitLookupGenProg`, `waitPushGenProg`, `WaitPushPre`,
@@ -43,7 +43,7 @@ and `RealizesBounded .exact` certificates.
 
 ## Main results
 
-* `swarEqMask_eq_sum`, `swarFindEq_spec`, `realizesBounded_swarFindEqGen`:
+* `swarEqMask_eq_sum`, `swarFindEq_min_spec`, `swarFindEq_spec`, `realizesBounded_swarFindEqGen`:
   pure and `RealizesBounded .exact` certificates for `swarFindEq`.
 * `WaitingListRep.congr`, `waitClear_framedTriple`, `waitLookup_framedTriple`,
   `waitPush_framedTriple`, `waitRemove_framedTriple`, `waitPop_framedTriple`,
@@ -73,14 +73,14 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 open Cslib.BitString (swarOnes swarOnes_eq_sum swarOnes_lt)
 open Finset
 
-/-! ## Section 1: Unsorted unique-match SWAR lane locator (`swarFindEq`) -/
+/-! ## Section 1: Unsorted lowest-match SWAR lane locator (`swarFindEq`) -/
 
 /-- Equality indicator mask `ltMask fpBits m (q + 1) word - ltMask fpBits m q word` across `m`
 lanes of width `fpBits + 2`. -/
 @[expose] def swarEqMask (fpBits m q word : ℕ) : ℕ :=
   ltMask fpBits m (q + 1) word - ltMask fpBits m q word
 
-/-- Locate the unique lane `j₀ < m` equal to `q` (`(1, j₀)` if present, `(0, 0)` if absent) in
+/-- Locate the least lane `j₀ < m` equal to `q` (`(1, j₀)` if present, `(0, 0)` if absent) in
 `O(1)` word operations. -/
 @[expose] def swarFindEq (fpBits m q word : ℕ) : ℕ × ℕ :=
   if m = 0 then (0, 0)
@@ -90,7 +90,7 @@ lanes of width `fpBits + 2`. -/
     if eqm = 0 then (0, 0)
     else
       let maskW := 2 ^ W - 1
-      let onesJ := (eqm - 1) / maskW
+      let onesJ := ((eqm ^^^ (eqm - 1)) >>> 1) / maskW
       let onesM := swarOnes W m
       (1, ((onesJ * onesM) >>> ((m - 1) * W)) &&& maskW)
 
@@ -113,28 +113,57 @@ theorem swarEqMask_eq_sum {fpBits m q word : ℕ}
   · simp only [hgt.ne', ↓reduceIte, zero_mul, not_lt.mpr hgt.le,
       not_lt.mpr (Nat.succ_le_of_lt hgt), add_zero]
 
-/-- **Exact specification of `swarFindEq`**: under unique lane occurrence, `swarFindEq` returns
-`(1, j₀)` when `j₀ < m` satisfies `laneGet (fpBits + 2) word j₀ = q`, and `(0, 0)` when no lane
-`< m` equals `q`. -/
-theorem swarFindEq_spec {fpBits m q word : ℕ}
-    (hm_pow : m ≤ 2 ^ (fpBits + 2))
+private theorem xor_sub_one_shiftRight_one (k r : ℕ) :
+    ((2 ^ k + 2 ^ (k + 1) * r) ^^^ (2 ^ k + 2 ^ (k + 1) * r - 1)) >>> 1 = 2 ^ k - 1 := by
+  have h1 : 2 ^ k < 2 ^ (k + 1) := Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self k)
+  have h2 : 2 ^ k - 1 < 2 ^ (k + 1) := (Nat.sub_le _ _).trans_lt h1
+  refine Nat.eq_of_testBit_eq fun i => ?_
+  rw [Nat.testBit_shiftRight, Nat.testBit_xor, Nat.add_comm (2 ^ k),
+    Nat.add_sub_assoc (Nat.two_pow_pos k), Nat.testBit_two_pow_sub_one,
+    Nat.testBit_two_pow_mul_add _ h1, Nat.testBit_two_pow_mul_add _ h2]
+  by_cases hi : i < k
+  · rw [ite_eq_left (by omega), ite_eq_left (by omega), Nat.testBit_two_pow,
+      Nat.testBit_two_pow_sub_one, decide_eq_true hi]
+    rcases Nat.lt_or_eq_of_le (by omega : 1 + i ≤ k) with hlt' | heq
+    · simp only [hlt', decide_true, hlt'.ne', decide_false, Bool.false_xor]
+    · simp only [heq, decide_true, lt_self_iff_false, decide_false, Bool.true_xor, Bool.not_false]
+  · rw [ite_eq_right (by omega), ite_eq_right (by omega), Bool.xor_self, decide_eq_false hi]
+
+private theorem swarEqMask_decomp_of_min {fpBits m q word j₀ : ℕ}
     (hq : q < 2 ^ fpBits) (hkw : word < 2 ^ (m * (fpBits + 2)))
     (hlanes : ∀ j < m, laneGet (fpBits + 2) word j < 2 ^ fpBits)
-    (huniq : ∀ i < m, ∀ j < m,
-      laneGet (fpBits + 2) word i = q → laneGet (fpBits + 2) word j = q → i = j) :
+    (hj₀ : j₀ < m) (hmatch : laneGet (fpBits + 2) word j₀ = q)
+    (hmin : ∀ j < j₀, laneGet (fpBits + 2) word j ≠ q) :
+    ∃ r, swarEqMask fpBits m q word =
+      2 ^ (j₀ * (fpBits + 2)) + 2 ^ (j₀ * (fpBits + 2) + 1) * r := by
+  set W := fpBits + 2
+  rw [swarEqMask_eq_sum hq hkw hlanes, ← sum_range_add_sum_Ico _ hj₀.le,
+    sum_eq_zero fun j hj => by rw [ite_eq_right (hmin j (mem_range.mp hj)), zero_mul],
+    zero_add, sum_eq_sum_Ico_succ_bot hj₀, ite_eq_left hmatch, one_mul]
+  refine ⟨∑ j ∈ Ico (j₀ + 1) m,
+      (if laneGet W word j = q then 1 else 0) * 2 ^ (j * W - (j₀ * W + 1)), ?_⟩
+  rw [mul_sum]
+  refine congrArg _ (sum_congr rfl fun j hj => ?_)
+  have hge : j₀ * W + 1 ≤ j * W := by
+    have := Nat.add_one_mul j₀ W ▸ Nat.mul_le_mul_right W (mem_Ico.mp hj).1
+    omega
+  rw [← mul_assoc, mul_comm (2 ^ (j₀ * W + 1)), mul_assoc, ← Nat.pow_add, Nat.add_sub_cancel' hge]
+
+/-- **Lowest-match specification of `swarFindEq`**: without requiring lane uniqueness,
+`swarFindEq` returns `(1, j₀)` for the least matching lane `j₀ < m`, and `(0, 0)` when no lane
+`< m` equals `q`. -/
+theorem swarFindEq_min_spec {fpBits m q word : ℕ}
+    (hm_pow : m ≤ 2 ^ (fpBits + 2))
+    (hq : q < 2 ^ fpBits) (hkw : word < 2 ^ (m * (fpBits + 2)))
+    (hlanes : ∀ j < m, laneGet (fpBits + 2) word j < 2 ^ fpBits) :
     (∀ j₀ < m, laneGet (fpBits + 2) word j₀ = q →
+      (∀ j < j₀, laneGet (fpBits + 2) word j ≠ q) →
       swarFindEq fpBits m q word = (1, j₀)) ∧
     ((∀ j < m, laneGet (fpBits + 2) word j ≠ q) →
       swarFindEq fpBits m q word = (0, 0)) := by
   set W := fpBits + 2
-  have heqm := swarEqMask_eq_sum hq hkw hlanes
-  refine ⟨fun j₀ hj₀ hmatch => ?_, fun hnone => ?_⟩
-  · have hsum_single : swarEqMask fpBits m q word = 2 ^ (j₀ * W) := by
-      rw [heqm, sum_eq_single j₀]
-      · simp [W, hmatch]
-      · exact fun j hj hne => by
-          rw [ite_eq_right fun h => hne (huniq j (mem_range.mp hj) j₀ hj₀ h hmatch), zero_mul]
-      · exact fun hnot => (hnot (mem_range.mpr hj₀)).elim
+  refine ⟨fun j₀ hj₀ hmatch hmin => ?_, fun hnone => ?_⟩
+  · obtain ⟨r, heqm⟩ := swarEqMask_decomp_of_min hq hkw hlanes hj₀ hmatch hmin
     have hW : 1 ≤ W := by omega
     have h2W : 1 < 2 ^ W := Nat.one_lt_two_pow (by omega)
     have hones_lane (k : ℕ) : laneGet W (swarOnes W j₀) k = if k < j₀ then 1 else 0 := by
@@ -149,18 +178,38 @@ theorem swarFindEq_spec {fpBits m q word : ℕ}
           omega),
         sum_congr rfl fun k hk => by rw [hones_lane k, ite_eq_left (mem_range.mp hk)]]
       simp only [sum_const, card_range, smul_eq_mul, mul_one]
+    have heqm_pos : 0 < swarEqMask fpBits m q word := heqm ▸ Nat.add_pos_left (Nat.two_pow_pos _) _
     dsimp only [swarFindEq]
-    rw [ite_eq_right (by omega : m ≠ 0), hsum_single, ite_eq_right (Nat.two_pow_pos _).ne']
+    rw [ite_eq_right (by omega : m ≠ 0), ite_eq_right heqm_pos.ne', heqm,
+      xor_sub_one_shiftRight_one]
     exact Prod.ext rfl hrank_j0
   · dsimp only [swarFindEq]
     by_cases hm0 : m = 0
     · rw [ite_eq_left hm0]
     · have hsum0 : swarEqMask fpBits m q word = 0 :=
-        heqm ▸ sum_eq_zero fun j hj => by rw [ite_eq_right (hnone j (mem_range.mp hj)), zero_mul]
+        (swarEqMask_eq_sum hq hkw hlanes).trans
+          (sum_eq_zero fun j hj => by rw [ite_eq_right (hnone j (mem_range.mp hj)), zero_mul])
       rw [ite_eq_right hm0, hsum0, ite_eq_left rfl]
 
+/-- **Exact specification of `swarFindEq`**: under unique lane occurrence, `swarFindEq` returns
+`(1, j₀)` when `j₀ < m` satisfies `laneGet (fpBits + 2) word j₀ = q`, and `(0, 0)` when no lane
+`< m` equals `q`. -/
+theorem swarFindEq_spec {fpBits m q word : ℕ}
+    (hm_pow : m ≤ 2 ^ (fpBits + 2))
+    (hq : q < 2 ^ fpBits) (hkw : word < 2 ^ (m * (fpBits + 2)))
+    (hlanes : ∀ j < m, laneGet (fpBits + 2) word j < 2 ^ fpBits)
+    (huniq : ∀ i < m, ∀ j < m,
+      laneGet (fpBits + 2) word i = q → laneGet (fpBits + 2) word j = q → i = j) :
+    (∀ j₀ < m, laneGet (fpBits + 2) word j₀ = q →
+      swarFindEq fpBits m q word = (1, j₀)) ∧
+    ((∀ j < m, laneGet (fpBits + 2) word j ≠ q) →
+      swarFindEq fpBits m q word = (0, 0)) :=
+  let ⟨h1, h2⟩ := swarFindEq_min_spec hm_pow hq hkw hlanes
+  ⟨fun j₀ hj₀ hmatch => h1 j₀ hj₀ hmatch fun j hj hjm =>
+    (Nat.ne_of_lt hj) (huniq j (hj.trans hj₀) j₀ hj₀ hjm hmatch), h2⟩
+
 /-- Argument record `(fpBits, m, q, word)` for `swarFindEqGenProg`: `m` lanes of width
-`fpBits + 2` packed in `word`, searching for a unique lane equal to `q`. -/
+`fpBits + 2` packed in `word`, searching for the least lane equal to `q`. -/
 structure SwarFindEqArgs where
   /-- Fingerprint bit width (`laneWidth = fpBits + 2`). -/
   fpBits : ℕ
@@ -193,7 +242,7 @@ def swarFindEqGenProg (d : SwarFindEqArgs) : Memory.Prog (ℕ × ℕ) := do
     let eqm ← pure (lt1 - lt0)
     if eqm = 0 then pure (0, 0)
     else do
-      let onesJ ← pure ((eqm - 1) / maskW)
+      let onesJ ← pure (((eqm ^^^ (eqm - 1)) >>> 1) / maskW)
       pure (1, ((onesJ * onesM) >>> ((d.m - 1) * W)) &&& maskW)
 
 /-- Pure reduction of `swarFindEqGenProg`. -/
@@ -225,7 +274,7 @@ theorem memoryCost_swarFindEqGenProg (d : SwarFindEqArgs) (s : Memory.State) :
 
 /-- Safety precondition for `swarFindEqGenProg`. -/
 @[expose] def SwarFindEqPre (w : ℕ) (d : SwarFindEqArgs) (_ : Memory.State) : Prop :=
-  2 * d.m * (d.fpBits + 2) ≤ w ∧ d.q < 2 ^ d.fpBits ∧
+  d.m ≤ 2 ^ (d.fpBits + 2) ∧ 2 * d.m * (d.fpBits + 2) ≤ w ∧ d.q < 2 ^ d.fpBits ∧
     d.word < 2 ^ (d.m * (d.fpBits + 2)) ∧
     (∀ j < d.m, laneGet (d.fpBits + 2) d.word j < 2 ^ d.fpBits)
 
@@ -237,14 +286,15 @@ private theorem swarFindEq_word_bounds {w fpBits m q word : ℕ}
     let onesM := swarOnes W m
     let lt0 := ltMask fpBits m q word
     let lt1 := ltMask fpBits m (q + 1) word
+    let lowMask := ((lt1 - lt0) ^^^ (lt1 - lt0 - 1)) >>> 1
     m * W < w ∧ W < w ∧ (m - 1) * W < w ∧ 1 < 2 ^ w ∧ 2 ^ W - 1 ≠ 0 ∧ onesM < 2 ^ w ∧
     word + onesM ≤ (2 ^ fpBits + q) * onesM ∧
     (2 ^ fpBits + q) * onesM ≤ (2 ^ fpBits + (q + 1)) * onesM ∧
     (2 ^ fpBits + (q + 1)) * onesM < 2 ^ w ∧ lt0 ≤ lt1 ∧ lt1 < 2 ^ w ∧
-    (((lt1 - lt0 - 1) / (2 ^ W - 1)) * onesM) < 2 ^ w ∧
-    ((((((lt1 - lt0 - 1) / (2 ^ W - 1)) * onesM) >>> ((m - 1) * W)) &&&
-      (2 ^ W - 1)) < 2 ^ w) := by
-  intro W onesM lt0 lt1
+    (lt1 - lt0) ^^^ (lt1 - lt0 - 1) < 2 ^ w ∧ lowMask < 2 ^ w ∧
+    ((lowMask / (2 ^ W - 1)) * onesM) < 2 ^ w ∧
+    (((((lowMask / (2 ^ W - 1)) * onesM) >>> ((m - 1) * W)) &&& (2 ^ W - 1)) < 2 ^ w) := by
+  intro W onesM lt0 lt1 lowMask
   have hmW_lt : m * W < w :=
     (one_mul (m * W) ▸ Nat.mul_lt_mul_of_pos_right one_lt_two
       (Nat.mul_pos hm_pos (by omega))).trans_le (Nat.mul_assoc 2 m W ▸ hmW)
@@ -261,9 +311,12 @@ private theorem swarFindEq_word_bounds {w fpBits m q word : ℕ}
   have hlhs0 := swarRank_lhs_bounds hq.le hword hlanes
   have hlhs1 := swarRank_lhs_bounds hq hword hlanes
   have hlt1_mW : lt1 < 2 ^ (m * W) := ltMask_lt fpBits m (q + 1) word
-  have honesJ_mW : (lt1 - lt0 - 1) / (2 ^ W - 1) < 2 ^ (m * W) :=
-    (Nat.div_le_self _ _).trans_lt ((Nat.sub_le _ _).trans_lt ((Nat.sub_le _ _).trans_lt hlt1_mW))
-  have hprod_lt : ((lt1 - lt0 - 1) / (2 ^ W - 1)) * onesM < 2 ^ w := by
+  have hxor_mW : (lt1 - lt0) ^^^ (lt1 - lt0 - 1) < 2 ^ (m * W) :=
+    Nat.xor_lt_two_pow ((Nat.sub_le _ _).trans_lt hlt1_mW)
+      ((Nat.sub_le _ _).trans_lt ((Nat.sub_le _ _).trans_lt hlt1_mW))
+  have hlow_mW : lowMask < 2 ^ (m * W) := (Nat.shiftRight_le _ 1).trans_lt hxor_mW
+  have honesJ_mW : lowMask / (2 ^ W - 1) < 2 ^ (m * W) := (Nat.div_le_self _ _).trans_lt hlow_mW
+  have hprod_lt : (lowMask / (2 ^ W - 1)) * onesM < 2 ^ w := by
     refine (Nat.mul_lt_mul'' honesJ_mW (swarOnes_lt W m)).trans_le ?_
     rw [← Nat.pow_add, ← two_mul, ← Nat.mul_assoc]
     exact Nat.pow_le_pow_right two_pos hmW
@@ -272,7 +325,9 @@ private theorem swarFindEq_word_bounds {w fpBits m q word : ℕ}
     (swarOnes_lt W m).trans (Nat.pow_lt_pow_right Nat.one_lt_two hmW_lt),
     hlhs0.1, Nat.mul_le_mul_right _ (by omega),
     hlhs1.2.trans (Nat.pow_lt_pow_right Nat.one_lt_two hmW_lt), hmono,
-    hlt1_mW.trans (Nat.pow_lt_pow_right Nat.one_lt_two hmW_lt), hprod_lt,
+    hlt1_mW.trans (Nat.pow_lt_pow_right Nat.one_lt_two hmW_lt),
+    hxor_mW.trans (Nat.pow_lt_pow_right Nat.one_lt_two hmW_lt),
+    hlow_mW.trans (Nat.pow_lt_pow_right Nat.one_lt_two hmW_lt), hprod_lt,
     Nat.and_le_right.trans_lt ((Nat.sub_lt (Nat.two_pow_pos W) Nat.one_pos).trans_le
       (Nat.pow_le_pow_right Nat.two_pos hW_lt.le))⟩
 
@@ -285,17 +340,18 @@ theorem realizesBounded_swarFindEqGen :
   realize
   all_goals
     clear hwords
-    obtain ⟨hmW, hq1, hword, hlanes⟩ := h
+    obtain ⟨_, hmW, hq1, hword, hlanes⟩ := h
     have hm_pos : 0 < d.m := by omega
     obtain ⟨hmW_lt, hW_lt, htop_lt, h1_lt, hmsk_ne, honesM_w, hadd0, hle01, hmul1, hmono,
-      hlt1_w, hprod_w, hout_w⟩ := swarFindEq_word_bounds hm_pos hmW hq1 hword hlanes
+      hlt1_w, hxor_w, hlow_w, hprod_w, hout_w⟩ := swarFindEq_word_bounds hm_pos hmW hq1 hword hlanes
     dsimp only [ltMask, swarOnes, Fits] at *
     try simp only [Nat.one_shiftLeft] at *
     have hw_lt : w < 2 ^ w := Nat.lt_two_pow_self
     first
     | exact h1_lt | exact hmsk_ne | exact hadd0 | exact hadd0.trans hle01 | exact hmono
     | omega
-    | fits [hmW_lt, hW_lt, htop_lt, honesM_w, hadd0, hle01, hmul1, hmono, hlt1_w, hprod_w, hout_w]
+    | fits [hmW_lt, hW_lt, htop_lt, honesM_w, hadd0, hle01, hmul1, hmono, hlt1_w, hxor_w,
+        hlow_w, hprod_w, hout_w]
 
 /-! ## Section 2: Bitstream-backed SWAR `WaitingList` (`2 ≤ ℓ ≤ depth`) -/
 
@@ -798,7 +854,10 @@ private theorem wait_key_swarPre {w k : ℕ} {e : WaitListEnv}
   have h2m_le : 2 * wl.entries.length * (e.idCurBits + 2 + 2) ≤ e.w :=
     (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 2
       (wl.len_le.trans (Nat.le_succ _)))).trans hrep.two_cap_keys_le_w
-  exact ⟨⟨h2m_le, hk1_lt, hrep.keys_lt, wait_key_lanes_lt hrep⟩,
+  have hm_pow : wl.entries.length ≤ 2 ^ (e.idCurBits + 2 + 2) :=
+    (wl.card_dom.symm.trans_le ((Finset.card_le_univ _).trans_eq (Fintype.card_fin _))).trans
+      (Nat.pow_le_pow_right Nat.two_pos (by omega))
+  exact ⟨⟨hm_pow, h2m_le, hk1_lt, hrep.keys_lt, wait_key_lanes_lt hrep⟩,
     hk1_lt.trans_le (Nat.pow_le_pow_right Nat.two_pos (by omega : e.idCurBits + 2 ≤ e.w))⟩
 
 private theorem realizesBounded_waitFindGen :
@@ -946,7 +1005,9 @@ def waitPushGenProg : (WaitListEnv × (ℕ × ℕ)) → Memory.Prog Unit
   | (e, (k, prev)), s =>
     ∃ (totalBits : ℕ) (wl : WaitingList e.idCurBits e.idPrevBits e.cap),
       e.w = w ∧ k < 2 ^ e.idCurBits ∧ prev < 2 ^ e.idPrevBits ∧
-      wl.entries.length + 1 ≤ e.cap ∧ WaitingListRep e wl s.mem ∧
+      wl.entries.length + 1 ≤ e.cap ∧
+      (∀ hk : k < 2 ^ e.idCurBits, ⟨k, hk⟩ ∉ wl.dom) ∧
+      WaitingListRep e wl s.mem ∧
       e.waitBitOff + waitSliceBits e < totalBits ∧ Fits w totalBits ∧
       e.streamBase + packedWords totalBits 1 w ≤ s.frontier
 
@@ -1015,7 +1076,7 @@ theorem realizesBounded_waitPushGen :
     realizesBounded_waitWrite3]
   all_goals
     rcases d with ⟨e, k, prev⟩
-    obtain ⟨totalBits, wl, rfl, hk_lt, hp_lt, hlen1, hrep, hbd, hfit_tb, hfr⟩ := h
+    obtain ⟨totalBits, wl, rfl, hk_lt, hp_lt, hlen1, _, hrep, hbd, hfit_tb, hfr⟩ := h
     obtain ⟨hic4_lt, hww, hbc, hbk, hbv, hko, hvo, hkb_f, hvb_f, _, hic4_f, hk_s_lt, _⟩ :=
       wait_read_bounds rfl hrep hbd hfit_tb hfr
     have hk1_lt : k + 1 < 2 ^ (e.idCurBits + 4) := by
@@ -1305,8 +1366,8 @@ private example :
   have hdom : (1 : Fin 4) ∉ wl0.dom := WaitingList.dom_empty ▸ Finset.notMem_empty _
   have hft := waitPush_framedTriple (w := 64) (totalBits := 32) (e := sampleWaitEnv) (wl := wl0)
     (s := s0) rfl hwf0 sample_rep0 (by decide) (by decide) 1 2 hlen1 hdom
-  refine ⟨sampleWaitEnv, s0, ⟨32, wl0, rfl, by decide, by decide, hlen1, sample_rep0, by decide,
-    by decide, by decide⟩, hwf0, fun hm => ?_, (hft.mem_eq_of_frontier_eq hft.post.1 3
+  refine ⟨sampleWaitEnv, s0, ⟨32, wl0, rfl, by decide, by decide, hlen1, fun _ => hdom, sample_rep0,
+    by decide, by decide, by decide⟩, hwf0, fun hm => ?_, (hft.mem_eq_of_frontier_eq hft.post.1 3
       (by decide)).trans (by decide)⟩
   have hpush_len : (wl0.push 1 2 hlen1 hdom).entries.length = 1 := by
     rw [WaitingList.entries_push, List.length_cons, hnil]
@@ -1321,7 +1382,7 @@ private example :
       swarFindEq 4 2 2 129 = (1, 1) := by
   have hlanes : ∀ j < 2, laneGet 6 129 j < 2 ^ 4 := fun j hj => by
     rcases (by omega : j = 0 ∨ j = 1) with rfl | rfl <;> decide
-  refine ⟨⟨by decide, by decide, by decide, hlanes⟩,
+  refine ⟨⟨by decide, by decide, by decide, by decide, hlanes⟩,
     (swarFindEq_spec (fpBits := 4) (m := 2) (q := 2) (word := 129) (by decide) (by decide)
       (by decide) hlanes fun i hi j hj hli hlj => by
         rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;>

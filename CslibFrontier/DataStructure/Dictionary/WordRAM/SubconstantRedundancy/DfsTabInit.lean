@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsTabStep
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.Params
 
 /-!
 # Level-3 DFS Lookup Table Initialization (`initDfsLookupTabGenProg`)
@@ -614,35 +615,35 @@ private theorem dfsLevelLoop_step_active {P : TreeSchedule} {lo : LayoutOffsets}
       (DfsLevelLoopInv P lo w totalBits n_clmul e h3 M id3 s1 (k + 1)) := by
   have hj_ge : 3 ≤ 3 + k := Nat.le_add_right 3 k
   have hj_le : 3 + k ≤ P.depth := by omega
+  have hv3 := hv_s.hvalid3
   set dj := mkCanonicalLevelDesc P lo n_clmul (3 + k)
   by_cases hj_lt : 3 + k < P.depth
-  · have hp_bd := (sub3_node_bd hv_s.hvalid3 hj_ge hj_lt.le hvRel_lt).1
+  · have hp_bd := (sub3_node_bd hv3 hj_ge hj_lt.le hvRel_lt).1
     rw [← mkCanonicalLevelDesc_sub3RelOff P lo n_clmul _ hj_ge,
       ← mkCanonicalLevelDesc_stride_inner P lo n_clmul _ (by omega) hj_lt] at hp_bd
-    obtain ⟨hac_pre, hac_ft⟩ := dfsAdvanceCoord_step_spec M id3 hj_lt hwf_s hv_s.hvalid3
+    obtain ⟨hac_pre, hac_ft⟩ := dfsAdvanceCoord_step_spec M id3 hj_lt hwf_s hv3
       hM_s hvRel_lt hidJ_lt hrqJ_lt
     have hdj_id : dj.idBits = P.idBits (3 + k) := ite_eq_left (by omega)
+    have hdj_cap : dj.tableCap = P.tableCap (3 + k) := ite_eq_left (by omega)
     have hmem_iff := dfsInnerProbe_mem_iff (n_clmul := n_clmul) (idJ := idJ) M hj_lt
-      hv_s.hvalid3.w_eq hM_s hvRel_lt
+      hv3.w_eq hM_s hvRel_lt
     exact dfsLevelStep_active_branch hk hj_le hj1_fit hwf_s hfr_s hv_s hst_mem hlow_mem
-      hvRel_lt hidJ_lt hrqJ_lt hsem
-      (fun _ => ⟨⟨hv_s.hvalid3.w_eq, fun _ => ⟨totalBits, hdj_id ▸ hidJ_lt,
-        show 2 * dj.tableCap * (dj.idBits + 4) ≤ w from
-          (show dj.tableCap = P.tableCap (3 + k) from ite_eq_left (by omega)) ▸ hdj_id ▸
-            hv_s.two_meta_le_w h3 (3 + k) hj_ge hj_lt,
-        hp_bd, hp_bd.trans_lt hv_s.hvalid3.hready.hfit_tb, hv_s.hvalid3.hready.hfr_st⟩⟩, hac_pre⟩)
-      (fun hn => absurd (hv_s.hvalid3.he_depth.symm ▸ hj_lt) hn)
+      hvRel_lt hidJ_lt hrqJ_lt hsem (fun _ => ⟨⟨hv3.w_eq, fun _ => ⟨totalBits, hdj_id ▸ hidJ_lt,
+        hdj_cap ▸ hdj_id ▸ ((P.tableCap_le_nLow (by omega) hj_lt.le).trans
+          (P.nLow_le (by omega) hj_lt.le).2).trans (Nat.pow_le_pow_right Nat.two_pos (by omega)),
+        hdj_cap ▸ hdj_id ▸ hv_s.two_meta_le_w h3 (3 + k) hj_ge hj_lt,
+        hp_bd, hp_bd.trans_lt hv3.hready.hfit_tb, hv3.hready.hfr_st⟩⟩, hac_pre⟩)
+      (fun hn => absurd (hv3.he_depth.symm ▸ hj_lt) hn)
       ((show 48 + (2 + (48 + routerRoundCostBound P (3 + k) n_clmul +
         idCompressorCostBound P (3 + k + 1) n_clmul + 0)) ≤ 100 +
         (routerRoundCostBound P (3 + k) n_clmul + idCompressorCostBound P (3 + k + 1) n_clmul)
         by omega).trans (Nat.add_le_add_left (single_le_sum (f := fun m =>
           routerRoundCostBound P m n_clmul + idCompressorCostBound P (m + 1) n_clmul)
           (fun _ _ => Nat.zero_le _) (mem_Ico.mpr ⟨hj_ge, hj_lt⟩)) 100))
-      (ite_eq_left (hv_s.hvalid3.he_depth.symm ▸ hj_lt))
-      ((dfsInnerProbe_framedTriple (a := ⟨e, dj, vRel, idJ⟩) hv_s.hvalid3.w_eq
-        (fun _ => hv_s.hvalid3.w_pos) (fun _ => hp_bd) (fun _ => hv_s.hvalid3.hready.hfr_st)).mono
-        le_rfl fun _ _ h =>
-        ⟨h.2.trans (hv_s.hvalid3.w_eq ▸ (clientResult_dfsInnerProbeProg _ s).symm), h.1⟩)
+      (ite_eq_left (hv3.he_depth.symm ▸ hj_lt))
+      ((dfsInnerProbe_framedTriple (a := ⟨e, dj, vRel, idJ⟩) hv3.w_eq (fun _ => hv3.w_pos)
+        (fun _ => hp_bd) (fun _ => hv3.hready.hfr_st)).mono le_rfl fun _ _ h =>
+        ⟨h.2.trans (hv3.w_eq ▸ (clientResult_dfsInnerProbeProg _ s).symm), h.1⟩)
       hmem_iff fun hf1 => by
         obtain ⟨_, _, _, _, hac_eq_ft, _, hfr_a, hwf_a, hv3_a, hst_a, hlow_a,
           hv_lt, hid_lt, hrq_lt, hmiss_a⟩ := hac_ft.exists_eq
@@ -654,16 +655,15 @@ private theorem dfsLevelLoop_step_active {P : TreeSchedule} {lo : LayoutOffsets}
               hmem => hf1 ((hmem_iff st u₃ x hm hn hid).mpr hmem)) hsem⟩⟩)
   · have hj_eq_d : 3 + k = P.depth := Nat.le_antisymm hj_le (Nat.not_lt.mp hj_lt)
     obtain ⟨hp_bd, hlp_pre⟩ := dfsLeafProbe_pre_of_valid hj_ge hj_le hj_lt hv_s hvRel_lt hidJ_lt
-    have hmem_iff := dfsLeafProbe_mem_iff M hj_eq_d hv_s.hvalid3 hM_s hvRel_lt (idJ := idJ)
+    have hmem_iff := dfsLeafProbe_mem_iff M hj_eq_d hv3 hM_s hvRel_lt (idJ := idJ)
     exact dfsLevelStep_active_branch hk hj_le hj1_fit hwf_s hfr_s hv_s hst_mem hlow_mem
-      hvRel_lt hidJ_lt hrqJ_lt hsem (fun hlt => absurd hlt (hv_s.hvalid3.he_depth.symm ▸ hj_lt))
+      hvRel_lt hidJ_lt hrqJ_lt hsem (fun hlt => absurd hlt (hv3.he_depth.symm ▸ hj_lt))
       (fun _ => hlp_pre) (le_add_of_le_of_nonneg (by decide : 48 + (4 + 0) ≤ 100) (Nat.zero_le _))
-      (ite_eq_right (hv_s.hvalid3.he_depth.symm ▸ hj_lt))
-      ((dfsLeafProbe_framedTriple (a := ⟨e, dj, vRel, idJ⟩) hv_s.hvalid3.w_eq
-        hv_s.hvalid3.w_pos (hv_s.hvalid3.he_lu ▸ hj_eq_d ▸ hidJ_lt) hv_s.hlsb_pos
-        (valid3_leafSubEntryBits_pos hv_s.hvalid3) hp_bd hv_s.hvalid3.hlst_bd
-        hv_s.hvalid3.hready.hfr_st).mono le_rfl fun _ _ h =>
-        ⟨h.2.trans (hv_s.hvalid3.w_eq ▸ (clientResult_dfsLeafProbeProg _ s).symm), h.1⟩)
+      (ite_eq_right (hv3.he_depth.symm ▸ hj_lt))
+      ((dfsLeafProbe_framedTriple (a := ⟨e, dj, vRel, idJ⟩) hv3.w_eq hv3.w_pos
+        (hv3.he_lu ▸ hj_eq_d ▸ hidJ_lt) hv_s.hlsb_pos (valid3_leafSubEntryBits_pos hv3) hp_bd
+        hv3.hlst_bd hv3.hready.hfr_st).mono le_rfl fun _ _ h =>
+        ⟨h.2.trans (hv3.w_eq ▸ (clientResult_dfsLeafProbeProg _ s).symm), h.1⟩)
       hmem_iff fun hf1 => FramedTriple.pure ⟨hk, rfl, hwf_s, hfr_s, hv_s, hst_mem, hlow_mem,
         Or.inl ⟨rfl, rfl, fun _ => by omega, fun st u₃ q₃ hm =>
           ⟨fun m h3m hm_lt hmd => (eq_or_lt_of_le (Nat.lt_succ_iff.mp hm_lt)).elim
