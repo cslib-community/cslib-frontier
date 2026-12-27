@@ -30,6 +30,7 @@ never changes more than `t` bits.
 ## Main results
 
 * `Cslib.Code.XorLinear.le_hammingDist_of_weight`: from weights to distances.
+* `Cslib.Code.XorLinear.xor_xor_xor_cancel_left`: removing a known offset from a received word.
 * `Cslib.Code.XorLinear.decoded_iff_of_weight`: the message and the number of errors are unique
   within the correction radius.
 * `Cslib.Code.XorLinear.nearestMessage_encode_xor`: the decoder corrects `t` errors.
@@ -49,6 +50,12 @@ namespace Cslib.Code.XorLinear
 open BitString
 
 variable {k n t : ℕ} {f : BitVec k → BitVec n}
+
+/-- Xoring with `x` cancels the `x` inside: `x ^^^ (c ^^^ (x ^^^ m)) = c ^^^ m`. Removing a known
+offset `x` from a received word `c ^^^ (x ^^^ m)` leaves the error `c` on the codeword `m`. -/
+theorem xor_xor_xor_cancel_left (x c m : BitVec n) : x ^^^ (c ^^^ (x ^^^ m)) = c ^^^ m := by
+  rw [← BitVec.xor_assoc c, BitVec.xor_comm c, BitVec.xor_assoc x, ← BitVec.xor_assoc x x,
+    BitVec.xor_self, BitVec.zero_xor]
 
 /-- For a linear encoder, a lower bound on nonzero weights controls all pairwise distances. -/
 theorem le_hammingDist_of_weight (hadd : ∀ a b, f (a ^^^ b) = f a ^^^ f b) {δ : ℕ}

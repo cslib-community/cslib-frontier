@@ -219,12 +219,6 @@ def decodeVectors (c : CodeVectors) : Payload :=
     hamming := fun j => nearestMessage hammingEncode (c.hamming j ^^^ (modulation u₀).hamming j)
     rest := c.rest }
 
-/-- Xoring with `x` cancels the `x` inside: `x ^^^ (c ^^^ (x ^^^ m)) = c ^^^ m`. -/
-theorem xor_xor_xor_cancel_left {n : ℕ} (x c m : BitVec n) :
-    x ^^^ (c ^^^ (x ^^^ m)) = c ^^^ m := by
-  rw [← BitVec.xor_assoc c, BitVec.xor_comm c, BitVec.xor_assoc x, ← BitVec.xor_assoc x x,
-    BitVec.xor_self, BitVec.zero_xor]
-
 /-- If `c 0` has at most three errors, the decoder finds each `u j` whose vector `c j` has at most
 three errors in the Golay code, or at most one in the Hamming code. -/
 theorem decodeVectors_of_weight_le {u : Payload} {c : CodeVectors}

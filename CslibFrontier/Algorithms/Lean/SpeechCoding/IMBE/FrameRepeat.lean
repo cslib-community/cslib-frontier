@@ -117,6 +117,7 @@ the total and `r` the estimate of the error rate. -/
 
 /-- What the decoder keeps from one frame to the next: the model parameters of the previous frame
 and the estimate `ε_R(-1)` of its error rate. -/
+@[ext]
 structure DecoderState (P : Type*) where
   /-- The model parameters of the previous frame. -/
   params : P
@@ -320,11 +321,11 @@ private theorem errorRate_run_of_clean (s : DecoderState P) (rs : List (List Boo
     push_cast
     ring
 
-/-- **Five clean frames end the muting.** From an estimate below `0.1095`, as every estimate that
-the decoder reaches is by `errorRate_run_lt`, five or more frames in which the decoder corrects no
-errors bring the estimate to at most `0.0875`, so the decoder does not mute. Frames received without
-errors are such frames by `totalErrors_deinterleave_interleave`. -/
-theorem not_isMuted_run_of_clean (s : DecoderState P) (h : s.errorRate < 0.1095)
+/-- **Five clean frames end the muting.** From an estimate of at most `0.1095`, which every estimate
+that the decoder reaches is by `errorRate_run_lt`, five or more frames in which the decoder corrects
+no errors bring the estimate to at most `0.0875`, so the decoder does not mute. Frames received
+without errors are such frames by `totalErrors_deinterleave_interleave`. -/
+theorem not_isMuted_run_of_clean (s : DecoderState P) (h : s.errorRate ≤ 0.1095)
     (rs : List (List Bool)) (hlen : 5 ≤ rs.length)
     (hrs : ∀ r ∈ rs, totalErrors (deinterleave r) = 0) :
     ¬ IsMuted (s.run decode rs).errorRate := by
@@ -339,30 +340,47 @@ theorem not_isMuted_run_of_clean (s : DecoderState P) (h : s.errorRate < 0.1095)
 
 /-- The first six bits of `b 0` are the first six places of the order of the 88 bits. -/
 private theorem idxOf_bitOrder_zero (L : ℕ) {j : ℕ} (hj : j < 6) :
-    (bitOrder L).idxOf (0, j + 2) < 81 := by
+    (bitOrder L).idxOf (0, j + 2) = 5 - j := by
   simp only [bitOrder, List.append_assoc]
   rw [List.idxOf_append_of_mem (by interval_cases j <;> decide)]
   interval_cases j <;> decide
 
+/-- The six most significant bits of the decoded pitch code are those of the decoded `u 0`, whatever
+the number of harmonics that the decoder finds. -/
+private theorem decodeFrame_zero_div_four (r : List Bool) :
+    decodeFrame r 0 / 4 = ((decodeVectors (deinterleave r)).golay 0).toNat / 64 := by
+  have hi : ∀ j < 6, payloadOrder.idxOf (0, j + 6) = 5 - j := by decide +kernel
+  have h8 : valueBits (receivedCount r) 0 = 8 := rfl
+  refine Nat.eq_of_testBit_eq fun j => ?_
+  change (_ / 2 ^ 2).testBit j = (_ / 2 ^ 6).testBit j
+  rw [Nat.testBit_div_two_pow, Nat.testBit_div_two_pow]
+  rcases lt_or_ge j 6 with hj | hj
+  · have hm : (0, j + 6) ∈ payloadOrder := FrameVectors.mem_bitList.2 (by omega)
+    have h := FrameVectors.getD_toList (c := decodeVectors (deinterleave r)) hm
+    rw [hi j hj] at h
+    rw [decodeFrame, unpackBits, Nat.testBit_ofBits_lt _ _ (by omega), idxOf_bitOrder_zero _ hj, h]
+    simp [FrameVectors.bit, BitVec.getLsbD]
+  · have hlt := unpackBits_lt (receivedCount r)
+      ((decodeVectors (deinterleave r)).toList payloadOrder) 0
+    rw [h8] at hlt
+    rw [Nat.testBit_lt_two_pow, Nat.testBit_lt_two_pow]
+    · exact (BitVec.isLt _).trans_le (Nat.pow_le_pow_right Nat.two_pos (by omega))
+    · exact hlt.trans_le (Nat.pow_le_pow_right Nat.two_pos (by omega))
+
 /-- **A burst of three symbols causes no frame repeat.** The pitch code `b 0` is one of the 208
-codes of the standard and `L` is its number of harmonics. If all the wrong bits among the 144 places
-are in three consecutive symbols, the decoded pitch code is valid and `ε 0 ≤ 1`, whatever the
-estimate `ρ` of the error rate. The two low bits of the pitch code are in the unprotected vector
-`u 7`, but changing them cannot make a valid code invalid. -/
-theorem not_isRepeat_of_burst {L : ℕ} {b : ℕ → ℕ} (hb0 : b 0 ≤ 207)
-    (hL : L = harmonicCount (decodePitch (b 0))) {r : List Bool} {s : ℕ}
+codes of the standard. If all the wrong bits among the 144 places are in three consecutive symbols,
+the decoded pitch code is valid and `ε 0 ≤ 1`, for any number `L` of harmonics in the frame and
+whatever the estimate `ρ` of the error rate. The two low bits of the pitch code are in the
+unprotected vector `u 7`, but changing them cannot make a valid code invalid. -/
+theorem not_isRepeat_of_burst {L : ℕ} {b : ℕ → ℕ} (hb0 : b 0 ≤ 207) {r : List Bool} {s : ℕ}
     (hr : ∀ p < 144, r.getD p false ≠ (encodeFrame L b).getD p false → s ≤ p / 2 ∧ p / 2 < s + 3)
     (ρ : ℝ) :
     ¬ IsRepeat (decodeFrame r 0) (golayErrors (deinterleave r) 0)
       (totalErrors (deinterleave r)) ρ := by
   rintro (h | ⟨h, -⟩)
-  · have hlt : decodeFrame r 0 < 2 ^ 8 := unpackBits_lt _ _ 0
-    have hdiv : decodeFrame r 0 / 2 ^ 2 = b 0 / 2 ^ 2 := Nat.eq_of_testBit_eq fun j => by
-      rcases lt_or_ge j 6 with hj | hj
-      · rw [Nat.testBit_div_two_pow, Nat.testBit_div_two_pow]
-        exact testBit_decodeFrame_of_burst hb0 hL hr (idxOf_bitOrder_zero L hj)
-      · have h6 : 2 ^ 6 ≤ 2 ^ j := Nat.pow_le_pow_right (by norm_num) hj
-        rw [Nat.testBit_lt_two_pow (by omega), Nat.testBit_lt_two_pow (by omega)]
+  · have hdiv : decodeFrame r 0 / 4 = b 0 / 4 := by
+      rw [decodeFrame_zero_div_four, (decode_of_burst _ r s hr).1,
+        toNat_ofList_packBits (by omega)]
     omega
   · have := (errors_le_one_of_burst _ r s hr).1 0
     omega
@@ -370,12 +388,12 @@ theorem not_isRepeat_of_burst {L : ℕ} {b : ℕ → ℕ} (hb0 : b 0 ≤ 207)
 /-- After a burst of three symbols, unless it mutes, the decoder takes the model parameters of the
 received frame. -/
 theorem params_next_of_burst (s : DecoderState P) {L : ℕ} {b : ℕ → ℕ} (hb0 : b 0 ≤ 207)
-    (hL : L = harmonicCount (decodePitch (b 0))) {r : List Bool} {t : ℕ}
+    {r : List Bool} {t : ℕ}
     (hr : ∀ p < 144, r.getD p false ≠ (encodeFrame L b).getD p false → t ≤ p / 2 ∧ p / 2 < t + 3)
     (hm : ¬ IsMuted (s.next decode r).errorRate) :
     (s.next decode r).params = decode s.params r := by
   rw [errorRate_next] at hm
-  have hn := not_or.2 ⟨not_isRepeat_of_burst hb0 hL hr
+  have hn := not_or.2 ⟨not_isRepeat_of_burst hb0 hr
     (nextErrorRate s.errorRate (totalErrors (deinterleave r))), hm⟩
   simp [next, hn]
 

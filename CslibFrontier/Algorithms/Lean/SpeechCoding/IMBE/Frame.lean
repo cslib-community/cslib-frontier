@@ -88,7 +88,8 @@ private theorem toList_ofList_packBits {L : ℕ} (h9 : 9 ≤ L) (h56 : L ≤ 56)
     rw [packBits, List.length_map, length_bitOrder h9 h56]
     decide +kernel)
 
-private theorem toNat_ofList_packBits {L : ℕ} {b : ℕ → ℕ} (hb : b 0 < 256) :
+/-- The six most significant bits of `u 0` are those of the pitch code `b 0`, for any `L`. -/
+theorem toNat_ofList_packBits {L : ℕ} {b : ℕ → ℕ} (hb : b 0 < 256) :
     ((.ofList payloadOrder (packBits L b) : Payload).golay 0).toNat / 64 = b 0 / 4 := by
   have hi : ∀ j < 6, payloadOrder.idxOf (0, 6 + j) = 5 - j := by decide +kernel
   refine Nat.eq_of_testBit_eq fun j => ?_
