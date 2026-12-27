@@ -78,7 +78,8 @@ outfix-freeness (`coe_shortAccepts_of_isOutfixFree`).
 
 The bounded deciphering delay procedure (`decidableRightDecodableAccepts`, in
 `RegularDecipheringDelay`) accepts `0*1`, `10*` and `{0, 01}`, and rejects `{0, 01, 11}` (a code
-without finite delay: `0 (11)ⁿ` is a prefix of `01 (11)ⁿ`) and `{0, 01, 10}` (not a code).
+without finite delay: `0 (11)ⁿ` is a prefix of `01 (11)ⁿ`) and `{0, 01, 10}` (not a code). At
+the boundaries it accepts the empty language and rejects `{ε, 1}` and `0*` (empty word).
 -/
 
 set_option linter.privateModule false
@@ -599,5 +600,8 @@ instance : DecidablePred (· ∈ zeroOneEleven.accept) :=
 #guard (decidableRightDecodableAccepts zeroZeroOne).decide
 #guard !(decidableRightDecodableAccepts zeroOneEleven).decide
 #guard !(decidableRightDecodableAccepts zeroOneTen).decide
+#guard (decidableRightDecodableAccepts emptyLang).decide
+#guard !(decidableRightDecodableAccepts emptyOrOne).decide
+#guard !(decidableRightDecodableAccepts zeroStar).decide
 
 end CslibFrontierTests.RegularCodeProperties

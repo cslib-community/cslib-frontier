@@ -36,7 +36,9 @@ register_result "regular-deciphering-delay-decidability" where
     cites [20] and gives no procedure): a failure of delay d is guessed as a word over \
     α × Bool × Bool whose two marking tracks give the factorizations u v₁ … v_d and u' w, and \
     not_hasDecipheringDelay_accepts_iff shows that delay d fails iff the product automaton \
-    delayDFA M accepts such a word with d + 1 marks on the first track; a pumping argument \
+    delayDFA M accepts such a word with d + 1 marks on the first track (both step theorems \
+    assume M.start ∉ M.accept, that is [] ∉ M.accepts, which the decision procedure derives \
+    from unique decodability); a pumping argument \
     (exists_hasDecipheringDelay_accepts_iff) shows that a finite delay exists iff no \
     reachable, co-accessible state of delayDFA M lies on a cycle reading a first-track mark. \
     Not formalized: L_ldecodable (finite delay of the reversal, which needs an automaton for \

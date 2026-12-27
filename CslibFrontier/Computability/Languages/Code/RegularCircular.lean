@@ -181,7 +181,7 @@ theorem isCircularCode_accepts_iff :
     have hfst : e₁.map Prod.fst = e₂.map Prod.fst := by
       simp only [e₁, e₂, map_fst_encodeCuts, List.map_append, map_fst_markLast, List.map_map,
         ← hU]
-      rw [map_fst_comp_map_false]
+      simp [Function.comp_def]
     obtain ⟨hz₁, hz₂⟩ := map_zipWith_tracks hfst
     refine h (M.evalFrom M.start w) ⟨List.zipWith (fun x y => (x.1, x.2, y.2)) e₁ e₂, ?_⟩
     rw [circularDFA, DFA.accepts_inter, Language.mem_inf, DFA.accepts_comap, DFA.accepts_comap]

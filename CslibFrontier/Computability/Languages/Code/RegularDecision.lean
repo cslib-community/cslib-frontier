@@ -70,11 +70,6 @@ def encodeCuts (L : List (List α)) : List (α × Bool) :=
 @[simp] theorem encodeCuts_nil : encodeCuts ([] : List (List α)) = [] := by
   rw [encodeCuts, List.map_nil, List.flatten_nil]
 
-/-- Erasing the marks of an unmarked word gives back the word. -/
-theorem map_fst_comp_map_false (w : List α) :
-    List.map (Prod.fst ∘ fun a => (a, false)) w = w := by
-  induction w <;> simp_all
-
 /-- The encoding of a factorization starts with the marked first factor. -/
 @[simp] theorem encodeCuts_cons (u : List α) (L : List (List α)) :
     encodeCuts (u :: L) = markLast u ++ encodeCuts L := by
@@ -99,7 +94,7 @@ private theorem markLast_ne_nil {u : List α} (hu : u ≠ []) : markLast u ≠ [
   | cons a t => simp [markLast]
 
 /-- A nonempty word carries exactly one mark in `markLast`. -/
-theorem countP_snd_markLast {u : List α} (hu : u ≠ []) : (markLast u).countP (·.2) = 1 := by
+private theorem countP_snd_markLast {u : List α} (hu : u ≠ []) : (markLast u).countP (·.2) = 1 := by
   induction u with
   | nil => exact absurd rfl hu
   | cons a t ih =>
@@ -132,7 +127,7 @@ theorem findIdx?_snd_markLast_append {u : List α} (hu : u ≠ []) (r : List (α
       simp
 
 /-- A word with a marked letter splits at its last marked letter. -/
-theorem exists_eq_append_cons_map_false {z : List (α × Bool)} (h : ∃ x ∈ z, x.2 = true) :
+private theorem exists_eq_append_cons_map_false {z : List (α × Bool)} (h : ∃ x ∈ z, x.2 = true) :
     ∃ z₁ a, ∃ w : List α, z = z₁ ++ (a, true) :: w.map (·, false) := by
   induction z with
   | nil => simp at h

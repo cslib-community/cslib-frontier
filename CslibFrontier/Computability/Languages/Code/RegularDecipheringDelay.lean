@@ -26,11 +26,11 @@ A failure of delay `d` consists of codewords `u ≠ u'`, a product `v` of `d` co
 message `w` with `u v` a prefix of `u' w`. Such a failure is guessed as a word `x = u v` with two
 marking tracks, each marking the last letter of every factor: the first track is the
 factorization `u, v₁, …, v_d`, checked by `pairDFA.cutDFA M`; the second one is a factorization of
-`x` over `M.accepts` followed by a proper prefix of a codeword, checked by `liveCutDFA M`; and
-`firstMarkDFA` checks that the first marks of the two tracks, which end `u` and `u'`, are at
-different positions. With `delayDFA M` the product of these automata, `M.accepts` (without the
-empty word) fails delay `d` iff `delayDFA M` accepts a word whose first track has `d + 1` marks
-(`not_hasDecipheringDelay_accepts_iff`).
+a prefix of `x` over `M.accepts` followed by a proper prefix of a codeword, checked by
+`liveCutDFA M`; and `firstMarkDFA` checks that the first marks of the two tracks, which end `u`
+and `u'`, are at different positions. With `delayDFA M` the product of these automata,
+`M.accepts` (without the empty word) fails delay `d` iff `delayDFA M` accepts a word whose first
+track has `d + 1` marks (`not_hasDecipheringDelay_accepts_iff`).
 
 A pumping argument on blocks ending with a mark of the first track shows that if `delayDFA M`
 accepts a word with more marks than it has states, then some reachable and co-accessible state
@@ -49,6 +49,7 @@ automaton for the reversed language) is not formalized here.
 
 * `Cslib.Language.firstMarkDFA`, `Cslib.Language.liveCutDFA`, `Cslib.Language.delayDFA`: the
   automata above.
+* `Cslib.Language.firstMark`: the first-track mark of a letter, counted in the main results.
 
 ## Main results
 
@@ -101,11 +102,7 @@ private theorem exists_blocks (f : β → Bool) (z : List β) : ∃ B : List (Li
 
 private theorem countP_flatten_of_forall (f : β → Bool) {B : List (List β)}
     (hB : ∀ b ∈ B, b.countP f = 1) : B.flatten.countP f = B.length := by
-  induction B with
-  | nil => rfl
-  | cons b B ih =>
-    rw [List.flatten_cons, List.countP_append, hB b (by simp),
-      ih fun c hc => hB c (by simp [hc]), List.length_cons, Nat.add_comm]
+  simp [List.countP_flatten, List.map_congr_left hB]
 
 /-- The automaton reading whole blocks, accepting when the remaining tail `tl` leads `P` to
 acceptance. -/
@@ -186,7 +183,7 @@ private theorem map_succ_inj {A B : Option ℕ} :
 
 /-- `firstMarkDFA` accepts exactly the pairs of tracks whose first marks are at different
 positions. -/
-theorem mem_accepts_firstMarkDFA {z : List (Bool × Bool)} :
+private theorem mem_accepts_firstMarkDFA {z : List (Bool × Bool)} :
     z ∈ firstMarkDFA.accepts ↔ z.findIdx? (·.1) ≠ z.findIdx? (·.2) := by
   change firstMarkDFA.evalFrom none z ∈ ({some true} : Set _) ↔ _
   induction z with
@@ -271,20 +268,22 @@ private theorem mem_accepts_liveCutDFA {z : List (α × Bool)} :
   · rintro ⟨W, p, hW, hp, rfl⟩
     exact (tail hW p).mpr hp
 
+/-- The first mark of a letter of a two-track word. -/
+def firstMark : α × Bool × Bool → Bool := fun (_, l, _) => l
+
 /-- The automaton of failures of a deciphering delay: the first marking track is a factorization
 over `M.accepts`, the second one is accepted by `liveCutDFA M`, and their first marks differ. -/
 @[expose] def delayDFA :
     DFA (α × Bool × Bool) (Option (Option σ) × Option (Option σ) × ULift.{v} (Option Bool)) :=
-  ((pairDFA.cutDFA M).comap fun x : α × Bool × Bool => (x.1, x.2.1)).inter
-    (((liveCutDFA M).comap fun x : α × Bool × Bool => (x.1, x.2.2)).inter
+  ((pairDFA.cutDFA M).comap fun ((a, l, _) : α × Bool × Bool) => (a, l)).inter
+    (((liveCutDFA M).comap fun ((a, _, r) : α × Bool × Bool) => (a, r)).inter
       ((DFA.reindex Equiv.ulift.symm firstMarkDFA).comap
-        fun x : α × Bool × Bool => (x.2.1, x.2.2)))
+        fun ((_, l, r) : α × Bool × Bool) => (l, r)))
 
 /-- Acceptance in `delayDFA M` is decidable for a finite automaton over a finite alphabet. -/
 instance instDecidableMemAcceptDelayDFA [Fintype α] [Fintype σ] [DecidableEq σ] :
-    DecidablePred (· ∈ (delayDFA M).accept) := fun s =>
-  inferInstanceAs (Decidable (s.1 = some none ∧ s.2.1 ∈ (liveCutDFA M).accept ∧
-    s.2.2.down = some true))
+    DecidablePred (· ∈ (delayDFA M).accept) := fun (s, t, c) =>
+  inferInstanceAs (Decidable (s = some none ∧ t ∈ (liveCutDFA M).accept ∧ c.down = some true))
 
 private theorem mem_accepts_delayDFA {z : List (α × Bool × Bool)} :
     z ∈ (delayDFA M).accepts ↔ z.map (fun x => (x.1, x.2.1)) ∈ (pairDFA.cutDFA M).accepts ∧
@@ -294,9 +293,10 @@ private theorem mem_accepts_delayDFA {z : List (α × Bool × Bool)} :
     DFA.accepts_comap, DFA.accepts_comap, DFA.accepts_comap, DFA.accepts_reindex]
   rfl
 
-private theorem findIdx?_snd_map_false (p : List α) :
-    (p.map (·, false)).findIdx? (·.2) = none := by
-  simp
+omit [DecidablePred (· ∈ M.accept)] in
+private theorem map_fst_live (W : List (List α)) (p : List α) :
+    (encodeCuts W ++ p.map (·, false)).map Prod.fst = W.flatten ++ p := by
+  simp [map_fst_encodeCuts, Function.comp_def]
 
 omit [DecidablePred (· ∈ M.accept)] in
 /-- A prefix `x` of a message `u' w` is a factorization `W` over `K`, starting with `u'` if it is
@@ -306,15 +306,11 @@ private theorem exists_decomposition_of_prefix {K : Set (List α)} (hnil : ∀ x
     (hp : x <+: u' ++ w.flatten) : ∃ W, ∃ p : List α,
       (∀ y ∈ W, y ∈ K ∧ y ≠ []) ∧ (p = [] ∨ ∃ t, t ≠ [] ∧ p ++ t ∈ K) ∧
       x = W.flatten ++ p ∧ (W = [] ∨ ∃ W', W = u' :: W') := by
-  have hMs : ∀ y ∈ u' :: w, y ∈ K := by
-    simp only [List.mem_cons, forall_eq_or_imp]
-    exact ⟨hu', hwK⟩
+  have hMs : ∀ y ∈ u' :: w, y ∈ K := List.forall_mem_cons.2 ⟨hu', hwK⟩
   have hW : ∀ j, ∀ y ∈ (u' :: w).take j, y ∈ K ∧ y ≠ [] := fun j y hy =>
     ⟨hMs y (List.mem_of_mem_take hy), hnil y (hMs y (List.mem_of_mem_take hy))⟩
   have hhead : ∀ j, (u' :: w).take j = [] ∨ ∃ W', (u' :: w).take j = u' :: W' := by
-    rintro (_ | j)
-    · exact Or.inl rfl
-    · exact Or.inr ⟨_, rfl⟩
+    rintro (_ | j) <;> simp
   obtain ⟨j, hj | ⟨c, t, hc, ht0, htc, hj⟩⟩ :=
     exists_cut_of_prefix (Ms := u' :: w) (by simpa only [List.flatten_cons] using hp)
   · exact ⟨_, [], hW j, Or.inl rfl, by rw [hj, List.append_nil], hhead j⟩
@@ -371,17 +367,15 @@ private theorem findIdx?_tracks {e₁ e₂ : List (α × Bool)} {z : List (α ×
 track. -/
 private theorem exists_of_not_hasDecipheringDelay (hnil : ∀ x ∈ M.accepts, x ≠ []) {d : ℕ}
     (h : ¬HasDecipheringDelay (M.accepts : Set (List α)) d) :
-    ∃ z ∈ (delayDFA M).accepts, z.countP (·.2.1) = d + 1 := by
+    ∃ z ∈ (delayDFA M).accepts, z.countP firstMark = d + 1 := by
   simp only [HasDecipheringDelay, not_forall] at h
   obtain ⟨u, hu, u', hu', v, w, hv, hvK, hwK, hp, hne⟩ := h
-  have hL : ∀ y ∈ u :: v, y ∈ M.accepts ∧ y ≠ [] := by
-    simp only [List.mem_cons, forall_eq_or_imp]
-    exact ⟨⟨hu, hnil u hu⟩, fun y hy => ⟨hvK y hy, hnil y (hvK y hy)⟩⟩
+  have hL : ∀ y ∈ u :: v, y ∈ M.accepts ∧ y ≠ [] :=
+    List.forall_mem_cons.2 ⟨⟨hu, hnil u hu⟩, fun y hy => ⟨hvK y hy, hnil y (hvK y hy)⟩⟩
   obtain ⟨W, p, hW, hlive, hx, hWu⟩ := exists_decomposition_of_prefix hnil hu' hwK hp
   have hfst : (encodeCuts (u :: v)).map Prod.fst =
       (encodeCuts W ++ p.map (·, false)).map Prod.fst := by
-    rw [map_fst_encodeCuts, List.map_append, map_fst_encodeCuts, List.map_map,
-      map_fst_comp_map_false, List.flatten_cons, hx]
+    rw [map_fst_encodeCuts, map_fst_live, List.flatten_cons, hx]
   obtain ⟨hz₁, hz₂⟩ := map_zipWith_tracks hfst
   refine ⟨List.zipWith (fun x y => (x.1, x.2, y.2)) (encodeCuts (u :: v))
     (encodeCuts W ++ p.map (·, false)), (mem_accepts_delayDFA M).mpr ⟨?_, ?_, ?_⟩, ?_⟩
@@ -391,7 +385,7 @@ private theorem exists_of_not_hasDecipheringDelay (hnil : ∀ x ∈ M.accepts, x
     exact ⟨W, p, hW, hlive, rfl⟩
   · rw [findIdx?_tracks hz₁ hz₂, encodeCuts_cons, findIdx?_snd_markLast_append (hnil u hu)]
     rcases hWu with rfl | ⟨W', rfl⟩
-    · rw [encodeCuts_nil, List.nil_append, findIdx?_snd_map_false]
+    · rw [encodeCuts_nil, List.nil_append, List.findIdx?_eq_none_iff.mpr (by simp)]
       simp
     · rw [encodeCuts_cons, List.append_assoc, findIdx?_snd_markLast_append (hnil u' hu')]
       intro heq
@@ -412,7 +406,7 @@ the empty word, delay `d` fails exactly when `delayDFA M` accepts a word whose f
 `d + 1` marks. -/
 theorem not_hasDecipheringDelay_accepts_iff (hst : M.start ∉ M.accept) (d : ℕ) :
     ¬HasDecipheringDelay (M.accepts : Set (List α)) d ↔
-      ∃ z ∈ (delayDFA M).accepts, z.countP (·.2.1) = d + 1 := by
+      ∃ z ∈ (delayDFA M).accepts, z.countP firstMark = d + 1 := by
   have hnil : ∀ x ∈ M.accepts, x ≠ [] := fun x hx h0 => hst (by subst h0; exact hx)
   constructor
   · exact exists_of_not_hasDecipheringDelay M hnil
@@ -428,12 +422,8 @@ theorem not_hasDecipheringDelay_accepts_iff (hst : M.start ∉ M.accept) (d : �
     have hv : v.length = d := by simpa using hlenL
     have hu := hL u (by simp)
     have hx : u ++ v.flatten = W.flatten ++ p := by
-      have h₁' := congrArg (List.map Prod.fst) he₁
-      have h₂' := congrArg (List.map Prod.fst) he₂
-      rw [map_fst_encodeCuts, List.map_map, List.flatten_cons] at h₁'
-      rw [List.map_map, List.map_append, map_fst_encodeCuts, List.map_map,
-        map_fst_comp_map_false] at h₂'
-      rw [h₁', ← h₂']
+      rw [← List.flatten_cons, ← map_fst_encodeCuts, ← map_fst_live, he₁, ← he₂,
+        List.map_map, List.map_map]
       rfl
     have hfirst := (findIdx?_tracks he₁.symm he₂).mp h₃
     rw [← hv]
@@ -451,39 +441,39 @@ theorem exists_hasDecipheringDelay_accepts_iff [Finite σ] (hst : M.start ∉ M.
     (∃ d, HasDecipheringDelay (M.accepts : Set (List α)) d) ↔
       ∀ q, (∃ x, (delayDFA M).evalFrom (delayDFA M).start x = q) →
         (∃ t, (delayDFA M).evalFrom q t ∈ (delayDFA M).accept) →
-          ¬∃ y, 0 < y.countP (·.2.1) ∧ (delayDFA M).evalFrom q y = q := by
+          ¬∃ y, 0 < y.countP firstMark ∧ (delayDFA M).evalFrom q y = q := by
   constructor
   · rintro ⟨d₀, hd₀⟩ q hx ht hy
-    obtain ⟨z, hz, hk⟩ := exists_le_countP_of_cycle (delayDFA M) (fun x => x.2.1) hx ht hy
+    obtain ⟨z, hz, hk⟩ := exists_le_countP_of_cycle (delayDFA M) firstMark hx ht hy
       (d₀ + 1)
-    exact (not_hasDecipheringDelay_accepts_iff M hst (z.countP (·.2.1) - 1)).mpr
+    exact (not_hasDecipheringDelay_accepts_iff M hst (z.countP firstMark - 1)).mpr
       ⟨z, hz, by omega⟩ (hd₀.mono (by omega))
   · intro h
     have := Fintype.ofFinite σ
     refine ⟨Fintype.card (Option (Option σ) × Option (Option σ) × ULift.{v} (Option Bool)), ?_⟩
     by_contra hn
     obtain ⟨z, hz, hc⟩ := (not_hasDecipheringDelay_accepts_iff M hst _).mp hn
-    obtain ⟨q, hx, ht, hy⟩ := exists_cycle_of_card_le (delayDFA M) (fun x => x.2.1) hz (by omega)
+    obtain ⟨q, hx, ht, hy⟩ := exists_cycle_of_card_le (delayDFA M) firstMark hz (by omega)
     exact h q hx ht hy
 
 /-- The automaton recording whether a mark of the first track has been read. -/
 private def markSeenDFA : DFA (α × Bool × Bool) (ULift.{v} Bool) where
-  step := fun b x => ⟨b.down || x.2.1⟩
+  step := fun b x => ⟨b.down || firstMark x⟩
   start := ⟨false⟩
   accept := {⟨true⟩}
 
 private theorem markSeenDFA_evalFrom (b : Bool) (y : List (α × Bool × Bool)) :
-    (markSeenDFA.{u, v} (α := α)).evalFrom ⟨b⟩ y = ⟨b || 0 < y.countP (·.2.1)⟩ := by
+    (markSeenDFA.{u, v} (α := α)).evalFrom ⟨b⟩ y = ⟨b || 0 < y.countP firstMark⟩ := by
   induction y generalizing b with
   | nil => simp
   | cons x y ih =>
     rw [DFA.evalFrom_cons]
-    change markSeenDFA.evalFrom ⟨b || x.2.1⟩ y = _
+    change markSeenDFA.evalFrom ⟨b || firstMark x⟩ y = _
     rw [ih, List.countP_cons]
-    cases x.2.1 <;> simp
+    cases firstMark x <;> simp
 
 private theorem exists_marked_cycle_iff (q) :
-    (∃ y, 0 < y.countP (·.2.1) ∧ (delayDFA M).evalFrom q y = q) ↔
+    (∃ y, 0 < y.countP firstMark ∧ (delayDFA M).evalFrom q y = q) ↔
       Cslib.ForMathlib.DFA.ReachesFrom ((delayDFA M).inter markSeenDFA) (q, ⟨false⟩)
         (· = (q, ⟨true⟩)) := by
   simp only [Cslib.ForMathlib.DFA.ReachesFrom, Cslib.ForMathlib.DFA.evalFrom_inter,
