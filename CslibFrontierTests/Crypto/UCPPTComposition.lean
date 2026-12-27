@@ -2247,11 +2247,19 @@ private theorem ot_certificates (n : ℕ) [NeZero n] {AdvQ AdvR : Type} (ctl : W
     maliciousGMWCircuitFamilyOfHCom2OT_emulatesOn_execCut_admissible_of_syncBarrier n C
       computable_succ_unary hC ctl,
     negligible_maliciousGMWCircuitFamilyOfHCom2OTErr n C
-      (polynomiallyBounded_gmwCircuitFamilyCap n computable_succ_unary hC)
-      (polynomiallyBounded_gmwCircuitFamily_wOut n hC) (by fun_prop)⟩
+      (polynomiallyBounded_gmwCircuitFamilyCap n computable_succ_unary hC) (by fun_prop)⟩
 
 private example {AdvQ AdvR : Type} (ctl : WordPort AdvQ AdvR) :=
   And.intro (ot_certificates 1 ctl) (And.intro (ot_certificates 2 ctl) (ot_certificates 3 ctl))
+
+/-- At `n = 0`, `negligible_maliciousGMWCircuitFamilyOfHCom2OTErr` accepts an exponential output
+width `wOut κ = 2 ^ κ` without a separate `PolynomiallyBounded wOut` hypothesis. -/
+private example :
+    Negligible fun κ => maliciousGMWCircuitFamilyOfHCom2OTErr 0 (fun _ => 0) (fun κ => 2 ^ κ)
+      (fun _ => ⟨.empty, fun u => absurd u.isLt (by simp)⟩) κ (κ + 1) :=
+  negligible_maliciousGMWCircuitFamilyOfHCom2OTErr 0 _
+    ((PolynomiallyBounded.const 2).mono_of_le fun _ => by
+      simp [gmwCircuitFamilyCap, gmwCapVal_eq, gmwOutBase_eq]) (by fun_prop)
 
 private theorem otErr_growingAnd3_80 :
     0 < maliciousGMWCircuitFamilyOfHCom2OTErr 3 (fun k => k + 1) (fun k => k + 1)

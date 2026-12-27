@@ -379,15 +379,20 @@ theorem advantage_maliciousGMWCircuitFamilyOfHCom2OT_compSim_le_of_exact (n : �
     (advantage_maliciousGMWCircuitFamilyOfHCom2OT_dummy_le_of_exact n wIn wOut C hCset _ κ z)
 
 /-- `maliciousGMWCircuitFamilyOfHCom2OTErr n wIn wOut C κ (q κ)` is negligible whenever the wire
-capacity, the output width, and the call schedule `q` are polynomially bounded. -/
+capacity and the call schedule `q` are polynomially bounded. -/
 theorem negligible_maliciousGMWCircuitFamilyOfHCom2OTErr (n : ℕ) {wIn wOut q : ℕ → ℕ}
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
     (hcap : PolynomiallyBounded (gmwCircuitFamilyCap n wIn wOut C))
-    (hwOut : PolynomiallyBounded wOut) (hq : PolynomiallyBounded q) :
-    Negligible (fun κ => maliciousGMWCircuitFamilyOfHCom2OTErr n wIn wOut C κ (q κ)) :=
-  negligible_authGMWOfHCom2OTErr n hcap (by
-    unfold maliciousGMWCircuitFamilyOfHCom2OTCalls ucAbsorbBound
-    fun_prop)
+    (hq : PolynomiallyBounded q) :
+    Negligible (fun κ => maliciousGMWCircuitFamilyOfHCom2OTErr n wIn wOut C κ (q κ)) := by
+  have hwOut : PolynomiallyBounded (fun κ => n * (wOut κ + 1)) :=
+    (hcap.add (.const n)).mono_of_le fun κ => by
+      dsimp only [gmwCircuitFamilyCap]
+      rw [gmwCapVal_eq, Nat.mul_add, Nat.mul_one]
+      omega
+  refine negligible_authGMWOfHCom2OTErr n hcap ?_
+  unfold maliciousGMWCircuitFamilyOfHCom2OTCalls ucAbsorbBound
+  fun_prop
 
 /-! ### Call-indexed and asymptotic emulation -/
 
@@ -487,8 +492,7 @@ private theorem witness_of_concreteWitness (n : ℕ) [NeZero n] {wIn wOut : ℕ 
       (fsfeCircuitFamily n wIn wOut C).toProtocol A S := by
   have hneg {q : ℕ → ℕ} (hq : PolynomiallyBounded q) :=
     negligible_maliciousGMWCircuitFamilyOfHCom2OTErr n C
-      (polynomiallyBounded_gmwCircuitFamilyCap n hwIn hC)
-      (polynomiallyBounded_gmwCircuitFamily_wOut n hC) hq
+      (polynomiallyBounded_gmwCircuitFamilyCap n hwIn hC) hq
   refine ⟨w.eligible, fun _ _ h => ⟨h.1, trivial⟩, fun Cset Z hZ draw _ => ?_⟩
   obtain hCset | ⟨pZ, hpZ⟩ := hZ.2
   · exact negligible_of_le (hneg (.const 0)) fun κ => w.bound κ 0 Cset Z draw (.inl hCset)
