@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MaliciousGMWWordOfHCom2
 import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
-import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Execution-Capped Emulation for `n`-Party Malicious GMW over `(fHCom2Word, fHComMulWord)`
@@ -35,8 +33,8 @@ untruncated executions have uniform strict-PPT output laws (#1212).
   strict-PPT simulator.
 * **Real `ProtocolCap`.** The hybrid subroutines `fHCom2Word` and `fHComMulWord` have replies that
   grow with their state, so `execCap_maliciousGMWWordProtocolOfHCom2_of_cost` transports the
-  request-cost bound through any `AdversaryRequestCostBounded` adversary (in particular, any
-  `SteadyAdversaryAdmissible` one).
+  request-cost bound (via `hasPolyRequestCost_absorbAdversary`) through any
+  `AdversaryRequestCostBounded` adversary (in particular, any `SteadyAdversaryAdmissible` one).
 
 Where `maliciousGMWAuthExecCutSource` asks for a global bound on the replies of the adversary,
 `maliciousGMWWordOfHCom2ExecCutSource` keeps `SteadyAdversaryAdmissible`, which `dummyAdversary`
@@ -133,38 +131,6 @@ theorem execCap_fsfe_circuitFunctionality_of_cost (n wIn wOut : ℕ) [NeZero n]
     Computational.ReplyCap.of_global _ Cset
       (fsfe_circuitFunctionality_isReplyBounded n wIn wOut C).routeCorrupt⟩
 
-/-- Absorbing an adversary whose request cost per activation is polynomially bounded in its request
-keeps the total request cost of an environment polynomial-time bounded. -/
-private theorem exists_requestCost_absorbAdversary {n : ℕ} {In Out NetQ NetR Q R : Type}
-    {party : WordPort (Fin n × In) (Option Out)} {net : WordPort NetQ NetR}
-    {control : WordPort Q R} {A : Adversary n Q R NetQ NetR}
-    (hA : AdversaryRequestCostBounded net control A) (Cset : Finset (Fin n))
-    {Z : Environment n In Out Q R}
-    (hcost : ∃ B : ℕ × List Bool → ℕ, ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
-      ∀ κ z, OracleComp.IsCostBounded
-        (WordInterface.exec party control).requestCost (Z κ z) (B (κ, z))) :
-    ∃ B : ℕ × List Bool → ℕ, ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
-      ∀ κ z, OracleComp.IsCostBounded
-        (WordInterface.exec party net).requestCost (absorbAdversary Cset A Z κ z) (B (κ, z)) := by
-  obtain ⟨budget, hbudget, hsends⟩ := hA
-  obtain ⟨B, hB, hZ⟩ := hcost
-  obtain ⟨c, d, hle⟩ := hbudget.exists_le
-  let param (κ : ℕ) : PPTParam n := ⟨κ, 0, Cset⟩
-  let step (p : ℕ × List Bool) : ℕ :=
-    c * (2 * (encPPTParam n (param p.1)).length + B p + 2) ^ d
-  have hparam : ComputableInPolyTime (fun p : ℕ × List Bool => param p.1)
-      (encProd encUnary encBits) (encPPTParam n) := by
-    dsimp only [param]
-    fun_prop
-  refine ⟨fun p => B p * max 1 (step p), by realize_ppt [step], fun κ z =>
-    isCostBounded_absorbAdversary_of_inv party net control A Cset Z κ z (B (κ, z)) (step (κ, z))
-      (fun _ => True) (fun _ _ => trivial) (fun q s _ hq => ⟨?_, fun _ _ => trivial⟩) (hZ κ z)⟩
-  have h := hsends (param κ) (control.query q) s
-  rw [control.queryDecoder.decode_enc] at h
-  refine h.mono ((hle (param κ, control.query q)).trans
-    (Nat.mul_le_mul_left c (Nat.pow_le_pow_left ?_ d)))
-  enc_len
-
 /-- For an `AdversaryRequestCostBounded` strict-PPT adversary and an environment of polynomially
 bounded request cost, the untruncated real execution of
 `maliciousGMWWordProtocolOfHCom2 n wIn wOut C` at fixed `(n, wIn, wOut, C)` carries the full
@@ -185,7 +151,8 @@ theorem execCap_maliciousGMWWordProtocolOfHCom2_of_cost (n wIn wOut : ℕ) [NeZe
   ⟨(hA.liftAdversary (party := sfePartyPort n wIn wOut)).replyCapOn_of_cost Cset Z hcost,
     ((maliciousGMWWordProtocolOfHCom2_isPPT_of_fixedFinite n wIn wOut C).corruptRouter
       (WordPort.computable_partyIndex (sfeInputPort wIn wOut))).replyCapOn_of_cost Cset _
-      (exists_requestCost_absorbAdversary hcostA Cset hcost)⟩
+      (hasPolyRequestCost_absorbAdversary (sfePartyPort n wIn wOut)
+        (maliciousGMWWordOfHCom2RealNetPort n wIn wOut) control hcostA Cset Z hcost)⟩
 
 /-! ### Emulation into the execution-capped target -/
 
