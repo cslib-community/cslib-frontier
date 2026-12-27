@@ -10540,14 +10540,15 @@ The first Fourier moment and the decision tree spectral norm bound give Lemma 4.
 With `s = max(4,⌈log₂(2/ε)⌉)` and width `w`, the weight above degree `68 w s − 1` is at most `ε`.
 The subtraction is truncated at zero, and width zero gives a constant function.
 §4.4, p. 102, Theorems 4.24 and 4.25.
-[Unbounded/DNFSpectralBound](../CslibFrontier/Computability/Circuit/Boolean/Unbounded/DNFSpectralBound.lean) bounds the sum of absolute Fourier coefficients through degree `k` by `2 (20 w)^k` for every positive upper bound `w` on term length.
+[Unbounded/DNFSpectralBound](../CslibFrontier/Computability/Circuit/Boolean/Unbounded/DNFSpectralBound.lean) bounds the sum of absolute Fourier coefficients through degree `k` by `(3/2) (20 w)^k` for every positive upper bound `w` on term length.
 The printed proof takes `p = 1/(20w)`, so it implicitly needs positive width.
-At width zero the library allows the empty DNF, whose coefficient on the empty set is one, contradicting the printed bound at degree one.
+Every width-zero DNF is constant. The empty DNF is false, and any nonempty width-zero DNF contains an empty term and is true.
+In either case the constant coefficient has absolute value one, whereas the printed bound vanishes for every `k ≥ 1`.
 At this choice of `p`, Håstad’s Switching Lemma bounds the probability of decision tree complexity at least `s` by `(1/4)^s`.
-Summing the weighted tails gives an exponential moment at most `3/2`, sufficient for Lemma 4.23.
+Summing the increments of the exponential moment gives an upper bound of `3/2`, so Lemma 4.23 improves the printed factor `2` to `3/2`.
 For Theorem 4.25, take `k = 68 w max(4,⌈log₂(4/ε)⌉) - 1`.
 Theorem 4.22 controls the degree tail by half the error, and Exercise 3.16 applied to the low-degree part accounts for the other half.
-The cardinality bound `8 (20 w)^(2k) / ε` is `w^O(w log(1/ε))` for `w ≥ 2` and `0 < ε ≤ 1/2`.
+The cardinality bound `(9/2) (20 w)^(2k) / ε` is `w^O(w log(1/ε))` for `w ≥ 2` and `0 < ε ≤ 1/2`.
 §4.5, pp. 103–107, Definitions 4.26–4.27, the LMN Theorem, Theorem 4.30 and Corollary 4.32.
 The AND/OR gate count of a layered circuit of size `s` is `M = s + 1` including the output, with negations of input literals free.
 Its AND/OR depth is at most the number of layers above the literals.

@@ -26,9 +26,9 @@ register_result "odonnell-dnf-low-degree-spectral-norm" where
   ]
   scope := "For every DNF with terms of length at most w and every natural k, the sum of \
     the absolute Fourier coefficients of its sign function through degree k is at most \
-    2 (20 w)^k for w > 0. The printed statement omits positivity, used in the proof to \
-    sample at 1/(20w). In the library the empty DNF has width zero and spectral norm one \
-    already at k = 1, so the positive width bound is necessary."
+    (3/2) (20 w)^k for w > 0, improving the printed factor 2. The printed proof uses \
+    1/(20w). Every width-zero DNF is constant, so the sum is one while the printed bound \
+    is zero for every k ≥ 1. The empty DNF witnesses this at degree one."
 
 register_result "odonnell-dnf-sparse-concentration" where
   title := "Sparse Fourier concentration for bounded-width DNFs"
@@ -41,5 +41,5 @@ register_result "odonnell-dnf-sparse-concentration" where
   scope := "For any natural w and ε > 0, put k = 68 w max(4, ceil(log₂(4/ε))) − 1, \
     with subtraction truncated at zero. A DNF of width \
     at most w has squared Fourier mass at most ε outside a collection of cardinality at \
-    most 8 (20 w)^(2k) / ε. This is w^O(w log(1/ε)) when w ≥ 2 and ε ≤ 1/2. Both bounds \
+    most (9/2) (20 w)^(2k) / ε. This is w^O(w log(1/ε)) when w ≥ 2 and ε ≤ 1/2. Both bounds \
     are independent of the number of terms and the input length."
