@@ -32,8 +32,9 @@ simulator `voprfSim` (`CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.S
    `UC.compose` substitution (budget `6`), discharging `C = {0, 1}` with exact `0` error.
 2. **Corrupted-server Fiat–Shamir DLEQ soundness (`0 ∈ C`, ZERO DH hardness assumptions):**
    * Single-query algebraic bound (`prob_isForgingChal_le`): for every transcript `tr`, a fresh
-     uniform challenge `cz : ZMod (F.order d)` hits `IsForgingChal F d tr cz` with probability at
-     most `(F.order d)⁻¹` (from `isForgingChal_subsingleton` / `SigmaProtocol.chaumPedersen`).
+     uniform nonzero challenge `cz : (ZMod (F.order d))ˣ` hits `IsForgingChal F d tr cz` with
+     probability at most `(F.order d - 1)⁻¹` (from `isForgingChal_subsingleton` /
+     `SigmaProtocol.chaumPedersen`).
    * Full adaptive UC security bound (`advantage_voprf_corruptServer_le`,
      `voprf_corruptServer_indistinguishableWithin`,
      `voprf_corruptServer_dummy_indistinguishableWithin`,
@@ -42,15 +43,16 @@ simulator `voprfSim` (`CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.S
      verifiability `C = {0}` and `C = {0, 1}`) and any environment/adversary making at most `qChal`
      challenge-bearing queries (`deliverToClient` or `hashChal`), real-vs-ideal UC distinguishing
      advantage is at most `(qChal : ℝ≥0) / (M κ : ℝ≥0)` whenever every group on
-     `(gen κ).eval.support` has order at least `M κ > 0`, with **zero computational hardness
-     assumptions** (information-theoretic in the programmable ROM).
+     `(gen κ).eval.support` has nonzero challenge space `F.order d - 1 ≥ M κ > 0`, with **zero
+     computational hardness assumptions** (information-theoretic in the programmable ROM).
 3. **Standalone algebraic DLEQ commitment-collision bound:**
    `prob_zkCollision_le` bounds the single-proof collision probability of
-   `dleqCommitTranscript F d pk a b r` against any finite set `S : Finset DLEQTranscript` of
-   already-queried transcripts by `(S.card : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹`. (With write-once
-   `registerKey` in `fvoprf`, the honest-server simulator `voprfSim` samples its own secret key and
-   runs the real Chaum–Pedersen prover without programming `H_chal`, so `advantage_voprf_le_bad`
-   incurs zero ZK-programming collision loss.)
+   `dleqCommitTranscript F d pk a b (r : ZMod (F.order d))` for uniform nonzero
+   `r : (ZMod (F.order d))ˣ` against any finite set `S : Finset DLEQTranscript` of already-queried
+   transcripts by `(S.card : ℝ≥0∞) * (F.order d - 1 : ℝ≥0∞)⁻¹`. (With write-once `registerKey` in
+   `fvoprf`, the honest-server simulator `voprfSim` samples its own secret key and runs the real
+   Chaum–Pedersen prover without programming `H_chal`, so `advantage_voprf_le_bad` incurs zero
+   ZK-programming collision loss.)
 
 ## Model and scope
 
@@ -95,8 +97,8 @@ simulator `voprfSim` (`CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.S
 * `Cslib.Crypto.Protocols.UC.VOPRF.voprf_bothCorrupt_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.UC.VOPRF.voprf_bothCorrupt_dummy_indistinguishableWithin`: exact
   `0`-error simulation for `C = {0, 1}`.
-* `Cslib.Crypto.Protocols.UC.VOPRF.prob_isForgingChal_le`: exact `≤ 1 / q` single-query DLEQ
-  soundness bound.
+* `Cslib.Crypto.Protocols.UC.VOPRF.prob_isForgingChal_le`: exact `≤ 1 / (q - 1)` single-query
+  DLEQ soundness bound over nonzero challenges `(ZMod q)ˣ`.
 * `Cslib.Crypto.Protocols.UC.VOPRF.voprfBadGame_corruptServer_succWithin`,
   `Cslib.Crypto.Protocols.UC.VOPRF.advantage_voprf_corruptServer_le`,
   `Cslib.Crypto.Protocols.UC.VOPRF.voprf_corruptServer_indistinguishableWithin`,
@@ -105,7 +107,7 @@ simulator `voprfSim` (`CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.S
   concrete `≤ qChal / M κ` corrupted-server (`0 ∈ C`) UC security bounds with zero DH assumptions.
 * `Cslib.Crypto.Protocols.UC.VOPRF.dleqCommitTranscript_injective`,
   `Cslib.Crypto.Protocols.UC.VOPRF.prob_zkCollision_le`: prover commitment injectivity and exact
-  `≤ |S| / q` per-proof DLEQ ZK programming collision bound.
+  `≤ |S| / (q - 1)` per-proof DLEQ ZK programming collision bound over nonzero nonces `(ZMod q)ˣ`.
 
 ## References
 
@@ -347,37 +349,40 @@ theorem compose_voprf_dummy_indistinguishableWithin_of_badDummy
 /-! ### Single-query algebraic DLEQ soundness and ZK programming collision bounds -/
 
 /-- Sum-form single-query DLEQ soundness bound: for every transcript `tr`, the probability mass of
-uniform challenges `cz : ZMod (F.order d)` satisfying `IsForgingChal F d tr cz` is at most
-`(F.order d)⁻¹`. -/
+uniform nonzero challenges `cz : (ZMod (F.order d))ˣ` satisfying `IsForgingChal F d tr cz` is at
+most `(F.order d - 1)⁻¹`. -/
 private theorem tsum_uniform_isForgingChal_le (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (tr : DLEQTranscript) [DecidablePred (IsForgingChal F d tr)] :
-    (∑' cz : ZMod (F.order d), (PMF.uniformOfFintype (ZMod (F.order d))) cz *
-        (if IsForgingChal F d tr cz then (1 : ℝ≥0∞) else 0)) ≤
-      (F.order d : ℝ≥0∞)⁻¹ := by
-  by_cases h : ∃ c₀ : ZMod (F.order d), IsForgingChal F d tr c₀
+    (∑' cz : (ZMod (F.order d))ˣ, (PMF.uniformOfFintype (ZMod (F.order d))ˣ) cz *
+        (if IsForgingChal F d tr (cz : ZMod (F.order d)) then (1 : ℝ≥0∞) else 0)) ≤
+      ((F.order d - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
+  by_cases h : ∃ c₀ : (ZMod (F.order d))ˣ, IsForgingChal F d tr (c₀ : ZMod (F.order d))
   · obtain ⟨c₀, hc₀⟩ := h
-    have hsing : ∀ cz, cz ≠ c₀ →
-        (PMF.uniformOfFintype (ZMod (F.order d))) cz *
-          (if IsForgingChal F d tr cz then (1 : ℝ≥0∞) else 0) = 0 := fun cz hne => by
-      have hnf : ¬ IsForgingChal F d tr cz := fun hf =>
-        hne (isForgingChal_subsingleton F d tr hf hc₀)
-      simp [hnf]
+    have hsing : ∀ cz : (ZMod (F.order d))ˣ, cz ≠ c₀ →
+        (PMF.uniformOfFintype (ZMod (F.order d))ˣ) cz *
+          (if IsForgingChal F d tr (cz : ZMod (F.order d)) then (1 : ℝ≥0∞) else 0) = 0 :=
+      fun cz hne => by
+        have hnf : ¬ IsForgingChal F d tr (cz : ZMod (F.order d)) := fun hf =>
+          hne (Units.val_injective (isForgingChal_subsingleton F d tr hf hc₀))
+        simp [hnf]
     rw [tsum_eq_single c₀ hsing]
-    simp [hc₀, PMF.uniformOfFintype_apply, ZMod.card]
+    simp [hc₀, PMF.uniformOfFintype_apply, ZMod.card_units_eq_totient,
+      Nat.totient_prime (F.prime_order d)]
   · push Not at h
     simp [h]
 
-/-- **Single-query Fiat–Shamir Chaum–Pedersen DLEQ soundness (`≤ 1 / q`):** for every fixed
-transcript `tr`, a uniform random-oracle challenge `cz : ZMod (F.order d)` makes `tr` a forging
-transcript with probability at most `(F.order d)⁻¹`. -/
+/-- **Single-query Fiat–Shamir Chaum–Pedersen DLEQ soundness (`≤ 1 / (q - 1)`):** for every fixed
+transcript `tr`, a uniform nonzero random-oracle challenge `cz : (ZMod (F.order d))ˣ` makes `tr` a
+forging transcript with probability at most `(F.order d - 1)⁻¹`. -/
 theorem prob_isForgingChal_le (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (tr : DLEQTranscript) :
-    (PMF.uniformOfFintype (ZMod (F.order d))).toOuterMeasure {c | IsForgingChal F d tr c} ≤
-      (F.order d : ℝ≥0∞)⁻¹ := by
+    (PMF.uniformOfFintype (ZMod (F.order d))ˣ).toOuterMeasure
+        {c | IsForgingChal F d tr (c : ZMod (F.order d))} ≤
+      ((F.order d - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
   classical
   rw [PMF.toOuterMeasure_apply]
   refine le_of_eq_of_le (tsum_congr fun cz => ?_) (tsum_uniform_isForgingChal_le F d tr)
-  by_cases hf : IsForgingChal F d tr cz <;> simp [Set.indicator, hf]
+  by_cases hf : IsForgingChal F d tr (cz : ZMod (F.order d)) <;> simp [Set.indicator, hf]
 
 /-- Injectivity of the prover commitment transcript `r ↦ dleqCommitTranscript F d pk a b r`. -/
 theorem dleqCommitTranscript_injective (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
@@ -387,33 +392,37 @@ theorem dleqCommitTranscript_injective (F : DecodablePrimeOrderGroupFamily) (d :
     congrArg DLEQTranscript.commitG h
   exact F.smul_generator_injective d (F.encode_injective d hG)
 
-/-- **Per-proof honest-server DLEQ ZK programming collision bound (`≤ |S| / q`):** when the
-honest server draws a fresh uniform nonce `r : ZMod (F.order d)`, the probability that its
-commitment transcript `dleqCommitTranscript F d pk a b r` collides with a finite set `S` of
-already-queried transcripts is at most `(S.card : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹`. -/
+/-- **Per-proof honest-server DLEQ ZK programming collision bound (`≤ |S| / (q - 1)`):** when the
+honest server draws a fresh uniform nonzero nonce `r : (ZMod (F.order d))ˣ`, the probability that
+its commitment transcript `dleqCommitTranscript F d pk a b r` collides with a finite set `S` of
+already-queried transcripts is at most `(S.card : ℝ≥0∞) * ((F.order d - 1 : ℕ) : ℝ≥0∞)⁻¹`. -/
 theorem prob_zkCollision_le (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (pk a b : List Bool) (S : Finset DLEQTranscript) :
-    (PMF.uniformOfFintype (ZMod (F.order d))).toOuterMeasure
-        {r | dleqCommitTranscript F d pk a b r ∈ S} ≤
-      (S.card : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹ := by
+    (PMF.uniformOfFintype (ZMod (F.order d))ˣ).toOuterMeasure
+        {r | dleqCommitTranscript F d pk a b (r : ZMod (F.order d)) ∈ S} ≤
+      (S.card : ℝ≥0∞) * ((F.order d - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
   classical
-  let T : Finset (ZMod (F.order d)) :=
-    Finset.univ.filter fun r => dleqCommitTranscript F d pk a b r ∈ S
+  let T : Finset (ZMod (F.order d))ˣ :=
+    Finset.univ.filter fun r => dleqCommitTranscript F d pk a b (r : ZMod (F.order d)) ∈ S
   have hcard : T.card ≤ S.card :=
-    Finset.card_le_card_of_injOn (dleqCommitTranscript F d pk a b)
+    Finset.card_le_card_of_injOn (fun r : (ZMod (F.order d))ˣ =>
+        dleqCommitTranscript F d pk a b (r : ZMod (F.order d)))
       (fun r hr => (Finset.mem_filter.mp hr).2)
-      (fun r₁ _ r₂ _ h => dleqCommitTranscript_injective F d pk a b h)
+      (fun r₁ _ r₂ _ h => Units.val_injective (dleqCommitTranscript_injective F d pk a b h))
   rw [PMF.toOuterMeasure_apply, tsum_fintype]
-  have hsum : (∑ r : ZMod (F.order d),
-        ({r | dleqCommitTranscript F d pk a b r ∈ S} : Set _).indicator
-          (PMF.uniformOfFintype (ZMod (F.order d))) r) =
-      (T.card : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹ := by
-    have hpt : ∀ r : ZMod (F.order d),
-        ({r | dleqCommitTranscript F d pk a b r ∈ S} : Set _).indicator
-          (PMF.uniformOfFintype (ZMod (F.order d))) r =
-        if r ∈ T then (F.order d : ℝ≥0∞)⁻¹ else 0 := fun r => by
-      by_cases hm : dleqCommitTranscript F d pk a b r ∈ S <;>
-        simp [T, Set.indicator, hm, PMF.uniformOfFintype_apply, ZMod.card]
+  have hsum : (∑ r : (ZMod (F.order d))ˣ,
+        ({r : (ZMod (F.order d))ˣ |
+            dleqCommitTranscript F d pk a b (r : ZMod (F.order d)) ∈ S}).indicator
+          (PMF.uniformOfFintype (ZMod (F.order d))ˣ) r) =
+      (T.card : ℝ≥0∞) * ((F.order d - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
+    have hpt : ∀ r : (ZMod (F.order d))ˣ,
+        ({r : (ZMod (F.order d))ˣ |
+            dleqCommitTranscript F d pk a b (r : ZMod (F.order d)) ∈ S}).indicator
+          (PMF.uniformOfFintype (ZMod (F.order d))ˣ) r =
+        if r ∈ T then ((F.order d - 1 : ℕ) : ℝ≥0∞)⁻¹ else 0 := fun r => by
+      by_cases hm : dleqCommitTranscript F d pk a b (r : ZMod (F.order d)) ∈ S <;>
+        simp [T, Set.indicator, hm, PMF.uniformOfFintype_apply, ZMod.card_units_eq_totient,
+          Nat.totient_prime (F.prime_order d)]
     simp_rw [hpt, Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul]
   rw [hsum]
   exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hcard) zero_le
@@ -435,7 +444,7 @@ forging challenge. -/
 private def CorruptServerSafe (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (s : VOPRFUnifiedState F d) : Prop :=
   (∀ pk, s.committedKey = some pk → F.isElem (d, pk) = true) ∧
-  (∀ tr cz, s.hChal tr = some cz → ¬ IsForgingChal F d tr cz)
+  (∀ tr cz, s.hChal tr = some cz → ¬ IsForgingChal F d tr (cz : ZMod (F.order d)))
 
 private theorem corruptServerSafe_init (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) :
     CorruptServerSafe F d (voprfInitUnifiedState F d) :=
@@ -543,14 +552,15 @@ private theorem voprfBad_step_safe_le (F : DecodablePrimeOrderGroupFamily) (outB
     (ih : ∀ a s', CorruptServerSafe F d s' →
       ((ProbOracleComp.runWith (OracleComp.withBadFlag (voprfUnifiedStep F outBits κ C d k false))
         (cont a) (s', false)).map fun (_, (_, bad)) => bad) true ≤
-        (m : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹) :
+        (m : ℝ≥0∞) * ((F.order d - 1 : ℕ) : ℝ≥0∞)⁻¹) :
     ((ProbOracleComp.runWith (OracleComp.withBadFlag (voprfUnifiedStep F outBits κ C d k false))
       (ProbOracleComp.query q₀ >>= cont) (s, false)).map fun (_, (_, bad)) => bad) true ≤
-      ((m + voprfChalCost F q₀ : ℕ) : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹ := by
+      ((m + voprfChalCost F q₀ : ℕ) : ℝ≥0∞) * ((F.order d - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
   rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, OracleComp.withBadFlag_false,
     PMF.map_bind, PMF.bind_apply]
   refine (tsum_le_tsum (g := fun p =>
-      voprfUnifiedStep F outBits κ C d k false q₀ s p * ((m : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹))
+      voprfUnifiedStep F outBits κ C d k false q₀ s p *
+        ((m : ℝ≥0∞) * ((F.order d - 1 : ℕ) : ℝ≥0∞)⁻¹))
       fun p => ?_).trans ?_
   · rcases p with ⟨a, st', b'⟩
     dsimp only
@@ -568,12 +578,12 @@ private theorem voprfBad_step_safe_le (F : DecodablePrimeOrderGroupFamily) (outB
 private theorem stepVHChalFlagged_corruptServer_le (F : DecodablePrimeOrderGroupFamily)
     {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∉ C) (d : F.Desc)
     (tr : DLEQTranscript) {s : VOPRFUnifiedState F d} (hs : CorruptServerSafe F d s) {m : ℕ}
-    (g : (ZMod (F.order d) × (DLEQTranscript → Option (ZMod (F.order d)))) × Bool → PMF Bool)
-    (hg0 : ∀ cz hc', ¬ IsForgingChal F d tr cz →
+    (g : ((ZMod (F.order d))ˣ × (DLEQTranscript → Option (ZMod (F.order d))ˣ)) × Bool → PMF Bool)
+    (hg0 : ∀ (cz : (ZMod (F.order d))ˣ) hc', ¬ IsForgingChal F d tr (cz : ZMod (F.order d)) →
       CorruptServerSafe F d { s with hChal := hc' } →
-      g ((cz, hc'), false) true ≤ (m : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹) :
+      g ((cz, hc'), false) true ≤ (m : ℝ≥0∞) * ((F.order d - 1 : ℕ) : ℝ≥0∞)⁻¹) :
     ((stepVHChalFlagged F C d tr s.hChal).bind g) true ≤
-      ((m + 1 : ℕ) : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹ := by
+      ((m + 1 : ℕ) : ℝ≥0∞) * ((F.order d - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
   classical
   cases htr : s.hChal tr with
   | some cz =>
@@ -584,10 +594,11 @@ private theorem stepVHChalFlagged_corruptServer_le (F : DecodablePrimeOrderGroup
     simp only [stepVHChalFlagged, htr, h0, h1, not_false_eq_true, true_and, PMF.bind_map,
       Function.comp_def, PMF.bind_apply]
     refine (tsum_le_tsum fun cz => mul_le_mul_of_nonneg_left (?_ :
-      g ((cz, Function.update s.hChal tr (some cz)), decide (IsForgingChal F d tr cz)) true ≤
-        (if IsForgingChal F d tr cz then (1 : ℝ≥0∞) else 0) +
-        (m : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹) zero_le).trans ?_
-    · by_cases hfg : IsForgingChal F d tr cz
+      g ((cz, Function.update s.hChal tr (some cz)),
+          decide (IsForgingChal F d tr (cz : ZMod (F.order d)))) true ≤
+        (if IsForgingChal F d tr (cz : ZMod (F.order d)) then (1 : ℝ≥0∞) else 0) +
+        (m : ℝ≥0∞) * ((F.order d - 1 : ℕ) : ℝ≥0∞)⁻¹) zero_le).trans ?_
+    · by_cases hfg : IsForgingChal F d tr (cz : ZMod (F.order d))
       · simp only [hfg, decide_true, ↓reduceIte]
         exact (PMF.coe_le_one _ _).trans le_self_add
       · simp only [hfg, decide_false, ↓reduceIte, zero_add]
@@ -622,10 +633,10 @@ private theorem voprfBad_corruptServer_step_ro_le (F : DecodablePrimeOrderGroupF
     (ih : ∀ a s', CorruptServerSafe F d s' →
       ((ProbOracleComp.runWith (OracleComp.withBadFlag (voprfUnifiedStep F outBits κ C d k false))
         (cont a) (s', false)).map fun (_, (_, bad)) => bad) true ≤
-        (m : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹) :
+        (m : ℝ≥0∞) * ((F.order d - 1 : ℕ) : ℝ≥0∞)⁻¹) :
     ((ProbOracleComp.runWith (OracleComp.withBadFlag (voprfUnifiedStep F outBits κ C d k false))
       (ProbOracleComp.query q₀ >>= cont) (s, false)).map fun (_, (_, bad)) => bad) true ≤
-      ((m + voprfChalCost F q₀ : ℕ) : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹ := by
+      ((m + voprfChalCost F q₀ : ℕ) : ℝ≥0∞) * ((F.order d - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
   cases roQ with
   | hashChal d' tr =>
     by_cases hdd : (F.encDesc d' == F.encDesc d) = true
@@ -667,11 +678,11 @@ private theorem voprfBad_corruptServer_step_deliverClient_le (F : DecodablePrime
     (ih : ∀ a s', CorruptServerSafe F d s' →
       ((ProbOracleComp.runWith (OracleComp.withBadFlag (voprfUnifiedStep F outBits κ C d k false))
         (cont a) (s', false)).map fun (_, (_, bad)) => bad) true ≤
-        (m : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹) :
+        (m : ℝ≥0∞) * ((F.order d - 1 : ℕ) : ℝ≥0∞)⁻¹) :
     ((ProbOracleComp.runWith (OracleComp.withBadFlag (voprfUnifiedStep F outBits κ C d k false))
       (ProbOracleComp.query (.inr (.inr (.inl (.deliverToClient resp)))) >>= cont) (s, false)).map
         fun (_, (_, bad)) => bad) true ≤
-      ((m + 1 : ℕ) : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹ := by
+      ((m + 1 : ℕ) : ℝ≥0∞) * ((F.order d - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
   cases hpk : s.committedKey with
   | none =>
     refine voprfBad_step_safe_le F outBits κ C d k _ cont s (fun p hp => ?_) ih
@@ -694,7 +705,7 @@ private theorem voprfBad_corruptServer_step_deliverClient_le (F : DecodablePrime
         simp only [hpk, hp, hallow, h0, Bool.false_eq_true, ↓reduceIte, PMF.map_bind,
           PMF.bind_bind]
         refine stepVHChalFlagged_corruptServer_le F h0 h1 d _ hs _ fun cz hc' hnf hs' => ?_
-        by_cases hch : (cz.val == resp.proof.chal) = true
+        by_cases hch : ((cz : ZMod (F.order d)).val == resp.proof.chal) = true
         · have hueq : unblindWord F d (.ofUnit rSim) resp.evalElem = pk := by
             by_contra hne
             exact hnf (isForgingChal_of_unblind_ne F d hpkElem rSim hbElem
@@ -716,7 +727,7 @@ private theorem voprfBad_corruptServer_le (F : DecodablePrimeOrderGroupFamily) (
     (s : VOPRFUnifiedState F d) (hs : CorruptServerSafe F d s) :
     ((ProbOracleComp.runWith (OracleComp.withBadFlag (voprfUnifiedStep F outBits κ C d k false))
       P (s, false)).map fun (_, (_, bad)) => bad) true ≤
-      (qChal : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹ := by
+      (qChal : ℝ≥0∞) * ((F.order d - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
   by_cases h1 : (1 : Fin 2) ∈ C
   · rw [voprfBad_bothCorrupt_eq_zero F outBits κ h0 h1 d k P s]
     exact zero_le
@@ -802,7 +813,7 @@ private theorem voprfBadGame_corruptServer_le (F : DecodablePrimeOrderGroupFamil
       (VOPRFRealNetQ F) (VOPRFRealNetR F) AdvQ AdvR)
     (test : UCTest 2 VOPRFInput (VOPRFOutput F.Desc (List Bool)) AdvQ AdvR)
     (κ : ℕ) {M qChal : ℕ} (h0 : (0 : Fin 2) ∈ test.corrupted) (hM : 0 < M)
-    (hgen : ∀ d ∈ (gen κ).eval.support, M ≤ F.order d)
+    (hgen : ∀ d ∈ (gen κ).eval.support, M ≤ F.order d - 1)
     (hcost : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (voprfChalCost F))
       (absorbAdversary test.corrupted A test.env κ test.aux) qChal) :
     (voprfBadGame F gen outBits A test κ).succProbability ≤ (qChal : ℝ≥0) / (M : ℝ≥0) := by
@@ -819,13 +830,15 @@ private theorem voprfBadGame_corruptServer_le (F : DecodablePrimeOrderGroupFamil
 
 /-- **Concrete corrupted-server `FlagBad` bound (`0 ∈ C`, `≤ qChal / M κ`):** when server `0` is
 corrupted, `absorbAdversary` makes at most `qChal` challenge-bearing queries (`deliverToClient` or
-`hashChal`), and every group on `(gen κ).eval.support` has order at least `M κ > 0`, `voprfBadGame`
-fires with probability at most `(qChal : ℝ≥0) / (M κ : ℝ≥0)` with zero DH hardness assumptions. -/
+`hashChal`), and every group on `(gen κ).eval.support` has nonzero challenge space
+`F.order d - 1 ≥ M κ > 0`, `voprfBadGame` fires with probability at most
+`(qChal : ℝ≥0) / (M κ : ℝ≥0)` with zero DH hardness assumptions. -/
 theorem voprfBadGame_corruptServer_succWithin (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) {AdvQ AdvR : Type}
     (A : ExecAdversary 2 VOPRFInput (VOPRFOutput F.Desc (List Bool))
       (VOPRFRealNetQ F) (VOPRFRealNetR F) AdvQ AdvR)
-    {M : ℕ → ℕ} (hM : ∀ κ, 0 < M κ) (hgen : ∀ κ, ∀ d ∈ (gen κ).eval.support, M κ ≤ F.order d) :
+    {M : ℕ → ℕ} (hM : ∀ κ, 0 < M κ)
+    (hgen : ∀ κ, ∀ d ∈ (gen κ).eval.support, M κ ≤ F.order d - 1) :
     Game.SuccWithin (voprfBadGame F gen outBits A)
       (fun κ qChal test => (0 : Fin 2) ∈ test.corrupted ∧
         OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (voprfChalCost F))
@@ -839,8 +852,8 @@ any corrupted-server set `(0 : Fin 2) ∈ C` (covering malicious-server obliviou
 `C = {0}` and `C = {0, 1}`), any adversary `A`, and any environment `Z` such that
 `absorbAdversary C A Z κ z` makes at most `qChal` challenge-bearing queries, the UC distinguishing
 advantage between `voprfReal` and `(fvoprf, compSim voprfSim A)` is at most
-`(qChal : ℝ≥0) / (M : ℝ≥0)` whenever every group on `(gen κ).eval.support` has order at least
-`M > 0`. -/
+`(qChal : ℝ≥0) / (M : ℝ≥0)` whenever every group on `(gen κ).eval.support` has nonzero challenge
+space `F.order d - 1 ≥ M > 0`. -/
 theorem advantage_voprf_corruptServer_le (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) {AdvQ AdvR : Type}
     (A : ExecAdversary 2 VOPRFInput (VOPRFOutput F.Desc (List Bool))
@@ -848,7 +861,7 @@ theorem advantage_voprf_corruptServer_le (F : DecodablePrimeOrderGroupFamily)
     {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C)
     (Z : Environment 2 VOPRFInput (VOPRFOutput F.Desc (List Bool)) AdvQ AdvR)
     (κ : ℕ) (z : List Bool) {M qChal : ℕ} (hM : 0 < M)
-    (hgen : ∀ d ∈ (gen κ).eval.support, M ≤ F.order d)
+    (hgen : ∀ d ∈ (gen κ).eval.support, M ≤ F.order d - 1)
     (hcost : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (voprfChalCost F))
       (absorbAdversary C A Z κ z) qChal) :
     advantage (voprfReal F gen outBits) (fvoprf gen outBits).toProtocol A
@@ -863,7 +876,8 @@ theorem voprf_corruptServer_indistinguishableWithin (F : DecodablePrimeOrderGrou
     (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) {AdvQ AdvR : Type}
     (A : ExecAdversary 2 VOPRFInput (VOPRFOutput F.Desc (List Bool))
       (VOPRFRealNetQ F) (VOPRFRealNetR F) AdvQ AdvR)
-    {M : ℕ → ℕ} (hM : ∀ κ, 0 < M κ) (hgen : ∀ κ, ∀ d ∈ (gen κ).eval.support, M κ ≤ F.order d) :
+    {M : ℕ → ℕ} (hM : ∀ κ, 0 < M κ)
+    (hgen : ∀ κ, ∀ d ∈ (gen κ).eval.support, M κ ≤ F.order d - 1) :
     Game.IndistinguishableWithin
       (ucGame (voprfReal F gen outBits) A)
       (ucGame (fvoprf gen outBits).toProtocol (compSim (voprfSim F outBits) A))
@@ -877,7 +891,8 @@ theorem voprf_corruptServer_indistinguishableWithin (F : DecodablePrimeOrderGrou
 /-- **Dummy-adversary corrupted-server UC security (`0 ∈ C`, `≤ qChal / M κ`).** -/
 theorem voprf_corruptServer_dummy_indistinguishableWithin (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ)
-    {M : ℕ → ℕ} (hM : ∀ κ, 0 < M κ) (hgen : ∀ κ, ∀ d ∈ (gen κ).eval.support, M κ ≤ F.order d) :
+    {M : ℕ → ℕ} (hM : ∀ κ, 0 < M κ)
+    (hgen : ∀ κ, ∀ d ∈ (gen κ).eval.support, M κ ≤ F.order d - 1) :
     Game.IndistinguishableWithin
       (ucDummyGame (voprfReal F gen outBits))
       (ucGame (fvoprf gen outBits).toProtocol (voprfSim F outBits))
@@ -896,7 +911,8 @@ theorem voprf_corruptServer_dummy_indistinguishableWithin (F : DecodablePrimeOrd
 hardness assumptions. -/
 theorem voprf_corruptServer_ucWithinCalls_dummy_indistinguishableWithin
     (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ)
-    {M : ℕ → ℕ} (hM : ∀ κ, 0 < M κ) (hgen : ∀ κ, ∀ d ∈ (gen κ).eval.support, M κ ≤ F.order d) :
+    {M : ℕ → ℕ} (hM : ∀ κ, 0 < M κ)
+    (hgen : ∀ κ, ∀ d ∈ (gen κ).eval.support, M κ ≤ F.order d - 1) :
     Game.IndistinguishableWithin
       (ucDummyGame (voprfReal F gen outBits))
       (ucGame (fvoprf gen outBits).toProtocol (voprfSim F outBits))

@@ -181,14 +181,15 @@ honest-server key `simKey ← (ZMod (F.order st.param))ˣ` when `0 ∉ C` (and z
     let sc := UnitScalar.ofUnit t
     return (sc, { c with h1Trapdoor := (x, sc) :: c.h1Trapdoor })
 
-/-- Look up or lazily sample `H_chal(c.desc, tr)`. -/
+/-- Look up or lazily sample nonzero `H_chal(c.desc, tr)` in `(ZMod (F.order c.desc))ˣ`. -/
 @[expose] noncomputable def voprfSimEnsureHChal (F : DecodablePrimeOrderGroupFamily)
     (tr : DLEQTranscript) (c : VOPRFSimCore F) : VSimProg F (ℕ × VOPRFSimCore F) :=
   match c.hChalCache.lookup tr with
   | some ch => pure (ch, c)
   | none => do
-    let ch ← ProbOracleComp.sample (ProbComp.uniform (ZMod (F.order c.desc)))
-    return (ch.val, { c with hChalCache := (tr, ch.val) :: c.hChalCache })
+    let ch ← ProbOracleComp.sample (ProbComp.uniform (ZMod (F.order c.desc))ˣ)
+    return ((ch : ZMod (F.order c.desc)).val,
+      { c with hChalCache := (tr, (ch : ZMod (F.order c.desc)).val) :: c.hChalCache })
 
 /-- Sample a fresh `outBits κ`-bit `H₂` digest and prepend it to `c.h2Cache`. -/
 @[expose] noncomputable def voprfSimSampleH2 (F : DecodablePrimeOrderGroupFamily)
@@ -247,8 +248,9 @@ noncomputable def voprfSimHandleRO (F : DecodablePrimeOrderGroupFamily) (outBits
       match c.roOther.lookup key with
       | some v => pure (v, c)
       | none => do
-        let ch ← ProbOracleComp.sample (ProbComp.uniform (ZMod (F.order d)))
-        return (.chal ch.val, { c with roOther := (key, .chal ch.val) :: c.roOther })
+        let ch ← ProbOracleComp.sample (ProbComp.uniform (ZMod (F.order d))ˣ)
+        return (.chal (ch : ZMod (F.order d)).val,
+          { c with roOther := (key, .chal (ch : ZMod (F.order d)).val) :: c.roOther })
 
 /-- Simulate one `voprfHybrid` network query against `fvoprf`.
 For honest server (`0 ∉ C`), `publishPK` registers `simKey • g` via `fvoprf.registerKey` and
@@ -282,11 +284,11 @@ For honest server (`0 ∉ C`), `publishPK` registers `simKey • g` via `fvoprf.
       if allowVDeliverToServer F C c.desc c.serverUsed st.allowed c.simResp
           (c.simBlinded.map Prod.snd) a then do
         let b := F.smul (c.desc, c.simKey, a)
-        let r ← ProbOracleComp.sample (ProbComp.uniform (ZMod (F.order c.desc)))
-        let tr := dleqCommitTranscript F c.desc pk a b r
+        let r ← ProbOracleComp.sample (ProbComp.uniform (ZMod (F.order c.desc))ˣ)
+        let tr := dleqCommitTranscript F c.desc pk a b (r : ZMod (F.order c.desc))
         let (ch, c₁) ← voprfSimEnsureHChal F tr c
-        let sResp := dleqRespond F c.desc r (ch : ZMod (F.order c.desc))
-          (c.simKey : ZMod (F.order c.desc))
+        let sResp := dleqRespond F c.desc (r : ZMod (F.order c.desc))
+          (ch : ZMod (F.order c.desc)) (c.simKey : ZMod (F.order c.desc))
         return (.ack, { c₁ with
           simResp := some { evalElem := b, proof := { chal := ch, resp := sResp } }
           serverUsed := c₁.serverUsed + 1 })
@@ -385,8 +387,9 @@ theorem voprfSimHandleRO_hashChal (F : DecodablePrimeOrderGroupFamily) (outBits 
         match c.roOther.lookup key with
         | some v => pure (v, c)
         | none => do
-          let ch ← ProbOracleComp.sample (ProbComp.uniform (ZMod (F.order d)))
-          return (.chal ch.val, { c with roOther := (key, .chal ch.val) :: c.roOther }) := by
+          let ch ← ProbOracleComp.sample (ProbComp.uniform (ZMod (F.order d))ˣ)
+          return (.chal (ch : ZMod (F.order d)).val,
+            { c with roOther := (key, .chal (ch : ZMod (F.order d)).val) :: c.roOther }) := by
   simp only [voprfSimHandleRO]; rfl
 
 /-- `voprfSimHandleRO` returns a cached `H₂` digest without touching `fvoprf`. -/
@@ -505,7 +508,7 @@ private theorem voprfSimEnsureHChal_isQueryBounded (F : DecodablePrimeOrderGroup
   | some _ => exact .pure _ 1
   | none =>
     exact (Machine.isQueryBounded_sample
-      (ProbComp.isQueryBounded_uniform (ZMod (F.order c.desc)))).bind_pure
+      (ProbComp.isQueryBounded_uniform (ZMod (F.order c.desc))ˣ)).bind_pure
 
 private theorem voprfSimSampleH2_isQueryBounded (F : DecodablePrimeOrderGroupFamily)
     (outBits : ℕ → ℕ) (κ : ℕ) (x u : List Bool) (c : VOPRFSimCore F) :
@@ -579,7 +582,7 @@ private theorem voprfSimHandleRO_isQueryBounded (F : DecodablePrimeOrderGroupFam
       | some _ => exact .pure _ B
       | none =>
         exact (Machine.isQueryBounded_sample
-          (ProbComp.isQueryBounded_uniform (ZMod (F.order d)))).bind_pure.mono h1B
+          (ProbComp.isQueryBounded_uniform (ZMod (F.order d))ˣ)).bind_pure.mono h1B
 
 private theorem voprfSimHandleNet_isQueryBounded (F : DecodablePrimeOrderGroupFamily)
     (C : Finset (Fin 2)) (st : VOPRFStatus F.Desc (List Bool)) (netQ : VOPRFNetQ)
@@ -601,7 +604,7 @@ private theorem voprfSimHandleNet_isQueryBounded (F : DecodablePrimeOrderGroupFa
           (c.simBlinded.map Prod.snd) a = true
       · simp only [ha, ↓reduceIte]
         exact ((Machine.isQueryBounded_sample
-            (ProbComp.isQueryBounded_uniform (ZMod (F.order c.desc)))).bind fun r =>
+            (ProbComp.isQueryBounded_uniform (ZMod (F.order c.desc))ˣ)).bind fun r =>
           (voprfSimEnsureHChal_isQueryBounded F _ c).bind_pure).mono (by omega)
       · simp only [ha]; exact .pure _ 2
   | deliverToClient resp =>

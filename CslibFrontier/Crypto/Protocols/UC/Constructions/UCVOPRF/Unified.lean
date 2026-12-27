@@ -114,8 +114,8 @@ structure VOPRFUnifiedState (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) : 
   h1 : List Bool → Option (ZMod (F.order d))ˣ := fun _ => none
   /-- Direct adversary / corrupted-party `H₂(x, u)` cache. -/
   h2 : List Bool × List Bool → Option ℕ := fun _ => none
-  /-- Programmable `H_chal(d, tr)` challenge table. -/
-  hChal : DLEQTranscript → Option (ZMod (F.order d)) := fun _ => none
+  /-- Programmable `H_chal(d, tr)` nonzero challenge table. -/
+  hChal : DLEQTranscript → Option (ZMod (F.order d))ˣ := fun _ => none
   /-- Lazy `H₁(d', x)` / `H_chal(d', tr)` table for `d' ≠ d`. -/
   roOther : VOPRFROQuery F → Option VOPRFROValue := fun _ => none
   /-- Lazy `fvoprf` random-function table `(keyTag?, x) ↦ digest`. -/
@@ -199,23 +199,24 @@ theorem isForgingChal_of_unblind_ne (F : DecodablePrimeOrderGroupFamily) (d : F.
 /-! ### Unified flagged transition kernel (`voprfUnifiedStep`) -/
 
 open Classical in
-/-- Flagged lazy `H_chal(d, tr)` lookup/sampling step: returns `((cz, hChal'), stepBad)` where
-`stepBad` fires when a fresh sample hits a forging challenge under corrupted server (`0 ∈ C ∧
-1 ∉ C`). -/
+/-- Flagged lazy `H_chal(d, tr)` lookup/sampling step in `(ZMod (F.order d))ˣ`: returns
+`((cz, hChal'), stepBad)` where `stepBad` fires when a fresh sample hits a forging challenge under
+corrupted server (`0 ∈ C ∧ 1 ∉ C`). -/
 @[expose] noncomputable def stepVHChalFlagged (F : DecodablePrimeOrderGroupFamily)
     (C : Finset (Fin 2)) (d : F.Desc) (tr : DLEQTranscript)
-    (hChal : DLEQTranscript → Option (ZMod (F.order d))) :
-    PMF ((ZMod (F.order d) × (DLEQTranscript → Option (ZMod (F.order d)))) × Bool) :=
+    (hChal : DLEQTranscript → Option (ZMod (F.order d))ˣ) :
+    PMF (((ZMod (F.order d))ˣ × (DLEQTranscript → Option (ZMod (F.order d))ˣ)) × Bool) :=
   match hChal tr with
   | some cz => PMF.pure ((cz, hChal), false)
-  | none => (PMF.uniformOfFintype (ZMod (F.order d))).map fun cz =>
+  | none => (PMF.uniformOfFintype (ZMod (F.order d))ˣ).map fun cz =>
       ((cz, Function.update hChal tr (some cz)),
-        decide ((0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∉ C ∧ IsForgingChal F d tr cz))
+        decide ((0 : Fin 2) ∈ C ∧ (1 : Fin 2) ∉ C ∧
+          IsForgingChal F d tr (cz : ZMod (F.order d))))
 
 open Classical in
 /-- Forgetting the bad flag of `stepVHChalFlagged` recovers `stepVHChalFn`. -/
 theorem stepVHChalFlagged_map_fst (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
-    (d : F.Desc) (tr : DLEQTranscript) (hChal : DLEQTranscript → Option (ZMod (F.order d))) :
+    (d : F.Desc) (tr : DLEQTranscript) (hChal : DLEQTranscript → Option (ZMod (F.order d))ˣ) :
     (stepVHChalFlagged F C d tr hChal).map Prod.fst = stepVHChalFn F d tr hChal := by
   unfold stepVHChalFlagged stepVHChalFn
   cases h : hChal tr with
@@ -241,7 +242,7 @@ open Classical in
   | .hashChal d' tr =>
     if F.encDesc d' == F.encDesc d then
       (stepVHChalFlagged F C d tr s.hChal).map fun ((cz, hChal'), bad) =>
-        (.chal cz.val, ({ s with hChal := hChal' }, bad))
+        (.chal (cz : ZMod (F.order d)).val, ({ s with hChal := hChal' }, bad))
     else
       (stepVROOtherFn F outBits κ (.hashChal d' tr) s.roOther).map fun (v, ro') =>
         (v, ({ s with roOther := ro' }, false))
@@ -331,11 +332,13 @@ open Classical in
         if allowVDeliverToServer F C d s.serverUsed s.allowed s.resp
             (s.pending.map fun p => F.encode d (p.2 • F.generator d)) a then
           let b := F.smul (d, (k : ZMod (F.order d)).val, a)
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
-            let tr := dleqCommitTranscript F d pk a b r
+          (PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun r =>
+            let tr := dleqCommitTranscript F d pk a b (r : ZMod (F.order d))
             (stepVHChalFn F d tr s.hChal).map fun (cz, hChal') =>
               let π : DLEQProof :=
-                { chal := cz.val, resp := dleqRespond F d r cz (k : ZMod (F.order d)) }
+                { chal := (cz : ZMod (F.order d)).val
+                  resp := dleqRespond F d (r : ZMod (F.order d)) (cz : ZMod (F.order d))
+                    (k : ZMod (F.order d)) }
               (.inr (.inl .ack), ({ s with
                 hChal := hChal'
                 resp := some { evalElem := b, proof := π }
@@ -348,7 +351,7 @@ open Classical in
             resp.evalElem resp.proof
           (stepVHChalFlagged F C d tr s.hChal).bind fun ((cz, hChal'), badH) =>
             let s₁ := { s with hChal := hChal' }
-            if cz.val == resp.proof.chal then
+            if (cz : ZMod (F.order d)).val == resp.proof.chal then
               if (0 : Fin 2) ∈ C then
                 if unblindWord F d (.ofUnit rSim) resp.evalElem == pk then
                   (stepTableFn outBits κ (some pk, inp) s.table).map fun (y, tab') =>
@@ -469,7 +472,7 @@ theorem voprfUnified_identicalUntilBad (F : DecodablePrimeOrderGroupFamily) (out
           by_cases ha : allowVDeliverToClient F C d s.resp resp = true
           · simp only [ha, ↓reduceIte, PMF.bind_apply]
             refine tsum_congr fun ⟨⟨cz, hChal'⟩, badH⟩ => congrArg (_ * ·) ?_
-            by_cases hch : (cz.val == resp.proof.chal) = true
+            by_cases hch : ((cz : ZMod (F.order d)).val == resp.proof.chal) = true
             · by_cases h0 : (0 : Fin 2) ∈ C
               · by_cases hu : (unblindWord F d (.ofUnit p.2) resp.evalElem == pk) = true
                 · simp [hch, h0, hu]
@@ -751,8 +754,8 @@ private theorem vIdealU_step_ro_hashOut_c1 (F : DecodablePrimeOrderGroupFamily) 
 
 private theorem map_stepVHChalFlagged {β : Type} (F : DecodablePrimeOrderGroupFamily)
     (C : Finset (Fin 2)) (d : F.Desc) (tr : DLEQTranscript)
-    (hChal : DLEQTranscript → Option (ZMod (F.order d)))
-    (f : (ZMod (F.order d) × (DLEQTranscript → Option (ZMod (F.order d)))) × Bool → β)
+    (hChal : DLEQTranscript → Option (ZMod (F.order d))ˣ)
+    (f : ((ZMod (F.order d))ˣ × (DLEQTranscript → Option (ZMod (F.order d))ˣ)) × Bool → β)
     (hind : ∀ p b, f (p, b) = f (p, false)) :
     (stepVHChalFlagged F C d tr hChal).map f =
       (stepVHChalFn F d tr hChal).map fun p => f (p, false) := by
@@ -762,8 +765,8 @@ private theorem map_stepVHChalFlagged {β : Type} (F : DecodablePrimeOrderGroupF
 
 private theorem bind_stepVHChalFlagged {β : Type} (F : DecodablePrimeOrderGroupFamily)
     (C : Finset (Fin 2)) (d : F.Desc) (tr : DLEQTranscript)
-    (hChal : DLEQTranscript → Option (ZMod (F.order d)))
-    (f : (ZMod (F.order d) × (DLEQTranscript → Option (ZMod (F.order d)))) × Bool → PMF β)
+    (hChal : DLEQTranscript → Option (ZMod (F.order d))ˣ)
+    (f : ((ZMod (F.order d))ˣ × (DLEQTranscript → Option (ZMod (F.order d))ˣ)) × Bool → PMF β)
     (hind : ∀ p b, f (p, b) = f (p, false)) :
     (stepVHChalFlagged F C d tr hChal).bind f =
       (stepVHChalFn F d tr hChal).bind fun p => f (p, false) := by
@@ -835,8 +838,8 @@ private theorem vIdealU_step_ro_common (F : DecodablePrimeOrderGroupFamily) (out
         · skip
         · tactic => exact fun _ _ => rfl
       exact bind_map_eq_bind_vIdealUKernel F C d' _
-        (fun p : ZMod (F.order d') × _ => VOPRFROValue.chal p.1.val)
-        (fun p : ZMod (F.order d') × _ => { g.st with hChal := p.2 }) g.evalXs g.st.h1
+        (fun p : (ZMod (F.order d'))ˣ × _ => VOPRFROValue.chal (p.1 : ZMod (F.order d')).val)
+        (fun p : (ZMod (F.order d'))ˣ × _ => { g.st with hChal := p.2 }) g.evalXs g.st.h1
         (fun _ => rfl) (fun _ => hsb) (fun _ => if (1 : Fin 2) ∈ C then g.st.used else 0)
         (fun _ => rfl)
     | false =>
@@ -945,11 +948,14 @@ private theorem vIdealU_step_net_deliverServer (F : DecodablePrimeOrderGroupFami
       exact bind_map_eq_bind_vIdealUKernel F C d _
         (fun _ => (.inr (.inl VOPRFNetR.ack) :
           RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F)))
-        (fun p : ZMod (F.order d) × _ => { g.st with
+        (fun p : (ZMod (F.order d))ˣ × _ => { g.st with
           committedKey := some pk, hChal := p.2, serverUsed := g.st.serverUsed + 1,
           simResp := some {
             evalElem := F.smul (d, (k : ZMod (F.order d)).val, a)
-            proof := { chal := p.1.val, resp := dleqRespond F d r p.1 (k : ZMod (F.order d)) } } })
+            proof := {
+              chal := (p.1 : ZMod (F.order d)).val
+              resp := dleqRespond F d (r : ZMod (F.order d)) (p.1 : ZMod (F.order d))
+                (k : ZMod (F.order d)) } } })
         g.evalXs g.st.h1 (fun _ => rfl) (fun _ => hsb)
         (fun _ => if (1 : Fin 2) ∈ C then g.st.used else 0) (fun _ => rfl)
     · rw [ite_eq_right hallow]
@@ -1001,7 +1007,7 @@ private theorem vIdealU_step_net_deliverClient (F : DecodablePrimeOrderGroupFami
             · tactic => exact fun _ _ => rfl
           pmf_swap with q
           rcases q with ⟨cz, hChal'⟩
-          by_cases hch : (cz.val == resp.proof.chal) = true
+          by_cases hch : ((cz : ZMod (F.order d)).val == resp.proof.chal) = true
           · simp only [hch, ↓reduceIte]
             by_cases h0 : (0 : Fin 2) ∈ C
             · simp only [h0, ↓reduceIte]
