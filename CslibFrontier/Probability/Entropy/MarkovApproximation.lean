@@ -61,6 +61,11 @@ variable {Ω α : Type*} [MeasurableSpace Ω] [MeasurableSpace α] [MeasurableSi
 def processBlock (T : Ω → Ω) (X : Ω → α) (n : ℕ) (ω : Ω) : Fin n → α :=
   fun i => X (T^[i] ω)
 
+omit [MeasurableSpace Ω] [MeasurableSpace α] [MeasurableSingletonClass α] [Countable α] in
+theorem processBlock_apply (T : Ω → Ω) (X : Ω → α) (n : ℕ) (ω : Ω) (i : Fin n) :
+    processBlock T X n ω i = X (T^[i] ω) := by
+  rw [processBlock]
+
 omit [MeasurableSingletonClass α] [Countable α] in
 theorem measurable_processBlock {T : Ω → Ω} {X : Ω → α} (hT : Measurable T) (hX : Measurable X)
     (n : ℕ) : Measurable (processBlock T X n) :=
@@ -116,6 +121,17 @@ noncomputable def markovApprox (k : ℕ) (x : ℕ → α) (n : ℕ) : ℝ :=
     ∏ i ∈ Finset.Ico k n, S.condProb k fun j => x (i - k + j)
 
 omit [MeasurableSpace α] [MeasurableSingletonClass α] [Countable α] in
+theorem condProb_eq (k : ℕ) (x : Fin (k + 1) → α) :
+    S.condProb k x = (S.block (k + 1) x).toReal / (S.block k (Fin.init x)).toReal := by
+  rw [condProb]
+
+omit [MeasurableSpace α] [MeasurableSingletonClass α] [Countable α] in
+theorem markovApprox_eq (k : ℕ) (x : ℕ → α) (n : ℕ) :
+    S.markovApprox k x n = (S.block k fun j => x j).toReal *
+      ∏ i ∈ Finset.Ico k n, S.condProb k fun j => x (i - k + j) := by
+  rw [markovApprox]
+
+omit [MeasurableSpace α] [MeasurableSingletonClass α] [Countable α] in
 /-- A block is at most as likely as its prefix. -/
 private lemma block_le_block_init {k : ℕ} (x : Fin (k + 1) → α) :
     S.block (k + 1) x ≤ S.block k (Fin.init x) := by
@@ -125,38 +141,31 @@ private lemma block_le_block_init {k : ℕ} (x : Fin (k + 1) → α) :
   simp
 
 /-- The expected value of `−log₂ p(Xₖ | X₀ … Xₖ₋₁)` under the source is `Hₖ`. -/
-private lemma sum_neg_logb_condProb [Fintype α] (k : ℕ) :
+theorem sum_mul_neg_logb_condProb [Fintype α] (k : ℕ) :
     ∑ x, (S.block (k + 1) x).toReal * -Real.logb 2 (S.condProb k x) =
       S.nextLetterEntropy k := by
   have hsplit : ∀ x, (S.block (k + 1) x).toReal * -Real.logb 2 (S.condProb k x) =
-      Real.negMulLog (S.block (k + 1) x).toReal / Real.log 2 +
-        (S.block (k + 1) x).toReal * Real.logb 2 (S.block k (Fin.init x)).toReal := by
+      (S.block (k + 1) x).toReal * surprisal (S.block (k + 1)) x -
+        (S.block (k + 1) x).toReal * surprisal (S.block k) (Fin.init x) := by
     intro x
     by_cases hx : (S.block (k + 1) x).toReal = 0
     · simp [hx]
-    have hpos : 0 < (S.block (k + 1) x).toReal :=
-      lt_of_le_of_ne ENNReal.toReal_nonneg (Ne.symm hx)
+    have hpos : 0 < (S.block (k + 1) x).toReal := lt_of_le_of_ne ENNReal.toReal_nonneg (Ne.symm hx)
     have hinit : 0 < (S.block k (Fin.init x)).toReal := hpos.trans_le
       (ENNReal.toReal_mono (PMF.apply_ne_top _ _) (S.block_le_block_init x))
-    rw [condProb, Real.logb_div hpos.ne' hinit.ne', Real.negMulLog, Real.logb]
+    rw [condProb, Real.logb_div hpos.ne' hinit.ne', surprisal, surprisal]
     ring
   have hinit : ∑ x : Fin (k + 1) → α,
-      (S.block (k + 1) x).toReal * Real.logb 2 (S.block k (Fin.init x)).toReal =
-        ∑ y : Fin k → α, (S.block k y).toReal * Real.logb 2 (S.block k y).toReal := by
-    set f : (Fin k → α) → ℝ := fun y => Real.logb 2 (S.block k y).toReal
-    have e : ∫ x, f (Fin.init x) ∂(S.block (k + 1)).toMeasure =
-        ∫ y, f y ∂(S.block k).toMeasure := by
+      (S.block (k + 1) x).toReal * surprisal (S.block k) (Fin.init x) =
+        ∑ y : Fin k → α, (S.block k y).toReal * surprisal (S.block k) y := by
+    have e : ∫ x, surprisal (S.block k) (Fin.init x) ∂(S.block (k + 1)).toMeasure =
+        ∫ y, surprisal (S.block k) y ∂(S.block k).toMeasure := by
       rw [← S.map_init k, ← PMF.toMeasure_map _ _ .of_discrete,
         integral_map Measurable.of_discrete.aemeasurable
           Measurable.of_discrete.aestronglyMeasurable]
-    simpa only [PMF.integral_eq_sum, smul_eq_mul, f] using e
-  rw [Finset.sum_congr rfl fun x _ => hsplit x, Finset.sum_add_distrib, hinit,
-    nextLetterEntropy_eq, entropy_eq_sum, entropy_eq_sum, ← Finset.sum_div, sub_eq_add_neg]
-  congr 1
-  rw [← neg_div, ← Finset.sum_neg_distrib, Finset.sum_div]
-  refine Finset.sum_congr rfl fun y _ => ?_
-  rw [Real.negMulLog, Real.logb]
-  ring
+    simpa only [PMF.integral_eq_sum, smul_eq_mul] using e
+  rw [Finset.sum_congr rfl fun x _ => hsplit x, Finset.sum_sub_distrib, hinit,
+    nextLetterEntropy_eq, entropy_eq_sum_surprisal, entropy_eq_sum_surprisal]
 
 end StationarySource
 
@@ -200,18 +209,13 @@ theorem ae_tendsto_neg_logb_markovApprox [Finite α] (hT : Ergodic T P) (hX : Me
     rw [← integral_map (f := fun x => -Real.logb 2 (S.condProb k x)) hmeas.aemeasurable
       Measurable.of_discrete.aestronglyMeasurable, ← toMeasure_block_ofMeasurePreserving hT' hX,
       PMF.integral_eq_sum]
-    simpa only [smul_eq_mul] using S.sum_neg_logb_condProb k
+    simpa only [smul_eq_mul] using S.sum_mul_neg_logb_condProb k
   -- Almost surely, every window of length `k` or `k + 1` has positive probability.
   have hpos : ∀ m, ∀ᵐ ω ∂P, ∀ j, S.block m (processBlock T X m (T^[j] ω)) ≠ 0 := fun m =>
     ae_all_iff.2 fun j => (hT'.iterate j).quasiMeasurePreserving.ae (ae_block_ne_zero hT' hX m)
   filter_upwards [hpos k, hpos (k + 1),
     Cslib.ForMathlib.Ergodic.ae_tendsto_birkhoffAverage_integral hT hg]
     with ω hωk hωk1 hB
-  -- The window of length `k + 1` ending at `i ≥ k` is the block at `T^[i - k] ω`.
-  have hwin : ∀ i, k ≤ i → (fun j : Fin (k + 1) => X (T^[i - k + j] ω)) =
-      processBlock T X (k + 1) (T^[i - k] ω) :=
-    fun i _ => funext fun j => by
-      simp only [processBlock, ← Function.iterate_add_apply, add_comm]
   have hcond : ∀ j, S.condProb k (processBlock T X (k + 1) (T^[j] ω)) ≠ 0 := fun j => by
     have h1 := hωk1 j
     have h0 := hωk j
@@ -221,51 +225,32 @@ theorem ae_tendsto_neg_logb_markovApprox [Finite α] (hT : Ergodic T P) (hX : Me
       (ENNReal.toReal_ne_zero.2 ⟨h0, PMF.apply_ne_top _ _⟩)
   have hfirst : (S.block k fun j => X (T^[j] ω)).toReal ≠ 0 :=
     ENNReal.toReal_ne_zero.2 ⟨hωk 0, PMF.apply_ne_top _ _⟩
-  -- Split `−(1/n) log₂ pₖ` into the first block and a Birkhoff sum of `g`.
-  have hsplit : ∀ n, k ≤ n →
-      -(n : ℝ)⁻¹ * Real.logb 2 (S.markovApprox k (fun i => X (T^[i] ω)) n) =
-      -(n : ℝ)⁻¹ * Real.logb 2 (S.block k fun j => X (T^[j] ω)).toReal +
-        ((n - k : ℕ) : ℝ) / n * birkhoffAverage ℝ T g (n - k) ω := by
-    intro n hn
-    have hprod : ∏ i ∈ Finset.Ico k n, S.condProb k (fun j => X (T^[i - k + j] ω)) =
-        ∏ j ∈ Finset.range (n - k), S.condProb k (processBlock T X (k + 1) (T^[j] ω)) := by
-      rw [Finset.prod_Ico_eq_prod_range]
+  -- `−log₂ pₖ` of the first `m + k` letters is the first block plus a Birkhoff sum of `g`.
+  have hsum : ∀ m : ℕ, -Real.logb 2 (S.markovApprox k (fun i => X (T^[i] ω)) (m + k)) =
+      -Real.logb 2 (S.block k fun j => X (T^[j] ω)).toReal + birkhoffSum T g m ω := by
+    intro m
+    have hprod : ∏ i ∈ Finset.Ico k (m + k), S.condProb k (fun j => X (T^[i - k + j] ω)) =
+        ∏ j ∈ Finset.range m, S.condProb k (processBlock T X (k + 1) (T^[j] ω)) := by
+      rw [Finset.prod_Ico_eq_prod_range, Nat.add_sub_cancel]
       refine Finset.prod_congr rfl fun j _ => ?_
-      rw [hwin (k + j) (Nat.le_add_right k j), Nat.add_sub_cancel_left]
-    rw [markovApprox, hprod, Real.logb_mul hfirst (Finset.prod_ne_zero_iff.2 fun j _ => hcond j)]
-    simp only [Real.logb]
-    rw [Real.log_prod fun j _ => hcond j]
-    simp only [birkhoffAverage, birkhoffSum, smul_eq_mul, g, Real.logb, Finset.sum_div,
-      Finset.sum_neg_distrib]
-    by_cases hn0 : n = 0
-    · subst hn0
-      obtain rfl : k = 0 := Nat.le_zero.1 hn
-      simp
-    by_cases hnk : n - k = 0
-    · simp [hnk]
-    field_simp
-    ring
-  -- The two pieces converge to `0` and to `Hₖ`.
-  have h1 : Tendsto (fun n : ℕ => -(n : ℝ)⁻¹ * Real.logb 2
-      (S.block k fun j => X (T^[j] ω)).toReal) atTop (𝓝 0) := by
-    simpa using (tendsto_inv_atTop_zero.comp tendsto_natCast_atTop_atTop).neg.mul_const
-      (Real.logb 2 (S.block k fun j => X (T^[j] ω)).toReal)
-  have hratio : Tendsto (fun n : ℕ => ((n - k : ℕ) : ℝ) / n) atTop (𝓝 1) := by
-    have : Tendsto (fun n : ℕ => 1 - (k : ℝ) * (n : ℝ)⁻¹) atTop (𝓝 1) := by
-      simpa using tendsto_const_nhds.sub ((tendsto_inv_atTop_zero.comp
-        tendsto_natCast_atTop_atTop).const_mul (k : ℝ))
-    refine this.congr' ?_
-    filter_upwards [eventually_ge_atTop (k + 1)] with n hn
-    have hn0 : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (by omega)
-    rw [Nat.cast_sub (by omega)]
-    field_simp
-  have h2 := hratio.mul ((hB.comp (tendsto_sub_atTop_nat k)))
-  rw [one_mul, hint] at h2
-  have h3 := h1.add h2
-  rw [zero_add] at h3
-  refine h3.congr' ?_
-  filter_upwards [eventually_ge_atTop k] with n hn
-  exact (hsplit n hn).symm
+      congr 1
+      funext i
+      simp only [Nat.add_sub_cancel_left, processBlock, ← Function.iterate_add_apply, add_comm]
+    rw [markovApprox, hprod, Real.logb_mul hfirst (Finset.prod_ne_zero_iff.2 fun j _ => hcond j),
+      Real.logb_prod _ _ fun j _ => hcond j, neg_add, ← Finset.sum_neg_distrib, birkhoffSum]
+  -- The first block over `m + k` tends to `0`, and `m / (m + k)` times the average to `Hₖ`.
+  rw [← tendsto_add_atTop_iff_nat k]
+  have hlim := ((tendsto_const_div_atTop_nhds_zero_nat
+    (-Real.logb 2 (S.block k fun j => X (T^[j] ω)).toReal)).comp (tendsto_add_atTop_nat k)).add
+    ((tendsto_natCast_div_add_atTop (k : ℝ)).mul hB)
+  rw [zero_add, one_mul, hint] at hlim
+  refine hlim.congr fun m => ?_
+  rw [Function.comp_apply, neg_mul, ← mul_neg, hsum m, birkhoffAverage, smul_eq_mul]
+  rcases Nat.eq_zero_or_pos m with rfl | hm
+  · simp [div_eq_inv_mul]
+  have hm' : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.2 hm.ne'
+  push_cast
+  field_simp
 
 end StationarySource
 
