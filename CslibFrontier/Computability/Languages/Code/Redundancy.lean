@@ -236,14 +236,6 @@ theorem isOverlapFree_markovCode (n : ℕ) : IsOverlapFree (markovCode n) := by
   rw [weight_append] at hw
   omega
 
-private theorem weight_eq (n : ℕ) (w : List Bool) :
-    weight n w = ((n : ℤ) - 1) * w.count true - w.count false := by
-  induction w with
-  | nil => simp [weight]
-  | cons b w ih =>
-    rw [← List.singleton_append, weight_append, ih]
-    cases b <;> simp [weight] <;> ring
-
 /-- `1 w₁ ⋯ wₙ ∈ K(n)` for `w₁, …, wₙ ∈ K(n)`. -/
 theorem cons_flatten_mem_markovCode {n : ℕ} {v : List (List Bool)}
     (hv : ∀ w ∈ v, w ∈ markovCode n) (hlen : v.length = n) :
@@ -308,13 +300,25 @@ private theorem exists_flatten_of_weight {n : ℕ} : ∀ (v : List Bool) (m : �
         · exact hws w (List.mem_of_mem_drop hw)
       · rw [List.flatten_cons, List.cons_append, ← List.flatten_append, List.take_append_drop]
 
+/-- Proper prefixes of `w` are the words `w.take j` with `j < w.length`. -/
+private theorem forall_append_iff_forall_take {w : List Bool} {P : List Bool → Prop} :
+    (∀ p t, t ≠ [] → p ++ t = w → P p) ↔ ∀ j < w.length, P (w.take j) := by
+  refine ⟨fun h j hj => h _ (w.drop j) (by simp; omega) (List.take_append_drop j w),
+    fun h p t ht hpt => ?_⟩
+  subst hpt
+  have := h p.length (by simp [List.length_pos_of_ne_nil ht])
+  rwa [List.take_left' rfl] at this
+
 /-- The Łukasiewicz characterization of `K(n)`: with the weight `n - 1` for each `1` and `-1` for
 each `0`, a word is in `K(n)` if and only if it has weight `-1` and all its proper prefixes have
 nonnegative weight. -/
 theorem mem_markovCode_iff {n : ℕ} {w : List Bool} :
-    w ∈ markovCode n ↔ ((n : ℤ) - 1) * w.count true - w.count false = -1 ∧
-      ∀ p t, t ≠ [] → p ++ t = w → 0 ≤ ((n : ℤ) - 1) * p.count true - p.count false := by
-  simp only [← weight_eq]
+    w ∈ markovCode n ↔ (w.map fun b => if b then (n : ℤ) - 1 else -1).sum = -1 ∧
+      ∀ j < w.length, 0 ≤ ((w.map fun b => if b then (n : ℤ) - 1 else -1).take j).sum := by
+  simp only [← List.map_take]
+  change _ ↔ weight n w = -1 ∧ ∀ j < w.length, 0 ≤ weight n (w.take j)
+  rw [show (∀ j < w.length, 0 ≤ weight n (w.take j)) ↔ _ from
+    (forall_append_iff_forall_take (P := fun p => 0 ≤ weight n p)).symm]
   refine ⟨fun h => isBalanced_of_mem_markovCode h, fun ⟨h1, h2⟩ => ?_⟩
   obtain ⟨ws, hl, hws, rfl⟩ := exists_flatten_of_weight w 1 (by simpa using h1)
     (fun p t ht hpt => by
