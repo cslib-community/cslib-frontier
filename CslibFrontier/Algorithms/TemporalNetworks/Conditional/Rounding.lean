@@ -7,6 +7,7 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
+public import Cslib.Init
 public import Mathlib.Algebra.Order.Ring.Defs
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Int.Cast.Defs
