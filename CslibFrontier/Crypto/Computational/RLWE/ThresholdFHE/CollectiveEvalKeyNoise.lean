@@ -42,9 +42,10 @@ generation on top of `CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Colle
    `succProbability_collectiveAutBgvDecodeErrorGame_le_of_subgaussian` specializes to independent
    sub-Gaussian coefficients (background: [Hoeffding1963], [Vershynin2018]),
    `succProbability_collectiveAutBgvDecodeErrorGame_shift_eq_one` proves exact `= 1` failure at the
-   true substituted plaintext when `1 < t`, `Nat.Coprime t q`, and `v_in` is shifted by
-   `⌊q / t⌋ • 1`, and `succProbability_collectiveAutBgvDecodeErrorGame_of_not_coprime` proves exact
-   `= 1` rejection when `¬ Nat.Coprime t q`.
+   true substituted plaintext unconditionally when `1 < t` and `v_in` is shifted by `⌊q / t⌋ • 1`
+   (by modular wrap-around when `Nat.Coprime t q` and by the fail-closed guard otherwise), and
+   `succProbability_collectiveAutBgvDecodeErrorGame_of_not_coprime` proves exact `= 1` rejection
+   when `¬ Nat.Coprime t q`.
 2. **2-round collective relinearization key generation (`RKG`) and BGV multiplication**:
    `collectiveRkgBgvMulDecodeErrorGame` guards execution on `Nat.Coprime t q` (failing closed with
    `PMF.pure true` when `¬ Nat.Coprime t q`); under `Nat.Coprime t q`, it samples integer secret
@@ -58,10 +59,10 @@ generation on top of `CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Colle
    (if n = 0 ∨ ℓ = 0 ∨ B_s = 0 then 0 else δ_u + δ_e₀ + δ_e₁ + δ_e₂) + δ₁ + δ₂`,
    `succProbability_collectiveRkgBgvMulDecodeErrorGame_le_of_subgaussian` gives the exponential
    sub-Gaussian bound, `succProbability_collectiveRkgBgvMulDecodeErrorGame_shift_eq_one` proves
-   exact `= 1` failure at the true product `m₁ * m₂` under the `⌊q / t⌋ • 1` shift on `v₁` when
-   `Nat.Coprime t q` and `m₂ ≠ 0`, and
-   `succProbability_collectiveRkgBgvMulDecodeErrorGame_of_not_coprime` proves exact `= 1` rejection
-   when `¬ Nat.Coprime t q`.
+   exact `= 1` failure at the true product `m₁ * m₂` unconditionally under the `⌊q / t⌋ • 1` shift
+   on `v₁` when `m₂ ≠ 0` (by modular wrap-around when `Nat.Coprime t q` and by the fail-closed
+   guard otherwise), and `succProbability_collectiveRkgBgvMulDecodeErrorGame_of_not_coprime` proves
+   exact `= 1` rejection when `¬ Nat.Coprime t q`.
 
 ## Scope
 
@@ -94,14 +95,17 @@ generation on top of `CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Colle
   theorems additionally require `hcop : Nat.Coprime k d` (matching
   `BGV.automorphKeySwitch_correct`), under which `X ↦ X ^ k` is an invertible automorphism/rotation
   (automatic whenever `d` is a power of two, as at `d = 2, k = 3` in the witnesses).
-* **Modulus and zero-proxy conventions**: all six main theorems require `hcop_tq : Nat.Coprime t q`
-  and derive `NeZero q` internally from the strict decryption budget `hdec`.
-  `succProbability_collectiveAutBgvDecodeErrorGame_shift_eq_one` derives `NeZero t` and `¬ t ∣ q`
-  from `ht : 1 < t` and `hcop_tq : Nat.Coprime t q` and keeps essential `[NeZero d]`; the other five
+* **Modulus and zero-proxy conventions**: the four upper-bound theorems (`_le` and
+  `_le_of_subgaussian`) require `hcop_tq : Nat.Coprime t q`, whereas the two `_shift_eq_one`
+  theorems establish `succProbability = 1` unconditionally without `Nat.Coprime t q` (by modular
+  wrap-around when `Nat.Coprime t q` and by the fail-closed guard otherwise); all six main theorems
+  derive `NeZero q` internally from the strict decryption budget `hdec`.
+  `succProbability_collectiveAutBgvDecodeErrorGame_shift_eq_one` derives `NeZero t` (and `¬ t ∣ q`
+  in the coprime branch) from `ht : 1 < t` and keeps essential `[NeZero d]`; the other five main
   theorems keep essential `[NeZero t]` (at `t = 0`, `hdec` is satisfiable with `q = 1` where
   `Nat.Coprime 0 1` holds while `BGV.decrypt 0` reduces modulo `0`), and
-  `succProbability_collectiveRkgBgvMulDecodeErrorGame_shift_eq_one` uses `hcop_tq` to invert
-  `(q : ZMod t)` so `hm₂ : m₂ ≠ 0` suffices (forcing `1 < t`).
+  `succProbability_collectiveRkgBgvMulDecodeErrorGame_shift_eq_one` inverts `(q : ZMod t)` in the
+  coprime branch so `hm₂ : m₂ ≠ 0` suffices (forcing `1 < t`).
   Sub-Gaussian parameters `σ_* : ℝ≥0` take no positivity guard; at `σ = 0`, Lean's division by `0`
   yields `exp 0 = 1`, giving the trivial tail `2` per coordinate. Sharp zero-tail behavior at
   `σ = 0` follows from `ProbabilityTheory.HasSubgaussianMGF.ae_eq_zero_of_hasSubgaussianMGF_zero`.
@@ -354,13 +358,14 @@ theorem succProbability_collectiveAutBgvDecodeErrorGame_le_of_subgaussian
           (hsub_e hne))
     (toOuterMeasure_polyOfCoeffLaw_le μ_v val_v σ_v B_v hsub_v)
 
-/-- Exact `= 1` modular wrap-around noise-overflow sharpness for `RTG`: when `[NeZero d]`,
-`1 < t`, and `Nat.Coprime t q`, shifting `vLaw` by `e_shift = ⌊q / t⌋ • 1` causes every supported
-execution to decrypt to `galoisAutomorph k hk m - (q : ZMod t) • 1 ≠ galoisAutomorph k hk m`.
-Derives `NeZero t`, `¬ t ∣ q`, and `NeZero q` internally. -/
+/-- Exact `= 1` noise-overflow sharpness for `RTG`: when `[NeZero d]` and `1 < t`, shifting `vLaw`
+by `e_shift = ⌊q / t⌋ • 1` yields failure probability `1` unconditionally (when `Nat.Coprime t q`,
+every supported execution decrypts to
+`galoisAutomorph k hk m - (q : ZMod t) • 1 ≠ galoisAutomorph k hk m`; when `¬ Nat.Coprime t q`, the
+game fails closed to `PMF.pure true`). Derives `NeZero t` and `NeZero q` internally. -/
 theorem succProbability_collectiveAutBgvDecodeErrorGame_shift_eq_one
     {d t q ℓ n B_e B_v : ℕ} [NeZero d]
-    (b k : ℕ) (hk : Odd k) (hcop : Nat.Coprime k d) (ht : 1 < t) (hcop_tq : Nat.Coprime t q)
+    (b k : ℕ) (hk : Odd k) (hcop : Nat.Coprime k d) (ht : 1 < t)
     (hq : n ≠ 0 → q ≤ 2 ^ (ℓ * b))
     (sLaw : PMF (Fin n → Negacyclic (ZMod q) d))
     (kskErrLaw : PMF (Fin n → Fin ℓ → Negacyclic ℤ d))
@@ -373,31 +378,33 @@ theorem succProbability_collectiveAutBgvDecodeErrorGame_shift_eq_one
     (collectiveAutBgvDecodeErrorGame b k hk sLaw kskErrLaw
       (vLaw.map fun e => e + ((q / t : ℕ) : ℤ) • 1) m).succProbability = 1 := by
   let _ : NeZero q := ⟨(Nat.zero_lt_of_lt hdec).ne'⟩
-  have : NeZero t := ⟨by omega⟩
-  have htq : ¬ t ∣ q := fun hd => by
-    have h1 : t = 1 := Nat.dvd_one.mp (hcop_tq.gcd_eq_one ▸ Nat.dvd_gcd dvd_rfl hd)
-    omega
-  refine Game.succProbability_eq_one_of_toOuterMeasure_false_zero <|
-    (toOuterMeasure_collectiveAutGame_le b k hk hcop_tq sLaw kskErrLaw _ m (((q / t : ℕ) : ℤ) • 1)
-      0 0 {false}
-      (fun hne => toOuterMeasure_bad_le_zero_of_supp (he_supp hne))
-      (toOuterMeasure_shift_le_zero vLaw _ hv_supp)
-      fun s a_ksk e_ksk a_in v_in he hv_in => ?_).trans (by simp)
-  obtain ⟨hph_s, hmod_s, hbd_s⟩ := BGV.phase_encrypt_add_shift (q := q) (∑ i, s i) a_in
-    (v_in - ((q / t : ℕ) : ℤ) • 1) 1 hv_in Negacyclic.abs_one_coeffs_le m
-  have hOK := decrypt_collectiveAut_eq (t := t) (B_e := B_e) (B := t / 2 + t * B_v + q % t) b k hk
-    hcop hq s a_ksk e_ksk he (BGV.encrypt t (∑ i, s i) a_in v_in m) _ (m - (q : ZMod t) • 1)
-    (by simpa only [sub_add_cancel] using hph_s)
-    (by simpa only [map_one] using hmod_s) hbd_s hdec
-  have hne : galoisAutomorph k hk (m - (q : ZMod t) • 1) ≠ galoisAutomorph k hk m := by
-    have hq1 : (q : ZMod t) • (1 : Negacyclic (ZMod t) d) = ((q : ℕ) : Negacyclic (ZMod t) d) := by
-      simp only [Algebra.smul_def, map_natCast, mul_one]
-    rw [map_sub, hq1, map_natCast, ← hq1]
-    exact BGV.sub_natSmul_ne_self_of_not_dvd _ 1 ⟨0, NeZero.pos d⟩
-      (by simp only [Negacyclic.coeffs_one, ↓reduceIte]) htq
-  dsimp only
-  simp only [Set.mem_singleton_iff, decide_eq_false_iff_not, ne_eq, not_not, hOK, hne,
-    not_false_eq_true]
+  by_cases hcop_tq : Nat.Coprime t q
+  · have : NeZero t := ⟨by omega⟩
+    have htq : ¬ t ∣ q := fun hd =>
+      ht.ne' (Nat.dvd_one.mp (hcop_tq.gcd_eq_one ▸ Nat.dvd_gcd dvd_rfl hd))
+    refine Game.succProbability_eq_one_of_toOuterMeasure_false_zero <|
+      (toOuterMeasure_collectiveAutGame_le b k hk hcop_tq sLaw kskErrLaw _ m
+        (((q / t : ℕ) : ℤ) • 1) 0 0 {false}
+        (fun hne => toOuterMeasure_bad_le_zero_of_supp (he_supp hne))
+        (toOuterMeasure_shift_le_zero vLaw _ hv_supp)
+        fun s a_ksk e_ksk a_in v_in he hv_in => ?_).trans (by simp)
+    obtain ⟨hph_s, hmod_s, hbd_s⟩ := BGV.phase_encrypt_add_shift (q := q) (∑ i, s i) a_in
+      (v_in - ((q / t : ℕ) : ℤ) • 1) 1 hv_in Negacyclic.abs_one_coeffs_le m
+    have hOK := decrypt_collectiveAut_eq (t := t) (B_e := B_e) (B := t / 2 + t * B_v + q % t) b k
+      hk hcop hq s a_ksk e_ksk he (BGV.encrypt t (∑ i, s i) a_in v_in m) _ (m - (q : ZMod t) • 1)
+      (by simpa only [sub_add_cancel] using hph_s)
+      (by simpa only [map_one] using hmod_s) hbd_s hdec
+    have hne : galoisAutomorph k hk (m - (q : ZMod t) • 1) ≠ galoisAutomorph k hk m := by
+      have hq1 :
+          (q : ZMod t) • (1 : Negacyclic (ZMod t) d) = ((q : ℕ) : Negacyclic (ZMod t) d) := by
+        simp only [Algebra.smul_def, map_natCast, mul_one]
+      rw [map_sub, hq1, map_natCast, ← hq1]
+      exact BGV.sub_natSmul_ne_self_of_not_dvd _ 1 ⟨0, NeZero.pos d⟩
+        (by simp only [Negacyclic.coeffs_one, ↓reduceIte]) htq
+    dsimp only
+    simp only [Set.mem_singleton_iff, decide_eq_false_iff_not, ne_eq, not_not, hOK, hne,
+      not_false_eq_true]
+  · exact succProbability_collectiveAutBgvDecodeErrorGame_of_not_coprime b k hk hcop_tq _ _ _ _
 
 /-! ### 2. 2-Round Collective Relinearization Key Generation (`RKG`) -/
 
@@ -807,12 +814,14 @@ theorem succProbability_collectiveRkgBgvMulDecodeErrorGame_le_of_subgaussian
     (toOuterMeasure_polyOfCoeffLaw_le μ₁ val₁ σ₁ B₁ hsub₁)
     (toOuterMeasure_polyOfCoeffLaw_le μ₂ val₂ σ₂ B₂ hsub₂)
 
-/-- Exact `= 1` modular wrap-around noise-overflow sharpness for `RKG`: when `Nat.Coprime t q`
-and `m₂ ≠ 0`, shifting `v₁Law` by `e_shift = ⌊q / t⌋ • 1` causes every supported execution to
-decrypt to `(m₁ - (q : ZMod t) • 1) * m₂ = m₁ * m₂ - (q : ZMod t) • m₂ ≠ m₁ * m₂`. -/
+/-- Exact `= 1` noise-overflow sharpness for `RKG`: when `m₂ ≠ 0`, shifting `v₁Law` by
+`e_shift = ⌊q / t⌋ • 1` yields failure probability `1` unconditionally (when `Nat.Coprime t q`,
+every supported execution decrypts to
+`(m₁ - (q : ZMod t) • 1) * m₂ = m₁ * m₂ - (q : ZMod t) • m₂ ≠ m₁ * m₂`; when `¬ Nat.Coprime t q`,
+the game fails closed to `PMF.pure true`). -/
 theorem succProbability_collectiveRkgBgvMulDecodeErrorGame_shift_eq_one
     {d t q ℓ n B_s B_pk B_u B_e1 B_r B_e2 B₁ B₂ : ℕ} [NeZero t]
-    (b : ℕ) (hcop_tq : Nat.Coprime t q) (hq : n ≠ 0 → q ≤ 2 ^ (ℓ * b))
+    (b : ℕ) (hq : n ≠ 0 → q ≤ 2 ^ (ℓ * b))
     (sLaw : PMF (Fin n → Negacyclic ℤ d)) (ePkLaw : PMF (Negacyclic ℤ d))
     (uLaw e₀Law e₁Law rLaw e₂Law e₃Law : PMF (Fin n → Fin ℓ → Negacyclic ℤ d))
     (v₁Law v₂Law : PMF (Negacyclic ℤ d)) (m₁ m₂ : Negacyclic (ZMod t) d)
@@ -841,38 +850,42 @@ theorem succProbability_collectiveRkgBgvMulDecodeErrorGame_shift_eq_one
     (collectiveRkgBgvMulDecodeErrorGame (q := q) b sLaw ePkLaw uLaw e₀Law e₁Law rLaw e₂Law e₃Law
       (v₁Law.map fun e => e + ((q / t : ℕ) : ℤ) • 1) v₂Law m₁ m₂).succProbability = 1 := by
   let _ : NeZero q := ⟨(Nat.zero_lt_of_lt hdec).ne'⟩
-  have hzero {α : Type} (μ : PMF α) {P : α → Prop}
-      (h : ∀ x ∈ μ.support, P x) : μ.toOuterMeasure {x | ¬ P x} ≤ (0 : ℝ≥0) :=
-    toOuterMeasure_bad_le_zero_of_supp h
-  refine Game.succProbability_eq_one_of_toOuterMeasure_false_zero <|
-    (toOuterMeasure_collectiveRkgGame_le b hcop_tq sLaw ePkLaw uLaw e₀Law e₁Law rLaw e₂Law e₃Law _
-      v₂Law m₁ m₂ (((q / t : ℕ) : ℤ) • 1) 0 0 0 0 0 0 0 0 0 0 {false}
-      (fun hne => hzero sLaw (hs_supp hne)) (fun hne => hzero ePkLaw (hepk_supp hne))
-      (fun hne => hzero uLaw (hu_supp hne)) (fun hne => hzero e₀Law (he₀_supp hne))
-      (fun hne => hzero e₁Law (he₁_supp hne)) (fun hne => hzero rLaw (hr_supp hne))
-      (fun hne => hzero e₂Law (he₂_supp hne)) (fun hne => hzero e₃Law (he₃_supp hne))
-      (toOuterMeasure_shift_le_zero v₁Law _ hv₁_supp) (hzero v₂Law hv₂_supp)
-      fun s rlk a₁ a₂ v₁ v₂ hrlk hv₁' hv₂' => ?_).trans (by simp)
-  obtain ⟨hph_s, hmod_s, hbd_s⟩ := BGV.phase_encrypt_add_shift (q := q) (castPoly (∑ i, s i)) a₁
-    (v₁ - ((q / t : ℕ) : ℤ) • 1) 1 hv₁' Negacyclic.abs_one_coeffs_le m₁
-  have hOK := decrypt_mulRelin_eq (t := t) (B₁ := t / 2 + t * B₁ + q % t) (B₂ := t / 2 + t * B₂) b
-    hq s rlk hrlk (BGV.encrypt t (castPoly (∑ i, s i)) a₁ v₁ m₁)
-    (BGV.encrypt t (castPoly (∑ i, s i)) a₂ v₂ m₂)
-    _ (centerLiftPoly m₂ + (t : ℤ) • v₂) (m₁ - (q : ZMod t) • 1) m₂
-    (by simpa only [sub_add_cancel] using hph_s)
-    (BGV.phase_encrypt t _ a₂ v₂ m₂) (by simpa only [map_one] using hmod_s)
-    (by rw [map_add, castPoly_centerLiftPoly, castPoly_smul_self, add_zero])
-    hbd_s (BGV.abs_encrypt_phase_le m₂ hv₂') hdec
-  have hne : (m₁ - (q : ZMod t) • 1) * m₂ ≠ m₁ * m₂ := by
-    rw [sub_mul, smul_mul_assoc, one_mul, ne_eq, sub_eq_self]
-    intro h0
-    have hu := congrArg ((((ZMod.unitOfCoprime q hcop_tq.symm)⁻¹ : (ZMod t)ˣ) : ZMod t) • ·) h0
-    rw [smul_smul, ← ZMod.coe_unitOfCoprime q hcop_tq.symm, ← Units.val_mul, inv_mul_cancel,
-      Units.val_one, one_smul, smul_zero] at hu
-    exact hm₂ hu
-  dsimp only
-  simp only [Set.mem_singleton_iff, decide_eq_false_iff_not, ne_eq, not_not, hOK, hne,
-    not_false_eq_true]
+  by_cases hcop_tq : Nat.Coprime t q
+  · have hzero {α : Type} (μ : PMF α) {P : α → Prop}
+        (h : ∀ x ∈ μ.support, P x) : μ.toOuterMeasure {x | ¬ P x} ≤ (0 : ℝ≥0) :=
+      toOuterMeasure_bad_le_zero_of_supp h
+    refine Game.succProbability_eq_one_of_toOuterMeasure_false_zero <|
+      (toOuterMeasure_collectiveRkgGame_le b hcop_tq sLaw ePkLaw uLaw e₀Law e₁Law rLaw e₂Law
+        e₃Law _ v₂Law m₁ m₂ (((q / t : ℕ) : ℤ) • 1) 0 0 0 0 0 0 0 0 0 0 {false}
+        (fun hne => hzero sLaw (hs_supp hne)) (fun hne => hzero ePkLaw (hepk_supp hne))
+        (fun hne => hzero uLaw (hu_supp hne)) (fun hne => hzero e₀Law (he₀_supp hne))
+        (fun hne => hzero e₁Law (he₁_supp hne)) (fun hne => hzero rLaw (hr_supp hne))
+        (fun hne => hzero e₂Law (he₂_supp hne)) (fun hne => hzero e₃Law (he₃_supp hne))
+        (toOuterMeasure_shift_le_zero v₁Law _ hv₁_supp) (hzero v₂Law hv₂_supp)
+        fun s rlk a₁ a₂ v₁ v₂ hrlk hv₁' hv₂' => ?_).trans (by simp)
+    obtain ⟨hph_s, hmod_s, hbd_s⟩ := BGV.phase_encrypt_add_shift (q := q) (castPoly (∑ i, s i)) a₁
+      (v₁ - ((q / t : ℕ) : ℤ) • 1) 1 hv₁' Negacyclic.abs_one_coeffs_le m₁
+    have hOK := decrypt_mulRelin_eq (t := t) (B₁ := t / 2 + t * B₁ + q % t) (B₂ := t / 2 + t * B₂)
+      b hq s rlk hrlk (BGV.encrypt t (castPoly (∑ i, s i)) a₁ v₁ m₁)
+      (BGV.encrypt t (castPoly (∑ i, s i)) a₂ v₂ m₂)
+      _ (centerLiftPoly m₂ + (t : ℤ) • v₂) (m₁ - (q : ZMod t) • 1) m₂
+      (by simpa only [sub_add_cancel] using hph_s)
+      (BGV.phase_encrypt t _ a₂ v₂ m₂) (by simpa only [map_one] using hmod_s)
+      (by rw [map_add, castPoly_centerLiftPoly, castPoly_smul_self, add_zero])
+      hbd_s (BGV.abs_encrypt_phase_le m₂ hv₂') hdec
+    have hne : (m₁ - (q : ZMod t) • 1) * m₂ ≠ m₁ * m₂ := by
+      rw [sub_mul, smul_mul_assoc, one_mul, ne_eq, sub_eq_self]
+      intro h0
+      have hu :=
+        congrArg ((((ZMod.unitOfCoprime q hcop_tq.symm)⁻¹ : (ZMod t)ˣ) : ZMod t) • ·) h0
+      rw [smul_smul, ← ZMod.coe_unitOfCoprime q hcop_tq.symm, ← Units.val_mul, inv_mul_cancel,
+        Units.val_one, one_smul, smul_zero] at hu
+      exact hm₂ hu
+    dsimp only
+    simp only [Set.mem_singleton_iff, decide_eq_false_iff_not, ne_eq, not_not, hOK, hne,
+      not_false_eq_true]
+  · exact succProbability_collectiveRkgBgvMulDecodeErrorGame_of_not_coprime b hcop_tq
+      _ _ _ _ _ _ _ _ _ _ _ _
 
 /-! ### 3. Joint-Satisfiability, Noise-Overflow, and Coprimality-Boundary Witnesses -/
 
@@ -914,10 +927,11 @@ private example :
   norm_num at he ⊢
   linarith
 
--- Witness 2 (`RTG`, `= 1`): same coprime parameters with `B = 1` and randomized fair `±1` coin
--- errors; shifting `v_in` by `⌊65536 / 3⌋ • 1` yields exact failure probability `1` at the true
--- rotation.
+-- Witness 2 (`RTG`, `= 1`): same coprime parameters (`Nat.Coprime 3 65536`, exercising the
+-- modular wrap-around branch) with `B = 1` and randomized fair `±1` coin errors; shifting `v_in`
+-- by `⌊65536 / 3⌋ • 1` yields exact failure probability `1` at the true rotation.
 private example :
+    Nat.Coprime 3 65536 ∧
     (collectiveAutBgvDecodeErrorGame 1 3 odd_three
       (PMF.uniformOfFintype (Fin 2 → Negacyclic (ZMod 65536) 2))
       ((Probability.PMF.pi fun _ : (Fin 2 × Fin 16) × Fin 2 => PMF.uniformOfFintype Bool).map
@@ -926,16 +940,17 @@ private example :
         fun ω => Negacyclic.ofCoeffs fun r => witCoin (ω r)).map
         fun e => e + ((65536 / 3 : ℕ) : ℤ) • 1)
       witM₂).succProbability = 1 :=
-  succProbability_collectiveAutBgvDecodeErrorGame_shift_eq_one (B_e := 1) (B_v := 1) 1 3 odd_three
-    (by norm_num) (by norm_num) (by decide) (fun _ => by norm_num) _ _ _ witM₂
-    (fun _ _ he i j r => by
-      obtain ⟨ω, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp he
-      simpa only [Negacyclic.coeffs_ofCoeffs, Nat.cast_one] using
-        abs_witCoin_le_one (ω ((i, j), r)))
-    (fun _ he r => by
-      obtain ⟨ω, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp he
-      simpa only [Negacyclic.coeffs_ofCoeffs, Nat.cast_one] using abs_witCoin_le_one (ω r))
-    (by norm_num)
+  ⟨by decide,
+    succProbability_collectiveAutBgvDecodeErrorGame_shift_eq_one (B_e := 1) (B_v := 1) 1 3
+      odd_three (by norm_num) (by norm_num) (fun _ => by norm_num) _ _ _ witM₂
+      (fun _ _ he i j r => by
+        obtain ⟨ω, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp he
+        simpa only [Negacyclic.coeffs_ofCoeffs, Nat.cast_one] using
+          abs_witCoin_le_one (ω ((i, j), r)))
+      (fun _ he r => by
+        obtain ⟨ω, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp he
+        simpa only [Negacyclic.coeffs_ofCoeffs, Nat.cast_one] using abs_witCoin_le_one (ω r))
+      (by norm_num)⟩
 
 -- Witness 3 (`RKG`, `< 1`): `n = 2`, `d = 2`, `t = 3`, `b = 1`, `ℓ = 22`, `q = 2 ^ 22 = 4194304`
 -- (`Nat.Coprime 3 4194304`), randomized fair `±1` coin sub-Gaussian secret and error laws
@@ -976,9 +991,9 @@ private example :
   norm_num at he ⊢
   linarith
 
--- Witness 4 (`RKG`, `= 1`): same coprime parameters with `B = 1` and randomized fair `±1` coin
--- laws; shifting `v₁` by `⌊4194304 / 3⌋ • 1` yields exact failure probability `1` at the true
--- product.
+-- Witness 4 (`RKG`, `= 1`): same coprime parameters (`Nat.Coprime 3 4194304`, exercising the
+-- modular wrap-around branch) with `B = 1` and randomized fair `±1` coin laws; shifting `v₁` by
+-- `⌊4194304 / 3⌋ • 1` yields exact failure probability `1` at the true product.
 private example :
     let coinPoly := (Probability.PMF.pi fun _ : Fin 2 => PMF.uniformOfFintype Bool).map
       fun ω => Negacyclic.ofCoeffs fun r => witCoin (ω r)
@@ -987,6 +1002,7 @@ private example :
     let coinMat :=
       (Probability.PMF.pi fun _ : (Fin 2 × Fin 22) × Fin 2 => PMF.uniformOfFintype Bool).map
         fun ω i j => Negacyclic.ofCoeffs fun r => witCoin (ω ((i, j), r))
+    Nat.Coprime 3 4194304 ∧
     (collectiveRkgBgvMulDecodeErrorGame (q := 4194304) 1 coinVec coinPoly coinMat coinMat coinMat
       coinMat coinMat coinMat (coinPoly.map fun e => e + ((4194304 / 3 : ℕ) : ℤ) • 1) coinPoly
       witM₁ witM₂).succProbability = 1 := by
@@ -1001,14 +1017,14 @@ private example :
       ∀ i j r, |(e i j).coeffs r| ≤ ((1 : ℕ) : ℤ) := fun _ he i j r => by
     obtain ⟨ω, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp he
     simpa only [Negacyclic.coeffs_ofCoeffs, Nat.cast_one] using abs_witCoin_le_one (ω ((i, j), r))
-  exact succProbability_collectiveRkgBgvMulDecodeErrorGame_shift_eq_one (q := 4194304)
+  exact ⟨by decide, succProbability_collectiveRkgBgvMulDecodeErrorGame_shift_eq_one (q := 4194304)
     (B_s := 1) (B_pk := 1) (B_u := 1) (B_e1 := 1) (B_r := 1) (B_e2 := 1) (B₁ := 1) (B₂ := 1)
-    1 (by decide) (fun _ => by norm_num) _ _ _ _ _ _ _ _ _ _ witM₁ witM₂ (by decide)
+    1 (fun _ => by norm_num) _ _ _ _ _ _ _ _ _ _ witM₁ witM₂ (by decide)
     (fun _ _ he i r => by
       obtain ⟨ω, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp he
       simpa only [Negacyclic.coeffs_ofCoeffs, Nat.cast_one] using abs_witCoin_le_one (ω (i, r)))
     (fun _ => hp) (fun _ => hm) (fun _ => hm) (fun _ => hm) (fun _ => hm) (fun _ => hm)
-    (fun _ => hm) hp hp (by norm_num [rkgNoiseBound, PublicKey.pkNoiseBound])
+    (fun _ => hm) hp hp (by norm_num [rkgNoiseBound, PublicKey.pkNoiseBound])⟩
 
 -- Witness 5 (`RKG` non-coprime boundary & mod-`g` Round-1 ephemeral cancellation):
 -- (a) whenever `g ∣ t` and `g ∣ q` with `0 < ℓ`, projecting `pk` and limb `0` of every party's
