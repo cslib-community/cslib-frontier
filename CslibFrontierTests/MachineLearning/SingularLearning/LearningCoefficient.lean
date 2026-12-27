@@ -194,20 +194,24 @@ example :
     · have hp := hi.2
       norm_num [h] at hp
 
+private theorem mixed_pos (x : Fin 2 → ℝ) (hx : x ≠ 0) : 0 < x 0 ^ 2 + x 1 ^ 4 := by
+  by_cases h : x 0 = 0
+  · have h1 : x 1 ≠ 0 := fun he => hx (by ext i; fin_cases i <;> assumption)
+    positivity
+  · positivity
+
+private theorem mixed_dilation (t : ℝ) (_ : 0 < t) (x : Fin 2 → ℝ) :
+    (t ^ (![2, 1] 0 : ℝ) * x 0) ^ 2 + (t ^ (![2, 1] 1 : ℝ) * x 1) ^ 4 =
+      t ^ (4 : ℝ) * (x 0 ^ 2 + x 1 ^ 4) := by
+  norm_num [Real.rpow_ofNat]
+  ring
+
 -- Unequal weights are essential here. Equal quadratic weights would give 1.
 example : learningCoeff (fun x : Fin 2 → ℝ => x 0 ^ 2 + x 1 ^ 4) 0 =
     ((3 / 4 : ℝ) : EReal) := by
-  have hp (x : Fin 2 → ℝ) (hx : x ≠ 0) : 0 < x 0 ^ 2 + x 1 ^ 4 := by
-    by_cases h : x 0 = 0
-    · have h1 : x 1 ≠ 0 := fun he => hx (by ext i; fin_cases i <;> assumption)
-      positivity
-    · positivity
   rw [learningCoeff_of_weightedHomogeneous (wt := ![2, 1]) (D := 4)
-    (by norm_num) (by fun_prop) hp]
-  · norm_num [Fin.sum_univ_two]
-  · intro t ht x
-    norm_num [Real.rpow_ofNat]
-    ring
+    (by norm_num) (by fun_prop) mixed_pos mixed_dilation]
+  norm_num [Fin.sum_univ_two]
 
 private theorem norm_sq_dilation {ι : Type*} [Fintype ι] (t : ℝ) (ht : 0 < t) (x : ι → ℝ) :
     ‖fun i => t ^ (1 : ℝ) * x i‖ ^ 2 = t ^ (2 : ℝ) * ‖x‖ ^ 2 := by
@@ -372,24 +376,15 @@ example : ∀ᶠ r : ℝ in 𝓝[>] 0, ∃ G : ℂ → ℂ, Differentiable ℂ G
     meromorphicOrderAt (fun z => G z + R / (z + 3/4)) (-(3/4 : ℂ)) = -1 ∧
     ∀ z : ℂ, -(3/4 : ℝ) < z.re → AnalyticAt ℂ (fun w => G w + R / (w + 3/4)) z := by
   have hc : Continuous P := by fun_prop
-  have hp (x : Fin 2 → ℝ) (hx : x ≠ 0) : 0 < x 0 ^ 2 + x 1 ^ 4 := by
-    by_cases h : x 0 = 0
-    · have h1 : x 1 ≠ 0 := fun he => hx (by ext i; fin_cases i <;> assumption)
-      positivity
-    · positivity
-  have hh (t : ℝ) (_ : 0 < t) (x : Fin 2 → ℝ) :
-      (t ^ (![2, 1] 0 : ℝ) * x 0) ^ 2 + (t ^ (![2, 1] 1 : ℝ) * x 1) ^ 4 =
-        t ^ (4 : ℝ) * (x 0 ^ 2 + x 1 ^ 4) := by
-    norm_num [Real.rpow_ofNat]
-    ring
   have hw : (∑ i : Fin 2, (![2, 1] i : ℝ)) = 3 := by norm_num [Fin.sum_univ_two]
   have hv := volume_unit_sublevel_pos_of_weightedHomogeneous (wt := ![2, 1]) (D := 4)
-    (by norm_num) hc hp hh
-  have ho := hasVolumeOrder_of_weightedHomogeneous (wt := ![2, 1]) (D := 4) (by norm_num) hc hp hh
+    (by norm_num) hc mixed_pos mixed_dilation
+  have ho := hasVolumeOrder_of_weightedHomogeneous (wt := ![2, 1]) (D := 4)
+    (by norm_num) hc mixed_pos mixed_dilation
   rw [hw] at ho
   filter_upwards [ho.zeta_rightmost (by norm_num), self_mem_nhdsWithin] with r h (hr : 0 < r)
   obtain ⟨G, hG, he⟩ := zeta_of_weightedHomogeneous
-    (wt := ![2, 1]) (D := 4) (by norm_num) hc hp hh hr
+    (wt := ![2, 1]) (D := 4) (by norm_num) hc mixed_pos mixed_dilation hr
   rw [hw] at he
   simp only [Complex.ofReal_div, Complex.ofReal_ofNat] at he h
   obtain ⟨hm, hs⟩ := simple_part hG (-(3/4 : ℂ)) (c := R)
@@ -406,18 +401,13 @@ example (ι : Type*) [Fintype ι] :
       (Nonempty ι → ∀ r : ℝ, 0 < r → ∀ z : ℂ,
         IntegrableOn (fun x : ι → ℝ => ((‖x‖ ^ 2 : ℝ) : ℂ) ^ z) (ball 0 r) ↔
           -(Fintype.card ι / 2 : ℝ) < z.re) := by
-  have hh (t : ℝ) (ht : 0 < t) (x : ι → ℝ) :
-      ‖fun i => t ^ (1 : ℝ) * x i‖ ^ 2 = t ^ (2 : ℝ) * ‖x‖ ^ 2 := by
-    simp only [Real.rpow_one, Real.rpow_ofNat]
-    change ‖t • x‖ ^ 2 = _
-    rw [norm_smul, Real.norm_eq_abs, abs_of_pos ht, mul_pow]
   have hp (x : ι → ℝ) (hx : x ≠ 0) : 0 < ‖x‖ ^ 2 := by positivity
   constructor
   · simpa using hasVolumeOrder_of_weightedHomogeneous (f := fun x : ι → ℝ => ‖x‖ ^ 2)
-      (wt := fun _ => 1) zero_lt_two (by fun_prop) hp hh
+      (wt := fun _ => 1) zero_lt_two (by fun_prop) hp norm_sq_dilation
   intro _ r hr z
   obtain ⟨_, _, h⟩ := zeta_of_weightedHomogeneous (f := fun x : ι → ℝ => ‖x‖ ^ 2)
-    (wt := fun _ => 1) zero_lt_two (by fun_prop) hp hh hr
+    (wt := fun _ => 1) zero_lt_two (by fun_prop) hp norm_sq_dilation hr
   simpa only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one] using (h z).1
 
 variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [FiniteDimensional ℝ E]

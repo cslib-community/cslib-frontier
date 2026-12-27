@@ -43,14 +43,14 @@ theorem ae_pos_of_power_sublevels {E : Type*} [MeasurableSpace E]
     (hs : ∀ᶠ ε : ℝ in 𝓝[>] 0, μ {x | K x ≤ ε} = ENNReal.ofReal (ε ^ l * V)) :
     ∀ᵐ x ∂μ, 0 < K x := by
   have ht := ENNReal.tendsto_ofReal
-    (((Real.continuousAt_rpow_const 0 l (.inr hl.le)).tendsto.mono_left
-      (nhdsWithin_le_nhds (s := Ioi 0))).mul_const V)
-  rw [Real.zero_rpow hl.ne', zero_mul, ENNReal.ofReal_zero] at ht
+    (((tendsto_nhdsWithin_of_tendsto_nhds (s := Ioi (0 : ℝ)) tendsto_id).rpow_const_nhds_zero
+      hl).mul_const V)
+  rw [zero_mul, ENNReal.ofReal_zero] at ht
   rw [ae_iff]
   apply nonpos_iff_eq_zero.mp
   apply ge_of_tendsto ht
   filter_upwards [hs, self_mem_nhdsWithin] with ε he (hp : 0 < ε)
-  rw [← he]
+  rw [id_eq, ← he]
   exact measure_mono fun x hx => (not_lt.mp hx).trans hp.le
 
 /-- Raising the loss to its sublevel exponent gives constant density on a right interval. -/
