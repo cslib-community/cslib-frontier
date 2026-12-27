@@ -24,6 +24,8 @@ measure or its logarithm is not integrable.
 
 ## Main results
 
+* `Cslib.LinearPrediction.HasSpectralDensity.norm_innovation_sq_eq_infimum`: the error is Szegő's
+  infimum for the density.
 * `Cslib.LinearPrediction.HasSpectralDensity.norm_innovation_sq_eq`: the error formula.
 * `Cslib.LinearPrediction.HasSpectralDensity.innovation_ne_zero_iff`: when the error is not zero.
 * `Cslib.LinearPrediction.HasSpectralDensity.predictionGain_eq`: the prediction gain.
@@ -31,6 +33,7 @@ measure or its logarithm is not integrable.
 ## References
 
 * [A. Gersho and R. M. Gray, *Vector Quantization and Signal Compression*][GershoGray1992], §4.9
+* [N. H. Bingham, *Szegő's theorem and its probabilistic descendants*][Bingham2012], §3
 -/
 
 public section
@@ -44,7 +47,8 @@ namespace Cslib.LinearPrediction
 variable {T : ℝ} [hT : Fact (0 < T)]
 
 /-- `S` is a spectral density for the autocorrelation `r`: the values of `r` are its Fourier
-coefficients. The frequency is a point of a circle of length `T`. -/
+coefficients. The frequency is a point of a circle of length `T`. If `r` is the autocorrelation of a
+sequence, then the other two conditions imply that the density is not negative. -/
 structure HasSpectralDensity (r : ℤ → ℝ) (S : AddCircle T → ℝ) : Prop where
   /-- The density is not negative. -/
   nonneg : ∀ᵐ f ∂haarAddCircle, 0 ≤ S f
@@ -87,12 +91,12 @@ private theorem integral_mul_conj (hS : HasSpectralDensity r S) (h : HasAutocorr
         simp only [aeval_monomial, map_mul, map_pow, Complex.coe_algebraMap, Complex.conj_ofReal,
           Complex.ofReal_mul]
         ring
-      have hm (k : ℕ) (c : ℝ) : filter x n (monomial k c) = c • x (n - k) := by simp [filter]
       simp only [hf]
       refine ⟨Integrable.const_mul ?_ _, ?_⟩
       · exact hS.integrable.ofReal.bdd_mul (AddCircle.fourier _).continuous.aestronglyMeasurable
           (ae_of_all _ (AddCircle.fourier ((i : ℤ) - j)).norm_coe_le_norm)
-      · rw [integral_const_mul, ← hS.eq_integral, hm, hm, inner_smul_left, inner_smul_right, h,
+      · rw [integral_const_mul, ← hS.eq_integral, filter_monomial, filter_monomial,
+          inner_smul_left, inner_smul_right, h,
           ← h.even, ← Complex.ofReal_mul]
         congr 1
         rw [show n - (i : ℤ) - (n - j) = -(i - j) by ring]
@@ -156,7 +160,8 @@ theorem norm_innovation_sq_eq_infimum (hS : HasSpectralDensity r S) (h : HasAuto
     exact this.le
 
 /-- **The infinite past prediction error formula**: the least mean squared error is the geometric
-mean of the spectral density. -/
+mean of the spectral density (Theorem 4.9.3 of Gersho and Gray, Kolmogorov's formula). The density
+must be positive almost everywhere and have an integrable logarithm; otherwise the error is zero. -/
 theorem norm_innovation_sq_eq (hS : HasSpectralDensity r S) (h : HasAutocorrelation x r)
     (h0 : ∀ᵐ f ∂haarAddCircle, 0 < S f)
     (hl : Integrable (fun f => Real.log (S f)) haarAddCircle) (n : ℤ)

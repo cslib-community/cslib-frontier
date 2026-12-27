@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Fourier.AddCircle
-public import Mathlib.Analysis.Polynomial.MahlerMeasure
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
-import Mathlib.Analysis.Complex.Polynomial.Basic
 import Mathlib.Analysis.Convex.Integral
+import Mathlib.Analysis.Polynomial.MahlerMeasure
 
 /-!
 # Szegő's infimum
@@ -41,6 +40,10 @@ at most `∫ exp (-2 * re q) * w`. Real parts of polynomials are uniformly dense
 functions, which gives the bound `exp (∫ h) * ∫ exp (-h) * w` for continuous `h`, then for bounded
 measurable `h`, and then for `h = log w`. The case of the infimum zero follows from the theorem for
 the weights `w + ε` and Fatou's lemma.
+
+## References
+
+* [N. H. Bingham, *Szegő's theorem and its probabilistic descendants*][Bingham2012], §3, Theorem 3
 -/
 
 public section
@@ -57,8 +60,8 @@ variable {T : ℝ} [hT : Fact (0 < T)]
 
 omit hT in
 private theorem continuous_eval (A : ℂ[X]) :
-    Continuous fun x : AddCircle T => A.eval (x.toCircle : ℂ) :=
-  A.continuous.comp (continuous_subtypeVal.comp AddCircle.continuous_toCircle)
+    Continuous fun x : AddCircle T => A.eval (x.toCircle : ℂ) := by
+  fun_prop
 
 /-- The mean over the circle, in terms of Mathlib's circle average. -/
 private theorem integral_toCircle (g : ℂ → ℝ) :
@@ -131,7 +134,8 @@ private theorem exp_integral_log_le {w : AddCircle T → ℝ} (h0 : ∀ᵐ x ∂
 
 /-! ### The upper bound -/
 
-/-- The infimum of the weighted mean squares of the polynomials with constant coefficient one. -/
+/-- The infimum of the weighted mean squares of the polynomials with constant coefficient one. It is
+meaningful for integrable weights that are nonnegative almost everywhere. -/
 noncomputable def infimum (w : AddCircle T → ℝ) : ℝ :=
   ⨅ A : {A : ℂ[X] // A.coeff 0 = 1}, ∫ x, ‖A.val.eval (x.toCircle : ℂ)‖ ^ 2 * w x ∂haarAddCircle
 

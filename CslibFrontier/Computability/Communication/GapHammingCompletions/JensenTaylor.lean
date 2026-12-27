@@ -398,11 +398,9 @@ theorem exp_le_l1Coeff_of_X_add_one_pow_dvd_of_natDegree_le {n m : ℕ}
     have hnum : (m : ℝ) ≤ Real.exp 1 ^ 2 * (n : ℝ) := by nlinarith
     have hδ1 : δ ≤ 1 := (div_le_one (by positivity)).mpr hnum
     linarith [Real.pi_gt_three]
-  have h_an : AnalyticOnNhd ℂ (fun z : ℂ => P.eval z) (Metric.closedBall (0 : ℂ) |(1 : ℝ)|) :=
-    (P.differentiable.differentiableOn.analyticOnNhd isOpen_univ).mono (Set.subset_univ _)
   have hint_log : IntervalIntegrable (fun θ : ℝ => Real.log ‖g θ‖) volume 0 (2 * Real.pi) := by
-    have hc := (h_an.mono Metric.sphere_subset_closedBall).meromorphicOn.circleIntegrable_log_norm
-    simpa only [CircleIntegrable, circleMap, zero_add, Complex.ofReal_one, one_mul] using hc
+    simpa only [circleMap, zero_add, Complex.ofReal_one, one_mul] using
+      Polynomial.intervalIntegrable_mahlerMeasure (p := P)
   let φ : ℝ → ℝ := fun θ =>
     Real.log B - Set.indicator (Set.Icc (Real.pi - δ) (Real.pi + δ)) (fun _ => (m : ℝ)) θ
   have hint_ind : IntervalIntegrable

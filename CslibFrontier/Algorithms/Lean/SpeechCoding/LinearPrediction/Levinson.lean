@@ -98,6 +98,10 @@ theorem filter_reflect_of_even {x : ℤ → E} (hx : x.Even) (n : ℤ) {A : K[X]
     (hA : A.natDegree ≤ N) : filter x n (A.reflect N) = filter x (N - n) A := by
   rw [filter_reflect x n hA, funext hx]
 
+@[simp] theorem filter_monomial (x : ℤ → E) (n : ℤ) (k : ℕ) (c : K) :
+    filter x n (monomial k c) = c • x (n - k) := by
+  simp [filter]
+
 /-- One more unit of delay. -/
 theorem filter_X_mul (x : ℤ → E) (n : ℤ) (A : K[X]) :
     filter x n (X * A) = filter x (n - 1) A := by

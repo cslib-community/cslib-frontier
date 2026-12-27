@@ -240,24 +240,30 @@ register_result "infinite-past-prediction-error" where
   sources := [
     { paper := GershoGray1992,
       theorem := "Theorem 4.9.3 and the prediction gain (4.9.27), (4.9.28)",
-      locator := "Section 4.9, pp. 123-124" }
+      locator := "Section 4.9, pp. 123-124" },
+    { paper := Bingham2012,
+      theorem := "Theorem 3 (i) and (iv) for an absolutely continuous spectral measure",
+      locator := "Section 3" }
   ]
   theorems := [
     Cslib.LinearPrediction.HasSpectralDensity.norm_innovation_sq_eq,
-    Cslib.LinearPrediction.HasSpectralDensity.innovation_ne_zero_iff
+    Cslib.LinearPrediction.HasSpectralDensity.innovation_ne_zero_iff,
+    Cslib.LinearPrediction.HasSpectralDensity.predictionGain_eq
   ]
   corollaries := [
-    Cslib.LinearPrediction.HasSpectralDensity.predictionGain_eq,
+    Cslib.LinearPrediction.HasSpectralDensity.norm_innovation_sq_eq_infimum,
     Cslib.LinearPrediction.HasSpectralDensity.norm_sq_eq
   ]
   scope := "A stationary sequence in a real inner product space whose autocorrelation values are \
     the Fourier coefficients of a nonnegative integrable spectral density. The frequency is a \
-    point of a circle of any length, with the normalized measure; the source has length one. The \
-    projection onto the closed span of the earlier values must exist. The error formula and the \
-    prediction gain assume that the density is positive almost everywhere and that its logarithm \
-    is integrable, which the source does not state. Without these conditions the least error is \
-    zero. The proof does not use the spectral factorization of the source. It rests on the \
-    theorem of Szego for a nonnegative integrable weight on a circle: the infimum of the \
-    weighted mean squares of the complex polynomials with constant coefficient one is the \
-    geometric mean of the weight, or zero. The source does not state that theorem. Not included: \
-    processes without a spectral density, spectral factorization, and the optimal filter."
+    point of a circle of any length, with the normalized measure; the circle of Gersho and Gray \
+    has length one and that of Bingham has length 2 pi. The projection onto the closed span of \
+    the earlier values must exist, which is always so in a complete space. The error formula and \
+    the prediction gain assume that the density is positive almost everywhere and that its \
+    logarithm is integrable. Gersho and Gray assume a positive density in their derivation, not \
+    in the statement of Theorem 4.9.3, and use the Fourier coefficients of the logarithm without \
+    stating that it is integrable. Without these conditions the least error is zero, which is \
+    part (i) of the theorem in Bingham and is not stated by Gersho and Gray. The proof does not \
+    use a spectral factorization; it uses the theorem of Szego in the entry szego-infimum. Not \
+    included: spectral measures with a singular part, parts (ii) and (iii) of the theorem in \
+    Bingham, spectral factorization, and the optimal filter."
