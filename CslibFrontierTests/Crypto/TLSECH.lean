@@ -575,23 +575,25 @@ private def forgeOuterWithInner (outerTpl inner : TLSClientHelloBody) :
   let finalExts ← replaceOuterECHPayload outerWithZero.extensions ct
   return { outerWithZero with extensions := finalExts }
 
-/-- RFC 9849 §§4, 4.2, 5.1, 6.1, 7.1 negative rejection witnesses for `echSealClientHello` and
-`echOpenClientHello`: wrong version, wrong config/suite `kem_id`, unadvertised, suite-mismatched,
-or export-only (`0xffff`) cipher suite, mandatory extension (`0x8001`), missing inner `0xfe0d`
-marker, duplicate expanded inner SNI, `0xfd00` in outer extensions, and mismatched outer
-`config_id` or `cipher_suite` on validly constructed HPKE-sealed outer `ClientHello`s (asserted
-`.isSome = true`) all return `none`. -/
+/-- RFC 9849 §§4, 4.2, 5.1, 6.1, 7.1 negative rejection witnesses for `echConfigSuiteValid`,
+`echSealClientHello`, and `echOpenClientHello`: wrong version, wrong config/suite `kem_id`,
+unadvertised, suite-mismatched, export-only (`0xffff`), or zero-key/zero-nonce cipher suite,
+mandatory extension (`0x8001`), missing inner `0xfe0d` marker, duplicate expanded inner SNI,
+`0xfd00` in outer extensions, and mismatched outer `config_id` or `cipher_suite` on validly
+constructed HPKE-sealed outer `ClientHello`s (asserted `.isSome = true`) all reject. -/
 theorem ech_seal_open_reject_vectors :
     let badVerCfg := { testSealConfig with version := 0x0000 }
     let badKemCfg := { testSealConfig with
       contents := { testSealConfig.contents with
         keyConfig := { testSealConfig.contents.keyConfig with kemId := 0x9999 } } }
     let badSuite := { testSuite with kemId := 2, kemId_lt := by decide }
-    let exportSuite := { testSuite with aeadId := echExportOnlyAeadId, aeadId_lt := by decide }
+    let exportSuite := { testSuite with aeadId := hpkeExportOnlyAeadId, aeadId_lt := by decide }
+    let zeroKeySuite := { testSuite with nK := 0, nK_lt := by decide, nK_le := by decide }
+    let zeroNonceSuite := { testSuite with nN := 0, nN_lt := by decide, nN_le := by decide }
     let exportCfg := { testSealConfig with
       contents := { testSealConfig.contents with
         keyConfig := { testSealConfig.contents.keyConfig with
-          cipherSuites := [⟨1, echExportOnlyAeadId⟩] } } }
+          cipherSuites := [⟨1, hpkeExportOnlyAeadId⟩] } } }
     let multiSuiteCfg := { testSealConfig with
       contents := { testSealConfig.contents with
         keyConfig := { testSealConfig.contents.keyConfig with
@@ -612,8 +614,10 @@ theorem ech_seal_open_reject_vectors :
         sampleOuterCH testPlainInner 8 0 skEUnit = none) ∧
       (echSealClientHello testDHKEM testSuite multiSuiteCfg ⟨2, 2⟩
         sampleOuterCH testPlainInner 8 0 skEUnit = none) ∧
-      (echSealClientHello testDHKEM exportSuite exportCfg ⟨1, echExportOnlyAeadId⟩
+      (echSealClientHello testDHKEM exportSuite exportCfg ⟨1, hpkeExportOnlyAeadId⟩
         sampleOuterCH testPlainInner 8 0 skEUnit = none) ∧
+      (echConfigSuiteValid testDHKEM zeroKeySuite testSealConfig ⟨1, 1⟩ = false) ∧
+      (echConfigSuiteValid testDHKEM zeroNonceSuite testSealConfig ⟨1, 1⟩ = false) ∧
       (echSealClientHello testDHKEM testSuite mandExtCfg ⟨1, 1⟩
         sampleOuterCH testPlainInner 8 0 skEUnit = none) ∧
       (echSealClientHello testDHKEM testSuite testSealConfig ⟨1, 1⟩
@@ -640,9 +644,9 @@ theorem ech_seal_open_reject_vectors :
       ((forgeOuterWithHeader testSuite multiSuiteCfg ⟨2, 2⟩ 0x07).isSome = true) ∧
       ((forgeOuterWithHeader testSuite multiSuiteCfg ⟨2, 2⟩ 0x07).bind
         (echOpenClientHello testDHKEM testSuite multiSuiteCfg skRUnit) = none) ∧
-      (forgeOuterWithHeader exportSuite exportCfg ⟨1, echExportOnlyAeadId⟩ 0x07 = none) ∧
-      ((forgeOuterWithHeader testSuite exportCfg ⟨1, echExportOnlyAeadId⟩ 0x07).isSome = true) ∧
-      ((forgeOuterWithHeader testSuite exportCfg ⟨1, echExportOnlyAeadId⟩ 0x07).bind
+      (forgeOuterWithHeader exportSuite exportCfg ⟨1, hpkeExportOnlyAeadId⟩ 0x07 = none) ∧
+      ((forgeOuterWithHeader testSuite exportCfg ⟨1, hpkeExportOnlyAeadId⟩ 0x07).isSome = true) ∧
+      ((forgeOuterWithHeader testSuite exportCfg ⟨1, hpkeExportOnlyAeadId⟩ 0x07).bind
         (echOpenClientHello testDHKEM exportSuite exportCfg skRUnit) = none) ∧
       ((forgeOuterWithInner sampleOuterCH dupSNIInnerCompressed).isSome = true) ∧
       ((forgeOuterWithInner sampleOuterCH dupSNIInnerCompressed).bind
