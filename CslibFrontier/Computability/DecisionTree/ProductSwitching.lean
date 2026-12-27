@@ -13,7 +13,7 @@ public import CslibFrontier.Logics.Propositional.DNF
 import CslibFrontier.Computability.DecisionTree.Restrict
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.BitString.Flip
-import Mathlib.Analysis.Complex.ExponentialBounds
+import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Extensions
 import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
@@ -52,6 +52,7 @@ public section
 namespace Cslib.Logic.PL
 
 open BitString DecisionTree Finset
+open BitString.PartialAssignment (IsFilter isFilter_univ)
 
 variable {n w k : ℕ} {p : ℝ}
 
@@ -59,20 +60,7 @@ namespace DNF
 
 /-! ### Summing over possible branches -/
 
-private theorem exp_two_mul_le {x : ℝ} (hx : 0 ≤ x) (hx' : x ≤ 4 / 9) :
-    Real.exp (2 * x) ≤ 2 + x := by
-  have ht : Real.exp (8 / 9) ≤ 22 / 9 := by
-    apply le_of_pow_le_pow_left₀ (n := 9) (by norm_num) (by norm_num)
-    rw [← Real.exp_natCast_mul, show (↑(9 : ℕ) : ℝ) * (8 / 9) = ↑(8 : ℕ) * 1 by norm_num,
-      Real.exp_natCast_mul]
-    exact (pow_le_pow_left₀ (Real.exp_pos _).le Real.exp_one_lt_d9.le 8).trans (by norm_num)
-  have hu := mul_le_mul_of_nonneg_left (Real.add_one_le_exp (8 / 9 - 2 * x))
-    (Real.exp_pos (2 * x)).le
-  rw [← Real.exp_add, add_sub_cancel] at hu
-  have hh : 1 ≤ Real.exp (2 * x) := Real.one_le_exp_iff.mpr (by positivity)
-  nlinarith [mul_nonneg (sub_nonneg.mpr hh) (sub_nonneg.mpr hx')]
-
-private theorem branch_cost_le {m : ℕ} (hm : m ≤ w) (hw : 1 ≤ w) :
+private theorem switching_cost_le {m : ℕ} (hm : m ≤ w) (hw : 1 ≤ w) :
     let d := 2 / (5 * (w : ℝ) - 1)
     (1 + 2 * d) ^ m - (1 + d) ^ m ≤ 1 := by
   intro d
@@ -88,7 +76,8 @@ private theorem branch_cost_le {m : ℕ} (hm : m ≤ w) (hw : 1 ≤ w) :
     linarith
   have he := Real.one_add_pow_le_exp (x := 2 * d) (by positivity) m
   rw [mul_left_comm (m : ℝ)] at he
-  linarith [exp_two_mul_le (by positivity) hx, one_add_mul_le_pow (a := d) (by linarith) m]
+  linarith [ForMathlib.Real.exp_two_mul_le_two_add (by positivity) hx,
+    one_add_mul_le_pow (a := d) (by linarith) m]
 
 private theorem sum_branch_cost_le (U : Finset (Fin n)) (hw : 1 ≤ w) (hU : #U ≤ w) :
     let d := 2 / (5 * (w : ℝ) - 1)
@@ -96,7 +85,7 @@ private theorem sum_branch_cost_le (U : Finset (Fin n)) (hw : 1 ≤ w) (hU : #U 
   intro d
   have h (z : ℝ) : (1 + z) ^ #U = ∑ S ∈ U.powerset, z ^ #S := by
     simpa only [prod_const] using prod_one_add (f := fun _ => z) U
-  have hb := branch_cost_le hU hw
+  have hb := switching_cost_le hU hw
   change (1 + 2 * d) ^ #U - (1 + d) ^ #U ≤ 1 at hb
   rw [h, h, ← sum_sub_distrib] at hb
   refine le_trans (sum_le_sum fun S _ => le_of_eq ?_) hb
@@ -121,14 +110,8 @@ variable {U S T : Finset (Fin n)} {z : BitString n} {ρ θ : PartialAssignment (
 
 private theorem eval_iff_of_solution (hz : t.eval z = true) (x : BitString n) :
     t.eval x = true ↔ ∀ i ∈ (t.map Prod.fst).toFinset, x i = z i := by
-  have he := (Term.eval_eq_true_iff z t).mp hz
-  rw [Term.eval_eq_true_iff]
-  constructor
-  · intro h i hi
-    obtain ⟨l, hl, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hi)
-    exact (h l hl).trans (he l hl).symm
-  · intro h l hl
-    exact (h l.1 (List.mem_toFinset.mpr (List.mem_map.mpr ⟨l, hl, rfl⟩))).trans (he l hl)
+  simp only [Term.eval_eq_true_iff, List.mem_toFinset, List.forall_mem_map] at hz ⊢
+  exact forall₂_congr fun l hl => by rw [hz l hl]
 
 private theorem eval_iff_of_compatible
     (ht : ∀ x, t.eval x = true ↔ ∀ i ∈ U, x i = z i) (hc : Compatible U z ρ)
@@ -161,12 +144,7 @@ private theorem exists_deep_branch (hk : 0 < k)
   have hc (a : BitString n) : complexity (g a) ≤ k - #S - 1 := by
     let T := S.filter fun i => a i ≠ z i
     have ha (x : BitString n) : t.eval ((ρ.assign S a).fill x) = true ↔ T = ∅ := by
-      have he : (ρ.assign S a).fill x = ρ.fill (S.piecewise a x) := by
-        funext i
-        by_cases hi : i ∈ S
-        · simp [PartialAssignment.fill, hi, PartialAssignment.mem_free.mp (hs hi)]
-        · simp [PartialAssignment.fill, hi]
-      rw [he, ht, filter_eq_empty_iff]
+      rw [PartialAssignment.fill_assign_piecewise hs, ht, filter_eq_empty_iff]
       simp +contextual [Finset.piecewise]
     by_cases hT : T = ∅
     · have hconst : complexity (g a) = 0 := complexity_eq_zero_iff.mpr fun x y => by
@@ -204,9 +182,6 @@ private noncomputable instance (F : DNF (Fin n)) (k : ℕ) : DecidablePred (Deep
 
 /-! ### Comparing the masses of the two conditioning events -/
 
-private def Stable (A : Finset (PartialAssignment (Fin n))) : Prop :=
-  ∀ ⦃ρ θ⦄, ρ ∈ A → θ.Extends ρ → θ ∈ A
-
 variable {A : Finset (PartialAssignment (Fin n))}
 
 /-- Test the old event after restoring the satisfying values on `S`. This keeps
@@ -220,17 +195,12 @@ private theorem mem_branch :
     θ ∈ branch A U S T z ↔ θ.assign S z ∈ A ∧ ∀ i ∈ U, θ i = some (flipOn T z i) := by
   simp only [branch, mem_filter, mem_univ, true_and]
 
-private theorem stable_branch (ha : Stable A) : Stable (branch A U S T z) := by
+private theorem isFilter_branch (ha : IsFilter A) : IsFilter (branch A U S T z) := by
   intro ρ θ hr he
   obtain ⟨hr, hu⟩ := mem_branch.mp hr
-  refine mem_branch.mpr ⟨ha hr ?_, fun i hi => he i _ (hu i hi)⟩
-  intro i b hb
-  by_cases hi : i ∈ S
-  · simpa [hi] using hb
-  · rw [PartialAssignment.assign_of_notMem hi] at hb ⊢
-    exact he _ _ hb
+  exact mem_branch.mpr ⟨ha hr (he.assign S z), fun i hi => he i _ (hu i hi)⟩
 
-private theorem assign_mem_branch (ha : Stable A) (hr : ρ ∈ A)
+private theorem assign_mem_branch (ha : IsFilter A) (hr : ρ ∈ A)
     (hc : Compatible U z ρ) (hs : S = U ∩ ρ.free) (ht : T ⊆ S) :
     ρ.assign S (flipOn T z) ∈ branch A U S T z := by
   have hsub : S ⊆ ρ.free := hs ▸ inter_subset_right
@@ -271,7 +241,7 @@ private noncomputable def enters (A : Finset (PartialAssignment (Fin n))) (U : F
   (A.filter (Compatible U z)).filter fun ρ =>
     S = U ∩ ρ.free ∧ Deep F (k - #S) (ρ.assign S (flipOn T z))
 
-private theorem rpProb_enters_le (ha : Stable A) (hp : 0 ≤ p) (hp' : p < 1) (ht : T ⊆ S) :
+private theorem rpProb_enters_le (ha : IsFilter A) (hp : 0 ≤ p) (hp' : p < 1) (ht : T ⊆ S) :
     rpProb p (enters A U z F k S T) ≤ (2 * p / (1 - p)) ^ #S *
       rpProb p ((branch A U S T z).filter (Deep F (k - #S))) := by
   unfold rpProb
@@ -344,10 +314,10 @@ private theorem branch_factor_le (hp : 0 ≤ p) (hw : 1 ≤ w) (hb : 5 * p * w �
 /-- The tail bound inside any event closed under extending restrictions.
 Using masses avoids division by the probability of the event. -/
 private def TailBound (F : DNF (Fin n)) (p b : ℝ) : Prop :=
-  ∀ k (A : Finset (PartialAssignment (Fin n))), Stable A →
+  ∀ k (A : Finset (PartialAssignment (Fin n))), IsFilter A →
     rpProb p (A.filter (Deep F k)) ≤ b ^ k * rpProb p A
 
-private theorem rpProb_deep_compatible_le (ha : Stable A) (hp : 0 ≤ p) (hp' : p < 1)
+private theorem rpProb_deep_compatible_le (ha : IsFilter A) (hp : 0 ≤ p) (hp' : p < 1)
     (hw : 1 ≤ w) (hb : 5 * p * w ≤ 1) (hk : 0 < k) (hU : #U ≤ w)
     (ht : ∀ x, t.eval x = true ↔ ∀ i ∈ U, x i = z i)
     (ih : TailBound F p (5 * p * w)) :
@@ -363,7 +333,7 @@ private theorem rpProb_deep_compatible_le (ha : Stable A) (hp : 0 ≤ p) (hp' : 
     _ ≤ ∑ S ∈ U.powerset, ∑ _T ∈ S.powerset.erase ∅, d ^ #S * (b ^ k * M) := by
       refine sum_le_sum fun S hs => sum_le_sum fun T ht' => ?_
       have hT := mem_powerset.mp (mem_erase.mp ht').2
-      have h₁ := ih (k - #S) (branch A U S T z) (stable_branch ha)
+      have h₁ := ih (k - #S) (branch A U S T z) (isFilter_branch ha)
       have h₂ : rpProb p (branch A U S T z) ≤ M :=
         rpProb_branch_le hp hp'.le (mem_powerset.mp hs) hT
       have h₃ := h₁.trans (mul_le_mul_of_nonneg_left h₂ (pow_nonneg hb0 _))
@@ -385,17 +355,14 @@ private theorem compatible_of_eval
   | none => exact Or.inl rfl
   | some b => exact Or.inr (congrArg some (by simpa [PartialAssignment.fill, h] using he))
 
-private theorem stable_incompatible (ha : Stable A) :
-    Stable (A.filter fun ρ => ¬ Compatible U z ρ) := by
+private theorem isFilter_incompatible (ha : IsFilter A) :
+    IsFilter (A.filter fun ρ => ¬ Compatible U z ρ) := by
   intro ρ θ hr he
   obtain ⟨hr, hn⟩ := mem_filter.mp hr
   refine mem_filter.mpr ⟨ha hr he, fun hc => hn fun i hi => ?_⟩
   cases h : ρ i with
   | none => exact Or.inl rfl
-  | some b =>
-    have hh := hc i hi
-    rw [he i b h] at hh
-    exact hh
+  | some b => simpa only [he i b h] using hc i hi
 
 private theorem tailBound_cons (hp : 0 ≤ p) (hp' : p < 1) (hw : 1 ≤ w)
     (hb : 5 * p * w ≤ 1) (hU : #U ≤ w)
@@ -412,7 +379,7 @@ private theorem tailBound_cons (hp : 0 ≤ p) (hp' : p < 1) (hw : 1 ≤ w)
     have he (x : BitString n) : t.eval (ρ.fill x) = false :=
       Bool.eq_false_iff.mpr (mt (compatible_of_eval ht x) (mem_filter.mp hr).2)
     exact mem_filter.mpr ⟨hr, by simpa only [Deep, eval_cons, he, Bool.false_or] using hd⟩
-  have hbad := (rpProb_mono hp hp'.le hsub).trans (ih k B (stable_incompatible ha))
+  have hbad := (rpProb_mono hp hp'.le hsub).trans (ih k B (isFilter_incompatible ha))
   have hgood := rpProb_deep_compatible_le ha hp hp' hw hb hk hU ht ih
   simp only [rpProb, B, sum_filter] at hgood hbad ⊢
   have h := add_le_add hgood hbad
@@ -472,7 +439,7 @@ theorem rpProb_complexity_ge_le (hF : ∀ t ∈ F, t.length ≤ w)
     nlinarith
   change rpProb p (univ.filter (Deep F k)) ≤ _
   simpa only [hunit, mul_one] using
-    tailBound_of_width hp hp1 hw (not_le.mp hb).le hF k univ (fun _ _ _ _ => mem_univ _)
+    tailBound_of_width hp hp1 hw (not_le.mp hb).le hF k univ isFilter_univ
 
 end DNF
 

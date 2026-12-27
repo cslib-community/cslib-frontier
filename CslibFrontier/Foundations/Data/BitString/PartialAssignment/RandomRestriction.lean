@@ -123,8 +123,8 @@ theorem rpWeight_eq_pow (p : ℝ) (ρ : PartialAssignment (Fin n)) :
   rw [card_univ, Fintype.card_fin] at hc
   rw [← Nat.sub_eq_of_eq_add' hc.symm]
 
-/-- Fixing `s` previously free coordinates changes the weight by the same ratio
-regardless of their values. -/
+/-- When `ρ` has `s` more free coordinates than `θ`, their weights differ by a factor
+of `(2p/(1-p))^s`. Neither restriction needs to extend the other. -/
 theorem rpWeight_ratio {ρ θ : PartialAssignment (Fin n)} {p : ℝ} {s : ℕ} (hp : p ≠ 1)
     (h : #ρ.free = #θ.free + s) :
     rpWeight p ρ = (2 * p / (1 - p)) ^ s * rpWeight p θ := by
