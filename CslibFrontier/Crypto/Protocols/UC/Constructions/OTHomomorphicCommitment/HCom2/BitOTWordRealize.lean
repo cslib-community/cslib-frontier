@@ -11,9 +11,13 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommi
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom2.Core
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.SimWord.Equiv
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.SimWord.PPT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom2.PairSim
+import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.SimWord.PPT
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
 import CslibFrontier.Crypto.Protocols.UC.PPT.SwapTransport
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Strict-PPT Word-Port UC Emulation of `fHCom2Word` over Bit OT
@@ -91,6 +95,10 @@ toward #1212, short of `Cslib.Crypto.Protocols.UC.Computational.BoundedEmulation
   `Cslib.Crypto.Protocols.UC.hCom2BitOTWord_emulatesOn_admissible`: asymptotic emulation witnesses
   and `Cslib.Crypto.Protocols.UC.Computational.EmulatesOn` for
   `Cslib.Crypto.Protocols.UC.fHCom2Word` and `Cslib.Crypto.Protocols.UC.fHCom2`.
+* `Cslib.Crypto.Protocols.UC.hCom2BitOTSimWord_polyBounded`,
+  `Cslib.Crypto.Protocols.UC.steadyAdversaryAdmissible_hCom2BitOTSimWord`: capacity-independent
+  call-budget and steady-admissibility certificates for
+  `Cslib.Crypto.Protocols.UC.hCom2BitOTSimWord`.
 
 ## References
 
@@ -391,6 +399,48 @@ theorem hCom2BitOTWord_emulatesOn_admissible {cap : ℕ → ℕ}
     ⟨compSim (hCom2BitOTSimWord cap) A, w.eligible, w.carry, fun C Z hZ =>
       (w.close C Z hZ).trans (Computational.Close.of_eval_eq
         (eval_exec_fHCom2Word_eq cap _ C Z))⟩
+
+/-! ### 5. Steady admissibility and call budget of `hCom2BitOTSimWord` -/
+
+/-- `hCom2BitOTSimWord cap` has capacity-independent per-activation call budget `288 * X + 287`. -/
+theorem hCom2BitOTSimWord_polyBounded (cap : ℕ → ℕ) :
+    (hCom2BitOTSimWord cap).PolyBounded (288 * Polynomial.X + 287) := by
+  have h0 : (hComBitOTSimWord cap).PolyBounded
+      ((2 * 8 + 1) * (4 * Polynomial.X + 3 + 1) + (4 * Polynomial.X + 3)) :=
+    compSim_polyBounded (hComSim0Word_polyBounded cap)
+      (dynHybridSimWord_polyBounded (stringOTSimWord_polyBounded (hComOTLen cap)))
+  have hpair := multiHybridSim_polyBounded (In := HComInput) (Out := HComOutput)
+    (NetQ := Empty) (NetR := Empty)
+    (S := ![hComBitOTSimWord cap,
+      embedDummySim (1 : Fin 2) (0 : Fin 2) (by decide) (hComBitOTSimWord cap)])
+    (Fin.forall_fin_two.mpr
+      ⟨h0, embedDummySim_polyBounded (1 : Fin 2) (0 : Fin 2) (by decide) h0⟩)
+  have h1 : hCom2Sim.PolyBounded 1 := fun κ C => by
+    rw [Polynomial.eval_one]
+    exact hCom2Sim_isBounded κ C
+  have h2 := compSim_polyBounded h1 hpair
+  refine h2.mono fun κ => ?_
+  simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_X, Polynomial.eval_C,
+    Polynomial.eval_one, Polynomial.eval_ofNat]
+  omega
+
+/-- `hCom2BitOTSimWord cap` is `SteadyAdversaryAdmissible` whenever `cap` is computable in
+polynomial time from unary `κ` to unary `cap κ`. -/
+theorem steadyAdversaryAdmissible_hCom2BitOTSimWord {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encUnary) :
+    SteadyAdversaryAdmissible hCom2IdealNetPort hCom2BitOTRoutedNetPort
+      (hCom2BitOTSimWord cap) := by
+  have hlen : ComputableInPolyTime (hComOTLen cap) encUnary encUnary := by realize_ppt [hComOTLen]
+  have h0 : SteadyAdversaryAdmissible hComIdealNetPort hComBitOTRoutedNetPort
+      (hComBitOTSimWord cap) :=
+    ((steadyAdversaryAdmissible_stringOTSimWord hlen).dynHybridSimWord Decoder.nat
+      hcomPartyPort hComNetPort).compSim (steadyAdversaryAdmissible_hComSim0Word hcap)
+  exact (steadyAdversaryAdmissible_hCom2_multiHybridSim hComBitOTRealNetPort
+    ![hComBitOTSimWord cap,
+      embedDummySim (1 : Fin 2) (0 : Fin 2) (by decide) (hComBitOTSimWord cap)]
+    (Fin.forall_fin_two.mpr ⟨h0,
+      steadyAdversaryAdmissible_embedDummySim_swap hcomIn h0⟩)).compSim
+    steadyAdversaryAdmissible_hCom2Sim
 
 end Cslib.Crypto.Protocols.UC
 

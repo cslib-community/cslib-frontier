@@ -14,13 +14,7 @@ import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulProtocolWord
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulProtocolWord.PolyTime
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.ProtocolWord
-import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.SimWord.Equiv
-import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.SimWord.PPT
-import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom2.PairSim
-import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.SimWord.PPT
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
-import CslibFrontier.Crypto.Protocols.UC.PPT.SwapTransport
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
@@ -98,8 +92,7 @@ intermediate steps toward `#1212`, not unrestricted `Computational.Realizes`:
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.steadyAdversaryAdmissible_hCom2BitOTSimWord`,
-  `Cslib.Crypto.Protocols.UC.hComMulWordProtocolOfBitOT_isPPT`,
+* `Cslib.Crypto.Protocols.UC.hComMulWordProtocolOfBitOT_isPPT`,
   `Cslib.Crypto.Protocols.UC.steadyAdversaryAdmissible_hComMulWordSlotSimOfBitOT`,
   `Cslib.Crypto.Protocols.UC.steadyAdversaryAdmissible_hComMulWordSimOfBitOT`,
   `Cslib.Crypto.Protocols.UC.hComMulWordSimOfBitOT_isPPT`,
@@ -248,69 +241,6 @@ private theorem computable_extCap_mulExtCap_unary {cap : ℕ → ℕ}
     realize_ppt [mulExtCap, mulSlotStride, mulCheckReps]
   realize_ppt [extCap]
 
-private theorem steadyAdversaryAdmissible_hCom2Sim :
-    SteadyAdversaryAdmissible hCom2IdealNetPort hCom2RealNetPort hCom2Sim where
-  steady :=
-    let ⟨c⟩ := hCom2Sim_isPPT
-    c.exists_steady_of_subsingleton fun _ _ => inferInstanceAs (Subsingleton Unit)
-  sends := by
-    refine ⟨fun _ w => (hCom2RealNetPort.query
-        (hCom2RealNetPort.queryDecoder.decode w)).length +
-        (encHCom2Backdoor ⟨0, .abort⟩).length + (encFinEnum (Fin 2) 0).length +
-        (encFinEnum (Fin 2) 1).length + 8, ?_, fun _ w ⟨⟩ => ?_⟩
-    · have _ := hCom2RealNetPort.queryDecoder.computableInPolyTime.encoding_comp
-      realize_ppt
-    · dsimp only
-      generalize hCom2RealNetPort.queryDecoder.decode w = q
-      have hback (s : Fin 2) (bq : HComBackdoor) :
-          (hCom2IdealNetPort.query (.inr ⟨s, bq⟩)).length ≤
-            (hCom2RealNetPort.query (.inr (.sub s (.inr bq)))).length + 1 := by
-        change (true :: (delimit (encFinEnum (Fin 2) s) ++ encHComBackdoor bq)).length ≤
-          (true :: (delimit (encFinEnum (Fin 2) s) ++ (true :: encHComBackdoor bq))).length + 1
-        simp only [List.length_cons, List.length_append]
-        omega
-      rcases q with _ | ⟨⟨⟩⟩ | ⟨s, ⟨i, x⟩ | bq⟩
-      · exact .pure _ _
-      · dsimp only [hCom2Sim, StateT.run]
-        split_ifs
-        · refine ((OracleComp.IsCostBounded.query (cost :=
-              (WordInterface.net hCom2IdealNetPort).requestCost) (.inr (.inl (i, x)))).bind
-              fun r => by cases r <;> exact .pure _ 0).mono ?_
-          change (false :: hcomPartyPort.query (i, x)).length + 1 ≤ _
-          have hsub : (hcomPartyPort.query (i, x)).length ≤
-              (hCom2RealNetPort.query (.inr (.sub s (.inl (i, x))))).length := by
-            change _ ≤ (true :: (delimit (encFinEnum (Fin 2) s) ++
-              (false :: hcomPartyPort.query (i, x)))).length
-            simp only [List.length_cons, List.length_append]
-            omega
-          simp only [List.length_cons]
-          omega
-        · exact .pure _ _
-      · dsimp only [hCom2Sim, StateT.run]
-        refine ((OracleComp.IsCostBounded.query (cost :=
-            (WordInterface.net hCom2IdealNetPort).requestCost) (.inr (.inr ⟨s, bq⟩))).bind
-            fun r => by cases r <;> exact .pure _ 0).mono ?_
-        have hb := hback s bq
-        change (hCom2IdealNetPort.query (.inr ⟨s, bq⟩)).length + 1 ≤ _
-        omega
-
-/-- `hCom2BitOTSimWord cap` is `SteadyAdversaryAdmissible` whenever `cap` is computable in
-polynomial time from unary `κ` to unary `cap κ`. -/
-theorem steadyAdversaryAdmissible_hCom2BitOTSimWord {cap : ℕ → ℕ}
-    (hcap : ComputableInPolyTime cap encUnary encUnary) :
-    SteadyAdversaryAdmissible hCom2IdealNetPort hCom2BitOTRoutedNetPort
-      (hCom2BitOTSimWord cap) := by
-  have hlen : ComputableInPolyTime (hComOTLen cap) encUnary encUnary := by realize_ppt [hComOTLen]
-  have h0 : SteadyAdversaryAdmissible hComIdealNetPort hComBitOTRoutedNetPort
-      (hComBitOTSimWord cap) :=
-    ((steadyAdversaryAdmissible_stringOTSimWord hlen).dynHybridSimWord Decoder.nat
-      hcomPartyPort hComNetPort).compSim (steadyAdversaryAdmissible_hComSim0Word hcap)
-  exact (steadyAdversaryAdmissible_hCom2_multiHybridSim hComBitOTRealNetPort
-    ![hComBitOTSimWord cap,
-      embedDummySim (1 : Fin 2) (0 : Fin 2) (by decide) (hComBitOTSimWord cap)]
-    (Fin.forall_fin_two.mpr ⟨h0, steadyAdversaryAdmissible_embedDummySim_swap hcomIn h0⟩)).compSim
-      steadyAdversaryAdmissible_hCom2Sim
-
 /-- `hComMulWordProtocolOfBitOT cap` is uniform strict PPT whenever `cap` is computable in
 polynomial time from unary `κ` to unary `cap κ`. -/
 theorem hComMulWordProtocolOfBitOT_isPPT {cap : ℕ → ℕ}
@@ -370,84 +300,18 @@ theorem isPPT_compSim_hComMulWordSimOfBitOT {cap : ℕ → ℕ}
 
 /-! ### Call budget of the session-`0` simulator -/
 
-private theorem isBounded_embedDummySim_swap {In Out NQ₁ NR₁ NQ₂ NR₂ : Type}
-    {S : Adversary 2 (RoutedNetQ 2 In NQ₁) (RoutedNetR Out NR₁)
-      (RoutedNetQ 2 In NQ₂) (RoutedNetR Out NR₂)} {p : Polynomial ℕ} (hS : S.PolyBounded p) :
-    (embedDummySim (1 : Fin 2) (0 : Fin 2) (by decide) S).PolyBounded p := fun κ C => by
-  have hM := hS κ (pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C)
-  have hlift {α : Type} {prog} {B : ℕ} (h : OracleComp.IsQueryBounded prog B) :
-      OracleComp.IsQueryBounded (liftRoutedProgram (In := In) (Out := Out) (NQ := NQ₂) (NR := NR₂)
-        (1 : Fin 2) (0 : Fin 2) (by decide) (α := α) prog) B :=
-    h.interpret fun | .inl _ => .query _ | .inr _ => .query _
-  refine ⟨hM.1, fun q s => ?_⟩
-  rcases q with ⟨i, x⟩ | nq
-  · dsimp only [embedDummySim]
-    cases pairIndex (1 : Fin 2) (0 : Fin 2) (by decide) i with
-    | none => exact .pure _ _
-    | some j => exact hlift (hM.2 (.inl (j, x)) s)
-  · exact hlift (hM.2 (.inr nq) s)
-
-private theorem hCom2Sim_polyBounded : hCom2Sim.PolyBounded 1 := fun _ _ => by
-  rw [Polynomial.eval_one]
-  refine ⟨.pure _ _, fun q ⟨⟩ => ?_⟩
-  rcases q with _ | ⟨⟨⟩⟩ | ⟨s, ⟨i, x⟩ | bq⟩
-  · exact .pure _ _
-  · dsimp only [hCom2Sim, StateT.run]
-    split_ifs
-    · refine (OracleComp.IsCostBounded.query _).bind_zero_right fun r => ?_
-      cases r <;> exact .pure _ 0
-    · exact .pure _ _
-  · dsimp only [hCom2Sim, StateT.run]
-    refine (OracleComp.IsCostBounded.query _).bind_zero_right fun r => ?_
-    cases r <;> exact .pure _ 0
-
-private theorem isBounded_singleSlotSim {m n : ℕ} {In Out NetQ NetR : Type}
-    {SubIn SubOut : Fin (m + 1) → Type} {NQ₁₀ NR₁₀ NQ₂₀ NR₂₀ : Type} {TailNQ TailNR : Fin m → Type}
-    {S₀ : Adversary n (RoutedNetQ n (SubIn 0) NQ₁₀) (RoutedNetR (SubOut 0) NR₁₀)
-      (RoutedNetQ n (SubIn 0) NQ₂₀) (RoutedNetR (SubOut 0) NR₂₀)} {p : Polynomial ℕ}
-    (hS : S₀.PolyBounded p) :
-    (singleSlotSim (TailNQ := TailNQ) (TailNR := TailNR) In Out NetQ NetR S₀).PolyBounded
-      (p + 1) := fun κ C => by
-  have hM := hS κ C
-  simp only [Polynomial.eval_add, Polynomial.eval_one]
-  refine ⟨hM.1.mono (Nat.le_succ _), fun q s => ?_⟩
-  match q with
-  | .inl _ | .inr (.outer _) =>
-    exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (OracleComp.IsCostBounded.query _)).mono (Nat.le_add_left _ _)
-  | .inr (.sub j sq) =>
-    cases j using Fin.cases with
-    | zero =>
-      exact (((OracleComp.isCostBounded_map_iff _ _ _).mpr (hM.2 sq s)).interpret fun
-        | .inl _ => .query _
-        | .inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-            (OracleComp.IsCostBounded.query _)).mono (Nat.le_succ _)
-    | succ _ =>
-      exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-        (OracleComp.IsCostBounded.query _)).mono (Nat.le_add_left _ _)
-
 private theorem hComMulWordSlotSimOfBitOT_isBounded (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
     (hComMulWordSlotSimOfBitOT cap κ C).IsBounded (hComMulBitOTSlotSimBudget κ) := by
-  let c' := extCap (mulExtCap cap)
-  have h0 : (hComBitOTSimWord c').PolyBounded
-      ((2 * 8 + 1) * (4 * Polynomial.X + 3 + 1) + (4 * Polynomial.X + 3)) :=
-    compSim_polyBounded (hComSim0Word_polyBounded c')
-      (dynHybridSimWord_polyBounded (stringOTSimWord_polyBounded (hComOTLen c')))
-  have hpair := multiHybridSim_polyBounded (In := HComInput) (Out := HComOutput)
-    (NetQ := Empty) (NetR := Empty)
-    (S := ![hComBitOTSimWord c',
-      embedDummySim (1 : Fin 2) (0 : Fin 2) (by decide) (hComBitOTSimWord c')])
-    (Fin.forall_fin_two.mpr ⟨h0, isBounded_embedDummySim_swap h0⟩)
-  have h2 := compSim_polyBounded hCom2Sim_polyBounded hpair
+  have h2 := hCom2BitOTSimWord_polyBounded (extCap (mulExtCap cap))
   have hhyb := hybridSim_polyBounded (In := HComAndInput) (Out := HComAndOutput)
     (NetQ := ComAndNetQ) (NetR := ComAndNetR) h2
   have hslot : (hComMulWordSlotSimOfBitOT cap κ C).IsBounded _ :=
-    isBounded_singleSlotSim (m := 1) (SubIn := HComMulSubIn) (SubOut := HComMulSubOut)
+    singleSlotSim_polyBounded (m := 1) (SubIn := HComMulSubIn) (SubOut := HComMulSubOut)
       (TailNQ := fun _ => DynStringOTCompNetQ MulOTSID) (TailNR := fun _ => DynStringOTCompNetR)
       (In := HComMulInput) (Out := HComMulOutput) (NetQ := MulNetQ) (NetR := MulNetR) hhyb κ C
   refine hslot.mono ?_
   simp only [hComMulBitOTSlotSimBudget, Polynomial.eval_add, Polynomial.eval_mul,
-    Polynomial.eval_X, Polynomial.eval_C, Polynomial.eval_one, Polynomial.eval_ofNat]
+    Polynomial.eval_X, Polynomial.eval_one, Polynomial.eval_ofNat]
   omega
 
 /-! ### Pointwise statistical bounds -/
@@ -498,7 +362,7 @@ private theorem advantage_slot0_eq_hCom2 (cap : ℕ → ℕ) (C : Finset (Fin 2)
 
 /-- Replacing `fHCom2Word` by `hCom2BitOTWordProtocol` inside session `0` costs at most
 `2 * max (κ + 1) (2 * κ) * 2⁻¹ ^ κ`, unconditionally for every capacity and environment. -/
-theorem advantage_hComMulWordProtocolOfBitOT_slotSim_le (cap : ℕ → ℕ) (C : Finset (Fin 2))
+private theorem advantage_hComMulWordProtocolOfBitOT_slotSim_le (cap : ℕ → ℕ) (C : Finset (Fin 2))
     (Z : Environment 2 HComMulInput HComMulOutput HComMulOfBitOTRealQ HComMulOfBitOTRealR)
     (κ : ℕ) (z : List Bool) :
     advantage (hComMulWordProtocolOfBitOT cap) (hComMulWordProtocolOfHCom2OT cap)
@@ -509,7 +373,8 @@ theorem advantage_hComMulWordProtocolOfBitOT_slotSim_le (cap : ℕ → ℕ) (C :
 
 /-- When both parties share the same corruption status (`C = ∅` or `C = {0, 1}`), replacing
 `fHCom2Word` by `hCom2BitOTWordProtocol` inside session `0` is exact. -/
-theorem advantage_hComMulWordProtocolOfBitOT_slotSim_eq_zero (cap : ℕ → ℕ) {C : Finset (Fin 2)}
+private theorem advantage_hComMulWordProtocolOfBitOT_slotSim_eq_zero (cap : ℕ → ℕ)
+    {C : Finset (Fin 2)}
     (hC : (0 : Fin 2) ∈ C ↔ (1 : Fin 2) ∈ C)
     (Z : Environment 2 HComMulInput HComMulOutput HComMulOfBitOTRealQ HComMulOfBitOTRealR)
     (κ : ℕ) (z : List Bool) :
