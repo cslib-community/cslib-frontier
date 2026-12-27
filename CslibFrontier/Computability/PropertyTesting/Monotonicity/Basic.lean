@@ -65,12 +65,13 @@ The unnormalized combinatorial results are stated for any finite index type `ι`
 * `Cslib.BitString.violatedEdgeFraction`: the fraction of the edges of the cube that are violated.
 * `Cslib.BitString.distMonotone`, `Cslib.BitString.relDistMonotone`: the absolute and relative
   Hamming distance to the monotone functions.
-* `Cslib.BitString.sortAlong`: sorting the values along the edges in one direction.
+
+(`Cslib.BitString.sortAlong` and `Cslib.BitString.monotone_iff_forall_update_le` are re-exported
+from `CslibFrontier.Foundations.Data.BitString.SortAlong`.)
 
 ## Main results
 
-* `Cslib.BitString.monotone_iff_forall_update_le`,
-  `Cslib.BitString.monotone_iff_forall_violatedEdges_eq_empty`: monotonicity along edges.
+* `Cslib.BitString.monotone_iff_forall_violatedEdges_eq_empty`: monotonicity along edges.
 * `Cslib.BitString.card_endpoints_violatedEdges`: the violated edges in direction `i` have
   `2 |A_i|` endpoints.
 * `Cslib.BitString.hammingDist_sortAlong`, `Cslib.BitString.hammingDist_sortAlong_le`,

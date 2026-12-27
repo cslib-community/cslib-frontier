@@ -67,7 +67,8 @@ nondecreasing as each coordinate moves from `-1` to `+1`), polarization satisfie
 * `Cslib.BitString.noiseStability_le_noiseStability_polarize`: Exercise 2.52(c).
 * `Cslib.BitString.polarize_update_true_le_false`,
   `Cslib.BitString.polarize_update_true_le_false_of`: Exercise 2.52(d).
-* `Cslib.BitString.antitone_monotonize`, `Cslib.BitString.expect_monotonize`,
+* `Cslib.BitString.antitone_polarizeList_of_forall_mem`,
+  `Cslib.BitString.antitone_monotonize`, `Cslib.BitString.expect_monotonize`,
   `Cslib.BitString.lpNorm_monotonize`, `Cslib.BitString.sup'_abs_monotonize`,
   `Cslib.BitString.influence_monotonize_le`, `Cslib.BitString.totalInfluence_monotonize_le`,
   `Cslib.BitString.noiseStability_le_noiseStability_monotonize`: Exercise 2.52(e) for real
@@ -436,8 +437,21 @@ theorem noiseStability_le_noiseStability_polarizeList {ρ : ℝ} (hρ0 : 0 ≤ �
   | cons i t ih =>
     exact (noiseStability_le_noiseStability_polarize hρ0 hρ1 i f).trans (ih (polarize i f))
 
+omit [Fintype ι] in
+/-- **Exercise 2.52(e) (monotonicity for any complete coordinate order)**: polarizing along any
+list `l` that contains every coordinate of `ι` (for instance `List.finRange n` for the explicit
+order `1, …, n` on `Fin n`) yields an `Antitone` function on `ι → Bool` (monotone in O'Donnell's
+`{-1, +1}` order `-1 < +1`) [O'Donnell, Exercise 2.52(e)][ODonnell2014]. -/
+theorem antitone_polarizeList_of_forall_mem [Finite ι] {l : List ι} (hl : ∀ i : ι, i ∈ l)
+    (f : (ι → Bool) → ℝ) : Antitone (polarizeList l f) :=
+  antitone_iff_forall_update_le.2 fun x i =>
+    polarizeList_update_true_le_false_of_mem (hl i) f x
+
 /-- Full **monotonization** `f*` of a real function `f : (ι → Bool) → ℝ`, obtained by polarizing
-successively along all coordinates of `ι` [O'Donnell, Exercise 2.52(e)][ODonnell2014]. -/
+successively along all coordinates of `ι` in the unspecified enumeration order
+`(univ : Finset ι).toList` (different coordinate orders can produce different functions; use
+`BitString.polarizeList` with `BitString.antitone_polarizeList_of_forall_mem` for an explicit
+order such as `1, …, n`) [O'Donnell, Exercise 2.52(e)][ODonnell2014]. -/
 noncomputable def monotonize (f : (ι → Bool) → ℝ) : (ι → Bool) → ℝ :=
   polarizeList (univ : Finset ι).toList f
 
@@ -449,8 +463,7 @@ theorem monotonize_apply (f : (ι → Bool) → ℝ) :
 /-- **Exercise 2.52(e) (monotonicity)**: `f*` is `Antitone` on `ι → Bool` (monotone in O'Donnell's
 `{-1, +1}` order `-1 < +1`) [O'Donnell, Exercise 2.52(e)][ODonnell2014]. -/
 theorem antitone_monotonize (f : (ι → Bool) → ℝ) : Antitone (monotonize f) :=
-  antitone_iff_forall_update_le.2 fun x i =>
-    polarizeList_update_true_le_false_of_mem (mem_toList.2 (mem_univ i)) f x
+  antitone_polarizeList_of_forall_mem (fun i => mem_toList.2 (mem_univ i)) f
 
 /-- **Exercise 2.52(e) (distribution invariance)**: `𝔼[φ ∘ f*] = 𝔼[φ ∘ f]` for every `φ : ℝ → ℝ`. -/
 theorem expect_comp_monotonize (f : (ι → Bool) → ℝ) (φ : ℝ → ℝ) :
@@ -496,8 +509,8 @@ theorem noiseStability_le_noiseStability_monotonize {ρ : ℝ} (hρ0 : 0 ≤ ρ)
     noiseStability ρ f ≤ noiseStability ρ (monotonize f) :=
   noiseStability_le_noiseStability_polarizeList hρ0 hρ1 _ f
 
-/-- Full Boolean monotonization `g* : (ι → Bool) → Bool` via `BitString.sortList`, commuting with
-`signVal`. -/
+/-- Full Boolean monotonization `g* : (ι → Bool) → Bool` via `BitString.sortList` along the
+unspecified enumeration `(univ : Finset ι).toList`, commuting with `signVal`. -/
 noncomputable def monotonizeBool (g : (ι → Bool) → Bool) : (ι → Bool) → Bool :=
   sortList (univ : Finset ι).toList g
 

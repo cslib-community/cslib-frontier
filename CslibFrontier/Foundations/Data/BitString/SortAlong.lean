@@ -33,11 +33,9 @@ the upper endpoint `x i = true` [Roughgarden, §8.3.1][Roughgarden2015CC] — an
 * `Cslib.BitString.monotone_iff_forall_update_le`,
   `Cslib.BitString.antitone_iff_forall_update_le`: edgewise characterizations of `Monotone` and
   `Antitone` on finite Boolean cubes.
-* `Cslib.BitString.sortAlong_apply`, `Cslib.BitString.sortAlong_update_false`,
-  `Cslib.BitString.sortAlong_update_true`: pointwise formulas for `sortAlong`.
-* `Cslib.BitString.sortList_apply`, `Cslib.BitString.sortList_nil`,
-  `Cslib.BitString.sortList_cons`, `Cslib.BitString.sortList_append`: recursion laws for
-  `sortList`.
+* `Cslib.BitString.sortAlong_update_false`, `Cslib.BitString.sortAlong_update_true`: endpoint
+  formulas for `sortAlong`.
+* `Cslib.BitString.sortList_append`: composition law for `sortList`.
 
 ## References
 
