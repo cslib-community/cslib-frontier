@@ -167,8 +167,9 @@ progress.
 
 ## Direct a coordinator
 
-For a lightweight 1-slot cross-review session in one area (no coordinator fleet required), start
-with a bounded prompt:
+For a lightweight 1-slot cross-review session in one area (no coordinator fleet required), invoke
+`$cslib-frontier-reviewer` (`.agents/skills/cslib-frontier-reviewer/SKILL.md`; authors can use
+`$cslib-frontier-author`) from a current checkout with a bounded prompt:
 
 > Review up to `<2-3>` ready PRs in `<Area>` (starting with outside contributors or PRs near
 > landing). Fetch `origin/main` policy, rubrics, trap cards, and `scripts/queue_pr.py` fresh.
