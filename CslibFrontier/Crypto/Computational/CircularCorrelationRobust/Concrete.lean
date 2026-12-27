@@ -386,40 +386,12 @@ private theorem ccrZeroQuery_tweak_ne {k : ℕ} (hk : 1 ≤ k) :
 level `k ≥ 1`, so it is unconditionally `CCR.IsTweakUnique` for all `k : ℕ`. -/
 theorem isTweakUnique_twoQuerySepXorDistinguisher (expectedDiff : ℕ → Bool) (k : ℕ) :
     CCR.IsTweakUnique ((CCR.codec k).adapt (twoQuerySepXorDistinguisher expectedDiff k [])) := by
-  intro t
   by_cases hk0 : k = 0
-  · subst hk0
-    simpa only [twoQuerySepXorDistinguisher, ↓reduceIte, OracleCodec.adapt_pure] using
-      (OracleComp.IsCostBounded.pure false 0).mono (Nat.zero_le _)
+  · simp [CCR.IsTweakUnique, twoQuerySepXorDistinguisher, hk0]
   · have hk : 1 ≤ k := Nat.one_le_iff_ne_zero.mpr hk0
-    let req₀ := List.replicate (2 * k + 3) false
-    let req₁ := List.replicate (k + 2) false ++ [true] ++ List.replicate k false
-    have hd₀ : (CCR.codec k).decodeQuery ((), req₀) = some (ccrZeroQuery k) := by
-      rw [← encodeQuery_ccrZeroQuery k]
-      exact (CCR.codec k).decodeQuery_encodeQuery _
-    have hd₁ : (CCR.codec k).decodeQuery ((), req₁) = some (ccrTweakBitZeroQuery k) := by
-      rw [← encodeQuery_ccrTweakBitZeroQuery hk]
-      exact (CCR.codec k).decodeQuery_encodeQuery _
-    let wordCost : Unit × List Bool → ℕ := fun p =>
-      match (CCR.codec k).decodeQuery p with
-      | some q => if q.tweak = t then 1 else 0
-      | none => 0
-    refine (CCR.codec k).isCostBounded_adapt (wordCost := wordCost) (fun q => ?_) ?_
-    · simp only [wordCost, (CCR.codec k).decodeQuery_encodeQuery]
-      exact le_rfl
-    · have hsum : wordCost ((), req₀) + wordCost ((), req₁) ≤ 1 := by
-        simp only [wordCost, hd₀, hd₁]
-        by_cases a0 : (ccrZeroQuery k).tweak = t <;>
-          by_cases a1 : (ccrTweakBitZeroQuery k).tweak = t
-        · exact False.elim (ccrZeroQuery_tweak_ne hk (a0.trans a1.symm))
-        · simp [a0, a1]
-        · simp [a0, a1]
-        · simp [a0, a1]
-      simp only [twoQuerySepXorDistinguisher, hk0, ↓reduceIte]
-      refine (ProbOracleComp.isCostBounded_query_map_bind (cost := wordCost) fun _ =>
-        ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-          (ProbOracleComp.isCostBounded_query wordCost ((), req₁))).bind_pure).mono ?_
-      simpa only [Nat.add_comm] using hsum
+    simp only [CCR.IsTweakUnique, twoQuerySepXorDistinguisher, hk0, ↓reduceIte,
+      ← encodeQuery_ccrZeroQuery k, ← encodeQuery_ccrTweakBitZeroQuery hk]
+    simp [bind_map_left, (ccrZeroQuery_tweak_ne hk).symm]
 
 private theorem headD_encodeReply_ccr {k : ℕ}
     (q : CCR.Query (BitString (k + 1) × Bool) (BitString k))

@@ -43,6 +43,9 @@ publicly imported from `MultiHComSimWord.Ports`, reusing `multiHComPartyPort` fr
 * `Cslib.Crypto.Protocols.UC.multiHComHybridWord_isPPT`: uniform strict-PPT certificate
   (`HetMultiHybridProtocol.IsPPT`) for `multiHComHybridWord n cap` over
   `(multiHComPartyPort n, multiHComNetPort n, fun _ => multiHComSubPartyPort n)`.
+* `Cslib.Crypto.Protocols.UC.multiHComHybridWord_exists_steady_cert`: steady strict-PPT certificate
+  and polynomial-time per-activation request-cost budget for `multiHComHybridWord n cap`, enabling
+  composition with alternative pairwise subroutine protocols.
 * `Cslib.Crypto.Protocols.UC.multiHComWordProtocol_reply_le`: linear encoded reply-length bound
   for `corruptRouter C (multiHComWordProtocol ...)`.
 * `Cslib.Crypto.Protocols.UC.multiHComWordProtocol_isPPT`: uniform strict-PPT certificate
@@ -91,7 +94,7 @@ private theorem encMultiHComNetQ_apply {n : ℕ} (q : MultiHComNetQ n) :
     encMultiHComNetQ n q = encMultiHComNetQPayload n (multiHComNetQEquiv n q) := rfl
 
 private theorem encMultiHComCompNetQ_apply {n : ℕ} (q : MultiHComCompNetQ n) :
-    encMultiHComCompNetQ n q = encMultiHComCompNetQPayload n (multiHComCompNetQEquiv n q) := rfl
+    encMultiHComCompNetQ n q = encMultiHComCompNetQPayload n (multiNetQEquiv _ _ _ q) := rfl
 
 /-! ### Encoded-state length and growth bounds -/
 
@@ -636,25 +639,6 @@ private theorem computable_compNetBudget (n : ℕ) [NeZero n] :
     ComputableInPolyTime.length_bits.comp (hnorm.comp (.snd _ _))
   realize_ppt [compNetBudget, netBudgetOfLen, slotStride]
 
-private theorem multiHComCompNet_decode (n : ℕ) [NeZero n] (w : List Bool) :
-    (multiHComCompNetPort n).queryDecoder.decode w =
-      if w.headD false then
-        if hm : 0 < pairCount n then
-          let _ : NeZero (pairCount n) := ⟨Nat.ne_of_gt hm⟩
-          .sub ((WordPort.finDecoder (pairCount n)).decode (undelimit w.tail))
-            ((multiHComSubNetPort n).queryDecoder.decode (dropDelimited w.tail))
-        else .outer ((multiHComNetPort n).queryDecoder.decode w.tail)
-      else .outer ((multiHComNetPort n).queryDecoder.decode w.tail) := by
-  cases hw : w.head? with
-  | none =>
-    by_cases hm : 0 < pairCount n <;>
-      simp [multiHComCompNetPort, multiHComCompNetQDecoder, Decoder.mapEquiv, Decoder.map,
-        Decoder.sum, Decoder.pair, multiHComCompNetQEquiv, multiHComNetPort, hw, hm]
-  | some b =>
-    cases b <;> by_cases hm : 0 < pairCount n <;>
-      simp [multiHComCompNetPort, multiHComCompNetQDecoder, Decoder.mapEquiv, Decoder.map,
-        Decoder.sum, Decoder.pair, multiHComCompNetQEquiv, multiHComNetPort, hw, hm]
-
 private theorem multiHComCompNet_inl (n : ℕ) [NeZero n] (r : MultiHComNetR) :
     (multiHComCompNetPort n).reply (.inl r) = false :: (multiHComNetPort n).reply r := rfl
 
@@ -795,6 +779,40 @@ theorem multiHComWordProtocol_reply_le {n : ℕ} [NeZero n] (cap' : ℕ → ℕ)
       change ((multiHComSubNetPort n).reply r1).length + 1 ≤ _
       omega
 
+/-- A strict-PPT certificate for `multiHComHybridWord n cap` whose additive state growth ignores
+`PPTParam.replyBound`, with a polynomial-time per-activation request-cost budget: the caller
+premises for composing it with pairwise subroutine protocols other than
+`multiHComPairSubsWord n cap`. -/
+theorem multiHComHybridWord_exists_steady_cert (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) :
+    ∃ (cert : PPTCertificate (multiHComHybridWord n cap)
+        (hetMultiPartyInterface fun _ : Fin (pairCount n) => multiHComSubPartyPort n)
+        (WordInterface.protocol (multiHComPartyPort n) (multiHComNetPort n)))
+      (budget : PPTParam n → List Bool → ℕ),
+      (∀ p b w, cert.growth ⟨p.secParam, b, p.corrupted⟩ w ≤ cert.growth p w) ∧
+      ComputableInPolyTime (fun x : PPTParam n × List Bool => budget x.1 x.2)
+        (encProd (encPPTParam n) encBits) encUnary ∧
+      ∀ p (req : (WordInterface.protocol (multiHComPartyPort n) (multiHComNetPort n)).Channel ×
+          List Bool) s,
+        OracleComp.IsCostBounded
+          (hetMultiPartyInterface fun _ : Fin (pairCount n) => multiHComSubPartyPort n).requestCost
+          (((multiHComHybridWord n cap p.secParam p.corrupted).handle
+            ((WordInterface.protocol (multiHComPartyPort n) (multiHComNetPort n)).decodeQuery
+              req.1 req.2)).run s)
+          (budget p req.2) := by
+  let budget (p : PPTParam n) (w : List Bool) : ℕ :=
+    netBudgetOfLen n p.secParam
+      ((multiHComNetPort n).query ((multiHComNetPort n).queryDecoder.decode w)).length
+  refine ⟨multiHComHybridWordCert n hcap, budget, fun _ _ _ => le_rfl, ?_, ?_⟩
+  · have := (multiHComNetPort n).queryDecoder.computableInPolyTime.encoding_comp
+    realize_ppt [budget, netBudgetOfLen, slotStride]
+  · rintro p ⟨⟨⟩ | ⟨⟩, w⟩ s
+    · dsimp only [WordInterface.protocol, WordInterface.sum, WordInterface.net,
+        multiHComHybridWord, StateT.run]
+      split_ifs <;> exact .pure _ _
+    · exact isCostBounded_netHandleWord p.secParam (cap p.secParam) p.corrupted
+        ((multiHComNetPort n).queryDecoder.decode w) s
+
 /-- In the composed word-port UC model over `(multiHComPartyPort n, multiHComCompNetPort n)`,
 `multiHComWordProtocol n cap` is uniform strict PPT (`Protocol.IsPPT`) for every fixed `n ≥ 1`
 (including `n = 1` and `n = 2`) whenever `cap` is computable in polynomial time from unary `κ` to
@@ -803,16 +821,14 @@ theorem multiHComWordProtocol_isPPT (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
     (multiHComWordProtocol n cap).IsPPT (multiHComPartyPort n) (multiHComCompNetPort n) := by
   obtain ⟨_, _, _, hd⟩ := sessionRouterWord_exists_poly_cert n hcap
+  let hdec := WordPort.multiNet_decode (pairCount n) (multiHComNetPort n) (multiHComSubNetPort n)
   let a := multiHybridWrapCert (multiHComSubNetPort n) (multiHComCompNetPort n)
-    (multiHComHybridWordCert n hcap) (multiHComCompNet_inl n) (multiHComCompNet_inr n)
-    (multiHComCompNet_decode n)
+    (multiHComHybridWordCert n hcap) (multiHComCompNet_inl n) (multiHComCompNet_inr n) hdec
   have hsteady (p : PPTParam n) (b : ℕ) (w : List Bool) :
       a.growth ⟨p.secParam, b, p.corrupted⟩ w ≤ a.growth p w := by
     dsimp only [a]
-    rw [multiHybridWrapCert_growth _ _ _ (multiHComCompNet_inl n) (multiHComCompNet_inr n)
-        (multiHComCompNet_decode n),
-      multiHybridWrapCert_growth _ _ _ (multiHComCompNet_inl n) (multiHComCompNet_inr n)
-        (multiHComCompNet_decode n)]
+    rw [multiHybridWrapCert_growth _ _ _ (multiHComCompNet_inl n) (multiHComCompNet_inr n) hdec,
+      multiHybridWrapCert_growth _ _ _ (multiHComCompNet_inl n) (multiHComCompNet_inr n) hdec]
     exact Nat.le_refl _
   refine hd.isPPT_comp a hsteady (compNetBudget n) (computable_compNetBudget n) fun p req s => ?_
   refine isCostBounded_multiHybridWrap_handle (multiHComPartyPort n) (multiHComSubPartyPort n)
@@ -832,7 +848,7 @@ theorem multiHComWordProtocol_isPPT (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
         ((multiHComCompNetPort n).query (.sub e sq)).length := by
       change (encSum (encProd (encFinEnum (Fin n)) encHComInput) encHCom2Backdoor sq).length ≤
         (encMultiHComCompNetQ n (.sub e sq)).length
-      enc_len [encMultiHComCompNetQ_apply, multiHComCompNetQEquiv, Equiv.coe_fn_mk]
+      enc_len [encMultiHComCompNetQ_apply, multiNetQEquiv, Equiv.coe_fn_mk]
     dsimp only [compNetBudget]; rw [hq]
     have hS : 1 ≤ slotStride n p.secParam := Nat.succ_pos _
     refine le_trans ?_ (Nat.le_mul_of_pos_left _ (by omega : 0 < n + 2))

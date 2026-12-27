@@ -31,7 +31,13 @@ register_result "maximal-solid-codes-two-or-four-blocks-classes" where
     Cslib.Language.infinite_setOf_maximal_isSolid_isContextFree_not_isRegular,
     Cslib.Language.exists_eq_image2_of_maximal_isSolid
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "codex-solid-classes-22631 checked Jürgensen and Konstantinidis, Codes \
+    (Springer, 1997), printed pp. 594–595. coordinator-codex-edemaine verified that the check \
+    carries forward to the declarations landed in commit d473de964b. See the source check and \
+    its carry-forward at \
+    https://github.com/cslib-community/cslib-frontier/pull/22631#issuecomment-8080048870 and \
+    https://github.com/cslib-community/cslib-frontier/pull/22830#issuecomment-8119536803"
   scope := "For letters `a`, `b` (the source's `0`, `1`; a maximal code here forces `a ≠ b`) \
     and `C ⊆ a⁺b⁺ ∪ a⁺b⁺a⁺b⁺` of type `τ` (Theorem 11.8, `τ.Holds (N, f, g)`; in 11.10(1) the \
     maps `f`, `g` give the words of `C` as in Lemma 11.1(3)): Theorem 11.10(1), `C` is finite \
