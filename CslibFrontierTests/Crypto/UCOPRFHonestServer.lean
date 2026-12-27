@@ -58,7 +58,8 @@ Exercises `CslibFrontier.Crypto.Computational.DiffieHellman.OneMoreGapDH` and
    * positive instantiations of `isOraclePPTOn_oprfGapCDHRedCut`,
      `isOraclePPTOn_oprfOMGapDHRedCut`, and
      `negligible_sampled_advantage_oprf_all_corruptions_of_oneMoreGapDH` on a strict-PPT 2-query
-     environment.
+     environment, plus a `elemCap := fun _ _ => 0` instantiation on a 1-query `readBlinded`
+     environment making no `hashGroup` queries.
 -/
 
 namespace CslibFrontierTests.Crypto.UCOPRFHonestServer
@@ -876,8 +877,88 @@ example (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc)
       (dummyAdversary 2 _ _) (zReadAndHash F) (fun _ => pure []) hout hcap (hZ {1}) hdraw,
     negligible_sampled_advantage_oprf_all_corruptions_of_oneMoreGapDH F descDecoder gen out8
       (fun _ d => F.elemLenBound d) (dummyAdversary 2 _ _) C (zReadAndHash F) (fun _ => pure [])
-      hOM hgen hdraw hout hcap (fun _ _ _ => le_rfl) (hZ C) (fun κ d _ z _ => by
+      hOM hgen hdraw hout hcap (hZ C) (fun κ d _ z _ => by
         simpa only [absorbAdversary_dummy] using
           oprfElemBoundedAt_zReadAndHash F d κ (out8 κ) z)⟩
+
+/-- Strict-PPT 1-query environment querying `readBlinded` (no `hashGroup` queries). -/
+private def zReadBlindedOnly (F : DecodablePrimeOrderGroupFamily) :
+    Environment 2 OPRFInput (OPRFOutput F.Desc)
+      (RoutedNetQ 2 OPRFInput (OPRFRealNetQ F))
+      (RoutedNetR (OPRFOutput F.Desc) (OPRFRealNetR F)) :=
+  fun _ _ => do
+    let r0 ← ProbOracleComp.query (spec := OPRFExecSpec F) (.inr (.inr (.inl .readBlinded)))
+    match r0 with
+    | .inr (.inl (.msg (some w))) => pure (!w.isEmpty)
+    | _ => pure false
+
+private theorem isPPT_zReadBlindedOnly (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) :
+    (zReadBlindedOnly F).IsPPT (oprfPartyPort F descDecoder) (oprfRealNetPort F descDecoder) := by
+  unfold Environment.IsPPT zReadBlindedOnly
+  let chNet := oprfNetCh F descDecoder
+  let qRead := (oprfRealNetPort F descDecoder).query (.inr (.inl .readBlinded))
+  have hdec : ComputableInPolyTime
+      (fun w : List Bool =>
+        match (oprfRealNetPort F descDecoder).replyDecoder.decode w with
+        | .inr (.inl r) => match oprfNetREquiv F.Desc r with
+          | .inl _ => false
+          | .inr s => match s with
+            | .inl o => match o with
+              | some v => !v.isEmpty
+              | none => false
+            | .inr _ => false
+        | _ => false) encBits encBool := by
+    have _ : ∀ {α : Type} {enc : α ↪ List Bool} {f : α → OPRFNetR F.Desc},
+        ComputableInPolyTime f enc (oprfOwnNetPort F descDecoder).reply →
+        ComputableInPolyTime (fun a => oprfNetREquiv F.Desc (f a)) enc
+          (encSum F.encDesc (encSum (encOption encBits) encUnit)) :=
+      fun hf => hf.of_enc_eq fun _ => rfl
+    realize_ppt [oprfRealNetPort, WordPort.sum]
+  refine ((IsOraclePPTOn.query_take chNet (.const qRead) (by fun_prop :
+    ComputableInPolyTime EnvParam.replyBound encEnvParam encUnary)).map hdec).of_eq fun e => ?_
+  have hlow0 : (oprfExecWire F descDecoder).lowerQuery e.replyBound
+        (.inr (.inr (.inl .readBlinded))) =
+      (oprfRealNetPort F descDecoder).replyDecoder.decode <$>
+        (List.take e.replyBound <$> ProbOracleComp.query (chNet, qRead)) := rfl
+  rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
+    hlow0, map_eq_pure_bind]
+  simp only [bind_map_left]
+  congr 1
+  funext w0
+  rcases (oprfRealNetPort F descDecoder).replyDecoder.decode (w0.take e.replyBound) with
+    _ | (netR | _) <;> try exact (ProbOracleComp.simulate_pure _ _).symm
+  rcases netR with _ | (_ | _) | _ <;> exact (ProbOracleComp.simulate_pure _ _).symm
+
+-- Positive instantiation with `elemCap := fun _ _ => 0` when no `hashGroup` queries are made
+-- (even while querying the same-group `readBlinded` reply channel).
+example (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc)
+    (gen : ℕ → ProbComp F.Desc) (C : Finset (Fin 2))
+    (hOM : F.OneMoreGapDH (fun n => (gen n).eval))
+    (hgen : IsPPTOn encUnary F.encDesc gen) :
+    Negligible fun κ =>
+      Game.advantage
+        (Computational.sampled
+          (exec (oprfReal F gen out8) (dummyAdversary 2 _ _) C (zReadBlindedOnly F))
+          (fun _ => pure []) κ)
+        (Computational.sampled
+          (exec (foprf gen out8).toProtocol
+            (compSim (oprfSim F out8) (dummyAdversary 2 _ _)) C (zReadBlindedOnly F))
+          (fun _ => pure []) κ) := by
+  have hout : ComputableInPolyTime out8 encUnary encUnary := .const 8
+  have hcap : ComputableInPolyTime (fun _ : ℕ × F.Desc => 0)
+      (encProd encUnary F.encDesc) encUnary := .const 0
+  have hdraw : IsPPTOn encUnary encBits (fun _ : ℕ => pure ([] : List Bool)) := by realize_ppt
+  refine negligible_sampled_advantage_oprf_all_corruptions_of_oneMoreGapDH F descDecoder gen out8
+    (fun _ _ => 0) (dummyAdversary 2 _ _) C (zReadBlindedOnly F) (fun _ => pure [])
+    hOM hgen hdraw hout hcap
+    (by simpa only [absorbAdversary_dummy] using isPPT_zReadBlindedOnly F descDecoder)
+    (fun κ d _ z _ => ?_)
+  rw [absorbAdversary_dummy]
+  refine OPRFElemBoundedAt.of_queriesSatisfy ?_
+  unfold zReadBlindedOnly
+  refine OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query trivial) fun r => ?_
+  rcases r with _ | (netR | _) <;> try exact OracleComp.QueriesSatisfy.pure _
+  rcases netR with _ | (_ | _) | _ <;> exact OracleComp.QueriesSatisfy.pure _
 
 end CslibFrontierTests.Crypto.UCOPRFHonestServer

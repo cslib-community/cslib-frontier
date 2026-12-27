@@ -42,8 +42,6 @@ the asymptotic `OneMoreGapDH` step live in `OneMoreGapDHPPT.lean`.
   `Cslib.Crypto.Protocols.UC.OPRF.oprfOMGapDHRed`,
   `Cslib.Crypto.Protocols.UC.OPRF.oprfOMGapDHRedCut`: explicit `C = {1}` One-More Gap-DH reduction
   and its reply-windowed wrapper (`oprfWindowProg`).
-* `Cslib.Crypto.Protocols.UC.OPRF.OMReplyInv`: reply-fit state invariant for `oprfOMStep` against
-  arbitrary external oracles.
 
 ## Main results
 
@@ -203,8 +201,8 @@ structure OMRedState : Type where
 `oprfWindowProg` at `oprfReplyCap F outBits elemCap` (mirroring `UCSignature`'s `ucCutForger`). It
 is unconditionally strict oracle-PPT (`isOraclePPTOn_oprfOMGapDHRedCut`) without any
 `OPRFElemBoundedAt` premise, and matches `oprfOMGapDHRed` in `oneMoreGapDHGame` whenever
-`OPRFElemBoundedAt` and `F.elemLenBound d ≤ elemCap κ d` hold on the supports of `gen κ` and
-`draw κ` (`oneMoreGapDHGame_oprfOMGapDHRedCut_eq`). -/
+`OPRFElemBoundedAt` holds on the supports of `gen κ` and `draw κ`
+(`oneMoreGapDHGame_oprfOMGapDHRedCut_eq`). -/
 @[expose] noncomputable def oprfOMGapDHRedCut (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (outBits : ℕ → ℕ) (elemCap : ℕ → F.Desc → ℕ)
     {AdvQ AdvR : Type}
@@ -350,7 +348,7 @@ theorem isCostBounded_omDHEval_oprfOMGapDHRed (F : DecodablePrimeOrderGroupFamil
 
 /-- Reply-fit invariant on `OMRedState` ensuring every reply produced by `oprfOMStep` against any
 external oracle satisfies `OPRFReplyFits`. -/
-structure OMReplyInv (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ) (κ : ℕ)
+private structure OMReplyInv (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ) (κ : ℕ)
     (d : F.Desc) (st : OMRedState) : Prop where
   /-- Any stored outgoing server response fits in `F.elemLenBound d` bits. -/
   resp : ∀ w, st.resp = some w → w.length ≤ F.elemLenBound d
@@ -364,7 +362,7 @@ structure OMReplyInv (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ
   table : ∀ x y, (x, y) ∈ st.table → (encNat y).length ≤ outBits κ
 
 /-- The empty `OMRedState` satisfies `OMReplyInv`. -/
-theorem omReplyInv_empty (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ) (κ : ℕ)
+private theorem omReplyInv_empty (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ) (κ : ℕ)
     (d : F.Desc) : OMReplyInv F outBits κ d {} :=
   ⟨nofun, (fun _ _ _ h => nomatch h), (fun _ _ _ h => nomatch h),
     (fun _ _ h => nomatch h), (fun _ _ h => nomatch h)⟩
@@ -440,7 +438,7 @@ private theorem omROStep_support_replyFits {F : DecodablePrimeOrderGroupFamily} 
 
 /-- Every step of `oprfOMStep` against an arbitrary external oracle preserves `OMReplyInv` and
 produces a reply satisfying `OPRFReplyFits`. -/
-theorem omStep_support_replyFits {F : DecodablePrimeOrderGroupFamily} {outBits : ℕ → ℕ}
+private theorem omStep_support_replyFits {F : DecodablePrimeOrderGroupFamily} {outBits : ℕ → ℕ}
     {inp : OneMoreGapDHInput F.toPrimeOrderGroupFamily}
     (q : (Fin 2 × OPRFInput) ⊕ RoutedNetQ 2 OPRFInput (OPRFRealNetQ F))
     (st : OMRedState) (hst : OMReplyInv F outBits inp.secParam inp.groupParameters st)
@@ -1127,7 +1125,6 @@ theorem succProbability_oprfBadGame_corruptClient_le_oneMoreGapDH_of_lowered
     (A : ExecAdversary 2 OPRFInput (OPRFOutput F.Desc) (OPRFRealNetQ F) (OPRFRealNetR F) AdvQ AdvR)
     (Z : Environment 2 OPRFInput (OPRFOutput F.Desc) AdvQ AdvR)
     (κ : ℕ) (z : List Bool) (q : ℕ)
-    (hboundCap : ∀ d ∈ (gen κ).eval.support, F.elemLenBound d ≤ elemCap κ d)
     (helem : ∀ d ∈ (gen κ).eval.support,
       OPRFElemBoundedAt F d (elemCap κ d) (outBits κ) (absorbAdversary {1} A Z κ z))
     (hQ : ∀ d ∈ (gen κ).eval.support,
@@ -1140,7 +1137,6 @@ theorem succProbability_oprfBadGame_corruptClient_le_oneMoreGapDH_of_lowered
   refine succProbability_oprfBadGame_corruptClient_le_om_of_pointwise F gen outBits A Z κ z q
     fun d hd k => bad_corruptClient_le_om_from_step_bound F outBits A Z κ z d k q ?_
   have hbase := runWith_bad_le_win_of_lowered_closeTo descDecoder outBits elemCap κ d
-    (hboundCap d hd)
     (OracleComp.withBadFlag (unifiedStep F outBits κ {1} d k false))
     (omStepEval F outBits κ d k) (omStateProj F d)
     (fun s => UnifiedFits F outBits κ d s.1)
@@ -1169,7 +1165,6 @@ theorem advantage_oprf_sampled_corruptClient_le_oneMoreGapDH (F : DecodablePrime
     (A : ExecAdversary 2 OPRFInput (OPRFOutput F.Desc) (OPRFRealNetQ F) (OPRFRealNetR F) AdvQ AdvR)
     (Z : Environment 2 OPRFInput (OPRFOutput F.Desc) AdvQ AdvR)
     (draw : Computational.Sampler) (κ : ℕ) (q : ℕ)
-    (hboundCap : ∀ d ∈ (gen κ).eval.support, F.elemLenBound d ≤ elemCap κ d)
     (helem : ∀ d ∈ (gen κ).eval.support, ∀ z ∈ (draw κ).eval.support,
       OPRFElemBoundedAt F d (elemCap κ d) (outBits κ) (absorbAdversary {1} A Z κ z))
     (hQ : ∀ d ∈ (gen κ).eval.support, ∀ z ∈ (draw κ).eval.support,
@@ -1198,18 +1193,17 @@ theorem advantage_oprf_sampled_corruptClient_le_oneMoreGapDH (F : DecodablePrime
   refine advantage_bind_le_succProbability_bind_add (draw κ).eval _ _ _ δ fun z hz => ?_
   exact (advantage_oprf_le_bad F gen outBits A {1} Z κ z).trans
     (succProbability_oprfBadGame_corruptClient_le_oneMoreGapDH_of_lowered F descDecoder gen outBits
-      elemCap A Z κ z q hboundCap (fun d hd => helem d hd z hz) (fun d hd => hQ d hd z hz))
+      elemCap A Z κ z q (fun d hd => helem d hd z hz) (fun d hd => hQ d hd z hz))
 
 /-- In `oneMoreGapDHGame`, the reply-windowed reduction `oprfOMGapDHRedCut` has the exact same
-distribution as `oprfOMGapDHRed` whenever `F.elemLenBound d ≤ elemCap κ d` and `OPRFElemBoundedAt`
-hold on the supports of `gen κ` and `draw κ`. -/
+distribution as `oprfOMGapDHRed` whenever `OPRFElemBoundedAt` holds on the supports of `gen κ` and
+`draw κ`. -/
 theorem oneMoreGapDHGame_oprfOMGapDHRedCut_eq (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ)
     (elemCap : ℕ → F.Desc → ℕ) {AdvQ AdvR : Type}
     (A : ExecAdversary 2 OPRFInput (OPRFOutput F.Desc) (OPRFRealNetQ F) (OPRFRealNetR F) AdvQ AdvR)
     (Z : Environment 2 OPRFInput (OPRFOutput F.Desc) AdvQ AdvR)
     (draw : Computational.Sampler) (κ : ℕ)
-    (hboundCap : ∀ d ∈ (gen κ).eval.support, F.elemLenBound d ≤ elemCap κ d)
     (helem : ∀ d ∈ (gen κ).eval.support, ∀ z ∈ (draw κ).eval.support,
       OPRFElemBoundedAt F d (elemCap κ d) (outBits κ) (absorbAdversary {1} A Z κ z)) :
     F.oneMoreGapDHGame (fun n => (gen n).eval)
@@ -1224,7 +1218,7 @@ theorem oneMoreGapDHGame_oprfOMGapDHRedCut_eq (F : DecodablePrimeOrderGroupFamil
     congrArg (PMF.bind _) (funext fun k =>
       PMF.bind_congr_on_support _ _ _ fun z hz => congrArg (PMF.bind · _) ?_)
   exact runWith_run_interpret_oprfWindowProg_eq_of_elemBounded descDecoder outBits elemCap κ d
-    (hboundCap d hd) (F.oneMoreGapDHOracle d k)
+    (F.oneMoreGapDHOracle d k)
     (oprfOMStep F outBits (F.oneMoreGapDHPublicInput κ d k))
     (OMReplyInv F outBits κ d)
     (fun q st hst _ _ _ _ hx =>

@@ -169,9 +169,9 @@ across every static corruption set `C : Finset (Fin 2)` under:
   and auxiliary sampler `draw` (`hdraw`) and polynomial-time `outBits` (`houtBits`);
 * a directly assumed strict-PPT absorbed environment `hZ' : (absorbAdversary C A Z).IsPPT ...`
   (which does not imply `A.IsPPT` or `(compSim (oprfSim F outBits) A).IsPPT`);
-* a polynomial-time computable off-group element-length cap `elemCap` (`helemCap`) bounding
-  `F.elemLenBound d` (`hboundCap`) and satisfying `OPRFElemBoundedAt` (`helem`) on supported
-  descriptors `d ∈ (gen κ).eval.support` and auxiliary inputs `z ∈ (draw κ).eval.support`.
+* a polynomial-time computable off-group element-length cap `elemCap` (`helemCap`) satisfying
+  `OPRFElemBoundedAt` (`helem`) on supported descriptors `d ∈ (gen κ).eval.support` and auxiliary
+  inputs `z ∈ (draw κ).eval.support`.
 
 Only the reply-windowed reductions `oprfGapCDHRedCut` and `oprfOMGapDHRedCut` are certified
 `IsOraclePPTOn`. `oprfSim.IsPPT` (provably false as written because exact `ProbComp.uniform`
@@ -189,7 +189,6 @@ theorem negligible_sampled_advantage_oprf_all_corruptions_of_oneMoreGapDH
     (houtBits : ComputableInPolyTime outBits encUnary encUnary)
     (helemCap : ComputableInPolyTime (fun p : ℕ × F.Desc => elemCap p.1 p.2)
       (encProd encUnary F.encDesc) encUnary)
-    (hboundCap : ∀ κ, ∀ d ∈ (gen κ).eval.support, F.elemLenBound d ≤ elemCap κ d)
     (hZ' : (absorbAdversary C A Z).IsPPT (oprfPartyPort F descDecoder)
       (oprfRealNetPort F descDecoder))
     (helem : ∀ κ, ∀ d ∈ (gen κ).eval.support, ∀ z ∈ (draw κ).eval.support,
@@ -201,9 +200,9 @@ theorem negligible_sampled_advantage_oprf_all_corruptions_of_oneMoreGapDH
           (exec (foprf gen outBits).toProtocol (compSim (oprfSim F outBits) A) C Z) draw κ) := by
   rcases fin2_corruption_cases C with rfl | rfl | h0
   · exact negligible_sampled_advantage_oprf_empty_of_gapCDH F descDecoder gen outBits elemCap
-      A Z draw hOM.gapCDH hgen hdraw houtBits helemCap hboundCap hZ' helem
+      A Z draw hOM.gapCDH hgen hdraw houtBits helemCap hZ' helem
   · exact negligible_sampled_advantage_oprf_corruptClient_of_oneMoreGapDH F descDecoder gen outBits
-      elemCap A Z draw hOM hgen hdraw houtBits helemCap hboundCap hZ' helem
+      elemCap A Z draw hOM hgen hdraw houtBits helemCap hZ' helem
   · refine negligible_zero.congr fun κ => ?_
     have heq : Computational.sampled (exec (oprfReal F gen outBits) A C Z) draw κ =
         Computational.sampled

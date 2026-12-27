@@ -48,8 +48,6 @@ The uniform strict oracle-PPT efficiency certificate for the reply-windowed redu
   `Cslib.Crypto.Protocols.UC.OPRF.oprfGapCDHRed`,
   `Cslib.Crypto.Protocols.UC.OPRF.oprfGapCDHRedCut`: explicit `C = ∅` Gap-CDH reduction and its
   reply-windowed wrapper (`oprfWindowProg`).
-* `Cslib.Crypto.Protocols.UC.OPRF.GapReplyInv`: reply-fit state invariant for `oprfGapStep`
-  against arbitrary external oracles.
 
 ## Main results
 
@@ -215,9 +213,8 @@ structure GapRedState : Type where
 /-- Reply-windowed `C = ∅` Gap-CDH reduction running `oprfGapCDHRed` through `oprfWindowProg` at
 `oprfReplyCap F outBits elemCap` (mirroring `UCSignature`'s `ucCutForger`). It is unconditionally
 strict oracle-PPT (`isOraclePPTOn_oprfGapCDHRedCut`) without any `OPRFElemBoundedAt` premise, and
-matches `oprfGapCDHRed` in `gapCDHWordGame` whenever `OPRFElemBoundedAt` and
-`F.elemLenBound d ≤ elemCap κ d` hold on the supports of `gen κ` and `draw κ`
-(`gapCDHWordGame_oprfGapCDHRedCut_eq`). -/
+matches `oprfGapCDHRed` in `gapCDHWordGame` whenever `OPRFElemBoundedAt` holds on the supports of
+`gen κ` and `draw κ` (`gapCDHWordGame_oprfGapCDHRedCut_eq`). -/
 @[expose] noncomputable def oprfGapCDHRedCut (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (outBits : ℕ → ℕ) (elemCap : ℕ → F.Desc → ℕ)
     {AdvQ AdvR : Type}
@@ -307,7 +304,7 @@ theorem isQueryBounded_oprfGapCDHRed (F : DecodablePrimeOrderGroupFamily) (outBi
 
 /-- Reply-fit invariant on `GapRedState` ensuring every reply produced by `oprfGapStep` against
 any external oracle satisfies `OPRFReplyFits`. -/
-structure GapReplyInv (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ) (κ : ℕ)
+private structure GapReplyInv (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ) (κ : ℕ)
     (d : F.Desc) (st : GapRedState) : Prop where
   /-- Any stored outgoing server response fits in `F.elemLenBound d` bits. -/
   resp : ∀ w, st.resp = some w → w.length ≤ F.elemLenBound d
@@ -321,7 +318,7 @@ structure GapReplyInv (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → �
   table : ∀ x y, (x, y) ∈ st.table → (encNat y).length ≤ outBits κ
 
 /-- The initial empty `GapRedState` satisfies `GapReplyInv`. -/
-theorem gapReplyInv_empty (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
+private theorem gapReplyInv_empty (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (d : F.Desc) : GapReplyInv F outBits κ d {} :=
   ⟨nofun, nofun, (fun _ _ _ h => nomatch h), nofun, nofun⟩
 
@@ -363,7 +360,7 @@ private theorem gapROStep_support_replyFits {F : DecodablePrimeOrderGroupFamily}
 
 /-- Every supported transition of `oprfGapStep` against an arbitrary external oracle preserves
 `GapReplyInv` and produces replies satisfying `OPRFReplyFits`. -/
-theorem gapStep_support_replyFits {F : DecodablePrimeOrderGroupFamily} {outBits : ℕ → ℕ}
+private theorem gapStep_support_replyFits {F : DecodablePrimeOrderGroupFamily} {outBits : ℕ → ℕ}
     {inp : GapCDHInput F.toPrimeOrderGroupFamily}
     (hl : F.isElem (inp.groupParameters, inp.leftPublic) = true)
     (hr : F.isElem (inp.groupParameters, inp.rightPublic) = true)
@@ -1005,7 +1002,6 @@ theorem advantage_oprf_sampled_empty_le_gapCDH (F : DecodablePrimeOrderGroupFami
     (A : ExecAdversary 2 OPRFInput (OPRFOutput F.Desc) (OPRFRealNetQ F) (OPRFRealNetR F) AdvQ AdvR)
     (Z : Environment 2 OPRFInput (OPRFOutput F.Desc) AdvQ AdvR)
     (draw : Computational.Sampler) (κ q : ℕ)
-    (hboundCap : ∀ d ∈ (gen κ).eval.support, F.elemLenBound d ≤ elemCap κ d)
     (helem : ∀ d ∈ (gen κ).eval.support, ∀ z ∈ (draw κ).eval.support,
       OPRFElemBoundedAt F d (elemCap κ d) (outBits κ) (absorbAdversary ∅ A Z κ z))
     (hQ : ∀ d ∈ (gen κ).eval.support, ∀ z ∈ (draw κ).eval.support,
@@ -1024,7 +1020,6 @@ theorem advantage_oprf_sampled_empty_le_gapCDH (F : DecodablePrimeOrderGroupFami
   refine succProbability_oprfBadGame_empty_le_gapCDH_of_pointwise F gen outBits A Z κ z q
     fun d hd a b => bad_empty_le_gapCDH_from_step_bound F outBits A Z κ z d a b q fun au => ?_
   have hrun := runWith_bad_le_win_of_lowered_closeTo descDecoder outBits elemCap κ d
-    (hboundCap d hd)
     (OracleComp.withBadFlag (unifiedStep F outBits κ ∅ d b false))
     (gapStepEval F outBits κ d au b) (gapStateProj F d au)
     (fun s => UnifiedFits F outBits κ d s.1)
@@ -1044,15 +1039,14 @@ theorem advantage_oprf_sampled_empty_le_gapCDH (F : DecodablePrimeOrderGroupFami
   rwa [gapStateProj_empty] at hrun
 
 /-- In `gapCDHWordGame`, the reply-windowed reduction `oprfGapCDHRedCut` has the exact same
-distribution as `oprfGapCDHRed` whenever `F.elemLenBound d ≤ elemCap κ d` and `OPRFElemBoundedAt`
-hold on the supports of `gen κ` and `draw κ`. -/
+distribution as `oprfGapCDHRed` whenever `OPRFElemBoundedAt` holds on the supports of `gen κ` and
+`draw κ`. -/
 theorem gapCDHWordGame_oprfGapCDHRedCut_eq (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ)
     (elemCap : ℕ → F.Desc → ℕ) {AdvQ AdvR : Type}
     (A : ExecAdversary 2 OPRFInput (OPRFOutput F.Desc) (OPRFRealNetQ F) (OPRFRealNetR F) AdvQ AdvR)
     (Z : Environment 2 OPRFInput (OPRFOutput F.Desc) AdvQ AdvR)
     (draw : Computational.Sampler) (κ : ℕ)
-    (hboundCap : ∀ d ∈ (gen κ).eval.support, F.elemLenBound d ≤ elemCap κ d)
     (helem : ∀ d ∈ (gen κ).eval.support, ∀ z ∈ (draw κ).eval.support,
       OPRFElemBoundedAt F d (elemCap κ d) (outBits κ) (absorbAdversary ∅ A Z κ z)) :
     F.gapCDHWordGame (fun n => (gen n).eval)
@@ -1075,7 +1069,7 @@ theorem gapCDHWordGame_oprfGapCDHRedCut_eq (F : DecodablePrimeOrderGroupFamily)
       ← runWith_unit_map_fst (fun req : Unit × List Bool => F.ddhFunctionOracle d b req.2)]
     exact congrArg (PMF.map Prod.fst)
       (runWith_run_interpret_oprfWindowProg_eq_of_elemBounded descDecoder outBits elemCap κ d
-        (hboundCap d hd) (fun req () => PMF.pure (F.ddhFunctionOracle d b req.2, ()))
+        (fun req () => PMF.pure (F.ddhFunctionOracle d b req.2, ()))
         (oprfGapStep F outBits
           ⟨κ, d, F.encode d (a • F.generator d), F.encode d (b • F.generator d)⟩)
         (GapReplyInv F outBits κ d)

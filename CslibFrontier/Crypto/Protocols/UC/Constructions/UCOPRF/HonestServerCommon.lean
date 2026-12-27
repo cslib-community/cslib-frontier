@@ -40,8 +40,6 @@ Shared internal and public infrastructure for the honest-server security reducti
 * Dynamic off-group element-length bound `OPRFElemBoundedAt` (with query-indexed `OPRFReplyFits`,
   making `OPRFElemBoundedAt` monotone in the cap `B`), reply-windowed wrapper `oprfWindowProg`, and
   lowered/windowed execution equivalences (`runWith_lowerWith_eq_of_elemBounded`,
-  `runWith_run_interpret_lowerWith_eq_of_elemBounded`,
-  `runWith_run_interpret_oprfWindowProg_eq_lowerWith`,
   `runWith_run_interpret_oprfWindowProg_eq_of_elemBounded`).
 * Association-list lazy table (`stepTableList`) and off-group `H₁(d', x)` (`stepH1OtherList`)
   samplers with exact/statistical coupling and `encList` length-growth bounds.
@@ -467,10 +465,11 @@ abbrev oprfExecWire (F : DecodablePrimeOrderGroupFamily)
     ((ComputableInPolyTime.sumInr encBits encNat).comp hf)
 
 /-- Uniform reply-length cap for lowering `OPRFExecSpec F` when off-group `H₁(d', x)` queries
-satisfy `F.elemLenBound d' ≤ elemCap κ d`. -/
-@[expose] def oprfReplyCap (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
+satisfy `F.elemLenBound d' ≤ elemCap κ d`. Includes `F.elemLenBound d` directly so same-group
+network replies fit without requiring `F.elemLenBound d ≤ elemCap κ d`. -/
+@[expose] noncomputable def oprfReplyCap (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (elemCap : ℕ → F.Desc → ℕ) (κ : ℕ) (d : F.Desc) : ℕ :=
-  (F.encDesc d).length + elemCap κ d + outBits κ + 12
+  (F.encDesc d).length + F.elemLenBound d + elemCap κ d + outBits κ + 12
 
 /-- Dummy reply for post-win freezing on `OPRFExecSpec F`. -/
 @[expose] def oprfDummyReply (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) :
@@ -615,7 +614,7 @@ private theorem length_net_reply_le (F : DecodablePrimeOrderGroupFamily)
       | .inl (some (.value y)) => (encNat y).length ≤ outBits κ
       | .inr (.inl (.params d')) => d' = d
       | .inr (.inl (.msg none)) => True
-      | .inr (.inl (.msg (some w))) => w.length ≤ elemCap κ d
+      | .inr (.inl (.msg (some w))) => w.length ≤ F.elemLenBound d
       | .inr (.inl .ack) => True
       | .inr (.inr (.inl none)) => True
       | .inr (.inr (.inl (some (.groupElem w)))) => w.length ≤ elemCap κ d
@@ -637,10 +636,10 @@ private theorem length_net_reply_le (F : DecodablePrimeOrderGroupFamily)
       Equiv.coe_fn_mk]
 
 /-- Any reply satisfying `OPRFReplyFits` on an `OPRFQueryElemBound`-admitted query encodes within
-`oprfReplyCap` bits whenever `F.elemLenBound d ≤ elemCap κ d`. -/
+`oprfReplyCap` bits. -/
 theorem length_reply_le_of_fits (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (outBits : ℕ → ℕ) (elemCap : ℕ → F.Desc → ℕ)
-    (κ : ℕ) (d : F.Desc) (hd : F.elemLenBound d ≤ elemCap κ d)
+    (κ : ℕ) (d : F.Desc)
     (q : (Fin 2 × OPRFInput) ⊕ RoutedNetQ 2 OPRFInput (OPRFRealNetQ F))
     (r : OPRFExecSpec F q) (hq : OPRFQueryElemBound F (elemCap κ d) q)
     (hfit : OPRFReplyFits F d (outBits κ) q r) :
@@ -652,7 +651,7 @@ theorem length_reply_le_of_fits (F : DecodablePrimeOrderGroupFamily)
     cases inp <;> rcases r with (_ | (_ | _)) | _ <;> first | exact hfit | exact False.elim hfit
   · refine length_net_reply_le F descDecoder outBits elemCap κ d r ?_
     cases nq <;> rcases r with _ | ((_ | (_ | _) | _) | _) <;>
-      first | exact False.elim hfit | exact hfit | exact hfit.trans hd
+      first | exact False.elim hfit | exact hfit
   · refine length_net_reply_le F descDecoder outBits elemCap κ d r ?_
     cases roQ <;> rcases r with _ | (_ | ((_ | (_ | _)) | _)) <;>
       first | exact False.elim hfit | exact hfit | exact hfit.trans hq
@@ -675,7 +674,7 @@ theorem oprfReplyFits_dummy (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
 any stateful oracle whose supported replies preserve `inv` and satisfy `OPRFReplyFits`. -/
 theorem runWith_lowerWith_eq_of_elemBounded {F : DecodablePrimeOrderGroupFamily}
     (descDecoder : Decoder F.encDesc) (outBits : ℕ → ℕ) (elemCap : ℕ → F.Desc → ℕ)
-    (κ : ℕ) (d : F.Desc) (hboundCap : F.elemLenBound d ≤ elemCap κ d) {α σ : Type}
+    (κ : ℕ) (d : F.Desc) {α σ : Type}
     (oracle : (q : (Fin 2 × OPRFInput) ⊕ RoutedNetQ 2 OPRFInput (OPRFRealNetQ F)) →
       StateT σ PMF (OPRFExecSpec F q))
     (inv : σ → Prop)
@@ -715,7 +714,7 @@ theorem runWith_lowerWith_eq_of_elemBounded {F : DecodablePrimeOrderGroupFamily}
       refine (PMF.map_congr_on_support (oracle q s) _ id fun x hx => ?_).trans (PMF.map_id _)
       dsimp only [Prod.map, id_eq]
       rw [List.take_of_length_le (length_reply_le_of_fits F descDecoder outBits elemCap κ d
-        hboundCap q x.1 hq (hstep q s hs x hx).1), I.decodeReply_reply]
+        q x.1 hq (hstep q s hs x hx).1), I.decodeReply_reply]
     change (ProbOracleComp.runWith (I.encodeOracle oracle) (I.lowerQuery lim q) s).bind _ = _
     rw [hlow]
     exact PMF.bind_congr_on_support _ _ _ fun x hx =>
@@ -747,9 +746,10 @@ initial state `s₀`, lifting coin sampling directly into `FunctionOracleComp Op
 every supported `step` reply fits within `OPRFReplyFits` while preserving `inv`, then interpreting
 the lowered `OPRFElemBoundedAt` program `P` with `wordStep` has the same law as interpreting `P`
 directly with `step`. -/
-theorem runWith_run_interpret_lowerWith_eq_of_elemBounded {F : DecodablePrimeOrderGroupFamily}
+private theorem runWith_run_interpret_lowerWith_eq_of_elemBounded
+    {F : DecodablePrimeOrderGroupFamily}
     (descDecoder : Decoder F.encDesc) (outBits : ℕ → ℕ) (elemCap : ℕ → F.Desc → ℕ)
-    (κ : ℕ) (d : F.Desc) (hboundCap : F.elemLenBound d ≤ elemCap κ d) {α σ Op ExtState : Type}
+    (κ : ℕ) (d : F.Desc) {α σ Op ExtState : Type}
     (oracle : Op × List Bool → StateT ExtState PMF (List Bool))
     (step : (q : (Fin 2 × OPRFInput) ⊕ RoutedNetQ 2 OPRFInput (OPRFRealNetQ F)) →
       StateT σ (FunctionOracleComp Op) (OPRFExecSpec F q))
@@ -783,7 +783,7 @@ theorem runWith_run_interpret_lowerWith_eq_of_elemBounded {F : DecodablePrimeOrd
   rw [oprfRunInterpret, oprfRunInterpret, ProbOracleComp.runWith_run_interpret,
     ProbOracleComp.runWith_run_interpret]
   refine congrArg (PMF.map _) ((congrArg (fun h => ProbOracleComp.runWith h _ _) ?_).trans
-    (runWith_lowerWith_eq_of_elemBounded descDecoder outBits elemCap κ d hboundCap stepO
+    (runWith_lowerWith_eq_of_elemBounded descDecoder outBits elemCap κ d stepO
       (fun s => inv s.1)
       (fun q state hst x hx => by
         supp_cases hx [stepO] with ⟨⟨⟨rep, st'⟩, ext'⟩, hy, rfl⟩
@@ -797,7 +797,8 @@ theorem runWith_run_interpret_lowerWith_eq_of_elemBounded {F : DecodablePrimeOrd
 /-- Interpreting a reply-windowed program `oprfWindowProg F descDecoder lim P` with a typed step
 `step` has the exact same joint law against every stateful oracle as interpreting `P.lowerWith`
 with a matching word handler `wordStep` (unconditionally, with no `OPRFElemBoundedAt` premise). -/
-theorem runWith_run_interpret_oprfWindowProg_eq_lowerWith {F : DecodablePrimeOrderGroupFamily}
+private theorem runWith_run_interpret_oprfWindowProg_eq_lowerWith
+    {F : DecodablePrimeOrderGroupFamily}
     (descDecoder : Decoder F.encDesc) (lim : ℕ) {α σ Op ExtState : Type}
     (oracle : Op × List Bool → StateT ExtState PMF (List Bool))
     (step : (q : (Fin 2 × OPRFInput) ⊕ RoutedNetQ 2 OPRFInput (OPRFRealNetQ F)) →
@@ -829,11 +830,11 @@ theorem runWith_run_interpret_oprfWindowProg_eq_lowerWith {F : DecodablePrimeOrd
   rfl
 
 /-- Interpreting a reply-windowed `OPRFElemBoundedAt` program `oprfWindowProg ... P` with `step`
-coincides with interpreting `P` directly at every `(κ, d)` where `F.elemLenBound d ≤ elemCap κ d`
-and `step` produces `OPRFReplyFits` replies. -/
+coincides with interpreting `P` directly at every `(κ, d)` where `step` produces `OPRFReplyFits`
+replies. -/
 theorem runWith_run_interpret_oprfWindowProg_eq_of_elemBounded {F : DecodablePrimeOrderGroupFamily}
     (descDecoder : Decoder F.encDesc) (outBits : ℕ → ℕ) (elemCap : ℕ → F.Desc → ℕ)
-    (κ : ℕ) (d : F.Desc) (hboundCap : F.elemLenBound d ≤ elemCap κ d) {α σ Op ExtState : Type}
+    (κ : ℕ) (d : F.Desc) {α σ Op ExtState : Type}
     (oracle : Op × List Bool → StateT ExtState PMF (List Bool))
     (step : (q : (Fin 2 × OPRFInput) ⊕ RoutedNetQ 2 OPRFInput (OPRFRealNetQ F)) →
       StateT σ (FunctionOracleComp Op) (OPRFExecSpec F q))
@@ -855,7 +856,7 @@ theorem runWith_run_interpret_oprfWindowProg_eq_of_elemBounded {F : DecodablePri
       step (I.decodeQuery cw.1 cw.2) st
   exact (runWith_run_interpret_oprfWindowProg_eq_lowerWith descDecoder
       (oprfReplyCap F outBits elemCap κ d) oracle step wordStep (fun _ _ _ _ => rfl) P s₀ ext).trans
-    (runWith_run_interpret_lowerWith_eq_of_elemBounded descDecoder outBits elemCap κ d hboundCap
+    (runWith_run_interpret_lowerWith_eq_of_elemBounded descDecoder outBits elemCap κ d
       oracle step wordStep (fun _ _ _ _ => rfl) inv hstep hP s₀ hs₀ ext)
 
 /-- Decoded payload length bound on a single party-channel word request. -/
@@ -1060,7 +1061,7 @@ and `h₂` preserve `OPRFReplyFits` along supported queries, then `Pr[bad] ≤ P
 untruncated runs. -/
 theorem runWith_bad_le_win_of_lowered_closeTo {F : DecodablePrimeOrderGroupFamily}
     (descDecoder : Decoder F.encDesc) (outBits : ℕ → ℕ) (elemCap : ℕ → F.Desc → ℕ)
-    (κ : ℕ) (d : F.Desc) (hboundCap : F.elemLenBound d ≤ elemCap κ d) {α S₁ S₂ : Type}
+    (κ : ℕ) (d : F.Desc) {α S₁ S₂ : Type}
     (h₁ : (q : (Fin 2 × OPRFInput) ⊕ RoutedNetQ 2 OPRFInput (OPRFRealNetQ F)) →
       StateT S₁ PMF (OPRFExecSpec F q))
     (h₂ : (q : (Fin 2 × OPRFInput) ⊕ RoutedNetQ 2 OPRFInput (OPRFRealNetQ F)) →
@@ -1084,9 +1085,9 @@ theorem runWith_bad_le_win_of_lowered_closeTo {F : DecodablePrimeOrderGroupFamil
     ((ProbOracleComp.runWith h₁ P (proj s₂)).map fun x => bad x.2) true ≤
       ((ProbOracleComp.runWith h₂ P s₂).map fun x => win x.2) true + n * ε := by
   let I := oprfExecWire F descDecoder
-  rw [← runWith_lowerWith_eq_of_elemBounded descDecoder outBits elemCap κ d hboundCap h₁ Inv₁
+  rw [← runWith_lowerWith_eq_of_elemBounded descDecoder outBits elemCap κ d h₁ Inv₁
       hfits₁ hP (proj s₂) hs₁,
-    ← runWith_lowerWith_eq_of_elemBounded descDecoder outBits elemCap κ d hboundCap h₂ Inv₂Fit
+    ← runWith_lowerWith_eq_of_elemBounded descDecoder outBits elemCap κ d h₂ Inv₂Fit
       hfits₂ hP s₂ hs₂Fit]
   refine runWith_bad_le_win_of_closeTo (I.encodeOracle h₁) (I.encodeOracle h₂) proj Inv₂ bad win ε
     hwin_of_bad
@@ -1113,7 +1114,10 @@ theorem runWith_bad_le_win_of_lowered_closeTo {F : DecodablePrimeOrderGroupFamil
   have h1 : ComputableInPolyTime (fun p : ℕ × F.Desc => (F.encDesc p.2).length)
       (encProd encUnary F.encDesc) encUnary :=
     (ComputableInPolyTime.encoding_length F.encDesc).comp (.snd' .id')
-  have h2 : ComputableInPolyTime (fun p : ℕ × F.Desc => outBits p.1)
+  have h2 : ComputableInPolyTime (fun p : ℕ × F.Desc => F.elemLenBound p.2)
+      (encProd encUnary F.encDesc) encUnary :=
+    F.computableInPolyTime_elemLenBound (.snd' .id')
+  have h3 : ComputableInPolyTime (fun p : ℕ × F.Desc => outBits p.1)
       (encProd encUnary F.encDesc) encUnary := houtBits.comp (.fst' .id')
   dsimp only [oprfReplyCap]
   fun_prop
@@ -1793,7 +1797,7 @@ Returns `fallback` immediately when `guard inp = false`. -/
 open ProbOracleComp in
 /-- Certify a guarded draw-and-interpret reply-windowed `OPRFExecSpec F` reduction directly from its
 typed step handler certificate and per-call encoded-state growth bound, with no `OPRFElemBoundedAt`
-or `hboundCap` premise. -/
+premise. -/
 theorem isOraclePPTOn_oprfGuardedWindowDrawRun {F : DecodablePrimeOrderGroupFamily}
     (descDecoder : Decoder F.encDesc) (outBits : ℕ → ℕ) (elemCap : ℕ → F.Desc → ℕ)
     {AdvQ AdvR Op Inp State Out : Type} [DecidableEq Op]

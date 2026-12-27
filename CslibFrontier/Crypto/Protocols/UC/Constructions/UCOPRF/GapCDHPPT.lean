@@ -24,11 +24,10 @@ under a directly assumed `(absorbAdversary ∅ A Z).IsPPT`.
 
 Certifies the reply-windowed reduction `oprfGapCDHRedCut` (`GapCDHReduction.lean`) as a uniform
 strict oracle-PPT Gap-CDH adversary via `isOraclePPTOn_oprfGuardedWindowDrawRun` and
-`isOraclePPTOn_oprfExecWordHandler` (with no `OPRFElemBoundedAt` or `hboundCap` premise), and
-deduces negligible `C = ∅` sampled distinguishing advantage between `oprfReal` and
-`(foprf, compSim oprfSim A)` under `DecodablePrimeOrderGroupFamily.GapCDH` whenever
-`OPRFElemBoundedAt` and `F.elemLenBound d ≤ elemCap κ d` hold on the supports of `gen κ` and
-`draw κ`.
+`isOraclePPTOn_oprfExecWordHandler` (with no `OPRFElemBoundedAt` premise), and deduces negligible
+`C = ∅` sampled distinguishing advantage between `oprfReal` and `(foprf, compSim oprfSim A)` under
+`DecodablePrimeOrderGroupFamily.GapCDH` whenever `OPRFElemBoundedAt` holds on the supports of
+`gen κ` and `draw κ`.
 
 ## Model boundary
 
@@ -274,7 +273,7 @@ private theorem oprfGapStep_state_preserve (F : DecodablePrimeOrderGroupFamily) 
 /-- Uniform strict oracle-PPT efficiency certificate for the reply-windowed reduction
 `oprfGapCDHRedCut` under an absorbed strict-PPT environment `(absorbAdversary ∅ A Z).IsPPT`, PPT
 auxiliary-input sampler `draw`, and polynomial-time `outBits` and `elemCap` (with no
-`OPRFElemBoundedAt` or `hboundCap` premise). -/
+`OPRFElemBoundedAt` premise). -/
 theorem isOraclePPTOn_oprfGapCDHRedCut (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (outBits : ℕ → ℕ) (elemCap : ℕ → F.Desc → ℕ)
     {AdvQ AdvR : Type}
@@ -356,7 +355,6 @@ theorem negligible_sampled_advantage_oprf_empty_of_gapCDH (F : DecodablePrimeOrd
     (houtBits : ComputableInPolyTime outBits encUnary encUnary)
     (helemCap : ComputableInPolyTime (fun p : ℕ × F.Desc => elemCap p.1 p.2)
       (encProd encUnary F.encDesc) encUnary)
-    (hboundCap : ∀ κ, ∀ d ∈ (gen κ).eval.support, F.elemLenBound d ≤ elemCap κ d)
     (hZ' : (absorbAdversary ∅ A Z).IsPPT (oprfPartyPort F descDecoder)
       (oprfRealNetPort F descDecoder))
     (helem : ∀ κ, ∀ d ∈ (gen κ).eval.support, ∀ z ∈ (draw κ).eval.support,
@@ -374,14 +372,13 @@ theorem negligible_sampled_advantage_oprf_empty_of_gapCDH (F : DecodablePrimeOrd
       Game.succProbability (F.gapCDHWordGame (fun n => (gen n).eval)
         (oprfGapCDHRed F outBits A Z draw) κ) :=
     (hgap _ hredPPT).congr fun κ => congrArg Game.succProbability
-      (gapCDHWordGame_oprfGapCDHRedCut_eq F descDecoder gen outBits elemCap A Z draw κ
-        (hboundCap κ) (helem κ))
+      (gapCDHWordGame_oprfGapCDHRedCut_eq F descDecoder gen outBits elemCap A Z draw κ (helem κ))
   have hnegErr : Negligible fun κ => (2 * Q κ : ℝ≥0) / 2 ^ κ := by
     have h2Q : PolynomiallyBounded (fun κ => 2 * Q κ) := by fun_prop
     simpa only [Nat.cast_mul, Nat.cast_ofNat] using h2Q.negligible_div_two_pow
   exact negligible_of_le (hnegRed.add hnegErr) fun κ =>
     advantage_oprf_sampled_empty_le_gapCDH F descDecoder gen outBits elemCap A Z draw κ (Q κ)
-      (hboundCap κ) (helem κ) (fun d hd z hz => hQ κ d z hd hz)
+      (helem κ) (fun d hd z hz => hQ κ d z hd hz)
 
 end Cslib.Crypto.Protocols.UC.OPRF
 
