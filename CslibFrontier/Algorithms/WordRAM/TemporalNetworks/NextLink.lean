@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.UpperCaseReduction
-public import CslibFrontier.Algorithms.WordRAM.BellmanFord
-public import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
-public import CslibFrontier.Computability.WordRAM.Realization.Signed
+public import CslibFrontier.Computability.WordRAM.Realization.Structure
+public import CslibFrontier.Computability.WordRAM.Signed.WithTop
+public import CslibFrontier.DataStructure.Memory.TripleFrame
+import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Computability.WordRAM.Realization.Signed
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -205,7 +207,7 @@ theorem realizes_blockingProg :
 theorem blockingProg_spec {w todo links row : ℕ} {N : STNU (Fin n) (Fin m) ℤ}
     {d : Fin n → WithTop ℤ} {g : ℤ} {s : Memory.State}
     (hact : ∀ j : Fin m, s.mem (links + 7 * j + 1) = N.act j)
-    (hrow : ∀ p : Fin n, s.mem (row + 3 * p + 2) = BellmanFord.encodeDist (d p))
+    (hrow : ∀ p : Fin n, s.mem (row + 3 * p + 2) = Signed.encodeDist (d p))
     (hf : todo + m ≤ s.frontier) (hlinks : links + 7 * m ≤ s.frontier)
     (hrowf : row + 3 * n ≤ s.frontier) (hm : Fits w (m + 1)) :
     let x : BlockingArgs × ℕ := (⟨todo, links, row, Signed.encode g⟩, m)
@@ -228,12 +230,12 @@ theorem blockingProg_spec {w todo links row : ℕ} {N : STNU (Fin n) (Fin m) ℤ
     simp [hj]
   · cases e : d (N.act j) with
     | top =>
-      rw [e, BellmanFord.encodeDist_top] at h₂
+      rw [e, Signed.encodeDist_top] at h₂
       framed_triple [hj, h₁, h₂]
       simp
     | coe v =>
-      have h₃ := BellmanFord.encode_ne_one v
-      rw [e, BellmanFord.encodeDist_coe] at h₂
+      have h₃ := Signed.encode_ne_one v
+      rw [e, Signed.encodeDist_coe] at h₂
       by_cases hv : v < g
       · have := (signedLtWord_iff v g).mpr hv
         framed_triple [hj, h₁, h₂, h₃, this]

@@ -37,9 +37,9 @@ Word-RAM environment builders and canonical split-leaf staging specialization (`
   `buildNodeWaitEnvGenProg`, `BuildNodeWaitEnvPre`
 
 ## Main results
-* `canonical_workTmpHdr_bounds`, `realizes_buildNodeInnerEnvGen`,
+* `canonical_workTmpHdr_bounds`, `realizesBounded_buildNodeInnerEnvGen`,
   `buildNodeInnerEnvGenProg_framedTriple`, `buildNodeInnerEnv_canonical_spec`,
-  `realizes_buildNodeWaitEnvGen`, `buildNodeWaitEnvGenProg_framedTriple`,
+  `realizesBounded_buildNodeWaitEnvGen`, `buildNodeWaitEnvGenProg_framedTriple`,
   `buildNodeWaitEnv_raw_spec`, `buildNodeWaitEnv_canonical_spec`, `canonical_leaf_stage_bounds`,
   `stageLeaf_canonical_spec`, `exists_validRegime_three_le_depth`
 
@@ -248,13 +248,13 @@ instance : WordEncoding Sub3Params := ⟨3, encSub3Params⟩
     Fits w (ip.payloadBaseOff + dℓ.cumPayloadQuotBits + dℓ.cumPayloadSlots * vb +
       u * (dℓ.tableCap * (dℓ.quotBits + vb)))
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `buildNodeInnerEnvGenProg`. -/
-theorem realizes_buildNodeInnerEnvGen :
-    Realizes .exact buildNodeInnerEnvGenProg
+/-- Uniform parameter-free `RealizesBounded .exact` certificate for `buildNodeInnerEnvGenProg`. -/
+theorem realizesBounded_buildNodeInnerEnvGen :
+    RealizesBounded .exact buildNodeInnerEnvGenProg
       (WordEncoding.encode (α := ((InnerEnvParams × Sub3Params) × ℕ) × ℕ))
       (WordEncoding.encode (α := InnerTableEnv))
       BuildNodeInnerEnvPre (fun _ _ => 0) := by
-  realize [realizes_readLevelDescGen]
+  realize [realizesBounded_readLevelDescGen]
   all_goals (
     rcases d with ⟨⟨⟨ip, s3⟩, ℓ⟩, u⟩
     obtain ⟨hrd_p, _, _, hlt3, hge3, _, _, _⟩ := h
@@ -457,11 +457,11 @@ private def readDescIdBitsGenProg (loc : LevelDescLoc) : Memory.Prog ℕ := do
   let d ← readLevelDescGenProg loc
   pure d.idBits
 
-private theorem realizes_readDescIdBitsGen :
-    Realizes .exact readDescIdBitsGenProg
+private theorem realizesBounded_readDescIdBitsGen :
+    RealizesBounded .exact readDescIdBitsGenProg
       (WordEncoding.encode (α := LevelDescLoc)) (WordEncoding.encode (α := ℕ))
       LevelDescAccessPre (fun _ _ => 0) := by
-  realize [realizes_readLevelDescGen]
+  realize [realizesBounded_readLevelDescGen]
   exact h
 
 private theorem readLevelDesc_bind_sc {α : Type} (loc : LevelDescLoc) (f : LevelDesc → α)
@@ -511,11 +511,11 @@ private def ReadWaitEndOffPre (w : ℕ) : WaitEnvParams × ℕ → Memory.State 
     (¬ ℓ < wp.depth →
       Fits w 2 ∧ LevelDescAccessPre w ⟨wp.streamBase, wp.descBaseOff, wp.descFieldBits, wp.w, 2⟩ s)
 
-private theorem realizes_readWaitEndOffGen :
-    Realizes .exact readWaitEndOffGenProg
+private theorem realizesBounded_readWaitEndOffGen :
+    RealizesBounded .exact readWaitEndOffGenProg
       (WordEncoding.encode (α := WaitEnvParams × ℕ)) (WordEncoding.encode (α := ℕ))
       ReadWaitEndOffPre (fun _ _ => 0) := by
-  realize [realizes_readLevelDescGen]
+  realize [realizesBounded_readLevelDescGen]
   all_goals
     rcases d with ⟨wp, ℓ⟩
     obtain ⟨hr_lt, hr_ge⟩ := h
@@ -608,12 +608,13 @@ def buildNodeWaitEnvGenProg : (WaitEnvParams × ℕ) × ℕ → Memory.Prog Wait
     Fits w (dℓ.idBits + 4) ∧ wCap * (dℓ.idBits + 4) + wCap * idPrev ≤ sliceBits ∧
     Fits w (dℓ.waitBaseOff + u * sliceBits)
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `buildNodeWaitEnvGenProg`. -/
-theorem realizes_buildNodeWaitEnvGen :
-    Realizes .exact buildNodeWaitEnvGenProg
+/-- Uniform parameter-free `RealizesBounded .exact` certificate for `buildNodeWaitEnvGenProg`. -/
+theorem realizesBounded_buildNodeWaitEnvGen :
+    RealizesBounded .exact buildNodeWaitEnvGenProg
       (WordEncoding.encode (α := (WaitEnvParams × ℕ) × ℕ)) (WordEncoding.encode (α := WaitListEnv))
       BuildNodeWaitEnvPre (fun _ _ => 0) := by
-  realize [realizes_readDescIdBitsGen, realizes_readLevelDescGen, realizes_readWaitEndOffGen]
+  realize [realizesBounded_readDescIdBitsGen, realizesBounded_readLevelDescGen,
+    realizesBounded_readWaitEndOffGen]
   all_goals
     rcases d with ⟨⟨wp, ℓ⟩, u⟩
     dsimp only at *

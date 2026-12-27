@@ -57,3 +57,29 @@ register_result "mean-square-estimation" where
     given by any solution of the normal equations for covariances. Beyond the source: Theorem \
     4.2.2 is an equivalence also for a singular autocorrelation matrix, Theorem 4.2.3 is an \
     equivalence, and best estimates exist for singular matrices."
+
+register_result "random-walk-prediction" where
+  title := "The best prediction of a random walk is its last value"
+  topic := "signal processing"
+  sources := [
+    { paper := GershoGray1992,
+      theorem := "Problem 4.6",
+      locator := "Section 4.11, p. 126" }
+  ]
+  theorems := [
+    Cslib.Probability.condExp_randomWalk,
+    Cslib.Probability.eLpNorm_sub_randomWalk_le
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit 259a8dcd1f (before a rebase) \
+    against the page image of Problem 4.6. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23205#issuecomment-8116039643"
+  scope := "A random walk from zero with integrable, independent steps, where the next step has \
+    mean zero; the source has independent Gaussian steps with mean zero and the same variance. \
+    The conditional expectation of the next value, given the walk up to now, is the last value, \
+    for steps in a separable Banach space. In a separable Hilbert space the last value has the \
+    least mean squared error among all measurable functions of the walk up to now. Not included: \
+    a separate statement on the best linear prediction, which the source also asks for; the last \
+    value is linear in the observations."
