@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTalWang.StructureLemmas
 public import CslibFrontier.Foundations.Data.Nat.Radix
 public import CslibFrontier.Foundations.NumberTheory.PrimeCounting
-import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.Nat.Radix.Digit
 import CslibFrontier.Foundations.NumberTheory.PrimeCollision
 import Mathlib.Algebra.BigOperators.ModEq
@@ -37,11 +36,10 @@ paper, so they are not cited here.
    `[P, P + (k - 1) e]` if `L` accepts and in `[0, k e]` if `L` rejects, where `k` is the number of
    `ETHR` gates and `e` the uniform collision bound. This is the counting form in which the top
    gate enters the rest of the reduction.
-3. **Digit counts (`Cslib.Radix.digit`, `expandWeightIndices`).** A test modulo `p ≤ B ^ D`
-   depends only on the `D` digit counts `S_d(y) = ∑ᵢ digit_d(wᵢ mod p) · yᵢ` with digits below
-   `B` (`ethrModPrime_eq_digitSum_mod`). Each `S_d` is the
-   number of ones among inputs repeated by their digit (`countP_expandWeightIndices_digit`), so it
-   is a `1hotSUM` input with bounded multiplicities.
+3. **Digit counts (`Cslib.Radix.digit`).** A test modulo `p ≤ B ^ D` depends only on the `D`
+   digit counts `S_d(y) = ∑ᵢ digit_d(wᵢ mod p) · yᵢ` with digits below `B`
+   (`ethrModPrime_eq_digitSum_mod`). Writing each `S_d` as a count of ones among repeated inputs
+   is left to the follow-up that builds the counting circuit.
 
 Running-time certificates for these maps and the rest of the top-gate reduction are follow-ups
 (see #16252).
@@ -55,8 +53,6 @@ Running-time certificates for these maps and the rest of the top-gate reduction 
 * `Cslib.Circuits.Boolean.ChenTalWang.countP_thrToDorEthr_modPrime_bounds`: the gap form.
 * `Cslib.Circuits.Boolean.ChenTalWang.ethrModPrime_eq_digitSum_mod`: a modular test depends only on
   digit counts (no running time).
-* `Cslib.Circuits.Boolean.ChenTalWang.countP_expandWeightIndices_digit`: each digit count `S_d` is
-  a count of ones among repeated inputs.
 
 ## References
 
@@ -224,30 +220,6 @@ theorem countP_thrToDorEthr_modPrime_bounds (n P : ℕ) (L : IntLTFCode) (x : Fi
     exact h₂
 
 /-! ### 3. Base-`B` digit counts -/
-
-/-- The list in which each input `i : Fin m` is repeated `w i` times. -/
-@[expose] def expandWeightIndices {m : ℕ} (w : Fin m → ℕ) : List (Fin m) :=
-  (List.finRange m).flatMap fun i => List.replicate (w i) i
-
-@[simp]
-theorem length_expandWeightIndices {m : ℕ} (w : Fin m → ℕ) :
-    (expandWeightIndices w).length = ∑ i, w i := by
-  simp [expandWeightIndices, List.length_flatMap, Fin.sum_univ_def]
-
-/-- The number of ones among the repeated inputs is the weighted sum `∑ᵢ wᵢ · yᵢ`. -/
-theorem countP_expandWeightIndices {m : ℕ} (w : Fin m → ℕ) (y : Fin m → Bool) :
-    (expandWeightIndices w).countP (fun i => y i) = ∑ i, w i * (y i).toNat := by
-  rw [expandWeightIndices, List.countP_flatMap, Fin.sum_univ_def]
-  congr 1
-  refine List.map_congr_left fun i _ => ?_
-  cases hy : y i <;> simp [hy, List.countP_replicate]
-
-/-- Each digit count `S_d(y) = ∑ᵢ digit_d(aᵢ) · yᵢ` of `ethrModPrime_eq_digitSum_mod` is the number
-of ones among the inputs repeated by their `d`-th digit. -/
-theorem countP_expandWeightIndices_digit {m : ℕ} (B d : ℕ) (a : Fin m → ℕ) (y : Fin m → Bool) :
-    (expandWeightIndices fun i => Cslib.Radix.digit B (a i) d).countP (fun i => y i) =
-      ∑ i, Cslib.Radix.digit B (a i) d * (y i).toNat :=
-  countP_expandWeightIndices _ y
 
 /-- Digit-count form, a step after [ChenTalWang2026]: for a modulus `0 < p ≤ B ^ D`, the test
 `ethrModPrime m p L y` depends only on the `D` digit counts `S_d(y) = ∑ᵢ digit_d(wᵢ mod p) · yᵢ`,
