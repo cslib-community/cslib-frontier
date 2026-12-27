@@ -15,23 +15,22 @@ import CslibFrontier.Computability.Languages.Code.ChannelSynchronizationLeOmega
 
 register_result "channel-synchronization-le-omega" where
   title := "Synchronization bounds decoding delay and is characterized by synchronizing pairs \
-    for finite or right-infinite messages over a channel (Theorems 4.3, 4.4 and \
-    Proposition 4.1, η = ≤ω)"
+    for finite or right-infinite messages over a channel (Theorems 4.3 and 4.4, η = ≤ω)"
   topic := "formal languages"
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Definitions 4.1(b), 4.2, 4.3, Theorems 4.3, 4.4 and Proposition 4.1 \
-        (η = ≤ω)",
-      locator := "Section 3, p. 525 (η-codes); Section 4, pp. 531–539" }
+      theorem := "Definitions 4.1(b), 4.2, 4.3 and Theorems 4.3, 4.4 (η = ≤ω)",
+      locator := "Section 2, pp. 518–519 (concatenation, X^{≤ω}); Section 3, p. 523 \
+        (Definition 3.2, 𝒫₀–𝒫₃) and p. 525 (η-codes); Section 4, pp. 531–539" }
   ]
   theorems := [
     Cslib.Language.Channel.IsUniformlySynchronousLeOmega.isRightDecodableLeOmega,
     Cslib.Language.Channel.exists_isUniformlySynchronousLeOmega_iff,
     Cslib.Language.Channel.IsUniformlySynchronousLeOmega.hasSynchronizingPairsLeOmega,
-    Cslib.Language.Channel.HasSynchronizingPairsLeOmega.isUniformlySynchronousLeOmega,
-    Cslib.Language.Channel.IsCorrectingLeOmega.isCorrecting
+    Cslib.Language.Channel.HasSynchronizingPairsLeOmega.isUniformlySynchronousLeOmega
   ]
   corollaries := [
+    Cslib.Language.Channel.IsCorrectingLeOmega.isCorrecting,
     Cslib.Language.Channel.IsCorrectingLeOmega.isOmegaCorrecting,
     Cslib.Language.Channel.isCorrectingLeOmega_iff,
     Cslib.Language.Channel.isCorrectingLeOmega_iff_isOmegaCorrecting,
@@ -57,9 +56,10 @@ register_result "channel-synchronization-le-omega" where
     (η = ≤ω): (a) with delay n gives (b) with the same n over any channel when different \
     ≤ω-messages have disjoint output sets; (b) with n gives (a) with delay 2n under 𝒫₁, 𝒫₃ and \
     [] ∉ K (K ⊆ X⁺ in the source); the proof follows the η = * one, chaining blocks of admissible \
-    factorizations at the times of the whole word. Proposition 4.1, first statement, η = ≤ω: \
-    (γ, ≤ω)-correcting implies (γ, *)-correcting, without the hypotheses |K| > 1 and P-channel. \
-    Original companion results: (γ, ≤ω)-correcting implies (γ, ω)-correcting; under 𝒫₀ it is \
-    equivalent to (γ, *)- and (γ, ω)-correcting, and under 𝒫₀ and (unguarded) 𝒫₂ with |K| > 1 to \
-    (γ, ω)-correcting. Not formalized: η ∈ {≤-ω, ≤ζ} in Theorem 4.3, the second statement of \
-    Proposition 4.1 (ζ), Definition 4.1(a) for η = ≤ω, and Theorem 12.1 for η = ≤ω."
+    factorizations at the times of the whole word. Original companion results: an immediate ≤ω \
+    analogue of the first statement of Proposition 4.1 (which the source states only for \
+    η ∈ {ω, −ω}): (γ, ≤ω)-correcting implies (γ, *)-correcting, without |K| > 1 or a P-channel; \
+    (γ, ≤ω)-correcting implies (γ, ω)-correcting; under 𝒫₀ it is equivalent to (γ, *)- and \
+    (γ, ω)-correcting, and under 𝒫₀ and (unguarded) 𝒫₂ with |K| > 1 to (γ, ω)-correcting. Not \
+    formalized: η ∈ {≤-ω, ≤ζ} in Theorem 4.3, Definition 4.1(a) for η = ≤ω, and Theorem 12.1 \
+    for η = ≤ω."

@@ -19,7 +19,8 @@ codes, uniform synchronization and synchronizing pairs for several kinds of mess
 them `η = ≤ω`, the finite and right-infinite messages. The module ChannelSynchronization covers
 `η = *` and the module ChannelDecodingOmega defines right decodability for `η = ≤ω`
 (`Channel.IsRightDecodableLeOmega`). This file adds the `η = ≤ω` cases of Definitions 4.1(b),
-4.2 and 4.3 and proves Theorems 4.3 and 4.4 and Proposition 4.1 for them.
+4.2 and 4.3 and proves Theorems 4.3 and 4.4 for them. Proposition 4.1 is stated only for
+`η ∈ {ω, −ω, ζ}`; its `≤ω` analogue here is original.
 
 A message over `K` is here a word schema in `finMessages K ∪ omegaMessages K`. In the
 definitions, the words to the left of a right-infinite factor are finite words: the source
@@ -38,11 +39,12 @@ requires the concatenations `u w' v` and `z₁ w` to be defined (p. 518). The ou
 
 ## Main results
 
-* `Channel.IsCorrectingLeOmega.isCorrecting`: Proposition 4.1, first statement, for `η = ≤ω`;
-  here `|K| > 1` is not needed. Also `Channel.IsCorrectingLeOmega.isOmegaCorrecting`, and the
-  original companion results `Channel.isCorrectingLeOmega_iff` (under `𝒫₀`, `(γ, ≤ω)`-correcting
-  means `(γ, *)`- and `(γ, ω)`-correcting) and `Channel.isCorrectingLeOmega_iff_isOmegaCorrecting`
-  (under `𝒫₀` and `𝒫₂`, for `|K| > 1`, it means `(γ, ω)`-correcting).
+* `Channel.IsCorrectingLeOmega.isCorrecting`: an original and immediate `≤ω` analogue of the
+  first statement of Proposition 4.1 (stated there for `η ∈ {ω, −ω}`), without `|K| > 1`. Also
+  `Channel.IsCorrectingLeOmega.isOmegaCorrecting`, and the original companion results
+  `Channel.isCorrectingLeOmega_iff` (under `𝒫₀`, `(γ, ≤ω)`-correcting means `(γ, *)`- and
+  `(γ, ω)`-correcting) and `Channel.isCorrectingLeOmega_iff_isOmegaCorrecting` (under `𝒫₀` and
+  `𝒫₂`, for `|K| > 1`, it means `(γ, ω)`-correcting).
 * `Channel.IsUniformlySynchronousLeOmega.isRightDecodableLeOmega`: Theorem 4.4, `η = ≤ω`.
 * `Channel.IsUniformlySynchronousLeOmega.hasSynchronizingPairsLeOmega`,
   `Channel.HasSynchronizingPairsLeOmega.isUniformlySynchronousLeOmega`,
@@ -270,11 +272,12 @@ theorem isAdmissibleForTail_three_of {a b p q : List α} {c r : WordSchema α}
     · simpa using hbc
     · simpa using hc
 
-/-! ### Proposition 4.1 -/
+/-! ### Correcting codes for `η = ≤ω` and `η ∈ {*, ω}` -/
 
-/-- **[JurgensenKonstantinidis1997, Proposition 4.1]**, first statement, for `η = ≤ω`: a
-`(γ, ≤ω)`-correcting code is `(γ, *)`-correcting. The source assumes a P-channel and `|K| > 1`;
-neither is needed, as finite messages are `≤ω`-messages. -/
+/-- A `(γ, ≤ω)`-correcting code is `(γ, *)`-correcting. This is an original and immediate
+`≤ω` analogue of the first statement of [JurgensenKonstantinidis1997, Proposition 4.1], which is
+stated for `η ∈ {ω, −ω}` and assumes a P-channel and `|K| > 1`; neither is needed here, as
+finite messages are `≤ω`-messages. -/
 theorem IsCorrectingLeOmega.isCorrecting [Inhabited α] {K : Set (List α)}
     (h : γ.IsCorrectingLeOmega K) : γ.IsCorrecting K :=
   ⟨h.1.isUniquelyDecodable, fun u hu w hw => h.2 u (.inl hu) w (.inl hw)⟩
