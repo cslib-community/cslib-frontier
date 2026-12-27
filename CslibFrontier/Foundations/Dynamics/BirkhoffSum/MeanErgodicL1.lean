@@ -1,0 +1,211 @@
+/-
+Copyright (c) 2026 Maya Kaczorowski. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Maya Kaczorowski
+-/
+
+module
+-- upstream: candidate (Mathlib, `Mathlib/Dynamics/BirkhoffSum/`)
+
+public import CslibFrontier.Init
+public import Mathlib.Dynamics.BirkhoffSum.Average
+public import Mathlib.MeasureTheory.Function.L1Space.Integrable
+import Mathlib.Analysis.InnerProductSpace.MeanErgodic
+import Mathlib.MeasureTheory.Function.L2Space
+import Mathlib.MeasureTheory.Function.SimpleFuncDenseLp
+
+/-!
+# The mean ergodic theorem in `L¹`
+
+For a measure-preserving map `T` of a probability space and an integrable `f`, the Birkhoff
+averages `(1/N) ∑_{n<N} f ∘ Tⁿ` converge in `L¹` to a `T`-invariant integrable function
+[Einsiedler and Ward, Corollary 2.22, p. 35][EinsiedlerWard2011].
+
+The proof follows the source: for bounded `f` the averages converge in `L²` by von Neumann's mean
+ergodic theorem (Theorem 2.21, Mathlib's
+`ContinuousLinearMap.tendsto_birkhoffAverage_orthogonalProjection`), hence in `L¹`; bounded
+functions are dense in `L¹` and averaging does not increase the `L¹` norm, so the averages of any
+integrable `f` form a Cauchy sequence in `L¹`.
+
+## Main results
+
+* `Cslib.ForMathlib.MeasureTheory.MeasurePreserving.eLpNorm_birkhoffAverage_le`: averaging does
+  not increase `L^p` norms, `1 ≤ p`.
+* `Cslib.ForMathlib.MeasureTheory.MeasurePreserving.exists_tendsto_birkhoffAverage_L1`: the mean
+  ergodic theorem in `L¹`.
+
+## References
+
+* [M. Einsiedler, T. Ward, *Ergodic Theory with a view towards Number Theory*][EinsiedlerWard2011],
+  GTM 259, §2.5, pp. 32–35.
+-/
+
+public section
+
+open MeasureTheory Filter Topology Finset
+open scoped ENNReal
+
+namespace Cslib.ForMathlib.MeasureTheory.MeasurePreserving
+
+variable {X : Type*} {mX : MeasurableSpace X} {μ : Measure X} {T : X → X}
+
+/-- The Birkhoff average as a scaled sum of compositions. -/
+theorem birkhoffAverage_eq_smul_sum (g : X → ℝ) (n : ℕ) :
+    birkhoffAverage ℝ T g n = (n : ℝ)⁻¹ • ∑ k ∈ range n, g ∘ T^[k] := by
+  funext x
+  simp [birkhoffAverage, birkhoffSum, Finset.sum_apply]
+
+/-- **Averaging does not increase `L^p` norms** along a measure-preserving map, `1 ≤ p`. -/
+theorem eLpNorm_birkhoffAverage_le (hT : MeasurePreserving T μ μ) {g : X → ℝ}
+    (hg : AEStronglyMeasurable g μ) {p : ℝ≥0∞} (hp : 1 ≤ p) (n : ℕ) :
+    eLpNorm (birkhoffAverage ℝ T g n) p μ ≤ eLpNorm g p μ := by
+  rw [birkhoffAverage_eq_smul_sum, eLpNorm_const_smul]
+  calc ‖(n : ℝ)⁻¹‖ₑ * eLpNorm (∑ k ∈ range n, g ∘ T^[k]) p μ
+      ≤ ‖(n : ℝ)⁻¹‖ₑ * ∑ k ∈ range n, eLpNorm (g ∘ T^[k]) p μ := by
+        gcongr; exact eLpNorm_sum_le hp
+    _ = ‖(n : ℝ)⁻¹‖ₑ * (n * eLpNorm g p μ) := by
+        rw [Finset.sum_congr rfl fun k _ => eLpNorm_comp_measurePreserving hg (hT.iterate k)]
+        simp
+    _ ≤ eLpNorm g p μ := by
+        rcases eq_or_ne n 0 with rfl | hn
+        · simp
+        · rw [← mul_assoc, eNorm_inv (by exact_mod_cast hn), Real.eNorm_natCast,
+            ENNReal.inv_mul_cancel (by exact_mod_cast hn) (ENNReal.natCast_ne_top n), one_mul]
+
+theorem memLp_birkhoffSum (hT : MeasurePreserving T μ μ) {g : X → ℝ} {p : ℝ≥0∞}
+    (hg : MemLp g p μ) (n : ℕ) : MemLp (birkhoffSum T g n) p μ := by
+  induction n with
+  | zero => simp [birkhoffSum_zero]
+  | succ n ih => rw [birkhoffSum_succ]; exact ih.add (hg.comp_measurePreserving (hT.iterate n))
+
+theorem memLp_birkhoffAverage (hT : MeasurePreserving T μ μ) {g : X → ℝ} {p : ℝ≥0∞}
+    (hg : MemLp g p μ) (n : ℕ) : MemLp (birkhoffAverage ℝ T g n) p μ :=
+  (memLp_birkhoffSum hT hg n).const_smul (n : ℝ)⁻¹
+
+theorem birkhoffAverage_sub (f g : X → ℝ) (n : ℕ) :
+    birkhoffAverage ℝ T (f - g) n = birkhoffAverage ℝ T f n - birkhoffAverage ℝ T g n := by
+  funext x
+  simp [birkhoffAverage, birkhoffSum_sub_apply, mul_sub]
+
+/-- On `L^p`, the Birkhoff averages of the Koopman operator are the classes of the Birkhoff
+averages of functions. -/
+theorem birkhoffAverage_compMeasurePreserving_toLp (hT : MeasurePreserving T μ μ)
+    {p : ℝ≥0∞} [Fact (1 ≤ p)] {g : X → ℝ} (hg : MemLp g p μ) (n : ℕ) :
+    birkhoffAverage ℝ (Lp.compMeasurePreservingₗᵢ ℝ T hT : Lp ℝ p μ →ₗᵢ[ℝ] Lp ℝ p μ) id n
+      (hg.toLp g) = (memLp_birkhoffAverage hT hg n).toLp _ := by
+  have hsum : birkhoffSum (Lp.compMeasurePreservingₗᵢ ℝ T hT : Lp ℝ p μ →ₗᵢ[ℝ] Lp ℝ p μ) id n
+      (hg.toLp g) = (memLp_birkhoffSum hT hg n).toLp _ := by
+    induction n with
+    | zero => simp [birkhoffSum_zero_apply]
+    | succ n ih =>
+      rw [birkhoffSum_succ_apply, ih, id]
+      have : (⇑(Lp.compMeasurePreservingₗᵢ ℝ T hT : Lp ℝ p μ →ₗᵢ[ℝ] Lp ℝ p μ))^[n] (hg.toLp g) =
+          (hg.comp_measurePreserving (hT.iterate n)).toLp (g ∘ T^[n]) :=
+        congrFun (Lp.compMeasurePreserving_iterate hT n) _
+      rw [this, ← MemLp.toLp_add]
+      exact MemLp.toLp_congr _ _ (.of_eq (birkhoffSum_succ T g n).symm)
+  rw [birkhoffAverage, hsum, ← MemLp.toLp_const_smul]
+  rfl
+
+/-- For `g ∈ L²`, the Birkhoff averages form a Cauchy sequence in `L²` (von Neumann's mean
+ergodic theorem, [EinsiedlerWard2011] Theorem 2.21). -/
+theorem cauchySeq_toLp_birkhoffAverage_two (hT : MeasurePreserving T μ μ) {g : X → ℝ}
+    (hg : MemLp g 2 μ) :
+    CauchySeq fun n => (memLp_birkhoffAverage hT hg n).toLp (birkhoffAverage ℝ T g n) := by
+  let U := (Lp.compMeasurePreservingₗᵢ ℝ T hT : Lp ℝ 2 μ →ₗᵢ[ℝ] Lp ℝ 2 μ).toContinuousLinearMap
+  have h := U.tendsto_birkhoffAverage_orthogonalProjection
+    (LinearIsometry.norm_toContinuousLinearMap_le _) (hg.toLp g)
+  refine (h.congr fun n => ?_).cauchySeq
+  exact birkhoffAverage_compMeasurePreserving_toLp hT hg n
+
+/-- **The mean ergodic theorem in `L¹`** ([EinsiedlerWard2011], Corollary 2.22, p. 35): the
+Birkhoff averages of an integrable function converge in `L¹` to a `T`-invariant integrable
+function. -/
+theorem exists_tendsto_birkhoffAverage_L1 [IsProbabilityMeasure μ]
+    (hT : MeasurePreserving T μ μ) {f : X → ℝ} (hf : Integrable f μ) :
+    ∃ f' : X → ℝ, Integrable f' μ ∧ f' ∘ T =ᵐ[μ] f' ∧
+      Tendsto (fun n => eLpNorm (birkhoffAverage ℝ T f n - f') 1 μ) atTop (𝓝 0) := by
+  have hf1 : MemLp f 1 μ := memLp_one_iff_integrable.2 hf
+  -- the averages of `f` are Cauchy in `L¹`
+  have hcauchy : CauchySeq fun n => (memLp_birkhoffAverage hT hf1 n).toLp
+      (birkhoffAverage ℝ T f n) := by
+    refine EMetric.cauchySeq_iff.2 fun ε hε => ?_
+    obtain ⟨s, hs, -⟩ := hf1.exists_simpleFunc_eLpNorm_sub_lt ENNReal.one_ne_top
+      (ENNReal.div_pos hε.ne' (by norm_num : (3 : ℝ≥0∞) ≠ ∞)).ne'
+    have hs2 : MemLp s 2 μ := SimpleFunc.memLp_of_isFiniteMeasure s 2 μ
+    have hs1 : MemLp s 1 μ := SimpleFunc.memLp_of_isFiniteMeasure s 1 μ
+    obtain ⟨N, hN⟩ := EMetric.cauchySeq_iff.1 (cauchySeq_toLp_birkhoffAverage_two hT hs2) (ε / 3)
+      (ENNReal.div_pos hε.ne' (by norm_num : (3 : ℝ≥0∞) ≠ ∞))
+    refine ⟨N, fun m hm n hn => ?_⟩
+    have hfs : ∀ k, eLpNorm (birkhoffAverage ℝ T f k - birkhoffAverage ℝ T s k) 1 μ < ε / 3 :=
+      fun k => by
+        rw [← birkhoffAverage_sub]
+        exact (eLpNorm_birkhoffAverage_le hT (hf1.sub hs1).aestronglyMeasurable le_rfl k).trans_lt
+          hs
+    have hmid : eLpNorm (birkhoffAverage ℝ T s m - birkhoffAverage ℝ T s n) 1 μ < ε / 3 := by
+      refine (eLpNorm_le_eLpNorm_of_exponent_le one_le_two).trans_lt ?_
+      have := hN m hm n hn
+      rwa [Lp.edist_toLp_toLp] at this
+    calc edist ((memLp_birkhoffAverage hT hf1 m).toLp _)
+          ((memLp_birkhoffAverage hT hf1 n).toLp _)
+        ≤ edist ((memLp_birkhoffAverage hT hf1 m).toLp _)
+              ((memLp_birkhoffAverage hT hs1 m).toLp (birkhoffAverage ℝ T s m)) +
+            edist ((memLp_birkhoffAverage hT hs1 m).toLp (birkhoffAverage ℝ T s m))
+              ((memLp_birkhoffAverage hT hs1 n).toLp (birkhoffAverage ℝ T s n)) +
+            edist ((memLp_birkhoffAverage hT hs1 n).toLp (birkhoffAverage ℝ T s n))
+              ((memLp_birkhoffAverage hT hf1 n).toLp _) := edist_triangle4 _ _ _ _
+      _ < ε / 3 + ε / 3 + ε / 3 := by
+        simp only [Lp.edist_toLp_toLp]
+        refine ENNReal.add_lt_add (ENNReal.add_lt_add (hfs m) hmid) ?_
+        rw [← eLpNorm_neg, neg_sub]
+        exact hfs n
+      _ = ε := ENNReal.add_thirds ε
+  obtain ⟨F, hF⟩ := cauchySeq_tendsto_of_complete hcauchy
+  have hlim : Tendsto (fun n => eLpNorm (birkhoffAverage ℝ T f n - ⇑F) 1 μ) atTop (𝓝 0) := by
+    rw [← Lp.toLp_coeFn F (Lp.memLp F)] at hF
+    exact (Lp.tendsto_Lp_iff_tendsto_eLpNorm'' _ _ _ _).1 hF
+  refine ⟨⇑F, memLp_one_iff_integrable.1 (Lp.memLp F), ?_, hlim⟩
+  -- invariance: `‖F ∘ T - F‖₁ ≤ ‖Aₙ f - F‖₁ + ‖Aₙ f ∘ T - Aₙ f‖₁ + ‖Aₙ f - F‖₁ → 0`
+  have hFm : AEStronglyMeasurable (⇑F) μ := Lp.aestronglyMeasurable F
+  have hAm (n : ℕ) : AEStronglyMeasurable (birkhoffAverage ℝ T f n) μ :=
+    (memLp_birkhoffAverage hT hf1 n).aestronglyMeasurable
+  have hshift (n : ℕ) : eLpNorm (birkhoffAverage ℝ T f n ∘ T - birkhoffAverage ℝ T f n) 1 μ ≤
+      (n : ℝ≥0∞)⁻¹ * (2 * eLpNorm f 1 μ) := by
+    have : birkhoffAverage ℝ T f n ∘ T - birkhoffAverage ℝ T f n =
+        (n : ℝ)⁻¹ • (f ∘ T^[n] - f) :=
+      funext fun x => birkhoffAverage_apply_sub_birkhoffAverage T f n x
+    rw [this, eLpNorm_const_smul]
+    gcongr
+    · rcases eq_or_ne n 0 with rfl | hn
+      · simp
+      · rw [eNorm_inv (by exact_mod_cast hn), Real.eNorm_natCast]
+    · refine (eLpNorm_sub_le le_rfl).trans_eq ?_
+      rw [eLpNorm_comp_measurePreserving hf.aestronglyMeasurable (hT.iterate n), two_mul]
+  have hshift0 : Tendsto (fun n : ℕ => (n : ℝ≥0∞)⁻¹ * (2 * eLpNorm f 1 μ)) atTop (𝓝 0) := by
+    simpa using ENNReal.Tendsto.mul_const ENNReal.tendsto_inv_nat_nhds_zero
+      (Or.inr (ENNReal.mul_ne_top ENNReal.ofNat_ne_top hf1.eLpNorm_ne_top))
+  have hbound (n : ℕ) : eLpNorm (⇑F ∘ T - ⇑F) 1 μ ≤
+      eLpNorm (birkhoffAverage ℝ T f n - ⇑F) 1 μ + (n : ℝ≥0∞)⁻¹ * (2 * eLpNorm f 1 μ) +
+        eLpNorm (birkhoffAverage ℝ T f n - ⇑F) 1 μ := by
+    have hsplit : ⇑F ∘ T - ⇑F = (⇑F - birkhoffAverage ℝ T f n) ∘ T +
+        (birkhoffAverage ℝ T f n ∘ T - birkhoffAverage ℝ T f n) +
+          (birkhoffAverage ℝ T f n - ⇑F) := by
+      funext x; simp only [Pi.add_apply, Pi.sub_apply, Function.comp_apply]; ring
+    have hcomp : eLpNorm ((⇑F - birkhoffAverage ℝ T f n) ∘ T) 1 μ =
+        eLpNorm (birkhoffAverage ℝ T f n - ⇑F) 1 μ := by
+      rw [eLpNorm_comp_measurePreserving (hFm.sub (hAm n)) hT, ← eLpNorm_neg, neg_sub]
+    rw [hsplit]
+    refine (eLpNorm_add_le le_rfl).trans ?_
+    gcongr
+    refine (eLpNorm_add_le le_rfl).trans ?_
+    rw [hcomp]
+    gcongr
+    exact hshift n
+  have hzero : eLpNorm (⇑F ∘ T - ⇑F) 1 μ = 0 := by
+    refine le_antisymm (ge_of_tendsto' (x := atTop) ?_ hbound) bot_le
+    simpa using (hlim.add hshift0).add hlim
+  have hae := (eLpNorm_eq_zero_iff one_ne_zero).1 hzero
+  filter_upwards [hae] with x hx
+  simpa [sub_eq_zero] using hx
+
+end Cslib.ForMathlib.MeasureTheory.MeasurePreserving

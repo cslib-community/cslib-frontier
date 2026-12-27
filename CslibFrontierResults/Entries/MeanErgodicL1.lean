@@ -1,0 +1,36 @@
+/-
+Copyright (c) 2026 Maya Kaczorowski. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Maya Kaczorowski
+-/
+
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Foundations.Dynamics.BirkhoffSum.MeanErgodicL1
+
+/-!
+# Collected results: the mean ergodic theorem in `L¹`
+-/
+
+register_result "mean-ergodic-theorem-l1" where
+  title := "Birkhoff averages of an integrable function converge in L¹ to an invariant function"
+  topic := "probability"
+  sources := [
+    { paper := EinsiedlerWard2011, theorem := "Corollary 2.22",
+      locator := "§2.5, p. 35; Theorem 2.21 on pp. 32–33" }
+  ]
+  theorems := [
+    Cslib.ForMathlib.MeasureTheory.MeasurePreserving.exists_tendsto_birkhoffAverage_L1
+  ]
+  corollaries := [
+    Cslib.ForMathlib.MeasureTheory.MeasurePreserving.eLpNorm_birkhoffAverage_le
+  ]
+  review := .recorded
+  scope := "A measure-preserving map T of a probability space, as in the source's definition of a \
+    measure-preserving system, and a real-valued integrable f; the source's complex case follows \
+    by taking real and imaginary parts and is not stated. The conclusion is stated for functions: \
+    an integrable f' with f' ∘ T = f' almost everywhere and ‖Aₙ f - f'‖₁ → 0. The proof follows \
+    the source: von Neumann's Theorem 2.21 (Mathlib's \
+    ContinuousLinearMap.tendsto_birkhoffAverage_orthogonalProjection) for bounded functions, here \
+    simple functions, then density in L¹. The source's side claim that the L² limit of a bounded \
+    function is bounded is not needed and not proved."
