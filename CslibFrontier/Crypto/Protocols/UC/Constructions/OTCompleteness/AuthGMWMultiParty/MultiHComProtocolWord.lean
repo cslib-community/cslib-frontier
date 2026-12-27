@@ -43,6 +43,9 @@ publicly imported from `MultiHComSimWord.Ports`, reusing `multiHComPartyPort` fr
 * `Cslib.Crypto.Protocols.UC.multiHComHybridWord_isPPT`: uniform strict-PPT certificate
   (`HetMultiHybridProtocol.IsPPT`) for `multiHComHybridWord n cap` over
   `(multiHComPartyPort n, multiHComNetPort n, fun _ => multiHComSubPartyPort n)`.
+* `Cslib.Crypto.Protocols.UC.multiHComHybridWord_exists_steady_cert`: steady strict-PPT certificate
+  and polynomial-time per-activation request-cost budget for `multiHComHybridWord n cap`, enabling
+  composition with alternative pairwise subroutine protocols.
 * `Cslib.Crypto.Protocols.UC.multiHComWordProtocol_reply_le`: linear encoded reply-length bound
   for `corruptRouter C (multiHComWordProtocol ...)`.
 * `Cslib.Crypto.Protocols.UC.multiHComWordProtocol_isPPT`: uniform strict-PPT certificate
@@ -794,6 +797,40 @@ theorem multiHComWordProtocol_reply_le {n : ℕ} [NeZero n] (cap' : ℕ → ℕ)
         enc_len
       change ((multiHComSubNetPort n).reply r1).length + 1 ≤ _
       omega
+
+/-- A strict-PPT certificate for `multiHComHybridWord n cap` whose additive state growth ignores
+`PPTParam.replyBound`, with a polynomial-time per-activation request-cost budget: the caller
+premises for composing it with pairwise subroutine protocols other than
+`multiHComPairSubsWord n cap`. -/
+theorem multiHComHybridWord_exists_steady_cert (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) :
+    ∃ (cert : PPTCertificate (multiHComHybridWord n cap)
+        (hetMultiPartyInterface fun _ : Fin (pairCount n) => multiHComSubPartyPort n)
+        (WordInterface.protocol (multiHComPartyPort n) (multiHComNetPort n)))
+      (budget : PPTParam n → List Bool → ℕ),
+      (∀ p b w, cert.growth ⟨p.secParam, b, p.corrupted⟩ w ≤ cert.growth p w) ∧
+      ComputableInPolyTime (fun x : PPTParam n × List Bool => budget x.1 x.2)
+        (encProd (encPPTParam n) encBits) encUnary ∧
+      ∀ p (req : (WordInterface.protocol (multiHComPartyPort n) (multiHComNetPort n)).Channel ×
+          List Bool) s,
+        OracleComp.IsCostBounded
+          (hetMultiPartyInterface fun _ : Fin (pairCount n) => multiHComSubPartyPort n).requestCost
+          (((multiHComHybridWord n cap p.secParam p.corrupted).handle
+            ((WordInterface.protocol (multiHComPartyPort n) (multiHComNetPort n)).decodeQuery
+              req.1 req.2)).run s)
+          (budget p req.2) := by
+  let budget (p : PPTParam n) (w : List Bool) : ℕ :=
+    netBudgetOfLen n p.secParam
+      ((multiHComNetPort n).query ((multiHComNetPort n).queryDecoder.decode w)).length
+  refine ⟨multiHComHybridWordCert n hcap, budget, fun _ _ _ => le_rfl, ?_, ?_⟩
+  · have := (multiHComNetPort n).queryDecoder.computableInPolyTime.encoding_comp
+    realize_ppt [budget, netBudgetOfLen, slotStride]
+  · rintro p ⟨⟨⟩ | ⟨⟩, w⟩ s
+    · dsimp only [WordInterface.protocol, WordInterface.sum, WordInterface.net,
+        multiHComHybridWord, StateT.run]
+      split_ifs <;> exact .pure _ _
+    · exact isCostBounded_netHandleWord p.secParam (cap p.secParam) p.corrupted
+        ((multiHComNetPort n).queryDecoder.decode w) s
 
 /-- In the composed word-port UC model over `(multiHComPartyPort n, multiHComCompNetPort n)`,
 `multiHComWordProtocol n cap` is uniform strict PPT (`Protocol.IsPPT`) for every fixed `n ≥ 1`
