@@ -5,12 +5,13 @@ Authors: Maya Kaczorowski
 -/
 
 module
--- upstream: candidate (Mathlib, `Mathlib/Dynamics/BirkhoffSum/`)
+-- upstream: candidate (Mathlib, `Mathlib/Dynamics/BirkhoffSum/Pointwise.lean`, via mathlib4#42078)
 
 public import CslibFrontier.Foundations.Dynamics.BirkhoffSum.MeanErgodicL1
 public import Mathlib.Dynamics.Ergodic.Ergodic
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
 import Mathlib.Dynamics.BirkhoffSum.Maximal
+import Mathlib.Dynamics.BirkhoffSum.QuasiMeasurePreserving
 import Mathlib.Dynamics.Ergodic.Function
 import Mathlib.MeasureTheory.Function.ConvergenceInMeasure
 import Mathlib.MeasureTheory.Integral.Bochner.Set
@@ -32,12 +33,24 @@ applied to the restricted measure) gives `α μ(E) ≤ ∫_E f ≤ β μ(E)`, so
 averages cannot oscillate, and a subsequence converging almost everywhere to the `L¹` limit of
 Corollary 2.22 forces the whole sequence to converge to it.
 
+## Relation to mathlib4#42078
+
+The open Mathlib PR [mathlib4#42078](https://github.com/leanprover-community/mathlib4/pull/42078)
+adds the pointwise ergodic theorem to Mathlib's `Dynamics/BirkhoffSum` directory, for
+normed-space-valued functions, with the limit identified as the conditional expectation onto the
+invariant σ-algebra, by a different route. This file is not a competing candidate: upstream should
+go through that PR. The differences are recorded here. This file follows Einsiedler and Ward's
+first proof (rational oscillation sets and the maximal ergodic theorem on an invariant set), works
+on a finite measure space with real-valued functions, states the limit as an existential invariant
+integrable function together with `L¹` convergence and `∫ f' = ∫ f`, and adds the ergodic
+corollary. The `L¹` and integral clauses and the ergodic corollary are what that PR lacks.
+
 ## Main results
 
 * `Cslib.ForMathlib.MeasureTheory.MeasurePreserving.ae_tendsto_birkhoffAverage`: Birkhoff's
   pointwise ergodic theorem.
-* `Cslib.ForMathlib.MeasureTheory.MeasurePreserving.ae_tendsto_birkhoffAverage_integral`: for
-  an ergodic map of a probability space the limit is the space average.
+* `Cslib.ForMathlib.Ergodic.ae_tendsto_birkhoffAverage_integral`: for an ergodic map of a
+  probability space the limit is the space average.
 
 ## References
 
@@ -187,7 +200,7 @@ private theorem measure_upSet_inter_upSet_neg [IsFiniteMeasure μ] (hT : Measure
 
 /-- If the averages at `x` do not oscillate across any pair of rationals and a subsequence
 converges to `c`, the whole sequence converges to `c`. -/
-private theorem tendsto_of_not_mem_upSet {g : X → ℝ} {x : X} {c : ℝ} {ns : ℕ → ℕ}
+private theorem tendsto_of_notMem_upSet {g : X → ℝ} {x : X} {c : ℝ} {ns : ℕ → ℕ}
     (hns : StrictMono ns)
     (hsub : Tendsto (fun i => birkhoffAverage ℝ T g (ns i) x) atTop (𝓝 c))
     (hosc : ∀ α β : ℚ, β < α → x ∉ upSet T g α ∩ upSet T (-g) (-β)) :
@@ -229,15 +242,6 @@ private theorem tendsto_of_not_mem_upSet {g : X → ℝ} {x : X} {c : ℝ} {ns :
       push_cast
       linarith
 
-private theorem birkhoffAverage_ae_eq (hT : MeasurePreserving T μ μ) {f g : X → ℝ}
-    (h : f =ᵐ[μ] g) (n : ℕ) :
-    birkhoffAverage ℝ T f n =ᵐ[μ] birkhoffAverage ℝ T g n := by
-  have hk : ∀ k : ℕ, f ∘ T^[k] =ᵐ[μ] g ∘ T^[k] := fun k =>
-    (hT.iterate k).quasiMeasurePreserving.ae_eq_comp h
-  filter_upwards [ae_all_iff.2 hk] with x hx
-  simp only [Function.comp_apply] at hx
-  simp [birkhoffAverage, birkhoffSum, hx]
-
 private theorem integral_birkhoffAverage (hT : MeasurePreserving T μ μ) {f : X → ℝ}
     (hf : Integrable f μ) {n : ℕ} (hn : n ≠ 0) :
     ∫ x, birkhoffAverage ℝ T f n x ∂μ = ∫ x, f x ∂μ := by
@@ -268,7 +272,9 @@ theorem ae_tendsto_birkhoffAverage [IsFiniteMeasure μ] (hT : MeasurePreserving 
     have hfg : f =ᵐ[μ] g := hf.aestronglyMeasurable.ae_eq_mk
     have hgm : Measurable g := hf.aestronglyMeasurable.stronglyMeasurable_mk.measurable
     have hAe : ∀ᵐ x ∂μ, ∀ n, birkhoffAverage ℝ T f n x = birkhoffAverage ℝ T g n x :=
-      ae_all_iff.2 fun n => birkhoffAverage_ae_eq hT hfg n
+      ae_all_iff.2 fun n =>
+        MeasureTheory.QuasiMeasurePreserving.birkhoffAverage_ae_eq_of_ae_eq ℝ
+          hT.quasiMeasurePreserving hfg n
     -- a subsequence converges almost everywhere to the `L¹` limit (Corollary A.12)
     obtain ⟨ns, hns, hsub⟩ :=
       (tendstoInMeasure_of_tendsto_eLpNorm one_ne_zero hL1).exists_seq_tendsto_ae
@@ -282,18 +288,22 @@ theorem ae_tendsto_birkhoffAverage [IsFiniteMeasure μ] (hT : MeasurePreserving 
       · exact Eventually.of_forall fun x h => absurd h hq
     filter_upwards [hAe, hsub, hosc] with x hxe hxs hxo
     simp only [hxe] at hxs ⊢
-    exact tendsto_of_not_mem_upSet hns hxs fun α β h => hxo (α, β) h
+    exact tendsto_of_notMem_upSet hns hxs fun α β h => hxo (α, β) h
   · have hconst : ∀ᶠ n in atTop, ∫ x, birkhoffAverage ℝ T f n x ∂μ = ∫ x, f x ∂μ :=
       (eventually_ge_atTop 1).mono fun n hn => integral_birkhoffAverage hT hf (by omega)
     have hlim : Tendsto (fun n => ∫ x, birkhoffAverage ℝ T f n x ∂μ) atTop
-        (𝓝 (∫ x, f' x ∂μ)) := by
-      refine tendsto_integral_of_L1 f' hf'i.aestronglyMeasurable
-        (Eventually.of_forall fun n => integrable_birkhoffAverage hT hf) ?_
-      refine hL1.congr fun n => ?_
-      rw [eLpNorm_one_eq_lintegral_eNorm]
-      · rfl
-      · exact ((integrable_birkhoffAverage hT hf).sub hf'i).aestronglyMeasurable
+        (𝓝 (∫ x, f' x ∂μ)) :=
+      tendsto_integral_of_L1' f'
+        (Eventually.of_forall fun n => integrable_birkhoffAverage hT hf) hL1
     exact tendsto_nhds_unique hlim (tendsto_const_nhds.congr' (hconst.mono fun n h => h.symm))
+
+end Cslib.ForMathlib.MeasureTheory.MeasurePreserving
+
+namespace Cslib.ForMathlib.Ergodic
+
+open Cslib.ForMathlib.MeasureTheory.MeasurePreserving
+
+variable {X : Type*} {mX : MeasurableSpace X} {μ : Measure X} {T : X → X}
 
 /-- **Birkhoff's theorem for ergodic maps** ([EinsiedlerWard2011], Theorem 2.30, p. 44): if `T` is
 ergodic on a probability space, the Birkhoff averages of an integrable `f` converge almost
@@ -310,4 +320,4 @@ theorem ae_tendsto_birkhoffAverage_integral [IsProbabilityMeasure μ] (hT : Ergo
   filter_upwards [hae, hc] with x hx hcx
   rwa [hcx, Function.const_apply, hcint] at hx
 
-end Cslib.ForMathlib.MeasureTheory.MeasurePreserving
+end Cslib.ForMathlib.Ergodic
