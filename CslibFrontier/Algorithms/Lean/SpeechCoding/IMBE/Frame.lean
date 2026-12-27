@@ -27,8 +27,9 @@ are in three consecutive symbols, the decoder still finds `L` and all the bits o
 those in the last vector `u 7`, which has no protection. The standard says that the decoder reverses
 the steps of the encoder, without a proof. It does not state the result on bursts.
 
-The results are for the 208 pitch codes of the standard. The estimate of the number of errors, the
-repetition of frames and the encryption are not included.
+The results are for the 208 pitch codes of the standard. The estimate of the number of errors and
+the repetition of frames are in `CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.FrameRepeat`. The
+encryption is not included.
 
 ## Main definitions
 

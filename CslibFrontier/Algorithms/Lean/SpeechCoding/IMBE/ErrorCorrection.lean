@@ -29,8 +29,8 @@ every burst of errors within three consecutive symbols, except in the last 7 bit
 not state this result on bursts.
 
 The module `CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.Frame` connects the vectors to the
-values of a frame. The estimate of the number of errors, the repetition of frames and the encryption
-are not included.
+values of a frame, and `CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.FrameRepeat` counts the
+corrected errors and decides the repetition of frames. The encryption is not included.
 
 ## Main definitions
 
@@ -394,6 +394,19 @@ private theorem weight_le_one_of_burst {r : List Bool} {c : CodeVectors} {s j n 
   have := three_le_symbol_dist (hj a a.isLt) (hj b b.isLt) (Fin.val_ne_of_ne hne)
   omega
 
+/-- **A burst of three symbols changes at most one bit of each protected vector.** If all the wrong
+bits among the 144 places of the received frame are in three consecutive symbols, from the symbol
+`s`, each of the vectors `c 0` to `c 6` differs from the sent one in at most one bit. -/
+theorem weight_xor_le_one_of_burst (c : CodeVectors) (r : List Bool) (s : ℕ)
+    (hr : ∀ p < 144, r.getD p false ≠ (interleave c).getD p false → s ≤ p / 2 ∧ p / 2 < s + 3) :
+    (∀ j, weight (equivBitVec.symm ((deinterleave r).golay j ^^^ c.golay j)) ≤ 1) ∧
+      ∀ j, weight (equivBitVec.symm ((deinterleave r).hamming j ^^^ c.hamming j)) ≤ 1 :=
+  ⟨fun j => weight_le_one_of_burst hr (fun i hi => mem_channelOrder.2 (.inl ⟨j.isLt, hi⟩))
+      (fun i => by simp [FrameVectors.bit]) (fun i => by simp [FrameVectors.bit]),
+    fun j => weight_le_one_of_burst (j := j + 4) hr
+      (fun i hi => mem_channelOrder.2 (.inr (.inl ⟨by omega, by omega, hi⟩)))
+      (fun i => by simp [FrameVectors.bit]) (fun i => by simp [FrameVectors.bit])⟩
+
 /-- **The decoder corrects a burst of three symbols.** If all the wrong bits among the 144 places of
 the received frame are in three consecutive symbols, from the symbol `s`, the decoder finds the
 vectors `u 0` to `u 6`. The vector `u 7` has no protection. The received list `r` can have any
@@ -403,15 +416,7 @@ theorem decode_of_burst (u : Payload) (r : List Bool) (s : ℕ)
       s ≤ p / 2 ∧ p / 2 < s + 3) :
     (decodeVectors (deinterleave r)).golay = u.golay ∧
       (decodeVectors (deinterleave r)).hamming = u.hamming := by
-  have hg (j : Fin 4) : weight (equivBitVec.symm
-      ((deinterleave r).golay j ^^^ (encodeVectors u).golay j)) ≤ 1 :=
-    weight_le_one_of_burst hr (fun i hi => mem_channelOrder.2 (.inl ⟨j.isLt, hi⟩))
-      (fun i => by simp [FrameVectors.bit]) (fun i => by simp [FrameVectors.bit])
-  have hh (j : Fin 3) : weight (equivBitVec.symm
-      ((deinterleave r).hamming j ^^^ (encodeVectors u).hamming j)) ≤ 1 :=
-    weight_le_one_of_burst (j := j + 4) hr
-      (fun i hi => mem_channelOrder.2 (.inr (.inl ⟨by omega, by omega, hi⟩)))
-      (fun i => by simp [FrameVectors.bit]) (fun i => by simp [FrameVectors.bit])
+  obtain ⟨hg, hh⟩ := weight_xor_le_one_of_burst _ r s hr
   have := decodeVectors_of_weight_le (u := u) (c := deinterleave r) ((hg 0).trans (by decide))
   exact ⟨funext fun j => this.1 j ((hg j).trans (by decide)), funext fun j => this.2 j (hh j)⟩
 
