@@ -40,6 +40,15 @@ register_result "half-rate-frame-repeats" where
     Cslib.HalfRate.DecoderState.errorRate_run_lt,
     Cslib.HalfRate.DecoderState.errorRate_run_le_of_le_four
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked the \
+    definitions, all statements registered at that time and the entry at commit d970cee99397 \
+    against the page images of the standard, and by calculation and simulation. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23566#issuecomment-8133109623 It then \
+    checked the later changes, with the two corollaries on the parameters, at commit \
+    be15d138b08a. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23566#issuecomment-8133109993"
   scope := "The definitions are those of the standard, which gives the rules but does not \
     state the results. The first theorem says that, if all the wrong bits of a received frame \
     are in three consecutive symbols, the decoder finds four errors in the first word, which \
