@@ -121,10 +121,12 @@ The output is the distance of the voltage from the floor. -/
     output := row 0 L.floor }
 
 /-- **The checker** for the circuits with the components of `c`, except for the branches of `rs`,
-whose values are in their ranges. A range whose limits are in the wrong order is rejected. -/
+whose values are in their ranges. It rejects limits in the wrong order and a branch with two ranges:
+there might be no value within them, and the claim would be empty. -/
 @[expose] def check (jumps : Bool) : Bool :=
   let c' := c.withClamp p q
   c.check && c'.check && L.check && (U.all fun u => decide (u.lo ≤ u.hi)) &&
+    decide (rs.map (·.branch)).Nodup &&
     (rs.all fun r => decide (r.branch < c.branches.length) &&
       (c'.branch r.branch).elem.value?.isSome && decide (0 < r.lo) && decide (r.lo ≤ r.hi)) &&
     cert.dec.check c'.size c'.eSparse c'.fSparse &&
@@ -402,7 +404,7 @@ theorem values_of_check {jumps : Bool} (h : cert.check c rs p q L U jumps = true
     ∀ r ∈ rs, 0 < r.lo ∧ ((c.withClamp p q).branch r.branch).elem.value?.isSome ∧
       0 < (c.withClamp p q).value r.branch := by
   simp only [check, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨-, hc'⟩, -⟩, -⟩, hrs⟩, -⟩, -⟩, -⟩, -⟩, -⟩ := h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨-, hc'⟩, -⟩, -⟩, -⟩, hrs⟩, -⟩, -⟩, -⟩, -⟩, -⟩ := h
   exact fun r hr => ⟨(hrs r hr).1.2, (hrs r hr).1.1.2, Netlist.value_pos hc'
     ((hrs r hr).1.1.1.trans_le (by simp [Netlist.withClamp])) (hrs r hr).1.1.2⟩
 
@@ -495,7 +497,7 @@ private theorem variesTo_withClamp {v : ℕ → ℚ} {c₁ : Netlist} (h : c.Var
 private theorem branch_of_check {jumps : Bool} (h : cert.check c rs p q L U jumps = true) :
     (c.withClamp p q).check = true ∧ ∀ r ∈ rs, r.branch < c.branches.length := by
   simp only [check, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
-  exact ⟨h.1.1.1.1.1.1.1.1.2, fun r hr => (h.1.1.1.1.1.2 r hr).1.1.1⟩
+  exact ⟨h.1.1.1.1.1.1.1.1.1.2, fun r hr => (h.1.1.1.1.1.2 r hr).1.1.1⟩
 
 /-- The circuits of an accepted certificate with positive values are well formed. -/
 theorem check_withClamp {jumps : Bool} (h : cert.check c rs p q L U jumps = true)

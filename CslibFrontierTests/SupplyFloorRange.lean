@@ -17,11 +17,11 @@ is checked by the kernel (`decide +kernel`).
 
 * **All three at once** (`esrText`): a converter of 10 W behind a cable, whose capacitor has a
   series resistance. The source varies between 11 V and 13 V, and all components are within 10 %.
-  The bus stays above 9 V, for a load whose current does not jump.
-* **A varying source** (`cableText`): the same with an ideal capacitor and exact components. The
+  The bus stays above 9 V, while its voltage is continuous.
+* **A varying source** (`cable`): the same with an ideal capacitor and exact components. The
   load may jump.
 * **Rejections**: jumps with a series resistance, a greater power, a wider range of the source, a
-  greater tolerance, and altered certificates.
+  greater tolerance, empty ranges, and altered certificates.
 -/
 
 set_option linter.privateModule false
@@ -183,6 +183,12 @@ example : esrCert.check (tolerance (1 / 10)) esr 3 0 load [⟨13, 11⟩] false =
     esrCert.check (tolerance (-1 / 10)) esr 3 0 load [⟨11, 13⟩] false = false ∧
     esrCert.toSupplyRangeCert.check esr.netlist (((tolerance (1 / 10)).valueRanges esr).map fun r =>
       { r with lo := r.hi, hi := r.lo }) 3 0 load [⟨11, 13⟩] false = false := by decide +kernel
+
+/-- Two ranges for the same branch are rejected, for every certificate. No resistance is in both. -/
+example (cert : SupplyRangeCert) :
+    cert.check esr.netlist [⟨1, 9 / 50, 11 / 50⟩, ⟨1, 100, 100⟩] 3 0 load [⟨11, 13⟩] false =
+      false := by
+  simp [SupplyRangeCert.check]
 
 /-! ### A varying source -/
 

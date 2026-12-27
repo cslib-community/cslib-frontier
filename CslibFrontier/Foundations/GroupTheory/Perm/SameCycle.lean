@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Win Wang. All rights reserved.
+Copyright (c) 2026 Win Wang, Vincent Liew, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Win Wang
+Authors: Win Wang, Vincent Liew, Samuel Schlesinger, Karn Seth
 -/
 
 module
@@ -26,8 +26,8 @@ pulled back along a semiconjugacy.
 * `Cslib.ForMathlib.Equiv.Perm.SameCycle.rel_of_equivalence`: the induction.
 * `Cslib.ForMathlib.Equiv.Perm.SameCycle.of_forall_sameCycle_apply`: a permutation that
   moves every point within its cycle of `σ` has its cycles inside the cycles of `σ`.
-* `Cslib.ForMathlib.Equiv.Perm.apply_eq_of_sameCycle`: a function that `g` preserves is
-  constant on every cycle.
+* `Cslib.ForMathlib.Equiv.Perm.apply_eq_of_sameCycle`: a function that a permutation
+  preserves is constant on each of its cycles.
 * `Cslib.ForMathlib.Equiv.Perm.SameCycle.iff_of_forall_apply_iff`: the same for a predicate.
 -/
 
@@ -63,6 +63,7 @@ theorem apply_eq_of_sameCycle {π : Perm α} {f : α → β} (hf : ∀ r, f (π 
 /-- A predicate that a permutation preserves is constant on every cycle. -/
 theorem SameCycle.iff_of_forall_apply_iff {g : Perm α} {p : α → Prop}
     (hp : ∀ x, p (g x) ↔ p x) {x y : α} (h : g.SameCycle x y) : p x ↔ p y :=
-  Iff.of_eq (apply_eq_of_sameCycle (fun x => propext (hp x)) h)
+  SameCycle.rel_of_equivalence h (r := fun a b => p a ↔ p b)
+    ⟨fun _ => Iff.rfl, Iff.symm, Iff.trans⟩ fun u => (hp u).symm
 
 end Cslib.ForMathlib.Equiv.Perm
