@@ -8,17 +8,33 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Logic.Equiv.Fin.Basic
+public import Mathlib.ModelTheory.Substructures
 
 /-!
 # General Idempotent Algebras, Terms, Taylor Terms, and Projection Quotients
 
 This module formalizes general finite-arity idempotent algebras (`IdemAlg`) over an arbitrary
-positive-arity algebraic signature (`AlgSig`), together with their formal term calculus (`AlgTerm`,
-including substitution `AlgTerm.subst` and star-composition `AlgTerm.star`), subalgebras
-(`IdemAlg.IsSubalg`, `IdemAlg.Subgen`), finite and indexed direct products (`IdemAlg.prod`,
-`IdemAlg.pi`, `IdemAlg.pow`), Taylor terms (`IdemAlg.IsTaylorTerm`, `IdemAlg.HasTaylorTerm`), and
-2-element projection quotients of finite subpowers (`AlgProjQuotient`).
+positive-arity algebraic signature (`AlgSig`, wrapping Mathlib's `FirstOrder.Language.{w, 0}` with
+no relation symbols and no nullary symbols), reusing `FirstOrder.Language.Term`,
+`FirstOrder.Language.Term.subst`, `FirstOrder.Language.Functions.term`,
+`FirstOrder.Language.Term.realize`, and `FirstOrder.Language.Substructure.closure`. On top of those
+primitives it provides star-composition (`IdemAlg.star`, `IdemAlg.starFold`, `IdemAlg.starPow`),
+subalgebras and generated subalgebras (`IdemAlg.IsSubalg`, `IdemAlg.IsSubalg.subtypeAlg`,
+`IdemAlg.Subgen`), finite and indexed direct products (`IdemAlg.prod`, `IdemAlg.pi`, `IdemAlg.pow`),
+Taylor terms (`IdemAlg.IsTaylorTerm`, `IdemAlg.HasTaylorTerm`), and 2-element projection quotients
+of finite subpowers (`AlgProjQuotient`).
+
+## Implementation note: bundled `IdemAlg` vs. `FirstOrder.Language.Structure`
+
+`IdemAlg` stays bundled rather than taking `FirstOrder.Language.Structure` directly as a typeclass
+for three reasons: (1) distinct algebras frequently share the same carrier (for example, `semilat`
+and `proj` on `Bool` below); (2) finite products and powers `A.prod B`, `IdemAlg.pi F`, and
+`A.pow n` are formed without introducing typeclass diamonds on product or function types; and
+(3) Mathlib's `FirstOrder.Language.Structure` has no global `Prod` or `Pi` instances. Each
+`A : IdemAlg sig α` converts to a structure via the plain (non-instance) definition `A.toStructure`,
+so term evaluation (`IdemAlg.eval`) delegates directly to `FirstOrder.Language.Term.realize` (and
+its lemmas `realize_var`, `realize_func`, `realize_subst`, `realize_function_term`) and generated
+subalgebras (`IdemAlg.Subgen`) delegate directly to `FirstOrder.Language.Substructure.closure`.
 
 The basic universal-algebraic constructions follow Chapter II of
 [Burris and Sankappanavar][BurrisSankappanavar1981] and Section 1.2 of
@@ -29,15 +45,18 @@ The basic universal-algebraic constructions follow Chapter II of
 
 ## Main definitions
 
-* `Cslib.Logic.Polymorphism.AlgSig`: algebraic signature of operation symbols with positive finite
-  arities (`arityPos`).
-* `Cslib.Logic.Polymorphism.IdemAlg`: idempotent algebra over `sig`, with products
-  `IdemAlg.prod`, `IdemAlg.pi`, and `IdemAlg.pow`.
-* `Cslib.Logic.Polymorphism.AlgTerm`: formal `k`-ary terms over `sig`, with evaluation
-  `AlgTerm.eval`, substitution `AlgTerm.subst`, basic operation terms `AlgTerm.basic`, and
-  star-composition `AlgTerm.star`.
+* `Cslib.Logic.Polymorphism.AlgSig`: positive-arity algebraic signature wrapping
+  `FirstOrder.Language.{w, 0}` with `isAlgebraic` and `noNullary`.
+* `Cslib.Logic.Polymorphism.IdemAlg`: bundled idempotent algebra over `sig`, with
+  `IdemAlg.toStructure`, term evaluation `IdemAlg.eval` (reusing
+  `FirstOrder.Language.Term.realize`), and products `IdemAlg.prod`, `IdemAlg.pi`, `IdemAlg.pow`.
+* `Cslib.Logic.Polymorphism.IdemAlg.star`, `Cslib.Logic.Polymorphism.IdemAlg.starFold`,
+  `Cslib.Logic.Polymorphism.IdemAlg.starPow`: star-composition, right-nested list star-fold, and
+  iterated star-power of `FirstOrder.Language.Term`s (with arities `starFoldArity`,
+  `starPowArity`).
 * `Cslib.Logic.Polymorphism.IdemAlg.IsSubalg`, `Cslib.Logic.Polymorphism.IdemAlg.Subgen`:
-  subuniverses, induced subtype algebras, and generated subalgebras.
+  subuniverses, induced subtype algebras, and generated subalgebras (via
+  `FirstOrder.Language.Substructure.closure`).
 * `Cslib.Logic.Polymorphism.IdemAlg.IsTaylorTerm`, `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm`:
   Taylor terms for idempotent algebras.
 * `Cslib.Logic.Polymorphism.AlgProjQuotient`: surjective 2-element projection quotient of a finite
@@ -45,11 +64,10 @@ The basic universal-algebraic constructions follow Chapter II of
 
 ## Main results
 
-* `Cslib.Logic.Polymorphism.AlgTerm.eval_star`: evaluation law for star-composition of terms.
+* `Cslib.Logic.Polymorphism.IdemAlg.eval_star`: evaluation law for star-composition of terms.
 * `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.of_prod_left`,
-  `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.of_prod_right`,
-  `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.of_subsingleton`: projection and subsingleton
-  preservation of Taylor terms.
+  `Cslib.Logic.Polymorphism.IdemAlg.HasTaylorTerm.of_prod_right`: projection preservation of Taylor
+  terms.
 
 ## References
 
@@ -65,31 +83,52 @@ public section
 
 namespace Cslib.Logic.Polymorphism
 
+open FirstOrder.Language
+
 universe u v w
 
 /-! ### Signatures and idempotent algebras -/
 
-/-- An algebraic signature consisting of operation symbols of positive finite arities
+/-- An algebraic signature of positive finite arities, wrapping Mathlib's
+`FirstOrder.Language.{w, 0}` with no relation symbols and no nullary symbols
 [Burris and Sankappanavar][BurrisSankappanavar1981], Chapter II. -/
 structure AlgSig : Type (w + 1) where
-  /-- Type of basic operation symbols. -/
-  Op : Type w
-  /-- Finite arity of each operation symbol. -/
-  arity : Op → ℕ
-  /-- Every operation symbol has positive arity. -/
-  arityPos : ∀ f : Op, 0 < arity f
+  /-- Underlying first-order language of operation symbols. -/
+  toLanguage : FirstOrder.Language.{w, 0}
+  /-- No relation symbols. -/
+  isAlgebraic : toLanguage.IsAlgebraic
+  /-- No nullary (constant) operation symbols. -/
+  noNullary : IsEmpty (toLanguage.Functions 0)
 
-/-- An idempotent algebra of signature `sig` on carrier `α`: every basic operation `f` satisfies
-`op f (a, …, a) = a` [Burris and Sankappanavar][BurrisSankappanavar1981],
+/-- A bundled idempotent algebra of signature `sig` on carrier `α`: every basic operation `f`
+satisfies `op f (a, …, a) = a` [Burris and Sankappanavar][BurrisSankappanavar1981],
 [Barto and Kozik][BartoKozik2012]. -/
 @[ext]
 structure IdemAlg (sig : AlgSig.{w}) (α : Type u) where
-  /-- Interpretation of each operation symbol `f : sig.Op`. -/
-  op : (f : sig.Op) → (Fin (sig.arity f) → α) → α
+  /-- Interpretation of each `n`-ary operation symbol `f : sig.toLanguage.Functions n`. -/
+  op : ∀ {n : ℕ}, sig.toLanguage.Functions n → (Fin n → α) → α
   /-- Idempotency: `op f (a, …, a) = a`. -/
-  op_idem : ∀ (f : sig.Op) (a : α), op f (fun _ => a) = a
+  op_idem : ∀ {n : ℕ} (f : sig.toLanguage.Functions n) (a : α), op f (fun _ => a) = a
 
 namespace IdemAlg
+
+/-- View a bundled `IdemAlg` as a `FirstOrder.Language.Structure` on `α` (not registered as a
+global instance, so multiple algebras on the same carrier coexist without typeclass diamonds). -/
+@[expose, instance_reducible] def toStructure {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α) :
+    sig.toLanguage.Structure α where
+  funMap := A.op
+  RelMap {n} r _ := (sig.isAlgebraic n).elim r
+
+@[simp]
+theorem funMap_toStructure {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α)
+    {n : ℕ} (f : sig.toLanguage.Functions n) (x : Fin n → α) :
+    @Structure.funMap sig.toLanguage α A.toStructure n f x = A.op f x := rfl
+
+/-- Evaluate a formal `sig.toLanguage.Term` in `A` via `FirstOrder.Language.Term.realize` at
+`A.toStructure`. -/
+abbrev eval {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α) {ι : Type*}
+    (t : sig.toLanguage.Term ι) (x : ι → α) : α :=
+  @Term.realize sig.toLanguage α A.toStructure ι x t
 
 /-- Direct product of two idempotent algebras over a common signature. -/
 @[expose] def prod {sig : AlgSig.{w}} {α : Type u} {β : Type v}
@@ -99,7 +138,8 @@ namespace IdemAlg
 
 @[simp]
 theorem prod_op {sig : AlgSig.{w}} {α : Type u} {β : Type v}
-    (A : IdemAlg sig α) (B : IdemAlg sig β) (f : sig.Op) (x : Fin (sig.arity f) → α × β) :
+    (A : IdemAlg sig α) (B : IdemAlg sig β) {n : ℕ} (f : sig.toLanguage.Functions n)
+    (x : Fin n → α × β) :
     (A.prod B).op f x = (A.op f (Prod.fst ∘ x), B.op f (Prod.snd ∘ x)) := rfl
 
 /-- Indexed direct product of a family of idempotent algebras over a common signature. -/
@@ -110,7 +150,8 @@ theorem prod_op {sig : AlgSig.{w}} {α : Type u} {β : Type v}
 
 @[simp]
 theorem pi_op {sig : AlgSig.{w}} {ι : Type u} {β : ι → Type v}
-    (F : ∀ i, IdemAlg sig (β i)) (f : sig.Op) (x : Fin (sig.arity f) → ∀ i, β i) (i : ι) :
+    (F : ∀ i, IdemAlg sig (β i)) {n : ℕ} (f : sig.toLanguage.Functions n)
+    (x : Fin n → ∀ i, β i) (i : ι) :
     (IdemAlg.pi F).op f x i = (F i).op f (fun j => x j i) := rfl
 
 /-- `n`-th direct power `A^n` on `Fin n → α`. -/
@@ -118,194 +159,182 @@ abbrev pow {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α) (n : ℕ) :
     IdemAlg sig (Fin n → α) :=
   IdemAlg.pi (fun _ : Fin n => A)
 
-end IdemAlg
+/-! ### Term evaluation and star-composition combinators -/
 
-/-! ### Formal terms, substitution, and star-composition -/
-
-/-- Formal `k`-ary terms over signature `sig`, built from coordinate variables `Fin k` and
-operation symbols `sig.Op` [Burris and Sankappanavar][BurrisSankappanavar1981]. -/
-inductive AlgTerm (sig : AlgSig.{w}) (k : ℕ) : Type w
-  | var (i : Fin k) : AlgTerm sig k
-  | op (f : sig.Op) (args : Fin (sig.arity f) → AlgTerm sig k) : AlgTerm sig k
-
-namespace AlgTerm
-
-/-- Evaluate a `k`-ary formal term in an idempotent algebra `A`. -/
-@[expose] def eval {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α) {k : ℕ} :
-    AlgTerm sig k → (Fin k → α) → α
-  | .var i, x => x i
-  | .op f args, x => A.op f (fun j => (args j).eval A x)
-
+/-- Every formal term is idempotent in every `IdemAlg`. -/
 @[simp]
-theorem eval_var {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α) {k : ℕ}
-    (i : Fin k) (x : Fin k → α) :
-    (AlgTerm.var (sig := sig) i).eval A x = x i := rfl
-
-@[simp]
-theorem eval_op {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α) {k : ℕ}
-    (f : sig.Op) (args : Fin (sig.arity f) → AlgTerm sig k) (x : Fin k → α) :
-    (AlgTerm.op f args).eval A x = A.op f (fun j => (args j).eval A x) := rfl
-
-/-- Every `AlgTerm` is idempotent in every `IdemAlg`. -/
-@[simp]
-theorem eval_const {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α) {k : ℕ}
-    (t : AlgTerm sig k) (a : α) :
-    t.eval A (fun _ => a) = a := by
+theorem eval_const {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α) {ι : Type*}
+    (t : sig.toLanguage.Term ι) (a : α) :
+    A.eval t (fun _ => a) = a := by
   induction t with
   | var _ => rfl
-  | op f _ ih => simp only [eval_op, ih, A.op_idem]
+  | func f _ ih => simp only [Term.realize_func, funMap_toStructure, ih, A.op_idem]
 
-/-- Substitute `m`-ary terms into the `k` variables of a `k`-ary term. -/
-@[expose] def subst {sig : AlgSig.{w}} {k m : ℕ} :
-    AlgTerm sig k → (Fin k → AlgTerm sig m) → AlgTerm sig m
-  | .var i, s => s i
-  | .op f args, s => .op f (fun j => (args j).subst s)
-
-theorem eval_subst {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α) {k m : ℕ}
-    (t : AlgTerm sig k) (s : Fin k → AlgTerm sig m) (x : Fin m → α) :
-    (t.subst s).eval A x = t.eval A (fun i => (s i).eval A x) := by
+theorem eval_prod {sig : AlgSig.{w}} {α : Type u} {β : Type v}
+    (A : IdemAlg sig α) (B : IdemAlg sig β) {ι : Type*} (t : sig.toLanguage.Term ι)
+    (x : ι → α × β) :
+    (A.prod B).eval t x = (A.eval t (Prod.fst ∘ x), B.eval t (Prod.snd ∘ x)) := by
   induction t with
   | var _ => rfl
-  | op _ _ ih =>
-    simp only [subst, eval_op]
+  | func f _ ih =>
+    simp only [Term.realize_func, funMap_toStructure, prod_op]
+    exact Prod.ext
+      (congrArg (A.op f) (funext fun j => congrArg Prod.fst (ih j)))
+      (congrArg (B.op f) (funext fun j => congrArg Prod.snd (ih j)))
+
+theorem eval_pi {sig : AlgSig.{w}} {ι : Type u} {β : ι → Type v}
+    (F : ∀ i, IdemAlg sig (β i)) {κ : Type*} (t : sig.toLanguage.Term κ)
+    (x : κ → ∀ i, β i) (i : ι) :
+    (IdemAlg.pi F).eval t x i = (F i).eval t (fun j => x j i) := by
+  induction t with
+  | var _ => rfl
+  | func _ _ ih =>
+    simp only [Term.realize_func, funMap_toStructure, pi_op]
     congr 1; funext j; exact ih j
-
-/-- Formal term representing a single basic operation symbol `f : sig.Op`. -/
-@[expose] def basic {sig : AlgSig.{w}} (f : sig.Op) : AlgTerm sig (sig.arity f) :=
-  .op f .var
-
-@[simp]
-theorem eval_basic {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α)
-    (f : sig.Op) (x : Fin (sig.arity f) → α) :
-    (basic f).eval A x = A.op f x := rfl
 
 /-- Star-composition `s * t` of an `m`-ary term `s` and an `n`-ary term `t`, yielding an
 `(m * n)`-ary term `(s * t)(x_{a,b}) = s(t(x_{0,·}), …, t(x_{m-1,·}))` indexed via
 `finProdFinEquiv` [Barto and Kozik][BartoKozik2012], Section 1.2 (p. 4) and Section 2.2
 Proposition 2.4. -/
 @[expose] def star {sig : AlgSig.{w}} {m n : ℕ}
-    (s : AlgTerm sig m) (t : AlgTerm sig n) : AlgTerm sig (m * n) :=
+    (s : sig.toLanguage.Term (Fin m)) (t : sig.toLanguage.Term (Fin n)) :
+    sig.toLanguage.Term (Fin (m * n)) :=
   s.subst fun a => t.subst fun b => .var (finProdFinEquiv (a, b))
 
-/-- Evaluating the star-composition `s.star t` in `A` applies `s` to the evaluations of `t` on
+/-- Evaluating the star-composition `star s t` in `A` applies `s` to the evaluations of `t` on
 each `n`-tuple `fun b => x (finProdFinEquiv (a, b))` for `a : Fin m`. -/
 theorem eval_star {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α) {m n : ℕ}
-    (s : AlgTerm sig m) (t : AlgTerm sig n) (x : Fin (m * n) → α) :
-    (s.star t).eval A x =
-      s.eval A (fun a => t.eval A (fun b => x (finProdFinEquiv (a, b)))) := by
-  simp only [star, eval_subst, eval_var]
+    (s : sig.toLanguage.Term (Fin m)) (t : sig.toLanguage.Term (Fin n)) (x : Fin (m * n) → α) :
+    A.eval (star s t) x =
+      A.eval s (fun a => A.eval t (fun b => x (finProdFinEquiv (a, b)))) := by
+  simp only [star, Term.realize_subst, Term.realize_var]
 
-theorem eval_prod {sig : AlgSig.{w}} {α : Type u} {β : Type v}
-    (A : IdemAlg sig α) (B : IdemAlg sig β) {k : ℕ} (t : AlgTerm sig k) (x : Fin k → α × β) :
-    t.eval (A.prod B) x = (t.eval A (Prod.fst ∘ x), t.eval B (Prod.snd ∘ x)) := by
-  induction t with
-  | var _ => rfl
-  | op f _ ih =>
-    simp only [eval_op, IdemAlg.prod_op]
-    exact Prod.ext
-      (congrArg (A.op f) (funext fun j => congrArg Prod.fst (ih j)))
-      (congrArg (B.op f) (funext fun j => congrArg Prod.snd (ih j)))
+/-- Arity of the right-nested star-fold of a list of `k`-ary terms. -/
+@[expose] def starFoldArity {sig : AlgSig.{w}} {k : ℕ} :
+    List (sig.toLanguage.Term (Fin k)) → ℕ
+  | [] => 1
+  | _ :: ps => k * starFoldArity ps
 
-theorem eval_pi {sig : AlgSig.{w}} {ι : Type u} {β : ι → Type v}
-    (F : ∀ i, IdemAlg sig (β i)) {k : ℕ} (t : AlgTerm sig k) (x : Fin k → ∀ i, β i) (i : ι) :
-    t.eval (IdemAlg.pi F) x i = t.eval (F i) (fun j => x j i) := by
-  induction t with
-  | var _ => rfl
-  | op _ _ ih =>
-    simp only [eval_op, IdemAlg.pi_op]
-    congr 1; funext j; exact ih j
+/-- Right-nested star-composition of a list of `k`-ary terms. -/
+@[expose] def starFold {sig : AlgSig.{w}} {k : ℕ} :
+    (l : List (sig.toLanguage.Term (Fin k))) → sig.toLanguage.Term (Fin (starFoldArity l))
+  | [] => .var ⟨0, Nat.zero_lt_one⟩
+  | p :: ps => star p (starFold ps)
 
-end AlgTerm
+/-- Evaluation law for a `cons` node of `starFold`. -/
+theorem eval_starFold_cons {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α) {k : ℕ}
+    (p : sig.toLanguage.Term (Fin k)) (ps : List (sig.toLanguage.Term (Fin k)))
+    (x : Fin (starFoldArity (p :: ps)) → α) :
+    A.eval (starFold (p :: ps)) x =
+      A.eval p (fun a => A.eval (starFold ps) (fun b => x (finProdFinEquiv (a, b)))) :=
+  eval_star A p (starFold ps) x
+
+/-- Arity of the `n`-fold star-power of a `k`-ary term. -/
+@[expose] def starPowArity (k : ℕ) : ℕ → ℕ
+  | 0 => 1
+  | n + 1 => k * starPowArity k n
+
+/-- `n`-fold star-power of a `k`-ary term `t`. -/
+@[expose] def starPow {sig : AlgSig.{w}} {k : ℕ} (t : sig.toLanguage.Term (Fin k)) :
+    (n : ℕ) → sig.toLanguage.Term (Fin (starPowArity k n))
+  | 0 => .var ⟨0, Nat.zero_lt_one⟩
+  | n + 1 => star t (starPow t n)
+
+/-- Evaluation law for a successor `starPow`. -/
+theorem eval_starPow_succ {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α) {k : ℕ}
+    (t : sig.toLanguage.Term (Fin k)) (n : ℕ) (x : Fin (starPowArity k (n + 1)) → α) :
+    A.eval (starPow t (n + 1)) x =
+      A.eval t (fun a => A.eval (starPow t n) (fun b => x (finProdFinEquiv (a, b)))) :=
+  eval_star A t (starPow t n) x
 
 /-! ### Subalgebras and generated subalgebras -/
-
-namespace IdemAlg
 
 /-- A subset `S ⊆ α` is a subalgebra (subuniverse) of `A` if it is closed under every basic
 operation `A.op f` [Burris and Sankappanavar][BurrisSankappanavar1981],
 [Barto and Kozik][BartoKozik2012]. -/
 @[expose] def IsSubalg {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α) (S : Set α) : Prop :=
-  ∀ (f : sig.Op) (x : Fin (sig.arity f) → α), (∀ i, x i ∈ S) → A.op f x ∈ S
+  ∀ (n : ℕ) (f : sig.toLanguage.Functions n) (x : Fin n → α), (∀ i, x i ∈ S) → A.op f x ∈ S
 
 theorem IsSubalg.op_mem {sig : AlgSig.{w}} {α : Type u} {A : IdemAlg sig α} {S : Set α}
-    (hS : A.IsSubalg S) (f : sig.Op) (x : Fin (sig.arity f) → α) (hx : ∀ i, x i ∈ S) :
-    A.op f x ∈ S :=
-  hS f x hx
+    (hS : A.IsSubalg S) {n : ℕ} (f : sig.toLanguage.Functions n) (x : Fin n → α)
+    (hx : ∀ i, x i ∈ S) : A.op f x ∈ S :=
+  hS n f x hx
 
 theorem IsSubalg.eval_mem {sig : AlgSig.{w}} {α : Type u} {A : IdemAlg sig α} {S : Set α}
-    (hS : A.IsSubalg S) {k : ℕ} (t : AlgTerm sig k) {x : Fin k → α} (hx : ∀ i, x i ∈ S) :
-    t.eval A x ∈ S := by
-  induction t with
-  | var i => exact hx i
-  | op f _ ih => exact hS f _ (fun j => ih j)
+    (hS : A.IsSubalg S) {ι : Type*} (t : sig.toLanguage.Term ι) {x : ι → α}
+    (hx : ∀ i, x i ∈ S) : A.eval t x ∈ S :=
+  let : sig.toLanguage.Structure α := A.toStructure
+  Term.realize_mem (S := ⟨S, fun {n} => hS n⟩) t x hx
 
 theorem isSubalg_univ {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α) :
     A.IsSubalg Set.univ :=
-  fun _ _ _ => trivial
+  fun _ _ _ _ => trivial
 
 /-- By idempotency, every singleton `{a}` is a subalgebra of `A`. -/
 theorem isSubalg_singleton {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α) (a : α) :
     A.IsSubalg {a} := by
-  intro f x hx
+  intro _ f x hx
   have h : x = fun _ => a := funext hx
   rw [h, A.op_idem]
   rfl
 
 theorem IsSubalg.inter {sig : AlgSig.{w}} {α : Type u} {A : IdemAlg sig α} {S T : Set α}
     (hS : A.IsSubalg S) (hT : A.IsSubalg T) : A.IsSubalg (S ∩ T) :=
-  fun f x hx => ⟨hS f x (fun i => (hx i).1), hT f x (fun i => (hx i).2)⟩
+  fun n f x hx => ⟨hS n f x (fun i => (hx i).1), hT n f x (fun i => (hx i).2)⟩
+
+theorem isSubalg_iInter {sig : AlgSig.{w}} {α : Type u} {ι : Sort*} {A : IdemAlg sig α}
+    {S : ι → Set α} (hS : ∀ i, A.IsSubalg (S i)) : A.IsSubalg (⋂ i, S i) :=
+  fun n f x hx => Set.mem_iInter.mpr fun i => hS i n f x fun j => Set.mem_iInter.mp (hx j) i
+
+theorem IsSubalg.prod {sig : AlgSig.{w}} {α : Type u} {β : Type v}
+    {A : IdemAlg sig α} {B : IdemAlg sig β} {S : Set α} {T : Set β}
+    (hS : A.IsSubalg S) (hT : B.IsSubalg T) : (A.prod B).IsSubalg (S ×ˢ T) :=
+  fun n f _ hx => ⟨hS n f _ (fun i => (hx i).1), hT n f _ (fun i => (hx i).2)⟩
 
 /-- Restricting an `IdemAlg` to the subtype of a subalgebra `S`. -/
 @[expose] def IsSubalg.subtypeAlg {sig : AlgSig.{w}} {α : Type u} {A : IdemAlg sig α}
     {S : Set α} (hS : A.IsSubalg S) : IdemAlg sig S where
-  op f x := ⟨A.op f (Subtype.val ∘ x), hS f (Subtype.val ∘ x) (fun i => (x i).property)⟩
+  op f x := ⟨A.op f (Subtype.val ∘ x), hS _ f (Subtype.val ∘ x) (fun i => (x i).property)⟩
   op_idem f a := Subtype.ext (A.op_idem f a.val)
 
 @[simp]
 theorem IsSubalg.subtypeAlg_op_val {sig : AlgSig.{w}} {α : Type u} {A : IdemAlg sig α}
-    {S : Set α} (hS : A.IsSubalg S) (f : sig.Op) (x : Fin (sig.arity f) → S) :
+    {S : Set α} (hS : A.IsSubalg S) {n : ℕ} (f : sig.toLanguage.Functions n) (x : Fin n → S) :
     (hS.subtypeAlg.op f x).val = A.op f (Subtype.val ∘ x) := rfl
 
 theorem IsSubalg.subtypeAlg_eval_val {sig : AlgSig.{w}} {α : Type u} {A : IdemAlg sig α}
-    {S : Set α} (hS : A.IsSubalg S) {k : ℕ} (t : AlgTerm sig k) (x : Fin k → S) :
-    (t.eval hS.subtypeAlg x).val = t.eval A (Subtype.val ∘ x) := by
+    {S : Set α} (hS : A.IsSubalg S) {ι : Type*} (t : sig.toLanguage.Term ι) (x : ι → S) :
+    (hS.subtypeAlg.eval t x).val = A.eval t (Subtype.val ∘ x) := by
   induction t with
   | var _ => rfl
-  | op f _ ih =>
-    simp only [AlgTerm.eval_op, IsSubalg.subtypeAlg_op_val]
+  | func f _ ih =>
+    simp only [Term.realize_func, funMap_toStructure, IsSubalg.subtypeAlg_op_val]
     congr 1; funext j; exact ih j
 
-/-- Subalgebra of `A` generated by a subset `G ⊆ α`. -/
-inductive Subgen {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α) (G : Set α) : α → Prop
-  | mem {x : α} (hx : x ∈ G) : Subgen A G x
-  | op (f : sig.Op) {x : Fin (sig.arity f) → α} (hx : ∀ i, Subgen A G (x i)) :
-      Subgen A G (A.op f x)
+/-- Subalgebra of `A` generated by a subset `G ⊆ α`, delegating to
+`FirstOrder.Language.Substructure.closure` on `A.toStructure`. -/
+abbrev Subgen {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α) (G : Set α) : Set α :=
+  (@Substructure.closure sig.toLanguage α A.toStructure G : Set α)
 
-theorem Subgen.eval {sig : AlgSig.{w}} {α : Type u} {A : IdemAlg sig α} {G : Set α}
-    {k : ℕ} (t : AlgTerm sig k) {x : Fin k → α} (hx : ∀ i, A.Subgen G (x i)) :
-    A.Subgen G (t.eval A x) := by
-  induction t with
-  | var i => exact hx i
-  | op f _ ih => exact Subgen.op f (fun j => ih j)
+/-- Every generator belongs to `A.Subgen G`. -/
+theorem mem_subgen {sig : AlgSig.{w}} {α : Type u} {A : IdemAlg sig α} {G : Set α}
+    {x : α} (hx : x ∈ G) : x ∈ A.Subgen G :=
+  let : sig.toLanguage.Structure α := A.toStructure
+  Substructure.subset_closure hx
 
-/-- `{x | A.Subgen G x}` is a subalgebra of `A`. -/
+/-- `A.Subgen G` is a subalgebra of `A`. -/
 theorem isSubalg_subgen {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α) (G : Set α) :
-    A.IsSubalg {x | A.Subgen G x} :=
-  fun f _ hx => Subgen.op f hx
+    A.IsSubalg (A.Subgen G) :=
+  let : sig.toLanguage.Structure α := A.toStructure
+  fun _ f x hx => (Substructure.closure sig.toLanguage G).fun_mem f x hx
 
-/-- `{x | A.Subgen G x}` is the least subalgebra of `A` containing `G`. -/
+/-- `A.Subgen G` is the least subalgebra of `A` containing `G`. -/
 theorem subgen_subset {sig : AlgSig.{w}} {α : Type u} {A : IdemAlg sig α} {G S : Set α}
-    (hS : A.IsSubalg S) (hGS : G ⊆ S) : {x | A.Subgen G x} ⊆ S := by
-  intro x hx
-  induction hx with
-  | mem h => exact hGS h
-  | op f _ ih => exact hS.op_mem f _ ih
-
-end IdemAlg
+    (hS : A.IsSubalg S) (hGS : G ⊆ S) : A.Subgen G ⊆ S :=
+  let : sig.toLanguage.Structure α := A.toStructure
+  (Substructure.closure_le (S := ⟨S, fun {n} => hS n⟩)).mpr hGS
 
 /-! ### Taylor terms and 2-element projection quotients -/
-
-namespace IdemAlg
 
 /-- A `k`-ary formal term `t` is a Taylor term for `A` if for every coordinate `i : Fin k`, `A`
 satisfies a two-variable identity `t(u ↦ x, y) = t(v ↦ x, y)` whose masks `u, v : Fin k → Bool`
@@ -313,15 +342,15 @@ disagree at coordinate `i` [Barto and Kozik][BartoKozik2012], Section 1.3 (p. 5)
 [Barto, Krokhin, and Willard][BartoKrokhinWillard2017], Section 4.4 Definition 39 (p. 17).
 Idempotency holds automatically because `A` is an `IdemAlg`. -/
 @[expose] def IsTaylorTerm {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α) {k : ℕ}
-    (t : AlgTerm sig k) : Prop :=
+    (t : sig.toLanguage.Term (Fin k)) : Prop :=
   ∀ i : Fin k, ∃ u v : Fin k → Bool, u i ≠ v i ∧
     ∀ x y : α,
-      t.eval A (fun j => if u j then x else y) = t.eval A (fun j => if v j then x else y)
+      A.eval t (fun j => if u j then x else y) = A.eval t (fun j => if v j then x else y)
 
-/-- `A` admits a Taylor term if some formal term `t : AlgTerm sig k` satisfies
+/-- `A` admits a Taylor term if some formal term `t : sig.toLanguage.Term (Fin k)` satisfies
 `A.IsTaylorTerm t`. -/
 @[expose] def HasTaylorTerm {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α) : Prop :=
-  ∃ (k : ℕ) (t : AlgTerm sig k), A.IsTaylorTerm t
+  ∃ (k : ℕ) (t : sig.toLanguage.Term (Fin k)), A.IsTaylorTerm t
 
 /-- Every idempotent algebra on a subsingleton carrier (including the empty carrier) trivially
 admits the unary variable term as a Taylor term. -/
@@ -340,7 +369,7 @@ theorem HasTaylorTerm.of_prod_left {sig : AlgSig.{w}} {α : Type u} {β : Type v
   obtain ⟨u, v, huv, heq⟩ := hT i
   refine ⟨u, v, huv, fun x y => ?_⟩
   have h := congrArg Prod.fst (heq (x, b₀) (y, b₀))
-  simpa only [AlgTerm.eval_prod, Function.comp_def, apply_ite Prod.fst] using h
+  simpa only [eval_prod, Function.comp_def, apply_ite Prod.fst] using h
 
 /-- Projecting a Taylor term of `A.prod B` to `B` when `α` is nonempty. -/
 theorem HasTaylorTerm.of_prod_right {sig : AlgSig.{w}} {α : Type u} {β : Type v} [Nonempty α]
@@ -352,13 +381,13 @@ theorem HasTaylorTerm.of_prod_right {sig : AlgSig.{w}} {α : Type u} {β : Type 
   obtain ⟨u, v, huv, heq⟩ := hT i
   refine ⟨u, v, huv, fun x y => ?_⟩
   have h := congrArg Prod.snd (heq (a₀, x) (a₀, y))
-  simpa only [AlgTerm.eval_prod, Function.comp_def, apply_ite Prod.snd] using h
+  simpa only [eval_prod, Function.comp_def, apply_ite Prod.snd] using h
 
 end IdemAlg
 
 /-- A surjective 2-element projection quotient of a finite subpower of `A`: a subuniverse
 `dom ⊆ (Fin dim → α)` of `A.pow dim` equipped with a surjection `coord : dom → Bool` on which
-every basic operation `f : sig.Op` acts as a coordinate projection
+every basic operation `f : sig.toLanguage.Functions n` acts as a coordinate projection
 [Barto and Kozik][BartoKozik2012], Section 1.3 Theorem 1.2 (p. 5); [Bodirsky][Bodirsky2026],
 Section 42.3 Corollary 42.16. -/
 structure AlgProjQuotient {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α) where
@@ -373,9 +402,9 @@ structure AlgProjQuotient {sig : AlgSig.{w}} {α : Type u} (A : IdemAlg sig α) 
   /-- Surjectivity of `coord` onto `Bool`. -/
   surj : Function.Surjective coord
   /-- Every basic operation acts on `dom` via `coord` as a coordinate projection. -/
-  proj : ∀ (f : sig.Op), ∃ idx : Fin (sig.arity f), ∀ xs : Fin (sig.arity f) → dom,
+  proj : ∀ {n : ℕ} (f : sig.toLanguage.Functions n), ∃ idx : Fin n, ∀ xs : Fin n → dom,
     coord ⟨(A.pow dim).op f (Subtype.val ∘ xs),
-      isSubalg f (Subtype.val ∘ xs) (fun i => (xs i).property)⟩ = coord (xs idx)
+      isSubalg n f (Subtype.val ∘ xs) (fun i => (xs i).property)⟩ = coord (xs idx)
 
 namespace AlgProjQuotient
 
@@ -402,7 +431,7 @@ end AlgProjQuotient
 /-- Boundary witness: on a subsingleton carrier over an empty signature, a Taylor term exists
 and no 2-element projection quotient exists. -/
 private example :
-    let emptySig : AlgSig := ⟨PEmpty, PEmpty.elim, fun f => f.elim⟩
+    let emptySig : AlgSig.{0} := ⟨FirstOrder.Language.empty, inferInstance, inferInstance⟩
     let A : IdemAlg emptySig Unit := ⟨fun f => f.elim, fun f => f.elim⟩
     A.HasTaylorTerm ∧ IsEmpty (AlgProjQuotient A) := by
   refine ⟨IdemAlg.HasTaylorTerm.of_subsingleton _, ⟨fun Q => ?_⟩⟩
@@ -414,7 +443,7 @@ private example :
 /-- Boundary witness: on a 2-element carrier over an empty signature, a concrete 1-dimensional
 `AlgProjQuotient` exists. -/
 private example :
-    let emptySig : AlgSig := ⟨PEmpty, PEmpty.elim, fun f => f.elim⟩
+    let emptySig : AlgSig.{0} := ⟨FirstOrder.Language.empty, inferInstance, inferInstance⟩
     let A : IdemAlg emptySig Bool := ⟨fun f => f.elim, fun f => f.elim⟩
     Nonempty (AlgProjQuotient A) :=
   ⟨{ dim := 1
@@ -428,18 +457,26 @@ private example :
 term (`x && y = y && x`), while the 2-element first-projection algebra admits an
 `AlgProjQuotient`. -/
 private example :
-    let binSig : AlgSig := ⟨Unit, fun _ => 2, fun _ => Nat.zero_lt_two⟩
+    let binSig : AlgSig.{0} :=
+      ⟨⟨fun n => match n with | 2 => Unit | _ => PEmpty, fun _ => Empty⟩,
+        fun _ => ⟨fun r => r.elim⟩, ⟨fun f => f.elim⟩⟩
     let semilat : IdemAlg binSig Bool :=
-      ⟨fun _ x => x ⟨0, Nat.zero_lt_two⟩ && x ⟨1, Nat.one_lt_two⟩, fun _ a => Bool.and_self a⟩
-    let proj : IdemAlg binSig Bool := ⟨fun _ x => x ⟨0, Nat.zero_lt_two⟩, fun _ _ => rfl⟩
+      ⟨fun {n} f x => match n, f with
+          | 2, () => x ⟨0, Nat.zero_lt_two⟩ && x ⟨1, Nat.one_lt_two⟩,
+        fun {n} f a => match n, f with | 2, () => Bool.and_self a⟩
+    let proj : IdemAlg binSig Bool :=
+      ⟨fun {n} f x => match n, f with | 2, () => x ⟨0, Nat.zero_lt_two⟩,
+        fun {n} f _ => match n, f with | 2, () => rfl⟩
     semilat.HasTaylorTerm ∧ Nonempty (AlgProjQuotient proj) := by
-  refine ⟨⟨2, AlgTerm.basic (), fun i => ?_⟩,
+  intro binSig semilat proj
+  let f₂ : binSig.toLanguage.Functions 2 := ()
+  refine ⟨⟨2, f₂.term, fun i => ?_⟩,
     ⟨{ dim := 1
        dom := Set.univ
        isSubalg := IdemAlg.isSubalg_univ _
        coord := fun x => x.val ⟨0, by decide⟩
        surj := fun b => ⟨⟨fun _ => b, Set.mem_univ _⟩, rfl⟩
-       proj := fun _ => ⟨⟨0, Nat.zero_lt_two⟩, fun _ => rfl⟩ }⟩⟩
+       proj := fun {n} f => match n, f with | 2, () => ⟨⟨0, Nat.zero_lt_two⟩, fun _ => rfl⟩ }⟩⟩
   match i with
   | 0 =>
     exact ⟨![true, false], ![false, true], by decide, fun x y => by cases x <;> cases y <;> rfl⟩
