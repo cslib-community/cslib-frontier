@@ -140,7 +140,7 @@ theorem HoldsUpWithin.floor_lt {L : SupplyLoad} {U : List SignalRange} {jumps : 
     ⟨Nat.floor_le ht, by exact_mod_cast (Nat.lt_floor_add_one t).le⟩
 
 /-- Inputs without ranges are zero. -/
-theorem eq_zero_of_inputsWithin {v : Fin c.inputs → ℝ} (hv : c.InputsWithin [] v) : v = 0 :=
+private theorem eq_zero_of_inputsWithin {v : Fin c.inputs → ℝ} (hv : c.InputsWithin [] v) : v = 0 :=
   funext fun j => by
     have := hv j
     simp only [List.getD_nil, SignalRange.toSet, default, Rat.cast_zero, Icc_self,
