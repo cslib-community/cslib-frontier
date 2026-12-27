@@ -13,7 +13,6 @@ import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment
 import CslibFrontier.Crypto.Protocols.UC.HybridFunctionality
 import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiSessionSim
 import CslibFrontier.Crypto.Protocols.UC.PPT.PairEmbedSim
-import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyPairEmbed
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Tactic.RealizePPT
 
@@ -44,8 +43,7 @@ This test suite exercises `UC.HybridFunctionality` on two concrete 2-party witne
    `CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment` via `IdealFunctionality.toHybrid`
    and `HybridFunctionality.toMachine` recovers `fcom.toProtocol` definitionally, and a full 2-party
    commit-and-open execution yields identical output distributions under both.
-3. **External checks for `AuthGMWWordOfHCom2OT`, `HetMultiSessionSim`, `PairEmbedSim`, and
-   `SteadyPairEmbed`:**
+3. **External checks for `AuthGMWWordOfHCom2OT`, `HetMultiSessionSim`, and `PairEmbedSim`:**
    exercises `n = 0, 1, 2, 3` (including `n = 3` corrupted majorities `{0, 1}` and `{1, 2}`),
    strict-PPT and `SteadyAdversaryAdmissible` certificates, concrete call-indexed admission and
    `q = 0` rejection, asymptotic emulation of `fAuthGMWWord` and `fAuthGMW`, numeric error bounds at
@@ -514,8 +512,7 @@ theorem eval_exec_fcom_toHybrid_commitAndOpen (b : Bool) (κ : ℕ) (z : List Bo
 end CslibFrontierTests.Crypto.UCHybridFunctionality
 
 /-!
-### External tests for `AuthGMWWordOfHCom2OT`, `HetMultiSessionSim`, `PairEmbedSim`, and
-`SteadyPairEmbed`
+### External tests for `AuthGMWWordOfHCom2OT`, `HetMultiSessionSim`, and `PairEmbedSim`
 -/
 
 namespace CslibFrontierTests.Crypto.AuthGMWWordOfHCom2OTTests
@@ -756,8 +753,8 @@ private example :=
 
 -- Error boundaries (`n = 0`, `n = 1` at `cap = 0`, and `n = 2` positivity at `cap = 0`),
 -- `hetMultiHybridSim` at `m = 0`, and `n = 3` embedding checks
--- (`SteadyAdversaryAdmissible.embedDummySim`, `embedDummySim_polyBounded`,
--- `restrictPairEnv_isQueryBounded`, and `isCostBounded_liftRoutedProgram`).
+-- (`SteadyAdversaryAdmissible.embedDummySim`, `embedDummySim_polyBounded`, and
+-- `restrictPairEnv_isQueryBounded`).
 private example {Q R : Type}
     (A₀ : ExecAdversary 0 (AuthGMWInput 0) AuthGMWOutput
       (AuthGMWOfHCom2OTCompNetQ 0) (AuthGMWOfHCom2OTCompNetR 0) Q R)
@@ -803,16 +800,7 @@ private example {Q R : Type}
       (∀ (ZE : Environment 3 (AuthGMWInput 3) AuthGMWOutput
           (AuthGMWOfHCom2OTRealQ 3) (AuthGMWOfHCom2OTRealR 3)) (qZ : ℕ),
           OracleComp.IsQueryBounded (ZE κ z) qZ →
-          OracleComp.IsQueryBounded (restrictPairEnv (0 : Fin 3) 2 (by decide) ZE κ z) qZ) ∧
-      (∀ {α : Type} (prog : ProbOracleComp (netSpec (RoutedNetQ 2 HComMulInput HComMulBackdoor)
-            (RoutedNetR HComMulOutput HComMulBackR)) α) (B : ℕ),
-          OracleComp.IsCostBounded
-            (WordInterface.net
-              ((WordPort.party (n := 2) hcomMulIn).sum hcomMulBackPort)).requestCost prog B →
-          OracleComp.IsCostBounded
-            (WordInterface.net
-              ((WordPort.party (n := 3) hcomMulIn).sum hcomMulBackPort)).requestCost
-            (liftRoutedProgram (0 : Fin 3) 2 (by decide) prog) (B * (2 * 3 + 1))) := by
+          OracleComp.IsQueryBounded (restrictPairEnv (0 : Fin 3) 2 (by decide) ZE κ z) qZ) := by
   have hpc0 : pairCount 0 = 0 := by decide
   have hpc1 : pairCount 1 = 0 := by decide
   have hpc2 : pairCount 2 = 1 := by decide
@@ -833,9 +821,7 @@ private example {Q R : Type}
     (steadyAdversaryAdmissible_dummy 2 hcomMulIdealNetPort).embedDummySim
       hcomMulIn 0 2 (by decide),
     embedDummySim_polyBounded (0 : Fin 3) 2 (by decide) (dummyAdversary_polyBounded 2 _ _),
-    fun _ _ hZE => restrictPairEnv_isQueryBounded (0 : Fin 3) 2 (by decide) hZE,
-    fun _ _ hprog =>
-      isCostBounded_liftRoutedProgram hcomMulIn hcomMulBackPort (0 : Fin 3) 2 (by decide) hprog⟩
+    fun _ _ hZE => restrictPairEnv_isQueryBounded (0 : Fin 3) 2 (by decide) hZE⟩
 
 /-- Trivially broken 3-party protocol that unconditionally answers every party activation with
 `some (.opened true)` without any committed or opened wire. -/
