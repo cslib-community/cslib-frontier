@@ -24,7 +24,11 @@ transducer has an equivalent one in standard form.
 
 The standard form is the existing `Cslib.Automata.RationalTransducer`, whose moves are
 quadruples in `(Σ ∪ {λ}) × Q × Q × (Δ ∪ {λ})`. This module adds the word-move model
-`Cslib.Automata.FiniteTransducer` and proves that the two models define the same transductions.
+`Cslib.Automata.FiniteTransducer`. Every finite transducer is equivalent to its standard form,
+over arbitrary alphabets, and over finite alphabets every standard-form transducer is a finite
+transducer, so there the two models define the same transductions. Over an infinite alphabet
+they differ: a one-state `RationalTransducer` with an `n/n` loop for every `n : ℕ` reads every
+letter, while a finite transducer reads only the letters of its finitely many moves.
 
 ## Main definitions
 
@@ -299,6 +303,27 @@ theorem finite_toStandard_moves : T.toStandard.moves.Finite := by
   rintro mv (⟨m, -, rfl⟩ | ⟨m, k, rfl⟩)
   · exact .inl ⟨m, rfl⟩
   · exact .inr ⟨⟨m, k⟩, rfl⟩
+
+/-- Boundary witness for the `λ/λ` branch of `toStandard`: two distinct states, one `λ/λ` move
+from the start to the only final state. The empty run does not accept here. -/
+private def epsilonMoveWitness : FiniteTransducer Unit Unit where
+  State := Bool
+  finiteState := inferInstance
+  start := false
+  accept := {true}
+  moves := {⟨[], false, true, []⟩}
+  finite_moves := Set.finite_singleton _
+
+private theorem epsilonMoveWitness_run : epsilonMoveWitness.Run false true [] [] := by
+  have hm : (⟨[], false, true, []⟩ : Move Bool Unit Unit) ∈ epsilonMoveWitness.moves := rfl
+  simpa using Run.step hm (Run.refl (T := epsilonMoveWitness) true)
+
+private example : epsilonMoveWitness.start ∉ epsilonMoveWitness.accept := by
+  change false ∉ ({true} : Set Bool)
+  simp
+
+private example : Transducer.Translates epsilonMoveWitness.toStandard ([] : List Unit) [] :=
+  (translates_toStandard_iff _).mpr ⟨true, rfl, epsilonMoveWitness_run⟩
 
 end Standard
 
