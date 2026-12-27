@@ -74,9 +74,11 @@ assumptions (no equivalence with interactive Turing machine UC [Canetti2020] is 
   `Cslib.Crypto.Protocols.UC.fHComWord_toProtocol_embedPair_swap`: exact party-swap symmetry
   between `fHComWord 0 cap` and `fHComWord 1 cap` for directional protocol swap consumers.
 * `Cslib.Crypto.Protocols.UC.fHComWord_stepPolyBounded`,
+  `Cslib.Crypto.Protocols.UC.hCom2HybridWrap_isPPTFamily`,
   `Cslib.Crypto.Protocols.UC.hCom2Hybrid_composeFamily_isPPT`,
   `Cslib.Crypto.Protocols.UC.hCom2WordProtocol_isPPT`: uniform strict-PPT certificates for
-  `fHComWord`, arbitrary `composeFamily hCom2Hybrid π` compositions, and `hCom2WordProtocol cap`.
+  `fHComWord`, the wrapped `hCom2Hybrid`, arbitrary `composeFamily hCom2Hybrid π` compositions,
+  and `hCom2WordProtocol cap`.
 * `Cslib.Crypto.Protocols.UC.hCom2Sim_isPPT`,
   `Cslib.Crypto.Protocols.UC.isPPT_compSim_hCom2Sim`: uniform strict-PPT certificates for the
   stateless simulator `hCom2Sim` and `compSim hCom2Sim A`.
@@ -333,6 +335,16 @@ private theorem hCom2HybridWrap_handle_ppt {NQ NR : Type} (subNet : WordPort NQ 
       (.inr ((hCom2CompNetPortOf subNet).queryDecoder.decode c.request.payload))).run ())
     rcases (hCom2CompNetPortOf subNet).queryDecoder.decode c.request.payload with ⟨⟨⟩⟩ | _
     rfl
+
+/-- The wrapped `hCom2Hybrid` machine is uniform strict PPT over any subroutine network port. -/
+theorem hCom2HybridWrap_isPPTFamily {NQ NR : Type} (subNet : WordPort NQ NR) :
+    Machine.IsPPTFamily
+      (fun κ C => multiHybridWrap (NQ := RoutedNetQ 2 HComInput NQ)
+        (NR := RoutedNetR HComOutput NR) (hCom2Hybrid κ C))
+      (SSP.depSessionInterface fun _ : Fin 2 =>
+        WordInterface.protocol hcomPartyPort (WordPort.sum hcomPartyPort subNet))
+      (WordInterface.protocol hcomPartyPort (hCom2CompNetPortOf subNet)) :=
+  ⟨statelessCert (hCom2HybridWrap_handle_ppt subNet)⟩
 
 private theorem hCom2HybridWrap_sends {NQ NR : Type} (subNet : WordPort NQ NR) :
     ∃ budget : PPTParam 2 → List Bool → ℕ,

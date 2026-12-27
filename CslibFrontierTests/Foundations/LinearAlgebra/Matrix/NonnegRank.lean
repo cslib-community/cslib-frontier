@@ -61,6 +61,15 @@ theorem nonnegRank_cyc : cyc.nonnegRank = 3 := by
 /-- `rank ≤ rank₊` gives the upper bound `3` on the rank. -/
 example : (cyc.rank : ℕ∞) ≤ 3 := nonnegRank_cyc ▸ rank_le_nonnegRank
 
+/-- Infinite-column regression: `rank_le_nonnegRank` holds without `[Finite n]`. -/
+example :
+    ((Matrix.of fun (b : Bool) (n : ℕ) => if b ∧ n = 0 then (1 : ℚ) else 0).rank : ℕ∞) ≤ 1 := by
+  refine rank_le_nonnegRank.trans (HasNonnegFactorization.nonnegRank_le (ρ := Fin 1) ?_)
+  refine ⟨Matrix.of (fun b _ => if b then 1 else 0), Matrix.of (fun _ n => if n = 0 then 1 else 0),
+    fun b _ => by cases b <;> norm_num, fun _ n => by dsimp; split_ifs <;> norm_num, ?_⟩
+  ext b n
+  cases b <;> simp [Matrix.mul_apply]
+
 /-- The rank is `3` too: `cyc` has determinant `1`. -/
 example : cyc.rank = 3 := by
   rw [rank_of_isUnit cyc ((isUnit_iff_isUnit_det cyc).2 (isUnit_iff_ne_zero.2 (by
