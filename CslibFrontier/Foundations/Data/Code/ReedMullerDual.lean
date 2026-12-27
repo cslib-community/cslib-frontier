@@ -173,7 +173,7 @@ private theorem card_bounded_exponents_le_finrank (F : Type u) [Field F] [Fintyp
   have hword : LinearIndependent F (fun a => C.subtype (words a)) := hind.map' ev hker
   exact (hword.of_comp C.subtype).fintype_card_le_finrank
 
-private theorem card_bounded_exponents_add (F : Type u) [Field F] [Fintype F] (m d : ℕ)
+private theorem card_bounded_exponents_add (F : Type u) [Fintype F] (m d : ℕ)
     (hd : d < m * (Fintype.card F - 1)) :
     Fintype.card {a : Fin m → Fin (Fintype.card F) // ∑ i, (a i).val ≤ d} +
       Fintype.card {a : Fin m → Fin (Fintype.card F) //
