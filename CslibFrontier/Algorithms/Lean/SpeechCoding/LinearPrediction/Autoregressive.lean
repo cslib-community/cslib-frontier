@@ -90,11 +90,9 @@ theorem innovation_eq_sub_smul [NormedAddCommGroup E] [InnerProductSpace ℝ E]
     exact Submodule.smul_mem _ _ (mem_past ℝ (sub_one_lt n))
   · intro m hm
     obtain ⟨k, rfl⟩ : ∃ k : ℕ, n = m + k + 1 := ⟨(n - m - 1).toNat, by omega⟩
-    rw [inner_sub_right, real_inner_smul_right, h, h]
-    beta_reduce
-    rw [show (m - (m + k + 1)).natAbs = k + 1 by omega,
-      show (m - (m + k + 1 - 1)).natAbs = k by omega]
-    ring
+    have := h.inner_filter (m + k + 1) (k + 1) (1 - C a * X)
+    rwa [filter_pow_natAbs, filter_one_sub, show (m + k + 1 - (k + 1) : ℤ) = m by ring,
+      real_inner_comm] at this
 
 /-- The bound `|a| ≤ 1` follows from the autocorrelation. -/
 private example [SeminormedAddCommGroup E] [InnerProductSpace ℝ E]

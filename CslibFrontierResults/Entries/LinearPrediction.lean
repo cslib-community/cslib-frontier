@@ -177,8 +177,8 @@ register_result "covariance-method" where
   reviewNote := "Independent non-author agent fable-source-checker-176 (Claude Fable 5.2, \
     authoring fleet, not human review), in a context separate from the code review, checked all \
     registered statements, the definitions and the entry at commit f480758721 against the page \
-    images of Section 4.6 and Problem 4.11. No registered statement or scope has changed since \
-    then. Record: \
+    images of Section 4.6 and Problem 4.11. No registered statement has changed since then; the \
+    scope got a pointer to another entry. Record: \
     https://github.com/cslib-community/cslib-frontier/pull/23045#issuecomment-8106900711"
   scope := "A real signal and any finite set of times. The source leaves a finite interval of \
     times open in (4.6.3) to (4.6.6) and takes the times m to M for the covariance method, for \
@@ -526,10 +526,10 @@ register_result "modified-covariance-method" where
     authoring fleet, not human review), in a context separate from the code review, checked all \
     registered statements, the definitions and the entry at commit 89bfad809d (before a rebase) \
     against the description of the routine and Gersho and Gray, Section 4.6. Record: \
-    https://github.com/cslib-community/cslib-frontier/pull/23221#issuecomment-8117324645. The \
-    same agent then checked the corollary on the bound of the reflection coefficients, which no \
-    longer assumes optimal coefficients, and the changed scope sentence at commit 3723b1f452. \
-    Record: https://github.com/cslib-community/cslib-frontier/pull/23221#issuecomment-8119203443"
+    https://github.com/cslib-community/cslib-frontier/pull/23221#issuecomment-8117324645 The same \
+    agent then checked the corollary on the bound of the reflection coefficients, which no longer \
+    assumes optimal coefficients, and the changed scope sentence at commit 3723b1f452. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23221#issuecomment-8119203443"
   scope := "Real signals and sums over a finite set of times, for any optimal predictors of the \
     covariance method, also for singular matrices. The magnitudes of the reflection coefficients \
     come from the ratios of successive errors and the signs from the last coefficients of the \
