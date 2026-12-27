@@ -421,7 +421,7 @@ theorem HasAutocorrelation.poly_levinson_eq (h : HasAutocorrelation y r) {c : �
     have := hy'.norm_innovation_sq_le 0 k
     rwa [← h1, hf, UniformSpace.Completion.norm_coe, hcn] at this
   have hc0 : 0 < c := lt_of_le_of_ne (hcn ▸ sq_nonneg _) hc.symm
-  refine (h.eq_levinson_of_norm_filter_le 0 ?_ hm hA0 ?_).symm
+  refine ((h.det_autocorrelationMatrix_ne_zero_iff_eq_levinson 0 m).1 ?_ A hm hA0 ?_).symm
   · exact isNondeterministic_iff.1 ((isNondeterministic_iff_levinson h.even).2 fun k =>
       (hc0.trans_le (h2 k)).ne') m
   · rw [← sq_le_sq₀ (norm_nonneg _) (norm_nonneg _), hcn, (h.levinson_spec m).1]

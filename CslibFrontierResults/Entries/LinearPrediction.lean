@@ -14,6 +14,7 @@ import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.InfiniteMemor
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.MinimumDelay
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.RationalDensity
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.Simulation
+import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.SingularAutocorrelation
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.SpectralDensity
 
 /-!
@@ -114,7 +115,7 @@ register_result "autocorrelation-method" where
     Cslib.LinearPrediction.HasAutocorrelation.isNondeterministic_iff_filter,
     Cslib.LinearPrediction.HasAutocorrelation.posSemidef_autocorrelationMatrix,
     Cslib.LinearPrediction.HasAutocorrelation.isNondeterministic_iff_posDef,
-    Cslib.LinearPrediction.HasAutocorrelation.eq_levinson_of_norm_filter_le,
+    Cslib.LinearPrediction.HasAutocorrelation.det_autocorrelationMatrix_ne_zero_iff_eq_levinson,
     Cslib.LinearPrediction.tsum_filter_levinson_sq_le,
     Cslib.LinearPrediction.aeval_levinson_timeAutocorrelation_ne_zero
   ]
@@ -133,15 +134,16 @@ register_result "autocorrelation-method" where
   scope := "Wide-sense stationary sequences in a real inner product space. A sequence is \
     nondeterministic if all its autocorrelation matrices are nonsingular. This holds exactly if \
     no nonzero filter with finite memory has the output zero, and exactly if all these matrices \
-    are positive definite. The best predictor with memory m is unique if the matrix of order m \
-    is nonsingular. The autocorrelation method applies the Levinson-Durbin recursion to the \
-    autocorrelation of a finite real signal, the windowed observations. Its filter minimizes the \
-    sum over all times of the squared prediction errors among the filters of this memory with \
+    are positive definite. The best predictor with memory m is unique exactly if the matrix of \
+    order m is nonsingular. The autocorrelation method applies the Levinson-Durbin recursion to \
+    the autocorrelation of a finite real signal, the windowed observations. Its filter minimizes \
+    the sum over all times of the squared prediction errors among the filters of this memory with \
     the coefficient one at lag zero, and always has minimum delay. Beyond the source: Theorem \
     4.8.2 is an equivalence; for any even sequence over a field, all matrices are nonsingular \
     exactly if the recursion has no error zero; a finite signal is deterministic only if it is \
     zero. Not included: the covariance method, the ranks of the matrices of a deterministic \
-    process, and purely nondeterministic processes."
+    process, which have the entry singular-autocorrelation, and purely nondeterministic \
+    processes."
 
 register_result "covariance-method" where
   title := "The covariance method of linear prediction and the pitch predictor"
@@ -378,3 +380,41 @@ register_result "rational-density-simulation" where
     filter, for each memory that is at least its degree, of the solution for B = 1 and noise that \
     is not zero. Not included: the approximation of densities that are not rational, the \
     distribution of the simulated process, and the generation of the noise."
+
+register_result "singular-autocorrelation" where
+  title := "Autocorrelation matrices of a deterministic process, and linear independence of a \
+    nondeterministic one"
+  topic := "signal processing"
+  sources := [
+    { paper := GershoGray1992,
+      theorem := "The linear independence (4.8.1), (4.8.2) and the remark after (4.8.3), before \
+        Theorem 4.8.1; the singular matrices of a deterministic process, after Theorem 4.8.1; \
+        Problem 4.7",
+      locator := "Section 4.8, pp. 115-117, and Section 4.11, p. 126" }
+  ]
+  theorems := [
+    Cslib.LinearPrediction.HasAutocorrelation.rank_autocorrelationMatrix,
+    Cslib.LinearPrediction.HasAutocorrelation.mem_span_of_error_eq_zero,
+    Cslib.LinearPrediction.HasAutocorrelation.isNondeterministic_iff_linearIndependent
+  ]
+  corollaries := [
+    Cslib.LinearPrediction.HasAutocorrelation.det_autocorrelationMatrix_ne_zero_iff_error,
+    Cslib.LinearPrediction.HasAutocorrelation.det_autocorrelationMatrix_eq_zero_of_le,
+    Cslib.LinearPrediction.HasAutocorrelation.eq_zero_of_sum_window_eq_zero
+  ]
+  scope := "Wide-sense stationary real sequences in a real inner product space. The \
+    autocorrelation matrix of order m is nonsingular exactly if no memory less than m gives a \
+    perfect prediction, so all orders after a singular matrix are singular. If d is the least \
+    memory that gives a perfect prediction, then the matrix of order m has the rank min m d; the \
+    source only says that the rank of a singular matrix, which here is one of order greater than \
+    d, is less than its order. In this case each value, also a past one, is a linear combination \
+    of any d consecutive values; the source states this for the future values. A process is \
+    nondeterministic exactly if its values are linearly independent; the source calls them \
+    linearly independent with probability one. The finite span, the linear independence and \
+    Problem 4.7 are stated for a normed space, where equality stands for equality with \
+    probability one. Problem 4.7 holds for each coefficient at which the window is not zero; the \
+    source leaves this condition out. Not included: the claim of the source, pp. 111-112, that \
+    the matrix of the covariance method is always positive definite if the autocorrelation \
+    matrices are positive definite. It cannot hold for all samples: for independent random signs \
+    the autocorrelation matrices are the identity, but constant samples have positive probability \
+    and give a singular matrix for memory at least two. This example is not formalized."
