@@ -12,6 +12,7 @@ import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.Autocorrelati
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.CovarianceMethod
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.InfiniteMemory
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.MinimumDelay
+import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.SpectralDensity
 
 /-!
 # Linear prediction
@@ -231,3 +232,32 @@ register_result "infinite-memory-prediction" where
     for purely nondeterministic sequences, a minimum delay filter with infinite memory in terms \
     of its transfer function, that the optimal filter has minimum delay, spectral factorization, \
     and the error formula of Theorem 4.9.3."
+
+register_result "infinite-past-prediction-error" where
+  title := "The least error of a prediction from the infinite past is the geometric mean of the \
+    spectral density"
+  topic := "signal processing"
+  sources := [
+    { paper := GershoGray1992,
+      theorem := "Theorem 4.9.3 and the prediction gain (4.9.27), (4.9.28)",
+      locator := "Section 4.9, pp. 123-124" }
+  ]
+  theorems := [
+    Cslib.LinearPrediction.HasSpectralDensity.norm_innovation_sq_eq,
+    Cslib.LinearPrediction.HasSpectralDensity.innovation_ne_zero_iff
+  ]
+  corollaries := [
+    Cslib.LinearPrediction.HasSpectralDensity.predictionGain_eq,
+    Cslib.LinearPrediction.HasSpectralDensity.norm_sq_eq
+  ]
+  scope := "A stationary sequence in a real inner product space whose autocorrelation values are \
+    the Fourier coefficients of a nonnegative integrable spectral density. The frequency is a \
+    point of a circle of any length, with the normalized measure; the source has length one. The \
+    projection onto the closed span of the earlier values must exist. The error formula and the \
+    prediction gain assume that the density is positive almost everywhere and that its logarithm \
+    is integrable, which the source does not state. Without these conditions the least error is \
+    zero. The proof does not use the spectral factorization of the source. It rests on the \
+    theorem of Szego for a nonnegative integrable weight on a circle: the infimum of the \
+    weighted mean squares of the complex polynomials with constant coefficient one is the \
+    geometric mean of the weight, or zero. The source does not state that theorem. Not included: \
+    processes without a spectral density, spectral factorization, and the optimal filter."
