@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Polynomial.FieldDivision
 public import Mathlib.LinearAlgebra.Matrix.Rank
 
+import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Foundations.Algebra.Polynomial.MonomialSums
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Polynomial.OfFn
@@ -99,6 +100,9 @@ assert_not_exists Complex
 
 namespace Cslib.Code.BerlekampMasseyBCHForney
 
+open Cslib.ForMathlib.Polynomial (degree_lt_iff_eq_zero_or_natDegree_lt)
+
+
 open scoped BigOperators
 
 universe u
@@ -150,25 +154,18 @@ private theorem wordToPolyF_smul {n : ℕ} (r : F) (a : Fin n → F) :
 /-- A word of length `n` gives a polynomial of degree less than `n`. -/
 theorem wordToPolyF_degree_lt {n : ℕ} (c : Fin n → F) :
     (wordToPolyF c).degree < n :=
-  (Polynomial.degree_lt_iff_coeff_zero _ _).mpr fun _ hk => by
-    simp [wordToPolyF_coeff, Nat.not_lt_of_ge hk]
+  Cslib.ForMathlib.Polynomial.degree_sum_monomial_lt Finset.univ Fin.val c
+    (fun i _ => i.isLt)
 
 private theorem wordToPolyF_natDegree_lt {n : ℕ} (hn : 1 ≤ n) (c : Fin n → F) :
-    (wordToPolyF c).natDegree < n := by
-  rcases eq_or_ne (wordToPolyF c) 0 with h | h
-  · rw [h, Polynomial.natDegree_zero]
-    omega
-  · exact (Polynomial.natDegree_lt_iff_degree_lt h).mpr (wordToPolyF_degree_lt c)
+    (wordToPolyF c).natDegree < n :=
+  (Polynomial.natDegree_le_pred_of_degree_lt (wordToPolyF_degree_lt c)).trans_lt
+    (Nat.sub_lt hn Nat.one_pos)
 
 /-- A word is determined by its coefficient polynomial. -/
 theorem wordToPolyF_injective {n : ℕ} :
     Function.Injective (@wordToPolyF F _ n) := fun _ _ hab =>
   funext fun i => by simpa [wordToPolyF_coeff] using congrArg (·.coeff i.val) hab
-
-private theorem poly_degree_lt_of_eq_zero_or_natDegree_lt {p : Polynomial F} {n : ℕ}
-    (hp : p = 0 ∨ p.natDegree < n) : p.degree < n :=
-  hp.elim (by simp [·]) fun h =>
-    Polynomial.degree_le_natDegree.trans_lt (WithBot.coe_lt_coe.mpr h)
 
 end Semiring
 
@@ -180,12 +177,10 @@ theorem wordToPolyF_polyToWordF_eq_self {F : Type u} [Ring F] {n : ℕ} {p : Pol
   · exact Subsingleton.elim _ _
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · exact hp.elim (by simp [·, wordToPolyF]) fun h => absurd h (Nat.not_lt_zero _)
-  have hmon : ((Polynomial.X : Polynomial F) ^ n - 1).Monic := by
-    simpa using Polynomial.monic_X_pow_sub_C (1 : F) hn.ne'
+  have hmon := Polynomial.monic_X_pow_sub_one (R := F) (Nat.ne_of_gt hn)
   have hdeg : ((Polynomial.X : Polynomial F) ^ n - 1).degree = n := by
-    simpa [Polynomial.degree_eq_natDegree hmon.ne_zero] using
-      Polynomial.natDegree_X_pow_sub_C (n := n) (1 : F)
-  have hlt := poly_degree_lt_of_eq_zero_or_natDegree_lt hp
+    simpa only [map_one] using Polynomial.degree_X_pow_sub_C hn (1 : F)
+  have hlt := degree_lt_iff_eq_zero_or_natDegree_lt.mpr hp
   ext k
   rw [wordToPolyF_coeff]
   split_ifs with hk
@@ -262,10 +257,6 @@ noncomputable def cyclicDualSubmodule {n : ℕ} (C : Submodule F (Fin n → F)) 
 @[expose] def IsCyclicSubmodule {n : ℕ} (C : Submodule F (Fin n → F)) : Prop :=
   ∀ c ∈ C, cyclicShiftWord c ∈ C
 
-private theorem monic_X_pow_sub_one {n : ℕ} (hn : 1 ≤ n) :
-    ((Polynomial.X : Polynomial F) ^ n - 1).Monic := by
-  simpa using Polynomial.monic_X_pow_sub_C (1 : F) (Nat.ne_of_gt hn)
-
 @[local simp]
 private theorem natDegree_X_pow_sub_one {n : ℕ} :
     ((Polynomial.X : Polynomial F) ^ n - 1).natDegree = n := by
@@ -273,14 +264,14 @@ private theorem natDegree_X_pow_sub_one {n : ℕ} :
 
 private theorem degree_X_pow_sub_one {n : ℕ} (hn : 1 ≤ n) :
     ((Polynomial.X : Polynomial F) ^ n - 1).degree = n := by
-  rw [Polynomial.degree_eq_natDegree (monic_X_pow_sub_one (F := F) hn).ne_zero,
-    natDegree_X_pow_sub_one]
+  simpa only [map_one] using Polynomial.degree_X_pow_sub_C hn (1 : F)
 
 /-- Reducing `wordToPolyF c` modulo `X ^ n - 1` recovers `c` whenever `1 ≤ n`. -/
 theorem polyToWordF_wordToPolyF {n : ℕ} (hn : 1 ≤ n) (c : Fin n → F) :
     polyToWordF n (wordToPolyF c) = c := by
   ext i
-  rw [polyToWordF, (Polynomial.modByMonic_eq_self_iff (monic_X_pow_sub_one hn)).mpr
+  rw [polyToWordF,
+    (Polynomial.modByMonic_eq_self_iff (Polynomial.monic_X_pow_sub_one (Nat.ne_of_gt hn))).mpr
     ((degree_X_pow_sub_one (F := F) hn).symm ▸ wordToPolyF_degree_lt c),
     wordToPolyF_coeff, dite_eq_left i.isLt]
 
@@ -294,7 +285,7 @@ theorem wordToPolyF_polyToWordF {n : ℕ} (hn : 1 ≤ n) (p : Polynomial F) :
   · rfl
   · exact ((Polynomial.degree_lt_iff_coeff_zero _ _).mp
       (degree_X_pow_sub_one (F := F) hn ▸
-        Polynomial.degree_modByMonic_lt p (monic_X_pow_sub_one hn))
+        Polynomial.degree_modByMonic_lt p (Polynomial.monic_X_pow_sub_one (Nat.ne_of_gt hn)))
       k (Nat.le_of_not_lt hk)).symm
 
 private theorem polyToWordF_zero {n : ℕ} :
@@ -319,7 +310,7 @@ theorem wordToPolyF_cyclicShiftWord {n : ℕ} (c : Fin n → F) :
       (Polynomial.X * wordToPolyF c) %ₘ (Polynomial.X ^ n - 1) := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp [wordToPolyF]
-  have hM := monic_X_pow_sub_one (F := F) hn
+  have hM := Polynomial.monic_X_pow_sub_one (R := F) (Nat.ne_of_gt hn)
   have hdiff : Polynomial.X * wordToPolyF c - wordToPolyF (cyclicShiftWord c) =
       Polynomial.C (c ⟨n - 1, by omega⟩) * (Polynomial.X ^ n - 1) := by
     ext k
@@ -346,7 +337,7 @@ private theorem cyclicShiftWord_polyToWordF {n : ℕ} (hn : 1 ≤ n) (p : Polyno
     cyclicShiftWord (polyToWordF n p) = polyToWordF n (Polynomial.X * p) := by
   apply wordToPolyF_injective
   rw [wordToPolyF_cyclicShiftWord, wordToPolyF_polyToWordF hn, wordToPolyF_polyToWordF hn]
-  apply Polynomial.modByMonic_eq_of_dvd_sub (monic_X_pow_sub_one hn)
+  apply Polynomial.modByMonic_eq_of_dvd_sub (Polynomial.monic_X_pow_sub_one (Nat.ne_of_gt hn))
   rw [← mul_sub]
   exact dvd_mul_of_dvd_right (Polynomial.dvd_modByMonic_sub _ _) _
 
@@ -408,7 +399,7 @@ theorem isCyclicSubmodule_iff_existsUnique_monic_gen {n : ℕ} (hn : 1 ≤ n)
     (C : Submodule F (Fin n → F)) :
     IsCyclicSubmodule C ↔
       ∃! g : Polynomial F, g.Monic ∧ g ∣ (Polynomial.X ^ n - 1) ∧ C = cyclicCodeOfGen n g := by
-  have hM := monic_X_pow_sub_one (F := F) hn
+  have hM := Polynomial.monic_X_pow_sub_one (R := F) (Nat.ne_of_gt hn)
   constructor
   swap
   · rintro ⟨_, ⟨_, hdvd, rfl⟩, _⟩
@@ -584,7 +575,9 @@ private theorem monicReciprocalPoly_checkPoly_props {n : ℕ} (hn : 1 ≤ n)
     g.natDegree + h.natDegree = n ∧ h.reverse.natDegree = h.natDegree ∧
       (monicReciprocalPoly h).Monic ∧ monicReciprocalPoly h ∣ (Polynomial.X ^ n - 1) ∧
       (monicReciprocalPoly h).natDegree = n - g.natDegree := by
-  have hh_ne : h ≠ 0 := fun h0 => (monic_X_pow_sub_one (F := F) hn).ne_zero (by simp [← hgh, h0])
+  have hh_ne : h ≠ 0 := fun h0 =>
+    (Polynomial.monic_X_pow_sub_one (R := F) (Nat.ne_of_gt hn)).ne_zero
+      (by simp [← hgh, h0])
   have hsum : g.natDegree + h.natDegree = n := by
     simpa [hgh] using (Polynomial.natDegree_mul hmon.ne_zero hh_ne).symm
   have hh0_ne : h.coeff 0 ≠ 0 := fun hh0 =>
@@ -722,8 +715,8 @@ private theorem isCyclicGenIdempotent_unique {n : ℕ} (hn : 1 ≤ n) {g e₁ e�
   have hle := Polynomial.degree_le_of_dvd hdiff hne
   rw [degree_X_pow_sub_one hn] at hle
   exact not_lt_of_ge hle ((Polynomial.degree_sub_le _ _).trans_lt (max_lt
-    (poly_degree_lt_of_eq_zero_or_natDegree_lt h₁.eq_zero_or_natDegree_lt)
-    (poly_degree_lt_of_eq_zero_or_natDegree_lt h₂.eq_zero_or_natDegree_lt)))
+    (degree_lt_iff_eq_zero_or_natDegree_lt.mpr h₁.eq_zero_or_natDegree_lt)
+    (degree_lt_iff_eq_zero_or_natDegree_lt.mpr h₂.eq_zero_or_natDegree_lt)))
 
 /-- **Separable cyclic idempotent theorem:** for `1 ≤ n` with `(n : F) ≠ 0`, every cyclic code
 `cyclicCodeOfGen n g` (`g.Monic`, `g ∣ X ^ n - 1`) possesses a unique degree-`< n` generating
@@ -732,7 +725,7 @@ theorem existsUnique_cyclicGenIdempotent_of_ne_zero {n : ℕ} (hn : 1 ≤ n)
     (hcop : (n : F) ≠ 0) (g : Polynomial F) (hmon : g.Monic)
     (hdvd : g ∣ Polynomial.X ^ n - 1) :
     ∃! e : Polynomial F, IsCyclicGenIdempotent n g e := by
-  have hM := monic_X_pow_sub_one (F := F) hn
+  have hM := Polynomial.monic_X_pow_sub_one (R := F) (Nat.ne_of_gt hn)
   set M : Polynomial F := Polynomial.X ^ n - 1
   set h := M /ₘ g
   have hgh : g * h = M := by
@@ -742,9 +735,8 @@ theorem existsUnique_cyclicGenIdempotent_of_ne_zero {n : ℕ} (hn : 1 ≤ n)
   set e := (u * g) %ₘ M
   have he_mod : M ∣ (e - u * g) := Polynomial.dvd_modByMonic_sub (u * g) M
   have he_gen : IsCyclicGenIdempotent n g e :=
-    { eq_zero_or_natDegree_lt := (eq_or_ne e 0).imp_right fun hne =>
-        (Polynomial.natDegree_lt_iff_degree_lt hne).mpr
-          (degree_X_pow_sub_one (F := F) hn ▸ Polynomial.degree_modByMonic_lt (u * g) hM)
+    { eq_zero_or_natDegree_lt := degree_lt_iff_eq_zero_or_natDegree_lt.mp
+        (degree_X_pow_sub_one (F := F) hn ▸ Polynomial.degree_modByMonic_lt (u * g) hM)
       idempotent_mod := by
         rw [show e * e - e = (e - u * g) * (e + u * g - 1) - u * v * M by
           linear_combination u * g * huv - u * v * hgh]
@@ -778,7 +770,7 @@ theorem forall_exists_cyclicGenIdempotent_iff {n : ℕ} (hn : 1 ≤ n) :
   have : CharP (Polynomial F) p :=
     ⟨fun k => by rw [← Polynomial.C_eq_natCast, Polynomial.C_eq_zero, CharP.cast_eq_zero_iff F p]⟩
   set g : Polynomial F := Polynomial.X ^ m - 1
-  have hg_mon : g.Monic := monic_X_pow_sub_one hm_pos
+  have hg_mon : g.Monic := Polynomial.monic_X_pow_sub_one (Nat.ne_of_gt hm_pos)
   have hg_pow : g ^ p = Polynomial.X ^ n - 1 := by
     rw [sub_pow_char, one_pow, ← pow_mul, mul_comm m p, ← hm]
   obtain ⟨e, he_lt, he_idem, he_iff⟩ := hall g hg_mon (hg_pow ▸ dvd_pow_self g hp_ne)
@@ -792,7 +784,8 @@ theorem forall_exists_cyclicGenIdempotent_iff {n : ℕ} (hn : 1 ≤ n) :
       (by simpa [mul_sub] using he_idem)
   have he0 : e = 0 := by
     rw [← hword_e, wordToPolyF_polyToWordF hn,
-      (Polynomial.modByMonic_eq_zero_iff_dvd (monic_X_pow_sub_one hn)).mpr hM_dvd_e]
+      (Polynomial.modByMonic_eq_zero_iff_dvd
+        (Polynomial.monic_X_pow_sub_one (Nat.ne_of_gt hn))).mpr hM_dvd_e]
   have hword_g : wordToPolyF (polyToWordF n g) = g :=
     wordToPolyF_polyToWordF_eq_self (Or.inr (by simpa [g] using hm_lt))
   obtain ⟨q, hq⟩ := (he_iff (polyToWordF n g)).mp (by simp [hword_g])
