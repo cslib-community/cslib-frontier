@@ -19,6 +19,7 @@ import CslibFrontier.Tactic.RealizePPT
 has a polynomial bound. The state may be mixed and need not have an efficient preparation.
 For a fixed advice family, changing the classical input or reply bound leaves the state unchanged.
 
+`QuantumAdvice.Placed.exists_closed_run` compares a native closed run with its lowering.
 A typed environment has its own wire labels. `QuantumAdvice.Placed` compares its entire
 initial register with the advice at the chosen positions, padding unused wires with zeros.
 `DepQEnvironmentOn.IsQPTWithAdvice` combines this requirement with the same uniform
@@ -85,7 +86,7 @@ The equality involves only states, independently of all programs and observation
 /-- Compare a closed native run with its lowering on a device above any given threshold.
 The threshold need only exist for the proof. The uniform program's polynomial address
 bound controls its actual register size. -/
-private theorem Placed.exists_closed_run {V β : Type} [Wires V] {κ : ℕ} {a : QuantumAdvice}
+theorem Placed.exists_closed_run {V β : Type} [Wires V] {κ : ℕ} {a : QuantumAdvice}
     {pos : WirePos V} {s : DeviceState (Wires.card V) Unit Unit} (h : a.Placed κ pos s)
     (prog : ProbOracleComp (QPorts V (fun _ : Empty => Empty) OracleSpec.empty) β)
     (helem : OracleComp.QueriesSatisfy IsElementaryReq prog) (b : ℕ) :

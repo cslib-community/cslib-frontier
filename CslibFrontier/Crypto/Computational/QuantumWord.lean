@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Basic
-public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Output
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.AdviceOutput
 public import CslibFrontier.Crypto.Computational.Quantum.Advice
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Prefix
 import CslibFrontier.Crypto.Negligible.Basic
@@ -20,10 +20,14 @@ import CslibFrontier.Tactic.PolyTime
 ## Main definitions
 
 `NonuniformQPTIndistinguishable` quantifies over strict uniform QPT controllers with
-polynomial-length classical advice. The advice is fixed before the challenge is sampled.
+polynomial-length classical advice. `QuantumAdviceIndistinguishable` additionally allows
+one polynomial-width advice state. Both are fixed before sampling the challenge.
 
 ## Main results
 
+`QuantumAdviceIndistinguishable.nonuniform` specializes to an empty advice register.
+`IsQPTWithAdvice.paired_resources` charges the advice prefix and the entire challenge.
+`exists_word_program` preserves the external state when extending an encoded program.
 `exists_word_test` extends a controller on encoded inputs to a strict QPT test on every word.
 The polynomial wire prefix works even on words outside the encoding's image.
 `not_nonuniformQPTIndistinguishable_pure` separates two distinct constant challenges.
@@ -83,6 +87,61 @@ theorem not_nonuniformQPTIndistinguishable_pure {x y : List Bool} (hne : x ≠ y
   apply not_negligible_const (c := 1) one_ne_zero
   simpa [beq_eq_false_iff_ne.mpr hframe, Game.succProbability] using hn
 
+/-- Ordinary closed word tests with polynomial quantum and classical advice fixed
+independently of the challenge. The strict program is uniform over all input words.
+For polynomial work in the security parameter, the challenge length must also be
+polynomial in that parameter. -/
+@[expose] def QuantumAdviceIndistinguishable (p q : ℕ → PMF (List Bool)) : Prop :=
+  ∀ (a : QuantumAdvice) (T : ℕ → List Bool → Game), IsQPTWithAdvice a encBool T →
+    Game.WithClassicalAdvice p q T
+
+/-- Empty advice recovers the existing closed word tests. -/
+theorem QuantumAdviceIndistinguishable.nonuniform {p q : ℕ → PMF (List Bool)}
+    (h : QuantumAdviceIndistinguishable p q) : NonuniformQPTIndistinguishable p q :=
+  fun T hT => h .empty T (isQPTWithAdvice_empty_iff.mpr hT)
+
+-- A single fixed input bit already separates the games without advice.
+private example {x y : List Bool} (hne : x ≠ y) :
+    ¬ QuantumAdviceIndistinguishable (fun _ => PMF.pure x) (fun _ => PMF.pure y) :=
+  fun h => not_nonuniformQPTIndistinguishable_pure hne h.nonuniform
+
+/-- On words of a fixed polynomial length, one polynomial wire budget and one polynomial
+device-call budget cover all challenges. The input combines a framed auxiliary word
+and the challenge. The call budget bounds every request length as well. -/
+theorem Protocols.UC.Quantum.IsQPTWithAdvice.paired_resources
+    {T : ℕ → List Bool → Game} {a : QuantumAdvice}
+    (h : IsQPTWithAdvice a encBool T) {aux : ℕ → List Bool} {len : ℕ → ℕ}
+    (haux : PolynomiallyBounded (fun k => (aux k).length)) (hlen : PolynomiallyBounded len) :
+    ∃ (prog : ℕ → List Bool → FunctionOracleComp (DeviceOperation ⊕ Empty) Bool)
+      (wires calls : ℕ → ℕ), IsOraclePPT encBool prog ∧
+      PolynomiallyBounded wires ∧ PolynomiallyBounded calls ∧
+      ∀ k u, List.length u = len k →
+        let input := encProd encBits encBits (aux k, u)
+        (prog k input).IsQueryBounded (calls k) ∧
+        ((prog k input).QueriesSatisfy fun req => req.2.length ≤ calls k) ∧
+        ∃ hw : a.width k ≤ wires k,
+          (ProbOracleComp.runWith (deviceOracle (wires k) Unit) (prog k input)
+            (a.extend k (wires k) hw)).map Prod.fst = T k input := by
+  obtain ⟨prog, p, hp, heq⟩ := h
+  obtain ⟨c, d, hc⟩ := hp.query_bounds
+  let total (k : ℕ) := k + (2 * (aux k).length + 1 + len k)
+  have ht : PolynomiallyBounded total :=
+    PolynomiallyBounded.id.add
+      ((((PolynomiallyBounded.const 2).mul haux).add (PolynomiallyBounded.const 1)).add hlen)
+  let wires (k : ℕ) := a.width k + p.eval (total k)
+  let calls (k : ℕ) := c * (total k + 2) ^ d
+  refine ⟨prog, wires, calls, hp, a.poly.add ((PolynomiallyBounded.polynomial_eval p).comp ht),
+    (PolynomiallyBounded.const c).mul ((ht.add (PolynomiallyBounded.const 2)).pow d), ?_⟩
+  intro k u hu
+  let input := encProd encBits encBits (aux k, u)
+  have hi : k + input.length = total k := by
+    simp only [input, length_encProd, encBits_apply, hu, total]
+  have hcall := hc k input
+  rw [hi] at hcall
+  have hsize : a.width k + p.eval (k + input.length) ≤ wires k := by
+    rw [hi]
+  exact ⟨hcall.1, hcall.2, _, heq k input (wires k) hsize⟩
+
 /-! ## Extending encoded tests to all input words
 
 The same finite machine runs on arbitrary input bits. No decision procedure
@@ -92,7 +151,7 @@ bound ensures that the law stabilizes even on malformed inputs.
 
 /-- Extend a Boolean oracle program on encoded inputs to a program on
 all words. Preserve the joint law of the output and the external state. -/
-private theorem exists_word_program {X Op : Type} [DecidableEq Op] {code : X ↪ List Bool}
+theorem exists_word_program {X Op : Type} [DecidableEq Op] {code : X ↪ List Bool}
     {test : ℕ × X → FunctionOracleComp Op Bool}
     (h : IsOraclePPTOn (encProd encUnary code) encBool test) :
     ∃ p : ℕ → List Bool → FunctionOracleComp Op Bool,
