@@ -107,7 +107,8 @@ theorem norm_collisionProj_le_sum_of_steps (U : ℕ → Matrix I I ℂ) (φ : �
       · have := (ht j hn).isEmpty_of_neg he
         rw [Subsingleton.elim (φ j) (φ 0)]
 
-private theorem sum_range_sqrt_le (q : ℕ) :
+/-- The sum of square roots `∑ j ∈ range q, √j` is bounded above by `(2 / 3) * q * √q`. -/
+theorem sum_range_sqrt_le (q : ℕ) :
     ∑ j ∈ range q, Real.sqrt j ≤ 2 / 3 * q * Real.sqrt q := by
   induction q with
   | zero => simp
