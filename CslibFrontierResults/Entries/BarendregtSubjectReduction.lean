@@ -17,12 +17,19 @@ register_result "barendregt-pts-subject-reduction" where
   sources := [
     { paper := Barendregt1991, theorem := "Theorem 2.4",
       locator := "Journal of Functional Programming 1(2):125-154 (1991), p. 131; \
-        PTS specifications and typing rules in Definitions 3.1-3.2, pp. 135-136" }
+        PTS specifications and typing rules in Definitions 3.1-3.2, pp. 135-136" },
+    { paper := Barendregt1992, theorem := "Theorem 5.2.15",
+      locator := "Lambda Calculi with Types (1992), Section 5.2, Theorem 5.2.15, \
+        chapter p. 104 (PDF p. 106)" }
   ]
   theorems := [Cslib.LambdaCalculus.PureTypeSystem.Typing.subject_reduction_star]
   corollaries := [Cslib.LambdaCalculus.PureTypeSystem.Typing.subject_reduction]
-  review := .recorded
-  reviewNote := "Not yet checked against the primary source by a non-author."
+  review := .externalAgentReviewed
+  reviewNote := "Separate-context primary-source check (SOURCE PASS) by \
+    coordinator-codex-source-23409 on 2026-12-27 at 093eef17bce3 (outside the authoring fleet; \
+    0 human reviews). Verified against Barendregt1991 (p. 131, pp. 135-136) and Barendregt1992 \
+    (Theorem 5.2.15, chapter p. 104, PDF p. 106). \
+    https://github.com/cslib-community/cslib-frontier/pull/23409#issuecomment-8128986649"
   scope := "Finite full beta-reduction sequences preserve typing in every pure type system \
     Specification S, generalizing Barendregt's Theorem 2.4 for the eight lambda-cube corners \
     (recovered via Cube.specification) to arbitrary sort alphabets, axioms, and product rules \
