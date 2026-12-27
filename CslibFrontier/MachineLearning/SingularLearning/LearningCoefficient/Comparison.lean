@@ -16,6 +16,13 @@ Two-sided comparison of losses by positive constants preserves the power and the
 logarithmic multiplicity of their sublevel volumes on sufficiently small balls.
 In particular, a continuous factor positive at the center can depend on every
 coordinate of an absolute monomial.
+
+## Main results
+
+* `HasVolumeOrder.of_comparable` transfers a volume order under local two-sided bounds.
+* `HasVolumeOrder.mul_unit` allows a continuous factor positive at the center.
+* `hasVolumeOrder_unit_mul_absMonomial` counts the coordinates tied for the largest power.
+* `hasVolumeOrder_unit_mul_abs_sub_rpow` gives multiplicity one for a power at any real center.
 -/
 
 public section
