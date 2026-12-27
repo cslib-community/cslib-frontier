@@ -17,7 +17,8 @@ import Mathlib.Tactic.Ring
 /-! # Square-root averaging and scaling lemmas
 
 Cauchy–Schwarz bounds the mean square root by the square root of an upper bound on the mean
-(`Finset.sum_sqrt_le_card_mul_sqrt`), `Finset.sum_range_one_div_sqrt_succ_le`,
+(`Finset.sum_sqrt_le_card_mul_sqrt`), `Cslib.ForMathlib.Finset.sum_range_sqrt_le` bounds
+`∑ j ∈ range q, √j ≤ 2 / 3 * q * √q`, `Finset.sum_range_one_div_sqrt_succ_le`,
 `Finset.sum_div_sqrt_cumsum_le`, and `Finset.fixed_step_sq_sum_le` give telescoping
 inverse-square-root and fixed-step square-sum regret bounds, `Real.sqrt_div_mul_add_div_sqrt_div`
 balances `√(a / b) * b + a / √(a / b) = 2 √(b * a)`, and
@@ -126,6 +127,33 @@ theorem fixed_step_sq_sum_le {B G d : ℝ} {g : ℕ → ℝ} {T : ℕ}
   linarith [mul_le_mul_of_nonneg_left hsum (div_nonneg hc.le zero_le_two)]
 
 end Finset
+
+namespace Cslib.ForMathlib.Finset
+
+open _root_.Finset
+
+/-- The sum of square roots `∑ j ∈ range q, √j` is bounded above by `(2 / 3) * q * √q`. -/
+theorem sum_range_sqrt_le (q : ℕ) :
+    ∑ j ∈ range q, Real.sqrt j ≤ 2 / 3 * q * Real.sqrt q := by
+  induction q with
+  | zero => simp
+  | succ q ih =>
+    rw [sum_range_succ]
+    push_cast
+    apply (add_le_add_left ih _).trans
+    have hs := Real.sq_sqrt (Nat.cast_nonneg q : (0 : ℝ) ≤ q)
+    have ht := Real.sq_sqrt (by positivity : (0 : ℝ) ≤ q + 1)
+    rw [← sub_nonneg]
+    have e : 2 / 3 * ((q : ℝ) + 1) * Real.sqrt ((q : ℝ) + 1) -
+        (2 / 3 * q * Real.sqrt q + Real.sqrt q) =
+        (Real.sqrt ((q : ℝ) + 1) - Real.sqrt q) ^ 2 *
+          (2 * Real.sqrt ((q : ℝ) + 1) + Real.sqrt q) / 3 := by
+      linear_combination (-(2 / 3) * Real.sqrt ((q : ℝ) + 1) + Real.sqrt q) * ht +
+        (-(Real.sqrt q / 3)) * hs
+    rw [e]
+    positivity
+
+end Cslib.ForMathlib.Finset
 
 /-- Balanced AM–GM tuning identity: for `a > 0` and `b > 0`, choosing `η = √(a / b)` balances
 `η * b + a / η = 2 * √(b * a)`. -/

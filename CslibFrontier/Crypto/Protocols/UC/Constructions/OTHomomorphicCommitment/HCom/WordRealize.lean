@@ -21,9 +21,8 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.H
 /-!
 # Computational Strict-PPT UC Emulation Steps for `hComProtocol0Word`
 
-Intermediate step toward #1212. It falls short of unrestricted `Computational.Realizes`, and it does
-not certify strict PPT of the composed protocol `hComProtocol0Word cap`; see the model boundary
-below.
+Intermediate step toward #1212. It falls short of unrestricted `Computational.Realizes`; see the
+model boundary below.
 
 The statistical bound `advantage_hCom0_dummy_le` of `HCom.Realize` concerns the function-state
 protocol `hComProtocol0 cap` and simulator `hComSim0 cap`, whose states are uncountable. This module
@@ -45,10 +44,11 @@ assumption. No equivalence with interactive Turing machine UC [Canetti2020] is c
   `hComSim0Word cap` directly.
 * **Uncapped target.** `hComTarget` is `Computational.Profile.all hComIdealNetPort`, without an
   `ExecCap` bound (unresolved scope of #10521).
-* **Protocol endpoint.** `hComHybrid0Word_isPPT` certifies the hybrid protocol alone, and
-  `fHComWord_isPPT` certifies the ideal functionality. Strict PPT of the composition
-  `hComProtocol0Word cap` is not certified: its `fotFixedLen` sessions are stored as a function on
-  all session identifiers (unresolved scope of #1212).
+* **Protocol endpoint.** `hComHybrid0Word_isPPT` and `hComProtocol0Word_isPPT`
+  (`HCom.ProtocolWord.PPT`) certify the hybrid protocol and the `composeDynWord`-composed
+  protocol `hComProtocol0Word cap`, `fHComWord_isPPT` certifies the ideal functionality, and
+  `steadyAdversaryAdmissible_hComSim0Word` (`HCom.SimWord.PPT`) certifies steady admissibility of
+  `hComSim0Word cap`.
 * **Hybrid functionality.** String OT is the ideal `fotFixedLen (hComOTLen cap)`. Realizing it from
   bit OT and composing the result with this module is a separate step, as is uniformity of the
   circuit families evaluated on top of the commitments (#1212).
@@ -232,9 +232,8 @@ theorem hComWordWitness {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap enc
     negligible_succ_mul_inv_two_pow
 
 /-- Intermediate step toward `#1212` (general adversaries are restricted to
-`SteadyAdversaryAdmissible`, `#5293`; `hComTarget` is uncapped, `#10521`; strict PPT of the composed
-protocol `hComProtocol0Word cap` is not certified; pull-based word-port model over ideal
-`fotFixedLen (hComOTLen cap)`, not ITM UC [Canetti2020]): `Computational.EmulatesOn` of
+`SteadyAdversaryAdmissible`, `#5293`; `hComTarget` is uncapped, `#10521`; pull-based word-port model
+over ideal `fotFixedLen (hComOTLen cap)`, not ITM UC [Canetti2020]): `Computational.EmulatesOn` of
 `(fHComWord 0 cap).toProtocol` by `hComProtocol0Word cap` for all static corruption sets, for any
 `cap` computable in polynomial time from unary to unary, with no computational hardness
 assumption. -/

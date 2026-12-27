@@ -1294,7 +1294,9 @@ Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricA
 Libor Barto, Andrei Krokhin and Ross Willard.
 "Polymorphisms, and How to Use Them."
 In *The Constraint Satisfaction Problem: Complexity and Approximability*, Dagstuhl Follow-Ups 7, 1–44, 2017 (bibliography key `BartoKrokhinWillard2017`). https://doi.org/10.4230/DFU.Vol7.15301.1 ; open volume PDF at https://drops.dagstuhl.de/storage/02dagstuhl-follow-ups/dfu-vol007/DFU.Vol7.15301/DFU.Vol7.15301.pdf . Inspected in that volume PDF (SHA-256 `948670b57b6afac5022446081b373fab318160876f20540e5c342b41d91c8cd4`) on 2026-12-16 UTC: Definition 56 and Theorem 57 (p. 26, width 1 if and only if there are totally symmetric polymorphisms of all arities), Theorem 58 (p. 27, decided by the canonical LP relaxation if and only if there are symmetric polymorphisms of all arities), and the remark closing Section 5.2 (p. 28, the two conditions are not equivalent, contrary to [Kun et al.](#kunodonnelltamakiyoshidazhou2012)).
-Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean).
+Further inspected in that volume PDF on 2026-12-27 UTC: Section 3 (p. 7, log-space reduction setup for nonempty relations), Section 3.1 Definition 14 and Theorem 15 (p. 8, primitive-positive interpretations and log-space reductions), Section 3.2 Theorem 16 with the following core paragraph and Theorem 17 (p. 9, core retractions and adding constants to a core), Section 3.4 Corollary 20 (p. 10, reduction implied by pp-construction, which is broader than a single pp-interpretation), and Section 4.2 Theorem 32 (p. 14, Inv–Pol Galois correspondence).
+Section 4.4 Corollary 42 (p. 18, the no-Taylor NP-completeness criterion) is distinct and is not proved by `npComplete_of_proj_quotient_on_core`.
+Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean), [Hardness/Core.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness/Core.lean), [Hardness/PPInterp.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness/PPInterp.lean), and [Hardness.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness.lean).
 
 <a id="baryossefjayramkerenidis2004"></a>
 ## baryossefjayramkerenidis2004
@@ -2173,6 +2175,17 @@ Donald Beaver, Silvio Micali, Phillip Rogaway.
 "The Round Complexity of Secure Protocols."
 *Proceedings of the 22nd Annual ACM Symposium on Theory of Computing (STOC '90)*, 503–513, 1990. https://doi.org/10.1145/100216.100287 . Bibliographic data from the DOI record and secondary listings, cited as the usual source of the point-and-permute technique.
 The full text was not inspected in this pass.
+
+<a id="bodirsky2026"></a>
+## bodirsky2026
+
+Manuel Bodirsky.
+"Graph Homomorphisms and Universal Algebra."
+Preprint arXiv:2602.14243v3, September 14, 2026, https://arxiv.org/abs/2602.14243v3 (bibliography key `Bodirsky2026`).
+Inspected in the arXiv v3 HTML version on 2026-12-27 UTC: Section 2.4 Proposition 2.7 (digraph core via minimum-image endomorphism, extended to relational structures in Section 17.1), Section 15.3 Lemma 17.2 (pp-definability reductions), Section 17.1 Lemma 17.3, Proposition 17.4, and Corollary 17.5 (automorphism-orbit pp-definability and adding constants to a finite core), Section 17.2 Definition 17.6 and Theorem 19.1 (primitive-positive interpretations and polynomial-time reductions), Section 21.2 Theorem 22.5 and Corollary 22.6 (Inv–Pol characterization and polymorphism-inclusion reductions), and Section 38.2 Theorem 38.10 (if direction: invariant subpowers and quotients yield primitive-positive interpretations).
+In `Hardness.lean`, `exists_ppInterp_of_hom_sub_pow` formalizes only the if direction of Theorem 38.10 under nonempty interpreted relations (`PPDefEq` without primitive falsity `⊥`), and `polyTimeReducible_of_ppInterp` proves native multi-tape Turing machine `PolyTimeReducible` on typed exact-arity `ExactCSPSAT` inputs (positive dimension `0 < dim`, total assignment required including on empty formulas).
+Section 17.2 Corollary 19.2 (`K₃`-source hardness formulation) and Section 42.3 Theorem 42.14 / Corollaries 42.15–42.16 (power elimination and equivalent characterizations) are distinct and are not proved by `npComplete_of_proj_quotient_on_core`.
+Cited by [InvPol.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/InvPol.lean), [Reduction.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Reduction.lean), [Hardness/Core.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness/Core.lean), [Hardness/PPInterp.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness/PPInterp.lean), and [Hardness.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness.lean).
 
 <a id="bodlaenderdowneyfellowshermelin2009"></a>
 ## bodlaenderdowneyfellowshermelin2009
@@ -3479,6 +3492,16 @@ Bernard Chazelle.
 *Journal of the ACM* 47(6), 1012–1027, 2000 (bibliography key `Chazelle2000`). https://doi.org/10.1145/355541.355554 ; cited from https://www.cs.princeton.edu/~chazelle/pubs/sheap.pdf (NECI Research Tech Report 99-097, July 1999, 16 pp., labeled *Journal of the ACM*, 47(6), 2000, pp. 1012–1027, SHA-256 `469ee469a956b193e35f83015bf85d00507ec4fac839aae4902bcc6cb564fc29`), inspected on 2026-11-26 UTC for Section 1, preprint p. 2, Theorem 1.1 (`0 < ε ≤ 1 / 2`, `O(1)` amortized per operation except `O(log(1 / ε))` for `insert`, at most `ε n` corrupted items at any given time), Sections 3–4, preprint pp. 4–12 (`next`/`child` binary-tree queue encoding, `fix_minlist`, `sift(v)` with parity/gap branching, and `dismantle`), Section 5.1, preprint pp. 12–13 (`r = 2 + 2 ⌈log(1 / ε)⌉`, Lemmas 5.1–5.2 bounding corrupted items by `n / 2 ^ (r - 3)`), and Section 5.2, preprint pp. 14–15 (amortized running time).
 Cited by [SoftHeap.lean](../CslibFrontier/DataStructure/PriorityQueue/WordRAM/SoftHeap.lean), [Params.lean](../CslibFrontier/DataStructure/PriorityQueue/WordRAM/SoftHeap/Params.lean), and [Standard.lean](../CslibFrontier/DataStructure/PriorityQueue/WordRAM/SoftHeap/Standard.lean) for a single-heap Word-RAM soft-heap step toward [#8624](https://github.com/cslib-community/cslib-frontier/issues/8624) (`insert`, `extractMin`, and `collectCorrupted`, without `meld` or arbitrary-handle `delete`) parameterized by arbitrary rank threshold `r : ℕ` and `rankThresholdForEps ε` (`0 < ε : ℚ`).
 The dismantling-free binary-tree representation, `defill` (`targetSize r k = 2 ^ ((k - r + 1) / 2)`), `12 / 2 ^ r` `sizeCap` recurrence (`shInv_corrupted_le`), `rankThresholdForEps ε` for arbitrary `0 < ε : ℚ` (extending Theorem 1.1's `0 < ε ≤ 1 / 2`), and `+(r : ℚ)` baseline credit in `itemPhi` are that module's self-contained Word-RAM adaptation rather than locators claimed from `Chazelle2000`.
+
+<a id="chen2006csp"></a>
+## chen2006csp
+
+Hubie Chen.
+"A Rendezvous of Logic, Complexity, and Algebra."
+Preprint arXiv:cs/0611018v1, November 3, 2006, https://arxiv.org/abs/cs/0611018v1 (bibliography key `Chen2006CSP`).
+Inspected in arXiv:cs/0611018v1 on 2026-12-27 UTC: Definition 3.7 and Proposition 3.9 (p. 8, primitive-positive definability without primitive falsity `⊥` and reductions via pp-definitions), Theorem 3.13 and Exercise 3.14 (pp. 9–10, finite-domain Inv–Pol Galois correspondence used as the Inv–Pol ingredient in `exists_ppInterp_of_hom_sub_pow`), Theorem 3.15 (p. 11, polymorphism-inclusion polynomial-time reduction), and Lemma 5.2 (p. 18, reduction from a Boolean CSP to its self-dual transform, with the reference-bit construction in its proof).
+In `Hardness.lean`, `npComplete_of_proj_quotient_on_core` specializes that reference-bit construction to ternary clauses via `SelfDualThreeSAT.npComplete` as its base NP-complete source problem.
+Cited by [SelfDualThreeSAT.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/SelfDualThreeSAT.lean), [InvPol.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/InvPol.lean), [Reduction.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Reduction.lean), and [Hardness.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness.lean).
 
 <a id="chenchencuipiresstockwell2025"></a>
 ## chenchencuipiresstockwell2025
@@ -10473,6 +10496,22 @@ Reinterpreting the same clauses as terms computes the Boolean dual, giving a DNF
 [DecisionTree/NormalFormSize](../CslibFrontier/Computability/DecisionTree/NormalFormSize.lean) bounds the combined count of DNF terms and CNF clauses by the leaf count of Definition 3.14 (p. 74).
 [DecisionTree/NormalForm](../CslibFrontier/Computability/DecisionTree/NormalForm.lean) gives correctness and the depth bound on both widths.
 [DNF/Monotone](../CslibFrontier/Logics/Propositional/DNF/Monotone.lean) characterizes monotone functions by positive DNFs and exhibits a formula with a negated literal computing the constant true function.
+§4.1, p. 95, Proposition 4.7 and Corollary 4.8, and §4.3, pp. 99–100, Theorem 4.20.
+[DNF/Influence](../CslibFrontier/Logics/Propositional/DNF/Influence.lean) derives the bound on total influence by twice the minimum DNF width from the existing bound for formulas of bounded width in distinct variables.
+For width at most `w` and `ε > 0`, Proposition 3.2 then bounds the Fourier weight above degree `⌊2w/ε⌋` by `ε`.
+For minimum size `s`, the same module proves the explicit bound `2 log₂(s + 1)`, including the empty formula.
+Each true-to-false pivotal coordinate must occur in every satisfied term.
+If there are `k` such coordinates, the expectation of `2^k` is at most `s + 1` because each term on `r` distinct variables is satisfied with probability at most `2^(-r)`.
+§4.5, pp. 103–107, Definitions 4.26–4.27, the LMN Theorem, Theorem 4.30 and Corollary 4.32.
+The AND/OR gate count of a layered circuit of size `s` is `M = s + 1` including the output, with negations of input literals free.
+Its AND/OR depth is at most the number of layers above the literals.
+The bounds below hold for general unbounded circuits with these resources, without requiring alternation or layering.
+[Unbounded/MultiSwitchingHastadTal](../CslibFrontier/Computability/Circuit/Boolean/Unbounded/MultiSwitchingHastadTal.lean) applies Tal's tail estimate with `r = ⌈log₂(2d/ε)⌉` to give error at most `ε`.
+For fixed `d ≥ 2`, `s > 1` and `0 < ε ≤ 1/2`, the resulting degree is `O_d((log s)^(d−1) log(1/ε))`, which suffices for the LMN Theorem.
+[Unbounded/AverageSensitivity](../CslibFrontier/Computability/Circuit/Boolean/Unbounded/AverageSensitivity.lean) already proves Theorem 4.30 with an explicit bound of order `(log(M + 4))^(d−1)` at fixed depth.
+For Corollary 4.32, agreement at least `1/2 + ε` implies absolute parity correlation at least `2ε`.
+Choosing a natural `r` with `d/2^r < 2ε`, Håstad's correlation bound in MultiSwitchingHastadTal forces `M > 2^k` for every integer `k ≥ 1` with `68 · 340^(d−1) · max(1,r) · k^(d−1) ≤ n`.
+Thus `s ≥ 2^k`, where the largest such `k` grows as `Θ(n^(1/(d−1)))` for fixed depth and advantage.
 §4.1, p. 93, Definition 4.1 (a DNF is an OR of terms, each an AND of literals, no term contains a variable and its negation, and the width of a term is its number of literals); p. 94, Definitions 4.3 (the size of a DNF is its number of terms and its width the maximum width of a term) and 4.4 (the same for CNFs); pp. 95–96, Proposition 4.9 (a function computed by a DNF or CNF of size `s` is `ε`-close, for `ε ∈ (0, 1]`, to one computed by a DNF of width `log(s/ε)`), proved by deleting the terms with more than `log(s/ε)` literals and a union bound, with "a similar proof" for CNFs.
 In [DNF/Width](../CslibFrontier/Logics/Propositional/DNF/Width.lean) the CNF case is read as giving a CNF, `0 < ε` suffices, and the narrow formula also has at most `s` terms.
 The library's terms may repeat a literal or contain both signs of a variable, so the theorems also state that the narrow formula has no repeated literal in any term or clause, that each term of the narrow DNF is consistent (`Term.consistent`) and that no clause of the narrow CNF is a tautology (`CNF.isTautClause`): Definition 4.1's restriction, carried to clauses by Definition 4.4.

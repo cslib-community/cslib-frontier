@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.Entropy
 public import Mathlib.Data.Fin.Tuple.Basic
+import CslibFrontier.Foundations.Data.Fin.Snoc
 import CslibFrontier.Probability.PMF.Marginal
 
 /-!
@@ -18,7 +19,8 @@ import CslibFrontier.Probability.PMF.Marginal
 The law `Cslib.Probability.MarkovChain.pathLaw π P n` of the first `n + 1` states of the chain with
 kernel `P` started from `π`: append one step of `P` at a time. When `π` is stationary, every state
 of the path has law `π` (`Cslib.Probability.MarkovChain.pathLaw_map_eval`), and paths restrict to
-shorter paths (`Cslib.Probability.MarkovChain.pathLaw_map_init`).
+shorter paths (`Cslib.Probability.MarkovChain.pathLaw_map_init`). Dropping the first state of a
+stationary path also gives the shorter path law (`Cslib.Probability.MarkovChain.pathLaw_map_tail`).
 
 The *block entropy* of a labeling `L` is the entropy of the labels of a path
 (`Cslib.Probability.MarkovChain.blockEntropy`); the entropy rate of
@@ -27,6 +29,12 @@ The *block entropy* of a labeling `L` is the entropy of the labels of a path
 ## Main definitions
 
 * `Cslib.Probability.MarkovChain.pathLaw`, `Cslib.Probability.MarkovChain.blockEntropy`.
+
+## Main results
+
+* `Cslib.Probability.MarkovChain.pathLaw_map_init`: paths restrict to shorter paths.
+* `Cslib.Probability.MarkovChain.pathLaw_map_eval`: from a stationary law, every state has law `π`.
+* `Cslib.Probability.MarkovChain.pathLaw_map_tail`: stationary paths are shift-invariant.
 
 ## References
 
@@ -83,6 +91,26 @@ theorem pathLaw_map_eval (π : PMF V) (P : V → PMF V) (hP : π.bind P = π) (n
             rw [PMF.map_comp]; rfl
         _ = π := by rw [pathLaw_map_init]; exact ih j
     · exact pathLaw_map_last π P hP (n + 1)
+
+/-- **Stationary paths are shift-invariant**: dropping the first state of a stationary path gives
+the law of the shorter path. -/
+theorem pathLaw_map_tail (π : PMF V) (P : V → PMF V) (hP : π.bind P = π) (n : ℕ) :
+    (pathLaw π P (n + 1)).map Fin.tail = pathLaw π P n := by
+  induction n with
+  | zero =>
+    have h (y : Fin 1 → V) (z : V) : Fin.tail (Fin.snoc y z : Fin 2 → V) = fun _ : Fin 1 => z :=
+      funext fun i => by
+        rw [Subsingleton.elim i (Fin.last 0)]
+        simp only [Fin.tail, Fin.succ_last, Fin.snoc_last]
+    simp only [pathLaw_succ, PMF.map_bind, PMF.map_comp, Function.comp_def, h]
+    rw [show pathLaw π P 0 = π.map fun v _ => v from rfl, PMF.bind_map]
+    simp only [Function.comp_def]
+    rw [← PMF.map_bind, hP]
+  | succ n ih =>
+    conv_rhs => rw [pathLaw_succ, ← ih, PMF.bind_map]
+    rw [pathLaw_succ, PMF.map_bind]
+    simp only [PMF.map_comp, Function.comp_def, Cslib.ForMathlib.Fin.tail_snoc]
+    rfl
 
 variable {Lab : Type*}
 

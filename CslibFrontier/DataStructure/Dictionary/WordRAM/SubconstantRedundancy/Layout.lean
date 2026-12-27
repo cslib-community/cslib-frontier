@@ -31,8 +31,9 @@ the full-tree Word-RAM representation invariant (`SplitLeafRep`, `TreeMemRep`):
    and proves `relocateTreeLayout_canonical`.
 3. **Constant-cost split-leaf header helpers**: computes `leafSubBitOff` (`sub3BaseOff` when
    `3 ≤ depth`, `leafSub2BaseOff` otherwise) and proves `Memory.FramedTriple` (`memoryCost` `0`,
-   `10`, and `12`), `SplitLeafRep` ↔ `LeafMinimapRep` transport, and `Realizes .exact`
-   certificates for `leafSubBitOffGenProg`, `stageLeafHdrGenProg`, and `commitLeafHdrGenProg`.
+   `10`, and `12`), `SplitLeafRep` ↔ `LeafMinimapRep` transport, and `RealizesBounded .exact` /
+   `Realizes .exact` certificates for `leafSubBitOffGenProg`, `stageLeafHdrGenProg`, and
+   `commitLeafHdrGenProg`.
 4. **Full-tree representation invariant**: couples `V ≤ 2 ^ w`, `ClmulTabRep`, `extractScheme`,
    `MinimapTablesRep`, `MinimapTransRep`, `ChooseTabRep`, `LevelDescTableRep`, `DfsLookupTabRep`,
    `Sub3SubtreeMatches`, `RootStorageRep`, `InnerTableRep`, `WaitingListRep`, `SplitLeafRep`,
@@ -66,9 +67,10 @@ region containment/disjointness, `TreeMemRep` congruence/inhabitation, and downs
   `commitLeafHdrGenProg_minimapToSplit_framedTriple`: framed Word-RAM `Memory.FramedTriple`
   specifications (costs `0`, `10`, and `12`) and `SplitLeafRep` ↔ `LeafMinimapRep` header
   transport.
-* `realizes_leafSubBitOffGen`, `realizes_stageLeafHdrGen`, `realizes_commitLeafHdrGen`:
-  uniform parameter-free `Realizes .exact` certificates for split-leaf header addressing, staging,
-  and commit.
+* `realizesBounded_leafSubBitOffGen`, `realizesBounded_stageLeafHdrGen`,
+  `realizesBounded_commitLeafHdrGen`, `realizes_leafSubBitOffGen`, `realizes_stageLeafHdrGen`,
+  `realizes_commitLeafHdrGen`: uniform parameter-free frontier-bounded `RealizesBounded .exact`
+  and `Realizes .exact` certificates for split-leaf header addressing, staging, and commit.
 * `seedBaseOffOf_add_levelSeedSliceBits_le`, `seedBaseOffOf_add_nodeHashSeedBits_le`: primary and
   alternate level and per-node hash-seed slice containment within `altSeedRegionOffOf` and
   `waitRegionOffOf`.
@@ -579,9 +581,10 @@ theorem leafSubBitOffGenProg_framedTriple {w : ℕ} (ls : LeafStageEnv) (u : ℕ
           (ls.idSeedBitsDepth + ls.subBits) +
         ls.idSeedBitsDepth))
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `leafSubBitOffGenProg`. -/
-theorem realizes_leafSubBitOffGen :
-    Realizes .exact leafSubBitOffGenProg
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`leafSubBitOffGenProg`. -/
+theorem realizesBounded_leafSubBitOffGen :
+    RealizesBounded .exact leafSubBitOffGenProg
       (WordEncoding.encode (α := LeafStageEnv × ℕ))
       (WordEncoding.encode (α := ℕ))
       LeafSubBitOffPre (fun _ _ => 0) := by
@@ -608,6 +611,14 @@ theorem realizes_leafSubBitOffGen :
         Nat.and_le_left
       try rw [hsh]
       omega)
+
+/-- Uniform parameter-free `Realizes .exact` certificate for `leafSubBitOffGenProg`. -/
+theorem realizes_leafSubBitOffGen :
+    Realizes .exact leafSubBitOffGenProg
+      (WordEncoding.encode (α := LeafStageEnv × ℕ))
+      (WordEncoding.encode (α := ℕ))
+      LeafSubBitOffPre (fun _ _ => 0) :=
+  realizesBounded_leafSubBitOffGen.toRealizes
 
 /-- `leafSubBitOffGenProg` leaves the memory state unchanged. -/
 theorem clientState_leafSubBitOffGenProg (d : LeafStageEnv × ℕ) (s : Memory.State) :
@@ -772,13 +783,15 @@ theorem commitLeafHdrGenProg_framedTriple {w totalBits : ℕ} {ls : LeafStageEnv
       Fits w totalBits ∧
       ls.mm.streamBase + packedWords totalBits 1 w ≤ s.frontier
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `stageLeafHdrGenProg`. -/
-theorem realizes_stageLeafHdrGen :
-    Realizes .exact stageLeafHdrGenProg
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`stageLeafHdrGenProg`. -/
+theorem realizesBounded_stageLeafHdrGen :
+    RealizesBounded .exact stageLeafHdrGenProg
       (WordEncoding.encode (α := LeafStageEnv × ℕ))
       (WordEncoding.encode (α := Unit))
       StageLeafHdrPre (fun _ _ => 0) := by
-  realize [realizes_leafSubBitOffGen, realizes_readBitsAtGen, realizes_writeBitsAtGen]
+  realize [realizesBounded_leafSubBitOffGen, realizesBounded_readBitsAtGen,
+    realizesBounded_writeBitsAtGen]
   all_goals (
     rcases d with ⟨ls, u⟩
     obtain ⟨totalBits, hw_eq, hsb_w, hsp_w, hhb_w, hl_pre, hsub_bd, hsp_bd,
@@ -810,6 +823,14 @@ theorem realizes_stageLeafHdrGen :
       | exact ⟨totalBits, rfl, hw_pos, hsp_w, by omega, hfr⟩
       | exact ⟨totalBits, rfl, hw_pos, hhb_w, by omega, hfr⟩)
 
+/-- Uniform parameter-free `Realizes .exact` certificate for `stageLeafHdrGenProg`. -/
+theorem realizes_stageLeafHdrGen :
+    Realizes .exact stageLeafHdrGenProg
+      (WordEncoding.encode (α := LeafStageEnv × ℕ))
+      (WordEncoding.encode (α := Unit))
+      StageLeafHdrPre (fun _ _ => 0) :=
+  realizesBounded_stageLeafHdrGen.toRealizes
+
 /-- Safety domain for `commitLeafHdrGenProg`. -/
 @[expose] def CommitLeafHdrPre (w : ℕ) : LeafStageEnv × ℕ → Memory.State → Prop
   | (ls, u), s =>
@@ -826,13 +847,15 @@ theorem realizes_stageLeafHdrGen :
       Fits w totalBits ∧
       ls.mm.streamBase + packedWords totalBits 1 w ≤ s.frontier
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `commitLeafHdrGenProg`. -/
-theorem realizes_commitLeafHdrGen :
-    Realizes .exact commitLeafHdrGenProg
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`commitLeafHdrGenProg`. -/
+theorem realizesBounded_commitLeafHdrGen :
+    RealizesBounded .exact commitLeafHdrGenProg
       (WordEncoding.encode (α := LeafStageEnv × ℕ))
       (WordEncoding.encode (α := Unit))
       CommitLeafHdrPre (fun _ _ => 0) := by
-  realize [realizes_leafSubBitOffGen, realizes_readBitsAtGen, realizes_writeBitsAtGen]
+  realize [realizesBounded_leafSubBitOffGen, realizesBounded_readBitsAtGen,
+    realizesBounded_writeBitsAtGen]
   all_goals (
     rcases d with ⟨ls, u⟩
     obtain ⟨totalBits, hw_eq, hsb_w, hsp_w, hhb_w, hl_pre, hsub_bd, hsp_bd,
@@ -863,6 +886,14 @@ theorem realizes_commitLeafHdrGen :
       | exact ⟨totalBits, rfl, hw_pos, hhb_w, by omega, hfr⟩
       | exact ⟨totalBits, rfl, hw_pos, hsb_w, by omega, hfr⟩
       | exact ⟨totalBits, rfl, hw_pos, hsp_w, by omega, hfr⟩)
+
+/-- Uniform parameter-free `Realizes .exact` certificate for `commitLeafHdrGenProg`. -/
+theorem realizes_commitLeafHdrGen :
+    Realizes .exact commitLeafHdrGenProg
+      (WordEncoding.encode (α := LeafStageEnv × ℕ))
+      (WordEncoding.encode (α := Unit))
+      CommitLeafHdrPre (fun _ _ => 0) :=
+  realizesBounded_commitLeafHdrGen.toRealizes
 
 attribute [irreducible] leafSubBitOffGenProg stageLeafHdrGenProg commitLeafHdrGenProg
 
