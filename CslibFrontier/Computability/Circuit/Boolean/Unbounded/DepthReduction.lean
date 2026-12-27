@@ -240,4 +240,3 @@ theorem Alternating.rpProb_complexity_ge_le (C : Alternating n d) {ε : ℝ}
   simpa using error_le zero_lt_one hε
 
 end Cslib.Circuits.Boolean.Unbounded
-

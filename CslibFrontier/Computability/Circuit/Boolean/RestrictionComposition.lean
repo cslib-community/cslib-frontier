@@ -71,4 +71,3 @@ theorem rpProb_comp (p q : ℝ) (E : Finset (PartialAssignment (Fin n))) :
   simp only [sum_ite_eq, mul_ite, mul_zero]
 
 end Cslib.BitString
-

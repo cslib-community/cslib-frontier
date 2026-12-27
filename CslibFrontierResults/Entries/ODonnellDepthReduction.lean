@@ -22,8 +22,7 @@ register_result "odonnell-alternating-depth-reduction" where
   ]
   theorems := [Cslib.Circuits.Boolean.Unbounded.Alternating.rpProb_complexity_ge_le]
   scope := "For an alternating layered circuit of depth d ≥ 2 with s interior gates and \
-    bottom fan-in at most w (its maximum), take 0 < ε ≤ 1 and ℓ = log₂(2s/ε). Under \
+    maximum bottom fan-in w, take 0 < ε ≤ 1 and ℓ = log₂(2s/ε). Under \
     independent restrictions with free probability (1/(10w)) (1/(10ℓ))^(d−2), the \
     probability of decision tree complexity at least log₂(2/ε) is at most ε. With \
     zero size or width the event is empty, including under totalized division."
-
