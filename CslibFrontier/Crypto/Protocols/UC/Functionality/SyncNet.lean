@@ -65,11 +65,11 @@ authenticated-round barrier with a round-`0` immutable public-key directory in o
 `IdealFunctionality` (and stores only the split previous-round delivery `(prevHonest, prevInjected)`
 so its state is directly word-encodable for word-encodable `W`).
 
-* *No ideal signatures or unforgeability.* When `C` is nonempty, `inject` accepts **every** `pkt : W`
-  without inspecting its contents, modeling a rushing adversary that may equivocate and send
-  arbitrary malformed or forged packets on behalf of corrupted parties. When `C = ∅`, `inject`
-  rejects (`SyncNetState.onBackdoor_inject_empty`), modeling authenticated point-to-point channels
-  with no corrupted sender.
+* *No ideal signatures or unforgeability.* When `C` is nonempty, `inject` accepts
+  **every** `pkt : W` without inspecting its contents, modeling a rushing adversary that may
+  equivocate and send arbitrary malformed or forged packets on behalf of corrupted parties. When
+  `C = ∅`, `inject` rejects (`SyncNetState.onBackdoor_inject_empty`), modeling authenticated
+  point-to-point channels with no corrupted sender.
 * *Rushing, rogue-key-capable round-`0` PKI.* Behind `corruptRouter C`, corrupted parties `i ∈ C`
   may call `registerKey pk` with any bit string `pk : List Bool` (including copying an honest
   party's key after calling `inspectKey`), once during round `0`. Registration is first-write-wins
