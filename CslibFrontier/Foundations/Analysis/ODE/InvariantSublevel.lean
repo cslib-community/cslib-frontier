@@ -34,7 +34,7 @@ namespace Cslib.ForMathlib
 variable {V V' f : ℝ → ℝ} {a b α : ℝ}
 
 /-- The sublevel set `V ≤ 1` is not left while `V' ≤ 2 α (1 - V)`. -/
-private theorem le_one_of_deriv_le
+theorem le_one_of_deriv_le
     (hV : ∀ t ∈ Icc a b, HasDerivWithinAt V (V' t) (Icc a b) t)
     (hrate : ∀ t ∈ Icc a b, V' t ≤ 2 * α * (1 - V t)) (h₀ : V a ≤ 1) {t : ℝ}
     (ht : t ∈ Icc a b) : V t ≤ 1 := by
