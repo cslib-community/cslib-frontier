@@ -22,7 +22,7 @@ import Mathlib.Tactic.Ring
 # Sharp asymptotics for nearly balanced Tribes
 
 For width `w` write `s = tribesSize w` and `n = s w`. The maximality of `s`
-puts `(1 - 2^(-w))^s` just above one half. Taking logarithms and keeping a
+puts `(1 - 2^(-w))^s` at least one half. Taking logarithms and keeping a
 quadratic term shows that the deficit of `s` from `(ln 2) 2^w` stays bounded
 away from zero.
 
@@ -111,17 +111,16 @@ private theorem tendsto_tribesSize_mul_inv_pow :
     Tendsto (fun w : ℕ => tribesSize w * (2⁻¹ : ℝ) ^ w) atTop (𝓝 (log 2)) := by
   have hlo := (tendsto_const_nhds (x := log 2)).sub (tendsto_inv_two_pow.const_mul 2)
   rw [mul_zero, sub_zero] at hlo
-  refine tendsto_of_tendsto_of_tendsto_of_le_of_le' hlo tendsto_const_nhds ?_ ?_
-  · filter_upwards [eventually_ge_atTop 1] with w hw
-    have h := mul_le_mul_of_nonneg_right (tribesSize_gap hw).2
-      (by positivity : (0 : ℝ) ≤ 2⁻¹ ^ w)
-    rw [sub_mul, mul_assoc, ← mul_pow, mul_inv_cancel₀ two_ne_zero, one_pow, mul_one] at h
-    linarith
-  · filter_upwards [eventually_ge_atTop 1] with w hw
-    have h := mul_le_mul_of_nonneg_right (tribesSize_gap hw).1
-      (by positivity : (0 : ℝ) ≤ 2⁻¹ ^ w)
-    rw [sub_mul, mul_assoc, ← mul_pow, mul_inv_cancel₀ two_ne_zero, one_pow, mul_one] at h
-    linarith [show (0 : ℝ) ≤ 2⁻¹ ^ w by positivity]
+  have hb : ∀ᶠ w : ℕ in atTop, log 2 - 2 * (2⁻¹ : ℝ) ^ w ≤ tribesSize w * (2⁻¹ : ℝ) ^ w ∧
+      tribesSize w * (2⁻¹ : ℝ) ^ w ≤ log 2 := by
+    filter_upwards [eventually_ge_atTop 1] with w hw
+    have hp : (0 : ℝ) ≤ 2⁻¹ ^ w := by positivity
+    have h₁ := mul_le_mul_of_nonneg_right (tribesSize_gap hw).1 hp
+    have h₂ := mul_le_mul_of_nonneg_right (tribesSize_gap hw).2 hp
+    rw [sub_mul, mul_assoc, ← mul_pow, mul_inv_cancel₀ two_ne_zero, one_pow, mul_one] at h₁ h₂
+    constructor <;> linarith
+  exact tendsto_of_tendsto_of_tendsto_of_le_of_le' hlo tendsto_const_nhds
+    (hb.mono fun _ h => h.1) (hb.mono fun _ h => h.2)
 
 private theorem tribesSize_pos {w : ℕ} (hw : 1 ≤ w) : (0 : ℝ) < tribesSize w :=
   Nat.cast_pos.mpr (lt_of_lt_of_le Nat.one_le_two_pow (two_pow_sub_one_le_tribesSize hw))
