@@ -375,20 +375,20 @@ register_result "imbe-adaptive-smoothing" where
     the standard, and by a simulation of 100000 frames. Later changes are to the wording only. \
     Record: \
     https://github.com/cslib-community/cslib-frontier/pull/23472#issuecomment-8129589314"
-  scope := "The definitions follow the text of the standard. None of the theorems is in it. The \
-    sum of the smoothed amplitudes is the smaller of the sum of the amplitudes and the limit \
+  scope := "The definitions follow the text of the standard. None of the theorems is in it. \
+    The sum of the smoothed amplitudes is the smaller of the sum of the amplitudes and the limit \
     (115), if the limit is not negative. The limit is 20480 for a good frame, and otherwise it \
     is that of the previous frame plus 6000 minus 300 for each corrected error. The decoder \
     corrects at most 15 errors in a frame, so in this case the limit grows by at least 1500, and \
     it never falls below 20480 once it has reached it. So a frame whose amplitudes have a sum \
-    below 20480 is not scaled, whatever the number of errors. The threshold (112) for the voicing \
-    is above 44.7, because the local energy (111) is at least 10000, so the decoded voicing of a \
-    harmonic with an amplitude of at most 44.7 is kept. Annex A has no initial value for the \
-    limit, which a first frame with more than six corrected errors needs if it is not repeated. \
-    The theorems on the limit assume that the previous one is at least 20480, as it is after \
-    every good frame. They are about one frame, and do not say whether the limit is updated in a \
-    repeated or muted frame; Flow Chart 9 computes it only in the other frames. Nothing is \
-    claimed about the quality of the speech."
+    below 20480 is not scaled, whatever the number of errors, if the limit of the previous frame \
+    is at least 20480. The threshold (112) for the voicing is above 44.7, because the local \
+    energy (111) is at least 10000, so the decoded voicing of a harmonic with an amplitude of at \
+    most 44.7 is kept. Annex A has no initial value for the limit, which a first frame with more \
+    than six corrected errors needs if it is not repeated. The theorems on the limit assume that \
+    the previous one is at least 20480, as it is after every good frame. They are about one \
+    frame, and do not say whether the limit is updated in a repeated or muted frame; Flow Chart \
+    9 computes it only in the other frames. Nothing is claimed about the quality of the speech."
 
 register_result "imbe-closed-loop" where
   title := "The errors of the Project 25 IMBE amplitude coder do not build up over the frames"

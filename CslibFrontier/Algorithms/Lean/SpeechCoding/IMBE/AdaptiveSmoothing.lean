@@ -25,13 +25,14 @@ below a limit `τ_M`, the amplitudes are scaled so that their sum is the limit, 
 (116). The threshold depends on a running mean of the energy, equation (111), and both depend on the
 number `ε_T` of corrected errors and on the estimate `ε_R` of the error rate.
 
-This file proves facts about these rules that the standard does not state. The sum of the smoothed
-amplitudes is the smaller of the sum and the limit. The limit is `20480` for a good frame, and
-otherwise it is that of the previous frame plus `6000 - 300 ε_T`. The decoder corrects at most 15
-errors in a frame, so this increment is at least `1500`: the limit never falls below `20480` once
-it has reached it, and it grows during a run of bad frames. So a frame with a sum below `20480` is
-never scaled. The threshold `V_M` is always above `44.7`, so the voicing of weaker harmonics never
-changes.
+This file proves facts about these rules that the standard does not state. If the limit is not
+negative, the sum of the smoothed amplitudes is the smaller of the sum and the limit. The limit is
+`20480` for a good frame, and otherwise it is that of the previous frame plus `6000 - 300 ε_T`. The
+decoder corrects at most 15 errors in a frame, so this increment is at least `1500`: the limit never
+falls below `20480` once it has reached it, and it grows during a run of bad frames. So a frame with
+a sum below `20480` is not scaled if the limit of the previous frame is at least `20480`. The local
+energy (111) is at least `10000`, so the threshold `V_M` is always above `44.7`, and the voicing of
+weaker harmonics never changes.
 
 ## Main definitions
 
@@ -44,9 +45,10 @@ changes.
 ## Main results
 
 * `Cslib.IMBE.sum_smoothAmplitude`: the sum of the smoothed amplitudes is the smaller of the sum
-  and the limit.
+  and the limit, for a limit that is not negative.
 * `Cslib.IMBE.amplitudeLimit_eq_or_le`: the limit is `20480`, or it grows by at least `1500`.
-* `Cslib.IMBE.smoothAmplitude_eq_self`: a frame with a sum below `20480` is not scaled.
+* `Cslib.IMBE.smoothAmplitude_eq_self`: a frame with a sum below `20480` is not scaled, if the
+  limit of the previous frame is at least `20480`.
 * `Cslib.IMBE.smoothVoicing_eq_self`: the voicing of a harmonic with an amplitude of at most `44.7`
   does not change.
 
@@ -54,10 +56,10 @@ changes.
 
 Annex A of the standard has no initial value for the limit `τ_M`. The initial estimate of the error
 rate is `0`, so the first frame needs one if it has more than six corrected errors and is not
-repeated. The results assume that the limit of the previous frame is at least `20480`, which holds
-after any good frame. They are about one frame, so they do not depend on whether the limit is
-updated in a repeated or muted frame. The text does not say this, and Flow Chart 9 computes the
-limit only in the other frames.
+repeated. The results `le_amplitudeLimit` and `smoothAmplitude_eq_self` assume that the limit of the
+previous frame is at least `20480`, which holds after any good frame. They are about one frame, so
+they do not depend on whether the limit is updated in a repeated or muted frame. The text does not
+say this, and Flow Chart 9 computes the limit only in the other frames.
 
 The threshold is infinite for a good frame, so it is a value of `WithTop ℝ`.
 
@@ -106,8 +108,8 @@ factor is zero by convention. -/
 
 variable {r s τ : ℝ} {L : ℕ} {M : ℕ → ℝ}
 
-/-- **The smoothed amplitudes keep the limit.** Their sum is the smaller of the sum of the
-amplitudes and the limit. -/
+/-- **The smoothed amplitudes keep the limit.** If the limit is not negative, their sum is the
+smaller of the sum of the amplitudes and the limit. -/
 theorem sum_smoothAmplitude (hτ : 0 ≤ τ) (L : ℕ) (M : ℕ → ℝ) :
     ∑ l ∈ Icc 1 L, smoothAmplitude τ L M l = min (∑ l ∈ Icc 1 L, M l) τ := by
   simp only [smoothAmplitude, ← mul_sum]
@@ -129,20 +131,22 @@ theorem amplitudeLimit_eq_or_le (r : ℝ) (c : CodeVectors) (τ : ℝ) :
   · right
     linarith
 
-/-- The limit stays at least `20480`. -/
+/-- If the limit of the previous frame is at least `20480`, then so is that of this frame. -/
 theorem le_amplitudeLimit (r : ℝ) (c : CodeVectors) (hτ : 20480 ≤ τ) :
     20480 ≤ amplitudeLimit r (totalErrors c) τ := by
   rcases amplitudeLimit_eq_or_le r c τ with h | h <;> linarith
 
-/-- **Frames that are not loud are not scaled.** If the sum of the amplitudes is below `20480`, the
-smoothing does not change them, whatever the number of errors. -/
+/-- **Frames that are not loud are not scaled.** If the limit `τ` of the previous frame is at least
+`20480` and the sum of the amplitudes is below `20480`, the smoothing does not change them, whatever
+the number of errors. -/
 theorem smoothAmplitude_eq_self (r : ℝ) (c : CodeVectors) (hτ : 20480 ≤ τ)
     (hM : ∑ l ∈ Icc 1 L, M l < 20480) :
     smoothAmplitude (amplitudeLimit r (totalErrors c) τ) L M = M := by
   ext l
   rw [smoothAmplitude, ite_eq_left (hM.trans_le (le_amplitudeLimit r c hτ)), one_mul]
 
-/-- The threshold for the voicing decisions is above `44.7`. -/
+/-- If the local energy is at least `10000`, as in (111), the threshold for the voicing decisions is
+above `44.7`. -/
 theorem lt_voicingThreshold (r : ℝ) (εT ε4 : ℕ) (hs : 10000 ≤ s) :
     ((44.7 : ℝ) : WithTop ℝ) < voicingThreshold r εT ε4 s := by
   have h1 : (31.62 : ℝ) ≤ s ^ (0.375 : ℝ) := by
