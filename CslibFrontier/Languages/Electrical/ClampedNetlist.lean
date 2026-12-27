@@ -422,7 +422,7 @@ private theorem probe_mulVec {c : Netlist} (z : Fin c.size → ℝ) :
   exact congrFun h 0
 
 /-- An output of the reconstructed unknowns, for an input in two parts. -/
-private theorem mulVec_reconstruct {ι m κ ρ o : Type*} [Fintype ι] [Fintype m] [Fintype κ]
+theorem mulVec_reconstruct {ι m κ ρ o : Type*} [Fintype ι] [Fintype m] [Fintype κ]
     [Fintype ρ] [DecidableEq ι] [DecidableEq κ] [DecidableEq ρ] {S : DescriptorSystem ι m}
     (D : S.IndexOneDecoupling κ ρ) (H : Matrix o ι ℝ) (x : κ → ℝ) (v v' : m → ℝ) :
     H *ᵥ D.reconstruct x (v + v') = (H * D.Q₁) *ᵥ x -
@@ -531,15 +531,12 @@ theorem isClampedTrajectoryOn_of_isSolutionOn (hc : (c.withClamp p q).check = tr
       (c.withClamp p q).mna.G *ᵥ clampInput c p q (u t) a + (c.withClamp p q).mna.b) (hw t ht))
 
 /-- The charges and fluxes of the reconstructed unknowns are those of the state. -/
-theorem stored_reconstruct {κ ρ : Type*} [Fintype κ] [Fintype ρ] [DecidableEq κ] [DecidableEq ρ]
-    (D : (c.withClamp p q).mna.IndexOneDecoupling κ ρ)
-    (φ₀ : Fin c.nodes → ℝ) (i₀ : Fin (c.withClamp p q).branches.length → ℝ)
-    (v : Fin (c.withClamp p q).inputs → ℝ) {z : Fin (c.withClamp p q).size → ℝ}
-    (hz : z = D.reconstruct
-      (D.Q₁' *ᵥ (Fin.append φ₀ i₀ : Fin (c.withClamp p q).size → ℝ)) v) :
-    (c.withClamp p q).stored (fun j => z (Fin.castAdd _ j)) (fun b => z (Fin.natAdd _ b)) =
-      (c.withClamp p q).stored φ₀ i₀ := by
-  refine (stored_eq_iff (c := c.withClamp p q)).2 ?_
+theorem stored_reconstruct {c : Netlist} {κ ρ : Type*} [Fintype κ] [Fintype ρ] [DecidableEq κ]
+    [DecidableEq ρ] (D : c.mna.IndexOneDecoupling κ ρ) (φ₀ : Fin c.nodes → ℝ)
+    (i₀ : Fin c.branches.length → ℝ) (v : Fin c.inputs → ℝ) {z : Fin c.size → ℝ}
+    (hz : z = D.reconstruct (D.Q₁' *ᵥ (Fin.append φ₀ i₀ : Fin c.size → ℝ)) v) :
+    c.stored (fun j => z (Fin.castAdd _ j)) (fun b => z (Fin.natAdd _ b)) = c.stored φ₀ i₀ := by
+  refine stored_eq_iff.2 ?_
   rw [Fin.append_castAdd_natAdd, hz]
   conv_lhs => rw [D.E_eq_mul_Q₁_mul_Q₁', ← mulVec_mulVec, D.Q₁'_mulVec_reconstruct]
   conv_rhs => rw [D.E_eq_mul_Q₁_mul_Q₁', ← mulVec_mulVec]
