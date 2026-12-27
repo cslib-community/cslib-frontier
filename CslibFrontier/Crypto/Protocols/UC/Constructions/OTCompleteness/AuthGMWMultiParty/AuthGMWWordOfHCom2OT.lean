@@ -49,7 +49,7 @@ and `j ∈ C`, e.g. `{1}` or `{1, 2}` at `n = 3`), the bound counts the total ca
 
 To bound `q` on the single-hop environments without certifying call budgets for `hComMulSimWord` or
 `comAndSimWord`, the tail-slot proof factors through the intermediate parallel family running
-`hComMulWordProtocolOfHCom2` against `hComMulWordSlotSimOfOT` (constant call budget `143`): only the
+`hComMulWordProtocolOfHCom2` against `hComMulWordSlotSimOfOT` (constant call budget `147`): only the
 string-OT replacement step requires `isQueryBounded_hetSessionHopEnv`, while the second step to
 `fHComMulWord` uses the unbounded-environment bound
 `advantage_hComMulWordProtocolOfHCom2_compSim_le` via `SSP.advantage_parFinDep_le_sum`.
@@ -261,10 +261,10 @@ synchronous-barrier and implicit-broadcast stand-ins of `authGMWHybridWord` and
 /-- Upper bound on the calls reaching a single pairwise `hComMulWordProtocolOfHCom2OT` session in
 the string-OT hybrid hop when `q` calls enter `authGMWWordProtocolOfHCom2OT n cap`: `q` absorbed by
 `authGMWHybridBudget n` and then by the `(pairCount n + 1)`-session `sessionHopPoly` bound for
-`pπ = n + 912 * κ ^ 2 + 3740 * κ + 3649`, `pφ = n + 24 * κ ^ 2 + 104 * κ + 109`, and `pD = 143`. -/
+`pπ = n + 912 * κ ^ 2 + 3740 * κ + 3649`, `pφ = n + 24 * κ ^ 2 + 104 * κ + 109`, and `pD = 147`. -/
 @[expose] def authGMWOfHCom2OTCalls (n κ q : ℕ) : ℕ :=
   ucAbsorbBound (ucAbsorbBound q (authGMWHybridBudget n))
-    ((pairCount n + 1) * (146 * n + 4392 * κ ^ 2 + 18820 * κ + 19598))
+    ((pairCount n + 1) * (150 * n + 4488 * κ ^ 2 + 19236 * κ + 20038))
 
 /-- Call-independent part of the statistical error of `authGMWWordProtocolOfHCom2OT n cap` against
 `fAuthGMWWord n cap`: sums the `pairCount n` pairwise `hComMulOfHCom2Err` terms, the session-`0`
@@ -441,35 +441,11 @@ private theorem relayAdversary_polyBounded (n : ℕ) {Q R Q' R' : Type}
   rw [eval_one]
   exact ⟨.pure _ _, fun _ _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _)⟩
 
-private theorem singleSlotSim_polyBounded {m n : ℕ} {In Out NetQ NetR : Type}
-    {SubIn SubOut : Fin (m + 1) → Type} {NQ₁₀ NR₁₀ NQ₂₀ NR₂₀ : Type}
-    {TailNQ TailNR : Fin m → Type}
-    {S₀ : Adversary n (RoutedNetQ n (SubIn 0) NQ₁₀) (RoutedNetR (SubOut 0) NR₁₀)
-      (RoutedNetQ n (SubIn 0) NQ₂₀) (RoutedNetR (SubOut 0) NR₂₀)}
-    {p : Polynomial ℕ} (hS₀ : S₀.PolyBounded p) (hp : ∀ κ, 1 ≤ p.eval κ) :
-    (singleSlotSim (TailNQ := TailNQ) (TailNR := TailNR) In Out NetQ NetR S₀).PolyBounded p :=
-  fun κ C => by
-    have h0 := hS₀ κ C
-    have hq1 {ι α : Type} {spec : OracleSpec ι} (q' : ι) {f : spec q' → α} :
-        OracleComp.IsQueryBounded (f <$> ProbOracleComp.query (spec := spec) q') (p.eval κ) :=
-      (OracleComp.isCostBounded_map_iff _ _ _).mpr ((OracleComp.IsCostBounded.query _).mono (hp κ))
-    refine ⟨h0.1, fun q s => ?_⟩
-    rcases q with _ | (_ | ⟨j, sq⟩)
-    · exact hq1 _
-    · exact hq1 _
-    · cases j using Fin.cases with
-      | zero =>
-        exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr (h0.2 sq s)).interpret fun
-          | .inl _ => .query _
-          | .inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _)
-      | succ _ => exact hq1 _
-
 private theorem hComMulWordSlotSimOfOT_polyBounded :
-    hComMulWordSlotSimOfOT.PolyBounded 143 :=
+    hComMulWordSlotSimOfOT.PolyBounded 147 :=
   (compSim_polyBounded
     (compSim_polyBounded (relayAdversary_polyBounded 2 _ _)
-      (singleSlotSim_polyBounded (dynStringOTWordSim_polyBounded MulOTSID mulOTLen)
-        fun _ => by simp))
+      (singleSlotSim_polyBounded (dynStringOTWordSim_polyBounded MulOTSID mulOTLen)))
     (relayAdversary_polyBounded 2 _ _)).mono fun _ => by simp
 
 private abbrev authGMWTailSubs (n : ℕ) {NQ NR : Type}
@@ -524,7 +500,7 @@ private theorem isQueryBounded_tailOTHopEnv (n : ℕ) (cap : ℕ → ℕ) (C : F
   let pπ : Polynomial ℕ := Polynomial.C n + (912 * X ^ 2 + 3740 * X + 3649)
   let pφ : Polynomial ℕ := Polynomial.C n + (24 * X ^ 2 + 104 * X + 109)
   have hbudget : (sessionHopPoly (pairCount n + 1) (Polynomial.C q)
-      (Polynomial.C (authGMWHybridBudget n)) pπ pφ 143).eval κ =
+      (Polynomial.C (authGMWHybridBudget n)) pπ pφ 147).eval κ =
       authGMWOfHCom2OTCalls n κ q := by
     simp only [sessionHopPoly, sessionUnitPoly, eval_absorbPoly, authGMWOfHCom2OTCalls,
       ucAbsorbBound, pπ, pφ, eval_add, eval_mul, eval_pow, eval_X, eval_C, eval_one, eval_ofNat]
