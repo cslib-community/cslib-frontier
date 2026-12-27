@@ -282,6 +282,12 @@ register_result "imbe-closed-loop" where
     Cslib.IMBE.decode_amplitudeCoder,
     Cslib.IMBE.abs_decode_amplitudeCoder_sub_le
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit 68117465874d against the page \
+    images of the sources. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23376#issuecomment-8126339414"
   scope := "The standard describes the coder; the error bounds are not in it. The theorem bounds \
     the energy of the error of the decoded logarithms of the amplitudes, in every frame whose \
     prediction residuals are within the ranges of the quantizers. The bound depends on the step \

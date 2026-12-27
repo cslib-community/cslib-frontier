@@ -613,6 +613,12 @@ register_result "predictive-quantization" where
     Cslib.decode_deltaModulator_succ,
     Cslib.abs_decode_deltaModulator_sub_le
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit 68117465874d against the page \
+    images of the sources. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23376#issuecomment-8126339414"
   scope := "The input is a sequence in any group, written additively, from time zero on. The \
     predictor is any function of the values reproduced before, and it may change with time, like \
     the quantizer. The theorem says that the error of each reproduced value is the error of the \
@@ -636,6 +642,12 @@ register_result "closed-loop-prediction-gain" where
   corollaries := [
     Cslib.PredictiveCoder.eLpNorm_sub_condExp_le_difference
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit 68117465874d against the page \
+    images of the sources. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23376#issuecomment-8126339414"
   scope := "A real Gaussian process with mean zero, which does not have to be stationary, and a \
     coder that starts at time zero, with any measurable predictors and quantizers. The source \
     compares the prediction gains; the theorem compares the prediction errors, which is the same \
