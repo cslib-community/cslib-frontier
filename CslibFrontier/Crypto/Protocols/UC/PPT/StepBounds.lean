@@ -56,6 +56,8 @@ model; no equivalence with interactive Turing machine UC [Canetti2020] is claime
   corruption routing and finite parallel families.
 * `Cslib.Crypto.Protocols.UC.StepPolyBounded.isPPT_comp`: steady composition with a caller of
   polynomially bounded request cost.
+* `Cslib.Crypto.Protocols.UC.StepPolyBounded.execMachine_isPPT`: strict PPT of `execMachine` for a
+  step-bounded protocol and a `SteadyAdversaryAdmissible` adversary.
 * `Cslib.Crypto.Protocols.UC.HybridProtocol.IsPPT.compose_of_queryBounded`: strict-PPT composition
   of a query-bounded hybrid protocol over a constant-reply imported party port with an arbitrary
   `Protocol.IsPPT` subprotocol.
@@ -340,6 +342,32 @@ theorem StepPolyBounded.isPPT_comp {n c d : ℕ} {ιI ιJ ιE : Type} {I : ιI �
       (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
   obtain ⟨hr, hs⟩ := h p q s y hy
   exact ⟨hr.trans (Nat.add_le_add_left hrate _), hs.trans (Nat.add_le_add_left hrate _)⟩
+
+/-- Executing a `StepPolyBounded` protocol against a `SteadyAdversaryAdmissible` adversary is
+uniform strict PPT. -/
+theorem StepPolyBounded.execMachine_isPPT {n c d : ℕ} [NeZero n] {In Out NetQ NetR Q R : Type}
+    {inPort : WordPort In Out} {net : WordPort NetQ NetR} {control : WordPort Q R}
+    {φ : Protocol n In Out NetQ NetR}
+    {cert : PPTCertificate φ WordInterface.empty
+      (WordInterface.protocol (WordPort.party inPort) net)}
+    (h : StepPolyBounded cert c d) {S : ExecAdversary n In Out NetQ NetR Q R}
+    (hS : SteadyAdversaryAdmissible ((WordPort.party inPort).sum net) control S) :
+    Machine.IsPPTFamily (fun κ C => execMachine φ S κ C) WordInterface.empty
+      (WordInterface.exec (WordPort.party inPort) control) := by
+  let party := WordPort.party (n := n) inPort
+  obtain ⟨certS, hsteady⟩ := hS.steady
+  obtain ⟨b, hb, hsends⟩ := hS.sends
+  have := party.queryDecoder.computableInPolyTime.encoding_comp
+  refine h.routeCorrupt.isPPT_comp (certS.liftAdversary party) (fun p b w => hsteady p b w)
+    (fun p w => b p w + ((party.query (party.queryDecoder.decode w)).length + 1))
+    (by realize_ppt) ?_
+  rintro p ⟨⟨⟩ | ⟨⟩, w⟩ s
+  · exact ((OracleComp.IsCostBounded.query
+      (cost := (WordInterface.protocol party (party.sum net)).requestCost)
+      (Sum.inr (.inl (party.queryDecoder.decode w)))).bind fun _ => .pure _ 0).mono
+        (Nat.le_add_left _ _)
+  · exact (isCostBounded_liftRightProgram (WordInterface.net party)
+      (WordInterface.net (party.sum net)) (hsends p w s)).mono (Nat.le_add_right _ _)
 
 /-! ### Embedding two-party protocols on a pair of parties -/
 
