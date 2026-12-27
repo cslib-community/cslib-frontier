@@ -15,8 +15,10 @@ An invented source behind 3 Ω, with 220 µF at the load and a floor of 4.5 V.
 
 * **A rest state below the floor** refutes the conclusion for all sources in a range that has the
   constant one of the certificate, with and without steps of the load.
-* **A load that steps above its peak**, with a series resistance of the capacitor, refutes only the
-  statement for loads that may jump.
+* **A load that steps above its peak**, with a series resistance of the capacitor, refutes the
+  statement for loads that may jump (`jumps = true`). This certificate does not refute the one for
+  `jumps = false`, since a piece starts above the peak. Whether another trajectory does is not
+  decided here.
 -/
 
 set_option linter.privateModule false
@@ -32,7 +34,8 @@ def supply : Netlist where
   branches := [⟨1, 0, .voltageSource 0 (some 0)⟩, ⟨1, 2, .resistor 3⟩,
     ⟨2, 0, .capacitor (11 / 50000)⟩]
 
-/-- At 6 V a load of 2.3 W keeps the voltage at 67/15 V. -/
+/-- At 6 V a constant load of 23/45 A keeps the voltage at 67/15 V. It draws 1541/675 W, below the
+limit of 2.3 W in the example that follows. -/
 def atRest : SupplyFailureCert :=
   ⟨23 / 45, [6, 67 / 15, -23 / 45, 23 / 45, 0, 23 / 45],
     [⟨1, [[6], [67 / 15], [-23 / 45], [23 / 45], [], [23 / 45]]⟩], 0⟩
@@ -53,7 +56,8 @@ def real : Netlist where
   branches := [⟨1, 0, .voltageSource 6 none⟩, ⟨1, 2, .resistor 3⟩, ⟨2, 3, .resistor (1 / 10)⟩,
     ⟨3, 0, .capacitor (11 / 50000)⟩]
 
-/-- A load of 100 W that steps from 0 to 31 A. The voltage falls at once to 3 V. -/
+/-- A load that steps from 0 to 31 A. The voltage falls at once to 3 V, so the load then draws 93 W,
+below the limit of 100 W in the example that follows. -/
 def step : SupplyFailureCert :=
   ⟨0, [6, 6, 6, 0, 0, 0, 0, 0],
     [⟨11 / 500000, [[6], [3, -3], [6, -3], [-1, -1], [1, 1], [-30], [-30], [31, 1]]⟩], 0⟩

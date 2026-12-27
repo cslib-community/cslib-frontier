@@ -370,15 +370,21 @@ namespace SupplyFailureCert
 
 variable {cert : SupplyFailureCert} {c : Netlist} {p q : ℕ} {L : SupplyLoad} {u : List ℚ}
 
-/-- The pieces of an accepted certificate, up to the last one, have been checked. -/
-private theorem check_piece (h : cert.check c p q L u = true) {k : ℕ}
-    (hk : k ≤ cert.pieces.length - 1) : (cert.piece k).check c p q L u = true := by
-  simp only [check, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff_exists_mem,
-    List.all_eq_true] at h
+/-- An accepted certificate has at least one piece, so the indices up to the last one are valid. -/
+private theorem piece_mem (h : cert.check c p q L u = true) {k : ℕ}
+    (hk : k ≤ cert.pieces.length - 1) : cert.piece k ∈ cert.pieces := by
+  simp only [check, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff_exists_mem] at h
   have hn := List.length_pos_iff_exists_mem.2 h.1.2
   have hk' : k < cert.pieces.length := by omega
   rw [piece, List.getD_eq_getElem _ _ hk']
-  exact h.2 _ (List.getElem_mem hk')
+  exact List.getElem_mem hk'
+
+/-- The pieces of an accepted certificate, up to the last one, have been checked. -/
+private theorem check_piece (h : cert.check c p q L u = true) {k : ℕ}
+    (hk : k ≤ cert.pieces.length - 1) : (cert.piece k).check c p q L u = true := by
+  have hm := piece_mem h hk
+  simp only [check, Bool.and_eq_true, List.all_eq_true] at h
+  exact h.2 _ hm
 
 /-- The duration of a checked piece is positive, and it has no unknowns beyond those of the
 circuit. -/
@@ -411,13 +417,14 @@ private theorem isRestStart (h : cert.check c p q L u = true) :
   rfl
 
 /-- **The trajectory of an accepted certificate.** The voltage is continuous on each interval, and
-the load current at its start is the constant coefficient of the polynomial. -/
+the load current at its start is the constant coefficient of the polynomial of one of the pieces. -/
 theorem exists_isDrop_of_check (h : cert.check c p q L u = true) :
     ∃ τ w φ i, c.IsDrop p q L (fun j => (u.getD j 0 : ℝ)) (cert.pieces.length - 1) τ w φ i ∧
       ∀ k ≤ cert.pieces.length - 1,
         Continuous (fun t => potential (φ k t) p - potential (φ k t) q) ∧
-          w k (τ k) = (evalAt ((cert.piece k).load c) 0 : ℚ) := by
+          ∃ P ∈ cert.pieces, w k (τ k) = (evalAt (P.load c) 0 : ℚ) := by
   have h₀ := isRestStart h
+  have hm {k} (hk) := piece_mem (k := k) h hk
   have hP {k} (hk) := check_piece (k := k) h hk
   have hf {k} (hk) := piece_facts (k := k) h hk
   simp only [check, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_range] at h
@@ -433,7 +440,7 @@ theorem exists_isDrop_of_check (h : cert.check c p q L u = true) :
   refine ⟨τ, _, _, _, ⟨fun k hk => ?_, ?_,
     fun k hk => hτ k ▸ (cert.piece k).isLoadedTrajectoryOn hc (hP hk) (τ k), fun k hk => ?_,
     fun k hk t ht => ?_, τ n + cert.time * (cert.piece n).duration, ⟨?_, ?_⟩, ?_⟩,
-    fun k hk => ⟨?_, ?_⟩⟩
+    fun k hk => ⟨?_, _, hm hk, ?_⟩⟩
   · exact hτ k ▸ lt_add_of_pos_right _ (hf hk).1
   · simpa only [hstart] using h₀
   · have hend := hsub hk.le 1

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Languages.Electrical.SupplyFloorFailure
 public import CslibFrontier.Languages.Electrical.SupplyFloorRange
-import Mathlib.Data.List.GetD
 
 /-!
 # A supply with varying sources that a load can bring down to its floor
@@ -90,16 +89,10 @@ theorem dropsWithin_of_check (h : cert.check c p q L u = true) {U : List SignalR
   obtain ⟨τ, w, φ, i, hd, hp⟩ := exists_isDrop_of_check h
   refine ⟨_, hu, _, τ, w, φ, i, hd, fun hf k hk => ⟨(hp k hk).1.continuousOn, ?_⟩⟩
   have hs := hj.resolve_left (by simp [hf])
-  have hne : cert.pieces ≠ [] := by
-    simp only [check, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff] at h
-    exact h.1.2
-  have hk' : k < cert.pieces.length := by
-    have := List.length_pos_iff.2 hne
-    omega
   simp only [startsWithin, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hs
-  have := hs _ (List.getElem_mem hk')
-  rw [(hp k hk).2, piece, List.getD_eq_getElem _ _ hk']
-  exact ⟨Rat.cast_le.2 this.1, Rat.cast_le.2 this.2⟩
+  obtain ⟨P, hP, hw⟩ := (hp k hk).2
+  rw [hw]
+  exact ⟨Rat.cast_le.2 (hs P hP).1, Rat.cast_le.2 (hs P hP).2⟩
 
 end SupplyFailureCert
 
