@@ -39,7 +39,8 @@ not state.
 * `Cslib.LPC10.value_toInt_eq_none_iff`: the only codes without a decoded value are the codes
   `10000` of `RC(1)` and `RC(2)`.
 * `Cslib.LPC10.index_of_value_eq`: encoding a decoded coefficient gives the same index.
-* `Cslib.LPC10.exists_amplitude_value_index`: the decoded amplitude is within 11 percent.
+* `Cslib.LPC10.exists_amplitude_value_index`: the decoded amplitude is within 11 percent, for
+  amplitudes up to 511.
 * `Cslib.LPC10.decodeVoicing_of_cpop_le_one`, `Cslib.LPC10.decodeVoicing_xor_ne`: one wrong bit
   never turns a voiced frame into an unvoiced one or a transition, or the reverse.
 

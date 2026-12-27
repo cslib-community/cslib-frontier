@@ -37,14 +37,22 @@ register_result "lpc10-stable-synthesis" where
     Cslib.LPC10.decodeVoicing_of_cpop_le_one,
     Cslib.LPC10.decodeVoicing_double_error
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions, the tables and the entry at commit d323a124de57 \
+    against the page images of the standard. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23454#issuecomment-8128955708 \
+    It then checked the later changes at commit b1e4028d2b10. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23454#issuecomment-8128971139"
   scope := "The tables are those of the standard; the theorems are not stated there. The filter \
     of a frame has no zero of its inverse in the closed unit disc, for all received codes with a \
     decoded value. The only codes without one are the codes 10000 of RC(1) and RC(2). The \
     corollaries say that the filter forgets its initial state, that the sign convention is that \
     of Section 3.6.1, that encoding a decoded coefficient gives the same index, that the decoded \
-    amplitude is within 11 percent, and what one or two wrong bits do to the pitch and voicing \
-    field. The analysis of the speech, the excitation, the interpolation between frames and the \
-    de-emphasis are not included."
+    amplitude is within 11 percent for amplitudes up to 511, and what one or two wrong bits do \
+    to the pitch and voicing field. The analysis of the speech, the excitation, the \
+    interpolation between frames and the de-emphasis are not included."
 
 register_result "lpc10-nonvoiced-burst" where
   title := "Bursts of four wrong bits in a nonvoiced frame of the speech codec LPC-10"
@@ -64,6 +72,14 @@ register_result "lpc10-nonvoiced-burst" where
     Cslib.LPC10.nonvoicedOrder_perm,
     Cslib.LPC10.idxOf_voicedOrder_eq
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions, the tables and the entry at commit d323a124de57 \
+    against the page images of the standard. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23454#issuecomment-8128955708 \
+    It then checked the later changes at commit b1e4028d2b10. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23454#issuecomment-8128971139"
   scope := "The tables are those of the standard; the theorem is not stated there. If all wrong \
     bits of a nonvoiced frame are among four consecutive ones, the receiver finds the voicing \
     decision and the four most significant bits of the amplitude and of RC(1) to RC(4). The least \
