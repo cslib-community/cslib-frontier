@@ -84,8 +84,8 @@ without finite delay: `0 (11)ⁿ` is a prefix of `01 (11)ⁿ`) and `{0, 01, 10}`
 the boundaries it accepts the empty language and rejects `{ε, 1}` and `0*` (empty word).
 The left decodable code procedure (`decidableLeftDecodableAccepts`, in `RegularLeftDecodable`)
 accepts `0*1`, `10*` and `{0, 01, 11}` (its reversal `{0, 10, 11}` is a prefix code), and
-rejects its reversal `{0, 10, 11}` and `{0, 01, 10}`; it accepts the empty language and rejects
-`{ε, 1}`.
+rejects `{0, 10, 11}` (the reversal of `{0, 01, 11}`) and `{0, 01, 10}`; it accepts the empty
+language and rejects `{ε, 1}`.
 -/
 
 set_option linter.privateModule false
