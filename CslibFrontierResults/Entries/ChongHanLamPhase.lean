@@ -35,6 +35,18 @@ register_result "chong-han-lam-phase-preservation" where
     Cslib.Multigraph.IsStaged.phase,
     Cslib.Algorithms.ChongHanLam.Phase.requirements_step
   ]
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-27 at commit 8d1d4f4b22 by a Claude agent that did not write \
+    the code, in a separate context (agent review, not human review), against \
+    ChongHanLam2001, Journal \
+    of the ACM 48(2), pp. 305–317 (https://doi.org/10.1145/375827.375847; PDF of the journal \
+    article, 27 pages, SHA-256 69d3e5fe, statements read from page images), and the Lean \
+    declarations full, merged, mergedList, mergedThreshold, Kept, Redundant, cleanedList, \
+    Survives, truncatedList, newThreshold, step, Phase, between, upTo, the registered \
+    theorem and the two corollaries. The 6-point record is \
+    https://github.com/cslib-community/cslib-frontier/pull/23089#issuecomment-8109888169. \
+    Not checked: the proofs step by step, the build, and §6 of the paper. Confirmed faithful \
+    with the deviations stated in scope."
   scope := "Graph facts only: no machine, no time and no processor bound. Not covered: \
     the schedule of §3.2, which says what stages each phase receives and when, \
     the algorithm of §5.4 as a whole, and the bounds of §6. step ends w σ I m c' \
