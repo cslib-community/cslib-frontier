@@ -9,7 +9,6 @@ module
 -- upstream: candidate
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.AlternantCode
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
 /-!
 # Alternant representation of linear codes

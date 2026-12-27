@@ -11,10 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.AlternantCode
 public import CslibFrontier.Foundations.Data.Code.LinearConcatenation
 public import CslibFrontier.Foundations.Data.Code.GeneralizedMinimumDistance
-public import CslibFrontier.Foundations.Data.Code.WeightedChecks
+import CslibFrontier.Foundations.Data.Code.WeightedChecks
 import CslibFrontier.Foundations.Data.Code.ExtendedGeneralizedReedSolomon
-import CslibFrontier.Foundations.Data.Code.Concatenation
-import Mathlib.FieldTheory.Finite.Basic
 
 /-!
 # The quaternary concatenated code of length 45

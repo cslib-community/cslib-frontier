@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Code.ExtendedGeneralizedReedSolomon
-import Mathlib.Data.Nat.Choose.Sum
 
 /-!
 # Changes of projective locators for GRS codes

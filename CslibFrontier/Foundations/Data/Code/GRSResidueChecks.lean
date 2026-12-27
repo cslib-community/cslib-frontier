@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Code.AlternantCode
-public import Mathlib.Algebra.Polynomial.Div
+import Mathlib.Algebra.Polynomial.Div
 public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Foundations.Data.Code.GeneralizedReedSolomonMDS
 import CslibFrontier.Foundations.Algebra.Polynomial.Div
@@ -139,7 +139,7 @@ theorem mem_grsParityCheck_iff_dvd_weighted_residueCheck (f : F[X]) (α v w : ι
 word belongs to the GRS code iff its interpolating polynomial is divisible by
 `f` [Roth2006], Problem 5.11(7). -/
 theorem mem_grsParityCheck_iff_dvd_interpolate {n : ℕ} {α : Fin n → F}
-    (hα : Function.Injective α) (f : F[X]) (h0 : f ≠ 0) (hn : f.natDegree ≤ n)
+    (hα : Function.Injective α) (f : F[X])
     (hf : ∀ i, f.eval (α i) ≠ 0) (w : Fin n → F) :
     w ∈ parityCheckCode (grsParityCheck α
       (fun i => Lagrange.nodalWeight univ α i / f.eval (α i)) f.natDegree) ↔
@@ -147,9 +147,28 @@ theorem mem_grsParityCheck_iff_dvd_interpolate {n : ℕ} {α : Fin n → F}
   let v (i : Fin n) := Lagrange.nodalWeight univ α i / f.eval (α i)
   have hweight (i : Fin n) := Lagrange.nodalWeight_ne_zero hα.injOn (mem_univ i)
   have hv (i : Fin n) : v i ≠ 0 := div_ne_zero (hweight i) (hf i)
+  by_cases hn : n ≤ f.natDegree
+  · change w ∈ parityCheckCode (grsParityCheck α v f.natDegree) ↔ _
+    rw [parityCheckCode_grsParityCheck_eq_bot hα hv hn, Submodule.mem_bot]
+    constructor
+    · rintro rfl
+      exact (map_zero (Lagrange.interpolate univ α)).symm ▸ dvd_zero f
+    · intro hdvd
+      have hz : Lagrange.interpolate univ α w = 0 := by
+        by_contra hp
+        have hdeg := Lagrange.degree_interpolate_lt (s := univ) w hα.injOn
+        rw [degree_eq_natDegree hp, card_univ, Fintype.card_fin] at hdeg
+        exact (hn.trans (natDegree_le_of_dvd hdvd hp)).not_gt (by exact_mod_cast hdeg)
+      funext i
+      simpa only [hz, eval_zero, Pi.zero_apply] using
+        (Lagrange.eval_interpolate_at_node w hα.injOn (mem_univ i)).symm
+  have h0 : f ≠ 0 := by
+    intro h
+    let i : Fin n := ⟨0, by omega⟩
+    exact hf i ((congrArg (eval (α i)) h).trans eval_zero)
   have hCheck := parityCheckCode_grsParityCheck (k := n - f.natDegree) (Nat.sub_le _ _)
     hα hv
-  rw [Nat.sub_sub_self hn] at hCheck
+  rw [Nat.sub_sub_self (by omega : f.natDegree ≤ n)] at hCheck
   change w ∈ parityCheckCode (grsParityCheck α v f.natDegree) ↔ _
   rw [hCheck, mem_generalizedReedSolomon]
   have hScale (i : Fin n) : Lagrange.nodalWeight univ α i / v i = f.eval (α i) := by
@@ -188,7 +207,7 @@ theorem mem_grsParityCheck_iff_dvd_interpolate {n : ℕ} {α : Fin n → F}
 `f` divides the sum of its symbols times the corresponding nodal products with
 one factor omitted [Roth2006], Problem 5.11(6). -/
 theorem mem_grsParityCheck_iff_dvd_sum_nodal_erase {n : ℕ} {α : Fin n → F}
-    (hα : Function.Injective α) (f : F[X]) (h0 : f ≠ 0) (hn : f.natDegree ≤ n)
+    (hα : Function.Injective α) (f : F[X])
     (hf : ∀ i, f.eval (α i) ≠ 0) (w : Fin n → F) :
     w ∈ parityCheckCode (grsParityCheck α (fun i => (f.eval (α i))⁻¹) f.natDegree) ↔
       f ∣ ∑ i, C (w i) * Lagrange.nodal (univ.erase i) α := by
@@ -202,7 +221,7 @@ theorem mem_grsParityCheck_iff_dvd_sum_nodal_erase {n : ℕ} {α : Fin n → F}
     rw [Lagrange.basis_eq_prod_sub_inv_mul_nodal_div hi, ← Lagrange.nodal_erase_eq_nodal_div hi,
       ← mul_assoc, ← C_mul, show w' i * Lagrange.nodalWeight univ α i = w i from
         div_mul_cancel₀ _ (hww i)]
-  rw [← hEq, ← mem_grsParityCheck_iff_dvd_interpolate hα f h0 hn hf,
+  rw [← hEq, ← mem_grsParityCheck_iff_dvd_interpolate hα f hf,
     mem_parityCheckCode_grsParityCheck, mem_parityCheckCode_grsParityCheck]
   simp only [Pi.mul_apply]
   refine forall_congr' fun j => forall_congr' fun _ => Eq.congr_left (sum_congr rfl fun i _ => ?_)

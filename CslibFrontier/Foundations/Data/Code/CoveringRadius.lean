@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.InformationTheory.Hamming
 public import Mathlib.Data.ENat.Basic
 import Mathlib.Data.ENat.Lattice
-import Mathlib.Order.SuccPred.ENat
 
 /-!
 # Covering radius of a code

@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.Data.Code.ParityCheck
 public import Mathlib.LinearAlgebra.Vandermonde
 public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Foundations.Data.Code.GeneralizedReedSolomonMDS
-import Mathlib.Algebra.Polynomial.Degree.Support
 
 /-!
 # Vandermonde generators for GRS parity checks

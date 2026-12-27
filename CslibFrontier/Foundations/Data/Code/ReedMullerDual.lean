@@ -10,10 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ReedMuller
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
-import Mathlib.Algebra.MvPolynomial.Equiv
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductOrthogonal
-import Mathlib.LinearAlgebra.Dimension.Finite
-import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
 # Duals of Reed–Muller codes over finite fields

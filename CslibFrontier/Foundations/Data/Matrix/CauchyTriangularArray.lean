@@ -7,7 +7,9 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.Matrix.TotallyRegular
+public import CslibFrontier.Init
+public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
+import CslibFrontier.Foundations.Data.Matrix.TotallyRegular
 public import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
 
 /-!
@@ -102,12 +104,14 @@ def rothTriangularArray {n : ℕ} (γ : F) : Matrix (Fin (n + 1)) (Fin (n + 1)) 
 
 /-- Every square submatrix lying inside the triangular array is nonsingular
 [Roth2006], Problem 5.10. Taking `n = q - 1` gives the finite-field formulation. -/
-theorem det_rothTriangularArray_ne_zero {n k : ℕ} {γ : F} (hn : 0 < n)
+theorem det_rothTriangularArray_ne_zero {n k : ℕ} {γ : F}
     (hγ : IsPrimitiveRoot γ n) (e f : Fin k ↪ Fin (n + 1))
     (htri : ∀ i j, (e i : ℕ) + (f j : ℕ) ≤ n) :
     ((rothTriangularArray γ).submatrix e f).det ≠ 0 := by
   classical
-  have hγ0 : γ ≠ 0 := fun hz => by
+  have hγ0 (i : Fin (n + 1)) (hi : i ≠ 0) : γ ≠ 0 := fun hz => by
+    have hi' : (i : ℕ) ≠ 0 := fun h => hi (Fin.ext h)
+    have hn : 0 < n := by omega
     have h := hγ.pow_eq_one
     rw [hz, zero_pow hn.ne'] at h
     exact zero_ne_one h
@@ -130,7 +134,7 @@ theorem det_rothTriangularArray_ne_zero {n k : ℕ} {γ : F} (hn : 0 < n)
   have hx : Function.Injective x := by
     refine hInjective (z := x) ?_ ?_ ?_
     · intro i hi
-      simpa only [x, ite_eq_right hi] using pow_ne_zero _ hγ0
+      simpa only [x, ite_eq_right hi] using pow_ne_zero _ (hγ0 i hi)
     · simp only [x, ite_true]
     · intro i j hi hj he
       simp only [x, ite_eq_right hi, ite_eq_right hj] at he
@@ -141,7 +145,7 @@ theorem det_rothTriangularArray_ne_zero {n k : ℕ} {γ : F} (hn : 0 < n)
   have hy : Function.Injective y := by
     refine hInjective (z := y) ?_ ?_ ?_
     · intro i hi
-      simpa only [y, ite_eq_right hi] using pow_ne_zero _ hγ0
+      simpa only [y, ite_eq_right hi] using pow_ne_zero _ (hγ0 i hi)
     · simp only [y, ite_true]
     · intro i j hi hj he
       simp only [y, ite_eq_right hi, ite_eq_right hj] at he
@@ -151,7 +155,7 @@ theorem det_rothTriangularArray_ne_zero {n k : ℕ} {γ : F} (hn : 0 < n)
           γ ^ (l : ℕ) = γ ^ ((l : ℕ) - 1) * γ := by
         rw [← pow_succ, Nat.sub_add_cancel hl]
       rw [hp i (by omega), hp j (by omega)] at he
-      have hc := hγ.pow_inj (hbound i hi) (hbound j hj) (mul_right_cancel₀ hγ0 he)
+      have hc := hγ.pow_inj (hbound i hi) (hbound j hj) (mul_right_cancel₀ (hγ0 i hi) he)
       exact Fin.ext (by omega)
   have hxy (i j : Fin k) : x (e i) * y (f j) ≠ 1 := by
     by_cases hi : e i = 0

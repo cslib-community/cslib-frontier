@@ -15,7 +15,6 @@ import CslibFrontier.Foundations.Data.Code.LinearConcatenation
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.Polynomial.SpecificDegree
-import Mathlib.Order.SuccPred.ENat
 import Mathlib.RingTheory.AdjoinRoot
 
 /-!

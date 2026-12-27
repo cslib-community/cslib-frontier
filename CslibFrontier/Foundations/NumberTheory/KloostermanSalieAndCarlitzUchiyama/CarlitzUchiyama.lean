@@ -346,10 +346,8 @@ private theorem scaled_characteristic_two_quadratic_not_artinSchreier
     (h : F[X]) (c : F) : C a * (X ^ 2 - X) ≠ h ^ 2 - h + C c := by
   intro he
   have hdeg : (C a * (X ^ 2 - X)).natDegree = 2 := by
-    rw [natDegree_C_mul ha, natDegree_sub_eq_left_of_natDegree_lt]
-    · exact natDegree_X_pow 2
-    · rw [natDegree_X, natDegree_X_pow]
-      decide
+    rw [natDegree_C_mul ha]
+    compute_degree!
   have hh : h.natDegree ≤ 1 := by
     by_contra! hlarge
     have hsub : (h ^ 2 - h).natDegree = h.natDegree * 2 := by

@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.CoveringRadius
 public import CslibFrontier.Foundations.Data.Code.GeneralizedReedSolomonCode
+import Mathlib.Algebra.Field.ZMod -- shake: keep
 import CslibFrontier.Foundations.Data.Hamming
-import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Covering radius of generalized Reed–Solomon codes

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Code.AlternantCode
-public import Mathlib.Algebra.GroupWithZero.Units.Fintype
+import Mathlib.Algebra.GroupWithZero.Units.Fintype
 import CslibFrontier.Foundations.Data.Code.GeneralizedReedSolomonMDS
 public import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
 import CslibFrontier.Foundations.Data.Code.BallVolume
@@ -130,19 +130,25 @@ variable [Fintype E]
 omit [DecidableEq F] in
 /-- A fixed nonzero word survives at most `(|E| - 1) ^ (n - (D - 1))` multiplier
 vectors with the given locators [Roth2006], Problem 5.29(1). -/
-theorem card_mem_alternantCode_le (hα : Function.Injective α) (hD : 1 ≤ D) (hDn : D ≤ n)
+theorem card_mem_alternantCode_le (hα : Function.Injective α)
     {x : Fin n → F} (hx : x ≠ 0) :
     Nat.card {v : Fin n → Eˣ // x ∈ alternantCode F α (fun i => (v i : E)) D} ≤
       (Fintype.card E - 1) ^ (n - (D - 1)) := by
   classical
   let Good := {v : Fin n → Eˣ // x ∈ alternantCode F α (fun i => (v i : E)) D}
   change Nat.card Good ≤ _
+  by_cases hD : D = 0
+  · have hcard := Nat.card_le_card_of_injective (fun (v : Good) => v.val) Subtype.val_injective
+    simpa only [Nat.card_eq_fintype_card (α := Fin n → Eˣ), Fintype.card_fun,
+      Fintype.card_units, Fintype.card_fin, hD, Nat.zero_sub, Nat.sub_zero] using hcard
   rcases isEmpty_or_nonempty Good with h | ⟨⟨v₀⟩⟩
   · rw [@Nat.card_of_isEmpty Good h]
     exact Nat.zero_le _
   have hm := le_minDist_alternantCode (F := F) (D := D) hα (fun i => (v₀.val i).ne_zero)
   have hweight : D ≤ hammingNorm x := ENat.natCast_le_natCast.mp
     ((le_minDist_iff_hammingNorm _).mp hm x v₀.property hx)
+  have hDn : D ≤ n := hweight.trans (by simpa only [Fintype.card_fin]
+    using (hammingNorm_le_card_fintype (x := x)))
   obtain ⟨s, hs, hcard⟩ := exists_subset_card_eq (s := univ.filter fun i => x i ≠ 0)
     (n := D - 1) ((Nat.sub_le D 1).trans hweight)
   let outside : Finset (Fin n) := sᶜ
@@ -154,7 +160,7 @@ theorem card_mem_alternantCode_le (hα : Function.Injective α) (hD : 1 ≤ D) (
   refine Nat.card_le_card_of_injective (fun (v : Good) (i : outside) => v.val i) ?_
   intro v u he
   apply Subtype.ext
-  exact multiplier_eq_of_eq_off_support hα hD hDn
+  exact multiplier_eq_of_eq_off_support hα (by omega) hDn
     (fun i hi => (mem_filter.mp (hs hi)).2) hcard v.property u.property
     (fun i hi => congrFun he (⟨i, mem_compl.mpr hi⟩ : outside))
 
@@ -163,11 +169,15 @@ variable [Fintype F]
 /-- If the radius-`d-1` Hamming ball has at most `(|E|-1)^(D-1)` words, some choice
 of nonzero multipliers gives distance at least `d` [Roth2006], Problem 5.29(2). -/
 theorem exists_le_minDist_alternantCode_of_ball_card_le
-    (hα : Function.Injective α) (hD : 1 ≤ D) (hDn : D ≤ n) {d : ℕ} (hd : 1 ≤ d)
+    (hα : Function.Injective α) {d : ℕ}
     (hball : #{x : Fin n → F | hammingNorm x ≤ d - 1} ≤ (Fintype.card E - 1) ^ (D - 1)) :
     ∃ v : Fin n → Eˣ, (d : ℕ∞) ≤
       minDist (alternantCode F α (fun i => (v i : E)) D : Set (Fin n → F)) := by
   classical
+  by_cases hDn : n < D
+  · refine ⟨1, ?_⟩
+    rw [alternantCode_eq_bot_of_length_lt hα (fun _ => Units.ne_zero _) hDn]
+    exact le_top.trans_eq (minDist_eq_top_iff.mpr (by simp)).symm
   let B : Finset (Fin n → F) := univ.filter fun x => hammingNorm x ≤ d - 1
   let bad (x : Fin n → F) : Finset (Fin n → Eˣ) := univ.filter fun v =>
     x ∈ alternantCode F α (fun i => (v i : E)) D
@@ -179,7 +189,7 @@ theorem exists_le_minDist_alternantCode_of_ball_card_le
         Equiv.subtypeEquivRight fun v => by
           simp only [bad, mem_filter, mem_univ, true_and]
       rw [Nat.card_congr e]
-      exact card_mem_alternantCode_le hα hD hDn (mem_erase.mp hx).1
+      exact card_mem_alternantCode_le hα (mem_erase.mp hx).1
   have hzero : 0 ∈ B :=
     mem_filter.mpr ⟨mem_univ _, by rw [hammingNorm_zero]; exact Nat.zero_le _⟩
   have hlt : #(B.erase 0) < (Fintype.card E - 1) ^ (D - 1) := by
@@ -205,7 +215,7 @@ theorem exists_le_minDist_alternantCode_of_ball_card_le
 `q ^ (n * H_q(δ)) ≤ (|E| - 1) ^ (D - 1)` in Roth's base-`q` units. The dimension
 bound counts the `(D - 1) * [E : F]` expanded parity checks. -/
 theorem exists_alternantCode_of_qaryEntropy_le [FiniteDimensional F E]
-    (hα : Function.Injective α) (hD : 1 ≤ D) (hDn : D ≤ n) {δ : ℝ} (hδ : 0 ≤ δ)
+    (hα : Function.Injective α) {δ : ℝ} (hδ : 0 ≤ δ)
     (hδq : δ ≤ 1 - 1 / (Fintype.card F : ℝ))
     (hentropy : (n : ℝ) * Real.qaryEntropy (Fintype.card F) δ ≤
       (D - 1 : ℕ) * Real.log ((Fintype.card E - 1 : ℕ) : ℝ)) :
@@ -213,8 +223,9 @@ theorem exists_alternantCode_of_qaryEntropy_le [FiniteDimensional F E]
       (d : ℕ∞) ≤ minDist (alternantCode F α (fun i => (v i : E)) D : Set (Fin n → F)) ∧
       n - (D - 1) * Module.finrank F E ≤
         Module.finrank F (alternantCode F α (fun i => (v i : E)) D) := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · exact ⟨Fin.elim0, 0, by simp, zero_le, by simp⟩
   let t := ⌊δ * n⌋₊
-  have hn : 0 < n := hD.trans hDn
   let : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
   have hvol := card_filter_hammingDist_le_le_exp_mul_qaryEntropy
     (β := fun _ : Fin n => F) (fun _ => rfl) 0 hδq (r := t) (by
@@ -230,8 +241,7 @@ theorem exists_alternantCode_of_qaryEntropy_le [FiniteDimensional F E]
       (Fintype.card E - 1) ^ (D - 1) := by
     rw [Nat.add_sub_cancel]
     exact_mod_cast hvol.trans hpow
-  obtain ⟨v, hv⟩ := exists_le_minDist_alternantCode_of_ball_card_le hα hD hDn
-    (Nat.succ_pos t) hbound
+  obtain ⟨v, hv⟩ := exists_le_minDist_alternantCode_of_ball_card_le hα hbound
   refine ⟨v, t + 1, ?_, hv, ?_⟩
   · have h := Nat.lt_floor_add_one (δ * (n : ℝ))
     exact_mod_cast h.le

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.Code.ExtendedGeneralizedReedSolomon
 public import CslibFrontier.Foundations.Data.Matrix.TotallyRegular
-public import Mathlib.Data.Matrix.ColumnRowPartitioned
+import Mathlib.Data.Matrix.ColumnRowPartitioned
 import CslibFrontier.Foundations.Data.Code.GeneralizedReedSolomonCode
 
 /-!

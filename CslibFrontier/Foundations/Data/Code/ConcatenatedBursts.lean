@@ -41,8 +41,14 @@ private instance (b width start block pos : ℕ) :
 /-- In flattened block order, the disagreements between `y` and `x` lie in a
 single nonwrapping window of width at most `width`. -/
 def agreesOutsideBurstWindow (width : ℕ) (y x : Fin n × Fin b → F) : Prop :=
-  ∃ s : Fin (n * b), ∀ (i : Fin n) (j : Fin b),
-    ¬(s.val ≤ i.val * b + j.val ∧ i.val * b + j.val < s.val + width) → y (i, j) = x (i, j)
+  ∃ s : ℕ, ∀ (i : Fin n) (j : Fin b),
+    ¬(s ≤ i.val * b + j.val ∧ i.val * b + j.val < s + width) → y (i, j) = x (i, j)
+
+omit [Field F] in
+/-- Equal words agree outside every burst width, including when the coordinate type is empty. -/
+theorem agreesOutsideBurstWindow_refl (width : ℕ) (x : Fin n × Fin b → F) :
+    agreesOutsideBurstWindow width x x :=
+  ⟨0, fun _ _ _ => rfl⟩
 
 private def potentiallyChangedBlocks (n b width d s t : ℕ) : Finset (Fin n) :=
   univ.filter fun i => d ≤ (univ.filter fun j : Fin b =>
@@ -65,8 +71,22 @@ private theorem exists_decode_burst_of_card [DecidableEq F] [DecidableEq E]
       (hy₂ : agreesOutsideBurstWindow width y x₂) : x₁ = x₂ := by
     obtain ⟨c₁, hc₁, rfl⟩ := h₁
     obtain ⟨c₂, hc₂, rfl⟩ := h₂
-    obtain ⟨s, hs⟩ := hy₁
-    obtain ⟨t, ht⟩ := hy₂
+    have hpos (i : Fin n) (j : Fin b) : i.val * b + j.val < n * b := by
+      have h := Nat.mul_le_mul_right b (Nat.succ_le_of_lt i.isLt)
+      rw [Nat.succ_mul] at h
+      omega
+    by_cases hn : n * b = 0
+    · exact funext fun ⟨i, j⟩ => (Nat.not_lt_zero _ (hn ▸ hpos i j)).elim
+    have hn := Nat.pos_of_ne_zero hn
+    have hwindow {x : Fin n × Fin b → F} (h : agreesOutsideBurstWindow width y x) :
+        ∃ s : Fin (n * b), ∀ (i : Fin n) (j : Fin b),
+          ¬inBurstWindow b width s i j → y (i, j) = x (i, j) := by
+      obtain ⟨s, hs⟩ := h
+      by_cases hlt : s < n * b
+      · exact ⟨⟨s, hlt⟩, hs⟩
+      · exact ⟨⟨0, hn⟩, fun i j _ => hs i j (fun h => hlt (h.1.trans_lt (hpos i j)))⟩
+    obtain ⟨s, hs⟩ := hwindow hy₁
+    obtain ⟨t, ht⟩ := hwindow hy₂
     suffices c₁ = c₂ by rw [this]
     by_contra hne
     have hDist := (le_minDist_iff.mp hOuter) c₁ hc₁ c₂ hc₂ hne

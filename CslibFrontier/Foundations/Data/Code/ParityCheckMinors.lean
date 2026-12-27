@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Code.ParityCheck
-import CslibFrontier.Foundations.Data.Code.Linear
 public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 
 /-!
