@@ -25,9 +25,10 @@ Intermediate Word-RAM realization building block toward `#5349` ([LiLiangYuZhou2
 Section 5.5, Algorithm 4, `arXiv:2310.20536v1`, PDF p. 34 / printed p. 33). Provides:
 
 1. **Good-seed density and uniform seed-sampling law**: defines `goodNodeSeeds`, proves
-   `card_le_two_mul_card_goodNodeSeeds` and `goodNodeSeeds_nonempty_of_half`, transfers
-   `BitstreamSample.sampleBitsLoop_law` to `extractNodeSeed` (`sampleNodeSeed_law`), and proves
-   single-bit extractor congruence lemmas (`readBitsAt_congr_single_bits`,
+   `card_le_two_mul_card_goodNodeSeeds`, `goodNodeSeeds_nonempty_of_half`, and
+   `uniform_goodNodeSeeds_ge_half`, transfers `BitstreamSample.sampleBitsLoop_law` through any
+   bit-string equivalence (`sampleBits_equiv_law`) and to `extractNodeSeed` (`sampleNodeSeed_law`),
+   and proves single-bit extractor congruence lemmas (`readBitsAt_congr_single_bits`,
    `extractRouterSeed_congr_bits`, `extractNodeSeed_congr_bits`).
 2. **Bitstream bucket-count array subroutines**: defines the `5`-word `BucketCntEnv`
    (`WordEncoding` via `word_enc_structure`), `BucketCntValid`, the `7`-word `BucketRangeEnv`
@@ -53,8 +54,10 @@ Section 5.5, Algorithm 4, `arXiv:2310.20536v1`, PDF p. 34 / printed p. 33). Prov
 
 ## Main results
 
-* `goodNodeSeeds_nonempty_of_half`, `card_le_two_mul_card_goodNodeSeeds`, `sampleNodeSeed_law`:
-  good-seed half-density, nonemptiness, and exact uniform `NodeSeed` law.
+* `goodNodeSeeds_nonempty_of_half`, `card_le_two_mul_card_goodNodeSeeds`,
+  `uniform_goodNodeSeeds_ge_half`, `sampleBits_equiv_law`, `sampleNodeSeed_law`:
+  good-seed half-density, nonemptiness, uniform-mass lower bound, equivalence-based uniform
+  bitstream extraction law, and exact uniform `NodeSeed` law.
 * `readBitsAt_congr_single_bits`, `extractRouterSeed_congr_bits`, `extractNodeSeed_congr_bits`:
   bit-level extractor congruences.
 * `realizesBounded_zeroBucketLoop`, `zeroBucketLoop_spec`,
@@ -127,23 +130,20 @@ theorem card_le_two_mul_card_goodNodeSeeds {P : TreeSchedule} (hcr : P.Concentra
 
 /-- Uniform `PMF.uniformOfFintype (P.NodeSeed ℓ)` puts mass at least `1 / 2` on good seeds whenever
 at least half of `P.NodeSeed ℓ` is good. -/
-private theorem uniform_goodNodeSeeds_ge_half {P : TreeSchedule} {ℓ : ℕ} {S : Finset (P.PrimId ℓ)}
+theorem uniform_goodNodeSeeds_ge_half {P : TreeSchedule} {ℓ : ℕ} {S : Finset (P.PrimId ℓ)}
     (hle : Fintype.card (P.NodeSeed ℓ) ≤ 2 * #(goodNodeSeeds P ℓ S)) :
     (1 : ℝ≥0∞) / 2 ≤
       (PMF.uniformOfFintype (P.NodeSeed ℓ)).toOuterMeasure
-        {g : P.NodeSeed ℓ | g ∈ goodNodeSeeds P ℓ S} := by
+        (goodNodeSeeds P ℓ S : Set (P.NodeSeed ℓ)) := by
   classical
   have hcard_pos : 0 < Fintype.card (P.NodeSeed ℓ) := Fintype.card_pos
   have hmeas :
       (PMF.uniformOfFintype (P.NodeSeed ℓ)).toOuterMeasure
-        {g : P.NodeSeed ℓ | g ∈ goodNodeSeeds P ℓ S} =
+        (goodNodeSeeds P ℓ S : Set (P.NodeSeed ℓ)) =
       (#(goodNodeSeeds P ℓ S) : ℝ≥0∞) * (Fintype.card (P.NodeSeed ℓ) : ℝ≥0∞)⁻¹ := by
     rw [PMF.toOuterMeasure_uniformOfFintype]
-    have hfilt : (Finset.univ.filter fun g : P.NodeSeed ℓ =>
-        g ∈ {g : P.NodeSeed ℓ | g ∈ goodNodeSeeds P ℓ S}) = goodNodeSeeds P ℓ S := by
-      ext g
-      simp only [mem_filter, mem_univ, Set.mem_ofPred_eq, true_and]
-    rw [hfilt]
+    exact congrArg (fun t : Finset (P.NodeSeed ℓ) => (#t : ℝ≥0∞) * _)
+      (Finset.ext fun g => by simp only [mem_filter, mem_univ, Finset.mem_coe, true_and])
   rw [hmeas, ← div_eq_mul_inv]
   have hne0 : (Fintype.card (P.NodeSeed ℓ) : ℝ≥0∞) ≠ 0 := by exact_mod_cast hcard_pos.ne'
   have hneT : (Fintype.card (P.NodeSeed ℓ) : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
@@ -154,6 +154,24 @@ private theorem uniform_goodNodeSeeds_ge_half {P : TreeSchedule} {ℓ : ℕ} {S 
     _ = 2 * (#(goodNodeSeeds P ℓ S) : ℝ≥0∞) := by
         push_cast
         ring
+
+/-- Sampling `bits` bits via `sampleBitsLoop` induces `PMF.uniformOfFintype α` for any extractor
+that factors through `extractBits` via an equivalence `e : (Fin bits → Fin 2) ≃ α`. -/
+theorem sampleBits_equiv_law {α : Type*} [Fintype α] [Nonempty α] {w bits off : ℕ}
+    {env : SampleBitEnv} {s₀ : Memory.State} {extract : (ℕ → ℕ) → α}
+    (e : (Fin bits → Fin 2) ≃ α) (hw_eq : env.w = w) (hw_pos : 0 < w)
+    (hoc_eq : env.oneConst = 1)
+    (hex : ∀ mem, extract mem = e (extractBits env.streamBase off bits w mem)) :
+    (((Memory.spec w).toRandomized.withCoins.run (sampleBitsLoop env bits off) s₀).map
+      fun p => extract p.2.mem) = PMF.uniformOfFintype α := by
+  subst hw_eq
+  have hcomp : (fun p : ℕ × Memory.State => extract p.2.mem) =
+      e ∘ fun p : ℕ × Memory.State => extractBits env.streamBase off bits env.w p.2.mem :=
+    funext fun p => hex p.2.mem
+  rw [hcomp, ← PMF.map_comp]
+  exact (congrArg (PMF.map e)
+    (sampleBitsLoop_law (w := env.w) hw_pos hoc_eq bits off s₀)).trans
+    (PMF.uniformOfFintype_map_equiv e)
 
 /-- Sampling `P.nodeHashSeedBits ℓ` bits via `sampleBitsLoop` induces the exact uniform distribution
 `PMF.uniformOfFintype (P.NodeSeed ℓ)` under `extractNodeSeed`. -/
@@ -182,17 +200,9 @@ theorem sampleNodeSeed_law (P : TreeSchedule) {ℓ n_clmul w nodeBitOff : ℕ}
         exact Nat.one_pos.trans_le (h1.trans (hb_dt h0d hdt).1)
       · exact (effChunkBits_pos _ _).trans_le (hcl_rt h0d hdt)
     · exact (effChunkBits_pos _ _).trans_le (hcl_id h0)
-  have hcomp :
-      (fun p : ℕ × Memory.State =>
-        extractNodeSeed P ℓ env.streamBase nodeBitOff n_clmul w p.2.mem) =
-      (nodeSeedBitsEquiv P ℓ) ∘
-        fun p : ℕ × Memory.State =>
-          extractBits env.streamBase nodeBitOff (P.nodeHashSeedBits ℓ) w p.2.mem :=
-    funext fun ⟨_, s'⟩ => extractNodeSeed_eq_equiv P hcl_id hcl_rt hb_dt s'.mem
-  have hsbl := sampleBitsLoop_law (w := w) (hw_eq ▸ hw_pos) hoc_eq (P.nodeHashSeedBits ℓ)
-    nodeBitOff s₀
-  rw [hw_eq] at hsbl
-  rw [hcomp, ← PMF.map_comp, hsbl, PMF.uniformOfFintype_map_equiv]
+  exact sampleBits_equiv_law (extract := extractNodeSeed P ℓ env.streamBase nodeBitOff n_clmul w)
+    (nodeSeedBitsEquiv P ℓ) hw_eq hw_pos hoc_eq
+    fun mem => extractNodeSeed_eq_equiv P hcl_id hcl_rt hb_dt mem
 
 /-- Bit-level congruence: if `mem'` and `mem` agree on every single bit inside `[off, off + width)`,
 then `readBitsAt streamBase off width w mem' = readBitsAt streamBase off width w mem`. -/
@@ -635,36 +645,6 @@ private theorem seedSample_run_eq {CEnv : Type} (checkProg : CEnv → Memory.Pro
   rw [clientResult_width, clientState_width]
   rfl
 
-private theorem seedSample_obs_law {α : Type*} [Fintype α] [Nonempty α] {CEnv : Type}
-    (checkProg : CEnv → Memory.Prog ℕ) {r n w seedBitOff seedBits : ℕ}
-    (tmp : Fin (1 + n + 1) → Fin r) (frontier : Fin r) (env : CEnv) (sb : SampleBitEnv)
-    (extract : (ℕ → ℕ) → α) {sz : Memory.State} {ν : PMF (Data r)}
-    (hsamp_law : (((Memory.spec w).toRandomized.withCoins.run
-        (sampleBitsLoop sb seedBits seedBitOff) sz).map fun p => extract p.2.mem) =
-      PMF.uniformOfFintype α)
-    (hmap : (ν.map fun y : Data r => (fun i : Fin 1 => y.regs (tmp (Fin.castAdd (n + 1) i)),
-      memoryState frontier y)) =
-      ((Memory.spec w).toRandomized.withCoins.run
-        (do
-          let _ ← sampleBitsLoopGenProg ((sb, seedBitOff), seedBits)
-          OracleComp.liftRight (checkProg env)) sz).map fun p => (WordEncoding.encode p.1, p.2))
-    (hsame : ∀ a s₁, (a, s₁) ∈ ((Memory.spec w).toRandomized.withCoins.run
-        (sampleBitsLoopGenProg ((sb, seedBitOff), seedBits)) sz).support →
-      extract ((Memory.spec 0).clientState s₁ (checkProg env)).mem = extract s₁.mem) :
-    ν.map (fun y => extract y.mem) = PMF.uniformOfFintype α := by
-  have hfc : ν.map (fun y => extract y.mem) =
-      (ν.map fun y : Data r => (fun i : Fin 1 => y.regs (tmp (Fin.castAdd (n + 1) i)),
-        memoryState frontier y)).map
-        (fun p : (Fin 1 → ℕ) × Memory.State => extract p.2.mem) := by
-    rw [PMF.map_comp]
-    rfl
-  rw [hfc, hmap, seedSample_run_eq, PMF.map_comp, PMF.map_comp]
-  dsimp only [Function.comp_def]
-  exact (Cslib.Probability.PMF.map_congr_on_support _ _
-    (fun p : ℕ × Memory.State => extract p.2.mem)
-    fun ⟨a, s₁⟩ hsup₁ =>
-      hsame a s₁ (by simpa only [sampleBitsLoopGenProg_apply] using hsup₁)).trans hsamp_law
-
 private theorem seedSample_hstep {α : Type*} [Fintype α] [Nonempty α]
     {D CEnv : Type} [WordEncoding D]
     {trialProg : D → ProbOracleComp Memory.Op.Result ℕ}
@@ -747,15 +727,13 @@ private theorem seedSample_hstep {α : Type*} [Fintype α] [Nonempty α]
   intro flagReg obs Inv
   let sb : SampleBitEnv := { streamBase := streamBase, w := w, oneConst := 1 }
   set sz := memoryState frontier z
-  have hfr_sz : streamBase + packedWords totalBits 1 w ≤ sz.frontier := by
-    simpa only [sz, memoryState, hfrz] using hfr_st
+  have hfr_sz : streamBase + packedWords totalBits 1 w ≤ sz.frontier := hfr_st.trans_eq hfrz.symm
   have hsb_sup := sampleBitsLoop_support (w := w) (env := sb) rfl seedBits
     seedBitOff sz (wellFormed_memoryState hzb) hseed_bd hfr_sz
   obtain ⟨hlaw_z, _, hb_z⟩ := htrial_law z hzb
-    (funext fun i => by
-      by_cases hi : src i = frontier
-      · exact (hi ▸ hfrz).trans (congrFun hin i)
-      · exact (hregz (src i) hi (hso i) fun j' h => (hdisj i j') h.symm).trans (congrFun hin i))
+    (funext fun i => (if hi : src i = frontier then
+        (congrArg z.regs hi).trans (hfrz.trans (congrArg x.regs hi.symm))
+      else hregz (src i) hi (hso i) fun j' h => (hdisj i j') h.symm).trans (congrFun hin i))
     (htrial_pre sz ⟨totalBits, rfl, hseed_bd, hfit_tb, hfr_sz⟩
       fun a s₁ hs => ⟨(hstep_sup a s₁ hs).1, (hstep_sup a s₁ hs).2.2.1⟩)
     (htrial_eq ▸ StateTransitionSpec.DemonicValid.bind (sampleBitsLoopGenProg_apply .. ▸ hsb_sup.1)
@@ -773,14 +751,18 @@ private theorem seedSample_hstep {α : Type*} [Fintype α] [Nonempty α]
       exact (congrArg (fun p => p.2.frontier) hpeq).symm.le.trans_eq hs2_fr
   obtain ⟨ν, hex, hsupp, hmap⟩ :=
     execCodeDistBounded_of_execRandLaw hzb hlaw_z (hb_z.mono_bound hL)
-  refine ⟨ν, hex, seedSample_obs_law checkProg tmp frontier env sb extract hsamp_law
-      (htrial_eq ▸ hmap) fun a s₁ hs₁ => (hstep_sup a s₁ hs₁).2.2.2.2.2.2.2, fun y hy => ?_⟩
+  rw [htrial_eq, seedSample_run_eq, PMF.map_comp] at hmap
+  have hobs := congrArg (PMF.map fun p : (Fin 1 → ℕ) × Memory.State => extract p.2.mem) hmap
+  rw [PMF.map_comp, PMF.map_comp] at hobs
+  refine ⟨ν, hex, (hobs.trans (Cslib.Probability.PMF.map_congr_on_support _ _
+    (fun p : ℕ × Memory.State => extract p.2.mem) fun ⟨a, s₁⟩ hs₁ => by
+      obtain ⟨_, _, _, _, _, _, _, heq⟩ := hstep_sup a s₁ (by rwa [sampleBitsLoopGenProg_apply])
+      exact heq)).trans hsamp_law, fun y hy => ?_⟩
   obtain ⟨hfr_y, hy_b⟩ := hsupp y hy
   have h0 : (fun i : Fin 1 => y.regs (tmp (Fin.castAdd (n + 1) i)), memoryState frontier y) ∈
-      (ν.map fun y : Data r =>
-        (fun i : Fin 1 => y.regs (tmp (Fin.castAdd (n + 1) i)), memoryState frontier y)).support :=
-    (PMF.mem_support_map_iff _ _ _).mpr ⟨y, hy, rfl⟩
-  rw [hmap, htrial_eq, seedSample_run_eq, PMF.map_comp] at h0
+      (ν.map fun y : Data r => (fun i : Fin 1 => y.regs (tmp (Fin.castAdd (n + 1) i)),
+        memoryState frontier y)).support := (PMF.mem_support_map_iff _ _ _).mpr ⟨y, hy, rfl⟩
+  rw [hmap] at h0
   obtain ⟨⟨a₁, s₁⟩, hsup₁, hpeq⟩ := (PMF.mem_support_map_iff _ _ _).mp h0
   have hres_eq : y.regs flagReg = (Memory.spec 0).clientResult s₁ (checkProg env) :=
     (congrFun (congrArg Prod.fst hpeq) 0).symm
@@ -788,16 +770,11 @@ private theorem seedSample_hstep {α : Type*} [Fintype α] [Nonempty α]
     (congrArg Prod.snd hpeq).symm
   obtain ⟨_, _, _, hs2_fr, hs2_inv, hs2_01, hs2_iff, _⟩ :=
     hstep_sup a₁ s₁ (by rwa [sampleBitsLoopGenProg_apply])
-  have hInv_y : Inv y :=
-    ⟨(congrArg Memory.State.frontier hmem_eq).trans hs2_fr,
-      fun i hif hio htmp' => (hfr_y i hif htmp').trans (hregz i hif hio htmp'),
-      hmem_eq ▸ hs2_inv⟩
-  have heqm : y.mem = ((Memory.spec 0).clientState s₁ (checkProg env)).mem :=
-    congrArg Memory.State.mem hmem_eq
+  have hInv_y : Inv y := ⟨(congrArg Memory.State.frontier hmem_eq).trans hs2_fr,
+    fun i hif hio htmp' => (hfr_y i hif htmp').trans (hregz i hif hio htmp'), hmem_eq ▸ hs2_inv⟩
   have hy_iff : y.regs flagReg = 1 ↔ obs y ∈ E := by
     dsimp only [obs]
-    rw [hres_eq, heqm]
-    exact hs2_iff
+    rwa [hres_eq, show y.mem = _ from congrArg Memory.State.mem hmem_eq]
   exact ⟨hy_b, (hfr_y oneReg hof hto).trans hz_one, hres_eq ▸ hs2_01, hy_iff, fun _ => hInv_y,
     fun hy1 => ⟨hInv_y, hy_iff.mp hy1⟩⟩
 
@@ -943,16 +920,14 @@ theorem sampleBits_rejectionLoop {α : Type*} [Fintype α] [Nonempty α]
     z'.regs frontier = x.regs frontier ∧
     (∀ i, i ≠ frontier → i ≠ oneReg → (∀ j', tmp j' ≠ i) → z'.regs i = x.regs i) ∧
     MemInv (memoryState frontier z')
-  have hfr_init : ((x.set flagReg 0).set oneReg 1).regs frontier = x.regs frontier := by
-    rw [Data.set_regs, Function.update_of_ne hof.symm, Data.set_regs,
-      Function.update_of_ne htf.symm]
+  have hreg_init {i : Fin r} (hio : i ≠ oneReg) (hif : i ≠ flagReg) :
+      ((x.set flagReg 0).set oneReg 1).regs i = x.regs i := by
+    rw [Data.set_regs, Function.update_of_ne hio, Data.set_regs, Function.update_of_ne hif]
   have hinit_I : Inv ((x.set flagReg 0).set oneReg 1) :=
-    ⟨hfr_init, fun i _ hio htmp' => by
-      rw [Data.set_regs, Function.update_of_ne hio, Data.set_regs,
-        Function.update_of_ne fun he => htmp' (Fin.castAdd (n + 1) 0) he.symm],
-     (Memory.State.ext rfl hfr_init :
-       memoryState frontier ((x.set flagReg 0).set oneReg 1) = memoryState frontier x) ▸
-       hmem_init⟩
+    ⟨hreg_init hof.symm htf.symm,
+      fun _ _ hio htmp' => hreg_init hio fun he => htmp' (Fin.castAdd (n + 1) 0) he.symm,
+      (Memory.State.ext rfl (hreg_init hof.symm htf.symm) :
+        memoryState frontier ((x.set flagReg 0).set oneReg 1) = memoryState frontier x) ▸ hmem_init⟩
   have hw_pos : 0 < w := pos_of_packedWords_le (wellFormed_memoryState hx_b) hfr_st
   obtain ⟨μ, hex_loop, hlaw_loop, hsup_loop⟩ := execCodeDistBounded_rejectionLoop (hto _) hw_pos hE
     (fun z hzb ⟨hfrz, hregz, hmz⟩ _ hz_one =>
@@ -1051,14 +1026,6 @@ theorem seedSample_rejectionLoop {P : TreeSchedule} {ℓ : ℕ} {D CEnv : Type} 
         MemInv (memoryState frontier y) ∧
         P.IsGoodNodeSeed ℓ (extractNodeSeed P ℓ streamBase seedBitOff n_clmul w y.mem) S_prim := by
   classical
-  have hset : (goodNodeSeeds P ℓ S_prim : Set (P.NodeSeed ℓ)) =
-      {g : P.NodeSeed ℓ | g ∈ goodNodeSeeds P ℓ S_prim} :=
-    Set.ext fun _ => by simp only [Finset.mem_coe, Set.mem_ofPred_eq]
-  have hp_half : (1 : ℝ≥0∞) / 2 ≤
-      (PMF.uniformOfFintype (P.NodeSeed ℓ)).toOuterMeasure
-        (goodNodeSeeds P ℓ S_prim : Set (P.NodeSeed ℓ)) := by
-    rw [hset]
-    exact uniform_goodNodeSeeds_ge_half hcard_half
   have hcl_rt' : ℓ < P.depth → ¬P.usesDoubleTabRouter ℓ →
       effChunkBits n_clmul (trinomialStep (P.routerRightUniv ℓ) (P.branchBits ℓ)) ≤ w := by
     intro hlt hnt
@@ -1089,7 +1056,8 @@ theorem seedSample_rejectionLoop {P : TreeSchedule} {ℓ : ℕ} {D CEnv : Type} 
     emitT frontier oneReg src tmp hdisj htf hof hso hto d env x hx_b hin
     htrial_eq htrial_pre htrial_law hseed_bd hfit_tb hfr_st
     (extractNodeSeed P ℓ streamBase seedBitOff n_clmul w) (goodNodeSeeds P ℓ S_prim)
-    (fun _ => sampleNodeSeed_law P rfl rfl hcl_id hcl_rt' hb_dt') hp_half MemInv hmem_init
+    (fun _ => sampleNodeSeed_law P rfl rfl hcl_id hcl_rt' hb_dt')
+    (uniform_goodNodeSeeds_ge_half hcard_half) MemInv hmem_init
     fun s₀ hwf₀ hm₀ hfr₀ a s₁ hs₁ => by
       obtain ⟨hpre, hvh, hcost, hs2_fr, hs2_inv, hs2_01, hs2_iff, hs2_eq⟩ :=
         hstep_sup s₀ hwf₀ hm₀ hfr₀ a s₁ hs₁
