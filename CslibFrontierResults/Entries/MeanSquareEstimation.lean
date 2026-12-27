@@ -57,3 +57,23 @@ register_result "mean-square-estimation" where
     given by any solution of the normal equations for covariances. Beyond the source: Theorem \
     4.2.2 is an equivalence also for a singular autocorrelation matrix, Theorem 4.2.3 is an \
     equivalence, and best estimates exist for singular matrices."
+
+register_result "random-walk-prediction" where
+  title := "The best prediction of a random walk is its last value"
+  topic := "signal processing"
+  sources := [
+    { paper := GershoGray1992,
+      theorem := "Problem 4.6",
+      locator := "Section 4.11, p. 126" }
+  ]
+  theorems := [
+    Cslib.Probability.condExp_randomWalk,
+    Cslib.Probability.eLpNorm_sub_randomWalk_le
+  ]
+  scope := "A random walk from zero with integrable, independent steps, where the next step has \
+    mean zero; the source has independent Gaussian steps with mean zero and the same variance. \
+    The conditional expectation of the next value, given the walk up to now, is the last value, \
+    for steps in a separable Banach space. In a separable Hilbert space the last value has the \
+    least mean squared error among all measurable functions of the walk up to now. Not included: \
+    a separate statement on the best linear prediction, which the source also asks for; the last \
+    value is linear in the observations."
