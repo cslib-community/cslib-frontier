@@ -30,7 +30,8 @@ which the matrix of `S` itself is enough, and that with `α > 0` one of them is 
 
 **The feedthrough.** `w` appears on both sides of `w = g t (e t - C x - D w)`. The certificate gives
 `D ≥ 0`, and then the equation has a solution that is again a regular law of `e t - C x`
-(`Cslib.ForMathlib.IsRegularLaw.exists_resolvent`).
+(`Cslib.ForMathlib.IsRegularLaw.exists_resolvent`). For a fixed Lipschitz law the solution is
+Lipschitz (`Cslib.ForMathlib.exists_lipschitz_resolvent`).
 
 **Global existence.** The field is only locally Lipschitz. The storage `V` of a solution
 obeys `V' ≤ V + C` on `[0, T]`, where `C` comes from the forcing and the feedback at the state
@@ -96,6 +97,21 @@ private theorem abs_sub_le_of_eq_apply {g : ℝ → ℝ} (hg : Monotone g) {r : 
     rw [← hw] at this
     rw [abs_of_nonpos (sub_nonpos.2 h)]
     exact le_trans (by linarith) (neg_le_abs _)
+
+/-- **A nondecreasing Lipschitz law with a resistance `r ≥ 0` in the loop**: the solution `W η` of
+`w = g (η - r w)` is Lipschitz, and it is `0` wherever `g` is. -/
+theorem exists_lipschitz_resolvent {g : ℝ → ℝ} (hg : Monotone g) {K : ℝ≥0}
+    (hK : LipschitzWith K g) {r : ℝ} (hr : 0 ≤ r) :
+    ∃ W : ℝ → ℝ, LipschitzWith K W ∧ (∀ η, W η = g (η - r * W η)) ∧ ∀ η, g η = 0 → W η = 0 := by
+  choose W hW using exists_eq_apply_sub_mul hg hK.continuous hr
+  refine ⟨W, .of_dist_le_mul fun η η' => ?_, hW, fun η hη => ?_⟩
+  · have h := abs_sub_le_of_eq_apply hg hr (hW η) (η' - r * W η')
+    rw [← hW η', sub_add_cancel] at h
+    rw [hW η, hW η']
+    exact (hK.dist_le_mul _ _).trans (mul_le_mul_of_nonneg_left h K.coe_nonneg)
+  · have h := abs_sub_le_of_eq_apply hg hr (hW η) η
+    rw [hη, mul_zero, add_zero, sub_self, abs_zero] at h
+    rw [hW η, sub_eq_zero.1 (abs_nonpos_iff.1 h), hη]
 
 namespace IsRegularLaw
 

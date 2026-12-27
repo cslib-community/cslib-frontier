@@ -11,6 +11,8 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiSession
 public import CslibFrontier.Crypto.Protocols.UC.PPT.StepBounds
 import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
+import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -27,6 +29,8 @@ no equivalence with interactive Turing machine UC [Canetti2020] is claimed).
   combinators placing slot `0` atop a `Fin m` tail family.
 * `Cslib.Crypto.Protocols.UC.singleSlotSub0ReplyBack`, `singleSlotLiftSub0`, `hetNon0Reply`,
   `singleSlotSim`, `singleSlotSimFamily`: single-slot simulator lifting session `0` via `S₀`.
+* `Cslib.Crypto.Protocols.UC.singleSlotSimAt`: `singleSlotSim` against an arbitrary `Fin (m + 1)`
+  network family.
 * `Cslib.Crypto.Protocols.UC.PPTCertificate.singleSlotSim`: strict-PPT `singleSlotSim` wrapper.
 
 ## Main results
@@ -35,8 +39,13 @@ no equivalence with interactive Turing machine UC [Canetti2020] is claimed).
   protocol `P` against `singleSlotSim` and against `hetMultiHybridSim (singleSlotSimFamily S₀)`.
 * `Cslib.Crypto.Protocols.UC.advantage_composeHetFamily_singleSlot_le`: concrete UC lifting bound
   when replacing session `0` (`π₀ ⇝ φ₀`).
+* `Cslib.Crypto.Protocols.UC.advantage_composeHetFamily_singleSlotAt_le`: the same bound against an
+  arbitrary subroutine family.
 * `Cslib.Crypto.Protocols.UC.Adversary.IsPPT.singleSlotSim`: `Adversary.IsPPT` preservation for
   `singleSlotSim`.
+* `Cslib.Crypto.Protocols.UC.SteadyAdversaryAdmissible.singleSlotSim`,
+  `Cslib.Crypto.Protocols.UC.SteadyAdversaryAdmissible.singleSlotSimAt`: preservation of
+  `SteadyAdversaryAdmissible`, so an outer simulator can be composed with the lifted one.
 * `Cslib.Crypto.Protocols.UC.hetSessionRouter_singleSlot_isPPT_comp`: steady strict-PPT
   composition for `composeHetFamily ρ (singleSlotProto M₀ Mtail)`.
 
@@ -299,6 +308,50 @@ theorem advantage_composeHetFamily_singleSlot_le
       C (hetSessionHopEnv C ρ π φ Sfam Z e.succ) κ z = 0 from
     fun e => Game.advantage_self _, Finset.sum_const_zero, add_zero]
   rfl
+
+private theorem exists_eq_finCases (F : Fin (m + 1) → Type) :
+    ∃ (A : Type) (T : Fin m → Type), F = Fin.cases (motive := fun _ => Type) A T :=
+  ⟨F 0, fun e => F e.succ, funext (Fin.cases rfl fun _ => rfl)⟩
+
+/-- `singleSlotSim` against an arbitrary network family `(NQ₂, NR₂)` over `Fin (m + 1)`: the
+family equals its `Fin.cases` split at slot `0` only propositionally, so the interfaces are
+transported along that equality. The session-`0` simulator is unchanged. -/
+@[expose] def singleSlotSimAt (In Out NetQ NetR : Type) {NQ₂ NR₂ : Fin (m + 1) → Type}
+    (S₀ : Adversary n (RoutedNetQ n (SubIn 0) NQ₁₀) (RoutedNetR (SubOut 0) NR₁₀)
+      (RoutedNetQ n (SubIn 0) (NQ₂ 0)) (RoutedNetR (SubOut 0) (NR₂ 0))) :
+    ExecAdversary n In Out
+      (HetMultiNetQ (m + 1) NetQ fun j => RoutedNetQ n (SubIn j) (NQ₂ j))
+      (NetR ⊕ ((i : Fin (m + 1)) × RoutedNetR (SubOut i) (NR₂ i)))
+      (RoutedNetQ n In (HetMultiNetQ (m + 1) NetQ fun j => RoutedNetQ n (SubIn j)
+        (Fin.cases (motive := fun _ => Type) NQ₁₀ (fun e => NQ₂ e.succ) j)))
+      (RoutedNetR Out (NetR ⊕ ((i : Fin (m + 1)) × RoutedNetR (SubOut i)
+        (Fin.cases (motive := fun _ => Type) NR₁₀ (fun e => NR₂ e.succ) i)))) :=
+  have split (F : Fin (m + 1) → Type) :
+      (fun j => Fin.cases (motive := fun _ => Type) (F 0) (fun e => F e.succ) j) = F :=
+    funext (Fin.cases rfl fun _ => rfl)
+  cast (congrArg₂ (fun NQ NR : Fin (m + 1) → Type => ExecAdversary n In Out
+    (HetMultiNetQ (m + 1) NetQ fun j => RoutedNetQ n (SubIn j) (NQ j))
+    (NetR ⊕ ((i : Fin (m + 1)) × RoutedNetR (SubOut i) (NR i))) _ _) (split NQ₂) (split NR₂))
+    (singleSlotSim In Out NetQ NetR S₀)
+
+/-- Single-slot lifting against an arbitrary subroutine family `φ`: replacing `φ 0` by `π₀` costs at
+most any bound `ε` on session `0`'s advantage that is uniform in the session environment. -/
+theorem advantage_composeHetFamily_singleSlotAt_le {NQ₂ NR₂ : Fin (m + 1) → Type}
+    (ρ : HetMultiHybridProtocol (m + 1) n In Out NetQ NetR SubIn SubOut)
+    (π₀ : Protocol n (SubIn 0) (SubOut 0) NQ₁₀ NR₁₀)
+    (φ : (j : Fin (m + 1)) → Protocol n (SubIn j) (SubOut j) (NQ₂ j) (NR₂ j))
+    (S₀ : Adversary n (RoutedNetQ n (SubIn 0) NQ₁₀) (RoutedNetR (SubOut 0) NR₁₀)
+      (RoutedNetQ n (SubIn 0) (NQ₂ 0)) (RoutedNetR (SubOut 0) (NR₂ 0)))
+    (C : Finset (Fin n)) (Z) (κ : ℕ) (z : List Bool) {ε : ℝ≥0}
+    (hε : ∀ D, advantage π₀ (φ 0) (dummyAdversary n _ _) S₀ C D κ z ≤ ε) :
+    advantage (composeHetFamily ρ (singleSlotProto π₀ fun e => φ e.succ))
+      (composeHetFamily ρ φ) (dummyAdversary n _ _)
+      (singleSlotSimAt In Out NetQ NetR S₀) C Z κ z ≤ ε := by
+  obtain ⟨NQ₀, TQ, rfl⟩ := exists_eq_finCases NQ₂
+  obtain ⟨NR₀, TR, rfl⟩ := exists_eq_finCases NR₂
+  obtain ⟨φ₀, tail, rfl⟩ : ∃ a b, φ = singleSlotProto (TailNQ := TQ) (TailNR := TR) a b :=
+    ⟨φ 0, fun e => φ e.succ, funext (Fin.cases rfl fun _ => rfl)⟩
+  exact (advantage_composeHetFamily_singleSlot_le ρ π₀ φ₀ tail S₀ C Z κ z).trans (hε _)
 
 end SingleSlotSim
 
@@ -713,6 +766,98 @@ theorem Adversary.IsPPT.singleSlotSim {In Out NetQ NetR : Type}
       (party.sum (net.hetMultiNet fun j => (subParty j).sum (singleSlotPort back₁₀ tailBack j))) :=
   let ⟨cert₀⟩ := hS₀
   ⟨cert₀.singleSlotSim party net subParty back₁₀ back₂₀ tailBack⟩
+
+/-- `singleSlotSim` preserves `SteadyAdversaryAdmissible`: the lifted growth bound is that of `S₀`
+at a shifted reply bound, and lifting lengthens each session-`0` request by a constant factor. -/
+theorem SteadyAdversaryAdmissible.singleSlotSim {In Out NetQ NetR : Type}
+    {SubIn SubOut : Fin (m + 1) → Type} {NQ₁₀ NR₁₀ NQ₂₀ NR₂₀ : Type} {TailNQ TailNR : Fin m → Type}
+    {S₀ : Adversary n (RoutedNetQ n (SubIn 0) NQ₁₀) (RoutedNetR (SubOut 0) NR₁₀)
+      (RoutedNetQ n (SubIn 0) NQ₂₀) (RoutedNetR (SubOut 0) NR₂₀)}
+    (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NetQ NetR)
+    (subParty : (j : Fin (m + 1)) → WordPort (Fin n × SubIn j) (Option (SubOut j)))
+    (back₁₀ : WordPort NQ₁₀ NR₁₀) (back₂₀ : WordPort NQ₂₀ NR₂₀)
+    (tailBack : (e : Fin m) → WordPort (TailNQ e) (TailNR e))
+    (hS₀ : SteadyAdversaryAdmissible ((subParty 0).sum back₂₀) ((subParty 0).sum back₁₀) S₀) :
+    SteadyAdversaryAdmissible
+      (party.sum (net.hetMultiNet fun j => (subParty j).sum (singleSlotPort back₂₀ tailBack j)))
+      (party.sum (net.hetMultiNet fun j => (subParty j).sum (singleSlotPort back₁₀ tailBack j)))
+      (UC.singleSlotSim In Out NetQ NetR S₀) := by
+  obtain ⟨⟨cert₀, hsteady⟩, budget, hbudget, hsends⟩ := hS₀
+  let portK := party.sum (net.hetMultiNet fun j =>
+    (subParty j).sum (singleSlotPort back₂₀ tailBack j))
+  let K := 2 * (encFinite (Fin (m + 1)) 0).length + 4
+  refine ⟨⟨cert₀.singleSlotSim party net subParty back₁₀ back₂₀ tailBack, fun p b w =>
+    hsteady ⟨p.secParam, p.replyBound + (((subParty 0).reply none).length + 1), p.corrupted⟩ _ _⟩,
+    fun p w => budget p (dropDelimited w.tail.tail) * K +
+      ((portK.query (portK.queryDecoder.decode w)).length + 1), ?_, fun p w s => ?_⟩
+  · have _ := portK.queryDecoder.computableInPolyTime
+    realize_ppt
+  have hfwd {β : Type}
+      (f : RoutedNetR Out (NetR ⊕ ((i : Fin (m + 1)) × HNR m SubOut NR₂₀ TailNR i)) → β)
+      (q : RoutedNetQ n In (HetMultiNetQ (m + 1) NetQ (HNQ m n SubIn NQ₂₀ TailNQ)))
+      (hq : portK.queryDecoder.decode w = q) :
+      OracleComp.IsCostBounded (WordInterface.net portK).requestCost
+        (f <$> ProbOracleComp.query (spec := netSpec
+          (RoutedNetQ n In (HetMultiNetQ (m + 1) NetQ (HNQ m n SubIn NQ₂₀ TailNQ)))
+          (RoutedNetR Out (NetR ⊕ ((i : Fin (m + 1)) × HNR m SubOut NR₂₀ TailNR i)))) q)
+        (budget p (dropDelimited w.tail.tail) * K +
+          ((portK.query (portK.queryDecoder.decode w)).length + 1)) := by
+    subst hq
+    refine (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (OracleComp.IsCostBounded.mono ?_ (Nat.le_add_left _ _))
+    exact OracleComp.IsCostBounded.query (cost := (WordInterface.net portK).requestCost) (Sum.inr _)
+  rw [decodeQuery_sum_hetMultiNet]
+  have hK := decodeQuery_sum_hetMultiNet party net
+    (fun j => (subParty j).sum (singleSlotPort back₂₀ tailBack j)) w
+  cases h1 : w.headD false <;> cases h2 : w.tail.headD false <;>
+    simp only [h1, h2, Bool.false_eq_true, ↓reduceIte] at hK ⊢
+  · exact hfwd _ _ hK
+  · exact hfwd _ _ hK
+  · exact hfwd _ _ hK
+  cases hj : (Decoder.finite (Fin (m + 1))).decode (undelimit w.tail.tail) using Fin.cases with
+  | succ e =>
+    rw [hj] at hK
+    exact hfwd _ _ hK
+  | zero =>
+    refine OracleComp.IsCostBounded.mono ?_ (Nat.le_add_right _ _)
+    refine (((OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (hsends p (dropDelimited w.tail.tail) s)).mul_of_le (c := K)
+        (cost' := Sum.elim (fun _ => 0) fun q => (portK.query (.inr (.sub 0 q))).length + 1)
+        fun q => ?_).interpret fun
+          | .inl _ => .query _
+          | .inr q => (OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _)
+    rcases q with _ | q
+    · exact Nat.zero_le _
+    · change (true :: true :: encProd (encFinite (Fin (m + 1))) encBits
+        ((0 : Fin (m + 1)), ((subParty 0).sum back₂₀).query q)).length + 1 ≤
+          ((((subParty 0).sum back₂₀).query q).length + 1) * K
+      have hlen : (true :: true :: encProd (encFinite (Fin (m + 1))) encBits
+          ((0 : Fin (m + 1)), ((subParty 0).sum back₂₀).query q)).length + 1 =
+          (((subParty 0).sum back₂₀).query q).length + K := by
+        enc_len [K]
+      rw [hlen, Nat.succ_mul]
+      exact Nat.add_le_add_right (Nat.le_mul_of_pos_right _ (Nat.succ_pos _)) K
+
+/-- `singleSlotSimAt` preserves `SteadyAdversaryAdmissible` for arbitrary backdoor-port families
+`back₂` over `Fin (m + 1)`. -/
+theorem SteadyAdversaryAdmissible.singleSlotSimAt {In Out NetQ NetR : Type}
+    {SubIn SubOut NQ₂ NR₂ : Fin (m + 1) → Type} {NQ₁₀ NR₁₀ : Type}
+    {S₀ : Adversary n (RoutedNetQ n (SubIn 0) NQ₁₀) (RoutedNetR (SubOut 0) NR₁₀)
+      (RoutedNetQ n (SubIn 0) (NQ₂ 0)) (RoutedNetR (SubOut 0) (NR₂ 0))}
+    (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NetQ NetR)
+    (subParty : (j : Fin (m + 1)) → WordPort (Fin n × SubIn j) (Option (SubOut j)))
+    (back₁₀ : WordPort NQ₁₀ NR₁₀) (back₂ : (j : Fin (m + 1)) → WordPort (NQ₂ j) (NR₂ j))
+    (hS₀ : SteadyAdversaryAdmissible ((subParty 0).sum (back₂ 0)) ((subParty 0).sum back₁₀) S₀) :
+    SteadyAdversaryAdmissible
+      (party.sum (net.hetMultiNet fun j => (subParty j).sum (back₂ j)))
+      (party.sum (net.hetMultiNet fun j =>
+        (subParty j).sum (singleSlotPort back₁₀ (fun e => back₂ e.succ) j)))
+      (UC.singleSlotSimAt In Out NetQ NetR S₀) := by
+  obtain ⟨NQ₀, TQ, rfl⟩ := exists_eq_finCases NQ₂
+  obtain ⟨NR₀, TR, rfl⟩ := exists_eq_finCases NR₂
+  obtain ⟨b₀, tb, rfl⟩ : ∃ a b, back₂ = singleSlotPort (TailNQ := TQ) (TailNR := TR) a b :=
+    ⟨back₂ 0, fun e => back₂ e.succ, funext (Fin.cases rfl fun _ => rfl)⟩
+  exact hS₀.singleSlotSim party net subParty back₁₀ b₀ tb
 
 end SingleSlotSimPPT
 

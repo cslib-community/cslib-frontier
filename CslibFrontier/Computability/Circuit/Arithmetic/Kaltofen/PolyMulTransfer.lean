@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Circuit.Synthesis
 import Mathlib.Algebra.MvPolynomial.Funext
 import Mathlib.Algebra.Polynomial.AlgebraMap
 import Mathlib.Tactic.Ring
+import CslibFrontier.Foundations.Algebra.Polynomial.MonomialSums
 
 /-!
 # Polynomial Multiplication Circuit Transfer and Straight-Line Composition
@@ -61,6 +62,7 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open Cslib.Circuits
+open Cslib.ForMathlib.Polynomial (coeff_sum_monomial_fin)
 open scoped BigOperators
 
 /-! ### Univariate polynomial multiplication complexity -/
@@ -518,16 +520,6 @@ theorem IsArithSLPFrom.extend_aeval_computedWithin {F : Type*} [CommSemiring F] 
   exact ⟨L', hL', hp', hl', hlk₀ ▸ hmem' k₀ hk₀⟩
 
 /-! ### Monotonicity and doubling bounds for `polyMulComplexity` -/
-
-/-- Coefficient extraction for a `Fin N`-indexed sum of monomials. -/
-theorem coeff_sum_monomial_fin {A : Type*} [Semiring A] {N : ℕ} (f : Fin N → A) (d : ℕ) :
-    (∑ i : Fin N, Polynomial.monomial i.val (f i)).coeff d =
-      if hd : d < N then f ⟨d, hd⟩ else 0 := by
-  rw [Polynomial.finsetSum_coeff]
-  simp only [Polynomial.coeff_monomial, Finsupp.single_apply]
-  split_ifs with hd
-  · simpa [Fin.ext_iff] using Finset.sum_ite_eq Finset.univ (⟨d, hd⟩ : Fin N) f
-  · exact Finset.sum_eq_zero fun i _ ↦ ite_eq_right (by omega)
 
 /-- Monotonicity of `polyMulComplexity` up to one constant-zero gate:
 `polyMulComplexity F m₁ ≤ polyMulComplexity F m₂ + 1` whenever `m₁ ≤ m₂`. -/

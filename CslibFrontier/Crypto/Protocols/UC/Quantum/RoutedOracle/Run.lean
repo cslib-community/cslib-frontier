@@ -36,17 +36,17 @@ variable [DecidableEq X] {A : X → Type} [∀ x, Fintype (A x)]
   [∀ x, Nonempty (A x)] [∀ x, DecidableEq (A x)] {a : ℕ} {β : Type}
   (addr : (Fin a → Bool) → Option X) (enc : (x : X) → A x ↪ (Fin n → Bool))
 
-private theorem run_eq_pure [Finite β]
+private theorem run_layoutCompressedRO_eq_pure {O : Type} [Wires O] (L : DBLayout O X n) [Finite β]
     (Z : ProbOracleComp (QPorts WZ (Port.Lend (X := X) a n) (Port.Reply A)) β)
     {ψ : EuclideanSpace ℂ (ClosedDev WZ Ref)} (hψ : ‖ψ‖ = 1) :
-    (CompressedRO A addr enc).run Z (pureDeviceState ψ hψ) =
+    (layoutCompressedRO A addr enc L).run Z (pureDeviceState ψ hψ) =
       (TableRO A addr enc).run Z (pureDeviceState ψ hψ) := by
   classical
   let := Fintype.ofFinite β
   let ψ₀ := zeroExtVec (Wires.card Empty) ψ
   have h₀ : ‖ψ₀‖ = 1 := (norm_zeroExtVec _ ψ).trans hψ
-  have h₁ := (norm_zeroExtVec (Wires.card (ROWires X n)) ψ).trans hψ
-  rw [QMachine.run_of_init_pure _ Z _ () rfl, QMachine.run_eq_bind,
+  have h₁ := (norm_zeroExtVec (Wires.card O) ψ).trans hψ
+  rw [QMachine.run_of_init_pure (layoutCompressedRO A addr enc L) Z _ () rfl, QMachine.run_eq_bind,
     zeroExtend_pureDeviceState, zeroExtend_pureDeviceState]
   ext b
   refine (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp ?_
@@ -54,22 +54,27 @@ private theorem run_eq_pure [Finite β]
   rw [ProbComp.eval_uniform, Cslib.Probability.PMF.toReal_uniformOfFintype_bind_apply,
     Fintype.expect_eq_sum_div_card, ← inv_mul_eq_div]
   let score (v : β) : ℝ := if v = b then 1 else 0
-  have h := runFrom_pathMass_eq_histMass addr enc Z (PurifiedOracle.allPlus ψ₀) score
+  have h := (hosts_coupled_layoutCompressedRO addr enc L Z).pathMass_eq_histMass Ref
+    (OracleLayout.avoids_progEmb L WZ) (PurifiedOracle.allPlus ψ₀) score
   rw [pathMass_allPlus_eq_expect (V := WZ ⊕ Empty) (Ref := Ref) (Val := A) _ ψ₀ h₀,
     DBLayout.typedBridge_allPlus,
-    embedVec_devEmb_zeroExtVec roLayout,
-    histMass_eq_sum_runWith (V := WZ ⊕ ROWires X n) _ _ h₁] at h
+    embedVec_devEmb_zeroExtVec L,
+    histMass_eq_sum_runWith (V := WZ ⊕ O) _ _ h₁] at h
   simpa only [score, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ,
     ite_true] using h.symm
 
-/-- The compressed and uniform-table oracles have the same output law from any mixed input. -/
-private theorem run_eq_finite [Finite β]
+/-- `layoutCompressedRO` and `TableRO` agree for every adaptive caller, with arbitrary outputs and
+an arbitrary joint input state on the caller and its reference. -/
+theorem run_layoutCompressedRO_eq_tableRO {O : Type} [Wires O] (L : DBLayout O X n)
     (Z : ProbOracleComp (QPorts WZ (Port.Lend (X := X) a n) (Port.Reply A)) β)
     (ρ : DeviceState (Wires.card WZ) Ref Unit) :
-    (CompressedRO A addr enc).run Z ρ = (TableRO A addr enc).run Z ρ := by
+    (layoutCompressedRO A addr enc L).run Z ρ = (TableRO A addr enc).run Z ρ := by
+  refine QMachine.run_eq_of_bool (layoutCompressedRO A addr enc L) (TableRO A addr enc) ρ
+    (fun B => ?_) Z
   obtain ⟨p, φ, hφ, hρ⟩ := QMachine.run_eq_bind_pure ρ
-  rw [hρ (CompressedRO A addr enc), hρ (TableRO A addr enc)]
-  exact congrArg p.bind (funext fun i => run_eq_pure addr enc _ (hφ i))
+  rw [hρ (layoutCompressedRO A addr enc L), hρ (TableRO A addr enc)]
+  exact congrArg p.bind (funext fun i =>
+    run_layoutCompressedRO_eq_pure addr enc L B (hφ i))
 
 /-- The two oracle machines agree for every adaptive caller, with arbitrary outputs and an
 arbitrary joint input state on the caller and its reference. -/
@@ -77,7 +82,7 @@ theorem run_compressed_eq_table
     (Z : ProbOracleComp (QPorts WZ (Port.Lend (X := X) a n) (Port.Reply A)) β)
     (ρ : DeviceState (Wires.card WZ) Ref Unit) :
     (CompressedRO A addr enc).run Z ρ = (TableRO A addr enc).run Z ρ :=
-  QMachine.run_eq_of_bool _ _ ρ (fun B => run_eq_finite addr enc B ρ) Z
+  run_layoutCompressedRO_eq_tableRO addr enc roLayout Z ρ
 
 end Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle
 

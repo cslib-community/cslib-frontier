@@ -111,7 +111,7 @@ theorem agreeCount_le (g h : (ι → Bool) → Bool) (x : Fin t → ι → Bool)
 
 /-- The index of a hypothesis among `hs` with the largest agreement count with `g` on the sample
 `x`; the first such index. -/
-def selectBest [NeZero k] (g : (ι → Bool) → Bool) (hs : Fin k → (ι → Bool) → Bool)
+@[expose] def selectBest [NeZero k] (g : (ι → Bool) → Bool) (hs : Fin k → (ι → Bool) → Bool)
     (x : Fin t → ι → Bool) : Fin k :=
   ((List.finRange k).argmax fun j => agreeCount g (hs j) x).getD 0
 
@@ -229,6 +229,12 @@ uniform sample points. -/
 noncomputable def bestOfSeed (μ : PMF Ω) (k t : ℕ) : PMF ((Fin k → Ω) × (Fin t → ι → Bool)) :=
   (PMF.iid μ k).bind fun ω => (PMF.uniformOfFintype (Fin t → ι → Bool)).map (ω, ·)
 
+/-- Independent uniform training and validation draws give a uniform pair. -/
+theorem bestOfSeed_uniform [Fintype Ω] [Nonempty Ω] (k t : ℕ) :
+    bestOfSeed (ι := ι) (PMF.uniformOfFintype Ω) k t =
+      PMF.uniformOfFintype ((Fin k → Ω) × (Fin t → ι → Bool)) := by
+  rw [bestOfSeed, PMF.iid_uniformOfFintype, PMF.uniformOfFintype_prod]
+
 /-- A uniform point is classified correctly with probability `1 - uniformError f h`. -/
 private theorem sum_uniform_agree (f h : (ι → Bool) → Bool) :
     ∑ a, ((PMF.uniformOfFintype (ι → Bool)) a).toReal * (if h a = f a then 1 else 0) =
@@ -247,7 +253,7 @@ private theorem sum_uniform_agree (f h : (ι → Bool) → Bool) :
 /-- By Hoeffding's inequality, the empirical agreement count of `h` with `f` on `t` independent
 uniform points deviates from its expectation `t * (1 - uniformError f h)` by at least `t * θ` with
 probability at most `2 * exp (-2 * t * θ²)`. -/
-private theorem toOuterMeasure_agreeCount_dev_le (f h : (ι → Bool) → Bool) {θ : ℝ} (hθ : 0 ≤ θ) :
+theorem toOuterMeasure_agreeCount_dev_le (f h : (ι → Bool) → Bool) {θ : ℝ} (hθ : 0 ≤ θ) :
     (PMF.uniformOfFintype (Fin t → ι → Bool)).toOuterMeasure
       {x | (t : ℝ) * θ ≤ |(agreeCount f h x : ℝ) - t * (1 - uniformError f h)|} ≤
       ENNReal.ofReal (2 * Real.exp (-2 * t * θ ^ 2)) := by

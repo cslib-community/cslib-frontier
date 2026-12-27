@@ -449,24 +449,6 @@ private theorem finWireOp_toWireOp_injective {n M : ℕ} :
   cases a <;> cases b <;> simp_all only [FinWireOp.toWireOp, AuthGMWWireOp.input.injEq,
     AuthGMWWireOp.gate.injEq, finGateOp_toGateOp_injective.eq_iff, reduceCtorEq]
 
-private theorem finWireOp_ofWireOp?_toWireOp {n M : ℕ} (fop : FinWireOp n M) :
-    FinWireOp.ofWireOp? M fop.toWireOp = some fop :=
-  Option.map_injective finWireOp_toWireOp_injective
-    (by simpa only [Option.map_some] using finWireOp_roundtrip (finWireOp_inBounds fop))
-
-private theorem finWireOp_ofWireOp?_eq_none_of_not_inBounds {n M : ℕ} {op : AuthGMWWireOp n}
-    (h : op.inBounds M = false) : FinWireOp.ofWireOp? M op = none := by
-  cases hwo : FinWireOp.ofWireOp? M op with
-  | none => rfl
-  | some fop =>
-    cases op with
-    | input _ => simp [AuthGMWWireOp.inBounds] at h
-    | gate g =>
-      dsimp only [FinWireOp.ofWireOp?] at hwo
-      obtain ⟨fg, hfg, _⟩ := Option.map_eq_some_iff.mp hwo
-      cases g <;> dsimp only [FinGateOp.ofGateOp?, AuthGMWWireOp.inBounds,
-        AuthGMWGateOp.inBounds] at hfg h <;> (try split_ifs at hfg) <;> simp_all
-
 private def encOptFinWireOp (n M : ℕ) : Option (FinWireOp n M) ↪ List Bool :=
   ⟨fun o => encSilentOption (encAuthGMWWireOp n) (o.map FinWireOp.toWireOp),
     fun _ _ h => Option.map_injective finWireOp_toWireOp_injective
@@ -499,7 +481,7 @@ private theorem computable_optFinWireOpDecoder (n M : ℕ) [NeZero n] :
     · simp only [Option.bind_some, hb, ↓reduceIte, finWireOp_roundtrip hb]
     · have hf : op.inBounds M = false := Bool.eq_false_iff.mpr hb
       simp only [Option.bind_some, hf, Bool.false_eq_true, ↓reduceIte,
-        finWireOp_ofWireOp?_eq_none_of_not_inBounds hf, Option.map_none]
+        FinWireOp.ofWireOp?_eq_none_of_not_inBounds hf, Option.map_none]
 
 private def optFinWireOpDecoder (n M : ℕ) [NeZero n] : Decoder (encOptFinWireOp n M) where
   decode w := ((Decoder.option (authGMWWireOpDecoder n)).decode w).bind (FinWireOp.ofWireOp? M)
@@ -507,7 +489,7 @@ private def optFinWireOpDecoder (n M : ℕ) [NeZero n] : Decoder (encOptFinWireO
     change ((Decoder.option (authGMWWireOpDecoder n)).decode
       (encSilentOption (encAuthGMWWireOp n) (o.map FinWireOp.toWireOp))).bind _ = o
     rw [(Decoder.option (authGMWWireOpDecoder n)).decode_enc]
-    cases o with | none => rfl | some fop => exact finWireOp_ofWireOp?_toWireOp fop
+    cases o with | none => rfl | some fop => exact FinWireOp.ofWireOp?_toWireOp fop
   computable := (computable_optFinWireOpDecoder n M).exists_degree
 
 private dec_structure encBoundedAuthStateSucc boundedAuthStateSuccDecoder (m : ℕ) (M : ℕ) :

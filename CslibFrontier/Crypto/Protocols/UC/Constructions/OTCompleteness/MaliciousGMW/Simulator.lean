@@ -406,6 +406,24 @@ theorem finWireOp_roundtrip {n M : ℕ} {op : AuthGMWWireOp n} (h : op.inBounds 
       simp_all [AuthGMWWireOp.inBounds, AuthGMWGateOp.inBounds, FinWireOp.ofWireOp?,
         FinGateOp.ofGateOp?, FinWireOp.toWireOp, FinGateOp.toGateOp]
 
+/-- `FinWireOp.ofWireOp? M` is a left inverse to `FinWireOp.toWireOp`. -/
+theorem FinWireOp.ofWireOp?_toWireOp {n M : ℕ} (op : FinWireOp n M) :
+    FinWireOp.ofWireOp? M op.toWireOp = some op := by
+  cases op with
+  | input _ => rfl
+  | gate g =>
+    cases g <;> simp [FinWireOp.toWireOp, FinGateOp.toGateOp,
+      FinWireOp.ofWireOp?, FinGateOp.ofGateOp?]
+
+/-- `FinWireOp.ofWireOp? M` returns `none` whenever `op.inBounds M = false`. -/
+theorem FinWireOp.ofWireOp?_eq_none_of_not_inBounds {n M : ℕ} {op : AuthGMWWireOp n}
+    (h : op.inBounds M = false) : FinWireOp.ofWireOp? M op = none := by
+  cases op with
+  | input _ => cases h
+  | gate g =>
+    cases g <;> simp_all [AuthGMWWireOp.inBounds, AuthGMWGateOp.inBounds,
+      FinWireOp.ofWireOp?, FinGateOp.ofGateOp?]
+
 /-- Every `BoundedAuthState n M` embeds as an `InBounds M` `AuthGMWState n`. -/
 theorem BoundedAuthState.toAuthState_inBounds {n M : ℕ} (b : BoundedAuthState n M) :
     b.toAuthState.InBounds M where

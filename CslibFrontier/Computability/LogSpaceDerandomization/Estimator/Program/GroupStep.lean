@@ -31,15 +31,17 @@ step does.
 The procedures after the candidate entries (the threshold and the cutoff, the retention test, the
 default, the entry update and the updated entry) run on one layout (`GroupProcs`), whose bodies
 and primitives `GroupProcs.Wired` fixes and whose registers `GroupProcs.Regs` constrains. Each of
-them is stated at the need constants `0 0 n`, that is at the plain need `n`. This file raises the
-default of the group to `groupNeed α β c₀ M j`, at the explicit need `defaultNeed`, which grows
-with the slack `d` of the group.
+them is stated at the need constants `0 0 n`, that is at the plain need `n`, and only the default
+and the updated entry of the group are raised to `groupNeed α β c₀ M j`. The needs `n` are
+explicit (`defaultNeed`, `updatedNeed`); they grow with the slack `d` of the group and with the
+place through which the cutoff is asked.
 
 ## Main definitions
 
 * `GroupProcs`, `GroupProcs.Wired`, `GroupProcs.Regs`: the layout of the procedures after the
   candidate entries, its bodies and primitives, and its registers.
-* `cutoffLeafNeed`, `thresholdNeed`, `defaultNeed`: the needs of the default and its leaves.
+* `cutoffLeafNeed`, `thresholdNeed`, `defaultNeed`, `halfSizeNeed`, `keepNeed`,
+  `entryUpdateNeed`, `updatedNeed`: the needs of those procedures.
 
 ## Main results
 
@@ -47,6 +49,8 @@ with the slack `d` of the group.
   of the previous group, with the old entry procedure at `P + ω * d` and the cost above.
 * `GroupProcs.defaultAt_of_candEntry`: the default of a group from its candidate entries and the
   default of the previous group.
+* `GroupProcs.updatedEntryAt_of_candEntry`: the updated entry of a group from its candidate
+  entries, the default of the previous group and the representative test.
 -/
 
 public section
@@ -282,6 +286,25 @@ candidate entries of need `b`, and the old default at the need `P` of the previo
   thresholdNeed D s b P + exprCost D defaultQuarterExpr + (3 * d + 3 + 5) * D + 127 +
     6 * (2 * s + 1) + 1
 
+/-- The need of the half entry size of a group. -/
+@[expose] def halfSizeNeed (D s b : ℕ) : ℕ :=
+  b + 4 * (2 * s + 1) + 1 + exprCost D entrySizeExpr + exprCost D halfSizeExpr
+
+/-- The need of the retention test of a group, with the representative test of need `nr` and the
+cutoff asked through the place `Jc`. -/
+@[expose] def keepNeed (D s b P nr Jc : ℕ) : ℕ :=
+  max (nr + 1) (5 * (2 * s + 1) + 1 + (D * Jc + (max (halfSizeNeed D s b)
+    (cutoffLeafNeed D s b P + exprCost D retentionCutoffExpr + 6 * (2 * s + 1) + 1) + D + 24)))
+
+/-- The need of the entry update of a group with the slack `d`. -/
+@[expose] def entryUpdateNeed (D s b P d : ℕ) : ℕ :=
+  max (halfSizeNeed D s b) (thresholdNeed D s b P + exprCost D defaultQuarterExpr + 4) +
+    exprCost D entryUpdateExpr + (3 * d + 7 + 5) * D + 127 + 6 * (2 * s + 1) + 1
+
+/-- The need of the updated entry of a group. -/
+@[expose] def updatedNeed (D s b P nr Jc d : ℕ) : ℕ :=
+  max (keepNeed D s b P nr Jc) (entryUpdateNeed D s b P d) + 16 * (2 * s + 1) + 2
+
 /-- A need written with the constants `0` and `0` is its third constant. -/
 private theorem groupNeed_zero_zero (c₀ M j : ℕ) : groupNeed 0 0 c₀ M j = c₀ := by
   simp [groupNeed]
@@ -508,6 +531,108 @@ theorem GroupProcs.defaultAt_of_candEntry {X : GroupProcs} {b J₁ B L s j : ℕ
     (fun g h => ⟨hR.len g h _ (by simp), hR.len g h _ (by simp), hR.len g h _ (by simp)⟩)
     ⟨hK, hv.2.2⟩ (by omega) (by omega) hG hD hWB (by omega) (by omega)
     (by rw [groupNeed_zero_zero]) (by rw [groupNeed_zero_zero]; unfold defaultNeed; omega)) ?_
+  rw [groupNeed_zero_zero]
+  exact hneed
+
+/-- A scratch register stays one for the registers of `Ok` whose call has the property `V`. -/
+private theorem ScratchReg.and_call {Ok : List ℕ → Prop} {Y : RowCallIdx} {A : RowArgIdx}
+    {s r : ℕ} (V : RowCallData concreteParams.m → Prop) (hr : ScratchReg Ok Y A s r) :
+    ScratchReg (fun g => Ok g ∧ V (A.call concreteParams.m Y g)) Y A s r :=
+  ⟨hr.1, fun g h v hv => ⟨hr.2 g h.1 v hv, by rw [(call_write hr.1).1]; exact h.2⟩⟩
+
+/-- The input exponent of the retention test is below `2 ^ s` once the place of the cutoff is. -/
+private theorem retentionInputExp_lt {b ηBits d J₁ s : ℕ}
+    (hJc : retentionPlace (b + 2) 6 ηBits d + 1 + exprNeed retentionCutoffExpr + 15 ≤ J₁)
+    (hs : J₁ + 1024 ≤ 2 ^ s) : ηBits + 10 * d + retentionInputExp b d < 2 ^ s := by
+  simp only [retentionInputExp, retentionPlace] at hJc ⊢
+  omega
+
+open Classical in
+/-- **The updated entry of a group from its candidate entries.** The layout `X` runs the updated
+entry (`updatedEntry_updatedEntryAt`) over the retention test (`keep_keepAt`, with the
+representative test `rt` of need `nr` and the cutoff asked through the place
+`Jc = retentionPlace … + 1`) and the entry update (`entryUpdate_entryUpdateAt`, with its half
+entry size, threshold, coordinate and gated quarter default). All leaves read the candidate entries
+`ce` of need `b` and the default `df` of the previous group through the place `J₁`. The updated
+entry of the group gets the need constants `α β c₀`, if they cover `updatedNeed` (`hneed`). -/
+theorem GroupProcs.updatedEntryAt_of_candEntry {X : GroupProcs} {b nr J₁ B L s j : ℕ}
+    (hX : X.Wired Q pl A E p N ηBits c margin) (hR : X.Regs Ok Y A E pl L s M j)
+    (hce : CandEntryAt P read p N ζBits ηBits c margin M Q w W G pl X.ce Ok Y A E J₁ D 0 0 b j)
+    (hdf : 0 < j →
+      DefaultAt P read p N ζBits ηBits c margin M Q w W G pl X.df Ok Y A E J₁ D α β c₀ (j - 1))
+    (hrt : TestProc Q w W G pl X.rt (E.At A Ok M j) (fun g =>
+      decide (IsRep (candRead P read p N ζBits ηBits c margin Y A j g) (g.getD E.index 0))) J nr)
+    (hv : compatibleCapacity concreteParams.K (groups M) j < 2 ^ s ∧
+      CandidateRow.oldLen (compatibleCapacity concreteParams.K (groups M)) j +
+        descCount concreteParams.m p.walk N (dyadicSlack (groups M) j) < 2 ^ s)
+    (hs : J₁ + 1024 ≤ 2 ^ s) (hW : 16 * (2 * s + 1) ≤ W) (hG : L * (2 * s + 1) ≤ G)
+    (hD : 8 ≤ D) (hWB : 16 * (2 * B + 1) ≤ W) (hB : J₁ / 4 + 24 ≤ B)
+    (hJ : J + (3 * dyadicSlack (groups M) j + 7) + 5 + exprNeed entryUpdateExpr +
+      exprNeed defaultQuarterExpr + exprNeed retentionThresholdExpr + 15 ≤ J₁)
+    (hJc : retentionPlace (c + 4 + margin + 2) 6 ηBits (dyadicSlack (groups M) j) + 1 +
+      exprNeed retentionCutoffExpr + 15 ≤ J₁)
+    (hneed : updatedNeed D s b (if j = 0 then 0 else groupNeed α β c₀ M (j - 1)) nr
+      (retentionPlace (c + 4 + margin + 2) 6 ηBits (dyadicSlack (groups M) j) + 1)
+      (dyadicSlack (groups M) j) ≤ groupNeed α β c₀ M j) :
+    UpdatedEntryAt P read p N ζBits ηBits c margin M Q w W G pl X.ue Ok Y A E J D α β c₀ j := by
+  have hJ₀ : J < 2 ^ s := by omega
+  have hth₅ : 5 ≤ exprNeed retentionThresholdExpr := by decide
+  have hcu₅ : 5 ≤ exprNeed retentionCutoffExpr := by decide
+  have hK : concreteParams.K < 2 ^ s :=
+    (compatibleCapacity_bounds _ (groups M) j).1.trans_lt hv.1
+  replace hv := And.intro (retentionInputExp_lt hJc hs) hv
+  obtain ⟨hod, hth, hfr⟩ := GroupProcs.defaultLeaves hX hR hce hdf hv hs hW
+    hG hD hWB hB (by omega)
+  have hes := GroupProcs.entrySizeAt hX hR hce (by omega) hs hW hG hD hWB hB
+  have hcu := GroupProcs.cutoffAt
+    (J' := retentionPlace (c + 4 + margin + 2) 6 ηBits (dyadicSlack (groups M) j) + 1) hX hR hce
+    hdf hX.cuFrame hX.cu ⟨le_rfl, ⟨trivial, trivial, trivial⟩, le_rfl, trivial, trivial⟩
+    (fun a ha => NumExpr.valid_halfAdd ⟨ha _, ha _, ha _⟩
+      (NumExpr.valid_halfAdd (ha _) (by simp [NumExpr.Valid]))) hv hs hW
+    hG hD hWB hB (by omega)
+  have hqd := quarterDefault_digitProc
+    (J := J + (3 * dyadicSlack (groups M) j + 7) + 5 + exprNeed entryUpdateExpr) hX.qd hX.zt hX.dq
+    hod hth hfr (by rw [groupNeed_zero_zero]) (fun g h => (hR.small g h.1).getD_lt _) hR.sgPl
+    (by omega) hD hWB (by omega) (by omega)
+  have hkp := keep_keepAt (J'' := J₁ - 10) (c₀ := keepNeed D s b
+    (if j = 0 then 0 else groupNeed α β c₀ M (j - 1)) nr
+    (retentionPlace (c + 4 + margin + 2) 6 ηBits (dyadicSlack (groups M) j) + 1)) hX.keep hrt
+    hX.keepCm hX.hs hes hcu (hX.keepK _) le_rfl (fun g h => hR.small g h.1) hR.buPl hR.grPl
+    hR.pl hJ₀ (by omega) (by omega) (by omega) hG (by omega)
+    (by simp only [groupNeed_zero_zero, keepNeed]; omega)
+    (by simp only [groupNeed_zero_zero, keepNeed, halfSizeNeed]; omega)
+  have hsc := fun r hr => (hR.scratch r hr).and_call
+    fun τ => τ.task.frame.source ≠ τ.task.frame.terminal ∧ τ.task.frame.a ≤ τ.task.frame.t
+  have heu := entryUpdate_entryUpdateAt
+    (J' := J + (3 * dyadicSlack (groups M) j + 7) + 5 + exprNeed entryUpdateExpr)
+    (b := max (halfSizeNeed D s b) (thresholdNeed D s b
+      (if j = 0 then 0 else groupNeed α β c₀ M (j - 1)) + exprCost D defaultQuarterExpr + 4))
+    (c₀ := entryUpdateNeed D s b (if j = 0 then 0 else groupNeed α β c₀ M (j - 1))
+      (dyadicSlack (groups M) j)) hX.eu hX.euCl (hX.euK _) (hX.kK _) (hX.kc _) hX.eu'
+    ((hX.euLf.1 ▸ (halfSize_digitProc (s := s) hX.hs hes (by omega) (by omega)
+      (by omega) (by omega)).mono (le_max_left _ _)).of_imp fun _ h => ⟨h.1.1, h.2⟩)
+    ((hX.euLf.2.1 ▸ DigitProc.le hth (by omega)).of_imp fun _ h => ⟨h.1.1, h.2⟩)
+    ((hX.euLf.2.2 ▸ DigitProc.le hce (by omega)).of_imp fun _ h => ⟨h.1.1, h.2⟩)
+    ((hqd.mono (le_max_right _ _)).of_imp fun _ h => ⟨⟨h.1.1.1, h.1.2⟩, h.2⟩)
+    (fun _ h => h.1.2)
+    (hsc _ (by simp)) (hsc _ (by simp)) (hsc _ (by simp))
+    ⟨hR.gvRk, hR.gvRn, hR.rkRn⟩ ⟨hR.gvGr, hR.rkGr, hR.rnGr⟩
+    ⟨hR.ixGv, hR.ixRk, hR.ixRn⟩ ⟨hR.sgGv, hR.sgRk, hR.sgRn⟩
+    ⟨hR.gvPl, hR.rkPl, hR.rnPl, hR.buPl, hR.grPl, hR.pl⟩ (fun g h => hR.small g h.1)
+    (fun g h => ⟨hR.len g ⟨h.1.1, h.2⟩ _ (by simp), hR.len g ⟨h.1.1, h.2⟩ _ (by simp),
+      hR.len g ⟨h.1.1, h.2⟩ _ (by simp)⟩)
+    ⟨hK, hv.2.2⟩ (by omega) (by omega) hG hD hWB (by omega) le_rfl
+    ⟨by simp only [groupNeed_zero_zero]; omega,
+      by simp only [groupNeed_zero_zero, halfSizeNeed]; omega⟩
+    (by simp only [groupNeed_zero_zero, entryUpdateNeed]; omega)
+  refine DigitProc.mono (updatedEntry_updatedEntryAt (c₀ := updatedNeed D s b
+    (if j = 0 then 0 else groupNeed α β c₀ M (j - 1)) nr
+    (retentionPlace (c + 4 + margin + 2) 6 ηBits (dyadicSlack (groups M) j) + 1)
+    (dyadicSlack (groups M) j)) hX.ue hX.se (hX.kc _) hkp heu
+    (hR.scratch _ (by simp)) (hR.scratch _ (by simp)) hR.ixRn ⟨hR.ixGr, hR.rnGr⟩ ⟨hR.sgIx, hR.sgRn⟩
+    ⟨hR.ixPl, hR.rnPl, hR.buPl, hR.grPl, hR.pl⟩ hR.small
+    (fun g h => ⟨hR.len g h _ (by simp), hR.len g h _ (by simp)⟩) hv.2.2 hJ₀ (by omega)
+    (by omega) hG (by simp only [groupNeed_zero_zero, updatedNeed]; omega)) ?_
   rw [groupNeed_zero_zero]
   exact hneed
 
