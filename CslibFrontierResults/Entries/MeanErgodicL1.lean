@@ -29,8 +29,8 @@ register_result "mean-ergodic-theorem-l1" where
   review := .recorded
   scope := "A measure-preserving map T, defined everywhere, of a finite measure space; the source \
     works with probability spaces (Definition 2.1), and finiteness cannot be dropped. f is \
-    real-valued, as in the source's L¹_μ convention (p. 15); complex-valued f follows by real and \
-    imaginary parts. The conclusion is stated for functions: an integrable f' with f' ∘ T = f' \
+    real-valued, as in the source's L¹_μ convention (p. 15); the complex-valued case \
+    is not stated. The conclusion is stated for functions: an integrable f' with f' ∘ T = f' \
     almost everywhere and ‖Aₙ f - f'‖₁ → 0. The proof follows the source: von Neumann's \
     Theorem 2.21 (Mathlib's ContinuousLinearMap.tendsto_birkhoffAverage_orthogonalProjection) for \
     bounded functions, here simple functions, then density in L¹; invariance from \
