@@ -103,3 +103,13 @@ example : IsListing pathEnds (∅ ∪ Set.univ) pathPt Set.univ (pathNext * path
       clear hset he
       revert e x y
       decide)
+
+-- The cyclic successor within the classes of equal parity on `Fin 4` is `x ↦ x + 2`; it is
+-- a permutation whose cycles are the two classes.
+example : ∃ σ : Perm (Fin 4), ⇑σ = (· + 2) ∧
+    ∀ x y, σ.SameCycle x y ↔ x.val % 2 = y.val % 2 :=
+  Cslib.ForMathlib.Equiv.Perm.CycleOrder.IsCyclicSucc.exists_perm
+    (S := fun x y : Fin 4 => x.val % 2 = y.val % 2) ⟨fun _ => rfl, Eq.symm, Eq.trans⟩
+    (fun _ => Set.toFinite _)
+    ⟨by simp only [IsLeast, lowerBounds, Set.mem_ofPred_eq]; decide,
+      by simp only [IsLeast, lowerBounds, Set.mem_ofPred_eq]; decide⟩
