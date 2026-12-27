@@ -993,9 +993,10 @@ private example :
   have hD : (authGMWExecCutSource 3 port).Eligible port D := authGMWWordSource_eligible_dummy 3
   have hZ : (authGMWExecCutSource 3 port).Tests (authGMWPartyPort 3) port D C wirePollEnv :=
     ⟨wirePollEnv_isPPT, wirePollEnv_cost⟩
-  have hdummy := authGMWWord_execCut_dummy_witness 3 hcap hpoly
+  have hdummy := authGMWWord_execCut_dummy_witness_of_syncBarrier 3 hcap hpoly
   exact ⟨hD, hZ, hdummy.carry C wirePollEnv hZ,
-    (authGMWWord_execCut_admissible_witness 3 hcap hpoly port hD).carry C wirePollEnv hZ,
+    (authGMWWord_execCut_admissible_witness_of_syncBarrier 3 hcap hpoly port hD).carry C
+      wirePollEnv hZ,
     hdummy.isPPT_ideal_exec rfl (fun h => h.2)
       (WordPort.computable_partyIndex (authGMWInputPort 3))
       (fAuthGMWWord_isPPT 3 hcap).toProtocol hZ,
@@ -1015,8 +1016,8 @@ private example {Q R : Type} (control : WordPort Q R) :
       (authGMWWordProtocol 3 fun κ => κ + 2) (fAuthGMWWord 3 fun κ => κ + 2).toProtocol :=
   have hcap : ComputableInPolyTime (fun κ => κ + 2) encUnary encNat := by realize_ppt
   have hpoly : PolynomiallyBounded fun κ => κ + 2 := by fun_prop
-  ⟨authGMWWord_emulatesOn_execCut_admissible 1 hcap hpoly control,
-    authGMWWord_emulatesOn_execCut_admissible 3 hcap hpoly control⟩
+  ⟨authGMWWord_emulatesOn_execCut_admissible_of_syncBarrier 1 hcap hpoly control,
+    authGMWWord_emulatesOn_execCut_admissible_of_syncBarrier 3 hcap hpoly control⟩
 
 /-! #### Separation from the uncapped target (#10521) -/
 
@@ -1190,8 +1191,9 @@ private example :
   exact ⟨hA, ⟨feedbackEnv_isPPT, trivial⟩,
     authGMWWordWitness_of_syncBarrier 3 hcap hpoly bitsPort hA,
     ⟨feedbackEnv_isPPT, trivial⟩, hrej,
-    fun h => hrej ((authGMWWord_execCut_admissible_witness 3 hcap hpoly bitsPort hA).carry C
-      feedbackEnv h)⟩
+    fun h => hrej
+      ((authGMWWord_execCut_admissible_witness_of_syncBarrier 3 hcap hpoly bitsPort hA).carry C
+        feedbackEnv h)⟩
 
 end AuthGMWExecCut
 

@@ -39,7 +39,8 @@ executions have uniform strict-PPT output laws (#1212).
   particular for `authGMWSimWord n cap` and for `compSim (authGMWSimWord n cap) A`.
 * **Real `ProtocolCap`.** The hybrid subroutines `fMultiHComWord` and `fHComMulWord` have replies
   that grow with their state, so `execCap_authGMWWordProtocol_of_cost` transports the request-cost
-  bound through the adversary, using the `SteadyAdversaryAdmissible` bound on what it sends.
+  bound through any `AdversaryRequestCostBounded` adversary (in particular, any
+  `SteadyAdversaryAdmissible` one).
 
 The statistical error is that of `advantage_authGMWWord_dummy_le` and
 `advantage_authGMWWord_compSim_le`, namely
@@ -75,10 +76,10 @@ interactive Turing machine UC [Canetti2020] is claimed. The remaining restrictio
   `Cslib.Crypto.Protocols.UC.tests_authGMWExecCutTarget_iff`,
   `Cslib.Crypto.Protocols.UC.execCap_fAuthGMWWord_of_cost`: ideal-side execution caps.
 * `Cslib.Crypto.Protocols.UC.execCap_authGMWWordProtocol_of_cost`: real-side execution caps.
-* `Cslib.Crypto.Protocols.UC.authGMWWord_execCut_dummy_witness`,
-  `Cslib.Crypto.Protocols.UC.authGMWWord_execCut_admissible_witness`,
-  `Cslib.Crypto.Protocols.UC.authGMWWord_emulatesOn_execCut_admissible`: witnesses and emulation
-  into the execution-capped target.
+* `Cslib.Crypto.Protocols.UC.authGMWWord_execCut_dummy_witness_of_syncBarrier`,
+  `Cslib.Crypto.Protocols.UC.authGMWWord_execCut_admissible_witness_of_syncBarrier`,
+  `Cslib.Crypto.Protocols.UC.authGMWWord_emulatesOn_execCut_admissible_of_syncBarrier`:
+  witnesses and emulation into the execution-capped target.
 * `Cslib.Crypto.Protocols.UC.isPPT_ideal_exec_authGMWWord_execCut`,
   `Cslib.Crypto.Protocols.UC.isPPT_real_exec_authGMWWord_execCut`: strict-PPT output laws of the
   untruncated ideal and real executions.
@@ -200,7 +201,7 @@ private theorem exists_requestCost_absorbAdversary {n : ℕ} {In Out NetQ NetR Q
     (Nat.mul_le_mul_left c (Nat.pow_le_pow_left ?_ d)))
   enc_len
 
-/-- For a `SteadyAdversaryAdmissible` strict-PPT adversary and an environment of polynomially
+/-- For an `AdversaryRequestCostBounded` strict-PPT adversary and an environment of polynomially
 bounded request cost, the untruncated real execution of `authGMWWordProtocol n cap` carries the full
 `Computational.ExecCap`. `PolynomiallyBounded cap` is not required. -/
 theorem execCap_authGMWWordProtocol_of_cost (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
@@ -208,7 +209,7 @@ theorem execCap_authGMWWordProtocol_of_cost (n : ℕ) [NeZero n] {cap : ℕ → 
     {A : ExecAdversary n (AuthGMWInput n) AuthGMWOutput
       (AuthGMWCompNetQ n) (AuthGMWCompNetR n) Q R}
     (hA : A.IsPPT (authGMWRealNetPort n) control)
-    (hsteady : SteadyAdversaryAdmissible (authGMWRealNetPort n) control A) (C : Finset (Fin n))
+    (hcostA : AdversaryRequestCostBounded (authGMWRealNetPort n) control A) (C : Finset (Fin n))
     (Z : Environment n (AuthGMWInput n) AuthGMWOutput Q R)
     (hcost : ∃ B : ℕ × List Bool → ℕ, ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
       ∀ κ z, OracleComp.IsCostBounded
@@ -218,14 +219,14 @@ theorem execCap_authGMWWordProtocol_of_cost (n : ℕ) [NeZero n] {cap : ℕ → 
   ⟨(hA.liftAdversary (party := authGMWPartyPort n)).replyCapOn_of_cost C Z hcost,
     ((authGMWWordProtocol_isPPT n hcap).corruptRouter
       (WordPort.computable_partyIndex (authGMWInputPort n))).replyCapOn_of_cost C _
-      (exists_requestCost_absorbAdversary hsteady.requestCostBounded C hcost)⟩
+      (exists_requestCost_absorbAdversary hcostA C hcost)⟩
 
 /-! ### Emulation into the execution-capped target -/
 
 /-- Synchronous-barrier hybrid-model step of `#1212` (restrictions as in the module docstring; not
 ITM UC [Canetti2020]): `authGMWSimWord n cap` simulates `dummyAdversary` for every static corruption
 set and carries the full `Computational.ExecCap` against `fAuthGMWWord n cap` (#10521). -/
-theorem authGMWWord_execCut_dummy_witness (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
+theorem authGMWWord_execCut_dummy_witness_of_syncBarrier (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) (hpoly : PolynomiallyBounded cap) :
     Computational.Witness (authGMWPartyPort n) (authGMWRealNetPort n)
       (authGMWExecCutSource n (authGMWRealNetPort n))
@@ -242,7 +243,7 @@ including `SteadyAdversaryAdmissible` #5293; not ITM UC [Canetti2020]):
 `compSim (authGMWSimWord n cap) A` simulates every `authGMWExecCutSource`-eligible adversary `A` for
 every static corruption set and carries the full `Computational.ExecCap` against
 `fAuthGMWWord n cap` (#10521). -/
-theorem authGMWWord_execCut_admissible_witness (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
+theorem authGMWWord_execCut_admissible_witness_of_syncBarrier (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) (hpoly : PolynomiallyBounded cap)
     {Q R : Type} (control : WordPort Q R)
     {A : ExecAdversary n (AuthGMWInput n) AuthGMWOutput
@@ -264,13 +265,13 @@ neither `Computational.BoundedEmulation` nor ITM UC [Canetti2020]): uniform stri
 constant `n ≥ 1`, every static corruption set, and every polynomially bounded, polynomial-time
 computable `cap`. In contrast to `authGMWWord_emulatesOn_fAuthGMWWord_admissible_of_syncBarrier`,
 the simulator must keep the untruncated ideal execution within `Computational.ExecCap` (#10521). -/
-theorem authGMWWord_emulatesOn_execCut_admissible (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
+theorem authGMWWord_emulatesOn_execCut_admissible_of_syncBarrier (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) (hpoly : PolynomiallyBounded cap)
     {Q R : Type} (control : WordPort Q R) :
     Computational.EmulatesOn (authGMWPartyPort n) control
       (authGMWExecCutSource n control) (authGMWExecCutTarget n cap control)
       (authGMWWordProtocol n cap) (fAuthGMWWord n cap).toProtocol :=
-  fun _ hA => ⟨_, authGMWWord_execCut_admissible_witness n hcap hpoly control hA⟩
+  fun _ hA => ⟨_, authGMWWord_execCut_admissible_witness_of_syncBarrier n hcap hpoly control hA⟩
 
 /-! ### Strict-PPT output laws of the untruncated executions -/
 
@@ -302,7 +303,7 @@ theorem isPPT_real_exec_authGMWWord_execCut (n : ℕ) [NeZero n] {cap : ℕ → 
     {Z : Environment n (AuthGMWInput n) AuthGMWOutput Q R}
     (hZ : (authGMWExecCutSource n control).Tests (authGMWPartyPort n) control A C Z) :
     IsPPT encBool (fun κ z => exec (authGMWWordProtocol n cap) A C Z κ z) :=
-  have hcaps := execCap_authGMWWordProtocol_of_cost n hcap hA.1 hA.2 C Z hZ.2
+  have hcaps := execCap_authGMWWordProtocol_of_cost n hcap hA.1 hA.2.requestCostBounded C Z hZ.2
   isPPT_exec_of_reachable (WordPort.computable_partyIndex (authGMWInputPort n))
     (authGMWWordProtocol_isPPT n hcap) hA.1 hZ.1 C hcaps.1 hcaps.2
 
