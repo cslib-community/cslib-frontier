@@ -26,8 +26,7 @@ invariant (`RootPoolRep`), directory and slot accessors (`readDirFieldGenProg`,
 `writeDirFieldGenProg`, `readPoolSlotGenProg`, `writePoolSlotGenProg`), and `O(1)` worst-case point
 read/write operations (`poolReadValGenProg`, `poolWriteValGenProg`) of the shared opposite-ends
 slab/tail root value pool into parameter-free (`¬ReadsWidth`) `Memory.Prog` subroutines certified
-with `Memory.FramedTriple` (`cost ≤ 8`) and `RealizesBounded .exact` (plus `realizes_poolReadValGen`
-as `Realizes .exact` for `poolReadValGenProg`).
+with `Memory.FramedTriple` (`cost ≤ 8`) and `RealizesBounded .exact`.
 
 Full-slab promotion, tail append/remove, and amortized pop-back with slab demotion are deferred to
 subsequent `RootPool` layers.
@@ -67,10 +66,10 @@ subsequent `RootPool` layers.
   `clientResult_readPoolSlotGenProg`, `writePoolSlot_framedTriple`,
   `realizesBounded_writePoolSlotGen`: `Memory.FramedTriple`, `RealizesBounded .exact`, and pure-run
   certificates for directory and physical-slot primitives.
-* `poolReadVal_framedTriple`, `realizesBounded_poolReadValGen`, `realizes_poolReadValGen`,
-  `poolWriteVal_framedTriple`, `realizesBounded_poolWriteValGen`: `Memory.FramedTriple`,
-  `RealizesBounded .exact`, and `Realizes .exact` (for `poolReadValGenProg`) certificates for `O(1)`
-  worst-case pool point lookups and in-place updates.
+* `poolReadVal_framedTriple`, `realizesBounded_poolReadValGen`,
+  `poolWriteVal_framedTriple`, `realizesBounded_poolWriteValGen`: `Memory.FramedTriple` and
+  `RealizesBounded .exact` certificates for `O(1)` worst-case pool point lookups and in-place
+  updates.
 
 ## References
 
@@ -1036,12 +1035,6 @@ theorem realizesBounded_poolReadValGen :
     obtain ⟨totalBits, V, counts, vals, hv, hfr, hrep, hu, hidx⟩ := h
     rw [clientState_poolLocateSlotGenProg, clientResult_poolLocateSlotGenProg hv.hslab]
     exact ⟨totalBits, V, hv, hfr, (poolSlotOf_spec hrep hu hidx).1⟩
-
-/-- Uniform parameter-free `Realizes .exact` certificate for `poolReadValGenProg`. -/
-theorem realizes_poolReadValGen :
-    Realizes .exact poolReadValGenProg WordEncoding.encode WordEncoding.encode
-      PoolPointPre (fun _ _ => 0) :=
-  realizesBounded_poolReadValGen.toRealizes
 
 /-- Parameter-free `O(1)` worst-case in-place update `vals u₁ idx := newVal`. -/
 def poolWriteValGenProg : RootPoolEnv × (ℕ × (ℕ × ℕ)) → Memory.Prog Unit

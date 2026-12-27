@@ -12,6 +12,7 @@ import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.Autocorrelati
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.CovarianceMethod
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.InfiniteMemory
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.MinimumDelay
+import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.MovingAverage
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.MultiStep
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.RationalDensity
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.Simulation
@@ -472,3 +473,33 @@ register_result "multi-step-prediction" where
     error is stated for every solution of the normal equations. One step ahead, the recursion has \
     the error of the Levinson-Durbin recursion. Not included: the uniqueness of the predictor, \
     and a count of the operations."
+
+register_result "moving-average-prediction" where
+  title := "Linear prediction of a moving average of order one"
+  topic := "signal processing"
+  sources := [
+    { paper := GershoGray1992,
+      theorem := "Problem 4.12",
+      locator := "Section 4.11, pp. 127-128" }
+  ]
+  theorems := [
+    Cslib.LinearPrediction.levinson_movingAverage,
+    Cslib.LinearPrediction.norm_innovation_movingAverage_sq
+  ]
+  corollaries := [
+    Cslib.LinearPrediction.tendsto_error_levinson_movingAverage,
+    Cslib.LinearPrediction.hasAutocorrelation_movingAverage,
+    Cslib.LinearPrediction.innovation_movingAverage_ne
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit 259a8dcd1f (before a rebase) \
+    against the page image of Problem 4.12. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23205#issuecomment-8116039643"
+  scope := "The sum of white noise with mean square one and b times its last value, for each real \
+    b; the source has b = 3, and asks for the predictor of order 10 and for a plot of the \
+    prediction gain for memories up to 10. The prediction error filters and the errors have \
+    closed formulas for each memory, which are not in the source. The errors tend to the larger \
+    one of 1 and the square of b, which is the error for the infinite past if this has an \
+    orthogonal projection. Not included: the prediction gain in decibels and its plot."

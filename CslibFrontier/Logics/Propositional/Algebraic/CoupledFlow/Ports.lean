@@ -12,7 +12,6 @@ public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Closure
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Signals
 import CslibFrontier.Foundations.GroupTheory.Perm.FiberCycles
 import CslibFrontier.Foundations.GroupTheory.Perm.SameCycle
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.RectPermanent
 import Mathlib.Tactic.Linarith
 
 /-!

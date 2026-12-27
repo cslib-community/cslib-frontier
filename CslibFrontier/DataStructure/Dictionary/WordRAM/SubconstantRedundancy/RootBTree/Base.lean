@@ -21,9 +21,8 @@ Compiles the bounded-height top-down SWAR B+-tree primitives of
 `CslibFrontier.DataStructure.Dictionary.SuccinctWhpSwarBTree` (`hMaxBTree = 42`) inside a unified
 bitstream (`BTreeSliceEnv`, `extractBTreeSlice`, `BTreeEnvValid`, `BTreeSliceRep`) into
 parameter-free (`¬ReadsWidth`) `Memory.Prog` subroutines certified with `Memory.FramedTriple` and
-`RealizesBounded .exact` (with `realizesBounded_descendToLeafLoop` kept private, and
-`realizes_btreeLookupGen` also exported as `Realizes .exact`): node I/O (`readBTreeNodeGenProg`,
-`writeBTreeNodeGenProg`), slice reset
+`RealizesBounded .exact` (with `realizesBounded_descendToLeafLoop` kept private): node I/O
+(`readBTreeNodeGenProg`, `writeBTreeNodeGenProg`), slice reset
 (`btreeResetGenProg`), bounded root-to-leaf descent (`descendToLeafLoopProg`), exact lookup
 (`btreeLookupGenProg`), lazy leaf deletion (`btreeDeleteGenProg`), and in-place value update
 (`btreeUpdateGenProg`), leaving insertion, proactive splitting, and root-table integration under
@@ -77,7 +76,7 @@ layouts.
   `RootBTree.descendToLeafLoopProg_framedTriple`: reset (`cost = 8`) framed triple and
   `RealizesBounded .exact` certificate, and iterative descent (`cost ≤ 6 * fuel`) framed triple.
 * `RootBTree.btreeLookupGenProg_framedTriple`, `RootBTree.realizesBounded_btreeLookupGen`,
-  `RootBTree.realizes_btreeLookupGen`, `RootBTree.btreeDeleteGenProg_framedTriple`,
+  `RootBTree.btreeDeleteGenProg_framedTriple`,
   `RootBTree.realizesBounded_btreeDeleteGen`, `RootBTree.btreeUpdateGenProg_framedTriple`,
   `RootBTree.realizesBounded_btreeUpdateGen`: exact lookup
   (`cost ≤ 262`), deletion (`cost ≤ 274`), and value update (`cost ≤ 274`) certificates preserving
@@ -1149,11 +1148,6 @@ theorem realizesBounded_btreeLookupGen :
     | (obtain ⟨_, _, _, _, hrc, hcnt_le, _⟩ := btreeLocateHit_hit_facts hv hrep hq_lt hc
        exact Fits.of_le (hv.valsBits_lt.trans Nat.lt_two_pow_self)
          (Nat.mul_le_mul_right _ (hrc.le.trans (hcnt_le.trans (Nat.sub_le _ _)))))
-
-/-- Uniform `Realizes .exact` certificate for `btreeLookupGenProg`. -/
-theorem realizes_btreeLookupGen :
-    Realizes .exact btreeLookupGenProg encode encode BTreeQueryPre (fun _ _ => 0) :=
-  realizesBounded_btreeLookupGen.toRealizes
 
 private theorem btreeMutate_framedTriple {w totalBits nSlice q : ℕ} {e : BTreeSliceEnv}
     {s : Memory.State} {mapFn mapFn' : ℕ → Option ℕ} {sl' : BTreeSlice}
