@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.EntryRemoval.Program
 public import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.EntryRemoval.Values
+import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Tactic.SplitIfs
@@ -43,6 +44,10 @@ structure St (n m : ℕ) where
   rN : Fin n → WithTop ℤ
   /-- The row of nonnegative entries. -/
   rP : Fin n → WithTop ℤ
+  /-- The first time-points of the groups. -/
+  root : Fin n → Fin n
+  /-- The times since the first time-points of the groups. -/
+  off : Fin n → ℤ
 
 theorem cell_lt {a b i j : ℕ} (hi : i < a) (hj : j < b) : i * b + j < a * b := by
   rw [mul_comm i]; exact Nat.mul_add_lt_mul_of_lt_of_lt hi hj
@@ -65,6 +70,8 @@ structure Holds (w ws : ℕ) (σ : St n m) (s : Memory.State) : Prop where
   done (i : Fin n) : s.mem (ws + n * n + n * n + n * m + i) = (σ.done i).toNat
   rN (i : Fin n) : s.mem (ws + n * n + n * n + n * m + n + i) = encodeDist (σ.rN i)
   rP (i : Fin n) : s.mem (ws + n * n + n * n + n * m + n + n + i) = encodeDist (σ.rP i)
+  root (i : Fin n) : s.mem (ws + n * n + n * n + n * m + n + n + n + i) = σ.root i
+  off (i : Fin n) : s.mem (ws + n * n + n * n + n * m + n + n + n + n + i) = encodeDist (σ.off i)
 
 /-- One changed entry of a table. -/
 def set2 {α β γ : Type*} [DecidableEq α] [DecidableEq β] (f : α → β → γ) (x : α) (y : β) (v : γ) :
@@ -106,14 +113,15 @@ private theorem fit_update (h : Holds w ws σ s) {a v : ℕ} (hv : Fits w v) (b 
     Fits w (Function.update s.mem a v b) := by
   rw [Function.update_apply]; split_ifs; exacts [hv, h.fit b]
 
-/-- A cell of another row or table keeps its value. -/
-local macro "keep₁ " h:term:max k:ident : tactic => `(tactic|
-  (have := Fin.isLt $k; exact (Function.update_of_ne (by omega) _ _).trans ($h $k)))
-
-/-- A cell of another matrix or row keeps its value. -/
-local macro "keep₂ " h:term:max i:ident j:ident : tactic => `(tactic|
-  (have := cell_lt (Fin.isLt $i) (Fin.isLt $j)
-   exact (Function.update_of_ne (by omega) _ _).trans ($h $i $j)))
+set_option hygiene false in
+/-- All fields that a write leaves alone. Only the changed row, table or matrix is left. This uses
+the hypotheses `h` and `hv` of the lemma and the names `i`, `j`, `k` of the indices in `Holds`. -/
+local macro "write_frame" : tactic => `(tactic|
+  (struct_frame h
+   · exact fit_update h hv _
+   all_goals try
+     first | have := cell_lt i.isLt j.isLt | have := cell_lt i.isLt k.isLt
+     exact (Function.update_of_ne (by omega) _ _).trans (by assumption)))
 
 /-- The changed row or table has one new value. -/
 local macro "change₁ " h:term:max k:ident x:ident : tactic => `(tactic|
@@ -134,218 +142,89 @@ private theorem Holds.set_req (h : Holds w ws σ s) (x : Fin n) (y : Fin n) {v :
     (hv : Fits w (encodeDist v)) :
     Holds w ws { σ with net := { σ.net with req := set2 σ.net.req x y v } }
       ⟨Function.update s.mem (3 + x * n + y) (encodeDist v), s.frontier⟩ := by
-  have hb := h.base
   have hx := cell_lt x.isLt y.isLt
-  exact
-  { fit := fit_update h hv
-    fr := h.fr
-    base := h.base
-    req i j := by change₂ h.req i j x y
-    act k := by keep₁ h.act k
-    tgt k := by keep₁ h.tgt k
-    low k := by keep₁ h.low k
-    upp k := by keep₁ h.upp k
-    wait i j := by keep₂ h.wait i j
-    P i j := by keep₂ h.P i j
-    T i j := by keep₂ h.T i j
-    Q i j := by keep₂ h.Q i j
-    done k := by keep₁ h.done k
-    rN k := by keep₁ h.rN k
-    rP k := by keep₁ h.rP k
-  }
+  write_frame
+  change₂ h.req i j x y
 
 private theorem Holds.set_wait (h : Holds w ws σ s) (x : Fin n) (y : Fin m) {v : WithTop ℤ}
     (hv : Fits w (encodeDist v)) :
     Holds w ws { σ with net := { σ.net with wait := set2 σ.net.wait x y v } }
       ⟨Function.update s.mem (3 + n * n + m + m + m + m + x * m + y) (encodeDist v),
         s.frontier⟩ := by
-  have hb := h.base
   have hx := cell_lt x.isLt y.isLt
-  exact
-  { fit := fit_update h hv
-    fr := h.fr
-    base := h.base
-    req i j := by keep₂ h.req i j
-    act k := by keep₁ h.act k
-    tgt k := by keep₁ h.tgt k
-    low k := by keep₁ h.low k
-    upp k := by keep₁ h.upp k
-    wait i j := by change₂ h.wait i j x y
-    P i j := by keep₂ h.P i j
-    T i j := by keep₂ h.T i j
-    Q i j := by keep₂ h.Q i j
-    done k := by keep₁ h.done k
-    rN k := by keep₁ h.rN k
-    rP k := by keep₁ h.rP k
-  }
+  write_frame
+  change₂ h.wait i k x y
 
 private theorem Holds.set_P (h : Holds w ws σ s) (x : Fin n) (y : Fin n) {v : WithTop ℤ}
     (hv : Fits w (encodeDist v)) :
     Holds w ws { σ with P := set2 σ.P x y v }
       ⟨Function.update s.mem (ws + x * n + y) (encodeDist v), s.frontier⟩ := by
-  have hb := h.base
   have hx := cell_lt x.isLt y.isLt
-  exact
-  { fit := fit_update h hv
-    fr := h.fr
-    base := h.base
-    req i j := by keep₂ h.req i j
-    act k := by keep₁ h.act k
-    tgt k := by keep₁ h.tgt k
-    low k := by keep₁ h.low k
-    upp k := by keep₁ h.upp k
-    wait i j := by keep₂ h.wait i j
-    P i j := by change₂ h.P i j x y
-    T i j := by keep₂ h.T i j
-    Q i j := by keep₂ h.Q i j
-    done k := by keep₁ h.done k
-    rN k := by keep₁ h.rN k
-    rP k := by keep₁ h.rP k
-  }
+  write_frame
+  change₂ h.P i j x y
 
 private theorem Holds.set_T (h : Holds w ws σ s) (x : Fin n) (y : Fin n) {v : WithTop ℤ}
     (hv : Fits w (encodeDist v)) :
     Holds w ws { σ with T := set2 σ.T x y v }
       ⟨Function.update s.mem (ws + n * n + x * n + y) (encodeDist v), s.frontier⟩ := by
-  have hb := h.base
   have hx := cell_lt x.isLt y.isLt
-  exact
-  { fit := fit_update h hv
-    fr := h.fr
-    base := h.base
-    req i j := by keep₂ h.req i j
-    act k := by keep₁ h.act k
-    tgt k := by keep₁ h.tgt k
-    low k := by keep₁ h.low k
-    upp k := by keep₁ h.upp k
-    wait i j := by keep₂ h.wait i j
-    P i j := by keep₂ h.P i j
-    T i j := by change₂ h.T i j x y
-    Q i j := by keep₂ h.Q i j
-    done k := by keep₁ h.done k
-    rN k := by keep₁ h.rN k
-    rP k := by keep₁ h.rP k
-  }
+  write_frame
+  change₂ h.T i j x y
 
 private theorem Holds.set_Q (h : Holds w ws σ s) (x : Fin n) (y : Fin m) {v : WithTop ℤ}
     (hv : Fits w (encodeDist v)) :
     Holds w ws { σ with Q := set2 σ.Q x y v }
       ⟨Function.update s.mem (ws + n * n + n * n + x * m + y) (encodeDist v), s.frontier⟩ := by
-  have hb := h.base
   have hx := cell_lt x.isLt y.isLt
-  exact
-  { fit := fit_update h hv
-    fr := h.fr
-    base := h.base
-    req i j := by keep₂ h.req i j
-    act k := by keep₁ h.act k
-    tgt k := by keep₁ h.tgt k
-    low k := by keep₁ h.low k
-    upp k := by keep₁ h.upp k
-    wait i j := by keep₂ h.wait i j
-    P i j := by keep₂ h.P i j
-    T i j := by keep₂ h.T i j
-    Q i j := by change₂ h.Q i j x y
-    done k := by keep₁ h.done k
-    rN k := by keep₁ h.rN k
-    rP k := by keep₁ h.rP k
-  }
+  write_frame
+  change₂ h.Q i k x y
 
 private theorem Holds.set_done (h : Holds w ws σ s) (x : Fin n) {v : Bool}
     (hv : Fits w v.toNat) :
     Holds w ws { σ with done := Function.update σ.done x v }
       ⟨Function.update s.mem (ws + n * n + n * n + n * m + x) v.toNat, s.frontier⟩ := by
-  have hb := h.base
   have hx := x.isLt
-  exact
-  { fit := fit_update h hv
-    fr := h.fr
-    base := h.base
-    req i j := by keep₂ h.req i j
-    act k := by keep₁ h.act k
-    tgt k := by keep₁ h.tgt k
-    low k := by keep₁ h.low k
-    upp k := by keep₁ h.upp k
-    wait i j := by keep₂ h.wait i j
-    P i j := by keep₂ h.P i j
-    T i j := by keep₂ h.T i j
-    Q i j := by keep₂ h.Q i j
-    done k := by change₁ h.done k x
-    rN k := by keep₁ h.rN k
-    rP k := by keep₁ h.rP k
-  }
+  write_frame
+  change₁ h.done i x
 
 private theorem Holds.set_rN (h : Holds w ws σ s) (x : Fin n) {v : WithTop ℤ}
     (hv : Fits w (encodeDist v)) :
     Holds w ws { σ with rN := Function.update σ.rN x v }
       ⟨Function.update s.mem (ws + n * n + n * n + n * m + n + x) (encodeDist v), s.frontier⟩ := by
-  have hb := h.base
   have hx := x.isLt
-  exact
-  { fit := fit_update h hv
-    fr := h.fr
-    base := h.base
-    req i j := by keep₂ h.req i j
-    act k := by keep₁ h.act k
-    tgt k := by keep₁ h.tgt k
-    low k := by keep₁ h.low k
-    upp k := by keep₁ h.upp k
-    wait i j := by keep₂ h.wait i j
-    P i j := by keep₂ h.P i j
-    T i j := by keep₂ h.T i j
-    Q i j := by keep₂ h.Q i j
-    done k := by keep₁ h.done k
-    rN k := by change₁ h.rN k x
-    rP k := by keep₁ h.rP k
-  }
+  write_frame
+  change₁ h.rN i x
 
 private theorem Holds.set_rP (h : Holds w ws σ s) (x : Fin n) {v : WithTop ℤ}
     (hv : Fits w (encodeDist v)) :
     Holds w ws { σ with rP := Function.update σ.rP x v }
       ⟨Function.update s.mem (ws + n * n + n * n + n * m + n + n + x) (encodeDist v),
         s.frontier⟩ := by
-  have hb := h.base
   have hx := x.isLt
-  exact
-  { fit := fit_update h hv
-    fr := h.fr
-    base := h.base
-    req i j := by keep₂ h.req i j
-    act k := by keep₁ h.act k
-    tgt k := by keep₁ h.tgt k
-    low k := by keep₁ h.low k
-    upp k := by keep₁ h.upp k
-    wait i j := by keep₂ h.wait i j
-    P i j := by keep₂ h.P i j
-    T i j := by keep₂ h.T i j
-    Q i j := by keep₂ h.Q i j
-    done k := by keep₁ h.done k
-    rN k := by keep₁ h.rN k
-    rP k := by change₁ h.rP k x
-  }
+  write_frame
+  change₁ h.rP i x
+
+private theorem Holds.set_root (h : Holds w ws σ s) (x : Fin n) {v : Fin n} (hv : Fits w v) :
+    Holds w ws { σ with root := Function.update σ.root x v }
+      ⟨Function.update s.mem (ws + n * n + n * n + n * m + n + n + n + x) v, s.frontier⟩ := by
+  have hx := x.isLt
+  write_frame
+  change₁ h.root i x
+
+private theorem Holds.set_off (h : Holds w ws σ s) (x : Fin n) {v : ℤ}
+    (hv : Fits w (encodeDist v)) :
+    Holds w ws { σ with off := Function.update σ.off x v }
+      ⟨Function.update s.mem (ws + n * n + n * n + n * m + n + n + n + n + x) (encodeDist v),
+        s.frontier⟩ := by
+  have hx := x.isLt
+  write_frame
+  change₁ h.off i x
 
 /-- Cells from the output block on do not matter. -/
 private theorem Holds.set_out (h : Holds w ws σ s) {a v : ℕ}
-    (ha : ws + 2 * (n * n) + n * m + 3 * n ≤ a) (hv : Fits w v) :
+    (ha : ws + 2 * (n * n) + n * m + 5 * n ≤ a) (hv : Fits w v) :
     Holds w ws σ ⟨Function.update s.mem a v, s.frontier⟩ := by
-  have hb := h.base
-  exact
-  { fit := fit_update h hv
-    fr := h.fr
-    base := h.base
-    req i j := by keep₂ h.req i j
-    act k := by keep₁ h.act k
-    tgt k := by keep₁ h.tgt k
-    low k := by keep₁ h.low k
-    upp k := by keep₁ h.upp k
-    wait i j := by keep₂ h.wait i j
-    P i j := by keep₂ h.P i j
-    T i j := by keep₂ h.T i j
-    Q i j := by keep₂ h.Q i j
-    done k := by keep₁ h.done k
-    rN k := by keep₁ h.rN k
-    rP k := by keep₁ h.rP k
-  }
+  write_frame
 end Writes
 
 /-! ### Rules -/
@@ -438,7 +317,7 @@ private theorem minAt_triple (h : Holds w ws σ s) {a : ℕ} {u v : WithTop ℤ}
   simp only [pure_bind, cmin_eq]
   exact .write ha hf trivial (hQ hf)
 
-private theorem out_eq : Lay.out ⟨n, m, ws⟩ = ws + n * n + n * n + n * m + n + n + n := rfl
+private theorem out_eq : Lay.out ⟨n, m, ws⟩ = ws + n * n + n * n + n * m + n + n + n + n + n := rfl
 
 theorem Holds.lt_out (h : Holds w ws σ s) : Lay.out ⟨n, m, ws⟩ < s.frontier := by
   have hfr := h.fr; unfold wsSize at hfr; rw [out_eq]; omega
@@ -514,6 +393,14 @@ theorem Holds.lt_rP (h : Holds w ws σ s) (i : Fin n) :
     ws + n * n + n * n + n * m + n + n + i < s.frontier := by
   have h₁ := h.fr; have h₂ := h.base; have h₃ := i.isLt; unfold wsSize at h₁; omega
 
+theorem Holds.lt_root (h : Holds w ws σ s) (i : Fin n) :
+    ws + n * n + n * n + n * m + n + n + n + i < s.frontier := by
+  have h₁ := h.fr; have h₂ := h.base; have h₃ := i.isLt; unfold wsSize at h₁; omega
+
+theorem Holds.lt_off (h : Holds w ws σ s) (i : Fin n) :
+    ws + n * n + n * n + n * m + n + n + n + n + i < s.frontier := by
+  have h₁ := h.fr; have h₂ := h.base; have h₃ := i.isLt; unfold wsSize at h₁; omega
+
 theorem Holds.min_rN (h : Holds w ws σ s) (x : Fin n) {v : WithTop ℤ} (hv : Fits w (encodeDist v)) :
     HT w s (minAt (ws + n * n + n * n + n * m + n + x) (encodeDist v)) 2 fun _ t =>
       Holds w ws { σ with rN := cap σ.rN x v } t :=
@@ -551,6 +438,16 @@ theorem Holds.wr_rP (h : Holds w ws σ s) (x : Fin n) {v : WithTop ℤ} (hv : Fi
     HT w s (Memory.write (ws + n * n + n * n + n * m + n + n + x) (encodeDist v)) 1 fun _ t =>
       Holds w ws { σ with rP := Function.update σ.rP x v } t :=
   .write (h.lt_rP x) hv trivial (h.set_rP x hv)
+
+theorem Holds.wr_root (h : Holds w ws σ s) (x : Fin n) {v : Fin n} (hv : Fits w v) :
+    HT w s (Memory.write (ws + n * n + n * n + n * m + n + n + n + x) v) 1 fun _ t =>
+      Holds w ws { σ with root := Function.update σ.root x v } t :=
+  .write (h.lt_root x) hv trivial (h.set_root x hv)
+
+theorem Holds.wr_off (h : Holds w ws σ s) (x : Fin n) {v : ℤ} (hv : Fits w (encodeDist v)) :
+    HT w s (Memory.write (ws + n * n + n * n + n * m + n + n + n + n + x) (encodeDist v)) 1
+      fun _ t => Holds w ws { σ with off := Function.update σ.off x v } t :=
+  .write (h.lt_off x) hv trivial (h.set_off x hv)
 
 theorem Holds.wr_done (h : Holds w ws σ s) (x : Fin n) {v : Bool} (hv : Fits w v.toNat) :
     HT w s (Memory.write (ws + n * n + n * n + n * m + x) v.toNat) 1 fun _ t =>
