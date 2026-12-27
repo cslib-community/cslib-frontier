@@ -27,8 +27,8 @@ the uncapped `Cslib.Crypto.Protocols.UC.hCom2Target` with
 
 ## Main definitions
 
-- `Cslib.Crypto.Protocols.UC.hCom2BitOTExecCutSource`: concrete computational source profile for
-  `Cslib.Crypto.Protocols.UC.fHCom2Word` over `Cslib.Crypto.Protocols.UC.HCom2BitOTCompNetQ`,
+- `Cslib.Crypto.Protocols.UC.hCom2BitOTExecCutSource`: execution-capped computational source profile
+  for `Cslib.Crypto.Protocols.UC.fHCom2Word` over `Cslib.Crypto.Protocols.UC.HCom2BitOTCompNetQ`,
   keeping the steady adversary class of `Cslib.Crypto.Protocols.UC.hCom2BitOTSource` and adding
   the unary `Cslib.Crypto.Protocols.UC.WordInterface.requestCost` polynomial bound on environments.
 - `Cslib.Crypto.Protocols.UC.hCom2BitOTExecCutTarget`:
@@ -117,7 +117,7 @@ open Turing.MultiTapeTM
 
 namespace Cslib.Crypto.Protocols.UC
 
-/-- Concrete computational source profile for `fHCom2Word` over `HCom2BitOTCompNetQ`.
+/-- Execution-capped computational source profile for `fHCom2Word` over `HCom2BitOTCompNetQ`.
 
 Retains `hCom2BitOTSource`'s admissibility predicate on strict-PPT adversaries and constrains
 environments via a unary-encoded polynomially bounded `WordInterface.requestCost` budget while
@@ -200,8 +200,14 @@ public theorem execCap_hCom2BitOTWordProtocol_of_cost {cap : ℕ → ℕ}
       (hasPolyRequestCost_absorbAdversary hcomPartyPort hCom2BitOTRoutedNetPort control hAcost
         C Z hcost)⟩
 
-/-- Dummy-adversary `Computational.Witness` carrying `fHCom2Word` exec-cut admissibility and
-simulation caps through `hCom2BitOTSimWord cap`. -/
+/-- Intermediate step of `#1212` (asymptotic `Computational.Witness`, not unrestricted
+`Computational.Realizes`, `Computational.BoundedEmulation`, or ITM UC [Canetti2020]; restricted to
+`hCom2BitOTExecCutSource`'s `SteadyAdversaryAdmissible` adversary class #5293 specialized here to
+`dummyAdversary`, environments with a uniform polynomial-time unary `WordInterface.requestCost`
+bound #10521, and the pull-based word-port model directly over nested dynamic-SID `fot Bool` with
+inline authenticated channels and static `C : Finset (Fin 2)`): `hCom2BitOTSimWord cap` simulates
+`dummyAdversary` against `hCom2BitOTWordProtocol cap` for `(fHCom2Word cap).toProtocol` and carries
+full `Computational.ExecCap` into `hCom2BitOTExecCutTarget`. -/
 public theorem hCom2BitOTWord_execCut_dummy_witness {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encUnary) :
     Computational.Witness hcomPartyPort hCom2BitOTRoutedNetPort
@@ -217,8 +223,14 @@ public theorem hCom2BitOTWord_execCut_dummy_witness {cap : ℕ → ℕ}
         (adversaryRequestCostBounded_hCom2BitOTSimWord cap) C Z hZ.right⟩
     close := fun C Z hZ => (hCom2BitOTWord_dummyWitness hcap).close C Z ⟨hZ.left, trivial⟩ }
 
-/-- Admissible-adversary `Computational.Witness` carrying `fHCom2Word` exec-cut admissibility and
-simulation caps through `compSim (hCom2BitOTSimWord cap) A`. -/
+/-- Intermediate step of `#1212` (asymptotic `Computational.Witness`, not unrestricted
+`Computational.Realizes`, `Computational.BoundedEmulation`, or ITM UC [Canetti2020]; restricted to
+`SteadyAdversaryAdmissible` adversaries #5293, environments with a uniform polynomial-time unary
+`WordInterface.requestCost` bound #10521, and the pull-based word-port model directly over nested
+dynamic-SID `fot Bool` with inline authenticated channels and static `C : Finset (Fin 2)`):
+`compSim (hCom2BitOTSimWord cap) A` simulates every `hCom2BitOTExecCutSource`-eligible adversary `A`
+for `(fHCom2Word cap).toProtocol` and carries full `Computational.ExecCap` into
+`hCom2BitOTExecCutTarget`. -/
 public theorem hCom2BitOTWord_execCut_admissible_witness {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encUnary)
     {Q R : Type} (control : WordPort Q R)
@@ -234,8 +246,13 @@ public theorem hCom2BitOTWord_execCut_admissible_witness {cap : ℕ → ℕ}
     close := fun C Z hZ =>
       (hCom2BitOTWord_admissibleWitness hcap control hA).close C Z ⟨hZ.left, trivial⟩ }
 
-/-- Word-level `fHCom2Word` UC realization against the hardened `Computational.Profile.execCut`
-target for `hCom2BitOTExecCutSource`. -/
+/-- Intermediate step of `#1212` proving asymptotic `Computational.EmulatesOn` (not unrestricted
+`Computational.Realizes`, `Computational.BoundedEmulation`, or ITM UC [Canetti2020]; restricted to
+`SteadyAdversaryAdmissible` adversaries #5293, environments with a uniform polynomial-time unary
+`WordInterface.requestCost` bound #10521, and the pull-based word-port model directly over nested
+dynamic-SID `fot Bool` with inline authenticated channels): uniform strict-PPT emulation of
+`(fHCom2Word cap).toProtocol` by `hCom2BitOTWordProtocol cap` into `hCom2BitOTExecCutTarget`, for
+every static corruption set `C : Finset (Fin 2)` and every control port. -/
 public theorem hCom2BitOTWord_emulatesOn_execCut_admissible {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encUnary)
     {Q R : Type} (control : WordPort Q R) :
@@ -245,7 +262,7 @@ public theorem hCom2BitOTWord_emulatesOn_execCut_admissible {cap : ℕ → ℕ}
   fun _ hA => ⟨_, hCom2BitOTWord_execCut_admissible_witness hcap control hA⟩
 
 /-- Closed untruncated ideal-world execution output law for `(fHCom2Word cap).toProtocol` and
-`compSim (hCom2BitOTSimWord cap) A` under `hCom2BitOTExecCutSource`. -/
+`compSim (hCom2BitOTSimWord cap) A` under `hCom2BitOTExecCutSource` (#10521, #5293). -/
 public theorem isPPT_ideal_exec_hCom2BitOTWord_execCut {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encUnary)
     {Q R : Type} (control : WordPort Q R)
@@ -262,7 +279,7 @@ public theorem isPPT_ideal_exec_hCom2BitOTWord_execCut {cap : ℕ → ℕ}
     (isPPT_compSim_hCom2BitOTSimWord hcap hA.right) hZ.left C hcaps.left hcaps.right
 
 /-- Closed untruncated real-world execution output law for `hCom2BitOTWordProtocol cap` and
-`A` under `hCom2BitOTExecCutSource`. -/
+`A` under `hCom2BitOTExecCutSource` (#10521, #5293). -/
 public theorem isPPT_real_exec_hCom2BitOTWord_execCut {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encUnary)
     {Q R : Type} (control : WordPort Q R)
