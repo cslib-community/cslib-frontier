@@ -37,7 +37,9 @@ variable {W X Ref : Type} [Wires W] [Fintype X] [Fintype Ref] [DecidableEq Ref] 
   {L : DBLayout W X w} {V : X → Type} [∀ x, Fintype (V x)] [∀ x, DecidableEq (V x)]
   [∀ x, Nonempty (V x)] (enc : (x : X) → V x ↪ (Fin w → Bool))
 
-private theorem cSparse_query_of_dbWires [DecidableEq X]
+/-- A placed typed compressed-oracle query increases database sparsity by at most one when the
+query embedding aligns its database wires with `L.dbWires`. -/
+theorem cSparse_query_of_dbWires [DecidableEq X]
     (e : Fin (a + w + Fintype.card X * (w + 1)) ↪ W)
     (he : ∀ z : Fin (Wires.card W) → Bool,
       queryDatabase (queryWiresEquiv X a w
@@ -51,7 +53,8 @@ private theorem cSparse_query_of_dbWires [DecidableEq X]
   have hg := dbSize_le_of_typedDenseQuery_apply_ne_zero enc addr (left_ne_zero_of_mul h)
   rwa [gateSplit_apply, gateSplit_apply, he, he] at hg
 
-private theorem cSparse_readGate (x : X) {k : ℕ} {ψ : EuclideanSpace ℂ (ClosedDev W Ref)}
+/-- A placed typed read gate on address `x` increases database sparsity by at most one. -/
+theorem cSparse_readGate (x : X) {k : ℕ} {ψ : EuclideanSpace ℂ (ClosedDev W Ref)}
     (hψ : L.CSparse Ref k ψ) : L.CSparse Ref (k + 1)
       ((placedGate Ref (L.readEmb x) (typedReadGate (enc x))).toEuclideanLin ψ) := by
   refine SparseOn.toEuclideanLin hψ fun z z' h => ?_
@@ -61,6 +64,18 @@ private theorem cSparse_readGate (x : X) {k : ℕ} {ψ : EuclideanSpace ℂ (Clo
   · exact dbSize_le_of_eq_off fun y hy =>
       congrArg regDec (((L.agree_off_readEmb_iff x z.1 z'.1).1 hoff).1 y hy)
   · exact (hgate rfl).elim
+
+omit [Fintype X] in
+/-- Factor `placedKraus` on one typed classical read into the read gate, scratch measurement,
+scratch reset, and continuation Kraus operator. -/
+theorem placedKraus_readStep {α : Type} (x : X) (cont : V x → ProbOracleComp (ClosedPorts W) α)
+    (s : Fin w → Bool) (h' : History (cont (typedDecode (enc x) s))) :
+    placedKraus Ref (readStep enc L x cont) ⟨s, h'⟩ =
+      placedKraus Ref (cont (typedDecode (enc x) s)) h' *
+        placedGate Ref L.scr (xorConstGate s) * placedOutcome Ref L.scr s *
+        placedGate Ref (L.readEmb x) (typedReadGate (enc x)) := by
+  simp only [placedKraus, placedGate, placedOutcome, ← mul_kronecker_mul, Matrix.mul_one]
+  rfl
 
 /-- On every history of a typed read, the continuation receives a decoded value and a
 `(k + 1)`-sparse state. This holds even for a zero-amplitude measurement branch. -/
@@ -72,18 +87,13 @@ theorem exists_cSparse_readStep {α : Type} (x : X) (cont : V x → ProbOracleCo
         (placedKraus Ref (readStep enc L x cont) h).toEuclideanLin ψ =
           (placedKraus Ref (cont (typedDecode (enc x) s)) h').toEuclideanLin χ := by
   obtain ⟨s, h'⟩ := h
-  let G := placedGate Ref (L.readEmb x) (typedReadGate (enc x))
-  let P := placedOutcome Ref L.scr s
-  let U := placedGate Ref L.scr (xorConstGate s)
-  refine ⟨s, h', U.toEuclideanLin (P.toEuclideanLin (G.toEuclideanLin ψ)), ?_, ?_⟩
+  refine ⟨s, h', (placedGate Ref L.scr (xorConstGate s)).toEuclideanLin
+    ((placedOutcome Ref L.scr s).toEuclideanLin
+      ((placedGate Ref (L.readEmb x) (typedReadGate (enc x))).toEuclideanLin ψ)), ?_, ?_⟩
   · exact (L.keepsDB_placedGate Ref L.missesDB_scr _).cSparse_apply
       ((L.keepsDB_placedOutcome Ref L.scr s).cSparse_apply (cSparse_readGate enc x hψ))
-  · have he : placedKraus Ref (readStep enc L x cont) ⟨s, h'⟩ =
-        placedKraus Ref (cont (typedDecode (enc x) s)) h' * U * P * G := by
-      simp only [placedKraus, U, P, G, placedGate, placedOutcome, ← mul_kronecker_mul,
-        Matrix.mul_one]
-      rfl
-    rw [he, toEuclideanLin_mul_apply, toEuclideanLin_mul_apply, toEuclideanLin_mul_apply]
+  · rw [placedKraus_readStep enc x cont s h', toEuclideanLin_mul_apply, toEuclideanLin_mul_apply,
+      toEuclideanLin_mul_apply]
 
 /-- At either port of the actual compressed machine, each history of the mapped handler
 followed by an arbitrary continuation factors through a reply and a state with at most one

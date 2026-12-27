@@ -98,9 +98,10 @@ theorem rootCount_le_tc {U V n R p_min q_min p_max q_max : ℕ}
     {vals : ℕ → ℕ → ℕ} {mem : ℕ → ℕ} {u : ℕ}
     (hcore : RootForestCoreRep h fe vals mem) (hu : u < fe.numRoots) :
     readRootCount fe mem u ≤ fe.tableCap1 := by
-  simpa only [rootCountsOf, ite_eq_left hu, rootPoolEnv] using (hcore.pool.root_bounds u hu).1
+  simpa only [rootCountsOf, ite_eq_left hu, rootPoolEnv] using
+    (hcore.pool.root_bounds u (lt_rootPoolEnv_numRoots hu)).1
 
-/-- Offset ordering, total-width identity, and directory-field count bound (`2 + fe.numRoots ≤
+/-- Offset ordering, total-width identity, and directory-field count bound (`2 + 2 * fe.numRoots ≤
 rootPoolDirFieldsOf fe`) across the contiguous sections of `RootForestEnv` (header, slices, keys,
 quotients, pool directory, and pool values). -/
 theorem rootOff_le (fe : RootForestEnv) :
@@ -114,7 +115,7 @@ theorem rootOff_le (fe : RootForestEnv) :
     fe.numRoots * oneSliceBits fe ≤ rootPoolValOff fe ∧
     fe.numRoots * fe.tableCap1 * fe.fpBits ≤ rootPoolValOff fe ∧
     rootPoolDirFieldsOf fe * fe.ptrBits ≤ rootPoolValOff fe ∧
-    2 + fe.numRoots ≤ rootPoolDirFieldsOf fe := by
+    2 + 2 * fe.numRoots ≤ rootPoolDirFieldsOf fe := by
   dsimp only [rootPoolValOff, rootPoolOff, rootQuotArrOff, rootKeyArrOff, rootSlicesOff,
     rootHdrBits, rootForestBits, rootForestMetaBits, rootPoolDirFieldsOf, poolValBits, rootPoolEnv]
   omega
@@ -412,7 +413,7 @@ theorem rootForest_subterms_lt_pow {w totalBits V : ℕ} {fe : RootForestEnv}
     fe.tableCap1 / fe.slabSize ≤ fe.tableCap1 ∧ fe.tableCap1 + 1 < 2 ^ fe.w ∧
     fe.poolCap / fe.slabSize ≤ fe.poolCap ∧ fe.poolCap + 1 < 2 ^ fe.w ∧
     2 * fe.slabSize < 2 ^ fe.w ∧
-    2 * fe.numRoots * fe.slabSize + 2 < 2 ^ fe.w ∧
+    2 * (2 * fe.numRoots) * fe.slabSize + 2 < 2 ^ fe.w ∧
     fe.ptrBits < 2 ^ fe.w ∧ fe.quot1Bits < 2 ^ fe.w ∧ fe.nSlice < 2 ^ fe.w := by
   obtain ⟨hw_lt, hosb_lt, hdf_lt, _, hfb_lt, hptr_le, _, hvl_le, _⟩ := rootForestEnvValid_arith hv
   rcases hv.w_eq with rfl
@@ -428,7 +429,7 @@ theorem rootForest_subterms_lt_pow {w totalBits V : ℕ} {fe : RootForestEnv}
     (Nat.lt_of_le_of_lt (Nat.add_le_add (Nat.le_mul_of_pos_left _ Nat.two_pos) (Nat.le_succ 1))
       hv.two_tableCap1_add_two_lt_pow).trans_le hptr_le,
     Nat.div_le_self _ _, ((Nat.lt_succ_self _).trans hv.poolCap_add_two_lt_pow).trans_le hptr_le,
-    (Nat.le_mul_of_pos_left _ hv.numRoots_pos).trans_lt
+    (Nat.le_mul_of_pos_left _ (Nat.mul_pos Nat.two_pos hv.numRoots_pos)).trans_lt
       (((Nat.le_add_left _ _).trans (Nat.le_add_right _ _)).trans_lt hdf_lt),
     hv.tailDirCap_lt_pow.trans_le hptr_le, hv.ptrBits_le.trans_lt hw_lt,
     hv.quot1Bits_le.trans_lt hw_lt, hv.nSlice_lt_pow.trans_le hvl_le⟩
@@ -478,7 +479,7 @@ def mkRootPoolEnvGenProg : RootForestEnv → Memory.Prog RootPoolEnv
     let valOff ← pure (rootPoolValOff fe)
     pure {
       w := fe.w, streamBase := fe.streamBase, dirBitOff := poolOff, valPoolBitOff := valOff,
-      numRoots := fe.numRoots, tableCap1 := fe.tableCap1, poolCap := fe.poolCap,
+      numRoots := 2 * fe.numRoots, tableCap1 := fe.tableCap1, poolCap := fe.poolCap,
       slabSize := fe.slabSize, ptrBits := fe.ptrBits, valBits := fe.valBits }
 
 /-- Admissibility domain for `mkRootPoolEnvGenProg`. -/
@@ -494,6 +495,7 @@ theorem realizesBounded_mkRootPoolEnvGen :
     obtain ⟨_, _, hv⟩ := h
     have ha := (rootForestEnvValid_arith hv).2.2.2.1
     have hK1 := hv.slabSize_ge
+    have := Nat.le_mul_of_pos_right (2 * (2 * d.numRoots)) hK1
     have hsub := rootForest_subterms_lt_pow hv
     rcases hv.w_eq with rfl
     dsimp only [oneSliceBits, rootPoolDirFieldsOf, rootPoolValOff, rootPoolOff, rootQuotArrOff,
@@ -722,7 +724,7 @@ theorem rootQueryGenProg_framedTriple {U V n R p_min q_min p_max q_max w totalBi
         (hidx_cnt.trans_le (rootCount_le_tc hcore hu))).mono le_rfl fun _ _ ⟨hq', ht'⟩ => ?_).bind
       (c₁ := 2) (c₂ := 6)).frame_mono (Set.empty_union _).subset
     rw [ht', hq', mkRootPoolEnvGenProg_eq, pure_bind]
-    exact (((poolReadVal_framedTriple hv.pool hv.frontier_le hcore.pool hu
+    exact (((poolReadVal_framedTriple hv.pool hv.frontier_le hcore.pool (lt_rootPoolEnv_numRoots hu)
       (lt_rootCountsOf hu hidx_cnt)).mono le_rfl fun _ _ ⟨hv', ht''⟩ =>
         Memory.FramedTriple.pure ⟨ht'',
           congrArg₂ (RootQueryResult.mk 1) hq_eq.symm (hv'.trans hv_eq.symm)⟩).bind
@@ -777,7 +779,8 @@ theorem realizes_rootQueryGen :
     obtain ⟨_, hst, hres, hrc, _⟩ := rootLookup_hit hv hcore hu hk hc
     rw [hst, hres, readRootQuotGenProg, rootQuotSlotOffProg, pure_bind,
       clientState_readBitsAtGenProg]
-    exact ⟨t, V, rootCountsOf d.1 s.mem, vals, hv.pool, hv.frontier_le, hcore.pool, hu, hrc⟩
+    exact ⟨t, V, rootCountsOf d.1 s.mem, vals, hv.pool, hv.frontier_le, hcore.pool,
+      lt_rootPoolEnv_numRoots hu, hrc⟩
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hv, _, _, _⟩ := h
     exact Nat.one_lt_two_pow (Nat.lt_of_lt_of_le (by decide : 0 < 96) hv.w_ge).ne'
 
@@ -937,7 +940,7 @@ theorem rootOverwriteGenProg_framedTriple {U V n R p_min q_min p_max q_max w tot
     rw [mkRootPoolEnvGenProg_eq, pure_bind]
     refine ((poolWriteVal_framedTriple (hv.of_frontier hfr1.ge).pool hwf1
       (hv.frontier_le.trans hfr1.ge)
-      (rootPool_mem_congr hcore.pool fun _ _ h => hdis1 _ _ (Or.inr h)) hu
+      (rootPool_mem_congr hcore.pool fun _ _ h => hdis1 _ _ (Or.inr h)) (lt_rootPoolEnv_numRoots hu)
       (lt_rootCountsOf hu hidx_cnt) (qv.2.isLt.trans_eq (canonicalSchedule_valBound h))).wellFormed
       hwf1).mono le_rfl fun _ t ⟨⟨hfr2, hpool2, hdis2⟩, hwf2⟩ => ?_
     obtain ⟨hfo_s, hs_k, hk_q, hq_p, hp_pv, hsum, _, _, _, _, _⟩ := rootOff_le fe
@@ -988,7 +991,7 @@ theorem realizes_rootOverwriteGen :
       rootPool_mem_congr hcore.pool fun _ _ hlo =>
         readBitsAt_writeBitsAt_of_disjoint (Nat.lt_of_lt_of_le (by decide : 0 < 96) hv.w_ge)
           (Or.inl ((rootQuotSlotOff_lt_totalBits hv hu htc).2.trans hlo)) s.mem d.2.quot,
-      hu, hrc, hv_lt⟩
+      lt_rootPoolEnv_numRoots hu, hrc, hv_lt⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage
 

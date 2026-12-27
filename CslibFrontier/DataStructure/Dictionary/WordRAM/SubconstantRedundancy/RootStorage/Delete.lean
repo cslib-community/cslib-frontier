@@ -329,11 +329,13 @@ private theorem realizes_swapMidPoolGen :
     try rw [clientState_mkRootPoolEnvGenProg, clientResult_mkRootPoolEnvGenProg]
   · exact match h with | ⟨t, V, _, _, hv, _⟩ => ⟨t, V, hv⟩
   · exact match h with
-      | ⟨t, V, c, vs, hv, hp, hu, hi, _⟩ => ⟨t, V, c, vs, hv.pool, hv.frontier_le, hp, hu, hi⟩
+      | ⟨t, V, c, vs, hv, hp, hu, hi, _⟩ =>
+        ⟨t, V, c, vs, hv.pool, hv.frontier_le, hp, lt_rootPoolEnv_numRoots hu, hi⟩
   · obtain ⟨t, V, c, vs, hv, hp, hu, hi, hvL⟩ := h
+    have hu_p := lt_rootPoolEnv_numRoots hu
     have hpr : _ = s := clientState_width w _ _ ▸
-      (poolReadVal_framedTriple hv.pool hv.frontier_le hp hu hi).post.2
-    exact hpr.symm ▸ ⟨t, V, c, vs, hv.pool, hv.frontier_le, hp, hu, hi, hvL⟩
+      (poolReadVal_framedTriple hv.pool hv.frontier_le hp hu_p hi).post.2
+    exact hpr.symm ▸ ⟨t, V, c, vs, hv.pool, hv.frontier_le, hp, hu_p, hi, hvL⟩
 
 private theorem swapMidPool_framedTriple {w totalBits V u₁ idx vLast : ℕ} {fe : RootForestEnv}
     {counts : ℕ → ℕ} {vals : ℕ → ℕ → ℕ} {s : Memory.State}
@@ -350,12 +352,13 @@ private theorem swapMidPool_framedTriple {w totalBits V u₁ idx vLast : ℕ} {f
         readBitsAt fe.streamBase off width w t.mem =
           readBitsAt fe.streamBase off width w s.mem) := by
   rcases hv.w_eq with rfl
+  have hu_p := lt_rootPoolEnv_numRoots hu
   rw [swapMidPoolGenProg, mkRootPoolEnvGenProg_eq, pure_bind]
-  refine (((poolReadVal_framedTriple hv.pool hv.frontier_le hpool hu hidx).mono le_rfl
+  refine (((poolReadVal_framedTriple hv.pool hv.frontier_le hpool hu_p hidx).mono le_rfl
     fun _ _ ⟨hvDel, hs0⟩ => ?_).bind (c₁ := 6) (c₂ := 8)).frame_mono (Set.empty_union _).subset
   rw [hs0]
   obtain ⟨_, _, _, _, _, _, _, _, _, _, h2n_df⟩ := rootOff_le fe
-  exact (((poolWriteVal_framedTriple hv.pool hwf hv.frontier_le hpool hu hidx hvLast).wellFormed
+  exact (((poolWriteVal_framedTriple hv.pool hwf hv.frontier_le hpool hu_p hidx hvLast).wellFormed
     hwf).mono le_rfl fun _ s1 ⟨⟨hfr1, hpool1, hdis1⟩, hwf1⟩ => Memory.FramedTriple.pure
       ⟨hvDel, hwf1, hfr1, hpool1, Finset.sum_congr rfl fun _ hu' => congrArg (rootSlabPot _ _) <|
         hdis1 _ _ <| Or.inl <| Nat.add_assoc _ _ _ ▸ Nat.add_le_add_left
@@ -597,7 +600,8 @@ private theorem realizes_hitPopGen :
   · exact match h with | ⟨t, V, _, hv, _⟩ => ⟨t, V, hv⟩
   · exact match h with
       | ⟨t, V, vals, hv, hp, hu, hc, hc1⟩ =>
-        ⟨t, V, _, vals, hv.pool, hv.frontier_le, rootPoolPtrBounds_of_valid hv, hp, hu,
+        ⟨t, V, _, vals, hv.pool, hv.frontier_le, rootPoolPtrBounds_of_valid hv, hp,
+          lt_rootPoolEnv_numRoots hu,
           hc.trans (rootCountsOf_eq_of hu).symm, hc1⟩
 
 private def hitTailGenProg : RootForestEnv × (ℕ × ℕ × ℕ) → Memory.Prog Unit
@@ -810,9 +814,10 @@ private theorem hitMid_framedTriple {w totalBits u₁ idx : ℕ} {fe : RootFores
   by_cases hlt : idx + 1 < count
   · rw [hitMidGenProg, ite_eq_left hlt]
     have hkq1_l := hkq1_all u₁ hu (count - 1) hlast_tc
+    obtain ⟨_, _, _, hval_lt⟩ := hcore.pool.root_bounds u₁ (lt_rootPoolEnv_numRoots hu)
     refine (rootDeleteSwapMid_framedTriple hv1 hwf1 hcore.fe_eq hpool1 hu (by omega) hlast_tc
-      (Function.update_self ..) ((hcore.pool.root_bounds u₁ hu).2.2.2 _
-        ((rootCountsOf_eq_of hu).symm ▸ hlast_lt)) (readBitsAt_lt ..)
+      (Function.update_self ..) (hval_lt _ ((rootCountsOf_eq_of hu).symm ▸ hlast_lt))
+      (readBitsAt_lt ..)
       (hkq1_l.2 ▸ congrArg RootForestEnv.quot1Bits hcore.fe_eq ▸
         (hcore.quot_lt u₁ hu _ hlast_lt).trans_le (Nat.le_pow_clog Nat.one_lt_two _))
       ((hhdr1 u₁ hu).2 ▸ hcore.insCount_le u₁ hu)
@@ -883,8 +888,8 @@ private theorem rootDeleteHit_framedTriple {w totalBits u₁ k idx : ℕ} {fe : 
   simp only [hs0, hrcq] at hmc0 ⊢
   rw [hitPopGenProg_eq]
   refine ftBind (c₂ := 578) (poolPopBack_framedTriple hv.pool hwf hv.frontier_le
-    (rootPoolPtrBounds_of_valid hv) hcore.pool hu (rootCountsOf_eq_of hu).symm
-    (Nat.zero_lt_of_lt hidx_cnt)) Set.Subset.rfl
+    (rootPoolPtrBounds_of_valid hv) hcore.pool (lt_rootPoolEnv_numRoots hu)
+    (rootCountsOf_eq_of hu).symm (Nat.zero_lt_of_lt hidx_cnt)) Set.Subset.rfl
     fun _ s1 ⟨hvL, hfr1, hwf1, hpot1, hpool1, hdis1⟩ _ hmc1 => ?_
   have hv1 := hv.of_frontier hfr1.ge
   have hP := pool_write_frame rfl fun _ _ _ h => hdis1 _ _ (Or.inl h)
@@ -947,8 +952,8 @@ private theorem hit_mid_post {w totalBits u₁ k idx : ℕ} {fe : RootForestEnv}
   obtain ⟨hidx_cnt, _⟩ := (rootMapPrefix_eq_some_iff (hcore.key_inj u₁ hu)).mp hmap
   obtain ⟨hvLast, hfr1, hwf1, _, hpool1, hdis1⟩ := clientResult_width w _ _ ▸
     clientState_width w _ _ ▸ (poolPopBack_framedTriple hv.pool hwf hv.frontier_le
-      (rootPoolPtrBounds_of_valid hv) hcore.pool hu (rootCountsOf_eq_of hu).symm
-      (Nat.zero_lt_of_lt hidx_cnt)).post
+      (rootPoolPtrBounds_of_valid hv) hcore.pool (lt_rootPoolEnv_numRoots hu)
+      (rootCountsOf_eq_of hu).symm (Nat.zero_lt_of_lt hidx_cnt)).post
   have hv1 := hv.of_frontier hfr1.ge
   have hP := pool_write_frame hv.w_eq fun _ _ _ h => hdis1 _ _ (Or.inl h)
   obtain ⟨_, _, hfr2, _, _, _, _, hsl2, _, _⟩ := clientState_width w _ _ ▸
@@ -987,16 +992,18 @@ private theorem realizes_rootDeleteHitGen : Realizes .exact rootDeleteHitGenProg
     rcases hv.w_eq with rfl
     obtain ⟨hidx, hr, hs⟩ := hitReadPrefix_post hv hcore hu hmap
     have hc_tc := rootCount_le_tc hcore hu
+    have hu_p := lt_rootPoolEnv_numRoots hu
     rw [hs, hr, hitPopGenProg_eq]
     obtain ⟨hvL, hfr1, _, _, hpool1, hdis1⟩ := clientResult_width _ _ _ ▸
       clientState_width _ _ _ ▸ (poolPopBack_framedTriple hv.pool hmem hv.frontier_le
-        (rootPoolPtrBounds_of_valid hv) hcore.pool hu (rootCountsOf_eq_of hu).symm
+        (rootPoolPtrBounds_of_valid hv) hcore.pool hu_p (rootCountsOf_eq_of hu).symm
         (Nat.zero_lt_of_lt hidx)).post
     have hv1 := hv.of_frontier hfr1.ge
     have hP := pool_write_frame rfl fun _ _ _ h => hdis1 _ _ (Or.inl h)
     have hlast := Nat.sub_lt (Nat.zero_lt_of_lt hidx) Nat.one_pos
+    obtain ⟨_, _, _, hval_lt⟩ := hcore.pool.root_bounds _ hu_p
     exact ⟨t, V, hv1, hidx, hc_tc, fun hlt => ⟨t, V, _, vals, hv1, hpool1, hu, by omega,
-      hlast.trans_le hc_tc, Function.update_self .., hvL ▸ (hcore.pool.root_bounds _ hu).2.2.2 _
+      hlast.trans_le hc_tc, Function.update_self .., hvL ▸ hval_lt _
         ((rootCountsOf_eq_of hu).symm ▸ hlast), readBitsAt_lt ..,
       (hP.2.2.2 _ hu _ (hlast.trans_le hc_tc)).2 ▸ congrArg RootForestEnv.quot1Bits hcore.fe_eq ▸
         (hcore.quot_lt _ hu _ hlast).trans_le (Nat.le_pow_clog Nat.one_lt_two _),

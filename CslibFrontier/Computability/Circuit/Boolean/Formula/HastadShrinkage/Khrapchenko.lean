@@ -80,23 +80,10 @@ theorem rpProb_biUnion_le {n : ℕ} {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
 theorem rpProb_block_empty_eq {n : ℕ} (p : ℝ) (S : Finset (Fin n)) :
     rpProb p (Finset.univ.filter fun ρ : PartialAssignment (Fin n) => ∀ i ∈ S, ρ i ≠ none) =
       (1 - p) ^ S.card := by
-  let g : Fin n → Option Bool → ℝ := fun i o =>
-    if i ∈ S ∧ o = none then 0 else rpCoordWeight p o
-  have hprod (ρ : PartialAssignment (Fin n)) :
-      (if ∀ i ∈ S, ρ i ≠ none then rpWeight p ρ else 0) = ∏ i : Fin n, g i (ρ i) := by
-    split_ifs with h
-    · exact prod_congr rfl fun i _ =>
-        (ite_eq_right_iff.mpr fun (h1 : i ∈ S ∧ ρ i = none) => absurd h1.2 (h i h1.1)).symm
-    · push Not at h
-      obtain ⟨i, hi, h0⟩ := h
-      exact (prod_eq_zero (mem_univ i) (by simp only [g, hi, h0, and_self, ↓reduceIte])).symm
-  have hfac (i : Fin n) : ∑ o : Option Bool, g i o = if i ∈ S then 1 - p else 1 := by
-    by_cases hi : i ∈ S
-    · simp only [hi, ↓reduceIte, Fintype.sum_option, Fintype.sum_bool, g, true_and, reduceCtorEq,
-        rpCoordWeight, zero_add, add_halves]
-    · simp only [hi, ↓reduceIte, g, false_and, sum_rpCoordWeight]
-  rw [rpProb, sum_filter, sum_congr rfl fun ρ _ => hprod ρ, ← Fintype.prod_sum g]
-  simp only [hfac, prod_ite, prod_const, one_pow, mul_one, filter_mem_eq_inter, univ_inter]
+  apply rpProb_forall_mem_eq_pow p S (fun _ o => o ≠ none)
+  intro i _
+  simp [sum_filter, Fintype.sum_option, rpCoordWeight]
+  ring
 
 /-- Union bound under `R_p`: if every block `block j` has at least `k` coordinates, the
 probability that some block loses all its free variables is at most

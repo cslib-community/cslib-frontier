@@ -151,6 +151,13 @@ private theorem rootCompact_counts_eq {U V n R p_min q_min p_max q_max : ℕ}
     by_cases hu : u < fe.numRoots <;> simp only [rootCountsOf, hu, ↓reduceIte]
     exact le_antisymm (hle hcore1 hcore u hu (hmap1 u hu)) (hle hcore hcore1 u hu (hmap1 u hu).symm)
 
+private theorem sum_rootCountsOf_pool (fe : RootForestEnv) (mem : ℕ → ℕ) :
+    (∑ u ∈ range (rootPoolEnv fe).numRoots, rootCountsOf fe mem u) =
+      ∑ u ∈ range fe.numRoots, rootCountsOf fe mem u :=
+  Eq.symm <| Finset.sum_subset
+    (fun _ hu => mem_range.mpr (lt_rootPoolEnv_numRoots (mem_range.mp hu)))
+    fun _ _ hu => ite_eq_right (mt mem_range.mpr hu)
+
 private theorem rootInsert_s2_facts {U V n R p_min q_min p_max q_max w totalBits : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} {fe : RootForestEnv} {a : RootInsertArgs}
     {vals : ℕ → ℕ → ℕ} {s s1 : Memory.State} (hv : RootForestEnvValid w totalBits V fe s)
@@ -194,8 +201,9 @@ private theorem rootInsert_s2_facts {U V n R p_min q_min p_max q_max w totalBits
   exact ⟨hkey2, hquot2, hkq2_oth, hdisj2, hcnt2_1.trans hcnt1, fun u hu' => (hhdr2 u hu').2, hsl2,
     hpool2', (hpot2 _).trans (hcnt1 ▸ hpot1),
     ⟨totalBits, V, rootCountsOf fe s.mem, vals, hv1.pool, hv1.frontier_le,
-      rootPoolPtrBounds_of_valid hv1, hpool2', hu,
-      by rw [rootCountsOf, ite_eq_left hu], hc_lt, hpool_cap, hv_lt⟩⟩
+      rootPoolPtrBounds_of_valid hv1, hpool2', lt_rootPoolEnv_numRoots hu,
+      by rw [rootCountsOf, ite_eq_left hu], hc_lt,
+      le_of_eq_of_le (congrArg (· + 1) (sum_rootCountsOf_pool fe s.mem)) hpool_cap, hv_lt⟩⟩
 
 private def rootInsertPrepProg (fe : RootForestEnv) (a : RootInsertArgs) :
     Memory.Prog (ℕ × ℕ) := do
@@ -286,8 +294,10 @@ private theorem rootInsertPrep_framedTriple {U V n R p_min q_min p_max q_max w t
     rootInsert_s2_facts hv hv1 hcore hcore1 hu hk hq_bits hv_lt hc_lt hpool_cap hmap1 hpot1
   refine ((poolPushBack_framedTriple hv1.pool
     ((hwf1.writeBitsAt hfp_le a.key).writeBitsAt hv.quot1Bits_le a.quot) hv1.frontier_le
-    (rootPoolPtrBounds_of_valid hv1) hpool2 hu (by rw [rootCountsOf, ite_eq_left hu]) hc_lt
-    hpool_cap hv_lt).mono le_rfl fun _ s3 ⟨hfr3, hwf3, hcp3, hp3, hd3⟩ => ?_).bind_same (c₂ := 0)
+    (rootPoolPtrBounds_of_valid hv1) hpool2 (lt_rootPoolEnv_numRoots hu)
+    (by rw [rootCountsOf, ite_eq_left hu]) hc_lt
+    (le_of_eq_of_le (congrArg (· + 1) (sum_rootCountsOf_pool fe s.mem)) hpool_cap)
+    hv_lt).mono le_rfl fun _ s3 ⟨hfr3, hwf3, hcp3, hp3, hd3⟩ => ?_).bind_same (c₂ := 0)
   obtain ⟨hpf_cnt, hpf_hdr, hpf_sl, hpf_kq⟩ := pool_write_frame rfl fun _ _ _ h => hd3 _ _ (.inl h)
   have hpf_ins u hu' := (hpf_hdr u hu').2.trans (hins2 u hu')
   obtain ⟨hbi_hal, hns_cap, hbrep3, hvalid4⟩ :=

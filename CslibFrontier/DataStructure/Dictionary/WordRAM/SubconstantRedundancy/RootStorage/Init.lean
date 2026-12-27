@@ -26,7 +26,7 @@ Intermediate Word-RAM realization step extending
 * `RootStorage.rootClearOneGenProg` (`cost ≤ (36 * fe.slabSize + 12) * card + 14`, amortized
   `209 * card + 14` against `rootForestPot`): clears one root `u₁` by resetting its B+-tree,
   zeroing `insCount`, and popping its active values from `RootPool`.
-* `RootStorage.rootInitAllGenProg` (`cost ≤ 20 * fe.numRoots + 8`): initializes the entire level-1
+* `RootStorage.rootInitAllGenProg` (`cost ≤ 24 * fe.numRoots + 8`): initializes the entire level-1
   forest to empty `StorageTable`s with `rootForestPot = 0`.
 
 ## Main definitions
@@ -437,7 +437,8 @@ private theorem rootCount_lt_pow {w totalBits V u₁ m : ℕ} {fe : RootForestEn
     (hpool : RootPoolRep V (rootPoolEnv fe) (rootCountsOf fe s.mem) vals s.mem)
     (hu : u₁ < fe.numRoots) (hm : m < readRootCount fe s.mem u₁) : m < 2 ^ fe.ptrBits :=
   hm.trans_le <| (by simpa only [rootCountsOf, ite_eq_left hu, rootPoolEnv] using
-      (hpool.root_bounds u₁ hu).1 : readRootCount fe s.mem u₁ ≤ fe.tableCap1).trans
+      (hpool.root_bounds u₁ (lt_rootPoolEnv_numRoots hu)).1 :
+        readRootCount fe s.mem u₁ ≤ fe.tableCap1).trans
     ((Nat.le_mul_of_pos_left _ Nat.two_pos).trans
       ((Nat.le_add_right _ 2).trans hv.two_tableCap1_add_two_lt_pow.le))
 
@@ -471,7 +472,8 @@ private theorem realizes_rootPopOneStepGen :
     try rw [clientState_mkRootPoolEnvGenProg, clientResult_mkRootPoolEnvGenProg]
   · exact match h with | ⟨t, V, _, hv, _⟩ => ⟨t, V, hv⟩
   · obtain ⟨t, V, vals, hv, hpool, hu, hrem1, hrem_eq⟩ := h
-    exact ⟨t, V, _, vals, hv.pool, hv.frontier_le, rootPoolPtrBounds_of_valid hv, hpool, hu,
+    exact ⟨t, V, _, vals, hv.pool, hv.frontier_le, rootPoolPtrBounds_of_valid hv, hpool,
+      lt_rootPoolEnv_numRoots hu,
       by simp only [rootCountsOf, ite_eq_left hu, hrem_eq], hrem1⟩
   · exact match h with
       | ⟨_, _, _, hv, _, hu, _, _⟩ =>
@@ -479,7 +481,7 @@ private theorem realizes_rootPopOneStepGen :
   · exact match h with | ⟨_, _, _, _, _, _, hrem1, _⟩ => hrem1
   · obtain ⟨t, V, vals, hv, hpool, hu, hrem1, hrem_eq⟩ := h
     exact ⟨t, V, clientState_width w _ _ ▸ hv.of_frontier (poolPopBack_framedTriple hv.pool hmem
-        hv.frontier_le (rootPoolPtrBounds_of_valid hv) hpool hu
+        hv.frontier_le (rootPoolPtrBounds_of_valid hv) hpool (lt_rootPoolEnv_numRoots hu)
         (by simp only [rootCountsOf, ite_eq_left hu, hrem_eq]) hrem1).frontier_le,
       Nat.mul_lt_mul_of_pos_left hu Nat.two_pos,
       rootCount_lt_pow hv hpool hu (hrem_eq ▸ Nat.sub_lt hrem1 Nat.zero_lt_one)⟩
@@ -506,7 +508,8 @@ private theorem rootPopOneStep_framedTriple {w totalBits V u₁ k : ℕ} {fe : R
   dsimp only [prog, rootPopOneStepGenProg]
   rw [mkRootPoolEnvGenProg_eq, pure_bind, Nat.add_sub_cancel]
   refine (((poolPopBack_framedTriple hv.pool hwf hv.frontier_le (rootPoolPtrBounds_of_valid hv)
-    hpool hu (count_b := k + 1) (by simp only [rootCountsOf, ite_eq_left hu, hrc])
+    hpool (lt_rootPoolEnv_numRoots hu) (count_b := k + 1)
+    (by simp only [rootCountsOf, ite_eq_left hu, hrc])
     (Nat.succ_pos k)).mono le_rfl
     fun _ sA ⟨_, hfrA, hwfA, hpotA, hpoolA, hdisA⟩ => ?_).bind_same (c₂ := 4)).mono
     (Nat.add_assoc _ 8 4).le fun _ _ h => h
@@ -947,7 +950,7 @@ theorem realizes_rootInitAllGen :
       clientState_width w _ _ ▸ (poolInitDir_framedTriple hv.pool hmem hv.frontier_le).post
     exact (rootInitSliceLoop_framed (hv.of_frontier hfr1.ge) hwf1).1
 
-/-- `Memory.FramedTriple` specification for `rootInitAllGenProg` (`cost ≤ 20 * fe.numRoots + 8`),
+/-- `Memory.FramedTriple` specification for `rootInitAllGenProg` (`cost ≤ 24 * fe.numRoots + 8`),
 establishing `RootStorageRep` on empty tables with `rootForestPot = 0` while preserving disjoint
 bitstream reads. -/
 theorem rootInitAllGenProg_framedTriple {U V n R p_min q_min p_max q_max w totalBits : ℕ}
@@ -960,7 +963,7 @@ theorem rootInitAllGenProg_framedTriple {U V n R p_min q_min p_max q_max w total
             ((canonicalSchedule h).quotUniv 1) (canonicalSchedule h).valBound :=
       fun _ => StorageTable.empty _ _ ((canonicalSchedule h).quotUniv_pos 1)
         (canonicalSchedule h).val_pos
-    Memory.FramedTriple w s (rootInitAllGenProg fe) (20 * fe.numRoots + 8)
+    Memory.FramedTriple w s (rootInitAllGenProg fe) (24 * fe.numRoots + 8)
       (Set.Ico fe.streamBase (fe.streamBase + packedWords totalBits 1 w)) fun () t =>
       Memory.WellFormed w t ∧
       t.frontier = s.frontier ∧
@@ -976,8 +979,8 @@ theorem rootInitAllGenProg_framedTriple {U V n R p_min q_min p_max q_max w total
   refine (((poolInitDir_framedTriple hv.pool hwf hv.frontier_le).mono le_rfl
     fun _ s1 ⟨hfr1, hwf1, hpool1, hpot1, hdis1⟩ => ?_).bind_same
     (c₂ := 16 * fe.numRoots)).mono
-    (Nat.add_right_comm (4 * fe.numRoots) 8 (16 * fe.numRoots) ▸
-      Nat.add_mul 4 16 fe.numRoots ▸ le_rfl) fun _ _ h => h
+    (show 4 * (2 * fe.numRoots) + 8 + 16 * fe.numRoots ≤ 24 * fe.numRoots + 8 by omega)
+    fun _ _ h => h
   refine (rootInitSliceLoop_framed (hv.of_frontier hfr1.ge) hwf1).2.mono le_rfl
     fun _ s2 ⟨hfr2, hwf2, hz2, hdis2⟩ => ?_
   have hcnt2 : rootCountsOf fe s2.mem = fun _ => 0 := funext fun u => by

@@ -38,8 +38,8 @@ and loop specifications here are original formalization infrastructure.
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_initBaseSubtablesGen`:
-  uniform `Realizes .exact` certificate for `initBaseSubtablesGenProg`.
+* `SubconstantRedundancy.realizesBounded_initBaseSubtablesGen`:
+  uniform frontier-bounded `RealizesBounded .exact` certificate for `initBaseSubtablesGenProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.initBaseSubtablesGenProg_ft`:
   `Memory.FramedTriple` specification establishing `MinimapTablesRep`, `ChooseTabRep`,
   `ElemTabRep`, and `schemeSlice` preservation within `env.writeRegion`.
@@ -152,10 +152,11 @@ private def RunRoundStepPre (w : ℕ) : (MinimapBaseSubEnv × ℕ) × ℕ → Me
   | ((env, subIdx), roundIdx), s =>
     ∃ X, env.mm.w = w ∧ env.Valid X s.frontier ∧ subIdx < env.chooseUn ∧ roundIdx < env.mm.uLeaf
 
-private theorem realizes_runRoundStep :
-    Realizes .exact runRoundStepProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_runRoundStep :
+    RealizesBounded .exact runRoundStepProg WordEncoding.encode WordEncoding.encode
       RunRoundStepPre (fun _ _ => 0) := by
-  realize [realizes_matchRoundLoop, realizes_commitRoundLoop] cases ⟨⟨env, subIdx⟩, roundIdx⟩
+  realize [realizesBounded_matchRoundLoop, realizesBounded_commitRoundLoop]
+    cases ⟨⟨env, subIdx⟩, roundIdx⟩
   all_goals
     obtain ⟨X, hew, hv, hsub, hrnd⟩ := h
     subst hew
@@ -188,12 +189,12 @@ private theorem memoryCost_runRoundStep_pos (x : (MinimapBaseSubEnv × ℕ) × �
   · obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero h0
     prog_cost [matchRoundLoopProg, hk, iterate]
 
-private theorem realizes_runRoundLoop :
-    Realizes .exact runRoundLoopProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_runRoundLoop :
+    RealizesBounded .exact runRoundLoopProg WordEncoding.encode WordEncoding.encode
       (fun w ((es, r₀), fuel) s =>
         iterationSafe runRoundStepProg RunRoundStepPre w es fuel r₀ s)
       (fun _ _ => 0) :=
-  Realizes.iterate₀ WordEncoding.encode WordEncoding.encode realizes_runRoundStep
+  RealizesBounded.iterate₀ WordEncoding.encode WordEncoding.encode realizesBounded_runRoundStep
     memoryCost_runRoundStep_pos
 
 private theorem frontier_runRoundStep {d a t} :
@@ -429,11 +430,11 @@ private theorem scanSetup_ft {X subIdx : ℕ} {env : MinimapBaseSubEnv} {s : Mem
   exact (hd3 _ _ (by wram_omega [hv.tables_act_disjoint, htab])).trans
     ((hd2 _ _ (by wram_omega [hv.tables_act_disjoint, htab])).trans (hs1 u.val u.isLt))
 
-private theorem realizes_initSubRowStep :
-    Realizes .exact initSubRowStepProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_initSubRowStep :
+    RealizesBounded .exact initSubRowStepProg WordEncoding.encode WordEncoding.encode
       InitSubRowStepPre (fun _ _ => 0) := by
-  realize [realizes_matchRoundLoop, realizes_clearSubAct, realizes_setActBins,
-    realizes_setActBalls, realizes_runRoundLoop] cases ⟨env, subIdx⟩
+  realize [realizesBounded_matchRoundLoop, realizesBounded_clearSubAct, realizesBounded_setActBins,
+    realizesBounded_setActBalls, realizesBounded_runRoundLoop] cases ⟨env, subIdx⟩
   all_goals
     obtain ⟨X, hew, hv, hwf, helem, hsub⟩ := h
     subst hew
@@ -471,12 +472,12 @@ private theorem memoryCost_initSubRowStep_pos (x : MinimapBaseSubEnv × ℕ) (s 
 private def initSubTabLoopProg : (MinimapBaseSubEnv × ℕ) × ℕ → Memory.Prog ℕ
   | ((env, st₀), fuel) => iterate initSubRowStepProg env fuel st₀
 
-private theorem realizes_initSubTabLoop :
-    Realizes .exact initSubTabLoopProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_initSubTabLoop :
+    RealizesBounded .exact initSubTabLoopProg WordEncoding.encode WordEncoding.encode
       (fun w ((env, st₀), fuel) s =>
         iterationSafe initSubRowStepProg InitSubRowStepPre w env fuel st₀ s)
       (fun _ _ => 0) :=
-  Realizes.iterate₀ WordEncoding.encode WordEncoding.encode realizes_initSubRowStep
+  RealizesBounded.iterate₀ WordEncoding.encode WordEncoding.encode realizesBounded_initSubRowStep
     memoryCost_initSubRowStep_pos
 
 private theorem initSubRowStepProg_ft {X subIdx : ℕ} {env : MinimapBaseSubEnv}
@@ -653,11 +654,13 @@ private theorem clientState_initSubRowStep_wf_elem {X subIdx : ℕ} {env : Minim
       clientState_runRoundStep_wf_elem hv hsub _ t ht⟩)
     _ ⟨hfr3, hwf3, helem3⟩).2
 
-/-- Uniform `Realizes .exact` certificate for `initBaseSubtablesGenProg`. -/
-theorem realizes_initBaseSubtablesGen :
-    Realizes .exact initBaseSubtablesGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform frontier-bounded `RealizesBounded .exact` certificate for
+`initBaseSubtablesGenProg`. -/
+theorem realizesBounded_initBaseSubtablesGen :
+    RealizesBounded .exact initBaseSubtablesGenProg WordEncoding.encode WordEncoding.encode
       InitBaseSubtablesPre (fun _ _ => 0) := by
-  realize [realizes_initPowK, realizes_initChoose, realizes_initElem, realizes_initSubTabLoop]
+  realize [realizesBounded_initPowK, realizesBounded_initChoose, realizesBounded_initElem,
+    realizesBounded_initSubTabLoop]
   all_goals
     obtain ⟨X, hew, hv, hwf⟩ := h
     subst hew
