@@ -32,11 +32,13 @@ register_result "kearns-graphical-games-local-markov-network" where
     exists_not_localNeighborhoodEquiv_isLocalMarkovNetwork_cycle4
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Kearns2007 (CUP 2007, Ch. 7, \
-    Section 7.4.2, Definition 7.11 and Lemma 7.12, pp. 172-174): faithful with well-documented \
-    boundary correction. The four theorems exhibit the C_4 zero-support counterexample to the \
-    literal unguarded textbook statement and establish exact positive-support, general \
-    epsilon-approximate, and unconditional tree representations. Pinned sources: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Kearns2007 \
+    (CUP 2007, Ch. 7, Section 7.4.2, Definition 7.11 and Lemma 7.12, pp. 172-174): faithful with \
+    well-documented boundary correction. The four theorems exhibit the C_4 zero-support \
+    counterexample to the literal unguarded textbook statement and establish exact \
+    positive-support, general epsilon-approximate, and unconditional tree representations. Pinned \
+    sources: \
     https://raw.githubusercontent.com/ImaginationZ/CGT-MD2013/master/Noam%20Nisan%2C%20Tim%20Roughgarden%2C%20Eva%20Tardos%2C%20Vijay%20V.%20Vazirani%20Algorithmic%20game%20theory%20%202007.pdf \
     (SHA-256 676e027e8455e608); https://jmvidal.cse.sc.edu/library/kearns07a.pdf (SHA-256 \
     8eb3e1cfdcd9927e)."
@@ -72,11 +74,12 @@ register_result "kearns-graphical-games-markov-ce" where
     exists_ce_not_expectedPayoffEquiv_isLocalMarkovNetwork_cycle4
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Kearns2007 (CUP 2007, Ch. 7, \
-    Section 7.4.2, Theorem 7.13, p. 174): faithful with well-documented boundary correction. The \
-    four theorems exhibit the C_4 zero-support counterexample to the literal unguarded statement \
-    and prove exact positive-support, general epsilon-CE, and unconditional tree representations. \
-    Pinned sources: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Kearns2007 \
+    (CUP 2007, Ch. 7, Section 7.4.2, Theorem 7.13, p. 174): faithful with well-documented boundary \
+    correction. The four theorems exhibit the C_4 zero-support counterexample to the literal \
+    unguarded statement and prove exact positive-support, general epsilon-CE, and unconditional \
+    tree representations. Pinned sources: \
     https://raw.githubusercontent.com/ImaginationZ/CGT-MD2013/master/Noam%20Nisan%2C%20Tim%20Roughgarden%2C%20Eva%20Tardos%2C%20Vijay%20V.%20Vazirani%20Algorithmic%20game%20theory%20%202007.pdf \
     (SHA-256 676e027e8455e608); https://jmvidal.cse.sc.edu/library/kearns07a.pdf (SHA-256 \
     8eb3e1cfdcd9927e)."
@@ -108,11 +111,12 @@ register_result "kearns-graphical-games-tree-ce-lp" where
     GraphicalGame.treeLocalCE_size_bounds
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Kearns2007 (CUP 2007, Ch. 7, \
-    Section 7.4.3, Theorem 7.14, pp. 174-175): all three theorems faithfully formalize the tree \
-    local-CE linear program constraints (i)-(iii), exact lifting to a global local-Markov-network \
-    correlated equilibrium, and polynomial variable/constraint size bounds (LP solver runtime \
-    explicitly out of scope). Pinned sources: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Kearns2007 \
+    (CUP 2007, Ch. 7, Section 7.4.3, Theorem 7.14, pp. 174-175): all three theorems faithfully \
+    formalize the tree local-CE linear program constraints (i)-(iii), exact lifting to a global \
+    local-Markov-network correlated equilibrium, and polynomial variable/constraint size bounds \
+    (LP solver runtime explicitly out of scope). Pinned sources: \
     https://raw.githubusercontent.com/ImaginationZ/CGT-MD2013/master/Noam%20Nisan%2C%20Tim%20Roughgarden%2C%20Eva%20Tardos%2C%20Vijay%20V.%20Vazirani%20Algorithmic%20game%20theory%20%202007.pdf \
     (SHA-256 676e027e8455e608); https://jmvidal.cse.sc.edu/library/kearns07a.pdf (SHA-256 \
     8eb3e1cfdcd9927e)."

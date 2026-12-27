@@ -20,24 +20,31 @@ register_result "bollobas-random-graph-non-neighborhood" where
   title := "Non-neighborhood size bound for large vertex subsets in binomial random graphs"
   topic := "probability"
   sources := [
-    { paper := Suri2007, theorem := "Theorem 29.18 (Bollobás 2001, Theorem 2.15)",
+    { paper := Suri2007, theorem := "Theorem 29.18 and Equation (29.8)",
       locator := "Section 29.4.1, p. 731, and Equation (29.8), p. 732" }
   ]
   theorems := [
     SimpleGraph.binomialRandom_real_exists_large_nonNeighborhood_le,
     SimpleGraph.tendsto_binomialRandom_real_forall_nonNeighborhood_le
   ]
-  review := .recorded
-  reviewNote := "Source unavailable: Suri2007 (Algorithmic Game Theory, CUP 2007, Chapter 29) \
-    could not be retrieved directly (tried Cambridge and HUJI PDF URLs, HTTP 404, and author \
-    homepage). Not yet verified against primary source."
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Suri (NRTV \
+    2007, Ch. 29, Section 29.4.1, Theorem 29.18 p. 731 and Equation (29.8) p. 732): verified both \
+    finite-n and asymptotic non-neighborhood theorems on Mathlib's SimpleGraph.binomialRandom \
+    (sharpening Eq. (29.8)'s constant 1/6 to 1/3; verified against identical \
+    EdgeConcentration.lean at 34eaebd8fb2b). Uninspected historical credit omitted from sources: \
+    Bollobas (2001, Theorem 2.15, cited in Suri2007 Section 29.5 p. 734). Pinned source: \
+    https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
+    83084d9996024ca9)."
   scope := "Finite binomial random graphs G(V, p) (`SimpleGraph.binomialRandom`). For any finite \
     vertex type V with n = |V| ≥ 1, p : unitInterval, δ > 0, and C with 3 log n ≤ δ p n, \
     3 log (e / δ) ≤ C, and C ≤ u p, proves that the probability that there exists U : Finset V \
     with u ≤ #U whose outside non-neighborhood {x ∉ U | Disjoint (G.neighborSet x) U} has size \
     at least δ n is at most exp (-(C δ n / 3)) (sharpening the constant 1/6 in Equation (29.8) \
     to 1/3). Also proves the asymptotic Theorem 29.18 statement for #U = ⌈C n / p n⌉₊ as \
-    C n * δ n * n → ∞."
+    C n * δ n * n → ∞ (attributed by [Suri2007] Section 29.5, p. 734 to Bollobas 2001, Theorem \
+    2.15)."
 
 register_result "suri-graph-ess-fitness-concentration" where
   title := "Uniform neighborhood fitness concentration over adversarial mutant sets in G(n, p)"
@@ -50,10 +57,11 @@ register_result "suri-graph-ess-fitness-concentration" where
     Cslib.GameTheory.BimatrixGame.tendsto_binomialRandom_real_forall_abnormalFitness_mul_le
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Suri (2007) Lemma 29.17, \
-    Section 29.4.1, p. 731 (NRTV 2007 PDF SHA-256 83084d999602): verified unconditional additive \
-    and multiplicative uniform neighborhood fitness concentration bounds in GraphESS.lean. Pinned \
-    source: https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Suri (2007) \
+    Lemma 29.17, Section 29.4.1, p. 731: verified unconditional additive and multiplicative \
+    uniform neighborhood fitness concentration bounds in GraphESS.lean. Pinned source: \
+    https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Proved unconditionally (without taking Lemma 29.17 as an assumption) from \
     SimpleGraph.binomialRandom_real_exists_many_badDegree_le simultaneously over all adversarial \
@@ -79,10 +87,11 @@ register_result "suri-graph-ess-random-graphs" where
     Cslib.GameTheory.BimatrixGame.exists_isGraphESS_complete_not_isESS
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Suri (2007) Definitions \
-    29.13-29.15, Theorem 29.16, and pp. 732-733 converse (NRTV 2007 PDF SHA-256 83084d999602): \
-    verified almost-sure binomialRandom_infinitePi_isGraphESS and exact loopless K_n \
-    characterization with proved counterexample !![0, 1; 0, 1]. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Suri (2007) \
+    Definitions 29.13-29.15, Theorem 29.16, and pp. 732-733 converse: verified almost-sure \
+    binomialRandom_infinitePi_isGraphESS and exact loopless K_n characterization with proved \
+    counterexample !![0, 1; 0, 1]. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Finite two-player bimatrix games F : BimatrixGame α α (arbitrary real payoffs) under \
@@ -109,11 +118,12 @@ register_result "suri-graph-ess-adversarial-survivor" where
     IsESS.eventually_forall_graphFitness_lt_complete
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Suri (2007) Exercise 29.7, p. \
-    736 and Vickery (1987) remark p. 734 (NRTV 2007 PDF SHA-256 83084d999602): verified \
-    survivorWitnessGame, linear and singleton adversarial survivor theorems, and K_n obstruction. \
-    Pinned source: https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf \
-    (SHA-256 83084d9996024ca9)."
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Suri (2007) \
+    Exercise 29.7, p. 736 and Vickery (1987) remark p. 734: verified survivorWitnessGame, linear \
+    and singleton adversarial survivor theorems, and K_n obstruction. Pinned source: \
+    https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
+    83084d9996024ca9)."
   scope := "Witnessed by the symmetric 2 × 2 positive-payoff game survivorWitnessGame = \
     !![3, 2; 3, 1] with classical ESS ![1, 0] and mutant ![0, 1]. For any p n = Ω(1 / n ^ c) \
     (c < 1) bounded away from 1 (∃ q < 1, ∀ᶠ n, p n ≤ q), proves almost surely (`∀ᵐ`) that for \

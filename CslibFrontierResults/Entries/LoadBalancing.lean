@@ -39,12 +39,12 @@ register_result "load-balancing-pure-nash-characterization" where
     LoadBalancingGame.IsIdentical.optMakespan_eq_scheduling
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Vocking (NRTV 2007, Ch. 20, \
-    Section 20.1.1, Proposition 20.2 and Eq. (20.1), p. 519) and Koutsoupias and Papadimitriou \
-    (STACS 1999, Section 2, p. 4 / proc. p. 407): pure Nash characterization and speed-weighted \
-    volume lower bound match both primary sources, and scheduling agreement is a clean internal \
-    bridge. Backfill verified locators for Vocking2007 and KoutsoupiasPapadimitriou1999 in \
-    Entries/LoadBalancing.lean. Pinned sources: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Vocking (NRTV \
+    2007, Ch. 20, Section 20.1.1, Proposition 20.2 and Eq. (20.1), p. 519) and Koutsoupias and \
+    Papadimitriou (STACS 1999, Section 2, p. 4 / proc. p. 407): pure Nash characterization and \
+    speed-weighted volume lower bound match both primary sources, and scheduling agreement is a \
+    clean internal bridge. Pinned sources: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9); https://cgi.di.uoa.gr/~elias/publications/paper-kp99.pdf (SHA-256 \
     bbefdbb3b2835994)."
@@ -79,10 +79,6 @@ register_result "load-balancing-max-weight-best-response-convergence" where
   title := "Linear-step convergence of max-weight best-response dynamics on identical machines"
   topic := "game theory"
   sources := [
-    { paper := EvenDarKesselmanMansour2003,
-      theorem := "Theorem 5.4 (extended journal PDF; ICALP 2003 LNCS 2719 pp. 502-513 not directly \
-        retrieved)",
-      locator := "Section 5, p. 11 of extended journal PDF (convergence.pdf)" },
     { paper := Vocking2007,
       theorem := "Theorem 20.6",
       locator := "Chapter 20, Section 20.2.2, p. 524" }
@@ -93,11 +89,14 @@ register_result "load-balancing-max-weight-best-response-convergence" where
     LoadBalancingGame.IsIdentical.exists_maxWeightBestResponse_isPureNash
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Vocking2007 (CUP 2007, Ch. 20, \
-    Section 20.2.2, Theorem 20.6, p. 524) and EvenDarKesselmanMansour2003 (extended journal PDF \
-    convergence.pdf, Section 5, Theorem 5.4, p. 11; paywalled ICALP 2003 LNCS proceedings \
-    uninspected): all three theorems faithfully formalize injectivity of moving jobs, the |ι|-step \
-    bound, and convergence to pure Nash equilibrium on identical machines. Pinned sources: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Vocking2007 \
+    (CUP 2007, Ch. 20, Section 20.2.2, Theorem 20.6, p. 524): all three theorems faithfully \
+    formalize injectivity of moving jobs, the |ι|-step bound, and convergence to pure Nash \
+    equilibrium on identical machines. EvenDarKesselmanMansour2003 (ICALP 2003 LNCS 2719, pp. \
+    502-513) is paywalled and not directly retrieved (extended journal PDF convergence.pdf, \
+    Section 5, Theorem 5.4, p. 11 was inspected). Uninspected historical credit omitted from \
+    sources: EvenDarKesselmanMansour2003. Pinned sources: \
     https://raw.githubusercontent.com/ImaginationZ/CGT-MD2013/master/Noam%20Nisan%2C%20Tim%20Roughgarden%2C%20Eva%20Tardos%2C%20Vijay%20V.%20Vazirani%20Algorithmic%20game%20theory%20%202007.pdf \
     (SHA-256 676e027e8455e608); https://www.cs.tau.ac.il/~fiat/cgt08/convergence.pdf (SHA-256 \
     0feed2fc27ce1b9c)."
@@ -130,12 +129,14 @@ register_result "load-balancing-lpt-pure-nash" where
     LoadBalancingGame.IsIdentical.makespan_lptSchedule_le
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Vocking2007 (CUP 2007, Ch. 20, \
-    Section 20.3.2, Theorem 20.10, pp. 528-529), \
-    FotakisKontogiannisKoutsoupiasMavronicolasSpirakis2002 (ICALP 2002 PDF, Section 3, Theorem 2, \
-    p. 7), and Graham1969 (SIAM J. Appl. Math. 17(2), Section 5, Theorem 2 eq. (7), p. 421): all \
-    five theorems faithfully formalize related-machine LPT pure Nash existence and Graham's 4/3 - \
-    1/(3m) makespan bound. Pinned sources: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Vocking2007 \
+    (CUP 2007, Ch. 20, Section 20.3.2, Theorem 20.10, pp. 528-529), \
+    FotakisKontogiannisKoutsoupiasMavronicolasSpirakis2002 (12-page ICALP 2002 LNCS author PDF \
+    hosted at paper-fkkms09.pdf with references through June 2002, matching LNCS 2380 pp. 123-134; \
+    Section 3, Theorem 2, p. 7), and Graham1969 (SIAM J. Appl. Math. 17(2), Section 5, Theorem 2 \
+    eq. (7), p. 421): all five theorems faithfully formalize related-machine LPT pure Nash \
+    existence and Graham's 4/3 - 1/(3m) makespan bound. Pinned sources: \
     https://raw.githubusercontent.com/ImaginationZ/CGT-MD2013/master/Noam%20Nisan%2C%20Tim%20Roughgarden%2C%20Eva%20Tardos%2C%20Vijay%20V.%20Vazirani%20Algorithmic%20game%20theory%20%202007.pdf \
     (SHA-256 676e027e8455e608); https://cgi.di.uoa.gr/~elias/papers/paper-fkkms09.pdf (SHA-256 \
     fe5a0db7c3218ec4); https://mathweb.ucsd.edu/~ronspubs/69_02_multiprocessing.pdf (SHA-256 \
@@ -166,11 +167,13 @@ register_result "load-balancing-identical-pure-poa" where
     LoadBalancingGame.IsIdentical.makespan_le_optMakespan_add_of_weight_le
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Vocking2007 (CUP 2007, Ch. 20, \
-    Section 20.2.1 Theorem 20.5 pp. 522-523 and Exercises 20.1, 20.2, 20.6(a) p. 542): all seven \
-    theorems match Vocking2007 verbatim. FinnHorowitz1979 (BIT 19(3), pp. 312-320) is paywalled \
-    and remains unverified directly (historical attribution confirmed via Vocking2007 Section 20.7 \
-    p. 539). Uninspected historical credit omitted from sources: FinnHorowitz1979. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Vocking2007 \
+    (CUP 2007, Ch. 20, Section 20.2.1 Theorem 20.5 pp. 522-523 and Exercises 20.1, 20.2, 20.6(a) \
+    p. 542): all seven theorems match Vocking2007 verbatim. FinnHorowitz1979 (BIT 19(3), pp. \
+    312-320) is paywalled and remains unverified directly (historical attribution confirmed via \
+    Vocking2007 Section 20.7 p. 539). Uninspected historical credit omitted from sources: \
+    FinnHorowitz1979. Pinned source: \
     https://raw.githubusercontent.com/ImaginationZ/CGT-MD2013/master/Noam%20Nisan%2C%20Tim%20Roughgarden%2C%20Eva%20Tardos%2C%20Vijay%20V.%20Vazirani%20Algorithmic%20game%20theory%20%202007.pdf \
     (SHA-256 676e027e8455e608)."
   scope := "For finite jobs on m = |M| ≥ 1 identical machines (G.IsIdentical), every pure Nash \
@@ -194,11 +197,11 @@ register_result "load-balancing-two-related-golden-ratio-poa" where
     LoadBalancingGame.makespan_goldenRatioTightNE
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Vocking (NRTV 2007, Ch. 20, \
-    Exercise 20.3(a)-(b), p. 542): all three theorems faithfully formalize the exact golden-ratio \
-    pure PoA on two uniformly related machines, generalizing part (b) to arbitrary finite job sets \
-    (explicitly stated in scope). Backfill verified locator Exercise 20.3, p. 542 in \
-    Entries/LoadBalancing.lean. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Vocking (NRTV \
+    2007, Ch. 20, Exercise 20.3(a)-(b), p. 542): all three theorems faithfully formalize the exact \
+    golden-ratio pure PoA on two uniformly related machines, generalizing part (b) to arbitrary \
+    finite job sets (explicitly stated in scope). Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "For any finite set of jobs on Fin 2 uniformly related machines, every pure Nash \
@@ -219,9 +222,10 @@ register_result "load-balancing-related-pure-poa-log-over-log-log" where
     LoadBalancingGame.makespan_le_log_div_log_log_mul_optMakespan
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Vocking (NRTV 2007, Chapter \
-    20, Section 20.3.1, Theorem 20.7 and Lemma 20.8, pp. 525-527): all 6 points match \
-    card_speedPrefix_ge, factorial_le_card_of_makespan_ge, and \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Vocking (NRTV \
+    2007, Chapter 20, Section 20.3.1, Theorem 20.7 and Lemma 20.8, pp. 525-527): all 6 points \
+    match card_speedPrefix_ge, factorial_le_card_of_makespan_ge, and \
     makespan_le_log_div_log_log_mul_optMakespan with explicit constant 4 log m / log log m + 3 for \
     m >= 3. CzumajVocking2002 (SODA 2002, pp. 413-420) is paywalled/unavailable. Uninspected \
     historical credit omitted from sources: CzumajVocking2002. Pinned source: \
@@ -268,11 +272,12 @@ register_result "load-balancing-mixed-nash-characterization-and-uniqueness" wher
     LoadBalancingGame.isTotallyMixedNash_twoUnitRelated_eq
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Vocking2007 (CUP 2007, Ch. 20, \
-    Section 20.1.1 Eq. (20.1) and Prop. 20.1 p. 519, Exercises 20.4(a)-(b) and 20.5 p. 542), \
-    KoutsoupiasPapadimitriou1999 (STACS 99 PDF, Section 2 Eqs. (2) and (8), pp. 4 and 6), and \
-    MavronicolasSpirakis2001 (STOC 2001 PDF, Section 4 Theorem 14, p. 514): all five theorems \
-    faithfully formalize expected deviation cost, mixed NE support characterization, FMNE \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Vocking2007 \
+    (CUP 2007, Ch. 20, Section 20.1.1 Eq. (20.1) and Prop. 20.1 p. 519, Exercises 20.4(a)-(b) and \
+    20.5 p. 542), KoutsoupiasPapadimitriou1999 (STACS 99 PDF, Section 2 Eqs. (2) and (8), pp. 4 \
+    and 6), and MavronicolasSpirakis2001 (STOC 2001 PDF, Section 4 Theorem 14, p. 514): all five \
+    theorems faithfully formalize expected deviation cost, mixed NE support characterization, FMNE \
     uniqueness (with explicit w_i > 0 and |ι| != 1 hypotheses), and the two-unit-job \
     related-machine FMNE characterization. Pinned sources: \
     https://raw.githubusercontent.com/ImaginationZ/CGT-MD2013/master/Noam%20Nisan%2C%20Tim%20Roughgarden%2C%20Eva%20Tardos%2C%20Vijay%20V.%20Vazirani%20Algorithmic%20game%20theory%20%202007.pdf \

@@ -28,10 +28,11 @@ register_result "kearns-graphical-games-grid-perturbation" where
     Cslib.GameTheory.GraphicalGame.l1_nearestGridStrategy_le_of_mem
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Kearns2007 (CUP 2007, Ch. 7, \
-    Section 7.3.1, Lemma 7.4, p. 167): both theorems faithfully formalize nearest L1 tau-grid \
-    rounding and the resulting (d * tau)-Nash equilibrium guarantee for binary-action graphical \
-    games with [0, 1] payoffs. Pinned sources: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Kearns2007 \
+    (CUP 2007, Ch. 7, Section 7.3.1, Lemma 7.4, p. 167): both theorems faithfully formalize \
+    nearest L1 tau-grid rounding and the resulting (d * tau)-Nash equilibrium guarantee for \
+    binary-action graphical games with [0, 1] payoffs. Pinned sources: \
     https://raw.githubusercontent.com/ImaginationZ/CGT-MD2013/master/Noam%20Nisan%2C%20Tim%20Roughgarden%2C%20Eva%20Tardos%2C%20Vijay%20V.%20Vazirani%20Algorithmic%20game%20theory%20%202007.pdf \
     (SHA-256 676e027e8455e608); https://jmvidal.cse.sc.edu/library/kearns07a.pdf (SHA-256 \
     8eb3e1cfdcd9927e)."
@@ -57,10 +58,11 @@ register_result "kearns-graphical-games-local-neighborhood-payoff-equiv" where
     Cslib.GameTheory.exists_graphicalGame_not_expectedPayoffEquiv
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Kearns2007 (CUP 2007, Ch. 7, \
-    Section 7.4.1, Lemma 7.9, p. 171): both directions faithfully formalize the characterization \
-    of expected payoff equivalence across all graphical games on G via closed-neighborhood \
-    marginals, including the {0, 1}-payoff separating game. Pinned sources: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Kearns2007 \
+    (CUP 2007, Ch. 7, Section 7.4.1, Lemma 7.9, p. 171): both directions faithfully formalize the \
+    characterization of expected payoff equivalence across all graphical games on G via \
+    closed-neighborhood marginals, including the {0, 1}-payoff separating game. Pinned sources: \
     https://raw.githubusercontent.com/ImaginationZ/CGT-MD2013/master/Noam%20Nisan%2C%20Tim%20Roughgarden%2C%20Eva%20Tardos%2C%20Vijay%20V.%20Vazirani%20Algorithmic%20game%20theory%20%202007.pdf \
     (SHA-256 676e027e8455e608); https://jmvidal.cse.sc.edu/library/kearns07a.pdf (SHA-256 \
     8eb3e1cfdcd9927e)."
@@ -83,10 +85,11 @@ register_result "kearns-graphical-games-local-neighborhood-ce" where
     Cslib.GameTheory.LocalNeighborhoodEquiv.isCorrelatedEquilibrium_iff
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Kearns2007 (CUP 2007, Ch. 7, \
-    Section 7.4.1, Lemma 7.10, p. 171): LocalNeighborhoodEquiv.isCorrelatedEquilibrium_iff \
-    faithfully formalizes preservation of correlated equilibria under local neighborhood \
-    equivalence. Pinned sources: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Kearns2007 \
+    (CUP 2007, Ch. 7, Section 7.4.1, Lemma 7.10, p. 171): \
+    LocalNeighborhoodEquiv.isCorrelatedEquilibrium_iff faithfully formalizes preservation of \
+    correlated equilibria under local neighborhood equivalence. Pinned sources: \
     https://raw.githubusercontent.com/ImaginationZ/CGT-MD2013/master/Noam%20Nisan%2C%20Tim%20Roughgarden%2C%20Eva%20Tardos%2C%20Vijay%20V.%20Vazirani%20Algorithmic%20game%20theory%20%202007.pdf \
     (SHA-256 676e027e8455e608); https://jmvidal.cse.sc.edu/library/kearns07a.pdf (SHA-256 \
     8eb3e1cfdcd9927e)."

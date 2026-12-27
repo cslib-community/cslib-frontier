@@ -32,16 +32,16 @@ register_result "fair-cost-sharing-smoothness-poa" where
     Cslib.GameTheory.CongestionGame.expected_socialCost_fairCostSharing_le_card_mul
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Roughgarden (July 14, 2015, \
-    robust.pdf, Def 2.1 p. 4, derivation (3)-(5) p. 5, Thm 3.2 p. 13) and Tardos-Wexler (NRTV \
-    2007, Ch. 19, Section 19.3.1-19.3.2 pp. 495-498, Exercise 19.9 p. 513): all three theorems \
-    match (k, 0)-smoothness, pure Nash PoA <= k, and CCE robust PoA <= k. Note that [Finite E] \
-    mentioned in scope is not actually required by these three theorems. Pinned sources: \
-    https://timroughgarden.org/papers/robust.pdf (SHA-256 a8bc13cd44373dbb); \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Roughgarden \
+    (July 14, 2015, robust.pdf, Def 2.1 p. 4, derivation (3)-(5) p. 5, Thm 3.2 p. 13) and \
+    Tardos-Wexler (NRTV 2007, Ch. 19, Section 19.3.1-19.3.2 pp. 495-498, Exercise 19.9 p. 513): \
+    all three theorems match (k, 0)-smoothness, pure Nash PoA <= k, and CCE robust PoA <= k. \
+    Pinned sources: https://timroughgarden.org/papers/robust.pdf (SHA-256 a8bc13cd44373dbb); \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Over k-player fair cost-sharing congestion games (fairCostSharing resources c over \
-    [Fintype ι], [DecidableEq ι], [DecidableEq E], [Finite E]) with nonnegative resource costs \
+    [Fintype ι], [DecidableEq ι], [DecidableEq E]) with nonnegative resource costs \
     (∀ e, 0 ≤ c e): proves (k, 0)-smoothness ([Roughgarden2015] Definition 2.1) and deduces \
     socialCost s ≤ k * socialCost s' for every pure Nash equilibrium s and every coarse correlated \
     equilibrium σ against arbitrary strategy profiles s' ([Roughgarden2015] Theorem 3.2)."
@@ -91,8 +91,7 @@ register_result "fair-connection-pos-harmonic" where
   sources := [
     { paper := AnshelevichDKTWR2008,
       theorem := "Theorem 2.1 (FOCS 2004 preliminary version)",
-      locator := "FOCS 2004 PDF Section 2, Theorem 2.1, p. 4 (SICOMP 2008 journal pagination \
-        paywalled/uninspected)" },
+      locator := "FOCS 2004 PDF Section 2, Theorem 2.1, p. 4" },
     { paper := TardosWexler2007, theorem := "Theorem 19.10", locator := "§19.3.1" }
   ]
   theorems := [
@@ -102,11 +101,12 @@ register_result "fair-connection-pos-harmonic" where
     Cslib.GameTheory.UndirectedFairConnectionGame.exists_isPureNash_socialCost_le_harmonic_mul
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Tardos-Wexler (NRTV 2007, \
-    Section 19.3.1, Theorem 19.10, p. 497) and Anshelevich et al. FOCS 2004 (Section 2, Theorem \
-    2.1, p. 4): all 6 points match all four registered harmonic price-of-stability theorems. \
-    Published SICOMP 2008 pagination is paywalled and was not directly inspected. Pinned sources: \
-    https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Tardos-Wexler \
+    (NRTV 2007, Section 19.3.1, Theorem 19.10, p. 497) and Anshelevich et al. FOCS 2004 (Section \
+    2, Theorem 2.1, p. 4): all 6 points match all four registered harmonic price-of-stability \
+    theorems. Published SICOMP 2008 pagination is paywalled and was not directly inspected. Pinned \
+    sources: https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9); https://www.cs.cornell.edu/home/kleinber/focs04-game.pdf (SHA-256 \
     e390d149958896c7)."
   scope := "Directed multigraph and undirected simple-graph fair connection games with finitely \
@@ -142,8 +142,7 @@ register_result "fair-connection-broadcast-pos-tight" where
   sources := [
     { paper := AnshelevichDKTWR2008,
       theorem := "Section 1, Figure 1 (FOCS 2004 preliminary version)",
-      locator := "FOCS 2004 PDF Section 1, Figure 1, p. 2 (SICOMP 2008 journal pagination \
-        paywalled/uninspected)" },
+      locator := "FOCS 2004 PDF Section 1, Figure 1, p. 2" },
     { paper := RoughgardenTardos2007, theorem := "Example 17.3", locator := "Figure 17.3" },
     { paper := TardosWexler2007,
       theorem := "Figure 19.3(b) (referencing Example 17.3)",
@@ -156,11 +155,12 @@ register_result "fair-connection-broadcast-pos-tight" where
     Cslib.GameTheory.isPureNash_broadcastShared_zero
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Roughgarden-Tardos (NRTV 2007, \
-    Example 17.3 and Figure 17.3, pp. 449-450), Tardos-Wexler (NRTV 2007, Section 19.3.1, Figure \
-    19.3(b), pp. 495-496), and Anshelevich et al. FOCS 2004 (Section 1, Figure 1, p. 2): all 6 \
-    points match the four registered broadcast-network theorems. Published SICOMP 2008 pagination \
-    is paywalled and was not directly inspected. Pinned sources: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    Roughgarden-Tardos (NRTV 2007, Example 17.3 and Figure 17.3, pp. 449-450), Tardos-Wexler (NRTV \
+    2007, Section 19.3.1, Figure 19.3(b), pp. 495-496), and Anshelevich et al. FOCS 2004 (Section \
+    1, Figure 1, p. 2): all 6 points match the four registered broadcast-network theorems. \
+    Published SICOMP 2008 pagination is paywalled and was not directly inspected. Pinned sources: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9); https://www.cs.cornell.edu/home/kleinber/focs04-game.pdf (SHA-256 \
     e390d149958896c7)."
@@ -183,10 +183,12 @@ register_result "undirected-broadcast-pos-one" where
     Cslib.GameTheory.socialCost_undirectedViaLastProfile_le
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Roughgarden-Tardos (NRTV 2007, \
-    Ch. 17, Exercise 17.2, p. 459, and Example 17.3 / Figure 17.3, pp. 449-450): both theorems \
-    match the undirected counterpart of Example 17.3 and prove that routing everyone through the \
-    1/k edge is an optimal pure Nash equilibrium, giving price of stability 1. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    Roughgarden-Tardos (NRTV 2007, Ch. 17, Exercise 17.2, p. 459, and Example 17.3 / Figure 17.3, \
+    pp. 449-450): both theorems match the undirected counterpart of Example 17.3 and prove that \
+    routing everyone through the 1/k edge is an optimal pure Nash equilibrium, giving price of \
+    stability 1. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Undirected simple-graph counterpart undirectedBroadcastNetwork k ε on Sym2 edges for \
@@ -210,10 +212,11 @@ register_result "fair-connection-parallel-poa-tight" where
     Cslib.GameTheory.exists_strictPureNash_parallelNetwork_mul_lt
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Roughgarden-Tardos (NRTV 2007, \
-    Ch. 17, Example 17.2 and Figure 17.2, Section 17.2.2, p. 449) and Tardos-Wexler (Ch. 19, \
-    Section 19.3.1 and Figure 19.3(a), pp. 495-496): all three theorems match both the exact eps = \
-    0 and strict eps > 0 two-link PoA = k witnesses. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    Roughgarden-Tardos (NRTV 2007, Ch. 17, Example 17.2 and Figure 17.2, Section 17.2.2, p. 449) \
+    and Tardos-Wexler (Ch. 19, Section 19.3.1 and Figure 19.3(a), pp. 495-496): all three theorems \
+    match both the exact eps = 0 and strict eps > 0 two-link PoA = k witnesses. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Two-node parallel-arc fair connection game parallelNetwork k ε with arcs of costs \
@@ -232,8 +235,9 @@ register_result "fair-connection-best-nash-not-min-potential" where
     Cslib.GameTheory.potentialGapNetwork_best_nash_not_min_potential
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Tardos & Wexler (2007) Section \
-    19.3.3, p. 498 and Exercise 19.14, p. 515 (NRTV 2007 PDF SHA-256 83084d999602): verified \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Tardos & \
+    Wexler (2007) Section 19.3.3, p. 498 and Exercise 19.14, p. 515: verified \
     potentialGapNetwork_best_nash_not_min_potential (shared trunk cost 2, Phi = 11/3 vs all-direct \
     cost 18/5, unique min Phi = 18/5). Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \

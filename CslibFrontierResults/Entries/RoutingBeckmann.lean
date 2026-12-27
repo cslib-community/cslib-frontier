@@ -30,9 +30,10 @@ register_result "wardrop-variational-inequality" where
     NonatomicCongestionGame.isWardrop_iff_variationalInequality
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Roughgarden (NRTV 2007, Ch. \
-    18, Proposition 18.20, Section 18.4.1, p. 474): exact bidirectional match to the edge-flow \
-    variational inequality characterization of Wardrop equilibria. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Roughgarden \
+    (NRTV 2007, Ch. 18, Proposition 18.20, Section 18.4.1, p. 474): exact bidirectional match to \
+    the edge-flow variational inequality characterization of Wardrop equilibria. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Finite-path, finite-resource multicommodity nonatomic congestion games with real path \
@@ -52,12 +53,14 @@ register_result "beckmann-potential-characterization" where
     NonatomicCongestionGame.isWardrop_iff_isMinOn_beckmannPotential
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Roughgarden, Algorithmic Game \
-    Theory (Cambridge, 2007), Ch. 18, Section 18.3.1, Eq. (18.3) and Proposition 18.11 (pp. \
-    469-470; model in Section 18.2.1, pp. 462-463). Matches Proposition 18.11 verbatim (slightly \
-    generalizing graph paths to finite resource sets and dropping unused latency nonnegativity). \
-    Pinned source: https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf \
-    (SHA-256 83084d9996024ca9)."
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Roughgarden, \
+    Algorithmic Game Theory (Cambridge, 2007), Ch. 18, Section 18.3.1, Eq. (18.3) and Proposition \
+    18.11 (pp. 469-470; model in Section 18.2.1, pp. 462-463). Matches Proposition 18.11 verbatim \
+    (slightly generalizing graph paths to finite resource sets and dropping unused latency \
+    nonnegativity). Pinned source: \
+    https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
+    83084d9996024ca9)."
   scope := "Finite-path, finite-resource multicommodity nonatomic congestion games with continuous \
     nondecreasing latencies on [0, ∞): a feasible flow is a Wardrop equilibrium iff it globally \
     minimizes Beckmann's integral potential ∑_e ∫_0^{f_e} c_e(x) dx over all feasible flows."
@@ -76,10 +79,11 @@ register_result "wardrop-existence-uniqueness" where
     NonatomicCongestionGame.isWardrop_cost_eq
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Roughgarden (NRTV 2007, Ch. \
-    18, Theorem 18.8, Section 18.3.1, p. 468, proof p. 470): all three theorems match Theorem \
-    18.8(a)-(b) and the p. 468 equal-cost consequence, with minimal separated continuity and \
-    monotonicity hypotheses. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Roughgarden \
+    (NRTV 2007, Ch. 18, Theorem 18.8, Section 18.3.1, p. 468, proof p. 470): all three theorems \
+    match Theorem 18.8(a)-(b) and the p. 468 equal-cost consequence, with minimal separated \
+    continuity and monotonicity hypotheses. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Finite-path, finite-resource multicommodity nonatomic congestion games. Under \
@@ -100,10 +104,11 @@ register_result "pigou-linear-price-of-stability" where
     NonatomicCongestionGame.pigouNetwork_id_priceOfStability
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Roughgarden-Tardos (NRTV 2007, \
-    Ch. 17, Example 17.1 and Figure 17.1, Section 17.2.1, pp. 447-448): both theorems match the \
-    unique Wardrop equilibrium ![1, 0] of cost 1, optimal flow ![1/2, 1/2] of cost 3/4, and price \
-    of stability 4/3. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    Roughgarden-Tardos (NRTV 2007, Ch. 17, Example 17.1 and Figure 17.1, Section 17.2.1, pp. \
+    447-448): both theorems match the unique Wardrop equilibrium ![1, 0] of cost 1, optimal flow \
+    ![1/2, 1/2] of cost 3/4, and price of stability 4/3. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Two-link unit-rate Pigou network with latencies x and 1: ![1/2, 1/2] minimizes total \
@@ -121,10 +126,11 @@ register_result "beckmann-potential-poa-bound" where
     NonatomicCongestionGame.IsWardrop.cost_le_mul_of_le_mul_integral
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Roughgarden, Algorithmic Game \
-    Theory (Cambridge, 2007), Ch. 18, Section 18.4.1, Theorem 18.16 (p. 472). Matches Theorem \
-    18.16 cleanly in multiplicative form G.cost f <= gamma * G.cost g (avoiding 0/0) for \
-    continuous nondecreasing latencies on [0, infinity) and gamma >= 0. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Roughgarden, \
+    Algorithmic Game Theory (Cambridge, 2007), Ch. 18, Section 18.4.1, Theorem 18.16 (p. 472). \
+    Matches Theorem 18.16 cleanly in multiplicative form G.cost f <= gamma * G.cost g (avoiding \
+    0/0) for continuous nondecreasing latencies on [0, infinity) and gamma >= 0. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Finite-path, finite-resource multicommodity nonatomic congestion games with continuous \
@@ -143,10 +149,11 @@ register_result "beckmann-potential-poa-polynomial" where
     NonatomicCongestionGame.IsWardrop.cost_le_succ_mul_of_mem_polynomialLatencies
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Roughgarden, Algorithmic Game \
-    Theory (Cambridge, 2007), Ch. 18, Section 18.4.1, Corollary 18.17 (p. 473). Matches Corollary \
-    18.17 verbatim in multiplicative form G.cost f <= (d + 1) * G.cost g for degree-d polynomials \
-    with nonnegative coefficients. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Roughgarden, \
+    Algorithmic Game Theory (Cambridge, 2007), Ch. 18, Section 18.4.1, Corollary 18.17 (p. 473). \
+    Matches Corollary 18.17 verbatim in multiplicative form G.cost f <= (d + 1) * G.cost g for \
+    degree-d polynomials with nonnegative coefficients. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Finite-path, finite-resource multicommodity nonatomic congestion games whose latencies \
@@ -165,10 +172,11 @@ register_result "marginal-cost-pricing" where
     NonatomicCongestionGame.isOptimal_iff_isWardrop_of_hasDerivWithinAt_mul
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Roughgarden (NRTV 2007, Ch. \
-    18, Corollary 18.10 and Proposition 18.9, Section 18.3.1, pp. 468-469): theorem matches \
-    Corollary 18.10 under slightly weaker differentiability hypotheses on x * c_e(x) within [0, \
-    infty), clearly documented in scope. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Roughgarden \
+    (NRTV 2007, Ch. 18, Corollary 18.10 and Proposition 18.9, Section 18.3.1, pp. 468-469): \
+    theorem matches Corollary 18.10 under slightly weaker differentiability hypotheses on x * \
+    c_e(x) within [0, infty), clearly documented in scope. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Finite-path, finite-resource multicommodity nonatomic congestion games. When each \
@@ -193,11 +201,12 @@ register_result "pigouvian-marginal-cost-taxes" where
     NonatomicCongestionGame.IsOptimal.cost_eq_of_isWardrop_withTaxes
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Roughgarden (NRTV 2007, Ch. \
-    18, Theorem 18.27 and following remark, Section 18.5.1, p. 478): both theorems match Theorem \
-    18.27 and the p. 478 remark dropping convexity and reducing the price of anarchy to 1. Pinned \
-    source: https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
-    83084d9996024ca9)."
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Roughgarden \
+    (NRTV 2007, Ch. 18, Theorem 18.27 and following remark, Section 18.5.1, p. 478): both theorems \
+    match Theorem 18.27 and the p. 478 remark dropping convexity and reducing the price of anarchy \
+    to 1. Pinned source: https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf \
+    (SHA-256 83084d9996024ca9)."
   scope := "Finite-path, finite-resource multicommodity nonatomic congestion games. For any \
     socially optimal flow f* where each c_e has derivative c'_e within [0, ∞) at f*_e (without \
     requiring convexity), constant per-unit Pigouvian edge taxes τ_e = f*_e * c'_e(f*_e) make f* \
@@ -217,10 +226,11 @@ register_result "pigou-bound-concave-latencies" where
     pigouBound_concaveLatencies
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Roughgarden (NRTV 2007, Ch. \
-    18, Exercise 18.6, p. 485, and Definition 18.18, p. 473): exact match giving pigouBound \
-    concaveLatencies = 4/3; dropping continuity at 0 only enlarges C while the continuous linear \
-    witness still attains 4/3. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Roughgarden \
+    (NRTV 2007, Ch. 18, Exercise 18.6, p. 485, and Definition 18.18, p. 473): exact match giving \
+    pigouBound concaveLatencies = 4/3; dropping continuity at 0 only enlarges C while the \
+    continuous linear witness still attains 4/3. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Exact Pigou bound pigouBound concaveLatencies = ENNReal.ofReal (4 / 3) for the class \
@@ -238,10 +248,11 @@ register_result "pigou-bound-polynomial-asymptotics" where
     tendsto_toReal_pigouBound_polynomialLatencies_mul_log_div
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Roughgarden (NRTV 2007, Ch. \
-    18, Exercise 18.1, p. 484, with Example 18.3, p. 464, and p. 475): exact match proving the \
-    sharp (1 + o(1)) * d / ln d limit for the degree-d polynomial Pigou bound. Pinned source: \
-    https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Roughgarden \
+    (NRTV 2007, Ch. 18, Exercise 18.1, p. 484, with Example 18.3, p. 464, and p. 475): exact match \
+    proving the sharp (1 + o(1)) * d / ln d limit for the degree-d polynomial Pigou bound. Pinned \
+    source: https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Exact asymptotic limit (pigouBound (polynomialLatencies d)).toReal * (Real.log d / d) \
     → 1 as d → ∞."
@@ -258,10 +269,11 @@ register_result "selfish-routing-capacity-augmentation" where
     NonatomicCongestionGame.IsWardrop.cost_le_of_scaleRate_two
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Roughgarden (NRTV 2007, Ch. \
-    18, Theorem 18.29, Section 18.5.2, p. 479): exact match proving C(f) <= C(f*) for any Wardrop \
-    equilibrium f at rate r and feasible flow f* at rate 2r under nonnegative nondecreasing \
-    latencies. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Roughgarden \
+    (NRTV 2007, Ch. 18, Theorem 18.29, Section 18.5.2, p. 479): exact match proving C(f) <= C(f*) \
+    for any Wardrop equilibrium f at rate r and feasible flow f* at rate 2r under nonnegative \
+    nondecreasing latencies. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Finite-path, finite-resource multicommodity nonatomic congestion games with arbitrary \
@@ -280,11 +292,12 @@ register_result "selfish-routing-link-speedup" where
     NonatomicCongestionGame.IsWardrop.speedup_two_cost_le
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Roughgarden (NRTV 2007, Ch. \
-    18, Corollary 18.30, Section 18.5.2, p. 480, and Exercise 18.8(a), p. 485): exact match for \
-    the factor-2 link speedup latency c_e(x / 2) / 2 and total-cost comparison. Pinned source: \
-    https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
-    83084d9996024ca9)."
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Roughgarden \
+    (NRTV 2007, Ch. 18, Corollary 18.30, Section 18.5.2, p. 480, and Exercise 18.8(a), p. 485): \
+    exact match for the factor-2 link speedup latency c_e(x / 2) / 2 and total-cost comparison. \
+    Pinned source: https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf \
+    (SHA-256 83084d9996024ca9)."
   scope := "Finite-path, finite-resource multicommodity nonatomic congestion games with arbitrary \
     nonnegative nondecreasing latencies on [0, ∞): any Wardrop equilibrium of G.speedup 2 (with \
     latencies c_e(x / 2) / 2) costs at most any feasible flow of G."
@@ -304,10 +317,11 @@ register_result "selfish-routing-capacity-augmentation-refinements" where
     CongestionGame.exists_atomic_pureNash_socialCost_gt_doubled
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Roughgarden (NRTV 2007, Ch. \
-    18, Exercise 18.8(b)-(e), p. 485, and Example 18.28, p. 479): all four theorems match parts \
-    (b)-(e), with part (b) explicitly stated in scope as an abstract 4-player vs 8-player k^4 \
-    unweighted atomic congestion game. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Roughgarden \
+    (NRTV 2007, Ch. 18, Exercise 18.8(b)-(e), p. 485, and Example 18.28, p. 479): all four \
+    theorems match parts (b)-(e), with part (b) explicitly stated in scope as an abstract 4-player \
+    vs 8-player k^4 unweighted atomic congestion game. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Refinements of Theorem 18.29: (c) general (1 / δ) bound for rate (1 + δ) r with \
@@ -332,10 +346,11 @@ register_result "braess-wheatstone-paradox" where
     NonatomicCongestionGame.braess_paradox
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Roughgarden (NRTV 2007, Ch. \
-    18, Example 18.4 and Figure 18.2, Section 18.2.1, pp. 464-465): all four theorems match the \
-    initial and augmented Wheatstone networks, unique Wardrop equilibria, social optimum, and 4/3 \
-    cost-increase ratio. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Roughgarden \
+    (NRTV 2007, Ch. 18, Example 18.4 and Figure 18.2, Section 18.2.1, pp. 464-465): all four \
+    theorems match the initial and augmented Wheatstone networks, unique Wardrop equilibria, \
+    social optimum, and 4/3 cost-increase ratio. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "On the four-node Wheatstone network with unit traffic rate, braessInitial has unique \
@@ -356,12 +371,14 @@ register_result "braess-paradox-bound" where
     NonatomicCongestionGame.HasAffineLatencies.cost_le_four_thirds_restrictPaths
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Roughgarden, Algorithmic Game \
-    Theory (Cambridge, 2007), Ch. 18, Section 18.4.1, Remark 18.22 (p. 475; using Theorem 18.21 \
-    and Definition 18.18 on pp. 473-474). Both theorems match Remark 18.22 cleanly for \
-    path-restricted subnetworks (giving both the general Pigou bound and the 4/3 affine bound). \
-    Pinned source: https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf \
-    (SHA-256 83084d9996024ca9)."
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Roughgarden, \
+    Algorithmic Game Theory (Cambridge, 2007), Ch. 18, Section 18.4.1, Remark 18.22 (p. 475; using \
+    Theorem 18.21 and Definition 18.18 on pp. 473-474). Both theorems match Remark 18.22 cleanly \
+    for path-restricted subnetworks (giving both the general Pigou bound and the 4/3 affine \
+    bound). Pinned source: \
+    https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
+    83084d9996024ca9)."
   scope := "Zero-extension Function.extend ι f₁ 0 embeds any path-restricted subnetwork \
     G.restrictPaths ι (ι : P₁ ↪ P₂) into G with identical edge flows and cost, so adding paths \
     or edges increases Wardrop equilibrium cost by at most (pigouBound C).toReal (4/3 for \
@@ -380,8 +397,9 @@ register_result "wardrop-no-regret-convergence" where
     NonatomicCongestionGame.HasAffineLatencies.isApproxWardrop_timeAverageFlow_unit
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Blum-Mansour (NRTV 2007, \
-    Chapter 4, Section 4.7, Theorem 4.18, pp. 96-97): all 6 points match \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Blum-Mansour \
+    (NRTV 2007, Chapter 4, Section 4.7, Theorem 4.18, pp. 96-97): all 6 points match \
     isApproxWardrop_timeAverageFlow and isApproxWardrop_timeAverageFlow_unit. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."

@@ -23,9 +23,10 @@ register_result "suri-ess-nash-characterization" where
     Cslib.GameTheory.BimatrixGame.isESS_iff_isNash_and_forall_lt
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Suri (2007) Definition 29.1 \
-    and Theorem 29.2, Section 29.1.1, p. 719 (NRTV 2007 PDF SHA-256 83084d999602): verified IsESS \
-    and isESS_iff_isNash_and_forall_lt. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Suri (2007) \
+    Definition 29.1 and Theorem 29.2, Section 29.1.1, p. 719: verified IsESS and \
+    isESS_iff_isNash_and_forall_lt. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Finite two-player symmetric bimatrix games G : BimatrixGame α α with G.B = G.Aᵀ \

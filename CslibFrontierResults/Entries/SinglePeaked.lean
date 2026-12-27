@@ -29,10 +29,11 @@ register_result "single-peaked-onto-unanimous-pareto" where
     PeakedRule.IsStrategyProof.surjective_iff_isUnanimous
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Schummer and Vohra (NRTV 2007, \
-    Ch. 10, Lemma 10.1, Section 10.2, pp. 245-246): exact match across onto, unanimity, and \
-    Pareto-optimality on ordinal single-peaked weak orders over [a, b]. Pinned source: \
-    https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Schummer and \
+    Vohra (NRTV 2007, Ch. 10, Lemma 10.1, Section 10.2, pp. 245-246): exact match across onto, \
+    unanimity, and Pareto-optimality on ordinal single-peaked weak orders over [a, b]. Pinned \
+    source: https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Finite electorate ι (nonempty for the Pareto-optimality equivalences) with ordinal \
     single-peaked weak orders over any closed real interval Set.Icc a b (generalizing [0, 1]). \
@@ -54,11 +55,12 @@ register_result "single-peaked-option-set-and-peaks-only" where
     Rule.IsStrategyProof.isPeaksOnly_of_surjective
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Schummer and Vohra (NRTV 2007, \
-    Ch. 10, Section 10.2.1 p. 247, footnote 6 p. 249, Section 10.6 p. 263, Exercise 10.3 pp. \
-    264-265; Ching 1997 is paywalled and uninspected directly): all three theorems match, \
-    including the direct proof of optionSet_eq_Icc in Basic.lean without invoking Theorem 10.4. \
-    Uninspected historical credit omitted from sources: Ching1997. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Schummer and \
+    Vohra (NRTV 2007, Ch. 10, Section 10.2.1 p. 247, footnote 6 p. 249, Section 10.6 p. 263, \
+    Exercise 10.3 pp. 264-265; Ching 1997 is paywalled and uninspected directly): all three \
+    theorems match, including the direct proof of optionSet_eq_Icc in Basic.lean without invoking \
+    Theorem 10.4. Uninspected historical credit omitted from sources: Ching1997. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Finite electorate ι on Set.Icc a b (a ≤ b). Closedness of single-agent option sets \
@@ -81,12 +83,14 @@ register_result "moulin-ching-gmvs-characterization" where
     isGroupStrategyProof_of_isStrategyProof_of_surjective
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Schummer and Vohra (NRTV 2007, \
-    Ch. 10, Definition 10.3 pp. 250-251 and Theorem 10.4 p. 251; Moulin 1980 and Ching 1997 are \
-    paywalled and uninspected directly): exact match to Theorem 10.4 on full ordinal single-peaked \
-    preferences over [a, b], including the explicit pointwise duality bridge eval_eq_maxMinEval to \
-    Definition 10.3; strong group strategy-proofness is transparently disclosed as an addition. \
-    Uninspected historical credit omitted from sources: Moulin1980, Ching1997. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Schummer and \
+    Vohra (NRTV 2007, Ch. 10, Definition 10.3 pp. 250-251 and Theorem 10.4 p. 251; Moulin 1980 and \
+    Ching 1997 are paywalled and uninspected directly): exact match to Theorem 10.4 on full \
+    ordinal single-peaked preferences over [a, b], including the explicit pointwise duality bridge \
+    eval_eq_maxMinEval to Definition 10.3; strong group strategy-proofness is transparently \
+    disclosed as an addition. Uninspected historical credit omitted from sources: Moulin1980, \
+    Ching1997. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Finite nonempty electorate ι on Set.Icc a b (a ≤ b) with full ordinal single-peaked \
@@ -108,11 +112,13 @@ register_result "moulin-ching-phantom-median-ordinal" where
     isStrategyProof_surjective_anonymous_iff_phantomMedian
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Schummer and Vohra (NRTV 2007, \
-    Ch. 10, Theorem 10.2 and Eq. (10.1), Section 10.2.1, pp. 247-250; Moulin 1980 and Ching 1997 \
-    are paywalled and uninspected directly): exact match on full ordinal single-peaked preferences \
-    over [a, b]. Uninspected historical credit omitted from sources: Moulin1980, Ching1997. Pinned \
-    source: https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Schummer and \
+    Vohra (NRTV 2007, Ch. 10, Theorem 10.2 and Eq. (10.1), Section 10.2.1, pp. 247-250; Moulin \
+    1980 and Ching 1997 are paywalled and uninspected directly): exact match on full ordinal \
+    single-peaked preferences over [a, b]. Uninspected historical credit omitted from sources: \
+    Moulin1980, Ching1997. Pinned source: \
+    https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Finite nonempty electorate ι on Set.Icc a b (a ≤ b) with full ordinal single-peaked \
     weak orders. Matches Schummer–Vohra (2007) Theorem 10.2, Eq. (10.1) verbatim, characterizing \
@@ -132,11 +138,12 @@ register_result "single-peaked-public-good-ir-uniqueness" where
     isStrategyProof_surjective_isIR_right_iff
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Schummer and Vohra (NRTV 2007, \
-    Ch. 10, Section 10.2.2, p. 252, unnumbered uniqueness result): exact match for the \
-    single-peaked interval translation characterizing the minimum-peak rule under individual \
-    rationality at the left endpoint, with the direct interval formulation and right-endpoint dual \
-    addition transparently disclosed in scope. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Schummer and \
+    Vohra (NRTV 2007, Ch. 10, Section 10.2.2, p. 252, unnumbered uniqueness result): exact match \
+    for the single-peaked interval translation characterizing the minimum-peak rule under \
+    individual rationality at the left endpoint, with the direct interval formulation and \
+    right-endpoint dual addition transparently disclosed in scope. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Finite nonempty electorate ι on Set.Icc a b (a ≤ b). Establishes that the minimum-peak \
@@ -159,12 +166,14 @@ register_result "facility-location-phantom-median" where
     isStrategyProof_surjective_anonymous_iff_phantomMedian
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Schummer and Vohra (NRTV 2007, \
-    Ch. 10, Theorem 10.2 pp. 247-250 and Exercise 10.2 p. 264; Moulin 1980 is paywalled and \
-    uninspected directly): both theorems match Exercise 10.2's explicit phantom-to-GMVS conversion \
-    and Theorem 10.2 specialized to symmetric Euclidean preferences on [a, b], as explicitly \
-    disclosed in scope. Uninspected historical credit omitted from sources: Moulin1980. Pinned \
-    source: https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Schummer and \
+    Vohra (NRTV 2007, Ch. 10, Theorem 10.2 pp. 247-250 and Exercise 10.2 p. 264; Moulin 1980 is \
+    paywalled and uninspected directly): both theorems match Exercise 10.2's explicit \
+    phantom-to-GMVS conversion and Theorem 10.2 specialized to symmetric Euclidean preferences on \
+    [a, b], as explicitly disclosed in scope. Uninspected historical credit omitted from sources: \
+    Moulin1980. Pinned source: \
+    https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Finite nonempty agent index type ι on Set.Icc a b (a ≤ b) with symmetric (Euclidean) \
     single-peaked preferences. Converts monotone (n - 1)-phantom vectors explicitly into \

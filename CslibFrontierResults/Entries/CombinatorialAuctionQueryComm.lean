@@ -28,11 +28,12 @@ register_result "blumrosen-nisan-value-query-from-demand-queries" where
     Cslib.GameTheory.CombinatorialAuction.countQueries_valueQueryProg_le
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Blumrosen-Nisan (NRTV 2007, \
-    Chapter 11, Section 11.5.1, Lemma 11.22, p. 284): all 6 points match eval_valueQueryProg, \
-    countQueries_valueQueryProg, and countQueries_valueQueryProg_le. Pinned source: \
-    https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
-    83084d9996024ca9)."
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    Blumrosen-Nisan (NRTV 2007, Chapter 11, Section 11.5.1, Lemma 11.22, p. 284): all 6 points \
+    match eval_valueQueryProg, countQueries_valueQueryProg, and countQueries_valueQueryProg_le. \
+    Pinned source: https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf \
+    (SHA-256 83084d9996024ca9)."
   scope := "Normalized (v ∅ = 0) monotone valuations v : Finset M → ℝ whose bundle values are \
     t-bit nonnegative integers in {0, 1, ..., 2 ^ t - 1} (fixed-point valuations with t bits of \
     precision and known quantum δ > 0 reduce by scaling prices by δ). The FreeM (DemandQuery M) \
@@ -58,10 +59,11 @@ register_result "blumrosen-nisan-demand-query-value-lower-bound" where
     Cslib.GameTheory.CombinatorialAuction.choose_half_sub_one_le_countQueries_optimalAlloc
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Blumrosen-Nisan (NRTV 2007, \
-    Chapter 11, Section 11.5.1 Lemma 11.23 p. 284 and Exercise 11.3 p. 298): all 6 points match \
-    all four registered query-complexity theorems (PFunctor.FreeM query counts admissible for \
-    query bounds). Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    Blumrosen-Nisan (NRTV 2007, Chapter 11, Section 11.5.1 Lemma 11.23 p. 284 and Exercise 11.3 p. \
+    298): all 6 points match all four registered query-complexity theorems (PFunctor.FreeM query \
+    counts admissible for query bounds). Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Finite item type [Fintype M] [DecidableEq M] with 2 ≤ Fintype.card M and deterministic \
@@ -89,9 +91,11 @@ register_result "blumrosen-nisan-dual-valuation-fooling-lemma" where
     Cslib.GameTheory.CombinatorialAuction.leaf_dual_ne_of_ne
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Blumrosen-Nisan (NRTV 2007, \
-    Chapter 11, Section 11.6.2, Lemma 11.26, pp. 288-289): all 6 points match leaf_dual_ne_of_ne \
-    with sharp normalization v(empty) = 0 and v(M) = 1 documented in scope. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    Blumrosen-Nisan (NRTV 2007, Chapter 11, Section 11.6.2, Lemma 11.26, pp. 288-289): all 6 \
+    points match leaf_dual_ne_of_ne with sharp normalization v(empty) = 0 and v(M) = 1 documented \
+    in scope. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Deterministic two-party communication protocols (Cslib.Communication.Protocol) \
@@ -115,11 +119,12 @@ register_result "blumrosen-nisan-combinatorial-auction-communication-lower-bound
     Cslib.GameTheory.CombinatorialAuction.choose_half_le_ecomplexity
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Blumrosen-Nisan (NRTV 2007, \
-    Chapter 11, Sections 11.6.1-11.6.2, Theorem 11.25, pp. 288-289): all 6 points match \
-    choose_half_le_depth and choose_half_le_ecomplexity with sharp [Nonempty M]. Pinned source: \
-    https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
-    83084d9996024ca9)."
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    Blumrosen-Nisan (NRTV 2007, Chapter 11, Sections 11.6.1-11.6.2, Theorem 11.25, pp. 288-289): \
+    all 6 points match choose_half_le_depth and choose_half_le_ecomplexity with sharp [Nonempty \
+    M]. Pinned source: https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf \
+    (SHA-256 83084d9996024ca9)."
   scope := "Deterministic two-party communication protocols (Cslib.Communication.Protocol) over \
     any nonempty finite item type [Fintype M] [Nonempty M] solving OptimalTwoBidderAlloc on all \
     pairs of normalized monotone 0/1 valuations MonotoneZeroOneVal M. Every solving protocol has \

@@ -31,12 +31,14 @@ register_result "tardos-wexler-local-connection-social-optima" where
     Cslib.GameTheory.LocalConnection.NoDoubleEdges.isSocialOptimum_of_formedGraph_eq_top
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Tardos and Wexler (NRTV 2007, \
-    Ch. 19, Section 19.2.1-19.2.2, Lemma 19.1, p. 490): all four optimality theorems match the \
-    model, ordered-pair distance convention, and alpha thresholds exactly. Secondary citation \
-    FabrikantLuthraManevaPapadimitriouShenker2003 remains unverified (paywalled). Uninspected \
-    historical credit omitted from sources: FabrikantLuthraManevaPapadimitriouShenker2003. Pinned \
-    source: https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Tardos and \
+    Wexler (NRTV 2007, Ch. 19, Section 19.2.1-19.2.2, Lemma 19.1, p. 490): all four optimality \
+    theorems match the model, ordered-pair distance convention, and alpha thresholds exactly. \
+    Secondary citation FabrikantLuthraManevaPapadimitriouShenker2003 remains unverified \
+    (paywalled). Uninspected historical credit omitted from sources: \
+    FabrikantLuthraManevaPapadimitriouShenker2003. Pinned source: \
+    https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Undirected local connection game on a finite vertex type V ([Fintype V], plus \
     [DecidableEq V] for profile-level statements) with edge-creation price alpha : R and extended \
@@ -65,12 +67,13 @@ register_result "tardos-wexler-local-connection-star-clique-nash" where
     Cslib.GameTheory.LocalConnection.isStableNetwork_top_iff
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Tardos and Wexler (NRTV 2007, \
-    Ch. 19, Section 19.2.2, Lemma 19.2, p. 491): all five star and complete-graph pure Nash \
-    equilibrium and stability theorems match Lemma 19.2 and its proof, with the |V| >= 3 boundary \
-    condition for complete-graph instability cleanly handled. Secondary citation Fabrikant et al. \
-    (2003) remains unverified (paywalled). Uninspected historical credit omitted from sources: \
-    FabrikantLuthraManevaPapadimitriouShenker2003. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Tardos and \
+    Wexler (NRTV 2007, Ch. 19, Section 19.2.2, Lemma 19.2, p. 491): all five star and \
+    complete-graph pure Nash equilibrium and stability theorems match Lemma 19.2 and its proof, \
+    with the |V| >= 3 boundary condition for complete-graph instability cleanly handled. Secondary \
+    citation Fabrikant et al. (2003) remains unverified (paywalled). Uninspected historical credit \
+    omitted from sources: FabrikantLuthraManevaPapadimitriouShenker2003. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Pure Nash equilibria (IsPureNash alpha s) and stable networks \
@@ -102,10 +105,11 @@ register_result "tardos-wexler-local-connection-price-of-stability" where
     Cslib.GameTheory.LocalConnection.networkCost_one_starGraph_div_top
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Tardos & Wexler (2007) Theorem \
-    19.3, Section 19.2.2, p. 491 (NRTV 2007 PDF SHA-256 83084d999602): verified PoS = 1 outside \
-    (1, 2), PoS <= 4/3 on [1, 2], and exact (4n^2 - 6n + 2)/(3n^2 - 3n) ratio at alpha = 1. Pinned \
-    source: https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Tardos & \
+    Wexler (2007) Theorem 19.3, Section 19.2.2, p. 491: verified PoS = 1 outside (1, 2), PoS <= \
+    4/3 on [1, 2], and exact (4n^2 - 6n + 2)/(3n^2 - 3n) ratio at alpha = 1. Pinned source: \
+    https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Finite local connection games on V ([Fintype V] [DecidableEq V]) with 0 <= alpha. \
     exists_isPureNash_isSocialOptimum_of_le_one (0 <= alpha <= 1) and \

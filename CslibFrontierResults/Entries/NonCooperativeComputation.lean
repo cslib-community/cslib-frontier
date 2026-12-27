@@ -86,8 +86,9 @@ register_result "ce-minmax-payoff-lower-bound" where
     Cslib.GameTheory.PayoffGame.correlatedMinMax_le_condPayoff
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Dodis-Rabin (NRTV 2007, \
-    Chapter 8, Section 8.4.2, Claim 8.4, p. 195): all 6 points match \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Dodis-Rabin \
+    (NRTV 2007, Chapter 8, Section 8.4.2, Claim 8.4, p. 195): all 6 points match \
     isMinimaxValue_correlatedMinMax, exists_correlatedMinMax_punisher, and \
     correlatedMinMax_le_condPayoff; the MPC punishment preamble is explicitly scoped out. Pinned \
     source: https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
@@ -119,11 +120,12 @@ register_result "ncc-functions-characterization" where
     Cslib.GameTheory.RationalCrypto.isNCC_majority
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Dodis-Rabin (NRTV 2007, \
-    Chapter 8, Section 8.5.1, Definition 8.5, Theorem 8.6, and Footnote 8, pp. 197-199): all 6 \
-    points match all six registered theorems, with non-constancy weakening of EveryInputMatters, \
-    linearity equivalence for randomized deviations, and OR/AND as domination corollaries \
-    accurately documented in scope. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Dodis-Rabin \
+    (NRTV 2007, Chapter 8, Section 8.5.1, Definition 8.5, Theorem 8.6, and Footnote 8, pp. \
+    197-199): all 6 points match all six registered theorems, with non-constancy weakening of \
+    EveryInputMatters, linearity equivalence for randomized deviations, and OR/AND as domination \
+    corollaries accurately documented in scope. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Single-output deterministic functions f : (∀ i, T i) → O over finite player sets ι \

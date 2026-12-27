@@ -29,9 +29,10 @@ register_result "multicast-sh-group-strategyproof" where
     Cslib.GameTheory.MulticastInstance.shMechanism_isGroupStrategyproof
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Feigenbaum, Schapira, and \
-    Shenker (NRTV 2007, Ch. 14, Exercise 14.4, printed p. 384 / PDF p. 405) and Feigenbaum, \
-    Papadimitriou, and Shenker (JCSS 63(1), 2001, Sections 2.1-2.2, pp. 24-26): \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Feigenbaum, \
+    Schapira, and Shenker (NRTV 2007, Ch. 14, Exercise 14.4, printed p. 384 / PDF p. 405) and \
+    Feigenbaum, Papadimitriou, and Shenker (JCSS 63(1), 2001, Sections 2.1-2.2, pp. 24-26): \
     shMechanism_isGroupStrategyproof faithfully proves the SH half of Exercise 14.4 for arbitrary \
     finite rooted multicast trees with nonnegative edge costs. Pinned sources: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
@@ -70,11 +71,12 @@ register_result "multicast-mc-gsp-counterexample" where
     Cslib.GameTheory.not_mcMechanism_isGroupStrategyproof_singleLink
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Feigenbaum, Schapira, and \
-    Shenker (NRTV 2007, Ch. 14, Exercise 14.4, printed p. 384 / PDF p. 405) and Feigenbaum, \
-    Papadimitriou, and Shenker (JCSS 63(1), 2001, Sections 2.1-2.2, pp. 24-26): the single-link \
-    nonnegative-domain coalition deviation and GSP negation corollary faithfully answer the MC \
-    half of Exercise 14.4. Pinned sources: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Feigenbaum, \
+    Schapira, and Shenker (NRTV 2007, Ch. 14, Exercise 14.4, printed p. 384 / PDF p. 405) and \
+    Feigenbaum, Papadimitriou, and Shenker (JCSS 63(1), 2001, Sections 2.1-2.2, pp. 24-26): the \
+    single-link nonnegative-domain coalition deviation and GSP negation corollary faithfully \
+    answer the MC half of Exercise 14.4. Pinned sources: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9); http://jmvidal.cse.sc.edu/library/feigenbaum01a.pdf (SHA-256 \
     2c36af6e042d79ed)."

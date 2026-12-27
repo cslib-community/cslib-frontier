@@ -43,8 +43,9 @@ register_result "johari-tsitsiklis-market-clearing-characterization" where
     IsRegularMarketClearing.efficiencyRatio_eq_three_fourths_iff
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Johari2007 (CUP 2007, Ch. 21, \
-    Section 21.3 Theorem 21.10 p. 554, defs pp. 552-553, proof pp. 555-558) and \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Johari2007 \
+    (CUP 2007, Ch. 21, Section 21.3 Theorem 21.10 p. 554, defs pp. 552-553, proof pp. 555-558) and \
     JohariTsitsiklis2009 (Operations Research 57(4), 2009, Section 3 Definitions 1-4 pp. 827-828 \
     and Section 4 Theorem 1 and Remark 6 p. 829): all seven theorems faithfully formalize the \
     smooth market-clearing characterization and 3/4 proportional-sharing optimality, and \

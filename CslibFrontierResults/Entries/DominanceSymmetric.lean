@@ -29,11 +29,12 @@ register_result "nash-symmetric-existence" where
     Cslib.GameTheory.CostGame.IsSymmetric.exists_isSymmetricMixedNash
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Papadimitriou, Algorithmic \
-    Game Theory (Cambridge, 2007), Ch. 2, Example 2.2 (pp. 30-31) and Section 2.3.1 (p. 34). \
-    Matches player-symmetric n-player symmetric mixed Nash equilibrium existence cleanly under the \
-    library's cost-minimization convention, with scope explicitly distinguishing Nash (1951) \
-    Theorem 2. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Papadimitriou, \
+    Algorithmic Game Theory (Cambridge, 2007), Ch. 2, Example 2.2 (pp. 30-31) and Section 2.3.1 \
+    (p. 34). Matches player-symmetric n-player symmetric mixed Nash equilibrium existence cleanly \
+    under the library's cost-minimization convention, with scope explicitly distinguishing Nash \
+    (1951) Theorem 2. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Finite n-player cost-minimization games with interchangeable players on a common \
@@ -61,9 +62,10 @@ register_result "small-support-approx-nash" where
     Cslib.GameTheory.BimatrixGame.exists_uniformMultiset_isApproxNash_of_nonneg
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Tardos & Vazirani (2007) \
-    Exercise 1.6, p. 27 (NRTV 2007 PDF SHA-256 83084d999602): verified uniform-multiset \
-    small-support existence and [0, K] scaling in Strategic/ApproxNash.lean. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Tardos & \
+    Vazirani (2007) Exercise 1.6, p. 27: verified uniform-multiset small-support existence and [0, \
+    K] scaling in Strategic/ApproxNash.lean. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Game-theoretic small-support existence with an explicit sample size (no machine \
@@ -117,10 +119,10 @@ register_result "dominant-strategy-equilibrium" where
     Cslib.GameTheory.CostGame.IsStrictlyDominantEquilibrium.eq_of_isPureNash
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Tardos & Vazirani (2007) \
-    Sections 1.3.1-1.3.3, pp. 10-12 (NRTV 2007 PDF SHA-256 83084d999602): verified \
-    IsDominantEquilibrium.isPureNash and IsStrictlyDominantEquilibrium.eq_of_isPureNash against p. \
-    12 prose statement. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Tardos & \
+    Vazirani (2007) Sections 1.3.1-1.3.3, pp. 10-12: verified IsDominantEquilibrium.isPureNash and \
+    IsStrictlyDominantEquilibrium.eq_of_isPureNash against p. 12 prose statement. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Strategic cost-minimization games: Tardos and Vazirani (2007), Sections 1.3.1–1.3.3, \
@@ -152,9 +154,10 @@ register_result "swap-regret-dominated-decay" where
     Cslib.GameTheory.CostGame.timeAverage_weight_isEpsStrictlyDominatedMixed_le
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Blum-Mansour (NRTV 2007, \
-    Chapter 4, Section 4.4.4, Theorem 4.13, pp. 91-92): all 6 points match all three registered \
-    dominated-strategy decay theorems. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Blum-Mansour \
+    (NRTV 2007, Chapter 4, Section 4.4.4, Theorem 4.13, pp. 91-92): all 6 points match all three \
+    registered dominated-strategy decay theorems. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Cost-minimization games over a horizon T > 0: if player i (with finite strategy set \

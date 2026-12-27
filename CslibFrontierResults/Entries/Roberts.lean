@@ -23,10 +23,11 @@ register_result "nrtv-taxation-principle" where
     Cslib.GameTheory.Mechanism.isDSIC_iff_taxation
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Nisan (NRTV 2007, Ch. 9, \
-    Section 9.5.1, Proposition 9.27, p. 226): both isDSICOn_iff_taxation and isDSIC_iff_taxation \
-    match the taxation-principle characterization verbatim for arbitrary agent types, outcome \
-    types, and valuation domains. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Nisan (NRTV \
+    2007, Ch. 9, Section 9.5.1, Proposition 9.27, p. 226): both isDSICOn_iff_taxation and \
+    isDSIC_iff_taxation match the taxation-principle characterization verbatim for arbitrary agent \
+    types, outcome types, and valuation domains. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Direct-revelation mechanisms `Cslib.GameTheory.Mechanism ι Ω` on arbitrary domains \
@@ -56,8 +57,9 @@ register_result "nrtv-weighted-groves-dsic" where
     Cslib.GameTheory.Mechanism.weightedGroves_isDSIC_of_nonneg
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Nisan2007 Proposition 9.31 \
-    (AGT 2007, Section 9.5.3, p. 228): weightedGroves_isDSIC, \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Nisan2007 \
+    Proposition 9.31 (AGT 2007, Section 9.5.3, p. 228): weightedGroves_isDSIC, \
     IsAffineMaximizerFor.isImplementable, and weightedGroves_isDSIC_of_nonneg match the source and \
     accurately document the nonnegative-weight dummy-agent extension. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
@@ -84,10 +86,11 @@ register_result "lavi-neutral-roberts-theorem" where
     Cslib.GameTheory.Mechanism.exists_weightedWelfare_of_isNeutral_of_isImplementable
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Lavi (NRTV 2007, Ch. 12, \
-    Section 12.4, Definition 12.25 and Theorem 12.26, pp. 318-320): both neutral Roberts theorems \
-    match the neutrality definition, |Omega| >= 3 unrestricted-domain setting, and pure \
-    weighted-welfare conclusion (C_x = 0) accurately. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Lavi (NRTV \
+    2007, Ch. 12, Section 12.4, Definition 12.25 and Theorem 12.26, pp. 318-320): both neutral \
+    Roberts theorems match the neutrality definition, |Omega| >= 3 unrestricted-domain setting, \
+    and pure weighted-welfare conclusion (C_x = 0) accurately. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Finite agent type `[Fintype ι] [DecidableEq ι]` and finite outcome type `[Fintype Ω]` \
@@ -117,10 +120,11 @@ register_result "roberts-theorem" where
     Cslib.GameTheory.Mechanism.exists_isAffineMaximizerFor_range_of_isWeaklyMonotone
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Nisan2007 Theorem 9.32 (p. \
-    228) and Lavi2007 Theorem 12.24 / Exercise 12.8 (pp. 318, 329): all five theorems faithfully \
-    formalize Roberts' theorem and accurately document the two repaired textbook slips on \
-    nonnegative weights and weight-zero tie-breaking. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Nisan2007 \
+    Theorem 9.32 (p. 228) and Lavi2007 Theorem 12.24 / Exercise 12.8 (pp. 318, 329): all five \
+    theorems faithfully formalize Roberts' theorem and accurately document the two repaired \
+    textbook slips on nonnegative weights and weight-zero tie-breaking. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Finite agent type `[Fintype ι] [DecidableEq ι]` and finite outcome type `[Fintype Ω]` \

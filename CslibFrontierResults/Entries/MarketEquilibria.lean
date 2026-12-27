@@ -72,10 +72,11 @@ register_result "eisenberg-gale-linear-fisher-equilibria" where
     Cslib.GameTheory.Market.LinearFisherMarket.isEquilibrium_smul_of_toLinearExchangeMarket
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Vazirani (NRTV 2007, Ch. 5, \
-    Section 5.2, Program (5.1), Theorem 5.1 parts 1-3, pp. 105-107) and Codenotti and Varadarajan \
-    (NRTV 2007, Ch. 6, Section 6.1.7, p. 140): all ten theorems faithfully formalize the \
-    Eisenberg-Gale KKT equivalence, equilibrium existence, allocation convexity, utility/price \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Vazirani (NRTV \
+    2007, Ch. 5, Section 5.2, Program (5.1), Theorem 5.1 parts 1-3, pp. 105-107) and Codenotti and \
+    Varadarajan (NRTV 2007, Ch. 6, Section 6.1.7, p. 140): all ten theorems faithfully formalize \
+    the Eisenberg-Gale KKT equivalence, equilibrium existence, allocation convexity, utility/price \
     uniqueness, and proportional-endowment embedding, with Theorem 5.1 part 4 cleanly \
     cross-referenced. Secondary EisenbergGale1959 remains unverified (publisher anti-bot gate). \
     Uninspected historical credit omitted from sources: EisenbergGale1959. Pinned source: \
@@ -118,9 +119,11 @@ register_result "eisenberg-homogeneous-fisher-program" where
     cesFisherMarket_exists_isEquilibrium_of_isMaxOn
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Codenotti-Varadarajan (NRTV \
-    2007, Chapter 6, Section 6.1.5 p. 139 and Section 6.2 Eqs. (6.2)-(6.4), pp. 141-142): all 6 \
-    points match all ten registered Eisenberg Fisher-market theorems. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    Codenotti-Varadarajan (NRTV 2007, Chapter 6, Section 6.1.5 p. 139 and Section 6.2 Eqs. \
+    (6.2)-(6.4), pp. 141-142): all 6 points match all ten registered Eisenberg Fisher-market \
+    theorems. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Finite buyer type [Fintype I] and finite divisible-good type [Fintype G] over ℝ in \
@@ -158,10 +161,11 @@ register_result "convex-programs-exchange-markets" where
     gjerstadMarket_exists_disconnected_equilibria
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Codenotti-Varadarajan (NRTV \
-    2007, Chapter 6, Section 6.4.1 p. 149, Section 6.4.2 Eqs. (6.7)-(6.9) and Proposition 6.11 pp. \
-    149-150, Section 6.5.1 p. 151): all 6 points match all eight registered theorems; ellipsoid \
-    rounding is explicitly scoped out. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    Codenotti-Varadarajan (NRTV 2007, Chapter 6, Section 6.4.1 p. 149, Section 6.4.2 Eqs. \
+    (6.7)-(6.9) and Proposition 6.11 pp. 149-150, Section 6.5.1 p. 151): all 6 points match all \
+    eight registered theorems; ellipsoid rounding is explicitly scoped out. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Finite trader and divisible-good types over ℝ. (1) Section 6.4.1 (p. 149; \
@@ -190,9 +194,10 @@ register_result "bimatrix-to-leontief-exchange-correspondence" where
     bimatrixLeontiefMarket_existsUnique_equilibriumPrice_of_isNash
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Codenotti-Varadarajan (NRTV \
-    2007, Chapter 6, Section 6.1.5 p. 139 and Section 6.5.2 p. 152): all 6 points match \
-    bimatrixLeontiefMarket_isNash_of_equilibriumPrice and \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    Codenotti-Varadarajan (NRTV 2007, Chapter 6, Section 6.1.5 p. 139 and Section 6.5.2 p. 152): \
+    all 6 points match bimatrixLeontiefMarket_isNash_of_equilibriumPrice and \
     bimatrixLeontiefMarket_existsUnique_equilibriumPrice_of_isNash, including boundary zero \
     prices; PPAD-completeness is explicitly scoped out. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \

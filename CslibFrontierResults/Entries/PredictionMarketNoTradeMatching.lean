@@ -159,9 +159,10 @@ register_result "nrtv-lmsr-conditional-securities" where
     Cslib.GameTheory.PredictionMarket.lmsrPrice_lmsrCondUpdate_of_notMem
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Pennock and Sami, Algorithmic \
-    Game Theory (Cambridge, 2007), Ch. 26, Exercise 26.3(a)-(b) (pp. 674-675). All five theorems \
-    match Exercise 26.3(a)-(b) verbatim. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Pennock and \
+    Sami, Algorithmic Game Theory (Cambridge, 2007), Ch. 26, Exercise 26.3(a)-(b) (pp. 674-675). \
+    All five theorems match Exercise 26.3(a)-(b) verbatim. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Any finite outcome space Ω with DecidableEq Ω, liquidity parameter b > 0, event \

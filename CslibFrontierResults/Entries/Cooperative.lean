@@ -28,10 +28,12 @@ register_result "jain-mahdian-bondareva-shapley" where
     Cslib.GameTheory.CooperativeGame.nonemptyCore_iff_balanced
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against JainMahdian2007 (NRTV 2007 Ch. \
-    15, Sec. 15.2.1, Thm. 15.6, p. 388): CostSharingGame.nonemptyCore_iff_balanced and \
-    CooperativeGame.nonemptyCore_iff_balanced faithfully formalize the Bondareva-Shapley theorem \
-    in both cost-sharing and surplus-sharing conventions via strong LP duality. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    JainMahdian2007 (NRTV 2007 Ch. 15, Sec. 15.2.1, Thm. 15.6, p. 388): \
+    CostSharingGame.nonemptyCore_iff_balanced and CooperativeGame.nonemptyCore_iff_balanced \
+    faithfully formalize the Bondareva-Shapley theorem in both cost-sharing and surplus-sharing \
+    conventions via strong LP duality. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Finite agent type [Fintype A] [DecidableEq A] with real coalition costs or values \
@@ -52,10 +54,11 @@ register_result "jain-mahdian-approx-bondareva-shapley" where
     Cslib.GameTheory.CostSharingGame.nonemptyApproxCore_iff_balanced
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against JainMahdian2007 (NRTV 2007 Ch. \
-    15, Sec. 15.2.2, Thm. 15.8, p. 389): CostSharingGame.nonemptyApproxCore_iff_balanced \
-    faithfully formalizes Theorem 15.8 (and strictly generalizes it to all real gamma, disclosed \
-    in scope). Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    JainMahdian2007 (NRTV 2007 Ch. 15, Sec. 15.2.2, Thm. 15.8, p. 389): \
+    CostSharingGame.nonemptyApproxCore_iff_balanced faithfully formalizes Theorem 15.8 (and \
+    strictly generalizes it to all real gamma, disclosed in scope). Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Finite agent type [Fintype A] [DecidableEq A] with real coalition costs c(∅) = 0. \
@@ -75,11 +78,13 @@ register_result "jain-mahdian-core-integrality-gap" where
     Cslib.GameTheory.CostSharingGame.IsSubadditive.isGreatest_nonemptyApproxCore_integralityGapLP
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against JainMahdian2007 (NRTV 2007 Ch. \
-    15, Sec. 15.2.2, Cor. 15.9, p. 389): both registered theorems faithfully formalize the \
-    integral optimum identity and Corollary 15.9, with the <= 1 integrality-gap ratio convention \
-    (matching pp. 389-390) and necessary 0 < c(univ) hypothesis cleanly disclosed in scope. Pinned \
-    source: https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    JainMahdian2007 (NRTV 2007 Ch. 15, Sec. 15.2.2, Cor. 15.9, p. 389): both registered theorems \
+    faithfully formalize the integral optimum identity and Corollary 15.9, with the <= 1 \
+    integrality-gap ratio convention (matching pp. 389-390) and necessary 0 < c(univ) hypothesis \
+    cleanly disclosed in scope. Pinned source: \
+    https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Finite agent type [Fintype A] [DecidableEq A]. Defining integralLpOpt as the minimum \
     integral objective of LP (15.2) over IsIntegralBalancedWeights and \
@@ -99,11 +104,12 @@ register_result "jain-mahdian-linear-exchange-core" where
     Cslib.GameTheory.LinearExchangeEconomy.toCooperativeGame_nonemptyCore
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against JainMahdian2007 (NRTV 2007 Ch. \
-    15, Ex. 15.1, p. 410; linear Arrow-Debreu model in Ch. 5, Sec. 5.11, pp. 121-122): \
-    LinearExchangeEconomy.toCooperativeGame_nonemptyCore faithfully models the linear exchange TU \
-    game (proving coalitionValue maximizes total redistributed utility) and answers Exercise 15.1 \
-    affirmatively via marketPriceAllocation. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    JainMahdian2007 (NRTV 2007 Ch. 15, Ex. 15.1, p. 410; linear Arrow-Debreu model in Ch. 5, Sec. \
+    5.11, pp. 121-122): LinearExchangeEconomy.toCooperativeGame_nonemptyCore faithfully models the \
+    linear exchange TU game (proving coalitionValue maximizes total redistributed utility) and \
+    answers Exercise 15.1 affirmatively via marketPriceAllocation. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Finite agent type [Fintype A] and finite good type [Fintype G] with nonnegative \
@@ -123,9 +129,11 @@ register_result "jain-mahdian-cross-monotone-core" where
     Cslib.GameTheory.CostSharingScheme.inApproxCore_univ
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Jain and Mahdian (NRTV 2007, \
-    Ch. 15, Section 15.3, Proposition 15.14, p. 393): CostSharingScheme.inApproxCore_univ matches \
-    Proposition 15.14 and Definitions 15.7, 15.12, and 15.13 verbatim. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Jain and \
+    Mahdian (NRTV 2007, Ch. 15, Section 15.3, Proposition 15.14, p. 393): \
+    CostSharingScheme.inApproxCore_univ matches Proposition 15.14 and Definitions 15.7, 15.12, and \
+    15.13 verbatim. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Finite agent type [Fintype A]. Any γ-budget-balanced cross-monotonic cost-sharing \
@@ -145,8 +153,9 @@ register_result "moulin-largest-willing-coalition" where
     Cslib.GameTheory.CostSharingScheme.moulinServiced_eq_of_validPruning
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Jain and Mahdian (NRTV 2007, \
-    Ch. 15, Section 15.3, Proposition 15.15 and Figure 15.2, p. 393): \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Jain and \
+    Mahdian (NRTV 2007, Ch. 15, Section 15.3, Proposition 15.15 and Figure 15.2, p. 393): \
     isGreatest_isWilling_moulinServiced matches Proposition 15.15 (cleanly extending nonnegative \
     bids to all reals), and moulinServiced_eq_of_validPruning is transparently labeled as a \
     derived pruning-order independence result. Pinned source: \
@@ -176,10 +185,11 @@ register_result "moulin-group-strategyproof-mechanism" where
     Cslib.GameTheory.CostSharingScheme.moulinMechanism_noPositiveTransfers
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against Jain and Mahdian (NRTV 2007, \
-    Ch. 15, Section 15.3, Theorem 15.16, p. 394, and axioms on p. 392): all five theorems \
-    faithfully formalize Moulin's mechanism properties (GSP, gamma-BB, VP, CS, NPT), with \
-    unmodeled oracle evaluation complexity explicitly noted in scope. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Jain and \
+    Mahdian (NRTV 2007, Ch. 15, Section 15.3, Theorem 15.16, p. 394, and axioms on p. 392): all \
+    five theorems faithfully formalize Moulin's mechanism properties (GSP, gamma-BB, VP, CS, NPT), \
+    with unmodeled oracle evaluation complexity explicitly noted in scope. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Finite agent type [Fintype A] with sealed-bid quasilinear utilities u_i q_i - p_i \
@@ -201,11 +211,13 @@ register_result "jain-mahdian-submodular-tight-union" where
     Cslib.GameTheory.CostSharingGame.IsTight.union
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against JainMahdian2007 (NRTV 2007 Ch. \
-    15, Sec. 15.4.1, Lem. 15.18, p. 396): CostSharingGame.IsTight.union faithfully formalizes \
-    Lemma 15.18 (localized to any coalition T, with companion IsTight.inter noted in scope). \
-    Pinned source: https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf \
-    (SHA-256 83084d9996024ca9)."
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    JainMahdian2007 (NRTV 2007 Ch. 15, Sec. 15.4.1, Lem. 15.18, p. 396): \
+    CostSharingGame.IsTight.union faithfully formalizes Lemma 15.18 (localized to any coalition T, \
+    with companion IsTight.inter noted in scope). Pinned source: \
+    https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
+    83084d9996024ca9)."
   scope := "For any submodular cost-sharing game (bridged to \
     Cslib.Algorithms.Lean.Submodular.IsSubmodular) and allocation α core-feasible on T, if \
     S₁, S₂ ⊆ T are tight then S₁ ∪ S₂ is tight (IsTight.union, Lemma 15.18); closure under \
@@ -223,12 +235,13 @@ register_result "jain-mahdian-submodular-maximal-tight" where
     Cslib.GameTheory.CostSharingGame.isGreatest_maximalTightSet
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against JainMahdian2007 (NRTV 2007 Ch. \
-    15, Sec. 15.4.1, Cor. 15.19, p. 396): CostSharingGame.isGreatest_maximalTightSet faithfully \
-    formalizes Corollary 15.19, showing maximalTightSet (the union of all tight subsets of T) is \
-    the unique largest tight subset of T. Pinned source: \
-    https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
-    83084d9996024ca9)."
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    JainMahdian2007 (NRTV 2007 Ch. 15, Sec. 15.4.1, Cor. 15.19, p. 396): \
+    CostSharingGame.isGreatest_maximalTightSet faithfully formalizes Corollary 15.19, showing \
+    maximalTightSet (the union of all tight subsets of T) is the unique largest tight subset of T. \
+    Pinned source: https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf \
+    (SHA-256 83084d9996024ca9)."
   scope := "For any submodular cost-sharing game and allocation α core-feasible on T, \
     maximalTightSet G T α is the unique largest tight subset of T."
 
@@ -246,8 +259,9 @@ register_result "jain-mahdian-submodular-water-filling" where
     Cslib.GameTheory.CostSharingGame.submodularCostShareScheme_isNonneg
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against JainMahdian2007 (NRTV 2007 Ch. \
-    15, Sec. 15.4.1, Fig. 15.3 and Thm. 15.20, pp. 396-397): \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    JainMahdian2007 (NRTV 2007 Ch. 15, Sec. 15.4.1, Fig. 15.3 and Thm. 15.20, pp. 396-397): \
     submodularCostShareScheme_isCrossMonotone, submodularCostShareScheme_isBudgetBalanced, and \
     submodularCostShareScheme_isNonneg faithfully formalize Algorithm SubmodularCostShare and \
     Theorem 15.20, with nonnegativity and unmodeled SFM oracle runtime cleanly disclosed in scope. \
@@ -290,11 +304,12 @@ register_result "jain-mahdian-shapley-outside-core" where
     Cslib.GameTheory.example15_24_not_inCore
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against JainMahdian2007 (NRTV 2007 Ch. \
-    15, Ex. 15.2 pp. 386-387, Ex. 15.4 pp. 387-388, Ex. 15.24 p. 403): example15_24_nonemptyCore \
-    and example15_24_not_inCore faithfully reproduce the exact 3-agent metric facility-location \
-    instance, core witness (4, 2, 2), Shapley values (23/6, 11/6, 7/3), and {b, c} core violation \
-    25/6 > 4. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    JainMahdian2007 (NRTV 2007 Ch. 15, Ex. 15.2 pp. 386-387, Ex. 15.4 pp. 387-388, Ex. 15.24 p. \
+    403): example15_24_nonemptyCore and example15_24_not_inCore faithfully reproduce the exact \
+    3-agent metric facility-location instance, core witness (4, 2, 2), Shapley values (23/6, 11/6, \
+    7/3), and {b, c} core violation 25/6 > 4. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "On the 3-agent metric facility-location game example15_2, the core is nonempty — \
@@ -316,11 +331,13 @@ register_result "shapley-value-uniqueness" where
     Cslib.GameTheory.existsUnique_shapleyValue
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against JainMahdian2007 (NRTV 2007 Ch. \
-    15, Sec. 15.6.2, Def. 15.25 and Thm. 15.26, p. 404): eq_shapleyValue_of_axioms and \
-    existsUnique_shapleyValue faithfully formalize Shapley's axiomatic uniqueness theorem, with \
-    the necessary formal clarifications relative to Def. 15.25 (explicit Efficiency, S subseteq A \
-    \\ {i} in Dummy, real-valued TU game domain) cleanly disclosed in scope. Pinned source: \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    JainMahdian2007 (NRTV 2007 Ch. 15, Sec. 15.6.2, Def. 15.25 and Thm. 15.26, p. 404): \
+    eq_shapleyValue_of_axioms and existsUnique_shapleyValue faithfully formalize Shapley's \
+    axiomatic uniqueness theorem, with the necessary formal clarifications relative to Def. 15.25 \
+    (explicit Efficiency, S subseteq A \\ {i} in Dummy, real-valued TU game domain) cleanly \
+    disclosed in scope. Pinned source: \
     https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "Proves over the 2^|A| - 1 unanimity-game Möbius basis (via \
@@ -343,11 +360,13 @@ register_result "jain-mahdian-submodular-shapley-cross-monotone" where
     Cslib.GameTheory.CostSharingGame.IsSubmodular.shapleyValue_inCore
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against JainMahdian2007 (NRTV 2007 Ch. \
-    15, Ex. 15.2 p. 410 and Sec. 15.6.1 p. 403): IsSubmodular.shapleyScheme_isCrossMonotone and \
-    IsSubmodular.shapleyValue_inCore faithfully formalize cross-monotonicity of the Shapley \
-    cost-sharing scheme and core membership of the Shapley value for submodular games. Pinned \
-    source: https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    JainMahdian2007 (NRTV 2007 Ch. 15, Ex. 15.2 p. 410 and Sec. 15.6.1 p. 403): \
+    IsSubmodular.shapleyScheme_isCrossMonotone and IsSubmodular.shapleyValue_inCore faithfully \
+    formalize cross-monotonicity of the Shapley cost-sharing scheme and core membership of the \
+    Shapley value for submodular games. Pinned source: \
+    https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
     83084d9996024ca9)."
   scope := "For any submodular cost-sharing game G, the coalition-restricted Shapley scheme \
     G.shapleyScheme is cross-monotone (Exercise 15.2, p. 410) and shapleyValue G lies in the \
@@ -369,13 +388,14 @@ register_result "nash-bargaining-uniqueness" where
     Cslib.GameTheory.existsUnique_nashBargainingSolution_paretoOptimal
   ]
   review := .agentReviewed
-  reviewNote := "AI primary-source check (not human review) against JainMahdian2007 (NRTV 2007 Ch. \
-    15, Sec. 15.6.3, Def. 15.27 and Thm. 15.28, p. 405): all five registered theorems faithfully \
-    formalize Nash's two-player bargaining theorem (including both Weak and Strong Pareto \
-    Optimality versions), with general disagreement point d, positive-affine scale invariance, and \
-    maximization over {x in X | x >= d} cleanly disclosed in scope. Pinned source: \
-    https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
-    83084d9996024ca9)."
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    JainMahdian2007 (NRTV 2007 Ch. 15, Sec. 15.6.3, Def. 15.27 and Thm. 15.28, p. 405): all five \
+    registered theorems faithfully formalize Nash's two-player bargaining theorem (including both \
+    Weak and Strong Pareto Optimality versions), with general disagreement point d, \
+    positive-affine scale invariance, and maximization over {x in X | x >= d} cleanly disclosed in \
+    scope. Pinned source: https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf \
+    (SHA-256 83084d9996024ca9)."
   scope := "On compact, convex 2-player feasible utility sets X ⊆ ℝ × ℝ containing a \
     disagreement point d ∈ X and at least one strictly individually rational point x > d \
     (without requiring comprehensiveness), maximizing the Nash product (x₁ - d₁)(x₂ - d₂) over \
