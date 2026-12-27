@@ -90,11 +90,12 @@ private theorem rowArcsTo_succ (f : Fin n → WithTop ℤ) (j : Fin n) :
   by_cases h : f j = ⊤ <;> simp [h]
 
 /-- The edges before row `i`. -/
-def edgesTo (E : Fin n → Fin n → WithTop ℤ) (B i : ℕ) : List (Fin n × Fin n × ℕ) :=
+private def edgesTo (E : Fin n → Fin n → WithTop ℤ) (B i : ℕ) : List (Fin n × Fin n × ℕ) :=
   (List.finRange n).map (fun u => (u, u, B)) ++
     ((List.finRange n).take i).flatMap fun i => (rowArcs (E i)).map fun a => (i, a)
 
-theorem edgesTo_self (E : Fin n → Fin n → WithTop ℤ) (B : ℕ) : edgesTo E B n = searchEdges E B := by
+private theorem edgesTo_self (E : Fin n → Fin n → WithTop ℤ) (B : ℕ) :
+    edgesTo E B n = searchEdges E B := by
   unfold edgesTo searchEdges; rw [List.take_of_length_le (by simp)]
 
 private theorem edgesTo_succ (E : Fin n → Fin n → WithTop ℤ) (B : ℕ) (i : Fin n) :
@@ -119,7 +120,7 @@ private theorem length_rowArcsTo_le (f : Fin n → WithTop ℤ) (k : ℕ) : (row
   rw [List.length_map]
   exact (List.length_filter_le _ _).trans (List.length_take_le _ _)
 
-theorem length_edgesTo_le (E : Fin n → Fin n → WithTop ℤ) (B : ℕ) {i : ℕ} (hi : i ≤ n) :
+private theorem length_edgesTo_le (E : Fin n → Fin n → WithTop ℤ) (B : ℕ) {i : ℕ} (hi : i ≤ n) :
     (edgesTo E B i).length ≤ n + i * n := by
   induction i with
   | zero => simp [edgesTo]

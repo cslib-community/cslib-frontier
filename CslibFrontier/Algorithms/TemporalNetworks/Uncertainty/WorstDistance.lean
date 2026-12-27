@@ -888,7 +888,7 @@ public theorem nonnegDist_nonneg : 0 ≤ N.nonnegDist ks x y := by
     obtain ⟨b, hb, hw⟩ := exists_walk_of_nonnegDist h.le
     exact_mod_cast hw.nonneg.trans hb
 
-public theorem nonnegDist_triangle (hks : ∀ v, v ∈ ks) :
+public theorem nonnegDist_triangle (hz : z ∈ ks) :
     N.nonnegDist ks x y ≤ N.nonnegDist ks x z + N.nonnegDist ks z y := by
   by_cases hxy : x = y
   · rw [nonnegDist, ite_eq_left hxy]
@@ -900,20 +900,18 @@ public theorem nonnegDist_triangle (hks : ∀ v, v ∈ ks) :
   simp only [nonnegDist, hxy, hxz, hzy, ite_false]
   cases hd : close N.nonnegPart ks with
   | inl => simp
-  | inr d => exact le_add_of_close_eq_inr hd (hks z) x y
+  | inr d => exact le_add_of_close_eq_inr hd hz x y
 
-public theorem nonnegDist_le_nonnegPart (hks : ∀ v, v ∈ ks) :
-    N.nonnegDist ks x y ≤ N.nonnegPart x y := by
+public theorem nonnegDist_le_nonnegPart : N.nonnegDist ks x y ≤ N.nonnegPart x y := by
   unfold nonnegDist
   split_ifs
   · exact zero_le_nonnegPart x y
-  have := Finite.of_injective (fun v => (⟨v, hks v⟩ : {v // v ∈ ks})) fun _ _ h => by simpa using h
-  have := Fintype.ofFinite V
-  obtain ⟨d, hd⟩ := (exists_isFeasiblePotential_iff_close_eq_inr (D := N.nonnegPart) hks).mp
-    ⟨fun _ => 0, isFeasiblePotential_distanceGraph_iff.mpr fun i j => by
-      simpa using zero_le_nonnegPart i j⟩
-  rw [hd]
-  exact le_of_close_eq_inr hd x y
+  cases h : close N.nonnegPart ks with
+  | inl =>
+    obtain ⟨_, _, hneg⟩ := exists_isWalk_walkWeight_neg_of_close_eq_inl h
+    refine absurd (walkWeight_nonneg_of_forall fun a _ => ?_) hneg.not_ge
+    exact_mod_cast (zero_le_nonnegPart _ _).trans_eq (coe_distanceGraph_weight N.nonnegPart a).symm
+  | inr d => exact le_of_close_eq_inr h x y
 
 /-- Durations that show for one starting point `x` that nothing is shorter. Compared with the worst
 durations `ω`, the links in `L` are at their least, and the others may only be longer, but not if a
@@ -984,8 +982,8 @@ private theorem Probe.forward (P : N.Probe ω ω' L x) (hN : N.WellFormed) (hks 
     have h₆ : c + b ≤ f := by exact_mod_cast h₃.trans h₄
     have h₇ := h₂ (hv ▸ by exact_mod_cast (by grind : b ≤ v))
       (hv ▸ by exact_mod_cast (by grind : v ≤ f))
-    exact WithTop.coe_add c b ▸ (nonnegDist_triangle hks (z := z)).trans (add_le_add
-      ((nonnegDist_le_nonnegPart hks).trans (by
+    exact WithTop.coe_add c b ▸ (nonnegDist_triangle (hks z)).trans (add_le_add
+      (nonnegDist_le_nonnegPart.trans (by
         rw [nonnegPart, ite_eq_left ((projection_nonneg_iff good.upper).mpr sg)]
         exact g₂ h₄)) h₇)
 

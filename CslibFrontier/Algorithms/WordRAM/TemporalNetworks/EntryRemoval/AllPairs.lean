@@ -135,11 +135,15 @@ private theorem search_spec {w B : ℕ} {l : SearchLay} {N : ExtendedSTNU (Fin n
     (fun u v c hc => by
       rw [edgeAdjacency_searchEdges, List.mem_cons] at hc
       rcases hc with hc | hc
-      · obtain ⟨-, rfl⟩ := Prod.mk.inj hc; omega
-      · have := hE _ _ _ ((mem_rowArcs (hE₀ u)).mp hc); omega)
+      · obtain ⟨-, rfl⟩ := Prod.mk.inj hc
+        omega
+      · have := hE _ _ _ ((mem_rowArcs (hE₀ u _)).mp hc)
+        omega)
     (Nat.lt_succ_self _) (hB2.of_le (by omega)) h.heap (show tab + n' ≤ t.frontier by omega)
     (Finset.disjoint_left.mpr fun a ha hb => by
-      rw [hheap] at ha; rw [hfoot] at hb; omega)
+      rw [hheap] at ha
+      rw [hfoot] at hb
+      omega)
   rw [← hc] at H
   obtain ⟨dist, hsafe, hv, hh, hd, h₀, hp, hr, hf, hm, hcost⟩ := H
   refine ⟨hsafe, framedTriple_iff_realization.mpr ⟨hv, le_rfl, ⟨?_, fun _ _ h => absurd trivial h⟩,
@@ -148,8 +152,10 @@ private theorem search_spec {w B : ℕ} {l : SearchLay} {N : ExtendedSTNU (Fin n
       (congrArg Memory.State.frontier (clientState_width w _ _)).le
   · exact (congrArg (fun o : Option ℕ => o.elim ⊤ fun d => ((d : ℤ) : WithTop ℤ)) (hd y)).trans
       (elim_eq_nonnegDist (hB x) h₀ hp hr y)
-  · rw [hheap]; omega
-  · rw [hfoot]; omega
+  · rw [hheap]
+    omega
+  · rw [hfoot]
+    omega
 
 /-! ### The certificate -/
 
@@ -187,6 +193,59 @@ theorem realizes_pairRow_loop : Realizes .exact
 
 /-! ### The rounds -/
 
+/-- Row `a` ends before each later row starts. -/
+private theorem row_end_le {a b : ℕ} (h : a < b) : a * n + n ≤ b * n := by
+  rw [← Nat.succ_mul]
+  exact Nat.mul_le_mul_right n h
+
+/-- A cell of another row is outside row `x`. -/
+private theorem cell_outside_row {i x : Fin n} (h : i ≠ x) (j : Fin n) :
+    i * n + j < x * n ∨ x * n + n ≤ i * n + j := by
+  have hj := j.isLt
+  rcases Nat.lt_or_gt_of_ne (Fin.val_ne_of_ne h) with h | h
+  · have := row_end_le (n := n) h
+    omega
+  · have := row_end_le (n := n) h
+    omega
+
+/-- **The copy of one row.** It writes the distances `D` of the table to row `x`, and nothing
+else. -/
+private theorem copyDist_loop {w : ℕ} {l : SearchLay} {D : Fin n → WithTop ℤ} {t : Memory.State}
+    (x : Fin n) (hn : l.n = n) (hwf : Memory.WellFormed w t) (hmat : l.mat + n * n ≤ l.tab)
+    (htab : l.tab + n ≤ t.frontier)
+    (hd : ∀ y : Fin n, (Dictionary.Memory.decode (t.mem (l.tab + y))).elim ⊤
+      (fun d => ((d : ℤ) : WithTop ℤ)) = D y)
+    (hD : ∀ y, Fits w (encodeDist (D y))) :
+    HT w t (forRangeProg copyDist (l, x) l.n) (2 * n) fun _ t' =>
+      Memory.WellFormed w t' ∧ t'.frontier = t.frontier ∧
+      (∀ y : Fin n, t'.mem (l.mat + x * n + y) = encodeDist (D y)) ∧
+      ∀ a, a < l.mat + x * n ∨ l.mat + x * n + n ≤ a → t'.mem a = t.mem a := by
+  rw [hn]
+  have hxn := row_end_le (n := n) x.isLt
+  refine loop (fun k t' => Memory.WellFormed w t' ∧ t'.frontier = t.frontier ∧
+    (∀ y : Fin n, y.val < k → t'.mem (l.mat + x * n + y) = encodeDist (D y)) ∧
+    ∀ a, a < l.mat + x * n ∨ l.mat + x * n + n ≤ a → t'.mem a = t.mem a)
+    ⟨hwf, rfl, fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ => rfl⟩
+    (fun y u ⟨u₁, u₂, u₃, u₄⟩ => ?_)
+    fun u ⟨u₁, u₂, u₃, u₄⟩ => ⟨u₁, u₂, fun y => u₃ y y.isLt, u₄⟩
+  have hy := y.isLt
+  unfold copyDist
+  have hr : u.mem (l.tab + y) = t.mem (l.tab + y) := u₄ _ (by omega)
+  refine rd (by omega) hr ?_
+  rw [code_eq, hd y, hn]
+  refine Memory.FramedTriple.write (by omega) (hD y) trivial
+    ⟨u₁.write _ (hD y), u₂, fun z hz => ?_, fun a ha => ?_⟩
+  · dsimp only
+    by_cases hzy : z = y
+    · subst hzy
+      exact Function.update_self ..
+    · have : z.val ≠ y.val := Fin.val_ne_of_ne hzy
+      rw [Function.update_of_ne (by omega)]
+      exact u₃ z (by omega)
+  · dsimp only
+    rw [Function.update_of_ne (by omega)]
+    exact u₄ a ha
+
 /-- **One round**: the search from `x` and the copy of its distances. -/
 private theorem pairRow_triple {w B : ℕ} {l : SearchLay} {N : ExtendedSTNU (Fin n) (Fin m) ℤ}
     {E : Fin n → Fin n → WithTop ℤ} {hV : ValidHeap w n (2 * B) ⟨l.n, l.heap⟩}
@@ -209,55 +268,13 @@ private theorem pairRow_triple {w B : ℕ} {l : SearchLay} {N : ExtendedSTNU (Fi
     obtain ⟨_, _, -, -, -, -, e, hu⟩ :=
       Memory.FramedTriple.exists_eq (Memory.FramedTriple.wellFormed h.wf h₁)
     exact e ▸ hu
-  have hxn : x.val * n + n ≤ n * n := by
-    have := Nat.mul_le_mul_right n x.isLt; rwa [Nat.succ_mul] at this
-  let D := N.nonnegDist (List.finRange n)
-  -- The state during the copy differs from `t₁` in row `x` only.
-  have hcopy : HT w t₁ (forRangeProg copyDist (l, x) l.n) (2 * n) fun _ t' =>
-      Memory.WellFormed w t' ∧ t'.frontier = t₁.frontier ∧
-      (∀ y : Fin n, t'.mem (l.mat + x * n + y) = encodeDist (D x y)) ∧
-      ∀ a, a < l.mat + x * n ∨ l.mat + x * n + n ≤ a → t'.mem a = t₁.mem a := by
-    rw [hn]
-    refine loop (fun k t' => Memory.WellFormed w t' ∧ t'.frontier = t₁.frontier ∧
-      (∀ y : Fin n, y.val < k → t'.mem (l.mat + x * n + y) = encodeDist (D x y)) ∧
-      ∀ a, a < l.mat + x * n ∨ l.mat + x * n + n ≤ a → t'.mem a = t₁.mem a)
-      ⟨hwf₁, rfl, fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ => rfl⟩
-      (fun y u ⟨u₁, u₂, u₃, u₄⟩ => ?_)
-      fun u ⟨u₁, u₂, u₃, u₄⟩ => ⟨u₁, u₂, fun y => u₃ y y.isLt, u₄⟩
-    have hy := y.isLt
-    unfold copyDist
-    have hr : u.mem (l.tab + y) = t₁.mem (l.tab + y) := u₄ _ (by omega)
-    refine rd (by omega) hr ?_
-    rw [code_eq, hd y]
-    have hv : Fits w (encodeDist (D x y)) := by
-      cases e : D x y with
-      | top => exact hB2.of_le (by change 1 ≤ _; omega)
-      | coe d =>
-        have h₀ : 0 ≤ d := by
-          have := hd y
-          rw [show N.nonnegDist (List.finRange n) x y = _ from e] at this
-          cases hz : Dictionary.Memory.decode (t₁.mem (l.tab + y)) with
-          | none => rw [hz] at this; exact absurd this (by simp)
-          | some z =>
-            rw [hz] at this
-            have := WithTop.coe_injective this
-            omega
-        have := hB x y d e
-        refine hB2.of_le ?_
-        change encode d ≤ _
-        unfold encode
-        split_ifs <;> omega
-    rw [hn]
-    refine Memory.FramedTriple.write (by omega) hv trivial
-      ⟨u₁.write _ hv, u₂, fun z hz => ?_, fun a ha => ?_⟩
-    · dsimp only
-      by_cases hzy : z = y
-      · subst hzy; exact Function.update_self ..
-      · have : z.val ≠ y.val := Fin.val_ne_of_ne hzy
-        rw [Function.update_of_ne (by omega)]; exact u₃ z (by omega)
-    · dsimp only
-      rw [Function.update_of_ne (by omega)]; exact u₄ a ha
-  have hx := x.isLt
+  have hxn := row_end_le (n := n) x.isLt
+  have hcopy := copyDist_loop x hn hwf₁ (by omega) (by omega) hd fun y => by
+    refine hB2.of_le ((Bd.encode_le (b := B) fun d e => ?_).trans (by omega))
+    have h₀ : (0 : WithTop ℤ) ≤ d := e ▸ ExtendedSTNU.nonnegDist_nonneg
+    have := WithTop.coe_nonneg.mp h₀
+    have := hB x y d e
+    omega
   refine ⟨⟨hfit.of_le (by omega), hsafe⟩,
     memoryCost (edgeListSearchProg (l.args x)) t + 2 * n + 1, ?_⟩
   unfold pairRow
@@ -268,23 +285,24 @@ private theorem pairRow_triple {w B : ℕ} {l : SearchLay} {N : ExtendedSTNU (Fi
   rw [Nat.add_sub_cancel_left]
   refine hcopy.mono le_rfl fun _ u ⟨u₁, u₂, u₃, u₄⟩ => ?_
   obtain ⟨hh', hp'⟩ := hh.congr (t := u) (fun a ha => u₄ a (by
-    simp only [FibonacciHeap.footprint, Finset.mem_Ico] at ha; omega)) u₂.ge u₁.frontier_fits
-  refine ⟨by rw [hp']; omega, u₁, hh', h.holds.congr fun a ha ha' => ?_, ?_, fun i j => ?_,
+    simp only [FibonacciHeap.footprint, Finset.mem_Ico] at ha
+    omega)) u₂.ge u₁.frontier_fits
+  rw [hp']
+  refine ⟨by omega, u₁, hh', h.holds.congr fun a ha ha' => ?_, ?_, fun i j => ?_,
     fun a ha ha' => ?_⟩
   · rw [List.length_map, ← hc] at ha'
     rw [u₄ a (by omega), hm a (by omega) (.inr ha)]
-  · rw [u₂, hf, hfr, ← hc, Nat.succ_mul x.val]; omega
+  · rw [u₂, hf, hfr, ← hc, Nat.succ_mul x.val]
+    omega
   · by_cases hi : i = x
-    · subst hi; rw [ite_eq_left (Nat.lt_succ_self _)]; exact u₃ j
+    · subst hi
+      rw [ite_eq_left (Nat.lt_succ_self _)]
+      exact u₃ j
     · have hne : i.val ≠ x.val := Fin.val_ne_of_ne hi
+      have hin := row_end_le (n := n) i.isLt
       have hj := j.isLt
-      have hin := Nat.mul_le_mul_right n i.isLt
-      rw [Nat.succ_mul] at hin
-      have hout : l.mat + i * n + j < l.mat + x * n ∨ l.mat + x * n + n ≤ l.mat + i * n + j := by
-        rcases Nat.lt_or_gt_of_ne hne with h | h
-        · have := Nat.mul_le_mul_right n h; rw [Nat.succ_mul] at this; omega
-        · have := Nat.mul_le_mul_right n h; rw [Nat.succ_mul] at this; omega
-      rw [u₄ _ hout, hm _ (by omega) (.inl (by omega)), h.mat i j]
+      have hout := cell_outside_row hi j
+      rw [u₄ _ (by omega), hm _ (by omega) (.inl (by omega)), h.mat i j]
       congr 1
       simp only [show i.val < x.val + 1 ↔ i.val < x.val by omega]
   · rw [u₄ a (by omega), hm a (by omega) (.inl ha'), h.same a ha ha']

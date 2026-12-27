@@ -56,16 +56,15 @@ theorem edgeAdjacency_searchEdges (E : Fin n → Fin n → WithTop ℤ) (B : ℕ
   rw [List.filter_append, h₁, h₂ _ (List.nodup_finRange n)]
   simp [Function.comp_def]
 
-theorem mem_rowArcs {f : Fin n → WithTop ℤ} (hf : ∀ j, 0 ≤ f j) {j : Fin n} {c : ℕ} :
+theorem mem_rowArcs {f : Fin n → WithTop ℤ} {j : Fin n} (hf : 0 ≤ f j) {c : ℕ} :
     (j, c) ∈ rowArcs f ↔ f j = ((c : ℤ) : WithTop ℤ) := by
   simp only [rowArcs, List.mem_map, List.mem_filter, List.mem_finRange, true_and, Prod.mk.injEq,
     decide_eq_true_eq]
-  have h := hf j
   constructor
   · rintro ⟨_, hj, rfl, rfl⟩
     obtain ⟨z, hz⟩ := WithTop.ne_top_iff_exists.mp hj
-    rw [← hz] at h ⊢
-    simp [Int.toNat_of_nonneg (WithTop.coe_nonneg.mp h)]
+    rw [← hz] at hf ⊢
+    simp [Int.toNat_of_nonneg (WithTop.coe_nonneg.mp hf)]
   · intro hj
     exact ⟨j, by rw [hj]; exact WithTop.coe_ne_top, rfl, by rw [hj]; exact Int.toNat_natCast c⟩
 
@@ -95,7 +94,7 @@ theorem elim_eq_nonnegDist {N : ExtendedSTNU (Fin n) (Fin m) ℤ} {B : ℕ} {x :
         simp [ExtendedSTNU.nonnegDist]
       | @edge u v d c _ _ hc ih =>
         rw [edgeAdjacency_searchEdges] at hc
-        have hc := (mem_rowArcs (hE u)).mp hc
+        have hc := (mem_rowArcs (hE u _)).mp hc
         refine (nonnegDist_le_add_nonnegPart N x v u).trans ((add_le_add ih hc.le).trans_eq ?_)
         simp
   refine le_antisymm ?_ hle
@@ -113,6 +112,6 @@ theorem elim_eq_nonnegDist {N : ExtendedSTNU (Fin n) (Fin m) ℤ} {B : ℕ} {x :
     | @cons _ z _ c b hc h0 _ ih =>
       obtain ⟨d, hd, hle⟩ := ih hB h₀ h₁ (by omega)
       obtain ⟨d', hd', h⟩ := h₂ z _ d c.toNat hd (by omega) (List.mem_cons_of_mem _
-        ((mem_rowArcs (hE z)).mpr (by rw [Int.toNat_of_nonneg h0]; exact hc)))
+        ((mem_rowArcs (hE z _)).mpr (by rw [Int.toNat_of_nonneg h0]; exact hc)))
       exact ⟨d', h, by omega⟩
 end Cslib.Algorithms.WordRAM.EntryRemoval

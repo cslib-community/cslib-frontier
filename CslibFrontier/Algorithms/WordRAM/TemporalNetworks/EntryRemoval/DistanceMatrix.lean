@@ -156,7 +156,8 @@ private theorem setupPairs_triple {N : ExtendedSTNU (Fin n) (Fin m) ℤ} (h : Ho
     exact (hcell (by omega)).trans (hi ha.1 (by omega))
   have hlen : c = n + ∑ i, count (N.nonnegPart i) := hc.trans (length_searchEdges _ _)
   have hcap : c ≤ n + n * n := by
-    rw [hc, ← edgesTo_self]; exact length_edgesTo_le _ _ le_rfl
+    rw [hlen]
+    exact Nat.add_le_add_left (sum_count_le _) n
   -- A heap in cells that are `0` is empty: compare with a memory that is `0` from here on.
   have hheap : EmptyHeap hV u := by
     let z : Memory.State := ⟨fun a => if a < t.frontier then t.mem a else 0, t.frontier⟩
@@ -244,8 +245,7 @@ theorem allPairs_triple {N : ExtendedSTNU (Fin n) (Fin m) ℤ} (h : Holds w ws �
     hbet, hpot⟩ := Memory.FramedTriple.exists_eq (setupPairs_triple h hP hM hf₁ hw)
   have hcount : y.count ≤ n + n * n := by
     rw [hc₁]
-    exact Nat.add_le_add_left ((Finset.sum_le_card_nsmul _ _ n fun i _ => countOn_le _ _).trans_eq
-      (by simp)) _
+    exact Nat.add_le_add_left (sum_count_le _) n
   obtain ⟨hsafe, hloop⟩ := pairs_triple hord hc hE hD
     (hf.of_le (by rw [hfr]; gcongr)) (hw.of_le (by omega)) hbet
   refine ⟨⟨⟨hw.of_le (by omega), by rw [hs]; exact hf₁, ?_⟩, by rw [hy, ht]; exact hsafe⟩, ?_⟩

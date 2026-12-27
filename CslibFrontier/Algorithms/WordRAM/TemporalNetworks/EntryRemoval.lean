@@ -249,8 +249,7 @@ theorem exists_shrink_program :
   have hI := I.input hw
   have hfr := hI.fr
   obtain ⟨hsafe, hspec⟩ := shrinkProg_triple hI (M := I.maxAbs)
-    ⟨hw.of_le (by unfold Instance.wordBound; omega)⟩
-    (hw.of_le (by unfold Instance.wordBound; omega)) (hw.of_le (by
+    ⟨hw.of_le (by unfold Instance.wordBound; omega)⟩ (hw.of_le (by
       rw [hfr]
       unfold allPairsEnd pairsEnd wsSize Instance.wordBound
       simp only [Nat.mul_add, Nat.mul_left_comm I.n 5, Nat.mul_left_comm I.n 2, Nat.mul_one]

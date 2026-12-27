@@ -143,11 +143,12 @@ private def solveCost (N : ExtendedSTNU (Fin n) (Fin m) ℤ) : ℕ :=
     ((m + 1) * n + (11 * n + 21 * m + 9) * ∑ i, count (N.wait i))
 
 private theorem solve_triple (h : Holds w ws (cleared N s.frontier) s)
-    (hf : Fits w (allPairsEnd n s.frontier)) (hw₁ : Fits w (4 * (n * (n * M) + 1) + 2))
+    (hf : Fits w (allPairsEnd n s.frontier))
     (hw : Room w (2 * (n * (n * M)) + n * M)) (hbd : NetBd N M) (hN : Good N) :
     solveSafe w ⟨n, m, ws⟩ s ∧ HT w s (solve ⟨n, m, ws⟩) (solveCost (flat N)) fun _ t =>
       ∃ σ : St n m, σ.net = ExtendedSTNU.shrink (List.finRange n) (entries n m) (flat N) ∧
         Holds w ws σ t := by
+  have hw₁ : Fits w (4 * (n * (n * M) + 1) + 2) := hw.fits.of_le (by omega)
   have hr := groupRoots_isRooting hN.dispatchable hN.wellFormed
   obtain ⟨he, hD⟩ := hN.dispatchable.flatten hN.wellFormed hr
   have hF : (flat N).WellFormed := hN.wellFormed.flatten
@@ -357,7 +358,6 @@ private theorem cost_le (N : ExtendedSTNU (Fin n) (Fin m) ℤ) (hmn : m ≤ n) :
 /-- **The whole program** finds the smallest network and writes it, in time
 `O(n E + n² log n)` for `E` finite entries. -/
 theorem shrinkProg_triple (h : Input w N s) (hw : Room w (2 * (n * (n * M)) + n * M))
-    (hw₁ : Fits w (4 * (n * (n * M) + 1) + 2))
     (hf : Fits w (allPairsEnd n (s.frontier + wsSize n m))) (hbd : NetBd N M) (hN : Good N) :
     shrinkSafe w (n, m) s ∧ HT w s (shrinkProg (n, m)) (900 * shrinkCost N) fun r t =>
       let out := netWords (ExtendedSTNU.shrink (List.finRange n) (entries n m) (flat N))
@@ -367,8 +367,8 @@ theorem shrinkProg_triple (h : Input w N s) (hw : Room w (2 * (n * (n * M)) + n 
   have hf₀ : Fits w (s.frontier + wsSize n m) := hf.of_le (by
     unfold allPairsEnd pairsEnd; omega)
   obtain ⟨hsafe, hsolve⟩ := solve_triple
-    (s := ⟨clear s.mem s.frontier (wsSize n m), s.frontier + wsSize n m⟩) h.holds hf hw₁ hw hbd hN
-  refine ⟨⟨hw₁.of_le (by omega), hf₀, h.fr.ge, hsafe⟩, ?_⟩
+    (s := ⟨clear s.mem s.frontier (wsSize n m), s.frontier + wsSize n m⟩) h.holds hf hw hbd hN
+  refine ⟨⟨hw.fits.of_le (by omega), hf₀, h.fr.ge, hsafe⟩, ?_⟩
   refine Memory.FramedTriple.mono ?_ (cost_le N hmn) fun _ _ h => h
   unfold shrinkProg
   refine Memory.FramedTriple.allocBlock_bind hf₀ ?_

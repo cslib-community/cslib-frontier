@@ -114,6 +114,9 @@ theorem countOn_insert {S : Finset (Fin n)} {x : Fin n} (hx : x ∉ S) (f : Fin 
 theorem countOn_le (S : Finset (Fin n)) (f : Fin n → WithTop ℤ) : countOn S f ≤ n :=
   (Finset.card_le_univ _).trans (Fintype.card_fin n).le
 
+theorem sum_count_le {p : ℕ} (E : Fin p → Fin n → WithTop ℤ) : ∑ i, count (E i) ≤ p * n :=
+  (Finset.sum_le_card_nsmul _ _ n fun _ _ => countOn_le _ _).trans_eq (by simp)
+
 /-- The cost of a loop over a row that does more for finite entries. -/
 theorem sum_count (f : Fin n → WithTop ℤ) (c d : ℕ) :
     ∑ z, (c + if f z = ⊤ then 0 else d) = c * n + d * count f := by
@@ -129,8 +132,8 @@ theorem sum_count (f : Fin n → WithTop ℤ) (c d : ℕ) :
 theorem nonnegDist_le_add_nonnegPart (N : ExtendedSTNU (Fin n) (Fin m) ℤ) (x y z : Fin n) :
     N.nonnegDist (List.finRange n) x y ≤
       N.nonnegDist (List.finRange n) x z + N.nonnegPart z y :=
-  (ExtendedSTNU.nonnegDist_triangle List.mem_finRange).trans
-    (add_le_add le_rfl (ExtendedSTNU.nonnegDist_le_nonnegPart List.mem_finRange))
+  (ExtendedSTNU.nonnegDist_triangle (List.mem_finRange z)).trans
+    (add_le_add le_rfl ExtendedSTNU.nonnegDist_le_nonnegPart)
 
 /-- Finite distances are at most `n` times the greatest finite entry. -/
 theorem bd_nonnegDist {N : ExtendedSTNU (Fin n) (Fin m) ℤ} {M : ℕ}
