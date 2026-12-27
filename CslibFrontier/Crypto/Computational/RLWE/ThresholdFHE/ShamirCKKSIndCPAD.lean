@@ -8,12 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.RLWE.CKKS.Embedding
-public import CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.INDCPAD
-public import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Shamir
+public import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.ShamirIndCPAD
 public import CslibFrontier.Init
 
-import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Simulation
-import CslibFrontier.Foundations.Data.List.Forall2
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.Linarith
@@ -34,11 +31,9 @@ Background: Shamir secret sharing [Shamir1979], integer Lagrange denominator cle
 [AsharovJainLopezAltTromerVaikuntanathanWichs2012], CKKS approximate arithmetic
 [CheonKimKimSong2017], and `IND-CPA^D` for approximate HE [LiMicciancio2021].
 
-1. Exact integer Lagrange quotient (`lagrangeQuot`, `lagrangeInt_mul_lagrangeQuot`,
-   `abs_lagrangeQuot_le`): using `lagrangeNum_dvd_factorial` from `ThresholdFHE.Shamir`, the
-   integer `lagrangeQuot n S i := (n! / lagrangeNum n S i) * lagrangeDenom n S i` satisfies the
-   unconditional identity `lagrangeInt n S i * lagrangeQuot n S i = (n!) ^ 2` and
-   `|lagrangeQuot n S i| ≤ (n!) ^ 2`.
+1. Exact integer Lagrange quotient: reuses `lagrangeQuot`, `lagrangeInt_mul_lagrangeQuot`, and
+   `abs_lagrangeQuot_le` from `ThresholdFHE.Shamir` (`lagrangeInt n S i * lagrangeQuot n S i =
+   (n!) ^ 2` and `|lagrangeQuot n S i| ≤ (n!) ^ 2`).
 2. Single-honest-party Shamir flooding (`ckksShamirDecPMF`, `ckksShamirIdealDecPMF`,
    `ckksShamirDecPMF_coeff_error_le`, `closeTo_ckksShamirDec_ideal`): the combined decryption is
    paired with all corrupt participants' smudging coins `(e_sm i)_{i ∈ C ∩ S}`. For any honest
@@ -91,8 +86,6 @@ No `CslibFrontierResults/` entry is claimed.
 
 ## Main definitions
 
-* `Cslib.Crypto.RLWE.ThresholdFHE.lagrangeQuot`: integer quotient with
-  `lagrangeInt n S i * lagrangeQuot n S i = (n!) ^ 2`.
 * `Cslib.Crypto.RLWE.ThresholdFHE.ckksShamirDecPMF`,
   `Cslib.Crypto.RLWE.ThresholdFHE.ckksShamirIdealDecPMF`: real and plaintext-only flooded Shamir
   threshold CKKS decryption distributions.
@@ -111,9 +104,6 @@ No `CslibFrontierResults/` entry is claimed.
 
 ## Main results
 
-* `Cslib.Crypto.RLWE.ThresholdFHE.lagrangeInt_mul_lagrangeQuot`,
-  `Cslib.Crypto.RLWE.ThresholdFHE.abs_lagrangeQuot_le`: exact integer quotient identities and
-  bounds.
 * `Cslib.Crypto.RLWE.ThresholdFHE.ckksShamirDecPMF_coeff_error_le`,
   `Cslib.Crypto.RLWE.ThresholdFHE.closeTo_ckksShamirDec_ideal`: support error bounds and
   single-honest-party flooding.
@@ -151,39 +141,7 @@ open Cslib Cslib.Crypto.RLWE Cslib.Crypto.Protocols Cslib.Crypto.Protocols.Secre
 open Cslib.Crypto.RLWE.CKKSAndTFHE Cslib.Probability Cslib.Probability.PMF
 open scoped NNReal ENNReal
 
-/-! ### 1. Exact Integer Lagrange Quotient -/
-
-/-- Integer Lagrange quotient `(n! / lagrangeNum n S i) * lagrangeDenom n S i`, the exact integer
-cofactor of `lagrangeInt n S i` in `(n!) ^ 2`. -/
-@[expose] def lagrangeQuot (n : ℕ) (S : Finset (Fin n)) (i : Fin n) : ℤ :=
-  ((Nat.factorial n : ℤ) / ThresholdRSA.lagrangeNum n S i) * ThresholdRSA.lagrangeDenom n S i
-
-/-- Unconditional exact integer identity `lagrangeInt n S i * lagrangeQuot n S i = (n!) ^ 2`. -/
-theorem lagrangeInt_mul_lagrangeQuot (n : ℕ) (S : Finset (Fin n)) (i : Fin n) :
-    ThresholdRSA.lagrangeInt n S i * lagrangeQuot n S i = (Nat.factorial n : ℤ) ^ 2 := by
-  set F : ℤ := ((Nat.factorial n : ℕ) : ℤ)
-  set D := ThresholdRSA.lagrangeDenom n S i
-  set N := ThresholdRSA.lagrangeNum n S i
-  have hD : F / D * D = F := Int.ediv_mul_cancel (ThresholdRSA.lagrangeDenom_dvd_delta n S i)
-  have hN : F / N * N = F := Int.ediv_mul_cancel (lagrangeNum_dvd_factorial n S i)
-  calc ThresholdRSA.lagrangeInt n S i * lagrangeQuot n S i = (F / D * D) * (F / N * N) := by
-        rw [ThresholdRSA.lagrangeInt, lagrangeQuot]
-        ring
-    _ = F ^ 2 := by rw [hD, hN, sq]
-
-/-- Upper bound `|lagrangeQuot n S i| ≤ (n!) ^ 2`. -/
-theorem abs_lagrangeQuot_le (n : ℕ) (S : Finset (Fin n)) (i : Fin n) :
-    |lagrangeQuot n S i| ≤ ((Nat.factorial n ^ 2 : ℕ) : ℤ) := by
-  have hden : |ThresholdRSA.lagrangeDenom n S i| ≤ (Nat.factorial n : ℤ) :=
-    Int.le_of_dvd (Int.natCast_pos.mpr (Nat.factorial_pos n))
-      (by simpa only [Int.abs_eq_natAbs, Int.natAbs_dvd] using
-        ThresholdRSA.lagrangeDenom_dvd_delta n S i)
-  have hquo : |(Nat.factorial n : ℤ) / ThresholdRSA.lagrangeNum n S i| ≤ (Nat.factorial n : ℤ) :=
-    (Int.abs_ediv_le_abs _ _).trans (by simp)
-  rw [lagrangeQuot, abs_mul, Nat.cast_pow, sq]
-  exact mul_le_mul hquo hden (abs_nonneg _) (Int.natCast_nonneg _)
-
-/-! ### 2. Single-Honest-Party Shamir Threshold CKKS Flooding -/
+/-! ### 1. Single-Honest-Party Shamir Threshold CKKS Flooding -/
 
 private theorem abs_sum_lagrangeInt_smul_supp_le {d n B : ℕ} (S : Finset (Fin n))
     (e_sm : Fin n → Negacyclic ℤ d)
@@ -323,37 +281,13 @@ theorem closeTo_ckksShamirDec_ideal {d q k n M B_e B_sm : ℕ} [Fact q.Prime]
       (ckksShamirIdealDecPMF S C B_sm m)
       ((((d * (lagrangeQuot n S h).natAbs * B_e : ℕ) : ℝ≥0) /
         (2 * B_sm + 1 : ℝ≥0) : ℝ≥0)) := by
-  set X : Negacyclic ℤ d := lagrangeQuot n S h • e
-  have hX : ∀ l, |X.coeffs l| ≤ (((lagrangeQuot n S h).natAbs * B_e : ℕ) : ℤ) := fun l => by
-    rw [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, abs_mul, Int.abs_eq_natAbs,
-      Nat.cast_mul]
-    exact mul_le_mul_of_nonneg_left (he l) (Nat.cast_nonneg _)
-  let I : (Fin n → Negacyclic ℤ d) → Negacyclic ℤ d × ((i : ↥(C ∩ S)) → Negacyclic ℤ d) :=
-    fun e_sm => (((Nat.factorial n ^ 2 : ℕ) : ℤ) • m -
-      ∑ i ∈ S, ThresholdRSA.lagrangeInt n S i • e_sm i, fun i => e_sm i.val)
-  have hreal : ckksShamirDecPMF S C B_sm (shamirShare hkn hnq r s) ct =
-      (piFintype fun _ : Fin n => polyUniformPMF d B_sm).map fun e_sm =>
-        I (Function.update e_sm h (e_sm h - X)) := by
-    rw [ckksShamirDecPMF_eq]
-    refine PMF.map_congr_on_support _ _ _ fun e_sm hsm => Prod.ext ?_ (funext fun i => ?_)
-    · rw [centerLiftPoly_shamirCombine_eq hkn hnq r s S hS ct m e hphase hm he hnowrap hsm]
-      change _ = _ - _
-      rw [← Finset.add_sum_erase S _ hhS, ← Finset.add_sum_erase S _ hhS]
-      have herase : ∑ x ∈ S.erase h, ThresholdRSA.lagrangeInt n S x •
-          Function.update e_sm h (e_sm h - X) x =
-          ∑ x ∈ S.erase h, ThresholdRSA.lagrangeInt n S x • e_sm x :=
-        Finset.sum_congr rfl fun x hx => by
-          rw [Function.update_of_ne (Finset.mem_erase.mp hx).1]
-      rw [Function.update_self, smul_sub, smul_smul, lagrangeInt_mul_lagrangeQuot, herase,
-        smul_add]
-      push_cast
-      abel_nf
-    · have hne : i.val ≠ h := fun heq => hhC (heq ▸ (Finset.mem_inter.mp i.property).1)
-      change e_sm i.val = Function.update e_sm h (e_sm h - X) i.val
-      rw [Function.update_of_ne hne]
-  rw [hreal, ckksShamirIdealDecPMF_eq]
-  simpa only [_root_.PMF.map_comp, Function.comp_def, mul_assoc] using
-    (piFintype_polyUniformPMF_update_sub_closeTo h X hX).map I
+  simpa only [ckksShamirDecPMF_eq, ckksShamirIdealDecPMF_eq, one_smul, id_eq] using
+    closeTo_shamirFlood_of_eq S C h hhS hhC 1 m e he
+      (fun e_sm => centerLiftPoly (shamirCombine S ct fun i =>
+        shamirPartial n 1 ct (shamirShare hkn hnq r s i) (e_sm i)))
+      id fun e_sm hsm => by
+        simpa only [one_smul, id_eq] using
+          centerLiftPoly_shamirCombine_eq hkn hnq r s S hS ct m e hphase hm he hnowrap hsm
 
 /-! ### 3. Linear-Evaluation Shamir Threshold CKKS Scheme -/
 
@@ -652,46 +586,21 @@ theorem indCPADAdvantage_ckksShamirScheme_le {d q k n : ℕ} [Fact q.Prime]
       indCPADSimAdvantage (ckksShamirScheme P C secretLaw errorIntLaw) (ckksShamirIdealDec P C) A +
         2 * (q_D : ℝ≥0) *
           (((d * (lagrangeQuot n P.S h).natAbs * P.maxErrBd : ℕ) : ℝ≥0) /
-            (2 * P.smudgeBd + 1 : ℝ≥0)) := by
-  let Inv : ((i : C) → Negacyclic (ZMod q) d) →
-      (Negacyclic (ZMod q) d × (Fin d → Shamir.Randomness (Shamir.zmodShamirParams P.hkn P.hnq))) →
-      Bool → INDCPADState (Option (ShamirMsg P d)) (Option (ShamirMeta × Ciphertext d q)) → Prop :=
-    fun _ sk b st => ∀ entry ∈ st.entries,
-      ShamirValidPair P sk.1 (if b then entry.msg1 else entry.msg0) entry.ct
-  refine indCPADAdvantage_le_sim_add_two_mul _ (ckksShamirIdealDec P C) Inv _ ?_ A hq
-  refine ⟨fun _ _ _ _ hm => by simp at hm,
-    fun b kp _ st m₀ m₁ ct hst hct entry hmem => ?_,
-    fun b kp _ st op idxs es hst hmap entry hmem => ?_,
-    fun b kp _ st idx entry hst hidx heq => ?_⟩
-  · rcases List.mem_append.mp hmem with hmem | hmem
-    · exact hst entry hmem
-    · rw [List.mem_singleton.mp hmem]
-      exact shamirValidPair_enc P C secretLaw errorIntLaw herr kp.pk kp.sk _ hct
-  · rcases List.mem_append.mp hmem with hmem | hmem
-    · exact hst entry hmem
-    · rw [List.mem_singleton.mp hmem]
-      have hmb : (if b then shamirEvalPlain P op (es.map INDCPADEntry.msg1)
-          else shamirEvalPlain P op (es.map INDCPADEntry.msg0)) =
-          shamirEvalPlain P op (es.map fun e => if b then e.msg1 else e.msg0) := by cases b <;> rfl
-      change ShamirValidPair P kp.sk.1 (if b then shamirEvalPlain P op (es.map INDCPADEntry.msg1)
-        else shamirEvalPlain P op (es.map INDCPADEntry.msg0)) _
-      rw [hmb]
-      exact shamirValidPair_eval P kp.sk.1 op _ _ (List.forall₂_map_left_iff.mpr
-        (List.forall₂_map_right_iff.mpr (List.forall₂_same.mpr fun e he => by
-          obtain ⟨_, _, hgi⟩ := (List.mapM_eq_some_iff_forall₂.mp hmap).flip.exists_mem_of_mem he
-          exact hst e (List.mem_of_getElem? hgi))))
-  · have hvp := hst entry (List.mem_of_getElem? hidx)
-    rw [show (if b then entry.msg1 else entry.msg0) = entry.msg0 by cases b <;> simp [heq]] at hvp
-    generalize entry.msg0 = m0 at hvp ⊢
-    generalize entry.ct = c0 at hvp ⊢
-    cases m0 <;> cases c0 <;> try exact hvp.elim
-    · exact (CloseTo.refl _).mono zero_le
-    · rename_i x c
+            (2 * P.smudgeBd + 1 : ℝ≥0)) :=
+  indCPADAdvantage_option_le (ckksShamirScheme P C secretLaw errorIntLaw) (ckksShamirIdealDec P C)
+    (fun _ _ => True) (fun sk => ShamirValidPair P sk.1)
+    (fun x => x.info.errBd) (d * (lagrangeQuot n P.S h).natAbs) P.maxErrBd
+    (2 * P.smudgeBd + 1 : ℝ≥0)
+    (fun _ _ => trivial) (fun _ => trivial) (fun _ _ h => h) (fun _ _ h => h) (fun _ _ => rfl)
+    (fun pk sk x _ _ hct => shamirValidPair_enc P C secretLaw errorIntLaw herr pk sk (some x) hct)
+    (fun _ _ op ms cts _ h => shamirValidPair_eval P _ op ms cts h)
+    (fun _ _ => CloseTo.refl _)
+    (fun _ sk x c _ hvp => by
       obtain ⟨_, e, hph, he⟩ := hvp
-      refine ((closeTo_ckksShamirDec_ideal P.hkn P.hnq kp.sk.2 kp.sk.1 P.S C P.hS h hhS hhC c.2
-        x.poly e hph x.bound he (shamir_admissible_nowrap x)).map some).mono
-        (ENNReal.coe_le_coe.mpr (div_le_div_of_nonneg_right ?_ zero_le))
-      exact_mod_cast Nat.mul_le_mul_left _ (of_decide_eq_true x.admissible).2.1
+      simpa only [ckksShamirScheme, ckksShamirIdealDec, mul_assoc] using
+        (closeTo_ckksShamirDec_ideal P.hkn P.hnq sk.2 sk.1 P.S C P.hS h hhS hhC c.2 x.poly e hph
+          x.bound he (shamir_admissible_nowrap x)).map some)
+    (fun x => (of_decide_eq_true x.admissible).2.1) A hq
 
 /-- Pivot-free corollary of `indCPADAdvantage_ckksShamirScheme_le`: whenever the qualified
 participating set `P.S` contains at least one honest participant (`¬ P.S ⊆ C`), bounding
@@ -712,13 +621,9 @@ theorem indCPADAdvantage_ckksShamirScheme_le_factorial_sq {d q k n : ℕ} [Fact 
             (2 * P.smudgeBd + 1 : ℝ≥0)) := by
   obtain ⟨h, hh⟩ := Finset.sdiff_nonempty.mpr hSC
   obtain ⟨hhS, hhC⟩ := Finset.mem_sdiff.mp hh
-  refine (indCPADAdvantage_ckksShamirScheme_le P C h hhS hhC secretLaw errorIntLaw herr A hq).trans
-    (add_le_add_right (mul_le_mul_right (div_le_div_of_nonneg_right ?_ zero_le) _) _)
-  have hq_le : (lagrangeQuot n P.S h).natAbs ≤ Nat.factorial n ^ 2 := by
-    have := abs_lagrangeQuot_le n P.S h
-    rw [Int.abs_eq_natAbs] at this
-    exact_mod_cast this
-  exact_mod_cast Nat.mul_le_mul_right P.maxErrBd (Nat.mul_le_mul_left d hq_le)
+  exact (indCPADAdvantage_ckksShamirScheme_le P C h hhS hhC secretLaw errorIntLaw herr A hq).trans
+    (add_le_add_right (mul_le_mul_right (div_le_div_of_nonneg_right
+      (Nat.cast_le.mpr (lagrangeQuot_coeff_bound_le P.S h)) zero_le) _) _)
 
 /-! ### 4. Qualified-Coalition Threshold-Necessity Bound -/
 

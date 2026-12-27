@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Fibonacci.Bounded
 public import CslibFrontier.Algorithms.WordRAM.AdjacencyArrays
-import CslibFrontier.Algorithms.WordRAM.CountingSort
+import CslibFrontier.Foundations.Data.List.Perm
 import CslibFrontier.Computability.WordRAM.Realization.ArrayFill
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
@@ -143,11 +143,8 @@ theorem EmptyHeap.of_zeroAbove {w n K : ℕ} {e : HeapLayout} {hV : ValidHeap w 
 
 private theorem sum_length_edgeAdjacency {n : ℕ} (es : List (Fin n × Fin n × ℕ)) :
     ∑ v, (edgeAdjacency es v).length = es.length := by
-  have h := sum_filter_eq_length (fun e : Fin n × Fin n × ℕ => (e.1 : ℕ)) n es
-    fun e _ => e.1.isLt
-  rw [← Fin.sum_univ_eq_sum_range
-    (fun v => (es.filter fun e => decide ((e.1 : ℕ) = v)).length)] at h
-  simpa [edgeAdjacency, Fin.ext_iff] using h
+  simpa [edgeAdjacency] using
+    ForMathlib.List.sum_filter_eq_length (fun e : Fin n × Fin n × ℕ => e.1) .univ es (by simp)
 
 /-- **One bounded search on a list of edges.** The first edge of each vertex `u` is a loop whose
 length is the bound `β u`. The table then holds the distances of `boundedDijkstra_spec`. -/

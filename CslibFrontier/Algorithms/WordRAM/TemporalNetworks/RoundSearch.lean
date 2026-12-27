@@ -258,13 +258,13 @@ structure Bounded (B : ℕ) (T : STNU.Tables n m) (N : STNU (Fin n) (Fin m) ℤ)
 private theorem Bounded.fits {B w : ℕ} {T : STNU.Tables n m} {N : STNU (Fin n) (Fin m) ℤ}
     {pot : Fin n → ℤ} (h : Bounded B T N pot) (hw : Fits w (12 * B + 8)) (p q : Fin n)
     (c : WithTop ℤ) (hc : (p, q, c) ∈ T.records N ++ N.lowerRecords) :
-    Fits w (Signed.encode (pot p) + BellmanFord.encodeDist c + Signed.encode (pot q) + 4) := by
+    Fits w (Signed.encode (pot p) + Signed.encodeDist c + Signed.encode (pot q) + 4) := by
   have hp := Signed.encode_le_two_mul_add_one (h.pot p)
   have hq := Signed.encode_le_two_mul_add_one (h.pot q)
   cases c with
-  | top => exact hw.of_le (by rw [BellmanFord.encodeDist_top]; omega)
+  | top => exact hw.of_le (by rw [Signed.encodeDist_top]; omega)
   | coe c =>
-    have : BellmanFord.encodeDist (c : WithTop ℤ) ≤ 2 * B + 1 :=
+    have : Signed.encodeDist (c : WithTop ℤ) ≤ 2 * B + 1 :=
       Signed.encode_le_two_mul_add_one (h.records hc)
     exact hw.of_le (by omega)
 

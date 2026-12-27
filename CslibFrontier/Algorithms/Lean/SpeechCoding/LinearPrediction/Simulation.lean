@@ -398,11 +398,11 @@ theorem innovation_eq_of_filter_eq {e : ℤ → E} {c : ℝ}
     simpa using h4.sqrt
   exact tendsto_nhds_unique k1 k2
 
-/-- **A minimum delay whitening filter is the Levinson-Durbin filter**: if a filter without zeros
-in the closed unit disc of the delay turns a stationary sequence into white noise that is not zero,
-then it is the optimal prediction error filter for each memory that is at least its degree. -/
+/-- **A minimum delay whitening filter is the Levinson-Durbin filter**: if a filter without zeros in
+the open unit disc of the delay turns a stationary sequence into white noise that is not zero, then
+it is the optimal prediction error filter for each memory that is at least its degree. -/
 theorem HasAutocorrelation.poly_levinson_eq (h : HasAutocorrelation y r) {c : ℝ} (hc : c ≠ 0)
-    (hA0 : A.coeff 0 = 1) (hA : ∀ z : ℂ, ‖z‖ ≤ 1 → aeval z A ≠ 0)
+    (hA0 : A.coeff 0 = 1) (hA : ∀ z : ℂ, ‖z‖ < 1 → aeval z A ≠ 0)
     (hw : HasAutocorrelation (fun n => filter y n A) (Pi.single 0 c)) {m : ℕ}
     (hm : A.natDegree ≤ m) : (levinson r m).poly = A := by
   -- the infinite past has a projection in the completion
@@ -413,15 +413,15 @@ theorem HasAutocorrelation.poly_levinson_eq (h : HasAutocorrelation y r) {c : �
     change _ = UniformSpace.Completion.toComplₗᵢ (𝕜 := ℝ) (filter y n P)
     simp only [filter_eq_sum_range _ _ P.natDegree.lt_succ_self, map_sum, map_smul]
     rfl
-  have h1 := hy'.filter_eq_innovation hA0 hA (fun i j hij => by
-      rw [hf, hf, UniformSpace.Completion.inner_coe, hw, Pi.single_eq_of_ne (by lia)]) 0
+  have h1 := hy'.filter_eq_innovation hA0 hA (n := 0) fun i hi => by
+    rw [hf, hf, UniformSpace.Completion.inner_coe, hw, Pi.single_eq_of_ne (by lia)]
   have hcn : ‖filter y 0 A‖ ^ 2 = c := by
     rw [← real_inner_self_eq_norm_sq, hw, sub_self, Pi.single_eq_same]
   have h2 (k : ℕ) : c ≤ (levinson r k).error := by
     have := hy'.norm_innovation_sq_le 0 k
     rwa [← h1, hf, UniformSpace.Completion.norm_coe, hcn] at this
   have hc0 : 0 < c := lt_of_le_of_ne (hcn ▸ sq_nonneg _) hc.symm
-  refine (h.eq_levinson_of_norm_filter_le 0 ?_ hm hA0 ?_).symm
+  refine ((h.det_autocorrelationMatrix_ne_zero_iff_eq_levinson 0 m).1 ?_ A hm hA0 ?_).symm
   · exact isNondeterministic_iff.1 ((isNondeterministic_iff_levinson h.even).2 fun k =>
       (hc0.trans_le (h2 k)).ne') m
   · rw [← sq_le_sq₀ (norm_nonneg _) (norm_nonneg _), hcn, (h.levinson_spec m).1]
@@ -440,7 +440,7 @@ theorem exists_poly_levinson_eq [CompleteSpace E] {e : ℤ → E} {c : ℝ} (hc 
   have hy' (n : ℤ) : filter y n A = e n := by
     rw [hy, ← monomial_zero_one, filter_monomial]; simp
   exact ⟨y, r, hr, hy', fun m hm =>
-    hr.poly_levinson_eq hc hA0 hA (by rwa [funext hy']) hm⟩
+    hr.poly_levinson_eq hc hA0 (fun z hz => hA z hz.le) (by rwa [funext hy']) hm⟩
 
 /-- White noise exists, so every minimum delay filter is optimal for some sequence. -/
 private example (hA0 : A.coeff 0 = 1) (hA : ∀ z : ℂ, ‖z‖ ≤ 1 → aeval z A ≠ 0) :
@@ -449,5 +449,35 @@ private example (hA0 : A.coeff 0 = 1) (hA : ∀ z : ℂ, ‖z‖ ≤ 1 → aeval
   let ⟨y, r, hr, _, h⟩ :=
     exists_poly_levinson_eq (by simp) (hasAutocorrelation_shifts_single 1) hA0 hA
   ⟨y, r, hr, h⟩
+
+/-- Problem 4.16: a sequence that the filter `1 / (6 - 5 z⁻¹ + z⁻²)` turns into white noise `e` with
+mean square one has the innovation `6 e`, so the mean squared error is `36`. -/
+private example {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] {e x : ℤ → E}
+    (he : HasAutocorrelation e (Pi.single 0 1))
+    (hx : ∀ n, x n = (6 : ℝ) • e n - (5 : ℝ) • e (n - 1) + e (n - 2)) (n : ℤ)
+    [(past ℝ x n).HasOrthogonalProjection] :
+    innovation ℝ x n = (6 : ℝ) • e n ∧ ‖innovation ℝ x n‖ ^ 2 = 36 := by
+  have he' : HasAutocorrelation (fun n => (6 : ℝ) • e n) (Pi.single 0 36) := fun i j => by
+    rw [real_inner_smul_left, real_inner_smul_right, he, Pi.single_apply, Pi.single_apply]
+    split_ifs <;> norm_num
+  have h1 (n : ℤ) : ‖e n‖ = 1 := by
+    have := he n n
+    rw [real_inner_self_eq_norm_sq, sub_self, Pi.single_eq_same] at this
+    exact (pow_eq_one_iff_of_nonneg (norm_nonneg _) two_ne_zero).1 this
+  suffices h : innovation ℝ x n = (6 : ℝ) • e n from
+    ⟨h, by rw [h, norm_smul, h1]; norm_num⟩
+  refine innovation_eq_of_filter_eq (A := 1) (B := 1 - C (5 / 6) * X + C (1 / 6) * X ^ 2) he'
+    (by simp) (by simp) (by simp) (fun z hz h0 => ?_) ⟨12, fun n => ?_⟩ (fun n => ?_) n
+  · have h2 : (z - 2) * (z - 3) = 0 := by
+      simp only [map_add, map_sub, map_mul, map_pow, aeval_X, aeval_C, map_one] at h0
+      norm_num at h0
+      linear_combination 6 * h0
+    rcases mul_eq_zero.1 h2 with h | h <;> rw [sub_eq_zero.1 h] at hz <;> norm_num at hz
+  · rw [hx]
+    refine (norm_add_le _ _).trans ((add_le_add_left (norm_sub_le _ _) _).trans ?_)
+    simp only [norm_smul, h1]; norm_num
+  · rw [← monomial_zero_one, filter_monomial, C_mul_X_pow_eq_monomial, C_mul_X_eq_monomial, map_add,
+      map_sub, filter_monomial, filter_monomial, filter_monomial, hx, smul_smul, smul_smul]
+    norm_num [smul_smul]
 
 end Cslib.LinearPrediction

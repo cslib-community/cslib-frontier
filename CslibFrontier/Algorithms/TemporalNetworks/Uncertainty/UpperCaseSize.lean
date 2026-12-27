@@ -175,25 +175,6 @@ section Round
 
 variable {r : Rounds n m ℤ} {k : Fin m}
 
-/-- A potential of the old edges fits the new ones into the end of the link. -/
-private theorem IsLowerPotential.le_close {s : Fin n → ℤ} (hs : N.IsLowerPotential r.edge s)
-    (hr : N.IsLowerPotential r.edge (r.pot[·])) (p : Fin n) :
-    (s (N.tgt k) : WithTop ℤ) ≤ s p + (N.close r k)[p] := by
-  cases e : (N.close r k)[p] with
-  | top => simp
-  | coe w =>
-    refine mod_cast (boundedSearch_spec (hr.le_closingArc k)
-      (R := fun p w => s (N.tgt k) ≤ s p + w) (fun {p q v w} hv hw _ => ?_)
-      fun {p w} hw => ?_).2.1 e
-    · have := hs.le_closingArc k p q
-      rw [hv] at this
-      have : s q ≤ s p + v := by exact_mod_cast this
-      omega
-    · simp only [Fin.getElem_fin, Vector.getElem_ofFn, Fin.eta] at hw
-      have := hs.ordinary p (N.tgt k)
-      rw [hw] at this
-      exact_mod_cast this
-
 private theorem repair_bounds {O : Fin n → Fin n → WithTop ℤ} {h h' : Vector ℤ n} {a : Fin n}
     (hh : ∀ p q, q ≠ a → ((h[q] : ℤ) : WithTop ℤ) ≤ (h[p] : ℤ) + min (O p q) (N.lowerArc p q))
     (hrep : N.repair O h a = some h') : (∀ v : Fin n, h'[v] ≤ h[v]) ∧
@@ -255,7 +236,7 @@ theorem Small.round (hs : N.Small W h₀ r.edge (r.pot[·]))
     by_cases hq : ∃ j, N.tgt j = q
     · by_cases hqk : q = N.tgt k
       · rw [hqk, hO', shorten_tgt]
-        exact (hold h).le_close hr p
+        exact hr.le_close (hold h) k p
       · rw [hO', shorten_of_ne hqk fun e => hA (e ▸ hq)]
         exact (hold h).ordinary p q
     · simpa [basicEdges, hq] using h.ordinary p q
@@ -348,7 +329,7 @@ private theorem Tables.neg_le_of_mem_records_shorten {T : Tables n m} (hT : T.Re
   · by_cases hjk : j = k
     · subst hjk
       have h : (N.close r j)[p] = c := by simpa [shorten] using h
-      have := hpot.le_close (k := j) hr p
+      have := hr.le_close hpot j p
       rw [h] at this
       exact neg_le_of_potential hs₁ (p := p) (q := N.tgt j) (by exact_mod_cast this)
     · exact hold (.inr (.inl ⟨j, hj, by simpa [shorten, hjk] using h⟩))

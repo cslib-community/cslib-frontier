@@ -43,19 +43,25 @@ and alternate seed banks share one disjointness proof.
 * `subtreeLayoutWith`, `rootSubtreeLayoutWith`, `ancSpineLayoutWith`, `offSpineLayoutWith`:
   pairwise-disjoint `BitLayout`s over `CoreRegion` parameterized by `seedPort`.
 * `InnerNodeRep`, `LeafNodeRep`, `RootNodeRep`, `SubtreeRep`, `RootSubtreeRep`, `AncSpineRep`,
-  `OffSpineRep`, `StaticTabsRep`, `SharedRootPoolRep`, `TreeStoreRep`: recursive
-  `AddressSpaceStore` representation invariants parameterized by active root count `tc` and
-  abstract root-pool value row `row`.
+  `OffSpineRep`, `StaticTabsRep`, `SharedRootPoolRep`, `RootPoolOverflowEmpty`, `TreeStoreRep`:
+  recursive `AddressSpaceStore` representation invariants parameterized by active root count `tc`
+  and abstract root-pool value row `row`, plus the empty-overflow-bucket predicate on `cnts`.
 
 ## Main results
 
 * `rootPoolVal_add_eq`, `rootOff_shift`: `payloadBaseOffOf` endpoint of `rootPoolValSpan` and
   translation of canonical root-forest section offsets from `forestBitOff = 0`.
-* `nodeSpanWith_fit`, `rootSpanWith_fit`, `nodeSpan_inner_nodeMeta_eq`,
-  `nodeSpan_leaf_nodeMeta_eq`, `offSpine_disj_subtree`: region containment for every node and
+* `nodeSpanWith_disjoint`, `nodeSpanWith_fit`, `rootSpanWith_fit`, `nodeSpan_inner_nodeMeta_eq`,
+  `nodeSpan_leaf_nodeMeta_eq`, `offSpine_disj_subtree`: pairwise disjointness of distinct node
+  slots sharing a `CoreRegion`, region containment for every node and
   level-1 root slot, canonical `metaBitOff` and `leafSubBitOff` alignment of inner and leaf
   `nodeMeta` slots, and disjointness of `offSpineLayoutWith` from any footprint lifted along
   `subtreeLayoutWith`.
+* `nodeSpan_disj_rootPoolVal`, `rootPoolValSpan_fit`: disjointness of `rootPoolValSpan` from every
+  `nodeSpanWith` slot occupying `CoreRegion.valStore`, and containment of `rootPoolValSpan` inside
+  `CoreRegion.valStore`.
+* `coreSpan_disj_of_cb`: specializes the per-region disjointness callback of
+  `Layout.coreModifies_of_stream_bits` to a fitted `BitSpan CoreRegion` inside a footprint.
 * `SubtreeRep.congr_state`, `SubtreeRep.iff_forall_inSubtree`: subtree-local `TreeState` congruence
   and flat `InSubtree` characterization of `SubtreeRep`.
 * `RootSubtreeRep.focus`: zipper equivalence decomposing `RootSubtreeRep` at the level-1 ancestor
@@ -411,7 +417,9 @@ private theorem payload_slot_disj (h : ValidRegime U V n R p_min q_min p_max q_m
     exact ico_disj_of_sep (by omega)
   · exact stride_disj (by omega)
 
-private theorem nodeSpanWith_disjoint (h : ValidRegime U V n R p_min q_min p_max q_max)
+/-- Distinct canonical `nodeSpanWith` slots for `2 ≤ ℓ ≤ depth` and `u < numNodes ℓ` occupying the
+same host `CoreRegion` have disjoint bit intervals. -/
+theorem nodeSpanWith_disjoint (h : ValidRegime U V n R p_min q_min p_max q_max)
     {sp : CoreRegion} (hsp : sp = .seeds ∨ sp = .altSeeds)
     {ℓ₁ ℓ₂ u₁ u₂ : ℕ} {f₁ f₂ : NodeSlot}
     (h2₁ : 2 ≤ ℓ₁) (hd₁ : ℓ₁ ≤ (canonicalSchedule h).depth)
@@ -557,7 +565,9 @@ private theorem nodeSpan_port_ne_shared (h : ValidRegime U V n R p_min q_min p_m
   rcases hrg with rfl | rfl | rfl | rfl <;> cases f <;>
     dsimp only [nodeSpanWith] <;> (try split_ifs) <;> (try dsimp only) <;> decide
 
-private theorem nodeSpan_disj_rootPoolVal (h : ValidRegime U V n R p_min q_min p_max q_max)
+/-- Every canonical `nodeSpanWith` slot occupying `CoreRegion.valStore` has a bit interval disjoint
+from `rootPoolValSpan`. -/
+theorem nodeSpan_disj_rootPoolVal (h : ValidRegime U V n R p_min q_min p_max q_max)
     (ℓ u : ℕ) (f : NodeSlot)
     (hp : (nodeSpanWith h .seeds ℓ u f).port = .valStore) :
     Disjoint (rootPoolValSpan h).bits (nodeSpanWith h .seeds ℓ u f).bits := by
@@ -752,6 +762,35 @@ theorem nodeSpan_leaf_nodeMeta_eq (h : ValidRegime U V n R p_min q_min p_max q_m
       canonicalTreeLayout, canonicalMinimapReplaceLayout, mkCanonicalDfsEnv]
     rw [ite_eq_left (Nat.lt_of_not_ge h3)]
     exact ⟨rfl, rfl⟩
+
+/-- The shared root-pool value span `rootPoolValSpan h` fits inside `CoreRegion.valStore`. -/
+theorem rootPoolValSpan_fit (h : ValidRegime U V n R p_min q_min p_max q_max) :
+    coreStreamCut h (rootPoolValSpan h).port.toFin.val +
+      (rootPoolValSpan h).off + (rootPoolValSpan h).len ≤
+      coreStreamCut h ((rootPoolValSpan h).port.toFin.val + 1) := by
+  let P := canonicalSchedule h
+  let fe0 := canonicalRootForestEnv h 0 0 (forestBitOffOf P)
+  have hvp := rootPoolVal_add_eq h
+  obtain ⟨_, hpl, hsl⟩ := valStore_subregion_le h
+  change rootPoolValOff fe0 + 0 + P.rootValPoolCap * Nat.clog 2 P.valBound ≤ layoutTotalBits h - 1
+  dsimp only [fe0, P] at hvp ⊢
+  omega
+
+/-- Specialize the per-region disjointness callback of `Layout.coreModifies_of_stream_bits` to a
+`BitSpan CoreRegion` fitting inside its port whose bits lie in `G.bits p.port`. -/
+theorem coreSpan_disj_of_cb (h : ValidRegime U V n R p_min q_min p_max q_max)
+    {G : StoreFootprint CoreRegion} {o : ℕ}
+    (hcb : ∀ (r : CoreRegion) {a b : ℕ},
+      coreStreamCut h r.toFin.val ≤ a → b ≤ coreStreamCut h (r.toFin.val + 1) →
+      (∀ j, a ≤ coreStreamCut h r.toFin.val + j →
+        coreStreamCut h r.toFin.val + j < b → j ∈ G.bits r) → o + 1 ≤ a ∨ b ≤ o)
+    (p : BitSpan CoreRegion)
+    (hfit : coreStreamCut h p.port.toFin.val + p.off + p.len ≤
+      coreStreamCut h (p.port.toFin.val + 1))
+    (hsub : ∀ j ∈ p.bits, j ∈ G.bits p.port) :
+    o + 1 ≤ coreStreamCut h p.port.toFin.val + p.off ∨
+      coreStreamCut h p.port.toFin.val + p.off + p.len ≤ o :=
+  hcb p.port (Nat.le_add_right _ _) hfit fun j h1 h2 => hsub j ⟨by omega, by omega⟩
 
 /-! ### Recursive slot resolution and `BitLayout` constructors -/
 
@@ -1192,8 +1231,9 @@ structure StaticTabsRep (P : TreeSchedule) (w : ℕ)
       P.cap
       ((AddressSpace.prependBank (fun _ : Fin (schemeBitOffOf P) => 0) tabs.toBits).packWords w)
 
-/-- Zero-based representation of the shared level-1 root value pool over its directory port `dir`
-and value-array slice `val`. -/
+/-- Zero-based representation of the shared `2 * P.numNodes 1`-bucket level-1 root value pool over
+its directory port `dir` and value-array slice `val`, generic in `cnts` across both active buckets
+`[0, P.numNodes 1)` and overflow buckets `[P.numNodes 1, 2 * P.numNodes 1)`. -/
 @[expose] def SharedRootPoolRep {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (w : ℕ)
     (cnts : ℕ → ℕ) (vals : ℕ → ℕ → ℕ) (dir val : AddressSpace) : Prop :=
@@ -1202,6 +1242,11 @@ and value-array slice `val`. -/
   let poolBits := AddressSpace.prependBank (fun i : Fin dirLen => dir.toBits.mem i.val) val.toBits
   RootPoolRep V { rootPoolEnv fe0 with dirBitOff := 0, valPoolBitOff := dirLen }
     cnts vals (poolBits.packWords w)
+
+/-- Every global-rehash overflow bucket in `[P.numNodes 1, 2 * P.numNodes 1)` of the shared
+level-1 root value pool has count `0`. -/
+@[expose] def RootPoolOverflowEmpty (P : TreeSchedule) (cnts : ℕ → ℕ) : Prop :=
+  ∀ u, P.numNodes 1 ≤ u → u < 2 * P.numNodes 1 → cnts u = 0
 
 /-- Full-tree recursive `AddressSpaceStore CoreRegion` representation invariant. -/
 structure TreeStoreRep {U V n R p_min q_min p_max q_max : ℕ}
@@ -1226,10 +1271,12 @@ structure TreeStoreRep {U V n R p_min q_min p_max q_max : ℕ}
   topSeedRep :
     st.topSeed = extractNodeSeed (canonicalSchedule h) 0 0 0 (canonicalSchedule h).cap w
       (((topSeedSpan (canonicalSchedule h)).get r).packWords w)
-  /-- Shared root value pool coupled with every recursive level-1 `RootSubtreeRep`. -/
+  /-- Shared root value pool (with `RootPoolOverflowEmpty`) coupled with every recursive level-1
+  `RootSubtreeRep`. -/
   forest :
     ∃ (cnts : ℕ → ℕ) (vals : ℕ → ℕ → ℕ),
       SharedRootPoolRep h w cnts vals (r .rootPoolDir) ((rootPoolValSpan h).get r) ∧
+      RootPoolOverflowEmpty (canonicalSchedule h) cnts ∧
       ∀ u₁ : Fin ((canonicalSchedule h).numNodes 1),
         RootSubtreeRep (canonicalSchedule h) w scheme st u₁ (cnts u₁.val)
           ((rootSubtreeLayoutWith h .seeds (Or.inl rfl) u₁).get r) (vals u₁.val)
@@ -1605,11 +1652,11 @@ theorem TreeStoreRep.of_node_write {h : ValidRegime U V n R p_min q_min p_max q_
       (fun x hx => hleaves_ne x (by rintro rfl hv
                                     exact hout (hv ▸ hx)))
   obtain ⟨htop_eq, hpv_eq, hanc_eq, hoff_eq, hkeep⟩ := node_fp_views_eq h h2 hℓ u hmod hres hF
-  obtain ⟨cnts, vals, hpool, hfor⟩ := hrep.forest
+  obtain ⟨cnts, vals, hpool, hov, hfor⟩ := hrep.forest
   obtain ⟨hhdr, htabs⟩ := hdr_tabs_of_toBits hsc (hport .hdr (Or.inl rfl))
     (hport .tabs (Or.inr (Or.inl rfl))) hrep.hdrRep hrep.tabsRep
   refine ⟨hrep.val_le_two_pow, hcl, hhdr, htabs, htop.trans (htop_eq.symm ▸ hrep.topSeedRep),
-    cnts, vals, ?_, fun u₁ => ?_⟩
+    cnts, vals, ?_, hov, fun u₁ => ?_⟩
   · simp only [SharedRootPoolRep, hport .rootPoolDir (Or.inr (Or.inr rfl)), hpv_eq]
     exact hpool
   rcases eq_or_ne u₁ (P.ancestorAt (Nat.one_le_of_lt h2) u) with rfl | hu1
@@ -1670,6 +1717,7 @@ theorem TreeStoreRep.of_rootForest_write {h : ValidRegime U V n R p_min q_min p_
           (((rootSpanWith h .seeds u₁.val .seed).get r').packWords w)) →
       ∃ (cnts : ℕ → ℕ) (vals : ℕ → ℕ → ℕ),
         SharedRootPoolRep h w cnts vals (r' .rootPoolDir) ((rootPoolValSpan h).get r') ∧
+        RootPoolOverflowEmpty (canonicalSchedule h) cnts ∧
         ∀ u₁ : Fin ((canonicalSchedule h).numNodes 1),
           RootNodeRep (canonicalSchedule h) w (st'.roots u₁) (cnts u₁.val)
             (fun f => (rootSpanWith h .seeds u₁.val f).get r') (vals u₁.val)) :
@@ -1684,14 +1732,14 @@ theorem TreeStoreRep.of_rootForest_write {h : ValidRegime U V n R p_min q_min p_
         | (simp only [nonRepStreamRegions, Set.mem_ofPred_eq, CoreRegion.toFin] at hnr
            exact absurd hnr (by decide))
   have hsd := hport .seeds (Or.inr (Or.inr rfl))
-  obtain ⟨_, _, -, hfor⟩ := hrep.forest
+  obtain ⟨_, _, -, -, hfor⟩ := hrep.forest
   obtain ⟨hhdr, htabs⟩ := hdr_tabs_of_toBits hsc (hport .hdr (Or.inl rfl))
     (hport .tabs (Or.inr (Or.inl rfl))) hrep.hdrRep hrep.tabsRep
-  obtain ⟨cnts', vals', hpool', hrn'⟩ := hroots' fun u₁ => by
+  obtain ⟨cnts', vals', hpool', hov', hrn'⟩ := hroots' fun u₁ => by
     dsimp only [BitSpan.get, rootSpanWith]
     rw [hsd]
     exact (hfor u₁).rootNode.seed_eq
-  refine ⟨hrep.val_le_two_pow, hcl, hhdr, htabs, ?_, cnts', vals', hpool',
+  refine ⟨hrep.val_le_two_pow, hcl, hhdr, htabs, ?_, cnts', vals', hpool', hov',
     fun u₁ => ⟨hrn' u₁, fun b => ?_⟩⟩
   · dsimp only [BitSpan.get, topSeedSpan]
     rw [htop, hsd]
