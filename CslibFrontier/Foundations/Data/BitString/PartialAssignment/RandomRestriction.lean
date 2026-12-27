@@ -38,6 +38,8 @@ This module defines the product `p`-random restriction distribution `R_p` on
 
 * `Cslib.BitString.rpCoordWeight_nonneg`, `Cslib.BitString.sum_rpCoordWeight`: nonnegativity and
   unit-sum normalization of single-coordinate weights.
+* `Cslib.BitString.rpWeight_eq_pow`, `Cslib.BitString.rpWeight_ratio`: dependence on the
+  number of free coordinates and the weight ratio when fixing coordinates.
 * `Cslib.BitString.rpWeight_nonneg`, `Cslib.BitString.sum_rpWeight`: nonnegativity and unit-sum
   normalization of `rpWeight p` over `PartialAssignment (Fin n)`.
 * `Cslib.BitString.rpProb_nonneg`, `Cslib.BitString.rpProb_mono`: basic probability properties of
@@ -111,22 +113,36 @@ theorem sum_rpWeight (p : ℝ) :
     _ = ∏ _ : Fin n, (1 : ℝ) := Finset.prod_congr rfl fun _ _ => sum_rpCoordWeight p
     _ = 1 := Finset.prod_const_one
 
+/-- The product weight depends only on the number of free coordinates. -/
+theorem rpWeight_eq_pow (p : ℝ) (ρ : PartialAssignment (Fin n)) :
+    rpWeight p ρ = p ^ #ρ.free * ((1 - p) / 2) ^ (n - #ρ.free) := by
+  have h (i : Fin n) : rpCoordWeight p (ρ i) = if ρ i = none then p else (1 - p) / 2 := by
+    cases ρ i <;> simp [rpCoordWeight]
+  simp only [rpWeight, h, prod_ite, prod_const, PartialAssignment.free]
+  have hc := card_filter_add_card_filter_not (s := univ) (fun i => ρ i = none)
+  rw [card_univ, Fintype.card_fin] at hc
+  rw [← Nat.sub_eq_of_eq_add' hc.symm]
+
+/-- Fixing `s` previously free coordinates changes the weight by the same ratio
+regardless of their values. -/
+theorem rpWeight_ratio {ρ θ : PartialAssignment (Fin n)} {p : ℝ} {s : ℕ} (hp : p ≠ 1)
+    (h : #ρ.free = #θ.free + s) :
+    rpWeight p ρ = (2 * p / (1 - p)) ^ s * rpWeight p θ := by
+  have hn : #ρ.free ≤ n := (card_le_univ _).trans_eq (Fintype.card_fin _)
+  rw [rpWeight_eq_pow, rpWeight_eq_pow, h, show n - #θ.free = n - (#θ.free + s) + s by omega,
+    pow_add, pow_add]
+  simp only [div_pow, mul_pow]
+  have ht : 1 - p ≠ 0 := sub_ne_zero.mpr hp.symm
+  field_simp
+
 /-- When `ρ i = none` and `p ≠ 1`,
 `rpWeight p ρ = (2 * p / (1 - p)) * rpWeight p (update ρ i (some b))`. -/
 theorem rpWeight_eq_mul_update_some {p : ℝ} (hp1 : p ≠ 1)
     {ρ : PartialAssignment (Fin n)} {i : Fin n} (hi : ρ i = none) (b : Bool) :
     rpWeight p ρ = (2 * p / (1 - p)) * rpWeight p (update ρ i (some b)) := by
-  unfold rpWeight
-  rw [← Finset.mul_prod_erase univ _ (mem_univ i),
-    ← Finset.mul_prod_erase univ (fun j => rpCoordWeight p (update ρ i (some b) j)) (mem_univ i)]
-  have hrest :
-      ∏ j ∈ univ.erase i, rpCoordWeight p (update ρ i (some b) j) =
-        ∏ j ∈ univ.erase i, rpCoordWeight p (ρ j) :=
-    Finset.prod_congr rfl fun j hj => by rw [update_of_ne (ne_of_mem_erase hj)]
-  have h1p : 1 - p ≠ 0 := sub_ne_zero.mpr hp1.symm
-  rw [hrest, update_self, hi]
-  simp only [rpCoordWeight]
-  field_simp
+  simpa only [pow_one] using rpWeight_ratio (ρ := ρ) (θ := update ρ i (some b))
+    (s := 1) hp1 (by rw [PartialAssignment.free_update, card_erase_add_one
+      (PartialAssignment.mem_free.mpr hi)])
 
 /-- Probability generating function of the number of coordinates in `U` left free
 by an independent restriction. The polynomial identity holds for all real `p` and `t`. -/

@@ -10494,6 +10494,14 @@ For `p = 1/2`, retaining width at least a positive `w` requires at least `w` var
 The bound also holds at `w = 0` and for terms outside Definition 4.1 with both signs of some variable.
 In the latter case, survival requires at least one chosen literal per variable to escape falsification.
 The width counts distinct free variables, which for consistent terms counts each remaining literal once by `Term.length_dedup_of_consistent` in [DNF/ModelCount](../CslibFrontier/Logics/Propositional/DNF/ModelCount.lean).
+§4.4, p. 100, Håstad’s Switching Lemma and the Baby Switching Lemma.
+[DecisionTree/ProductSwitching](../CslibFrontier/Computability/DecisionTree/ProductSwitching.lean) proves the bound `(5pw)^k` for DNFs and CNFs under independent restrictions with free probability `p`.
+At `k = 1`, [DecisionTree/Basic](../CslibFrontier/Computability/DecisionTree/Basic.lean) identifies positive complexity with nonconstancy.
+The induction on terms allows conditioning on any event closed under fixing additional variables.
+If the first term survives, query its free variables.
+Of the assignments to these variables, one satisfies the term and only the others need the remaining formula.
+[PartialAssignment/RandomRestriction](../CslibFrontier/Foundations/Data/BitString/PartialAssignment/RandomRestriction.lean) gives the weight ratio for fixing a set of variables.
+Summing over the possible sets and their falsifying assignments gives the constant five without conditioning on the number of free coordinates.
 §4.4, pp. 101–102, Lemma 4.21, Theorem 4.22 and Lemma 4.23.
 [DecisionTree/RestrictionSpectrum](../CslibFrontier/Computability/DecisionTree/RestrictionSpectrum.lean) proves both lemmas using independent restrictions with free probability `p`.
 For a frequency `U`, let `X` count the surviving coordinates.
