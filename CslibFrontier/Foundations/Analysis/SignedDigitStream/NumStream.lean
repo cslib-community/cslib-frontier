@@ -39,6 +39,8 @@ an approximation of its value. This is a pure specification; no procedure comput
 * `Cslib.SignedDigitStream.streamVal_rankDigits`, `Cslib.SignedDigitStream.rankDigits_spec`: the
   rank digits represent the order statistic.
 * `Cslib.SignedDigitStream.rankDigits_zero`: the rank of zero operands is zero.
+* `Cslib.SignedDigitStream.diffDigit_rankApprox_eq`: for operands at most `1`, the rank digits are
+  the difference digits of the zero-padded rank approximation.
 * `Cslib.SignedDigitStream.mul_streamVal_shiftClipDigit`: shifting and clipping changes the unit.
 * `Cslib.SignedDigitStream.streamVal_unitBitDigit`, `Cslib.SignedDigitStream.streamVal_delayDigits`:
   the values of a single bit and of delayed digits.
@@ -129,6 +131,19 @@ theorem rankDigits_zero (k n : ℕ) :
     le_antisymm (Finset.kthLargest_le le_rfl fun _ _ => le_rfl) Finset.kthLargest_nonneg
   funext t
   cases t <;> simp [rankDigits, ofApprox, zeroPaddedRankApprox, zeroDig, hp, hk, diffDigit, toDig]
+
+/-- **The rank digits of operands at most `1`** are the difference digits of the zero-padded rank
+approximation. -/
+theorem diffDigit_rankApprox_eq {k n : ℕ} {x : ℕ → ℕ → Dig}
+    (hx : ∀ a < n, streamVal (fun t => (x a t).val) ≤ 1) :
+    diffDigit (zeroPaddedRankApprox k (Finset.range n) fun a t => (x a t).val) =
+      fun t => (rankDigits k n x t).val := by
+  funext t
+  rw [rankDigits, ofApprox]
+  refine (toDig_val (diffDigit_isSignedStream ?_ (zeroPaddedRankApprox_isScaledApprox _ _
+    fun i _ => isSignedStream_val _) t)).symm
+  rw [abs_of_nonneg Finset.kthLargest_nonneg]
+  exact Finset.kthLargest_le zero_le_one fun i hi => hx i (Finset.mem_range.mp hi)
 
 /-- The digits of a stream scaled by `2 ^ v` and clipped to `[-1, 1]`. -/
 @[expose] def shiftClipDigit (v : ℕ) (x : ℕ → Dig) : ℕ → Dig :=

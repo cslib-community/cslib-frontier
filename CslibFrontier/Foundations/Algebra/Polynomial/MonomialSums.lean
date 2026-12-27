@@ -1,7 +1,8 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger, Mayank Rathee, Anton Kovsharov. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Mayank Rathee, Anton Kovsharov, Karn Seth.
+All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger, Mayank Rathee, Anton Kovsharov, Brandon Weeks
+Authors: Samuel Schlesinger, Mayank Rathee, Anton Kovsharov, Brandon Weeks, Karn Seth
 -/
 
 module
@@ -11,13 +12,15 @@ public import CslibFrontier.Init
 public import Mathlib.RingTheory.Polynomial.Basic
 import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import Mathlib.Algebra.Polynomial.BigOperators
+import Mathlib.Algebra.Polynomial.Eval.Degree
 
 /-!
 # Coefficients and degree bounds for finite monomial sums
 
 These identities read coefficients from finite, prefix, and subset-indexed
 sums of monomials, and bound their degree from the supplied exponents. They
-serve the BCH syndrome decoder and Reed–Solomon list-decoding proofs.
+serve the BCH syndrome decoder and Reed–Solomon list-decoding proofs. The binomial
+coefficient formula also serves the Krawtchouk and MacWilliams calculations.
 
 ## Main results
 
@@ -110,5 +113,12 @@ theorem coeff_sum_subtype_C_mul_X_pow {R : Type*} [Semiring R] {k : ℕ}
     simp
   · exact sum_eq_zero fun j _ => by
       simp [show (j.val : ℕ) ≠ (u : ℕ) from fun h => hu (Fin.ext h ▸ j.property)]
+
+/-- The coefficient of a power of a linear polynomial with constant term one. -/
+theorem coeff_one_add_C_mul_X_pow {R : Type*} [CommSemiring R] (c : R) (m n : ℕ) :
+    ((1 + C c * X) ^ m).coeff n = c ^ n * (m.choose n : R) := by
+  rw [show (1 + C c * X : R[X]) ^ m = ((1 + X : R[X]) ^ m).comp (C c * X) by
+        rw [pow_comp, add_comp, one_comp, X_comp],
+    comp_C_mul_X_coeff, _root_.Polynomial.coeff_one_add_X_pow, mul_comm]
 
 end Cslib.ForMathlib.Polynomial

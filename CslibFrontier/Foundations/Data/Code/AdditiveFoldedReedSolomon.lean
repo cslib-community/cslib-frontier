@@ -455,15 +455,14 @@ private theorem exists_hasseCoeff_natDegree_eq_sup {F : Type*} [Field F] {β : F
   have hv_ne : v ≠ 0 := fun hv0 =>
     (Polynomial.leadingCoeff_ne_zero.mpr (mem_filter.mp hj₀).2)
       (by simpa only [v, M, hmax, Polynomial.leadingCoeff, Pi.zero_apply] using congrFun hv0 j₀)
-  let V : Matrix (Fin s) (Fin s) F := Matrix.vandermonde fun j : Fin s => (j.val : F)
-  have hV_det : V.det ≠ 0 := Matrix.det_vandermonde_ne_zero_iff.mpr fun i j hij =>
+  have hcast : Function.Injective (fun j : Fin s => (j.val : F)) := fun i j hij =>
     Fin.ext (congrArg (Fin.val (n := k)) (natCast_injective_fin (k := k) hchar
       (a₁ := ⟨i.val, by omega⟩) (a₂ := ⟨j.val, by omega⟩) hij))
-  obtain ⟨u₁, hu₁⟩ := Function.ne_iff.mp fun h0 =>
-    hV_det (Matrix.det_transpose V ▸ Matrix.exists_mulVec_eq_zero_iff.mp ⟨v, hv_ne, h0⟩)
-  have hBu1_coeff : (B u₁.val).coeff M = β ^ u₁.val * Matrix.mulVec V.transpose v u₁ := by
-    sum_ring [B, V, v, Matrix.mulVec, dotProduct, Polynomial.finsetSum_coeff,
-      Polynomial.coeff_C_mul, mul_pow, Matrix.transpose_apply, Matrix.vandermonde_apply]
+  let powerSum (u : Fin s) : F := ∑ j : Fin s, v j * (j.val : F) ^ u.val
+  obtain ⟨u₁, hu₁⟩ := Function.ne_iff.mp <| show powerSum ≠ 0 from fun h0 =>
+    hv_ne (Matrix.eq_zero_of_forall_pow_sum_mul_pow_eq_zero hcast (congrFun h0))
+  have hBu1_coeff : (B u₁.val).coeff M = β ^ u₁.val * powerSum u₁ := by
+    sum_ring [B, powerSum, v, Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul, mul_pow]
   have hBu1_coeff_ne : (B u₁.val).coeff M ≠ 0 :=
     hBu1_coeff ▸ mul_ne_zero (pow_ne_zero _ hβ) hu₁
   exact ⟨u₁, fun h0 => hBu1_coeff_ne (by simp [h0]),

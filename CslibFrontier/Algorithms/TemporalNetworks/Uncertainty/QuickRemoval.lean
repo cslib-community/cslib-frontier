@@ -1326,7 +1326,7 @@ public theorem IsDispatchable.quickShrink_eq [Fintype V] (h : N.IsDispatchable) 
     (es : List (Entry V K)) :
     quickShrink (N.worstDist ks) (N.waitDist ks) es N = ExtendedSTNU.shrink ks es N := by
   rcases subsingleton_or_nontrivial G with hG | hG
-  · obtain ⟨hK, hV⟩ := hfix.subsingleton hlt
+  · obtain ⟨hK, hV⟩ := hfix.subsingleton hN.lower_pos
     exact quickShrink_eq_of_subsingleton _ _ es N
   have hT := tables_worstDist h hN hks
   revert hT

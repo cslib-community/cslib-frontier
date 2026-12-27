@@ -384,7 +384,9 @@ private abbrev HetSessSpec (n : ℕ) (SubIn SubOut NQ NR : Fin m → Type) :=
     (fun i => RoutedNetQ n (SubIn i) (NQ i))
     (fun i => RoutedNetR (SubOut i) (NR i))
 
-private abbrev SubSimFamily (n : ℕ) (SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Fin m → Type) : Type 1 :=
+/-- Per-session simulator machines `S j` translating session `j`'s routed network port from
+`(NQ₁ j, NR₁ j)` to `(NQ₂ j, NR₂ j)`. -/
+abbrev SubSimFamily (n : ℕ) (SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Fin m → Type) : Type 1 :=
   (j : Fin m) →
     Machine (netSpec (RoutedNetQ n (SubIn j) (NQ₂ j)) (RoutedNetR (SubOut j) (NR₂ j)))
       (netSpec (RoutedNetQ n (SubIn j) (NQ₁ j)) (RoutedNetR (SubOut j) (NR₁ j)))
@@ -394,7 +396,9 @@ private abbrev SubAdvFamily (n : ℕ) (SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Fi
     Adversary n (RoutedNetQ n (SubIn j) (NQ₁ j)) (RoutedNetR (SubOut j) (NR₁ j))
       (RoutedNetQ n (SubIn j) (NQ₂ j)) (RoutedNetR (SubOut j) (NR₂ j))
 
-private abbrev PkgNetSpec (n : ℕ) (In Out NetQ NetR : Type)
+/-- Adversary network interface of a packaged composition `pkgComposeHetFamily P ρ π`: routed outer
+party and network ports, with session ports under `HetMultiNetQ.sub`. -/
+abbrev PkgNetSpec (n : ℕ) (In Out NetQ NetR : Type)
     (SubIn NQ : Fin m → Type) (OuterR : Type) :=
   netSpec (RoutedNetQ n In (HetMultiNetQ m NetQ fun i => RoutedNetQ n (SubIn i) (NQ i)))
     (RoutedNetR Out (NetR ⊕ OuterR))
@@ -406,12 +410,14 @@ private abbrev PkgEnv (n : ℕ) (In Out NetQ NetR : Type)
     (RoutedNetR Out (NetR ⊕ OuterR))
 
 /-- Project an outer composed reply to session `j`'s routed network reply via `P.proj j`. -/
-private def pkgSubReply (P : MultiReplyPkg m SubOut NR OuterR) (j : Fin m) :
+@[expose] def pkgSubReply (P : MultiReplyPkg m SubOut NR OuterR) (j : Fin m) :
     RoutedNetR Out (NetR ⊕ OuterR) → RoutedNetR (SubOut j) (NR j)
   | .inr (.inr r) => P.proj j r
   | _ => .inl none
 
-private def liftPkgMultiSubNet {α : Type} (P : MultiReplyPkg m SubOut NR OuterR) (j : Fin m)
+/-- Redirect a program over session `j`'s routed network port to `HetMultiNetQ.sub j` of the
+packaged composition, projecting replies with `pkgSubReply P j`. -/
+@[expose] def liftPkgMultiSubNet {α : Type} (P : MultiReplyPkg m SubOut NR OuterR) (j : Fin m)
     (program : ProbOracleComp (netSpec (RoutedNetQ n (SubIn j) (NQ j))
       (RoutedNetR (SubOut j) (NR j))) α) :
     ProbOracleComp (PkgNetSpec n In Out NetQ NetR SubIn NQ OuterR) α :=
@@ -423,7 +429,9 @@ private def liftPkgMultiSubNet {α : Type} (P : MultiReplyPkg m SubOut NR OuterR
         (spec := PkgNetSpec n In Out NetQ NetR SubIn NQ OuterR) (.inr (.sub j q)))
     program
 
-private def pkgMultiHybridSimMachine
+/-- Machine underlying `pkgMultiHybridSim`: forwards outer traffic, runs `S j` on session `j`'s
+traffic, and keeps the per-session states as a tuple. -/
+@[expose] def pkgMultiHybridSimMachine
     (P₁ : MultiReplyPkg m SubOut NR₁ OuterR₁) (P₂ : MultiReplyPkg m SubOut NR₂ OuterR₂)
     (S : SubSimFamily n SubIn SubOut NQ₁ NR₁ NQ₂ NR₂) :
     Machine (PkgNetSpec n In Out NetQ NetR SubIn NQ₂ OuterR₂)
@@ -442,7 +450,7 @@ private def pkgMultiHybridSimMachine
 
 /-- Packaged parallel simulator for `pkgComposeHetFamily P₁ ρ π` against
 `pkgComposeHetFamily P₂ ρ φ`. -/
-def pkgMultiHybridSim
+@[expose] def pkgMultiHybridSim
     (P₁ : MultiReplyPkg m SubOut NR₁ OuterR₁) (P₂ : MultiReplyPkg m SubOut NR₂ OuterR₂)
     (S : (j : Fin m) →
       Adversary n (RoutedNetQ n (SubIn j) (NQ₁ j)) (RoutedNetR (SubOut j) (NR₁ j))
