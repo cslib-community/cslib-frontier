@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 91 | 0 | 25 | 0 | 20 | **66.9%** | 60.7% |
 | Theorem | 309 | 9 | 2.9% | 300 | 156 | 4 | 56 | 0 | 84 | **53.3%** | 51.8% |
 | Lemma | 142 | 76 | 53.5% | 66 | 35 | 0 | 14 | 0 | 17 | **53.0%** | 24.6% |
-| Exercise | 440 | 115 | 26.1% | 325 | 105 | 3 | 30 | 0 | 187 | **33.2%** | 24.5% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **387** | **7** | **125** | **0** | **308** | **47.6%** | **37.8%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 106 | 3 | 30 | 0 | 186 | **33.5%** | 24.8% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **388** | **7** | **125** | **0** | **307** | **47.8%** | **37.9%** |
 
 ### Rationale for non-reusable items
 
@@ -34,7 +34,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 83 | 0 | 13 | 10 | **78.3%** |
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | **100.0%** |
-| Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 23 | 0 | 11 | 12 | **50.0%** |
+| Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 24 | 0 | 11 | 11 | **52.2%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 21 | 1 | 9 | 46 | **28.6%** |
 | Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 19 | 1 | 15 | 29 | **31.2%** |
@@ -340,7 +340,7 @@ Audited 88 items (75 formalizable, 13 not reusable): **75 covered** (100.0% of f
 
 ## Chapter 4: DNF formulas and small-depth circuits
 
-Audited 57 items (46 formalizable, 11 not reusable): **23 covered** (50.0% of formalizable; 23 direct, 0 source corrected), 11 partial, 12 not located.
+Audited 57 items (46 formalizable, 11 not reusable): **24 covered** (52.2% of formalizable; 24 direct, 0 source corrected), 11 partial, 11 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -398,7 +398,7 @@ Audited 57 items (46 formalizable, 11 not reusable): **23 covered** (50.0% of fo
 | Ex. 4.15, Tribes_n is Ω(1)-far from every (3/4)n-junta | Exercise | 109 | **Covered.** `Cslib.BitString.one_div_256_le_hammingDist_tribes_div` in [TribesJunta.lean](../CslibFrontier/Foundations/BooleanAnalysis/TribesJunta.lean) proves distance at least `1/256` from every `(3/4)n`-junta. |
 | Ex. 4.16, Transitive-symmetric function with Var ≥ Ω(1) has I[f] ≥ Ω(log n) | Exercise | 109 | **Not located.** Immediate consequence of KKL (`Cslib.BitString.exists_expect_sub_expect_sq_mul_log_card_div_le_influence`) and `Cslib.BitString.influence_signVal_eq_of_isPretransitive`, not stated as a standalone theorem. |
 | Ex. 4.17, Sharp total influence bound I[f] ≤ w for width-w CNF/DNF | Exercise | 109 | **Not located.** Decision-tree / permutation argument proving `I[f] ≤ w` is not located. |
-| Ex. 4.18, Random monotone DNF and non-existence of small DNFs | Exercise | 109 | **Not located.** Random monotone DNF construction is not located. |
+| Ex. 4.18, Random monotone DNF and sensitivity compared with majority | Exercise | 109–110 | **Covered.** [DNF/RandomMonotone.lean](../CslibFrontier/Logics/Propositional/DNF/RandomMonotone.lean) counts false rows and proves `conditional_product`, `card_pattern` and `conditional_sensitivity_ge` for sampling with replacement. [QueryComplexity/RandomMonotoneDNF.lean](../CslibFrontier/Computability/QueryComplexity/RandomMonotoneDNF.lean) proves `central_band_ge`, `exists_sensitive_dnf` and `sensitivity_comparison` for all sufficiently large square lengths. Sensitivity of order `√n` occurs on a constant fraction of inputs, while majority has positive sensitivity on at most a `2/√n` fraction. |
 | Ex. 4.19, Baby Switching Lemma with constant 3 | Exercise | 110 | **Not located.** Tighter constant-3 `δ`-random Baby Switching Lemma is not located. |
 | Ex. 4.20, Prove Theorem 4.30 via (d, w, s')-circuits | Exercise | 110 | **Not reusable.** Proof-completion exercise duplicating Theorem 4.30 with no separate reusable statement. |
 
