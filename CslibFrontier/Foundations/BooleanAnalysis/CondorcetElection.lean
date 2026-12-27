@@ -44,7 +44,13 @@ Arrow's Theorem also allows a different unanimous rule in each election: if ther
 Condorcet winner, the three rules agree (`BitString.eq_of_forall_exists_isCondorcetWinner`), so they
 are one dictator (`BitString.exists_forall_eq_of_forall_exists_isCondorcetWinner`)
 [O'Donnell, Exercise 2.51(a)][ODonnell2014]; `BitString.IsCondorcetWinner` takes one rule per
-election, and the book's election using `f` is `fun _ => f`.
+election, and the book's election using `f` is `fun _ => f`. For `m ≥ 3` candidates
+(`BitString.pairwiseVotes`, `BitString.IsCondorcetWinnerM`), placing any triple `{a, b, c}` at the
+top of every voter's ranking reduces to the 3-candidate theorem on every triple and glues the
+resulting dictators across all ordered pairs
+(`BitString.exists_forall_eq_of_forall_exists_isCondorcetWinnerM`,
+`BitString.exists_eq_of_forall_exists_isCondorcetWinnerM`)
+[O'Donnell, Exercise 2.51(b)][ODonnell2014].
 The same formula bounds the probability by `7/9 + 2/9 W^1[F]`
 (`BitString.condorcetWinnerProb_le`) [O'Donnell, Corollary 2.59][ODonnell2014]. With the
 Friedgut–Kalai–Naor theorem this gives the robust version: if the probability is at least
@@ -58,6 +64,10 @@ Friedgut–Kalai–Naor theorem this gives the robust version: if the probabilit
 * `Cslib.BitString.IsCondorcetWinner`: a candidate wins both of its pairwise elections.
 * `Cslib.BitString.condorcetWinnerProb`: the probability of a Condorcet winner under impartial
   culture.
+* `Cslib.BitString.pairwiseVotes`: the votes in the pairwise election of `a` against `b` among
+  `m` candidates.
+* `Cslib.BitString.IsCondorcetWinnerM`: a candidate beats every other candidate in an
+  `m`-candidate Condorcet election.
 
 ## Main results
 
@@ -70,6 +80,9 @@ Friedgut–Kalai–Naor theorem this gives the robust version: if the probabilit
 * `Cslib.BitString.eq_of_forall_exists_isCondorcetWinner`,
   `Cslib.BitString.exists_forall_eq_of_forall_exists_isCondorcetWinner`: Exercise 2.51(a), Arrow's
   Theorem for three different unanimous rules.
+* `Cslib.BitString.exists_forall_eq_of_forall_exists_isCondorcetWinnerM`,
+  `Cslib.BitString.exists_eq_of_forall_exists_isCondorcetWinnerM`: Exercise 2.51(b), Arrow's
+  Theorem for `m ≥ 3` candidates in the Condorcet model.
 
 ## Usage
 
@@ -129,6 +142,19 @@ using one rule `f` is `F = fun _ => f`. -/
 instance (F : Fin 3 → (ι → Bool) → Bool) (π : ι → Equiv.Perm (Fin 3)) (c : Fin 3) :
     Decidable (IsCondorcetWinner F π c) :=
   instDecidableAnd
+
+/-- The votes in the pairwise election of candidate `a` against candidate `b` in an `m`-candidate
+Condorcet election: voter `i` votes `true` when ranking `a` above `b` (`π i a < π i b`)
+[O'Donnell, Exercise 2.51(b)][ODonnell2014]. -/
+@[expose] def pairwiseVotes {m : ℕ} (π : ι → Equiv.Perm (Fin m)) (a b : Fin m) (i : ι) : Bool :=
+  decide (π i a < π i b)
+
+/-- Candidate `c` is a **Condorcet winner** in an `m`-candidate Condorcet election with pairwise
+rules `F` if `c` wins its pairwise election against every other candidate `d ≠ c`
+[O'Donnell, Exercise 2.51(b)][ODonnell2014]. -/
+@[expose] def IsCondorcetWinnerM {m : ℕ} (F : Fin m → Fin m → (ι → Bool) → Bool)
+    (π : ι → Equiv.Perm (Fin m)) (c : Fin m) : Prop :=
+  ∀ d : Fin m, d ≠ c → F c d (pairwiseVotes π c d) = true
 
 end Definitions
 
@@ -303,5 +329,207 @@ theorem exists_hammingDist_xor_div_le_of_le_condorcetWinnerProb [Nonempty ι]
   obtain ⟨i, b, hib⟩ := exists_hammingDist_xor_div_le_of_le_levelWeight_one (f := f)
     (δ := 9 / 2 * ε) (by linarith [condorcetWinnerProb_le f])
   exact ⟨i, b, hib.trans_eq (by ring)⟩
+
+/-! ### Arrow's Theorem for `m ≥ 3` candidates (Exercise 2.51(b)) -/
+
+/-- Extend a permutation `σ : Equiv.Perm (Fin 3)` to `Equiv.Perm (Fin m)` (`3 ≤ m`), acting on the
+top three positions `{0, 1, 2}` and fixing positions `≥ 3`. -/
+private def liftPermThree {m : ℕ} (hm : 3 ≤ m) (σ : Equiv.Perm (Fin 3)) : Equiv.Perm (Fin m) where
+  toFun k := if hk : k.val < 3 then ⟨(σ ⟨k.val, hk⟩).val, by omega⟩ else k
+  invFun k := if hk : k.val < 3 then ⟨(σ.symm ⟨k.val, hk⟩).val, by omega⟩ else k
+  left_inv k := by
+    by_cases hk : k.val < 3
+    · simp only [hk, ↓reduceDIte, Fin.is_lt, Equiv.symm_apply_apply, Fin.eta]
+    · simp [hk]
+  right_inv k := by
+    by_cases hk : k.val < 3
+    · simp only [hk, ↓reduceDIte, Fin.is_lt, Equiv.apply_symm_apply, Fin.eta]
+    · simp [hk]
+
+/-- Construct a permutation of `Fin m` (`3 ≤ m`) sending three distinct candidates `a, b, c` to
+positions `0, 1, 2`. -/
+private def moveThreeToTop {m : ℕ} (hm : 3 ≤ m) (a b c : Fin m) : Equiv.Perm (Fin m) :=
+  let c0 : Fin m := ⟨0, by omega⟩
+  let c1 : Fin m := ⟨1, by omega⟩
+  let c2 : Fin m := ⟨2, by omega⟩
+  let e1 : Equiv.Perm (Fin m) := Equiv.swap a c0
+  let e2 : Equiv.Perm (Fin m) := Equiv.swap (e1 b) c1
+  let e3 : Equiv.Perm (Fin m) := Equiv.swap (e2 (e1 c)) c2
+  (e1.trans e2).trans e3
+
+/-- Embed any ranking `σ : Equiv.Perm (Fin 3)` into a ranking of `Fin m` (`3 ≤ m`) that places
+`a, b, c` in positions `σ 0, σ 1, σ 2` and all other candidates in positions `≥ 3`. -/
+private def embedTopThreePerm {m : ℕ} (hm : 3 ≤ m) (a b c : Fin m)
+    (σ : Equiv.Perm (Fin 3)) : Equiv.Perm (Fin m) :=
+  (moveThreeToTop hm a b c).trans (liftPermThree hm σ)
+
+private theorem embedTopThreePerm_spec {m : ℕ} (hm : 3 ≤ m) {a b c : Fin m}
+    (hab : a ≠ b) (hbc : b ≠ c) (hca : c ≠ a) (σ : Equiv.Perm (Fin 3)) :
+    (embedTopThreePerm hm a b c σ a).val = (σ 0).val ∧
+      (embedTopThreePerm hm a b c σ b).val = (σ 1).val ∧
+      (embedTopThreePerm hm a b c σ c).val = (σ 2).val ∧
+      ∀ d : Fin m, d ≠ a → d ≠ b → d ≠ c → 3 ≤ (embedTopThreePerm hm a b c σ d).val := by
+  let c0 : Fin m := ⟨0, by omega⟩; let c1 : Fin m := ⟨1, by omega⟩; let c2 : Fin m := ⟨2, by omega⟩
+  let e1 := Equiv.swap a c0; let e2 := Equiv.swap (e1 b) c1; let e3 := Equiv.swap (e2 (e1 c)) c2
+  have he1a : e1 a = c0 := Equiv.swap_apply_left a c0
+  have he21a : e2 (e1 a) = c0 := by
+    rw [he1a]
+    exact Equiv.swap_apply_of_ne_of_ne (fun h => hab (e1.injective (he1a.trans h)))
+      (by simp [c0, c1, Fin.ext_iff])
+  have he21b : e2 (e1 b) = c1 := Equiv.swap_apply_left (e1 b) c1
+  have ha : moveThreeToTop hm a b c a = c0 := by
+    change e3 (e2 (e1 a)) = c0; rw [he21a]
+    exact Equiv.swap_apply_of_ne_of_ne
+      (fun h => hca ((e1.trans e2).injective (h.symm.trans he21a.symm)))
+      (by simp [c0, c2, Fin.ext_iff])
+  have hb : moveThreeToTop hm a b c b = c1 := by
+    change e3 (e2 (e1 b)) = c1; rw [he21b]
+    exact Equiv.swap_apply_of_ne_of_ne
+      (fun h => hbc ((e1.trans e2).injective (he21b.trans h))) (by simp [c1, c2, Fin.ext_iff])
+  have hc : moveThreeToTop hm a b c c = c2 := Equiv.swap_apply_left _ _
+  refine ⟨by simp [embedTopThreePerm, liftPermThree, ha, c0],
+    by simp [embedTopThreePerm, liftPermThree, hb, c1],
+    by simp [embedTopThreePerm, liftPermThree, hc, c2], fun d hda hdb hdc => ?_⟩
+  set e := moveThreeToTop hm a b c
+  have hge : 3 ≤ (e d).val := by
+    by_contra hlt; push Not at hlt
+    have : (e d).val = 0 ∨ (e d).val = 1 ∨ (e d).val = 2 := by omega
+    rcases this with h0 | h1 | h2
+    · exact hda (e.injective (Fin.ext (by rw [h0, ha])))
+    · exact hdb (e.injective (Fin.ext (by rw [h1, hb])))
+    · exact hdc (e.injective (Fin.ext (by rw [h2, hc])))
+  simpa [embedTopThreePerm, liftPermThree, e, not_lt.2 hge] using hge
+
+private theorem exists_dictator_on_triple {ι : Type*} [Finite ι] {m : ℕ} (hm : 3 ≤ m)
+    {F : Fin m → Fin m → (ι → Bool) → Bool}
+    (htrue : ∀ a b, a ≠ b → F a b (fun _ => true) = true)
+    (hfalse : ∀ a b, a ≠ b → F a b (fun _ => false) = false)
+    (hanti : ∀ a b, a ≠ b → ∀ x, F b a (fun i => !x i) = !F a b x)
+    (h : ∀ π : ι → Equiv.Perm (Fin m), ∃ c : Fin m, IsCondorcetWinnerM F π c)
+    {a b c : Fin m} (hab : a ≠ b) (hbc : b ≠ c) (hca : c ≠ a) :
+    ∃ i : ι, F a b = (fun x => x i) ∧ F b c = (fun x => x i) ∧ F c a = (fun x => x i) := by
+  let cand : Fin 3 → Fin m := fun k => match k with | ⟨0, _⟩ => a | ⟨1, _⟩ => b | ⟨2, _⟩ => c
+  have hcand_inj : Function.Injective cand := fun k l hkl => by
+    fin_cases k <;> fin_cases l <;> simp_all [cand]
+  let G : Fin 3 → (ι → Bool) → Bool := fun k => F (cand k) (cand (k + 1))
+  have hne (k : Fin 3) : cand k ≠ cand (k + 1) := hcand_inj.ne (by fin_cases k <;> decide)
+  have hGwin : ∀ π₃ : ι → Equiv.Perm (Fin 3), ∃ k : Fin 3, IsCondorcetWinner G π₃ k := by
+    intro π₃
+    let π : ι → Equiv.Perm (Fin m) := fun i => embedTopThreePerm hm a b c (π₃ i)
+    have hsp (i : ι) := embedTopThreePerm_spec hm hab hbc hca (π₃ i)
+    have hpos (i : ι) (k : Fin 3) : (π i (cand k)).val = (π₃ i k).val := by
+      fin_cases k
+      · exact (hsp i).1
+      · exact (hsp i).2.1
+      · exact (hsp i).2.2.1
+    obtain ⟨w, hw⟩ := h π
+    have hw_mem : ∃ k : Fin 3, w = cand k := by
+      by_contra hnot
+      have hwa : w ≠ a := fun h => hnot ⟨0, h⟩
+      have hwb : w ≠ b := fun h => hnot ⟨1, h⟩
+      have hwc : w ≠ c := fun h => hnot ⟨2, h⟩
+      have hvotes : pairwiseVotes π w a = fun _ => false := funext fun i => by
+        have h1 := (hsp i).1; have h2 := (hsp i).2.2.2 w hwa hwb hwc
+        have hlt : ¬(π i w < π i a) := by simp only [Fin.lt_def, π]; omega
+        simp only [pairwiseVotes, hlt, decide_false]
+      have hwin := hw a hwa.symm
+      rw [hvotes, hfalse w a hwa] at hwin
+      exact Bool.false_ne_true hwin
+    obtain ⟨k, rfl⟩ := hw_mem
+    have hv (l : Fin 3) : pairwiseVotes π (cand l) (cand (l + 1)) = condorcetVotes π₃ l :=
+      funext fun i => by simp only [pairwiseVotes, condorcetVotes, Fin.lt_def, hpos]
+    refine ⟨k, by simpa [G, hv k] using hw (cand (k + 1)) (hne k).symm, ?_⟩
+    have h1 := hw (cand (k - 1)) (hcand_inj.ne (by fin_cases k <;> decide))
+    have hsub : (k - 1 : Fin 3) + 1 = k := sub_add_cancel k 1
+    have hnot : pairwiseVotes π (cand k) (cand (k - 1)) =
+        fun i => !pairwiseVotes π (cand (k - 1)) (cand k) i := funext fun i => by
+      have hne' : π i (cand k) ≠ π i (cand (k - 1)) :=
+        (π i).injective.ne (hcand_inj.ne (by fin_cases k <;> decide))
+      simp only [pairwiseVotes]
+      cases lt_or_gt_of_ne hne' with
+      | inl hlt => simp [hlt, not_lt.2 hlt.le]
+      | inr hgt => simp [hgt, not_lt.2 hgt.le]
+    have hne' : cand (k - 1) ≠ cand k := by simpa [hsub] using hne (k - 1)
+    have hvk : pairwiseVotes π (cand (k - 1)) (cand k) = condorcetVotes π₃ (k - 1) := by
+      simpa [hsub] using hv (k - 1)
+    rw [hnot, hanti (cand (k - 1)) (cand k) hne', hvk] at h1
+    simpa [G, hsub] using h1
+  obtain ⟨i, hi⟩ := exists_forall_eq_of_forall_exists_isCondorcetWinner
+    (fun k => htrue _ _ (hne k)) (fun k => hfalse _ _ (hne k)) hGwin
+  exact ⟨i, hi 0, hi 1, hi 2⟩
+
+/-- **Arrow's Theorem for `m ≥ 3` candidates in the Condorcet model**
+[O'Donnell, Exercise 2.51(b)][ODonnell2014]: if an `m`-candidate Condorcet election (`m ≥ 3`) uses
+unanimous, antisymmetric pairwise voting rules `F a b` and always produces a Condorcet winner,
+then there is a single dictator `i : ι` governing every pairwise election. -/
+theorem exists_forall_eq_of_forall_exists_isCondorcetWinnerM {ι : Type*} [Finite ι] {m : ℕ}
+    (hm : 3 ≤ m) {F : Fin m → Fin m → (ι → Bool) → Bool}
+    (htrue : ∀ a b, a ≠ b → F a b (fun _ => true) = true)
+    (hanti : ∀ a b, a ≠ b → ∀ x, F b a (fun i => !x i) = !F a b x)
+    (h : ∀ π : ι → Equiv.Perm (Fin m), ∃ c : Fin m, IsCondorcetWinnerM F π c) :
+    ∃ i : ι, ∀ a b : Fin m, a ≠ b → F a b = fun x => x i := by
+  classical
+  have hfalse : ∀ a b, a ≠ b → F a b (fun _ => false) = false := fun a b hab => by
+    simpa [htrue b a hab.symm] using hanti b a hab.symm (fun _ => true)
+  have huniq : ∀ {i j : ι}, (fun x : ι → Bool => x i) = (fun x => x j) → i = j := by
+    intro i j hij
+    have := congrFun hij (fun k => decide (k = i))
+    simpa [eq_comm] using this
+  have hrev {a b : Fin m} (hab : a ≠ b) {i : ι} (hF : F a b = fun x => x i) :
+      F b a = fun x => x i := by
+    funext x
+    have := hanti a b hab (fun k => !x k)
+    simp only [Bool.not_not, hF] at this
+    exact this
+  let c0 : Fin m := ⟨0, by omega⟩
+  let c1 : Fin m := ⟨1, by omega⟩
+  let c2 : Fin m := ⟨2, by omega⟩
+  have h01 : c0 ≠ c1 := by simp [c0, c1, Fin.ext_iff]
+  have h12 : c1 ≠ c2 := by simp [c1, c2, Fin.ext_iff]
+  have h20 : c2 ≠ c0 := by simp [c2, c0, Fin.ext_iff]
+  obtain ⟨i₀, hF01, _, _⟩ := exists_dictator_on_triple hm htrue hfalse hanti h h01 h12 h20
+  have hfrom0 : ∀ d : Fin m, c0 ≠ d → F c0 d = fun x => x i₀ := by
+    intro d h0d
+    by_cases h1d : d = c1
+    · exact h1d ▸ hF01
+    · obtain ⟨j, hj01, _, hjd0⟩ :=
+        exists_dictator_on_triple hm htrue hfalse hanti h h01 (Ne.symm h1d) h0d.symm
+      have hj : j = i₀ := huniq (hj01.symm.trans hF01)
+      exact hrev h0d.symm (hj ▸ hjd0)
+  refine ⟨i₀, fun a b hab => ?_⟩
+  by_cases ha0 : a = c0
+  · subst ha0; exact hfrom0 b hab
+  · by_cases hb0 : b = c0
+    · subst hb0; exact hrev (Ne.symm ha0) (hfrom0 a (Ne.symm ha0))
+    · obtain ⟨j, hj0a, hjab, _⟩ :=
+        exists_dictator_on_triple hm htrue hfalse hanti h (Ne.symm ha0) hab hb0
+      have hj : j = i₀ := huniq (hj0a.symm.trans (hfrom0 a (Ne.symm ha0)))
+      exact hj ▸ hjab
+
+/-- **Arrow's Theorem for `m ≥ 3` candidates with a single voting rule**
+[O'Donnell, Exercise 2.51(b)][ODonnell2014]: if one unanimous voting rule `f` decides every
+pairwise election (oriented by `a < b`, with the opposite orientation taking its dual), and every
+profile has a Condorcet winner, then `f` is a dictator. -/
+theorem exists_eq_of_forall_exists_isCondorcetWinnerM {ι : Type*} [Finite ι] {m : ℕ}
+    (hm : 3 ≤ m) {f : (ι → Bool) → Bool}
+    (htrue : f (fun _ => true) = true) (hfalse : f (fun _ => false) = false)
+    (h : ∀ π : ι → Equiv.Perm (Fin m),
+      ∃ c : Fin m, IsCondorcetWinnerM
+        (fun a b => if a < b then f else fun x => !f (fun i => !x i)) π c) :
+    ∃ i : ι, f = fun x => x i := by
+  let F : Fin m → Fin m → (ι → Bool) → Bool :=
+    fun a b => if a < b then f else fun x => !f (fun i => !x i)
+  have hFtrue : ∀ a b, a ≠ b → F a b (fun _ => true) = true := fun a b _ => by
+    simp only [F]
+    split_ifs <;> simp [htrue, hfalse]
+  have hFanti : ∀ a b, a ≠ b → ∀ x, F b a (fun i => !x i) = !F a b x := fun a b hab x => by
+    simp only [F]
+    cases lt_or_gt_of_ne hab with
+    | inl hlt => simp [hlt, not_lt.2 hlt.le]
+    | inr hgt => simp [hgt, not_lt.2 hgt.le]
+  obtain ⟨i, hi⟩ := exists_forall_eq_of_forall_exists_isCondorcetWinnerM hm hFtrue hFanti h
+  have h01 : (⟨0, by omega⟩ : Fin m) < ⟨1, by omega⟩ := by simp [Fin.lt_def]
+  have hne : (⟨0, by omega⟩ : Fin m) ≠ ⟨1, by omega⟩ := ne_of_lt h01
+  exact ⟨i, by simpa [F, h01] using hi ⟨0, by omega⟩ ⟨1, by omega⟩ hne⟩
 
 end Cslib.BitString
