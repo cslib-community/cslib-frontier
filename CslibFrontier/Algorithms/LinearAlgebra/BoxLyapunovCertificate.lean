@@ -85,7 +85,7 @@ structure FormProduct where
   right : List ℚ
 
 /-- The value at `ξ` of the linear form with coefficients `r`, padded with zeros. -/
-private noncomputable def formEval {N : ℕ} (r : List ℚ) (ξ : Fin N → ℝ) : ℝ :=
+@[expose] noncomputable def formEval {N : ℕ} (r : List ℚ) (ξ : Fin N → ℝ) : ℝ :=
   ∑ j : Fin N, ((r.getD j 0 : ℚ) : ℝ) * ξ j
 
 namespace FormProduct
@@ -182,7 +182,7 @@ private theorem quad_negRows (ξ : Fin N → ℝ) :
   simp [mulVec_ofLists_apply, List.getD_eq_getElem?_getD]
 
 /-- An accepted check proves the form negative off the origin. -/
-private theorem sum_neg_of_checkNeg {c : LDLCert} {R : List (List ℚ)} (h : checkNeg N L c R = true)
+theorem sum_neg_of_checkNeg {c : LDLCert} {R : List (List ℚ)} (h : checkNeg N L c R = true)
     {ξ : Fin N → ℝ} (hξ : ξ ≠ 0) :
     (L.map fun p => formEval p.left ξ * formEval p.right ξ).sum < 0 := by
   rw [checkNeg_eq, Bool.and_eq_true] at h
@@ -335,7 +335,7 @@ open FormProduct (pairRow channelRow)
 
 variable {n m : ℕ} {G : RatLTI n m m} {R : List GainRange}
 
-private theorem formEval_ofFn (f : Fin n → ℚ) (x : Fin n → ℝ) :
+theorem formEval_ofFn (f : Fin n → ℚ) (x : Fin n → ℝ) :
     formEval (List.ofFn f) x = ∑ j, (f j : ℝ) * x j := by
   simp [formEval, List.getD_eq_getElem?_getD]
 
