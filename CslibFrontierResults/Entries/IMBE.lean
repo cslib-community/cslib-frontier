@@ -368,6 +368,13 @@ register_result "imbe-adaptive-smoothing" where
     Cslib.IMBE.le_amplitudeLimit,
     Cslib.IMBE.lt_voicingThreshold
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked the \
+    definitions, the statements and the entry at commit 8922ec157748 against the page images of \
+    the standard, and by a simulation of 100000 frames. Later changes are to the wording only. \
+    Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23472#issuecomment-8129589314"
   scope := "The definitions follow the text of the standard. None of the theorems is in it. The \
     sum of the smoothed amplitudes is the smaller of the sum of the amplitudes and the limit \
     (115), if the limit is not negative. The limit is 20480 for a good frame, and otherwise it \
