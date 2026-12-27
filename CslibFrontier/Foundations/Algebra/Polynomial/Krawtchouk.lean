@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.Polynomial.BinomialBasis
 public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Data.Fintype.Card
+import CslibFrontier.Foundations.Algebra.Polynomial.MonomialSums
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.CharZero.Infinite
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
@@ -93,17 +94,6 @@ variable {K : Type*} [Field K]
 
 private theorem natDegree_C_sub_X (a : K) : (C a - X).natDegree = 1 := by
   rw [← neg_sub, natDegree_neg, natDegree_X_sub_C]
-
-private theorem coeff_one_add_C_mul_X_pow (c : K) (m a : ℕ) :
-    ((1 + C c * X) ^ m).coeff a = c ^ a * (m.choose a : K) := by
-  rw [add_comm, add_pow, finsetSum_coeff]
-  simp_rw [one_pow, mul_one, mul_pow, ← C_pow, ← C_eq_natCast, mul_right_comm _ (X ^ _),
-    ← C_mul, coeff_C_mul_X_pow]
-  rw [Finset.sum_ite_eq]
-  split_ifs with ha
-  · rfl
-  · rw [Finset.mem_range] at ha
-    rw [Nat.choose_eq_zero_of_lt (by omega), Nat.cast_zero, mul_zero]
 
 end FieldHelpers
 
@@ -290,7 +280,8 @@ private theorem coeff_krawtchoukPoly_genfun (q : K) {n w : ℕ} (hw : w ≤ n) (
   rw [mul_comm, hsub, coeff_mul, Finset.Nat.sum_antidiagonal_eq_sum_range_succ_mk,
     eval_krawtchoukPoly_natCast q hw k]
   refine Finset.sum_congr rfl fun j _ => ?_
-  rw [coeff_one_add_C_mul_X_pow, coeff_one_add_C_mul_X_pow]
+  rw [Cslib.ForMathlib.Polynomial.coeff_one_add_C_mul_X_pow,
+    Cslib.ForMathlib.Polynomial.coeff_one_add_C_mul_X_pow]
   ring
 
 /-- Generating function for `q`-ary Krawtchouk polynomials evaluated at `w ≤ n`:

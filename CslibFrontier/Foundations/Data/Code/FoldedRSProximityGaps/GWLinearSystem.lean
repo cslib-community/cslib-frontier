@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Symbolic
 import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Foundations.Algebra.Polynomial.MonomialSums
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
+import Mathlib.Algebra.Polynomial.Eval.Degree
 
 /-!
 # Guruswami–Wang Linear System, Lower-Triangular Kernel, and Lagrange Extraction
@@ -51,16 +52,6 @@ namespace Cslib.Code.FoldedRSProximityGaps
 open scoped BigOperators
 open Polynomial MvPolynomial Finset Matrix
 open Cslib.ForMathlib.Polynomial
-
-/-- Coefficient formula `(q.comp (C c * X)).coeff n = q.coeff n * c ^ n`. -/
-private theorem coeff_comp_C_mul_X {K : Type*} [CommSemiring K] (q : K[X]) (c : K) (n : ℕ) :
-    (q.comp (Polynomial.C c * Polynomial.X)).coeff n = q.coeff n * c ^ n := by
-  induction q using Polynomial.induction_on' with
-  | add p1 p2 h1 h2 => simp [add_comp, h1, h2, add_mul]
-  | monomial m a =>
-    rw [monomial_comp, mul_pow, ← Polynomial.C_pow, ← mul_assoc, ← Polynomial.C_mul,
-      Polynomial.C_mul_X_pow_eq_monomial]
-    by_cases h : m = n <;> simp [Polynomial.coeff_monomial, h]
 
 /-! ### Shared Lower-Triangular System and Residual Kernel -/
 
@@ -230,7 +221,7 @@ theorem gw_linear_system_of_agree {F K : Type*} [Field F] [Field K] {ℓ p Δ r 
         (Nat.sub_add_comm hD1_pos).trans (add_comm (D1 - 1) P.k)]
       exact degree_mul_lt_add_of_lt_of_le
         ((degree_lt_iff_coeff_zero _ _).2 fun n hn => by
-          rw [coeff_comp_C_mul_X, (degree_lt_iff_coeff_zero _ _).1 (mem_degreeLT.1 hf) n hn,
+          rw [comp_C_mul_X_coeff, (degree_lt_iff_coeff_zero _ _).1 (mem_degreeLT.1 hf) n hn,
             zero_mul])
         ((degree_sum_le _ _).trans <| Finset.sup_le fun m hm => (degree_C_mul_X_pow_le m _).trans <|
           Nat.cast_le.2 (Nat.le_sub_one_of_lt ((mem_range.1 hm).trans_le (Nat.sub_le _ _)))))
@@ -278,7 +269,7 @@ theorem gw_linear_system_of_agree {F K : Type*} [Field F] [Field K] {ℓ p Δ r 
       add_comm]]
   congr 1
   simp_rw [Polynomial.coeff_mul, Nat.sum_antidiagonal_eq_sum_range_succ_mk, fj, Aj,
-    coeff_comp_C_mul_X, fun j : Fin r => hcoeff D1 (a j.succ) (hasucc_ge j),
+    comp_C_mul_X_coeff, fun j : Fin r => hcoeff D1 (a j.succ) (hasucc_ge j),
     ← map_pow φ, ← map_pow MvPolynomial.C]
   rw [sum_comm, ← show (range P.k).filter (· ≤ (i : ℕ)) = range ((i : ℕ) + 1) from
       ext fun _ => by

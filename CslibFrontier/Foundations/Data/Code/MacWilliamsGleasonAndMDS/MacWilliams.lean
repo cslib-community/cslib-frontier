@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductOrthogona
 public import Mathlib.Algebra.MvPolynomial.Eval
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.LinearAlgebra.Dimension.Finrank
+import CslibFrontier.Foundations.Algebra.Polynomial.MonomialSums
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.FieldTheory.Finiteness
@@ -427,18 +428,6 @@ end MacWilliamsTransform
 
 /-! ### Krawtchouk coefficient extraction -/
 
-private theorem coeff_one_add_C_mul_X_pow (c : ℤ) (m i : ℕ) :
-    ((1 + Polynomial.C c * Polynomial.X : Polynomial ℤ) ^ m).coeff i =
-      c ^ i * (m.choose i : ℤ) := by
-  rw [add_comm, add_pow, Polynomial.finsetSum_coeff]
-  simp only [mul_pow, ← Polynomial.C_pow, one_pow, mul_one, ← Polynomial.C_eq_natCast]
-  simp_rw [mul_right_comm _ (Polynomial.X ^ _), ← Polynomial.C_mul, Polynomial.coeff_C_mul,
-    Polynomial.coeff_X_pow, mul_ite, mul_zero]
-  simp only [Finset.sum_ite_eq, mem_range, mul_one]
-  split_ifs with hi
-  · rfl
-  · rw [Nat.choose_eq_zero_of_lt (by omega), Nat.cast_zero, mul_zero]
-
 private theorem coeff_pow_mul_pow_eq_krawtchoukInt (q : ℕ) {n w : ℕ} (hw : w ≤ n) (k : ℕ) :
     ((1 - Polynomial.X : Polynomial ℤ) ^ w *
       (1 + Polynomial.C ((q : ℤ) - 1) * Polynomial.X) ^ (n - w)).coeff k =
@@ -448,7 +437,8 @@ private theorem coeff_pow_mul_pow_eq_krawtchoukInt (q : ℕ) {n w : ℕ} (hw : w
     Polynomial.coeff_mul, Finset.Nat.sum_antidiagonal_eq_sum_range_succ_mk,
     krawtchoukInt_eq_sum_of_le q hw k]
   refine sum_congr rfl fun j _ => ?_
-  rw [coeff_one_add_C_mul_X_pow, coeff_one_add_C_mul_X_pow]
+  rw [Cslib.ForMathlib.Polynomial.coeff_one_add_C_mul_X_pow,
+    Cslib.ForMathlib.Polynomial.coeff_one_add_C_mul_X_pow]
   ring
 
 /-- MacWilliams Krawtchouk weight-distribution duality: for every `k : ℕ`,
