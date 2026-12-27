@@ -208,9 +208,12 @@ register_result "infinite-memory-prediction" where
   reviewNote := "Independent non-author agent fable-source-checker-178 (Claude Fable 5.2, \
     authoring fleet, not human review), in a context separate from the code review, checked all \
     registered statements, the definitions and the entry at commit 4230abdff3 against the page \
-    images of Sections 4.8 and 4.9. No registered statement or scope has changed since then. \
-    Record: \
-    https://github.com/cslib-community/cslib-frontier/pull/23057#issuecomment-8107482467"
+    images of Sections 4.8 and 4.9. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23057#issuecomment-8107482467. \
+    Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, authoring fleet, not \
+    human review) then checked the registered statement whose hypothesis was weakened, the scope \
+    and the reworded docstrings at commit 81385c9a58. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23057#issuecomment-8109701921"
   scope := "A stationary sequence in a real inner product space, for example a random process \
     with finite second moments; it need not be nondeterministic. The projection onto the closed \
     span of the earlier values must exist, which is always so in a complete space; condition \
