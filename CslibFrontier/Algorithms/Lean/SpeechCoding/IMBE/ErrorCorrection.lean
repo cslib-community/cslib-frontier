@@ -219,7 +219,9 @@ def decodeVectors (c : CodeVectors) : Payload :=
     hamming := fun j => nearestMessage hammingEncode (c.hamming j ^^^ (modulation u₀).hamming j)
     rest := c.rest }
 
-private theorem xor_aux {n : ℕ} (x c m : BitVec n) : x ^^^ (c ^^^ (x ^^^ m)) = c ^^^ m := by
+/-- Xoring with `x` cancels the `x` inside: `x ^^^ (c ^^^ (x ^^^ m)) = c ^^^ m`. -/
+theorem xor_xor_xor_cancel_left {n : ℕ} (x c m : BitVec n) :
+    x ^^^ (c ^^^ (x ^^^ m)) = c ^^^ m := by
   rw [← BitVec.xor_assoc c, BitVec.xor_comm c, BitVec.xor_assoc x, ← BitVec.xor_assoc x x,
     BitVec.xor_self, BitVec.zero_xor]
 
@@ -235,14 +237,14 @@ theorem decodeVectors_of_weight_le {u : Payload} {c : CodeVectors}
       nearestMessage golayEncode (c.golay j ^^^ (modulation (u.golay 0)).golay j) = u.golay j := by
     have := nearestMessage_encode_xor golayEncode_xor (t := 3)
       (fun _ => seven_le_weight_golayEncode) (u.golay j) h
-    rwa [encodeVectors, xor_aux] at this
+    rwa [encodeVectors, xor_xor_xor_cancel_left] at this
   have g0 : nearestMessage golayEncode (c.golay 0) = u.golay 0 := by
     simpa [modulation] using g 0 h0
   refine ⟨fun j h => ?_, fun j h => ?_⟩
   · simpa only [decodeVectors, g0] using g j h
   · have := nearestMessage_encode_xor hammingEncode_xor (t := 1)
       (fun _ => three_le_weight_hammingEncode) (u.hamming j) h
-    rw [encodeVectors, xor_aux] at this
+    rw [encodeVectors, xor_xor_xor_cancel_left] at this
     simpa only [decodeVectors, g0] using this
 
 /-! ### The bits in the channel -/

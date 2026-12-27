@@ -170,16 +170,14 @@ private theorem errors_of_weight_le {u : Payload} {c : CodeVectors}
         weight (equivBitVec.symm (c.hamming j ^^^ (encodeVectors u).hamming j)) := by
   have hu : nearestMessage golayEncode (c.golay 0) = u.golay 0 := by
     simpa [decodeVectors, modulation] using (decodeVectors_of_weight_le h0).1 0 h0
-  have key {n : ℕ} (x c m : BitVec n) : x ^^^ (c ^^^ (x ^^^ m)) = c ^^^ m := by
-    rw [← BitVec.xor_assoc, BitVec.xor_comm x c, BitVec.xor_assoc, xor_cancel_left]
   refine ⟨fun j h => ?_, fun j h => ?_⟩
   · have := nearestErrors_encode_xor golayEncode_xor (t := 3)
       (fun _ => seven_le_weight_golayEncode) (u.golay j) h
-    rw [encodeVectors, key] at this
+    rw [encodeVectors, xor_xor_xor_cancel_left] at this
     rwa [golayErrors, hu]
   · have := nearestErrors_encode_xor hammingEncode_xor (t := 1)
       (fun _ => three_le_weight_hammingEncode) (u.hamming j) h
-    rw [encodeVectors, key] at this
+    rw [encodeVectors, xor_xor_xor_cancel_left] at this
     rwa [hammingErrors, hu]
 
 /-- Without errors, the decoder corrects none. -/
@@ -191,7 +189,7 @@ theorem totalErrors_deinterleave_interleave (u : Payload) :
 
 /-- **A burst of three symbols.** If all the wrong bits among the 144 places of the received frame
 are in three consecutive symbols, the decoder corrects at most one error in each vector. -/
-theorem errors_le_one_of_burst (u : Payload) (r : List Bool) (s : ℕ)
+private theorem errors_le_one_of_burst (u : Payload) (r : List Bool) (s : ℕ)
     (hr : ∀ p < 144, r.getD p false ≠ (interleave (encodeVectors u)).getD p false →
       s ≤ p / 2 ∧ p / 2 < s + 3) :
     (∀ j, golayErrors (deinterleave r) j ≤ 1) ∧ ∀ j, hammingErrors (deinterleave r) j ≤ 1 := by
@@ -259,20 +257,15 @@ theorem errorRate_run_lt (s : DecoderState P) (h0 : 0 ≤ s.errorRate) (h : s.er
     exact ih _ h0' h'
 
 /-- After `n` frames the estimate is at most `0.1095 + 0.95 ^ n (ε_R - 0.1095)`. -/
-private theorem errorRate_run_le (s : DecoderState P) (h0 : 0 ≤ s.errorRate)
-    (rs : List (List Bool)) :
+private theorem errorRate_run_le (s : DecoderState P) (rs : List (List Bool)) :
     (s.run decode rs).errorRate ≤ 0.1095 + 0.95 ^ rs.length * (s.errorRate - 0.1095) := by
   induction rs generalizing s with
   | nil => simp
   | cons r rs ih =>
     have hT : (totalErrors (deinterleave r) : ℝ) ≤ 15 := by
       exact_mod_cast totalErrors_le (deinterleave r)
-    have hT0 : (0 : ℝ) ≤ totalErrors (deinterleave r) := Nat.cast_nonneg _
     have hp : (0 : ℝ) ≤ 0.95 ^ rs.length := by positivity
-    have h0' : 0 ≤ (s.next decode r).errorRate := by
-      simp only [errorRate_next, nextErrorRate]
-      positivity
-    refine (ih _ h0').trans ?_
+    refine (ih _).trans ?_
     simp only [errorRate_next, nextErrorRate, List.length_cons, pow_succ]
     nlinarith
 
@@ -280,7 +273,7 @@ private theorem errorRate_run_le (s : DecoderState P) (h0 : 0 ≤ s.errorRate)
 the first 31 frames, whatever it receives. -/
 theorem not_isMuted_run_of_length_le (s : DecoderState P) (h0 : s.errorRate = 0)
     (rs : List (List Bool)) (hlen : rs.length ≤ 31) : ¬ IsMuted (s.run decode rs).errorRate := by
-  have h := errorRate_run_le decode s h0.ge rs
+  have h := errorRate_run_le decode s rs
   have hp : (0.95 : ℝ) ^ 31 ≤ 0.95 ^ rs.length :=
     pow_le_pow_of_le_one (by norm_num) (by norm_num) hlen
   rw [h0] at h
