@@ -43,7 +43,7 @@ over Goldwasser–Micali encryption, as a step toward [KushilevitzOstrovsky1997]
 * `Cslib.Crypto.Protocols.PIR.Computational.isChosenIndexPrivate_gmMatrixFamily_blum`,
   `Cslib.Crypto.Protocols.PIR.Computational.isChosenIndexPrivate_gmMatrixFamily_textbook`:
   adaptive chosen-index privacy over the growing index types `Fin (s n ^ 2)` from
-  `QuadraticResiduosityHard` without any prime-size upper bound.
+  `QuadraticResiduosityHard` without any prime-size bounds.
 * `Cslib.Crypto.Protocols.PIR.Computational.hasCommBound_gmMatrixFamily_blum`,
   `Cslib.Crypto.Protocols.PIR.Computational.hasCommBound_gmMatrixFamily_textbook`,
   `Cslib.Crypto.Protocols.PIR.Computational.gmMatrixWireBound_le_sqrt_mul`: `O(√(N n) · K n)`

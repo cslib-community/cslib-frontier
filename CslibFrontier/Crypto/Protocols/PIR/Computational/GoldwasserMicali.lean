@@ -41,7 +41,7 @@ as a step toward [KushilevitzOstrovsky1997] Sections 3.1–3.2 (tracked under #1
   cPIR protocol on an `r × c` Boolean database and its explicit wire-length bound.
 * `Cslib.Crypto.Protocols.PIR.Computational.multiOneHotBits`,
   `Cslib.Crypto.Protocols.PIR.Computational.gmRecAnswer`,
-  `Cslib.Crypto.Protocols.PIR.Computational.gmRecAnswerFlat`,
+  `Cslib.Crypto.Protocols.PIR.Computational.gmRecAnswerWord`,
   `Cslib.Crypto.Protocols.PIR.Computational.gmRecReconstruct`,
   `Cslib.Crypto.Protocols.PIR.Computational.flattenAnswer`,
   `Cslib.Crypto.Protocols.PIR.Computational.unflattenAnswer`,
@@ -641,7 +641,7 @@ theorem getElem_multiOneHotBits {d s : ℕ} (idx : Fin d → Fin s) (k : Fin d) 
 over an `s ^ d`-bit hypercube database `x : (Fin d → Fin s) → Bool`, modulus `N`, ciphertext
 bit-width `L`, and per-coordinate encrypted indicator lists `q : Fin d → List ℕ`. For full
 `L ^ d`-bit answer generation without recomputing `gmHomDotNat` across bit planes, use
-`gmRecAnswerFlat` (used by `gmRecursiveCPIR` and `gmRecAnswerWord`). -/
+`gmRecAnswerWord` (used by `gmRecursiveCPIR` and `gmRecursiveFamily`). -/
 @[expose] def gmRecAnswer (N L s : ℕ) :
     (d : ℕ) → ((Fin d → Fin s) → Bool) → (Fin d → List ℕ) → ((Fin d → Fin L) → Bool)
   | 0, x, _ => fun _ => x Fin.elim0
@@ -676,11 +676,11 @@ private theorem gmRecFoldRowsGo_eq (N s : ℕ) :
       intro t _
       simp only [Function.comp_apply, List.drop_drop, Nat.succ_mul, Nat.add_comm]
 
-/-- Hoisted single-pass recursive server answer on modulus `N`, ciphertext width `L`, side `s`,
-depth `d`, little-endian flat database `db` of length `s ^ d`, and flat ciphertext list `cts`:
-folds the first coordinate homomorphically once in a single linear pass over `db` into `s ^ d`
-column ciphertexts, then recurses on each of their `L` bit planes. -/
-def gmRecAnswerFlat (N L s : ℕ) : ℕ → List Bool → List ℕ → List Bool
+/-- Hoisted single-pass word-level recursive server answer on modulus `N`, ciphertext width `L`,
+side `s`, depth `d`, little-endian flat database `db` of length `s ^ d`, and flat ciphertext list
+`cts`: folds the first coordinate homomorphically once in a single linear pass over `db`, then
+recurses on each of the `L` bit planes. -/
+def gmRecAnswerWord (N L s : ℕ) : ℕ → List Bool → List ℕ → List Bool
   | 0, db, _ => [db.headD false]
   | 1, db, cts =>
     let c := gmHomDotNat N (db.take s) (cts.take s)
@@ -690,57 +690,175 @@ def gmRecAnswerFlat (N L s : ℕ) : ℕ → List Bool → List ℕ → List Bool
     let qRest := cts.drop s
     let colCts := gmRecFoldRowsGo N s (s ^ (d + 1)) db q0 []
     (List.range L).flatMap fun ℓ =>
-      gmRecAnswerFlat N L s (d + 1) (colCts.map fun c => c.testBit ℓ) qRest
+      gmRecAnswerWord N L s (d + 1) (colCts.map fun c => c.testBit ℓ) qRest
 
-/-- Base equation for `gmRecAnswerFlat` at depth `0`. -/
-@[simp] theorem gmRecAnswerFlat_zero (N L s : ℕ) (db : List Bool) (cts : List ℕ) :
-    gmRecAnswerFlat N L s 0 db cts = [db.headD false] := by rfl
+/-- Base equation for `gmRecAnswerWord` at depth `0`. -/
+@[simp] theorem gmRecAnswerWord_zero (N L s : ℕ) (db : List Bool) (cts : List ℕ) :
+    gmRecAnswerWord N L s 0 db cts = [db.headD false] := by rfl
 
-/-- Step equation for `gmRecAnswerFlat` at depth `d + 1`. -/
-@[simp] theorem gmRecAnswerFlat_succ (N L s d : ℕ) (db : List Bool) (cts : List ℕ) :
-    gmRecAnswerFlat N L s (d + 1) db cts =
+/-- Step equation for `gmRecAnswerWord` at depth `d + 1`. -/
+@[simp] theorem gmRecAnswerWord_succ (N L s d : ℕ) (db : List Bool) (cts : List ℕ) :
+    gmRecAnswerWord N L s (d + 1) db cts =
       (List.range L).flatMap fun ℓ =>
-        gmRecAnswerFlat N L s d
+        gmRecAnswerWord N L s d
           ((List.range (s ^ d)).map fun t =>
             (gmHomDotNat N ((db.drop (t * s)).take s) (cts.take s)).testBit ℓ)
           (cts.drop s) := by
   cases d with
   | zero =>
-    simp only [gmRecAnswerFlat, pow_zero, List.range_one, List.map_singleton, Nat.zero_mul,
+    simp only [gmRecAnswerWord, pow_zero, List.range_one, List.map_singleton, Nat.zero_mul,
       List.drop_zero, List.headD_cons]
     induction List.range L with
     | nil => rfl
     | cons a as ih => simp only [List.map_cons, List.flatMap_cons, List.singleton_append, ih]
   | succ d =>
-    simp only [gmRecAnswerFlat, gmRecFoldRowsGo_eq, List.reverse_nil, List.nil_append,
+    simp only [gmRecAnswerWord, gmRecFoldRowsGo_eq, List.reverse_nil, List.nil_append,
       List.map_map, Function.comp_def]
 
+/-- Tail-recursive descending fold over `0, ..., k - 1` (`k ≤ s`), prepending into `acc` so that
+results emerge in ascending order without reversing. -/
+private def foldFinDown {α : Type*} (s : ℕ) (step : Fin s → List α → List α) :
+    (k : ℕ) → k ≤ s → List α → List α
+  | 0, _, acc => acc
+  | k + 1, hk, acc => foldFinDown s step k (Nat.le_of_succ_le hk) (step ⟨k, hk⟩ acc)
+
+private theorem foldFinDown_eq {α : Type*} (s : ℕ) (step : Fin s → List α → List α)
+    (g : Fin s → List α) (hstep : ∀ j acc, step j acc = g j ++ acc) :
+    ∀ (k : ℕ) (hk : k ≤ s) (acc : List α),
+      foldFinDown s step k hk acc =
+        ((List.finRange k).flatMap fun j => g ⟨j.val, Nat.lt_of_lt_of_le j.isLt hk⟩) ++ acc
+  | 0, _, acc => by simp only [foldFinDown, List.finRange_zero, List.flatMap_nil, List.nil_append]
+  | k + 1, hk, acc => by
+    rw [foldFinDown, hstep, foldFinDown_eq s step g hstep k (Nat.le_of_succ_le hk),
+      List.finRange_succ_last, List.flatMap_append, List.flatMap_map, List.flatMap_singleton,
+      List.append_assoc]
+    rfl
+
+/-- Single-accumulator `Array (Fin s)`-backed hypercube traversal: extends the big-endian
+coordinate prefix `coords` (`coords.size + rem = d`) down to `rem = 0` and evaluates `f` via
+`O(1)` indexing `coords[d - 1 - i.val]`, avoiding nested `Fin.cons` closures. -/
+private def collectHypercubeGo {α : Type*} (s d : ℕ) (f : (Fin d → Fin s) → α) :
+    (rem : ℕ) → (coords : Array (Fin s)) → coords.size + rem = d → List α → List α
+  | 0, coords, hlen, acc =>
+    f (fun i => coords[d - 1 - i.val]'(by omega)) :: acc
+  | rem + 1, coords, hlen, acc =>
+    foldFinDown s
+      (fun c acc' =>
+        collectHypercubeGo s d f rem (coords.push c) (by rw [Array.size_push]; omega) acc')
+      s (Nat.le_refl s) acc
+
 /-- Collect `f tail` for every `tail : Fin d → Fin s` in little-endian order (`tail 0` varies
-fastest). -/
-private def collectHypercube {α : Type*} (s : ℕ) : (d : ℕ) → ((Fin d → Fin s) → α) → List α
-  | 0, f => [f Fin.elim0]
-  | d + 1, f =>
-    (collectHypercube s d fun tail =>
-      (List.finRange s).map fun j => f (Fin.cons j tail)).flatten
+fastest), backed by an `Array (Fin s)` coordinate buffer and a single output accumulator. -/
+private def collectHypercube {α : Type*} (s d : ℕ) (f : (Fin d → Fin s) → α) : List α :=
+  collectHypercubeGo s d f d #[] (by simp) []
+
+private theorem collectHypercubeGo_acc {α : Type*} (s d : ℕ) (f : (Fin d → Fin s) → α) :
+    ∀ (rem : ℕ) (coords : Array (Fin s)) (hlen : coords.size + rem = d) (acc : List α),
+      collectHypercubeGo s d f rem coords hlen acc =
+        collectHypercubeGo s d f rem coords hlen [] ++ acc
+  | 0, _, _, _ => rfl
+  | rem + 1, coords, hlen, acc => by
+    have hfold (a : List α) :
+        collectHypercubeGo s d f (rem + 1) coords hlen a =
+          ((List.finRange s).flatMap fun c =>
+            collectHypercubeGo s d f rem (coords.push c) (by rw [Array.size_push]; omega) []) ++
+            a := by
+      rw [collectHypercubeGo]
+      exact foldFinDown_eq s
+        (fun c acc' =>
+          collectHypercubeGo s d f rem (coords.push c) (by rw [Array.size_push]; omega) acc')
+        (fun c =>
+          collectHypercubeGo s d f rem (coords.push c) (by rw [Array.size_push]; omega) [])
+        (fun c acc' => collectHypercubeGo_acc s d f rem (coords.push c) _ acc')
+        s (Nat.le_refl s) a
+    rw [hfold acc, hfold [], List.append_nil]
+
+private theorem collectHypercubeGo_succ {α : Type*} (s d : ℕ) (f : (Fin d → Fin s) → α)
+    (rem : ℕ) (coords : Array (Fin s)) (hlen : coords.size + (rem + 1) = d) :
+    collectHypercubeGo s d f (rem + 1) coords hlen [] =
+      (List.finRange s).flatMap fun c =>
+        collectHypercubeGo s d f rem (coords.push c) (by rw [Array.size_push]; omega) [] := by
+  rw [collectHypercubeGo]
+  simpa only [List.append_nil] using foldFinDown_eq s
+    (fun c acc' =>
+      collectHypercubeGo s d f rem (coords.push c) (by rw [Array.size_push]; omega) acc')
+    (fun c =>
+      collectHypercubeGo s d f rem (coords.push c) (by rw [Array.size_push]; omega) [])
+    (fun c acc' => collectHypercubeGo_acc s d f rem (coords.push c) _ acc')
+    s (Nat.le_refl s) []
+
+private theorem flatten_flatMap {α β : Type*} (l : List α) (g : α → List (List β)) :
+    (l.flatMap g).flatten = l.flatMap fun a => (g a).flatten := by
+  induction l with
+  | nil => rfl
+  | cons a as ih => simp only [List.flatMap_cons, List.flatten_append, ih]
+
+private theorem collectHypercubeGo_cons {α : Type*} (s d : ℕ) (f : (Fin (d + 1) → Fin s) → α) :
+    ∀ (rem : ℕ) (coords : Array (Fin s)) (hlen : coords.size + rem = d),
+      collectHypercubeGo s (d + 1) f (rem + 1) coords (by omega) [] =
+        (collectHypercubeGo s d
+          (fun tail => (List.finRange s).map fun j => f (Fin.cons j tail))
+          rem coords hlen []).flatten
+  | 0, coords, hlen => by
+    rw [collectHypercubeGo_succ]
+    simp only [collectHypercubeGo, List.flatten_singleton]
+    have hpt (j : Fin s) :
+        f (fun i => (coords.push j)[d + 1 - 1 - i.val]'(by rw [Array.size_push]; omega)) =
+          f (Fin.cons j fun i => coords[d - 1 - i.val]'(by omega)) := by
+      refine congrArg f (funext fun i => Fin.cases ?_ (fun m => ?_) i)
+      · have hi : d + 1 - 1 - (0 : Fin (d + 1)).val = coords.size := by
+          simp only [Fin.val_zero]
+          omega
+        simp only [Fin.cons_zero, hi, Array.getElem_push_eq]
+      · have hi : d + 1 - 1 - m.succ.val = d - 1 - m.val := by rw [Fin.val_succ]; omega
+        simp only [Fin.cons_succ, hi,
+          Array.getElem_push_lt (by omega : d - 1 - m.val < coords.size)]
+    simp only [hpt]
+    induction List.finRange s with
+    | nil => rfl
+    | cons a as ih => simp only [List.flatMap_cons, List.map_cons, List.singleton_append, ih]
+  | rem + 1, coords, hlen => by
+    rw [collectHypercubeGo_succ, collectHypercubeGo_succ, flatten_flatMap]
+    have hstep (c : Fin s) :
+        collectHypercubeGo s (d + 1) f (rem + 1) (coords.push c)
+            (by rw [Array.size_push]; omega) [] =
+          (collectHypercubeGo s d
+            (fun tail => (List.finRange s).map fun j => f (Fin.cons j tail))
+            rem (coords.push c) (by rw [Array.size_push]; omega) []).flatten :=
+      collectHypercubeGo_cons s d f rem (coords.push c) (by rw [Array.size_push]; omega)
+    simp only [hstep]
+
+private theorem collectHypercube_zero {α : Type*} (s : ℕ) (f : (Fin 0 → Fin s) → α) :
+    collectHypercube s 0 f = [f Fin.elim0] := by
+  simp only [collectHypercube, collectHypercubeGo]
+  congr 2
+  funext i
+  exact i.elim0
+
+private theorem collectHypercube_succ {α : Type*} (s d : ℕ) (f : (Fin (d + 1) → Fin s) → α) :
+    collectHypercube s (d + 1) f =
+      (collectHypercube s d fun tail =>
+        (List.finRange s).map fun j => f (Fin.cons j tail)).flatten :=
+  collectHypercubeGo_cons s d f d #[] (by simp)
 
 private theorem collectHypercube_map {α β : Type*} (s : ℕ) (g : α → β) :
     ∀ (d : ℕ) (f : (Fin d → Fin s) → α),
       (collectHypercube s d f).map g = collectHypercube s d (g ∘ f)
-  | 0, _ => rfl
+  | 0, f => by simp only [collectHypercube_zero, List.map_singleton, Function.comp_apply]
   | d + 1, f => by
-    simp only [collectHypercube, List.map_flatten, collectHypercube_map s (List.map g) d,
+    simp only [collectHypercube_succ, List.map_flatten, collectHypercube_map s (List.map g) d,
       Function.comp_def, List.map_map]
 
 private theorem collectHypercube_const {α : Type*} (s : ℕ) :
     ∀ (d : ℕ) (a : α), collectHypercube s d (fun _ => a) = List.replicate (s ^ d) a
-  | 0, _ => rfl
+  | 0, a => by simp only [collectHypercube_zero, pow_zero, List.replicate_one]
   | d + 1, a => by
-    simp only [collectHypercube, List.map_const', List.length_finRange,
+    simp only [collectHypercube_succ, List.map_const', List.length_finRange,
       collectHypercube_const s d (List.replicate s a), List.flatten_replicate_replicate, pow_succ]
 
 private theorem length_collectHypercube {α : Type*} (s : ℕ) :
     ∀ (d : ℕ) (f : (Fin d → Fin s) → α), (collectHypercube s d f).length = s ^ d
-  | 0, _ => rfl
+  | 0, f => by simp only [collectHypercube_zero, List.length_singleton, pow_zero]
   | d + 1, f => by
     have hmap : ((collectHypercube s d fun tail =>
           (List.finRange s).map fun j => f (Fin.cons j tail)).map List.length) =
@@ -748,7 +866,7 @@ private theorem length_collectHypercube {α : Type*} (s : ℕ) :
       rw [collectHypercube_map]
       simpa only [Function.comp_def, List.length_map, List.length_finRange] using
         collectHypercube_const s d s
-    simp only [collectHypercube, List.length_flatten, hmap, List.sum_replicate, smul_eq_mul,
+    simp only [collectHypercube_succ, List.length_flatten, hmap, List.sum_replicate, smul_eq_mul,
       pow_succ]
 
 private theorem take_drop_flatten_of_length {α : Type*} (k : ℕ) :
@@ -840,13 +958,15 @@ theorem gmRecReconstruct_gmRecAnswer (k : GoldwasserMicali.KeyDesc) {L s : ℕ}
       (List.length_ofFn (f := fun j : Fin s => x (Fin.cons j (Fin.tail idx))))
       (idx 0) (hq_len 0) (hq_enc 0)
 
-private theorem gmRecAnswerFlat_collectHypercube (N L s : ℕ) :
+private theorem gmRecAnswerWord_collectHypercube (N L s : ℕ) :
     ∀ (d : ℕ) (x : (Fin d → Fin s) → Bool) (cts : List ℕ),
-      gmRecAnswerFlat N L s d (collectHypercube s d x) cts =
+      gmRecAnswerWord N L s d (collectHypercube s d x) cts =
         flattenAnswer L d (gmRecAnswer N L s d x fun m => (cts.drop (m.val * s)).take s)
-  | 0, x, _ => rfl
+  | 0, x, _ => by
+    simp only [collectHypercube_zero, gmRecAnswerWord_zero, List.headD_cons, flattenAnswer,
+      gmRecAnswer]
   | d + 1, x, cts => by
-    rw [gmRecAnswerFlat_succ, flattenAnswer,
+    rw [gmRecAnswerWord_succ, flattenAnswer,
       show List.range L = (List.finRange L).map Fin.val from
         List.ext_getElem (by simp) (by simp), List.flatMap_map]
     congr 1
@@ -871,10 +991,11 @@ private theorem gmRecAnswerFlat_collectHypercube (N L s : ℕ) :
       have htd := take_drop_flatten_of_length s chunks hchunks_mem
       rw [hchunks_len] at htd
       calc ((List.range (s ^ d)).map fun t =>
-              (gmHomDotNat N (((chunks.flatten.drop (t * s)).take s)) (cts.take s)).testBit ℓ.val)
+              (gmHomDotNat N (((collectHypercube s (d + 1) x).drop (t * s)).take s)
+                (cts.take s)).testBit ℓ.val)
           = ((List.range (s ^ d)).map fun t => (chunks.flatten.drop (t * s)).take s).map
               (fun chunk => (gmHomDotNat N chunk (cts.take s)).testBit ℓ.val) := by
-                rw [List.map_map]; rfl
+                rw [collectHypercube_succ, List.map_map]; rfl
         _ = chunks.map (fun chunk => (gmHomDotNat N chunk (cts.take s)).testBit ℓ.val) := by
               rw [htd]
         _ = collectHypercube s d fun tail =>
@@ -882,7 +1003,7 @@ private theorem gmRecAnswerFlat_collectHypercube (N L s : ℕ) :
                 (cts.take s)).testBit ℓ.val := by
               rw [collectHypercube_map]
               simp only [Function.comp_def, List.ofFn_eq_map]
-    rw [hslice, gmRecAnswerFlat_collectHypercube N L s d]
+    rw [hslice, gmRecAnswerWord_collectHypercube N L s d]
     congr 1
     funext g
     simp only [gmRecAnswer, Fin.cons_zero, Fin.tail_cons, Fin.val_zero, zero_mul, List.drop_zero]
@@ -892,17 +1013,17 @@ private theorem gmRecAnswerFlat_collectHypercube (N L s : ℕ) :
 
 /-- Hoisted single-pass recursive server answer over a hypercube database `x : (Fin d → Fin s) →
 Bool` and flat ciphertext list `cts`: flattens `x` once into little-endian order and delegates to
-`gmRecAnswerFlat`. -/
+`gmRecAnswerWord`. -/
 def gmRecAnswerHypercube (N L s : ℕ) (d : ℕ) (x : (Fin d → Fin s) → Bool) (cts : List ℕ) :
     List Bool :=
-  gmRecAnswerFlat N L s d (collectHypercube s d x) cts
+  gmRecAnswerWord N L s d (collectHypercube s d x) cts
 
 /-- `gmRecAnswerHypercube` agrees with `flattenAnswer L d (gmRecAnswer ...)`. -/
 theorem gmRecAnswerHypercube_eq_flattenAnswer (N L s : ℕ) (d : ℕ)
     (x : (Fin d → Fin s) → Bool) (cts : List ℕ) :
     gmRecAnswerHypercube N L s d x cts =
       flattenAnswer L d (gmRecAnswer N L s d x fun m => (cts.drop (m.val * s)).take s) :=
-  gmRecAnswerFlat_collectHypercube N L s d x cts
+  gmRecAnswerWord_collectHypercube N L s d x cts
 
 /-- Fixed-shape `d`-dimensional recursive single-server cPIR over an `s ^ d`-bit hypercube database
 `x : (Fin d → Fin s) → Bool` (step toward [KushilevitzOstrovsky1997], Section 3.2, tracked under

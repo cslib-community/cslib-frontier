@@ -54,12 +54,14 @@ Construction 15.28 and Theorem 15.29, locator not verified, #5578):
   with probability at least `1 - 1 / 2 ^ n` (`toOuterMeasure_not_exists_keyDesc_textbookKeyGen_le`,
   `closeTo_decrypt_encrypt_textbookKeyGen`, `closeTo_decryptWord_encryptWord_textbookKeyGen`).
 * **Single-bit and multi-bit IND-CPA steps from `QuadraticResiduosityHard` alone**: combining
-  `closeTo_textbookKeyGen_publicKeyLaw` with `advantage_idealPublicKeyGame_le_qr` and
-  `advantage_idealPublicKeyWordGame_le_qr` proves quantitative bounds with factor-`2` QR loss
-  independent of message length (`advantage_textbookGame_le_qr`,
-  `advantage_textbookWordGame_le_qr`), single-bit `Encryption.INDCPA`
-  (`indcpa_textbookGoldwasserMicali`), and multi-bit `Encryption.WordINDCPA`
-  (`wordINDCPA_textbookGoldwasserMicali`) without any Blum-modulus or ideal-key hypothesis.
+  `closeTo_textbookKeyGen_publicKeyLaw` with `advantage_idealPublicKeyGame_le_qr_nonUnits` and
+  `advantage_idealPublicKeyWordGame_le_qr_nonUnits` proves quantitative bounds without a prime
+  bit-length lower bound (`advantage_textbookGame_le_qr_nonUnits`,
+  `advantage_textbookWordGame_le_qr_nonUnits`, specializing to `advantage_textbookGame_le_qr` and
+  `advantage_textbookWordGame_le_qr` for `n`-bit primes) with factor-`2` QR loss independent of
+  message length, yielding single-bit `Encryption.INDCPA` (`indcpa_textbookGoldwasserMicali`) and
+  multi-bit `Encryption.WordINDCPA` (`wordINDCPA_textbookGoldwasserMicali`) without any
+  Blum-modulus or ideal-key hypothesis.
 
 ## Main definitions
 

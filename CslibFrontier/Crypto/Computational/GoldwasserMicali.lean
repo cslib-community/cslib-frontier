@@ -1006,7 +1006,7 @@ theorem idealEncryptBits_eq_of_isSquare_of_length_eq (N : ℕ) [NeZero N] {y : (
 
 /-- Statistical distance between `encryptBits` and `idealEncryptBits` is at most
 `bits.length * (1 / 2 ^ n + nonUnitFraction (d.p * d.q))` without a prime bit-length lower bound. -/
-theorem advantage_encryptBits_idealEncryptBits_le_nonUnits (d : ModulusDesc) (n : ℕ)
+private theorem advantage_encryptBits_idealEncryptBits_le_nonUnits (d : ModulusDesc) (n : ℕ)
     (y : (ZMod (d.p * d.q))ˣ) (bits : List Bool) (k : List (List Bool) → Game) :
     Game.advantage
       ((ProbComp.eval (encryptBits n

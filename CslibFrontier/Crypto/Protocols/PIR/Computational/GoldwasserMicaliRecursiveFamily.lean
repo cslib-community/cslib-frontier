@@ -34,9 +34,9 @@ through the little-endian digit equivalence `finFunctionFinEquiv`.
   flat indices `Fin (s n ^ d)`.
 * `Cslib.Crypto.Protocols.PIR.Computational.gmRecursiveEncodeWord`: the polynomial-time plaintext
   encoder (concatenated one-hot vectors of the base-`s n` digits of a binary index).
-* `Cslib.Crypto.Protocols.PIR.Computational.gmRecAnswerWord`,
-  `Cslib.Crypto.Protocols.PIR.Computational.gmRecReconstructWord`: word-level server answer and
-  client reconstruction.
+* `Cslib.Crypto.Protocols.PIR.Computational.gmRecReconstructWord`: word-level client
+  reconstruction (paired with `gmRecAnswerWord` from
+  `CslibFrontier.Crypto.Protocols.PIR.Computational.GoldwasserMicali`).
 
 ## Main results
 
@@ -362,27 +362,6 @@ theorem computableInPolyTime_reconstruct_gmRecursiveFamily
     simp only [gmRecursiveFamily, SingleServerCPIRFamily.reconstruct_ofSeq,
       SingleServerCPIR.reconstruct_comap, gmRecursiveCPIR, id_eq]
     exact gmRecReconstruct_unflattenAnswer _ _ _ d _)
-
-/-- Word-level recursive server answer on modulus `N`, ciphertext width `L`, side `s`, depth
-`d`, little-endian flat database `db` of length `s ^ d`, and flat ciphertext list `cts`: delegates
-to the hoisted single-pass `gmRecAnswerFlat`. -/
-def gmRecAnswerWord (N L s : ℕ) : ℕ → List Bool → List ℕ → List Bool :=
-  gmRecAnswerFlat N L s
-
-/-- Base equation for `gmRecAnswerWord` at depth `0`. -/
-@[simp] theorem gmRecAnswerWord_zero (N L s : ℕ) (db : List Bool) (cts : List ℕ) :
-    gmRecAnswerWord N L s 0 db cts = [db.headD false] :=
-  gmRecAnswerFlat_zero N L s db cts
-
-/-- Step equation for `gmRecAnswerWord` at depth `d + 1`. -/
-@[simp] theorem gmRecAnswerWord_succ (N L s d : ℕ) (db : List Bool) (cts : List ℕ) :
-    gmRecAnswerWord N L s (d + 1) db cts =
-      (List.range L).flatMap fun ℓ =>
-        gmRecAnswerWord N L s d
-          ((List.range (s ^ d)).map fun t =>
-            (gmHomDotNat N ((db.drop (t * s)).take s) (cts.take s)).testBit ℓ)
-          (cts.drop s) :=
-  gmRecAnswerFlat_succ N L s d db cts
 
 private theorem val_finFunctionFinEquiv_cons {d s : ℕ} (j : Fin s) (tail : Fin d → Fin s) :
     (finFunctionFinEquiv (Fin.cons j tail : Fin (d + 1) → Fin s)).val =
