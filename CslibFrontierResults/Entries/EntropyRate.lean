@@ -7,6 +7,7 @@ Authors: Maya Kaczorowski
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Probability.Entropy.Rate
+import CslibFrontier.Probability.MarkovChain.EntropyRate
 
 /-!
 # Collected results: the entropy rate of a stationary source
@@ -45,5 +46,36 @@ register_result "stationary-entropy-rate" where
     source's Cesàro argument) and the convergence of the conditional entropies (4.14) to it \
     (tendsto_nextLetterEntropy). Theorem 4.2.2's monotonicity is nextLetterEntropy_antitone, \
     with nextLetterEntropy n = H(X_{n+1} | X_1, …, X_n). The chain rule step is (4.22), p. 76, \
-    and the i.i.d. rate is (4.11), p. 74. Theorem 4.2.4 (stationary Markov chains) is not \
-    covered."
+    and the i.i.d. rate is (4.11), p. 74. Theorem 4.2.4 (stationary Markov chains) is \
+    registered separately as stationary-markov-entropy-rate."
+
+register_result "stationary-markov-entropy-rate" where
+  title := "The entropy rate of a stationary Markov chain"
+  topic := "probability"
+  sources := [
+    { paper := CoverThomas2006, theorem := "Theorem 4.2.4",
+      locator := "2nd edition, §4.2, p. 77, equation (4.27)" }
+  ]
+  theorems := [
+    Cslib.Probability.MarkovChain.entropyRate_toStationarySource_eq_neg_sum_mul_logb
+  ]
+  corollaries := [
+    Cslib.Probability.MarkovChain.entropyRate_toStationarySource,
+    Cslib.Probability.MarkovChain.nextLetterEntropy_toStationarySource
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent source-checker-2 (Claude Opus 5.5, authoring \
+    side, not human review), in a context separate from the code reviews, checked the statements \
+    and opened definitions on 2026-12-26 against the 2nd edition, §2.1–2.2 and §4.1–4.2, \
+    pp. 14–17 and 71–78, by text extraction: the whole check at 61d39ad01d and the deltas to \
+    6dda164edd and 431f91352f. Accepted deviations: finite state spaces, a process given by its \
+    block laws, base-2 notation, and the step lim H(Xₙ | Xₙ₋₁) of (4.25) merged with the \
+    evaluation. Evidence: \
+    https://github.com/cslib-community/cslib-frontier/pull/23035#issuecomment-8106180845"
+  scope := "Finite state spaces. The chain is a Cslib MarkovChain with a stationary law π \
+    (IsStationary, π = πP as in (4.26)), started from X₁ ∼ π, and its blocks are pathLaw. \
+    Logarithms are to base 2, as in the source. The conditional entropies are \
+    computed from the block entropies (entropy_pathLaw) by the chain rule: for n ≥ 1, \
+    H(Xₙ₊₁ | X₁, …, Xₙ) = ∑ᵢ π(i) H(P(i)), the value H(X₂ | X₁) of (4.25). Theorem 4.2.1 then \
+    identifies this limit with the entropy rate, as in the source. \
+    Example 4.2.1 (two-state chain) is not covered."

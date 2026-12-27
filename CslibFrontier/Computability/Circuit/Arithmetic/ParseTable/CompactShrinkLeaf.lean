@@ -31,7 +31,7 @@ The A and B demand slices read the old half-wires in the canonical bundle order
 The compiler only appends to the program, and appends a number of registers fixed by the counts
 of the orders. Its instructions and operation satisfy `Recipe.CompactReg.Bounded` and
 `Recipe.CompactOp.Bounded` when the registers it reads, the orders and the grid fit under the
-caps. This file does not prove that the operation materializes to the recipe of
+caps. `CompactShrinkLeafSound` proves that the operation materializes to the recipe of
 `shrinkStageData`.
 
 ## Main definitions
@@ -45,6 +45,8 @@ caps. This file does not prove that the operation materializes to the recipe of
 
 ## Main results
 
+* `BinaryLane.ShrinkVertexStep.reads_of_need`: the arcs and motifs the compiler reads are read at
+  `v`.
 * `BinaryLane.ShrinkVertexStep.compileShrinkLeaf_bounded`: the appended instructions and the
   operation are bounded by `(M, L)`.
 -/
@@ -164,32 +166,30 @@ private theorem mapCount_eq : O.mapCount = 6 * roleCount j := by
   simp only [step.geometry.card_roleSite, Finset.sum_const, Finset.card_univ, hc, smul_eq_mul]
 
 /-- A half-wire of an owner of the fiber of `v` has an end at `v`, so its width is read at `v`. -/
-private theorem needDart_ownerHalfArc (o : Fin O.ownerCount) (i : Fin (2 ^ j + 2 ^ j)) :
-    step.NeedDart ∅ {v} (step.inputNumbering.edges (step.ownerHalfArc v O.owners o i)) := by
+private theorem needDart_ownerHalfArc {oc : ℕ} (owners : {u // step.place u = v} ≃ Fin oc)
+    (o : Fin oc) (i : Fin (2 ^ j + 2 ^ j)) :
+    step.NeedDart ∅ {v} (step.inputNumbering.edges (step.ownerHalfArc v owners o i)) := by
   refine .inl ⟨v, Set.mem_singleton v, ?_⟩
-  have hrel := (step.ownerAt v O.owners o).property
+  have hrel := (step.ownerAt v owners o).property
   rw [ownerHalfArc, Equiv.apply_symm_apply]
   cases finSumFinEquiv.symm i with
   | inl s => exact .inl (by rwa [← Geometry.relocate_oldPosition])
   | inr s => exact .inr (by rwa [Equiv.apply_symm_apply, ← Geometry.relocate_oldPosition])
 
-/-- The registers the compiler reads are bounded when those of the darts and motifs read at `v`
-are. -/
-private theorem reads_le (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
-    (payReg : step.geometry.Motif → Supply → ℕ) {M : ℕ}
-    (hin : ∀ a, step.NeedDart ∅ {v} (step.inputNumbering.edges a) → inReg a ≤ M)
-    (hpay : ∀ m, step.NeedMotif ∅ {v} m → ∀ e, payReg m e ≤ M) :
-    (∀ m s, step.geometry.roleSite step.layout m s = step.outputNumbering.nodes.symm v →
-      ∀ i, inReg (step.motifAbArc m i) ≤ M) ∧
-    (∀ m s, step.geometry.roleSite step.layout m s = step.outputNumbering.nodes.symm v →
-      inReg (step.motifArc m) ≤ M) ∧
-    (∀ m s, step.geometry.roleSite step.layout m s = step.outputNumbering.nodes.symm v →
-      ∀ e, payReg m e ≤ M) ∧ ∀ o i, inReg (step.ownerHalfArc v O.owners o i) ≤ M := by
-  have hmot (m s) (h : step.geometry.roleSite step.layout m s = step.outputNumbering.nodes.symm v) :
-      step.NeedMotif ∅ {v} m := .inl ⟨v, Set.mem_singleton v, s, h⟩
-  exact ⟨fun m s h i => hin _ (.inr ⟨m, hmot m s h, step.demandDart_motifAbArc m i⟩),
-    fun m s h => hin _ (.inr ⟨m, hmot m s h, step.demandDart_motifArc m⟩),
-    fun m s h => hpay m (hmot m s h), fun o i => hin _ (step.needDart_ownerHalfArc v O o i)⟩
+/-- What holds of the darts and motifs read at `v` (`NeedDart ∅ {v}` and `NeedMotif ∅ {v}`) holds
+of what the compiler reads: the AB and CD arcs and the payloads of every motif with a site at `v`,
+and the half-wire arcs of every owner of the fiber of `v`. -/
+theorem reads_of_need {P : Arc n (2 ^ j) (shrinkBits j r) → Prop}
+    {Q : step.geometry.Motif → Supply → Prop} {oc : ℕ} (owners : {u // step.place u = v} ≃ Fin oc)
+    (hin : ∀ a, step.NeedDart ∅ {v} (step.inputNumbering.edges a) → P a)
+    (hpay : ∀ m, step.NeedMotif ∅ {v} m → ∀ e, Q m e) :
+    (∀ m, (∃ s, step.geometry.roleSite step.layout m s = step.outputNumbering.nodes.symm v) →
+      (∀ i, P (step.motifAbArc m i)) ∧ P (step.motifArc m) ∧ ∀ e, Q m e) ∧
+    ∀ o i, P (step.ownerHalfArc v owners o i) := by
+  refine ⟨fun m ⟨s, h⟩ => ?_, fun o i => hin _ (step.needDart_ownerHalfArc v owners o i)⟩
+  have hm : step.NeedMotif ∅ {v} m := .inl ⟨v, Set.mem_singleton v, s, h⟩
+  exact ⟨fun i => hin _ (.inr ⟨m, hm, step.demandDart_motifAbArc m i⟩),
+    hin _ (.inr ⟨m, hm, step.demandDart_motifArc m⟩), hpay m hm⟩
 
 /-- Every list length the compiler bounds is at most the number `O.count` of immediate records. -/
 private theorem lengths_le_count :
@@ -327,7 +327,7 @@ theorem compileShrinkLeaf_bounded {M L B_bits : ℕ}
     (hM_pr : power * res ≤ M) (hM_p : power ≤ M) :
     (∀ g ∈ (step.compileShrinkLeaf res power v O inReg payReg prog).2, g.Bounded M L B_bits) ∧
       (step.compileShrinkLeaf res power v O inReg payReg prog).1.Bounded M L := by
-  obtain ⟨hab, hcd, hpay, hhalf⟩ := step.reads_le v O inReg payReg hin hpay
+  obtain ⟨hread, hhalf⟩ := step.reads_of_need v O.owners hin hpay
   obtain ⟨hL_fib, hL_priv, hL_out, hL_q, hL_map, hL_kept, hL_8⟩ := step.lengths_le_count v O
   unfold compileShrinkLeaf; extract_lets fib priv outR dirR padR
   have finalLength : padR.prog.length ≤ M :=
@@ -346,38 +346,32 @@ theorem compileShrinkLeaf_bounded {M L B_bits : ℕ}
   have hcnt : O.count ≤ M :=
     (step.count_le_regCount v O).trans ((Nat.le_add_left _ _).trans hM_prog)
   have grid := max_le hM_pr hM_p
-  have hmap (k : Fin O.mapCount) := (O.mapOrder.symm k).roleSite_eq
-  have hsite (s : Fin (out + out)) {e m i}
-      (hs : step.outputNumbering.edges.symm (B.halfArc v (finSumFinEquiv.symm s)) =
-        .inl ⟨e, m, i⟩) :
-      ∃ s', step.geometry.roleSite step.layout m s' = step.outputNumbering.nodes.symm v :=
-    step.exists_roleSite_of_halfArc v _ hs
+  have hmap (k : Fin O.mapCount) := hread _ ⟨_, (O.mapOrder.symm k).roleSite_eq⟩
+  have hpriv (i : Fin O.privCount) := hread _ ⟨_, (O.privOrder.symm i).1.property⟩
   obtain ⟨fibRegs, fiberW, halfOff, zero⟩ :=
     step.emitShrinkFiberRegs_bounded v O.owners inReg prog hp hhalf (hL_fib.trans hL) fibCap
   obtain ⟨privRegs, privW, privOff, hidden⟩ :=
     step.emitShrinkPrivRegs_bounded res power v O.privOrder inReg payReg fib.fiberW
-      fib.prog fibRegs (fun i => hab _ _ (O.privOrder.symm i).1.property)
-      (fun i => hcd _ _ (O.privOrder.symm i).1.property)
-      (fun i => hpay _ _ (O.privOrder.symm i).1.property _) fiberW
-      (max_le quarterLen (hL_priv.trans hL)) (max_le privCap (max_le (by omega) grid))
+      fib.prog fibRegs (fun i => (hpriv i).1) (fun i => (hpriv i).2.1) (fun i => (hpriv i).2.2 _)
+      fiberW (max_le quarterLen (hL_priv.trans hL)) (max_le privCap (max_le (by omega) grid))
   obtain ⟨outRegs, outHalfW, recvOff⟩ :=
     step.emitShrinkOutRegs_bounded res power v inReg payReg priv.prog privRegs
-      (fun s _ m _ hs => (hsite s hs).elim fun _ h => hab m _ h)
-      (fun s _ m _ hs => (hsite s hs).elim fun _ h => hcd m _ h)
-      (fun s e m _ hs => (hsite s hs).elim fun _ h => hpay m _ h e)
+      (fun s _ m _ hs => (hread m (step.exists_roleSite_of_halfArc v _ hs)).1)
+      (fun s _ m _ hs => (hread m (step.exists_roleSite_of_halfArc v _ hs)).2.1)
+      (fun s e m _ hs => (hread m (step.exists_roleSite_of_halfArc v _ hs)).2.2 e)
       (hL_out.trans hL) (max_le outCap grid)
   obtain ⟨dirRegs, demAb, copies, dirAb, dirCd, abOff⟩ :=
     step.emitShrinkMapDirRegs_bounded res power (fun k => (O.mapOrder.symm k).motif) inReg
-      outR.prog outRegs (fun k => hab _ _ (hmap k)) (fun k => hcd _ _ (hmap k))
+      outR.prog outRegs (fun k => (hmap k).1) (fun k => (hmap k).2.1)
       ((Nat.sub_le _ _).trans (hL_q.trans hL)) (max_le dirCap grid)
   obtain ⟨padRegs, pad, supW⟩ :=
     step.emitShrinkMapPadRegs_bounded power (fun k => (O.mapOrder.symm k).motif)
       (fun k => (O.mapOrder.symm k).party) inReg payReg fib.zeroR dirR dirR.prog
-      dirRegs (fun k => hcd _ _ (hmap k)) (fun k => hpay _ _ (hmap k)) zero demAb copies dirAb
+      dirRegs (fun k => (hmap k).2.1) (fun k => (hmap k).2.2) zero demAb copies dirAb
       dirCd (max_le padCap hM_p)
   exact ⟨padRegs, step.buildShrinkOp_bounded v O inReg payReg fib priv outR dirR padR
-    hhalf (fun m => hcd _ _ m.roleSite_eq) (fun m => hpay _ _ m.roleSite_eq) halfOff zero
-    privW privOff hidden outHalfW recvOff demAb copies dirAb dirCd abOff pad supW
+    hhalf (fun m => (hread _ ⟨_, m.roleSite_eq⟩).2.1) (fun m => (hread _ ⟨_, m.roleSite_eq⟩).2.2)
+    halfOff zero privW privOff hidden outHalfW recvOff demAb copies dirAb dirCd abOff pad supW
     hL (by have := Nat.one_le_two_pow (n := j); omega) (hL_map.trans hL)
     ((le_of_max_le_left hL_fib).trans hL) quarterLen
     (fun e => (hL_kept e).trans hL) (hL_8.trans hL) (by omega) (by omega)⟩
