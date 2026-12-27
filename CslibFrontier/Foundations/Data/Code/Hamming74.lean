@@ -55,6 +55,11 @@ def hamming74Encode : BitString 4 →ₗ[Bool] BitString 7 where
     · simp only [RingHom.id_apply, Pi.smul_apply, Fin.append_left]
     · simp only [RingHom.id_apply, Pi.smul_apply, Fin.append_right, Matrix.mulVec_smul]
 
+/-- The encoder appends the three parity-check values to the message. -/
+theorem hamming74Encode_apply (x : BitString 4) :
+    hamming74Encode x = Fin.append x (hamming74ParityMatrix *ᵥ x) := by
+  simp only [hamming74Encode, LinearMap.coe_mk, AddHom.coe_mk]
+
 /-- The first four bits recover the original message. -/
 theorem hamming74Encode_injective : Injective hamming74Encode := by
   intro x y h

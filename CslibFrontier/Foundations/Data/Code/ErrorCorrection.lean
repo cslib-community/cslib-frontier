@@ -41,12 +41,12 @@ open Finset
 variable {ι : Type*} [Fintype ι] {α : Type*} [DecidableEq α]
 
 /-- A channel with budget `t` changes at most `t` symbols of each input word. -/
-def IsErrorChannel (t : ℕ) (Ch : (ι → α) → (ι → α)) : Prop :=
+@[expose] def IsErrorChannel (t : ℕ) (Ch : (ι → α) → (ι → α)) : Prop :=
   ∀ x, hammingDist x (Ch x) ≤ t
 
 /-- A channel with erasure budget `t` replaces at most `t` symbols by `none` and leaves all
 other symbols intact. -/
-def IsErasureChannel [DecidableEq ι] (t : ℕ) (Ch : (ι → α) → (ι → Option α)) : Prop :=
+@[expose] def IsErasureChannel [DecidableEq ι] (t : ℕ) (Ch : (ι → α) → (ι → Option α)) : Prop :=
   ∀ x, ∃ E : Finset ι, #E ≤ t ∧ ∀ i,
     Ch x i = if i ∈ E then none else some (x i)
 

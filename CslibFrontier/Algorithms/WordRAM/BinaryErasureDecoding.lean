@@ -53,6 +53,18 @@ private abbrev count : Fin registers := 10
 def receiveWord (x : Option Bool) : ℕ :=
   x.elim 2 Bool.toNat
 
+/-- An erased symbol is stored as two. -/
+@[simp] theorem receiveWord_none : receiveWord none = 2 := by
+  simp only [receiveWord, Option.elim_none]
+
+/-- A received zero bit is stored as zero. -/
+@[simp] theorem receiveWord_some_false : receiveWord (some false) = 0 := by
+  simp only [receiveWord, Option.elim_some, Bool.toNat_false]
+
+/-- A received one bit is stored as one. -/
+@[simp] theorem receiveWord_some_true : receiveWord (some true) = 1 := by
+  simp only [receiveWord, Option.elim_some, Bool.toNat_true]
+
 /-- The first three intervals store the received, filled, and decoded words consecutively.
 Only the length, input and output pointers and error budget are shared with the decoder. -/
 structure Ready (n e : ℕ) (x : Data registers) : Prop where
@@ -186,7 +198,7 @@ private theorem check_exec {w n e : ℕ} (x : Data registers) (hx : Ready n e x)
 
 /-- Calling convention for an errors-only decoder. It computes its codeword into a
 separate output block, preserving the received observations and the argument registers. -/
-def ImplementsDecoder (w n e T : ℕ) {C : Set (Fin n → Bool)}
+@[expose] def ImplementsDecoder (w n e T : ℕ) {C : Set (Fin n → Bool)}
     (D : Code .exact registers) (decode : (Fin n → Bool) → C) : Prop :=
   ∀ x u, Ready n e x → (∀ i : Fin n, x.mem (n + i) = (u i).toNat) →
     ∃ z, ExecWithin w D x z T ∧ Ready n e z ∧
@@ -262,10 +274,11 @@ theorem program_exec {w n e T : ℕ} {C : Set (Fin n → Bool)}
     rw [show Code.decodeBinaryErasures decode e y = decode z₁ from
       (by rw [Code.decodeBinaryErasures_eq_ite]; exact ite_eq_right h), hout₁]
 
-/-- The wrapper decodes whenever twice the error count plus the erasure count is less
-than the minimum distance. At positive block length it uses at most `51T` instructions,
-where `T` is the bound for the errors-only decoder. This includes the linear overhead
-and proves the running-time claim of [GuruswamiRudraSudan2025, Exercise 1.8(2)]. -/
+/-- The wrapper decodes from at most `e` unerased errors when twice the budget `e`
+plus the number of erasures is less than `d`, a lower bound on minimum distance.
+At positive block length it uses at most `51T` instructions, where `T` is the bound for
+the errors-only decoder. This includes the linear overhead and proves the running-time
+claim of [GuruswamiRudraSudan2025, Exercise 1.8(2)]. -/
 theorem program_exec_decode {w n e T d : ℕ} {C : Set (Fin n → Bool)}
     {D : Code .exact registers} {decode : (Fin n → Bool) → C}
     (hD : ImplementsDecoder w n e T D decode)

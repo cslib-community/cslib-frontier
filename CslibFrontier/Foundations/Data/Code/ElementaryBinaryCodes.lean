@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.BitString.Parity.Complete
-public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import CslibFrontier.Foundations.Data.Code.ErrorCorrection
 public import CslibFrontier.Foundations.Data.Code.Linear
 public import Mathlib.SetTheory.Cardinal.Finite
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Foundations.Data.BitString.Threshold
 import CslibFrontier.Foundations.Data.Hamming
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
@@ -87,6 +87,11 @@ def parityEncode (n : ℕ) : BitString n →ₗ[Bool] BitString (n + 1) where
     · change parityComplete false x = parityComplete false x
       rfl
 
+/-- The linear parity encoder appends the even-parity completion bit. -/
+theorem parityEncode_apply {n : ℕ} (x : BitString n) :
+    parityEncode n x = parityComplete false x := by
+  simp only [parityEncode, LinearMap.coe_mk, AddHom.coe_mk]
+
 /-- For a positive message length the parity code has distance exactly two. -/
 theorem minDist_range_parityComplete {n : ℕ} (hn : 0 < n) :
     minDist (Set.range (@parityComplete false n)) = 2 := by
@@ -107,17 +112,17 @@ theorem minDist_range_parityComplete {n : ℕ} (hn : 0 < n) :
     exact_mod_cast (by omega : 2 ≤ hammingDist x y + hammingDist x y % 2)
 
 /-- Appending the parity bit preserves all `2^n` messages. -/
-theorem card_range_binaryParityEncode (n : ℕ) :
+theorem card_range_parityEncode (n : ℕ) :
     Nat.card (Set.range (parityEncode n)) = 2 ^ n := by
-  have h : Set.range (parityEncode n) = Set.range (@parityComplete false n) := rfl
-  rw [h, Nat.card_range_of_injective (parityComplete_injective false n), Nat.card_eq_fintype_card,
-    Fintype.card_fun,
-    Fintype.card_fin, Fintype.card_bool]
+  change Nat.card (Set.range (fun x => parityEncode n x)) = _
+  simp_rw [parityEncode_apply]
+  rw [Nat.card_range_of_injective (parityComplete_injective false n), Nat.card_eq_fintype_card,
+    Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]
 
 /-- A single binary parity bit gives rate `n / (n + 1)` [GuruswamiRudraSudan2025, §1.2]. -/
 theorem rate_range_parityEncode (n : ℕ) :
     rate (Set.range (parityEncode n)) = (n : ℝ) / (n + 1) := by
-  rw [rate, card_range_binaryParityEncode, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat,
+  rw [rate, card_range_parityEncode, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat,
     Real.logb_two_pow, Fintype.card_fin, Nat.cast_add, Nat.cast_one]
 
 /-- The parity code detects one error but cannot correct one error
@@ -135,6 +140,11 @@ def repetitionEncode (ι : Type*) (r : ℕ) : (ι → Bool) →ₗ[Bool] (ι × 
   toFun x i := x i.1
   map_add' _ _ := rfl
   map_smul' _ _ := rfl
+
+/-- Every copy in a row is the original message bit. -/
+theorem repetitionEncode_apply {ι : Type*} {r : ℕ} (x : ι → Bool) (i : ι × Fin r) :
+    repetitionEncode ι r x i = x i.1 := by
+  simp only [repetitionEncode, LinearMap.coe_mk, AddHom.coe_mk]
 
 /-- Reading the first copy of every bit recovers the message when there is a copy. -/
 theorem repetitionEncode_injective {ι : Type*} {r : ℕ} (hr : 0 < r) :

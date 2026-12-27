@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Code.Linear
-public import Mathlib.Topology.Instances.Real.Lemmas
 public import CslibFrontier.Foundations.Data.Code.HammingCode
+public import Mathlib.Topology.Instances.Real.Lemmas
 import Mathlib.Analysis.SpecificLimits.Normed
 
 /-!
@@ -21,7 +21,7 @@ relative distance when the respective normalized parameters converge
 
 ## Main definitions
 
-* `Cslib.Code.relativeHammingDist`, `Cslib.Code.relativeMinDist`: normalized distances.
+* `Cslib.Code.relativeMinDist`: normalized minimum distance.
 * `Cslib.Code.HasAsymptoticParameters`: block-length growth and the two limits.
 
 ## Main result
@@ -37,23 +37,10 @@ namespace Cslib.Code
 open Filter
 open scoped Topology
 
-/-- Hamming distance divided by block length [GuruswamiRudraSudan2025, Definition 1.3.3].
-The normalization is zero for the empty word. -/
-noncomputable def relativeHammingDist {ι α : Type*} [Fintype ι] [DecidableEq α]
-    (x y : ι → α) : ℝ :=
-  (hammingDist x y : ℝ) / Fintype.card ι
-
-/-- The normalized distance is at most one. -/
-theorem relativeHammingDist_le_one {ι α : Type*} [Fintype ι] [DecidableEq α]
-    (x y : ι → α) : relativeHammingDist x y ≤ 1 := by
-  unfold relativeHammingDist
-  apply div_le_one_of_le₀ _ (by positivity)
-  exact_mod_cast (hammingDist_le_card_fintype (x := x) (y := y))
-
 /-- Minimum distance divided by block length. For a code with at most one word the
 minimum distance is infinite, outside the finite-distance convention of the source;
 this definition assigns relative distance zero in that case. -/
-noncomputable def relativeMinDist {ι α : Type*} [Fintype ι] [DecidableEq α]
+@[expose] noncomputable def relativeMinDist {ι α : Type*} [Fintype ι] [DecidableEq α]
     (C : Set (ι → α)) : ℝ :=
   ((minDist C).toNat : ℝ) / Fintype.card ι
 

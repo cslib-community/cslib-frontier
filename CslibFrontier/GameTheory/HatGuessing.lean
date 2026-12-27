@@ -45,22 +45,23 @@ their guess or `none` to abstain. -/
 abbrev Strategy (ι : Type*) := ∀ i : ι, ({j : ι // j ≠ i} → Bool) → Option Bool
 
 /-- A team wins if at least one player guesses correctly and no player guesses incorrectly. -/
-def Wins {ι : Type*} (S : Strategy ι) (x : ι → Bool) : Prop :=
+@[expose] def Wins {ι : Type*} (S : Strategy ι) (x : ι → Bool) : Prop :=
   (∃ i, S i (fun j => x j.val) = some (x i)) ∧
     ∀ i b, S i (fun j => x j.val) = some b → b = x i
 
 /-- A vertex with some incoming edge and no outgoing edges. -/
-def WinningSink {ι : Type*} (G : (ι → Bool) → (ι → Bool) → Prop) (x : ι → Bool) : Prop :=
+@[expose] def WinningSink {ι : Type*} (G : (ι → Bool) → (ι → Bool) → Prop) (x : ι → Bool) : Prop :=
   (∃ z, G z x) ∧ ∀ z, ¬G x z
 
 variable {ι : Type*} [Fintype ι]
 
-/-- A directed subgraph of the hypercube has edges only between worlds at distance at most one. -/
-def IsHypercubeDigraph (G : (ι → Bool) → (ι → Bool) → Prop) : Prop :=
+/-- In [GuruswamiRudraSudan2025, Exercise 1.18(2)], hypercube edges join worlds
+at distance at most one. This convention permits loops. -/
+@[expose] def IsHypercubeDigraph (G : (ι → Bool) → (ι → Bool) → Prop) : Prop :=
   ∀ ⦃x y⦄, G x y → hammingDist x y ≤ 1
 
 /-- The probability of a set of worlds under independent, uniformly random hats. -/
-noncomputable def probability (P : (ι → Bool) → Prop) : ℚ :=
+@[expose] noncomputable def probability (P : (ι → Bool) → Prop) : ℚ :=
   open Classical in
   (#{x | P x} : ℚ) / 2 ^ Fintype.card ι
 
