@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.Levinson
 public import Mathlib.Analysis.Complex.Basic
-public import Mathlib.Analysis.InnerProductSpace.Projection.Submodule
+public import Mathlib.Analysis.InnerProductSpace.Projection.Basic
 import CslibFrontier.Foundations.Algebra.Polynomial.LinearRecurringSequence
 import Mathlib.Analysis.Complex.Polynomial.Basic
+import Mathlib.Analysis.InnerProductSpace.Projection.Submodule
 
 /-!
 # Linear prediction from the infinite past
@@ -52,6 +53,13 @@ open Filter Polynomial Set Submodule
 open scoped InnerProductSpace Topology
 
 namespace Cslib.LinearPrediction
+
+/-- The projection onto a subspace is the point of the subspace with the least distance. -/
+private theorem norm_sub_starProjection_le {𝕜 E : Type*} [RCLike 𝕜] [NormedAddCommGroup E]
+    [InnerProductSpace 𝕜 E] {W : Submodule 𝕜 E} [W.HasOrthogonalProjection] (v : E) {w : E}
+    (hw : w ∈ W) : ‖v - W.starProjection v‖ ≤ ‖v - w‖ := by
+  rw [starProjection_minimal]
+  exact ciInf_le ⟨0, by rintro _ ⟨_, rfl⟩; exact norm_nonneg _⟩ (⟨w, hw⟩ : W)
 
 section Innovation
 
@@ -110,9 +118,8 @@ variable {𝕜 x} in
 /-- **The best prediction from the infinite past**: no prediction from the past has a smaller
 error. -/
 theorem norm_innovation_le {n : ι} [(past 𝕜 x n).HasOrthogonalProjection] {y : E}
-    (hy : y ∈ past 𝕜 x n) : ‖innovation 𝕜 x n‖ ≤ ‖x n - y‖ := by
-  rw [innovation, starProjection_minimal]
-  exact ciInf_le ⟨0, by rintro _ ⟨_, rfl⟩; exact norm_nonneg _⟩ (⟨y, hy⟩ : past 𝕜 x n)
+    (hy : y ∈ past 𝕜 x n) : ‖innovation 𝕜 x n‖ ≤ ‖x n - y‖ :=
+  norm_sub_starProjection_le _ hy
 
 /-- The error is zero exactly if the value is determined by the past. -/
 theorem innovation_eq_zero_iff (n : ι) [(past 𝕜 x n).HasOrthogonalProjection] :
@@ -120,7 +127,7 @@ theorem innovation_eq_zero_iff (n : ι) [(past 𝕜 x n).HasOrthogonalProjection
   refine ⟨fun h => by simpa [h] using sub_innovation_mem_past 𝕜 x n, fun h => ?_⟩
   simpa using norm_innovation_le h
 
-/-- **Innovations at different times are orthogonal.** -/
+/-- **An innovation is orthogonal to the earlier innovations.** -/
 theorem inner_innovation_innovation {m n : ι} [(past 𝕜 x m).HasOrthogonalProjection]
     [(past 𝕜 x n).HasOrthogonalProjection] (h : m < n) :
     ⟪innovation 𝕜 x m, innovation 𝕜 x n⟫_𝕜 = 0 :=
@@ -130,7 +137,7 @@ theorem inner_innovation_innovation {m n : ι} [(past 𝕜 x m).HasOrthogonalPro
 variable {𝕜 x} in
 /-- **A causally invertible whitening filter gives the innovation.** The value `e n` is the error
 of some prediction from the past and is orthogonal to the earlier values of `e`, and each earlier
-value `x m` can be computed from the values of `e` up to the time `m`. -/
+value `x m` is in the closed span of the values of `e` up to the time `m`. -/
 theorem eq_innovation_of_whitening {n : ι} [(past 𝕜 x n).HasOrthogonalProjection] {e : ι → E}
     (he : x n - e n ∈ past 𝕜 x n) (hw : ∀ m < n, ⟪e m, e n⟫_𝕜 = 0)
     (hx : ∀ m < n, x m ∈ (span 𝕜 (e '' Iic m)).topologicalClosure) : e n = innovation 𝕜 x n :=
@@ -257,15 +264,24 @@ theorem norm_innovation_sq_le (h : HasAutocorrelation x r) (n : ℤ)
 /-- **Purely nondeterministic sequences**: the value at the time `n` is not determined by the past
 exactly if the finite memory errors have a positive lower bound. A deterministic component is
 allowed, unlike in other uses of the name. -/
-theorem notMem_past_iff (h : HasAutocorrelation x r) (n : ℤ)
-    [(past ℝ x n).HasOrthogonalProjection] :
+theorem notMem_past_iff (h : HasAutocorrelation x r) (n : ℤ) :
     x n ∉ past ℝ x n ↔ ∃ c > 0, ∀ m, c ≤ (levinson r m).error := by
-  rw [← innovation_eq_zero_iff, ← ne_eq, ← norm_pos_iff]
-  refine ⟨fun h0 => ⟨_, pow_pos h0 2, h.norm_innovation_sq_le n⟩, fun ⟨c, h0, hc⟩ => ?_⟩
-  refine (norm_nonneg _).lt_of_ne' fun h1 => ?_
-  have := ge_of_tendsto' (h.tendsto_error_levinson n) hc
-  rw [h1, zero_pow two_ne_zero] at this
-  exact this.not_gt h0
+  refine ⟨fun h0 => ?_, fun ⟨c, h0, hc⟩ hx => ?_⟩
+  · by_contra! hc
+    refine h0 (Metric.mem_closure_iff.2 fun ε hε => ?_)
+    obtain ⟨m, hm⟩ := hc (ε ^ 2) (by positivity)
+    have hw : window x n m ≤ span ℝ (x '' Iio n) := span_mono (image_mono Ico_subset_Iio_self)
+    refine ⟨(window x n m).starProjection (x n), hw (starProjection_apply_mem _ _), ?_⟩
+    rw [dist_eq_norm, ← h.filter_levinson_eq]
+    exact lt_of_pow_lt_pow_left₀ 2 hε.le (by rwa [(h.levinson_spec m).1])
+  · rw [← closure_iSup_window] at hx
+    obtain ⟨y, hy, hxy⟩ := Metric.mem_closure_iff.1 hx (√c) (Real.sqrt_pos.2 h0)
+    obtain ⟨m, hm⟩ := (mem_iSup_of_directed _ (window_mono n).directed_le).1 hy
+    have h1 : √c ≤ ‖filter x n (levinson r m).poly‖ :=
+      Real.sqrt_le_iff.2 ⟨norm_nonneg _, by rw [(h.levinson_spec m).1]; exact hc m⟩
+    rw [h.filter_levinson_eq] at h1
+    rw [dist_eq_norm] at hxy
+    exact (h1.trans (norm_sub_starProjection_le _ hm)).not_gt hxy
 
 /-- **The innovation of a stationary sequence is white noise.** -/
 theorem innovation [∀ n, (past ℝ x n).HasOrthogonalProjection] (h : HasAutocorrelation x r) :
@@ -311,8 +327,8 @@ theorem filter_eq_innovation (h : HasAutocorrelation x r) {A : ℝ[X]} (h0 : A.c
     rw [Pi.zero_apply, Complex.ofReal_eq_zero, ← h.inner_filter n, real_inner_comm] at this
     rwa [show n - (((n - m - 1).toNat : ℤ) + 1) = m by lia] at this
 
-/-- **The Wiener-Hopf equations**: a convergent prediction from the infinite past is optimal exactly
-if its coefficients solve the normal equations for all lags. -/
+/-- **The Wiener-Hopf equations**: an unconditionally convergent prediction from the infinite past
+is optimal exactly if its coefficients solve the normal equations for all lags. -/
 theorem add_eq_innovation_iff (h : HasAutocorrelation x r) {n : ℤ}
     [(past ℝ x n).HasOrthogonalProjection] {a : ℕ → ℝ} {p : E}
     (hp : HasSum (fun i => a i • x (n - (i + 1))) p) :

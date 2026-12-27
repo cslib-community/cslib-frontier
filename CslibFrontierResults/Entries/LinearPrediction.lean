@@ -213,19 +213,19 @@ register_result "infinite-memory-prediction" where
     https://github.com/cslib-community/cslib-frontier/pull/23057#issuecomment-8107482467"
   scope := "A stationary sequence in a real inner product space, for example a random process \
     with finite second moments; it need not be nondeterministic. The projection onto the closed \
-    span of the earlier values must exist, which is always so in a complete space. This \
-    projection is the best prediction from the infinite past; it need not be a convergent series \
-    of the earlier values. The minimality and the second form of Theorem 4.9.2 need no \
-    stationarity and also hold over the complex numbers. The prediction errors are uncorrelated \
-    and have the same mean square, and the errors of the Levinson-Durbin recursion decrease to \
-    it. If a prediction is an unconditionally convergent series of the earlier values, it is \
-    optimal exactly if its coefficients solve the Wiener-Hopf equations. Theorem 4.9.2 is stated \
-    twice. For a filter with finite memory, coefficient one at lag zero and no zeros in the \
-    closed unit disc of the delay, an uncorrelated output implies that the filter is optimal; \
-    the assumption of the source that the spectral density is nonzero almost everywhere is not \
-    needed. For any prediction error, optimality follows if the errors are uncorrelated and the \
-    values can be recovered from the present and earlier errors. The present value is not \
-    determined by the past exactly if the finite memory errors have a positive lower bound, \
-    which is condition (4.8.8). Not included: a minimum delay filter with infinite memory in \
-    terms of its transfer function, that the optimal filter has minimum delay, spectral \
-    factorization, and the error formula of Theorem 4.9.3."
+    span of the earlier values must exist, which is always so in a complete space; condition \
+    (4.8.8) does not need it. This projection is the best prediction from the infinite past; it \
+    need not be a convergent series of the earlier values. The minimality and the second form of \
+    Theorem 4.9.2 need no stationarity and also hold over the complex numbers. The prediction \
+    errors are orthogonal and have the same mean square, and the errors of the Levinson-Durbin \
+    recursion decrease to it. If a prediction is an unconditionally convergent series of the \
+    earlier values, it is optimal exactly if its coefficients solve the Wiener-Hopf equations. \
+    Theorem 4.9.2 is stated twice. For a filter with finite memory, coefficient one at lag zero \
+    and no zeros in the closed unit disc of the delay, an orthogonal output sequence implies that \
+    the filter is optimal; the assumption of the source that the spectral density is nonzero \
+    almost everywhere is not needed. For any prediction error, optimality follows if the errors \
+    are orthogonal and the values can be recovered from the present and earlier errors. The \
+    present value is not determined by the past exactly if the finite memory errors have a \
+    positive lower bound, which is condition (4.8.8). Not included: a minimum delay filter with \
+    infinite memory in terms of its transfer function, that the optimal filter has minimum delay, \
+    spectral factorization, and the error formula of Theorem 4.9.3."
