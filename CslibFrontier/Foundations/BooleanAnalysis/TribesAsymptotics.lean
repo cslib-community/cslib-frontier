@@ -34,7 +34,7 @@ away from zero.
 * `Cslib.BitString.tendsto_tribes_length_div_log_mul_inv_pow` and
   `Cslib.BitString.tendsto_tribes_width_sub`
   relate the width to the input length.
-* `Cslib.BitString.eventually_tribes_bias_le` bounds the bias in terms of the input length.
+* `Cslib.BitString.tribes_bias_le` bounds the bias in terms of the input length.
 * `Cslib.BitString.eventually_influence_tribes_div_log` and
   `Cslib.BitString.tendsto_totalInfluence_tribes_div_log`
   identify the leading constants of the influences.
@@ -55,8 +55,14 @@ open scoped Topology BigOperators
 /-- **Number of tribes** [O'Donnell, Proposition 4.12][ODonnell2014].
 The constants bounding the deficit are explicit. Multiplication by `w` gives
 the corresponding linear deficit for the input length. -/
-theorem tribesSize_gap {w : ℕ} (hw : 1 ≤ w) :
+theorem tribesSize_gap (w : ℕ) :
     1 / 4 ≤ log 2 * 2 ^ w - tribesSize w ∧ log 2 * 2 ^ w - tribesSize w ≤ 1 + log 2 := by
+  rcases Nat.eq_zero_or_pos w with rfl | hw
+  · have h : tribesSize 0 = 0 := by
+      simpa using tribesSize_lt_two_pow 0
+    have hl := one_sub_inv_le_log_of_pos (by norm_num : (0 : ℝ) < 2)
+    rw [h, Nat.cast_zero, pow_zero, mul_one, sub_zero]
+    constructor <;> linarith
   let p := (2⁻¹ : ℝ) ^ w
   have hp : 0 < p := by
     unfold p
@@ -95,10 +101,10 @@ theorem tribesSize_gap {w : ℕ} (hw : 1 ≤ w) :
     linarith only [hb, congrArg (log 2 * ·) hcancel]
 
 /-- The input length falls short of its leading term by an amount linear in the width. -/
-theorem tribes_length_gap {w : ℕ} (hw : 1 ≤ w) :
+theorem tribes_length_gap (w : ℕ) :
     (w : ℝ) / 4 ≤ log 2 * w * 2 ^ w - tribesSize w * w ∧
       log 2 * w * 2 ^ w - tribesSize w * w ≤ (1 + log 2) * w := by
-  obtain ⟨h₁, h₂⟩ := tribesSize_gap hw
+  obtain ⟨h₁, h₂⟩ := tribesSize_gap w
   have hp := Nat.cast_nonneg (α := ℝ) w
   constructor
   · linarith only [mul_le_mul_of_nonneg_right h₁ hp]
@@ -112,17 +118,17 @@ private theorem tendsto_tribesSize_mul_inv_pow :
     Tendsto (fun w : ℕ => tribesSize w * (2⁻¹ : ℝ) ^ w) atTop (𝓝 (log 2)) := by
   have hlo := (tendsto_const_nhds (x := log 2)).sub (tendsto_inv_two_pow.const_mul (1 + log 2))
   rw [mul_zero, sub_zero] at hlo
-  have hb : ∀ᶠ w : ℕ in atTop,
+  have hb : ∀ w : ℕ,
       log 2 - (1 + log 2) * (2⁻¹ : ℝ) ^ w ≤ tribesSize w * (2⁻¹ : ℝ) ^ w ∧
       tribesSize w * (2⁻¹ : ℝ) ^ w ≤ log 2 := by
-    filter_upwards [eventually_ge_atTop 1] with w hw
+    intro w
     have hp : (0 : ℝ) ≤ 2⁻¹ ^ w := by positivity
-    have h₁ := mul_le_mul_of_nonneg_right (tribesSize_gap hw).1 hp
-    have h₂ := mul_le_mul_of_nonneg_right (tribesSize_gap hw).2 hp
+    have h₁ := mul_le_mul_of_nonneg_right (tribesSize_gap w).1 hp
+    have h₂ := mul_le_mul_of_nonneg_right (tribesSize_gap w).2 hp
     rw [sub_mul, mul_assoc, ← mul_pow, mul_inv_cancel₀ two_ne_zero, one_pow, mul_one] at h₁ h₂
     constructor <;> linarith
-  exact tendsto_of_tendsto_of_tendsto_of_le_of_le' hlo tendsto_const_nhds
-    (hb.mono fun _ h => h.1) (hb.mono fun _ h => h.2)
+  exact tendsto_of_tendsto_of_tendsto_of_le_of_le hlo tendsto_const_nhds
+    (fun w => (hb w).1) (fun w => (hb w).2)
 
 private theorem tribesSize_pos {w : ℕ} (hw : 1 ≤ w) : (0 : ℝ) < tribesSize w :=
   Nat.cast_pos.mpr (lt_of_lt_of_le Nat.one_le_two_pow (two_pow_sub_one_le_tribesSize hw))
@@ -170,11 +176,12 @@ theorem tendsto_tribes_length_div_log_mul_inv_pow :
     simp only [Pi.div_apply, div_div_eq_mul_div]
     ring
 
-private theorem tribes_length_gt_one {w : ℕ} (hw : 2 ≤ w) :
-    (1 : ℝ) < tribesSize w * w := by
-  have hsp : (1 : ℝ) ≤ tribesSize w := by
-    exact_mod_cast Nat.one_le_two_pow.trans (two_pow_sub_one_le_tribesSize (by omega : 1 ≤ w))
-  nlinarith [show (2 : ℝ) ≤ w by exact_mod_cast hw]
+private theorem two_pow_le_tribes_length {w : ℕ} (hw : 2 ≤ w) :
+    (2 : ℝ) ^ w ≤ tribesSize w * w := by
+  have hw' : 1 ≤ w := by omega
+  have h := Nat.mul_le_mul (two_pow_sub_one_le_tribesSize hw') hw
+  rw [← pow_succ, Nat.sub_add_cancel hw'] at h
+  exact_mod_cast h
 
 /-- Writing `n = s w`, the difference between `w` and `log₂ n - log₂(ln n)` tends to zero. -/
 theorem tendsto_tribes_width_sub :
@@ -185,7 +192,8 @@ theorem tendsto_tribes_width_sub :
   rw [log_one, neg_zero, zero_div] at h
   refine h.congr' ?_
   filter_upwards [eventually_ge_atTop 2] with w hw
-  have hn := tribes_length_gt_one hw
+  have hn := (one_lt_pow₀ (by norm_num : (1 : ℝ) < 2) (by omega : w ≠ 0)).trans_le
+    (two_pow_le_tribes_length hw)
   have hn' := zero_lt_one.trans hn
   have hl := log_pos hn
   have htwo := log_pos (by norm_num : (1 : ℝ) < 2)
@@ -193,28 +201,34 @@ theorem tendsto_tribes_width_sub :
   field_simp
   ring
 
-/-- The shortfall in the true probability is eventually between zero and
-twice the natural logarithm of the input length divided by that length. -/
-theorem eventually_tribes_bias_le :
-    ∀ᶠ w : ℕ in atTop,
-      0 ≤ 1 / 2 - (𝔼 x, bitVal ℝ (tribes w (tribesSize w) x)) ∧
+/-- At every positive width the probability of truth falls short of one half
+by at most `log n / n`, where `n` is the input length. At width one the shortfall is zero. -/
+theorem tribes_bias_le {w : ℕ} (hw : 1 ≤ w) :
+    0 ≤ 1 / 2 - (𝔼 x, bitVal ℝ (tribes w (tribesSize w) x)) ∧
       1 / 2 - (𝔼 x, bitVal ℝ (tribes w (tribesSize w) x)) ≤
-        2 * log (tribesSize w * w : ℝ) / (tribesSize w * w : ℝ) := by
-  filter_upwards [eventually_ge_atTop 2,
-    tendsto_tribes_length_div_log_mul_inv_pow.eventually (gt_mem_nhds (by norm_num : (1 : ℝ) < 2))]
-    with w hw h
+        log (tribesSize w * w : ℝ) / (tribesSize w * w : ℝ) := by
   have h₁ := one_div_two_le_pow_tribesSize w
-  have hb := abs_expect_bitVal_tribes_sub_half_le h₁ (pow_tribesSize_add_one_lt_one_div_two w)
-  refine ⟨?_, le_trans ?_ (hb.trans ?_)⟩
+  constructor
   · rw [expect_bitVal_tribes]
     linarith
+  rcases hw.eq_or_lt with rfl | hw
+  · have h : tribesSize 1 = 1 := by
+      have hl := two_pow_sub_one_le_tribesSize (le_refl 1)
+      have hu := tribesSize_lt_two_pow 1
+      norm_num at hl hu
+      omega
+    norm_num [h, expect_bitVal_tribes]
+  have hb := abs_expect_bitVal_tribes_sub_half_le h₁ (pow_tribesSize_add_one_lt_one_div_two w)
+  refine le_trans ?_ (hb.trans ?_)
   · rw [abs_sub_comm]
     exact le_abs_self _
-  have hn := tribes_length_gt_one hw
-  have hl := log_pos hn
-  rw [le_div_iff₀ (zero_lt_one.trans hn)]
-  rw [div_mul_eq_mul_div, div_lt_iff₀ hl] at h
-  exact (mul_comm _ _).trans_le h.le
+  have hn := two_pow_le_tribes_length hw
+  have hl := log_le_log (by positivity) hn
+  rw [log_pow] at hl
+  rw [le_div_iff₀ (lt_of_lt_of_le (by positivity) hn), inv_pow, ← div_eq_inv_mul,
+    div_le_iff₀ (by positivity)]
+  apply le_trans _ (mul_le_mul_of_nonneg_right hl (by positivity))
+  linarith only [(tribes_length_gap w).1, Nat.cast_nonneg (α := ℝ) w]
 
 private theorem tendsto_pow_tribesSize :
     Tendsto (fun w : ℕ => (1 - (2⁻¹ : ℝ) ^ w) ^ tribesSize w) atTop (𝓝 (1 / 2)) := by

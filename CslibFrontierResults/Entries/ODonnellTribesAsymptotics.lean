@@ -26,14 +26,13 @@ register_result "odonnell-tribes-parameters" where
     Cslib.BitString.tendsto_tribes_length_ratio,
     Cslib.BitString.tendsto_tribes_width_sub,
     Cslib.BitString.tendsto_tribes_length_div_log_mul_inv_pow,
-    Cslib.BitString.eventually_tribes_bias_le
+    Cslib.BitString.tribes_bias_le
   ]
-  scope := "At width w ≥ 1 the deficit of the maximal tribe count s from (ln 2) 2^w lies \
+  scope := "At every width w ≥ 0 the deficit of the maximal tribe count s from (ln 2) 2^w lies \
     between 1/4 and 1 + ln 2. The length deficit lies between w/4 and (1 + ln 2) w. \
-    As w grows, \
-    consecutive lengths n = s w have ratio tending to two, w = log₂ n − log₂(ln n) + o(1), \
-    n/(2^w ln n) tends to one, and the shortfall in true probability from one half is \
-    eventually between zero and 2 ln(n)/n."
+    For every w ≥ 1 and n = s w, the shortfall in true probability from one half lies \
+    between zero and ln(n)/n. As w grows, consecutive lengths have ratio tending to two, \
+    w = log₂ n − log₂(ln n) + o(1) and n/(2^w ln n) tends to one."
 
 register_result "odonnell-tribes-influences" where
   title := "Leading constants for individual and total influence of Tribes"
