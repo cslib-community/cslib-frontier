@@ -398,7 +398,7 @@ private theorem bitsToPairsLoop_eq (e : α ≃ Fin k) (fuel : ℕ) :
             have hnext :
                 (if i + 1 < 2 ^ w then (w, 2 ^ w) else (w + 1, 2 ^ w + 2 ^ w)) =
                 (Nat.clog 2 (i + 1 + 1), 2 ^ Nat.clog 2 (i + 1 + 1)) := by
-              rw [Nat.clog_succ Nat.one_lt_two]
+              rw [Cslib.ForMathlib.Nat.clog_succ Nat.one_lt_two]
               split_ifs
               · rfl
               · simp only [w, Nat.pow_succ, Nat.mul_two]
