@@ -28,7 +28,9 @@ file models the whole relation.
 * `AnySchema.Equiv`: the equivalence `w ∼ v` of word schemata (p. 517).
 * `AnySchema.append`: the concatenation `uv` (p. 518), defined when `u ∈ X^{≤-ω}` and
   `v ∈ X^{≤ω}`. We let the empty word schema `λ` be neutral on both sides; the table on p. 516
-  leaves `𝔬 + (-ω)` and `ω + 𝔬` undefined.
+  leaves `𝔬 + (-ω)`, `ω + 𝔬`, `𝔬 + ζ` and `ζ + 𝔬` undefined. The source's proof of the `ζ` part
+  of Proposition 4.1 (p. 533) applies `𝒫₂` with an empty right context to a bi-infinite
+  schema, that is, it uses `ζ + 𝔬`.
 * `AnySchema.reverse`: reading a word schema backwards, mirroring the positions at `0`. This is
   the duality of p. 519, which exchanges `ω` and `-ω`.
 * `FullChannel α`, `FullChannel.IsStationary`, `FullChannel.outputs`: Definition 3.1.

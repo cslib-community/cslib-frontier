@@ -25,7 +25,9 @@ p. 531] for channels on all word schemata (`FullChannel`) and for the messages
   equivalent one (`FullChannel.mem_outputs_of_equiv`, `FullChannel.outputs_eq_of_equiv`), the
   readings agree. Only bi-infinite schemata have equivalent schemata other than themselves.
 * `FullChannel.IsDetecting`, `FullChannel.IsCorrecting` and their versions for `ω`, `-ω` and
-  `ζ`: Definition 4.1 for `η ∈ {*, ω, -ω, ζ}`. Definition 4.1 assumes a P-channel; like
+  `ζ`: Definition 4.1 for `η ∈ {*, ω, -ω, ζ}`. Definition 4.1 as printed lists
+  `η ∈ {*, ω, -ω, ≤ω, ≤-ω, ≤ζ}`; `η = ζ` is the evident extension, which the source uses in
+  Proposition 4.1 and Example 4.1(3). Definition 4.1 assumes a P-channel; like
   `Channel.IsCorrecting`, the predicates are stated for any channel, and results list the
   conditions they use.
 
@@ -46,7 +48,10 @@ p. 531] for channels on all word schemata (`FullChannel`) and for the messages
   are `(γ, ω)`- and `(γ, -ω)`-correcting). Only the consequence
   `FullChannel.HasContextIndependentOutputs` of `𝒫₂` is used, as in the source.
 * `FullChannel.noiseless`: the noiseless channel; for it, the correcting and the detecting codes
-  are exactly the codes, ω-, (−ω)- and ζ-codes, so the notions are not vacuous.
+  are exactly the codes, ω-, (−ω)- and ζ-codes, so the notions are not vacuous. It satisfies
+  `𝒫₀` and `FullChannel.HasContextIndependentOutputs`
+  (`FullChannel.hasContextIndependentOutputs_noiseless`), so the hypotheses of Proposition 4.1
+  hold together.
 
 ## References
 
@@ -413,6 +418,25 @@ theorem preservesFiniteness_noiseless : (noiseless α).PreservesFiniteness := by
 
 theorem emptyToEmpty_noiseless : (noiseless α).EmptyToEmpty := fun _ _ =>
   noiseless_atTime.mpr (AnySchema.Equiv.refl _)
+
+/-- A bi-infinite word schema has only empty contexts. -/
+private theorem append₃_bi {u w x : AnySchema α} {y : ℤ → α} (h : append₃ u (bi y) w = some x) :
+    x = bi y := by
+  rcases u with ((_ | ⟨a, u⟩) | s) | s | y₀ <;>
+    simp only [append₃, append, Option.bind_none, Option.bind_some, reduceCtorEq] at h
+  rcases w with ((_ | ⟨b, w⟩) | t) | t | y₁ <;>
+    simp only [Option.some.injEq, reduceCtorEq] at h
+  exact h.symm
+
+/-- The noiseless channel satisfies the consequence of `𝒫₂` used in Proposition 4.1: equivalent
+schemata other than equal ones are bi-infinite, and those have only empty contexts. -/
+theorem hasContextIndependentOutputs_noiseless : (noiseless α).HasContextIndependentOutputs := by
+  intro u v v' w x x' hx hx' hv
+  rcases (show v'.Equiv v by simpa using hv).eq_or with rfl | ⟨y, y', j, rfl, rfl, hj⟩
+  · simp only [hx', Option.some.injEq] at hx
+    simp only [hx, outputs_noiseless, Set.mem_ofPred_eq, AnySchema.Equiv.refl]
+  · simp only [append₃_bi hx, append₃_bi hx', outputs_noiseless, Set.mem_ofPred_eq]
+    exact ⟨j, hj⟩
 
 theorem isCorrectingOn_noiseless (M : Set (AnySchema α)) : (noiseless α).IsCorrectingOn M :=
   fun _ _ _ _ huw => Set.disjoint_left.mpr fun z hu hw => by
