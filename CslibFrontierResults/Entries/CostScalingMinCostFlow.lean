@@ -94,18 +94,22 @@ register_result "tardos-goldberg-tarjan-arc-fixing" where
     Cslib.Algorithms.WordRAM.CostScalingMinCostFlow.sharpCycle_boundary_witness
   ]
   review := .agentReviewed
-  reviewNote := "Independent non-author agent source check (0 human reviews) against open-access \
-    GoldbergTarjan1990 technical report MIT/LCS/TM-333 \
+  reviewNote := "Independent non-author agent source check (0 human reviews) on 2026-12-11 at \
+    654940697d against open-access GoldbergTarjan1990 technical report MIT/LCS/TM-333 \
     (https://publications.csail.mit.edu/lcs/pubs/pdf/MIT-LCS-TM-333.pdf, July 1987, 55 pp., \
     SHA-256 2430f200: §4.2 Theorem 4.2 and Corollary 4.3, printed p. 16 / PDF p. 18, which \
     explicitly credits Tardos [50] for the ε' = 0 lemma). Opened PriceFixed, IsEpsOptimal, \
     reducedCost, sharpCycleNetwork, priceFixed_of_abs_reducedCost_gt, \
-    epsOptimal_agree_of_abs_reducedCost_ge_add, epsOptimal_agree_of_abs_reducedCost_ge, and \
-    sharpCycle_boundary_witness, plus the |V| = 1, ε' = 0 negative self-loop boundary witness in \
-    CslibFrontierTests/Algorithms/WordRAM/CostScalingMinCostFlow.lean. Paywalled historical \
-    original Tardos1985 (Combinatorica 5(3):247-255, 1985) and published GoldbergTarjan1990 \
-    journal pagination (Math. Oper. Res. 15(3):430-466, 1990) were not inspected directly; \
-    Tardos1985 moved out of sources into scope as historical credit."
+    epsOptimal_agree_of_abs_reducedCost_ge, and sharpCycle_boundary_witness. Delta non-author \
+    agent source check (0 human reviews) on 2026-12-27 at 77074bb028 by chris-ai1-rev-23432 \
+    re-fetched MIT-LCS-TM-333.pdf \
+    (SHA-256 2430f2004473efbebf0f5dc8e284fb7559ff05b8e1b2c54b25cc73cb440cda4d) and verified \
+    epsOptimal_agree_of_abs_reducedCost_ge_add (Theorem 4.2 with the |V| = 1, ε' = 0 self-loop \
+    guard) and singletonSelfLoop_not_priceFixed in \
+    CslibFrontierTests/Algorithms/WordRAM/CostScalingMinCostFlow.lean. Paywalled \
+    historical original Tardos1985 (Combinatorica 5(3):247–255, 1985) and published \
+    GoldbergTarjan1990 journal pagination (Math. Oper. Res. 15(3):430–466, 1990) were not \
+    inspected directly; Tardos1985 moved out of sources into scope as historical credit."
   scope := "Pure combinatorial optimality theory on arbitrary finite CostNetwork V ℤ networks \
     (with reducedCost M π u v = M.cost u v + π u - π v, admitting antiparallel arcs and \
     self-loops). Proves full two-parameter MIT/LCS/TM-333 §4.2 Theorem 4.2: for 0 < ε, 0 ≤ ε', \
