@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.DecisionTree.Basic
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.RandomRestriction
 public import CslibFrontier.Logics.Propositional.DNF
+import CslibFrontier.Computability.DecisionTree.Certificate
 import CslibFrontier.Computability.DecisionTree.Restrict
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.BitString.Flip
@@ -163,15 +164,9 @@ private theorem exists_deep_branch (hk : 0 < k)
     rw [he]
     exact Nat.le_sub_one_of_lt (lt_of_not_ge (hn T
       (mem_erase.mpr ⟨hT, mem_powerset.mpr (filter_subset _ _)⟩)))
-  choose trees hcomp hdepth using fun a => complexity_le_iff.mp (hc a)
-  have hg : (graft S.toList trees z).Computes (fun x => DNF.eval (ρ.fill x) (t :: F)) := by
-    intro x
-    rw [eval_graft, hcomp]
-    unfold g
-    rw [PartialAssignment.fill_assign hs (by intro i hi; simp [hi])]
-  have h := (show k ≤ _ from hb).trans ((complexity_le_depth hg).trans
-    (depth_graft_le _ _ _ hdepth))
-  rw [length_toList] at h
+  unfold Deep at hb
+  have h := hb.trans (complexity_le_card_add S (d := k - #S - 1) fun a => by
+    simpa only [g, PartialAssignment.fill_assign_piecewise hs] using hc a)
   omega
 
 private instance (U : Finset (Fin n)) (z : BitString n) : DecidablePred (Compatible U z) :=
@@ -250,11 +245,9 @@ private theorem rpProb_enters_le (ha : IsFilter A) (hp : 0 ≤ p) (hp' : p < 1) 
     (mem_filter.mp hr).2.1 ▸ inter_subset_right
   refine sum_le_sum_of_injOn (fun ρ => ρ.assign S (flipOn T z)) ?_ ?_ ?_ ?_
   · intro a ha b hb he
-    funext i
-    by_cases hi : i ∈ S
-    · exact (PartialAssignment.mem_free.mp (hsub ha hi)).trans
-        (PartialAssignment.mem_free.mp (hsub hb hi)).symm
-    · simpa [hi] using congrFun he i
+    have h := congrArg (fun θ : PartialAssignment (Fin n) => θ.unassign (∅ ∪ S)) he
+    simpa only [PartialAssignment.unassign_union_assign (hsub ha),
+      PartialAssignment.unassign_union_assign (hsub hb), PartialAssignment.unassign_empty] using h
   · intro _ hm
     obtain ⟨ρ, hρ, rfl⟩ := mem_image.mp hm
     obtain ⟨hr, hs, hd⟩ := mem_filter.mp hρ
