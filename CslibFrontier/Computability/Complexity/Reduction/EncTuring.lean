@@ -26,13 +26,16 @@ reductions to arbitrary encoded functions `f : α → Y` and `g : β → Z`
 length-delimited natural number `delimCode encZ (g b) = ofBits (encZ (g b) ++ [true])`, which
 preserves trailing `false` bits and has exact binary size `|encZ (g b)| + 1`.
 
-When `(encZ (g b)).length` is polynomially bounded in `(encB b).length`, this binary-indexed
-bit-graph model coincides with sequential-tape functional Turing (Cook) reductions
+When `(encZ (g b)).length` is polynomially bounded (`PolyBounded`) in `(encB b).length`, this
+binary-indexed bit-graph model coincides with sequential-tape functional Turing (Cook) reductions
 [Ladner, Lynch and Selman][LadnerLynchSelman1975], [Valiant][Valiant1979],
-[Arora and Barak, Section 17.3][AroraBarak09], [Goldreich, Sections 1.2.3 and 6.2][Goldreich2008];
-on super-polynomially long outputs `g`, binary bit indexing strictly generalizes sequential-tape
-Cook reductions because an `O(n)`-bit binary index `i` can probe bit `2 ^ n` of
-`delimCode encZ (g b)` in one query without scanning earlier bits.
+[Arora and Barak, Section 17.3][AroraBarak09], [Goldreich, Sections 1.2.3 and 6.2][Goldreich2008].
+On super-polynomially long outputs `g`, binary-indexed bit-graph reductions strictly generalize
+reply-length-charged (full-answer-reading) sequential-tape Cook reductions because an `O(n)`-bit
+binary index `i` can probe bit `2 ^ n` of `delimCode encZ (g b)` in one query without scanning
+earlier bits, while being incomparable with uncharged sequential-tape prefix-scan function
+oracles (`Cslib.Complexity.PWithFunctionOracle`), which expose end-of-reply blank markers at
+small indices while requiring linear scanning to reach bit `2 ^ n`.
 
 Uniform polynomial-time composition of adaptive oracle programs for arbitrary decoded output types
 is factored through `Cslib.Complexity.PolyTimeOracleProgram.substOracle` and its bit-graph
@@ -387,8 +390,11 @@ polynomial-time oracle program querying `encProd encB encNat (b, i)` against any
 satisfying `AnswersBits encB (fun b => delimCode encZ (g b))`. Coincides with sequential-tape
 functional Turing (Cook) reductions [Valiant][Valiant1979],
 [Goldreich, Sections 1.2.3 and 6.2][Goldreich2008] when `(encZ (g b)).length` is polynomially
-bounded in `(encB b).length`, and strictly generalizes them on super-polynomially long outputs via
-binary random access to bit indices. -/
+bounded (`PolyBounded`) in `(encB b).length`. On super-polynomially long outputs, it strictly
+generalizes reply-length-charged (full-answer-reading) sequential-tape Cook reductions via binary
+random access to bit indices, while being incomparable with uncharged sequential-tape prefix-scan
+function oracles (`Cslib.Complexity.PWithFunctionOracle`), which expose end-of-reply blank
+markers at small indices while requiring linear scanning to reach bit `2 ^ n`. -/
 @[expose] def EncTuringReducible
     (encA : α ↪ List Bool) (encB : β ↪ List Bool)
     (encY : Y ↪ List Bool) (encZ : Z ↪ List Bool)

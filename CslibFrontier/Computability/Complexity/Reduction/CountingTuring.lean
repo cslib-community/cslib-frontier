@@ -24,14 +24,19 @@ binary-indexed bit-graph oracle predicate `AnswersBits` ([Valiant 1979][Valiant1
 
 An oracle function `g : β → ℕ` exposes its little-endian bits `(b, i) ↦ (g b).testBit i` at
 binary-encoded indices `encProd encB encNat (b, i)` through `AnswersBits encB g A`. When
-`(g b).size` is polynomially bounded in `(encB b).length` (in particular for every `g ∈ #P`),
-this binary-indexed random-access bit-graph model coincides with sequential-tape functional Turing
-(Cook) reductions and is invariant under LSB-versus-MSB bit ordering; on super-polynomially large
-outputs `g`, binary bit indexing strictly generalizes sequential-tape Cook reductions by allowing
-`O(n)`-bit index queries (such as bit `2 ^ n`) without scanning earlier bits. Any batch of oracle
-calls with a polynomial-time unary bit-length bound is assembled via `queryWords`
-(`batchNatOracleProgram` / `PolyTimeOracleProgram.of_batchNatBits`), and any reduction whose target
-lies in `FP` (with a polynomial-time total decoder for its input encoding) collapses to `FP`.
+`(g b).size` is polynomially bounded (`PolyBounded`) in `(encB b).length` (in particular for every
+`g ∈ #P`), this binary-indexed random-access bit-graph model coincides with sequential-tape
+functional Turing (Cook) reductions and is invariant under LSB-versus-MSB bit ordering (assuming
+fixed-width or length-delimited MSB encodings, since un-delimited MSB `testBit` identifies `1`,
+`2`, `4`, …). On super-polynomially large outputs `g`, binary-indexed bit-graph reductions
+strictly generalize reply-length-charged (full-answer-reading) sequential-tape Cook reductions by
+allowing `O(n)`-bit index queries (such as bit `2 ^ n`) without scanning earlier bits, while
+being incomparable with uncharged sequential-tape prefix-scan function oracles
+(`Cslib.Complexity.PWithFunctionOracle`), which expose end-of-reply blank markers at small
+indices while requiring linear scanning to reach bit `2 ^ n`. Any batch of oracle calls with a
+polynomial-time unary bit-length bound is assembled via `queryWords` (`batchNatOracleProgram` /
+`PolyTimeOracleProgram.of_batchNatBits`), and any reduction whose target lies in `FP` (with a
+polynomial-time total decoder for its input encoding) collapses to `FP`.
 
 ## Main definitions
 

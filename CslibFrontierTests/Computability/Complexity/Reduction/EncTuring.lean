@@ -11,10 +11,12 @@ public import CslibFrontier.Init
 import CslibFrontier.Computability.Complexity.Reduction.EncTuring
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 
 /-! # Tests for polynomial-time binary-indexed bit-graph Turing reductions -/
 
-public section
+-- This test module exports no API; its anonymous examples and helpers are intentionally private.
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.Complexity.Reduction.EncTuring
 
@@ -45,7 +47,7 @@ example : ComputableInPolyTime (fun q : ℚ => q + 1) encRat encRat := by
 -- `2 ^ w.length` recovers `h w` in polynomial time for arbitrary (even uncomputable) `h`.
 
 /-- Exponentially zero-padded target appending `h w` at bit position `2 ^ w.length`. -/
-@[expose] def expPaddedTarget (h : List Bool → Bool) (w : List Bool) : List Bool :=
+private def expPaddedTarget (h : List Bool → Bool) (w : List Bool) : List Bool :=
   List.replicate (2 ^ w.length) false ++ [h w]
 
 private theorem testBit_foldr_replicate_false_append (b : Bool) :
@@ -77,32 +79,11 @@ example (h : List Bool → Bool) (w : List Bool) :
 -- `expPaddedTarget h` is not polynomially output-length-bounded.
 example (h : List Bool → Bool) :
     ¬ PolyBounded List.length (fun w : List Bool => (encBits (expPaddedTarget h w)).length) := by
-  intro hpoly
-  obtain ⟨c, d, hcd⟩ := hpoly.exists_le
-  let k := c + 2 * d + 3
-  let n := 2 ^ (2 * k) - 1
-  have hn := hcd (List.replicate n false)
+  rintro ⟨bound, hbound, hle⟩
+  obtain ⟨n, hn⟩ := hbound.eventually_lt_two_pow.exists
+  have hlen := hle (List.replicate n false)
   simp only [encBits_apply, expPaddedTarget, List.length_append, List.length_replicate,
-    List.length_singleton] at hn
-  have hk_lt : k < 2 ^ k := Nat.lt_two_pow_self
-  have h1pow : 1 ≤ 2 ^ (2 * k) := Nat.one_le_pow _ _ two_pos
-  have hn1 : n + 1 = 2 ^ (2 * k) := Nat.sub_add_cancel h1pow
-  have h8 : 8 ≤ 2 ^ k :=
-    (show 8 = 2 ^ 3 from rfl) ▸ Nat.pow_le_pow_right two_pos (by dsimp only [k]; omega)
-  have hexp_le : k + 2 * k * d ≤ n := by
-    have h2k : (2 ^ k) * (2 ^ k) = 2 ^ (2 * k) := by rw [← pow_add, Nat.two_mul]
-    have hd_lt : 2 * d + 1 ≤ k := by dsimp only [k]; omega
-    have hmul : k + 2 * k * d = k * (2 * d + 1) := by ring
-    have hprod : k * (2 * d + 1) ≤ (2 ^ k - 1) * (2 ^ k - 1) :=
-      Nat.mul_le_mul (by omega) (by omega)
-    dsimp only [n]
-    nlinarith
-  have hrhs : c * (n + 1) ^ d ≤ 2 ^ n := by
-    calc c * (n + 1) ^ d
-        ≤ 2 ^ k * (2 ^ (2 * k)) ^ d :=
-          Nat.mul_le_mul ((by dsimp only [k]; omega : c ≤ k).trans hk_lt.le) (by rw [hn1])
-      _ = 2 ^ (k + 2 * k * d) := by rw [← pow_mul, ← pow_add]
-      _ ≤ 2 ^ n := Nat.pow_le_pow_right two_pos hexp_le
+    List.length_singleton] at hlen
   omega
 
 -- Single-query binary-indexed `EncTuringReducible` witness at index `2 ^ w.length`.
