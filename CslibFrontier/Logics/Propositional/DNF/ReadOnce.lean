@@ -22,8 +22,6 @@ complements on disjoint variables gives the indicator that no term succeeds.
 
 ## Main results
 
-* `Cslib.Logic.PL.Term.fourierCoeff_empty_and_sum_abs`
-  computes the mean and spectral norm of the indicator.
 * `Cslib.Logic.PL.DNF.sum_abs_fourierCoeff_of_readOnce_dedup`
   also handles different widths and repeats
   of a literal within one term.
@@ -57,7 +55,7 @@ private theorem literal_norm (l : Literal ι) :
   norm_num [abs_div]
 
 /-- An indicator of a term on distinct variables has mean `2^(-w)` and norm one. -/
-theorem Term.fourierCoeff_empty_and_sum_abs {t : Term ι} (ht : (t.map Prod.fst).Nodup) :
+private theorem Term.fourierCoeff_empty_and_sum_abs {t : Term ι} (ht : (t.map Prod.fst).Nodup) :
     fourierCoeff (fun x => bitVal ℝ (t.eval x)) ∅ = (2⁻¹ : ℝ) ^ t.length ∧
     ∑ S, |fourierCoeff (fun x => bitVal ℝ (t.eval x)) S| = 1 := by
   induction t with

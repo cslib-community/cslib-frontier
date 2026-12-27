@@ -25,7 +25,7 @@ Pairing variables instead gives exponential growth already at width two.
 * `Cslib.Logic.PL.sum_abs_fourierCoeff_tribes`
   computes the spectral norm for arbitrary parameters.
 * `Cslib.Logic.PL.exists_width_two_large_spectralNorm`
-  constructs an example at each length at least two.
+  constructs a DNF of disjoint pairs at every input length.
 * `Cslib.Logic.PL.tendsto_log_spectralNorm_tribes`
   gives the sharp rate for nearly balanced Tribes.
 
@@ -81,13 +81,13 @@ theorem sum_abs_fourierCoeff_tribes (w s : ℕ) :
   exact blocks_norm e
 
 /-- **Exercise 4.8** [O'Donnell][ODonnell2014]. Disjoint pairs, with a spare
-coordinate for odd lengths, give a width-two DNF with exponentially large norm. -/
-theorem exists_width_two_large_spectralNorm (hn : 2 ≤ n) :
+coordinate for odd lengths, give exponential norm at width at most two.
+For zero or one coordinate the formula has no terms and norm one. -/
+theorem exists_width_two_large_spectralNorm (n : ℕ) :
     ∃ F : DNF (Fin n), F.length = n / 2 ∧ (CNF.vars F).Nodup ∧
       (∀ t ∈ F, t.length = 2) ∧
       (√(3 / 2 : ℝ)) ^ n / 2 ≤ ∑ S, |fourierCoeff (fun x => signVal (F.eval x)) S| := by
   let s := n / 2
-  have hs : 1 ≤ s := by unfold s; omega
   let e : Fin s × Fin 2 ↪ Fin n :=
     finProdFinEquiv.toEmbedding.trans (Fin.castLEEmb (Nat.div_mul_le_self n 2))
   refine ⟨blocks e, by simp [blocks, s], blocks_nodup e, blocks_width e, ?_⟩
@@ -96,12 +96,10 @@ theorem exists_width_two_large_spectralNorm (hn : 2 ≤ n) :
   have hroot : 1 ≤ √(3 / 2 : ℝ) := by rw [Real.one_le_sqrt]; norm_num
   have hpow := pow_le_pow_right₀ hroot (show n ≤ 2 * s + 1 by unfold s; omega)
   rw [pow_succ, pow_mul, Real.sq_sqrt (by norm_num)] at hpow
-  have h₂ : (2 : ℝ) ≤ 2 ^ s := by simpa using pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 2) hs
-  have hq := mul_le_mul_of_nonneg_right h₂ (by positivity : (0 : ℝ) ≤ (3 / 4) ^ s)
-  rw [← mul_pow, show (2 : ℝ) * (3 / 4) = 3 / 2 by norm_num] at hq
   have hr : √(3 / 2 : ℝ) ≤ 2 := by rw [Real.sqrt_le_iff]; norm_num
   have hh := hpow.trans (mul_le_mul_of_nonneg_left hr (by positivity))
-  linarith [abs_nonneg (2 * (3 / 4 : ℝ) ^ s - 1)]
+  have hs : (1 : ℝ) ≤ (3 / 2) ^ s := one_le_pow₀ (by norm_num)
+  linarith [le_abs_self (2 * (3 / 4 : ℝ) ^ s - 1)]
 
 private theorem tribes_norm_bounds {w : ℕ} (hw : 1 ≤ w) :
     (2 : ℝ) ^ tribesSize w / 2 ≤
