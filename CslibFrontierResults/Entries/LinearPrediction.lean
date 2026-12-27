@@ -530,6 +530,7 @@ register_result "modified-covariance-method" where
     covariance method, also for singular matrices. The magnitudes of the reflection coefficients \
     come from the ratios of successive errors and the signs from the last coefficients of the \
     prediction error filters. The filter has no zero in the closed unit disc of the delay for \
-    each memory with a nonzero error. Gersho and Gray, Section 4.6, p. 112, mention the method \
+    each memory with a nonzero error. The bound on the reflection coefficients also holds for \
+    coefficients that are not optimal. Gersho and Gray, Section 4.6, p. 112, mention the method \
     without its equations. Not included: the Cholesky decomposition, the treatment of matrices \
     that are numerically not positive definite, and the error of the new filter on the signal."

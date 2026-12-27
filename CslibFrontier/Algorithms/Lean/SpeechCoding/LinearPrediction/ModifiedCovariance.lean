@@ -50,7 +50,9 @@ variable {s : ℤ → ℝ} {N : Finset ℤ} {a : ∀ m, Fin m → ℝ}
 
 /-- The reflection coefficient of the modified covariance method for the step from memory `m` to
 `m + 1`, where `a m` are the coefficients of the covariance method with memory `m`. As in
-`Cslib.LinearPrediction.levinson`, it is zero after an error zero. -/
+`Cslib.LinearPrediction.levinson`, it is zero after an error zero. It is also zero if the error
+increases, which cannot happen for optimal coefficients: the square root of a negative number is
+zero by convention. -/
 @[expose] noncomputable def modifiedReflection (s : ℤ → ℝ) (N : Finset ℤ) (a : ∀ m, Fin m → ℝ)
     (m : ℕ) : ℝ :=
   if sumSqError s N (a m) = 0 then 0 else
@@ -83,15 +85,21 @@ theorem sumSqError_succ_eq {m : ℕ} (ha : ∀ b : Fin m → ℝ, sumSqError s N
     field_simp
     ring
 
-/-- The reflection coefficients have magnitude less than one, as long as the error is not zero. -/
-theorem abs_modifiedReflection_lt_one {m : ℕ}
-    (ha : ∀ b : Fin m → ℝ, sumSqError s N (a m) ≤ sumSqError s N b)
-    (ha' : ∀ b : Fin (m + 1) → ℝ, sumSqError s N (a (m + 1)) ≤ sumSqError s N b)
-    (h0 : sumSqError s N (a (m + 1)) ≠ 0) : |modifiedReflection s N a m| < 1 := by
-  have h := (sumSqError_nonneg s N (a (m + 1))).lt_of_ne' h0
-  rw [sumSqError_succ_eq ha ha'] at h
-  exact (sq_lt_one_iff_abs_lt_one _).1
-    (sub_pos.1 (pos_of_mul_pos_right h (sumSqError_nonneg s N _)))
+/-- The reflection coefficient has magnitude less than one if the error after the step, with memory
+`m + 1`, is not zero. The coefficients `a` need not be optimal. -/
+theorem abs_modifiedReflection_lt_one {m : ℕ} (h0 : sumSqError s N (a (m + 1)) ≠ 0) :
+    |modifiedReflection s N a m| < 1 := by
+  by_cases h : sumSqError s N (a m) = 0
+  · simp [modifiedReflection, h]
+  have hs : |((SignType.sign (a (m + 1) (Fin.last m)) : SignType) : ℝ)| ≤ 1 := by
+    cases SignType.sign (a (m + 1) (Fin.last m)) <;> simp
+  have hr : √(1 - sumSqError s N (a (m + 1)) / sumSqError s N (a m)) < 1 :=
+    (Real.sqrt_lt' one_pos).2 <| by
+      rw [one_pow]
+      exact sub_lt_self _ (div_pos ((sumSqError_nonneg s N _).lt_of_ne' h0)
+        ((sumSqError_nonneg s N _).lt_of_ne' h))
+  rw [modifiedReflection, ite_eq_right h, abs_mul, abs_of_nonneg (Real.sqrt_nonneg _)]
+  exact (mul_le_of_le_one_left (Real.sqrt_nonneg _) hs).trans_lt hr
 
 /-- **The modified covariance method gives a minimum delay filter**, for each memory for which the
 covariance method does not predict the signal without error. -/
@@ -103,8 +111,7 @@ theorem aeval_stepUp_modifiedReflection_ne_zero {m : ℕ}
     Nat.decreasingInduction (motive := fun k _ => 0 < sumSqError s N (a k))
       (fun k hk h => h.trans_le (sumSqError_succ_le s N (ha (k + 1) hk) (a k)))
       ((sumSqError_nonneg s N _).lt_of_ne' h0) hk
-  exact aeval_stepUp_ne_zero (fun i hi =>
-    abs_modifiedReflection_lt_one (ha i hi.le) (ha (i + 1) hi) (h hi).ne') hw
+  exact aeval_stepUp_ne_zero (fun i hi => abs_modifiedReflection_lt_one (h hi).ne') hw
 
 /-- For the samples `1, 2, 3` and memory one the covariance method has a positive error, and its
 filter `1 - 8 / 5 w` does not have minimum delay. -/
