@@ -119,7 +119,7 @@ private theorem isCostBounded_netHandle_of {κ c B₁ B₂ : ℕ} {C : Finset (F
     split_ifs with hg
     · refine ((hbc i key hg.2 .poll (.inl rfl)).bind_zero_right fun r => ?_).mono
         (Nat.le_add_left B₂ B₁)
-      cases multiHComBCReadBit r <;> exact .pure _ 0
+      cases multiBCReadBit r <;> exact .pure _ 0
     · exact .pure _ _
 
 /-- Per-activation call budget of `authGMWHybridWordOfBC n cap` (one extra slot-`0` call atop
@@ -134,7 +134,7 @@ private theorem isCostBounded_netHandle_of {κ c B₁ B₂ : ℕ} {C : Finset (F
 theorem authGMWBCSubFamily_polyBounded (n : ℕ) (cap : ℕ → ℕ) (j : Fin (pairCount n + 2)) :
     (authGMWBCSubFamily n cap j).PolyBounded 1 :=
   Fin.cases
-    ((fMultiBCWord_polyBounded n (authGMWBCCap n cap) multiHComBCMsgCap).mono fun _ => by simp)
+    ((fMultiBCWord_polyBounded n (authGMWBCCap n cap) multiBCBitMsgCap).mono fun _ => by simp)
     (authGMWSubFamilyWord_polyBounded n cap) j
 
 /-- `authGMWHybridWordOfBC n cap` makes at most `authGMWBCHybridBudget n` oracle/coin calls per
@@ -206,35 +206,30 @@ private theorem length_recordAt_le (κ c : ℕ) (i : Fin n) (key : AuthGMWBCKey 
   omega
 
 private theorem exists_mem_support_lowerWith {ι α : Type} {E : ι → Type} (I : WordInterface E)
-    {prog : ProbOracleComp E α} {k : ℕ} (hqb : OracleComp.IsQueryBounded prog k)
-    {y : α} (hy : y ∈ OracleComp.support prog) :
+    {prog : ProbOracleComp E α} {y : α} (hy : y ∈ OracleComp.support prog) :
     ∃ L : ℕ, ∀ lim ≥ L, y ∈ OracleComp.support (ProbOracleComp.lowerWith I lim prog) := by
-  induction hqb with
-  | pure a _ =>
+  induction prog using ProbOracleComp.induction with
+  | pure a =>
     obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
     exact ⟨0, fun lim _ => by simp [OracleComp.support, ProbOracleComp.lowerWith_pure]⟩
-  | liftBind e cont _ _ ih =>
-    change y ∈ OracleComp.support (OracleComp.query e >>= cont) at hy
+  | sample_bind n cont ih =>
+    rw [ProbOracleComp.sample_unifFin] at hy ⊢
     obtain ⟨r, _, hr⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
     obtain ⟨L, hL⟩ := ih r hr
-    cases e with
-    | inl m =>
-      refine ⟨L, fun lim hlim => ?_⟩
-      change y ∈ OracleComp.support (ProbOracleComp.lowerWith I lim
-        (OracleComp.query (.inl m) >>= cont))
-      rw [WordInterface.mem_lowerWith_bind_iff]
-      refine ⟨r, ?_, hL lim hlim⟩
-      simp [OracleComp.support, ProbOracleComp.lowerWith, ProbOracleComp.simulate,
-        OracleComp.substitute_eq_interpret, OracleComp.sumHandler]
-    | inr q =>
-      refine ⟨max L (I.reply q r).length, fun lim hlim => ?_⟩
-      change y ∈ OracleComp.support (ProbOracleComp.lowerWith I lim
-        (ProbOracleComp.query q >>= cont))
-      rw [WordInterface.mem_lowerWith_bind_iff]
-      refine ⟨r, ?_, hL lim (le_of_max_le_left hlim)⟩
-      dsimp only [ProbOracleComp.lowerWith]
-      rw [ProbOracleComp.simulate_query, WordInterface.lowerQuery]
-      exact I.mem_support_decodeReply_query q r (le_of_max_le_right hlim) _
+    refine ⟨L, fun lim hlim => ?_⟩
+    rw [WordInterface.mem_lowerWith_bind_iff]
+    refine ⟨r, ?_, hL lim hlim⟩
+    simp [OracleComp.support, ProbOracleComp.lowerWith, ProbOracleComp.simulate,
+      OracleComp.substitute_eq_interpret, OracleComp.sumHandler]
+  | query_bind q cont ih =>
+    obtain ⟨r, _, hr⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
+    obtain ⟨L, hL⟩ := ih r hr
+    refine ⟨max L (I.reply q r).length, fun lim hlim => ?_⟩
+    rw [WordInterface.mem_lowerWith_bind_iff]
+    refine ⟨r, ?_, hL lim (le_of_max_le_left hlim)⟩
+    dsimp only [ProbOracleComp.lowerWith]
+    rw [ProbOracleComp.simulate_query, WordInterface.lowerQuery]
+    exact I.mem_support_decodeReply_query q r (le_of_max_le_right hlim) _
 
 private def PubNonShrinking (st : HybridState n)
     (prog : ProbOracleComp (AuthGMWSubSpec n) (AuthGMWNetR × HybridState n)) : Prop :=
@@ -302,8 +297,7 @@ private theorem length_netHandleWord_party_le [NeZero n] (κ c : ℕ) (C : Finse
     2 * (encFinFn n (encPartyState n) y.2.party).length ≤
       2 * (encFinFn n (encPartyState n) st.party).length +
         (hybridGrowthSlope n * (encAuthGMWNetQ n q).length + hybridGrowthConst n) := by
-  obtain ⟨L, hL⟩ := exists_mem_support_lowerWith (subIface n)
-    (isQueryBounded_netHandleWord κ c C q st) hy
+  obtain ⟨L, hL⟩ := exists_mem_support_lowerWith (subIface n) hy
   have hlen := length_netHandleWord_le κ c L C q st y (hL L le_rfl)
   have hpub := pns_netHandleWord κ c C q st y hy
   simp only [encHybridState_apply, encHybridStateFields, length_encProd] at hlen
@@ -402,7 +396,7 @@ theorem length_authGMWBCNetHandle_le (κ c : ℕ) (C : Finset (Fin n)) (q : Auth
       dsimp only [authGMWBCNetHandle] at hy
       split_ifs at hy
       · obtain ⟨r, _, hy⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
-        cases hr : multiHComBCReadBit r with
+        cases hr : multiBCReadBit r with
         | none =>
           rw [hr] at hy
           obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy

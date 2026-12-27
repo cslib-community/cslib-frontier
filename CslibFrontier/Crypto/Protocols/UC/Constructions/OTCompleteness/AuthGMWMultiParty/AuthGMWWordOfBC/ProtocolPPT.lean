@@ -12,7 +12,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordOfBC.PolyTime
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordState.NetPPT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordState.SubPPT
-import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComWordOfBC.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -29,7 +28,8 @@ caller hypotheses of `composeHetFamily_isPPT_of_steady`, so replacing slot `0` (
 any tail slot with a strict-PPT realizing protocol requires only a certificate for that protocol.
 The underlying handler certificate `AuthGMWWordState.oppt_netHandleWord`, subroutine certificates
 `AuthGMWWordState.subFamilyWord_exists_poly_cert` and `fMultiBCWord_exists_stepPolyBounded`, and
-broadcast-port helpers `computable_bcInput` and `computable_multiHComBCReadBit` are reused directly.
+broadcast-port helpers `computable_multiBCInput` and `computable_multiBCReadBit` are reused
+directly.
 
 No security or UC-realization statement is made here; see `AuthGMWWordOfBC.Hybrid` for the
 remaining model boundaries (synchronous `finalizeWire` and `abort`, implicit input-owner
@@ -199,7 +199,7 @@ private theorem oppt_broadcast {st : α → AuthGMWBCWordState n} {κ c : α →
   exact (authGMWBCSubIface n).isOraclePPTOn_lowerWith_queryIgnore
     (fun a => ⟨0, (key a).sender, ((key a).bcSid (κ a), .broadcast [b a])⟩)
     (.const (0 : Fin (pairCount n + 2)))
-    (computable_bcInput (x := fun a => some [b a]) hs (computable_authGMWBCKey_bcSid hκ hkey)
+    (computable_multiBCInput (x := fun a => some [b a]) hs (computable_authGMWBCKey_bcSid hκ hkey)
       (by realize_ppt)).encoding_comp hlim
     ((authGMWBCSubIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))
 
@@ -253,12 +253,12 @@ private theorem oppt_recv {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap e
     (lim := fun x : StepCtx n (Fin n × AuthGMWBCKey n) => x.1.1.replyBound)
     (q := fun x : StepCtx n (Fin n × AuthGMWBCKey n) =>
       ⟨0, x.2.1, (x.2.2.bcSid x.1.1.secParam, .poll)⟩)
-    (k := fun x w => (multiHComBCReadBit ((multiBCPartyPort n).replyDecoder.decode w)).elim
+    (k := fun x w => (multiBCReadBit ((multiBCPartyPort n).replyDecoder.decode w)).elim
       (pure (.ack, x.1.2)) fun b => pure (.ack, x.1.2.recordAt x.1.1.secParam
         (cap x.1.1.secParam) x.2.1 x.2.2 b)) (.const (0 : Fin (pairCount n + 2)))
-    (computable_bcInput (x := fun _ => none) (by realize_ppt) (by realize_ppt)
+    (computable_multiBCInput (x := fun _ => none) (by realize_ppt) (by realize_ppt)
       (.const none)).encoding_comp (by realize_ppt) ?_).of_eq fun x => ?_
-  · have hbit := computable_multiHComBCReadBit
+  · have hbit := computable_multiBCReadBit
       ((multiBCPartyPort n).replyDecoder.computableInPolyTime.comp
         (.snd (encStepCtx n (encProd (encFinEnum (Fin n)) (encAuthGMWBCKey n))) encBits))
     exact I.isOraclePPTOn_lowerWith_optionCases encBool hbit
@@ -267,7 +267,7 @@ private theorem oppt_recv {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap e
   · refine congrArg (ProbOracleComp.lowerWith I _) (congrArg (_ >>= ·) (funext fun r => ?_))
     rw [show (multiBCPartyPort n).replyDecoder.decode (I.reply _ r) = r from
       (multiBCPartyPort n).replyDecoder.decode_enc r]
-    cases multiHComBCReadBit r <;> rfl
+    cases multiBCReadBit r <;> rfl
 
 private theorem oppt_authGMWBCNetHandle {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
@@ -362,7 +362,7 @@ theorem authGMWBCSubFamily_isPPT (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
   induction j using Fin.cases with
   | zero =>
     obtain ⟨_, cert₀, _⟩ := fMultiBCWord_exists_stepPolyBounded n
-      (computable_authGMWBCCap n hcap) (msgCap := multiHComBCMsgCap) (.const 1)
+      (computable_authGMWBCCap n hcap) (msgCap := multiBCBitMsgCap) (.const 1)
     exact ⟨cert₀⟩
   | succ j =>
     obtain ⟨_, _, certs, _⟩ := subFamilyWord_exists_poly_cert n hcap

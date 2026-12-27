@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordOfBC.Hybrid
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComWordOfBC.AgreedBit
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.Broadcast.MultiAgreedBit
 
 /-!
 # Agreed Broadcast Bits and Per-Party View Agreement for `authGMWHybridWordOfBC`
@@ -19,12 +19,11 @@ state of `fMultiBCWord`, the single bit that every party polling the key's sessi
 `AuthGMWBroadcast.ViewsAgree` together with its single-step preservation and view-isolation lemmas
 (#1212).
 
-The key-independent session invariants `MultiHComBroadcast.SessionInv`,
-`MultiHComBroadcast.BroadcastInv`, and `MultiHComBroadcast.sessionPayload` (along with
-`MultiHComBroadcast.BroadcastInv.init`, `MultiHComBroadcast.BroadcastInv.onInput`, and
-`MultiHComBroadcast.BroadcastInv.onBackdoor`) are reused directly from
-`MultiHComWordOfBC.AgreedBit`, and payload monotonicity is derived from
-`broadcastStepRel_onInput` and `broadcastStepRel_onBackdoor`.
+The key-independent session invariants `MultiBroadcast.SessionInv`,
+`MultiBroadcast.BroadcastInv`, and `MultiBroadcast.sessionPayload` (along with
+`MultiBroadcast.BroadcastInv.init`, `MultiBroadcast.BroadcastInv.onInput`,
+`MultiBroadcast.BroadcastInv.onBackdoor`, and the `MultiBroadcast.agreedBit` session lemmas) are
+reused directly from Functionality.Broadcast.MultiAgreedBit.
 
 ## Main definitions
 
@@ -68,7 +67,7 @@ public section
 
 namespace Cslib.Crypto.Protocols.UC.AuthGMWBroadcast
 
-open MultiHComBroadcast (BroadcastInv sessionPayload)
+open MultiBroadcast (BroadcastInv)
 
 /-! ### Agreed bits of `AuthGMWBCKey` sessions -/
 
@@ -76,111 +75,49 @@ open MultiHComBroadcast (BroadcastInv sessionPayload)
 one bit. -/
 @[expose] def agreedBit {n : ℕ} (C : Finset (Fin n)) (κ : ℕ) (s : MultiBCState n)
     (key : AuthGMWBCKey n) : Option Bool :=
-  multiHComBCReadBit
-    (some (.delivered (sessionPayload (decide (key.sender ∈ C)) (s.getSession (key.bcSid κ)))))
-
-private theorem readBit_eq_some {m : Option (List Bool)} {b : Bool} :
-    multiHComBCReadBit (some (.delivered m)) = some b ↔ m = some [b] := by
-  rcases m with _ | (_ | ⟨a, _ | _⟩) <;> simp [multiHComBCReadBit]
-
-private theorem payload_of_stepRel {n : ℕ} {corrupt : Bool} {s₁ s₂ : BroadcastState n (List Bool)}
-    (hrel : BroadcastStepRel s₁ s₂) {m : List Bool}
-    (h : sessionPayload corrupt s₁ = some m) : sessionPayload corrupt s₂ = some m := by
-  cases corrupt with
-  | false =>
-    simp only [sessionPayload, Bool.false_eq_true, ↓reduceIte] at h ⊢
-    exact hrel.submitted_mono m h
-  | true =>
-    simp only [sessionPayload, ↓reduceIte, Option.join_eq_some_iff] at h ⊢
-    exact hrel.outcome_mono (some m) h
+  MultiBroadcast.agreedBit C s (key.bcSid κ)
 
 /-- No bit is agreed on in the initial `fMultiBCWord` state. -/
 theorem agreedBit_init {n : ℕ} (C : Finset (Fin n)) (κ c : ℕ) (key : AuthGMWBCKey n) :
-    agreedBit C κ (MultiBCState.init c 1 C) key = none := by
-  dsimp only [agreedBit, sessionPayload]
-  split_ifs <;> rfl
+    agreedBit C κ (MultiBCState.init c 1 C) key = none :=
+  MultiBroadcast.agreedBit_init C c (key.bcSid κ)
 
 /-- An agreed bit persists under every party input. -/
 theorem agreedBit_onInput_of_some {n κ : ℕ} {C : Finset (Fin n)} {s : MultiBCState n} (i : Fin n)
     (q : MultiBCInput n) {key : AuthGMWBCKey n} {b : Bool} (h : agreedBit C κ s key = some b) :
-    agreedBit C κ (s.onInput i q).2 key = some b := by
-  rw [agreedBit, readBit_eq_some] at h ⊢
-  rw [MultiBCState.getSession_onInput i q.1 _ q.2 s]
-  split_ifs with hk
-  · rw [hk.2.2] at h
-    exact payload_of_stepRel (broadcastStepRel_onInput _ i q.2 _) h
-  · exact h
+    agreedBit C κ (s.onInput i q).2 key = some b :=
+  MultiBroadcast.agreedBit_onInput_of_some i q h
 
 /-- An agreed bit persists under every backdoor query. -/
 theorem agreedBit_onBackdoor_of_some {n κ : ℕ} {C : Finset (Fin n)} {s : MultiBCState n}
     (q : MultiBCBackQ n) {key : AuthGMWBCKey n} {b : Bool} (h : agreedBit C κ s key = some b) :
-    agreedBit C κ (s.onBackdoor q).2 key = some b := by
-  rw [agreedBit, readBit_eq_some] at h ⊢
-  rw [MultiBCState.getSession_onBackdoor q.1 _ q.2 s]
-  split_ifs with hk
-  · rw [hk.2.2] at h
-    exact payload_of_stepRel (broadcastStepRel_onBackdoor q.2 _) h
-  · exact h
+    agreedBit C κ (s.onBackdoor q).2 key = some b :=
+  MultiBroadcast.agreedBit_onBackdoor_of_some q h
 
 /-- Inputs of any party other than an honest sender do not change the session's agreed bit. -/
 theorem agreedBit_onInput_of_ne_sender {n κ : ℕ} {C : Finset (Fin n)} (s : MultiBCState n)
     {key : AuthGMWBCKey n} {i : Fin n} (hi : key.sender ∉ C → i ≠ key.sender)
-    (q : MultiBCInput n) : agreedBit C κ (s.onInput i q).2 key = agreedBit C κ s key := by
-  dsimp only [agreedBit]
-  rw [MultiBCState.getSession_onInput i q.1 _ q.2 s]
-  split_ifs with hk
-  · by_cases hkey : key.sender ∈ C
-    · simp only [sessionPayload, hkey, decide_true, ↓reduceIte,
-        BroadcastState.onInput_outcome_eq, hk.2.2]
-    · have hne : i ≠ q.1.sender := fun he =>
-        hi hkey (he.trans (congrArg MultiBCSid.sender hk.2.2.symm))
-      simp only [sessionPayload, hkey, decide_false, Bool.false_eq_true, ↓reduceIte,
-        BroadcastState.onInput_submitted_of_ne hne, hk.2.2]
-  · rfl
+    (q : MultiBCInput n) : agreedBit C κ (s.onInput i q).2 key = agreedBit C κ s key :=
+  MultiBroadcast.agreedBit_onInput_of_ne_sender s hi q
 
 /-- Backdoor queries do not change the agreed bit of an honest sender. -/
 theorem agreedBit_onBackdoor_of_honest {n κ : ℕ} {C : Finset (Fin n)} (s : MultiBCState n)
     (q : MultiBCBackQ n) {key : AuthGMWBCKey n} (hkey : key.sender ∉ C) :
-    agreedBit C κ (s.onBackdoor q).2 key = agreedBit C κ s key := by
-  dsimp only [agreedBit]
-  rw [MultiBCState.getSession_onBackdoor q.1 _ q.2 s]
-  split_ifs with hk
-  · simp only [sessionPayload, hkey, decide_false, Bool.false_eq_true, ↓reduceIte,
-      BroadcastState.onBackdoor_submitted_eq, hk.2.2]
-  · rfl
+    agreedBit C κ (s.onBackdoor q).2 key = agreedBit C κ s key :=
+  MultiBroadcast.agreedBit_onBackdoor_of_honest s q hkey
 
 /-- Polling changes no agreed bit. -/
 theorem agreedBit_poll {n κ : ℕ} {C : Finset (Fin n)} (s : MultiBCState n) (i : Fin n)
     (k : MultiBCSid n) (key : AuthGMWBCKey n) :
-    agreedBit C κ (s.onInput i (k, .poll)).2 key = agreedBit C κ s key := by
-  dsimp only [agreedBit]
-  rw [MultiBCState.getSession_onInput i k _ .poll s]
-  split_ifs with hk
-  · have hp : ((s.getSession k).onInput k.sender i .poll).2 = s.getSession k := by
-      dsimp only [BroadcastState.onInput]; split_ifs <;> rfl
-    rw [hp, hk.2.2]
-  · rfl
+    agreedBit C κ (s.onInput i (k, .poll)).2 key = agreedBit C κ s key :=
+  MultiBroadcast.agreedBit_poll s i k (key.bcSid κ)
 
 /-- A bit delivered to any poll of the session of `key` is the agreed bit. -/
 theorem agreedBit_of_poll {n κ bcCap : ℕ} {C : Finset (Fin n)} {s : MultiBCState n}
     (hs : BroadcastInv C bcCap s) {i : Fin n} {key : AuthGMWBCKey n} {b : Bool}
-    (h : multiHComBCReadBit (s.onInput i (key.bcSid κ, .poll)).1 = some b) :
-    agreedBit C κ s key = some b := by
-  dsimp only [MultiBCState.onInput] at h
-  split_ifs at h with hk
-  · dsimp only [BroadcastState.onInput] at h
-    split_ifs at h with hi
-    · cases ho : (s.getSession (key.bcSid κ)).outcome with
-      | none => rw [ho] at h; cases h
-      | some o =>
-        rw [ho] at h
-        obtain rfl : o = some [b] := readBit_eq_some.mp h
-        rw [agreedBit, readBit_eq_some, sessionPayload]
-        split_ifs with hc
-        · rw [ho]; rfl
-        · exact ((hs.session (key.bcSid κ)).outcome (Bool.eq_false_of_not_eq_true hc) _ ho).2
-    · cases h
-  · cases h
+    (h : multiBCReadBit (s.onInput i (key.bcSid κ, .poll)).1 = some b) :
+    agreedBit C κ s key = some b :=
+  MultiBroadcast.agreedBit_of_poll hs h
 
 /-- An honest send in an in-cap session fixes its own agreed bit, unless one was already agreed on.
 Does not require `key.inBounds κ`. -/
@@ -188,29 +125,8 @@ theorem agreedBit_send_self {n κ bcCap : ℕ} {C : Finset (Fin n)} {s : MultiBC
     (hs : BroadcastInv C bcCap s) {key : AuthGMWBCKey n} (hkey : key.sender ∉ C)
     (hcap : key.index κ < bcCap) (b : Bool) :
     agreedBit C κ (s.onInput key.sender (key.bcSid κ, .broadcast [b])).2 key =
-      some ((agreedBit C κ s key).getD b) := by
-  cases ha : agreedBit C κ s key with
-  | some b' => exact agreedBit_onInput_of_some _ _ ha
-  | none =>
-    have hsub : (s.getSession (key.bcSid κ)).submitted = none := by
-      cases hm : (s.getSession (key.bcSid κ)).submitted with
-      | none => rfl
-      | some m =>
-        obtain ⟨b', rfl⟩ := (hs.session (key.bcSid κ)).oneBit (decide_eq_false hkey) m hm
-        simp [agreedBit, sessionPayload, hkey, hm, multiHComBCReadBit] at ha
-    have hout : (s.getSession (key.bcSid κ)).outcome = none := by
-      cases ho : (s.getSession (key.bcSid κ)).outcome with
-      | none => rfl
-      | some o =>
-        obtain ⟨h1, h2⟩ := (hs.session (key.bcSid κ)).outcome (decide_eq_false hkey) o ho
-        rw [← h2, hsub] at h1
-        cases h1
-    rw [Option.getD_none, agreedBit, readBit_eq_some,
-      MultiBCState.getSession_onInput _ (key.bcSid κ) _ _ s]
-    rw [ite_eq_left ⟨hs.cap_eq ▸ hcap, by simp [bcInputFits, hs.msgCap_eq], rfl⟩]
-    simp only [sessionPayload, hkey, decide_false, Bool.false_eq_true, ↓reduceIte,
-      BroadcastState.onInput]
-    rw [ite_eq_left ⟨rfl, by rw [hsub]; rfl, by rw [hout]; rfl⟩]
+      some ((agreedBit C κ s key).getD b) :=
+  MultiBroadcast.agreedBit_send_self hs hkey hcap b
 
 /-- An honest send in the session of an in-bounds, in-cap key fixes its agreed bit (unless one was
 agreed on before) and leaves the agreed bits of all other in-bounds keys unchanged. -/
@@ -225,7 +141,9 @@ theorem agreedBit_send {n κ bcCap : ℕ} {C : Finset (Fin n)} {s : MultiBCState
     rw [ite_eq_left rfl]
     exact agreedBit_send_self hs hkey hcap b
   · have hne : key'.bcSid κ ≠ key.bcSid κ := fun h => he (AuthGMWBCKey.bcSid_injOn hb' hb h)
-    simp only [agreedBit, MultiBCState.getSession_onInput, hne, and_false, ↓reduceIte, he]
+    rw [ite_eq_right he]
+    exact (MultiBroadcast.agreedBit_send (sid := key.bcSid κ) hs hkey hcap b (key'.bcSid κ)).trans
+      (ite_eq_right hne)
 
 /-! ### Per-party view agreement and write isolation -/
 
@@ -268,10 +186,11 @@ theorem onBackdoor {n κ c : ℕ} {C : Finset (Fin n)} {view : Fin n → AuthGMW
     let ⟨hval, hrd, hag⟩ := hv.entry j hj key b h
     ⟨hval, hrd, agreedBit_onBackdoor_of_some q hag⟩⟩
 
-/-- Recording an already-agreed bit in party `i`'s view preserves `ViewsAgree`. -/
+/-- Recording a bit in party `i`'s view preserves `ViewsAgree`, provided that whenever `i` is
+honest the session already agrees on `b`. -/
 theorem recordAt_of_agreed {n κ c : ℕ} {C : Finset (Fin n)} {st : AuthGMWBCWordState n}
     {s : MultiBCState n} (hv : ViewsAgree C κ c st.view s) (i : Fin n) {key : AuthGMWBCKey n}
-    {b : Bool} (hag : agreedBit C κ s key = some b) :
+    {b : Bool} (hag : i ∉ C → agreedBit C κ s key = some b) :
     ViewsAgree C κ c (st.recordAt κ c i key b).view s := by
   refine ⟨fun j hj key' b' h => ?_⟩
   dsimp only [AuthGMWBCWordState.recordAt] at h ⊢
@@ -281,7 +200,7 @@ theorem recordAt_of_agreed {n κ c : ℕ} {C : Finset (Fin n)} {st : AuthGMWBCWo
     rcases AuthGMWWordState.PubState.get_record_cases h with hold | ⟨rfl, rfl, hval, hrd, _⟩
     · obtain ⟨hval, hrd, hag'⟩ := hv.entry j hj key' b' hold
       exact ⟨hval, AuthGMWWordState.PubState.ready_record hrd, hag'⟩
-    · exact ⟨hval, AuthGMWWordState.PubState.ready_record hrd, hag⟩
+    · exact ⟨hval, AuthGMWWordState.PubState.ready_record hrd, hag hj⟩
   · rw [Function.update_of_ne hji] at h ⊢
     exact hv.entry j hj key' b' h
 
@@ -289,20 +208,21 @@ theorem recordAt_of_agreed {n κ c : ℕ} {C : Finset (Fin n)} {st : AuthGMWBCWo
 theorem recordAt_poll {n κ c bcCap : ℕ} {C : Finset (Fin n)} {st : AuthGMWBCWordState n}
     {s : MultiBCState n} (hv : ViewsAgree C κ c st.view s) (hs : BroadcastInv C bcCap s)
     {i : Fin n} {key : AuthGMWBCKey n} {b : Bool}
-    (hp : multiHComBCReadBit (s.onInput i (key.bcSid κ, .poll)).1 = some b) :
+    (hp : multiBCReadBit (s.onInput i (key.bcSid κ, .poll)).1 = some b) :
     ViewsAgree C κ c (st.recordAt κ c i key b).view (s.onInput i (key.bcSid κ, .poll)).2 :=
-  (hv.onInput i (key.bcSid κ, .poll)).recordAt_of_agreed i
-    ((agreedBit_poll s i (key.bcSid κ) key).trans (agreedBit_of_poll hs hp))
+  (hv.onInput i (key.bcSid κ, .poll)).recordAt_of_agreed i fun _ =>
+    (agreedBit_poll s i (key.bcSid κ) key).trans (agreedBit_of_poll hs hp)
 
-/-- An honest send followed by recording the sent bit in the sender's own view preserves
-`ViewsAgree`, provided any previously agreed bit in that session equals `b`. -/
+/-- Sending a bit and recording it in the sender's own view preserves `ViewsAgree`, provided any
+previously agreed bit in an honest sender's session equals `b`. -/
 theorem recordAt_send {n κ c bcCap : ℕ} {C : Finset (Fin n)} {st : AuthGMWBCWordState n}
     {s : MultiBCState n} (hv : ViewsAgree C κ c st.view s) (hs : BroadcastInv C bcCap s)
-    {key : AuthGMWBCKey n} (hkey : key.sender ∉ C) (hcap : key.index κ < bcCap) {b : Bool}
+    {key : AuthGMWBCKey n} (hcap : key.index κ < bcCap) {b : Bool}
     (hprev : ∀ b', agreedBit C κ s key = some b' → b' = b) :
     ViewsAgree C κ c (st.recordAt κ c key.sender key b).view
       (s.onInput key.sender (key.bcSid κ, .broadcast [b])).2 := by
-  refine (hv.onInput key.sender (key.bcSid κ, .broadcast [b])).recordAt_of_agreed key.sender ?_
+  refine (hv.onInput key.sender (key.bcSid κ, .broadcast [b])).recordAt_of_agreed key.sender
+    fun hkey => ?_
   rw [agreedBit_send_self hs hkey hcap b]
   cases ha : agreedBit C κ s key with
   | none => rfl
@@ -352,7 +272,7 @@ theorem view_recv_of_ne {n κ c : ℕ} {C : Finset (Fin n)} {i j : Fin n} {key :
   dsimp only [authGMWBCNetHandle] at hy
   split_ifs at hy
   · obtain ⟨r, _, hy⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
-    cases hr : multiHComBCReadBit r with
+    cases hr : multiBCReadBit r with
     | none =>
       rw [hr] at hy
       obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy

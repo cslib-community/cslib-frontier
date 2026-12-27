@@ -23,9 +23,9 @@ Following `AuthGMWWordState.StateCodec` (whose `AuthGMWWordState.computable_auth
 `AuthGMWWordState.computable_ps_mask`, `AuthGMWWordState.computable_ps_share`, and
 `AuthGMWWordState.computable_syncKey_valid` are reused directly), the security parameter `κ` is
 encoded in unary (`encUnary`) and wire capacities `c` in binary (`encNat`). Payload-bit reading and
-slot-`0` broadcast-input framing are reused directly from `MultiHComWordOfBC.PolyTime`
-(`computable_multiHComBCReadBit`, `computable_bcInput`) without duplication. All public names carry
-an "authGMW" prefix to avoid collisions with `MultiHComWordOfBC.PolyTime`.
+slot-`0` broadcast-input framing are reused directly from Functionality.Broadcast.MultiAgreedBit
+(`computable_multiBCReadBit`, `computable_multiBCInput`) without duplication. All public names
+carry an `"authGMW"` prefix.
 
 ## Main results
 

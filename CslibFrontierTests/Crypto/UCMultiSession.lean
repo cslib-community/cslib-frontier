@@ -1158,7 +1158,7 @@ non-vacuous strict-PPT, `PolyBounded`, codec, and `PolyTime` witnesses. -/
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.UC
 open Turing.MultiTapeTM AuthGMWBroadcast
-open MultiHComBroadcast (BroadcastInv)
+open MultiBroadcast (BroadcastInv)
 
 private abbrev bcCap : ℕ → ℕ := fun κ => κ + 1
 
@@ -1169,7 +1169,7 @@ private theorem bcCap_polyTime : ComputableInPolyTime bcCap encUnary encNat := b
 pairwise-embedded `fHComMulWord` at `e.succ.succ`. -/
 example :
     authGMWBCSubFamily 3 bcCap 0 =
-        (fMultiBCWord 3 (authGMWBCCap 3 bcCap) multiHComBCMsgCap).toProtocol ∧
+        (fMultiBCWord 3 (authGMWBCCap 3 bcCap) multiBCBitMsgCap).toProtocol ∧
       authGMWBCSubFamily 3 bcCap (0 : Fin (pairCount 3 + 1)).succ =
         (fMultiHComWord 3 (authGMWMultiCap 3 bcCap)).toProtocol ∧
       ∀ e : Fin (pairCount 3),
@@ -1197,7 +1197,7 @@ example {NQ₀ NR₀ : Type}
     (κ : ℕ) (z : List Bool) :
     let π := singleSlotProto (SubIn := AuthGMWBCSubIn 3) (SubOut := AuthGMWBCSubOut 3)
       π₀ (authGMWSubFamilyWord 3 bcCap)
-    let φ₀ := (fMultiBCWord 3 (authGMWBCCap 3 bcCap) multiHComBCMsgCap).toProtocol
+    let φ₀ := (fMultiBCWord 3 (authGMWBCCap 3 bcCap) multiBCBitMsgCap).toProtocol
     let Sfam := singleSlotSimFamily (TailNQ := AuthGMWSubBackQ 3) (TailNR := AuthGMWSubBackR 3) S₀
     advantage (composeHetFamily (authGMWHybridWordOfBC 3 bcCap) π)
         (authGMWWordProtocolOfBC 3 bcCap) (dummyAdversary 3 _ _)
@@ -1218,11 +1218,11 @@ private def bcKeys3 : List (AuthGMWBCKey 3) :=
     .openReady 2 1 0, .openReady 2 1 2]
 
 private def bcPoll (s : MultiBCState 3) (key : AuthGMWBCKey 3) (i : Fin 3) : Option Bool :=
-  multiHComBCReadBit (s.onInput i (key.bcSid 1, .poll)).1
+  multiBCReadBit (s.onInput i (key.bcSid 1, .poll)).1
 
 private def bcSend (C : Finset (Fin 3)) (p : Fin 3) (key : AuthGMWBCKey 3) (b : Bool)
     (q : BroadcastBackQ 3 (List Bool)) (i : Fin 3) : MultiBCState 3 :=
-  let s := (MultiBCState.init (authGMWBCCap 3 bcCap 1) (multiHComBCMsgCap 1) C).onInput p
+  let s := (MultiBCState.init (authGMWBCCap 3 bcCap 1) (multiBCBitMsgCap 1) C).onInput p
     (key.bcSid 1, .broadcast [b])
   let s := s.2.onBackdoor (key.bcSid 1, q)
   (s.2.onBackdoor (key.bcSid 1, .deliver i)).2
@@ -1355,22 +1355,32 @@ example :
     ViewsAgree C 1 2 st2.view s3 ∧
       (∀ b₁ b₂, (st2.view 1).get key = some b₁ → (st2.view 2).get key = some b₂ → b₁ = b₂) ∧
       agreedBit C 1 s2 key = some true ∧
-      ¬ ViewsAgree C 1 2 st1.view s0 := by
+      ¬ ViewsAgree C 1 2 st1.view s0 ∧
+      ViewsAgree C 1 2 (st0.recordAt 1 2 0 (.syncResponse sk3) true).view s0 ∧
+      ViewsAgree C 1 2 (st0.recordAt 1 2 0 (.syncResponse sk3) true).view
+        (s0.onInput 0 ((AuthGMWBCKey.syncResponse sk3).bcSid 1, .broadcast [true])).2 := by
   intro C key s0 st0 s1 st1 s2 s3 st2
   have hi0 : BroadcastInv C (authGMWBCCap 3 bcCap 1) s0 := BroadcastInv.init C _
   have hv0 : ViewsAgree C 1 2 st0.view s0 := ViewsAgree.init C 1 2 s0
   have hv1 : ViewsAgree C 1 2 st1.view s1 :=
-    hv0.recordAt_send (key := key) (b := true) hi0 (by decide) (by decide) fun _ h => by
+    hv0.recordAt_send (key := key) (b := true) hi0 (by decide) fun _ h => by
       rw [agreedBit_init] at h; cases h
   have hi1 : BroadcastInv C (authGMWBCCap 3 bcCap 1) s1 :=
     hi0.onInput 2 _ fun _ hm _ _ => ⟨true, by cases hm; rfl⟩
   have hi2 : BroadcastInv C (authGMWBCCap 3 bcCap 1) s2 :=
     (hi1.onBackdoor _).onBackdoor _
   have hv2 : ViewsAgree C 1 2 st1.view s2 := (hv1.onBackdoor _).onBackdoor _
-  have hp : multiHComBCReadBit (s2.onInput 1 (key.bcSid 1, .poll)).1 = some true := by decide
+  have hp : multiBCReadBit (s2.onInput 1 (key.bcSid 1, .poll)).1 = some true := by decide
   have hv3 : ViewsAgree C 1 2 st2.view s3 := hv2.recordAt_poll hi2 hp
+  let keyC : AuthGMWBCKey 3 := .syncResponse sk3
+  have hCorruptAgreed : ViewsAgree C 1 2 (st0.recordAt 1 2 0 keyC true).view s0 :=
+    hv0.recordAt_of_agreed 0 fun h => absurd (by decide) h
+  have hCorruptSend : ViewsAgree C 1 2 (st0.recordAt 1 2 keyC.sender keyC true).view
+      (s0.onInput keyC.sender (keyC.bcSid 1, .broadcast [true])).2 :=
+    hv0.recordAt_send (key := keyC) (b := true) hi0 (by decide) fun _ h => by
+      rw [agreedBit_init] at h; cases h
   refine ⟨hv3, fun _ _ h₁ h₂ => hv3.agree (by decide) (by decide) h₁ h₂,
-    agreedBit_of_poll hi2 hp, fun hbad => ?_⟩
+    agreedBit_of_poll hi2 hp, fun hbad => ?_, hCorruptAgreed, hCorruptSend⟩
   have hag := (hbad.entry 2 (by decide) key true (by decide)).2.2
   rw [agreedBit_init] at hag
   cases hag
@@ -1479,7 +1489,7 @@ private def bcIdealSub (n : ℕ) (cap : ℕ → ℕ) : (j : Fin (pairCount n + 2
     Protocol n (AuthGMWBCSubIn n j) (AuthGMWBCSubOut n j)
       (AuthGMWBCSubBackQ n j) (AuthGMWBCSubBackR n j) :=
   singleSlotProto (SubIn := AuthGMWBCSubIn n) (SubOut := AuthGMWBCSubOut n)
-    (fMultiBCWord n (authGMWBCCap n cap) multiHComBCMsgCap).toProtocol
+    (fMultiBCWord n (authGMWBCCap n cap) multiBCBitMsgCap).toProtocol
     (authGMWSubFamily n cap)
 
 private theorem eval_exec_bc_eq_idealSub {n : ℕ} (cap : ℕ → ℕ) (C : Finset (Fin n))

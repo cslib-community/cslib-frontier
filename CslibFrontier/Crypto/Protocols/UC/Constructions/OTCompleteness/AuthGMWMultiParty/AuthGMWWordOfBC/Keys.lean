@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordState.Hybrid
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComWordOfBC.Keys
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.Broadcast.MultiAgreedBit
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.Div
 
@@ -20,8 +20,8 @@ sync responses, and opening-readiness announcements), assigns each a session of 
 gives the pure read and record operations on one party's local copy of the broadcast transcript
 (#1212). The transcript type `AuthGMWWordState.PubState n` is reused, but here it serves as a
 *per-party view* filled only by that party's own broadcasts and by polls of `fMultiBCWord`, not a
-globally shared state component. The one-bit payload reader `multiHComBCReadBit` and one-bit length
-cap `multiHComBCMsgCap` are reused from `MultiHComWordOfBC.Keys`.
+globally shared state component. The one-bit payload reader `multiBCReadBit` and one-bit length
+cap `multiBCBitMsgCap` are reused from `Functionality.Broadcast.MultiAgreedBit`.
 
 ## Session indices
 
@@ -41,7 +41,7 @@ is.
   `AuthGMWBCKey.index`, `AuthGMWBCKey.bcSid`, `AuthGMWBCKey.inBounds`, `AuthGMWBCKey.valid`, and
   `AuthGMWBCKey.admits`.
 * `Cslib.Crypto.Protocols.UC.authGMWBCCap`: session-index cap of the `fMultiBCWord` slot (the
-  one-bit payload length cap reuses `multiHComBCMsgCap` directly).
+  one-bit payload length cap reuses `multiBCBitMsgCap` directly).
 * `Cslib.Crypto.Protocols.UC.AuthGMWWordState.PubState.get`,
   `Cslib.Crypto.Protocols.UC.AuthGMWWordState.PubState.ready`,
   `Cslib.Crypto.Protocols.UC.AuthGMWWordState.PubState.insert`,

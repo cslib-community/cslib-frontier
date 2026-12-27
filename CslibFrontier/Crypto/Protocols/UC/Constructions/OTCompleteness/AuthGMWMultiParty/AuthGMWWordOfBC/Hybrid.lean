@@ -18,7 +18,7 @@ The heterogeneous multi-session hybrid protocol `authGMWHybridWordOfBC n cap` fo
 travel through an explicit `fMultiBCWord` subroutine (#1212). It replaces the globally shared
 transcript `AuthGMWWordState.HybridState.pub` of `authGMWHybridWord`:
 
-* **Slot `0`** is `fMultiBCWord n (authGMWBCCap n cap) multiHComBCMsgCap`, **slot `1`**
+* **Slot `0`** is `fMultiBCWord n (authGMWBCCap n cap) multiBCBitMsgCap`, **slot `1`**
   (`(0 : Fin (pairCount n + 1)).succ`) is `fMultiHComWord n (authGMWMultiCap n cap)`, and slot
   `Fin.succ (Fin.succ e)` is the pairwise-embedded `fHComMulWord (authGMWPairCap cap)` session
   `e : Fin (pairCount n)` (`authGMWBCSubFamily`), constructed via `singleSlotProto` over
@@ -32,7 +32,7 @@ transcript `AuthGMWWordState.HybridState.pub` of `authGMWHybridWord`:
   `multiHComHybridWordOfBC`, `AuthGMWNetQ.startOpen` also updates the sender's private
   `AuthGMWWordState.OpenState.openStarted` log, so the updated `party` table is always retained.
 * **Receiving.** `AuthGMWBCNetQ.recv i key` activates an honest party `i` to poll session `key`
-  (when `key.valid κ c = true`); a delivered one-bit payload (decoded via `multiHComBCReadBit`) is
+  (when `key.valid κ c = true`); a delivered one-bit payload (decoded via `multiBCReadBit`) is
   recorded in party `i`'s view only. No party sees another party's view, and no honest party reads
   a message before the adversary releases its broadcast to that party and schedules `recv`.
 * **Corrupted parties** broadcast through slot `0`'s own ports, so broadcasting scheduling queries
@@ -126,7 +126,7 @@ def authGMWBCSubFamily (n : ℕ) (cap : ℕ → ℕ) : (j : Fin (pairCount n + 2
     Protocol n (AuthGMWBCSubIn n j) (AuthGMWBCSubOut n j)
       (AuthGMWBCSubBackQ n j) (AuthGMWBCSubBackR n j) :=
   singleSlotProto (SubIn := AuthGMWBCSubIn n) (SubOut := AuthGMWBCSubOut n)
-    (fMultiBCWord n (authGMWBCCap n cap) multiHComBCMsgCap).toProtocol
+    (fMultiBCWord n (authGMWBCCap n cap) multiBCBitMsgCap).toProtocol
     (authGMWSubFamilyWord n cap)
 
 /-! ### State and scheduling queries -/
@@ -240,7 +240,7 @@ def authGMWBCNetHandle {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (q : AuthGMWB
   | .recv i key =>
     if i ∉ C ∧ key.valid κ c = true then do
       let r ← qAuthGMWBC i (key.bcSid κ) .poll
-      match multiHComBCReadBit r with
+      match multiBCReadBit r with
       | some b => pure (.ack, st.recordAt κ c i key b)
       | none => pure (.ack, st)
     else pure (.ack, st)
