@@ -7,21 +7,81 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.SimWord.Equiv
+import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.DynWordRealize
 
 /-!
 # External Tests for `stringOTSimWord`
 
 Exercises the computable word-state straight-line simulator `stringOTSimWord`, its total binary
 decoder `stringOTSimWordStateDecoder`, its `𝔽₂` row-reduction helpers, its call-budget bound
-`stringOTSimWord_polyBounded`, and its exact UC execution equivalence `eval_exec_stringOTSimWord_eq`
-from an external `module`.
+`stringOTSimWord_polyBounded`, and the public interface and wire-port decoders of
+`DynWordRealize` from an external `module`.
 -/
 
 namespace CslibFrontierTests.Crypto.UCStringOTSimWord
 
 open Cslib.Crypto.Protocols.UC
 open Cslib.Crypto.Protocols.UC.StringOTSimWord.Internal
+open Turing.MultiTapeTM
+
+-- Codec framing pins matching the pre-consolidation field encodings for `OTState Bool`,
+-- `StringOTCipher`, and `StringOTSimWordState` (`policy/statements.md#encodings-in-statements`),
+-- plus a concrete `by decide` bit-list check on a non-empty simulator state.
+example (ot : OTState Bool) (c : StringOTCipher) (s : StringOTSimWordState) :
+    let oldEncOT :=
+      encProd (encSilentOption encOTBoolMsgs)
+        (encProd (encSilentOption encBool) (encProd encBool encBool))
+    let oldEncCipher := encProd encBits (encProd encBits (encProd encBits encBits))
+    let oldEncSim :=
+      encProd (encList (encProd encNat oldEncOT))
+        (encProd (encSilentOption oldEncCipher) (encProd (encSilentOption oldEncCipher)
+          (encProd encBool (encProd encBool (encProd encBool (encProd encBool
+            (encProd (encList (encProd encNat encBool))
+              (encProd (encList (encProd encNat encBool))
+                (encSilentOption (encProd encBool encBits))))))))))
+    let compactOT : OTState Bool :=
+      { senderMsgs := some ⟨true, false⟩, receiverChoice := none,
+        delivered := true, aborted := false }
+    let compactCipher : StringOTCipher :=
+      { seed0 := [true], seed1 := [], ct0 := [false], ct1 := [] }
+    let compactSim : StringOTSimWordState :=
+      { sub := [(0, compactOT)],
+        sentCipher := some compactCipher,
+        recvFromSent := true,
+        idealDelivered := true,
+        rev0 := [(0, true)],
+        extracted := some (false, [true]) }
+    let compactSub : List (ℕ × (Option (OTMessages Bool) × Option Bool × Bool × Bool)) :=
+      [(0, (some ⟨true, false⟩, none, true, false))]
+    let compactCipherTuple : List Bool × List Bool × List Bool × List Bool :=
+      ([true], [], [false], [])
+    encOTBoolState ot = oldEncOT (ot.senderMsgs, ot.receiverChoice, ot.delivered, ot.aborted) ∧
+      encStringOTCipher c = oldEncCipher (c.seed0, c.seed1, c.ct0, c.ct1) ∧
+      encStringOTSimWordState s =
+        encProd (encList (encProd encNat encOTBoolState))
+          (encProd (encSilentOption encStringOTCipher)
+            (encProd (encSilentOption encStringOTCipher)
+              (encProd encBool (encProd encBool (encProd encBool (encProd encBool
+                (encProd (encList (encProd encNat encBool))
+                  (encProd (encList (encProd encNat encBool))
+                    (encSilentOption (encProd encBool encBits))))))))))
+          (s.sub, s.sentCipher, s.recvCipher, s.recvFromSent, s.outerAborted,
+            s.idealDelivered, s.idealAborted, s.rev0, s.rev1, s.extracted) ∧
+      encStringOTSimWordState compactSim =
+        oldEncSim
+          (compactSub, some compactCipherTuple, none, true, false, true, false,
+            [(0, true)], [], some (false, [true])) ∧
+      encStringOTSimWordState compactSim =
+        [true, true, true, false, true, true, true, true, true, true, true, true, true, true,
+          true, true, true, true, true, true, true, true, true, true, true, true, true, true,
+          true, true, true, true, true, true, true, false, true, true, true, true, true, true,
+          true, false, true, true, true, false, true, true, true, false, true, true, true, true,
+          true, true, true, true, true, true, true, false, true, true, true, false, true, false,
+          false, true, true, true, true, true, true, true, false, true, false, true, true, true,
+          false, true, false, false, false, true, true, false, true, false, false, true, true,
+          false, true, false, false, true, true, true, false, true, true, true, true, true, false,
+          false, false, true, true, false, false, true] := by
+  refine ⟨rfl, rfl, rfl, ?_, ?_⟩ <;> decide
 
 -- Codec round-trip and executability on representative word states.
 example :
@@ -99,20 +159,6 @@ example (len : ℕ → ℕ) (κ : ℕ) :
         pure (.inr (.inl (.cipher none)), s)) :=
   ⟨stringOTSimWord_polyBounded len, fun _ => rfl⟩
 
--- External `module`-mode instantiation of `eval_exec_stringOTSimWord_eq` across all four static
--- corruption patterns and degenerate/nontrivial length schedules.
-example (len : ℕ → ℕ)
-    (Z : Environment 2 (OTInput (List Bool)) (OTOutput (List Bool))
-      (RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ)
-      (RoutedNetR (OTOutput (List Bool)) StringOTCompNetR))
-    (κ : ℕ) (z : List Bool) :
-    (∀ C, (exec (fotFixedLen len).toProtocol (stringOTSimWord len) C Z κ z).eval =
-        (exec (fotFixedLen len).toProtocol (stringOTSim len) C Z κ z).eval) ∧
-      (exec (fotFixedLen (fun _ => 0)).toProtocol (stringOTSimWord (fun _ => 0)) {1} Z 0 []).eval =
-        (exec (fotFixedLen (fun _ => 0)).toProtocol (stringOTSim (fun _ => 0)) {1} Z 0 []).eval :=
-  ⟨fun C => eval_exec_stringOTSimWord_eq len C Z κ z,
-    eval_exec_stringOTSimWord_eq (fun _ => 0) {1} Z 0 []⟩
-
 -- Executable `setSentCipher` preserves `effectiveRecvCipher = none` on off-trace aliased states,
 -- and `completeAff` preserves revealed coordinates while extending to width `N`.
 example :
@@ -121,5 +167,74 @@ example :
     s.effectiveRecvCipher = none ∧ (s.setSentCipher c).effectiveRecvCipher = none ∧
       completeAff 3 [(1, true)] [false, false, true] = [false, true, true] := by
   decide
+
+-- Executable round-trip check for `stringOTRoutedNetPort` query decoder on outer and sub-session
+-- queries.
+example :
+    (match stringOTRoutedNetPort.queryDecoder.decode
+        (stringOTRoutedNetPort.query (.inr (.outer .readCipher))) with
+      | .inr (.outer .readCipher) => true
+      | _ => false) = true ∧
+    (match stringOTRoutedNetPort.queryDecoder.decode
+        (stringOTRoutedNetPort.query (.inr (.sub 3 (.inr .deliver)))) with
+      | .inr (.sub 3 (.inr .deliver)) => true
+      | _ => false) = true := by
+  decide +kernel
+
+-- Kernel-reduced round-trip checks for `dynStringOTPartyPort`, `dynStringOTMultiIdealNetPort`, and
+-- `dynStringOTRoutedNetPort` at `SID = ℕ`, plus the concrete `dynStringOTReplyCap` value at
+-- `len = 4, κ = 0`.
+example :
+    let dP := dynStringOTPartyPort Decoder.nat
+    let dM := dynStringOTMultiIdealNetPort Decoder.nat
+    let dR := dynStringOTRoutedNetPort Decoder.nat
+    (match dP.queryDecoder.decode (dP.query (0, ⟨7, .send ⟨[true, false], [false]⟩⟩)) with
+      | (0, ⟨7, .send ⟨[true, false], [false]⟩⟩) => true
+      | _ => false) = true ∧
+    (match dM.queryDecoder.decode (dM.query (.inr ⟨5, .deliver⟩)) with
+      | .inr ⟨5, .deliver⟩ => true
+      | _ => false) = true ∧
+    (match dR.queryDecoder.decode (dR.query (.inr (.outer ()))) with
+      | .inr (.outer ()) => true
+      | _ => false) = true ∧
+    (match dR.queryDecoder.decode (dR.query (.inr (.sub 2 (.inr (.outer .readCipher))))) with
+      | .inr (.sub 2 (.inr (.outer .readCipher))) => true
+      | _ => false) = true ∧
+    dynStringOTReplyCap (fun _ => 4) 0 = 918 := by
+  decide +kernel
+
+-- External-module instantiation of `DynWordRealize` at `SID = ℕ`, nonzero constant `len = 4`,
+-- verifying `public import` and `module` visibility using only the public module interface.
+example :
+    let len : ℕ → ℕ := fun _ => 4
+    let outer := dynStringOTRoutedNetPort Decoder.nat
+    let cap := dynStringOTReplyCap len
+    let qA : ℕ → ℕ := fun κ => κ + 1
+    (stringOTWordProtocol len).IsPPT fotFixedLenPartyPort stringOTRealNetPort ∧
+      (dynStringOTWordProtocol ℕ len).IsPPT
+        (dynStringOTPartyPort Decoder.nat) (dynStringOTRealNetPort Decoder.nat) ∧
+      (dynStringOTWordSim ℕ len).PolyBounded 35 ∧
+      Computational.ConcreteEmulates
+        (dynStringOTRuntimeSource Decoder.nat outer qA cap cap)
+        (dynStringOTMultiRuntimeTarget Decoder.nat outer cap)
+        (dynStringOTWordProtocol ℕ len)
+        ((fotFixedLen len).multiSession ℕ).toProtocol
+        (fun _ b => b)
+        (fun κ b =>
+          ((ucAbsorbBound (ucAbsorbBound (2 * b.env.steps) (qA κ)) 1 + 1 : ℕ) : NNReal) *
+            (2 : NNReal)⁻¹ ^ (κ + 1)) ∧
+      Computational.EmulatesOn (dynStringOTPartyPort Decoder.nat) outer
+        (dynStringOTSource Decoder.nat outer)
+        (Computational.Profile.execCut (dynStringOTPartyPort Decoder.nat)
+          (dynStringOTBackPort Decoder.nat) outer ((fotFixedLen len).multiSession ℕ).toProtocol)
+        (dynStringOTWordProtocol ℕ len)
+        ((fotFixedLen len).multiSession ℕ).toProtocol := by
+  have hlen : ComputableInPolyTime (fun _ : ℕ => 4) encUnary encUnary := .const 4
+  exact ⟨stringOTWordProtocol_isPPT hlen,
+    dynStringOTWordProtocol_isPPT Decoder.nat hlen,
+    dynStringOTWordSim_polyBounded ℕ (fun _ => 4),
+    dynStringOTWord_multiSession_concreteEmulates_runtime Decoder.nat hlen _
+      (fun _ => le_rfl) (fun _ => le_rfl) (fun _ => le_rfl),
+    dynStringOTWord_multiSession_emulatesOn_execCut Decoder.nat hlen _⟩
 
 end CslibFrontierTests.Crypto.UCStringOTSimWord

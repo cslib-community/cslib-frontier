@@ -21,23 +21,17 @@ of one history.
   widths of identity leaves.
 * The leaf at a path (`Recipe.LocalData.leafAt`): the inner stage of a rekeyed stage and the
   upper stage of an append are child `0`, and lower stage `i` of an append is child `i + 1`.
-* Two local data agree on their leaves (`Recipe.LocalData.LeafAgree`) when the leaves at every
-  common path are equal, provided some values keyed by the path agree.
 * Two bundles with the same address and owner types match (`Recipe.Bundle.Match`) when their
   skeletons agree and their orders agree as numbers.
 
 Matching is preserved by `Bundle.identity`, `Bundle.rekey`, `Bundle.append` and `Bundle.ofHEq`.
-Leaf agreement is preserved by `Bundle.append` and `Bundle.ofHEq`, and on the data by
-`Recipe.LocalData.LeafAgree.rekey` and `Recipe.LocalData.LeafAgree.identity`. The transport
-lemmas `Recipe.Bundle.Match.ofHEq_left` and `Recipe.Bundle.leafAgree_ofHEq_left` give the
-matches and leaf agreements of a transported bundle from those of the bundle at every scalar
-bank.
+The transport lemmas `Recipe.Bundle.Match.ofHEq_left` and `Recipe.Bundle.Match.ofHEq_right` give
+the matches of a transported bundle from those of the bundle at every scalar bank.
 
 ## Main definitions
 
 * `Recipe.LocalData.skel`, `Recipe.LocalData.leafAt`: the skeleton and the leaves.
 * `Recipe.LocalData.IsLeaf`: stage-data and identity leaves.
-* `Recipe.LocalData.LeafAgree`: agreement of the leaves.
 * `Recipe.Bundle.Match`: matching bundles.
 
 ## Main results
@@ -45,8 +39,6 @@ bank.
 * `Recipe.LocalData.IsLeaf.leafAt_eq_some_iff`: the only leaf of a leaf is itself, at the empty
   path.
 * `Recipe.Bundle.Match.append`: appended bundles of matching bundles match.
-* `Recipe.Bundle.leafAgree_append`: appended bundles agree on their leaves when the upper
-  bundles number their owners alike and agree, and the lower bundles agree.
 -/
 
 @[expose] public section
@@ -148,77 +140,6 @@ def LocalData.IsLeaf : LocalData → Prop
 theorem LocalData.IsLeaf.leafAt_eq_some_iff {d : LocalData} (hd : d.IsLeaf) {p : List ℕ}
     {ℓ : LocalData} : d.leafAt p = some ℓ ↔ p = [] ∧ ℓ = d := by
   cases d <;> simp only [IsLeaf] at hd <;> cases p <;> simp [leafAt, eq_comm]
-
-/-! ### Agreeing leaves -/
-
-/-- **Two local data agree on their leaves**, keyed by `keys`: at every path where both have a
-leaf, the leaves are equal when the two value maps agree on the keys of the path. -/
-def LocalData.LeafAgree {Q α : Type*} (d d' : LocalData) (keys : List ℕ → List Q)
-    (val val' : Q → α) : Prop :=
-  ∀ p ℓ ℓ', d.leafAt p = some ℓ → d'.leafAt p = some ℓ' → (∀ q ∈ keys p, val q = val' q) →
-    ℓ = ℓ'
-
-namespace LocalData.LeafAgree
-
-variable {Q α : Type*} {keys : List ℕ → List Q} {val val' : Q → α}
-
-/-- Shrinking leaves agree when their stage data agree on the keys of the root. -/
-theorem shrink {a b : StageData} (h : (∀ q ∈ keys [], val q = val' q) → a = b) :
-    LeafAgree (.shrink a) (.shrink b) keys val val' := by
-  rintro (_ | _) _ _ h₁ h₂ hk <;> cases h₁; cases h₂; rw [h hk]
-
-/-- Refresh leaves agree when their stage data agree on the keys of the root. -/
-theorem refresh {a b : CopyStageData} (h : (∀ q ∈ keys [], val q = val' q) → a = b) :
-    LeafAgree (.refresh a) (.refresh b) keys val val' := by
-  rintro (_ | _) _ _ h₁ h₂ hk <;> cases h₁; cases h₂; rw [h hk]
-
-/-- Identity leaves agree when their received widths agree on the keys of the root. -/
-theorem identity {fields w w' : ℕ} (h : (∀ q ∈ keys [], val q = val' q) → w = w') :
-    LeafAgree (.identity fields w) (.identity fields w') keys val val' := by
-  rintro (_ | _) _ _ h₁ h₂ hk <;> cases h₁; cases h₂; rw [h hk]
-
-/-- Rekeyed stages agree on their leaves when their inner stages do, below child `0`. -/
-theorem rekey {d d' : LocalData} {r r' : List (Option ℕ)}
-    (h : LeafAgree d d' (fun p => keys (0 :: p)) val val') :
-    LeafAgree (.rekey d r) (.rekey d' r') keys val val' := by
-  rintro (_ | ⟨_ | i, p⟩) _ _ h₁ h₂ hk
-  · cases h₁
-  · exact h p _ _ h₁ h₂ hk
-  · cases h₁
-
-/-- Appended stages agree on their leaves when their upper stages do, below child `0`, and
-their lower stages `i` do, below child `i + 1`. -/
-theorem append {u u' : LocalData} {l l' : List LocalData} {r r' : Route}
-    (hu : LeafAgree u u' (fun p => keys (0 :: p)) val val')
-    (hl : ∀ i p ℓ ℓ', LocalData.leafAtList l i p = some ℓ →
-      LocalData.leafAtList l' i p = some ℓ' → (∀ q ∈ keys ((i + 1) :: p), val q = val' q) →
-        ℓ = ℓ') :
-    LeafAgree (.append u l r) (.append u' l' r') keys val val' := by
-  rintro (_ | ⟨_ | i, p⟩) ℓ ℓ' h₁ h₂ hk
-  · cases h₁
-  · exact hu p ℓ ℓ' h₁ h₂ hk
-  · exact hl i p ℓ ℓ' h₁ h₂ hk
-
-/-- Mapping the keys is composing the value maps. -/
-theorem map_iff {Q' : Type*} (f : Q → Q') {d d' : LocalData} {val val' : Q' → α} :
-    LeafAgree d d' (fun p => (keys p).map f) val val' ↔
-      LeafAgree d d' keys (val ∘ f) (val' ∘ f) := by
-  simp [LeafAgree]
-
-/-- Leaf agreement persists when more keys are required to agree. -/
-theorem mono {d d' : LocalData} {keys' : List ℕ → List Q} (h : LeafAgree d d' keys val val')
-    (hk : ∀ p, ∀ q ∈ keys p, q ∈ keys' p) : LeafAgree d d' keys' val val' :=
-  fun p ℓ ℓ' h₁ h₂ hv => h p ℓ ℓ' h₁ h₂ fun q hq => hv q (hk p q hq)
-
-/-- Leaf agreement persists for new value maps whose agreement on each key implies that of
-the old ones. -/
-theorem congr_val {β : Type*} {d d' : LocalData} {val₂ val₂' : Q → β}
-    (h : LeafAgree d d' keys val val')
-    (hv : ∀ p, ∀ q ∈ keys p, val₂ q = val₂' q → val q = val' q) :
-    LeafAgree d d' keys val₂ val₂' :=
-  fun p ℓ ℓ' h₁ h₂ hk => h p ℓ ℓ' h₁ h₂ fun q hq => hv p q hq (hk q hq)
-
-end LocalData.LeafAgree
 
 /-! ### Matching bundles -/
 
@@ -351,22 +272,6 @@ theorem Bundle.Match.ofHEq_right {X : Bundle eval' v bank' recOf' lowerRec'}
     Bundle.Match X (Bundle.ofHEq hM he recOf₀ b₀ (bank' := bank'')) :=
   (Bundle.Match.ofHEq_left hM he recOf₀ b₀ fun bank => (h bank).symm).symm
 
-/-- A transported bundle agrees on its leaves with local data that the bundle at every scalar
-bank agrees with. -/
-theorem Bundle.leafAgree_ofHEq_left {Q α : Type*} {keys : List ℕ → List Q} {val val' : Q → α}
-    {d : LocalData} (h : ∀ bank, LocalData.LeafAgree (b₀ bank).data d keys val val') :
-    LocalData.LeafAgree (Bundle.ofHEq hM he recOf₀ b₀ (bank' := bank'')).data d keys val val' := by
-  obtain ⟨bank, hd, -, -⟩ := Bundle.ofHEq_spec hM he recOf₀ b₀ (bank'' := bank'')
-  exact hd ▸ h bank
-
-/-- Local data agreeing on its leaves with the bundle at every scalar bank agrees with the
-transported bundle. -/
-theorem Bundle.leafAgree_ofHEq_right {Q α : Type*} {keys : List ℕ → List Q} {val val' : Q → α}
-    {d : LocalData} (h : ∀ bank, LocalData.LeafAgree d (b₀ bank).data keys val val') :
-    LocalData.LeafAgree d (Bundle.ofHEq hM he recOf₀ b₀ (bank' := bank'')).data keys val val' := by
-  obtain ⟨bank, hd, -, -⟩ := Bundle.ofHEq_spec hM he recOf₀ b₀ (bank'' := bank'')
-  exact hd ▸ h bank
-
 end OfHEq
 
 end Match
@@ -397,13 +302,6 @@ variable {V E W F U H K : Type} [Finite V] [Finite W] [CommSemiring K]
   {ub : Bundle b v bank.upper recOf lowerB} {ub' : Bundle b' v bank'.upper recOf' lowerB'}
   {lb : ∀ mid, Bundle a mid.val (bank.lower mid) (lowerB mid) (lowerA mid)}
   {lb' : ∀ mid, Bundle a' mid.val (bank'.lower mid) (lowerB' mid) (lowerA' mid)}
-
-/-- The lower data of an appended bundle, element by element. -/
-private theorem Bundle.leafAtList_lowers (i : ℕ) (p : List ℕ) :
-    LocalData.leafAtList (Bundle.lowers bank ub lb) i p =
-      if h : i < ub.data.recipe.oldOut.length then
-        (lb (ub.owners.symm ⟨i, h⟩)).data.leafAt p else none :=
-  LocalData.leafAtList_ofFn _ i p
 
 /-- **Appended bundles of matching bundles match.** -/
 theorem Bundle.Match.append (hu : Bundle.Match ub ub')
@@ -439,30 +337,6 @@ theorem Bundle.Match.append (hu : Bundle.Match ub ub')
   · exact hu.order _
   · simp only [Bundle.append, Bundle.appendOwners]
     exact ForMathlib.finSigmaFinEquiv_congr hlen hcount _ _ _ _ (hu.owners _) ((hl _).owners _)
-
-/-- **Appended bundles agree on their leaves** when the upper bundles number their owners alike
-and agree on their leaves, and the lower bundles agree on theirs, keyed by the owner number. -/
-theorem Bundle.leafAgree_append {Q α : Type*} {keys : List ℕ → List Q} {val val' : Q → α}
-    (howners : ∀ u, (ub.owners u : ℕ) = ub'.owners u)
-    (hU : LocalData.LeafAgree ub.data ub'.data (fun p => keys (0 :: p)) val val')
-    (hL : ∀ mid, LocalData.LeafAgree (lb mid).data (lb' mid).data
-      (fun p => keys (((ub.owners mid : ℕ) + 1) :: p)) val val') :
-    LocalData.LeafAgree (Bundle.append bank ub lb).data (Bundle.append bank' ub' lb').data keys
-      val val' := by
-  change LocalData.LeafAgree (.append ub.data (Bundle.lowers bank ub lb)
-    (Bundle.appendRoute bank ub lb)) (.append ub'.data (Bundle.lowers bank' ub' lb')
-    (Bundle.appendRoute bank' ub' lb')) keys val val'
-  refine LocalData.LeafAgree.append hU fun i p ℓ ℓ' h₁ h₂ hk => ?_
-  rw [Bundle.leafAtList_lowers] at h₁ h₂
-  split_ifs at h₁ with hi
-  split_ifs at h₂ with hi'
-  have hmid : ub.owners.symm ⟨i, hi⟩ = ub'.owners.symm ⟨i, hi'⟩ :=
-    ub'.owners.injective (Fin.ext (by rw [← howners, Equiv.apply_symm_apply,
-      Equiv.apply_symm_apply]))
-  rw [← hmid] at h₂
-  have := hL (ub.owners.symm ⟨i, hi⟩)
-  rw [Equiv.apply_symm_apply] at this
-  exact this p ℓ ℓ' h₁ h₂ hk
 
 end Append
 
