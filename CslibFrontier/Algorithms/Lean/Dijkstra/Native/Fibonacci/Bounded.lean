@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Bounded
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Fibonacci
-public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Fibonacci.Cost
+import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Fibonacci.Cost
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Fibonacci.Memory
 import CslibFrontier.DataStructure.StateTransition.TotalCost
 import Mathlib.Tactic.Linarith

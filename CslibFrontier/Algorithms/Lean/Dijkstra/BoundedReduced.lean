@@ -45,6 +45,13 @@ structure Lists (L : List (Fin n × ℤ)) (f : Fin n → WithTop ℤ) : Prop whe
   /-- The value is listed. -/
   mem {p} {w : ℤ} : f p = w → (p, w) ∈ L
 
+/-- A listed number is the value, if no lesser one is listed. -/
+theorem Lists.eq_coe {L : List (Fin n × ℤ)} {f : Fin n → WithTop ℤ} (hL : Lists L f) {p : Fin n}
+    {w : ℤ} (hm : (p, w) ∈ L) (hle : ∀ v, (p, v) ∈ L → w ≤ v) : f p = w := by
+  cases e : f p with
+  | top => exact absurd (e ▸ hL.le hm) (by simp)
+  | coe v => exact congrArg _ (le_antisymm (by exact_mod_cast e ▸ hL.le hm) (hle v (hL.mem e)))
+
 /-- The search graph for the arcs `L q` into `q`, the potential `h`, the bounds `Δ` and the first
 distances `S`. The first edge of each vertex is a loop with its bound. The number `C` is at most
 every first distance plus potential. -/
@@ -75,8 +82,19 @@ theorem head?_reducedGraph (u : Fin (n + 1)) :
   · simp [reducedGraph_last, reducedBound]
   · simp [reducedGraph_castSucc, reducedBound]
 
+private theorem eq_zero_of_passes_last {β : Fin (n + 1) → ℕ} {d : ℕ}
+    (hd : Passes (reducedGraph L h Δ S C) β [(Fin.last n, 0)] (Fin.last n) d) : d = 0 := by
+  generalize hv : Fin.last n = v at hd
+  cases hd with
+  | seed he => simp_all
+  | @edge u _ _ c _ _ he =>
+    subst hv
+    revert he
+    refine Fin.lastCases ?_ (fun q => ?_) u <;>
+      simp [reducedGraph_last, reducedGraph_castSucc, Fin.castSucc_ne_last]
+
 /-- **The search on the reduced graph finds the distances of `boundedSearch`.** The distance of `p`
-there is the distance of `p` here plus the potential of `p`, less `C`. -/
+there, plus `C` and less the potential of `p`, is the distance of `p` here. -/
 theorem boundedSearch_eq_of_passes {arc : Fin n → Fin n → WithTop ℤ} {d₀ : Vector (WithTop ℤ) n}
     (hL : ∀ q, Lists (L q) fun p => arc p q) (hS : Lists S fun p => d₀[p])
     (hh : ∀ p q, (h q : WithTop ℤ) ≤ h p + arc p q) (hC : ∀ e ∈ S, C ≤ h e.1 + e.2)
@@ -93,15 +111,7 @@ theorem boundedSearch_eq_of_passes {arc : Fin n → Fin n → WithTop ℤ} {d₀
     omega
   have h0 : dist (Fin.last n) = some 0 := by
     obtain ⟨d, hd⟩ := hsrc
-    rw [hd]
-    generalize hv : Fin.last n = v at hd
-    cases hpass v d hd with
-    | seed he => simp_all
-    | @edge u _ _ c _ _ he =>
-      subst hv
-      revert he
-      refine Fin.lastCases ?_ (fun q => ?_) u <;>
-        simp [reducedGraph_last, reducedGraph_castSucc, Fin.castSucc_ne_last]
+    rw [hd, eq_zero_of_passes_last (hpass _ d hd)]
   have hstart {p : Fin n} {w : ℤ} (he : (p, w) ∈ S) :
       ∃ d ≤ (h p + w - C).toNat, dist p.castSucc = some d := by
     simpa using hclosed (Fin.last n) p.castSucc 0 (h p + w - C).toNat h0 (by simp [reducedBound])
@@ -142,18 +152,13 @@ theorem boundedSearch_eq_of_passes {arc : Fin n → Fin n → WithTop ℤ} {d₀
           obtain ⟨d', hd', hp⟩ := hstart hm
           refine ⟨d', by simpa using hd', hp, fun p' hp' e => ?_⟩
           obtain rfl := Fin.castSucc_injective _ hp'
-          have hd₀ : d₀[p] = w := by
-            cases e₀ : d₀[p] with
-            | top => exact absurd (e₀ ▸ hS.le hm) (by simp)
-            | coe w' =>
-              have hle : w' ≤ w := by exact_mod_cast e₀ ▸ hS.le hm
-              obtain ⟨d, hd, hp'⟩ := hstart (hS.mem e₀)
-              have := Option.some.inj (hp.symm.trans hp')
-              have := hC _ (hS.mem e₀)
-              have := hC _ hm
-              dsimp only at *
-              exact congrArg _ (by omega)
           have := hC _ hm
+          have hd₀ : d₀[p] = w := hS.eq_coe hm fun w' hm' => by
+            obtain ⟨d, hd, hp'⟩ := hstart hm'
+            have := Option.some.inj (hp.symm.trans hp')
+            have := hC _ hm'
+            dsimp only at *
+            omega
           dsimp only at this ⊢
           convert hR₀ hd₀ using 1
           omega
@@ -166,16 +171,13 @@ theorem boundedSearch_eq_of_passes {arc : Fin n → Fin n → WithTop ℤ} {d₀
           refine ⟨d', by dsimp only; omega, hp, fun p' hp' e => ?_⟩
           obtain rfl := Fin.castSucc_injective _ hp'
           have h₁ := hw hm
-          obtain ⟨ha, rfl⟩ : arc p q = w ∧ d = D := by
-            cases e₀ : arc p q with
-            | top => exact absurd (e₀ ▸ (hL q).le hm) (by simp)
-            | coe w' =>
-              have hle : w' ≤ w := by exact_mod_cast e₀ ▸ (hL q).le hm
-              obtain ⟨d'', hd'', hp'⟩ := hstep hu (hd.trans_lt hg) ((hL q).mem e₀)
-              have := Option.some.inj (hp.symm.trans hp')
-              have := hw ((hL q).mem e₀)
-              dsimp only at *
-              exact ⟨congrArg _ (by omega), by omega⟩
+          obtain rfl : d = D := by dsimp only at *; omega
+          have ha : arc p q = w := (hL q).eq_coe hm fun w' hm' => by
+            obtain ⟨d'', hd'', hp'⟩ := hstep hu hg hm'
+            have := Option.some.inj (hp.symm.trans hp')
+            have := hw hm'
+            dsimp only at *
+            omega
           convert hR ha (hRu q rfl rfl) (by omega) using 1
           dsimp only
           omega

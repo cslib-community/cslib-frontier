@@ -703,6 +703,41 @@ theorem scan_realizes : Realizes .exact
           ((M.dijkstraFramed hV hT (A := Memory.inputGraph G.n G.m) ⟨rfl⟩ G.adj).abs s)
           (loop d.2.rounds))
 
+/-- The loop of both searches. Each round extracts the nearest vertex and goes on with `rest`. -/
+private theorem rounds_realizes
+    {rest : M.Handle × (((StepData × ℕ) × ℕ) × Option (ℕ × ℕ)) → Memory.Prog ℕ}
+    {safe : ℕ → M.Handle × (((StepData × ℕ) × ℕ) × Option (ℕ × ℕ)) → Memory.State → Prop}
+    (hrest : RealizesRight M.handleWords rest
+      (appendWords (appendWords (appendWords stepDataWords wordWords) wordWords)
+        (WordEncoding.encode (α := Option (ℕ × ℕ)))) wordWords safe)
+    (step : M.Handle × StepData → Unit × ℕ → Memory.Prog ℕ)
+    (hstep : ∀ d a, ((M.extractMin d.1).bind fun o => rest (d.1, (((d.2, 0), a), o))) =
+      step d ((), a)) :
+    Realizes .exact
+      (fun d : M.Handle × StepData => (boundedWhile (fun (_ : Unit) (a : ℕ) => a ≠ 0) (step d) ()
+        d.2.rounds d.2.rounds).bind fun _ => pure ())
+      (appendWords M.handleWords stepDataWords) (WordEncoding.encode (α := Unit))
+      (fun w d s => whileSafe (fun (_ : Unit) (a : ℕ) => a ≠ 0) (step d)
+        (fun w x s => (∃ (n K : ℕ) (hV : M.Valid w n K d.1), (M.framed hV).inv s) ∧
+          safe w (d.1, (((d.2, 0), x.2), (Memory.spec 0).clientResult s (M.extractMin d.1)))
+            ((Memory.spec 0).clientState s (M.extractMin d.1)))
+        w () d.2.rounds d.2.rounds s) (fun _ _ => 0) := by
+  let enc10 := appendWords (appendWords stepDataWords wordWords) wordWords
+  have hExtract := M.realizes_extractMin.reindex
+    (fun x : M.Handle × ((StepData × ℕ) × ℕ) => x.1) (appendWords M.handleWords enc10)
+    (Fin.castAdd 10) (fun x i => (appendWords_castAdd M.handleWords enc10 x i).symm)
+  have hFull := whileInitRight M.handleWords
+    (pairZero_realizes.reindex StepData.rounds stepDataWords ![7]
+      (by intro _ i; fin_cases i; rfl))
+    8 9 (fun q : (StepData × ℕ) × ℕ => q.1.1.rounds) (bindRight M.handleWords hExtract hrest)
+    (fun x s => by rw [memoryCost_bind]; have := M.extractMin_query x.1 s; omega)
+  refine (hFull.congr fun d => ?_).consequence_valid fun w d s _ _ _ h => ⟨trivial, ?_⟩
+  · simp only [PFunctor.FreeM.bind_eq_bind, pure_bind]
+    exact congrArg (fun p => p >>= fun _ => pure ())
+      (boundedWhile_congr _ _ (fun _ => Nat.pos_iff_ne_zero) (hstep d) d.2.rounds d.2.rounds)
+  · exact whileSafe_reparam (fun (_ : Unit) (a : ℕ) => a ≠ 0)
+      (fun _ => Nat.pos_iff_ne_zero.symm) (fun a => (hstep d a).symm) h
+
 /-- Uniform native realization of `loopWord` on `Memory.inputGraph` for any `NativeMethods`. -/
 theorem loop_realizes : Realizes .exact
     (fun d : M.Handle × StepData =>
@@ -712,49 +747,25 @@ theorem loop_realizes : Realizes .exact
     M.loopSafe (fun _ _ => 0) := by
   let enc10 := appendWords (appendWords stepDataWords wordWords) wordWords
   let enc13 := appendWords enc10 (WordEncoding.encode (α := Option (ℕ × ℕ)))
-  have hExtract := M.realizes_extractMin.reindex
-    (fun x : M.Handle × ((StepData × ℕ) × ℕ) => x.1) (appendWords M.handleWords enc10)
-    (Fin.castAdd 10) (fun x i => (appendWords_castAdd M.handleWords enc10 x i).symm)
   have hScanDec := seqRight M.handleWords
     (reindexRight M.handleWords enc13 M.scan_realizes
       (fun y => ⟨y.1.1.1.table, y.1.1.1.n, y.1.1.1.offsets, y.1.1.1.edges, enc13 y 11, enc13 y 12⟩)
       ![0, 1, 2, 3, 4, 5, 6, 11, 12])
     (liftReindexRight M.handleWords enc13 subOne_realizes (fun y => y.1.2) ![9])
-  have hBodyRaw := bindRight M.handleWords hExtract
-    (branchRight M.handleWords (input := enc13) (.eq 10 8)
-      (constRight M.handleWords enc13 zero_realizes)
-      (branchRight M.handleWords (input := enc13) (.lt 11 2)
-        hScanDec (constRight M.handleWords enc13 zero_realizes)))
-  have hBodyEq (e : M.Handle) (d : StepData) (a : ℕ) :
-      ((M.extractMin e).bind fun opt =>
-        if test (.eq 10 8) (enc13 (((d, 0), a), opt)) then pure 0
-        else if test (.lt 11 2) (enc13 (((d, 0), a), opt)) then
-          (scanWord (M.insert e) (M.decreaseKey e) d.table
-            ⟨d.offsets, d.edges⟩ d.n
-            (enc13 (((d, 0), a), opt) 11) (enc13 (((d, 0), a), opt) 12)).bind fun _ => pure (a - 1)
-        else pure 0) =
-      loopStepWord (M.extractMin e) (M.insert e) (M.decreaseKey e) d.table
-        ⟨d.offsets, d.edges⟩ d.n ((), a) := by
-    unfold loopStepWord
+  have hRest := branchRight M.handleWords (input := enc13) (.eq 10 8)
+    (constRight M.handleWords enc13 zero_realizes)
+    (branchRight M.handleWords (input := enc13) (.lt 11 2)
+      hScanDec (constRight M.handleWords enc13 zero_realizes))
+  refine (M.rounds_realizes hRest (fun d => loopStepWord (M.extractMin d.1) (M.insert d.1)
+    (M.decreaseKey d.1) d.2.table ⟨d.2.offsets, d.2.edges⟩ d.2.n)
+      fun d a => ?_).consequence_valid ?_
+  · unfold loopStepWord
     simp only [PFunctor.FreeM.bind_eq_bind]
     congr 1 with (_ | ⟨u, du⟩) : 1
     · exact ite_eq_left rfl
     · exact ite_eq_right Nat.one_ne_zero
-  have hFull := whileInitRight M.handleWords
-    (pairZero_realizes.reindex StepData.rounds stepDataWords ![7]
-      (by intro _ i; fin_cases i; rfl))
-    8 9 (fun q : (StepData × ℕ) × ℕ => q.1.1.rounds) hBodyRaw
-    (fun x s => by rw [memoryCost_bind]; have := M.extractMin_query x.1 s; omega)
-  refine (hFull.congr fun d => ?_).consequence_valid ?_
-  · unfold loopWord
-    simp only [PFunctor.FreeM.bind_eq_bind, pure_bind]
-    refine congrArg (fun p => p >>= fun _ => pure ())
-      (boundedWhile_congr _ _ ?_ ?_ d.2.rounds d.2.rounds)
-    · exact fun _ => Nat.pos_iff_ne_zero
-    · exact hBodyEq d.1 d.2
   · rintro w ⟨e, ⟨T, n, off, eds, a0⟩⟩ s _ _ hvHist ⟨G, hV, hT, rfl, rfl, rfl, hf, hb, hfit, hv⟩
     dsimp only at hvHist ⊢
-    refine ⟨trivial, ?_⟩
     let D := M.dijkstraFramed hV hT (A := Memory.inputGraph G.n G.m) ⟨rfl⟩ G.adj
     have heqStep (a : ℕ) : loopStepWord (M.extractMin e) (M.insert e) (M.decreaseKey e) T
         (Memory.inputGraph G.n G.m) G.n ((), a) = link D.methods (abstractLoopStep a) :=
@@ -762,9 +773,6 @@ theorem loop_realizes : Realizes .exact
         (M.framed hV).methods (M.extractMin e) (M.insert e) (M.decreaseKey e)
         (M.insert_eq hV) (M.decreaseKey_eq hV) (M.extractMin_eq hV)
         T (Memory.inputGraph G.n G.m) ((), a)).trans (loopStep_eq_link D.methods a)
-    unfold loopWord at hvHist
-    refine whileSafe_reparam (fun (_ : Unit) (a : ℕ) => a ≠ 0)
-      (fun _ => Nat.pos_iff_ne_zero.symm) (fun a => (hBodyEq e ⟨T, G.n, _, _, a0⟩ a).symm) ?_
     refine loop_while_safe D.toRefinement () loop_eq_step (fun _ a => a ≠ 0) _ _
       (fun _ => Nat.pos_iff_ne_zero.symm) heqStep
       (fun a s => loopStepWord_result_le _ _ _ T (Memory.inputGraph G.n G.m) G.n ((), a) s)
@@ -823,9 +831,6 @@ theorem boundedLoop_realizes : Realizes .exact
   let enc10 := appendWords (appendWords stepDataWords wordWords) wordWords
   let enc13 := appendWords enc10 (WordEncoding.encode (α := Option (ℕ × ℕ)))
   let enc14 := appendWords enc13 wordWords
-  have hExtract := M.realizes_extractMin.reindex
-    (fun x : M.Handle × ((StepData × ℕ) × ℕ) => x.1) (appendWords M.handleWords enc10)
-    (Fin.castAdd 10) (fun x i => (appendWords_castAdd M.handleWords enc10 x i).symm)
   have hDec := liftReindexRight M.handleWords enc14 subOne_realizes (fun y => y.1.1.2) ![9]
   have hScanDec := seqRight M.handleWords
     (reindexRight M.handleWords enc14 M.scan_realizes
@@ -834,58 +839,29 @@ theorem boundedLoop_realizes : Realizes .exact
   have hBound := liftReindexRight M.handleWords enc13 boundWord_realizes
     (fun y => ((y.1.1.1.offsets.base, y.1.1.1.edges.base), (y.1.1.1.n, enc13 y 11)))
     ![3, 5, 2, 11]
-  have hBodyRaw := bindRight M.handleWords hExtract
-    (branchRight M.handleWords (input := enc13) (.eq 10 8)
-      (constRight M.handleWords enc13 zero_realizes)
-      (branchRight M.handleWords (input := enc13) (.lt 11 2)
-        (bindRight M.handleWords hBound
-          (branchRight M.handleWords (input := enc14) (.lt 12 13) hScanDec hDec))
-        (constRight M.handleWords enc13 zero_realizes)))
-  have hFull := whileInitRight M.handleWords
-    (pairZero_realizes.reindex StepData.rounds stepDataWords ![7]
-      (by intro _ i; fin_cases i; rfl))
-    8 9 (fun q : (StepData × ℕ) × ℕ => q.1.1.rounds) hBodyRaw
-    (fun x s => by rw [memoryCost_bind]; have := M.extractMin_query x.1 s; omega)
-  have hBodyEq (e : M.Handle) (d : StepData) (a : ℕ) :
-      ((M.extractMin e).bind fun opt =>
-        if test (.eq 10 8) (enc13 (((d, 0), a), opt)) then pure 0
-        else if test (.lt 11 2) (enc13 (((d, 0), a), opt)) then
-          (boundWord ⟨⟨d.offsets.base, 0⟩, ⟨d.edges.base, 0⟩⟩ d.n
-            (enc13 (((d, 0), a), opt) 11)).bind fun b =>
-          if test (.lt 12 13) (enc14 ((((d, 0), a), opt), b)) then
-            (scanWord (M.insert e) (M.decreaseKey e) d.table ⟨d.offsets, d.edges⟩ d.n
-              (enc14 ((((d, 0), a), opt), b) 11) (enc14 ((((d, 0), a), opt), b) 12)).bind
-                fun _ => pure (a - 1)
-          else pure (a - 1)
-        else pure 0) =
-      boundedStepWord (M.extractMin e) (M.insert e) (M.decreaseKey e) d.table
-        ⟨d.offsets, d.edges⟩ d.n ((), a) := by
-    unfold boundedStepWord
+  have hRest := branchRight M.handleWords (input := enc13) (.eq 10 8)
+    (constRight M.handleWords enc13 zero_realizes)
+    (branchRight M.handleWords (input := enc13) (.lt 11 2)
+      (bindRight M.handleWords hBound
+        (branchRight M.handleWords (input := enc14) (.lt 12 13) hScanDec hDec))
+      (constRight M.handleWords enc13 zero_realizes))
+  refine (M.rounds_realizes hRest (fun d => boundedStepWord (M.extractMin d.1) (M.insert d.1)
+    (M.decreaseKey d.1) d.2.table ⟨d.2.offsets, d.2.edges⟩ d.2.n)
+      fun d a => ?_).consequence_valid ?_
+  · unfold boundedStepWord
     simp only [PFunctor.FreeM.bind_eq_bind]
     congr 1 with (_ | ⟨u, du⟩) : 1
     · exact ite_eq_left rfl
     · exact ite_eq_right Nat.one_ne_zero
-  refine (hFull.congr fun d => ?_).consequence_valid ?_
-  · unfold boundedLoopWord
-    simp only [PFunctor.FreeM.bind_eq_bind, pure_bind]
-    refine congrArg (fun p => p >>= fun _ => pure ())
-      (boundedWhile_congr _ _ ?_ ?_ d.2.rounds d.2.rounds)
-    · exact fun _ => Nat.pos_iff_ne_zero
-    · exact hBodyEq d.1 d.2
   · rintro w ⟨e, ⟨T, n, off, eds, a0⟩⟩ s _ _ hvHist
       ⟨n', K, V, hV, hT, hA, adj, hn, hf, hb, hfit, hv⟩
     dsimp only at hn hT hA hf hb hv hvHist ⊢
     subst hn
-    refine ⟨trivial, ?_⟩
     let D := M.dijkstraFramed hV hT hA adj
     have heqStep (a : ℕ) : boundedStepWord (M.extractMin e) (M.insert e) (M.decreaseKey e) T
         ⟨off, eds⟩ n ((), a) = link D.methods (boundedRound a) :=
       boundedStepWord_eq (M.framed hV).methods (M.extractMin e) (M.insert e) (M.decreaseKey e)
         (M.insert_eq hV) (M.decreaseKey_eq hV) (M.extractMin_eq hV) T ⟨off, eds⟩ a
-    unfold boundedLoopWord at hvHist
-    refine whileSafe_reparam (fun (_ : Unit) (a : ℕ) => a ≠ 0)
-      (fun _ => Nat.pos_iff_ne_zero.symm)
-      (fun a => (hBodyEq e ⟨T, n, off, eds, a0⟩ a).symm) ?_
     refine loop_while_safe D.toRefinement () (fun _ => boundedLoop_eq_round) (fun _ a => a ≠ 0) _ _
       (fun _ => Nat.pos_iff_ne_zero.symm) heqStep
       (fun a s => boundedStepWord_result_le _ _ _ T ⟨off, eds⟩ n ((), a) s)
@@ -893,8 +869,11 @@ theorem boundedLoop_realizes : Realizes .exact
         refine ⟨⟨n, K, hV, hinv.1⟩, ?_⟩
         rcases extractMin_bind D.toRefinement (M.extractMin e) (M.extractMin_eq hV) _
           s hinv hkeys hvalid with hnone | ⟨u, du, hsome, hdu, hinv', hrest⟩
-        · dsimp only; rw [hnone]; exact ite_eq_left rfl ▸ trivial
-        · dsimp only; rw [hsome]
+        · dsimp only
+          rw [hnone]
+          exact ite_eq_left rfl ▸ trivial
+        · dsimp only
+          rw [hsome]
           change if u.val < n then _ else _
           rw [ite_eq_left u.isLt]
           generalize (Memory.spec 0).clientState s (M.extractMin e) = t at hinv' hrest ⊢
