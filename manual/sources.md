@@ -10533,7 +10533,7 @@ Each coordinate independently stays free with probability `δ` or takes either b
 For a nonconstant restricted DNF with consistent terms, the first unfalsified term has a free variable.
 [DecisionTree/Switching](../CslibFrontier/Computability/DecisionTree/Switching.lean) proves the uniqueness in (a) via `existsUnique_firstTerm_update` for any such variable, including the least one.
 Its position in the term recovers the old restriction, so each output has at most `w` preimages in (b).
-For (c), [RandomRestriction](../CslibFrontier/Foundations/Data/BitString/PartialAssignment/RandomRestriction.lean) gives the exact ratio `2δ/(1−δ)` via `rpWeight_eq_mul_update_some` for `δ < 1`.
+For (c), [RandomRestriction](../CslibFrontier/Foundations/Data/BitString/PartialAssignment/RandomRestriction.lean) proves that the old weight equals `2δ/(1−δ)` times the new weight for `δ < 1` via `rpWeight_eq_mul_update_some`.
 Summing over the fibers proves (d) for `δ ≤ 1/3`, and the unit probability bound suffices for larger `δ` and positive width.
 Width zero gives a constant directly.
 Cleaning handles repeated literals and inconsistent terms, and negation transfers the bound to CNFs.

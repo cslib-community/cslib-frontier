@@ -21,8 +21,8 @@ import Mathlib.Tactic.Linarith
 After removing inconsistent terms, a nonconstant restricted DNF has a first
 unfalsified term with a free variable.
 Fixing any such variable to satisfy its literal preserves that first term. To undo
-the change we need only specify one of its at most `w` variables. The weight ratio
-for the change is exactly `2p/(1-p)` when `p < 1`.
+the change we need only specify one of its at most `w` variables. The original
+weight equals `2p/(1-p)` times the new weight when `p < 1`.
 
 ## Main results
 
