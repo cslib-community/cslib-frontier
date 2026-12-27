@@ -203,14 +203,63 @@ private theorem sigExecCutEnv_cost :
   exact OracleComp.IsCostBounded.liftBind_iff.mpr
     ⟨by dsimp only [B0, cost]; omega, fun _ => .pure _ _⟩
 
+/-- Ideal-network companion test environment for instantiating `execCap_fsig_of_cost`: submits a
+verification request to party `1`, delivers the verification verdict on the ideal backdoor port,
+polls the verifier, and outputs whether the returned verdict is `true`. -/
+def sigExecCutIdealEnv :
+    Environment 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigBackQ)
+      (RoutedNetR SigOutput SigBackR) :=
+  fun _ _ => do
+    let _ ← ProbOracleComp.query (Sum.inl (1, SigInput.verify [] [] []))
+    let _ ← ProbOracleComp.query (Sum.inr (Sum.inr (SigBackQ.deliverVerify true)))
+    let r : Option SigOutput ← ProbOracleComp.query (Sum.inl (1, SigInput.pollVerify))
+    return decide (r = some (SigOutput.verified true))
+
+private theorem sigExecCutIdealEnv_cost :
+    ∃ B : ℕ × List Bool → ℕ, ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
+      ∀ κ z, OracleComp.IsCostBounded
+        (WordInterface.exec sigPartyPort sigIdealNetPort).requestCost
+        (sigExecCutIdealEnv κ z) (B (κ, z)) := by
+  let cost := (WordInterface.exec sigPartyPort sigIdealNetPort).requestCost
+  let B0 : ℕ :=
+    cost (.inr (.inl (1, SigInput.verify [] [] []))) +
+    cost (.inr (.inr (.inr (.deliverVerify true)))) +
+    cost (.inr (.inl (1, SigInput.pollVerify)))
+  refine ⟨fun _ => B0, .const B0, fun _ _ => ?_⟩
+  refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨by dsimp only [B0, cost]; omega, fun _ => ?_⟩
+  refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨by dsimp only [B0, cost]; omega, fun _ => ?_⟩
+  exact OracleComp.IsCostBounded.liftBind_iff.mpr
+    ⟨by dsimp only [B0, cost]; omega, fun _ => .pure _ _⟩
+
+private theorem dummyAdversary_ideal_cost :
+    AdversaryRequestCostBounded sigIdealNetPort sigIdealNetPort
+      (dummyAdversary 2 (RoutedNetQ 2 SigInput SigBackQ) (RoutedNetR SigOutput SigBackR)) := by
+  refine ⟨fun _ w => (sigIdealNetPort.query (sigIdealNetPort.queryDecoder.decode w)).length + 1,
+    ?_, fun _ w s => ?_⟩
+  · have hcomp : ComputableInPolyTime
+        (fun x : PPTParam 2 × List Bool =>
+          (sigIdealNetPort.query (sigIdealNetPort.queryDecoder.decode x.2)).length + 1)
+        (encProd (encPPTParam 2) encBits) encUnary := by
+      have _ := sigIdealNetPort.queryDecoder.computableInPolyTime.encoding_comp
+      realize_ppt
+    exact hcomp.polyBounded
+  · exact ((OracleComp.IsCostBounded.query
+      (Sum.inr (sigIdealNetPort.queryDecoder.decode w))).bind
+      fun a => OracleComp.IsCostBounded.pure (a, s) 0).mono (Nat.add_zero _).le
+
 /-- Positive non-vacuity (`#10521`): `sigExecCutSource` is inhabited for arbitrary static
 corruption sets (including honest `C = ∅` and corrupted signer `C = {0}`) by `dummyAdversary` and
-`sigExecCutEnv`, instantiating `ExecCap`, the `Profile.execCut` witnesses, and closed `IsPPT`
-output laws. -/
+`sigExecCutEnv`, instantiating every `ExecCap` theorem (`execCap_fsig_of_cost`,
+`execCap_fsig_sigSim_of_cost`, `execCap_fsig_compSim_sigSim_of_cost`,
+`execCap_sigProtocol_of_cost`), the `Profile.execCut` witnesses, and closed `IsPPT` output
+laws. -/
 theorem sigExecCut_positive_nonvacuity (S : WordSignatureScheme) (C : Finset (Fin 2)) :
     let D := dummyAdversary 2 (RoutedNetQ 2 SigInput SigNetQ) (RoutedNetR SigOutput Unit)
+    let D_ideal := dummyAdversary 2 (RoutedNetQ 2 SigInput SigBackQ) (RoutedNetR SigOutput SigBackR)
     (sigExecCutSource sigRealNetPort).Eligible sigRealNetPort D ∧
     (sigExecCutSource sigRealNetPort).Tests sigPartyPort sigRealNetPort D C sigExecCutEnv ∧
+    Computational.ExecCap sigPartyPort sigBackPort sigIdealNetPort
+      fsig.toProtocol D_ideal C sigExecCutIdealEnv ∧
     Computational.ExecCap sigPartyPort sigBackPort sigRealNetPort
       fsig.toProtocol (sigSim S) C sigExecCutEnv ∧
     Computational.ExecCap sigPartyPort sigBackPort sigRealNetPort
@@ -229,12 +278,15 @@ theorem sigExecCut_positive_nonvacuity (S : WordSignatureScheme) (C : Finset (Fi
           Computational.Close (exec (sigProtocol S) D C sigExecCutEnv)
             (exec fsig.toProtocol Sim C sigExecCutEnv) ∧
           IsPPT encBool (fun κ z => exec fsig.toProtocol Sim C sigExecCutEnv κ z)) := by
-  intro D
+  intro D D_ideal
   have hD : (sigExecCutSource sigRealNetPort).Eligible sigRealNetPort D :=
     sigExecCutSource_eligible_dummy
   have htest : (sigExecCutSource sigRealNetPort).Tests sigPartyPort sigRealNetPort D C
       sigExecCutEnv := ⟨sigExecCutEnv_isPPT, sigExecCutEnv_cost⟩
-  refine ⟨hD, htest, execCap_fsig_sigSim_of_cost S C sigExecCutEnv sigExecCutEnv_cost,
+  refine ⟨hD, htest,
+    execCap_fsig_of_cost (Adversary.isPPT_dummyAdversary 2 sigIdealNetPort)
+      dummyAdversary_ideal_cost C sigExecCutIdealEnv sigExecCutIdealEnv_cost,
+    execCap_fsig_sigSim_of_cost S C sigExecCutEnv sigExecCutEnv_cost,
     execCap_fsig_compSim_sigSim_of_cost S hD.1 hD.2 C sigExecCutEnv sigExecCutEnv_cost,
     execCap_sigProtocol_of_cost S hD.1 hD.2 C sigExecCutEnv sigExecCutEnv_cost,
     isPPT_ideal_exec_sig_execCut S sigRealNetPort hD C htest,

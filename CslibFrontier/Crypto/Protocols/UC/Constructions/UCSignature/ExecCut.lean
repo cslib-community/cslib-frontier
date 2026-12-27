@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Realize
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.StateCodec
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
@@ -185,7 +184,8 @@ private theorem fsig_preserve_onInput (req : List Bool) (s : SigState)
       (12 * ((sigPartyPort.query (sigPartyPort.queryDecoder.decode req)).length +
         (sigBackPort.query (sigBackPort.queryDecoder.decode req)).length) + 12) := by
   let q := sigPartyPort.queryDecoder.decode req
-  obtain rfl := (PMF.mem_support_pure_iff _ _).mp (ProbComp.eval_pure _ ▸ hres)
+  dsimp only [fsig, StateT.run] at hres
+  supp_cases hres
   have h1 := length_encSigState_fsigOnInput_le q.1 q.2 s
   have h2 := sigInputWordSize_le_query q.2
   have h3 := length_sigIOPort_query_le_party q
@@ -200,7 +200,8 @@ private theorem fsig_preserve_onBackdoor (req : List Bool) (s : SigState)
       (12 * ((sigPartyPort.query (sigPartyPort.queryDecoder.decode req)).length +
         (sigBackPort.query (sigBackPort.queryDecoder.decode req)).length) + 12) := by
   let b := sigBackPort.queryDecoder.decode req
-  obtain rfl := (PMF.mem_support_pure_iff _ _).mp (ProbComp.eval_pure _ ▸ hres)
+  dsimp only [fsig, StateT.run] at hres
+  supp_cases hres
   have h1 := length_encSigState_fsigOnBackdoor_le b s
   dsimp only [b] at h1 ⊢
   omega
@@ -430,43 +431,53 @@ private theorem fsig_step_pure_query {C : Finset (Fin 2)} {κ b L : ℕ} {State 
       obtain rfl := hx
       exact hnext)
 
-private theorem fsig_sigSim_tickKeyGen_fit (S : WordSignatureScheme) {C : Finset (Fin 2)}
+private theorem fsig_sigSim_deliver_fit {C : Finset (Fin 2)} {κ b L : ℕ} {State α : Type}
+    {oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool)}
+    {s : (corruptRouter C (fsig.toProtocol κ C)).State} (sO : State)
+    (qDel : SigBackQ) (hL : 4 ≤ L)
+    (hrun : ((corruptRouter C (fsig.toProtocol κ C)).handle (.inr (.inr qDel))).run s =
+      pure (.inr .ack, (fsigOnBackdoor qDel s).2))
+    {cont : RoutedNetR SigOutput SigBackR →
+      ProbOracleComp (execSpec 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigBackQ)
+        (RoutedNetR SigOutput SigBackR)) α}
+    (hnext : RepliesFitOn (corruptRouter C (fsig.toProtocol κ C)) WordInterface.empty
+      (WordInterface.exec sigPartyPort sigIdealNetPort) b L oracle
+      (cont (.inr .ack)) (fsigOnBackdoor qDel s).2 sO) :
+    RepliesFitOn (corruptRouter C (fsig.toProtocol κ C)) WordInterface.empty
+      (WordInterface.exec sigPartyPort sigIdealNetPort) b L oracle
+      (ProbOracleComp.query (.inr (.inr qDel)) >>= cont) s sO :=
+  fsig_step_pure_query (q := Sum.inr (.inr qDel)) (r := Sum.inr .ack)
+    (s' := (fsigOnBackdoor qDel s).2) hrun
+    (by simp only [WordInterface.exec, WordInterface.sum, WordInterface.net,
+      length_sigIdealNetPort_reply_inr]; exact hL)
+    hnext
+
+private theorem fsig_sigSim_poll_fit {C : Finset (Fin 2)} {κ b L : ℕ} {State α : Type}
+    {oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool)}
+    {s : (corruptRouter C (fsig.toProtocol κ C)).State} (sO : State)
+    (qPoll : SigBackQ) (rPoll : SigBackR)
+    (hrun : ((corruptRouter C (fsig.toProtocol κ C)).handle (.inr (.inr qPoll))).run s =
+      pure (.inr rPoll, s))
+    (hlen : (sigIdealNetPort.reply (.inr rPoll)).length ≤ L)
+    {after : RoutedNetR SigOutput SigBackR →
+      ProbOracleComp (execSpec 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigBackQ)
+        (RoutedNetR SigOutput SigBackR)) α}
+    (hafter : RepliesFitOn (corruptRouter C (fsig.toProtocol κ C)) WordInterface.empty
+      (WordInterface.exec sigPartyPort sigIdealNetPort) b L oracle (after (.inr rPoll)) s sO) :
+    RepliesFitOn (corruptRouter C (fsig.toProtocol κ C)) WordInterface.empty
+      (WordInterface.exec sigPartyPort sigIdealNetPort) b L oracle
+      (ProbOracleComp.query (.inr (.inr qPoll)) >>= after) s sO :=
+  fsig_step_pure_query (q := .inr (.inr qPoll)) (r := .inr rPoll) (s' := s) hrun
+    (by simpa only [WordInterface.exec, WordInterface.sum, WordInterface.net] using hlen) hafter
+
+private theorem fsig_sigSim_tick_fit (S : WordSignatureScheme) {C : Finset (Fin 2)}
     {κ b L_msg L_pk L_sig : ℕ} {State α : Type}
     {oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool)}
     {keys : List Bool × List Bool} (hpk : keys.1.length ≤ L_pk)
-    {s : (corruptRouter C (fsig.toProtocol κ C)).State} (hs : SigStateBounded L_msg L_pk L_sig s)
-    (sO : State)
-    {cont : RoutedNetR SigOutput Unit × (List Bool × List Bool) →
-      ProbOracleComp (execSpec 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigBackQ)
-        (RoutedNetR SigOutput SigBackR)) α}
-    (hcont : ∀ s' : (corruptRouter C (fsig.toProtocol κ C)).State,
-      SigStateBounded L_msg L_pk L_sig s' →
-      RepliesFitOn (corruptRouter C (fsig.toProtocol κ C)) WordInterface.empty
-        (WordInterface.exec sigPartyPort sigIdealNetPort) b (max L_pk (max L_sig L_msg) + 6)
-        oracle (cont (.inr (), keys)) s' sO) :
-    RepliesFitOn (corruptRouter C (fsig.toProtocol κ C)) WordInterface.empty
-      (WordInterface.exec sigPartyPort sigIdealNetPort) b (max L_pk (max L_sig L_msg) + 6)
-      oracle (Machine.liftRightProgram (partySpec 2 SigInput SigOutput)
-        (((sigSim S κ C).handle (.inr .tickKeyGen)).run keys) >>= cont) s sO := by
-  let L := max L_pk (max L_sig L_msg) + 6
-  simp only [sigSim, StateT.run, Machine.liftRightProgram_bind, Machine.liftRightProgram_pure,
-    Machine.liftRightProgram_query, queryNet, bind_assoc, pure_bind]
-  refine fsig_step_pure_query (q := Sum.inr (.inr (.deliverKeyGen keys.1)))
-    (r := Sum.inr .ack) (s' := (fsigOnBackdoor (.deliverKeyGen keys.1) s).2) rfl
-    (by simp only [WordInterface.exec, WordInterface.sum, WordInterface.net,
-      length_sigIdealNetPort_reply_inr]; change 3 + 1 ≤ L; omega) (hcont _ ?_)
-  rcases fsigOnBackdoor_deliverKeyGen keys.1 s with h | ⟨-, -, h⟩ <;> rw [h]
-  · exact hs
-  · exact ⟨fun pk' h' => (Option.some.inj h') ▸ hpk, hs.pendingSign, hs.sigOut, hs.pendingVerify⟩
-
-private theorem fsig_sigSim_tickSign_fit (S : WordSignatureScheme) {C : Finset (Fin 2)}
-    {κ b L_msg L_pk L_sig : ℕ} {State α : Type}
-    {oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool)}
-    {keys : List Bool × List Bool}
     (hsign : ∀ msg sig, msg.length ≤ L_msg → sig ∈ (ProbComp.eval (S.sign keys.2 msg)).support →
       sig.length ≤ L_sig)
-    {s : (corruptRouter C (fsig.toProtocol κ C)).State} (hs : SigStateBounded L_msg L_pk L_sig s)
-    (sO : State)
+    (t : SigNetQ) {s : (corruptRouter C (fsig.toProtocol κ C)).State}
+    (hs : SigStateBounded L_msg L_pk L_sig s) (sO : State)
     {cont : RoutedNetR SigOutput Unit × (List Bool × List Bool) →
       ProbOracleComp (execSpec 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigBackQ)
         (RoutedNetR SigOutput SigBackR)) α}
@@ -478,80 +489,57 @@ private theorem fsig_sigSim_tickSign_fit (S : WordSignatureScheme) {C : Finset (
     RepliesFitOn (corruptRouter C (fsig.toProtocol κ C)) WordInterface.empty
       (WordInterface.exec sigPartyPort sigIdealNetPort) b (max L_pk (max L_sig L_msg) + 6)
       oracle (Machine.liftRightProgram (partySpec 2 SigInput SigOutput)
-        (((sigSim S κ C).handle (.inr .tickSign)).run keys) >>= cont) s sO := by
+        (((sigSim S κ C).handle (.inr t)).run keys) >>= cont) s sO := by
   let L := max L_pk (max L_sig L_msg) + 6
-  simp only [sigSim, StateT.run, Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
-    queryNet, bind_assoc]
-  refine fsig_step_pure_query (q := Sum.inr (.inr .pollSign))
-    (r := Sum.inr (.signPending s.pendingSign)) (s' := s) rfl ?_ ?_
-  · simp only [WordInterface.exec, WordInterface.sum, WordInterface.net,
-      length_sigIdealNetPort_reply_inr]
+  cases t with
+  | tickKeyGen =>
+    simp only [sigSim, StateT.run, Machine.liftRightProgram_bind, Machine.liftRightProgram_pure,
+      Machine.liftRightProgram_query, queryNet, bind_assoc, pure_bind]
+    refine fsig_sigSim_deliver_fit sO (.deliverKeyGen keys.1) (by omega) rfl (hcont _ ?_)
+    rcases fsigOnBackdoor_deliverKeyGen keys.1 s with h | ⟨-, -, h⟩ <;> rw [h]
+    · exact hs
+    · exact ⟨fun pk' h' => (Option.some.inj h') ▸ hpk, hs.pendingSign, hs.sigOut, hs.pendingVerify⟩
+  | tickSign =>
+    simp only [sigSim, StateT.run, Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
+      queryNet, bind_assoc]
+    refine fsig_sigSim_poll_fit sO .pollSign (.signPending s.pendingSign) rfl (by
+      simp only [length_sigIdealNetPort_reply_inr]
+      cases hp : s.pendingSign with
+      | none => change 2 + 1 ≤ L; omega
+      | some msg => have := hs.pendingSign msg hp; change msg.length + 1 + 2 + 1 ≤ L; omega) ?_
     cases hp : s.pendingSign with
-    | none => change 2 + 1 ≤ L; omega
+    | none =>
+      simpa only [Machine.liftRightProgram_pure, pure_bind] using hcont s hs
     | some msg =>
-      have hm := hs.pendingSign msg hp
-      change msg.length + 1 + 2 + 1 ≤ L
-      omega
-  · cases hp : s.pendingSign with
-    | none => simpa only [Machine.liftRightProgram_pure, pure_bind] using hcont s hs
-    | some msg =>
-      have hm := hs.pendingSign msg hp
       simp only [Machine.liftRightProgram_bind, Machine.liftRightProgram_sample,
         Machine.liftRightProgram_query, Machine.liftRightProgram_pure, bind_assoc, pure_bind]
       refine repliesFitOn_bind_sample_of_support fun sig hsig => ?_
-      have hlen := hsign msg sig hm hsig
-      refine fsig_step_pure_query (q := Sum.inr (.inr (.deliverSign sig)))
-        (r := Sum.inr .ack) (s' := (fsigOnBackdoor (.deliverSign sig) s).2) rfl
-        (by simp only [WordInterface.exec, WordInterface.sum, WordInterface.net,
-          length_sigIdealNetPort_reply_inr]; change 3 + 1 ≤ L; omega) (hcont _ ?_)
+      have hlen := hsign msg sig (hs.pendingSign msg hp) hsig
+      refine fsig_sigSim_deliver_fit sO (.deliverSign sig) (by omega) rfl (hcont _ ?_)
       rcases fsigOnBackdoor_deliverSign sig s with h | ⟨_, -, -, h⟩ <;> rw [h]
       · exact hs
       · exact ⟨hs.vk, (fun _ h' => by cases h'),
           fun s' h' => (Option.some.inj h') ▸ hlen, hs.pendingVerify⟩
-
-private theorem fsig_sigSim_tickVerify_fit (S : WordSignatureScheme) {C : Finset (Fin 2)}
-    {κ b L_msg L_pk L_sig : ℕ} {State α : Type}
-    {oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool)}
-    {keys : List Bool × List Bool}
-    {s : (corruptRouter C (fsig.toProtocol κ C)).State} (hs : SigStateBounded L_msg L_pk L_sig s)
-    (sO : State)
-    {cont : RoutedNetR SigOutput Unit × (List Bool × List Bool) →
-      ProbOracleComp (execSpec 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigBackQ)
-        (RoutedNetR SigOutput SigBackR)) α}
-    (hcont : ∀ s' : (corruptRouter C (fsig.toProtocol κ C)).State,
-      SigStateBounded L_msg L_pk L_sig s' →
-      RepliesFitOn (corruptRouter C (fsig.toProtocol κ C)) WordInterface.empty
-        (WordInterface.exec sigPartyPort sigIdealNetPort) b (max L_pk (max L_sig L_msg) + 6)
-        oracle (cont (.inr (), keys)) s' sO) :
-    RepliesFitOn (corruptRouter C (fsig.toProtocol κ C)) WordInterface.empty
-      (WordInterface.exec sigPartyPort sigIdealNetPort) b (max L_pk (max L_sig L_msg) + 6)
-      oracle (Machine.liftRightProgram (partySpec 2 SigInput SigOutput)
-        (((sigSim S κ C).handle (.inr .tickVerify)).run keys) >>= cont) s sO := by
-  let L := max L_pk (max L_sig L_msg) + 6
-  simp only [sigSim, StateT.run, Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
-    queryNet, bind_assoc]
-  refine fsig_step_pure_query (q := Sum.inr (.inr .pollVerify))
-    (r := Sum.inr (.verifyPending s.pendingVerify)) (s' := s) rfl ?_ ?_
-  · simp only [WordInterface.exec, WordInterface.sum, WordInterface.net,
-      length_sigIdealNetPort_reply_inr]
+  | tickVerify =>
+    simp only [sigSim, StateT.run, Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
+      queryNet, bind_assoc]
+    refine fsig_sigSim_poll_fit sO .pollVerify (.verifyPending s.pendingVerify) rfl (by
+      simp only [length_sigIdealNetPort_reply_inr]
+      cases hp : s.pendingVerify with
+      | none => change 3 + 1 ≤ L; omega
+      | some tr =>
+        obtain ⟨pk', m', sg'⟩ := tr
+        have := hs.pendingVerify pk' m' sg' hp
+        change (encSigVerifyTriple (pk', m', sg')).length + 1 + 3 + 1 ≤ L; omega) ?_
     cases hp : s.pendingVerify with
-    | none => change 3 + 1 ≤ L; omega
-    | some t =>
-      obtain ⟨pk', m', sg'⟩ := t
-      have hm := hs.pendingVerify pk' m' sg' hp
-      change (encSigVerifyTriple (pk', m', sg')).length + 1 + 3 + 1 ≤ L
-      omega
-  · cases hp : s.pendingVerify with
-    | none => simpa only [Machine.liftRightProgram_pure, pure_bind] using hcont s hs
-    | some t =>
-      obtain ⟨pk', m', sg'⟩ := t
+    | none =>
+      simpa only [Machine.liftRightProgram_pure, pure_bind] using hcont s hs
+    | some tr =>
+      obtain ⟨pk', m', sg'⟩ := tr
       simp only [Machine.liftRightProgram_bind, Machine.liftRightProgram_query,
         Machine.liftRightProgram_pure, bind_assoc, pure_bind]
-      refine fsig_step_pure_query (q := Sum.inr (.inr (.deliverVerify (S.verify pk' m' sg'))))
-        (r := Sum.inr .ack)
-        (s' := (fsigOnBackdoor (.deliverVerify (S.verify pk' m' sg')) s).2) rfl
-        (by simp only [WordInterface.exec, WordInterface.sum, WordInterface.net,
-          length_sigIdealNetPort_reply_inr]; change 3 + 1 ≤ L; omega) (hcont _ ?_)
+      refine fsig_sigSim_deliver_fit sO (.deliverVerify (S.verify pk' m' sg'))
+        (by omega) rfl (hcont _ ?_)
       rcases fsigOnBackdoor_deliverVerify (S.verify pk' m' sg') s with ⟨-, h⟩ | ⟨_, _, _, -, h⟩ <;>
         rw [h]
       · exact hs
@@ -586,10 +574,6 @@ private theorem fsig_sigSim_party_fit {C : Finset (Fin 2)} {κ b L_msg L_pk L_si
         change (sigPartyPort.reply (s.toSigSlots.onInput s.vk i x).1).length ≤ _; omega)
       (hcont _ _ ⟨hs.vk, hpS, hSO, hpV⟩)
 
-private theorem stateT_map_apply {σ α β : Type} {m : Type → Type} [Monad m] [LawfulMonad m]
-    (f : α → β) (x : StateT σ m α) (s : σ) : (f <$> x) s = (fun p => (f p.1, p.2)) <$> x s :=
-  StateT.run_map f x s
-
 private theorem fsig_sigSim_corruptParty_fit {C : Finset (Fin 2)} {κ b L_msg L_pk L_sig : ℕ}
     {State α : Type}
     {oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool)}
@@ -613,7 +597,7 @@ private theorem fsig_sigSim_corruptParty_fit {C : Finset (Fin 2)} {κ b L_msg L_
     refine fsig_step_pure_query (q := Sum.inr (Sum.inl (i, x)))
       (r := Sum.inl (fsigOnInput i x s).1) (s' := (fsigOnInput i x s).2)
       (by uc_norm [corruptRouter, routeNet, hi, ↓reduceIte, IdealFunctionality.toProtocol,
-        fsig, StateT.run, stateT_map_apply])
+        fsig, StateT.run, StateT.run_map])
       (by change (sigPartyPort.reply (s.toSigSlots.onInput s.vk i x).1).length + 1 ≤ _; omega)
       (hcont _ _ ⟨hs.vk, hpS, hSO, hpV⟩)
   · refine fsig_step_pure_query (q := Sum.inr (Sum.inl (i, x))) (r := Sum.inl none) (s' := s)
@@ -683,19 +667,9 @@ private theorem fsig_sigSim_runFrom_fit (S : WordSignatureScheme) {C : Finset (F
           Machine.liftRightProgram (partySpec 2 SigInput SigOutput)
             (((sigSim S κ C).handle (.inr t)).run (keys : List Bool × List Bool)) := rfl
       rw [hsimp]
-      cases t with
-      | tickKeyGen =>
-        exact fsig_sigSim_tickKeyGen_fit S (keys := keys) hpk hs sO
-          (cont := fun p => (liftAdversary (sigSim S κ C)).runFrom (cont p.1) p.2 >>= post)
-          fun _ hs' => ih (.inr ()) hm hs'
-      | tickSign =>
-        exact fsig_sigSim_tickSign_fit S (keys := keys) hsign hs sO
-          (cont := fun p => (liftAdversary (sigSim S κ C)).runFrom (cont p.1) p.2 >>= post)
-          fun _ hs' => ih (.inr ()) hm hs'
-      | tickVerify =>
-        exact fsig_sigSim_tickVerify_fit S (keys := keys) hs sO
-          (cont := fun p => (liftAdversary (sigSim S κ C)).runFrom (cont p.1) p.2 >>= post)
-          fun _ hs' => ih (.inr ()) hm hs'
+      exact fsig_sigSim_tick_fit S hpk hsign t hs sO
+        (cont := fun p => (liftAdversary (sigSim S κ C)).runFrom (cont p.1) p.2 >>= post)
+        fun _ hs' => ih (.inr ()) hm hs'
 
 /-- `fsig.toProtocol` satisfies `Computational.ProtocolCap` against `sigSim S` whenever the
 environment has a uniform polynomial-time unary `WordInterface.requestCost` bound, for every
@@ -757,8 +731,8 @@ theorem execCap_fsig_compSim_sigSim_of_cost (S : WordSignatureScheme) {Q R : Typ
 
 /-! ### 4. Real-side `ExecCap` for `sigProtocol S` and signature-cut protocol -/
 
-/-- Private resource identical to `sigResource S κ`, with signatures truncated to `cut` bits. -/
-private def sigResourceCut (S : WordSignatureScheme) (cut κ : ℕ) :
+/-- Private resource identical to `sigResource S κ`, optionally truncating signatures to `cut`. -/
+private def sigResourceAt (S : WordSignatureScheme) (cut : Option ℕ) (κ : ℕ) :
     Machine OracleSpec.empty sigResSpec where
   State := (List Bool × List Bool) × Bool
   init := do
@@ -769,15 +743,170 @@ private def sigResourceCut (S : WordSignatureScheme) (cut κ : ℕ) :
     | .register => fun (keys, reg) => pure (!reg, (keys, true))
     | .sign msg => fun ((pk, sk), reg) =>
       if reg then do
-        let sig ← ProbOracleComp.sample (List.take cut <$> S.sign sk msg)
+        let sig ← ProbOracleComp.sample
+          (match cut with | none => S.sign sk msg | some c => List.take c <$> S.sign sk msg)
         return (some sig, ((pk, sk), reg))
       else pure (none, ((pk, sk), reg))
     | .verify pk msg sig => fun st => pure (S.verify pk msg sig, st)
 
-/-- Signature protocol whose internal signing resource truncates signatures to `cut` bits. -/
-private def sigProtocolCut (S : WordSignatureScheme) (cut : ℕ) :
+/-- Parameterized signature protocol: `none` agrees with `sigProtocol S`, `some c` cuts to `c`. -/
+private def sigProtocolAt (S : WordSignatureScheme) (cut : Option ℕ) :
     Protocol 2 SigInput SigOutput SigNetQ Unit :=
-  sigHybrid.close fun κ _ => sigResourceCut S cut κ
+  sigHybrid.close fun κ _ => sigResourceAt S cut κ
+
+/-- Signature protocol whose internal signing resource truncates signatures to `cut` bits. -/
+private abbrev sigProtocolCut (S : WordSignatureScheme) (cut : ℕ) :
+    Protocol 2 SigInput SigOutput SigNetQ Unit :=
+  sigProtocolAt S (some cut)
+
+/-- Structured view of `(sigProtocol S κ C).State` for binary state encoding. -/
+private structure SigProtFull where
+  slots : SigSlots
+  pk : List Bool
+  sk : List Bool
+  reg : Bool
+
+private dec_structure encSigProtFull decSigProtFull : SigProtFull where
+  slots : sigSlotsDecoder,
+  pk : Decoder.bits,
+  sk : Decoder.bits,
+  reg : Decoder.bool
+
+private def sigProtEquiv : SigSlots × (List Bool × List Bool) × Bool ≃ SigProtFull where
+  toFun st := ⟨st.1, st.2.1.1, st.2.1.2, st.2.2⟩
+  invFun s := (s.slots, (s.pk, s.sk), s.reg)
+  left_inv _ := rfl
+  right_inv _ := rfl
+
+private def sigProtCodec : WordCodec (SigSlots × (List Bool × List Bool) × Bool) :=
+  .ofDecoder (decSigProtFull.mapEquiv sigProtEquiv)
+
+private theorem length_sigProtCodec (st : SigSlots × (List Bool × List Bool) × Bool) :
+    (sigProtCodec.enc st).length =
+      4 * (encSilentOption encBits st.1.pendingSign).length +
+      4 * (encSilentOption encBits st.1.sigOut).length +
+      4 * (encSilentOption encSigVerifyTriple st.1.pendingVerify).length +
+      2 * (encSilentOption encBool st.1.verifyOut).length +
+      2 * st.2.1.1.length + 2 * st.2.1.2.length + 16 := by
+  obtain ⟨⟨kp, ps, so, pv, vo⟩, ⟨pk, sk⟩, reg⟩ := st
+  have hreg : (encBool reg).length = 1 := by cases reg <;> rfl
+  change (encSigProtFull ⟨⟨kp, ps, so, pv, vo⟩, pk, sk, reg⟩).length = _
+  enc_len [encSigProtFull_apply, encSigProtFullFields, encSigSlots_apply, encSigSlotsFields,
+    encSigVerifyTriple, hreg]
+
+private theorem length_encSigProtFull (st : SigProtFull) :
+    (encSigProtFull st).length =
+      4 * (encSilentOption encBits st.slots.pendingSign).length +
+      4 * (encSilentOption encBits st.slots.sigOut).length +
+      4 * (encSilentOption encSigVerifyTriple st.slots.pendingVerify).length +
+      2 * (encSilentOption encBool st.slots.verifyOut).length +
+      2 * st.pk.length + 2 * st.sk.length + 16 :=
+  length_sigProtCodec (sigProtEquiv.symm st)
+
+private def sigProtOnParty (C : Finset (Fin 2)) (forCorrupt : Bool) (q : Fin 2 × SigInput)
+    (st : SigProtFull) : Option SigOutput × SigProtFull :=
+  if decide (q.1 ∈ C) == forCorrupt then
+    let r := st.slots.onInput (if st.reg then some st.pk else none) q.1 q.2
+    (r.1, { st with slots := r.2 })
+  else (none, st)
+
+private def sigProtTick (S : WordSignatureScheme) (cut : Option ℕ) (t : SigNetQ)
+    (st : SigProtFull) : ProbComp SigProtFull :=
+  match t with
+  | .tickKeyGen =>
+    if st.slots.keyGenPending then
+      pure { st with
+        slots := if !st.reg then { st.slots with keyGenPending := false } else st.slots
+        reg := true }
+    else pure st
+  | .tickSign =>
+    match st.slots.pendingSign with
+    | some msg =>
+      if st.reg then
+        (fun sig => { st with
+          slots := { st.slots with
+            pendingSign := none
+            sigOut := some (cut.elim sig (fun c => List.take c sig)) } }) <$> S.sign st.sk msg
+      else pure st
+    | none => pure st
+  | .tickVerify =>
+    match st.slots.pendingVerify with
+    | some (pk', msg, sig) =>
+      pure { st with
+        slots := { st.slots with
+          pendingVerify := none
+          verifyOut := some (S.verify pk' msg sig) } }
+    | none => pure st
+
+private theorem sigProtEquiv_apply (st : SigSlots × (List Bool × List Bool) × Bool) :
+    sigProtEquiv st = { slots := st.1, pk := st.2.1.1, sk := st.2.1.2, reg := st.2.2 } := rfl
+
+private theorem sigProtEquiv_symm_apply (s : SigProtFull) :
+    sigProtEquiv.symm s = (s.slots, (s.pk, s.sk), s.reg) := rfl
+
+/-- Shared step characterization for `corruptRouter C (sigProtocolAt S cut κ C)`, covering both
+the untruncated protocol (`cut = none`) and the signature-cut protocol (`cut = some c`). -/
+private theorem sigProtocolAt_handle_eq (S : WordSignatureScheme) (cut : Option ℕ)
+    (C : Finset (Fin 2)) (κ : ℕ)
+    (q : (Fin 2 × SigInput) ⊕ RoutedNetQ 2 SigInput SigNetQ)
+    (st : SigSlots × (List Bool × List Bool) × Bool) :
+    ((corruptRouter C (sigProtocolAt S cut κ C)).handle q).run st =
+      match q with
+      | .inl pq =>
+        let r := sigProtOnParty C false pq (sigProtEquiv st)
+        pure (r.1, sigProtEquiv.symm r.2)
+      | .inr (.inl pq) =>
+        let r := sigProtOnParty C true pq (sigProtEquiv st)
+        pure (.inl r.1, sigProtEquiv.symm r.2)
+      | .inr (.inr t) =>
+        ProbOracleComp.sample ((fun st' => (.inr (), sigProtEquiv.symm st')) <$>
+          sigProtTick S cut t (sigProtEquiv st)) := by
+  have stateT_map : ∀ {σ α β : Type} {m : Type → Type} [Monad m] [LawfulMonad m]
+      (f : α → β) (x : StateT σ m α) (s : σ),
+      (f <$> x) s = (fun p => (f p.1, p.2)) <$> x s := StateT.run_map
+  obtain ⟨slots, ⟨pk, sk⟩, reg⟩ := st
+  rcases q with ⟨i, x⟩ | (⟨i, x⟩ | (_ | _ | _))
+  · by_cases hi : i ∈ C <;>
+      uc_norm [sigProtocolAt, corruptRouter, hi, ↓reduceIte,
+        HybridFunctionality.close, HybridFunctionality.toMachine, Machine.comp, sigHybrid,
+        sigResourceAt, StateT.run, sigProtOnParty, sigProtEquiv]
+  · by_cases hi : i ∈ C <;>
+      uc_norm [sigProtocolAt, corruptRouter, routeNet, hi, ↓reduceIte,
+        HybridFunctionality.close, HybridFunctionality.toMachine, Machine.comp, sigHybrid,
+        sigResourceAt, StateT.run, stateT_map, sigProtOnParty, sigProtEquiv]
+  · cases hkg : slots.keyGenPending <;> cases reg <;>
+      (uc_norm [sigProtocolAt, corruptRouter, routeNet, HybridFunctionality.close,
+          HybridFunctionality.toMachine, Machine.comp, sigHybrid, sigResourceAt]
+       uc_norm [StateT.run, stateT_map, sigProtTick, sigProtEquiv_apply, sigProtEquiv_symm_apply,
+          hkg, ↓reduceIte, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_true,
+          Bool.and_false, Bool.true_and, Bool.false_and, ProbOracleComp.sample_pure, map_pure])
+  · cases hp : slots.pendingSign <;> cases reg <;> cases cut <;>
+      (uc_norm [sigProtocolAt, corruptRouter, routeNet, HybridFunctionality.close,
+          HybridFunctionality.toMachine, Machine.comp, sigHybrid, sigResourceAt]
+       uc_norm [StateT.run, stateT_map, sigProtTick, sigProtEquiv_apply, sigProtEquiv_symm_apply,
+          hp, Option.elim, Bool.false_eq_true, ↓reduceIte, map_eq_bind_pure_comp,
+          Function.comp_def, ProbOracleComp.sample_pure, map_pure])
+  · cases hp : slots.pendingVerify <;>
+      (uc_norm [sigProtocolAt, corruptRouter, routeNet, HybridFunctionality.close,
+          HybridFunctionality.toMachine, Machine.comp, sigHybrid, sigResourceAt]
+       uc_norm [StateT.run, stateT_map, sigProtTick, sigProtEquiv_apply, sigProtEquiv_symm_apply,
+          hp, ↓reduceIte, ProbOracleComp.sample_pure, map_pure])
+
+private theorem sigProtocol_handle_eq (S : WordSignatureScheme) (C : Finset (Fin 2)) (κ : ℕ)
+    (q : (Fin 2 × SigInput) ⊕ RoutedNetQ 2 SigInput SigNetQ)
+    (st : SigSlots × (List Bool × List Bool) × Bool) :
+    ((corruptRouter C (sigProtocol S κ C)).handle q).run st =
+      match q with
+      | .inl pq =>
+        let r := sigProtOnParty C false pq (sigProtEquiv st)
+        pure (r.1, sigProtEquiv.symm r.2)
+      | .inr (.inl pq) =>
+        let r := sigProtOnParty C true pq (sigProtEquiv st)
+        pure (.inl r.1, sigProtEquiv.symm r.2)
+      | .inr (.inr t) =>
+        ProbOracleComp.sample ((fun st' => (.inr (), sigProtEquiv.symm st')) <$>
+          sigProtTick S none t (sigProtEquiv st)) :=
+  sigProtocolAt_handle_eq S none C κ q st
 
 /-- Reachable field-length invariant on `(sigProtocol S κ C).State` (and `sigProtocolCut`). -/
 private structure SigProtStateBounded (S : WordSignatureScheme) (L_msg L_pk L_sig : ℕ)
@@ -793,173 +922,30 @@ private theorem sigProtocol_init_mem (S : WordSignatureScheme) (κ : ℕ) (C : F
     (hs0 : s0 ∈ (corruptRouter C (sigProtocol S κ C)).init.eval.support) :
     s0.1 = {} ∧ s0.2.1 ∈ (ProbComp.eval (S.keyGen κ)).support := by
   simp only [corruptRouter, sigProtocol, HybridFunctionality.close, HybridFunctionality.toMachine,
-    Machine.comp, sigHybrid, sigResource, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.bind_bind, PMF.pure_bind] at hs0
-  obtain ⟨keys, hkeys, h⟩ := (PMF.mem_support_bind_iff _ _ _).mp hs0
-  obtain rfl := (PMF.mem_support_pure_iff _ _).mp h
+    Machine.comp, sigHybrid, sigResource] at hs0
+  supp_cases hs0 with ⟨_, ⟨keys, hkeys, rfl⟩, rfl⟩
   exact ⟨rfl, hkeys⟩
 
-private theorem sigProtocol_handle_party_bounded (S : WordSignatureScheme) {C : Finset (Fin 2)}
-    {κ b L_msg L_pk L_sig : ℕ} (i : Fin 2) (x : SigInput)
-    {st : (corruptRouter C (sigProtocol S κ C)).State}
-    (hq : (sigPartyPort.query (i, x)).length ≤ L_msg)
-    (hst : SigProtStateBounded S L_msg L_pk L_sig st)
-    {y : protocolSpec 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigNetQ)
-      (RoutedNetR SigOutput Unit) (.inl (i, x)) ×
-      (corruptRouter C (sigProtocol S κ C)).State}
-    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty b
-      (((corruptRouter C (sigProtocol S κ C)).handle (.inl (i, x))).run st))) :
-    (sigPartyPort.reply y.1).length ≤ max L_pk (max L_sig L_msg) + 6 ∧
-      SigProtStateBounded S L_msg L_pk L_sig y.2 := by
+private theorem sigProtOnParty_bounded (S : WordSignatureScheme) {C : Finset (Fin 2)}
+    {L_msg L_pk L_sig : ℕ} (fc : Bool) {pq : Fin 2 × SigInput}
+    (hq : (sigPartyPort.query pq).length ≤ L_msg)
+    {st : SigSlots × (List Bool × List Bool) × Bool}
+    (hst : SigProtStateBounded S L_msg L_pk L_sig st) :
+    (sigPartyPort.reply (sigProtOnParty C fc pq (sigProtEquiv st)).1).length ≤
+        max L_pk (max L_sig L_msg) + 5 ∧
+      SigProtStateBounded S L_msg L_pk L_sig
+        (sigProtEquiv.symm (sigProtOnParty C fc pq (sigProtEquiv st)).2) := by
   obtain ⟨slots, ⟨pk, sk⟩, reg⟩ := st
-  have hvk : ∀ p, (if reg then some pk else none) = some p → p.length ≤ L_pk := by
-    intro p hp; cases reg <;> simp only [Bool.false_eq_true, ↓reduceIte, reduceCtorEq,
-      Option.some.injEq] at hp; exact hp ▸ hst.pk
-  by_cases hi : i ∈ C
-  · rw [corruptRouter_handle_inl_of_mem C _ hi] at hy
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
-    exact ⟨by simp [uc_sig_simps], hst⟩
-  · have hrun : ((corruptRouter C (sigProtocol S κ C)).handle (.inl (i, x))).run
-        (slots, (pk, sk), reg) =
-        pure ((slots.onInput (if reg then some pk else none) i x).1,
-          ((slots.onInput (if reg then some pk else none) i x).2, (pk, sk), reg)) := by
-      uc_norm [corruptRouter, hi, ↓reduceIte, sigProtocol, HybridFunctionality.close,
-        HybridFunctionality.toMachine, Machine.comp, sigHybrid, sigResource, StateT.run]
-    rw [hrun] at hy
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
+  dsimp only [sigProtOnParty, sigProtEquiv, Equiv.coe_fn_mk, Equiv.coe_fn_symm_mk]
+  by_cases hfc : (decide (pq.1 ∈ C) == fc) = true <;>
+    simp only [hfc, ↓reduceIte, Bool.false_eq_true]
+  · have hvk : ∀ p, (if reg then some pk else none) = some p → p.length ≤ L_pk := by
+      intro p hp; cases reg <;> simp only [Bool.false_eq_true, ↓reduceIte, reduceCtorEq,
+        Option.some.injEq] at hp; exact hp ▸ hst.pk
     obtain ⟨hlen, hpS, hSO⟩ := sigSlots_onInput_bounded (L_msg := L_msg) hq hvk
       hst.pendingSign hst.sigOut
-    exact ⟨by dsimp only at hlen ⊢; omega, ⟨hst.pk, hst.sign, hpS, hSO⟩⟩
-
-private theorem sigProtocol_handle_corruptParty_bounded (S : WordSignatureScheme)
-    {C : Finset (Fin 2)} {κ b L_msg L_pk L_sig : ℕ} (i : Fin 2) (x : SigInput)
-    {st : (corruptRouter C (sigProtocol S κ C)).State}
-    (hq : (sigPartyPort.query (i, x)).length ≤ L_msg)
-    (hst : SigProtStateBounded S L_msg L_pk L_sig st)
-    {y : protocolSpec 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigNetQ)
-      (RoutedNetR SigOutput Unit) (.inr (.inl (i, x))) ×
-      (corruptRouter C (sigProtocol S κ C)).State}
-    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty b
-      (((corruptRouter C (sigProtocol S κ C)).handle (.inr (.inl (i, x)))).run st))) :
-    (sigRealNetPort.reply y.1).length ≤ max L_pk (max L_sig L_msg) + 6 ∧
-      SigProtStateBounded S L_msg L_pk L_sig y.2 := by
-  obtain ⟨slots, ⟨pk, sk⟩, reg⟩ := st
-  have hvk : ∀ p, (if reg then some pk else none) = some p → p.length ≤ L_pk := by
-    intro p hp; cases reg <;> simp only [Bool.false_eq_true, ↓reduceIte, reduceCtorEq,
-      Option.some.injEq] at hp; exact hp ▸ hst.pk
-  by_cases hi : i ∈ C
-  · have hrun : ((corruptRouter C (sigProtocol S κ C)).handle (.inr (.inl (i, x)))).run
-        (slots, (pk, sk), reg) =
-        pure (.inl (slots.onInput (if reg then some pk else none) i x).1,
-          ((slots.onInput (if reg then some pk else none) i x).2, (pk, sk), reg)) := by
-      uc_norm [corruptRouter, routeNet, hi, ↓reduceIte, sigProtocol, HybridFunctionality.close,
-        HybridFunctionality.toMachine, Machine.comp, sigHybrid, sigResource, StateT.run,
-        stateT_map_apply]
-    rw [hrun] at hy
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
-    obtain ⟨hlen, hpS, hSO⟩ := sigSlots_onInput_bounded (L_msg := L_msg) hq hvk
-      hst.pendingSign hst.sigOut
-    exact ⟨by simp only [uc_sig_simps] at hlen ⊢; omega, ⟨hst.pk, hst.sign, hpS, hSO⟩⟩
-  · have hrun : ((corruptRouter C (sigProtocol S κ C)).handle (.inr (.inl (i, x)))).run
-        (slots, (pk, sk), reg) = pure (.inl none, (slots, (pk, sk), reg)) := by
-      uc_norm [corruptRouter, routeNet, hi, ↓reduceIte, StateT.run]
-    rw [hrun] at hy
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
-    exact ⟨by simp only [uc_sig_simps]; omega, hst⟩
-
-private theorem mem_support_lowerWith_pure_eq {α : Type} {b : ℕ}
-    {p : ProbOracleComp OracleSpec.empty α} {x y : α} (hrun : p = pure x)
-    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty b p)) : y = x :=
-  OracleComp.eq_of_mem_supportWith_pure
-    ((congrArg (fun m => y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty b m))
-      hrun).mp hy)
-
-private theorem sigProtocol_tickKeyGen_bounded (S : WordSignatureScheme) {C : Finset (Fin 2)}
-    {κ b L_msg L_pk L_sig : ℕ} {slots : SigSlots} {pk sk : List Bool} {reg : Bool}
-    (hst : SigProtStateBounded S L_msg L_pk L_sig (slots, (pk, sk), reg))
-    {y : protocolSpec 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigNetQ)
-      (RoutedNetR SigOutput Unit) (.inr (.inr .tickKeyGen)) ×
-      (corruptRouter C (sigProtocol S κ C)).State}
-    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty b
-      (((corruptRouter C (sigProtocol S κ C)).handle (.inr (.inr .tickKeyGen))).run
-        (slots, (pk, sk), reg)))) :
-    (sigRealNetPort.reply y.1).length ≤ max L_pk (max L_sig L_msg) + 6 ∧
-      SigProtStateBounded S L_msg L_pk L_sig y.2 := by
-  cases hkg : slots.keyGenPending <;> cases hreg : reg <;> (
-    obtain rfl := mem_support_lowerWith_pure_eq (by uc_norm [corruptRouter, routeNet,
-      sigProtocol, HybridFunctionality.close, HybridFunctionality.toMachine, Machine.comp,
-      sigHybrid, sigResource, StateT.run, stateT_map_apply, hkg, hreg, ↓reduceIte,
-      Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.and_true, Bool.and_false,
-      Bool.true_and, Bool.false_and] : _ = pure (.inr (), (if slots.keyGenPending && !reg then
-        { slots with keyGenPending := false } else slots, (pk, sk),
-        if slots.keyGenPending then true else reg))) hy
-    exact ⟨by simp only [uc_sig_simps]; omega, ⟨hst.pk, hst.sign,
-      by dsimp only; split_ifs <;> exact hst.pendingSign,
-      by dsimp only; split_ifs <;> exact hst.sigOut⟩⟩)
-
-private theorem sigProtocol_handle_tick_bounded (S : WordSignatureScheme) {C : Finset (Fin 2)}
-    {κ b L_msg L_pk L_sig : ℕ} (t : SigNetQ)
-    {st : (corruptRouter C (sigProtocol S κ C)).State}
-    (hst : SigProtStateBounded S L_msg L_pk L_sig st)
-    {y : protocolSpec 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigNetQ)
-      (RoutedNetR SigOutput Unit) (.inr (.inr t)) ×
-      (corruptRouter C (sigProtocol S κ C)).State}
-    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty b
-      (((corruptRouter C (sigProtocol S κ C)).handle (.inr (.inr t))).run st))) :
-    (sigRealNetPort.reply y.1).length ≤ max L_pk (max L_sig L_msg) + 6 ∧
-      SigProtStateBounded S L_msg L_pk L_sig y.2 := by
-  obtain ⟨slots, ⟨pk, sk⟩, reg⟩ := st
-  have hreply : (sigRealNetPort.reply (Sum.inr () : RoutedNetR SigOutput Unit)).length ≤
-      max L_pk (max L_sig L_msg) + 6 := by simp only [uc_sig_simps]; omega
-  cases t with
-  | tickKeyGen => exact sigProtocol_tickKeyGen_bounded S hst hy
-  | tickSign =>
-    cases hp : slots.pendingSign with
-    | none =>
-      obtain rfl := mem_support_lowerWith_pure_eq (by uc_norm [corruptRouter, routeNet,
-        sigProtocol, HybridFunctionality.close, HybridFunctionality.toMachine, Machine.comp,
-        sigHybrid, sigResource, StateT.run, stateT_map_apply, hp] :
-        _ = pure (.inr (), (slots, (pk, sk), reg))) hy
-      exact ⟨hreply, hst⟩
-    | some msg =>
-      cases reg with
-      | false =>
-        obtain rfl := mem_support_lowerWith_pure_eq (by uc_norm [corruptRouter, routeNet,
-          sigProtocol, HybridFunctionality.close, HybridFunctionality.toMachine, Machine.comp,
-          sigHybrid, sigResource, StateT.run, stateT_map_apply, hp] :
-          _ = pure (.inr (), (slots, (pk, sk), false))) hy
-        exact ⟨hreply, hst⟩
-      | true =>
-        let slotsS : SigSlots := slots
-        have hy' : y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty b
-            ((fun sig => (.inr (), ({ slotsS with pendingSign := none, sigOut := some sig },
-              (pk, sk), true))) <$> ProbOracleComp.sample (S.sign sk msg))) :=
-          (congrArg (fun m => y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty
-            b m)) (by rw [map_eq_bind_pure_comp]; uc_norm [corruptRouter, routeNet, sigProtocol,
-              HybridFunctionality.close, HybridFunctionality.toMachine, Machine.comp, sigHybrid,
-              sigResource, StateT.run, stateT_map_apply, hp, ↓reduceIte, Function.comp_def,
-              slotsS])).mp hy
-        rw [ProbOracleComp.lowerWith_map, ProbOracleComp.lowerWith_sample] at hy'
-        supp_cases hy' with ⟨sig, hsig, rfl⟩
-        rw [show OracleComp.supportWith (fun _ => Set.univ) (ProbOracleComp.sample (S.sign sk msg))
-          = (S.sign sk msg).eval.support from ProbOracleComp.support_sample _] at hsig
-        exact ⟨hreply, ⟨hst.pk, hst.sign, (fun _ h => by cases h),
-          fun _ h => (Option.some.inj h) ▸ hst.sign msg sig (hst.pendingSign msg hp) hsig⟩⟩
-  | tickVerify =>
-    cases hp : slots.pendingVerify with
-    | none =>
-      obtain rfl := mem_support_lowerWith_pure_eq (by uc_norm [corruptRouter, routeNet,
-        sigProtocol, HybridFunctionality.close, HybridFunctionality.toMachine, Machine.comp,
-        sigHybrid, sigResource, StateT.run, stateT_map_apply, hp] :
-        _ = pure (.inr (), (slots, (pk, sk), reg))) hy
-      exact ⟨hreply, hst⟩
-    | some tr =>
-      obtain rfl := mem_support_lowerWith_pure_eq (by uc_norm [corruptRouter, routeNet,
-        sigProtocol, HybridFunctionality.close, HybridFunctionality.toMachine, Machine.comp,
-        sigHybrid, sigResource, StateT.run, stateT_map_apply, hp] : _ = pure (Sum.inr (),
-          ({ slots with pendingVerify := none, verifyOut := some (S.verify tr.1 tr.2.1 tr.2.2) },
-            (pk, sk), reg))) hy
-      exact ⟨hreply, ⟨hst.pk, hst.sign, hst.pendingSign, hst.sigOut⟩⟩
+    exact ⟨hlen, ⟨hst.pk, hst.sign, hpS, hSO⟩⟩
+  · exact ⟨by simp [uc_sig_simps], hst⟩
 
 private theorem sigProtocol_handle_bounded (S : WordSignatureScheme) {C : Finset (Fin 2)}
     {κ b L_msg L_pk L_sig : ℕ}
@@ -974,12 +960,42 @@ private theorem sigProtocol_handle_bounded (S : WordSignatureScheme) {C : Finset
     ((WordInterface.exec sigPartyPort sigRealNetPort).reply q y.1).length ≤
         max L_pk (max L_sig L_msg) + 6 ∧
       SigProtStateBounded S L_msg L_pk L_sig y.2 := by
+  rw [show ((corruptRouter C (sigProtocol S κ C)).handle q).run st = _ from
+    sigProtocol_handle_eq S C κ q st] at hy
   rcases q with ⟨i, x⟩ | (⟨i, x⟩ | t)
-  · exact sigProtocol_handle_party_bounded S i x hq hst hy
+  · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
+    have hb := sigProtOnParty_bounded S (C := C) false hq hst
+    exact ⟨hb.1.trans (Nat.le_succ _), hb.2⟩
   · have hq' : (sigPartyPort.query (i, x)).length ≤ L_msg := by
       change (sigPartyPort.query (i, x)).length + 1 ≤ L_msg at hq; omega
-    exact sigProtocol_handle_corruptParty_bounded S i x hq' hst hy
-  · exact sigProtocol_handle_tick_bounded S t hst hy
+    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
+    have hb := sigProtOnParty_bounded S (C := C) true hq' hst
+    exact ⟨by simp only [WordInterface.exec, WordInterface.sum, WordInterface.net,
+      length_sigRealNetPort_reply_inl]; omega, hb.2⟩
+  · rw [ProbOracleComp.lowerWith_sample, ProbOracleComp.support_sample] at hy
+    supp_cases hy with ⟨st', hst', rfl⟩
+    have hreply : (sigRealNetPort.reply (.inr () : RoutedNetR SigOutput Unit)).length ≤
+        max L_pk (max L_sig L_msg) + 6 := by simp only [uc_sig_simps]; omega
+    refine ⟨hreply, ?_⟩
+    cases t <;> dsimp only [sigProtTick] at hst'
+    · split_ifs at hst' <;> supp_cases hst'
+      · exact ⟨hst.pk, hst.sign, hst.pendingSign, hst.sigOut⟩
+      · exact ⟨hst.pk, hst.sign, hst.pendingSign, hst.sigOut⟩
+      · exact hst
+    · cases hp : (sigProtEquiv st).slots.pendingSign with
+      | none => simp only [hp] at hst'; supp_cases hst'; exact hst
+      | some msg =>
+        simp only [hp] at hst'
+        split_ifs at hst'
+        · supp_cases hst' with ⟨sig, hsig, rfl⟩
+          exact ⟨hst.pk, hst.sign, (fun _ h => by cases h),
+            fun _ h => (Option.some.inj h) ▸ hst.sign _ sig (hst.pendingSign _ hp) hsig⟩
+        · supp_cases hst'; exact hst
+    · cases hp : (sigProtEquiv st).slots.pendingVerify with
+      | none => simp only [hp] at hst'; supp_cases hst'; exact hst
+      | some _ =>
+        simp only [hp] at hst'; supp_cases hst'
+        exact ⟨hst.pk, hst.sign, hst.pendingSign, hst.sigOut⟩
 
 private theorem sigProtocol_repliesFitOn_of_cost (S : WordSignatureScheme) {C : Finset (Fin 2)}
     {κ b L_msg L_pk L_sig : ℕ} {State α : Type}
@@ -1109,76 +1125,6 @@ theorem isPPT_ideal_exec_sig_execCut (S : WordSignatureScheme) {Q R : Type}
   isPPT_exec_of_reachable (WordPort.computable_partyIndex sigIOPort) fsig_isPPT.toProtocol
     (compSim_sigSim_isPPT S hA.1) hZ.1 C hcaps.1 hcaps.2
 
-/-- Structured view of `(sigProtocol S κ C).State` for binary state encoding. -/
-private structure SigProtFull where
-  slots : SigSlots
-  pk : List Bool
-  sk : List Bool
-  reg : Bool
-
-private dec_structure encSigProtFull decSigProtFull : SigProtFull where
-  slots : sigSlotsDecoder,
-  pk : Decoder.bits,
-  sk : Decoder.bits,
-  reg : Decoder.bool
-
-private def sigProtEquiv : SigSlots × (List Bool × List Bool) × Bool ≃ SigProtFull where
-  toFun st := ⟨st.1, st.2.1.1, st.2.1.2, st.2.2⟩
-  invFun s := (s.slots, (s.pk, s.sk), s.reg)
-  left_inv _ := rfl
-  right_inv _ := rfl
-
-private def sigProtCodec : WordCodec (SigSlots × (List Bool × List Bool) × Bool) :=
-  .ofDecoder (decSigProtFull.mapEquiv sigProtEquiv)
-
-private theorem length_sigProtCodec (st : SigSlots × (List Bool × List Bool) × Bool) :
-    (sigProtCodec.enc st).length =
-      4 * (encSilentOption encBits st.1.pendingSign).length +
-      4 * (encSilentOption encBits st.1.sigOut).length +
-      4 * (encSilentOption encSigVerifyTriple st.1.pendingVerify).length +
-      2 * (encSilentOption encBool st.1.verifyOut).length +
-      2 * st.2.1.1.length + 2 * st.2.1.2.length + 16 := by
-  obtain ⟨⟨kp, ps, so, pv, vo⟩, ⟨pk, sk⟩, reg⟩ := st
-  have hreg : (encBool reg).length = 1 := by cases reg <;> rfl
-  change (encSigProtFull ⟨⟨kp, ps, so, pv, vo⟩, pk, sk, reg⟩).length = _
-  enc_len [encSigProtFull_apply, encSigProtFullFields, encSigSlots_apply, encSigSlotsFields,
-    encSigVerifyTriple, hreg]
-
-private def sigProtOnParty (C : Finset (Fin 2)) (forCorrupt : Bool) (q : Fin 2 × SigInput)
-    (st : SigProtFull) : Option SigOutput × SigProtFull :=
-  if decide (q.1 ∈ C) == forCorrupt then
-    let r := st.slots.onInput (if st.reg then some st.pk else none) q.1 q.2
-    (r.1, { st with slots := r.2 })
-  else (none, st)
-
-private def sigProtCutTick (S : WordSignatureScheme) (cut : ℕ) (t : SigNetQ) (st : SigProtFull) :
-    ProbComp SigProtFull :=
-  match t with
-  | .tickKeyGen =>
-    if st.slots.keyGenPending then
-      pure { st with
-        slots := if !st.reg then { st.slots with keyGenPending := false } else st.slots
-        reg := true }
-    else pure st
-  | .tickSign =>
-    match st.slots.pendingSign with
-    | some msg =>
-      if st.reg then
-        (fun sig => { st with
-          slots := { st.slots with
-            pendingSign := none
-            sigOut := some (List.take cut sig) } }) <$> S.sign st.sk msg
-      else pure st
-    | none => pure st
-  | .tickVerify =>
-    match st.slots.pendingVerify with
-    | some (pk', msg, sig) =>
-      pure { st with
-        slots := { st.slots with
-          pendingVerify := none
-          verifyOut := some (S.verify pk' msg sig) } }
-    | none => pure st
-
 private theorem sigProtCut_handle_word (S : WordSignatureScheme) (C : Finset (Fin 2))
     (e : EnvParam)
     (req : (WordInterface.exec sigPartyPort sigRealNetPort).Channel × List Bool)
@@ -1188,53 +1134,37 @@ private theorem sigProtCut_handle_word (S : WordSignatureScheme) (C : Finset (Fi
         ⟨e.secParam, e.replyBound, C⟩ req w =
       let st := sigProtEquiv (sigProtCodec.decode w)
       match req.1 with
-      | .inl () =>
+      | .inl _ =>
         let r := sigProtOnParty C false (sigPartyPort.queryDecoder.decode req.2) st
         pure (sigPartyPort.reply r.1, encSigProtFull r.2)
-      | .inr () =>
+      | .inr _ =>
         match sigRealNetPort.queryDecoder.decode req.2 with
         | .inl pq =>
           let r := sigProtOnParty C true pq st
           pure (sigRealNetPort.reply (.inl r.1), encSigProtFull r.2)
         | .inr t =>
           ProbOracleComp.sample ((fun st' => (sigRealNetPort.reply (.inr ()), encSigProtFull st'))
-            <$> sigProtCutTick S e.replyBound t st) := by
-  obtain ⟨ch, reqW⟩ := req
-  rcases hst : sigProtCodec.decode w with ⟨⟨kp, ps, so, pv, vo⟩, ⟨pk, sk⟩, reg⟩
-  rcases ch with ⟨⟩ | ⟨⟩
-  · dsimp only [wordHandle, WordInterface.exec, WordInterface.sum, WordInterface.net]
-    rw [hst]
-    rcases sigPartyPort.queryDecoder.decode reqW with ⟨i, x⟩
-    by_cases hi : i ∈ C <;>
-      uc_norm [corruptRouter, hi, ↓reduceIte, sigProtocolCut, HybridFunctionality.close,
-        HybridFunctionality.toMachine, Machine.comp, sigHybrid, sigResourceCut, StateT.run,
-        ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure, sigProtOnParty, sigProtEquiv]
-  · dsimp only [wordHandle, WordInterface.exec, WordInterface.sum, WordInterface.net]
-    rw [hst]
-    rcases sigRealNetPort.queryDecoder.decode reqW with ⟨i, x⟩ | (_ | _ | _)
-    · by_cases hi : i ∈ C <;>
-        uc_norm [corruptRouter, routeNet, hi, ↓reduceIte, sigProtocolCut, HybridFunctionality.close,
-          HybridFunctionality.toMachine, Machine.comp, sigHybrid, sigResourceCut, StateT.run,
-          stateT_map_apply, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure, sigProtOnParty,
-          sigProtEquiv]
-    · cases kp <;> cases reg <;>
-        uc_norm [corruptRouter, routeNet, sigProtocolCut, HybridFunctionality.close,
-          HybridFunctionality.toMachine, Machine.comp, sigHybrid, sigResourceCut, StateT.run,
-          stateT_map_apply, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure, sigProtCutTick,
-          sigProtEquiv]
-    · cases ps <;> cases reg <;>
-        uc_norm [corruptRouter, routeNet, sigProtocolCut, HybridFunctionality.close,
-          HybridFunctionality.toMachine, Machine.comp, sigHybrid, sigResourceCut, StateT.run,
-          stateT_map_apply, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure,
-          ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
-          ProbOracleComp.simulate_map, ProbOracleComp.sample_map, ProbOracleComp.sample_bind,
-          ProbOracleComp.sample_pure, sigProtCutTick, sigProtEquiv, Equiv.coe_fn_mk,
-          Functor.map_map, ↓reduceIte, map_eq_bind_pure_comp, Function.comp_def]
-    · rcases pv with _ | ⟨pk', m', sg'⟩ <;>
-        uc_norm [corruptRouter, routeNet, sigProtocolCut, HybridFunctionality.close,
-          HybridFunctionality.toMachine, Machine.comp, sigHybrid, sigResourceCut, StateT.run,
-          stateT_map_apply, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure, sigProtCutTick,
-          sigProtEquiv]
+            <$> sigProtTick S (some e.replyBound) t st) := by
+  rcases req with ⟨ch, reqW⟩
+  dsimp only [wordHandle, WordInterface.exec, WordInterface.sum,
+    WordInterface.decodeQuery, WordPort.sum]
+  rcases ch with _ | _
+  · erw [sigProtocolAt_handle_eq S (some e.replyBound) C e.secParam,
+      ProbOracleComp.lowerWith_pure, map_pure]
+    rfl
+  · rcases hq : sigRealNetPort.queryDecoder.decode reqW with pq | t
+    · erw [sigProtocolAt_handle_eq S (some e.replyBound) C e.secParam]
+      dsimp only [WordInterface.net]
+      rw [hq]
+      dsimp only
+      erw [ProbOracleComp.lowerWith_pure, map_pure]
+      rfl
+    · erw [sigProtocolAt_handle_eq S (some e.replyBound) C e.secParam]
+      dsimp only [WordInterface.net]
+      rw [hq]
+      dsimp only
+      erw [ProbOracleComp.lowerWith_sample, ← ProbOracleComp.sample_map, Functor.map_map]
+      rfl
 
 private theorem sigProtCutTick_ppt (S : WordSignatureScheme) :
     IsOraclePPTOn (Operation := WordInterface.empty.Channel)
@@ -1242,7 +1172,7 @@ private theorem sigProtCutTick_ppt (S : WordSignatureScheme) :
       (encProd encBits encBits)
       (fun p : (ℕ × SigProtFull) × SigNetQ =>
         ProbOracleComp.sample ((fun st' => (sigRealNetPort.reply (.inr ()), encSigProtFull st'))
-          <$> sigProtCutTick S p.1.1 p.2 p.1.2)) := by
+          <$> sigProtTick S (some p.1.1) p.2 p.1.2)) := by
   have _ := S.sign_ppt
   have _ := S.verify_polyTime
   have : Finite SigNetQ := Finite.of_equiv _ sigNetQEquiv.symm
@@ -1250,10 +1180,10 @@ private theorem sigProtCutTick_ppt (S : WordSignatureScheme) :
     (tagEncoding := sigTickPort.query)
     (branch := fun t (p : (ℕ × SigProtFull) × SigNetQ) =>
       ProbOracleComp.sample ((fun st' => (sigRealNetPort.reply (.inr ()), encSigProtFull st'))
-        <$> sigProtCutTick S p.1.1 t p.1.2))
+        <$> sigProtTick S (some p.1.1) t p.1.2))
     (.snd _ _) fun t => ?_
   cases t with
-  | tickKeyGen => realize_ppt [sigProtCutTick, sigRealNetPort, WordPort.sum]
+  | tickKeyGen => realize_ppt [sigProtTick, sigRealNetPort, WordPort.sum]
   | tickSign =>
     have hbody : IsPPTOn (encProd (encProd encUnary encSigProtFull) sigTickPort.query)
         (encProd encBits encBits) (fun p =>
@@ -1267,7 +1197,7 @@ private theorem sigProtCutTick_ppt (S : WordSignatureScheme) :
             else pure p.1.2) := by realize_ppt [sigRealNetPort, WordPort.sum]
     exact (hbody.congr fun ⟨⟨cut, st⟩, _⟩ => by
       cases hps : st.slots.pendingSign <;> cases hreg : st.reg <;>
-        simp [sigProtCutTick, hps, hreg]).isOraclePPTOn
+        simp [sigProtTick, hps, hreg]).isOraclePPTOn
   | tickVerify =>
     have hbody : ComputableInPolyTime
         (fun p : (ℕ × SigProtFull) × SigNetQ =>
@@ -1282,7 +1212,7 @@ private theorem sigProtCutTick_ppt (S : WordSignatureScheme) :
         (encProd (encProd encUnary encSigProtFull) sigTickPort.query)
         (encProd encBits encBits) := by realize_ppt [sigRealNetPort, WordPort.sum]
     exact (hbody.isPPTOn.congr fun ⟨⟨cut, st⟩, _⟩ => by
-      cases hpv : st.slots.pendingVerify <;> simp [sigProtCutTick, hpv]).isOraclePPTOn
+      cases hpv : st.slots.pendingVerify <;> simp [sigProtTick, hpv]).isOraclePPTOn
 
 private theorem sigProtCut_handler_ppt (S : WordSignatureScheme) (C : Finset (Fin 2)) :
     let iE := WordInterface.exec sigPartyPort sigRealNetPort
@@ -1323,7 +1253,7 @@ private theorem sigProtCut_handler_ppt (S : WordSignatureScheme) (C : Finset (Fi
             pure (sigRealNetPort.reply (.inl r.1), encSigProtFull r.2)
           | .inr t => ProbOracleComp.sample ((fun st' => (sigRealNetPort.reply (.inr ()),
               encSigProtFull st')) <$>
-            sigProtCutTick S x.1.replyBound t (sigProtEquiv (sigProtCodec.decode x.2.2))))
+            sigProtTick S (some x.1.replyBound) t (sigProtEquiv (sigProtCodec.decode x.2.2))))
       (by realize_ppt [encHandlerCall]) ?_).of_eq
     fun x => (sigProtCut_handle_word S C x.1 x.2.1 x.2.2).symm
   rintro (⟨⟩ | ⟨⟩)
@@ -1370,65 +1300,29 @@ private theorem sigProtOnParty_growth (C : Finset (Fin 2)) (fc : Bool) (q : Fin 
   · simp only [h, Bool.false_eq_true, ↓reduceIte]
     omega
 
-private theorem length_encSigProtFull (st : SigProtFull) :
-    (encSigProtFull st).length =
-      4 * (encSilentOption encBits st.slots.pendingSign).length +
-      4 * (encSilentOption encBits st.slots.sigOut).length +
-      4 * (encSilentOption encSigVerifyTriple st.slots.pendingVerify).length +
-      2 * (encSilentOption encBool st.slots.verifyOut).length +
-      2 * st.pk.length + 2 * st.sk.length + 16 :=
-  length_sigProtCodec (sigProtEquiv.symm st)
-
 private theorem sigProtCutTick_growth (S : WordSignatureScheme) (cut : ℕ) (t : SigNetQ)
-    (st st' : SigProtFull) (hst' : st' ∈ (sigProtCutTick S cut t st).eval.support) :
+    (st st' : SigProtFull) (hst' : st' ∈ (sigProtTick S (some cut) t st).eval.support) :
     (encSigProtFull st').length ≤ (encSigProtFull st).length + 4 * cut + 12 := by
-  cases t with
-  | tickKeyGen =>
-    dsimp only [sigProtCutTick] at hst'
-    split_ifs at hst'
-    · obtain rfl := (PMF.mem_support_pure_iff _ _).mp hst'
-      rw [length_encSigProtFull, length_encSigProtFull]; dsimp only; omega
-    · obtain rfl := (PMF.mem_support_pure_iff _ _).mp hst'
-      rw [length_encSigProtFull, length_encSigProtFull]; dsimp only; omega
-    · obtain rfl := (PMF.mem_support_pure_iff _ _).mp hst'; omega
-  | tickSign =>
-    dsimp only [sigProtCutTick] at hst'
-    cases hps : st.slots.pendingSign with
-    | none =>
-      rw [hps] at hst'
-      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hst'
-      omega
-    | some msg =>
-      rw [hps] at hst'
-      split_ifs at hst' with hreg
-      · rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hst'
-        obtain ⟨sig, -, rfl⟩ := hst'
+  have hlenOpt : (encOption encBits none).length = 0 := rfl
+  have hlenVer : ∀ b, (encOption encBool (some b)).length = 2 := by intro b; cases b <;> rfl
+  cases t <;> dsimp only [sigProtTick, Option.elim] at hst'
+  · split_ifs at hst' <;> supp_cases hst' <;>
+      (try rw [length_encSigProtFull, length_encSigProtFull]) <;> (try dsimp only) <;> omega
+  · cases hps : st.slots.pendingSign <;> rw [hps] at hst'
+    · supp_cases hst'; omega
+    · split_ifs at hst'
+      · supp_cases hst' with ⟨sig, -, rfl⟩
         have htk := List.length_take_le cut sig
-        rw [length_encSigProtFull, length_encSigProtFull]
-        dsimp only
-        have hlen0 : (encOption encBits none).length = 0 := rfl
         have hlen1 : (encOption encBits (some (List.take cut sig))).length =
             (List.take cut sig).length + 1 := rfl
-        omega
-      · obtain rfl := (PMF.mem_support_pure_iff _ _).mp hst'
-        omega
-  | tickVerify =>
-    dsimp only [sigProtCutTick] at hst'
-    cases hpv : st.slots.pendingVerify with
-    | none =>
-      rw [hpv] at hst'
-      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hst'
-      omega
-    | some tr =>
-      obtain ⟨pk', m', sg'⟩ := tr
-      rw [hpv] at hst'
-      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hst'
-      rw [length_encSigProtFull, length_encSigProtFull]
-      dsimp only
-      have hlen0 : (encOption encSigVerifyTriple none).length = 0 := rfl
-      have hlen1 : (encOption encBool (some (S.verify pk' m' sg'))).length = 2 := by
-        cases S.verify pk' m' sg' <;> rfl
-      omega
+        rw [length_encSigProtFull, length_encSigProtFull]; dsimp only; omega
+      · supp_cases hst'; omega
+  · rcases hpv : st.slots.pendingVerify with _ | ⟨pk', msg', sig'⟩ <;>
+      rw [hpv] at hst' <;> supp_cases hst'
+    · omega
+    · have hlen0 : (encOption encSigVerifyTriple none).length = 0 := rfl
+      have _ := hlenVer (S.verify pk' msg' sig')
+      rw [length_encSigProtFull, length_encSigProtFull]; dsimp only; omega
 
 private theorem sigProtCut_preserve (S : WordSignatureScheme) (C : Finset (Fin 2)) (e : EnvParam)
     (req : (WordInterface.exec sigPartyPort sigRealNetPort).Channel × List Bool) (state : List Bool)
@@ -1443,33 +1337,27 @@ private theorem sigProtCut_preserve (S : WordSignatureScheme) (C : Finset (Fin 2
           8 * (sigRealNetPort.query (sigRealNetPort.queryDecoder.decode req.2)).length +
           4 * e.replyBound + 12) := by
   obtain ⟨st0, rfl⟩ := hstate
-  rcases req with ⟨⟨⟩ | ⟨⟩, reqW⟩
-  · rw [sigProtCut_handle_word, sigProtCodec.decode_enc] at hres
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
+  rw [sigProtCut_handle_word, sigProtCodec.decode_enc] at hres
+  rcases req with ⟨ch, reqW⟩
+  rcases ch with _ | _
+  · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
     refine ⟨⟨sigProtEquiv.symm _, rfl⟩, ?_⟩
     have := sigProtOnParty_growth C false (sigPartyPort.queryDecoder.decode reqW) (sigProtEquiv st0)
     have hstLen : (encSigProtFull (sigProtEquiv st0)).length = (sigProtCodec.enc st0).length := rfl
     dsimp only at this ⊢; omega
-  · rw [sigProtCut_handle_word, sigProtCodec.decode_enc] at hres
-    have hstLen : (encSigProtFull (sigProtEquiv st0)).length = (sigProtCodec.enc st0).length := rfl
-    rcases hq : sigRealNetPort.queryDecoder.decode reqW with pq | t
-    · dsimp only at hres
-      rw [hq] at hres
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
+  · have hstLen : (encSigProtFull (sigProtEquiv st0)).length = (sigProtCodec.enc st0).length := rfl
+    rcases hq : sigRealNetPort.queryDecoder.decode reqW with pq | t <;>
+      dsimp only at hres <;> rw [hq] at hres
+    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
       refine ⟨⟨sigProtEquiv.symm _, rfl⟩, ?_⟩
       have h1 := sigProtOnParty_growth C true pq (sigProtEquiv st0)
       have h2 : (sigPartyPort.query pq).length ≤ (sigRealNetPort.query (.inl pq)).length :=
         Nat.le_succ _
       dsimp only at h1 h2 hstLen ⊢; omega
-    · dsimp only at hres
-      rw [hq] at hres
-      change res ∈ OracleComp.support (ProbOracleComp.sample
-        ((fun st' => (sigRealNetPort.reply (.inr ()), encSigProtFull st')) <$>
-          sigProtCutTick S e.replyBound t (sigProtEquiv st0))) at hres
-      rw [ProbOracleComp.support_sample, ProbComp.eval_map, PMF.mem_support_map_iff] at hres
-      obtain ⟨st', hst', rfl⟩ := hres
-      refine ⟨⟨sigProtEquiv.symm st', rfl⟩, ?_⟩
+    · rw [ProbOracleComp.support_sample] at hres
+      supp_cases hres with ⟨st', hst', rfl⟩
       have htk := sigProtCutTick_growth S e.replyBound t (sigProtEquiv st0) st' hst'
+      refine ⟨⟨sigProtEquiv.symm st', rfl⟩, ?_⟩
       dsimp only at htk ⊢; omega
 
 private theorem closeProgram_sigProtocolCut_handle_eq (S : WordSignatureScheme)
@@ -1481,59 +1369,27 @@ private theorem closeProgram_sigProtocolCut_handle_eq (S : WordSignatureScheme)
       (((corruptRouter C (sigProtocolCut S cut κ C)).handle q).run st)).eval =
     (Machine.closeProgram
       (((corruptRouter C (sigProtocol S κ C)).handle q).run st)).eval := by
-  obtain ⟨slots, ⟨pk, sk⟩, reg⟩ := st
-  rcases q with ⟨i, x⟩ | (⟨i, x⟩ | (_ | _ | _))
-  · by_cases hi : i ∈ C <;>
-      uc_norm [corruptRouter, hi, ↓reduceIte, sigProtocolCut, sigProtocol,
-        HybridFunctionality.close, HybridFunctionality.toMachine, Machine.comp, sigHybrid,
-        sigResourceCut, sigResource, StateT.run]
-  · by_cases hi : i ∈ C <;>
-      uc_norm [corruptRouter, routeNet, hi, ↓reduceIte, sigProtocolCut, sigProtocol,
-        HybridFunctionality.close, HybridFunctionality.toMachine, Machine.comp, sigHybrid,
-        sigResourceCut, sigResource, StateT.run, stateT_map_apply]
-  · cases hkg : slots.keyGenPending <;> cases reg <;>
-      uc_norm [corruptRouter, routeNet, sigProtocolCut, sigProtocol, HybridFunctionality.close,
-        HybridFunctionality.toMachine, Machine.comp, sigHybrid, sigResourceCut, sigResource,
-        StateT.run, stateT_map_apply, hkg]
-  · cases hp : slots.pendingSign with
-    | none =>
-      uc_norm [corruptRouter, routeNet, sigProtocolCut, sigProtocol, HybridFunctionality.close,
-        HybridFunctionality.toMachine, Machine.comp, sigHybrid, sigResourceCut, sigResource,
-        StateT.run, stateT_map_apply, hp]
-    | some msg =>
-      cases reg with
-      | false =>
-        uc_norm [corruptRouter, routeNet, sigProtocolCut, sigProtocol, HybridFunctionality.close,
-          HybridFunctionality.toMachine, Machine.comp, sigHybrid, sigResourceCut, sigResource,
-          StateT.run, stateT_map_apply, hp]
-      | true =>
-        have h1 : (Machine.closeProgram (((corruptRouter C (sigProtocolCut S cut κ C)).handle
-            (.inr (.inr .tickSign))).run (slots, (pk, sk), true))).eval =
-            (S.sign sk msg).eval.map fun sig => (.inr (),
-              ({ slots with pendingSign := none, sigOut := some (List.take cut sig) },
-                (pk, sk), true)) := by
-          uc_norm [corruptRouter, routeNet, sigProtocolCut, HybridFunctionality.close,
-            HybridFunctionality.toMachine, Machine.comp, sigHybrid, sigResourceCut,
-            StateT.run, stateT_map_apply, hp, ↓reduceIte, pmf_norm]
-        have h2 : (Machine.closeProgram (((corruptRouter C (sigProtocol S κ C)).handle
-            (.inr (.inr .tickSign))).run (slots, (pk, sk), true))).eval =
-            (S.sign sk msg).eval.map fun sig => (.inr (),
-              ({ slots with pendingSign := none, sigOut := some sig },
-                (pk, sk), true)) := by
-          uc_norm [corruptRouter, routeNet, sigProtocol, HybridFunctionality.close,
-            HybridFunctionality.toMachine, Machine.comp, sigHybrid, sigResource,
-            StateT.run, stateT_map_apply, hp, ↓reduceIte, pmf_norm]
-        refine h1.trans (Eq.trans ?_ h2.symm)
-        rw [← PMF.bind_pure_comp, ← PMF.bind_pure_comp]
-        refine PMF.bind_congr_on_support _ _ _ fun sig hsig => ?_
-        have htake := List.take_of_length_le
-          ((hst.sign msg sig (hst.pendingSign msg hp) hsig).trans hcut)
-        dsimp only [Function.comp_def]
-        exact congrArg PMF.pure (Prod.ext rfl (Prod.ext (by rw [htake]) rfl))
-  · cases hp : slots.pendingVerify <;>
-      uc_norm [corruptRouter, routeNet, sigProtocolCut, sigProtocol, HybridFunctionality.close,
-        HybridFunctionality.toMachine, Machine.comp, sigHybrid, sigResourceCut, sigResource,
-        StateT.run, stateT_map_apply, hp]
+  rw [sigProtocolAt_handle_eq S (some cut), sigProtocol_handle_eq]
+  rcases q with pq | (pq | t)
+  · rfl
+  · rfl
+  · cases t with
+    | tickKeyGen | tickVerify => rfl
+    | tickSign =>
+      dsimp only
+      cases hp : (sigProtEquiv st).slots.pendingSign with
+      | none => simp only [sigProtTick, hp]; rfl
+      | some msg =>
+        cases hreg : (sigProtEquiv st).reg with
+        | false => simp only [sigProtTick, hp, hreg, Bool.false_eq_true, ↓reduceIte]; rfl
+        | true =>
+          simp only [sigProtTick, hp, hreg, ↓reduceIte, Option.elim, Machine.closeProgram_sample,
+            ProbComp.eval_map, ← PMF.bind_pure_comp, PMF.bind_bind,
+            Function.comp_def, PMF.pure_bind]
+          refine PMF.bind_congr_on_support _ _ _ fun sig hsig => ?_
+          have htake := List.take_of_length_le
+            ((hst.sign msg sig (hst.pendingSign msg hp) hsig).trans hcut)
+          rw [htake]; rfl
 
 private theorem mem_support_lowerWith_empty_of_closeProgram {α : Type} {b : ℕ}
     {p : ProbOracleComp OracleSpec.empty α} {y : α}
@@ -1551,8 +1407,8 @@ private theorem mem_support_lowerWith_empty_of_closeProgram {α : Type} {b : ℕ
     rcases op with coin | e
     · change y ∈ (Machine.closeProgram
         (ProbOracleComp.sample (ProbComp.unifFin coin) >>= cont)).eval.support at hy
-      rw [Machine.closeProgram_bind, Machine.closeProgram_sample, ProbComp.eval_bind] at hy
-      obtain ⟨u, _, hyu⟩ := (PMF.mem_support_bind_iff _ _ _).mp hy
+      rw [Machine.closeProgram_bind, Machine.closeProgram_sample] at hy
+      supp_cases hy with ⟨u, hyu⟩
       change y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty b
         (ProbOracleComp.sample (ProbComp.unifFin coin) >>= cont))
       rw [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample]
@@ -1622,7 +1478,7 @@ private theorem sigProtocolCut_runFrom_eq_and_fit (S : WordSignatureScheme) {C :
           x.1 ∈ (Machine.closeProgram
             (((corruptRouter C (sigProtocolCut S cut κ C)).handle q).run st)).eval.support := by
         intro x hx; rw [runWith_lowerWith_empty] at hx
-        obtain ⟨y, hy, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
+        supp_cases hx with ⟨y, hy, heq⟩
         exact (Prod.mk.inj heq).1 ▸ hy
       refine ⟨?_, .query (fun x hx => (hsupp x.1 (hxe x hx)).1)
         (fun x hx => (ih x.1.1 hm (hsupp x.1 (hxe x hx)).2).2)⟩
@@ -1710,7 +1566,8 @@ theorem isPPT_real_exec_sig_execCut (S : WordSignatureScheme) {Q R : Type}
       (corruptRouter C (sigProtocol S κ C)).init.eval.map sigProtCodec.enc := ProbComp.eval_map _ _
   have hbm : ∀ {α β γ : Type} (p : PMF α) (f : α → β) (g : β → PMF γ),
       (p.map f).bind g = p.bind fun a => g (f a) := fun p f g => by
-    rw [← PMF.bind_pure_comp, PMF.bind_bind]; simp only [Function.comp_def, PMF.pure_bind]
+    rw [← PMF.bind_pure_comp, PMF.bind_bind]
+    simp only [Function.comp_def, PMF.pure_bind]
   simp only [ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbOracleComp.run_map,
     Machine.closeProgram_bind, Machine.closeProgram_sample, Machine.closeProgram_map,
     ProbComp.eval_bind, ProbComp.eval_map, hinit]
