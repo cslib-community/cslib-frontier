@@ -1398,12 +1398,10 @@ private abbrev TestRealR3 : Type :=
 
 -- Computability witnesses for `multiDSWordSim` and `multiDSWordProtocol` across `module` boundary:
 private def sim3_2 := multiDSWordSim 3 2 testCap testMsgCap
-private def sim3_3 := multiDSWordSim 3 3 testCap testMsgCap
-private def ds3_3 := multiDSWordProtocol 3 3 testCap testMsgCap
 private def dummy3 := dummyAdversary 3 TestRealQ3 TestRealR3
 
 /-- Concrete `n = 3` strict-PPT, `SteadyAdversaryAdmissible`, `compSim`, step-bound,
-threshold-`2`, and unconditional `t = 3` (including scaling `msgCap = testCap`) emulation
+threshold-`2`, and dishonest-majority `t = 2` (including scaling `msgCap = testCap`) emulation
 witnesses, plus `multiDSClampReply` boundary behavior. -/
 theorem multiDSWordRealize_ppt_and_emulation_witnesses {Q R : Type} (control : WordPort Q R) :
     sim3_2.IsPPT (multiBCNetPort 3) (multiDSRoutedNetPort 3) ∧
@@ -1431,13 +1429,13 @@ theorem multiDSWordRealize_ppt_and_emulation_witnesses {Q R : Type} (control : W
         ds3 bc3.toProtocol ∧
       Computational.ConcreteEmulates
         (multiDSWordRuntimeSource 3 control) (multiDSWordRuntimeTarget 3 control)
-        ds3_3 bc3.toProtocol (fun _ b => b) (fun _ _ => 0) ∧
+        ds3 bc3.toProtocol (fun _ b => b) (fun _ _ => 0) ∧
       Computational.EmulatesOn (multiBCPartyPort 3) control
         (multiDSWordSource 3 control) (multiDSWordTarget 3 Q R)
-        ds3_3 bc3.toProtocol ∧
+        ds3 bc3.toProtocol ∧
       Computational.EmulatesOn (multiBCPartyPort 3) control
         (multiDSWordSource 3 control) (multiDSWordTarget 3 Q R)
-        (multiDSWordProtocol 3 3 testCap testCap) (fMultiBCWord 3 testCap testCap).toProtocol ∧
+        (multiDSWordProtocol 3 2 testCap testCap) (fMultiBCWord 3 testCap testCap).toProtocol ∧
       multiDSClampReply (n := 3) 8 (.inr (.status (some (List.replicate 8 true)) none {0})) =
         .inr (.status (some (List.replicate 8 true)) none ∅) ∧
       multiDSClampReply (n := 3) 8 (.inr (.status (some (List.replicate 9 true)) none ∅)) =
@@ -1696,7 +1694,7 @@ private def forgeMultiDS3 :
 /-- Non-vacuous `n = 3` multi-session (honest `⟨0, 1⟩` + equivocating corrupt `⟨1, 0⟩`) real/ideal
 and `compose` agreement, `RuntimeBudget` positive polynomial schedule (with scaling sampler
 `encUnary κ`) and zero-state rejection, threshold-`1` acceptance/rejection, and both threshold-`2`
-and unconditional `t = 3` dummy/general witnesses. -/
+and dishonest-majority `t = 2` dummy/general witnesses. -/
 theorem multiDSWordRealize_nonvacuity (C : Finset (Fin 3)) (tapes steps : ℕ) :
     let Z := activeMultiDSEnv mixedActs3
     let draw : Computational.Sampler := fun κ => pure (encUnary κ)
@@ -1704,22 +1702,22 @@ theorem multiDSWordRealize_nonvacuity (C : Finset (Fin 3)) (tapes steps : ℕ) :
       (exec bc3.toProtocol sim3_2 {0} Z 1 [true, false]).eval = PMF.pure true ∧
       (exec (compose (multiDSHybrid 3 2 testCap testMsgCap) ss3.toProtocol)
         dummy3 {0} Z 1 [true, false]).eval = PMF.pure true ∧
-      (exec ds3_3 dummy3 C Z 1 [true, false]).eval =
-        (exec bc3.toProtocol sim3_3 C Z 1 [true, false]).eval ∧
-      (exec ds3_3 dummy3 C Z 1 [true, false]).eval =
-        (exec bc3.toProtocol (compSim sim3_3 dummy3) C Z 1 [true, false]).eval ∧
+      (exec ds3 dummy3 C Z 1 [true, false]).eval =
+        (exec bc3.toProtocol sim3_2 C Z 1 [true, false]).eval ∧
+      (exec ds3 dummy3 C Z 1 [true, false]).eval =
+        (exec bc3.toProtocol (compSim sim3_2 dummy3) C Z 1 [true, false]).eval ∧
       Computational.Close (exec ds3 dummy3 {0, 1} Z) (exec bc3.toProtocol sim3_2 {0, 1} Z) ∧
       Computational.Close (exec ds3 dummy3 {0, 1} Z)
         (exec bc3.toProtocol (compSim sim3_2 dummy3) {0, 1} Z) ∧
-      Computational.Close (exec ds3_3 dummy3 C Z) (exec bc3.toProtocol sim3_3 C Z) ∧
-      Computational.Close (exec ds3_3 dummy3 C Z)
-        (exec bc3.toProtocol (compSim sim3_3 dummy3) C Z) ∧
+      Computational.Close (exec ds3 dummy3 C Z) (exec bc3.toProtocol sim3_2 C Z) ∧
+      Computational.Close (exec ds3 dummy3 C Z)
+        (exec bc3.toProtocol (compSim sim3_2 dummy3) C Z) ∧
       (∃ budget : ℕ → Computational.RuntimeBudget,
         Computational.RuntimeBudget.IsPolynomial budget ∧
         ∀ κ, (multiDSWordRuntimeSource 3 (multiDSRoutedNetPort 3)).tester κ (budget κ)
             dummy3 C Z draw ∧
-          Game.advantage (Computational.sampled (exec ds3_3 dummy3 C Z) draw κ)
-            (Computational.sampled (exec bc3.toProtocol (compSim sim3_3 dummy3) C Z) draw κ) = 0 ∧
+          Game.advantage (Computational.sampled (exec ds3 dummy3 C Z) draw κ)
+            (Computational.sampled (exec bc3.toProtocol (compSim sim3_2 dummy3) C Z) draw κ) = 0 ∧
           (multiDSWordThresholdRuntimeSource 3 1 (multiDSRoutedNetPort 3)).tester κ (budget κ)
             dummy3 {0} Z draw ∧
           Game.advantage (Computational.sampled (exec ds3 dummy3 {0} Z) draw κ)

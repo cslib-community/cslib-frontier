@@ -20,8 +20,8 @@ Intermediate step toward `#1212` (adapting the single-session word-state simulat
 `multiDSWordSim n t cap msgCap` over `MultiDSWordSimState n` for the multi-session, multi-sender,
 bounded-payload protocol `multiDSWordProtocol n t cap msgCap` targeting
 `fMultiBCWord n cap msgCap`, and proves exact `0`-error UC simulation for both arbitrary thresholds
-`t` (`C.card ≤ t ∨ C = Finset.univ`) and the unconditional `t = n` specialization across all static
-corruption sets `C : Finset (Fin n)`.
+`t` (`C.card ≤ t ∨ C = Finset.univ`) and the unconditional dishonest-majority `t = n - 1`
+specialization across all static corruption sets `C : Finset (Fin n)`.
 
 ## Simulator design and payload-cap clamping
 
@@ -70,9 +70,9 @@ unbounded) adversary `A`, environment `Z`, `κ`, and `z : List Bool`, with zero 
 hardness assumptions; strict-PPT certification, the `SteadyAdversaryAdmissible` gate (`#5293`), and
 uncapped-target (`#10521`) emulation live in
 `CslibFrontier/Crypto/Protocols/UC/Constructions/DolevStrong/MultiWordRealize.lean`. The
-unconditional `t = n` theorems use `n + 1` rounds (`C.card ≤ n`); `t = n - 1` (`n` rounds) is also
-covered by passing `card_le_pred_or_eq_univ` to the threshold theorems. No equivalence with
-interactive Turing machine UC [Canetti2020] is claimed.
+unconditional `t = n - 1` theorems cover all static corruption sets `C : Finset (Fin n)` in `n`
+rounds via `card_le_pred_or_eq_univ`. No equivalence with interactive Turing machine UC
+[Canetti2020] is claimed.
 
 ## Main definitions
 
@@ -94,7 +94,8 @@ interactive Turing machine UC [Canetti2020] is claimed.
   `0`-error dummy- and general-adversary UC simulation for `C.card ≤ t ∨ C = Finset.univ`.
 * `Cslib.Crypto.Protocols.UC.DolevStrong.eval_exec_multiDSWordProtocol_eq_ideal_all`,
   `Cslib.Crypto.Protocols.UC.DolevStrong.eval_exec_multiDSWordProtocol_eq_ideal_adv_all`:
-  unconditional `t = n` exact `0`-error UC simulation across all static corruption sets.
+  unconditional dishonest-majority (`t = n - 1`, `n` rounds) exact `0`-error UC simulation across
+  all static corruption sets.
 
 ## References
 
@@ -656,9 +657,9 @@ theorem eval_exec_multiDSWordProtocol_eq_ideal_adv {n : ℕ} {AdvQ AdvR : Type} 
   rw [exec_eq_exec_dummy (multiDSWordProtocol n t cap msgCap) A, exec_compSim]
   exact eval_exec_multiDSWordProtocol_eq_ideal t cap msgCap C hC (absorbAdversary C A Z) κ z
 
-/-- Unconditional (`t = n`, `n + 1` rounds) exact `0`-error dummy-adversary UC simulation of
-`multiDSWordProtocol n n cap msgCap` against `fMultiBCWord n cap msgCap` using
-`multiDSWordSim n n cap msgCap`, across all static corruption sets `C : Finset (Fin n)`
+/-- Unconditional dishonest-majority (`t = n - 1`, `n` rounds) exact `0`-error dummy-adversary UC
+simulation of `multiDSWordProtocol n (n - 1) cap msgCap` against `fMultiBCWord n cap msgCap`
+using `multiDSWordSim n (n - 1) cap msgCap`, across all static corruption sets `C : Finset (Fin n)`
 (`#1212`; not ITM UC [Canetti2020]). -/
 theorem eval_exec_multiDSWordProtocol_eq_ideal_all {n : ℕ} (cap msgCap : ℕ → ℕ)
     (C : Finset (Fin n))
@@ -666,16 +667,15 @@ theorem eval_exec_multiDSWordProtocol_eq_ideal_all {n : ℕ} (cap msgCap : ℕ �
       (RoutedNetQ n (MultiBCInput n) (MultiDSFullNetQ n))
       (RoutedNetR (BroadcastOutput (List Bool)) (DSFullNetR n (List Bool))))
     (κ : ℕ) (z : List Bool) :
-    (exec (multiDSWordProtocol n n cap msgCap) (dummyAdversary n _ _) C Z κ z).eval =
-      (exec (fMultiBCWord n cap msgCap).toProtocol (multiDSWordSim n n cap msgCap)
+    (exec (multiDSWordProtocol n (n - 1) cap msgCap) (dummyAdversary n _ _) C Z κ z).eval =
+      (exec (fMultiBCWord n cap msgCap).toProtocol (multiDSWordSim n (n - 1) cap msgCap)
         C Z κ z).eval :=
-  eval_exec_multiDSWordProtocol_eq_ideal n cap msgCap C
-    (Or.inl (by simpa [Fintype.card_fin] using Finset.card_le_univ C)) Z κ z
+  eval_exec_multiDSWordProtocol_eq_ideal (n - 1) cap msgCap C (card_le_pred_or_eq_univ C) Z κ z
 
-/-- Unconditional (`t = n`, `n + 1` rounds) exact `0`-error general-adversary UC simulation of
-`multiDSWordProtocol n n cap msgCap` against `fMultiBCWord n cap msgCap` using
-`compSim (multiDSWordSim n n cap msgCap) A`, across all static corruption sets `C : Finset (Fin n)`
-(`#1212`; not ITM UC [Canetti2020]). -/
+/-- Unconditional dishonest-majority (`t = n - 1`, `n` rounds) exact `0`-error general-adversary
+UC simulation of `multiDSWordProtocol n (n - 1) cap msgCap` against `fMultiBCWord n cap msgCap`
+using `compSim (multiDSWordSim n (n - 1) cap msgCap) A`, across all static corruption sets
+`C : Finset (Fin n)` (`#1212`; not ITM UC [Canetti2020]). -/
 theorem eval_exec_multiDSWordProtocol_eq_ideal_adv_all {n : ℕ} {AdvQ AdvR : Type}
     (cap msgCap : ℕ → ℕ)
     (A : ExecAdversary n (MultiBCInput n) (BroadcastOutput (List Bool))
@@ -683,11 +683,11 @@ theorem eval_exec_multiDSWordProtocol_eq_ideal_adv_all {n : ℕ} {AdvQ AdvR : Ty
     (C : Finset (Fin n))
     (Z : Environment n (MultiBCInput n) (BroadcastOutput (List Bool)) AdvQ AdvR)
     (κ : ℕ) (z : List Bool) :
-    (exec (multiDSWordProtocol n n cap msgCap) A C Z κ z).eval =
-      (exec (fMultiBCWord n cap msgCap).toProtocol (compSim (multiDSWordSim n n cap msgCap) A)
-        C Z κ z).eval :=
-  eval_exec_multiDSWordProtocol_eq_ideal_adv n cap msgCap A C
-    (Or.inl (by simpa [Fintype.card_fin] using Finset.card_le_univ C)) Z κ z
+    (exec (multiDSWordProtocol n (n - 1) cap msgCap) A C Z κ z).eval =
+      (exec (fMultiBCWord n cap msgCap).toProtocol
+        (compSim (multiDSWordSim n (n - 1) cap msgCap) A) C Z κ z).eval :=
+  eval_exec_multiDSWordProtocol_eq_ideal_adv (n - 1) cap msgCap A C
+    (card_le_pred_or_eq_univ C) Z κ z
 
 end Cslib.Crypto.Protocols.UC.DolevStrong
 

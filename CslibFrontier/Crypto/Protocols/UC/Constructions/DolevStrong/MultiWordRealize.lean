@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.MultiWordSim
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.LookupUpdate
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
@@ -37,15 +36,18 @@ state-independent outgoing `WordInterface.requestCost` bounds, `SteadyAdversaryA
 UC emulation of `(fMultiBCWord n cap msgCap).toProtocol` by `multiDSWordProtocol n t cap msgCap`
 (execution-equal to `compose (multiDSHybrid n t cap msgCap) (fMultiSyncSigWord n (t + 1) cap
 msgCap).toProtocol` via `exec_multiDSWordProtocol_eq_compose`). Both arbitrary-threshold `t`
-(`C.card ≤ t ∨ C = Finset.univ`) and unconditional `t = n` (all `C : Finset (Fin n)`) theorems are
-provided.
+(`C.card ≤ t ∨ C = Finset.univ`) and dishonest-majority `t = n - 1` (all `C : Finset (Fin n)`)
+theorems are provided.
 
-## Reuse of `dsWordSim_exists_stepBound` and `SteadyAdversaryAdmissible`
+## Reuse of `dsWordSim_exists_stepBound`, shared lemmas, and `SteadyAdversaryAdmissible`
 
-Rather than duplicating `dsWordSim`'s oracle-PPT handler or potential-padded codec, the private
-certificate extracts one `PPTCertificate` per sender from `dsWordSim_exists_stepBound`, fixes its
-codec at `κ = 0` (since `dsWordSim` ignores `κ`), wraps the family in `multiBCTableCodec`, and
-substitutes `multiDSLiftSimQuery` at the word level via `IsOraclePPTOn.isOraclePPTOn_simulate`.
+Rather than duplicating `dsWordSim`'s oracle-PPT handler, potential-padded codec, or shared
+broadcast/Dolev–Strong port lemmas, the private certificate extracts one `PPTCertificate` per
+sender from `dsWordSim_exists_stepBound`, fixes its codec at `κ = 0` (since `dsWordSim` ignores
+`κ`), wraps the family in `multiBCTableCodec`, substitutes `multiDSLiftSimQuery` at the word level
+via `IsOraclePPTOn.isOraclePPTOn_simulate`, and directly reuses `computable_bcBackQFits`,
+`length_broadcastBackPort_decode_status_le`, `length_multiDSNetReject_le`, `pollSubmitted`, and
+`computable_pollSubmitted`.
 Because `multiDSClampReply` projects every `b`-bit-truncated reply to a word of length at most
 `2 * min (msgCap κ) b + 3 * n + 6` bits:
 
@@ -94,10 +96,10 @@ interactive Turing machine UC [Canetti2020] is claimed.
   distinguishing error is identically `0`, the runtime profiles use
   `Computational.ConcreteProfile.ofRuntime` with reply-cap floor `0` and identity budget map
   `fun _ b => b` (`#11047`).
-* **Threshold and `t = n` specialization:** the threshold variants allow
-  `C.card ≤ t ∨ C = Finset.univ` (matching `dsWordThresholdSource`, so `t = n - 1` covers all `C` in
-  `n` rounds via `card_le_pred_or_eq_univ`). The unconditional variants specialize to `t = n`
-  (`n + 1` rounds, where `C.card ≤ n` holds directly for every `C : Finset (Fin n)`).
+* **Threshold and dishonest-majority (`t = n - 1`) specialization:** the threshold variants allow
+  `C.card ≤ t ∨ C = Finset.univ` (matching `dsWordThresholdSource`). The unconditional variants
+  specialize to `t = n - 1` (`n` rounds), covering every `C : Finset (Fin n)` via
+  `card_le_pred_or_eq_univ` (matching `dsWord_concreteWitness`..`dsWord_emulatesOn_admissible`).
 * **Advice and endpoints:** `Computational.Close` quantifies over uniform strict-PPT
   auxiliary-input samplers rather than non-uniform advice, though
   `eval_exec_multiDSWordProtocol_eq_ideal` and `eval_exec_multiDSWordProtocol_eq_ideal_adv` hold
@@ -138,8 +140,9 @@ interactive Turing machine UC [Canetti2020] is claimed.
   `Cslib.Crypto.Protocols.UC.DolevStrong.multiDSWord_concreteEmulates`,
   `Cslib.Crypto.Protocols.UC.DolevStrong.multiDSWordDummyWitness`,
   `Cslib.Crypto.Protocols.UC.DolevStrong.multiDSWordWitness`,
-  `Cslib.Crypto.Protocols.UC.DolevStrong.multiDSWord_emulatesOn_admissible`: unconditional `t = n`
-  concrete and asymptotic `0`-error strict-PPT UC emulation steps across all static corruption sets.
+  `Cslib.Crypto.Protocols.UC.DolevStrong.multiDSWord_emulatesOn_admissible`: dishonest-majority
+  (`t = n - 1`) concrete and asymptotic `0`-error strict-PPT UC emulation steps across all static
+  corruption sets.
 
 ## References
 
@@ -225,22 +228,9 @@ private theorem length_clampReply_decode_le {n : ℕ} [NeZero n] (mc b : ℕ) (w
         dsimp only [multiDSClampReply]
         split_ifs with hmc
         · obtain ⟨u, hu, hback⟩ := Decoder.decode_sum_eq_inr hdec
-          have heq := congrArg (BroadcastBackR.equivOption n (List Bool)) hback
-          dsimp only [multiBCBackPort, multiBCKeyedPort, broadcastBackPort, WordPort.ofDecoder,
-            Decoder.mapEquiv, Decoder.map] at heq
-          rw [Equiv.apply_symm_apply] at heq
-          change (if u.isEmpty then none else some _) = some (some m, out, del) at heq
-          split_ifs at heq
-          have hfst := congrArg Prod.fst (Option.some.inj heq)
-          change (if (undelimit u.tail).isEmpty then none else some (undelimit u.tail).tail) =
-            some m at hfst
-          split_ifs at hfst
-          have hm : (undelimit u.tail).tail = m := Option.some.inj hfst
-          have hund := length_undelimit_le u.tail
+          have hlen := length_broadcastBackPort_decode_status_le hback
           have htake : (true :: u).length ≤ b := hu ▸ List.length_take_le b w
           have hmb : m.length ≤ b := by
-            rw [← hm, List.length_tail]
-            rw [List.length_tail] at hund
             rw [List.length_cons] at htake
             omega
           have hset := length_broadcastPartySetDecoder (∅ : Finset (Fin n))
@@ -311,19 +301,6 @@ private theorem simulate_multiDSWordOracleHandler_eq {n : ℕ} [NeZero n] {α : 
     · simp only [ProbOracleComp.simulate_pure, map_pure]
       exact congrArg pure (hrt (.inr .ack) (Nat.le_trans (Nat.le_refl 1) (by omega)))
 
-private theorem length_routed_multiDSNetReject_le {n : ℕ} [NeZero n] (nq : MultiDSFullNetQ n) :
-    ((multiDSRoutedNetPort n).reply (.inr (multiDSNetReject nq))).length ≤ 8 := by
-  rcases nq with _ | _ | ⟨_, bq⟩
-  · exact Nat.le_trans (Nat.le_refl 2) (by omega)
-  · exact Nat.le_trans (Nat.le_refl 3) (by omega)
-  · change ((syncSigBackPort n).reply (syncSigBackReject bq)).length + 3 ≤ 8
-    rw [length_syncSigBackPort_reply]
-    cases bq <;> dsimp only [syncSigBackReject, encChainSet]
-    · have h0 := length_encNat_le_self 0
-      rw [length_encSortedFinset_empty]
-      omega
-    all_goals omega
-
 private theorem length_multiDSWordSim_handle_le {n t : ℕ} [NeZero n] (cap msgCap : ℕ → ℕ)
     (p : PPTParam n) (q : MultiDSRealQ n) (tbl : MultiDSWordSimState n)
     (y : MultiDSRealR n × MultiDSWordSimState n)
@@ -391,7 +368,8 @@ private theorem length_multiDSWordSim_handle_le {n t : ℕ} [NeZero n] (cap msgC
         linarith [Nat.add_mul (2 * (3 * n + 7) * dsGrowthConst n t)
           (2 * dsSimInitBound n t + 5) (qL + M + 1)]
     · obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hy
-      have hrej := length_routed_multiDSNetReject_le nq
+      have hrej : ((multiDSRoutedNetPort n).reply (.inr (multiDSNetReject nq))).length ≤ 8 :=
+        Nat.succ_le_succ (length_multiDSNetReject_le nq)
       refine ⟨?_, Nat.le_add_right _ _⟩
       dsimp only [multiDSSimReplyConst]
       nlinarith
@@ -475,23 +453,6 @@ private theorem computable_optBits_le :
   exact (ComputableInPolyTime.snd encNat (encSilentOption encBits)).optionElimWithInput
     (body := fun (p : ℕ × Option (List Bool)) m => decide (m.length ≤ p.1)) (.const true) hlen
 
-private theorem computable_multiDSBackQFits (n : ℕ) [NeZero n] :
-    ComputableInPolyTime (fun p : ℕ × BroadcastBackQ n (List Bool) => bcBackQFits p.1 p.2)
-      (encProd encNat (broadcastBackPort n .bits).query) encBool := by
-  let eOO := encSilentOption (encSilentOption encBits)
-  let eOF := encSilentOption (encFinEnum (Fin n))
-  have hflat : ComputableInPolyTime (fun o : Option (Option (List Bool)) => o.getD none)
-      eOO (encSilentOption encBits) := by realize_ppt
-  have hpay : ComputableInPolyTime
-      (fun bq : BroadcastBackQ n (List Bool) =>
-        (BroadcastBackQ.equivSum n (List Bool) bq).elim (fun o => o.getD none) (fun _ => none))
-      (broadcastBackPort n .bits).query (encSilentOption encBits) :=
-    (ComputableInPolyTime.sumElim hflat (.const (encIn := eOF) none)).comp (.of_eq fun _ => rfl)
-  refine (computable_optBits_le.comp
-    ((ComputableInPolyTime.fst encNat _).prod (hpay.comp (.snd encNat _)))).of_enc_eq
-      fun ⟨_, bq⟩ => ?_
-  rcases bq with _ | _ | (_ | _) | _ <;> rfl
-
 section CertHandle
 
 open Turing.MultiTapeTM.ComputableInPolyTime (fst snd sumInr sumElim const of_eq of_finite
@@ -501,18 +462,17 @@ private theorem computable_multiDSClampReply (n : ℕ) [NeZero n] :
     ComputableInPolyTime (fun p : ℕ × SingleBCR n => multiDSClampReply p.1 p.2)
       (encProd encNat (multiBCNetPort n).reply) (broadcastRoutedNetPort n).reply := by
   let eO := encSilentOption encBits
-  have hback := (by realize_ppt : ComputableInPolyTime (fun o => o.elim none Prod.fst)
-    (encBCStatus n) eO).comp (of_eq (f := BroadcastBackR.equivOption n (List Bool))
-      (encIn := (broadcastBackPort n .bits).reply) fun _ => rfl)
-  have hopt := (sumElim (const none) hback).comp (snd encNat (multiBCNetPort n).reply)
+  have hopt : ComputableInPolyTime (fun p : ℕ × SingleBCR n => pollSubmitted p.2)
+      (encProd encNat (multiBCNetPort n).reply) eO :=
+    (computable_pollSubmitted n).comp (snd encNat (multiBCNetPort n).reply)
   have hok := computable_optBits_le.comp ((fst encNat _).prod hopt)
   have hmk : ComputableInPolyTime (fun o : Option (List Bool) =>
       o.elim (Sum.inr none) fun m => Sum.inr (some (some m, (none, (∅ : Finset (Fin n))))))
       eO (encSum (broadcastPartyPort n .bits).reply (encBCStatus n)) := by realize_ppt
   refine (ComputableInPolyTime.ite hok (hmk.comp hopt) (const (.inr none))).of_enc_eq ?_
   rintro ⟨_, _ | (⟨_ | _, _, _⟩ | _)⟩ <;>
-    simp only [Function.comp_apply, multiDSClampReply, BroadcastBackR.equivOption,
-      Equiv.coe_fn_mk, Sum.elim_inl, Sum.elim_inr, Option.elim, decide_eq_true_eq] <;>
+    simp only [Function.comp_apply, multiDSClampReply, pollSubmitted, Option.elim,
+      decide_eq_true_eq] <;>
     split_ifs <;> rfl
 
 private theorem oppt_multiDSWordOracleHandler {n : ℕ} [NeZero n] {γ : Type}
@@ -534,7 +494,7 @@ private theorem oppt_multiDSWordOracleHandler {n : ℕ} [NeZero n] {γ : Type}
   have hpost := ((computable_multiDSClampReply n).comp
     (((hmc.comp hf).comp (fst _ encBits)).prod
       ((multiBCNetPort n).replyDecoder.computableInPolyTime.comp (snd _ encBits)))).encoding_comp
-  have hR := IsOraclePPTOn.cond ((computable_multiDSBackQFits n).comp ((hmc.comp hf).prod hs))
+  have hR := IsOraclePPTOn.cond ((computable_bcBackQFits n).comp ((hmc.comp hf).prod hs))
     ((IsOraclePPTOn.query_take (Operation := chM) () hreq (hb.comp hf)).map_with
       (f := fun (z : γ × _) w => (broadcastRoutedNetPort n).reply
         (multiDSClampReply (mc z.1) ((multiBCNetPort n).replyDecoder.decode w))) hpost)
@@ -882,7 +842,7 @@ theorem isPPT_compSim_multiDSWordSim (n t : ℕ) [NeZero n] {cap msgCap : ℕ �
 /-! ### Computational UC profiles -/
 
 /-- Library construction (no cited definition): real-world computational UC profile for
-`multiDSWordProtocol n n cap msgCap` over control port `control` (`#1212`, `#5293`). Uses
+`multiDSWordProtocol n (n - 1) cap msgCap` over control port `control` (`#1212`, `#5293`). Uses
 `multiDSRoutedNetPort n`, restricts adversaries to `SteadyAdversaryAdmissible`, and imposes no extra
 condition on static corruption sets or strict-PPT environments. -/
 @[expose] def multiDSWordSource (n : ℕ) [NeZero n] {Q R : Type} (control : WordPort Q R) :
@@ -1053,18 +1013,16 @@ theorem multiDSWord_emulatesOn_admissible_of_card_le (n t : ℕ) [NeZero n] {cap
   (multiDSWord_concreteEmulates_of_card_le n t hcap hmsgCap control).toEmulatesOn_runtime
     (.const 0) fun _ _ => negligible_zero
 
-/-! ### Unconditional (`t = n`) concrete and asymptotic strict-PPT UC emulation steps -/
-
-private theorem card_le_fin {n : ℕ} (C : Finset (Fin n)) : C.card ≤ n ∨ C = Finset.univ :=
-  Or.inl (by simpa [Fintype.card_fin] using Finset.card_le_univ C)
+/-! ### Dishonest-majority (`t = n - 1`) concrete and asymptotic strict-PPT UC emulation steps -/
 
 /-- Intermediate step toward `#1212` (falls short of unrestricted `Computational.Realizes`: fixed
-`n ≥ 1`, `t = n` (`n + 1` rounds) over local ideal `fMultiSyncSigWord` without the two-value relay
+`n ≥ 1`, `t = n - 1` (`n` rounds) over local ideal `fMultiSyncSigWord` without the two-value relay
 cap or `O(n²)` communication bound of [DolevStrong1983] Theorem 3; static corruption;
 `SteadyAdversaryAdmissible`, `#5293`; uncapped `multiDSWordTarget` without `ExecCap`, `#10521`; not
-ITM UC [Canetti2020]): unconditional `Computational.ConcreteWitness` pairing any
-`multiDSWordSource`-eligible adversary `A` with `compSim (multiDSWordSim n n cap msgCap) A` across
-all static corruption sets `C : Finset (Fin n)`, with identity budget map and exact error `0`. -/
+ITM UC [Canetti2020]): dishonest-majority (`t = n - 1`) `Computational.ConcreteWitness` pairing any
+`multiDSWordSource`-eligible adversary `A` with `compSim (multiDSWordSim n (n - 1) cap msgCap) A`
+across **all** static corruption sets `C : Finset (Fin n)`, with identity budget map and exact
+error `0`. -/
 theorem multiDSWord_concreteWitness (n : ℕ) [NeZero n] {cap msgCap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat)
     (hmsgCap : ComputableInPolyTime msgCap encUnary encNat)
@@ -1074,36 +1032,36 @@ theorem multiDSWord_concreteWitness (n : ℕ) [NeZero n] {cap msgCap : ℕ → �
     (hA : (multiDSWordSource n control).Eligible control A) :
     Computational.ConcreteWitness
       (multiDSWordRuntimeSource n control) (multiDSWordRuntimeTarget n control)
-      (multiDSWordProtocol n n cap msgCap) (fMultiBCWord n cap msgCap).toProtocol
-      A (compSim (multiDSWordSim n n cap msgCap) A) (fun _ b => b) (fun _ _ => 0) :=
-  (multiDSWord_concreteWitness_of_card_le n n hcap hmsgCap control hA).mono
+      (multiDSWordProtocol n (n - 1) cap msgCap) (fMultiBCWord n cap msgCap).toProtocol
+      A (compSim (multiDSWordSim n (n - 1) cap msgCap) A) (fun _ b => b) (fun _ _ => 0) :=
+  (multiDSWord_concreteWitness_of_card_le n (n - 1) hcap hmsgCap control hA).mono
     (fun _ b => b) (fun _ b => b) (fun _ _ => 0) id
-    (fun _ _ C _ _ h => ⟨card_le_fin C, h.2⟩)
+    (fun _ _ C _ _ h => ⟨card_le_pred_or_eq_univ C, h.2⟩)
     (fun _ _ _ _ _ _ h => h) (fun _ _ => le_rfl)
 
 /-- Intermediate step toward `#1212` (falls short of unrestricted `Computational.Realizes`: fixed
-`n ≥ 1`, `t = n` (`n + 1` rounds) over local ideal `fMultiSyncSigWord`; static corruption;
+`n ≥ 1`, `t = n - 1` (`n` rounds) over local ideal `fMultiSyncSigWord`; static corruption;
 `SteadyAdversaryAdmissible`, `#5293`; uncapped `multiDSWordTarget` without `ExecCap`, `#10521`; not
-ITM UC [Canetti2020]): unconditional `Computational.ConcreteEmulates` of
-`(fMultiBCWord n cap msgCap).toProtocol` by `multiDSWordProtocol n n cap msgCap` across all static
-corruption sets `C : Finset (Fin n)`, with identity budget map and exact error `0`. -/
+ITM UC [Canetti2020]): dishonest-majority (`t = n - 1`) `Computational.ConcreteEmulates` of
+`(fMultiBCWord n cap msgCap).toProtocol` by `multiDSWordProtocol n (n - 1) cap msgCap` across all
+static corruption sets `C : Finset (Fin n)`, with identity budget map and exact error `0`. -/
 theorem multiDSWord_concreteEmulates (n : ℕ) [NeZero n] {cap msgCap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat)
     (hmsgCap : ComputableInPolyTime msgCap encUnary encNat)
     {Q R : Type} (control : WordPort Q R) :
     Computational.ConcreteEmulates
       (multiDSWordRuntimeSource n control) (multiDSWordRuntimeTarget n control)
-      (multiDSWordProtocol n n cap msgCap) (fMultiBCWord n cap msgCap).toProtocol
+      (multiDSWordProtocol n (n - 1) cap msgCap) (fMultiBCWord n cap msgCap).toProtocol
       (fun _ b => b) (fun _ _ => 0) :=
-  fun _ hA => ⟨compSim (multiDSWordSim n n cap msgCap) _,
+  fun _ hA => ⟨compSim (multiDSWordSim n (n - 1) cap msgCap) _,
     multiDSWord_concreteWitness n hcap hmsgCap control hA⟩
 
-/-- Intermediate step toward `#1212` (fixed `n ≥ 1`, `t = n` (`n + 1` rounds) over local ideal
+/-- Intermediate step toward `#1212` (fixed `n ≥ 1`, `t = n - 1` (`n` rounds) over local ideal
 `fMultiSyncSigWord`; static corruption; `dummyAdversary` only; uncapped `multiDSWordTarget` without
-`ExecCap`, `#10521`; not ITM UC [Canetti2020]): unconditional designated uniform strict-PPT
-`Computational.Witness` pairing `dummyAdversary` directly with `multiDSWordSim n n cap msgCap`
-across all static corruption sets `C : Finset (Fin n)`, with no `SteadyAdversaryAdmissible`
-premise. -/
+`ExecCap`, `#10521`; not ITM UC [Canetti2020]): dishonest-majority (`t = n - 1`) designated uniform
+strict-PPT `Computational.Witness` pairing `dummyAdversary` directly with
+`multiDSWordSim n (n - 1) cap msgCap` across all static corruption sets `C : Finset (Fin n)`, with
+no `SteadyAdversaryAdmissible` premise. -/
 theorem multiDSWordDummyWitness (n : ℕ) [NeZero n] {cap msgCap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat)
     (hmsgCap : ComputableInPolyTime msgCap encUnary encNat) :
@@ -1112,18 +1070,19 @@ theorem multiDSWordDummyWitness (n : ℕ) [NeZero n] {cap msgCap : ℕ → ℕ}
       (multiDSWordTarget n
         (RoutedNetQ n (MultiBCInput n) (MultiDSFullNetQ n))
         (RoutedNetR (BroadcastOutput (List Bool)) (DSFullNetR n (List Bool))))
-      (multiDSWordProtocol n n cap msgCap) (fMultiBCWord n cap msgCap).toProtocol
-      (dummyAdversary n _ _) (multiDSWordSim n n cap msgCap) :=
-  (multiDSWordDummyWitness_of_card_le n n hcap hmsgCap).mono id
-    (fun C _ h => ⟨h.1, card_le_fin C⟩) (fun _ _ _ h => h)
+      (multiDSWordProtocol n (n - 1) cap msgCap) (fMultiBCWord n cap msgCap).toProtocol
+      (dummyAdversary n _ _) (multiDSWordSim n (n - 1) cap msgCap) :=
+  (multiDSWordDummyWitness_of_card_le n (n - 1) hcap hmsgCap).mono id
+    (fun C _ h => ⟨h.1, card_le_pred_or_eq_univ C⟩) (fun _ _ _ h => h)
 
 /-- Intermediate step toward `#1212` (falls short of unrestricted `Computational.Realizes`: fixed
-`n ≥ 1`, `t = n` (`n + 1` rounds) over local ideal `fMultiSyncSigWord`; static corruption;
+`n ≥ 1`, `t = n - 1` (`n` rounds) over local ideal `fMultiSyncSigWord`; static corruption;
 `SteadyAdversaryAdmissible`, `#5293`; uncapped `multiDSWordTarget` without `ExecCap`, `#10521`; not
-ITM UC [Canetti2020]): unconditional designated uniform strict-PPT `Computational.Witness` pairing
-any `multiDSWordSource`-eligible adversary `A` with `compSim (multiDSWordSim n n cap msgCap) A`
-across all static corruption sets `C : Finset (Fin n)`, derived from `multiDSWord_concreteWitness`
-via `Computational.ConcreteWitness.toWitness_runtime`. -/
+ITM UC [Canetti2020]): dishonest-majority (`t = n - 1`) designated uniform strict-PPT
+`Computational.Witness` pairing any `multiDSWordSource`-eligible adversary `A` with
+`compSim (multiDSWordSim n (n - 1) cap msgCap) A` across all static corruption sets
+`C : Finset (Fin n)`, derived from `multiDSWord_concreteWitness` via
+`Computational.ConcreteWitness.toWitness_runtime`. -/
 theorem multiDSWordWitness (n : ℕ) [NeZero n] {cap msgCap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat)
     (hmsgCap : ComputableInPolyTime msgCap encUnary encNat)
@@ -1133,27 +1092,27 @@ theorem multiDSWordWitness (n : ℕ) [NeZero n] {cap msgCap : ℕ → ℕ}
     (hA : (multiDSWordSource n control).Eligible control A) :
     Computational.Witness (multiBCPartyPort n) control
       (multiDSWordSource n control) (multiDSWordTarget n Q R)
-      (multiDSWordProtocol n n cap msgCap) (fMultiBCWord n cap msgCap).toProtocol
-      A (compSim (multiDSWordSim n n cap msgCap) A) :=
+      (multiDSWordProtocol n (n - 1) cap msgCap) (fMultiBCWord n cap msgCap).toProtocol
+      A (compSim (multiDSWordSim n (n - 1) cap msgCap) A) :=
   (multiDSWord_concreteWitness n hcap hmsgCap control hA).toWitness_runtime (.const 0)
     fun _ _ => negligible_zero
 
 /-- Intermediate step toward `#1212` (falls short of unrestricted `Computational.Realizes`: fixed
-`n ≥ 1`, `t = n` (`n + 1` rounds) over local ideal `fMultiSyncSigWord` without the two-value relay
+`n ≥ 1`, `t = n - 1` (`n` rounds) over local ideal `fMultiSyncSigWord` without the two-value relay
 cap or `O(n²)` communication bound of [DolevStrong1983] Theorem 3; static corruption;
 `SteadyAdversaryAdmissible`, `#5293`; uncapped `multiDSWordTarget` without `ExecCap`, `#10521`; not
-ITM UC [Canetti2020]): unconditional uniform strict-PPT `Computational.EmulatesOn` of
-`(fMultiBCWord n cap msgCap).toProtocol` by `multiDSWordProtocol n n cap msgCap` across all static
-corruption sets `C : Finset (Fin n)` over any control port `control`, with zero computational
-hardness assumptions. Derived from `multiDSWord_concreteEmulates` via
-`Computational.ConcreteEmulates.toEmulatesOn_runtime`. -/
+ITM UC [Canetti2020]): dishonest-majority (`t = n - 1`) uniform strict-PPT
+`Computational.EmulatesOn` of `(fMultiBCWord n cap msgCap).toProtocol` by
+`multiDSWordProtocol n (n - 1) cap msgCap` across all static corruption sets `C : Finset (Fin n)`
+over any control port `control`, with zero computational hardness assumptions. Derived from
+`multiDSWord_concreteEmulates` via `Computational.ConcreteEmulates.toEmulatesOn_runtime`. -/
 theorem multiDSWord_emulatesOn_admissible (n : ℕ) [NeZero n] {cap msgCap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat)
     (hmsgCap : ComputableInPolyTime msgCap encUnary encNat)
     {Q R : Type} (control : WordPort Q R) :
     Computational.EmulatesOn (multiBCPartyPort n) control
       (multiDSWordSource n control) (multiDSWordTarget n Q R)
-      (multiDSWordProtocol n n cap msgCap) (fMultiBCWord n cap msgCap).toProtocol :=
+      (multiDSWordProtocol n (n - 1) cap msgCap) (fMultiBCWord n cap msgCap).toProtocol :=
   (multiDSWord_concreteEmulates n hcap hmsgCap control).toEmulatesOn_runtime (.const 0)
     fun _ _ => negligible_zero
 
