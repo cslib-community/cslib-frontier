@@ -44,6 +44,8 @@ Intermediate Word-RAM realization step extending
 * `RootStorage.rootKeyQuotSlot_bounds`, `RootStorage.writeRootKeyQuot_congr`: key/quotient slot
   offset bounds, `BitAccessPre` witnesses, and two-write congruence lemmas shared across sibling
   `RootStorage` modules.
+* `RootStorage.memoryCost_writeRootHdrGenProg`, `RootStorage.clientState_writeRootHdrGenProg`:
+  exact memory-operation cost (`4`) and post-state for `writeRootHdrGenProg`.
 * `RootStorage.rootClearOneGenProg_framedTriple`, `RootStorage.realizesBounded_rootClearOneGen`:
   amortized `Memory.FramedTriple` and `RealizesBounded .exact` certificates for
   `rootClearOneGenProg`.
@@ -56,7 +58,8 @@ Intermediate Word-RAM realization step extending
   `RootStorage.WriteRootHdrPre`, `RootStorage.ReadRootHdrPre`,
   `RootStorage.realizesBounded_writeRootHdrGen`, `RootStorage.realizesBounded_readRootHdrGen`,
   `RootStorage.writeRootHdr_framedTriple`, `RootStorage.readRootHdr_framedTriple`, and
-  `RootStorage.rootPoolPtrBounds_of_valid` for reuse across sibling `RootStorage` modules.
+  `RootStorage.rootPoolPtrBounds_of_valid` for reuse across sibling `RootStorage` and
+  subtree-rebuild modules.
 
 ## References
 
@@ -334,6 +337,20 @@ def readRootHdrGenProg : RootForestEnv × ℕ → Memory.Prog ℕ
 @[expose] def ReadRootHdrPre (w : ℕ) : RootForestEnv × ℕ → Memory.State → Prop
   | (fe, hidx), s =>
     ∃ totalBits V, RootForestEnvValid w totalBits V fe s ∧ hidx < 2 * fe.numRoots
+
+/-- Exact memory-operation cost (`4`) of `writeRootHdrGenProg`. -/
+theorem memoryCost_writeRootHdrGenProg (d : RootForestEnv × (ℕ × ℕ)) (s : Memory.State) :
+    memoryCost (writeRootHdrGenProg d) s = 4 := by
+  rcases d with ⟨fe, hidx, v⟩
+  simp only [writeRootHdrGenProg, memoryCost_writeBitsAtGenProg]
+
+/-- Exact `Memory.spec 0` post-state of `writeRootHdrGenProg`. -/
+theorem clientState_writeRootHdrGenProg (fe : RootForestEnv) (hidx v : ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientState s (writeRootHdrGenProg (fe, (hidx, v))) =
+      { mem := writeBitsAt fe.streamBase (fe.forestBitOff + hidx * fe.ptrBits) fe.ptrBits fe.w
+          s.mem v,
+        frontier := s.frontier } := by
+  simp only [writeRootHdrGenProg, clientState_writeBitsAtGenProg]
 
 private theorem rootHdr_facts {w totalBits V hidx : ℕ} {fe : RootForestEnv}
     {s : Memory.State} (hv : RootForestEnvValid w totalBits V fe s)

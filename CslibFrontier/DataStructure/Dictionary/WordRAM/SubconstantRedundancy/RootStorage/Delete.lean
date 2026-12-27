@@ -27,6 +27,8 @@ Word-RAM realization step extending `...RootStorage.Query` toward `#5349` ([LiLi
 
 ## Main results
 
+* `RootStorage.validRootSlice_delete_spec`: preserves `ValidRootSlice` across `btreeDelete` when
+  `insCount ≤ 2 * P.tableCap 1`, updating `mapFn` to `Function.update mapFn q none`.
 * `RootStorage.memoryCost_readRootKeyQuotGenProg`, `RootStorage.realizesBounded_readRootKeyQuotGen`,
   `RootStorage.readRootKeyQuot_framedTriple`: exact `memoryCost = 4`, `RealizesBounded .exact`
   (`work = 0`), and read-only `Memory.FramedTriple` for `readRootKeyQuotGenProg`.
@@ -110,7 +112,9 @@ private theorem validRootSlice_update_spec {q newVal : ℕ}
         (congrArg (2 ^ RootForestEnv.valLaneBits ·) hfe ▸ hval)
       ⟨T', ha_eq, hrt', hpot', hT'⟩
 
-private theorem validRootSlice_delete_spec {q : ℕ}
+/-- Deleting a key `q < 2 ^ fpBits` from a canonical level-1 B+-tree slice preserves
+`ValidRootSlice` at the same `insCount ≤ 2 * P.tableCap 1` and updates `mapFn q` to `none`. -/
+theorem validRootSlice_delete_spec {q : ℕ}
     (hfe : fe = canonicalRootForestEnv h fe.w fe.streamBase fe.forestBitOff)
     (hins : insCount ≤ 2 * (canonicalSchedule h).tableCap 1)
     (hv : ValidRootSlice (canonicalSchedule h) insCount sl mapFn)
