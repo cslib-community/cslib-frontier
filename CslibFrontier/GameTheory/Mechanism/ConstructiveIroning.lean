@@ -999,18 +999,6 @@ theorem Mechanism.IsIR.isInterimIR_id {M : Mechanism ι} (hIR : M.IsIR)
     simpa only [Pi.zero_apply, Mechanism.utility, Function.update_self] using
       hIR i (Function.update w i v) (update_nonneg hw i hv.1)
 
-/-- For any measurable, bounded allocation rule `x` with `0 ≤ x ≤ 1`, Myerson's mechanism
-`myerson x` is interim individually rational under truthful bidding. -/
-theorem myerson_isInterimIR_id (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
-    {x : (ι → ℝ) → ι → ℝ} (hxm : ∀ i, Measurable fun v => x v i)
-    (hx01 : ∀ v, 0 ≤ v → ∀ i, 0 ≤ x v i ∧ x v i ≤ 1) :
-    (myerson x).IsInterimIR μ h (fun _ v => v) :=
-  let hnn := fun i => (hμ i).ae_mem.mono fun _ hv => hv.1
-  let hB := fun i v hv => (abs_of_nonneg (hx01 v hv i).1).trans_le (hx01 v hv i).2
-  (myerson_isIR fun b hb i => (hx01 b hb i).1).isInterimIR_id hnn
-    (fun i _ hv => (integrable_myerson_update i (fun j _ => hnn j) (hxm i) (hB i) hv.1).1)
-    (fun i _ hv => (integrable_myerson_update i (fun j _ => hnn j) (hxm i) (hB i) hv.1).2)
-
 omit [DecidableEq ι] in
 private theorem ae_pos_pi (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i)) :
     ∀ᵐ v ∂Measure.pi μ, ∀ i, 0 < v i :=
@@ -1242,8 +1230,14 @@ theorem myerson_ironedSellerReserve_interimOptimal_id [Fintype ι]
 theorem myerson_ironedSellerReserve_isInterimIR_id [Fintype ι]
     (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i)) (v₀ : ℝ) :
     (myerson (ironedSellerReserveAllocation μ h v₀)).IsInterimIR μ h (fun _ v => v) :=
-  myerson_isInterimIR_id hμ (measurable_ironedSellerReserveAllocation hμ v₀)
-    fun b _ i => ironedSellerReserveAllocation_nonneg_le_one μ h v₀ b i
+  let hnn := fun i => (hμ i).ae_mem.mono fun _ hv => hv.1
+  let hxm := measurable_ironedSellerReserveAllocation hμ v₀
+  let hB := fun i b _ =>
+    (abs_of_nonneg (ironedSellerReserveAllocation_nonneg_le_one μ h v₀ b i).1).trans_le
+      (ironedSellerReserveAllocation_nonneg_le_one μ h v₀ b i).2
+  (myerson_ironedSellerReserve_isIR μ h v₀).isInterimIR_id hnn
+    (fun i _ hv => (integrable_myerson_update i (fun j _ => hnn j) (hxm i) (hB i) hv.1).1)
+    (fun i _ hv => (integrable_myerson_update i (fun j _ => hnn j) (hxm i) (hB i) hv.1).2)
 
 private theorem clampPosThreshold_max_singleItem [Fintype ι] {φ : ι → ℝ → ℝ} (t : ℝ) {v : ι → ℝ}
     (hv : ∀ i, 0 < v i) {y : ι → ℝ} (hy : y ∈ singleItemSimplex) :
