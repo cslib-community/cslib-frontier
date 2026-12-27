@@ -644,7 +644,8 @@ theorem absorbAdversary_otEchoDouble_otFeedback (C : Finset (Fin 2)) (κ : ℕ) 
 -- Full `#10521` negative separation for all static `C : Finset (Fin 2)` and `len κ = κ + 2`:
 -- `otEchoDoubleAdv` is eligible in `dynStringOTExecCutSource`, `otFeedbackEnv` is strict-PPT and
 -- `(X + 1)`-query-bounded, yet `Profile.execCut` rejects `otEchoDoubleAdv` and BOTH `compSim`-
--- composed simulators (`¬ AdversaryCap`, `¬ HasPolyRequestCost`, `¬ Tests`, and
+-- composed simulators (`¬ AdversaryCap`, `¬ Tests`—ruling out any inline unary-encoded polynomial
+-- `WordInterface.requestCost` bound on `otFeedbackEnv` in `dynStringOTExecCutSource`—and
 -- `¬ Nonempty (Computational.Witness ...)`), while the uncapped target `Profile.all` DOES admit
 -- `Computational.Witness` for the exact same concrete pairs `(otEchoDoubleAdv, S₁)` and `S₂`.
 example (C : Finset (Fin 2)) :
