@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
@@ -374,11 +375,9 @@ theorem advantage_uniformOfFintype_bind_ite_le {α : Type*} [Fintype α] [Nonemp
       rw [h0a, h1a]
   simp only [↓reduceIte, hsum_eq, hsum_h, hz]
   have hu₀ : 0 ≤ (u₀ true).toReal ∧ (u₀ true).toReal ≤ 1 :=
-    ⟨ENNReal.toReal_nonneg,
-      ENNReal.toReal_le_of_le_ofReal zero_le_one (by simpa using PMF.coe_le_one u₀ true)⟩
+    ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one u₀ true⟩
   have hu₁ : 0 ≤ (u₁ true).toReal ∧ (u₁ true).toReal ≤ 1 :=
-    ⟨ENNReal.toReal_nonneg,
-      ENNReal.toReal_le_of_le_ofReal zero_le_one (by simpa using PMF.coe_le_one u₁ true)⟩
+    ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one u₁ true⟩
   by_cases hS : 0 ≤ S
   · simp only [hS, decide_true, ↓reduceIte, abs_of_nonneg (by linarith : (0 : ℝ) ≤ 1 + S), abs_le]
     exact ⟨by linarith, by linarith⟩

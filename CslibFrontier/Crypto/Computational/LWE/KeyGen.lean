@@ -31,13 +31,25 @@ generation `[B * t + e | B]`, flat uniform random tapes, serialized list/word co
 distributional bridges to `DecisionLWE`, and uniform strict polynomial-time certificates.
 
 Source-deviation note relative to [Regev2009, Section 5] and [GentrySahaiWaters2013, Sections 2
-and 3.1]: the PKE key generators `keyGen` and `keyGenSerialized` deterministically clamp the
-degenerate all-zero public matrix `A = 0` to a canonical zero-error nonzero LWE key pair
-(`fallbackEntry w • (E_{0,0} + E_{0,1})` paired with nonzero secret `fallbackSecret n w = e_0` for
-`0 < n`) whenever `0 < m` and `0 < w`, preventing deterministic cleartext collapse and
-zero-secret-key recovery under serialized encryption while keeping public-key replacement reductions
-exact via `clampPublicMatrix` and `clampPublicWord`. Unfiltered LWE sample pairs for query-mask
-protocols are exposed separately as `samplePair` and `samplePairSerialized`.
+and 3.1]: `keyGen` checks `if A = 0` on `A = publicMatrixInt inputs.publicPart inputs.secret
+inputs.error` (and `keyGenSerialized` checks `if pk.any id`), replacing any `A = 0` draw with
+`(clampPublicMatrix n m w 0, fallbackSecret n w)` (serialized as `(clampPublicWord n m w [],
+secretSerialized n w [1])`). Specifically:
+* When `m = 0 ∨ w = 0`, every public matrix is `0`, so `clampPublicMatrix n m w 0 = 0` and
+  `clampPublicWord n m w` always returns `[]`, while `keyGen` still replaces `inputs.secret` with
+  `fallbackSecret n w` (nontrivial when `0 < n` and `0 < w`).
+* When `n = 0`, `0 < m`, and `0 < w`, `clampPublicMatrix 0 m w 0` is nonzero with `(0, 0)` entry
+  `fallbackEntry w`, corresponding to nonzero LWE error `fallbackEntry w` rather than zero error.
+* When `0 < n`, `0 < m`, and `0 < w`, `(clampPublicMatrix n m w 0, fallbackSecret n w)` equals
+  `(publicMatrixInt (fallbackEntry w • E_{0,0}) (fallbackSecret n w) 0, fallbackSecret n w)`: a
+  fixed, publicly known, zero-error, non-confidential fallback key pair. Generated public keys are
+  nonzero and decrypt with zero error under `fallbackSecret n w`; IND-CPA and LoR-CPA hold not
+  because the fallback key is confidential, but because `A = 0` is a single matrix event whose
+  extremal `±1` distinguishing gap is already covered by the uniform leftover-hash bound
+  (`Game.advantage_uniformOfFintype_bind_ite_le`) after pre-composing Decision-LWE reductions with
+  `clampPublicWord`.
+Unfiltered LWE sample pairs for query-mask protocols are exposed separately as `samplePair` and
+`samplePairSerialized`.
 
 ## Main definitions
 
@@ -67,17 +79,18 @@ protocols are exposed separately as `samplePair` and `samplePairSerialized`.
 ## Main results
 
 * `Cslib.Crypto.LWE.publicMatrix_mulVec_secretVector`,
-  `Cslib.Crypto.LWE.publicMatrixInt_mulVec_secretVector`: exact inner-product error identity.
+  `Cslib.Crypto.LWE.publicMatrixInt_mulVec_secretVector`,
+  `Cslib.Crypto.LWE.publicMatrixInt_zero`: exact inner-product error identity and zero-input
+  normalization.
 * `Cslib.Crypto.LWE.secretProductResidue_eq`,
   `Cslib.Crypto.LWE.secretProductResidue_eq_dotProduct`: exact `ZMod.val` characterization of
   `secretProductResidue`.
 * `Cslib.Crypto.LWE.mem_support_sampleKeyInputs_iff`,
   `Cslib.Crypto.LWE.fst_ne_zero_of_mem_support_keyGen`,
   `Cslib.Crypto.LWE.exists_keyInputs_of_mem_support_keyGen`,
-  `Cslib.Crypto.LWE.clampPublicMatrix_zero_mem_support_keyGen`,
-  `Cslib.Crypto.LWE.clampPublicWord_nil_mem_support_keyGenSerialized`: coordinatewise error bound,
+  `Cslib.Crypto.LWE.validPublicWord_of_mem_support_keyGenSerialized`: coordinatewise error bound,
   nonzero supported public keys for `0 < m` and `0 < w`, valid key-input witnesses for `0 < n`, and
-  support membership of the clamped fallback pair.
+  `validPublicWord` acceptance on `keyGenSerialized` support for `0 < m` and `0 < w`.
 * `Cslib.Crypto.LWE.exists_uniform_seed_sampleKeyInputs`: flat uniform bit-tape realization.
 * `Cslib.Crypto.LWE.noiseLaw_zero`, `Cslib.Crypto.LWE.pi_noiseLaw_zero`: zero-parameter
   centered-binomial modular noise and its independent product are the point mass at `0`.
@@ -143,6 +156,12 @@ theorem publicMatrixInt_mulVec_secretVector {n m w : ℕ}
     (t : Fin n → ZMod (2 ^ w)) (error : Fin m → ℤ) :
     publicMatrixInt B t error *ᵥ secretVector t = fun i => (error i : ZMod (2 ^ w)) :=
   publicMatrix_mulVec_secretVector B t _
+
+/-- All-zero matrix, secret, and integer error inputs produce the zero LWE public matrix. -/
+@[simp] theorem publicMatrixInt_zero (n m w : ℕ) :
+    publicMatrixInt (0 : _root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w))) 0 0 = 0 := by
+  ext i j
+  refine Fin.cases ?_ (fun _ => ?_) j <;> simp [publicMatrixInt, publicMatrix]
 
 /-! ### Typed LWE key sampling -/
 
@@ -224,21 +243,23 @@ noncomputable def samplePair (n m w η : ℕ) :
   let inputs ← sampleKeyInputs n m w η
   return (publicMatrixInt inputs.publicPart inputs.secret inputs.error, inputs.secret)
 
-/-- Canonical nonzero fallback residue for `clampPublicMatrix` and `clampPublicWord`: `1` for
-`w ≤ 2` and `2 ^ (w - 1) + 1` for `w ≥ 3`, setting both the low bit and (for `w ≥ 3`) the
-half-modulus bit so random encryption coins mask both bit `0` and zero-secret-key rounding across
-all positive modulus widths. -/
+/-- Canonical fallback residue for `clampPublicMatrix` and `clampPublicWord`: `1` for `w ≤ 2` and
+`2 ^ (w - 1) + 1` for `w ≥ 3`, setting both the low bit and (for `w ≥ 3`) the half-modulus bit so
+fresh encryptions under the fixed publicly known fallback matrix mask bit `0` and do not decrypt
+under an all-zero secret key across positive modulus widths. -/
 def fallbackEntry (w : ℕ) : ℕ :=
   if w ≤ 2 then 1 else 2 ^ (w - 1) + 1
 
-/-- Canonical fallback secret vector `(1, 0, …, 0)` paired with `clampPublicMatrix n m w 0` when
-`keyGen` clamps an all-zero public matrix. -/
+/-- Canonical publicly known fallback secret vector `(1, 0, …, 0)` paired with
+`clampPublicMatrix n m w 0` whenever `keyGen` draws `A = 0`. -/
 def fallbackSecret (n w : ℕ) : Fin n → ZMod (2 ^ w) :=
   fun k => if k.val = 0 then 1 else 0
 
-/-- Replace an all-zero public matrix with a canonical nonzero public matrix when `0 < m` and
-`0 < w` (and with `0` in zero-bit degenerate dimensions). For `0 < n`, the fallback equals
-`publicMatrixInt (fallbackEntry w • E_{0,0}) (fallbackSecret n w) 0`. -/
+/-- Replace `A = 0` with the canonical fallback matrix (nonzero when `0 < m` and `0 < w`, and `0`
+when `m = 0 ∨ w = 0`). For `0 < n`, the fallback equals
+`publicMatrixInt (fallbackEntry w • E_{0,0}) (fallbackSecret n w) 0` (zero error under the fixed
+publicly known secret `fallbackSecret n w`); at `n = 0` (`0 < m`, `0 < w`), its `(0, 0)` entry
+corresponds to nonzero error `fallbackEntry w`. -/
 def clampPublicMatrix (n m w : ℕ)
     (A : _root_.Matrix (Fin m) (Fin (n + 1)) (ZMod (2 ^ w))) :
     _root_.Matrix (Fin m) (Fin (n + 1)) (ZMod (2 ^ w)) :=
@@ -288,31 +309,16 @@ theorem clampPublicMatrix_eq_self_of_zero {n m w : ℕ} (h : m = 0 ∨ w = 0)
     ext i j
     exact Subsingleton.elim _ _
 
-/-- Generate an LWE public matrix `[B * t + e | B]` paired with the sampled secret `t`, clamping
-the degenerate all-zero public matrix `A = 0` to `clampPublicMatrix n m w 0` with secret
-`fallbackSecret n w` whenever `0 < m` and `0 < w`. -/
+/-- Generate an LWE public matrix `A = [B * t + e | B]` paired with the sampled secret `t`,
+checking `if A = 0` and replacing any `A = 0` draw with the fixed publicly known fallback pair
+`(clampPublicMatrix n m w 0, fallbackSecret n w)` (nonzero when `0 < m` and `0 < w`, zero-error and
+non-confidential for `0 < n`, having nonzero error `fallbackEntry w` at `n = 0` when `0 < m` and
+`0 < w`, and still replacing `inputs.secret` with `fallbackSecret n w` when `m = 0 ∨ w = 0`). -/
 noncomputable def keyGen (n m w η : ℕ) :
     ProbComp (_root_.Matrix (Fin m) (Fin (n + 1)) (ZMod (2 ^ w)) × (Fin n → ZMod (2 ^ w))) := do
   let inputs ← sampleKeyInputs n m w η
   let A := publicMatrixInt inputs.publicPart inputs.secret inputs.error
   return if A = 0 then (clampPublicMatrix n m w 0, fallbackSecret n w) else (A, inputs.secret)
-
-/-- The canonical clamped fallback pair always lies in the support of `keyGen n m w η` (via the
-all-zero `KeyInputs` draw). -/
-theorem clampPublicMatrix_zero_mem_support_keyGen (n m w η : ℕ) :
-    (clampPublicMatrix n m w 0, fallbackSecret n w) ∈
-      (ProbComp.eval (keyGen n m w η)).support := by
-  have h0in : (⟨0, 0, 0⟩ : KeyInputs n m w) ∈
-      (ProbComp.eval (sampleKeyInputs n m w η)).support := by
-    rw [mem_support_sampleKeyInputs_iff]
-    intro _
-    exact Nat.zero_le η
-  have hpub0 : publicMatrixInt (0 : _root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w))) 0 0 = 0 := by
-    ext i j
-    refine Fin.cases ?_ (fun _ => ?_) j <;> simp [publicMatrixInt, publicMatrix]
-  simp only [keyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff]
-  exact ⟨⟨0, 0, 0⟩, h0in, by simp [hpub0]⟩
 
 /-- Every public matrix in the support of `keyGen n m w η` is nonzero when `0 < m` and `0 < w`. -/
 theorem fst_ne_zero_of_mem_support_keyGen {n m w η : ℕ} (hm : 0 < m) (hw : 0 < w)
@@ -633,8 +639,9 @@ theorem validPublicWord_toBinary {n m w : ℕ}
   simp only [validPublicWord, Cslib.Matrix.length_toBinary, beq_self_eq_true, Bool.true_and,
     Cslib.Matrix.any_toBinary_eq_decide_ne_zero]
 
-/-- Clamp a serialized public-key word to a canonical nonzero public word unless it already
-satisfies `validPublicWord n m w`. -/
+/-- Return `word` if it satisfies `validPublicWord n m w`; otherwise build the canonical fallback
+public word (nonzero of length `m * (n + 1) * w` when `0 < m` and `0 < w`, and `[]` when
+`m = 0 ∨ w = 0`). -/
 def clampPublicWord (n m w : ℕ) (word : List Bool) : List Bool :=
   if validPublicWord n m w word then word
   else Cslib.Matrix.buildBinary m (n + 1) w fun i j =>
@@ -668,8 +675,11 @@ theorem clampPublicWord_toBinary {n m w : ℕ}
   · unfold clampPublicWord clampPublicMatrix
     simp only [validPublicWord_toBinary, ne_eq, hA, not_false_eq_true, decide_true, ↓reduceIte]
 
-/-- Sample random key inputs and run the serialized public-key computation, clamping the degenerate
-all-zero public word to `clampPublicWord n m w []` paired with `secretSerialized n w [1]`. -/
+/-- Sample random key inputs and run the serialized public-key computation `pk`, returning
+`(pk, secretSerialized n w inputs.secret)` when `pk.any id` holds (`A ≠ 0`) and otherwise
+returning the fixed publicly known fallback pair
+`(clampPublicWord n m w [], secretSerialized n w [1])` (which yields `[]` for the public word and
+still replaces `inputs.secret` when `m = 0 ∨ w = 0`). -/
 noncomputable def keyGenSerialized (n m w η : ℕ) : ProbComp (List Bool × List Bool) := do
   let inputs ← sampleKeyInputsSerialized n m w η
   let pk := publicMatrixSerialized n m w inputs
@@ -757,15 +767,16 @@ theorem eval_keyGenSerialized (n m w η : ℕ) :
       serializePublicMatrix, toBinary_clampPublicMatrix_zero, secretSerialized_singleton_one]
   · simp only [hA, ne_eq, not_false_eq_true, decide_true, ↓reduceIte, serializePublicMatrix]
 
-/-- The serialized clamped fallback pair always lies in the support of
-`keyGenSerialized n m w η`. -/
-theorem clampPublicWord_nil_mem_support_keyGenSerialized (n m w η : ℕ) :
-    (clampPublicWord n m w [], secretSerialized n w [1]) ∈
-      (ProbComp.eval (keyGenSerialized n m w η)).support := by
-  rw [eval_keyGenSerialized, PMF.mem_support_map_iff]
-  exact ⟨(clampPublicMatrix n m w 0, fallbackSecret n w),
-    clampPublicMatrix_zero_mem_support_keyGen n m w η,
-    Prod.ext (toBinary_clampPublicMatrix_zero n m w) (secretSerialized_singleton_one n w).symm⟩
+/-- Every public-key word in the support of `keyGenSerialized n m w η` passes
+`validPublicWord` whenever `0 < m` and `0 < w`. -/
+theorem validPublicWord_of_mem_support_keyGenSerialized {n m w η : ℕ} (hm : 0 < m) (hw : 0 < w)
+    {keys : List Bool × List Bool}
+    (hkeys : keys ∈ (ProbComp.eval (keyGenSerialized n m w η)).support) :
+    validPublicWord n m w keys.1 = true := by
+  rw [eval_keyGenSerialized, PMF.mem_support_map_iff] at hkeys
+  obtain ⟨typedKeys, htyped, rfl⟩ := hkeys
+  rw [serializePublicMatrix, validPublicWord_toBinary, decide_eq_true_eq]
+  exact fst_ne_zero_of_mem_support_keyGen hm hw htyped
 
 /-! ### Decision-LWE error law and public-word ensembles -/
 

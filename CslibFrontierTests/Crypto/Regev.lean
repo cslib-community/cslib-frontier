@@ -271,8 +271,11 @@ example :
           ∃ cw ∈ (ProbComp.eval (encryptSerialized 0 1 1 skPk.1 false)).support,
             decryptSerialized 0 1 skPk.2 cw ≠ some false := by
   let fk := (LWE.clampPublicMatrix 0 1 1 0, LWE.fallbackSecret 0 1)
-  have hfk : fk ∈ (ProbComp.eval (LWE.keyGen 0 1 1 0)).support :=
-    LWE.clampPublicMatrix_zero_mem_support_keyGen 0 1 1 0
+  have hfk : fk ∈ (ProbComp.eval (LWE.keyGen 0 1 1 0)).support := by
+    simp only [LWE.keyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+      PMF.mem_support_pure_iff]
+    exact ⟨⟨0, 0, 0⟩, (LWE.mem_support_sampleKeyInputs_iff 0 1 1 0 _).mpr (by decide),
+      by decide +kernel⟩
   let c : Ciphertext 0 1 := encryptWithCoins fk.1 false ![true]
   have hc : c ∈ (ProbComp.eval (encrypt fk.1 false)).support := by
     rw [eval_encrypt, PMF.mem_support_map_iff]
@@ -288,11 +291,11 @@ example :
   · simpa only [decryptSerialized_serialize, Nat.one_pos, ↓reduceIte, ne_eq, Option.some.injEq]
       using hdec
 
--- Clamped fallback soundness in positive dimension (`n = 1, m = 2, w = 4`): on the honest clamped
--- fallback key pair `(LWE.clampPublicWord 1 2 4 [], LWE.secretSerialized 1 4 [1])` in
--- `LWE.keyGenSerialized.support`, coin `[true, false]` masks coordinate `0` (flipping the
+-- Fixed fallback key behavior in positive dimension (`n = 1, m = 2, w = 4`): on the deterministic
+-- publicly known fallback key pair `(LWE.clampPublicWord 1 2 4 [], LWE.secretSerialized 1 4 [1])`
+-- in `LWE.keyGenSerialized.support`, coin `[true, false]` masks coordinate `0` (flipping the
 -- half-modulus message bit `ct.getD 3 false` to `!μ`) so empty secret `[]` is rejected (`none`),
--- the all-zero secret key decrypts to `some (!μ)`, and the honest fallback secret key decrypts to
+-- the all-zero secret key decrypts to `some (!μ)`, and the known fallback secret key decrypts to
 -- `some μ`.
 example (η : ℕ) :
     (LWE.clampPublicWord 1 2 4 [], LWE.secretSerialized 1 4 [1]) ∈
@@ -302,8 +305,13 @@ example (η : ℕ) :
       ct.getD 3 false = !μ ∧
         decryptSerialized 1 4 [] ct = none ∧
         decryptSerialized 1 4 (List.replicate 4 false) ct = some (!μ) ∧
-        decryptSerialized 1 4 (LWE.secretSerialized 1 4 [1]) ct = some μ :=
-  ⟨LWE.clampPublicWord_nil_mem_support_keyGenSerialized 1 2 4 η, by decide +kernel⟩
+        decryptSerialized 1 4 (LWE.secretSerialized 1 4 [1]) ct = some μ := by
+  refine ⟨?_, by decide +kernel⟩
+  simp only [LWE.keyGenSerialized, ProbComp.eval_bind, ProbComp.eval_pure,
+    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+  refine ⟨LWE.serializeKeyInputs (⟨0, 0, 0⟩ : LWE.KeyInputs 1 2 4), ?_, by decide +kernel⟩
+  rw [LWE.eval_sampleKeyInputsSerialized, PMF.mem_support_map_iff]
+  exact ⟨⟨0, 0, 0⟩, (LWE.mem_support_sampleKeyInputs_iff 1 2 4 η _).mpr fun _ => Nat.zero_le η, rfl⟩
 
 -- The asymptotic theorem applies to an actual family; only decision LWE remains assumed.
 example (hLWE : DecisionLWE Homomorphic.GSW.Parameters.dimension

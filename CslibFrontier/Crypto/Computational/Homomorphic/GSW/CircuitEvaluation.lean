@@ -337,7 +337,7 @@ theorem keyGenSerialized_encrypt_correct {n m w η : ℕ} (hn : 0 < n) (hm : 0 <
     {ciphertext : List Bool}
     (hciphertext : ciphertext ∈ (ProbComp.eval (encryptSerialized n m w keys.1 μ)).support) :
     decryptSerialized n w keys.2 ciphertext = μ := by
-  have hvalid := validPublicWord_of_mem_support_keyGenSerialized hm hw hkeys
+  have hvalid := LWE.validPublicWord_of_mem_support_keyGenSerialized hm hw hkeys
   rw [LWE.eval_keyGenSerialized, PMF.mem_support_map_iff] at hkeys
   obtain ⟨_, hk, rfl⟩ := hkeys
   simp only [eval_encryptSerialized, hvalid, ↓reduceIte, PMF.mem_support_map_iff] at hciphertext
@@ -354,7 +354,7 @@ theorem keyGenSerialized_nand_correct {n m w η : ℕ} (hn : 0 < n) (hm : 0 < m)
     (hleft : left ∈ (ProbComp.eval (encryptSerialized n m w keys.1 μ₁)).support)
     (hright : right ∈ (ProbComp.eval (encryptSerialized n m w keys.1 μ₂)).support) :
     decryptSerialized n w keys.2 (nandSerialized n w left right) = !(μ₁ && μ₂) := by
-  have hvalid := validPublicWord_of_mem_support_keyGenSerialized hm hw hkeys
+  have hvalid := LWE.validPublicWord_of_mem_support_keyGenSerialized hm hw hkeys
   rw [LWE.eval_keyGenSerialized, PMF.mem_support_map_iff] at hkeys
   obtain ⟨_, hk, rfl⟩ := hkeys
   simp only [eval_encryptSerialized, hvalid, ↓reduceIte, PMF.mem_support_map_iff] at hleft hright
@@ -543,14 +543,14 @@ theorem boundedError_encryptSerialized {n m w η : ℕ} (hn : 0 < n) (hm : 0 < m
     (hciphertext : ciphertext ∈ (ProbComp.eval (encryptSerialized n m w keys.1 μ)).support) :
     BoundedError n w keys.2 (m * η) μ ciphertext := by
   rcases Nat.eq_zero_or_pos w with rfl | hw
-  · have hinv : validPublicWord n m 0 keys.1 = false := by
-      unfold validPublicWord LWE.validPublicWord
+  · have hinv : LWE.validPublicWord n m 0 keys.1 = false := by
+      unfold LWE.validPublicWord
       cases keys.1 <;> rfl
     simp only [eval_encryptSerialized, hinv, Bool.false_eq_true, ↓reduceIte,
       PMF.mem_support_pure_iff] at hciphertext
     subst hciphertext
     exact ⟨by simp, fun i => i.2.elim0, funext fun i => i.2.elim0, fun i => i.2.elim0⟩
-  · have hvalid := validPublicWord_of_mem_support_keyGenSerialized hm hw hkeys
+  · have hvalid := LWE.validPublicWord_of_mem_support_keyGenSerialized hm hw hkeys
     supp_cases hkeys [LWE.eval_keyGenSerialized] with ⟨typedKeys, htypedKeys, rfl⟩
     simp only [eval_encryptSerialized, hvalid, ↓reduceIte, PMF.mem_support_map_iff] at hciphertext
     simp only [LWE.serializePublicMatrix, Cslib.Matrix.ofBinary_toBinary] at hciphertext

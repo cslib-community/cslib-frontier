@@ -29,9 +29,11 @@ significant first. Dimensions use unary encodings and strict PPT certificates ch
 public-key, message, coin, and ciphertext words.
 
 Source-deviation note relative to [GentrySahaiWaters2013, Section 3.1]: `encryptSerialized`
-validates `validPublicWord n m w publicWord` (exact bit length `m * (n + 1) * w` and at least one
-`true` bit, rejecting empty, short, oversized, and all-zero public-key words with `[]`), preventing
-deterministic cleartext collapse and trailing-suffix malleability on serialized public keys.
+validates `LWE.validPublicWord n m w publicWord` (exact bit length `m * (n + 1) * w` and at least
+one `true` bit), rejecting empty, wrong-length (truncated or trailing-suffix), and all-zero
+public-key words with `[]`. This prevents full collapse of `μ • G + R * A` to `μ • G` at `A = 0`
+and trailing-suffix malleability on serialized public keys (without excluding nonzero matrices that
+contain an all-zero column).
 
 ## Main definitions
 
@@ -40,8 +42,8 @@ deterministic cleartext collapse and trailing-suffix malleability on serialized 
   `decodeCoins`: nested list representation, framing encoding, sampler, and total decoder for
   encryption coins.
 * `serializeCiphertext`, `decodeCiphertext`: canonical ciphertext bit words and total decoder.
-* `validPublicWord`, `encryptEntry`, `encryptWithCoinsSerialized`, `encryptSerialized`:
-  public-key bit-word validator and executable ciphertext computations.
+* `encryptEntry`, `encryptWithCoinsSerialized`, `encryptSerialized`: executable ciphertext
+  computations (with public-key bit-word validation via `LWE.validPublicWord`).
 
 ## Main results
 
@@ -54,10 +56,9 @@ deterministic cleartext collapse and trailing-suffix malleability on serialized 
   `eval_decodeCoins_sampleCoinsSerialized`: native certificate and bridges for serialized coins.
 * `decode_serializeCiphertext`, `length_serializeCiphertext`: exact typed ciphertext roundtrip
   and length.
-* `validPublicWord_serializePublicMatrix`, `validPublicWord_of_mem_support_keyGenSerialized`,
-  `encryptWithCoinsSerialized_eq`, `eval_encryptSerialized`,
-  `eval_encryptSerialized_serializePublicMatrix`: public-key validation soundness on honest keys,
-  plus deterministic and probabilistic bridges.
+* `encryptWithCoinsSerialized_eq`, `eval_encryptSerialized`,
+  `eval_encryptSerialized_serializePublicMatrix`: deterministic and probabilistic bridges to typed
+  encryption (rejecting invalid or all-zero public-key words with `PMF.pure []`).
 * `computableInPolyTime_encryptEntry`, `computableInPolyTime_encryptWithCoinsSerialized`,
   `isPPTOn_encryptSerialized`: uniform native polynomial-time and strict-PPT certificates.
 
@@ -328,16 +329,12 @@ def encryptWithCoinsSerialized (n m w : ℕ) (publicWord : List Bool) (message :
       (List.range (n + 1)).flatMap fun j =>
         lowBits w (encryptEntry n m w publicWord message coins i k j)
 
-/-- A serialized GSW public-key word is valid when it has exact bit length `m * (n + 1) * w` and is
-not all-zero (`LWE.validPublicWord`). -/
-abbrev validPublicWord (n m w : ℕ) (publicWord : List Bool) : Bool :=
-  LWE.validPublicWord n m w publicWord
-
-/-- Validate `publicWord` for exact bit length `m * (n + 1) * w` and nonzeroness; if valid, sample
-Boolean coins and run the ciphertext computation, and otherwise reject with `[]`. -/
+/-- Validate `LWE.validPublicWord n m w publicWord` (exact bit length `m * (n + 1) * w` and
+nonzeroness); if valid, sample Boolean coins and run the ciphertext computation, and otherwise
+reject with `[]`. -/
 noncomputable def encryptSerialized (n m w : ℕ) (publicWord : List Bool) (message : Bool) :
     ProbComp (List Bool) :=
-  if validPublicWord n m w publicWord then do
+  if LWE.validPublicWord n m w publicWord then do
     let coins ← sampleCoinsSerialized n m w
     return encryptWithCoinsSerialized n m w publicWord message coins
   else
@@ -402,35 +399,17 @@ theorem length_encryptWithCoinsSerialized (n m w : ℕ) (publicWord : List Bool)
     (encryptWithCoinsSerialized n m w publicWord message coins).length = ((n + 1) * w) ^ 2 := by
   simp [encryptWithCoinsSerialized, List.length_flatMap, pow_two, Nat.mul_assoc]
 
-/-- A canonical serialized public matrix passes `validPublicWord` if and only if the matrix is
-nonzero. -/
-theorem validPublicWord_serializePublicMatrix {n m w : ℕ}
-    (A : _root_.Matrix (Fin m) (Fin (n + 1)) (ZMod (2 ^ w))) :
-    validPublicWord n m w (LWE.serializePublicMatrix A) = decide (A ≠ 0) :=
-  LWE.validPublicWord_toBinary A
-
-/-- Every public-key word in the support of `LWE.keyGenSerialized n m w η` passes
-`validPublicWord` whenever `0 < m` and `0 < w`. -/
-theorem validPublicWord_of_mem_support_keyGenSerialized {n m w η : ℕ} (hm : 0 < m) (hw : 0 < w)
-    {keys : List Bool × List Bool}
-    (hkeys : keys ∈ (ProbComp.eval (LWE.keyGenSerialized n m w η)).support) :
-    validPublicWord n m w keys.1 = true := by
-  rw [LWE.eval_keyGenSerialized, PMF.mem_support_map_iff] at hkeys
-  obtain ⟨typedKeys, htyped, rfl⟩ := hkeys
-  rw [validPublicWord_serializePublicMatrix, decide_eq_true_eq]
-  exact LWE.fst_ne_zero_of_mem_support_keyGen hm hw htyped
-
 /-- On valid public-key words, `encryptSerialized` agrees with typed encryption of the decoded
 matrix; on invalid, empty, oversized, or all-zero words, it rejects with `PMF.pure []`. -/
 theorem eval_encryptSerialized (n m w : ℕ) (publicWord : List Bool) (message : Bool) :
     ProbComp.eval (encryptSerialized n m w publicWord message) =
-      if validPublicWord n m w publicWord then
+      if LWE.validPublicWord n m w publicWord then
         (ProbComp.eval (encrypt (Cslib.Matrix.ofBinary m (n + 1) w publicWord) message)).map
           serializeCiphertext
       else
         PMF.pure [] := by
   unfold encryptSerialized
-  by_cases h : validPublicWord n m w publicWord
+  by_cases h : LWE.validPublicWord n m w publicWord
   · simp only [h, ↓reduceIte, pmf_norm, encrypt, eval_sampleCoinsSerialized,
       encryptWithCoinsSerialized_eq, decode_serializeCoins]
   · simp only [h, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure]
@@ -442,10 +421,10 @@ theorem eval_encryptSerialized_serializePublicMatrix {n m w : ℕ}
     ProbComp.eval (encryptSerialized n m w (LWE.serializePublicMatrix A) message) =
       if A = 0 then PMF.pure []
       else (ProbComp.eval (encrypt A message)).map serializeCiphertext := by
-  rw [eval_encryptSerialized, validPublicWord_serializePublicMatrix]
+  rw [eval_encryptSerialized, LWE.serializePublicMatrix, LWE.validPublicWord_toBinary]
   by_cases hA : A = 0
   · simp only [hA, ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true, ↓reduceIte]
-  · simp only [hA, ne_eq, not_false_eq_true, decide_true, ↓reduceIte, LWE.serializePublicMatrix,
+  · simp only [hA, ne_eq, not_false_eq_true, decide_true, ↓reduceIte,
       Cslib.Matrix.ofBinary_toBinary]
 
 end Cslib.Crypto.Homomorphic.GSW

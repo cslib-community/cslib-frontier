@@ -356,21 +356,21 @@ example
   Parameters.indCPA hLWE adaptiveAdversary adaptiveAdversary_isPPT
 
 -- Honest `LWE.keyGen` and `LWE.keyGenSerialized` exclude all-zero public keys and always pass
--- `validPublicWord` whenever `0 < m` and `0 < w`.
+-- `LWE.validPublicWord` whenever `0 < m` and `0 < w`.
 example {n m w η : ℕ} (hm : 0 < m) (hw : 0 < w) :
     ((0 : Matrix (Fin m) (Fin (n + 1)) (ZMod (2 ^ w))), (0 : Fin n → ZMod (2 ^ w))) ∉
         (ProbComp.eval (LWE.keyGen n m w η)).support ∧
       (List.replicate (m * (n + 1) * w) false, List.replicate (n * w) false) ∉
         (ProbComp.eval (LWE.keyGenSerialized n m w η)).support ∧
       ∀ keys ∈ (ProbComp.eval (LWE.keyGenSerialized n m w η)).support,
-        validPublicWord n m w keys.1 = true ∧ keys.1.length = m * (n + 1) * w := by
+        LWE.validPublicWord n m w keys.1 = true ∧ keys.1.length = m * (n + 1) * w := by
   refine ⟨fun h => LWE.fst_ne_zero_of_mem_support_keyGen hm hw h rfl, fun h => ?_,
     fun keys hkeys => ?_⟩
-  · have hv := validPublicWord_of_mem_support_keyGenSerialized hm hw h
-    simp [validPublicWord, LWE.validPublicWord] at hv
-  · have hv := validPublicWord_of_mem_support_keyGenSerialized hm hw hkeys
+  · have hv := LWE.validPublicWord_of_mem_support_keyGenSerialized hm hw h
+    simp [LWE.validPublicWord] at hv
+  · have hv := LWE.validPublicWord_of_mem_support_keyGenSerialized hm hw hkeys
     have hlen : keys.1.length = m * (n + 1) * w := by
-      simp only [validPublicWord, LWE.validPublicWord, Bool.and_eq_true, beq_iff_eq] at hv
+      simp only [LWE.validPublicWord, Bool.and_eq_true, beq_iff_eq] at hv
       exact hv.1
     exact ⟨hv, hlen⟩
 
@@ -380,10 +380,10 @@ example (n m w : ℕ) (μ : Bool) :
     ProbComp.eval (encryptSerialized n m w [] μ) = PMF.pure [] ∧
       ProbComp.eval (encryptSerialized n m w (List.replicate (m * (n + 1) * w) false) μ) =
         PMF.pure [] := by
-  have hnil : validPublicWord n m w [] = false := by
-    simp [validPublicWord, LWE.validPublicWord]
-  have hrep : validPublicWord n m w (List.replicate (m * (n + 1) * w) false) = false := by
-    simp [validPublicWord, LWE.validPublicWord]
+  have hnil : LWE.validPublicWord n m w [] = false := by
+    simp [LWE.validPublicWord]
+  have hrep : LWE.validPublicWord n m w (List.replicate (m * (n + 1) * w) false) = false := by
+    simp [LWE.validPublicWord]
   simp [eval_encryptSerialized, hnil, hrep]
 
 example :
@@ -395,9 +395,9 @@ example :
       ProbComp.eval (encryptSerialized 1 1 2 (LWE.serializePublicMatrix A) true) ≠
         PMF.pure [] := by
   intro A
-  have hbad1 : validPublicWord 1 1 2 (LWE.serializePublicMatrix A ++ [false]) = false := by
+  have hbad1 : LWE.validPublicWord 1 1 2 (LWE.serializePublicMatrix A ++ [false]) = false := by
     decide +kernel
-  have hbad2 : validPublicWord 1 1 2 [true, false, true] = false := by decide +kernel
+  have hbad2 : LWE.validPublicWord 1 1 2 [true, false, true] = false := by decide +kernel
   refine ⟨by simp [eval_encryptSerialized, hbad1], by simp [eval_encryptSerialized, hbad2], ?_⟩
   intro heq
   have hne : A ≠ 0 := by decide +kernel
@@ -413,7 +413,7 @@ example :
 -- Boundary non-droppability checks on `0`, `1`, `2`, `[]`:
 -- 1. Dropping `0 < m` (`m = 0`) or `0 < w` (`w = 0`) breaks `LWE.clampPublicMatrix_ne_zero`,
 --    `LWE.fst_ne_zero_of_mem_support_keyGen`, and
---    `validPublicWord_of_mem_support_keyGenSerialized`, whereas dropping `m = 0 ∨ w = 0`
+--    `LWE.validPublicWord_of_mem_support_keyGenSerialized`, whereas dropping `m = 0 ∨ w = 0`
 --    (`m = 1, w = 1`) breaks `LWE.clampPublicMatrix_eq_self_of_zero`.
 example :
     LWE.clampPublicMatrix 1 0 1 0 = 0 ∧
@@ -422,9 +422,9 @@ example :
       (∃ keys ∈ (ProbComp.eval (LWE.keyGen 1 0 1 1)).support, keys.1 = 0) ∧
       (∃ keys ∈ (ProbComp.eval (LWE.keyGen 1 1 0 1)).support, keys.1 = 0) ∧
       (∃ keys ∈ (ProbComp.eval (LWE.keyGenSerialized 1 0 1 1)).support,
-        validPublicWord 1 0 1 keys.1 = false) ∧
+        LWE.validPublicWord 1 0 1 keys.1 = false) ∧
       (∃ keys ∈ (ProbComp.eval (LWE.keyGenSerialized 1 1 0 1)).support,
-        validPublicWord 1 1 0 keys.1 = false) := by
+        LWE.validPublicWord 1 1 0 keys.1 = false) := by
   obtain ⟨k1, hk1⟩ := (ProbComp.eval (LWE.keyGen 1 0 1 1)).support_nonempty
   obtain ⟨k2, hk2⟩ := (ProbComp.eval (LWE.keyGen 1 1 0 1)).support_nonempty
   obtain ⟨s1, hs1⟩ := (ProbComp.eval (LWE.keyGenSerialized 1 0 1 1)).support_nonempty
@@ -442,14 +442,14 @@ example :
   · rw [LWE.eval_keyGenSerialized, PMF.mem_support_map_iff] at hs1
     obtain ⟨t1, _, rfl⟩ := hs1
     have ht1 : t1.1 = 0 := by ext i; exact i.elim0
-    simp [validPublicWord_serializePublicMatrix, ht1]
+    simp [LWE.serializePublicMatrix, LWE.validPublicWord_toBinary, ht1]
   · rw [LWE.eval_keyGenSerialized, PMF.mem_support_map_iff] at hs2
     obtain ⟨t2, _, rfl⟩ := hs2
     have ht2 : t2.1 = 0 := by
       have : Subsingleton (ZMod (2 ^ 0)) := inferInstanceAs (Subsingleton (ZMod 1))
       ext
       exact Subsingleton.elim _ _
-    simp [validPublicWord_serializePublicMatrix, ht2]
+    simp [LWE.serializePublicMatrix, LWE.validPublicWord_toBinary, ht2]
 
 -- 2. Dropping `0 < n` (`n = 0, m = 1, w = 1, η = 0`) breaks
 --    `LWE.exists_keyInputs_of_mem_support_keyGen`, `keyGen_encrypt_correct`,
@@ -469,8 +469,11 @@ example :
             decryptSerialized 0 1 skPk.2 (nandSerialized 0 1 ct ct) ≠ !(false && false) ∧
             ¬ BoundedError 0 1 skPk.2 (1 * 0) false ct := by
   let fk := (LWE.clampPublicMatrix 0 1 1 0, LWE.fallbackSecret 0 1)
-  have hfk : fk ∈ (ProbComp.eval (LWE.keyGen 0 1 1 0)).support :=
-    LWE.clampPublicMatrix_zero_mem_support_keyGen 0 1 1 0
+  have hfk : fk ∈ (ProbComp.eval (LWE.keyGen 0 1 1 0)).support := by
+    simp only [LWE.keyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+      PMF.mem_support_pure_iff]
+    exact ⟨⟨0, 0, 0⟩, (LWE.mem_support_sampleKeyInputs_iff 0 1 1 0 _).mpr (by decide),
+      by decide +kernel⟩
   have hno : ¬ ∃ inputs ∈ (ProbComp.eval (LWE.sampleKeyInputs 0 1 1 0)).support,
       fk = (LWE.publicMatrixInt inputs.publicPart inputs.secret inputs.error, inputs.secret) := by
     rintro ⟨inputs, hinputs, heq⟩
@@ -521,7 +524,7 @@ example :
         (evaluateCircuit 1 2 ⟨1, Cslib.Circuits.Circuit.wiring
           Cslib.Circuits.Boolean.signature (fun _ => 0)⟩ [ct]).length ≠ ((1 + 1) * 2) ^ 2 := by
   obtain ⟨skPk, hskPk⟩ := (ProbComp.eval (LWE.keyGenSerialized 1 0 2 0)).support_nonempty
-  have hinv : validPublicWord 1 0 2 skPk.1 = false := by
+  have hinv : LWE.validPublicWord 1 0 2 skPk.1 = false := by
     cases h : skPk.1 <;> rfl
   have hct : ([] : List Bool) ∈ (ProbComp.eval (encryptSerialized 1 0 2 skPk.1 true)).support := by
     simp [eval_encryptSerialized, hinv]
@@ -549,14 +552,28 @@ example {keys ct}
 
 example :
     ComputableInPolyTime
-      (fun p : ℕ × List Bool => validPublicWord (p.1 + 1) (p.1 + 2) (p.1 + 1) p.2)
+      (fun p : ℕ × List Bool => LWE.validPublicWord (p.1 + 1) (p.1 + 2) (p.1 + 1) p.2)
       (encProd encUnary encBits) encBool := by
   fun_prop
 
--- Clamped fallback soundness: for every `0 < n`, `0 < m`, `0 < w`, the honest clamped fallback
--- key pair `(LWE.clampPublicWord n m w [], LWE.secretSerialized n w [1])` lies in
--- `LWE.keyGenSerialized.support` with a nonzero secret key, and `encryptSerialized` masks bit `0`
--- with random encryption coins so `ct.headD false = !μ` occurs in the ciphertext support.
+private theorem clampPublicWord_nil_mem_support_keyGenSerialized (n m w η : ℕ) :
+    (LWE.clampPublicWord n m w [], LWE.secretSerialized n w [1]) ∈
+      (ProbComp.eval (LWE.keyGenSerialized n m w η)).support := by
+  have h0in : LWE.serializeKeyInputs (⟨0, 0, 0⟩ : LWE.KeyInputs n m w) ∈
+      (ProbComp.eval (LWE.sampleKeyInputsSerialized n m w η)).support := by
+    rw [LWE.eval_sampleKeyInputsSerialized, PMF.mem_support_map_iff]
+    exact ⟨⟨0, 0, 0⟩, (LWE.mem_support_sampleKeyInputs_iff _ _ _ _ _).mpr fun _ => Nat.zero_le η,
+      rfl⟩
+  simp only [LWE.keyGenSerialized, ProbComp.eval_bind, ProbComp.eval_pure,
+    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+  exact ⟨_, h0in, by simp [LWE.publicMatrixSerialized_serializeKeyInputs,
+    LWE.serializePublicMatrix, Cslib.Matrix.any_toBinary_eq_decide_ne_zero]⟩
+
+-- Fixed fallback key checks: for every `0 < n`, `0 < m`, `0 < w`, the deterministic publicly
+-- known fallback key pair `(LWE.clampPublicWord n m w [], LWE.secretSerialized n w [1])` lies in
+-- `LWE.keyGenSerialized.support` with a nonzero secret key, and `encryptSerialized` flips bit `0`
+-- to `!μ` for some coin draw in the ciphertext support (while anyone knowing the public fallback
+-- secret `LWE.secretSerialized n w [1]` can still decrypt).
 example {n m w η : ℕ} (hn : 0 < n) (hm : 0 < m) (hw : 0 < w) (μ : Bool) :
     let fbKeys := (LWE.clampPublicWord n m w [], LWE.secretSerialized n w [1])
     fbKeys ∈ (ProbComp.eval (LWE.keyGenSerialized n m w η)).support ∧
@@ -565,7 +582,7 @@ example {n m w η : ℕ} (hn : 0 < n) (hm : 0 < m) (hw : 0 < w) (μ : Bool) :
         ct.headD false = !μ := by
   rcases Nat.exists_eq_succ_of_ne_zero hn.ne' with ⟨n', rfl⟩
   rcases Nat.exists_eq_succ_of_ne_zero hw.ne' with ⟨w', rfl⟩
-  refine ⟨LWE.clampPublicWord_nil_mem_support_keyGenSerialized _ m _ η, ?_, ?_⟩
+  refine ⟨clampPublicWord_nil_mem_support_keyGenSerialized _ m _ η, ?_, ?_⟩
   · intro hsk
     rw [show (n' + 1) * (w' + 1) = (n' * w' + n' + w') + 1 by ring, List.replicate_succ] at hsk
     have hhead := congrArg (fun l => l.headD false) hsk
@@ -616,10 +633,10 @@ example {n m w η : ℕ} (hn : 0 < n) (hm : 0 < m) (hw : 0 < w) (μ : Bool) :
         · simp only [hw2, ↓reduceIte, Nat.add_sub_cancel, pow_succ, Nat.testBit_zero]
           cases μ <;> simp [Nat.add_mod]
 
--- Concrete fallback-key checks across widths `w = 1, 2, 4`: under the honest clamped fallback key
--- pair, decrypting with `[]` or the all-zero secret key fails to recover `μ` (returning `!μ` on
--- non-trivial coins for both `μ = false` and `μ = true`), while the honest fallback secret key
--- recovers `μ` whenever the decoding margin holds.
+-- Concrete fallback-key checks across widths `w = 1, 2, 4`: under the fixed publicly known
+-- fallback key pair, decrypting with `[]` or the all-zero secret key fails to recover `μ`
+-- (returning `!μ` on non-trivial coins for both `μ = false` and `μ = true`), while the known
+-- fallback secret key recovers `μ` whenever the decoding margin holds.
 example :
     ∀ μ : Bool,
       let ct1 := encryptWithCoinsSerialized 1 1 1 (LWE.clampPublicWord 1 1 1 []) μ

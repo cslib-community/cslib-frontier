@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Computational.LWE.Regev
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 public import CslibFrontier.Languages.Probabilistic.Iteration
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -35,15 +36,17 @@ sample through `LWE.clampPublicWord` to exclude the degenerate all-zero public m
 ## Scope and source deviations
 
 The typed scheme in [Regev2009, Section 5] and [Peikert2016, Section 5.2.1] operates on vectors
-and matrices over `ℤ_q` without specifying bit-level wire framing or malformed-word handling. As
-library-hardening deviations on serialized bit words (alongside the power-of-two modulus `2 ^ w` and
-centered-binomial error law `LWE.noiseLaw`), `LWE.keyGenSerialized` deterministically clamps the
-degenerate all-zero public word via `LWE.clampPublicWord` whenever `0 < m` and `0 < w` (adding
-`0 < n` to generated-key decryption correctness), `Regev.encryptSerialized` rejects empty,
-zero-sample (`m = 0`), width-zero (`w = 0`), and non-canonically sized public-key words with
-`pure []` rather than zero-padding or truncating, and `Regev.decryptSerialized` returns
-`Option Bool` (`none` when `w = 0`, `secretWord.length ≠ n * w`, or
-`ciphertextWord.length ≠ (n + 1) * w`).
+and matrices over `ℤ_q` without specifying bit-level wire framing or malformed-word handling.
+Beyond the typed sources (alongside the power-of-two modulus `2 ^ w` and centered-binomial error
+law `LWE.noiseLaw`), `LWE.keyGenSerialized` applies a distributional `A = 0` clamp to the fixed
+publicly known fallback pair `(LWE.clampPublicWord n m w [], LWE.secretSerialized n w [1])` (which
+is nonzero when `0 < m` and `0 < w`, zero-error and non-confidential for `0 < n`, adds `0 < n` to
+generated-key decryption correctness, and still replaces `inputs.secret` when `m = 0 ∨ w = 0`).
+Separately, as bit-level wire-length checks, `Regev.encryptSerialized` rejects empty, zero-sample
+(`m = 0`), width-zero (`w = 0`), and non-canonically sized public-key words with `pure []` rather
+than zero-padding or truncating (while still accepting canonical-length all-zero public-key words),
+and `Regev.decryptSerialized` returns `Option Bool` (`none` when `w = 0`, `secretWord.length ≠
+n * w`, or `ciphertextWord.length ≠ (n + 1) * w`).
 
 All honest programs are strict PPT / polynomial-time. For single-challenge IND-CPA, the reduction
 `lweDistinguisher` pre-composes `Encryption.keyDistinguisher` with `LWE.clampPublicWord` to match
@@ -795,6 +798,30 @@ theorem isPPT_lorLweDistinguisher {n m w Q : ℕ → ℕ} {adversary : Encryptio
       (p.1, LWE.clampPublicWord (n p.1) (m p.1) (w p.1) p.2))
     (by fun_prop)
 
+private theorem advantage_uniformEnsemble_lorDistinguisherSerialized_le (n m w Q : ℕ → ℕ)
+    (adversary : Encryption.LoRAdversary) (security : ℕ) :
+    Game.advantage
+      (distinguishingGame (LWE.uniformEnsemble n m w security)
+        (lorDistinguisherSerialized n m w Q adversary false security))
+      (distinguishingGame (LWE.uniformEnsemble n m w security)
+        (lorDistinguisherSerialized n m w Q adversary true security)) ≤
+      Q security * hidingError (n security) (m security) (w security) := by
+  by_cases hm : 0 < m security
+  · apply NNReal.coe_le_coe.mp
+    simpa only [
+      distinguishingGame_uniformEnsemble_lorDistinguisherSerialized n m w Q adversary _ security hm,
+      ← lorGame_eq_bind_lorDistinguisher, hidingError, NNReal.coe_mul, NNReal.coe_natCast,
+      Real.coe_sqrt, NNReal.coe_div, NNReal.coe_pow, NNReal.coe_ofNat] using
+      lorGame_clampPublicMatrix_uniform_advantage_le (Q security)
+        (typedLoRAdversary adversary security)
+  · have h0 : lorDistinguisherSerialized n m w Q adversary false security =
+        lorDistinguisherSerialized n m w Q adversary true security :=
+      funext fun pk => congrFun
+        (lorDistinguisher_encryptSerialized_eq_of_samples_eq_zero n m w Q adversary
+          (Nat.eq_zero_of_not_pos hm)) _
+    rw [h0, Game.advantage_self]
+    exact zero_le
+
 /-- Concrete adaptive `Q`-query left-or-right security for `lorGameSerialized`: the advantage is at
 most the sum of the `DecisionLWE` advantages of `lorDistinguisherSerialized` at `false` and `true`
 plus `Q * hidingError`. -/
@@ -815,41 +842,17 @@ theorem lorGameSerialized_advantage_le (n m w η Q : ℕ → ℕ) (adversary : E
           (distinguishingGame (LWE.uniformEnsemble n m w security)
             (lorDistinguisherSerialized n m w Q adversary true security)) +
         Q security * hidingError (n security) (m security) (w security) := by
-  by_cases hm : 0 < m security
-  · apply NNReal.coe_le_coe.mp
-    have huniform := lorGame_clampPublicMatrix_uniform_advantage_le
-      (n := n security) (m := m security) (w := w security) (Q security)
-      (typedLoRAdversary adversary security)
-    simp only [eval_lorGameSerialized n m w η Q adversary _ security hm,
-      distinguishingGame_realEnsemble_lorDistinguisherSerialized n m w η Q adversary _ security hm,
-      distinguishingGame_uniformEnsemble_lorDistinguisherSerialized n m w Q adversary _ security hm,
-      lorGame_eq_bind_lorDistinguisher, hidingError, NNReal.coe_add, NNReal.coe_mul,
-      NNReal.coe_natCast, Real.coe_sqrt, NNReal.coe_div, NNReal.coe_pow, NNReal.coe_ofNat,
-      Game.coe_advantage] at huniform ⊢
-    set pRF : ℝ := (Game.succProbability
-      (((LWE.publicMatrixLaw (n security) (m security)
-          (LWE.noiseLaw (w security) (η security))).map
-            (LWE.clampPublicMatrix (n security) (m security) (w security))).bind
-        (lorDistinguisher (Q security) (typedLoRAdversary adversary security) false)) : ℝ)
-    set pUF : ℝ := (Game.succProbability
-      (((PMF.uniformOfFintype (PublicKey (n security) (m security) (w security))).map
-          (LWE.clampPublicMatrix (n security) (m security) (w security))).bind
-        (lorDistinguisher (Q security) (typedLoRAdversary adversary security) false)) : ℝ)
-    set pUT : ℝ := (Game.succProbability
-      (((PMF.uniformOfFintype (PublicKey (n security) (m security) (w security))).map
-          (LWE.clampPublicMatrix (n security) (m security) (w security))).bind
-        (lorDistinguisher (Q security) (typedLoRAdversary adversary security) true)) : ℝ)
-    set pRT : ℝ := (Game.succProbability
-      (((LWE.publicMatrixLaw (n security) (m security)
-          (LWE.noiseLaw (w security) (η security))).map
-            (LWE.clampPublicMatrix (n security) (m security) (w security))).bind
-        (lorDistinguisher (Q security) (typedLoRAdversary adversary security) true)) : ℝ)
-    linarith [abs_sub_le pRF pUF pUT, abs_sub_le pRF pUT pRT, abs_sub_comm pUT pRT]
-  · have hm0 : m security = 0 := Nat.eq_zero_of_not_pos hm
+  have hreal (bit : Bool) :
+      ProbComp.eval (lorGameSerialized n m w η Q adversary bit security) =
+        distinguishingGame (LWE.realEnsemble n m w (fun k => LWE.noiseLaw (w k) (η k)) security)
+          (lorDistinguisherSerialized n m w Q adversary bit security) := by
     rw [lorGameSerialized, Encryption.eval_lorGame_eq_distinguishingGame,
-      Encryption.eval_lorGame_eq_distinguishingGame,
-      lorDistinguisher_encryptSerialized_eq_of_samples_eq_zero n m w Q adversary hm0]
-    simp only [Game.advantage, nnDist_self, zero_le]
+      LWE.eval_keyGenSerialized_publicWord]
+    simp [distinguishingGame, Game.withSetup, PMF.bind_map, Function.comp_def,
+      lorDistinguisherSerialized]
+  rw [hreal false, hreal true]
+  game_trans using [le_rfl,
+    advantage_uniformEnsemble_lorDistinguisherSerialized_le n m w Q adversary security, le_rfl]
 
 /-- Concrete adaptive `Q`-query left-or-right security for `lorGameSerialized` via the single
 hidden-bit reduction `lorLweDistinguisher`: the advantage is at most twice its `DecisionLWE`
@@ -865,28 +868,8 @@ theorem lorGameSerialized_advantage_le_two_mul (n m w η Q : ℕ → ℕ)
           (distinguishingGame (LWE.uniformEnsemble n m w security)
             (lorLweDistinguisher n m w Q adversary security)) +
         Q security * hidingError (n security) (m security) (w security) := by
-  have huniform : Game.advantage
-      (distinguishingGame (LWE.uniformEnsemble n m w security)
-        (lorDistinguisherSerialized n m w Q adversary false security))
-      (distinguishingGame (LWE.uniformEnsemble n m w security)
-        (lorDistinguisherSerialized n m w Q adversary true security)) ≤
-      Q security * hidingError (n security) (m security) (w security) := by
-    by_cases hm : 0 < m security
-    · apply NNReal.coe_le_coe.mp
-      simpa only [
-        distinguishingGame_uniformEnsemble_lorDistinguisherSerialized n m w Q adversary _ security
-          hm,
-        ← lorGame_eq_bind_lorDistinguisher, hidingError, NNReal.coe_mul, NNReal.coe_natCast,
-        Real.coe_sqrt, NNReal.coe_div, NNReal.coe_pow, NNReal.coe_ofNat] using
-        lorGame_clampPublicMatrix_uniform_advantage_le (Q security)
-          (typedLoRAdversary adversary security)
-    · have h0 : lorDistinguisherSerialized n m w Q adversary false security =
-          lorDistinguisherSerialized n m w Q adversary true security :=
-        funext fun pk => congrFun
-          (lorDistinguisher_encryptSerialized_eq_of_samples_eq_zero n m w Q adversary
-            (Nat.eq_zero_of_not_pos hm)) _
-      rw [h0]
-      simp only [Game.advantage, nnDist_self, zero_le]
+  have huniform :=
+    advantage_uniformEnsemble_lorDistinguisherSerialized_le n m w Q adversary security
   rw [lorGameSerialized, Encryption.eval_lorGame_eq_distinguishingGame,
     Encryption.eval_lorGame_eq_distinguishingGame, LWE.eval_keyGenSerialized_publicWord]
   have hrep := Encryption.advantage_lorDistinguisher_le

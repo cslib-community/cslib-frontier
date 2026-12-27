@@ -224,10 +224,10 @@ theorem advantage_uniformPublicGame_le {n m w : ℕ} {State : Type}
       uniformPublicGame_advantage_le (n := n) (m := m) (w := w) choose guess
 
 private theorem validPublicWord_eq_false_of_zero {n m w : ℕ} (h : m = 0 ∨ w = 0)
-    (pk : List Bool) : validPublicWord n m w pk = false := by
+    (pk : List Bool) : LWE.validPublicWord n m w pk = false := by
   have hlen : m * (n + 1) * w = 0 := by
     rcases h with rfl | rfl <;> simp
-  unfold validPublicWord LWE.validPublicWord
+  unfold LWE.validPublicWord
   rw [hlen]
   cases pk <;> rfl
 
@@ -293,11 +293,7 @@ private theorem advantage_matrixFiber_ite_zero_le {n m w : ℕ} (hw : 0 < w)
   have hdec (bit : Bool) (R : Matrix (Fin (n + 1) × Fin w) (Fin m) Bool) :
       decrypt (0 : Fin n → ZMod (2 ^ w))
         (encryptWithCoins (0 : Matrix (Fin m) (Fin (n + 1)) (ZMod (2 ^ w))) bit R) = bit := by
-    have h0 : (0 : Matrix (Fin m) (Fin (n + 1)) (ZMod (2 ^ w))) =
-        LWE.publicMatrixInt 0 0 0 := by
-      ext i j
-      refine Fin.cases ?_ (fun _ => ?_) j <;> simp [LWE.publicMatrixInt, LWE.publicMatrix]
-    rw [h0]
+    rw [← LWE.publicMatrixInt_zero n m w]
     exact decrypt_encryptWithCoins 0 0 0 bit R hw (fun _ => Nat.zero_le 0) (by simp)
   refine ⟨h false, h true, fun A hA => ?_, ?_, ?_⟩
   · constructor <;> simp only [h, choose', guess', hA, ↓reduceIte, matrixFiber, pmf_norm]
@@ -336,7 +332,7 @@ theorem advantage_uniformEnsemble_le (n m w : ℕ → ℕ)
       by_cases hA : A = 0
       · subst hA
         simp only [uRej, ↓reduceIte, Function.comp_apply, LWE.serializePublicMatrix,
-          eval_encryptSerialized, validPublicWord, LWE.validPublicWord_toBinary, ne_eq,
+          eval_encryptSerialized, LWE.validPublicWord_toBinary, ne_eq,
           not_true_eq_false, decide_false, Bool.false_eq_true, pmf_norm]
       · simpa only [hA, ↓reduceIte, Function.comp_apply, LWE.serializePublicMatrix,
           Encryption.publicKeyGame, Encryption.publicKeyGameOn, PMF.monad_bind_eq_bind,
