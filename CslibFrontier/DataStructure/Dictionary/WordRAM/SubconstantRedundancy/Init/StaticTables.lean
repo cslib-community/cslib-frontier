@@ -38,8 +38,9 @@ on the two-port `coreSig` interface (`CorePort.cfg` read-only, `CorePort.core` a
 `nScr` and `cInit`) with exact `DynamicMatching.schemePMF` marginal law on the extracted leaf
 scheme, under `U ≤ 2 ^ w` and `V ≤ 2 ^ w`. **Code-indexing note:** `emit h tmp` is indexed by the
 regime proof `h` (not by `w`, and not parameter-free) because the level-descriptor stage embeds the
-`w`-independent canonical `mkCanonicalLevelDesc` constants for all `depth + 1` rows as
-`O(depth + 1)` unrolled `.const` instructions; the other five stages are parameter-free.
+`w`-independent canonical `mkCanonicalLevelDesc` constants for all `depth + 1` rows as unrolled
+`.const` instructions (as a remark about the construction, this emits `O(depth + 1)` instructions;
+the theorem statement does not bound code size); the other five stages are parameter-free.
 
 Keeping static-table initialization separate from the sentinel top-router sampler in
 `CslibFrontier/DataStructure/Dictionary/WordRAM/SubconstantRedundancy/Init/SentinelTop.lean`
@@ -170,17 +171,15 @@ private abbrev DfsAt (h : ValidRegime U V n R p_min q_min p_max q_max) (w : ℕ)
   DfsLookupTabRep (canonicalSchedule h) (canonicalTreeLayout h w 0).dfs
     (canonicalSchedule h).cap mem
 
-private structure BaseTabsRep (h : ValidRegime U V n R p_min q_min p_max q_max) (w : ℕ)
-    (scheme : SchOf h) (mem : ℕ → ℕ) : Prop where
-  schemeExtracted : extractScheme (canonicalTreeLayout h w 0).mm.streamBase
-    (schemeBitOffOf (canonicalSchedule h)) (schemeElemBitsOf (canonicalSchedule h)) w
-    (leafU (canonicalSchedule h)) (leafN (canonicalSchedule h)) mem = scheme
-  mmTabRep : MinimapTablesRep (canonicalTreeLayout h w 0).mm (leafX (canonicalSchedule h))
-    scheme mem
-  mmTransRep : MinimapTransRep (canonicalTreeLayout h w 0).mm (canonicalTreeLayout h w 0).mmRep
-    scheme mem
-  chooseRep : ChooseTabRep (canonicalTreeLayout h w 0).mm (canonicalTreeLayout h w 0).mmRep
-    (chooseTabOffOf (canonicalSchedule h)) mem
+private abbrev BaseTabsRep (h : ValidRegime U V n R p_min q_min p_max q_max) (w : ℕ)
+    (scheme : SchOf h) (mem : ℕ → ℕ) : Prop :=
+  let P := canonicalSchedule h
+  let sb := (canonicalTreeLayout h w 0).mm.streamBase
+  let rl := canonicalMinimapReplaceLayout P
+  extractScheme sb (schemeBitOffOf P) (schemeElemBitsOf P) w (leafU P) (leafN P) mem = scheme ∧
+    MinimapTablesRep (canonicalMinimapEnv P w sb) (leafX P) scheme mem ∧
+    MinimapTransRep (canonicalMinimapEnv P w sb) rl scheme mem ∧
+    ChooseTabRep (canonicalMinimapEnv P w sb) rl (chooseTabOffOf P) mem
 
 private theorem canonical_depth_le_log (h : ValidRegime U V n R p_min q_min p_max q_max) :
     (canonicalSchedule h).depth ≤ Nat.log 2 n ∧ (canonicalSchedule h).depth + 1 ≤ n := by
@@ -199,115 +198,35 @@ private theorem canonical_clmul_le_log (h : ValidRegime U V n R p_min q_min p_ma
   rw [max_eq_left h.two_le_n, max_eq_right (by omega : 1 ≤ Nat.log 2 n / 3)] at hcb
   rwa [canonicalSchedule_cap h]
 
-private structure InitArith (h : ValidRegime U V n R p_min q_min p_max q_max) (w : ℕ) : Prop where
+private structure InitArith (h : ValidRegime U V n R p_min q_min p_max q_max) (w : ℕ) : Prop
+    extends CoreForestGeom h w where
   n_lt : n < 2 ^ w
   log_lt : Nat.log 2 n < w
   two_le_w : 2 ≤ w
-  ptr_le_w : ptrBitsOf (canonicalSchedule h) ≤ w
-  two_bTri_lt : 2 * clmulChunkBits (canonicalSchedule h).cap < w
-  n1_le_n : (canonicalSchedule h).numNodes 1 ≤ n
-  sp_le_cw : 0 + totalSpaceWords h w ≤ coreWords h w
-  fr_fbo : (canonicalTreeLayout h w 0).mm.streamBase +
-    packedWords (forestBitOffOf (canonicalSchedule h)) 1 w ≤ coreWords h w
-  fit_fbo : Fits w (forestBitOffOf (canonicalSchedule h))
 
 private theorem canonical_initArith {w : ℕ} (h : ValidRegime U V n R p_min q_min p_max q_max)
     (hU : U ≤ 2 ^ w) : InitArith h w := by
-  let P := canonicalSchedule h
   have hn2 := h.two_le_n
   have h2n := h.two_mul_n_le_univ
   have hL4 := h.four_le_log
   have hn_lt : n < 2 ^ w := by omega
   have hL_lt : Nat.log 2 n < w :=
     (Nat.log_lt_iff_lt_pow Nat.one_lt_two (by omega)).mpr hn_lt
-  have hcb := canonical_clmul_le_log h
-  have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
-  have hn1 : P.numNodes 1 ≤ n := (P.numNodes_le_cap h1d).trans_eq (canonicalSchedule_cap h)
-  have hsp : 0 + totalSpaceWords h w ≤ coreWords h w := by
-    dsimp only [coreWords]
-    omega
-  obtain ⟨_, _, hfbo_lt⟩ := forestBitOff_slack_and_lt h
-  exact ⟨hn_lt, hL_lt, by omega, (canonical_ptrBits_bounds h hU).2, by omega, hn1, hsp,
-    ((Nat.add_le_add_left (packedWords_mono (forestBitOff_lt_layoutTotalBits h).le le_rfl)
-      _).trans_eq (canonical_streamBase_add_eq (w := w) (base := 0) h)).trans hsp,
-    hfbo_lt.trans_le hU⟩
-
-private theorem desc_end_le_fbo (h : ValidRegime U V n R p_min q_min p_max q_max) :
-    let P := canonicalSchedule h
-    descBaseOffOf P + (P.depth + 1) * (24 * descFieldBits P) ≤ forestBitOffOf P :=
-  (desc_in_tabs _).2.trans (coreStreamCut_mono h (by decide : 4 ≤ 23))
+  exact { canonical_coreForestGeom h hU with
+    n_lt := hn_lt
+    log_lt := hL_lt
+    two_le_w := by omega }
 
 private structure TabOrder (P : TreeSchedule) : Prop where
-  sch_mm : schemeBitOffOf P ≤ mmTabBitOffOf P
-  mm_lk : mmTabBitOffOf P ≤ mmLookupEndOff (canonicalMinimapEnv P 0 0)
-  lk_ch : mmLookupEndOff (canonicalMinimapEnv P 0 0) ≤ chooseTabOffOf P
-  ch_el : chooseTabOffOf P ≤ elemTabOffOf P
   el_desc : elemTabOffOf P ≤ descBaseOffOf P
   desc_sc : descBaseOffOf P ≤ dfsScratchOffOf P
   sc_tab : dfsScratchOffOf P ≤ dfsTabOffOf P
   tab_seed : dfsTabOffOf P ≤ seedRegionOffOf P
 
 private theorem canonical_tabOrder (P : TreeSchedule) : TabOrder P := by
-  refine ⟨Nat.le_add_right _ _, ?_, ?_, Nat.le_add_right _ _, ?_, Nat.le_add_right _ _,
-    Nat.le_add_right _ _, Nat.le_add_right _ _⟩
-  · dsimp only [mmLookupEndOff, mmSubTabOff, canonicalMinimapEnv]
-    omega
-  · dsimp only [chooseTabOffOf, mmTablesEndOff, mmRelocOff, mmTransMetaOff]
-    omega
-  · dsimp only [descBaseOffOf, mmBufOffOf, mmActOffOf]
-    omega
-
-private theorem BaseTabsRep.congr {w : ℕ} {h : ValidRegime U V n R p_min q_min p_max q_max}
-    {scheme : SchOf h} {mem mem' : ℕ → ℕ} (hU : U ≤ 2 ^ w) (hb : BaseTabsRep h w scheme mem)
-    (heq : ∀ off k, k ≤ w → schemeBitOffOf (canonicalSchedule h) ≤ off →
-      off + k ≤ elemTabOffOf (canonicalSchedule h) →
-      readBitsAt (canonicalTreeLayout h w 0).mm.streamBase off k w mem' =
-        readBitsAt (canonicalTreeLayout h w 0).mm.streamBase off k w mem) :
-    BaseTabsRep h w scheme mem' := by
-  let P := canonicalSchedule h
-  let tl := canonicalTreeLayout h w 0
-  have hv := canonicalMinimapBaseSubEnv_valid (w := w) (streamBase := tl.mm.streamBase) h hU le_rfl
-  have ord := canonical_tabOrder P
-  have hlk_el := ord.lk_ch.trans ord.ch_el
-  have hmm_el := ord.mm_lk.trans hlk_el
-  refine ⟨(funext fun a => extractPerm_congr fun k => ?_).trans hb.schemeExtracted,
-    { toValid := hb.mmTabRep.toValid, powK_eq := fun r hr => ?_, subTab_eq := fun si u => ?_ },
-    hb.mmTransRep.congr (fun o k hk hlo hhi =>
-      heq o k hk ((ord.sch_mm.trans ord.mm_lk).trans hlo) (hhi.trans ord.ch_el)),
-    ⟨fun m hm j hj => ?_⟩⟩
-  · have h1 := mul_add_le_of_lt (s := schemeElemBitsOf P) k.isLt
-    have h2 := mul_add_le_of_lt (s := (leafU P + leafN P) * schemeElemBitsOf P) a.isLt
-    exact heq _ _ hv.idBits_succ_le_w (by omega)
-      (le_trans (show _ ≤ mmTabBitOffOf P by
-        dsimp only [mmTabBitOffOf, P] at h1 h2 ⊢
-        omega) hmm_el)
-  · have h1 := mul_add_le_of_lt (s := leafHdrBits P)
-      (show r < leafN P + 1 from Nat.lt_succ_of_le hr)
-    exact (heq _ _ hb.mmTabRep.hdrBits_le_w (ord.sch_mm.trans (Nat.le_add_right _ _))
-      (le_trans (show _ ≤ mmLookupEndOff (canonicalMinimapEnv P 0 0) by
-        dsimp only [canonicalTreeLayout, canonicalMinimapEnv, mmLookupEndOff, mmSubTabOff,
-          P] at h1 ⊢
-        omega) hlk_el)).trans (hb.mmTabRep.powK_eq r hr)
-  · have h1 := mul_add_le_of_lt (s := leafU P) (show si.val < leafChooseUn P from si.isLt)
-    have hu : u.val < leafU P := u.isLt
-    have h2 := mul_add_le_of_lt (s := leafSubEntryBitsOf P)
-      (show si.val * leafU P + u.val < leafChooseUn P * leafU P by omega)
-    exact (heq _ _ hb.mmTabRep.subEntryBits_le_w
-      (ord.sch_mm.trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)))
-      (le_trans (show _ ≤ mmLookupEndOff (canonicalMinimapEnv P 0 0) by
-        dsimp only [canonicalTreeLayout, canonicalMinimapEnv, mmLookupEndOff, mmSubTabOff,
-          leafChooseUn, P] at h2 ⊢
-        omega) hlk_el)).trans (hb.mmTabRep.subTab_eq si u)
-  · have h1 := mul_add_le_of_lt (s := leafN P + 1) (show m < leafU P + 1 from Nat.lt_succ_of_le hm)
-    have hj' : j ≤ leafN P := hj
-    have h2 := mul_add_le_of_lt (s := leafSubBitsOf P)
-      (show m * (leafN P + 1) + j < (leafU P + 1) * (leafN P + 1) by omega)
-    exact (heq _ _ hb.mmTransRep.subBits_le_w
-      (((ord.sch_mm.trans ord.mm_lk).trans ord.lk_ch).trans (Nat.le_add_right _ _))
-      (by
-        dsimp only [elemTabOffOf, canonicalTreeLayout, canonicalMinimapEnv,
-          canonicalMinimapReplaceLayout, P] at h2 ⊢
-        omega)).trans (hb.chooseRep.choose_eq m hm j hj)
+  refine ⟨?_, Nat.le_add_right _ _, Nat.le_add_right _ _, Nat.le_add_right _ _⟩
+  dsimp only [descBaseOffOf, mmBufOffOf, mmActOffOf]
+  omega
 
 private theorem rootPoolRep_zero_congr {V' : ℕ} {e : RootPoolEnv} {vals : ℕ → ℕ → ℕ}
     {mem mem' : ℕ → ℕ} (hK1 : 1 ≤ e.slabSize)
@@ -431,12 +350,12 @@ theorem StaticInitPost.congr_of_bits {w : ℕ} {h : ValidRegime U V n R p_min q_
   have ord := canonical_tabOrder P
   have hsch_desc := (desc_in_tabs P).1
   have hsc_seed := ord.sc_tab.trans ord.tab_seed
-  have hb := BaseTabsRep.congr hU ⟨hp.schemeExtracted, hp.mmTabRep, hp.mmTransRep, hp.chooseRep⟩
-    fun o k hk hlo hhi => htabs o k hk hlo (hhi.trans (ord.el_desc.trans (ord.desc_sc.trans
-      hsc_seed)))
+  obtain ⟨hs', ht', htr', hch'⟩ := tabs_prefix_congr_w h hU
+    (fun o k hk hlo hhi => htabs o k hk hlo (hhi.trans (ord.el_desc.trans (ord.desc_sc.trans
+      hsc_seed)))) ⟨hp.schemeExtracted, hp.mmTabRep, hp.mmTransRep, hp.chooseRep⟩
   have hfb_w := (canonical_descFieldBits_bounds h hU).2
   obtain ⟨hroot, hpot⟩ := emptyRootStorage_congr hU hp.rootRep hp.rootPot_zero hfor
-  refine ⟨hcl, hb.schemeExtracted, hb.mmTabRep, hb.mmTransRep, hb.chooseRep,
+  refine ⟨hcl, hs', ht', htr', hch',
     hp.descRep.congr (fun o hlo hhi =>
       htabs o _ hfb_w (hsch_desc.trans hlo) (hhi.trans hsc_seed)),
     fun h3 => ?_, hroot, hpot⟩
@@ -474,9 +393,10 @@ private theorem canonical_initDfsTabValid {w : ℕ}
     rw [ite_eq_left h3]
   have hdesc_sc : tl.dfs.descBaseOff + (P.depth + 1) * (24 * tl.dfs.descFieldBits) ≤
       tl.dfs.dfsScratchOff := le_rfl
+  obtain ⟨_, _, hlk_ch, hch_el⟩ := tabs_prefix_order P
   have hlst_sc : tl.dfs.leafSubTabOff +
       tl.dfs.leafChooseUn * tl.dfs.leafU * tl.dfs.leafSubEntryBits ≤ tl.dfs.dfsScratchOff :=
-    ((ord.lk_ch.trans ord.ch_el).trans ord.el_desc).trans ord.desc_sc
+    ((hlk_ch.trans hch_el).trans ord.el_desc).trans ord.desc_sc
   have htab_fbo : tl.dfs.dfsTabOff ≤ forestBitOffOf P := (Nat.le_add_right _ _).trans htab_bd
   have htag_lt : tl.dfs.tagBits < w := (Nat.le_add_right _ _).trans_lt hent_lt
   refine
@@ -517,16 +437,6 @@ private theorem canonical_initDfsTabValid {w : ℕ}
       hdisj_st_lst := Or.inr hlst_sc
       hdisj_tab_lst := Or.inr (hlst_sc.trans ord.sc_tab) }
 
-private theorem leafN_le_nFloor (P : TreeSchedule) : leafN P ≤ P.nFloor P.depth := by
-  have hd2 := P.two_le_depth
-  dsimp only [leafN, TreeSchedule.nLow]
-  rw [ite_eq_right (by omega)]
-  exact Nat.sub_le _ _
-
-private theorem leafN_le_leafU (P : TreeSchedule) : leafN P ≤ leafU P :=
-  ((leafN_le_nFloor P).trans (Nat.le_add_right _ _)).trans
-    (P.nHigh_le_two_pow_idBits P.depth (Nat.one_le_of_lt P.two_le_depth) le_rfl)
-
 private theorem canonical_leaf_pow_le_n (h : ValidRegime U V n R p_min q_min p_max q_max) :
     let P := canonicalSchedule h
     2 ^ 8 * leafChooseUn P * (leafU P) ^ 5 ≤ n := by
@@ -539,7 +449,8 @@ private theorem canonical_leaf_pow_le_n (h : ValidRegime U V n R p_min q_min p_m
   have hn2 : 2 ≤ n := h.two_le_n
   obtain ⟨_, hnf_s, hid_s⟩ := canonical_leaf_scale_bounds h
   change P.idBits P.depth ≤ 36 * s + 44 at hid_s
-  have hnL : leafN P ≤ 2 ^ (9 * s + 10) := (leafN_le_nFloor P).trans hnf_s
+  have hnL : leafN P ≤ 2 ^ (9 * s + 10) :=
+    (P.nLow_le (Nat.one_le_of_lt P.two_le_depth) le_rfl).1.trans hnf_s
   have hcu : leafChooseUn P ≤ 2 ^ (P.idBits P.depth * leafN P) :=
     ((leafU P).choose_le_pow (leafN P)).trans_eq (Nat.pow_mul 2 _ _).symm
   have h1024 : 1024 ≤ 2 ^ (9 * s + 10) :=
@@ -584,7 +495,7 @@ private theorem initMinimapTablesCost_le_n (h : ValidRegime U V n R p_min q_min 
   set u := leafU P
   set nL := leafN P
   set cu := leafChooseUn P
-  have hnL_le : nL ≤ u := leafN_le_leafU P
+  have hnL_le : nL ≤ u := (P.nLow_le (Nat.one_le_of_lt P.two_le_depth) le_rfl).2
   have hu1 : 1 ≤ u := Nat.two_pow_pos _
   have hcu1 : 1 ≤ cu := Nat.choose_pos hnL_le
   have hu2 : u ≤ u ^ 2 := Nat.le_self_pow (by decide) u
@@ -662,7 +573,6 @@ private theorem canonical_routerRoundCost_le (h : ValidRegime U V n R p_min q_mi
   have hpoly : 2560000 * M ^ 4 ≤ L := h.poly_le_log
   have hM5 : 5 ≤ M := by omega
   have hL4 : 4 ≤ L := h.four_le_log
-  have hn2 : 2 ≤ n := h.two_le_n
   have hid_m : P.idBits m ≤ 8 * L := canonical_idBits_le_mul_log h hmd.le
   dsimp only [routerRoundCostBound]
   split_ifs
@@ -685,13 +595,8 @@ private theorem canonical_routerRoundCost_le (h : ValidRegime U V n R p_min q_mi
     exact ((Nat.mul_le_mul (show 2 * c + 2 ≤ 4 * L by omega)
       (Nat.mul_le_mul (Nat.mul_le_mul_left 2 hrL) hcL)).trans_eq
       (show 4 * L * (2 * L * L) = 8 * L ^ 3 by ring)).trans (by omega)
-  · have hbr : P.branchBits m ≤ 8 * L := by
-      have hnn := (P.numNodes_le_cap (ℓ := m + 1) hmd).trans_eq (canonicalSchedule_cap h)
-      rw [P.numNodes_succ m] at hnn
-      have h2b : 2 ^ P.branchBits m ≤ n :=
-        (Nat.le_mul_of_pos_left _ (P.numNodes_pos m)).trans hnn
-      have : P.branchBits m ≤ L := (Nat.le_log_iff_pow_le Nat.one_lt_two (by omega)).mpr h2b
-      omega
+  · have hbr : P.branchBits m ≤ 8 * L :=
+      (Ops.canonical_branchBits_le_log h hmd).trans (show L ≤ 8 * L by omega)
     have hnf : P.nFloor m ≤ n :=
       ((Nat.le_mul_of_pos_left _ (P.numNodes_pos m)).trans
         (P.numNodes_mul_nFloor_le_cap hmd.le)).trans_eq (canonicalSchedule_cap h)
@@ -897,7 +802,7 @@ private theorem scheme_cost_le_n {U V n R p_min q_min p_max q_max : ℕ}
     leafU P + leafN P ≤ 2 ^ schemeElemBitsOf P ∧
       leafU P * ((leafU P + leafN P) * 13 + 4) ≤ n := by
   intro P
-  have hnL : leafN P ≤ leafU P := leafN_le_leafU P
+  have hnL : leafN P ≤ leafU P := (P.nLow_le (Nat.one_le_of_lt P.two_le_depth) le_rfl).2
   have hu1 : 1 ≤ leafU P := Nat.two_pow_pos _
   have hpow : leafU P + leafN P ≤ 2 ^ schemeElemBitsOf P := by
     dsimp only [schemeElemBitsOf, leafU] at hnL ⊢
@@ -928,10 +833,11 @@ private theorem schemePrologue_exec {U V n R p_min q_min p_max q_max r m w : ℕ
   intro P senv
   have hv := canonicalMinimapBaseSubEnv_valid (w := w)
     (streamBase := (canonicalTreeLayout h w 0).mm.streamBase) h hU le_rfl
+  obtain ⟨_, hmm_lk, hlk_ch, hch_el⟩ := tabs_prefix_order P
   have ord := canonical_tabOrder P
   have hmm_fbo : mmTabBitOffOf P ≤ forestBitOffOf P :=
-    (((ord.mm_lk.trans ord.lk_ch).trans (ord.ch_el.trans ord.el_desc)).trans ord.desc_sc).trans
-      (desc_end_le_fbo h)
+    (((hmm_lk.trans hlk_ch).trans (hch_el.trans ord.el_desc)).trans ord.desc_sc).trans
+      (Ops.canonical_descBase_le h)
   obtain ⟨y, hy, _, hyout⟩ := loadCfg_step (L := coreWords h w) h hU hV schemeSlots (by decide)
     htmp hm hx hcfg
   let r4 : Fin r := tmp ⟨4, by omega⟩
@@ -941,7 +847,7 @@ private theorem schemePrologue_exec {U V n R p_min q_min p_max q_max r m w : ℕ
   have ht (i : Fin 7) (hne : i.val ≠ 4) :
       (y.set r4 (leafU P + leafN P)).regs (tmp ⟨i.val, by omega⟩) =
         canonicalCfgWord h w (schemeSlots i) :=
-    (Function.update_of_ne (tmp_ne htmp hne) _ _).trans (hyout i)
+    (Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne hne)) _ _).trans (hyout i)
   let d : (FySchemeEnv × ℕ) × ℕ := ((senv, schemeBitOffOf P), leafU P)
   have hca (j : Fin 4) : WordEncoding.encode d (Fin.castAdd 2 j) = encFySchemeEnv senv j :=
     (appendWords_castAdd (WordEncoding.encode (α := FySchemeEnv × ℕ)) wordWords d
@@ -993,9 +899,10 @@ private theorem exists_sampleScheme_core :
     fun tmp htmp => ?_⟩
   obtain ⟨hnw, hrun⟩ := hS (tmp ⟨0, by omega⟩) (fun i => tmp ⟨(schemeSrcIdx i).val, by omega⟩)
     (fun j => tmp (Fin.natAdd 7 j)) (slice_inj (off := 7) (k := 1 + n₀ + 1) htmp le_rfl)
-    (fun i _ => tmp_ne htmp (Nat.ne_of_lt ((schemeSrcIdx i).isLt.trans_le (Nat.le_add_right 7 _))))
-    (fun j => tmp_ne htmp (show 7 + j.val ≠ 0 by omega))
-    (fun i => tmp_ne htmp (Nat.ne_of_gt ((by decide : ∀ k, 0 < (schemeSrcIdx k).val) i)))
+    (fun i _ => htmp.ne (Fin.ne_of_val_ne
+      (Nat.ne_of_lt ((schemeSrcIdx i).isLt.trans_le (Nat.le_add_right 7 _)))))
+    (fun j => htmp.ne (Fin.ne_of_val_ne (show 7 + j.val ≠ 0 by omega)))
+    (fun i => htmp.ne (Fin.ne_of_val_ne ((by decide : ∀ k, (schemeSrcIdx k).val ≠ 0) i)))
   refine ⟨nrw_seq (nrw_seq (emitCfgWords_not_readsWidth _ _ _) nrw_bin)
       (mt (readsWidth_ofCode ..).mp hnw),
     fun {_ _ n _ _ _ _ _ w} h x ⟨hU, hV, hx, hcfg, hw, hfr⟩ => ?_⟩
@@ -1069,15 +976,16 @@ private theorem clmulPrologue_exec {U V n R p_min q_min p_max q_max r m w : ℕ}
         appendWords (WordEncoding.encode (α := ℕ)) tableLayoutWords (bT, clmulLayout cb bT w) := by
   intro bT cb
   have ha := canonical_initArith h hU
+  have h2b := Ops.canonical_two_mul_clmulChunkBits_lt_w h hU
   obtain ⟨y, hy, hys, hyout⟩ := loadCfg_step (L := coreWords h w) h hU hV clmulSlots (by decide)
     htmp (by omega) hx hcfg
   let r4 : Fin r := tmp ⟨4, by omega⟩
   let r5 : Fin r := tmp ⟨5, by omega⟩
-  have h45 : r4 ≠ r5 := tmp_ne htmp (by decide : 4 ≠ 5)
+  have h45 : r4 ≠ r5 := htmp.ne (Fin.ne_of_val_ne (by decide : 4 ≠ 5))
   have h1 := hy.setOp ⟨4, by omega⟩ (CodeExecPeak.exactBin (f := .add) (i := tmp ⟨1, by omega⟩)
     (j := tmp ⟨1, by omega⟩) (v := 2 * bT)
     (congrArg some ((congrArg₂ (· + ·) (hyout 1) (hyout 1)).trans (two_mul bT).symm))
-    (ha.two_bTri_lt.trans Nat.lt_two_pow_self))
+    (h2b.trans Nat.lt_two_pow_self))
   have h2 := h1.setOp ⟨5, by omega⟩ (CodeExecPeak.const
     (fits_of_lt_four (v := 1) ha.two_le_w (by decide)))
   have h3 := h2.setOp ⟨5, by omega⟩ (CodeExecPeak.exactBin (f := .shiftLeft) (i := r5) (j := r4)
@@ -1085,12 +993,13 @@ private theorem clmulPrologue_exec {U V n R p_min q_min p_max q_max r m w : ℕ}
     (congrArg some ((congrArg₂ (· <<< ·) (Function.update_self r5 1 _)
       ((Function.update_of_ne h45 _ _).trans (Function.update_self r4 _ _))).trans
         (Nat.one_shiftLeft _)))
-    (Nat.pow_lt_pow_right Nat.one_lt_two ha.two_bTri_lt))
+    (Nat.pow_lt_pow_right Nat.one_lt_two h2b))
   let x₁ := ((y.set r4 (2 * bT)).set r5 1).set r5 (2 ^ (2 * bT))
   have ht (i : Fin 4) : x₁.regs (tmp ⟨i.val, by omega⟩) = canonicalCfgWord h w (clmulSlots i) :=
-    (Function.update_of_ne (tmp_ne htmp (Nat.ne_of_lt (Nat.lt_succ_of_lt i.isLt))) _ _).trans
-      ((Function.update_of_ne (tmp_ne htmp (Nat.ne_of_lt (Nat.lt_succ_of_lt i.isLt))) _ _).trans
-        ((Function.update_of_ne (tmp_ne htmp (Nat.ne_of_lt i.isLt)) _ _).trans (hyout i)))
+    have hi5 : tmp ⟨i.val, by omega⟩ ≠ r5 :=
+      htmp.ne (Fin.ne_of_val_ne (Nat.lt_succ_of_lt i.isLt).ne)
+    (Function.update_of_ne hi5 _ _).trans ((Function.update_of_ne hi5 _ _).trans
+      ((Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne i.isLt.ne)) _ _).trans (hyout i)))
   let tlC := clmulLayout cb bT w
   have hna (j : Fin 4) : appendWords (WordEncoding.encode (α := ℕ)) tableLayoutWords (bT, tlC)
       (Fin.natAdd 1 j) = tableLayoutWords tlC j :=
@@ -1150,7 +1059,8 @@ private theorem exists_clmul_core :
     hC' htmp le_rfl (by decide)
     clmulSrcIdx hpos hpre.bounded (hpre.width_eq.trans hw) (hfr.trans_eq hpre.fr_eq.symm)
     hfr0 hin ⟨rfl, (StorageBackend.bitPacked_ok (clmulLayout cb bT w) _).mpr
-      ⟨Nat.lt_of_lt_of_le Nat.zero_lt_two ha.two_le_w, ha.two_bTri_lt.le, hfr_cl⟩, rfl, rfl⟩
+      ⟨Nat.lt_of_lt_of_le Nat.zero_lt_two ha.two_le_w,
+        (Ops.canonical_two_mul_clmulChunkBits_lt_w h hU).le, hfr_cl⟩, rfl, rfl⟩
     hft (fun _ _ ⟨hfe, _⟩ => hfe)
   have hcb : bT ≤ Nat.log 2 n / 3 := canonical_clmul_le_log h
   have hn2 := h.two_le_n
@@ -1228,7 +1138,7 @@ private theorem exists_minimap_core :
   have ha := canonical_initArith h hU
   have hv₀ := canonicalMinimapBaseSubEnv_valid (w := w) (streamBase := sb) h hU
     ((Nat.add_le_add_left (packedWords_mono
-      ((Nat.le_add_right _ _).trans (desc_end_le_fbo h)) le_rfl) _).trans ha.fr_fbo)
+      ((Nat.le_add_right _ _).trans (Ops.canonical_descBase_le h)) le_rfl) _).trans ha.fr_fbo)
   obtain ⟨y, hy, hys, hyout⟩ := loadCfg_step (L := coreWords h w) h hU hV mmSlots (by decide)
     htmp (by omega) hx hcfg
   let r17 : Fin r := tmp ⟨17, by omega⟩
@@ -1238,7 +1148,8 @@ private theorem exists_minimap_core :
   have hsub_ev : BinOp.evalExact .sub ((y.set r22 1).regs r17) ((y.set r22 1).regs r22) =
       some (P.idBits P.depth) := by
     have hr17 : (y.set r22 1).regs r17 = P.idBits P.depth + 1 :=
-      (Function.update_of_ne (tmp_ne htmp (by decide : 17 ≠ 22)) _ _).trans (hyout 17)
+      (Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne (by decide : 17 ≠ 22))) _ _).trans
+        (hyout 17)
     have hr22 : (y.set r22 1).regs r22 = 1 := Function.update_self r22 1 _
     rw [hr17, hr22, BinOp.evalExact, ite_eq_left (Nat.le_add_left 1 _), Nat.add_sub_cancel]
   have hpre := h1.setOp ⟨17, by omega⟩ (CodeExecPeak.exactBin hsub_ev
@@ -1246,8 +1157,8 @@ private theorem exists_minimap_core :
   let x₁ := (y.set r22 1).set r17 (P.idBits P.depth)
   have ht (i : Fin 22) (hne : i.val ≠ 17) :
       x₁.regs (tmp ⟨i.val, by omega⟩) = canonicalCfgWord h w (mmSlots i) :=
-    (Function.update_of_ne (tmp_ne htmp hne) _ _).trans
-      ((Function.update_of_ne (tmp_ne htmp (Nat.ne_of_lt i.isLt)) _ _).trans (hyout i))
+    (Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne hne)) _ _).trans
+      ((Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne i.isLt.ne)) _ _).trans (hyout i))
   have hfr0 : x₁.regs (tmp ⟨0, by omega⟩) = coreWords h w := ht 0 (by decide)
   have hin := mm_enc_eq h (x₁.regs ∘ fun i => tmp ⟨(idx i).val, by omega⟩)
     (fun i hi => ht ⟨1 + i.val, by omega⟩ (show 1 + i.val ≠ 17 by omega))
@@ -1265,8 +1176,7 @@ private theorem exists_minimap_core :
     hfr0 hin ⟨leafX P, scheme, rfl, hv₁, hwf, hsch₁⟩ hft (fun _ _ ⟨_, hfe, _⟩ => hfe)
   have hcost : initMinimapTablesCost env.mm.uLeaf env.mm.nLeaf env.chooseUn ≤ n :=
     initMinimapTablesCost_le_n h
-  have hn2 := h.two_le_n
-  exact ⟨z, (hpre.seq hst).mono_bound (by nlinarith),
+  exact ⟨z, (hpre.seq hst).mono_bound (by nlinarith [h.two_le_n]),
     clmul_congr_of_ge_sb ha.two_le_w hcl (fun a ha' =>
       (hout a fun ⟨hge, _⟩ => Nat.not_lt_of_ge hge ha').trans (congrFun hxm a)),
     ⟨funext fun i => extractPerm_of_isPermSlice (hsch' i), htab, htr, hch⟩⟩
@@ -1376,11 +1286,11 @@ private theorem emitDescRows_exec {U V n R p_min q_min p_max q_max r n₀ C w : 
     have hs₂ : CoreStep w (coreWords h w) tmp _ y₁ y₂ 25 :=
       CoreStep.of_reg hy₁b hc hcs fun i hi => hcfr i fun j => hi ⟨5 + j.val, by omega⟩
     have h5 (i : Fin 5) : y₂.regs (tmp ⟨i.val, by omega⟩) = canonicalCfgWord h w (descSlots i) :=
-      (hcfr _ fun _ => tmp_ne htmp (Nat.ne_of_gt (i.isLt.trans_le (Nat.le_add_right 5 _)))).trans
+      (hcfr _ fun j => htmp.ne (Fin.ne_of_val_ne (show 5 + j.val ≠ i.val by omega))).trans
         (hreg₁ i)
     have hin := desc_row_enc_eq h dk (fun i => y₂.regs (tmp ⟨i.val, by omega⟩)) h5 hcout
     have hbd : descBaseOffOf P + (k + 1) * (24 * fb) ≤ forestBitOffOf P :=
-      (Nat.add_le_add_left (Nat.mul_le_mul_right _ hk) _).trans (desc_end_le_fbo h)
+      (Nat.add_le_add_left (Nat.mul_le_mul_right _ hk) _).trans (Ops.canonical_descBase_le h)
     have hfr_s := ha.fr_fbo.trans_eq (h5 0).symm
     have hft := writeLevelDesc_framedTriple (loc := loc) (desc := dk) rfl hfb_pos hfb_w hdk hbd
       (wellFormed_memoryState (hs₂.bounded.toWordRAMData (hs₂.width_eq.trans hy₁w).le)) hfr_s
@@ -1441,9 +1351,10 @@ private theorem exists_desc_core :
   have hel := (canonical_tabOrder (canonicalSchedule h)).el_desc
   have hmul : ((canonicalSchedule h).depth + 1) * (25 + C * 97) ≤ n * (25 + C * 97) :=
     Nat.mul_le_mul_right _ (canonical_depth_le_log h).2
+  let sb := (canonicalTreeLayout h w 0).mm.streamBase
   exact ⟨z, (hpre.seq hs).mono_bound (by linarith), hcl',
-    BaseTabsRep.congr hU hb (fun o k _ _ hhi =>
-      (hlow o k (hhi.trans hel)).trans (congrArg (readBitsAt _ o k w) hym)),
+    tabs_prefix_congr_w h hU (fun o k _ _ hhi =>
+      (hlow o k (hhi.trans hel)).trans (congrArg (readBitsAt sb o k w) hym)) hb,
     fun ℓ hℓ => hrows ℓ (Nat.lt_succ_of_le hℓ)⟩
 
 private def dfsSlots (i : Fin 23) : ℕ := match i.val with
@@ -1462,33 +1373,28 @@ private theorem dfs_enc_eq {U V n R p_min q_min p_max q_max w : ℕ}
     (h23 : g ⟨23, by decide⟩ = 0) :
     (fun i => g (dfsSrcIdx i)) = encDfsEnv (canonicalTreeLayout h w 0).dfs := by
   let d := (canonicalTreeLayout h w 0).dfs
-  have hsc (j : Fin 7) := (encDfsEnv_sc d j).symm
-  refine funext fun
-  | ⟨0, _⟩ => (ht 1).trans ((encSharedEvalScalars_coord_0 d.sc).symm.trans (hsc 0))
-  | ⟨1, _⟩ => (ht 2).trans ((encSharedEvalScalars_coord_1 d.sc).symm.trans (hsc 1))
-  | ⟨2, _⟩ => ((ht 3).trans (Nat.zero_add _).symm).trans
-      ((encSharedEvalScalars_coord_2 d.sc).symm.trans (hsc 2))
-  | ⟨3, _⟩ => h23.trans ((encSharedEvalScalars_coord_3 d.sc).symm.trans (hsc 3))
-  | ⟨4, _⟩ => (ht 4).trans ((encSharedEvalScalars_coord_4 d.sc).symm.trans (hsc 4))
-  | ⟨5, _⟩ => (ht 5).trans ((encSharedEvalScalars_coord_5 d.sc).symm.trans (hsc 5))
-  | ⟨6, _⟩ => (ht 6).trans ((encSharedEvalScalars_coord_6 d.sc).symm.trans (hsc 6))
-  | ⟨7, _⟩ => (ht 7).trans (encDfsEnv_coord_7 d).symm
-  | ⟨8, _⟩ => (ht 8).trans (encDfsEnv_coord_8 d).symm
-  | ⟨9, _⟩ => (ht 9).trans (encDfsEnv_coord_9 d).symm
-  | ⟨10, _⟩ => (ht 10).trans (encDfsEnv_coord_10 d).symm
-  | ⟨11, _⟩ => (ht 11).trans (encDfsEnv_coord_11 d).symm
-  | ⟨12, _⟩ => (ht 12).trans (encDfsEnv_coord_12 d).symm
-  | ⟨13, _⟩ => (ht 13).trans (encDfsEnv_coord_13 d).symm
-  | ⟨14, _⟩ => (ht 14).trans (encDfsEnv_coord_14 d).symm
-  | ⟨15, _⟩ => (ht 15).trans (encDfsEnv_coord_15 d).symm
-  | ⟨16, _⟩ => (ht 16).trans (encDfsEnv_coord_16 d).symm
-  | ⟨17, _⟩ => (ht 17).trans (encDfsEnv_coord_17 d).symm
-  | ⟨18, _⟩ => (ht 18).trans (encDfsEnv_coord_18 d).symm
-  | ⟨19, _⟩ => (ht 19).trans (encDfsEnv_coord_19 d).symm
-  | ⟨20, _⟩ => (ht 20).trans (encDfsEnv_coord_20 d).symm
-  | ⟨21, _⟩ => (ht 21).trans (encDfsEnv_coord_21 d).symm
-  | ⟨22, _⟩ => (ht 22).trans (encDfsEnv_coord_22 d).symm
-  | ⟨k + 23, hk⟩ => absurd hk (Nat.not_lt_of_ge (Nat.le_add_left 23 k))
+  have hsc := encSharedEvalScalars_of_cfg h (fun j => g (dfsSrcIdx (Fin.castAdd 16 j)))
+    (ht 1) (ht 2) (ht 3) h23 (ht 4) (ht 5) (ht 6)
+  exact funext (Fin.addCases (m := 7) (n := 16)
+    (fun j => (hsc j).trans (encDfsEnv_sc d j).symm)
+    (fun
+      | ⟨0, _⟩ => (ht 7).trans (encDfsEnv_coord_7 d).symm
+      | ⟨1, _⟩ => (ht 8).trans (encDfsEnv_coord_8 d).symm
+      | ⟨2, _⟩ => (ht 9).trans (encDfsEnv_coord_9 d).symm
+      | ⟨3, _⟩ => (ht 10).trans (encDfsEnv_coord_10 d).symm
+      | ⟨4, _⟩ => (ht 11).trans (encDfsEnv_coord_11 d).symm
+      | ⟨5, _⟩ => (ht 12).trans (encDfsEnv_coord_12 d).symm
+      | ⟨6, _⟩ => (ht 13).trans (encDfsEnv_coord_13 d).symm
+      | ⟨7, _⟩ => (ht 14).trans (encDfsEnv_coord_14 d).symm
+      | ⟨8, _⟩ => (ht 15).trans (encDfsEnv_coord_15 d).symm
+      | ⟨9, _⟩ => (ht 16).trans (encDfsEnv_coord_16 d).symm
+      | ⟨10, _⟩ => (ht 17).trans (encDfsEnv_coord_17 d).symm
+      | ⟨11, _⟩ => (ht 18).trans (encDfsEnv_coord_18 d).symm
+      | ⟨12, _⟩ => (ht 19).trans (encDfsEnv_coord_19 d).symm
+      | ⟨13, _⟩ => (ht 20).trans (encDfsEnv_coord_20 d).symm
+      | ⟨14, _⟩ => (ht 21).trans (encDfsEnv_coord_21 d).symm
+      | ⟨15, _⟩ => (ht 22).trans (encDfsEnv_coord_22 d).symm
+      | ⟨k + 16, hk⟩ => absurd hk (Nat.not_lt_of_ge (Nat.le_add_left 16 k))))
 
 private theorem exists_dfs_core :
     HasDetStage (fun h w sc m => ClAt h w m ∧ BaseTabsRep h w sc m ∧ DescAt h w m)
@@ -1516,8 +1422,8 @@ private theorem exists_dfs_core :
     (CodeExecPeak.const (fits_of_lt_four (v := 3) ha.two_le_w (by decide)))
   let x₁ := (y.set r23 0).set r24 3
   have ht (i : Fin 23) : x₁.regs (tmp ⟨i.val, by omega⟩) = canonicalCfgWord h w (dfsSlots i) :=
-    (Function.update_of_ne (tmp_ne htmp (Nat.ne_of_lt (Nat.lt_succ_of_lt i.isLt))) _ _).trans
-      ((Function.update_of_ne (tmp_ne htmp (Nat.ne_of_lt i.isLt)) _ _).trans (hyout i))
+    (Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne (Nat.lt_succ_of_lt i.isLt).ne)) _ _).trans
+      ((Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne i.isLt.ne)) _ _).trans (hyout i))
   have hxm : (x₁.addressSpaces .core).mem = _ := congrArg AddressSpace.mem (congrFun hys .core)
   obtain ⟨hcl₁, hb₁, hd₁⟩ := Eq.mpr (congrArg (fun m => ClAt h w m ∧ BaseTabsRep h w scheme m ∧
     DescAt h w m) hxm) ⟨hcl, hb, hdesc⟩
@@ -1525,11 +1431,11 @@ private theorem exists_dfs_core :
     ⟨ht 7, Function.update_self r24 3 _⟩
   by_cases h3 : 3 ≤ P.depth
   · have hin := dfs_enc_eq h (fun i => x₁.regs (tmp ⟨i.val, by omega⟩)) ht
-      ((Function.update_of_ne (tmp_ne htmp (by decide : 23 ≠ 24)) _ _).trans
+      ((Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne (by decide : 23 ≠ 24))) _ _).trans
         (core_set_self y r23 0))
     have hv := canonical_initDfsTabValid (s := memoryState (tmp ⟨0, by omega⟩)
       (x₁.toWordRAMData CorePort.core)) h hU h3 (ha.sp_le_cw.trans_eq (ht 0).symm)
-      hcl₁ hb₁.mmTabRep hd₁
+      hcl₁ (match hb₁ with | ⟨_, hm, _⟩ => hm) hd₁
     obtain ⟨hpd, hft⟩ := initDfsLookupTab_spec ha.two_le_w (wellFormed_memoryState
       (hpre.bounded.toWordRAMData (hpre.width_eq.trans hw).le)) rfl (fun _ => hv)
     obtain ⟨_, z, hst, ⟨_, _, hv', hdfs, hbits⟩, _, _, _⟩ := runDetIdx hD htmp le_rfl (by decide)
@@ -1544,9 +1450,9 @@ private theorem exists_dfs_core :
     have ord := canonical_tabOrder P
     have hel_sc := ord.el_desc.trans ord.desc_sc
     exact ⟨z, (hpre.seq hbr).mono_bound (by nlinarith [h.two_le_n]), (hv' h3).hvalid3.hready.htab,
-      BaseTabsRep.congr hU hb₁ (fun o k _ _ hhi =>
-        hbits o k (hhi.trans (hel_sc.trans (desc_end_le_fbo h))) fun _ =>
-          ⟨Or.inl (hhi.trans hel_sc), Or.inl (hhi.trans (hel_sc.trans ord.sc_tab))⟩),
+      tabs_prefix_congr_w h hU (fun o k _ _ hhi =>
+        hbits o k (hhi.trans (hel_sc.trans (Ops.canonical_descBase_le h))) fun _ =>
+          ⟨Or.inl (hhi.trans hel_sc), Or.inl (hhi.trans (hel_sc.trans ord.sc_tab))⟩) hb₁,
       (hv' h3).hvalid3.hdesc_rep, hdfs⟩
   · exact ⟨x₁, (hpre.seq (CoreStep.of_reg hpre.bounded
       (CodeExecPeak.branch_pos (c := .lt (tmp ⟨7, by omega⟩) r24)
@@ -1604,15 +1510,15 @@ private theorem exists_rootInit_core :
   have hkeep (o k : ℕ) (hhi : o + k ≤ forestBitOffOf P) :=
     (hbits o k (Or.inl hhi)).trans (congrArg (readBitsAt tl.mm.streamBase o k w) hym)
   have ord := canonical_tabOrder P
-  have hb' := BaseTabsRep.congr hU hb fun o k _ _ hhi =>
-    hkeep o k (hhi.trans ((ord.el_desc.trans ord.desc_sc).trans (desc_end_le_fbo h)))
+  obtain ⟨hs', ht', htr', hch'⟩ := tabs_prefix_congr_w h hU (fun o k _ _ hhi =>
+    hkeep o k (hhi.trans ((ord.el_desc.trans ord.desc_sc).trans
+      (Ops.canonical_descBase_le h)))) hb
   have hn1 : (canonicalTreeLayout h w 0).fe.numRoots ≤ n := ha.n1_le_n
-  have hn2 := h.two_le_n
-  refine ⟨z, (hpre.seq hst).mono_bound (by nlinarith),
+  refine ⟨z, (hpre.seq hst).mono_bound (by nlinarith [h.two_le_n]),
     clmul_congr_of_ge_sb ha.two_le_w hcl (fun a ha' =>
       (hout a fun ⟨hge, _⟩ => Nat.not_lt_of_ge hge ha').trans (congrFun hym a)),
-    hb'.schemeExtracted, hb'.mmTabRep, hb'.mmTransRep, hb'.chooseRep,
-    hdesc.congr (fun o _ hhi => hkeep o _ (hhi.trans (desc_end_le_fbo h))),
+    hs', ht', htr', hch',
+    hdesc.congr (fun o _ hhi => hkeep o _ (hhi.trans (Ops.canonical_descBase_le h))),
     fun h3 => ?_, hroot, hpot⟩
   obtain ⟨_, _, _, _, htab_bd⟩ := Ops.canonical_dfs_bit_bounds (base := 0) h hU h3
   exact (hdfs.congr fun o _ hhi => hkeep o _ (hhi.trans htab_bd)) h3
@@ -1622,11 +1528,12 @@ and the exact `DynamicMatching.schemePMF` marginal law on the extracted leaf sch
 `cInit * n` expected steps, with universal scratch count `nScr` and constant `cInit` and without
 requiring zero-initialized `CorePort.core` memory or `Fits w (x.addressSpaces .core).frontier`.
 
-`emit h tmp` is indexed by the regime proof `h` (not by `w`, and **not** parameter-free): the
+`emit h tmp` is indexed by the regime proof `h` (not by `w`, and **not** parameter-free). As a
+remark about the construction (the theorem statement does not bound code size), the
 level-descriptor stage unrolls `depth + 1` blocks of `25` `.const` instructions encoding the
-`w`-independent canonical `mkCanonicalLevelDesc` rows (`O(depth + 1)` code size), while the other
-five stages (`sampleScheme`, `clmul`, `minimap`, `3 ≤ depth`-guarded `dfs`, and `rootInitAll`) are
-parameter-free. -/
+`w`-independent canonical `mkCanonicalLevelDesc` rows (giving `O(depth + 1)` emitted code size),
+while the other five stages (`sampleScheme`, `clmul`, `minimap`, `3 ≤ depth`-guarded `dfs`, and
+`rootInitAll`) are parameter-free. -/
 theorem exists_initStaticTables_core :
     ∃ (nScr cInit : ℕ)
       (emit : ∀ {r U V n R p_min q_min p_max q_max : ℕ},

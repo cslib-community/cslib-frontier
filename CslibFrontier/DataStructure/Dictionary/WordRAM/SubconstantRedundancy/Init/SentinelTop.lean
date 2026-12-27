@@ -12,7 +12,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 import CslibFrontier.Computability.WordRAM.AddressSpace.MapPort
 import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Init.StaticTables
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Bounds
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.CoreStep
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Regions
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Frame
@@ -142,14 +141,9 @@ structure TopRouterSentinelPost (h : ValidRegime U V n R p_min q_min p_max q_max
 private theorem numNodes_one_eq (P : TreeSchedule) : P.numNodes 1 = 2 ^ P.branchBits 0 := by
   rw [P.numNodes_succ 0, P.numNodes_zero, one_mul, TreeSchedule.branchFactor]
 
-private structure TopGeom (h : ValidRegime U V n R p_min q_min p_max q_max) (w : ℕ) : Prop where
+private structure TopGeom (h : ValidRegime U V n R p_min q_min p_max q_max) (w : ℕ) : Prop
+    extends CoreForestGeom h w where
   w_pos : 0 < w
-  ptr_le_w : ptrBitsOf (canonicalSchedule h) ≤ w
-  n1_le_n : (canonicalSchedule h).numNodes 1 ≤ n
-  sp_le_cw : 0 + totalSpaceWords h w ≤ coreWords h w
-  fr_fbo : (canonicalTreeLayout h w 0).mm.streamBase +
-    packedWords (forestBitOffOf (canonicalSchedule h)) 1 w ≤ coreWords h w
-  fit_fbo : Fits w (forestBitOffOf (canonicalSchedule h))
   seed0_lo : seedRegionOffOf (canonicalSchedule h) ≤ seedBaseOffOf (canonicalSchedule h) 0
   seed0_alt : seedBaseOffOf (canonicalSchedule h) 0 + (canonicalSchedule h).routerSeedBits 0 ≤
     altSeedRegionOffOf (canonicalSchedule h)
@@ -165,28 +159,22 @@ private theorem canonical_topGeom {w : ℕ} (h : ValidRegime U V n R p_min q_min
   let P := canonicalSchedule h
   have hn2 := h.two_le_n
   have h2n := h.two_mul_n_le_univ
-  have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
-  have hsp : 0 + totalSpaceWords h w ≤ coreWords h w := by
-    dsimp only [coreWords]
-    omega
   have hfbo_lt_tb := forestBitOff_lt_layoutTotalBits h
-  obtain ⟨_, _, hfbo_lt_U⟩ := forestBitOff_slack_and_lt h
   obtain ⟨hv1, hv2, hv3⟩ := valStore_subregion_le h
   have hrpv_le : rootPoolValOff (canonicalTreeLayout h w 0).fe ≤ layoutTotalBits h - 1 :=
     (hv1.trans hv2).trans hv3
   have hs0 := (seedNodeBitOff_bounds P 0 (Nat.zero_le _) 0 (P.numNodes_pos 0)).2
   simp only [↓reduceIte, seedNodeBitOff, seedLevelBaseOff, Nat.zero_mul, Nat.add_zero] at hs0
-  exact ⟨Nat.pos_of_ne_zero (Nat.one_lt_two_pow_iff.mp (by omega)),
-    (canonical_ptrBits_bounds h hU).2,
-    (P.numNodes_le_cap h1d).trans_eq (canonicalSchedule_cap h), hsp,
-    ((Nat.add_le_add_left (packedWords_mono hfbo_lt_tb.le le_rfl) _).trans_eq
-      (canonical_streamBase_add_eq (w := w) (base := 0) h)).trans hsp,
-    hfbo_lt_U.trans_le hU, Nat.le_add_right _ _, hs0,
-    coreStreamCut_mono h (by decide : 5 ≤ 17),
-    (Nat.add_le_add_left (Nat.mul_le_mul_right _
+  exact { canonical_coreForestGeom h hU with
+    w_pos := Nat.pos_of_ne_zero (Nat.one_lt_two_pow_iff.mp (by omega))
+    seed0_lo := Nat.le_add_right _ _
+    seed0_alt := hs0
+    alt_wb := coreStreamCut_mono h (by decide : 5 ≤ 17)
+    wb_fbo := (Nat.add_le_add_left (Nat.mul_le_mul_right _
       ((numNodes_one_eq P).symm.le.trans (le_max_left _ _))) _).trans
-      (coreStreamCut_mono h (by decide : 18 ≤ 23)),
-    hfbo_lt_tb, by omega⟩
+      (coreStreamCut_mono h (by decide : 18 ≤ 23))
+    fbo_lt := hfbo_lt_tb
+    rpv_lt := by omega }
 
 private theorem sentinel_primSet_eq (P : TreeSchedule) :
     let S_prim : Finset (P.PrimId 0) :=
@@ -378,37 +366,36 @@ private theorem topLoad_exec {U V n R p_min q_min p_max q_max r m w : ℕ}
   have hss (d : AddressSpace.Data CorePort r) (i : Fin r) (v : ℕ) : (d.set i v).regs i = v := by
     rw [AddressSpace.Data.set_regs, Function.update_self]
   have hr9 : ((y.set r17 0).set r18 1).regs r9 = U - 1 :=
-    (Function.update_of_ne (tmp_ne htmp (by decide : 9 ≠ 18)) _ _).trans
-      ((Function.update_of_ne (tmp_ne htmp (by decide : 9 ≠ 17)) _ _).trans (hyout 9))
+    (Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne (by decide : 9 ≠ 18))) _ _).trans
+      ((Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne (by decide : 9 ≠ 17))) _ _).trans
+        (hyout 9))
   have h2 := h1.setOp ⟨9, by omega⟩ (CodeExecPeak.exactBin (f := .add) (i := r9) (j := r18)
     (v := U) (congrArg some ((congrArg₂ (· + ·) hr9 (hss (y.set r17 0) r18 1)).trans
       (Nat.sub_add_cancel (by omega)))) hfitU)
   let x₁ := ((y.set r17 0).set r18 1).set r9 U
   have ht (i : Fin 17) (hne : i.val ≠ 9) :
       x₁.regs (tmp ⟨i.val, by omega⟩) = canonicalCfgWord h w (topSlots i) :=
-    (Function.update_of_ne (tmp_ne htmp hne) _ _).trans
-      ((Function.update_of_ne (tmp_ne htmp (Nat.ne_of_lt (Nat.lt_succ_of_lt i.isLt))) _ _).trans
-        ((Function.update_of_ne (tmp_ne htmp (Nat.ne_of_lt i.isLt)) _ _).trans (hyout i)))
+    (Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne hne)) _ _).trans
+      ((Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne (Nat.lt_succ_of_lt i.isLt).ne)) _ _).trans
+        ((Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne i.isLt.ne)) _ _).trans (hyout i)))
   have h17 : x₁.regs (tmp ⟨17, by omega⟩) = 0 :=
-    (Function.update_of_ne (tmp_ne htmp (by decide : 17 ≠ 9)) _ _).trans
-      ((Function.update_of_ne (tmp_ne htmp (by decide : 17 ≠ 18)) _ _).trans
+    (Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne (by decide : 17 ≠ 9))) _ _).trans
+      ((Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne (by decide : 17 ≠ 18))) _ _).trans
         (hss y r17 0))
   let de := Ops.descEnvOf (canonicalTreeLayout h w 0)
-  have hsc (j : Fin 7) := (Ops.encDescLookupEnv_sc de j).symm
+  have hsc := encSharedEvalScalars_of_cfg h
+    (fun j => x₁.regs (tmp ⟨(topDeIdx (Fin.castAdd 2 j)).val,
+      (topDeIdx (Fin.castAdd 2 j)).isLt.trans_le hm⟩))
+    (ht 1 (by decide)) (ht 2 (by decide)) (ht 3 (by decide)) h17
+    (ht 4 (by decide)) (ht 5 (by decide)) (ht 6 (by decide))
   refine ⟨x₁, h2, congrArg AddressSpace.mem (congrFun hys .core), ht, hss _ r9 U,
-    h17, (Function.update_of_ne (tmp_ne htmp (by decide : 18 ≠ 9)) _ _).trans
-      (hss (y.set r17 0) r18 1), funext fun
-    | ⟨0, _⟩ => (ht 1 (by decide)).trans ((encSharedEvalScalars_coord_0 de.sc).symm.trans (hsc 0))
-    | ⟨1, _⟩ => (ht 2 (by decide)).trans ((encSharedEvalScalars_coord_1 de.sc).symm.trans (hsc 1))
-    | ⟨2, _⟩ => ((ht 3 (by decide)).trans (Nat.zero_add _).symm).trans
-        ((encSharedEvalScalars_coord_2 de.sc).symm.trans (hsc 2))
-    | ⟨3, _⟩ => h17.trans ((encSharedEvalScalars_coord_3 de.sc).symm.trans (hsc 3))
-    | ⟨4, _⟩ => (ht 4 (by decide)).trans ((encSharedEvalScalars_coord_4 de.sc).symm.trans (hsc 4))
-    | ⟨5, _⟩ => (ht 5 (by decide)).trans ((encSharedEvalScalars_coord_5 de.sc).symm.trans (hsc 5))
-    | ⟨6, _⟩ => (ht 6 (by decide)).trans ((encSharedEvalScalars_coord_6 de.sc).symm.trans (hsc 6))
-    | ⟨7, _⟩ => (ht 7 (by decide)).trans (Ops.encDescLookupEnv_coord_7 de).symm
-    | ⟨8, _⟩ => (ht 8 (by decide)).trans (Ops.encDescLookupEnv_coord_8 de).symm
-    | ⟨k + 9, hk⟩ => absurd hk (Nat.not_lt_of_ge (Nat.le_add_left 9 k))⟩
+    h17, (Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne (by decide : 18 ≠ 9))) _ _).trans
+      (hss (y.set r17 0) r18 1),
+    funext (Fin.addCases (m := 7) (n := 2)
+      (fun j => (hsc j).trans (Ops.encDescLookupEnv_sc de j).symm)
+      (fun
+        | ⟨0, _⟩ => (ht 7 (by decide)).trans (Ops.encDescLookupEnv_coord_7 de).symm
+        | ⟨1, _⟩ => (ht 8 (by decide)).trans (Ops.encDescLookupEnv_coord_8 de).symm))⟩
 
 private theorem exists_prepTopRouter_core :
     ∃ (nP cP : ℕ) (h62 : 62 ≤ nP)
@@ -559,7 +546,7 @@ theorem exists_sampleTopRouterSentinel_core :
                 (z.addressSpaces .core).mem := by
   obtain ⟨nP, cP, _, eP, hP⟩ := exists_prepTopRouter_core
   obtain ⟨nT, cT, eT, hT⟩ := exists_sampleTopRouterRange_code
-  have hok : ∀ i, 0 < (topTrialIdx i).val ∧ (topTrialIdx i).val ≠ 19 := by decide
+  have hok : ∀ i, (topTrialIdx i).val ≠ 0 ∧ (topTrialIdx i).val ≠ 19 := by decide
   refine ⟨max nP (62 + (1 + nT + 1)), cP + 8 + 42 * cT, fun tmp =>
     .seq (eP tmp (le_max_left _ _)) (AddressSpace.Code.ofCode .core rfl
       (eT (tmp ⟨0, by omega⟩) (tmp ⟨19, by omega⟩) (fun i => tmp ⟨(topTrialIdx i).val, by omega⟩)
@@ -568,18 +555,19 @@ theorem exists_sampleTopRouterSentinel_core :
   obtain ⟨nwT, rT⟩ := hT (tmp ⟨0, by omega⟩) (tmp ⟨19, by omega⟩)
     (fun i => tmp ⟨(topTrialIdx i).val, by omega⟩) (fun j => tmp ⟨62 + j.val, by omega⟩)
     (slice_inj (off := 62) htmp (le_max_right _ _))
-    (fun i _ => tmp_ne htmp (Nat.ne_of_lt ((topTrialIdx i).isLt.trans_le (Nat.le_add_right _ _))))
-    (fun j => tmp_ne htmp (show 62 + j.val ≠ 0 by omega))
-    (fun i => tmp_ne htmp (Nat.ne_of_gt (hok i).1)) (tmp_ne htmp (by decide : 19 ≠ 0))
-    (fun i => tmp_ne htmp (hok i).2) (fun j => tmp_ne htmp (show 62 + j.val ≠ 19 by omega))
+    (fun i j => htmp.ne (Fin.ne_of_val_ne (show (topTrialIdx i).val ≠ 62 + j.val by omega)))
+    (fun j => htmp.ne (Fin.ne_of_val_ne (show 62 + j.val ≠ 0 by omega)))
+    (fun i => htmp.ne (Fin.ne_of_val_ne (hok i).1))
+    (htmp.ne (Fin.ne_of_val_ne (by decide : 19 ≠ 0)))
+    (fun i => htmp.ne (Fin.ne_of_val_ne (hok i).2))
+    (fun j => htmp.ne (Fin.ne_of_val_ne (show 62 + j.val ≠ 19 by omega)))
   refine ⟨nrw_seq nwP (mt (readsWidth_ofCode ..).mp nwT),
     fun {_ _ _ _ _ _ _ _ w} h x hfitU hV hx hcfg hw hfr hcl hdesc => ?_⟩
   let P := canonicalSchedule h
   let tl := canonicalTreeLayout h w 0
   have hg := canonical_topGeom h hfitU.le
   obtain ⟨x₃, hpre, hm₃, hfr0, hin⟩ := rP h x hfitU hV hx hcfg hw hfr hdesc
-  have hs_wb := hg.seed0_alt.trans hg.alt_wb
-  have hcnt_tb := hg.wb_fbo.trans hg.fbo_lt.le
+  have ⟨hs_wb, hcnt_tb⟩ := And.intro (hg.seed0_alt.trans hg.alt_wb) (hg.wb_fbo.trans hg.fbo_lt.le)
   have hcr := canonicalSchedule_concentrationReady h
   obtain ⟨hE, μ₀, hex, hlaw₀, hsup₀⟩ := rT hcr (w := w) (totalBits := layoutTotalBits h)
     (streamBase := tl.mm.streamBase) (seedBitOff := seedBaseOffOf P 0) (scratchBase := 0)
@@ -608,8 +596,7 @@ theorem exists_sampleTopRouterSentinel_core :
   obtain ⟨hbd, hce, hwe, hfe, hre, hte⟩ := hfrm z hz
   obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff ..).mp hz
   obtain ⟨_, _, _, hsr', hgood, _, hbits⟩ := hsup₀ y hy
-  have hzm : ((x₃.embedWordRAM CorePort.core y).addressSpaces .core).mem = y.mem :=
-    congrArg AddressSpace.mem (embedWordRAM_addressSpaces_self CorePort.core x₃ y)
+  have hzm := congrArg AddressSpace.mem (embedWordRAM_addressSpaces_self CorePort.core x₃ y)
   have hbf (o k : ℕ) (ho : o < layoutTotalBits h) (hk : k ≤ w) hs hc :=
     ((congrArg (readBitsAt tl.mm.streamBase o k w) hzm).trans (hbits o k ho hk hs hc)).trans
       (congrArg (readBitsAt tl.mm.streamBase o k w) hm₃)

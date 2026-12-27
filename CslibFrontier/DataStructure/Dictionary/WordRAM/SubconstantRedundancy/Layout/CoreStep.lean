@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.WordRAM.AddressSpace.Lift
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Ports
 import CslibFrontier.Computability.WordRAM.AddressSpace.LiftRand
 import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Bounds
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Ready
 
 /-!
 # Reusable `coreSig` Execution and Lifting Helpers
@@ -24,13 +26,18 @@ and `Code.ofCode` lifting lemmas on the two-port `coreSig` interface (`CorePort.
 
 * `CoreStep`: deterministic `coreSig` execution bundle preserving boundedness, `CorePort.cfg`,
   `CorePort.core` width and frontier, core words at or above `L`, and registers outside `tmp`.
+* `CoreForestGeom`: shared `base = 0` canonical pointer-width, level-`1` root-count, and pre-forest
+  `coreWords` fit bounds under `U ≤ 2 ^ w`.
 
 ## Main results
 
 * `CoreStep.seq`, `CoreStep.mono_bound`, `CoreStep.of_reg`, `CoreStep.setOp`, `CoreStep.toDist`:
   sequential composition, step-bound widening, register-only introduction, single-op append, and
   point-mass `CodeExecDist` embedding for `CoreStep`.
-* `nrw_seq`, `slice_inj`, `tmp_ne`: width-blindness and injective scratch-slice helpers.
+* `nrw_seq`, `slice_inj`: width-blindness and injective scratch-slice helpers.
+* `canonical_coreForestGeom`, `encSharedEvalScalars_of_cfg`: canonical `CoreForestGeom` certificate
+  and `7`-word `encSharedEvalScalars` matching from `CorePort.cfg` slots
+  `2, 3, 37, 38, 39, 40` plus `0` for `scratchBase`.
 * `loadCfg_step`, `spec_nrw_idx`, `runDetIdx`, `liftRandCore`: `CorePort.cfg` loading and
   `Code.ofCode` lifting of `Realizes.SpecBounded` and `ExecCodeDistBounded` calls onto
   `CorePort.core`.
@@ -53,6 +60,8 @@ open Cslib.WordRAM.AddressSpace.Data
     embedWordRAM_width)
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.SubconstantRedundancy
+open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray (packedWords)
+open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsLevelDesc
 open scoped ENNReal
 
 /-- Deterministic `coreSig` execution bundle from `x` to `y` in at most `T` steps, keeping
@@ -147,10 +156,53 @@ theorem slice_inj {r m off k : ℕ} {tmp : Fin m → Fin r} (htmp : Function.Inj
     Function.Injective (fun j : Fin k => tmp ⟨off + j.val, by omega⟩) :=
   fun _ _ he => Fin.ext (Nat.add_left_cancel (congrArg Fin.val (htmp he)))
 
-/-- Distinct indices of an injective scratch-register map denote distinct registers. -/
-theorem tmp_ne {r m : ℕ} {tmp : Fin m → Fin r} (htmp : Function.Injective tmp)
-    {a b : Fin m} (hne : a.val ≠ b.val) : tmp a ≠ tmp b :=
-  fun he => hne (congrArg Fin.val (htmp he))
+/-- Shared `base = 0` canonical geometry and pre-forest `coreWords` fit bounds under
+`U ≤ 2 ^ w`. -/
+structure CoreForestGeom {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (w : ℕ) : Prop where
+  /-- Canonical pointer width fits in one word. -/
+  ptr_le_w : ptrBitsOf (canonicalSchedule h) ≤ w
+  /-- Number of level-`1` roots is at most `n`. -/
+  n1_le_n : (canonicalSchedule h).numNodes 1 ≤ n
+  /-- The `base = 0` canonical layout fits inside `coreWords h w`. -/
+  sp_le_cw : 0 + totalSpaceWords h w ≤ coreWords h w
+  /-- The pre-forest bitstream prefix fits inside `coreWords h w` words. -/
+  fr_fbo : (canonicalTreeLayout h w 0).mm.streamBase +
+    packedWords (forestBitOffOf (canonicalSchedule h)) 1 w ≤ coreWords h w
+  /-- The pre-forest bit offset fits strictly in one `w`-bit word. -/
+  fit_fbo : Fits w (forestBitOffOf (canonicalSchedule h))
+
+/-- Establish `CoreForestGeom` for any valid regime with `U ≤ 2 ^ w`. -/
+theorem canonical_coreForestGeom {U V n R p_min q_min p_max q_max w : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w) :
+    CoreForestGeom h w := by
+  have hsp : 0 + totalSpaceWords h w ≤ coreWords h w := by
+    dsimp only [coreWords]
+    omega
+  obtain ⟨_, _, hfbo_lt⟩ := forestBitOff_slack_and_lt h
+  exact ⟨(SubtreeSample.canonical_ptrBits_bounds h hU).2,
+    Ops.canonical_numNodes_le_n h (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth),
+    hsp, canonical_forest_frontier (s := ⟨fun _ => 0, coreWords h w⟩) hsp,
+    hfbo_lt.trans_le hU⟩
+
+/-- Match a `7`-word slice loaded from canonical `CorePort.cfg` slots `2, 3, 37, 38, 39, 40`
+(with `0` at index `3` for `scratchBase`) against `encSharedEvalScalars` at `base = 0`. -/
+theorem encSharedEvalScalars_of_cfg {U V n R p_min q_min p_max q_max w : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (f : Fin 7 → ℕ)
+    (h0 : f 0 = canonicalCfgWord h w 2) (h1 : f 1 = canonicalCfgWord h w 3)
+    (h2 : f 2 = canonicalCfgWord h w 37) (h3 : f 3 = 0)
+    (h4 : f 4 = canonicalCfgWord h w 38) (h5 : f 5 = canonicalCfgWord h w 39)
+    (h6 : f 6 = canonicalCfgWord h w 40) :
+    ∀ j : Fin 7, f j = encSharedEvalScalars (canonicalTreeLayout h w 0).dfs.sc j :=
+  let sc := (canonicalTreeLayout h w 0).dfs.sc
+  fun
+  | ⟨0, _⟩ => h0.trans (encSharedEvalScalars_coord_0 sc).symm
+  | ⟨1, _⟩ => h1.trans (encSharedEvalScalars_coord_1 sc).symm
+  | ⟨2, _⟩ => (h2.trans (Nat.zero_add _).symm).trans (encSharedEvalScalars_coord_2 sc).symm
+  | ⟨3, _⟩ => h3.trans (encSharedEvalScalars_coord_3 sc).symm
+  | ⟨4, _⟩ => h4.trans (encSharedEvalScalars_coord_4 sc).symm
+  | ⟨5, _⟩ => h5.trans (encSharedEvalScalars_coord_5 sc).symm
+  | ⟨6, _⟩ => h6.trans (encSharedEvalScalars_coord_6 sc).symm
 
 /-- Load `k` canonical `CorePort.cfg` slots into `tmp[0..k)` as a `2 * k`-step `CoreStep`. -/
 theorem loadCfg_step {U V n R p_min q_min p_max q_max r m k w L : ℕ}
@@ -187,9 +239,10 @@ theorem spec_nrw_idx {r m off k l nS C : ℕ} {δ α : Type}
       (emit (tmp ⟨0, by omega⟩) (fun i => tmp ⟨(idx i).val, by omega⟩)
         (fun j => tmp ⟨off + j.val, by omega⟩))).ReadsWidth :=
   mt (readsWidth_ofCode ..).mp (hspec _ _ _ (slice_inj htmp hoff)
-    (fun i j => tmp_ne htmp (Nat.ne_of_lt ((idx i).isLt.trans_le (Nat.le_add_right off j.val))))
-    (fun j => tmp_ne htmp (show off + j.val ≠ 0 by omega))
-    (fun i => tmp_ne htmp (Nat.ne_of_gt (hpos i)))).1
+    (fun i j => htmp.ne (Fin.ne_of_val_ne (Nat.ne_of_lt
+      ((idx i).isLt.trans_le (Nat.le_add_right off j.val)))))
+    (fun j => htmp.ne (Fin.ne_of_val_ne (show off + j.val ≠ 0 by omega)))
+    (fun i => htmp.ne (Fin.ne_of_val_ne (Nat.ne_of_gt (hpos i))))).1
 
 /-- Lift a non-allocating `Realizes.SpecBounded .exact` call with frontier register `tmp 0 = L`,
 inputs in `tmp[1..off)`, and scratch at `tmp[off..)` into a `CoreStep`, preserving `tmp[0..off)`
@@ -225,9 +278,10 @@ theorem runDetIdx {r m off w L k l nS C c : ℕ} {δ α : Type}
   have hxf := hx.toWordRAMData hw.le
   have hna := hnoalloc _ _ hft.post
   obtain ⟨_, hrun⟩ := hspec fr (fun i => tmp ⟨(idx i).val, by omega⟩) wt (slice_inj htmp hoff)
-    (fun i j => tmp_ne htmp (Nat.ne_of_lt ((idx i).isLt.trans_le (Nat.le_add_right off j.val))))
-    (fun j => tmp_ne htmp (show off + j.val ≠ 0 by omega))
-    (fun i => tmp_ne htmp (Nat.ne_of_gt (hpos i)))
+    (fun i j => htmp.ne (Fin.ne_of_val_ne (Nat.ne_of_lt
+      ((idx i).isLt.trans_le (Nat.le_add_right off j.val)))))
+    (fun j => htmp.ne (Fin.ne_of_val_ne (show off + j.val ≠ 0 by omega)))
+    (fun i => htmp.ne (Fin.ne_of_val_ne (Nat.ne_of_gt (hpos i))))
   obtain ⟨y, hy, hm, hout, hframe⟩ :=
     hrun w d (x.toWordRAMData .core) hxf hin hsafe hft.validHistory
   have hy_fr : y.regs fr = L := ((congrArg Memory.State.frontier hm).trans hna).trans hfr_reg
@@ -258,7 +312,8 @@ theorem runDetIdx {r m off w L k l nS C c : ℕ} {δ α : Type}
     Eq.mpr (congrArg (Q _) hst_eq) hft.post,
     fun addr ha => ((congrFun hzm addr).trans (congrFun (congrArg Memory.State.mem hm) addr)).trans
       (hft.mem_eq_of_frontier_eq hna addr ha), hout,
-    fun i => hkeep _ fun _ => tmp_ne htmp (Nat.ne_of_gt (i.isLt.trans_le (Nat.le_add_right _ _)))⟩
+    fun i => hkeep _ fun _ => htmp.ne (Fin.ne_of_val_ne
+      (Nat.ne_of_gt (i.isLt.trans_le (Nat.le_add_right _ _))))⟩
 
 /-- Sequence a deterministic `CoreStep` prologue with an `ExecCodeDistBounded` call lifted onto
 `CorePort.core`, widening `L₁ ≤ L` and preserving boundedness, ports, registers, and `[L, ∞)`. -/
