@@ -111,6 +111,14 @@ register_result "imbe-pitch-refinement" where
     Cslib.IMBE.lastBin_mem_Icc,
     Cslib.IMBE.refinementError_synthetic
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked the \
+    definitions, the statements and the entry against the page images of the standard, also by a \
+    simulation of the candidates: in full at commit efd5a8a7339c, and the later changes at \
+    commit 73954935b53f. Records: \
+    https://github.com/cslib-community/cslib-frontier/pull/23468#issuecomment-8129320061 and \
+    https://github.com/cslib-community/cslib-frontier/pull/23468#issuecomment-8129331402"
   scope := "The standard gives the algorithm; the theorems are not in it. The spectrum is any \
     sequence of complex numbers and the initial estimate any of the 203 periods of the standard. \
     The first theorem says that the refined frequency has one of the 208 valid codes. The second \
