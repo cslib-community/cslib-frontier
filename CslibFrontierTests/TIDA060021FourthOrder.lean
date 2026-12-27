@@ -55,7 +55,9 @@ frequency response (Figure 6) is drawn down to `-30 dB` only, and noise and dist
 properties of the order. TI's component values miss the stated attenuation relative to DC
 (`CslibFrontierTests.TIDA060021Board.ideal_stopband_violation`: just under `40 dB` at `4.53 MHz`
 with the op-amp macromodel; numerically `33.6 dB` with ideal op amps), so the design that attains
-`isLeast_allPole_order` has all four filter capacitors increased by a quarter.
+`isLeast_allPole_order` has all four filter capacitors increased by a quarter. The phase of TI's own
+values is numerically within `0.05°` of linear up to `1.04 MHz` with ideal op amps, and within
+`0.7°` with the macromodel.
 
 ## (c) A requirement that we invent
 
@@ -1096,8 +1098,8 @@ theorem four_le_natDegree_of_meetsFarStopband {P Q : ℝ[X]} (h : MeetsFarStopba
 /-- The two sections of TI's design, with ideal op amps, meet the invented requirement. -/
 theorem design_meetsFarStopband :
     MeetsFarStopband (realPoly [designNum]) (realPoly (designDen 1)) := by
-  have h : bandsOk [designNum] (designDen 1) 6534514 1256636800 (19952 / 10000) (31622776601683794)
-      ((2509375 / 25132) ^ 2) = true := by decide +kernel
+  have h : bandsOk [designNum] (designDen 1) 6534514 1256636800 (19952 / 10000)
+      31622776601683794 ((2509375 / 25132) ^ 2) = true := by decide +kernel
   have := meetsGainSpec_hertz (r := 3) (a := 165) (fp := 1040000) (fs := 200000000) h
     (by decide +kernel) (by norm_num) (by decide +kernel) (by push_cast; linarith [Real.pi_lt_d6])
     (by push_cast; linarith [Real.pi_gt_d6])
@@ -1107,7 +1109,8 @@ theorem design_meetsFarStopband :
 TI's design with ideal op amps. -/
 theorem isLeast_order_meetsFarStopband :
     IsLeast {n | ∃ P Q : ℝ[X], Q.natDegree = n ∧ MeetsFarStopband P Q} 4 :=
-  ⟨⟨_, _, natDegree_designDen (by decide +kernel) (by decide +kernel), design_meetsFarStopband⟩, by
+  ⟨⟨_, _, natDegree_designDen (by decide +kernel) (by decide +kernel),
+      design_meetsFarStopband⟩, by
     rintro _ ⟨P, Q, rfl, h⟩
     exact four_le_natDegree_of_meetsFarStopband h⟩
 
