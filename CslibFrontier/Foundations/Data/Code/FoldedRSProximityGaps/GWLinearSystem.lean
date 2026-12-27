@@ -12,7 +12,9 @@ public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Defs
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.SymbolicGW
 
 import CslibFrontier.Foundations.Algebra.Polynomial.Degree
+import CslibFrontier.Foundations.Algebra.Polynomial.MonomialSums
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
+import Mathlib.Algebra.Polynomial.Eval.Degree
 
 /-!
 # Guruswami–Wang Linear System, Lower-Triangular Kernel, and Lagrange Extraction
@@ -32,12 +34,6 @@ arbitrary field `K`, and Lagrange interpolation extraction into `canonicalList P
 
 ## Main results
 
-* `Cslib.Code.FoldedRSProximityGaps.natDegree_sum_fin_C_mul_X_pow_le`,
-  `Cslib.Code.FoldedRSProximityGaps.mem_degreeLT_sum_C_mul_X_pow`,
-  `Cslib.Code.FoldedRSProximityGaps.coeff_sum_fin_C_mul_X_pow`,
-  `Cslib.Code.FoldedRSProximityGaps.coeff_sum_range_C_mul_X_pow`,
-  `Cslib.Code.FoldedRSProximityGaps.coeff_sum_subtype_C_mul_X_pow`: degree and coefficient helpers
-  for finite `C * X ^ i` polynomial sums.
 * `Cslib.Code.FoldedRSProximityGaps.gw_symbolic_good_indices`: nonvanishing diagonal index set
   `Igood` of size `P.k - d` with `d ≤ gwDMax P.k r`.
 * `Cslib.Code.FoldedRSProximityGaps.gw_good_lower_tri_kernel_finrank`: row linear independence
@@ -55,69 +51,7 @@ namespace Cslib.Code.FoldedRSProximityGaps
 
 open scoped BigOperators
 open Polynomial MvPolynomial Finset Matrix
-
-/-! ### Polynomial-Sum Degree and Coefficient Helpers -/
-
-/-- `natDegree` bound for a finite `Fin m`-indexed polynomial `∑ i, C (c i) * X ^ i`. -/
-theorem natDegree_sum_fin_C_mul_X_pow_le {R : Type*} [CommSemiring R] {m : ℕ} (c : Fin m → R) :
-    (∑ i : Fin m, Polynomial.C (c i) * Polynomial.X ^ (i : ℕ)).natDegree ≤ m - 1 :=
-  (Polynomial.natDegree_sum_le _ _).trans <| Finset.sup_le fun i _ =>
-    (Polynomial.natDegree_C_mul_X_pow_le _ _).trans (by omega)
-
-/-- Membership in `Polynomial.degreeLT K k` for any sum of `C (c i) * X ^ (idx i)`. -/
-theorem mem_degreeLT_sum_C_mul_X_pow {K ι : Type*} [Field K] {k : ℕ}
-    (s : Finset ι) (idx : ι → Fin k) (c : ι → K) :
-    (∑ i ∈ s, Polynomial.C (c i) * Polynomial.X ^ (idx i : ℕ)) ∈ Polynomial.degreeLT K k :=
-  Submodule.sum_mem _ fun i _ => mem_degreeLT.2 <|
-    (degree_C_mul_X_pow_le (idx i : ℕ) (c i)).trans_lt (by exact_mod_cast (idx i).isLt)
-
-/-- Coefficient formula for a finite sum `∑ j ∈ s, C (c j) * X ^ (idx j)`. -/
-private theorem coeff_sum_C_mul_X_pow_eq {R ι : Type*} [CommSemiring R]
-    (s : Finset ι) (idx : ι → ℕ) (c : ι → R) (n : ℕ) :
-    (∑ j ∈ s, Polynomial.C (c j) * Polynomial.X ^ (idx j)).coeff n =
-      ∑ j ∈ s, if idx j = n then c j else 0 := by
-  simp [Polynomial.coeff_X_pow, eq_comm]
-
-/-- Coefficient extraction for `∑ i : Fin m, C (c i) * X ^ i`. -/
-theorem coeff_sum_fin_C_mul_X_pow {R : Type*} [CommSemiring R] {m : ℕ} (c : Fin m → R) (n : ℕ) :
-    (∑ i : Fin m, Polynomial.C (c i) * Polynomial.X ^ (i : ℕ)).coeff n =
-      if h : n < m then c ⟨n, h⟩ else 0 := by
-  rw [coeff_sum_C_mul_X_pow_eq]
-  split_ifs with hn
-  · rw [sum_eq_single (⟨n, hn⟩ : Fin m) (fun _ _ hne => by simp [Fin.val_ne_of_ne hne]) (by simp)]
-    simp
-  · exact sum_eq_zero fun i _ => by simp [show (i : ℕ) ≠ n by omega]
-
-/-- Coefficient extraction for `∑ m ∈ Finset.range M, C (c m) * X ^ m`. -/
-theorem coeff_sum_range_C_mul_X_pow {R : Type*} [CommSemiring R] (M : ℕ) (c : ℕ → R) (n : ℕ) :
-    (∑ m ∈ Finset.range M, Polynomial.C (c m) * Polynomial.X ^ m).coeff n =
-      if n < M then c n else 0 := by
-  rw [← Fin.sum_univ_eq_sum_range (fun m => Polynomial.C (c m) * Polynomial.X ^ m) M,
-    coeff_sum_fin_C_mul_X_pow]
-  split_ifs <;> rfl
-
-/-- Coefficient extraction for `∑ j : I, C (y j) * X ^ j` over a subset `I : Finset (Fin k)`. -/
-theorem coeff_sum_subtype_C_mul_X_pow {R : Type*} [CommSemiring R] {k : ℕ}
-    (I : Finset (Fin k)) (y : I → R) (u : Fin k) :
-    (∑ j : I, Polynomial.C (y j) * Polynomial.X ^ (j.val : ℕ)).coeff (u : ℕ) =
-      if h : u ∈ I then y ⟨u, h⟩ else 0 := by
-  rw [coeff_sum_C_mul_X_pow_eq]
-  split_ifs with hu
-  · rw [sum_eq_single (⟨u, hu⟩ : I) (fun j _ hne => by
-      simp [show (j.val : ℕ) ≠ (u : ℕ) from fun h => hne (Subtype.ext (Fin.ext h))]) (by simp)]
-    simp
-  · exact sum_eq_zero fun j _ => by
-      simp [show (j.val : ℕ) ≠ (u : ℕ) from fun h => hu (Fin.ext h ▸ j.property)]
-
-/-- Coefficient formula `(q.comp (C c * X)).coeff n = q.coeff n * c ^ n`. -/
-private theorem coeff_comp_C_mul_X {K : Type*} [CommSemiring K] (q : K[X]) (c : K) (n : ℕ) :
-    (q.comp (Polynomial.C c * Polynomial.X)).coeff n = q.coeff n * c ^ n := by
-  induction q using Polynomial.induction_on' with
-  | add p1 p2 h1 h2 => simp [add_comp, h1, h2, add_mul]
-  | monomial m a =>
-    rw [monomial_comp, mul_pow, ← Polynomial.C_pow, ← mul_assoc, ← Polynomial.C_mul,
-      Polynomial.C_mul_X_pow_eq_monomial]
-    by_cases h : m = n <;> simp [Polynomial.coeff_monomial, h]
+open Cslib.ForMathlib.Polynomial
 
 /-! ### Shared Lower-Triangular System and Residual Kernel -/
 
@@ -287,7 +221,7 @@ theorem gw_linear_system_of_agree {F K : Type*} [Field F] [Field K] {ℓ p Δ r 
         (Nat.sub_add_comm hD1_pos).trans (add_comm (D1 - 1) P.k)]
       exact degree_mul_lt_add_of_lt_of_le
         ((degree_lt_iff_coeff_zero _ _).2 fun n hn => by
-          rw [coeff_comp_C_mul_X, (degree_lt_iff_coeff_zero _ _).1 (mem_degreeLT.1 hf) n hn,
+          rw [comp_C_mul_X_coeff, (degree_lt_iff_coeff_zero _ _).1 (mem_degreeLT.1 hf) n hn,
             zero_mul])
         ((degree_sum_le _ _).trans <| Finset.sup_le fun m hm => (degree_C_mul_X_pow_le m _).trans <|
           Nat.cast_le.2 (Nat.le_sub_one_of_lt ((mem_range.1 hm).trans_le (Nat.sub_le _ _)))))
@@ -335,7 +269,7 @@ theorem gw_linear_system_of_agree {F K : Type*} [Field F] [Field K] {ℓ p Δ r 
       add_comm]]
   congr 1
   simp_rw [Polynomial.coeff_mul, Nat.sum_antidiagonal_eq_sum_range_succ_mk, fj, Aj,
-    coeff_comp_C_mul_X, fun j : Fin r => hcoeff D1 (a j.succ) (hasucc_ge j),
+    comp_C_mul_X_coeff, fun j : Fin r => hcoeff D1 (a j.succ) (hasucc_ge j),
     ← map_pow φ, ← map_pow MvPolynomial.C]
   rw [sum_comm, ← show (range P.k).filter (· ≤ (i : ℕ)) = range ((i : ℕ) + 1) from
       ext fun _ => by

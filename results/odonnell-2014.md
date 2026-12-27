@@ -6,7 +6,7 @@ Printed page numbers in the arXiv edition coincide identically with PDF page num
 
 ## Coverage summary
 
-Following the project's statement fidelity rules ([policy/statements.md](../policy/statements.md)), algorithmic theorems that certify sample or query complexity without a certified Word-RAM or multi-tape Turing machine running time (e.g., Chapter 3 learning algorithms, Chapter 6 deterministic estimators, Theorem 11.72 Goemans–Williamson SDP solver) are classified as **Partial**, as are uniform-cube or `p`-biased specializations of general finite product-space results (Chapters 8 and 10). Source defects corrected in formalization (Exercise 3.13 missing nonemptiness; Exercise 3.35(b) middle-level cutoff in even dimensions; Theorem 5.35 missing dummy-variable closure; Proposition 6.7(2) missing `0 ≤ ε`; Proposition 7.46 missing nonnegative maximum; Remark 10.3 `ρ < 1` avoiding division by zero at `ρ = 1`) are marked **Covered (source corrected)**.
+Following the project's statement fidelity rules ([policy/statements.md](../policy/statements.md)), algorithmic theorems that certify sample or query complexity without a certified Word-RAM or multi-tape Turing machine running time (e.g., Chapter 3 learning algorithms, Chapter 6 deterministic estimators, Theorem 11.72 Goemans–Williamson SDP solver) are classified as **Partial**, as are uniform-cube or `p`-biased specializations of general finite product-space results (Chapters 8 and 10). Source defects corrected in formalization (Exercise 3.13 missing nonemptiness; Exercise 3.35(b) middle-level cutoff in even dimensions; Exercise 3.40(b) inverse accuracy as in part (a); Theorem 5.35 missing dummy-variable closure; Proposition 6.7(2) missing `0 ≤ ε`; Proposition 7.46 missing nonnegative maximum; Remark 10.3 `ρ < 1` avoiding division by zero at `ρ = 1`) are marked **Covered (source corrected)**.
 
 ### Coverage breakdown by kind
 
@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 89 | 0 | 26 | 0 | 21 | **65.4%** | 59.3% |
 | Theorem | 309 | 9 | 2.9% | 300 | 147 | 4 | 60 | 0 | 89 | **50.3%** | 48.9% |
 | Lemma | 142 | 76 | 53.5% | 66 | 34 | 0 | 14 | 0 | 18 | **51.5%** | 23.9% |
-| Exercise | 440 | 115 | 26.1% | 325 | 99 | 2 | 34 | 0 | 190 | **31.1%** | 23.0% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **369** | **6** | **134** | **0** | **318** | **45.3%** | **36.0%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 102 | 3 | 32 | 0 | 188 | **32.3%** | 23.9% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **372** | **7** | **132** | **0** | **316** | **45.8%** | **36.4%** |
 
 ### Rationale for non-reusable items
 
@@ -32,8 +32,8 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter | Title | Total | Not reusable | Formalizable | Covered | Source corrected | Partial | Not located | Covered / Formalizable % |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
-| Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 80 | 0 | 14 | 12 | **75.5%** |
-| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 2 | 1 | 0 | **98.7%** |
+| Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 83 | 0 | 13 | 10 | **78.3%** |
+| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | **100.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 8 | 0 | 18 | 20 | **17.4%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 21 | 1 | 9 | 46 | **28.6%** |
@@ -116,7 +116,7 @@ Audited 64 items (55 formalizable, 9 not reusable): **55 covered** (100.0% of fo
 
 ## Chapter 2: Basic concepts and social choice
 
-Audited 122 items (106 formalizable, 16 not reusable): **80 covered** (75.5% of formalizable; 80 direct, 0 source corrected), 14 partial, 12 not located.
+Audited 122 items (106 formalizable, 16 not reusable): **83 covered** (78.3% of formalizable; 83 direct, 0 source corrected), 13 partial, 10 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -216,9 +216,9 @@ Audited 122 items (106 formalizable, 16 not reusable): **80 covered** (75.5% of 
 | Ex. 2.30, Deduce E_i and T_ρ Fourier formulas from Exercise 1.1(e),(f) | Exercise | 63 | **Not reusable.** Alternative-proof exercise for Propositions 2.24 and 2.47 yielding no new theorem. |
 | Ex. 2.31, T_ρ is positivity-preserving and positivity-improving | Exercise | 63 | **Covered.** `Cslib.BitString.noiseOp_nonneg` and `Cslib.BitString.noiseOp_pos_of_nonneg` in [Noise.lean](../CslibFrontier/Foundations/BooleanAnalysis/Noise.lean). |
 | Ex. 2.32, Semigroup property of T_ρ | Exercise | 63 | **Covered.** `Cslib.BitString.noiseOp_noiseOp` in [Noise.lean](../CslibFrontier/Foundations/BooleanAnalysis/Noise.lean). |
-| Ex. 2.33, T_ρ is a contraction on L^p for p ≥ 1 | Exercise | 63 | **Partial.** The `p = 2` case follows from `Cslib.BitString.noiseOp_eq_sum` and Parseval, and general `1 ≤ p ≤ 2 ≤ q` hypercontractivity is in [Hypercontractivity.lean](../CslibFrontier/Foundations/BooleanAnalysis/Hypercontractivity.lean), but general `L^p` contraction for all `p ≥ 1` and `ρ ∈ [-1, 1]` is not stated as a standalone lemma. |
-| Ex. 2.34, Pointwise inequality abs(T_ρ f) ≤ T_ρ(abs f) and equality cases | Exercise | 63 | **Not located.** Pointwise triangle inequality for `T_ρ` and its sign-constancy equality case are not located. |
-| Ex. 2.35, Single-coordinate noise operators T_ρ^i | Exercise | 63 | **Not located.** Coordinatewise factorization `T_ρ = T_ρ^1 ∘ ... ∘ T_ρ^n` is not packaged separately. |
+| Ex. 2.33, T_ρ is a contraction on L^p for p ≥ 1 | Exercise | 63 | **Covered.** `Cslib.BitString.lpNorm_noiseOp_le` in [NoiseContraction.lean](../CslibFrontier/Foundations/BooleanAnalysis/NoiseContraction.lean) (registered `odonnell-noise-op-lp-contraction`) proves `‖T_ρ f‖_p ≤ ‖f‖_p` for all `p ≥ 1` and `ρ ∈ [-1, 1]`. |
+| Ex. 2.34, Pointwise inequality abs(T_ρ f) ≤ T_ρ(abs f) and equality cases | Exercise | 63 | **Covered.** `Cslib.BitString.abs_noiseOp_le` (`ρ ∈ [-1, 1]`) and `Cslib.BitString.abs_noiseOp_eq_iff` (`-1 < ρ < 1`) in [NoiseContraction.lean](../CslibFrontier/Foundations/BooleanAnalysis/NoiseContraction.lean) (registered `odonnell-noise-op-abs-bound`). |
+| Ex. 2.35, Single-coordinate noise operators T_ρ^i | Exercise | 63–64 | **Covered.** `Cslib.BitString.coordNoiseOp`, `Cslib.BitString.coordNoiseOp_eq_coordExpect_add_coordLaplacian`, `Cslib.BitString.coordNoiseOp_eq_flip_average` (algebraic for all real `ρ`, probabilistic `N_ρ(x_i)` average for `ρ ∈ [-1, 1]`), `Cslib.BitString.coordNoiseOp_comp`, `Cslib.BitString.coordNoiseOp_comm`, `Cslib.BitString.multiNoiseOp`, `Cslib.BitString.multiNoiseOp_const`, `Cslib.BitString.multiNoiseOp_update_one`, `Cslib.BitString.lpNorm_coordNoiseOp_le`, and `Cslib.BitString.lpNorm_multiNoiseOp_le` in [NoiseContraction.lean](../CslibFrontier/Foundations/BooleanAnalysis/NoiseContraction.lean) (registered `odonnell-coord-noise-op`). |
 | Ex. 2.36, Stab_{-ρ}[f] parity for odd and even functions | Exercise | 64 | **Covered.** `Cslib.BitString.noiseStability_neg_of_odd` and `Cslib.BitString.noiseStability_neg_of_even` in [StabilityParity.lean](../CslibFrontier/Foundations/BooleanAnalysis/StabilityParity.lean) (registered `odonnell-noise-stability-parity`), for every real function and every real `ρ`. |
 | Ex. 2.37, Compute Stab_ρ[f] for Exercise 1.1 functions | Exercise | 64 | **Not reusable.** Routine calculation drill on the fixed small functions of Exercise 1.1. |
 | Ex. 2.38, Compute Stab_ρ[Tribes_{w,s}] | Exercise | 64 | **Not located.** Closed-form noise stability of `Tribes_{w,s}` is not located. |
@@ -245,7 +245,7 @@ Audited 122 items (106 formalizable, 16 not reusable): **80 covered** (75.5% of 
 
 ## Chapter 3: Spectral structure and learning
 
-Audited 88 items (75 formalizable, 13 not reusable): **74 covered** (98.7% of formalizable; 72 direct, 2 source corrected), 1 partial, 0 not located.
+Audited 88 items (75 formalizable, 13 not reusable): **75 covered** (100.0% of formalizable; 72 direct, 3 source corrected), 0 partial, 0 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -331,7 +331,7 @@ Audited 88 items (75 formalizable, 13 not reusable): **74 covered** (98.7% of fo
 | Ex. 3.37, Exact query learning of k-juntas, small-depth DTs, and sparse functions | Exercise | 89 | **Covered.** [CircuitLearning.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/CircuitLearning.lean) proves `kmCode_learns_junta`, `kmCode_learns_depth` and `kmCode_learns_sparse`. With accuracy input 0, the query machine learns exactly with probability at least 9/10 in time polynomial in n and sparsity bound s. Use s = 4^k for depth-k trees and k-juntas. |
 | Ex. 3.38, Prove Theorem 3.38 from Exercise 3.16 | Exercise | 89 | **Not reusable.** Proof-completion exercise duplicating Theorem 3.38 (sample/query step in [KushilevitzMansour.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour.lean)) with no separate reusable statement. |
 | Ex. 3.39, Deduce Theorem 3.37 from Goldreich–Levin | Exercise | 89 | **Not reusable.** Proof-completion exercise duplicating Theorem 3.37 with no separate reusable statement. |
-| Ex. 3.40, Confidence boosting from 9/10 to 1 - δ in PAC learning | Exercise | 89 | **Partial.** `Cslib.MachineLearning.UniformLearning.QueryLearner.bestOf` and `Cslib.MachineLearning.UniformLearning.QueryLearner.learns_bestOf` in [BestOf.lean](../CslibFrontier/MachineLearning/UniformLearning/BestOf.lean) formalize hypothesis testing/selection confidence amplification; full algorithmic runtime wrapper is not stated. |
+| Ex. 3.40, Confidence boosting from 9/10 to 1 - δ in PAC learning | Exercise | 89–90 | **Covered (source corrected).** [ValidationPlan.lean](../CslibFrontier/MachineLearning/UniformLearning/ValidationPlan.lean) computes the counts and cutoff from separate precisions. [Validation.lean](../CslibFrontier/MachineLearning/UniformLearning/Validation.lean) proves the two-sided test. [ConfidenceTime.lean](../CslibFrontier/MachineLearning/UniformLearning/ConfidenceTime.lean) proves `boost_failure_le`, identifies the emitted circuit instructions, and times training and selection within independent blocks on T-padded inputs. [ConfidenceCircuit.lean](../CslibFrontier/MachineLearning/UniformLearning/ConfidenceCircuit.lean) routes inputs by prefix or uses labeled minterms on small cubes. Part (b) uses 1/ε as in (a), correcting the printed ε in the polynomial. |
 | Ex. 3.41, Single-batch reuse and distance voting in the Low-Degree Algorithm | Exercise | 90 | **Covered.** In [DistanceVote.lean](../CslibFrontier/MachineLearning/UniformLearning/DistanceVote.lean), `uniform_exists_abs_empiricalCoeff_sub_ge_sqrt_le` proves the simultaneous estimates from a single polynomial-size batch. `lowDegreeHypothesis_eq_signRound_distance_vote` gives the exact Krawtchouk weights. The source asks for a distance-weighted vote in (b). |
 | Ex. 3.42, Extending Goldreich–Levin to [-1, 1]-valued functions | Exercise | 90 | **Covered.** [QueryTime.lean](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/QueryTime.lean) proves `isOraclePPTOn_listHeavyRatAtPrecision` and `listHeavyRatAtPrecision_failure_le` for rational targets bounded by one in absolute value with polynomial-length binary replies. For each fixed reply exponent the machine takes unary n and d = ⌈8/τ²⌉ and computes its own sample count. Both thresholds and the list-size bound hold together with probability at least 9/10 for positive τ. |
 | Ex. 3.43, Exact learning of linear functions from O(n) random examples | Exercise | 90 | **Covered.** [LinearExamples.lean](../CslibFrontier/MachineLearning/UniformLearning/LinearExamples.lean) proves half agreement and an ambiguity bound of `2^n / 2^m`. With `m = n + 4`, `computableInPolyTime_parityMask` and `length_sampleSystem` give polynomial time on the labeled batch and `learns_parity_of_add_four_le` gives exact learning for the output circuit. The matrix multiplication exponent remark is separate. |

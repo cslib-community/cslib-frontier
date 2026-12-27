@@ -239,10 +239,14 @@ theorem card_clyObstructionSet_le {n : ℕ} (hn : 4 ≤ n) :
   rw [Nat.pow_two]
   finset_card
 
-/-- **CLY22 Corollary 4.9 / Lemma 4.8:** for `4 ≤ n`, `clyObstructionSet n` is an explicit `B₂`
-obstruction against circuits of size `2 * n - 3`. -/
-theorem isB2Obstruction_clyObstructionSet {n : ℕ} (hn : 4 ≤ n) :
-    IsB2Obstruction (2 * n - 3) (clyObstructionSet n) (clyTarget n) := by
+/-- The critical-path obstruction criterion. If every completion of a sample has both
+restriction types on each pair, the sample rules out circuits of size at most `2 * n - 3`. -/
+theorem isB2Obstruction_of_pair_restrictions {n : ℕ} (hn : 2 ≤ n)
+    {S : Finset (BitString n)} {target : BitString n → Bool}
+    (h : ∀ f : BitString n → Bool, (∀ x ∈ S, f x = target x) → ∀ i j : Fin n, i < j →
+      (∃ s : BitString n, IsAndType fun a b => f (Function.update (Function.update s i a) j b)) ∧
+      (∃ t : BitString n, IsXorType fun a b => f (Function.update (Function.update t i a) j b))) :
+    IsB2Obstruction (2 * n - 3) S target := by
   intro c hcSize
   by_contra! hAll
   let f : BitString n → Bool := fun x => c.eval fullInterpretation x 0
@@ -251,7 +255,16 @@ theorem isB2Obstruction_clyObstructionSet {n : ℕ} (hn : 4 ≤ n) :
       ((Circuit.computes_single_iff (f := f)).mpr fun _ => rfl)
     omega
   obtain ⟨x, y, hxy, hRes⟩ :=
-    Cslib.Circuits.Boolean.exists_lt_pair_not_isAndType_or_not_isXorType (by omega) hlt
+    Cslib.Circuits.Boolean.exists_lt_pair_not_isAndType_or_not_isXorType hn hlt
+  obtain ⟨⟨s, hs⟩, t, ht⟩ := h f hAll x y hxy
+  exact hRes.elim (fun ha => ha s hs) fun hx => hx t ht
+
+/-- **CLY22 Corollary 4.9 / Lemma 4.8:** for `4 ≤ n`, `clyObstructionSet n` is an explicit `B₂`
+obstruction against circuits of size `2 * n - 3`. -/
+theorem isB2Obstruction_clyObstructionSet {n : ℕ} (hn : 4 ≤ n) :
+    IsB2Obstruction (2 * n - 3) (clyObstructionSet n) (clyTarget n) := by
+  apply isB2Obstruction_of_pair_restrictions (by omega)
+  intro f hAll x y hxy
   have hagree (b bx by_ : Bool) :
       f (Function.update (Function.update (fun _ : Fin n => b) x bx) y by_) =
         decide ((n - 2) * b.toNat + bx.toNat + by_.toNat = 1 ∨
@@ -262,15 +275,15 @@ theorem isB2Obstruction_clyObstructionSet {n : ℕ} (hn : 4 ≤ n) :
       simp only [clyObstructionSet, Finset.mem_filter, Finset.mem_univ, true_and, hw]
       cases b <;> cases bx <;> cases by_ <;> simp <;> omega
     exact (hAll _ hmem).trans (by rw [clyTarget, hw])
-  rcases hRes with hNoAnd | hNoXor
-  · apply hNoAnd (fun _ => true)
+  constructor
+  · refine ⟨fun _ => true, ?_⟩
     rw [show (fun bx by_ =>
         f (Function.update (Function.update (fun _ : Fin n => true) x bx) y by_)) =
         fun bx by_ => bx && by_ from funext fun bx => funext fun by_ => by
           rw [hagree true bx by_]
           cases bx <;> cases by_ <;> simp <;> omega]
     decide
-  · apply hNoXor (fun _ => false)
+  · refine ⟨fun _ => false, ?_⟩
     rw [show (fun bx by_ =>
         f (Function.update (Function.update (fun _ : Fin n => false) x bx) y by_)) =
         fun bx by_ => bx ^^ by_ from funext fun bx => funext fun by_ => by

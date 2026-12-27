@@ -13,6 +13,7 @@ public import Mathlib.Algebra.BigOperators.Ring.Finset
 public import Mathlib.Data.Finset.Basic
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Data.Fintype.Assignment
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 
 /-!
@@ -33,14 +34,12 @@ Closing the exterior variables `X` and `Y` recovers the scalar separator sum
 When a matrix `M : Matrix X Y R` factors as `L * R'` through a finite state space `S`, its column
 space lies in the span of the columns of `L`, bounding `M.rank ≤ Fintype.card S` over any
 commutative semiring with the strong rank condition (in particular any field) without assuming `X`
-or `Y` is finite (`rank_mul_le_card`, `rank_le_card_of_eq_sum_mul`). When the factors are
-nonnegative, the factorization also witnesses `Matrix.HasNonnegFactorization S` and bounds
-`M.nonnegRank ≤ Fintype.card S`.
+or `Y` is finite (`Cslib.ForMathlib.Matrix.rank_mul_le_card`, `rank_le_card_of_eq_sum_mul`). When
+the factors are nonnegative, the factorization also witnesses `Matrix.HasNonnegFactorization S` and
+bounds `M.nonnegRank ≤ Fintype.card S`.
 
 ## Main results
 
-* `Cslib.ForMathlib.Matrix.rank_mul_le_card`: `rank (L * R') ≤ |S|` through a finite inner index
-  type `S`, without finiteness on the outer row or column types.
 * `Cslib.ForMathlib.Matrix.rank_le_card_of_eq_sum_mul`: matrix rank bound from an explicit
   separator sum `M x y = ∑ s, L x s * R' s y`.
 * `Cslib.ForMathlib.Matrix.sum_separator_factor`: open-variable separator factorization over any
@@ -64,24 +63,6 @@ open _root_.Matrix
 section RankBounds
 
 variable {X Y S R : Type*}
-
-/-- **Inner-dimension rank bound.** Over any commutative semiring with the strong rank condition,
-the product `L * R'` through a finite inner index type `S` has rank at most `|S|`, with no
-finiteness assumption on `X` or `Y`. -/
-theorem rank_mul_le_card [Fintype S] [CommSemiring R] [StrongRankCondition R]
-    (L : Matrix X S R) (R' : Matrix S Y R) :
-    (L * R').rank ≤ Fintype.card S := by
-  have hspan : Submodule.span R (Set.range (L * R').col) ≤ Submodule.span R (Set.range L.col) := by
-    rw [Submodule.span_le]
-    rintro _ ⟨y, rfl⟩
-    have hcol : (L * R').col y = ∑ s : S, R' s y • L.col s := by
-      ext x
-      simp [Matrix.mul_apply, mul_comm]
-    rw [hcol]
-    exact Submodule.sum_mem _ fun s _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨s, rfl⟩)
-  exact (Cardinal.toNat_le_toNat
-    ((Submodule.rank_mono hspan).trans L.cRank_le_card_width)
-    Cardinal.natCast_lt_aleph0).trans_eq (Cardinal.toNat_natCast _)
 
 /-- **Separator-sum rank bound.** Any matrix `M x y = ∑ s : S, L x s * R' s y` over a commutative
 semiring with the strong rank condition has rank at most `|S|`. -/

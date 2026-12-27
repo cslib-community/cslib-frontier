@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.Polynomial.CoeffProd
 import CslibFrontier.Tactic.SumRing
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.LinearAlgebra.Vandermonde
+import Mathlib.Algebra.Polynomial.Eval.Degree
 
 /-!
 # Folded-Wronskian lossless rank condensers across all characteristics
@@ -97,17 +98,6 @@ with `(i, k)` entry `(p k).comp (C (ω ^ i) * X)`. -/
     Matrix (Fin m) (Fin m) F[X] :=
   Matrix.of fun i k => (p k).comp (Polynomial.C (ω ^ (i : ℕ)) * Polynomial.X)
 
-/-! ### Polynomial scaling and coefficient helpers -/
-
-private theorem coeff_comp_C_mul_X (p : F[X]) (c : F) (n : ℕ) :
-    (p.comp (Polynomial.C c * Polynomial.X)).coeff n = p.coeff n * c ^ n := by
-  induction p using Polynomial.induction_on' with
-  | add p q hp hq => simp [Polynomial.add_comp, hp, hq, add_mul]
-  | monomial k a =>
-    rw [Polynomial.monomial_comp, mul_pow, ← Polynomial.C_pow, ← mul_assoc, ← Polynomial.C_mul,
-      Polynomial.coeff_C_mul_X_pow, Polynomial.coeff_monomial]
-    split_ifs <;> grind
-
 /-! ### Folded Wronskian non-vanishing and rank condensation -/
 
 private theorem det_foldedWronskianPolyMatrix_ne_zero_of_distinct_deg {N m : ℕ} {ω : F}
@@ -127,7 +117,7 @@ private theorem det_foldedWronskianPolyMatrix_ne_zero_of_distinct_deg {N m : ℕ
           Nat.mul_le_mul_left (d k)
             ((Polynomial.natDegree_C_mul_le (ω ^ (σ k : ℕ)) (Polynomial.X : F[X])).trans
               Polynomial.natDegree_X_le)]
-      simp only [foldedWronskianPolyMatrix, Matrix.of_apply, coeff_comp_C_mul_X, d,
+      simp only [foldedWronskianPolyMatrix, Matrix.of_apply, Polynomial.comp_C_mul_X_coeff, d,
         Polynomial.leadingCoeff, ← pow_mul, mul_comm (σ _ : ℕ), prod_mul_distrib]
     simp_rw [Polynomial.coeff_intCast_mul, hterm]
     sum_ring [Matrix.det_apply', Matrix.transpose_apply, Matrix.vandermonde_apply]

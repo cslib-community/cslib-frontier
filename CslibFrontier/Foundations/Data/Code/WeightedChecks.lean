@@ -21,10 +21,6 @@ Multiplying each received symbol by its parity-check weight turns the matrix syn
 into consecutive power checks starting at exponent zero. Over a field, nonzero weights preserve
 the locations of errors. After decoding, divide out the weights to recover the full word.
 
-## Main definitions
-
-* `grsParityCheck` is the matrix with a prescribed multiplier for each column.
-
 ## Main results
 
 * `syndrome_grsParityCheck` identifies the matrix syndrome with polynomial coefficients.
@@ -48,12 +44,6 @@ namespace Cslib.Code
 open Polynomial Finset BerlekampMasseyBCHForney
 
 variable {F : Type*} [Field F] {n r b : ℕ} {loc v c : Fin n → F}
-
-/-- The parity-check matrix of [Roth2006], §6.1, pp. 183–184. Rows start at exponent zero.
-The multipliers are parity-check weights. -/
-@[expose] def grsParityCheck {ι R : Type*} [Monoid R] (loc v : ι → R) (r : ℕ) :
-    Matrix (Fin r) ι R :=
-  Matrix.of fun j i => v i * loc i ^ j.val
 
 /-- The library's matrix syndrome agrees with the coefficients returned by
 `bchSyndromePrefix` on the weighted word. -/
