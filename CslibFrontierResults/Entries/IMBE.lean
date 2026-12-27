@@ -9,9 +9,11 @@ module
 
 import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.BitOrder
+import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.ClosedLoop
 import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.Coder
 import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.ErrorCorrection
 import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.Frame
+import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.FrameRepeat
 import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.Pitch
 import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.Prediction
 
@@ -217,8 +219,8 @@ register_result "imbe-error-correction" where
     says both without a proof. A corollary is not in the standard: the decoder corrects all errors \
     within three consecutive symbols, except in the last vector, which has no protection. A \
     missing bit of the received list is read as zero. The decoder of each code searches for the \
-    nearest codeword; the standard does not fix a method. The estimate of the number of errors, \
-    the repetition of frames and the encryption are not included."
+    nearest codeword; the standard does not fix a method. The estimate of the number of errors and \
+    the repetition of frames have the entry imbe-frame-repeat. The encryption is not included."
   review := .agentReviewed
   reviewNote := "Independent non-author agent fable-source-checker-166 (Claude Fable 5.2, \
     authoring fleet, not human review), in a context separate from the code review, checked the \
@@ -251,8 +253,8 @@ register_result "imbe-frame" where
     encoder uses the number of harmonics of this code. The standard says this without a proof. \
     The corollaries are not in the standard: if all the wrong bits are in three consecutive \
     symbols, the decoder finds the number of harmonics and all the bits of the values except \
-    those in the last vector, which has no protection. The estimate of the number of errors, the \
-    repetition of frames and the encryption are not included."
+    those in the last vector, which has no protection. The estimate of the number of errors and \
+    the repetition of frames have the entry imbe-frame-repeat. The encryption is not included."
   review := .agentReviewed
   reviewNote := "Independent non-author agent fable-source-checker-168 (Claude Fable 5.2, \
     authoring fleet, not human review), in a context separate from the code review, checked the \
@@ -260,3 +262,84 @@ register_result "imbe-frame" where
     and by a simulation of the whole path written from the standard; the bit counts of the \
     values were taken from the library. Record: \
     https://github.com/cslib-community/cslib-frontier/pull/23002#issuecomment-8103515377"
+
+register_result "imbe-frame-repeat" where
+  title := "Frame repeats and muting of the Project 25 IMBE decoder"
+  topic := "signal processing"
+  original := true
+  sources := [
+    { paper := TIA102BABA,
+      theorem := "Equations (95) to (104) and the muting rule of Section 7.8 (definitions); \
+        the initial estimate of the error rate in Annex A",
+      locator := "Section 7.6, pp. 45-46; Section 7.7, pp. 46-47; Section 7.8, p. 47; \
+        Annex A, p. 64" }
+  ]
+  theorems := [
+    Cslib.IMBE.totalErrors_le,
+    Cslib.IMBE.not_isMuted_run_of_length_le,
+    Cslib.IMBE.not_isMuted_run_of_clean,
+    Cslib.IMBE.not_isRepeat_of_burst
+  ]
+  corollaries := [
+    Cslib.IMBE.errorRate_run_lt,
+    Cslib.IMBE.isMuted_run_replicate,
+    Cslib.IMBE.exists_totalErrors_eq_fifteen,
+    Cslib.IMBE.params_next_of_burst
+  ]
+  scope := "The definitions follow the text of Sections 7.6 to 7.8. None of the theorems is in \
+    the standard. The decoder corrects at most 15 errors in a frame, because the Golay and \
+    Hamming codes are perfect, so the estimate of the error rate stays below 0.1095. From the \
+    initial estimate 0 of Annex A the decoder does not mute in the first 31 frames, and a frame \
+    with 15 corrected errors received 32 times makes it mute. From any estimate it reaches, five \
+    frames without corrected errors end the muting. For a frame sent by the encoder with \
+    one of the 208 valid pitch codes, whatever its number of harmonics, all errors within three \
+    consecutive symbols cause no frame repeat. Equation (98) writes the estimate without an \
+    index; the definitions use that of the current frame, which Section 7.6 names as \
+    controlling the frame repeat. \
+    The model parameters are of any type, and a repeated or muted frame keeps those of the \
+    previous frame; the comfort noise of the muting is not modelled. The estimate is a real \
+    number, updated after every frame, also a repeated or muted one. Flow Chart 9 differs from \
+    the text: its repeat test is a total of at least 11 and a first count of at least 2, it \
+    splits the invalid pitch codes into three branches, and it has tests for a fourth \
+    consecutive invalid frame and for an estimate of at least 0.085. The flow chart is not \
+    formalized."
+  review := .recorded
+
+register_result "imbe-closed-loop" where
+  title := "The errors of the Project 25 IMBE amplitude coder do not build up over the frames"
+  topic := "signal processing"
+  sources := [
+    { paper := TIA102BABA,
+      theorem := "The coder of the spectral amplitudes with prediction from the decoded frame \
+        before, equations (52) to (57) and (75) to (79)",
+      locator := "Sections 6.3 and 6.4, pp. 26-35" },
+    { paper := GershoGray1992,
+      theorem := "Theorem 7.3.1, applied to this coder",
+      locator := "Section 7.3, p. 209" }
+  ]
+  theorems := [
+    Cslib.IMBE.sum_sq_decode_encode_amplitudeCoder_sub_le
+  ]
+  corollaries := [
+    Cslib.IMBE.decode_encode_amplitudeCoder_sub,
+    Cslib.IMBE.decode_amplitudeCoder,
+    Cslib.IMBE.abs_decode_amplitudeCoder_sub_le
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit 68117465874d against the \
+    sources: the page images of the book and of pp. 27 and 35 of the standard, and the text of \
+    its pp. 26 and 34. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23376#issuecomment-8126339414 \
+    It then checked the changed statements and the scope at commit 35302b7f1273. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23376#issuecomment-8126356916"
+  scope := "The standard describes the coder; the error bounds are not in it. The theorem bounds \
+    the energy of the error of the decoded logarithms of the amplitudes, in every frame whose \
+    prediction residuals are within the ranges of the quantizers. The bound depends on the step \
+    sizes and on the coefficients without bits in this frame, and there is no condition on the \
+    other frames. The number of harmonics is at least six and may change in every frame. Frame \
+    zero is the state before the first coded frame. The standard starts it with all amplitudes one \
+    and 30 harmonics; here it is arbitrary. The last corollary adds an error that dies out if the \
+    decoder starts with other amplitudes than the encoder. All values are real numbers. Channel \
+    errors, the repetition of frames and the coding of the number of harmonics are not included."
