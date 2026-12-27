@@ -38,8 +38,9 @@ From left to right, the time-points of the old network keep their times. For the
 observations get the times they have to have. Those at one time also need an order, and any fixed
 one works (`CSTN.exists_isDynamic_of_onlyUsesPast`).
 
-For integer bounds, the finitely many times are rounded to multiples of the reaction time
-(`exists_isRounding`). This keeps their order and all constraints.
+For integer bounds, long gaps are shortened first (`CSTN.IsViable.squeeze`). Then the finitely many
+times are rounded to multiples of the reaction time (`exists_isRounding`). This keeps
+their order and all constraints.
 
 ## Relation to the source
 
@@ -51,7 +52,7 @@ it from earlier work. They differ as follows.
 * As in `CSTN`, there is one bound for two time-points and a label, no time is before that of
   `zero`, and a strategy ends within some horizon. The new network can need a horizon that is `ε`
   later.
-* Times lie in any linearly ordered commutative group, and in Theorem 2 in any Archimedean
+* Times lie in any linearly ordered commutative group, and in Theorem 2 in any linearly
   ordered field. Both sources have real numbers.
 * Several propositions can share an observation.
 * `delay` has the constraints for the new observations under every label, instead of under the empty
@@ -132,7 +133,8 @@ variable [AddCommGroup G] [LinearOrder G] [IsOrderedAddMonoid G] {N : CSTN V P G
 
 /-- With a positive reaction time, scenarios that agree on what the first one observes at least `ε`
 before `t` have the same history there. -/
-theorem IsDelayedDynamic.history_eq [Finite V] (hε : 0 < ε) (hσ : N.IsDelayedDynamic ε σ)
+theorem IsDelayedDynamic.history_eq [Finite (Set.range N.obs)] (hε : 0 < ε)
+    (hσ : N.IsDelayedDynamic ε σ)
     (s₁ s₂ : P → Bool) (t : G) (hs : ∀ p, σ.time s₁ (N.obs p) + ε ≤ t → s₂ p = s₁ p) :
     N.delayedHistory ε σ t s₁ = N.delayedHistory ε σ t s₂ := by
   have lt : ∀ {a : G}, a + ε ≤ t → a < t := (lt_add_of_pos_right _ hε).trans_le
@@ -147,18 +149,20 @@ theorem IsDelayedDynamic.history_eq [Finite V] (hε : 0 < ε) (hσ : N.IsDelayed
   · rintro ⟨hb, hp⟩
     have hp' : σ.time s₁ (N.obs p) + ε ≤ t := (h₂ p hp).symm ▸ hp
     exact ⟨hb.trans (hs p hp'), hp'⟩
-termination_by ((Set.finite_range (σ.time s₁)).toFinset.filter (· < t)).card +
-  ((Set.finite_range (σ.time s₂)).toFinset.filter (· < t)).card
+termination_by
+  (((Set.toFinite (Set.range N.obs)).image (σ.time s₁)).toFinset.filter (· < t)).card +
+    (((Set.toFinite (Set.range N.obs)).image (σ.time s₂)).toFinset.filter (· < t)).card
 decreasing_by
   · exact Nat.add_lt_add_of_lt_of_le
-      (card_filter_lt_lt_card_filter_lt ((Set.finite_range _).mem_toFinset.mpr ⟨_, rfl⟩) (lt hp))
+      (card_filter_lt_lt_card_filter_lt (by simp) (lt hp))
       (Finset.card_le_card (Finset.monotone_filter_right _ fun _ _ ha => ha.trans (lt hp)))
   · exact Nat.add_lt_add_of_le_of_lt
       (Finset.card_le_card (Finset.monotone_filter_right _ fun _ _ ha => ha.trans (lt hp)))
-      (card_filter_lt_lt_card_filter_lt ((Set.finite_range _).mem_toFinset.mpr ⟨_, rfl⟩) (lt hp))
+      (card_filter_lt_lt_card_filter_lt (by simp) (lt hp))
 
 /-- Such scenarios execute the same up to `t`. -/
-theorem IsDelayedDynamic.time_eq [Finite V] (hε : 0 < ε) (hσ : N.IsDelayedDynamic ε σ)
+theorem IsDelayedDynamic.time_eq [Finite (Set.range N.obs)] (hε : 0 < ε)
+    (hσ : N.IsDelayedDynamic ε σ)
     {s₁ s₂ : P → Bool} {t : G} (hs : ∀ p, σ.time s₁ (N.obs p) + ε ≤ t → s₂ p = s₁ p) {x : V}
     (hx : σ.time s₁ x ≤ t ∨ σ.time s₂ x ≤ t) : σ.time s₂ x = σ.time s₁ x := by
   have key : ∀ a ≤ t, N.delayedHistory ε σ a s₁ = N.delayedHistory ε σ a s₂ := fun a ha =>
@@ -187,9 +191,6 @@ theorem delay_meets_iff {s : P → Bool} {t : V ⊕ P → G} :
       · simp only [delay, h, ite_true, hp, ← WithTop.coe_add, add_neg_cancel_right, le_refl]
       · simp [delay, h]
     · simp [delay]
-
-omit [LinearOrder G] [IsOrderedAddMonoid G] in
-theorem delay_obs_injective : Function.Injective (N.delay ε).obs := Sum.inr_injective
 
 omit [LinearOrder G] [IsOrderedAddMonoid G] in
 private theorem pos_inl (τ : Strategy (V ⊕ P) P G) (s : P → Bool) (x : V) :
@@ -225,7 +226,7 @@ theorem IsDynamicallyConsistent.of_delay (hc : (N.delay ε).IsDynamicallyConsist
 
 /-- A strategy for the old network gives one for the new network. At one time, the observations come
 first. -/
-theorem IsDelayedConsistent.delay [Finite V] [Finite P] (hε : 0 < ε)
+theorem IsDelayedConsistent.delay [Finite P] (hε : 0 < ε)
     (hc : N.IsDelayedConsistent ε h) : (N.delay ε).IsDynamicallyConsistent (h + ε) := by
   obtain ⟨σ, hv, hd⟩ := hc
   let τ : (P → Bool) → V ⊕ P → G ×ₗ ℕ := fun s =>
@@ -246,7 +247,7 @@ theorem IsDelayedConsistent.delay [Finite V] [Finite P] (hε : 0 < ε)
   exact ⟨_, e ▸ hv.delay hε.le o, ho⟩
 
 /-- **A reaction time can be replaced by instantaneous reaction to later observations.** -/
-theorem delay_iff [Finite V] [Finite P] (hε : 0 < ε) :
+theorem delay_iff [Finite P] (hε : 0 < ε) :
     (∃ h, (N.delay ε).IsDynamicallyConsistent h) ↔ ∃ h, N.IsDelayedConsistent ε h :=
   ⟨fun ⟨h, hc⟩ => ⟨h, hc.of_delay⟩, fun ⟨_, hc⟩ => ⟨_, hc.delay hε⟩⟩
 
@@ -275,7 +276,7 @@ theorem exists_isDelayedConsistent_iff [Archimedean G] [Finite V] [Finite P] [De
     (hH : (Nat.card V + Nat.card P - 1) • M ≤ H) :
     (∃ h, N.IsDelayedConsistent ε h) ↔ ¬ (N.delay ε).HasContradiction H := by
   rw [← delay_iff hε]
-  refine exists_isDynamicallyConsistent_iff delay_obs_injective (hε.le.trans hεM) ?_
+  refine exists_isDynamicallyConsistent_iff Sum.inr_injective (hε.le.trans hεM) ?_
     (by rwa [Nat.card_sum])
   rintro (i | p) (j | q) l <;> simp only [delay]
   · exact hw i j l
@@ -315,7 +316,7 @@ theorem isConsistentWithDelay_iff_scale {N : CSTN (Fin n) (Fin k) ℤ} {e : ℤ}
     (hg : 0 < g) :
     N.isConsistentWithDelay e = true ↔ ∃ h, (N.scale g).IsDelayedConsistent (e • g) h := by
   rw [isConsistentWithDelay, isConsistent_iff_scale
-    (finSumFinEquiv.injective.comp delay_obs_injective) hg, ← delay_iff (zsmul_pos hg he),
+    (finSumFinEquiv.injective.comp Sum.inr_injective) hg, ← delay_iff (zsmul_pos hg he),
     ← delay_scale]
   exact exists_congr fun h => isDynamicallyConsistent_relabel_iff (N := (N.delay e).scale g)
 
@@ -324,22 +325,65 @@ end Checker
 /-! ### Arbitrarily short reaction times -/
 
 /-- With a positive reaction time, an observation is only used later. -/
-theorem IsDelayedDynamic.onlyUsesPast [Finite V] (hε : 0 < ε) (hσ : N.IsDelayedDynamic ε σ) :
+theorem IsDelayedDynamic.onlyUsesPast [Finite (Set.range N.obs)] (hε : 0 < ε)
+    (hσ : N.IsDelayedDynamic ε σ) :
     OnlyUsesPast N.obs σ.time := fun _ _ _ hs =>
   hσ.time_eq hε (fun p hp => hs p ((lt_add_of_pos_right _ hε).trans_le hp)) (.inl le_rfl)
 
 /-- A strategy with a long reaction time is also one with a shorter one. -/
-theorem IsDelayedConsistent.mono [Finite V] {δ : G} (hε : 0 < ε) (hδ : δ ≤ ε)
+theorem IsDelayedConsistent.mono [Finite (Set.range N.obs)] {δ : G} (hε : 0 < ε) (hδ : δ ≤ ε)
     (hc : N.IsDelayedConsistent ε h) : N.IsDelayedConsistent δ h := by
   obtain ⟨σ, hv, hσ⟩ := hc
   exact ⟨σ, hv, fun s₁ _ _ he => hσ.time_eq hε (fun p hp => ((Set.ext_iff.mp he (p, s₁ p)).mp
     ⟨rfl, (add_le_add_right hδ _).trans hp⟩).1.symm) (.inl le_rfl)⟩
 
+/-- Squeezing a strategy that only uses observations later gives one that still does, with a horizon
+that depends on the network. -/
+private theorem IsViable.exists_onlyUsesPast [Fintype V] [Finite P] {M : G} (hM : 0 < M)
+    (hw : ∀ x y l, ((-M : G) : WithTop G) ≤ N.con x y l) (hv : N.IsViable h σ)
+    (hσ : OnlyUsesPast N.obs σ.time) :
+    ∃ τ, N.IsViable ((Fintype.card V - 1) • M) τ ∧ OnlyUsesPast N.obs τ.time := by
+  classical
+  refine ⟨_, hv.squeeze hM.le hw, fun s s' x hs => ?_⟩
+  have hs' : ∀ p, σ.time s (N.obs p) < σ.time s x → s' p = s p := fun p hp =>
+    hs p (squeeze_lt_squeeze hM (Finset.mem_image_of_mem _ (Finset.mem_univ _)) hp)
+  have key := fun y => hσ.eq_of_le hs' (x := y)
+  change CSTN.squeeze M _ (σ.time s' x) = CSTN.squeeze M _ (σ.time s x)
+  rw [key x (.inl le_rfl)]
+  refine squeeze_congr fun a ha => ?_
+  simp only [Finset.mem_image, Finset.mem_univ, true_and]
+  constructor
+  · rintro ⟨y, rfl⟩
+    exact ⟨y, (key y (.inr ha.le)).symm⟩
+  · rintro ⟨y, rfl⟩
+    exact ⟨y, key y (.inl ha.le)⟩
+
+/-- Finitely many integer bounds are not below some `-M`. -/
+private theorem exists_neg_le_scale (K : Type*) [Ring K] [LinearOrder K] [IsStrictOrderedRing K]
+    [Finite V] [Finite P] (N : CSTN V P ℤ) :
+    ∃ M : ℕ, 0 < M ∧ ∀ x y l, ((-(M : K) : K) : WithTop K) ≤ (N.scale (1 : K)).con x y l := by
+  obtain ⟨b, hb⟩ := (Set.finite_range fun q : V × V × (P → Option Bool) =>
+    N.con q.1 q.2.1 q.2.2).bddBelow
+  refine ⟨(b.untopD 0).natAbs + 1, Nat.succ_pos _, fun x y l => ?_⟩
+  have h1 : b ≤ N.con x y l := hb ⟨(x, y, l), rfl⟩
+  cases h : N.con x y l with
+  | top => simp [scale, h]
+  | coe w =>
+    rw [h] at h1
+    cases b with
+    | top => simp at h1
+    | coe b =>
+      have h2 : b ≤ w := WithTop.coe_le_coe.mp h1
+      have h3 : -((b.natAbs + 1 : ℕ) : ℤ) ≤ w := by omega
+      simp only [scale, h, WithTop.map_coe, zsmul_eq_mul, mul_one, WithTop.coe_le_coe,
+        WithTop.untopD_coe]
+      exact_mod_cast h3
+
 /-- **With integers as bounds, an arbitrarily short reaction time is no better than a certain fixed
 one.** There is a strategy that only uses an observation later exactly if there is one that needs
 the time `1 / (2 ^ k * n)` to react, for `n` time-points and `k` propositions. -/
 theorem exists_onlyUsesPast_iff {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
-    [Archimedean K] [Fintype V] [Fintype P] {N : CSTN V P ℤ} :
+    [Fintype V] [Fintype P] {N : CSTN V P ℤ} :
     (∃ h σ, (N.scale (1 : K)).IsViable h σ ∧ OnlyUsesPast N.obs σ.time) ↔
       ∃ h, (N.scale (1 : K)).IsDelayedConsistent
         (1 / (2 ^ Fintype.card P * Fintype.card V : K)) h := by
@@ -347,16 +391,19 @@ theorem exists_onlyUsesPast_iff {K : Type*} [Field K] [LinearOrder K] [IsStrictO
   have : Nonempty V := ⟨N.zero⟩
   have hV : (0 : K) < Fintype.card V := by exact_mod_cast Fintype.card_pos
   constructor
-  · rintro ⟨h, σ, hv, hσ⟩
+  · rintro ⟨_, _, hv, hσ⟩
+    obtain ⟨M, hM, hw⟩ := N.exists_neg_le_scale K
+    obtain ⟨σ, hv, hσ⟩ := hv.exists_onlyUsesPast (Nat.cast_pos.mpr hM) hw hσ
+    set B := (Fintype.card V - 1) * M
+    have hB : (Fintype.card V - 1) • (M : K) = B := by simp [B]
     let S : Finset K := Finset.univ.image fun i : (P → Bool) × V => σ.time i.1 i.2
     have hS : ∀ s x, σ.time s x ∈ S := fun s x =>
       Finset.mem_image_of_mem (fun i : (P → Bool) × V => σ.time i.1 i.2) (Finset.mem_univ (s, x))
-    obtain ⟨B, hB⟩ := exists_nat_ge h
     set R := 2 ^ Fintype.card P * Fintype.card V with hR
     have hR0 : (0 : K) < R := by rw [hR]; push_cast; positivity
     obtain ⟨f, hf⟩ := exists_isRounding S (B := B) (R := R) (by
         simp only [S, Finset.forall_mem_image]
-        exact fun i _ => ⟨hv.nonneg _ _, (hv.le _ _).trans hB⟩) (by
+        exact fun i _ => ⟨hv.nonneg _ _, (hv.le _ _).trans hB.le⟩) (by
       rw [Finset.insert_eq_of_mem (hv.zero (fun _ => true) ▸ hS _ _)]
       exact Finset.card_image_le.trans (by simp [hR]))
     refine ⟨B, ⟨fun s x => f (σ.time s x) / R, σ.order⟩, ⟨fun s => ?_, fun s x => by positivity,

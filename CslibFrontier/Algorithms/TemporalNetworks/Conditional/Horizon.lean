@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Conditional.Propagation
+public import CslibFrontier.Algorithms.TemporalNetworks.Conditional.Squeeze
 public import Mathlib.SetTheory.Cardinal.Finite
-import CslibFrontier.Algorithms.TemporalNetworks.Conditional.Squeeze
 
 /-!
 # A horizon that is always long enough
@@ -41,6 +41,7 @@ before it, so the strategy is still dynamic.
 
 ## Main results
 
+* `CSTN.IsViable.squeeze`: long gaps in a strategy can be shortened.
 * `CSTN.isDynamicallyConsistent_iff_exists`: the horizon makes no difference if it is long enough.
 * `CSTN.exists_isDynamicallyConsistent_iff`: there is a strategy if and only if the rules
   give no contradiction for such a horizon.
@@ -57,6 +58,20 @@ namespace Cslib.Algorithms.TemporalNetworks.CSTN
 
 variable {V P G : Type*} [AddCommGroup G] [LinearOrder G] [IsOrderedAddMonoid G]
 
+/-- Squeezing every scenario of a strategy keeps it viable. -/
+theorem IsViable.squeeze [Fintype V] [DecidableEq G] {N : CSTN V P G} {σ : Strategy V P G}
+    {h M : G} (hM : 0 ≤ M) (hw : ∀ x y l, ((-M : G) : WithTop G) ≤ N.con x y l)
+    (hv : N.IsViable h σ) : N.IsViable ((Fintype.card V - 1) • M)
+      ⟨fun s x => CSTN.squeeze M (Finset.univ.image (σ.time s)) (σ.time s x), σ.order⟩ := by
+  have hT : ∀ s x, σ.time s x ∈ Finset.univ.image (σ.time s) := fun s x =>
+    Finset.mem_image_of_mem _ (Finset.mem_univ x)
+  refine ⟨fun s => squeeze_eq_zero ?_, fun s x => squeeze_nonneg hM (hT s x),
+    fun s x => squeeze_le_nsmul hM (hT s x) Finset.card_image_le,
+    fun s x y l hl => squeeze_le_add hM (hT s x) (hT s y) (hw x y l) (hv.meets s x y l hl)⟩
+  simp only [Finset.mem_image]
+  rintro _ ⟨x, -, rfl⟩
+  exact (hv.zero s).trans_le (hv.nonneg s x)
+
 /-- Squeezing every scenario of a strategy keeps it viable and dynamic. -/
 private theorem IsDynamicallyConsistent.squeeze [Fintype V] {N : CSTN V P G}
     (hN : Function.Injective N.obs) {h M : G} (hM : 0 ≤ M)
@@ -67,10 +82,6 @@ private theorem IsDynamicallyConsistent.squeeze [Fintype V] {N : CSTN V P G}
   obtain ⟨σ, hv, hσ⟩ := hc
   let T : (P → Bool) → Finset G := fun s => Finset.univ.image (σ.time s)
   have hT : ∀ s x, σ.time s x ∈ T s := fun s x => Finset.mem_image_of_mem _ (Finset.mem_univ x)
-  have h₀ : ∀ s, CSTN.squeeze M (T s) 0 = 0 := fun s => squeeze_eq_zero (by
-    simp only [T, Finset.mem_image]
-    rintro _ ⟨x, -, rfl⟩
-    exact hv.nonneg s x)
   have hmono : ∀ s x y, σ.time s x ≤ σ.time s y →
       CSTN.squeeze M (T s) (σ.time s x) ≤ CSTN.squeeze M (T s) (σ.time s y) := fun s x y h =>
     squeeze_le_squeeze hM (hT s x) h
@@ -83,14 +94,8 @@ private theorem IsDynamicallyConsistent.squeeze [Fintype V] {N : CSTN V P G}
   have past : ∀ s₁ s₂ x, (∀ p, N.Before σ (σ.time s₁ x) (N.pos σ s₁ x) s₁ p → s₂ p = s₁ p) →
       ∀ y, σ.time s₁ y < σ.time s₁ x → σ.time s₂ y = σ.time s₁ y := fun s₁ s₂ x hs y hy =>
     hσ.time_eq hN fun p hp => hs p ⟨hp.1.trans hy.le, hpos _ _ _ (hp.1.trans_lt hy)⟩
-  refine ⟨⟨fun s x => CSTN.squeeze M (T s) (σ.time s x), σ.order⟩, ⟨fun s => ?_, fun s x => ?_,
-    fun s x => ?_, fun s x y l hl => ?_⟩, ⟨hσ.injective, fun s p q hpq => hσ.coherent s p q ?_,
-    fun s₁ s₂ x hx => ?_⟩⟩
-  · simp only [hv.zero, h₀]
-  · have := hmono s N.zero x (hv.zero s ▸ hv.nonneg s x)
-    rwa [hv.zero, h₀] at this
-  · exact squeeze_le_nsmul hM (hT s x) Finset.card_image_le
-  · exact squeeze_le_add hM (hT s x) (hT s y) (hw x y l) (hv.meets s x y l hl)
+  refine ⟨⟨fun s x => CSTN.squeeze M (T s) (σ.time s x), σ.order⟩, hv.squeeze hM hw,
+    ⟨hσ.injective, fun s p q hpq => hσ.coherent s p q ?_, fun s₁ s₂ x hx => ?_⟩⟩
   · exact lt_of_not_ge fun hle => absurd hpq (not_lt.mpr (hmono s _ _ hle))
   · have hs : ∀ p, N.Before σ (σ.time s₁ x) (N.pos σ s₁ x) s₁ p → s₂ p = s₁ p := fun p hp => by
       have : (p, s₁ p) ∈ N.history ⟨fun s x => CSTN.squeeze M (T s) (σ.time s x), σ.order⟩

@@ -144,23 +144,26 @@ theorem LabeledCSTN.IsDynamic.onlyUsesPast_fill [LinearOrder K] [Finite V]
 
 /-- If two scenarios agree on everything that is observed before `U` in one of them, they execute
 the same time-points up to `U`, at the same times. -/
-private theorem OnlyUsesPast.eq_of_le [LinearOrder K] [Finite V] {obs : P → V}
+theorem OnlyUsesPast.eq_of_le [LinearOrder K] [Finite P] {obs : P → V}
     {σ : (P → Bool) → V → K} (hσ : OnlyUsesPast obs σ) {s s' : P → Bool} {U : K}
     (hU : ∀ p, σ s (obs p) < U → s' p = s p) {x : V} (hx : σ s x ≤ U ∨ σ s' x ≤ U) :
     σ s' x = σ s x := by
-  have := Fintype.ofFinite V
+  have := Fintype.ofFinite P
+  have key : ∀ y, σ s' y ≤ U → (∀ p, σ s' (obs p) < σ s' y → σ s' (obs p) = σ s (obs p)) →
+      σ s' y = σ s y := fun y hy h =>
+    (hσ s' s y fun p hp => (hU p (h p hp ▸ hp.trans_le hy)).symm).symm
   rcases hx with hx | hx
   · exact hσ s s' x fun p hp => hU p (hp.trans_le hx)
+  refine key x hx fun p hp => ?_
   by_contra hne
-  -- the first time-point at which the two differ
-  obtain ⟨y, hy, hmin⟩ := (Finset.univ.filter fun y =>
-    σ s' y ≤ U ∧ σ s' y ≠ σ s y).exists_min_image (σ s') ⟨x, by simp [hx, hne]⟩
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, and_imp] at hy hmin
-  refine hy.2 (hσ s' s y fun p hp => ?_).symm
-  have : σ s' (obs p) = σ s (obs p) := by
-    by_contra h
-    exact (hmin _ (hp.le.trans hy.1) h).not_gt hp
-  exact (hU p (this ▸ hp.trans_le hy.1)).symm
+  -- the first observation at which the two differ
+  obtain ⟨q, hq, hmin⟩ := (Finset.univ.filter fun q => σ s' (obs q) ≤ U ∧
+    σ s' (obs q) ≠ σ s (obs q)).exists_min_image (fun q => σ s' (obs q))
+      ⟨p, by simp [hp.le.trans hx, hne]⟩
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, and_imp] at hq hmin
+  refine hq.2 (key _ hq.1 fun r hr => ?_)
+  by_contra h
+  exact (hmin r (hr.le.trans hq.1) h).not_gt hr
 
 /-- A monotone change of the times keeps a strategy dynamic, if an observation can be used at the
 same time. The constraints do not matter. -/
@@ -184,13 +187,13 @@ theorem CSTN.IsDynamic.of_monotone {G H : Type*} [LinearOrder G] [LinearOrder H]
 /-- **Simultaneous observations can be ordered.** Let the times be pairs in lexicographic order that
 only use the past. Then their first components are the times of a dynamic strategy, for some order
 of the observations. -/
-theorem CSTN.exists_isDynamic_of_onlyUsesPast [LinearOrder K] [Finite V] [Finite P]
-    {N : CSTN V P K} {τ : (P → Bool) → V → K ×ₗ ℕ} (hτ : OnlyUsesPast N.obs τ) :
+theorem CSTN.exists_isDynamic_of_onlyUsesPast {L : Type*} [LinearOrder K] [LinearOrder L]
+    [Finite P] {N : CSTN V P K} {τ : (P → Bool) → V → K ×ₗ L} (hτ : OnlyUsesPast N.obs τ) :
     ∃ o, N.IsDynamic ⟨fun s x => (ofLex (τ s x)).1, o⟩ := by
   classical
   obtain ⟨m, ⟨e⟩⟩ := Finite.exists_equiv_fin P
   have := Fintype.ofFinite P
-  let κ : (P → Bool) → P → (K ×ₗ ℕ) ×ₗ Fin m := fun s p => toLex (τ s (N.obs p), e p)
+  let κ : (P → Bool) → P → (K ×ₗ L) ×ₗ Fin m := fun s p => toLex (τ s (N.obs p), e p)
   let ρ : (P → Bool) → P → ℕ := fun s p => (Finset.univ.filter fun q => κ s q < κ s p).card
   have hρ : ∀ s p q, κ s p < κ s q → ρ s p < ρ s q := fun s p q h => Finset.card_lt_card <|
     Finset.ssubset_iff_of_subset (fun u hu => by
