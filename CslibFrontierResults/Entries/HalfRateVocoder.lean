@@ -33,6 +33,14 @@ register_result "half-rate-amplitude-coder" where
     Cslib.HalfRate.sum_sq_reconstruct_sub_le,
     Cslib.HalfRate.reconstruct_add_single
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions, the table of Annex C and the entry at commit \
+    eba1919edd0d against the page images of the standard, and by simulation. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23533#issuecomment-8131681080 It then \
+    checked the later changes at commit 5567292756e6. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23533#issuecomment-8131681679"
   scope := "The definitions are those of the standard, which does not state the results. The \
     transforms are for any four blocks with at least two residuals each. Without quantization \
     the decoder recovers the residuals. For any quantized values, the squared error of the \
@@ -62,6 +70,14 @@ register_result "half-rate-prediction-recovery" where
     Cslib.HalfRate.mean_decodeLog,
     Cslib.HalfRate.decodeLog_add_const
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions, the table of Annex C and the entry at commit \
+    eba1919edd0d against the page images of the standard, and by simulation. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23533#issuecomment-8131681080 It then \
+    checked the later changes at commit 5567292756e6. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23533#issuecomment-8131681679"
   scope := "The definitions are those of the standard, which does not state the results. The \
     theorem compares two decoders with different logarithms of the amplitudes and different \
     gains that then receive the same residuals and differential gains. After t frames, t at \
