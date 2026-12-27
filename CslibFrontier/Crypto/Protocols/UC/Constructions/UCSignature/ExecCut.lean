@@ -448,7 +448,7 @@ private theorem fsig_sigSim_tick_fit (S : WordSignatureScheme) {C : Finset (Fin 
     | some msg =>
       simp only [Machine.liftRightProgram_bind, Machine.liftRightProgram_sample,
         Machine.liftRightProgram_query, Machine.liftRightProgram_pure, bind_assoc, pure_bind]
-      refine RepliesFitOn.bind_sample fun sig hsig => ?_
+      refine RepliesFitOn.bind_sample_iff.mpr fun sig hsig => ?_
       have hlen := hsign msg sig (hs.pendingSign msg hp) hsig
       refine fsig_sigSim_deliver_fit sO (.deliverSign sig) (by omega) rfl (hcont _ ?_)
       rcases fsigOnBackdoor_deliverSign sig s with h | ⟨_, -, -, h⟩ <;> rw [h]
@@ -614,7 +614,7 @@ private theorem protocolCap_fsig_sigSim_of_cost (S : WordSignatureScheme) (C : F
     by realize_ppt, fun e _ oracle sO s0 hs0 => ?_⟩
   obtain rfl := (PMF.mem_support_pure_iff _ _).mp hs0
   dsimp only [absorbAdversary, Machine.link, liftAdversary, Machine.liftRight, sigSim]
-  refine RepliesFitOn.bind_sample fun keys hkeys => ?_
+  refine RepliesFitOn.bind_sample_iff.mpr fun keys hkeys => ?_
   obtain ⟨hpk, hsign⟩ := hKS e.secParam keys hkeys
   rw [map_eq_bind_pure_comp]
   exact fsig_sigSim_runFrom_fit S (keys := keys) hpk
@@ -1459,11 +1459,9 @@ theorem isPPT_real_exec_sig_execCut (S : WordSignatureScheme) {Q R : Type}
     (fun κ C => corruptRouter C (sigProtocolCut S (cutFn (κ, z)) κ C)) WordInterface.empty iE
     (fun _ _ => sigProtCodec) ⟨κ, cutFn (κ, z), C⟩ (cutFn (κ, z)) (Z' κ z)
     (fun q => q.1.elim) s0 PUnit.unit hfit
-  rw [runWith_lowerWith_empty] at hrw
-  refine (congrArg (PMF.map Prod.fst) (eval_run_empty_eq_runWith _)).trans ?_
-  refine (congrArg (PMF.map Prod.fst ∘ PMF.map Prod.fst) hrw).trans ?_
-  dsimp only [Function.comp_def]
-  rw [PMF.map_comp, PMF.map_comp, PMF.map_comp]
-  exact congrArg (PMF.map Prod.fst) heq
+  rw [runWith_lowerWith_empty, runWith_empty_eq_map_run] at hrw
+  have hfst := congrArg (PMF.map fun x => x.1.1) hrw
+  rw [PMF.map_comp, PMF.map_comp, PMF.map_comp] at hfst
+  exact hfst.trans (congrArg (PMF.map Prod.fst) heq)
 
 end Cslib.Crypto.Protocols.UC

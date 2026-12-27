@@ -1121,7 +1121,7 @@ private theorem repliesFitOn_fpke_sample {E : WordPKEScheme} {C : Finset (Fin 2)
     RepliesFitOn (corruptRouter C ((fpke E.validMsg E.dummy).toProtocol κ C)) WordInterface.empty
       (WordInterface.exec pkePartyPort pkeIdealNetPort) b L oracle
       (ProbOracleComp.sample c >>= k) sF sO :=
-  RepliesFitOn.bind_sample hk
+  RepliesFitOn.bind_sample_iff.mpr hk
 
 private theorem repliesFitOn_fpke_deliver0 {E : WordPKEScheme} {B : ℕ → ℕ}
     (hKey : ∀ κ keys, keys ∈ (E.keyGen κ).eval.support → keys.1.length ≤ B κ)

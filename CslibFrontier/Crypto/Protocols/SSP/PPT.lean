@@ -1131,24 +1131,6 @@ theorem negligible_advantage_globalWorld_of_isPPT {m : ℕ} {ιI ιE : Type}
     (fun κ =>
       advantage_globalWorld_le_sum (fun j => real j κ) (fun j => ideal j κ) (G κ) (A κ (z κ)))
 
-private theorem repliesFitOn_sample_bind_iff
-    {ιI ιE α β State : Type} {I : ιI → Type} {E : ιE → Type}
-    {m : Machine I E} {iI : WordInterface I} {iE : WordInterface E} {b L : ℕ}
-    {oracle : iI.Channel × List Bool → StateT State PMF (List Bool)}
-    (p : ProbComp α) (k : α → ProbOracleComp E β) (s0 : m.State) (sO : State) :
-    RepliesFitOn m iI iE b L oracle (ProbOracleComp.sample p >>= k) s0 sO ↔
-      ∀ a ∈ p.eval.support, RepliesFitOn m iI iE b L oracle (k a) s0 sO := by
-  induction p with
-  | pure a => simp [ProbOracleComp.sample_pure, ProbComp.eval_pure]
-  | liftBind n cont ih =>
-    have heval := ProbComp.eval_bind (ProbComp.unifFin n) cont
-    refine ⟨fun | .coin next => fun a ha => ?_,
-      fun h => .coin fun x => (ih x).mpr fun a hxa => h a ?_⟩
-    · rcases (PMF.mem_support_bind_iff _ _ _).mp (heval ▸ ha) with ⟨x, _, hxa⟩
-      exact (ih x).mp (next x) a hxa
-    · exact heval.symm ▸
-        (PMF.mem_support_bind_iff _ _ _).mpr ⟨x, by simp [ProbComp.eval_unifFin], hxa⟩
-
 private def globalCompRep {m : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
     (P : Fin m → Machine I E) (j₀ : Fin m) :
     ((globalReduction j₀ fun i => P i.val).comp (par (P j₀) (Machine.id I))).State →
@@ -1255,7 +1237,7 @@ theorem replyCapOn_globalReduction_link {m : ℕ} {ιI ιE : Type}
   dsimp only at hfit ⊢
   rw [hF, hQ, ← Machine.link_comp]
   unfold Machine.link at hfit ⊢
-  rw [repliesFitOn_sample_bind_iff] at hfit ⊢
+  rw [RepliesFitOn.bind_sample_iff] at hfit ⊢
   intro s₂ hs₂
   exact ((congrArg (Prod.fst <$> ·)
     (Machine.runFrom_map_state _ _ (globalCompRep P' j₀)
