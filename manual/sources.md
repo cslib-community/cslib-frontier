@@ -10459,6 +10459,20 @@ The Lean bucket-weight bounds apply to real `f` with `|f| ≤ 1` and arbitrary `
 The machine implementations and running-time bounds remain open on [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131).
 Theorems 6.42 and 6.43 are not formalized.
 The Derandomized BLR Test, p. 159, and Theorem 6.44, p. 159 (proof to p. 160), with Remark 6.45, p. 159: [DerandomizedBLR](../CslibFrontier/Foundations/BooleanAnalysis/DerandomizedBLR.lean) defines the acceptance probability `derandomizedBLRAcceptance` for `y` drawn from a distribution, states the theorem for every `θ` with `|θ| ≤ |2 acc − 1|`, which covers the book's exact acceptance `1/2 + θ/2` of either sign and acceptance at least `1/2 + θ/2` for `θ ≥ 0`, and also in a spectral form for `θ = 2 acc − 1`; the bound `δ + ε / (2 (1 − 2δ))` for Remark 6.45's "nearly `δ`-close provided `ε ≪ δ`" is not in the book.
+§4.3, pp. 98–99, Definitions 4.15–4.16, Proposition 4.17 and Corollary 4.18.
+[PartialAssignment/RandomRestriction](../CslibFrontier/Foundations/Data/BitString/PartialAssignment/RandomRestriction.lean) assigns each coordinate weight `p` for a free bit and `(1 - p)/2` for each fixed value.
+[BooleanAnalysis/RandomRestriction](../CslibFrontier/Foundations/BooleanAnalysis/RandomRestriction.lean) proves that the same expectation results from sampling a Bernoulli free set and then independent uniform fixed bits.
+A full uniform assignment supplies those bits, with its unused coordinates ignored.
+The restricted function on the original cube is `fun x => f (ρ.fill x)`.
+Its expected coefficient on `S` is `p^|S|` times the original coefficient.
+For its expected square each superset `U` contributes the original squared coefficient times `p^|S| (1-p)^|U ∖ S|`.
+For each free set, averaging over fixed bits preserves the influence of each free coordinate and gives zero for each fixed coordinate.
+Averaging over free sets gives the factor `p` for coordinate and total influences.
+These polynomial identities hold for every real `p`, with the probability interpretation for `0 ≤ p ≤ 1`.
+For Lemma 4.19 (p. 99), [DecisionTree/TermRestriction](../CslibFrontier/Computability/DecisionTree/TermRestriction.lean) gives each distinct variable in a consistent term probability `(1 + p)/2` of escaping falsification.
+For `p = 1/2`, retaining width at least a positive `w` requires at least `w` variables initially and survival of every literal, giving probability at most `(3/4)^w`.
+As in Definition 4.1, every variable occurs with at most one sign.
+The width counts each remaining literal once, as justified for consistent terms by `Term.length_dedup_of_consistent` in [DNF/ModelCount](../CslibFrontier/Logics/Propositional/DNF/ModelCount.lean).
 §4.1, p. 93, Definition 4.1 (a DNF is an OR of terms, each an AND of literals, no term contains a variable and its negation, and the width of a term is its number of literals); p. 94, Definitions 4.3 (the size of a DNF is its number of terms and its width the maximum width of a term) and 4.4 (the same for CNFs); pp. 95–96, Proposition 4.9 (a function computed by a DNF or CNF of size `s` is `ε`-close, for `ε ∈ (0, 1]`, to one computed by a DNF of width `log(s/ε)`), proved by deleting the terms with more than `log(s/ε)` literals and a union bound, with "a similar proof" for CNFs.
 In [DNF/Width](../CslibFrontier/Logics/Propositional/DNF/Width.lean) the CNF case is read as giving a CNF, `0 < ε` suffices, and the narrow formula also has at most `s` terms.
 The library's terms may repeat a literal or contain both signs of a variable, so the theorems also state that the narrow formula has no repeated literal in any term or clause, that each term of the narrow DNF is consistent (`Term.consistent`) and that no clause of the narrow CNF is a tautology (`CNF.isTautClause`): Definition 4.1's restriction, carried to clauses by Definition 4.4.

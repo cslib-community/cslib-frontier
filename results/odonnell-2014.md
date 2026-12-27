@@ -12,11 +12,11 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 
 | Kind | Total | Not reusable | Not reusable % | Formalizable | Covered | Source corrected | Partial | Source issue | Not located | Covered / Formalizable % | Covered / Total % |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Definition | 150 | 14 | 9.3% | 136 | 88 | 0 | 27 | 0 | 21 | **64.7%** | 58.7% |
-| Theorem | 309 | 9 | 2.9% | 300 | 146 | 4 | 61 | 0 | 89 | **50.0%** | 48.5% |
-| Lemma | 142 | 76 | 53.5% | 66 | 34 | 0 | 14 | 0 | 18 | **51.5%** | 23.9% |
+| Definition | 150 | 14 | 9.3% | 136 | 89 | 0 | 27 | 0 | 20 | **65.4%** | 59.3% |
+| Theorem | 309 | 9 | 2.9% | 300 | 148 | 4 | 60 | 0 | 88 | **50.7%** | 49.2% |
+| Lemma | 142 | 76 | 53.5% | 66 | 35 | 0 | 14 | 0 | 17 | **53.0%** | 24.6% |
 | Exercise | 440 | 115 | 26.1% | 325 | 93 | 3 | 34 | 0 | 195 | **29.5%** | 21.8% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **361** | **7** | **136** | **0** | **323** | **44.5%** | **35.4%** |
+| **All** | **1041** | **214** | **20.6%** | **827** | **365** | **7** | **135** | **0** | **320** | **45.0%** | **35.7%** |
 
 ### Rationale for non-reusable items
 
@@ -34,7 +34,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 72 | 0 | 17 | 17 | **67.9%** |
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | **100.0%** |
-| Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 8 | 0 | 18 | 20 | **17.4%** |
+| Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 12 | 0 | 17 | 17 | **26.1%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 21 | 1 | 9 | 46 | **28.6%** |
 | Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 19 | 1 | 15 | 29 | **31.2%** |
@@ -340,7 +340,7 @@ Audited 88 items (75 formalizable, 13 not reusable): **75 covered** (100.0% of f
 
 ## Chapter 4: DNF formulas and small-depth circuits
 
-Audited 57 items (46 formalizable, 11 not reusable): **8 covered** (17.4% of formalizable; 8 direct, 0 source corrected), 18 partial, 20 not located.
+Audited 57 items (46 formalizable, 11 not reusable): **12 covered** (26.1% of formalizable; 12 direct, 0 source corrected), 17 partial, 17 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -360,11 +360,11 @@ Audited 57 items (46 formalizable, 11 not reusable): **8 covered** (17.4% of for
 | 4.13, Proposition 4.13 (Influences and total influence of Tribes_n) | Theorem | 97 | **Partial.** `Cslib.BitString.influence_tribes`, `Cslib.BitString.totalInfluence_tribes`, `Cslib.BitString.influence_tribes_le`, and `Cslib.BitString.log_div_le_influence_tribes` in [TribesInfluence.lean](../CslibFrontier/Foundations/BooleanAnalysis/TribesInfluence.lean) give the exact formulas and non-asymptotic `Θ(log n / n)` bounds; the sharp `(1 ± o(1)) ln n / n` asymptotic constant is not formalized. |
 | 4 §4.2 (KKL preview), Kahn–Kalai–Linial (KKL) Theorem (preview statement) | Theorem | 97 | **Not reusable.** Forward preview of the KKL Theorem, which is proved and tracked in full in Chapter 9 (§9.6, p. 265); excluded here to avoid double-counting. |
 | 4.14, Proposition 4.14 (Exact Fourier coefficients of Tribes_{w,s}) | Theorem | 97 | **Covered.** `Cslib.BitString.fourierCoeff_signVal_tribes_empty` and `Cslib.BitString.fourierCoeff_signVal_tribes_of_ne_empty` in [Tribes.lean](../CslibFrontier/Foundations/BooleanAnalysis/Tribes.lean) (registered `odonnell-tribes-fourier-coefficients`). |
-| 4.15, Definition 4.15 (δ-random subset and δ-random restriction) | Definition | 98 | **Not located.** Independent `δ`-random restriction distribution is not located (switching-lemma modules use fixed-free-count uniform restrictions instead). |
+| 4.15, Definition 4.15 (δ-random subset and δ-random restriction) | Definition | 98 | **Covered.** `rpWeight` in [PartialAssignment/RandomRestriction.lean](../CslibFrontier/Foundations/Data/BitString/PartialAssignment/RandomRestriction.lean) uses independent weights δ, (1−δ)/2 and (1−δ)/2. `sum_rpWeight_mul_eq_sum_expect` in [BooleanAnalysis/RandomRestriction.lean](../CslibFrontier/Foundations/BooleanAnalysis/RandomRestriction.lean) proves equivalence to choosing a δ-random subset first and fixing its complement uniformly. |
 | 4.16, Definition 4.16 (Extension of restricted function to full cube) | Definition | 98 | **Covered.** Represented directly via `fun x => f (J.piecewise x z)` in [FourierRestriction.lean](../CslibFrontier/Foundations/BooleanAnalysis/FourierRestriction.lean). |
-| 4.17, Proposition 4.17 (Fourier formulas under δ-random restrictions) | Theorem | 98 | **Partial.** Fixed-`J` averages are `Cslib.BitString.expect_fourierCoeff_piecewise_sq` and `Cslib.BitString.fourierCoeff_expect_piecewise` in [FourierRestriction.lean](../CslibFrontier/Foundations/BooleanAnalysis/FourierRestriction.lean); expectation over `δ`-random subsets `J` is not formalized. |
-| 4.18, Corollary 4.18 (Expected influence under δ-random restriction) | Theorem | 99 | **Not located.** Expected influence `E[Inf_i[f_{J ∣ z}]] = δ Inf_i[f]` under `δ`-random restrictions is not located. |
-| 4.19, Lemma 4.19 (Term width shrinkage under (1/2)-random restriction) | Lemma | 99 | **Not located.** `(3/4)^w` width-shrinkage lemma under `(1/2)`-random restrictions is not located. |
+| 4.17, Proposition 4.17 (Fourier formulas under δ-random restrictions) | Theorem | 98 | **Covered.** `sum_rpWeight_mul_fourierCoeff` and `sum_rpWeight_mul_fourierCoeff_sq` in [BooleanAnalysis/RandomRestriction.lean](../CslibFrontier/Foundations/BooleanAnalysis/RandomRestriction.lean) give both moments for a product restriction, including the exact survival weights for every superset. |
+| 4.18, Corollary 4.18 (Expected influence under δ-random restriction) | Theorem | 99 | **Covered.** `sum_rpWeight_mul_influence` and `sum_rpWeight_mul_totalInfluence` in [BooleanAnalysis/RandomRestriction.lean](../CslibFrontier/Foundations/BooleanAnalysis/RandomRestriction.lean) give the exact factor δ for each coordinate and for total influence on real functions. |
+| 4.19, Lemma 4.19 (Term width shrinkage under (1/2)-random restriction) | Lemma | 99 | **Covered.** `rpProb_restricted_width_ge_le` in [DecisionTree/TermRestriction.lean](../CslibFrontier/Computability/DecisionTree/TermRestriction.lean) bounds the probability of width at least w by `(3/4)^w` for every positive w. For a consistent term, count each literal once and give a falsified term width zero. |
 | 4.20, Theorem 4.20 (Size-s DNF has total influence O(log s)) | Theorem | 99 | **Not located.** Total influence bound `I[f] ≤ O(log s)` for size-`s` DNFs is not located. |
 | 4 §4.4 (Baby SL), Baby Switching Lemma | Lemma | 100 | **Partial.** `Cslib.Logic.PL.DNF.card_switching_le` in [DecisionTree/Switching.lean](../CslibFrontier/Computability/DecisionTree/Switching.lean) proves the Razborov-encoding counting switching lemma for fixed-size restrictions rather than `δ`-random restrictions. |
 | 4 §4.4 (Håstad SL), Håstad's Switching Lemma | Theorem | 100 | **Partial.** `Cslib.Logic.PL.DNF.card_switching_le` in [DecisionTree/Switching.lean](../CslibFrontier/Computability/DecisionTree/Switching.lean) and `Cslib.Circuits.Boolean.Unbounded.two_pow_mul_card_filter_not_shallow_le` in [Circuit/Boolean/Hastad.lean](../CslibFrontier/Computability/Circuit/Boolean/Hastad.lean) prove fixed-free-count switching bounds rather than O'Donnell's `δ`-random `(5 δ w)^k` statement. |
