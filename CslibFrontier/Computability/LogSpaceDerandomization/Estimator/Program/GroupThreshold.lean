@@ -420,12 +420,8 @@ theorem candRank_digitProc {F : (Fin 2 → ℕ → Dig) → ℕ → Dig}
     (fun g h a _ => hvx g a) hrk hrn hJ).congr fun g h => ?_
   · simp only [candEntryRead_write hib.1, candEntryRead_write hix.1, getD_write_ne hab,
       getD_write_self]
-  · funext t
-    rw [h.2.1, h.2.2, rankDigits, ofApprox]
-    refine (toDig_val (diffDigit_isSignedStream ?_ (zeroPaddedRankApprox_isScaledApprox _ _
-      fun i _ => isSignedStream_val _) t)).symm
-    rw [abs_of_nonneg Finset.kthLargest_nonneg]
-    exact Finset.kthLargest_le zero_le_one fun i _ => hvx g i
+  · rw [h.2.1, h.2.2]
+    exact diffDigit_rankApprox_eq fun a _ => hvx g a
 
 /-- **The rank input of a group** as a digit procedure: the rank procedure (`rankBody`) over the
 entry size procedure `op` (`entrySize_digitProc`), with the candidate in the index register and

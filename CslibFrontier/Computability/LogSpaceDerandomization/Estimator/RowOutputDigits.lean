@@ -36,6 +36,7 @@ signals and this rank in the same fixed dyadic unit.
   represent the padded rank.
 * `HierarchyParams.H4RankEnvironment.RetentionInputDigits.unitRowDigits_value`: the digits
   represent the detector score, preparation and auxiliary rows of the estimator.
+* `HierarchyParams.H4RankEnvironment.plain_unitRowExpr`: these three rows have no reciprocal.
 * `HierarchyParams.H4RankEnvironment.rowDecoderExpr_value`: the general row decoder represents
   the estimator's entry output in the output unit.
 * `HierarchyParams.H4RankEnvironment.correctionEntryExpr_spec`: the correction cutoff fits in
@@ -156,6 +157,18 @@ theorem unitRowExpr_spec (s : ℕ) (kind : UnitRowOutput) {a : RowOutputInput �
     rw [unitRowExpr, NumExpr.eval, NumExpr.eval_switch (by norm_num),
       NumExpr.eval_coSwitch (by norm_num), polynomialAuxCutoff4, concreteParams_θ]
     norm_num [NumExpr.eval]
+
+/-- **The unit rows are plain**: the score, preparation and auxiliary rows (`unitRowExpr`) have
+no reciprocal. -/
+theorem plain_unitRowExpr (s : ℕ) (kind : UnitRowOutput) :
+    (unitRowExpr s kind).Plain fun _ => True := by
+  have hf : (NumExpr.leaf RowOutputInput.first).Plain fun _ => True := trivial
+  have hr : (NumExpr.leaf RowOutputInput.rank).Plain fun _ => True := trivial
+  have hρ := (plain_exprϕ_exprρ_exprγ_exprκ s hr).2.1
+  cases kind <;> unfold unitRowExpr
+  · exact ⟨(plain_exprϕ_exprρ_exprγ_exprκ s hf).1, hρ⟩
+  · exact ⟨NumExpr.plain_switch _ _ _ hf, hρ⟩
+  · exact ⟨NumExpr.plain_switch _ _ _ hf, NumExpr.plain_coSwitch _ _ _ hr⟩
 
 /-- The arithmetic expression for the general entry decoder. The supplied entry expression
 represents the entry cutoff divided by the eventual output unit. -/

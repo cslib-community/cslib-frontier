@@ -272,6 +272,12 @@ theorem pick_call {sel : ℕ → Spec} {p : ℕ} {g args : List ℕ} {n : ℕ} {
     (pick sel).Call P w W G p g args n Q ↔ (sel p).Call P w W G p g args n Q :=
   Iff.rfl
 
+/-- A procedure meets `Turing.CounterProgram.WithCalls.Spec.pick` where it meets its own
+specification. -/
+theorem pick_holdsAt {sel : ℕ → Spec} {p : ℕ} {g args : List ℕ} :
+    (pick sel).HoldsAt P w W G p g args ↔ (sel p).HoldsAt P w W G p g args :=
+  Iff.rfl
+
 end Spec
 
 end Turing.CounterProgram.WithCalls

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Finite
 public import CslibFrontier.Crypto.Protocols.SSP.PPT
+public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.HetMultiSession
 public import CslibFrontier.Crypto.Protocols.UC.MultiSession
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
@@ -63,6 +64,8 @@ strict-PPT word-model predicates and the call-budget predicates (`PolyBounded`) 
 * `Cslib.Crypto.Protocols.UC.Environment.IsPPT.hetSessionHopEnv`: direct strict-PPT witness for
   `hetSessionHopEnv` (requiring strict-PPT and reply-bound certificates only for simulated sessions
   `j ≠ j₀`).
+* `Cslib.Crypto.Protocols.UC.Computational.Close.parFinDep`: computational hybrid argument over
+  `SSP.parFinDep` at the level of `Computational.Close`.
 * `Cslib.Crypto.Protocols.UC.negligible_advantage_composeHetFamily_of_isPPT`: computational
   heterogeneous multi-session UC composition for fixed arity `m`.
 -/
@@ -1112,6 +1115,38 @@ theorem parFin2Cert_growth {n : ℕ} {ι : Fin 2 → Type} {E : (j : Fin 2) → 
 end FinPiCert
 
 /-! ### Absorbed environment, `hetSessionHopEnv`, and computational composition -/
+
+/-- Computational hybrid argument over `m` parallel sessions with the auxiliary input sampled once:
+if every single-session hop `SSP.hybridDistinguisherDep` leaves `real j` and `ideal j` close, then
+the parallel families are close. The pointwise bound `SSP.advantage_parFinDep_le_sum` does not give
+this, since `Computational.Close` compares runs averaged over the auxiliary input. -/
+theorem Computational.Close.parFinDep {m : ℕ} {ι : Fin m → Type} {E : (j : Fin m) → ι j → Type}
+    {real ideal : (j : Fin m) → SSP.Package OracleSpec.empty (E j)}
+    {A : SSP.Distinguisher (SSP.depSessionSpec E)}
+    (h : ∀ j, Computational.Close
+      (fun κ z => (real j κ).run (SSP.hybridDistinguisherDep (real · κ) (ideal · κ) (A κ z) j))
+      (fun κ z => (ideal j κ).run
+        (SSP.hybridDistinguisherDep (real · κ) (ideal · κ) (A κ z) j))) :
+    Computational.Close (fun κ z => (SSP.parFinDep (real · κ)).run (A κ z))
+      (fun κ z => (SSP.parFinDep (ideal · κ)).run (A κ z)) := by
+  have hk : ∀ k ≤ m, Computational.Close (fun κ z => (SSP.parFinDep (real · κ)).run (A κ z))
+      (fun κ z => (SSP.parFinDep (Game.hybridFamily (real · κ) (ideal · κ) k)).run (A κ z)) := by
+    intro k hk
+    induction k with
+    | zero => exact Computational.Close.of_eval_eq fun κ z => by rw [Game.hybridFamily_zero]
+    | succ k ih =>
+      have hrun (Q : SSP.Package OracleSpec.empty (E ⟨k, hk⟩)) (κ : ℕ) (z : List Bool) :
+          ((Q κ).run (SSP.hybridDistinguisherDep (real · κ) (ideal · κ) (A κ z) ⟨k, hk⟩)).eval =
+            ((SSP.parFinDep (Function.update (Game.hybridFamily (real · κ) (ideal · κ) k)
+              ⟨k, hk⟩ (Q κ))).run (A κ z)).eval := by
+        rw [SSP.hybridDistinguisherDep, ← Machine.run_comp]
+        exact SSP.eval_run_hybridReductionDep_comp _ _ _ _
+      refine (ih (Nat.le_of_succ_le hk)).trans
+        ((Computational.Close.of_eval_eq fun κ z => ?_).trans
+          ((h ⟨k, hk⟩).trans (Computational.Close.of_eval_eq fun κ z => ?_)))
+      · rw [hrun, Game.update_hybridFamily_real (real · κ) (ideal · κ) ⟨k, hk⟩]
+      · rw [hrun, Game.update_hybridFamily_ideal (real · κ) (ideal · κ) ⟨k, hk⟩]
+  simpa only [Game.hybridFamily_self] using hk m le_rfl
 
 private theorem absorbHetMultiHybrid_isPPT
     {m n : ℕ} {In Out NetQ NetR : Type} {SubIn SubOut NQ NR : Fin m → Type}
