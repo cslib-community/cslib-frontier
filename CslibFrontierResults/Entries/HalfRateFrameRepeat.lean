@@ -31,6 +31,7 @@ register_result "half-rate-frame-repeats" where
     Cslib.HalfRate.DecoderState.not_isMuted_run_of_clean
   ]
   corollaries := [
+    Cslib.HalfRate.not_isInvalid_of_burst_tone,
     Cslib.HalfRate.DecoderState.params_next_of_burst,
     Cslib.HalfRate.DecoderState.params_next_of_burst_three,
     Cslib.HalfRate.errors₀_le,
@@ -53,12 +54,12 @@ register_result "half-rate-frame-repeats" where
     state the results. The first theorem says that, if all the wrong bits of a received frame \
     are in three consecutive symbols, the decoder finds four errors in the first word, which \
     makes the frame invalid, or it finds both protected vectors. The second says that, if they \
-    are in two consecutive symbols, a voice frame is not invalid. The third says that, if the \
-    estimate of the error rate starts at zero, only four consecutive invalid frames mute the \
-    decoder in the first 20 frames. The fourth says that nine or more valid frames without \
-    errors end the muting, from an estimate of at most 0.14896. The corollaries say which \
-    parameters the decoder uses after these bursts, and bound the numbers of errors and the \
-    estimate. The count of consecutive invalid frames is over all received frames; the standard \
-    speaks of voice frames. A frame whose first six bits are ones is a tone frame and not an \
-    erasure frame. The repeat of tone frames with an invalid tone index, the tones, the noise of \
-    a muted frame and the speech synthesis are not included."
+    are in two consecutive symbols, a voice frame is not invalid; a corollary says the same for \
+    a tone frame whose index is not invalid. The third says that, if the estimate of the error \
+    rate starts at zero, only four consecutive invalid frames mute the decoder in the first 20 \
+    frames. The fourth says that nine or more valid frames without errors end the muting, from \
+    an estimate of at most 0.14896. The corollaries say which parameters the decoder uses after \
+    these bursts, and bound the numbers of errors and the estimate. The count of consecutive \
+    invalid frames is over all received frames; the standard speaks of voice frames. A frame \
+    whose first six bits are ones is a tone frame, and it is an erasure frame only if its index \
+    is invalid. The noise of a muted frame and the speech synthesis are not included."
