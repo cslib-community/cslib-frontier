@@ -647,7 +647,11 @@ register_result "stnu-entry-removal-cubic-time" where
     (https://github.com/cslib-community/cslib-frontier/pull/21786#issuecomment-8024073256). \
     The statements about the source, the locators, the conditions and the examples were \
     checked. No theorem of the source is claimed. At that commit every link had to have a least \
-    duration strictly below its greatest."
+    duration strictly below its greatest. The version without this condition was compared with \
+    the source by another such agent, 2026-12-27, at commit \
+    e05eadea14219aa5ea04c13463e7e6353a19656b \
+    (https://github.com/cslib-community/cslib-frontier/pull/23467#issuecomment-8129315363). \
+    It did not check the proofs or run the full build."
   scope := "A fixed word-RAM program that halts within C (n + 1)^3 instructions for n numbered \
     time-points, for a constant C that is not given, at every word width that fits a bound \
     quadratic in n and linear in n^2 times the largest absolute value of a bound of the network. \
