@@ -297,8 +297,8 @@ and direction orders `Finite.equivFin` (`hrefresh`), that `label` numbers the sc
 (`hlabel`), and that in the run of `prog` capped at `bound` the register `qMap q` of every quantity
 `q` of the halo of `∅` and `{x}` (`VertexIteration.quantities`) holds its value in `sel'`, at most
 `Wmax` for a width and at most `WordMax` for a word. Suppose that in an iteration without blocks
-the half-wires of `x` have the same widths in the outputs of both selections, with sum at most
-`bound` (`hin`, `hinsum`), that `bound` is at least
+the half-wires of `x` have the same total width in the outputs of both selections, at most `bound`
+(`hin`, `hinsum`), that `bound` is at least
 `(2 ^ i + 2 ^ i) * ((Wmax + 1) * B.grid.power + WordMax)` for every `i` in
 `(B.degrees ++ [B.port]).tail` (`hout`, the caps of the shrinking steps), and that it is at least
 `(d + d) * max (2 ^ B.port * Wmax) ((Wmax + 1) * B.power + WordMax)` for the degree
@@ -329,7 +329,8 @@ theorem compileLeafAt_sound
     {bound Wmax WordMax : ℕ} {halo : List Bool} {prog prog' : List CompactReg}
     (hleaf : (sel'.bundle orders old ord x bank').data.leafAt p = some ℓ)
     (hpref : (sel.compileLeafAt e orders scalar old ord x qMap p prog).2 <+: prog')
-    (hin : t = 0 → levelRecWidth F x output.width = levelRecWidth F x output'.width)
+    (hin : t = 0 →
+      ∑ i, levelRecWidth F x output.width i = ∑ i, levelRecWidth F x output'.width i)
     (hinsum : t = 0 → ∑ i, levelRecWidth F x output'.width i ≤ bound)
     (hreg : ∀ q ∈ history.quantities e ∅ {x},
       RegHolds bound halo prog (qMap q) (sel'.value e q))
@@ -346,11 +347,10 @@ theorem compileLeafAt_sound
     cases sel' with | nil input' tape' =>
     rcases p with _ | ⟨_, _⟩
     · rcases Option.some.inj hleaf with rfl
-      exact compileIdentityLeaf_sound _ (ord.count x) _ (levelRecWidth A x input'.width) hpref
-        (RegHolds.of_emitFinRegs _ _ (fun i _ _ => congrFun (hin rfl) i)
-          (fun i => (Finset.single_le_sum (fun _ _ => Nat.zero_le _)
-            (Finset.mem_univ i)).trans (hinsum rfl)))
-        (hinsum rfl)
+      have hbd := (hin rfl).trans_le (hinsum rfl)
+      exact hin rfl ▸ compileIdentityLeaf_sound _ (ord.count x) _ (levelRecWidth A x input.width)
+        hpref (RegHolds.of_emitFinRegs _ _ (fun i _ _ => rfl) (fun i =>
+          (Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)).trans hbd)) hbd
     · cases hleaf
   | @cons k n L A F block rest input mid output tape choice words shrinking later ih =>
     cases sel' with | @cons _ _ _ _ _ _ _ _ mid' _ _ choice' words' shrinking' later' =>
@@ -358,7 +358,7 @@ theorem compileLeafAt_sound
     · cases hleaf
     · cases k with
       | zero =>
-        rw [compileLeafAt_cons_zero_zero] at hpref ⊢
+        erw [compileLeafAt] at hpref ⊢
         cases later with | nil _ _ =>
         cases later' with | nil _ _ =>
         rcases pq with _ | ⟨_, _⟩
@@ -379,7 +379,7 @@ theorem compileLeafAt_sound
           exact compileIdentityLeaf_sound _ _ _ _ hpref (fun s => hrcv.2.2.1 s) hrecvB
         · cases hleaf
       | succ k' =>
-        rw [compileLeafAt_cons_zero_succ] at hpref ⊢
+        erw [compileLeafAt] at hpref ⊢
         exact ih later' hg'.2 _ _ x bank.upper bank'.upper (qMap ∘ HaloQuantity.lift) pq hleaf
           hpref (fun h => absurd h (Nat.succ_ne_zero k')) (fun h => absurd h (Nat.succ_ne_zero k'))
           (fun q hq => by

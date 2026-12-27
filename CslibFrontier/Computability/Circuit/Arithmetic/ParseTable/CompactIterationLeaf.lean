@@ -54,15 +54,10 @@ materializes to the recipe of the leaf.
 
 ## Main results
 
-* `BlockTables.Valid.resolution_mul_power_pos`: a valid block has a positive refresh resolution
-  and power.
 * `SelectedBlocks.compileLeafAt_cons_nil`: the root of the bundle of a nonempty iteration
   compiles the empty identity operation.
 * `SelectedBlocks.compileLeafAt_cons_succ`, `SelectedBlocks.compileLeafAt_cons_owner`: a lower
   child compiles the block leaf of its owner, in any scalar bank.
-* `SelectedBlocks.compileLeafAt_cons_zero_zero`, `SelectedBlocks.compileLeafAt_cons_zero_succ`:
-  child `0` compiles the identity leaf on the restored widths after the last block, and the leaf
-  of the remaining blocks before it.
 * `SelectedBlocks.compileLeafAt_prefix`, `SelectedBlocks.compileLeafAt_length_le`: the compiler
   only appends, at most `blocksMaxRegCount` registers.
 * `SelectedBlocks.compileLeafAt_bounded`: the appended instructions and the operation are bounded
@@ -99,18 +94,6 @@ def blocksMaxL : ℕ :=
         (2 ^ T.port * Fintype.card D)))
 
 end Caps
-
-/-- A valid block has a positive refresh resolution and power: the refresh of a bundle of old
-width `1` has positive width `power * z` for a direction `z` at most the resolution. -/
-theorem BlockTables.Valid.resolution_mul_power_pos {K D : Type} [CommSemiring K] [Fintype D]
-    [DecidableEq D] {B : BlockTables K D} (v : B.Valid) : 0 < B.resolution * B.power := by
-  obtain ⟨z, -, hw, -⟩ := v.refresh Unit ⟨Equiv.refl _, fun _ => Equiv.refl _, fun _ _ => 1⟩
-  have h := hw () (0, ⟨0, Nat.two_pow_pos _⟩, ⟨0, Nat.two_pow_pos _⟩)
-  refine Nat.pos_of_ne_zero fun h0 => ?_
-  rcases Nat.mul_eq_zero.mp h0 with hr | hp
-  · have hz (a) : (z () a).val = 0 := by have := (z () a).isLt; omega
-    simp [PortRefresh.BundlePlan.blockWidth, hz] at h
-  · simp [PortRefresh.BundlePlan.blockWidth, hp] at h
 
 /-- A record transfer embeds the records of a position into the records of its owner. -/
 private theorem RecordTransfer.card_le {V W : Type} {R : RecordFamily V} {S : RecordFamily W}
@@ -358,60 +341,6 @@ private theorem compileLeafAt_cons_succ_cases (i : ℕ) (q : List ℕ) :
     exact .inl (dite_eq_right hb)
 
 end Cons
-
-section ConsZero
-
-variable {k n : ℕ}
-
-/-- After the last block, child `0` is the identity leaf on the restored widths of the refresh
-of that block. -/
-theorem compileLeafAt_cons_zero_zero
-    {L : Level n (2 ^ B.degrees.headD B.port) (B.inputLanes r 1)}
-    {A : Level (B.nextBases n) (2 ^ B.degrees.headD B.port) (B.inputLanes r 0)}
-    {F : Level (B.outputBases 0 (B.nextBases n)) (2 ^ B.degrees.headD B.port) r}
-    {block : BlockVertexHistory B.graph valid.portOrder valid.loopless B.slots B.degrees L A}
-    {rest : VertexIteration B r 0 A F} {input : L.Network K} {mid : A.Network K}
-    {output : F.Network K} {tape : B.IterationTape r 1 n}
-    {choice : B.BlockSelection valid block input mid} {words : choice.words B = tape.1}
-    {shrinking : SelectedShrinks B.grid B.port (B.inputLanes r 0) block.shrinking input
-      choice.middle choice.tape}
-    {later : SelectedBlocks valid r rest mid output tape.2}
-    (old : RecordFamily (NumberedPosition n (B.inputLanes r 1))) (ord : AddrOrder old)
-    (x : NumberedPosition (B.outputBases 1 n) r) (qMap : B.HaloQuantity r 1 n → ℕ)
-    (q : List ℕ) (prog : List CompactReg) :
-    (SelectedBlocks.cons choice words shrinking later).compileLeafAt e orders scalar old ord x
-      qMap (0 :: q) prog =
-      let rcv := emitRefreshRecvRegs block.middle B.graph valid.portOrder valid.loopless B.slots
-        B.resolution B.power x
-        (fun a => qMap (.width 0 B.degrees.length (ShrinkVertexStep.arcNumber _ _ _ a)))
-        (fun p d => qMap (.word (.inl (PlacementTable.NativeBlock.refreshWord B e
-          (B.inputLanes r 0) n ((RefreshNumbering.output block.middle B.graph valid.portOrder
-            valid.loopless B.slots).nodes.symm x).1 p d)))) prog
-      compileIdentityLeaf ((block.addrOrder orders ord).count x) rcv.restoredW rcv.prog :=
-  rfl
-
-/-- Before the last block, child `0` is the leaf of the remaining blocks. -/
-theorem compileLeafAt_cons_zero_succ
-    {L : Level n (2 ^ B.degrees.headD B.port) (B.inputLanes r (k + 2))}
-    {A : Level (B.nextBases n) (2 ^ B.degrees.headD B.port) (B.inputLanes r (k + 1))}
-    {F : Level (B.outputBases (k + 1) (B.nextBases n)) (2 ^ B.degrees.headD B.port) r}
-    {block : BlockVertexHistory B.graph valid.portOrder valid.loopless B.slots B.degrees L A}
-    {rest : VertexIteration B r (k + 1) A F} {input : L.Network K} {mid : A.Network K}
-    {output : F.Network K} {tape : B.IterationTape r (k + 2) n}
-    {choice : B.BlockSelection valid block input mid} {words : choice.words B = tape.1}
-    {shrinking : SelectedShrinks B.grid B.port (B.inputLanes r (k + 1)) block.shrinking input
-      choice.middle choice.tape}
-    {later : SelectedBlocks valid r rest mid output tape.2}
-    (old : RecordFamily (NumberedPosition n (B.inputLanes r (k + 2)))) (ord : AddrOrder old)
-    (x : NumberedPosition (B.outputBases (k + 2) n) r) (qMap : B.HaloQuantity r (k + 2) n → ℕ)
-    (q : List ℕ) (prog : List CompactReg) :
-    (SelectedBlocks.cons choice words shrinking later).compileLeafAt e orders scalar old ord x
-      qMap (0 :: q) prog =
-      later.compileLeafAt e orders scalar (block.terminalRecords old) (block.addrOrder orders ord)
-        x (qMap ∘ HaloQuantity.lift) q prog :=
-  rfl
-
-end ConsZero
 
 section Leaf
 
