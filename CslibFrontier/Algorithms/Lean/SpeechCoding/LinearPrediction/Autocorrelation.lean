@@ -192,7 +192,7 @@ theorem isNondeterministic_iff_posDef (h : HasAutocorrelation x r) :
   refine forall_congr' fun m => ?_
   rw [(h.posSemidef_autocorrelationMatrix m).posDef_iff_det_ne_zero]
 
-/-- The output of a filter is zero exactly if the filter annihilates the autocorrelation. -/
+/-- The output of a filter has norm zero exactly if the filter annihilates the autocorrelation. -/
 theorem norm_filter_eq_zero_iff (h : HasAutocorrelation x r) (n : ℤ) {A : ℝ[X]} {m : ℕ}
     (hA : A.natDegree < m) : ‖filter x n A‖ = 0 ↔ ∀ i < m, filter r (i : ℕ) A = 0 := by
   constructor
