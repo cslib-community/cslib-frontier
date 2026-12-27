@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Languages.Code.OmegaCodes
 public import CslibFrontier.Computability.Languages.Code.RegularDecision
-import CslibFrontier.Computability.Languages.Code.Synchronization
+import CslibFrontier.Foundations.Data.List.Append
 
 /-!
 # Deciding bounded deciphering delay for regular languages
@@ -70,6 +70,7 @@ public section
 namespace Cslib.Language
 
 open InformationTheory
+open Cslib.ForMathlib.List (exists_cut_of_prefix)
 
 universe u v
 
@@ -269,7 +270,7 @@ private theorem mem_accepts_liveCutDFA {z : List (α × Bool)} :
     exact (tail hW p).mpr hp
 
 /-- The first mark of a letter of a two-track word. -/
-def firstMark : α × Bool × Bool → Bool := fun (_, l, _) => l
+@[expose] def firstMark : α × Bool × Bool → Bool := fun (_, l, _) => l
 
 /-- The automaton of failures of a deciphering delay: the first marking track is a factorization
 over `M.accepts`, the second one is accepted by `liveCutDFA M`, and their first marks differ. -/
