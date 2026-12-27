@@ -15,7 +15,7 @@ import CslibFrontier.Tactic.Realize
 
 Intermediate Word-RAM realization step toward `#5349` ([LiLiangYuZhou2024], Section 5.5,
 Algorithm 4, `arXiv:2310.20536v1`). Provides the compact `SubtreeLoopCfg` configuration,
-parameter-free (`¬ReadsWidth`) read-only `Memory.Prog` runtime helpers with `Realizes .exact`
+parameter-free (`¬ReadsWidth`) read-only `Memory.Prog` runtime helpers with `RealizesBounded .exact`
 certificates and `Memory.FramedTriple` specifications against `LevelDescTableRep`, and the
 `scanSliceCode` slice-scan loop for the top-down subtree seed-sampling loop.
 
@@ -35,14 +35,16 @@ certificates and `Memory.FramedTriple` specifications against `LevelDescTableRep
 
 ## Main results
 
-* `realizes_checkItemNodeEq`, `checkItemNodeEq_framedTriple`: `Realizes .exact` certificate and
-  `Memory.FramedTriple` specification (`cost ≤ 2`, read-only `∅`) for `checkItemNodeEqProg`.
+* `realizesBounded_checkItemNodeEq`, `realizes_checkItemNodeEq`, `checkItemNodeEq_framedTriple`:
+  `RealizesBounded .exact` and `Realizes .exact` certificates and `Memory.FramedTriple`
+  specification (`cost ≤ 2`, read-only `∅`) for `checkItemNodeEqProg`.
 * `levelDesc_access_of_le`: monotonicity of descriptor-table bounds and `LevelDescAccessPre` to any
   level `level ≤ depth`.
-* `realizes_readSubtreeLevelSpan`, `readSubtreeLevelSpan_spec`: `Realizes .exact` certificate and
+* `realizesBounded_readSubtreeLevelSpan`, `realizes_readSubtreeLevelSpan`,
+  `readSubtreeLevelSpan_spec`: `RealizesBounded .exact` and `Realizes .exact` certificates and
   canonical `LevelDescTableRep` specification (`cost ≤ 96`) for `readSubtreeLevelSpanProg`.
-* `realizes_resolveSeedBase`, `resolveSeedBase_spec`: `Realizes .exact` certificate and canonical
-  `LevelDescTableRep` specification (`cost ≤ 96`) for `resolveSeedBaseProg`.
+* `realizesBounded_resolveSeedBase`, `resolveSeedBase_spec`: `RealizesBounded .exact` certificate
+  and canonical `LevelDescTableRep` specification (`cost ≤ 96`) for `resolveSeedBaseProg`.
 * `scanSliceCode_not_readsWidth`, `execWithin_scanSliceCode`: width-freedom and
   `O(hiEnd - lo + 1)` execution bound for `scanSliceCode`.
 
@@ -197,7 +199,7 @@ word_enc_structure encSeedBaseResult : SeedBaseResult where
 
 instance : WordEncoding SeedBaseResult := ⟨25, encSeedBaseResult⟩
 
-/-! ## Section 2: Read-Only Runtime Helpers (`Memory.Prog` + `Realizes .exact`) -/
+/-! ## Section 2: Read-Only Runtime Helpers (`Memory.Prog` + `RealizesBounded .exact`) -/
 
 /-- Check `hi < len ∧ f3[hi] = curNode` inside `workSubtreeItemsOff`, returning `1` or `0`. -/
 @[expose] def checkItemNodeEqProg (d : CheckItemNodeEqArgs) : Memory.Prog ℕ := do
@@ -219,11 +221,12 @@ instance : WordEncoding SeedBaseResult := ⟨25, encSeedBaseResult⟩
       Fits w totalBits ∧
       d.cfg.sc.streamBase + packedWords totalBits 1 w ≤ s.frontier
 
-/-- Parameter-free `Realizes .exact` certificate for `checkItemNodeEqProg`. -/
-theorem realizes_checkItemNodeEq :
-    Realizes .exact checkItemNodeEqProg WordEncoding.encode WordEncoding.encode
+/-- Parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`checkItemNodeEqProg`. -/
+theorem realizesBounded_checkItemNodeEq :
+    RealizesBounded .exact checkItemNodeEqProg WordEncoding.encode WordEncoding.encode
       CheckItemNodeEqPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen]
+  realize [realizesBounded_readBitsAtGen]
   all_goals
     obtain ⟨totalBits, hw_eq, hfb1, hfbw, hbd, hfit_tb, hfr⟩ := h (by assumption)
     have hw_pos : 0 < w := lt_of_lt_of_le hfb1 hfbw
@@ -236,6 +239,12 @@ theorem realizes_checkItemNodeEq :
       | exact Nat.one_lt_two_pow hw_pos.ne'
       | exact ⟨totalBits, rfl, hw_pos, hfbw, by omega, hfr⟩
       | omega
+
+/-- Parameter-free `Realizes .exact` certificate for `checkItemNodeEqProg`. -/
+theorem realizes_checkItemNodeEq :
+    Realizes .exact checkItemNodeEqProg WordEncoding.encode WordEncoding.encode
+      CheckItemNodeEqPre (fun _ _ => 0) :=
+  realizesBounded_checkItemNodeEq.toRealizes
 
 /-- `Memory.FramedTriple` specification for `checkItemNodeEqProg` (`cost ≤ 2`, read-only `∅`). -/
 theorem checkItemNodeEq_framedTriple {w : ℕ} {d : CheckItemNodeEqArgs} {s : Memory.State}
@@ -301,11 +310,12 @@ theorem checkItemNodeEq_framedTriple {w : ℕ} {d : CheckItemNodeEqArgs} {s : Me
   dj.cumBranchBits - d0.cumBranchBits < w ∧
   Fits w (d.rootNode * 2 ^ (dj.cumBranchBits - d0.cumBranchBits))
 
-/-- Parameter-free `Realizes .exact` certificate for `readSubtreeLevelSpanProg`. -/
-theorem realizes_readSubtreeLevelSpan :
-    Realizes .exact readSubtreeLevelSpanProg WordEncoding.encode WordEncoding.encode
+/-- Parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`readSubtreeLevelSpanProg`. -/
+theorem realizesBounded_readSubtreeLevelSpan :
+    RealizesBounded .exact readSubtreeLevelSpanProg WordEncoding.encode WordEncoding.encode
       ReadSubtreeLevelSpanPre (fun _ _ => 0) := by
-  realize [realizes_readLevelDescGen]
+  realize [realizesBounded_readLevelDescGen]
   all_goals
     obtain ⟨hp0, hpj, hle, hlt_w, hfit_r⟩ := h
     dsimp only [Fits] at *
@@ -320,6 +330,12 @@ theorem realizes_readSubtreeLevelSpan :
       | exact (Nat.shiftLeft_eq 1 _).trans_lt
           ((one_mul _).trans_lt (Nat.pow_lt_pow_right Nat.one_lt_two hlt_w))
       | omega
+
+/-- Parameter-free `Realizes .exact` certificate for `readSubtreeLevelSpanProg`. -/
+theorem realizes_readSubtreeLevelSpan :
+    Realizes .exact readSubtreeLevelSpanProg WordEncoding.encode WordEncoding.encode
+      ReadSubtreeLevelSpanPre (fun _ _ => 0) :=
+  realizesBounded_readSubtreeLevelSpan.toRealizes
 
 /-- Monotonicity of descriptor-table bounds and `LevelDescAccessPre` from `depth` down to any
 level `level ≤ depth`. -/
@@ -435,11 +451,12 @@ theorem readSubtreeLevelSpan_spec {P : TreeSchedule} {lo : LayoutOffsets}
     d0.seedBaseOff ≤ dj.seedBaseOff ∧
     Fits w (d.cfg.altSeedRegionOff + (dj.seedBaseOff - d0.seedBaseOff)))
 
-/-- Parameter-free `Realizes .exact` certificate for `resolveSeedBaseProg`. -/
-theorem realizes_resolveSeedBase :
-    Realizes .exact resolveSeedBaseProg WordEncoding.encode WordEncoding.encode
+/-- Parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`resolveSeedBaseProg`. -/
+theorem realizesBounded_resolveSeedBase :
+    RealizesBounded .exact resolveSeedBaseProg WordEncoding.encode WordEncoding.encode
       ResolveSeedBasePre (fun _ _ => 0) := by
-  realize [realizes_readLevelDescGen]
+  realize [realizesBounded_readLevelDescGen]
   all_goals
     obtain ⟨hpj, halt⟩ := h
     have hst := (readLevelDesc_state_and_cost ⟨d.cfg.sc.streamBase, d.cfg.descBaseOff,
