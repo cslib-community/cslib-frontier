@@ -45,6 +45,8 @@ least `qtyCeiling T k W Wd`, every register of the program holds the value of it
   networks.
 * `BlockTables.VertexIteration.emitPosWidth_sound`: the register of a stage width holds it when
   the registers of its dependencies hold theirs.
+* `BlockTables.VertexIteration.emitPosWidth_sound_zero`: at the first stage of a later block, the
+  same with a bound on the width alone.
 * `BlockTables.VertexIteration.runCompactRegs_compileQuantities`: every halo quantity of the
   terminal position is held in its register.
 * `BlockTables.VertexIteration.length_compileQuantities_le`: the program has at most five
@@ -270,6 +272,20 @@ theorem VertexIteration.emitPosWidth_length_le :
 
 end Emission
 
+/-- Away from stage `(1, 0)`, a dependency of the remaining blocks, lifted, is a dependency of the
+same width one block later. -/
+private theorem VertexIteration.lift_mem_deps {k n : ℕ}
+    {L : Level n (2 ^ T.degrees.headD T.port) (T.inputLanes r (k + 1))}
+    {A : Level (T.nextBases n) (2 ^ T.degrees.headD T.port) (T.inputLanes r k)}
+    {F : Level (T.outputBases k (T.nextBases n)) (2 ^ T.degrees.headD T.port) r}
+    {hn : 2 ≤ 2 ^ T.port} {nl : ∀ j i, T.graph.neighbor j i ≠ j}
+    {block : BlockVertexHistory T.graph hn nl T.slots T.degrees L A}
+    {rest : VertexIteration T r k A F} {b s a : ℕ} (hbs : ¬ (b = 0 ∧ s = 0))
+    {p : T.HaloQuantity r k (T.nextBases n)} (hp : p ∈ rest.deps e (.width b s a)) :
+    p.lift ∈ (VertexIteration.cons block rest).deps e (.width (b + 1) s a) := by
+  simp only [VertexIteration.deps, ite_eq_right hbs]
+  exact List.mem_map_of_mem hp
+
 section WidthSound
 
 variable [CommSemiring K] [DecidableEq D] {v : T.Valid}
@@ -383,6 +399,40 @@ private theorem VertexIteration.emitPosWidth_sound_refresh {k n : ℕ}
     exact ⟨h.1, h.2.trans
       (SelectedBlocks.value_refreshWord e choice words shrinking later (x, g) portIdx dir)⟩
 
+/-- **The register of a width at the start of a block.** Let `sel` be a selected iteration and `a`
+an arc number. If the width of `a` at stage `(b + 1, 0)` is at most `bound` and the register
+`qMap p` of every dependency `p` of that width holds its value, the register returned by
+`emitPosWidth` holds that width. -/
+theorem VertexIteration.emitPosWidth_sound_zero :
+    ∀ {k n : ℕ} {L : Level n (2 ^ T.degrees.headD T.port) (T.inputLanes r k)}
+      {F : Level (T.outputBases k n) (2 ^ T.degrees.headD T.port) r}
+      {history : VertexIteration T r k L F}
+      {N : L.Network K} {M : F.Network K} {tape : T.IterationTape r k n}
+      (sel : SelectedBlocks v r history N M tape) (b a : ℕ) (qMap : T.HaloQuantity r k n → ℕ)
+      {bound : ℕ} {input : List Bool} {prog : List CompactReg},
+      (∀ p ∈ history.deps e (.width (b + 1) 0 a),
+        RegHolds bound input prog (qMap p) (sel.value e p)) →
+      sel.widthAt (b + 1) 0 a ≤ bound →
+      let res := history.emitPosWidth e (b + 1) 0 a qMap prog
+      RegHolds bound input res.2 res.1 (sel.widthAt (b + 1) 0 a)
+  | 0, _, _, _, _, _, _, _, .nil .., b, a, _, bound, _, _, _, _ => by
+    change RegHolds bound _ (emitReg _ (.const 0)).2 (emitReg _ (.const 0)).1
+      (if b + 1 = 0 ∧ 0 = 0 then _ else 0)
+    rw [ite_eq_right fun h => absurd h.1 (Nat.succ_ne_zero b)]
+    exact .emitReg_const (Nat.zero_le bound)
+  | _ + 1, _, _, _, _, _, _, _, .cons _ words shrinking later, 0, a, qMap, _, _, _, hdeps, hw =>
+    emitPosWidth_sound_refresh e words shrinking later a qMap hdeps hw
+  | _ + 1, _, _, _, _, _, _, _, .cons (rest := rest) _ _ _ later, b + 1, a, qMap, bound, input,
+      prog, hdeps, hw => by
+    have hbs : ¬ (b + 1 = 0 ∧ 0 = 0) := fun h => absurd h.1 (Nat.succ_ne_zero b)
+    change (let res := if b + 1 = 0 ∧ 0 = 0 then _ else
+        emitPosWidth e rest (b + 1) 0 a (fun q' => qMap q'.lift) prog
+      RegHolds bound input res.2 res.1 (later.widthAt (b + 1) 0 a))
+    rw [ite_eq_right hbs]
+    refine emitPosWidth_sound_zero later b a (fun q' => qMap q'.lift) (fun p hp => ?_) hw
+    have hd := hdeps _ (lift_mem_deps e hbs hp)
+    cases p <;> exact hd
+
 /-- **The register of a stage width.** Let `sel` be a selected iteration, `(b, s) ≠ (0, 0)` a
 stage and `a` an arc number. Suppose the values of the dependencies of the width of `a` at
 `(b, s)` are at most `V`, that width itself is at most `bound`, and
@@ -410,25 +460,21 @@ theorem VertexIteration.emitPosWidth_sound :
   | _ + 1, _, _, _, _, _, _, _, .cons _ words shrinking later, 0, s + 1, a, _, qMap, _, _, _, _,
       hdeps, hval, _, hbd =>
     emitPosWidth_sound_shrink e words shrinking later s a qMap hdeps hval hbd
-  | k + 1, n, L, F, _, N, M, tape, .cons (rest := rest) _ words shrinking later, b + 1, s, a, _,
-      qMap, bound, V, input, prog, hdeps, hval, hw, hbd => by
-    by_cases hbs : b = 0 ∧ s = 0
-    · obtain ⟨rfl, rfl⟩ := hbs
-      exact emitPosWidth_sound_refresh e words shrinking later a qMap hdeps hw
-    · change (let res := if b = 0 ∧ s = 0 then _ else
-          emitPosWidth e rest b s a (fun q' => qMap q'.lift) prog
-        RegHolds bound input res.2 res.1 (later.widthAt b s a))
-      rw [ite_eq_right hbs]
-      refine emitPosWidth_sound later b s a hbs (fun q' => qMap q'.lift) (fun p hp => ?_)
-        (fun p hp => ?_) hw hbd
-      · have hd := hdeps _ (by
-          simp only [VertexIteration.deps, ite_eq_right hbs]
-          exact List.mem_map_of_mem hp)
-        cases p <;> exact hd
-      · have hd := hval _ (by
-          simp only [VertexIteration.deps, ite_eq_right hbs]
-          exact List.mem_map_of_mem hp)
-        cases p <;> exact hd
+  | _ + 1, _, _, _, _, _, _, _, sel, b + 1, 0, a, _, qMap, _, _, _, _, hdeps, _, hw, _ =>
+    emitPosWidth_sound_zero e sel b a qMap hdeps hw
+  | _ + 1, _, _, _, _, _, _, _, .cons (rest := rest) _ _ _ later, b + 1, s + 1, a, _, qMap, bound,
+      _, input, prog, hdeps, hval, hw, hbd => by
+    have hbs : ¬ (b = 0 ∧ s + 1 = 0) := fun h => absurd h.2 (Nat.succ_ne_zero s)
+    change (let res := if b = 0 ∧ s + 1 = 0 then _ else
+        emitPosWidth e rest b (s + 1) a (fun q' => qMap q'.lift) prog
+      RegHolds bound input res.2 res.1 (later.widthAt b (s + 1) a))
+    rw [ite_eq_right hbs]
+    refine emitPosWidth_sound later b (s + 1) a hbs (fun q' => qMap q'.lift) (fun p hp => ?_)
+      (fun p hp => ?_) hw hbd
+    · have hd := hdeps _ (lift_mem_deps e hbs hp)
+      cases p <;> exact hd
+    · have hd := hval _ (lift_mem_deps e hbs hp)
+      cases p <;> exact hd
 
 end WidthSound
 
