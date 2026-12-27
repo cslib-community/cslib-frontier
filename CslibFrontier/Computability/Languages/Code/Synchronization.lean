@@ -324,7 +324,7 @@ private theorem flatten_take_of_le (Ms : List (List α)) {a b : ℕ} (h : a ≤ 
 
 /-- A prefix of a factorized word either ends at a cut of the factorization or strictly inside
 one of its factors. -/
-private theorem exists_cut_of_prefix {Ms : List (List α)} {p : List α} (hp : p <+: Ms.flatten) :
+theorem exists_cut_of_prefix {Ms : List (List α)} {p : List α} (hp : p <+: Ms.flatten) :
     ∃ j, (Ms.take j).flatten = p ∨ ∃ z t, Ms[j]? = some z ∧ 0 < t ∧ t < z.length ∧
       p = (Ms.take j).flatten ++ z.take t := by
   induction Ms generalizing p with
