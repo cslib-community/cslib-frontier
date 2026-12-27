@@ -26,7 +26,6 @@ register_result "smb-infinite-past" where
   ]
   corollaries := [
     Cslib.Probability.StationarySource.entropyInfinitePast_eq_condEntropy,
-    Cslib.Probability.StationarySource.measurePreserving_shift,
     Cslib.Probability.condExp_comp_ae_eq,
     Cslib.Probability.ae_condProbObs_pos
   ]

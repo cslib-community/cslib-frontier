@@ -42,8 +42,6 @@ observed value is almost surely positive).
 * `Cslib.Probability.StationarySource.ae_tendsto_neg_logb_prod_condProbPast`: (16.188).
 * `Cslib.Probability.StationarySource.entropyInfinitePast_eq_condEntropy`: `H∞` in the form
   (16.195).
-* `Cslib.Probability.StationarySource.measurePreserving_shift`: the shift preserves the
-  two-sided process.
 * `Cslib.Probability.condExp_comp_ae_eq`: `E[f ∘ T | T⁻¹ m] = E[f | m] ∘ T` for a
   measure-preserving `T`.
 * `Cslib.Probability.ae_condProbObs_pos`: `p(X | m) > 0` almost surely.
@@ -68,9 +66,10 @@ variable {Ω : Type*} {m : MeasurableSpace Ω} [mΩ : MeasurableSpace Ω] {μ : 
 /-- A measure-preserving map carries conditional expectations along: `E[f ∘ T | T⁻¹ m]` is
 `E[f | m] ∘ T`, almost everywhere. -/
 theorem condExp_comp_ae_eq {Ω' : Type*} {m' : MeasurableSpace Ω'} [mΩ' : MeasurableSpace Ω']
-    {ν : Measure Ω'} [IsFiniteMeasure ν] {T : Ω → Ω'} (hT : MeasurePreserving T μ ν)
+    {ν : Measure Ω'} {T : Ω → Ω'} (hT : MeasurePreserving T μ ν)
     (hm : m' ≤ mΩ') {f : Ω' → ℝ} (hf : Integrable f ν) :
     μ[f ∘ T | m'.comap T] =ᵐ[μ] ν[f | m'] ∘ T := by
+  have : IsFiniteMeasure ν := hT.map_eq ▸ inferInstance
   have hm' : m'.comap T ≤ mΩ := (MeasurableSpace.comap_mono hm).trans hT.measurable.comap_le
   have hcomp : ∀ {g : Ω' → ℝ}, Integrable g ν → ∀ t, MeasurableSet t →
       ∫ x in T ⁻¹' t, g (T x) ∂μ = ∫ x in t, g x ∂ν := fun {g} hg t ht => by
@@ -118,8 +117,10 @@ namespace StationarySource
 variable {α : Type*} [MeasurableSpace α] [MeasurableSingletonClass α] [Fintype α]
   (S : StationarySource α)
 
-/-- The left shift `(xᵢ) ↦ (xᵢ₊₁)` of two-sided sequences. -/
-def shift (x : ℤ → α) : ℤ → α := fun i => x (i + 1)
+/-- The left shift `(xᵢ) ↦ (xᵢ₊₁)` of two-sided sequences. Its body is exposed, so the
+stationarity of the two-sided process, `measurePreserving_shift_twoSided`, applies to it as
+stated. -/
+@[expose] def shift (x : ℤ → α) : ℤ → α := fun i => x (i + 1)
 
 omit [MeasurableSpace α] [MeasurableSingletonClass α] [Fintype α] in
 @[simp] theorem shift_apply (x : ℤ → α) (i : ℤ) : shift x i = x (i + 1) := by
@@ -134,11 +135,6 @@ theorem shift_iterate_apply (k : ℕ) (x : ℤ → α) (i : ℤ) : shift^[k] x i
     push_cast
     ring_nf
 
-omit [Fintype α] in
-/-- The shift preserves the two-sided process of a stationary source. -/
-theorem measurePreserving_shift [Countable α] :
-    MeasurePreserving (shift : (ℤ → α) → ℤ → α) S.twoSided S.twoSided :=
-  S.measurePreserving_shift_twoSided
 
 /-- The σ-algebra of the letters before position `i`. -/
 @[instance_reducible] def pastSigma (i : ℤ) : MeasurableSpace (ℤ → α) :=
@@ -222,7 +218,7 @@ private lemma ae_condProbPast_pos (i : ℤ) : ∀ᵐ x ∂S.twoSided, 0 < S.cond
 
 private lemma condProbPast_ae_eq (k : ℕ) :
     S.condProbPast k =ᵐ[S.twoSided] S.condProbPast 0 ∘ shift^[k] := by
-  have hT := (S.measurePreserving_shift).iterate k
+  have hT := (S.measurePreserving_shift_twoSided : MeasurePreserving shift _ _).iterate k
   have h : ∀ a, S.twoSided[{y : ℤ → α | y k = a}.indicator fun _ => (1 : ℝ) | pastSigma k]
       =ᵐ[S.twoSided]
       S.twoSided[{y : ℤ → α | y 0 = a}.indicator fun _ => (1 : ℝ) | pastSigma 0] ∘ shift^[k] :=
