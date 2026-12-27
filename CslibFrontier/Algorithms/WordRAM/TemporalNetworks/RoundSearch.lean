@@ -352,7 +352,7 @@ theorem repairSearchProg_spec {w B recs lowers potBase single out : ℕ} {e : He
     (hV : ValidHeap w (n + 1) (6 * B + 1) e) {D : Block}
     (hD : Dictionary.Memory.Valid D w (n + 1) (6 * B + 2)) {T : STNU.Tables n m}
     {N : STNU (Fin n) (Fin m) ℤ} {O : Fin n → Fin n → WithTop ℤ} {pot : Fin n → ℤ} {k : Fin m}
-    {C : ℤ} {s : Memory.State} (hA : ∀ k, ¬ N.IsContingent (N.act k)) (hT : T.Represents N O)
+    {C : ℤ} {s : Memory.State} (hT : T.Represents N O)
     (hh : ∀ p q, q ≠ N.act k → (pot q : WithTop ℤ) ≤ pot p + min (O p q) (N.lowerArc p q))
     (hB : Bounded B T N pot) (hC : C.natAbs ≤ 2 * B) (hwf : Memory.WellFormed w s)
     (hrecs : HoldsRecords 3 recs ((T.records N).map recordWords) s.mem)
@@ -402,7 +402,7 @@ theorem repairSearchProg_spec {w B recs lowers potBase single out : ℕ} {e : He
   obtain ⟨c, hsafe₂, hrun⟩ := search_after (B := B)
     (arc := fun v u => if v = N.act k then ⊤ else min (O u v) (N.lowerArc u v))
     (d₀ := .ofFn fun v => if v = N.act k then ((C + pot (N.act k) : ℤ) : WithTop ℤ) else ⊤) hV hD hb
-    (fun u => STNU.Tables.lists_repairArcs hA hT k u)
+    (fun u => STNU.Tables.lists_repairArcs hT (N.act k) u)
     ⟨fun {p w} h => by
         obtain ⟨rfl, rfl⟩ := by simpa using h
         simp,

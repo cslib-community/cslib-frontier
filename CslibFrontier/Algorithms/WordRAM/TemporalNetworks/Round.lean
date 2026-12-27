@@ -76,7 +76,7 @@ theorem roundProg_spec {w B recs lowers potB single ends out : ℕ} {e : HeapLay
     (hD : Dictionary.Memory.Valid D w (n + 1) (6 * (2 * B) + 2)) {T : STNU.Tables n m}
     {N : STNU (Fin n) (Fin m) ℤ} {r : STNU.Rounds n m ℤ} {k : Fin m} {s : Memory.State}
     (hlay : RoundLayout n m (T.records N).length e D recs lowers potB single ends out)
-    (hA : ∀ k, ¬ N.IsContingent (N.act k)) (htgt : Function.Injective N.tgt)
+    (hka : N.act k ≠ N.tgt k) (htgt : Function.Injective N.tgt)
     (hT : T.Represents N r.edge) (hh : N.IsLowerPotential r.edge (r.pot[·]))
     (hB : Bounded B T N (r.pot[·]))
     (hB' : Bounded B (T.shorten N k ((N.close r k)[·])) N (r.pot[·]))
@@ -128,7 +128,7 @@ theorem roundProg_spec {w B recs lowers potB single ends out : ℕ} {e : HeapLay
   have hf₂ : s₂.frontier = s₁.frontier := rfl
   obtain ⟨c₂, hsafe₂, hrepair⟩ := repairProg_spec (k := k) (s := s₂) (lo := recs) (h := r.pot)
     (single := single) (out := out) (recs := recs) (lowers := lowers) (potB := potB)
-    hV hD hA (hT.reduce hA hh k).1 (fun p q hq => STNU.le_add_min_reduce hh k p q hq) hB'
+    hV hD (hT.reduce hka).1 (fun p q hq => STNU.le_add_min_reduce hh k p q hq) hB'
     (hwf₁.write _ (hBw.of_le (by omega)))
     (hrecs₁.congr fun x _ hx => h₂ (by rw [List.length_map, hlen] at hx; omega))
     (hlow.congr fun x hx hx' => by

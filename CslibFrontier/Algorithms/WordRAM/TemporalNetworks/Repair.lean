@@ -148,7 +148,7 @@ private theorem repairByProg_spec {w B recs lowers potB single out lo : ℕ} {e 
     (hV : ValidHeap w (n + 1) (6 * (2 * B) + 1) e) {D : Block}
     (hD : Dictionary.Memory.Valid D w (n + 1) (6 * (2 * B) + 2)) {T : STNU.Tables n m}
     {N : STNU (Fin n) (Fin m) ℤ} {O : Fin n → Fin n → WithTop ℤ} {h : Vector ℤ n} {k : Fin m}
-    {C : ℤ} {s : Memory.State} (hA : ∀ k, ¬ N.IsContingent (N.act k)) (hT : T.Represents N O)
+    {C : ℤ} {s : Memory.State} (hT : T.Represents N O)
     (hh : ∀ p q, q ≠ N.act k →
       ((h[q] : ℤ) : WithTop ℤ) ≤ (h[p] : ℤ) + min (O p q) (N.lowerArc p q))
     (hB : Bounded B T N (h[·])) (hC : C.natAbs ≤ 3 * B)
@@ -183,7 +183,7 @@ private theorem repairByProg_spec {w B recs lowers potB single out lo : ℕ} {e 
   have hB' : Bounded (2 * B) T N (h[·]) :=
     ⟨fun p => (hB.pot p).trans (by omega), fun hc => (hB.records hc).trans (by omega)⟩
   obtain ⟨cs, hsafe₁, hrun⟩ := repairSearchProg_spec
-    (C := C) (k := k) hV hD hA hT hh hB' (by omega) hwf hrecs hlow hpot hsingle hrecs_out hlow_out
+    (C := C) (k := k) hV hD hT hh hB' (by omega) hwf hrecs hlow hpot hsingle hrecs_out hlow_out
     hpot_out hsingle_out (by omega) (by omega) hdisj hout hfit (hBw.of_le (by omega)) hheap
   obtain ⟨_, s₁, -, hs₁, hsearch, hmod, ⟨hheap₁, hd, hfr', hcost⟩, hwf₁⟩ :=
     (hrun.wellFormed hwf).exists_eq
@@ -312,7 +312,7 @@ theorem repairProg_spec {w B recs lowers potB single out lo : ℕ} {e : HeapLayo
     (hV : ValidHeap w (n + 1) (6 * (2 * B) + 1) e) {D : Block}
     (hD : Dictionary.Memory.Valid D w (n + 1) (6 * (2 * B) + 2)) {T : STNU.Tables n m}
     {N : STNU (Fin n) (Fin m) ℤ} {O : Fin n → Fin n → WithTop ℤ} {h : Vector ℤ n} {k : Fin m}
-    {s : Memory.State} (hA : ∀ k, ¬ N.IsContingent (N.act k)) (hT : T.Represents N O)
+    {s : Memory.State} (hT : T.Represents N O)
     (hh : ∀ p q, q ≠ N.act k →
       ((h[q] : ℤ) : WithTop ℤ) ≤ (h[p] : ℤ) + min (O p q) (N.lowerArc p q))
     (hB : Bounded B T N (h[·])) (hwf : Memory.WellFormed w s)
@@ -368,7 +368,7 @@ theorem repairProg_spec {w B recs lowers potB single out lo : ℕ} {e : HeapLayo
     subst hr ht
     rw [BellmanFord.encodeDist_top, ite_eq_left rfl]
     framed_triple
-    rw [STNU.repair_of_top hh hO]
+    rw [STNU.repair_of_top hO]
     exact ⟨⟨rfl, hpot⟩, hheap, by omega, by omega⟩
   | coe b =>
     have hbound : b.natAbs ≤ 2 * B := by
@@ -385,7 +385,7 @@ theorem repairProg_spec {w B recs lowers potB single out lo : ℕ} {e : HeapLayo
         have : b = h[p] + c := by exact_mod_cast hp
         omega
     have hba : (h[a]).natAbs ≤ B := hB.pot a
-    obtain ⟨c, hsafe₁, hrun⟩ := repairByProg_spec (C := b - h[a]) hV hD hA hT hh hB (by omega)
+    obtain ⟨c, hsafe₁, hrun⟩ := repairByProg_spec (C := b - h[a]) hV hD hT hh hB (by omega)
       (by rw [sub_add_cancel]; exact hb) hwf hrecs hlow hpot hsingle he hDlo hrecs_lo hpot_lo
       hrecs_out hlow_out hpot_out hsingle_out hrp hdisj hout hfit hBw hheap
     have hb1 := BellmanFord.encode_ne_one b

@@ -308,11 +308,12 @@ theorem stepProg_spec {w B W H i cap : ℕ} {e : HeapLayout}
     have hL₀ := hW.lower_nonneg k
     have hread := readLinkProg_spec (w := w) (s := s) (hs.links k) (by omega)
     obtain ⟨-, -, -, hr₂, hs₂⟩ := framedTriple_iff_realization.mp hread
-    obtain ⟨c, hsafe₃, hrun⟩ := roundProg_spec (k := k) hV hD hround' hA htgt htr.represents htr.pot
+    have hka : N.act k ≠ N.tgt k := fun e => hA k ⟨k, e.symm⟩
+    obtain ⟨c, hsafe₃, hrun⟩ := roundProg_spec (k := k) hV hD hround' hka htgt htr.represents htr.pot
       ⟨hpotB, fun hc => (List.mem_append.mp hc).elim
         (fun hc => (htr.natAbs_le hW hc).trans (by omega)) hlower⟩
       ⟨hpotB, fun hc => (List.mem_append.mp hc).elim
-        (fun hc => (htr.natAbs_shorten_le hW hA hc).trans (by omega)) hlower⟩
+        (fun hc => (htr.natAbs_shorten_le hW hka hc).trans (by omega)) hlower⟩
       (by omega) (by omega) hwf hs.recs hs.lowers hs.pot hs.single hs.ends hout hfit hBw hheap
     obtain ⟨b, s₃, hb₃, hs₃, hround₁, hmod₃, hrecs₃, hres₃, hsingle₃, hheap₃, hfr₃, hcost₃⟩ :=
       hrun.exists_eq
@@ -422,7 +423,8 @@ theorem stepProg_spec {w B W H i cap : ℕ} {e : HeapLayout}
         simp only [FibonacciHeap.footprint, Finset.mem_Ico] at hx
         exact hkeep₄ (by omega) (by omega)) hmod₄.1 (hfit.of_le (by omega))
       refine .pure ⟨.inr (.inr ⟨T.shorten N k ((N.close r k)[·]), ⟨N.reduce r k, pot, q.1, q.2⟩,
-        by rw [hq], hqlen, hnext, hlen, htr.round hW hA hrep _ _, ?_⟩), hheap₄, by omega, by omega⟩
+        by rw [hq], hqlen, hnext, hlen, htr.round hW (hA k) hrep _ _, ?_⟩), hheap₄,
+        by omega, by omega⟩
       refine ⟨hrecs₃.congr fun x hx hx' => ?_, hs.lowers.congr fun x hx hx' => ?_, fun p => ?_,
         fun q => ?_, fun q => ?_, fun j i => ?_, hqueue₄⟩
       · rw [List.length_map, hlen] at hx'
