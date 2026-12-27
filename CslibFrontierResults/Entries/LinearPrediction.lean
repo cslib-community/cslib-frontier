@@ -451,6 +451,12 @@ register_result "multi-step-prediction" where
     Cslib.LinearPrediction.HasAutocorrelation.norm_sub_filter_sq,
     Cslib.LinearPrediction.HasAutocorrelation.norm_sub_filter_multiStep_one_sq
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit 4c26f72405 (before a rebase) \
+    against the page images of Problems 4.5 and 4.14. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23184#issuecomment-8115444742"
   scope := "Wide-sense stationary real sequences in a real inner product space. The prediction of \
     the value s steps ahead from the m newest values is optimal exactly if its coefficients solve \
     the normal equations; Problem 4.5 asks for this predictor and does not state it. The number s \
