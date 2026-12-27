@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Probability.Distributions.Gaussian.HasGaussianLaw.Def
+public import Mathlib.Probability.Independence.Basic
 public import Mathlib.Probability.Moments.Covariance
+public import Mathlib.Probability.Process.Adapted
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.LeastSquares
 import CslibFrontier.Foundations.MeasureTheory.Function.L2Space
 import Mathlib.Probability.ConditionalExpectation
@@ -46,11 +48,14 @@ formulas for the best affine estimates for a probability measure.
   (`Cslib.Probability.exists_forall_affineError_le`).
 * `Cslib.Probability.condExp_ae_eq_affine`: for jointly Gaussian vectors the conditional expectation
   is affine in the observations.
+* `Cslib.Probability.condExp_randomWalk`: the conditional expectation of the next value of a random
+  walk is its last value.
+* `Cslib.Probability.eLpNorm_sub_randomWalk_le`: this value is the best prediction.
 
 ## References
 
 * [A. Gersho and R. M. Gray, *Vector Quantization and Signal Compression*][GershoGray1992], §4.2,
-  Theorems 4.2.1 to 4.2.4, and Problem 4.4
+  Theorems 4.2.1 to 4.2.4, and Problems 4.4 and 4.6
 -/
 
 public section
@@ -411,5 +416,58 @@ theorem condExp_ae_eq_affine {Y : K → Ω → ℝ} {X : N → Ω → ℝ}
   rw [integral_congr_ae hm.ae_eq_mk]
   exact (condExp_congr_ae hm.ae_eq_mk).trans
     (condExp_ae_eq_affine_of_measurable (fun _ => hm.measurable_mk) hX hG' hA' ())
+
+/-! ### A random walk -/
+
+/-- The conditional expectation of the next value of a random walk, given all values up to now, is
+the last value. -/
+theorem condExp_randomWalk {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [CompleteSpace E]
+    [MeasurableSpace E] [BorelSpace E] [SecondCountableTopology E] {W : ℕ → Ω → E}
+    (hW : ∀ i, StronglyMeasurable (W i))
+    (hi : ∀ i, Integrable (W i) μ) (h : iIndepFun W μ) {n : ℕ} (h0 : ∫ ω, W n ω ∂μ = 0) :
+    μ[∑ i ∈ Finset.range (n + 1), W i | Filtration.natural (fun k => ∑ i ∈ Finset.range k, W i)
+      (fun _ => Finset.stronglyMeasurable_sum _ fun i _ => hW i) n] =ᵐ[μ]
+      ∑ i ∈ Finset.range n, W i := by
+  have := h.isProbabilityMeasure
+  set 𝓕 := Filtration.natural (fun k => ∑ i ∈ Finset.range k, W i)
+    fun k => Finset.stronglyMeasurable_sum _ fun i _ => hW i
+  have hX : StronglyMeasurable[𝓕 n] ((fun k => ∑ i ∈ Finset.range k, W i) n) :=
+    Filtration.stronglyAdapted_natural (fun k => Finset.stronglyMeasurable_sum _ fun i _ => hW i) n
+  -- the walk up to the time `n` only uses the steps before `n`
+  have hle : 𝓕 n ≤ ⨆ i ∈ Set.Iio n, MeasurableSpace.comap (W i) inferInstance :=
+    iSup₂_le fun _ hk => by
+      refine measurable_iff_comap_le.1 (?_ : Measurable[⨆ i ∈ Set.Iio n,
+        MeasurableSpace.comap (W i) inferInstance] (∑ i ∈ Finset.range _, W i))
+      rw [Finset.sum_fn]
+      refine Finset.measurable_sum _ fun i hik => (comap_measurable (W i)).mono ?_ le_rfl
+      exact le_iSup₂_of_le
+        (f := fun i (_ : i ∈ Set.Iio n) => MeasurableSpace.comap (W i) inferInstance) i
+        ((Finset.mem_range.1 hik).trans_le hk) le_rfl
+  have hind : Indep (MeasurableSpace.comap (W n) inferInstance) (𝓕 n) μ := by
+    refine indep_of_indep_of_le_right ?_ hle
+    have := indep_iSup_of_disjoint (fun k => (hW k).measurable.comap_le) h
+      (S := {n}) (T := Set.Iio n) (by simp)
+    rwa [iSup_singleton] at this
+  have hc := condExp_indep_eq (hW n).measurable.comap_le (𝓕.le n)
+    (comap_measurable (W n)).stronglyMeasurable hind
+  rw [Finset.sum_range_succ]
+  filter_upwards [condExp_add (integrable_finsetSum' _ fun i _ => hi i) (hi n) (𝓕 n), hc]
+    with ω h₁ h₂
+  rw [h₁, Pi.add_apply, h₂, h0, add_zero, condExp_of_stronglyMeasurable (𝓕.le n) hX
+    (integrable_finsetSum' _ fun i _ => hi i)]
+
+/-- **The best prediction of a random walk is its last value**: no function of the values up to now
+has a smaller mean squared error. -/
+theorem eLpNorm_sub_randomWalk_le {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    [CompleteSpace E] [MeasurableSpace E] [BorelSpace E] [SecondCountableTopology E]
+    {W : ℕ → Ω → E} (hW : ∀ i, StronglyMeasurable (W i)) (hi : ∀ i, Integrable (W i) μ)
+    (h : iIndepFun W μ) {n : ℕ} (h0 : ∫ ω, W n ω ∂μ = 0) {Z : Ω → E}
+    (hZ : AEStronglyMeasurable[Filtration.natural (fun k => ∑ i ∈ Finset.range k, W i)
+      (fun _ => Finset.stronglyMeasurable_sum _ fun i _ => hW i) n] Z μ) :
+    eLpNorm (∑ i ∈ Finset.range (n + 1), W i - ∑ i ∈ Finset.range n, W i) 2 μ ≤
+      eLpNorm (∑ i ∈ Finset.range (n + 1), W i - Z) 2 μ := by
+  have := h.isProbabilityMeasure
+  rw [← eLpNorm_congr_ae ((ae_eq_refl _).sub (condExp_randomWalk hW hi h h0))]
+  exact eLpNorm_sub_condExp_le (Filtration.le _ n) (integrable_finsetSum' _ fun i _ => hi i) hZ
 
 end Cslib.Probability

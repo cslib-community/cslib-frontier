@@ -29,9 +29,9 @@ Intermediate Word-RAM realization step toward `#5349` ([LiLiangYuZhou2024], Sect
 `arXiv:2310.20536v1`, PDF pp. 11–12 and 27–28 / printed pp. 10–11 and 26–27; [Patrascu2008],
 Lemma 3). Compiles leaf spillover packing/unpacking arithmetic (`11 ≤ w`) and `0 ≤ M_sp ≤ 2 * w`-bit
 bitstream slot I/O into parameter-free (`¬ReadsWidth`) `Memory.Prog` subroutines certified via
-`Realizes .exact` and `Memory.FramedTriple`. The 3-limb word multiplication, 2-word Barrett
-division, 2-word split/join routines, and slot wrappers over `Bitstream` are original formalization
-infrastructure.
+`RealizesBounded .exact`, `Realizes .exact`, and `Memory.FramedTriple`. The 3-limb word
+multiplication, 2-word Barrett division, 2-word split/join routines, and slot wrappers over
+`Bitstream` are original formalization infrastructure.
 
 ## Main definitions
 
@@ -47,17 +47,20 @@ infrastructure.
 * `packLeafSpilloverGenProg_eq_pure`, `clientResult_packLeafSpilloverGenProg`,
   `unpackLeafSpilloverGenProg_eq_pure`, `clientResult_unpackLeafSpilloverGenProg`,
   `packLeafSpillover_framedTriple`, `unpackLeafSpillover_framedTriple`,
-  `realizes_packLeafSpilloverGen`, `realizes_unpackLeafSpilloverGen`: general `pure` and
+  `realizesBounded_packLeafSpilloverGen`, `realizesBounded_unpackLeafSpilloverGen`,
+  `realizes_packLeafSpilloverGen`: general `pure` and
   `clientResult` characterizations over `PackLeafSpilloverPre`/`UnpackLeafSpilloverPre`,
-  `Memory.FramedTriple` specifications, and uniform `Realizes .exact` certificates.
+  `Memory.FramedTriple` specifications, and uniform `RealizesBounded .exact` and `Realizes .exact`
+  certificates.
 * `readLeafSlot_bounds`, `readLeafSlot_congr`, `readLeafSlot_writeLeafSlot_self`,
   `readBitsAt_writeLeafSlot_of_disjoint`, `readLeafSlot_writeLeafSlot_of_disjoint`,
   `readLeafSlot_writeBitsAt_of_disjoint`, `writeLeafSlot_lt_two_pow`,
   `memoryCost_readLeafSlotGenProg`, `memoryCost_writeLeafSlotGenProg`,
   `readLeafSlotGenProg_framedTriple`, `writeLeafSlotGenProg_framedTriple`,
-  `realizes_readLeafSlotGen`, `realizes_writeLeafSlotGen`: pure 2-word slot laws,
-  exact memory-cost equations, `Memory.FramedTriple` specifications, and `Realizes .exact`
-  certificates.
+  `realizesBounded_readLeafSlotGen`, `realizesBounded_writeLeafSlotGen`,
+  `realizes_writeLeafSlotGen`: pure 2-word slot laws,
+  exact memory-cost equations, `Memory.FramedTriple` specifications, and `RealizesBounded .exact`
+  and `Realizes .exact` certificates.
 
 ## References
 
@@ -201,8 +204,8 @@ private theorem mul1x1_col_bounds {w c a₀ a₁ a₂ b₀ b₁ b₂ : ℕ} (hc 
   exact ⟨hfin (by omega) hs0, hfin (by omega) hs1, hfin le_rfl hs2, hfin (by omega) hs3,
     hfin (by omega) hs4⟩
 
-private theorem realizes_mul1x1Gen :
-    Realizes .exact mul1x1GenProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_mul1x1Gen :
+    RealizesBounded .exact mul1x1GenProg WordEncoding.encode WordEncoding.encode
       (fun w (w', (a, b)) _ => w = w' ∧ 11 ≤ w ∧ a < 2 ^ w ∧ b < 2 ^ w) (fun _ _ => 0) := by
   realize
   all_goals
@@ -242,8 +245,8 @@ private theorem addCarry_spec {w x y : ℕ} (hx : x < 2 ^ w) (hy : y < 2 ^ w) :
     out.1 + out.2 * 2 ^ w = x + y ∧ out.1 < 2 ^ w ∧ out.2 ≤ 1 := by
   dsimp only [addCarry]
   split_ifs <;> omega
-private theorem realizes_addCarryGen :
-    Realizes .exact addCarryGenProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_addCarryGen :
+    RealizesBounded .exact addCarryGenProg WordEncoding.encode WordEncoding.encode
       (fun w (m, (x, y)) _ => 0 < w ∧ m = 2 ^ w - 1 ∧ x < 2 ^ w ∧ y < 2 ^ w) (fun _ _ => 0) := by
   realize
   all_goals (
@@ -282,8 +285,8 @@ private theorem subBorrow2x2_spec {w pLo pHi prodLo prodHi : ℕ}
     refine ⟨?_, by omega, fun _ => by omega, fun _ => hhi⟩
     rw [Nat.sub_mul, Nat.sub_mul, one_mul]
     omega
-private theorem realizes_subBorrow2x2Gen :
-    Realizes .exact subBorrow2x2GenProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_subBorrow2x2Gen :
+    RealizesBounded .exact subBorrow2x2GenProg WordEncoding.encode WordEncoding.encode
       (fun w (m, ((pLo, pHi), (qLo, qHi))) _ => 0 < w ∧ m = 2 ^ w - 1 ∧ pLo < 2 ^ w ∧
         pHi < 2 ^ w ∧ qLo < 2 ^ w ∧ qLo + qHi * 2 ^ w ≤ pLo + pHi * 2 ^ w) (fun _ _ => 0) := by
   realize
@@ -574,8 +577,8 @@ private theorem joinTwoWordAt_spec {w mSp : ℕ} {sw : LeafSpillWord}
     exact ⟨heq, hlo, hi_lt_of_add_mul_two_pow_lt (heq.trans_lt (by
       rwa [two_mul, Nat.pow_add] at hx_lt))⟩
 
-private theorem realizes_joinTwoWordAtGen :
-    Realizes .exact joinTwoWordAtGenProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_joinTwoWordAtGen :
+    RealizesBounded .exact joinTwoWordAtGenProg WordEncoding.encode WordEncoding.encode
       (fun w ((w', mSp), sw) _ =>
         w = w' ∧ 0 < w ∧ mSp < 2 * w ∧ sw.mLo < 2 ^ min mSp w ∧ sw.mHi < 2 ^ (mSp - w) ∧
           sw.spill * 2 ^ mSp + (sw.mLo + sw.mHi * 2 ^ w) < 2 ^ (2 * w))
@@ -694,11 +697,12 @@ private theorem mulAdd_two_word {w q v V : ℕ} (hw : 11 ≤ w) (hq : q < 2 ^ w)
     ((Nat.add_lt_add_of_le_of_lt (Nat.mul_le_mul_left q hV.le) hv).trans_le
       ((Nat.succ_mul q (2 ^ w)).symm ▸ Nat.mul_le_mul_right _ hq)))⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `packLeafSpilloverGenProg`. -/
-theorem realizes_packLeafSpilloverGen :
-    Realizes .exact packLeafSpilloverGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`packLeafSpilloverGenProg`. -/
+theorem realizesBounded_packLeafSpilloverGen :
+    RealizesBounded .exact packLeafSpilloverGenProg WordEncoding.encode WordEncoding.encode
       PackLeafSpilloverPre (fun _ _ => 0) := by
-  realize [realizes_mul1x1Gen, realizes_addCarryGen]
+  realize [realizesBounded_mul1x1Gen, realizesBounded_addCarryGen]
   all_goals
     rcases d with ⟨sp, q, v⟩
     obtain ⟨rfl, hw, hmSp, hk_lt⟩ := h
@@ -726,6 +730,12 @@ theorem realizes_packLeafSpilloverGen :
           have := (Nat.le_add_left _ _).trans_lt hsp.2.2.1
           omega))
 
+/-- Uniform parameter-free `Realizes .exact` certificate for `packLeafSpilloverGenProg`. -/
+theorem realizes_packLeafSpilloverGen :
+    Realizes .exact packLeafSpilloverGenProg WordEncoding.encode WordEncoding.encode
+      PackLeafSpilloverPre (fun _ _ => 0) :=
+  realizesBounded_packLeafSpilloverGen.toRealizes
+
 private theorem unpack_barrett_fits {w V pLo pHi : ℕ} (hw : 11 ≤ w) (h2V : 2 ≤ V)
     (hVw : V < 2 ^ w) (hlo : pLo < 2 ^ w) (hP : pLo + pHi * 2 ^ w < V * 2 ^ w) :
     let muLo := barrettMuLo w V
@@ -751,12 +761,13 @@ private theorem unpack_barrett_fits {w V pLo pHi : ℕ} (hw : 11 ≤ w) (h2V : 2
   exact ⟨hstep.1, hmuLo_lt, hmuHi_lt, hc0_lt, hm1_lt, hm2_lt, (addCarry_spec hc0_lt hm1_lt).2.1,
     hstep.2.1, hstep.2.2.1, hstep.2.2.2.1, hstep.2.2.2.2.2.1, hstep.2.2.2.2.2.2⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `unpackLeafSpilloverGenProg`. -/
-theorem realizes_unpackLeafSpilloverGen :
-    Realizes .exact unpackLeafSpilloverGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`unpackLeafSpilloverGenProg`. -/
+theorem realizesBounded_unpackLeafSpilloverGen :
+    RealizesBounded .exact unpackLeafSpilloverGenProg WordEncoding.encode WordEncoding.encode
       UnpackLeafSpilloverPre (fun _ _ => 0) := by
-  realize [realizes_joinTwoWordAtGen, realizes_mul1x1Gen,
-    realizes_addCarryGen, realizes_subBorrow2x2Gen]
+  realize [realizesBounded_joinTwoWordAtGen, realizesBounded_mul1x1Gen,
+    realizesBounded_addCarryGen, realizesBounded_subBorrow2x2Gen]
   all_goals
     rcases d with ⟨sp, sw⟩
     obtain ⟨rfl, hw, hmuLo, hmuHi, hmSp, hlo, hhi, hx_V⟩ := h
@@ -1192,11 +1203,12 @@ private theorem leafSlotPre_parts {w : ℕ} {a : BitAccess} {s : Memory.State}
     ⟨⟨totalBits, rfl, hw, le_rfl, by omega, hfr⟩, hfit_hi (by omega), fun s' hfr' =>
       ⟨totalBits, rfl, hw, by omega, by omega, hfr'.symm ▸ hfr⟩⟩⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `readLeafSlotGenProg`. -/
-theorem realizes_readLeafSlotGen :
-    Realizes .exact readLeafSlotGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`readLeafSlotGenProg`. -/
+theorem realizesBounded_readLeafSlotGen :
+    RealizesBounded .exact readLeafSlotGenProg WordEncoding.encode WordEncoding.encode
       LeafSlotPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen]
+  realize [realizesBounded_readBitsAtGen]
   all_goals
     obtain ⟨_, hle, hgt⟩ := leafSlotPre_parts h
     first
@@ -1207,11 +1219,12 @@ theorem realizes_readLeafSlotGen :
     | apply (hgt (by omega) (by omega)).2.2
       rw [clientState_readBitsAtGenProg]
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `writeLeafSlotGenProg`. -/
-theorem realizes_writeLeafSlotGen :
-    Realizes .exact writeLeafSlotGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`writeLeafSlotGenProg`. -/
+theorem realizesBounded_writeLeafSlotGen :
+    RealizesBounded .exact writeLeafSlotGenProg WordEncoding.encode WordEncoding.encode
       (fun w (a, _) s => LeafSlotPre w a s) (fun _ _ => 0) := by
-  realize [realizes_writeBitsAtGen]
+  realize [realizesBounded_writeBitsAtGen]
   all_goals
     obtain ⟨_, hle, hgt⟩ := leafSlotPre_parts h
     first
@@ -1221,6 +1234,12 @@ theorem realizes_writeLeafSlotGen :
     | exact (hgt (by omega) (by omega)).2.1
     | apply (hgt (by omega) (by omega)).2.2
       rw [clientState_writeBitsAtGenProg]
+
+/-- Uniform parameter-free `Realizes .exact` certificate for `writeLeafSlotGenProg`. -/
+theorem realizes_writeLeafSlotGen :
+    Realizes .exact writeLeafSlotGenProg WordEncoding.encode WordEncoding.encode
+      (fun w (a, _) s => LeafSlotPre w a s) (fun _ _ => 0) :=
+  realizesBounded_writeLeafSlotGen.toRealizes
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSpillover
 

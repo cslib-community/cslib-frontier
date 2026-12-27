@@ -176,13 +176,12 @@ after a group the coordinates and the default are shifted and clipped to `[-1, 1
 theorem abs_streamVal_iterate_le (j : ℕ) (y : ι) (ν : Fin 2) :
     (|streamVal fun t => ((iterate X K b ηBits M increment j).defaultDigit t).val| ≤ 1) ∧
       |streamVal fun t => ((iterate X K b ηBits M increment j).coordinate y ν t).val| ≤ 1 := by
-  have hz : |streamVal fun _ : ℕ => (zeroDig.val : ℤ)| ≤ 1 := by simp [streamVal, zeroDig]
   have hclip (v : ℕ) (z : ℕ → Dig) : |streamVal fun t => (shiftClipDigit v z t).val| ≤ 1 := by
     rw [streamVal_shiftClipDigit]
     exact abs_shiftClipVal_le_one _ _
   rcases j with _ | j
   · rw [iterate_zero]
-    exact ⟨hz, hz⟩
+    exact ⟨abs_streamVal_zeroDig, abs_streamVal_zeroDig⟩
   · rw [iterate]
     exact ⟨hclip _ _, hclip _ _⟩
 
@@ -191,7 +190,6 @@ theorem abs_streamVal_iterate_le (j : ℕ) (y : ι) (ν : Fin 2) :
 theorem abs_streamVal_iterate_lookup_le (j count : ℕ) (y : ι) (ν : Fin 2) :
     |streamVal fun t => ((iterate X K b ηBits M increment j).lookup count y ν t).val| ≤ 1 := by
   classical
-  have hz : |streamVal fun _ : ℕ => (zeroDig.val : ℤ)| ≤ 1 := by simp [streamVal, zeroDig]
   have hrow := abs_streamVal_iterate_le X K b ηBits M increment j y ν
   unfold lookup
   cases (List.range count).find? fun i => decide ((iterate X K b ηBits M increment j).position i =
@@ -199,7 +197,7 @@ theorem abs_streamVal_iterate_lookup_le (j count : ℕ) (y : ι) (ν : Fin 2) :
   | none =>
     by_cases hν : ν = 0
     · simpa only [hν, ↓reduceIte] using hrow.1
-    · simpa only [hν, ↓reduceIte] using hz
+    · simpa only [hν, ↓reduceIte] using abs_streamVal_zeroDig
   | some _ => exact hrow.2
 
 /-- The candidate row `X` with the retention bits computed by `iterate`. -/

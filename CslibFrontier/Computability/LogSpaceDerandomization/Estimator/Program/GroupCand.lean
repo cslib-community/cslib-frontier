@@ -41,8 +41,8 @@ lookup of the clamped row before the group, and the increment is zero or a sum o
 
 * `encodedCandidateEntry_eq`: the input entry is the input expression over the old entry and the
   delayed increment.
-* `abs_streamVal_elim_le`, `abs_streamVal_taskRead_le`: an optional read and a task read of
-  digits in `[-1, 1]`, with the zero fallback, are in `[-1, 1]`.
+* `abs_streamVal_taskRead_le`: a task read of digits in `[-1, 1]`, with the zero fallback, is in
+  `[-1, 1]`.
 * `abs_streamVal_candEntryRead_le`: the candidate entries are in `[-1, 1]`.
 * `candEntry_candEntryAt`: the compiled input expression meets `CandEntryAt`.
 -/
@@ -186,17 +186,6 @@ private theorem digits_candLeaves {j : ℕ} {g : List ℕ} (hM : g.getD A.budget
   · beta_reduce
     rw [encodedCandidateEntry_eq, hclock]
   · rw [digits_retentionInputExpr_zero]
-
-private theorem abs_streamVal_zeroDig : |streamVal fun _ : ℕ => (zeroDig.val : ℤ)| ≤ 1 := by
-  simp [streamVal, zeroDig]
-
-/-- A read with the zero fallback of normalized digits is normalized. -/
-theorem abs_streamVal_elim_le {α : Type} {o : Option α} {f : α → ℕ → Dig}
-    (hf : ∀ y, |streamVal fun t => (f y t).val| ≤ 1) :
-    |streamVal fun t => (o.elim (fun _ => zeroDig) f t).val| ≤ 1 := by
-  cases o
-  · exact abs_streamVal_zeroDig
-  · exact hf _
 
 /-- A task read of normalized digits is normalized: an invalid frame reads zero. -/
 theorem abs_streamVal_taskRead_le {r : RowCallData concreteParams.m}

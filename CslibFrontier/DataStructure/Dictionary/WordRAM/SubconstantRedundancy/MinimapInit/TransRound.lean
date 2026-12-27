@@ -54,9 +54,10 @@ intermediate formalization infrastructure.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.memoryCost_transRunRoundStep_pos`,
   `frontier_transRunRoundStep`, `clientResult_transRunRoundStep`: step cost positivity, frontier
   preservation, and step return-index lemmas for `transRunRoundStepProg`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_transRunRoundLoop`,
-  `transRunRoundLoopProg_ft`: uniform `Realizes .exact` and `Memory.FramedTriple` correctness
-  staging `DynamicMatching.matching` target slot indices in row `row` of `relocTab`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizesBounded_transRunRoundLoop`,
+  `transRunRoundLoopProg_ft`: uniform `RealizesBounded .exact` and
+  `Memory.FramedTriple` correctness staging `DynamicMatching.matching` target slot indices in row
+  `row` of `relocTab`.
 
 ## References
 
@@ -251,10 +252,11 @@ private def TransCommitStepPre (w : ℕ) :
       args.replace.xNew < env.mm.uLeaf ∧ args.row < env.chooseUn * env.mm.nLeaf * env.mm.uLeaf ∧
       r < env.mm.nLeaf
 
-private theorem realizes_transCommitStep :
-    Realizes .exact transCommitStepProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_transCommitStep :
+    RealizesBounded .exact transCommitStepProg WordEncoding.encode WordEncoding.encode
       TransCommitStepPre (fun _ _ => 0) := by
-  realize [realizes_readTransElem, realizes_readBitsAtGen, realizes_writeBitsAtGen]
+  realize [realizesBounded_readTransElem, realizesBounded_readBitsAtGen,
+    realizesBounded_writeBitsAtGen]
   all_goals
     clear hwords
     rcases d with ⟨⟨env, ⟨⟨subIdx, rOld, xNew⟩, row⟩⟩, r⟩
@@ -282,12 +284,13 @@ private def transCommitLoopProg :
     ((MinimapBaseSubEnv × TransRowArgs) × ℕ) × ℕ → Memory.Prog ℕ
   | ((d, r₀), fuel) => iterate transCommitStepProg d fuel r₀
 
-private theorem realizes_transCommitLoop :
-    Realizes .exact transCommitLoopProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_transCommitLoop :
+    RealizesBounded .exact transCommitLoopProg WordEncoding.encode WordEncoding.encode
       (fun w ((d, r₀), fuel) s =>
         iterationSafe transCommitStepProg TransCommitStepPre w d fuel r₀ s)
       (fun _ _ => 0) :=
-  Realizes.iterate₀ WordEncoding.encode WordEncoding.encode realizes_transCommitStep fun _ _ => by
+  RealizesBounded.iterate₀ WordEncoding.encode WordEncoding.encode
+      realizesBounded_transCommitStep fun _ _ => by
     prog_cost [transCommitStepProg, clientState_readTransElem, memoryCost_readBitsAtGenProg]
 
 private theorem frontier_transCommitStep {d a t} :
@@ -576,10 +579,11 @@ def transRunRoundStepProg : (MinimapBaseSubEnv × TransRowArgs) × ℕ → Memor
       args.replace.xNew < env.mm.uLeaf ∧ args.row < env.chooseUn * env.mm.nLeaf * env.mm.uLeaf ∧
       roundIdx < env.mm.uLeaf
 
-private theorem realizes_transRunRoundStep :
-    Realizes .exact transRunRoundStepProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_transRunRoundStep :
+    RealizesBounded .exact transRunRoundStepProg WordEncoding.encode WordEncoding.encode
       TransRunRoundStepPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_transMatchLoop, realizes_transCommitLoop]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_transMatchLoop,
+    realizesBounded_transCommitLoop]
   all_goals
     clear hwords
     rcases d with ⟨⟨env, ⟨⟨subIdx, rOld, xNew⟩, row⟩⟩, roundIdx⟩
@@ -612,13 +616,13 @@ theorem memoryCost_transRunRoundStep_pos (d : MinimapBaseSubEnv × TransRowArgs)
   cases h0 : env.mm.nLeaf <;>
     prog_cost [transRunRoundStepProg, transMatchLoopProg, h0, iterate, memoryCost_readBitsAtGenProg]
 
-/-- Uniform `Realizes .exact` certificate for `transRunRoundLoopProg`. -/
-theorem realizes_transRunRoundLoop :
-    Realizes .exact transRunRoundLoopProg WordEncoding.encode WordEncoding.encode
+/-- Uniform frontier-bounded `RealizesBounded .exact` certificate for `transRunRoundLoopProg`. -/
+theorem realizesBounded_transRunRoundLoop :
+    RealizesBounded .exact transRunRoundLoopProg WordEncoding.encode WordEncoding.encode
       (fun w ((d, r₀), fuel) s =>
         iterationSafe transRunRoundStepProg TransRunRoundStepPre w d fuel r₀ s)
       (fun _ _ => 0) :=
-  Realizes.iterate₀ WordEncoding.encode WordEncoding.encode realizes_transRunRoundStep
+  RealizesBounded.iterate₀ WordEncoding.encode WordEncoding.encode realizesBounded_transRunRoundStep
     fun _ _ => memoryCost_transRunRoundStep_pos _ _ _
 
 /-- `transRunRoundStepProg` preserves the memory frontier. -/

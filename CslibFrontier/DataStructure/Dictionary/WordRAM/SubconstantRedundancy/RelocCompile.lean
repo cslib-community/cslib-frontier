@@ -48,7 +48,7 @@ Word-RAM program (`emitRelocGenProg`) are provided:
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.emitRelocPure_frame`
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.emitRelocPure_code_lt`
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RelocEmitEnv.Valid.w_pos`
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_emitRelocGen`
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizesBounded_emitRelocGen`
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.emitRelocGenProg_framedTriple`
 
 ## References
@@ -973,10 +973,10 @@ private def HasRefBodyPre (w : ℕ) : ((RelocEmitEnv × ℕ) × ℕ) × ℕ → 
   | (((e, dst), j), found), s =>
     ∃ tb, e.w = w ∧ e.Valid tb s.frontier ∧ dst < e.nLeaf ∧ j < e.nLeaf ∧ found ≤ 1
 
-private theorem realizes_hasRefBody :
-    Realizes .exact hasRefBodyProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_hasRefBody :
+    RealizesBounded .exact hasRefBodyProg WordEncoding.encode WordEncoding.encode
       HasRefBodyPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen]
+  realize [realizesBounded_readBitsAtGen]
   all_goals
     rcases d with ⟨⟨⟨e, dst⟩, j⟩, found⟩
     obtain ⟨tb, rfl, hv, hdst, hj, hf⟩ := h
@@ -1009,11 +1009,11 @@ private theorem hasRefProg_framedTriple {tb dst : ℕ} {e : RelocEmitEnv} {s : M
   framed_triple
   all_goals exact ⟨by simp [hasRefStepPure, arr, *], rfl⟩
 
-private theorem realizes_hasRefProg :
-    Realizes .exact hasRefProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_hasRefProg :
+    RealizesBounded .exact hasRefProg WordEncoding.encode WordEncoding.encode
       (fun w (e, dst) s => ∃ tb, e.w = w ∧ e.Valid tb s.frontier ∧ dst < e.nLeaf)
       (fun _ _ => 0) := by
-  have hloop := realizes_forRangeFoldProg realizes_hasRefBody fun _ _ => by
+  have hloop := realizesBounded_forRangeFoldProg realizesBounded_hasRefBody fun _ _ => by
     dsimp only [hasRefBodyProg]
     rw [memoryCost_bind', memoryCost_readBitsAtGenProg]
     split_ifs <;> simp [memoryCost_pure]
@@ -1039,10 +1039,10 @@ private def FindLeafDstBodyPre (w : ℕ) :
   | ((e, dst), found, bd, bs), s =>
     ∃ tb, e.w = w ∧ e.Valid tb s.frontier ∧ dst < e.nLeaf ∧ found ≤ 1 ∧ Fits w bd ∧ Fits w bs
 
-private theorem realizes_findLeafDstBody :
-    Realizes .exact findLeafDstBodyProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_findLeafDstBody :
+    RealizesBounded .exact findLeafDstBodyProg WordEncoding.encode WordEncoding.encode
       FindLeafDstBodyPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_hasRefProg]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_hasRefProg]
   all_goals
     rcases d with ⟨⟨e, dst⟩, found, bd, bs⟩
     obtain ⟨tb, rfl, hv, hdst, hf, hbd, hbs⟩ := h
@@ -1093,10 +1093,10 @@ private theorem findLeafDstProg_framedTriple {tb : ℕ} {e : RelocEmitEnv} {s : 
   framed_triple
   all_goals simp [arr, *, show Fits e.w (arr dst - 1) by fits]
 
-private theorem realizes_findLeafDstProg :
-    Realizes .exact findLeafDstProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_findLeafDstProg :
+    RealizesBounded .exact findLeafDstProg WordEncoding.encode WordEncoding.encode
       (fun w e s => ∃ tb, e.w = w ∧ e.Valid tb s.frontier) (fun _ _ => 0) := by
-  have hloop := realizes_forRangeFoldProg realizes_findLeafDstBody fun _ _ => by
+  have hloop := realizesBounded_forRangeFoldProg realizesBounded_findLeafDstBody fun _ _ => by
     dsimp only [findLeafDstBodyProg]
     rw [memoryCost_bind', memoryCost_readBitsAtGenProg]
     omega
@@ -1164,10 +1164,11 @@ private theorem relocPhase1Step_goals {w numOps : ℕ} {e : RelocEmitEnv} {s : M
     exact ⟨hv.buf_ba hdst_lt, hv.out_ba hno_lt, by omega, by omega, hhop, by omega, by omega,
       by omega⟩
 
-private theorem realizes_relocPhase1Step :
-    Realizes .exact relocPhase1StepProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_relocPhase1Step :
+    RealizesBounded .exact relocPhase1StepProg WordEncoding.encode WordEncoding.encode
       RelocPhase1StepPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_findLeafDstProg, realizes_writeBitsAtGen]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_findLeafDstProg,
+    realizesBounded_writeBitsAtGen]
   all_goals
     rcases d with ⟨e, numOps⟩
     obtain ⟨rfl, hba0, hfl, hst, h1, hact⟩ := relocPhase1Step_goals h
@@ -1185,12 +1186,12 @@ private theorem realizes_relocPhase1Step :
 private def relocPhase1LoopProg : (RelocEmitEnv × ℕ) × ℕ → Memory.Prog ℕ
   | ((e, numOps), fuel) => iterate relocPhase1StepProg e fuel numOps
 
-private theorem realizes_relocPhase1Loop :
-    Realizes .exact relocPhase1LoopProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_relocPhase1Loop :
+    RealizesBounded .exact relocPhase1LoopProg WordEncoding.encode WordEncoding.encode
       (fun w ((e, n0), fuel) s =>
         iterationSafe relocPhase1StepProg RelocPhase1StepPre w e fuel n0 s)
       (fun _ _ => 0) :=
-  Realizes.iterate₀ WordEncoding.encode WordEncoding.encode realizes_relocPhase1Step
+  RealizesBounded.iterate₀ WordEncoding.encode WordEncoding.encode realizesBounded_relocPhase1Step
     fun ⟨e, _⟩ s => by
     dsimp only [relocPhase1StepProg]
     rw [memoryCost_bind', memoryCost_readBitsAtGenProg]
@@ -1366,10 +1367,10 @@ private def FindFirstNzBodyPre (w : ℕ) : (RelocEmitEnv × ℕ) × (ℕ × ℕ)
   | ((e, b), found, bb), s =>
     ∃ tb, e.w = w ∧ e.Valid tb s.frontier ∧ b < e.nLeaf ∧ found ≤ 1 ∧ Fits w bb
 
-private theorem realizes_findFirstNzBody :
-    Realizes .exact findFirstNzBodyProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_findFirstNzBody :
+    RealizesBounded .exact findFirstNzBodyProg WordEncoding.encode WordEncoding.encode
       FindFirstNzBodyPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen]
+  realize [realizesBounded_readBitsAtGen]
   all_goals
     rcases d with ⟨⟨e, b⟩, found, bb⟩
     obtain ⟨tb, rfl, hv, hb, hf, hbb⟩ := h
@@ -1411,10 +1412,10 @@ private theorem findFirstNzProg_framedTriple {tb : ℕ} {e : RelocEmitEnv} {s : 
   framed_triple
   all_goals simp [arr, *]
 
-private theorem realizes_findFirstNzProg :
-    Realizes .exact findFirstNzProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_findFirstNzProg :
+    RealizesBounded .exact findFirstNzProg WordEncoding.encode WordEncoding.encode
       (fun w e s => ∃ tb, e.w = w ∧ e.Valid tb s.frontier) (fun _ _ => 0) := by
-  have hloop := realizes_forRangeFoldProg realizes_findFirstNzBody fun _ _ => by
+  have hloop := realizesBounded_forRangeFoldProg realizesBounded_findFirstNzBody fun _ _ => by
     dsimp only [findFirstNzBodyProg]
     rw [memoryCost_bind', memoryCost_readBitsAtGenProg]
     omega
@@ -1483,10 +1484,10 @@ private theorem traceCycleStep_goals {w start done cur curOps : ℕ} {e : RelocE
     exact ⟨hv.buf_ba hcur, hv.out_ba hops, by omega, by omega, by omega, hlt2, hlt0, by omega,
       by omega, by omega⟩
 
-private theorem realizes_traceCycleStep :
-    Realizes .exact traceCycleStepProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_traceCycleStep :
+    RealizesBounded .exact traceCycleStepProg WordEncoding.encode WordEncoding.encode
       TraceCycleStepPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_writeBitsAtGen]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_writeBitsAtGen]
   all_goals
     rcases d with ⟨⟨e, start⟩, ⟨done, cur⟩, curOps⟩
     obtain ⟨rfl, hba0, h1, hact⟩ := traceCycleStep_goals h
@@ -1505,12 +1506,13 @@ private def traceCycleLoopProg :
     ((RelocEmitEnv × ℕ) × ((ℕ × ℕ) × ℕ)) × ℕ → Memory.Prog ((ℕ × ℕ) × ℕ)
   | ((ed, st), fuel) => iterate traceCycleStepProg ed fuel st
 
-private theorem realizes_traceCycleLoop :
-    Realizes .exact traceCycleLoopProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_traceCycleLoop :
+    RealizesBounded .exact traceCycleLoopProg WordEncoding.encode WordEncoding.encode
       (fun w ((ed, st), fuel) s =>
         iterationSafe traceCycleStepProg TraceCycleStepPre w ed fuel st s)
       (fun _ _ => 0) :=
-  Realizes.iterate₀ WordEncoding.encode WordEncoding.encode realizes_traceCycleStep fun _ _ => by
+  RealizesBounded.iterate₀ WordEncoding.encode WordEncoding.encode
+    realizesBounded_traceCycleStep fun _ _ => by
     dsimp only [traceCycleStepProg]
     rw [memoryCost_bind', memoryCost_readBitsAtGenProg]
     omega
@@ -1770,11 +1772,11 @@ private theorem relocPhase2Step_goals {w numOps : ℕ} {e : RelocEmitEnv} {s : M
     exact (traceCycleLoopProg_framedTriple hv hst_lt (relocMemInv_update_out hv hno hop_lt hm)
       (cycleInv_init (fun _ _ _ => encodeRelocOp_lt) hrinv hall hpot hst_lt hst_nz)).1
 
-private theorem realizes_relocPhase2Step :
-    Realizes .exact relocPhase2StepProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_relocPhase2Step :
+    RealizesBounded .exact relocPhase2StepProg WordEncoding.encode WordEncoding.encode
       RelocPhase2StepPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_findFirstNzProg, realizes_writeBitsAtGen,
-    realizes_traceCycleLoop]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_findFirstNzProg,
+    realizesBounded_writeBitsAtGen, realizesBounded_traceCycleLoop]
   all_goals
     rcases d with ⟨e, numOps⟩
     obtain ⟨rfl, hba0, hfn, hst, h1, hact⟩ := relocPhase2Step_goals h
@@ -1810,22 +1812,23 @@ private theorem relocPhase2LoopProg_framedTriple {tb : ℕ} {e : RelocEmitEnv} {
       exact relocPhase2StepProg_framedTriple hv hiu hau)
     fun _ _ ⟨hr, hiu, _⟩ _ => ⟨hr, hiu⟩
 
-private theorem realizes_relocPhase2Loop :
-    Realizes .exact relocPhase2LoopProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_relocPhase2Loop :
+    RealizesBounded .exact relocPhase2LoopProg WordEncoding.encode WordEncoding.encode
       (fun w ((e, n0), fuel) s =>
         iterationSafe relocPhase2StepProg RelocPhase2StepPre w e fuel n0 s)
       (fun _ _ => 0) :=
-  Realizes.iterate₀ WordEncoding.encode WordEncoding.encode realizes_relocPhase2Step
+  RealizesBounded.iterate₀ WordEncoding.encode WordEncoding.encode realizesBounded_relocPhase2Step
     fun ⟨e, _⟩ s => by
     dsimp only [relocPhase2StepProg]
     rw [memoryCost_bind', memoryCost_readBitsAtGenProg]
     omega
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `emitRelocGenProg`. -/
-theorem realizes_emitRelocGen :
-    Realizes .exact emitRelocGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`emitRelocGenProg`. -/
+theorem realizesBounded_emitRelocGen :
+    RealizesBounded .exact emitRelocGenProg WordEncoding.encode WordEncoding.encode
       RelocEmitPre (fun _ _ => 0) := by
-  realize [realizes_relocPhase1Loop, realizes_relocPhase2Loop]
+  realize [realizesBounded_relocPhase1Loop, realizesBounded_relocPhase2Loop]
   · clear hwords
     obtain ⟨tb, target, rfl, hv, hwf, hbuf, hdom⟩ := h
     exact (relocPhase1LoopProg_framedTriple hv hwf hbuf hdom).1
