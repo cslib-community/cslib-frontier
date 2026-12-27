@@ -295,6 +295,13 @@ register_result "rational-density-prediction" where
   corollaries := [
     Cslib.LinearPrediction.innovation_of_density_cos_two_mul
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit b384f8e843 against the page \
+    images of Section 4.9 and Problems 4.9 and 4.15 of Gersho and Gray. No registered statement \
+    has changed since then. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23083#issuecomment-8109400822"
   scope := "A stationary sequence in a real inner product space with a spectral density. The \
     factorization is for a quotient of two cosine polynomials that are positive on the unit \
     circle; the factors have real coefficients, constant coefficient one and no zeros in the \

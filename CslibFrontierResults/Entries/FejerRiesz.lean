@@ -31,6 +31,13 @@ register_result "fejer-riesz-positive" where
   corollaries := [
     Cslib.ForMathlib.FejerRiesz.exists_re_aeval_eq
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit b384f8e843 against Sections 1 \
+    and 2 of the arXiv version of Dritschel and Rovnyak. No registered statement has changed \
+    since then. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23083#issuecomment-8109400822"
   scope := "A trigonometric polynomial with complex coefficients and strictly positive values on \
     the unit circle, written as P z / z ^ m for a polynomial P; its degree is then at most 2 m. \
     The factor has degree at most m and no zeros in the closed unit disc. The source states the \
