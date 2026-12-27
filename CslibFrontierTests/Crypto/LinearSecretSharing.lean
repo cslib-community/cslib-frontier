@@ -412,6 +412,8 @@ private theorem sharedParty_reconstruct_concrete :
   intro v
   refine ⟨reconstruct_posFormulaMSP_eq_benalohLeichter (ZMod 2) sharedPartyFormula
     sharedParty_authorized_02 v, ?_⟩
+  dsimp only [v, sharedPartyFormula]
+  simp only [PosFormula.reconstruct_or, PosFormula.reconstruct_and, PosFormula.reconstruct_var]
   decide
 
 private theorem and_unauthorized_reconstruct_ne_benalohLeichter :
@@ -427,8 +429,49 @@ private theorem and_unauthorized_reconstruct_ne_benalohLeichter :
   refine ⟨?_, ?_, ?_⟩
   · rw [PosFormula.authorized_accessStructure_iff]
     decide
-  · decide
+  · dsimp only [φ, v]
+    simp only [PosFormula.reconstruct_and, PosFormula.reconstruct_var]
+    decide
   · simp only [φ, BenalohLeichter.reconstruct, BenalohLeichter.reconstruct?]
+    decide
+
+-- Positive and negative/boundary witnesses for single-pass `PosFormula.reconstruct` and
+-- `PosFormula.recombWeights`: balanced repeated-party conjunction matches `recombWeights` dot
+-- product, left-false disjunction discards the left branch (both value and weights), and empty
+-- coalition returns `0`.
+private example :
+    let φBal : PosFormula 1 := .and (.and (.var 0) (.var 0)) (.and (.var 0) (.var 0))
+    let vBal : (i : ({0} : Finset (Fin 1))) → LinearShare (posFormulaMSP (ZMod 5) φBal) i.val :=
+      fun _ r => (r.val + 2 : ZMod 5)
+    let φOr : PosFormula 3 := .or (.and (.var 0) (.var 1)) (.var 2)
+    let vOr : (i : ({0} : Finset (Fin 3))) → LinearShare (posFormulaMSP (ZMod 5) φOr) i.val :=
+      fun _ _ => 3
+    let vEmpty : (i : (∅ : Finset (Fin 1))) → LinearShare (posFormulaMSP (ZMod 5) φBal) i.val :=
+      fun i => False.elim (Finset.notMem_empty i.val i.property)
+    φBal.reconstruct (ZMod 5) {0} vBal = 4 ∧
+      φBal.reconstruct (ZMod 5) {0} vBal =
+        ∑ i : ({0} : Finset (Fin 1)), dotProduct (φBal.recombWeights (ZMod 5) {0} i) (vBal i) ∧
+      ¬ φOr.accessStructure.authorized {0} ∧
+      φOr.reconstruct (ZMod 5) {0} vOr = 0 ∧
+      φOr.recombWeights (ZMod 5) {0} ⟨0, by decide⟩ ⟨0, by decide⟩ = 0 ∧
+      φBal.reconstruct (ZMod 5) ∅ vEmpty = 0 := by
+  intro φBal vBal φOr vOr vEmpty
+  refine ⟨?_, PosFormula.reconstruct_eq_sum_dotProduct_recombWeights (ZMod 5) φBal {0} vBal,
+    ?_, ?_, ?_, ?_⟩
+  · dsimp only [φBal, vBal]
+    simp only [PosFormula.reconstruct_and, PosFormula.reconstruct_var]
+    decide
+  · rw [PosFormula.authorized_accessStructure_iff]
+    decide
+  · dsimp only [φOr, vOr]
+    simp only [PosFormula.reconstruct_or, PosFormula.reconstruct_and, PosFormula.reconstruct_var]
+    decide
+  · dsimp only [φOr]
+    simp only [PosFormula.recombWeights_or, PosFormula.recombWeights_and,
+      PosFormula.recombWeights_var]
+    decide
+  · dsimp only [φBal, vEmpty]
+    simp only [PosFormula.reconstruct_and, PosFormula.reconstruct_var]
     decide
 
 end CslibFrontierTests.Crypto.LinearComposition
