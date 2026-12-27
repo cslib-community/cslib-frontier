@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.RoundSearch
-public import CslibFrontier.Computability.WordRAM.Realization.ForRange
+import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 
@@ -77,7 +77,7 @@ theorem holdsRecords_rows_iff {b : ℕ} {f : Fin m → Fin n → Fin n × Fin n 
 /-- The lengths in the row for the end of a link. -/
 theorem mem_into {recs : ℕ} {T : STNU.Tables n m} {N : STNU (Fin n) (Fin m) ℤ} {mem : ℕ → ℕ}
     (h : HoldsRecords 3 recs ((T.records N).map recordWords) mem) (k : Fin m) (p : Fin n) :
-    mem (recs + 3 * (T.req.length + k * n) + 3 * p + 2) = BellmanFord.encodeDist (T.into k p) := by
+    mem (recs + 3 * (T.req.length + k * n) + 3 * p + 2) = Signed.encodeDist (T.into k p) := by
   unfold STNU.Tables.records at h
   rw [List.map_append, List.map_append, HoldsRecords.append_iff, HoldsRecords.append_iff,
     holdsRecords_rows_iff] at h
@@ -91,7 +91,7 @@ private theorem rows_update {b : ℕ} {v : Fin m → Fin n} {W : Fin m → Fin n
     {row : Fin n → WithTop ℤ} {mem mem' : ℕ → ℕ}
     (h : ∀ (j : Fin m) (p : Fin n) (i : Fin 3),
       mem (b + 3 * (j * n + p) + i) = recordWords (p, v j, W j p) i)
-    (hrow : ∀ p : Fin n, mem' (b + 3 * (k * n + p) + 2) = BellmanFord.encodeDist (row p))
+    (hrow : ∀ p : Fin n, mem' (b + 3 * (k * n + p) + 2) = Signed.encodeDist (row p))
     (hne : ∀ (j : Fin m) (p : Fin n) (i : Fin 3), (∀ q < n, i.val = 2 → j * n + p ≠ k * n + q) →
       mem' (b + 3 * (j * n + p) + i) = mem (b + 3 * (j * n + p) + i))
     (j : Fin m) (p : Fin n) (i : Fin 3) :
@@ -182,14 +182,14 @@ private theorem realizes_shortenProg :
   all_goals first | omega | exact h.1 | exact h.1.of_le (by omega)
 
 private theorem shortenProg_spec {w a : ℕ} {t : Memory.State} {r : ℤ} {old : WithTop ℤ}
-    (hold : t.mem a = BellmanFord.encodeDist old) (ha : a < t.frontier)
+    (hold : t.mem a = Signed.encodeDist old) (ha : a < t.frontier)
     (hr : Fits w (Signed.encode r)) :
     Memory.FramedTriple w t (shortenProg (a, Signed.encode r)) 2 {a} fun _ t' =>
-      t'.frontier = t.frontier ∧ t'.mem a = BellmanFord.encodeDist (min old r) := by
+      t'.frontier = t.frontier ∧ t'.mem a = Signed.encodeDist (min old r) := by
   unfold shortenProg
   framed_triple
   · rename_i h₁
-    rw [hold, BellmanFord.encodeDist_eq_one_iff] at h₁
+    rw [hold, Signed.encodeDist_eq_one_iff] at h₁
     subst h₁
     rw [min_top_left]
     exact ⟨rfl, Function.update_self ..⟩
@@ -220,7 +220,7 @@ private def storeRowBody (x : RowArgs × ℕ) : Memory.Prog Unit := do
 
 private theorem storeRowBody_spec {w dist potB into start p : ℕ} {t : Memory.State} {h C U L : ℤ}
     {old : WithTop ℤ} (hh : t.mem (potB + p) = Signed.encode h)
-    (hold : t.mem (start + 3 * p + 2) = BellmanFord.encodeDist old)
+    (hold : t.mem (start + 3 * p + 2) = Signed.encodeDist old)
     (hdist : dist + p < t.frontier) (hpot : potB + p < t.frontier)
     (hinto : into + 3 * p + 2 < start) (hstart : start + 3 * p + 2 < t.frontier)
     (hsmall : Fits w (2 * t.mem (dist + p) + Signed.encode C + Signed.encode h + Signed.encode U +
@@ -230,9 +230,9 @@ private theorem storeRowBody_spec {w dist potB into start p : ℕ} {t : Memory.S
     Memory.FramedTriple w t (storeRowBody (⟨dist, potB, into, start, Signed.encode C,
       Signed.encode U, Signed.encode L⟩, p)) 5 {into + 3 * p + 2, start + 3 * p + 2} fun _ t' =>
         t'.frontier = t.frontier ∧
-        t'.mem (into + 3 * p + 2) = BellmanFord.encodeDist d ∧
+        t'.mem (into + 3 * p + 2) = Signed.encodeDist d ∧
         t'.mem (start + 3 * p + 2) =
-          BellmanFord.encodeDist (min old (d.map fun v => max (v - U) L)) := by
+          Signed.encodeDist (min old (d.map fun v => max (v - U) L)) := by
   intro d
   have hne : start + 3 * p + 2 ≠ into + 3 * p + 2 := by omega
   dsimp only [storeRowBody]
@@ -270,7 +270,7 @@ private theorem storeRowBody_spec {w dist potB into start p : ℕ} {t : Memory.S
   have hvf : Fits w (Signed.encode v) := hsmall.of_le (by have := henc v; omega)
   have hrf : Fits w (Signed.encode (max (v - U) L)) :=
     hsmall.of_le (by have := henc (max (v - U) L); have := henc v; omega)
-  have hold₁ : t₁.mem (start + 3 * p + 2) = BellmanFord.encodeDist old := by
+  have hold₁ : t₁.mem (start + 3 * p + 2) = Signed.encodeDist old := by
     simp only [t₁, Function.update_of_ne hne, hold]
   have hshorten := shortenProg_spec (w := w) hold₁ hstart hrf
   have hmax := signedMaxProg_spec w t₁ (v - U) L
@@ -303,7 +303,7 @@ private def rowCells (n into start : ℕ) : Set ℕ :=
 private theorem storeRowsProg_rows {w potB into start : ℕ} {D : Block} {pot : Fin n → ℤ}
     {C U L : ℤ} {old : Fin n → WithTop ℤ} {s : Memory.State}
     (hpot : ∀ p : Fin n, s.mem (potB + p) = Signed.encode (pot p))
-    (hold : ∀ p : Fin n, s.mem (start + 3 * p + 2) = BellmanFord.encodeDist (old p))
+    (hold : ∀ p : Fin n, s.mem (start + 3 * p + 2) = Signed.encodeDist (old p))
     (hdist : D.base + n ≤ s.frontier) (hpotf : potB + n ≤ s.frontier)
     (hinto : into + 3 * n ≤ start) (hstart : start + 3 * n ≤ s.frontier)
     (hdist' : D.base + n ≤ into ∨ start + 3 * n ≤ D.base)
@@ -315,15 +315,15 @@ private theorem storeRowsProg_rows {w potB into start : ℕ} {D : Block} {pot : 
     storeRowsSafe w x s ∧
       Memory.FramedTriple w s (storeRowsProg x) (5 * n) (rowCells n into start) fun _ t =>
         t.frontier = s.frontier ∧ ∀ p : Fin n,
-          t.mem (into + 3 * p + 2) = BellmanFord.encodeDist (tableDist D pot C s p) ∧
-          t.mem (start + 3 * p + 2) = BellmanFord.encodeDist
+          t.mem (into + 3 * p + 2) = Signed.encodeDist (tableDist D pot C s p) ∧
+          t.mem (start + 3 * p + 2) = Signed.encodeDist
             (min (old p) ((tableDist D pot C s p).map fun v => max (v - U) L)) := by
   intro x
   refine forRangeProg_framed (fun k t => t.frontier = s.frontier ∧ ∀ p : Fin n,
-      (p < k → t.mem (into + 3 * p + 2) = BellmanFord.encodeDist (tableDist D pot C s p) ∧
-        t.mem (start + 3 * p + 2) = BellmanFord.encodeDist
+      (p < k → t.mem (into + 3 * p + 2) = Signed.encodeDist (tableDist D pot C s p) ∧
+        t.mem (start + 3 * p + 2) = Signed.encodeDist
           (min (old p) ((tableDist D pot C s p).map fun v => max (v - U) L))) ∧
-      (k ≤ p → t.mem (start + 3 * p + 2) = BellmanFord.encodeDist (old p)))
+      (k ≤ p → t.mem (start + 3 * p + 2) = Signed.encodeDist (old p)))
     ⟨rfl, fun p => ⟨fun h => absurd h (Nat.not_lt_zero _), fun _ => hold p⟩⟩
     (fun k hk t ⟨hfr, ht⟩ hmod => ?_) fun t h _ => ⟨h.1, fun p => (h.2 p).1 p.isLt⟩
   have hd : t.mem (D.base + k) = s.mem (D.base + k) :=
