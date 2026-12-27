@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom2.Core
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
-import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
+import CslibFrontier.Crypto.Protocols.UC.PPT.MultiSessionSim
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -611,39 +611,6 @@ theorem hCom2_multiHybridSim_isPPT {NQ NR : Type} (subNet : WordPort NQ NR)
   obtain ⟨d1⟩ := hS 1
   exact ⟨pairSimCert subNet S fun | ⟨0, _⟩ => d0 | ⟨1, _⟩ => d1⟩
 
-private lemma isCostBounded_pairPortMap_adapt (j : Fin 2) {α : Type}
-    {prog : ProbOracleComp (netSpec (RoutedNetQ 2 HComInput HComBackdoor)
-      (RoutedNetR HComOutput (Option HComOutput))) α} {B : ℕ}
-    (h : OracleComp.IsCostBounded
-      (WordInterface.net (WordPort.sum hcomPartyPort hcomBackPort)).requestCost prog B) :
-    OracleComp.IsCostBounded (WordInterface.net hCom2RealNetPort).requestCost
-      ((pairPortMap j).adapt prog)
-      (B * (max (Encoding.delimit (encFinEnum (Fin 2) 0)).length
-        (Encoding.delimit (encFinEnum (Fin 2) 1)).length + 2)) := by
-  let K := max (Encoding.delimit (encFinEnum (Fin 2) 0)).length
-    (Encoding.delimit (encFinEnum (Fin 2) 1)).length + 2
-  rw [WordInterface.PortMap.adapt, ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-  refine (h.mul_of_le (c := K) (cost' := Sum.elim (fun _ => 0) fun q =>
-    (hCom2RealNetPort.query (.inr (.sub j q))).length + 1) ?_).interpret ?_
-  · rintro (_ | q)
-    · exact Nat.zero_le _
-    · have hreq := congrArg List.length ((pairPortMap j).wordMap_request q)
-      have hKj : 1 + (Encoding.delimit (encFinEnum (Fin 2) j)).length + 1 ≤ K := by
-        fin_cases j
-        · exact Nat.add_le_add_right (le_max_left _ _) 2
-        · exact Nat.add_le_add_right (le_max_right _ _) 2
-      dsimp only [pairPortMap, WordInterface.net, WordInterface.request] at hreq
-      simp only [List.length_cons, List.length_append] at hreq
-      change (hCom2RealNetPort.query (.inr (.sub j q))).length + 1 ≤
-        (((WordPort.sum hcomPartyPort hcomBackPort).query q).length + 1) * K
-      rw [Nat.succ_mul]
-      exact (show (hCom2RealNetPort.query (.inr (.sub j q))).length + 1 ≤
-        ((WordPort.sum hcomPartyPort hcomBackPort).query q).length + K by omega).trans
-        (Nat.add_le_add_right (Nat.le_mul_of_pos_right _ (by omega)) K)
-  · rintro (_ | q)
-    · exact .query _
-    · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _)
-
 /-- The two-session simulator `multiHybridSim S` for `hCom2Hybrid` is `SteadyAdversaryAdmissible`
 over any subroutine network port `subNet` whenever both `S 0` and `S 1` are. -/
 theorem steadyAdversaryAdmissible_hCom2_multiHybridSim {NQ NR : Type} (subNet : WordPort NQ NR)
@@ -672,31 +639,30 @@ theorem steadyAdversaryAdmissible_hCom2_multiHybridSim {NQ NR : Type} (subNet : 
         cases w with
         | nil => exact Sum.inl.inj hq.symm
         | cons b t => cases b <;> first | exact Sum.inl.inj hq.symm | cases hq
-      change OracleComp.IsCostBounded _
-        (((pairSim S p.secParam p.corrupted).handle (.inl qInl)).run s) _
-      rw [hq', pairSim_handle_inl]
+      rw [hq', pairSim_handle_inl (S := S)]
       exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query
         (cost := (WordInterface.net hCom2RealNetPort).requestCost) (.inr (.inl _)))).mono
         (Nat.le_add_left _ _)
     | inr qNet =>
       rcases qNet with e | ⟨j, rq⟩
       · exact Empty.elim e
-      · have hdec := pairSim_sub_decode subNet hq
-        let sFn : (k : Fin 2) → (S k p.secParam p.corrupted).State := s
-        have hstep : ((pairSim S p.secParam p.corrupted).handle (.inr (.sub j rq))).run sFn =
-            (fun x : RoutedNetR HComOutput NR × (S j p.secParam p.corrupted).State =>
-              ((Sum.inr (Sum.inr x.1) : Option HComOutput ⊕ (Empty ⊕ RoutedNetR HComOutput NR)),
-                Function.update sFn j x.2)) <$>
-              (pairPortMap j).adapt (((S j p.secParam p.corrupted).handle rq).run (sFn j)) :=
-          liftPkgMultiSubNet_map j _ _
-        change OracleComp.IsCostBounded _
-          (((pairSim S p.secParam p.corrupted).handle (.inr (.sub j rq))).run sFn) _
-        rw [hstep, hdec]
-        refine (OracleComp.isCostBounded_map_iff _ _ _).mpr
-          ((isCostBounded_pairPortMap_adapt j ?_).mono (Nat.le_add_right _ _))
-        fin_cases j
-        · exact (c0 p _ (sFn 0)).mono (Nat.le_add_right _ _)
-        · exact (c1 p _ (sFn 1)).mono (Nat.le_add_left _ _)
+      · dsimp only [multiHybridSim, pkgMultiHybridSim, pkgMultiHybridSimMachine, StateT.run]
+        refine (isCostBounded_liftPkgMultiSubNet (multiReplyPkg 2 HComOutput (Option HComOutput)) j
+          (WordPort.sum hcomPartyPort hcomBackPort) hCom2RealNetPort K (fun q => ?_)
+          (B := b0 p _ + b1 p _) ?_).mono (Nat.le_add_right _ _)
+        · have hreq := congrArg List.length ((pairPortMap j).wordMap_request q)
+          simp only [pairPortMap, WordInterface.net, List.length_cons, List.length_append] at hreq
+          have hKj : 1 + (Encoding.delimit (encFinEnum (Fin 2) j)).length + 1 ≤ K := by
+            fin_cases j <;> [exact Nat.add_le_add_right (le_max_left _ _) 2;
+              exact Nat.add_le_add_right (le_max_right _ _) 2]
+          rw [Nat.succ_mul]
+          exact (Nat.add_le_add_right (Nat.le_mul_of_pos_right _ (show 0 < K by omega)) K).trans'
+            (by omega)
+        · refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
+          rw [pairSim_sub_decode subNet hq]
+          fin_cases j
+          · exact (c0 p _ (s 0)).mono (Nat.le_add_right _ _)
+          · exact (c1 p _ (s 1)).mono (Nat.le_add_left _ _)
 
 end ComposeTwoSessions
 
