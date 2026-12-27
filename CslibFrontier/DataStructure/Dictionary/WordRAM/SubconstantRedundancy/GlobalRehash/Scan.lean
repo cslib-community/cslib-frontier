@@ -20,7 +20,7 @@ import CslibFrontier.Tactic.StrideOmega.Facts
 Original formalization infrastructure toward `#5349` ([LiLiangYuZhou2024], `arXiv:2310.20536v1`,
 Section 5.5, global-rehash root-seed and bridge-seed sampling). Re-exports
 `GlobalRehash.ScanCommon` and provides the unified filtered histogram scanner `scanFilteredProg`
-shared by Stage 1 (`s₀'`) and Stage 2 (`θ`) in `GlobalRehash.Sample`.
+shared by Stage 1 (`s₀'`) root-seed and Stage 2 (`θ`) bridge-seed sampling.
 
 ## Main definitions
 
@@ -61,11 +61,6 @@ open SeedSampleBase StepCoordProg SubtreeHarvest SubtreePrePass SubtreeRebuild S
 open SubtreeSpace TrinomialEvalProg
 open Cslib.Tactic.StrideOmega (mul_add_le_of_lt)
 open TreeSchedule.SeedAssignment (mem_activeAt_iff)
-
-private abbrev gsRes {α : Type} (s : Memory.State) (p : Memory.Prog α) : α :=
-  (Memory.spec 0).clientResult s p
-private abbrev gsSt {α : Type} (s : Memory.State) (p : Memory.Prog α) : Memory.State :=
-  (Memory.spec 0).clientState s p
 
 /-! ## Section 1: Unified Filtered Histogram Scanner (`scanFilteredProg`) -/
 
@@ -179,23 +174,6 @@ private word_enc_structure encScanItemEnv : ScanItemEnv where
   idBits1 : wordWords, u1 : wordWords, t1 : wordWords
 private instance : WordEncoding ScanItemEnv := ⟨39, encScanItemEnv⟩
 
-private def gsScanItemStepProg : (ScanItemEnv × ℕ) × ℕ → Memory.Prog ℕ
-  | ((e, i), pfOld) => do
-    let b := e.buf.itemsBitOff + i * e.buf.stride
-    let f0 ← readBitsAtGenProg ⟨e.buf.streamBase, b, e.buf.fieldBits, e.buf.w⟩
-    let f1 ← readBitsAtGenProg ⟨e.buf.streamBase, b + e.buf.fieldBits, e.buf.fieldBits, e.buf.w⟩
-    let z := f0 + (f1 <<< e.idBits1)
-    let keep ← gsEvalKeepProg ((e.tp, z), e.t1)
-    if keep = 1 then do
-      let h0 ← routerRoundGenProg (e.rp0, z)
-      let h1 ← routerRoundGenProg (setRouterBitOff e.rp0 e.altSeedOff, z)
-      let vNew := (e.u1 ^^^ h0) ^^^ h1
-      let cOff := e.cntBitOff + vNew * e.ptrBits
-      let cur ← readBitsAtGenProg ⟨e.buf.streamBase, cOff, e.ptrBits, e.buf.w⟩
-      writeBitsAtGenProg (⟨e.buf.streamBase, cOff, e.ptrBits, e.buf.w⟩, cur + 1)
-      pure (pfOld + 1)
-    else pure pfOld
-
 private abbrev gsItemKeepProg (e : ScanItemEnv) (z pfOld : ℕ) : Memory.Prog ℕ := do
   let h0 ← routerRoundGenProg (e.rp0, z)
   let h1 ← routerRoundGenProg (setRouterBitOff e.rp0 e.altSeedOff, z)
@@ -205,35 +183,46 @@ private abbrev gsItemKeepProg (e : ScanItemEnv) (z pfOld : ℕ) : Memory.Prog �
   writeBitsAtGenProg (⟨e.buf.streamBase, cOff, e.ptrBits, e.buf.w⟩, cur + 1)
   pure (pfOld + 1)
 
+private def gsScanItemStepProg : (ScanItemEnv × ℕ) × ℕ → Memory.Prog ℕ
+  | ((e, i), pfOld) => do
+    let b := e.buf.itemsBitOff + i * e.buf.stride
+    let f0 ← readBitsAtGenProg ⟨e.buf.streamBase, b, e.buf.fieldBits, e.buf.w⟩
+    let f1 ← readBitsAtGenProg ⟨e.buf.streamBase, b + e.buf.fieldBits, e.buf.fieldBits, e.buf.w⟩
+    let z := f0 + (f1 <<< e.idBits1)
+    let keep ← gsEvalKeepProg ((e.tp, z), e.t1)
+    if keep = 1 then gsItemKeepProg e z pfOld else pure pfOld
+
 private def GsScanItemKeepPre (w : ℕ) (e : ScanItemEnv) (z pfOld : ℕ) (s : Memory.State) : Prop :=
   let p0 := routerRoundGenProg (e.rp0, z)
-  let s1 := gsSt s p0
+  let s1 := (Memory.spec 0).clientState s p0
   let p1 := routerRoundGenProg (setRouterBitOff e.rp0 e.altSeedOff, z)
-  let s2 := gsSt s1 p1
-  let x0 := e.u1 ^^^ gsRes s p0
-  let vNew := x0 ^^^ gsRes s1 p1
+  let s2 := (Memory.spec 0).clientState s1 p1
+  let x0 := e.u1 ^^^ (Memory.spec 0).clientResult s p0
+  let vNew := x0 ^^^ (Memory.spec 0).clientResult s1 p1
   let cOff := e.cntBitOff + vNew * e.ptrBits
   let acc : BitAccess := ⟨e.buf.streamBase, cOff, e.ptrBits, e.buf.w⟩
   let pR := readBitsAtGenProg acc
   RouterRoundPre w (e.rp0, z) s ∧
   RouterRoundPre w (setRouterBitOff e.rp0 e.altSeedOff, z) s1 ∧
   Fits w x0 ∧ Fits w vNew ∧ Fits w cOff ∧
-  BitAccessPre w acc s2 ∧ BitAccessPre w acc (gsSt s2 pR) ∧
-  Fits w (gsRes s2 pR + 1) ∧ Fits w (pfOld + 1)
+  BitAccessPre w acc s2 ∧ BitAccessPre w acc ((Memory.spec 0).clientState s2 pR) ∧
+  Fits w ((Memory.spec 0).clientResult s2 pR + 1) ∧ Fits w (pfOld + 1)
 
 private def GsScanItemStepPre (w : ℕ) : (ScanItemEnv × ℕ) × ℕ → Memory.State → Prop
   | ((e, i), pfOld), s =>
     let b := e.buf.itemsBitOff + i * e.buf.stride
     let a0 : BitAccess := ⟨e.buf.streamBase, b, e.buf.fieldBits, e.buf.w⟩
     let a1 : BitAccess := ⟨e.buf.streamBase, b + e.buf.fieldBits, e.buf.fieldBits, e.buf.w⟩
-    let s1 := gsSt s (readBitsAtGenProg a0)
-    let s2 := gsSt s1 (readBitsAtGenProg a1)
-    let z := gsRes s (readBitsAtGenProg a0) + (gsRes s1 (readBitsAtGenProg a1) <<< e.idBits1)
+    let s1 := (Memory.spec 0).clientState s (readBitsAtGenProg a0)
+    let s2 := (Memory.spec 0).clientState s1 (readBitsAtGenProg a1)
+    let z := (Memory.spec 0).clientResult s (readBitsAtGenProg a0) +
+      ((Memory.spec 0).clientResult s1 (readBitsAtGenProg a1) <<< e.idBits1)
     let pK := gsEvalKeepProg ((e.tp, z), e.t1)
     1 ≤ w ∧ Fits w (b + e.buf.fieldBits) ∧ BitAccessPre w a0 s ∧
     BitAccessPre w a1 s1 ∧
     Fits w z ∧ GsEvalKeepPre w ((e.tp, z), e.t1) s2 ∧
-    (gsRes s2 pK = 1 → GsScanItemKeepPre w e z pfOld (gsSt s2 pK))
+    ((Memory.spec 0).clientResult s2 pK = 1 →
+      GsScanItemKeepPre w e z pfOld ((Memory.spec 0).clientState s2 pK))
 
 private theorem realizesBounded_gsScanItemStep :
     RealizesBounded .exact gsScanItemStepProg encode encode GsScanItemStepPre (fun _ _ => 0) := by
@@ -275,12 +264,13 @@ private def gsScanRootStepProg : (ScanRootEnv × ℕ) × ℕ → Memory.Prog ℕ
 private def GsScanRootStepPre (w : ℕ) : (ScanRootEnv × ℕ) × ℕ → Memory.State → Prop
   | ((e, u1), okOld), s =>
     let pH := harvestRootSubtreeGenProg (e.hv, u1)
-    let len := gsRes s pH
-    let sH := gsSt s pH
+    let len := (Memory.spec 0).clientResult s pH
+    let sH := (Memory.spec 0).clientState s pH
     let pL := forRangeFoldProg gsScanItemStepProg (gsMkItemEnv e u1) len 0
     HarvestSubtreePre w (e.hv, u1) s ∧
     forRangeFoldSafe gsScanItemStepProg GsScanItemStepPre w (gsMkItemEnv e u1) len 0 sH ∧
-    PrefBalPre w ⟨len, gsRes sH pL, e.q, e.tBr, e.t1, okOld⟩ (gsSt sH pL)
+    PrefBalPre w ⟨len, (Memory.spec 0).clientResult sH pL, e.q, e.tBr, e.t1, okOld⟩
+      ((Memory.spec 0).clientState sH pL)
 
 private theorem realizesBounded_gsScanRootStep :
     RealizesBounded .exact gsScanRootStepProg encode encode GsScanRootStepPre (fun _ _ => 0) := by
@@ -330,17 +320,18 @@ private abbrev gsTriggerProg (a : ScanFilteredArgs) (rp0 : RouterEvalParams) (ok
 private def GsTriggerPre (w : ℕ) (a : ScanFilteredArgs) (rp0 : RouterEvalParams)
     (okOld : ℕ) (s : Memory.State) : Prop :=
   let pA := gsEvalKeepProg ((a.env.br.toParams a.env.hv.de.sc, a.env.xR), a.t1)
-  let s1 := gsSt s pA
+  let s1 := (Memory.spec 0).clientState s pA
   let pH := routerRoundGenProg (setRouterBitOff rp0 a.env.altSeedOff, a.env.xR)
-  let s2 := gsSt s1 pH
-  let vx := a.env.xL ^^^ gsRes s1 pH
+  let s2 := (Memory.spec 0).clientState s1 pH
+  let vx := a.env.xL ^^^ (Memory.spec 0).clientResult s1 pH
   let cOff := a.cntBitOff + vx * a.env.hv.fe.ptrBits
   let acc : BitAccess := ⟨a.env.hv.fe.streamBase, cOff, a.env.hv.fe.ptrBits, a.env.hv.fe.w⟩
   let pR := readBitsAtGenProg acc
   GsEvalKeepPre w ((a.env.br.toParams a.env.hv.de.sc, a.env.xR), a.t1) s ∧
   RouterRoundPre w (setRouterBitOff rp0 a.env.altSeedOff, a.env.xR) s1 ∧
   Fits w vx ∧ Fits w cOff ∧ BitAccessPre w acc s2 ∧
-  GsAdjustCntPre w ((acc, (gsRes s2 pR, okOld)), (gsRes s pA, a.env.opMode)) (gsSt s2 pR)
+  GsAdjustCntPre w ((acc, ((Memory.spec 0).clientResult s2 pR, okOld)),
+    ((Memory.spec 0).clientResult s pA, a.env.opMode)) ((Memory.spec 0).clientState s2 pR)
 
 /-- Non-exposed unified filtered histogram scanner: zeroes `a.cntBitOff[0..N₁)`, harvests every
 level-`1` subtree, reroutes each kept key under `altSeedOff`, checks `Ao` prefix balance inline
@@ -350,27 +341,21 @@ def scanFilteredProg (a : ScanFilteredArgs) : Memory.Prog ℕ := do
   let _ ← zeroBucketLoopProg ((gsMkCntEnv a, 0), a.env.hv.fe.numRoots)
   let okOld ← forRangeFoldProg gsScanRootStepProg (gsMkRootEnv a p0.topRouter)
     a.env.hv.fe.numRoots 1
-  let adj ← gsEvalKeepProg ((a.env.br.toParams a.env.hv.de.sc, a.env.xR), a.t1)
-  let hx ← routerRoundGenProg (setRouterBitOff p0.topRouter a.env.altSeedOff, a.env.xR)
-  let vx := a.env.xL ^^^ hx
-  let cOff := a.cntBitOff + vx * a.env.hv.fe.ptrBits
-  let acc : BitAccess := ⟨a.env.hv.fe.streamBase, cOff, a.env.hv.fe.ptrBits, a.env.hv.fe.w⟩
-  let cur ← readBitsAtGenProg acc
-  gsAdjustCntProg ((acc, (cur, okOld)), (adj, a.env.opMode))
+  gsTriggerProg a p0.topRouter okOld
 
 /-- Non-exposed safety domain for `scanFilteredProg`, discharged by `scanFiltered_spec`. -/
 def ScanFilteredPre (w : ℕ) (a : ScanFilteredArgs) (s : Memory.State) : Prop :=
   let pB := buildPrimZeroOneGenProg a.env.hv.de
-  let rp0 := (gsRes s pB).topRouter
-  let s1 := gsSt s pB
+  let rp0 := ((Memory.spec 0).clientResult s pB).topRouter
+  let s1 := (Memory.spec 0).clientState s pB
   let pZ := zeroBucketLoopProg ((gsMkCntEnv a, 0), a.env.hv.fe.numRoots)
-  let s2 := gsSt s1 pZ
+  let s2 := (Memory.spec 0).clientState s1 pZ
   let pL := forRangeFoldProg gsScanRootStepProg (gsMkRootEnv a rp0) a.env.hv.fe.numRoots 1
   1 ≤ w ∧ BuildZeroOneStepPre w a.env.hv.de s ∧
   ZeroBucketLoopPre w ((gsMkCntEnv a, 0), a.env.hv.fe.numRoots) s1 ∧
   forRangeFoldSafe gsScanRootStepProg GsScanRootStepPre w
     (gsMkRootEnv a rp0) a.env.hv.fe.numRoots 1 s2 ∧
-  GsTriggerPre w a rp0 (gsRes s2 pL) (gsSt s2 pL)
+  GsTriggerPre w a rp0 ((Memory.spec 0).clientResult s2 pL) ((Memory.spec 0).clientState s2 pL)
 
 /-- `scanFilteredProg` always issues at least one memory operation (from its unconditional
 trigger-bucket `readBitsAtGenProg` call, even when `numRoots = 0`). -/
@@ -405,9 +390,6 @@ private def gsScratchFp : StoreFootprint CoreRegion where
 private def gsItemFp (cntReg : CoreRegion) : StoreFootprint CoreRegion where
   bits rg := Set.ofPred fun _ => rg = .scratch ∨ rg = cntReg
   resize := ∅
-
-private theorem gsModRefl {F : StoreFootprint CoreRegion} (r : AddressSpaceStore CoreRegion) :
-    ModifiesStore F r r := ⟨fun _ => rfl, fun _ _ => rfl, id, fun _ _ _ => rfl⟩
 
 private theorem gsCardFilterInsert {α : Type*} [DecidableEq α] {S : Finset α} {x : α}
     (hx : x ∉ S) (p : α → Prop) [DecidablePred p] :
@@ -469,7 +451,7 @@ private abbrev gsOldBal (c : GlobalSampleCtx h) (θ : BridgeSeed (canonicalSched
     (t1 : ℕ) (u : Fin ((canonicalSchedule h).numNodes 1)) : Prop :=
   let P := canonicalSchedule h
   let Ao := c.st.seeds.primSetAt (P.paddedDom c.d) 1 (Nat.one_le_of_lt P.two_le_depth) u
-  t1 = 0 ∨ prefBalIneq Ao.card (Ao.filter fun p => (bridgeRound P θ p).val < t1).card
+  t1 = 0 ∨ prefBalIneq Ao.card (prefixRoundLoad P θ Ao t1)
     (P.delta 1 / 4) (2 ^ bridgeStepBits P) t1
 
 private abbrev gsCntMatch (c : GlobalSampleCtx h) (base : ℕ) (cntReg : CoreRegion)
@@ -525,7 +507,7 @@ structure ScanFilteredPost (c : GlobalSampleCtx h) (base : ℕ) (cntReg : CoreRe
       (workBridgeSeedOffOf P) P.cap c.w s₀.mem
     okOld = 1 ↔ ∀ u : Fin (P.numNodes 1),
       let Ao := c.st.seeds.primSetAt (P.paddedDom c.d) 1 (Nat.one_le_of_lt P.two_le_depth) u
-      t1 = 0 ∨ prefBalIneq Ao.card (Ao.filter fun p => (bridgeRound P θ p).val < t1).card
+      t1 = 0 ∨ prefBalIneq Ao.card (prefixRoundLoad P θ Ao t1)
         (P.delta 1 / 4) (2 ^ bridgeStepBits P) t1
 
 private abbrev gsGAlt (c : GlobalSampleCtx h) (base : ℕ) (mem : ℕ → ℕ) :
@@ -649,8 +631,7 @@ private theorem gsFitsOfLeN (h : ValidRegime U V n R p_min q_min p_max q_max)
 private theorem gsFitsNodeOne {w : ℕ} (hU : U ≤ 2 ^ w)
     (u : Fin ((canonicalSchedule h).numNodes 1)) : Fits w u.val :=
   gsFitsOfLeN h hU (u.isLt.le.trans
-    (((canonicalSchedule h).numNodes_le_cap
-      (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth)).trans_eq (canonicalSchedule_cap h)))
+    (canonical_numNodes_le_n h (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth)))
 
 private theorem gsCntSlot_spec {w base val : ℕ} {cntReg : CoreRegion} {s : Memory.State}
     (hU : U ≤ 2 ^ w) (hfr : base + totalSpaceWords h w ≤ s.frontier)
@@ -761,9 +742,10 @@ private theorem gsRouterZero_spec {w base off : ℕ} {s : Memory.State}
     ⟨two_mul_routerRightUniv_zero_lt_univ h, z.isLt⟩
   have hB : 2 ^ P.branchBits 0 = P.numNodes 1 :=
     (Nat.one_mul (P.branchFactor 0)).symm.trans (P.numNodes_succ 0).symm
-  obtain ⟨hp, hft⟩ := routerRoundProg_spec (canonical_seedEvalReady_forest h hU hfr htab) hwf
-    (Nat.zero_lt_two.trans_le P.two_le_depth) hbd z (show z.val < 2 ^ w by omega)
-  exact ⟨hp, (hft.frame_mono (canonical_routerZero_scratch_subset h w base _ off _)).mono le_rfl
+  have hrdy := canonical_seedEvalReady_forest h hU hfr htab
+  have h0d : 0 < P.depth := Nat.zero_lt_two.trans_le P.two_le_depth
+  obtain ⟨hp, hft⟩ := routerRoundProg_spec hrdy hwf h0d hbd z (show z.val < 2 ^ w by omega)
+  exact ⟨hp, (hft.frame_mono (routerScratch_sub_Ico (off := off) hrdy h0d)).mono le_rfl
     fun r _ ⟨hr, hfr', hwf', _⟩ =>
       ⟨hr, gsFitsNodeOne hU ⟨r, (hr.trans_lt (Fin.isLt _)).trans_eq hB⟩, hfr', hwf'⟩⟩
 
@@ -860,7 +842,7 @@ private theorem gsItemKeep_spec {sH t : Memory.State} {u₁ : Fin ((canonicalSch
   have hset := gsSetAltRp (h := h) c.w base
   refine ⟨?_, ?_⟩
   · dsimp only [zf, P] at hr_0 hs_0 hr_1 hs_1
-    dsimp only [GsScanItemKeepPre, gsRes, gsSt, e, gsCanItemEnv, z, P]
+    dsimp only [GsScanItemKeepPre, e, gsCanItemEnv, z, P]
     rw [hset, hr_0, hs_0, hr_1, hs_1, hv_eq, clientState_readBitsAtGenProg,
       clientResult_readBitsAtGenProg]
     exact ⟨hr0_p, hr1_p, Nat.xor_lt_two_pow (gsFitsNodeOne c.u_fit.le u₁) h0_fit,
@@ -1011,7 +993,7 @@ private theorem gsScanItemStep_spec {sH t : Memory.State}
   obtain ⟨hbr_p, hbr_ft⟩ := gsItemBranch_spec hb hmodH ⟨hfrk.trans hfrt, hwfk, hmodk⟩ hcntk
     (hpx k hk).node_eq hxs hcard hpf_le hkp_v
   refine ⟨?_, ?_⟩
-  · dsimp only [GsScanItemStepPre, gsRes, gsSt, e, gsCanItemEnv, canonicalItemBuf]
+  · dsimp only [GsScanItemStepPre, e, gsCanItemEnv, canonicalItemBuf]
     rw [clientState_readBitsAtGenProg, clientState_readBitsAtGenProg,
       clientResult_readBitsAtGenProg, clientResult_readBitsAtGenProg, hf0, hf1, hz_eq]
     dsimp only [z, P]
@@ -1067,8 +1049,8 @@ private theorem gsScanItems_spec {sH : Memory.State} {u₁ : Fin ((canonicalSche
     (fun k pf t => GsStateOk c base s₀ (gsItemFp cntReg) sH.mem t ∧
       pf = ((ks.take k).toFinset.filter (keepKey P (gsTheta h c.w base s₀.mem) t1)).card ∧
       gsCnt0 c base cntReg s₀ t1 (seen k) t.mem)
-    ⟨⟨hfrH, hwfH, gsModRefl _⟩, by simp only [List.take_zero, List.toFinset_nil,
-        Finset.filter_empty, Finset.card_empty],
+    ⟨⟨hfrH, hwfH, ⟨fun _ => rfl, fun _ _ => rfl, id, fun _ _ _ => rfl⟩⟩,
+      by simp only [List.take_zero, List.toFinset_nil, Finset.filter_empty, Finset.card_empty],
       by simpa only [seen, List.take_zero, List.toFinset_nil, Finset.union_empty] using hcntH⟩
     (fun k hk pf t ⟨hst, hpf_eq, hcnt⟩ _ => ?_)
     (fun pf t ⟨⟨hfrt, hwft, hmodt⟩, hpf_eq, hcnt⟩ _ => ?_)
@@ -1125,11 +1107,10 @@ private theorem gsOldBal_iff (u₁ : Fin ((canonicalSchedule h).numNodes 1)) {le
   · simp only [ht0, true_or]
   · have hAo := (c.st.seeds.card_primSetAt_eq c.wf_pad.goodSeeds
       (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth) u₁).trans hlen.symm
-    have hpfAo : ((c.st.seeds.primSetAt ((canonicalSchedule h).paddedDom c.d) 1
-        (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth) u₁).filter fun p =>
-          (bridgeRound (canonicalSchedule h) (gsTheta h c.w base s₀.mem) p).val < t1).card =
-        pf := by
-      rw [card_primSetAt_one_filter_eq, hpf]
+    have hpfAo : prefixRoundLoad (canonicalSchedule h) (gsTheta h c.w base s₀.mem)
+        (c.st.seeds.primSetAt ((canonicalSchedule h).paddedDom c.d) 1
+          (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth) u₁) t1 = pf := by
+      rw [prefixRoundLoad, card_primSetAt_one_filter_eq, hpf]
       congr 1
       ext y
       simp only [Finset.mem_filter, mem_activeAt_iff, keepKey, ht0, false_or, and_assoc]
@@ -1191,7 +1172,7 @@ private theorem gsScanRootStep_spec {k okOld : ℕ} {t : Memory.State}
   · have hhv_e : re.hv = canonicalHarvestSubtreeEnv h c.w base := rfl
     have hie : gsMkItemEnv re k = gsCanItemEnv c base cntReg k t1 := rfl
     dsimp only [u₁] at hr_h hs_h hr_l hs_l
-    dsimp only [GsScanRootStepPre, gsRes, gsSt]
+    dsimp only [GsScanRootStepPre]
     rw [hhv_e, hie, hr_h, hs_h, hr_l, hs_l]
     exact ⟨hhv_p, hsafe, hpb_pre⟩
   · dsimp only [gsScanRootStepProg]
@@ -1333,7 +1314,7 @@ private theorem gsTrigger_spec {okOld : ℕ} {s : Memory.State}
   · have htp : (canonicalBridgeTriScalars (canonicalSchedule h)).toParams
         (canonicalHarvestSubtreeEnv h c.w base).de.sc = canonicalBridgeTriParams h c.w base := rfl
     dsimp only [zf, P] at hxR hr_h hs_h hv_eq
-    dsimp only [GsTriggerPre, gsRes, gsSt, a, canonicalGlobalScanEnv, rp0, P]
+    dsimp only [GsTriggerPre, a, canonicalGlobalScanEnv, rp0, P]
     rw [htp, hxR, hset, hr_a, hs_a, hr_h, hs_h, hv_eq, clientState_readBitsAtGenProg,
       clientResult_readBitsAtGenProg]
     exact ⟨hk_p, hr_p, gsFitsNodeOne c.u_fit.le v, hfc, hba, hadj_p⟩
@@ -1393,7 +1374,7 @@ theorem scanFiltered_spec (c : GlobalSampleCtx h) {base t1 : ℕ} {cntReg : Core
     rw [hp0]
     rfl
   refine ⟨?_, ?_⟩
-  · dsimp only [ScanFilteredPre, gsRes, gsSt]
+  · dsimp only [ScanFilteredPre]
     have hde : arg.env.hv.de = descEnvOf (canonicalTreeLayout h c.w base) := rfl
     have hce : gsMkCntEnv arg =
       { w := c.w, streamBase := (canonicalTreeLayout h c.w base).mm.streamBase,

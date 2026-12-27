@@ -44,9 +44,9 @@ rerouting and trigger-key contracts, the prefix-balance checker `checkPrefBalPro
 
 ## Main results
 
-* `canonical_bridgeTriParamsValid`, `canonical_bridgeTri_deg_and_scratch`,
-  `canonical_routerZero_scratch_subset`: canonical `TrinomialParamsValid`
-  over `forestBitOffOf P`, and scratch-window containment for bridge and level-`0` router calls.
+* `canonical_bridgeTriParamsValid`, `canonical_bridgeTri_deg_and_scratch`: canonical
+  `TrinomialParamsValid` over `forestBitOffOf P`, and degree / scratch-window containment for
+  bridge-router calls.
 * `treeMemRep_of_coreModifies`, `coreModifies_of_region_slice`, `coreModifies_of_scratch`,
   `readBitsAt_eq_of_coreView`, `extractAltTop_eq_of_coreModifies`,
   `extractBridgeSeed_eq_of_coreModifies`, `canonical_cntRegion_valid`: `coreView` framing and
@@ -55,9 +55,9 @@ rerouting and trigger-key contracts, the prefix-balance checker `checkPrefBalPro
   `harvestRootSubtree_spec`: `TreeMemRep`-free read-only level-`1` harvest specification and
   `RealizesBounded .exact` (`work = 0`) certificate.
 * `val_prim1ToRouterRight_eq`, `val_prim1ToRouterRight_of_key`, `val_nodeAt_one_eq`,
-  `reroute_nodeAt_one_eq`, `card_primSetAt_one_filter_eq`, `paddedSplitZero_of_keyEnc`,
+  `reroute_nodeAt_one_eq`, `paddedSplitZero_of_keyEnc`,
   `realizesBounded_checkPrefBal`, `checkPrefBal_framedTriple`: overflow-free level-`1` rerouting,
-  filtered `primSetAt` cardinality, sentinel-safe splitting, and prefix-balance checker spec.
+  sentinel-safe splitting, and prefix-balance checker spec.
 * `prefBal_mul_le_cap`, `bridgeSeedBits_le_cap`, `stage1CheckCost_le_sq`,
   `stage2CheckCost_le_sq`: word-fit and `≤ n * n` memory-cost bounds across `ValidRegime`.
 
@@ -90,11 +90,6 @@ open Layout LeafMinimap LeafSpillover Ops RootStorage RouterEvalProg SeedSampleB
 open SubtreeHarvest SubtreePrePass SubtreeRebuild SubtreeSample SubtreeSpace TrinomialEvalProg
 open TreeSchedule.SeedAssignment (mem_activeAt_iff)
 open scoped BigOperators
-
-private abbrev grRes {α : Type} (s : Memory.State) (p : Memory.Prog α) : α :=
-  (Memory.spec 0).clientResult s p
-private abbrev grSt {α : Type} (s : Memory.State) (p : Memory.Prog α) : Memory.State :=
-  (Memory.spec 0).clientState s p
 
 /-! ## Section 1: Bridge-Seed Extraction and Canonical Trinomial Parameters -/
 
@@ -165,14 +160,9 @@ section WithH
 variable (h : ValidRegime U V n R p_min q_min p_max q_max)
 
 include h in
-private theorem grLogGe : 2560000 ≤ Nat.log 2 n :=
-  (Nat.le_mul_of_pos_right 2560000
-    (Nat.one_le_pow 4 (max q_min 1 + p_max + 4) (by omega))).trans h.poly_le_log
-
-include h in
 private theorem grLogPowLe {D : ℕ} (hD1 : 1 ≤ D) (hD : D ≤ 25) : (Nat.log 2 n) ^ D ≤ n := by
   have hsq : 4 * D ^ 2 ≤ 4 * 25 ^ 2 := Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left hD 2)
-  have ⟨hL, hn⟩ := And.intro (grLogGe h) h.two_le_n
+  have ⟨hL, hn⟩ := And.intro (log_n_ge_2560000 h) h.two_le_n
   exact (Nat.pow_le_two_pow (b := Nat.log 2 n) hD1 (by omega)).trans
     (Nat.pow_log_le_self 2 (show n ≠ 0 by omega))
 
@@ -180,13 +170,6 @@ include h in
 private theorem grLogLtW {w : ℕ} (hU : U ≤ 2 ^ w) : Nat.log 2 n < w := by
   have ⟨hn, h2n⟩ := And.intro h.two_le_n h.two_mul_n_le_univ
   exact (Nat.log_lt_iff_lt_pow Nat.one_lt_two (show n ≠ 0 by omega)).mpr (by omega)
-
-private theorem grTwoClmulLtW {w : ℕ} (hU : U ≤ 2 ^ w) :
-    2 * clmulChunkBits (canonicalSchedule h).cap < w := by
-  have ⟨hcb, hL4, hLw⟩ := And.intro (clmulChunkBits_le n) (And.intro h.four_le_log (grLogLtW h hU))
-  rw [max_eq_left h.two_le_n, max_eq_right (by omega : 1 ≤ Nat.log 2 n / 3)] at hcb
-  rw [canonicalSchedule_cap h]
-  omega
 
 private theorem grUnivLePad : U ≤ (canonicalSchedule h).paddedUniv := by
   have hu := (canonicalSchedule h).univ_add_cap_le_paddedUniv
@@ -235,18 +218,19 @@ private theorem grBridgeDegLe :
     let P := canonicalSchedule h
     trinomialDeg (P.routerRightUniv 0) (bridgeStepBits P) ≤
         3 * Nat.clog 2 (max P.paddedUniv 2) ∧
-      trinomialDeg (P.routerRightUniv 0) (bridgeStepBits P) ≤ 3 * (Nat.log 2 n) ^ 2 := by
-  have ⟨hR0, hup⟩ := And.intro (two_mul_routerRightUniv_zero_lt_univ h) (grUnivLePad h)
-  exact grTriDegLe h (by omega) ((canonical_bridgeStepBits_lt_log h).le.trans (grLogLeClogPad h))
+      trinomialDeg (P.routerRightUniv 0) (bridgeStepBits P) ≤ 3 * (Nat.log 2 n) ^ 2 :=
+  grTriDegLe h (routerRightUniv_le_paddedUniv (canonicalSchedule h) (Nat.zero_le _))
+    ((canonical_bridgeStepBits_lt_log h).le.trans (grLogLeClogPad h))
 
 private theorem grKDegZeroLe :
     2 * FeistelPerm.childRouterHalfInd ((canonicalSchedule h).nHigh 0) ≤ 8 * Nat.log 2 n := by
-  have ⟨hk, hL⟩ := And.intro (canonicalSchedule_childRouterHalfInd_nHigh_zero_le h) (grLogGe h)
+  have ⟨hk, hL⟩ :=
+    And.intro (canonicalSchedule_childRouterHalfInd_nHigh_zero_le h) (log_n_ge_2560000 h)
   omega
 
 include h in
 private theorem grNineLogSqLtU : 9 * (Nat.log 2 n) ^ 2 < U := by
-  have ⟨hL, hn, h2n⟩ := And.intro (grLogGe h) (And.intro h.two_le_n h.two_mul_n_le_univ)
+  have ⟨hL, hn, h2n⟩ := And.intro (log_n_ge_2560000 h) (And.intro h.two_le_n h.two_mul_n_le_univ)
   have h9 : 9 * (Nat.log 2 n) ^ 2 ≤ n :=
     ((Nat.mul_le_mul_right _ (by omega : 9 ≤ Nat.log 2 n)).trans_eq (pow_succ' _ 2).symm).trans
       (grLogPowLe h (by decide : 1 ≤ 3) (by decide))
@@ -254,8 +238,7 @@ private theorem grNineLogSqLtU : 9 * (Nat.log 2 n) ^ 2 < U := by
 
 private theorem grTwoPowBranchZeroLe : 2 ^ (canonicalSchedule h).branchBits 0 ≤ n :=
   (grNumNodesOneEq _).symm.trans_le
-    (((canonicalSchedule h).numNodes_le_cap
-      (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth)).trans_eq (canonicalSchedule_cap h))
+    (canonical_numNodes_le_n h (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth))
 
 /-- The canonical bridge-router field degree fits strictly below `U`, and its trinomial scratch
 window lies inside `CoreRegion.scratch`. -/
@@ -271,23 +254,6 @@ theorem canonical_bridgeTri_deg_and_scratch (w base : ℕ) :
   have h9U := grNineLogSqLtU h
   exact ⟨by omega, fun _ ⟨ha, hb⟩ =>
     ⟨ha, hb.trans_le (Nat.add_le_add_left (grTriScratchLe h hdegC) base)⟩⟩
-
-/-- The canonical level-`0` router scratch window lies inside `CoreRegion.scratch`. -/
-theorem canonical_routerZero_scratch_subset (w base sb off cl : ℕ) :
-    let P := canonicalSchedule h
-    routerScratchSet w (mkRouterEvalParams P 0 w sb off cl base P.cap) ⊆
-      Set.Ico base (base + scratchWords P w) := by
-  dsimp only [routerScratchSet, mkRouterEvalParams]
-  by_cases hdt : (canonicalSchedule h).usesDoubleTabRouter 0
-  · simp only [hdt, ↓reduceIte]
-    exact Set.empty_subset _
-  · simp only [hdt, ↓reduceIte, zero_ne_one]
-    have ⟨hR0, hup⟩ := And.intro (two_mul_routerRightUniv_zero_lt_univ h) (grUnivLePad h)
-    have ⟨h2n, hB⟩ := And.intro h.two_mul_n_le_univ (grTwoPowBranchZeroLe h)
-    have hdeg := (grTriDegLe h (T := (canonicalSchedule h).routerRightUniv 0)
-      (s := (canonicalSchedule h).branchBits 0) (by omega)
-      (grExpLeClogPad (canonicalSchedule h) (by omega))).1
-    exact fun _ ⟨ha, hb⟩ => ⟨ha, hb.trans_le (Nat.add_le_add_left (grTriScratchLe h hdeg) base)⟩
 
 end WithH
 
@@ -318,7 +284,8 @@ theorem canonical_bridgeTriParamsValid {w base : ℕ}
       (canonicalTreeLayout h w base).mm.streamBase := hscr_cl.trans (Nat.le_add_right _ _)
   exact
     { w_eq := rfl, w_pos := by omega, cEff_pos := effChunkBits_pos _ _,
-      cEff_le_bTri := effChunkBits_le_clmulChunkBits _ _, two_bTri_lt_w := grTwoClmulLtW h hU,
+      cEff_le_bTri := effChunkBits_le_clmulChunkBits _ _,
+      two_bTri_lt_w := canonical_two_mul_clmulChunkBits_lt_w h hU,
       halfLimbs_pos := effHalfLimbs_pos _ _,
       halfLimbs_mul_cEff := effHalfLimbs_mul_effChunkBits _ _,
       fits_six_halfLimbs := show 6 * effHalfLimbs P.cap t < 2 ^ w by omega,
@@ -370,7 +337,7 @@ theorem treeMemRep_of_coreModifies {w base padCard : ℕ}
     hmod.toBits_eq (hres rg) fun i hi => by
       have hm := hF rg i hi
       rcases hrg with rfl | rfl <;>
-        (simp only [nonRepStreamRegions, Set.mem_ofPred_eq, CoreRegion.toFin] at hm
+        (simp only [nonRepStreamRegions, Set.mem_ofPred_eq] at hm
          exact absurd hm (by decide))
   refine ⟨(treeMemRep_iff_treeStoreRep h hU le_rfl scheme st mem').mpr ?_,
     rootForestPot_congr h hU le_rfl (hport .rootMeta (Or.inl rfl))
@@ -466,29 +433,11 @@ theorem extractAltTop_eq_of_coreModifies {w base : ℕ}
     let P := canonicalSchedule h
     let sb := (canonicalTreeLayout h w base).mm.streamBase
     extractNodeSeed P 0 sb (altSeedBaseOffOf P 0) P.cap w mem' =
-      extractNodeSeed P 0 sb (altSeedBaseOffOf P 0) P.cap w mem := by
-  intro P sb
-  have h2b : 2 * clmulChunkBits P.cap < w := grTwoClmulLtW h hU
-  have hpf := canonical_preForest_ctx h hU
-  have halt := grAltTopEndLe P
-  have halt0 := grAltSeedZeroEq P
-  refine extractNodeSeed_congr_bits P (fun h0 => absurd rfl h0)
-    (fun _ _ => (effChunkBits_le_clmulChunkBits _ _).trans (by omega))
-    (fun _ hdt => ?_) fun pos hlo hhi =>
-      readBitsAt_eq_of_coreView h .altSeeds hmod hpf.w_pos
-        (halt0.symm.trans_le hlo) (hhi.trans_le halt) (fun _ _ => hout _)
-  obtain ⟨_, hcd1, hcd_le, _⟩ := DfsCoordSpec.routerSeedBits_dt_bounds P hdt
-  have hrt_fit : P.routerSeedBits 0 < 2 ^ w :=
-    ((Nat.le_add_left _ (altSeedBaseOffOf P 0)).trans
-      (halt.trans (coreStreamCut_mono h (by decide : 6 ≤ 23)))).trans_lt hpf.fit_fbo
-  have hcb_lt : FeistelPerm.childRouterCharBits (FeistelPerm.childRouterChars P.epsInv)
-      (P.routerRightUniv 0) < w :=
-    (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp
-      ((Nat.le_mul_of_pos_left (2 ^ _) hcd1).trans_lt (hcd_le.trans_lt hrt_fit))
-  have ⟨hB0, h2n, hn⟩ :=
-    And.intro (grTwoPowBranchZeroLe h) (And.intro h.two_mul_n_le_univ h.two_le_n)
-  exact ⟨hcb_lt.le, ((Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp
-    (show 2 ^ (canonicalSchedule h).branchBits 0 < 2 ^ w by omega)).le⟩
+      extractNodeSeed P 0 sb (altSeedBaseOffOf P 0) P.cap w mem :=
+  extractNodeSeed_canonical_congr h hU fun _ hlo hhi =>
+    readBitsAt_eq_of_coreView h .altSeeds hmod (canonical_preForest_ctx h hU).w_pos
+      ((grAltSeedZeroEq (canonicalSchedule h)).symm.trans_le hlo)
+      (hhi.trans_le (grAltTopEndLe (canonicalSchedule h))) (fun _ _ => hout _)
 
 /-- Preserve the canonical bridge seed across any `coreView` transition that leaves
 `CoreRegion.bridgeSeed` untouched. -/
@@ -501,12 +450,12 @@ theorem extractBridgeSeed_eq_of_coreModifies {w base : ℕ}
     let P := canonicalSchedule h
     let sb := (canonicalTreeLayout h w base).mm.streamBase
     extractBridgeSeed P sb (workBridgeSeedOffOf P) P.cap w mem' =
-      extractBridgeSeed P sb (workBridgeSeedOffOf P) P.cap w mem := by
-  have h2b := grTwoClmulLtW h hU
-  exact extractTrinomialSeed_congr_reads (hdeg := two_mul_effHalfLimbs_mul_effChunkBits _ _)
+      extractBridgeSeed P sb (workBridgeSeedOffOf P) P.cap w mem :=
+  extractTrinomialSeed_congr_reads (hdeg := two_mul_effHalfLimbs_mul_effChunkBits _ _)
     fun _ hlo hhi =>
       readBitsAt_eq_of_coreView h .bridgeSeed hmod
-        ((effChunkBits_le_clmulChunkBits (canonicalSchedule h).cap _).trans (by omega)) hlo hhi
+        ((effChunkBits_le_clmulChunkBits (canonicalSchedule h).cap _).trans
+          (Ops.canonical_seed_widths_le_w h hU).1) hlo hhi
         (fun _ _ => hout _)
 
 /-- Both `CoreRegion.bucketCnt` and `CoreRegion.rootPref` hold `P.numNodes 1` packed
@@ -617,19 +566,22 @@ def harvestRootSubtreeGenProg : HarvestSubtreeEnv × ℕ → Memory.Prog ℕ
 def HarvestSubtreePre (w : ℕ) : HarvestSubtreeEnv × ℕ → Memory.State → Prop
   | (hv, u1), s =>
     let pD := readLevelDescGenProg (grHvLoc hv)
-    let s0 := grSt s pD
+    let s0 := (Memory.spec 0).clientState s pD
     let qB := hv.fe.fpBits >>> 2
     let emit := grHvEmit hv u1
     let pR := harvestRootGenProg ⟨hv.fe, emit, qB, 3, 0, 0⟩
-    let s1 := grSt s0 pR
+    let s1 := (Memory.spec 0).clientState s0 pR
     let pI := harvestInnerGenProg
-      ⟨grHvIp hv, grHvS3 hv, emit, hv.ls.depth, hv.wpOff, qB, 3, grRes s0 pR⟩
+      ⟨grHvIp hv, grHvS3 hv, emit, hv.ls.depth, hv.wpOff, qB, 3,
+        (Memory.spec 0).clientResult s0 pR⟩
     2 ≤ w ∧ LevelDescAccessPre w (grHvLoc hv) s ∧
     HarvestRootPre w ⟨hv.fe, emit, qB, 3, 0, 0⟩ s0 ∧
     HarvestInnerPre w
-      ⟨grHvIp hv, grHvS3 hv, emit, hv.ls.depth, hv.wpOff, qB, 3, grRes s0 pR⟩ s1 ∧
-    HarvestLeavesPre w ⟨hv.ls, hv.sp, emit, hv.chooseOff, (grRes s pD).idBits, qB,
-      3, 0, 0, 0, grRes s1 pI⟩ (grSt s1 pI)
+      ⟨grHvIp hv, grHvS3 hv, emit, hv.ls.depth, hv.wpOff, qB, 3,
+        (Memory.spec 0).clientResult s0 pR⟩ s1 ∧
+    HarvestLeavesPre w ⟨hv.ls, hv.sp, emit, hv.chooseOff,
+      ((Memory.spec 0).clientResult s pD).idBits, qB,
+      3, 0, 0, 0, (Memory.spec 0).clientResult s1 pI⟩ ((Memory.spec 0).clientState s1 pI)
 
 /-- `harvestRootSubtreeGenProg` always issues at least one memory operation (from its opening
 `readLevelDescGenProg` call). -/
@@ -907,7 +859,9 @@ private theorem grHarvestTail {s₁ : Memory.State} {e₁ : ℕ}
       ⟨tl.leafStageEnv, tl.sp, emit, chooseTabOffOf P, P.idBits P.depth, P.idBits 1 / 4,
         3, 0, 0, 0, e⟩
     let pI := harvestInnerGenProg aI
-    (HarvestInnerPre w aI s₁ ∧ HarvestLeavesPre w (aL (grRes s₁ pI)) (grSt s₁ pI)) ∧
+    (HarvestInnerPre w aI s₁ ∧
+      HarvestLeavesPre w (aL ((Memory.spec 0).clientResult s₁ pI))
+        ((Memory.spec 0).clientState s₁ pI)) ∧
     Memory.FramedTriple w s₁ (pI >>= fun e₂ => harvestLeavesGenProg (aL e₂))
       (harvestInnerCost P 1 + harvestLeavesCost P 1 0) (queryModSet h w base)
       (fun len s' => HarvestStagePost h w base 1 h1d u₁.val tc 1 (P.depth + 1) False seeds u₁
@@ -948,7 +902,7 @@ private theorem grHarvestTail {s₁ : Memory.State} {e₁ : ℕ}
   obtain ⟨hl_p, hl_ft⟩ := grHarvestLeafStep ctx (hp2.frontier_eq.trans hp1.frontier_eq)
     hp2.wf hp2.ready hpx2 hnk12 hnc12 htf12 hok12 hw12
   refine ⟨⟨hi_p, ?_⟩, hi_eq.call_eq subset_rfl ?_⟩
-  · dsimp only [grRes, grSt, pI, aI, aL, emit, tl, P]
+  · dsimp only [pI, aI, aL, emit, tl, P]
     rw [hr_i, hs_i, he2']
     exact hl_p
   · rw [he2']
@@ -1005,7 +959,7 @@ theorem harvestRootSubtree_spec
     rw [hqB]
     rfl
   refine ⟨?_, ?_⟩
-  · dsimp only [HarvestSubtreePre, grRes, grSt]
+  · dsimp only [HarvestSubtreePre]
     rw [hs_d, hr_d, haR, hqB, hd_id]
     dsimp only [aR, tl, P]
     rw [hr_r, hs_r]
@@ -1074,28 +1028,6 @@ theorem reroute_nodeAt_one_eq (P : TreeSchedule) (s₀ s₁ : P.SeedAssignment)
   dsimp only
   rw [val_nodeAt_one_eq P s₀ h1d x, val_nodeAt_one_eq P s₁ h1d x,
     Nat.xor_assoc (x.val % 2 ^ P.branchBits 0), Nat.xor_self, Nat.xor_zero]
-
-/-- Cardinality of a filtered level-`1` `primSetAt` equals the number of keys in `S` routed to `u`
-whose seed-independent `prim1OfPaddedKey` satisfies `pred`. -/
-theorem card_primSetAt_one_filter_eq {P : TreeSchedule} (seeds : P.SeedAssignment)
-    (S : Finset (Fin P.paddedUniv)) (h1d : 1 ≤ P.depth) (u : Fin (P.numNodes 1))
-    (pred : P.PrimId 1 → Prop) [DecidablePred pred] :
-    ((seeds.primSetAt S 1 h1d u).filter pred).card =
-      (S.filter fun x => seeds.nodeAt 1 h1d x = u ∧ pred (prim1OfPaddedKey P x)).card := by
-  have heq : (seeds.primSetAt S 1 h1d u).filter pred =
-      (S.filter fun x => seeds.nodeAt 1 h1d x = u ∧ pred (prim1OfPaddedKey P x)).image
-        (prim1OfPaddedKey P) := by
-    ext p
-    simp only [TreeSchedule.SeedAssignment.primSetAt, Finset.mem_filter, Finset.mem_image,
-      mem_activeAt_iff, primCoordAt_one_snd_eq]
-    exact ⟨fun ⟨⟨x, ⟨hxS, hxu⟩, hxp⟩, hp⟩ => ⟨x, ⟨hxS, hxu, hxp.symm ▸ hp⟩, hxp⟩,
-      fun ⟨x, ⟨hxS, hxu, hp⟩, hxp⟩ => ⟨⟨x, ⟨hxS, hxu⟩, hxp⟩, hxp ▸ hp⟩⟩
-  rw [heq]
-  refine Finset.card_image_of_injOn fun x₁ hx₁ x₂ hx₂ hpx => ?_
-  obtain ⟨_, hu₁, _⟩ := Finset.mem_filter.mp (Finset.mem_coe.mp hx₁)
-  obtain ⟨_, hu₂, _⟩ := Finset.mem_filter.mp (Finset.mem_coe.mp hx₂)
-  rw [← liftPrimOne_prim1OfPaddedKey seeds h1d hu₁,
-    ← liftPrimOne_prim1OfPaddedKey seeds h1d hu₂, hpx]
 
 /-- Overflow-free `(tag, idx)` encoding of a real key (`tag = 0`, `idx < U`) or sentinel key
 (`tag = 1`, `idx < n`, `x = U + idx`) in `Fin P.paddedUniv`. -/
@@ -1288,7 +1220,7 @@ variable {U V n R p_min q_min p_max q_max : ℕ} (h : ValidRegime U V n R p_min 
 include h in
 private theorem grConstLogPowLe {c D : ℕ} (hc : c ≤ 2560000) (hD : D ≤ 24) :
     c * (Nat.log 2 n) ^ D ≤ n :=
-  ((Nat.mul_le_mul_right _ (hc.trans (grLogGe h))).trans_eq (pow_succ' _ D).symm).trans
+  ((Nat.mul_le_mul_right _ (hc.trans (log_n_ge_2560000 h))).trans_eq (pow_succ' _ D).symm).trans
     (grLogPowLe h (Nat.succ_pos D) (Nat.succ_le_succ hD))
 
 /-- Every `checkPrefBalProg` product `(nHigh 1 + delta 1 / 4) * 2 ^ bridgeStepBits P` is at most
@@ -1297,14 +1229,7 @@ theorem prefBal_mul_le_cap :
     let P := canonicalSchedule h
     (P.nHigh 1 + P.delta 1 / 4) * 2 ^ bridgeStepBits P ≤ n := by
   intro P
-  obtain ⟨hT_pos, hT_le⟩ := canonical_target_bounds h
-  have h1k : 1 < treeDepth U (redundancyRatio n R) :=
-    Nat.one_lt_two.trans_le (two_le_treeDepth U (redundancyRatio n R))
-  have hnf1 : P.nFloor 1 < 2 * (Nat.log 2 U) ^ 9 := by
-    dsimp only [P]
-    rw [canonicalSchedule_nFloor_eq h 1]
-    simpa only [targetSize_eq_levelScale_pow le_rfl, levelScale, h1k, ↓reduceIte, Nat.iterLog]
-      using (targetSize_le_nFloor_and_lt (hT_pos 1 h1k.le) (hT_le 1 h1k.le)).2
+  have hnf1 : P.nFloor 1 < 2 * (Nat.log 2 U) ^ 9 := (canonical_nFloor_one_bounds h).2
   have hd1 : 2 * P.delta 1 ≤ P.nFloor 1 :=
     canonicalSchedule_two_mul_delta_le_nFloor h (Nat.one_le_of_lt P.two_le_depth)
   have hsum : P.nHigh 1 + P.delta 1 / 4 ≤ 4 * (Nat.log 2 U) ^ 9 := by
@@ -1365,20 +1290,9 @@ private theorem grIdCostLe {ℓ : ℕ} (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ (canonic
       (Nat.log 2 n) ^ 6 := by
   let P := canonicalSchedule h
   have hup : U ≤ P.paddedUniv := grUnivLePad h
-  have hT : P.idCompRightUniv ℓ ≤ P.paddedUniv := by
-    dsimp only [TreeSchedule.idCompRightUniv]
-    split_ifs with hle1
-    · have hq : 2 * P.quotOne < U :=
-        two_mul_quotUniv_lt_univ h le_rfl (Nat.one_le_of_lt P.two_le_depth)
-      omega
-    · have hid : 2 * 2 ^ P.idBits (ℓ - 1) < U :=
-        two_mul_two_pow_idBits_lt_univ h (by omega) (by omega)
-      have hr : 2 ^ P.remBits (ℓ - 1) ≤ 2 ^ P.idBits (ℓ - 1) :=
-        Nat.pow_le_pow_right Nat.two_pos ((Nat.sub_le _ _).trans (Nat.sub_le _ _))
-      omega
   have hidℓ : 2 * 2 ^ P.idBits ℓ < U := two_mul_two_pow_idBits_lt_univ h h1 hℓ
-  have hL := grLogGe h
-  exact grTriCostLe hL (grTwoHalfLimbsLe h hT
+  have hL := log_n_ge_2560000 h
+  exact grTriCostLe hL (grTwoHalfLimbsLe h (idCompRightUniv_le_paddedUniv P h1 hℓ)
     (grExpLeClogPad P (show 2 ^ P.idBits ℓ ≤ P.paddedUniv by omega)))
     (show 2 ≤ 8 * Nat.log 2 n by omega)
 
@@ -1412,21 +1326,10 @@ private theorem grRouterCostLe {ℓ : ℕ} (hℓ : ℓ < (canonicalSchedule h).d
       (((Nat.mul_le_mul_right _ (by decide : 1092 ≤ 2560000)).trans h.poly_le_log).trans
         (Nat.le_self_pow (by decide) _))
   · have ⟨hL, hup, h2n⟩ : 2560000 ≤ Nat.log 2 n ∧ U ≤ P.paddedUniv ∧ 2 * n ≤ U :=
-      ⟨grLogGe h, grUnivLePad h, h.two_mul_n_le_univ⟩
-    have hT : P.routerRightUniv ℓ ≤ P.paddedUniv := by
-      by_cases h0 : ℓ = 0
-      · subst h0
-        have hR0 : 2 * P.routerRightUniv 0 < U := two_mul_routerRightUniv_zero_lt_univ h
-        omega
-      · dsimp only [TreeSchedule.routerRightUniv]
-        rw [ite_eq_right h0]
-        have hid : 2 * 2 ^ P.idBits ℓ < U := two_mul_two_pow_idBits_lt_univ h (by omega) hℓ.le
-        have hsub : 2 ^ (P.idBits ℓ - P.branchBits ℓ) ≤ 2 ^ P.idBits ℓ :=
-          Nat.pow_le_pow_right Nat.two_pos (Nat.sub_le _ _)
-        omega
+      ⟨log_n_ge_2560000 h, grUnivLePad h, h.two_mul_n_le_univ⟩
     have hB_le : 2 ^ P.branchBits ℓ ≤ n :=
       ((Nat.le_mul_of_pos_left _ (P.numNodes_pos ℓ)).trans_eq (P.numNodes_succ ℓ).symm).trans
-        ((P.numNodes_le_cap hℓ).trans_eq (canonicalSchedule_cap h))
+        (canonical_numNodes_le_n h hℓ)
     have hnf : P.nFloor ℓ ≤ n := (Nat.le_mul_of_pos_left _ (P.numNodes_pos ℓ)).trans
       ((P.numNodes_mul_nFloor_le_cap hℓ.le).trans_eq (canonicalSchedule_cap h))
     have hnh : P.nHigh ℓ ≤ 2 * n :=
@@ -1436,14 +1339,14 @@ private theorem grRouterCostLe {ℓ : ℕ} (hℓ : ℓ < (canonicalSchedule h).d
     have hk : 2 * FeistelPerm.childRouterHalfInd (P.nHigh ℓ) ≤ 8 * Nat.log 2 n := by
       rw [FeistelPerm.childRouterHalfInd_eq]
       omega
-    exact grTriCostLe hL (grTwoHalfLimbsLe h hT
+    exact grTriCostLe hL (grTwoHalfLimbsLe h (routerRightUniv_le_paddedUniv P hℓ.le)
       (grExpLeClogPad P (show 2 ^ P.branchBits ℓ ≤ P.paddedUniv by omega))) hk
 
 private theorem grStepUpCostLe {j : ℕ} (h1 : 1 ≤ j) (hj : j ≤ (canonicalSchedule h).depth) :
     stepUpEmitCost (canonicalSchedule h) 1 j ≤ 5 * (Nat.log 2 n) ^ 7 := by
   let P := canonicalSchedule h
   set L := Nat.log 2 n
-  have hL : 2560000 ≤ L := grLogGe h
+  have hL : 2560000 ≤ L := log_n_ge_2560000 h
   have hL6 : L ≤ L ^ 6 := Nat.le_self_pow (by decide) L
   have h67 : L ^ 6 ≤ L ^ 7 := Nat.pow_le_pow_right (by omega) (by decide)
   have hj' : j ≤ P.depth := hj
@@ -1490,13 +1393,12 @@ private theorem grHarvestInnerSumLe :
       154 * (n * (Nat.log 2 n) ^ 7) := by
   let P := canonicalSchedule h
   set L := Nat.log 2 n
-  have hL : 2560000 ≤ L := grLogGe h
+  have hL : 2560000 ≤ L := log_n_ge_2560000 h
   have hL7 : L ≤ L ^ 7 := Nat.le_self_pow (by decide) L
   have hdL : P.depth ≤ L :=
     (canonicalSchedule_depth h).trans_le
       (h.treeDepth_le_redundancyRatio.trans h.redundancyRatio_le_log)
-  have hN1 : P.numNodes 1 ≤ n :=
-    (P.numNodes_le_cap (Nat.one_le_of_lt P.two_le_depth)).trans_eq (canonicalSchedule_cap h)
+  have hN1 : P.numNodes 1 ≤ n := canonical_numNodes_le_n h (Nat.one_le_of_lt P.two_le_depth)
   have hslots : (∑ j ∈ Finset.Ico 2 P.depth, P.numNodes j * P.tableCap j) ≤ n := by
     have ht := P.total_value_slots_eq_cap
     have hc : P.cap = n := canonicalSchedule_cap h
@@ -1507,8 +1409,7 @@ private theorem grHarvestInnerSumLe :
     intro j hj
     obtain ⟨h2j, hjd⟩ := Finset.mem_Ico.mp hj
     have hsc := grSubtreeMulN1 P (by omega : 1 ≤ j)
-    have hNj : P.numNodes j ≤ n :=
-      (P.numNodes_le_cap hjd.le).trans_eq (canonicalSchedule_cap h)
+    have hNj : P.numNodes j ≤ n := canonical_numNodes_le_n h hjd.le
     have hsu : stepUpEmitCost P 1 j ≤ 5 * L ^ 7 := grStepUpCostLe h (by omega) hjd.le
     have hexp : (100 + (48 + (6 + stepUpEmitCost P 1 j) * P.tableCap j) * subtreeCount P 1 j) *
         P.numNodes 1 = 100 * P.numNodes 1 + 48 * P.numNodes j +
@@ -1538,13 +1439,13 @@ private theorem grHarvestSumLe :
   let P := canonicalSchedule h
   set L := Nat.log 2 n
   have h1d := Nat.one_le_of_lt P.two_le_depth
-  have hL : 2560000 ≤ L := grLogGe h
+  have hL : 2560000 ≤ L := log_n_ge_2560000 h
   have ⟨hL7, h67, h27⟩ : L ≤ L ^ 7 ∧ L ^ 6 ≤ L ^ 7 ∧ L ^ 2 ≤ L ^ 7 :=
     ⟨Nat.le_self_pow (by decide) L, Nat.pow_le_pow_right (by omega) (by decide),
       Nat.pow_le_pow_right (by omega) (by decide)⟩
   have hn_le : n ≤ n * L ^ 7 := Nat.le_mul_of_pos_right n (by omega)
-  have hN1 : P.numNodes 1 ≤ n := (P.numNodes_le_cap h1d).trans_eq (canonicalSchedule_cap h)
-  have hNd : P.numNodes P.depth ≤ n := (P.numNodes_le_cap le_rfl).trans_eq (canonicalSchedule_cap h)
+  have hN1 : P.numNodes 1 ≤ n := canonical_numNodes_le_n h h1d
+  have hNd : P.numNodes P.depth ≤ n := canonical_numNodes_le_n h le_rfl
   have htc1 : P.tableCap 1 * P.numNodes 1 ≤ 2 * n :=
     (Nat.mul_le_mul_right _ (by
       dsimp only [TreeSchedule.tableCap]
@@ -1558,14 +1459,7 @@ private theorem grHarvestSumLe :
     dsimp only [harvestRootCost]
     rw [Nat.add_mul, Nat.mul_assoc]
     omega
-  have hidD : P.idBits P.depth ≤ 8 * L := by
-    have hnf : P.nFloor P.depth ≤ n := (Nat.le_mul_of_pos_left _ (P.numNodes_pos _)).trans
-      ((P.numNodes_mul_nFloor_le_cap le_rfl).trans_eq (canonicalSchedule_cap h))
-    have hcl : Nat.clog 2 (2 * max (P.nFloor P.depth) 1) ≤ L + 2 := Nat.clog_le_of_le_pow
-      ((Nat.mul_le_mul_left 2 (max_le hnf (Nat.one_le_of_lt h.two_le_n))).trans (grTwoNLePow h))
-    dsimp only [P] at hcl ⊢
-    rw [canonicalSchedule_idBits_eq, idBits, ← canonicalSchedule_nFloor_eq h]
-    omega
+  have hidD : P.idBits P.depth ≤ 8 * L := canonical_idBits_le_mul_log h le_rfl
   have h17 : 17 * L ≤ L ^ 2 :=
     (Nat.mul_le_mul_right _ (by omega : 17 ≤ L)).trans_eq (Nat.pow_two L).symm
   have hsuD : stepUpEmitCost P 1 P.depth ≤ 5 * L ^ 7 := grStepUpCostLe h h1d le_rfl
@@ -1596,17 +1490,14 @@ private theorem grScanFilteredCostLe :
     scanFilteredCost (canonicalSchedule h) ≤ 400 * (n * (Nat.log 2 n) ^ 7) := by
   let P := canonicalSchedule h
   set L := Nat.log 2 n
-  have ⟨hL, hn⟩ : 2560000 ≤ L ∧ 2 ≤ n := ⟨grLogGe h, h.two_le_n⟩
+  have ⟨hL, hn⟩ : 2560000 ≤ L ∧ 2 ≤ n := ⟨log_n_ge_2560000 h, h.two_le_n⟩
   have ⟨hL7, h67⟩ : L ≤ L ^ 7 ∧ L ^ 6 ≤ L ^ 7 :=
     ⟨Nat.le_self_pow (by decide) L, Nat.pow_le_pow_right (by omega) (by decide)⟩
   have ⟨hn_le, hL7_le⟩ := And.intro (Nat.le_mul_of_pos_right n (by omega : 0 < L ^ 7))
     (Nat.le_mul_of_pos_left (L ^ 7) (by omega : 0 < n))
-  have hN1 : P.numNodes 1 ≤ n :=
-    (P.numNodes_le_cap (Nat.one_le_of_lt P.two_le_depth)).trans_eq (canonicalSchedule_cap h)
-  have ⟨hR0, hup⟩ : 2 * P.routerRightUniv 0 < U ∧ U ≤ P.paddedUniv :=
-    ⟨two_mul_routerRightUniv_zero_lt_univ h, grUnivLePad h⟩
+  have hN1 : P.numNodes 1 ≤ n := canonical_numNodes_le_n h (Nat.one_le_of_lt P.two_le_depth)
   have hbr : bridgeEvalCost P ≤ L ^ 6 :=
-    grTriCostLe hL (grTwoHalfLimbsLe h (show P.routerRightUniv 0 ≤ P.paddedUniv by omega)
+    grTriCostLe hL (grTwoHalfLimbsLe h (routerRightUniv_le_paddedUniv P (Nat.zero_le _))
       ((canonical_bridgeStepBits_lt_log h).le.trans (grLogLeClogPad h))) (grKDegZeroLe h)
   have hr0 : routerRoundCostBound P 0 P.cap ≤ L ^ 6 :=
     grRouterCostLe h (Nat.zero_lt_two.trans_le P.two_le_depth)
@@ -1627,12 +1518,11 @@ private theorem grScanFilteredCostLe :
 memory operations across `ValidRegime`. -/
 theorem stage2CheckCost_le_sq : stage2CheckCost (canonicalSchedule h) ≤ n * n := by
   set L := Nat.log 2 n
-  have hL : 2560000 ≤ L := grLogGe h
+  have hL : 2560000 ≤ L := log_n_ge_2560000 h
   have hsc : scanFilteredCost (canonicalSchedule h) ≤ 400 * (n * L ^ 7) := grScanFilteredCostLe h
   have hN1 : (canonicalSchedule h).numNodes 1 ≤ n * L ^ 7 :=
-    (((canonicalSchedule h).numNodes_le_cap
-      (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth)).trans_eq
-      (canonicalSchedule_cap h)).trans (Nat.le_mul_of_pos_right n (Nat.one_le_pow 7 L (by omega)))
+    (canonical_numNodes_le_n h (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth)).trans
+      (Nat.le_mul_of_pos_right n (Nat.one_le_pow 7 L (by omega)))
   have hT : 2 ^ bridgeStepBits (canonicalSchedule h) ≤ 2048 * L ^ 6 :=
     (canonical_two_pow_bridgeStepBits_bounds h).2.trans
       ((Nat.mul_le_mul_left 2048 (Nat.pow_le_pow_left h.log_univ_le_sq_log 3)).trans_eq

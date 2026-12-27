@@ -41,6 +41,9 @@ preconditions and readiness certificates needed by downstream Word-RAM dictionar
   `canonical_seedEvalReady_forest`, `canonical_rootForestEnvValid`, `canonical_levelDescFieldsLt`,
   `canonical_dfs_bit_bounds`, `canonical_dfsProbePre`: canonical Word-RAM readiness certificates
   and level-3 DFS bit/offset bounds over `canonicalSchedule h` and `canonicalTreeLayout`.
+* `canonical_two_mul_clmulChunkBits_lt_w`, `canonical_numNodes_le_n`,
+  `idCompRightUniv_le_paddedUniv`: carryless-multiplication chunk-width, per-level node-count,
+  and ID-compressor right-factor bounds.
 
 ## References
 
@@ -91,7 +94,9 @@ private theorem canonical_sixteen_mul_param_log_lt_univ {U V n R p_min q_min p_m
         ring
     _ ≤ U := validRegime_poly_mul_n_le_univ h
 
-private theorem canonical_two_mul_clmulChunkBits_lt_w {U V n R p_min q_min p_max q_max w : ℕ}
+/-- Twice the canonical carryless-multiplication chunk width is strictly below `w` whenever
+`U ≤ 2 ^ w`. -/
+theorem canonical_two_mul_clmulChunkBits_lt_w {U V n R p_min q_min p_max q_max w : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w) :
     2 * clmulChunkBits (canonicalSchedule h).cap < w := by
   have hn2 := h.two_le_n
@@ -104,7 +109,8 @@ private theorem canonical_two_mul_clmulChunkBits_lt_w {U V n R p_min q_min p_max
   rw [canonicalSchedule_cap h]
   omega
 
-private theorem canonical_numNodes_le_n {U V n R p_min q_min p_max q_max ℓ : ℕ}
+/-- Every canonical tree level `ℓ ≤ depth` has at most `n` nodes. -/
+theorem canonical_numNodes_le_n {U V n R p_min q_min p_max q_max ℓ : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max)
     (hℓ : ℓ ≤ (canonicalSchedule h).depth) :
     (canonicalSchedule h).numNodes ℓ ≤ n :=
@@ -122,7 +128,9 @@ private theorem canonical_branchBits_le_log {U V n R p_min q_min p_max q_max ℓ
   have hn2 := h.two_le_n
   exact (Nat.le_log_iff_pow_le Nat.one_lt_two (by omega)).mpr h2pow
 
-private theorem idCompRightUniv_le_paddedUniv (P : TreeSchedule) {ℓ : ℕ}
+/-- Every positive level `1 ≤ ℓ ≤ depth` has ID-compressor right-factor size at most
+`P.paddedUniv`. -/
+theorem idCompRightUniv_le_paddedUniv (P : TreeSchedule) {ℓ : ℕ}
     (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth) :
     P.idCompRightUniv ℓ ≤ P.paddedUniv := by
   dsimp only [TreeSchedule.idCompRightUniv]
