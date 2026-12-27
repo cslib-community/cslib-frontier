@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.GroupTheory.Perm.SameCycle
 public import Mathlib.Order.Bounds.Basic
-import Mathlib.Data.Set.Card
 
 /-!
 # Circular lists from classes of a linear order

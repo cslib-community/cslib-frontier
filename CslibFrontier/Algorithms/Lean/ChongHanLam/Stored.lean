@@ -14,9 +14,10 @@ public import CslibFrontier.Foundations.Combinatorics.Multigraph.CircularLists
 # Chong–Han–Lam threads: lists stored as circular lists of entries
 
 The lists of a thread of [ChongHanLam2001] are circular linked lists (§4). Here an entry
-`d` stands for the edge `edge d` at its end `pt d`, the entry `mate d` for the same edge
-at its other end, and a permutation `next` gives the successor in a list (`Stores`). This
-file states the two changes that one phase (`step`) makes to such lists:
+`d` stands for the edge `edge d` at its end `pt d`, and the entry `mate d` for the same
+edge at its other end (`IsEntries`). A set `D` of stored entries and a permutation `next`,
+which gives the successor in a list, store the lists (`Stores`). This file states the two
+changes that one phase (`step`) makes to such lists:
 
 * the merging of step 1(a) of procedure Thread i is one exchange of successors across the
   edges stored at both ends (`Stores.isListing_merged`), as in §3.3, when these edges
@@ -106,7 +107,8 @@ theorem finite (h : Stores ends σ edge pt D next) (he : IsEntries ends edge pt 
       he.eq_or_eq_mate (congrArg Prod.fst (Eq.trans hd (Eq.symm hd₀)))
 
 omit [LinearOrder W] in
--- The edge of an entry is stored at both ends when the entry and its mate are stored.
+-- The edge of an entry is full exactly when it is in `I` and the entry and its mate are
+-- stored.
 private theorem edge_mem_full_iff (h : Stores ends σ edge pt D next)
     (he : IsEntries ends edge pt mate) {d : δ} :
     edge d ∈ full ends σ I ↔ edge d ∈ I ∧ d ∈ D ∧ mate d ∈ D :=

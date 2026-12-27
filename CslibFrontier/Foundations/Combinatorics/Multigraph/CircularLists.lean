@@ -21,8 +21,8 @@ an entry is stored at, and a permutation `next` gives each entry its successor.
 the edges `G` join their vertices.
 
 For finitely many stored entries in a linear order, a map that sends every entry to the
-next larger entry of its class, and the largest to the least, gives such lists
-(`IsListing.exists_of_isCyclicSucc`).
+next larger entry whose vertex `G` joins to its own, and the largest such entry to the
+least, gives such lists (`IsListing.exists_of_isCyclicSucc`).
 
 Two lists, one of them finite, are joined by exchanging the successors of one entry of
 each: `next * swap a b` (`IsListing.mul_swap`). For further edges `T`, stored at both

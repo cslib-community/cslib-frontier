@@ -9,10 +9,9 @@ module
 
 import CslibFrontier.Algorithms.Lean.ChongHanLam.Stored
 import CslibFrontier.Algorithms.Lean.ChongHanLam.Threads
-import CslibFrontier.Foundations.Combinatorics.Multigraph.CircularLists
-import CslibFrontier.Foundations.GroupTheory.Perm.SameCycle
 
-/-! Clients of the Chong–Han–Lam threads and of the merging of circular lists under module
+/-! Clients of the Chong–Han–Lam threads, of the merging of circular lists, of the lists
+of a thread stored as circular lists, and of the cyclic successor, under module
 encapsulation. -/
 
 set_option linter.privateModule false
@@ -108,9 +107,9 @@ private theorem pathStores : Stores pathEnds pathState Prod.fst pathPt Set.univ 
 private theorem pathCross : IsCross Set.univ Prod.fst pathMate Set.univ pathMate :=
   ⟨fun _ _ _ => rfl, fun h => absurd ⟨trivial, trivial, trivial⟩ h⟩
 
--- The hypotheses of `Stores.isListing_merged` can be met. Two exchanges at once: the two
--- edges of the path merge the three lists into one, and the second exchange joins a list
--- that the first has already merged.
+-- The hypotheses of `Stores.isListing_merged` can be met. Two exchanges at once give the
+-- lists of the merged groups; both edges of the path are merged, and the second exchange
+-- joins a list that the first has already merged.
 example : IsListing pathEnds (merged pathEnds pathState Set.univ) pathPt Set.univ
     (pathNext * pathMate) := by
   have hfull : full pathEnds pathState Set.univ = Set.univ :=
