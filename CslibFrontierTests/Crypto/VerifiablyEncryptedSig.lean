@@ -400,9 +400,7 @@ example (n : ℕ)
   obtain ⟨skA, hskA, rfl, rfl, rfl, hpkA₁Ne, hpkA₂Ne⟩ := mem_support_vesAdjKeyGenWord P7 n d7 hA
   have hpkA₁Elem : skA • P7.G₀.generator d7 ≠ 0 := fun h0 =>
     hpkA₁Ne (congrArg (P7.G₀.encode d7) h0)
-  have hpkA₂Elem : skA • P7.G₁.generator d7 ≠ 0 := fun h0 =>
-    hpkA₂Ne (congrArg (P7.G₁.encode d7) h0)
-  obtain ⟨r, -, hvesEq, hmuNe, -⟩ := mem_support_vesCreateWord B7 n d7 hskS hpkA₁Elem hpkA₂Elem hh
+  obtain ⟨r, -, hvesEq, hmuNe, -⟩ := mem_support_vesCreateWord B7 n d7 hskS hpkA₁Elem hh
     ((toParams P7 d7).adjudicatorKeyValid_of_sk skA) hves
   refine ⟨hpkSNe, hpkA₁Ne, hpkA₂Ne, vesWord, rfl, hver, hadj, fun hraw => ?_⟩
   exact hmuNe (P7.G₀.encode_injective d7

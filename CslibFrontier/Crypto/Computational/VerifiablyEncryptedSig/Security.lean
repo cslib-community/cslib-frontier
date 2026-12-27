@@ -367,8 +367,8 @@ private theorem vesToBls_step_sim (P : BiDecodablePairingGroupFamily) (n : ℕ) 
   by_cases hh : hc.1 = 0
   · rw [hh, eval_vesCreateWord_of_invalid P n d (by simp)]
     simp [smul_zero]
-  · rw [eval_vesCreateWord_eq P n d hα (smul_ne_zero hskA (P.G₀.generator_ne_zero d))
-      (smul_ne_zero hskA (P.G₁.generator_ne_zero d)) hh
+  · rw [eval_vesCreateWord_eq P n d (pkA₂ := skA • P.G₁.generator d) hα
+      (smul_ne_zero hskA (P.G₀.generator_ne_zero d)) hh
       ((toParams P.toPairingGroupFamily d).adjudicatorKeyValid_of_sk skA)]
     simp [(P.G₀.encode_injective d).eq_iff, smul_ne_zero hα hh, runWith_norm, pmf_norm,
       P.G₀.smul_encode, P.G₀.add_encode, encodeVES, Params.createVES, toParams,
@@ -974,9 +974,8 @@ private theorem vesOpacityReal_closeTo_ideal (P : BiDecodablePairingGroupFamily)
     by_cases hh : hc.1 = 0
     · rw [hh, eval_vesCreateWord_of_invalid P n d (by simp)]
       simpa only [↓reduceIte, pmf_norm, Option.getD_none] using (CloseTo.refl _).mono zero_le
-    · simpa only [eval_vesCreateWord_eq P n d (Units.ne_zero a)
-        (smul_ne_zero (Units.ne_zero skA) (P.G₀.generator_ne_zero d))
-        (smul_ne_zero (Units.ne_zero skA) (P.G₁.generator_ne_zero d)) hh
+    · simpa only [eval_vesCreateWord_eq P n d (pkA₂ := skA.val • P.G₁.generator d)
+        (Units.ne_zero a) (smul_ne_zero (Units.ne_zero skA) (P.G₀.generator_ne_zero d)) hh
         ((toParams P.toPairingGroupFamily d).adjudicatorKeyValid_of_sk skA.val),
         hh, ↓reduceIte, PMF.map, pmf_norm, Option.getD_some, Function.comp_def] using
         (P.G₀.closeTo_sampleNonzeroExp_uniform n d).symm.map fun r =>
