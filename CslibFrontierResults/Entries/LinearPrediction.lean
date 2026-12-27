@@ -13,6 +13,7 @@ import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.CovarianceMet
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.InfiniteMemory
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.MinimumDelay
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.RationalDensity
+import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.Simulation
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.SpectralDensity
 
 /-!
@@ -319,3 +320,54 @@ register_result "rational-density-prediction" where
     variance output and the predictor as transfer functions, which the problems also ask for, are \
     not. Not included: the factorization of densities that are not rational, and the simulation \
     of a process with a given density."
+
+register_result "rational-density-simulation" where
+  title := "Simulation of a stationary sequence with a rational spectral density by a recursion \
+    driven by white noise"
+  topic := "signal processing"
+  sources := [
+    { paper := GershoGray1992,
+      theorem := "The recursion (4.10.2), the transient effect of its initial values, and the \
+        process whose optimal filter is a given minimum delay polynomial (Section 4.7)",
+      locator := "Section 4.7, pp. 114-115; Section 4.10, p. 125" }
+  ]
+  theorems := [
+    Cslib.LinearPrediction.existsUnique_simulation,
+    Cslib.LinearPrediction.tendsto_sub_of_filter_eq,
+    Cslib.LinearPrediction.exists_poly_levinson_eq
+  ]
+  corollaries := [
+    Cslib.LinearPrediction.HasSpectralDensity.exists_of_filter_eq,
+    Cslib.LinearPrediction.innovation_eq_of_filter_eq,
+    Cslib.LinearPrediction.HasAutocorrelation.poly_levinson_eq,
+    Cslib.LinearPrediction.existsUnique_filter_eq
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit b2645b7f83 (before a rebase) \
+    against the page images of Sections 4.7 and 4.10 of Gersho and Gray. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23104#issuecomment-8111556689 The \
+    same agent then checked the later changes of the title and the scope at commit 03deb68237. \
+    Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23104#issuecomment-8111556964"
+  scope := "Sequences in a real inner product space, for example random processes with finite \
+    second moments. The white noise is an orthogonal sequence with constant mean square; \
+    independence and Gaussian values are not needed. The recursion is A y = B e for two \
+    polynomials in the delay. If A has no zeros on the unit circle and the space is complete, \
+    then the recursion has exactly one bounded solution on all integer times. This solution is \
+    stationary, and its spectral density is the mean square of the noise times the squared \
+    absolute value of B / A. The source has a stable filter, so A has no zeros in the closed unit \
+    disc of the delay, and it runs the recursion from initial values and calls the result \
+    asymptotically stationary; it does not state the unique bounded solution. For such A, the \
+    source states without proof that the initial values have only a transient effect; here two \
+    solutions with the same input from some time on have a difference that tends to zero. If A \
+    has zeros in the open unit disc, then the bounded solution can depend on later noise. If A \
+    has no zeros in the closed unit disc, B has none in the open unit disc and both constant \
+    coefficients are one, then the driving noise is the error of the best prediction from the \
+    infinite past, if this prediction exists, which is always so in a complete space. The minimum \
+    delay filter of the source has no zeros of B on the unit circle. A polynomial A without zeros \
+    in the closed unit disc and with constant coefficient one is the optimal prediction error \
+    filter, for each memory that is at least its degree, of the solution for B = 1 and noise that \
+    is not zero. Not included: the approximation of densities that are not rational, the \
+    distribution of the simulated process, and the generation of the noise."
