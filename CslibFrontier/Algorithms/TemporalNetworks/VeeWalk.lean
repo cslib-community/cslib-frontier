@@ -402,10 +402,8 @@ theorem HasVees.meets_iff (hle : ∀ i j, d i j ≤ D i j) (h : HasVees D d) {s 
 
 omit [IsOrderedAddMonoid G] in
 /-- A dispatchable network has finitely many time-points, because executing it ends. -/
-theorem finite_of_isDispatchable (h : IsDispatchable D) : Finite V := by
-  obtain ⟨s, l, -, -, hl⟩ :=
-    h (fun _ => 0) [] ⟨⟨by simp, by simp, by simp, by simp⟩, by simp⟩
-  exact Set.finite_univ_iff.mp ((List.finite_toSet l).subset fun v _ => hl v)
+theorem finite_of_isDispatchable (h : IsDispatchable D) : Finite V :=
+  h.isStronglyDispatchable.finite
 
 /-- A dispatchable network has shortest distances. They are below every matrix that all its
 schedules respect. -/

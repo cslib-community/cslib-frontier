@@ -41,7 +41,7 @@ dispatching between normal insertion (Section 5.3) and rehashing (Section 5.5, A
    stopping immediately on the first mismatch or at level `1` (`0` iterations when `m = 1`),
    returning the exact minimum colliding level `r ∈ [lim, m]` in at most
    `(m - lim + 1) * (maxEdgeCost P + 100)` memory calls (`0` `rand` calls, modifying only the
-   trinomial scratch buffer, under `U ≤ 2 ^ w` with no upper bound on `V`).
+   trinomial scratch buffer, under `U ≤ 2 ^ w` with no separate `V` bound beyond `TreeMemRep`).
 
 ## Main definitions
 
@@ -419,7 +419,8 @@ theorem InsPathOk.of_scratch_modifies {U V n R p_min q_min p_max q_max w base m 
 `val < 2 ^ descFieldBits P` to field `fld < 4` at level `m ≤ P.depth` satisfies
 `WorkPathFieldPre`, runs in at most `4` memory calls inside the pre-forest bitstream slice with
 exact post-state `s'`, preserves `CanonicalCoordPost`, reads back `val` at `(m, fld)`, and
-preserves every other slot `(j, f)` with `f < 4` under `U ≤ 2 ^ w` (no upper bound on `V`). -/
+preserves every other slot `(j, f)` with `f < 4` under `U ≤ 2 ^ w` (no separate `V` bound beyond
+`TreeMemRep.val_le_two_pow`). -/
 theorem canonical_pathField_write
     {U V n R p_min q_min p_max q_max w base padCard m fld val : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
@@ -462,7 +463,7 @@ theorem canonical_pathField_write
 /-- Canonical specification for `insWritePathPairGenProg`: stages `x`'s level-`m` `(node, id)` pair
 into `workPathOffOf P` fields `0` and `1`, extending `InsPathOk` from `m - 1` to `m` in at most `8`
 memory calls inside the pre-forest bitstream slice while preserving `TreeMemRep` and `rootForestPot`
-under `U ≤ 2 ^ w` (no upper bound on `V`). -/
+under `U ≤ 2 ^ w` (no separate `V` bound beyond `TreeMemRep.val_le_two_pow`). -/
 theorem insWritePathPair_spec
     {U V n R p_min q_min p_max q_max w base padCard m : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
@@ -487,13 +488,7 @@ theorem insWritePathPair_spec
         InsPathOk h w base st.seeds x m t.mem) := by
   intro P tl cm arg
   have hfr_st := canonical_forest_frontier hfr
-  have hu_lt : cm.node.val < 2 ^ descFieldBits P :=
-    (cm.node.isLt.trans_le ((P.numNodes_le_cap hm).trans_eq (canonicalSchedule_cap h))).trans_le
-      (((Nat.le_mul_of_pos_left n Nat.two_pos).trans h.two_mul_n_le_univ).trans
-        ((canonicalSchedule_univ h).symm.le.trans (Nat.le_pow_clog Nat.one_lt_two P.univ)))
-  have hid_lt : cm.id.val < 2 ^ descFieldBits P :=
-    cm.id.isLt.trans_le
-      (Nat.pow_le_pow_right Nat.two_pos (canonical_idBits_le_descFieldBits h h1 hm).2)
+  obtain ⟨hid_lt, -, hu_lt⟩ := canonical_coord_lt_descFieldBits h h1 hm cm
   obtain ⟨hwp0, hw0, hp0, hs0, hd0⟩ :=
     canonical_pathField_write hU hfr_st hwf hrep hm (fld := 0) (by decide) hu_lt
   obtain ⟨hwp1, hw1, hp1, hs1, hd1⟩ :=
@@ -633,7 +628,8 @@ private theorem collWalkStep_spec
 starting at level `m` (`1 ≤ lim ≤ m ≤ depth`) where `x` and `y` satisfy `SameNodeId` and no level
 below `lim` does, returns the exact minimum colliding level `r ∈ [lim, m]` in at most
 `(m - lim + 1) * (maxEdgeCost P + 100)` memory calls, modifying only the trinomial scratch buffer
-and preserving `TreeMemRep` and `rootForestPot` under `U ≤ 2 ^ w` (no upper bound on `V`). -/
+and preserving `TreeMemRep` and `rootForestPot` under `U ≤ 2 ^ w` (no separate `V` bound beyond
+`TreeMemRep.val_le_two_pow`). -/
 theorem collWalk_spec
     {U V n R p_min q_min p_max q_max w base padCard lim m : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
