@@ -14,17 +14,18 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompactH
 
 The halo program `BlockTables.VertexIteration.compileQuantities` (`CompactHaloQuantities`) is a
 list of `Recipe.CompactReg` instructions. The size of an encoded instruction is controlled by
-`Recipe.CompactReg.Bounded M L B`: every natural in it is at most `M`, every list has length at
-most `L`, and every constant has at most `B` bits. This file shows that the halo program is
-bounded by caps that depend on the tables, the number of blocks, the public widths, the length of
-the program, the number of union halo bits and the bit lengths of the input widths, but not on
-the later stage widths.
+`Recipe.CompactReg.Bounded M L B`: every structural natural in it (a register index, a position
+or a parameter) is at most `M`, every list has length at most `L`, and every binary constant
+`.const v` has bit length at most `B`. A binary constant is capped by `B` alone, not by `M`. This
+file shows that the halo program is bounded by caps that depend on the tables, the number of
+blocks, the public widths, the length of the program, the number of union halo bits and the bit
+lengths of the input widths, but not on the later stage widths.
 
-A word is read from its union halo positions; an input width is a constant; a later stage width
-reads the registers of its dependencies and constants of the tables
-(`ShrinkVertexHistory.emitStepWidth_bounded`, `RefreshNumbering.emitRestoredArcWidth_bounded`).
-The constants of the tables are collected in `qtyConstBound`, and the list lengths in
-`qtyListBound`.
+A word is read from its union halo positions; an input width is a binary constant, capped by `B`;
+a later stage width reads the registers of its dependencies and uses constants of the tables as
+parameters, capped by `M` (`ShrinkVertexHistory.emitStepWidth_bounded`,
+`RefreshNumbering.emitRestoredArcWidth_bounded`). The constants of the tables are collected in
+`qtyConstBound`, and the list lengths in `qtyListBound`.
 
 ## Main definitions
 
@@ -144,9 +145,8 @@ theorem VertexIteration.emitPosWidth_bounded :
         exact RefreshNumbering.emitRestoredArcWidth_bounded block.middle T.graph hn nl T.slots
           T.resolution T.power arc _ _ prog hp widths
           (fun dir _ => payload _ dir) (by omega) (by omega)
-    · refine emitPosWidth_bounded rest b s a _ prog hp (fun p hp' => hq _ ?_) hlen hM hL
-      simp only [VertexIteration.deps, ite_eq_right hbs]
-      exact List.mem_map_of_mem hp'
+    · exact emitPosWidth_bounded rest b s a _ prog hp (fun p hp' => hq _ (lift_mem_deps e hbs hp'))
+        hlen hM hL
 
 /-! ### The halo program -/
 

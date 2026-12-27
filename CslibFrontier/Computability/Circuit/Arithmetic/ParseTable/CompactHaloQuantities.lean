@@ -274,7 +274,7 @@ end Emission
 
 /-- Away from stage `(1, 0)`, a dependency of the remaining blocks, lifted, is a dependency of the
 same width one block later. -/
-private theorem VertexIteration.lift_mem_deps {k n : ℕ}
+theorem VertexIteration.lift_mem_deps {k n : ℕ}
     {L : Level n (2 ^ T.degrees.headD T.port) (T.inputLanes r (k + 1))}
     {A : Level (T.nextBases n) (2 ^ T.degrees.headD T.port) (T.inputLanes r k)}
     {F : Level (T.outputBases k (T.nextBases n)) (2 ^ T.degrees.headD T.port) r}
