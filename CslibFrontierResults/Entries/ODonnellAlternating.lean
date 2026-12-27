@@ -6,7 +6,6 @@ Authors: Vincent Liew
 
 module
 -- upstream: local-only (result registry collection)
-
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Alternating
 

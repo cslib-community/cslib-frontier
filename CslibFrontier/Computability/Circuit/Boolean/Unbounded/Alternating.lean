@@ -7,7 +7,6 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded
 public import CslibFrontier.Logics.Propositional.DNF.Complexity
 
