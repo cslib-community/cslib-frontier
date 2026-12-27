@@ -32,8 +32,8 @@ and contiguous `k`-element chunking (`Finset.orderedChunkIndex`, `Finset.ordered
 
 ## Main results
 
-* `Finset.orderedRank_mono`, `Finset.orderedRank_le_card`: monotonicity and cardinality bound for
-  `orderedRank`.
+* `Finset.orderedRank_mono`, `Finset.orderedRank_le_card`, `Finset.orderedRank_lt_card`:
+  monotonicity and cardinality bounds for `orderedRank`.
 * `Finset.orderedRank_strictMonoOn`: `orderedRank s` is strictly monotone on `s`.
 * `Finset.orderedRank_eq_iff_disjoint_Ico`: equality of `orderedRank` values characterizes
   disjointness from `Set.Ico x y`.
@@ -71,7 +71,8 @@ theorem orderedRank_strictMonoOn (s : Finset α) : StrictMonoOn (orderedRank s) 
     ⟨fun z hz => mem_filter.2 ⟨(mem_filter.1 hz).1, (mem_filter.1 hz).2.trans hxy⟩,
      fun hsub => lt_irrefl x (mem_filter.1 (hsub (mem_filter.2 ⟨hx, hxy⟩))).2⟩
 
-private theorem orderedRank_lt_card {s : Finset α} {x : α} (hx : x ∈ s) :
+/-- The rank of an element of `s` is less than the cardinality of `s`. -/
+theorem orderedRank_lt_card {s : Finset α} {x : α} (hx : x ∈ s) :
     orderedRank s x < s.card :=
   card_lt_card ⟨filter_subset _ _, fun hsub => lt_irrefl x (mem_filter.1 (hsub hx)).2⟩
 
