@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.UpperCaseInitial
 public import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.ReducedArcs
-public import CslibFrontier.Computability.WordRAM.Realization.ForRange
-public import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
-public import CslibFrontier.Computability.WordRAM.Realization.Signed
+import CslibFrontier.Computability.WordRAM.Realization.ForRange
+import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Computability.WordRAM.Realization.Signed
 import CslibFrontier.Tactic.Realize
 
 /-!

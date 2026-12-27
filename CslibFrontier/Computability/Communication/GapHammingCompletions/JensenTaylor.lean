@@ -16,7 +16,6 @@ public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 public import Mathlib.Basic.Complex.Basic
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Analysis.Calculus.Deriv.Polynomial
 import Mathlib.Analysis.Complex.Polynomial.Basic
 import Mathlib.Analysis.Polynomial.MahlerMeasure
 import Mathlib.Analysis.Real.Pi.Bounds

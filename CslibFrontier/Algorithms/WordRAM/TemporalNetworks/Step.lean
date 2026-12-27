@@ -392,7 +392,7 @@ private theorem linkStepProg_spec {w B W H i cap : ℕ} {e : HeapLayout}
     rw [hrep] at hres₃
     obtain ⟨rfl, hpot₃⟩ := hres₃
     have hrow (p : Fin n) : s₃.mem (P.recs + 3 * (T.req.length + k * n) + 3 * p + 2) =
-        BellmanFord.encodeDist (N.close r k)[p] := by
+        Signed.encodeDist (N.close r k)[p] := by
       have := mem_into hrecs₃ k p
       simpa [STNU.Tables.shorten] using this
     have hlen : ((T.shorten N k ((N.close r k)[·])).records N).length = R := by

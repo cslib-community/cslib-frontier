@@ -201,7 +201,7 @@ theorem lists_closingArcs (htgt : Function.Injective N.tgt) (hT : T.Represents N
 /-- **The arcs of the search that repairs the potential.** -/
 theorem lists_repairArcs (hT : T.Represents N O) (a u : Fin n) :
     Lists (arcsOut (T.repairArcs N a) u) fun v =>
-      if v = a then ⊤ else min (O u v) (N.linkArc (fun j => N.lower j) u v) where
+      if v = a then ⊤ else min (O u v) (N.lowerArc u v) where
   le {v w} h := by
     obtain ⟨hv, h⟩ := mem_repairArcs.mp (mem_arcsOut.mp h)
     rw [ite_eq_right hv]
@@ -213,7 +213,7 @@ theorem lists_repairArcs (hT : T.Represents N O) (a u : Fin n) :
     split_ifs at h with hv
     · exact absurd h WithTop.top_ne_coe
     refine ⟨hv, ?_⟩
-    rcases min_choice (O u v) (N.linkArc (fun j => (N.lower j : WithTop ℤ)) u v) with e | e <;>
+    rcases min_choice (O u v) (N.lowerArc u v) with e | e <;>
       rw [e] at h
     · exact .inl (hT.has h)
     · obtain ⟨j, hj, hj', e⟩ := exists_of_linkArc_eq h

@@ -26,6 +26,11 @@ without zeros in the closed unit disc. Some results also hold with zeros on the 
 
 * `Cslib.ForMathlib.Polynomial.norm_eval_le_of_forall_norm_eq_one`: a bound on the unit circle by a
   polynomial without zeros in the open unit disc holds in the closed disc.
+* `Cslib.ForMathlib.Polynomial.exists_sum_norm_mul_sub_one_lt`: a polynomial without zeros in the
+  closed unit disc has polynomial approximate inverses `Q`: the coefficients of `Q * A - 1` have an
+  arbitrarily small sum of absolute values.
+* `Cslib.ForMathlib.Polynomial.exists_sum_norm_mul_sub_X_pow_lt`: for a polynomial `A` without zeros
+  on the unit circle, `Q * A` can be close to a power of `X` in the same sense.
 * `Cslib.ForMathlib.Polynomial.exists_norm_aeval_mul_sub_one_mul_le`: approximate inverses on the
   unit circle for a polynomial without zeros in the open unit disc.
 
@@ -34,10 +39,11 @@ It also has the values of the reversed polynomial
 
 ## Proof outline
 
-The bound is the maximum principle for the quotient. A polynomial without zeros in the closed unit
-disc has approximate inverses, by induction on the degree. A factor `X - a` with `1 < ‖a‖` has the
-partial sums of the geometric series as approximate inverses. If `B` can have zeros on the circle,
-then `B (r z)` with `r < 1` has none, and `r ^ n * ‖B z‖ ^ 2 ≤ ‖B (r z)‖ ^ 2` for the degree `n` of
+The bound is the maximum principle for the quotient. The approximate inverses are found by
+induction on the degree, with partial sums `G` of a geometric series for a factor `X - a`. If
+`1 < ‖a‖`, then `G * (X - a)` is close to one. If `‖a‖ < 1`, then it is `X ^ N - a ^ N`, which is
+close to `X ^ N`. If `B` can have zeros on the circle but not in the open disc, then `B (r z)` with
+`r < 1` has none in the closed disc, and `r ^ n * ‖B z‖ ^ 2 ≤ ‖B (r z)‖ ^ 2` for the degree `n` of
 `B`. The results follow in the limit `r → 1`.
 
 ## References
@@ -81,12 +87,14 @@ theorem aeval_reflect_of_norm_eq_one {P : ℝ[X]} {N : ℕ} (hP : P.natDegree �
 
 /-- In the unit disc, a polynomial is bounded by the sum of the absolute values of its
 coefficients. -/
-private theorem norm_aeval_le_sum_abs (P : ℝ[X]) {z : ℂ} (hz : ‖z‖ ≤ 1) :
-    ‖aeval z P‖ ≤ P.sum fun _ a => |a| := by
+theorem norm_aeval_le_sum_norm {𝕜 R : Type*} [NormedField 𝕜] [NormedRing R] [NormOneClass R]
+    [NormedAlgebra 𝕜 R] (P : 𝕜[X]) {z : R} (hz : ‖z‖ ≤ 1) :
+    ‖aeval z P‖ ≤ P.sum fun _ a => ‖a‖ := by
   rw [aeval_def, eval₂_eq_sum, sum_def, sum_def]
   refine (norm_sum_le _ _).trans (Finset.sum_le_sum fun k _ => ?_)
-  rw [norm_mul, norm_pow, Complex.coe_algebraMap, Complex.norm_real, Real.norm_eq_abs]
-  exact mul_le_of_le_one_right (abs_nonneg _) (pow_le_one₀ (norm_nonneg _) hz)
+  rw [← Algebra.smul_def, norm_smul]
+  exact mul_le_of_le_one_right (norm_nonneg _)
+    ((norm_pow_le _ _).trans (pow_le_one₀ (norm_nonneg _) hz))
 
 /-- If the zeros of `B` are outside of the open unit disc, then a move towards the center makes `B`
 smaller by at most a power of the factor. -/
@@ -170,17 +178,46 @@ theorem norm_eval_le_of_forall_norm_eq_one {A B : ℂ[X]} (hB : ∀ z : ℂ, ‖
 
 /-! ### Approximate inverses -/
 
-/-- The reciprocal of a polynomial without zeros in the closed unit disc is approximated by
-polynomials in the sum of the absolute values of the coefficients. -/
-private theorem exists_approx_inv (B : ℂ[X]) : (∀ z : ℂ, ‖z‖ ≤ 1 → B.eval z ≠ 0) → ∀ ε > 0,
-    ∃ Q : ℂ[X], Q.coeff 0 * B.coeff 0 = 1 ∧ ((Q * B - 1).sum fun _ a => ‖a‖) < ε := by
+/-- Approximate inverses of a linear factor, up to a delay by `M`: the partial sums of a geometric
+series. There is no delay if the zero is outside of the unit disc. -/
+private theorem exists_approx_inv_X_sub_C {a : ℂ} (ha : ‖a‖ ≠ 1) {δ : ℝ} (hδ : 0 < δ) :
+    ∃ (G : ℂ[X]) (M : ℕ), ((G * (X - C a) - X ^ M).sum fun _ a => ‖a‖) < δ ∧
+      (1 < ‖a‖ → M = 0 ∧ G.coeff 0 * -a = 1) := by
+  rcases ha.lt_or_gt with ha1 | ha1
+  · obtain ⟨N, hN⟩ := exists_pow_lt_of_lt_one hδ ha1
+    refine ⟨∑ k ∈ Finset.range N, X ^ k * C a ^ (N - 1 - k), N, ?_, fun h => absurd h ha1.not_gt⟩
+    rw [(Commute.all X (C a)).geom_sum₂_mul, sub_sub_cancel_left, ← C_pow, ← C_neg,
+      sum_C_index norm_zero, norm_neg, norm_pow]
+    exact hN
+  · have ha0 : a ≠ 0 := norm_pos_iff.1 (one_pos.trans ha1)
+    have hinv : ‖a‖⁻¹ < 1 := inv_lt_one_of_one_lt₀ ha1
+    obtain ⟨N, hN⟩ := exists_pow_lt_of_lt_one hδ hinv
+    let G : ℂ[X] := C (-a⁻¹) * ∑ k ∈ Finset.range (N + 1), (C a⁻¹ * X) ^ k
+    have hG : G * (X - C a) - 1 = monomial (N + 1) (-a⁻¹ ^ (N + 1)) := by
+      have hz : C (-a⁻¹) * (X - C a) = -(C a⁻¹ * X - 1) := by
+        rw [mul_sub, ← C_mul, neg_mul, inv_mul_cancel₀ ha0, C_neg, C_neg, C_1]
+        ring
+      rw [mul_right_comm, hz, neg_mul, mul_comm, geom_sum_mul, mul_pow, ← C_pow,
+        C_mul_X_pow_eq_monomial, monomial_neg]
+      ring
+    refine ⟨G, 0, ?_, fun _ => ⟨rfl, ?_⟩⟩
+    · rw [pow_zero, hG, sum_monomial_index _ _ norm_zero, norm_neg, norm_pow, norm_inv]
+      exact (pow_le_pow_of_le_one (by positivity) hinv.le N.le_succ).trans_lt hN
+    · simpa [coeff_monomial, sub_eq_zero] using congrArg (fun P : ℂ[X] => P.coeff 0) hG
+
+/-- The reciprocal of a polynomial without zeros on the unit circle is approximated by polynomials,
+up to a delay by `M`, in the sum of the absolute values of the coefficients. There is no delay if
+the polynomial has no zeros in the closed unit disc. -/
+private theorem exists_approx_inv (B : ℂ[X]) : (∀ z : ℂ, ‖z‖ = 1 → B.eval z ≠ 0) → ∀ ε > 0,
+    ∃ (Q : ℂ[X]) (M : ℕ), ((Q * B - X ^ M).sum fun _ a => ‖a‖) < ε ∧
+      ((∀ z : ℂ, ‖z‖ ≤ 1 → B.eval z ≠ 0) → M = 0 ∧ Q.coeff 0 * B.coeff 0 = 1) := by
   induction hn : B.natDegree generalizing B with
   | zero =>
     intro hB ε hε
     obtain ⟨c, rfl⟩ := natDegree_eq_zero.1 hn
-    have hc : c ≠ 0 := by simpa using hB 0 (by simp)
-    refine ⟨C c⁻¹, by simp [hc], ?_⟩
-    rw [← C_mul, inv_mul_cancel₀ hc, C_1, sub_self, sum_zero_index]
+    have hc : c ≠ 0 := by simpa using hB 1 (by simp)
+    refine ⟨C c⁻¹, 0, ?_, fun _ => ⟨rfl, by simp [hc]⟩⟩
+    rw [← C_mul, inv_mul_cancel₀ hc, C_1, pow_zero, sub_self, sum_zero_index]
     exact hε
   | succ n ih =>
     intro hB ε hε
@@ -188,8 +225,6 @@ private theorem exists_approx_inv (B : ℂ[X]) : (∀ z : ℂ, ‖z‖ ≤ 1 →
       rw [natDegree_eq_zero_iff_degree_le_zero.2 h.le] at hn
       omega
     obtain ⟨R, rfl⟩ := dvd_iff_isRoot.2 ha
-    have ha1 : 1 < ‖a‖ := not_le.1 fun h => hB a h ha
-    have ha0 : a ≠ 0 := norm_pos_iff.1 (one_pos.trans ha1)
     have hR0 : R ≠ 0 := fun h => by simp [h] at hn
     have hRn : R.natDegree = n := by
       rw [natDegree_mul (X_sub_C_ne_zero a) hR0, natDegree_X_sub_C] at hn
@@ -200,49 +235,34 @@ private theorem exists_approx_inv (B : ℂ[X]) : (∀ z : ℂ, ‖z‖ ≤ 1 →
         have h2 := min_le_right 1 (ε / 4)
         have h3 : 0 < min 1 (ε / 4) := by positivity
         nlinarith⟩
-    obtain ⟨Q, hQ0, hQ⟩ := ih R hRn (fun z hz h => hB z hz (by simp [h])) δ hδ
-    have hinv : ‖a‖⁻¹ < 1 := inv_lt_one_of_one_lt₀ ha1
-    obtain ⟨N, hN⟩ := exists_pow_lt_of_lt_one hδ hinv
-    let G : ℂ[X] := C (-a⁻¹) * ∑ k ∈ Finset.range (N + 1), (C a⁻¹ * X) ^ k
-    have hG : G * (X - C a) = 1 - C (a⁻¹ ^ (N + 1)) * X ^ (N + 1) := by
-      have h := geom_sum_mul (C a⁻¹ * X) (N + 1)
-      have hz : C (-a⁻¹) * (X - C a) = -(C a⁻¹ * X - 1) := by
-        rw [mul_sub, ← C_mul, neg_mul, inv_mul_cancel₀ ha0, C_neg, C_neg, C_1]
-        ring
-      rw [mul_right_comm, hz, neg_mul, mul_comm, h, neg_sub, mul_pow, C_pow]
-    let V : ℂ[X] := C (-a⁻¹ ^ (N + 1)) * X ^ (N + 1)
-    have hV : (V.sum fun _ a => ‖a‖) < δ := by
-      rw [show V = monomial (N + 1) (-a⁻¹ ^ (N + 1)) from C_mul_X_pow_eq_monomial,
-        sum_monomial_index _ _ norm_zero, norm_neg, norm_pow, norm_inv]
-      exact lt_of_le_of_lt (pow_le_pow_of_le_one (by positivity) hinv.le N.le_succ) hN
-    have he : G * Q * ((X - C a) * R) - 1 = V * (Q * R - 1) + (Q * R - 1) + V := by
-      have : G * Q * ((X - C a) * R) = G * (X - C a) * (Q * R) := by ring
-      rw [this, hG]
-      simp only [V, C_neg]
-      ring
-    refine ⟨G * Q, ?_, ?_⟩
-    · have h0 : (G * Q * ((X - C a) * R) - 1).coeff 0 = 0 := by
-        rw [he]
-        simp only [V, coeff_add, coeff_sub, mul_coeff_zero, hQ0]
-        simp
-      rwa [coeff_sub, mul_coeff_zero (G * Q), coeff_one, ite_eq_left rfl, sub_eq_zero] at h0
-    · rw [he]
+    obtain ⟨Q, M, hQ, hQ0⟩ := ih R hRn (fun z hz h => hB z hz (by simp [h])) δ hδ
+    obtain ⟨G, N, hG, hG0⟩ := exists_approx_inv_X_sub_C (fun h => hB a h ha) hδ
+    refine ⟨G * Q, N + M, ?_, fun h => ?_⟩
+    · have he : G * Q * ((X - C a) * R) - X ^ (N + M) = (G * (X - C a) - X ^ N) * (Q * R - X ^ M) +
+          X ^ N * (Q * R - X ^ M) + (G * (X - C a) - X ^ N) * X ^ M := by ring
+      rw [he]
       have hadd := sum_add_le_of_subadditive (R := ℂ) (ν := fun a => ‖a‖) norm_zero norm_add_le
       have hmul := sum_mul_le_of_submultiplicative (R := ℂ) (ν := fun a => ‖a‖) norm_zero
         norm_add_le norm_mul_le
-      refine lt_of_le_of_lt ((hadd _ _).trans (add_le_add ((hadd _ _).trans
-        (add_le_add (hmul _ _) le_rfl)) le_rfl)) (lt_of_le_of_lt ?_ hδε)
+      have hX (k : ℕ) : ((X ^ k : ℂ[X]).sum fun _ a => ‖a‖) = 1 := by
+        rw [← monomial_one_right_eq_X_pow, sum_monomial_index _ _ norm_zero, norm_one]
       have h0 (P : ℂ[X]) : 0 ≤ P.sum fun _ a => ‖a‖ := Finset.sum_nonneg fun _ _ => norm_nonneg _
+      refine lt_of_le_of_lt ((hadd _ _).trans (add_le_add ((hadd _ _).trans
+        (add_le_add (hmul _ _) (hmul _ _))) (hmul _ _))) (lt_of_le_of_lt ?_ hδε)
+      rw [hX, hX, one_mul, mul_one]
       gcongr
       exact h0 _
+    · obtain ⟨rfl, h1⟩ := hG0 (not_le.1 fun h1 => h a h1 ha)
+      obtain ⟨rfl, h2⟩ := hQ0 fun z hz hz0 => h z hz (by simp [hz0])
+      refine ⟨rfl, ?_⟩
+      rw [mul_coeff_zero, mul_coeff_zero, coeff_sub, coeff_X_zero, coeff_C_zero, zero_sub,
+        mul_mul_mul_comm, h1, h2, one_mul]
 
-/-- **Approximate inverse filter.** A real polynomial without zeros in the closed unit disc has
-polynomial approximate inverses, in the sum of the absolute values of the coefficients, with the
-exact inverse of the constant coefficient. -/
-private theorem exists_sum_abs_mul_sub_one_lt {A : ℝ[X]}
-    (hA : ∀ z : ℂ, ‖z‖ ≤ 1 → aeval z A ≠ 0) {ε : ℝ} (hε : 0 < ε) :
-    ∃ Q : ℝ[X], Q.coeff 0 * A.coeff 0 = 1 ∧ ((Q * A - 1).sum fun _ a => |a|) < ε := by
-  obtain ⟨Q, hQ0, hQ⟩ := exists_approx_inv (A.map (algebraMap ℝ ℂ))
+/-- The approximate inverses of a real polynomial can be chosen real. -/
+private theorem exists_real_approx_inv {A : ℝ[X]} (hA : ∀ z : ℂ, ‖z‖ = 1 → aeval z A ≠ 0) {ε : ℝ}
+    (hε : 0 < ε) : ∃ (Q : ℝ[X]) (M : ℕ), ((Q * A - X ^ M).sum fun _ a => ‖a‖) < ε ∧
+      ((∀ z : ℂ, ‖z‖ ≤ 1 → aeval z A ≠ 0) → M = 0 ∧ Q.coeff 0 * A.coeff 0 = 1) := by
+  obtain ⟨Q, M, hQ, hQ0⟩ := exists_approx_inv (A.map (algebraMap ℝ ℂ))
     (by simpa only [eval_map_algebraMap] using hA) ε hε
   let P : ℝ[X] := ∑ k ∈ Finset.range (Q.natDegree + 1), monomial k (Q.coeff k).re
   have hP (k : ℕ) : P.coeff k = (Q.coeff k).re := by
@@ -251,22 +271,43 @@ private theorem exists_sum_abs_mul_sub_one_lt {A : ℝ[X]}
     · rfl
     · rw [Finset.mem_range, not_lt] at h
       rw [coeff_eq_zero_of_natDegree_lt h, Complex.zero_re]
-  have hPA (k : ℕ) : (P * A - 1).coeff k = ((Q * A.map (algebraMap ℝ ℂ) - 1).coeff k).re := by
+  have hPA (k : ℕ) :
+      (P * A - X ^ M).coeff k = ((Q * A.map (algebraMap ℝ ℂ) - X ^ M).coeff k).re := by
     rw [coeff_sub, coeff_sub, Complex.sub_re, coeff_mul, coeff_mul, Complex.re_sum]
     congr 1
     · exact Finset.sum_congr rfl fun i _ => by simp [hP]
-    · rw [coeff_one, coeff_one]; split_ifs <;> simp
-  refine ⟨P, ?_, lt_of_le_of_lt ?_ hQ⟩
-  · have := congrArg Complex.re hQ0
-    rwa [coeff_map, Complex.coe_algebraMap, Complex.re_mul_ofReal, Complex.one_re, ← hP] at this
-  · set R := Q * A.map (algebraMap ℝ ℂ) - 1
-    have hs : (P * A - 1).support ⊆ R.support := fun k hk => by
+    · rw [coeff_X_pow, coeff_X_pow]; split_ifs <;> simp
+  refine ⟨P, M, lt_of_le_of_lt ?_ hQ, fun h => ?_⟩
+  · set R := Q * A.map (algebraMap ℝ ℂ) - X ^ M
+    have hs : (P * A - X ^ M).support ⊆ R.support := fun k hk => by
       rw [mem_support_iff] at hk ⊢
       intro h; exact hk (by rw [hPA, h, Complex.zero_re])
     rw [sum_def, sum_def]
     refine (Finset.sum_le_sum fun k _ => ?_).trans
       (Finset.sum_le_sum_of_subset_of_nonneg hs fun _ _ _ => norm_nonneg _)
     rw [hPA]; exact Complex.abs_re_le_norm _
+  · obtain ⟨h1, h2⟩ := hQ0 (by simpa only [eval_map_algebraMap] using h)
+    have := congrArg Complex.re h2
+    rw [coeff_map, Complex.coe_algebraMap, Complex.re_mul_ofReal, Complex.one_re, ← hP] at this
+    exact ⟨h1, this⟩
+
+/-- **Approximate inverse with a delay.** For a real polynomial `A` without zeros on the unit circle
+there are polynomials `Q` such that `Q * A` is close to a power of `X`, in the sum of the absolute
+values of the coefficients. -/
+theorem exists_sum_norm_mul_sub_X_pow_lt {A : ℝ[X]} (hA : ∀ z : ℂ, ‖z‖ = 1 → aeval z A ≠ 0) {ε : ℝ}
+    (hε : 0 < ε) : ∃ (Q : ℝ[X]) (M : ℕ), ((Q * A - X ^ M).sum fun _ a => ‖a‖) < ε :=
+  let ⟨Q, M, h, _⟩ := exists_real_approx_inv hA hε
+  ⟨Q, M, h⟩
+
+/-- **Approximate inverse filter.** A real polynomial without zeros in the closed unit disc has
+polynomial approximate inverses, in the sum of the absolute values of the coefficients, with the
+exact inverse of the constant coefficient. -/
+theorem exists_sum_norm_mul_sub_one_lt {A : ℝ[X]} (hA : ∀ z : ℂ, ‖z‖ ≤ 1 → aeval z A ≠ 0) {ε : ℝ}
+    (hε : 0 < ε) :
+    ∃ Q : ℝ[X], Q.coeff 0 * A.coeff 0 = 1 ∧ ((Q * A - 1).sum fun _ a => ‖a‖) < ε := by
+  obtain ⟨Q, M, hQ, h⟩ := exists_real_approx_inv (fun z hz => hA z hz.le) hε
+  obtain ⟨rfl, h0⟩ := h hA
+  exact ⟨Q, h0, by simpa using hQ⟩
 
 /-- Approximate inverses on the unit circle of a polynomial that can have zeros there: the values of
 `Q * B` are bounded by almost one, and `(Q * B - 1) * B` is small. -/
@@ -274,16 +315,16 @@ theorem exists_norm_aeval_mul_sub_one_mul_le {B : ℝ[X]} (hB : ∀ z : ℂ, ‖
     {ε : ℝ} (hε : 0 < ε) :
     ∃ Q : ℝ[X], Q.coeff 0 * B.coeff 0 = 1 ∧ ∀ z : ℂ, ‖z‖ = 1 →
       ‖aeval z Q * aeval z B‖ ≤ 1 + ε ∧ ‖(aeval z Q * aeval z B - 1) * aeval z B‖ ≤ ε := by
-  let K := B.sum fun _ b => |b|
-  let η : ℝ → ℝ := fun r => (B - B.comp (C r * X)).sum fun _ b => |b|
+  let K := B.sum fun _ b => ‖b‖
+  let η : ℝ → ℝ := fun r => (B - B.comp (C r * X)).sum fun _ b => ‖b‖
   let g : ℝ → ℝ := fun r => (1 + (1 - r)) / √(r ^ B.natDegree)
   have hη : Tendsto η (𝓝 1) (𝓝 0) := by
-    have h1 (r : ℝ) : η r = ∑ k ∈ Finset.range (B.natDegree + 1), |B.coeff k * (1 - r ^ k)| := by
+    have h1 (r : ℝ) : η r = ∑ k ∈ Finset.range (B.natDegree + 1), ‖B.coeff k * (1 - r ^ k)‖ := by
       have hd : (B - B.comp (C r * X)).natDegree < B.natDegree + 1 := by
         refine Nat.lt_succ_of_le ((natDegree_sub_le _ _).trans (max_le le_rfl ?_))
         refine natDegree_comp_le.trans (mul_le_of_le_one_right (Nat.zero_le _) ?_)
         exact (natDegree_C_mul_le _ _).trans natDegree_X_le
-      rw [show η r = _ from sum_over_range' _ (fun _ => abs_zero) _ hd]
+      rw [show η r = _ from sum_over_range' _ (fun _ => norm_zero) _ hd]
       refine Finset.sum_congr rfl fun k _ => ?_
       rw [coeff_sub, comp_C_mul_X_coeff]; ring_nf
     have h2 : Continuous η := by rw [funext h1]; fun_prop
@@ -303,16 +344,16 @@ theorem exists_norm_aeval_mul_sub_one_mul_le {B : ℝ[X]} (hB : ∀ z : ℂ, ‖
       (hlim.eventually_lt_const hε)).filter_mono nhdsWithin_le_nhds)).exists
   have hBr (z : ℂ) : aeval z (B.comp (C r * X)) = aeval (r * z) B := by
     simp [aeval_comp]
-  obtain ⟨Q, hQ0, hQ⟩ := exists_sum_abs_mul_sub_one_lt (A := B.comp (C r * X)) (fun z hz => by
+  obtain ⟨Q, hQ0, hQ⟩ := exists_sum_norm_mul_sub_one_lt (A := B.comp (C r * X)) (fun z hz => by
     rw [hBr]
     refine hB _ ?_
     rw [norm_mul, Complex.norm_real, Real.norm_eq_abs, abs_of_pos hr0]
     exact (mul_le_of_le_one_right hr0.le hz).trans_lt hr1) (sub_pos.2 hr1)
   refine ⟨Q, by simpa [comp_C_mul_X_coeff] using hQ0, fun z hz => ?_⟩
   have h1 : ‖aeval z Q * aeval (r * z) B - 1‖ ≤ 1 - r := by
-    simpa [hBr] using (norm_aeval_le_sum_abs (Q * B.comp (C r * X) - 1) hz.le).trans hQ.le
+    simpa [hBr] using (norm_aeval_le_sum_norm (Q * B.comp (C r * X) - 1) hz.le).trans hQ.le
   have h2 : ‖aeval z B - aeval (r * z) B‖ ≤ η r := by
-    have := norm_aeval_le_sum_abs (B - B.comp (C r * X)) hz.le
+    have := norm_aeval_le_sum_norm (B - B.comp (C r * X)) hz.le
     rwa [map_sub, hBr] at this
   have hs : 0 < √(r ^ B.natDegree) := Real.sqrt_pos.2 (pow_pos hr0 _)
   have h3 : √(r ^ B.natDegree) * ‖aeval z B‖ ≤ ‖aeval (r * z) B‖ := by
@@ -342,6 +383,6 @@ theorem exists_norm_aeval_mul_sub_one_mul_le {B : ℝ[X]} (hB : ∀ z : ℂ, ‖
   rw [norm_mul _ (aeval z B - _), norm_mul (_ - 1)]
   have hg0 : 0 ≤ g r := div_nonneg (by linarith) hs.le
   exact add_le_add (mul_le_mul h4 h2 (norm_nonneg _) hg0)
-    (mul_le_mul h1 (norm_aeval_le_sum_abs B hz.le) (norm_nonneg _) (sub_nonneg.2 hr1.le))
+    (mul_le_mul h1 (norm_aeval_le_sum_norm B hz.le) (norm_nonneg _) (sub_nonneg.2 hr1.le))
 
 end Cslib.ForMathlib.Polynomial

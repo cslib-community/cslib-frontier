@@ -85,12 +85,11 @@ and disjunctions of all-gate depth (`Circuit.depth`, counting negations) at most
 with degree exponent `d + 1` inherited from the library's switching-lemma Fourier bound
 `Circuits.Boolean.Unbounded.sum_fourierCoeff_sq_le_of_computes_of_depth_le`, toward
 [LinialMansourNisan1993] and [O'Donnell, Theorem 4.31][ODonnell2014].
-Let `s ≥ 2` with
-`4 g ≤ ε 2 ^ s`, let `t + 1 ≥ 2 max 8 (2 s) (16 s + 1) ^ d`, and let `N` be the number of sets of
-at most `t` of the `n` coordinates. From `m ≥ (4 N / ε) log (2 N / δ)` uniform random examples,
-`lowDegreeLearner` of degree `t` learns `circuitClass n d g` (where `C.depth ≤ d` counts negations)
-with error `ε` and confidence `1 - δ`; only the number of examples, the error and the confidence
-are certified. -/
+Let `s ≥ 2` with `4 g ≤ ε 2 ^ s`, let `t + 1 ≥ 2 max 8 (2 s) (16 s + 1) ^ d`, and let `N` be the
+number of sets of at most `t` of the `n` coordinates. From `m ≥ (4 N / ε) log (2 N / δ)` uniform
+random examples, `lowDegreeLearner` of degree `t` learns `circuitClass n d g` (where `C.depth ≤ d`
+counts negations) with error `ε` and confidence `1 - δ`. This theorem certifies the number of
+examples, the error and the confidence. -/
 theorem lowDegreeLearner_learns_circuitClass {d g s t m : ℕ} {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ)
     (hs : 2 ≤ s) (hsg : 4 * (g : ℝ) ≤ ε * 2 ^ s)
     (ht : 2 * max 8 (2 * s) * (16 * s + 1) ^ d ≤ t + 1)
@@ -116,11 +115,10 @@ exponent `d + 1` (`O(log (g / ε)) ^ (d + 1)`), weaker than `O(log (g / ε)) ^ d
 `lowDegreeLearner` at `t = lmnDegree d g ε` (with degree exponent `d + 1` inherited from
 `Circuits.Boolean.Unbounded.sum_fourierCoeff_sq_le_of_computes_of_depth_le`) toward
 [LinialMansourNisan1993] and [O'Donnell, Theorem 4.31][ODonnell2014].
-From
-`m ≥ (4 N / ε) log (2 N / δ)` uniform random examples, where `N ≤ (n + 1) ^ t` is the number of
+From `m ≥ (4 N / ε) log (2 N / δ)` uniform random examples, where `N ≤ (n + 1) ^ t` is the number of
 sets of at most `t` of the `n` coordinates, `lowDegreeLearner` learns `circuitClass n d g` (with
-negations counted in `d`) with error `ε` and confidence `1 - δ`; only the number of examples, the
-error and the confidence are certified. -/
+negations counted in `d`) with error `ε` and confidence `1 - δ`. This theorem certifies the number
+of examples, the error and the confidence. -/
 theorem lowDegreeLearner_learns_lmnDegree {d g m : ℕ} {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ)
     (hm : 4 * #{S : Finset (Fin n) | #S ≤ lmnDegree d g ε} / ε *
       Real.log (2 * #{S : Finset (Fin n) | #S ≤ lmnDegree d g ε} / δ) ≤ m) :

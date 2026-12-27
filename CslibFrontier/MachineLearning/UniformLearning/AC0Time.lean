@@ -11,9 +11,8 @@ public import CslibFrontier.Computability.Circuit.Boolean.Unbounded
 public import CslibFrontier.MachineLearning.UniformLearning.LowDegreeTime
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.MultiSwitchingHastadTal
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.Linarith
 
 /-!
 # Learning constant-depth circuits from uniform examples
@@ -25,15 +24,17 @@ the Low-Degree Algorithm, with no degree parameter in the input.
 
 ## Main definitions
 
-* `ac0Degree` is the cutoff for depth `d` and polynomial exponent `b`.
-* `ac0Votes` produces signed parity votes from a dense labeled batch.
+* `Cslib.MachineLearning.UniformLearning.ac0Degree` is the cutoff for depth `d` and exponent `b`.
+* `Cslib.MachineLearning.UniformLearning.ac0Votes` outputs signed parity votes for a batch.
 
 ## Main results
 
-* `computableInPolyTime_ac0Votes` certifies polynomial time in the encoded batch length.
-* `ac0Votes_time` bounds the machine time by `n^(K ⌈log₂ n⌉^d)` on these batches.
-* `learns_ac0Votes` proves [O'Donnell, Theorem 4.31][ODonnell2014] at a batch size
-  of `n^O((log n)^d)` for fixed `d` and `b`.
+* `Cslib.MachineLearning.UniformLearning.computableInPolyTime_ac0Votes` certifies polynomial time in
+  the encoded batch length.
+* `Cslib.MachineLearning.UniformLearning.ac0Votes_time` bounds time by `n^(K ⌈log₂ n⌉^d)` for
+  the prescribed number of examples.
+* `Cslib.MachineLearning.UniformLearning.learns_ac0Votes` proves
+  [O'Donnell, Theorem 4.31][ODonnell2014] at a batch size of `n^O((log n)^d)` for fixed `d` and `b`.
 
 ## References
 
@@ -80,8 +81,12 @@ private theorem batch_le (hn : 2 ≤ n) {ε : ℝ} (hb : 1 ≤ ε * n ^ b) :
     le_trans (by norm_num : (720 : ℝ) ≤ 2 ^ 10) (by gcongr)
   rw [div_le_iff₀ hε, Nat.cast_pow, pow_add, pow_add]
   calc
-    _ ≤ 80 * (3 * ((n : ℝ) ^ t) ^ 2) ^ 2 := by gcongr; linarith
-    _ = (n : ℝ) ^ (4 * t) * 720 * 1 := by rw [mul_comm 4 t, pow_mul]; ring
+    _ ≤ 80 * (3 * ((n : ℝ) ^ t) ^ 2) ^ 2 := by
+      gcongr
+      linarith
+    _ = (n : ℝ) ^ (4 * t) * 720 * 1 := by
+      rw [mul_comm 4 t, pow_mul]
+      ring
     _ ≤ (n : ℝ) ^ (4 * t) * (n : ℝ) ^ 10 * (ε * n ^ b) := by gcongr
     _ = _ := by ring
 
@@ -90,10 +95,8 @@ private theorem degree_le (hn : 2 ≤ n) (hd : 1 ≤ d) {u : ℕ} (hu : u ≤ n 
     272 * (340 * max 1 (Nat.clog 2 (n ^ b))) ^ (d - 1) * max 1 (Nat.clog 2 u) ≤
       ac0Degree d b n := by
   have hl : 1 ≤ Nat.clog 2 n := Nat.clog_pos one_lt_two hn
-  have hc : max 1 (Nat.clog 2 (n ^ b)) ≤ b * Nat.clog 2 n := by
-    refine max_le (Nat.mul_pos hb hl) ((Nat.clog_le_iff_le_pow one_lt_two).mpr ?_)
-    rw [mul_comm b, pow_mul]
-    exact Nat.pow_le_pow_left (Nat.le_pow_clog one_lt_two _) _
+  have hc : max 1 (Nat.clog 2 (n ^ b)) ≤ b * Nat.clog 2 n :=
+    max_le (Nat.mul_pos hb hl) (Nat.clog_pow_le_mul 2 n b)
   have hu' : max 1 (Nat.clog 2 u) ≤ b * Nat.clog 2 n :=
     (max_le_max le_rfl (Nat.clog_mono_right 2 hu)).trans hc
   calc
