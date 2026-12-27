@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.Collision
 import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.DenseLayout
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 
 /-!
 # Collision growth over a sequence of compressed queries
@@ -107,26 +108,6 @@ theorem norm_collisionProj_le_sum_of_steps (U : ℕ → Matrix I I ℂ) (φ : �
       · have := (ht j hn).isEmpty_of_neg he
         rw [Subsingleton.elim (φ j) (φ 0)]
 
-private theorem sum_range_sqrt_le (q : ℕ) :
-    ∑ j ∈ range q, Real.sqrt j ≤ 2 / 3 * q * Real.sqrt q := by
-  induction q with
-  | zero => simp
-  | succ q ih =>
-    rw [sum_range_succ]
-    push_cast
-    apply (add_le_add_left ih _).trans
-    have hs := Real.sq_sqrt (Nat.cast_nonneg q : (0 : ℝ) ≤ q)
-    have ht := Real.sq_sqrt (by positivity : (0 : ℝ) ≤ q + 1)
-    rw [← sub_nonneg]
-    have e : 2 / 3 * ((q : ℝ) + 1) * Real.sqrt ((q : ℝ) + 1) -
-        (2 / 3 * q * Real.sqrt q + Real.sqrt q) =
-        (Real.sqrt ((q : ℝ) + 1) - Real.sqrt q) ^ 2 *
-          (2 * Real.sqrt ((q : ℝ) + 1) + Real.sqrt q) / 3 := by
-      linear_combination (-(2 / 3) * Real.sqrt ((q : ℝ) + 1) + Real.sqrt q) * ht +
-        (-(Real.sqrt q / 3)) * hs
-    rw [e]
-    positivity
-
 variable {Dev Ctrl : Type*}
   [Fintype Dev] [DecidableEq Dev] [Fintype Ctrl] [DecidableEq Ctrl]
 
@@ -195,7 +176,8 @@ theorem norm_collisionProj_le_of_interleaved (dig : (x : X) → V x → T) {Γ �
       ring
     rw [hsum]
     apply mul_le_mul_of_nonneg_right _ (norm_nonneg _)
-    exact (mul_le_mul_of_nonneg_left (sum_range_sqrt_le q) (by positivity)).trans (by
+    exact (mul_le_mul_of_nonneg_left (ForMathlib.Finset.sum_range_sqrt_le q)
+      (by positivity)).trans (by
       apply le_of_eq
       ring)
 

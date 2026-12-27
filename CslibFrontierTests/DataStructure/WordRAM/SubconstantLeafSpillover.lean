@@ -122,7 +122,8 @@ private theorem runPackUnpackCase {w Q V n' mSp q v spVal mLoVal mHiVal : ℕ}
       · exact ne_of_reg_ne_init hinit hr0 hsp0 hsp0 hsp_in
       · exact ne_of_reg_ne_init hinit hr1 hlo0 hlo0 hlo_in
     exact ⟨r, _, f, src, res, c, x, y, hnw, hsrc, hms, hex, hst, hr0, hr1, hr2, hne⟩
-  · obtain ⟨r, _, f, src, res, c, hnw, hrun⟩ := runNativeShared realizes_unpackLeafSpilloverGen
+  · obtain ⟨r, _, f, src, res, c, hnw, hrun⟩ :=
+      runNativeShared realizesBounded_unpackLeafSpilloverGen.toRealizes
     obtain ⟨x, y, hinit, hsrc, hms, hex, hm, hout⟩ :=
       hrun w (sp, sw) s₀ hfit_u hwf0 hpre_u hft_u.validHistory
     obtain ⟨_, hq_e, hv_e, _, _, _⟩ := hft_u.post
@@ -208,7 +209,8 @@ private theorem runLeafSlotReadPair {totalBits fr : ℕ} {a₁ a₂ : BitAccess}
       memoryState fR y₂ = ⟨m, fr⟩ ∧
       y₂.regs (resR 0) = rLo₂ ∧ y₂.regs (resR 1) = rHi₂ ∧ (rLo₂ ≠ 0 → y₂ ≠ x₂) := by
   have hwf : Memory.WellFormed 16 ⟨m, fr⟩ := ⟨hfr_fit, hm_fit⟩
-  obtain ⟨rR, _, fR, srcR, resR, cR, hnw, hrun⟩ := runNativeShared realizes_readLeafSlotGen
+  obtain ⟨rR, _, fR, srcR, resR, cR, hnw, hrun⟩ :=
+    runNativeShared realizesBounded_readLeafSlotGen.toRealizes
   have hft1 := readLeafSlotGenProg_framedTriple (w := 16) (totalBits := totalBits) (a := a₁)
     (s := ⟨m, fr⟩) h₁.1 (by decide) h₁.2.2.1 h₁.2.2.2.2
   have hft2 := readLeafSlotGenProg_framedTriple (w := 16) (totalBits := totalBits) (a := a₂)

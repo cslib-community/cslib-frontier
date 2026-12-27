@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommi
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.Ports
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Probabilistic.Sampling.BitString
-import CslibFrontier.Crypto.Protocols.UC.PPT.Link
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -26,6 +25,9 @@ encoded reply has at most `2 * |q| + 4` bits more than the updated state.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.length_hComHybrid0Word_handle_chal_le`: amortized single-activation
+  state growth charging the `32 * κ * R` delivered-string term to the single `none → some`
+  transition of `receiver.chal`.
 * `Cslib.Crypto.Protocols.UC.length_hComHybrid0Word_handle_le`: single-activation state growth of
   `hComHybrid0Word cap` over any word interface for its `fotFixedLen` calls.
 * `Cslib.Crypto.Protocols.UC.length_hComHybrid0Word_reply_le`: encoded reply length of one
@@ -257,14 +259,20 @@ private theorem growth_netStartVerifierSetup
     dsimp only
     enc_len [hd']
 
+/-- Potential reserving `32 * κ * R` bits while `s.receiver.chal` is still unset, paid once when
+`sendSetupChallenge` stores the `4 * κ` delivered OT strings. -/
+private abbrev chalPot (κ R : ℕ) (s : HComHybridWordState) : ℕ :=
+  if s.receiver.chal.isNone then 32 * κ * R else 0
+
 private theorem growth_netSendSetupChallenge
     (hR : ∀ q u, u.length ≤ lim → ∀ m, I.decodeReply q u = some (.delivered m) → m.length ≤ R)
     (hy : y ∈ OracleComp.support
       (ProbOracleComp.lowerWith I lim (s.netSendSetupChallenge c κ C))) :
-    (encHComHybridWordState y.2).length ≤ (encHComHybridWordState s).length +
-      (4 * (4 * κ * (2 * R + 1)) + 2 * (κ * (2 * c + 1)) + 4) := by
-  have h0 := Nat.le_add_right (encHComHybridWordState s).length
-    (4 * (4 * κ * (2 * R + 1)) + 2 * (κ * (2 * c + 1)) + 4)
+    (encHComHybridWordState y.2).length + chalPot κ R y.2 ≤
+      (encHComHybridWordState s).length + chalPot κ R s +
+        (16 * κ + 2 * (κ * (2 * c + 1)) + 4) := by
+  have h0 := Nat.le_add_right ((encHComHybridWordState s).length + chalPot κ R s)
+    (16 * κ + 2 * (κ * (2 * c + 1)) + 4)
   rcases WordInterface.mem_lowerWith_ite hy with ⟨_, hy⟩ | ⟨_, hy⟩
   · exact WordInterface.eq_of_mem_lowerWith_pure hy ▸ h0
   · cases hc : s.receiver.chal <;> simp only [hc] at hy
@@ -280,11 +288,38 @@ private theorem growth_netSendSetupChallenge
         have hq' : _ ≤ 4 * κ * _ := length_encList_le_mul encBits hlen hmem
         rw [ProbOracleComp.lowerWith_sample, ProbOracleComp.support_sample] at he
         have he' := length_encList_of_mem_replicate_uniformBits he
-        enc_len [length_encHComHybridWordState, hc, hq', he']
+        have hmul : 4 * (4 * κ * (2 * R + 1)) = 32 * κ * R + 16 * κ := by ring
+        simp only [chalPot, hc, Option.isNone_none, Option.isNone_some, Bool.false_eq_true,
+          ↓reduceIte, Nat.add_zero]
+        enc_len [length_encHComHybridWordState, hc, hq', he', hmul]
       | aborted =>
         cases WordInterface.eq_of_mem_lowerWith_pure hy
-        simp only [length_encHComHybridWordState, hc, le_add_iff_nonneg_right, zero_le]
+        simp only [chalPot, length_encHComHybridWordState, hc, le_add_iff_nonneg_right, zero_le]
       | pending => exact WordInterface.eq_of_mem_lowerWith_pure hy ▸ h0
+
+private theorem chal_eq_of_netHandle_ne (nq : HComNetQ) (hne : nq ≠ .sendSetupChallenge)
+    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith I lim (s.netHandle c κ C nq))) :
+    y.2.receiver.chal = s.receiver.chal := by
+  rcases nq with _ | _ | _ | _ | _ | _ | _ | _ | _
+  · rcases WordInterface.mem_lowerWith_ite hy with ⟨_, hy⟩ | ⟨_, hy⟩
+    · exact congrArg (·.2.receiver.chal) (WordInterface.eq_of_mem_lowerWith_pure hy)
+    · obtain ⟨_, -, hy⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
+      obtain ⟨_, -, hy⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
+      obtain ⟨_, -, hy⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
+      exact congrArg (·.2.receiver.chal) (WordInterface.eq_of_mem_lowerWith_pure hy)
+  · rcases WordInterface.mem_lowerWith_ite hy with ⟨_, hy⟩ | ⟨_, hy⟩
+    · exact congrArg (·.2.receiver.chal) (WordInterface.eq_of_mem_lowerWith_pure hy)
+    · obtain ⟨_, -, hy⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
+      obtain ⟨_, -, hy⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
+      exact congrArg (·.2.receiver.chal) (WordInterface.eq_of_mem_lowerWith_pure hy)
+  · exact absurd rfl hne
+  all_goals
+    cases WordInterface.eq_of_mem_lowerWith_pure hy
+    dsimp only [HComHybridWordState.netSendSetupResponse, HComHybridWordState.netVerifySetup,
+      HComHybridWordState.netSendCommit, HComHybridWordState.netRecvCommit,
+      HComHybridWordState.netSendOpen, HComHybridWordState.netRecvOpen]
+    repeat' split
+    all_goals rfl
 
 end Lowered
 
@@ -299,22 +334,28 @@ private theorem growth_netHandle (I : WordInterface StringOTDynSpec) {lim R : �
     (hR : ∀ q u, u.length ≤ lim → ∀ m, I.decodeReply q u = some (.delivered m) → m.length ≤ R)
     (nq : HComNetQ) (s : HComHybridWordState) {y : HComNetR × HComHybridWordState}
     (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith I lim (s.netHandle c κ C nq))) :
-    (encHComHybridWordState y.2).length ≤
-      (encHComHybridWordState s).length + 16 * (hComNetPort.query nq).length +
-        64 * ((κ + 1) * (c + κ + R + 1)) := by
-  have hB : κ + 1 ≤ (κ + 1) * (c + κ + R + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+    (encHComHybridWordState y.2).length + chalPot κ R y.2 ≤
+      (encHComHybridWordState s).length + chalPot κ R s + 16 * (hComNetPort.query nq).length +
+        64 * ((κ + 1) * (c + κ + 1)) := by
+  have hB : κ + 1 ≤ (κ + 1) * (c + κ + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+  by_cases hsc : nq = .sendSetupChallenge
+  · subst hsc
+    have he : κ * (2 * c + 1) ≤ 1 * 2 * ((κ + 1) * (c + κ + 1)) :=
+      mul_le_budget (by omega) (by omega)
+    exact (growth_netSendSetupChallenge I c κ C s hR hy).trans (by omega)
+  have hchal : chalPot κ R y.2 = chalPot κ R s := by
+    simp only [chalPot, chal_eq_of_netHandle_ne I c κ C s nq hsc hy]
+  rw [hchal]
+  suffices (encHComHybridWordState y.2).length ≤ (encHComHybridWordState s).length +
+      16 * (hComNetPort.query nq).length + 64 * ((κ + 1) * (c + κ + 1)) by omega
   rcases nq with _ | _ | _ | es | r | id | ⟨id, m⟩ | ids | ⟨ids, b, ok⟩
-  · have hm : (4 * κ + 1) * (2 * (c + κ) + 1) ≤ 4 * 2 * ((κ + 1) * (c + κ + R + 1)) :=
+  · have hm : (4 * κ + 1) * (2 * (c + κ) + 1) ≤ 4 * 2 * ((κ + 1) * (c + κ + 1)) :=
       mul_le_budget (by omega) (by omega)
     exact (growth_netStartCommitterSetup I c κ C s hy).trans (by omega)
   · exact (growth_netStartVerifierSetup I κ C s hy).trans (by omega)
-  · have hq : 4 * κ * (2 * R + 1) ≤ 4 * 2 * ((κ + 1) * (c + κ + R + 1)) :=
-      mul_le_budget (by omega) (by omega)
-    have he : κ * (2 * c + 1) ≤ 1 * 2 * ((κ + 1) * (c + κ + R + 1)) :=
-      mul_le_budget (by omega) (by omega)
-    exact (growth_netSendSetupChallenge I c κ C s hR hy).trans (by omega)
+  · exact absurd rfl hsc
   all_goals cases WordInterface.eq_of_mem_lowerWith_pure hy
-  · have hm : κ * (8 * κ + 3) ≤ 1 * 8 * ((κ + 1) * (c + κ + R + 1)) :=
+  · have hm : κ * (8 * κ + 3) ≤ 1 * 8 * ((κ + 1) * (c + κ + 1)) :=
       mul_le_budget (by omega) (by omega)
     exact (growth_netSendSetupResponse c κ C s es).trans (by omega)
   · exact (growth_netVerifySetup c κ C s r).trans (by omega)
@@ -424,6 +465,38 @@ private theorem reply_stepParty (i : Fin 2) (x : HComInput) :
 
 end Replies
 
+/-- **Amortized single-activation state growth:** adding a one-shot potential of `32 * κ * R` bits
+while `receiver.chal` is `none` absorbs the `4 * κ` delivered OT strings stored on the single
+`none → some` transition of `sendSetupChallenge`, leaving additive growth
+`16 * |q| + 64 * (κ + 1) * (cap κ + κ + 1)` independent of `R`. -/
+theorem length_hComHybrid0Word_handle_chal_le (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (I : WordInterface StringOTDynSpec) {lim R : ℕ}
+    (hR : ∀ q u, u.length ≤ lim → ∀ m, I.decodeReply q u = some (.delivered m) → m.length ≤ R)
+    (q : (Fin 2 × HComInput) ⊕ HComNetQ) (s : HComHybridWordState)
+    {y : protocolSpec 2 HComInput HComOutput HComNetQ HComNetR q × HComHybridWordState}
+    (hy : y ∈ OracleComp.support
+      (ProbOracleComp.lowerWith I lim (((hComHybrid0Word cap κ C).handle q).run s))) :
+    (encHComHybridWordState y.2).length +
+        (if y.2.receiver.chal.isNone then 32 * κ * R else 0) ≤
+      (encHComHybridWordState s).length +
+        (if s.receiver.chal.isNone then 32 * κ * R else 0) +
+        16 * ((WordInterface.protocol hcomPartyPort hComNetPort).request q).length +
+        64 * ((κ + 1) * (cap κ + κ + 1)) := by
+  rcases q with ⟨i, x⟩ | nq
+  · cases WordInterface.eq_of_mem_lowerWith_pure hy
+    have hchal : (s.stepParty (cap κ) C i x).2.receiver.chal = s.receiver.chal := by
+      dsimp only [HComHybridWordState.stepParty]
+      repeat' split_ifs
+      all_goals rfl
+    have hg := growth_stepParty (cap κ) C s i x
+    have h20 : 20 ≤ 64 * ((κ + 1) * (cap κ + κ + 1)) :=
+      (show 20 ≤ 64 * 1 by omega).trans
+        (Nat.mul_le_mul_left 64 (Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)))
+    rw [hchal]
+    dsimp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, Sum.elim_inl]
+    omega
+  · exact growth_netHandle I (cap κ) κ C hR nq s hy
+
 /-- **Single-activation state growth:** from every word state `s`, reachable or not, each possible
 outcome of one activation of `hComHybrid0Word cap` on query `q` lengthens the encoded state by at
 most `16 * |q| + 64 * (κ + 1) * (cap κ + κ + R + 1)` bits. The `fotFixedLen` calls are lowered over
@@ -439,12 +512,12 @@ theorem length_hComHybrid0Word_handle_le (cap : ℕ → ℕ) (κ : ℕ) (C : Fin
     (encHComHybridWordState y.2).length ≤ (encHComHybridWordState s).length +
       16 * ((WordInterface.protocol hcomPartyPort hComNetPort).request q).length +
         64 * ((κ + 1) * (cap κ + κ + R + 1)) := by
-  rcases q with ⟨i, x⟩ | nq
-  · cases WordInterface.eq_of_mem_lowerWith_pure hy
-    refine (growth_stepParty (cap κ) C s i x).trans (Nat.add_le_add_left ?_ _)
-    exact (show 20 ≤ 64 * 1 by omega).trans
-      (Nat.mul_le_mul_left 64 (Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)))
-  · exact growth_netHandle I (cap κ) κ C hR nq s hy
+  have h := length_hComHybrid0Word_handle_chal_le cap κ C I hR q s hy
+  have hp : (if s.receiver.chal.isNone then 32 * κ * R else 0) ≤ 32 * κ * R := by
+    split_ifs <;> omega
+  have hR' : 32 * κ * R + 64 * ((κ + 1) * (cap κ + κ + 1)) ≤
+      64 * ((κ + 1) * (cap κ + κ + R + 1)) := by nlinarith
+  omega
 
 /-- **Encoded reply length:** every reply of one activation of `hComHybrid0Word cap` on query `q`
 encodes in at most `2 * |q| + 4` bits more than the updated state. The state length enters because

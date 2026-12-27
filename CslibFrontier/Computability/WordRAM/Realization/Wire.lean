@@ -32,13 +32,15 @@ with `Wire.id`, `Wire.comp`, `Wire.fst`, `Wire.snd`, `Wire.prod`, and `Wire.word
 ## Main results
 
 * `Wire.realizes`, `Wire.pureWire`, `Wire.pureUnit`, `Wire.pureConst`, `Wire.bindConst`,
-  `Wire.appConst`, `Wire.addConst`, `Wire.pureAdd`, `Wire.pureSub`, `Wire.pureMulAdd`,
+  `Wire.appConst`, `Wire.addConst`, `Wire.pureSub`, `Wire.pureMulAdd`,
   `Wire.pureConstMulAdd`, `Wire.pureConstMulAddConst`, `Wire.branchEq`, `Wire.branchLt`,
   `Wire.branchLe`, `Wire.branchEqConst`:
   `Realizes .exact` wiring combinators.
-* `Wire.realizesBounded`, `Wire.pureBounded`, `Wire.addConstBounded`, `Wire.pureUnitBounded`,
+* `Wire.realizesBounded`, `Wire.pureBounded`, `Wire.pureConstBounded`, `Wire.addConstBounded`,
+  `Wire.pureAddBounded`, `Wire.pureSubBounded`, `Wire.pureMulAddBounded`, `Wire.pureUnitBounded`,
   `Wire.pureNoneBounded`, `Wire.pureSomeBounded`, `Wire.bindGlueBounded`, `Wire.bindConstBounded`,
-  `Wire.branchEqBounded`, `Wire.branchLtBounded`: `RealizesBounded .exact` wiring combinators.
+  `Wire.branchEqBounded`, `Wire.branchLtBounded`, `Wire.branchLeBounded`,
+  `Wire.branchEqConstBounded`: `RealizesBounded .exact` wiring combinators.
 -/
 
 public section
@@ -123,7 +125,7 @@ def wordAt {f : ε → δ} (w : Wire f) (i : Fin (WordEncoding.width δ)) :
     fin_cases j
     exact w.encode_eq e i
 
-/-! ### `Realizes .exact` combinators -/
+/-! ### `Realizes .exact` and shared pure-glue combinators -/
 
 /-- Pull a zero-local-work `Realizes .exact` certificate back along a `Wire`. -/
 theorem realizes {fn : ε → δ} (w : Wire fn) {p : δ → Memory.Prog α}
@@ -149,6 +151,20 @@ theorem pureUnit :
       WordEncoding.encode WordEncoding.encode (fun _ _ _ => True) (fun _ _ => 0) :=
   (unit (ε := ε)).pureWire
 
+private theorem pureGlueBounded {g : ε → ℕ} (f bound : (Fin (WordEncoding.width ε) → ℕ) → ℕ)
+    (P : (Fin (WordEncoding.width ε) → ℕ) → Prop) {safe : ℕ → ε → Prop}
+    (hg : ∀ e, g e = f (WordEncoding.encode e)) (hc : GlueComputable .exact f P bound)
+    (hP : ∀ w e, safe w e → P (WordEncoding.encode e))
+    (hB : ∀ w e, (∀ i, Fits w (WordEncoding.encode e i)) → safe w e →
+      Fits w (bound (WordEncoding.encode e))) :
+    RealizesBounded .exact (fun e => (pure (g e) : Memory.Prog ℕ))
+      WordEncoding.encode WordEncoding.encode (fun w e _ => safe w e) (fun _ _ => 0) :=
+  (RealizesBounded.pure₀ WordEncoding.encode WordEncoding.encode g (fun _ v => f v) (P := P)
+    (bound := bound) (fun w v => ∃ e, WordEncoding.encode e = v ∧ safe w e)
+    (fun e _ => hg e) (fun _ => hc)
+    (fun w _ hv _ ⟨e, he, hs⟩ => he ▸ hB w e (he ▸ hv) hs)).consequence
+    (fun w e _ _ _ h => ⟨hP w e h, e, rfl, h⟩) (fun _ _ => le_rfl)
+
 private theorem pureGlue {g : ε → ℕ} (f bound : (Fin (WordEncoding.width ε) → ℕ) → ℕ)
     (P : (Fin (WordEncoding.width ε) → ℕ) → Prop) {safe : ℕ → ε → Prop}
     (hg : ∀ e, g e = f (WordEncoding.encode e)) (hc : GlueComputable .exact f P bound)
@@ -157,18 +173,21 @@ private theorem pureGlue {g : ε → ℕ} (f bound : (Fin (WordEncoding.width ε
       Fits w (bound (WordEncoding.encode e))) :
     Realizes .exact (fun e => (pure (g e) : Memory.Prog ℕ))
       WordEncoding.encode WordEncoding.encode (fun w e _ => safe w e) (fun _ _ => 0) :=
-  (Realizes.pure₀ WordEncoding.encode WordEncoding.encode g (fun _ v => f v) (P := P)
-    (bound := bound) (fun w v => ∃ e, WordEncoding.encode e = v ∧ safe w e)
-    (fun e _ => hg e) (fun _ => hc)
-    (fun w _ hv _ ⟨e, he, hs⟩ => he ▸ hB w e (he ▸ hv) hs)).consequence
-    (fun w e _ _ _ h => ⟨hP w e h, e, rfl, h⟩) (fun _ _ => le_rfl)
+  (pureGlueBounded f bound P hg hc hP hB).toRealizes
+
+/-- Zero-local-work `RealizesBounded .exact` certificate for returning a compile-time constant
+`c : ℕ`. -/
+theorem pureConstBounded (c : ℕ) :
+    RealizesBounded .exact (fun _ : ε => (pure c : Memory.Prog ℕ))
+      WordEncoding.encode WordEncoding.encode (fun w _ _ => Fits w c) (fun _ _ => 0) :=
+  pureGlueBounded (fun _ => c) (fun _ => c) (fun _ => True) (fun _ => rfl)
+    (GlueComputable.const c fun _ _ => le_rfl) (fun _ _ _ => trivial) (fun _ _ _ h => h)
 
 /-- Zero-local-work certificate for returning a compile-time constant `c : ℕ`. -/
 theorem pureConst (c : ℕ) :
     Realizes .exact (fun _ : ε => (pure c : Memory.Prog ℕ))
       WordEncoding.encode WordEncoding.encode (fun w _ _ => Fits w c) (fun _ _ => 0) :=
-  pureGlue (fun _ => c) (fun _ => c) (fun _ => True) (fun _ => rfl)
-    (GlueComputable.const c fun _ _ => le_rfl) (fun _ _ _ => trivial) (fun _ _ _ h => h)
+  (pureConstBounded (ε := ε) c).toRealizes
 
 /-- Bind a compile-time constant `c : ℕ` into the continuation `q`. -/
 theorem bindConst (c : ℕ) {q : ε × ℕ → Memory.Prog α} {safeQ : ℕ → ε × ℕ → Memory.State → Prop}
@@ -198,34 +217,45 @@ theorem addConst {a : ε → ℕ} (wa : Wire a) (c : ℕ) :
       (GlueComputable.const c fun _ _ => Nat.le_add_left _ _) fun _ _ => le_rfl)
     (fun _ _ _ => trivial) (fun _ _ _ _ => by grind)
 
-/-- Zero-local-work certificate for adding two wired `ℕ` registers. -/
-theorem pureAdd {a b : ε → ℕ} (wa : Wire a) (wb : Wire b) :
-    Realizes .exact (fun e => (pure (a e + b e) : Memory.Prog ℕ))
+/-- Zero-local-work `RealizesBounded .exact` certificate for adding two wired `ℕ` registers. -/
+theorem pureAddBounded {a b : ε → ℕ} (wa : Wire a) (wb : Wire b) :
+    RealizesBounded .exact (fun e => (pure (a e + b e) : Memory.Prog ℕ))
       WordEncoding.encode WordEncoding.encode (fun w e _ => Fits w (a e + b e)) (fun _ _ => 0) :=
-  pureGlue (fun v => v (wa.ix 0) + v (wb.ix 0)) (fun v => v (wa.ix 0) + v (wb.ix 0))
+  pureGlueBounded (fun v => v (wa.ix 0) + v (wb.ix 0)) (fun v => v (wa.ix 0) + v (wb.ix 0))
     (fun _ => True) (fun _ => by grind)
     ((GlueComputable.proj (wa.ix 0) fun _ _ => Nat.le_add_right _ _).add
       (GlueComputable.proj (wb.ix 0) fun _ _ => Nat.le_add_left _ _) fun _ _ => le_rfl)
     (fun _ _ _ => trivial) (fun _ _ _ _ => by grind)
+
+/-- Zero-local-work `RealizesBounded .exact` certificate for exact subtraction `a e - b e` of two
+wired `ℕ` registers; `Fits w (a e)` comes from the encoded input. -/
+theorem pureSubBounded {a b : ε → ℕ} (wa : Wire a) (wb : Wire b) :
+    RealizesBounded .exact (fun e => (pure (a e - b e) : Memory.Prog ℕ))
+      WordEncoding.encode WordEncoding.encode
+      (fun _ e _ => b e ≤ a e) (fun _ _ => 0) :=
+  pureGlueBounded (fun v => v (wa.ix 0) - v (wb.ix 0)) (fun v => v (wa.ix 0))
+    (fun v => v (wb.ix 0) ≤ v (wa.ix 0)) (fun _ => by grind)
+    (GlueComputable.sub (GlueComputable.proj (wa.ix 0) fun _ _ => le_rfl)
+      (GlueComputable.proj (wb.ix 0) fun _ h => h) (fun _ h => h)
+      (fun _ _ => Nat.sub_le _ _))
+    (fun _ _ h => by
+      simp only [encode_word]
+      exact h) (fun _ _ hv _ => hv (wa.ix 0))
 
 /-- Zero-local-work certificate for exact subtraction `a e - b e` of two wired `ℕ` registers. -/
 theorem pureSub {a b : ε → ℕ} (wa : Wire a) (wb : Wire b) :
     Realizes .exact (fun e => (pure (a e - b e) : Memory.Prog ℕ))
       WordEncoding.encode WordEncoding.encode
       (fun w e _ => b e ≤ a e ∧ Fits w (a e)) (fun _ _ => 0) :=
-  pureGlue (fun v => v (wa.ix 0) - v (wb.ix 0)) (fun v => v (wa.ix 0))
-    (fun v => v (wb.ix 0) ≤ v (wa.ix 0)) (fun _ => by grind)
-    (GlueComputable.sub (GlueComputable.proj (wa.ix 0) fun _ _ => le_rfl)
-      (GlueComputable.proj (wb.ix 0) fun _ h => h) (fun _ h => h)
-      (fun _ _ => Nat.sub_le _ _))
-    (fun _ _ _ => by grind) (fun _ _ _ _ => by grind)
+  (pureSubBounded wa wb).toRealizes.consequence (fun _ _ _ _ _ h => h.1) (fun _ _ => le_rfl)
 
-/-- Zero-local-work certificate for fused multiply-add `a e * b e + c e` on wired `ℕ` registers. -/
-theorem pureMulAdd {a b c : ε → ℕ} (wa : Wire a) (wb : Wire b) (wc : Wire c) :
-    Realizes .exact (fun e => (pure (a e * b e + c e) : Memory.Prog ℕ))
+/-- Zero-local-work `RealizesBounded .exact` certificate for fused multiply-add `a e * b e + c e`
+on wired `ℕ` registers; `Fits w (a e)` and `Fits w (b e)` come from the encoded input. -/
+theorem pureMulAddBounded {a b c : ε → ℕ} (wa : Wire a) (wb : Wire b) (wc : Wire c) :
+    RealizesBounded .exact (fun e => (pure (a e * b e + c e) : Memory.Prog ℕ))
       WordEncoding.encode WordEncoding.encode
-      (fun w e _ => Fits w (a e) ∧ Fits w (b e) ∧ Fits w (a e * b e + c e)) (fun _ _ => 0) :=
-  pureGlue (fun v => v (wa.ix 0) * v (wb.ix 0) + v (wc.ix 0))
+      (fun w e _ => Fits w (a e * b e + c e)) (fun _ _ => 0) :=
+  pureGlueBounded (fun v => v (wa.ix 0) * v (wb.ix 0) + v (wc.ix 0))
     (fun v => max (max (v (wa.ix 0)) (v (wb.ix 0))) (v (wa.ix 0) * v (wb.ix 0) + v (wc.ix 0)))
     (fun _ => True) (fun _ => by grind)
     ((GlueComputable.mul
@@ -235,9 +265,17 @@ theorem pureMulAdd {a b c : ε → ℕ} (wa : Wire a) (wb : Wire b) (wc : Wire c
       (GlueComputable.proj (wc.ix 0) fun _ _ => (Nat.le_add_left _ _).trans (le_max_right _ _))
       (fun _ _ => le_max_right _ _))
     (fun _ _ _ => trivial)
-    (fun _ _ _ h => by
+    (fun _ _ hv h => max_lt (max_lt (hv (wa.ix 0)) (hv (wb.ix 0))) (by
       simp only [encode_word]
-      exact max_lt (max_lt h.1 h.2.1) h.2.2)
+      exact h))
+
+/-- Zero-local-work certificate for fused multiply-add `a e * b e + c e` on wired `ℕ` registers. -/
+theorem pureMulAdd {a b c : ε → ℕ} (wa : Wire a) (wb : Wire b) (wc : Wire c) :
+    Realizes .exact (fun e => (pure (a e * b e + c e) : Memory.Prog ℕ))
+      WordEncoding.encode WordEncoding.encode
+      (fun w e _ => Fits w (a e) ∧ Fits w (b e) ∧ Fits w (a e * b e + c e)) (fun _ _ => 0) :=
+  (pureMulAddBounded wa wb wc).toRealizes.consequence
+    (fun _ _ _ _ _ ⟨_, _, h⟩ => h) (fun _ _ => le_rfl)
 
 /-- Zero-local-work certificate for `c * a e + b e` with positive compile-time constant `c`. -/
 theorem pureConstMulAdd (c : ℕ) (hc : 0 < c) {a b : ε → ℕ} (wa : Wire a) (wb : Wire b) :
@@ -457,6 +495,37 @@ theorem branchLtBounded {a b : ε → ℕ} (wa : Wire a) (wb : Wire b)
       (fun w e s => if a e < b e then safePos w e s else safeNeg w e s) (fun _ _ => 0) :=
   branchBounded (.lt (wa.ix 0) (wb.ix 0))
     (fun e => by simp [test, Cond.Holds]) hp hn
+
+/-- Branch on non-strict inequality `a e ≤ b e` between two wired `ℕ` registers for
+`RealizesBounded`. -/
+theorem branchLeBounded {a b : ε → ℕ} (wa : Wire a) (wb : Wire b)
+    {pos neg : ε → Memory.Prog α} {safePos safeNeg : ℕ → ε → Memory.State → Prop}
+    (hp : RealizesBounded .exact pos WordEncoding.encode WordEncoding.encode
+      safePos (fun _ _ => 0))
+    (hn : RealizesBounded .exact neg WordEncoding.encode WordEncoding.encode
+      safeNeg (fun _ _ => 0)) :
+    RealizesBounded .exact (fun e => if a e ≤ b e then pos e else neg e)
+      WordEncoding.encode WordEncoding.encode
+      (fun w e s => if a e ≤ b e then safePos w e s else safeNeg w e s) (fun _ _ => 0) :=
+  ((branchLtBounded wb wa hn hp).congr fun _ => by simp only [← Nat.not_le, ite_not]).consequence
+    (fun _ _ _ _ _ h => by simpa only [← Nat.not_le, ite_not] using h) (fun _ _ => le_rfl)
+
+/-- Branch on equality `a e = c` between a wired `ℕ` register and a compile-time constant `c` for
+`RealizesBounded`. -/
+theorem branchEqConstBounded {a : ε → ℕ} (wa : Wire a) (c : ℕ)
+    {pos neg : ε → Memory.Prog α} {safePos safeNeg : ℕ → ε → Memory.State → Prop}
+    (hp : RealizesBounded .exact pos WordEncoding.encode WordEncoding.encode
+      safePos (fun _ _ => 0))
+    (hn : RealizesBounded .exact neg WordEncoding.encode WordEncoding.encode
+      safeNeg (fun _ _ => 0)) :
+    RealizesBounded .exact (fun e => if a e = c then pos e else neg e)
+      WordEncoding.encode WordEncoding.encode
+      (fun w e s => Fits w c ∧ if a e = c then safePos w e s else safeNeg w e s)
+      (fun _ _ => 0) := by
+  have h := bindConstBounded c
+    (branchEqBounded (wa.comp (fst (α := ε) (β := ℕ))) snd
+      (fst.realizesBounded hp) (fst.realizesBounded hn))
+  exact h
 
 end Wire
 
