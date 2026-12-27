@@ -44,7 +44,7 @@ certificates into `exec_eq_queryBounded_of_withinEnv`.
   composition for `RunFits`.
 * `Cslib.Crypto.Protocols.UC.exec_eq_queryBounded_of_withinEnv`: extracts a single query-bounded
   environment program from `Computational.WithinEnvControlTime` matching `(M_cl.run (Z κ z)).eval`
-  for every closed machine `M_cl` satisfying `RunFits`.
+  for every closed machine satisfying `RunFits`.
 -/
 
 public section
