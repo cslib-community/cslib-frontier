@@ -491,6 +491,12 @@ register_result "moving-average-prediction" where
     Cslib.LinearPrediction.hasAutocorrelation_movingAverage,
     Cslib.LinearPrediction.innovation_movingAverage_ne
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit 259a8dcd1f (before a rebase) \
+    against the page image of Problem 4.12. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23205#issuecomment-8116039643"
   scope := "The sum of white noise with mean square one and b times its last value, for each real \
     b; the source has b = 3, and asks for the predictor of order 10 and for a plot of the \
     prediction gain for memories up to 10. The prediction error filters and the errors have \

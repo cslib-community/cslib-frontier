@@ -70,6 +70,12 @@ register_result "random-walk-prediction" where
     Cslib.Probability.condExp_randomWalk,
     Cslib.Probability.eLpNorm_sub_randomWalk_le
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit 259a8dcd1f (before a rebase) \
+    against the page image of Problem 4.6. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23205#issuecomment-8116039643"
   scope := "A random walk from zero with integrable, independent steps, where the next step has \
     mean zero; the source has independent Gaussian steps with mean zero and the same variance. \
     The conditional expectation of the next value, given the walk up to now, is the last value, \
