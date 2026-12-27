@@ -129,8 +129,8 @@ theorem inner_innovation_innovation {m n : ι} [(past 𝕜 x m).HasOrthogonalPro
 
 variable {𝕜 x} in
 /-- **A causally invertible whitening filter gives the innovation.** The value `e n` is the error
-of some prediction from the past and is orthogonal to the earlier values of `e`, and the earlier
-values of `x` can be computed from the present and the past of `e`. -/
+of some prediction from the past and is orthogonal to the earlier values of `e`, and each earlier
+value `x m` can be computed from the values of `e` up to the time `m`. -/
 theorem eq_innovation_of_whitening {n : ι} [(past 𝕜 x n).HasOrthogonalProjection] {e : ι → E}
     (he : x n - e n ∈ past 𝕜 x n) (hw : ∀ m < n, ⟪e m, e n⟫_𝕜 = 0)
     (hx : ∀ m < n, x m ∈ (span 𝕜 (e '' Iic m)).topologicalClosure) : e n = innovation 𝕜 x n :=
