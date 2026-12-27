@@ -177,7 +177,7 @@ private theorem exists_deep_branch (hk : 0 < k)
     have hf : ρ.assign S a = ρ.assign S (flipOn z T) := by
       funext i
       by_cases hi : i ∈ S
-      · simp [hi, flipOn, T]
+      · simp only [PartialAssignment.assign_of_mem hi, flipOn, T, mem_filter, hi, true_and]
         cases a i <;> cases z i <;> simp
       · simp [hi]
     have he : g a = fun x => F.eval ((ρ.assign S (flipOn z T)).fill x) := by
