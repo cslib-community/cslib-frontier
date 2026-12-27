@@ -251,12 +251,6 @@ theorem resultant_ne_zero_of_isCoprime_map {R K : Type*} [CommRing R]
     rw [Polynomial.natDegree_map_eq_of_injective hφ, Polynomial.natDegree_map_eq_of_injective hφ,
       Polynomial.resultant_map_map, h0, map_zero])).2 hcop
 
-theorem coeff_sum_Icc_C_mul_X_pow {R : Type*} [Semiring R] (a b k : ℕ) (f : ℕ → R) :
-    (∑ j ∈ Icc a b, C (f j) * X ^ j).coeff k = if a ≤ k ∧ k ≤ b then f k else 0 := by
-  simp only [finsetSum_coeff, coeff_C_mul, coeff_X_pow, mul_ite, mul_one, mul_zero,
-    Finset.sum_congr rfl fun j (_ : j ∈ Icc a b) => if_congr (eq_comm (a := k) (b := j)) rfl rfl,
-    Finset.sum_ite_eq', mem_Icc]
-
 section CurveEval
 
 variable {F : Type*} [Field F]

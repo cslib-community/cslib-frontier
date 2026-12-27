@@ -114,11 +114,11 @@ theorem output_spec :
     I.output.IsPart I.net ∧ I.net.IsEquivalent I.output ∧ I.output.IsIrredundant ∧
       ∀ N : ExtendedSTNU (Fin I.n) (Fin I.m) ℤ, I.net.IsEquivalent N → N.IsDispatchable →
         I.output.size ≤ N.size := by
-  obtain ⟨hD, hN, hlt, hfix⟩ := I.good
+  obtain ⟨hD, hN, -, hfix⟩ := I.good
   obtain ⟨h₁, h₂, h₃⟩ := hD.shrink hN (List.mem_finRange ·) (es := entries I.n I.m)
     fun e _ => mem_entries e
   exact ⟨h₁, h₂, h₃, fun N he hM => hD.size_shrink_le hN (List.mem_finRange ·)
-    (fun e _ => mem_entries e) hlt hfix he hM⟩
+    (fun e _ => mem_entries e) hfix he hM⟩
 
 theorem length_encode : I.encode.length = I.n * I.n + 4 * I.m + 2 + I.n * I.m := by
   rw [encode, List.length_append, TemporalNetworks.Instance.length_encode, length_grid]

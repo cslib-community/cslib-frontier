@@ -29,8 +29,8 @@ network can do without a given entry, and removes entries until none can go.
 
 * `ExtendedSTNU.IsDispatchable.canRemove_iff`: the test is exact.
 * `ExtendedSTNU.IsDispatchable.shrink`: the result is an equivalent irredundant part.
-* `ExtendedSTNU.IsDispatchable.size_shrink_le`: if every link can take different durations and only
-  links fix distances, no equivalent dispatchable network has fewer entries.
+* `ExtendedSTNU.IsDispatchable.size_shrink_le`: if only links fix distances, no equivalent
+  dispatchable network has fewer entries.
 
 ## The test for waits
 
@@ -49,7 +49,7 @@ Algorithm 1. This is another algorithm.
   the remaining stand-ins and some waits. The step for ordinary edges can also insert others. Here
   entries are only removed, one at a time, and the test is repeated on the network that is left.
 * The source states that its result has a minimal number of edges (Theorem 6). Here the result is
-  always irredundant, and has the fewest entries under the assumptions of `IsIrredundant.size_le`.
+  always irredundant, and has the fewest entries under the assumption of `IsIrredundant.size_le`.
   If more than links fix distances, the size can depend on the order of the list; see the examples.
 * The source may also move edges between time-points at a fixed distance, and it replaces some
   waits. Here all entries that remain are those of the given network.
@@ -429,20 +429,19 @@ public theorem IsDispatchable.shrink [Fintype V] [Nontrivial G] (h : N.IsDispatc
     ⟨(Set.toFinite _).encard_lt_top.ne, (Set.toFinite _).encard_lt_top.ne⟩
   exact (ENat.lt_add_one_iff hfin |>.mpr le_rfl).not_ge (m₄ ▸ hle)
 
-/-- **The result has the fewest entries.** If every link can take different durations, and only
-links put time-points at a fixed distance, then no equivalent dispatchable network has fewer
-requirements and waits. -/
+/-- **The result has the fewest entries.** If only links put time-points at a fixed distance,
+then no equivalent dispatchable network has fewer requirements and waits. -/
 public theorem IsDispatchable.size_shrink_le [Fintype V] (h : N.IsDispatchable)
     (hN : N.WellFormed) (hks : ∀ v, v ∈ ks) {es : List (Entry V K)}
     (hes : ∀ e, N.entries e ≠ ⊤ → e ∈ es)
-    (hlt : ∀ k, N.lower k < N.upper k) (hfix : N.OnlyLinksFix) (he : N.IsEquivalent M)
+    (hfix : N.OnlyLinksFix) (he : N.IsEquivalent M)
     (hM : M.IsDispatchable) : (ExtendedSTNU.shrink ks es N).size ≤ M.size := by
   rcases subsingleton_or_nontrivial G with hG | hG
-  · exact (hfix.size_eq_zero hlt _).trans_le zero_le
+  · exact (hfix.size_eq_zero hN.lower_pos _).trans_le zero_le
   obtain ⟨h₁, h₂, h₃⟩ := h.shrink hN hks hes
   have hl i j : (ExtendedSTNU.shrink ks es N).IsLinked i j ↔ N.IsLinked i j := by
     simp only [STNU.IsLinked, h₁.act, h₁.tgt]
-  refine h₃.size_le (h₁.wellFormed hN).toWellFormed (h₁.lower ▸ h₁.upper ▸ hlt)
+  refine h₃.size_le (h₁.wellFormed hN).toWellFormed
     (fun ω hω i j hij a => ?_)
     ⟨he.act.trans h₁.act.symm, he.tgt.trans h₁.tgt.symm, he.lower.trans h₁.lower.symm,
       he.upper.trans h₁.upper.symm, fun ω hω s =>

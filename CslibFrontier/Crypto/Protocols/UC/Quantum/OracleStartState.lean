@@ -99,6 +99,17 @@ theorem avoids_progEmb : (jointLayout L WZ).Avoids (progEmb WZ) := by
 
 variable {WZ}
 
+/-- The lent address and output wires form valid query wires in `jointLayout L WZ`. -/
+theorem lentQuery {a : ℕ} (l : Fin (a + n) ↪ WZ) :
+    (jointLayout L WZ).QueryWires
+      (((Fin.castAddEmb n).trans (l.trans Function.Embedding.inl)).trans (progEmb WZ))
+      (((Fin.natAddEmb a).trans (l.trans Function.Embedding.inl)).trans (progEmb WZ)) := by
+  refine ⟨⟨fun _ _ => Sum.inl_ne_inr, fun _ _ => Sum.inl_ne_inr⟩,
+    ⟨fun _ _ => Sum.inl_ne_inr, fun _ _ => Sum.inl_ne_inr⟩, fun i j h => ?_⟩
+  have h' := l.injective (Sum.inl_injective h)
+  have h2 : (i : ℕ) = a + j := by simpa using congrArg Fin.val h'
+  omega
+
 /-- The program's wires of the table oracle's joint register sit first in the compressed
 oracle's. -/
 private theorem progPos_progEmb (i : Fin (Wires.card WZ)) :

@@ -14,6 +14,7 @@ public import Mathlib.Algebra.Field.ZMod
 
 import CslibFrontier.Foundations.RingTheory.ChristolFurstenberg.Christol
 import Mathlib.FieldTheory.Finite.Basic
+import CslibFrontier.Foundations.Algebra.Polynomial.MonomialSums
 
 /-!
 # Fredholm Characteristic Chasm and Transcendental Lacunary Series
@@ -87,6 +88,7 @@ assert_not_exists Real
 assert_not_exists Complex
 
 namespace Cslib.RingTheory.ChristolAutomaticSeries
+open Cslib.ForMathlib.Polynomial (coeff_sum_range_monomial)
 
 open scoped BigOperators
 

@@ -12,6 +12,7 @@ public import Mathlib.Algebra.Polynomial.BigOperators
 public import Mathlib.Algebra.Polynomial.Div
 public import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.GaloisField
+import CslibFrontier.Foundations.Algebra.Polynomial.MonomialSums
 
 /-!
 # Monic Polynomial Coefficient Helpers & Inductive CRT Lifting to `ℤ[X]`
@@ -29,20 +30,9 @@ open scoped BigOperators
 open Polynomial
 
 namespace Cslib.Catalytic.NoncommPowering
+open Cslib.ForMathlib.Polynomial (coeff_sum_fin_C_mul_X_pow)
 
 /-! ### 1. Shared Low-Degree Polynomial & `modByMonic` Helpers -/
-
-/-- Coefficient extraction for a degree-`< d` power-basis sum `∑ i, C (f i) * X^i`. -/
-lemma coeff_sum_C_mul_X_pow {R : Type*} [Semiring R] {d : ℕ} (f : Fin d → R) (m : ℕ) :
-    (∑ i : Fin d, C (f i) * X ^ i.val).coeff m = if hm : m < d then f ⟨m, hm⟩ else 0 := by
-  rw [finsetSum_coeff]
-  split_ifs with hm
-  · rw [Finset.sum_eq_single ⟨m, hm⟩]
-    · simp
-    · intro j _ hj
-      simp [coeff_C_mul, coeff_X_pow, show m ≠ j.val from fun h => hj (Fin.ext h.symm)]
-    · exact fun h => absurd (Finset.mem_univ _) h
-  · exact Finset.sum_eq_zero fun j _ => by simp [coeff_C_mul, coeff_X_pow, show m ≠ j.val by omega]
 
 /-- If all coefficients of `P` at degrees `≥ d` (`0 < d`) vanish, then `P.natDegree < d`. -/
 lemma natDegree_lt_of_coeff_eq_zero {R : Type*} [Semiring R] {P : R[X]} {d : ℕ}
@@ -75,7 +65,7 @@ lemma poly_eq_sum_fin_of_natDegree_lt {R : Type*} [Semiring R] {d : ℕ} {P : R[
     (h : ∀ m : ℕ, d ≤ m → P.coeff m = 0) :
     P = ∑ i : Fin d, C (P.coeff i.val) * X ^ i.val := by
   ext m
-  rw [coeff_sum_C_mul_X_pow]
+  rw [coeff_sum_fin_C_mul_X_pow]
   split_ifs with hm
   · rfl
   · exact h m (Nat.le_of_not_lt hm)
@@ -111,11 +101,11 @@ private lemma liftMonicZMod_monic_and_deg {p d : ℕ} [Fact p.Prime]
   have hdeg_lt : R_low.degree < (X ^ d : ℤ[X]).degree := by
     rw [degree_X_pow]
     refine (degree_lt_iff_coeff_zero R_low d).mpr fun m hm => ?_
-    rw [coeff_sum_C_mul_X_pow, dite_eq_right_iff.mpr fun h => absurd h (by omega)]
+    rw [coeff_sum_fin_C_mul_X_pow, dite_eq_right_iff.mpr fun h => absurd h (by omega)]
   refine ⟨(monic_X_pow d).add_of_left hdeg_lt,
     by rw [liftMonicZMod, natDegree_add_eq_left_of_degree_lt hdeg_lt, natDegree_X_pow], ?_⟩
   ext m
-  rw [coeff_map, liftMonicZMod, coeff_add, coeff_X_pow, coeff_sum_C_mul_X_pow]
+  rw [coeff_map, liftMonicZMod, coeff_add, coeff_X_pow, coeff_sum_fin_C_mul_X_pow]
   rcases lt_trichotomy m d with hlt | rfl | hgt
   · simp [hlt, Nat.ne_of_lt hlt]
   · simp [← hdeg, hmon.leadingCoeff]

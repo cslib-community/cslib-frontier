@@ -7,7 +7,9 @@ Authors: Peter Rindal
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Crypto.Protocols.UC.Quantum.Extraction.FirstHit
+import CslibFrontier.Crypto.Protocols.UC.Quantum.Extraction.Recording
+import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Run
+import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.TableLocal
 
 /-!
 # First-hit comparison on two eleven-bit cells
@@ -54,6 +56,133 @@ example {Ref : Type} [Fintype Ref] [DecidableEq Ref] (t : Fin 11 → Bool)
       massLast (layout.firstHitMeas Ref t) probe ψ f| ≤ 1 / 2 := by
   refine (cost.abs_massFirst_sub_massLast_le Ref t f hf hf' ψ).trans ?_
   rw [hψ, show (2 : ℝ) / 2 ^ 11 = (1 / 32 : ℝ) ^ 2 by norm_num,
+    Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 1 / 32)]
+  norm_num
+
+/-! ### Extra-wire layout, table locality, and recording comparison -/
+
+private abbrev ExtraOracle := ROWires Bool 11 ⊕ Fin 2
+
+private noncomputable abbrev extraLayout : DBLayout ExtraOracle Bool 11 :=
+  roLayout.map Function.Embedding.inl
+
+private abbrev recWires : Fin 2 ↪ ExtraOracle := Function.Embedding.inr
+
+private def recEncFun : Option Bool → Fin 2 → Bool
+  | none => ![false, false]
+  | some false => ![true, false]
+  | some true => ![true, true]
+
+private def recEnc : Option Bool ↪ (Fin 2 → Bool) :=
+  ⟨recEncFun, by decide⟩
+
+private abbrev addr1 (b : Fin 1 → Bool) : Option Bool := some (b 0)
+
+private noncomputable def doubleRead :
+    ProbOracleComp (QPorts Empty (Port.Lend (X := Bool) 1 11)
+      (Port.Reply fun _ => Fin 11 → Bool)) Bool := do
+  let x ← ProbOracleComp.query (.inr ⟨.read true, Function.Embedding.ofIsEmpty⟩)
+  let y ← ProbOracleComp.query (.inr ⟨.read true, Function.Embedding.ofIsEmpty⟩)
+  return x == y
+
+example (ρ : DeviceState (Wires.card Empty) Unit Unit) :
+    (RoutedOracle.layoutCompressedRO (fun _ => Fin 11 → Bool) addr1
+      (fun _ => .refl _) extraLayout).run doubleRead ρ = PMF.pure true := by
+  rw [RoutedOracle.run_layoutCompressedRO_eq_tableRO, QMachine.run_eq_bind]
+  suffices ∀ T : TableRegister.Table (fun _ : Bool => Fin 11 → Bool),
+      (ProbOracleComp.runWith (closedHandler (Empty ⊕ Empty))
+        (Prod.fst <$> ((TableRO (fun _ => Fin 11 → Bool) addr1
+          (fun _ => .refl _)).host Empty).runFrom doubleRead T)
+        (zeroExtend ρ (Wires.card Empty))).map Prod.fst = PMF.pure true by
+    simp_rw [this]
+    simp
+  intro T
+  change (PMF.pure (T true == T true, _)).map Prod.fst = PMF.pure true
+  simp
+
+private noncomputable def twoCall :
+    ProbOracleComp (QPorts (Fin (1 + 11)) (Port.Lend (X := Bool) 1 11)
+      (Port.Reply fun _ => Fin 11 → Bool)) (Fin 11 → Bool) := do
+  let _ ← ProbOracleComp.query
+    (spec := QPorts (Fin (1 + 11)) (Port.Lend (X := Bool) 1 11)
+      (Port.Reply fun _ => Fin 11 → Bool))
+    (.inr ⟨.query fun _ => false, Function.Embedding.refl _⟩)
+  ProbOracleComp.query
+    (spec := QPorts (Fin (1 + 11)) (Port.Lend (X := Bool) 1 11)
+      (Port.Reply fun _ => Fin 11 → Bool))
+    (.inr ⟨.read true, Function.Embedding.ofIsEmpty⟩)
+
+example : TableLocal Unit 2
+    (fun T => Prod.fst <$> ((TableRO (fun _ => Fin 11 → Bool) addr1
+      (fun _ => .refl _)).host (Fin (1 + 11))).runFrom twoCall T) := by
+  refine RoutedOracle.tableLocal_runFrom_tableRO addr1 (fun _ => .refl _) Unit twoCall ?_
+  refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨by change 1 ≤ 2; omega, fun _ => ?_⟩
+  refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨by change 1 ≤ 1; omega, fun _ => ?_⟩
+  exact OracleComp.IsCostBounded.pure _ _
+
+private theorem extraLayout_avoids :
+    extraLayout.Avoids (Function.Embedding.ofIsEmpty (α := Empty) (β := ExtraOracle)) :=
+  fun e => e.elim
+
+private theorem extraLayout_misses_rec : extraLayout.MissesDB recWires :=
+  fun _ _ => Sum.inr_ne_inl
+
+/-- Zero-request run (`q = 0`): the recording and uniform-table expectations match exactly. -/
+example {Ref : Type} [Fintype Ref] [DecidableEq Ref]
+    (ψ : EuclideanSpace ℂ (ClosedDev Empty Ref)) (hψ : ‖ψ‖ = 1)
+    (f : Bool → ℝ) (hf0 : ∀ b, 0 ≤ f b) (hf1 : ∀ b, f b ≤ 1) :
+    ∑ b, f b * ((ProbOracleComp.runWith (closedHandler ExtraOracle)
+        ((PFunctor.FreeM.pure (Sum.inl true) :
+          ProbOracleComp (ClosedPorts ExtraOracle) (Bool ⊕ (Fin 11 → Bool) × Empty)) >>=
+          Sum.elim pure fun p =>
+            recordFirstHitStep extraLayout recWires extraLayout_misses_rec recEnc p.1
+              fun _ => p.2.elim)
+        (pureDeviceState (embedVec (DBLayout.devEmb Ref extraLayout Function.Embedding.ofIsEmpty) ψ)
+          ((norm_embedVec ψ).trans hψ))).map Prod.fst b).toReal =
+      (Fintype.card (TableRegister.Table (fun _ : Bool => Fin 11 → Bool)) : ℝ)⁻¹ *
+        ∑ _ : TableRegister.Table (fun _ : Bool => Fin 11 → Bool), ∑ b, f b *
+          ((ProbOracleComp.runWith (closedHandler Empty)
+            ((PFunctor.FreeM.pure (Sum.inl true) :
+              ProbOracleComp (ClosedPorts Empty) (Bool ⊕ (Fin 11 → Bool) × Empty)) >>=
+              Sum.elim pure fun p => p.2.elim)
+            (pureDeviceState ψ hψ)).map Prod.fst b).toReal := by
+  have h := abs_expect_recordFirstHit_sub_table_le (q := 0) extraLayout_avoids recWires
+    extraLayout_misses_rec (fun _ e => e.elim) recEnc Ref (γ := Empty)
+    (.pure (Sum.inl true))
+    (Y₂ := fun _ c _ => c.elim) (Y₂' := fun _ c => c.elim)
+    (fun _ c => c.elim) (fun _ c => c.elim) ψ hψ f hf0 hf1
+  rw [Nat.cast_zero, zero_mul, abs_nonpos_iff, sub_eq_zero] at h
+  exact h
+
+/-- One-request run with a single-read continuation (`q = 1`, `n = 11`): gap at most `1 / 4`. -/
+example {Ref : Type} [Fintype Ref] [DecidableEq Ref] (t : Fin 11 → Bool)
+    (ψ : EuclideanSpace ℂ (ClosedDev Empty Ref)) (hψ : ‖ψ‖ = 1)
+    (f : (Fin 11 → Bool) → ℝ) (hf0 : ∀ b, 0 ≤ f b) (hf1 : ∀ b, f b ≤ 1) :
+    |∑ b, f b * ((ProbOracleComp.runWith (closedHandler ExtraOracle)
+        ((PFunctor.FreeM.pure (Sum.inr (t, ())) :
+          ProbOracleComp (ClosedPorts ExtraOracle) ((Fin 11 → Bool) ⊕ (Fin 11 → Bool) × Unit)) >>=
+          Sum.elim pure fun p =>
+            recordFirstHitStep extraLayout recWires extraLayout_misses_rec recEnc p.1
+              fun _ => readStep (fun _ => .refl _) extraLayout true PFunctor.FreeM.pure)
+        (pureDeviceState (embedVec (DBLayout.devEmb Ref extraLayout Function.Embedding.ofIsEmpty) ψ)
+          ((norm_embedVec ψ).trans hψ))).map Prod.fst b).toReal -
+      (Fintype.card (TableRegister.Table (fun _ : Bool => Fin 11 → Bool)) : ℝ)⁻¹ *
+        ∑ T : TableRegister.Table (fun _ : Bool => Fin 11 → Bool), ∑ b, f b *
+          ((ProbOracleComp.runWith (closedHandler Empty)
+            ((PFunctor.FreeM.pure (Sum.inr (t, ())) :
+              ProbOracleComp (ClosedPorts Empty) ((Fin 11 → Bool) ⊕ (Fin 11 → Bool) × Unit)) >>=
+              Sum.elim pure fun _ => PFunctor.FreeM.pure (T true))
+            (pureDeviceState ψ hψ)).map Prod.fst b).toReal| ≤ 1 / 4 := by
+  have h := abs_expect_recordFirstHit_sub_table_le (q := 1) extraLayout_avoids recWires
+    extraLayout_misses_rec (fun _ e => e.elim) recEnc Ref (γ := Unit)
+    (.pure (Sum.inr (t, ())))
+    (Y₂ := fun _ _ T => PFunctor.FreeM.pure (T true))
+    (Y₂' := fun _ _ => readStep (fun _ => .refl _) extraLayout true PFunctor.FreeM.pure)
+    (fun _ _ => .read true (fun v _ => PFunctor.FreeM.pure v) PFunctor.FreeM.pure fun v => .pure v)
+    (fun _ _ => .read true PFunctor.FreeM.pure fun v => .pure v)
+    ψ hψ f hf0 hf1
+  refine h.trans ?_
+  rw [Nat.cast_one, one_mul, show (2 : ℝ) / 2 ^ 11 = (1 / 32 : ℝ) ^ 2 by norm_num,
     Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 1 / 32)]
   norm_num
 

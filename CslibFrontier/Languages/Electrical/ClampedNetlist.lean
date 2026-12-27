@@ -90,6 +90,8 @@ nondecreasing law. The distance is measured in the capacitor charges and inducto
   `Cslib.Electrical.ClampCert.eqOn_of_isClampedTrajectoryOn`: existence and uniqueness of the
   trajectory from every start.
 * `Cslib.Electrical.ClampCert.exists_steady`: the steady state, and convergence to it.
+* `Cslib.Electrical.Netlist.isSolutionOn_of_isSteadyAt`: a checked steady state for a constant clamp
+  current is a constant solution.
 -/
 
 public section
@@ -150,15 +152,30 @@ namespace ClampCert
 
 variable (cert : ClampCert) (c : Netlist) (p q : ℕ)
 
+variable (dec : SparseDecouplingCert) (real : SparseRealizationCert) in
+/-- The resistance that the clamp sees at once: the change of `φ_q - φ_p` with the clamp current, at
+fixed capacitor charges and inductor fluxes. -/
+@[expose] def resistance : ℚ :=
+  sparseGet ((real.feedthroughRows dec ((c.withClamp p q).probeSparse [.voltage q p])).getD 0 [])
+    c.inputs
+
+variable (real : SparseRealizationCert) in
+/-- The coefficients of the clamp current in the state equation. -/
+@[expose] def clampColumn : List ℚ := real.B.map fun r => sparseGet r c.inputs
+
+variable (dec : SparseDecouplingCert) in
+/-- The coefficients of the state in the voltage `φ_q - φ_p`. -/
+@[expose] def clampRow : List ℚ :=
+  (List.range dec.k).map (sparseGet ((SparseRealizationCert.outputRows dec
+    ((c.withClamp p q).probeSparse [.voltage q p])).getD 0 []))
+
 /-- The circuit seen by the clamp, from the clamp current to `φ_q - φ_p`, with the state matrix
 shifted by the rate. -/
 @[expose] def model : RatLTI cert.dec.k 1 1 :=
-  let H := (c.withClamp p q).probeSparse [.voltage q p]
-  let cRow := (SparseRealizationCert.outputRows cert.dec H).getD 0 []
   { A := shiftRows cert.dec.k (-cert.rate) cert.dec.A
     B := cert.real.B.map fun r => [sparseGet r c.inputs]
-    C := [(List.range cert.dec.k).map (sparseGet cRow)]
-    D := [[sparseGet ((cert.real.feedthroughRows cert.dec H).getD 0 []) c.inputs]] }
+    C := [clampRow c p q cert.dec]
+    D := [[resistance c p q cert.dec cert.real]] }
 
 /-- Whether `cert` is accepted for the circuit `c` clamped from node `p` to node `q`. Both `c` and
 the clamped netlist must be well formed: the check of the latter alone would let a source of `c`
@@ -255,9 +272,22 @@ private theorem exists_half_sub (hc : (c.withClamp p q).check = true) {g : ℝ �
   have h₂ := sub_eq_zero.1 ((smul_eq_zero.1 ht).resolve_left (by norm_num))
   exact append_inj h₂
 
-/-- **The decoupling of an accepted certificate**: the realization of the clamped circuit from the
-clamp current to `φ_q - φ_p` is `system`. -/
-private theorem exists_decoupling (h : cert.check c p q = true) :
+/-- The decoupling conditions of an accepted certificate. -/
+private theorem decoupling_of_check (h : cert.check c p q = true) :
+    cert.dec.check (c.withClamp p q).size (c.withClamp p q).eSparse (c.withClamp p q).fSparse =
+        true ∧
+      cert.real.check cert.dec (c.withClamp p q).size (c.withClamp p q).eSparse
+        (c.withClamp p q).fSparse (c.withClamp p q).gSparse = true := by
+  simp only [check, Bool.and_eq_true] at h
+  exact ⟨h.1.1.1.1.2, h.1.1.1.2⟩
+
+/-- **The decoupling of a certificate**: the realization of the clamped circuit from the clamp
+current to `φ_q - φ_p` is `system`. Only the decoupling conditions are used. -/
+private theorem exists_decoupling
+    (hd : cert.dec.check (c.withClamp p q).size (c.withClamp p q).eSparse
+      (c.withClamp p q).fSparse = true)
+    (he : cert.real.check cert.dec (c.withClamp p q).size (c.withClamp p q).eSparse
+      (c.withClamp p q).fSparse (c.withClamp p q).gSparse = true) :
     ∃ D : (c.withClamp p q).mna.IndexOneDecoupling (Fin cert.dec.k) (Fin cert.dec.r),
       D.A = (cert.system c p q).A ∧
       (∀ w, D.B *ᵥ Pi.single (Fin.last c.inputs) w = (cert.system c p q).B *ᵥ fun _ => w) ∧
@@ -266,8 +296,6 @@ private theorem exists_decoupling (h : cert.check c p q = true) :
       ∀ w, -(realOfRows 1 (c.withClamp p q).size ((c.withClamp p q).probeRows [.voltage q p]) *
           D.Q₂ * D.P₂ * (c.withClamp p q).mna.G) *ᵥ Pi.single (Fin.last c.inputs) w =
         (cert.system c p q).D *ᵥ fun _ => w := by
-  simp only [check, Bool.and_eq_true] at h
-  obtain ⟨⟨⟨⟨⟨⟨-, -⟩, hd⟩, he⟩, -⟩, -⟩, -⟩ := h
   have hS := SparseRealizationCert.realization_toDecoupling Netlist.mna_E_eq Netlist.mna_F_eq
     Netlist.mna_G_eq hd he 1 ((c.withClamp p q).probeSparse [.voltage q p])
   rw [Netlist.probeSparse, realOfSparse_sparseOfRows] at hS
@@ -278,8 +306,8 @@ private theorem exists_decoupling (h : cert.check c p q = true) :
   refine ⟨_, hA, fun w => (congrArg (· *ᵥ _) hB).trans (mulVec_single_last _ _), hC.trans ?_,
     fun w => (congrArg (· *ᵥ _) hD).trans (mulVec_single_last _ _)⟩
   ext a b
-  simp [system, model, RatLTI.toSystem, ofSparse_apply, ofLists_apply, ofList_apply,
-    Netlist.probeSparse, Fin.eq_zero a]
+  simp [system, model, clampRow, resistance, RatLTI.toSystem, ofSparse_apply, ofLists_apply,
+    ofList_apply, Netlist.probeSparse, Fin.eq_zero a]
 
 /-- The system seen by the clamp describes every solution without constant sources whose only
 input is the clamp current `w`. -/
@@ -292,7 +320,8 @@ private theorem isSolutionOn_system (h : cert.check c p q = true) :
           ∀ t ≥ 0, realOfRows 1 (c.withClamp p q).size
               ((c.withClamp p q).probeRows [.voltage q p]) *ᵥ δ t =
             (cert.system c p q).C *ᵥ (D.Q₁' *ᵥ δ t) + (cert.system c p q).D *ᵥ fun _ => w t := by
-  obtain ⟨D, hA, hB, hC, hD⟩ := exists_decoupling h
+  obtain ⟨hd, he⟩ := decoupling_of_check h
+  obtain ⟨D, hA, hB, hC, hD⟩ := exists_decoupling hd he
   refine ⟨D, fun {w δ} hδ => ?_⟩
   have h₀ : (c.withClamp p q).mna.deviation.IsEquilibrium 0 := by
     simp [DescriptorSystem.IsEquilibrium, DescriptorSystem.deviation]
@@ -363,7 +392,7 @@ variable {g : ℝ → ℝ → ℝ} {u : ℝ → Fin c.inputs → ℝ}
 
 variable (c p q) in
 /-- The inputs of the clamped circuit: `v` at the ports of `c` and the clamp current `w`. -/
-private def clampInput (v : Fin c.inputs → ℝ) (w : ℝ) : Fin (c.withClamp p q).inputs → ℝ :=
+@[expose] def clampInput (v : Fin c.inputs → ℝ) (w : ℝ) : Fin (c.withClamp p q).inputs → ℝ :=
   (Fin.snoc v w : Fin (c.inputs + 1) → ℝ)
 
 variable (c p q) in
@@ -403,20 +432,25 @@ private theorem mulVec_reconstruct {ι m κ ρ o : Type*} [Fintype ι] [Fintype 
 /-- **From the loop to the circuit.** The system seen by the clamp, with the forcing `f` and the
 offset `e` that the sources and inputs give, describes the clamped circuit: `x` is the state of
 the decoupling `D`, and the voltage of the clamp is that of the reconstructed unknowns. -/
-private theorem exists_loop (h : cert.check c p q = true) :
+private theorem exists_loop
+    (hd : cert.dec.check (c.withClamp p q).size (c.withClamp p q).eSparse
+      (c.withClamp p q).fSparse = true)
+    (he : cert.real.check cert.dec (c.withClamp p q).size (c.withClamp p q).eSparse
+      (c.withClamp p q).fSparse (c.withClamp p q).gSparse = true) :
     ∃ (D : (c.withClamp p q).mna.IndexOneDecoupling (Fin cert.dec.k) (Fin cert.dec.r))
       (f : (Fin c.inputs → ℝ) → Fin cert.dec.k → ℝ) (e : (Fin c.inputs → ℝ) → ℝ),
-      Continuous f ∧ Continuous e ∧ ∀ (x : Fin cert.dec.k → ℝ) (v : Fin c.inputs → ℝ) (w : ℝ),
+      D.A = (cert.system c p q).A ∧ Continuous f ∧ Continuous e ∧
+      ∀ (x : Fin cert.dec.k → ℝ) (v : Fin c.inputs → ℝ) (w : ℝ),
         D.A *ᵥ x + D.B *ᵥ clampInput c p q v w + D.c =
           (cert.system c p q).A *ᵥ x + (cert.system c p q).B *ᵥ (fun _ => w) + f v ∧
         potential (fun j => D.reconstruct x (clampInput c p q v w) (Fin.castAdd _ j)) p -
           potential (fun j => D.reconstruct x (clampInput c p q v w) (Fin.castAdd _ j)) q =
           e v - ((cert.system c p q).C *ᵥ x + (cert.system c p q).D *ᵥ fun _ => w) 0 := by
-  obtain ⟨D, hA, hB, hC, hD⟩ := exists_decoupling h
+  obtain ⟨D, hA, hB, hC, hD⟩ := exists_decoupling hd he
   set H := realOfRows 1 (c.withClamp p q).size ((c.withClamp p q).probeRows [.voltage q p])
   refine ⟨D, fun v => D.B *ᵥ clampInput c p q v 0 + D.c,
     fun v => (H *ᵥ (D.Q₂ *ᵥ (D.P₂ *ᵥ ((c.withClamp p q).mna.G *ᵥ clampInput c p q v 0 +
-      (c.withClamp p q).mna.b)))) 0,
+      (c.withClamp p q).mna.b)))) 0, hA,
     (continuous_const.matrix_mulVec continuous_clampInput).add continuous_const, ?_,
     fun x v w => ⟨?_, ?_⟩⟩
   · exact (continuous_apply 0).comp (continuous_const.matrix_mulVec (continuous_const.matrix_mulVec
@@ -430,7 +464,41 @@ private theorem exists_loop (h : cert.check c p q = true) :
     simp only [Pi.sub_apply, Pi.add_apply]
     ring
 
-private theorem stored_eq_iff {c : Netlist} {φ φ' : Fin c.nodes → ℝ}
+/-- **The loop of a clamped circuit**, from an accepted decoupling alone: with the state `x` of the
+decoupling `D`, inputs `v` and the clamp current `w`, the state equation is `x' = A x + w b + f v`,
+and the voltage of the clamp is `e v - (l ⬝ᵥ x + r w)`, with the checked matrix `A`, the lists
+`b` and `l` of `clampColumn` and `clampRow`, and the resistance `r` that the clamp sees at once
+(`resistance`). -/
+theorem exists_loop_of_decoupling {dec : SparseDecouplingCert} {real : SparseRealizationCert}
+    (hd : dec.check (c.withClamp p q).size (c.withClamp p q).eSparse
+      (c.withClamp p q).fSparse = true)
+    (he : real.check dec (c.withClamp p q).size (c.withClamp p q).eSparse
+      (c.withClamp p q).fSparse (c.withClamp p q).gSparse = true) :
+    ∃ (D : (c.withClamp p q).mna.IndexOneDecoupling (Fin dec.k) (Fin dec.r))
+      (f : (Fin c.inputs → ℝ) → Fin dec.k → ℝ) (e : (Fin c.inputs → ℝ) → ℝ),
+      D.A = realOfRows dec.k dec.k dec.A ∧
+      ∀ (x : Fin dec.k → ℝ) (v : Fin c.inputs → ℝ) (w : ℝ),
+        D.A *ᵥ x + D.B *ᵥ clampInput c p q v w + D.c =
+          D.A *ᵥ x + w • realOfList dec.k (clampColumn c real) + f v ∧
+        potential (fun j => D.reconstruct x (clampInput c p q v w) (Fin.castAdd _ j)) p -
+          potential (fun j => D.reconstruct x (clampInput c p q v w) (Fin.castAdd _ j)) q =
+          e v - (realOfList dec.k (clampRow c p q dec) ⬝ᵥ x + resistance c p q dec real * w) := by
+  let cert : ClampCert := ⟨dec, real, 0, ⟨[], ⟨[], []⟩, ⟨[], []⟩⟩⟩
+  obtain ⟨D, f, e, hA, -, -, hD⟩ := exists_loop (cert := cert) hd he
+  refine ⟨D, f, e, hA, fun x v w => ⟨?_, ?_⟩⟩
+  · rw [(hD x v w).1, hA]
+    congr 2
+    ext i
+    cases h : real.B[(i : ℕ)]? <;>
+      simp [cert, system, model, clampColumn, RatLTI.toSystem, mulVec, dotProduct, realOfList,
+        ofLists_apply, ofList_apply, h, mul_comm]
+  · rw [(hD x v w).2]
+    simp [cert, system, model, RatLTI.toSystem, mulVec, dotProduct, realOfList, ofLists_apply,
+      ofList_apply]
+
+/-- The charges and fluxes agree exactly when the terms under the derivative of the nodal equations
+do. -/
+theorem stored_eq_iff {c : Netlist} {φ φ' : Fin c.nodes → ℝ}
     {i i' : Fin c.branches.length → ℝ} :
     c.stored φ i = c.stored φ' i' ↔
       c.mna.E *ᵥ Fin.append φ i = c.mna.E *ᵥ Fin.append φ' i' := by
@@ -438,28 +506,29 @@ private theorem stored_eq_iff {c : Netlist} {φ φ' : Fin c.nodes → ℝ}
   exact ⟨fun h => h ▸ rfl, fun h => funext fun b => by
     simpa using congrFun h (Fin.natAdd c.nodes b)⟩
 
-private theorem isTrajectoryOn_of_isSolutionOn {c : Netlist} (hc : c.check = true)
-    {v : ℝ → Fin c.inputs → ℝ} {z : ℝ → Fin c.size → ℝ} (hz : c.mna.IsSolutionOn v z (Ici 0)) :
-    c.IsTrajectoryOn v (fun t j => z t (Fin.castAdd _ j)) (fun t b => z t (Fin.natAdd _ b))
-      (Ici 0) := by
-  refine (Netlist.isTrajectoryOn_iff hc (uniqueDiffOn_Ici 0)).2 ?_
+/-- A solution of the nodal equations is a trajectory. -/
+theorem isTrajectoryOn_of_isSolutionOn {c : Netlist} (hc : c.check = true) {s : Set ℝ}
+    (hs : UniqueDiffOn ℝ s) {v : ℝ → Fin c.inputs → ℝ} {z : ℝ → Fin c.size → ℝ}
+    (hz : c.mna.IsSolutionOn v z s) :
+    c.IsTrajectoryOn v (fun t j => z t (Fin.castAdd _ j)) (fun t b => z t (Fin.natAdd _ b)) s := by
+  refine (Netlist.isTrajectoryOn_iff hc hs).2 ?_
   simpa only [Fin.append_castAdd_natAdd] using hz
 
 /-- A solution `z` of the nodal equations whose clamp input `w` obeys the law is a trajectory. -/
-private theorem isClampedTrajectoryOn_of_isSolutionOn (hc : (c.withClamp p q).check = true)
+theorem isClampedTrajectoryOn_of_isSolutionOn (hc : (c.withClamp p q).check = true)
     {z : ℝ → Fin (c.withClamp p q).size → ℝ} {w : ℝ → ℝ}
     (hz : (c.withClamp p q).mna.IsSolutionOn (fun t => clampInput c p q (u t) (w t)) z (Ici 0))
     (hw : ∀ t ≥ 0, w t = g t (potential (fun j => z t (Fin.castAdd _ j)) p -
       potential (fun j => z t (Fin.castAdd _ j)) q)) :
     c.IsClampedTrajectoryOn p q g u (fun t j => z t (Fin.castAdd _ j))
       (fun t b => z t (Fin.natAdd _ b)) (Ici 0) :=
-  isTrajectoryOn_of_isSolutionOn (c := c.withClamp p q) (z := z) hc fun t ht =>
+  isTrajectoryOn_of_isSolutionOn (c := c.withClamp p q) (z := z) hc (uniqueDiffOn_Ici 0) fun t ht =>
     (hz t ht).congr_deriv (congrArg (fun a => (c.withClamp p q).mna.F *ᵥ z t +
       (c.withClamp p q).mna.G *ᵥ clampInput c p q (u t) a + (c.withClamp p q).mna.b) (hw t ht))
 
 /-- The charges and fluxes of the reconstructed unknowns are those of the state. -/
-private theorem stored_reconstruct
-    (D : (c.withClamp p q).mna.IndexOneDecoupling (Fin cert.dec.k) (Fin cert.dec.r))
+theorem stored_reconstruct {κ ρ : Type*} [Fintype κ] [Fintype ρ] [DecidableEq κ] [DecidableEq ρ]
+    (D : (c.withClamp p q).mna.IndexOneDecoupling κ ρ)
     (φ₀ : Fin c.nodes → ℝ) (i₀ : Fin (c.withClamp p q).branches.length → ℝ)
     (v : Fin (c.withClamp p q).inputs → ℝ) {z : Fin (c.withClamp p q).size → ℝ}
     (hz : z = D.reconstruct
@@ -482,7 +551,7 @@ theorem exists_isClampedTrajectoryOn (h : cert.check c p q = true)
     ∃ φ i, c.IsClampedTrajectoryOn p q g u φ i (Ici 0) ∧
       (c.withClamp p q).stored (φ 0) (i 0) = (c.withClamp p q).stored φ₀ i₀ := by
   obtain ⟨hc, hα, hP, hM⟩ := facts_of_check h
-  obtain ⟨D, f, e, hf, he, hD⟩ := exists_loop h
+  obtain ⟨D, f, e, -, hf, he, hD⟩ := exists_loop (decoupling_of_check h).1 (decoupling_of_check h).2
   obtain ⟨x, w, hx₀, -, hx⟩ := Cslib.ForMathlib.LTISystem.exists_isSolution_monotoneFeedback
     hg hP (Cslib.ForMathlib.LTISystem.posSemidef_neg_positiveRealMatrix_of_add_smul_one
       (Rat.cast_nonneg.2 hα.le) hP.posSemidef hM)
@@ -556,7 +625,7 @@ theorem exists_steady (h : cert.check c p q = true) {g : ℝ → ℝ} (hg : Mono
           (𝓝 ((c.withClamp p q).stored φ₀ i₀)) := by
   obtain ⟨hc, hα, hP, hM⟩ := facts_of_check h
   obtain ⟨-, M, hset⟩ := settlesWithClamp_of_check h
-  obtain ⟨D, f, e, -, -, hD⟩ := exists_loop h
+  obtain ⟨D, f, e, -, -, -, hD⟩ := exists_loop (decoupling_of_check h).1 (decoupling_of_check h).2
   obtain ⟨x, w, hx, hw⟩ := Cslib.ForMathlib.LTISystem.exists_steady_monotoneFeedback
     hg hgc hP (Rat.cast_pos.2 hα) hM (f u) (e u)
   have H := isClampedTrajectoryOn_of_isSolutionOn (g := fun _ => g) (u := fun _ => u)
@@ -576,5 +645,88 @@ theorem exists_steady (h : cert.check c p q = true) {g : ℝ → ℝ} (hg : Mono
 end Existence
 
 end ClampCert
+
+/-! ### Constant trajectories -/
+
+namespace Netlist
+
+variable (c : Netlist) (p q : ℕ)
+
+/-- The voltage `φ_p - φ_q` for the unknowns `z`, which lists the node potentials, then the branch
+currents. -/
+@[expose] def nodeVoltage (z : List ℚ) (p q : ℕ) : ℚ :=
+  potential (fun j : Fin c.nodes => z.getD j 0) p - potential (fun j : Fin c.nodes => z.getD j 0) q
+
+/-- The source terms `G u + b` of the modified nodal equations, for the input values `w`. -/
+@[expose] def sourceList (w : ℕ → ℚ) : List ℚ :=
+  (List.range c.size).map fun r =>
+    c.bEntry r + ((List.range c.inputs).map fun j => c.gEntry r j * w j).sum
+
+/-- Whether the unknowns `z` are a steady state of `c.withClamp p q` for the constant input values
+`u` and the constant clamp current `w`. -/
+@[expose] def isSteadyAt (u : List ℚ) (w : ℚ) (z : List ℚ) : Bool :=
+  isEquilibriumSparse (c.withClamp p q).size (c.withClamp p q).fSparse
+    ((c.withClamp p q).sourceList fun j => if j < c.inputs then u.getD j 0 else w) z
+
+variable {c p q}
+
+private theorem potential_ratCast {n : ℕ} (φ : Fin n → ℚ) (k : ℕ) :
+    potential (fun j => (φ j : ℝ)) k = (potential φ k : ℚ) := by
+  unfold potential
+  split_ifs <;> simp
+
+/-- A voltage read from the list `z` is that of its real unknowns. -/
+theorem nodeVoltage_cast (z : List ℚ) (a b : ℕ) :
+    potential (fun j => realOfList c.size z (Fin.castAdd _ j)) a -
+      potential (fun j => realOfList c.size z (Fin.castAdd _ j)) b =
+        (c.nodeVoltage z a b : ℚ) := by
+  rw [nodeVoltage, Rat.cast_sub, ← potential_ratCast, ← potential_ratCast]
+  simp [realOfList, ofList_apply]
+
+/-- The list of the source terms is `G w + b`. -/
+theorem realOfList_sourceList (w : ℕ → ℚ) :
+    realOfList c.size (c.sourceList w) = c.mna.G *ᵥ (fun j => (w j : ℝ)) + c.mna.b := by
+  funext r
+  simp only [realOfList, ofList_apply, sourceList, Pi.add_apply, b_apply, mulVec, dotProduct,
+    G_apply]
+  rw [List.getD_eq_getElem?_getD]
+  simp only [List.getElem?_map, List.getElem?_range r.is_lt, Option.map_some, Option.getD_some]
+  rw [add_comm, ← Finset.sum_range (f := fun j => (c.gEntry r j : ℝ) * w j), Rat.cast_add]
+  congr 1
+  rw [← List.sum_toFinset _ List.nodup_range, List.toFinset_range]
+  push_cast
+  rfl
+
+/-- An accepted steady state solves the modified nodal equations with its clamp current. -/
+theorem isSolutionOn_of_isSteadyAt {u z : List ℚ} {w : ℚ} (h : c.isSteadyAt p q u w z = true) :
+    (c.withClamp p q).mna.IsSolutionOn
+      (fun _ => ClampCert.clampInput c p q (fun j => (u.getD j 0 : ℝ)) w)
+      (fun _ => realOfList (c.withClamp p q).size z) (Ici 0) := fun t _ => by
+  have hz : (c.withClamp p q).mna.F *ᵥ realOfList _ z +
+      realOfList _ ((c.withClamp p q).sourceList _) = 0 := isEquilibrium_of_isEquilibriumSparse
+    (S := { (c.withClamp p q).mna with b := realOfList _ ((c.withClamp p q).sourceList _) })
+    mna_F_eq rfl h
+  refine (hasDerivWithinAt_const t _ _).congr_deriv ?_
+  rw [realOfList_sourceList, ← add_assoc] at hz
+  rw [← hz]
+  congr 3
+  refine funext fun j : Fin (c.inputs + 1) => Fin.lastCases ?_ (fun j => ?_) j <;>
+    simp [ClampCert.clampInput]
+
+end Netlist
+
+/-- **A constant solution** is given by its state in the coordinates of the decoupling, and that
+state is a zero of the state equation. -/
+theorem ClampCert.eq_reconstruct_of_const {c : Netlist} {p q : ℕ} {κ ρ : Type*} [Fintype κ]
+    [Fintype ρ] [DecidableEq κ] [DecidableEq ρ]
+    (D : (c.withClamp p q).mna.IndexOneDecoupling κ ρ) {v : Fin c.inputs → ℝ} {w : ℝ}
+    {z : Fin (c.withClamp p q).size → ℝ}
+    (hz : (c.withClamp p q).mna.IsSolutionOn (fun _ => ClampCert.clampInput c p q v w)
+      (fun _ => z) (Ici 0)) :
+    z = D.reconstruct (D.Q₁' *ᵥ z) (ClampCert.clampInput c p q v w) ∧
+      D.A *ᵥ (D.Q₁' *ᵥ z) + D.B *ᵥ ClampCert.clampInput c p q v w + D.c = 0 := by
+  obtain ⟨h₁, h₂⟩ := (D.isSolutionOn_iff (uniqueDiffOn_Ici 0)).1 hz
+  exact ⟨h₁ 0 self_mem_Ici, (uniqueDiffOn_Ici (0 : ℝ) 0 self_mem_Ici).eq_deriv _
+    (h₂ 0 self_mem_Ici) (hasDerivWithinAt_const _ _ _)⟩
 
 end Cslib.Electrical

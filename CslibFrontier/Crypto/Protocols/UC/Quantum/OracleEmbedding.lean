@@ -511,4 +511,83 @@ theorem placedGate_scr_mul_placedOutcome (v : Fin n → Bool) :
 
 end DBLayout
 
+section MeasureReset
+
+variable {V : Type} [Wires V] (Ref : Type) [Fintype Ref] [DecidableEq Ref]
+
+/-- Computing `g` from `ctrl` by XOR into a disjoint zero-initialized target `rec`, measuring
+`rec` as `h`, and resetting `rec` with `xorConstGate h` projects onto the basis states where `g`
+evaluates to `h`. -/
+theorem xorMeasureReset_apply {k m : ℕ}
+    (ctrl : Fin k ↪ V) (rec : Fin m ↪ V) (hdisj : ∀ i j, ctrl i ≠ rec j)
+    (g : (Fin k → Bool) → Fin m → Bool) (h : Fin m → Bool)
+    (u : EuclideanSpace ℂ (ClosedDev V Ref))
+    (hu : ∀ z : ClosedDev V Ref, u.ofLp z ≠ 0 →
+      ∀ i, z.1 (Wires.equiv (W := V) (rec i)) = false) :
+    (placedGate Ref rec (xorConstGate h)).toEuclideanLin
+      ((placedOutcome Ref rec h).toEuclideanLin
+        ((placedGate Ref (appendEmb ctrl rec hdisj) (xorGate g)).toEuclideanLin u)) =
+      (outcomeProjection
+        (fun z : ClosedDev V Ref =>
+          g (z.1 ∘ (ctrl.trans (Wires.equiv (W := V)).toEmbedding))) h).toEuclideanLin u := by
+  set rec' := rec.trans (Wires.equiv (W := V)).toEmbedding
+  set ctrl' := ctrl.trans (Wires.equiv (W := V)).toEmbedding
+  set app' := (appendEmb ctrl rec hdisj).trans (Wires.equiv (W := V)).toEmbedding
+  have ha_ctrl i : app' (Fin.castAdd m i) = ctrl' i := congrArg _ (appendEmb_castAdd ..)
+  have ha_rec i : app' (Fin.natAdd k i) = rec' i := congrArg _ (appendEmb_natAdd ..)
+  have hreset_mat : place rec' (xorConstGate h) =
+      (xorQuery (fun _ : Fin k → Bool => h) app').matrix := Subtype.ext <| by
+    have hxor : ∀ a b c : Bool, (a ^^ b) = c ↔ a = (c ^^ b) := by decide
+    have hfst v : BitString.fstBits (v ∘ app') = v ∘ ctrl' := funext fun i => congrArg v (ha_ctrl i)
+    have hsnd v : BitString.sndBits (v ∘ app') = v ∘ rec' := funext fun i => congrArg v (ha_rec i)
+    ext z z'
+    rw [xorQuery_matrix, place_apply, place_apply, xorGate_apply]
+    simp only [xorConstGate, xorMat_apply, eq_xorPerm_iff, hfst, hsnd, ← ite_and]
+    refine if_congr ⟨fun ⟨h1, h2⟩ =>
+      ⟨fun j hj => h1 j fun ⟨i, hi⟩ => hj ⟨Fin.natAdd k i, (ha_rec i).trans hi⟩,
+        funext fun i => h1 _ fun ⟨j, hj⟩ => hdisj i j ((Wires.equiv (W := V)).injective hj).symm,
+        funext fun i => (hxor _ _ _).mp (congrFun h2 i)⟩,
+      fun ⟨h1, h2, h3⟩ => ⟨fun j hj => by
+        by_cases hq : ∃ i, app' i = j
+        · obtain ⟨i, rfl⟩ := hq
+          induction i using Fin.addCases with
+          | left i => exact (ha_ctrl i).symm ▸ congrFun h2 i
+          | right i => exact (hj ⟨i, (ha_rec i).symm⟩).elim
+        · exact h1 j hq,
+        funext fun i => (hxor _ _ _).mpr (congrFun h3 i)⟩⟩ rfl rfl
+  ext ⟨z, r⟩
+  obtain ⟨⟨x, y, w⟩, rfl⟩ := (queryRegisters app').symm.surjective z
+  have hq_eval (f : (Fin k → Bool) → Fin m → Bool) (v : EuclideanSpace ℂ (ClosedDev V Ref)) (y') :
+      ((xorQuery f app').matrix.val.mulVec fun z' => v.ofLp (z', r))
+        ((queryRegisters app').symm (x, y', w)) =
+        v.ofLp ((queryRegisters app').symm (x, y' + f x, w), r) := by
+    simpa only [PlacedGate.eval, unitaryEquiv_apply] using
+      xorQuery_eval_apply f app' (WithLp.toLp 2 fun z' => v.ofLp (z', r)) x y' w
+  have hu_zero y' (hne : u.ofLp ((queryRegisters app').symm (x, y', w), r) ≠ 0) : y' = 0 :=
+    funext fun i => (queryRegisters_symm_response app' x y' w i).symm.trans (ha_rec i ▸ hu _ hne i)
+  have hctrl : (queryRegisters app').symm (x, y, w) ∘ ctrl' = x := funext fun i =>
+    (congrArg _ (ha_ctrl i)).symm.trans (queryRegisters_symm_query app' x y w i)
+  have hrec_eq : (queryRegisters app').symm (x, y + h, w) ∘
+      (rec.trans (Wires.equiv (W := V)).toEmbedding) = y + h := funext fun i =>
+    (congrArg _ (ha_rec i)).symm.trans (queryRegisters_symm_response app' x (y + h) w i)
+  rw [Matrix.ofLp_toLpLin, placedGate, Matrix.kronecker_one_mulVec_apply, hreset_mat, hq_eval,
+    placedOutcome_eq, outcomeProjection_toEuclideanLin, projOutcomes_apply,
+    outcomeProjection_toEuclideanLin, projOutcomes_apply]
+  simp only [Function.comp_apply, hctrl, hrec_eq]
+  by_cases hy : y = 0
+  · subst hy
+    rw [zero_add, ite_eq_left rfl, Matrix.ofLp_toLpLin, placedGate,
+      Matrix.kronecker_one_mulVec_apply, ← xorQuery_matrix, hq_eval]
+    by_cases hg : g x = h
+    · rw [ite_eq_left hg, hg, BitString.add_self]
+    · rw [ite_eq_right hg]
+      exact not_not.mp fun hne => hg <| by
+        simpa only [← add_assoc, BitString.add_self, zero_add, add_zero] using
+          congrArg (h + ·) (hu_zero (h + g x) hne)
+  · rw [ite_eq_right fun he => hy (add_right_cancel (he.trans (zero_add h).symm)),
+      show u.ofLp ((queryRegisters app').symm (x, y, w), r) = 0 from not_not.mp (hy ∘ hu_zero y),
+      ite_self]
+
+end MeasureReset
+
 end Cslib.Crypto.Protocols.UC.Quantum.OracleLayout
