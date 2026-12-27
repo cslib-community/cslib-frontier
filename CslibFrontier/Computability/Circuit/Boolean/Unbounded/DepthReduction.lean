@@ -13,7 +13,6 @@ public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.RandomR
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.Circuit.Boolean.RestrictionComposition
 import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.Khrapchenko
-import CslibFrontier.Computability.DecisionTree.NormalForm
 import CslibFrontier.Computability.DecisionTree.ProductSwitching
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogbSqrt
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogEstimates

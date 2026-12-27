@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Restriction
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.RandomRestriction
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Ring
 
 /-!
