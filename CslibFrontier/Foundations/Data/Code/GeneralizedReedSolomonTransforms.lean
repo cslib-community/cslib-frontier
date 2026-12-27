@@ -7,7 +7,7 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.Code.WeightedChecks
+public import CslibFrontier.Foundations.Data.Code.ParityCheck
 public import Mathlib.LinearAlgebra.Vandermonde
 public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Foundations.Data.Code.GeneralizedReedSolomonMDS

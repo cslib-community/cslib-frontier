@@ -77,7 +77,7 @@ private theorem coeff_grsResidueCheck (f : F[X]) (α w : ι → F) (n : ℕ) :
 
 /-- The normalized polynomial residue sum is zero exactly when the ordinary
 GRS syndromes with multipliers `1 / f.eval (α i)` vanish
-[Roth2006], Problem 5.11(2). -/
+[Roth2006], Problem 5.11(4), with inverse-evaluation multipliers. -/
 theorem mem_grsParityCheck_iff_residueCheck_eq_zero (f : F[X]) (α w : ι → F) :
     w ∈ parityCheckCode (grsParityCheck α (fun i => (f.eval (α i))⁻¹) f.natDegree) ↔
       grsResidueCheck f α w = 0 := by

@@ -109,7 +109,7 @@ register_result "grs-projective-locator-transform" where
   title := "Fractional linear changes of GRS locators preserve the code"
   topic := "coding theory"
   sources := [
-    { paper := Roth2006, theorem := "Problem 5.4",
+    { paper := Roth2006, theorem := "Problem 5.4(1), locator change; Problem 5.4(2–3)",
       locator := "Ch. 5, Problems, p. 165" }
   ]
   theorems := [Cslib.Code.parityCheckCode_grsProjectiveParityCheck_mobius,
@@ -124,7 +124,7 @@ register_result "grs-lagrange-vandermonde-generator" where
   topic := "coding theory"
   sources := [
     { paper := Roth2006, theorem := "Problem 5.6; Problem 5.7",
-      locator := "Ch. 5, Problems, p. 166; Ch. 5, Problems, pp. 166–167" }
+      locator := "Ch. 5, Problems, pp. 166–167" }
   ]
   theorems := [Cslib.Code.inv_vandermonde_transpose_eq_lagrange,
     Cslib.Code.inv_vandermonde_transpose_apply_last,
@@ -191,10 +191,13 @@ register_result "grs-polynomial-residue-checks" where
     Cslib.Code.mem_grsParityCheck_iff_dvd_interpolate,
     Cslib.Code.mem_grsParityCheck_iff_dvd_sum_nodal_erase,
     Cslib.Code.mem_alternantCode_iff_residueCheck_eq_zero]
+  corollaries := [Polynomial.coeff_divByMonic_X_sub_C]
   review := .recorded
   scope := "An additive constant makes the check polynomial nonvanishing on the stated locator \
     range. Divided differences give weighted residue checks, and interpolation gives \
-    the nodal product divisibility form. The residue representative uses the sign \
+    the nodal product divisibility form. The coefficient formula in part (2) uses \
+    the linear-divisor coefficient lemma with the scalar and sign from the column. \
+    The residue representative uses the sign \
     specified by the polynomial inverse identity."
 
 register_result "grs-short-error-erasure-formulas" where
@@ -273,7 +276,7 @@ register_result "roth-full-space-inner-code-weights" where
   topic := "coding theory"
   sources := [
     { paper := Roth2006, theorem := "Problem 5.18",
-      locator := "Ch. 5, Problems, pp. 172–173" }
+      locator := "Ch. 5, Problems, p. 173" }
   ]
   theorems := [Cslib.Code.exists_hammingNorm_reedSolomon_concat_eq]
   review := .recorded
@@ -285,7 +288,7 @@ register_result "roth-length-forty-five-concatenation" where
   title := "The length-45 quaternary concatenation and four-error decoding"
   topic := "coding theory"
   sources := [
-    { paper := Roth2006, theorem := "Problem 5.19",
+    { paper := Roth2006, theorem := "Problem 5.19(1–5)",
       locator := "Ch. 5, Problems, p. 173" }
   ]
   theorems := [Cslib.Code.three_le_finrank_of_orderOf_eq_nine,
@@ -294,15 +297,15 @@ register_result "roth-length-forty-five-concatenation" where
   review := .recorded
   scope := "The extension degree is at least three and GF(64) attains it. The inner code is \
     extended GRS and the concatenation has dimension 21 and distance at least 9. The \
-    decoder uses GMD thresholds in place of separate branches for the cases in the \
-    exercise."
+    companion theorem gives a decoder using two GMD thresholds. The separate cases \
+    in parts (6–9) remain outside this result."
 
 register_result "roth-concatenated-burst-correction" where
   title := "Burst correction for the three length-fifteen concatenations"
   topic := "coding theory"
   sources := [
     { paper := Roth2006, theorem := "Problems 5.20(3), 5.21, and 5.22",
-      locator := "Ch. 5, Problems, pp. 173–174" }
+      locator := "Ch. 5, Problems, p. 174" }
   ]
   theorems := [Cslib.Code.exists_decode_concatenated_burst]
   review := .recorded
