@@ -41,8 +41,6 @@ the three machines.
   fixed security parameter.
 * `Cslib.Crypto.Protocols.UC.eval_exec_composeHetFamily_congr`: sessions with the same execution law
   can be exchanged.
-* `Cslib.Crypto.Protocols.UC.composeHetFamily_isPPT_of_steady`: a steady, cost-bounded hybrid over
-  arbitrary strict-PPT sessions is strict PPT.
 
 All statements are library infrastructure for this library's static-corruption, pull-based word-port
 UC model, with no cited theorem and no claim about interactive Turing machine UC.
@@ -424,7 +422,7 @@ theorem advantage_composeHetFamily_slot1_le
 
 end Slot1Sim
 
-/-! ### Session-wise equality and strict PPT of the composition -/
+/-! ### Session-wise equality and query budgets -/
 
 section Compose
 
@@ -469,48 +467,6 @@ theorem isQueryBounded_hetSessionHopEnv {NQ₁ NR₁ NQ₂ NR₂ : Fin m → Typ
     (fun _ _ => by rwa [Polynomial.eval_C]) j κ z
   rw [hetSessionHopEnv_apply] at h ⊢
   exact h
-
-/-- A steady hybrid protocol whose request cost per activation is at most a polynomial-time
-`budget`, composed with arbitrary strict-PPT session protocols, is strict PPT. -/
-theorem composeHetFamily_isPPT_of_steady [NeZero m]
-    {ρ : HetMultiHybridProtocol m n In Out NetQ NetR SubIn SubOut}
-    {σ : (j : Fin m) → Protocol n (SubIn j) (SubOut j) (NQ j) (NR j)}
-    {party : WordPort (Fin n × In) (Option Out)} {net : WordPort NetQ NetR}
-    {subParty : (j : Fin m) → WordPort (Fin n × SubIn j) (Option (SubOut j))}
-    {back : (j : Fin m) → WordPort (NQ j) (NR j)}
-    (hsubParty : ∀ j, ComputableInPolyTime (fun w => ((subParty j).queryDecoder.decode w).1)
-      encBits (encFinite (Fin n)))
-    (certρ : PPTCertificate ρ (hetMultiPartyInterface subParty) (WordInterface.protocol party net))
-    (steadyρ : ∀ p b w, certρ.growth ⟨p.secParam, b, p.corrupted⟩ w ≤ certρ.growth p w)
-    (budget : PPTParam n → List Bool → ℕ) (hbudget : ComputableInPolyTime
-      (fun x : PPTParam n × List Bool => budget x.1 x.2) (encProd (encPPTParam n) encBits) encUnary)
-    (sends : ∀ p (req : (WordInterface.protocol party net).Channel × List Bool) s,
-      OracleComp.IsCostBounded (hetMultiPartyInterface subParty).requestCost
-        (((ρ p.secParam p.corrupted).handle
-          ((WordInterface.protocol party net).decodeQuery req.1 req.2)).run s) (budget p req.2))
-    (hσ : ∀ j, (σ j).IsPPT (subParty j) (back j)) :
-    (composeHetFamily ρ σ).IsPPT party
-      (net.hetMultiNet fun j => (subParty j).sum (back j)) := by
-  let subNet := fun j => (subParty j).sum (back j)
-  let compNet := net.hetMultiNet subNet
-  have hq := compNet.queryDecoder.computableInPolyTime.encoding_comp
-  exact (certρ.hetMultiHybridWrap subNet).isPPT_comp_of_steady_cost
-    ⟨parFinDepCert fun j => (hσ j).some.routeCorrupt (hsubParty j)⟩
-    (fun p b w => by
-      simpa only [PPTCertificate.hetMultiHybridWrap_growth] using
-        Nat.add_le_add (Nat.add_le_add (steadyρ _ _ _) (steadyρ _ _ _)) (steadyρ _ _ _))
-    (fun p w => budget p w + budget p w.tail +
-      ((compNet.query (compNet.queryDecoder.decode w)).length + 1)) (by realize_ppt)
-    fun p req s => isCostBounded_pkgMultiHybridWrap_hetMultiNet party net subParty subNet
-      (ρ p.secParam p.corrupted) _ req s
-      (fun _ => (sends p (.inl (), req.2) s).mono
-        ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)))
-      (fun nq _ hnq => by
-        obtain rfl | ⟨hm, _⟩ := hnq
-        · exact (sends p (.inr (), req.2.tail) s).mono
-            ((Nat.le_add_left _ _).trans (Nat.le_add_right _ _))
-        · exact absurd hm (NeZero.ne m))
-      (Nat.le_add_left _ _)
 
 end Compose
 

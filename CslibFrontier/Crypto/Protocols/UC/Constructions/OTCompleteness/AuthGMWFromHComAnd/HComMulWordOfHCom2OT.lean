@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulWordOfHCom2
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulWordOfHCom2OT.Slot1Bridge
+public import CslibFrontier.Crypto.Protocols.UC.PPT.HetTwoSlot
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.DynWordRealize
 
 import CslibFrontier.Crypto.Game.Eval
