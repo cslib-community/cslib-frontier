@@ -462,7 +462,7 @@ private example {Q R : Type} (control : WordPort Q R) :
 
 /-- The replies of `fMultiHComWord 3 cap` have no global length bound: once an opening of `ids` has
 been delivered to party `2`, `queryOpen 1 ids` echoes `ids`. This is why `Computational.ProtocolCap`
-remains an obligation in `tests_multiHComExecCutTarget_iff`. -/
+remains an obligation in `Computational.Profile.tests_execCut_iff`. -/
 private example (cap : ℕ → ℕ) :
     ¬ Machine.IsReplyBounded (fMultiHComWord 3 cap).toProtocol WordInterface.empty
       (WordInterface.protocol (multiHComPartyPort 3) (multiHComBackPort 3)) := by
@@ -661,11 +661,43 @@ private example :
     not_adversaryCap_feedbackEnv C (fun κ w s => ⟨s, by
       simp only [S, compSim, Machine.comp, doublingAdv, StateT.run, Machine.runFrom_pure, map_pure]
       rfl⟩)
-      ((tests_multiHComExecCutTarget_iff 3 cap bitsPort S C feedbackEnv).mp h).2.1
+      ((Computational.Profile.tests_execCut_iff _ _ _ _ S C feedbackEnv).mp h).2.1
   exact ⟨hA, ⟨feedbackEnv_isPPT, trivial⟩,
     multiHComWitness 3 hcap hpoly bitsPort hA,
     ⟨feedbackEnv_isPPT, trivial⟩, hrej,
     fun h => hrej ((multiHComWord_execCut_admissible_witness_of_implicitBroadcast 3 hcap hpoly
       bitsPort hA).carry C feedbackEnv h)⟩
+
+/-- All three execution-cap theorems hold for an arbitrary (and in particular super-exponential)
+capacity schedule `cap : ℕ → ℕ`. -/
+private example (cap : ℕ → ℕ) (C : Finset (Fin 3)) :
+    Computational.ProtocolCap (multiHComPartyPort 3) (multiHComBackPort 3)
+      (fMultiHComWord 3 fun κ => 2 ^ 2 ^ κ).toProtocol
+      (dummyAdversary 3 (RoutedNetQ 3 (MultiHComInput 3) (MultiHComBackdoor 3))
+        (RoutedNetR (MultiHComOutput 3) (Option (MultiHComOutput 3)))) C
+      (fun _ _ => pure true) ∧
+    Computational.ExecCap (multiHComPartyPort 3) (multiHComBackPort 3) (multiHComIdealNetPort 3)
+      (fMultiHComWord 3 cap).toProtocol
+      (dummyAdversary 3 (RoutedNetQ 3 (MultiHComInput 3) (MultiHComBackdoor 3))
+        (RoutedNetR (MultiHComOutput 3) (Option (MultiHComOutput 3)))) C
+      (fun _ _ => pure true) ∧
+    Computational.ExecCap (multiHComPartyPort 3) (multiHComCompNetPort 3) (multiHComRealNetPort 3)
+      (multiHComWordProtocol 3 fun κ => 2 ^ 2 ^ κ)
+      (dummyAdversary 3 (MultiHComRealQ 3) (MultiHComRealR 3)) C slotPollEnv :=
+  have hzero : ∃ B : ℕ × List Bool → ℕ, ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
+      ∀ κ z, OracleComp.IsCostBounded
+        (WordInterface.exec (multiHComPartyPort 3) (multiHComIdealNetPort 3)).requestCost
+        (pure true) (B (κ, z)) :=
+    ⟨fun _ => 0, .const 0, fun _ _ => .pure _ 0⟩
+  ⟨protocolCap_fMultiHComWord_of_cost 3 (fun κ => 2 ^ 2 ^ κ) C _
+      (hasPolyRequestCost_absorbAdversary (multiHComPartyPort 3) (multiHComIdealNetPort 3)
+        (multiHComIdealNetPort 3) (steadyAdversaryAdmissible_dummy 3 _).requestCostBounded C _
+        hzero),
+    execCap_fMultiHComWord_of_cost 3 cap (Adversary.isPPT_dummyAdversary 3 _)
+      (steadyAdversaryAdmissible_dummy 3 _).requestCostBounded C _ hzero,
+    execCap_multiHComWordProtocol_of_cost 3 (fun κ => 2 ^ 2 ^ κ)
+      (Adversary.isPPT_dummyAdversary 3 _)
+      (steadyAdversaryAdmissible_dummy 3 _).requestCostBounded C
+      slotPollEnv slotPollEnv_cost⟩
 
 end CslibFrontierTests.Crypto.UCMultiHComExecCut
