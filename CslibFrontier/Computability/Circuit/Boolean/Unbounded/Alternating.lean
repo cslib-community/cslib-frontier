@@ -9,7 +9,6 @@ module
 
 
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded
-public import CslibFrontier.Computability.Circuit.Depth
 public import CslibFrontier.Logics.Propositional.DNF.Complexity
 
 /-!
