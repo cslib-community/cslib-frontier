@@ -180,7 +180,9 @@ private abbrev SSAdversary (n : ℕ) (SubIn0 SubOut0 NQ₁₀ NR₁₀ NQ₂₀ 
   Adversary n (RoutedNetQ n SubIn0 NQ₁₀) (RoutedNetR SubOut0 NR₁₀)
     (RoutedNetQ n SubIn0 NQ₂₀) (RoutedNetR SubOut0 NR₂₀)
 
-private theorem link_liftAdversary_eq_of_map_state {n : ℕ} {In Out NQ NR AQ AR α : Type}
+/-- Two adversaries related by a state map `f` that commutes with every activation interact with a
+program identically. -/
+theorem link_liftAdversary_eq_of_map_state {n : ℕ} {In Out NQ NR AQ AR α : Type}
     {A₁ A₂ : Machine (netSpec NQ NR) (netSpec AQ AR)}
     (h : ∃ f : A₂.State → A₁.State, A₁.init = f <$> A₂.init ∧
       ∀ q s, (A₁.handle q).run (f s) = Prod.map _root_.id f <$> (A₂.handle q).run s)
@@ -378,7 +380,9 @@ private theorem decodeQuery_sum_hetMultiNet {In Out NetQ NetR : Type}
   cases w.tail.headD false <;>
     simp only [Bool.false_eq_true, ↓reduceIte, Nat.succ_pos, ↓reduceDIte] <;> rfl
 
-private theorem decodeReply_sum_hetMultiNet {In Out NetQ NetR : Type}
+/-- Decoding a word as a reply on the routed port of a heterogeneous composition: the two leading
+bits select the party port, the outer network, or a session, whose index is framed. -/
+theorem decodeReply_sum_hetMultiNet {In Out NetQ NetR : Type}
     {SubQ SubR : Fin (m + 1) → Type}
     (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NetQ NetR)
     (subNet : (j : Fin (m + 1)) → WordPort (SubQ j) (SubR j)) (w : List Bool) :
