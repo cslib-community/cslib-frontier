@@ -653,7 +653,10 @@ register_result "stnu-entry-removal-word-ram" where
     (https://github.com/cslib-community/cslib-frontier/pull/23467#issuecomment-8129315363). \
     It did not check the proofs or run the full build. Both checks were made when the program took \
     cubic time. A later change gave the program, its time bound and the bound for the word width \
-    their present form."
+    their present form, which a third such agent compared with the sources, 2026-12-27, at commit \
+    93bb6e23d9476e017c8dd103921e9be74259f097 \
+    (https://github.com/cslib-community/cslib-frontier/pull/23550#issuecomment-8132448967). \
+    It did not go through the proofs line by line or run the full build."
   scope := "A fixed word-RAM program that halts within C (n E + n^2 (log n + 1) + 1) instructions \
     for n numbered time-points and E finite requirements and waits, for a constant C that is not \
     given, at every word width that fits a bound cubic in n and linear in n^2 times the largest \
