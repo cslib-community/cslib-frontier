@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.Lean.ChongHanLam.Phase
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Algorithms.Lean.ChongHanLam.Preservation
-import CslibFrontier.Foundations.Data.Nat.DivPowLog
 
 /-!
 # Chong–Han–Lam threads compute the minimum spanning forest
@@ -84,15 +83,19 @@ theorem reach_mono (i : ℕ) {j j' : ℕ} (h : j ≤ j') : reach i j ≤ reach i
   Nat.sub_le_sub_left
     (Nat.div_le_div_left (Nat.pow_le_pow_right (by decide) h) (Nat.two_pow_pos j)) i
 
+private theorem div_pow_log {i : ℕ} (hi : i ≠ 0) : i / 2 ^ Nat.log 2 i = 1 :=
+  Nat.div_eq_of_lt_le (by simpa using Nat.pow_log_le_self 2 hi)
+    (by simpa [pow_succ, Nat.mul_comm] using Nat.lt_pow_succ_log_self (by decide : 1 < 2) i)
+
 /-- After its last phase, thread `i` has received the reports `1` to `i - 1`. -/
 theorem reach_log (i : ℕ) : reach i (Nat.log 2 i) = i - 1 := by
   rcases Nat.eq_zero_or_pos i with rfl | hi
   · rfl
-  · rw [reach, Cslib.ForMathlib.Nat.div_two_pow_log hi.ne']
+  · rw [reach, div_pow_log hi.ne']
 
 /-- After its last phase, the lists of a thread have at most one entry. -/
 theorem cap_log {i : ℕ} (hi : i ≠ 0) : cap i (Nat.log 2 i) = 1 := by
-  rw [cap, Cslib.ForMathlib.Nat.div_two_pow_log hi]
+  rw [cap, div_pow_log hi]
   rfl
 
 variable {V E W : Type*} [LinearOrder W]
