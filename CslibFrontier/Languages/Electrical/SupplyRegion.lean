@@ -361,8 +361,8 @@ private theorem keeps (h : cert.check c p q L u = true) (hD : cert.sum.IsLoop c 
     have hU : {y | (L.floor : ℝ) < (c.nodeVoltage cert.rest p q : ℚ) - realOfList cert.dec.k
         (ClampCert.clampRow c p q cert.dec) ⬝ᵥ y} ∈ 𝓝 (y t) := (isOpen_lt continuous_const
       (continuous_const.sub (continuous_const.dotProduct continuous_id))).mem_nhds (hfl hV)
-    filter_upwards [(hstate ht).1.continuousWithinAt.eventually hU, self_mem_nhdsWithin]
-      with s hs hsI i
+    filter_upwards [(hstate (Ico_subset_Icc_self ht)).1.continuousWithinAt.eventually hU,
+      self_mem_nhdsWithin] with s hs hsI i
     obtain ⟨d, hd, hdb⟩ := SupplyFloorCert.exists_disturbance (cert := cert.sum) (c := c)
       (SupplyFloorCert.mem_Icc_of_admits hS.load (hw s hsI) (by rw [(hstate hsI).2]; exact hs.le))
     rw [hdb]
