@@ -1347,12 +1347,11 @@ private theorem find_append_ech {exts : List TLSExtension}
     simp [hx, ih (fun e he => hno e (by simp [he]))]
 
 /-- **End-to-end RFC 9849 byte-level ECH correctness:** whenever the HPKE suite has a nonzero
-generator, correct AEAD, positive nonce length, and a valid `ECHConfig` whose public key matches
-`skR`, any successful `echSealClientHello` is inverted by `echOpenClientHello` to recover the exact
-`ClientHelloInner`. -/
+generator, correct AEAD, and a valid `ECHConfig` whose public key matches `skR`, any successful
+`echSealClientHello` is inverted by `echOpenClientHello` to recover the exact `ClientHelloInner`. -/
 theorem echOpen_echSeal_correct {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
     [DecidableEq G] (dhkem : DHKEMParams q G) (suite : HPKESuiteParams)
-    (hg : dhkem.g ≠ 0) (hAead : suite.aead.Correct) (hnN : 0 < suite.nN)
+    (hg : dhkem.g ≠ 0) (hAead : suite.aead.Correct)
     (skR skE : (ZMod q)ˣ) (cfg : ECHConfig) (chosenSuite : HpkeSymmetricCipherSuite)
     (outerTemplate inner : TLSClientHelloBody) (padLen aeadOverhead : ℕ)
     (hpk : cfg.contents.keyConfig.publicKey = dhkem.pkOfSk skR)
@@ -1368,8 +1367,9 @@ theorem echOpen_echSeal_correct {q : ℕ} {G : Type*} [AddCommGroup G] [Module (
   obtain ⟨⟨⟨⟨⟨hvalid, _⟩, hOuterNoComp⟩, hInnerEch⟩, _⟩, info, hinfo, encodedInner, hencInner,
     ⟨enc, ctx⟩, hsetup, _, echPlData, hechPl, aad, haad, ⟨ct, ctx'⟩, hctxSeal, hctLen, finalExts,
     hrep, rfl⟩ := hseal
+  have hSupports : suite.supportsAead = true := hpkeContext_seal_supportsAead_of_eq_some hctxSeal
   obtain ⟨enc', ct', hsealBase, hopenBase⟩ :=
-    hpke_openBase_sealBase dhkem suite hg hAead hnN skR skE info aad encodedInner
+    hpke_openBase_sealBase dhkem suite hg hAead hSupports skR skE info aad encodedInner
   simp only [sealBase, Option.bind_eq_bind, Option.pure_def, ← hpk, hsetup, hctxSeal,
     Option.bind_some, Option.some.injEq, Prod.mk.injEq] at hsealBase
   obtain ⟨rfl, rfl⟩ := hsealBase

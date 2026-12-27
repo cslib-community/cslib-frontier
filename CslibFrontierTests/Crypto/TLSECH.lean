@@ -436,6 +436,13 @@ private def testDHKEM : DHKEMParams 7 (ZMod 7) where
   decode_encode x := by
     have hx : x.val < 7 := ZMod.val_lt x
     simp [hx]
+  encode_of_decode bs x h := by
+    match bs with
+    | [b] =>
+      simp only [Option.ite_none_right_eq_some, Option.some.injEq] at h
+      obtain ⟨hb, rfl⟩ := h
+      simp [ZMod.val_natCast_of_lt hb]
+    | [] | _ :: _ :: _ => cases h
   encodeShared x := [⟨x.val, lt_trans (ZMod.val_lt x) (by decide)⟩]
 
 private def testAEAD :
@@ -516,7 +523,7 @@ theorem ech_seal_open_roundtrip_vector :
     simp only [testPlainInner, extInnerSNI, List.mem_cons, List.not_mem_nil, or_false] at he
     rcases he with rfl | rfl <;> decide
   simp only [Option.bind_eq_bind, houter, Option.bind_some]
-  exact echOpen_echSeal_correct testDHKEM testSuite (by decide) testAEAD_correct (by decide)
+  exact echOpen_echSeal_correct testDHKEM testSuite (by decide) testAEAD_correct
     skRUnit skEUnit testSealConfig ⟨1, 1⟩ sampleOuterCH testPlainInner 8 0 rfl rfl
     hnoComp houter
 
@@ -633,8 +640,9 @@ theorem ech_seal_open_reject_vectors :
       ((forgeOuterWithHeader testSuite multiSuiteCfg ⟨2, 2⟩ 0x07).isSome = true) ∧
       ((forgeOuterWithHeader testSuite multiSuiteCfg ⟨2, 2⟩ 0x07).bind
         (echOpenClientHello testDHKEM testSuite multiSuiteCfg skRUnit) = none) ∧
-      ((forgeOuterWithHeader exportSuite exportCfg ⟨1, echExportOnlyAeadId⟩ 0x07).isSome = true) ∧
-      ((forgeOuterWithHeader exportSuite exportCfg ⟨1, echExportOnlyAeadId⟩ 0x07).bind
+      (forgeOuterWithHeader exportSuite exportCfg ⟨1, echExportOnlyAeadId⟩ 0x07 = none) ∧
+      ((forgeOuterWithHeader testSuite exportCfg ⟨1, echExportOnlyAeadId⟩ 0x07).isSome = true) ∧
+      ((forgeOuterWithHeader testSuite exportCfg ⟨1, echExportOnlyAeadId⟩ 0x07).bind
         (echOpenClientHello testDHKEM exportSuite exportCfg skRUnit) = none) ∧
       ((forgeOuterWithInner sampleOuterCH dupSNIInnerCompressed).isSome = true) ∧
       ((forgeOuterWithInner sampleOuterCH dupSNIInnerCompressed).bind
