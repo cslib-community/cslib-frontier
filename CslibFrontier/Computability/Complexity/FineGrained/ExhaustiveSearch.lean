@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.FineGrained.PowerTime
+import CslibFrontier.Computability.Complexity.AcceptCount
 import CslibFrontier.Computability.Complexity.FineGrained.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -90,12 +91,10 @@ private theorem iterate_step_init (f : α × ℕ → β) (g : β → Bool) (a : 
     rw [Function.iterate_succ_apply', ih, step, List.range_succ, List.any_append,
       List.any_cons, List.any_nil, Bool.or_false]
 
-private theorem search_eq_true_iff {f : α × ℕ → β} {ν : α → ℕ} {g : β → Bool}
-    (hfA : ∀ a, a ∈ A ↔ ∃ r < 2 ^ ν a, f (a, r) ∈ B)
-    (hg : ∀ b, g b = true ↔ b ∈ B) (a : α) :
-    search f ν g a = true ↔ a ∈ A := by
-  rw [search, iterate_step_init, List.any_eq_true, hfA]
-  simp only [List.mem_range, hg, rounds]
+private theorem search_eq_true_iff (f : α × ℕ → β) (ν : α → ℕ) (g : β → Bool) (a : α) :
+    search f ν g a = true ↔ ∃ r < 2 ^ ν a, g (f (a, r)) = true := by
+  rw [search, iterate_step_init, List.any_eq_true]
+  simp only [List.mem_range, rounds]
 
 open ComputableInPolyTime in
 private theorem computableInPolyTime_init :
@@ -193,30 +192,32 @@ private theorem add_mul_add_le {A B R ℓ X Y P a r b b' : ℝ} (hA : A ≤ a * 
       (le_mul_of_one_le_left hP₀ (one_le_mul_of_one_le_of_one_le hX hY)) ha]
 
 /-- Certify the search once for arbitrary bounds on the branch and leaf exponents. -/
-private theorem exists_decidableInTimeO {f : α × ℕ → β} {ν : α → ℕ}
+private theorem exists_computableInTimeO_search {f : α × ℕ → β} {ν : α → ℕ} {g : β → Bool}
     (hf : ComputableInPolyTime f (encProd encA encNat) encB)
     (hν : ComputableInPolyTime ν encA encUnary)
-    (hfA : ∀ a, a ∈ A ↔ ∃ r < 2 ^ ν a, f (a, r) ∈ B)
     {rate : β → ℝ} {branchExponent queryExponent : α → ℝ} {e : ℕ}
     (hbranch : ∀ a, (ν a : ℝ) ≤ branchExponent a)
     (hquery : ∀ a r, rate (f (a, r)) ≤ queryExponent a)
     (hquery₀ : ∀ a, 0 ≤ queryExponent a)
-    (h : DecidableInTimeO B encB
+    (h : ComputableInTimeO g encB encBool
       fun b => (2 : ℝ) ^ rate b * ((encB b).length + 1) ^ e) :
-    ∃ E : ℕ, DecidableInTimeO A encA
+    ∃ E : ℕ, ComputableInTimeO (search f ν g) encA encBool
       fun a => (2 : ℝ) ^ (branchExponent a + queryExponent a) * ((encA a).length + 1) ^ E := by
   rcases isEmpty_or_nonempty α with hα | hα
-  · exact ⟨0, DecidableInTimeO.of_computableInO (.const false)
-      (fun a => hα.elim a) (fun a => hα.elim a)⟩
+  · have hconst : search f ν g = fun _ => false := funext fun a => hα.elim a
+    rw [hconst]
+    exact ⟨0, ComputableInTimeO.of_computableInO (.const false) (fun a => hα.elim a)⟩
   have := Classical.inhabited_of_nonempty hα
   -- The machine counts `rounds ν a = 2 ^ ν a` rounds in binary; round `r` queries the decider `g`
   -- for `B` on `f (a, r)`, and the accumulated answer is read off at the end.
-  obtain ⟨g, t, k, hg, hgB, ht⟩ := h.exists_computableInO
+  obtain ⟨t, k, hg, ht⟩ := h.exists_computableInO
   obtain ⟨d, hstep⟩ := exists_computableInO_step hf hg
   obtain ⟨dn, _, hn⟩ := (computableInPolyTime_rounds hν).exists_degree
   obtain ⟨di, _, hi⟩ := (computableInPolyTime_init (encA := encA)).exists_degree
-  obtain ⟨da, _, ha⟩ := (show ComputableInPolyTime (fun s : State α => s.2)
-    (encState encA) encBool by unfold encState; fun_prop).exists_degree
+  have hreadout : ComputableInPolyTime (fun s : State α => s.2) (encState encA) encBool := by
+    unfold encState
+    fun_prop
+  obtain ⟨da, _, ha⟩ := hreadout.exists_degree
   obtain ⟨st, nd, hst, hnd, hstate, hrounds_len, hnd_bound⟩ := exists_search_length_bounds hf hν
   have hround (a : α) (j : ℕ) (hj : j ≤ rounds ν a) :
       ((encState encA ((step f g)^[j] (init a))).length + 1) ^ d +
@@ -233,8 +234,7 @@ private theorem exists_decidableInTimeO {f : α × ℕ → β} {ν : α → ℕ}
     growth_poly
   obtain ⟨Cp, E, hCp⟩ := hpoly.exists_le
   let C : ℕ := ⌈(Cp + 2 * (Cp + k * Cp + (k + 1)) : ℝ)⌉₊
-  refine ⟨E, (DecidableInTimeO.of_computableInO hsearch
-    (fun a => (search_eq_true_iff hfA (fun b => (hgB b).symm) a).symm)
+  refine ⟨E, (ComputableInTimeO.of_computableInO hsearch
     (T := fun a => (C : ℝ) *
       (2 ^ (branchExponent a + queryExponent a) * ((encA a).length + 1) ^ E))
     fun a => ?_).mono C (fun _ => le_add_of_nonneg_right (Nat.cast_nonneg C))
@@ -247,7 +247,8 @@ private theorem exists_decidableInTimeO {f : α × ℕ → β} {ν : α → ℕ}
       ((encState encA ((step f g)^[rounds ν a] (init a))).length + 1) ^ da ≤
       Cp * ((encA a).length + 1) ^ E := by
     have := Nat.pow_le_pow_left (Nat.add_le_add_right (hstate g a (rounds ν a) le_rfl) 1) da
-    norm_cast; omega
+    norm_cast
+    omega
   have hB : ((st a : ℝ) + 1) ^ d + st a + ((encNat (rounds ν a)).length + 1) ^ 2 ≤
       Cp * ((encA a).length + 1) ^ E := by
     have := Nat.pow_le_pow_left (Nat.add_le_add_right (hrounds_len a) 1) 2
@@ -257,7 +258,9 @@ private theorem exists_decidableInTimeO {f : α × ℕ → β} {ν : α → ℕ}
     linarith [Real.rpow_le_rpow_of_exponent_le one_le_two (hbranch a)]
   have hleaf : (leafTime nd queryExponent k e a : ℝ) ≤
       k * Cp * 2 ^ queryExponent a * ((encA a).length + 1) ^ E + (k + 1) := by
-    have hnd : ((nd a : ℝ) + 1) ^ e ≤ Cp * ((encA a).length + 1) ^ E := by norm_cast; omega
+    have hnd : ((nd a : ℝ) + 1) ^ e ≤ Cp * ((encA a).length + 1) ^ E := by
+      norm_cast
+      omega
     have hceil := Nat.ceil_lt_add_one
       (by positivity : (0 : ℝ) ≤ k * (2 ^ queryExponent a * ((nd a : ℝ) + 1) ^ e) + k)
     unfold leafTime
@@ -265,8 +268,92 @@ private theorem exists_decidableInTimeO {f : α × ℕ → β} {ν : α → ℕ}
   have key := add_mul_add_le hA hB hR hleaf (by positivity) (by positivity) (by positivity)
     (by positivity) hbr₁ (Real.one_le_rpow one_le_two (hquery₀ a))
     (one_le_pow₀ (le_add_of_nonneg_left (Nat.cast_nonneg _)))
-  rw [Real.rpow_add two_pos]; push_cast
+  rw [Real.rpow_add two_pos]
+  push_cast
   exact (by linarith : _ ≤ _).trans (mul_le_mul_of_nonneg_right (Nat.le_ceil _) (by positivity))
+
+private theorem exists_decidableInTimeO {f : α × ℕ → β} {ν : α → ℕ}
+    (hf : ComputableInPolyTime f (encProd encA encNat) encB)
+    (hν : ComputableInPolyTime ν encA encUnary)
+    (hfA : ∀ a, a ∈ A ↔ ∃ r < 2 ^ ν a, f (a, r) ∈ B)
+    {rate : β → ℝ} {branchExponent queryExponent : α → ℝ} {e : ℕ}
+    (hbranch : ∀ a, (ν a : ℝ) ≤ branchExponent a)
+    (hquery : ∀ a r, rate (f (a, r)) ≤ queryExponent a)
+    (hquery₀ : ∀ a, 0 ≤ queryExponent a)
+    (h : DecidableInTimeO B encB
+      fun b => (2 : ℝ) ^ rate b * ((encB b).length + 1) ^ e) :
+    ∃ E : ℕ, DecidableInTimeO A encA
+      fun a => (2 : ℝ) ^ (branchExponent a + queryExponent a) * ((encA a).length + 1) ^ E := by
+  rcases h with ⟨c, t, s, ht, h⟩
+  obtain ⟨g, hg, hgB⟩ := decidableInTimeAndSpace_iff.mp h
+  obtain ⟨E, C, T, S, hT, hsearch⟩ :=
+    exists_computableInTimeO_search hf hν hbranch hquery hquery₀ ⟨c, t, s, ht, hg⟩
+  refine ⟨E, C, T, S, hT, decidableInTimeAndSpace_iff.mpr ⟨search f ν g, hsearch, fun a => ?_⟩⟩
+  rw [hfA, search_eq_true_iff]
+  simp only [hgB]
+
+private def seededSearch (f : α × ℕ → β) (ν : α → ℕ) (width : β → ℕ)
+    (verify : β × List Bool → Bool) (x : α × List Bool) : Bool :=
+  search (fun y : (α × List Bool) × ℕ => (f (y.1.1, y.2), y.1.2)) (ν ∘ Prod.fst)
+    (fun y : β × List Bool => verify (y.1, y.2.take (width y.1))) x
+
+private theorem seededSearch_eq_true_iff (f : α × ℕ → β) (ν : α → ℕ) (width : β → ℕ)
+    (verify : β × List Bool → Bool) (a : α) (w : List Bool) :
+    seededSearch f ν width verify (a, w) = true ↔
+      ∃ r < 2 ^ ν a, verify (f (a, r), w.take (width (f (a, r)))) = true :=
+  search_eq_true_iff _ _ _ _
+
+private theorem acceptCount_seededSearch_not_le {f : α × ℕ → β} {ν : α → ℕ} {width : β → ℕ}
+    {verify : β × List Bool → Bool} (a : α) (n r : ℕ) (ε : ℝ)
+    (hr : r < 2 ^ ν a) (hw : width (f (a, r)) ≤ n)
+    (herr : (acceptCount (fun x => !verify x) (f (a, r)) (width (f (a, r))) : ℝ) ≤
+      ε * (2 : ℝ) ^ width (f (a, r))) :
+    (acceptCount (fun x => !seededSearch f ν width verify x) a n : ℝ) ≤ ε * (2 : ℝ) ^ n := by
+  have hcover := acceptCount_le_sum_of_take_cover ({r} : Finset ℕ)
+    (fun i x => !verify (f (x.1, i), x.2)) (fun i => width (f (a, i)))
+    (fun x => !seededSearch f ν width verify x) a n
+    (fun i hi => Finset.mem_singleton.mp hi ▸ hw) (by
+      intro w _ hreject
+      refine ⟨r, Finset.mem_singleton_self r, ?_⟩
+      cases h : verify (f (a, r), w.take (width (f (a, r)))) with
+      | false => rfl
+      | true =>
+        rw [(seededSearch_eq_true_iff f ν width verify a w).mpr ⟨r, hr, h⟩] at hreject
+        exact Bool.noConfusion hreject)
+  rw [Finset.sum_singleton] at hcover
+  have hcount : acceptCount (fun x => !verify (f (x.1, r), x.2)) a (width (f (a, r))) =
+      acceptCount (fun x => !verify x) (f (a, r)) (width (f (a, r))) := rfl
+  rw [hcount] at hcover
+  calc
+    _ ≤ (2 : ℝ) ^ (n - width (f (a, r))) *
+        acceptCount (fun x => !verify x) (f (a, r)) (width (f (a, r))) := by exact_mod_cast hcover
+    _ ≤ (2 : ℝ) ^ (n - width (f (a, r))) * (ε * 2 ^ width (f (a, r))) :=
+      mul_le_mul_of_nonneg_left herr (by positivity)
+    _ = _ := by rw [mul_left_comm, ← pow_add, Nat.sub_add_cancel hw]
+
+private theorem acceptCount_seededSearch_le {f : α × ℕ → β} {ν : α → ℕ} {width : β → ℕ}
+    {verify : β × List Bool → Bool} (a : α) (n : ℕ) (ε : ℝ)
+    (hw : ∀ r < 2 ^ ν a, width (f (a, r)) ≤ n)
+    (herr : ∀ r < 2 ^ ν a, (acceptCount verify (f (a, r)) (width (f (a, r))) : ℝ) ≤
+      (ε / (2 : ℝ) ^ ν a) * (2 : ℝ) ^ width (f (a, r))) :
+    (acceptCount (seededSearch f ν width verify) a n : ℝ) ≤ ε * (2 : ℝ) ^ n := by
+  have hcover := acceptCount_le_sum_of_take_cover (Finset.range (2 ^ ν a))
+    (fun i x => verify (f (x.1, i), x.2)) (fun i => width (f (a, i)))
+    (seededSearch f ν width verify) a n (fun i hi => hw i (Finset.mem_range.mp hi)) (by
+      intro w _ haccept
+      obtain ⟨i, hi, h⟩ := (seededSearch_eq_true_iff f ν width verify a w).mp haccept
+      exact ⟨i, Finset.mem_range.mpr hi, h⟩)
+  calc
+    _ ≤ ∑ i ∈ Finset.range (2 ^ ν a), (2 : ℝ) ^ (n - width (f (a, i))) *
+        acceptCount verify (f (a, i)) (width (f (a, i))) := by exact_mod_cast hcover
+    _ ≤ ∑ _ ∈ Finset.range (2 ^ ν a), (ε / (2 : ℝ) ^ ν a) * (2 : ℝ) ^ n :=
+      Finset.sum_le_sum fun i hi => (mul_le_mul_of_nonneg_left
+        (herr i (Finset.mem_range.mp hi)) (by positivity)).trans_eq (by
+          rw [mul_left_comm, ← pow_add, Nat.sub_add_cancel (hw i (Finset.mem_range.mp hi))])
+    _ = _ := by
+      rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat,
+        ← mul_assoc, mul_comm ((2 : ℝ) ^ ν a) (ε / 2 ^ ν a),
+        div_mul_cancel₀ _ (by positivity)]
 
 end ExhaustiveSearch
 
