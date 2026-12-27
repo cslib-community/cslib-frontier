@@ -36,6 +36,8 @@ identifies a sensitive coordinate, even when other variables repeat.
 * `card_miss` and `card_false` count the events of Exercise 4.18(a).
 * `card_near` counts one false occurrence in a specified set of coordinates.
 * `conditional_product` gives the joint law under conditioning on a false output.
+* `central_false_ge` and `conditional_near_ge` give explicit lower bounds.
+* `card_pattern` identifies the conditional law of the distinguished indices.
 
 ## References
 
@@ -246,5 +248,37 @@ theorem conditional_near_ge (x : BitString n) (hw : 8 ≤ w)
     _ = (w : ℝ) * (1 / 4) * (1 / (81 * 2 ^ w)) := by ring
     _ ≤ _ := mul_le_mul (mul_le_mul_of_nonneg_left (by linarith) (by positivity))
       (hp'.trans hpow) (by positivity) (mul_nonneg (by positivity) (by linarith))
+
+
+/-- Fix exactly which rows have one false occurrence, and prescribe a set
+of allowed indices for the false variable of each of those rows. -/
+def pattern (w : ℕ) (x : BitString n) (J : Finset (Fin s)) (A : Fin s → Finset (Fin n)) :
+    Finset (Fin s → Fin w → Fin n) :=
+  Fintype.piFinset fun j =>
+    if j ∈ J then near w x (A j) else miss w x \ near w x univ
+
+/-- Exercise 4.18(c). Given the full pattern of rows with one false occurrence
+among false formulas, their distinguished indices are independent and uniform
+among false coordinates. The count identity also holds for empty events. -/
+theorem card_pattern (w : ℕ) (x : BitString n) (J : Finset (Fin s))
+    (A : Fin s → Finset (Fin n)) :
+    (#(pattern w x J A) : ℝ) = #(pattern w x J (fun _ => univ)) *
+      ∏ j ∈ J, ((#{i ∈ A j | x i = false} : ℝ) / #{i | x i = false}) := by
+  unfold pattern
+  rw [Fintype.card_piFinset, Fintype.card_piFinset, Nat.cast_prod, Nat.cast_prod,
+    ← show (∏ j : Fin s, if j ∈ J then ((#{i ∈ A j | x i = false} : ℝ) /
+      #{i | x i = false}) else 1) = ∏ j ∈ J, ((#{i ∈ A j | x i = false} : ℝ) /
+        #{i | x i = false}) from by rw [← prod_filter]; simp,
+    ← prod_mul_distrib]
+  refine prod_congr rfl fun j _ => ?_
+  by_cases hj : j ∈ J
+  · simp only [hj, ↓reduceIte, card_near, Nat.cast_mul]
+    by_cases hx : #{i | x i = false} = 0
+    · have he : #{i ∈ A j | x i = false} = 0 :=
+        Nat.eq_zero_of_le_zero (hx ▸ card_le_card (filter_subset_filter _ (subset_univ (A j))))
+      simp [hx, he]
+    · have hn : (#{i | x i = false} : ℝ) ≠ 0 := by exact_mod_cast hx
+      field_simp
+  · simp [hj]
 
 end Cslib.Logic.PL.DNF.RandomMonotone
