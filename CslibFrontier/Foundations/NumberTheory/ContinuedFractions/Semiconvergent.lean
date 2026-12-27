@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.NumberTheory.ContinuedFractions.BestApproximati
 import Mathlib.Algebra.ContinuedFractions.Computation.Approximations
 import Mathlib.Algebra.ContinuedFractions.Computation.CorrectnessTerminating
 import Mathlib.Algebra.ContinuedFractions.Computation.TerminatesIffRat
+import Mathlib.Algebra.ContinuedFractions.TerminatedStable
 import Mathlib.Algebra.Order.Floor.Semifield
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
@@ -50,16 +51,17 @@ open GenContFract (of)
 
 namespace Cslib.ForMathlib.Rat
 
-/-- Let `p, q` and `a, b` be the consecutive integer continuants of `x` at an index `n` where the
-expansion has not terminated, with `b ≤ M` and the next continuant denominator greater than `M`.
-Then the convergent `a / b` and the semiconvergent `(p + j * a) / (q + j * b)`, for
-`j = (M - q) / b`, are the neighbours of `x` in the Farey sequence of order `M`. Which one is on the
-left depends on the parity of `n`. -/
+/-- Let `p, q` and `a, b` be the consecutive integer continuants of `x` at an index `n`, with
+`b ≤ M` and the next continuant denominator greater than `M`. Then the convergent `a / b` and the
+semiconvergent `(p + j * a) / (q + j * b)`, for `j = (M - q) / b`, are the neighbours of `x` in the
+Farey sequence of order `M`. Which one is on the left depends on the parity of `n`. -/
 theorem isFareyBracket_convergent_semiconvergent {x : ℚ} {M n : ℕ}
-    (hterm : ¬ (of x).TerminatedAt n) (hn : (of x).dens n ≤ M) (hnext : M < (of x).dens (n + 1)) :
+    (hn : (of x).dens n ≤ M) (hnext : M < (of x).dens (n + 1)) :
     ∃ (p a : ℤ) (q b : ℕ), (of x).contsAux n = ⟨p, q⟩ ∧ (of x).contsAux (n + 1) = ⟨a, b⟩ ∧ q ≤ M ∧
       (IsFareyBracket x M a b (p + ((M - q) / b : ℕ) * a) (q + (M - q) / b * b) ∨
         IsFareyBracket x M (p + ((M - q) / b : ℕ) * a) (q + (M - q) / b * b) a b) := by
+  have hterm : ¬ (of x).TerminatedAt n := fun h =>
+    (hn.trans_lt hnext).ne' (GenContFract.dens_stable_of_terminated n.le_succ h)
   obtain ⟨p, q, a, b, t, hpq, hab, hdet, ht, hx, hdens⟩ := GenContFract.exists_tail x hterm
   have hb : (of x).dens n = (b : ℚ) := by
     rw [GenContFract.den_eq_conts_b, GenContFract.nth_cont_eq_succ_nth_contAux, hab]
@@ -84,29 +86,24 @@ theorem isFareyBracket_convergent_semiconvergent {x : ℚ} {M n : ℕ}
   lift b to ℕ using hbpos.le
   simp only [Int.cast_natCast] at hpq hab hx
   refine ⟨p, a, q, b, hpq, hab, by omega, ?_⟩
-  have hbpos' : 0 < b := by exact_mod_cast hbpos
-  have hqb' : q ≤ b := by exact_mod_cast hqb
-  have hbM' : b ≤ M := by exact_mod_cast hbM
+  norm_cast at hbpos hqb hbM
   set j := (M - q) / b with hj
   have hj₁ : j * b ≤ M - q := Nat.div_mul_le_self _ _
-  have hj₂ : M - q < j * b + b := Nat.lt_div_mul_add hbpos'
+  have hj₂ : M - q < j * b + b := Nat.lt_div_mul_add hbpos
   -- The coefficient `j` is at most the complete quotient `t`.
   have hjt : (j : ℚ) ≤ t := by
-    have : (j : ℤ) ≤ ⌊t⌋ := by
-      by_contra! h
-      have := mul_le_mul_of_nonneg_right h.le hbpos.le
-      have : (j : ℤ) * b ≤ M - q := by
-        have := Int.ofNat_le.2 hj₁
-        push_cast [Nat.cast_sub (hqb'.trans hbM')] at this
-        exact this
+    have hjb : (j : ℤ) * b < ⌊t⌋ * b := by
+      have : ((q + j * b : ℕ) : ℤ) ≤ M := by exact_mod_cast (by omega : q + j * b ≤ M)
+      push_cast at this
       linarith
-    exact (by exact_mod_cast this : (j : ℚ) ≤ (⌊t⌋ : ℤ)).trans (Int.floor_le t)
+    exact (by exact_mod_cast (lt_of_mul_lt_mul_right hjb (by positivity)).le :
+      (j : ℚ) ≤ (⌊t⌋ : ℤ)).trans (Int.floor_le t)
   have hd : 0 < q + j * b := by
     rcases Nat.eq_zero_or_pos q with rfl | h
-    · have : 1 ≤ j := (Nat.one_le_div_iff hbpos').2 (by omega)
+    · have : 1 ≤ j := (Nat.one_le_div_iff hbpos).2 (by omega)
       nlinarith
     · omega
-  have hbQ : (0 : ℚ) < b := by exact_mod_cast hbpos'
+  have hbQ : (0 : ℚ) < b := by exact_mod_cast hbpos
   have hdQ : (0 : ℚ) < q + j * b := by exact_mod_cast hd
   have hD : (0 : ℚ) < q + t * b := by nlinarith
   -- Signed distances from `x` to the two fractions, with `ε = p * b - q * a = ± 1`.
@@ -116,26 +113,18 @@ theorem isFareyBracket_convergent_semiconvergent {x : ℚ} {M n : ℕ}
       -((p * b - q * a) * (t - j)) / ((q + j * b) * (q + t * b)) := by
     rw [hx, div_sub_div _ _ hD.ne' hdQ.ne']
     congr 1 <;> ring
+  have hjt' : 0 ≤ t - j := sub_nonneg.2 hjt
   rcases (abs_eq zero_le_one).1 hdet with h | h
-  · have hQ : (p : ℚ) * b - q * a = 1 := by exact_mod_cast h
-    rw [hQ] at e₁ e₂
-    refine Or.inl ⟨hbpos', hd, hbM', by omega, by omega, ?_, ?_, ?_⟩
-    · push_cast; linarith
-    · have : 0 ≤ x - a / b := e₁ ▸ by positivity
-      linarith
-    · have : x - (p + j * a) / (q + j * b) ≤ 0 := e₂ ▸
-        div_nonpos_of_nonpos_of_nonneg (by linarith) (mul_pos hdQ hD).le
-      push_cast; linarith
-  · have hQ : (p : ℚ) * b - q * a = -1 := by exact_mod_cast h
-    rw [hQ] at e₁ e₂
-    refine Or.inr ⟨hd, hbpos', by omega, hbM', by omega, ?_, ?_, ?_⟩
-    · push_cast; linarith
-    · have : 0 ≤ x - (p + j * a) / (q + j * b) := e₂ ▸
-        div_nonneg (by linarith) (mul_pos hdQ hD).le
-      push_cast; linarith
-    · have : x - a / b ≤ 0 := e₁ ▸
-        div_nonpos_of_nonpos_of_nonneg (by norm_num) (mul_pos hbQ hD).le
-      linarith
+  · rw [show (p : ℚ) * b - q * a = 1 by exact_mod_cast h] at e₁ e₂
+    refine Or.inl ⟨hbpos, hd, hbM, by omega, by omega, by push_cast; linarith,
+      sub_nonneg.1 (e₁ ▸ by positivity), ?_⟩
+    push_cast
+    exact sub_nonpos.1 (e₂ ▸ div_nonpos_of_nonpos_of_nonneg (by linarith) (by positivity))
+  · rw [show (p : ℚ) * b - q * a = -1 by exact_mod_cast h] at e₁ e₂
+    refine Or.inr ⟨hd, hbpos, by omega, hbM, by omega, by push_cast; linarith, ?_,
+      sub_nonpos.1 (e₁ ▸ div_nonpos_of_nonpos_of_nonneg (by norm_num) (by positivity))⟩
+    push_cast
+    exact sub_nonneg.1 (e₂ ▸ div_nonneg (by linarith) (by positivity))
 
 /-- For `M ≥ 1` a rational has a last convergent with continuant denominator at most `M`: the
 expansion terminates there, or the next denominator is greater than `M`. -/
@@ -182,7 +171,7 @@ theorem IsBestApprox.eq_convs_or_eq_semiconvergent {x r : ℚ} {M n : ℕ} (hr :
     rw [← GenContFract.of_correctness_of_terminatedAt hterm]
     linarith [abs_eq_zero.1 (le_antisymm h (abs_nonneg _))]
   · obtain ⟨p, a, q, b, hpq, hab, hqM, hF⟩ :=
-      isFareyBracket_convergent_semiconvergent hterm hn (hnext.resolve_left hterm)
+      isFareyBracket_convergent_semiconvergent hn (hnext.resolve_left hterm)
     have hnum : (of x).nums n = a := by
       rw [GenContFract.num_eq_conts_a, GenContFract.nth_cont_eq_succ_nth_contAux, hab]
     have hden : (of x).dens n = b := by
