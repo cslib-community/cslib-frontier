@@ -68,7 +68,8 @@ private theorem exists_superset_expect_bitVal_eq_half [Nonempty ι]
     | false => exact Bool.false_le _
     | true => simp [hS (mem_filter.mpr ⟨mem_univ x, h⟩)]
   · rw [Fintype.expect_eq_sum_div_card, hc]
-    simp [bitVal, hcard]
+    simp only [bitVal, decide_eq_true_eq, sum_boole, filter_mem_eq_inter, univ_inter, hcard,
+      Nat.cast_mul, Nat.cast_ofNat]
     field_simp
 
 /-- Enlarge a truth set of density at most half to exactly half. Each coordinate
