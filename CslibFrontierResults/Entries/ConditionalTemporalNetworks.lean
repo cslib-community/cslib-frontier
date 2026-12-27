@@ -215,7 +215,10 @@ register_result "hunsberger-posenato-cstn-reaction-time" where
     recorded on #23375 \
     (https://github.com/cslib-community/cslib-frontier/pull/23375#issuecomment-8126290236). \
     It read Definitions 1-24 and Theorems 14, 24 and 27 of the source. \
-    It did not build the code."
+    A follow-up check of the later changes to the assumptions, at commit \
+    938561873914fa32ecda572fd8672eb3daa464bb, is at \
+    https://github.com/cslib-community/cslib-frontier/pull/23375#issuecomment-8128139531. \
+    Neither check built the code."
   scope := "Theorem 24 of the source: a decision can use what was observed at least a time e > 0 \
     earlier, and in the new network an observation can be used at once. The source omits the \
     proof. Finitely many propositions, and labels on constraints only, as in the source, where the \
@@ -257,7 +260,10 @@ register_result "cairo-comin-rizzi-cstn-short-reaction-time" where
     (https://github.com/cslib-community/cslib-frontier/pull/23375#issuecomment-8126290236). \
     It read Definitions 1-10 and 13 and Theorem 2 of the arXiv version, not the paper of \
     Comin and Rizzi (2015). \
-    It did not build the code."
+    A follow-up check of the later changes to the assumptions, at commit \
+    938561873914fa32ecda572fd8672eb3daa464bb, is at \
+    https://github.com/cslib-community/cslib-frontier/pull/23375#issuecomment-8128139531. \
+    Neither check built the code."
   scope := "Networks with n time-points and k propositions, with integers as bounds, as in the \
     source, which has labels on time-points too. Here only constraints have labels. On one side an \
     observation can only be used later, on the other after at least 1 / (2^k * n). The source \
