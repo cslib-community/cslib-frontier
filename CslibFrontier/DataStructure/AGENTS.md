@@ -1,7 +1,8 @@
 # Data Structures Guide (`CslibFrontier/DataStructure/`)
 
-Supplement to [AGENTS.md](../../AGENTS.md), [policy/taste.md](../../policy/taste.md), and
-[choosing-models.md](../../manual/workflows/choosing-models.md). For Word-RAM semantics and
+Supplement to [AGENTS.md](../../AGENTS.md), [policy/taste.md](../../policy/taste.md),
+[choosing-models.md](../../manual/workflows/choosing-models.md), and
+[executable-runtime.md](../../review/rubrics/traps/executable-runtime.md). For Word-RAM semantics and
 tactics see [Computability/WordRAM/AGENTS.md](../Computability/WordRAM/AGENTS.md).
 
 ## Canonical Spine
