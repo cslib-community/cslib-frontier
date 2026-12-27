@@ -21,10 +21,12 @@ public import CslibFrontier.Computability.Complexity.Problems.HornSAT
 /-!
 # Strongly connected components, linear-time 2-SAT, and polynomial-time 2-SAT/HornSAT tests
 
-Kernel-checked examples (zero `native_decide`) exercising:
+Kernel-checked examples (zero `native_decide`) and `#guard_msgs` compiled evaluations exercising:
 1. Kosaraju's strongly connected components (`Cslib.Algorithms.Lean.DFS.sccs`,
-   `indexComponents`, `IsSCCCondensation`) on DAGs, cycles, and multi-component graphs, and the
-   standard-basis word-RAM component indexing `Cslib.Algorithms.WordRAM.DFS.sccProgram`;
+   `sccsImpl`, `transposeAdj`, `transposeAdjImpl`, `indexComponents`, `IsSCCCondensation`) on DAGs,
+   cycles, multigraphs, and dense complete digraphs (`K_7`, `K_25`, and bridged `K_8` cliques via
+   `@[csimp]`), and the standard-basis word-RAM component indexing
+   `Cslib.Algorithms.WordRAM.DFS.sccProgram`;
 2. Aspvall–Plass–Tarjan linear-time 2-SAT (`Cslib.Algorithms.Lean.TwoSAT` and standard-basis
    Word-RAM `Cslib.Algorithms.WordRAM.TwoSAT`);
 3. Native multi-tape Turing-machine polynomial-time `TwoSAT` decision and witness construction
@@ -83,6 +85,63 @@ example :
 
 example : IsSCCCondensation twoCycles (sccs twoCycles (List.finRange 4)) :=
   isSCCCondensation_sccs List.mem_finRange
+
+/-- Pointwise agreement of the `@[csimp]` association-table implementations with the mathematical
+specifications `transposeAdj` and `sccs`, including parallel arcs, self-loops, duplicate entries in
+`vs`, and queries outside `vs`. -/
+def multigraphTranspose : Nat → List Nat
+  | 0 => [1, 1, 0, 2]
+  | 1 => [2, 0]
+  | 2 => [2, 1]
+  | _ => [0]
+
+example (vs : List Nat) (w : Nat) :
+    transposeAdjImpl multigraphTranspose vs w = transposeAdj multigraphTranspose vs w := by
+  rw [← transposeAdj_eq_transposeAdjImpl]
+
+example (vs : List Nat) :
+    sccsImpl multigraphTranspose vs = sccs multigraphTranspose vs := by
+  rw [← sccs_eq_sccsImpl]
+
+example :
+    (List.range 4).map (transposeAdj multigraphTranspose [2, 0, 2]) =
+      [[0], [2, 0, 0, 2], [2, 0, 2], []] ∧
+      transposeAdj multigraphTranspose ([] : List Nat) 0 = [] := by
+  decide +kernel
+
+/-- Complete directed graph `K_n` without self-loops (`n * (n - 1)` arcs), plus a three-clique
+condensation chain `K_8 → K_8 → K_8` (`24` vertices, `184` arcs), exercised through compiled
+`@[csimp]` execution (`transposeAdj_eq_transposeAdjImpl` and `sccs_eq_sccsImpl`). -/
+def completeDigraphAdj (n u : Nat) : List Nat :=
+  (List.range n).filter (· != u)
+
+def cliqueChainAdj (k u : Nat) : List Nat :=
+  let c := u / k
+  let base := c * k
+  let clique := (List.range k).filterMap fun i =>
+    let v := base + i
+    if v == u then none else some v
+  if u % k == 0 && c + 1 < 3 then ((c + 1) * k) :: clique else clique
+
+/-- info: ([true, true], [[0], [2, 0, 0, 2], [2, 0, 2], []], 19) -/
+#guard_msgs in
+#eval
+  let ok7 :=
+    let cs := sccs (completeDigraphAdj 7) (List.range 7)
+    cs.length == 1 && (cs.headD []).length == 7
+  let ok25 :=
+    let cs := sccs (completeDigraphAdj 25) (List.range 25)
+    cs.length == 1 && (cs.headD []).length == 25
+  let multiRev := (List.range 4).map (transposeAdj multigraphTranspose [2, 0, 2])
+  let revDeg20 := (transposeAdj (completeDigraphAdj 20) (List.range 20) 0).length
+  ([ok7, ok25], multiRev, revDeg20)
+
+/-- info: ([8, 8, 8], [0, 1, 2]) -/
+#guard_msgs in
+#eval
+  let cs := sccs (cliqueChainAdj 8) (List.range 24)
+  let idx := indexComponents cs
+  (cs.map List.length, [idx 0, idx 8, idx 16])
 
 private meta def runSCC (G : Cslib.Algorithms.WordRAM.DFS.Graph) (w : ℕ) :
     Option (List ℕ × Bool) :=
