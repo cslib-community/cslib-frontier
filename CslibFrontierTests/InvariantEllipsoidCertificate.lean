@@ -19,6 +19,9 @@ One state, with a disturbance `d` and an unknown gain `h`:
 so that `|x| ≤ 2` at rest. The certificate, whose ellipsoid is `x² ≤ 5`, proves that the output
 `4 - x - d / 2`, on which the disturbance also acts directly, stays positive. The bounds of `d` are
 assumed only at the times at which the output is nonnegative.
+
+A second system, `x' = -x + d` with `1 ≤ d ≤ 2`, has a disturbance whose range does not contain
+zero, and the output `4 - x`, a function of the state.
 -/
 
 set_option linter.privateModule false
@@ -104,5 +107,55 @@ example : cert.check (n := 1) (m := 2) { loop with lo := [-2, -1 / 2], hi := [2,
 /-- Altered certificates are rejected: the rate and a multiplier. -/
 example : { cert with rate := 0 }.check loop = false ∧
     { cert with decayMult := [-1, 1 / 5] }.check loop = false := by decide +kernel
+
+/-- **For all gains and disturbances in their limits** there is a rest state, it is in the
+ellipsoid, and the inputs are a function of the state. -/
+example {g : Fin 2 → ℝ} (hg : ∀ k : Fin 2, (loop.lo.getD k 0 : ℚ) ≤ g k ∧
+    g k ≤ (loop.hi.getD k 0 : ℚ)) :
+    (∃ (x : Fin 1 → ℝ) (w : Fin 2 → ℝ), loop.IsAdmissible x w ∧
+      (∀ i : Fin 1, affine (loop.state.getD i []) x w = 0) ∧ cert.form 1 x ≤ 1) ∧
+    ∀ x : Fin 1 → ℝ, ∃! w : Fin 2 → ℝ,
+      ∀ k : Fin 2, w k = g k * affine (loop.signals.getD k []) x w := by
+  refine ⟨?_, fun x => ?_⟩
+  · obtain ⟨x, w, hw, hx⟩ := InvariantEllipsoidCert.exists_rest cert_check hg 0
+    have hadm : loop.IsAdmissible x w := fun k =>
+      mul_sub_nonneg_of_gain ((hw k).trans (zero_add _)) (hg k).1 (hg k).2
+    exact ⟨x, w, hadm, hx, InvariantEllipsoidCert.le_one_of_rest cert_check hadm hx⟩
+  · obtain ⟨w₀, K, hK⟩ := InvariantEllipsoidCert.exists_input cert_check hg
+    have h (w : Fin 2 → ℝ) := hK x 0 w
+    simp only [Pi.zero_apply, zero_add] at h
+    exact ⟨w₀ + K (x, 0), (h _).2 rfl, fun w hw => (h w).1 hw⟩
+
+/-- The system `x' = -x + d` with `1 ≤ d ≤ 2` and the output `4 - x`. -/
+def offsetLoop : SectorLoop 1 1 where
+  state := [[-1, 1, 0]]
+  signals := [[0, 0, 1]]
+  lo := [1]
+  hi := [2]
+  output := [-1, 0, 4]
+
+/-- The certificate of `offsetLoop`, with the ellipsoid `x² ≤ 9`. -/
+def offsetCert : InvariantEllipsoidCert where
+  P := [[1 / 9]]
+  rate := 1 / 2
+  decayMult := [1 / 2]
+  decay := ⟨[[1], [-1, 1], [0, -27 / 16, 1]], [1 / 9, 8 / 9, 15 / 32]⟩
+  gain := 1 / 3
+  outputMult := [1 / 10]
+  output := ⟨[[1], [0, 1], [-3 / 2, -3 / 2, 1]], [2 / 9, 1 / 5, 7 / 60]⟩
+
+theorem offsetCert_check : offsetCert.check offsetLoop = true := by decide +kernel
+
+/-- **An output of the state alone** needs no assumption at the start, although zero is not in the
+range of the disturbance. -/
+example {x : ℝ → Fin 1 → ℝ} {w : ℝ → Fin 1 → ℝ} {a b : ℝ}
+    (hx : ∀ t ∈ Icc a b, HasDerivWithinAt x
+      (fun i => affine (offsetLoop.state.getD i []) (x t) (w t)) (Icc a b) t)
+    (hw : ∀ t ∈ Icc a b, 0 ≤ affine offsetLoop.output (x t) (w t) →
+      offsetLoop.IsAdmissible (x t) (w t))
+    (h₀ : offsetCert.form 1 (x a) ≤ 1) {t : ℝ} (ht : t ∈ Icc a b) :
+    0 < affine offsetLoop.output (x t) (w t) :=
+  (InvariantEllipsoidCert.stays_of_isStateOutput offsetCert_check (by decide +kernel) hx hw h₀
+    ht).2
 
 end CslibFrontierTests.InvariantEllipsoidCertificate

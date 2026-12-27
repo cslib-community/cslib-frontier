@@ -97,7 +97,7 @@ theorem dotProduct_mulVec_le_one_of_mem_Icc (hα : 0 ≤ α)
   obtain ⟨c, hc, hcU⟩ := (mem_nhdsGE_iff_exists_Icc_subset).1 hnear
   refine mem_of_superset (Icc_mem_nhdsGT hc) fun s hs => ?_
   have hsub : Icc τ c ⊆ Icc a b := Icc_subset_Icc hτ.2.1 (hcU ⟨le_of_lt hc, le_rfl⟩).2.le
-  refine Cslib.ForMathlib.le_one_of_deriv_le (α := α) (fun r hr => (hV r (hsub hr)).mono hsub)
+  refine Cslib.ForMathlib.le_one_of_deriv_le (α := 2 * α) (fun r hr => (hV r (hsub hr)).mono hsub)
     (fun r hr => ?_) hτ.1 hs
   obtain ⟨d, hd₁, hd₂⟩ := hd r (hsub hr) (hcU hr).1
   have h₁ := storage_rate_le_of_disturbance hM (x r) d

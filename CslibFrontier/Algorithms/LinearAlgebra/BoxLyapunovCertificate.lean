@@ -54,6 +54,7 @@ box may have no certificate although every gain vector in it gives a stable syst
 
 ## Main definitions
 
+* `Cslib.LinearAlgebra.formEval`: the value of a linear form given by its coefficients.
 * `Cslib.LinearAlgebra.FormProduct`, `Cslib.LinearAlgebra.FormProduct.checkNeg`: a step of the
   checker, public because the kernel has to unfold it.
 * `Cslib.LinearAlgebra.GainRange`, `Cslib.LinearAlgebra.BoxLyapunovCert.boxRanges`,
@@ -62,6 +63,7 @@ box may have no certificate although every gain vector in it gives a stable syst
 
 ## Main results
 
+* `Cslib.LinearAlgebra.FormProduct.sum_neg_of_checkNeg`: soundness of `checkNeg`.
 * `Cslib.LinearAlgebra.BoxLyapunovCert.isLyapunov_of_check`: soundness. With
   `ParametricLoop.IsLyapunov.isUnit` and `ParametricLoop.IsLyapunov.exists_norm_le_exp` it gives
   well-posedness and uniform exponential decay on the box.
@@ -87,6 +89,10 @@ structure FormProduct where
 /-- The value at `ξ` of the linear form with coefficients `r`, padded with zeros. -/
 @[expose] noncomputable def formEval {N : ℕ} (r : List ℚ) (ξ : Fin N → ℝ) : ℝ :=
   ∑ j : Fin N, ((r.getD j 0 : ℚ) : ℝ) * ξ j
+
+theorem formEval_ofFn {N : ℕ} (f : Fin N → ℚ) (ξ : Fin N → ℝ) :
+    formEval (List.ofFn f) ξ = ∑ j, (f j : ℝ) * ξ j := by
+  simp [formEval, List.getD_eq_getElem?_getD]
 
 namespace FormProduct
 
@@ -334,10 +340,6 @@ namespace RatLTI
 open FormProduct (pairRow channelRow)
 
 variable {n m : ℕ} {G : RatLTI n m m} {R : List GainRange}
-
-theorem formEval_ofFn (f : Fin n → ℚ) (x : Fin n → ℝ) :
-    formEval (List.ofFn f) x = ∑ j, (f j : ℝ) * x j := by
-  simp [formEval, List.getD_eq_getElem?_getD]
 
 private theorem formEval_pairRow (f : Fin n → ℚ) (g : Fin m → ℚ) (x : Fin n → ℝ)
     (w : Fin m → ℝ) :

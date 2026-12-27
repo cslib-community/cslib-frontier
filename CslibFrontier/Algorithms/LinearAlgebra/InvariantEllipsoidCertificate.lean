@@ -127,31 +127,18 @@ theorem mul_sub_nonneg_of_gain {lo hi h σ w : ℝ} (hw : w = h * σ) (h₁ : lo
     (List.ofFn fun i : Fin n => ⟨List.ofFn fun j : Fin n => rowsEntry P i j,
       combRow (n + m + 1) i (-1) 0 []⟩) ++ G.sectorProducts τ
 
-/-- Whether the output is a function of the state alone, and zero is in every sector. -/
+/-- Whether the output is a function of the state alone. -/
 @[expose] def isStateOutput : Bool :=
-  (List.finRange m).all fun k => G.output.getD (n + k) 0 == 0 &&
-    decide (G.lo.getD k 0 ≤ 0) && decide (0 ≤ G.hi.getD k 0)
+  (List.finRange m).all fun k => G.output.getD (n + k) 0 == 0
 
 variable {G}
 
 /-- Such an output does not depend on the inputs. -/
 theorem affine_output_of_isStateOutput (h : G.isStateOutput = true) (x : Fin n → ℝ)
     (w : Fin m → ℝ) : affine G.output x w = affine G.output x (0 : Fin m → ℝ) := by
-  simp only [isStateOutput, List.all_eq_true, List.mem_finRange, true_implies, Bool.and_eq_true,
-    beq_iff_eq] at h
+  simp only [isStateOutput, List.all_eq_true, List.mem_finRange, true_implies, beq_iff_eq] at h
   simp only [affine, formEval, Fin.sum_univ_add, Fin.append_left, Fin.append_right,
-    Fin.val_castAdd, Fin.val_natAdd, (h _).1.1, Rat.cast_zero, zero_mul, Pi.zero_apply, mul_zero]
-
-theorem isAdmissible_zero (h : G.isStateOutput = true) (x : Fin n → ℝ) :
-    G.IsAdmissible x 0 := fun k => by
-  simp only [isStateOutput, List.all_eq_true, List.mem_finRange, true_implies, Bool.and_eq_true,
-    decide_eq_true_eq] at h
-  have h₁ : ((G.lo.getD k 0 : ℚ) : ℝ) ≤ 0 := by exact_mod_cast (h k).1.2
-  have h₂ : (0 : ℝ) ≤ (G.hi.getD k 0 : ℚ) := by exact_mod_cast (h k).2
-  have := mul_nonneg (mul_nonneg (neg_nonneg.2 h₁) h₂)
-    (mul_self_nonneg (affine (G.signals.getD k []) x (0 : Fin m → ℝ)))
-  rw [Pi.zero_apply]
-  linarith
+    Fin.val_castAdd, Fin.val_natAdd, h, Rat.cast_zero, zero_mul, Pi.zero_apply, mul_zero]
 
 end SectorLoop
 
@@ -204,7 +191,7 @@ private theorem formEval_combRow {N : ℕ} (i : Fin N) (a b : ℚ) (r : List ℚ
       simp only [↓reduceIte]
       ring
     · simp [hj, ← Fin.ext_iff, mul_assoc]
-  rw [combRow, RatLTI.formEval_ofFn]
+  rw [combRow, formEval_ofFn]
   simp only [h, Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_ite_eq', Finset.mem_univ,
     ↓reduceIte, formEval]
 
@@ -269,12 +256,13 @@ private theorem forms_lt (h : c.check G = true) {e : ℝ}
         (fun i : Fin n => evalAt e (G.state.getD i []) x w) < c.rate * (e * e - c.form n x) ∧
       (e - c.gain * evalAt e G.output x w) * e < c.form n x := by
   simp only [check, Bool.and_eq_true] at h
+  obtain ⟨⟨⟨⟨-, hd⟩, ho⟩, hD⟩, hO⟩ := h
   have h₁ : ((G.decayProducts c.P c.rate c.decayMult).map fun p =>
-    evalAt e p.left x w * evalAt e p.right x w).sum < 0 := FormProduct.sum_neg_of_checkNeg h.1.2 hne
+    evalAt e p.left x w * evalAt e p.right x w).sum < 0 := FormProduct.sum_neg_of_checkNeg hD hne
   have h₂ : ((G.outputProducts c.P c.gain c.outputMult).map fun p =>
-    evalAt e p.left x w * evalAt e p.right x w).sum < 0 := FormProduct.sum_neg_of_checkNeg h.2 hne
-  have hs₁ := sum_sectorProducts_nonneg G e x w h.1.1.1.2 hw
-  have hs₂ := sum_sectorProducts_nonneg G e x w h.1.1.2 hw
+    evalAt e p.left x w * evalAt e p.right x w).sum < 0 := FormProduct.sum_neg_of_checkNeg hO hne
+  have hs₁ := sum_sectorProducts_nonneg G e x w hd hw
+  have hs₂ := sum_sectorProducts_nonneg G e x w ho hw
   simp only [SectorLoop.decayProducts, List.cons_append, List.map_cons, List.map_append,
     List.sum_cons, List.sum_append, List.map_ofFn, List.sum_ofFn, Function.comp, evalAt_P,
     evalAt_state, evalAt_const, mul_add, Finset.sum_add_distrib, mul_left_comm _ (c.rate : ℝ),
@@ -298,8 +286,9 @@ theorem output_pos (h : c.check G = true) (hw : G.IsAdmissible x w) (hx : c.form
   have h₁ := (forms_lt h (append_one_ne_zero x w) hw).2
   rw [mul_one] at h₁
   simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨⟨⟨-, hκ⟩, -⟩, -⟩, -⟩, -⟩ := h
   exact lt_of_mul_lt_mul_left (a := (c.gain : ℝ)) (by linarith! only [h₁, hx])
-    (Rat.cast_nonneg.2 h.1.1.1.1.2)
+    (Rat.cast_nonneg.2 hκ)
 
 /-- The first inequality, at inputs in their sectors. -/
 private theorem dotProduct_state_lt (h : c.check G = true) (hw : G.IsAdmissible x w) :
@@ -314,9 +303,10 @@ theorem le_one_of_rest (h : c.check G = true) (hw : G.IsAdmissible x w)
     (hx : ∀ i : Fin n, affine (G.state.getD i []) x w = 0) : c.form n x ≤ 1 := by
   have h₁ := dotProduct_state_lt h hw
   simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨⟨⟨⟨-, hα⟩, -⟩, -⟩, -⟩, -⟩, -⟩ := h
   rw [funext hx, show (fun _ : Fin n => (0 : ℝ)) = 0 from rfl, dotProduct_zero] at h₁
   linarith [lt_of_mul_lt_mul_left ((mul_zero _).trans_lt h₁)
-    (Rat.cast_nonneg.2 h.1.1.1.1.1.2.le)]
+    (Rat.cast_nonneg.2 hα.le)]
 
 /-- **The ellipsoid is invariant and the output stays positive.** Let `x` solve the state equation
 on `[a, b]` for some inputs `w`, along which the output is continuous. Let the inputs be in their
@@ -329,36 +319,18 @@ theorem stays (h : c.check G = true) {x : ℝ → Fin n → ℝ} {w : ℝ → Fi
     (hw : ∀ t ∈ Icc a b, 0 ≤ affine G.output (x t) (w t) → G.IsAdmissible (x t) (w t))
     (h₀ : c.form n (x a) ≤ 1) (hf₀ : 0 ≤ affine G.output (x a) (w a)) {t : ℝ}
     (ht : t ∈ Icc a b) : c.form n (x t) ≤ 1 ∧ 0 < affine G.output (x t) (w t) := by
-  refine Cslib.ForMathlib.le_one_and_pos_of_mem_Icc (α := c.rate)
+  refine Cslib.ForMathlib.le_one_and_pos_of_mem_Icc (α := 2 * c.rate)
     (fun t ht => Matrix.hasDerivWithinAt_dotProduct_mulVec_of_hasDerivWithinAt
       (hx t ht)) hc (fun t ht hf => ?_) (fun t ht hf hV => output_pos h (hw t ht hf) hV) h₀ hf₀ ht
   have h₁ := dotProduct_state_lt h (hw t ht hf)
   simp only [check, Bool.and_eq_true, beq_iff_eq] at h
-  have hP : ((ofLists n n c.P).map ((↑) : ℚ → ℝ))ᵀ = (ofLists n n c.P).map (↑) := by
-    rw [← transpose_map, ← ofLists_transpose, h.1.1.1.1.1.1]
-  rw [dotProduct_mulVec (x t), ← mulVec_transpose, hP,
+  obtain ⟨⟨⟨⟨⟨⟨hP, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩ := h
+  have hPt : ((ofLists n n c.P).map ((↑) : ℚ → ℝ))ᵀ = (ofLists n n c.P).map (↑) := by
+    rw [← transpose_map, ← ofLists_transpose, hP]
+  rw [dotProduct_mulVec (x t), ← mulVec_transpose, hPt,
     dotProduct_comm (fun i : Fin n => affine (G.state.getD i []) (x t) (w t))]
   simp only [form] at h₁
   linarith
-
-/-- **The same without assumptions on the output**, if it is a function of the state alone: it is
-then continuous, and positive at the start. -/
-theorem stays_of_isStateOutput (h : c.check G = true) (hG : G.isStateOutput = true)
-    {x : ℝ → Fin n → ℝ} {w : ℝ → Fin m → ℝ} {a b : ℝ}
-    (hx : ∀ t ∈ Icc a b, HasDerivWithinAt x
-      (fun i => affine (G.state.getD i []) (x t) (w t)) (Icc a b) t)
-    (hw : ∀ t ∈ Icc a b, 0 ≤ affine G.output (x t) (w t) → G.IsAdmissible (x t) (w t))
-    (h₀ : c.form n (x a) ≤ 1) {t : ℝ} (ht : t ∈ Icc a b) :
-    c.form n (x t) ≤ 1 ∧ 0 < affine G.output (x t) (w t) := by
-  have hcont : ContinuousOn x (Icc a b) := fun t ht => (hx t ht).continuousWithinAt
-  obtain ⟨e, K, hK⟩ := SectorLoop.exists_affine_eq (n := n) (m := m) fun _ : Fin 1 => G.output
-  refine stays h hx ?_ hw h₀ ?_ ht
-  · simp only [SectorLoop.affine_output_of_isStateOutput hG]
-    refine ContinuousOn.congr (f := fun t => (e + K (x t, 0)) 0) ?_ fun t _ =>
-      congrFun (hK (x t) 0) 0
-    fun_prop
-  · rw [SectorLoop.affine_output_of_isStateOutput hG]
-    exact (output_pos h (SectorLoop.isAdmissible_zero hG _) h₀).le
 
 /-! ### The equations of the inputs, for given gains -/
 
@@ -376,21 +348,42 @@ private theorem affine_eq (r : List ℚ) (x : Fin n → ℝ) (w : Fin m → ℝ)
     affine r x w = linearPart n m r (x, w) + affine r (0 : Fin n → ℝ) (0 : Fin m → ℝ) := by
   simp [linearPart, evalAt, affine, formEval, Fin.sum_univ_add]
 
+private theorem affine_eq_add (x : Fin n → ℝ) (w : Fin m → ℝ) (r : List ℚ) :
+    affine r x w = linearPart n m r (0, w) + affine r x (0 : Fin m → ℝ) := by
+  simp [linearPart, evalAt, affine, formEval, Fin.sum_univ_add, add_left_comm, add_assoc]
+
 /-- At inputs that are gains in their limits times the linear parts of the signals, only `(0, 0)`
-has `xᵀ P x ≤ 0`. -/
+has `xᵀ P x ≤ 0`. The limits may be in either order. -/
 private theorem form_pos (h : c.check G = true) {g : Fin m → ℝ}
-    (hg : ∀ k : Fin m, (G.lo.getD k 0 : ℚ) ≤ g k ∧ g k ≤ (G.hi.getD k 0 : ℚ))
+    (hg : ∀ k : Fin m, 0 ≤ (g k - (G.lo.getD k 0 : ℚ)) * ((G.hi.getD k 0 : ℚ) - g k))
     (hw : ∀ k : Fin m, w k = g k * linearPart n m (G.signals.getD k []) (x, w))
     (hne : (x, w) ≠ 0) : 0 < c.form n x ∧ ((ofLists n n c.P).map ((↑) : ℚ → ℝ) *ᵥ x) ⬝ᵥ
       (fun i : Fin n => linearPart n m (G.state.getD i []) (x, w)) < 0 := by
   have h₁ := forms_lt (x := x) (w := w) (e := 0) h (fun h₀ => hne (Prod.ext
     (funext fun i => by simpa using congrFun h₀ (Fin.castAdd 1 (Fin.castAdd m i)))
     (funext fun k => by simpa using congrFun h₀ (Fin.castAdd 1 (Fin.natAdd n k)))))
-    fun k => SectorLoop.mul_sub_nonneg_of_gain (hw k) (hg k).1 (hg k).2
+    fun k => (mul_nonneg (hg k) (mul_self_nonneg (linearPart n m (G.signals.getD k [])
+      (x, w)))).trans_eq (by
+        rw [hw k, show evalAt 0 (G.signals.getD k []) x w =
+          linearPart n m (G.signals.getD k []) (x, w) from rfl]
+        ring)
   simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
-  have hr : (0 : ℝ) < c.rate := Rat.cast_pos.2 h.1.1.1.1.1.2
+  obtain ⟨⟨⟨⟨⟨⟨-, hα⟩, -⟩, -⟩, -⟩, -⟩, -⟩ := h
   rw [mul_zero, mul_zero, zero_sub] at h₁
-  exact ⟨h₁.2, h₁.1.trans (mul_neg_of_pos_of_neg hr (neg_lt_zero.2 h₁.2))⟩
+  exact ⟨h₁.2, h₁.1.trans (mul_neg_of_pos_of_neg (Rat.cast_pos.2 hα) (neg_lt_zero.2 h₁.2))⟩
+
+/-- The linear part of `w k - g k * σ k` as a function of the inputs `w`. -/
+private noncomputable def inputMap (G : SectorLoop n m) (g : Fin m → ℝ) :
+    (Fin m → ℝ) →ₗ[ℝ] (Fin m → ℝ) :=
+  LinearMap.id - LinearMap.pi fun k =>
+    g k • (linearPart n m (G.signals.getD k [])).comp (LinearMap.inr ℝ _ _)
+
+private theorem inputMap_injective (h : c.check G = true) {g : Fin m → ℝ}
+    (hg : ∀ k : Fin m, 0 ≤ (g k - (G.lo.getD k 0 : ℚ)) * ((G.hi.getD k 0 : ℚ) - g k)) :
+    Function.Injective (inputMap G g) := (injective_iff_map_eq_zero _).2 fun w hw => by
+  by_contra hne
+  have := (form_pos (x := 0) h hg (fun k => sub_eq_zero.1 (congrFun hw k)) (by simpa)).1
+  simp [form] at this
 
 /-- **The inputs are determined by the state.** For gains `g` in the limits of an accepted
 certificate, the equations `w k = d k + g k * σ k` have exactly one solution `w` for all states `x`
@@ -399,16 +392,11 @@ theorem exists_input (h : c.check G = true) {g : Fin m → ℝ}
     (hg : ∀ k : Fin m, (G.lo.getD k 0 : ℚ) ≤ g k ∧ g k ≤ (G.hi.getD k 0 : ℚ)) :
     ∃ (w₀ : Fin m → ℝ) (K : ((Fin n → ℝ) × (Fin m → ℝ)) →L[ℝ] (Fin m → ℝ)), ∀ x d w,
       (∀ k : Fin m, w k = d k + g k * affine (G.signals.getD k []) x w) ↔ w = w₀ + K (x, d) := by
-  let Ψ : (Fin m → ℝ) →ₗ[ℝ] (Fin m → ℝ) := LinearMap.id - LinearMap.pi fun k =>
-    g k • (linearPart n m (G.signals.getD k [])).comp (LinearMap.inr ℝ _ _)
   let R : ((Fin n → ℝ) × (Fin m → ℝ)) →ₗ[ℝ] (Fin m → ℝ) := LinearMap.snd ℝ _ _ +
     LinearMap.pi fun k => g k • (linearPart n m (G.signals.getD k [])).comp
       ((LinearMap.inl ℝ _ _).comp (LinearMap.fst ℝ _ _))
-  have hΨ : Function.Injective Ψ := (injective_iff_map_eq_zero Ψ).2 fun w hw => by
-    by_contra hne
-    have := (form_pos (x := 0) h hg (fun k => sub_eq_zero.1 (congrFun hw k)) (by simpa)).1
-    simp [form] at this
-  let E := LinearEquiv.ofInjectiveEndo Ψ hΨ
+  let E := LinearEquiv.ofInjectiveEndo (inputMap G g) (inputMap_injective h fun k =>
+    mul_nonneg (sub_nonneg.2 (hg k).1) (sub_nonneg.2 (hg k).2))
   refine ⟨E.symm fun k => g k * affine (G.signals.getD k []) (0 : Fin n → ℝ) (0 : Fin m → ℝ),
     LinearMap.toContinuousLinearMap (E.symm.toLinearMap.comp R), fun x d w => ?_⟩
   have hsum : E.symm (fun k => g k * affine (G.signals.getD k []) (0 : Fin n → ℝ)
@@ -418,9 +406,7 @@ theorem exists_input (h : c.check G = true) {g : Fin m → ℝ}
   refine Iff.trans ?_ (Eq.congr_right hsum).symm
   rw [LinearEquiv.eq_symm_apply, funext_iff]
   refine forall_congr' fun k => ?_
-  have hx := map_add (linearPart n m (G.signals.getD k [])) (x, (0 : Fin m → ℝ)) (0, w)
-  rw [Prod.mk_add_mk, add_zero, zero_add] at hx
-  rw [affine_eq, hx]
+  rw [affine_eq_add, affine_eq _ x 0]
   change _ ↔ w k - g k * linearPart n m (G.signals.getD k []) (0, w) =
     g k * _ + (d k + g k * linearPart n m (G.signals.getD k []) (x, 0))
   constructor <;> intro h <;> linarith
@@ -436,7 +422,8 @@ theorem exists_rest (h : c.check G = true) {g : Fin m → ℝ}
       (LinearMap.snd ℝ _ _ - LinearMap.pi fun k => g k • linearPart n m (G.signals.getD k []))
   have hΦ : Function.Injective Φ := (injective_iff_map_eq_zero Φ).2 fun y hy => by
     by_contra hne
-    have h₁ := (form_pos (x := y.1) (w := y.2) h hg
+    have h₁ := (form_pos (x := y.1) (w := y.2) h
+      (fun k => mul_nonneg (sub_nonneg.2 (hg k).1) (sub_nonneg.2 (hg k).2))
       (fun k => sub_eq_zero.1 (congrFun (congrArg Prod.snd hy) k)) hne).2
     rw [show (fun i : Fin n => linearPart n m (G.state.getD i []) (y.1, y.2)) = 0 from
       congrArg Prod.fst hy, dotProduct_zero] at h₁
@@ -452,6 +439,39 @@ theorem exists_rest (h : c.check G = true) {g : Fin m → ℝ}
   · have : linearPart n m (G.state.getD i []) y = -_ := congrFun (congrArg Prod.fst hy) i
     rw [affine_eq]
     linarith
+
+/-! ### Outputs that are functions of the state -/
+
+/-- Every state has inputs in their sectors: the lower limits times the signals. -/
+private theorem exists_isAdmissible (h : c.check G = true) (x : Fin n → ℝ) :
+    ∃ w, G.IsAdmissible x w := by
+  obtain ⟨w, hw⟩ := LinearMap.injective_iff_surjective.1 (inputMap_injective h
+    (g := fun k => (G.lo.getD k 0 : ℚ)) fun k => by rw [sub_self, zero_mul])
+    fun k => (G.lo.getD k 0 : ℚ) * affine (G.signals.getD k []) x (0 : Fin m → ℝ)
+  refine ⟨w, fun k => ?_⟩
+  have hk : w k - (G.lo.getD k 0 : ℚ) * linearPart n m (G.signals.getD k []) (0, w) = _ :=
+    congrFun hw k
+  rw [affine_eq_add x w, mul_add, ← hk, add_sub_cancel, sub_self, zero_mul]
+
+/-- **`stays` without assumptions on the output**, if it is a function of the state alone: it is
+then continuous, and positive at the start. -/
+theorem stays_of_isStateOutput (h : c.check G = true) (hG : G.isStateOutput = true)
+    {x : ℝ → Fin n → ℝ} {w : ℝ → Fin m → ℝ} {a b : ℝ}
+    (hx : ∀ t ∈ Icc a b, HasDerivWithinAt x
+      (fun i => affine (G.state.getD i []) (x t) (w t)) (Icc a b) t)
+    (hw : ∀ t ∈ Icc a b, 0 ≤ affine G.output (x t) (w t) → G.IsAdmissible (x t) (w t))
+    (h₀ : c.form n (x a) ≤ 1) {t : ℝ} (ht : t ∈ Icc a b) :
+    c.form n (x t) ≤ 1 ∧ 0 < affine G.output (x t) (w t) := by
+  have hcont : ContinuousOn x (Icc a b) := fun t ht => (hx t ht).continuousWithinAt
+  obtain ⟨e, K, hK⟩ := SectorLoop.exists_affine_eq (n := n) (m := m) fun _ : Fin 1 => G.output
+  refine stays h hx ?_ hw h₀ ?_ ht
+  · simp only [SectorLoop.affine_output_of_isStateOutput hG]
+    refine ContinuousOn.congr (f := fun t => (e + K (x t, 0)) 0) ?_ fun t _ =>
+      congrFun (hK (x t) 0) 0
+    fun_prop
+  · rw [SectorLoop.affine_output_of_isStateOutput hG]
+    obtain ⟨w', hw'⟩ := exists_isAdmissible h (x a)
+    exact (SectorLoop.affine_output_of_isStateOutput hG _ w' ▸ output_pos h hw' h₀).le
 
 end InvariantEllipsoidCert
 
