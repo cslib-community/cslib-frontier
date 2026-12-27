@@ -10491,7 +10491,8 @@ Averaging over free sets gives the factor `p` for coordinate and total influence
 These polynomial identities hold for every real `p`, with the probability interpretation for `0 ≤ p ≤ 1`.
 For Lemma 4.19 (p. 99), [DecisionTree/TermRestriction](../CslibFrontier/Computability/DecisionTree/TermRestriction.lean) gives each distinct variable in a consistent term probability `(1 + p)/2` of escaping falsification.
 For `p = 1/2`, retaining width at least a positive `w` requires at least `w` variables initially and survival of every literal, giving probability at most `(3/4)^w`.
-The bound also holds at `w = 0` and for terms outside Definition 4.1 with both signs of some variable. In the latter case, survival requires at least one chosen literal per variable to escape falsification.
+The bound also holds at `w = 0` and for terms outside Definition 4.1 with both signs of some variable.
+In the latter case, survival requires at least one chosen literal per variable to escape falsification.
 The width counts distinct free variables, which for consistent terms counts each remaining literal once by `Term.length_dedup_of_consistent` in [DNF/ModelCount](../CslibFrontier/Logics/Propositional/DNF/ModelCount.lean).
 §4.5, pp. 103–107, Definitions 4.26–4.27, the LMN Theorem, Theorem 4.30 and Corollary 4.32.
 The AND/OR gate count of a layered circuit of size `s` is `M = s + 1` including the output, with negations of input literals free.
