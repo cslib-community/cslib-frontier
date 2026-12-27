@@ -43,9 +43,14 @@ machine UC ([Canetti2020]). Concretely:
 * **Unary party-index and fixed-`n` routing:** `sfeFamilyPartyPort`, `sfeBackPort`, and
   `authGMWOfHCom2RealNetPort` encode party indices `Fin n` and corruption sets `Finset (Fin n)` for
   a fixed party count `n ≥ 1` (`[NeZero n]`) outside the security parameter `κ`.
-* **Synchronous-barrier and implicit-broadcast stand-ins:** the composed protocol inherits the
-  synchronous-barrier and implicit-broadcast ideal-functionality ports of
-  `maliciousGMWCircuitFamilyHybrid`, `authGMWHybridWord`, and `multiHComHybridWord`.
+* **Synchronous-barrier and implicit-broadcast stand-ins (`_of_syncBarrier`):** the witness and
+  emulation theorems carry `_of_syncBarrier` (and `_admissible_of_syncBarrier`) because the
+  composed protocol inherits the synchronous-barrier and implicit-broadcast hybrid-protocol
+  handlers and shared public transcripts of `authGMWHybridWord` (`AuthGMWNetQ.finalizeWire`,
+  `Finset.Nonempty`-gated `AuthGMWNetQ.abort`, cross-party checks, and `AuthGMWHybridState.pub`)
+  and `multiHComHybridWord` (implicit authenticated broadcast via `MultiHComHybridWordState.pub`
+  and unconditional synchronous `MultiHComNetQ.abort` / `MultiHComHybridWordState.setAbortAll`),
+  not an explicit `fbc` subroutine.
 * **Adversary admissibility:** `maliciousGMWCircuitFamilyOfHCom2Source` and
   `maliciousGMWCircuitFamilyOfHCom2RuntimeSource` gate real-world adversaries by
   `SteadyAdversaryAdmissible` because `authGMWWordSimOfHCom2` embeds `multiHComSimWord`. Under
@@ -87,17 +92,18 @@ machine UC ([Canetti2020]). Concretely:
   `Cslib.Crypto.Protocols.UC.advantage_maliciousGMWCircuitFamilyOfHCom2_compSim_le`,
   `Cslib.Crypto.Protocols.UC.negligible_maliciousGMWCircuitFamilyOfHCom2Err`: pointwise advantage
   and `Negligible` error bounds.
-* `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilyOfHCom2_dummy_concreteWitness`,
-  `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilyOfHCom2_concreteWitness`,
-  `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilyOfHCom2_concreteEmulates`,
-  `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilyOfHCom2_dummy_witness`,
-  `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilyOfHCom2_witness`,
-  `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilyOfHCom2_emulatesOn`: concrete and
-  asymptotic emulation of `fsfeCircuitFamily` by `maliciousGMWCircuitFamilyProtocolOfHCom2`.
+* `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilyOfHCom2_dummy_concreteWitness_of_syncBarrier`,
+  `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilyOfHCom2_concreteWitness_of_syncBarrier`,
+  `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilyOfHCom2_concreteEmulates_of_syncBarrier`,
+  `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilyOfHCom2_dummy_witness_of_syncBarrier`,
+  `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilyOfHCom2_witness_of_syncBarrier`,
+  `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilyOfHCom2_emulatesOn_admissible_of_syncBarrier`:
+  concrete and asymptotic emulation of `fsfeCircuitFamily` by
+  `maliciousGMWCircuitFamilyProtocolOfHCom2`.
 * `Cslib.Crypto.Protocols.UC.execCap_maliciousGMWCircuitFamilyProtocolOfHCom2_of_cost`,
-  `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilyOfHCom2_execCut_dummy_witness`,
-  `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilyOfHCom2_execCut_witness`,
-  `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilyOfHCom2_emulatesOn_execCut`,
+  `UC.maliciousGMWCircuitFamilyOfHCom2_execCut_dummy_witness_of_syncBarrier`,
+  `UC.maliciousGMWCircuitFamilyOfHCom2_execCut_admissible_witness_of_syncBarrier`,
+  `UC.maliciousGMWCircuitFamilyOfHCom2_emulatesOn_execCut_admissible_of_syncBarrier`,
   `Cslib.Crypto.Protocols.UC.isPPT_ideal_exec_maliciousGMWCircuitFamilyOfHCom2`,
   `Cslib.Crypto.Protocols.UC.isPPT_real_exec_maliciousGMWCircuitFamilyOfHCom2`: `Profile.execCut`
   execution-cap lifting, emulation, and closed ideal/real execution PPT.
@@ -193,10 +199,7 @@ environments. -/
     Computational.Profile n (SFEInput (List Bool)) (SFEOutput (List Bool))
       (Unit ⊕ AuthGMWOfHCom2RealQ n) (Unit ⊕ AuthGMWOfHCom2RealR n) AdvQ AdvR :=
   { maliciousGMWCircuitFamilyOfHCom2Source n ctl with
-    tester := fun _ _ Z => ∃ B : ℕ × List Bool → ℕ,
-      ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
-        ∀ κ z, OracleComp.IsCostBounded
-          (WordInterface.exec (sfeFamilyPartyPort n) ctl).requestCost (Z κ z) (B (κ, z)) }
+    tester := fun _ _ Z => HasPolyRequestCost (sfeFamilyPartyPort n) ctl Z }
 
 /-- `dummyAdversary` is eligible in `maliciousGMWCircuitFamilyOfHCom2Source` over
 `maliciousGMWCircuitFamilyOfHCom2RealNetPort n`. -/
@@ -208,23 +211,6 @@ theorem maliciousGMWCircuitFamilyOfHCom2Source_eligible_dummy (n : ℕ) [NeZero 
     steadyAdversaryAdmissible_dummy n (maliciousGMWCircuitFamilyOfHCom2RealNetPort n)⟩
 
 /-! ### Uniform strict PPT for the composed protocol and simulators -/
-
-/-- Lifting a mapped `partySpec` program via `UC.liftParty` preserves cost bounds into
-`WordInterface.protocol (authGMWPartyPort n) nq`. -/
-private theorem isCostBounded_liftParty_authGMW {n : ℕ} [NeZero n] {NQ NR α β : Type}
-    (nq : WordPort NQ NR) (f : α × (Fin n → Bool) → β)
-    {prog : ProbOracleComp (partySpec n (AuthGMWInput n) AuthGMWOutput) (α × (Fin n → Bool))}
-    {B : ℕ}
-    (h : OracleComp.IsCostBounded
-      (Sum.elim (fun _ => 0) fun pq => ((authGMWPartyPort n).query pq).length + 1) prog B) :
-    OracleComp.IsCostBounded
-      (WordInterface.protocol (authGMWPartyPort n) nq).requestCost
-      (UC.liftParty (NetQ := NQ) (NetR := NR) (f <$> prog)) B := by
-  rw [UC.liftParty, OracleComp.interpret_map, OracleComp.isCostBounded_map_iff]
-  refine h.interpret fun q => ?_
-  rcases q with k | x
-  · exact .query _
-  · exact .query _
 
 /-- **Uniform strict-PPT theorem for `maliciousGMWCircuitFamilyProtocolOfHCom2`:** for every fixed
 `n ≥ 1` (`[NeZero n]`), uniform polynomial-time `wIn : ℕ → ℕ`, and uniform polynomial-time circuit
@@ -267,8 +253,8 @@ theorem maliciousGMWCircuitFamilyProtocolOfHCom2_isPPT (n : ℕ) [NeZero n] {wIn
             ((maliciousGMWCircuitFamilyHybridHandle n wIn wOut C p.secParam
               (.inl ((sfeFamilyPartyPort n).queryDecoder.decode w))).run st))
           ((2 * gmwCircuitFamilyCap n wIn wOut C p.secParam + n) *
-            (5 * gmwCircuitFamilyCap n wIn wOut C p.secParam + 4 * n + 10)) := by
-        simpa only [id_map] using isCostBounded_liftParty_authGMW nq id
+            (5 * gmwCircuitFamilyCap n wIn wOut C p.secParam + 4 * n + 10)) :=
+        isCostBounded_liftParty nq
           (maliciousGMWCircuitFamilyHybrid_isCostBounded n wIn wOut C p.secParam
             (.inl ((sfeFamilyPartyPort n).queryDecoder.decode w)) st)
       exact hp.mono (Nat.le_add_right _ _)
@@ -279,11 +265,15 @@ theorem maliciousGMWCircuitFamilyProtocolOfHCom2_isPPT (n : ℕ) [NeZero n] {wIn
           (.inr (Decoder.sum Decoder.unit nq.queryDecoder |>.decode w)) |>.run st) _
       dsimp only [UC.hybridWrap, UC.hybridWrapWith, Decoder.sum]
       cases w.headD false
-      · simp only [Bool.false_eq_true, ↓reduceIte, StateT.run_map]
+      · simp only [Bool.false_eq_true, ↓reduceIte]
         dsimp only [maliciousGMWCircuitFamilyHybrid] at st ⊢
-        exact (isCostBounded_liftParty_authGMW nq
-          (fun x : Unit × (Fin n → Bool) =>
-            (Sum.inl (β := AuthGMWOfHCom2RealR n) x.1, x.2))
+        change OracleComp.IsCostBounded _
+          (UC.liftParty (NetQ := AuthGMWOfHCom2RealQ n) (NetR := AuthGMWOfHCom2RealR n)
+            ((fun x : Unit × (Fin n → Bool) => (Sum.inl x.1, x.2)) <$>
+              ((maliciousGMWCircuitFamilyHybridHandle n wIn wOut C p.secParam
+                (.inr (Decoder.unit.decode w.tail))).run st))) _
+        rw [UC.liftParty, OracleComp.interpret_map, OracleComp.isCostBounded_map_iff]
+        exact (isCostBounded_liftParty nq
           (maliciousGMWCircuitFamilyHybrid_isCostBounded n wIn wOut C p.secParam
             (.inr (Decoder.unit.decode w.tail)) st)).mono (Nat.le_add_right _ _)
       · simp only [↓reduceIte]
@@ -369,11 +359,9 @@ theorem advantage_maliciousGMWCircuitFamilyOfHCom2_dummy_le (n : ℕ) (wIn wOut 
   have h3 : (UC.exec (fsfeCircuitFamily n wIn wOut C).toProtocol
       (maliciousGMWCircuitFamilySimOfHCom2 n wIn wOut C) Cset Z κ z).eval =
       (UC.exec (UC.compose ρ (fAuthGMWWord n cap).toProtocol)
-        (UC.hybridSim (UC.compSim S_auth S_hcom2)) Cset Z κ z).eval := by
-    rw [maliciousGMWCircuitFamilySimOfHCom2, ← eval_exec_maliciousGMWCircuitFamily_compSim_eq,
-      eval_exec_maliciousGMWCircuitFamilyProtocol_eq_fAuthGMW,
-      UC.eval_exec_compose_hybridSim, UC.eval_exec_compose_hybridSim,
-      ← eval_exec_fAuthGMWWord_eq]
+        (UC.hybridSim (UC.compSim S_auth S_hcom2)) Cset Z κ z).eval :=
+    (eval_exec_maliciousGMWCircuitFamily_compSim_eq n wIn wOut C
+      (UC.hybridSim (UC.compSim S_auth S_hcom2)) Cset Z κ z).symm
   calc UC.advantage (maliciousGMWCircuitFamilyProtocolOfHCom2 n wIn wOut C)
         (fsfeCircuitFamily n wIn wOut C).toProtocol
         (dummyAdversary n _ _) (maliciousGMWCircuitFamilySimOfHCom2 n wIn wOut C) Cset Z κ z
@@ -393,8 +381,9 @@ theorem advantage_maliciousGMWCircuitFamilyOfHCom2_dummy_le (n : ℕ) (wIn wOut 
 
 /-- Pointwise distinguishing-advantage bound for `maliciousGMWCircuitFamilyProtocolOfHCom2` with
 any (possibly unbounded) real-world adversary `A` and composed simulator
-`compSim (maliciousGMWCircuitFamilySimOfHCom2 n wIn wOut C) A`, bounded uniformly in `Cset` by
-`maliciousGMWCircuitFamilyOfHCom2Err n wIn wOut C κ`. -/
+`compSim (maliciousGMWCircuitFamilySimOfHCom2 n wIn wOut C) A`, preserving the tighter
+`Cset`-dependent bound of `advantage_maliciousGMWCircuitFamilyOfHCom2_dummy_le` (whose `authGMW`
+term vanishes at `Cset = ∅` and `Cset = Finset.univ`). -/
 theorem advantage_maliciousGMWCircuitFamilyOfHCom2_compSim_le (n : ℕ) (wIn wOut : ℕ → ℕ)
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
     {AdvQ AdvR : Type}
@@ -406,30 +395,32 @@ theorem advantage_maliciousGMWCircuitFamilyOfHCom2_compSim_le (n : ℕ) (wIn wOu
     UC.advantage (maliciousGMWCircuitFamilyProtocolOfHCom2 n wIn wOut C)
         (fsfeCircuitFamily n wIn wOut C).toProtocol
         A (UC.compSim (maliciousGMWCircuitFamilySimOfHCom2 n wIn wOut C) A) Cset Z κ z ≤
-      maliciousGMWCircuitFamilyOfHCom2Err n wIn wOut C κ := by
+      ((n * authGMWMultiCap n (gmwCircuitFamilyCap n wIn wOut C) κ : ℕ) : ℝ≥0) *
+          (2 : ℝ≥0)⁻¹ ^ (κ + 1) +
+        (gmwCircuitFamilyCap n wIn wOut C κ : ℝ≥0) *
+          ((Cset.card * (n - Cset.card) * (κ + 5) : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (κ + 1) := by
   rw [UC.advantage_compSim]
-  exact (advantage_maliciousGMWCircuitFamilyOfHCom2_dummy_le n wIn wOut C Cset
-    (UC.absorbAdversary Cset A Z) κ z).trans
-    (add_le_add le_rfl (corruptErr_le_authGMWWordErr _ Cset κ))
+  exact advantage_maliciousGMWCircuitFamilyOfHCom2_dummy_le n wIn wOut C Cset
+    (UC.absorbAdversary Cset A Z) κ z
 
 /-- The distinguishing error `maliciousGMWCircuitFamilyOfHCom2Err n wIn wOut C` is `Negligible`
-whenever `(hwIn, hC)` are polynomial-time computable. -/
+whenever `gmwCircuitFamilyCap n wIn wOut C` is `PolynomiallyBounded`. -/
 theorem negligible_maliciousGMWCircuitFamilyOfHCom2Err (n : ℕ) {wIn wOut : ℕ → ℕ}
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
-    (hwIn : ComputableInPolyTime wIn encUnary encUnary)
-    (hC : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode) :
+    (hcap : PolynomiallyBounded (gmwCircuitFamilyCap n wIn wOut C)) :
     Negligible (maliciousGMWCircuitFamilyOfHCom2Err n wIn wOut C) :=
-  (negligible_authGMWOfHCom2_err n (polynomiallyBounded_gmwCircuitFamilyCap n hwIn hC)).add
-    (negligible_authGMWWordErr n (polynomiallyBounded_gmwCircuitFamilyCap n hwIn hC))
+  (negligible_authGMWOfHCom2_err n hcap).add (negligible_authGMWWordErr n hcap)
 
 /-! ### Concrete `RuntimeBudget` and asymptotic `EmulatesOn` realizations -/
 
 /-- Intermediate step of `#1212` (fixed `n ≥ 1`, static-corruption, pull-based word-port UC over
-pairwise `(fHCom2Word, fHComMulWord)` with synchronous barriers, not `BoundedEmulation` or ITM UC
-`[Canetti2020]`, `#5293`, `#10521`): concrete `RuntimeBudget`-indexed dummy-adversary witness for
-`maliciousGMWCircuitFamilyProtocolOfHCom2` against `fsfeCircuitFamily` (uniform in
-`(hwIn, hC)`). -/
-theorem maliciousGMWCircuitFamilyOfHCom2_dummy_concreteWitness (n : ℕ) [NeZero n] {wIn wOut : ℕ → ℕ}
+pairwise `(fHCom2Word, fHComMulWord)` with synchronous-barrier and implicit-broadcast hybrid
+handlers/transcripts inherited from `authGMWHybridWord` and `multiHComHybridWord`, not
+`BoundedEmulation` or ITM UC `[Canetti2020]`, `#5293`, `#10521`): concrete
+`RuntimeBudget`-indexed dummy-adversary witness for `maliciousGMWCircuitFamilyProtocolOfHCom2`
+against `fsfeCircuitFamily` (uniform in `(hwIn, hC)`). -/
+theorem maliciousGMWCircuitFamilyOfHCom2_dummy_concreteWitness_of_syncBarrier
+    (n : ℕ) [NeZero n] {wIn wOut : ℕ → ℕ}
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
     (hwIn : ComputableInPolyTime wIn encUnary encUnary)
     (hC : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode) :
@@ -450,11 +441,13 @@ theorem maliciousGMWCircuitFamilyOfHCom2_dummy_concreteWitness (n : ℕ) [NeZero
         (add_le_add le_rfl (corruptErr_le_authGMWWordErr _ Cset κ))
 
 /-- Intermediate step of `#1212` (fixed `n ≥ 1`, static-corruption, pull-based word-port UC over
-pairwise `(fHCom2Word, fHComMulWord)` with synchronous barriers; restricted to
+pairwise `(fHCom2Word, fHComMulWord)` with synchronous-barrier and implicit-broadcast hybrid
+handlers/transcripts inherited from `authGMWHybridWord` and `multiHComHybridWord`; restricted to
 `SteadyAdversaryAdmissible` `#5293` and uncapped environments `#10521`, not `BoundedEmulation` or
 ITM UC `[Canetti2020]`): concrete `RuntimeBudget`-indexed witness for
 `maliciousGMWCircuitFamilyProtocolOfHCom2` against `fsfeCircuitFamily`. -/
-theorem maliciousGMWCircuitFamilyOfHCom2_concreteWitness (n : ℕ) [NeZero n] {wIn wOut : ℕ → ℕ}
+theorem maliciousGMWCircuitFamilyOfHCom2_concreteWitness_of_syncBarrier
+    (n : ℕ) [NeZero n] {wIn wOut : ℕ → ℕ}
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
     (hwIn : ComputableInPolyTime wIn encUnary encUnary)
     (hC : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode)
@@ -473,15 +466,18 @@ theorem maliciousGMWCircuitFamilyOfHCom2_concreteWitness (n : ℕ) [NeZero n] {w
   carry _ _ _ _ _ hZ := ⟨hZ.1, Nat.zero_le _, hZ.2.2⟩
   bound κ _ Cset Z draw _ :=
     Game.advantage_bind_le_nnreal (draw κ).eval _ _ fun z =>
-      advantage_maliciousGMWCircuitFamilyOfHCom2_compSim_le n wIn wOut C A Cset Z κ z
+      (advantage_maliciousGMWCircuitFamilyOfHCom2_compSim_le n wIn wOut C A Cset Z κ z).trans
+        (add_le_add le_rfl (corruptErr_le_authGMWWordErr _ Cset κ))
 
 /-- Intermediate step of `#1212` (not `BoundedEmulation`, unrestricted `Computational.Realizes`, or
 ITM UC `[Canetti2020]`): **uniform concrete `Computational.ConcreteEmulates` of
 `fsfeCircuitFamily` over `(fHCom2Word, fHComMulWord)`** across fixed `n ≥ 1`, uniform circuit
 family `(hwIn, hC)`, and control port `ctl`, subject to `SteadyAdversaryAdmissible` (`#5293`),
-synchronous barriers, and uncapped runtime-budget environments (`#10521`), with error
+synchronous-barrier and implicit-broadcast hybrid handlers/transcripts (`authGMWHybridWord`,
+`multiHComHybridWord`), and uncapped runtime-budget environments (`#10521`), with error
 `maliciousGMWCircuitFamilyOfHCom2Err n wIn wOut C`. -/
-theorem maliciousGMWCircuitFamilyOfHCom2_concreteEmulates (n : ℕ) [NeZero n] {wIn wOut : ℕ → ℕ}
+theorem maliciousGMWCircuitFamilyOfHCom2_concreteEmulates_of_syncBarrier
+    (n : ℕ) [NeZero n] {wIn wOut : ℕ → ℕ}
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
     (hwIn : ComputableInPolyTime wIn encUnary encUnary)
     (hC : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode)
@@ -493,14 +489,16 @@ theorem maliciousGMWCircuitFamilyOfHCom2_concreteEmulates (n : ℕ) [NeZero n] {
       (fsfeCircuitFamily n wIn wOut C).toProtocol
       (fun _ b => b) (fun κ _ => maliciousGMWCircuitFamilyOfHCom2Err n wIn wOut C κ) :=
   fun _ hA => ⟨UC.compSim (maliciousGMWCircuitFamilySimOfHCom2 n wIn wOut C) _,
-    maliciousGMWCircuitFamilyOfHCom2_concreteWitness n C hwIn hC ctl hA⟩
+    maliciousGMWCircuitFamilyOfHCom2_concreteWitness_of_syncBarrier n C hwIn hC ctl hA⟩
 
 /-- Intermediate step of `#1212` (fixed `n ≥ 1`, static-corruption, pull-based word-port UC over
-`(fHCom2Word, fHComMulWord)` with synchronous barriers and uncapped `Profile.all` `#10521`, not
-`BoundedEmulation` or ITM UC `[Canetti2020]`): asymptotic dummy-adversary witness for
-`maliciousGMWCircuitFamilyProtocolOfHCom2` emulating `fsfeCircuitFamily` over
-`maliciousGMWCircuitFamilyOfHCom2RealNetPort n`. -/
-theorem maliciousGMWCircuitFamilyOfHCom2_dummy_witness (n : ℕ) [NeZero n] {wIn wOut : ℕ → ℕ}
+pairwise `(fHCom2Word, fHComMulWord)` with synchronous-barrier and implicit-broadcast hybrid
+handlers/transcripts inherited from `authGMWHybridWord` and `multiHComHybridWord` and uncapped
+`Profile.all` `#10521`, not `BoundedEmulation` or ITM UC `[Canetti2020]`): asymptotic
+dummy-adversary witness for `maliciousGMWCircuitFamilyProtocolOfHCom2` emulating `fsfeCircuitFamily`
+over `maliciousGMWCircuitFamilyOfHCom2RealNetPort n`. -/
+theorem maliciousGMWCircuitFamilyOfHCom2_dummy_witness_of_syncBarrier
+    (n : ℕ) [NeZero n] {wIn wOut : ℕ → ℕ}
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
     (hwIn : ComputableInPolyTime wIn encUnary encUnary)
     (hC : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode) :
@@ -513,15 +511,19 @@ theorem maliciousGMWCircuitFamilyOfHCom2_dummy_witness (n : ℕ) [NeZero n] {wIn
       (maliciousGMWCircuitFamilyProtocolOfHCom2 n wIn wOut C)
       (fsfeCircuitFamily n wIn wOut C).toProtocol
       (dummyAdversary n _ _) (maliciousGMWCircuitFamilySimOfHCom2 n wIn wOut C) :=
-  (maliciousGMWCircuitFamilyOfHCom2_dummy_concreteWitness n C hwIn hC).toWitness_runtime
-    (.const 0) fun _ _ => negligible_maliciousGMWCircuitFamilyOfHCom2Err n C hwIn hC
+  (maliciousGMWCircuitFamilyOfHCom2_dummy_concreteWitness_of_syncBarrier n C hwIn
+    hC).toWitness_runtime (.const 0) fun _ _ =>
+      negligible_maliciousGMWCircuitFamilyOfHCom2Err n C
+        (polynomiallyBounded_gmwCircuitFamilyCap n hwIn hC)
 
 /-- Intermediate step of `#1212` (fixed `n ≥ 1`, static-corruption, pull-based word-port UC over
-`(fHCom2Word, fHComMulWord)` with synchronous barriers; restricted to `SteadyAdversaryAdmissible`
-`#5293` and uncapped `Profile.all` `#10521`, not `BoundedEmulation` or ITM UC `[Canetti2020]`):
-asymptotic emulation witness for `maliciousGMWCircuitFamilyProtocolOfHCom2` against
-`fsfeCircuitFamily`. -/
-theorem maliciousGMWCircuitFamilyOfHCom2_witness (n : ℕ) [NeZero n] {wIn wOut : ℕ → ℕ}
+pairwise `(fHCom2Word, fHComMulWord)` with synchronous-barrier and implicit-broadcast hybrid
+handlers/transcripts inherited from `authGMWHybridWord` and `multiHComHybridWord`; restricted to
+`SteadyAdversaryAdmissible` `#5293` and uncapped `Profile.all` `#10521`, not `BoundedEmulation` or
+ITM UC `[Canetti2020]`): asymptotic emulation witness for `maliciousGMWCircuitFamilyProtocolOfHCom2`
+against `fsfeCircuitFamily`. -/
+theorem maliciousGMWCircuitFamilyOfHCom2_witness_of_syncBarrier
+    (n : ℕ) [NeZero n] {wIn wOut : ℕ → ℕ}
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
     (hwIn : ComputableInPolyTime wIn encUnary encUnary)
     (hC : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode)
@@ -535,16 +537,20 @@ theorem maliciousGMWCircuitFamilyOfHCom2_witness (n : ℕ) [NeZero n] {wIn wOut 
       (maliciousGMWCircuitFamilyProtocolOfHCom2 n wIn wOut C)
       (fsfeCircuitFamily n wIn wOut C).toProtocol
       A (UC.compSim (maliciousGMWCircuitFamilySimOfHCom2 n wIn wOut C) A) :=
-  (maliciousGMWCircuitFamilyOfHCom2_concreteWitness n C hwIn hC ctl hA).toWitness_runtime
-    (.const 0) fun _ _ => negligible_maliciousGMWCircuitFamilyOfHCom2Err n C hwIn hC
+  (maliciousGMWCircuitFamilyOfHCom2_concreteWitness_of_syncBarrier n C hwIn hC ctl
+    hA).toWitness_runtime (.const 0) fun _ _ =>
+      negligible_maliciousGMWCircuitFamilyOfHCom2Err n C
+        (polynomiallyBounded_gmwCircuitFamilyCap n hwIn hC)
 
 /-- Intermediate step of `#1212` (not unrestricted `Computational.Realizes`, `BoundedEmulation`, or
 ITM UC `[Canetti2020]`): **uniform asymptotic `Computational.EmulatesOn` of `fsfeCircuitFamily`
 directly over `(fHCom2Word, fHComMulWord)`** under `maliciousGMWCircuitFamilyOfHCom2Source` and
 `maliciousGMWCircuitFamilyTarget` across all uniform circuit families `(hwIn, hC)`, subject to
-fixed `n ≥ 1`, static corruption, synchronous barriers, `SteadyAdversaryAdmissible` (`#5293`), and
-uncapped environments (`#10521`). -/
-theorem maliciousGMWCircuitFamilyOfHCom2_emulatesOn (n : ℕ) [NeZero n] {wIn wOut : ℕ → ℕ}
+fixed `n ≥ 1`, static corruption, synchronous-barrier and implicit-broadcast hybrid
+handlers/transcripts (`authGMWHybridWord`, `multiHComHybridWord`), `SteadyAdversaryAdmissible`
+(`#5293`), and uncapped environments (`#10521`). -/
+theorem maliciousGMWCircuitFamilyOfHCom2_emulatesOn_admissible_of_syncBarrier
+    (n : ℕ) [NeZero n] {wIn wOut : ℕ → ℕ}
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
     (hwIn : ComputableInPolyTime wIn encUnary encUnary)
     (hC : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode)
@@ -554,8 +560,10 @@ theorem maliciousGMWCircuitFamilyOfHCom2_emulatesOn (n : ℕ) [NeZero n] {wIn wO
       (maliciousGMWCircuitFamilyTarget n AdvQ AdvR)
       (maliciousGMWCircuitFamilyProtocolOfHCom2 n wIn wOut C)
       (fsfeCircuitFamily n wIn wOut C).toProtocol :=
-  (maliciousGMWCircuitFamilyOfHCom2_concreteEmulates n C hwIn hC ctl).toEmulatesOn_runtime
-    (.const 0) fun _ _ => negligible_maliciousGMWCircuitFamilyOfHCom2Err n C hwIn hC
+  (maliciousGMWCircuitFamilyOfHCom2_concreteEmulates_of_syncBarrier n C hwIn hC
+    ctl).toEmulatesOn_runtime (.const 0) fun _ _ =>
+      negligible_maliciousGMWCircuitFamilyOfHCom2Err n C
+        (polynomiallyBounded_gmwCircuitFamilyCap n hwIn hC)
 
 /-! ### `Profile.execCut` execution-cap lifting, emulation, and closed execution PPT -/
 
@@ -587,12 +595,13 @@ theorem execCap_maliciousGMWCircuitFamilyProtocolOfHCom2_of_cost (n : ℕ) [NeZe
         (maliciousGMWCircuitFamilyOfHCom2RealNetPort n) ctl hcostA Cset Z hZ)⟩
 
 /-- Intermediate step of `#1212` (fixed `n ≥ 1`, static-corruption, pull-based word-port UC over
-`(fHCom2Word, fHComMulWord)` with synchronous barriers, `SteadyAdversaryAdmissible` `#5293`, and
-uniform `HasPolyRequestCost` environments `#10521`, not `BoundedEmulation` or ITM UC
-`[Canetti2020]`): `Profile.execCut` dummy-adversary witness for
+pairwise `(fHCom2Word, fHComMulWord)` with synchronous-barrier and implicit-broadcast hybrid
+handlers/transcripts inherited from `authGMWHybridWord` and `multiHComHybridWord`,
+`SteadyAdversaryAdmissible` `#5293`, and uniform `HasPolyRequestCost` environments `#10521`, not
+`BoundedEmulation` or ITM UC `[Canetti2020]`): `Profile.execCut` dummy-adversary witness for
 `maliciousGMWCircuitFamilyProtocolOfHCom2` against `fsfeCircuitFamily`. -/
-theorem maliciousGMWCircuitFamilyOfHCom2_execCut_dummy_witness (n : ℕ) [NeZero n]
-    {wIn wOut : ℕ → ℕ}
+theorem maliciousGMWCircuitFamilyOfHCom2_execCut_dummy_witness_of_syncBarrier
+    (n : ℕ) [NeZero n] {wIn wOut : ℕ → ℕ}
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
     (hwIn : ComputableInPolyTime wIn encUnary encUnary)
     (hC : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode) :
@@ -613,14 +622,17 @@ theorem maliciousGMWCircuitFamilyOfHCom2_execCut_dummy_witness (n : ℕ) [NeZero
       ⟨hZ.1, execCap_fsfeCircuitFamily_of_cost n C (polynomiallyBounded_gmwCircuitFamily_wOut n hC)
         (maliciousGMWCircuitFamilySimOfHCom2_isPPT n C hwIn hC) Cset hZ.2⟩
   close Cset Z hZ :=
-    (maliciousGMWCircuitFamilyOfHCom2_dummy_witness n C hwIn hC).close Cset Z ⟨hZ.1, trivial⟩
+    (maliciousGMWCircuitFamilyOfHCom2_dummy_witness_of_syncBarrier n C hwIn hC).close
+      Cset Z ⟨hZ.1, trivial⟩
 
 /-- Intermediate step of `#1212` (fixed `n ≥ 1`, static-corruption, pull-based word-port UC over
-`(fHCom2Word, fHComMulWord)` with synchronous barriers, `SteadyAdversaryAdmissible` `#5293`, and
-uniform `HasPolyRequestCost` environments `#10521`, not `BoundedEmulation` or ITM UC
-`[Canetti2020]`): `Profile.execCut` emulation witness for
+pairwise `(fHCom2Word, fHComMulWord)` with synchronous-barrier and implicit-broadcast hybrid
+handlers/transcripts inherited from `authGMWHybridWord` and `multiHComHybridWord`,
+`SteadyAdversaryAdmissible` `#5293`, and uniform `HasPolyRequestCost` environments `#10521`, not
+`BoundedEmulation` or ITM UC `[Canetti2020]`): `Profile.execCut` emulation witness for
 `maliciousGMWCircuitFamilyProtocolOfHCom2` against `fsfeCircuitFamily`. -/
-theorem maliciousGMWCircuitFamilyOfHCom2_execCut_witness (n : ℕ) [NeZero n] {wIn wOut : ℕ → ℕ}
+theorem maliciousGMWCircuitFamilyOfHCom2_execCut_admissible_witness_of_syncBarrier
+    (n : ℕ) [NeZero n] {wIn wOut : ℕ → ℕ}
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
     (hwIn : ComputableInPolyTime wIn encUnary encUnary)
     (hC : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode)
@@ -642,15 +654,18 @@ theorem maliciousGMWCircuitFamilyOfHCom2_execCut_witness (n : ℕ) [NeZero n] {w
       ⟨hZ.1, execCap_fsfeCircuitFamily_of_cost n C (polynomiallyBounded_gmwCircuitFamily_wOut n hC)
         (isPPT_compSim_maliciousGMWCircuitFamilySimOfHCom2 n C hwIn hC ctl hA.2) Cset hZ.2⟩
   close Cset Z hZ :=
-    (maliciousGMWCircuitFamilyOfHCom2_witness n C hwIn hC ctl hA).close Cset Z ⟨hZ.1, trivial⟩
+    (maliciousGMWCircuitFamilyOfHCom2_witness_of_syncBarrier n C hwIn hC ctl hA).close
+      Cset Z ⟨hZ.1, trivial⟩
 
 /-- Intermediate step of `#1212` (not unrestricted `Computational.Realizes`, `BoundedEmulation`, or
 ITM UC `[Canetti2020]`): **uniform `Profile.execCut` `Computational.EmulatesOn`** of
 `fsfeCircuitFamily` under `maliciousGMWCircuitFamilyOfHCom2ExecCutSource` and
 `maliciousGMWCircuitFamilyExecCutTarget` across every uniform circuit family `(hwIn, hC)`, subject
-to fixed `n ≥ 1`, static corruption, synchronous barriers, `SteadyAdversaryAdmissible`
+to fixed `n ≥ 1`, static corruption, synchronous-barrier and implicit-broadcast hybrid
+handlers/transcripts (`authGMWHybridWord`, `multiHComHybridWord`), `SteadyAdversaryAdmissible`
 (`#5293`), and uniform `HasPolyRequestCost` environments (`#10521`). -/
-theorem maliciousGMWCircuitFamilyOfHCom2_emulatesOn_execCut (n : ℕ) [NeZero n] {wIn wOut : ℕ → ℕ}
+theorem maliciousGMWCircuitFamilyOfHCom2_emulatesOn_execCut_admissible_of_syncBarrier
+    (n : ℕ) [NeZero n] {wIn wOut : ℕ → ℕ}
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
     (hwIn : ComputableInPolyTime wIn encUnary encUnary)
     (hC : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode)
@@ -660,7 +675,9 @@ theorem maliciousGMWCircuitFamilyOfHCom2_emulatesOn_execCut (n : ℕ) [NeZero n]
       (maliciousGMWCircuitFamilyExecCutTarget n wIn wOut C ctl)
       (maliciousGMWCircuitFamilyProtocolOfHCom2 n wIn wOut C)
       (fsfeCircuitFamily n wIn wOut C).toProtocol :=
-  fun _ hA => ⟨_, maliciousGMWCircuitFamilyOfHCom2_execCut_witness n C hwIn hC ctl hA⟩
+  fun _ hA =>
+    ⟨_, maliciousGMWCircuitFamilyOfHCom2_execCut_admissible_witness_of_syncBarrier n C hwIn hC ctl
+      hA⟩
 
 /-- Closed ideal-world execution of `fsfeCircuitFamily` with the composed simulator
 `compSim (maliciousGMWCircuitFamilySimOfHCom2 n wIn wOut C) A` is `IsPPT encBool` (`#10521`,
