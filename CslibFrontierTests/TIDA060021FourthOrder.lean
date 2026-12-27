@@ -423,7 +423,6 @@ theorem not_conditions (a b c : ℝ) : ¬ Conditions a b c := by
     · have := h.quarter
       constructor <;> norm_num <;> nlinarith [sq_nonneg (3 + a)]
 
-
 private theorem sin_le_of_le {x : ℝ} (h0 : |x| ≤ π / 120) :
     5000 * |Real.sin x| ≤ 131 * Real.cos x := by
   have hpi := Real.pi_lt_d4
@@ -434,6 +433,25 @@ private theorem sin_le_of_le {x : ℝ} (h0 : |x| ≤ π / 120) :
     rw [← sq_abs x]
     gcongr
   linarith
+
+/-- The phase of `h₁ (conj h₂)²`. -/
+private theorem mul_conj_sq_eq (h₁ h₂ : ℂ) : h₁ * (starRingEnd ℂ) h₂ ^ 2 =
+    ((‖h₁‖ * ‖h₂‖ ^ 2 : ℝ) : ℂ) * exp (((arg h₁ - 2 * arg h₂ : ℝ) : ℂ) * I) := by
+  have e₂ : (starRingEnd ℂ) h₂ = ‖h₂‖ * exp (-(arg h₂ * I)) := by
+    conv_lhs => rw [← norm_mul_exp_arg_mul_I h₂]
+    rw [map_mul, conj_ofReal, ← exp_conj, map_mul, conj_ofReal, conj_I, mul_neg]
+  rw [e₂]
+  conv_lhs => rw [← norm_mul_exp_arg_mul_I h₁]
+  rw [mul_pow, ← Complex.exp_natCast_mul]
+  have : exp (((arg h₁ - 2 * arg h₂ : ℝ) : ℂ) * I) =
+      exp (arg h₁ * I) * exp ((2 : ℕ) * -(arg h₂ * I)) := by
+    rw [← Complex.exp_add]
+    congr 1
+    push_cast
+    ring
+  rw [this]
+  push_cast
+  ring
 
 /-- The phase condition of `Conditions` from the phase of the response at `ω` and `2 ω`. -/
 private theorem phase_condition {z w h₁ h₂ u : ℂ} (h₁0 : h₁ ≠ 0) (h₂0 : h₂ ≠ 0) (hu : ‖u‖ = 1)
@@ -455,26 +473,10 @@ private theorem phase_condition {z w h₁ h₂ u : ℂ} (h₁0 : h₁ ≠ 0) (h�
         = z * h₁ * ((starRingEnd ℂ) w * (starRingEnd ℂ) h₂) ^ 2 := by ring
       _ = (u * (starRingEnd ℂ) u) ^ 2 := by rw [hz, hc]; ring
       _ = 1 := by rw [huu, one_pow]
-  have hpolar : h₁ * (starRingEnd ℂ) h₂ ^ 2 = ((‖h₁‖ * ‖h₂‖ ^ 2 : ℝ) : ℂ) * exp (θ * I) := by
-    have e₂ : (starRingEnd ℂ) h₂ = ‖h₂‖ * exp (-(arg h₂ * I)) := by
-      conv_lhs => rw [← norm_mul_exp_arg_mul_I h₂]
-      rw [map_mul, conj_ofReal, ← exp_conj, map_mul, conj_ofReal, conj_I, mul_neg]
-    rw [e₂]
-    conv_lhs => rw [← norm_mul_exp_arg_mul_I h₁]
-    rw [mul_pow, ← Complex.exp_natCast_mul]
-    have : exp (θ * I) = exp (arg h₁ * I) * exp ((2 : ℕ) * -(arg h₂ * I)) := by
-      rw [← Complex.exp_add]
-      congr 1
-      simp only [θ]
-      push_cast
-      ring
-    rw [this]
-    push_cast
-    ring
   set r := ‖h₁‖ * ‖h₂‖ ^ 2
   have hr : 0 < r := by positivity
   have hval : z * (starRingEnd ℂ) w ^ 2 = ((r⁻¹ : ℝ) : ℂ) * exp (((-θ : ℝ) : ℂ) * I) := by
-    rw [hpolar] at key
+    rw [mul_conj_sq_eq h₁ h₂] at key
     have he : exp (θ * I) * exp (((-θ : ℝ) : ℂ) * I) = 1 := by
       rw [← Complex.exp_add]
       simp
@@ -501,105 +503,127 @@ private theorem phase_condition {z w h₁ h₂ u : ℂ} (h₁0 : h₁ ≠ 0) (h�
   have := mul_le_mul_of_nonneg_left (sin_le_of_le hθ) (inv_pos.2 hr).le
   linarith
 
+/-- The value at `i x` of the polynomial `1 + a s + b s² + c s³`. -/
+def cubicAt (a b c x : ℝ) : ℂ := ⟨1 - b * x ^ 2, a * x - c * x ^ 3⟩
+
+/-- A denominator of degree at most 3, divided by its constant term, with the cut-off as the unit of
+frequency. -/
+private theorem exists_cubicAt {Q : ℝ[X]} (hQ : Q.natDegree < 4) (hq : Q.coeff 0 ≠ 0) :
+    ∃ a b c : ℝ, ∀ x : ℝ, aeval (((2 * π * (1040000 * x) : ℝ) : ℂ) * I) Q =
+      Q.coeff 0 * cubicAt a b c x := by
+  set ω₀ : ℝ := 2 * π * 1040000
+  refine ⟨Q.coeff 1 / Q.coeff 0 * ω₀, Q.coeff 2 / Q.coeff 0 * ω₀ ^ 2,
+    Q.coeff 3 / Q.coeff 0 * ω₀ ^ 3, fun x => ?_⟩
+  rw [show 2 * π * (1040000 * x) = ω₀ * x by ring, aeval_eq_sum_range' hQ]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero, real_smul]
+  apply Complex.ext <;> simp [cubicAt, pow_succ] <;> field_simp <;> ring
+
+section AllPole
+
+variable {δ k a b c x : ℝ} {Q : ℝ[X]}
+
+private theorem cubicAt_mul_relResponse (hk : k ≠ 0) (hq : Q.coeff 0 ≠ 0)
+    (hx : aeval (((2 * π * (1040000 * x) : ℝ) : ℂ) * I) Q = Q.coeff 0 * cubicAt a b c x)
+    (hz : cubicAt a b c x ≠ 0) :
+    cubicAt a b c x * relResponse (C k) Q (1040000 * x) = 1 := by
+  have hkC : (k : ℂ) ≠ 0 := by exact_mod_cast hk
+  have hqC : ((Q.coeff 0 : ℝ) : ℂ) ≠ 0 := by exact_mod_cast hq
+  have h0 : aeval (0 : ℂ) Q = Q.coeff 0 := by
+    rw [coeff_zero_eq_aeval_zero, ← coe_algebraMap, ← aeval_algebraMap_apply, map_zero]
+  rw [relResponse, hx, h0]
+  simp only [aeval_C, coe_algebraMap]
+  field_simp
+
+private theorem normSq_cubicAt :
+    (cubicAt a b c x).re ^ 2 + (cubicAt a b c x).im ^ 2 = ‖cubicAt a b c x‖ ^ 2 := by
+  rw [← normSq_eq_norm_sq, normSq_apply]
+  ring
+
+/-- The half-power condition in the pass band. -/
+private theorem cubicAt_pass (h : MeetsStated δ (C k) Q)
+    (hQ : ∀ x : ℝ, aeval (((2 * π * (1040000 * x) : ℝ) : ℂ) * I) Q =
+      Q.coeff 0 * cubicAt a b c x) (hx : x ∈ Set.Icc 0 1) :
+    cubicAt a b c x * relResponse (C k) Q (1040000 * x) = 1 ∧
+      (cubicAt a b c x).re ^ 2 + (cubicAt a b c x).im ^ 2 ≤ 2 := by
+  have h1 := h.cutoff (1040000 * x) ⟨by linarith [hx.1], by linarith [hx.2]⟩
+  have hz : cubicAt a b c x ≠ 0 := by
+    intro hz
+    rw [relResponse, hQ, hz] at h1
+    norm_num at h1
+  have h2 := cubicAt_mul_relResponse (by simpa using h.num_zero)
+    (by simpa [coeff_zero_eq_eval_zero] using h.den_zero) (hQ x) hz
+  refine ⟨h2, ?_⟩
+  have h3 : ‖cubicAt a b c x‖ ^ 2 * ‖relResponse (C k) Q (1040000 * x)‖ ^ 2 = 1 := by
+    rw [← mul_pow, ← norm_mul, h2]
+    simp
+  rw [normSq_cubicAt]
+  nlinarith [sq_nonneg ‖cubicAt a b c x‖]
+
+/-- The phase condition for a frequency in the pass band and its half. -/
+private theorem cubicAt_phase (h : MeetsStated (π / 360) (C k) Q)
+    (hQ : ∀ x : ℝ, aeval (((2 * π * (1040000 * x) : ℝ) : ℂ) * I) Q =
+      Q.coeff 0 * cubicAt a b c x) (hx : x ∈ Set.Icc 0 1) :
+    let z := cubicAt a b c x
+    let w := cubicAt a b c (x / 2)
+    5000 * |z.im * (w.re ^ 2 - w.im ^ 2) - 2 * z.re * w.re * w.im| ≤
+      131 * (z.re * (w.re ^ 2 - w.im ^ 2) + 2 * z.im * w.re * w.im) := by
+  intro z w
+  obtain ⟨τ, hτ⟩ := h.phase
+  have hx2 : x / 2 ∈ Set.Icc 0 1 := ⟨by linarith [hx.1], by linarith [hx.1, hx.2]⟩
+  have e (y : ℝ) : exp (((2 * π * (1040000 * y) * τ : ℝ) : ℂ) * I) ≠ 0 := exp_ne_zero _
+  have hz := (cubicAt_pass h hQ hx).1
+  have hw := (cubicAt_pass h hQ hx2).1
+  refine phase_condition (u := exp (((2 * π * (1040000 * (x / 2)) * τ : ℝ) : ℂ) * I))
+    (h₁ := relResponse (C k) Q (1040000 * x) * exp (((2 * π * (1040000 * x) * τ : ℝ) : ℂ) * I))
+    (h₂ := relResponse (C k) Q (1040000 * (x / 2)) *
+      exp (((2 * π * (1040000 * (x / 2)) * τ : ℝ) : ℂ) * I))
+    (mul_ne_zero (right_ne_zero_of_mul_eq_one hz) (e x))
+    (mul_ne_zero (right_ne_zero_of_mul_eq_one hw) (e (x / 2)))
+    (norm_exp_ofReal_mul_I _) ?_ ?_
+    (hτ _ ⟨by linarith [hx.1], by linarith [hx.2]⟩)
+    (hτ _ ⟨by linarith [hx2.1], by linarith [hx2.2]⟩)
+  · rw [← mul_assoc, hz, one_mul, ← Complex.exp_natCast_mul]
+    congr 1
+    push_cast
+    ring
+  · rw [← mul_assoc, hw, one_mul]
+
+/-- The attenuation at `4.53 MHz`, `453 / 104` times the cut-off. -/
+private theorem cubicAt_stop (h : MeetsStated δ (C k) Q)
+    (hQ : ∀ x : ℝ, aeval (((2 * π * (1040000 * x) : ℝ) : ℂ) * I) Q =
+      Q.coeff 0 * cubicAt a b c x) :
+    (10 : ℝ) ^ 4 ≤ (cubicAt a b c (453 / 104)).re ^ 2 + (cubicAt a b c (453 / 104)).im ^ 2 := by
+  obtain ⟨h1, h2⟩ := h.stop (1040000 * (453 / 104)) (by norm_num)
+  have hz : cubicAt a b c (453 / 104) ≠ 0 := fun hz => h1 (by rw [hQ, hz, mul_zero])
+  have h3 := cubicAt_mul_relResponse (by simpa using h.num_zero)
+    (by simpa [coeff_zero_eq_eval_zero] using h.den_zero) (hQ _) hz
+  have h4 := congrArg norm h3
+  rw [norm_mul, norm_one] at h4
+  have h5 : (100 : ℝ) ≤ ‖cubicAt a b c (453 / 104)‖ := by
+    nlinarith [norm_nonneg (cubicAt a b c (453 / 104))]
+  rw [normSq_cubicAt]
+  nlinarith
+
 /-- **A filter without finite zeros needs order 4 to meet TI's figures**: if `k / Q` meets
 `MeetsStated` with a phase tolerance of `0.5°`, ten times TI's `0.05°`, then `deg Q ≥ 4`. Nothing is
 assumed about the poles, stable or not. -/
-theorem four_le_natDegree_of_meetsStated_allPole {k : ℝ} {Q : ℝ[X]}
-    (h : MeetsStated (π / 360) (C k) Q) : 4 ≤ Q.natDegree := by
+theorem four_le_natDegree_of_meetsStated_allPole (h : MeetsStated (π / 360) (C k) Q) :
+    4 ≤ Q.natDegree := by
   by_contra hdeg
-  have hk : k ≠ 0 := by simpa using h.num_zero
-  set q := Q.coeff
-  have hq0 : q 0 ≠ 0 := by simpa [coeff_zero_eq_eval_zero, q] using h.den_zero
-  have hkC : (k : ℂ) ≠ 0 := by exact_mod_cast hk
-  have hqC : ((q 0 : ℝ) : ℂ) ≠ 0 := by exact_mod_cast hq0
-  set ω₀ : ℝ := 2 * π * 1040000
-  have hω₀ : 0 < ω₀ := by positivity
-  -- the normalized denominator
-  let z (x : ℝ) : ℂ := ⟨1 - q 2 / q 0 * (ω₀ * x) ^ 2,
-    q 1 / q 0 * (ω₀ * x) - q 3 / q 0 * (ω₀ * x) ^ 3⟩
-  have hev (x : ℝ) : aeval (((2 * π * (1040000 * x) : ℝ) : ℂ) * I) Q = q 0 * z x := by
-    have e : (2 * π * (1040000 * x) : ℝ) = ω₀ * x := by simp only [ω₀]; ring
-    rw [e, aeval_eq_sum_range' (by omega : Q.natDegree < 4)]
-    simp only [Finset.sum_range_succ, Finset.sum_range_zero, real_smul]
-    have hq0' : Q.coeff 0 ≠ 0 := hq0
-    apply Complex.ext <;> simp [z, pow_succ, q] <;> field_simp <;> ring
-  have hrel (x : ℝ) : z x * relResponse (C k) Q (1040000 * x) = 1 ∨ z x = 0 := by
-    by_cases hz : z x = 0
-    · exact .inr hz
-    left
-    have h0 : aeval (0 : ℂ) Q = q 0 := by
-      have := hev 0
-      have hz0 : z 0 = 1 := by apply Complex.ext <;> simp [z]
-      simpa [hz0] using this
-    rw [relResponse, hev, h0]
-    simp only [aeval_C, coe_algebraMap]
-    field_simp
-  have hz_ne {x : ℝ} (hx : relResponse (C k) Q (1040000 * x) ≠ 0) :
-      z x * relResponse (C k) Q (1040000 * x) = 1 := by
-    refine (hrel x).resolve_right fun hz => hx ?_
-    rw [relResponse, hev, hz]
-    simp
-  have hpass {x : ℝ} (hx : x ∈ Set.Icc 0 1) :
-      z x * relResponse (C k) Q (1040000 * x) = 1 ∧ (z x).re ^ 2 + (z x).im ^ 2 ≤ 2 := by
-    have h1 := h.cutoff (1040000 * x) ⟨by linarith [hx.1], by linarith [hx.2]⟩
-    have hne : relResponse (C k) Q (1040000 * x) ≠ 0 := by
-      intro h0
-      rw [h0] at h1
-      norm_num at h1
-    have h2 := hz_ne hne
-    refine ⟨h2, ?_⟩
-    have h3 : ‖z x‖ ^ 2 * ‖relResponse (C k) Q (1040000 * x)‖ ^ 2 = 1 := by
-      rw [← mul_pow, ← norm_mul, h2]
-      simp
-    have h4 : (z x).re ^ 2 + (z x).im ^ 2 = ‖z x‖ ^ 2 := by
-      rw [← normSq_eq_norm_sq, normSq_apply]
-      ring
-    rw [h4]
-    nlinarith [sq_nonneg ‖z x‖]
-  obtain ⟨τ, hτ⟩ := h.phase
-  have hphase {x : ℝ} (hx : x ∈ Set.Icc 0 1) :
-      5000 * |(z x).im * ((z (x / 2)).re ^ 2 - (z (x / 2)).im ^ 2) -
-        2 * (z x).re * (z (x / 2)).re * (z (x / 2)).im| ≤
-      131 * ((z x).re * ((z (x / 2)).re ^ 2 - (z (x / 2)).im ^ 2) +
-        2 * (z x).im * (z (x / 2)).re * (z (x / 2)).im) := by
-    have hx2 : x / 2 ∈ Set.Icc 0 1 := ⟨by linarith [hx.1], by linarith [hx.1, hx.2]⟩
-    have e (y : ℝ) : exp (((2 * π * (1040000 * y) * τ : ℝ) : ℂ) * I) ≠ 0 := exp_ne_zero _
-    refine phase_condition (u := exp (((2 * π * (1040000 * (x / 2)) * τ : ℝ) : ℂ) * I))
-      (h₁ := relResponse (C k) Q (1040000 * x) * exp (((2 * π * (1040000 * x) * τ : ℝ) : ℂ) * I))
-      (h₂ := relResponse (C k) Q (1040000 * (x / 2)) *
-        exp (((2 * π * (1040000 * (x / 2)) * τ : ℝ) : ℂ) * I))
-      (mul_ne_zero (right_ne_zero_of_mul_eq_one (hpass hx).1) (e x))
-      (mul_ne_zero (right_ne_zero_of_mul_eq_one (hpass hx2).1) (e (x / 2)))
-      (norm_exp_ofReal_mul_I _) ?_ ?_
-      (hτ _ ⟨by linarith [hx.1], by linarith [hx.2]⟩)
-      (hτ _ ⟨by linarith [hx2.1], by linarith [hx2.2]⟩)
-    · rw [← mul_assoc, (hpass hx).1, one_mul, ← Complex.exp_natCast_mul]
-      congr 1
-      push_cast
-      ring
-    · rw [← mul_assoc, (hpass hx2).1, one_mul]
-  have hstop : (10 : ℝ) ^ 4 ≤ (z (453 / 104)).re ^ 2 + (z (453 / 104)).im ^ 2 := by
-    obtain ⟨h1, h2⟩ := h.stop (1040000 * (453 / 104)) (by norm_num)
-    have hz0 : z (453 / 104) ≠ 0 := fun hz => h1 (by rw [hev, hz, mul_zero])
-    have h3 := (hrel (453 / 104)).resolve_right hz0
-    have h4 : ‖z (453 / 104)‖ * ‖relResponse (C k) Q (1040000 * (453 / 104))‖ = 1 := by
-      rw [← norm_mul, h3, norm_one]
-    have h5 : (100 : ℝ) ≤ ‖z (453 / 104)‖ := by nlinarith [norm_nonneg (z (453 / 104))]
-    have h6 : (z (453 / 104)).re ^ 2 + (z (453 / 104)).im ^ 2 = ‖z (453 / 104)‖ ^ 2 := by
-      rw [← normSq_eq_norm_sq, normSq_apply]
-      ring
-    rw [h6]
-    nlinarith
-  have p1 := hphase (x := 1) (by norm_num)
-  have p2 := hphase (x := 1 / 2) (by norm_num)
-  refine not_conditions (z 1).re (z 1).im (z (1 / 2)).im ⟨(hpass (by norm_num)).2, ?_, ?_, ?_, ?_⟩
-  · convert (hpass (x := 1 / 2) (by norm_num)).2 using 3
-    simp only [z]
+  obtain ⟨a, b, c, hQ⟩ := exists_cubicAt (not_le.1 hdeg)
+    (by simpa [coeff_zero_eq_eval_zero] using h.den_zero)
+  have p1 := cubicAt_phase h hQ (x := 1) (by norm_num)
+  have p2 := cubicAt_phase h hQ (x := 1 / 2) (by norm_num)
+  refine not_conditions (cubicAt a b c 1).re (cubicAt a b c 1).im (cubicAt a b c (1 / 2)).im
+    ⟨(cubicAt_pass h hQ (by norm_num)).2, ?_, ?_, ?_, ?_⟩
+  · convert (cubicAt_pass h hQ (x := 1 / 2) (by norm_num)).2 using 3
+    simp only [cubicAt]
     ring
-  · convert hstop using 3 <;> simp only [z] <;> ring
-  · convert p1 using 5 <;> simp only [z] <;> ring
-  · convert p2 using 5 <;> simp only [z] <;> ring
+  · convert cubicAt_stop h hQ using 3 <;> simp only [cubicAt] <;> ring
+  · convert p1 using 5 <;> simp only [cubicAt] <;> ring
+  · convert p2 using 5 <;> simp only [cubicAt] <;> ring
 
+end AllPole
 
 /-! ### A certificate check for explicit transfer functions -/
 
@@ -713,52 +737,138 @@ private theorem abs_arg_le_of_near {w w' : ℂ} {T r δ : ℝ} (hT : 0 ≤ T) (h
     _ = |w.im| / w.re := htan
     _ ≤ δ := (div_le_iff₀ hpos).2 hmain
 
+private theorem eval_zero_realPoly (cs : List ℚ) : (realPoly cs).eval 0 = evalAt cs 0 := by
+  rw [realPoly, ← Rat.cast_zero, eval_map_algebraMap, aeval_ratCast]
+
+private theorem aeval_zero_realPoly (cs : List ℚ) :
+    aeval (0 : ℂ) (realPoly cs) = ((evalAt cs 0 : ℝ) : ℂ) := by
+  rw [← eval_zero_realPoly, ← ofReal_zero, ← coe_algebraMap, aeval_algebraMap_apply]
+  simp
+
+/-- The Taylor polynomial against the exponential function on the imaginary axis. -/
+private theorem norm_exp_sub_expList_le {τ wp : ℚ} {n : ℕ} (hτ : 0 ≤ τ)
+    (hn : 2 * (τ * wp) ≤ n + 1) {ω : ℝ} (hω : 0 ≤ ω) (hω' : ω ≤ wp) :
+    ‖exp (((ω * τ : ℝ) : ℂ) * I) - aeval ((ω : ℂ) * I) (ofCoeffList (expList τ n))‖ ≤
+      ((2 * (τ * wp) ^ n / n.factorial : ℚ) : ℝ) := by
+  have hτ' : (0 : ℝ) ≤ τ := by exact_mod_cast hτ
+  have h0 : 0 ≤ ω * τ := mul_nonneg hω hτ'
+  have hωτ : ω * τ ≤ τ * wp := by
+    rw [mul_comm]
+    exact mul_le_mul_of_nonneg_left hω' hτ'
+  have hn' : 2 * (τ * wp : ℝ) ≤ n + 1 := by exact_mod_cast hn
+  have hx : ‖((ω * τ : ℝ) : ℂ) * I‖ = ω * τ := by
+    rw [norm_mul, norm_I, mul_one, norm_real, Real.norm_of_nonneg h0]
+  have h1 := exp_bound' (x := ((ω * τ : ℝ) : ℂ) * I) (n := n) (by
+    rw [hx, div_le_iff₀ (by positivity)]
+    push_cast
+    linarith)
+  rw [hx] at h1
+  rw [aeval_expList, show ∑ k ∈ Finset.range n, ((τ : ℂ) * ((ω : ℂ) * I)) ^ k / k.factorial =
+    ∑ k ∈ Finset.range n, (((ω * τ : ℝ) : ℂ) * I) ^ k / k.factorial from
+      Finset.sum_congr rfl fun k _ => by push_cast; ring]
+  refine h1.trans ?_
+  push_cast
+  rw [mul_div_assoc, mul_comm]
+  gcongr
+
+/-- The response has the phase of `N (i ω) conj (Q (i ω))`. -/
+private theorem arg_relResponse_mul {N Q : List ℚ} (hN : 0 < evalAt N 0) (hQ : 0 < evalAt Q 0)
+    {f : ℝ} (hf : aeval (((2 * π * f : ℝ) : ℂ) * I) (realPoly Q) ≠ 0) (e : ℂ) :
+    arg (relResponse (realPoly N) (realPoly Q) f * e) =
+      arg (aeval (((2 * π * f : ℝ) : ℂ) * I) (realPoly N) *
+        (starRingEnd ℂ) (aeval (((2 * π * f : ℝ) : ℂ) * I) (realPoly Q)) * e) := by
+  rw [relResponse, aeval_zero_realPoly, aeval_zero_realPoly]
+  generalize ((2 * π * f : ℝ) : ℂ) * I = z at *
+  set q := aeval z (realPoly Q)
+  have hN' : (0 : ℝ) < evalAt N 0 := by exact_mod_cast hN
+  have hQ' : (0 : ℝ) < evalAt Q 0 := by exact_mod_cast hQ
+  have hn : ((evalAt N 0 : ℝ) : ℂ) ≠ 0 := by exact_mod_cast hN'.ne'
+  have hc : (starRingEnd ℂ) q ≠ 0 := (_root_.map_ne_zero _).2 hf
+  have hq : 0 < ‖q‖ := norm_pos_iff.2 hf
+  have hr : 0 < (evalAt Q 0 / evalAt N 0 : ℝ) * (‖q‖ ^ 2)⁻¹ := by positivity
+  refine Eq.trans ?_ (arg_ofReal_mul hr _)
+  congr 1
+  push_cast
+  rw [← mul_conj']
+  field_simp
+
+/-- The part of `statedOk` for the phase. -/
+private theorem abs_arg_le_of_statedOk {N Q : List ℚ} {τ wp : ℚ} {n : ℕ} {r : ℝ}
+    (hr0 : 0 ≤ r) (hr : 8 * r ≤ 1)
+    (hδ : (87 / 100000 + 2 * r : ℝ) ≤ 872 / 1000000 * (1 - 2 * r))
+    (hre : posOn (mulConjParts (CoeffList.mul N (expList τ n)) Q).1 0 (some (wp * wp)) = true)
+    (him : nonnegOn (CoeffList.sub (CoeffList.smul ((87 / 100000) ^ 2)
+      (CoeffList.mul (mulConjParts (CoeffList.mul N (expList τ n)) Q).1
+        (mulConjParts (CoeffList.mul N (expList τ n)) Q).1))
+      (CoeffList.shift 1 (CoeffList.mul (mulConjParts (CoeffList.mul N (expList τ n)) Q).2
+        (mulConjParts (CoeffList.mul N (expList τ n)) Q).2))) 0 (some (wp * wp)) = true)
+    {ω : ℝ} (hω : 0 ≤ ω) (hω' : ω ≤ wp) {e : ℂ} (he : ‖e‖ = 1)
+    (hE : ‖e - aeval ((ω : ℂ) * I) (ofCoeffList (expList τ n))‖ ≤ r) :
+    |arg (aeval ((ω : ℂ) * I) (realPoly N) *
+      (starRingEnd ℂ) (aeval ((ω : ℂ) * I) (realPoly Q)) * e)| ≤ π / 3600 := by
+  set M := mulConjParts (CoeffList.mul N (expList τ n)) Q
+  set E : ℂ := aeval ((ω : ℂ) * I) (ofCoeffList (expList τ n))
+  set m : ℂ := aeval ((ω : ℂ) * I) (realPoly N) *
+    (starRingEnd ℂ) (aeval ((ω : ℂ) * I) (realPoly Q))
+  have hmem := sq_mem_bandSet hω hω'
+  have hM : m * E = ((aeval (ω ^ 2) (ofCoeffList M.1) : ℝ) : ℂ) +
+      (ω : ℂ) * I * ((aeval (ω ^ 2) (ofCoeffList M.2) : ℝ) : ℂ) := by
+    rw [← aeval_mul_conj, CoeffList.ofCoeffList_mul, map_mul]
+    simp only [m, E, aeval_realPoly]
+    ring
+  have hMre : (m * E).re = aeval (ω ^ 2) (ofCoeffList M.1) := by
+    rw [hM]
+    simp
+  have hMim : (m * E).im = ω * aeval (ω ^ 2) (ofCoeffList M.2) := by
+    rw [hM]
+    simp
+  have hpos : 0 < aeval (ω ^ 2) (ofCoeffList M.1) := eval_pos_of_posOn hre hmem
+  have hbound : |(m * E).im| ≤ 87 / 100000 * (m * E).re := by
+    have h1 := eval_realPoly_nonneg him hmem
+    rw [eval_realPoly_sub, eval_realPoly_smul, realPoly, realPoly, CoeffList.ofCoeffList_shift,
+      CoeffList.ofCoeffList_mul, CoeffList.ofCoeffList_mul, eval_map_algebraMap,
+      eval_map_algebraMap] at h1
+    simp only [map_mul, pow_one, aeval_X] at h1
+    push_cast at h1
+    rw [hMre, hMim]
+    refine abs_le_of_sq_le_sq ?_ (by positivity)
+    nlinarith
+  have hnear : ‖m * e - m * E‖ ≤ r * ‖m * e‖ := by
+    rw [← mul_sub, norm_mul m, norm_mul m, he, mul_one, mul_comm]
+    gcongr
+  exact abs_arg_le_of_near (T := 87 / 100000) (by norm_num) (by norm_num) hr0 hr
+    (hδ.trans (mul_le_mul_of_nonneg_right (by linarith [Real.pi_gt_d4]) (by linarith)))
+    (hMre ▸ hpos) hbound hnear
+
 /-- **Soundness of `statedOk`.** -/
 theorem meetsStated_of_statedOk {N Q : List ℚ} {τ wp ws : ℚ} {n : ℕ}
     (h : statedOk N Q τ wp ws n = true) (hp : 2 * π * 1040000 ≤ wp) (hs : ws ≤ 2 * π * 4530000) :
     MeetsStated (π / 3600) (realPoly N) (realPoly Q) := by
   simp only [statedOk, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hn₀, hq₀⟩, hτ⟩, hwp⟩, hws⟩, hx⟩, hr⟩, hδ⟩, hB⟩, hcut⟩, hstop⟩, hre⟩, him⟩ := h
-  set n₀ := evalAt N 0
-  set q₀ := evalAt Q 0
-  set M := mulConjParts (CoeffList.mul N (expList τ n)) Q
-  set r := 2 * (τ * wp) ^ n / n.factorial
-  have hπ := Real.pi_pos
-  have hn₀' : (0 : ℝ) < n₀ := by exact_mod_cast hn₀
-  have hq₀' : (0 : ℝ) < q₀ := by exact_mod_cast hq₀
-  have e0 (cs : List ℚ) : (realPoly cs).eval 0 = evalAt cs 0 := by
-    rw [realPoly, ← Rat.cast_zero, eval_map_algebraMap, aeval_ratCast]
-  have e0' (cs : List ℚ) : aeval (0 : ℂ) (realPoly cs) = ((evalAt cs 0 : ℝ) : ℂ) := by
-    rw [← e0, ← ofReal_zero, ← coe_algebraMap, aeval_algebraMap_apply]
-    simp
-  set A := realPoly (sqAbsImag N)
-  set B := realPoly (sqAbsImag Q)
-  have hA (ω : ℝ) : ‖aeval ((ω : ℂ) * I) (realPoly N)‖ ^ 2 = A.eval (ω ^ 2) :=
-    normSq_realPoly N ω
-  have hBn (ω : ℝ) : ‖aeval ((ω : ℂ) * I) (realPoly Q)‖ ^ 2 = B.eval (ω ^ 2) :=
-    normSq_realPoly Q ω
+  have hn₀' : (0 : ℝ) < evalAt N 0 := by exact_mod_cast hn₀
+  have hq₀' : (0 : ℝ) < evalAt Q 0 := by exact_mod_cast hq₀
   have hQne (ω : ℝ) : aeval ((ω : ℂ) * I) (realPoly Q) ≠ 0 := fun h0 =>
     eval_ne_zero_of_rootFreeOn hB (x := ω ^ 2) ⟨by simpa using sq_nonneg ω, by simp⟩
-      ((hBn ω).symm.trans (by simp [h0]))
-  have hB0 (ω : ℝ) : 0 < B.eval (ω ^ 2) := by
-    rw [← hBn]
+      ((normSq_realPoly Q ω).symm.trans (by simp [h0]))
+  have hB0 (ω : ℝ) : 0 < (realPoly (sqAbsImag Q)).eval (ω ^ 2) := by
+    rw [← normSq_realPoly]
     have := hQne ω
     positivity
   have hrel (f : ℝ) : ‖relResponse (realPoly N) (realPoly Q) f‖ ^ 2 =
-      q₀ ^ 2 * A.eval ((2 * π * f) ^ 2) / (n₀ ^ 2 * B.eval ((2 * π * f) ^ 2)) := by
-    rw [relResponse, show aeval (0 : ℂ) (realPoly N) = ((n₀ : ℝ) : ℂ) from e0' N,
-      show aeval (0 : ℂ) (realPoly Q) = ((q₀ : ℝ) : ℂ) from e0' Q, norm_div, norm_div, norm_div,
-      div_pow, div_pow, div_pow, hA, hBn,
-      norm_real, norm_real, Real.norm_eq_abs, Real.norm_eq_abs, sq_abs, sq_abs]
+      (evalAt Q 0 : ℝ) ^ 2 * (realPoly (sqAbsImag N)).eval ((2 * π * f) ^ 2) /
+        ((evalAt N 0 : ℝ) ^ 2 * (realPoly (sqAbsImag Q)).eval ((2 * π * f) ^ 2)) := by
+    rw [relResponse, aeval_zero_realPoly, aeval_zero_realPoly, norm_div, norm_div, norm_div,
+      div_pow, div_pow, div_pow, normSq_realPoly, normSq_realPoly, norm_real, norm_real,
+      Real.norm_eq_abs, Real.norm_eq_abs, sq_abs, sq_abs]
     have := (hB0 (2 * π * f)).ne'
     field_simp
   have hω {f : ℝ} (hf : f ∈ Set.Icc 0 1040000) : 0 ≤ 2 * π * f ∧ 2 * π * f ≤ wp :=
     ⟨by have := hf.1; positivity, le_trans (by have := hf.2; gcongr) hp⟩
-  have hmem {f : ℝ} (hf : f ∈ Set.Icc 0 1040000) :
-      (2 * π * f) ^ 2 ∈ bandSet 0 (some (wp * wp)) := sq_mem_bandSet (hω hf).1 (hω hf).2
-  refine ⟨by rw [e0]; exact hn₀'.ne', by rw [e0]; exact hq₀'.ne', fun f hf => ?_, fun f hf => ?_,
+  refine ⟨eval_zero_realPoly N ▸ hn₀'.ne', eval_zero_realPoly Q ▸ hq₀'.ne', fun f hf => ?_, fun f
+    hf => ?_,
     τ, fun f hf => ?_⟩
-  · have := eval_realPoly_nonneg hcut (hmem hf)
+  · have := eval_realPoly_nonneg hcut (sq_mem_bandSet (hω hf).1 (hω hf).2)
     rw [eval_realPoly_sub, eval_realPoly_smul, eval_realPoly_smul] at this
     push_cast at this
     have h1 := hB0 (2 * π * f)
@@ -766,107 +876,19 @@ theorem meetsStated_of_statedOk {N Q : List ℚ} {τ wp ws : ℚ} {n : ℕ}
     linarith
   · have hws' : (0 : ℝ) ≤ ws := by exact_mod_cast hws
     have h2 : (ws : ℝ) ≤ 2 * π * f := hs.trans (by have := Set.mem_Ici.1 hf; gcongr)
-    have := eval_realPoly_nonneg hstop (x := (2 * π * f) ^ 2)
-      ⟨by push_cast; nlinarith, by simp⟩
+    have := eval_realPoly_nonneg hstop (x := (2 * π * f) ^ 2) ⟨by push_cast; nlinarith, by simp⟩
     rw [eval_realPoly_sub, eval_realPoly_smul, eval_realPoly_smul] at this
     push_cast at this
     have h1 := hB0 (2 * π * f)
-    refine ⟨hQne _, ?_⟩
-    refine (pow_le_pow_iff_left₀ (norm_nonneg _) (by norm_num) two_ne_zero).1 ?_
+    refine ⟨hQne _, (pow_le_pow_iff_left₀ (norm_nonneg _) (by norm_num) two_ne_zero).1 ?_⟩
     rw [hrel, div_le_iff₀ (by positivity)]
     linarith
-  · set ω := 2 * π * f
-    have hω' := hω hf
-    have hτ' : (0 : ℝ) ≤ τ := by exact_mod_cast hτ
-    have hωτ : ω * τ ≤ τ * wp := by
-      rw [mul_comm]
-      exact mul_le_mul_of_nonneg_left hω'.2 hτ'
-    set e : ℂ := exp (((ω * τ : ℝ) : ℂ) * I)
-    set E : ℂ := aeval ((ω : ℂ) * I) (ofCoeffList (expList τ n))
-    set m : ℂ := aeval ((ω : ℂ) * I) (realPoly N) *
-      (starRingEnd ℂ) (aeval ((ω : ℂ) * I) (realPoly Q))
-    have hx0 : ‖((ω * τ : ℝ) : ℂ) * I‖ = ω * τ := by
-      rw [norm_mul, norm_I, mul_one, norm_real, Real.norm_of_nonneg (mul_nonneg hω'.1 hτ')]
-    have hEe : ‖e - E‖ ≤ r := by
-      have hxR : 2 * (τ * wp : ℝ) ≤ n + 1 := by exact_mod_cast hx
-      have h1 := exp_bound' (x := ((ω * τ : ℝ) : ℂ) * I) (n := n) (by
-        rw [hx0, div_le_iff₀ (by positivity)]
-        push_cast
-        linarith)
-      rw [hx0] at h1
-      have h2 : E = ∑ k ∈ Finset.range n, (((ω * τ : ℝ) : ℂ) * I) ^ k / k.factorial := by
-        rw [show E = _ from aeval_expList τ n _]
-        refine Finset.sum_congr rfl fun k _ => ?_
-        push_cast
-        ring
-      rw [h2]
-      refine h1.trans ?_
-      simp only [r]
-      push_cast
-      rw [mul_div_assoc, mul_comm]
-      have : 0 ≤ ω * τ := mul_nonneg hω'.1 hτ'
-      gcongr
-    have hr0 : (0 : ℝ) ≤ r := (norm_nonneg _).trans hEe
-    have hM : m * E = ((aeval (ω ^ 2) (ofCoeffList M.1) : ℝ) : ℂ) +
-        (ω : ℂ) * I * ((aeval (ω ^ 2) (ofCoeffList M.2) : ℝ) : ℂ) := by
-      rw [← aeval_mul_conj, CoeffList.ofCoeffList_mul, map_mul]
-      simp only [m, E, aeval_realPoly]
-      ring
-    have hMre : (m * E).re = aeval (ω ^ 2) (ofCoeffList M.1) := by
-      rw [hM]
-      simp
-    have hMim : (m * E).im = ω * aeval (ω ^ 2) (ofCoeffList M.2) := by
-      rw [hM]
-      simp
-    have hpos : 0 < aeval (ω ^ 2) (ofCoeffList M.1) := eval_pos_of_posOn hre (hmem hf)
-    have hbound : |(m * E).im| ≤ 87 / 100000 * (m * E).re := by
-      have h1 := eval_realPoly_nonneg him (hmem hf)
-      rw [eval_realPoly_sub, eval_realPoly_smul, realPoly, realPoly, CoeffList.ofCoeffList_shift,
-        CoeffList.ofCoeffList_mul, CoeffList.ofCoeffList_mul, eval_map_algebraMap,
-        eval_map_algebraMap] at h1
-      simp only [map_mul, pow_one, aeval_X] at h1
-      push_cast at h1
-      rw [hMre, hMim]
-      refine abs_le_of_sq_le_sq ?_ (by positivity)
-      nlinarith
-    have hnear : ‖m * e - m * E‖ ≤ r * ‖m * e‖ := by
-      have he : ‖e‖ = 1 := norm_exp_ofReal_mul_I _
-      rw [← mul_sub, norm_mul m, norm_mul m, he, mul_one, mul_comm]
-      gcongr
-    have harg : arg (relResponse (realPoly N) (realPoly Q) f * e) = arg (m * e) := by
-      have hc : relResponse (realPoly N) (realPoly Q) f * e =
-          ((q₀ / n₀ * (B.eval (ω ^ 2))⁻¹ : ℝ) : ℂ) * (m * e) := by
-        have h1 := hQne ω
-        have h2 : ((B.eval (ω ^ 2) : ℝ) : ℂ) = aeval ((ω : ℂ) * I) (realPoly Q) *
-            (starRingEnd ℂ) (aeval ((ω : ℂ) * I) (realPoly Q)) := by
-          rw [mul_conj, normSq_eq_norm_sq, hBn]
-        have h3 : (starRingEnd ℂ) (aeval ((ω : ℂ) * I) (realPoly Q)) ≠ 0 :=
-          (_root_.map_ne_zero _).2 h1
-        have hn : ((n₀ : ℝ) : ℂ) ≠ 0 := by exact_mod_cast hn₀'.ne'
-        have hq : ((q₀ : ℝ) : ℂ) ≠ 0 := by exact_mod_cast hq₀'.ne'
-        have h4 : relResponse (realPoly N) (realPoly Q) f = aeval ((ω : ℂ) * I) (realPoly N) /
-            aeval ((ω : ℂ) * I) (realPoly Q) / (((n₀ : ℝ) : ℂ) / ((q₀ : ℝ) : ℂ)) := by
-          rw [relResponse, e0', e0']
-        have h5 : ((q₀ / n₀ * (B.eval (ω ^ 2))⁻¹ : ℝ) : ℂ) =
-            ((q₀ : ℝ) : ℂ) / ((n₀ : ℝ) : ℂ) * ((B.eval (ω ^ 2) : ℝ) : ℂ)⁻¹ := by
-          push_cast
-          rfl
-        rw [h4, h5, h2]
-        simp only [m]
-        field_simp
-      rw [hc, arg_ofReal_mul (by have := hB0 ω; positivity)]
-    rw [harg]
-    refine abs_arg_le_of_near (T := 87 / 100000) (r := r) (by norm_num) (by norm_num) hr0
-      (by exact_mod_cast hr) ?_ (by rw [hMre]; exact hpos) hbound hnear
-    have h1 : (87 / 100000 + 2 * r : ℝ) ≤ 872 / 1000000 * (1 - 2 * r) := by
-      have : ((87 / 100000 + 2 * r : ℚ) : ℝ) ≤ ((872 / 1000000 * (1 - 2 * r) : ℚ) : ℝ) :=
-        Rat.cast_le.2 hδ
-      push_cast at this
-      exact this
-    have h2 : (872 / 1000000 : ℝ) ≤ π / 3600 := by linarith [Real.pi_gt_d4]
-    have h3 : (8 * r : ℝ) ≤ 1 := by exact_mod_cast hr
-    exact h1.trans (mul_le_mul_of_nonneg_right h2 (by linarith))
-
+  · have hδ' := (Rat.cast_le (K := ℝ)).2 hδ
+    have hE := norm_exp_sub_expList_le hτ hx (hω hf).1 (hω hf).2
+    rw [arg_relResponse_mul hn₀ hq₀ (hQne _)]
+    exact abs_arg_le_of_statedOk ((norm_nonneg _).trans hE) (by exact_mod_cast hr)
+      (by push_cast at hδ' ⊢; exact hδ') hre him (hω hf).1 (hω hf).2
+      (norm_exp_ofReal_mul_I _) hE
 
 private theorem natDegree_realPoly {l : List ℚ} {n : ℕ} (hn : l.length = n + 1)
     (h : l.getD n 0 ≠ 0) : (realPoly l).natDegree = n := by
