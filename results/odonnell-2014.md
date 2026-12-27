@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 89 | 0 | 26 | 0 | 21 | **65.4%** | 59.3% |
 | Theorem | 309 | 9 | 2.9% | 300 | 149 | 4 | 58 | 0 | 89 | **51.0%** | 49.5% |
 | Lemma | 142 | 76 | 53.5% | 66 | 34 | 0 | 14 | 0 | 18 | **51.5%** | 23.9% |
-| Exercise | 440 | 115 | 26.1% | 325 | 102 | 3 | 32 | 0 | 188 | **32.3%** | 23.9% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **374** | **7** | **130** | **0** | **316** | **46.1%** | **36.6%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 103 | 3 | 32 | 0 | 187 | **32.6%** | 24.1% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **375** | **7** | **130** | **0** | **315** | **46.2%** | **36.7%** |
 
 ### Rationale for non-reusable items
 
@@ -34,7 +34,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 83 | 0 | 13 | 10 | **78.3%** |
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | **100.0%** |
-| Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 10 | 0 | 16 | 20 | **21.7%** |
+| Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 11 | 0 | 16 | 19 | **23.9%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 21 | 1 | 9 | 46 | **28.6%** |
 | Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 19 | 1 | 15 | 29 | **31.2%** |
@@ -340,7 +340,7 @@ Audited 88 items (75 formalizable, 13 not reusable): **75 covered** (100.0% of f
 
 ## Chapter 4: DNF formulas and small-depth circuits
 
-Audited 57 items (46 formalizable, 11 not reusable): **10 covered** (21.7% of formalizable; 10 direct, 0 source corrected), 16 partial, 20 not located.
+Audited 57 items (46 formalizable, 11 not reusable): **11 covered** (23.9% of formalizable; 11 direct, 0 source corrected), 16 partial, 19 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -388,7 +388,7 @@ Audited 57 items (46 formalizable, 11 not reusable): **10 covered** (21.7% of fo
 | Ex. 4.5, Verify Proposition 4.12 | Exercise | 108 | **Not reusable.** Proof-completion exercise duplicating Proposition 4.12 with no separate reusable statement. |
 | Ex. 4.6, Verify Proposition 4.14 | Exercise | 108 | **Not reusable.** Proof-completion exercise duplicating Proposition 4.14 (`Cslib.BitString.fourierCoeff_signVal_tribes_empty`, `Cslib.BitString.fourierCoeff_signVal_tribes_of_ne_empty`) with no separate reusable statement. |
 | Ex. 4.7, Truly unbiased function with O(log n / n) influences | Exercise | 108 | **Not located.** Exact-balance modification of `Tribes_n` with `E[f] = 0` is not located. |
-| Ex. 4.8, Exact spectral 1-norm of read-once width-w DNFs and Tribes_n | Exercise | 108 | **Not located.** Exact spectral 1-norm computation for read-once DNFs is not located. |
+| Ex. 4.8, Exact spectral 1-norm of read-once width-w DNFs and Tribes_n | Exercise | 108 | **Covered.** [ReadOnce.lean](../CslibFrontier/Logics/Propositional/DNF/ReadOnce.lean) computes the exact sign norm in `Cslib.Logic.PL.DNF.sum_abs_fourierCoeff_of_readOnce` and allows repeated copies of a literal via `sum_abs_fourierCoeff_of_readOnce_dedup`. In [TribesSpectrum.lean](../CslibFrontier/Logics/Propositional/DNF/TribesSpectrum.lean), `tendsto_log_spectralNorm_tribes` gives the sharp base-two exponent `n/log₂ n` asymptotically, and `exists_width_two_large_spectralNorm` gives norm at least `(√(3/2))^n / 2` for every `n ≥ 2`. |
 | Ex. 4.9, Fourier-free proof of Corollary 4.18 | Exercise | 108 | **Not reusable.** Alternative-proof exercise for Corollary 4.18 yielding no new theorem. |
 | Ex. 4.10, Tighten the constant factor on log s in Theorem 4.20 | Exercise | 108 | **Not reusable.** Open-ended constant-optimization exercise without a single pinned target theorem statement. |
 | Ex. 4.11, Prove Lemma 4.23 | Exercise | 108 | **Not reusable.** Proof-completion exercise duplicating Lemma 4.23 with no separate reusable statement. |
