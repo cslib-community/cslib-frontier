@@ -41,8 +41,8 @@ then the decoder finds four errors in the first word, which makes the frame inva
   vectors.
 * `Cslib.HalfRate.not_isInvalid_of_burst`: if they are in two consecutive symbols, a voice frame is
   not invalid.
-* `Cslib.HalfRate.not_isInvalid_of_burst_tone`: the same for a tone frame whose index is
-  not invalid.
+* `Cslib.HalfRate.isInvalid_iff_of_burst_tone`: a tone frame is then invalid exactly if its
+  index is.
 * `Cslib.HalfRate.DecoderState.params_next_of_burst`: after a burst of two symbols in a voice frame,
   the decoder takes the parameters of the received frame, unless it mutes.
 * `Cslib.HalfRate.DecoderState.params_next_of_burst_three`: after a burst of three symbols, the
@@ -201,17 +201,17 @@ theorem not_isInvalid_of_burst {b : ℕ → ℕ} (hb : b 0 < 120) {r : List Bool
   · omega
   · omega
 
-/-- **A burst of two symbols does not make a tone frame invalid**, if its index is not. -/
-theorem not_isInvalid_of_burst_tone {I : BitVec 8} (hI : IsToneIndex I) (A : BitVec 7)
-    {r : List Bool} {s : ℕ}
+/-- **After a burst of two symbols, a tone frame is invalid exactly if its index is.** -/
+theorem isInvalid_iff_of_burst_tone (I : BitVec 8) (A : BitVec 7) {r : List Bool} {s : ℕ}
     (hr : ∀ p < 72, r.getD p false ≠ (interleave (encodeVectors (toneVectors I A))).getD p false →
       s ≤ p / 2 ∧ p / 2 < s + 2) :
-    ¬ IsInvalid (deinterleave r) := by
+    IsInvalid (deinterleave r) ↔ ¬ IsToneIndex I := by
   obtain ⟨h0, h1⟩ := errors_le_two_of_burst _ r s hr
   obtain ⟨ht, hi, -⟩ := tone_of_burst I A r s hr
+  refine ⟨?_, fun h => .inl (.inr ⟨ht, hi.symm ▸ h⟩)⟩
   rintro ((⟨h, -⟩ | ⟨-, h⟩) | h | h)
-  · exact h ht
-  · exact h (hi ▸ hI)
+  · exact absurd ht h
+  · exact hi ▸ h
   · omega
   · omega
 

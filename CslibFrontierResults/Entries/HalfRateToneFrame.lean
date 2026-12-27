@@ -36,6 +36,12 @@ register_result "half-rate-tone-frames" where
     Cslib.HalfRate.toneAmplitude_toneVectors,
     Cslib.HalfRate.IsTone.le_unpack
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked the \
+    definitions, all registered statements and the entry at commit 45053c57348a against the \
+    standard, and by simulation. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23572#issuecomment-8133285647"
   scope := "The definitions are those of the standard, which describes the format of the \
     frames but does not state the results. The first theorem gives the value b 0 of a tone \
     frame: it is 120 plus three bits of the tone index. The first two corollaries say that it is \
