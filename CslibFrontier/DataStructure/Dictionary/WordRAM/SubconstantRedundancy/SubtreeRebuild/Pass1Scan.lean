@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild.Pass1LeafScan
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Frame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Query
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeHarvest.SlotDecode
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild.Base
 import CslibFrontier.Tactic.StrideOmega
@@ -76,12 +77,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeHarvest
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm
-
-private abbrev pass1PreMod {U V n R p_min q_min p_max q_max : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) (w base : ℕ) : Set ℕ :=
-  let P := canonicalSchedule h
-  let sb := (canonicalTreeLayout h w base).mm.streamBase
-  Set.Ico base (base + scratchWords P w) ∪ Set.Ico sb (sb + packedWords (forestBitOffOf P) 1 w)
 
 /-! ## Section 1: Single Inner-Level Scan Loop -/
 
@@ -272,13 +267,18 @@ structure Pass1InnerScanPost {U V n R p_min q_min p_max q_max len : ℕ}
       readBitsAt (canonicalTreeLayout h w base).mm.streamBase off wd w s'.mem =
         readBitsAt (canonicalTreeLayout h w base).mm.streamBase off wd w s₀.mem
 
+private noncomputable abbrev pass1InnerOv {P : TreeSchedule} (g : P.SeedAssignment) {len : ℕ}
+    (xk : Fin len → Fin P.paddedUniv) (act : Finset (Fin len)) (j : ℕ) (hj : j ≤ P.depth) :
+    Finset (Fin len) :=
+  act.filter fun m =>
+    P.tableCap j ≤ (act.filter fun i => g.nodeAt j hj (xk i) = g.nodeAt j hj (xk m)).orderedRank m
+
 private noncomputable def pass1InnerTarget {P : TreeSchedule} (g : P.SeedAssignment) {len : ℕ}
     (xk : Fin len → Fin P.paddedUniv) (act : Finset (Fin len)) (oldCode highVal : Fin len → ℕ)
     (lvl0 subRoot j : ℕ) (h2j : 2 ≤ j) (hj : j ≤ P.depth) (k : Fin len) : ItemTuple :=
   let qB := P.idBits lvl0 / 4
   let sl := (act.filter fun i => g.nodeAt j hj (xk i) = g.nodeAt j hj (xk k)).orderedRank k
-  let ov := act.filter fun m =>
-    P.tableCap j ≤ (act.filter fun i => g.nodeAt j hj (xk i) = g.nodeAt j hj (xk m)).orderedRank m
+  let ov := pass1InnerOv g xk act j hj
   if k ∈ ov then
     pass1CoordTuple g (j - 1) (Nat.le_sub_of_add_le h2j) ((Nat.sub_le j 1).trans hj) (xk k)
       (if lvl0 < j then 0 else packSlotCode qB (P.depth + 1) 0 (ov.orderedRank k))
@@ -298,19 +298,14 @@ private structure Pass1InnerInvBody {U V n R p_min q_min p_max q_max len : ℕ}
   frontier_eq : s.frontier = s₀.frontier
   wf : Memory.WellFormed w s
   cursor : FiberCursorInv act (fun i => (g.nodeAt j hj (xk i)).val) k curU placedU
-  ext_eq :
-    let P := canonicalSchedule h
-    let ov := act.filter fun m =>
-      P.tableCap j ≤ (act.filter fun i => g.nodeAt j hj (xk i) = g.nodeAt j hj (xk m)).orderedRank m
-    extCur = pass1ExtCount lvl0 j ov k
+  ext_eq : extCur = pass1ExtCount lvl0 j (pass1InnerOv g xk act j hj) k
   wait_row :
     let P := canonicalSchedule h
     let b := subtreeBase P lvl0 subRoot j
-    let ov := act.filter fun m =>
-      P.tableCap j ≤ (act.filter fun i => g.nodeAt j hj (xk i) = g.nodeAt j hj (xk m)).orderedRank m
     SubtreeWaitRow g xk w (canonicalTreeLayout h w base).mm.streamBase j b
       (subtreeCount P lvl0 j) h2j hj
-      (fun r => ov.filter fun i => (g.nodeAt j hj (xk i)).val = b + r) k s.mem
+      (fun r => (pass1InnerOv g xk act j hj).filter fun i =>
+        (g.nodeAt j hj (xk i)).val = b + r) k s.mem
   items : ∀ i : Fin len,
     readItemTuple (canonicalItemBuf h w base) s.mem i.val =
       if i ∈ act ∧ i.val < k then
@@ -420,18 +415,31 @@ private theorem inner_step_active_of {w totalBits k curU placedU extCur f3v c c'
     rw [hf3]
     exact hbody
 
-private theorem inner_place_branch {U V n R p_min q_min p_max q_max w base lvl0 subRoot j len k
-    curU placedU extCur p0 : ℕ}
-    {h : ValidRegime U V n R p_min q_min p_max q_max}
-    {g : (canonicalSchedule h).SeedAssignment}
-    {xk : Fin len → Fin (canonicalSchedule h).paddedUniv}
-    {act : Finset (Fin len)} {oldCode highVal : Fin len → ℕ} {s₀ s : Memory.State}
-    (hctx : CanonicalPreForestCtx h w)
+private structure InnerScanCtx {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max)
+    (w base lvl0 subRoot j len : ℕ) (s₀ : Memory.State) : Prop where
+  hU : U ≤ 2 ^ w
+  hctx : CanonicalPreForestCtx h w
+  hfr : base + totalSpaceWords h w ≤ s₀.frontier
+  hlvl0_1 : 1 ≤ lvl0
+  hlvl0_j : lvl0 ≤ j
+  hu₀ : subRoot < (canonicalSchedule h).numNodes lvl0
+  hlen : len ≤ workMaxSubtreeItems (canonicalSchedule h)
+  hlen_fit : len < 2 ^ w
+
+section InnerScan
+
+variable {U V n R p_min q_min p_max q_max w base lvl0 subRoot j len k curU placedU extCur : ℕ}
+  {h : ValidRegime U V n R p_min q_min p_max q_max}
+  {g : (canonicalSchedule h).SeedAssignment}
+  {xk : Fin len → Fin (canonicalSchedule h).paddedUniv}
+  {act : Finset (Fin len)} {oldCode highVal : Fin len → ℕ} {s₀ s : Memory.State}
+
+private theorem inner_place_branch {p0 : ℕ}
+    (cx : InnerScanCtx h w base lvl0 subRoot j len s₀)
     (hfr_f : (canonicalTreeLayout h w base).mm.streamBase +
       packedWords (forestBitOffOf (canonicalSchedule h)) 1 w ≤ s.frontier)
-    (hlvl0_1 : 1 ≤ lvl0) (h2j : 2 ≤ j) (hj_lt : j < (canonicalSchedule h).depth)
-    (hlvl0_j : lvl0 ≤ j) (hu₀ : subRoot < (canonicalSchedule h).numNodes lvl0)
-    (hlen : len ≤ workMaxSubtreeItems (canonicalSchedule h))
+    (h2j : 2 ≤ j) (hj_lt : j < (canonicalSchedule h).depth)
     (hk : k < len) (hk_act : (⟨k, hk⟩ : Fin len) ∈ act)
     (hrK : (g.nodeAt j hj_lt.le (xk ⟨k, hk⟩)).val -
       subtreeBase (canonicalSchedule h) lvl0 subRoot j <
@@ -455,29 +463,27 @@ private theorem inner_place_branch {U V n R p_min q_min p_max q_max w base lvl0 
         let code ← packSlotCodeGenProg ⟨P.idBits lvl0 / 4, j, f3v - b, p0⟩
         writeItemNewCodeGenProg ((canonicalItemBuf h w base, k), code)
         pure ((f3v, p0 + 1), extCur))
-      (0 + 4) (pass1PreMod h w base)
+      (0 + 4) (Ops.queryModSet h w base)
       (fun ((c', p'), e') s' =>
         Pass1InnerInvBody h w base lvl0 subRoot j h2j hj_lt.le g xk act oldCode highVal s₀
           (k + 1) c' p' e' s') := by
   intro P _ _
-  have hparts := canonical_slotCode_parts_lt_shiftBits h hlvl0_1 (hlvl0_j.trans hj_lt.le)
-  have hcode_lt := canonical_packSlotCode_lt h hlvl0_1 (hlvl0_j.trans hj_lt.le)
+  have hparts := canonical_slotCode_parts_lt_shiftBits h cx.hlvl0_1 (cx.hlvl0_j.trans hj_lt.le)
+  have hcode_lt := canonical_packSlotCode_lt h cx.hlvl0_1 (cx.hlvl0_j.trans hj_lt.le)
     ((Nat.lt_succ_of_lt hj_lt).trans hparts.depth_succ_lt)
-    (hrK.trans (hparts.subtreeCount_lt j hlvl0_j hj_lt.le))
-    (hp0_lt.trans (hparts.tableCap_lt j hlvl0_j hj_lt))
+    (hrK.trans (hparts.subtreeCount_lt j cx.hlvl0_j hj_lt.le))
+    (hp0_lt.trans (hparts.tableCap_lt j cx.hlvl0_j hj_lt))
   obtain ⟨-, hwr_ft⟩ := writeItemNewCode_framedTriple (e := canonicalItemBuf h w base)
-    (hctx.itemBuf_valid hfr_f hlen) hk hinv.wf hcode_lt
-  have hk_not_ov : (⟨k, hk⟩ : Fin len) ∉ act.filter fun m => P.tableCap j ≤
-      (act.filter fun i => g.nodeAt j hj_lt.le (xk i) =
-        g.nodeAt j hj_lt.le (xk m)).orderedRank m :=
+    (cx.hctx.itemBuf_valid hfr_f cx.hlen) hk hinv.wf hcode_lt
+  have hk_not_ov : (⟨k, hk⟩ : Fin len) ∉ pass1InnerOv g xk act j hj_lt.le :=
     fun hm => Nat.not_le_of_lt (lt_of_eq_of_lt hp0_n.symm hp0_lt) (Finset.mem_filter.mp hm).2
   have ro := canonical_region_order h
   have hw_it := (pass1_waitRow_in_region P h2j hj_lt.le
-    (subtreeBase_add_count_le P hlvl0_j ⟨subRoot, hu₀⟩)).2.trans
+    (subtreeBase_add_count_le P cx.hlvl0_j ⟨subRoot, cx.hu₀⟩)).2.trans
     (ro.m_s3.trans (ro.s3_l2.trans (ro.l2_lsh.trans
-      (ro.lsh_lt_wth.le.trans (hctx.wth_le_arr.trans hctx.arr_le_items)))))
+      (ro.lsh_lt_wth.le.trans (cx.hctx.wth_le_arr.trans cx.hctx.arr_le_items)))))
   obtain ⟨hslot_lo, hslot_hi⟩ := pass1_f1_slot_bounds (w := w) (base := base) h hk
-  refine ⟨hcode_lt.trans_le (Nat.pow_le_pow_right Nat.two_pos hctx.fb_le_w), ?_⟩
+  refine ⟨hcode_lt.trans_le (Nat.pow_le_pow_right Nat.two_pos cx.hctx.fb_le_w), ?_⟩
   refine (packSlotCode_framedTriple _ s).call_eq (Set.empty_subset _) ?_
   refine hwr_ft.call (c₂ := 0) Set.subset_union_right fun _ _ hp _ =>
     Memory.FramedTriple.pure ?_
@@ -493,18 +499,10 @@ private theorem inner_place_branch {U V n R p_min q_min p_max q_max w base lvl0 
     fun o d hw hi => (hp.outside_eq o d (hi.imp (·.trans hslot_lo) hslot_hi.trans)).trans
       (hinv.outside_eq o d hw hi)⟩
 
-private theorem inner_step_active {U V n R p_min q_min p_max q_max w base lvl0 subRoot j len k
-    curU placedU extCur : ℕ}
-    {h : ValidRegime U V n R p_min q_min p_max q_max}
-    {g : (canonicalSchedule h).SeedAssignment}
-    {xk : Fin len → Fin (canonicalSchedule h).paddedUniv}
-    {act : Finset (Fin len)} {oldCode highVal : Fin len → ℕ} {s₀ s : Memory.State}
-    (hU : U ≤ 2 ^ w) (hctx : CanonicalPreForestCtx h w)
-    (hfr : base + totalSpaceWords h w ≤ s₀.frontier)
+private theorem inner_step_active
+    (cx : InnerScanCtx h w base lvl0 subRoot j len s₀)
     (hsd : SeedsAndDescReady h w base g s.mem)
-    (hlvl0_1 : 1 ≤ lvl0) (h2j : 2 ≤ j) (hj_lt : j < (canonicalSchedule h).depth)
-    (hlvl0_j : lvl0 ≤ j) (hu₀ : subRoot < (canonicalSchedule h).numNodes lvl0)
-    (hlen : len ≤ workMaxSubtreeItems (canonicalSchedule h)) (hlen_fit : len < 2 ^ w)
+    (h2j : 2 ≤ j) (hj_lt : j < (canonicalSchedule h).depth)
     (hmono : MonotoneOn (fun i => (g.nodeAt j hj_lt.le (xk i)).val) act)
     (hrng : ∀ i ∈ act,
       subtreeBase (canonicalSchedule h) lvl0 subRoot j ≤ (g.nodeAt j hj_lt.le (xk i)).val ∧
@@ -513,15 +511,11 @@ private theorem inner_step_active {U V n R p_min q_min p_max q_max w base lvl0 s
           subtreeCount (canonicalSchedule h) lvl0 j)
     (hinj : ∀ r < subtreeCount (canonicalSchedule h) lvl0 j,
       Set.InjOn (fun i : Fin len => g.idAt j (Nat.one_le_of_lt h2j) hj_lt.le (xk i))
-        ((act.filter fun m => (canonicalSchedule h).tableCap j ≤
-          (act.filter fun i => g.nodeAt j hj_lt.le (xk i) =
-            g.nodeAt j hj_lt.le (xk m)).orderedRank m).filter fun i =>
+        ((pass1InnerOv g xk act j hj_lt.le).filter fun i =>
           (g.nodeAt j hj_lt.le (xk i)).val =
             subtreeBase (canonicalSchedule h) lvl0 subRoot j + r))
     (hcap : ∀ r < subtreeCount (canonicalSchedule h) lvl0 j,
-      ((act.filter fun m => (canonicalSchedule h).tableCap j ≤
-        (act.filter fun i => g.nodeAt j hj_lt.le (xk i) =
-          g.nodeAt j hj_lt.le (xk m)).orderedRank m).filter fun i =>
+      ((pass1InnerOv g xk act j hj_lt.le).filter fun i =>
         (g.nodeAt j hj_lt.le (xk i)).val =
           subtreeBase (canonicalSchedule h) lvl0 subRoot j + r).card ≤
         (canonicalSchedule h).waitCap j)
@@ -537,7 +531,7 @@ private theorem inner_step_active {U V n R p_min q_min p_max q_max w base lvl0 s
         P.idBits lvl0 / 4, lvl0, j, subtreeBase P lvl0 subRoot j, P.tableCap j⟩
     Pass1InnerScanStepPre w ((env, k), ((curU, placedU), extCur)) s ∧
     Memory.FramedTriple w s (pass1InnerScanStepProg ((env, k), ((curU, placedU), extCur)))
-      (296 + pass1EdgeCost P j) (pass1PreMod h w base)
+      (296 + pass1EdgeCost P j) (Ops.queryModSet h w base)
       (fun ((c', p'), e') s' =>
         Pass1InnerInvBody h w base lvl0 subRoot j h2j hj_lt.le g xk act oldCode highVal s₀
           (k + 1) c' p' e' s') := by
@@ -545,9 +539,9 @@ private theorem inner_step_active {U V n R p_min q_min p_max q_max w base lvl0 s
   let b := subtreeBase P lvl0 subRoot j
   let buf := canonicalItemBuf h w base
   let fJ : Fin len → ℕ := fun i => (g.nodeAt j hj_lt.le (xk i)).val
-  have hfr_s := hfr.trans_eq hinv.frontier_eq.symm
+  have hfr_s := cx.hfr.trans_eq hinv.frontier_eq.symm
   have hfr_f := canonical_forest_frontier hfr_s
-  have hval := hctx.itemBuf_valid hfr_f ((Nat.succ_le_of_lt hk).trans hlen)
+  have hval := cx.hctx.itemBuf_valid hfr_f ((Nat.succ_le_of_lt hk).trans cx.hlen)
   have ht₀ : readItemTuple buf s.mem k =
       pass1CoordTuple g j (Nat.one_le_of_lt h2j) hj_lt.le (xk ⟨k, hk⟩) 0
         (oldCode ⟨k, hk⟩) (highVal ⟨k, hk⟩) :=
@@ -563,19 +557,17 @@ private theorem inner_step_active {U V n R p_min q_min p_max q_max w base lvl0 s
       (Finset.filter_congr fun _ _ => Fin.ext_iff.symm))
   obtain ⟨hk_lo, hk_hi⟩ := hrng ⟨k, hk⟩ hk_act
   have hrK : fJ ⟨k, hk⟩ - b < subtreeCount P lvl0 j := Nat.sub_lt_left_of_lt_add hk_lo hk_hi
-  have hp1_fit : Fits w (p0 + 1) := (Nat.succ_le_of_lt (hp0_le.trans_lt hk)).trans_lt hlen_fit
+  have hp1_fit : Fits w (p0 + 1) := (Nat.succ_le_of_lt (hp0_le.trans_lt hk)).trans_lt cx.hlen_fit
   by_cases hp0_lt : p0 < P.tableCap j
-  · obtain ⟨hcode_fit, hpl_ft⟩ := inner_place_branch hctx hfr_f hlvl0_1 h2j hj_lt hlvl0_j hu₀
-      hlen hk hk_act hrK hp0_n hp0_lt hcur' ht₀ hinv
+  · obtain ⟨hcode_fit, hpl_ft⟩ := inner_place_branch cx hfr_f h2j hj_lt hk hk_act hrK hp0_n
+      hp0_lt hcur' ht₀ hinv
     exact inner_step_active_of (env := env) hval hf1 hf3 hp1_fit
       (fun _ => ⟨hk_lo, hcode_fit⟩) (fun hn => absurd hp0_lt hn)
       (Memory.FramedTriple.ite (fun _ => hpl_ft) (fun hn => absurd hp0_lt hn)) (by omega)
-  · have hk_ov : (⟨k, hk⟩ : Fin len) ∈ act.filter fun m => P.tableCap j ≤
-        (act.filter fun i => g.nodeAt j hj_lt.le (xk i) =
-          g.nodeAt j hj_lt.le (xk m)).orderedRank m :=
+  · have hk_ov : (⟨k, hk⟩ : Fin len) ∈ pass1InnerOv g xk act j hj_lt.le :=
       Finset.mem_filter.mpr ⟨hk_act, (Nat.le_of_not_lt hp0_lt).trans_eq hp0_n⟩
-    obtain ⟨ho_pre, ho_ft⟩ := pass1InnerOverflow_row_spec (subRoot := subRoot) hU hfr_s hinv.wf
-      hsd h2j hj_lt.le hlvl0_j hlen hk (fun i hi => hrng i (Finset.mem_filter.mp hi).1) hk_ov
+    obtain ⟨ho_pre, ho_ft⟩ := pass1InnerOverflow_row_spec (subRoot := subRoot) cx.hU hfr_s hinv.wf
+      hsd h2j hj_lt.le cx.hlvl0_j cx.hlen hk (fun i hi => hrng i (Finset.mem_filter.mp hi).1) hk_ov
       (hinj _ hrK) (hcap _ hrK) hinv.wait_row
       ⟨congrArg ItemTuple.f0 ht₀, congrArg ItemTuple.f2 ht₀, hf3⟩
     refine inner_step_active_of (env := env) (c := 282 + pass1EdgeCost P j) hval hf1 hf3 hp1_fit
@@ -591,6 +583,8 @@ private theorem inner_step_active {U V n R p_min q_min p_max q_max w base lvl0 s
             rw [ite_eq_left hk_ov, hp.item_eq, ht₀]
             rfl) hp.other_eq,
           fun o d hw hi => (hp.outside_eq o d hw hi).trans (hinv.outside_eq o d hw hi)⟩
+
+end InnerScan
 
 /-- Pre-forest `Memory.FramedTriple` and `Pass1InnerScanPre` for `pass1InnerScanLoopProg` at a
 single inner level `2 ≤ j < P.depth` over any unassigned subset `act : Finset (Fin len)` under
@@ -662,7 +656,7 @@ theorem pass1InnerScan_spec {U V n R p_min q_min p_max q_max w base lvl0 subRoot
     (subtreeBase_add_count_le P hlvl0_j ⟨subRoot, hu₀⟩)).1
   have halt_it := haw.trans (hwa.trans hctx.arr_le_items)
   obtain ⟨hsafe, hloop⟩ := forRangeFoldProg_framed (w := w) (c := 296 + pass1EdgeCost P j)
-    (S := pass1PreMod h w base) (env := env) (n := len) (init := ((0, 0), 0)) (s := s₀)
+    (S := Ops.queryModSet h w base) (env := env) (n := len) (init := ((0, 0), 0)) (s := s₀)
     (body := pass1InnerScanStepProg) (bodySafe := Pass1InnerScanStepPre)
     (Q := fun _ s' => Pass1InnerScanPost h w base lvl0 subRoot j h2j hj_lt.le g xk act
       oldCode highVal s₀ s')
@@ -673,11 +667,10 @@ theorem pass1InnerScan_spec {U V n R p_min q_min p_max q_max w base lvl0 subRoot
       fun _ => Eq.symm (ite_eq_right fun hm => Nat.not_lt_zero _ hm.2), fun _ _ _ _ => rfl⟩
     (fun k hk ⟨⟨curU, placedU⟩, extCur⟩ s hinv hmod => by
       by_cases hk_act : (⟨k, hk⟩ : Fin len) ∈ act
-      · exact inner_step_active hU hctx hfr
+      · exact inner_step_active ⟨hU, hctx, hfr, hlvl0_1, hlvl0_j, hu₀, hlen, hlen_fit⟩
           (ready_of_scratch_stream_mod hsd₀ hsb₀ hmod fun _ _ hh =>
             hinv.outside_eq _ _ (Or.inl (hh.trans halt_w)) (Or.inl (hh.trans halt_it)))
-          hlvl0_1 h2j hj_lt hlvl0_j hu₀ hlen hlen_fit hmono hrng hinj hcap hk hk_act
-          (hbuf₀ ⟨k, hk⟩ hk_act) hinv
+          h2j hj_lt hmono hrng hinj hcap hk hk_act (hbuf₀ ⟨k, hk⟩ hk_act) hinv
       · have hfr_f := canonical_forest_frontier (hfr.trans_eq hinv.frontier_eq.symm)
         obtain ⟨hrd_pre, hpos, -, -, -⟩ := pass1_readItem_step (buf := canonicalItemBuf h w base)
           (hctx.itemBuf_valid hfr_f ((Nat.succ_le_of_lt hk).trans hlen))

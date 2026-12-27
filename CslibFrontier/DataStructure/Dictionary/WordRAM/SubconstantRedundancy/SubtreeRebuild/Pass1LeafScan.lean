@@ -11,9 +11,12 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild.Pass1Common
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Frame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Query
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild.Base
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSpace.Base
 import CslibFrontier.Foundations.Data.Fin.Prefix
+import CslibFrontier.Foundations.Data.Finset.Lowest
+import CslibFrontier.Foundations.Data.Finset.OrderGlue
 
 /-!
 # Pass-1 Overflow Cardinalities and Leaf Scan for Subtree Rebuilding
@@ -55,12 +58,12 @@ leaf-level Pass-1 scan loop (without `TreeMemRep` or any `V ≤ 2 ^ w` bound on 
 
 * `SubtreeRebuild.Pass1LeafDone.congr`: congruence of `Pass1LeafDone` under agreement on the leaf's
   `leafSubBitOff` slice and placed item records.
-* `SubtreeRebuild.pass1_waitRow_in_region`, `SubtreeRebuild.pass1_readItem_step`: waiting-list row
-  bounds and bundled `readItemTupleGenProg` safety, `f1`-offset, result, state, and framed-triple
-  facts.
-* `SubtreeRebuild.canonUnplacedDown_congr`, `SubtreeRebuild.canonUnplacedDown_succ_eq`,
-  `SubtreeRebuild.SubtreeLoadReady.fiber_id_inj`, `SubtreeRebuild.SubtreeLoadReady.len_le_nHigh`:
-  index-rewriting, ID-injectivity, and length-bound lemmas.
+* `SubtreeRebuild.pass1_tables_congr`, `SubtreeRebuild.pass1_waitRow_in_region`,
+  `SubtreeRebuild.pass1_readItem_step`: minimap/choose-table congruence below `descBaseOffOf`,
+  waiting-list row bounds, and bundled `readItemTupleGenProg` safety, `f1`-offset, result, state,
+  and framed-triple facts.
+* `SubtreeRebuild.SubtreeLoadReady.fiber_id_inj`, `SubtreeRebuild.SubtreeLoadReady.len_le_nHigh`:
+  per-node ID-injectivity and subtree length-bound lemmas.
 * `SubtreeRebuild.canonUnplacedDown_fiber_card`: exact placed-fiber and overflow-fiber
   cardinalities.
 * `SubtreeRebuild.realizesBounded_pass1LeafScanLoop`, `SubtreeRebuild.pass1LeafScan_spec`: exact
@@ -73,7 +76,9 @@ leaf-level Pass-1 scan loop (without `TreeMemRep` or any `V ≤ 2 ^ w` bound on 
 instantiating `RealizesBounded` on a word-bounded `Pass1LeafScanEnv` still needs `V ≤ 2 ^ w` solely
 for `lg.ls.leafSlotsBaseOff`. At `lvl0 = 1`, `SubtreeLoadReady` requires no separate `P.nLow 1`
 lower bound beyond the level-`2` child lower bounds, so relaxed root-rebuild sizes below
-`P.nLow 1` work unchanged. The sibling `Pass1Scan.lean` module
+`P.nLow 1` work unchanged. The dependent-index rewriters `SubtreeRebuild.canonUnplacedDown_congr`
+and `SubtreeRebuild.canonUnplacedDown_succ_eq` are small `subst`/`rfl` interface lemmas kept outside
+`## Main results`. The sibling `Pass1Scan.lean` module
 publicly re-exports this module and checks `realizesBounded_pass1LeafScanLoop` alongside the
 single-level inner-scan witnesses.
 
@@ -218,7 +223,7 @@ private theorem pass1_waitLevel_end_le (P : TreeSchedule) {j N : ℕ} (h2 : 2 �
 
 /-- Preserve both `MinimapTablesRep` and `ChooseTabRep` whenever all bitstream slices ending at or
 before `descBaseOffOf P` are unchanged. -/
-private theorem pass1_tables_congr {U V n R p_min q_min p_max q_max w base : ℕ}
+theorem pass1_tables_congr {U V n R p_min q_min p_max q_max w base : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
     {scheme : DynamicMatching.Scheme (leafU (canonicalSchedule h)) (leafN (canonicalSchedule h))}
     {mem mem' : ℕ → ℕ}
@@ -264,39 +269,6 @@ theorem canonUnplacedDown_succ_eq {P : TreeSchedule} (g : P.SeedAssignment) {len
             g.nodeAt j hj (xk i) = g.nodeAt j hj (xk k)).orderedRank k := by
   subst hm
   rfl
-
-private theorem card_filter_orderedRank_lt {α : Type*} [LinearOrder α] (s : Finset α) {c : ℕ}
-    (hc : c ≤ s.card) : (s.filter fun x => s.orderedRank x < c).card = c := by
-  have himg : (s.filter fun x => s.orderedRank x < c).image s.orderedRank = Finset.range c := by
-    ext r
-    simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_range]
-    constructor
-    · rintro ⟨x, ⟨_, hlt⟩, rfl⟩
-      exact hlt
-    · intro hr
-      obtain ⟨x, hx, hrx⟩ := Finset.mem_image.mp
-        ((Finset.image_orderedRank s).symm ▸ Finset.mem_range.mpr (hr.trans_le hc))
-      exact ⟨x, ⟨hx, hrx.symm ▸ hr⟩, hrx⟩
-  have hc' := congrArg Finset.card himg
-  rwa [Finset.card_image_of_injOn ((Finset.orderedRank_strictMonoOn s).injOn.mono
-    (Finset.coe_subset.mpr (Finset.filter_subset _ _))), Finset.card_range] at hc'
-
-private theorem orderEmbOfFin_orderedRank {α : Type*} [LinearOrder α] {s : Finset α} {n : ℕ}
-    (hs : s.card = n) {x : α} (hx : x ∈ s) (hr : s.orderedRank x < n) :
-    s.orderEmbOfFin hs ⟨s.orderedRank x, hr⟩ = x := by
-  let f : Fin n → Fin n := fun i =>
-    ⟨s.orderedRank (s.orderEmbOfFin hs i),
-      (Finset.mem_range.mp (Finset.image_orderedRank s ▸
-        Finset.mem_image_of_mem _ (Finset.orderEmbOfFin_mem s hs i))).trans_eq hs⟩
-  have hf_mono : StrictMono f := fun a b hab =>
-    Finset.orderedRank_strictMonoOn s (Finset.orderEmbOfFin_mem s hs a)
-      (Finset.orderEmbOfFin_mem s hs b) ((s.orderEmbOfFin hs).strictMono hab)
-  have hf_id : f = id :=
-    (Finset.orderEmbOfFin_unique (Finset.card_fin n) (fun _ => Finset.mem_univ _) hf_mono).trans
-      (Finset.orderEmbOfFin_unique (Finset.card_fin n) (fun _ => Finset.mem_univ _)
-        strictMono_id).symm
-  exact (Finset.orderedRank_strictMonoOn s).injOn (Finset.orderEmbOfFin_mem s hs _) hx
-    (congrArg Fin.val (congrFun hf_id ⟨s.orderedRank x, hr⟩))
 
 /-- Every element of a listing of `g.activeAt S lvl0 hlvl0_d u₀` lies in `S`, routes to `u₀` at
 `lvl0`, and routes inside `P.InSubtree lvl0 u₀` at every descendant level `lvl0 ≤ j ≤ P.depth`. -/
@@ -408,7 +380,8 @@ private theorem split_unplaced_fiber {P : TreeSchedule} {g : P.SeedAssignment}
         let hu := canonUnplacedDown_antitone P g xk (Nat.le_succ rem) hrem h1
         ⟨⟨hu, h2'⟩, (hmem i hu h2').mp h1⟩,
       fun ⟨⟨h1, h2'⟩, h3⟩ => ⟨(hmem i h1 h2').mpr h3, h2'⟩⟩
-  have hpc := card_filter_orderedRank_lt F (by omega : P.tableCap j ≤ F.card)
+  have hpc : (F.filter fun i => F.orderedRank i < P.tableCap j).card = P.tableCap j :=
+    (Finset.card_lowest (P.tableCap j) F).trans (min_eq_left (by omega))
   have hsp := Finset.card_filter_add_card_filter_not (s := F)
     (p := fun i => F.orderedRank i < P.tableCap j)
   rw [hpl, hov]
@@ -480,12 +453,6 @@ theorem canonUnplacedDown_fiber_card {P : TreeSchedule} {g : P.SeedAssignment}
     have htc := P.tableCap_add_branchFactor_mul_nLow_succ h2m hlt
     refine split_unplaced_fiber hrem h2m hm heq u hlo hhi ?_
     omega
-
-private abbrev pass1PreMod {U V n R p_min q_min p_max q_max : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) (w base : ℕ) : Set ℕ :=
-  let P := canonicalSchedule h
-  let sb := (canonicalTreeLayout h w base).mm.streamBase
-  Set.Ico base (base + scratchWords P w) ∪ Set.Ico sb (sb + packedWords (forestBitOffOf P) 1 w)
 
 /-- Any contiguous level-`j` waiting-list row `[b, b + c)` with `b + c ≤ P.numNodes j`
 (`2 ≤ j ≤ P.depth`) lies inside `[waitRegionOffOf P, metaRegionOffOf P)`. -/
@@ -727,6 +694,22 @@ private abbrev Pass1LeafOutside {U V n R p_min q_min p_max q_max : ℕ}
       workSubtreeItemsOffOf P + len * (6 * descFieldBits P + 1) ≤ off) →
     readBitsAt tl.mm.streamBase off wd w mem = readBitsAt tl.mm.streamBase off wd w mem₀
 
+private abbrev Pass1LeafOpen {U V n R p_min q_min p_max q_max len : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (w base lvl0 subRoot r cnt : ℕ)
+    (g : (canonicalSchedule h).SeedAssignment)
+    (xk : Fin len → Fin (canonicalSchedule h).paddedUniv)
+    (oldCode highVal : Fin len → ℕ) (mem : ℕ → ℕ) : Prop :=
+  let P := canonicalSchedule h
+  let LP := pass1LeafPlaced g xk (subtreeBase P lvl0 subRoot P.depth + r)
+  (∀ i ∈ LP, readItemTuple (canonicalItemBuf h w base) mem i.val =
+    pass1CoordTuple g P.depth (Nat.one_le_of_lt P.two_le_depth) le_rfl (xk i) 0
+      (oldCode i) (highVal i)) ∧
+  (0 < cnt → ∀ (hcard : LP.card = leafN P) (j : Fin (leafN P)), j.val < cnt →
+    let i := LP.orderEmbOfFin hcard j
+    readPairAt (canonicalTreeLayout h w base).mm.streamBase (workRadixArrOffOf P)
+      (P.idBits P.depth) (ptrBitsOf P) w mem j.val =
+      ((g.idAt P.depth (Nat.one_le_of_lt P.two_le_depth) le_rfl (xk i)).val, i.val))
+
 private structure Pass1LeafInvBody {U V n R p_min q_min p_max q_max len : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (w base lvl0 subRoot : ℕ)
     (scheme : DynamicMatching.Scheme (leafU (canonicalSchedule h)) (leafN (canonicalSchedule h)))
@@ -758,17 +741,8 @@ private structure Pass1LeafInvBody {U V n R p_min q_min p_max q_max len : ℕ}
     let P := canonicalSchedule h
     let b := subtreeBase P lvl0 subRoot P.depth
     ∀ r < subtreeCount P lvl0 P.depth,
-      let LP := pass1LeafPlaced g xk (b + r)
-      let cnt := (LP.filter fun i => i.val < k).card
-      cnt < leafN P →
-      (∀ i ∈ LP, readItemTuple (canonicalItemBuf h w base) s.mem i.val =
-        pass1CoordTuple g P.depth (Nat.one_le_of_lt P.two_le_depth) le_rfl (xk i) 0
-          (oldCode i) (highVal i)) ∧
-      (0 < cnt → ∀ (hcard : LP.card = leafN P) (j : Fin (leafN P)), j.val < cnt →
-        let i := LP.orderEmbOfFin hcard j
-        readPairAt (canonicalTreeLayout h w base).mm.streamBase (workRadixArrOffOf P)
-          (P.idBits P.depth) (ptrBitsOf P) w s.mem j.val =
-          ((g.idAt P.depth (Nat.one_le_of_lt P.two_le_depth) le_rfl (xk i)).val, i.val))
+      let cnt := ((pass1LeafPlaced g xk (b + r)).filter fun i => i.val < k).card
+      cnt < leafN P → Pass1LeafOpen h w base lvl0 subRoot r cnt g xk oldCode highVal s.mem
   ov_items :
     let P := canonicalSchedule h
     let U₁ := canonUnplacedDown P g xk 1 (Nat.one_le_of_lt P.two_le_depth)
@@ -831,25 +805,29 @@ private theorem mem_leaf_unplaced_iff {P : TreeSchedule} (g : P.SeedAssignment) 
     Finset.mem_filter, htc, fiber_val_eq_node]
   exact and_iff_right (Finset.mem_univ k)
 
-private theorem leaf_partial_eq_cur {P : TreeSchedule} {g : P.SeedAssignment} {len b r k : ℕ}
+private theorem leaf_partial_mem_cur {P : TreeSchedule} {g : P.SeedAssignment} {len u k : ℕ}
     {xk : Fin len → Fin P.paddedUniv}
     (hmono : Monotone fun i => (g.nodeAt P.depth le_rfl (xk i)).val)
-    (hcard : (pass1LeafPlaced g xk (b + r)).card = leafN P) (hk : k < len)
-    (hpos : 0 < ((pass1LeafPlaced g xk (b + r)).filter fun i => i.val < k).card)
-    (hlt : ((pass1LeafPlaced g xk (b + r)).filter fun i => i.val < k).card < leafN P) :
-    (g.nodeAt P.depth le_rfl (xk ⟨k, hk⟩)).val = b + r := by
+    (hcard : (pass1LeafPlaced g xk u).card = leafN P) (hk : k < len)
+    (hpos : 0 < ((pass1LeafPlaced g xk u).filter fun i => i.val < k).card)
+    (hlt : ((pass1LeafPlaced g xk u).filter fun i => i.val < k).card < leafN P) :
+    (⟨k, hk⟩ : Fin len) ∈ pass1LeafPlaced g xk u := by
   obtain ⟨i₁, hi₁⟩ := Finset.card_pos.mp hpos
   obtain ⟨hi₁_lp, hi₁_lt⟩ := Finset.mem_filter.mp hi₁
-  have hns : ¬ pass1LeafPlaced g xk (b + r) ⊆
-      (pass1LeafPlaced g xk (b + r)).filter fun i => i.val < k :=
-    fun hs => Nat.not_le_of_lt hlt (hcard ▸ Finset.card_le_card hs)
+  have hns : ¬ pass1LeafPlaced g xk u ⊆ (pass1LeafPlaced g xk u).filter fun i => i.val < k :=
+    fun hs => Nat.not_le_of_lt hlt (hcard.symm.trans_le (Finset.card_le_card hs))
   obtain ⟨i₂, hi₂_lp, hi₂_not⟩ := Finset.not_subset.mp hns
   have hi₂_ge : k ≤ i₂.val := Nat.le_of_not_lt fun h => hi₂_not (Finset.mem_filter.mpr ⟨hi₂_lp, h⟩)
   obtain ⟨-, hn₁, -⟩ := Finset.mem_filter.mp hi₁_lp
-  obtain ⟨-, hn₂, -⟩ := Finset.mem_filter.mp hi₂_lp
-  have h1 := hmono (Fin.le_def.mpr hi₁_lt.le : i₁ ≤ ⟨k, hk⟩)
-  have h2 := hmono (Fin.le_def.mpr hi₂_ge : ⟨k, hk⟩ ≤ i₂)
-  exact le_antisymm (h2.trans_eq hn₂) (hn₁.symm.trans_le h1)
+  obtain ⟨-, hn₂, hnot₂⟩ := Finset.mem_filter.mp hi₂_lp
+  have hnk : (g.nodeAt P.depth le_rfl (xk ⟨k, hk⟩)).val = u :=
+    le_antisymm ((hmono (Fin.le_def.mpr hi₂_ge : ⟨k, hk⟩ ≤ i₂)).trans_eq hn₂)
+      (hn₁.symm.trans_le (hmono (Fin.le_def.mpr hi₁_lt.le : i₁ ≤ ⟨k, hk⟩)))
+  refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, hnk, fun hov => ?_⟩
+  have hge := (mem_leaf_unplaced_iff g xk ⟨k, hk⟩).mp hov
+  rw [hnk, ← hn₂] at hge
+  exact hnot₂ ((mem_leaf_unplaced_iff g xk i₂).mpr
+    (hge.trans (Finset.orderedRank_mono _ (Fin.le_def.mpr hi₂_ge))))
 
 private theorem leaf_pref_card_of_lt {P : TreeSchedule} (g : P.SeedAssignment) {len k : ℕ}
     (xk : Fin len → Fin P.paddedUniv) (hk : k < len)
@@ -872,13 +850,6 @@ private theorem leaf_pref_card_of_lt {P : TreeSchedule} (g : P.SeedAssignment) {
   have h1 : (LP.filter fun i => i.val < k) = LP.filter (· < ⟨k, hk⟩) :=
     Finset.filter_congr fun _ _ => Iff.rfl
   exact ⟨congrArg Finset.card (h1.trans heq), congrArg Finset.card heq⟩
-
-private theorem leaf_pref_card_skip {P : TreeSchedule} (g : P.SeedAssignment) {len u k : ℕ}
-    (xk : Fin len → Fin P.paddedUniv) (hk : k < len)
-    (hnot : (⟨k, hk⟩ : Fin len) ∉ pass1LeafPlaced g xk u) :
-    ((pass1LeafPlaced g xk u).filter fun i => i.val < k + 1).card =
-      ((pass1LeafPlaced g xk u).filter fun i => i.val < k).card := by
-  rw [Fin.card_filter_val_lt_succ hk, ite_eq_right hnot, Nat.add_zero]
 
 private theorem leaf_fiber_stats {P : TreeSchedule} {g : P.SeedAssignment}
     {S : Finset (Fin P.paddedUniv)} {lvl0 len r : ℕ} {hlvl0_d : lvl0 ≤ P.depth}
@@ -912,262 +883,236 @@ private theorem leaf_fiber_stats {P : TreeSchedule} {g : P.SeedAssignment}
   exact ⟨(congrArg Finset.card (Finset.filter_congr fun _ _ =>
     and_congr_left fun _ => Fin.ext_iff.symm)).trans hpl, hcap⟩
 
-private theorem leaf_cost_sum_le {len b c nF baseC nL : ℕ} (f : Fin len → ℕ)
-    (hrng : ∀ i, b ≤ f i ∧ f i < b + c) :
-    let trig := (Finset.univ.filter fun i : Fin len =>
-      (Finset.univ.filter fun j => f j = f i).orderedRank i + 1 = nL).image Fin.val
-    ∑ k ∈ Finset.range len, (baseC + if k ∈ trig then 278 * nF else 0) ≤
-      baseC * len + 278 * (c * nF) := by
-  intro trig
-  set T := Finset.univ.filter fun i : Fin len =>
-    (Finset.univ.filter fun j => f j = f i).orderedRank i + 1 = nL
-  have hinj : Set.InjOn (fun i : Fin len => f i - b) T := fun i₁ h₁ i₂ h₂ heq => by
-    dsimp only at heq
-    have hf : f i₁ = f i₂ := by
-      have := (hrng i₁).1
-      have := (hrng i₂).1
-      omega
-    have hr₁ := (Finset.mem_filter.mp h₁).2
-    have hr₂ := (Finset.mem_filter.mp h₂).2
-    rw [← hf] at hr₂
-    exact (Finset.orderedRank_strictMonoOn (Finset.univ.filter fun j => f j = f i₁)).injOn
-      (Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩)
-      (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hf.symm⟩) (by omega)
-  have hTc : T.card ≤ c := by
-    rw [← Finset.card_image_of_injOn hinj, ← Finset.card_range c]
-    refine Finset.card_le_card fun x hx => ?_
-    obtain ⟨i, -, rfl⟩ := Finset.mem_image.mp hx
-    exact Finset.mem_range.mpr (Nat.sub_lt_left_of_lt_add (hrng i).1 (hrng i).2)
-  have hfc : ((Finset.range len).filter (· ∈ trig)).card ≤ c :=
-    ((Finset.card_le_card fun _ hx => (Finset.mem_filter.mp hx).2).trans
-      Finset.card_image_le).trans hTc
-  rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, smul_eq_mul,
-    ← Finset.sum_filter, Finset.sum_const, smul_eq_mul, Nat.mul_comm len baseC,
-    Nat.mul_left_comm _ 278 nF]
-  exact Nat.add_le_add_left (Nat.mul_le_mul_left 278 (Nat.mul_le_mul_right nF hfc)) _
+private theorem leaf_scan_step_of {w totalBits k curU placedU extCur uVal c c' : ℕ}
+    {env : Pass1LeafScanEnv} {s : Memory.State} {S : Set ℕ}
+    {Q : Pass1LeafState → Memory.State → Prop}
+    (hval : ItemBufValid w totalBits (k + 1) env.buf s)
+    (hf3 : (readItemTuple env.buf s.mem k).f3 = uVal)
+    (hk1 : Fits w (k + 1)) (hp1 : Fits w ((if uVal = curU then placedU else 0) + 1))
+    (hpre_lt : (if uVal = curU then placedU else 0) < env.lg.ls.mm.nLeaf →
+      env.lg.baseU ≤ uVal ∧ Pass1LeafCollectPre w
+        ⟨env.lg, uVal - env.lg.baseU, if uVal = curU then placedU else 0,
+          (readItemTuple env.buf s.mem k).f0, k⟩ s)
+    (hpre_ge : ¬ (if uVal = curU then placedU else 0) < env.lg.ls.mm.nLeaf →
+      Pass1InnerOverflowPre w ⟨env.sw, env.buf, env.lg.qB, env.lvl0, env.sw.depth, extCur, k,
+        readItemTuple env.buf s.mem k⟩ s)
+    (hbody :
+      let it := readItemTuple env.buf s.mem k
+      let p0 := if uVal = curU then placedU else 0
+      Memory.FramedTriple w s
+        (if p0 < env.lg.ls.mm.nLeaf then do
+          pass1LeafCollectProg ⟨env.lg, uVal - env.lg.baseU, p0, it.f0, k⟩
+          pure ((k + 1, uVal), (p0 + 1, extCur))
+         else do
+          let ext' ← pass1InnerOverflowProg
+            ⟨env.sw, env.buf, env.lg.qB, env.lvl0, env.sw.depth, extCur, k, it⟩
+          pure ((k + 1, uVal), (p0 + 1, ext'))) c S Q)
+    (hc : 12 + c ≤ c') :
+    Pass1LeafScanStepPre w (env, ((k, curU), (placedU, extCur))) s ∧
+    Memory.FramedTriple w s (pass1LeafScanStepProg (env, ((k, curU), (placedU, extCur))))
+      c' S Q := by
+  obtain ⟨hrd_pre, -, hrd_res, hrd_st, hrd_ft⟩ := pass1_readItem_step hval
+  refine ⟨?_, ?_⟩
+  · dsimp only [Pass1LeafScanStepPre]
+    rw [hrd_res, hrd_st, resetCursorProg_eq_pure, StateTransitionSpec.clientResult_pure,
+      StateTransitionSpec.clientState_pure, hf3]
+    exact ⟨hrd_pre, hk1, hp1, hpre_lt, hpre_ge⟩
+  · dsimp only [pass1LeafScanStepProg]
+    refine Memory.FramedTriple.mono ?_ (show 12 + (0 + c) ≤ c' by omega) (fun _ _ => id)
+    refine hrd_ft.call_eq (Set.empty_subset _)
+      ((resetCursor_framedTriple _ _ _ s).call_eq (Set.empty_subset _) ?_)
+    rw [hf3]
+    exact hbody
 
-private theorem leaf_inv_step_collect {U V n R p_min q_min p_max q_max len w base lvl0 k
-    curU placedU extCur : ℕ}
-    {h : ValidRegime U V n R p_min q_min p_max q_max}
-    {scheme : DynamicMatching.Scheme (leafU (canonicalSchedule h)) (leafN (canonicalSchedule h))}
-    {g : (canonicalSchedule h).SeedAssignment}
-    {xk : Fin len → Fin (canonicalSchedule h).paddedUniv}
-    {oldCode highVal : Fin len → ℕ} {s₀ s s' : Memory.State}
+private structure LeafScanCtx {U V n R p_min q_min p_max q_max len : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (w base lvl0 : ℕ)
     (u₀ : Fin ((canonicalSchedule h).numNodes lvl0))
-    (hlvl0_d : lvl0 ≤ (canonicalSchedule h).depth)
-    (hctx : CanonicalPreForestCtx h w)
-    (hmono : Monotone fun i => (g.nodeAt (canonicalSchedule h).depth le_rfl (xk i)).val)
-    (hLP_card : ∀ r < subtreeCount (canonicalSchedule h) lvl0 (canonicalSchedule h).depth,
-      (pass1LeafPlaced g xk (subtreeBase (canonicalSchedule h) lvl0 u₀.val
-        (canonicalSchedule h).depth + r)).card = leafN (canonicalSchedule h))
-    (hk : k < len)
+    (scheme : DynamicMatching.Scheme (leafU (canonicalSchedule h)) (leafN (canonicalSchedule h)))
+    (g : (canonicalSchedule h).SeedAssignment)
+    (S : Finset (Fin (canonicalSchedule h).paddedUniv))
+    (xk : Fin len → Fin (canonicalSchedule h).paddedUniv) (s₀ : Memory.State) : Prop where
+  hU : U ≤ 2 ^ w
+  hctx : CanonicalPreForestCtx h w
+  hfr : base + totalSpaceWords h w ≤ s₀.frontier
+  hsd₀ : SeedsAndDescReady h w base g s₀.mem
+  htab₀ : MinimapTablesRep (canonicalTreeLayout h w base).mm
+    (leafX (canonicalSchedule h)) scheme s₀.mem
+  hch₀ : ChooseTabRep (canonicalTreeLayout h w base).mm (canonicalTreeLayout h w base).mmRep
+    (chooseTabOffOf (canonicalSchedule h)) s₀.mem
+  hlvl0_1 : 1 ≤ lvl0
+  hlvl0_d : lvl0 ≤ (canonicalSchedule h).depth
+  hload : SubtreeLoadReady (canonicalSchedule h) g S lvl0 hlvl0_d u₀
+  hxk_inj : Function.Injective xk
+  hxk_img : Finset.univ.image xk = g.activeAt S lvl0 hlvl0_d u₀
+  hmono : Monotone fun i => (g.nodeAt (canonicalSchedule h).depth le_rfl (xk i)).val
+  hlen : len ≤ workMaxSubtreeItems (canonicalSchedule h)
+  hlen_fit : len < 2 ^ w
+  hdesc_alt : descBaseOffOf (canonicalSchedule h) ≤ altSeedRegionOffOf (canonicalSchedule h)
+  hrng : ∀ i : Fin len,
+    let P := canonicalSchedule h
+    let b := subtreeBase P lvl0 u₀.val P.depth
+    b ≤ (g.nodeAt P.depth le_rfl (xk i)).val ∧
+      (g.nodeAt P.depth le_rfl (xk i)).val < b + subtreeCount P lvl0 P.depth
+
+section LeafScan
+
+open Cslib.ForMathlib.Finset (card_filter_lt_orderEmbOfFin)
+
+variable {U V n R p_min q_min p_max q_max len w base lvl0 : ℕ}
+  {h : ValidRegime U V n R p_min q_min p_max q_max}
+  {scheme : DynamicMatching.Scheme (leafU (canonicalSchedule h)) (leafN (canonicalSchedule h))}
+  {g : (canonicalSchedule h).SeedAssignment}
+  {S : Finset (Fin (canonicalSchedule h).paddedUniv)}
+  {xk : Fin len → Fin (canonicalSchedule h).paddedUniv}
+  {oldCode highVal : Fin len → ℕ} {s₀ : Memory.State}
+  {u₀ : Fin ((canonicalSchedule h).numNodes lvl0)}
+
+private theorem LeafScanCtx.leaf_id_inj
+    (cx : LeafScanCtx h w base lvl0 u₀ scheme g S xk s₀) {i₁ i₂ : Fin len}
+    (hn : (g.nodeAt (canonicalSchedule h).depth le_rfl (xk i₁)).val =
+      (g.nodeAt (canonicalSchedule h).depth le_rfl (xk i₂)).val)
+    (hid : g.idAt (canonicalSchedule h).depth
+        (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth) le_rfl (xk i₁) =
+      g.idAt (canonicalSchedule h).depth
+        (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth) le_rfl (xk i₂)) : i₁ = i₂ :=
+  cx.hload.fiber_id_inj cx.hxk_inj cx.hxk_img cx.hlvl0_d
+    (canonicalSchedule h).two_le_depth le_rfl (Fin.ext hn) hid
+
+private theorem Pass1LeafInvBody.step_leaf {k curU placedU extCur ext' p0 : ℕ}
+    {s s' : Memory.State}
     (hinv : Pass1LeafInvBody h w base lvl0 u₀.val scheme g xk oldCode highVal s₀
       k curU placedU extCur s)
-    {rK p0 : ℕ} (hrK : rK < subtreeCount (canonicalSchedule h) lvl0 (canonicalSchedule h).depth)
-    (hnK : (g.nodeAt (canonicalSchedule h).depth le_rfl (xk ⟨k, hk⟩)).val =
-      subtreeBase (canonicalSchedule h) lvl0 u₀.val (canonicalSchedule h).depth + rK)
-    (hcur' : FiberCursorInv Finset.univ
-      (fun i => (g.nodeAt (canonicalSchedule h).depth le_rfl (xk i)).val) (k + 1)
-      (subtreeBase (canonicalSchedule h) lvl0 u₀.val (canonicalSchedule h).depth + rK) (p0 + 1))
-    (hpref : ((pass1LeafPlaced g xk
-      (subtreeBase (canonicalSchedule h) lvl0 u₀.val (canonicalSchedule h).depth + rK)).filter
-      fun i => i.val < k).card = p0)
-    (hk_lp : (⟨k, hk⟩ : Fin len) ∈ pass1LeafPlaced g xk
-      (subtreeBase (canonicalSchedule h) lvl0 u₀.val (canonicalSchedule h).depth + rK))
+    (cx : LeafScanCtx h w base lvl0 u₀ scheme g S xk s₀) (hk : k < len)
     (hfr' : s'.frontier = s.frontier) (hwf' : Memory.WellFormed w s')
-    (hout' :
-      let P := canonicalSchedule h
-      let tl := canonicalTreeLayout h w base
-      let subOff := leafSubBitOff tl.leafStageEnv (subtreeBase P lvl0 u₀.val P.depth + rK)
-      ∀ off wd, (off + wd ≤ subOff ∨ subOff + leafSubBitsOf P ≤ off) →
-        (off + wd ≤ workRadixArrOffOf P ∨
-          workSubtreeItemsOffOf P + len * (6 * descFieldBits P + 1) ≤ off) →
-        readBitsAt tl.mm.streamBase off wd w s'.mem = readBitsAt tl.mm.streamBase off wd w s.mem)
-    (hoth_it : ∀ i : Fin len,
-      i ∉ pass1LeafPlaced g xk
-        (subtreeBase (canonicalSchedule h) lvl0 u₀.val (canonicalSchedule h).depth + rK) →
-      readItemTuple (canonicalItemBuf h w base) s'.mem i.val =
-        readItemTuple (canonicalItemBuf h w base) s.mem i.val)
-    (hdoneK : p0 + 1 = leafN (canonicalSchedule h) →
-      Pass1LeafDone h w base lvl0 u₀.val rK scheme g xk oldCode highVal s'.mem)
-    (hopenK : p0 + 1 < leafN (canonicalSchedule h) →
-      let P := canonicalSchedule h
-      let LP := pass1LeafPlaced g xk (subtreeBase P lvl0 u₀.val P.depth + rK)
-      (∀ i ∈ LP, readItemTuple (canonicalItemBuf h w base) s'.mem i.val =
-        pass1CoordTuple g P.depth (Nat.one_le_of_lt P.two_le_depth) le_rfl (xk i) 0
-          (oldCode i) (highVal i)) ∧
-      (∀ (hcard : LP.card = leafN P) (j : Fin (leafN P)), j.val < p0 + 1 →
-        let i := LP.orderEmbOfFin hcard j
-        readPairAt (canonicalTreeLayout h w base).mm.streamBase (workRadixArrOffOf P)
-          (P.idBits P.depth) (ptrBitsOf P) w s'.mem j.val =
-          ((g.idAt P.depth (Nat.one_le_of_lt P.two_le_depth) le_rfl (xk i)).val, i.val))) :
-    Pass1LeafInvBody h w base lvl0 u₀.val scheme g xk oldCode highVal s₀
-      (k + 1) (subtreeBase (canonicalSchedule h) lvl0 u₀.val (canonicalSchedule h).depth + rK)
-      (p0 + 1) extCur s' := by
-  let P := canonicalSchedule h
-  let b := subtreeBase P lvl0 u₀.val P.depth
-  have ro := canonical_region_order h
-  have hbc := subtreeBase_add_count_le P hlvl0_d u₀
-  have hw_m := (pass1_waitRow_in_region P P.two_le_depth le_rfl hbc).2
-  have hlsh_arr := ro.lsh_lt_wth.le.trans hctx.wth_le_arr
-  have hm_arr := ro.m_s3.trans (ro.s3_l2.trans (ro.l2_lsh.trans hlsh_arr))
-  let uK : Fin (P.numNodes P.depth) := ⟨b + rK, (Nat.add_lt_add_left hrK b).trans_le hbc⟩
-  have hsK := (leaf_hdr_bounds (w := w) (base := base) h uK).1
-  obtain ⟨-, -, hk_not_ov⟩ := Finset.mem_filter.mp hk_lp
-  have hprefK : ((pass1LeafPlaced g xk (b + rK)).filter fun i => i.val < k + 1).card = p0 + 1 := by
-    rw [Fin.card_filter_val_lt_succ hk, ite_eq_left hk_lp, hpref]
-  have hdisj_lp {r : ℕ} (hne : r ≠ rK) {i : Fin len} (hi : i ∈ pass1LeafPlaced g xk (b + r)) :
-      i ∉ pass1LeafPlaced g xk (b + rK) := fun hiK => by
-    obtain ⟨-, h1, -⟩ := Finset.mem_filter.mp hi
-    obtain ⟨-, h2, -⟩ := Finset.mem_filter.mp hiK
-    omega
-  refine ⟨hfr'.trans hinv.frontier_eq, hwf', hcur',
-    hinv.ext_eq.trans (pass1ExtCount_skip lvl0 P.depth hk hk_not_ov).symm,
-    subtreeWaitRow_skip hinv.wait_row hk
-      (fun _ _ hm => hk_not_ov (Finset.mem_filter.mp hm).1)
-      (fun _ _ _ hhi => hout' _ _ (Or.inl (hhi.trans (hw_m.trans (ro.m_s3.trans hsK))))
-        (Or.inl (hhi.trans (hw_m.trans hm_arr)))),
-    fun r hr hc => ?_, fun r hr hc => ?_, fun i hi => ?_,
-    fun o d hw hs hwk => (hout' o d (hs rK hrK) hwk).trans (hinv.outside_eq o d hw hs hwk)⟩
-  · rcases eq_or_ne r rK with rfl | hne
-    · exact hdoneK (hprefK.symm.trans hc)
-    · rw [leaf_pref_card_skip g xk hk (fun hm => hdisj_lp hne hm hk_lp)] at hc
-      let uR : Fin (P.numNodes P.depth) := ⟨b + r, (Nat.add_lt_add_left hr b).trans_le hbc⟩
-      obtain ⟨-, hsR_hi, -⟩ := leaf_hdr_bounds (w := w) (base := base) h uR
-      exact (hinv.leaf_done r hr hc).congr
-        (hout' _ _ (leafSub_disj h (u₁ := uR) (u₂ := uK)
-            (fun he => hne (Nat.add_left_cancel he)))
-          (Or.inl (hsR_hi.trans hlsh_arr)))
-        (fun i hi => hoth_it i (hdisj_lp hne hi))
-  · rcases eq_or_ne r rK with rfl | hne
-    · obtain ⟨hit, hpr⟩ := hopenK (lt_of_eq_of_lt hprefK.symm hc)
-      exact ⟨hit, fun _ hcard j hj => hpr hcard j (hj.trans_eq hprefK)⟩
-    · dsimp only at hc ⊢
-      rw [leaf_pref_card_skip g xk hk (fun hm => hdisj_lp hne hm hk_lp)] at hc ⊢
-      refine ⟨fun i hi => (hoth_it i (hdisj_lp hne hi)).trans ((hinv.leaf_open r hr hc).1 i hi),
-        fun hpos => absurd ((leaf_partial_eq_cur hmono (hLP_card r hr) hk hpos hc).symm.trans hnK)
-          (by omega)⟩
-  · have hne : i.val ≠ k := fun he => hk_not_ov ((Fin.ext he : i = ⟨k, hk⟩) ▸ hi)
-    have hnot : i ∉ pass1LeafPlaced g xk (b + rK) := fun hm => by
-      obtain ⟨-, -, hn⟩ := Finset.mem_filter.mp hm
-      exact hn hi
-    rw [hoth_it i hnot, hinv.ov_items i hi]
-    exact if_congr (by omega) rfl rfl
-
-private theorem leaf_inv_step_overflow {U V n R p_min q_min p_max q_max len w base lvl0 k
-    curU placedU extCur res : ℕ}
-    {h : ValidRegime U V n R p_min q_min p_max q_max}
-    {scheme : DynamicMatching.Scheme (leafU (canonicalSchedule h)) (leafN (canonicalSchedule h))}
-    {g : (canonicalSchedule h).SeedAssignment}
-    {xk : Fin len → Fin (canonicalSchedule h).paddedUniv}
-    {oldCode highVal : Fin len → ℕ} {s₀ s s' : Memory.State}
-    (u₀ : Fin ((canonicalSchedule h).numNodes lvl0))
-    (hlvl0_d : lvl0 ≤ (canonicalSchedule h).depth)
-    (hctx : CanonicalPreForestCtx h w)
-    (hmono : Monotone fun i => (g.nodeAt (canonicalSchedule h).depth le_rfl (xk i)).val)
-    (hLP_card : ∀ r < subtreeCount (canonicalSchedule h) lvl0 (canonicalSchedule h).depth,
-      (pass1LeafPlaced g xk (subtreeBase (canonicalSchedule h) lvl0 u₀.val
-        (canonicalSchedule h).depth + r)).card = leafN (canonicalSchedule h))
-    (hk : k < len) {p0 : ℕ}
-    (hinv : Pass1LeafInvBody h w base lvl0 u₀.val scheme g xk oldCode highVal s₀
-      k curU placedU extCur s)
     (hcur' : FiberCursorInv Finset.univ
       (fun i => (g.nodeAt (canonicalSchedule h).depth le_rfl (xk i)).val) (k + 1)
       (g.nodeAt (canonicalSchedule h).depth le_rfl (xk ⟨k, hk⟩)).val (p0 + 1))
-    (hk_ov : (⟨k, hk⟩ : Fin len) ∈ canonUnplacedDown (canonicalSchedule h) g xk 1
-      (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth))
-    (hp : Pass1OverflowRowPost h w base lvl0 u₀.val (canonicalSchedule h).depth k
-      (canonicalSchedule h).two_le_depth le_rfl hk g xk
-      (canonUnplacedDown (canonicalSchedule h) g xk 1
-        (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth)) s res s') :
-    Pass1LeafInvBody h w base lvl0 u₀.val scheme g xk oldCode highVal s₀
-      (k + 1) (g.nodeAt (canonicalSchedule h).depth le_rfl (xk ⟨k, hk⟩)).val (p0 + 1) res s' := by
+    (hout' :
+      let P := canonicalSchedule h
+      let tl := canonicalTreeLayout h w base
+      let b := subtreeBase P lvl0 u₀.val P.depth
+      let c := subtreeCount P lvl0 P.depth
+      let U₁ := canonUnplacedDown P g xk 1 (Nat.one_le_of_lt P.two_le_depth)
+      ∀ off wd,
+        ((⟨k, hk⟩ : Fin len) ∈ U₁ →
+          off + wd ≤ waitBaseOffOf P P.depth + b * nodeWaitSliceBits P P.depth ∨
+            waitBaseOffOf P P.depth + (b + c) * nodeWaitSliceBits P P.depth ≤ off) →
+        (∀ r < c, (⟨k, hk⟩ : Fin len) ∈ pass1LeafPlaced g xk (b + r) →
+          off + wd ≤ leafSubBitOff tl.leafStageEnv (b + r) ∨
+            leafSubBitOff tl.leafStageEnv (b + r) + leafSubBitsOf P ≤ off) →
+        (off + wd ≤ workRadixArrOffOf P ∨
+          workSubtreeItemsOffOf P + len * (6 * descFieldBits P + 1) ≤ off) →
+        readBitsAt tl.mm.streamBase off wd w s'.mem = readBitsAt tl.mm.streamBase off wd w s.mem)
+    (hoth_it : ∀ i : Fin len, i.val ≠ k →
+      (∀ u, (⟨k, hk⟩ : Fin len) ∈ pass1LeafPlaced g xk u → i ∉ pass1LeafPlaced g xk u) →
+      readItemTuple (canonicalItemBuf h w base) s'.mem i.val =
+        readItemTuple (canonicalItemBuf h w base) s.mem i.val)
+    (hmode :
+      let P := canonicalSchedule h
+      let b := subtreeBase P lvl0 u₀.val P.depth
+      let U₁ := canonUnplacedDown P g xk 1 (Nat.one_le_of_lt P.two_le_depth)
+      let rK := (g.nodeAt P.depth le_rfl (xk ⟨k, hk⟩)).val - b
+      let cnt := ((pass1LeafPlaced g xk (b + rK)).filter fun i => i.val < k + 1).card
+      ((⟨k, hk⟩ : Fin len) ∉ U₁ ∧ ext' = extCur ∧
+        (cnt = leafN P →
+          Pass1LeafDone h w base lvl0 u₀.val rK scheme g xk oldCode highVal s'.mem) ∧
+        (cnt < leafN P →
+          Pass1LeafOpen h w base lvl0 u₀.val rK cnt g xk oldCode highVal s'.mem)) ∨
+      ((⟨k, hk⟩ : Fin len) ∈ U₁ ∧
+        ext' = pass1ExtCount lvl0 P.depth U₁ (k + 1) ∧
+        SubtreeWaitRow g xk w (canonicalTreeLayout h w base).mm.streamBase P.depth b
+          (subtreeCount P lvl0 P.depth) P.two_le_depth le_rfl
+          (fun r => U₁.filter fun i => (g.nodeAt P.depth le_rfl (xk i)).val = b + r)
+          (k + 1) s'.mem ∧
+        readItemTuple (canonicalItemBuf h w base) s'.mem k =
+          pass1CoordTuple g (P.depth - 1) (Nat.le_sub_of_add_le P.two_le_depth)
+            (Nat.sub_le _ _) (xk ⟨k, hk⟩)
+            (if lvl0 < P.depth then 0
+             else packSlotCode (P.idBits lvl0 / 4) (P.depth + 1) 0 (U₁.orderedRank ⟨k, hk⟩))
+            (oldCode ⟨k, hk⟩) (highVal ⟨k, hk⟩))) :
+    Pass1LeafInvBody h w base lvl0 u₀.val scheme g xk oldCode highVal s₀ (k + 1)
+      (g.nodeAt (canonicalSchedule h).depth le_rfl (xk ⟨k, hk⟩)).val (p0 + 1) ext' s' := by
   let P := canonicalSchedule h
   let b := subtreeBase P lvl0 u₀.val P.depth
   have ro := canonical_region_order h
-  have hbc := subtreeBase_add_count_le P hlvl0_d u₀
-  have hw_m := (pass1_waitRow_in_region P P.two_le_depth le_rfl hbc).2
-  have hlsh_it := ro.lsh_lt_wth.le.trans (hctx.wth_le_arr.trans hctx.arr_le_items)
-  have hne_lp {u : ℕ} {i : Fin len} (hi : i ∈ pass1LeafPlaced g xk u) : i.val ≠ k := fun he => by
-    obtain ⟨-, -, hn⟩ := Finset.mem_filter.mp hi
-    exact hn ((Fin.ext he : i = ⟨k, hk⟩).symm ▸ hk_ov)
-  refine ⟨hp.frontier_eq.trans hinv.frontier_eq, hp.wf, hcur', hp.result_eq, hp.wait_row,
+  have hbc := subtreeBase_add_count_le P cx.hlvl0_d u₀
+  have hw_s3 := (pass1_waitRow_in_region P P.two_le_depth le_rfl hbc).2.trans ro.m_s3
+  have hlsh_arr := ro.lsh_lt_wth.le.trans cx.hctx.wth_le_arr
+  have hkeep_it {u : ℕ} (hnot : (⟨k, hk⟩ : Fin len) ∉ pass1LeafPlaced g xk u)
+      {i : Fin len} (hi : i ∈ pass1LeafPlaced g xk u) :=
+    hoth_it i (fun he => hnot ((Fin.ext he : i = ⟨k, hk⟩) ▸ hi)) fun _ hk' hi' =>
+      match Finset.mem_filter.mp hi, Finset.mem_filter.mp hi' with
+      | ⟨_, h1, _⟩, ⟨_, h2, _⟩ => hnot ((h2.symm.trans h1) ▸ hk')
+  have hcur_eq {r : ℕ} (hmk : (⟨k, hk⟩ : Fin len) ∈ pass1LeafPlaced g xk (b + r)) :
+      r = (g.nodeAt P.depth le_rfl (xk ⟨k, hk⟩)).val - b ∧
+        (⟨k, hk⟩ : Fin len) ∉ canonUnplacedDown P g xk 1 (Nat.one_le_of_lt P.two_le_depth) :=
+    match Finset.mem_filter.mp hmk with
+    | ⟨_, hnr, hnov⟩ => ⟨by rw [hnr, Nat.add_sub_cancel_left], hnov⟩
+  refine ⟨hfr'.trans hinv.frontier_eq, hwf', hcur',
+    Or.elim hmode (fun ⟨hnov, he, _, _⟩ =>
+      he.trans (hinv.ext_eq.trans (pass1ExtCount_skip lvl0 P.depth hk hnov).symm))
+      (fun ⟨_, he, _, _⟩ => he),
+    Or.elim hmode (fun ⟨hnov, _, _, _⟩ => subtreeWaitRow_skip hinv.wait_row hk
+      (fun _ _ hm => hnov (Finset.mem_filter.mp hm).1) fun _ _ _ hhi =>
+        hout' _ _ (fun hov => absurd hov hnov)
+          (fun r hr _ => Or.inl (hhi.trans (hw_s3.trans
+            (leaf_hdr_bounds (w := w) (base := base) h
+              ⟨b + r, (Nat.add_lt_add_left hr b).trans_le hbc⟩).1)))
+          (Or.inl (hhi.trans (hw_s3.trans (ro.s3_l2.trans (ro.l2_lsh.trans hlsh_arr))))))
+      (fun ⟨_, _, hrow, _⟩ => hrow),
     fun r hr hc => ?_, fun r hr hc => ?_, fun i hi => ?_,
-    fun o d hw hs hwk => (hp.outside_eq o d hw (hwk.imp (·.trans hctx.arr_le_items) id)).trans
+    fun o d hw hs hwk => (hout' o d (fun _ => hw) (fun r hr _ => hs r hr) hwk).trans
       (hinv.outside_eq o d hw hs hwk)⟩
-  · rw [leaf_pref_card_skip g xk hk (fun hm => hne_lp hm rfl)] at hc
-    obtain ⟨hs_lo, hs_hi, -⟩ := leaf_hdr_bounds (w := w) (base := base) h
-      ⟨b + r, (Nat.add_lt_add_left hr b).trans_le hbc⟩
-    exact (hinv.leaf_done r hr hc).congr
-      (hp.outside_eq _ _ (Or.inr (hw_m.trans (ro.m_s3.trans hs_lo)))
-        (Or.inl (hs_hi.trans hlsh_it)))
-      (fun i hi => hp.other_eq i.val (hne_lp hi))
-  · dsimp only at hc ⊢
-    rw [leaf_pref_card_skip g xk hk (fun hm => hne_lp hm rfl)] at hc ⊢
-    refine ⟨fun i hi => (hp.other_eq i.val (hne_lp hi)).trans ((hinv.leaf_open r hr hc).1 i hi),
-      fun hpos => ?_⟩
-    have heq := leaf_partial_eq_cur hmono (hLP_card r hr) hk hpos hc
-    have hge := (mem_leaf_unplaced_iff g xk ⟨k, hk⟩).mp hk_ov
-    have hfull : pass1LeafPlaced g xk (b + r) ⊆
-        (pass1LeafPlaced g xk (b + r)).filter fun i => i.val < k := fun i hi => by
-      obtain ⟨-, hni, hnot⟩ := Finset.mem_filter.mp hi
-      have hlt_i := Nat.lt_of_not_ge (mt (mem_leaf_unplaced_iff g xk i).mpr hnot)
-      rw [hni, ← heq] at hlt_i
-      exact Finset.mem_filter.mpr ⟨hi, Nat.lt_of_not_ge fun hki =>
-        Nat.not_lt_of_ge (hge.trans (Finset.orderedRank_mono _ (Fin.le_def.mpr hki))) hlt_i⟩
-    exact absurd ((hLP_card r hr).symm.trans_le (Finset.card_le_card hfull)) (Nat.not_le_of_lt hc)
+  · by_cases hmk : (⟨k, hk⟩ : Fin len) ∈ pass1LeafPlaced g xk (b + r)
+    · obtain ⟨rfl, hnov⟩ := hcur_eq hmk
+      exact Or.elim hmode (fun ⟨_, _, hd, _⟩ => hd hc) (fun ⟨hov, _, _, _⟩ => absurd hov hnov)
+    · rw [Fin.card_filter_val_lt_succ hk, ite_eq_right hmk, Nat.add_zero] at hc
+      let uR : Fin (P.numNodes P.depth) := ⟨b + r, (Nat.add_lt_add_left hr b).trans_le hbc⟩
+      obtain ⟨hs_lo, hs_hi, -⟩ := leaf_hdr_bounds (w := w) (base := base) h uR
+      exact (hinv.leaf_done r hr hc).congr
+        (hout' _ _ (fun _ => Or.inr (hw_s3.trans hs_lo))
+          (fun r' hr' hm' => leafSub_disj h (u₁ := uR)
+            (u₂ := ⟨b + r', (Nat.add_lt_add_left hr' b).trans_le hbc⟩)
+            (fun he => hmk (Nat.add_left_cancel (show b + r' = b + r from he.symm) ▸ hm')))
+          (Or.inl (hs_hi.trans hlsh_arr)))
+        (fun _ hi => hkeep_it hmk hi)
+  · by_cases hmk : (⟨k, hk⟩ : Fin len) ∈ pass1LeafPlaced g xk (b + r)
+    · obtain ⟨rfl, hnov⟩ := hcur_eq hmk
+      exact Or.elim hmode (fun ⟨_, _, _, ho⟩ => ho hc) (fun ⟨hov, _, _, _⟩ => absurd hov hnov)
+    · dsimp only [Pass1LeafOpen] at hc ⊢
+      rw [Fin.card_filter_val_lt_succ hk, ite_eq_right hmk, Nat.add_zero] at hc ⊢
+      exact ⟨fun _ hi => (hkeep_it hmk hi).trans ((hinv.leaf_open r hr hc).1 _ hi),
+        fun hpos => absurd (leaf_partial_mem_cur cx.hmono
+          (leaf_fiber_stats cx.hload cx.hxk_inj cx.hxk_img hr).1 hk hpos hc) hmk⟩
   · rcases eq_or_ne i.val k with he | hne
     · obtain rfl : i = ⟨k, hk⟩ := Fin.ext he
-      have ht₀ := hinv.ov_items ⟨k, hk⟩ hk_ov
-      dsimp only at ht₀ ⊢
-      rw [ite_eq_right (Nat.lt_irrefl k)] at ht₀
-      rw [ite_eq_left (Nat.lt_succ_self k), hp.item_eq, ht₀]
-      rfl
-    · rw [hp.other_eq i.val hne, hinv.ov_items i hi]
+      exact Eq.trans
+        (Or.elim hmode (fun ⟨hnov, _, _, _⟩ => absurd hi hnov) (fun ⟨_, _, _, hki⟩ => hki))
+        (Eq.symm (ite_eq_left (Nat.lt_succ_self k)))
+    · rw [hoth_it i hne (fun _ _ hm => match Finset.mem_filter.mp hm with | ⟨_, _, hn⟩ => hn hi),
+        hinv.ov_items i hi]
       exact if_congr (by omega) rfl rfl
 
-private theorem leaf_collect_branch {U V n R p_min q_min p_max q_max len w base lvl0 k
-    curU placedU extCur rK p0 : ℕ}
-    {h : ValidRegime U V n R p_min q_min p_max q_max}
-    {scheme : DynamicMatching.Scheme (leafU (canonicalSchedule h)) (leafN (canonicalSchedule h))}
-    {g : (canonicalSchedule h).SeedAssignment}
-    {xk : Fin len → Fin (canonicalSchedule h).paddedUniv}
-    {oldCode highVal : Fin len → ℕ} {s₀ s : Memory.State}
-    (hU : U ≤ 2 ^ w) (hctx : CanonicalPreForestCtx h w)
+private theorem leaf_collect_branch {k curU placedU extCur p0 : ℕ} {s : Memory.State}
+    (cx : LeafScanCtx h w base lvl0 u₀ scheme g S xk s₀)
     (hfr_f : (canonicalTreeLayout h w base).mm.streamBase +
       packedWords (forestBitOffOf (canonicalSchedule h)) 1 w ≤ s.frontier)
-    (htab : MinimapTablesRep (canonicalTreeLayout h w base).mm
-      (leafX (canonicalSchedule h)) scheme s.mem)
-    (hch : ChooseTabRep (canonicalTreeLayout h w base).mm (canonicalTreeLayout h w base).mmRep
-      (chooseTabOffOf (canonicalSchedule h)) s.mem)
-    (hlvl0_1 : 1 ≤ lvl0) (hlvl0_d : lvl0 ≤ (canonicalSchedule h).depth)
-    (u₀ : Fin ((canonicalSchedule h).numNodes lvl0))
-    (hlen : len ≤ workMaxSubtreeItems (canonicalSchedule h))
-    (hmono : Monotone fun i => (g.nodeAt (canonicalSchedule h).depth le_rfl (xk i)).val)
-    (hLP_card : ∀ r < subtreeCount (canonicalSchedule h) lvl0 (canonicalSchedule h).depth,
-      (pass1LeafPlaced g xk (subtreeBase (canonicalSchedule h) lvl0 u₀.val
-        (canonicalSchedule h).depth + r)).card = leafN (canonicalSchedule h))
-    (hid_inj : Set.InjOn
-      (fun i : Fin len => (g.idAt (canonicalSchedule h).depth
-        (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth) le_rfl (xk i) :
-        Fin (leafU (canonicalSchedule h))))
-      (pass1LeafPlaced g xk
-        (subtreeBase (canonicalSchedule h) lvl0 u₀.val (canonicalSchedule h).depth + rK)))
+    (hlow : ∀ off wd, off + wd ≤ altSeedRegionOffOf (canonicalSchedule h) →
+      readBitsAt (canonicalTreeLayout h w base).mm.streamBase off wd w s.mem =
+        readBitsAt (canonicalTreeLayout h w base).mm.streamBase off wd w s₀.mem)
     (hk : k < len)
     (hinv : Pass1LeafInvBody h w base lvl0 u₀.val scheme g xk oldCode highVal s₀
       k curU placedU extCur s)
-    (hrK : rK < subtreeCount (canonicalSchedule h) lvl0 (canonicalSchedule h).depth)
-    (hnK : (g.nodeAt (canonicalSchedule h).depth le_rfl (xk ⟨k, hk⟩)).val =
-      subtreeBase (canonicalSchedule h) lvl0 u₀.val (canonicalSchedule h).depth + rK)
     (hp0_eq : p0 = (Finset.univ.filter fun i =>
       (g.nodeAt (canonicalSchedule h).depth le_rfl (xk i)).val =
         (g.nodeAt (canonicalSchedule h).depth le_rfl (xk ⟨k, hk⟩)).val).orderedRank ⟨k, hk⟩)
     (hp0_lt : p0 < leafN (canonicalSchedule h))
     (hcur' : FiberCursorInv Finset.univ
       (fun i => (g.nodeAt (canonicalSchedule h).depth le_rfl (xk i)).val) (k + 1)
-      (subtreeBase (canonicalSchedule h) lvl0 u₀.val (canonicalSchedule h).depth + rK) (p0 + 1)) :
+      (g.nodeAt (canonicalSchedule h).depth le_rfl (xk ⟨k, hk⟩)).val (p0 + 1)) :
     let P := canonicalSchedule h
-    let b := subtreeBase P lvl0 u₀.val P.depth
+    let uVal := (g.nodeAt P.depth le_rfl (xk ⟨k, hk⟩)).val
+    let rK := uVal - subtreeBase P lvl0 u₀.val P.depth
     let idVal := (g.idAt P.depth (Nat.one_le_of_lt P.two_le_depth) le_rfl (xk ⟨k, hk⟩)).val
     let arg : Pass1LeafCollectArgs :=
       ⟨canonicalLeafGroupEnv h w base lvl0 u₀.val, rK, p0, idVal, k⟩
@@ -1176,174 +1121,72 @@ private theorem leaf_collect_branch {U V n R p_min q_min p_max q_max len w base 
         (oldCode ⟨k, hk⟩) (highVal ⟨k, hk⟩) ∧
     Pass1LeafCollectPre w arg s ∧
     Memory.FramedTriple w s (pass1LeafCollectProg arg)
-      (12 + if p0 + 1 = leafN P then 278 * P.nFloor P.depth else 0) (pass1PreMod h w base)
+      (12 + if p0 + 1 = leafN P then 278 * P.nFloor P.depth else 0) (Ops.queryModSet h w base)
       (fun _ s' => Pass1LeafInvBody h w base lvl0 u₀.val scheme g xk oldCode highVal s₀
-        (k + 1) (b + rK) (p0 + 1) extCur s') := by
-  intro P b _ arg
+        (k + 1) uVal (p0 + 1) extCur s') := by
+  intro P _ rK _ _
+  let b := subtreeBase P lvl0 u₀.val P.depth
   let idOf : Fin len → Fin (leafU P) :=
     fun i => g.idAt P.depth (Nat.one_le_of_lt P.two_le_depth) le_rfl (xk i)
+  let LP := pass1LeafPlaced g xk (b + rK)
+  obtain ⟨hk_lo, hk_hi⟩ := cx.hrng ⟨k, hk⟩
+  have hrK : rK < subtreeCount P lvl0 P.depth := Nat.sub_lt_left_of_lt_add hk_lo hk_hi
+  have hnK : (g.nodeAt P.depth le_rfl (xk ⟨k, hk⟩)).val = b + rK := (Nat.add_sub_of_le hk_lo).symm
   have hrk_lt := lt_of_eq_of_lt hp0_eq.symm hp0_lt
-  have hk_lp : (⟨k, hk⟩ : Fin len) ∈ pass1LeafPlaced g xk (b + rK) :=
-    Finset.mem_filter.mpr ⟨Finset.mem_univ _, hnK,
-      mt (mem_leaf_unplaced_iff g xk ⟨k, hk⟩).mp (Nat.not_le_of_lt hrk_lt)⟩
+  have hk_nov := mt (mem_leaf_unplaced_iff g xk ⟨k, hk⟩).mp (Nat.not_le_of_lt hrk_lt)
+  have hk_lp : (⟨k, hk⟩ : Fin len) ∈ LP := Finset.mem_filter.mpr ⟨Finset.mem_univ _, hnK, hk_nov⟩
   obtain ⟨hpref, hrk_lp⟩ := leaf_pref_card_of_lt g xk hk hrk_lt
   rw [← hp0_eq, hnK] at hpref hrk_lp
+  have hprefK : (LP.filter fun i => i.val < k + 1).card = p0 + 1 := by
+    rw [Fin.card_filter_val_lt_succ hk, ite_eq_left hk_lp, hpref]
   obtain ⟨hopen_it, hopen_pr⟩ := hinv.leaf_open rK hrK (lt_of_eq_of_lt hpref hp0_lt)
-  have hcardK := hLP_card rK hrK
-  have hemb : (pass1LeafPlaced g xk (b + rK)).orderEmbOfFin hcardK ⟨p0, hp0_lt⟩ = ⟨k, hk⟩ := by
-    refine Eq.trans ?_ (orderEmbOfFin_orderedRank hcardK hk_lp (lt_of_eq_of_lt hrk_lp hp0_lt))
-    exact congrArg (fun j => (pass1LeafPlaced g xk (b + rK)).orderEmbOfFin hcardK j)
-      (Fin.ext hrk_lp.symm)
+  have hcardK := (leaf_fiber_stats cx.hload cx.hxk_inj cx.hxk_img hrK).1
+  have hprev (j : Fin (leafN P)) (hj : j.val < p0) :=
+    hopen_pr ((Nat.zero_lt_of_lt hj).trans_eq hpref.symm) hcardK j (hj.trans_eq hpref.symm)
+  have hemb : (pass1LeafPlaced g xk (b + rK)).orderEmbOfFin hcardK ⟨p0, hp0_lt⟩ = ⟨k, hk⟩ :=
+    (Finset.orderedRank_strictMonoOn LP).injOn (LP.orderEmbOfFin_mem hcardK _) hk_lp
+      ((card_filter_lt_orderEmbOfFin LP hcardK ⟨p0, hp0_lt⟩).trans hrk_lp.symm)
   refine ⟨hopen_it ⟨k, hk⟩ hk_lp, ?_⟩
   rcases Nat.lt_or_eq_of_le (Nat.succ_le_of_lt hp0_lt) with hacc | hfin
   · obtain ⟨hpre, hft⟩ := pass1LeafCollect_accum_spec (lvl0 := lvl0) (subRoot := u₀.val)
-      (rLeaf := rK) hU hfr_f hinv.wf hacc (idOf ⟨k, hk⟩).isLt
-      ((hk.trans_le hlen).trans (canonical_workMax_lt_two_pow_ptrBits h))
-    refine ⟨hpre, (hft.frame_mono Set.subset_union_right).mono (by omega) fun _ s' hp => ?_⟩
-    have hit (i : Fin len) : readItemTuple (canonicalItemBuf h w base) s'.mem i.val =
-        readItemTuple (canonicalItemBuf h w base) s.mem i.val :=
-      readItemTuple_congr fun _ _ hlo _ =>
-        hp.outside_eq _ _ (Or.inr ((Nat.le_add_right _ _).trans hlo))
-    exact leaf_inv_step_collect u₀ hlvl0_d hctx hmono hLP_card hk hinv hrK hnK hcur' hpref hk_lp
-      hp.frontier_eq hp.wf
-      (fun o d _ hwk => hp.outside_eq o d (hwk.imp id (Nat.le_add_right _ _).trans))
-      (fun i _ => hit i) (fun he => absurd he hacc.ne) fun _ =>
-        ⟨fun i hi => (hit i).trans (hopen_it i hi), fun _ j hj => by
-          rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hj) with hjlt | hjeq
-          · exact (hp.pair_other j.val hjlt.ne).trans
-              (hopen_pr ((Nat.zero_lt_of_lt hjlt).trans_eq hpref.symm) hcardK j
-                (hjlt.trans_eq hpref.symm))
+      (rLeaf := rK) cx.hU hfr_f hinv.wf hacc (idOf ⟨k, hk⟩).isLt
+      ((hk.trans_le cx.hlen).trans (canonical_workMax_lt_two_pow_ptrBits h))
+    refine ⟨hpre, (hft.frame_mono (S' := Ops.queryModSet h w base) Set.subset_union_right).mono
+      (by omega) fun _ s' hp => ?_⟩
+    have hit (i : Fin len) := readItemTuple_congr (e := canonicalItemBuf h w base) (idx := i.val)
+      fun _ _ hlo _ => hp.outside_eq _ _ (Or.inr ((Nat.le_add_right _ _).trans hlo))
+    exact hinv.step_leaf cx hk hp.frontier_eq hp.wf hcur'
+      (fun o d _ _ hwk => hp.outside_eq o d (hwk.imp id (Nat.le_add_right _ _).trans))
+      (fun i _ _ => hit i) (Or.inl ⟨hk_nov, rfl, fun hc => absurd (hprefK.symm.trans hc) hacc.ne,
+        fun _ => ⟨fun i hi => (hit i).trans (hopen_it i hi), fun _ _ j hj => by
+          rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp (hj.trans_eq hprefK)) with hjlt | hjeq
+          · exact (hp.pair_other j.val hjlt.ne).trans (hprev j hjlt)
           · dsimp only
             rw [show j = ⟨p0, hp0_lt⟩ from Fin.ext hjeq, hemb]
-            exact hp.pair_eq⟩
-  · obtain ⟨hpre, hft⟩ := pass1LeafCollect_finish_spec (idOf := idOf) hU hfr_f hinv.wf htab hch
-      hlvl0_1 hlvl0_d u₀.isLt hlen hrK hcardK hid_inj hfin fun j hj =>
-        hopen_pr ((Nat.zero_lt_of_lt hj).trans_eq hpref.symm) hcardK j (hj.trans_eq hpref.symm)
+            exact hp.pair_eq⟩⟩)
+  · obtain ⟨htab, hch⟩ := pass1_tables_congr cx.htab₀ cx.hch₀
+      fun _ _ hh => hlow _ _ (hh.trans cx.hdesc_alt)
+    obtain ⟨hpre, hft⟩ := pass1LeafCollect_finish_spec (idOf := idOf) cx.hU hfr_f hinv.wf htab hch
+      cx.hlvl0_1 cx.hlvl0_d u₀.isLt cx.hlen hrK hcardK
+      (fun _ h₁ _ h₂ hid => cx.leaf_id_inj
+        (match Finset.mem_filter.mp h₁, Finset.mem_filter.mp h₂ with
+         | ⟨_, hn₁, _⟩, ⟨_, hn₂, _⟩ => hn₁.trans hn₂.symm) hid) hfin hprev
     dsimp only [b, P] at hemb hpre hft
     rw [hemb] at hpre hft
-    refine ⟨hpre, (hft.frame_mono Set.subset_union_right).mono (by
-      rw [ite_eq_left hfin]
-      exact (Nat.add_comm _ _).le) fun _ s' hp => ?_⟩
-    exact leaf_inv_step_collect u₀ hlvl0_d hctx hmono hLP_card hk hinv hrK hnK hcur' hpref hk_lp
-      hp.frontier_eq hp.wf hp.outside_eq hp.unplaced_eq
-      (fun _ => ⟨hp.card_eq, hp.subIdx_eq, fun i hi => by
+    refine ⟨hpre, (hft.frame_mono (S' := Ops.queryModSet h w base) Set.subset_union_right).mono
+      (le_of_eq (by rw [ite_eq_left hfin, Nat.add_comm])) fun _ s' hp => ?_⟩
+    exact hinv.step_leaf cx hk hp.frontier_eq hp.wf hcur'
+      (fun o d _ hs hwk => hp.outside_eq o d (hs rK hrK hk_lp) hwk)
+      (fun i _ hni => hp.unplaced_eq i (hni _ hk_lp))
+      (Or.inl ⟨hk_nov, rfl, fun _ => ⟨hp.card_eq, hp.subIdx_eq, fun i hi => by
         rw [hp.placed_eq i hi, hopen_it i hi]
-        rfl⟩)
-      (fun hlt => by omega)
+        rfl⟩, fun hlt => absurd (lt_of_eq_of_lt hprefK.symm hlt) (Nat.not_lt.mpr hfin.ge)⟩)
 
-private theorem leaf_overflow_branch {U V n R p_min q_min p_max q_max len w base lvl0 k
-    curU placedU extCur p0 : ℕ}
-    {h : ValidRegime U V n R p_min q_min p_max q_max}
-    {scheme : DynamicMatching.Scheme (leafU (canonicalSchedule h)) (leafN (canonicalSchedule h))}
-    {g : (canonicalSchedule h).SeedAssignment}
-    {S : Finset (Fin (canonicalSchedule h).paddedUniv)}
-    {xk : Fin len → Fin (canonicalSchedule h).paddedUniv}
-    {oldCode highVal : Fin len → ℕ} {s₀ s : Memory.State}
-    (hU : U ≤ 2 ^ w) (hctx : CanonicalPreForestCtx h w)
-    (hfr_s : base + totalSpaceWords h w ≤ s.frontier)
-    (hsd : SeedsAndDescReady h w base g s.mem)
-    (hlvl0_d : lvl0 ≤ (canonicalSchedule h).depth)
-    (u₀ : Fin ((canonicalSchedule h).numNodes lvl0))
-    (hload : SubtreeLoadReady (canonicalSchedule h) g S lvl0 hlvl0_d u₀)
-    (hxk_inj : Function.Injective xk)
-    (hxk_img : Finset.univ.image xk = g.activeAt S lvl0 hlvl0_d u₀)
-    (hlen : len ≤ workMaxSubtreeItems (canonicalSchedule h))
-    (hmono : Monotone fun i => (g.nodeAt (canonicalSchedule h).depth le_rfl (xk i)).val)
-    (hrng : ∀ i : Fin len,
-      let P := canonicalSchedule h
-      let b := subtreeBase P lvl0 u₀.val P.depth
-      b ≤ (g.nodeAt P.depth le_rfl (xk i)).val ∧
-        (g.nodeAt P.depth le_rfl (xk i)).val < b + subtreeCount P lvl0 P.depth)
-    (hk : k < len)
+private theorem leaf_scan_step {k curU placedU extCur : ℕ} {s : Memory.State}
+    (cx : LeafScanCtx h w base lvl0 u₀ scheme g S xk s₀) (hk : k < len)
     (hinv : Pass1LeafInvBody h w base lvl0 u₀.val scheme g xk oldCode highVal s₀
       k curU placedU extCur s)
-    (hcur' : FiberCursorInv Finset.univ
-      (fun i => (g.nodeAt (canonicalSchedule h).depth le_rfl (xk i)).val) (k + 1)
-      (g.nodeAt (canonicalSchedule h).depth le_rfl (xk ⟨k, hk⟩)).val (p0 + 1))
-    (hrk_ge : leafN (canonicalSchedule h) ≤ (Finset.univ.filter fun i =>
-      (g.nodeAt (canonicalSchedule h).depth le_rfl (xk i)).val =
-        (g.nodeAt (canonicalSchedule h).depth le_rfl (xk ⟨k, hk⟩)).val).orderedRank ⟨k, hk⟩) :
-    let P := canonicalSchedule h
-    let buf := canonicalItemBuf h w base
-    let arg : Pass1OverflowArgs :=
-      ⟨stepWaitCtxOf (canonicalTreeLayout h w base), buf, P.idBits lvl0 / 4, lvl0, P.depth,
-        extCur, k, readItemTuple buf s.mem k⟩
-    (readItemTuple buf s.mem k).f3 = (g.nodeAt P.depth le_rfl (xk ⟨k, hk⟩)).val ∧
-    Pass1InnerOverflowPre w arg s ∧
-    Memory.FramedTriple w s (pass1InnerOverflowProg arg)
-      (282 + pass1EdgeCost P P.depth) (pass1PreMod h w base)
-      (fun res s' => Pass1LeafInvBody h w base lvl0 u₀.val scheme g xk oldCode highVal s₀
-        (k + 1) (g.nodeAt P.depth le_rfl (xk ⟨k, hk⟩)).val (p0 + 1) res s') := by
-  intro P buf arg
-  have hk_ov := (mem_leaf_unplaced_iff g xk ⟨k, hk⟩).mpr hrk_ge
-  have ht₀ : readItemTuple buf s.mem k =
-      pass1CoordTuple g P.depth (Nat.one_le_of_lt P.two_le_depth) le_rfl (xk ⟨k, hk⟩) 0
-        (oldCode ⟨k, hk⟩) (highVal ⟨k, hk⟩) :=
-    (hinv.ov_items ⟨k, hk⟩ hk_ov).trans (ite_eq_right (Nat.lt_irrefl k))
-  have hrK := Nat.sub_lt_left_of_lt_add (hrng ⟨k, hk⟩).1 (hrng ⟨k, hk⟩).2
-  obtain ⟨ho_pre, ho_ft⟩ := pass1InnerOverflow_row_spec (subRoot := u₀.val) hU hfr_s hinv.wf
-    hsd P.two_le_depth le_rfl hlvl0_d hlen hk (fun i _ => hrng i) hk_ov
-    (fun i₁ h₁ i₂ h₂ hid => hload.fiber_id_inj hxk_inj hxk_img hlvl0_d P.two_le_depth le_rfl
-      (Fin.ext ((Finset.mem_filter.mp h₁).2.trans (Finset.mem_filter.mp h₂).2.symm)) hid)
-    (leaf_fiber_stats hload hxk_inj hxk_img hrK).2 hinv.wait_row
-    ⟨congrArg ItemTuple.f0 ht₀, congrArg ItemTuple.f2 ht₀, congrArg ItemTuple.f3 ht₀⟩
-  dsimp only [arg]
-  rw [hinv.ext_eq]
-  exact ⟨congrArg ItemTuple.f3 ht₀, ho_pre, ho_ft.mono le_rfl fun _ _ hp =>
-    leaf_inv_step_overflow u₀ hlvl0_d hctx hmono
-      (fun r hr => (leaf_fiber_stats hload hxk_inj hxk_img hr).1) hk hinv hcur' hk_ov hp⟩
-
-private theorem leaf_scan_step_pre {w k curU placedU extCur uVal : ℕ}
-    {env : Pass1LeafScanEnv} {s : Memory.State} {it : ItemTuple}
-    (hrd_pre : ReadItemTuplePre w (env.buf, k) s)
-    (hrd_res : (Memory.spec 0).clientResult s (readItemTupleGenProg (env.buf, k)) = it)
-    (hrd_st : (Memory.spec 0).clientState s (readItemTupleGenProg (env.buf, k)) = s)
-    (hf3 : it.f3 = uVal) (hk1 : Fits w (k + 1))
-    (hp1 : Fits w ((if uVal = curU then placedU else 0) + 1))
-    (h1 : (if uVal = curU then placedU else 0) < env.lg.ls.mm.nLeaf →
-      env.lg.baseU ≤ uVal ∧ Pass1LeafCollectPre w
-        ⟨env.lg, uVal - env.lg.baseU, if uVal = curU then placedU else 0, it.f0, k⟩ s)
-    (h2 : ¬ (if uVal = curU then placedU else 0) < env.lg.ls.mm.nLeaf →
-      Pass1InnerOverflowPre w ⟨env.sw, env.buf, env.lg.qB, env.lvl0, env.sw.depth, extCur, k, it⟩
-        s) :
-    Pass1LeafScanStepPre w (env, ((k, curU), (placedU, extCur))) s := by
-  dsimp only [Pass1LeafScanStepPre]
-  rw [hrd_res, hrd_st, resetCursorProg_eq_pure, StateTransitionSpec.clientResult_pure,
-    StateTransitionSpec.clientState_pure, hf3]
-  exact ⟨hrd_pre, hk1, hp1, h1, h2⟩
-
-private theorem leaf_scan_step {U V n R p_min q_min p_max q_max w base lvl0 len k
-    curU placedU extCur : ℕ}
-    {h : ValidRegime U V n R p_min q_min p_max q_max}
-    {scheme : DynamicMatching.Scheme (leafU (canonicalSchedule h)) (leafN (canonicalSchedule h))}
-    {g : (canonicalSchedule h).SeedAssignment}
-    {S : Finset (Fin (canonicalSchedule h).paddedUniv)}
-    {xk : Fin len → Fin (canonicalSchedule h).paddedUniv}
-    {oldCode highVal : Fin len → ℕ} {s₀ s : Memory.State}
-    (hU : U ≤ 2 ^ w) (hctx : CanonicalPreForestCtx h w)
-    (hfr : base + totalSpaceWords h w ≤ s₀.frontier)
-    (hsd₀ : SeedsAndDescReady h w base g s₀.mem)
-    (htab₀ : MinimapTablesRep (canonicalTreeLayout h w base).mm
-      (leafX (canonicalSchedule h)) scheme s₀.mem)
-    (hch₀ : ChooseTabRep (canonicalTreeLayout h w base).mm (canonicalTreeLayout h w base).mmRep
-      (chooseTabOffOf (canonicalSchedule h)) s₀.mem)
-    (hlvl0_1 : 1 ≤ lvl0) (hlvl0_d : lvl0 ≤ (canonicalSchedule h).depth)
-    (u₀ : Fin ((canonicalSchedule h).numNodes lvl0))
-    (hload : SubtreeLoadReady (canonicalSchedule h) g S lvl0 hlvl0_d u₀)
-    (hxk_inj : Function.Injective xk)
-    (hxk_img : Finset.univ.image xk = g.activeAt S lvl0 hlvl0_d u₀)
-    (hxk_mono : Monotone fun i => (g.nodeAt (canonicalSchedule h).depth le_rfl (xk i)).val)
-    (hlen : len ≤ workMaxSubtreeItems (canonicalSchedule h)) (hlen_fit : len < 2 ^ w)
-    (hdesc_alt : descBaseOffOf (canonicalSchedule h) ≤ altSeedRegionOffOf (canonicalSchedule h))
-    (hrng : ∀ i : Fin len,
-      let P := canonicalSchedule h
-      let b := subtreeBase P lvl0 u₀.val P.depth
-      b ≤ (g.nodeAt P.depth le_rfl (xk i)).val ∧
-        (g.nodeAt P.depth le_rfl (xk i)).val < b + subtreeCount P lvl0 P.depth)
-    (hk : k < len)
-    (hinv : Pass1LeafInvBody h w base lvl0 u₀.val scheme g xk oldCode highVal s₀
-      k curU placedU extCur s)
-    (hmod : Memory.Modifies (pass1PreMod h w base) s₀ s) :
+    (hmod : Memory.Modifies (Ops.queryModSet h w base) s₀ s) :
     let P := canonicalSchedule h
     let fLeaf : Fin len → ℕ := fun i => (g.nodeAt P.depth le_rfl (xk i)).val
     let trig := (Finset.univ.filter fun i : Fin len =>
@@ -1354,66 +1197,63 @@ private theorem leaf_scan_step {U V n R p_min q_min p_max q_max w base lvl0 len 
     Pass1LeafScanStepPre w (env, ((k, curU), (placedU, extCur))) s ∧
     Memory.FramedTriple w s (pass1LeafScanStepProg (env, ((k, curU), (placedU, extCur))))
       ((294 + pass1EdgeCost P P.depth) + if k ∈ trig then 278 * P.nFloor P.depth else 0)
-      (pass1PreMod h w base)
+      (Ops.queryModSet h w base)
       (Pass1LeafInv h w base lvl0 u₀.val scheme g xk oldCode highVal s₀ (k + 1)) := by
   intro P fLeaf trig env
-  let b := subtreeBase P lvl0 u₀.val P.depth
-  have hfr_s := hfr.trans_eq hinv.frontier_eq.symm
+  have hfr_s := cx.hfr.trans_eq hinv.frontier_eq.symm
   have hfr_f := canonical_forest_frontier hfr_s
-  have hlow := leaf_outside_below_alt hctx hlvl0_d u₀ hinv.outside_eq
-  obtain ⟨hrd_pre, -, hrd_res, hrd_st, hrd_ft⟩ := pass1_readItem_step
-    (buf := canonicalItemBuf h w base)
-    (hctx.itemBuf_valid hfr_f ((Nat.succ_le_of_lt hk).trans hlen))
+  have hlow := leaf_outside_below_alt cx.hctx cx.hlvl0_d u₀ hinv.outside_eq
+  have hval := cx.hctx.itemBuf_valid hfr_f ((Nat.succ_le_of_lt hk).trans cx.hlen)
   obtain ⟨hp0_eq, hp0_le, hcur'⟩ :=
-    fiberCursorInv_step (hxk_mono.monotoneOn _) hk (Finset.mem_univ _) hinv.cursor
+    fiberCursorInv_step (cx.hmono.monotoneOn _) hk (Finset.mem_univ _) hinv.cursor
   let p0 := if fLeaf ⟨k, hk⟩ = curU then placedU else 0
-  have hk1 : Fits w (k + 1) := lt_of_le_of_lt (Nat.succ_le_of_lt hk) hlen_fit
+  have hk1 : Fits w (k + 1) := lt_of_le_of_lt (Nat.succ_le_of_lt hk) cx.hlen_fit
   have hp1 : Fits w (p0 + 1) := lt_of_le_of_lt (Nat.succ_le_succ hp0_le) hk1
   by_cases hp0_lt : p0 < leafN P
-  · have hnK : fLeaf ⟨k, hk⟩ = b + (fLeaf ⟨k, hk⟩ - b) := (Nat.add_sub_of_le (hrng ⟨k, hk⟩).1).symm
-    obtain ⟨htab, hch⟩ := pass1_tables_congr htab₀ hch₀ fun _ _ hh => hlow _ _ (hh.trans hdesc_alt)
-    obtain ⟨ht₀, hc_pre, hc_ft⟩ := leaf_collect_branch hU hctx hfr_f htab hch hlvl0_1 hlvl0_d
-      u₀ hlen hxk_mono (fun r hr => (leaf_fiber_stats hload hxk_inj hxk_img hr).1)
-      (fun i₁ h₁ i₂ h₂ hid => by
-        obtain ⟨-, hn₁, -⟩ := Finset.mem_filter.mp h₁
-        obtain ⟨-, hn₂, -⟩ := Finset.mem_filter.mp h₂
-        exact hload.fiber_id_inj hxk_inj hxk_img hlvl0_d P.two_le_depth le_rfl
-          (Fin.ext (hn₁.trans hn₂.symm)) hid)
-      hk hinv (Nat.sub_lt_left_of_lt_add (hrng ⟨k, hk⟩).1 (hrng ⟨k, hk⟩).2) hnK hp0_eq hp0_lt
-      (Eq.subst (motive := fun u => FiberCursorInv Finset.univ fLeaf (k + 1) u (p0 + 1)) hnK hcur')
-    have hcost : 12 + (0 + (12 + if p0 + 1 = leafN P then 278 * P.nFloor P.depth else 0)) ≤
-        (294 + pass1EdgeCost P P.depth) + if k ∈ trig then 278 * P.nFloor P.depth else 0 := by
-      by_cases hf : p0 + 1 = leafN P
+  · obtain ⟨ht₀, hc_pre, hc_ft⟩ := leaf_collect_branch cx hfr_f hlow hk hinv hp0_eq hp0_lt hcur'
+    have hf0 : (readItemTuple env.buf s.mem k).f0 = _ := congrArg ItemTuple.f0 ht₀
+    refine leaf_scan_step_of (env := env) (uVal := fLeaf ⟨k, hk⟩)
+      (c := 12 + if p0 + 1 = leafN P then 278 * P.nFloor P.depth else 0)
+      hval (congrArg ItemTuple.f3 ht₀) hk1 hp1
+      (fun _ => ⟨(cx.hrng ⟨k, hk⟩).1, by rwa [hf0]⟩) (fun hn => absurd hp0_lt hn)
+      (Memory.FramedTriple.ite (fun _ => ?_) (fun hn => absurd hp0_lt hn)) ?_
+    · rw [hf0]
+      exact hc_ft.call (c₂ := 0) subset_rfl fun _ _ hi _ => Memory.FramedTriple.pure ⟨rfl, hi⟩
+    · by_cases hf : p0 + 1 = leafN P
       · have hkt : k ∈ trig := Finset.mem_image.mpr ⟨⟨k, hk⟩, Finset.mem_filter.mpr
           ⟨Finset.mem_univ _, (congrArg (· + 1) hp0_eq.symm).trans hf⟩, rfl⟩
         rw [ite_eq_left hf, ite_eq_left hkt]
         omega
       · rw [ite_eq_right hf]
         omega
-    refine ⟨leaf_scan_step_pre hrd_pre (hrd_res.trans ht₀) hrd_st rfl hk1 hp1
-      (fun _ => ⟨(hrng ⟨k, hk⟩).1, hc_pre⟩) (fun hn => absurd hp0_lt hn), ?_⟩
-    dsimp only [pass1LeafScanStepProg]
-    refine Memory.FramedTriple.mono (hrd_ft.call_eq (Set.empty_subset _) ?_) hcost (fun _ _ => id)
-    rw [ht₀]
-    refine (resetCursor_framedTriple _ _ _ s).call_eq (Set.empty_subset _)
-      (Memory.FramedTriple.ite (fun _ => hc_ft.call (c₂ := 0) subset_rfl fun _ s' hinv' _ =>
-        Memory.FramedTriple.pure ⟨rfl, Eq.subst (motive := fun u =>
-          Pass1LeafInvBody h w base lvl0 u₀.val scheme g xk oldCode highVal s₀
-            (k + 1) u (p0 + 1) extCur s') hnK.symm hinv'⟩) (fun hn => absurd hp0_lt hn))
-  · have hsd := ready_of_scratch_stream_mod hsd₀
-      ((Nat.le_add_right _ _).trans (canonical_forest_frontier hfr)) hmod hlow
-    obtain ⟨hf3, ho_pre, ho_ft⟩ := leaf_overflow_branch hU hctx hfr_s hsd hlvl0_d u₀ hload
-      hxk_inj hxk_img hlen hxk_mono hrng hk hinv hcur' ((Nat.le_of_not_lt hp0_lt).trans_eq hp0_eq)
-    refine ⟨leaf_scan_step_pre hrd_pre hrd_res hrd_st hf3 hk1 hp1
-      (fun hc => absurd hc hp0_lt) (fun _ => ho_pre), ?_⟩
-    dsimp only [pass1LeafScanStepProg]
-    refine Memory.FramedTriple.mono ?_
-      (show 12 + (0 + (282 + pass1EdgeCost P P.depth)) ≤ _ by omega) (fun _ _ => id)
-    refine hrd_ft.call_eq (Set.empty_subset _)
-      ((resetCursor_framedTriple _ _ _ s).call_eq (Set.empty_subset _) ?_)
-    rw [hf3]
-    exact Memory.FramedTriple.ite (fun hc => absurd hc hp0_lt) fun _ =>
-      ho_ft.call (c₂ := 0) subset_rfl fun _ _ hinv' _ => Memory.FramedTriple.pure ⟨rfl, hinv'⟩
+  · have hk_ov := (mem_leaf_unplaced_iff g xk ⟨k, hk⟩).mpr
+      ((Nat.le_of_not_lt hp0_lt).trans_eq hp0_eq)
+    have ht₀ : readItemTuple (canonicalItemBuf h w base) s.mem k = _ :=
+      (hinv.ov_items ⟨k, hk⟩ hk_ov).trans (ite_eq_right (Nat.lt_irrefl k))
+    have hsd := ready_of_scratch_stream_mod cx.hsd₀
+      ((Nat.le_add_right _ _).trans (canonical_forest_frontier cx.hfr)) hmod hlow
+    have hrK := Nat.sub_lt_left_of_lt_add (cx.hrng ⟨k, hk⟩).1 (cx.hrng ⟨k, hk⟩).2
+    obtain ⟨ho_pre, ho_ft⟩ := pass1InnerOverflow_row_spec (subRoot := u₀.val) cx.hU hfr_s hinv.wf
+      hsd P.two_le_depth le_rfl cx.hlvl0_d cx.hlen hk (fun i _ => cx.hrng i) hk_ov
+      (fun _ h₁ _ h₂ hid => cx.leaf_id_inj
+        ((Finset.mem_filter.mp h₁).2.trans (Finset.mem_filter.mp h₂).2.symm) hid)
+      (leaf_fiber_stats cx.hload cx.hxk_inj cx.hxk_img hrK).2 hinv.wait_row
+      ⟨congrArg ItemTuple.f0 ht₀, congrArg ItemTuple.f2 ht₀, congrArg ItemTuple.f3 ht₀⟩
+    refine leaf_scan_step_of (env := env) (uVal := fLeaf ⟨k, hk⟩)
+      (c := 282 + pass1EdgeCost P P.depth) hval (congrArg ItemTuple.f3 ht₀) hk1 hp1
+      (fun hc => absurd hc hp0_lt) (fun _ => by rwa [hinv.ext_eq])
+      (Memory.FramedTriple.ite (fun hc => absurd hc hp0_lt) fun _ => ?_) (by omega)
+    rw [hinv.ext_eq]
+    exact ho_ft.call (c₂ := 0) subset_rfl fun _ _ hp _ => Memory.FramedTriple.pure
+      ⟨rfl, hinv.step_leaf cx hk hp.frontier_eq hp.wf hcur'
+        (fun o d hw _ hwk => hp.outside_eq o d (hw hk_ov)
+          (hwk.imp (·.trans cx.hctx.arr_le_items) id))
+        (fun i hne _ => hp.other_eq i.val hne)
+        (Or.inr ⟨hk_ov, hp.result_eq, hp.wait_row, by
+          rw [hp.item_eq, ht₀]
+          rfl⟩)⟩
+
+end LeafScan
 
 /-- Amortized pre-forest `Memory.FramedTriple` and `Pass1LeafScanPre` for `pass1LeafScanLoopProg`
 under `U ≤ 2 ^ w` (no `V ≤ 2 ^ w` or `TreeMemRep`). -/
@@ -1463,55 +1303,63 @@ theorem pass1LeafScan_spec {U V n R p_min q_min p_max q_max w base lvl0 len : �
   intro P tl env
   let b := subtreeBase P lvl0 u₀.val P.depth
   let fLeaf : Fin len → ℕ := fun i => (g.nodeAt P.depth le_rfl (xk i)).val
-  let trig := (Finset.univ.filter fun i : Fin len =>
-    (Finset.univ.filter fun j => fLeaf j = fLeaf i).orderedRank i + 1 = leafN P).image Fin.val
+  let F (u : ℕ) := Finset.univ.filter fun j => fLeaf j = u
+  let T := Finset.univ.filter fun i => (F (fLeaf i)).orderedRank i + 1 = leafN P
   have hctx := canonical_preForest_ctx h hU
   have hlen : len ≤ workMaxSubtreeItems P :=
     (hload.len_le_nHigh hxk_inj hxk_img hlvl0_1).trans (nHigh_le_workMax P hlvl0_1 hlvl0_d)
-  have hlen_fit : len < 2 ^ w := (hlen.trans_lt (canonical_workMax_lt_two_pow_ptrBits h)).trans_le
-    (Nat.pow_le_pow_right Nat.two_pos (canonical_ptrBits_bounds h hU).2)
-  have hsb₀ := (Nat.le_add_right _ _).trans (canonical_forest_frontier hfr)
   obtain ⟨hds, hsa, -, -⟩ := seedRegion_le_waitRegion P
-  have hdesc_alt : descBaseOffOf P ≤ altSeedRegionOffOf P :=
-    ((Nat.le_add_right _ _).trans hds).trans hsa
-  have hrng (i : Fin len) : b ≤ fLeaf i ∧ fLeaf i < b + subtreeCount P lvl0 P.depth := by
-    obtain ⟨-, -, hin⟩ := xk_nodeAt_inSubtree hxk_img hlvl0_d le_rfl i
-    exact ((inSubtree_iff_range P u₀ _).mp hin).2
-  have hstats := fun r hr => leaf_fiber_stats (r := r) hload hxk_inj hxk_img hr
-  have hinv₀ : Pass1LeafInv h w base lvl0 u₀.val scheme g xk oldCode highVal s₀ 0
-      ((0, 0), (0, 0)) s₀ :=
-    ⟨rfl, rfl, hwf₀, fiberCursorInv_zero _ _, (pass1ExtCount_zero _ _ _).symm, hrow₀,
-      fun _ _ hc => by
-        rw [Finset.filter_eq_empty_iff.mpr fun _ _ => Nat.not_lt_zero _, Finset.card_empty] at hc
-        exact absurd ((P.nLow_pos le_rfl).trans_eq hc.symm) (Nat.not_succ_le_zero 0),
-      fun _ _ _ => ⟨fun i _ => hbuf₀ i, fun hp => by
-        rw [Finset.filter_eq_empty_iff.mpr fun _ _ => Nat.not_lt_zero _, Finset.card_empty] at hp
-        exact absurd hp (Nat.lt_irrefl 0)⟩,
-      fun i _ => (hbuf₀ i).trans (ite_eq_right (Nat.not_lt_zero _)).symm,
-      fun _ _ _ _ _ => rfl⟩
+  have hrng (i : Fin len) : b ≤ fLeaf i ∧ fLeaf i < b + subtreeCount P lvl0 P.depth :=
+    match xk_nodeAt_inSubtree hxk_img hlvl0_d le_rfl i with
+    | ⟨_, _, hin⟩ => ((inSubtree_iff_range P u₀ _).mp hin).2
+  have cx : LeafScanCtx h w base lvl0 u₀ scheme g S xk s₀ :=
+    ⟨hU, hctx, hfr, hsd₀, htab₀, hch₀, hlvl0_1, hlvl0_d, hload, hxk_inj, hxk_img, hxk_mono, hlen,
+      (hlen.trans_lt (canonical_workMax_lt_two_pow_ptrBits h)).trans_le
+        (Nat.pow_le_pow_right Nat.two_pos (canonical_ptrBits_bounds h hU).2),
+      ((Nat.le_add_right _ _).trans hds).trans hsa, hrng⟩
+  have hzero (u : ℕ) : ((pass1LeafPlaced g xk u).filter fun i => i.val < 0).card = 0 := by
+    rw [Finset.filter_eq_empty_iff.mpr fun _ _ => Nat.not_lt_zero _, Finset.card_empty]
   obtain ⟨hsafe, hloop⟩ := Memory.FramedTriple.iterate_sum (w := w) (s := s₀) (d := env)
-    (n := len) (a₀ := ((0, 0), (0, 0))) (S := pass1PreMod h w base)
+    (n := len) (a₀ := ((0, 0), (0, 0))) (S := Ops.queryModSet h w base)
     (body := pass1LeafScanStepProg) (safe := Pass1LeafScanStepPre)
     (Q := fun _ s' => Pass1LeafScanPost h w base lvl0 u₀ scheme g xk oldCode highVal s₀ s')
-    (fun k => (294 + pass1EdgeCost P P.depth) + if k ∈ trig then 278 * P.nFloor P.depth else 0)
-    (Pass1LeafInv h w base lvl0 u₀.val scheme g xk oldCode highVal s₀) hinv₀
-    (fun k hk ⟨⟨k', curU⟩, ⟨placedU, extCur⟩⟩ s ⟨hk_eq, hinv⟩ hmod => by
+    (fun k => (294 + pass1EdgeCost P P.depth) +
+      if k ∈ T.image Fin.val then 278 * P.nFloor P.depth else 0)
+    (Pass1LeafInv h w base lvl0 u₀.val scheme g xk oldCode highVal s₀)
+    ⟨rfl, rfl, hwf₀, fiberCursorInv_zero _ _, (pass1ExtCount_zero _ _ _).symm, hrow₀,
+      fun _ _ hc => absurd (hc.symm.trans (hzero _)) (Nat.ne_of_gt (P.nLow_pos le_rfl)),
+      fun _ _ _ => ⟨fun i _ => hbuf₀ i, fun hp => (Nat.lt_irrefl 0 (hp.trans_eq (hzero _))).elim⟩,
+      fun i _ => (hbuf₀ i).trans (ite_eq_right (Nat.not_lt_zero _)).symm, fun _ _ _ _ _ => rfl⟩
+    (fun k hk ⟨⟨k', _⟩, ⟨_, _⟩⟩ _ ⟨hk_eq, hinv⟩ hmod => by
       subst hk_eq
-      exact leaf_scan_step hU hctx hfr hsd₀ htab₀ hch₀ hlvl0_1 hlvl0_d u₀ hload hxk_inj hxk_img
-        hxk_mono hlen hlen_fit hdesc_alt hrng hk hinv hmod)
-    (fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ s' ⟨_, hinv⟩ hmod =>
-      ⟨hinv.frontier_eq, hinv.wf,
-        ready_of_scratch_stream_mod hsd₀ hsb₀ hmod
-          (leaf_outside_below_alt hctx hlvl0_d u₀ hinv.outside_eq),
-        fun r hr => hinv.leaf_done r hr
-          ((congrArg Finset.card (Finset.filter_true_of_mem fun i _ => i.isLt)).trans
-            (hstats r hr).1),
-        hinv.wait_row, fun i hi => (hinv.ov_items i hi).trans (ite_eq_left i.isLt),
-        hinv.outside_eq⟩)
+      exact leaf_scan_step cx hk hinv hmod)
+    (fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ _ ⟨_, hinv⟩ hmod => ⟨hinv.frontier_eq, hinv.wf,
+      ready_of_scratch_stream_mod hsd₀ ((Nat.le_add_right _ _).trans (canonical_forest_frontier
+        hfr)) hmod (leaf_outside_below_alt hctx hlvl0_d u₀ hinv.outside_eq),
+      fun r hr => hinv.leaf_done r hr ((congrArg Finset.card (Finset.filter_true_of_mem
+        fun i _ => i.isLt)).trans (leaf_fiber_stats hload hxk_inj hxk_img hr).1),
+      hinv.wait_row, fun i hi => (hinv.ov_items i hi).trans (ite_eq_left i.isLt), hinv.outside_eq⟩)
   refine ⟨hsafe, ?_⟩
   dsimp only [pass1LeafScanLoopProg, pass1LeafScanRawProg]
-  refine Memory.FramedTriple.mono ?_ (leaf_cost_sum_le (nL := leafN P) fLeaf hrng) (fun _ _ => id)
-  exact hloop.call (c₂ := 0) subset_rfl fun _ _ hp _ => Memory.FramedTriple.pure (a := ()) hp
+  refine Memory.FramedTriple.mono (c := ∑ k ∈ Finset.range len, (294 + pass1EdgeCost P P.depth +
+      if k ∈ T.image Fin.val then 278 * P.nFloor P.depth else 0)) ?_ ?_ (fun _ _ => id)
+  · exact hloop.call (c₂ := 0) subset_rfl fun _ _ hp _ => Memory.FramedTriple.pure (a := ()) hp
+  · rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, smul_eq_mul,
+      ← Finset.sum_filter, Finset.sum_const, smul_eq_mul, Nat.mul_comm len, Nat.mul_left_comm _ 278]
+    refine Nat.add_le_add_left (Nat.mul_le_mul_left 278 (Nat.mul_le_mul_right _ ?_)) _
+    refine ((Finset.card_le_card (t := T.image Fin.val)
+      fun _ hx => (Finset.mem_filter.mp hx).2).trans (Finset.card_image_le (s := T))).trans ?_
+    refine (Finset.card_le_card_of_injOn (s := T) (t := Finset.range _) (fun i => fLeaf i - b)
+      (fun i _ => Finset.mem_range.mpr (Nat.sub_lt_left_of_lt_add (hrng i).1 (hrng i).2))
+      fun i₁ h₁ i₂ h₂ heq => ?_).trans_eq (Finset.card_range _)
+    have hf : fLeaf i₁ = fLeaf i₂ := (Nat.add_sub_of_le (hrng i₁).1).symm.trans
+      ((congrArg (b + ·) heq).trans (Nat.add_sub_of_le (hrng i₂).1))
+    have hr₂ := (Finset.mem_filter.mp h₂).2
+    rw [← hf] at hr₂
+    exact (Finset.orderedRank_strictMonoOn (F (fLeaf i₁))).injOn
+      (Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩)
+      (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hf.symm⟩)
+      (Nat.succ.inj ((Finset.mem_filter.mp h₁).2.trans hr₂.symm))
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild
 
