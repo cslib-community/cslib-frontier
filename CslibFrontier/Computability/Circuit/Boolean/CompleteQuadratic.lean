@@ -54,14 +54,8 @@ private theorem pairsBit_insert {s : Finset (Fin n)} {i : Fin n} (hi : i ∉ s)
     simp only [ite_true, card_insert_of_notMem h, Bool.and_true]
     generalize #{j ∈ s | x j = true} = k
     rw [Nat.choose_succ_succ, Nat.choose_one_right, show Nat.succ 1 = 2 from rfl]
-    simp only [Nat.odd_iff]
-    by_cases hk : k % 2 = 1
-    · rw [decide_eq_true hk, Bool.xor_true, Bool.eq_iff_iff]
-      simp only [decide_eq_true_eq, Bool.not_eq_true', decide_eq_false_iff_not]
-      omega
-    · rw [decide_eq_false hk, Bool.xor_false, Bool.eq_iff_iff]
-      simp only [decide_eq_true_eq]
-      omega
+    rw [Bool.eq_iff_iff, decide_eq_true_eq, Nat.odd_add', ← Nat.not_odd_iff_even]
+    by_cases hk : k % 2 = 1 <;> simp [Nat.odd_iff, hk]
 
 private theorem trace_and (p : Program signature n g) (u v : Wire n g) (x : BitString n) :
     (p.gate ⟨.and, ![u, v]⟩).trace interpretation x (.gate (Fin.last g)) =
