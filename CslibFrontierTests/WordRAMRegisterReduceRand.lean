@@ -34,41 +34,46 @@ open scoped ENNReal
 @[expose] def fiveRegRandCode : Code .standard 5 :=
   .seq (.op (.const 3 3)) (.rand 4 3)
 
-/-- Randomized `ExecRandBounded` and `ExecCodeDistBounded` witness reducing `Fin 5 → Fin 3`. -/
-theorem fiveRegRandCode_reduced :
-    let x0 : Data 5 := .init []
-    let x1 : Data 5 := x0.set 3 3
-    let m : ProbComp (Data 5 × ℕ) :=
-      do let z₁ ← pure (x1, 1)
-         let z₂ ← (fun k : Fin 4 => (x1.set 4 k.val, 1)) <$> ProbComp.unifFin 3
-         pure (z₂.1, z₁.2 + z₂.2)
-    (∃ m', ExecRandBounded 7 (targetBound 1 5 (2 ^ 6))
-        (compileCode exactAdditiveSimStandard true 0 5 fiveRegRandCode)
-        (emb 1 0 5 0 x0) m' ∧
-      Prod.fst <$> m' = (emb 1 0 5 0 ∘ Prod.fst) <$> m ∧
-      ProbComp.expect m' (fun z => (z.2 : ℝ≥0∞)) ≤
-        (dilation : ℝ≥0∞) * ProbComp.expect m (fun z => (z.2 : ℝ≥0∞))) ∧
-    ExecCodeDistBounded 7 (targetBound 1 5 (2 ^ 6))
-      (compileCode exactAdditiveSimStandard true 0 5 fiveRegRandCode)
-      (emb 1 0 5 0 x0) ((Prod.fst <$> m).eval.map (emb 1 0 5 0))
-      ((dilation : ℝ≥0∞) * ProbComp.expect m (fun z => (z.2 : ℝ≥0∞))) := by
-  intro x0 x1 m
-  have lay := FitsLayout.of_succWidth (r := 5) (w := 6) (base := 1) (off := 0) (slots := 5)
-    (Nat.zero_add 5).le (by decide) (by decide)
-  have h1 : ExecRandBounded (B := .standard) 6 (2 ^ 6) (.op (.const 3 3)) x0 (pure (x1, 1)) :=
+/-- Output-state and step-count law of `fiveRegRandCode` from `Data.init []`. -/
+@[expose] def fiveRegRandCodeLaw : ProbComp (Data 5 × ℕ) :=
+  let x1 : Data 5 := (Data.init []).set 3 3
+  do let z₁ ← pure (x1, 1)
+     let z₂ ← (fun k : Fin 4 => (x1.set 4 k.val, 1)) <$> ProbComp.unifFin 3
+     pure (z₂.1, z₁.2 + z₂.2)
+
+private theorem fiveRegRandCode_execRandBounded (L : ℕ) :
+    ExecRandBounded 6 L fiveRegRandCode (.init []) fiveRegRandCodeLaw := by
+  let x0 : Data 5 := .init []
+  let x1 : Data 5 := x0.set 3 3
+  have h1 : ExecRandBounded (B := .standard) 6 L (.op (.const 3 3)) x0 (pure (x1, 1)) :=
     .of_execBoundedExact (.op trivial (Data.put_of_fits (by decide : Fits 6 3)))
-  have h2 : ExecRandBounded (B := .standard) 6 (2 ^ 6) (.rand 4 3) x1
+  have h2 : ExecRandBounded (B := .standard) 6 L (.rand 4 3) x1
       ((fun k : Fin 4 => (x1.set 4 k.val, 1)) <$> ProbComp.unifFin 3) := by
     rw [map_eq_bind_pure_comp]
-    exact ExecRandBounded.rand (B := .standard) (w := 6) (L := 2 ^ 6)
+    exact ExecRandBounded.rand (B := .standard) (w := 6) (L := L)
       (dst := 4) (src := 3) (x := x1) (by decide)
-  have hm : ExecRandBounded 6 (2 ^ 6) fiveRegRandCode x0 m :=
-    Cslib.Program.ExecRand.seq (I := boundedInstructionSet 6 (2 ^ 6) .standard 5)
-      (evalRand := evalBoundedRandOp 6 (2 ^ 6)) (c₂ := Code.rand 4 3)
-      (m₂ := fun _ => (fun k : Fin 4 => (x1.set 4 k.val, 1)) <$> ProbComp.unifFin 3)
-      h1 fun _ hz => by
-        cases OracleComp.eq_of_mem_supportWith_pure hz
-        exact h2
+  exact Cslib.Program.ExecRand.seq (I := boundedInstructionSet 6 L .standard 5)
+    (evalRand := evalBoundedRandOp 6 L) (c₂ := Code.rand 4 3)
+    (m₂ := fun _ => (fun k : Fin 4 => (x1.set 4 k.val, 1)) <$> ProbComp.unifFin 3)
+    h1 fun _ hz => by
+      cases OracleComp.eq_of_mem_supportWith_pure hz
+      exact h2
+
+/-- Randomized `ExecRandBounded` and `ExecCodeDistBounded` witness reducing `Fin 5 → Fin 3`. -/
+theorem fiveRegRandCode_reduced :
+    (∃ m', ExecRandBounded 7 (targetBound 1 5 (2 ^ 6))
+        (compileCode exactAdditiveSimStandard true 0 5 fiveRegRandCode)
+        (emb 1 0 5 0 (.init [] : Data 5)) m' ∧
+      Prod.fst <$> m' = (emb 1 0 5 0 ∘ Prod.fst) <$> fiveRegRandCodeLaw ∧
+      ProbComp.expect m' (fun z => (z.2 : ℝ≥0∞)) ≤
+        (dilation : ℝ≥0∞) * ProbComp.expect fiveRegRandCodeLaw (fun z => (z.2 : ℝ≥0∞))) ∧
+    ExecCodeDistBounded 7 (targetBound 1 5 (2 ^ 6))
+      (compileCode exactAdditiveSimStandard true 0 5 fiveRegRandCode)
+      (emb 1 0 5 0 (.init [] : Data 5)) ((Prod.fst <$> fiveRegRandCodeLaw).eval.map (emb 1 0 5 0))
+      ((dilation : ℝ≥0∞) * ProbComp.expect fiveRegRandCodeLaw (fun z => (z.2 : ℝ≥0∞))) := by
+  have lay := FitsLayout.of_succWidth (r := 5) (w := 6) (base := 1) (off := 0) (slots := 5)
+    (Nat.zero_add 5).le (by decide) (by decide)
+  have hm := fiveRegRandCode_execRandBounded (2 ^ 6)
   exact ⟨compileCode_execRandBounded exactAdditiveSimStandard (hArity := arity_le_two_standard)
       (subWidth := true) (fun _ => widthSuccSpec_standard 6) lay hm,
     compileCode_execCodeDistBounded exactAdditiveSimStandard (hArity := arity_le_two_standard)
@@ -79,42 +84,22 @@ theorem fiveRegRandCode_reduced :
 `compileCode_execCodeDist_succ_width`, alongside a negative check that no nonempty universal
 `Op`-invariant can enforce `L = 16 < 2 ^ 6` across all `Op .standard 5`. -/
 theorem fiveRegRandCode_sameWidth_and_succWidth :
-    let x0 : Data 5 := .init []
-    let x1 : Data 5 := x0.set 3 3
-    let m : ProbComp (Data 5 × ℕ) :=
-      do let z₁ ← pure (x1, 1)
-         let z₂ ← (fun k : Fin 4 => (x1.set 4 k.val, 1)) <$> ProbComp.unifFin 3
-         pure (z₂.1, z₁.2 + z₂.2)
     ExecCodeDistBounded 6 (targetBound 1 5 16)
       (compileCode exactAdditiveSimStandard false 0 5 fiveRegRandCode)
-      (emb 1 0 5 0 x0) ((Prod.fst <$> m).eval.map (emb 1 0 5 0))
-      ((dilation : ℝ≥0∞) * ProbComp.expect m (fun z => (z.2 : ℝ≥0∞))) ∧
+      (emb 1 0 5 0 (.init [] : Data 5)) ((Prod.fst <$> fiveRegRandCodeLaw).eval.map (emb 1 0 5 0))
+      ((dilation : ℝ≥0∞) * ProbComp.expect fiveRegRandCodeLaw (fun z => (z.2 : ℝ≥0∞))) ∧
     ExecCodeDist 7
       (compileCode exactAdditiveSimStandard true 0 5 fiveRegRandCode)
-      (emb 1 0 5 0 x0) ((Prod.fst <$> m).eval.map (emb 1 0 5 0))
-      ((dilation : ℝ≥0∞) * ProbComp.expect m (fun z => (z.2 : ℝ≥0∞))) ∧
+      (emb 1 0 5 0 (.init [] : Data 5)) ((Prod.fst <$> fiveRegRandCodeLaw).eval.map (emb 1 0 5 0))
+      ((dilation : ℝ≥0∞) * ProbComp.expect fiveRegRandCodeLaw (fun z => (z.2 : ℝ≥0∞))) ∧
     ¬ ∃ Inv : Data 5 → Prop, (∃ x, Inv x) ∧
         ∀ (o : Op .standard 5) x y, Inv x → o.eval 6 x = some y →
           o.BoundedAccess 16 x ∧ Inv y := by
-  intro x0 x1 m
   have lay : FitsLayout 5 (targetWidth false 6) 1 0 5 16 :=
     FitsLayout.of_bound (Nat.zero_add 5).le (by decide) (by decide)
-  have h1 : ExecRandBounded (B := .standard) 6 16 (.op (.const 3 3)) x0 (pure (x1, 1)) :=
-    .of_execBoundedExact (.op trivial (Data.put_of_fits (by decide : Fits 6 3)))
-  have h2 : ExecRandBounded (B := .standard) 6 16 (.rand 4 3) x1
-      ((fun k : Fin 4 => (x1.set 4 k.val, 1)) <$> ProbComp.unifFin 3) := by
-    rw [map_eq_bind_pure_comp]
-    exact ExecRandBounded.rand (B := .standard) (w := 6) (L := 16)
-      (dst := 4) (src := 3) (x := x1) (by decide)
-  have hm : ExecRandBounded 6 16 fiveRegRandCode x0 m :=
-    Cslib.Program.ExecRand.seq (I := boundedInstructionSet 6 16 .standard 5)
-      (evalRand := evalBoundedRandOp 6 16) (c₂ := Code.rand 4 3)
-      (m₂ := fun _ => (fun k : Fin 4 => (x1.set 4 k.val, 1)) <$> ProbComp.unifFin 3)
-      h1 fun _ hz => by
-        cases OracleComp.eq_of_mem_supportWith_pure hz
-        exact h2
-  have hx0 : x0.Bounded 6 :=
-    ⟨fun _ => by simp [x0, Data.init, Fits], fun a => by cases a <;> simp [x0, Data.init, Fits]⟩
+  have hm := fiveRegRandCode_execRandBounded 16
+  have hx0 : (Data.init [] : Data 5).Bounded 6 :=
+    ⟨fun _ => by simp [Data.init, Fits], fun a => by cases a <;> simp [Data.init, Fits]⟩
   refine ⟨compileCode_execCodeDistBounded exactAdditiveSimStandard (hArity := arity_le_two_standard)
       (subWidth := false) (fun h => nomatch h) lay (.of_execRandBounded hm),
     compileCode_execCodeDist_succ_width exactAdditiveSimStandard (hArity := arity_le_two_standard)
