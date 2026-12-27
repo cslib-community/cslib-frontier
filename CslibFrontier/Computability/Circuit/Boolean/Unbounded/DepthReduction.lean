@@ -111,20 +111,12 @@ private theorem comp_le (hp : 0 ≤ p) (hp' : p ≤ 1) (hq : 0 ≤ q) (hq' : q �
     (B E : Finset (PartialAssignment (Fin n))) {u : ℝ} (hu : 0 ≤ u)
     (h : ∀ ρ ∉ B, rpProb q {θ | ρ.comp θ ∈ E} ≤ u) :
     rpProb (p * q) E ≤ rpProb p B + u := by
-  rw [rpProb_comp]
-  have he : rpProb p B + u = ∑ ρ : PartialAssignment (Fin n),
-      ((if ρ ∈ B then rpWeight p ρ else 0) + rpWeight p ρ * u) := by
-    rw [sum_add_distrib, ← sum_mul, sum_rpWeight, one_mul, ← sum_filter, filter_mem_eq_inter,
-      univ_inter, rpProb]
-  rw [he]
-  apply sum_le_sum
-  intro ρ _
-  have hr := rpWeight_nonneg hp hp' ρ
+  rw [rpProb_comp, ← rpExpect_indicator, ← rpExpect_const (n := n) p u, ← rpExpect_add]
+  apply rpExpect_mono hp hp'
+  intro ρ
   split_ifs with hρ
-  · exact (mul_le_of_le_one_right hr (rpProb_le_one hq hq' _)).trans
-      (le_add_of_nonneg_right (mul_nonneg hr hu))
-  · rw [zero_add]
-    exact mul_le_mul_of_nonneg_left (h ρ hρ) hr
+  · exact (rpProb_le_one hq hq' _).trans (le_add_of_nonneg_right hu)
+  · simpa only [zero_add] using h ρ hρ
 
 private theorem deep_comp (a : Bool) (f : BitString n → Fin k → Bool) (out : Fin m → List (Fin k))
     (hp : 0 ≤ p) (hp' : p ≤ 1) (hℓ : 1 ≤ ℓ) (r : ℕ) :
