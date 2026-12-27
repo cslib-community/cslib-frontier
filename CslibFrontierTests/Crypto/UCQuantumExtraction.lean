@@ -222,7 +222,7 @@ example {Ref : Type} [Fintype Ref] [DecidableEq Ref]
     (.pure (Sum.inl true))
     (Y₂ := fun _ c _ => c.elim) (Y₂' := fun _ c => c.elim)
     (fun _ c => c.elim)
-    (.pure true) (fun _ c => c.elim)
+    (.pure true)
     (fun _ => ∅) (fun _ => by simp) (fun _ c => c.elim) ψ hψ
   refine h.trans ?_
   norm_num
@@ -258,8 +258,6 @@ example {Ref : Type} [Fintype Ref] [DecidableEq Ref] (t : Fin 11 → Bool)
       (fun (v : Fin 11 → Bool) _ => PFunctor.FreeM.pure (decide (v = t')))
       (fun v => PFunctor.FreeM.pure (decide (v = t'))) fun v => .pure (decide (v = t')))
     (.read true (fun v => PFunctor.FreeM.pure (decide (v = t))) fun v => .pure (decide (v = t)))
-    (fun t' _ => .read true (fun v => PFunctor.FreeM.pure (decide (v = t')))
-      fun v => .pure (decide (v = t')))
     readHits
     (fun b => by
       cases b <;> simp [readHits])

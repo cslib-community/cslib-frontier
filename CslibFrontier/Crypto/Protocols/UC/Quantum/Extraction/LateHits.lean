@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOrac
 import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.CollisionProgress
 import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.TypedCollision
 import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Support
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 
 /-!
 # Late missed hits and collision bounds for compressed-oracle extraction
@@ -42,9 +43,6 @@ No new public definitions; all results are stated over `DBLocal`, `recordFirstHi
 * `Cslib.Crypto.Protocols.UC.Quantum.Extraction.norm_sq_not_valueHit_typedBridge_le`: a purified
   table state supported on `T x = t` has squared norm at most `(2 / 2 ^ n) * ‖χ‖ ^ 2` outside
   `valueHit t x` after applying `DBLayout.typedBridge`.
-* `Cslib.Crypto.Protocols.UC.Quantum.Extraction.exists_typedBridge_placedKraus_of_coupled`:
-  every history of a `RoutedOracle.Coupled` program preserves the image of `DBLayout.typedBridge`
-  while restricting table support to tables satisfying any output postcondition of the table side.
 * `Cslib.Crypto.Protocols.UC.Quantum.Extraction.massLast_lateDisagree_le`: when the first-hit
   measurement is deferred to the end of the two-stage experiment, late disagreement has mass at
   most `(2 * r / 2 ^ n + (32 / 9) * q ^ 3 / 2 ^ n) * ‖ψ‖ ^ 2`.
@@ -409,7 +407,8 @@ theorem DBLocal.collisionMass_le {V : Type} [Wires V] {X : Type} [Fintype X] [Li
         rw [show 2 * (j : ℝ) / 2 ^ n = (2 / 2 ^ n) * (j : ℝ) by ring,
           Real.sqrt_mul (by positivity)]
         ring]
-    exact (mul_le_mul_of_nonneg_left (sum_range_sqrt_le q) (by positivity)).trans_eq (by ring)
+    exact (mul_le_mul_of_nonneg_left (ForMathlib.Finset.sum_range_sqrt_le q)
+      (by positivity)).trans_eq (by ring)
   refine ((Real.sqrt_le_left (by positivity)).mp
     (hsqrt.trans (mul_le_mul_of_nonneg_right hsum (norm_nonneg _)))).trans_eq ?_
   calc (4 / 3 * √(2 / 2 ^ n) * ((q : ℝ) * √(q : ℝ)) * ‖φ‖) ^ 2
@@ -438,28 +437,6 @@ theorem norm_sq_not_valueHit_typedBridge_le {W V : Type} [Wires W] [Wires V] {X 
     Nat.cast_pow, Nat.cast_ofNat] at h
   exact mul_le_mul_of_nonneg_right h (sq_nonneg _)
 
-/-- Every individual history of a `RoutedOracle.Coupled` program preserves the range of
-`DBLayout.typedBridge` and restricts its purified-table preimage to tables satisfying any
-postcondition `P` guaranteed by the table-side program's histories. -/
-theorem exists_typedBridge_placedKraus_of_coupled {W V : Type} [Wires W] [Wires V] {X : Type}
-    [Fintype X] [DecidableEq X] {A : X → Type} [∀ x, Fintype (A x)] [∀ x, DecidableEq (A x)]
-    [∀ x, Nonempty (A x)] {n : ℕ} {L : OracleLayout.DBLayout V X n} {ι : W ↪ V}
-    (hι : L.Avoids ι) (Ref : Type) [Fintype Ref] [DecidableEq Ref]
-    {enc : (x : X) → A x ↪ (Fin n → Bool)} {α : Type}
-    {Y : Cslib.Quantum.TableRegister.Table A → ProbOracleComp (ClosedPorts W) α}
-    {Y' : ProbOracleComp (ClosedPorts V) α}
-    (hC : RoutedOracle.Coupled enc L ι Y Y')
-    (φ : EuclideanSpace ℂ (ClosedDev W Ref × Cslib.Quantum.TableRegister.Table A))
-    (P : Cslib.Quantum.TableRegister.Table A → α → Prop)
-    (hP : ∀ T (h : History (Y T)), P T (History.output (Y T) h))
-    (b : History Y') :
-    ∃ χ, (OracleLayout.placedKraus Ref Y' b).toEuclideanLin
-        (OracleLayout.DBLayout.typedBridge Ref enc hι φ) =
-          OracleLayout.DBLayout.typedBridge Ref enc hι χ ∧
-      ∀ p, χ.ofLp p ≠ 0 → P p.2 (History.output Y' b) :=
-  hC.exists_typedBridge_placedKraus_of_support hι φ (fun _ => True) (fun _ _ => trivial) P
-    (fun T _ => hP T) b
-
 private theorem massLast_lateDisagree_stage2_le {W V : Type} [Wires W] [Wires V] {X : Type}
     [Fintype X] [LinearOrder X] {n r : ℕ} {L : OracleLayout.DBLayout V X n} {ι : W ↪ V}
     (hι : L.Avoids ι) (Ref : Type) [Fintype Ref] [DecidableEq Ref] {β : Type}
@@ -485,8 +462,9 @@ private theorem massLast_lateDisagree_stage2_le {W V : Type} [Wires W] [Wires V]
   let S := readHits (History.output Y₂' h)
   let w := (OracleLayout.placedKraus Ref Y₂' h).toEuclideanLin v
   refine (sum_firstHitMeas_lateDisagree_le L Ref t S w).trans (add_le_add ?_ le_rfl)
-  obtain ⟨χh, hχh_eq, hχh_supp⟩ := exists_typedBridge_placedKraus_of_coupled hι Ref hC₂ χ
-    (fun T b => ∀ x ∈ readHits b, T x = t) hsound h
+  obtain ⟨χh, hχh_eq, hχh_supp⟩ := hC₂.exists_typedBridge_placedKraus_of_support hι χ
+    (fun _ => True) (fun _ _ => trivial) (fun T b => ∀ x ∈ readHits b, T x = t)
+    (fun T _ => hsound T) h
   have hS : ∑ x ∈ S, ‖(Cslib.Quantum.outcomeProjection
         (fun z : ClosedDev V Ref => decide (OracleLayout.DBLayout.valueHit t x (L.dbWires z.1)))
         false).toEuclideanLin w‖ ^ 2 ≤ (S.card : ℝ) * ((2 / 2 ^ n : ℝ) * ‖w‖ ^ 2) := by
@@ -551,6 +529,127 @@ theorem massLast_lateDisagree_le {W V : Type} [Wires W] [Wires V] {X : Type} [Fi
     refine (add_le_add le_rfl hcoll).trans_eq ?_
     rw [hu_eq, norm_embedVec]; ring
 
+/-! ### Internal helpers for deriving stage-2 `DBLocal` on reachable outputs -/
+
+private theorem nonempty_of_closedComp {V α : Type} :
+    ProbOracleComp (ClosedPorts V) α → Nonempty α
+  | .pure a => ⟨a⟩
+  | .liftBind (.inl _) cont => nonempty_of_closedComp (cont 0)
+  | .liftBind (.inr (.inl ⟨_, _, .unitary _⟩)) cont => nonempty_of_closedComp (cont ())
+  | .liftBind (.inr (.inl ⟨_, _, .measure⟩)) cont => nonempty_of_closedComp (cont fun _ => false)
+  | .liftBind (.inr (.inr ⟨g, _⟩)) _ => g.elim
+
+private theorem dbLocal_inv_sample {V : Type} [Wires V] {X : Type} [Fintype X] [LinearOrder X]
+    {n q k : ℕ} {L : OracleLayout.DBLayout V X n} {α : Type}
+    {cont : Fin (k + 1) → ProbOracleComp (ClosedPorts V) α}
+    (h : DBLocal L q (PFunctor.FreeM.liftBind (Sum.inl k) cont)) :
+    ∀ i, DBLocal L q (cont i) := by
+  generalize hY : (PFunctor.FreeM.liftBind (Sum.inl k) cont :
+    ProbOracleComp (ClosedPorts V) α) = Y at h
+  induction h with
+  | mono hq _ ih => exact fun i => (ih hY i).mono hq
+  | sample _ _ hc => cases hY; exact hc
+  | read _ _ _ => dsimp only [RoutedOracle.readStep] at hY; cases hY
+  | _ => cases hY
+
+private theorem dbLocal_inv_measure {V : Type} [Wires V] {X : Type} [Fintype X] [LinearOrder X]
+    {n q k : ℕ} {L : OracleLayout.DBLayout V X n} {α : Type} {w : Fin k ↪ V}
+    {cont : (Fin k → Bool) → ProbOracleComp (ClosedPorts V) α}
+    (h : DBLocal L q (PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨k, w, .measure⟩)) cont)) :
+    L.OwnsNot w ∧ ∀ x, DBLocal L q (cont x) := by
+  generalize hY : (PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨k, w, .measure⟩)) cont :
+    ProbOracleComp (ClosedPorts V) α) = Y at h
+  induction h with
+  | mono hq _ ih => exact ⟨(ih hY).1, fun x => ((ih hY).2 x).mono hq⟩
+  | measure _ hw _ hc => cases hY; exact ⟨hw, hc⟩
+  | read _ _ _ => dsimp only [RoutedOracle.readStep] at hY; cases hY
+  | _ => cases hY
+
+private theorem dbLocal_inv_unitary {V : Type} [Wires V] {X : Type} [Fintype X] [LinearOrder X]
+    {n q k : ℕ} {L : OracleLayout.DBLayout V X n} {α : Type}
+    {w : Fin k ↪ V} (hw : ∀ i j, w i ≠ L.scr j) {U : Gate k}
+    {cont : Unit → ProbOracleComp (ClosedPorts V) α}
+    (h : DBLocal L q (PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨k, w, .unitary U⟩)) cont)) :
+    DBLocal L q (cont ()) := by
+  generalize hY : (PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨k, w, .unitary U⟩)) cont :
+    ProbOracleComp (ClosedPorts V) α) = Y at h
+  induction h with
+  | mono hq _ ih => exact (ih hY).mono hq
+  | same _ _ _ _ hc => cases hY; exact hc
+  | query _ _ _ _ _ hc => cases hY; exact hc.mono (Nat.le_succ _)
+  | read x _ hc =>
+    dsimp only [RoutedOracle.readStep] at hY
+    cases hY
+    cases n with
+    | zero =>
+      have h0 : L.OwnsNot L.scr := ⟨fun i => i.elim0, fun i => i.elim0⟩
+      exact (DBLocal.measure L.scr h0 _ fun s =>
+        DBLocal.same L.scr h0 (OracleLayout.xorConstGate s) _ (hc _)).mono (Nat.le_succ _)
+    | succ m =>
+      exact absurd (OracleLayout.appendEmb_castAdd ..) (hw (Fin.castAdd (m + 2) 0) 0)
+  | _ => cases hY
+
+private theorem dbLocal_inv_readStep {V : Type} [Wires V] {X : Type} [Fintype X] [LinearOrder X]
+    {n q : ℕ} {L : OracleLayout.DBLayout V X n} {α : Type} {x : X}
+    {cont : (Fin n → Bool) → ProbOracleComp (ClosedPorts V) α}
+    (h : DBLocal L q (RoutedOracle.readStep (fun _ => .refl _) L x cont)) :
+    ∀ v, DBLocal L q (cont v) := by
+  have hv (v : Fin n → Bool) : typedDecode (Function.Embedding.refl _) v = v :=
+    typedDecode_apply (Function.Embedding.refl _) v
+  unfold RoutedOracle.readStep at h
+  generalize hY : (PFunctor.FreeM.liftBind _ _ : ProbOracleComp (ClosedPorts V) α) = Y at h
+  induction h with
+  | mono hq _ ih => exact fun v => (ih hY v).mono hq
+  | same _ _ _ _ hc =>
+    intro v
+    injection hY with _ h1
+    rw [← congrFun h1 ()] at hc
+    have ⟨hscr, hm⟩ := dbLocal_inv_measure hc
+    simpa only [hv] using dbLocal_inv_unitary hscr.2 (hm v)
+  | query _ _ _ _ _ hc =>
+    intro v
+    injection hY with _ h1
+    rw [← congrFun h1 ()] at hc
+    have ⟨hscr, hm⟩ := dbLocal_inv_measure hc
+    simpa only [hv] using (dbLocal_inv_unitary hscr.2 (hm v)).mono (Nat.le_succ _)
+  | read _ _ hc =>
+    intro v
+    dsimp only [RoutedOracle.readStep] at hY
+    injection hY with _ h1; have h1 := congrFun h1 ()
+    injection h1 with _ h2; have h2 := congrFun h2 v
+    injection h2 with _ h3; have h3 := congrFun h3 ()
+    rw [hv] at h3
+    exact h3.symm ▸ (hc v).mono (Nat.le_succ _)
+  | _ => cases hY
+
+private theorem dbLocal_of_coupled_bind {W V : Type} [Wires V] {X : Type} [Fintype X]
+    [LinearOrder X] {n q : ℕ} {L : OracleLayout.DBLayout V X n} {ι : W ↪ V} (hι : L.Avoids ι)
+    {α β : Type}
+    {Y₁ : Cslib.Quantum.TableRegister.Table (fun _ : X => Fin n → Bool) →
+      ProbOracleComp (ClosedPorts W) α}
+    {Y₁' : ProbOracleComp (ClosedPorts V) α}
+    (hC₁ : RoutedOracle.Coupled (fun _ => Function.Embedding.refl _) L ι Y₁ Y₁')
+    {K : α → ProbOracleComp (ClosedPorts V) β} (hD : DBLocal L q (Y₁' >>= K))
+    (h : History Y₁') : DBLocal L q (K (History.output Y₁' h)) := by
+  induction hC₁ with
+  | pure a => exact hD
+  | sample _ _ _ _ ih => exact ih h.1 (dbLocal_inv_sample hD h.1) h.2
+  | measure _ _ _ _ ih => exact ih h.1 ((dbLocal_inv_measure hD).2 h.1) h.2
+  | same w _ _ _ _ ih => exact ih (dbLocal_inv_unitary (fun i j => (hι (w i)).2 j) hD) h
+  | query aw ow hq _ _ _ _ ih =>
+    refine ih (dbLocal_inv_unitary (fun i j => ?_) hD) h
+    induction i using Fin.addCases with
+    | left i =>
+      rw [OracleLayout.DBLayout.queryEmb, OracleLayout.appendEmb_castAdd]
+      induction i using Fin.addCases with
+      | left i => rw [OracleLayout.appendEmb_castAdd]; exact hq.1.2 i j
+      | right i => rw [OracleLayout.appendEmb_natAdd]; exact hq.2.1.2 i j
+    | right i =>
+      rw [OracleLayout.DBLayout.queryEmb, OracleLayout.appendEmb_natAdd]
+      exact L.db_ne_scr _ j
+  | read _ _ cont' _ ih =>
+    exact ih _ (dbLocal_inv_readStep (cont := fun v => cont' v >>= K) hD _) h.2
+
 /-- In the wire-level two-stage first-hit recording experiment, the `histMass` of late
 disagreement between the recorded first-hit address and any read-hit address is at most
 `(q * (8 * √(2 / 2 ^ n)) + 2 * r / 2 ^ n + (32 / 9) * q ^ 3 / 2 ^ n) * ‖ψ‖ ^ 2`. -/
@@ -568,7 +667,6 @@ theorem histMass_recordFirstHit_lateDisagree_le {W V : Type} [Wires W] [Wires V]
     {Y₂' : (Fin n → Bool) → γ → ProbOracleComp (ClosedPorts V) β}
     (hC₂ : ∀ t c, RoutedOracle.Coupled (fun _ => Function.Embedding.refl _) L ι (Y₂ t c) (Y₂' t c))
     (hD : DBLocal L q (Y₁' >>= Sum.elim pure fun p => Y₂' p.1 p.2))
-    (hD₂ : ∀ t c, DBLocal L q (Y₂' t c))
     (readHits : β → Finset X) (hr : ∀ b, (readHits b).card ≤ r)
     (hsound : ∀ t c T (h : History (Y₂ t c T)),
       ∀ x ∈ readHits (History.output (Y₂ t c T) h), T x = t)
@@ -583,12 +681,29 @@ theorem histMass_recordFirstHit_lateDisagree_le {W V : Type} [Wires W] [Wires V]
         | some ξ => if ∃ x ∈ readHits p.1, some x ≠ ξ then 1 else 0) ≤
       (q * (8 * √(2 / 2 ^ n)) + 2 * (r : ℝ) / 2 ^ n + (32 / 9 : ℝ) * (q : ℝ) ^ 3 / 2 ^ n) *
         ‖ψ‖ ^ 2 := by
+  classical
+  have hY₂'' : ∃ Y₂'' : (Fin n → Bool) → γ → ProbOracleComp (ClosedPorts V) β,
+      (∀ t c, DBLocal L q (Y₂'' t c)) ∧
+        ∀ h : History Y₁', ∀ p, History.output Y₁' h = Sum.inr p → Y₂'' p.1 p.2 = Y₂' p.1 p.2 := by
+    by_cases hβ : Nonempty β
+    · obtain ⟨b₀⟩ := hβ
+      refine ⟨fun t c => if ∃ h : History Y₁', History.output Y₁' h = Sum.inr (t, c)
+          then Y₂' t c else PFunctor.FreeM.pure b₀, fun t c => ?_, fun h p hp => ?_⟩
+      · dsimp only
+        split_ifs with h
+        · obtain ⟨h, hh⟩ := h
+          simpa only [hh, Sum.elim_inr] using dbLocal_of_coupled_bind hι hC₁ hD h
+        · exact .pure b₀
+      · simp only [show ∃ h' : History Y₁', History.output Y₁' h' = Sum.inr (p.1, p.2) from
+          ⟨h, hp⟩, ↓reduceIte]
+    · exact ⟨Y₂', fun t c => (hβ (nonempty_of_closedComp (Y₂' t c))).elim, fun _ _ _ => rfl⟩
+  obtain ⟨Y₂'', hD₂'', hY₂''_eq⟩ := hY₂''
   let f : β → Option (Option X) → ℝ := fun b o =>
     match o with
     | none => 0
     | some ξ => if ∃ x ∈ readHits b, some x ≠ ξ then 1 else 0
   have hrec_diff := abs_histMass_recordFirstHit_sub_massLast_le hι rec hrec hrec_ι recEnc Ref
-    hC₁ hD₂ (Cslib.Quantum.PurifiedOracle.allPlus ψ) f
+    hC₁ hD₂'' (Cslib.Quantum.PurifiedOracle.allPlus ψ) f
     (fun b o => by
       cases o with | none => exact le_rfl | some _ => dsimp only [f]; split_ifs <;> norm_num)
     (fun b o => by
@@ -597,8 +712,17 @@ theorem histMass_recordFirstHit_lateDisagree_le {W V : Type} [Wires W] [Wires V]
   simp only [f, zero_mul] at hrec_diff
   have hlast := massLast_lateDisagree_le hι Ref hC₁ hC₂ hD readHits hr hsound ψ
   dsimp only at hrec_diff hlast
-  refine (sub_le_iff_le_add.mp (abs_sub_le_iff.mp hrec_diff).1).trans ?_
-  exact (add_le_add le_rfl (by convert hlast using 1)).trans_eq (by ring)
+  refine (le_of_eq ?_).trans ((sub_le_iff_le_add.mp (abs_sub_le_iff.mp hrec_diff).1).trans ?_)
+  · rw [histMass_bind, histMass_bind]
+    refine Finset.sum_congr rfl fun h _ => ?_
+    cases ho : History.output Y₁' h with
+    | inl _ => rfl
+    | inr p => simp only [Sum.elim_inr, hY₂''_eq h p ho]
+  · refine (add_le_add le_rfl (le_trans (le_of_eq ?_) hlast)).trans_eq (by ring)
+    refine Finset.sum_congr rfl fun h _ => ?_
+    cases ho : History.output Y₁' h with
+    | inl _ => rfl
+    | inr p => simp only [hY₂''_eq h p ho]
 
 /-- On any pure unit state `ψ`, the expected probability that the wire-level two-stage first-hit
 recording experiment outputs a read-hit address disagreeing with the recorded first-hit address is
@@ -617,7 +741,6 @@ theorem expect_recordFirstHit_lateDisagree_le {W V : Type} [Wires W] [Wires V] {
     {Y₂' : (Fin n → Bool) → γ → ProbOracleComp (ClosedPorts V) β}
     (hC₂ : ∀ t c, RoutedOracle.Coupled (fun _ => Function.Embedding.refl _) L ι (Y₂ t c) (Y₂' t c))
     (hD : DBLocal L q (Y₁' >>= Sum.elim pure fun p => Y₂' p.1 p.2))
-    (hD₂ : ∀ t c, DBLocal L q (Y₂' t c))
     (readHits : β → Finset X) (hr : ∀ b, (readHits b).card ≤ r)
     (hsound : ∀ t c T (h : History (Y₂ t c T)),
       ∀ x ∈ readHits (History.output (Y₂ t c T) h), T x = t)
@@ -634,7 +757,7 @@ theorem expect_recordFirstHit_lateDisagree_le {W V : Type} [Wires W] [Wires V] {
           ((norm_embedVec ψ).trans hψ))).map Prod.fst p).toReal ≤
       q * (8 * √(2 / 2 ^ n)) + 2 * (r : ℝ) / 2 ^ n + (32 / 9 : ℝ) * (q : ℝ) ^ 3 / 2 ^ n := by
   have h := histMass_recordFirstHit_lateDisagree_le hι rec hrec hrec_ι recEnc Ref
-    hC₁ hC₂ hD hD₂ readHits hr hsound ψ
+    hC₁ hC₂ hD readHits hr hsound ψ
   rw [OracleLayout.DBLayout.typedBridge_allPlus,
     histMass_eq_sum_runWith (V := V) _ _ ((norm_embedVec ψ).trans hψ)] at h
   exact h.trans_eq (by rw [hψ, one_pow, mul_one])
