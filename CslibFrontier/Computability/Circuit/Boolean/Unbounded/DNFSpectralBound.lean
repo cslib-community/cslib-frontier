@@ -17,8 +17,6 @@ import CslibFrontier.Computability.DecisionTree.RestrictionSpectrum
 import CslibFrontier.Computability.DecisionTree.Switching
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegreePart
 import CslibFrontier.Foundations.BooleanAnalysis.SpectralConcentration
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 
 /-!
 # Low-degree spectral norm and sparse concentration of a DNF
