@@ -160,6 +160,25 @@ theorem expect_piecewise_eq_sum (f : (ι → Bool) → ℝ) (J : Finset ι) (x :
   rw [fourierCoeff_expect_piecewise]
   split_ifs <;> simp
 
+/-- A constant restriction on a subcube of codimension `#J` forces a Fourier
+coefficient supported on `J` of magnitude at least the absolute constant
+divided by `2 ^ #J`. -/
+theorem exists_le_abs_fourierCoeff_of_piecewise (f : (ι → Bool) → ℝ) (J : Finset ι) (x : ι → Bool)
+    (he : ∀ z, f (J.piecewise x z) = f x) :
+    ∃ S ⊆ J, |f x| / 2 ^ #J ≤ |fourierCoeff f S| := by
+  have hs := expect_piecewise_eq_sum f J x
+  simp only [he, Fintype.expect_const, filter_subset_univ] at hs
+  obtain ⟨S, hS, hmax⟩ := J.powerset.exists_max_image (fun T => |fourierCoeff f T|)
+    ⟨∅, mem_powerset.mpr (empty_subset _)⟩
+  refine ⟨S, mem_powerset.mp hS, (div_le_iff₀ (by positivity)).mpr ?_⟩
+  calc
+    |f x| ≤ ∑ T ∈ J.powerset, |fourierCoeff f T| := by
+      rw [hs]
+      exact abs_sum_mul_chi_le J.powerset (fourierCoeff f) x
+    _ ≤ ∑ _T ∈ J.powerset, |fourierCoeff f S| := sum_le_sum hmax
+    _ = _ := by
+      rw [sum_const, card_powerset, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat, mul_comm]
+
 /-- The mean square distance from `f` to its average over the coordinates outside `J` is the
 Fourier weight of `f` outside the subsets of `J`. -/
 theorem expect_sub_expect_piecewise_sq (f : (ι → Bool) → ℝ) (J : Finset ι) :
