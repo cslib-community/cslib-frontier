@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 91 | 0 | 25 | 0 | 20 | **66.9%** | 60.7% |
 | Theorem | 309 | 9 | 2.9% | 300 | 159 | 5 | 55 | 0 | 81 | **54.7%** | 53.1% |
 | Lemma | 142 | 76 | 53.5% | 66 | 38 | 0 | 12 | 0 | 16 | **57.6%** | 26.8% |
-| Exercise | 440 | 115 | 26.1% | 325 | 106 | 3 | 30 | 0 | 186 | **33.5%** | 24.8% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **394** | **8** | **122** | **0** | **303** | **48.6%** | **38.6%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 108 | 3 | 30 | 0 | 184 | **34.2%** | 25.2% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **396** | **8** | **122** | **0** | **301** | **48.9%** | **38.8%** |
 
 ### Rationale for non-reusable items
 
@@ -34,7 +34,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 83 | 0 | 13 | 10 | **78.3%** |
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | **100.0%** |
-| Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 30 | 1 | 8 | 7 | **67.4%** |
+| Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 32 | 1 | 8 | 5 | **71.7%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 21 | 1 | 9 | 46 | **28.6%** |
 | Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 19 | 1 | 15 | 29 | **31.2%** |
@@ -340,7 +340,7 @@ Audited 88 items (75 formalizable, 13 not reusable): **75 covered** (100.0% of f
 
 ## Chapter 4: DNF formulas and small-depth circuits
 
-Audited 57 items (46 formalizable, 11 not reusable): **31 covered** (67.4% of formalizable; 30 direct, 1 source corrected), 8 partial, 7 not located.
+Audited 57 items (46 formalizable, 11 not reusable): **33 covered** (71.7% of formalizable; 32 direct, 1 source corrected), 8 partial, 5 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -387,7 +387,7 @@ Audited 57 items (46 formalizable, 11 not reusable): **31 covered** (67.4% of fo
 | Ex. 4.4, Heavy low-degree Fourier coefficient and weak learning of size-s DNFs | Exercise | 107 | **Not located.** Heavy coefficient `abs(f̂(S)) ≥ Ω(1/s)` at degree `≤ log s + O(1)` and weak learner for DNFs are not located. |
 | Ex. 4.5, Verify Proposition 4.12 | Exercise | 108 | **Not reusable.** Proof-completion exercise duplicating Proposition 4.12 with no separate reusable statement. |
 | Ex. 4.6, Verify Proposition 4.14 | Exercise | 108 | **Not reusable.** Proof-completion exercise duplicating Proposition 4.14 (`Cslib.BitString.fourierCoeff_signVal_tribes_empty`, `Cslib.BitString.fourierCoeff_signVal_tribes_of_ne_empty`) with no separate reusable statement. |
-| Ex. 4.7, Truly unbiased function with O(log n / n) influences | Exercise | 108 | **Not located.** Exact-balance modification of `Tribes_n` with `E[f] = 0` is not located. |
+| Ex. 4.7, Truly unbiased function with O(log n / n) influences | Exercise | 108 | **Covered.** `exists_expect_eq_zero_influence_le_of_tribes` in [BalancedInfluence.lean](../CslibFrontier/Foundations/BooleanAnalysis/BalancedInfluence.lean) enlarges the truth set of Tribes to exactly half the cube. Each influence is at most twice its original value, hence at most `12 ln(n)/n` for widths at least two. |
 | Ex. 4.8, Exact spectral 1-norm of read-once width-w DNFs and Tribes_n | Exercise | 108 | **Not located.** Exact spectral 1-norm computation for read-once DNFs is not located. |
 | Ex. 4.9, Fourier-free proof of Corollary 4.18 | Exercise | 108 | **Not reusable.** Alternative-proof exercise for Corollary 4.18 yielding no new theorem. |
 | Ex. 4.10, Tighten the constant factor on log s in Theorem 4.20 | Exercise | 108 | **Not reusable.** Open-ended constant-optimization exercise without a single pinned target theorem statement. |
@@ -396,7 +396,7 @@ Audited 57 items (46 formalizable, 11 not reusable): **31 covered** (67.4% of fo
 | Ex. 4.13, Standard fan-in-2 De Morgan circuits and parity size O(n) | Exercise | 108 | **Partial.** Part (b) linear-size fan-in-2 circuit for parity is covered by `Cslib.Circuits.Boolean.exists_computes_parity` and `Cslib.Circuits.Boolean.complexity_parity_le` in [Circuit/Boolean/Parity.lean](../CslibFrontier/Computability/Circuit/Boolean/Parity.lean); remaining circuit-conversion subparts are not packaged. |
 | Ex. 4.14, CNF size lower bound w^s for Tribes_{w,s} | Exercise | 109 | **Not located.** Exponential CNF size lower bound `w^s` for `Tribes_{w,s}` is not located. |
 | Ex. 4.15, Tribes_n is Ω(1)-far from every (3/4)n-junta | Exercise | 109 | **Covered.** `Cslib.BitString.one_div_256_le_hammingDist_tribes_div` in [TribesJunta.lean](../CslibFrontier/Foundations/BooleanAnalysis/TribesJunta.lean) proves distance at least `1/256` from every `(3/4)n`-junta. |
-| Ex. 4.16, Transitive-symmetric function with Var ≥ Ω(1) has I[f] ≥ Ω(log n) | Exercise | 109 | **Not located.** Immediate consequence of KKL (`Cslib.BitString.exists_expect_sub_expect_sq_mul_log_card_div_le_influence`) and `Cslib.BitString.influence_signVal_eq_of_isPretransitive`, not stated as a standalone theorem. |
+| Ex. 4.16, Transitive-symmetric function with Var ≥ Ω(1) has I[f] ≥ Ω(log n) | Exercise | 109 | **Covered.** `expect_sub_expect_sq_mul_log_card_div_le_totalInfluence` in [BalancedInfluence.lean](../CslibFrontier/Foundations/BooleanAnalysis/BalancedInfluence.lean) combines KKL and equality of the coordinate influences to give `I[f] ≥ Var[f] ln(n)/4`. |
 | Ex. 4.17, Sharp total influence bound I[f] ≤ w for width-w CNF/DNF | Exercise | 109 | **Not located.** Decision-tree / permutation argument proving `I[f] ≤ w` is not located. |
 | Ex. 4.18, Random monotone DNF and non-existence of small DNFs | Exercise | 109 | **Not located.** Random monotone DNF construction is not located. |
 | Ex. 4.19, Baby Switching Lemma with constant 3 | Exercise | 110 | **Covered.** `existsUnique_firstTerm_update` in [DecisionTree/Switching.lean](../CslibFrontier/Computability/DecisionTree/Switching.lean) gives the unique fixing for any free variable of the first surviving term. [DecisionTree/BabySwitching.lean](../CslibFrontier/Computability/DecisionTree/BabySwitching.lean) bounds the fiber by the width and uses `rpWeight_eq_mul_update_some` to obtain `3δw`. |
