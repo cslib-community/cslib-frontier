@@ -388,6 +388,20 @@ example {α : Type u} {β : Type v} (μ : PMF α) (f : α → β) :
   rhl_step
   rhl_pure
 
+/-- `Coupled.of_map_eq` couples a joint state distribution with its projected marginal and
+supports postconditions that hold only on the left distribution's support. -/
+example {α : Type u} {β : Type v} {γ : Type w} (μ : PMF (α × β × γ)) (ν : PMF (α × β))
+    (hmap : μ.map (Prod.map id Prod.fst) = ν) :
+    Coupled μ ν (fun (a, b, _) (a', b') => a = a' ∧ b = b') :=
+  Coupled.of_map_eq hmap fun _ _ => ⟨rfl, rfl⟩
+
+example :
+    Coupled (PMF.pure (3, true)) (PMF.pure 3) (fun x y => x.1 = y ∧ x.2 = true) :=
+  Coupled.of_map_eq (f := Prod.fst) (PMF.pure_map _ _) fun x hx => by
+    rw [PMF.mem_support_pure_iff] at hx
+    subst hx
+    exact ⟨rfl, rfl⟩
+
 example {β₁ : Type u} {α₂ : Type v} {β₂ : Type w} (b₁ : β₁) (μ₂ : PMF α₂) (f₂ : α₂ → β₂)
     (R : β₁ → β₂ → Prop) (h : ∀ a₂ ∈ μ₂.support, R b₁ (f₂ a₂)) :
     Coupled (PMF.pure b₁) (μ₂.bind fun a₂ => PMF.pure (f₂ a₂)) R := by

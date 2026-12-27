@@ -12,6 +12,8 @@ import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.Autocorrelati
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.CovarianceMethod
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.InfiniteMemory
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.MinimumDelay
+import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.RationalDensity
+import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.SpectralDensity
 
 /-!
 # Linear prediction
@@ -230,4 +232,90 @@ register_result "infinite-memory-prediction" where
     values can be recovered from the present and earlier errors. Not included: condition (4.8.8) \
     for purely nondeterministic sequences, a minimum delay filter with infinite memory in terms \
     of its transfer function, that the optimal filter has minimum delay, spectral factorization, \
-    and the error formula of Theorem 4.9.3."
+    and the error formula of Theorem 4.9.3, which has the entry infinite-past-prediction-error."
+
+register_result "infinite-past-prediction-error" where
+  title := "The least error of a prediction from the infinite past is the geometric mean of the \
+    spectral density"
+  topic := "signal processing"
+  sources := [
+    { paper := GershoGray1992,
+      theorem := "Theorem 4.9.3 and the prediction gain (4.9.27), (4.9.28)",
+      locator := "Section 4.9, pp. 123-124" },
+    { paper := Bingham2012,
+      theorem := "Theorem 3 (i) and (iv) for an absolutely continuous spectral measure",
+      locator := "Section 3" }
+  ]
+  theorems := [
+    Cslib.LinearPrediction.HasSpectralDensity.norm_innovation_sq_eq,
+    Cslib.LinearPrediction.HasSpectralDensity.innovation_ne_zero_iff,
+    Cslib.LinearPrediction.HasSpectralDensity.predictionGain_eq
+  ]
+  corollaries := [
+    Cslib.LinearPrediction.HasSpectralDensity.norm_innovation_sq_eq_infimum,
+    Cslib.LinearPrediction.HasSpectralDensity.norm_sq_eq
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-180 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked \
+    all registered statements, the definitions and the entry at commit 85cff95f82 against the page \
+    images of Section 4.9 of Gersho and Gray and Section 3 of Bingham. Since then only its \
+    wording suggestions were applied; no registered statement has changed. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23069#issuecomment-8108090973"
+  scope := "A stationary sequence in a real inner product space whose autocorrelation values are \
+    the Fourier coefficients of a nonnegative integrable spectral density. The frequency is a \
+    point of a circle of any length, with the normalized measure; the circle of Gersho and Gray \
+    has length one and that of Bingham has length 2 pi. The process of Bingham may be complex; \
+    here it is real. The projection onto the closed span of \
+    the earlier values must exist, which is always so in a complete space. The error formula and \
+    the prediction gain assume that the density is positive almost everywhere and that its \
+    logarithm is integrable. Gersho and Gray assume a positive density in their derivation, not \
+    in the statement of Theorem 4.9.3, and use the Fourier coefficients of the logarithm without \
+    stating that it is integrable. Without these conditions the least error is zero, which is \
+    part (i) of the theorem in Bingham and is not stated by Gersho and Gray. The proof does not \
+    use a spectral factorization; it uses the theorem of Szego in the entry szego-infimum. Not \
+    included: spectral measures with a singular part, parts (ii) and (iii) of the theorem in \
+    Bingham, spectral factorization, and the optimal filter."
+
+register_result "rational-density-prediction" where
+  title := "The optimal prediction from the infinite past for a rational spectral density, by \
+    spectral factorization"
+  topic := "signal processing"
+  sources := [
+    { paper := GershoGray1992,
+      theorem := "The spectral factorization of a rational density and the optimal prediction \
+        error filter, with the density of Problems 4.9 and 4.15",
+      locator := "Section 4.9, pp. 120-121; Problems 4.9 and 4.15, pp. 126-127 and 129" }
+  ]
+  theorems := [
+    Cslib.LinearPrediction.exists_spectral_factorization,
+    Cslib.LinearPrediction.HasSpectralDensity.norm_innovation_sq_eq_of_rational,
+    Cslib.LinearPrediction.HasSpectralDensity.filter_innovation_eq
+  ]
+  corollaries := [
+    Cslib.LinearPrediction.HasSpectralDensity.exists_filter,
+    Cslib.LinearPrediction.innovation_of_density_cos_two_mul,
+    Cslib.LinearPrediction.exists_density_cos_two_mul
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit 5f267c09ce (before a rebase) \
+    against the page images of Section 4.9 and Problems 4.9 and 4.15 of Gersho and Gray. No \
+    registered statement has changed since then. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23083#issuecomment-8110402136"
+  scope := "A stationary sequence in a real inner product space with a spectral density. The \
+    factorization is for a quotient of two cosine polynomials that are positive on the unit \
+    circle; the factors have real coefficients, constant coefficient one and no zeros in the \
+    closed unit disc of the delay. The source assumes a nonzero density. The least error formula \
+    and the optimal filter A / B also hold for factors with zeros on the unit circle. The optimal \
+    filter is stated as a difference equation between the prediction errors and the sequence, not \
+    as a convolution with an infinite impulse response. The projection onto the closed span of \
+    the earlier values must exist, which is always so in a complete space. A filter with finite \
+    memory multiplies the spectral density by the squared absolute value of its transfer \
+    function, which the source uses in (4.9.8). For the density 17 - 15 cos 2w, the least error \
+    and the moving average equation are given, and the moving average of white noise with mean \
+    square 25/2 has this density; the autocorrelation, and the whitening filter with unit \
+    variance output and the predictor as transfer functions, which the problems also ask for, are \
+    not. Not included: the factorization of densities that are not rational, and the simulation \
+    of a process with a given density."
