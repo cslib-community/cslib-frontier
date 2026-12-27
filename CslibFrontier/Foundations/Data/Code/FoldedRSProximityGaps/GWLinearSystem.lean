@@ -265,7 +265,7 @@ theorem gw_linear_system_of_agree {F K : Type*} [Field F] [Field K] {ℓ p Δ r 
     simp only [Ppoly, A0, coeff_add, finsetSum_coeff, hcoeff D0 (a 0) ha0_ge, mul_comm (Aj _),
       add_comm]]
   congr 1
-  simp_rw [Polynomial.coeff_mul, Nat.sum_antidiagonal_eq_sum_range_succ_mk, fj, Aj,
+  simp_rw [Cslib.ForMathlib.Polynomial.coeff_mul_eq_sum_range, fj, Aj,
     comp_C_mul_X_coeff, fun j : Fin r => hcoeff D1 (a j.succ) (hasucc_ge j),
     ← map_pow φ, ← map_pow MvPolynomial.C]
   rw [sum_comm, ← show (range P.k).filter (· ≤ (i : ℕ)) = range ((i : ℕ) + 1) from

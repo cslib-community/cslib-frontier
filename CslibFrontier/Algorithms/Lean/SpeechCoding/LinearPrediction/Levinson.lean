@@ -118,14 +118,10 @@ theorem filter_filter {K E : Type*} [CommSemiring K] [AddCommMonoid E] [Module K
 /-- One more unit of delay. -/
 theorem filter_X_mul (x : ℤ → E) (n : ℤ) (A : K[X]) :
     filter x n (X * A) = filter x (n - 1) A := by
-  have h : (X * A).natDegree < A.natDegree + 1 + 1 := by
-    refine Nat.lt_succ_of_le (natDegree_mul_le.trans ?_)
-    rw [add_comm]; exact Nat.add_le_add_left natDegree_X_le _
-  rw [filter_eq_sum_range x n h, filter_eq_sum_range x _ A.natDegree.lt_succ_self,
-    Finset.sum_range_succ', coeff_X_mul_zero, zero_smul, add_zero]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  rw [coeff_X_mul, Nat.cast_succ]
-  congr 2; ring
+  induction A using Polynomial.induction_on' with
+  | add A B h h' => rw [mul_add, map_add, map_add, h, h']
+  | monomial k a =>
+    rw [X_mul_monomial, filter_monomial, filter_monomial, Nat.cast_succ, sub_sub, add_comm (1 : ℤ)]
 
 end Filter
 

@@ -18,8 +18,9 @@ SHA-256 `10c9ada5ed1f981a5dd3b0ca85f84686d797216ffa54a1b6e1cb3768e2a83bab`). Pag
 printed page numbers; in this scan, printed page *p* is PDF page *p* + 20 in Chapter I.2 and PDF
 page *p* + 19 in Chapter I.8.
 
-**Library snapshot.** Frontier `b517c3bbcc9a1d7bb1ad483ed4ad67c078e38366`, with the pinned CSLib and
-Mathlib revisions in [lake-manifest.json](../lake-manifest.json). Source inspection of the Lean
+**Library snapshot.** Frontier `b517c3bbcc9a1d7bb1ad483ed4ad67c078e38366`, with later landings
+linked in the affected rows and the pinned CSLib and Mathlib revisions in
+[lake-manifest.json](../lake-manifest.json). Source inspection of the Lean
 declarations named below; registry entries cited by name live in `CslibFrontierResults/Entries/`.
 `Covered, source corrected` marks items whose printed statement is false in part: the true part is
 proved and the false part is refuted by a counterexample in Lean. A row counts as covered only when
@@ -35,11 +36,10 @@ Sheng Yu, *Regular Languages*, Vol. I, pp. 41–110. All 72 numbered items are l
 (time and space complexity) contain no numbered items. Progress is tracked in
 [#14852](https://github.com/cslib-community/cslib-frontier/issues/14852).
 
-**Coverage.** 55 of the 59 formalizable items are covered (93.2%): 48 directly and 7 with source
+**Coverage.** 56 of the 59 formalizable items are covered (94.9%): 49 directly and 7 with source
 corrections (Theorems 2.14, 3.5, 3.10, 3.11 and 4.10, Example 4.3 and Corollary 4.2). Theorem 3.8 is
 partial: the lower bound of (h) is missing, and its registry entry is still `.recorded`. Not
-located: Theorems 2.17 (open PR #22651), 3.3 (Hashiguchi's decidability of star height, deferred)
-and 3.9.
+located: Theorems 3.3 (Hashiguchi's decidability of star height, deferred) and 3.9.
 
 **Not reusable (13 items).** Examples 1.1, 2.1–2.4 and 3.1–3.4 work through fixed automata,
 morphisms or expressions and state nothing general. Examples 4.4 and 4.5 apply Lemmas 4.3 and 4.4
@@ -74,7 +74,7 @@ Theorem 5.1.
 | I ch. 2 Example 2.4, Outputs of a concrete transducer | Example | 68 | **Not reusable.** The transducer of Figure 9 on fixed inputs. |
 | I ch. 2 Theorem 2.15, Rational relations as morphic images of regular languages | Theorem | 68 | **Covered.** `Cslib.Automata.RationalTransducer.exists_translates_iff_iff` in [Transducers/Rational.lean](../CslibFrontier/Computability/Automata/Transducers/Rational.lean) states the iff; the "only if" direction is Nivat's theorem, `exists_nivat_representation`. |
 | I ch. 2 Theorem 2.16, Inverses of finite transductions | Theorem | 68 | **Covered.** `Cslib.Automata.RationalTransducer.translates_inv_iff`. |
-| I ch. 2 Theorem 2.17, Standard form for finite transducers | Theorem | 69 | **Not located.** `RationalTransducer` moves already read and write at most one letter; a word-labelled finite transducer model with its standard form is in open PR #22651. |
+| I ch. 2 Theorem 2.17, Standard form for finite transducers | Theorem | 69 | **Covered.** `Cslib.Automata.FiniteTransducer.translates_toStandard_iff` preserves the transduction, and `finite_toStandard_moves` proves finiteness of the standard moves (registry entry `finite-transducer-standard-form`, landed in [#22651](https://github.com/cslib-community/cslib-frontier/pull/22651)). |
 | I ch. 2 Example 3.1, Words containing abcc | Example | 71 | **Not reusable.** A regular expression for one fixed language. |
 | I ch. 2 Example 3.2, Words without two consecutive 1's | Example | 71 | **Not reusable.** A regular expression for one fixed language. |
 | I ch. 2 Example 3.3, Words with an odd number of b's | Example | 71 | **Not reusable.** A regular expression for one fixed language. |
@@ -141,12 +141,13 @@ on η-codes count the bounded cases as covered when the unbounded ones are. Chan
 on instances of finite and right-infinite word schemata only (registry entry
 `p-channels-error-correcting-codes`), so channel items for η = −ω or η = ζ are partial.
 
-**Coverage.** 81 of the 122 formalizable items are covered (66.4%): 77 directly and 4 with source
-corrections. 31 are partial and 10 are not located. Most gaps are in the channel model of §3–§5
+**Coverage.** 82 of the 122 formalizable items are covered (67.2%): 78 directly and 4 with source
+corrections. 31 are partial and 9 are not located. Most gaps are in the channel model of §3–§5
 (left- and bi-infinite messages, insertion and substitution channels, Theorem 4.2), in decidability
 results whose procedures are in cited papers (Theorem 3.2 for infinite messages, eight rows of Table
-9.1, the abstract storage types of §9), in Theorem 6.3, and in Theorems 11.5(1)–(2) and 11.9–11.11
-(open PRs #22631 and #22830). Example 4.1, Theorem 10.1 and the Table 9.1 row for 𝓛_unif-synch and
+9.1, the abstract storage types of §9), in Theorem 6.3, and in Theorems 11.5(1)–(2), 11.10 and
+11.11. Theorems 11.10(1)–(3) and 11.11 are in open PR #22830. Theorem 11.10(4)–(6) is still
+open. Example 4.1, Theorem 10.1 and the Table 9.1 row for 𝓛_unif-synch and
 𝓛_circular have proofs on main for more of their claims, but those registry entries are still
 `.recorded`.
 
@@ -300,7 +301,7 @@ characterizations.
 | I ch. 8 Theorem 11.7, 𝓛_solid ⊊ 𝓛_inter_1 ⊊ 𝓛_i, Q | Theorem | 592 | **Covered.** `IsSolid.isCommaFree`, `isCommaFree_not_isSolid_of_ne`, `IsCommaFree.isInfixFree`, `IsCommaFree.isPrimitive`. |
 | I ch. 8 Lemma 11.1, Solid codes in 0⁺X\*1⁺ and the condition Sol(N, f, g) | Lemma | 592 | **Covered.** `IsSolid.exists_solidityCondition`, `isSolid_setOf_altBlockWord` (registry entry `solid-codes-in-zero-plus-x-star-one-plus`). |
 | I ch. 8 Theorem 11.8, Non-extendable solid codes in 0⁺1⁺ ∪ 0⁺1⁺0⁺1⁺ | Theorem | 593 | **Covered.** `maximal_isSolid_twoOrFourBlocks_iff`. |
-| I ch. 8 Theorem 11.9, Maximal solid codes in 0⁺1⁺ ∪ 0⁺1⁺0⁺1⁺ | Theorem | 593 | **Not located.** Open PR #22631. |
+| I ch. 8 Theorem 11.9, Maximal solid codes in 0⁺1⁺ ∪ 0⁺1⁺0⁺1⁺ | Theorem | 593 | **Covered.** `maximal_isSolid_iff_of_subset_twoOrFourBlocks` gives the characterization, and `NonExtendableType.solidityCondition_of_maximalHolds` gives the solidity consequence (registry entry `maximal-solid-codes-two-or-four-blocks`, landed in [#22631](https://github.com/cslib-community/cslib-frontier/pull/22631)). |
 | I ch. 8 Theorem 11.10, Finite, regular and context-free maximal solid codes there | Theorem | 594 | **Not located.** (1)–(3) are in open PR #22830; (4)–(6) are open. |
 | I ch. 8 Theorem 11.11, Infinite maximal solid codes there are products PS | Theorem | 595 | **Not located.** Open PR #22830. |
 | I ch. 8 Theorem 12.1, Four-block solid codes are right δ(1, l)-decodable | Theorem | 598 | **Partial.** Solid part (source corrected): `isSolid_fourBlockCode`, under the corrected hypothesis; the printed bound max G_f(r₂) swaps r₁ and r₂ and is refuted by `not_isSolid_fourBlockCode_of_printedCondition`. Decodability for η = \*: `Channel.isCorrecting_and_isRightDecodable_deletion_of_subset_fourBlockCode`, which covers every f in 𝔽 through `Channel.isCorrecting_and_isRightDecodable_deletion_linear`. The theorem does not name η, and Definition 4.4 also allows η = ≤ω, which is missing (as in Theorem 4.4). |
