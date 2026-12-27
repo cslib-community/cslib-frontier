@@ -79,6 +79,14 @@ theorem filter_eq_sum_range (x : ℤ → E) (n : ℤ) {A : K[X]} {m : ℕ} (hA :
     filter x n A = ∑ k ∈ Finset.range m, A.coeff k • x (n - k) :=
   A.sum_over_range' (f := fun k a => a • x (n - k)) (fun _ => zero_smul _ _) m hA
 
+/-- The output of a filter of degree less than `m`, as a sum over `Fin m`. -/
+theorem filter_eq_sum_fin (x : ℤ → E) (n : ℤ) {A : K[X]} {m : ℕ} (hA : A.degree < m) :
+    filter x n A = ∑ k : Fin m, A.coeff k • x (n - (k : ℕ)) := by
+  rw [Fin.sum_univ_eq_sum_range fun k => A.coeff k • x (n - k)]
+  by_cases h0 : A = 0
+  · simp [h0]
+  · exact filter_eq_sum_range x n ((natDegree_lt_iff_degree_lt h0).2 hA)
+
 /-- The output of the reversed filter is the output of the filter for the reversed input. -/
 theorem filter_reflect (x : ℤ → E) (n : ℤ) {A : K[X]} {N : ℕ} (hA : A.natDegree ≤ N) :
     filter x n (A.reflect N) = filter (fun k => x (-k)) (N - n) A := by

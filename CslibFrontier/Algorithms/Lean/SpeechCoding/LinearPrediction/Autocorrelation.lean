@@ -83,14 +83,7 @@ theorem det_autocorrelationMatrix_ne_zero_iff [CommRing K] [IsDomain K] (r : ℤ
       ∀ A : K[X], A.degree < m → (∀ i < m, filter r i A = 0) → A = 0 := by
   have hv (A : degreeLT K m) (i : Fin m) :
       (autocorrelationMatrix r m *ᵥ degreeLTEquiv K m A) i = filter r (i : ℕ) (A : K[X]) := by
-    rcases m.eq_zero_or_pos with rfl | hm
-    · exact i.elim0
-    have hd : (A : K[X]).natDegree < m := by
-      by_cases h0 : (A : K[X]) = 0
-      · rwa [h0, natDegree_zero]
-      · exact (natDegree_lt_iff_degree_lt h0).2 (mem_degreeLT.1 A.property)
-    rw [filter_eq_sum_range r _ hd, ← Fin.sum_univ_eq_sum_range
-      fun k => (A : K[X]).coeff k • r ((i : ℕ) - k)]
+    rw [filter_eq_sum_fin r _ (mem_degreeLT.1 A.property)]
     simp only [Matrix.mulVec, dotProduct]
     refine Finset.sum_congr rfl fun k _ => ?_
     rw [autocorrelationMatrix_apply, smul_eq_mul, mul_comm]; rfl

@@ -12,6 +12,7 @@ import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.Autocorrelati
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.CovarianceMethod
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.InfiniteMemory
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.MinimumDelay
+import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.MultiStep
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.RationalDensity
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.Simulation
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.SingularAutocorrelation
@@ -431,3 +432,37 @@ register_result "singular-autocorrelation" where
     samples: for independent random signs the autocorrelation matrices are the identity, but \
     constant samples have positive probability and give a singular matrix for memory at least \
     two. This example is not formalized."
+
+register_result "multi-step-prediction" where
+  title := "Linear prediction several steps ahead, and its recursion in the memory"
+  topic := "signal processing"
+  sources := [
+    { paper := GershoGray1992,
+      theorem := "Problems 4.5 and 4.14",
+      locator := "Section 4.11, pp. 126 and 128-129" }
+  ]
+  theorems := [
+    Cslib.LinearPrediction.HasAutocorrelation.forall_norm_sub_filter_le_iff,
+    Cslib.LinearPrediction.HasAutocorrelation.filter_multiStep,
+    Cslib.LinearPrediction.HasAutocorrelation.norm_sub_filter_multiStep_le
+  ]
+  corollaries := [
+    Cslib.LinearPrediction.degree_multiStep_lt,
+    Cslib.LinearPrediction.HasAutocorrelation.norm_sub_filter_sq,
+    Cslib.LinearPrediction.HasAutocorrelation.norm_sub_filter_multiStep_one_sq
+  ]
+  scope := "Wide-sense stationary real sequences in a real inner product space. The prediction of \
+    the value s steps ahead from the m newest values is optimal exactly if its coefficients solve \
+    the normal equations; Problem 4.5 asks for this predictor and does not state it. The number s \
+    of steps, M in the source, can be any integer. The recursion multiStep finds such \
+    coefficients for each s and m without solving a linear system: it combines the predictor with \
+    one value less in the memory, which looks one step further ahead, with the prediction error \
+    filter of the Levinson-Durbin recursion. Problem 4.14 is one step of this recursion with s = \
+    1. Its part (b) asks for the coefficients f_i in terms of d_i, c_i and r_i and does not state \
+    them; the step gives f_i = d_i - k c_i, where c_0 = 1, d_0 = 0, and k is the quotient of the \
+    sum of d_i r_i from i = -1 to m, with d_(-1) = 1, and the one-step error of order m. The \
+    recursion over all memories is not in the source. There is no condition on the \
+    autocorrelation matrices, so perfectly predictable sequences are included. The mean squared \
+    error is stated for every solution of the normal equations. One step ahead, the recursion has \
+    the error of the Levinson-Durbin recursion. Not included: the uniqueness of the predictor, \
+    and a count of the operations."
