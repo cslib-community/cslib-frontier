@@ -124,9 +124,10 @@ private theorem row_of_extendedGRS
         hFinite hSystematic (hxy i j).symm
 
 /-- A systematic matrix with a finite scaled Cauchy block and the reciprocal pivot
-column at infinity generates an extended GRS code [Roth2006], Problem 5.9(1).
-The represented dimension is positive and the finite locators on the two sides
-are disjoint. -/
+column at infinity has the range of the weighted evaluation matrix below.
+This gives the extended GRS code in [Roth2006], Problem 5.9(1), when the parity
+locators are also distinct. The represented dimension is positive and the
+finite locators on the two sides are disjoint. -/
 theorem exists_extendedGRS_systematic_eq
     {x : Fin (k + 1) → F} {y : Fin r → F}
     (hx : Function.Injective x) (hxy : ∀ i j, x i ≠ y j)

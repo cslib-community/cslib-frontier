@@ -14,23 +14,18 @@ import CslibFrontier.Foundations.Data.Code.GeneralizedReedSolomonMDS
 import Mathlib.Algebra.Polynomial.Degree.Support
 
 /-!
-# Transformations of GRS parity checks
+# Vandermonde generators for GRS parity checks
 
-The parity check space can be evaluated on an arbitrary polynomial of the given degree
-bound. Affine changes of locators preserve this space, as does inversion of nonzero
-locators with a compensating change of weights. The Lagrange basis identifies the inverse
-of the Vandermonde matrix used in the checks.
+The Lagrange basis identifies the inverse of the Vandermonde matrix used in
+the normalized checks. Its last columns generate the parity-check kernel.
 
 ## Main results
 
-* `Cslib.Code.parityCheckCode_grsParityCheck_affine` and
-  `Cslib.Code.parityCheckCode_grsParityCheck_inv`: [Roth2006], Problem 5.4(1–2),
-  with the inversion result restricted to finite nonzero locators.
 * `Cslib.Code.inv_vandermonde_transpose_eq_lagrange`: [Roth2006], Problem 5.6(1).
 
 ## References
 
-* [R. M. Roth, *Introduction to Coding Theory*, Problems 5.4 and 5.6][Roth2006]
+* [R. M. Roth, *Introduction to Coding Theory*, Problems 5.6–5.7][Roth2006]
 -/
 
 public section
@@ -39,124 +34,7 @@ namespace Cslib.Code
 
 open Finset Polynomial Matrix
 
-variable {F ι : Type*} [Field F] [Fintype ι]
-
-/-- A weighted GRS syndrome vanishes iff it vanishes on evaluating all polynomials
-of degree below the check count, since the monomials span that space. -/
-theorem mem_parityCheckCode_grsParityCheck_iff_forall_polynomial {α v c : ι → F} {r : ℕ} :
-    c ∈ parityCheckCode (grsParityCheck α v r) ↔
-      ∀ p : F[X], p.degree < r → ∑ i, (c * v) i * p.eval (α i) = 0 := by
-  rw [mem_parityCheckCode_grsParityCheck]
-  constructor
-  · intro h p hp
-    by_cases hzero : p = 0
-    · simp only [hzero, eval_zero, mul_zero, sum_const_zero]
-    have hn := (natDegree_lt_iff_degree_lt hzero).mpr hp
-    simp only [eval_eq_sum_range' hn, mul_sum]
-    rw [sum_comm]
-    refine sum_eq_zero fun j hj => ?_
-    simp_rw [show ∀ i, (c * v) i * (p.coeff j * α i ^ j) =
-      p.coeff j * ((c * v) i * α i ^ j) from fun i => by ring, ← mul_sum,
-      h j (mem_range.mp hj), mul_zero]
-  · intro h j hj
-    simpa only [eval_pow, eval_X] using
-      h (X ^ j) (by simpa only [degree_X_pow, Nat.cast_withBot, WithBot.coe_lt_coe] using hj)
-
-private theorem affine_check_forward {α v c : ι → F} {r : ℕ} {μ ν η : F} (hμ : μ ≠ 0)
-    (h : c ∈ parityCheckCode (grsParityCheck α v r)) :
-    c ∈ parityCheckCode (grsParityCheck (fun i => μ * α i + ν) (fun i => η * v i) r) := by
-  apply mem_parityCheckCode_grsParityCheck_iff_forall_polynomial.mpr
-  intro p hp
-  let q : F[X] := C μ * X + C ν
-  have hq : q.degree = 1 := by
-    exact degree_linear hμ
-  have hcomp : (p.comp q).degree < r := by
-    rwa [degree_comp (hq ▸ by decide), hq, mul_one]
-  have hz := mem_parityCheckCode_grsParityCheck_iff_forall_polynomial.mp h (p.comp q) hcomp
-  simp only [eval_comp, q, eval_add, eval_mul, eval_X, eval_C] at hz
-  simp only [Pi.mul_apply] at hz ⊢
-  simp_rw [show ∀ i, c i * (η * v i) * p.eval (μ * α i + ν) =
-    η * (c i * v i * p.eval (μ * α i + ν)) from fun i => by ring, ← mul_sum, hz, mul_zero]
-
-/-- Affine changes of locators and common rescaling of the column multipliers
-preserve Roth's GRS parity-check code [Roth2006], Problem 5.4(1). -/
-theorem parityCheckCode_grsParityCheck_affine (α v : ι → F) (r : ℕ) {μ η : F}
-    (ν : F) (hμ : μ ≠ 0) (hη : η ≠ 0) :
-    parityCheckCode (grsParityCheck (fun i => μ * α i + ν) (fun i => η * v i) r) =
-      parityCheckCode (grsParityCheck α v r) := by
-  ext c
-  constructor
-  · intro h
-    have hi := affine_check_forward (μ := μ⁻¹) (ν := -(μ⁻¹ * ν)) (η := η⁻¹)
-      (inv_ne_zero hμ) h
-    simpa only [mul_add, ← mul_assoc, inv_mul_cancel₀ hμ, inv_mul_cancel₀ hη, one_mul,
-      add_neg_cancel_right] using hi
-  · exact affine_check_forward (ν := ν) (η := η) hμ
-
-/-- Inversion at finite nonzero locators preserves the GRS parity check after
-multiplying the weights by `α i ^ (r - 1)`. This is the finite-locator case of
-[Roth2006], Problem 5.4(2). -/
-theorem parityCheckCode_grsParityCheck_inv {α : ι → F} (hα : ∀ i, α i ≠ 0)
-    (v : ι → F) (r : ℕ) :
-    parityCheckCode (grsParityCheck (fun i => (α i)⁻¹) (fun i => v i * α i ^ (r - 1)) r) =
-      parityCheckCode (grsParityCheck α v r) := by
-  ext c
-  simp only [mem_parityCheckCode_grsParityCheck, Pi.mul_apply]
-  have he (j : ℕ) (hj : j < r) (i : ι) :
-      c i * (v i * α i ^ (r - 1)) * (α i)⁻¹ ^ j =
-        c i * v i * α i ^ (r - 1 - j) := by
-    rw [inv_pow, mul_assoc (c i), mul_assoc, ← pow_sub₀ (α i) (hα i) (show j ≤ r - 1 by omega)]
-    rw [← mul_assoc]
-  constructor
-  · intro h j hj
-    have h' := h (r - 1 - j) (by omega)
-    simp_rw [he _ (by omega : r - 1 - j < r), show r - 1 - (r - 1 - j) = j by omega] at h'
-    exact h'
-  · intro h j hj
-    simp_rw [he j hj]
-    exact h _ (by omega)
-
-/-- A fractional linear transformation preserves Roth's GRS parity-check code
-whenever all original and transformed locators are finite [Roth2006], Problem 5.4(3).
-The multiplier at each locator is scaled by the denominator to the power `r-1`. -/
-theorem parityCheckCode_grsParityCheck_mobius (α v : ι → F) (r : ℕ) {μ ν σ τ : F}
-    (hinv : μ * τ ≠ σ * ν) (hden : ∀ i, σ * α i + τ ≠ 0) :
-    parityCheckCode (grsParityCheck (fun i => (μ * α i + ν) / (σ * α i + τ))
-      (fun i => v i * (σ * α i + τ) ^ (r - 1)) r) =
-      parityCheckCode (grsParityCheck α v r) := by
-  by_cases hσ : σ = 0
-  · subst σ
-    have ht : τ ≠ 0 := fun h => hinv (by simp only [h, mul_zero, zero_mul])
-    have hm : μ ≠ 0 := fun h => hinv (by simp only [h, zero_mul])
-    have h := parityCheckCode_grsParityCheck_affine α v r
-      (μ := μ / τ) (η := τ ^ (r - 1)) (ν / τ) (div_ne_zero hm ht) (pow_ne_zero _ ht)
-    simpa only [zero_mul, zero_add, add_div, ← div_mul_eq_mul_div, mul_comm (τ ^ (r - 1))]
-      using h
-  · let η := ν - μ * τ / σ
-    have hη : η ≠ 0 := by
-      intro h
-      have h' : ν = μ * τ / σ := sub_eq_zero.mp h
-      exact hinv ((eq_div_iff hσ).mp h' |>.symm.trans (mul_comm ν σ))
-    let β (i : ι) := σ * α i + τ
-    have hLoc :
-        (fun i => (μ * α i + ν) / (σ * α i + τ)) =
-          (fun i => η * (β i)⁻¹ + μ / σ) := by
-      funext i
-      apply (div_eq_iff (hden i)).2
-      change μ * α i + ν = (η * (β i)⁻¹ + μ / σ) * β i
-      rw [add_mul, mul_assoc, inv_mul_cancel₀ (hden i), mul_one]
-      dsimp only [η, β]
-      field_simp [hσ]
-      ring
-    rw [hLoc]
-    change parityCheckCode (grsParityCheck (fun i => η * (β i)⁻¹ + μ / σ)
-      (fun i => v i * β i ^ (r - 1)) r) = _
-    have h₁ := parityCheckCode_grsParityCheck_affine (fun i => (β i)⁻¹)
-      (fun i => v i * β i ^ (r - 1)) r (η := 1) (μ / σ) hη one_ne_zero
-    simp only [one_mul] at h₁
-    rw [h₁, parityCheckCode_grsParityCheck_inv hden]
-    simpa only [one_mul] using
-      parityCheckCode_grsParityCheck_affine α v r (η := 1) τ hσ one_ne_zero
+variable {F : Type*} [Field F]
 
 /-- The inverse of Roth's Vandermonde matrix has the Lagrange polynomials
 as its rows, in increasing coefficient order [Roth2006], Problem 5.6(1). -/

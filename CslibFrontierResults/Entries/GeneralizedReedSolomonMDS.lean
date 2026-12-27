@@ -50,7 +50,8 @@ register_result "cauchy-systematic-grs-generator" where
     non-information block of a systematic GRS generator conversely has the scaled Cauchy form. \
     The statements specialize to Roth's finite field and distinct finite locators, with zero \
     available in the singly extended case. They also allow arbitrary fields, repeated parity \
-    locators, and empty blocks. The infinity-column equivalence remains open."
+    locators, and empty blocks. The case with infinity outside the information set is \
+    recorded separately."
 
 register_result "grs-systematic-generator-entries" where
   title := "Systematic GRS generator rows have scaled Cauchy entries"

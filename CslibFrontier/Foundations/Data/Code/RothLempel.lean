@@ -293,7 +293,7 @@ private theorem det_triplyExtendedRSChecks_cols_ne_zero [CharP F 2]
   ring
 
 /-- Over an even finite field, the triply extended code has length `q+2`,
-dimension `q-1`, and distance four [Roth2006], Problem 5.3(3). -/
+dimension `q-1`, and distance four [Roth2006], Problem 5.3(5). -/
 theorem triplyExtendedRS_parameters [CharP F 2] [Fintype F] [DecidableEq F] :
     Module.finrank F (parityCheckCode (triplyExtendedRSChecks F)) = Fintype.card F - 1 ∧
       minDist (parityCheckCode (triplyExtendedRSChecks F) : Set (Option (Option F) → F)) =

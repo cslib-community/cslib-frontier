@@ -8,7 +8,8 @@ The chapter PDF used for this audit has SHA-256
 
 The numbered results and worked examples have Lean routes below. Theorem 5.3 has a
 formal counterexample and a corrected theorem. The exercise table records the parts
-that still need separate proofs or worked calculations. Names below are in
+that still need separate proofs or worked calculations. New source endpoints are recorded in the [Lean registry](../CslibFrontierResults/Entries/RothChapterFive.lean)
+alongside topic entries for earlier chapter results. Names below are in
 `Cslib.Code` unless qualified. Check multipliers refer to columns of a parity-check
 matrix. Entropy in the Gilbert–Varshamov statement is in nats, so the source's
 base-`q` entropy is `Real.qaryEntropy q δ / Real.log q`.
@@ -43,8 +44,8 @@ base-`q` entropy is `Real.qaryEntropy q δ / Real.log q`.
 |---|---|
 | 5.1 | `orthogonal_grsParityCheck_fullField` gives normalized full-field duality. |
 | 5.2 | `ExtendedGeneralizedReedSolomon.lean` gives dimension, exact distance for positive dimension, and duality at the same projective locators. |
-| 5.3 | `det_rothLempelCheckMinor` factors the determinant. `rothLempel_parameters_iff` gives the subset-sum criterion and `triplyExtendedRS_parameters` establishes the characteristic-two construction. |
-| 5.4 | `parityCheckCode_grsProjectiveParityCheck_mobius` handles affine maps, inversions, and Möbius maps on finite locators and infinity. The finite-locator formulas are in `GeneralizedReedSolomonTransforms.lean`. |
+| 5.3 | `det_rothLempelCheckMinor` factors the determinant. `rothLempel_parameters_iff` gives the subset-sum criterion and `triplyExtendedRS_parameters` establishes the characteristic-two construction in part 5. Parts 3–4 still need the general appended-infinity criterion and exact distance in the non-MDS case. |
+| 5.4 | `parityCheckCode_grsProjectiveParityCheck_mobius` handles affine maps, inversions, and Möbius maps on finite locators and infinity. The ordinary finite checks are its restriction via `grsProjectiveParityCheck_finite`. |
 | 5.5 | `generalizedReedSolomon_lt_succ` and `hammingCoveringRadius_generalizedReedSolomon` give the strict enlargement and exact covering radius. |
 | 5.6 | `inv_vandermonde_transpose_eq_lagrange` gives the claimed inverse. Mathlib's `Lagrange.basis_eq_prod_sub_inv_mul_nodal_div` and `Lagrange.nodalWeight_eq_eval_derivative_nodal` give the basis polynomial formula. |
 | 5.7 | `inv_vandermonde_transpose_apply_last`, `mem_grsParityCheck_iff_smul_nodalWeight`, `grsParityCheck_mul_inv_vandermonde_transpose`, and `parityCheckCode_grsParityCheck` give the last row, scalar uniqueness, check-matrix product, and weighted code equality. `parityCheckCode_grsParityCheck_eq_range_inv_vandermonde_transpose` gives the generator from the last rows of the transpose. |
@@ -57,7 +58,7 @@ base-`q` entropy is `Real.qaryEntropy q δ / Real.log q`.
 | 5.15 | `Cslib.finrank_splittingField_X_pow_17_sub_one` gives least degree 8. `rootGenerator_normalized_length_seventeen` gives the generator. |
 | 5.16 | `SystematicCyclic.foldl_step_eq_modByMonic` gives the register remainder, using negated state relative to Figure 5.2. |
 | 5.17 | `linearConcatCode` is a submodule. |
-| 5.18 | `LinearConcatenation.lean` gives all the stated weights using all-ones outer codewords and a full-space inner code. |
+| 5.18 | `exists_hammingNorm_reedSolomon_concat_eq` gives all the stated weights using the constant outer evaluation word and a full-space inner code. |
 | 5.19 | `gmdDecode_eq` supplies the general decoding theorem. `three_le_finrank_of_orderOf_eq_nine` and `exists_roth_quaternary_concatenation` give the least extension degree, an extended GRS inner code, and dimension 21 and distance at least 9 at length 45. `gmdDecode_normalized_roth_concatenation_eq` corrects all four-error patterns using two GMD thresholds with the normalized outer decoder. The exercise’s individual decoding cases are not stated separately. |
 | 5.20–5.22 | `finrank_linearConcatCode` and `le_minDist_image_concat` give the parameter bounds. `exists_decode_concatenated_burst` gives decoder existence for all three burst widths using their corresponding inner lengths and minimum distances. |
 | 5.23 | `exists_alternantCode_eq_of_three_le_minDist` represents any code of distance at least three as a designed-distance-two alternant code over an extension of degree equal to its redundancy. |

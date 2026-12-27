@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.Code.AlternantCode
 public import Mathlib.Algebra.Polynomial.Div
 public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Foundations.Data.Code.GeneralizedReedSolomonMDS
+import CslibFrontier.Foundations.Algebra.Polynomial.Div
 
 /-!
 # Polynomial residue checks for GRS and alternant codes
@@ -61,13 +62,8 @@ noncomputable def grsResidueCheck (f : F[X]) (α w : ι → F) : F[X] :=
 is the inverse of the linear factor [Roth2006], Problem 5.11(3). -/
 theorem dvd_sub_mul_grsResidueColumn (f : F[X]) {a : F} (ha : f.eval a ≠ 0) :
     f ∣ (X - C a) * (-grsResidueColumn f a) - 1 := by
-  have h := f.modByMonic_add_div (X - C a)
-  rw [modByMonic_X_sub_C_eq_C_eval] at h
-  refine ⟨-C (f.eval a)⁻¹, ?_⟩
-  have hc : C (f.eval a) * C (f.eval a)⁻¹ = (1 : F[X]) := by
-    rw [← map_mul, mul_inv_cancel₀ ha, map_one]
-  unfold grsResidueColumn
-  linear_combination -C (f.eval a)⁻¹ * h + hc
+  simpa only [grsResidueColumn, neg_mul] using
+    Cslib.ForMathlib.Polynomial.dvd_mul_X_sub_C_inv_sub_one f ha
 
 private theorem coeff_grsResidueCheck (f : F[X]) (α w : ι → F) (n : ℕ) :
     (grsResidueCheck f α w).coeff n =

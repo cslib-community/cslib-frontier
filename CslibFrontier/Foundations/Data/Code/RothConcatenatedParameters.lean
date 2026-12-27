@@ -32,6 +32,21 @@ namespace Cslib.Code
 
 variable {F E : Type*} [Field F] [Field E] [Algebra F E]
 
+
+/-- With a narrow-sense Reed–Solomon outer code of positive dimension and a
+full-space inner code, each positive multiple of the outer length through
+the full concatenated length occurs as a weight [Roth2006], Problem 5.18. -/
+theorem exists_hammingNorm_reedSolomon_concat_eq {n b k t : ℕ} [DecidableEq F]
+    (α : Fin n → E) (hk : 0 < k) (enc : E ≃ₗ[F] (Fin b → F)) (ht : t ≤ b) :
+    ∃ w ∈ linearConcatCode (fun _ : Fin n => enc.toLinearMap) (reedSolomon α k),
+      hammingNorm w = n * t := by
+  have hOne : (1 : Fin n → E) ∈ reedSolomon α k := by
+    refine mem_reedSolomon.mpr ⟨1, ?_, funext fun _ => Polynomial.eval_one⟩
+    rw [Polynomial.degree_one]
+    exact_mod_cast hk
+  simpa only [Fintype.card_fin] using
+    exists_hammingNorm_linearConcatCode_eq enc hOne (by simpa only [Fintype.card_fin] using ht)
+
 /-- A normalized outer Reed–Solomon code of length nine over an extension of
 a field of size four requires extension degree at least three. The construction
 `exists_orderOf_nine_galoisField` attains that degree over GF(64). -/
