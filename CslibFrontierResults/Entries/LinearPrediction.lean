@@ -550,6 +550,12 @@ register_result "order-two-prediction" where
   theorems := [
     Cslib.LinearPrediction.levinson_two
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit d6b459b1c2 (before a rebase) \
+    against the page image of Problem 4.8. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23255#issuecomment-8119170972"
   scope := "The prediction error filter with memory two and its squared error as functions of the \
     autocorrelation at the lags 0, 1 and 2, over any field, if the autocorrelation matrices of \
     the orders one and two have nonzero determinants. The source asks for the coefficients and \
@@ -572,6 +578,12 @@ register_result "autoregressive-prediction" where
     Cslib.LinearPrediction.HasAutocorrelation.hasAutocorrelation_sub_smul,
     Cslib.LinearPrediction.HasAutocorrelation.innovation_eq_sub_smul
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit d6b459b1c2 (before a rebase) \
+    against the page image of Problem 4.10. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23255#issuecomment-8119170972"
   scope := "Stationary sequences whose autocorrelation at lag k is the power |k| of a real number \
     a; the source has a = 0.9. Such a sequence can only exist if a is at most 1 in absolute \
     value. The optimal predictor for each memory from one on is a times the last value, with the \
