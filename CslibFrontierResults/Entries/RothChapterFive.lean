@@ -301,7 +301,7 @@ register_result "roth-length-forty-five-concatenation" where
     in parts (6–9) remain outside this result."
 
 register_result "roth-concatenated-burst-correction" where
-  title := "Burst correction for the three length-fifteen concatenations"
+  title := "Burst correction for three fifteen-block concatenations"
   topic := "coding theory"
   sources := [
     { paper := Roth2006, theorem := "Problems 5.20(3), 5.21, and 5.22",

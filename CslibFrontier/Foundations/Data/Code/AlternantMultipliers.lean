@@ -214,7 +214,7 @@ theorem exists_le_minDist_alternantCode_of_ball_card_le
 [Roth2006], Problem 5.29(3). The entropy is in nats: the hypothesis is precisely
 `q ^ (n * H_q(δ)) ≤ (|E| - 1) ^ (D - 1)` in Roth's base-`q` units. The dimension
 bound counts the `(D - 1) * [E : F]` expanded parity checks. -/
-theorem exists_alternantCode_of_qaryEntropy_le [FiniteDimensional F E]
+theorem exists_alternantCode_of_qaryEntropy_le
     (hα : Function.Injective α) {δ : ℝ} (hδ : 0 ≤ δ)
     (hδq : δ ≤ 1 - 1 / (Fintype.card F : ℝ))
     (hentropy : (n : ℝ) * Real.qaryEntropy (Fintype.card F) δ ≤
