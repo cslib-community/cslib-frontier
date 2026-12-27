@@ -24,7 +24,10 @@ register_result "generalized-reed-solomon-covering-radius" where
     Cslib.Code.le_hammingDist_of_mem_generalizedReedSolomon,
     Cslib.Code.hammingCoveringRadius_generalizedReedSolomon]
   corollaries := [Cslib.Code.exists_mem_generalizedReedSolomon_hammingDist_le]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent six-point source check by codex-roth-source-review at 6695dfa41501.\
+    Problem 5.5(1–3), pp. 165–166. Source relations include strict containment in\
+    an [n,k+1,d−1] GRS code and covering radius d−1."
   scope := "For distinct locators and nonzero weights, increasing k below the length strictly \
     enlarges the code. The new dimension k + 1 and distance n − k follow from \
     finrank_generalizedReedSolomon, minDist_generalizedReedSolomon, finrank_reedSolomon, and \

@@ -45,7 +45,10 @@ register_result "cauchy-systematic-grs-generator" where
   ]
   theorems := [Cslib.Code.exists_generalizedReedSolomon_eq_cauchy_systematic,
     Cslib.Code.exists_cauchy_block_of_generalizedReedSolomon_systematic]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent six-point source check by codex-roth-source-review at 6695dfa41501.\
+    Problem 5.9(1), p. 168, finite-locator clause. Source relation uses [I|A] and\
+    entries (ηⱼ₊ₖ/ηᵢ)/(αⱼ₊ₖ−αᵢ)."
   scope := "Adjoining the scaled Cauchy block to the identity gives a GRS generator, and the \
     non-information block of a systematic GRS generator conversely has the scaled Cauchy form. \
     The statements specialize to Roth's finite field and distinct finite locators, with zero \
@@ -130,7 +133,10 @@ register_result "singly-extended-normalized-grs-dual" where
     { paper := Roth2006, theorem := "Problem 5.1", locator := "Ch. 5, Problems, p. 163" }
   ]
   theorems := [Cslib.Code.orthogonal_grsParityCheck_fullField]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent six-point source check by codex-roth-source-review at 6695dfa41501.\
+    Problem 5.1, p. 163, with the singly extended primitive convention on p. 150.\
+    Source relation [q,k] ↦ [q,q−k] under duality."
   scope := "The locators enumerate the whole finite field, including zero. The dual swaps \
     the number of parity-check rows from q − k to k with all column multipliers equal to one. \
     The statement also covers k at or above the length, when the dual is zero."
