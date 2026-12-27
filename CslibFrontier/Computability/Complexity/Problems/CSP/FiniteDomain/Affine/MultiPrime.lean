@@ -38,9 +38,9 @@ satisfying assignment whenever `some C` is returned).
 ## Main definitions
 
 * `Cslib.Complexity.FinCSP.MultiPrimeAssignment`, `MultiPrimeAssignment.extend`,
-  `PrimeCosetBlock`, `MultiPrimeInstance`, `MultiPrimeCoset` and their `enc_structure` encodings
-  (`encPrimeTerm`, `encPrimeEquation`, `encPrimeCosetBlock`, `encMultiPrimeInstance`,
-  `encMultiPrimeCoset`).
+  `PrimeCosetBlock`, `MultiPrimeInstance`, `MultiPrimeCoset`, `encPrimeTerm`, `encPrimeEquation`,
+  `encPrimeCosetBlock`, `encMultiPrimeInstance`, `encMultiPrimeCoset`: heterogeneous prime-product
+  assignment, instance, and affine-coset types together with their `enc_structure` encodings.
 * `Cslib.Complexity.FinCSP.coordsOf`, `restrictToCoords`, `equationToRow`, `liftBlockCoset`,
   `solvePrimeBlock`.
 * `Cslib.Complexity.FinCSP.MultiPrimeCoset.WellFormed`, `toSet`, `optToSet`, `witness`,
