@@ -396,6 +396,15 @@ register_result "cstn-reaction-time-pspace-complete" where
     Cslib.Complexity.DelayedNetwork.dynamicallyConsistent_reducible,
     Cslib.Complexity.ConditionalNetwork.delayed_one_pspaceHard
   ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-27, at commit fa89ffb01ee8785b6a68df98b1954bcdc56c24bc, \
+    recorded on #23394 \
+    (https://github.com/cslib-community/cslib-frontier/pull/23394#issuecomment-8127005100). \
+    It read Definitions 5-23, Section 3.1 and the statements of Theorems 14 and 24 of the first \
+    source, and Definitions 5-14, Section III up to the strategy in Lemma 2 and the statement of \
+    Theorem 1 of the second. \
+    It did not build the code."
   scope := "The input is a finite network with integer bounds and a positive integer e, all in \
     binary. The question is whether there is a strategy that meets all constraints and uses an \
     observation only after at least the time e. Each proposition has its own observation, and only \
