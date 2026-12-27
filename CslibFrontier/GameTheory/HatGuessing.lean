@@ -7,11 +7,12 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.Code.HammingCode
+public import CslibFrontier.Foundations.Data.Code.Basic
 public import Mathlib.Data.Rat.Defs
 import CslibFrontier.Foundations.Data.BitString.Hamming
 import CslibFrontier.Foundations.Data.BitString.Parity
 import CslibFrontier.Foundations.Data.Code.HammingBound
+import CslibFrontier.Foundations.Data.Code.HammingCode
 import CslibFrontier.Foundations.Data.Hamming
 
 /-!

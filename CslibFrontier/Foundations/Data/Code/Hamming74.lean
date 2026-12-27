@@ -7,8 +7,9 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.Code.HammingCode
+public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.Code.SpherePacking
+public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Hamming
 import Mathlib.LinearAlgebra.Matrix.Notation
