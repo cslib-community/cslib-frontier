@@ -36,7 +36,10 @@ register_result "channel-synchronization-le-omega" where
     Cslib.Language.Channel.isCorrectingLeOmega_iff_isOmegaCorrecting,
     Cslib.Language.Channel.IsAdmissibleForTail.three_at,
     Cslib.Language.Channel.IsAdmissibleForTail.mem_outputs_three,
-    Cslib.Language.Channel.isAdmissibleForTail_three_of
+    Cslib.Language.Channel.isAdmissibleForTail_three_of,
+    Cslib.Language.Channel.isAdmissibleForTail_fin_iff,
+    Cslib.Language.Channel.IsUniformlySynchronousLeOmega.isUniformlySynchronous,
+    Cslib.Language.Channel.isUniformlySynchronous_of_isUniformlySynchronousLeOmega_noiseless
   ]
   review := .agentReviewed
   reviewNote := "Separate-context agent primary-source check by claude-source-23173 at commit \
