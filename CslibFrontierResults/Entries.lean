@@ -3269,16 +3269,24 @@ register_result "pac-bayes-mcallester" where
     { paper := McAllester1999, theorem := unverified, locator := unverified }
   ]
   theorems := [
+    Cslib.MachineLearning.PACBayes.measure_pi_exists_integral_risk_gt_of_measurable,
     Cslib.MachineLearning.PACBayes.measure_pi_exists_integral_risk_gt,
     Cslib.MachineLearning.PACBayes.measure_pi_exists_integral_risk_gt_log_div,
     Cslib.MachineLearning.PACBayes.measure_pi_exists_risk_gt
   ]
-  scope := "Countable hypothesis index with measurable singletons, a prior fixed before the \
-    sample, measurable losses in [0, 1], m ≥ 2 i.i.d. examples and δ > 0. With probability at \
-    least 1 - δ every posterior Q with KL(Q ‖ P) < ∞, possibly depending on the sample, has \
-    E_Q L_D ≤ E_Q L_S + √((KL(Q ‖ P) + log (m / δ)) / (2 (m - 1))); the proved form has \
-    log (√m / δ). Point masses give the Occam bound with log (1 / P {i}). Measurable \
-    hypothesis spaces, the kl form and Catoni's bound are not covered."
+  scope := "Proves McAllester's log (√m / δ) bound on arbitrary measurable hypothesis spaces \
+    under joint measurability of [0, 1]-valued losses \
+    (measure_pi_exists_integral_risk_gt_of_measurable), for a prior P fixed before the sample, \
+    m ≥ 2 i.i.d. examples, and δ > 0: with probability at least 1 - δ every posterior Q with \
+    KL(Q ‖ P) < ∞, possibly depending on the sample, satisfies \
+    E_Q L_D ≤ E_Q L_S + √((KL(Q ‖ P) + log (√m / δ)) / (2 (m - 1))). On a countable hypothesis \
+    index with measurable singletons and per-hypothesis measurable losses, \
+    measure_pi_exists_integral_risk_gt gives the log (√m / δ) bound, \
+    measure_pi_exists_integral_risk_gt_log_div derives the source's log (m / δ) form, and \
+    point-mass posteriors give the Occam bound with log (1 / P {i}). The PAC-Bayes-kl bound and \
+    its Pinsker and fast-rate inversions live in PACBayes.KL (pac-bayes-kl) and \
+    PACBayes.Inversion, and Catoni, linear PAC-Bayes-Hoeffding, and Gibbs oracle bounds on \
+    general measurable spaces live in PACBayes.Catoni."
 
 register_result "pac-bayes-kl" where
   title := "The PAC-Bayes-kl bound of Seeger and Maurer and its Occam form"
@@ -3297,9 +3305,11 @@ register_result "pac-bayes-kl" where
     least 1 - δ every posterior Q with KL(Q ‖ P) < ∞, possibly depending on the sample, has \
     kl(E_Q L_S ‖ E_Q L_D) ≤ (KL(Q ‖ P) + log ((m + 1) / δ)) / m, the binary relative entropy \
     in nats; Seeger states it for the 0-1 loss and Maurer's Lemma 3 extends it to [0, 1]. \
-    Point masses give the Occam form with log (1 / P {i}). Maurer's log (2√m / δ) for m ≥ 8, \
-    the square-root form through binary Pinsker, measurable hypothesis spaces and Catoni's \
-    bound are not covered."
+    Point masses give the Occam form with log (1 / P {i}). Analytical Pinsker, quadratic \
+    fast-rate, Tolstikhin-Seldin, and zero-empirical-risk inversions are formalized in \
+    PACBayes.Inversion, and Catoni's bound on general measurable hypothesis spaces is in \
+    PACBayes.Catoni; lifting PAC-Bayes-kl itself to uncountable measurable spaces and Maurer's \
+    log (2√m / δ) refinement for m ≥ 8 are not covered."
 
 register_result "agnostic-vc-sharp-rate" where
   title := "Sharp agnostic sample-complexity upper bounds for finite-VC classes on \
@@ -3704,11 +3714,13 @@ register_result "immerman-vardi" where
     table shapes and universes below two are rejected."
 
 register_result "gradel-so-horn-captures-p" where
-  title := "Grädel: SO∃-Horn captures polynomial time on ordered structures with successor"
+  title := "Grädel (BIT-proviso form): SO∃-Horn with canonical numeric symbols captures P on \
+    ordered structures"
   topic := "descriptive complexity"
+  original := true
   sources := [
-    { paper := Gradel2007, theorem := "Theorems 3.2.17–3.2.18 and Exercise 3.2.20",
-      locator := "Section 3.2.3, pp. 147–148" },
+    { paper := Gradel2007, theorem := "Theorems 3.2.17-3.2.18 and Exercise 3.2.20 (background)",
+      locator := "Section 3.2.3, pp. 147-148" },
     { paper := Gradel1992, theorem := unverified, locator := unverified }
   ]
   theorems := [
@@ -3716,13 +3728,15 @@ register_result "gradel-so-horn-captures-p" where
     Cslib.Logic.FO.Ordered.HornDefinable.encodedLanguage_mem_P,
     Cslib.Logic.FO.Ordered.HornDefinable.of_encodedLanguage_mem_P
   ]
-  scope := "Queries over a finite relational vocabulary on canonically ordered structures Fin n \
-    with n ≥ 2. HornDefinable asks for one SO∃-Horn sentence with quantifier-free guards over \
-    language (succLanguage L), supplying primitive non-wrapping successor alongside the \
-    canonical numeric symbols (order, BIT, 0, 1 and max); hornDefinable_iff_exists_sentence \
-    identifies this fragment with arbitrary first-order guards over language L. A query is \
-    HornDefinable iff its language is in native P under encStructure; malformed table shapes \
-    and universes below two are rejected."
+  scope := "BIT-proviso formulation for queries over a finite relational vocabulary on canonically \
+    ordered structures Fin n with n ≥ 2. HornDefinable asks for one SO∃-Horn sentence with \
+    quantifier-free guards over language (succLanguage L), retaining primitive non-wrapping \
+    successor alongside the canonical numeric symbols (order, BIT, 0, 1 and max); \
+    hornDefinable_iff_exists_sentence identifies this fragment with arbitrary first-order guards \
+    over language L (which also retain built-in BIT). A query is HornDefinable iff its language \
+    is in native P under encStructure; malformed table shapes and universes below two are \
+    rejected. The BIT-free endpoints of Gradel2007 (Theorem 3.2.18 over FO[<] without BIT and \
+    Exercise 3.2.20 over {succ, 0, max} without BIT) and Gradel1992 remain open."
 
 register_result "fo-tc-nl" where
   title := "FO(TC) is contained in NL on ordered structures"
