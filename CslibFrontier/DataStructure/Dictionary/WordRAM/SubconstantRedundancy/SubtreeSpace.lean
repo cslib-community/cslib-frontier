@@ -745,9 +745,9 @@ private theorem rootNodeRep_core_iff {w fr base tc : ℕ}
           exact hsl,
        fun k => (hqe k).trans (hqmap htc k.val).symm⟩⟩
 
-/-- Equivalence between flat `RootStorageRep` and `SharedRootPoolRep` (with overflow buckets
-`[P.numNodes 1, 2 * P.numNodes 1)` empty) plus per-root `RootNodeRep` on `coreLayout`, given that
-each root's `.seed` slot already encodes `(roots u₁).seed`. -/
+/-- Equivalence between flat `RootStorageRep` and `SharedRootPoolRep` (with
+`RootPoolOverflowEmpty`) plus per-root `RootNodeRep` on `coreLayout`, given that each root's
+`.seed` slot already encodes `(roots u₁).seed`. -/
 theorem rootStorageRep_core_iff {w fr base : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max)
     (hU : U ≤ 2 ^ w) (hV : V ≤ 2 ^ w) (hfr : base + totalSpaceWords h w ≤ fr)
@@ -763,7 +763,7 @@ theorem rootStorageRep_core_iff {w fr base : ℕ}
     RootStorageRep h (canonicalTreeLayout h w base).fe (fun u₁ => (roots u₁).table) mem ↔
     ∃ (cnts : ℕ → ℕ) (vals : ℕ → ℕ → ℕ),
       SharedRootPoolRep h w cnts vals (r .rootPoolDir) ((rootPoolValSpan h).get r) ∧
-      (∀ u, P.numNodes 1 ≤ u → u < 2 * P.numNodes 1 → cnts u = 0) ∧
+      RootPoolOverflowEmpty P cnts ∧
       ∀ u₁ : Fin (P.numNodes 1),
         RootNodeRep P w (roots u₁) (cnts u₁.val)
           (fun f => (rootSpanWith h .seeds u₁.val f).get r) (vals u₁.val) := by

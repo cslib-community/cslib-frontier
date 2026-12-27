@@ -437,7 +437,7 @@ private theorem rootCount_lt_pow {w totalBits V u₁ m : ℕ} {fe : RootForestEn
     (hpool : RootPoolRep V (rootPoolEnv fe) (rootCountsOf fe s.mem) vals s.mem)
     (hu : u₁ < fe.numRoots) (hm : m < readRootCount fe s.mem u₁) : m < 2 ^ fe.ptrBits :=
   hm.trans_le <| (by simpa only [rootCountsOf, ite_eq_left hu, rootPoolEnv] using
-      (hpool.root_bounds u₁ (hu.trans_le (Nat.le_mul_of_pos_left _ Nat.two_pos))).1 :
+      (hpool.root_bounds u₁ (lt_rootPoolEnv_numRoots hu)).1 :
         readRootCount fe s.mem u₁ ≤ fe.tableCap1).trans
     ((Nat.le_mul_of_pos_left _ Nat.two_pos).trans
       ((Nat.le_add_right _ 2).trans hv.two_tableCap1_add_two_lt_pow.le))
@@ -473,7 +473,7 @@ private theorem realizes_rootPopOneStepGen :
   · exact match h with | ⟨t, V, _, hv, _⟩ => ⟨t, V, hv⟩
   · obtain ⟨t, V, vals, hv, hpool, hu, hrem1, hrem_eq⟩ := h
     exact ⟨t, V, _, vals, hv.pool, hv.frontier_le, rootPoolPtrBounds_of_valid hv, hpool,
-      hu.trans_le (Nat.le_mul_of_pos_left _ Nat.two_pos),
+      lt_rootPoolEnv_numRoots hu,
       by simp only [rootCountsOf, ite_eq_left hu, hrem_eq], hrem1⟩
   · exact match h with
       | ⟨_, _, _, hv, _, hu, _, _⟩ =>
@@ -481,8 +481,7 @@ private theorem realizes_rootPopOneStepGen :
   · exact match h with | ⟨_, _, _, _, _, _, hrem1, _⟩ => hrem1
   · obtain ⟨t, V, vals, hv, hpool, hu, hrem1, hrem_eq⟩ := h
     exact ⟨t, V, clientState_width w _ _ ▸ hv.of_frontier (poolPopBack_framedTriple hv.pool hmem
-        hv.frontier_le (rootPoolPtrBounds_of_valid hv) hpool
-        (hu.trans_le (Nat.le_mul_of_pos_left _ Nat.two_pos))
+        hv.frontier_le (rootPoolPtrBounds_of_valid hv) hpool (lt_rootPoolEnv_numRoots hu)
         (by simp only [rootCountsOf, ite_eq_left hu, hrem_eq]) hrem1).frontier_le,
       Nat.mul_lt_mul_of_pos_left hu Nat.two_pos,
       rootCount_lt_pow hv hpool hu (hrem_eq ▸ Nat.sub_lt hrem1 Nat.zero_lt_one)⟩
@@ -509,7 +508,7 @@ private theorem rootPopOneStep_framedTriple {w totalBits V u₁ k : ℕ} {fe : R
   dsimp only [prog, rootPopOneStepGenProg]
   rw [mkRootPoolEnvGenProg_eq, pure_bind, Nat.add_sub_cancel]
   refine (((poolPopBack_framedTriple hv.pool hwf hv.frontier_le (rootPoolPtrBounds_of_valid hv)
-    hpool (hu.trans_le (Nat.le_mul_of_pos_left _ Nat.two_pos)) (count_b := k + 1)
+    hpool (lt_rootPoolEnv_numRoots hu) (count_b := k + 1)
     (by simp only [rootCountsOf, ite_eq_left hu, hrc])
     (Nat.succ_pos k)).mono le_rfl
     fun _ sA ⟨_, hfrA, hwfA, hpotA, hpoolA, hdisA⟩ => ?_).bind_same (c₂ := 4)).mono

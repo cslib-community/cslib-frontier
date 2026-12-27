@@ -43,9 +43,9 @@ and alternate seed banks share one disjointness proof.
 * `subtreeLayoutWith`, `rootSubtreeLayoutWith`, `ancSpineLayoutWith`, `offSpineLayoutWith`:
   pairwise-disjoint `BitLayout`s over `CoreRegion` parameterized by `seedPort`.
 * `InnerNodeRep`, `LeafNodeRep`, `RootNodeRep`, `SubtreeRep`, `RootSubtreeRep`, `AncSpineRep`,
-  `OffSpineRep`, `StaticTabsRep`, `SharedRootPoolRep`, `TreeStoreRep`: recursive
-  `AddressSpaceStore` representation invariants parameterized by active root count `tc` and
-  abstract root-pool value row `row`.
+  `OffSpineRep`, `StaticTabsRep`, `SharedRootPoolRep`, `RootPoolOverflowEmpty`, `TreeStoreRep`:
+  recursive `AddressSpaceStore` representation invariants parameterized by active root count `tc`
+  and abstract root-pool value row `row`, plus the empty-overflow-bucket predicate on `cnts`.
 
 ## Main results
 
@@ -1204,6 +1204,11 @@ its directory port `dir` and value-array slice `val`, generic in `cnts` across b
   RootPoolRep V { rootPoolEnv fe0 with dirBitOff := 0, valPoolBitOff := dirLen }
     cnts vals (poolBits.packWords w)
 
+/-- Every global-rehash overflow bucket in `[P.numNodes 1, 2 * P.numNodes 1)` of the shared
+level-1 root value pool has count `0`. -/
+@[expose] def RootPoolOverflowEmpty (P : TreeSchedule) (cnts : ℕ → ℕ) : Prop :=
+  ∀ u, P.numNodes 1 ≤ u → u < 2 * P.numNodes 1 → cnts u = 0
+
 /-- Full-tree recursive `AddressSpaceStore CoreRegion` representation invariant. -/
 structure TreeStoreRep {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (w : ℕ)
@@ -1227,13 +1232,12 @@ structure TreeStoreRep {U V n R p_min q_min p_max q_max : ℕ}
   topSeedRep :
     st.topSeed = extractNodeSeed (canonicalSchedule h) 0 0 0 (canonicalSchedule h).cap w
       (((topSeedSpan (canonicalSchedule h)).get r).packWords w)
-  /-- Shared root value pool (with overflow buckets `[numNodes 1, 2 * numNodes 1)` empty) coupled
-  with every recursive level-1 `RootSubtreeRep`. -/
+  /-- Shared root value pool (with `RootPoolOverflowEmpty`) coupled with every recursive level-1
+  `RootSubtreeRep`. -/
   forest :
     ∃ (cnts : ℕ → ℕ) (vals : ℕ → ℕ → ℕ),
       SharedRootPoolRep h w cnts vals (r .rootPoolDir) ((rootPoolValSpan h).get r) ∧
-      (∀ u, (canonicalSchedule h).numNodes 1 ≤ u → u < 2 * (canonicalSchedule h).numNodes 1 →
-        cnts u = 0) ∧
+      RootPoolOverflowEmpty (canonicalSchedule h) cnts ∧
       ∀ u₁ : Fin ((canonicalSchedule h).numNodes 1),
         RootSubtreeRep (canonicalSchedule h) w scheme st u₁ (cnts u₁.val)
           ((rootSubtreeLayoutWith h .seeds (Or.inl rfl) u₁).get r) (vals u₁.val)
@@ -1674,8 +1678,7 @@ theorem TreeStoreRep.of_rootForest_write {h : ValidRegime U V n R p_min q_min p_
           (((rootSpanWith h .seeds u₁.val .seed).get r').packWords w)) →
       ∃ (cnts : ℕ → ℕ) (vals : ℕ → ℕ → ℕ),
         SharedRootPoolRep h w cnts vals (r' .rootPoolDir) ((rootPoolValSpan h).get r') ∧
-        (∀ u, (canonicalSchedule h).numNodes 1 ≤ u → u < 2 * (canonicalSchedule h).numNodes 1 →
-          cnts u = 0) ∧
+        RootPoolOverflowEmpty (canonicalSchedule h) cnts ∧
         ∀ u₁ : Fin ((canonicalSchedule h).numNodes 1),
           RootNodeRep (canonicalSchedule h) w (st'.roots u₁) (cnts u₁.val)
             (fun f => (rootSpanWith h .seeds u₁.val f).get r') (vals u₁.val)) :

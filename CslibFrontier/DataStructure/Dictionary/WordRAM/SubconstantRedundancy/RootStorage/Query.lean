@@ -99,7 +99,7 @@ theorem rootCount_le_tc {U V n R p_min q_min p_max q_max : ℕ}
     (hcore : RootForestCoreRep h fe vals mem) (hu : u < fe.numRoots) :
     readRootCount fe mem u ≤ fe.tableCap1 := by
   simpa only [rootCountsOf, ite_eq_left hu, rootPoolEnv] using
-    (hcore.pool.root_bounds u (hu.trans_le (Nat.le_mul_of_pos_left _ Nat.two_pos))).1
+    (hcore.pool.root_bounds u (lt_rootPoolEnv_numRoots hu)).1
 
 /-- Offset ordering, total-width identity, and directory-field count bound (`2 + 2 * fe.numRoots ≤
 rootPoolDirFieldsOf fe`) across the contiguous sections of `RootForestEnv` (header, slices, keys,
@@ -724,8 +724,7 @@ theorem rootQueryGenProg_framedTriple {U V n R p_min q_min p_max q_max w totalBi
         (hidx_cnt.trans_le (rootCount_le_tc hcore hu))).mono le_rfl fun _ _ ⟨hq', ht'⟩ => ?_).bind
       (c₁ := 2) (c₂ := 6)).frame_mono (Set.empty_union _).subset
     rw [ht', hq', mkRootPoolEnvGenProg_eq, pure_bind]
-    exact (((poolReadVal_framedTriple hv.pool hv.frontier_le hcore.pool
-      (hu.trans_le (Nat.le_mul_of_pos_left _ Nat.two_pos))
+    exact (((poolReadVal_framedTriple hv.pool hv.frontier_le hcore.pool (lt_rootPoolEnv_numRoots hu)
       (lt_rootCountsOf hu hidx_cnt)).mono le_rfl fun _ _ ⟨hv', ht''⟩ =>
         Memory.FramedTriple.pure ⟨ht'',
           congrArg₂ (RootQueryResult.mk 1) hq_eq.symm (hv'.trans hv_eq.symm)⟩).bind
@@ -781,7 +780,7 @@ theorem realizes_rootQueryGen :
     rw [hst, hres, readRootQuotGenProg, rootQuotSlotOffProg, pure_bind,
       clientState_readBitsAtGenProg]
     exact ⟨t, V, rootCountsOf d.1 s.mem, vals, hv.pool, hv.frontier_le, hcore.pool,
-      hu.trans_le (Nat.le_mul_of_pos_left _ Nat.two_pos), hrc⟩
+      lt_rootPoolEnv_numRoots hu, hrc⟩
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hv, _, _, _⟩ := h
     exact Nat.one_lt_two_pow (Nat.lt_of_lt_of_le (by decide : 0 < 96) hv.w_ge).ne'
 
@@ -941,8 +940,7 @@ theorem rootOverwriteGenProg_framedTriple {U V n R p_min q_min p_max q_max w tot
     rw [mkRootPoolEnvGenProg_eq, pure_bind]
     refine ((poolWriteVal_framedTriple (hv.of_frontier hfr1.ge).pool hwf1
       (hv.frontier_le.trans hfr1.ge)
-      (rootPool_mem_congr hcore.pool fun _ _ h => hdis1 _ _ (Or.inr h))
-      (hu.trans_le (Nat.le_mul_of_pos_left _ Nat.two_pos))
+      (rootPool_mem_congr hcore.pool fun _ _ h => hdis1 _ _ (Or.inr h)) (lt_rootPoolEnv_numRoots hu)
       (lt_rootCountsOf hu hidx_cnt) (qv.2.isLt.trans_eq (canonicalSchedule_valBound h))).wellFormed
       hwf1).mono le_rfl fun _ t ⟨⟨hfr2, hpool2, hdis2⟩, hwf2⟩ => ?_
     obtain ⟨hfo_s, hs_k, hk_q, hq_p, hp_pv, hsum, _, _, _, _, _⟩ := rootOff_le fe
@@ -993,7 +991,7 @@ theorem realizes_rootOverwriteGen :
       rootPool_mem_congr hcore.pool fun _ _ hlo =>
         readBitsAt_writeBitsAt_of_disjoint (Nat.lt_of_lt_of_le (by decide : 0 < 96) hv.w_ge)
           (Or.inl ((rootQuotSlotOff_lt_totalBits hv hu htc).2.trans hlo)) s.mem d.2.quot,
-      hu.trans_le (Nat.le_mul_of_pos_left _ Nat.two_pos), hrc, hv_lt⟩
+      lt_rootPoolEnv_numRoots hu, hrc, hv_lt⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage
 

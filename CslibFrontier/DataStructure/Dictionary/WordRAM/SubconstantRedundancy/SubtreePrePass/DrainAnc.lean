@@ -1095,7 +1095,7 @@ private theorem drainLocateRoot_spec {hℓ₀ : ℓ₀ ≤ (canonicalSchedule h)
   have hs_cnt := ((rootMapPrefix_eq_some_iff (hcore_b.key_inj u₁.val hu₁)).mp hmap).1
   have hs_tc := hs_cnt.trans_le (rootCount_le_tc hcore_b hu₁)
   have hs_cp := hs_cnt.trans_le hctx.cnt_le
-  have hu₁_p := hu₁.trans_le (Nat.le_mul_of_pos_left _ Nat.two_pos)
+  have hu₁_p := lt_rootPoolEnv_numRoots hu₁
   obtain ⟨_, hrd_b, _⟩ := poolSlotOf_spec hcore_b.pool hu₁_p
     (by simpa only [rootCountsOf, ite_eq_left hu₁] using hs_cnt)
   have hv_eq := (hctx.vals_agree sExt hs_cnt).trans (hrd_b.trans hv_b)
@@ -1495,7 +1495,7 @@ private example :
   obtain ⟨_, s₂, _, _, _, _, hfr₂, _, _, hpool₂, hout₂⟩ :=
     (poolPushBack_framedTriple (u₁ := 0) (count_b := 0) (val := 1)
       hv₁.pool hwf₁ hv₁.frontier_le (rootPoolPtrBounds_of_valid hv₁) hcore₁.pool
-      (Nat.mul_pos Nat.two_pos (P.numNodes_pos 1)) (hcnt0 0).symm htc1
+      (lt_rootPoolEnv_numRoots hv₁.numRoots_pos) (hcnt0 0).symm htc1
       (by
         simp only [hcnt0, Finset.sum_const_zero, Nat.zero_add]
         exact hpc1)

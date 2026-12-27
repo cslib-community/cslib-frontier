@@ -76,7 +76,8 @@ downstream `RootStorage` modules under `#5349`:
 
 * Projection, unfolding, and basic non-degeneracy lemmas (`RootStorage.btreeSliceBits_rootBTreeEnv`,
   `RootStorage.validRootSlice_zero`, `RootStorage.btreeSliceBits_rootSliceEnv`,
-  `RootStorage.poolDirFields_rootPoolEnv`, `RootStorage.RootForestEnvValid.of_frontier`,
+  `RootStorage.lt_rootPoolEnv_numRoots`, `RootStorage.poolDirFields_rootPoolEnv`,
+  `RootStorage.RootForestEnvValid.of_frontier`,
   `RootStorage.RootForestEnvValid.ptrBits_pos`, `RootStorage.RootForestEnvValid.fpBits_pos`,
   `RootStorage.RootForestEnvValid.valLaneBits_pos`,
   `RootStorage.RootForestEnvValid.four_tMin_le_pow`,
@@ -602,6 +603,12 @@ buckets `[0, fe.numRoots)` hold active level-1 root values and buckets
   slabSize := fe.slabSize
   ptrBits := fe.ptrBits
   valBits := fe.valBits
+
+/-- Every active level-1 root index `u < fe.numRoots` is a valid bucket index in
+`rootPoolEnv fe`. -/
+theorem lt_rootPoolEnv_numRoots {fe : RootForestEnv} {u : ℕ} (hu : u < fe.numRoots) :
+    u < (rootPoolEnv fe).numRoots :=
+  hu.trans_le (Nat.le_mul_of_pos_left _ Nat.two_pos)
 
 /-- `poolDirFields (rootPoolEnv fe)` equals `rootPoolDirFieldsOf fe` when `1 ≤ slabSize`. -/
 theorem poolDirFields_rootPoolEnv {fe : RootForestEnv} (hK1 : 1 ≤ fe.slabSize) :
