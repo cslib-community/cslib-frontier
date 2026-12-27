@@ -10478,7 +10478,8 @@ The separate observation on converting general circuits to layers with factor-`2
 [Unbounded/DepthReduction](../CslibFrontier/Computability/Circuit/Boolean/Unbounded/DepthReduction.lean) applies Håstad’s Switching Lemma to each second-layer gate at free probability `1/(10w)`.
 For every later layer, replace the preceding shallow trees by normal forms and flatten their outer gates into the current layer.
 Each new restriction has free probability `1/(10ℓ)` for `ℓ = log₂(2s/ε)`.
-The union bound over interior gates costs at most `ε/2`. The output contributes at most another `ε/2` at threshold `log₂(2/ε)`.
+The union bound over interior gates costs at most `ε/2`.
+The output contributes at most another `ε/2` at threshold `log₂(2/ε)`.
 If size or width is zero the circuit is constant and the event is empty.
 §4.1, pp. 93–94, Definitions 4.1, 4.3 and 4.4, Proposition 4.5, and §4.6, p. 107, Exercises 4.1–4.3.
 [DNF/Complexity](../CslibFrontier/Logics/Propositional/DNF/Complexity.lean) measures size by list length and width by the maximum term length, zero for the empty list.
