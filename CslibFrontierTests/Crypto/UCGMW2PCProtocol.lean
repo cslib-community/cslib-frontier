@@ -29,8 +29,10 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.CircuitFamily
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.CircuitFamily.CodeLayout
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.CircuitFamily.DenseAuthState
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.CircuitFamily.HybridPPT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd
 import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.AndWordState -- shake: keep
+import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -2062,6 +2064,485 @@ private example :
     | rw [DenseAuthState.normalizeCap_eq]
     | rw [DenseAuthState.syncHonest_eq]
     decide
+
+/-! ### External `module`-mode tests for `CircuitFamily.Hybrid` and `CircuitFamily.HybridPPT` -/
+
+section CircuitFamilyHybridTests
+
+open Cslib.Probability
+
+private def notProg (m : ℕ) : (k : ℕ) → k ≤ m → Program Boolean.signature m k
+  | 0, _ => .empty
+  | k + 1, hk =>
+    (notProg m k (Nat.le_of_succ_le hk)).gate ⟨.not, fun _ => .input ⟨k, by omega⟩⟩
+
+private theorem code_notProg (m : ℕ) :
+    ∀ (k : ℕ) (hk : k ≤ m),
+      (notProg m k hk).code = (List.range k).map fun j => (Boolean.Op.not, [j])
+  | 0, _ => rfl
+  | k + 1, hk => by
+    rw [notProg, Program.code_gate, code_notProg m k (Nat.le_of_succ_le hk),
+      List.range_succ, List.map_append, List.map_singleton]
+    rfl
+
+/-- Growing `n`-party bitwise-NOT family (`wIn κ = wOut κ = κ + 1`, `size = n * (κ + 1)`), covering
+`.not` and `n = 0, 1, 3` alongside the existing 2-party `bitwiseAndOrFamily`. -/
+private def growingNotFamily (n κ : ℕ) :
+    Circuit Boolean.signature (n * (κ + 1)) (n * (κ + 1)) where
+  size := n * (κ + 1)
+  program := notProg (n * (κ + 1)) (n * (κ + 1)) le_rfl
+  outputs u := .gate u
+
+private theorem computable_succ_unary :
+    ComputableInPolyTime (fun κ : ℕ => κ + 1) encUnary encUnary :=
+  ComputableInPolyTime.unary_add' .id' (.const 1)
+
+private theorem computable_growingNotFamily_code (n : ℕ) :
+    ComputableInPolyTime (fun κ => (growingNotFamily n κ).code) encUnary Boolean.encCode := by
+  have hm : ComputableInPolyTime (fun κ : ℕ => n * (κ + 1)) encUnary encUnary :=
+    ComputableInPolyTime.unary_mul' (.const n) computable_succ_unary
+  have hgates : ComputableInPolyTime
+      (fun κ : ℕ => (List.range (n * (κ + 1))).map fun j => (Boolean.Op.not, [j]))
+      encUnary (encList Boolean.encGate) :=
+    ComputableInPolyTime.listTabulate hm
+      ((ComputableInPolyTime.const Boolean.Op.not).prod
+        (ComputableInPolyTime.cons'
+          (ComputableInPolyTime.unary_to_binary.comp (.snd _ _)) (.const [])))
+  have houts : ComputableInPolyTime
+      (fun κ : ℕ => (List.range (n * (κ + 1))).map fun u => n * (κ + 1) + u)
+      encUnary (encList encNat) :=
+    ComputableInPolyTime.listTabulate hm
+      (ComputableInPolyTime.unary_to_binary.comp
+        (ComputableInPolyTime.unary_add' (hm.comp (.fst _ _)) (.snd _ _)))
+  refine (hgates.prod houts).of_enc_eq fun κ => congrArg Boolean.encCode (Prod.ext ?_ ?_)
+  · exact code_notProg (n * (κ + 1)) (n * (κ + 1)) le_rfl
+  · refine List.ext_getElem (by simp [growingNotFamily, Circuit.code]) fun u _ _ => ?_
+    simp [growingNotFamily, Circuit.code, Wire.toNat_gate]
+
+/-- Concrete `decide` checks for `gmwDecodeOpenReplies` precedence, `sfeInputToBitString?`, and
+`gmwCodePartyCmds` (owner vs. dummy non-owner input bits, `.and`, 3-wire `.or`, `.not`, `.openTo`,
+and zero-width barrier-only output), plus `length_gmwCodePartyCmds_le` and
+`gmwCodePartyCmds_wiresLt`. -/
+private example :
+    let c0 := gmwCodePartyCmds 2 1 (bitwiseAndOrFamily 0).code 0 [true]
+    let c1 := gmwCodePartyCmds 2 1 (bitwiseAndOrFamily 0).code 1 [true]
+    let c1k1 := gmwCodePartyCmds 2 2 (bitwiseAndOrFamily 1).code 1 [false, true]
+    let cNot := gmwCodePartyCmds 3 1 (growingNotFamily 3 0).code 2 [true]
+    let zeroC : Circuit Boolean.signature (2 * 0) (2 * 0) :=
+      Circuit.wiring Boolean.signature _root_.id
+    gmwDecodeOpenReplies [] = none ∧
+    gmwDecodeOpenReplies [some (.opened false)] = some (.output []) ∧
+    gmwDecodeOpenReplies [some (.opened true), some (.opened false), some (.opened true)] =
+      some (.output [false, true]) ∧
+    gmwDecodeOpenReplies [some (.opened false), some .aborted, some (.opened true)] =
+      some .aborted ∧
+    gmwDecodeOpenReplies [some (.opened false), none] = none ∧
+    gmwDecodeOpenReplies [some (.opened false), some .wireReady] = none ∧
+    gmwDecodeOpenReplies [some .wireReady, some .aborted] = some .aborted ∧
+    sfeInputToBitString? 2 (.input [true]) = none ∧
+    sfeInputToBitString? 2 (.input [true, false, true]) = none ∧
+    sfeInputToBitString? 2 .query = some .query ∧
+    (sfeInputToBitString? 2 (.input [true, false])).isSome = true ∧
+    (sfeInputToBitString? 0 (.input [])).isSome = true ∧
+    AuthGMWInput.commitInput 0 0 true ∈ c0 ∧
+    AuthGMWInput.commitInput 1 1 false ∈ c0 ∧
+    AuthGMWInput.commitInput 0 0 false ∈ c1 ∧
+    AuthGMWInput.commitInput 1 1 true ∈ c1 ∧
+    AuthGMWInput.gate (gmwGateOut 2 1 0) (.and 0 1) ∈ c0 ∧
+    AuthGMWInput.gate (gmwGateAux1 2 1 1) (.xor 0 1) ∈ c0 ∧
+    AuthGMWInput.gate (gmwGateAux2 2 1 1) (.and 0 1) ∈ c0 ∧
+    AuthGMWInput.gate (gmwGateOut 2 1 1)
+      (.xor (gmwGateAux1 2 1 1) (gmwGateAux2 2 1 1)) ∈ c0 ∧
+    AuthGMWInput.openTo (gmwZeroBarrier 2 1) 0 ∈ c0 ∧
+    AuthGMWInput.openTo (gmwZeroBarrier 2 1) 1 ∈ c0 ∧
+    AuthGMWInput.commitInput 0 0 false ∈ c1k1 ∧
+    AuthGMWInput.commitInput 2 1 false ∈ c1k1 ∧
+    AuthGMWInput.commitInput 3 1 true ∈ c1k1 ∧
+    AuthGMWInput.gate (gmwGateOut 3 1 2) (.not 2) ∈ cNot ∧
+    gmwCodePartyCmds 2 0 zeroC.code 0 [] =
+      [.gate 0 (.const false), .gate 1 (.xor 0 0), .openTo 1 0, .openTo 1 1] ∧
+    c0.length ≤ gmwCodeCap 2 1 (bitwiseAndOrFamily 0).code + 2 * (2 / 2 + 1) ∧
+    ∀ cmd ∈ c0, cmd.wiresLt (gmwCapVal 2 1 1 (bitwiseAndOrFamily 0)) :=
+  ⟨by decide, by simp [gmwDecodeOpenReplies], by simp [gmwDecodeOpenReplies],
+   by simp [gmwDecodeOpenReplies], by decide, by decide, by simp [gmwDecodeOpenReplies],
+   by decide, by decide, by simp [sfeInputToBitString?], by decide, by decide,
+   by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
+   by decide, by decide, by decide, by decide, by decide, by decide, by decide,
+   length_gmwCodePartyCmds_le 2 1 (bitwiseAndOrFamily 0).code 0 [true],
+   fun _ h => gmwCodePartyCmds_wiresLt (bitwiseAndOrFamily 0) 0 [true] h⟩
+
+/-- Fold semantics, decoder agreement, wrong-length non-locking rejection, write-once duplicate
+rejection, honest query step, routed corrupted-party isolation, coin-freeness, and explicit
+`Protocol.PolyBounded` (`gmwCapVal = 12 * κ + 14`) on `bitwiseAndOrFamily`. -/
+private example :
+    let w : ℕ → ℕ := fun κ => κ + 1
+    let C1 := bitwiseAndOrFamily 1
+    let st₀ : Fin 2 → Bool := fun _ => false
+    let a₀ : AuthGMWState 2 := { cap := gmwCapVal 2 2 2 C1 }
+    let a₁ := (gmwCodePartyCmds 2 2 C1.code 1 [false, true]).foldl
+      (fun st cmd => (st.onInput 1 cmd).2) a₀
+    let p : Polynomial ℕ := 12 * Polynomial.X + 14
+    a₁.inputVal 2 1 = some false ∧ a₁.inputVal 3 1 = some true ∧ a₁.wireCmd 0 0 = none ∧
+    (maliciousGMWCircuitFamilyHybridHandle 2 w w bitwiseAndOrFamily 1
+      (.inl (0, .input [true]))).run st₀ = pure (none, st₀) ∧
+    ((gmwCircuitFamilyAuthMachine 2 w w bitwiseAndOrFamily 1 {1}).handle
+      (.inl (0, .input [true, false]))).run (st₀, a₀) =
+      pure (none, (Function.update st₀ 0 true,
+        (gmwCodePartyCmds 2 2 C1.code 0 [true, false]).foldl
+          (fun s cmd => (s.onInput 0 cmd).2) a₀)) ∧
+    (maliciousGMWCircuitFamilyHybridHandle 2 w w bitwiseAndOrFamily 1
+      (.inl (0, .input [false, true]))).run (Function.update st₀ 0 true) =
+      pure (none, Function.update st₀ 0 true) ∧
+    ((gmwCircuitFamilyAuthMachine 2 w w bitwiseAndOrFamily 1 {1}).handle
+      (.inl (0, .query))).run (st₀, { a₀ with aborted := true }) =
+      pure (some .aborted, (st₀, { a₀ with aborted := true })) ∧
+    (∃ st', st' 1 = false ∧
+      ((gmwCircuitFamilyAuthMachine 2 w w bitwiseAndOrFamily 1 {0}).handle
+        (.inr (.inl (0, .input [true])))).run (st₀, a₀) = pure (.inl none, (st', a₀))) ∧
+    OracleComp.QueriesSatisfy (Sum.elim (fun _ => False) (fun _ => True))
+      ((maliciousGMWCircuitFamilyHybridHandle 2 w w bitwiseAndOrFamily 1
+        (.inl (0, .query))).run st₀) ∧
+    (compose (maliciousGMWCircuitFamilyHybrid 2 w w bitwiseAndOrFamily)
+      (fAuthGMW 2 (gmwCircuitFamilyCap 2 w w bitwiseAndOrFamily)).toProtocol).PolyBounded
+      (2 * p + Polynomial.C 2 + 1) := by
+  intro w C1 st₀ a₀ a₁ p
+  have hf := foldl_gmwCodePartyCmds C1 1 [false, true] (s := a₀) rfl
+    (fun _ => rfl) (fun _ => rfl) (fun _ _ => rfl)
+  obtain ⟨st', hst', hstep⟩ := gmwCircuitFamilyAuthMachine_handle_inr_inl
+    w w bitwiseAndOrFamily 1 {0} 0 (.input [true]) st₀ a₀
+  refine ⟨?_, ?_, ?_,
+    maliciousGMWCircuitFamilyHybridHandle_input_of_length_ne 2 w w bitwiseAndOrFamily
+      1 0 (by decide) st₀,
+    by
+      rw [gmwCircuitFamilyAuthMachine_handle_inl_notMem_input w w bitwiseAndOrFamily 1 {1}
+        (by decide) (val := [true, false]) rfl st₀ a₀, ite_eq_right (by simp [st₀])],
+    maliciousGMWCircuitFamilyHybridHandle_input_of_submitted 2 w w bitwiseAndOrFamily
+      1 0 [false, true] (by simp),
+    by
+      rw [gmwCircuitFamilyAuthMachine_handle_inl_notMem_query w w bitwiseAndOrFamily 1 {1}
+        (by decide), gmwDecodeOpenReplies_eq_gmwDecodedOpenOut C1 0 { a₀ with aborted := true }
+        rfl (fun _ h => by cases h), gmwDecodedOpenOut_of_not_all fun h => by
+          cases h (gmwZeroBarrier 2 2) (mem_gmwPartyOpenWires_iff.mpr (.inl rfl))]
+      rfl,
+    ⟨st', hst' 1 (by decide), hstep⟩,
+    queriesSatisfy_maliciousGMWCircuitFamilyHybridHandle 2 w w bitwiseAndOrFamily 1 _ st₀,
+    maliciousGMWCircuitFamilyHybrid_fAuthGMW_polyBounded 2 w w bitwiseAndOrFamily fun κ => by
+      simp only [gmwCircuitFamilyCap, gmwCapVal_eq, gmwOutBase_eq, bitwiseAndOrFamily, p, w,
+        Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat, Polynomial.eval_X]
+      omega⟩
+  · simp only [a₁, hf]
+    decide
+  · simp only [a₁, hf]
+    decide
+  · simp only [a₁, hf]
+    decide
+
+private def auxHeadEnv (n : ℕ) :
+    Environment n (SFEInput (List Bool)) (SFEOutput (List Bool))
+      (GMWCircuitFamilyRealQ n) (GMWCircuitFamilyRealR n) :=
+  fun _ z => pure (z.getD 0 false)
+
+private theorem auxHeadEnv_isPPT (n : ℕ) [NeZero n] :
+    (auxHeadEnv n).IsPPT (sfeFamilyPartyPort n) (gmwCircuitFamilyRealNetPort n) := by
+  have hbit := ComputableInPolyTime.bitsGetDWithInput
+    (encEnvParam_aux_polyTime .id') (.const 0) false
+  exact (hbit.isOraclePPTOn (Operation := Unit ⊕ Unit)).of_eq fun _ => by
+    simp only [auxHeadEnv, ProbOracleComp.lowerWith_pure]
+    rfl
+
+/-- Strict-PPT certificates, exact `n`-bit state encoding, zero growth, polynomial bounds, global
+`Machine.IsReplyBounded`, `Computational.ReplyCap` on `∅, {0}, {1}, Finset.univ` (and `{0, 2}` at
+`n = 3`), request-cost bound, closed `isPPT_exec` (with concrete `auxHeadEnv` at `{1}`),
+zero-width boundary, and `n = 0` boundary (`IsEmpty` total `WordPort`). -/
+private example :
+    let w : ℕ → ℕ := fun κ => κ + 1
+    let z0 : ℕ → ℕ := fun _ => 0
+    let zeroC : (κ : ℕ) → Circuit Boolean.signature (2 * 0) (2 * 0) :=
+      fun _ => Circuit.wiring Boolean.signature _root_.id
+    let cert := maliciousGMWCircuitFamilyHybridCert 2 bitwiseAndOrFamily computable_succ_unary
+      computable_bitwiseAndOrFamily_code
+    let π2 := maliciousGMWCircuitFamilyProtocol 2 w w bitwiseAndOrFamily
+    let π3 := maliciousGMWCircuitFamilyProtocol 3 w w (growingNotFamily 3)
+    let M3 := gmwCircuitFamilyCap 3 w w (growingNotFamily 3) 2
+    (∀ κ Cset st, ((cert.codec κ Cset).enc st).length = 2) ∧
+    (∀ p bs, cert.growth p bs = 0) ∧
+    PolynomiallyBounded (gmwCircuitFamilyCap 2 w w bitwiseAndOrFamily) ∧
+    (∃ p : Polynomial ℕ, (maliciousGMWCircuitFamilyHybrid 2 w w bitwiseAndOrFamily).PolyBounded p) ∧
+    π2.IsPPT (sfeFamilyPartyPort 2) (gmwAuthComposeNetPort 2) ∧
+    Machine.IsReplyBounded π2 WordInterface.empty
+      (WordInterface.protocol (sfeFamilyPartyPort 2) (gmwAuthComposeNetPort 2)) ∧
+    (∀ Cset ∈ ([∅, {0}, {1}, Finset.univ] : List (Finset (Fin 2))),
+      Computational.ReplyCap (fun κ s => corruptRouter s (π2 κ s))
+        WordInterface.empty (sfeFamilyPartyPort 2) (gmwCircuitFamilyRealNetPort 2)
+        Cset (auxHeadEnv 2)) ∧
+    IsPPT encBool (fun κ z => exec π2 (dummyAdversary 2 _ _) {1} (auxHeadEnv 2) κ z) ∧
+    (maliciousGMWCircuitFamilyProtocol 1 w w (growingNotFamily 1)).IsPPT
+      (sfeFamilyPartyPort 1) (gmwAuthComposeNetPort 1) ∧
+    π3.IsPPT (sfeFamilyPartyPort 3) (gmwAuthComposeNetPort 3) ∧
+    Computational.ReplyCap (fun κ s => corruptRouter s (π3 κ s))
+      WordInterface.empty (sfeFamilyPartyPort 3) (gmwCircuitFamilyRealNetPort 3)
+      {0, 2} (auxHeadEnv 3) ∧
+    (maliciousGMWCircuitFamilyProtocol 2 z0 z0 zeroC).IsPPT
+      (sfeFamilyPartyPort 2) (gmwAuthComposeNetPort 2) ∧
+    OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 0) fun pq => ((authGMWPartyPort 3).query pq).length + 1)
+      ((maliciousGMWCircuitFamilyHybridHandle 3 w w (growingNotFamily 3) 2
+        (.inl (1, .input [true, false, true]))).run fun _ => false)
+      ((2 * M3 + 3) * (5 * M3 + 4 * 3 + 10)) ∧
+    PolynomiallyBounded (gmwCircuitFamilyCap 0 w w (growingNotFamily 0)) ∧
+    (∃ p : Polynomial ℕ,
+      (maliciousGMWCircuitFamilyHybrid 0 w w (growingNotFamily 0)).PolyBounded p) ∧
+    IsEmpty (WordPort (Fin 0 × SFEInput (List Bool)) (Option (SFEOutput (List Bool)))) := by
+  intro w z0 zeroC cert π2 π3 M3
+  have hC2 := computable_bitwiseAndOrFamily_code
+  have hw2 := polynomiallyBounded_gmwCircuitFamily_wOut 2 hC2
+  have hπ2 := maliciousGMWCircuitFamilyProtocol_isPPT 2 bitwiseAndOrFamily computable_succ_unary hC2
+  have hπ2R := maliciousGMWCircuitFamilyProtocol_isReplyBounded 2 bitwiseAndOrFamily hw2
+  have hC3 := computable_growingNotFamily_code 3
+  exact ⟨length_maliciousGMWCircuitFamilyHybridCert_enc 2 _ computable_succ_unary hC2,
+    growth_maliciousGMWCircuitFamilyHybridCert 2 _ computable_succ_unary hC2,
+    polynomiallyBounded_gmwCircuitFamilyCap 2 computable_succ_unary hC2,
+    exists_polyBounded_maliciousGMWCircuitFamilyHybrid 2 _ computable_succ_unary hC2,
+    hπ2, hπ2R,
+    fun Cset _ => maliciousGMWCircuitFamilyProtocol_replyCap 2 _ hw2 Cset (auxHeadEnv 2),
+    isPPT_exec (WordPort.computable_partyIndex sfeFamilyInputPort) hπ2 hπ2R
+      (Adversary.isPPT_dummyAdversary 2 (gmwCircuitFamilyRealNetPort 2))
+      (Machine.isReplyBounded_id (WordInterface.net (gmwCircuitFamilyRealNetPort 2)))
+      (auxHeadEnv_isPPT 2) {1},
+    maliciousGMWCircuitFamilyProtocol_isPPT 1 _ computable_succ_unary
+      (computable_growingNotFamily_code 1),
+    maliciousGMWCircuitFamilyProtocol_isPPT 3 _ computable_succ_unary hC3,
+    maliciousGMWCircuitFamilyProtocol_replyCap 3 _
+      (polynomiallyBounded_gmwCircuitFamily_wOut 3 hC3) {0, 2} (auxHeadEnv 3),
+    maliciousGMWCircuitFamilyProtocol_isPPT 2 zeroC (.const 0) (.const (zeroC 0).code),
+    maliciousGMWCircuitFamilyHybrid_isCostBounded 3 w w (growingNotFamily 3) 2 _ _,
+    polynomiallyBounded_gmwCircuitFamilyCap 0 computable_succ_unary
+      (computable_growingNotFamily_code 0),
+    exists_polyBounded_maliciousGMWCircuitFamilyHybrid 0 _ computable_succ_unary
+      (computable_growingNotFamily_code 0),
+    ⟨fun p => (p.queryDecoder.decode []).1.elim0⟩⟩
+
+private def sfeOutputToBitString (w : ℕ) : SFEOutput (List Bool) → SFEOutput (BitString w)
+  | .output v => .output (BitString.ofList w v)
+  | .aborted => .aborted
+
+private def probedHonestEnv (n : ℕ) (wIn wOut : ℕ → ℕ)
+    (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
+    (x : (κ : ℕ) → Fin n → BitString (wIn κ)) (target : Fin n) :
+    Environment n (SFEInput (List Bool)) (SFEOutput (List Bool))
+      (GMWCircuitFamilyRealQ n) (GMWCircuitFamilyRealR n) := fun κ z => do
+  let _ ← queryParty target (.input [])
+  let _ ← queryAdv (Sum.inl (target, .input []))
+  let backR : GMWCircuitFamilyRealR n → GMWAuthRealR n (wOut κ) :=
+    Sum.map (Option.map (sfeOutputToBitString (wOut κ))) _root_.id
+  ProbOracleComp.simulate (fun q =>
+    match q with
+    | .inl (i, xi) =>
+      Option.map (sfeOutputToBitString (wOut κ)) <$> queryParty i (sfeInputOfBitString xi)
+    | .inr (.inl (i, xi)) => backR <$> queryAdv (Sum.inl (i, sfeInputOfBitString xi))
+    | .inr (.inr cq) => backR <$> queryAdv (Sum.inr cq))
+    (maliciousGMWAuthHonestEnv n (wIn κ) (wOut κ) (C κ) (x κ) target κ z)
+
+private theorem eval_exec_probedHonestEnv {n : ℕ} (wIn wOut : ℕ → ℕ)
+    (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
+    (x : (κ : ℕ) → Fin n → BitString (wIn κ)) (target : Fin n) (κ : ℕ)
+    (hpos : wIn κ ≠ 0) (z : List Bool) :
+    (exec (maliciousGMWCircuitFamilyProtocol n wIn wOut C) (dummyAdversary n _ _) ∅
+      (probedHonestEnv n wIn wOut C x target) κ z).eval = PMF.pure true := by
+  rw [eval_exec_maliciousGMWCircuitFamilyProtocol_eq_typed, exec_eq_exec_dummy,
+    absorbAdversary_gmwToTypedAdv, absorbAdversary_dummy]
+  have hin : ∀ xi : SFEInput (BitString (wIn κ)),
+      sfeInputToBitString? (wIn κ) (sfeInputOfBitString xi) = some xi := fun xi => by
+    cases xi <;> simp [sfeInputOfBitString, sfeInputToBitString?, BitString.ofList_ofFn]
+  have hopt : ∀ o : Option (SFEOutput (BitString (wOut κ))),
+      (o.map sfeOutputOfBitString).map (sfeOutputToBitString (wOut κ)) = o := fun o => by
+    rcases o with _ | (_ | _) <;>
+      simp [sfeOutputOfBitString, sfeOutputToBitString, BitString.ofList_ofFn]
+  have hsum : ∀ r : GMWAuthRealR n (wOut κ),
+      Sum.map (Option.map (sfeOutputToBitString (wOut κ))) _root_.id
+        (Sum.map (Option.map sfeOutputOfBitString) _root_.id r) = r := fun r => by
+    cases r <;> simp [hopt]
+  have henv : gmwToTypedRealEnv (wIn κ) (wOut κ) (probedHonestEnv n wIn wOut C x target) κ z =
+      maliciousGMWAuthHonestEnv n (wIn κ) (wOut κ) (C κ) (x κ) target κ z := by
+    have hnil : sfeInputToBitString? (wIn κ) (.input []) = none := by
+      simp [sfeInputToBitString?, hpos.symm]
+    dsimp only [gmwToTypedRealEnv, probedHonestEnv]
+    simp only [ProbOracleComp.simulate_bind, queryParty, queryAdv, ProbOracleComp.simulate_query,
+      hnil, pure_bind, ProbOracleComp.simulate_simulate]
+    refine Eq.trans (congrArg (ProbOracleComp.simulate · _) (funext fun q => ?_))
+      (ProbOracleComp.simulate_query_self _)
+    rcases q with ⟨i, xi⟩ | (⟨i, xi⟩ | cq)
+    · simp [ProbOracleComp.simulate_map, ProbOracleComp.simulate_query, hin, Functor.map_map, hopt]
+    · simp [ProbOracleComp.simulate_map, ProbOracleComp.simulate_query, hin, Functor.map_map, hsum]
+    · simp [ProbOracleComp.simulate_map, ProbOracleComp.simulate_query, Functor.map_map, hsum]
+  rw [exec_dummyAdversary, henv, ← exec_dummyAdversary]
+  exact eval_exec_maliciousGMWAuthHonestEnv n (wIn κ) (wOut κ) (C κ) (x κ) target κ z
+
+private def isInlNone {n : ℕ} : GMWCircuitFamilyRealR n → Bool
+  | .inl none => true
+  | _ => false
+
+private def isInrInlUnit {n : ℕ} : GMWCircuitFamilyRealR n → Bool
+  | .inr (.inl ()) => true
+  | _ => false
+
+private def abortCheckEnv {n : ℕ} (corrupt target : Fin n) (bad : List Bool)
+    (expected : Option (SFEOutput (List Bool))) :
+    Environment n (SFEInput (List Bool)) (SFEOutput (List Bool))
+      (GMWCircuitFamilyRealQ n) (GMWCircuitFamilyRealR n) := fun _ _ => do
+  let rBad ← queryAdv (Sum.inl (corrupt, .input bad))
+  let _ ← queryAdv (Sum.inr (Sum.inr (Sum.inr AuthGMWBackQ.abort)))
+  let rOut ← queryParty target .query
+  return (isInlNone rBad && decide (rOut = expected))
+
+private theorem eval_exec_abortCheckEnv {n : ℕ} (wIn wOut : ℕ → ℕ)
+    (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
+    (Cset : Finset (Fin n)) (corrupt target : Fin n) (bad : List Bool) (κ : ℕ)
+    (hbad : bad.length ≠ wIn κ) (z : List Bool) :
+    let expected : Option (SFEOutput (List Bool)) :=
+      if target ∈ Cset then none else if Cset.Nonempty then some .aborted else none
+    (exec (maliciousGMWCircuitFamilyProtocol n wIn wOut C) (dummyAdversary n _ _) Cset
+      (abortCheckEnv corrupt target bad expected) κ z).eval = PMF.pure true := by
+  intro expected
+  rw [eval_exec_maliciousGMWCircuitFamilyProtocol_eq_typed, exec_eq_exec_dummy,
+    absorbAdversary_gmwToTypedAdv, absorbAdversary_dummy, exec_dummyAdversary]
+  let a₀ : AuthGMWState n :=
+    { cap := gmwCapVal n (wIn κ) (wOut κ) (C κ), canAbort := decide Cset.Nonempty }
+  let a₁ : AuthGMWState n := (a₀.onBackdoor .abort).2
+  have ha₁ : a₁ = { a₀ with aborted := decide Cset.Nonempty } := by
+    dsimp only [a₁, a₀, AuthGMWState.onBackdoor]
+    cases decide Cset.Nonempty <;> simp
+  have hab := gmwRealMachine_handle_inr_inr_inr_inr (C κ) κ Cset .abort (fun _ => false) a₀
+  have hq : ((gmwRealMachine n (wIn κ) (wOut κ) (C κ) κ Cset).handle (.inl (target, .query))).run
+        (gmwRealState (C κ) κ Cset (fun _ => false) a₁) =
+      pure (if target ∈ Cset then none else if Cset.Nonempty then some .aborted else none,
+        gmwRealState (C κ) κ Cset (fun _ => false) a₁) := by
+    by_cases ht : target ∈ Cset
+    · rw [ite_eq_left ht]
+      exact gmwRealMachine_handle_inl_mem (C κ) κ Cset ht .query (fun _ => false) a₁
+    · rw [ite_eq_right ht, gmwRealMachine_handle_inl_notMem_query (C κ) κ Cset ht _ a₁
+        (by simp [ha₁, a₀]) (fun _ _ h => by simp [ha₁, a₀] at h),
+        gmwDecodedOpenOut_of_not_all fun h => by
+          have := h (gmwZeroBarrier n (wIn κ)) (mem_gmwPartyOpenWires_iff.mpr (.inl rfl))
+          simp [ha₁, a₀] at this]
+      simp [ha₁]
+  dsimp only [a₁] at hq
+  dsimp only [Machine.run, Machine.link, gmwToTypedRealEnv, abortCheckEnv, queryAdv, queryParty]
+  simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
+    ProbOracleComp.simulate_pure, sfeInputToBitString?, hbad, ↓reduceIte, pure_bind,
+    show (corruptRouter Cset (maliciousGMWAuthProtocol n (wIn κ) (wOut κ) (C κ) κ Cset)).init =
+      pure (gmwRealState (C κ) κ Cset (fun _ => false) a₀) from
+      gmwRealMachine_init (C κ) κ Cset,
+    ProbOracleComp.sample_pure, Machine.runFrom_bind, Machine.runFrom_map, Machine.runFrom_query,
+    Machine.runFrom_pure, hab, map_pure, Prod.map_apply, id_eq, hq]
+  have hdec : (isInlNone (Sum.inl none : GMWCircuitFamilyRealR n) &&
+      decide (Option.map (@sfeOutputOfBitString (wOut κ))
+        (if target ∈ Cset then none else if Cset.Nonempty then some .aborted else none) =
+      expected)) = true := by
+    dsimp only [expected, isInlNone]
+    by_cases ht : target ∈ Cset <;> by_cases hne : Cset.Nonempty <;>
+      simp [ht, hne, sfeOutputOfBitString]
+  change (Machine.closeProgram (pure _)).eval = PMF.pure true
+  rw [hdec]
+  simp
+
+private def probeThenAbortAdv :
+    ExecAdversary 2 (SFEInput (List Bool)) (SFEOutput (List Bool))
+      (GMWAuthComposeNetQ 2) (GMWAuthComposeNetR 2) Unit Bool := fun _ _ =>
+  { State := Bool
+    init := pure false
+    handle := fun () _ => do
+      let r ← queryNet (Sum.inl (0, .input []))
+      let _ ← queryNet (Sum.inr (Sum.inr (Sum.inr AuthGMWBackQ.abort)))
+      return (isInlNone r, true) }
+
+/-- End-to-end `PMF.pure true` execution checks at every `κ`: honest-run completeness after
+wrong-length probes (`bitwiseAndOrFamily` and `growingNotFamily 3`), abort separation across
+`{0}`, `{1}`, `∅`, and `Finset.univ`, a non-dummy stateful adversary (`probeThenAbortAdv`) through
+`gmwToTypedAdv` and `sfePartyToTypedEnv`, and the `n = 0` Hop 1 + Hop 2 boundary. -/
+private example (κ : ℕ) (z : List Bool) :
+    let Zadv : Environment 2 (SFEInput (List Bool)) (SFEOutput (List Bool)) Unit Bool :=
+      fun _ _ => do
+        let ok ← queryAdv ()
+        let out ← queryParty 1 .query
+        return (ok && decide (out = some .aborted))
+    let Z0 : Environment 0 (SFEInput (List Bool)) (SFEOutput (List Bool))
+        (GMWCircuitFamilyRealQ 0) (GMWCircuitFamilyRealR 0) := fun _ _ => do
+      let r ← queryAdv (Sum.inr (Sum.inl ()))
+      return isInrInlUnit r
+    (exec (maliciousGMWCircuitFamilyProtocol 2 (· + 1) (· + 1) bitwiseAndOrFamily)
+      (dummyAdversary 2 _ _) ∅
+      (probedHonestEnv 2 (· + 1) (· + 1) bitwiseAndOrFamily
+        (fun _ i j => decide (i.val = j.val)) 1) κ z).eval = PMF.pure true ∧
+    (exec (maliciousGMWCircuitFamilyProtocol 3 (· + 1) (· + 1) (growingNotFamily 3))
+      (dummyAdversary 3 _ _) ∅
+      (probedHonestEnv 3 (· + 1) (· + 1) (growingNotFamily 3)
+        (fun _ i _ => decide (i.val ≠ 0)) 2) κ z).eval = PMF.pure true ∧
+    (exec (maliciousGMWCircuitFamilyProtocol 2 (· + 1) (· + 1) bitwiseAndOrFamily)
+      (dummyAdversary 2 _ _) {0} (abortCheckEnv 0 1 [] (some .aborted)) κ z).eval =
+      PMF.pure true ∧
+    (exec (maliciousGMWCircuitFamilyProtocol 3 (· + 1) (· + 1) (growingNotFamily 3))
+      (dummyAdversary 3 _ _) {1} (abortCheckEnv 1 2 [] (some .aborted)) κ z).eval =
+      PMF.pure true ∧
+    (exec (maliciousGMWCircuitFamilyProtocol 2 (· + 1) (· + 1) bitwiseAndOrFamily)
+      (dummyAdversary 2 _ _) ∅ (abortCheckEnv 0 1 [] none) κ z).eval = PMF.pure true ∧
+    (exec (maliciousGMWCircuitFamilyProtocol 2 (· + 1) (· + 1) bitwiseAndOrFamily)
+      (dummyAdversary 2 _ _) Finset.univ (abortCheckEnv 0 1 [] none) κ z).eval = PMF.pure true ∧
+    (exec (maliciousGMWAuthProtocol 2 (κ + 1) (κ + 1) (bitwiseAndOrFamily κ))
+      (gmwToTypedAdv 2 (κ + 1) (κ + 1) probeThenAbortAdv) {0}
+      (sfePartyToTypedEnv (κ + 1) (κ + 1) Zadv) κ z).eval = PMF.pure true ∧
+    (exec (maliciousGMWCircuitFamilyProtocol 0 (· + 1) (· + 1) (growingNotFamily 0))
+      (dummyAdversary 0 _ _) ∅ Z0 κ z).eval = PMF.pure true := by
+  intro Zadv Z0
+  have hbad : ([] : List Bool).length ≠ κ + 1 := by simp
+  have hab0 : (exec (maliciousGMWCircuitFamilyProtocol 2 (· + 1) (· + 1) bitwiseAndOrFamily)
+      (dummyAdversary 2 _ _) {0} (abortCheckEnv 0 1 [] (some .aborted)) κ z).eval =
+      PMF.pure true := by
+    simpa using eval_exec_abortCheckEnv (· + 1) (· + 1) bitwiseAndOrFamily {0} 0 1 [] κ hbad z
+  refine ⟨eval_exec_probedHonestEnv _ _ _ _ 1 κ (Nat.succ_ne_zero κ) z,
+    eval_exec_probedHonestEnv _ _ _ _ 2 κ (Nat.succ_ne_zero κ) z,
+    hab0,
+    (by
+      simpa using eval_exec_abortCheckEnv (· + 1) (· + 1) (growingNotFamily 3)
+        {1} 1 2 [] κ hbad z),
+    (by simpa using eval_exec_abortCheckEnv (· + 1) (· + 1) bitwiseAndOrFamily ∅ 0 1 [] κ hbad z),
+    (by
+      simpa using eval_exec_abortCheckEnv (· + 1) (· + 1) bitwiseAndOrFamily
+        Finset.univ 0 1 [] κ hbad z),
+    ?_, ?_⟩
+  · rw [← eval_exec_maliciousGMWCircuitFamilyProtocol_eq_typed 2 (· + 1) (· + 1) bitwiseAndOrFamily,
+      exec_eq_exec_dummy]
+    have habs : absorbAdversary {0} probeThenAbortAdv Zadv =
+        abortCheckEnv 0 1 [] (some .aborted) := by
+      funext _ _
+      simp only [absorbAdversary, probeThenAbortAdv, Zadv, abortCheckEnv, liftAdversary,
+        Machine.link, Machine.liftRight, queryAdv, queryParty, queryNet, StateT.run, StateT.lift,
+        ProbOracleComp.sample_pure, pure_bind, Machine.runFrom_bind, Machine.runFrom_query,
+        Machine.runFrom_pure, Machine.liftRightProgram_eq_simulate, ProbOracleComp.simulate_bind,
+        ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, bind_assoc, map_bind, map_pure]
+    rw [habs]
+    exact hab0
+  · rw [eval_exec_maliciousGMWCircuitFamilyProtocol_eq_fAuthGMW,
+      eval_exec_maliciousGMWCircuitFamily_fAuthGMW_eq_typed, exec_eq_exec_dummy,
+      absorbAdversary_gmwToTypedAdv, absorbAdversary_dummy, exec_dummyAdversary]
+    let a₀ : AuthGMWState 0 :=
+      { cap := gmwCapVal 0 (κ + 1) (κ + 1) (growingNotFamily 0 κ),
+        canAbort := decide (∅ : Finset (Fin 0)).Nonempty }
+    dsimp only [Machine.run, Machine.link, gmwToTypedRealEnv, Z0, queryAdv]
+    simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
+      ProbOracleComp.simulate_pure,
+      show (corruptRouter ∅ (maliciousGMWAuthProtocol 0 (κ + 1) (κ + 1)
+          (growingNotFamily 0 κ) κ ∅)).init =
+        pure (gmwRealState (growingNotFamily 0 κ) κ ∅ (fun _ => false) a₀) from
+        gmwRealMachine_init (growingNotFamily 0 κ) κ ∅,
+      ProbOracleComp.sample_pure, pure_bind, Machine.runFrom_bind, Machine.runFrom_map,
+      Machine.runFrom_query, Machine.runFrom_pure,
+      gmwRealMachine_handle_inr_inr_inl (growingNotFamily 0 κ) κ ∅ (fun _ => false) a₀,
+      map_pure, Prod.map_apply, id_eq]
+    change (Machine.closeProgram (pure (isInrInlUnit _))).eval = PMF.pure true
+    simp [isInrInlUnit]
+
+end CircuitFamilyHybridTests
 
 end CslibFrontierTests.Crypto.FSFECircuitFamilyTests
 

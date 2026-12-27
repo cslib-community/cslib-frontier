@@ -419,7 +419,7 @@ theorem test_native_minimap_lookup_shared_code :
         (fun _ => testEnc0.header.isLt.trans (by decide : 3 * 4 ^ 2 < 2 ^ 24))
         (fun _ => hu.trans (by decide : 3 < 2 ^ 24)))
   obtain ⟨r, C, frontier, src, res, c, hnw, hrun⟩ :=
-    runNativeSharedWith realizes_minimapLookupHeaderGen
+    runNativeSharedWith realizesBounded_minimapLookupHeaderGen.toRealizes
   refine ⟨testMmCtx, testState0, testEnc0.header.val, r, C, frontier, src, res, c, rfl, rfl, hnw,
     ?_, ?_⟩
   · have hft := minimapLookupHeader_framedTriple (w := 24) (totalBits := 360) (s := testState0)

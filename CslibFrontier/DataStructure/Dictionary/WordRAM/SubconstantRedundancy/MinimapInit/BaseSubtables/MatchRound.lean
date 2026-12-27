@@ -29,7 +29,7 @@ toward `#5349` ([LiLiangYuZhou2024, Section 3.4 and Lemma 3.7],
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_matchRoundLoop`,
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizesBounded_matchRoundLoop`,
   `matchRoundLoopProg_ft`, `frontier_matchRoundStep`, `memoryCost_matchRoundStep_pos`,
   `clientResult_matchRoundStep`, `clientState_matchRoundStep_wf_elem`.
 
@@ -96,10 +96,10 @@ private theorem matchRoundStep_val_lt {X : ℕ} {env : MinimapBaseSubEnv} {fr r 
   (by nlinarith : 1 + r + env.mm.nLeaf * b ≤ env.mm.nLeaf * env.mm.nLeaf).trans_lt
     (hv.subEntry_lt_pow.trans_le (Nat.pow_le_pow_right two_pos hv.subEntryBits_le_w))
 
-private theorem realizes_matchRoundWrite :
-    Realizes .exact matchRoundWriteProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_matchRoundWrite :
+    RealizesBounded .exact matchRoundWriteProg WordEncoding.encode WordEncoding.encode
       MatchRoundWritePre (fun _ _ => 0) := by
-  realize [realizes_writeBitsAtGen]
+  realize [realizesBounded_writeBitsAtGen]
   all_goals
     clear hwords
     rcases d with ⟨⟨⟨env, subIdx⟩, r, a⟩, nextZ⟩
@@ -146,10 +146,11 @@ def matchRoundStepProg : (MinimapBaseSubEnv × (ℕ × ℕ)) × ℕ → Memory.P
   | ((env, subIdx, roundIdx), r), s => ∃ X, env.mm.w = w ∧ env.Valid X s.frontier ∧
       subIdx < env.chooseUn ∧ roundIdx < env.mm.uLeaf ∧ r < env.mm.nLeaf
 
-private theorem realizes_matchRoundStep :
-    Realizes .exact matchRoundStepProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_matchRoundStep :
+    RealizesBounded .exact matchRoundStepProg WordEncoding.encode WordEncoding.encode
       MatchRoundStepPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_scanCircleNext, realizes_matchRoundWrite]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_scanCircleNext,
+    realizesBounded_matchRoundWrite]
   all_goals
     clear hwords
     rcases d with ⟨⟨env, subIdx, roundIdx⟩, r⟩
@@ -189,12 +190,12 @@ theorem memoryCost_matchRoundStep_pos (d : MinimapBaseSubEnv × (ℕ × ℕ)) (r
     (s : Memory.State) : 1 ≤ memoryCost (matchRoundStepProg (d, r)) s := by
   prog_cost [matchRoundStepProg, memoryCost_readBitsAtGenProg]
 
-/-- Uniform `Realizes .exact` certificate for `matchRoundLoopProg`. -/
-theorem realizes_matchRoundLoop :
-    Realizes .exact matchRoundLoopProg WordEncoding.encode WordEncoding.encode
+/-- Uniform frontier-bounded `RealizesBounded .exact` certificate for `matchRoundLoopProg`. -/
+theorem realizesBounded_matchRoundLoop :
+    RealizesBounded .exact matchRoundLoopProg WordEncoding.encode WordEncoding.encode
       (fun w ((esr, r₀), fuel) s =>
         iterationSafe matchRoundStepProg MatchRoundStepPre w esr fuel r₀ s) (fun _ _ => 0) :=
-  Realizes.iterate₀ WordEncoding.encode WordEncoding.encode realizes_matchRoundStep
+  RealizesBounded.iterate₀ WordEncoding.encode WordEncoding.encode realizesBounded_matchRoundStep
     fun _ _ => memoryCost_matchRoundStep_pos _ _ _
 
 /-- `matchRoundStepProg` preserves the memory frontier. -/

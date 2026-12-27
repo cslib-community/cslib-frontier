@@ -10473,6 +10473,22 @@ Reinterpreting the same clauses as terms computes the Boolean dual, giving a DNF
 [DecisionTree/NormalFormSize](../CslibFrontier/Computability/DecisionTree/NormalFormSize.lean) bounds the combined count of DNF terms and CNF clauses by the leaf count of Definition 3.14 (p. 74).
 [DecisionTree/NormalForm](../CslibFrontier/Computability/DecisionTree/NormalForm.lean) gives correctness and the depth bound on both widths.
 [DNF/Monotone](../CslibFrontier/Logics/Propositional/DNF/Monotone.lean) characterizes monotone functions by positive DNFs and exhibits a formula with a negated literal computing the constant true function.
+§4.1, p. 95, Proposition 4.7 and Corollary 4.8, and §4.3, pp. 99–100, Theorem 4.20.
+[DNF/Influence](../CslibFrontier/Logics/Propositional/DNF/Influence.lean) derives the bound on total influence by twice the minimum DNF width from the existing bound for formulas of bounded width in distinct variables.
+For width at most `w` and `ε > 0`, Proposition 3.2 then bounds the Fourier weight above degree `⌊2w/ε⌋` by `ε`.
+For minimum size `s`, the same module proves the explicit bound `2 log₂(s + 1)`, including the empty formula.
+Each true-to-false pivotal coordinate must occur in every satisfied term.
+If there are `k` such coordinates, the expectation of `2^k` is at most `s + 1` because each term on `r` distinct variables is satisfied with probability at most `2^(-r)`.
+§4.5, pp. 103–107, Definitions 4.26–4.27, the LMN Theorem, Theorem 4.30 and Corollary 4.32.
+The AND/OR gate count of a layered circuit of size `s` is `M = s + 1` including the output, with negations of input literals free.
+Its AND/OR depth is at most the number of layers above the literals.
+The bounds below hold for general unbounded circuits with these resources, without requiring alternation or layering.
+[Unbounded/MultiSwitchingHastadTal](../CslibFrontier/Computability/Circuit/Boolean/Unbounded/MultiSwitchingHastadTal.lean) applies Tal's tail estimate with `r = ⌈log₂(2d/ε)⌉` to give error at most `ε`.
+For fixed `d ≥ 2`, `s > 1` and `0 < ε ≤ 1/2`, the resulting degree is `O_d((log s)^(d−1) log(1/ε))`, which suffices for the LMN Theorem.
+[Unbounded/AverageSensitivity](../CslibFrontier/Computability/Circuit/Boolean/Unbounded/AverageSensitivity.lean) already proves Theorem 4.30 with an explicit bound of order `(log(M + 4))^(d−1)` at fixed depth.
+For Corollary 4.32, agreement at least `1/2 + ε` implies absolute parity correlation at least `2ε`.
+Choosing a natural `r` with `d/2^r < 2ε`, Håstad's correlation bound in MultiSwitchingHastadTal forces `M > 2^k` for every integer `k ≥ 1` with `68 · 340^(d−1) · max(1,r) · k^(d−1) ≤ n`.
+Thus `s ≥ 2^k`, where the largest such `k` grows as `Θ(n^(1/(d−1)))` for fixed depth and advantage.
 §4.1, p. 93, Definition 4.1 (a DNF is an OR of terms, each an AND of literals, no term contains a variable and its negation, and the width of a term is its number of literals); p. 94, Definitions 4.3 (the size of a DNF is its number of terms and its width the maximum width of a term) and 4.4 (the same for CNFs); pp. 95–96, Proposition 4.9 (a function computed by a DNF or CNF of size `s` is `ε`-close, for `ε ∈ (0, 1]`, to one computed by a DNF of width `log(s/ε)`), proved by deleting the terms with more than `log(s/ε)` literals and a union bound, with "a similar proof" for CNFs.
 In [DNF/Width](../CslibFrontier/Logics/Propositional/DNF/Width.lean) the CNF case is read as giving a CNF, `0 < ε` suffices, and the narrow formula also has at most `s` terms.
 The library's terms may repeat a literal or contain both signs of a variable, so the theorems also state that the narrow formula has no repeated literal in any term or clause, that each term of the narrow DNF is consistent (`Term.consistent`) and that no clause of the narrow CNF is a tautology (`CNF.isTautClause`): Definition 4.1's restriction, carried to clauses by Definition 4.4.
