@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Algorithms.Lean.ChongHanLam.Stored
 import CslibFrontier.Algorithms.Lean.ChongHanLam.Threads
+import CslibFrontier.Foundations.GroupTheory.Perm.SameCycle
 
 /-! Clients of the Chong–Han–Lam threads, of the merging of circular lists, of the lists
 of a thread stored as circular lists, and of the cyclic successor, under module

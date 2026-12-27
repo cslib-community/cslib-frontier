@@ -7,16 +7,19 @@ Authors: Win Wang
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.GroupTheory.Perm.SameCycle
+public import CslibFrontier.Init
+public import Mathlib.GroupTheory.Perm.Cycle.Basic
 public import Mathlib.Order.Bounds.Basic
+import CslibFrontier.Foundations.GroupTheory.Perm.SameCycle
 
 /-!
-# Circular lists from classes of a linear order
+# Circular lists from ordered classes
 
-To turn the finite classes of an equivalence relation on a linear order into circular
+To turn the finite classes of an equivalence relation on an ordered type into circular
 lists, send every element to the next larger element of its class and the largest
 element of a class to the least. `IsCyclicSucc S nxt` states the two cases, and the
-cycles of such a successor are the classes of `S`.
+cycles of such a successor are the classes of `S`. The order need not be total:
+`IsCyclicSucc` asks that the elements of a class above a given one have a least element.
 
 ## Main definitions
 
@@ -35,7 +38,7 @@ namespace Cslib.ForMathlib.Equiv.Perm.CycleOrder
 
 open _root_.Equiv _root_.Equiv.Perm
 
-variable {α : Type*} [LinearOrder α]
+variable {α : Type*} [PartialOrder α]
 
 /-- `nxt x` is the least element of the class of `x` above `x`, or the least element of
 the class when `x` is its largest element. -/
@@ -76,14 +79,15 @@ private theorem reach_of_le (hS : Equivalence S) (hfin : ∀ x, {y | S x y}.Fini
     exact ⟨k + 1, (Function.iterate_succ_apply nxt k x).trans hk⟩
 
 -- Iterating the successor from an element reaches every element of its class: climb to
--- the largest element, wrap to the least, and climb again.
+-- an element with none of the class above it, wrap to the least, and climb again.
 private theorem reach (hS : Equivalence S) (hfin : ∀ x, {y | S x y}.Finite)
     (h : IsCyclicSucc S nxt) {x y : α} (hxy : S x y) : ∃ k, nxt^[k] x = y := by
-  rcases le_or_gt x y with hle | hlt
-  · exact reach_of_le hS hfin h hxy hle
-  obtain ⟨t, hxt, hmax⟩ := (hfin x).exists_maximal ⟨x, hS.refl x⟩
-  obtain ⟨k, hk⟩ := reach_of_le hS hfin h hxt ((le_total x t).elim id (hmax (hS.refl x)))
-  have hw := h.wrap t fun ⟨z, htz, hlt⟩ => (hmax (hS.trans hxt htz) hlt.le).not_gt hlt
+  obtain ⟨t, ⟨hxt, hle⟩, hmax⟩ :=
+    ((hfin x).subset fun _ hz => hz.1 : {z | S x z ∧ x ≤ z}.Finite).exists_maximal
+      ⟨x, hS.refl x, le_rfl⟩
+  obtain ⟨k, hk⟩ := reach_of_le hS hfin h hxt hle
+  have hw := h.wrap t fun ⟨z, htz, hlt⟩ =>
+    (hmax ⟨hS.trans hxt htz, hle.trans hlt.le⟩ hlt.le).not_gt hlt
   have hty : S t y := hS.trans (hS.symm hxt) hxy
   obtain ⟨k', hk'⟩ := reach_of_le hS hfin h (hS.trans (hS.symm hw.1) hty) (hw.2 hty)
   exact ⟨k' + (k + 1), by rw [Function.iterate_add_apply, Function.iterate_succ_apply', hk, hk']⟩

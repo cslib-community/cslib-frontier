@@ -145,7 +145,7 @@ theorem isListing_merged (h : Stores ends σ edge pt D next)
 of the lists after the phase, and let `nxt` send each of them to the next larger one in
 its cycle of `P`, the largest to the least, and every other entry to itself. Then `nxt` is
 a permutation, and it stores the lists after the phase. -/
-theorem step [LinearOrder δ] (h : Stores ends σ edge pt D next) (hD : D.Finite)
+theorem step [PartialOrder δ] (h : Stores ends σ edge pt D next) (hD : D.Finite)
     (hm : IsListing ends (merged ends σ I) pt D P) {D' : Set δ} {nxt : δ → δ}
     (hD' : ∀ d, d ∈ D' ↔ (edge d, pt d) ∈ (ChongHanLam.step ends w σ I m c').darts)
     (hcyc : CycleOrder.IsCyclicSucc

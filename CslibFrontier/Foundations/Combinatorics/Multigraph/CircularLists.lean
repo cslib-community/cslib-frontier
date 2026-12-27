@@ -20,7 +20,7 @@ an entry is stored at, and a permutation `next` gives each entry its successor.
 `IsListing ends G pt D next` says that two stored entries are in one list exactly when
 the edges `G` join their vertices.
 
-For finitely many stored entries in a linear order, a map that sends every entry to the
+For finitely many stored entries of an ordered type, a map that sends every entry to the
 next larger entry whose vertex `G` joins to its own, and the largest such entry to the
 least, gives such lists (`IsListing.exists_of_isCyclicSucc`).
 
@@ -73,12 +73,12 @@ namespace IsListing
 
 variable {G T : Set E} {pt : δ → V} {D : Set δ} {next θ : Perm δ} {edge : δ → E}
 
-/-- **Lists from a cyclic successor.** Let finitely many entries be stored, in a linear
-order, and let `S` relate every entry to itself and two different entries exactly when
+/-- **Lists from a cyclic successor.** Let finitely many entries of an ordered type be
+stored, and let `S` relate every entry to itself and two different entries exactly when
 both are stored and `G` joins their vertices. A map that sends each entry to the next
 larger entry of its class, and the largest to the least, is a permutation, and it gives
 the lists for `G`. For `G = ∅` these are the lists of the stored entries at each vertex. -/
-theorem exists_of_isCyclicSucc [LinearOrder δ] (hD : D.Finite) {S : δ → δ → Prop}
+theorem exists_of_isCyclicSucc [PartialOrder δ] (hD : D.Finite) {S : δ → δ → Prop}
     {nxt : δ → δ} (h : CycleOrder.IsCyclicSucc S nxt)
     (hS : ∀ d d', S d d' ↔ d = d' ∨ d ∈ D ∧ d' ∈ D ∧ Joins ends G (pt d) (pt d')) :
     ∃ next : Perm δ, ⇑next = nxt ∧ IsListing ends G pt D next := by
