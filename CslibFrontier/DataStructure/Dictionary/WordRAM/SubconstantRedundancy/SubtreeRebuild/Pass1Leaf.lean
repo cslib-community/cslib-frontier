@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm.SlotDecode
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Bounds
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSort.PairRadix
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.BaseSubtablesBuild
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Frame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeHarvest.SlotDecode
@@ -24,7 +25,7 @@ import CslibFrontier.Tactic.StrideOmega
 
 Original formalization infrastructure toward `#5349` ([LiLiangYuZhou2024], `arXiv:2310.20536v1`,
 Algorithm 4 (`Rehash`) in Section 5.5, with leaf `subsetEquiv` indices stored at `leafSubBitOff`
-supporting the level-3 DFS layout of Section 5.6). Provides three `TreeMemRep`-free canonical
+supporting the level-3 DFS layout of Section 5.6). Provides four `TreeMemRep`-free canonical
 Word-RAM building blocks for Pass 1 of subtree rebuilding (and `stepAndPushWaitProg` for Pass-3
 ancestor walks), each paired with a uniform parameter-free `Realizes .exact` certificate
 (`work = 0`) and a `Memory.FramedTriple` specification under the weak word-width bound `U ≤ 2 ^ w`
@@ -37,7 +38,10 @@ ancestor walks), each paired with a uniform parameter-free `Realizes .exact` cer
    `leafSubBitOff`, and assigns each placed item's packed `DynamicMatching.matching` slot code into
    item-buffer field `f1` via `SubtreeRebuild.leafAssignLoopProg` in at most
    `278 * P.nFloor P.depth + 4` memory calls.
-3. `stepAndPushWaitProg`: inverts a level-`(m + 1)` coordinate to level `m` (`1 ≤ m < depth`) via
+3. `pass1LeafCollectProg`: appends one placed `(id, itemIdx)` pair at slot `cnt` of
+   `workRadixArrOffOf P` (`8` memory calls) and invokes `leafFinishGroupProg` when
+   `cnt + 1 = leafN P` (`≤ 278 * P.nFloor P.depth + 12` memory calls).
+4. `stepAndPushWaitProg`: inverts a level-`(m + 1)` coordinate to level `m` (`1 ≤ m < depth`) via
    `stepGlobalCoordInvGenProg` and pushes `(id_{m+1}, id_m)` onto the node's waiting list.
 
 ## Main definitions
@@ -50,6 +54,10 @@ ancestor walks), each paired with a uniform parameter-free `Realizes .exact` cer
 * `SubtreeRebuild.leafFinishGroupProg`, `SubtreeRebuild.LeafFinishGroupPre`,
   `SubtreeRebuild.LeafFinishGroupPost`: leaf-group sort, rank-write, and slot-assignment program,
   its non-exposed safety domain, and its postcondition record.
+* `SubtreeRebuild.Pass1LeafCollectArgs`, `SubtreeRebuild.encPass1LeafCollectArgs`,
+  `SubtreeRebuild.pass1LeafCollectProg`, `SubtreeRebuild.Pass1LeafCollectPre`,
+  `SubtreeRebuild.Pass1LeafCollectAccumPost`: `36`-word argument record, faithful encoding,
+  pair-append-and-finalize program, non-exposed safety domain, and accumulation postcondition.
 * `SubtreeRebuild.StepWaitCtx`, `SubtreeRebuild.encStepWaitCtx`, `SubtreeRebuild.stepWaitCtxOf`:
   `10`-word `(de, depth)` context for upward step and waiting-list push, its faithful register
   encoding, and its `TreeLayout` projection.
@@ -66,6 +74,11 @@ ancestor walks), each paired with a uniform parameter-free `Realizes .exact` cer
 * `SubtreeRebuild.realizes_leafFinishGroup`, `SubtreeRebuild.leafFinishGroup_raw_spec`: exact
   realization and `TreeMemRep`-free `Memory.FramedTriple` (`≤ 278 * P.nFloor P.depth + 4` calls)
   for `leafFinishGroupProg`.
+* `SubtreeRebuild.realizes_pass1LeafCollect`, `SubtreeRebuild.one_le_memoryCost_pass1LeafCollect`,
+  `SubtreeRebuild.pass1LeafCollect_accum_spec`, `SubtreeRebuild.pass1LeafCollect_finish_spec`:
+  exact realization, positive memory-cost lower bound, and accumulation (`8` calls) and
+  finalization (`≤ 278 * P.nFloor P.depth + 12` calls) `Memory.FramedTriple` specifications for
+  `pass1LeafCollectProg`.
 * `SubtreeRebuild.realizes_stepAndPushWait`, `SubtreeRebuild.one_le_memoryCost_stepAndPushWait`,
   `SubtreeRebuild.stepAndPushWait_seeds_spec`: exact realization, positive memory-cost lower bound,
   and `SeedsAndDescReady`-based `Memory.FramedTriple` for `stepAndPushWaitProg`.
@@ -75,11 +88,13 @@ ancestor walks), each paired with a uniform parameter-free `Realizes .exact` cer
 `StepWaitCtx` omits a separate `WaitEnvParams` copy because `DescLookupEnv` already carries
 `streamBase`, `w`, `descBaseOff`, and `descFieldBits`. `LeafGroupEnv` stores `idBits` explicitly
 because `P.idBits P.depth` is not cached in `MinimapEnv` or `TreeDepthLayout`, so callers read it
-from the level-`depth` descriptor. Two closing unconditional `private example`s at the weak boundary
-`U = 2 ^ w` (built from `SubtreeHarvest.exists_canonical_desc_witness`, without `TreeMemRep`)
-exercise all three exported safety domains and framed specifications, including
-`one_le_memoryCost_stepAndPushWait` and both the minimum (`m = 1`, level `2`) and maximum
-(`m = P.depth - 1`, level `P.depth`) boundaries of `stepAndPushWait_seeds_spec`.
+from the level-`depth` descriptor. Three closing unconditional `private example`s at the weak
+boundary `U = 2 ^ w` (built from `SubtreeHarvest.exists_canonical_desc_witness`, without
+`TreeMemRep`) exercise all four exported safety domains and framed specifications, including both
+branches of `pass1LeafCollectProg` (`cnt = 0` with `3 ≤ leafN P`, and `cnt = leafN P - 1`),
+`one_le_memoryCost_pass1LeafCollect`, `one_le_memoryCost_stepAndPushWait`, and both the minimum
+(`m = 1`, level `2`) and maximum (`m = P.depth - 1`, level `P.depth`) boundaries of
+`stepAndPushWait_seeds_spec`.
 
 ## References
 
@@ -556,6 +571,272 @@ theorem leafFinishGroup_raw_spec
           ((hwr_d o d hs.symm).trans (hp₁.outside_eq o d
             (hw.imp id fun h2 => hfc.cnt_it.trans ((Nat.le_add_right _ _).trans h2))))⟩
 
+/-- `36`-word runtime argument record for `pass1LeafCollectProg`. -/
+structure Pass1LeafCollectArgs where
+  /-- Leaf-group finalization environment (`32` words). -/
+  env : LeafGroupEnv
+  /-- Relative leaf index within the rebuilt subtree. -/
+  rLeaf : ℕ
+  /-- Zero-based slot index (`< env.ls.mm.nLeaf`) for the incoming placed pair. -/
+  cnt : ℕ
+  /-- Compressed leaf ID stored as the pair key. -/
+  idVal : ℕ
+  /-- Item-buffer index stored as the pair value. -/
+  idx : ℕ
+  deriving DecidableEq
+
+/-- Faithful `36`-word register encoding of `Pass1LeafCollectArgs`. -/
+word_enc_structure encPass1LeafCollectArgs : Pass1LeafCollectArgs where
+  env : encLeafGroupEnv, rLeaf : wordWords, cnt : wordWords, idVal : wordWords, idx : wordWords
+
+instance : WordEncoding Pass1LeafCollectArgs := ⟨36, encPass1LeafCollectArgs⟩
+
+private abbrev writeLeafPairProg (a : Pass1LeafCollectArgs) : Memory.Prog Unit := do
+  let b := a.env.arrBitOff + a.cnt * (a.env.idBits + a.env.ptrBits)
+  writeBitsAtGenProg (⟨a.env.ls.mm.streamBase, b, a.env.idBits, a.env.ls.mm.w⟩, a.idVal)
+  writeBitsAtGenProg (⟨a.env.ls.mm.streamBase, b + a.env.idBits, a.env.ptrBits, a.env.ls.mm.w⟩,
+    a.idx)
+
+/-- Append `(a.idVal, a.idx)` at packed pair slot `a.cnt` of `a.env.arrBitOff`, then run
+`leafFinishGroupProg (a.env, a.rLeaf)` when `a.cnt + 1 = a.env.ls.mm.nLeaf` and return `()`
+otherwise. -/
+def pass1LeafCollectProg (a : Pass1LeafCollectArgs) : Memory.Prog Unit := do
+  let b := a.env.arrBitOff + a.cnt * (a.env.idBits + a.env.ptrBits)
+  writeBitsAtGenProg (⟨a.env.ls.mm.streamBase, b, a.env.idBits, a.env.ls.mm.w⟩, a.idVal)
+  writeBitsAtGenProg (⟨a.env.ls.mm.streamBase, b + a.env.idBits, a.env.ptrBits, a.env.ls.mm.w⟩,
+    a.idx)
+  if a.cnt + 1 = a.env.ls.mm.nLeaf then
+    leafFinishGroupProg (a.env, a.rLeaf)
+  else
+    pure ()
+
+private def WriteLeafPairPre (w : ℕ) (a : Pass1LeafCollectArgs) (s : Memory.State) : Prop :=
+  let b := a.env.arrBitOff + a.cnt * (a.env.idBits + a.env.ptrBits)
+  let ak : BitAccess := ⟨a.env.ls.mm.streamBase, b, a.env.idBits, a.env.ls.mm.w⟩
+  let av : BitAccess := ⟨a.env.ls.mm.streamBase, b + a.env.idBits, a.env.ptrBits, a.env.ls.mm.w⟩
+  let s₁ := (Memory.spec 0).clientState s (writeBitsAtGenProg (ak, a.idVal))
+  Fits w (a.env.idBits + a.env.ptrBits) ∧ Fits w (b + a.env.idBits) ∧
+  Fits w (a.cnt + 1) ∧ BitAccessPre w ak s ∧ BitAccessPre w av s₁
+
+/-- Non-exposed safety domain for `pass1LeafCollectProg`, discharged by
+`pass1LeafCollect_accum_spec` and `pass1LeafCollect_finish_spec`. -/
+def Pass1LeafCollectPre (w : ℕ) (a : Pass1LeafCollectArgs) (s : Memory.State) : Prop :=
+  WriteLeafPairPre w a s ∧
+  (a.cnt + 1 = a.env.ls.mm.nLeaf →
+    LeafFinishGroupPre w (a.env, a.rLeaf)
+      ((Memory.spec 0).clientState s (writeLeafPairProg a)))
+
+/-- Uniform parameter-free `Realizes .exact` certificate (`work = 0`) for
+`pass1LeafCollectProg`. -/
+theorem realizes_pass1LeafCollect :
+    Realizes .exact pass1LeafCollectProg WordEncoding.encode WordEncoding.encode
+      Pass1LeafCollectPre (fun _ _ => 0) := by
+  realize [realizes_writeBitsAtGen, realizes_leafFinishGroup]
+  all_goals
+    obtain ⟨⟨hip, hvo, hc1, hkp, hvp⟩, hfin⟩ := h
+    have hpo : Fits w (d.env.arrBitOff + d.cnt * (d.env.idBits + d.env.ptrBits)) := by fits
+    first
+    | assumption
+    | (have hf := hfin (by omega)
+       dsimp only [writeLeafPairProg] at hf
+       rw [StateTransitionSpec.clientState_bind] at hf
+       exact hf)
+
+/-- Every execution of `pass1LeafCollectProg` performs at least one memory operation. -/
+theorem one_le_memoryCost_pass1LeafCollect (a : Pass1LeafCollectArgs) (s : Memory.State) :
+    1 ≤ memoryCost (pass1LeafCollectProg a) s := by
+  dsimp only [pass1LeafCollectProg]
+  rw [memoryCost_bind', memoryCost_writeBitsAtGenProg]
+  omega
+
+/-- Postcondition of `pass1LeafCollect_accum_spec` after appending `(idVal, idx)` at slot `cnt` of
+`workRadixArrOffOf P` without triggering `leafFinishGroupProg`. -/
+structure Pass1LeafCollectAccumPost {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (w base cnt idVal idx : ℕ)
+    (s₀ s' : Memory.State) : Prop where
+  /-- Memory frontier is unchanged from `s₀`. -/
+  frontier_eq : s'.frontier = s₀.frontier
+  /-- Post-state remains `w`-bit word well-formed. -/
+  wf : Memory.WellFormed w s'
+  /-- Slot `cnt` holds the newly appended pair `(idVal, idx)`. -/
+  pair_eq :
+    let P := canonicalSchedule h
+    readPairAt (canonicalTreeLayout h w base).mm.streamBase (workRadixArrOffOf P)
+      (P.idBits P.depth) (ptrBitsOf P) w s'.mem cnt = (idVal, idx)
+  /-- Every distinct pair slot `c ≠ cnt` is unchanged from `s₀.mem`. -/
+  pair_other :
+    let P := canonicalSchedule h
+    let sb := (canonicalTreeLayout h w base).mm.streamBase
+    ∀ c, c ≠ cnt →
+      readPairAt sb (workRadixArrOffOf P) (P.idBits P.depth) (ptrBitsOf P) w s'.mem c =
+        readPairAt sb (workRadixArrOffOf P) (P.idBits P.depth) (ptrBitsOf P) w s₀.mem c
+  /-- Every bitstream slice disjoint from `[workRadixArrOffOf P, workSubtreeItemsOffOf P)` is
+  unchanged from `s₀.mem`. -/
+  outside_eq :
+    let P := canonicalSchedule h
+    let sb := (canonicalTreeLayout h w base).mm.streamBase
+    ∀ off width, (off + width ≤ workRadixArrOffOf P ∨ workSubtreeItemsOffOf P ≤ off) →
+      readBitsAt sb off width w s'.mem = readBitsAt sb off width w s₀.mem
+
+private theorem writeLeafPair_spec
+    {U V n R p_min q_min p_max q_max w base lvl0 subRoot rLeaf cnt idVal idx : ℕ}
+    {h : ValidRegime U V n R p_min q_min p_max q_max} {s₀ : Memory.State}
+    (hU : U ≤ 2 ^ w)
+    (hfr : (canonicalTreeLayout h w base).mm.streamBase +
+      packedWords (forestBitOffOf (canonicalSchedule h)) 1 w ≤ s₀.frontier)
+    (hwf₀ : Memory.WellFormed w s₀)
+    (hcnt : cnt < leafN (canonicalSchedule h))
+    (hid : idVal < 2 ^ (canonicalSchedule h).idBits (canonicalSchedule h).depth)
+    (hidx : idx < 2 ^ ptrBitsOf (canonicalSchedule h)) :
+    let P := canonicalSchedule h
+    let sb := (canonicalTreeLayout h w base).mm.streamBase
+    let arg : Pass1LeafCollectArgs :=
+      ⟨canonicalLeafGroupEnv h w base lvl0 subRoot, rLeaf, cnt, idVal, idx⟩
+    WriteLeafPairPre w arg s₀ ∧
+    Memory.FramedTriple w s₀ (writeLeafPairProg arg) 8
+      (Set.Ico sb (sb + packedWords (forestBitOffOf P) 1 w))
+      fun _ s' => Pass1LeafCollectAccumPost h w base cnt idVal idx s₀ s' := by
+  intro P sb arg
+  have hctx := canonical_preForest_ctx h hU
+  have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
+  have hid_w : P.idBits P.depth ≤ w :=
+    (canonical_idBits_le_descFieldBits h h1d le_rfl).2.trans hctx.fb_le_w
+  obtain ⟨hpb_pos, hpb_w⟩ := canonical_ptrBits_bounds h hU
+  have hpb1 : 1 ≤ ptrBitsOf P := hpb_pos
+  have hn_wm : leafN P ≤ workMaxSubtreeItems P :=
+    (P.nLow_le_nHigh P.depth).trans (nHigh_le_workMax P h1d le_rfl)
+  obtain ⟨-, hat, -, -⟩ := canonical_leaf_radix_workspace h hn_wm
+  have harr_it : workRadixArrOffOf P + leafN P * (P.idBits P.depth + ptrBitsOf P) ≤
+      workSubtreeItemsOffOf P := hat.trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
+  have hit_fbo : workSubtreeItemsOffOf P ≤ forestBitOffOf P :=
+    (Nat.le_add_right _ _).trans hctx.bc_le_fbo
+  have hcnt' : cnt < leafN P := hcnt
+  let b := workRadixArrOffOf P + cnt * (P.idBits P.depth + ptrBitsOf P)
+  have hslot_it : b + (P.idBits P.depth + ptrBitsOf P) ≤ workSubtreeItemsOffOf P := by
+    dsimp only [b]
+    stride_omega
+  have hbv_lt : b + P.idBits P.depth < forestBitOffOf P := by omega
+  have hb_lt : b < forestBitOffOf P := by omega
+  have hfit_fbo : Fits w (forestBitOffOf P) := hctx.fit_fbo
+  have hc1_fit : Fits w (cnt + 1) := ((Nat.succ_le_of_lt hcnt').trans hn_wm).trans_lt
+    ((canonical_workMax_lt_two_pow_ptrBits h).trans_le (Nat.pow_le_pow_right Nat.two_pos hpb_w))
+  refine ⟨⟨show Fits w (P.idBits P.depth + ptrBitsOf P) by fits,
+      show Fits w (b + P.idBits P.depth) by fits, hc1_fit,
+      ⟨forestBitOffOf P, rfl, hctx.w_pos, hid_w, hb_lt, hfr⟩,
+      ⟨forestBitOffOf P, rfl, hctx.w_pos, hpb_w, hbv_lt,
+        hfr.trans_eq (congrArg Memory.State.frontier
+          (clientState_writeBitsAtGenProg _ _ _)).symm⟩⟩,
+    (writePairAt_framedTriple (off := workRadixArrOffOf P) (idx := cnt)
+      hid_w hpb_w hbv_lt hid hidx hwf₀ hfr).mono le_rfl
+      fun ⟨⟩ _ ⟨hfr', hwf', hpair, hoth, hout⟩ =>
+        ⟨hfr', hwf', hpair, hoth,
+          fun o d hd => hout o d (hd.imp (·.trans (Nat.le_add_right _ _)) hslot_it.trans)⟩⟩
+
+/-- Accumulation-branch specification for `pass1LeafCollectProg` (`cnt + 1 < leafN P`, cost `8`):
+writes `(idVal, idx)` into slot `cnt` of `workRadixArrOffOf P` without finalizing the leaf. -/
+theorem pass1LeafCollect_accum_spec
+    {U V n R p_min q_min p_max q_max w base lvl0 subRoot rLeaf cnt idVal idx : ℕ}
+    {h : ValidRegime U V n R p_min q_min p_max q_max} {s₀ : Memory.State}
+    (hU : U ≤ 2 ^ w)
+    (hfr : (canonicalTreeLayout h w base).mm.streamBase +
+      packedWords (forestBitOffOf (canonicalSchedule h)) 1 w ≤ s₀.frontier)
+    (hwf₀ : Memory.WellFormed w s₀)
+    (hcnt : cnt + 1 < leafN (canonicalSchedule h))
+    (hid : idVal < 2 ^ (canonicalSchedule h).idBits (canonicalSchedule h).depth)
+    (hidx : idx < 2 ^ ptrBitsOf (canonicalSchedule h)) :
+    let P := canonicalSchedule h
+    let sb := (canonicalTreeLayout h w base).mm.streamBase
+    let arg : Pass1LeafCollectArgs :=
+      ⟨canonicalLeafGroupEnv h w base lvl0 subRoot, rLeaf, cnt, idVal, idx⟩
+    Pass1LeafCollectPre w arg s₀ ∧
+    Memory.FramedTriple w s₀ (pass1LeafCollectProg arg) 8
+      (Set.Ico sb (sb + packedWords (forestBitOffOf P) 1 w))
+      fun _ s' => Pass1LeafCollectAccumPost h w base cnt idVal idx s₀ s' := by
+  intro _ _ arg
+  obtain ⟨hpre, hft⟩ := writeLeafPair_spec (lvl0 := lvl0) (subRoot := subRoot) (rLeaf := rLeaf)
+    hU hfr hwf₀ (Nat.lt_of_succ_lt hcnt) hid hidx
+  have hne : arg.cnt + 1 ≠ arg.env.ls.mm.nLeaf := hcnt.ne
+  have hprog : pass1LeafCollectProg arg = writeLeafPairProg arg := by
+    dsimp only [pass1LeafCollectProg, writeLeafPairProg]
+    simp only [ite_eq_right hne, ← bind_assoc]
+    exact bind_pure _
+  exact ⟨⟨hpre, fun he => absurd he hne⟩, hprog.symm ▸ hft⟩
+
+/-- Finalization-branch specification for `pass1LeafCollectProg` (`cnt + 1 = leafN P`, cost at most
+`278 * P.nFloor P.depth + 12`): appends the final placed pair of `LP` at slot `cnt` and runs
+`leafFinishGroupProg`, yielding `LeafFinishGroupPost` from `s₀`. -/
+theorem pass1LeafCollect_finish_spec
+    {U V n R p_min q_min p_max q_max w base lvl0 subRoot len rLeaf cnt : ℕ}
+    {h : ValidRegime U V n R p_min q_min p_max q_max}
+    {scheme : DynamicMatching.Scheme (leafU (canonicalSchedule h)) (leafN (canonicalSchedule h))}
+    {s₀ : Memory.State}
+    (hU : U ≤ 2 ^ w)
+    (hfr : (canonicalTreeLayout h w base).mm.streamBase +
+      packedWords (forestBitOffOf (canonicalSchedule h)) 1 w ≤ s₀.frontier)
+    (hwf₀ : Memory.WellFormed w s₀)
+    (htab : MinimapTablesRep (canonicalTreeLayout h w base).mm
+      (leafX (canonicalSchedule h)) scheme s₀.mem)
+    (hch : ChooseTabRep (canonicalTreeLayout h w base).mm (canonicalTreeLayout h w base).mmRep
+      (chooseTabOffOf (canonicalSchedule h)) s₀.mem)
+    (hlvl0_1 : 1 ≤ lvl0) (hlvl0_d : lvl0 ≤ (canonicalSchedule h).depth)
+    (hu₀ : subRoot < (canonicalSchedule h).numNodes lvl0)
+    (hlen : len ≤ workMaxSubtreeItems (canonicalSchedule h))
+    (hrLeaf : rLeaf < subtreeCount (canonicalSchedule h) lvl0 (canonicalSchedule h).depth)
+    {LP : Finset (Fin len)} {idOf : Fin len → Fin (leafU (canonicalSchedule h))}
+    (hLP_card : LP.card = leafN (canonicalSchedule h))
+    (hid_inj : Set.InjOn idOf LP)
+    (hcnt : cnt + 1 = leafN (canonicalSchedule h))
+    (harr_prev : ∀ c : Fin (leafN (canonicalSchedule h)), c.val < cnt →
+      let i := LP.orderEmbOfFin hLP_card c
+      readPairAt (canonicalTreeLayout h w base).mm.streamBase
+        (workRadixArrOffOf (canonicalSchedule h))
+        ((canonicalSchedule h).idBits (canonicalSchedule h).depth)
+        (ptrBitsOf (canonicalSchedule h)) w s₀.mem c.val = ((idOf i).val, i.val)) :
+    let P := canonicalSchedule h
+    let sb := (canonicalTreeLayout h w base).mm.streamBase
+    let k := LP.orderEmbOfFin hLP_card ⟨cnt, hcnt ▸ Nat.lt_succ_self cnt⟩
+    let arg : Pass1LeafCollectArgs :=
+      ⟨canonicalLeafGroupEnv h w base lvl0 subRoot, rLeaf, cnt, (idOf k).val, k.val⟩
+    Pass1LeafCollectPre w arg s₀ ∧
+    Memory.FramedTriple w s₀ (pass1LeafCollectProg arg) (278 * P.nFloor P.depth + 12)
+      (Set.Ico sb (sb + packedWords (forestBitOffOf P) 1 w))
+      fun _ s' => LeafFinishGroupPost h w base lvl0 subRoot rLeaf scheme LP idOf s₀ s' := by
+  intro P _ k arg
+  have hctx := canonical_preForest_ctx h hU
+  have hfc := canonical_leaf_finish_ctx (base := base) h hU hctx hfr hlvl0_1 hlvl0_d hu₀ hrLeaf
+  have hcnt_lt : cnt < leafN P := hcnt ▸ Nat.lt_succ_self cnt
+  obtain ⟨hwp_pre, hwp_ft⟩ := writeLeafPair_spec (lvl0 := lvl0) (subRoot := subRoot)
+    (rLeaf := rLeaf) hU hfr hwf₀ hcnt_lt (idOf k).isLt
+    ((k.isLt.trans_le hlen).trans (canonical_workMax_lt_two_pow_ptrBits h))
+  obtain ⟨⟨⟩, s₁, -, hs₁, hwp_eq, -, hp₁⟩ := hwp_ft.exists_eq
+  obtain ⟨hfg_pre, hfg_ft⟩ := leafFinishGroup_raw_spec (base := base) hU
+    (hfr.trans_eq hp₁.frontier_eq.symm) hp₁.wf
+    (htab.congr fun _ _ _ hhi => hp₁.outside_eq _ _ (Or.inl (hhi.trans hfc.lkp_arr)))
+    (hch.congr fun _ _ _ hhi => hp₁.outside_eq _ _ (Or.inl (hhi.trans hctx.elem_le_arr)))
+    hlvl0_1 hlvl0_d hu₀ hlen hrLeaf hLP_card hid_inj fun c => by
+      rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp (c.isLt.trans_eq hcnt.symm)) with hlt | heq
+      · exact (hp₁.pair_other c.val hlt.ne).trans (harr_prev c hlt)
+      · have hc : c = ⟨cnt, hcnt ▸ Nat.lt_succ_self cnt⟩ := Fin.ext heq
+        rw [hc]
+        exact hp₁.pair_eq
+  have hitem₁ (i : Fin len) : readItemTuple (canonicalItemBuf h w base) s₁.mem i.val =
+      readItemTuple (canonicalItemBuf h w base) s₀.mem i.val :=
+    readItemTuple_congr fun _ _ hlo _ =>
+      hp₁.outside_eq _ _ (Or.inr ((Nat.le_add_right _ _).trans hlo))
+  have hprog : pass1LeafCollectProg arg =
+      writeLeafPairProg arg >>= fun _ => leafFinishGroupProg (arg.env, arg.rLeaf) := by
+    dsimp only [pass1LeafCollectProg, writeLeafPairProg]
+    simp only [bind_assoc, ite_eq_left (show arg.cnt + 1 = arg.env.ls.mm.nLeaf from hcnt)]
+  refine ⟨⟨hwp_pre, fun _ => hs₁.symm ▸ hfg_pre⟩, ?_⟩
+  rw [hprog]
+  exact Memory.FramedTriple.mono (c := 8 + (278 * P.nFloor P.depth + 4))
+    (hwp_eq.call_eq subset_rfl hfg_ft) (by omega) fun _ _ hp₂ =>
+      ⟨hp₂.frontier_eq.trans hp₁.frontier_eq, hp₂.wf, hp₂.card_eq, hp₂.subIdx_eq,
+       fun i hi => (hp₂.placed_eq i hi).trans (by rw [hitem₁ i]),
+       fun i hi => (hp₂.unplaced_eq i hi).trans (hitem₁ i),
+       fun o d hs hw => (hp₂.outside_eq o d hs hw).trans
+         (hp₁.outside_eq o d (hw.imp id fun h2 => (Nat.le_add_right _ _).trans h2))⟩
+
 /-! ## Section 3: Upward Coordinate Step and Waiting-List Push -/
 
 /-- Compact `10`-word runtime context `(de, depth)` for `stepAndPushWaitProg` (reusing
@@ -807,10 +1088,7 @@ private theorem exists_canonical_minimap_tables {U V n R p_min q_min p_max q_max
         exact heq).exists_eq
   exact ⟨s₂, hfr₂.trans hfr₁, hwf₂, htab₂, hch₂⟩
 
-/-- Unconditional closed witness at `U = 2 ^ (2 * L)` exercising `chooseTabOff_canonical_spec` and
-`leafFinishGroup_raw_spec` (both safety domains and `Memory.FramedTriple`s) on identity-permutation
-minimap tables and reverse-sorted leaf pairs `(leafN P - 1 - c, c)`, without `TreeMemRep`. -/
-private example :
+private theorem exists_leaf_finish_witness :
     ∃ (L : ℕ) (h : ValidRegime (2 ^ (2 * L)) (2 ^ (2 * L)) (2 ^ L) (2 ^ L) 1 1 1 1)
       (s : Memory.State)
       (idOf : Fin (leafN (canonicalSchedule h)) → Fin (leafU (canonicalSchedule h))),
@@ -818,15 +1096,16 @@ private example :
       let P := canonicalSchedule h
       let tl := canonicalTreeLayout h w 0
       let scheme : DynamicMatching.Scheme (leafU P) (leafN P) := fun _ => Equiv.refl _
-      let cArg := (leafN P, canonicalMinimapReplaceLayout P)
-      let env := canonicalLeafGroupEnv h w 0 1 0
-      ChooseTabOffPre w cArg s ∧
-      Memory.FramedTriple w s (chooseTabOffProg cArg) 0 ∅
-        (fun r t => r = chooseTabOffOf P ∧ t = s) ∧
-      LeafFinishGroupPre w (env, 0) s ∧
-      Memory.FramedTriple w s (leafFinishGroupProg (env, 0)) (278 * P.nFloor P.depth + 4)
-        (Set.Ico tl.mm.streamBase (tl.mm.streamBase + packedWords (forestBitOffOf P) 1 w))
-        (fun _ s' => LeafFinishGroupPost h w 0 1 0 0 scheme Finset.univ idOf s s') := by
+      tl.mm.streamBase + packedWords (forestBitOffOf P) 1 w ≤ s.frontier ∧
+      Memory.WellFormed w s ∧
+      MinimapTablesRep tl.mm (leafX P) scheme s.mem ∧
+      ChooseTabRep tl.mm tl.mmRep (chooseTabOffOf P) s.mem ∧
+      leafN P ≤ workMaxSubtreeItems P ∧
+      Set.InjOn idOf (Finset.univ : Finset (Fin (leafN P))) ∧
+      ∀ c : Fin (leafN P),
+        let i := Finset.univ.orderEmbOfFin (Finset.card_fin (leafN P)) c
+        readPairAt tl.mm.streamBase (workRadixArrOffOf P) (P.idBits P.depth) (ptrBitsOf P)
+          w s.mem c.val = ((idOf i).val, i.val) := by
   obtain ⟨L, h, s₀, -, -, hfr₀, hwf₀, -, -⟩ := exists_canonical_desc_witness
   let w := 2 * L
   let P := canonicalSchedule h
@@ -860,31 +1139,96 @@ private example :
       (Nat.sub_lt (Nat.zero_lt_of_lt c.isLt) Nat.one_pos)).trans_le hn_u⟩
   have hemb : (id : Fin nL → Fin nL) = Finset.univ.orderEmbOfFin (Finset.card_fin nL) :=
     Finset.orderEmbOfFin_unique _ (fun _ => Finset.mem_univ _) strictMono_id
-  obtain ⟨hcp, hcf⟩ := chooseTabOff_canonical_spec (h := h) (w := w) le_rfl s₄
-  obtain ⟨hfp, hff⟩ := leafFinishGroup_raw_spec (h := h) (w := w) (base := 0) (lvl0 := 1)
-    (subRoot := 0) (rLeaf := 0) (LP := Finset.univ) (idOf := idOf) le_rfl
-    (hfr₂_f.trans_eq (hfr₄.trans hfr₃).symm) hwf₄
-    (htab₂.congr fun _ _ _ hhi => hpre _ _ (hhi.trans hfc.lkp_arr))
-    (hch₂.congr fun _ _ _ hhi => hpre _ _ (hhi.trans hctx.elem_le_arr)) le_rfl h1d
-    (P.numNodes_pos 1) hfc.n_wm (Nat.two_pow_pos _) (Finset.card_fin nL)
-    (fun a _ b _ hab => Fin.ext (by
-      have hv := congrArg Fin.val hab
-      change nL - 1 - a.val = nL - 1 - b.val at hv
+  refine ⟨L, h, s₄, idOf, hfr₂_f.trans_eq (hfr₄.trans hfr₃).symm, hwf₄,
+    htab₂.congr fun _ _ _ hhi => hpre _ _ (hhi.trans hfc.lkp_arr),
+    hch₂.congr fun _ _ _ hhi => hpre _ _ (hhi.trans hctx.elem_le_arr), hfc.n_wm,
+    fun a _ b _ hab => Fin.ext (by
+      have hv : nL - 1 - a.val = nL - 1 - b.val := congrArg Fin.val hab
       have ha : a.val < nL := a.isLt
       have hb : b.val < nL := b.isLt
-      omega))
-    (fun c => by
-      dsimp only [readPairAt]
-      rw [← congrFun hemb c]
-      refine Prod.ext ((hv_out (workRadixArrOffOf P + c.val * (idB + pb)) idB
-        fun i _ => ?_).trans (hk_rd c.val c.isLt)) ?_
-      · rcases Nat.lt_or_ge i c.val with hlt | hge
-        · exact Or.inl (by stride_omega)
-        · exact Or.inr (by stride_omega)
-      · dsimp only
-        rw [Nat.add_right_comm]
-        exact hv_rd c.val c.isLt)
-  exact ⟨L, h, s₄, idOf, hcp, hcf, hfp, hff⟩
+      omega),
+    fun c => ?_⟩
+  dsimp only [readPairAt]
+  rw [← congrFun hemb c]
+  refine Prod.ext ((hv_out (workRadixArrOffOf P + c.val * (idB + pb)) idB
+      fun i _ => ?_).trans (hk_rd c.val c.isLt)) ?_
+  · rcases Nat.lt_or_ge i c.val with hlt | hge
+    · exact Or.inl (by stride_omega)
+    · exact Or.inr (by stride_omega)
+  · dsimp only
+    rw [Nat.add_right_comm]
+    exact hv_rd c.val c.isLt
+
+/-- Unconditional closed witness at `U = 2 ^ (2 * L)` exercising `chooseTabOff_canonical_spec` and
+`leafFinishGroup_raw_spec` (both safety domains and `Memory.FramedTriple`s) on identity-permutation
+minimap tables and reverse-sorted leaf pairs `(leafN P - 1 - c, c)`, without `TreeMemRep`. -/
+private example :
+    ∃ (L : ℕ) (h : ValidRegime (2 ^ (2 * L)) (2 ^ (2 * L)) (2 ^ L) (2 ^ L) 1 1 1 1)
+      (s : Memory.State)
+      (idOf : Fin (leafN (canonicalSchedule h)) → Fin (leafU (canonicalSchedule h))),
+      let w := 2 * L
+      let P := canonicalSchedule h
+      let tl := canonicalTreeLayout h w 0
+      let scheme : DynamicMatching.Scheme (leafU P) (leafN P) := fun _ => Equiv.refl _
+      let cArg := (leafN P, canonicalMinimapReplaceLayout P)
+      let env := canonicalLeafGroupEnv h w 0 1 0
+      ChooseTabOffPre w cArg s ∧
+      Memory.FramedTriple w s (chooseTabOffProg cArg) 0 ∅
+        (fun r t => r = chooseTabOffOf P ∧ t = s) ∧
+      LeafFinishGroupPre w (env, 0) s ∧
+      Memory.FramedTriple w s (leafFinishGroupProg (env, 0)) (278 * P.nFloor P.depth + 4)
+        (Set.Ico tl.mm.streamBase (tl.mm.streamBase + packedWords (forestBitOffOf P) 1 w))
+        (fun _ s' => LeafFinishGroupPost h w 0 1 0 0 scheme Finset.univ idOf s s') := by
+  obtain ⟨L, h, s, idOf, hfr, hwf, htab, hch, hn_wm, hinj, harr⟩ := exists_leaf_finish_witness
+  obtain ⟨hcp, hcf⟩ := chooseTabOff_canonical_spec (h := h) (w := 2 * L) le_rfl s
+  obtain ⟨hfp, hff⟩ := leafFinishGroup_raw_spec (h := h) (w := 2 * L) (base := 0) (lvl0 := 1)
+    (subRoot := 0) (rLeaf := 0) (LP := Finset.univ) (idOf := idOf) le_rfl hfr hwf htab hch le_rfl
+    (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth) ((canonicalSchedule h).numNodes_pos 1)
+    hn_wm (Nat.two_pow_pos _) (Finset.card_fin _) hinj harr
+  exact ⟨L, h, s, idOf, hcp, hcf, hfp, hff⟩
+
+/-- Unconditional closed witness at `U = 2 ^ (2 * L)` exercising both branches of
+`pass1LeafCollectProg` (`pass1LeafCollect_accum_spec` at `cnt = 0` with `3 ≤ leafN P`, and
+`pass1LeafCollect_finish_spec` at `cnt = leafN P - 1`) together with
+`one_le_memoryCost_pass1LeafCollect`, without `TreeMemRep`. -/
+private example :
+    ∃ (L : ℕ) (h : ValidRegime (2 ^ (2 * L)) (2 ^ (2 * L)) (2 ^ L) (2 ^ L) 1 1 1 1)
+      (s : Memory.State)
+      (idOf : Fin (leafN (canonicalSchedule h)) → Fin (leafU (canonicalSchedule h)))
+      (aFin : Pass1LeafCollectArgs),
+      let w := 2 * L
+      let P := canonicalSchedule h
+      let tl := canonicalTreeLayout h w 0
+      let scheme : DynamicMatching.Scheme (leafU P) (leafN P) := fun _ => Equiv.refl _
+      let aAcc : Pass1LeafCollectArgs := ⟨canonicalLeafGroupEnv h w 0 1 0, 0, 0, 0, 0⟩
+      let S := Set.Ico tl.mm.streamBase (tl.mm.streamBase + packedWords (forestBitOffOf P) 1 w)
+      3 ≤ leafN P ∧
+      Pass1LeafCollectPre w aAcc s ∧ 1 ≤ memoryCost (pass1LeafCollectProg aAcc) s ∧
+      Memory.FramedTriple w s (pass1LeafCollectProg aAcc) 8 S
+        (fun _ s' => Pass1LeafCollectAccumPost h w 0 0 0 0 s s') ∧
+      Pass1LeafCollectPre w aFin s ∧ 1 ≤ memoryCost (pass1LeafCollectProg aFin) s ∧
+      Memory.FramedTriple w s (pass1LeafCollectProg aFin) (278 * P.nFloor P.depth + 12) S
+        (fun _ s' => LeafFinishGroupPost h w 0 1 0 0 scheme Finset.univ idOf s s') := by
+  obtain ⟨L, h, s, idOf, hfr, hwf, htab, hch, hn_wm, hinj, harr⟩ := exists_leaf_finish_witness
+  let P := canonicalSchedule h
+  have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
+  have hcr := canonicalSchedule_concentrationReady h
+  have h6 : 6 ≤ P.nFloor P.depth := hcr.six_le_nFloor P.depth le_rfl
+  have h2d : 2 * P.delta P.depth ≤ P.nFloor P.depth :=
+    hcr.two_mul_delta_le_nFloor P.depth h1d le_rfl
+  have hn3 : 3 ≤ leafN P := by
+    dsimp only [leafN, TreeSchedule.nLow]
+    rw [ite_eq_right (Nat.ne_of_gt h1d)]
+    omega
+  obtain ⟨hap, haf⟩ := pass1LeafCollect_accum_spec (h := h) (w := 2 * L) (base := 0) (lvl0 := 1)
+    (subRoot := 0) (rLeaf := 0) (cnt := 0) (idVal := 0) (idx := 0) le_rfl hfr hwf
+    (Nat.lt_of_lt_of_le (by decide) hn3) (Nat.two_pow_pos _) (Nat.two_pow_pos _)
+  obtain ⟨hfp, hff⟩ := pass1LeafCollect_finish_spec (h := h) (w := 2 * L) (base := 0) (lvl0 := 1)
+    (subRoot := 0) (rLeaf := 0) (cnt := leafN P - 1) (LP := Finset.univ) (idOf := idOf) le_rfl
+    hfr hwf htab hch le_rfl h1d (P.numNodes_pos 1) hn_wm (Nat.two_pow_pos _) (Finset.card_fin _)
+    hinj (Nat.sub_add_cancel (P.nLow_pos le_rfl)) (fun c _ => harr c)
+  exact ⟨L, h, s, idOf, _, hn3, hap, one_le_memoryCost_pass1LeafCollect _ s, haf,
+    hfp, one_le_memoryCost_pass1LeafCollect _ s, hff⟩
 
 /-- Unconditional closed witness at `U = 2 ^ (2 * L)` exercising `stepAndPushWait_seeds_spec` and
 `one_le_memoryCost_stepAndPushWait` at every valid parent level `1 ≤ m < P.depth` (with

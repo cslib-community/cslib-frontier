@@ -51,7 +51,7 @@ inductive BinRouting where
   deriving DecidableEq, Fintype
 
 /-- Determine the routing formula from the stage and bin exponents. -/
-def copyBinRouting (stage k : ℕ) (primary : Bool) : BinRouting :=
+@[expose] def copyBinRouting (stage k : ℕ) (primary : Bool) : BinRouting :=
   if k ≤ stage + 1 then .uniform
   else if k = stage + 2 then .transition primary else .onlyPrimary primary
 

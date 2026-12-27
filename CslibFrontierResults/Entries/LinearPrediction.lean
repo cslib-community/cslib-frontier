@@ -10,6 +10,7 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.Autocorrelation
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.CovarianceMethod
+import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.InfiniteMemory
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.MinimumDelay
 
 /-!
@@ -181,3 +182,52 @@ register_result "covariance-method" where
     can happen. Not included: the search over the lag P, the Cholesky decomposition, the \
     stabilized covariance method, and that the matrix is positive definite for a process with \
     positive definite autocorrelation matrices."
+
+register_result "infinite-memory-prediction" where
+  title := "Linear prediction from the infinite past"
+  topic := "signal processing"
+  sources := [
+    { paper := GershoGray1992,
+      theorem := "Theorem 4.9.1, Theorem 4.9.2 for finite memory, and the Wiener-Hopf equation \
+        (4.9.7)",
+      locator := "Sections 4.8 and 4.9, pp. 117-120" }
+  ]
+  theorems := [
+    Cslib.LinearPrediction.HasAutocorrelation.innovation,
+    Cslib.LinearPrediction.HasAutocorrelation.filter_eq_innovation,
+    Cslib.LinearPrediction.HasAutocorrelation.add_eq_innovation_iff,
+    Cslib.LinearPrediction.norm_innovation_le
+  ]
+  corollaries := [
+    Cslib.LinearPrediction.HasAutocorrelation.tendsto_error_levinson,
+    Cslib.LinearPrediction.HasAutocorrelation.antitone_error_levinson,
+    Cslib.LinearPrediction.eq_innovation_of_whitening
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-178 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit 4230abdff3 against the page \
+    images of Sections 4.8 and 4.9. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23057#issuecomment-8107482467. \
+    Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, authoring fleet, not \
+    human review) then checked the scope and the reworded docstrings at commit 81385c9a58. \
+    Record: https://github.com/cslib-community/cslib-frontier/pull/23057#issuecomment-8109701921. \
+    After that, the statement on condition (4.8.8) was removed; no other registered statement has \
+    changed"
+  scope := "A stationary sequence in a real inner product space, for example a random process \
+    with finite second moments; it need not be nondeterministic. The projection onto the closed \
+    span of the earlier values must exist, which is always so in a complete space. This \
+    projection is the best prediction from the infinite past; it need not be a convergent series \
+    of the earlier values. The minimality and the second form of Theorem 4.9.2 need no \
+    stationarity and also hold over the complex numbers. The prediction errors are orthogonal and \
+    have the same mean square, and the errors of the Levinson-Durbin recursion decrease to it. If \
+    a prediction is an unconditionally convergent series of the earlier values, it is optimal \
+    exactly if its coefficients solve the Wiener-Hopf equations. Theorem 4.9.2 is stated twice. \
+    For a filter with finite memory, coefficient one at lag zero and no zeros in the closed unit \
+    disc of the delay, an orthogonal output sequence implies that the filter is optimal; the \
+    assumption of the source that the spectral density is nonzero almost everywhere is not \
+    needed. For any prediction error, optimality follows if the errors are orthogonal and the \
+    values can be recovered from the present and earlier errors. Not included: condition (4.8.8) \
+    for purely nondeterministic sequences, a minimum delay filter with infinite memory in terms \
+    of its transfer function, that the optimal filter has minimum delay, spectral factorization, \
+    and the error formula of Theorem 4.9.3."

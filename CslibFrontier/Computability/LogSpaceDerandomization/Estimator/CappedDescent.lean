@@ -115,6 +115,12 @@ theorem slack_succ_le (r : DescentRow P) (ℓ : ℕ) : r.slack (ℓ + 1) ≤ 2 *
   rw [← pow_succ']
   exact Nat.pow_le_pow_right (by omega) (by omega)
 
+omit [Fact P.Prime] in
+/-- A group code is below its slack, and the slack is at most the budget plus one. -/
+theorem slack_bounds (r : DescentRow P) {ℓ : ℕ} (h : ℓ < groups r.budget) :
+    ℓ + 1 ≤ r.slack ℓ ∧ r.slack ℓ ≤ r.budget + 1 :=
+  ⟨(r.slack_eq h).symm ▸ Nat.lt_two_pow_self, dyadicSlack_groups_le r.budget (r.group ℓ)⟩
+
 open Classical in
 /-- The test that a row is entered at the cursor `z` and port `q`: the cut of its final
 positions. -/

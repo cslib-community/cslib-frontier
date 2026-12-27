@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Field.Rat
+public import Mathlib.Data.Rat.Floor
 import CslibFrontier.Foundations.Data.Rat.Approximation
 import CslibFrontier.Foundations.Data.Rat.Basic
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Data.Rat.Floor
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Positivity
@@ -56,6 +56,8 @@ recurses structurally on natural-number fuel, so `decide +kernel` evaluates it.
   unique best approximation that wins the tie rule against every other best approximation.
 * `Cslib.ForMathlib.Rat.IsBestApprox.abs_sub_le_one_div_two_mul`: a best approximation is within
   `1 / (2 * M)` of `x`. For `M ≥ 1` this implies the bound `1 / (M + 1)`.
+* `Cslib.ForMathlib.Rat.limitDenominator_den_eq_one_iff`: `limitDenominator x M` is an integer
+  exactly when `x` is within `1 / (2 * M)` of one.
 * `Cslib.ForMathlib.Rat.not_forall_abs_sub_limitDenominator_le_one_div_den_mul`: the bound
   `1 / (r.den * (M + 1))` fails for the best approximation `r` of `5501 / 10000` at `M = 5`.
 
@@ -492,6 +494,42 @@ theorem IsBestApprox.abs_sub_le_one_div_two_mul {x r : ℚ} {M : ℕ} (hr : IsBe
   have := abs_sub_round (x * M)
   have : 1 / (2 * (M : ℚ)) * M = 1 / 2 := by field_simp
   linarith
+
+/-- `limitDenominator x M` is an integer exactly when `x` is within `1 / (2 * M)` of one. At
+distance exactly `1 / (2 * M)` the integer ties with a fraction of denominator `M`, and the tie rule
+picks the integer. -/
+theorem limitDenominator_den_eq_one_iff {x : ℚ} {M : ℕ} (hM : 0 < M) :
+    (limitDenominator x M).den = 1 ↔ |x - round x| ≤ 1 / (2 * M) := by
+  obtain ⟨hb, ht⟩ := limitDenominator_spec (x := x) hM
+  have herr := hb.abs_sub_le_one_div_two_mul
+  set r := limitDenominator x M
+  constructor
+  · intro h
+    rw [← Rat.intCast_num_of_den_eq_one h] at herr
+    exact (round_le x r.num).trans herr
+  · intro h
+    by_contra hr
+    have hne : r ≠ (round x : ℤ) := fun e => hr (by rw [e, Rat.den_intCast])
+    -- Distinct fractions with denominators `r.den ≤ M` and `1` are at least `1 / M` apart, so
+    -- `x` is the midpoint and the integer is also a best approximation.
+    have hsep : 1 / (r.den : ℚ) ≤ |r - (round x : ℤ)| := by
+      have := one_div_mul_den_le_abs_sub hne
+      rw [Rat.den_intCast, Nat.cast_one, mul_one] at this
+      rw [← Rat.cast_le (K := ℝ)]
+      push_cast at this ⊢
+      exact this
+    have hle : 1 / (M : ℚ) ≤ 1 / r.den :=
+      one_div_le_one_div_of_le (Nat.cast_pos.2 r.den_pos) (Nat.cast_le.2 hb.1)
+    have htri : |r - (round x : ℤ)| ≤ |x - r| + |x - (round x : ℤ)| := by
+      rw [abs_sub_comm x r]
+      exact abs_sub_le _ _ _
+    have hhalf : 1 / (M : ℚ) = 1 / (2 * M) + 1 / (2 * M) := by field_simp; norm_num
+    have hbest : IsBestApprox x M (round x : ℤ) :=
+      ⟨by rw [Rat.den_intCast]; exact hM, fun s hs => le_trans (by linarith) (hb.2 s hs)⟩
+    have := ht _ hbest
+    rw [TieWins, Rat.den_intCast] at this
+    have := r.den_pos
+    omega
 
 /-- **The own-denominator form of Dirichlet's bound fails.** Dirichlet's theorem
 (`Real.exists_rat_abs_sub_le_and_den_le`) gives some `p / q` with `q ≤ M` and

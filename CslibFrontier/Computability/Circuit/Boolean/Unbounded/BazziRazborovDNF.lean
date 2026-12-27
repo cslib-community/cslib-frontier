@@ -98,9 +98,7 @@ theorem sum_fourierCoeff_sq_dnf_le (φ : DNF (Fin n)) (hlen : ∀ c ∈ φ, c.le
     (ht : 2 * max 8 (2 * s) * (16 * w + 1) ≤ t + 1) :
     ∑ U with t < #U, fourierCoeff (fun x : BitString n => signVal (φ.eval x)) U ^ 2 ≤
       2 / (2 : ℝ) ^ s := by
-  have hclean : ∀ c ∈ DNF.clean φ, c.length ≤ w := fun c hc => by
-    obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hc
-    exact (List.dedup_sublist u).length_le.trans (hlen u (List.mem_filter.1 hu).1)
+  have hclean : ∀ c ∈ DNF.clean φ, c.length ≤ w := DNF.length_le_of_mem_clean hlen
   simpa only [Nat.cast_one, mul_one] using
     sum_fourierCoeff_sq_le_of_not_shallow (f := fun x => φ.eval x) (G := 1)
       (Nat.succ_pos _) ht fun hsℓ => by

@@ -1,8 +1,9 @@
 # Logics & Proof Complexity Guide (`CslibFrontier/Logics/`)
 
-Supplement to [AGENTS.md](../../AGENTS.md), [policy/statements.md](../../policy/statements.md),
-[policy/taste.md](../../policy/taste.md), and
-[canonical-spines.md](../../manual/canonical-spines.md#propositional-proof-complexity).
+Supplement to [AGENTS.md](../../AGENTS.md), [statements.md](../../policy/statements.md),
+[taste.md](../../policy/taste.md),
+[canonical-spines.md](../../manual/canonical-spines.md#propositional-proof-complexity), and
+[specs-junk-and-parsers.md](../../review/rubrics/traps/specs-junk-and-parsers.md).
 
 ## Canonical Spines
 

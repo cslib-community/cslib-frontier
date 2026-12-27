@@ -71,6 +71,14 @@ def widthNum {K : Type} {n d r : ℕ} {A : Level n d r} (N : A.Network K) (a : �
     (a : Arc n d r) : widthNum N (arcNumber n d r a) = N.width a := by
   simp [widthNum]
 
+/-- A bound on every width bounds the width at every number. -/
+theorem widthNum_le {K : Type} {n d r W : ℕ} {A : Level n d r} {N : A.Network K}
+    (hW : ∀ a, N.width a ≤ W) (a : ℕ) : widthNum N a ≤ W := by
+  unfold widthNum
+  cases decodeArc n d r a with
+  | none => exact Nat.zero_le _
+  | some arc => exact hW arc
+
 open Classical in
 /-- The numbers of the arcs of a set. -/
 noncomputable def arcNums {n d r : ℕ} (S : Set (Arc n d r)) : List ℕ :=
