@@ -10479,7 +10479,8 @@ Separately, [KKL](../CslibFrontier/Foundations/BooleanAnalysis/KahnKalaiLinial.l
 [TribesAsymptotics](../CslibFrontier/Foundations/BooleanAnalysis/TribesAsymptotics.lean) takes the maximal tribe count `s = tribesSize w` from [Tribes](../CslibFrontier/Foundations/BooleanAnalysis/Tribes.lean) and writes the input length as `n = s w`.
 At every width, including zero, the deficit of `s` from `(ln 2) 2^w` lies between `1/4` and `1 + ln 2`, so the deficit of the length from `(ln 2) w 2^w` lies between `w/4` and `(1 + ln 2) w`.
 As the width tends to infinity, the ratio of successive lengths tends to two, `w − log₂ n + log₂(ln n)` tends to zero and `n/(2^w ln n)` tends to one.
-For every positive width the true probability lies between `1/2 − ln(n)/n` and `1/2`. At width one it is exactly `1/2`.
+For every positive width the true probability lies between `1/2 − ln(n)/n` and `1/2`.
+At width one it is exactly `1/2`.
 The constants in these bounds are ours.
 The exact formulas from [TribesInfluence](../CslibFrontier/Foundations/BooleanAnalysis/TribesInfluence.lean) then give the sharp equivalents `ln(n)/n` uniformly over coordinates and `ln n` for total influence.
 §4.2, p. 97, Proposition 4.14: indexing coefficients by the intersections of `T` with the tribes, `Tribes_{w,s}` (with `−1` as True) has coefficient `2(1 − 2^(−w))^s − 1` on the empty set and `2(−1)^(k+|T|) 2^(−kw) (1 − 2^(−w))^(s−k)` when `T` meets `k > 0` tribes; its proof is Exercise 4.6 (§4.6, p. 108).
