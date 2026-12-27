@@ -48,7 +48,7 @@ variable {T : ℝ} [hT : Fact (0 < T)]
 
 /-- `S` is a spectral density for the autocorrelation `r`: the values of `r` are its Fourier
 coefficients. The frequency is a point of a circle of length `T`. If `r` is the autocorrelation of a
-sequence, then the other two conditions imply that the density is not negative. -/
+sequence, then the other two conditions imply that the density is not negative (not proved here). -/
 structure HasSpectralDensity (r : ℤ → ℝ) (S : AddCircle T → ℝ) : Prop where
   /-- The density is not negative. -/
   nonneg : ∀ᵐ f ∂haarAddCircle, 0 ≤ S f

@@ -15,8 +15,8 @@ import CslibFrontier.Foundations.Analysis.Fourier.SzegoInfimum
 -/
 
 register_result "szego-infimum" where
-  title := "Szego's theorem: the least weighted mean square of a polynomial with constant \
-    coefficient one is the geometric mean of the weight"
+  title := "Szego's theorem: the infimum of the weighted mean squares of the polynomials with \
+    constant coefficient one is the geometric mean of the weight"
   topic := "complex analysis"
   sources := [
     { paper := Bingham2012,

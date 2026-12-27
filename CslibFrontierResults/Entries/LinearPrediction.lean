@@ -257,7 +257,8 @@ register_result "infinite-past-prediction-error" where
   scope := "A stationary sequence in a real inner product space whose autocorrelation values are \
     the Fourier coefficients of a nonnegative integrable spectral density. The frequency is a \
     point of a circle of any length, with the normalized measure; the circle of Gersho and Gray \
-    has length one and that of Bingham has length 2 pi. The projection onto the closed span of \
+    has length one and that of Bingham has length 2 pi. The process of Bingham may be complex; \
+    here it is real. The projection onto the closed span of \
     the earlier values must exist, which is always so in a complete space. The error formula and \
     the prediction gain assume that the density is positive almost everywhere and that its \
     logarithm is integrable. Gersho and Gray assume a positive density in their derivation, not \
