@@ -12,6 +12,7 @@ import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.Autocorrelati
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.CovarianceMethod
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.InfiniteMemory
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.MinimumDelay
+import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.RationalDensity
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.SpectralDensity
 
 /-!
@@ -275,3 +276,35 @@ register_result "infinite-past-prediction-error" where
     use a spectral factorization; it uses the theorem of Szego in the entry szego-infimum. Not \
     included: spectral measures with a singular part, parts (ii) and (iii) of the theorem in \
     Bingham, spectral factorization, and the optimal filter."
+
+register_result "rational-density-prediction" where
+  title := "The optimal prediction from the infinite past for a rational spectral density, by \
+    spectral factorization"
+  topic := "signal processing"
+  sources := [
+    { paper := GershoGray1992,
+      theorem := "The spectral factorization of a rational density and the optimal prediction \
+        error filter, with the density of Problems 4.9 and 4.15",
+      locator := "Section 4.9, pp. 120-121; Problems 4.9 and 4.15, pp. 126-127 and 129" }
+  ]
+  theorems := [
+    Cslib.LinearPrediction.exists_spectral_factorization,
+    Cslib.LinearPrediction.HasSpectralDensity.norm_innovation_sq_eq_of_rational,
+    Cslib.LinearPrediction.HasSpectralDensity.filter_innovation_eq
+  ]
+  corollaries := [
+    Cslib.LinearPrediction.innovation_of_density_cos_two_mul
+  ]
+  scope := "A stationary sequence in a real inner product space with a spectral density. The \
+    factorization is for a quotient of two cosine polynomials that are positive on the unit \
+    circle; the factors have real coefficients, constant coefficient one and no zeros in the \
+    closed unit disc of the delay. The source assumes a nonzero density. The least error formula \
+    here allows zeros on the unit circle. The optimal filter A / B is proved only for factors \
+    without zeros on the unit circle; the case with zeros is not included. It is stated as a \
+    difference equation between the prediction errors and the sequence, not as a convolution \
+    with an infinite impulse response. The projection onto the closed span of the earlier values \
+    must exist, which is always so in a complete space. For the density 17 - 15 cos 2w, the \
+    least error and the moving average equation are given; the autocorrelation, and the \
+    whitening filter with unit variance output and the predictor as transfer functions, which \
+    the problems also ask for, are not. Not included: the factorization of densities that are \
+    not rational, and the simulation of a process with a given density."

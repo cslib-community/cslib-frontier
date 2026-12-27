@@ -102,6 +102,19 @@ theorem filter_reflect_of_even {x : ℤ → E} (hx : x.Even) (n : ℤ) {A : K[X]
     filter x n (monomial k c) = c • x (n - k) := by
   simp [filter]
 
+/-- Two filters one after the other. -/
+theorem filter_filter {K E : Type*} [CommSemiring K] [AddCommMonoid E] [Module K E] (x : ℤ → E)
+    (n : ℤ) (A B : K[X]) : filter (fun m => filter x m A) n B = filter x n (A * B) := by
+  induction B using Polynomial.induction_on' with
+  | add B B' h h' => rw [map_add, h, h', mul_add, map_add]
+  | monomial j b =>
+    rw [filter_monomial]
+    induction A using Polynomial.induction_on' with
+    | add A A' h h' => rw [map_add, smul_add, h, h', add_mul, map_add]
+    | monomial i a =>
+      rw [filter_monomial, monomial_mul_monomial, filter_monomial, smul_smul, mul_comm b,
+        Nat.cast_add, sub_sub, add_comm (j : ℤ)]
+
 /-- One more unit of delay. -/
 theorem filter_X_mul (x : ℤ → E) (n : ℤ) (A : K[X]) :
     filter x n (X * A) = filter x (n - 1) A := by

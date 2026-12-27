@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Fourier.AddCircle
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
+import Mathlib.Analysis.Complex.Polynomial.Basic
 import Mathlib.Analysis.Convex.Integral
 import Mathlib.Analysis.Polynomial.MahlerMeasure
 
@@ -30,6 +31,9 @@ and `w` is positive almost everywhere, and zero otherwise.
 * `Cslib.ForMathlib.Szego.infimum_eq`: the infimum is the geometric mean of the weight.
 * `Cslib.ForMathlib.Szego.infimum_pos_iff`: the infimum is positive exactly if the weight is
   positive almost everywhere and has an integrable logarithm.
+
+The mean of `log ‖A‖` for a polynomial `A` without zeros in the open unit disc is
+`Cslib.ForMathlib.Szego.integral_log_norm_eval`.
 
 ## Proof outline
 
@@ -78,7 +82,8 @@ private theorem integral_toCircle (g : ℂ → ℝ) :
     (by positivity : 2 * π / T ≠ 0), mul_zero, div_mul_cancel₀ _ hT0.ne', smul_smul]
   congr 1; field_simp
 
-private theorem integrable_log_norm_eval (A : ℂ[X]) :
+/-- The logarithm of the absolute value of a polynomial is integrable over the circle. -/
+theorem integrable_log_norm_eval (A : ℂ[X]) :
     Integrable (fun x : AddCircle T => log ‖A.eval (x.toCircle : ℂ)‖) haarAddCircle := by
   have hT0 := hT.out
   have hm : AEStronglyMeasurable (fun x : AddCircle T => log ‖A.eval (x.toCircle : ℂ)‖) volume :=
@@ -96,7 +101,23 @@ private theorem integrable_log_norm_eval (A : ℂ[X]) :
   rw [AddCircle.volume_eq_smul_haarAddCircle] at h
   exact (integrable_smul_measure (by simpa using hT0) ENNReal.ofReal_ne_top).1 h
 
-private theorem ae_eval_ne_zero {A : ℂ[X]} (hA : A ≠ 0) :
+/-- The mean of `log ‖A‖` for a polynomial without zeros in the open unit disc. -/
+theorem integral_log_norm_eval {A : ℂ[X]} (hA : ∀ z : ℂ, ‖z‖ < 1 → A.eval z ≠ 0) :
+    ∫ x : AddCircle T, log ‖A.eval (x.toCircle : ℂ)‖ ∂haarAddCircle = log ‖A.coeff 0‖ := by
+  have hA0 : A ≠ 0 := by rintro rfl; simpa using hA 0 (by simp)
+  rw [integral_toCircle fun z => log ‖A.eval z‖, ← logMahlerMeasure_def,
+    logMahlerMeasure_eq_log_MahlerMeasure, mahlerMeasure_eq_leadingCoeff_mul_prod_roots,
+    (IsAlgClosed.splits A).coeff_zero_eq_leadingCoeff_mul_prod_roots]
+  congr 1
+  rw [norm_mul, norm_mul, norm_pow, norm_neg, norm_one, one_pow, one_mul]
+  congr 1
+  rw [show ‖A.roots.prod‖ = (A.roots.map fun a => ‖a‖).prod from
+    map_multiset_prod (normHom : ℂ →*₀ ℝ) _]
+  exact congrArg _ (Multiset.map_congr rfl fun a ha =>
+    max_eq_right (not_lt.1 fun h => hA a h ((mem_roots hA0).1 ha)))
+
+/-- A nonzero polynomial has no zeros almost everywhere on the circle. -/
+theorem ae_eval_ne_zero {A : ℂ[X]} (hA : A ≠ 0) :
     ∀ᵐ x : AddCircle T ∂haarAddCircle, A.eval (x.toCircle : ℂ) ≠ 0 := by
   have hf : {x : AddCircle T | A.eval (x.toCircle : ℂ) = 0}.Finite := by
     refine (A.roots.toFinset.finite_toSet.preimage (f := fun x : AddCircle T => (x.toCircle : ℂ))

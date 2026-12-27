@@ -125,6 +125,12 @@ private theorem integral_norm_sq (hS : HasSpectralDensity r S) (h : HasAutocorre
   simp only [Complex.I_sq]
   ring
 
+/-- The mean square of the output of a filter. -/
+theorem norm_filter_sq (hS : HasSpectralDensity r S) (h : HasAutocorrelation x r) (n : ℤ)
+    (P : ℝ[X]) : ‖filter x n P‖ ^ 2 =
+      ∫ f : AddCircle T, ‖aeval (f.toCircle : ℂ) P‖ ^ 2 * S f ∂haarAddCircle := by
+  simpa using (hS.integral_norm_sq h n P 0).symm
+
 /-- **The infinite memory error is Szegő's infimum** for the spectral density. -/
 theorem norm_innovation_sq_eq_infimum (hS : HasSpectralDensity r S) (h : HasAutocorrelation x r)
     (n : ℤ) [(past ℝ x n).HasOrthogonalProjection] :
