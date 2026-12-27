@@ -42,12 +42,14 @@ Compiles and verifies the first two initialization stages over `MinimapInitEnv`:
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_initPowK`,
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizesBounded_initPowK`,
   `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.initPowKProg_framedTriple`:
-  uniform `Realizes .exact` and `Memory.FramedTriple` certificates for `initPowKProg`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_initChoose`,
+  uniform `RealizesBounded .exact` and `Memory.FramedTriple` certificates for
+  `initPowKProg`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizesBounded_initChoose`,
   `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.initChooseProg_framedTriple`:
-  uniform `Realizes .exact` and `Memory.FramedTriple` certificates establishing `ChooseTabRep`.
+  uniform `RealizesBounded .exact` and `Memory.FramedTriple` certificates
+  establishing `ChooseTabRep`.
 
 ## References
 
@@ -92,10 +94,10 @@ private def InitPowKBodyPre (w : ℕ) : (MinimapInitEnv × ℕ) × ℕ → Memor
     ∃ X, env.ctx.env.w = w ∧ env.Valid X s.frontier ∧ Memory.WellFormed w s ∧
       r ≤ env.ctx.env.nLeaf ∧ curPow ≤ env.ctx.env.spillRadix ^ r
 
-private theorem realizes_initPowKBody :
-    Realizes .exact initPowKBodyProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_initPowKBody :
+    RealizesBounded .exact initPowKBodyProg WordEncoding.encode WordEncoding.encode
       InitPowKBodyPre (fun _ _ => 0) := by
-  realize [realizes_writeBitsAtGen]
+  realize [realizesBounded_writeBitsAtGen]
   all_goals
     clear hwords
     rcases d with ⟨⟨env, r⟩, curPow⟩
@@ -225,11 +227,12 @@ def initPowKProg (env : MinimapInitEnv) : Memory.Prog Unit := do
 @[expose] def InitPowKPre (w : ℕ) (env : MinimapInitEnv) (s : Memory.State) : Prop :=
   ∃ X, env.ctx.env.w = w ∧ env.Valid X s.frontier ∧ Memory.WellFormed w s
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `initPowKProg`. -/
-theorem realizes_initPowK :
-    Realizes .exact initPowKProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`initPowKProg`. -/
+theorem realizesBounded_initPowK :
+    RealizesBounded .exact initPowKProg WordEncoding.encode WordEncoding.encode
       InitPowKPre (fun _ _ => 0) := by
-  have hloop := realizes_forRangeFoldProg realizes_initPowKBody fun _ s => by
+  have hloop := realizesBounded_forRangeFoldProg realizesBounded_initPowKBody fun _ s => by
     dsimp only [initPowKBodyProg]
     rw [memoryCost_bind', memoryCost_writeBitsAtGenProg]
     split_ifs <;> simp
@@ -303,10 +306,10 @@ private theorem choosePos_lt_chooseEndBit {env : MinimapInitEnv} {X fr m j : ℕ
       (by omega : j < env.ctx.env.nLeaf + 1))
   wram_omega
 
-private theorem realizes_chooseVal :
-    Realizes .exact chooseValProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_chooseVal :
+    RealizesBounded .exact chooseValProg WordEncoding.encode WordEncoding.encode
       ChooseValPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen]
+  realize [realizesBounded_readBitsAtGen]
   all_goals
     clear hwords
     rcases d with ⟨env, m, j⟩
@@ -411,10 +414,10 @@ private def InitChooseBodyPre (w : ℕ) : MinimapInitEnv × ℕ → Memory.State
   | (env, k), s =>
     ChooseValPre w (env, (k / (env.ctx.env.nLeaf + 1), k % (env.ctx.env.nLeaf + 1))) s
 
-private theorem realizes_initChooseBody :
-    Realizes .exact initChooseBodyProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_initChooseBody :
+    RealizesBounded .exact initChooseBodyProg WordEncoding.encode WordEncoding.encode
       InitChooseBodyPre (fun _ _ => 0) := by
-  realize [realizes_chooseVal, realizes_writeBitsAtGen]
+  realize [realizesBounded_chooseVal, realizesBounded_writeBitsAtGen]
   all_goals
     clear hwords
     rcases d with ⟨env, k⟩
@@ -598,11 +601,12 @@ private theorem initChooseLoopProg_framedTriple {X : ℕ} {env : MinimapInitEnv}
 def initChooseProg (env : MinimapInitEnv) : Memory.Prog Unit :=
   forRangeProg initChooseBodyProg env ((env.ctx.env.uLeaf + 1) * (env.ctx.env.nLeaf + 1))
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `initChooseProg`. -/
-theorem realizes_initChoose :
-    Realizes .exact initChooseProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`initChooseProg`. -/
+theorem realizesBounded_initChoose :
+    RealizesBounded .exact initChooseProg WordEncoding.encode WordEncoding.encode
       InitPowKPre (fun _ _ => 0) := by
-  have hloop := realizes_forRangeProg realizes_initChooseBody fun _ s => by
+  have hloop := realizesBounded_forRangeProg realizesBounded_initChooseBody fun _ s => by
     dsimp only [initChooseBodyProg]
     rw [memoryCost_bind', memoryCost_writeBitsAtGenProg]
     omega
