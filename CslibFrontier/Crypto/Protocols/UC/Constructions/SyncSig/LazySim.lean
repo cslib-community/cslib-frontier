@@ -60,13 +60,15 @@ open scoped ENNReal NNReal BigOperators
 theorem syncNet_registerKey_honestPk {n : ℕ} {W : Type} {C : Finset (Fin n)}
     {keys : Fin n → SyncSigKeyPair} {s : SyncNetState n W}
     (hpk : ∀ j, j ∉ C → s.pks j = none ∨ s.pks j = some (keys j).pk)
-    (hset : ∀ j, j ∉ C → 0 < s.currentRound → s.pks j = some (keys j).pk)
     (i : Fin n) (pk : List Bool) (hi : i ∉ C → pk = (keys i).pk) :
     ∀ j, j ∉ C → (s.registerKey i pk).pks j = none ∨
       (s.registerKey i pk).pks j = some (keys j).pk := fun j hj => by
   rcases eq_or_ne j i with rfl | hne
   · obtain rfl := hi hj
-    exact Or.inr (SyncNetState.registerKey_pks_self_of_or (hpk j hj) (hset j hj))
+    dsimp only [SyncNetState.registerKey]
+    split_ifs
+    · exact Or.inr (Function.update_self _ _ _)
+    · exact hpk j hj
   · rw [SyncNetState.registerKey_pks_ne s hne pk]
     exact hpk j hj
 
@@ -333,8 +335,7 @@ private theorem simInv_regKey {C : Finset (Fin n)} {st : SimSt n} {idl : WordSt 
   corruptNotReady j hj := by simpa using h.corruptNotReady j hj
   readyLe j hj := h.readyLe j (by simpa using hj)
   outboxEmpty j hj := by simpa using h.outboxEmpty j (by simpa using hj)
-  honestPk :=
-    syncNet_registerKey_honestPk h.honestPk (fun j hj hr => h.honestPkSet j hj (Or.inl hr)) i pk hpk
+  honestPk := syncNet_registerKey_honestPk h.honestPk i pk hpk
   honestPkSet j hj hc :=
     st.net.registerKey_pks_mono i j pk _ (h.honestPkSet j hj (by simpa using hc))
   doneNotReady := h.doneNotReady

@@ -28,11 +28,16 @@ equations for `syncSigProtocol`, and basic chain-verification and prefix-lookup 
 Potential-padded state codecs, per-step length bounds, and polynomial-time transition helpers live
 in `CslibFrontier/Crypto/Protocols/UC/Constructions/SyncSig/StateCodec.lean`; uniform strict-PPT
 certificates for `syncSigProtocol`, `syncSigSim`, and `compSim` live in
-`CslibFrontier/Crypto/Protocols/UC/Constructions/SyncSig/Certificates.lean`. This module is an
-intermediate step of `#1212`: it does **not** prove the EUF-CMA forger reduction,
-`Computational.EmulatesOn`, `BoundedEmulation`, or `Realizes` (the multi-user EUF-CMA reduction and
-profile-restricted emulation theorem are deferred to a follow-up step), and claims no equivalence
-with interactive Turing machine UC [Canetti2020].
+`CslibFrontier/Crypto/Protocols/UC/Constructions/SyncSig/Certificates.lean`. This module defines
+the protocol, simulator, and single-step specification only: the EUF-CMA forger reduction
+machine and strict oracle-PPT certificate live in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/SyncSig/ForgerCertificate.lean`, lazy-to-eager
+simulation equivalence lives in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/SyncSig/LazySim.lean`, identical-until-bad
+coupling lives in `CslibFrontier/Crypto/Protocols/UC/Constructions/SyncSig/Simulation.lean`, and
+the EUF-CMA advantage bounds and `Computational.EmulatesOn` theorems live in
+`CslibFrontier/Crypto/Protocols/UC/Constructions/SyncSig/Realize.lean`. No equivalence with
+interactive Turing machine UC [Canetti2020] is claimed.
 
 ## Protocol, corruption, and PKI model
 

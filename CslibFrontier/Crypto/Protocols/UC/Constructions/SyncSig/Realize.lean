@@ -223,21 +223,6 @@ private structure ForgeInv {n : ℕ} (S : WordSignatureScheme) (C : Finset (Fin 
     fg.signer ∉ C ∧ fg.msg ∉ t.1.signed fg.signer ∧
       S.verify (keys fg.signer).pk fg.msg fg.sig = true
 
-private theorem forge_regKey_pks {n : ℕ} {C : Finset (Fin n)} {keys : Fin n → SyncSigKeyPair}
-    {net : SyncNetState n (SyncSignedChain n)}
-    (hpk : ∀ i, i ∉ C → net.pks i = none ∨ net.pks i = some (keys i).pk)
-    (i : Fin n) (pk : List Bool) (hp : i ∉ C → pk = (keys i).pk) :
-    ∀ j, j ∉ C → (net.registerKey i pk).pks j = none ∨
-      (net.registerKey i pk).pks j = some (keys j).pk := fun j hj => by
-  rcases eq_or_ne j i with rfl | hne
-  · obtain rfl := hp hj
-    dsimp only [SyncNetState.registerKey]
-    split_ifs
-    · exact Or.inr (Function.update_self _ _ _)
-    · exact hpk j hj
-  · rw [SyncNetState.registerKey_pks_ne _ hne]
-    exact hpk j hj
-
 private theorem forgeStep_inv_send {n : ℕ} (S : WordSignatureScheme) (sender : Fin n) (rounds : ℕ)
     (C : Finset (Fin n)) (target : Fin n) (keys : Fin n → SyncSigKeyPair)
     {s : SyncSigForgeState n} {queried : List (List Bool)}
@@ -257,7 +242,8 @@ private theorem forgeStep_inv_send {n : ℕ} (S : WordSignatureScheme) (sender :
       ((s.net.registerKey i (keys i).pk).onInput rounds i (.sendRound r pkts)).2.pks j =
         some (keys j).pk := fun _ j hj => by
     dsimp only [SyncNetState.onInput]
-    split_ifs <;> exact forge_regKey_pks h.honestPk i (keys i).pk (fun _ => rfl) j hj
+    split_ifs <;>
+      exact syncNet_registerKey_honestPk h.honestPk i (keys i).pk (fun _ => rfl) j hj
   by_cases ht : i = target
   · subst ht
     simp only [↓reduceIte, runWith_signStep_mapM_query, PMF.map_comp, PMF.bind_map, PMF.map_bind,
@@ -299,7 +285,8 @@ private theorem forgeStep_inv_sub {n : ℕ} (S : WordSignatureScheme) (sender : 
       by_cases hi : i ∈ C
       · cases x with
         | registerKey pk =>
-          simpa [hi, SyncNetState.onInput] using forge_regKey_pks h.honestPk i pk (absurd hi) j hj
+          simpa [hi, SyncNetState.onInput] using
+            syncNet_registerKey_honestPk h.honestPk i pk (absurd hi) j hj
         | readInbox => simpa [hi, SyncNetState.onInput] using h.honestPk j hj
         | sendRound _ _ =>
           simp only [hi, ↓reduceIte, SyncNetState.onInput]
@@ -363,7 +350,8 @@ private theorem forgeStep_inv_pub {n : ℕ} {S : WordSignatureScheme} {sender : 
   exact forgeStep_live_pure hln hm (r := (Sum.inr (Sum.inl SyncSigNetR.ack) : SyncSigRealR n))
     (s' := { s with net := s.net.registerKey i (keys i).pk })
     (by simp [syncSigForgeLive, hi, hpki])
-    ⟨h.keysEq, forge_regKey_pks h.honestPk i _ (fun _ => rfl), h.queriedSub, h.latchOk⟩
+    ⟨h.keysEq, syncNet_registerKey_honestPk h.honestPk i _ (fun _ => rfl),
+      h.queriedSub, h.latchOk⟩
 
 private theorem forgeStep_preserves_inv {n : ℕ} (S : WordSignatureScheme) (sender : Fin n)
     (rounds : ℕ) (C : Finset (Fin n)) (target : Fin n) (keys : Fin n → SyncSigKeyPair)

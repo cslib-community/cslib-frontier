@@ -361,8 +361,7 @@ private theorem good_regKey (hg : Good S sender C keys s) (i : Fin n) (pk : List
     Good S sender C keys { s with net := s.net.registerKey i pk } :=
   ⟨by simp [hg.netCorrupt], hg.idealCorrupt, by simp [hg.roundEq], by simp [hg.readyEq],
     hg.signedEq, fun j hj => by simpa using hg.corruptNotReady j hj,
-    syncNet_registerKey_honestPk hg.honestPk
-      (fun j hj hr => hg.honestPkSet j hj (Or.inl hr)) i pk hpk,
+    syncNet_registerKey_honestPk hg.honestPk i pk hpk,
     fun j hj hc => s.net.registerKey_pks_mono i j pk _ (hg.honestPkSet j hj (by simpa using hc)),
     fun j hj => ⟨by simpa using (hg.honestOutbox j hj).1, fun sc hsc =>
       SyncSignedChain.verify_mono (s.net.registerKey_pks_mono i · pk ·)
@@ -437,16 +436,6 @@ private theorem good_advance (hg : Good S sender C keys s) (hlt : s.net.currentR
       exact ⟨sc, ⟨Or.inl ⟨p, hp, hsc⟩, (hg.honestOutbox p hp).2 sc hsc⟩, rfl⟩
     · exact ⟨sc, ⟨Or.inr h2, hv⟩, hto⟩
 
-private theorem mem_zip_map_msg :
-    ∀ {xs : List (SyncSigChain n (List Bool))} {ys : List (List Bool)}
-      {p : SyncSigChain n (List Bool) × List Bool},
-      p ∈ xs.zip ys → (p.1.msg, p.2) ∈ (xs.map SyncSigChain.msg).zip ys
-  | [], _, _, hp => by cases hp
-  | _ :: _, [], _, hp => by cases hp
-  | _ :: _, _ :: _, _, hp =>
-    (List.mem_cons.mp hp).elim (fun h => h ▸ List.mem_cons_self)
-      (fun h => List.mem_cons_of_mem _ (mem_zip_map_msg h))
-
 private theorem good_sendRound (hk : SyncSigKeysOk S κ C keys) (hg : Good S sender C keys s)
     {i : Fin n} (hi : i ∉ C) (rd : ℕ) (chains : Finset (SyncSigChain n (List Bool)))
     (hc : rd = s.net.currentRound ∧ s.net.currentRound < rounds ∧ s.net.ready i = false)
@@ -467,7 +456,9 @@ private theorem good_sendRound (hk : SyncSigKeysOk S κ C keys) (hg : Good S sen
   obtain ⟨hslen, hsver⟩ := mem_support_mapM_sign (hk i hi) _ hsigs
   obtain ⟨himg, hver⟩ := assembleSignedBatch_spec (pks' := net₁.pks)
     (fun h => SyncNetState.registerKey_pks_of_pos h i _) hpk₁ (by simpa using hslen)
-    (fun p hp => hsver _ (mem_zip_map_msg hp))
+    (fun p hp => by
+      rw [List.zip_map_left] at hsver
+      exact hsver _ (List.mem_map_of_mem hp))
   have hvc := good_validSendChains_eq hg i chains
   have hgr := good_regKey hg i (keys i).pk (fun _ => rfl)
   have hgood : i ∉ s.ideal.corrupt ∧ s.net.currentRound = s.ideal.currentRound ∧
