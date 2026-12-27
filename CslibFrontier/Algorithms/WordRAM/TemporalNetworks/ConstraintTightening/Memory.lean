@@ -147,15 +147,17 @@ private theorem Holds.fit_update (h : Holds w g σ s) {v : ℕ} (hv : Fits w v) 
   exacts [hv, h.fit b]
 
 set_option hygiene false in
-/-- All fields that a write leaves alone. Only the changed array or lists are left. -/
+/-- All fields that a write leaves alone. Only the changed array or lists are left. This uses the
+hypotheses `h` and `hv` of the lemma and the names of the indices in `Holds`. Afterwards `v` is such
+an index, also if the lemma has a value `v`. -/
 local macro "write_frame" : tactic => `(tactic|
   (struct_frame h
    · exact h.fit_update hv _ _
    all_goals try first
      | have := h.out_lt v i hi
        exact (Function.update_of_ne (by wram_omega) _ _).trans (h.out v i hi)
-     | exact (h.lst v).update_of_ne (by wram_omega) fun j => by have := j.isLt; wram_omega
-     | exact (h.stk k).update_of_ne (by wram_omega) fun j => by have := j.isLt; wram_omega))
+     | exact (h.lst v).update_of_ne (by wram_omega) fun j => by wram_omega
+     | exact (h.stk k).update_of_ne (by wram_omega) fun j => by wram_omega))
 
 /-- The array with one new value. -/
 local macro "change₁ " h:term:max j:ident x:ident : tactic => `(tactic|

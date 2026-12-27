@@ -108,7 +108,8 @@ private theorem fit_update (h : Holds w ws σ s) {a v : ℕ} (hv : Fits w v) (b 
   rw [Function.update_apply]; split_ifs; exacts [hv, h.fit b]
 
 set_option hygiene false in
-/-- All fields that a write leaves alone. Only the changed row, table or matrix is left. -/
+/-- All fields that a write leaves alone. Only the changed row, table or matrix is left. This uses
+the hypotheses `h` and `hv` of the lemma and the names `i`, `j`, `k` of the indices in `Holds`. -/
 local macro "write_frame" : tactic => `(tactic|
   (struct_frame h
    · exact fit_update h hv _
@@ -135,7 +136,6 @@ private theorem Holds.set_req (h : Holds w ws σ s) (x : Fin n) (y : Fin n) {v :
     (hv : Fits w (encodeDist v)) :
     Holds w ws { σ with net := { σ.net with req := set2 σ.net.req x y v } }
       ⟨Function.update s.mem (3 + x * n + y) (encodeDist v), s.frontier⟩ := by
-  have hb := h.base
   have hx := cell_lt x.isLt y.isLt
   write_frame
   change₂ h.req i j x y
@@ -145,7 +145,6 @@ private theorem Holds.set_wait (h : Holds w ws σ s) (x : Fin n) (y : Fin m) {v 
     Holds w ws { σ with net := { σ.net with wait := set2 σ.net.wait x y v } }
       ⟨Function.update s.mem (3 + n * n + m + m + m + m + x * m + y) (encodeDist v),
         s.frontier⟩ := by
-  have hb := h.base
   have hx := cell_lt x.isLt y.isLt
   write_frame
   change₂ h.wait i k x y
@@ -154,7 +153,6 @@ private theorem Holds.set_P (h : Holds w ws σ s) (x : Fin n) (y : Fin n) {v : W
     (hv : Fits w (encodeDist v)) :
     Holds w ws { σ with P := set2 σ.P x y v }
       ⟨Function.update s.mem (ws + x * n + y) (encodeDist v), s.frontier⟩ := by
-  have hb := h.base
   have hx := cell_lt x.isLt y.isLt
   write_frame
   change₂ h.P i j x y
@@ -163,7 +161,6 @@ private theorem Holds.set_T (h : Holds w ws σ s) (x : Fin n) (y : Fin n) {v : W
     (hv : Fits w (encodeDist v)) :
     Holds w ws { σ with T := set2 σ.T x y v }
       ⟨Function.update s.mem (ws + n * n + x * n + y) (encodeDist v), s.frontier⟩ := by
-  have hb := h.base
   have hx := cell_lt x.isLt y.isLt
   write_frame
   change₂ h.T i j x y
@@ -172,7 +169,6 @@ private theorem Holds.set_Q (h : Holds w ws σ s) (x : Fin n) (y : Fin m) {v : W
     (hv : Fits w (encodeDist v)) :
     Holds w ws { σ with Q := set2 σ.Q x y v }
       ⟨Function.update s.mem (ws + n * n + n * n + x * m + y) (encodeDist v), s.frontier⟩ := by
-  have hb := h.base
   have hx := cell_lt x.isLt y.isLt
   write_frame
   change₂ h.Q i k x y
@@ -181,7 +177,6 @@ private theorem Holds.set_done (h : Holds w ws σ s) (x : Fin n) {v : Bool}
     (hv : Fits w v.toNat) :
     Holds w ws { σ with done := Function.update σ.done x v }
       ⟨Function.update s.mem (ws + n * n + n * n + n * m + x) v.toNat, s.frontier⟩ := by
-  have hb := h.base
   have hx := x.isLt
   write_frame
   change₁ h.done i x
@@ -190,7 +185,6 @@ private theorem Holds.set_rN (h : Holds w ws σ s) (x : Fin n) {v : WithTop ℤ}
     (hv : Fits w (encodeDist v)) :
     Holds w ws { σ with rN := Function.update σ.rN x v }
       ⟨Function.update s.mem (ws + n * n + n * n + n * m + n + x) (encodeDist v), s.frontier⟩ := by
-  have hb := h.base
   have hx := x.isLt
   write_frame
   change₁ h.rN i x
@@ -200,7 +194,6 @@ private theorem Holds.set_rP (h : Holds w ws σ s) (x : Fin n) {v : WithTop ℤ}
     Holds w ws { σ with rP := Function.update σ.rP x v }
       ⟨Function.update s.mem (ws + n * n + n * n + n * m + n + n + x) (encodeDist v),
         s.frontier⟩ := by
-  have hb := h.base
   have hx := x.isLt
   write_frame
   change₁ h.rP i x
@@ -209,7 +202,6 @@ private theorem Holds.set_rP (h : Holds w ws σ s) (x : Fin n) {v : WithTop ℤ}
 private theorem Holds.set_out (h : Holds w ws σ s) {a v : ℕ}
     (ha : ws + 2 * (n * n) + n * m + 3 * n ≤ a) (hv : Fits w v) :
     Holds w ws σ ⟨Function.update s.mem a v, s.frontier⟩ := by
-  have hb := h.base
   write_frame
 end Writes
 
