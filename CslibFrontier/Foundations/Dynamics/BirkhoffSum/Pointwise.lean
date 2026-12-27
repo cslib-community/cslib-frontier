@@ -7,9 +7,11 @@ Authors: Maya Kaczorowski
 module
 -- upstream: candidate (Mathlib, `Mathlib/Dynamics/BirkhoffSum/Pointwise.lean`, via mathlib4#42078)
 
-public import CslibFrontier.Foundations.Dynamics.BirkhoffSum.MeanErgodicL1
+public import CslibFrontier.Init
+public import Mathlib.Dynamics.BirkhoffSum.Average
 public import Mathlib.Dynamics.Ergodic.Ergodic
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
+import CslibFrontier.Foundations.Dynamics.BirkhoffSum.MeanErgodicL1
 import Mathlib.Dynamics.BirkhoffSum.Maximal
 import Mathlib.Dynamics.BirkhoffSum.QuasiMeasurePreserving
 import Mathlib.Dynamics.Ergodic.Function
@@ -36,14 +38,15 @@ Corollary 2.22 forces the whole sequence to converge to it.
 ## Relation to mathlib4#42078
 
 The open Mathlib PR [mathlib4#42078](https://github.com/leanprover-community/mathlib4/pull/42078)
-adds the pointwise ergodic theorem to Mathlib's `Dynamics/BirkhoffSum` directory, for
-normed-space-valued functions, with the limit identified as the conditional expectation onto the
-invariant σ-algebra, by a different route. This file is not a competing candidate: upstream should
-go through that PR. The differences are recorded here. This file follows Einsiedler and Ward's
-first proof (rational oscillation sets and the maximal ergodic theorem on an invariant set), works
-on a finite measure space with real-valued functions, states the limit as an existential invariant
-integrable function together with `L¹` convergence and `∫ f' = ∫ f`, and adds the ergodic
-corollary. The `L¹` and integral clauses and the ergodic corollary are what that PR lacks.
+adds the pointwise ergodic theorem to Mathlib's `Dynamics/BirkhoffSum` directory, on probability
+spaces and for normed-space-valued functions, with the limit identified as the conditional
+expectation onto the invariant σ-algebra, by a different route. This file is not a competing
+candidate: upstream should go through that PR. The differences are recorded here. This file follows
+Einsiedler and Ward's first proof (rational oscillation sets and the maximal ergodic theorem on an
+invariant set), works on a finite measure space with real-valued functions, states the limit as an
+existential invariant integrable function together with `L¹` convergence and `∫ f' = ∫ f`, and adds
+the ergodic corollary. `L¹` convergence, finite (rather than probability) measures and the ergodic
+corollary are what that PR lacks.
 
 ## Main results
 
@@ -257,8 +260,8 @@ private theorem integral_birkhoffAverage (hT : MeasurePreserving T μ μ) {f : X
 
 /-- **Birkhoff's pointwise ergodic theorem** ([EinsiedlerWard2011], Theorem 2.30, p. 44): for a
 measure-preserving map of a finite measure space and an integrable `f`, the Birkhoff averages
-converge almost everywhere and in `L¹` to a `T`-invariant integrable `f'` with `∫ f' = ∫ f`. The
-source states this for probability spaces. -/
+converge almost everywhere and in `L¹` to an almost everywhere `T`-invariant integrable `f'` with
+`∫ f' = ∫ f`. The source states this for probability spaces. -/
 theorem ae_tendsto_birkhoffAverage [IsFiniteMeasure μ] (hT : MeasurePreserving T μ μ)
     {f : X → ℝ} (hf : Integrable f μ) :
     ∃ f' : X → ℝ, Integrable f' μ ∧ f' ∘ T =ᵐ[μ] f' ∧
