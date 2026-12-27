@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComWordRealize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComProtocolWord
 import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
-import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Execution-Capped UC Emulation for `n`-Party Homomorphic Commitment
@@ -37,11 +35,13 @@ laws (#1212).
   on the total `WordInterface.requestCost` of the environment, a condition on the environment
   alone.
 * **Transport to the functionality.** `execCap_fMultiHComWord_of_cost` holds for every strict-PPT
-  simulator that is `AdversaryRequestCostBounded`, because absorbing it into the environment keeps
-  the request cost polynomial. This covers `multiHComSimWord n cap`, and applying the transport
-  twice covers `compSim (multiHComSimWord n cap) A`.
+  simulator that is `AdversaryRequestCostBounded`, because absorbing it into the environment via
+  `hasPolyRequestCost_absorbAdversary` keeps the request cost polynomial. This covers
+  `multiHComSimWord n cap`, and applying the transport twice with `absorbAdversary_compSim` covers
+  `compSim (multiHComSimWord n cap) A`.
 * **Real side.** `execCap_multiHComWordProtocol_of_cost` transports the same bound through any
-  `AdversaryRequestCostBounded` adversary (in particular, any `SteadyAdversaryAdmissible` one).
+  strict-PPT `AdversaryRequestCostBounded` adversary (in particular, any
+  `SteadyAdversaryAdmissible` one).
 
 The statistical error is that of `advantage_multiHComWord_compSim_le`, namely
 `multiHComErr n cap C κ`: the simulators are unchanged, and only the admitted environments and the
@@ -104,9 +104,9 @@ open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 /-! ### Execution-capped profiles -/
 
 /-- Library definition (no cited definition): `multiHComSource n control` restricted to environments
-whose total `WordInterface.requestCost` is at most a polynomial-time computable function of
-`(1^κ, z)`, whatever replies they receive (#10521). The condition mentions neither the simulator nor
-the protocol. -/
+whose total `WordInterface.requestCost` is at most a polynomially bounded, polynomial-time
+computable (unary-encoded) function of `(1^κ, z)`, whatever replies they receive (#10521). The
+condition mentions neither the simulator nor the protocol. -/
 @[expose] def multiHComExecCutSource (n : ℕ) [NeZero n] {Q R : Type}
     (control : WordPort Q R) :
     Computational.Profile n (MultiHComInput n) (MultiHComOutput n)
@@ -144,38 +144,6 @@ theorem tests_multiHComExecCutTarget_iff (n : ℕ) [NeZero n] (cap : ℕ → ℕ
 
 /-! ### Execution caps -/
 
-/-- Absorbing an adversary whose request cost per activation is polynomially bounded in its request
-keeps the total request cost of an environment polynomial-time bounded. -/
-private theorem exists_requestCost_absorbAdversary {n : ℕ} {In Out NetQ NetR Q R : Type}
-    {party : WordPort (Fin n × In) (Option Out)} {net : WordPort NetQ NetR}
-    {control : WordPort Q R} {A : Adversary n Q R NetQ NetR}
-    (hA : AdversaryRequestCostBounded net control A) (C : Finset (Fin n))
-    {Z : Environment n In Out Q R}
-    (hcost : ∃ B : ℕ × List Bool → ℕ, ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
-      ∀ κ z, OracleComp.IsCostBounded
-        (WordInterface.exec party control).requestCost (Z κ z) (B (κ, z))) :
-    ∃ B : ℕ × List Bool → ℕ, ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
-      ∀ κ z, OracleComp.IsCostBounded
-        (WordInterface.exec party net).requestCost (absorbAdversary C A Z κ z) (B (κ, z)) := by
-  obtain ⟨budget, hbudget, hsends⟩ := hA
-  obtain ⟨B, hB, hZ⟩ := hcost
-  obtain ⟨c, d, hle⟩ := hbudget.exists_le
-  let param (κ : ℕ) : PPTParam n := ⟨κ, 0, C⟩
-  let step (p : ℕ × List Bool) : ℕ :=
-    c * (2 * (encPPTParam n (param p.1)).length + B p + 2) ^ d
-  have hparam : ComputableInPolyTime (fun p : ℕ × List Bool => param p.1)
-      (encProd encUnary encBits) (encPPTParam n) := by
-    dsimp only [param]
-    fun_prop
-  refine ⟨fun p => B p * max 1 (step p), by realize_ppt [step], fun κ z =>
-    isCostBounded_absorbAdversary_of_inv party net control A C Z κ z (B (κ, z)) (step (κ, z))
-      (fun _ => True) (fun _ _ => trivial) (fun q s _ hq => ⟨?_, fun _ _ => trivial⟩) (hZ κ z)⟩
-  have h := hsends (param κ) (control.query q) s
-  rw [control.queryDecoder.decode_enc] at h
-  refine h.mono ((hle (param κ, control.query q)).trans
-    (Nat.mul_le_mul_left c (Nat.pow_le_pow_left ?_ d)))
-  enc_len
-
 /-- The ideal functionality `fMultiHComWord n cap` satisfies `Computational.ProtocolCap` against `S`
 and `Z` when the requests that reach it, those of `absorbAdversary C S Z`, have polynomially bounded
 total cost. `PolynomiallyBounded cap` is not required. -/
@@ -210,7 +178,8 @@ theorem execCap_fMultiHComWord_of_cost (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
       (fMultiHComWord n cap).toProtocol S C Z :=
   ⟨(hS.liftAdversary (party := multiHComPartyPort n)).replyCapOn_of_cost C Z hcost,
     protocolCap_fMultiHComWord_of_cost n hcap C Z
-      (exists_requestCost_absorbAdversary hcostS C hcost)⟩
+      (hasPolyRequestCost_absorbAdversary (multiHComPartyPort n) (multiHComIdealNetPort n)
+        control hcostS C Z hcost)⟩
 
 private theorem execCap_fMultiHComWord_compSim_of_cost (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) {Q R : Type} {control : WordPort Q R}
@@ -226,14 +195,12 @@ private theorem execCap_fMultiHComWord_compSim_of_cost (n : ℕ) [NeZero n] {cap
   refine ⟨((isPPT_compSim_multiHComSimWord n hcap hA).liftAdversary
     (party := multiHComPartyPort n)).replyCapOn_of_cost C Z hcost,
     protocolCap_fMultiHComWord_of_cost n hcap C Z ?_⟩
-  have habs : absorbAdversary C (compSim (multiHComSimWord n cap) A) Z =
-      absorbAdversary C (multiHComSimWord n cap) (absorbAdversary C A Z) := by
-    funext κ z
-    simp only [absorbAdversary, compSim, Machine.liftRight_comp, Machine.link_comp]
-  rw [habs]
-  exact exists_requestCost_absorbAdversary
-    (steadyAdversaryAdmissible_multiHComSimWord n hcap).requestCostBounded C
-    (exists_requestCost_absorbAdversary hA.requestCostBounded C hcost)
+  rw [absorbAdversary_compSim]
+  exact hasPolyRequestCost_absorbAdversary (multiHComPartyPort n) (multiHComIdealNetPort n)
+    (multiHComRealNetPort n) (steadyAdversaryAdmissible_multiHComSimWord n hcap).requestCostBounded
+    C (absorbAdversary C A Z)
+    (hasPolyRequestCost_absorbAdversary (multiHComPartyPort n) (multiHComRealNetPort n) control
+      hA.requestCostBounded C Z hcost)
 
 /-- For an `AdversaryRequestCostBounded` strict-PPT adversary and an environment of polynomially
 bounded request cost, the untruncated real execution of `multiHComWordProtocol n cap`, with the
@@ -254,7 +221,8 @@ theorem execCap_multiHComWordProtocol_of_cost (n : ℕ) [NeZero n] {cap : ℕ �
   ⟨(hA.liftAdversary (party := multiHComPartyPort n)).replyCapOn_of_cost C Z hcost,
     ((multiHComWordProtocol_isPPT n hcap).corruptRouter
       (WordPort.computable_partyIndex (multiHComIn n))).replyCapOn_of_cost C _
-      (exists_requestCost_absorbAdversary hcostA C hcost)⟩
+      (hasPolyRequestCost_absorbAdversary (multiHComPartyPort n) (multiHComRealNetPort n) control
+        hcostA C Z hcost)⟩
 
 /-! ### Emulation into the execution-capped target -/
 

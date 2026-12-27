@@ -4,10 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Karn Seth
 -/
 
-module
--- upstream: local-only (test)
-
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComExecCut
+import CslibFrontier.Crypto.Protocols.UC.MultiSession
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
@@ -20,8 +19,6 @@ import CslibFrontier.Tactic.RealizePPT
 * `CslibFrontierTests.Crypto.UCMultiHComExecCut`: execution-capped emulation of the `n`-party
   homomorphic commitment `fMultiHComWord` over pairwise `fHCom2Word` sessions (#1212, #10521).
 -/
-
-set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.UCMultiSession
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.UC
