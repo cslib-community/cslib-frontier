@@ -13,7 +13,6 @@ public import CslibFrontier.Foundations.Data.Nat.PairSwap
 public import CslibFrontier.Foundations.GroupTheory.Perm.Table
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
 import CslibFrontier.Foundations.GroupTheory.Perm.SameCycle
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
