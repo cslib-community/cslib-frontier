@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Electrical.SupplyFloor
-public import CslibFrontier.Foundations.Analysis.ODE.CoupledComparison
+import CslibFrontier.Foundations.Analysis.ODE.CoupledComparison
 import CslibFrontier.Foundations.Analysis.ODE.LinearLyapunov
 import Mathlib.Analysis.Calculus.Deriv.Prod
 import Mathlib.Data.List.GetD
@@ -137,7 +137,8 @@ from node `p` to node `q`. -/
 variable {cert c p q L} {u : List ℚ}
 
 /-- An accepted certificate meets the conditions on the circuit, the rest state and the voltage. -/
-theorem supports_of_check (h : cert.check c p q L u = true) : cert.sum.Supports c p q L u := by
+private theorem supports_of_check (h : cert.check c p q L u = true) :
+    cert.sum.Supports c p q L u := by
   simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨-, h₁⟩, h₂⟩, h₃⟩, h₄⟩, h₅⟩, h₆⟩, h₇⟩, h₈⟩, -⟩, -⟩ := h
   exact ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈⟩
@@ -145,21 +146,21 @@ theorem supports_of_check (h : cert.check c p q L u = true) : cert.sum.Supports 
 /-! ### The forms and their coupling -/
 
 /-- The matrix of the form `i`. -/
-noncomputable abbrev form (cert : SupplyRegionCert) (i : Fin cert.forms.length) :
+private noncomputable abbrev form (cert : SupplyRegionCert) (i : Fin cert.forms.length) :
     Matrix (Fin cert.dec.k) (Fin cert.dec.k) ℝ := realOfRows cert.dec.k cert.dec.k cert.forms[i].P
 
 /-- The coupling of the forms, as a matrix. -/
-noncomputable abbrev coupling (cert : SupplyRegionCert) :
+private noncomputable abbrev coupling (cert : SupplyRegionCert) :
     Matrix (Fin cert.forms.length) (Fin cert.forms.length) ℝ :=
   of fun i j => (cert.forms[i].coupling.getD j 0 : ℝ)
 
 /-- The rates of the forms: `V' ≤ rates V + 2 β d²`. -/
-noncomputable abbrev rates (cert : SupplyRegionCert) :
+private noncomputable abbrev rates (cert : SupplyRegionCert) :
     Matrix (Fin cert.forms.length) (Fin cert.forms.length) ℝ :=
   (2 : ℝ) • (cert.coupling - diagonal fun i => (cert.forms[i].rate : ℝ))
 
 /-- The values of the forms at the state `y` about the rest state. -/
-noncomputable abbrev value (cert : SupplyRegionCert) (y : Fin cert.dec.k → ℝ) :
+private noncomputable abbrev value (cert : SupplyRegionCert) (y : Fin cert.dec.k → ℝ) :
     Fin cert.forms.length → ℝ := fun i => y ⬝ᵥ (cert.form i *ᵥ y)
 
 private theorem ofLists_combination (k : ℕ) : ∀ (ws : List ℚ) (fs : List SupplyForm),
@@ -258,7 +259,7 @@ private theorem rates_apply (i j : Fin cert.forms.length) : cert.rates i j =
     2 * (cert.coupling i j - if i = j then (cert.forms[i].rate : ℝ) else 0) := rfl
 
 /-- The coupling of different forms is not negative. -/
-theorem rates_nonneg (h : cert.check c p q L u = true) (i j : Fin cert.forms.length)
+private theorem rates_nonneg (h : cert.check c p q L u = true) (i j : Fin cert.forms.length)
     (hij : i ≠ j) : 0 ≤ cert.rates i j := by
   have := (form_facts h i).1 j
   rw [rates_apply, ite_eq_right hij, sub_zero]
@@ -280,8 +281,8 @@ private theorem sum_rates_neg (h : cert.check c p q L u = true) (i : Fin cert.fo
 
 /-- **The rate of the forms** at the state `y` under a load current `d`, in units of half its range
 about the middle. -/
-theorem value_rate_le (h : cert.check c p q L u = true) (y : Fin cert.dec.k → ℝ) (d : Fin 1 → ℝ)
-    (i : Fin cert.forms.length) :
+private theorem value_rate_le (h : cert.check c p q L u = true) (y : Fin cert.dec.k → ℝ)
+    (d : Fin 1 → ℝ) (i : Fin cert.forms.length) :
     (cert.sum.A *ᵥ y + (cert.sum.model c L).toSystem.B *ᵥ d) ⬝ᵥ (cert.form i *ᵥ y) +
         y ⬝ᵥ (cert.form i *ᵥ (cert.sum.A *ᵥ y + (cert.sum.model c L).toSystem.B *ᵥ d)) ≤
       (cert.rates *ᵥ cert.value y) i + 2 * cert.forms[i].gain * (d ⬝ᵥ d) :=
@@ -341,7 +342,7 @@ private theorem value_le_one (h : cert.check c p q L u = true)
   linarith
 
 /-- The region is kept by every load within its limits. -/
-theorem keeps (h : cert.check c p q L u = true) (hD : cert.sum.IsLoop c p q L v D x₀) :
+private theorem keeps (h : cert.check c p q L u = true) (hD : cert.sum.IsLoop c p q L v D x₀) :
     SupplyFloorCert.Keeps (cert := cert.sum) c p q L v D x₀ {y | cert.value y ≤ 1} := by
   intro w φ i a b hab hφ hw y h₀
   have hS := supports_of_check h

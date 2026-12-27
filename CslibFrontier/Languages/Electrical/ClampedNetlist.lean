@@ -472,8 +472,7 @@ decoupling `D`, inputs `v` and the clamp current `w`, the state equation is `x' 
 and the voltage of the clamp is `e v - (l ⬝ᵥ x + r w)`, with the checked matrix `A`, the lists
 `b` and `l` of `clampColumn` and `clampRow`, and the resistance `r` that the clamp sees at once
 (`resistance`). The state is the matrix of the first rows of `dec.Uᵢ` times the unknowns. -/
-theorem exists_loop_and_state_of_decoupling {dec : SparseDecouplingCert}
-    {real : SparseRealizationCert}
+theorem exists_loop_of_decoupling {dec : SparseDecouplingCert} {real : SparseRealizationCert}
     (hd : dec.check (c.withClamp p q).size (c.withClamp p q).eSparse
       (c.withClamp p q).fSparse = true)
     (he : real.check dec (c.withClamp p q).size (c.withClamp p q).eSparse
@@ -500,24 +499,6 @@ theorem exists_loop_and_state_of_decoupling {dec : SparseDecouplingCert}
   · rw [(hD x v w).2]
     simp [cert, system, model, RatLTI.toSystem, mulVec, dotProduct, realOfList, ofLists_apply,
       ofList_apply]
-
-/-- `exists_loop_and_state_of_decoupling` without the state. -/
-theorem exists_loop_of_decoupling {dec : SparseDecouplingCert} {real : SparseRealizationCert}
-    (hd : dec.check (c.withClamp p q).size (c.withClamp p q).eSparse
-      (c.withClamp p q).fSparse = true)
-    (he : real.check dec (c.withClamp p q).size (c.withClamp p q).eSparse
-      (c.withClamp p q).fSparse (c.withClamp p q).gSparse = true) :
-    ∃ (D : (c.withClamp p q).mna.IndexOneDecoupling (Fin dec.k) (Fin dec.r))
-      (f : (Fin c.inputs → ℝ) → Fin dec.k → ℝ) (e : (Fin c.inputs → ℝ) → ℝ),
-      D.A = realOfRows dec.k dec.k dec.A ∧
-      ∀ (x : Fin dec.k → ℝ) (v : Fin c.inputs → ℝ) (w : ℝ),
-        D.A *ᵥ x + D.B *ᵥ clampInput c p q v w + D.c =
-          D.A *ᵥ x + w • realOfList dec.k (clampColumn c real) + f v ∧
-        potential (fun j => D.reconstruct x (clampInput c p q v w) (Fin.castAdd _ j)) p -
-          potential (fun j => D.reconstruct x (clampInput c p q v w) (Fin.castAdd _ j)) q =
-          e v - (realOfList dec.k (clampRow c p q dec) ⬝ᵥ x + resistance c p q dec real * w) :=
-  let ⟨D, f, e, _, h⟩ := exists_loop_and_state_of_decoupling hd he
-  ⟨D, f, e, h⟩
 
 private theorem stored_eq_iff {c : Netlist} {φ φ' : Fin c.nodes → ℝ}
     {i i' : Fin c.branches.length → ℝ} :

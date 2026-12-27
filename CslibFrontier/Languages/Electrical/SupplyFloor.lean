@@ -256,7 +256,7 @@ private theorem invariant_of_check (h : cert.check c p q L u = true) :
     simp [ofLists_apply, ofList_apply, Fin.eq_zero]
 
 /-- The input matrix of `model` is the column of the load current, in units of half its range. -/
-theorem model_B_mulVec (d : ℝ) :
+private theorem model_B_mulVec (d : ℝ) :
     (cert.model c L).toSystem.B *ᵥ (fun _ => d) =
       ((L.peak - L.minCurrent) / 2 * d) •
         realOfList cert.dec.k (ClampCert.clampColumn c cert.real) := by
@@ -327,7 +327,7 @@ theorem Supports.exists_isLoop (h : cert.Supports c p q L u) :
         realOfList (c.withClamp p q).size cert.rest ∧
       cert.IsLoop c p q L (fun j => (u.getD j 0 : ℝ)) D x₀ := by
   have hr := h.resistance
-  obtain ⟨D, f, e, hQ, hA, hD⟩ := ClampCert.exists_loop_and_state_of_decoupling h.dec h.real
+  obtain ⟨D, f, e, hQ, hA, hD⟩ := ClampCert.exists_loop_of_decoupling h.dec h.real
   obtain ⟨hrec, hst⟩ := ClampCert.eq_reconstruct_of_const D
     (Netlist.isSolutionOn_of_isSteadyAt h.rest)
   have hv := Netlist.nodeVoltage_cast (c := c.withClamp p q) cert.rest p q
@@ -528,7 +528,7 @@ private theorem lipschitzWith_law (hL : L.check = true) :
   exact mul_le_mul (le_max_right _ _) (le_max_right _ _) hF.le ha.le
 
 /-- A trajectory from every start for the law of a constant power, continued below the floor. -/
-theorem Supports.exists_continued (h : cert.Supports c p q L u) (φ₀ : Fin c.nodes → ℝ)
+private theorem Supports.exists_continued (h : cert.Supports c p q L u) (φ₀ : Fin c.nodes → ℝ)
     (i₀ : Fin (c.withClamp p q).branches.length → ℝ) :
     ∃ w φ i, c.IsLoadedTrajectoryOn p q (fun j => (u.getD j 0 : ℝ)) w φ i (Ici 0) ∧
       (c.withClamp p q).stored (φ 0) (i 0) = (c.withClamp p q).stored φ₀ i₀ ∧
