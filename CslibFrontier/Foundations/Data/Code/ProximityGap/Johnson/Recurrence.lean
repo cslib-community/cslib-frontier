@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DegZ
 import CslibFrontier.Foundations.Algebra.Polynomial.BivariateSwap
+import CslibFrontier.Foundations.Algebra.Polynomial.MonomialSums
 import CslibFrontier.Tactic.SumRing
 
 /-!
@@ -31,6 +32,7 @@ public section
 namespace Cslib.Code.ProximityGap
 
 open Finset Polynomial Polynomial.Bivariate
+open Cslib.ForMathlib.Polynomial (coeff_sum_finset_C_mul_X_pow)
 
 variable {F : Type*} [Field F]
 
@@ -183,11 +185,11 @@ private noncomputable def recU (S : F[X][X][X]) (x₀ : F) (s M : ℕ) : (F[X][X
 
 private theorem coeff_recU_zero (S : F[X][X][X]) (x₀ : F) (s M : ℕ) :
     (recU S x₀ s M).coeff 0 = 0 := by
-  rw [recU, coeff_sum_Icc_C_mul_X_pow, ite_eq_right (by omega)]
+  simp [recU]
 
 private theorem coeff_recU (S : F[X][X][X]) (x₀ : F) (s M k : ℕ) :
-    (recU S x₀ s M).coeff k = if 1 ≤ k ∧ k ≤ M then recPoly S x₀ s k else 0 :=
-  coeff_sum_Icc_C_mul_X_pow 1 M k (recPoly S x₀ s)
+    (recU S x₀ s M).coeff k = if 1 ≤ k ∧ k ≤ M then recPoly S x₀ s k else 0 := by
+  simp only [recU, coeff_sum_finset_C_mul_X_pow, mem_Icc]
 
 private theorem recPoly_succ (S : F[X][X][X]) (x₀ : F) (s n : ℕ) :
     recPoly S x₀ s (n + 1) =
@@ -312,7 +314,8 @@ theorem coeff_eq_map_recPoly {A : Type*} [CommRing A] [IsDomain A]
   set U_W : A[X] := ∑ k ∈ Icc 1 W.natDegree, C (g ^ (2 * k - 1) * W.coeff k) * X ^ k
   have hU_W_zero : U_W.coeff 0 = 0 := by simp [U_W]
   have hU_W_coeff : ∀ k, 1 ≤ k → U_W.coeff k = g ^ (2 * k - 1) * W.coeff k := fun k hk1 => by
-    rw [coeff_sum_Icc_C_mul_X_pow]
+    rw [coeff_sum_finset_C_mul_X_pow]
+    simp only [mem_Icc]
     split_ifs with hk <;> [rfl; rw [coeff_eq_zero_of_natDegree_lt (p := W) (by omega), mul_zero]]
   have hW_comp : W.comp (C (g ^ 2) * X) = C (φ X) + C g * U_W := by
     ext (_ | k)

@@ -25,6 +25,8 @@ matrix of rank `r` factors through `r`-dimensional space (`Matrix.exists_eq_mul_
 ## Main results
 
 * `Cslib.ForMathlib.Matrix.rank_add_le`, `Matrix.rank_sub_le`: rank is subadditive.
+* `Cslib.ForMathlib.Matrix.rank_mul_le_card`: inner-dimension rank bound `(L * R').rank ≤ |S|`
+  without finiteness assumptions on outer dimensions.
 * `Matrix.rank_fromBlocks_zero_zero`: the rank of a block-diagonal rectangular matrix is the
   sum of the ranks of its diagonal blocks.
 * `Matrix.card_le_rank_of_submatrix_eq_diagonal`: a diagonal submatrix with nonzero diagonal
@@ -59,6 +61,24 @@ public section
 namespace Cslib.ForMathlib.Matrix
 
 open _root_.Matrix
+
+/-- **Inner-dimension rank bound.** Over any commutative semiring with the strong rank condition,
+the product `L * R'` through a finite inner index type `S` has rank at most `|S|`, with no
+finiteness assumption on `X` or `Y`. -/
+theorem rank_mul_le_card {X Y S R : Type*} [Fintype S] [CommSemiring R] [StrongRankCondition R]
+    (L : Matrix X S R) (R' : Matrix S Y R) :
+    (L * R').rank ≤ Fintype.card S := by
+  have hspan : Submodule.span R (Set.range (L * R').col) ≤ Submodule.span R (Set.range L.col) := by
+    rw [Submodule.span_le]
+    rintro _ ⟨y, rfl⟩
+    have hcol : (L * R').col y = ∑ s : S, R' s y • L.col s := by
+      ext x
+      simp [Matrix.mul_apply, mul_comm]
+    rw [hcol]
+    exact Submodule.sum_mem _ fun s _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨s, rfl⟩)
+  exact (Cardinal.toNat_le_toNat
+    ((Submodule.rank_mono hspan).trans L.cRank_le_card_width)
+    Cardinal.natCast_lt_aleph0).trans_eq (Cardinal.toNat_natCast _)
 
 variable {m n K : Type*} [Finite n]
 

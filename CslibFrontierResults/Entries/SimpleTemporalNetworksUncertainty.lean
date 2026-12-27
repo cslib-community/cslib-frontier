@@ -18,6 +18,8 @@ import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.ExtremeDurations
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.InstantaneousReaction
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.MinimalDispatchability
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.QuickRemoval
+import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.UpperCaseClosure
+import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.UpperCaseReduction
 import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.Checker
 import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.EntryRemoval
 
@@ -649,3 +651,37 @@ register_result "stnu-entry-removal-cubic-time" where
     rounds (Algorithm 2). Here they are found without such edges, one time-point after the \
     other. They are computed once, and the test of an entry uses only the first steps of the \
     paths from its start. The source's algorithms and theorems are not formalized."
+
+register_result "cairo-hunsberger-rizzi-upper-case-reduction" where
+  title := "Three rules that generate only ordinary edges decide the dynamic controllability of \
+    simple temporal networks with uncertainty (after Cairo, Hunsberger and Rizzi 2018)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := CairoHunsbergerRizzi2018,
+      theorem := "Theorem 1 and Propositions 1 to 3",
+      locator := "Table 3, Section 2.3" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.STNU.isDynamicallyControllable_iff_isLowerConsistent
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.STNU.IsReduced.isDynamicallyControllable,
+    Cslib.Algorithms.TemporalNetworks.STNU.IsLowerConsistent.exists_isReduced,
+    Cslib.Algorithms.TemporalNetworks.STNU.IsDynamic.le_of_reductionEdge
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-26, at commit 91dcb6e9c40097081259f785e7504dd19f326121, \
+    recorded on #23011 \
+    (https://github.com/cslib-community/cslib-frontier/pull/23011#issuecomment-8104091520). \
+    It compared the rules, the definitions and the theorems with Table 3, Propositions 1 to 3 and \
+    Theorem 1 of the source, and the order of rounds with Algorithm 1. It read the long proofs \
+    for structure only."
+  scope := "Finitely many time-points, instantaneous reaction, positive least durations, \
+    distinct contingent time-points for distinct links, and times in any linearly ordered \
+    commutative group (the source has the reals). Activation time-points are executable, which \
+    the source assumes without loss of generality; an example in UpperCaseReduction shows that \
+    completeness fails without it. The soundness of the rules does not need it. The equivalence \
+    combines completeness (Theorem 1) with soundness (Propositions 1 to 3). The proof of \
+    completeness constructs a strategy, where the source transforms a semi-reducible negative \
+    loop. The source's algorithm and its running time are not covered."

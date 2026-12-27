@@ -1,0 +1,415 @@
+/-
+Copyright (c) 2026 Brandon Weeks. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Brandon Weeks
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import Mathlib.Probability.Distributions.Gaussian.HasGaussianLaw.Def
+public import Mathlib.Probability.Moments.Covariance
+import CslibFrontier.Foundations.Analysis.InnerProductSpace.LeastSquares
+import CslibFrontier.Foundations.MeasureTheory.Function.L2Space
+import Mathlib.Probability.ConditionalExpectation
+import Mathlib.Probability.Distributions.Gaussian.HasGaussianLaw.Basic
+import Mathlib.Probability.Distributions.Gaussian.HasGaussianLaw.Independence
+
+/-!
+# Mean squared error estimation
+
+A random vector `Y` is estimated from an observed random vector `X`. The best estimate, in the sense
+of the mean squared error, is the conditional expectation. The best estimate that is linear in `X`,
+or affine in `X`, only depends on second moments.
+
+In all results on linear and affine estimates the variables have finite second moments. The results
+on covariances and the existence of a best affine estimate are stated for a finite measure, and the
+formulas for the best affine estimates for a probability measure.
+
+## Main definitions
+
+* `Cslib.Probability.linearError`, `Cslib.Probability.affineError`: the mean squared error of a
+  linear or an affine estimate.
+* `Cslib.Probability.momentMatrix`, `Cslib.Probability.covarianceMatrix`: the matrices of the second
+  moments and of the covariances.
+
+## Main results
+
+* `Cslib.Probability.eLpNorm_sub_condExp_le`: the conditional expectation has the least mean squared
+  error among all functions of the observations.
+* `Cslib.Probability.forall_linearError_le_iff_orthogonal`: the orthogonality principle.
+* `Cslib.Probability.forall_linearError_le_iff`: the best linear estimates are the solutions of the
+  normal equations. There always is one (`Cslib.Probability.exists_forall_linearError_le`).
+* `Cslib.Probability.forall_affineError_le_iff`: the best affine estimates are the solutions of the
+  normal equations for covariances with mean error zero. There always is one
+  (`Cslib.Probability.exists_forall_affineError_le`).
+* `Cslib.Probability.condExp_ae_eq_affine`: for jointly Gaussian vectors the conditional expectation
+  is affine in the observations.
+
+## References
+
+* [A. Gersho and R. M. Gray, *Vector Quantization and Signal Compression*][GershoGray1992], §4.2,
+  Theorems 4.2.1 to 4.2.4, and Problem 4.4
+-/
+
+public section
+
+open MeasureTheory ProbabilityTheory Matrix Cslib.ForMathlib.Matrix
+open Cslib.ForMathlib.MeasureTheory.L2
+open scoped InnerProductSpace
+
+namespace Cslib.Probability
+
+variable {Ω : Type*} {m₀ : MeasurableSpace Ω} {μ : Measure Ω}
+
+/-! ### The conditional expectation -/
+
+private theorem eLpNorm_sub_condExp_le_of_memLp {Ω E : Type*} {m m₀ : MeasurableSpace Ω}
+    {μ : Measure Ω} [IsFiniteMeasure μ] [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    [CompleteSpace E] (hm : m ≤ m₀) {Y : Ω → E} (hY : MemLp Y 2 μ) :
+    eLpNorm (Y - μ[Y | m]) 2 μ ≤ eLpNorm Y 2 μ := by
+  have : Fact (m ≤ m₀) := ⟨hm⟩
+  let K := lpMeas E ℝ m 2 μ
+  have hle : ‖hY.toLp Y - K.starProjection (hY.toLp Y)‖ ≤ ‖hY.toLp Y‖ := by
+    rw [K.starProjection_minimal]
+    exact (ciInf_le ⟨0, by rintro _ ⟨x, rfl⟩; exact norm_nonneg _⟩ (0 : K)).trans_eq (by simp)
+  have e : ⇑(hY.toLp Y - K.starProjection (hY.toLp Y)) =ᵐ[μ] Y - μ[Y | m] :=
+    (Lp.coeFn_sub _ _).trans (hY.coeFn_toLp.sub (hY.condExpL2_ae_eq_condExp (𝕜 := ℝ) hm))
+  rw [← eLpNorm_congr_ae e, ← eLpNorm_congr_ae hY.coeFn_toLp]
+  rwa [Lp.norm_def, Lp.norm_def, ENNReal.toReal_le_toReal (Lp.eLpNorm_ne_top _)
+    (Lp.eLpNorm_ne_top _)] at hle
+
+/-- **The conditional expectation is the best estimate.** No function `Z` of the observations, which
+generate the σ-algebra `m`, has a smaller mean squared error than `μ[Y | m]`. Here `μ` is finite and
+`Y` is integrable with values in a complete inner product space. -/
+theorem eLpNorm_sub_condExp_le {Ω E : Type*} {m m₀ : MeasurableSpace Ω} {μ : Measure Ω}
+    [IsFiniteMeasure μ] [NormedAddCommGroup E] [InnerProductSpace ℝ E] [CompleteSpace E]
+    (hm : m ≤ m₀) {Y Z : Ω → E}
+    (hY : Integrable Y μ) (hZ : AEStronglyMeasurable[m] Z μ) :
+    eLpNorm (Y - μ[Y | m]) 2 μ ≤ eLpNorm (Y - Z) 2 μ := by
+  by_cases h : MemLp (Y - Z) 2 μ
+  swap
+  · rw [memLp_iff_eLpNorm_of_ne_zero two_ne_zero, not_lt, top_le_iff] at h
+    exact h ▸ le_top
+  have hZi : Integrable Z μ := by simpa using hY.sub (h.integrable one_le_two)
+  refine (eLpNorm_congr_ae ?_).trans_le (eLpNorm_sub_condExp_le_of_memLp hm h)
+  filter_upwards [condExp_sub hY hZi m, condExp_of_aestronglyMeasurable' hm hZ hZi] with ω h₁ h₂
+  simp only [Pi.sub_apply, h₁, h₂, sub_sub_sub_cancel_right]
+
+/-! ### Linear estimates -/
+
+variable {K N : Type*} [Fintype N]
+
+/-- The mean squared error of the linear estimate `A X` of the random vector `Y`. -/
+@[expose] noncomputable def linearError [Fintype K] (μ : Measure Ω) (Y : K → Ω → ℝ) (X : N → Ω → ℝ)
+    (A : Matrix K N ℝ) : ℝ :=
+  ∫ ω, ∑ k, (Y k ω - ∑ n, A k n * X n ω) ^ 2 ∂μ
+
+/-- The matrix of the second moments `E[Yₖ Xₙ]`. For `Y = X` it is the autocorrelation matrix. -/
+@[expose] noncomputable def momentMatrix (μ : Measure Ω) (Y : K → Ω → ℝ)
+    (X : N → Ω → ℝ) : Matrix K N ℝ :=
+  of fun k n => ∫ ω, Y k ω * X n ω ∂μ
+
+private theorem memLp_sub_sum {y : Ω → ℝ} {X : N → Ω → ℝ} (hy : MemLp y 2 μ)
+    (hX : ∀ n, MemLp (X n) 2 μ) (a : N → ℝ) : MemLp (fun ω => y ω - ∑ n, a n * X n ω) 2 μ :=
+  hy.sub (memLp_finsetSum _ fun n _ => (hX n).const_mul (a n))
+
+private theorem toLp_sub_sum {y : Ω → ℝ} {X : N → Ω → ℝ} (hy : MemLp y 2 μ)
+    (hX : ∀ n, MemLp (X n) 2 μ) (a : N → ℝ) :
+    hy.toLp y - ∑ n, a n • (hX n).toLp (X n) = (memLp_sub_sum hy hX a).toLp _ := by
+  refine Lp.ext ?_
+  filter_upwards [Lp.coeFn_sub (hy.toLp y) (∑ n, a n • (hX n).toLp (X n)), hy.coeFn_toLp,
+    coeFn_sum_smul_toLp hX Finset.univ a, (memLp_sub_sum hy hX a).coeFn_toLp] with ω h₁ h₂ h₃ h₄
+  rw [h₁, h₄, Pi.sub_apply, h₂, h₃]
+
+private theorem forall_integral_le_iff {y : Ω → ℝ} {X : N → Ω → ℝ} (hy : MemLp y 2 μ)
+    (hX : ∀ n, MemLp (X n) 2 μ) (a : N → ℝ) :
+    (∀ b : N → ℝ, ∫ ω, (y ω - ∑ n, a n * X n ω) ^ 2 ∂μ ≤ ∫ ω, (y ω - ∑ n, b n * X n ω) ^ 2 ∂μ) ↔
+      ∀ n, ∫ ω, (y ω - ∑ i, a i * X i ω) * X n ω ∂μ = 0 := by
+  have h (b : N → ℝ) : ∫ ω, (y ω - ∑ n, b n * X n ω) ^ 2 ∂μ =
+      ‖hy.toLp y - ∑ n, b n • (hX n).toLp (X n)‖ ^ 2 := by
+    rw [toLp_sub_sum, ← real_inner_self_eq_norm_sq, inner_toLp_toLp]
+    simp only [conj_trivial, sq]
+  simp only [h, sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)]
+  rw [forall_norm_sub_sum_le_iff, gram_mulVec_eq_iff, toLp_sub_sum]
+  simp only [inner_toLp_toLp, conj_trivial, mul_comm (X _ _) (y _ - _)]
+
+/-- **The orthogonality principle**: a linear estimate has the least mean squared error exactly if
+every error is orthogonal to every observation. All variables have finite second moments. -/
+theorem forall_linearError_le_iff_orthogonal [Fintype K] {Y : K → Ω → ℝ} {X : N → Ω → ℝ}
+    (hY : ∀ k, MemLp (Y k) 2 μ) (hX : ∀ n, MemLp (X n) 2 μ) (A : Matrix K N ℝ) :
+    (∀ C, linearError μ Y X A ≤ linearError μ Y X C) ↔
+      ∀ k n, ∫ ω, (Y k ω - ∑ i, A k i * X i ω) * X n ω ∂μ = 0 := by
+  classical
+  have h (C : Matrix K N ℝ) : linearError μ Y X C =
+      ∑ k, ∫ ω, (Y k ω - ∑ n, C k n * X n ω) ^ 2 ∂μ :=
+    integral_finsetSum _ fun k _ => (memLp_sub_sum (hY k) hX (C k)).integrable_sq
+  simp only [h, ← forall_integral_le_iff (hY _) hX]
+  constructor
+  · intro hA k b
+    have h₁ : ∑ j ∈ Finset.univ.erase k,
+        ∫ ω, (Y j ω - ∑ n, A.updateRow k b j n * X n ω) ^ 2 ∂μ =
+        ∑ j ∈ Finset.univ.erase k, ∫ ω, (Y j ω - ∑ n, A j n * X n ω) ^ 2 ∂μ :=
+      Finset.sum_congr rfl fun j hj => by simp [updateRow_apply, Finset.ne_of_mem_erase hj]
+    have h₂ := hA (A.updateRow k b)
+    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ k), ← Finset.add_sum_erase _ _
+      (Finset.mem_univ k), h₁] at h₂
+    simpa only [updateRow_self] using le_of_add_le_add_right h₂
+  · exact fun hA C => Finset.sum_le_sum fun k _ => hA k (C k)
+
+/-- **The best linear estimates** are the solutions of the normal equations `A R_X = R_YX`, for
+variables with finite second moments. -/
+theorem forall_linearError_le_iff [Fintype K] {Y : K → Ω → ℝ} {X : N → Ω → ℝ}
+    (hY : ∀ k, MemLp (Y k) 2 μ) (hX : ∀ n, MemLp (X n) 2 μ) (A : Matrix K N ℝ) :
+    (∀ C, linearError μ Y X A ≤ linearError μ Y X C) ↔
+      A * momentMatrix μ X X = momentMatrix μ Y X := by
+  rw [forall_linearError_le_iff_orthogonal hY hX, ← Matrix.ext_iff]
+  refine forall₂_congr fun k n => ?_
+  have h (i : N) : Integrable (fun ω => A k i * X i ω * X n ω) μ :=
+    ((hX i).const_mul (A k i)).integrable_mul (hX n)
+  have e : ∫ ω, (Y k ω - ∑ i, A k i * X i ω) * X n ω ∂μ =
+      ∫ ω, Y k ω * X n ω ∂μ - ∑ i, ∫ ω, A k i * X i ω * X n ω ∂μ := by
+    simp only [sub_mul, Finset.sum_mul]
+    exact (integral_sub ((hY k).integrable_mul (hX n))
+      (integrable_finsetSum _ fun i _ => h i)).trans
+      (congrArg _ (integral_finsetSum _ fun i _ => h i))
+  rw [e, sub_eq_zero, eq_comm]
+  simp [Matrix.mul_apply, momentMatrix, mul_assoc, integral_const_mul]
+
+/-- The normal equations `A R_X = R_YX` always have a solution. -/
+private theorem exists_mul_momentMatrix_eq {Y : K → Ω → ℝ} {X : N → Ω → ℝ}
+    (hY : ∀ k, MemLp (Y k) 2 μ) (hX : ∀ n, MemLp (X n) 2 μ) :
+    ∃ A : Matrix K N ℝ, A * momentMatrix μ X X = momentMatrix μ Y X := by
+  choose a ha using fun k => exists_gram_mulVec_eq (𝕜 := ℝ) (fun n => (hX n).toLp (X n))
+    ((hY k).toLp (Y k))
+  refine ⟨of a, Matrix.ext fun k n => ?_⟩
+  have h := congrFun (ha k) n
+  simp only [mulVec, dotProduct, gram_apply, inner_toLp_toLp, conj_trivial] at h
+  simpa only [Matrix.mul_apply, momentMatrix, of_apply, mul_comm] using h
+
+/-- A best linear estimate always exists, also if the autocorrelation matrix is singular. -/
+theorem exists_forall_linearError_le [Fintype K] {Y : K → Ω → ℝ} {X : N → Ω → ℝ}
+    (hY : ∀ k, MemLp (Y k) 2 μ) (hX : ∀ n, MemLp (X n) 2 μ) :
+    ∃ A, ∀ C, linearError μ Y X A ≤ linearError μ Y X C :=
+  (exists_mul_momentMatrix_eq hY hX).imp fun A hA => (forall_linearError_le_iff hY hX A).2 hA
+
+private theorem eq_mul_inv_iff_mul_eq {K N : Type*} [Fintype N] [DecidableEq N]
+    {A B : Matrix K N ℝ} {R : Matrix N N ℝ} (hR : IsUnit R.det) : A = B * R⁻¹ ↔ A * R = B := by
+  have := R.invertibleOfIsUnitDet hR
+  exact eq_comm.trans ((mul_inv_eq_iff_eq_mul_of_invertible R B A).trans eq_comm)
+
+/-- If the autocorrelation matrix is invertible, `R_YX R_X⁻¹` is the only best linear estimate. -/
+theorem forall_linearError_le_iff_eq [Fintype K] [DecidableEq N] {Y : K → Ω → ℝ} {X : N → Ω → ℝ}
+    (hY : ∀ k, MemLp (Y k) 2 μ) (hX : ∀ n, MemLp (X n) 2 μ) (hR : IsUnit (momentMatrix μ X X).det)
+    (A : Matrix K N ℝ) :
+    (∀ C, linearError μ Y X A ≤ linearError μ Y X C) ↔
+      A = momentMatrix μ Y X * (momentMatrix μ X X)⁻¹ := by
+  rw [forall_linearError_le_iff hY hX, eq_mul_inv_iff_mul_eq hR]
+
+/-! ### Affine estimates -/
+
+/-- The mean squared error of the affine estimate `A X + b` of the random vector `Y`. -/
+@[expose] noncomputable def affineError [Fintype K] (μ : Measure Ω) (Y : K → Ω → ℝ) (X : N → Ω → ℝ)
+    (A : Matrix K N ℝ) (b : K → ℝ) : ℝ :=
+  ∫ ω, ∑ k, (Y k ω - (∑ n, A k n * X n ω + b k)) ^ 2 ∂μ
+
+/-- The matrix of the covariances of `Yₖ` and `Xₙ`. -/
+@[expose] noncomputable def covarianceMatrix (μ : Measure Ω) (Y : K → Ω → ℝ)
+    (X : N → Ω → ℝ) : Matrix K N ℝ :=
+  of fun k n => cov[Y k, X n; μ]
+
+/-- The normal equations for covariances say that the errors do not correlate with the
+observations. -/
+theorem mul_covarianceMatrix_eq_iff [IsFiniteMeasure μ] {Y : K → Ω → ℝ} {X : N → Ω → ℝ}
+    (hY : ∀ k, MemLp (Y k) 2 μ) (hX : ∀ n, MemLp (X n) 2 μ) {A : Matrix K N ℝ} :
+    A * covarianceMatrix μ X X = covarianceMatrix μ Y X ↔
+      ∀ k n, cov[fun ω => Y k ω - ∑ i, A k i * X i ω, X n; μ] = 0 := by
+  rw [← Matrix.ext_iff]
+  refine forall₂_congr fun k n => ?_
+  have h (i : N) : MemLp (fun ω => A k i * X i ω) 2 μ := (hX i).const_mul (A k i)
+  rw [covariance_fun_sub_left (hY k) (memLp_finsetSum _ fun i _ => h i) (hX n),
+    covariance_fun_sum_left h (hX n), sub_eq_zero, eq_comm]
+  simp [Matrix.mul_apply, covarianceMatrix, covariance_const_mul_left]
+
+/-- The normal equations for covariances always have a solution, also if the covariance matrix is
+singular. -/
+theorem exists_mul_covarianceMatrix_eq [IsFiniteMeasure μ] {Y : K → Ω → ℝ} {X : N → Ω → ℝ}
+    (hY : ∀ k, MemLp (Y k) 2 μ) (hX : ∀ n, MemLp (X n) 2 μ) :
+    ∃ A : Matrix K N ℝ, A * covarianceMatrix μ X X = covarianceMatrix μ Y X :=
+  exists_mul_momentMatrix_eq (fun k => (hY k).sub (memLp_const (∫ ω, Y k ω ∂μ)))
+    fun n => (hX n).sub (memLp_const (∫ ω, X n ω ∂μ))
+
+/-- The observations with the constant one. -/
+private def withOne (X : N → Ω → ℝ) (o : Option N) : Ω → ℝ := o.elim 1 X
+
+/-- The matrix `A` with the column `b`. -/
+private def withColumn (A : Matrix K N ℝ) (b : K → ℝ) : Matrix K (Option N) ℝ :=
+  of fun k o => o.elim (b k) (A k)
+
+omit [Fintype N] in
+private theorem memLp_withOne [IsFiniteMeasure μ] {X : N → Ω → ℝ} (hX : ∀ n, MemLp (X n) 2 μ)
+    (o : Option N) : MemLp (withOne X o) 2 μ := by
+  cases o
+  · exact memLp_const 1
+  · exact hX _
+
+private theorem affineError_eq [Fintype K] (Y : K → Ω → ℝ) (X : N → Ω → ℝ) (A : Matrix K N ℝ)
+    (b : K → ℝ) : affineError μ Y X A b = linearError μ Y (withOne X) (withColumn A b) := by
+  simp [affineError, linearError, withColumn, withOne, Fintype.sum_option, add_comm]
+
+omit [Fintype N] in
+private theorem exists_withColumn_eq (C : Matrix K (Option N) ℝ) : ∃ A b, withColumn A b = C :=
+  ⟨of fun k n => C k (some n), fun k => C k none, by ext k o; cases o <;> rfl⟩
+
+/-- **The best affine estimates** solve the normal equations for covariances, and their constant
+makes the mean error zero, for variables with finite second moments on a probability space. -/
+theorem forall_affineError_le_iff [Fintype K] [IsProbabilityMeasure μ] {Y : K → Ω → ℝ}
+    {X : N → Ω → ℝ} (hY : ∀ k, MemLp (Y k) 2 μ) (hX : ∀ n, MemLp (X n) 2 μ) (A : Matrix K N ℝ)
+    (b : K → ℝ) :
+    (∀ C d, affineError μ Y X A b ≤ affineError μ Y X C d) ↔
+      A * covarianceMatrix μ X X = covarianceMatrix μ Y X ∧
+        ∀ k, b k = ∫ ω, Y k ω ∂μ - ∑ n, A k n * ∫ ω, X n ω ∂μ := by
+  have hall : (∀ C d, affineError μ Y X A b ≤ affineError μ Y X C d) ↔
+      ∀ C, linearError μ Y (withOne X) (withColumn A b) ≤ linearError μ Y (withOne X) C := by
+    simp only [affineError_eq]
+    refine ⟨fun h C => ?_, fun h C d => h _⟩
+    obtain ⟨C, d, rfl⟩ := exists_withColumn_eq C
+    exact h C d
+  rw [hall, forall_linearError_le_iff_orthogonal hY (memLp_withOne hX),
+    mul_covarianceMatrix_eq_iff hY hX, ← forall_and]
+  refine forall_congr' fun k => ?_
+  have hS : MemLp (fun ω => ∑ n, A k n * X n ω) 2 μ :=
+    memLp_finsetSum _ fun n _ => (hX n).const_mul _
+  set e : Ω → ℝ := fun ω => Y k ω - ∑ n, A k n * X n ω with hedef
+  have he2 : MemLp e 2 μ := (hY k).sub hS
+  have hint : ∫ ω, e ω ∂μ = ∫ ω, Y k ω ∂μ - ∑ n, A k n * ∫ ω, X n ω ∂μ := by
+    rw [integral_sub ((hY k).integrable one_le_two) (hS.integrable one_le_two),
+      integral_finsetSum _ fun n _ => ((hX n).integrable one_le_two).const_mul _]
+    simp only [integral_const_mul]
+  have h1 (ω : Ω) : Y k ω - ∑ o, withColumn A b k o * withOne X o ω = e ω - b k := by
+    simp [withColumn, withOne, Fintype.sum_option, hedef]; ring
+  have h2 : ∫ ω, (e ω - b k) * withOne X none ω ∂μ = ∫ ω, e ω ∂μ - b k := by
+    simp [withOne, integral_sub (he2.integrable one_le_two) (integrable_const _)]
+  have h3 (n : N) : ∫ ω, (e ω - b k) * withOne X (some n) ω ∂μ =
+      cov[e, X n; μ] + (∫ ω, e ω ∂μ - b k) * ∫ ω, X n ω ∂μ := by
+    have h : ∫ ω, (e ω - b k) * X n ω ∂μ = ∫ ω, e ω * X n ω ∂μ - b k * ∫ ω, X n ω ∂μ := by
+      simp only [sub_mul]
+      exact (integral_sub (he2.integrable_mul (hX n))
+        (((hX n).integrable one_le_two).const_mul _)).trans (congrArg _ (integral_const_mul _ _))
+    rw [covariance_eq_sub he2 (hX n)]
+    simp only [withOne, Option.elim_some, h, Pi.mul_apply]
+    ring
+  simp only [h1, Option.forall, h2, h3, ← hint]
+  constructor
+  · rintro ⟨h, h'⟩
+    exact ⟨fun n => by simpa [h] using h' n, by linarith⟩
+  · rintro ⟨h, h'⟩
+    exact ⟨by linarith, fun n => by simp [h, h']⟩
+
+/-- A best affine estimate always exists, also if the covariance matrix is singular. -/
+theorem exists_forall_affineError_le [Fintype K] [IsFiniteMeasure μ] {Y : K → Ω → ℝ}
+    {X : N → Ω → ℝ} (hY : ∀ k, MemLp (Y k) 2 μ) (hX : ∀ n, MemLp (X n) 2 μ) :
+    ∃ A b, ∀ C d, affineError μ Y X A b ≤ affineError μ Y X C d := by
+  obtain ⟨C, hC⟩ := exists_forall_linearError_le hY (memLp_withOne hX)
+  obtain ⟨A, b, rfl⟩ := exists_withColumn_eq C
+  exact ⟨A, b, fun C d => by simpa only [affineError_eq] using hC _⟩
+
+/-- If the covariance matrix `K_X` is invertible, the only best affine estimate has the matrix
+`K_YX K_X⁻¹` and the constant that makes the mean error zero. -/
+theorem forall_affineError_le_iff_eq [Fintype K] [DecidableEq N] [IsProbabilityMeasure μ]
+    {Y : K → Ω → ℝ} {X : N → Ω → ℝ} (hY : ∀ k, MemLp (Y k) 2 μ) (hX : ∀ n, MemLp (X n) 2 μ)
+    (hK : IsUnit (covarianceMatrix μ X X).det) (A : Matrix K N ℝ) (b : K → ℝ) :
+    (∀ C d, affineError μ Y X A b ≤ affineError μ Y X C d) ↔
+      A = covarianceMatrix μ Y X * (covarianceMatrix μ X X)⁻¹ ∧
+        ∀ k, b k = ∫ ω, Y k ω ∂μ - ∑ n, A k n * ∫ ω, X n ω ∂μ := by
+  rw [forall_affineError_le_iff hY hX, eq_mul_inv_iff_mul_eq hK]
+
+/-! ### Gaussian vectors -/
+
+private theorem condExp_ae_eq_affine_of_measurable [Finite K] {Y : K → Ω → ℝ} {X : N → Ω → ℝ}
+    (hY : ∀ k, Measurable (Y k)) (hX : ∀ n, Measurable (X n))
+    (hG : HasGaussianLaw (fun ω => (fun n => X n ω, fun k => Y k ω)) μ) {A : Matrix K N ℝ}
+    (hA : A * covarianceMatrix μ X X = covarianceMatrix μ Y X) (k : K) :
+    μ[Y k | MeasurableSpace.comap (fun ω n => X n ω) MeasurableSpace.pi] =ᵐ[μ] fun ω =>
+      ∑ n, A k n * X n ω + (∫ ω, Y k ω ∂μ - ∑ n, A k n * ∫ ω, X n ω ∂μ) := by
+  have := hG.isProbabilityMeasure
+  have := Fintype.ofFinite K
+  have hGX : HasGaussianLaw (fun ω n => X n ω) μ :=
+    HasGaussianLaw.fst (X := fun ω n => X n ω) (Y := fun ω k => Y k ω) hG
+  have hGY : HasGaussianLaw (fun ω k => Y k ω) μ :=
+    HasGaussianLaw.snd (X := fun ω n => X n ω) (Y := fun ω k => Y k ω) hG
+  have hX2 (n : N) : MemLp (X n) 2 μ := (hGX.eval n).memLp_two
+  have hY2 (k : K) : MemLp (Y k) 2 μ := (hGY.eval k).memLp_two
+  let e : K → Ω → ℝ := fun k ω => Y k ω - ∑ n, A k n * X n ω
+  let L : ((N → ℝ) × (K → ℝ)) →L[ℝ] (N → ℝ) × (K → ℝ) :=
+    (ContinuousLinearMap.fst ℝ _ _).prod
+      (ContinuousLinearMap.snd ℝ _ _ - (A.mulVecLin.toContinuousLinearMap ∘L
+        ContinuousLinearMap.fst ℝ _ _))
+  have hGe : HasGaussianLaw (fun ω => (fun n => X n ω, fun k => e k ω)) μ := hG.map_fun L
+  have hind := hGe.indepFun_of_covariance_eval fun n k => by
+    rw [covariance_comm]; exact (mul_covarianceMatrix_eq_iff hY2 hX2).1 hA k n
+  have hXm : Measurable fun ω n => X n ω := Measurable.of_eval hX
+  have hem (k : K) : Measurable (e k) :=
+    (hY k).sub (Finset.measurable_sum _ fun n _ => (hX n).const_mul _)
+  have hevm : Measurable fun ω k => e k ω := Measurable.of_eval hem
+  have hS : MemLp (fun ω => ∑ n, A k n * X n ω) 2 μ :=
+    memLp_finsetSum _ fun n _ => (hX2 n).const_mul _
+  have he2 : MemLp (e k) 2 μ := (hY2 k).sub hS
+  have h1 : μ[e k | MeasurableSpace.comap (fun ω n => X n ω) MeasurableSpace.pi] =ᵐ[μ]
+      fun _ => ∫ ω, e k ω ∂μ :=
+    condExp_indep_eq hevm.comap_le hXm.comap_le
+      ((measurable_pi_apply k).comp
+        (comap_measurable fun ω k => e k ω)).stronglyMeasurable hind.symm
+  have h2 : μ[fun ω => ∑ n, A k n * X n ω |
+      MeasurableSpace.comap (fun ω n => X n ω) MeasurableSpace.pi] =
+      fun ω => ∑ n, A k n * X n ω :=
+    condExp_of_stronglyMeasurable hXm.comap_le (Measurable.stronglyMeasurable
+      (Finset.measurable_sum _ fun n _ =>
+        ((measurable_pi_apply n).comp (comap_measurable fun ω n => X n ω)).const_mul _))
+      (hS.integrable one_le_two)
+  have hint : ∫ ω, e k ω ∂μ = ∫ ω, Y k ω ∂μ - ∑ n, A k n * ∫ ω, X n ω ∂μ := by
+    rw [integral_sub ((hY2 k).integrable one_le_two) (hS.integrable one_le_two),
+      integral_finsetSum _ fun n _ => ((hX2 n).integrable one_le_two).const_mul _]
+    simp only [integral_const_mul]
+  have hYk : Y k = (fun ω => ∑ n, A k n * X n ω) + e k := by
+    funext ω; simp [e]
+  rw [hYk]
+  refine (condExp_add (hS.integrable one_le_two) (he2.integrable one_le_two) _).trans ?_
+  rw [h2]
+  filter_upwards [h1] with ω h
+  rw [Pi.add_apply, h, hint, ← hYk]
+
+/-- **For jointly Gaussian vectors the best estimate is affine.** If `A` solves the normal equations
+for covariances, the conditional expectation of `Y` given the measurable `X` is `A X` plus the
+constant that makes the mean error zero. By `exists_mul_covarianceMatrix_eq` there is such an `A`,
+and by `forall_affineError_le_iff` this is a best affine estimate. -/
+theorem condExp_ae_eq_affine {Y : K → Ω → ℝ} {X : N → Ω → ℝ}
+    (hX : ∀ n, Measurable (X n))
+    (hG : HasGaussianLaw (fun ω => (fun n => X n ω, fun k => Y k ω)) μ) {A : Matrix K N ℝ}
+    (hA : A * covarianceMatrix μ X X = covarianceMatrix μ Y X) (k : K) :
+    μ[Y k | MeasurableSpace.comap (fun ω n => X n ω) MeasurableSpace.pi] =ᵐ[μ] fun ω =>
+      ∑ n, A k n * X n ω + (∫ ω, Y k ω ∂μ - ∑ n, A k n * ∫ ω, X n ω ∂μ) := by
+  let L : ((N → ℝ) × (K → ℝ)) →L[ℝ] (N → ℝ) × (Unit → ℝ) :=
+    (ContinuousLinearMap.fst ℝ _ _).prod
+      (ContinuousLinearMap.pi fun _ => ContinuousLinearMap.proj k ∘L ContinuousLinearMap.snd ℝ _ _)
+  have hL : Measurable L := measurable_fst.prodMk
+    (Measurable.of_eval fun _ => (measurable_pi_apply k).comp measurable_snd)
+  have hGk : HasGaussianLaw (fun ω => (fun n => X n ω, fun _ : Unit => Y k ω)) μ :=
+    hG.map_of_measurable L hL
+  have hm : AEMeasurable (Y k) μ :=
+    (measurable_pi_apply k).comp_aemeasurable (measurable_snd.comp_aemeasurable hG.aemeasurable)
+  have hG' : HasGaussianLaw (fun ω => (fun n => X n ω, fun _ : Unit => hm.mk (Y k) ω)) μ :=
+    hGk.congr <| hm.ae_eq_mk.mono fun ω h => Prod.ext rfl (funext fun _ => h)
+  have hA' : (of fun _ : Unit => A k) * covarianceMatrix μ X X =
+      covarianceMatrix μ (fun _ => hm.mk (Y k)) X := by
+    ext _ n
+    refine (congrFun (congrFun hA k) n).trans ?_
+    simp only [covarianceMatrix, of_apply, covariance]
+    refine integral_congr_ae (hm.ae_eq_mk.mono fun ω h => ?_)
+    simp only [h, integral_congr_ae hm.ae_eq_mk]
+  rw [integral_congr_ae hm.ae_eq_mk]
+  exact (condExp_congr_ae hm.ae_eq_mk).trans
+    (condExp_ae_eq_affine_of_measurable (fun _ => hm.measurable_mk) hX hG' hA' ())
+
+end Cslib.Probability
