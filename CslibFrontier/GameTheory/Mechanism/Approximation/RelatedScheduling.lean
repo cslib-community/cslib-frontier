@@ -157,9 +157,11 @@ theorem hasIntegrableTail_of_antitone_of_eventually_zero [DecidableEq ι]
 /-- **Archer-Tardos payment formula** ([ArcherTardos2001];
 [NisanRoughgardenTardosVazirani2007], Chapter 12, §12.2, Theorem 12.2, p. 305):
 for a work rule `q` with integrable tails (`HasIntegrableTail q`),
-`pᵢ(c) = cᵢ * qᵢ(c) + ∫ x in Ioi (cᵢ), qᵢ(update c i x)`. Requiring `HasIntegrableTail q`
-prevents divergent tail integrals on `(cᵢ, ∞)` from silently collapsing to `0` under Bochner
-integration. -/
+`pᵢ(c) = cᵢ * qᵢ(c) + ∫ x in Ioi (cᵢ), qᵢ(update c i x)`. On positive cost profiles
+(`c ∈ posCosts`), requiring `HasIntegrableTail q` guarantees integrability of the `(cᵢ, ∞)` tail
+and prevents divergent tail integrals from silently collapsing to `0` under Bochner integration
+(`HasIntegrableTail` quantifies over `posCosts`, and therefore says nothing about slices where
+`cᵢ` or another agent's cost is nonpositive). -/
 @[expose] noncomputable def archerTardosPayment [DecidableEq ι] {q : (ι → ℝ) → ι → ℝ}
     (_hint : HasIntegrableTail q) (c : ι → ℝ) (i : ι) : ℝ :=
   c i * q c i + ∫ x in Set.Ioi (c i), q (Function.update c i x) i
@@ -249,11 +251,12 @@ theorem CostMechanism.IsDSIC.utility_sub_utility_eq_integral [DecidableEq ι] {M
     CostMechanism.utility] at hU ⊢
   linarith
 
-/-- **Archer-Tardos monopoly impossibility** ([ArcherTardos2001], Section 2): no DSIC cost
-mechanism with real-valued payments can be individually rational if some agent's assigned work on
-`(c i, ∞)` remains bounded below by a positive constant `W > 0`. In particular, when a single
-monopolist machine must process positive total job weight regardless of its reported cost, no
-finite-payment DSIC and individually rational mechanism exists. -/
+/-- **Archer-Tardos monopoly impossibility** (lower-bound corollary of the finite-payment
+condition in [ArcherTardos2001], Section 4, Theorem 4.4, with Theorem 4.2 supplying the truthful
+payment identity): no DSIC cost mechanism with real-valued payments can be individually rational
+if some agent's assigned work on `(c i, ∞)` remains bounded below by a positive constant `W > 0`.
+In particular, when a single monopolist machine must process positive total job weight regardless
+of its reported cost, no finite-payment DSIC and individually rational mechanism exists. -/
 theorem CostMechanism.IsDSIC.not_isIR_of_work_ge_pos [DecidableEq ι] {M : CostMechanism ι}
     (hM : M.IsDSIC) {c : ι → ℝ} (hc : c ∈ posCosts) (i : ι) {W : ℝ} (hW : 0 < W)
     (hge : ∀ x : ℝ, c i < x → W ≤ M.work (Function.update c i x) i) :

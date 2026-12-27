@@ -32,9 +32,10 @@ Concrete non-vacuous witnesses and boundary checks for
    and boundary checks:** Non-vacuous `3`-machine, `4`-job witness instantiating
    `aasWork_isAntitoneWork`, `aasWork_hasIntegrableTail`, `aasMechanism_isDSIC`,
    `aasMechanism_isIR`, `relatedMakespan_aasAlloc_le_makespanLBOf`, and
-   `relatedMakespan_aasAlloc_le`, concrete `2`-machine (`Fin 2`) truthfulness and strict
-   overbidding-loss checks across all four rules (`lexOptMechanism`, `aasMechanism`,
-   `coupledRoundMechanism`, `coupledRoundExPostPayment`), plus boundary checks for equal speeds
+   `relatedMakespan_aasAlloc_le`, concrete `2`-machine (`Fin 2`) four-rule witness asserting DSIC
+   and IR for the three `CostMechanism` values (`lexOptMechanism`, `aasMechanism`,
+   `coupledRoundMechanism`) and a concrete strict expected-utility inequality for the randomized
+   ex-post payment `coupledRoundExPostPayment`, plus boundary checks for equal speeds
    (tie-breaking), zero-weight jobs (`w = ![2, 0]`), single-machine monopoly impossibility
    (`Fin 1`, `CostMechanism.IsDSIC.not_isIR_of_work_ge_pos`), and negative job weights on `Fin 2`
    (`w = ![-1, -1]`).
@@ -263,15 +264,20 @@ theorem boundary_zero_job_and_equal_speeds :
     coupledRoundMechanism_isDSIC zeroJobW_nonneg,
     aasMechanism_isDSIC zeroJobW_nonneg⟩
 
+private theorem not_hasIntegrableTail_of_eq_const {ι : Type*} [DecidableEq ι]
+    {q : (ι → ℝ) → ι → ℝ} (c : ι → ℝ) (hc : c ∈ posCosts) (i : ι) {v : ℝ} (hv : v ≠ 0)
+    (hq : ∀ c' : ι → ℝ, c' ∈ posCosts → q c' i = v) :
+    ¬ HasIntegrableTail q := fun hint =>
+  ((integrableOn_const_iff eNorm_ne_top).mp <|
+    (hint c hc i (c i) (hc i)).congr_fun
+      (fun _ hx => hq _ (update_mem_posCosts hc i ((hc i).trans hx)))
+      measurableSet_Ioi).elim
+    (fun h0 => hv (eNorm_eq_zero.mp h0)) (fun hlt => lt_irrefl _ (Real.volume_Ioi ▸ hlt))
+
 private theorem not_hasIntegrableTail_fin1_of_eq_pos {q : (Fin 1 → ℝ) → Fin 1 → ℝ} {v : ℝ}
     (hv : v ≠ 0) (hq : ∀ c : Fin 1 → ℝ, c ∈ posCosts → q c 0 = v) :
-    ¬ HasIntegrableTail q := fun hint => by
-  have hc : (![2] : Fin 1 → ℝ) ∈ posCosts := fun i => by fin_cases i; norm_num
-  have hconst : IntegrableOn (fun _ : ℝ => v) (Set.Ioi (2 : ℝ)) volume :=
-    (hint ![2] hc 0 2 zero_lt_two).congr_fun
-      (fun x hx => hq _ (update_mem_posCosts hc 0 (zero_lt_two.trans hx))) measurableSet_Ioi
-  exact ((integrableOn_const_iff eNorm_ne_top).mp hconst).elim
-    (fun h0 => hv (eNorm_eq_zero.mp h0)) (fun hlt => lt_irrefl _ (Real.volume_Ioi ▸ hlt))
+    ¬ HasIntegrableTail q :=
+  not_hasIntegrableTail_of_eq_const ![2] (fun i => by fin_cases i; norm_num) 0 hv hq
 
 /-- Single-machine boundary (`Fin 1`): both `coupledRoundAlloc` and `aasAlloc` satisfy their
 makespan bounds without `[Nontrivial M]`, whereas `HasIntegrableTail` fails for `aasWork`,
@@ -326,15 +332,15 @@ private noncomputable instance : LinearOrder (Fin 2 → Fin 2) :=
   LinearOrder.lift' (Fintype.equivFin (Fin 2 → Fin 2))
     (Fintype.equivFin (Fin 2 → Fin 2)).injective
 
-/-- Negative-weight boundary on `Fin 2` (`[Nontrivial (Fin 2)]`): with `w = ![-1, -1]`, every
-positive cost profile uniquely minimizes `relatedMakespan` by splitting the two negative-weight jobs
-across both machines (achieving strictly negative makespan `max (-c 0) (-c 1) < 0` rather than `0`),
-so `work w (lexOptAlloc w c) 0 = -1` on all of `posCosts` and `HasIntegrableTail` fails even for
+/-- Negative-weight boundary on `Fin 2` (`[Nontrivial (Fin 2)]`): with `w = ![-1, -1]`, on every
+positive cost profile minimizing `relatedMakespan` requires splitting the two negative-weight jobs
+across both machines (either split assignment `![0, 1]` or `![1, 0]` achieves the minimum
+`max (-c 0) (-c 1) < 0`, whereas assigning both jobs to one machine gives makespan `0`), so
+`work w (lexOptAlloc w c) 0 = -1` on all of `posCosts` and `HasIntegrableTail` fails even for
 `m = 2` machines. This shows `(hw : ∀ j, 0 ≤ w j)` on `lexOptMechanism` is not droppable. -/
 theorem boundary_fin2_negative_weights_not_integrableTail :
     ¬ HasIntegrableTail
       (fun c : Fin 2 → ℝ => work (![-1, -1] : Fin 2 → ℝ) (lexOptAlloc ![-1, -1] c)) := by
-  intro hint
   let wNeg : Fin 2 → ℝ := ![-1, -1]
   have hwork_neg1 : ∀ c' : Fin 2 → ℝ, c' ∈ posCosts →
       work wNeg (lexOptAlloc wNeg c') 0 = -1 := fun c' hc' => by
@@ -371,14 +377,8 @@ theorem boundary_fin2_negative_weights_not_integrableTail :
       have h0le := cost_mul_work_le_relatedMakespan wNeg c' a 0
       rw [hw0, mul_zero] at h0le
       exact hopt_neg.not_ge h0le
-  have hc1 : (![1, 1] : Fin 2 → ℝ) ∈ posCosts := fun i => by fin_cases i <;> norm_num
-  have hconst : IntegrableOn (fun _ : ℝ => (-1 : ℝ)) (Set.Ioi (1 : ℝ)) volume :=
-    (hint ![1, 1] hc1 0 1 zero_lt_one).congr_fun
-      (fun x hx => hwork_neg1 _ (update_mem_posCosts hc1 0 (zero_lt_one.trans hx)))
-      measurableSet_Ioi
-  exact ((integrableOn_const_iff eNorm_ne_top).mp hconst).elim
-    (fun h0 => (by norm_num : (-1 : ℝ) ≠ 0) (eNorm_eq_zero.mp h0))
-    (fun hlt => lt_irrefl _ (Real.volume_Ioi ▸ hlt))
+  exact not_hasIntegrableTail_of_eq_const ![1, 1] (fun i => by fin_cases i <;> norm_num) 0
+    (by norm_num) hwork_neg1
 
 /-! ### 4. External-Module Unfolding & Computation Tests -/
 
@@ -911,12 +911,12 @@ example :
       (coupledRoundAlloc_approx_and_expectedIncentives twoJobW_nonneg hmis_pos).2.2.2.1 1
         (slowC_pos 1)
 
-/-- Concrete `2`-machine (`[Nontrivial (Fin 2)]`) DSIC, IR, and strict overbidding-loss check across
-all four related-machine mechanisms/payments (`lexOptMechanism`, `aasMechanism`,
-`coupledRoundMechanism`, and `coupledRoundExPostPayment`) on `twoJobW = ![3, 2]`, `slowC = ![1, 2]`:
-every rule is DSIC and IR, and overbidding `3 > 5 / 2` at true unit cost `slowC 1 = 2` strictly
-reduces machine `1`'s expected utility from `1 / 4` to `0` under both `coupledRoundMechanism` and
-`coupledRoundExPostPayment`. -/
+/-- Concrete `2`-machine (`[Nontrivial (Fin 2)]`) four-rule incentive witness on
+`twoJobW = ![3, 2]`, `slowC = ![1, 2]`: asserts `CostMechanism.IsDSIC` and `CostMechanism.IsIR` for
+the three `CostMechanism` values (`lexOptMechanism`, `aasMechanism`, and `coupledRoundMechanism`),
+evaluates machine `1`'s utility under `coupledRoundMechanism` (`1 / 4` when truthful vs `0` when
+overbidding `3 > 5 / 2` at true unit cost `slowC 1 = 2`), and proves the corresponding strict
+expected-utility inequality for the randomized ex-post payment `coupledRoundExPostPayment`. -/
 theorem fin2_all_four_related_scheduling_mechanisms_dsic_ir :
     (lexOptMechanism (M := Fin 2) (J := Fin 2) twoJobW_nonneg).IsDSIC ∧
       (lexOptMechanism (M := Fin 2) (J := Fin 2) twoJobW_nonneg).IsIR ∧

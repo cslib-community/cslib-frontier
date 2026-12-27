@@ -696,16 +696,19 @@ theorem integral_utility_coupledRoundAlloc {w : J → ℝ} (hw : ∀ j, 0 ≤ w 
 machines (`[Nontrivial M]`) and nonnegative job weights, matching the expected payment of
 [Lavi2007], Theorem 12.2 / [ArcherTardos2001]: pays machine `i` its realized reported cost
 `c i * work w (coupledRoundAlloc w c α) i` plus the deterministic Archer-Tardos information-rent
-tail `(coupledRoundMechanism hw).utility i (c i) c`. This preserves expected payment
-`(coupledRoundMechanism hw).payment c i` over `α ∼ U[0, 1]` while guaranteeing nonnegative realized
-utility at every threshold `α`. -/
+tail `(coupledRoundMechanism hw).utility i (c i) c`. On positive cost profiles (`c ∈ posCosts`),
+this preserves expected payment `(coupledRoundMechanism hw).payment c i` over `α ∼ U[0, 1]` while
+guaranteeing nonnegative realized utility at every threshold `α`. -/
 @[expose] noncomputable def coupledRoundExPostPayment {w : J → ℝ} (hw : ∀ j, 0 ≤ w j)
     (c : M → ℝ) (α : ℝ) (i : M) : ℝ :=
   c i * work w (coupledRoundAlloc w c α) i +
     (coupledRoundMechanism hw).utility i (c i) c
 
-/-- Closed-form integral expression for `coupledRoundExPostPayment`: realized reported cost plus the
-integrable Archer-Tardos fractional-load tail integral on `(c i, ∞)`. -/
+/-- Closed-form integral expression for `coupledRoundExPostPayment`: realized reported cost plus
+the Archer-Tardos fractional-load tail integral on `(c i, ∞)`. On positive cost profiles
+(`c ∈ posCosts`), `fracWork_hasIntegrableTail` guarantees that this `(c i, ∞)` tail integral is
+integrable (`HasIntegrableTail` quantifies over `posCosts`, and therefore says nothing about
+slices where `c i` or another agent's cost is nonpositive). -/
 theorem coupledRoundExPostPayment_eq {w : J → ℝ} (hw : ∀ j, 0 ≤ w j)
     (c : M → ℝ) (α : ℝ) (i : M) :
     coupledRoundExPostPayment hw c α i =
