@@ -89,6 +89,13 @@ theorem widthAt_zero_zero (sel : SelectedBlocks valid r history input output tap
   | nil N tape => exact ite_eq_left ⟨rfl, rfl⟩
   | cons choice words shrinking later => exact shrinking.widthAt_zero a
 
+/-- At stage `(k, 0)` of an iteration of `k` blocks, the widths are those of the output. -/
+theorem widthAt_terminal (sel : SelectedBlocks valid r history input output tape) (a : ℕ) :
+    sel.widthAt k 0 a = widthNum output a := by
+  induction sel with
+  | nil N tape => exact ite_eq_left ⟨rfl, rfl⟩
+  | cons choice words shrinking later ih => exact ih
+
 section Cons
 
 variable {L : Level n (2 ^ B.degrees.headD B.port) (B.inputLanes r (k + 1))}
