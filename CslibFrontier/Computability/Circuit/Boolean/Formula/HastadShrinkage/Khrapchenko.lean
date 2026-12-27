@@ -600,17 +600,11 @@ theorem rpProb_le_qParam_mul_of_update {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1)
     (hfree : ∀ ρ ∈ S, ρ i = none)
     (hsub : ∀ ρ ∈ S, update ρ i (some val) ∈ T) :
     rpProb p S ≤ qParam p * rpProb p T := by
-  let f : PartialAssignment (Fin n) → PartialAssignment (Fin n) := fun ρ => update ρ i (some val)
-  have hinj : Set.InjOn f ↑S := fun ρ₁ hρ₁ ρ₂ hρ₂ heq => by
-    have h := congrArg (fun σ => update σ i none) heq
-    rwa [update_idem, update_idem, update_eq_self_iff.mpr (hfree ρ₁ hρ₁).symm,
-      update_eq_self_iff.mpr (hfree ρ₂ hρ₂).symm] at h
-  have hsum : rpProb p S = qParam p * rpProb p (S.image f) := by
-    rw [rpProb, rpProb, sum_image hinj, mul_sum]
-    exact sum_congr rfl fun ρ hρ => rpWeight_eq_mul_update_some hp1.ne (hfree ρ hρ) val
-  rw [hsum]
-  exact mul_le_mul_of_nonneg_left (rpProb_mono hp0 hp1.le (image_subset_iff.mpr hsub))
-    (qParam_nonneg hp0 hp1)
+  have hf (ρ) (hρ : ρ ∈ S) : ({i} : Finset _) ⊆ ρ.free :=
+    singleton_subset_iff.mpr (PartialAssignment.mem_free.mpr (hfree ρ hρ))
+  simpa only [card_singleton, pow_one, qParam] using
+    rpProb_le_mul_of_assign hp0 hp1 (B := T) {i} (fun _ => val) hf fun ρ hρ => by
+      simpa only [PartialAssignment.assign, piecewise_singleton] using hsub ρ hρ
 
 private theorem rpProb_Cj_le_qParam_mul {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1)
     {φ : DMFormula n} {Δ : Finset (PartialAssignment (Fin n))} (hΔ : IsFilter Δ) (j : φ.Leaf)

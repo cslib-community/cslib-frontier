@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.DecisionTree.Basic
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.RandomRestriction
 public import CslibFrontier.Logics.Propositional.DNF
+import CslibFrontier.Computability.DecisionTree.Certificate
 import CslibFrontier.Computability.DecisionTree.Restrict
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.BitString.Flip
@@ -163,15 +164,9 @@ private theorem exists_deep_branch (hk : 0 < k)
     rw [he]
     exact Nat.le_sub_one_of_lt (lt_of_not_ge (hn T
       (mem_erase.mpr ⟨hT, mem_powerset.mpr (filter_subset _ _)⟩)))
-  choose trees hcomp hdepth using fun a => complexity_le_iff.mp (hc a)
-  have hg : (graft S.toList trees z).Computes (fun x => DNF.eval (ρ.fill x) (t :: F)) := by
-    intro x
-    rw [eval_graft, hcomp]
-    unfold g
-    rw [PartialAssignment.fill_assign hs (by intro i hi; simp [hi])]
-  have h := (show k ≤ _ from hb).trans ((complexity_le_depth hg).trans
-    (depth_graft_le _ _ _ hdepth))
-  rw [length_toList] at h
+  unfold Deep at hb
+  have h := hb.trans (complexity_le_card_add S (d := k - #S - 1) fun a => by
+    simpa only [g, PartialAssignment.fill_assign_piecewise hs] using hc a)
   omega
 
 private instance (U : Finset (Fin n)) (z : BitString n) : DecidablePred (Compatible U z) :=
@@ -244,28 +239,12 @@ private noncomputable def enters (A : Finset (PartialAssignment (Fin n))) (U : F
 private theorem rpProb_enters_le (ha : IsFilter A) (hp : 0 ≤ p) (hp' : p < 1) (ht : T ⊆ S) :
     rpProb p (enters A U z F k S T) ≤ (2 * p / (1 - p)) ^ #S *
       rpProb p ((branch A U S T z).filter (Deep F (k - #S))) := by
-  unfold rpProb
-  rw [mul_sum]
-  have hsub {ρ} (hr : ρ ∈ enters A U z F k S T) : S ⊆ ρ.free :=
-    (mem_filter.mp hr).2.1 ▸ inter_subset_right
-  refine sum_le_sum_of_injOn (fun ρ => ρ.assign S (flipOn T z)) ?_ ?_ ?_ ?_
-  · intro a ha b hb he
-    funext i
-    by_cases hi : i ∈ S
-    · exact (PartialAssignment.mem_free.mp (hsub ha hi)).trans
-        (PartialAssignment.mem_free.mp (hsub hb hi)).symm
-    · simpa [hi] using congrFun he i
-  · intro _ hm
-    obtain ⟨ρ, hρ, rfl⟩ := mem_image.mp hm
-    obtain ⟨hr, hs, hd⟩ := mem_filter.mp hρ
-    obtain ⟨hr, hc⟩ := mem_filter.mp hr
-    exact mem_filter.mpr ⟨assign_mem_branch ha hr hc hs ht, hd⟩
-  · intro ρ hρ
-    exact (rpWeight_ratio hp'.ne (by
-      rw [PartialAssignment.free_assign, card_sdiff_add_card_eq_card (hsub hρ)])).le
-  · intro θ _ _
-    exact mul_nonneg (pow_nonneg (div_nonneg (by positivity) (by linarith)) _)
-      (rpWeight_nonneg hp hp'.le θ)
+  refine rpProb_le_mul_of_assign hp hp' S (flipOn T z) ?_ ?_
+  · exact fun _ hρ => (mem_filter.mp hρ).2.1 ▸ inter_subset_right
+  intro ρ hρ
+  obtain ⟨hr, hs, hd⟩ := mem_filter.mp hρ
+  obtain ⟨hr, hc⟩ := mem_filter.mp hr
+  exact mem_filter.mpr ⟨assign_mem_branch ha hr hc hs ht, hd⟩
 
 private theorem rpProb_deep_compatible_le_sum (hp : 0 ≤ p) (hp' : p ≤ 1) (hk : 0 < k)
     (ht : ∀ x, t.eval x = true ↔ ∀ i ∈ U, x i = z i) :
