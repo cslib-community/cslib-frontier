@@ -13,10 +13,10 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Kind | Total | Not reusable | Not reusable % | Formalizable | Covered | Source corrected | Partial | Source issue | Not located | Covered / Formalizable % | Covered / Total % |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Definition | 150 | 14 | 9.3% | 136 | 89 | 0 | 26 | 0 | 21 | **65.4%** | 59.3% |
-| Theorem | 309 | 9 | 2.9% | 300 | 147 | 4 | 60 | 0 | 89 | **50.3%** | 48.9% |
+| Theorem | 309 | 9 | 2.9% | 300 | 150 | 4 | 60 | 0 | 86 | **51.3%** | 49.8% |
 | Lemma | 142 | 76 | 53.5% | 66 | 34 | 0 | 14 | 0 | 18 | **51.5%** | 23.9% |
 | Exercise | 440 | 115 | 26.1% | 325 | 96 | 3 | 32 | 0 | 194 | **30.5%** | 22.5% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **366** | **7** | **132** | **0** | **322** | **45.1%** | **35.8%** |
+| **All** | **1041** | **214** | **20.6%** | **827** | **369** | **7** | **132** | **0** | **319** | **45.5%** | **36.1%** |
 
 ### Rationale for non-reusable items
 
@@ -34,7 +34,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 72 | 0 | 17 | 17 | **67.9%** |
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | **100.0%** |
-| Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 13 | 0 | 14 | 19 | **28.3%** |
+| Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 16 | 0 | 14 | 16 | **34.8%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 21 | 1 | 9 | 46 | **28.6%** |
 | Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 19 | 1 | 15 | 29 | **31.2%** |
@@ -340,7 +340,7 @@ Audited 88 items (75 formalizable, 13 not reusable): **75 covered** (100.0% of f
 
 ## Chapter 4: DNF formulas and small-depth circuits
 
-Audited 57 items (46 formalizable, 11 not reusable): **13 covered** (28.3% of formalizable; 13 direct, 0 source corrected), 14 partial, 19 not located.
+Audited 57 items (46 formalizable, 11 not reusable): **16 covered** (34.8% of formalizable; 16 direct, 0 source corrected), 14 partial, 16 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -350,8 +350,8 @@ Audited 57 items (46 formalizable, 11 not reusable): **13 covered** (28.3% of fo
 | 4.4, Definition 4.4 (CNF formula, clauses, size, width) | Definition | 94 | **Covered.** `Cslib.Logic.PL.Literal`, `Cslib.Logic.PL.Clause`, and `Cslib.Logic.PL.CNF` in [CNF.lean](../CslibFrontier/Logics/Propositional/CNF.lean). |
 | 4.5, Proposition 4.5 (Decision trees convert to DNFs and CNFs) | Theorem | 94 | **Covered.** [NormalForm.lean](../CslibFrontier/Computability/DecisionTree/NormalForm.lean) gives the path DNF and CNF with evaluation and depth bounds. [NormalFormSize.lean](../CslibFrontier/Computability/DecisionTree/NormalFormSize.lean) proves `length_toDNF_add_length_toCNF_le` and `nodup_of_mem_toCNF`. The two sizes together are at most the leaf count. |
 | 4.6, Example 4.6 (Converting Sort_3 decision tree to DNF) | Lemma | 94 | **Not reusable.** Concrete 3-bit illustration of Proposition 4.5 on `Sort_3` with no general theorem. |
-| 4.7, Proposition 4.7 (Width-w DNF has total influence at most 2w) | Theorem | 95 | **Not located.** Total influence bound `I[f] ≤ 2w` for width-`w` DNFs is not located. |
-| 4.8, Corollary 4.8 (Width-w DNF concentration up to degree 2w/ε) | Theorem | 95 | **Not located.** Direct consequence of Propositions 4.7 and 3.2; not located. |
+| 4.7, Proposition 4.7 (Width-w DNF has total influence at most 2w) | Theorem | 95 | **Covered.** `totalInfluence_dnf_le_two_mul` (registered under `boppana-dnf-average-sensitivity`) bounds total influence by twice the width in distinct variables. Its corollary `totalInfluence_le_two_mul_minWidth` in [DNF/Influence.lean](../CslibFrontier/Logics/Propositional/DNF/Influence.lean) bounds total influence by twice the minimum DNF width using directed pivotal coordinates. |
+| 4.8, Corollary 4.8 (Width-w DNF concentration up to degree 2w/ε) | Theorem | 95 | **Covered.** `sum_fourierCoeff_sq_le_of_minWidth` in [DNF/Influence.lean](../CslibFrontier/Logics/Propositional/DNF/Influence.lean) bounds the Fourier weight above degree `⌊2w/ε⌋` by ε for every ε > 0. |
 | 4.9, Proposition 4.9 (Size-s DNF/CNF is ε-close to width log(s/ε)) | Theorem | 95 | **Covered.** `Cslib.BitString.exists_dnf_hammingDist_div_le` and `Cslib.BitString.exists_cnf_hammingDist_div_le` in [Width.lean](../CslibFrontier/Logics/Propositional/DNF/Width.lean) (registered `odonnell-small-dnf-close-to-narrow`). |
 | 4 §4.1 (Mansour), Mansour's Conjecture | Theorem | 96 | **Not reusable.** Major open conjecture in Boolean function analysis (no proof known); cannot be formalized as a theorem. |
 | 4.10, Fact 4.10 (Acceptance probability of Tribes_{w,s}) | Lemma | 96 | **Covered.** `Cslib.BitString.expect_bitVal_tribes` in [Tribes.lean](../CslibFrontier/Foundations/BooleanAnalysis/Tribes.lean). |
@@ -365,7 +365,7 @@ Audited 57 items (46 formalizable, 11 not reusable): **13 covered** (28.3% of fo
 | 4.17, Proposition 4.17 (Fourier formulas under δ-random restrictions) | Theorem | 98 | **Partial.** Fixed-`J` averages are `Cslib.BitString.expect_fourierCoeff_piecewise_sq` and `Cslib.BitString.fourierCoeff_expect_piecewise` in [FourierRestriction.lean](../CslibFrontier/Foundations/BooleanAnalysis/FourierRestriction.lean); expectation over `δ`-random subsets `J` is not formalized. |
 | 4.18, Corollary 4.18 (Expected influence under δ-random restriction) | Theorem | 99 | **Not located.** Expected influence `E[Inf_i[f_{J ∣ z}]] = δ Inf_i[f]` under `δ`-random restrictions is not located. |
 | 4.19, Lemma 4.19 (Term width shrinkage under (1/2)-random restriction) | Lemma | 99 | **Not located.** `(3/4)^w` width-shrinkage lemma under `(1/2)`-random restrictions is not located. |
-| 4.20, Theorem 4.20 (Size-s DNF has total influence O(log s)) | Theorem | 99 | **Not located.** Total influence bound `I[f] ≤ O(log s)` for size-`s` DNFs is not located. |
+| 4.20, Theorem 4.20 (Size-s DNF has total influence O(log s)) | Theorem | 99 | **Covered.** `totalInfluence_le_two_mul_logb_minSize` in [DNF/Influence.lean](../CslibFrontier/Logics/Propositional/DNF/Influence.lean) gives the explicit bound `2 log₂(s + 1)` for minimum DNF size s, by bounding the exponential moment of the true-to-false pivotal count. |
 | 4 §4.4 (Baby SL), Baby Switching Lemma | Lemma | 100 | **Partial.** `Cslib.Logic.PL.DNF.card_switching_le` in [DecisionTree/Switching.lean](../CslibFrontier/Computability/DecisionTree/Switching.lean) proves the Razborov-encoding counting switching lemma for fixed-size restrictions rather than `δ`-random restrictions. |
 | 4 §4.4 (Håstad SL), Håstad's Switching Lemma | Theorem | 100 | **Partial.** `Cslib.Logic.PL.DNF.card_switching_le` in [DecisionTree/Switching.lean](../CslibFrontier/Computability/DecisionTree/Switching.lean) and `Cslib.Circuits.Boolean.Unbounded.two_pow_mul_card_filter_not_shallow_le` in [Circuit/Boolean/Hastad.lean](../CslibFrontier/Computability/Circuit/Boolean/Hastad.lean) prove fixed-free-count switching bounds rather than O'Donnell's `δ`-random `(5 δ w)^k` statement. |
 | 4.21, Lemma 4.21 (Shallow restricted decision tree implies Fourier concentration) | Lemma | 101 | **Partial.** A fixed-size-restriction analogue is proved privately inside [Circuit/Boolean/LMN.lean](../CslibFrontier/Computability/Circuit/Boolean/LMN.lean); no public `δ`-random restriction lemma is exported. |
