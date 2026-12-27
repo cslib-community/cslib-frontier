@@ -24,7 +24,7 @@ register_result "stationary-source-two-sided" where
   theorems := [
     Cslib.Probability.StationarySource.map_twoSided_block,
     Cslib.Probability.StationarySource.eq_twoSided_of_map_block,
-    Cslib.Probability.StationarySource.measurePreserving_shift
+    Cslib.Probability.StationarySource.measurePreserving_shift_twoSided
   ]
   review := .recorded
   scope := "The one-sided process is a StationarySource, the laws of its blocks (X₀, …, Xₙ₋₁), on \
@@ -33,11 +33,12 @@ register_result "stationary-source-two-sided" where
     the stationary two-sided process p with p((Xₖ, …, Xₖ₊ₙ₋₁) ∈ F) = m((X₀, …, Xₙ₋₁) ∈ F) \
     for all integers k and all n-dimensional sets F, which this condition specifies \
     uniquely. Here map_twoSided_block is the condition for StationarySource.twoSided, \
-    eq_twoSided_of_map_block the uniqueness, and measurePreserving_shift the stationarity, \
-    which the source states as part of p's definition and which follows from the condition \
-    and uniqueness. The source states the embedding inside the proof of Lemma 8.6.3 and \
-    leaves its existence to the reader; here it is the Kolmogorov extension theorem \
-    (Theorem 2.7.1, for standard alphabets), in mathlib's form for Polish alphabets \
-    (isProjectiveLimit_projectiveLimit), applied to the alphabet with the discrete \
-    topology. The citation is to the author's revised edition of January 2, 2010 of the \
-    1988 book; its page numbers differ from the printed edition."
+    eq_twoSided_of_map_block the uniqueness, and measurePreserving_shift_twoSided the \
+    stationarity, which the source states as part of p's definition and which follows from \
+    the condition and uniqueness. The source states the embedding inside the proof of \
+    Lemma 8.6.3 and assumes its existence without proof; here it is the Kolmogorov \
+    extension theorem (Theorem 2.7.1, for standard alphabets), in mathlib's form for \
+    Polish alphabets (isProjectiveLimit_projectiveLimit), applied to the alphabet with the \
+    discrete topology. The citation is to the author's revised edition of January 2, 2010 \
+    of the 1988 first edition (not the 2009 second edition); its page numbers differ from \
+    the printed edition."

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Probability.Entropy.Rate
 public import Mathlib.MeasureTheory.Constructions.KolmogorovExtension
-import Mathlib.Topology.MetricSpace.Polish
 
 /-!
 # The two-sided process of a stationary source
@@ -17,7 +16,8 @@ import Mathlib.Topology.MetricSpace.Polish
 A `StationarySource` gives the laws of the blocks `(X₀, …, Xₙ₋₁)` of a one-sided stationary
 process. [Gray, proof of Lemma 8.6.3, p. 188][Gray1988] embeds such a process in a two-sided one:
 the stationary process `p` on sequences indexed by `ℤ` with
-`p((Xₖ, …, Xₖ₊ₙ₋₁) ∈ F) = m((X₀, …, Xₙ₋₁) ∈ F)` for all integers `k`, which this condition
+`p((Xₖ, …, Xₖ₊ₙ₋₁) ∈ F) = m((X₀, …, Xₙ₋₁) ∈ F)` for all integers `k` and all `n`-dimensional
+sets `F`, which this condition
 specifies uniquely. Its existence is the Kolmogorov extension theorem
 [Gray, Theorem 2.7.1, p. 37][Gray1988], which mathlib proves for Polish alphabets
 (`MeasureTheory.isProjectiveLimit_projectiveLimit`); a countable alphabet with the discrete
@@ -33,8 +33,8 @@ topology is one.
 * `StationarySource.map_twoSided_block`: every window `(Xₐ, …, Xₐ₊ₙ₋₁)` of the two-sided process
   has the law of the block of length `n`.
 * `StationarySource.eq_twoSided_of_map_block`: this property characterizes the two-sided process.
-* `StationarySource.measurePreserving_shift`: the two-sided process is stationary, that is, the
-  left shift preserves it.
+* `StationarySource.measurePreserving_shift_twoSided`: the two-sided process is stationary, that
+  is, the left shift preserves it.
 -/
 
 public section
@@ -115,18 +115,12 @@ finite-dimensional laws are `finiteDimLaw`, by the Kolmogorov extension theorem.
 noncomputable def twoSided : Measure (ℤ → α) :=
   letI : TopologicalSpace α := ⊥
   haveI : DiscreteTopology α := ⟨rfl⟩
-  haveI : BorelSpace α := ⟨by
-    rw [borel_eq_top_of_discrete]
-    exact (MeasurableSpace.ext fun s => by simp [(Set.to_countable s).measurableSet]).symm⟩
   projectiveLimit S.finiteDimLaw S.isProjectiveMeasureFamily_finiteDimLaw
 
-theorem isProjectiveLimit_twoSided : IsProjectiveLimit S.twoSided S.finiteDimLaw := by
-  let : TopologicalSpace α := ⊥
-  have : DiscreteTopology α := ⟨rfl⟩
-  have : BorelSpace α := ⟨by
-    rw [borel_eq_top_of_discrete]
-    exact (MeasurableSpace.ext fun s => by simp [(Set.to_countable s).measurableSet]).symm⟩
-  exact isProjectiveLimit_projectiveLimit _
+theorem isProjectiveLimit_twoSided : IsProjectiveLimit S.twoSided S.finiteDimLaw :=
+  letI : TopologicalSpace α := ⊥
+  haveI : DiscreteTopology α := ⟨rfl⟩
+  isProjectiveLimit_projectiveLimit _
 
 instance : IsProbabilityMeasure S.twoSided := S.isProjectiveLimit_twoSided.isProbabilityMeasure
 
@@ -173,7 +167,7 @@ theorem eq_twoSided_of_map_block {ν : Measure (ℤ → α)}
   rfl
 
 /-- The two-sided process is stationary: the left shift `(xᵢ) ↦ (xᵢ₊₁)` preserves it. -/
-theorem measurePreserving_shift :
+theorem measurePreserving_shift_twoSided :
     MeasurePreserving (fun (x : ℤ → α) i => x (i + 1)) S.twoSided S.twoSided := by
   have hs : Measurable fun (x : ℤ → α) i => x (i + 1) :=
     measurable_pi_iff.2 fun i => measurable_pi_apply _
