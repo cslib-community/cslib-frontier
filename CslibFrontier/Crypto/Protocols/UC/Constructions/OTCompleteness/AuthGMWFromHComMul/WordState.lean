@@ -963,6 +963,14 @@ private theorem length_reply_compose_authGMW2HybridWord_le {cap : ℕ → ℕ} {
       (hcomMulIdealNetPort.query sq).length + 256 at hreply
     omega
 
+/-- `authGMW2MulCap cap` is computable in polynomial time from unary `κ` to binary `encNat`
+whenever `cap` is. -/
+theorem computable_authGMW2MulCap {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) :
+    ComputableInPolyTime (authGMW2MulCap cap) encUnary encNat := by
+  change ComputableInPolyTime (fun κ => 6 * cap κ + 1) encUnary encNat
+  realize_ppt
+
 /-- Uniform strict-PPT certificate for `authGMW2WordProtocol cap` over
 `(authGMWPartyPort 2, agmwCompNetPort)` whose replies exceed the encoded pre-state by at most a
 linear function of the request length; the growth of the encoded state is the polynomial
@@ -978,10 +986,7 @@ theorem authGMW2WordProtocol_exists_linear_step_cert {cap : ℕ → ℕ}
           ((cert.codec p.secParam p.corrupted).enc s).length + 256 *
             (((WordInterface.protocol (authGMWPartyPort 2) agmwCompNetPort).request q).length +
               1) := by
-  have hmulCap : ComputableInPolyTime (authGMW2MulCap cap) encUnary encNat := by
-    change ComputableInPolyTime (fun κ => 6 * cap κ + 1) encUnary encNat
-    realize_ppt
-  obtain ⟨d, hd⟩ := fHComMulWord_exists_linear_cert hmulCap
+  obtain ⟨d, hd⟩ := fHComMulWord_exists_linear_cert (computable_authGMW2MulCap hcap)
   let a := (authGMW2HybridWordCert hcap).hybridWrap (nq := hcomMulIdealNetPort)
   obtain ⟨cert, hcert⟩ := a.exists_comp_of_steady_budget d (fun _ _ _ => by
       dsimp only [a, PPTCertificate.hybridWrap, authGMW2HybridWordCert]

@@ -16,16 +16,19 @@ import CslibFrontier.Logics.Propositional.DNF.ModelCount
 /-!
 # Spectral norm of a read-once DNF
 
-An AND of distinct literals has indicator norm one and mean `2^(-w)`.
+An AND of literals on distinct variables has indicator norm one and mean `2^(-w)`.
 Its complement therefore has norm twice its mean. Multiplying these
 complements on disjoint variables gives the indicator that no term succeeds.
 
 ## Main results
 
-* `Term.fourierCoeff_empty_and_sum_abs` computes the mean and spectral norm of the indicator.
-* `DNF.sum_abs_fourierCoeff_of_readOnce_dedup` also handles different widths and repeats
+* `Cslib.Logic.PL.Term.fourierCoeff_empty_and_sum_abs`
+  computes the mean and spectral norm of the indicator.
+* `Cslib.Logic.PL.DNF.sum_abs_fourierCoeff_of_readOnce_dedup`
+  also handles different widths and repeats
   of a literal within one term.
-* `DNF.sum_abs_fourierCoeff_of_readOnce` computes the exact sign norm for any number of
+* `Cslib.Logic.PL.DNF.sum_abs_fourierCoeff_of_readOnce`
+  computes the exact sign norm for any number of
   terms of the same width with no repeated variable, including unused input coordinates.
 
 ## References

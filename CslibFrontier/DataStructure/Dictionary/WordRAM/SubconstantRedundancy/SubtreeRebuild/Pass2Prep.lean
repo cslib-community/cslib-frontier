@@ -755,10 +755,6 @@ private theorem valPool_le_decode {w base lvl0 rootU1 u₀ : ℕ}
   exact valPoolBitOff_le_decodeSlotOff (mkCanonicalSlotDecodeCfg h w base lvl0 rootU1 u₀) mem code
     hpay (hpay.trans hlsl)
 
-private theorem cut_le_tb (h : ValidRegime U V n R p_min q_min p_max q_max) (i : ℕ) :
-    coreStreamCut h i ≤ layoutTotalBits h :=
-  (coreStreamCut_mono h (Nat.le_add_right i 26)).trans (Nat.sub_le _ 1)
-
 private theorem pass2_sortMerge_sub_footprint (tgt : Set ℕ) (r : CoreRegion) :
     pass2SortMergeFootprint.bits r ⊆ (pass2Footprint tgt).bits r := by
   intro _ hr
@@ -781,7 +777,8 @@ private theorem pass2_read_slot {w base fr b0 idx cap stride d k : ℕ}
       readBitsAt (canonicalTreeLayout h w base).mm.streamBase (b0 + idx * stride + d) k w mem := by
   have hslot : b0 + idx * stride + d + k ≤ coreStreamCut h (r.toFin.val + 1) := by stride_omega
   exact readBitsAt_eq_of_coreModifies h r hmod hkw (by omega) hslot
-    (hslot.trans (cut_le_tb h _)) hfr fun _ _ hm => Set.notMem_empty _ (hemp ▸ hm)
+    (hslot.trans (coreStreamCut_le_layoutTotalBits h _)) hfr fun _ _ hm =>
+      Set.notMem_empty _ (hemp ▸ hm)
 
 private theorem pass2_decode_congr {w base lvl0 rootU1 u₀ code : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} {tgt : Set ℕ}
@@ -846,6 +843,7 @@ private theorem pass2_valPerm_setup {w base lvl0 rootU1 u₀ len count1 extLen f
       (canonicalTreeLayout h w base).dfs.descFieldBits w (canonicalSchedule h).cap s₀.mem)
     (hpool : RootPoolRep V (rootPoolEnv (canonicalTreeLayout h w base).fe) counts vals s₀.mem)
     (h1 : 1 ≤ lvl0) (hℓ₀ : lvl0 ≤ (canonicalSchedule h).depth)
+    (hru : rootU1 < (canonicalSchedule h).numNodes 1)
     (hu₀ : u₀ < (canonicalSchedule h).numNodes lvl0) (hcnt1 : count1 ≤ counts rootU1)
     (hext : ExtTabValid (canonicalSchedule h)
       (mkCanonicalSlotDecodeCfg h w base lvl0 rootU1 u₀) lvl0 count1 extLen s₀.mem)
@@ -888,19 +886,20 @@ private theorem pass2_valPerm_setup {w base lvl0 rootU1 u₀ len count1 extLen f
   have hold_act (j : Fin len) (hnz : slotCodeLevel dec.shiftBits (oldCode j) ≠ 0) :=
     (hold_code j).resolve_left fun hz => hnz (by rw [hz, slotCodeLevel, Nat.zero_div])
   have hdisj {c₁ c₂} := decodeSlotOff_disj_of_canonical_ne (code₁ := c₁) (code₂ := c₂)
-    h hdesc hpool h1 hℓ₀ hdl.rootU1_lt hu₀ hcnt1 hext
+    h hdesc hpool h1 hℓ₀ hru hu₀ hcnt1 hext
   have hvb {c} := validActiveSlotCode_and_bounds_of_canonical (code := c)
-    h hU hV hdesc hpool h1 hℓ₀ hdl.rootU1_lt hu₀ hcnt1 hext
+    h hU hV hdesc hpool h1 hℓ₀ hru hu₀ hcnt1 hext
   have hfld (i : Fin len) (d : ℕ) (hd : d + descFieldBits P ≤ 6 * descFieldBits P + 1) :=
     (read_strided_itemField (canonicalItemBuf h w base) d i.val s_c.mem).trans
       (pass2_read_slot hdl.streamEnd_le_frontier hsm_m .items rfl hdl.descFieldBits_le
         i.isLt hd le_rfl (workSubtreeItemsOffOf_add_mul_le_workBucketCntOffOf P hlen))
   have hold_rd (i : Fin len) : readOldCode ve s_c.mem i.val = oldCode i :=
     (hfld i (4 * descFieldBits P) (by omega)).trans (hold_eq i)
+  have hct := coreStreamCut_le_layoutTotalBits h
   refine ⟨⟨{ hdl with streamEnd_le_frontier := hsm.frontier_eq.symm ▸ hdl.streamEnd_le_frontier },
       valLowBitsOf_le_w h hV, hfresh, hdl.descFieldBits_pos, hdl.descFieldBits_le, hpb1, hpbw,
-      hsp.trans (cut_le_tb h 17), hg.new_span_le_bc.trans (cut_le_tb h 17),
-      hnx.trans (cut_le_tb h 18), hpr.trans (cut_le_tb h 21), hdf.trans (cut_le_tb h 23), h3l⟩,
+      hsp.trans (hct 17), hg.new_span_le_bc.trans (hct 17),
+      hnx.trans (hct 18), hpr.trans (hct 21), hdf.trans (hct 23), h3l⟩,
     ⟨hg.valPerm_meta_disj le_rfl (.inl (hdf.trans (coreStreamCut_mono h (by decide : 23 ≤ 24)))),
       fun _ _ => Or.inr (hvp_o _), fun _ => Or.inr (hvp_o _),
       fun _ => hg.valPerm_meta_disj ((Nat.le_add_right _ len).trans (hvp_o _))
@@ -975,7 +974,7 @@ theorem pass2Relocate_canonical_spec {w base lvl0 rootU1 u₀ len count1 extLen 
   have hg := canonical_pass2_workGeom h hU h1 hℓ₀ hlen
   have hdl := canonical_slotDecodeLayout (base := base) (u₀ := u₀) h hU hV hfr h1 hℓ₀ hru
   have hlt {c} := fun hc => (canonicalActiveCode_lt_and_pos (code := c) h h1 hℓ₀
-    (hcnt1.trans (hpool.root_bounds rootU1 hru).1) hext.len_le_delta hc).1
+    (hcnt1.trans (hpool.root_bounds rootU1 hdl.rootU1_lt).1) hext.len_le_delta hc).1
   obtain ⟨hdp, hdec_ft⟩ := buildSlotDecodeCfg_canonical_spec (rootU1 := rootU1) (u₀ := u₀)
     h hU hV hfr hdesc h1 hℓ₀
   obtain ⟨_, _, hr_dec, hs_dec, -, -, rfl, hsd⟩ := hdec_ft.exists_eq
@@ -985,7 +984,7 @@ theorem pass2Relocate_canonical_spec {w base lvl0 rootU1 u₀ len count1 extLen 
     hold_inj hnew_inj
   obtain ⟨⟨⟩, s_c, -, hs_c, hsm_eq, -, hsm⟩ := hsm_ft.exists_eq
   obtain ⟨hvl, hvg, hmeta, hnew_tb, horig⟩ := pass2_valPerm_setup hU hV hdl hg hdesc hpool h1 hℓ₀
-    hu₀ hcnt1 hext hlen hfresh hold_eq hnew_eq hold_inj hnew_inj hold_code hnew_code hsm
+    hru hu₀ hcnt1 hext hlen hfresh hold_eq hnew_eq hold_inj hnew_inj hold_code hnew_code hsm
   obtain ⟨hvp_pre, hvp_ft⟩ := twoPassValPerm_spec hsm.wf hvl hvg hmeta
   obtain ⟨⟨⟩, s_d, -, -, hvp_eq, hmod_vp, hvp⟩ := hvp_ft.exists_eq
   have hsm_eq' := hsm_eq.frame_mono (UpdateOps.forest_ico_subset_stream h)
@@ -1015,7 +1014,8 @@ theorem pass2Relocate_canonical_spec {w base lvl0 rootU1 u₀ len count1 extLen 
   exact ⟨hvp.frontier_eq.trans hsm.frontier_eq, hvp.wf, fun i => (hvp.relocated i).trans (horig i),
     hframe, fun _ _ hl hh => readBitsAt_eq_of_coreModifies_of_fits h .rootOverflowSlots hframe
       (hwf₀.mem_fits _) (hvp.wf.mem_fits _) hl (hh.trans hew)
-      ((hh.trans hew).trans (cut_le_tb h 22)) hdl.streamEnd_le_frontier (fun _ _ hm => hm),
+      ((hh.trans hew).trans (coreStreamCut_le_layoutTotalBits h 22)) hdl.streamEnd_le_frontier
+      (fun _ _ hm => hm),
     fun _ => pass2_decode_congr hdl hframe⟩
 
 /-! ## Section 5: Closed Non-Vacuity Witnesses -/

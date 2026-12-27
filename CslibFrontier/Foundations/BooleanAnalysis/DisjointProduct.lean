@@ -22,9 +22,12 @@ when passing between indicator and sign functions.
 
 ## Main results
 
-* `fourierCoeff_mul_of_disjoint` factors a product coefficient.
-* `sum_abs_fourierCoeff_mul_of_disjoint` factors the spectral norm.
-* `sum_abs_fourierCoeff_add_const_mul` computes the norm after a shift and scaling.
+* `Cslib.BitString.fourierCoeff_mul_of_disjoint`
+  factors a product coefficient.
+* `Cslib.BitString.sum_abs_fourierCoeff_mul_of_disjoint`
+  factors the spectral norm.
+* `Cslib.BitString.sum_abs_fourierCoeff_add_const_mul`
+  computes the norm after a shift and scaling.
 
 ## References
 
@@ -48,14 +51,9 @@ private theorem mul_fourierCoeff_eq_zero_of_ne_inter (S T : Finset ι) (hT : T �
     fourierCoeff f T * fourierCoeff g (T ∆ S) = 0 := by
   by_cases h : T ⊆ A
   · by_cases h' : Disjoint A (T ∆ S)
-    · exfalso
-      apply hT
-      ext i
-      have he : i ∈ A → i ∉ T ∆ S := fun hi => disjoint_left.mp h' hi
-      rw [mem_inter]
-      simp only [mem_symmDiff] at he
-      have ht : i ∈ T → i ∈ A := fun hi => h hi
-      tauto
+    · have he := h'.symm.eq_bot
+      rw [inf_symmDiff_distrib_right, inf_eq_left.mpr (show T ≤ A from h), symmDiff_eq_bot] at he
+      exact (hT he).elim
     obtain ⟨i, hi, hi'⟩ := not_disjoint_iff.mp h'
     rw [fourierCoeff_eq_zero_of_update_eq (hg i hi) hi', mul_zero]
   obtain ⟨i, hi, hi'⟩ := not_subset.mp h
@@ -69,11 +67,7 @@ theorem fourierCoeff_mul_of_disjoint (S : Finset ι) :
       fourierCoeff f (S ∩ A) * fourierCoeff g (S \ A) := by
   rw [fourierCoeff_mul, sum_eq_single_of_mem (S ∩ A) (mem_univ _)
     (fun T _ hT => mul_fourierCoeff_eq_zero_of_ne_inter hf hg S T hT)]
-  have he : (S ∩ A) ∆ S = S \ A := by
-    ext i
-    simp only [mem_symmDiff, mem_inter, mem_sdiff]
-    tauto
-  rw [he]
+  rw [symmDiff_of_le (show S ∩ A ≤ S from inter_subset_left), sdiff_inter_self_left]
 
 include hf hg in
 /-- On disjoint variables the spectral norm of a product is the product of the norms. -/

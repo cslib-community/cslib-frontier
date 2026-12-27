@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Tribes
-public import CslibFrontier.Foundations.BooleanAnalysis.Variance
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
+import CslibFrontier.Foundations.BooleanAnalysis.Variance
 import CslibFrontier.Foundations.Data.BitString.AgreeExpect
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog

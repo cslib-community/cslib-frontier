@@ -65,8 +65,9 @@ BonehGennaroGoldfederJainKimRasmussenSahai2018].
 
 ## Main definitions
 
-* `Cslib.Crypto.RLWE.ThresholdFHE.lagrangeAbsSum`: sum `∑ i ∈ S, |lagrangeInt n S i|` of
-  absolute cleared Lagrange weights.
+* `Cslib.Crypto.RLWE.ThresholdFHE.lagrangeAbsSum`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.lagrangeQuot`: sum `∑ i ∈ S, |lagrangeInt n S i|` of
+  absolute cleared Lagrange weights and exact integer cofactor of `lagrangeInt n S i` in `(n!)^2`.
 * `Cslib.Crypto.RLWE.ThresholdFHE.shamirShare`: coefficientwise `(k + 1)`-of-`n` Shamir sharing
   over `Negacyclic (ZMod q) d` at evaluation points `1, …, n`.
 * `Cslib.Crypto.RLWE.ThresholdFHE.shamirPartial`: coalition-independent partial decryption scaling
@@ -82,17 +83,23 @@ BonehGennaroGoldfederJainKimRasmussenSahai2018].
 
 ## Main results
 
-* `Cslib.Crypto.RLWE.ThresholdFHE.abs_lagrangeInt_le`: upper bound
-  `|ThresholdRSA.lagrangeInt n S i| ≤ (n!) ^ 2` on cleared integer Lagrange weights.
+* `Cslib.Crypto.RLWE.ThresholdFHE.abs_lagrangeInt_le`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.lagrangeInt_mul_lagrangeQuot`,
+  `Cslib.Crypto.RLWE.ThresholdFHE.abs_lagrangeQuot_le`: upper bounds and exact `(n!)^2` cofactor
+  identity for cleared integer Lagrange weights.
 * `Cslib.Crypto.RLWE.ThresholdFHE.sum_lagrangeInt_smul_shamirShare`: integer-Lagrange
   reconstruction of `shamirShare` gives `(n!) • s` for every `S` with `k + 1 ≤ S.card`.
 * `Cslib.Crypto.RLWE.ThresholdFHE.shamirCombine_scaled_eq`: exact combined phase identity yielding
   `(n!)^2 • ct.phase s - castPoly (scale • ∑ i ∈ S, lagrangeInt n S i • e_sm i)`.
+* `Cslib.Crypto.RLWE.ThresholdFHE.shamirBfvDecrypt_correct_int`: threshold BFV decryption to an
+  arbitrary integer plaintext representative `m0` with `‖m0‖_∞ ≤ B_m`.
 * `Cslib.Crypto.RLWE.ThresholdFHE.shamirBfvDecrypt_correct`,
   `Cslib.Crypto.RLWE.ThresholdFHE.shamirBgvDecrypt_correct`: exact plaintext recovery for BFV and
   BGV under `k + 1 ≤ S.card`, `Nat.Coprime (Nat.factorial n) t`, and the respective noise budgets.
 * `Cslib.Crypto.RLWE.ThresholdFHE.multiShamir_closeTo`: unconditional statistical-closeness bound
   between `multiShamirReal` and `multiShamirSim` for every `C ⊆ L` with `L.card = k` and every `S`.
+* `Cslib.Crypto.RLWE.ThresholdFHE.bgvPhase_multiShamir_closeTo`: circuit-agnostic `Q`-query Shamir
+  `(k + 1)`-of-`n` smudging simulation for arbitrary BGV lifted-phase invariants.
 
 ## References
 
@@ -259,6 +266,36 @@ theorem lagrangeAbsSum_le (n : ℕ) (S : Finset (Fin n)) :
   (Finset.sum_le_sum fun i _ => Int.ofNat_le.mp
     ((Int.abs_eq_natAbs _).symm.trans_le (abs_lagrangeInt_le n S i))).trans_eq (by simp)
 
+/-- Integer Lagrange quotient `(n! / lagrangeNum n S i) * lagrangeDenom n S i`, the exact integer
+cofactor of `lagrangeInt n S i` in `(n!) ^ 2`. -/
+@[expose] def lagrangeQuot (n : ℕ) (S : Finset (Fin n)) (i : Fin n) : ℤ :=
+  ((Nat.factorial n : ℤ) / ThresholdRSA.lagrangeNum n S i) * ThresholdRSA.lagrangeDenom n S i
+
+/-- Unconditional exact integer identity `lagrangeInt n S i * lagrangeQuot n S i = (n!) ^ 2`. -/
+theorem lagrangeInt_mul_lagrangeQuot (n : ℕ) (S : Finset (Fin n)) (i : Fin n) :
+    ThresholdRSA.lagrangeInt n S i * lagrangeQuot n S i = (Nat.factorial n : ℤ) ^ 2 := by
+  set F : ℤ := ((Nat.factorial n : ℕ) : ℤ)
+  set D := ThresholdRSA.lagrangeDenom n S i
+  set N := ThresholdRSA.lagrangeNum n S i
+  have hD : F / D * D = F := Int.ediv_mul_cancel (ThresholdRSA.lagrangeDenom_dvd_delta n S i)
+  have hN : F / N * N = F := Int.ediv_mul_cancel (lagrangeNum_dvd_factorial n S i)
+  calc ThresholdRSA.lagrangeInt n S i * lagrangeQuot n S i = (F / D * D) * (F / N * N) := by
+        rw [ThresholdRSA.lagrangeInt, lagrangeQuot]
+        ring
+    _ = F ^ 2 := by rw [hD, hN, sq]
+
+/-- Upper bound `|lagrangeQuot n S i| ≤ (n!) ^ 2`. -/
+theorem abs_lagrangeQuot_le (n : ℕ) (S : Finset (Fin n)) (i : Fin n) :
+    |lagrangeQuot n S i| ≤ ((Nat.factorial n ^ 2 : ℕ) : ℤ) := by
+  have hden : |ThresholdRSA.lagrangeDenom n S i| ≤ (Nat.factorial n : ℤ) :=
+    Int.le_of_dvd (Int.natCast_pos.mpr (Nat.factorial_pos n))
+      (by simpa only [Int.abs_eq_natAbs, Int.natAbs_dvd] using
+        ThresholdRSA.lagrangeDenom_dvd_delta n S i)
+  have hquo : |(Nat.factorial n : ℤ) / ThresholdRSA.lagrangeNum n S i| ≤ (Nat.factorial n : ℤ) :=
+    (Int.abs_ediv_le_abs _ _).trans (by simp)
+  rw [lagrangeQuot, abs_mul, Nat.cast_pow, sq]
+  exact mul_le_mul hquo hden (abs_nonneg _) (Int.natCast_nonneg _)
+
 /-- Coefficientwise bound on a Lagrange-weighted sum of `B_sm`-bounded polynomials. -/
 theorem abs_sum_lagrangeInt_smul_coeffs_le {d n B_sm : ℕ} (S : Finset (Fin n))
     (e_sm : Fin n → Negacyclic ℤ d)
@@ -307,6 +344,59 @@ theorem cancel_unit_factorial_sq {d t n : ℕ} (hcop : Nat.Coprime (Nat.factoria
   change ((u⁻¹ : (ZMod t)ˣ) : ZMod t) • ((u : ZMod t) • m) = m
   rw [smul_smul, ← Units.val_mul, inv_mul_cancel, Units.val_one, one_smul]
 
+/-- Threshold BFV decryption correctness for an arbitrary integer plaintext representative `m0`
+with `‖m0‖_∞ ≤ B_m` (used when homomorphic evaluation produces a non-canonical lift modulo `t`). -/
+theorem shamirBfvDecrypt_correct_int {d t q k n B_m B_e B_sm : ℕ} [Fact q.Prime]
+    (hkn : k < n) (hnq : n < q) (hcop : Nat.Coprime (Nat.factorial n) t)
+    (r : Fin d → Shamir.Randomness (Shamir.zmodShamirParams hkn hnq))
+    (s : Negacyclic (ZMod q) d) (S : Finset (Fin n)) (hS : k + 1 ≤ S.card)
+    (ct : Ciphertext d q) (m0 e : Negacyclic ℤ d) (e_sm : Fin n → Negacyclic ℤ d)
+    (hphase : ct.phase s = castPoly ((BFV.delta q t : ℤ) • m0 + e))
+    (hm : ∀ j : Fin d, |m0.coeffs j| ≤ (B_m : ℤ))
+    (he : ∀ j : Fin d, |e.coeffs j| ≤ (B_e : ℤ))
+    (hsm : ∀ i ∈ S, ∀ j : Fin d, |(e_sm i).coeffs j| ≤ (B_sm : ℤ))
+    (hq : 2 * (t * (Nat.factorial n ^ 2 * B_e + S.card * Nat.factorial n ^ 2 * B_sm) +
+      (q % t) * (Nat.factorial n ^ 2 * B_m)) < q) :
+    shamirBfvDecrypt t hcop S ct
+        (fun i => shamirPartial n 1 ct (shamirShare hkn hnq r s i) (e_sm i)) =
+      castPoly (q := t) m0 := by
+  let m_int : Negacyclic ℤ d := ((Nat.factorial n ^ 2 : ℕ) : ℤ) • m0
+  let v : Negacyclic ℤ d :=
+    ((Nat.factorial n ^ 2 : ℕ) : ℤ) • e - ∑ i ∈ S, ThresholdRSA.lagrangeInt n S i • e_sm i
+  have hdec : BFV.decrypt t 0 ⟨0, shamirCombine S ct
+      (fun i => shamirPartial n 1 ct (shamirShare hkn hnq r s i) (e_sm i))⟩ =
+      castPoly (q := t) m_int := by
+    refine BFV.decrypt_correct_int 0 _ m_int v ?_ fun j => ?_
+    · rw [Ciphertext.phase, mul_zero, sub_zero,
+        shamirCombine_scaled_eq 1 hkn hnq r s S hS ct e_sm, hphase, one_smul]
+      ext j
+      simp only [m_int, v, Negacyclic.coeffs_sub, Negacyclic.coeffs_add, Negacyclic.coeffs_smul,
+        Pi.sub_apply, Pi.add_apply, Pi.smul_apply, coeffs_mapPoly, Int.coe_castRingHom,
+        smul_eq_mul, Int.cast_sub, Int.cast_add, Int.cast_mul, Int.cast_natCast]
+      ring
+    · have hm_j : |m_int.coeffs j| ≤ ((Nat.factorial n ^ 2 * B_m : ℕ) : ℤ) := by
+        simpa only [m_int, Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, abs_mul,
+          Int.abs_natCast, Nat.cast_mul] using
+          mul_le_mul_of_nonneg_left (hm j) (Int.natCast_nonneg _)
+      have hv_j : |v.coeffs j| ≤
+          ((Nat.factorial n ^ 2 * B_e + S.card * Nat.factorial n ^ 2 * B_sm : ℕ) : ℤ) := by
+        have h1 : |(((Nat.factorial n ^ 2 : ℕ) : ℤ) • e).coeffs j| ≤
+            ((Nat.factorial n ^ 2 * B_e : ℕ) : ℤ) := by
+          rw [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, abs_mul, Int.abs_natCast,
+            Nat.cast_mul]
+          exact mul_le_mul_of_nonneg_left (he j) (Int.natCast_nonneg _)
+        simpa only [v, Negacyclic.coeffs_sub, Pi.sub_apply, Nat.cast_add] using
+          (abs_sub _ _).trans (add_le_add h1 (abs_sum_lagrangeInt_smul_le S e_sm hsm j))
+      have hq' : (2 : ℤ) * ((t : ℤ) *
+          ((Nat.factorial n ^ 2 * B_e + S.card * Nat.factorial n ^ 2 * B_sm : ℕ) : ℤ) +
+          ((q % t : ℕ) : ℤ) * ((Nat.factorial n ^ 2 * B_m : ℕ) : ℤ)) < (q : ℤ) := by
+        exact_mod_cast hq
+      nlinarith [Int.natCast_nonneg t, Int.natCast_nonneg (q % t)]
+  rw [shamirBfvDecrypt, hdec]
+  dsimp only [m_int]
+  rw [map_zsmul, ← Int.cast_smul_eq_zsmul (ZMod t), Int.cast_natCast]
+  exact cancel_unit_factorial_sq hcop (castPoly (q := t) m0)
+
 /-- Threshold BFV decryption correctness: under `k + 1 ≤ S.card`, `Nat.Coprime (Nat.factorial n) t`,
 and the noise budget `hq`, `shamirBfvDecrypt` recovers `m` exactly. -/
 theorem shamirBfvDecrypt_correct {d t q k n B_e B_sm : ℕ} [Fact q.Prime] [NeZero t]
@@ -322,42 +412,9 @@ theorem shamirBfvDecrypt_correct {d t q k n B_e B_sm : ℕ} [Fact q.Prime] [NeZe
       (q % t) * (Nat.factorial n ^ 2 * (t - 1))) < q) :
     shamirBfvDecrypt t hcop S ct
         (fun i => shamirPartial n 1 ct (shamirShare hkn hnq r s i) (e_sm i)) = m := by
-  let m_int : Negacyclic ℤ d := ((Nat.factorial n ^ 2 : ℕ) : ℤ) • BFV.plainLift m
-  let v : Negacyclic ℤ d :=
-    ((Nat.factorial n ^ 2 : ℕ) : ℤ) • e - ∑ i ∈ S, ThresholdRSA.lagrangeInt n S i • e_sm i
-  have hdec : BFV.decrypt t 0 ⟨0, shamirCombine S ct
-      (fun i => shamirPartial n 1 ct (shamirShare hkn hnq r s i) (e_sm i))⟩ =
-      castPoly (q := t) m_int := by
-    refine BFV.decrypt_correct_int 0 _ m_int v ?_ fun j => ?_
-    · rw [Ciphertext.phase, mul_zero, sub_zero,
-        shamirCombine_scaled_eq 1 hkn hnq r s S hS ct e_sm, hphase, one_smul]
-      ext j
-      simp only [m_int, v, Negacyclic.coeffs_sub, Negacyclic.coeffs_add, Negacyclic.coeffs_smul,
-        Pi.sub_apply, Pi.add_apply, Pi.smul_apply, coeffs_mapPoly, Int.coe_castRingHom,
-        smul_eq_mul, Int.cast_sub, Int.cast_add, Int.cast_mul, Int.cast_natCast]
-      ring
-    · have hm_j : |m_int.coeffs j| ≤ ((Nat.factorial n ^ 2 * (t - 1) : ℕ) : ℤ) := by
-        simpa only [m_int, Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, abs_mul,
-          Int.abs_natCast, Nat.cast_mul] using
-          mul_le_mul_of_nonneg_left (BFV.abs_plainLift_le m j) (Int.natCast_nonneg _)
-      have hv_j : |v.coeffs j| ≤
-          ((Nat.factorial n ^ 2 * B_e + S.card * Nat.factorial n ^ 2 * B_sm : ℕ) : ℤ) := by
-        have h1 : |(((Nat.factorial n ^ 2 : ℕ) : ℤ) • e).coeffs j| ≤
-            ((Nat.factorial n ^ 2 * B_e : ℕ) : ℤ) := by
-          rw [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, abs_mul, Int.abs_natCast,
-            Nat.cast_mul]
-          exact mul_le_mul_of_nonneg_left (he j) (Int.natCast_nonneg _)
-        simpa only [v, Negacyclic.coeffs_sub, Pi.sub_apply, Nat.cast_add] using
-          (abs_sub _ _).trans (add_le_add h1 (abs_sum_lagrangeInt_smul_le S e_sm hsm j))
-      have hq' : (2 : ℤ) * ((t : ℤ) *
-          ((Nat.factorial n ^ 2 * B_e + S.card * Nat.factorial n ^ 2 * B_sm : ℕ) : ℤ) +
-          ((q % t : ℕ) : ℤ) * ((Nat.factorial n ^ 2 * (t - 1) : ℕ) : ℤ)) < (q : ℤ) := by
-        exact_mod_cast hq
-      nlinarith [Int.natCast_nonneg t, Int.natCast_nonneg (q % t)]
-  rw [shamirBfvDecrypt, hdec]
-  dsimp only [m_int]
-  rw [map_zsmul, BFV.castPoly_plainLift, ← Int.cast_smul_eq_zsmul (ZMod t), Int.cast_natCast]
-  exact cancel_unit_factorial_sq hcop m
+  simpa only [BFV.castPoly_plainLift] using
+    shamirBfvDecrypt_correct_int hkn hnq hcop r s S hS ct (BFV.plainLift m) e e_sm hphase
+      (BFV.abs_plainLift_le m) he hsm hq
 
 /-- Threshold BGV decryption correctness: under `k + 1 ≤ S.card`, `Nat.Coprime (Nat.factorial n) t`,
 and the noise budget `hq`, `shamirBgvDecrypt` recovers `m` exactly. -/
@@ -662,6 +719,28 @@ theorem multiShamir_closeTo {d q k n Q : ℕ} [Fact q.Prime]
   refine le_of_eq (congrArg ENNReal.ofNNReal ?_)
   push_cast
   ring
+
+/-- Unconditional `Q`-query Shamir `(k + 1)`-of-`n` smudging simulation for arbitrary BGV
+ciphertexts satisfying the lifted-phase invariant (valid for all `t : ℕ`, including `t = 0`). The
+ideal simulator `multiShamirSim` is `noncomputable`, `cts` is fixed, and `multiShamirReal` samples
+fresh degree-`k` Shamir shares of `s`. -/
+theorem bgvPhase_multiShamir_closeTo {d t q k n Q B_v B_sm : ℕ} [Fact q.Prime]
+    (hkn : k < n) (hnq : n < q) (s : Negacyclic (ZMod q) d)
+    (cts : Fin Q → Ciphertext d q) (m : Fin Q → Negacyclic (ZMod t) d)
+    (S C L : Finset (Fin n)) (hCL : C ⊆ L) (hL : L.card = k)
+    (hph_in : Q ≠ 0 → d ≠ 0 → ∀ cIdx : Fin Q, ∃ v : Negacyclic ℤ d,
+      (cts cIdx).phase s = castPoly v ∧ castPoly (q := t) v = m cIdx ∧
+      ∀ l : Fin d, |v.coeffs l| ≤ (B_v : ℤ)) :
+    CloseTo (multiShamirReal hkn hnq (t : ℤ) B_sm s cts S C)
+      (multiShamirSim hkn hnq (t : ℤ) B_sm cts
+        (fun cIdx => castPoly (q := q) (centerLiftPoly (m cIdx))) S C L hCL)
+      ((Q : ℝ≥0) * ((((S \ C).card * d * Nat.factorial n ^ 2 * ((B_v + t / 2) / t) : ℕ) : ℝ≥0) /
+        (2 * B_sm + 1) : ℝ≥0)) := by
+  obtain ⟨errs, hphase, herr⟩ := bgvPhase_exists_scaled_errs s cts m hph_in
+  refine (multiShamir_closeTo hkn hnq (t : ℤ) B_sm s cts _ errs _ S C L hCL hL hphase herr).mono
+    ?_
+  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+  exact le_rfl
 
 /-! ### 4. Boundary and Non-Vacuity Witnesses -/
 

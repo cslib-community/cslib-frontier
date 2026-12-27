@@ -19,7 +19,6 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFro
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.WordRealize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.WordState
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Simulation
-import CslibFrontier.Languages.Probabilistic.QueryCount.Finite
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 import CslibFrontier.Tactic.RealizePPT
 
@@ -201,46 +200,6 @@ theorem maliciousGMW2WordSource_eligible_dummy (wIn wOut : ℕ) :
 
 /-! ### Protocol uniform strict-PPT certificate -/
 
-private theorem exists_isCostBounded_maliciousGMWAuthHybrid (wIn wOut : ℕ)
-    (C : Circuit Boolean.signature (2 * wIn) (2 * wOut)) :
-    ∃ B : ℕ, ∀ q (s : Fin 2 → Bool), OracleComp.IsCostBounded
-      (Sum.elim (fun _ => 0) fun a => ((authGMWPartyPort 2).query a).length + 1)
-      ((maliciousGMWAuthHybridHandle 2 wIn wOut C q).run s) B := by
-  have := finite_sfeInput wIn
-  have := finite_authGMWOutput
-  have : ∀ q, Finite (probOracleSpec (partySpec 2 (AuthGMWInput 2) AuthGMWOutput) q) := by
-    rintro (k | q)
-    · exact inferInstanceAs (Finite (Fin (k + 1)))
-    · exact inferInstanceAs (Finite (Option AuthGMWOutput))
-  obtain ⟨B, hB⟩ := OracleComp.exists_forall_isCostBounded
-    (Sum.elim (fun _ => 0) fun a => ((authGMWPartyPort 2).query a).length + 1)
-    fun x : ((Fin 2 × SFEInput (BitString wIn)) ⊕ Unit) × (Fin 2 → Bool) =>
-      (maliciousGMWAuthHybridHandle 2 wIn wOut C x.1).run x.2
-  exact ⟨B, fun q s => hB (q, s)⟩
-
-private theorem isCostBounded_hybridWrap_maliciousGMWAuthHybrid (wIn wOut : ℕ)
-    (C : Circuit Boolean.signature (2 * wIn) (2 * wOut)) {B : ℕ}
-    (hB : ∀ q (s : Fin 2 → Bool), OracleComp.IsCostBounded
-      (Sum.elim (fun _ => 0) fun a => ((authGMWPartyPort 2).query a).length + 1)
-      ((maliciousGMWAuthHybridHandle 2 wIn wOut C q).run s) B)
-    (p : PPTParam 2)
-    (q : (Fin 2 × SFEInput (BitString wIn)) ⊕ (Unit ⊕ AGMWRealQ))
-    (s : (maliciousGMWAuthHybrid 2 wIn wOut C p.secParam p.corrupted).State) :
-    OracleComp.IsCostBounded
-      (WordInterface.protocol (authGMWPartyPort 2) agmwRealNetPort).requestCost
-      (((hybridWrap (NQ := AGMWRealQ) (NR := AGMWRealR)
-        (maliciousGMWAuthHybrid 2 wIn wOut C p.secParam p.corrupted)).handle q).run s)
-      (B + q.elim (fun _ => 0) fun a => (maliciousGMW2WordCompNetPort.query a).length) := by
-  rcases q with ix | u | sq
-  · rw [hybridWrap_handle_inl]
-    exact (isCostBounded_liftParty _ (hB (.inl ix) s)).mono (Nat.le_add_right _ _)
-  · rw [hybridWrap_handle_inr_inl]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((isCostBounded_liftParty _ (hB (.inr u) s)).mono (Nat.le_add_right _ _))
-  · rw [hybridWrap_handle_inr_inr]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((OracleComp.IsCostBounded.query _).mono (Nat.le_add_left _ _))
-
 /-- Intermediate fixed-instance / synchronous-barrier step of `#1212` / `#5285` (falls short of
 uniform `poly(wIn, wOut, |C|)` strict PPT across growing circuit families because `(wIn, wOut, C)`
 and constant `gmwCap 2 wIn wOut C` are fixed outside `Protocol.IsPPT`, the outer hybrid step uses
@@ -251,23 +210,9 @@ retains `authGMW2HybridWord`'s synchronous-barrier stand-ins; not ITM UC [Canett
 theorem maliciousGMW2WordProtocol_isPPT_of_fixedFinite (wIn wOut : ℕ)
     (C : Circuit Boolean.signature (2 * wIn) (2 * wOut)) :
     (maliciousGMW2WordProtocol wIn wOut C).IsPPT
-      (sfePartyPort 2 wIn wOut) maliciousGMW2WordCompNetPort := by
-  obtain ⟨d, hd⟩ := authGMW2WordProtocol_exists_linear_cert (cap := gmwCap 2 wIn wOut C)
-    (.const (gmwCapVal 2 wIn wOut C))
-  obtain ⟨B, hB⟩ := exists_isCostBounded_maliciousGMWAuthHybrid wIn wOut C
-  refine ((maliciousGMWAuthHybridFixedFiniteCert 2 wIn wOut C).hybridWrap
-      (nq := agmwRealNetPort)).isPPT_comp_of_steady_of_reply_le d (fun _ _ _ => ?_)
-    (fun _ w => B + (maliciousGMW2WordCompNetPort.query
-      (maliciousGMW2WordCompNetPort.queryDecoder.decode w)).length)
-    (by realize_ppt) (fun p req s => ?_) (fun _ => 256) (.const 256) hd
-  · dsimp only [PPTCertificate.hybridWrap, PPTCertificate.hybridWrapWith,
-      PPTCertificate.hybridWrapWithEquiv]
-    simp only [growth_maliciousGMWAuthHybridFixedFiniteCert, le_refl]
-  · refine (isCostBounded_hybridWrap_maliciousGMWAuthHybrid wIn wOut C hB p _ s).mono
-      (Nat.add_le_add_left ?_ B)
-    rcases req with ⟨_ | _, w⟩
-    · exact Nat.zero_le _
-    · exact le_rfl
+      (sfePartyPort 2 wIn wOut) maliciousGMW2WordCompNetPort :=
+  maliciousGMWAuthHybrid_isPPT_compose_of_fixedFinite 2 wIn wOut C
+    (authGMW2WordProtocol_isPPT (.const (gmwCapVal 2 wIn wOut C)))
 
 /-! ### Simulator uniform strict-PPT certificates -/
 

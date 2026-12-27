@@ -439,7 +439,7 @@ private theorem run_query_bank :
             WordEncoding.encode ((Memory.spec w).clientResult s (minimapQueryGenProg d)) i := by
   let k := WordEncoding.width (MinimapLeafCtx × ℕ)
   let l := WordEncoding.width MinimapQueryResult
-  obtain ⟨n, C, emit, hspec⟩ := realizes_minimapQueryGen
+  obtain ⟨n, C, emit, hspec⟩ := realizesBounded_minimapQueryGen.toRealizes
   let r := k + (l + n + 1) + 1
   let frontier : Fin r := ⟨k + (l + n + 1), by omega⟩
   let src : Fin k → Fin r := fun i => ⟨i.val, by omega⟩
@@ -798,7 +798,8 @@ theorem test_native_minimap_replace_shared_code :
   have h2_nm : (2 : Fin 3) ∉ Minimap.activeSet testEnc0 := by
     rw [hact]
     decide
-  obtain ⟨r, C, frontier, src, res, c, hnw, hrun⟩ := runNativeShared realizes_minimapReplaceGen
+  obtain ⟨r, C, frontier, src, res, c, hnw, hrun⟩ :=
+    runNativeShared realizesBounded_minimapReplaceGen.toRealizes
   obtain ⟨rQ, CQ, fQ, srcQ, resQ, cQ, hnwQ, hdisjQ, hrunQ⟩ := run_query_bank
   have hne₂ : testEnc0 ≠ Minimap.replace testScheme testEnc0 0 0 6 (by decide) h0_mem h0_er0 :=
     fun h => by
@@ -902,7 +903,8 @@ theorem test_native_minimap_relocLoop_two_word_slot :
         rw [hcode t ht]
         interval_cases t <;> decide⟩
   have hft := minimapRelocLoop_framedTriple hrv
-  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ := runNativeShared realizes_minimapRelocLoop
+  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ :=
+    runNativeShared realizesBounded_minimapRelocLoop.toRealizes
   obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun 16 ((swapArgs, ⟨0, 0, 0⟩), 3) ⟨swapMem0, 21⟩
     (fun i => by fin_cases i <;> decide) swapState0_wf
     (iterationSafe_minimapRelocLoop hrv (by decide)) hft.validHistory
@@ -952,7 +954,7 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimapRep
 example :
     Realizes .exact minimapRelocStepProg WordEncoding.encode WordEncoding.encode
       MinimapRelocStepPre (fun _ _ => 0) :=
-  realizes_minimapRelocStep
+  realizesBounded_minimapRelocStep.toRealizes
 
 example {w totalBits numOps : ℕ} {a : RelocArgs} {st : RelocState} {s₀ t : Memory.State}
     (hr : RelocValid w totalBits numOps a s₀)

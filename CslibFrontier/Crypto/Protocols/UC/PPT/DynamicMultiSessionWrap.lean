@@ -171,7 +171,9 @@ private theorem liftDynParty_map {SID : Type} {n : ℕ} {SubIn SubOut NQ NR α �
       f <$> liftDynParty (NQ := NQ) (NR := NR) prog :=
   OracleComp.interpret_map _ _ _
 
-private theorem support_lowerWith_liftDynParty {SID : Type} {encSID : SID ↪ List Bool}
+/-- Lowering `liftDynParty prog` over `WordInterface.dynSession` has the same support as lowering
+`prog` over `WordPort.dynParty` at the same reply-length limit. -/
+theorem support_lowerWith_liftDynParty {SID : Type} {encSID : SID ↪ List Bool}
     (dSID : Decoder encSID) {n : ℕ} {SubIn SubOut NQ NR α : Type}
     (subParty : WordPort (Fin n × SubIn) (Option SubOut)) (subNet : WordPort NQ NR)
     (limit : ℕ) (prog : ProbOracleComp (dynPartySpec SID n SubIn SubOut) α) :
@@ -208,6 +210,18 @@ noncomputable def PPTCertificate.dynHybridWrap
       cases w.headD false <;> rfl)
     (fun _ => rfl) (liftDynPartyPortMap dSID subParty subNet) (fun _ _ => rfl)
     (fun prog => adapt_liftDynPartyPortMap dSID subParty subNet prog) (.inr ()) (fun _ _ => rfl)
+
+/-- Codec equation for `PPTCertificate.dynHybridWrap`. -/
+@[simp] theorem PPTCertificate.dynHybridWrap_codec
+    {SID : Type} {encSID : SID ↪ List Bool} (dSID : Decoder encSID)
+    {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
+    {ρ : DynHybridProtocol SID n In Out NetQ NetR SubIn SubOut}
+    {party : WordPort (Fin n × In) (Option Out)} {net : WordPort NetQ NetR}
+    {subParty : WordPort (Fin n × SubIn) (Option SubOut)} (subNet : WordPort NQ NR)
+    (cert : PPTCertificate ρ (WordInterface.net (WordPort.dynParty dSID subParty))
+      (WordInterface.protocol party net)) :
+    (cert.dynHybridWrap dSID subNet).codec = cert.codec := by
+  dsimp only [PPTCertificate.dynHybridWrap, PPTCertificate.hybridWrapWithEquiv]
 
 /-- Explicit additive state-growth equation for `PPTCertificate.dynHybridWrap`. -/
 @[simp] theorem PPTCertificate.dynHybridWrap_growth

@@ -14,10 +14,11 @@ public import Mathlib.Data.Fintype.Card
 import CslibFrontier.Computability.Distributed.Paxos.Quorums
 
 /-!
-# Ongaro–Ousterhout Raft Operational State Machine
+# Ongaro-Ousterhout Raft Operational State Machine
 
-Ghost-free operational state machine, RPC guards, and `Cslib.LTS` semantics for the Raft consensus
-algorithm ([OngaroOusterhout2014], Figure 2, p. 308; §§5.2-5.4.2, pp. 309-312).
+Ghost-free operational state machine, RPC guards, and `Cslib.LTS` semantics for the fixed-cluster,
+non-recovery intermediate formalization of the Raft consensus algorithm ([OngaroOusterhout2014],
+Figure 2, p. 308; Figure 4, p. 309; §§5.2-5.4.2, pp. 309-313).
 
 Strict-majority quorum intersection is reused directly from
 `CslibFrontier.Computability.Distributed.Paxos.Quorums` (`Paxos.majorityQuorums`) with no
@@ -27,18 +28,18 @@ duplicate quorum-system definitions.
 sentinel with `logTerm = 0`). Server states contain only the operational fields of Raft (zero
 ghost history) for a fixed finite server set `[Fintype P]`. Asynchronous network delivery permits
 arbitrary reordering, duplicate delivery, packet loss (`.drop`), and stuttering (`.stutter`).
-Two deliberate modeling conventions relative to the paper text are noted explicitly:
-1. `.startElection p` is enabled in every `ServerRole`, including `.leader`. This strictly widens
-   the set of reachable executions (modeling a leader timing out or stepping back into a fresh
-   election without modeling volatile-memory crash-recovery restarts), so it strengthens all safety
-   invariants; the explicit finite reachability and Figure-8 counterexample witnesses document their
-   uses of `.startElection`.
-2. `RaftMsg.appendEntriesReply` carries an explicit `matchIdx` field (`prevLogIndex +
-   entries.length`), representing the standard asynchronous reply-matching convention in place of
-   blocking RPC request/reply correlation.
+Consistent with Figure 2 (p. 308) and Figure 4 (p. 309), `.startElection p` is enabled strictly
+for followers and candidates (`(s.servers p).role ≠ .leader`), never for an active leader.
+One asynchronous RPC modeling convention relative to the paper text is noted explicitly:
+`RaftMsg.appendEntriesReply` carries an explicit `matchIdx` field (`prevLogIndex + entries.length`),
+representing the standard asynchronous reply-matching convention in place of blocking RPC
+request/reply correlation.
 
-Dynamic cluster membership changes (§6, pp. 314-315), log compaction/snapshots (§7, p. 315), and
-volatile-memory crash-recovery restarts remain open under `#18797`.
+Volatile-memory crash-recovery restarts, explicit client state-machine execution (`lastApplied`),
+universal fair-execution / timed post-GST liveness (§5.6, pp. 313-314), dynamic cluster membership
+changes (§6, pp. 314-315), and log compaction/snapshots (extended technical report [29] §7;
+USENIX ATC 2014 §7 on p. 315 is a 6-line omission stub pointing to [29]) remain open under
+`#23389`.
 The commit advance predicate `CanAdvanceCommitCore` is parameterized by `requireCurrentTerm : Bool`
 so that `requireCurrentTerm = true` gives Raft (`CanAdvanceCommit` / `raftLts`) while
 `requireCurrentTerm = false` gives the paired unsafe variant omitting the current-term commit guard
@@ -62,21 +63,27 @@ in `CslibFrontier.Computability.Distributed.Raft.Figure8Counterexample`.
   `Cslib.Distributed.Raft.raftStep`, `Cslib.Distributed.Raft.raftLts`,
   `Cslib.Distributed.Raft.RaftReachable`, `Cslib.Distributed.Raft.raftTraceMsgs`: operational Raft
   LTS and reachability.
-* `Cslib.Distributed.Raft.CommittedAt`, `Cslib.Distributed.Raft.AppliedAt`: current-term majority
-  commitment (including committed prefixes) and local server commit/application at `commitIndex`.
+* `Cslib.Distributed.Raft.CommittedAt`, `Cslib.Distributed.Raft.CommittedInTrace`,
+  `Cslib.Distributed.Raft.AppliedAt`: current-term majority commitment (including indirect prefixes
+  and post-step-down majority reply completion) and local server commit/application at
+  `commitIndex`.
 
 ## Main results
 
 * `Cslib.Distributed.Raft.majority_inter_nonempty`: strict-majority intersection from
   `Paxos.majorityQuorums`.
+* `Cslib.Distributed.Raft.RaftState.eq_of_fields`: pointwise extensionality across `msgs` and every
+  server's operational fields.
 * `Cslib.Distributed.Raft.raftStepCore_servers_ne`: server-state locality for non-target actions.
 * `Cslib.Distributed.Raft.RaftReachable.trans`: transitivity of Raft reachability.
+* `Cslib.Distributed.Raft.CommittedAt.toCommittedInTrace`: lifting a final-state `CommittedAt`
+  witness to `CommittedInTrace`.
 
 ## References
 
 * [D. Ongaro and J. Ousterhout, *In Search of an Understandable Consensus Algorithm*,
-  USENIX ATC 2014][OngaroOusterhout2014], pp. 305-319 (Figure 2, p. 308; §§5.2-5.4.2, pp. 309-312;
-  §6, pp. 314-315; §7, p. 315)
+  USENIX ATC 2014][OngaroOusterhout2014], pp. 305-319 (Figure 2, p. 308; Figure 4, p. 309;
+  §§5.2-5.4.2, pp. 309-313; §6, pp. 314-315; §7 omission stub, p. 315)
 -/
 
 public section
@@ -181,7 +188,7 @@ instance instDecidableLogMatchAt {V : Type*} (log : List (LogEntry V)) (idx term
     Decidable (LogMatchAt log idx term) :=
   inferInstanceAs (Decidable (idx ≤ log.length ∧ logTerm log idx = term))
 
-/-- Figure-2 `AppendEntries` steps 3–4 suffix merge: walks `existing` against `incoming`; on the
+/-- Figure-2 `AppendEntries` steps 3-4 suffix merge: walks `existing` against `incoming`; on the
 first entry with conflicting term, discards the conflicting existing suffix and replaces it with
 the remaining incoming entries, while preserving existing entries past `incoming` when there is no
 conflict. -/
@@ -193,7 +200,7 @@ conflict. -/
     if e.term = n.term then e :: mergeSuffix es ns
     else n :: ns
 
-/-- Figure-2 `AppendEntries` steps 3–4 full log merge at `prevLogIndex`. -/
+/-- Figure-2 `AppendEntries` steps 3-4 full log merge at `prevLogIndex`. -/
 @[expose] def mergeLog {V : Type*} (log : List (LogEntry V)) (prevLogIndex : ℕ)
     (entries : List (LogEntry V)) : List (LogEntry V) :=
   log.take prevLogIndex ++ mergeSuffix (log.drop prevLogIndex) entries
@@ -245,9 +252,7 @@ theorem logEntry?_nil {V : Type*} (i : ℕ) : logEntry? ([] : List (LogEntry V))
 @[scoped grind →]
 theorem logEntry?_some_pos {V : Type*} {log : List (LogEntry V)} {i : ℕ} {e : LogEntry V}
     (h : logEntry? log i = some e) : 1 ≤ i := by
-  cases i with
-  | zero => cases h
-  | succ _ => omega
+  cases i <;> simp_all
 
 /-- Any `some` result from `logEntry?` occurs within the log length. -/
 @[scoped grind →]
@@ -255,59 +260,42 @@ theorem logEntry?_some_le {V : Type*} {log : List (LogEntry V)} {i : ℕ} {e : L
     (h : logEntry? log i = some e) : i ≤ log.length := by
   cases i with
   | zero => cases h
-  | succ k =>
-    have hlt : k < log.length := by
-      by_contra hge
-      rw [logEntry?_succ, List.getElem?_eq_none (by omega)] at h
-      cases h
-    omega
+  | succ _ => exact Nat.succ_le_of_lt (List.getElem?_eq_some_iff.mp h).1
 
 /-- Within bounds `1 ≤ i ≤ log.length`, `logEntry?` returns `some`. -/
 theorem logEntry?_isSome_of_bounds {V : Type*} {log : List (LogEntry V)} {i : ℕ}
     (hpos : 1 ≤ i) (hle : i ≤ log.length) : ∃ e, logEntry? log i = some e := by
   cases i with
   | zero => omega
-  | succ k => exact ⟨log[k]'(by omega), List.getElem?_eq_getElem (by omega)⟩
+  | succ k => exact ⟨log[k], List.getElem?_eq_getElem (by omega)⟩
 
 /-- Taking a prefix of length `n ≥ i` preserves `logEntry?` at `i`. -/
 @[scoped grind =]
 theorem logEntry?_take_of_le {V : Type*} {log : List (LogEntry V)} {n i : ℕ} (hi : i ≤ n) :
-    logEntry? (log.take n) i = logEntry? log i := by
-  cases i with
-  | zero => rfl
-  | succ k =>
-    simp only [logEntry?_succ, List.getElem?_take]
-    split_ifs <;> [rfl; omega]
+    logEntry? (log.take n) i = logEntry? log i :=
+  match i, hi with | 0, _ => rfl | _ + 1, hi => List.getElem?_take_of_lt hi
 
 /-- Prefix append preserves `logEntry?` at indices within the left list. -/
 @[scoped grind =]
 theorem logEntry?_append_left {V : Type*} {l₁ l₂ : List (LogEntry V)} {i : ℕ}
-    (hi : i ≤ l₁.length) : logEntry? (l₁ ++ l₂) i = logEntry? l₁ i := by
-  cases i with
-  | zero => rfl
-  | succ k =>
-    simp only [logEntry?_succ]
-    exact List.getElem?_append_left (by omega)
+    (hi : i ≤ l₁.length) : logEntry? (l₁ ++ l₂) i = logEntry? l₁ i :=
+  match i, hi with | 0, _ => rfl | _ + 1, hi => List.getElem?_append_left hi
 
 /-- Appending a single entry returns that entry at index `l.length + 1`. -/
 @[scoped grind =]
 theorem logEntry?_append_singleton_last {V : Type*} (l : List (LogEntry V)) (e : LogEntry V) :
     logEntry? (l ++ [e]) (l.length + 1) = some e := by
-  simp only [logEntry?_succ, List.getElem?_append_right (le_refl _), Nat.sub_self,
-    List.getElem?_cons_zero]
+  simp
 
 /-- Two logs agree on `take n` iff their 1-based entries match for all `i ≤ n`. -/
 theorem take_eq_iff_logEntry? {V : Type*} {l₁ l₂ : List (LogEntry V)} {n : ℕ} :
     l₁.take n = l₂.take n ↔ ∀ i, i ≤ n → logEntry? l₁ i = logEntry? l₂ i := by
-  constructor
-  · intro htake i hi
-    rw [← logEntry?_take_of_le hi, htake, logEntry?_take_of_le hi]
-  · intro hall
-    refine List.ext_getElem? fun k => ?_
-    simp only [List.getElem?_take]
-    split_ifs with hk
-    · exact hall (k + 1) (by omega)
-    · rfl
+  refine ⟨fun h i hi => by rw [← logEntry?_take_of_le hi, h, logEntry?_take_of_le hi],
+    fun hall => List.ext_getElem? fun k => ?_⟩
+  simp only [List.getElem?_take]
+  split_ifs with hk
+  · exact hall (k + 1) hk
+  · rfl
 
 /-- Sentinel index `0` has term `0`. -/
 @[simp, scoped grind =]
@@ -385,14 +373,12 @@ theorem le_length_mergeSuffix_right {V : Type*} (existing incoming : List (LogEn
   induction existing generalizing incoming with
   | nil => simp
   | cons e es ih =>
-    cases incoming with
-    | nil => simp
-    | cons n ns =>
-      dsimp only [mergeSuffix]
+    rcases incoming with _ | ⟨n, ns⟩
+    · simp
+    · simp only [mergeSuffix]
       split_ifs
-      · simp only [List.length_cons]
-        exact Nat.succ_le_succ (ih ns)
-      · exact le_refl _
+      · exact Nat.succ_le_succ (ih ns)
+      · exact le_rfl
 
 scoped grind_pattern le_length_mergeSuffix_right => (mergeSuffix existing incoming).length
 
@@ -406,9 +392,8 @@ theorem mergeLog_nil {V : Type*} (log : List (LogEntry V)) (prevLogIndex : ℕ) 
 theorem le_length_mergeLog {V : Type*} {log entries : List (LogEntry V)} {prevIdx : ℕ}
     (hprev : prevIdx ≤ log.length) :
     prevIdx + entries.length ≤ (mergeLog log prevIdx entries).length := by
-  have h1 : (log.take prevIdx).length = prevIdx := by simp [hprev]
-  simp only [mergeLog, List.length_append, h1]
-  grind
+  simp only [mergeLog, List.length_append, List.length_take, Nat.min_eq_left hprev]
+  exact Nat.add_le_add_left (le_length_mergeSuffix_right _ _) _
 
 scoped grind_pattern le_length_mergeLog => (mergeLog log prevIdx entries).length
 
@@ -420,7 +405,7 @@ theorem majority_inter_nonempty {P : Type*} [Fintype P] [DecidableEq P]
     {Q₁ Q₂ : Finset P}
     (h₁ : Fintype.card P < 2 * Q₁.card) (h₂ : Fintype.card P < 2 * Q₂.card) :
     (Q₁ ∩ Q₂).Nonempty := by
-  have hle₁ : Q₁.card ≤ Fintype.card P := by simpa using Finset.card_le_univ Q₁
+  have hle₁ := Finset.card_le_univ Q₁
   have ht : 2 * ((Fintype.card P - 1) / 2) < Fintype.card P := by omega
   exact (Paxos.majorityQuorums ht).inter_nonempty Q₁
     ((Paxos.mem_majorityQuorums_prepare_iff ht Q₁).mpr (by omega)) Q₂
@@ -436,6 +421,23 @@ structure RaftState (P V : Type*) where
   msgs : Finset (RaftMsg P V)
   /-- Local Figure-2 operational state of each server. -/
   servers : P → ServerState P V
+
+/-- Pointwise extensionality for `RaftState` across `msgs` and every server's operational fields. -/
+theorem RaftState.eq_of_fields {P V : Type*} {a b : RaftState P V}
+    (hm : a.msgs = b.msgs)
+    (hs : ∀ p : P,
+      (a.servers p).currentTerm = (b.servers p).currentTerm ∧
+      (a.servers p).votedFor = (b.servers p).votedFor ∧
+      (a.servers p).log = (b.servers p).log ∧
+      (a.servers p).role = (b.servers p).role ∧
+      (a.servers p).votesGranted = (b.servers p).votesGranted ∧
+      (a.servers p).commitIndex = (b.servers p).commitIndex ∧
+      (∀ q : P, (a.servers p).matchIndex q = (b.servers p).matchIndex q) ∧
+      (∀ q : P, (a.servers p).nextIndex q = (b.servers p).nextIndex q)) :
+    a = b :=
+  RaftState.ext hm (funext fun p =>
+    let ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := hs p
+    ServerState.ext h1 h2 h3 h4 h5 h6 (funext h7) (funext h8))
 
 /-- Initial Figure-2 operational state of a single Raft server. -/
 @[expose] def raftInitServer {P V : Type*} : ServerState P V where
@@ -584,12 +586,12 @@ inductive RaftAction (P V : Type*) where
 
 /-- Parameterized enabling predicate for Raft transitions (`requireCurrentTerm = true` enforces
 `CanAdvanceCommit`; `false` omits the current-term commit guard as in the Figure-8 counterexample).
-Note that `.startElection p` is enabled in all roles, including `.leader`, widening the reachable
-state space and strengthening all safety invariants. -/
+Following [OngaroOusterhout2014] Figure 2 (p. 308) and Figure 4 (p. 309), `.startElection p` is
+enabled only when server `p` is a follower or candidate (`(s.servers p).role ≠ .leader`). -/
 @[expose] def raftEnabledCore {P V : Type*} [Fintype P]
     (requireCurrentTerm : Bool) (s : RaftState P V) (act : RaftAction P V) : Prop :=
   match act with
-  | .startElection _ => True
+  | .startElection p => (s.servers p).role ≠ .leader
   | .recvRequestVote _ term cand idx t =>
     RaftMsg.requestVote term cand idx t ∈ s.msgs
   | .recvRequestVoteReply p term voter granted =>
@@ -610,7 +612,7 @@ state space and strengthening all safety invariants. -/
 instance instDecidableRaftEnabledCore {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
     (req : Bool) (s : RaftState P V) :
     (act : RaftAction P V) → Decidable (raftEnabledCore req s act)
-  | .startElection _ => inferInstanceAs (Decidable True)
+  | .startElection _ => inferInstanceAs (Decidable (_ ≠ _))
   | .recvRequestVote _ _ _ _ _ => inferInstanceAs (Decidable (_ ∈ _))
   | .recvRequestVoteReply _ _ _ _ => inferInstanceAs (Decidable (_ ∈ _))
   | .becomeLeader _ => inferInstanceAs (Decidable (_ ∧ _))
@@ -686,21 +688,18 @@ theorem raftStepCore_servers_ne {P V : Type*} [DecidableEq P] [DecidableEq V]
     (dropErases : Bool) (s : RaftState P V) (act : RaftAction P V) {q : P}
     (hq : act.target? ≠ some q) :
     (raftStepCore dropErases s act).servers q = s.servers q := by
-  cases act with
-  | sendAppendEntries _ _ _ | stutter => rfl
-  | drop _ =>
+  cases act <;> simp only [RaftAction.target?, ne_eq, Option.some.injEq] at hq
+  case drop =>
     dsimp only [raftStepCore]
     split_ifs <;> rfl
-  | _ =>
-    simp only [RaftAction.target?, ne_eq, Option.some.injEq] at hq
-    simp [raftStepCore, Ne.symm hq]
+  all_goals simp [raftStepCore, Ne.symm hq]
 
 /-- State transition function of the asynchronous Raft protocol. -/
 @[expose] def raftStep {P V : Type*} [DecidableEq P] [DecidableEq V]
     (s : RaftState P V) (act : RaftAction P V) : RaftState P V :=
   raftStepCore true s act
 
-/-- Asynchronous labelled transition system (`Cslib.LTS`) of Ongaro–Ousterhout Raft. -/
+/-- Asynchronous labelled transition system (`Cslib.LTS`) of Ongaro-Ousterhout Raft. -/
 @[expose] def raftLts {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V] :
     LTS (RaftState P V) (RaftAction P V) where
   Tr s act s' := raftEnabled s act ∧ s' = raftStep s act
@@ -735,13 +734,15 @@ theorem RaftReachable.trans {P V : Type*} [Fintype P] [DecidableEq P] [Decidable
 
 /-! ### Commitment and application predicates -/
 
-/-- Entry `e` at 1-based index `i` is *committed in term `t`* relative to cumulative trace messages
-`msgs` and state `s` when some server `L` still leading in term `t` at `s` (`role = .leader`,
-`currentTerm = t`) holds an entry at index `k ≥ i` of term `t` replicated across a strict majority
-of servers in term `t`, and `L`'s log has `e` at index `i` (covering both direct current-term
-majority replication `k = i` and indirect prefix commitment `i < k`; [OngaroOusterhout2014], §5.3,
-pp. 310-311 and §5.4.2, p. 312). Note that `CommittedAt` requires `L` to still be `.leader` in
-term `t` at `s`. -/
+/-- Entry `e` at 1-based index `i` is *committed in term `t`* relative to leader snapshot state
+`s` and cumulative trace message set `msgs` when some server `L` leading in term `t` at `s`
+(`role = .leader`, `currentTerm = t`) holds an entry at index `k ≥ i` of term `t` replicated across
+a strict majority of servers via replies in `msgs`, and `L`'s log has `e` at index `i` (covering
+both direct current-term majority replication `k = i` and indirect prefix commitment `i < k`;
+[OngaroOusterhout2014], §5.3, pp. 310-311 and §5.4.2, p. 312).
+
+Use `CommittedInTrace` when `L` may step down from term `t` before the majority `appendEntriesReply`
+quorum finishes arriving in `msgs`. -/
 @[expose] def CommittedAt {P V : Type*} [Fintype P]
     (msgs : Finset (RaftMsg P V)) (s : RaftState P V) (t i : ℕ) (e : LogEntry V) : Prop :=
   ∃ L : P, (s.servers L).role = .leader ∧ (s.servers L).currentTerm = t ∧
@@ -752,8 +753,31 @@ term `t` at `s`. -/
           RaftMsg.appendEntriesReply t q L true m ∈ msgs) ∧
       logEntry? (s.servers L).log i = some e
 
+/-- Entry `e` at 1-based index `i` is *committed in term `t`* along trace `xl`
+([OngaroOusterhout2014], §5.3, pp. 310-311; §5.4.2, p. 312) when some prefix `xl₀ <+: xl` reaches a
+state `s₀` where the term-`t` leader holds `e` at index `i` (and a term-`t` entry at `k ≥ i`) while
+the cumulative replies in `raftTraceMsgs xl` witness strict-majority replication of index `k` in
+term `t`. Unlike evaluating `CommittedAt` only at the final state of `xl`, `CommittedInTrace`
+captures commitments whose follower replies arrive after the term-`t` leader has stepped down. -/
+@[expose] def CommittedInTrace {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
+    (xl : List (RaftAction P V)) (t i : ℕ) (e : LogEntry V) : Prop :=
+  ∃ (xl₀ : List (RaftAction P V)) (s₀ : RaftState P V),
+    xl₀ <+: xl ∧ raftLts.MTr raftInitState xl₀ s₀ ∧
+    CommittedAt (raftTraceMsgs xl) s₀ t i e
+
+/-- Any `CommittedAt` witness at the final state of a valid trace `xl` yields
+`CommittedInTrace xl`. -/
+theorem CommittedAt.toCommittedInTrace {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
+    {xl : List (RaftAction P V)} {s : RaftState P V}
+    (hmtr : raftLts.MTr raftInitState xl s)
+    {t i : ℕ} {e : LogEntry V} (hcomm : CommittedAt (raftTraceMsgs xl) s t i e) :
+    CommittedInTrace xl t i e :=
+  ⟨xl, s, List.prefix_refl xl, hmtr, hcomm⟩
+
 /-- Server `p` has locally committed (ready to apply to its state machine) entry `e` at 1-based
-index `i` in state `s` when `1 ≤ i ≤ commitIndex` and `logEntry? (s.servers p).log i = some e`. -/
+index `i` in state `s` when `1 ≤ i ≤ commitIndex` and `logEntry? (s.servers p).log i = some e`
+(an explicit `lastApplied` counter and client state-machine execution transition remain open under
+`#23389`). -/
 @[expose] def AppliedAt {P V : Type*} (s : RaftState P V) (p : P) (i : ℕ)
     (e : LogEntry V) : Prop :=
   1 ≤ i ∧ i ≤ (s.servers p).commitIndex ∧ logEntry? (s.servers p).log i = some e

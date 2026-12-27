@@ -37,12 +37,12 @@ operates directly on interleaved `(key, val)` bitfields via `Bitstream.readBitsA
 2. **4-pass ping-pong driver and specification (`§2`)**: runs four passes with digit shifts
    `0, radBits, 2 * radBits, 3 * radBits` alternating `arrBitOff ↔ tmpBitOff` so the sorted pairs
    land back in `arrBitOff` without a final copy loop (`cost ≤ 40 * 2 ^ radBits + 104 * len`),
-   certified by `realizes_pairRadixSort` (`Realizes .exact`, `¬ReadsWidth`, `work = 0`) and
-   `pairRadixSort_spec` (`Memory.FramedTriple` over `LeafSort.PairRadix.Env`'s `PairRadixValid`
-   and `PairRadixSortPost`).
+   certified by `realizesBounded_pairRadixSort` (`RealizesBounded .exact`, `¬ReadsWidth`,
+   `work = 0`) and `pairRadixSort_spec` (`Memory.FramedTriple` over `LeafSort.PairRadix.Env`'s
+   `PairRadixValid` and `PairRadixSortPost`).
 3. **Strided code-pair fill loop (`§3`)**: packs `(code_k, k)` pairs from any strided bitstream
    field sequence above `arrBitOff + len * (keyBits + valBits)` into `arrBitOff[0 .. len)`
-   (`fillCodePairsProg`, `cost ≤ 10 * len`), certified by `realizes_fillCodePairs` and
+   (`fillCodePairsProg`, `cost ≤ 10 * len`), certified by `realizesBounded_fillCodePairs` and
    `fillCodePairs_spec`.
 
 ## Main definitions
@@ -60,21 +60,19 @@ operates directly on interleaved `(key, val)` bitfields via `Bitstream.readBitsA
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSort.writePairAt_framedTriple`:
   `Memory.FramedTriple` specification (`cost ≤ 8`) for writing one packed `(key, val)` pair slot.
-* `LeafSort.realizesBounded_pairRadixSort`,
-  `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSort.realizes_pairRadixSort`:
-  frontier-bounded (`RealizesBounded .exact`) and exact (`Realizes .exact`) parameter-free
-  (`¬ReadsWidth`, `work = 0`) Word-RAM realization certificates for `pairRadixSortProg`.
+* `LeafSort.realizesBounded_pairRadixSort`: frontier-bounded (`RealizesBounded .exact`)
+  parameter-free (`¬ReadsWidth`, `work = 0`) Word-RAM realization certificate for
+  `pairRadixSortProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSort.pairRadixSort_spec`:
   `Memory.FramedTriple` specification (`cost ≤ 40 * 2 ^ e.radBits + 104 * e.len`) establishing
   `PairRadixSortPre` and `PairRadixSortPost` (frontier preservation, `Memory.WellFormed`, existence
   of a key-sorting permutation of `arrBitOff[0 .. e.len)`, and bitstream preservation outside
   `[e.arrBitOff, e.cntBitOff + 2 ^ e.radBits * e.cntBits)`).
 * `LeafSort.realizesBounded_fillCodePairs`,
-  `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSort.realizes_fillCodePairs`,
   `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSort.fillCodePairs_spec`:
-  frontier-bounded (`RealizesBounded .exact`) and exact (`Realizes .exact`) parameter-free
-  (`¬ReadsWidth`, `work = 0`) realization certificates and `Memory.FramedTriple` specification
-  (`cost ≤ 10 * e.re.len`) for `fillCodePairsProg`.
+  frontier-bounded (`RealizesBounded .exact`) parameter-free (`¬ReadsWidth`, `work = 0`)
+  realization certificate and `Memory.FramedTriple` specification (`cost ≤ 10 * e.re.len`) for
+  `fillCodePairsProg`.
 
 ## References
 
@@ -681,13 +679,6 @@ theorem realizesBounded_pairRadixSort :
     dsimp only [PairRadixEnv.pass] at *
     assumption)
 
-/-- Parameter-free (`¬ReadsWidth`, `work = 0`) `Realizes .exact` certificate for
-`pairRadixSortProg`. -/
-theorem realizes_pairRadixSort :
-    Realizes .exact pairRadixSortProg WordEncoding.encode WordEncoding.encode
-      PairRadixSortPre (fun _ _ => 0) :=
-  realizesBounded_pairRadixSort.toRealizes
-
 private theorem three_mul_lt_two_pow {r w : ℕ} (h : r < w) : 3 * r < 2 ^ w :=
   lt_of_lt_of_le (b := 2 ^ (r + 1)) (match r with
     | 0 | 1 | 2 => by decide
@@ -817,13 +808,6 @@ theorem realizesBounded_fillCodePairs :
   realize [hloop]
   exact h
 
-/-- Parameter-free (`¬ReadsWidth`, `work = 0`) `Realizes .exact` certificate for
-`fillCodePairsProg`. -/
-theorem realizes_fillCodePairs :
-    Realizes .exact fillCodePairsProg WordEncoding.encode WordEncoding.encode
-      FillCodePairsPre (fun _ _ => 0) :=
-  realizesBounded_fillCodePairs.toRealizes
-
 private structure FillCodeInv (w : ℕ) (e : FillCodeSortEnv) (codeFn : Fin e.re.len → ℕ)
     (s₀ : Memory.State) (m : ℕ) (t : Memory.State) : Prop where
   frontier_eq : t.frontier = s₀.frontier
@@ -892,7 +876,7 @@ theorem fillCodePairs_spec {w tb : ℕ} {e : FillCodeSortEnv} {s₀ : Memory.Sta
 private example :
     let e : PairRadixEnv := ⟨8, 0, 2, 2, 1, 1, 2, 0, 6, 12⟩
     let s₀ : Memory.State := { mem := fun a => if a = 0 then 2 + 8 + 32 else 0, frontier := 4 }
-    Realizes .exact pairRadixSortProg WordEncoding.encode WordEncoding.encode
+    RealizesBounded .exact pairRadixSortProg WordEncoding.encode WordEncoding.encode
       PairRadixSortPre (fun _ _ => 0) ∧
     PairRadixSortPre 8 e s₀ ∧
     readPairAt 0 0 2 1 8 ((Memory.spec 0).clientState s₀ (pairRadixSortProg e)).mem 0 = (1, 1) ∧
@@ -939,7 +923,7 @@ private example :
     · rw [ha, hb]
       exact ⟨h01.2, h01.1⟩
     · exact absurd (Fin.ext (ha.trans hb.symm)) hne
-  refine ⟨realizes_pairRadixSort, hpre, ?_, ?_⟩
+  refine ⟨realizesBounded_pairRadixSort, hpre, ?_, ?_⟩
   · rw [hs']
     exact (hmem' ⟨0, by decide⟩).trans hvals.1
   · rw [hs']

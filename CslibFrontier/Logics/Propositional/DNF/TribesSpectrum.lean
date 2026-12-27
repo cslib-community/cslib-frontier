@@ -8,10 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Tribes
-public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Logics.Propositional.DNF
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Foundations.BooleanAnalysis.TribesAsymptotics
 import CslibFrontier.Logics.Propositional.DNF.ReadOnce
 
@@ -19,14 +17,17 @@ import CslibFrontier.Logics.Propositional.DNF.ReadOnce
 # Fourier one-norm of Tribes
 
 The block DNF gives both deductions in Exercise 4.8. At the usual Tribes
-parameters the norm is within a factor of two of two to the number of tribes.
+parameters with `s` tribes the norm lies between `2^s / 2` and `2^(s+1)`.
 Pairing variables instead gives exponential growth already at width two.
 
 ## Main results
 
-* `sum_abs_fourierCoeff_tribes` computes the spectral norm for arbitrary parameters.
-* `exists_width_two_large_spectralNorm` constructs an example at each length at least two.
-* `tendsto_log_spectralNorm_tribes` gives the sharp rate for nearly balanced Tribes.
+* `Cslib.Logic.PL.sum_abs_fourierCoeff_tribes`
+  computes the spectral norm for arbitrary parameters.
+* `Cslib.Logic.PL.exists_width_two_large_spectralNorm`
+  constructs an example at each length at least two.
+* `Cslib.Logic.PL.tendsto_log_spectralNorm_tribes`
+  gives the sharp rate for nearly balanced Tribes.
 
 ## References
 
