@@ -6139,7 +6139,7 @@ Cited in [EDCS.lean](../CslibFrontier/Algorithms/Lean/MaxFlow/EDCS.lean) for `ep
 
 Yuri Gurevich and Saharon Shelah.
 "Nearly Linear Time."
-*Logic at Botik '89*, Lecture Notes in Computer Science 363, 108–118, Springer, 1989 (bibliography key `GurevichShelah1989`). https://doi.org/10.1007/3-540-51237-3_10 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+*Logic at Botik '89*, Lecture Notes in Computer Science 363, 108-118, Springer, 1989 (bibliography key `GurevichShelah1989`). https://doi.org/10.1007/3-540-51237-3_10 ; Jan 1989 author PDF https://web.eecs.umich.edu/~gurevich/Opera/82.pdf#page=6 ; LNCS 363 PDF https://shelah.logic.at/files/130101/277.pdf#page=6 . Checked against both editions: Section 3, Theorem 2 (`NQL = NNLT`) appears at LNCS 363 p. 113 (`https://shelah.logic.at/files/130101/277.pdf#page=6`) and Jan 1989 author PDF p. 6 (`https://web.eecs.umich.edu/~gurevich/Opera/82.pdf#page=6`, SHA-256 `28091996`).
 Cited in [WordRAM/NondetTuring.lean](../CslibFrontier/Computability/WordRAM/NondetTuring.lean) for the chronological-trace and memory-sort quasilinear nondeterministic simulation of RAMs.
 
 <a id="guruswamilyuwang2022"></a>
