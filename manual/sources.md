@@ -10491,11 +10491,14 @@ Averaging over free sets gives the factor `p` for coordinate and total influence
 These polynomial identities hold for every real `p`, with the probability interpretation for `0 ≤ p ≤ 1`.
 For Lemma 4.19 (p. 99), [DecisionTree/TermRestriction](../CslibFrontier/Computability/DecisionTree/TermRestriction.lean) gives each distinct variable in a consistent term probability `(1 + p)/2` of escaping falsification.
 For `p = 1/2`, retaining width at least a positive `w` requires at least `w` variables initially and survival of every literal, giving probability at most `(3/4)^w`.
-As in Definition 4.1, every variable occurs with at most one sign.
-The width counts each remaining literal once, as justified for consistent terms by `Term.length_dedup_of_consistent` in [DNF/ModelCount](../CslibFrontier/Logics/Propositional/DNF/ModelCount.lean).
+The bound also holds at `w = 0` and for terms outside Definition 4.1 with both signs of some variable.
+In the latter case, survival requires at least one chosen literal per variable to escape falsification.
+The width counts distinct free variables, which for consistent terms counts each remaining literal once by `Term.length_dedup_of_consistent` in [DNF/ModelCount](../CslibFrontier/Logics/Propositional/DNF/ModelCount.lean).
 §4.4, pp. 101–102, Lemma 4.21, Theorem 4.22 and Lemma 4.23.
 [DecisionTree/RestrictionSpectrum](../CslibFrontier/Computability/DecisionTree/RestrictionSpectrum.lean) proves both lemmas using independent restrictions with free probability `p`.
 For a frequency `U`, let `X` count the surviving coordinates.
+[PartialAssignment/RandomRestriction](../CslibFrontier/Foundations/Data/BitString/PartialAssignment/RandomRestriction.lean) computes the generating function `E[t^X] = (1-p+pt)^|U|`.
+The self-composition lower bound uses the same identity for all coordinates.
 The expectation of `2^(-X)` equals `(1-p/2)^|U|`, at most `2^(-k)` when `p |U| ≥ 2k`.
 Thus the probability of `X < k` is at most one half.
 Combining this with the expected restricted weight bounds the original weight on degrees at least `2k/p` by twice the probability of restricted decision tree complexity at least `k`.
