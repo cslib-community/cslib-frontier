@@ -10,13 +10,13 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeHarvest.SlotDecode
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild.Base
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSpace
-import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Ready
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool.Pop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Compact
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Delete
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Init
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreePrePass.Base
 import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Tactic.StrideOmega
 
@@ -68,7 +68,7 @@ bounds `U ≤ 2 ^ w` and `V ≤ 2 ^ w`, each certified with `RealizesBounded .ex
   `RealizesBounded .exact` and `Memory.FramedTriple` (`cost ≤ 2 + (46 * slabSize + 50) * k`,
   amortized `+ 2 + 204 * k`) for `rootPoolPreAllocGenProg`.
 * `SubtreeRebuild.realizesBounded_pass3PrepRootExt`, `SubtreeRebuild.pass3PrepRootExt_spec`:
-  `RealizesBounded .exact` and `Memory.FramedTriple` (`cost ≤ 282 * extLen + 2`) for
+  `RealizesBounded .exact` and `Memory.FramedTriple` (`cost ≤ 290 * extLen + 2`) for
   `pass3PrepRootExtGenProg`.
 * `SubtreeRebuild.realizesBounded_pass3FinalizeRootLvl1`,
   `SubtreeRebuild.pass3FinalizeRootLvl1_spec`: `RealizesBounded .exact` and `Memory.FramedTriple`
@@ -106,10 +106,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm
 section Helpers
 
 variable {U V n R p_min q_min p_max q_max : ℕ}
-
-private theorem p3r_modRefl (F : StoreFootprint CoreRegion) (s : AddressSpaceStore CoreRegion) :
-    ModifiesStore F s s :=
-  ⟨fun _ => rfl, fun _ _ => rfl, id, fun _ _ _ => rfl⟩
 
 private abbrev p3r_reg (h : ValidRegime U V n R p_min q_min p_max q_max) (w base : ℕ) : Set ℕ :=
   Set.Ico (canonicalTreeLayout h w base).fe.streamBase
@@ -178,11 +174,6 @@ private theorem p3r_rootPool_mod {w base : ℕ}
   rw [hdb, hpend, hpo, hpv]
   omega
 
-private theorem p3r_rootHdr_mul (u pb : ℕ) :
-    (2 * u) * pb = u * (2 * pb) ∧ (2 * u + 1) * pb = u * (2 * pb) + pb := by
-  have h0 : (2 * u) * pb = u * (2 * pb) := by rw [Nat.mul_comm 2 u, Nat.mul_assoc]
-  exact ⟨h0, by rw [Nat.succ_mul, h0]⟩
-
 private theorem p3r_rootBTree_span_eq {w base : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (u₁ : ℕ) :
     let fe := (canonicalTreeLayout h w base).fe
@@ -210,24 +201,13 @@ private theorem p3r_rootCountsOf_update {fe : RootForestEnv} {m₀ m₁ : ℕ �
     (hcnt0 : ∀ u < 2 * fe.numRoots, cnts u = rootCountsOf fe m₀ u)
     (hself : readRootCount fe m₁ u₁ = c')
     (hoth : ∀ u < fe.numRoots, u ≠ u₁ → readRootCount fe m₁ u = readRootCount fe m₀ u) :
-    ∀ u < 2 * fe.numRoots, Function.update cnts u₁ c' u = rootCountsOf fe m₁ u := by
-  intro u hu2
-  rcases eq_or_ne u u₁ with rfl | hne
-  · rw [Function.update_self, rootCountsOf, ite_eq_left hu, hself]
-  · rw [Function.update_of_ne hne, hcnt0 u hu2]
-    by_cases hlt : u < fe.numRoots
-    · simp only [rootCountsOf, ite_eq_left hlt, hoth u hlt hne]
-    · simp only [rootCountsOf, ite_eq_right hlt]
-
-private theorem p3r_rootSlice_end_le_key {fe : RootForestEnv} {u₁ : ℕ} (hu : u₁ < fe.numRoots) :
-    rootSliceOff fe u₁ + oneSliceBits fe ≤ rootKeyArrOff fe :=
-  (Nat.add_assoc _ _ _).le.trans
-    (Nat.add_le_add_left (Cslib.Tactic.StrideOmega.mul_add_le_of_lt hu) _)
+    ∀ u < 2 * fe.numRoots, Function.update cnts u₁ c' u = rootCountsOf fe m₁ u := fun u hu2 => by
+  rw [rootCountsOf_update hu hself hoth, Function.update_apply, Function.update_apply, hcnt0 u hu2]
 
 private theorem p3r_rootHdr_end_le_slices {fe : RootForestEnv} {u : ℕ} (hu : u < fe.numRoots) :
     fe.forestBitOff + u * (2 * fe.ptrBits) + 2 * fe.ptrBits ≤ rootSlicesOff fe := by
   have hm := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := 2 * fe.ptrBits) hu
-  have h0 := (p3r_rootHdr_mul fe.numRoots fe.ptrBits).1
+  have h0 := (rootHdr_mul fe.numRoots fe.ptrBits).1
   dsimp only [rootSlicesOff, rootHdrBits]
   omega
 
@@ -427,7 +407,7 @@ private theorem p3r_writeCount_mod {w base u₁ v : ℕ}
     ModifiesStore (rootPoolPreAllocFp h u₁)
       (coreView h w base s₁.mem) (coreView h w base s₂.mem) := by
   let fe := (canonicalTreeLayout h w base).fe
-  have hm0 := (p3r_rootHdr_mul u₁ fe.ptrBits).1
+  have hm0 := (rootHdr_mul u₁ fe.ptrBits).1
   refine coreModifies_of_stream_bits h (rootPoolPreAllocFp h u₁) hmod hfr fun o _ hcb => ?_
   have hs : o + 1 ≤ fe.forestBitOff + u₁ * (2 * fe.ptrBits) ∨
       fe.forestBitOff + u₁ * (2 * fe.ptrBits) + 2 * fe.ptrBits ≤ o :=
@@ -492,79 +472,25 @@ private theorem rootPushZeroStep_spec {w base u₁ k j c : ℕ}
   have hcm₂ := p3r_writeCount_mod h (Nat.lt_of_lt_of_le (Nat.zero_lt_succ 95) hv.w_ge) hu
     (hfr₀.trans_eq (hfr₁.trans hi.fr).symm) hm₂
     (hst₂.symm.trans (clientState_writeRootHdrGenProg fe (2 * u₁) (c + 1) s₁))
-  have hft : Memory.FramedTriple w t (rootPushZeroStepProg ((fe, u₁), c)) (46 * fe.slabSize + 50)
-      (p3r_reg h w base) (fun c' t' => c' = c + 1 ∧ t' = s₂) := by
-    dsimp only [rootPushZeroStepProg]
-    rw [mkRootPoolEnvGenProg_eq, pure_bind, show (50 : ℕ) = 46 + 4 from rfl, ← Nat.add_assoc _ 46 4]
-    exact hp₁.call_eq (c₂ := 4) subset_rfl
-      (hw₂.call_eq (c₂ := 0) subset_rfl (Memory.FramedTriple.pure ⟨rfl, rfl⟩))
   refine ⟨⟨⟨layoutTotalBits h, V, hv⟩,
     ⟨layoutTotalBits h, V, _, vs, hv.pool, hv.frontier_le, hptr, hrep, hu2, hcnt_u, hcr, hcp,
       hv.V_pos⟩,
     h2u.trans h2nr', show c + 1 < 2 ^ w by omega, show 2 < 2 ^ w by omega,
-    ⟨layoutTotalBits h, V, hst₁.symm ▸ hv₁, h2u, by omega⟩⟩,
-    hft.call_eq_tail subset_rfl ⟨⟨by omega, hfr₂.trans (hfr₁.trans hi.fr), hwf₂,
+    ⟨layoutTotalBits h, V, hst₁.symm ▸ hv₁, h2u, by omega⟩⟩, ?_⟩
+  dsimp only [rootPushZeroStepProg]
+  rw [mkRootPoolEnvGenProg_eq, pure_bind, show (50 : ℕ) = 46 + 4 from rfl, ← Nat.add_assoc _ 46 4]
+  refine hp₁.call_eq (c₂ := 4) subset_rfl (hw₂.call_eq (c₂ := 0) subset_rfl
+    (Memory.FramedTriple.pure ⟨⟨by omega, hfr₂.trans (hfr₁.trans hi.fr), hwf₂,
       (hi.mod.trans hcm₁).trans hcm₂, hcnt₂.trans (by omega),
       fun u (hu' : u < fe.numRoots) hne => (hoth₂ (2 * u) (by omega) (by omega)).trans
         ((hhdr₁ u hu').1.trans (hi.cnt_oth u hu' hne)),
       fun u (hu' : u < fe.numRoots) => (hoth₂ (2 * u + 1) (by omega) (by omega)).trans
         ((hhdr₁ u hu').2.trans (hi.ins_eq u hu')),
-      ⟨_, hupd ▸ hpool₂ _ _ hrep₁, p3r_valsExt_step hc_eq hvext⟩⟩, ?_⟩⟩
-  simp only [rootPushZeroStepProg, mkRootPoolEnvGenProg_eq, pure_bind, memoryCost_bind',
-    memoryCost_writeRootHdrGenProg, memoryCost_pure, Nat.add_zero, pe, hpot₂]
+      ⟨_, hupd ▸ hpool₂ _ _ hrep₁, p3r_valsExt_step hc_eq hvext⟩⟩, ?_⟩))
+  simp only [memoryCost_bind', memoryCost_writeRootHdrGenProg, memoryCost_pure, Nat.add_zero, pe,
+    hpot₂]
   rw [hupd] at hpot₁
   omega
-
-private theorem p3r_preAlloc_loop {w base u₁ k : ℕ}
-    {h : ValidRegime U V n R p_min q_min p_max q_max}
-    {cnts : ℕ → ℕ} {vals : ℕ → ℕ → ℕ} {s₀ : Memory.State}
-    (hv₀ : RootForestEnvValid w (layoutTotalBits h) V (canonicalTreeLayout h w base).fe s₀)
-    (hfr : base + totalSpaceWords h w ≤ s₀.frontier) (hwf : Memory.WellFormed w s₀)
-    (hu : u₁ < (canonicalTreeLayout h w base).fe.numRoots)
-    (hrep : RootPoolRep V (rootPoolEnv (canonicalTreeLayout h w base).fe) cnts vals s₀.mem)
-    (hcnt : readRootCount (canonicalTreeLayout h w base).fe s₀.mem u₁ = cnts u₁)
-    (hcap_r : cnts u₁ + k ≤ (canonicalTreeLayout h w base).fe.tableCap1)
-    (hcap_p : (∑ u ∈ Finset.range (2 * (canonicalTreeLayout h w base).fe.numRoots), cnts u) + k ≤
-      (canonicalTreeLayout h w base).fe.poolCap) :
-    let fe := (canonicalTreeLayout h w base).fe
-    let pe := rootPoolEnv fe
-    let lp := iterate rootPushZeroStepProg (fe, u₁) k (cnts u₁)
-    iterationSafe rootPushZeroStepProg RootPushZeroStepPre w (fe, u₁) k (cnts u₁) s₀ ∧
-    Memory.FramedTriple w s₀ lp ((46 * fe.slabSize + 50) * k) (p3r_reg h w base)
-      (fun c t => PreAllocInv h w base u₁ cnts vals s₀ k c t) ∧
-    memoryCost lp s₀ +
-        100 * rootPoolPot pe (Function.update cnts u₁ (cnts u₁ + k))
-          ((Memory.spec 0).clientState s₀ lp).mem ≤
-      100 * rootPoolPot pe cnts s₀.mem + 204 * k := by
-  intro fe pe lp
-  have hupd0 : Function.update cnts u₁ (cnts u₁ + 0) = cnts := by
-    rw [Nat.add_zero, Function.update_eq_self]
-  have hinv0 : PreAllocInv h w base u₁ cnts vals s₀ 0 (cnts u₁) s₀ :=
-    ⟨(Nat.add_zero _).symm, rfl, hwf, p3r_modRefl _ _, hcnt.trans (Nat.add_zero _).symm,
-      fun _ _ _ => rfl, fun _ _ => rfl,
-      ⟨vals, hupd0.symm ▸ hrep, fun _ _ _ => rfl, fun _ _ => rfl, fun _ _ _ => by omega⟩⟩
-  have hstep := fun j hj c t hi =>
-    rootPushZeroStep_spec (j := j) (c := c) (vals := vals) (t := t) hv₀ hfr hu hcap_r hcap_p hj hi
-  obtain ⟨hsafe, hiter_ft⟩ := Memory.FramedTriple.iterate
-    (body := rootPushZeroStepProg) (safe := RootPushZeroStepPre) (d := (fe, u₁))
-    (c := 46 * fe.slabSize + 50) (n := k) (S := p3r_reg h w base)
-    (Q := PreAllocInv h w base u₁ cnts vals s₀ k)
-    (PreAllocInv h w base u₁ cnts vals s₀) hinv0
-    (fun j hj c t hi _ =>
-      let ⟨hp, hft⟩ := hstep j hj c t hi
-      ⟨hp, hft.mono le_rfl fun _ _ hx => hx.1⟩)
-    fun _ _ hi _ => hi
-  obtain ⟨_, _, hpot_lp, _, _⟩ := iterate_potential_spec rootPushZeroStepProg RootPushZeroStepPre
-    w (fe, u₁) 204 k (PreAllocInv h w base u₁ cnts vals s₀)
-    (fun j _ t => 100 * rootPoolPot pe (Function.update cnts u₁ (cnts u₁ + j)) t.mem)
-    (p3r_reg h w base)
-    (fun j hj c t hi => by
-      obtain ⟨hp, hft⟩ := hstep j hj c t hi
-      obtain ⟨hvh, _, hm, hi', hle⟩ := framedTriple_iff_realization.mp hft
-      exact ⟨hp, hvh, hle, hm, hi'⟩)
-    (cnts u₁) s₀ hinv0
-  simp only [hupd0] at hpot_lp
-  exact ⟨hsafe, hiter_ft, hpot_lp⟩
 
 /-- Paired safety and `Memory.FramedTriple` specification (`cost ≤ 2 + (46 * slabSize + 50) * k`,
 amortized `+ 2 + 204 * k`) for `rootPoolPreAllocGenProg` over arbitrary `2 * fe.numRoots`-bucket
@@ -596,25 +522,27 @@ theorem rootPoolPreAlloc_spec {w base u₁ k : ℕ}
   obtain ⟨_, hmc_r, _, _⟩ := framedTriple_iff_realization.mp hr_raw
   obtain ⟨r₀, s_r, hr_res, hr_st, hr_ft, _, hr_eq, hs_r⟩ := hr_raw.exists_eq
   have hr_cnt : r₀ = cnts u₁ := hr_eq.trans hcnt
-  obtain ⟨hsafe, hiter_ft, hpot_lp⟩ :=
-    p3r_preAlloc_loop hv₀ hfr hwf hu hrep hcnt hcap_r hcap_p
-  obtain ⟨_, s_end, _, hst_lp, hlp_eq, _, hf⟩ := hiter_ft.exists_eq
-  have hmc_all : memoryCost (rootPoolPreAllocGenProg arg) s₀ =
-      memoryCost (readRootHdrGenProg (fe, 2 * u₁)) s₀ +
-      memoryCost (iterate rootPushZeroStepProg (fe, u₁) k (cnts u₁)) s₀ := by
-    simp only [arg, fe, rootPoolPreAllocGenProg, rootPushZeroIterProg, memoryCost_bind', hr_res,
-      hr_st, hr_cnt, hs_r, memoryCost_pure, Nat.add_zero]
-  rw [hst_lp] at hpot_lp
+  have hupd0 : Function.update cnts u₁ (cnts u₁ + 0) = cnts := Function.update_eq_self u₁ cnts
+  obtain ⟨hsafe, hiter_ft⟩ := Memory.FramedTriple.iterate_with_potential (w := w) (s := s₀)
+    (body := rootPushZeroStepProg) (safe := RootPushZeroStepPre) (d := (fe, u₁))
+    (c := 46 * fe.slabSize + 50) (n := k) (B := 204) (a₀ := cnts u₁) (S := p3r_reg h w base)
+    (fun j _ t => 100 * rootPoolPot pe (Function.update cnts u₁ (cnts u₁ + j)) t.mem)
+    (PreAllocInv h w base u₁ cnts vals s₀)
+    ⟨rfl, rfl, hwf, ModifiesStore.refl _ _, hcnt, fun _ _ _ => rfl, fun _ _ => rfl,
+      ⟨vals, hupd0.symm ▸ hrep, fun _ _ _ => rfl, fun _ _ => rfl, fun _ _ _ => by omega⟩⟩
+    (fun _ hj _ _ hi _ => rootPushZeroStep_spec hv₀ hfr hu hcap_r hcap_p hj hi)
+    (fun _ _ hi _ hpot => And.intro hi hpot)
+  obtain ⟨_, s_end, _, _, hlp_eq, _, hf, hpot_lp⟩ := hiter_ft.exists_eq
   have hpa : memoryCost (rootPoolPreAllocGenProg arg) s₀ +
       100 * rootPoolPot pe (Function.update cnts u₁ (cnts u₁ + k)) s_end.mem ≤
       100 * rootPoolPot pe cnts s₀.mem + 2 + 204 * k := by
-    dsimp only [pe, fe] at hmc_all hpot_lp hmc_r ⊢
+    simp only [arg, fe, pe, rootPoolPreAllocGenProg, rootPushZeroIterProg, memoryCost_bind',
+      hr_res, hr_st, hr_cnt, hs_r, memoryCost_pure, Nat.add_zero,
+      Function.update_eq_self] at hpot_lp hmc_r ⊢
     omega
-  refine ⟨⟨show 2 < 2 ^ w by omega, h2u.trans h2nr',
-    ⟨layoutTotalBits h, V, hv₀, h2u⟩, ?_⟩, ?_⟩
+  refine ⟨⟨show 2 < 2 ^ w by omega, h2u.trans h2nr', ⟨layoutTotalBits h, V, hv₀, h2u⟩, ?_⟩, ?_⟩
   · dsimp only [arg]
-    rw [hr_res, hr_st, hr_cnt, hs_r]
-    exact hsafe
+    rwa [hr_res, hr_st, hr_cnt, hs_r]
   · dsimp only [arg, rootPoolPreAllocGenProg, rootPushZeroIterProg]
     refine hr_ft.call_eq (c₂ := (46 * fe.slabSize + 50) * k) (Set.empty_subset _) ?_
     rw [hr_cnt, hs_r]
@@ -689,72 +617,81 @@ slice alone. -/
     (rootSpanWith h .seeds u₁ .btree).port = rg ∧
       i ∈ (rootSpanWith h .seeds u₁ .btree).bits, ∅⟩
 
+private abbrev p3r_extDec (a : Pass3PrepRootExtArgs) : SlotDecodeCfg :=
+  ⟨0, 0, 0, 0, 0, 0, 0, a.descFieldBits, a.extTabBitOff, 0, 0, 0, 0, 0,
+    ⟨a.fe.w, a.fe.streamBase, 0, 0, 0, 0, 0, 0, 0, 0⟩⟩
+
+private def p3r_readExtProg : Pass3PrepRootExtArgs × ℕ → Memory.Prog ExtEntry
+  | (a, i) => readExtEntryGenProg
+      (⟨0, 0, 0, 0, 0, 0, 0, a.descFieldBits, a.extTabBitOff, 0, 0, 0, 0, 0,
+        ⟨a.fe.w, a.fe.streamBase, 0, 0, 0, 0, 0, 0, 0, 0⟩⟩, i)
+
+private theorem realizesBounded_p3r_readExt :
+    RealizesBounded .exact p3r_readExtProg encode encode
+      (fun w (a, i) s => ReadExtEntryPre w (p3r_extDec a, i) s) (fun _ _ => 0) := by
+  realize [realizesBounded_readExtEntryGen]
+  rcases d with ⟨a, i⟩
+  exact h
+
+private theorem p3r_readExt_sc (a : Pass3PrepRootExtArgs) (i : ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientState s (p3r_readExtProg (a, i)) = s ∧
+    memoryCost (p3r_readExtProg (a, i)) s = 8 ∧
+    (Memory.spec 0).clientResult s (p3r_readExtProg (a, i)) =
+      readExtEntry (p3r_extDec a) s.mem i :=
+  readExtEntry_state_and_cost (p3r_extDec a) i s
+
 private def prepExtCountStepProg : (Pass3PrepRootExtArgs × ℕ) × ℕ → Memory.Prog ℕ
   | ((a, i), acc) => do
-    let jExt ← readBitsAtGenProg
-      ⟨a.fe.streamBase, a.extTabBitOff + i * (4 * a.descFieldBits), a.descFieldBits, a.fe.w⟩
-    if jExt = 1 then pure (acc + 1) else pure acc
+    let e ← p3r_readExtProg (a, i)
+    if e.jExt = 1 then pure (acc + 1) else pure acc
 
 private def PrepExtCountStepPre (w : ℕ) : (Pass3PrepRootExtArgs × ℕ) × ℕ → Memory.State → Prop
   | ((a, i), acc), s =>
-    let b := a.extTabBitOff + i * (4 * a.descFieldBits)
-    Fits w 4 ∧ Fits w (4 * a.descFieldBits) ∧ Fits w b ∧ Fits w (acc + 1) ∧
-    BitAccessPre w ⟨a.fe.streamBase, b, a.descFieldBits, a.fe.w⟩ s
+    Fits w 1 ∧ Fits w (acc + 1) ∧ ReadExtEntryPre w (p3r_extDec a, i) s
 
 private theorem realizesBounded_prepExtCountStep :
     RealizesBounded .exact prepExtCountStepProg encode encode
       PrepExtCountStepPre (fun _ _ => 0) := by
-  realize [realizesBounded_readBitsAtGen]
+  realize [realizesBounded_p3r_readExt]
   all_goals
     rcases d with ⟨⟨a, i⟩, acc⟩
-    obtain ⟨_, _, _, _, hrd⟩ := h
-    first | exact hrd | wram_omega
+    obtain ⟨_, _, _⟩ := h
+    assumption
 
 private def prepExtDelStepProg : Pass3PrepRootExtArgs × ℕ → Memory.Prog Unit
   | (a, i) => do
-    let b := a.extTabBitOff + i * (4 * a.descFieldBits)
-    let jExt ← readBitsAtGenProg ⟨a.fe.streamBase, b, a.descFieldBits, a.fe.w⟩
-    if jExt = 1 then do
-      let hasOld ← readBitsAtGenProg
-        ⟨a.fe.streamBase, b + 2 * a.descFieldBits, a.descFieldBits, a.fe.w⟩
-      if hasOld = 1 then do
-        let oldId1 ← readBitsAtGenProg
-          ⟨a.fe.streamBase, b + 3 * a.descFieldBits, a.descFieldBits, a.fe.w⟩
+    let e ← p3r_readExtProg (a, i)
+    if e.jExt = 1 then
+      if e.hasOld = 1 then do
         let se ← mkRootSliceEnvGenProg (a.fe, a.rootU1)
-        btreeDeleteGenProg (se, oldId1)
+        btreeDeleteGenProg (se, e.oldId1)
       else pure ()
     else pure ()
 
 private def PrepExtDelStepPre (w : ℕ) : Pass3PrepRootExtArgs × ℕ → Memory.State → Prop
   | (a, i), s =>
-    let fb := a.descFieldBits
-    let b := a.extTabBitOff + i * (4 * fb)
-    Fits w 4 ∧ Fits w (4 * fb) ∧ Fits w (b + 3 * fb) ∧
-    BitAccessPre w ⟨a.fe.streamBase, b, fb, a.fe.w⟩ s ∧
-    BitAccessPre w ⟨a.fe.streamBase, b + 2 * fb, fb, a.fe.w⟩ s ∧
-    BitAccessPre w ⟨a.fe.streamBase, b + 3 * fb, fb, a.fe.w⟩ s ∧
+    let e := readExtEntry (p3r_extDec a) s.mem i
+    Fits w 1 ∧ ReadExtEntryPre w (p3r_extDec a, i) s ∧
     MkRootSliceEnvPre w (a.fe, a.rootU1) s ∧
-    (readBitsAt a.fe.streamBase b fb a.fe.w s.mem = 1 →
-      readBitsAt a.fe.streamBase (b + 2 * fb) fb a.fe.w s.mem = 1 →
-      BTreeQueryPre w (rootSliceEnv a.fe a.rootU1,
-        readBitsAt a.fe.streamBase (b + 3 * fb) fb a.fe.w s.mem) s)
+    (e.jExt = 1 → e.hasOld = 1 → BTreeQueryPre w (rootSliceEnv a.fe a.rootU1, e.oldId1) s)
 
 private theorem realizesBounded_prepExtDelStep :
     RealizesBounded .exact prepExtDelStepProg encode encode
       PrepExtDelStepPre (fun _ _ => 0) := by
-  realize [realizesBounded_readBitsAtGen, realizesBounded_mkRootSliceEnvGen,
+  realize [realizesBounded_p3r_readExt, realizesBounded_mkRootSliceEnvGen,
     realizesBounded_btreeDeleteGen]
   all_goals
     rcases d with ⟨a, i⟩
-    obtain ⟨_, _, _, hr0, hr2, hr3, hmk, hdel⟩ := h
-    try simp only [clientState_readBitsAtGenProg, clientResult_readBitsAtGenProg,
-      clientState_mkRootSliceEnvGenProg, clientResult_mkRootSliceEnvGenProg] at *
+    obtain ⟨_, _, _, hdel⟩ := h
     first
-    | exact hr0 | exact hr2 | exact hr3 | exact hmk
-    | exact hdel (by omega) (by omega) | wram_omega
+    | assumption
+    | (obtain ⟨hst, _, hres⟩ := p3r_readExt_sc a i s
+       simp only [hst, hres, clientState_mkRootSliceEnvGenProg,
+         clientResult_mkRootSliceEnvGenProg] at *
+       first | assumption | exact hdel (by omega) (by omega))
 
 /-- Non-exposed parameter-free (`¬ReadsWidth`) external-table root B+-tree deletion-prep program
-(`cost ≤ 282 * extLen + 2`). -/
+(`cost ≤ 290 * extLen + 2`). -/
 def pass3PrepRootExtGenProg (a : Pass3PrepRootExtArgs) : Memory.Prog Pass3PrepRootExtOut := do
   let c1Ext ← forRangeFoldProg prepExtCountStepProg a a.extLen 0
   let insCnt ← readRootHdrGenProg (a.fe, 2 * a.rootU1 + 1)
@@ -787,14 +724,16 @@ theorem realizesBounded_pass3PrepRootExt :
     RealizesBounded .exact pass3PrepRootExtGenProg encode encode
       Pass3PrepRootExtPre (fun _ _ => 0) := by
   have hCnt := realizesBounded_forRangeFoldProg realizesBounded_prepExtCountStep
-    fun ⟨⟨_, _⟩, _⟩ _ => by
+    fun ⟨⟨a, i⟩, _⟩ s => by
+      obtain ⟨_, hmc, _⟩ := p3r_readExt_sc a i s
       dsimp only [prepExtCountStepProg]
-      rw [memoryCost_bind', memoryCost_readBitsAtGenProg]
+      rw [memoryCost_bind', hmc]
       omega
   have hDel := realizesBounded_forRangeProg realizesBounded_prepExtDelStep
-    fun ⟨_, _⟩ _ => by
+    fun ⟨a, i⟩ s => by
+      obtain ⟨_, hmc, _⟩ := p3r_readExt_sc a i s
       dsimp only [prepExtDelStepProg]
-      rw [memoryCost_bind', memoryCost_readBitsAtGenProg]
+      rw [memoryCost_bind', hmc]
       omega
   realize [hCnt, realizesBounded_readRootHdrGen, hDel]
   all_goals
@@ -844,55 +783,57 @@ private theorem p3r_extSlot_end {i extLen : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max)
     (hext : extLen ≤ workMaxSubtreeItems (canonicalSchedule h)) (hi : i < extLen) :
     let P := canonicalSchedule h
-    workRootOverflowSlotsOffOf P + i * (4 * descFieldBits P) + 4 * descFieldBits P ≤
-      forestBitOffOf P :=
-  ((Nat.add_assoc _ _ _).le.trans (Nat.add_le_add_left
-    (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (hi.trans_le hext)) _)).trans
+    workRootOverflowSlotsOffOf P + (i + 1) * (4 * descFieldBits P) ≤ forestBitOffOf P :=
+  (Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.succ_le_of_lt (hi.trans_le hext))) _).trans
     (canonical_extTab_end_le_forest h)
+
+private theorem p3r_readExt_spec {w base u₁ extLen i : ℕ}
+    {h : ValidRegime U V n R p_min q_min p_max q_max} {s : Memory.State}
+    (hctx : CanonicalPreForestCtx h w)
+    (hfr_f : (canonicalTreeLayout h w base).mm.streamBase +
+      packedWords (forestBitOffOf (canonicalSchedule h)) 1 w ≤ s.frontier)
+    (hext : extLen ≤ workMaxSubtreeItems (canonicalSchedule h)) (hi : i < extLen) :
+    let tl := canonicalTreeLayout h w base
+    let arg : Pass3PrepRootExtArgs :=
+      ⟨tl.fe, tl.wl.workRootOverflowSlotsOff, tl.dfs.descFieldBits, u₁, extLen⟩
+    let dec := mkCanonicalSlotDecodeCfg h w base 0 u₁ 0
+    ReadExtEntryPre w (p3r_extDec arg, i) s ∧
+    Memory.FramedTriple w s (p3r_readExtProg (arg, i)) 8 ∅ fun r t =>
+      r = readExtEntry dec s.mem i ∧ t = s := by
+  intro tl arg _
+  have hend := p3r_extSlot_end h hext hi
+  exact readExtEntry_spec (w := w) (totalBits := forestBitOffOf (canonicalSchedule h))
+    (dec := p3r_extDec arg) rfl hctx.fb_pos hctx.fb_le_w hend
+    (lt_of_le_of_lt hend hctx.fit_fbo) hfr_f
 
 private theorem prepExtCountLoop_spec {w base u₁ extLen : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} {s₀ : Memory.State}
     (hctx : CanonicalPreForestCtx h w)
     (hfr_f : (canonicalTreeLayout h w base).mm.streamBase +
       packedWords (forestBitOffOf (canonicalSchedule h)) 1 w ≤ s₀.frontier)
-    (hext : extLen ≤ workMaxSubtreeItems (canonicalSchedule h)) :
+    (hext : extLen ≤ workMaxSubtreeItems (canonicalSchedule h)) (hext_fit : extLen < 2 ^ w) :
     let tl := canonicalTreeLayout h w base
     let dec := mkCanonicalSlotDecodeCfg h w base 0 u₁ 0
     let arg : Pass3PrepRootExtArgs :=
       ⟨tl.fe, tl.wl.workRootOverflowSlotsOff, tl.dfs.descFieldBits, u₁, extLen⟩
     forRangeFoldSafe prepExtCountStepProg PrepExtCountStepPre w arg extLen 0 s₀ ∧
-    Memory.FramedTriple w s₀ (forRangeFoldProg prepExtCountStepProg arg extLen 0) (2 * extLen) ∅
+    Memory.FramedTriple w s₀ (forRangeFoldProg prepExtCountStepProg arg extLen 0) (8 * extLen) ∅
       fun c t =>
         c = ((Finset.range extLen).filter fun i => (readExtEntry dec s₀.mem i).jExt = 1).card ∧
         t = s₀ := by
   intro tl dec arg
-  let P := canonicalSchedule h
-  let fb := descFieldBits P
-  have hfb1 : 1 ≤ fb := hctx.fb_pos
-  have hfbo_lt : forestBitOffOf P < 2 ^ w := hctx.fit_fbo
-  have hext_le : extLen ≤ forestBitOffOf P := hext.trans <|
-    ((Nat.le_mul_of_pos_right _ (by omega : 0 < 4 * fb)).trans (Nat.le_add_left _ _)).trans
-      (canonical_extTab_end_le_forest h)
   refine forRangeFoldProg_framed
     (fun k acc t =>
       acc = ((Finset.range k).filter fun i => (readExtEntry dec s₀.mem i).jExt = 1).card ∧ t = s₀)
     ⟨by simp only [Finset.range_zero, Finset.filter_empty, Finset.card_empty], rfl⟩
     (fun i hi acc t ⟨hacc, ht⟩ _ => ?_) fun _ _ hx _ => hx
   rw [ht]
-  have hend : workRootOverflowSlotsOffOf P + i * (4 * fb) + 4 * fb ≤ forestBitOffOf P :=
-    p3r_extSlot_end h hext hi
+  obtain ⟨hrp, hrft⟩ := p3r_readExt_spec (u₁ := u₁) hctx hfr_f hext hi
   have hacc_le : acc ≤ i := hacc ▸ (Finset.card_filter_le _ _).trans_eq (Finset.card_range i)
-  refine ⟨⟨show 4 < 2 ^ w by omega, show 4 * fb < 2 ^ w by omega,
-    show workRootOverflowSlotsOffOf P + i * (4 * fb) < 2 ^ w by omega,
-    show acc + 1 < 2 ^ w by omega,
-    ⟨forestBitOffOf P, rfl, hctx.w_pos, hctx.fb_le_w,
-      show workRootOverflowSlotsOffOf P + i * (4 * fb) < forestBitOffOf P by omega, hfr_f⟩⟩, ?_⟩
-  dsimp only [prepExtCountStepProg, arg]
-  refine readBitsAtGenProg_framedTriple_bind (totalBits := forestBitOffOf P) (c₂ := 0) hctx.w_pos
-    tl.mm.streamBase (workRootOverflowSlotsOffOf P + i * (4 * fb)) fb (by omega) hfr_f ?_
-  change Memory.FramedTriple w s₀
-    (if (readExtEntry dec s₀.mem i).jExt = 1 then pure (acc + 1) else pure acc) 0 ∅ _
-  by_cases hj : (readExtEntry dec s₀.mem i).jExt = 1
+  refine ⟨⟨Nat.one_lt_two_pow hctx.w_pos.ne', show acc + 1 < 2 ^ w by omega, hrp⟩, ?_⟩
+  dsimp only [prepExtCountStepProg, dec] at hacc ⊢
+  refine hrft.call_eq (c₂ := 0) subset_rfl ?_
+  by_cases hj : (readExtEntry (mkCanonicalSlotDecodeCfg h w base 0 u₁ 0) s₀.mem i).jExt = 1
   · rw [ite_eq_left hj]
     refine Memory.FramedTriple.pure ⟨?_, rfl⟩
     rw [Finset.range_add_one, Finset.filter_insert, ite_eq_left hj,
@@ -920,6 +861,8 @@ private theorem prepExtDelStep_spec {w base u₁ extLen i : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
     {mapFn₀ : ℕ → Option ℕ} {s₀ t : Memory.State}
     (hctx : CanonicalPreForestCtx h w)
+    (hfr_f : (canonicalTreeLayout h w base).mm.streamBase +
+      packedWords (forestBitOffOf (canonicalSchedule h)) 1 w ≤ s₀.frontier)
     (hv₀ : RootForestEnvValid w (layoutTotalBits h) V (canonicalTreeLayout h w base).fe s₀)
     (hu : u₁ < (canonicalTreeLayout h w base).fe.numRoots)
     (hext : extLen ≤ workMaxSubtreeItems (canonicalSchedule h)) (hi : i < extLen)
@@ -932,49 +875,37 @@ private theorem prepExtDelStep_spec {w base u₁ extLen i : ℕ}
     let arg : Pass3PrepRootExtArgs :=
       ⟨tl.fe, tl.wl.workRootOverflowSlotsOff, tl.dfs.descFieldBits, u₁, extLen⟩
     PrepExtDelStepPre w (arg, i) t ∧
-    Memory.FramedTriple w t (prepExtDelStepProg (arg, i)) 280 (p3r_reg h w base)
+    Memory.FramedTriple w t (prepExtDelStepProg (arg, i)) 282 (p3r_reg h w base)
       fun _ t' => p3r_delInv h w base u₁ mapFn₀ s₀ (i + 1) t' := by
   intro tl arg
   obtain ⟨hfr_t, hwf_t, hsl, hdis_t⟩ := hinv
-  let P := canonicalSchedule h
   let fe := tl.fe
-  let fb := descFieldBits P
-  let b := workRootOverflowSlotsOffOf P + i * (4 * fb)
   let e := readExtEntry (mkCanonicalSlotDecodeCfg h w base 0 u₁ 0) s₀.mem i
   have hv := hv₀.of_frontier hfr_t.ge
-  have hfb1 : 1 ≤ fb := hctx.fb_pos
-  have hfbo_lt : forestBitOffOf P < 2 ^ w := hctx.fit_fbo
-  have hfbo_tb : forestBitOffOf P < layoutTotalBits h := forestBitOff_lt_layoutTotalBits h
-  have hend : b + 4 * fb ≤ forestBitOffOf P := p3r_extSlot_end h hext hi
-  have hfbo_sl : forestBitOffOf P ≤ rootSliceOff (canonicalTreeLayout h w base).fe u₁ :=
+  obtain ⟨hrp, hrft⟩ := p3r_readExt_spec (u₁ := u₁) hctx (hfr_f.trans_eq hfr_t.symm) hext hi
+  have hfbo_sl : forestBitOffOf (canonicalSchedule h) ≤ rootSliceOff fe u₁ :=
     (Nat.le_add_right _ _).trans (Nat.le_add_right _ _)
-  have he0 : readBitsAt fe.streamBase b fb w t.mem = e.jExt := hdis_t b fb (.inl (by omega))
-  have he2 : readBitsAt fe.streamBase (b + 2 * fb) fb w t.mem = e.hasOld :=
-    hdis_t (b + 2 * fb) fb (.inl (by omega))
-  have he3 : readBitsAt fe.streamBase (b + 3 * fb) fb w t.mem = e.oldId1 :=
-    hdis_t (b + 3 * fb) fb (.inl (by omega))
+  have he : readExtEntry (mkCanonicalSlotDecodeCfg h w base 0 u₁ 0) t.mem i = e :=
+    SubtreePrePass.readExtEntry_congr fun o wd _ hhi =>
+      hdis_t o wd (.inl (hhi.trans (le_trans (p3r_extSlot_end h hext hi) hfbo_sl)))
   have hbrep := validRootSlice_toBTreeSliceRep (h := h) (fe := fe) u₁ rfl hins hsl
-  have hba (o : ℕ) (ho : o < layoutTotalBits h) : BitAccessPre w ⟨fe.streamBase, o, fb, w⟩ t :=
-    ⟨layoutTotalBits h, rfl, hctx.w_pos, hctx.fb_le_w, ho, hv.frontier_le⟩
-  refine ⟨⟨show 4 < 2 ^ w by omega, show 4 * fb < 2 ^ w by omega,
-    show b + 3 * fb < 2 ^ w by omega, hba b (by omega), hba (b + 2 * fb) (by omega),
-    hba (b + 3 * fb) (by omega), ⟨layoutTotalBits h, V, hv, hu⟩, fun hj ho =>
-      ⟨layoutTotalBits h, fe.nSlice, _, hv.slice hu, hbrep,
-        lt_of_eq_of_lt he3 (hid (he0.symm.trans hj) (he2.symm.trans ho))⟩⟩, ?_⟩
+  refine ⟨⟨Nat.one_lt_two_pow hctx.w_pos.ne', hrp, ⟨layoutTotalBits h, V, hv, hu⟩,
+    fun hj ho => ⟨layoutTotalBits h, fe.nSlice, _, hv.slice hu, hbrep,
+      lt_of_eq_of_lt (congrArg ExtEntry.oldId1 he)
+        (hid ((congrArg ExtEntry.jExt he).symm.trans hj)
+          ((congrArg ExtEntry.hasOld he).symm.trans ho))⟩⟩, ?_⟩
+  have hskip (hne : ¬ (e.jExt = 1 ∧ e.hasOld = 1)) :
+      p3r_delInv h w base u₁ mapFn₀ s₀ (i + 1) t := by
+    refine ⟨hfr_t, hwf_t, ?_, hdis_t⟩
+    dsimp only [clearedRootMap]
+    rwa [ite_eq_right hne]
   dsimp only [prepExtDelStepProg, arg]
-  refine readBitsAtGenProg_framedTriple_bind (c₂ := 278) hctx.w_pos fe.streamBase b fb
-    (by omega) hv.frontier_le ?_
-  rw [he0]
+  refine hrft.call_eq (c₂ := 274) (Set.empty_subset _) ?_
+  rw [he]
   by_cases hj : e.jExt = 1
   · rw [ite_eq_left hj]
-    refine readBitsAtGenProg_framedTriple_bind (c₂ := 276) hctx.w_pos fe.streamBase (b + 2 * fb) fb
-      (by omega) hv.frontier_le ?_
-    rw [he2]
     by_cases ho : e.hasOld = 1
-    · rw [ite_eq_left ho]
-      refine readBitsAtGenProg_framedTriple_bind (c₂ := 274) hctx.w_pos fe.streamBase (b + 3 * fb)
-        fb (by omega) hv.frontier_le ?_
-      rw [he3, mkRootSliceEnvGenProg_eq, pure_bind]
+    · rw [ite_eq_left ho, mkRootSliceEnvGenProg_eq, pure_bind]
       have hq : e.oldId1 < 2 ^ (rootSliceEnv fe u₁).fpBits := hid hj ho
       refine (btreeDeleteGenProg_framedTriple (hv.slice hu) hwf_t hbrep hq).mono le_rfl
         fun _ t' ⟨hwf', hfr', hsl', _, hdis', _⟩ =>
@@ -983,80 +914,33 @@ private theorem prepExtDelStep_spec {w base u₁ extLen i : ℕ}
       rw [ite_eq_left ⟨hj, ho⟩]
       exact validRootSlice_delete_spec (fe := fe) (u₁ := u₁) rfl hins hsl hq hsl'
     · rw [ite_eq_right ho]
-      refine Memory.FramedTriple.pure ⟨hfr_t, hwf_t, ?_, hdis_t⟩
-      dsimp only [clearedRootMap]
-      rwa [ite_eq_right fun hx => ho hx.2]
+      exact Memory.FramedTriple.pure (hskip fun hx => ho hx.2)
   · rw [ite_eq_right hj]
-    refine Memory.FramedTriple.pure ⟨hfr_t, hwf_t, ?_, hdis_t⟩
-    dsimp only [clearedRootMap]
-    rwa [ite_eq_right fun hx => hj hx.1]
+    exact Memory.FramedTriple.pure (hskip fun hx => hj hx.1)
 
-private theorem prepExtDelLoop_post {w base u₁ extLen : ℕ}
-    {h : ValidRegime U V n R p_min q_min p_max q_max}
-    {mapFn₀ : ℕ → Option ℕ} {s₀ t : Memory.State}
-    (hfr : base + totalSpaceWords h w ≤ s₀.frontier)
-    (hu : u₁ < (canonicalTreeLayout h w base).fe.numRoots)
-    (hinv : p3r_delInv h w base u₁ mapFn₀ s₀ extLen t)
-    (hmod : Memory.Modifies (p3r_reg h w base) s₀ t)
-    (hle : ¬ 2 * (canonicalTreeLayout h w base).fe.tableCap1 <
-      readRootInsCount (canonicalTreeLayout h w base).fe s₀.mem u₁ +
-      ((Finset.range extLen).filter fun i =>
-        (readExtEntry (mkCanonicalSlotDecodeCfg h w base 0 u₁ 0) s₀.mem i).jExt = 1).card) :
-    Pass3PrepRootExtPost h w base u₁ extLen mapFn₀ s₀
-      ⟨((Finset.range extLen).filter fun i =>
-        (readExtEntry (mkCanonicalSlotDecodeCfg h w base 0 u₁ 0) s₀.mem i).jExt = 1).card, 1⟩
-      t := by
-  let fe := (canonicalTreeLayout h w base).fe
-  obtain ⟨hfr_t, hwf_t, hsl_t, hdis_t⟩ := hinv
-  obtain ⟨_, _, h23, h34, _⟩ := rootOff_le fe
-  have hsl_pool : rootSliceOff fe u₁ + oneSliceBits fe ≤ rootPoolOff fe :=
-    (p3r_rootSlice_end_le_key hu).trans (h23.trans h34)
-  have hge := fun o wd (hlo : rootPoolOff fe ≤ o) => hdis_t o wd (.inr (hsl_pool.trans hlo))
-  obtain ⟨hbo, hbl⟩ := p3r_rootBTree_span_eq (w := w) (base := base) h u₁
-  have hcm : ModifiesStore (pass3PrepRootExtFp h u₁)
-      (coreView h w base s₀.mem) (coreView h w base t.mem) :=
-    coreModifies_of_stream_bits h (pass3PrepRootExtFp h u₁) hmod hfr fun o _ hcb => by
-      have hs := p3r_span_cb h hcb (rootSpanWith h .seeds u₁ .btree)
-        (rootSpanWith_fit h (.inl rfl) hu .btree) fun _ hx => ⟨rfl, hx⟩
-      rw [hbo, hbl] at hs
-      exact hdis_t o 1 hs
-  refine ⟨hfr_t, hwf_t, hcm, rfl, ?_,
-    rootForestPot_eq_of_hdr_dir
-      (fun o _ hhi => hdis_t o fe.ptrBits (.inl (hhi.trans (Nat.le_add_right _ _))))
-      (fun o hlo _ => hge o fe.ptrBits hlo),
-    (rootPool_frame_of_ge (V := 0) (fe := fe) hge).2⟩
-  dsimp only
-  rw [ite_eq_right hle]
-  exact ⟨rfl, hsl_t⟩
-
-private theorem p3r_prepExt_sum_fit {w base extLen c1 insCnt : ℕ}
+private theorem p3r_prepExt_sum_fit {w base extLen insCnt : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} {s₀ : Memory.State}
     (hctx : CanonicalPreForestCtx h w)
     (hv : RootForestEnvValid w (layoutTotalBits h) V (canonicalTreeLayout h w base).fe s₀)
-    (hext : extLen ≤ workMaxSubtreeItems (canonicalSchedule h)) (hc1 : c1 ≤ extLen)
+    (hext : extLen ≤ workMaxSubtreeItems (canonicalSchedule h))
     (hins : insCnt ≤ 2 * (canonicalTreeLayout h w base).fe.tableCap1) :
-    2 * (canonicalTreeLayout h w base).fe.tableCap1 < 2 ^ w ∧ insCnt + c1 < 2 ^ w := by
+    2 * (canonicalTreeLayout h w base).fe.tableCap1 < 2 ^ w ∧ insCnt + extLen < 2 ^ w := by
   let fe := (canonicalTreeLayout h w base).fe
-  have htm : 8 ≤ fe.tMin := hv.tMin_ge
-  have hfp2 : 4 < fe.fpBits + 2 :=
-    (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp
-      ((show 2 ^ 4 ≤ 2 * fe.tMin by omega).trans_lt hv.two_tMin_lt_pow)
+  have hfp2 : 4 < fe.fpBits + 2 := (Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp
+    ((Nat.mul_le_mul_left 2 hv.tMin_ge).trans_lt hv.two_tMin_lt_pow)
   have h2tc : 2 * fe.tableCap1 ≤ fe.numRoots * fe.tableCap1 * fe.fpBits :=
     (Nat.mul_comm 2 _).le.trans
       (Nat.mul_le_mul (Nat.le_mul_of_pos_left _ hv.numRoots_pos) (by omega))
-  have hrf : fe.numRoots * fe.tableCap1 * fe.fpBits ≤ rootForestBits fe := by
-    dsimp only [rootForestBits, rootForestMetaBits]
-    omega
-  have hfb1 := hctx.fb_pos
   have hwm : workMaxSubtreeItems (canonicalSchedule h) ≤ fe.forestBitOff :=
-    ((Nat.le_mul_of_pos_right _ (by omega : 0 < 4 * descFieldBits (canonicalSchedule h))).trans
+    ((Nat.le_mul_of_pos_right _ (Nat.mul_pos (by decide : 0 < 4) hctx.fb_pos)).trans
       (Nat.le_add_left _ _)).trans (canonical_extTab_end_le_forest h)
-  have hend : fe.forestBitOff + rootForestBits fe < 2 ^ w :=
-    hv.forestEnd_lt_totalBits.trans_le hv.totalBits_le_pow
-  dsimp only [fe] at h2tc hrf hwm hend
+  have hsub := (rootForest_subterms_lt_pow hv).1
+  have hw_eq : fe.w = w := rfl
+  dsimp only [fe] at h2tc hwm hw_eq
+  rw [hw_eq] at hsub
   exact ⟨by omega, by omega⟩
 
-/-- Paired safety and `Memory.FramedTriple` specification (`cost ≤ 282 * extLen + 2`) for
+/-- Paired safety and `Memory.FramedTriple` specification (`cost ≤ 290 * extLen + 2`) for
 `pass3PrepRootExtGenProg`, using `insCnt := readRootInsCount fe s₀.mem u₁` and
 `dec := mkCanonicalSlotDecodeCfg h w base 0 u₁ 0`. Entries with `hasOld = 0` or `hasOld ≥ 2` are
 skipped during deletion while still counted in `c1Ext` when `jExt = 1`. -/
@@ -1081,7 +965,7 @@ theorem pass3PrepRootExt_spec {w base u₁ extLen : ℕ}
     let arg : Pass3PrepRootExtArgs :=
       ⟨fe, tl.wl.workRootOverflowSlotsOff, tl.dfs.descFieldBits, u₁, extLen⟩
     Pass3PrepRootExtPre w arg s₀ ∧
-    Memory.FramedTriple w s₀ (pass3PrepRootExtGenProg arg) (282 * extLen + 2)
+    Memory.FramedTriple w s₀ (pass3PrepRootExtGenProg arg) (290 * extLen + 2)
       (Set.Ico fe.streamBase (fe.streamBase + packedWords (layoutTotalBits h) 1 w))
       fun out t => Pass3PrepRootExtPost h w base u₁ extLen mapFn₀ s₀ out t := by
   intro tl fe arg
@@ -1089,54 +973,60 @@ theorem pass3PrepRootExt_spec {w base u₁ extLen : ℕ}
   let insCnt := readRootInsCount fe s₀.mem u₁
   let c1 := ((Finset.range extLen).filter fun i => (readExtEntry dec s₀.mem i).jExt = 1).card
   have hctx := canonical_preForest_ctx h hU
+  have hfr_f := canonical_forest_frontier hfr
   have hv₀ := canonical_rootForestEnvValid (base := base) h hU hV hfr
   obtain ⟨_, h2nr, _⟩ := rootForest_subterms_lt_pow hv₀
-  have h2nr' : 2 * fe.numRoots < 2 ^ w := h2nr
-  have hu' : u₁ < fe.numRoots := hu
+  have h2nr' : 2 * (canonicalTreeLayout h w base).fe.numRoots < 2 ^ w := h2nr
+  have h2u1 : 2 * u₁ + 1 < 2 * (canonicalTreeLayout h w base).fe.numRoots := by omega
+  obtain ⟨h2tc_w, hsum_w⟩ := p3r_prepExt_sum_fit hctx hv₀ hext hins
+  have hc1_le : c1 ≤ extLen := (Finset.card_filter_le _ _).trans_eq (Finset.card_range extLen)
   obtain ⟨hc_s, hc_raw⟩ :=
-    prepExtCountLoop_spec (u₁ := u₁) hctx (canonical_forest_frontier hfr) hext
+    prepExtCountLoop_spec (u₁ := u₁) hctx hfr_f hext ((Nat.le_add_left _ _).trans_lt hsum_w)
   obtain ⟨rc, s₁, hc_res, hc_st, hc_ft, _, hrc_eq, hs₁⟩ := hc_raw.exists_eq
   obtain ⟨ri, s₂, hr_res, hr_st, hr_ft, _, hri_eq, hs₂⟩ :=
-    (readRootHdr_framedTriple hv₀ (by omega : 2 * u₁ + 1 < 2 * fe.numRoots)).exists_eq
+    (readRootHdr_framedTriple hv₀ h2u1).exists_eq
   have hrc' : rc = c1 := hrc_eq
   have hri : ri = insCnt := hri_eq
-  have hc_st' : (Memory.spec 0).clientState s₀
-      (forRangeFoldProg prepExtCountStepProg arg arg.extLen 0) = s₀ := hc_st.trans hs₁
-  have hc_res' : (Memory.spec 0).clientResult s₀
-      (forRangeFoldProg prepExtCountStepProg arg arg.extLen 0) = c1 := hc_res.trans hrc'
-  have hr_st' : (Memory.spec 0).clientState s₀
-      (readRootHdrGenProg (arg.fe, 2 * arg.rootU1 + 1)) = s₀ := hr_st.trans hs₂
-  have hr_res' : (Memory.spec 0).clientResult s₀
-      (readRootHdrGenProg (arg.fe, 2 * arg.rootU1 + 1)) = insCnt := hr_res.trans hri
-  obtain ⟨h2tc_w, hsum_w⟩ := p3r_prepExt_sum_fit (c1 := c1) hctx hv₀ hext
-    ((Finset.card_filter_le _ _).trans_eq (Finset.card_range extLen)) hins
   obtain ⟨hd_s, hd_raw⟩ := forRangeProg_framed
     (body := prepExtDelStepProg) (bodySafe := PrepExtDelStepPre) (env := arg) (n := extLen)
     (p3r_delInv h w base u₁ mapFn₀ s₀) ⟨rfl, hwf, hsl, fun _ _ _ => rfl⟩
-    (fun i hi t hinv _ => prepExtDelStep_spec hctx hv₀ hu hext hi hins (hid i hi) hinv)
+    (fun i hi t hinv _ => prepExtDelStep_spec hctx hfr_f hv₀ hu hext hi hins (hid i hi) hinv)
     fun _ hx _ => hx
-  refine ⟨⟨show 2 < 2 ^ w by omega, show 2 * u₁ + 1 < 2 ^ w by omega, h2tc_w, hc_s,
-    ⟨layoutTotalBits h, V, hc_st'.symm ▸ hv₀, show 2 * u₁ + 1 < 2 * fe.numRoots by omega⟩,
-    ?_, fun _ => ?_⟩, ?_⟩
-  · rw [hc_st', hc_res', hr_res']
-    exact hsum_w
-  · rw [hc_st', hr_st']
-    exact hd_s
-  · dsimp only [pass3PrepRootExtGenProg]
-    refine (hc_ft.call_eq (c₂ := 2 + 280 * extLen) (Set.empty_subset _) ?_).mono
+  refine ⟨?_, ?_⟩
+  · dsimp only [Pass3PrepRootExtPre, arg, fe, tl]
+    rw [hc_st, hs₁, hc_res, hrc', hr_st, hs₂, hr_res, hri]
+    exact ⟨show 2 < 2 ^ w by omega, h2u1.trans h2nr', h2tc_w, hc_s,
+      ⟨layoutTotalBits h, V, hv₀, h2u1⟩,
+      (Nat.add_le_add_left hc1_le _).trans_lt hsum_w, fun _ => hd_s⟩
+  · dsimp only [pass3PrepRootExtGenProg, arg]
+    refine (hc_ft.call_eq (c₂ := 2 + 282 * extLen) (Set.empty_subset _) ?_).mono
       (by omega) fun _ _ hx => hx
     rw [hrc', hs₁]
-    refine hr_ft.call_eq (c₂ := 280 * extLen) (Set.empty_subset _) ?_
+    refine hr_ft.call_eq (c₂ := 282 * extLen) (Set.empty_subset _) ?_
     rw [hri, hs₂, pure_bind, pure_bind]
     by_cases hgt : 2 * fe.tableCap1 < insCnt + c1
-    · rw [show arg.fe.tableCap1 = fe.tableCap1 from rfl, ite_eq_left hgt]
-      refine Memory.FramedTriple.pure ⟨rfl, hwf, p3r_modRefl _ _, rfl, ?_, rfl, fun _ => rfl⟩
+    · rw [ite_eq_left hgt]
+      refine Memory.FramedTriple.pure ⟨rfl, hwf, ModifiesStore.refl _ _, rfl, ?_, rfl, fun _ => rfl⟩
       dsimp only
-      rw [ite_eq_left hgt]
-      exact ⟨rfl, rfl⟩
-    · rw [show arg.fe.tableCap1 = fe.tableCap1 from rfl, ite_eq_right hgt]
-      exact hd_raw.call (c₂ := 0) subset_rfl fun _ _ hinv hmod =>
-        Memory.FramedTriple.pure (prepExtDelLoop_post hfr hu hinv hmod hgt)
+      exact Eq.mpr (ite_eq_left hgt) ⟨rfl, rfl⟩
+    · rw [ite_eq_right hgt]
+      refine hd_raw.call (c₂ := 0) subset_rfl fun _ t ⟨hfr_t, hwf_t, hsl_t, hdis_t⟩ hmod => ?_
+      obtain ⟨_, _, h23, h34, _⟩ := rootOff_le fe
+      have hge o wd (hlo : rootPoolOff fe ≤ o) :=
+        hdis_t o wd (.inr (((rootSlice_end_le_key hu).trans (h23.trans h34)).trans hlo))
+      obtain ⟨hbo, hbl⟩ := p3r_rootBTree_span_eq (w := w) (base := base) h u₁
+      refine Memory.FramedTriple.pure ⟨hfr_t, hwf_t,
+        coreModifies_of_stream_bits h (pass3PrepRootExtFp h u₁) hmod hfr fun o _ hcb => ?_,
+        rfl, ?_, rootForestPot_eq_of_hdr_dir
+          (fun o _ hhi => hdis_t o fe.ptrBits (.inl (hhi.trans (Nat.le_add_right _ _))))
+          (fun o hlo _ => hge o fe.ptrBits hlo),
+        (rootPool_frame_of_ge (V := 0) (fe := fe) hge).2⟩
+      · have hs := p3r_span_cb h hcb (rootSpanWith h .seeds u₁ .btree)
+          (rootSpanWith_fit h (.inl rfl) hu .btree) fun _ hx => ⟨rfl, hx⟩
+        rw [hbo, hbl] at hs
+        exact hdis_t o 1 hs
+      · dsimp only
+        exact Eq.mpr (ite_eq_right hgt) ⟨rfl, hsl_t⟩
 
 end PrepRootExt
 
@@ -1398,7 +1288,7 @@ private theorem p3r_rebuild_mid {w base u₁ c1 opMode : ℕ}
   have hge_key : ∀ o wd, rootKeyArrOff fe ≤ o →
       readBitsAt fe.streamBase o wd w s₁.mem = readBitsAt fe.streamBase o wd w s₀.mem :=
     fun o wd ho => hdis₁ o wd (.inr (((p3r_rootHdr_end_le_slices hu).trans h12).trans ho))
-      (.inr ((p3r_rootSlice_end_le_key hu).trans ho))
+      (.inr ((rootSlice_end_le_key hu).trans ho))
   obtain ⟨hpf_rep, hpf_pot⟩ := rootPool_frame_of_ge (V := 2 ^ fe.valBits) (fe := fe)
     fun o wd ho => hge_key o wd ((h23.trans h34).trans ho)
   obtain ⟨hbo, hbl⟩ := p3r_rootBTree_span_eq (w := w) (base := base) h u₁
@@ -1414,7 +1304,7 @@ private theorem p3r_rebuild_mid {w base u₁ c1 opMode : ℕ}
   refine ⟨⟨hfr₁, hwf₁, hcm₁, hcnt₁, hins₁, fun u hu' hne => ?_,
     fun _ _ => ⟨hge_key _ _ (Nat.le_add_right _ _), hge_key _ _ (h23.trans (Nat.le_add_right _ _))⟩,
     hpf_rep cnts vals hrep, hsl₁⟩, hpf_pot cnts⟩
-  obtain ⟨hm0, hm1⟩ := p3r_rootHdr_mul u fe.ptrBits
+  obtain ⟨hm0, hm1⟩ := rootHdr_mul u fe.ptrBits
   have htr := Cslib.Tactic.StrideOmega.mul_trichotomy u u₁ (2 * fe.ptrBits)
   have hsl_le : fe.forestBitOff + u * (2 * fe.ptrBits) + 2 * fe.ptrBits ≤ rootSliceOff fe u₁ :=
     (p3r_rootHdr_end_le_slices hu').trans (Nat.le_add_right _ _)
@@ -1596,57 +1486,29 @@ private theorem p3r_mk_ext_witness {U V n R p_min q_min p_max q_max w flag : ℕ
       ⟨fe, tl.wl.workRootOverflowSlotsOff, tl.dfs.descFieldBits, 0, 1⟩
     ∃ s', (readExtEntry dec s'.mem 0).jExt = 1 ∧ (readExtEntry dec s'.mem 0).hasOld = flag ∧
       Pass3PrepRootExtPre w arg s' ∧
-      Memory.FramedTriple w s' (pass3PrepRootExtGenProg arg) (282 * 1 + 2) (p3r_reg h w 0)
+      Memory.FramedTriple w s' (pass3PrepRootExtGenProg arg) (290 * 1 + 2) (p3r_reg h w 0)
         fun out t => Pass3PrepRootExtPost h w 0 0 1 (rootMapOf fe s₁.mem 0) s' out t := by
   intro tl fe dec arg
-  let P := canonicalSchedule h
-  let fb := descFieldBits P
-  let eo := workRootOverflowSlotsOffOf P
   have hctx := canonical_preForest_ctx h hU
-  have hfb1 : 1 ≤ fb := hctx.fb_pos
-  have h2_fb : 2 ≤ 2 ^ fb := (Nat.pow_one 2).symm.le.trans (Nat.pow_le_pow_right Nat.two_pos hfb1)
-  have hend : eo + 4 * fb ≤ forestBitOffOf P := by
-    have hx := p3r_extSlot_end h hctx.wm_pos Nat.zero_lt_one
-    dsimp only at hx
-    rwa [Nat.zero_mul, Nat.add_zero] at hx
-  let m₁ := writeBitsAt fe.streamBase eo fb w s₁.mem 1
-  let m₂ := writeBitsAt fe.streamBase (eo + 2 * fb) fb w m₁ flag
-  let m₃ := writeBitsAt fe.streamBase (eo + 3 * fb) fb w m₂ 0
-  let s' : Memory.State := { mem := m₃, frontier := s₁.frontier }
-  have hwf' : Memory.WellFormed w s' :=
-    ((hwf.writeBitsAt hctx.fb_le_w 1).writeBitsAt hctx.fb_le_w flag).writeBitsAt hctx.fb_le_w 0
-  obtain ⟨_, hhdr, hsl, _⟩ := pool_write_frame (w := w) (fe := fe) (mem := s₁.mem) (mem' := m₃) rfl
-    fun o wd hlo _ => by
-      dsimp only [m₃, m₂, m₁]
-      change forestBitOffOf P ≤ o at hlo
-      rw [readBitsAt_writeBitsAt_of_disjoint hctx.w_pos (.inl (by omega)),
-        readBitsAt_writeBitsAt_of_disjoint hctx.w_pos (.inl (by omega)),
-        readBitsAt_writeBitsAt_of_disjoint hctx.w_pos (.inl (by omega))]
-  have hu0 : 0 < fe.numRoots := P.numNodes_pos 1
-  have hj : (readExtEntry dec s'.mem 0).jExt = 1 := by
-    change readBitsAt fe.streamBase (eo + 0 * (4 * fb)) fb w m₃ = 1
-    dsimp only [m₃, m₂, m₁]
-    rw [Nat.zero_mul, Nat.add_zero,
-      readBitsAt_writeBitsAt_of_disjoint hctx.w_pos (.inr (by omega)),
-      readBitsAt_writeBitsAt_of_disjoint hctx.w_pos (.inr (by omega)),
-      readBitsAt_writeBitsAt_self _ _ _ _ _ (by omega)]
-  have hho : (readExtEntry dec s'.mem 0).hasOld = flag := by
-    change readBitsAt fe.streamBase (eo + 0 * (4 * fb) + 2 * fb) fb w m₃ = flag
-    dsimp only [m₃, m₂]
-    rw [Nat.zero_mul, Nat.add_zero,
-      readBitsAt_writeBitsAt_of_disjoint hctx.w_pos (.inr (by omega)),
-      readBitsAt_writeBitsAt_self _ _ _ _ _ (hflag.trans_le h2_fb)]
-  have hid0 : (readExtEntry dec s'.mem 0).oldId1 = 0 := by
-    change readBitsAt fe.streamBase (eo + 0 * (4 * fb) + 3 * fb) fb w m₃ = 0
-    dsimp only [m₃]
-    rw [Nat.zero_mul, Nat.add_zero, readBitsAt_writeBitsAt_self _ _ _ _ _ (Nat.two_pow_pos _)]
-  obtain ⟨hp, hft⟩ := pass3PrepRootExt_spec (base := 0) (s₀ := s') hU hV hfr hwf' hu0 hctx.wm_pos
+  have h2_fb : 2 ≤ 2 ^ descFieldBits (canonicalSchedule h) :=
+    (Nat.pow_one 2).symm.le.trans (Nat.pow_le_pow_right Nat.two_pos hctx.fb_pos)
+  obtain ⟨_, hwe_raw⟩ := SubtreePrePass.writeExtEntry_canonical_spec (w := w) (base := 0)
+    (ℓ₀ := 0) (rootU1 := 0) (subRoot := 0) (idx := 0) hU (canonical_forest_frontier hfr) hwf
+    hctx.wm_pos ⟨1, 0, flag, 0⟩ (Nat.one_lt_two_pow (Nat.pos_iff_ne_zero.mp hctx.fb_pos))
+    (Nat.two_pow_pos _) (hflag.trans_le h2_fb) (Nat.two_pow_pos _)
+  obtain ⟨_, s', _, _, _, _, hw⟩ := hwe_raw.exists_eq
+  obtain ⟨_, hhdr, hsl, _⟩ := pool_write_frame (w := w) (fe := fe) (mem := s₁.mem)
+    (mem' := s'.mem) rfl fun o wd hlo _ =>
+      hw.outside_eq o wd (.inr (le_trans (p3r_extSlot_end h hctx.wm_pos Nat.zero_lt_one) hlo))
+  have hu0 : 0 < fe.numRoots := (canonicalSchedule h).numNodes_pos 1
+  obtain ⟨hp, hft⟩ := pass3PrepRootExt_spec (base := 0) (s₀ := s') hU hV
+    (hfr.trans_eq hw.frontier_eq.symm) hw.wf hu0 hctx.wm_pos
     ((hhdr 0 hu0).2.symm ▸ hcore.insCount_le 0 hu0)
     ((hhdr 0 hu0).2.symm ▸ (hsl 0 hu0).symm ▸ hcore.slice_valid 0 hu0)
     fun i hi _ _ => by
       obtain rfl := Nat.lt_one_iff.mp hi
-      exact lt_of_eq_of_lt hid0 (Nat.two_pow_pos _)
-  exact ⟨s', hj, hho, hp, hft⟩
+      exact lt_of_eq_of_lt (congrArg ExtEntry.oldId1 hw.read_eq) (Nat.two_pow_pos _)
+  exact ⟨s', congrArg ExtEntry.jExt hw.read_eq, congrArg ExtEntry.hasOld hw.read_eq, hp, hft⟩
 
 private theorem p3r_empty_root_counts {U V n R p_min q_min p_max q_max w : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} {s₀ : Memory.State}
@@ -1657,17 +1519,13 @@ private theorem p3r_empty_root_counts {U V n R p_min q_min p_max q_max w : ℕ}
       RootForestCoreRep h fe vals₁ s₁.mem ∧
       readRootCount fe s₁.mem 0 = 0 ∧ (∀ u, rootCountsOf fe s₁.mem u = 0) := by
   intro fe
-  let P := canonicalSchedule h
-  obtain ⟨_, s₁, _, _, _, _, hwf₁, hfr₁, _, ⟨vals₁, hcore, hquery⟩, _⟩ :=
+  obtain ⟨_, s₁, _, _, _, _, hwf₁, hfr₁, _, hrep₁, _⟩ :=
     (rootInitAllGenProg_framedTriple hv₀ hwf₀ rfl).exists_eq
+  have ⟨vals₁, hcore, _⟩ := hrep₁
   have hcnt0 : ∀ u < fe.numRoots, readRootCount fe s₁.mem u = 0 := fun u hu => by
-    by_contra hne
-    have hq := hquery ⟨u, hu⟩ ⟨readRootKey fe s₁.mem u 0, readBitsAt_lt _ _ _ _ _⟩
-    dsimp only at hq
-    rw [StorageTable.query_empty, Option.map_none, rootMapOf,
-      (rootMapPrefix_eq_some_iff (hcore.key_inj u hu)).mpr ⟨Nat.pos_of_ne_zero hne, rfl⟩] at hq
-    cases hq
-  refine ⟨s₁, vals₁, hfr₁, hwf₁, hcore, hcnt0 0 (P.numNodes_pos 1), fun u => ?_⟩
+    dsimp only [fe]
+    rw [hrep₁.count_eq_card_dom ⟨u, hu⟩, StorageTable.dom_empty, Finset.card_empty]
+  refine ⟨s₁, vals₁, hfr₁, hwf₁, hcore, hcnt0 0 ((canonicalSchedule h).numNodes_pos 1), fun u => ?_⟩
   by_cases hu : u < fe.numRoots
   · rw [rootCountsOf, ite_eq_left hu, hcnt0 u hu]
   · rw [rootCountsOf, ite_eq_right hu]
@@ -1699,15 +1557,15 @@ private example :
         (2362 * 1 + 16 + if (0 : ℕ) = 2 then 36 * fe.slabSize + 8 else 0) Rt
         (fun _ t => Pass3FinalizeRootPost h w 0 0 1 0 cnts₂ vals₂ s₂q t)) ∧
       (Pass3PrepRootExtPre w (ea 0) s₁ ∧ Memory.FramedTriple w s₁
-        (pass3PrepRootExtGenProg (ea 0)) (282 * 0 + 2) Rt
+        (pass3PrepRootExtGenProg (ea 0)) (290 * 0 + 2) Rt
         (fun out t => Pass3PrepRootExtPost h w 0 0 0 (rootMapOf fe s₁.mem 0) s₁ out t)) ∧
       (∃ s', (readExtEntry dec s'.mem 0).jExt = 1 ∧ (readExtEntry dec s'.mem 0).hasOld = 0 ∧
         Pass3PrepRootExtPre w (ea 1) s' ∧ Memory.FramedTriple w s'
-          (pass3PrepRootExtGenProg (ea 1)) (282 * 1 + 2) Rt
+          (pass3PrepRootExtGenProg (ea 1)) (290 * 1 + 2) Rt
           (fun out t => Pass3PrepRootExtPost h w 0 0 1 (rootMapOf fe s₁.mem 0) s' out t)) ∧
       (∃ s', (readExtEntry dec s'.mem 0).jExt = 1 ∧ (readExtEntry dec s'.mem 0).hasOld = 1 ∧
         Pass3PrepRootExtPre w (ea 1) s' ∧ Memory.FramedTriple w s'
-          (pass3PrepRootExtGenProg (ea 1)) (282 * 1 + 2) Rt
+          (pass3PrepRootExtGenProg (ea 1)) (290 * 1 + 2) Rt
           (fun out t => Pass3PrepRootExtPost h w 0 0 1 (rootMapOf fe s₁.mem 0) s' out t)) := by
   obtain ⟨L, h, s₀, _, _, hfr₀, hwf₀, _, _⟩ := exists_canonical_desc_witness
   let w := 2 * L
