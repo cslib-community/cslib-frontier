@@ -26,8 +26,9 @@ weight equals `2p/(1-p)` times the new weight when `p < 1`.
 
 ## Main results
 
-* `DNF.rpProb_nonconstant_le` and `CNF.rpProb_nonconstant_le` bound the probability
-  of a nonconstant restriction by three times the free probability times the width.
+* `Cslib.Logic.PL.DNF.rpProb_nonconstant_le` bounds the probability of a nonconstant
+  restriction by three times the free probability times the width.
+* `Cslib.Logic.PL.CNF.rpProb_nonconstant_le` gives the same bound for CNFs.
 
 ## References
 
