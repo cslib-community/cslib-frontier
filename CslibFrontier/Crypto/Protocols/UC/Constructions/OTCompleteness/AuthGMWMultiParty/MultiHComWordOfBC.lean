@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComWordOfBC.ProtocolPPT
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComWordOfBC.SimPPT
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComWordRealize
-import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComWordOfBC.RelayExec
 
 /-!
@@ -242,11 +241,6 @@ theorem multiHComOfBC_concreteEmulates_of_syncAbort (n : ℕ) [NeZero n] {cap : 
 
 /-! ### Asymptotic emulation steps -/
 
-private theorem negligible_ofBC_err (n : ℕ) {cap : ℕ → ℕ} (hcapPoly : PolynomiallyBounded cap) :
-    Negligible (fun κ => ((n * cap κ : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (κ + 1)) := by
-  simpa only [pow_succ, inv_pow, ← mul_assoc] using
-    ((PolynomiallyBounded.const n).mul hcapPoly).negligible_mul_inv_two_pow.mul_const (2 : ℝ≥0)⁻¹
-
 /-- Intermediate step of `#1212` (falls short of unrestricted `Computational.Realizes`,
 `Computational.BoundedEmulation`, and ITM UC [Canetti2020]: retains unconditional synchronous abort
 `MultiHComHybridWordState.setAbortAll` over ideal explicit `fMultiBCWord` and pairwise
@@ -266,7 +260,7 @@ theorem multiHComOfBCDummyWitness_of_syncAbort (n : ℕ) [NeZero n] {cap : ℕ �
       (multiHComSimWordOfBC n cap) where
   eligible := ⟨multiHComSimWordOfBC_isPPT n hcap, trivial⟩
   carry _ _ h := ⟨h.1, trivial⟩
-  close C Z _ draw _ := negligible_of_le (negligible_ofBC_err n hcapPoly) fun κ =>
+  close C Z _ draw _ := negligible_of_le (negligible_multiHCom_global_err n hcapPoly) fun κ =>
     sampled_advantage_le_global cap C Z draw κ (advantage_multiHComWordOfBC_dummy_le cap C Z κ)
 
 /-- Intermediate step of `#1212` (falls short of unrestricted `Computational.Realizes`,
@@ -289,7 +283,7 @@ theorem multiHComOfBCWitness_of_syncAbort (n : ℕ) [NeZero n] {cap : ℕ → �
       (multiHComWordProtocolOfBC n cap) (fMultiHComWord n cap).toProtocol
       A (compSim (multiHComSimWordOfBC n cap) A) :=
   (multiHComOfBC_concreteWitness_of_syncAbort n hcap control hA).toWitness_runtime (.const 0)
-    fun _ _ => negligible_ofBC_err n hcapPoly
+    fun _ _ => negligible_multiHCom_global_err n hcapPoly
 
 /-- Intermediate step of `#1212` (falls short of unrestricted `Computational.Realizes`,
 `Computational.BoundedEmulation`, and ITM UC [Canetti2020]: retains unconditional synchronous abort
@@ -309,7 +303,7 @@ theorem multiHComOfBC_emulatesOn_fMultiHComWord_admissible_of_syncAbort (n : ℕ
       (multiHComOfBCSource n control) (multiHComTarget n Q R)
       (multiHComWordProtocolOfBC n cap) (fMultiHComWord n cap).toProtocol :=
   (multiHComOfBC_concreteEmulates_of_syncAbort n hcap control).toEmulatesOn_runtime (.const 0)
-    fun _ _ => negligible_ofBC_err n hcapPoly
+    fun _ _ => negligible_multiHCom_global_err n hcapPoly
 
 end Cslib.Crypto.Protocols.UC
 

@@ -76,7 +76,7 @@ variable {n : ℕ} [NeZero n] {α γ : Type} {ea : α ↪ List Bool} {ec : γ �
 /-! ### Queries to the shared-transcript protocol -/
 
 /-- Word interface of the network the relay attacks. -/
-noncomputable abbrev relayIface (n : ℕ) [NeZero n] : WordInterface (RelaySpec n) :=
+private noncomputable abbrev relayIface (n : ℕ) [NeZero n] : WordInterface (RelaySpec n) :=
   WordInterface.net (multiHComRealNetPort n)
 
 private theorem oppt_relayCall_bind {q : α → MultiHComCompNetQ n}
@@ -496,20 +496,20 @@ private theorem computable_logBackdoor {eB : MultiBCState n ↪ List Bool} (e : 
       (encProd (encFinEnum (Fin n)) (encFinEnum (Fin n))) :=
     (ComputableInPolyTime.of_finite (encIn := encFinEnum (Fin 2)) (pairLink e)).comp
       (by realize_ppt : ComputableInPolyTime (fun a => (bq a).sender) ea (encFinEnum (Fin 2)))
-  have hk := computable_cmdKind.comp
-    (by realize_ppt : ComputableInPolyTime (fun a => (bq a).cmd) ea encHComBackdoor)
-  have hrk := (computable_replyKind (n := n)).comp hr
   have habort : ComputableInPolyTime (fun a =>
       (s a).log.contains (pairLink e (bq a).sender, .abort)) ea encBool := by realize_ppt
   have hfin : ComputableInPolyTime (fun p : Bool × (Fin 4 × Fin 3) => decide (p.2.1 = 3) ||
       (decide (p.2.1 ≠ 0 ∧ p.2.1.val = p.2.2.val) && !p.1))
       (encProd encBool (encProd (encFinEnum (Fin 4)) (encFinEnum (Fin 3)))) encBool :=
     .of_finite _
+  have hk := computable_cmdKind.comp
+    (by realize_ppt : ComputableInPolyTime (fun a => (bq a).cmd) ea encHComBackdoor)
   have heff : ComputableInPolyTime (fun a => takesEffect
       ((s a).log.contains (pairLink e (bq a).sender, .abort)) (bq a).cmd (r a)) ea encBool :=
-    (hfin.comp (habort.prod (hk.prod hrk))).of_enc_eq fun a => by
-      dsimp only [Function.comp_apply]
-      rw [takesEffect_eq]
+    (hfin.comp (habort.prod (hk.prod ((computable_replyKind (n := n)).comp hr)))).of_enc_eq
+      fun a => by
+        dsimp only [Function.comp_apply]
+        rw [takesEffect_eq]
   realize_ppt
 
 /-! ### Relay state updates -/
@@ -612,7 +612,7 @@ private theorem relayOuter_step_eq (κ c : ℕ) (C : Finset (Fin n)) (q : MultiH
     · exact (bind_pure_comp _ _).symm
 
 /-- The relay's handler for one protocol step is oracle PPT. -/
-theorem oppt_relayOuter_step {cap : ℕ → ℕ}
+private theorem oppt_relayOuter_step {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
     IsOraclePPTOn (encRelayCtx n eB (encMultiHComNetQ n)) (encRelayState n eB) fun x =>
       ProbOracleComp.lowerWith (relayIface n) x.1.1.replyBound (relayOuter x.1.1.secParam
@@ -625,13 +625,13 @@ theorem oppt_relayOuter_step {cap : ℕ → ℕ}
   have hfwd : ComputableInPolyTime (fun x : (PPTParam n × MultiHComBCRelayState n) ×
       MultiHComNetQ n => x.2.deliverTarget?.elim true fun t =>
         (x.1.2.view x.2.actor).canDeliverCommit x.1.1.secParam t.1 t.2)
-      (encRelayCtx n eB (encMultiHComNetQ n)) encBool := by
-    refine ComputableInPolyTime.optionElimWithInput (body :=
-      fun (x : (PPTParam n × MultiHComBCRelayState n) × MultiHComNetQ n) (t : Fin n × ℕ) =>
+      (encRelayCtx n eB (encMultiHComNetQ n)) encBool :=
+    ComputableInPolyTime.optionElimWithInput (body := fun (x :
+      (PPTParam n × MultiHComBCRelayState n) × MultiHComNetQ n) (t : Fin n × ℕ) =>
         (x.1.2.view x.2.actor).canDeliverCommit x.1.1.secParam t.1 t.2)
-      (computable_multiHComNetQ_deliverTarget? (.snd _ _)) (.const true) ?_
-    exact computable_view_canDeliverCommit (computable_relay_view_apply (eB := eB)
-      (by realize_ppt) (by realize_ppt)) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      (computable_multiHComNetQ_deliverTarget? (.snd _ _)) (.const true)
+      (computable_view_canDeliverCommit (computable_relay_view_apply (eB := eB)
+        (by realize_ppt) (by realize_ppt)) (by realize_ppt) (by realize_ppt) (by realize_ppt))
   simp only [relayOuter_step_eq]
   refine I.isOraclePPTOn_lowerWith_optionCases (encMultiHComBCKey n)
     (computable_multiHComNetQ_bcKey (.snd _ _)) ?_ (I.isOraclePPTOn_lowerWith_cond hfwd
@@ -642,19 +642,18 @@ theorem oppt_relayOuter_step {cap : ℕ → ℕ}
     (I.isOraclePPTOn_lowerWith_pure (by realize_ppt)) ?_
   refine I.isOraclePPTOn_lowerWith_bind (oppt_relayEstablish (by realize_ppt) (by realize_ppt)
     (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (.snd _ _)) ?_
-  refine I.isOraclePPTOn_lowerWith_pure ?_
   let eZ := encProd (encProd (encRelayCtx n eB (encMultiHComNetQ n)) (encMultiHComBCKey n))
     (encSilentOption encBool)
-  exact ComputableInPolyTime.optionElimWithInput (encA := eZ) (value := fun z => z.2)
-    (fallback := fun z => z.1.1.1.2)
+  exact I.isOraclePPTOn_lowerWith_pure (ComputableInPolyTime.optionElimWithInput (encA := eZ)
+    (value := fun z => z.2) (fallback := fun z => z.1.1.1.2)
     (body := fun z b => emit z.1.1.1.1.secParam (cap z.1.1.1.1.secParam) z.1.2 b z.1.1.1.2)
     (.snd _ _) (by realize_ppt) (computable_emit (ea := encProd eZ encBool)
       (κ := fun y => y.1.1.1.1.1.secParam) (c := fun y => cap y.1.1.1.1.1.secParam)
       (key := fun y => y.1.1.2) (b := fun y => y.2) (s := fun y => y.1.1.1.1.2) hIn
-      (by realize_ppt) (by realize_ppt) (by realize_ppt) (.snd _ _) (by realize_ppt))
+      (by realize_ppt) (by realize_ppt) (by realize_ppt) (.snd _ _) (by realize_ppt)))
 
 /-- The relay's handler for polling a broadcast session is oracle PPT. -/
-theorem oppt_relayOuter_recv {cap : ℕ → ℕ}
+private theorem oppt_relayOuter_recv {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
     IsOraclePPTOn (encRelayCtx n eB (encProd (encFinEnum (Fin n)) (encMultiHComBCKey n)))
       (encRelayState n eB) fun x =>
@@ -689,7 +688,7 @@ private theorem oppt_relayPair_party (e : Fin (pairCount n)) {s : α → MultiHC
 
 omit hIn in
 /-- The relay's handler for the backdoor of a pairwise session is oracle PPT. -/
-theorem oppt_relayPair_backdoor (e : Fin (pairCount n)) {s : α → MultiHComBCRelayState n}
+private theorem oppt_relayPair_backdoor (e : Fin (pairCount n)) {s : α → MultiHComBCRelayState n}
     {bq : α → HCom2Backdoor} (hlim : ComputableInPolyTime lim ea encUnary)
     (hs : ComputableInPolyTime s ea (encRelayState n eB))
     (hbq : ComputableInPolyTime bq ea encHCom2Backdoor) :
@@ -706,23 +705,20 @@ theorem oppt_relayPair_backdoor (e : Fin (pairCount n)) {s : α → MultiHComBCR
     have hcmd := computable_probe.comp (by realize_ppt : ComputableInPolyTime
       (fun a => (bq a).cmd) ea encHComBackdoor)
     realize_ppt
-  let eR := (multiHComCompNetPort n).reply
-  let eZ := encProd (encProd ea eR) eR
-  have hr₀ : ComputableInPolyTime (fun z : (α × MultiHComCompNetR) × MultiHComCompNetR =>
-      replySub z.1.2) eZ (multiHComSubNetPort n).reply := by realize_ppt
-  have hr : ComputableInPolyTime (fun z : (α × MultiHComCompNetR) × MultiHComCompNetR =>
-      replySub z.2) eZ (multiHComSubNetPort n).reply := by realize_ppt
+  let eZ := encProd (encProd ea (multiHComCompNetPort n).reply) (multiHComCompNetPort n).reply
   have hfst : ComputableInPolyTime (fun z : (α × MultiHComCompNetR) × MultiHComCompNetR => z.1.1)
       eZ ea := (ComputableInPolyTime.fst _ _).fst'
   exact oppt_relayCall_bind hlim (hq hprobe) (oppt_relayCall_bind
     (q := fun y : α × MultiHComCompNetR => .sub e (.inr (bq y.1))) (hlim.comp (.fst _ _))
     ((hq hbq).comp (.fst _ _)) ((relayIface n).isOraclePPTOn_lowerWith_pure
-      (hr.prod (computable_logBackdoor e (hs.comp hfst) (hbq.comp hfst) hr₀))))
+      ((by realize_ppt : ComputableInPolyTime (fun z : (α × MultiHComCompNetR) ×
+        MultiHComCompNetR => replySub z.2) eZ (multiHComSubNetPort n).reply).prod
+          (computable_logBackdoor e (hs.comp hfst) (hbq.comp hfst) (by realize_ppt)))))
 
 include hBack
 
 /-- The relay's handler for the routed port of the broadcast slot is oracle PPT. -/
-theorem oppt_relayBroadcast :
+private theorem oppt_relayBroadcast :
     IsOraclePPTOn (encRelayCtx n eB (multiBCNetPort n).query)
       (encProd (multiBCNetPort n).reply (encRelayState n eB)) fun x =>
       ProbOracleComp.lowerWith (relayIface n) x.1.1.replyBound
@@ -744,11 +740,8 @@ theorem oppt_relayBroadcast :
       (hq.of_enc_eq fun _ => rfl : ComputableInPolyTime _ eX
         (encProd (encFinEnum (Fin n)) (multiBCInputPort n).query)).fst'
     have hres := hIn.comp (hq.prod (encRelayState_bc_polyTime n eB hs))
-    have hbc : ComputableInPolyTime (fun x : (PPTParam n × MultiHComBCRelayState n) ×
-        (Fin n × MultiBCInput n) => (x.1.2.bc.onInput x.2.1 x.2.2).2) eX eB := hres.snd'
-    have hr : ComputableInPolyTime (fun x : (PPTParam n × MultiHComBCRelayState n) ×
-        (Fin n × MultiBCInput n) => (x.1.2.bc.onInput x.2.1 x.2.2).1) eX
-        (multiBCPartyPort n).reply := hres.fst'
+    have hbc := hres.snd'
+    have hr := hres.fst'
     have hsilent : ComputableInPolyTime (fun _ : (PPTParam n × MultiHComBCRelayState n) ×
         (Fin n × MultiBCInput n) => (none : Option (BroadcastOutput (List Bool)))) eX
         (multiBCPartyPort n).reply := .const none
@@ -768,10 +761,8 @@ theorem oppt_relayBroadcast :
       MultiBCBackQ n => x.1.2) eX (encRelayState n eB) := by realize_ppt
     have hres := hBack.comp ((ComputableInPolyTime.snd (encProd (encPPTParam n)
       (encRelayState n eB)) (multiBCBackPort n).query).prod (encRelayState_bc_polyTime n eB hs))
-    have hbc : ComputableInPolyTime (fun x : (PPTParam n × MultiHComBCRelayState n) ×
-        MultiBCBackQ n => (x.1.2.bc.onBackdoor x.2).2) eX eB := hres.snd'
-    have hr : ComputableInPolyTime (fun x : (PPTParam n × MultiHComBCRelayState n) ×
-        MultiBCBackQ n => (x.1.2.bc.onBackdoor x.2).1) eX (multiBCBackPort n).reply := hres.fst'
+    have hbc := hres.snd'
+    have hr := hres.fst'
     exact (by realize_ppt : ComputableInPolyTime (fun x : (PPTParam n × MultiHComBCRelayState n) ×
       MultiBCBackQ n => ((.inr (x.1.2.bc.onBackdoor x.2).1 :
         RoutedNetR (BroadcastOutput (List Bool)) _),
@@ -797,18 +788,13 @@ theorem oppt_relayHandle {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap en
       (fun res : RoutedNetR (MultiHComBCSubOut n j) (MultiHComBCSubBackR n j) ×
         MultiHComBCRelayState n => ((.inr (.inr ⟨j, res.1⟩) : MultiHComBCRealR n), res.2))
       (encProd (multiHComBCSubNetPort n j).reply eS) (encProd eR eS) := by
-    have h : ComputableInPolyTime (fun res : RoutedNetR (MultiHComBCSubOut n j)
-        (MultiHComBCSubBackR n j) × MultiHComBCRelayState n =>
-          (.inr ⟨j, res.1⟩ : MultiHComBCCompNetR n))
-        (encProd (multiHComBCSubNetPort n j).reply eS) (multiHComBCCompNetPort n).reply :=
-      (computable_hetMultiNet_reply_sub (multiHComBCNetPort n) (multiHComBCSubNetPort n) j).comp
-        (.fst (multiHComBCSubNetPort n j).reply eS)
-    have h' : ComputableInPolyTime (fun res : RoutedNetR (MultiHComBCSubOut n j)
-        (MultiHComBCSubBackR n j) × MultiHComBCRelayState n =>
-          (.inr (.inr ⟨j, res.1⟩) : MultiHComBCRealR n))
-        (encProd (multiHComBCSubNetPort n j).reply eS)
-        (encSum (multiHComPartyPort n).reply (multiHComBCCompNetPort n).reply) := by realize_ppt
-    exact (h'.of_enc_eq fun _ => rfl).prod (.snd _ _)
+    have h := (computable_hetMultiNet_reply_sub (multiHComBCNetPort n) (multiHComBCSubNetPort n)
+      j).comp (.fst (multiHComBCSubNetPort n j).reply eS)
+    exact ((by realize_ppt : ComputableInPolyTime (fun res : RoutedNetR (MultiHComBCSubOut n j)
+      (MultiHComBCSubBackR n j) × MultiHComBCRelayState n => (.inr (.inr ⟨j, res.1⟩) :
+        MultiHComBCRealR n)) (encProd (multiHComBCSubNetPort n j).reply eS)
+        (encSum (multiHComPartyPort n).reply (multiHComBCCompNetPort n).reply)).of_enc_eq
+      fun _ => rfl).prod (.snd _ _)
   refine IsOraclePPTOn.of_sum_snd (eb := (multiHComPartyPort n).query)
     (ec := (multiHComBCCompNetPort n).query) (I.isOraclePPTOn_lowerWith_pure
       ((ComputableInPolyTime.const _).prod (by realize_ppt)))

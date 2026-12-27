@@ -41,7 +41,7 @@ variable {n : ℕ}
 /-! ### Request cost -/
 
 /-- Length bound of the requests one broadcast step for `key` can cause. -/
-@[expose] def stepUnit (κ : ℕ) (key : MultiHComBCKey n) : ℕ :=
+private def stepUnit (κ : ℕ) (key : MultiHComBCKey n) : ℕ :=
   8 * (encMultiHComBCKey n key).length +
     ((encList encNat (multiHComCheckIds κ key.check.id key.check.challenger key.check.round
       false)).length +
@@ -72,7 +72,7 @@ private theorem length_sub_le (e : Fin (pairCount n)) (q : RoutedNetQ n HComInpu
   enc_len [encFinEnum_fin_apply]
 
 /-- Request cost of the relay on the network of the shared-transcript protocol. -/
-noncomputable abbrev relayCost (n : ℕ) [NeZero n] : ℕ ⊕ MultiHComRealQ n → ℕ :=
+private noncomputable abbrev relayCost (n : ℕ) [NeZero n] : ℕ ⊕ MultiHComRealQ n → ℕ :=
   (WordInterface.net (multiHComRealNetPort n)).requestCost
 
 private theorem isCostBounded_relayCall {q : MultiHComCompNetQ n} {U : ℕ}
@@ -179,7 +179,7 @@ private theorem isCostBounded_relayVerify (κ : ℕ) (C : Finset (Fin n)) (vk : 
   all_goals exact .pure _ _
 
 /-- Deciding whether to broadcast `key` costs at most `(2 * n + 4) * stepUnit κ key`. -/
-theorem isCostBounded_relayEstablish (κ c : ℕ) (C : Finset (Fin n))
+private theorem isCostBounded_relayEstablish (κ c : ℕ) (C : Finset (Fin n))
     (key : MultiHComBCKey n) (v : MultiHComPubWordState n)
     (log : List ((Fin n × Fin n) × HComBackdoor)) :
     (relayEstablish κ c C key v log).IsCostBounded (relayCost n)
@@ -188,10 +188,10 @@ theorem isCostBounded_relayEstablish (κ c : ℕ) (C : Finset (Fin n))
   have hU := Nat.zero_le (n * stepUnit κ key)
   dsimp only [relayEstablish]
   cases v.get key with
-  | some b => exact .pure _ _
+  | some _ => exact .pure _ _
   | none =>
     dsimp only
-    split_ifs with hv
+    split_ifs
     · cases key with
       | ackMask vk =>
         dsimp only
@@ -286,7 +286,7 @@ private theorem length_logBackdoor_le (e : Fin (pairCount n)) (bq : HCom2Backdoo
 /-! ### One activation -/
 
 /-- One activation of the relay from `s` grows the state by at most `B` and costs at most `B`. -/
-@[expose] def ActivationBounded (eB : MultiBCState n ↪ List Bool) (cap : ℕ → ℕ) (κ : ℕ)
+private def ActivationBounded (eB : MultiBCState n ↪ List Bool) (cap : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin n)) (q : MultiHComBCRealQ n) (s : MultiHComBCRelayState n) (B : ℕ) : Prop :=
   (∀ y ∈ OracleComp.support (((multiHComBCRelay n cap κ C).handle q).run s),
     (encRelayState n eB y.2).length ≤ (encRelayState n eB s).length + B) ∧
@@ -309,7 +309,7 @@ private theorem activation_outer_of_relayOuter {cap : ℕ → ℕ} {κ : ℕ} {C
   exact hgrow s' hs'
 
 /-- Activation bound for the routed port of a pairwise session. -/
-theorem activation_pair {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin n)} (e : Fin (pairCount n))
+private theorem activation_pair {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin n)} (e : Fin (pairCount n))
     (q : RoutedNetQ n HComInput HCom2Backdoor) (s : MultiHComBCRelayState n) :
     ActivationBounded eB cap κ C (.inr (.sub e.succ q)) s
       (4 * ((multiHComSubNetPort n).query q).length + 12 * n + 4 * pairCount n + 32) := by
@@ -329,20 +329,17 @@ theorem activation_pair {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin n)} (e :
     · obtain ⟨z, hz, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
       supp_cases hz [relayPair]
       exact (length_logBackdoor_le e bq _ s).trans (by omega)
-    · have hprobe : ((multiHComCompNetPort n).query
-          (.sub e (.inr ⟨bq.sender, probe bq.cmd⟩))).length ≤
-            ((multiHComSubNetPort n).query (.inr bq)).length + 2 * pairCount n + 6 := by
-        refine (length_sub_le e _).trans ?_
-        have h : ((multiHComSubNetPort n).query (.inr ⟨bq.sender, probe bq.cmd⟩)).length ≤
-            ((multiHComSubNetPort n).query (.inr bq)).length + 4 := by
-          change (encSum (encProd (encFinEnum (Fin n)) encHComInput) encHCom2Backdoor
-            (.inr _)).length ≤ (encSum (encProd (encFinEnum (Fin n)) encHComInput) encHCom2Backdoor
-              (.inr bq)).length + 4
-          have h0 : (encNat 0).length ≤ 4 := by decide
-          rcases bq with ⟨role, cmd⟩
-          cases cmd <;> dsimp only [probe] <;> enc_len [encHCom2Backdoor_apply,
+    · have h : ((multiHComSubNetPort n).query (.inr ⟨bq.sender, probe bq.cmd⟩)).length ≤
+          ((multiHComSubNetPort n).query (.inr bq)).length + 4 := by
+        have h0 : (encNat 0).length ≤ 4 := by decide
+        rcases bq with ⟨role, cmd⟩
+        cases cmd <;> dsimp only [probe] <;> change (encSum _ encHCom2Backdoor (.inr _)).length ≤
+          (encSum _ encHCom2Backdoor (.inr _)).length + 4 <;> enc_len [encHCom2Backdoor_apply,
             encHCom2BackdoorFields, encHComBackdoor_apply, encHComBackdoor_toSum]
-        omega
+      have hprobe :
+          ((multiHComCompNetPort n).query (.sub e (.inr ⟨bq.sender, probe bq.cmd⟩))).length ≤
+            ((multiHComSubNetPort n).query (.inr bq)).length + 2 * pairCount n + 6 :=
+        (length_sub_le e _).trans (by omega)
       exact ((isCostBounded_relayCall (Nat.add_le_add_right hprobe 2)).bind fun _ =>
         (isCostBounded_relayCall (Nat.add_le_add_right hq 2)).bind_pure).mono (by omega)
 
@@ -355,7 +352,7 @@ variable {g : List Bool → ℕ}
 include hIn
 
 /-- Activation bound for the routed port of the broadcast slot. -/
-theorem activation_broadcast (hBack : ∀ bq s, (eB (MultiBCState.onBackdoor bq s).2).length ≤
+private theorem activation_broadcast (hBack : ∀ bq s, (eB (MultiBCState.onBackdoor bq s).2).length ≤
       (eB s).length + g ((multiBCBackPort n).query bq)) {cap : ℕ → ℕ} {κ : ℕ}
     {C : Finset (Fin n)} (q : RoutedNetQ n (MultiBCInput n) (MultiBCBackQ n))
     (s : MultiHComBCRelayState n) :
@@ -379,7 +376,7 @@ theorem activation_broadcast (hBack : ∀ bq s, (eB (MultiBCState.onBackdoor bq 
     omega
 
 /-- Activation bound for polling a broadcast session. -/
-theorem activation_recv {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin n)} (i : Fin n)
+private theorem activation_recv {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin n)} (i : Fin n)
     (key : MultiHComBCKey n) (s : MultiHComBCRelayState n) :
     ActivationBounded eB cap κ C (.inr (.outer (.recv i key))) s
       (2 * g ((multiBCPartyPort n).query (i, (key.bcSid κ, .poll))) +
@@ -390,35 +387,34 @@ theorem activation_recv {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin n)} (i :
   · exact Nat.le_add_right _ _
 
 /-- Bound of one broadcast step for `key`. -/
-@[expose] noncomputable def stepBound (g : List Bool → ℕ) (κ : ℕ) (key : MultiHComBCKey n) : ℕ :=
+private noncomputable def stepBound (g : List Bool → ℕ) (κ : ℕ) (key : MultiHComBCKey n) : ℕ :=
   (2 * n + 4) * stepUnit κ key +
     (2 * (g ((multiBCPartyPort n).query (key.sender, (key.bcSid κ, .broadcast [false]))) +
       g ((multiBCPartyPort n).query (key.sender, (key.bcSid κ, .broadcast [true])))) +
         4 * (8 * (encMultiHComBCKey n key).length + 16))
 
 /-- Activation bound for one protocol step. -/
-theorem activation_step {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin n)} (q : MultiHComNetQ n)
+private theorem activation_step {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin n)} (q : MultiHComNetQ n)
     (s : MultiHComBCRelayState n) :
     ActivationBounded eB cap κ C (.inr (.outer (.step q))) s
       ((encMultiHComNetQ n q).length + 3 + q.bcKey.elim 0 (stepBound g κ)) := by
   cases hq : q.bcKey with
   | none =>
-    refine activation_outer_of_relayOuter ?_ ?_ <;> dsimp only [relayOuter] <;> rw [hq] <;>
-      dsimp only [Option.elim_none] <;> split_ifs
+    refine activation_outer_of_relayOuter ?_ ?_ <;>
+      simp only [relayOuter, hq, Option.elim_none] <;> split_ifs
     · exact allOut_bind fun _ => allOut_pure (Nat.le_add_right _ _)
     · exact allOut_pure (Nat.le_add_right _ _)
     · exact (isCostBounded_outer le_rfl).bind_pure
     · exact .pure _ _
   | some key =>
-    refine activation_outer_of_relayOuter ?_ ?_ <;> dsimp only [relayOuter] <;> rw [hq] <;>
-      dsimp only [Option.elim_some] <;> split_ifs
+    refine activation_outer_of_relayOuter ?_ ?_ <;>
+      simp only [relayOuter, hq, Option.elim_some] <;> split_ifs
     · exact allOut_pure (Nat.le_add_right _ _)
     · intro s' hs'
       obtain ⟨o, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hs'
-      cases o with
-      | none => exact Nat.le_add_right _ _
-      | some b =>
-        refine (length_emit_le hIn κ (cap κ) key b s).trans (Nat.add_le_add_left ?_ _)
+      rcases o with _ | b
+      · exact Nat.le_add_right _ _
+      · refine (length_emit_le hIn κ (cap κ) key b s).trans (Nat.add_le_add_left ?_ _)
         dsimp only [stepBound]
         cases b <;> omega
     · exact .pure _ _
@@ -537,11 +533,10 @@ theorem exists_relay_bounds (cap : ℕ → ℕ) {g : List Bool → ℕ} (hg : Po
   have hpow {b : ℕ} (hb : b ≤ e₁ + e₂ + e₃ + 1) :
       (κ + m + 1) ^ b ≤ (κ + m + 1) ^ (e₁ + e₂ + e₃ + 1) :=
     Nat.pow_le_pow_right (Nat.succ_pos _) hb
-  have hX := hpow (b := 1) (by omega)
+  have hX := pow_one (κ + m + 1) ▸ hpow (b := 1) (by omega)
   have h₁' := Nat.mul_le_mul_left c₁ (hpow (b := e₁) (by omega))
   have h₂' := Nat.mul_le_mul_left c₂ (hpow (b := e₂) (by omega))
   have h₃' := Nat.mul_le_mul_left c₃ (hpow (b := e₃) (by omega))
-  rw [pow_one] at hX
   generalize (κ + m + 1) ^ (e₁ + e₂ + e₃ + 1) = Y at *
   have hK : 12 * n + 4 * pairCount n + 32 + 4 * m ≤ K * Y := by
     have h := Nat.le_mul_of_pos_right (12 * n + 4 * pairCount n + 32) (by omega : 0 < Y)
@@ -553,8 +548,7 @@ theorem exists_relay_bounds (cap : ℕ → ℕ) {g : List Bool → ℕ} (hg : Po
   rw [hsplit]
   rcases q with p | ((q | ⟨i, key⟩) | ⟨j, q⟩)
   · refine ⟨0, ⟨fun y hy => ?_, .pure _ _⟩, Nat.zero_le _⟩
-    rw [OracleComp.eq_of_mem_supportWith_pure hy]
-    exact Nat.le_refl _
+    exact (OracleComp.eq_of_mem_supportWith_pure hy).symm ▸ Nat.le_refl _
   · have hq := (length_outer_le_real (n := n) (.step q)).trans_eq hm
     have hl : (encMultiHComBCNetQ n (.step q)).length = (encMultiHComNetQ n q).length + 1 := rfl
     refine ⟨_, activation_step hIn q s, ?_⟩
@@ -563,22 +557,22 @@ theorem exists_relay_bounds (cap : ℕ → ℕ) {g : List Bool → ℕ} (hg : Po
       rw [Option.elim_none]
       omega
     | some key =>
-      have hk := h₁ κ key m ((length_multiHComNetQ_bcKey_le hkey).trans (by omega))
-      rw [Option.elim_some]
+      have hk : _ ≤ c₁ * (κ + m + 1) ^ e₁ :=
+        h₁ κ key m ((length_multiHComNetQ_bcKey_le hkey).trans (by omega))
       dsimp only at hk
+      rw [Option.elim_some]
       omega
   · have hq := (length_outer_le_real (n := n) (.recv i key)).trans_eq hm
     have hl : (encMultiHComBCNetQ n (.recv i key)).length =
       (encProd (encFinEnum (Fin n)) (encMultiHComBCKey n) (i, key)).length + 1 := rfl
-    have hk := h₂ κ (i, key) m (by omega)
+    have hk : _ ≤ c₂ * (κ + m + 1) ^ e₂ := h₂ κ (i, key) m (by omega)
     dsimp only at hk
     exact ⟨_, activation_recv hIn i key s, by omega⟩
   · have hq := (length_sub_le_real j q).trans_eq hm
     cases j using Fin.cases with
     | zero =>
-      have hw : (Sum.elim (multiBCPartyPort n).query (multiBCBackPort n).query q).length ≤ m := by
-        refine le_trans ?_ hq
-        rcases q with q | q <;> exact Nat.le_succ _
+      have hw : (Sum.elim (multiBCPartyPort n).query (multiBCBackPort n).query q).length ≤ m :=
+        (by rcases q with q | q <;> exact Nat.le_succ _ : _ ≤ _).trans hq
       have hg := (h₃ (Sum.elim (multiBCPartyPort n).query (multiBCBackPort n).query q)).trans
         (Nat.mul_le_mul_left c₃ (Nat.pow_le_pow_left (by omega : _ ≤ κ + m + 1) e₃))
       exact ⟨_, activation_broadcast hIn hBack q s, by omega⟩

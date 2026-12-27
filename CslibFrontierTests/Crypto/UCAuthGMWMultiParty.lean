@@ -2325,11 +2325,12 @@ private example :
   exact ⟨fun C _ => (ofBC_closeout 3 C h3).2.2.1,
     ⟨b₁, hp₁, ht₁ 20⟩, ⟨b₂, hp₂, ht₂ 20⟩, ⟨b₃, hp₃, ht₃ 20⟩⟩
 
-/-- Negative and separation witnesses: (1) initial state satisfies `RelayInv` and `RelayInv.receive`
-preserves it even on an out-of-range key, while an unbroadcast entry in an honest view or a forged
-abort entry in `log` breaks `RelayInv` / `LogInv`; (2) `multiHComOfBCRuntimeSource` rejects
-zero-state `RuntimeBudget`s; (3) at `cap κ = 2 ^ κ`, `multiHComErr 3 (2 ^ ·) {0}` is identically
-`2⁻¹` and hence not `Negligible`, separating the concrete theorem from the asymptotic one. -/
+/-- Negative and separation witnesses: (1) initial state satisfies `RelayInv` and
+`RelayInv.broadcast` preserves it on an adversarial broadcast step, while an unbroadcast entry
+in an honest view or a forged abort entry in `log` breaks `RelayInv` / `LogInv`;
+(2) `multiHComOfBCRuntimeSource` rejects zero-state `RuntimeBudget`s; (3) at `cap κ = 2 ^ κ`,
+`multiHComErr 3 (2 ^ ·) {0}` is identically `2⁻¹` and hence not `Negligible`, separating the
+concrete theorem from the asymptotic one. -/
 private example {Q R : Type} (control : WordPort Q R)
     (A : ExecAdversary 3 (MultiHComInput 3) (MultiHComOutput 3)
       (MultiHComBCCompNetQ 3) (MultiHComBCCompNetR 3) Q R)
@@ -2341,7 +2342,8 @@ private example {Q R : Type} (control : WordPort Q R)
     let sBadView : MultiHComBCRelayState 3 :=
       { bc := bc₀, view := Function.update (fun _ => {}) 2 { challenge := [(bcRound, true)] } }
     let badLog : List ((Fin 3 × Fin 3) × HComBackdoor) := [(pairLink ⟨0, by decide⟩ 0, .abort)]
-    RelayInv bcCap 1 {0, 1} (receive 1 (bcCap 1) 2 (.challenge ⟨0, 2, 2, 1⟩) s₀) {} hm₀ ∧
+    RelayInv bcCap 1 {0, 1} (relayBroadcast {0, 1} (.inl (0, (⟨3, 0⟩, .broadcast [true]))) s₀).2
+        {} hm₀ ∧
       ¬ RelayInv bcCap 1 {0, 1} sBadView {} hm₀ ∧
       ¬ LogInv badLog hm₀ ∧
       ¬ (multiHComOfBCRuntimeSource 3 control).tester 0
@@ -2360,7 +2362,7 @@ private example {Q R : Type} (control : WordPort Q R)
     · exact absurd (agreedBit_init {0, 1} 1 _ k ▸ hk) (by simp)
     · exact absurd (hempty k ▸ hk) (by simp)
     · exact absurd (agreedBit_init {0, 1} 1 _ (.pubVer vk) ▸ hk) (by simp)
-  refine ⟨hinit.receive 2 (.challenge ⟨0, 2, 2, 1⟩), fun hbad => ?_, fun hlog => ?_,
+  refine ⟨hinit.broadcast _, fun hbad => ?_, fun hlog => ?_,
     fun ⟨_, _, hrun, _⟩ => Computational.not_withinEnvControlTime_zero_states hrun, ?_⟩
   · have hv := (hbad.view 2 (by decide) (.challenge bcRound) true (by decide)).2
     exact absurd (agreedBit_init {0, 1} 1 _ (.challenge bcRound) ▸ hv) (by simp)

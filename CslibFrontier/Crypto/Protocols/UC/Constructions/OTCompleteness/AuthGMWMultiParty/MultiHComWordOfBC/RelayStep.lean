@@ -78,7 +78,7 @@ private theorem round_lt_of_valid {c : ℕ} {key : MultiHComBCKey n} (hv : key.v
   of_decide_eq_true (Bool.and_eq_true _ _ ▸ MultiHComBCKey.check_valid hv).2
 
 /-- Broadcasting an established message preserves the invariant. -/
-theorem RelayInv.emit (h : RelayInv cap κ C s pub hm) {key : MultiHComBCKey n}
+private theorem RelayInv.emit (h : RelayInv cap κ C s pub hm) {key : MultiHComBCKey n}
     (hi : key.sender ∉ C) {b : Bool} {pub' : MultiHComPubWordState n} {hm' : PairBanks n}
     (hs : SameDeliveries hm hm')
     (he : Established κ (cap κ) C (s.view key.sender) pub key (some b) pub') :
@@ -136,7 +136,7 @@ theorem RelayInv.emit (h : RelayInv cap κ C s pub hm) {key : MultiHComBCKey n}
 
 /-- Declining to broadcast preserves the invariant, even if the relay has written corrupted parties'
 messages into the shared transcript. -/
-theorem RelayInv.decline (h : RelayInv cap κ C s pub hm) {key : MultiHComBCKey n}
+private theorem RelayInv.decline (h : RelayInv cap κ C s pub hm) {key : MultiHComBCKey n}
     (hi : key.sender ∉ C) {pub' : MultiHComPubWordState n} {hm' : PairBanks n}
     (hs : SameDeliveries hm hm')
     (he : Established κ (cap κ) C (s.view key.sender) pub key none pub') :
@@ -152,7 +152,8 @@ theorem RelayInv.decline (h : RelayInv cap κ C s pub hm) {key : MultiHComBCKey 
     exact ⟨he.mono _ _ h1, he.mono _ _ h2⟩
 
 /-- Polling a broadcast session preserves the invariant (`record` enforces key validity). -/
-theorem RelayInv.receive (h : RelayInv cap κ C s pub hm) (i : Fin n) (key : MultiHComBCKey n) :
+private theorem RelayInv.receive (h : RelayInv cap κ C s pub hm) (i : Fin n)
+    (key : MultiHComBCKey n) :
     RelayInv cap κ C (receive κ (cap κ) i key s) pub hm := by
   have ha : ∀ k, agreedBit C κ (MultiHComBCRelay.receive κ (cap κ) i key s).bc k =
       agreedBit C κ s.bc k := fun k => agreedBit_poll s.bc i (key.bcSid κ) k
@@ -230,17 +231,13 @@ private theorem pairLink_inj {e e' : Fin (pairCount n)} {role role' : Fin 2}
   subst he
   exact ⟨rfl, (pairEmb _ _ _).injective h2⟩
 
-private theorem bank_setBank (st : HCom2WordState) (i j : Fin 2) (bk : HComWordState) :
-    (st.setBank i bk).bank j = if j = i then bk else st.bank j := by
-  fin_cases i <;> fin_cases j <;> rfl
-
 private theorem bank_stepBackdoor_of_ne {e e' : Fin (pairCount n)} {role role' : Fin 2}
     {cmd : HComBackdoor} (hl : ¬pairLink e' role' = pairLink e role) :
     ((Function.update hm e ((hm e).setBank role
       (((hm e).bank role).stepBackdoor cmd).2) e').bank role') = (hm e').bank role' := by
   by_cases he : e' = e
   · subst he
-    rw [Function.update_self, bank_setBank, ite_eq_right fun hr => hl (by rw [hr])]
+    rw [Function.update_self, HCom2WordState.bank_setBank, ite_eq_right fun hr => hl (by rw [hr])]
   · rw [Function.update_of_ne he]
 
 private theorem contains_cons_delivery {α : Type} [BEq α] [LawfulBEq α] {l : Fin n × Fin n}
@@ -266,7 +263,7 @@ theorem LogInv.backdoor {log : List ((Fin n × Fin n) × HComBackdoor)}
   by_cases hl : pairLink e' role' = pairLink e role
   · obtain ⟨rfl, rfl⟩ := pairLink_inj hl
     obtain ⟨h1, h2, h3⟩ := h e' role'
-    rw [Function.update_self, bank_setBank, ite_eq_left rfl, h3]
+    rw [Function.update_self, HCom2WordState.bank_setBank, ite_eq_left rfl, h3]
     generalize (hm e').bank role' = bk at *
     have hne : ∀ {cmd c : HComBackdoor}, c ≠ cmd → ((pairLink e' role', cmd) :: log).contains
         (pairLink e' role', c) = log.contains (pairLink e' role', c) := fun h => by
@@ -356,7 +353,7 @@ private theorem stepAgrees_of_pure {st : MultiHComHybridWordState n} {q : MultiH
   exact h
 
 /-- `StepAgrees` for a query that broadcasts nothing. -/
-theorem stepAgrees_private {st : MultiHComHybridWordState n}
+private theorem stepAgrees_private {st : MultiHComHybridWordState n}
     (h : RelayInv cap κ C s st.pub hm) {q : MultiHComNetQ n} (hq : q.bcKey = none) :
     StepAgrees cap κ C s st hm (.step q) := by
   by_cases hf : forwardable κ (s.view q.actor) q = true
@@ -369,19 +366,13 @@ theorem stepAgrees_private {st : MultiHComHybridWordState n}
     have hrun : runRelay cap κ C (relayOuter κ (cap κ) C (.step q) s) (st, hm) =
         (runPairs cap κ C (netHandleWord κ (cap κ) C q st) hm).map
           fun y => (s, (y.1.2, y.2)) := by
-      dsimp only [relayOuter]
-      rw [hq]
-      simp only [hf, ↓reduceIte]
-      rw [runRelay_bind, runRelay_outer, PMF.bind_map]
+      simp only [relayOuter, hq, hf, ↓reduceIte, runRelay_bind, runRelay_outer, PMF.bind_map]
       exact (congrArg (PMF.bind _) (funext fun y => runRelay_pure cap κ C _ _)).trans
         (PMF.bind_pure_comp _ _)
     refine ⟨?_, fun _ _ _ hy => ?_⟩
-    · rw [hrun, PMF.map_comp]
-      dsimp only [replay, multiHComBCNetHandle]
-      rw [hq]
-      dsimp only [MultiHComBCWordState.localState]
-      rw [runSlots_bind, runSlots_liftMultiHComPairs, hview, runPairs_map, PMF.map_comp,
-        PMF.bind_map]
+    · simp only [hrun, PMF.map_comp, replay, multiHComBCNetHandle, hq,
+        MultiHComBCWordState.localState, runSlots_bind, runSlots_liftMultiHComPairs, hview,
+        runPairs_map, PMF.map_comp, PMF.bind_map]
       exact (congrArg (PMF.bind _) (funext fun y => runSlots_pure cap κ C _ _)).trans
         (PMF.bind_pure_comp _ _)
     · rw [hrun] at hy
@@ -393,68 +384,45 @@ theorem stepAgrees_private {st : MultiHComHybridWordState n}
       rw [hpub]
       exact h.of_log (h.log.of_sameDeliveries (sameDeliveries_of_mem_support cap κ C _ hm hz))
   · have hf' := Bool.eq_false_of_not_eq_true hf
-    refine stepAgrees_of_pure h ?_ ?_
-    · dsimp only [multiHComBCNetHandle]
-      rw [hq]
-      dsimp only [MultiHComBCWordState.localState]
-      rw [handle_unready hf']
-      refine (runSlots_bind cap κ C _ _ _).trans ?_
-      rw [runSlots_liftMultiHComPairs, runPairs_pure, PMF.pure_map, PMF.pure_bind]
-      exact runSlots_pure cap κ C _ _
-    · dsimp only [relayOuter]
-      rw [hq]
-      simp only [hf', Bool.false_eq_true, ↓reduceIte]
+    refine stepAgrees_of_pure h ?_ (by simp only [relayOuter, hq, hf', Bool.false_eq_true,
+      ↓reduceIte])
+    simp only [multiHComBCNetHandle, hq, MultiHComBCWordState.localState, handle_unready hf',
+      runSlots_bind, runSlots_liftMultiHComPairs, runPairs_pure, PMF.pure_map, PMF.pure_bind,
+      runSlots_pure]
 
 /-- `StepAgrees` for a query asking for the broadcast `key`. -/
-theorem stepAgrees_broadcast {st : MultiHComHybridWordState n}
+private theorem stepAgrees_broadcast {st : MultiHComHybridWordState n}
     (h : RelayInv cap κ C s st.pub hm) {q : MultiHComNetQ n} {key : MultiHComBCKey n}
     (hq : q.bcKey = some key) : StepAgrees cap κ C s st hm (.step q) := by
   by_cases hi : key.sender ∈ C
-  · refine stepAgrees_of_pure h ?_ ?_
-    · dsimp only [multiHComBCNetHandle]
-      rw [hq]
-      simp only [hi, ↓reduceIte]
-      exact runSlots_pure cap κ C _ _
-    · dsimp only [relayOuter]
-      rw [hq]
-      simp only [hi, ↓reduceIte]
+  · exact stepAgrees_of_pure h
+      (by simp only [multiHComBCNetHandle, hq, hi, ↓reduceIte, runSlots_pure])
+      (by simp only [relayOuter, hq, hi, ↓reduceIte])
   · obtain ⟨b, rfl⟩ := exists_eq_netQ hq
     obtain ⟨D, pub', hD, hrel, hsupp⟩ := exists_establish (p := st.party) h hi b
     have hrun : runRelay cap κ C (relayOuter κ (cap κ) C (.step (netQ key b)) s) (st, hm) =
         D.map fun y => (y.1.elim s fun b => emit κ (cap κ) key b s,
           (⟨st.party, pub' y.1⟩, y.2)) := by
-      dsimp only [relayOuter]
-      rw [hq]
-      simp only [hi, ↓reduceIte]
-      rw [runRelay_map, show (st, hm) = ((⟨st.party, st.pub⟩ : MultiHComHybridWordState n), hm)
-        from rfl, hrel, PMF.map_comp]
-      rfl
+      simp only [relayOuter, hq, hi, ↓reduceIte, runRelay_map]
+      exact (congrArg (PMF.map _) hrel).trans (PMF.map_comp _ _ _)
     refine ⟨?_, fun _ _ _ hy => ?_⟩
-    · rw [hrun, PMF.map_comp]
-      dsimp only [replay, multiHComBCNetHandle]
-      rw [hq]
-      simp only [hi, ↓reduceIte]
-      rw [runSlots_bind, runSlots_liftMultiHComPairs, PMF.bind_map]
-      have hG : ∀ y : (MultiHComNetR × MultiHComHybridWordState n) × PairBanks n,
-          runSlots cap κ C (match y.1.2.pub.get key with
-            | some b => do
-              let _ ← qMultiHComBC key.sender (key.bcSid κ) (.broadcast [b])
-              pure (MultiHComNetR.ack, (⟨st.party, s.view⟩ : MultiHComBCWordState n).recordAt κ
-                (cap κ) key.sender key b)
-            | none => pure (MultiHComNetR.ack, (⟨st.party, s.view⟩ : MultiHComBCWordState n)))
-            (slots cap κ C s.bc y.2) =
-          PMF.pure (((MultiHComNetR.ack, ⟨st.party, ((y.1.2.pub.get key).elim s fun b =>
-            emit κ (cap κ) key b s).view⟩), slots cap κ C ((y.1.2.pub.get key).elim s fun b =>
-              emit κ (cap κ) key b s).bc y.2)) := fun y => by
+    · simp only [hrun, PMF.map_comp, replay, multiHComBCNetHandle, hq, hi, ↓reduceIte,
+        runSlots_bind, runSlots_liftMultiHComPairs, PMF.bind_map]
+      refine (congrArg (PMF.bind _) (funext (fun y => ?_ :
+          ∀ y : (MultiHComNetR × MultiHComHybridWordState n) × PairBanks n, _ =
+            PMF.pure ((MultiHComNetR.ack, ⟨st.party, ((y.1.2.pub.get key).elim s fun b =>
+              emit κ (cap κ) key b s).view⟩), slots cap κ C ((y.1.2.pub.get key).elim s
+                fun b => emit κ (cap κ) key b s).bc y.2)))).trans
+          ((PMF.bind_pure_comp _ _).trans ?_)
+      · dsimp only [Function.comp_apply]
         cases y.1.2.pub.get key with
         | none => exact runSlots_pure cap κ C _ _
         | some b =>
           refine (runSlots_bind cap κ C _ _ _).trans ?_
           rw [runSlots_broadcast cap κ C hi, PMF.pure_bind]
           exact runSlots_pure cap κ C _ _
-      refine (congrArg (PMF.bind _) (funext hG)).trans ((PMF.bind_pure_comp _ _).trans ?_)
-      rw [← hD, PMF.map_comp]
-      rfl
+      · rw [← hD, PMF.map_comp]
+        rfl
     · rw [hrun] at hy
       obtain ⟨⟨o, hm'⟩, hz, ⟨⟩⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
       obtain ⟨hs, he⟩ := hsupp _ hz
@@ -463,24 +431,18 @@ theorem stepAgrees_broadcast {st : MultiHComHybridWordState n}
       | none => exact h.decline hi hs he
 
 /-- `StepAgrees` for polling a broadcast session. -/
-theorem stepAgrees_recv {st : MultiHComHybridWordState n}
+private theorem stepAgrees_recv {st : MultiHComHybridWordState n}
     (h : RelayInv cap κ C s st.pub hm) (i : Fin n) (key : MultiHComBCKey n) :
     StepAgrees cap κ C s st hm (.recv i key) := by
   by_cases hc : i ∉ C ∧ key.valid κ (cap κ) = true
-  · refine stepAgrees_of_pure (h.receive i key) ?_ ?_
-    · dsimp only [multiHComBCNetHandle]
-      rw [ite_eq_left hc, runSlots_bind, runSlots_broadcast cap κ C hc.1, PMF.pure_bind]
-      dsimp only [receive]
-      cases multiHComBCReadBit (s.bc.onInput i (key.bcSid κ, .poll)).1 <;>
-        exact runSlots_pure cap κ C _ _
-    · dsimp only [relayOuter]
-      rw [ite_eq_left hc]
-  · refine stepAgrees_of_pure h ?_ ?_
-    · dsimp only [multiHComBCNetHandle]
-      rw [ite_eq_right hc]
+  · refine stepAgrees_of_pure (h.receive i key) ?_ (by simp only [relayOuter, ite_eq_left hc])
+    simp only [multiHComBCNetHandle, ite_eq_left hc, runSlots_bind,
+      runSlots_broadcast cap κ C hc.1, PMF.pure_bind, receive]
+    cases multiHComBCReadBit (s.bc.onInput i (key.bcSid κ, .poll)).1 <;>
       exact runSlots_pure cap κ C _ _
-    · dsimp only [relayOuter]
-      rw [ite_eq_right hc]
+  · exact stepAgrees_of_pure h
+      (by simp only [multiHComBCNetHandle, ite_eq_right hc, runSlots_pure])
+      (by simp only [relayOuter, ite_eq_right hc])
 
 /-- `StepAgrees` holds for every scheduling query. -/
 theorem stepAgrees {st : MultiHComHybridWordState n} (h : RelayInv cap κ C s st.pub hm)

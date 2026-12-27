@@ -25,8 +25,7 @@ on in the corresponding broadcast session, and `RelayInv.honest` says it already
 broadcast by an honest party.
 
 `Established` relates the shared transcripts before and after such a decision, and `Agrees` is the
-equality of the two worlds for one message, proved for each of the four kinds in `agrees_ackMask`,
-`agrees_challenge`, `agrees_response`, and `agrees_pubVer`.
+equality of the two worlds for every message kind.
 
 ## References
 
@@ -268,6 +267,47 @@ private theorem Established.none (κ c : ℕ) (C : Finset (Fin n)) (v pub : Mult
     (key : MultiHComBCKey n) : Established κ c C v pub key none pub :=
   ⟨fun _ _ h => h, fun _ _ _ h => .inl h, fun _ h => (nomatch h), fun _ _ h => (nomatch h)⟩
 
+private theorem Established.insert_bit {c : ℕ} {v pub pub₀ : MultiHComPubWordState n}
+    {key : MultiHComBCKey n} {b : Bool} (hk : carriesBit key)
+    (hmono : ∀ k b', pub.get k = some b' → pub₀.get k = some b')
+    (hnew : ∀ k b', carriesBit k → pub₀.get k = some b' →
+      pub.get k = some b' ∨ v.get k = some b')
+    (hnone : pub₀.get key = Option.none) (hv : key.valid κ c = true)
+    (hr : v.ready key = true) (ha : key.admits b = true) :
+    Established κ c C v pub key (some b) (pub₀.insert key b) := by
+  refine ⟨fun k b' h => ?_, fun k b' hc h => ?_, fun b' hb' => ?_,
+    fun vk hvk => False.elim ((congrArg carriesBit hvk).mp hk)⟩
+  · refine (MultiHComPubWordState.get_insert ha pub₀ k).trans ?_
+    split_ifs with he
+    · cases hnone.symm.trans (he ▸ hmono _ _ h)
+    · exact hmono _ _ h
+  · have hk' := (MultiHComPubWordState.get_insert ha pub₀ k).symm.trans h
+    split_ifs at hk' with he
+    · exact .inr (.inr ⟨he, hk'⟩)
+    · exact (hnew _ _ hc hk').imp_right .inl
+  · obtain rfl := Option.some.inj hb'
+    exact ⟨MultiHComPubWordState.get_insert_self ha _, hv, .inr ⟨hr, ha⟩⟩
+
+private theorem Established.record_flag {c : ℕ} {v pub pub₀ : MultiHComPubWordState n}
+    {key : MultiHComBCKey n} (hc : ¬ carriesBit key) (hval : key.valid κ c = true)
+    (hmono : ∀ k b, pub.get k = some b → pub₀.get k = some b)
+    (hnew : ∀ k b, carriesBit k → pub₀.get k = some b → pub.get k = some b ∨ v.get k = some b)
+    (hr₀ : pub₀.ready key = true) (hr : v.ready key = true) (had : key.admits true = true)
+    (hpeers : ∀ vk, key = .pubVer vk → ∀ j ∈ C, j ≠ vk.check.sender →
+      pub₀.get (.ackMask ⟨j, vk.check⟩) = some true ∧
+      pub₀.get (.pubVer ⟨j, vk.check⟩) = some true) :
+    Established κ c C v pub key (some true) (pub₀.record κ c key true) := by
+  refine ⟨fun _ _ hk => MultiHComPubWordState.get_record_of_some (hmono _ _ hk),
+    fun k b hc' hk => ?_, fun b hb => ?_, fun vk hk _ j hC hj => ?_⟩
+  · rcases MultiHComPubWordState.get_record_cases hk with hk | ⟨rfl, _⟩
+    · exact (hnew k b hc' hk).imp_right .inl
+    · exact absurd hc' hc
+  · obtain rfl := Option.some.inj hb
+    exact ⟨MultiHComPubWordState.get_record_self hval hr₀ had fun b' hb' => get_flag hc hb',
+      hval, .inr ⟨hr, had⟩⟩
+  · exact (hpeers vk hk j hC hj).imp MultiHComPubWordState.get_record_of_some
+      MultiHComPubWordState.get_record_of_some
+
 /-- The two worlds agree on an honest broadcast decision for `key`: `D` is the joint distribution of
 the bit sent and the resulting pairwise banks, both for the handler run on the party's view and for
 the relay. -/
@@ -290,6 +330,44 @@ variable {p : Fin n → MultiHComPartyWordState n}
 private theorem map_eq_self {α : Type} {P : PMF α} {f : α → α} (h : ∀ a, f a = a) :
     P.map f = P := by
   rw [show f = _root_.id from funext h, PMF.map_id]
+
+private theorem get_none_of_shared (h : RelayInv cap κ C s pub hm) {key : MultiHComBCKey n}
+    (hc : carriesBit key) (hi : key.sender ∉ C) (hg : (s.view key.sender).get key = none)
+    {pub₀ : MultiHComPubWordState n} (hsub : ∀ b, pub₀.get key = some b → pub.get key = some b) :
+    pub₀.get key = none := by
+  by_contra hn
+  obtain ⟨b', hb'⟩ := Option.ne_none_iff_exists'.mp hn
+  cases hg.symm.trans ((h.shared key b' hc (hsub b' hb')).2 hi)
+
+private theorem Agrees.of_flag {key : MultiHComBCKey n} {b : Bool} (flag : Bool)
+    {pub₀ : MultiHComPubWordState n} (had : key.admits true = true)
+    (hg : (s.view key.sender).get key = none)
+    (h1 : runPairs cap κ C (netHandleWord κ (cap κ) C (netQ key b) ⟨p, s.view key.sender⟩) hm =
+      PMF.pure ((.ack, ⟨p,
+        if flag then (s.view key.sender).insert key true else s.view key.sender⟩), hm))
+    (h2 : runRelay cap κ C (relayEstablish κ (cap κ) C key (s.view key.sender) s.log)
+        (⟨p, pub⟩, hm) =
+      if flag then PMF.pure (some true, (⟨p, pub₀.record κ (cap κ) key true⟩, hm))
+      else PMF.pure (none, (⟨p, pub⟩, hm)))
+    (he : Established κ (cap κ) C (s.view key.sender) pub key (some true)
+      (pub₀.record κ (cap κ) key true)) :
+    Agrees cap κ C s p pub hm key b := by
+  refine ⟨PMF.pure (if flag then some true else none, hm),
+    fun o => o.elim pub fun _ => pub₀.record κ (cap κ) key true, ?_, ?_, fun y hy => ?_⟩
+  · refine (congrArg (PMF.map _) h1).trans ((PMF.pure_map _ _).trans (congrArg PMF.pure
+      (Prod.ext ?_ rfl)))
+    dsimp only
+    split_ifs
+    · exact MultiHComPubWordState.get_insert_self had _
+    · exact hg
+  · rw [PMF.pure_map, h2]
+    split_ifs <;> rfl
+  · obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
+    refine ⟨sameDeliveries_refl hm, ?_⟩
+    dsimp only
+    split_ifs
+    · exact he
+    · exact .none ..
 
 private theorem agrees_repeat (h : RelayInv cap κ C s pub hm) {key : MultiHComBCKey n}
     (hi : key.sender ∉ C) {b b₀ : Bool} (hb : key.admits b = true)
@@ -330,50 +408,31 @@ private theorem agrees_idle {key : MultiHComBCKey n} (b : Bool)
     exact ⟨sameDeliveries_refl hm, .none ..⟩
 
 /-- `Agrees` for an acknowledgement not yet sent. Only `LogInv` is required. -/
-theorem agrees_ackMask (h : LogInv s.log hm) {vk : VerKey n}
+private theorem agrees_ackMask (h : LogInv s.log hm) {vk : VerKey n}
     (hi : vk.verifier ∉ C) (hg : (s.view vk.verifier).get (.ackMask vk) = none)
     (hv : MultiHComBCKey.valid κ (cap κ) (.ackMask vk) = true) (b : Bool) :
     Agrees cap κ C s p pub hm (.ackMask vk) b := by
   have hck := MultiHComBCKey.check_valid hv
   have hne : vk.verifier ≠ vk.check.sender := of_decide_eq_true ((Bool.and_eq_true _ _ ▸ hv).2)
-  refine ⟨PMF.pure (if receivedAt κ hm vk hne then some true else none, hm),
-    fun o => o.elim pub fun _ => pub.record κ (cap κ) (.ackMask vk) true, ?_, ?_, fun y hy => ?_⟩
-  · refine (congrArg (PMF.map _) (runPairs_ackMask cap hi hne hck hg hm)).trans
-      ((PMF.pure_map _ _).trans (congrArg PMF.pure (Prod.ext ?_ rfl)))
-    dsimp only
-    split_ifs
-    · exact MultiHComPubWordState.get_insert_self (key := .ackMask vk) (b := true) rfl _
-    · exact hg
-  · dsimp only [relayEstablish, MultiHComBCKey.sender]
-    rw [hg]
-    simp only [hv, MultiHComPubWordState.ready, Bool.and_self, ↓reduceIte, received_eq h vk hne,
-      PMF.pure_map]
-    split_ifs with hr
-    · have hcall : runPairs cap κ C (netHandleWord κ (cap κ) C (.ackMask vk) ⟨p, pub⟩) hm =
-          PMF.pure ((.ack, ⟨p, pub.record κ (cap κ) (.ackMask vk) true⟩), hm) := by
-        cases hp : pub.get (.ackMask vk) with
-        | some b' =>
-          rw [runPairs_repeat_ackMask cap hp]
-          simp [MultiHComPubWordState.record, hp]
-        | none =>
-          rw [runPairs_ackMask cap hi hne hck hp hm]
-          simp [MultiHComPubWordState.record, hp, hr, hv, MultiHComPubWordState.ready,
-            MultiHComBCKey.admits]
-      refine (runRelay_call_pure hcall _).trans (runRelay_pure cap κ C _ _)
-    · exact runRelay_pure cap κ C _ _
-  · obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
-    refine ⟨sameDeliveries_refl hm, ?_⟩
-    dsimp only
-    split_ifs
-    · refine ⟨fun _ _ hk => MultiHComPubWordState.get_record_of_some hk, fun k b hc hk => ?_,
-        fun b hb => ?_, fun _ hk => (nomatch hk)⟩
-      · rcases MultiHComPubWordState.get_record_cases hk with hk | ⟨rfl, _⟩
-        · exact .inl hk
-        · cases hc
-      · obtain rfl := Option.some.inj hb
-        exact ⟨MultiHComPubWordState.get_record_self hv rfl rfl
-          fun b' hb' => get_flag (key := .ackMask vk) (fun hc => hc) hb', hv, .inr ⟨rfl, rfl⟩⟩
-    · exact .none ..
+  refine Agrees.of_flag (receivedAt κ hm vk hne) (pub₀ := pub) rfl hg
+    (runPairs_ackMask cap hi hne hck hg hm) ?_ (.record_flag (fun c => c) hv (fun _ _ h => h)
+      (fun _ _ _ h => .inl h) rfl rfl rfl fun _ hk => (nomatch hk))
+  dsimp only [relayEstablish, MultiHComBCKey.sender]
+  rw [hg]
+  simp only [hv, MultiHComPubWordState.ready, Bool.and_self, ↓reduceIte, received_eq h vk hne]
+  split_ifs with hr
+  · have hcall : runPairs cap κ C (netHandleWord κ (cap κ) C (.ackMask vk) ⟨p, pub⟩) hm =
+        PMF.pure ((.ack, ⟨p, pub.record κ (cap κ) (.ackMask vk) true⟩), hm) := by
+      cases hp : pub.get (.ackMask vk) with
+      | some b' =>
+        rw [runPairs_repeat_ackMask cap hp]
+        simp [MultiHComPubWordState.record, hp]
+      | none =>
+        rw [runPairs_ackMask cap hi hne hck hp hm]
+        simp [MultiHComPubWordState.record, hp, hr, hv, MultiHComPubWordState.ready,
+          MultiHComBCKey.admits]
+    exact (runRelay_call_pure hcall _).trans (runRelay_pure cap κ C _ _)
+  · exact runRelay_pure cap κ C _ _
 
 /-- Acknowledgement keys of round `ck`. -/
 private def ackKeys (ck : CheckKey n) (j : Fin n) : MultiHComBCKey n := .ackMask ⟨j, ck⟩
@@ -406,22 +465,18 @@ private theorem ackPub_allAckMask (h : RelayInv cap κ C s pub hm) {ck : CheckKe
       (MultiHComPubWordState.allAckMask_iff.mp ha j hj))
 
 /-- `Agrees` for a challenge not yet sent: both worlds sample it uniformly. -/
-theorem agrees_challenge (h : RelayInv cap κ C s pub hm) {ck : CheckKey n}
+private theorem agrees_challenge (h : RelayInv cap κ C s pub hm) {ck : CheckKey n}
     (hi : ck.challenger ∉ C) (hg : (s.view ck.challenger).get (.challenge ck) = none)
     (hr : (MultiHComBCKey.valid κ (cap κ) (.challenge ck) &&
       (s.view ck.challenger).ready (.challenge ck)) = true) (b : Bool) :
     Agrees cap κ C s p pub hm (.challenge ck) b := by
-  have hv := MultiHComBCKey.check_valid ((Bool.and_eq_true _ _ ▸ hr).1)
   have hv' : MultiHComBCKey.valid κ (cap κ) (.challenge ck) = true := (Bool.and_eq_true _ _ ▸ hr).1
   let pub₁ := ackPub cap κ C ck pub
   have hready : pub₁.ready (.challenge ck) = true :=
-    ackPub_allAckMask h hv hi ((Bool.and_eq_true _ _ ▸ hr).2)
-  have hnone : pub₁.get (.challenge ck) = none := by
-    by_contra hn
-    obtain ⟨b', hb'⟩ := Option.ne_none_iff_exists'.mp hn
-    have hp := syncPub_carriesBit (g := ackKeys ck) (fun _ hc => hc) _
-      (k := .challenge ck) trivial hb'
-    cases hg.symm.trans ((h.shared (.challenge ck) _ trivial hp).2 hi)
+    ackPub_allAckMask h (MultiHComBCKey.check_valid hv') hi ((Bool.and_eq_true _ _ ▸ hr).2)
+  have hnone := get_none_of_shared h (key := .challenge ck) trivial hi hg (pub₀ := pub₁)
+    fun _ hb' => syncPub_carriesBit (g := ackKeys ck) (fun _ hc => hc) _ (k := .challenge ck)
+      trivial hb'
   refine ⟨unifBool.eval.map fun ch => (some ch, hm),
     fun o => o.elim pub₁ fun ch => pub₁.insert (.challenge ck) ch, ?_, ?_, fun y hy => ?_⟩
   · dsimp only [netQ, MultiHComBCKey.sender]
@@ -440,23 +495,9 @@ theorem agrees_challenge (h : RelayInv cap κ C s pub hm) {ck : CheckKey n}
     simp only [PMF.map_comp]
     rfl
   · obtain ⟨ch, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
-    refine ⟨sameDeliveries_refl hm, fun k b' hk => ?_, fun k b' hc hk => ?_, fun b' hb' => ?_,
-      fun _ hk => (nomatch hk)⟩
-    · refine (MultiHComPubWordState.get_insert (key := .challenge ck) (b := ch) rfl _ _).trans ?_
-      have hk' := syncPub_of_some (κ := κ) (c := cap κ) (C := C) (g := ackKeys ck)
-        (List.finRange n) hk
-      split_ifs with he
-      · subst he
-        cases hnone.symm.trans hk'
-      · exact hk'
-    · have hk' := (MultiHComPubWordState.get_insert (key := .challenge ck) (b := ch) rfl
-        pub₁ k).symm.trans hk
-      split_ifs at hk' with he
-      · exact .inr (.inr ⟨he, hk'⟩)
-      · exact .inl (syncPub_carriesBit (g := ackKeys ck) (fun _ hc => hc) _ hc hk')
-    · obtain rfl := Option.some.inj hb'
-      exact ⟨MultiHComPubWordState.get_insert_self (key := .challenge ck) (b := ch) rfl _, hv',
-        .inr ⟨(Bool.and_eq_true _ _ ▸ hr).2, rfl⟩⟩
+    exact ⟨sameDeliveries_refl hm, .insert_bit trivial (fun _ _ => syncPub_of_some _)
+      (fun _ _ hc hk => .inl (syncPub_carriesBit (g := ackKeys ck) (fun _ hc => hc) _ hc hk))
+      hnone hv' (Bool.and_eq_true _ _ ▸ hr).2 rfl⟩
 
 /-- Shared transcript after additionally recording the challenge `ch` of round `ck`. -/
 private def chalPub (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n)) (ck : CheckKey n) (ch : Bool)
@@ -499,7 +540,7 @@ private theorem runRelay_chalPub {α : Type} (h : RelayInv cap κ C s pub hm) {c
     rfl
 
 /-- `Agrees` for a response not yet sent. -/
-theorem agrees_response (h : RelayInv cap κ C s pub hm) {ck : CheckKey n}
+private theorem agrees_response (h : RelayInv cap κ C s pub hm) {ck : CheckKey n}
     (hi : ck.sender ∉ C) (hg : (s.view ck.sender).get (.response ck) = none)
     (hr : (MultiHComBCKey.valid κ (cap κ) (.response ck) &&
       (s.view ck.sender).ready (.response ck)) = true) (b : Bool) :
@@ -510,12 +551,9 @@ theorem agrees_response (h : RelayInv cap κ C s pub hm) {ck : CheckKey n}
   obtain ⟨ch, hch⟩ := Option.isSome_iff_exists.mp hready
   have hch' : (s.view ck.sender).get (.challenge ck) = some ch := hch
   let pub₂ := chalPub cap κ C ck ch pub
-  have hnone : pub₂.get (.response ck) = none := by
-    by_contra hn
-    obtain ⟨b', hb'⟩ := Option.ne_none_iff_exists'.mp hn
-    rcases chalPub_cases (k := .response ck) trivial hb' with hp | ⟨he, _⟩
-    · cases hg.symm.trans ((h.shared (.response ck) _ trivial hp).2 hi)
-    · cases he
+  have hnone := get_none_of_shared h (key := .response ck) trivial hi hg (pub₀ := pub₂)
+    fun _ hb => (chalPub_cases (k := .response ck) trivial hb).resolve_right fun he =>
+      nomatch he.1
   refine ⟨runPairs cap κ C (respondProg κ p ck ch) hm,
     fun o => o.elim pub₂ fun z => pub₂.insert (.response ck) z, ?_, ?_, fun y hy => ?_⟩
   · dsimp only [netQ, MultiHComBCKey.sender]
@@ -537,32 +575,12 @@ theorem agrees_response (h : RelayInv cap κ C s pub hm) {ck : CheckKey n}
     rfl
   · refine ⟨sameDeliveries_of_mem_support cap κ C _ hm hy, ?_⟩
     rcases y with ⟨_ | z, _⟩
-    · refine ⟨fun _ _ hk => chalPub_of_some hk, fun k b' hc hk => ?_, fun _ hb => (nomatch hb),
+    · refine ⟨fun _ _ => chalPub_of_some, fun k b' hc hk => ?_, fun _ hb => (nomatch hb),
         fun _ hk => (nomatch hk)⟩
-      rcases chalPub_cases hc hk with hp | ⟨rfl, rfl⟩
-      · exact .inl hp
-      · exact .inr (.inl hch')
-    · refine ⟨fun k b' hk => ?_, fun k b' hc hk => ?_, fun b' hb' => ?_, fun _ hk => (nomatch hk)⟩
-      · refine (MultiHComPubWordState.get_insert (key := .response ck) (b := z) rfl _ _).trans ?_
-        have hk' := chalPub_of_some (cap := cap) (κ := κ) (C := C) (ck := ck) (ch := ch) hk
-        split_ifs with he
-        · subst he
-          cases hnone.symm.trans hk'
-        · exact hk'
-      · have hk' := (MultiHComPubWordState.get_insert (key := .response ck) (b := z) rfl
-          pub₂ k).symm.trans hk
-        split_ifs at hk' with he
-        · exact .inr (.inr ⟨he, hk'⟩)
-        · rcases chalPub_cases hc hk' with hp | ⟨rfl, rfl⟩
-          · exact .inl hp
-          · exact .inr (.inl hch')
-      · obtain rfl := Option.some.inj hb'
-        exact ⟨MultiHComPubWordState.get_insert_self (key := .response ck) (b := z) rfl _, hv',
-          .inr ⟨hready, rfl⟩⟩
-
-private theorem setBank_self (st : HCom2WordState) (role : Fin 2) :
-    st.setBank role (st.bank role) = st := by
-  fin_cases role <;> rfl
+      exact (chalPub_cases hc hk).imp_right fun ⟨he, hb⟩ => .inl (he ▸ hb ▸ hch')
+    · exact .insert_bit trivial (fun _ _ => chalPub_of_some)
+        (fun _ _ hc hk => (chalPub_cases hc hk).imp_right fun ⟨he, hb⟩ => he ▸ hb ▸ hch')
+        hnone hv' hready rfl
 
 /-- A read-only backdoor query of the relay returns its reply and changes nothing. -/
 theorem runRelay_probe {α : Type} {st : MultiHComHybridWordState n} (e : Fin (pairCount n))
@@ -574,7 +592,7 @@ theorem runRelay_probe {α : Type} {st : MultiHComHybridWordState n} (e : Fin (p
       (.inr (((hm e).bank role).stepBackdoor cmd).1, hm e) := by
     refine Prod.ext rfl ?_
     change (hm e).setBank role (((hm e).bank role).stepBackdoor cmd).2 = hm e
-    rw [hro, setBank_self]
+    rw [hro, HCom2WordState.setBank_self]
   rw [runRelay_bind, runRelay_sub, hst, PMF.pure_bind, Function.update_eq_self]
 
 /-- Shared transcript after recording a round completely: corrupted acknowledgements, challenge,
@@ -684,33 +702,8 @@ private theorem replySub_queryOpen (h : LogInv s.log hm) {vk : VerKey n}
   · split_ifs <;> simp
   · simp
 
-/-- Confirming round `vk.check` on top of the completed round establishes the confirmation. -/
-private theorem established_confirm (h : RelayInv cap κ C s pub hm) {vk : VerKey n}
-    (hi : vk.verifier ∉ C) (hv : MultiHComBCKey.valid κ (cap κ) (.pubVer vk) = true) {ch z : Bool}
-    (hch : (s.view vk.verifier).get (.challenge vk.check) = some ch)
-    (hz : (s.view vk.verifier).get (.response vk.check) = some z)
-    (h4c : (roundPub cap κ C vk.check ch z pub).get (.challenge vk.check) = some ch)
-    (h4z : (roundPub cap κ C vk.check ch z pub).get (.response vk.check) = some z) :
-    Established κ (cap κ) C (s.view vk.verifier) pub (.pubVer vk) (some true)
-      ((roundPub cap κ C vk.check ch z pub).record κ (cap κ) (.pubVer vk) true) := by
-  refine ⟨fun _ _ hk => MultiHComPubWordState.get_record_of_some
-    (roundPub_of_some (chalPub_of_some hk)), fun k b hc hk => ?_, fun b hb => ?_,
-      fun vk' hk _ j hC hj => ?_⟩
-  · rcases MultiHComPubWordState.get_record_cases hk with hk | ⟨rfl, _⟩
-    · rcases roundPub_cases hc hk with hk | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · exact .inl hk
-      · exact .inr (.inl hch)
-      · exact .inr (.inl hz)
-    · cases hc
-  · obtain rfl := Option.some.inj hb
-    exact ⟨MultiHComPubWordState.get_record_self hv (ready_pubVer h4c h4z) rfl
-      (fun _ => get_flag (key := .pubVer vk) id), hv, .inr ⟨ready_pubVer hch hz, rfl⟩⟩
-  · obtain rfl := MultiHComBCKey.pubVer.inj hk
-    exact (roundPub_peers h hi hch hz hC hj).imp
-      MultiHComPubWordState.get_record_of_some MultiHComPubWordState.get_record_of_some
-
 /-- `Agrees` for a confirmation not yet sent. -/
-theorem agrees_pubVer (h : RelayInv cap κ C s pub hm) {vk : VerKey n}
+private theorem agrees_pubVer (h : RelayInv cap κ C s pub hm) {vk : VerKey n}
     (hi : vk.verifier ∉ C) (hg : (s.view vk.verifier).get (.pubVer vk) = none)
     (hr : (MultiHComBCKey.valid κ (cap κ) (.pubVer vk) &&
       (s.view vk.verifier).ready (.pubVer vk)) = true) (b : Bool) :
@@ -724,36 +717,34 @@ theorem agrees_pubVer (h : RelayInv cap κ C s pub hm) {vk : VerKey n}
     roundPub_of_some (chalPub_challenge h hi hch)
   have h4z : pub₄.get (.response vk.check) = some z :=
     syncPub_of_some _ (record_response h hi hch hz)
-  refine ⟨PMF.pure (if openedAt κ hm vk hne ch z then some true else none, hm),
-    fun o => o.elim pub fun _ => pub₄.record κ (cap κ) (.pubVer vk) true, ?_, ?_, fun y hy => ?_⟩
-  · refine (congrArg (PMF.map _) (runPairs_pubVer cap hi hne (MultiHComBCKey.check_valid hv)
-      hg hch hz hm)).trans ((PMF.pure_map _ _).trans (congrArg PMF.pure (Prod.ext ?_ rfl)))
-    dsimp only
-    split_ifs
-    · exact MultiHComPubWordState.get_insert_self (key := .pubVer vk) (b := true) rfl _
-    · exact hg
-  · have hiff := replySub_queryOpen (κ := κ) h.log hne ch z
-    dsimp only [relayEstablish, MultiHComBCKey.sender]
-    rw [hg]
-    simp only [hr, ↓reduceIte, hch, hz, Option.getD_some, PMF.pure_map, relayVerify,
-      hne, ne_eq, not_false_eq_true, ↓reduceDIte]
-    split_ifs with hl ho ho
-    · refine (runRelay_probe _ _ (fun _ => rfl) _).trans ?_
-      rw [ite_eq_left (hiff.mpr ho).2]
-      refine (runRelay_round h hi hch hz _).trans ?_
-      exact (runRelay_call_pure (runPairs_confirm hi hne hv h4c h4z ho) _).trans
-        (runRelay_pure cap κ C _ _)
-    · refine (runRelay_probe _ _ (fun _ => rfl) _).trans ?_
-      rw [ite_eq_right fun hq => ho (hiff.mp ⟨hl, hq⟩)]
-      exact runRelay_pure cap κ C _ _
-    · exact absurd (hiff.mpr ho).1 hl
-    · exact runRelay_pure cap κ C _ _
-  · obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy
-    refine ⟨sameDeliveries_refl hm, ?_⟩
-    dsimp only
-    split_ifs
-    · exact established_confirm h hi hv hch hz h4c h4z
-    · exact .none ..
+  have hest : Established κ (cap κ) C (s.view vk.verifier) pub (.pubVer vk) (some true)
+      (pub₄.record κ (cap κ) (.pubVer vk) true) := by
+    refine .record_flag id hv (fun _ _ hk => roundPub_of_some (chalPub_of_some hk))
+      (fun k b hc hk => ?_) (ready_pubVer h4c h4z) (ready_pubVer hch hz) rfl fun vk' hk => ?_
+    · rcases roundPub_cases hc hk with hk | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      · exact .inl hk
+      · exact .inr hch
+      · exact .inr hz
+    · obtain rfl := MultiHComBCKey.pubVer.inj hk
+      exact fun j hC hj => roundPub_peers h hi hch hz hC hj
+  refine Agrees.of_flag (openedAt κ hm vk hne ch z) (pub₀ := pub₄) rfl hg
+    (runPairs_pubVer cap hi hne (MultiHComBCKey.check_valid hv) hg hch hz hm) ?_ hest
+  have hiff := replySub_queryOpen (κ := κ) h.log hne ch z
+  dsimp only [relayEstablish, MultiHComBCKey.sender]
+  rw [hg]
+  simp only [hr, ↓reduceIte, hch, hz, Option.getD_some, relayVerify, hne, ne_eq, not_false_eq_true,
+    ↓reduceDIte]
+  split_ifs with hl ho ho
+  · refine (runRelay_probe _ _ (fun _ => rfl) _).trans ?_
+    rw [ite_eq_left (hiff.mpr ho).2]
+    refine (runRelay_round h hi hch hz _).trans ?_
+    exact (runRelay_call_pure (runPairs_confirm hi hne hv h4c h4z ho) _).trans
+      (runRelay_pure cap κ C _ _)
+  · refine (runRelay_probe _ _ (fun _ => rfl) _).trans ?_
+    rw [ite_eq_right fun hq => ho (hiff.mp ⟨hl, hq⟩)]
+    exact runRelay_pure cap κ C _ _
+  · exact absurd (hiff.mpr ho).1 hl
+  · exact runRelay_pure cap κ C _ _
 
 /-- An honest party's decision to broadcast `key` is the same in both worlds. -/
 theorem exists_establish (h : RelayInv cap κ C s pub hm) {key : MultiHComBCKey n}

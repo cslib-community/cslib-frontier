@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComWordOfBC.Relay
-import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 
 /-!
 # Closed Evaluation of Subroutine Calls for the Broadcast Relay
@@ -42,42 +42,6 @@ section
 
 variable {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n)) {α β : Type}
 
-private theorem closeEval_runFrom_map {ιE : Type} {E : ιE → Type}
-    (M : Machine OracleSpec.empty E) (f : α → β) (prog : ProbOracleComp E α) (s : M.State) :
-    Machine.closeEval (M.runFrom (f <$> prog) s) =
-      (Machine.closeEval (M.runFrom prog s)).map fun y => (f y.1, y.2) := by
-  rw [Machine.runFrom_map, Machine.closeEval_map]
-  rfl
-
-private theorem closeEval_runFrom_sample {ιE : Type} {E : ιE → Type}
-    (M : Machine OracleSpec.empty E) (p : ProbComp α) (s : M.State) :
-    Machine.closeEval (M.runFrom (ProbOracleComp.sample p) s) = p.eval.map fun a => (a, s) := by
-  rw [Machine.runFrom_sample, Machine.closeEval_map, Machine.closeEval_sample]
-
-private theorem runFrom_coin_bind {ιE : Type} {E : ιE → Type} (M : Machine OracleSpec.empty E)
-    (k : ℕ) (cont : Fin (k + 1) → ProbOracleComp E α) (s : M.State) :
-    M.runFrom (OracleComp.query (spec := probOracleSpec E) (.inl k) >>= cont) s =
-      ProbOracleComp.sample (ProbComp.unifFin k) >>= fun a => M.runFrom (cont a) s := by
-  rw [Machine.runFrom_bind, Machine.runFrom_query_inl, bind_map_left]
-
-private theorem runFrom_call_bind {ιE : Type} {E : ιE → Type} (M : Machine OracleSpec.empty E)
-    (q : ιE) (cont : E q → ProbOracleComp E α) (s : M.State) :
-    M.runFrom (ProbOracleComp.query q >>= cont) s =
-      (M.handle q).run s >>= fun y => M.runFrom (cont y.1) y.2 := by
-  rw [Machine.runFrom_bind, Machine.runFrom_query]
-
-/-- Closed evaluation of an environment input through `corruptRouter`. -/
-theorem closeEval_corruptRouter_inl {In Out NetQ NetR : Type}
-    (M : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR)) (i : Fin n) (x : In)
-    (s : M.State) :
-    Machine.closeEval (((corruptRouter C M).handle (.inl (i, x))).run s) =
-      if i ∈ C then PMF.pure (none, s) else Machine.closeEval ((M.handle (.inl (i, x))).run s) := by
-  split_ifs with hi
-  · rw [corruptRouter_handle_inl_of_mem C _ hi]
-    exact Machine.closeEval_pure _
-  · rw [corruptRouter_handle_inl_of_notMem C _ hi]
-    rfl
-
 /-! ### Pairwise sessions -/
 
 /-- Distribution of a program calling the pairwise sessions of `multiHComWordProtocol n cap`. -/
@@ -98,7 +62,7 @@ theorem runPairs_map (f : α → β) (prog : ProbOracleComp (MultiHComSubSpec n)
     runPairs cap κ C (f <$> prog) hm = (runPairs cap κ C prog hm).map fun y => (f y.1, y.2) :=
   (congrArg (fun p => Machine.closeEval
     ((sessionRouter C fun e => multiHComPairSubsWord n cap e κ C).runFrom p hm))
-      (liftHetMultiParty_map f prog)).trans (closeEval_runFrom_map
+      (liftHetMultiParty_map f prog)).trans (Machine.closeEval_runFrom_map
         (sessionRouter C fun e => multiHComPairSubsWord n cap e κ C) f _ hm)
 
 /-- `runPairs` evaluates a pure probabilistic sample without touching the banks. -/
@@ -106,7 +70,7 @@ theorem runPairs_sample (p : ProbComp α) (hm : PairBanks n) :
     runPairs cap κ C (ProbOracleComp.sample p) hm = p.eval.map fun a => (a, hm) :=
   (congrArg (fun p => Machine.closeEval
     ((sessionRouter C fun e => multiHComPairSubsWord n cap e κ C).runFrom p hm))
-      (liftHetMultiParty_sample p)).trans (closeEval_runFrom_sample
+      (liftHetMultiParty_sample p)).trans (Machine.closeEval_runFrom_sample
         (sessionRouter C fun e => multiHComPairSubsWord n cap e κ C) p hm)
 
 /-- Reply of the pairwise session shared by `i` and `j ≠ i` to a receiver poll `x` of party `i`. -/
@@ -269,14 +233,15 @@ private theorem runFrom_liftMultiHComPairs (prog : ProbOracleComp (MultiHComSubS
   | pure a => rfl
   | query_bind q cont ih =>
     rcases q with k | ⟨e, i, x⟩
-    · refine (runFrom_coin_bind R' k (fun a => liftHetMultiParty (liftMultiHComPairs (cont a)))
+    · refine (Machine.runFrom_coin_bind R' k
+        (fun a => liftHetMultiParty (liftMultiHComPairs (cont a)))
         (slots cap κ C bc hm)).trans (Eq.trans ?_ (congrArg (_ <$> ·)
-          (runFrom_coin_bind R k (fun a => liftMultiParty (cont a)) hm).symm))
+          (Machine.runFrom_coin_bind R k (fun a => liftMultiParty (cont a)) hm).symm))
       exact (bind_congr fun a => ih a hm).trans (map_bind _ _ _).symm
     · let P := (corruptRouter C (multiHComPairSubsWord n cap e κ C)).handle (.inl (i, x))
-      refine (runFrom_call_bind R' ⟨e.succ, .inl (i, x)⟩
+      refine (Machine.runFrom_call_bind R' ⟨e.succ, .inl (i, x)⟩
         (fun a => liftHetMultiParty (liftMultiHComPairs (cont a))) (slots cap κ C bc hm)).trans
-          (Eq.trans ?_ (congrArg (_ <$> ·) (runFrom_call_bind R ⟨e, .inl (i, x)⟩
+          (Eq.trans ?_ (congrArg (_ <$> ·) (Machine.runFrom_call_bind R ⟨e, .inl (i, x)⟩
             (fun a => liftMultiParty (cont a)) hm).symm))
       refine Eq.trans ?_ (map_bind _ _ _).symm
       change ((fun y => (y.1, Function.update (slots cap κ C bc hm) e.succ y.2)) <$>
@@ -324,7 +289,7 @@ theorem runRelay_map (f : α → β) (prog : ProbOracleComp (RelaySpec n) α)
     runRelay cap κ C (f <$> prog) st = (runRelay cap κ C prog st).map fun y => (f y.1, y.2) :=
   (congrArg (fun p => Machine.closeEval
     ((corruptRouter C (multiHComWordProtocol n cap κ C)).runFrom p st))
-      (Machine.liftRightProgram_map _ f prog)).trans (closeEval_runFrom_map
+      (Machine.liftRightProgram_map _ f prog)).trans (Machine.closeEval_runFrom_map
         (corruptRouter C (multiHComWordProtocol n cap κ C)) f _ st)
 
 private theorem closeEval_relayQuery (q : MultiHComCompNetQ n)
@@ -353,8 +318,8 @@ theorem runRelay_outer (q : MultiHComNetQ n) (st : MultiHComHybridWordState n)
       (congrArg (PMF.map _) ((congrArg (fun p => Machine.closeEval
         ((sessionRouter C fun e => multiHComPairSubsWord n cap e κ C).runFrom p hm))
           (multiHybridWrap_handle_inr_outer (multiHComHybridWord n cap κ C) q st)).trans
-            (closeEval_runFrom_map (sessionRouter C fun e => multiHComPairSubsWord n cap e κ C)
-              _ _ hm)))
+            (Machine.closeEval_runFrom_map
+              (sessionRouter C fun e => multiHComPairSubsWord n cap e κ C) _ _ hm)))
   refine (congrArg (PMF.map _) hrun).trans ?_
   refine (PMF.map_comp _ _ _).trans ((PMF.map_comp _ _ _).trans ?_)
   rfl
@@ -399,7 +364,7 @@ theorem runRelay_sub (e : Fin (pairCount n)) (q : RoutedNetQ n HComInput HCom2Ba
   have hrun := (Machine.closeEval_comp_handle (multiHybridWrap (multiHComHybridWord n cap κ C))
     R (.inr (.sub e q)) st hm).trans (congrArg (PMF.map _) ((congrArg (fun p => Machine.closeEval
       (R.runFrom p hm)) (multiHybridWrap_handle_inr_sub (multiHComHybridWord n cap κ C) e q
-        st)).trans ((closeEval_runFrom_map R _ _ hm).trans (congrArg (PMF.map _) hstep))))
+        st)).trans ((Machine.closeEval_runFrom_map R _ _ hm).trans (congrArg (PMF.map _) hstep))))
   refine (congrArg (PMF.map _) hrun).trans ?_
   exact (PMF.map_comp _ _ _).trans ((PMF.map_comp _ _ _).trans (PMF.pure_map _ _))
 
