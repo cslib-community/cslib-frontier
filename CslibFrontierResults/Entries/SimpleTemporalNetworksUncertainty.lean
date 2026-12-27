@@ -743,7 +743,11 @@ register_result "cairo-hunsberger-rizzi-running-time" where
   corollaries := [
     Cslib.Algorithms.WordRAM.TemporalNetworks.SparseInstance.inputAdmissible_encode
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-26, at commit 900cd75570b899b3717855428da83587002a7770, recorded \
+    on #23111 \
+    (https://github.com/cslib-community/cslib-frontier/pull/23111#issuecomment-8111961181)."
   scope := "A fixed word-RAM program that does not read the word width and halts within \
     C (M n + m^2 n + m n (log n + 1) + n + 1) instructions, for n time-points, m contingent links \
     and M requirements, at every word width that fits a bound polynomial in n, m and M and linear \
