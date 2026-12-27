@@ -13,8 +13,8 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.ZeroKnowledge
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.FailureEvent
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Steps
+import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 
 /-!
 # Corrupt-Prover Indistinguishability Proofs for UC Sigma Zero-Knowledge
@@ -361,40 +361,14 @@ private theorem runWith_midC0_ideal [DecidableRel cfg.rel] [DecidableEq X] [Deci
       | _ => simp [sigma_zk_simps, midC0WrapIdeal, h1]
     | _ => cases v <;> simp [sigma_zk_simps, midC0WrapIdeal, h0, h1]
 
-private noncomputable def midC0FlagStep (κ : ℕ) (isIdeal : Bool) (q : ExecQ W X T E Z)
-    (s : MidC0State X T E) : PMF (ExecSpec W X T E Z q × (MidC0State X T E × Bool)) :=
-  match q, s with
-  | .inr (.inr (.inl (.deliverCommit x t))), .pending recDel =>
-    (cfg.sampleChallenge κ).eval.map fun e =>
-      let bad : Bool :=
-        (Classical.propDecidable ((¬ ∃ w, cfg.rel w x) ∧ ∃ z, (cfg.proto κ).Accepts x t e z)).decide
-      (.inr (.inl .ack), (.opened e x t recDel false, bad))
-  | .inl (1, .query), .done e (some x) recDel opDel =>
-    let r : Option (ZKOutput X) :=
-      if isIdeal then
-        (if (Classical.propDecidable (∃ w, cfg.rel w x)).decide then some (.verified x) else none)
-      else some (.verified x)
-    let bad : Bool := (Classical.propDecidable (¬ ∃ w, cfg.rel w x)).decide
-    PMF.pure (r, (.done e (some x) recDel opDel, bad))
-  | q, s => (midC0Step cfg κ isIdeal q s).map fun x => (x.1, (x.2, false))
-
-private theorem midC0FlagStep_map_fst (κ : ℕ) (isIdeal : Bool) (q : ExecQ W X T E Z)
-    (s : MidC0State X T E) :
-    (midC0FlagStep cfg κ isIdeal q s).map (Prod.map id Prod.fst) =
-      midC0Step cfg κ isIdeal q s := by
-  have hdef {α : Type} (μ : PMF (α × MidC0State X T E)) :
-      (μ.map fun x => (x.1, (x.2, false))).map (Prod.map id Prod.fst) = μ :=
-    (PMF.map_comp _ _ _).trans (PMF.map_id _)
-  rcases q with ⟨i, inp⟩ | ⟨_, _⟩ | oq | _ <;> try exact hdef _
-  · fin_cases i <;> try exact hdef _
-    cases inp <;> try exact hdef _
-    rcases s with _ | _ | ⟨_, _, _, _, _⟩ | ⟨_, _ | _, _, _⟩ <;> try exact hdef _
-    simp only [Fin.mk_one, Fin.isValue, midC0FlagStep, midC0Step, ↓reduceIte, PMF.pure_map]
-    rfl
-  · cases oq <;> try exact hdef _
-    cases s <;> try exact hdef _
-    simp only [midC0FlagStep, midC0Step, PMF.map_comp]
-    rfl
+private noncomputable def midC0Bad (κ : ℕ) (s : MidC0State X T E)
+    (q : ExecQ W X T E Z) (_ : ExecSpec W X T E Z q) (s' : MidC0State X T E) : Bool :=
+  match q, s, s' with
+  | .inr (.inr (.inl (.deliverCommit x t))), .pending _, .opened e _ _ _ _ =>
+    (Classical.propDecidable ((¬ ∃ w, cfg.rel w x) ∧ ∃ z, (cfg.proto κ).Accepts x t e z)).decide
+  | .inl (1, .query), .done _ (some x) _ _, _ =>
+    (Classical.propDecidable (¬ ∃ w, cfg.rel w x)).decide
+  | _, _, _ => false
 
 private def goodC0 (κ : ℕ) : MidC0State X T E → Prop
   | .idle | .pending _ => True
@@ -432,60 +406,58 @@ theorem advantage_sigmaZK_C0 [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
       (dummyAdversary 2 (RoutedNetQ 2 (ZKInput X W) (SigmaZKFullNetQ X T E Z))
         (RoutedNetR (ZKOutput X) (SigmaZKFullNetR X T E Z)))
       (sigmaZKSim cfg simComp) ({0} : Finset (Fin 2)) Env κ z ≤ α κ := by
-  have hiub : ProbOracleComp.IdenticalUntilBad
-      (OracleComp.withBadFlag (midC0FlagStep cfg κ false))
-      (OracleComp.withBadFlag (midC0FlagStep cfg κ true)) OracleComp.FlagBad := by
-    apply ProbOracleComp.identicalUntilBad_withBadFlag
-    intro q s _ _
-    rcases q with ⟨i, inp⟩ | _ | oq | _ <;> try rfl
-    · fin_cases i <;> try rfl
-      cases inp <;> try rfl
-      rcases s with _ | _ | ⟨_, _, _, _, _⟩ | ⟨_, _ | x, _, _⟩ <;> try rfl
-      classical
-      by_cases hex : ∃ w, cfg.rel w x <;> simp [midC0FlagStep, hex]
-    · cases oq <;> try rfl
-      cases s <;> rfl
-  have hbad : (ProbOracleComp.runWith (OracleComp.withBadFlag (midC0FlagStep cfg κ false))
+  let flagged (isIdeal : Bool) := OracleComp.withLatch (midC0Step cfg κ isIdeal) (midC0Bad cfg κ)
+  have hiub := ProbOracleComp.identicalUntilBad_withLatch
+    (midC0Step cfg κ false) (midC0Step cfg κ true) (midC0Bad cfg κ) fun q s _ _ hbf => by
+      rcases q with ⟨i, inp⟩ | _ | oq | _ <;> try rfl
+      · fin_cases i <;> try rfl
+        cases inp <;> try rfl
+        rcases s with _ | _ | ⟨_, _, _, _, _⟩ | ⟨_, _ | x, _, _⟩ <;> try rfl
+        simp only [Fin.mk_one, Fin.isValue, midC0Bad, decide_eq_false_iff_not, not_not] at hbf
+        simp [midC0Step, hbf]
+      · cases oq <;> rfl
+  have hbad : (ProbOracleComp.runWith (flagged false)
       (Env κ z) (.idle, false)).toOuterMeasure {x | OracleComp.FlagBad x.2} ≤ (α κ : ℝ≥0∞) := by
-    have h := Game.toOuterMeasure_runWith_bad_le_sum_Ico
-      (handler := OracleComp.withBadFlag (midC0FlagStep cfg κ false))
+    have h := Game.toOuterMeasure_runWith_bad_le_sum_Ico (handler := flagged false)
       (fun st => goodC0 cfg κ st.1) OracleComp.FlagBad
       (fun st => if armedC0 st.1 then 0 else 1) 1 (fun _ => (α κ : ℝ≥0∞))
       ?_ (Env κ z) (s := (.idle, false)) trivial Bool.false_ne_true
     · simpa [armedC0] using h
     · rintro q ⟨s, b⟩ hs hnb
       obtain rfl := Bool.eq_false_iff.mpr hnb
-      rw [OracleComp.withBadFlag_false]
-      have hstay {r} {P : Prop} (h : midC0FlagStep cfg κ false q s = PMF.pure (r, (s, false))) :
-          (∀ y ∈ (midC0FlagStep cfg κ false q s).support,
+      have hstay {r} {P : Prop} (h : flagged false q (s, false) = PMF.pure (r, (s, false))) :
+          (∀ y ∈ (flagged false q (s, false)).support,
             ¬ OracleComp.FlagBad y.2 ∧ goodC0 cfg κ y.2.1 ∧
               (if armedC0 s then 0 else 1) ≤ (if armedC0 y.2.1 then 0 else 1)) ∨ P :=
         Or.inl (h ▸ pureSafeStep hs id)
       rcases q with ⟨i, inp⟩ | ⟨_, _⟩ | oq | rq
       · fin_cases i
-        · exact hstay (r := none) (by simp [midC0FlagStep, midC0Step, PMF.pure_map])
+        · exact hstay (r := none) (by simp [flagged, midC0Step, midC0Bad])
         · cases inp with
-          | prove _ _ => exact hstay (r := none) (by simp [midC0FlagStep, midC0Step, PMF.pure_map])
+          | prove _ _ => exact hstay (r := none) (by simp [flagged, midC0Step, midC0Bad])
           | query =>
             cases s with
             | done _ ox _ _ =>
               cases ox with
-              | none => exact hstay (r := none) (by simp [midC0FlagStep, midC0Step, PMF.pure_map])
+              | none => exact hstay (r := none) (by simp [flagged, midC0Step, midC0Bad])
               | some x =>
                 exact hstay (r := some (.verified x))
-                  (by simp [midC0FlagStep, show ∃ w, cfg.rel w x from hs])
-            | _ => exact hstay (r := none) (by simp [midC0FlagStep, midC0Step, PMF.pure_map])
+                  (by simp [flagged, midC0Step, midC0Bad, show ∃ w, cfg.rel w x from hs])
+            | _ => exact hstay (r := none) (by simp [flagged, midC0Step, midC0Bad])
       · exact hstay (PMF.pure_map _ _)
       · cases oq with
         | initChallenge =>
           cases s <;> try exact hstay (PMF.pure_map _ _)
           exact Or.inl (by
-            simp only [midC0FlagStep, midC0Step, PMF.pure_map]
+            simp only [flagged, OracleComp.withLatch_apply, PMF.monad_map_eq_map, midC0Step,
+              midC0Bad, Bool.false_or, PMF.pure_map]
             exact pureSafeStep trivial fun _ => rfl)
         | deliverCommit x t =>
           cases s <;> try exact hstay (PMF.pure_map _ _)
-          refine Or.inr ⟨by simp [armedC0], ?_, fun y hy hnb' => ?_⟩
-          · simp only [midC0FlagStep, PMF.toOuterMeasure_map_apply]
+          refine Or.inr ⟨by simp [armedC0], ?_, fun ⟨_, _, _⟩ hy hnb' => ?_⟩
+          · simp only [flagged, OracleComp.withLatch_apply, PMF.monad_map_eq_map, midC0Step,
+              midC0Bad, Bool.false_or, PMF.map_comp, Function.comp_def,
+              PMF.toOuterMeasure_map_apply]
             refine toOuterMeasure_subsingleton_le (cfg.sampleChallenge κ).eval ?_ hatom
             intro e₁ he₁ e₂ he₂
             simp only [Set.mem_preimage, Set.mem_ofPred_eq, OracleComp.FlagBad,
@@ -493,14 +465,17 @@ theorem advantage_sigmaZK_C0 [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
             by_contra hne
             obtain ⟨_, hss⟩ := hsound
             exact he₁.1 (hss.exists_witness hne he₁.2.choose_spec he₂.2.choose_spec)
-          · simp only [midC0FlagStep, PMF.mem_support_map_iff] at hy
-            rcases hy with ⟨_, _, rfl⟩
-            simp only [OracleComp.FlagBad, decide_eq_true_eq, not_and] at hnb'
+          · obtain ⟨hstep, rfl⟩ := OracleComp.mem_support_withLatch_iff.mp hy
+            obtain ⟨_, _, rfl, rfl⟩ := by
+              simpa only [midC0Step, PMF.mem_support_map_iff, Prod.mk.injEq] using hstep
+            simp only [OracleComp.FlagBad, Bool.false_or, midC0Bad, decide_eq_true_eq,
+              not_and] at hnb'
             exact ⟨or_iff_not_imp_left.mpr hnb', by simp [armedC0]⟩
         | deliverResp z =>
           cases s <;> try exact hstay (PMF.pure_map _ _)
           left
-          simp only [midC0FlagStep, midC0Step, PMF.pure_map]
+          simp only [flagged, OracleComp.withLatch_apply, PMF.monad_map_eq_map, midC0Step, midC0Bad,
+            Bool.false_or, PMF.pure_map]
           refine pureSafeStep ?_ fun h => (Bool.false_ne_true h).elim
           split_ifs with hvf
           · exact hs.elim id fun hno => (hno ⟨z, hvf⟩).elim
@@ -508,15 +483,15 @@ theorem advantage_sigmaZK_C0 [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
         | _ => exact hstay (PMF.pure_map _ _)
       · obtain ⟨hg, ha⟩ := midC0StepRouted_preserves cfg κ rq s hs
         exact Or.inl (by
-          simp only [midC0FlagStep, midC0Step, PMF.pure_map]
+          simp only [flagged, OracleComp.withLatch_apply, PMF.monad_map_eq_map, midC0Step, midC0Bad,
+            Bool.false_or, PMF.pure_map]
           exact pureSafeStep hg (ha ▸ id))
   have hmarg (isIdeal : Bool) :
-      (ProbOracleComp.runWith (OracleComp.withBadFlag (midC0FlagStep cfg κ isIdeal))
-        (Env κ z) (.idle, false)).map Prod.fst =
+      (ProbOracleComp.runWith (flagged isIdeal) (Env κ z) (.idle, false)).map Prod.fst =
       (ProbOracleComp.runWith (midC0Step cfg κ isIdeal) (Env κ z) .idle).map Prod.fst := by
     simpa [PMF.map_comp, Function.comp_def] using congrArg (PMF.map Prod.fst)
-      (ProbOracleComp.runWith_withBadFlag_map_fst (midC0FlagStep cfg κ isIdeal)
-        (midC0Step cfg κ isIdeal) (midC0FlagStep_map_fst cfg κ isIdeal) (Env κ z) .idle false)
+      (ProbOracleComp.runWith_withLatch_map_fst (midC0Step cfg κ isIdeal) (midC0Bad cfg κ)
+        (Env κ z) .idle false)
   unfold advantage
   rw [← Game.closeTo_iff_advantage_le, exec_real_eq_runWith, exec_ideal_eq_runWith]
   simp only [Finset.mem_singleton, decide_true]
