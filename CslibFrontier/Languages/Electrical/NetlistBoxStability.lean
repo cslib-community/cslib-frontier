@@ -208,7 +208,7 @@ from the theorem about them. `Netlist.mnaWithCapacitance` does this for one capa
     E := Matrix.of fun r j => c.eEntryWithValues bs v r j
     F := Matrix.of fun r j => c.fEntryWithValues bs v r j }
 
-private theorem getD_valueInputs (hn : (rs.map (·.branch)).Nodup) {r k : ℕ} (hr : r < c.size)
+theorem getD_valueInputs (hn : (rs.map (·.branch)).Nodup) {r k : ℕ} (hr : r < c.size)
     (hk : k < rs.length) : sparseGet ((c.valueInputs rs).getD r []) k =
       if c.nodes ≤ r ∧ (rs.getD k default).branch = r - c.nodes then 1 else 0 := by
   rw [valueInputs]
@@ -795,7 +795,7 @@ theorem admits_iff_forall_getD {θ : List ℚ} : D.Admits θ ↔ D.length = θ.l
 
 /-- Two instances of a declaration vary from each other in the declared branches, with values in the
 ranges if the second one is admitted. -/
-private theorem variesTo_substitute (θ₀ : List ℚ) {θ : List ℚ} (hθ : D.Admits θ) :
+theorem variesTo_substitute (θ₀ : List ℚ) {θ : List ℚ} (hθ : D.Admits θ) :
     (D.substitute θ₀ P).netlist.VariesTo (D.valueRanges P)
         (fun b => (P.branchNames[b]?.bind (D.valueOf θ)).getD 0) (D.substitute θ P).netlist ∧
       ∀ r ∈ D.valueRanges P, r.lo ≤ (P.branchNames[r.branch]?.bind (D.valueOf θ)).getD 0 ∧
