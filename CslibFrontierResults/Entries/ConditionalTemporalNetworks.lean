@@ -208,6 +208,13 @@ register_result "hunsberger-posenato-cstn-reaction-time" where
     Cslib.Algorithms.TemporalNetworks.CSTN.exists_isDelayedConsistent_iff,
     Cslib.Algorithms.TemporalNetworks.CSTN.isConsistentWithDelay_iff_scale
   ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-27, at commit 0458e3a6ed2209c4de8322b9823f628a80c14504, \
+    recorded on #23375 \
+    (https://github.com/cslib-community/cslib-frontier/pull/23375#issuecomment-8126290236). \
+    It read Definitions 1-24 and Theorems 14, 24 and 27 of the source. \
+    It did not build the code."
   scope := "Theorem 24 of the source: a decision can use what was observed at least a time e > 0 \
     earlier, and in the new network an observation can be used at once. The source omits the \
     proof. Finitely many time-points and propositions, and labels on constraints only, as in the \
@@ -242,6 +249,14 @@ register_result "cairo-comin-rizzi-cstn-short-reaction-time" where
   corollaries := [
     Cslib.Algorithms.TemporalNetworks.CSTN.IsDelayedConsistent.mono
   ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-27, at commit 0458e3a6ed2209c4de8322b9823f628a80c14504, \
+    recorded on #23375 \
+    (https://github.com/cslib-community/cslib-frontier/pull/23375#issuecomment-8126290236). \
+    It read Definitions 1-10 and 13 and Theorem 2 of the arXiv version, not the paper of \
+    Comin and Rizzi (2015). \
+    It did not build the code."
   scope := "Networks with n time-points and k propositions, with integers as bounds, as in the \
     source, which has labels on time-points too. Here only constraints have labels. On one side an \
     observation can only be used later, on the other after at least 1 / (2^k * n). The source \
