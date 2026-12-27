@@ -9,6 +9,7 @@ module
 
 import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.Autocorrelation
+import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.Autoregressive
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.CovarianceMethod
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.InfiniteMemory
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.MinimumDelay
@@ -537,3 +538,47 @@ register_result "modified-covariance-method" where
     coefficients that are not optimal. Gersho and Gray, Section 4.6, p. 112, mention the method \
     without its equations. Not included: the Cholesky decomposition, the treatment of matrices \
     that are numerically not positive definite, and the error of the new filter on the signal."
+
+register_result "order-two-prediction" where
+  title := "The optimal linear predictor of order two"
+  topic := "signal processing"
+  sources := [
+    { paper := GershoGray1992,
+      theorem := "Problem 4.8",
+      locator := "Section 4.11, p. 126" }
+  ]
+  theorems := [
+    Cslib.LinearPrediction.levinson_two
+  ]
+  scope := "The prediction error filter with memory two and its squared error as functions of the \
+    autocorrelation at the lags 0, 1 and 2, over any field, if the autocorrelation matrices of \
+    the orders one and two have nonzero determinants. The source asks for the coefficients and \
+    does not state them; the formula for the error is an addition. The source writes the \
+    prediction with a minus sign, so its coefficients are those of the filter. The statement is \
+    about the value of the Levinson-Durbin recursion, which is part (b) of the problem; that this \
+    is the optimal predictor of a stationary sequence is part of another entry. Not included: the \
+    solution of the matrix equation in part (a)."
+
+register_result "autoregressive-prediction" where
+  title := "Linear prediction of an autoregressive sequence of order one"
+  topic := "signal processing"
+  sources := [
+    { paper := GershoGray1992,
+      theorem := "Problem 4.10",
+      locator := "Section 4.11, p. 127" }
+  ]
+  theorems := [
+    Cslib.LinearPrediction.levinson_pow_natAbs,
+    Cslib.LinearPrediction.HasAutocorrelation.hasAutocorrelation_sub_smul,
+    Cslib.LinearPrediction.HasAutocorrelation.innovation_eq_sub_smul
+  ]
+  scope := "Stationary sequences whose autocorrelation at lag k is the power |k| of a real number \
+    a; the source has a = 0.9. Such a sequence can only exist if a is at most 1 in absolute \
+    value. The optimal predictor for each memory from one on is a times the last value, with the \
+    squared error 1 minus the square of a. The formula for the recursion holds over any field. \
+    The differences between the values and their predictions are white noise, so that the \
+    sequence is autoregressive of order one, and they are the innovation, so that no prediction \
+    from the infinite past is better; this assumes an orthogonal projection onto the past. The \
+    source has a random process with mean zero; here it is a sequence in a real inner product \
+    space, and the mean plays no role. Not included: the existence of such a sequence if a is not \
+    0 or 1, the prediction gain in decibels and its plot, and the number asked for in part (c)."
