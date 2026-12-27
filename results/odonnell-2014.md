@@ -12,11 +12,11 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 
 | Kind | Total | Not reusable | Not reusable % | Formalizable | Covered | Source corrected | Partial | Source issue | Not located | Covered / Formalizable % | Covered / Total % |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Definition | 150 | 14 | 9.3% | 136 | 91 | 0 | 25 | 0 | 20 | **66.9%** | 60.7% |
+| Definition | 150 | 14 | 9.3% | 136 | 93 | 0 | 23 | 0 | 20 | **68.4%** | 62.0% |
 | Theorem | 309 | 9 | 2.9% | 300 | 158 | 4 | 55 | 0 | 83 | **54.0%** | 52.4% |
 | Lemma | 142 | 76 | 53.5% | 66 | 38 | 0 | 12 | 0 | 16 | **57.6%** | 26.8% |
 | Exercise | 440 | 115 | 26.1% | 325 | 105 | 3 | 30 | 0 | 187 | **33.2%** | 24.5% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **392** | **7** | **122** | **0** | **306** | **48.2%** | **38.3%** |
+| **All** | **1041** | **214** | **20.6%** | **827** | **394** | **7** | **120** | **0** | **306** | **48.5%** | **38.5%** |
 
 ### Rationale for non-reusable items
 
@@ -34,7 +34,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 83 | 0 | 13 | 10 | **78.3%** |
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | **100.0%** |
-| Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 28 | 0 | 8 | 10 | **60.9%** |
+| Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 30 | 0 | 6 | 10 | **65.2%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 21 | 1 | 9 | 46 | **28.6%** |
 | Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 19 | 1 | 15 | 29 | **31.2%** |
@@ -340,7 +340,7 @@ Audited 88 items (75 formalizable, 13 not reusable): **75 covered** (100.0% of f
 
 ## Chapter 4: DNF formulas and small-depth circuits
 
-Audited 57 items (46 formalizable, 11 not reusable): **28 covered** (60.9% of formalizable; 28 direct, 0 source corrected), 8 partial, 10 not located.
+Audited 57 items (46 formalizable, 11 not reusable): **30 covered** (65.2% of formalizable; 30 direct, 0 source corrected), 6 partial, 10 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -373,8 +373,8 @@ Audited 57 items (46 formalizable, 11 not reusable): **28 covered** (60.9% of fo
 | 4.23, Lemma 4.23 (Spectral weight bound from expected 2^{DT(f_{J ∣ z})}) | Lemma | 102 | **Covered.** `sum_pow_mul_abs_fourierCoeff_le` in [DecisionTree/RestrictionSpectrum.lean](../CslibFrontier/Computability/DecisionTree/RestrictionSpectrum.lean) bounds the sum of absolute Fourier coefficients weighted by δ to their degree by the expected exponential of the restricted decision tree complexity, with base two. |
 | 4.24, Theorem 4.24 (Width-w DNF low-degree spectral 1-norm bound) | Theorem | 102 | **Not located.** `∑_{card U ≤ k} abs(f̂(U)) ≤ 2 (20 w)^k` for width-`w` DNFs is not located. |
 | 4.25, Theorem 4.25 (Width-w DNF concentration on w^{O(w log(1/ε))} sets) | Theorem | 102 | **Not located.** Sparse Fourier concentration for width-`w` DNFs is not located. |
-| 4.26, Definition 4.26 (Layered depth-d Boolean circuit) | Definition | 103 | **Partial.** `Cslib.Circuits.Boolean.Unbounded.Op` and `Cslib.Circuits.Boolean.Unbounded.interpretation` in [Circuit/Boolean/Unbounded.lean](../CslibFrontier/Computability/Circuit/Boolean/Unbounded.lean) formalize unbounded fan-in Boolean circuits (general DAGs with depth measure rather than strictly layered graphs). |
-| 4.27, Definition 4.27 (Circuit size and bottom-layer width) | Definition | 104 | **Partial.** Gate count and fan-in bounds exist in [Circuit/Boolean/Unbounded.lean](../CslibFrontier/Computability/Circuit/Boolean/Unbounded.lean) and [Circuit/Boolean/Hastad.lean](../CslibFrontier/Computability/Circuit/Boolean/Hastad.lean); bottom-layer width is not defined separately. |
+| 4.26, Definition 4.26 (Layered depth-d Boolean circuit) | Definition | 103 | **Covered.** `Cslib.Circuits.Boolean.Unbounded.Alternating` and `Layers` in [Unbounded/Alternating.lean](../CslibFrontier/Computability/Circuit/Boolean/Unbounded/Alternating.lean) give strictly consecutive alternating layers over the literals with a single output. `Alternating.exists_circuit` preserves evaluation on compilation to the general model at AND/OR depth at most `d`. |
+| 4.27, Definition 4.27 (Circuit size and bottom-layer width) | Definition | 104 | **Covered.** `Alternating.size` and `Alternating.width` in [Unbounded/Alternating.lean](../CslibFrontier/Computability/Circuit/Boolean/Unbounded/Alternating.lean) count the interior nodes and maximum bottom fan-in. `size_ofNormalForm` and `width_ofNormalForm` preserve both measures for DNFs and CNFs with distinct variables in each term or clause. |
 | 4.28, Lemma 4.28 (Depth-d circuit collapses to shallow decision tree under restriction) | Lemma | 104 | **Partial.** `Cslib.Circuits.Boolean.Unbounded.two_pow_mul_card_filter_exists_not_shallow_le` in [Circuit/Boolean/Hastad.lean](../CslibFrontier/Computability/Circuit/Boolean/Hastad.lean) proves the multi-round fixed-size restriction collapse rather than the `δ`-random version. |
 | 4 §4.5 (LMN), LMN Theorem | Theorem | 106 | **Covered.** `sum_fourierCoeff_sq_le_of_andOrCost` in [Unbounded/MultiSwitchingHastadTal.lean](../CslibFrontier/Computability/Circuit/Boolean/Unbounded/MultiSwitchingHastadTal.lean) applies Tal's bound with AND/OR count M = s + 1. For fixed d, s > 1 and 0 < ε ≤ 1/2, degree `O_d((log s)^(d−1) log(1/ε))` suffices. |
 | 4.29, Remark 4.29 (Håstad's sharper LMN degree bound) | Lemma | 106 | **Not reusable.** Bibliographic remark quoting Håstad's refined exponent `O(log(s/ε))^{d-2} log(s) log(1/ε)` without proof in the book. |
