@@ -11,7 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QueryCoupling
 public import CslibFrontier.Languages.Probabilistic.QueryCount.ResultPotential
 import CslibFrontier.Crypto.Protocols.UC.Machine.Potential
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 
 /-!
 # Amortized port costs for quantum machines
@@ -81,11 +82,11 @@ theorem isCostBoundedWithPotential_host_runFrom (M : QMachine O LI I LE E) (WC :
       (Φ s) fun a => .pure _ _ le_rfl
   · exact (hq q s).simulate_wireMap (resolve e)
 
-/-- Assume `Φ₀` bounds the credit at every state, including unreachable ones. Linking the
-caller to the machine increases its port budget by at most `Φ₀`, independently of the number
-of activations. -/
+/-- Linking increases the port budget by at most the initial credit bound `Φ₀`.
+Only states that initialization can produce need this bound. Later activations can
+store more credit by spending less than the caller pays. -/
 theorem isCostBounded_host_link_of_potential (M : QMachine O LI I LE E) (WC : Type) {c : ιE → ℕ}
-    {cI : ιI → ℕ} (Φ : M.State → ℕ) (Φ₀ : ℕ) (hΦ : ∀ s, Φ s ≤ Φ₀)
+    {cI : ιI → ℕ} (Φ : M.State → ℕ) (Φ₀ : ℕ) (hΦ : ∀ s ∈ M.init.support, Φ s ≤ Φ₀)
     (hq : ∀ q s, IsCostBoundedWithPotential (portCost (LE := LI) (WZ := O ⊕ LE q) cI)
       (fun x : E q × M.State => Φ x.2) ((M.handle q).run s) (c q + Φ s))
     {Z : ProbOracleComp (QPorts WC LE E) α} {Q : ℕ}
@@ -97,10 +98,30 @@ theorem isCostBounded_host_link_of_potential (M : QMachine O LI I LE E) (WC : Ty
     (ProbOracleComp.isCostBounded_sample (spec := QPorts (WC ⊕ O) LI I)
       (fun q => portCost (LE := LI) (WZ := WC ⊕ O) cI (.inr q)) M.init).of_le
         (by rintro (k | q) <;> exact le_rfl)
-  exact hs.bind_zero_left (next := fun s => Prod.fst <$> (M.host WC).runFrom Z s) fun s =>
-    (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((isCostBoundedWithPotential_host_runFrom M WC Φ hq h s).toIsCostBounded.mono
-        (Nat.add_le_add_left (hΦ s) Q))
+  have bound := hs.bind_on_support (next := fun s => Prod.fst <$> (M.host WC).runFrom Z s)
+    (m := Q + Φ₀) fun s hs => by
+      rw [ProbOracleComp.sample_eq_liftLeft, OracleComp.support_liftLeft] at hs
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        ((isCostBoundedWithPotential_host_runFrom M WC Φ hq h s).toIsCostBounded.mono
+          (Nat.add_le_add_left (hΦ s hs) Q))
+  rw [Nat.zero_add] at bound
+  exact bound
+
+-- The credit can grow without bound after initialization. Each caller payment
+-- increases the reserve by one and the initial reserve is zero.
+private example {W α : Type} {Z : ProbOracleComp (QPorts W (fun _ : Unit => Empty)
+    (fun _ => Unit)) α} {Q : ℕ} (h : OracleComp.IsCostBounded (portCost (fun _ => 1)) Z Q) :
+    let M : QMachine Empty (fun _ : Unit => Empty) (fun _ => Unit)
+        (fun _ : Unit => Empty) (fun _ => Unit) :=
+      ⟨ℕ, pure 0, fun _ s => pure ((), s + 1)⟩
+    OracleComp.IsCostBounded (portCost (fun _ => 1)) ((M.host W).link Z) Q := by
+  intro M
+  refine M.isCostBounded_host_link_of_potential W id 0 ?_ ?_ h
+  · intro s hs
+    have hs' : s = 0 := hs
+    exact hs'.le
+  · intro q s
+    exact .pure ((), s + 1) (1 + s) (Nat.add_comm s 1).le
 
 end QMachine
 
