@@ -38,9 +38,9 @@ From left to right, the time-points of the old network keep their times. For the
 observations get the times they have to have. Those at one time also need an order, and any fixed
 one works (`CSTN.exists_isDynamic_of_onlyUsesPast`).
 
-For integer bounds, long gaps are shortened first (`CSTN.IsViable.squeeze`). Then the finitely many
-times are rounded to multiples of the reaction time (`exists_isRounding`). This keeps
-their order and all constraints.
+For integer bounds, long gaps are shortened first (`CSTN.squeeze`). Then the finitely many times are
+rounded to multiples of the reaction time (`exists_isRounding`). This keeps their order and all
+constraints.
 
 ## Relation to the source
 
@@ -336,6 +336,20 @@ theorem IsDelayedConsistent.mono [Finite (Set.range N.obs)] {δ : G} (hε : 0 < 
   obtain ⟨σ, hv, hσ⟩ := hc
   exact ⟨σ, hv, fun s₁ _ _ he => hσ.time_eq hε (fun p hp => ((Set.ext_iff.mp he (p, s₁ p)).mp
     ⟨rfl, (add_le_add_right hδ _).trans hp⟩).1.symm) (.inl le_rfl)⟩
+
+/-- Squeezing every scenario of a strategy keeps it viable. -/
+private theorem IsViable.squeeze [Fintype V] [DecidableEq G] {M : G} (hM : 0 ≤ M)
+    (hw : ∀ x y l, ((-M : G) : WithTop G) ≤ N.con x y l)
+    (hv : N.IsViable h σ) : N.IsViable ((Fintype.card V - 1) • M)
+      ⟨fun s x => CSTN.squeeze M (Finset.univ.image (σ.time s)) (σ.time s x), σ.order⟩ := by
+  have hT : ∀ s x, σ.time s x ∈ Finset.univ.image (σ.time s) := fun s x =>
+    Finset.mem_image_of_mem _ (Finset.mem_univ x)
+  refine ⟨fun s => squeeze_eq_zero ?_, fun s x => squeeze_nonneg hM (hT s x),
+    fun s x => squeeze_le_nsmul hM (hT s x) Finset.card_image_le,
+    fun s x y l hl => squeeze_le_add hM (hT s x) (hT s y) (hw x y l) (hv.meets s x y l hl)⟩
+  simp only [Finset.mem_image]
+  rintro _ ⟨x, -, rfl⟩
+  exact (hv.zero s).trans_le (hv.nonneg s x)
 
 /-- Squeezing a strategy that only uses observations later gives one that still does, with a horizon
 that depends on the network. -/
