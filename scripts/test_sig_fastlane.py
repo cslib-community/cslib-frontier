@@ -652,7 +652,11 @@ class RealLeanFastLaneTests(unittest.TestCase):
             shutil.copy2(ROOT / rel, repo / rel)
 
     def test_build_restores_upstream_import_used_only_by_unchanged_module(self):
-        with tempfile.TemporaryDirectory() as td:
+        # The fixture removes a build output, so keep it separate from Lake's artifact cache.
+        with (
+            tempfile.TemporaryDirectory() as td,
+            mock.patch.dict(os.environ, {"LAKE_ARTIFACT_CACHE": "false"}),
+        ):
             repo = Path(td)
             self._setup_lake_repo(repo)
             with (repo / "lakefile.toml").open("a", encoding="utf-8") as config:
