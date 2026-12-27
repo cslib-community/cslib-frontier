@@ -434,8 +434,10 @@ theorem negligible_maliciousGMW2CircuitFamilyOfBitOTErr {wIn wOut : ℕ → ℕ}
     (C : (κ : ℕ) → Circuit Boolean.signature (2 * wIn κ) (2 * wOut κ))
     (hcap : PolynomiallyBounded (gmwCircuitFamilyCap 2 wIn wOut C)) {q : ℕ → ℕ}
     (hq : PolynomiallyBounded q) :
-    Negligible (fun κ => maliciousGMW2CircuitFamilyOfBitOTErr wIn wOut C κ (q κ)) :=
-  negligible_authGMW2OfBitOTTotalErr hcap (by unfold ucAbsorbBound; fun_prop)
+    Negligible (fun κ => maliciousGMW2CircuitFamilyOfBitOTErr wIn wOut C κ (q κ)) := by
+  refine negligible_authGMW2OfBitOTTotalErr hcap ?_
+  unfold ucAbsorbBound
+  fun_prop
 
 /-! ### Concrete and asymptotic emulation into the uncapped target -/
 

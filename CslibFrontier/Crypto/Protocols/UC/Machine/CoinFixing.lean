@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
-public import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
+import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Linarith
 
@@ -22,26 +22,14 @@ queries (`Cslib.ProbOracleComp.IsQueryBounded`, private coins uncharged) to a de
 program making at most `q` total calls (`Cslib.OracleComp.IsQueryBounded`), without loss of
 distinguishing advantage.
 
-At each private coin choice `Fin (k + 1)` and each external query `q`, the state-weighted acceptance
-sum `Cslib.Crypto.Protocols.UC.Machine.weightedAccept` expands linearly while preserving the finite
-total-weight invariant `∑' s, w s ≠ ⊤`. By
-`Cslib.Crypto.Protocols.UC.Machine.exists_average_add_le`, some coin choice preserves the relative
-acceptance gap, giving a tree of fixed private coins `ω : ProbOracleComp.Coins prog` in
-`Cslib.Crypto.Protocols.UC.Machine.exists_fixedCoins_accept_le`.
-
-## Main definitions
-
-* `Cslib.Crypto.Protocols.UC.Machine.weightedAccept`: acceptance probability of a program against a
-  stateful probabilistic oracle, summed over initial states with weights `w`.
-* `Cslib.Crypto.Protocols.UC.Machine.fixedCoins`: deterministic-coin program
-  `ProbOracleComp.fixCoins prog ω` embedded back into `ProbOracleComp E Bool`.
+At each private coin choice `Fin (k + 1)` and each external query `q`, the internal state-weighted
+acceptance sum expands linearly while preserving the finite total-weight invariant `∑' s, w s ≠ ⊤`.
+An averaging step over the finite coin distribution picks a coin choice that preserves the relative
+acceptance gap, constructing a coin tree `ω : ProbOracleComp.Coins prog` whose deterministic-coin
+program (`ProbOracleComp.fixCoins`) achieves at least the original `Game.advantage`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.Machine.exists_average_add_le`: averaging inequality for finite
-  `ℝ≥0∞`-valued sums over a `PMF`.
-* `Cslib.Crypto.Protocols.UC.Machine.exists_fixedCoins_accept_le`: coin-fixing acceptance
-  inequality for two stateful probabilistic oracles.
 * `Cslib.Crypto.Protocols.UC.Machine.exists_isQueryBounded_advantage_le`: converts an external-only
   `ProbOracleComp.IsQueryBounded` distinguisher for two closed machines into an all-call
   `OracleComp.IsQueryBounded` distinguisher without lowering `Game.advantage`.
@@ -63,7 +51,7 @@ namespace Machine
 
 /-- Acceptance probability of `prog` against the stateful oracle `o`, summed over initial states
 with weights `w`. -/
-@[expose] def weightedAccept {Q S : Type} {E : Q → Type} (o : (q : Q) → S → PMF (E q × S))
+private def weightedAccept {Q S : Type} {E : Q → Type} (o : (q : Q) → S → PMF (E q × S))
     (prog : ProbOracleComp E Bool) (w : S → ℝ≥0∞) : ℝ≥0∞ :=
   ∑' s, w s * ProbOracleComp.acceptProbWith o prog s
 
@@ -113,10 +101,7 @@ private theorem tsum_reply_ne_top {Q S : Type} {E : Q → Type}
   exact (tsum_comp_le_tsum_of_injective (Prod.mk_right_injective r) (o q s)).trans
     (PMF.tsum_coe _).le
 
-/-- Pure `PMF` / `ℝ≥0∞` averaging inequality: if `a c + y c ≤ x c + b c` pointwise on a finite
-nonempty index type `ι`, then at a maximizer `c` of `(x c).toReal - (y c).toReal`, replacing `a`
-and `b` by their `u`-averages preserves the inequality. -/
-theorem exists_average_add_le {ι : Type*} [Finite ι] [Nonempty ι] (u : PMF ι)
+private theorem exists_average_add_le {ι : Type*} [Finite ι] [Nonempty ι] (u : PMF ι)
     {a b x y : ι → ℝ≥0∞} (ha : ∀ c, a c ≠ ⊤) (hb : ∀ c, b c ≠ ⊤) (hx : ∀ c, x c ≠ ⊤)
     (hy : ∀ c, y c ≠ ⊤) (h : ∀ c, a c + y c ≤ x c + b c) :
     ∃ c, ∑' d, u d * a d + y c ≤ x c + ∑' d, u d * b d := by
@@ -129,20 +114,14 @@ theorem exists_average_add_le {ι : Type*} [Finite ι] [Nonempty ι] (u : PMF ι
     simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
   refine ⟨c, ?_⟩
   rw [← havg, add_comm (x c), ← havg]
-  exact tsum_le_tsum fun d => mul_le_mul_right (by rw [add_comm (b d)]; exact hstep d) (u d)
+  exact tsum_le_tsum fun d => mul_le_mul_right (add_comm (b d) (x c) ▸ hstep d) (u d)
 
-/-- Embed the coin-fixed deterministic program `ProbOracleComp.fixCoins prog ω` back into
-`ProbOracleComp E Bool`. -/
-abbrev fixedCoins {Q : Type} {E : Q → Type} (prog : ProbOracleComp E Bool)
+private abbrev fixedCoins {Q : Type} {E : Q → Type} (prog : ProbOracleComp E Bool)
     (ω : ProbOracleComp.Coins prog) : ProbOracleComp E Bool :=
   OracleComp.interpret (fun q => ProbOracleComp.query (spec := E) q)
     (ProbOracleComp.fixCoins prog ω)
 
-/-- For any two stateful probabilistic oracles `o₁` and `o₂` with finite-total-weight initial state
-distributions `w₁` and `w₂`, there exists a coin tree `ω : ProbOracleComp.Coins prog` such that
-fixing the coins of `prog` to `ω` does not decrease
-`weightedAccept o₁ _ w₁ - weightedAccept o₂ _ w₂` (expressed additively in `ℝ≥0∞`). -/
-theorem exists_fixedCoins_accept_le {Q S₁ S₂ : Type} {E : Q → Type}
+private theorem exists_fixedCoins_accept_le {Q S₁ S₂ : Type} {E : Q → Type}
     (o₁ : (q : Q) → S₁ → PMF (E q × S₁)) (o₂ : (q : Q) → S₂ → PMF (E q × S₂))
     (prog : ProbOracleComp E Bool) {w₁ : S₁ → ℝ≥0∞} {w₂ : S₂ → ℝ≥0∞}
     (h₁ : ∑' s, w₁ s ≠ ⊤) (h₂ : ∑' s, w₂ s ≠ ⊤) :
@@ -173,7 +152,9 @@ private theorem eval_run_true_eq_weightedAccept {Q : Type} {E : Q → Type}
     (M.run prog).eval true = weightedAccept
       (fun q t => closeEval ((M.handle q).run t)) prog M.init.eval := by
   rw [eval_run_eq_bind_closeEval, PMF.bind_apply]
-  exact tsum_congr fun s => by rw [closeEval_runFrom]; rfl
+  refine tsum_congr fun s => ?_
+  rw [closeEval_runFrom]
+  rfl
 
 /-- Any Boolean program `prog` making at most `q` external calls (`ProbOracleComp.IsQueryBounded`,
 private coins uncharged) is matched on two closed machines `M₁`, `M₂` by a deterministic-coin
