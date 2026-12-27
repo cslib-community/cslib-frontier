@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PRAM.BlockOr
 public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.MarkWave
-public import CslibFrontier.Computability.PRAM.Control
 public import CslibFrontier.Computability.PRAM.Loop
+import CslibFrontier.Computability.PRAM.BlockWrite
+import CslibFrontier.Computability.PRAM.Control
 import CslibFrontier.Foundations.Data.Nat.Log
 
 /-!
@@ -28,7 +29,8 @@ it finds no new marks, invert the bits to obtain the selection mask.
 * `Marking.Layout.step_spec` gives one iteration and its stopping test.
 * `Marking.Layout.markFrom_spec` computes the union of the designated root masks.
   A bound on the number of edges needed to reach all live vertices suffices
-  to bound the time spent in the loop.
+  to bound the time spent in the loop. The program uses the graph size
+  for fuel even if the supplied bound is larger.
 -/
 
 public section
@@ -200,7 +202,7 @@ theorem markFrom_spec (roots : Fin s.size → Fin M) (keep : Fin s.size → Bool
     (safe : Disjoint l.cells table.descriptorCells) (desc : Describes table mem s.edges)
     (seeded : ∀ i, (mem (roots i)).val = i.val ↔ starts i)
     (cover : ∀ i, Marked s starts i → Wave s starts d i)
-    (bits : ∀ i, keep i = true ↔ Marked s starts i) (budget : d ≤ s.size) :
+    (bits : ∀ i, keep i = true ↔ Marked s starts i) :
     (l.markFrom table roots backend).FramedSpec rule mem l.cells
       (markLimit s.size M d backend.limit)
       (fun m => ∀ i, (m (l.marks.cell i)).val = (keep i).toNat) := by
@@ -215,11 +217,18 @@ theorem markFrom_spec (roots : Fin s.size → Fin M) (keep : Fin s.size → Bool
   refine store.withFrame.seqWithin (Set.singleton_subset_iff.mpr (l.flags_in inFlags)) ?_
   rintro mid ⟨writes, flag⟩
   have ch := writes.mono (Set.singleton_subset_iff.mpr inFlags)
-  have init : Invariant s starts table l d (d + 1) mid :=
+  let depth := min d s.size
+  have complete (i) (h : Marked s starts i) : Wave s starts depth i := by
+    rcases le_total d s.size with le | le
+    · simpa only [depth, min_eq_left le] using cover i h
+    · simpa only [depth, min_eq_right le] using h.wave_size
+  have init : Invariant s starts table l depth (depth + 1) mid :=
     ⟨desc.keep (frame.trans (ch.mono l.flags_in)) safe, 0, by omega,
       marks.keep ch l.sep_flag_mark.symm, by simp [flag]⟩
-  have test := l.reaches backend width lanes size safe budget cover init
-  refine test.seqWithin Set.Subset.rfl ?_
+  have test := l.reaches backend width lanes size safe (min_le_right _ _) complete init
+  have cost := Usage.loopLimit_mono (g := ⟨3, 3, M + 1⟩)
+    (b := stepLimit s.size M backend.limit) le_rfl le_rfl (Nat.succ_le_succ (min_le_left d s.size))
+  refine (test.mono Set.Subset.rfl cost (fun _ => id)).seqWithin Set.Subset.rfl ?_
   intro last complete
   have eval (i) : Evaluates last (l.invert i) (keep i).toNat 4 2 := by
     have run := (Evaluates.readAt last (l.marks.cell i) (Fin.val_lt_of_le _ width)).equal

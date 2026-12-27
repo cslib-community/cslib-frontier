@@ -45,8 +45,9 @@ variable {rule : WriteRule} {m n waves : ℕ} {Base : Type u}
 
 /-- Mark and compact the union of the graphs reachable from the job roots. -/
 def indexAll : Program k.workers :=
-  k.marking.fromRoots k.solver.layout.finish.peel.binary
-    (fun v => (k.sourceAt d (vertexOwner d.owner v)).root) k.backend
+  if m = 0 then .skip else
+    k.marking.fromRoots k.solver.layout.finish.peel.binary
+      (fun v => (k.sourceAt d (vertexOwner d.owner v)).root) k.backend
 
 /-- One output for each job, viewed as a signature on the common columns. -/
 abbrev view {m n : ℕ} (roots : Fin m → Fin n) (edges : Arrows n) (j : Fin m) :
@@ -82,8 +83,8 @@ private abbrev startsAt (d : Directory m n) (labels : Fin (3 * n) → Fin (3 * n
   fun j => labels (port (d.entry j))
 
 include res accept flat in
-private theorem cover (d : Directory m n) (last : Fin m) :
-    let s := view (startsAt d labels) (edgesAt k mem) last
+private theorem cover (d : Directory m n) (anchor : Fin m) :
+    let s := view (startsAt d labels) (edgesAt k mem) anchor
     ∀ i, Marked s (fun v => v ∈ Set.range (startsAt d labels)) i →
       Wave s (fun v => v ∈ Set.range (startsAt d labels)) (waves - 1) i := by
   obtain ⟨τ, sol, small⟩ := output_small res accept
@@ -107,9 +108,9 @@ private theorem seeds (part : RowPartition rows d.owner) (v : Fin (3 * n)) :
   rw [show vertexOwner d.owner (startsAt d labels j) = j from inside]
 
 include res flat in
-private theorem restricts (part : RowPartition rows d.owner) (last : Fin m)
+private theorem restricts (part : RowPartition rows d.owner) (anchor : Fin m)
     {keep : Fin (3 * n) → Bool}
-    (bits : ∀ i, keep i = true ↔ Marked (view (startsAt d labels) (edgesAt k mem) last)
+    (bits : ∀ i, keep i = true ↔ Marked (view (startsAt d labels) (edgesAt k mem) anchor)
       (fun v => v ∈ Set.range (startsAt d labels)) i) (j : Fin m) :
     (d.segment j).Restricts keep (view (startsAt d labels) (edgesAt k mem) j).mask.get := by
   intro i
@@ -122,19 +123,37 @@ private theorem restricts (part : RowPartition rows d.owner) (last : Fin m)
     subst a
     exact hit
 
+private theorem index_empty {k : Kernel rule 0} {d : Directory 0 0}
+    {mem : Memory k.memory k.width} (waves : ℕ) (Base : Type u) :
+    (k.indexAll d).FramedSpec rule mem k.marking.cells
+      (Marking.Layout.limit (3 * 0) k.memory (waves - 1) k.backend.limit)
+      (fun out => ∃ roots edges keep, k.Indexed d Base out roots edges keep) := by
+  rw [indexAll, ite_eq_left rfl]
+  refine ⟨_, Program.run_skip rule mem, Modifies.refl _ _, ?_, Fin.elim0, Fin.elim0,
+    Fin.elim0, ⟨?_, ?_⟩, ⟨Fin.elim0, ?_, ?_⟩, ?_, ?_, ?_⟩
+  · exact ⟨Nat.zero_le _, Nat.zero_le _, (Nat.le_add_right k.memory _).trans (le_max_right _ _)⟩
+  all_goals
+    intro i
+    exact Fin.elim0 i
+
 include res accept in
-/-- After a successful solve of a nonempty batch, one marking loop and scan
-index exactly the descriptors reachable from the jobs' result ports. The job
-`last` witnesses nonemptiness. Its choice does not affect the program. -/
-theorem indexAll_spec (part : RowPartition rows d.owner) (last : Fin m) :
+/-- After a successful solve, one marking loop and scan index exactly the
+descriptors reachable from the jobs' result ports. An empty batch does no work. -/
+theorem indexAll_spec (part : RowPartition rows d.owner) :
     (k.indexAll d).FramedSpec rule mem k.marking.cells
       (Marking.Layout.limit (3 * n) k.memory (waves - 1) k.backend.limit)
       (fun out => ∃ roots edges keep, k.Indexed d Base out roots edges keep) := by
+  by_cases empty : m = 0
+  · subst m
+    have hn : n = 0 := Nat.eq_zero_of_not_pos fun pos => Fin.elim0 (d.owner ⟨0, pos⟩)
+    subst n
+    exact index_empty waves Base
+  let anchor : Fin m := ⟨0, Nat.pos_of_ne_zero empty⟩
   classical
   obtain ⟨label, stored, _, desc, _⟩ := res.shared
   let roots := startsAt d label
   let edges := edgesAt k mem
-  let s := view roots edges last
+  let s := view roots edges anchor
   let live (i : Fin (3 * n)) := Marked s (fun v => v ∈ Set.range roots) i
   let keep (i) := decide (live i)
   have bits : ∀ i, keep i = true ↔ live i := fun _ => decide_eq_true_iff
@@ -143,21 +162,20 @@ theorem indexAll_spec (part : RowPartition rows d.owner) (last : Fin m) :
   have answer (j) : output k.solver.layout mem (d.entry j) = some (view roots edges j) :=
     output_eq accept stored _
   have lanes := k.capacity_solver
-  have limit := res.waveBound
-  have pos := (d.result last).isLt
+  have pos := (d.result anchor).isLt
   have run := k.marking.fromRoots_spec (s := s) (table := k.solver.layout.finish.peel.binary)
     (starts := fun v => v ∈ Set.range roots) (d := waves - 1) (mem := mem)
     (fun v => (k.sourceAt d (vertexOwner d.owner v)).root) keep k.backend
     k.solver.width (show 3 * n * 3 ≤ k.workers by omega) (show 2 ≤ 3 * n by omega)
-    ((k.safe (d.entry last)).mono_right Set.subset_union_left) (read last).1
-    (seeds res stored part) (cover res accept stored d last)
-    bits (show waves - 1 ≤ 3 * n by omega)
-  unfold indexAll
+    ((k.safe (d.entry anchor)).mono_right Set.subset_union_left) (read anchor).1
+    (seeds res stored part) (cover res accept stored d anchor)
+    bits
+  rw [indexAll, ite_eq_right empty]
   refine run.withFrame.map ?_
   rintro out ⟨frame, maps⟩
-  refine ⟨roots, edges, keep, maps, output_generic res (answer last),
+  refine ⟨roots, edges, keep, maps, output_generic res (answer anchor),
     fun j => Source.keep (read j) frame (k.safe (d.entry j)),
-    restricts res stored part last bits, ?_⟩
+    restricts res stored part anchor bits, ?_⟩
   intro j
   rw [keeps_output frame]
   exact answer _

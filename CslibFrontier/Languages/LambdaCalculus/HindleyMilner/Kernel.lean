@@ -79,12 +79,6 @@ abbrev marking : Marking.Layout (3 * n) k.memory k.extra :=
 theorem capacity_solver : 16 * (n + 1) ≤ k.workers :=
   k.solver.capacity.trans k.fits
 
-/-- Per-wave time coefficient after absorbing the single logarithm for marking. -/
-@[expose] def spanFactor := k.solver.spanFactor + (k.scatterTime + 120)
-
-/-- The two phases share the same local store budget. -/
-@[expose] def spaceFactor := max k.solver.spaceFactor (max k.scatterSpace 18)
-
 /-- Minimum writes fit in the original solver's memory and worker count. -/
 @[expose] def minCrcw (n : ℕ) : Kernel .minCrcw n where
   memory := 85 * (n + 1)
@@ -100,6 +94,8 @@ theorem capacity_solver : 16 * (n + 1) ≤ k.workers :=
   scatterSpace := 18
   bounds := Marking.Layout.bounds_minCrcw _ _
 
+/-- One word width suffices for both the solver and the packed sort keys
+of the exclusive scatter. -/
 theorem crew_width (n : ℕ) :
     let w := 9 + 3 * Nat.clog 2 (n + 1)
     crewWordBound n (384 * (n + 1)) ≤ 2 ^ w ∧
@@ -162,7 +158,7 @@ theorem safe (k : Kernel rule n) (p : Fin (2 * n)) :
   unfold workspaceWords tableBase at low
   omega
 
-theorem keeps_flag {m : Memory k.memory k.width} (frame : Modifies k.marking.cells mem m) :
+private theorem keeps_flag {m : Memory k.memory k.width} (frame : Modifies k.marking.cells mem m) :
     m k.solver.layout.finish.peel.flagRoot = mem k.solver.layout.finish.peel.flagRoot := by
   apply frame
   rw [Set.mem_compl_iff, Marking.Layout.cells, Block.mem_range_cell]
@@ -172,6 +168,8 @@ theorem keeps_flag {m : Memory k.memory k.width} (frame : Modifies k.marking.cel
   unfold workspaceWords tableBase at low
   omega
 
+/-- Reading a signature depends only on the acceptance bit, its root word,
+and the descriptor columns. -/
 theorem output_eq_of_eqOn {m : Memory k.memory k.width}
     (flag : m k.solver.layout.finish.peel.flagRoot = mem k.solver.layout.finish.peel.flagRoot)
     (same : Set.EqOn m mem (k.source p).cells) :

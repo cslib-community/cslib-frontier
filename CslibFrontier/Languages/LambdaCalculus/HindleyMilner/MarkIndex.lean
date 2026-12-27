@@ -73,17 +73,18 @@ theorem fromRoots_spec (roots : Fin s.size → Fin M) (keep : Fin s.size → Boo
     (safe : Disjoint l.cells table.descriptorCells) (desc : Describes table mem s.edges)
     (seeded : ∀ i, (mem (roots i)).val = i.val ↔ starts i)
     (cover : ∀ i, Marked s starts i → Wave s starts d i)
-    (bits : ∀ i, keep i = true ↔ Marked s starts i) (budget : d ≤ s.size) :
+    (bits : ∀ i, keep i = true ↔ Marked s starts i) :
     (l.fromRoots table roots backend).FramedSpec rule mem l.cells
       (limit s.size M d backend.limit) (l.index.Maps keep) := by
   have separate : Disjoint (Set.range l.index.ranks.cell) (Set.range l.temp.cell) :=
     Block.cells_disjoint_of_before (by dsimp [index, next, temp]; omega)
   have mark := l.markFrom_spec roots keep backend width lanes size safe desc
-    seeded cover bits budget
+    seeded cover bits
   obtain ⟨mid, execute, frame, cost, marked⟩ := mark
   obtain ⟨out, build, written, charged, live⟩ :=
     l.index.build_maps (P := P) l.marks l.temp
-      (by omega) width separate (l.sep_marks.symm.mono_left l.within) marked rule
+      (by omega) width separate (l.sep_marks.symm.mono_left
+        ((Set.union_subset_union_left _ Set.subset_union_left).trans l.within)) marked rule
   exact ⟨_, Program.run_seq execute build, frame.trans (written.mono (l.within.trans l.arena_in)),
     Usage.thenDo_mono cost charged, live⟩
 

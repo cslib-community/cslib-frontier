@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.Trim
-public import CslibFrontier.Computability.PRAM.Compact
+public import CslibFrontier.Computability.PRAM.StableIndex
+import CslibFrontier.Computability.PRAM.Compact
 
 /-!
 # Indexing a shared answer in its original table
@@ -70,7 +71,8 @@ variable (idx : LiveIndex n M) {mem : Memory M w}
 @[expose] def cells := Set.range idx.ranks.cell ∪ Set.range idx.origin.cell
 
 /-- Scan a copy of the marks, then scatter the original addresses to the
-beginning of the inverse map. The supplied mask is retained. -/
+beginning of the inverse map. The final stage may overwrite the mask
+because all lanes read the same snapshot. -/
 def build (mask work : Block n M) : Program P :=
   (Program.stage (idx.ranks.write fun i => .readAt (mask.cell i))).seq
     ((idx.ranks.prefixSum work).seq
@@ -86,13 +88,12 @@ structure Maps (idx : LiveIndex n M) (keep : Fin n → Bool) (mem : Memory M w) 
   /-- Inclusive global ranks. -/
   ranks : idx.ranks.Ranks keep mem
   /-- Inverse on the selected prefix. -/
-  origin : ∀ i h, (mem (idx.origin.cell ⟨count keep i.val, count_lt keep (i := i) h⟩)).val =
-    i.val
+  origin : ∀ i, keep i → (mem (idx.origin.cell ⟨count keep i.val, count_lt keep i⟩)).val = i.val
 
 theorem build_maps {keep : Fin n → Bool} (mask work : Block n M)
     (lanes : n ≤ P) (width : M ≤ 2 ^ w)
     (separate : Disjoint (Set.range idx.ranks.cell) (Set.range work.cell))
-    (safe : Disjoint (idx.cells ∪ Set.range work.cell) (Set.range mask.cell))
+    (safe : Disjoint (Set.range idx.ranks.cell ∪ Set.range work.cell) (Set.range mask.cell))
     (bits : ∀ i, (mem (mask.cell i)).val = (keep i).toNat) (rule : WriteRule) :
     (idx.build mask work : Program P).FramedSpec rule mem
       (idx.cells ∪ Set.range work.cell) (limit n M) (idx.Maps keep) := by
@@ -101,9 +102,7 @@ theorem build_maps {keep : Fin n → Bool} (mask work : Block n M)
     (fun i => Evaluates.readAt mem (mask.cell i) (Fin.val_lt_of_le _ width)) rule
   obtain ⟨scan, ran, changed, scanCost, rank⟩ := idx.ranks.prefixSum_bits work lanes width
     separate (fun i => (bitWord i).trans (bits i)) rule
-  have soFar : Modifies (idx.cells ∪ Set.range work.cell) mem scan.memory :=
-    (frame.mono (Set.Subset.trans Set.subset_union_left Set.subset_union_left)).trans
-      (changed.mono (Set.union_subset_union_left _ Set.subset_union_left))
+  have soFar := (frame.mono Set.subset_union_left).trans changed
   have maskEq (i) : (scan.memory (mask.cell i)).val = (keep i).toNat := by
     rw [soFar.eqOn safe (Set.mem_range_self _), bits]
   obtain ⟨out, scatter, written, scatterCost, saved⟩ :=
@@ -114,8 +113,9 @@ theorem build_maps {keep : Fin n → Bool} (mask work : Block n M)
       (show ((List.finRange n).filter keep).length ≤ n by
         simpa using List.length_filter_le keep (List.finRange n)) _)
   refine ⟨_, Program.run_seq copied (Program.run_seq ran scatter),
-    soFar.trans (written.mono (sub.trans (Set.Subset.trans Set.subset_union_right
-      Set.subset_union_left))),
+    (soFar.mono (Set.union_subset_union_left _ Set.subset_union_left)).trans
+      (written.mono (sub.trans (Set.Subset.trans Set.subset_union_right
+        Set.subset_union_left))),
     (Usage.thenDo_mono copyCost (Usage.thenDo_mono scanCost scatterCost)).trans ?_,
     fun i => ?_, fun i hi => ?_⟩
   · simp only [limit, Usage.le_iff, Usage.thenDo, show max 1 (max 2 (1 + 1)) = 2 from rfl]

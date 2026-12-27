@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.PRAM.BlockWrite
 public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.Marking
 public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.MarkLayout
+import CslibFrontier.Computability.PRAM.BlockWrite
 
 /-!
 # A reachability wave with either write rule

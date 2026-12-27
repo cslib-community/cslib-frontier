@@ -93,6 +93,18 @@ theorem visible_owner (j : Fin m)
     vertexOwner d.owner i = j := by
   rw [localRows.visible res (d.entry j) flat hit, entry, portOwner_result, d.result_inside]
 
+-- A batch of independent type variables, one leaf per job.
+private example (k : ℕ) : ∃ d : Directory k k, RowPartition (fun i => .leaf i) d.owner := by
+  let leaves : Directory k k :=
+    { owner := id
+      start := Fin.val
+      stop j := j.val + 1
+      result := id
+      interval i j := by simp only [id_eq, Fin.ext_iff]; omega
+      fits := Fin.isLt
+      result_inside _ := rfl }
+  exact ⟨leaves, fun _ => rfl⟩
+
 end Directory
 
 end Cslib.LambdaCalculus.HindleyMilner

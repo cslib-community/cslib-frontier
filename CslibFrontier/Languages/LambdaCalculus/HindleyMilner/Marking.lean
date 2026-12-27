@@ -148,6 +148,33 @@ theorem wave_stable (closed : ∀ j, Wave s starts (k + 1) j → Wave s starts k
     · exact ⟨j, ih, 1, by simp [Signature.target, edge]⟩
     · exact ⟨j, ih, 2, by simp [Signature.target, edge]⟩
 
+/-- Every nonstationary wave adds a vertex. Even on cyclic graphs the
+number of vertices therefore suffices as a bound on the search. -/
+theorem Marked.wave_size (hit : Marked s starts i) : Wave s starts s.size i := by
+  classical
+  let seen (k) := Finset.univ.filter (Wave s starts k)
+  have grows (k) : seen k ⊆ seen (k + 1) :=
+    Finset.monotone_filter_right _ (fun _ _ h => h.next)
+  have closed (k) (eq : (seen k).card = (seen (k + 1)).card) :
+      ∀ j, Wave s starts (k + 1) j → Wave s starts k j := by
+    have same := Finset.eq_of_subset_of_card_le (grows k) eq.ge
+    intro j
+    have iff : Wave s starts k j ↔ Wave s starts (k + 1) j := by
+      simpa [seen] using Finset.ext_iff.mp same j
+    exact iff.mpr
+  have bound (k) : (seen k).card ≤ s.size := by
+    simpa using Finset.card_le_univ (seen k)
+  have stable (k) (eq : (seen k).card = (seen (k + 1)).card) :
+      (seen (k + 1)).card = (seen (k + 2)).card := by
+    apply congrArg Finset.card
+    refine Finset.Subset.antisymm (grows _) ?_
+    exact Finset.monotone_filter_right _ fun _ _ h =>
+      ((wave_stable (closed k eq)).mpr h.marked).next
+  have eq := Nat.stabilises_of_monotone
+    (monotone_nat_of_le_succ fun k => Finset.card_le_card (grows k)) bound stable
+    (Nat.le_succ s.size)
+  exact (wave_stable (closed s.size eq.symm)).mpr hit
+
 variable {marks : Fin s.size → Fin s.size}
 
 /-- The negative encoding lets each wave use minimum arbitration. -/

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PRAM.StableIndex
-public import CslibFrontier.Computability.PRAM.GuardedScatter
+import CslibFrontier.Computability.PRAM.GuardedScatter
 
 /-!
 # Relocating selected words to consecutive addresses

@@ -41,6 +41,9 @@ variable {n : ℕ} (keep : Fin n → Bool)
 theorem count_le (j : ℕ) : count keep j ≤ n :=
   (List.length_filter_le ..).trans (by simp)
 
+theorem count_lt (i : Fin n) : count keep i.val < n :=
+  ((List.length_filter_le ..).trans (List.length_take_le ..)).trans_lt i.isLt
+
 theorem count_mono {i j : ℕ} (h : i ≤ j) : count keep i ≤ count keep j :=
   ((List.take_sublist_take_left (l := List.finRange n) h).filter keep).length_le
 
@@ -84,11 +87,6 @@ theorem count_get (i : Fin n) (ok : keep i) :
   have atIndex : (List.finRange n)[i.val] = i := List.getElem_finRange lt
   simpa only [count, List.countP_eq_length_filter, atIndex] using!
     ForMathlib.List.getElem?_filter_countP_take keep lt (by rwa [atIndex])
-
-theorem count_lt {i : Fin n} (ok : keep i) : count keep i.val < n := by
-  have step := count_next keep i
-  rw [ok, Bool.toNat_true] at step
-  exact step.ge.trans (count_le keep (i.val + 1))
 
 theorem count_inj {i j : Fin n} (hi : keep i) (hj : keep j)
     (eq : count keep i.val = count keep j.val) : i = j := by
