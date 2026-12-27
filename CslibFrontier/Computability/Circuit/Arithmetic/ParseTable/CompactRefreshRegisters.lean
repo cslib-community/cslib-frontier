@@ -176,25 +176,40 @@ theorem emitRestoredArcWidth_sound {D : Type} [CommSemiring K] [Fintype D] {d₀
   · rw [restoredWidth_padding]
     exact RegHolds.emitReg_const (Nat.zero_le bound)
 
-/-- Appending the restored-width instructions to a bounded program keeps it bounded, when the
-registers named by `midReg` and `refWordReg`, `res * power`, `power` and the length of `prog` are
-at most `M`, and `2 ^ p` and the number of ties are at most `L'`. -/
+/-- Appending the restored-width instructions to a bounded program keeps it bounded. Let
+`(y, portIdx)` be the port of the source position of `arc` and `s` its slot. It suffices that the
+registers named by `midReg` at the old darts leaving or entering `y`, the register
+`refWordReg y portIdx dir` when `s` is the expander slot in direction `dir`, `res * power`, `power`
+and the length of `prog` are at most `M`, and that `2 ^ p` and the number of ties are at most
+`L'`. -/
 theorem emitRestoredArcWidth_bounded {D : Type} {d₀ pad : ℕ} (ports : RotationMap (Fin (2 ^ p)) D)
     (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
     (res power : ℕ) (arc : Arc (n * 2 ^ p) d₀ r) (midReg : Arc n (2 ^ p) (p + r) → ℕ)
     (refWordReg : (Fin n × BitString r) → Fin (2 ^ p) → D → ℕ) (prog : List CompactReg)
-    {M L' B : ℕ} (hp : ∀ g ∈ prog, g.Bounded M L' B) (hmid : ∀ a, midReg a ≤ M)
-    (href : ∀ y k d, refWordReg y k d ≤ M) (hL : max (2 ^ p) (tieEnum (2 ^ p)).length ≤ L')
+    {M L' B : ℕ} (hp : ∀ g ∈ prog, g.Bounded M L' B)
+    (hmid : ∀ a ∈ incidentArcs L {((output L ports hn nl slots).nodes.symm (site arc)).1},
+      midReg a ≤ M)
+    (href : ∀ dir, ((output L ports hn nl slots).edges.symm arc).2 = .inr (.inl dir) →
+      refWordReg ((output L ports hn nl slots).nodes.symm (site arc)).1
+        ((output L ports hn nl slots).nodes.symm (site arc)).2 dir ≤ M)
+    (hL : max (2 ^ p) (tieEnum (2 ^ p)).length ≤ L')
     (hM : max prog.length (max (res * power) power) ≤ M) :
     ∀ g ∈ (emitRestoredArcWidth L ports hn nl slots res power arc midReg refWordReg prog).2,
       g.Bounded M L' B := by
+  -- The port of the source position of `arc` is the port of its slot.
+  have hport : (output L ports hn nl slots).nodes.symm (site arc) =
+      ((output L ports hn nl slots).edges.symm arc).1 := by
+    rw [Equiv.symm_apply_eq, ← (output L ports hn nl slots).source_eq]
+    exact congrArg site ((output L ports hn nl slots).edges.apply_symm_apply arc).symm
+  rw [hport] at hmid href
   unfold emitRestoredArcWidth
-  rcases (output L ports hn nl slots).edges.symm arc with ⟨⟨y, portIdx⟩, ⟨⟩ | dir | _⟩
-  · exact emitReg_bounded hp (.sum_ofFn (by omega) fun _ => hmid _)
+  generalize (output L ports hn nl slots).edges.symm arc = q at hmid href ⊢
+  rcases q with ⟨⟨y, portIdx⟩, ⟨⟩ | dir | _⟩
+  · exact emitReg_bounded hp (.sum_ofFn (by omega) fun _ => hmid _ (by simp [incidentArcs]))
   · exact emitReg_bounded
-      (emitRegionCopies_bounded L res power y midReg prog hp (fun _ => hmid _) (by omega)
-        (by omega))
-      ⟨by omega, by omega, href y portIdx dir⟩
+      (emitRegionCopies_bounded L res power y midReg prog hp
+        (fun a => hmid _ (demandOrder_symm_mem_incidentArcs L y a)) (by omega) (by omega))
+      ⟨by omega, by omega, href dir rfl⟩
   · exact emitReg_bounded hp (Nat.zero_le _)
 
 /-! ### Registers of the hidden word -/

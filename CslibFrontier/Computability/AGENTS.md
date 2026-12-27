@@ -1,7 +1,8 @@
 # Computability Guide (`CslibFrontier/Computability/`)
 
 Supplement to [AGENTS.md](../../AGENTS.md), [statements.md](../../policy/statements.md),
-[taste.md](../../policy/taste.md), and [canonical-spines.md](../../manual/canonical-spines.md).
+[taste.md](../../policy/taste.md), [canonical-spines.md](../../manual/canonical-spines.md), and
+[executable-runtime.md](../../review/rubrics/traps/executable-runtime.md).
 See also [Circuit/AGENTS.md](Circuit/AGENTS.md) and [WordRAM/AGENTS.md](WordRAM/AGENTS.md).
 
 ## Canonical Spines

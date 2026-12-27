@@ -12,11 +12,12 @@ public import CslibFrontier.Crypto.Primitives.Hash.Sponge
 public import CslibFrontier.Languages.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.RandomPermutation
+import CslibFrontier.Crypto.Game.AttackReplay
+import CslibFrontier.Crypto.Game.FailureEvent
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.SuppCases
 
@@ -285,39 +286,16 @@ section AbsorbOracle
 
 variable {R C : Type} [AddGroup R]
 
-private def absorbQueryFrom (y : R × C) :
-    List R → ProbOracleComp (PermOracleSpec (R × C)) (R × C)
-  | [] => pure y
-  | m :: ms => do
-    let y' ← ProbOracleComp.query (spec := PermOracleSpec (R × C)) (.forward (y.1 + m, y.2))
-    absorbQueryFrom y' ms
+private def absorbQueryFrom (y : R × C) (ms : List R) :
+    ProbOracleComp (PermOracleSpec (R × C)) (R × C) :=
+  ms.foldlM (fun acc m => ProbOracleComp.query (.forward (acc.1 + m, acc.2))) y
 
 private lemma isQueryBounded_absorbQueryFrom (y : R × C) (ms : List R) :
     (absorbQueryFrom y ms).IsQueryBounded ms.length := by
-  induction ms generalizing y with
-  | nil => exact IsCostBounded.pure y 0
-  | cons m ms ih =>
-    change IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1))
-      (ProbOracleComp.query (spec := PermOracleSpec (R × C)) (.forward (y.1 + m, y.2)) >>=
-        fun y' => absorbQueryFrom y' ms) (ms.length + 1)
-    exact ProbOracleComp.isCostBounded_query_bind ih
-
-private lemma interpret_evalPerm_absorbQueryFrom (π : Equiv.Perm (R × C)) (y : R × C)
-    (ms : List R) :
-    OracleComp.interpret
-        (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (evalPerm π q)))
-        (absorbQueryFrom y ms) =
-      PMF.pure (ms.foldl (absorbStep π) y) := by
-  induction ms generalizing y with
-  | nil => simp [absorbQueryFrom]
-  | cons m ms ih =>
-    change (OracleComp.interpret
-        (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (evalPerm π q)))
-        (ProbOracleComp.query (.forward (y.1 + m, y.2)) >>= fun y' =>
-          absorbQueryFrom y' ms)) = _
-    rw [OracleComp.interpret_bind, ProbOracleComp.interpret_query,
-      Probability.PMF.monad_bind_eq_bind, PMF.pure_bind, ih]
-    rfl
+  refine (Game.AttackExec.compileFrom_isCostBounded (spec := PermOracleSpec (R × C))
+    ⟨y, fun m acc => ProbOracleComp.query (.forward (acc.1 + m, acc.2))⟩
+    (fun _ => 1) ms (fun _ _ _ => ProbOracleComp.IsQueryBounded.query _) y).mono ?_
+  simp
 
 variable [Zero C]
 
@@ -335,11 +313,6 @@ def withAbsorbEval (A : ProbOracleComp (PermOracleSpec (R × C)) (List R × List
   let _ ← absorbQuery ms₂
   return (ms₁, ms₂)
 
-/-- `absorbQuery ms` makes at most `ms.length` external permutation queries. -/
-private lemma isQueryBounded_absorbQuery (ms : List R) :
-    (absorbQuery (C := C) ms).IsQueryBounded ms.length :=
-  isQueryBounded_absorbQueryFrom (C := C) 0 ms
-
 /-- If `A` makes at most `qA` external queries and every output pair `(ms₁, ms₂) ∈ A.support` has
 total block length `ms₁.length + ms₂.length ≤ L`, then `withAbsorbEval A` makes at most `qA + L`
 external queries. -/
@@ -350,8 +323,8 @@ theorem isQueryBounded_withAbsorbEval_of_length_le
     (withAbsorbEval A).IsQueryBounded (qA + L) := by
   unfold withAbsorbEval
   refine hA.bind_on_support fun ⟨ms₁, ms₂⟩ hsupp => ?_
-  have h1 := isQueryBounded_absorbQuery (C := C) ms₁
-  have h2 := isQueryBounded_absorbQuery (C := C) ms₂
+  have h1 := isQueryBounded_absorbQueryFrom (C := C) 0 ms₁
+  have h2 := isQueryBounded_absorbQueryFrom (C := C) 0 ms₂
   exact (h1.bind fun _ => h2.bind_pure).mono (hL ms₁ ms₂ hsupp)
 
 private lemma interpret_evalPerm_withAbsorbEval (π : Equiv.Perm (R × C))
@@ -361,11 +334,13 @@ private lemma interpret_evalPerm_withAbsorbEval (π : Equiv.Perm (R × C))
         (withAbsorbEval A) =
       OracleComp.interpret
         (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (evalPerm π q))) A := by
-  unfold withAbsorbEval absorbQuery
+  unfold withAbsorbEval
   rw [OracleComp.interpret_bind, Probability.PMF.monad_bind_eq_bind]
   conv_rhs => rw [← PMF.bind_pure (OracleComp.interpret _ A)]
   refine congrArg _ (funext fun ⟨ms₁, ms₂⟩ => ?_)
-  simp [interpret_evalPerm_absorbQueryFrom]
+  simp only [OracleComp.interpret_bind, OracleComp.interpret_pure,
+    Probability.PMF.monad_bind_eq_bind, PMF.bind_const]
+  rfl
 
 variable [Fintype R] [Fintype C] [DecidableEq R] [DecidableEq C]
 
@@ -860,52 +835,6 @@ private lemma toOuterMeasure_histAnswer_bad_le [Nonempty C] (out : R × C → O)
       exact toOuterMeasure_uniformMiss_bad_le out h hgood hne (fun x => ⟨false, x, y⟩)
         hM (card_unusedDomain_ge _) hlen
 
-private lemma toOuterMeasure_not_isGoodHist_aux [Nonempty C] {β : Type} (out : R × C → O)
-    {fiberBound Q : ℕ}
-    (hfiber : ∀ o : O, (Finset.univ.filter fun y : R × C => out y = o).card ≤ fiberBound)
-    {program : OracleComp (PermOracleSpec (R × C)) β} {n : ℕ}
-    (hn : IsQueryBounded program n) (h : Hist R C)
-    (hb : IsPartialBijection (Hist.toCache h))
-    (hgood : isGoodHist out h = true) (hlen : h.length + n ≤ Q) :
-    ((OracleComp.interpret histAnswer program).run h).toOuterMeasure
-        {x | isGoodHist out x.2 = false} ≤
-      (((n * h.length + n.choose 2) * (2 * Fintype.card R + fiberBound) +
-          n * Fintype.card R : ℕ) : ℝ≥0∞) *
-        ((Fintype.card R * Fintype.card C - Q : ℕ) : ℝ≥0∞)⁻¹ := by
-  induction hn generalizing h with
-  | pure b n =>
-    simp [hgood]
-  | liftBind q cont a _ ih =>
-    simp only [run_interpret_bind, run_interpret_query, Probability.PMF.monad_bind_eq_bind]
-    set A := 2 * Fintype.card R + fiberBound
-    set D : ℝ≥0∞ := ((Fintype.card R * Fintype.card C - Q : ℕ) : ℝ≥0∞)⁻¹
-    set K : ℝ≥0∞ := (((a * (h.length + 1) + a.choose 2) * A + a * Fintype.card R : ℕ) : ℝ≥0∞) * D
-    -- Bound the first query failure and apply the inductive hypothesis on the good continuation.
-    have hstep := toOuterMeasure_histAnswer_bad_le (Q := Q) out hfiber q h hb hgood (by omega)
-    have hbind : ((histAnswer q h).bind fun y =>
-        (OracleComp.interpret histAnswer (cont y.1)).run y.2).toOuterMeasure
-          {x | isGoodHist out x.2 = false} ≤
-        (histAnswer q h).toOuterMeasure {y | isGoodHist out y.2 = false} + K := by
-      refine Probability.PMF.toOuterMeasure_bind_le_add _ _ _ _ K fun y hmem hy => ?_
-      have hygood : isGoodHist out y.2 = true := by simpa using hy
-      have hinv := mem_support_histAnswer_inv q h hb hmem
-      have hlen' := hinv.length_le
-      refine (ih y.1 y.2 hinv.isPartialBijection hygood (by omega)).trans ?_
-      dsimp only [K, A, D]
-      gcongr
-    have hchoose : (a + 1).choose 2 = a.choose 2 + a := by
-      rw [Nat.choose_succ_succ' a 1, Nat.choose_one_right, add_comm]
-    have hnat : (h.length * A + Fintype.card R) +
-        ((a * (h.length + 1) + a.choose 2) * A + a * Fintype.card R) =
-        ((a + 1) * h.length + (a + 1).choose 2) * A + (a + 1) * Fintype.card R := by
-      rw [hchoose]
-      ring
-    calc _ ≤ _ := hbind
-      _ ≤ ((h.length * A + Fintype.card R : ℕ) : ℝ≥0∞) * D + K := add_le_add hstep le_rfl
-      _ = (((a + 1) * h.length + (a + 1).choose 2) * A + (a + 1) * Fintype.card R : ℕ) * D := by
-        dsimp only [K]
-        rw [← add_mul, ← Nat.cast_add, hnat]
-
 private lemma toOuterMeasure_not_isGoodHist_le {β : Type} (out : R × C → O)
     {fiberBound Q : ℕ}
     (hfiber : ∀ o : O, (Finset.univ.filter fun y : R × C => out y = o).card ≤ fiberBound)
@@ -915,8 +844,24 @@ private lemma toOuterMeasure_not_isGoodHist_le {β : Type} (out : R × C → O)
       ((Q ^ 2 * Fintype.card R + Q.choose 2 * fiberBound : ℕ) : ℝ≥0∞) *
         ((Fintype.card R * Fintype.card C - Q : ℕ) : ℝ≥0∞)⁻¹ := by
   have : Nonempty C := ⟨0⟩
-  have h := toOuterMeasure_not_isGoodHist_aux (Q := Q) out hfiber hb [] isPartialBijection_nil
-    rfl (by simp)
+  set A := 2 * Fintype.card R + fiberBound
+  set D : ℝ≥0∞ := ((Fintype.card R * Fintype.card C - Q : ℕ) : ℝ≥0∞)⁻¹
+  have h := Game.toOuterMeasure_bad_le_sum_Ico_of_isCostBounded (fun _ => 1)
+    (fun h : Hist R C => IsPartialBijection (Hist.toCache h))
+    (fun h => isGoodHist out h = false) List.length Q
+    (fun i => ((i * A + Fintype.card R : ℕ) : ℝ≥0∞) * D)
+    (fun _ _ _ _ hij => by
+      dsimp only
+      gcongr)
+    (fun q h hpb hnb hlen => by
+      simpa only [Nat.Ico_succ_singleton, Finset.sum_singleton] using
+        toOuterMeasure_histAnswer_bad_le (Q := Q) out hfiber q h hpb
+          (Bool.eq_true_of_not_eq_false hnb) (by omega))
+    (fun q h hpb _ _ y hy _ =>
+      let hinv := mem_support_histAnswer_inv q h hpb hy
+      ⟨hinv.isPartialBijection, hinv.length_le⟩)
+    hb (s := []) isPartialBijection_nil (fun h => Bool.false_ne_true h.symm) (by simp)
+  refine h.trans_eq ?_
   have hsq : 2 * Q.choose 2 + Q = Q ^ 2 := by
     rw [Nat.choose_two_right, sq]
     cases Q with
@@ -926,12 +871,14 @@ private lemma toOuterMeasure_not_isGoodHist_le {β : Type} (out : R × C → O)
         Nat.mul_div_cancel' (even_iff_two_dvd.mp (Nat.even_mul_pred_self (k + 1)))
       rw [Nat.add_sub_cancel, hdiv]
       ring
-  have hnat : Q.choose 2 * (2 * Fintype.card R + fiberBound) + Q * Fintype.card R =
+  have hnat : Q.choose 2 * A + Q * Fintype.card R =
       Q ^ 2 * Fintype.card R + Q.choose 2 * fiberBound := by
-    calc Q.choose 2 * (2 * Fintype.card R + fiberBound) + Q * Fintype.card R
-        = (2 * Q.choose 2 + Q) * Fintype.card R + Q.choose 2 * fiberBound := by ring
-      _ = Q ^ 2 * Fintype.card R + Q.choose 2 * fiberBound := by rw [hsq]
-  simpa only [List.length_nil, mul_zero, zero_add, hnat] using h
+    dsimp only [A]
+    rw [← hsq]
+    ring
+  simp only [List.length_nil, zero_add, Nat.Ico_zero_eq_range, ← Finset.sum_mul, ← Nat.cast_sum,
+    Finset.sum_add_distrib, Finset.sum_range_id, ← Nat.choose_two_right, Finset.sum_const,
+    Finset.card_range, smul_eq_mul, hnat]
 
 end Claim79
 
@@ -1211,9 +1158,9 @@ theorem isQueryBounded_withHashAbsorbEval_of_length_le {r c qA L : ℕ}
   rw [bind_assoc]
   refine hA.bind_on_support fun ⟨m₁, m₂⟩ hsupp => ?_
   rw [pure_bind]
-  have h1 := isQueryBounded_absorbQuery (R := BitString r) (C := BitString c)
+  have h1 := isQueryBounded_absorbQueryFrom (R := BitString r) (C := BitString c) 0
     (toBlocks r (pad10star r m₁))
-  have h2 := isQueryBounded_absorbQuery (R := BitString r) (C := BitString c)
+  have h2 := isQueryBounded_absorbQueryFrom (R := BitString r) (C := BitString c) 0
     (toBlocks r (pad10star r m₂))
   exact (h1.bind fun _ => h2.bind_pure).mono (hL m₁ m₂ hsupp)
 
