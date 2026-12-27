@@ -64,9 +64,9 @@ namespace Cslib.Logic.Polymorphism.IdemAlg
   ∀ x ∈ R, rotTuple x ∈ R
 
 /-- Coordinate formula for the `m`-fold iterate of `rotTuple`. -/
-theorem rotTuple_iterate_apply {α : Type*} {p : ℕ} (hp : 0 < p) (m : ℕ)
+theorem rotTuple_iterate_apply {α : Type*} {p : ℕ} (m : ℕ)
     (x : Fin p → α) (i : Fin p) :
-    (rotTuple^[m] x) i = x ⟨(i.val + m) % p, Nat.mod_lt _ hp⟩ := by
+    (rotTuple^[m] x) i = x ⟨(i.val + m) % p, Nat.mod_lt _ (Nat.zero_lt_of_lt i.isLt)⟩ := by
   induction m generalizing i with
   | zero =>
     simp only [Function.iterate_zero, id_eq, Nat.add_zero, Nat.mod_eq_of_lt i.isLt]
@@ -76,12 +76,12 @@ theorem rotTuple_iterate_apply {α : Type*} {p : ℕ} (hp : 0 < p) (m : ℕ)
     simp only [rot, Nat.mod_add_mod, Nat.add_right_comm, Nat.add_assoc]
 
 /-- A cyclic `p`-ary relation is closed under arbitrary cyclic shifts `i ↦ x ((i + k) % p)`. -/
-theorem IsCyclicRel.shift_mem {α : Type*} {p : ℕ} (hp : 0 < p) {R : Set (Fin p → α)}
+theorem IsCyclicRel.shift_mem {α : Type*} {p : ℕ} {R : Set (Fin p → α)}
     (hcyc : IsCyclicRel R) (k : ℕ) {x : Fin p → α} (hx : x ∈ R) :
-    (fun i : Fin p => x ⟨(i.val + k) % p, Nat.mod_lt _ hp⟩) ∈ R := by
+    (fun i : Fin p => x ⟨(i.val + k) % p, Nat.mod_lt _ (Nat.zero_lt_of_lt i.isLt)⟩) ∈ R := by
   suffices rotTuple^[k] x ∈ R by
-    rwa [show (fun i : Fin p => x ⟨(i.val + k) % p, Nat.mod_lt _ hp⟩) = rotTuple^[k] x from
-      funext fun i => (rotTuple_iterate_apply hp k x i).symm]
+    rwa [show (fun i : Fin p => x ⟨(i.val + k) % p, Nat.mod_lt _ (Nat.zero_lt_of_lt i.isLt)⟩) =
+        rotTuple^[k] x from funext fun i => (rotTuple_iterate_apply k x i).symm]
   induction k with
   | zero => exact hx
   | succ k ih => rw [Function.iterate_succ_apply']; exact hcyc _ ih

@@ -194,7 +194,7 @@ theorem exists_surjHom_of_proper_cyclic_absFree {sig : AlgSig} {α : Type u} [Fi
         ⟨fun i => x ⟨i.val + 1, by omega⟩, x, hxR, hx0, fun _ => rfl⟩,
       fun y => let ⟨x, hxR, hxy⟩ := hPm y
         let sx : Fin p → α := fun i => x ⟨(i.val + (p - 1)) % p, Nat.mod_lt _ (by omega)⟩
-        ⟨sx ⟨0, by omega⟩, sx, hcyc.shift_mem (by omega) (p - 1) hxR, rfl, fun i => by
+        ⟨sx ⟨0, by omega⟩, sx, hcyc.shift_mem (p - 1) hxR, rfl, fun i => by
           have hidx : (⟨((i.val + 1) + (p - 1)) % p, Nat.mod_lt _ (by omega)⟩ : Fin p) =
               ⟨i.val, by omega⟩ := Fin.ext (show ((i.val + 1) + (p - 1)) % p = i.val by
             rw [show (i.val + 1) + (p - 1) = i.val + p by omega, Nat.add_mod_right,
@@ -273,7 +273,7 @@ theorem exists_const_of_unique_essential {α : Type u} [Finite α]
     induction m with
     | zero => simp only [Function.iterate_zero, id_eq, Nat.zero_mul, Nat.zero_mod]; rfl
     | succ m ih =>
-      have hstep := hrel _ (hcyc.shift_mem hp.pos (m * d) hxR)
+      have hstep := hrel _ (hcyc.shift_mem (m * d) hxR)
       simp only [Nat.zero_add, Nat.add_comm d, ← Nat.succ_mul] at hstep
       rw [Function.iterate_succ_apply, ← hstep, ← ih]
   have hper : Function.IsPeriodicPt h p a := by
@@ -1012,7 +1012,7 @@ theorem exists_const_of_cyclic_subalg_absFree {sig : AlgSig} {α : Type*} [Finit
         exact (hfun ▸ hstep).trans ih
     exact ⟨y ⟨0, hp.pos⟩,
       (funext fun i => (hy_eval i).trans (hy_const i.val) : y = _) ▸
-        hR.eval_mem t fun k => hcyc.shift_mem hp.pos k.val hx₀⟩
+        hR.eval_mem t fun k => hcyc.shift_mem k.val hx₀⟩
   · let h : α → α := fun a => g (Function.update (fun _ => x₀ ⟨0, hp.pos⟩) j₁ a)
     have hg_eq (y : Fin m → α) : g y = h (y j₁) :=
       hdep y (Function.update (fun _ => x₀ ⟨0, hp.pos⟩) j₁ (y j₁)) fun j hj => by
