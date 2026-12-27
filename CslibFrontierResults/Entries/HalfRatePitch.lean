@@ -36,6 +36,12 @@ register_result "half-rate-pitch-voicing" where
     Cslib.HalfRate.voicingIndex_lt,
     Cslib.HalfRate.decodeVoicing_of_le
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked the \
+    definitions, both tables, all registered statements and the entry at commit ecfb526def25 \
+    against the standard, and in exact arithmetic. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23577#issuecomment-8133595942"
   scope := "The tables are those of the standard, which does not state the results. The first \
     theorem says that, if the period is between 19.875 and 123.125 samples, the range that the \
     standard gives, the closest frequency of the table differs from the frequency to be encoded \
