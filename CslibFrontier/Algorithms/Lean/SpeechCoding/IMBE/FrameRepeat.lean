@@ -349,17 +349,16 @@ private theorem idxOf_bitOrder_zero (L : ℕ) {j : ℕ} (hj : j < 6) :
 the number of harmonics that the decoder finds. -/
 private theorem decodeFrame_zero_div_four (r : List Bool) :
     decodeFrame r 0 / 4 = ((decodeVectors (deinterleave r)).golay 0).toNat / 64 := by
-  have hi : ∀ j < 6, payloadOrder.idxOf (0, j + 6) = 5 - j := by decide +kernel
   have h8 : valueBits (receivedCount r) 0 = 8 := rfl
   refine Nat.eq_of_testBit_eq fun j => ?_
   change (_ / 2 ^ 2).testBit j = (_ / 2 ^ 6).testBit j
   rw [Nat.testBit_div_two_pow, Nat.testBit_div_two_pow]
   rcases lt_or_ge j 6 with hj | hj
-  · have hm : (0, j + 6) ∈ payloadOrder := FrameVectors.mem_bitList.2 (by omega)
+  · have hm : (0, 6 + j) ∈ payloadOrder := FrameVectors.mem_bitList.2 (by omega)
     have h := FrameVectors.getD_toList (c := decodeVectors (deinterleave r)) hm
-    rw [hi j hj] at h
+    rw [idxOf_payloadOrder_zero hj] at h
     rw [decodeFrame, unpackBits, Nat.testBit_ofBits_lt _ _ (by omega), idxOf_bitOrder_zero _ hj, h]
-    simp [FrameVectors.bit, BitVec.getLsbD]
+    simp [FrameVectors.bit, BitVec.getLsbD, add_comm]
   · have hlt := unpackBits_lt (receivedCount r)
       ((decodeVectors (deinterleave r)).toList payloadOrder) 0
     rw [h8] at hlt
