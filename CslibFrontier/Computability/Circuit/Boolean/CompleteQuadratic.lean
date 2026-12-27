@@ -29,7 +29,7 @@ previous true bit, so the old parity controls the change to the quadratic bit.
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Boolean
 
