@@ -160,7 +160,7 @@ end Section_FiniteSampleEstimation
 namespace Section_MeanSquareEstimation
 noncomputable section
 
-open Cslib.Probability MeasureTheory ProbabilityTheory Matrix
+open Cslib.Probability MeasureTheory Matrix
 open scoped ENNReal
 
 /-- Uniform probability measure on `(0, 1) ⊂ ℝ`. -/
@@ -175,7 +175,8 @@ def paretoObs : Fin 1 → ℝ → ℝ :=
 def rademacherNoise (ω : ℝ) : ℝ :=
   if ω ≤ (1 / 2 : ℝ) then 1 else -1
 
-/-- Target `Y₀(ω) = ω⁻¹ + η(ω)` with unique finite-MSE estimator `A = !![1]`, `b = 0`. -/
+/-- Target `Y₀(ω) = ω⁻¹ + η(ω)` with unique finite-MSE linear estimator `A = !![1]` and unique
+optimal affine estimator `(A, b) = (!![1], 0)`. -/
 def noisyTarget : Fin 1 → ℝ → ℝ :=
   fun _ ω => ω⁻¹ + rademacherNoise ω
 
@@ -205,6 +206,10 @@ theorem not_integrable_inv_sq_uniformUnitMeasure :
   rw [setIntegral_const, Measure.real, Real.volume_Ioo, sub_zero,
     ENNReal.toReal_ofReal hε_pos.le, smul_eq_mul, sq, inv_mul_cancel_left₀ hM_pos.ne'] at hlower
   linarith
+
+theorem rademacherNoise_sq (ω : ℝ) : rademacherNoise ω ^ 2 = 1 := by
+  dsimp [rademacherNoise]
+  split_ifs <;> norm_num
 
 theorem memLp_rademacherNoise : MemLp rademacherNoise 2 uniformUnitMeasure := by
   refine MemLp.of_bound
@@ -272,8 +277,6 @@ theorem pareto_uniform_heavy_tail_no_zero_collapse :
     (∀ (B : Matrix (Fin 1) (Fin 1) ℝ) (b : Fin 1 → ℝ),
       affineError uniformUnitMeasure noisyTarget paretoObs !![1] 0 ≤
         affineError uniformUnitMeasure noisyTarget paretoObs B b) := by
-  have hη_sq (ω : ℝ) : rademacherNoise ω ^ 2 = 1 := by
-    dsimp [rademacherNoise]; split_ifs <;> norm_num
   have haff_true (b : Fin 1 → ℝ) :
       affineError uniformUnitMeasure noisyTarget paretoObs !![1] b =
         ENNReal.ofReal (1 + b 0 ^ 2) := by
@@ -285,7 +288,7 @@ theorem pareto_uniform_heavy_tail_no_zero_collapse :
     have heq : ∫ ω, (rademacherNoise ω - b 0) ^ 2 ∂uniformUnitMeasure = 1 + b 0 ^ 2 := by
       have hpoint : (fun ω => (rademacherNoise ω - b 0) ^ 2) =
           fun ω => (1 + b 0 ^ 2) - 2 * b 0 * rademacherNoise ω := by
-        ext ω; linear_combination hη_sq ω
+        ext ω; linear_combination rademacherNoise_sq ω
       rw [hpoint, integral_sub (integrable_const _)
         ((memLp_rademacherNoise.integrable one_le_two).const_mul _),
         integral_const_mul, integral_rademacherNoise_eq_zero]
@@ -341,14 +344,16 @@ example :
   · simpa using linearError_eq_lintegral hY hX !![0]
   · simpa using affineError_eq_lintegral hY hX !![0] (fun _ => 1)
 
-/-- Checked finite-second-moment instance exercising `linearError_eq_sub_integral`,
-`linearError_eq_trace`, `affineError_eq_trace`, and `affineError_lt_linearError_iff` in `ℝ≥0∞`:
-for `Y₀(ω) = rademacherNoise ω + 2` and `X₀(ω) = 0` on `Uniform(0, 1)`, the best linear estimate
-`C = 0` has nonzero mean error `2` and `linearError = 5`, while the best affine estimate
-`(A, b) = (0, 2)` achieves `affineError = 1 < 5`. -/
+-- Checked finite-second-moment instance exercising `linearError_eq_sub_integral`,
+-- `linearError_eq_trace`, `affineError_eq_trace`, and `affineError_lt_linearError_iff` in `ℝ≥0∞`:
+-- for `Y₀(ω) = rademacherNoise ω + 2` and `X₀(ω) = 0` on `Uniform(0, 1)`, the best linear estimate
+-- `C = 0` has nonzero mean error `2` and `linearError = 5`, while the best affine estimate
+-- `(A, b) = (0, 2)` achieves `affineError = 1 < 5`.
 example :
     let Y : Fin 1 → ℝ → ℝ := fun _ ω => rademacherNoise ω + 2
     let X : Fin 1 → ℝ → ℝ := 0
+    linearError uniformUnitMeasure Y X 0 = 5 ∧
+    affineError uniformUnitMeasure Y X 0 (fun _ => 2) = 1 ∧
     linearError uniformUnitMeasure Y X 0 =
       ENNReal.ofReal (∫ ω, ∑ k : Fin 1, Y k ω ^ 2 ∂uniformUnitMeasure -
         ∫ _ : ℝ, ∑ _ : Fin 1, (0 : ℝ) ^ 2 ∂uniformUnitMeasure) ∧
@@ -365,29 +370,53 @@ example :
   have hX (n : Fin 1) : MemLp (X n) 2 uniformUnitMeasure := MemLp.zero
   have hlin0 : (0 : Matrix (Fin 1) (Fin 1) ℝ) * momentMatrix uniformUnitMeasure X X =
       momentMatrix uniformUnitMeasure Y X := by
-    ext k n; simp [momentMatrix, X]
+    ext k n
+    simp [momentMatrix, X]
   have hcov0 : (0 : Matrix (Fin 1) (Fin 1) ℝ) * covarianceMatrix uniformUnitMeasure X X =
       covarianceMatrix uniformUnitMeasure Y X := by
-    ext k n; simp [covarianceMatrix, X]
+    ext k n
+    simp [covarianceMatrix, X]
   have hmean : ∫ ω, Y 0 ω ∂uniformUnitMeasure = 2 := by
     have hadd := integral_add (memLp_rademacherNoise.integrable one_le_two)
       (integrable_const (2 : ℝ))
     simpa [Y, integral_rademacherNoise_eq_zero, Measure.real] using hadd
   have hb (k : Fin 1) : (2 : ℝ) = ∫ ω, Y k ω ∂uniformUnitMeasure -
       ∑ n : Fin 1, (0 : Matrix (Fin 1) (Fin 1) ℝ) k n * ∫ ω, X n ω ∂uniformUnitMeasure := by
-    rw [Fin.eq_zero k, hmean]; simp
-  refine ⟨?_, linearError_eq_trace hY hX hlin0, affineError_eq_trace hY hX hcov0 hb, ?_⟩
+    rw [Fin.eq_zero k, hmean]
+    simp
+  have hlin5 : linearError uniformUnitMeasure Y X 0 = 5 := by
+    rw [linearError_eq_ofReal_integral hY hX]
+    have hpt : (fun ω => ∑ k : Fin 1, (Y k ω - ∑ n : Fin 1,
+        (0 : Matrix (Fin 1) (Fin 1) ℝ) k n * X n ω) ^ 2) =
+        fun ω => (5 : ℝ) + 4 * rademacherNoise ω := by
+      ext ω
+      simp only [Y, Fin.sum_univ_one, Matrix.zero_apply, zero_mul, sub_zero]
+      linear_combination rademacherNoise_sq ω
+    rw [hpt, integral_add (integrable_const _)
+      ((memLp_rademacherNoise.integrable one_le_two).const_mul _),
+      integral_const_mul, integral_rademacherNoise_eq_zero]
+    simp [Measure.real]
+  have haff1 : affineError uniformUnitMeasure Y X 0 (fun _ => 2) = 1 := by
+    rw [affineError_eq_ofReal_integral hY hX]
+    have hpt : (fun ω => ∑ k : Fin 1, (Y k ω - (∑ n : Fin 1,
+        (0 : Matrix (Fin 1) (Fin 1) ℝ) k n * X n ω + 2)) ^ 2) = fun _ => (1 : ℝ) := by
+      ext ω
+      simp [Y, rademacherNoise_sq]
+    rw [hpt]
+    simp [Measure.real]
+  refine ⟨hlin5, haff1, ?_, linearError_eq_trace hY hX hlin0, affineError_eq_trace hY hX hcov0 hb,
+    ?_⟩
   · simpa [X] using linearError_eq_sub_integral hY hX hlin0
   · rw [affineError_lt_linearError_iff hY hX ((forall_affineError_le_iff hY hX 0 _).2 ⟨hcov0, hb⟩)
       ((forall_linearError_le_iff hY hX 0).2 hlin0)]
-    exact ⟨0, by rw [hmean]; simp⟩
+    exact ⟨0, by simp [hmean]⟩
 
-/-- Boundary witness certifying `hX : ∀ n, MemLp (X n) 2 μ` is non-droppable in
-`forall_linearError_le_iff_orthogonal`, `forall_linearError_le_iff`,
-`linearError_eq_ofReal_integral`, `linearError_eq_sub_integral`, and `linearError_eq_trace`: with
-`Y = 0` (`MemLp` holds) and `X = paretoObs` (`∉ L²`), `A = !![1]` satisfies the normal and
-orthogonality equations via `integral_undef = 0`, yet `linearError = ⊤` is neither optimal nor
-equal to `ENNReal.ofReal (...) = 0`. -/
+-- Boundary witness certifying `hX : ∀ n, MemLp (X n) 2 μ` is non-droppable in
+-- `forall_linearError_le_iff_orthogonal`, `forall_linearError_le_iff`,
+-- `linearError_eq_ofReal_integral`, `linearError_eq_sub_integral`, and `linearError_eq_trace`:
+-- with `Y = 0` (`MemLp` holds) and `X = paretoObs` (`∉ L²`), `A = !![1]` satisfies the normal and
+-- orthogonality equations via `integral_undef = 0`, yet `linearError = ⊤` is neither optimal nor
+-- equal to `ENNReal.ofReal (...) = 0`.
 example :
     let Y : Fin 1 → ℝ → ℝ := 0
     (∀ k, MemLp (Y k) 2 uniformUnitMeasure) ∧
@@ -435,10 +464,10 @@ example :
     rw [htop, hlin0] at h
     exact ENNReal.top_ne_zero (le_bot_iff.mp h)
 
-/-- Boundary witness certifying `[IsProbabilityMeasure μ]` cannot be weakened to
-`[IsFiniteMeasure μ]` in `forall_affineError_le_iff`, and `[IsFiniteMeasure μ]` cannot be dropped in
-`affineError_eq_ofReal_integral` (while `affineError_eq_ofReal_integral` holds on finite
-measures). -/
+-- Boundary witness certifying `[IsProbabilityMeasure μ]` cannot be weakened to
+-- `[IsFiniteMeasure μ]` in `forall_affineError_le_iff`, and `[IsFiniteMeasure μ]` cannot be
+-- dropped in `affineError_eq_ofReal_integral` (while `affineError_eq_ofReal_integral` holds on
+-- finite measures).
 example :
     let μ₂ : Measure Unit := (2 : ℝ≥0∞) • Measure.dirac ()
     let Y : Fin 1 → Unit → ℝ := fun _ _ => 1
@@ -477,10 +506,10 @@ inductive IndiscreteTwo | a | b
 
 instance : MeasurableSpace IndiscreteTwo := ⊥
 
-/-- Boundary witness on `(IndiscreteTwo, ⊥)` certifying `AEStronglyMeasurable` is non-droppable in
-`linearError_eq_lintegral` and `affineError_eq_lintegral` (and showing that `eLpNorm`-based MSE
-evaluates non-measurable residuals to `⊤` even when the lower Lebesgue integral collapses to
-`0`). -/
+-- Boundary witness on `(IndiscreteTwo, ⊥)` certifying `AEStronglyMeasurable` is non-droppable in
+-- `linearError_eq_lintegral` and `affineError_eq_lintegral` (and showing that `eLpNorm`-based MSE
+-- evaluates non-measurable residuals to `⊤` even when the lower Lebesgue integral collapses to
+-- `0`).
 example :
     let μ_bot : Measure IndiscreteTwo := Measure.dirac .a
     let Y : Fin 1 → IndiscreteTwo → ℝ := fun _ x => match x with | .a => 0 | .b => 1

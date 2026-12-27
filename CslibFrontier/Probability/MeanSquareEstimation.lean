@@ -44,6 +44,14 @@ formulas for best affine estimates for a probability measure.
 
 * `Cslib.Probability.eLpNorm_sub_condExp_le`: the conditional expectation has the least mean squared
   error among all functions of the observations.
+* `Cslib.Probability.linearError_lt_top_iff`, `Cslib.Probability.affineError_lt_top_iff`: finite
+  mean squared error is equivalent to square-integrable coordinate residuals.
+* `Cslib.Probability.linearError_eq_lintegral`, `Cslib.Probability.affineError_eq_lintegral`: for
+  measurable vectors, the mean squared error is the Lebesgue integral of the sum of squared errors.
+* `Cslib.Probability.linearError_eq_ofReal_integral`,
+  `Cslib.Probability.affineError_eq_ofReal_integral`: under finite second moments (and a finite
+  measure in the affine case), the mean squared error is `ENNReal.ofReal` of the Bochner integral
+  of the sum of squared errors.
 * `Cslib.Probability.forall_linearError_le_iff_orthogonal`: the orthogonality principle.
 * `Cslib.Probability.forall_linearError_le_iff`: the best linear estimates are the solutions of the
   normal equations. There always is one (`Cslib.Probability.exists_forall_linearError_le`).
@@ -260,31 +268,19 @@ private theorem exists_mul_momentMatrix_eq {Y : K → Ω → ℝ} {X : N → Ω 
   simp only [mulVec, dotProduct, gram_apply, inner_toLp_toLp, conj_trivial] at h
   simpa only [Matrix.mul_apply, momentMatrix, of_apply, mul_comm] using h
 
-private theorem memLp_sum_zero (X : N → Ω → ℝ) :
-    MemLp (fun ω => ∑ n, (0 : N → ℝ) n * X n ω) 2 μ := by
-  simpa only [Pi.zero_apply, zero_mul, Finset.sum_const_zero] using (MemLp.zero' : MemLp _ 2 μ)
-
-private theorem memLp_sum_add {X : N → Ω → ℝ} {d₁ d₂ : N → ℝ}
-    (hd₁ : MemLp (fun ω => ∑ n, d₁ n * X n ω) 2 μ)
-    (hd₂ : MemLp (fun ω => ∑ n, d₂ n * X n ω) 2 μ) :
-    MemLp (fun ω => ∑ n, (d₁ + d₂) n * X n ω) 2 μ := by
-  have h : (fun ω => ∑ n, (d₁ + d₂) n * X n ω) =
-      (fun ω => ∑ n, d₁ n * X n ω) + fun ω => ∑ n, d₂ n * X n ω :=
-    funext fun ω => by simp [add_mul, Finset.sum_add_distrib]
-  exact h ▸ hd₁.add hd₂
-
-private theorem memLp_sum_smul {X : N → Ω → ℝ} (r : ℝ) {d : N → ℝ}
-    (hd : MemLp (fun ω => ∑ n, d n * X n ω) 2 μ) :
-    MemLp (fun ω => ∑ n, (r • d) n * X n ω) 2 μ := by
-  have h : (fun ω => ∑ n, (r • d) n * X n ω) = fun ω => r * ∑ n, d n * X n ω :=
-    funext fun ω => by simp [mul_assoc, Finset.mul_sum]
-  exact h ▸ hd.const_mul r
-
 private def memLpSubmodule (μ : Measure Ω) (X : N → Ω → ℝ) : Submodule ℝ (N → ℝ) where
   carrier := {d | MemLp (fun ω => ∑ n, d n * X n ω) 2 μ}
-  zero_mem' := memLp_sum_zero X
-  add_mem' hd₁ hd₂ := memLp_sum_add hd₁ hd₂
-  smul_mem' r _ hd := memLp_sum_smul r hd
+  zero_mem' := show MemLp _ 2 μ by
+    simpa only [Pi.zero_apply, zero_mul, Finset.sum_const_zero] using (MemLp.zero' : MemLp _ 2 μ)
+  add_mem' {d₁ d₂} hd₁ hd₂ := by
+    have h : (fun ω => ∑ n, (d₁ + d₂) n * X n ω) =
+        (fun ω => ∑ n, d₁ n * X n ω) + fun ω => ∑ n, d₂ n * X n ω :=
+      funext fun ω => by simp [add_mul, Finset.sum_add_distrib]
+    exact show MemLp _ 2 μ from h ▸ hd₁.add hd₂
+  smul_mem' r d hd := by
+    have h : (fun ω => ∑ n, (r • d) n * X n ω) = fun ω => r * ∑ n, d n * X n ω :=
+      funext fun ω => by simp [mul_assoc, Finset.mul_sum]
+    exact show MemLp _ 2 μ from h ▸ hd.const_mul r
 
 private theorem exists_forall_eLpNorm_sub_sum_le (y : Ω → ℝ) (X : N → Ω → ℝ) :
     ∃ a : N → ℝ, ∀ c : N → ℝ,
