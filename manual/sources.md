@@ -10503,6 +10503,16 @@ The first Fourier moment and the decision tree spectral norm bound give Lemma 4.
 [Unbounded/BazziRazborovDNF](../CslibFrontier/Computability/Circuit/Boolean/Unbounded/BazziRazborovDNF.lean) uses its fixed-size switching estimate for Theorem 4.22.
 With `s = max(4,⌈log₂(2/ε)⌉)` and width `w`, the weight above degree `68 w s − 1` is at most `ε`.
 The subtraction is truncated at zero, and width zero gives a constant function.
+§4.4, p. 102, Theorems 4.24 and 4.25.
+[Unbounded/DNFSpectralBound](../CslibFrontier/Computability/Circuit/Boolean/Unbounded/DNFSpectralBound.lean) bounds the sum of absolute Fourier coefficients through degree `k` by `2 (20 w)^k` for every positive upper bound `w` on term length.
+The printed proof takes `p = 1/(20w)`, so it implicitly needs positive width.
+At width zero the library allows the empty DNF, whose coefficient on the empty set is one, contradicting the printed bound at degree one.
+Dropping the last answer and stage marker from the canonical path code leaves at most `w (4w)^s` codes for paths of length `s + 1`.
+Under independent restrictions the resulting tail at this choice of `p` is at most `(2/19) (8/19)^s`.
+Summing the tails bounds the expected exponential decision tree complexity by two, as needed for Lemma 4.23.
+For Theorem 4.25, take `k = 68 w max(4,⌈log₂(4/ε)⌉) - 1`.
+Theorem 4.22 controls the degree tail by half the error, and Exercise 3.16 applied to the low-degree part accounts for the other half.
+The cardinality bound `8 (20 w)^(2k) / ε` is `w^O(w log(1/ε))` for `w ≥ 2` and `0 < ε ≤ 1/2`.
 §4.5, pp. 103–107, Definitions 4.26–4.27, the LMN Theorem, Theorem 4.30 and Corollary 4.32.
 The AND/OR gate count of a layered circuit of size `s` is `M = s + 1` including the output, with negations of input literals free.
 Its AND/OR depth is at most the number of layers above the literals.
