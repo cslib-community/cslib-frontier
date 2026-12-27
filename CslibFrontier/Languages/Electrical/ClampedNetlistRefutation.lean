@@ -146,22 +146,10 @@ theorem NeedNotSettle.not_exists_limit {c : Netlist} {p q : ℕ} {g : ℝ → �
 
 variable (c : Netlist) (p q : ℕ)
 
-/-- The voltage `φ_p - φ_q` for the unknowns `z`, which lists the node potentials, then the branch
-currents. -/
-@[expose] def nodeVoltage (z : List ℚ) (p q : ℕ) : ℚ :=
-  potential (fun j : Fin c.nodes => z.getD j 0) p - potential (fun j : Fin c.nodes => z.getD j 0) q
-
-/-- The source terms `G u + b` of the modified nodal equations, for the input values `w`. -/
-@[expose] def sourceList (w : ℕ → ℚ) : List ℚ :=
-  (List.range c.size).map fun r =>
-    c.bEntry r + ((List.range c.inputs).map fun j => c.gEntry r j * w j).sum
-
 /-- Whether the unknowns `z` are a steady state of the clamped circuit with the rails `R` and the
 constant input values `u`. -/
 @[expose] def isClampedSteady (R : Rails) (u z : List ℚ) : Bool :=
-  isEquilibriumSparse (c.withClamp p q).size (c.withClamp p q).fSparse
-    ((c.withClamp p q).sourceList fun j =>
-      if j < c.inputs then u.getD j 0 else R.current (c.nodeVoltage z p q)) z
+  c.isSteadyAt p q u (R.current (c.nodeVoltage z p q)) z
 
 /-- The charge or flux of branch `b`, over the rationals. -/
 @[expose] def storedAt (z : List ℚ) (b : ℕ) : ℚ :=
@@ -172,49 +160,15 @@ constant input values `u`. -/
 
 variable {c p q}
 
-private theorem potential_ratCast {n : ℕ} (φ : Fin n → ℚ) (k : ℕ) :
-    potential (fun j => (φ j : ℝ)) k = (potential φ k : ℚ) := by
-  unfold potential
-  split_ifs <;> simp
-
-/-- A voltage read from the list `z` is that of its real unknowns. -/
-private theorem nodeVoltage_cast (z : List ℚ) (a b : ℕ) :
-    potential (fun j => realOfList c.size z (Fin.castAdd _ j)) a -
-      potential (fun j => realOfList c.size z (Fin.castAdd _ j)) b =
-        (c.nodeVoltage z a b : ℚ) := by
-  rw [nodeVoltage, Rat.cast_sub, ← potential_ratCast, ← potential_ratCast]
-  simp [realOfList, ofList_apply]
-
-private theorem realOfList_sourceList (w : ℕ → ℚ) :
-    realOfList c.size (c.sourceList w) = c.mna.G *ᵥ (fun j => (w j : ℝ)) + c.mna.b := by
-  funext r
-  simp only [realOfList, ofList_apply, sourceList, Pi.add_apply, b_apply, mulVec, dotProduct,
-    G_apply]
-  rw [List.getD_eq_getElem?_getD]
-  simp only [List.getElem?_map, List.getElem?_range r.is_lt, Option.map_some, Option.getD_some]
-  rw [add_comm, ← Finset.sum_range (f := fun j => (c.gEntry r j : ℝ) * w j), Rat.cast_add]
-  congr 1
-  rw [← List.sum_toFinset _ List.nodup_range, List.toFinset_range]
-  push_cast
-  rfl
-
 /-- An accepted steady state solves the modified nodal equations with the current of its clamp. -/
 private theorem isSolutionOn_of_isClampedSteady {R : Rails} {u z : List ℚ}
     (h : c.isClampedSteady p q R u z = true) :
     (c.withClamp p q).mna.IsSolutionOn
       (fun _ => ClampCert.clampInput c p q (fun j => (u.getD j 0 : ℝ))
         (R.current ((c.nodeVoltage z p q : ℚ) : ℝ)))
-      (fun _ => realOfList (c.withClamp p q).size z) (Ici 0) := fun t _ => by
-  have hz : (c.withClamp p q).mna.F *ᵥ realOfList _ z +
-      realOfList _ ((c.withClamp p q).sourceList _) = 0 := isEquilibrium_of_isEquilibriumSparse
-    (S := { (c.withClamp p q).mna with b := realOfList _ ((c.withClamp p q).sourceList _) })
-    mna_F_eq rfl h
-  refine (hasDerivWithinAt_const t _ _).congr_deriv ?_
-  rw [realOfList_sourceList, ← add_assoc] at hz
-  rw [← hz, Rails.current_ratCast]
-  congr 3
-  refine funext fun j : Fin (c.inputs + 1) => Fin.lastCases ?_ (fun j => ?_) j <;>
-    simp [ClampCert.clampInput]
+      (fun _ => realOfList (c.withClamp p q).size z) (Ici 0) := by
+  rw [Rails.current_ratCast]
+  exact isSolutionOn_of_isSteadyAt h
 
 /-- **An accepted steady state is a constant trajectory.** -/
 theorem isClampedTrajectoryOn_of_isClampedSteady (hc : (c.withClamp p q).check = true) {R : Rails}
@@ -275,19 +229,6 @@ private theorem latch_sound {z₁ z₂ : List ℚ} (h : (latch z₁ z₂).check 
   have h (z : List ℚ) := Netlist.stored_realOfList (c := c.withClamp p q) z ⟨b, hb⟩
   exact_mod_cast (h z₁).symm.trans (h₀.trans (h z₂))
 
-/-- The state of a steady state: in the coordinates of the decoupling it is a zero of the linear
-field, and it determines the unknowns. -/
-private theorem steady_state {κ ρ : Type*} [Fintype κ] [Fintype ρ] [DecidableEq κ] [DecidableEq ρ]
-    (D : (c.withClamp p q).mna.IndexOneDecoupling κ ρ) {v : Fin c.inputs → ℝ} {w : ℝ}
-    {z : Fin (c.withClamp p q).size → ℝ}
-    (hz : (c.withClamp p q).mna.IsSolutionOn (fun _ => ClampCert.clampInput c p q v w)
-      (fun _ => z) (Ici 0)) :
-    z = D.reconstruct (D.Q₁' *ᵥ z) (ClampCert.clampInput c p q v w) ∧
-      D.A *ᵥ (D.Q₁' *ᵥ z) + D.B *ᵥ ClampCert.clampInput c p q v w + D.c = 0 := by
-  obtain ⟨h₁, h₂⟩ := (D.isSolutionOn_iff (uniqueDiffOn_Ici 0)).1 hz
-  exact ⟨h₁ 0 self_mem_Ici, (uniqueDiffOn_Ici (0 : ℝ) 0 self_mem_Ici).eq_deriv _
-    (h₂ 0 self_mem_Ici) (hasDerivWithinAt_const _ _ _)⟩
-
 /-- A mode that grows in the Euclidean norm grows in the greatest coordinate. -/
 private theorem tendsto_norm_of_toLp {n : ℕ} {f : ℝ → Fin n → ℝ}
     (h : Tendsto (fun t => ‖WithLp.toLp 2 (f t)‖) atTop atTop) :
@@ -314,7 +255,9 @@ private theorem exists_field {dec : SparseDecouplingCert} {real : SparseRealizat
             x t := by
   simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨-, hc⟩, hR⟩, ⟨⟨⟨⟨⟨⟨hz, hlo⟩, hhi⟩, hd⟩, he⟩, hr⟩, -⟩, -⟩ := h
-  obtain ⟨D, f, e, b, l, hA, hD⟩ := ClampCert.exists_loop_of_decoupling hd he
+  obtain ⟨D, f, e, hA, hD⟩ := ClampCert.exists_loop_of_decoupling hd he
+  set b := realOfList dec.k (ClampCert.clampColumn c real)
+  set l := realOfList dec.k (ClampCert.clampRow c p q dec)
   obtain ⟨W, hWK, hW, hW₀⟩ := Cslib.ForMathlib.exists_lipschitz_resolvent
     (Rails.monotone_current hR) R.lipschitzWith_current (Rat.cast_nonneg.2 hr : (0 : ℝ) ≤ _)
   set v : Fin c.inputs → ℝ := fun j => (u.getD j 0 : ℝ)
@@ -326,7 +269,7 @@ private theorem exists_field {dec : SparseDecouplingCert} {real : SparseRealizat
       (fun _ => z) (Ici 0) := by
     have := Netlist.isSolutionOn_of_isClampedSteady hz
     rwa [Rails.current_eq_zero hlo'.le hhi'.le] at this
-  obtain ⟨hrec, hst⟩ := steady_state D hsol
+  obtain ⟨hrec, hst⟩ := ClampCert.eq_reconstruct_of_const D hsol
   set x₀ := D.Q₁' *ᵥ z
   rw [(hD x₀ v 0).1, zero_smul, add_zero] at hst
   have hv₀ := (hD x₀ v 0).2

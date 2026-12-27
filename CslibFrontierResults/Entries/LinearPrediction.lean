@@ -8,7 +8,9 @@ module
 -- upstream: local-only (result registry collection)
 
 import CslibFrontierResults.Registry
-import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.Levinson
+import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.Autocorrelation
+import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.CovarianceMethod
+import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.MinimumDelay
 
 /-!
 # Linear prediction
@@ -58,3 +60,124 @@ register_result "levinson-durbin" where
     reflection coefficients after an error zero are zero by convention, and the formula of its \
     error as a sum holds for any sequence r over a field. The running time and the lattice \
     filter are not included."
+
+register_result "minimum-delay-prediction" where
+  title := "Minimum delay of the best linear predictors, and the stability test"
+  topic := "signal processing"
+  sources := [
+    { paper := GershoGray1992,
+      theorem := "The minimum delay property of the best predictors and the stability test by \
+        reflection coefficients",
+      locator := "Section 4.7, pp. 112-115" }
+  ]
+  theorems := [
+    Cslib.LinearPrediction.forall_aeval_ne_zero_iff_exists_stepUp,
+    Cslib.LinearPrediction.HasAutocorrelation.aeval_levinson_ne_zero
+  ]
+  corollaries := [
+    Cslib.LinearPrediction.stepUpOnce_stepDown
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-174 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit e321075c6b against the page \
+    images of Sections 4.6 to 4.8. No registered statement or scope has changed since then. \
+    Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23040#issuecomment-8106541595"
+  scope := "Real filters with finite memory and the coefficient one at lag zero, as polynomials \
+    in the unit delay w, the inverse of the variable z of the source. No zero in the closed unit \
+    disc of w means that all zeros in z are strictly inside the unit circle. A filter has this \
+    property exactly if the step-up procedure gives it from reflection coefficients of magnitude \
+    less than one; the source finds them by the step-down procedure, and one step up inverts one \
+    step down. The filter of the Levinson-Durbin recursion for a wide-sense stationary sequence \
+    has the property if its error is not zero. The source states this without a condition, but \
+    it fails for some deterministic processes, such as a constant one. The condition is weaker \
+    than a nondeterministic process. The proof is not the one of the source, which only excludes \
+    zeros outside the unit circle; here zeros on the circle are excluded too. Not included: that \
+    every filter with this property is the best predictor of some process, and the infinite \
+    memory case."
+
+register_result "autocorrelation-method" where
+  title := "Deterministic processes and the autocorrelation method of linear prediction"
+  topic := "signal processing"
+  sources := [
+    { paper := GershoGray1992,
+      theorem := "Theorems 4.8.1 and 4.8.2, and the uniqueness of the best predictor; the \
+        autocorrelation method, equations (4.6.3), (4.6.7) and (4.6.8)",
+      locator := "Sections 4.6 and 4.8, pp. 109-111 and 115-117" }
+  ]
+  theorems := [
+    Cslib.LinearPrediction.HasAutocorrelation.isNondeterministic_iff_filter,
+    Cslib.LinearPrediction.HasAutocorrelation.posSemidef_autocorrelationMatrix,
+    Cslib.LinearPrediction.HasAutocorrelation.isNondeterministic_iff_posDef,
+    Cslib.LinearPrediction.HasAutocorrelation.eq_levinson_of_norm_filter_le,
+    Cslib.LinearPrediction.tsum_filter_levinson_sq_le,
+    Cslib.LinearPrediction.aeval_levinson_timeAutocorrelation_ne_zero
+  ]
+  corollaries := [
+    Cslib.LinearPrediction.isNondeterministic_iff_levinson,
+    Cslib.LinearPrediction.isNondeterministic_timeAutocorrelation_iff,
+    Cslib.LinearPrediction.hasAutocorrelation_shifts
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-174 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit e321075c6b against the page \
+    images of Sections 4.6 to 4.8. No registered statement or scope has changed since then. \
+    Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23040#issuecomment-8106541595"
+  scope := "Wide-sense stationary sequences in a real inner product space. A sequence is \
+    nondeterministic if all its autocorrelation matrices are nonsingular. This holds exactly if \
+    no nonzero filter with finite memory has the output zero, and exactly if all these matrices \
+    are positive definite. The best predictor with memory m is unique if the matrix of order m \
+    is nonsingular. The autocorrelation method applies the Levinson-Durbin recursion to the \
+    autocorrelation of a finite real signal, the windowed observations. Its filter minimizes the \
+    sum over all times of the squared prediction errors among the filters of this memory with \
+    the coefficient one at lag zero, and always has minimum delay. Beyond the source: Theorem \
+    4.8.2 is an equivalence; for any even sequence over a field, all matrices are nonsingular \
+    exactly if the recursion has no error zero; a finite signal is deterministic only if it is \
+    zero. Not included: the covariance method, the ranks of the matrices of a deterministic \
+    process, and purely nondeterministic processes."
+
+register_result "covariance-method" where
+  title := "The covariance method of linear prediction and the pitch predictor"
+  topic := "signal processing"
+  sources := [
+    { paper := GershoGray1992,
+      theorem := "The covariance method, equations (4.6.3) to (4.6.6) and (4.6.10) to (4.6.13); \
+        Problem 4.11",
+      locator := "Section 4.6, pp. 109-112, and Section 4.11, p. 127" }
+  ]
+  theorems := [
+    Cslib.LinearPrediction.forall_sumSqError_le_iff,
+    Cslib.LinearPrediction.sum_sub_mul_sq,
+    Cslib.LinearPrediction.sum_sub_div_mul_sq_le
+  ]
+  corollaries := [
+    Cslib.LinearPrediction.exists_forall_sumSqError_le,
+    Cslib.LinearPrediction.eq_of_sumSqError_le,
+    Cslib.LinearPrediction.posSemidef_sampleCovarianceMatrix,
+    Cslib.LinearPrediction.posDef_sampleCovarianceMatrix_iff,
+    Cslib.LinearPrediction.exists_forall_sumSqError_le_imp_zero
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-176 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit f480758721 against the page \
+    images of Section 4.6 and Problem 4.11. No registered statement or scope has changed since \
+    then. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23045#issuecomment-8106900711"
+  scope := "A real signal and any finite set of times. The source leaves a finite interval of \
+    times open in (4.6.3) to (4.6.6) and takes the times m to M for the covariance method, for \
+    which the past samples needed are observed. The predictor coefficients minimize the sum of \
+    the squared prediction errors over these times exactly if they solve the normal equations. \
+    The matrix is positive semidefinite. The pitch predictor, over any linearly ordered field, \
+    uses one past sample P steps back: the error is a square around the optimal factor plus the \
+    least error. If all the past samples used are zero, the quotient is zero by convention and \
+    every factor is optimal. Beyond the source: optimal coefficients always exist, and they are \
+    unique if the matrix is nonsingular; the matrix is positive definite exactly if no nonzero \
+    combination of the past samples vanishes at all these times; and an example with two samples \
+    in which every optimal filter has a zero that violates minimum delay, which the source says \
+    can happen. Not included: the search over the lag P, the Cholesky decomposition, the \
+    stabilized covariance method, and that the matrix is positive definite for a process with \
+    positive definite autocorrelation matrices."

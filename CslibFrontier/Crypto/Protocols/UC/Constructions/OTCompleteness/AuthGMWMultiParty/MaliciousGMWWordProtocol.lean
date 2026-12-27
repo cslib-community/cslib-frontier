@@ -49,6 +49,9 @@ Composes the authenticated-wire-share hybrid protocol `maliciousGMWAuthHybrid`
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.maliciousGMWAuthHybrid_isPPT_compose_of_fixedFinite`: intermediate
+  fixed-instance strict-PPT closure for composing `maliciousGMWAuthHybrid n wIn wOut C` with any
+  strict-PPT subprotocol over `authGMWPartyPort n` (`#1212` / `#5285`).
 * `Cslib.Crypto.Protocols.UC.maliciousGMWWordProtocol_isPPT_of_fixedFinite`: intermediate
   fixed-instance / synchronous-barrier strict-PPT (`Protocol.IsPPT`) certificate over
   `(sfePartyPort n wIn wOut, maliciousGMWWordNetPort n)` for every fixed `n ≥ 1` (`[NeZero n]`) and
@@ -147,6 +150,28 @@ private theorem exists_maliciousGMWAuthHybrid_queryLen_le (n wIn wOut : ℕ) [Ne
       dsimp only [p_a, iE, cert, Q_hyb, R_max, st'] at hr hs hcw ⊢
       omega))
 
+/-- Intermediate fixed-instance step of `#1212` / `#5285` (falls short of uniform
+`poly(n, wIn, wOut, |C|)` strict PPT across growing circuit families because `(n, wIn, wOut, C)`
+are fixed outside `Protocol.IsPPT` and `maliciousGMWAuthHybrid_isPPT_of_fixedFinite` uses
+`IsOraclePPTOn.finite_cases` with computable `n`-bit binary state codec `Decoder.bitString n`; not
+ITM UC [Canetti2020]): composing `maliciousGMWAuthHybrid n wIn wOut C` with any uniform strict-PPT
+subprotocol `σ` over `authGMWPartyPort n` and network port `subNet` yields a strict-PPT protocol at
+every fixed `n ≥ 1` (`[NeZero n]`) and fixed Boolean circuit `C`. -/
+theorem maliciousGMWAuthHybrid_isPPT_compose_of_fixedFinite (n wIn wOut : ℕ) [NeZero n]
+    (C : Circuit Boolean.signature (n * wIn) (n * wOut)) {NQ NR : Type}
+    {σ : Protocol n (AuthGMWInput n) AuthGMWOutput NQ NR} {subNet : WordPort NQ NR}
+    (hσ : σ.IsPPT (authGMWPartyPort n) subNet) :
+    (UC.compose (maliciousGMWAuthHybrid n wIn wOut C) σ).IsPPT
+      (sfePartyPort n wIn wOut)
+      (WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit)
+        (WordPort.sum (authGMWPartyPort n) subNet)) :=
+  let ⟨_, hQ_hyb⟩ := exists_maliciousGMWAuthHybrid_queryLen_le n wIn wOut C
+  (maliciousGMWAuthHybrid_isPPT_of_fixedFinite n wIn wOut C).compose_of_queryBounded
+    hσ 4 (length_authGMWPartyPort_reply_le n) (gmwHybridBudget n wIn wOut C) _
+    (fun _ _ q s => (isQueryBounded_maliciousGMWAuthHybridHandle n wIn wOut C q s).of_le
+      (fun | .inl _ => Nat.zero_le _ | .inr _ => le_rfl))
+    (fun _ _ q s => hQ_hyb q s)
+
 /-- Intermediate fixed-instance / synchronous-barrier step of `#1212` / `#5285` (falls short of
 uniform `poly(n, wIn, wOut, |C|)` strict PPT across growing circuit families because
 `(n, wIn, wOut, C)` and constant `gmwCap n wIn wOut C` are fixed outside `Protocol.IsPPT`, the
@@ -160,13 +185,8 @@ theorem maliciousGMWWordProtocol_isPPT_of_fixedFinite (n wIn wOut : ℕ) [NeZero
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
     (maliciousGMWWordProtocol n wIn wOut C).IsPPT
       (sfePartyPort n wIn wOut) (maliciousGMWWordNetPort n) :=
-  let ⟨_, hQ_hyb⟩ := exists_maliciousGMWAuthHybrid_queryLen_le n wIn wOut C
-  (maliciousGMWAuthHybrid_isPPT_of_fixedFinite n wIn wOut C).compose_of_queryBounded
+  maliciousGMWAuthHybrid_isPPT_compose_of_fixedFinite n wIn wOut C
     (authGMWWordProtocol_isPPT n (ComputableInPolyTime.const (gmwCapVal n wIn wOut C)))
-    4 (length_authGMWPartyPort_reply_le n) (gmwHybridBudget n wIn wOut C) _
-    (fun _ _ q s => (isQueryBounded_maliciousGMWAuthHybridHandle n wIn wOut C q s).of_le
-      (fun | .inl _ => Nat.zero_le _ | .inr _ => le_rfl))
-    (fun _ _ q s => hQ_hyb q s)
 
 end StrictPPT
 
