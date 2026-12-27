@@ -15,7 +15,7 @@ import CslibFrontier.Tactic.EncLen
 # State-Growth and Request-Cost Bounds for the Explicit-Broadcast Handler
 
 One activation of `multiHComHybridWordOfBC n cap` grows the encoded state by an amount linear in the
-request length and sends requests of total length at most `multiHComBCNetCost n κ q`, whatever the
+request length and sends requests of total length at most `multiHComBCNetCost κ q`, whatever the
 state is (#1212). These two bounds are what steady composition needs of a caller.
 
 ## Main definitions

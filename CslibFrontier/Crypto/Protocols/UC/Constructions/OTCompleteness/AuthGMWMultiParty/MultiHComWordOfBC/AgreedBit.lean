@@ -234,7 +234,7 @@ theorem agreedBit_onBackdoor_of_some {n κ c : ℕ} {C : Finset (Fin n)} {s : Mu
     exact payload_onBackdoor (hs.session (key.bcSid κ)) q.2 h
   · exact h
 
-/-- Inputs of a party other than the honest sender of `key` do not change its agreed bit. -/
+/-- Inputs of a corrupted party do not change the agreed bit of an honest sender. -/
 theorem agreedBit_onInput_of_corrupt {n κ : ℕ} {C : Finset (Fin n)} (s : MultiBCState n)
     {i : Fin n} (hi : i ∈ C) (q : MultiBCInput n) {key : MultiHComBCKey n}
     (hkey : key.sender ∉ C) : agreedBit C κ (s.onInput i q).2 key = agreedBit C κ s key := by

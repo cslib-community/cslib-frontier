@@ -26,6 +26,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMul
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComWordOfBC.ProtocolPPT
 import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiNetCases
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyAdversary
+import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Tactic.RealizePPT
 
@@ -1854,19 +1855,27 @@ example (st : MultiHComBCWordState 3) (key : MultiHComBCKey 3) :
         pure (.ack, st) :=
   ⟨ite_eq_right fun h => absurd (by decide) h.1, ite_eq_right fun h => absurd h.2 (by decide), rfl⟩
 
-/-- The honest challenger `2` broadcasts its recorded challenge in the session of its own key and
-records it in its own view. -/
+/-- After all acknowledgements are in the challenger `2`'s view, a fresh challenge query samples a
+bit, broadcasts it in the session of its own key, and records it in `st.view 2` (`get = none`). -/
 example (st : MultiHComBCWordState 3)
-    (hst : st.view 2 = { challenge := [(bcRound, true)] }) :
-    multiHComBCNetHandle 1 (bcCap 1) {0, 1} (.step (.sampleChallenge bcRound false)) st =
-      qMultiHComBC 2 (MultiHComBCKey.bcSid 1 (.challenge bcRound)) (.broadcast [true]) >>=
-        fun _ => pure (.ack, st.recordAt 1 (bcCap 1) 2 (.challenge bcRound) true) := by
-  have h : st.localState 2 = ⟨st.party, { challenge := [(bcRound, true)] }⟩ :=
+    (hst : st.view 2 = { pubAckMask := [⟨1, bcRound⟩, ⟨2, bcRound⟩] }) :
+    (st.view 2).get (.challenge bcRound) = none ∧
+      (∀ ch, ((st.recordAt 1 (bcCap 1) 2 (.challenge bcRound) ch).view 2).get
+        (.challenge bcRound) = some ch) ∧
+      multiHComBCNetHandle 1 (bcCap 1) {0, 1} (.step (.sampleChallenge bcRound false)) st =
+        ProbOracleComp.sample unifBool >>= fun ch =>
+          qMultiHComBC 2 (MultiHComBCKey.bcSid 1 (.challenge bcRound)) (.broadcast [ch]) >>=
+            fun _ => pure (.ack, st.recordAt 1 (bcCap 1) 2 (.challenge bcRound) ch) := by
+  have h : st.localState 2 = ⟨st.party, { pubAckMask := [⟨1, bcRound⟩, ⟨2, bcRound⟩] }⟩ :=
     congrArg (MultiHComHybridWordState.mk st.party) hst
-  change (liftMultiHComPairs (MultiHComProtocolWord.netHandleWord 1 2 {0, 1}
-    (.sampleChallenge bcRound false) (st.localState 2)) >>= _) = _
-  rw [h]
-  rfl
+  refine ⟨by rw [hst]; rfl, fun ch => ?_, ?_⟩
+  · dsimp only [MultiHComBCWordState.recordAt]
+    rw [Function.update_self, hst]
+    cases ch <;> rfl
+  · change (liftMultiHComPairs (MultiHComProtocolWord.netHandleWord 1 2 {0, 1}
+      (.sampleChallenge bcRound false) (st.localState 2)) >>= _) = _
+    rw [h]
+    rfl
 
 /-- A challenge requested before all acknowledgements are in the challenger's own view is not
 broadcast. -/
@@ -1935,10 +1944,13 @@ example : SteadyAdversaryAdmissible (multiBCBackPort 3) (multiHComBCNetPort 3)
         rw [ProbOracleComp.sample_pure]
         exact (ProbOracleComp.lowerWith_pure _ _ _).symm) 0 0
       (fun _ _ _ _ _ _ => by simp) fun _ _ _ _ => .pure _ _
-  refine (steadyAdversaryAdmissible_dummy 3 (multiHComBCNetPort 3)).compSim hsim
-    (((multiHComBCNetPort 3).reply .ack).length) fun _ _ q s y hy => ?_
-  obtain rfl := hy
-  exact Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+  exact (steadyAdversaryAdmissible_dummy 3 (multiHComBCNetPort 3)).compSim hsim
+
+/-- `MultiHComNetQ.deliverTarget?` extracts the `(committer, index)` pair only on `deliverCommit`
+queries. -/
+example : MultiHComNetQ.deliverTarget? (.deliverCommit (0 : Fin 3) 1 2) = some (1, 2) ∧
+    MultiHComNetQ.deliverTarget? (.abort (0 : Fin 3)) = none :=
+  ⟨rfl, rfl⟩
 
 /-- An adversary against the composed protocol may treat scheduling queries and slot queries
 separately. -/

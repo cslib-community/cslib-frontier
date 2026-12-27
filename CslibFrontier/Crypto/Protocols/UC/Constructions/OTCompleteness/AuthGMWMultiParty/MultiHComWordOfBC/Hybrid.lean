@@ -137,6 +137,11 @@ theorem sender_of_bcKey {n : ℕ} {q : MultiHComNetQ n} {key : MultiHComBCKey n}
     (h : q.bcKey = some key) : key.sender = q.actor := by
   cases q <;> cases h <;> rfl
 
+/-- `(committer, index)` of a commitment delivery, if the query is one. -/
+def deliverTarget? {n : ℕ} : MultiHComNetQ n → Option (Fin n × ℕ)
+  | .deliverCommit _ sender id => some (sender, id)
+  | _ => none
+
 end MultiHComNetQ
 
 namespace MultiHComBCWordState

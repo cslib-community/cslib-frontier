@@ -35,7 +35,9 @@ enumerating them needs it in unary.
   `Cslib.Crypto.Protocols.UC.computable_view_canDeliverCommit`,
   `Cslib.Crypto.Protocols.UC.computable_multiHComBCReadBit`: session keys and view operations.
 * `Cslib.Crypto.Protocols.UC.computable_multiHComNetQ_actor`,
-  `Cslib.Crypto.Protocols.UC.computable_multiHComNetQ_bcKey`: projections of scheduling queries.
+  `Cslib.Crypto.Protocols.UC.computable_multiHComNetQ_bcKey`,
+  `Cslib.Crypto.Protocols.UC.computable_multiHComNetQ_deliverTarget?`: projections of scheduling
+  queries.
 
 ## References
 
@@ -371,16 +373,11 @@ theorem computable_multiHComNetQ_bcKey {q : γ → MultiHComNetQ n}
       (encMultiHComNetQPayload n) := hq.of_enc_eq fun _ => rfl
   exact (hpay.comp hto).of_enc_eq fun x => by dsimp only [Function.comp_apply]; cases q x <;> rfl
 
-/-- `(committer, index)` of a commitment delivery, if the query is one. -/
-@[expose] def deliverTarget? {n : ℕ} : MultiHComNetQ n → Option (Fin n × ℕ)
-  | .deliverCommit _ sender id => some (sender, id)
-  | _ => none
-
-/-- `deliverTarget?` is computable in polynomial time. -/
+/-- `MultiHComNetQ.deliverTarget?` is computable in polynomial time. -/
 @[fun_prop]
-theorem computable_deliverTarget? {q : γ → MultiHComNetQ n}
+theorem computable_multiHComNetQ_deliverTarget? {q : γ → MultiHComNetQ n}
     (hq : ComputableInPolyTime q enc (encMultiHComNetQ n)) :
-    ComputableInPolyTime (fun x => deliverTarget? (q x)) enc
+    ComputableInPolyTime (fun x => (q x).deliverTarget?) enc
       (encSilentOption (encProd (encFinEnum (Fin n)) encNat)) := by
   have hpay : ComputableInPolyTime
       (Sum.elim (fun _ => none) <| Sum.elim (fun _ => none) <| Sum.elim (fun _ => none) <|
