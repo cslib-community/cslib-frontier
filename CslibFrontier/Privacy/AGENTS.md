@@ -1,8 +1,9 @@
 # Differential Privacy Guide (`CslibFrontier/Privacy/`)
 
 Supplement to [AGENTS.md](../../AGENTS.md), [policy/statements.md](../../policy/statements.md),
-[policy/taste.md](../../policy/taste.md), [Probability/AGENTS.md](../Probability/AGENTS.md), and
-[canonical-spines.md](../../manual/canonical-spines.md#probability-cryptography-and-protocols).
+[policy/taste.md](../../policy/taste.md), [Probability/AGENTS.md](../Probability/AGENTS.md),
+[canonical-spines.md](../../manual/canonical-spines.md#probability-cryptography-and-protocols), and
+[specs-junk-and-parsers.md](../../review/rubrics/traps/specs-junk-and-parsers.md).
 
 ## Canonical Spines
 

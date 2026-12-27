@@ -29,10 +29,10 @@ lemmas used by the subtree-rehash pre-pass:
    workspace and strict region-end inequalities complementing `Ops.RegionOrder` into
    `PrePassWorkOrder`, proves `ItemBufValid` for `SubtreeSample.canonicalItemBuf` under the
    pre-forest frontier, and derives descriptor-width and `w`-bit fit for canonical
-   `ValPerm.packSlotCode` values (discharging `SubtreeRebuild.realizes_packSlotCodeGen`).
+   `ValPerm.packSlotCode` values (discharging `SubtreeRebuild.realizesBounded_packSlotCodeGen`).
 2. **External strict-ancestor table writer**: defines the non-exposed `writeExtEntryGenProg`
    (`cost ≤ 16`) writing a `SubtreeRebuild.ExtEntry` into `dec.extTabBitOff`, alongside
-   `readExtEntry_congr`, `WriteExtEntryPre`, `realizes_writeExtEntryGen`, and
+   `readExtEntry_congr`, `WriteExtEntryPre`, `realizesBounded_writeExtEntryGen`, and
    `writeExtEntry_canonical_spec`.
 3. **Narrow pre-pass helpers**: defines the non-exposed `checkDelMatchProg` (`cost ≤ 0`, 5-word
    `DelMatchArgs`), `stageLowValBitsProg` (`cost ≤ 4`, guarded write of `val &&& maskLv` into a
@@ -80,22 +80,23 @@ lemmas used by the subtree-rehash pre-pass:
 * `canonical_prePassWorkOrder`, `canonicalItemBuf_valid`, `packSlotCode_canonical_bounds`:
   canonical workspace ordering, pre-forest `ItemBufValid` certificate for `canonicalItemBuf`, and
   descriptor-width and word-fit bounds for `packSlotCode`.
-* `readExtEntry_congr`, `realizes_writeExtEntryGen`, `writeExtEntry_canonical_spec`: slice
-  congruence for `SubtreeRebuild.readExtEntry`, `Realizes .exact` (`work = 0`), and canonical
+* `readExtEntry_congr`, `realizesBounded_writeExtEntryGen`, `writeExtEntry_canonical_spec`: slice
+  congruence for `SubtreeRebuild.readExtEntry`, `RealizesBounded .exact` (`work = 0`), and canonical
   pre-forest `Memory.FramedTriple` (`cost ≤ 16`) for `writeExtEntryGenProg`.
-* `checkDelMatchProg_eq_pure`, `checkDelMatch_framedTriple`, `realizes_checkDelMatch`: pure
-  equation, read-only `Memory.FramedTriple` (`cost ≤ 0`), and `Realizes .exact` (`work = 0`) for
-  `checkDelMatchProg`.
-* `clientState_stageLowValBitsProg`, `realizes_stageLowValBits`,
-  `stageLowValBits_canonical_spec`: exact state equation, `Realizes .exact` (`work = 0`), and
+* `checkDelMatchProg_eq_pure`, `checkDelMatch_framedTriple`, `realizesBounded_checkDelMatch`: pure
+  equation, read-only `Memory.FramedTriple` (`cost ≤ 0`), and `RealizesBounded .exact` (`work = 0`)
+  for `checkDelMatchProg`.
+* `clientState_stageLowValBitsProg`, `realizesBounded_stageLowValBits`,
+  `stageLowValBits_canonical_spec`: exact state equation, `RealizesBounded .exact` (`work = 0`), and
   canonical full-bitstream `Memory.FramedTriple` (`cost ≤ 4`) for `stageLowValBitsProg`.
-* `realizes_readWorkPathNarrow`, `readWorkPathNarrow_state_and_cost`,
-  `readWorkPathNarrow_canonical_spec`: `Realizes .exact` (`work = 0`), exact `Memory.spec 0`
+* `realizesBounded_readWorkPathNarrow`, `readWorkPathNarrow_state_and_cost`,
+  `readWorkPathNarrow_canonical_spec`: `RealizesBounded .exact` (`work = 0`), exact `Memory.spec 0`
   state/cost/result equations, and canonical read-only `Memory.FramedTriple` (`cost ≤ 2`) for
   `readWorkPathNarrowProg`.
-* `realizes_emitCoordItemGen`, `EmittedItemAt.congr`, `emitCoordItem_canonical_spec`:
-  `Realizes .exact` (`work = 0`), per-slot slice congruence, and canonical `Memory.FramedTriple`
-  (`cost ≤ 120 + idCompressorCostBound P ℓ₀ P.cap`) for `emitCoordItemGenProg`.
+* `realizesBounded_emitCoordItemGen`, `EmittedItemAt.congr`, `emitCoordItem_canonical_spec`:
+  `RealizesBounded .exact` (`work = 0`), per-slot slice congruence, and canonical
+  `Memory.FramedTriple` (`cost ≤ 120 + idCompressorCostBound P ℓ₀ P.cap`) for
+  `emitCoordItemGenProg`.
 * `EmitPrefixOk.nil`, `EmitPrefixOk.congr`, `EmitPrefixOk.snoc`: empty-prefix, slice-congruence,
   and append rules for `EmitPrefixOk`.
 * `AgreesStaticWith.refl`, `AgreesStaticWith.trans`, `buildNodeInnerEnv_of_base`,
@@ -236,7 +237,7 @@ theorem canonicalItemBuf_valid {U V n R p_min q_min p_max q_max w base cap : ℕ
 
 /-- At any level `1 ≤ ℓ₀ ≤ depth`, a compact slot code with components below
 `2 ^ (P.idBits ℓ₀ / 4)` fits in both a `descFieldBits P`-bit item field and a `w`-bit word
-(discharging `SubtreeRebuild.realizes_packSlotCodeGen`). -/
+(discharging `SubtreeRebuild.realizesBounded_packSlotCodeGen`). -/
 theorem packSlotCode_canonical_bounds {U V n R p_min q_min p_max q_max w ℓ₀ ℓ r sl : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max)
     (hU : U ≤ 2 ^ w)
@@ -290,12 +291,12 @@ structure WriteExtEntryPre (w : ℕ) (dec : SlotDecodeCfg) (idx : ℕ) (s : Memo
     ⟨dec.streamBase, dec.extTabBitOff + idx * (4 * dec.descFieldBits) + 3 * dec.descFieldBits,
       dec.descFieldBits, dec.w⟩ s
 
-/-- Uniform parameter-free `Realizes .exact` certificate (`work = 0`) for
+/-- Uniform parameter-free `RealizesBounded .exact` certificate (`work = 0`) for
 `writeExtEntryGenProg`. -/
-theorem realizes_writeExtEntryGen :
-    Realizes .exact writeExtEntryGenProg WordEncoding.encode WordEncoding.encode
+theorem realizesBounded_writeExtEntryGen :
+    RealizesBounded .exact writeExtEntryGenProg WordEncoding.encode WordEncoding.encode
       (fun w ((dec, idx), _) s => WriteExtEntryPre w dec idx s) (fun _ _ => 0) := by
-  realize [realizes_writeBitsAtGen]
+  realize [realizesBounded_writeBitsAtGen]
   all_goals
     rcases d with ⟨⟨dec, idx⟩, _⟩
     obtain ⟨hfb_pos, hfit, totalBits, hw_eq, hw_pos, hfb_w, hpos3, hfr⟩ := h
@@ -463,10 +464,10 @@ theorem checkDelMatch_framedTriple {w : ℕ} (a : DelMatchArgs) (s : Memory.Stat
   rw [checkDelMatchProg_eq_pure]
   exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate (`work = 0`) for `checkDelMatchProg`
+/-- Uniform parameter-free `RealizesBounded .exact` certificate (`work = 0`) for `checkDelMatchProg`
 whenever `2 ≤ w`. -/
-theorem realizes_checkDelMatch :
-    Realizes .exact checkDelMatchProg WordEncoding.encode WordEncoding.encode
+theorem realizesBounded_checkDelMatch :
+    RealizesBounded .exact checkDelMatchProg WordEncoding.encode WordEncoding.encode
       (fun w _ _ => 2 ≤ w) (fun _ _ => 0) := by
   realize
   all_goals
@@ -491,12 +492,12 @@ theorem clientState_stageLowValBitsProg (a : BitAccess) (val maskLv : ℕ) (s : 
   · rw [ite_eq_left h0, ite_eq_left h0, StateTransitionSpec.clientState_pure]
   · rw [ite_eq_right h0, ite_eq_right h0, clientState_writeBitsAtGenProg]
 
-/-- Uniform parameter-free `Realizes .exact` certificate (`work = 0`) for
+/-- Uniform parameter-free `RealizesBounded .exact` certificate (`work = 0`) for
 `stageLowValBitsProg`. -/
-theorem realizes_stageLowValBits :
-    Realizes .exact stageLowValBitsProg WordEncoding.encode WordEncoding.encode
+theorem realizesBounded_stageLowValBits :
+    RealizesBounded .exact stageLowValBitsProg WordEncoding.encode WordEncoding.encode
       (fun w (a, _) s => a.width ≠ 0 → BitAccessPre w a s) (fun _ _ => 0) := by
-  realize [realizes_writeBitsAtGen]
+  realize [realizesBounded_writeBitsAtGen]
   rcases d with ⟨a, _, _⟩
   dsimp only at h ⊢
   exact h (by assumption)
@@ -519,8 +520,8 @@ structure StageLowValBitsPost (w streamBase slotOff lv val : ℕ)
 /-- Canonical specification for `stageLowValBitsProg` writing the low `valLowBitsOf h` bits of
 `val` (masked with `2 ^ valLowBitsOf h - 1`) into leaf spillover slot `(leafIdx, bU)` (no
 `U ≤ 2 ^ w`, `val < V`, or `SeedsAndDescReady` required): establishes `BitAccessPre` (hence the
-guarded precondition of `realizes_stageLowValBits`) and a full-bitstream `Memory.FramedTriple`
-(`cost ≤ 4`). -/
+guarded precondition of `realizesBounded_stageLowValBits`) and a full-bitstream
+`Memory.FramedTriple` (`cost ≤ 4`). -/
 theorem stageLowValBits_canonical_spec
     {U V n R p_min q_min p_max q_max w base leafIdx bU : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} {s : Memory.State}
@@ -583,12 +584,12 @@ structure ReadWorkPathNarrowPre (w : ℕ) (a : BitAccess) (ℓ fld : ℕ) (s : M
   /-- Underlying bitstream access precondition on the addressed field. -/
   access : BitAccessPre w ⟨a.base, a.bitPos + (ℓ * 4 + fld) * a.width, a.width, a.wordBits⟩ s
 
-/-- Uniform parameter-free `Realizes .exact` certificate (`work = 0`) for
+/-- Uniform parameter-free `RealizesBounded .exact` certificate (`work = 0`) for
 `readWorkPathNarrowProg`. -/
-theorem realizes_readWorkPathNarrow :
-    Realizes .exact readWorkPathNarrowProg WordEncoding.encode WordEncoding.encode
+theorem realizesBounded_readWorkPathNarrow :
+    RealizesBounded .exact readWorkPathNarrowProg WordEncoding.encode WordEncoding.encode
       (fun w (a, (ℓ, fld)) s => ReadWorkPathNarrowPre w a ℓ fld s) (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen]
+  realize [realizesBounded_readBitsAtGen]
   all_goals
     rcases d with ⟨a, ℓ, fld⟩
     obtain ⟨hw3, hwp, hfit, hacc⟩ := h
@@ -710,12 +711,12 @@ structure EmitCoordItemPre (w : ℕ) (env : EmitCoordEnv) (a : EmitCoordArg)
     ((Memory.spec 0).clientState s
       (coordToPrimAtGenProg ⟨env.de, env.lvl0, ⟨env.subRoot, a.id0, a.quot0⟩⟩))
 
-/-- Uniform parameter-free `Realizes .exact` certificate (`work = 0`) for
+/-- Uniform parameter-free `RealizesBounded .exact` certificate (`work = 0`) for
 `emitCoordItemGenProg`. -/
-theorem realizes_emitCoordItemGen :
-    Realizes .exact emitCoordItemGenProg WordEncoding.encode WordEncoding.encode
+theorem realizesBounded_emitCoordItemGen :
+    RealizesBounded .exact emitCoordItemGenProg WordEncoding.encode WordEncoding.encode
       (fun w (env, a) s => EmitCoordItemPre w env a s) (fun _ _ => 0) := by
-  realize [realizes_coordToPrimAtGen, realizes_writeItemTupleGen]
+  realize [realizesBounded_coordToPrimAtGen, realizesBounded_writeItemTupleGen]
   all_goals
     rcases d with ⟨env, a⟩
     obtain ⟨hcp, hwr⟩ := h

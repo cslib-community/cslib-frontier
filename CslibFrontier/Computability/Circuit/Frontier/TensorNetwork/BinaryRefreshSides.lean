@@ -65,13 +65,13 @@ private theorem arrival_slot (a : ((Fin n × BitString r) × Fin (2 ^ p)) × Slo
   rcases s with _ | i | t <;> rfl
 
 /-- The outgoing external bundle is an oriented half-wire of the position. -/
-private theorem halfArc_outSide :
+theorem halfArc_outSide :
     (next).halfArc v (.inl (slots (.inl ()))) = (outNum).edges (here, .inl ()) :=
   level_halfArc_inl_of_site (next) (a := (outNum).edges (here, .inl ())) (u := v)
     (((outNum).source_eq _).trans ((outNum).nodes.apply_symm_apply v))
 
 /-- The incoming external bundle is an oriented half-wire of the position. -/
-private theorem halfArc_incSide :
+theorem halfArc_incSide :
     (next).halfArc v (.inr (slots (.inl ()))) =
       (outNum).edges ((base L).symm (here), .inl ()) := by
   have slot := arrival_slot L ports hn nl slots ((base L).symm (here), .inl ())
@@ -83,7 +83,7 @@ private theorem halfArc_incSide :
   rw [Equiv.apply_symm_apply, Equiv.apply_symm_apply]
 
 /-- An incident expander arc is an oriented half-wire of the position. -/
-private theorem halfArc_arcSide (e : ports.PortArcs (finProdFinEquiv.symm v.1).2) :
+theorem halfArc_arcSide (e : ports.PortArcs (finProdFinEquiv.symm v.1).2) :
     (next).halfArc v (arcSide ports slots e) =
       (outNum).edges (BundlePlan.internalArc (pad := pad) (here).1 e.val) := by
   unfold arcSide

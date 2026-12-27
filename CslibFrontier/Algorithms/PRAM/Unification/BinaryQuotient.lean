@@ -22,6 +22,7 @@ from published anchors therefore supports the same peeling test as the quotient.
 
 ## Main results
 
+* `BinaryPeelingLayout.children` reads an ordered pair of child addresses when present.
 * `BinaryGraphReads.decode_eq` recovers the graph from the descriptor columns.
 * `padded_acyclic` and `padded_peeled_all` preserve acyclicity and completion of
   each wave. `padded_readback_at_label` transports readback along the injection
@@ -29,6 +30,33 @@ from published anchors therefore supports the same peeling test as the quotient.
 -/
 
 public section
+
+namespace Cslib.PRAM
+
+/-- Read the ordered children of a binary descriptor. A leaf or a malformed
+descriptor has no children. -/
+@[expose] def BinaryPeelingLayout.children {n M w : ℕ} (layout : BinaryPeelingLayout n M)
+    (mem : Memory M w) (i : Fin n) : Option (Fin n × Fin n) :=
+  let left := (mem (layout.left.cell i)).val
+  let right := (mem (layout.right.cell i)).val
+  if (mem (layout.tag.cell i)).val = 1 then
+    if h : left < n ∧ right < n then some (⟨left, h.1⟩, ⟨right, h.2⟩) else none
+  else none
+
+/-- The tag and both ordered children determine the descriptor. Peeling
+may change the done bits without changing any of these columns. -/
+@[expose] def BinaryPeelingLayout.descriptorCells {n M : ℕ} (layout : BinaryPeelingLayout n M) :=
+  Set.range layout.tag.cell ∪ Set.range layout.left.cell ∪ Set.range layout.right.cell
+
+theorem BinaryPeelingLayout.children_eq_of_eqOn {n M w : ℕ}
+    {layout : BinaryPeelingLayout n M} {m m' : Memory M w}
+    (same : Set.EqOn m m' layout.descriptorCells) :
+    layout.children m = layout.children m' := by
+  funext i
+  simp only [children, same (.inl (.inl ⟨i, rfl⟩)), same (.inl (.inr ⟨i, rfl⟩)),
+    same (.inr ⟨i, rfl⟩)]
+
+end Cslib.PRAM
 
 namespace Cslib.TermRewriting.RankedTermGraph.Parallel
 
@@ -58,7 +86,8 @@ noncomputable def paddedQuotient (G : RankedTermGraph L (Fin n)) (labels : Fin n
       | .app f xs => .app f (kerLift labels ∘ xs)
     else .var
 
-private theorem padded_child_iff {G : RankedTermGraph L (Fin n)} {labels : Fin n → Fin n}
+/-- Representative addresses preserve exactly the quotient edges. -/
+theorem padded_child_iff {G : RankedTermGraph L (Fin n)} {labels : Fin n → Fin n}
     (flat : ∀ i, labels (labels i) = labels i) {a b : Fin n} :
     (paddedQuotient G labels).Child a b ↔
       ∃ x y, kerLift labels x = a ∧ kerLift labels y = b ∧
@@ -240,19 +269,23 @@ must carry tag one and two in-range child addresses. -/
 def decodeBinaryGraph (layout : BinaryPeelingLayout n M) (mem : Memory M w)
     (arrow : L.Functions 2) : RankedTermGraph L (Fin n) where
   node i :=
-    let left := (mem (layout.left.cell i)).val
-    let right := (mem (layout.right.cell i)).val
-    if (mem (layout.tag.cell i)).val = 1 then
-      if bounds : left < n ∧ right < n then
-        .app arrow (Fin.cases ⟨left, bounds.1⟩ (fun _ => ⟨right, bounds.2⟩))
-      else .var
-    else .var
+    match layout.children mem i with
+    | none => .var
+    | some (j, k) => .app arrow (Fin.cases j (fun _ => k))
+
+theorem decodeBinaryGraph_node (layout : BinaryPeelingLayout n M) (mem : Memory M w)
+    (arrow : L.Functions 2) (i : Fin n) :
+    (decodeBinaryGraph layout mem arrow).node i =
+      match layout.children mem i with
+      | none => .var
+      | some (j, k) => .app arrow (Fin.cases j (fun _ => k)) := by rfl
 
 /-- A zero tag decodes to a leaf regardless of the two unused child words. -/
 theorem decodeBinaryGraph_var {layout : BinaryPeelingLayout n M} {mem : Memory M w}
     (arrow : L.Functions 2) {i : Fin n} (tag : (mem (layout.tag.cell i)).val = 0) :
     (decodeBinaryGraph layout mem arrow).node i = .var := by
-  simp only [decodeBinaryGraph, tag, Nat.zero_ne_one, ite_false]
+  simp only [decodeBinaryGraph_node, BinaryPeelingLayout.children, tag, Nat.zero_ne_one,
+    ite_false]
 
 /-- Decoding represented columns recovers the whole ordered graph. -/
 theorem BinaryGraphReads.decode_eq {G : RankedTermGraph L (Fin n)} {arrow : L.Functions 2}
@@ -264,7 +297,8 @@ theorem BinaryGraphReads.decode_eq {G : RankedTermGraph L (Fin n)} {arrow : L.Fu
     · exact (decodeBinaryGraph_var arrow htag).trans hn.symm
     · have bounds : (mem (layout.left.cell i)).val < n ∧ (mem (layout.right.cell i)).val < n :=
         ⟨hl ▸ (args 0).isLt, hr ▸ (args 1).isLt⟩
-      simp only [decodeBinaryGraph, htag, ite_true, dite_eq_left bounds, hn]
+      simp only [decodeBinaryGraph_node, BinaryPeelingLayout.children, htag, ite_true,
+        dite_eq_left bounds, hn]
       congr 1
       funext j
       fin_cases j

@@ -466,6 +466,17 @@ noncomputable def devEmb (L : DBLayout V X n) (ι : W ↪ V) : ClosedDev W Ref �
 
 variable [Fintype X] [Fintype Ref] [DecidableEq Ref]
 
+/-- Embedding a caller state via `devEmb` produces a `0`-sparse database state. -/
+theorem Avoids.cSparse_embedVec_devEmb (hι : L.Avoids ι)
+    (ψ : EuclideanSpace ℂ (ClosedDev W Ref)) :
+    L.CSparse Ref 0 (embedVec (devEmb Ref L ι) ψ) := by
+  intro z hz
+  apply embedVec_apply_of_not
+  rintro ⟨d, rfl⟩
+  change 0 < dbSize (dbDec (L.dbWires (L.assemble ι d.1 (dbEmbed X n fun _ => none)))) at hz
+  rw [hι.dbWires_assemble, dbDec_dbEmbed] at hz
+  simp [dbSize] at hz
+
 variable (L) in
 /-- The scratch measurement with outcome `v` followed by the reset `xorConstGate v`, under the read
 splitting: `|0⟩⟨v|` on the scratch. -/
