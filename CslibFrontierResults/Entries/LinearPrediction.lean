@@ -520,6 +520,12 @@ register_result "modified-covariance-method" where
     Cslib.LinearPrediction.sumSqError_succ_eq,
     Cslib.LinearPrediction.abs_modifiedReflection_lt_one
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit 89bfad809d (before a rebase) \
+    against the description of the routine and Gersho and Gray, Section 4.6. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23221#issuecomment-8117324645"
   scope := "Real signals and sums over a finite set of times, for any optimal predictors of the \
     covariance method, also for singular matrices. The magnitudes of the reflection coefficients \
     come from the ratios of successive errors and the signs from the last coefficients of the \
