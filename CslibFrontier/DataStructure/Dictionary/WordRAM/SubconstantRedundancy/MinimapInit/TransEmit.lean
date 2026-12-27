@@ -51,8 +51,8 @@ formalization infrastructure.
   `DynamicMatching.relocDist_replace_le`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.memoryCost_transEmitRow_pos`:
   step cost positivity for `transEmitRowProg`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_transEmitRow`: uniform
-  `Realizes .exact` certificate for `transEmitRowProg`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizesBounded_transEmitRow`:
+  uniform frontier-bounded `RealizesBounded .exact` certificate for `transEmitRowProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.transEmitRowProg_ft`:
   `Memory.FramedTriple` specification for `transEmitRowProg` within `env.writeRegion`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RowTransRep.congr`: congruence
@@ -228,10 +228,10 @@ private def BuildTargetStepPre (w : ℕ) :
       readBitsAt env.mm.streamBase (env.rep.relocOff + (args.row * (2 * env.mm.nLeaf) + r) *
         (2 + 2 * env.rep.slotBits)) env.rep.slotBits env.mm.w s.mem < env.mm.nLeaf
 
-private theorem realizes_buildTargetStep :
-    Realizes .exact buildTargetStepProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_buildTargetStep :
+    RealizesBounded .exact buildTargetStepProg WordEncoding.encode WordEncoding.encode
       BuildTargetStepPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_writeBitsAtGen]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_writeBitsAtGen]
   all_goals
     clear hwords
     rcases d with ⟨⟨env, args⟩, r⟩
@@ -261,12 +261,13 @@ private theorem realizes_buildTargetStep :
 private def buildTargetLoopProg : ((MinimapBaseSubEnv × TransEmitArgs) × ℕ) × ℕ → Memory.Prog ℕ
   | ((d, r₀), fuel) => iterate buildTargetStepProg d fuel r₀
 
-private theorem realizes_buildTargetLoop :
-    Realizes .exact buildTargetLoopProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_buildTargetLoop :
+    RealizesBounded .exact buildTargetLoopProg WordEncoding.encode WordEncoding.encode
       (fun w ((d, r₀), fuel) s =>
         iterationSafe buildTargetStepProg BuildTargetStepPre w d fuel r₀ s)
       (fun _ _ => 0) :=
-  Realizes.iterate₀ WordEncoding.encode WordEncoding.encode realizes_buildTargetStep fun _ _ => by
+  RealizesBounded.iterate₀ WordEncoding.encode WordEncoding.encode
+      realizesBounded_buildTargetStep fun _ _ => by
     prog_cost [buildTargetStepProg, memoryCost_readBitsAtGenProg, memoryCost_writeBitsAtGenProg]
 
 private noncomputable def matchingEquiv {U' n' : ℕ} (scheme : DynamicMatching.Scheme U' n')
@@ -649,15 +650,15 @@ private theorem transEmitRow_stages {X : ℕ} {env : MinimapBaseSubEnv} {args : 
     hclr.mono le_rfl fun _ _ h => h.2, hbt_eq.mono le_rfl fun _ _ h => h.2,
     hemit_eq.mono le_rfl fun _ _ h => ⟨h.1.trans hno, h.2⟩⟩
 
-/-- Uniform `Realizes .exact` certificate for `transEmitRowProg`. -/
-theorem realizes_transEmitRow :
-    Realizes .exact transEmitRowProg WordEncoding.encode WordEncoding.encode
+/-- Uniform frontier-bounded `RealizesBounded .exact` certificate for `transEmitRowProg`. -/
+theorem realizesBounded_transEmitRow :
+    RealizesBounded .exact transEmitRowProg WordEncoding.encode WordEncoding.encode
       TransEmitRowPre (fun _ _ => 0) := by
-  refine Realizes.consequence_valid
+  refine RealizesBounded.consequence_valid
     (safe := fun w d s => TransEmitRowPre w d s ∧ Memory.WellFormed w s) ?_
     fun _ _ _ _ hwf _ hpre => ⟨hpre, hwf⟩
-  realize [realizes_readBitsAtGen, realizes_transClearBuf, realizes_buildTargetLoop,
-    realizes_emitRelocGen, realizes_writeBitsAtGen]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_transClearBuf,
+    realizesBounded_buildTargetLoop, realizesBounded_emitRelocGen, realizesBounded_writeBitsAtGen]
   all_goals
     clear hwords
     rcases d with ⟨env, args⟩

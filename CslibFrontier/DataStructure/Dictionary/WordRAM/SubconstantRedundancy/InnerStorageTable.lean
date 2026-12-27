@@ -25,7 +25,8 @@ Intermediate Word-RAM realization step toward `#5349` ([LiLiangYuZhou2024], Sect
 separation) into parameter-free `Memory.Prog` subroutines (`innerLocateGenProg`,
 `innerQueryGenProg`, `innerOverwriteGenProg`, `innerReplaceGenProg`, `innerClearMetaGenProg`,
 `innerWriteSlotGenProg`) backed by `InnerStorageWait.swarFindEqGenProg`, `SuccinctWhpSwarProg`, and
-`Bitstream`, with `Memory.FramedTriple` (`cost ≤ 16`) and `Realizes .exact` certificates.
+`Bitstream`, with `Memory.FramedTriple` (`cost ≤ 16`) and `RealizesBounded .exact` /
+`Realizes .exact` certificates.
 
 ## Main definitions
 
@@ -50,9 +51,12 @@ separation) into parameter-free `Memory.Prog` subroutines (`innerLocateGenProg`,
 * `innerLocate_framedTriple`, `innerQuery_framedTriple`, `innerOverwrite_framedTriple`,
   `innerReplace_framedTriple`, `innerClearMeta_framedTriple`, `innerWriteSlot_framedTriple`:
   `Memory.FramedTriple` correctness, frontier preservation, and disjoint-bitstream framing.
+* `realizesBounded_innerLocateGen`, `realizesBounded_innerQueryGen`,
+  `realizesBounded_innerOverwriteGen`, `realizesBounded_innerReplaceGen`,
+  `realizesBounded_innerClearMetaGen`, `realizesBounded_innerWriteSlotGen`:
+  uniform parameter-free frontier-bounded `RealizesBounded .exact` certificates.
 * `realizes_innerLocateGen`, `realizes_innerQueryGen`, `realizes_innerOverwriteGen`,
-  `realizes_innerReplaceGen`, `realizes_innerClearMetaGen`, `realizes_innerWriteSlotGen`:
-  uniform parameter-free `Realizes .exact` certificates.
+  `realizes_innerReplaceGen`: uniform parameter-free `Realizes .exact` certificates.
 
 ## References
 
@@ -293,7 +297,8 @@ theorem swarFindEq_inner_eq_zero_iff {e : InnerTableEnv}
   cases tm.locateSlot k <;> simp only [Option.isSome_none, Option.isSome_some, one_ne_zero,
     Bool.false_eq_true, not_false_eq_true, not_true_eq_false]
 
-/-! ## Section 2: Inner `StorageTable` programs and `FramedTriple` / `Realizes` certificates -/
+/-! ## Section 2: Inner `StorageTable` programs and `FramedTriple` / `RealizesBounded`
+certificates -/
 
 /-- Parameter-free `Memory.Prog` metadata-only slot locator `(e, k) ↦ (found, slotIdx)`
 (`StorageTableMeta.locateSlot`). -/
@@ -328,12 +333,13 @@ theorem innerLocate_framedTriple {w totalBits : ℕ} {e : InnerTableEnv}
   rw [swarFindEq_inner_eq_some hm k]
   cases tm.locateSlot k <;> rfl
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `innerLocateGenProg`. -/
-theorem realizes_innerLocateGen :
-    Realizes .exact innerLocateGenProg
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`innerLocateGenProg`. -/
+theorem realizesBounded_innerLocateGen :
+    RealizesBounded .exact innerLocateGenProg
       (WordEncoding.encode (α := InnerTableEnv × ℕ))
       (WordEncoding.encode (α := ℕ × ℕ)) InnerLocatePre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizesBounded_swarFindEqGen.toRealizes] cases ⟨e, k⟩
+  realize [realizesBounded_readBitsAtGen, realizesBounded_swarFindEqGen] cases ⟨e, k⟩
   all_goals
     obtain ⟨totalBits, tm, rfl, hk, hm, hmbd, hfr⟩ := h
     have hib2 : e.idBits + 2 < e.w := lt_of_lt_of_le (by omega) hm.id_le_w
@@ -344,6 +350,13 @@ theorem realizes_innerLocateGen :
     | exact hib2.trans Nat.lt_two_pow_self
     | exact (succ_lt_pow_add hk (Nat.le_succ 1)).trans_le (Nat.pow_le_pow_right Nat.two_pos hib2.le)
     | exact clientResult_readBitsAtGenProg _ _ ▸ hm.swarFindEqPre ⟨k, hk⟩
+
+/-- Uniform parameter-free `Realizes .exact` certificate for `innerLocateGenProg`. -/
+theorem realizes_innerLocateGen :
+    Realizes .exact innerLocateGenProg
+      (WordEncoding.encode (α := InnerTableEnv × ℕ))
+      (WordEncoding.encode (α := ℕ × ℕ)) InnerLocatePre (fun _ _ => 0) :=
+  realizesBounded_innerLocateGen.toRealizes
 
 /-- Parameter-free `Memory.Prog` key-lookup `(e, k) ↦ (found, (q, v))` (`StorageTable.query`). -/
 def innerQueryGenProg : (InnerTableEnv × ℕ) → Memory.Prog (ℕ × (ℕ × ℕ))
@@ -441,12 +454,13 @@ theorem innerQuery_framedTriple {w totalBits Q V : ℕ} {e : InnerTableEnv}
     simp only [StorageTable.query_eq_map_payload, hloc, Option.map_some]
     rw [← innerSlotBits, hrep.quot_eq i₀ his, hrep.val_eq i₀ his]
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `innerQueryGenProg`. -/
-theorem realizes_innerQueryGen :
-    Realizes .exact innerQueryGenProg
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`innerQueryGenProg`. -/
+theorem realizesBounded_innerQueryGen :
+    RealizesBounded .exact innerQueryGenProg
       (WordEncoding.encode (α := InnerTableEnv × ℕ))
       (WordEncoding.encode (α := ℕ × (ℕ × ℕ))) InnerQueryPre (fun _ _ => 0) := by
-  realize [realizes_innerLocateGen, realizes_readBitsAtGen] cases ⟨e, k⟩
+  realize [realizesBounded_innerLocateGen, realizesBounded_readBitsAtGen] cases ⟨e, k⟩
   · obtain ⟨tb, tm, hw, hk, hm, _, _, hmbd, _, _, hfr⟩ := h
     exact ⟨tb, tm, hw, hk, hm, hmbd, hfr⟩
   all_goals
@@ -457,6 +471,13 @@ theorem realizes_innerQueryGen :
     | (rw [clientState_innerLocateGenProg]
        try rw [clientState_readBitsAtGenProg]
        first | exact ⟨tb, rfl, hm.w_pos, hq_w, h1, hfr⟩ | exact ⟨tb, rfl, hm.w_pos, hv_w, h2, hfr⟩)
+
+/-- Uniform parameter-free `Realizes .exact` certificate for `innerQueryGenProg`. -/
+theorem realizes_innerQueryGen :
+    Realizes .exact innerQueryGenProg
+      (WordEncoding.encode (α := InnerTableEnv × ℕ))
+      (WordEncoding.encode (α := ℕ × (ℕ × ℕ))) InnerQueryPre (fun _ _ => 0) :=
+  realizesBounded_innerQueryGen.toRealizes
 
 /-- Parameter-free `Memory.Prog` in-place payload overwrite `(e, (k, (q, v))) ↦ ()`
 (`StorageTable.overwrite`). -/
@@ -587,13 +608,14 @@ theorem innerOverwrite_framedTriple {w totalBits Q V : ℕ} {e : InnerTableEnv}
     (fun _ _ h => StorageTable.tableMeta_overwrite tbl k (q, v) hk ▸ h)
     hq_rd hv_rd (fun _ _ _ _ h => hout_fn _ _ h), hout_pay⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `innerOverwriteGenProg`. -/
-theorem realizes_innerOverwriteGen :
-    Realizes .exact innerOverwriteGenProg
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`innerOverwriteGenProg`. -/
+theorem realizesBounded_innerOverwriteGen :
+    RealizesBounded .exact innerOverwriteGenProg
       (WordEncoding.encode (α := InnerTableEnv × (ℕ × (ℕ × ℕ))))
       (WordEncoding.encode (α := Unit))
       (fun w (e, (k, _)) s => InnerQueryPre w (e, k) s) (fun _ _ => 0) := by
-  realize [realizes_innerLocateGen, realizes_writeBitsAtGen] cases ⟨e, k, q, v⟩
+  realize [realizesBounded_innerLocateGen, realizesBounded_writeBitsAtGen] cases ⟨e, k, q, v⟩
   · obtain ⟨tb, tm, hw, hk, hm, _, _, hmbd, _, _, hfr⟩ := h
     exact ⟨tb, tm, hw, hk, hm, hmbd, hfr⟩
   all_goals
@@ -604,6 +626,14 @@ theorem realizes_innerOverwriteGen :
     | (rw [clientState_innerLocateGenProg]
        try rw [clientState_writeBitsAtGenProg]
        first | exact ⟨tb, rfl, hm.w_pos, hq_w, h1, hfr⟩ | exact ⟨tb, rfl, hm.w_pos, hv_w, h2, hfr⟩)
+
+/-- Uniform parameter-free `Realizes .exact` certificate for `innerOverwriteGenProg`. -/
+theorem realizes_innerOverwriteGen :
+    Realizes .exact innerOverwriteGenProg
+      (WordEncoding.encode (α := InnerTableEnv × (ℕ × (ℕ × ℕ))))
+      (WordEncoding.encode (α := Unit))
+      (fun w (e, (k, _)) s => InnerQueryPre w (e, k) s) (fun _ _ => 0) :=
+  realizesBounded_innerOverwriteGen.toRealizes
 
 /-- Argument record `(slotIdx, k, q, v)` for `innerWriteSlotGenProg`. -/
 structure InnerWriteSlotArgs where
@@ -692,13 +722,14 @@ theorem innerWriteSlot_framedTriple {w totalBits : ℕ} {e : InnerTableEnv} {s :
   · rw [hout off width hds]
     exact readBitsAt_writeBitsAt_of_disjoint hw_pos (hdm.elim Or.inr Or.inl) s.mem _
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `innerWriteSlotGenProg`. -/
-theorem realizes_innerWriteSlotGen :
-    Realizes .exact innerWriteSlotGenProg
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`innerWriteSlotGenProg`. -/
+theorem realizesBounded_innerWriteSlotGen :
+    RealizesBounded .exact innerWriteSlotGenProg
       (WordEncoding.encode (α := InnerTableEnv × InnerWriteSlotArgs))
       (WordEncoding.encode (α := Unit)) InnerWriteSlotPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizesBounded_wordUpdateAtGen.toRealizes,
-    realizes_writeBitsAtGen] cases ⟨e, a⟩
+  realize [realizesBounded_readBitsAtGen, realizesBounded_wordUpdateAtGen,
+    realizesBounded_writeBitsAtGen] cases ⟨e, a⟩
   all_goals
     obtain ⟨tb, rfl, hs_lt, hk_lt, hm_lt, hq_w, hv_w, hmbd, hpbd, hfit, hfr⟩ := h
     have hw_pos : 0 < e.w := lt_of_le_of_lt (Nat.zero_le _) hm_lt
@@ -803,18 +834,26 @@ theorem innerReplace_framedTriple {w totalBits Q V : ℕ} {e : InnerTableEnv}
     fun off width hdm hdp => hout_rd off width hdm (hdp.elim (fun h => Or.inl (by omega))
       (fun h => Or.inr ((Nat.add_le_add_left (Nat.mul_le_mul_right _ i₀.isLt) _).trans h)))⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `innerReplaceGenProg`. -/
-theorem realizes_innerReplaceGen :
-    Realizes .exact innerReplaceGenProg
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`innerReplaceGenProg`. -/
+theorem realizesBounded_innerReplaceGen :
+    RealizesBounded .exact innerReplaceGenProg
       (WordEncoding.encode (α := InnerTableEnv × InnerReplaceArgs))
       (WordEncoding.encode (α := Unit)) InnerReplacePre (fun _ _ => 0) := by
-  realize [realizes_innerLocateGen, realizes_innerWriteSlotGen] cases ⟨e, a⟩
+  realize [realizesBounded_innerLocateGen, realizesBounded_innerWriteSlotGen] cases ⟨e, a⟩
   · obtain ⟨tb, tm, hw, hkOld, _, hm, _, _, hmbd, _, _, hfr⟩ := h
     exact ⟨tb, tm, hw, hkOld, hm, hmbd, hfr⟩
   · obtain ⟨tb, tm, rfl, hkOld, hkNew, hm, hq_w, hv_w, hmbd, hpbd, hfit, hfr⟩ := h
     rw [clientState_innerLocateGenProg]
     exact ⟨tb, rfl, inner_locate_snd_lt hm hkOld hc, hkNew, hm.metaBits_lt_w, hq_w, hv_w,
       hmbd, hpbd, hfit, hfr⟩
+
+/-- Uniform parameter-free `Realizes .exact` certificate for `innerReplaceGenProg`. -/
+theorem realizes_innerReplaceGen :
+    Realizes .exact innerReplaceGenProg
+      (WordEncoding.encode (α := InnerTableEnv × InnerReplaceArgs))
+      (WordEncoding.encode (α := Unit)) InnerReplacePre (fun _ _ => 0) :=
+  realizesBounded_innerReplaceGen.toRealizes
 
 /-- Parameter-free `Memory.Prog` metadata clear `e ↦ ()` (`StorageTableMeta.empty`). -/
 def innerClearMetaGenProg : InnerTableEnv → Memory.Prog Unit
@@ -857,12 +896,13 @@ theorem innerClearMeta_framedTriple {w totalBits : ℕ} {e : InnerTableEnv} {s :
     Nat.zero_div, Nat.zero_mod, StorageTableMeta.slots_empty i]
   rfl
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `innerClearMetaGenProg`. -/
-theorem realizes_innerClearMetaGen :
-    Realizes .exact innerClearMetaGenProg
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`innerClearMetaGenProg`. -/
+theorem realizesBounded_innerClearMetaGen :
+    RealizesBounded .exact innerClearMetaGenProg
       (WordEncoding.encode (α := InnerTableEnv))
       (WordEncoding.encode (α := Unit)) InnerClearMetaPre (fun _ _ => 0) := by
-  realize [realizes_writeBitsAtGen]
+  realize [realizesBounded_writeBitsAtGen]
   all_goals
     obtain ⟨totalBits, rfl, hm_w, hib4_w, hmbd, hfr⟩ := h
     first

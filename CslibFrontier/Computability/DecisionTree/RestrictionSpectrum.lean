@@ -7,14 +7,14 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.DecisionTree.Fourier
-public import CslibFrontier.Foundations.BooleanAnalysis.RandomRestriction
+public import CslibFrontier.Computability.DecisionTree.Basic
+public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
+public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.RandomRestriction
+import CslibFrontier.Computability.DecisionTree.Fourier
 import CslibFrontier.Computability.DecisionTree.SpectralNorm
 import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
+import CslibFrontier.Foundations.BooleanAnalysis.RandomRestriction
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Fourier bounds from decision trees under product restrictions
