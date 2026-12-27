@@ -60,6 +60,8 @@ or `cap`.
   `(fMultiHCom n cap, multiHComSim n cap)`, for every `n`.
 * `Cslib.Crypto.Protocols.UC.multiHComSimWord_isPPT`: uniform strict-PPT certificate for
   `multiHComSimWord n cap` over `(multiHComIdealNetPort n, multiHComRealNetPort n)`.
+* `Cslib.Crypto.Protocols.UC.steadyAdversaryAdmissible_multiHComSimWord`:
+  `multiHComSimWord n cap` is `SteadyAdversaryAdmissible` against `multiHComIdealNetPort n`.
 * `Cslib.Crypto.Protocols.UC.isPPT_compSim_multiHComSimWord`: uniform strict-PPT certificate for
   `compSim (multiHComSimWord n cap) A` for every `SteadyAdversaryAdmissible` adversary `A`.
 * `Cslib.Crypto.Protocols.UC.isPPTFamily_execMachine_multiHComSimWord`: uniform strict-PPT
@@ -702,6 +704,22 @@ theorem multiHComSimWord_isPPT (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
     (multiHComSimWord n cap).IsPPT (multiHComIdealNetPort n) (multiHComRealNetPort n) :=
   ⟨multiHComSimWordCert n hcap⟩
+
+/-- `multiHComSimWord n cap` is itself `SteadyAdversaryAdmissible` as an adversary attacking
+`multiHComIdealNetPort n` under control port `multiHComRealNetPort n`, for every fixed `n ≥ 1`
+whenever `cap` is computable in polynomial time from unary `κ` to binary `encNat`, so it can be
+composed beneath the simulator of an outer protocol calling `fMultiHComWord n cap`. -/
+theorem steadyAdversaryAdmissible_multiHComSimWord (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) :
+    SteadyAdversaryAdmissible (multiHComIdealNetPort n) (multiHComRealNetPort n)
+      (multiHComSimWord n cap) := by
+  let rPort := multiHComRealNetPort n
+  refine ⟨⟨multiHComSimWordCert n hcap, fun _ _ _ => le_rfl⟩,
+    fun _ w => 8 * (rPort.query (rPort.queryDecoder.decode w)).length + 32,
+    ?_, fun p w s => isCostBounded_handleSimWord p.secParam (cap p.secParam) p.corrupted
+      (rPort.queryDecoder.decode w) s⟩
+  have hr := rPort.queryDecoder.computableInPolyTime.encoding_comp
+  realize_ppt
 
 /-- Composing `multiHComSimWord n cap` with any `SteadyAdversaryAdmissible` real-world adversary `A`
 yields a uniform strict-PPT ideal-world adversary `compSim (multiHComSimWord n cap) A` over

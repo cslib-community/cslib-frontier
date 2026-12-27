@@ -96,10 +96,7 @@ private theorem abs_streamVal_rowOutputInput_le (r : RowCallData concreteParams.
     refine NumExpr.abs_streamVal_digits_le (e := finalRankExpr) ⟨?_, ?_⟩
     · simp only [encodedStreams, encodedRowDigits]
       exact (ClampedRowDigits.abs_streamVal_iterate_le _ _ _ _ _ _ _ 0 0).1
-    · change |streamVal fun t => (rankDigits _ _ _ t).val| ≤ 1
-      rw [streamVal_rankDigits _ _ _ fun a _ => (le_abs_self _).trans (hx a),
-        abs_of_nonneg Finset.kthLargest_nonneg]
-      exact Finset.kthLargest_le zero_le_one fun a _ => (le_abs_self _).trans (hx a)
+    · exact abs_streamVal_rankDigits_le _ _ _ fun a _ => (le_abs_self _).trans (hx a)
 
 /-- **A signal leaf**: the frame of the last group, the port and the signal `ν` over the updated
 entry procedure, at a budget `M` whose groups have their procedure inputs. -/
@@ -131,16 +128,6 @@ private theorem signal_leaf {X : GroupProcs} {F : GroupFront} {S : Spec} {R : Fi
   have hreg := (hgi _ hlast).regs
   have hgr := hreg.scratch E.group (by simp)
   have hix := hreg.scratch E.index (by simp)
-  have hκ : 40 ≤ groupPlaceFactor := Nat.le_add_left 40 _
-  have h40 := Nat.mul_le_mul_right (2 * (M + 1)) hκ
-  have hgs : groups M - 1 < 2 ^ s := by
-    have := Nat.log_le_self 2 M
-    simp only [groups, Nat.add_sub_cancel]
-    omega
-  have hbg : A.budget ≠ E.group := fun e => hgr.1 (by simp [e, RowArgIdx.regs])
-  have hat : ∀ g, Ok g ∧ g.getD A.budget 0 = M →
-      E.At A Ok M (groups M - 1) (write g E.group (groups M - 1)) := fun g h =>
-    ⟨hgr.2 g h.1 _ hgs, (getD_write_ne hbg).trans h.2, getD_write_self .., hlast⟩
   have hk : ∀ g : List ℕ, g.getD A.budget 0 = M →
       [(E.group, R.kg), (E.index, kp), (E.signal, X.esK ν)].map (fun e =>
         (e.1, (Q.prim e.2).f ([g.getD A.budget 0, g.getD A.port 0], w))) =
@@ -157,13 +144,15 @@ private theorem signal_leaf {X : GroupProcs} {F : GroupFront} {S : Spec} {R : Fi
       omega)
     (hgi _ hlast).hG).congr fun g h => ?_).mono ?_
   · rw [hk g h.2]
-    exact hreg.sigWrite _ (hix.at_write hreg.ixGr (hat g h) ((hreg.small g h.1).getD_lt _)) ν
+    exact hreg.sigWrite _ (hix.at_write hreg.ixGr (hreg.last_at h)
+      ((hreg.small g h.1).getD_lt _)) ν
   · simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, hR.kg _,
       hkp _, hX.esK ν _, List.getD_cons_zero, List.getD_cons_succ, h.2]
     have hg := hlen g h.1
-    have hl' := hreg.len _ (hat g h)
+    have hl' := hreg.len _ (hreg.last_at h)
     simp only [length_write_of_lt hg] at hl'
-    exact ⟨hreg.small g h.1, ⟨hg, hgs⟩, ⟨hl' E.index (by simp), (hreg.small g h.1).getD_lt _⟩,
+    exact ⟨hreg.small g h.1, ⟨hg, groups_sub_one_lt (h.2 ▸ (hreg.small g h.1).getD_lt _)⟩,
+      ⟨hl' E.index (by simp), (hreg.small g h.1).getD_lt _⟩,
       hl' E.signal (by simp), by omega⟩
   · funext t
     have hν : ∀ g' : List ℕ, E.signalAt (write g' E.signal ν) = ν := fun g' => by
@@ -254,9 +243,7 @@ theorem rowOutput_digitProc {X : GroupProcs} {F : GroupFront} {S : Spec}
     (fun i _ => rowOutputInput_digitProc hX hF hR hD hJ hib hlen hin hl hrank hkp hpp M i) hD
     (fun g h j hj => ((hreg.small g h.1).write hreg.pl (by omega)).width_le.trans
       (hgi _ hlast).hG) hWB
-    (by
-      unfold groupFrame
-      exact Nat.add_le_add_right (Nat.div_le_div_right (by omega)) _)
-    e [] J' he hc (fun g _ => hv _ fun i => abs_streamVal_rowOutputInput_le _ _ i) hJ' g hg
+    (le_groupFrame (by omega)) e [] J' he hc
+    (fun g _ => hv _ fun i => abs_streamVal_rowOutputInput_le _ _ i) hJ' g hg
 
 end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

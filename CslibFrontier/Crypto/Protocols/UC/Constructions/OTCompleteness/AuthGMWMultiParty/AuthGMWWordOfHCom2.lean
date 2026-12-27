@@ -64,7 +64,11 @@ word-port UC composition step:
   for `authGMWWordProtocolOfHCom2` via `hetSessionRouter_singleSlot_isPPT_comp`.
 * `Cslib.Crypto.Protocols.UC.authGMWWordSimOfHCom2_isPPT`: uniform strict-PPT simulator
   certificate via `Adversary.IsPPT.singleSlotSim`.
+* `Cslib.Crypto.Protocols.UC.steadyAdversaryAdmissible_authGMWWordSimOfHCom2`:
+  `SteadyAdversaryAdmissible` certificate for `authGMWWordSimOfHCom2` via
+  `SteadyAdversaryAdmissible.singleSlotSim`.
 * `Cslib.Crypto.Protocols.UC.advantage_authGMWWordProtocolOfHCom2_compSim_le`,
+  `Cslib.Crypto.Protocols.UC.negligible_authGMWOfHCom2_err`,
   `Cslib.Crypto.Protocols.UC.authGMWWordOfHCom2DummyConcreteWitness`,
   `Cslib.Crypto.Protocols.UC.authGMWWordOfHCom2_concreteEmulates_dummy`
 * `Cslib.Crypto.Protocols.UC.authGMWWordOfHCom2DummyWitness`,
@@ -246,6 +250,18 @@ theorem authGMWWordSimOfHCom2_isPPT (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     (authGMWSubPartyPort n) (multiHComCompNetPort n) (multiHComBackPort n)
     (fun _ => hcomMulBackPort) (multiHComSimWord_isPPT n (computable_authGMWMultiCap n hcap))
 
+/-- `authGMWWordSimOfHCom2 n cap` is `SteadyAdversaryAdmissible` against `authGMWRealNetPort n`
+under control port `authGMWOfHCom2RealNetPort n` whenever `cap` is computable in polynomial time
+from unary `κ` to binary `encNat`, allowing outer simulators to compose with it. -/
+theorem steadyAdversaryAdmissible_authGMWWordSimOfHCom2 (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) :
+    SteadyAdversaryAdmissible (authGMWRealNetPort n) (authGMWOfHCom2RealNetPort n)
+      (authGMWWordSimOfHCom2 n cap) :=
+  SteadyAdversaryAdmissible.singleSlotSim (authGMWPartyPort n) (authGMWNetPort n)
+    (authGMWSubPartyPort n) (multiHComCompNetPort n) (multiHComBackPort n)
+    (fun _ => hcomMulBackPort)
+    (steadyAdversaryAdmissible_multiHComSimWord n (computable_authGMWMultiCap n hcap))
+
 /-! ### UC security and concrete/asymptotic `EmulatesOn` composition -/
 
 /-- Pointwise distinguishing advantage bound `≤ n * authGMWMultiCap n cap κ * 2⁻¹ ^ (κ + 1)`
@@ -325,7 +341,10 @@ theorem authGMWWordOfHCom2_concreteEmulates_dummy (n : ℕ) [NeZero n] {cap : �
     subst hEq
     exact ⟨authGMWWordSimOfHCom2 n cap, authGMWWordOfHCom2DummyConcreteWitness n hcap⟩
 
-private theorem negligible_authGMWOfHCom2_err (n : ℕ) {cap : ℕ → ℕ}
+/-- The statistical error `n * authGMWMultiCap n cap κ * 2⁻¹ ^ (κ + 1)` of
+`advantage_authGMWWordProtocolOfHCom2_compSim_le` is negligible whenever `cap` is polynomially
+bounded. -/
+theorem negligible_authGMWOfHCom2_err (n : ℕ) {cap : ℕ → ℕ}
     (hpb : PolynomiallyBounded cap) :
     Negligible (fun κ => ((n * authGMWMultiCap n cap κ : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (κ + 1)) := by
   have hmc : PolynomiallyBounded (authGMWMultiCap n cap) :=

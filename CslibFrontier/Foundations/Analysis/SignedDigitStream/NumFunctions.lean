@@ -32,8 +32,10 @@ constants. The argument `t` of a function is given by an expression with the val
 
 ## Main results
 
-* `Cslib.SignedDigitStream.NumExpr.plain_switch`,
-  `Cslib.SignedDigitStream.NumExpr.plain_coSwitch`: the switches are plain expressions.
+* `Cslib.SignedDigitStream.NumExpr.plain_scale`, `Cslib.SignedDigitStream.NumExpr.plain_switch`,
+  `Cslib.SignedDigitStream.NumExpr.plain_coSwitch`: scaling and the switches are plain
+  expressions.
+* `Cslib.SignedDigitStream.NumExpr.bind_scale`: a substitution passes into a scaling.
 * `Cslib.SignedDigitStream.NumExpr.valid_clip`, `Cslib.SignedDigitStream.NumExpr.eval_clip`,
   `Cslib.SignedDigitStream.NumExpr.valid_switch`, `Cslib.SignedDigitStream.NumExpr.eval_switch`,
   `Cslib.SignedDigitStream.NumExpr.valid_coSwitch`,
@@ -92,6 +94,17 @@ theorem eval_scale (c : ℚ) (x : NumExpr ι) : (scale c x).eval a = c * x.eval 
   push_cast
   field_simp
   ring
+
+private theorem bind_rat {κ : Type _} (r : ℚ) (f : ι → NumExpr κ) :
+    (rat r : NumExpr ι).bind f = rat r := by
+  unfold rat
+  split_ifs <;> rfl
+
+/-- A substitution into a product with a constant is the product with the constant of the
+substitution. -/
+theorem bind_scale {κ : Type _} (c : ℚ) (x : NumExpr ι) (f : ι → NumExpr κ) :
+    (scale c x).bind f = scale c (x.bind f) := by
+  simp only [scale, bind, bind_rat]
 
 theorem valid_scale {c : ℚ} {x : NumExpr ι} (hx : x.Valid a) (h : |c * x.eval a| ≤ 1) :
     (scale c x).Valid a := by
@@ -272,7 +285,8 @@ private theorem plain_rat (r : ℚ) : (rat r : NumExpr ι).Plain p := by
   unfold rat
   split_ifs <;> trivial
 
-private theorem plain_scale (c : ℚ) (hx : x.Plain p) : (scale c x).Plain p := by
+/-- The product with a constant is plain for the leaves of its argument. -/
+theorem plain_scale (c : ℚ) (hx : x.Plain p) : (scale c x).Plain p := by
   rw [scale]
   exact ⟨by omega, ⟨plain_rat _, hx⟩, plain_rat _⟩
 

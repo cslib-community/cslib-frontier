@@ -38,6 +38,9 @@ an approximation of its value. This is a pure specification; no procedure comput
   represent its value, in `[-1, 1]`.
 * `Cslib.SignedDigitStream.streamVal_rankDigits`, `Cslib.SignedDigitStream.rankDigits_spec`: the
   rank digits represent the order statistic.
+* `Cslib.SignedDigitStream.abs_streamVal_zeroDig`, `Cslib.SignedDigitStream.abs_streamVal_elim_le`,
+  `Cslib.SignedDigitStream.abs_streamVal_rankDigits_le`: zero digits, optional reads with the zero
+  fallback and rank digits of normalized operands are normalized.
 * `Cslib.SignedDigitStream.rankDigits_zero`: the rank of zero operands is zero.
 * `Cslib.SignedDigitStream.diffDigit_rankApprox_eq`: for operands at most `1`, the rank digits are
   the difference digits of the zero-padded rank approximation.
@@ -53,6 +56,7 @@ an approximation of its value. This is a pure specification; no procedure comput
   constant times an expression.
 * `Cslib.SignedDigitStream.NumExpr.digits_add_val`: the digits of a scaled sum of two normalized
   expressions.
+* `Cslib.SignedDigitStream.NumExpr.digits_bind`: the digits of a substitution.
 -/
 
 public section
@@ -89,6 +93,18 @@ theorem streamVal_ofApprox {z : ℝ} {N : ℕ → ℤ} (hz : |z| ≤ 1) (hN : Is
 /-- The digit zero. -/
 @[expose] def zeroDig : Dig := ⟨0, by decide⟩
 
+/-- The zero digits are normalized. -/
+theorem abs_streamVal_zeroDig : |streamVal fun _ : ℕ => (zeroDig.val : ℤ)| ≤ 1 := by
+  simp [streamVal, zeroDig]
+
+/-- An optional read with the zero fallback of normalized digits is normalized. -/
+theorem abs_streamVal_elim_le {α : Type*} {o : Option α} {f : α → ℕ → Dig}
+    (hf : ∀ y, |streamVal fun t => (f y t).val| ≤ 1) :
+    |streamVal fun t => (o.elim (fun _ => zeroDig) f t).val| ≤ 1 := by
+  cases o
+  · exact abs_streamVal_zeroDig
+  · exact hf _
+
 /-- The digits of the `k`-th largest of the first `n` operand streams, padded with zeros. -/
 @[expose] def rankDigits (k n : ℕ) (x : ℕ → ℕ → Dig) : ℕ → Dig :=
   ofApprox (zeroPaddedRankApprox k (Finset.range n) fun i j => (x i j).val)
@@ -105,6 +121,13 @@ theorem streamVal_rankDigits (k n : ℕ) (x : ℕ → ℕ → Dig)
   exact streamVal_ofApprox hbound
     (zeroPaddedRankApprox_isScaledApprox k _ fun i _ => isSignedStream_val (x i))
 
+/-- The rank digits of operands at most one are normalized. -/
+theorem abs_streamVal_rankDigits_le (k n : ℕ) (x : ℕ → ℕ → Dig)
+    (hx : ∀ i < n, (streamVal fun t => (x i t).val) ≤ 1) :
+    |streamVal fun t => (rankDigits k n x t).val| ≤ 1 := by
+  rw [streamVal_rankDigits k n x hx, abs_of_nonneg Finset.kthLargest_nonneg]
+  exact Finset.kthLargest_le (by norm_num) fun i hi => hx i (Finset.mem_range.mp hi)
+
 /-- **The rank digits in a unit.** If the operand streams have value at most one and represent
 `value` in the unit `U ≥ 0`, the rank digits are normalized and represent the zero-padded order
 statistic of `value` in the same unit. -/
@@ -115,13 +138,11 @@ theorem rankDigits_spec {U : ℝ} (hU : 0 ≤ U) (k count : ℕ)
     |streamVal (fun t => (rankDigits k count operand t).val)| ≤ 1 ∧
       U * streamVal (fun t => (rankDigits k count operand t).val) =
         Finset.kthLargest k (Finset.range count) value := by
-  rw [streamVal_rankDigits k count operand hnorm]
-  constructor
-  · rw [abs_of_nonneg Finset.kthLargest_nonneg]
-    exact Finset.kthLargest_le (by norm_num) fun i hi => hnorm i (Finset.mem_range.mp hi)
-  · rw [← Cslib.ForMathlib.Finset.kthLargest_map_zero (f := (U * ·))
-      (fun a b hab => mul_le_mul_of_nonneg_left hab hU) (mul_zero U)]
-    exact Finset.kthLargest_congr fun i hi => hval i (Finset.mem_range.mp hi)
+  refine ⟨abs_streamVal_rankDigits_le k count operand hnorm, ?_⟩
+  rw [streamVal_rankDigits k count operand hnorm,
+    ← Cslib.ForMathlib.Finset.kthLargest_map_zero (f := (U * ·))
+    (fun a b hab => mul_le_mul_of_nonneg_left hab hU) (mul_zero U)]
+  exact Finset.kthLargest_congr fun i hi => hval i (Finset.mem_range.mp hi)
 
 /-- The rank of zero operands is zero. -/
 theorem rankDigits_zero (k n : ℕ) :
@@ -282,6 +303,19 @@ theorem abs_streamVal_digits_add_le (x : ι → ℕ → Dig) (v r : ℕ) (a b : 
   rw [streamVal_ofApprox (abs_shiftClipVal_le_one _ _)
     (shiftClipApprox_isScaledApprox _ (isSignedStream_val _))]
   exact abs_shiftClipVal_le_one _ _
+
+/-- **The digits of a substitution** are the digits of the expression over the digits of the
+substituted expressions. -/
+theorem digits_bind {ι κ : Type _} (x : κ → ℕ → Dig) (f : ι → NumExpr κ) :
+    ∀ e : NumExpr ι, digits x (e.bind f) = digits (fun i => digits x (f i)) e
+  | leaf _ => rfl
+  | const _ _ => rfl
+  | neg e => by rw [bind, digits, digits, digits_bind x f e]
+  | add _ _ a b => by rw [bind, digits, digits, digits_bind x f a, digits_bind x f b]
+  | mul a b => by rw [bind, digits, digits, digits_bind x f a, digits_bind x f b]
+  | maximum a b => by rw [bind, digits, digits, digits_bind x f a, digits_bind x f b]
+  | minimum a b => by rw [bind, digits, digits, digits_bind x f a, digits_bind x f b]
+  | recip e => by rw [bind, digits, digits, digits_bind x f e]
 
 /-- The digits of the constant zero are zero. -/
 theorem digits_const_zero (x : ι → ℕ → Dig) (t : ℕ) :
