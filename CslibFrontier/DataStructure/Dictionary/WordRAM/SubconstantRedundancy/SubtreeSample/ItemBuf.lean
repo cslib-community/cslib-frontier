@@ -56,9 +56,9 @@ packed 6-field item record buffer (`ItemTuple`, `ItemBufEnv`, `readItemTupleGenP
 
 ## Main results
 
-* `realizesBounded_readItemTupleGen`, `readItemTupleGenProg_framedTriple`:
-  `RealizesBounded .exact` and `Memory.FramedTriple` (`∅` frame, `cost ≤ 12`) for
-  `readItemTupleGenProg`.
+* `realizesBounded_readItemTupleGen`, `readItemTupleGenProg_framedTriple`,
+  `memoryCost_readItemTupleGenProg`: `RealizesBounded .exact`, `Memory.FramedTriple` (`∅` frame,
+  `cost ≤ 12`), and exact `memoryCost = 12` for `readItemTupleGenProg`.
 * `realizesBounded_writeItemTupleGen`, `writeItemTupleGenProg_framedTriple`:
   `RealizesBounded .exact` and `Memory.FramedTriple` (`cost ≤ 24`) for `writeItemTupleGenProg`.
 * `realizesBounded_cyclePermItemsGen`, `cyclePermItemsGenProg_framedTriple`:
@@ -312,6 +312,13 @@ private theorem clientState_readItemTupleGenProg (e : ItemBufEnv) (idx : ℕ) (s
   unfold readItemTupleGenProg
   iterate 6 rw [StateTransitionSpec.clientState_bind, clientState_readBitsAtGenProg]
   exact StateTransitionSpec.clientState_pure _ _
+
+/-- Exact memory-operation cost (`12`) of `readItemTupleGenProg`. -/
+theorem memoryCost_readItemTupleGenProg (d : ItemBufEnv × ℕ) (s : Memory.State) :
+    memoryCost (readItemTupleGenProg d) s = 12 := by
+  rcases d with ⟨e, idx⟩
+  unfold readItemTupleGenProg
+  simp only [memoryCost_bind', memoryCost_readBitsAtGenProg, memoryCost_pure]
 
 /-- Parameter-free program writing an `ItemTuple` into item record `idx`. -/
 def writeItemTupleGenProg : (ItemBufEnv × ℕ) × ItemTuple → Memory.Prog Unit
