@@ -360,18 +360,21 @@ private theorem formEval_channelRow (u : Fin n → ℚ) (v : Fin m → ℚ) (k :
     ← Finset.mul_sum, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
   ring
 
-private theorem formEval_ofFn_append (f : Fin n → ℚ) (x : Fin n → ℝ) (w : Fin m → ℝ) :
+/-- A linear form of the first variables only. -/
+theorem formEval_ofFn_append (f : Fin n → ℚ) (x : Fin n → ℝ) (w : Fin m → ℝ) :
     formEval (List.ofFn f) (Fin.append x w) = ∑ j, (f j : ℝ) * x j := by
   rw [formEval, Fin.sum_univ_add]
   simp [List.getD_eq_getElem?_getD]
 
 private theorem formEval_nil (ξ : Fin n → ℝ) : formEval [] ξ = 0 := by simp [formEval]
 
-private theorem sum_rowsEntry {p q : ℕ} (M : List (List ℚ)) (i : Fin p) (x : Fin q → ℝ) :
+/-- A row of a matrix from its list of rows, applied to a vector. -/
+theorem sum_rowsEntry {p q : ℕ} (M : List (List ℚ)) (i : Fin p) (x : Fin q → ℝ) :
     ∑ j : Fin q, (rowsEntry M i j : ℝ) * x j = ((ofLists p q M).map ((↑) : ℚ → ℝ) *ᵥ x) i := by
   simp [rowsEntry, mulVec, dotProduct, ofLists_apply, ofList_apply]
 
-private theorem sum_rowsEntry_mul (M N : List (List ℚ)) {q : ℕ} (k : Fin m) (x : Fin q → ℝ) :
+/-- A row of a product of matrices from their lists of rows, applied to a vector. -/
+theorem sum_rowsEntry_mul (M N : List (List ℚ)) {q : ℕ} (k : Fin m) (x : Fin q → ℝ) :
     ∑ j : Fin q, (rowsEntry (rowsMul m n q M N) k j : ℝ) * x j =
       ((ofLists m n M).map ((↑) : ℚ → ℝ) *ᵥ ((ofLists n q N).map ((↑) : ℚ → ℝ) *ᵥ x)) k := by
   rw [sum_rowsEntry, ofLists_rowsMul, Matrix.map_mul_ratCast, mulVec_mulVec]
