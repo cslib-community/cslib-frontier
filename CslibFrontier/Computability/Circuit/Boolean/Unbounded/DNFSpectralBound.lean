@@ -25,11 +25,12 @@ the exponential moment needed for [O'Donnell, Theorem 4.24][ODonnell2014].
 
 ## Main results
 
-* `sum_abs_fourierCoeff_le_of_width` bounds the spectral norm through degree `k` by
-  `2 (20 w)^k` for positive width bounds `w`.
-* `exists_card_le_sum_fourierCoeff_sq_le_of_width` gives sparse concentration.
+* `Cslib.Logic.PL.DNF.sum_abs_fourierCoeff_le_of_width` bounds the spectral norm through
+  degree `k` by `(3/2) (20 w)^k` for positive width bounds `w`.
+* `Cslib.Logic.PL.DNF.exists_card_le_sum_fourierCoeff_sq_le_of_width` gives sparse concentration.
 
-The empty DNF witnesses failure of the low-degree bound at zero width.
+Every width-zero DNF is constant, so the absolute value of its constant coefficient is one.
+At positive degrees the printed bound would give zero.
 
 ## References
 
@@ -68,11 +69,11 @@ private theorem exp_tail_le (X : PartialAssignment (Fin n) → ℕ)
 
 /-- **Theorem 4.24** [O'Donnell][ODonnell2014]. For every positive upper bound `w`
 on the lengths of the terms, the sum of absolute Fourier coefficients through
-degree `k` is at most `2 (20 w)^k`. A zero bound cannot work at positive degrees
-because the constant function has spectral norm one. -/
+degree `k` is at most `(3/2) (20 w)^k`. Summing increments of the exponential
+moment improves the printed factor `2` to `3/2`. -/
 theorem sum_abs_fourierCoeff_le_of_width (hw : ∀ t ∈ F, t.length ≤ w) (hw' : 0 < w) (k : ℕ) :
     ∑ S : Finset (Fin n) with #S ≤ k, |fourierCoeff (fun x => signVal (F.eval x)) S| ≤
-      2 * (20 * (w : ℝ)) ^ k := by
+      3 / 2 * (20 * (w : ℝ)) ^ k := by
   let p := 1 / (20 * (w : ℝ))
   have hw1 : (1 : ℝ) ≤ w := by exact_mod_cast hw'
   have hp : 0 < p := by unfold p; positivity
@@ -89,19 +90,21 @@ theorem sum_abs_fourierCoeff_le_of_width (hw : ∀ t ∈ F, t.length ≤ w) (hw'
   have h := exp_tail_le X hX n
   simp_rw [hm] at h
   let g := fun x => signVal (F.eval x)
-  have h2 : ∑ S, p ^ #S * |fourierCoeff g S| ≤ 2 := by
+  have hnorm : ∑ S, p ^ #S * |fourierCoeff g S| ≤ 3 / 2 := by
     refine (sum_pow_mul_abs_fourierCoeff_le hp.le hp'.le (fun x => F.eval x)).trans (h.trans ?_)
     linarith [show 0 ≤ ((1 : ℝ) / 2) ^ n by positivity]
-  rw [show 2 * (20 * (w : ℝ)) ^ k = 2 / p ^ k by unfold p; rw [one_div, inv_pow, div_inv_eq_mul]]
+  rw [show 3 / 2 * (20 * (w : ℝ)) ^ k = 3 / 2 / p ^ k by
+    unfold p
+    rw [one_div (20 * (w : ℝ)), inv_pow, div_inv_eq_mul]]
   refine (le_div_iff₀' (pow_pos hp k)).mpr ?_
   rw [mul_sum]
   exact (sum_le_sum fun S hS => mul_le_mul_of_nonneg_right
     (pow_le_pow_of_le_one hp.le hp'.le (mem_filter.mp hS).2) (abs_nonneg _)).trans
       ((sum_le_univ_sum_of_nonneg fun S =>
-        mul_nonneg (pow_nonneg hp.le _) (abs_nonneg _)).trans h2)
+        mul_nonneg (pow_nonneg hp.le _) (abs_nonneg _)).trans hnorm)
 
-/-- The empty DNF on a single bit witnesses the need for a positive width
-bound in Theorem 4.24 if empty formulas are allowed. -/
+/-- Theorem 4.24 fails at width zero and every positive degree, for both constant values.
+The empty DNF on one bit witnesses the failure of the printed bound at degree one. -/
 theorem empty_dnf_low_degree_sum_gt :
     2 * (20 * (0 : ℝ)) ^ 1 <
       ∑ S : Finset (Fin 1) with #S ≤ 1,
@@ -115,7 +118,7 @@ coefficients of the low-degree part. -/
 theorem exists_card_le_sum_fourierCoeff_sq_le_of_width (hw : ∀ t ∈ F, t.length ≤ w)
     {ε : ℝ} (hε : 0 < ε) :
     let k := 68 * w * max 4 (Nat.clog 2 ⌈2 / (ε / 2)⌉₊) - 1
-    ∃ T : Finset (Finset (Fin n)), (#T : ℝ) ≤ (2 * (20 * (w : ℝ)) ^ k) ^ 2 / (ε / 2) ∧
+    ∃ T : Finset (Finset (Fin n)), (#T : ℝ) ≤ (3 / 2 * (20 * (w : ℝ)) ^ k) ^ 2 / (ε / 2) ∧
       ∑ S ∈ Tᶜ, fourierCoeff (fun x => signVal (F.eval x)) S ^ 2 ≤ ε := by
   intro k
   let f := fun x => signVal (F.eval x)
