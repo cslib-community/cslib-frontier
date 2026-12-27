@@ -37,8 +37,6 @@ namespace Cslib.Logic.PL.CNF
 
 open Cslib.BitString Finset
 
-variable {w s : ℕ}
-
 private theorem exists_length_eq_pow_eval_eq_tribes (w s : ℕ) :
     ∃ φ : CNF (Fin (s * w)), φ.length = w ^ s ∧ ∀ x, φ.eval x = tribes w s x := by
   let C (a : Fin s → Fin w) : Clause (Fin (s * w)) :=
