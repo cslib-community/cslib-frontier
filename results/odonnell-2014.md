@@ -12,11 +12,11 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 
 | Kind | Total | Not reusable | Not reusable % | Formalizable | Covered | Source corrected | Partial | Source issue | Not located | Covered / Formalizable % | Covered / Total % |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Definition | 150 | 14 | 9.3% | 136 | 89 | 0 | 26 | 0 | 21 | **65.4%** | 59.3% |
-| Theorem | 309 | 9 | 2.9% | 300 | 147 | 4 | 60 | 0 | 89 | **50.3%** | 48.9% |
+| Definition | 150 | 14 | 9.3% | 136 | 90 | 0 | 25 | 0 | 21 | **66.2%** | 60.0% |
+| Theorem | 309 | 9 | 2.9% | 300 | 148 | 4 | 59 | 0 | 89 | **50.7%** | 49.2% |
 | Lemma | 142 | 76 | 53.5% | 66 | 34 | 0 | 14 | 0 | 18 | **51.5%** | 23.9% |
-| Exercise | 440 | 115 | 26.1% | 325 | 102 | 3 | 32 | 0 | 188 | **32.3%** | 23.9% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **372** | **7** | **132** | **0** | **316** | **45.8%** | **36.4%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 105 | 3 | 30 | 0 | 187 | **33.2%** | 24.5% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **377** | **7** | **128** | **0** | **315** | **46.4%** | **36.9%** |
 
 ### Rationale for non-reusable items
 
@@ -34,7 +34,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 83 | 0 | 13 | 10 | **78.3%** |
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | **100.0%** |
-| Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 8 | 0 | 18 | 20 | **17.4%** |
+| Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 13 | 0 | 14 | 19 | **28.3%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 21 | 1 | 9 | 46 | **28.6%** |
 | Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 19 | 1 | 15 | 29 | **31.2%** |
@@ -340,15 +340,15 @@ Audited 88 items (75 formalizable, 13 not reusable): **75 covered** (100.0% of f
 
 ## Chapter 4: DNF formulas and small-depth circuits
 
-Audited 57 items (46 formalizable, 11 not reusable): **8 covered** (17.4% of formalizable; 8 direct, 0 source corrected), 18 partial, 20 not located.
+Audited 57 items (46 formalizable, 11 not reusable): **13 covered** (28.3% of formalizable; 13 direct, 0 source corrected), 14 partial, 19 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
 | 4.1, Definition 4.1 (DNF formula, terms, literals, width) | Definition | 93 | **Covered.** `Cslib.Logic.PL.Term` and `Cslib.Logic.PL.DNF` in [DNF.lean](../CslibFrontier/Logics/Propositional/DNF.lean), with consistency predicate used in [Width.lean](../CslibFrontier/Logics/Propositional/DNF/Width.lean). |
 | 4.2, Example 4.2 (DNF representation of Sort_3) | Lemma | 93 | **Not reusable.** Concrete 3-bit worked example (`Sort_3`) illustrating DNF syntax with no general theorem. |
-| 4.3, Definition 4.3 (DNF size, width, DNFsize, DNFwidth) | Definition | 94 | **Partial.** Formula size `D.length` and per-term length bounds are used in [DNF.lean](../CslibFrontier/Logics/Propositional/DNF.lean) and [Width.lean](../CslibFrontier/Logics/Propositional/DNF/Width.lean); minimum function-level `DNFsize(f)` and `DNFwidth(f)` are not defined as standalone functions. |
+| 4.3, Definition 4.3 (DNF size, width, DNFsize, DNFwidth) | Definition | 94 | **Covered.** [Complexity.lean](../CslibFrontier/Logics/Propositional/DNF/Complexity.lean) uses list length and maximum term length, and proves `DNF.minSize_le_iff` and `DNF.minWidth_le_iff` with witnesses having distinct variables in each term. |
 | 4.4, Definition 4.4 (CNF formula, clauses, size, width) | Definition | 94 | **Covered.** `Cslib.Logic.PL.Literal`, `Cslib.Logic.PL.Clause`, and `Cslib.Logic.PL.CNF` in [CNF.lean](../CslibFrontier/Logics/Propositional/CNF.lean). |
-| 4.5, Proposition 4.5 (Decision trees convert to DNFs and CNFs) | Theorem | 94 | **Partial.** `Cslib.DecisionTree.toDNF`, `Cslib.DecisionTree.toCNF`, `Cslib.DecisionTree.eval_toDNF`, `Cslib.DecisionTree.eval_toCNF`, `Cslib.DecisionTree.length_le_depth_of_mem_toDNF`, and `Cslib.DecisionTree.length_le_depth_of_mem_toCNF` in [DecisionTree/NormalForm.lean](../CslibFrontier/Computability/DecisionTree/NormalForm.lean) prove correctness and width `≤ depth`; the term/clause count bound `≤ leafCount` is not stated. |
+| 4.5, Proposition 4.5 (Decision trees convert to DNFs and CNFs) | Theorem | 94 | **Covered.** [NormalForm.lean](../CslibFrontier/Computability/DecisionTree/NormalForm.lean) gives the path DNF and CNF with evaluation and depth bounds. [NormalFormSize.lean](../CslibFrontier/Computability/DecisionTree/NormalFormSize.lean) proves `length_toDNF_add_length_toCNF_le` and `nodup_of_mem_toCNF`. The two sizes together are at most the leaf count. |
 | 4.6, Example 4.6 (Converting Sort_3 decision tree to DNF) | Lemma | 94 | **Not reusable.** Concrete 3-bit illustration of Proposition 4.5 on `Sort_3` with no general theorem. |
 | 4.7, Proposition 4.7 (Width-w DNF has total influence at most 2w) | Theorem | 95 | **Not located.** Total influence bound `I[f] ≤ 2w` for width-`w` DNFs is not located. |
 | 4.8, Corollary 4.8 (Width-w DNF concentration up to degree 2w/ε) | Theorem | 95 | **Not located.** Direct consequence of Propositions 4.7 and 3.2; not located. |
@@ -381,9 +381,9 @@ Audited 57 items (46 formalizable, 11 not reusable): **8 covered** (17.4% of for
 | 4.30, Theorem 4.30 (Depth-d size-s circuit has total influence O(log s)^{d-1}) | Theorem | 106 | **Not located.** Total influence upper bound for constant-depth circuits is not located. |
 | 4.31, Theorem 4.31 (Quasipolynomial learning of AC^0 from random examples) | Theorem | 106 | **Partial.** `Cslib.MachineLearning.UniformLearning.lowDegreeLearner_learns_circuitClass` and `Cslib.MachineLearning.UniformLearning.lowDegreeLearner_learns_lmnDegree` in [UniformLearning/AC0.lean](../CslibFrontier/MachineLearning/UniformLearning/AC0.lean) certify sample complexity with degree exponent `d + 1` and without certified machine running time. |
 | 4.32, Corollary 4.32 (Exponential AC^0 lower bound for approximating parity) | Theorem | 107 | **Partial.** `Cslib.Circuits.Boolean.Unbounded.two_pow_le_size_of_computes_parity` in [Circuit/Boolean/Hastad.lean](../CslibFrontier/Computability/Circuit/Boolean/Hastad.lean) and [Circuit/Boolean/Hastad/Sharp.lean](../CslibFrontier/Computability/Circuit/Boolean/Hastad/Sharp.lean) prove exact parity lower bounds (`2^{Ω(n^{1/(d-1)})}`), not correlation/approximation hardness `Pr[C = χ_{[n]}] ≥ 1/2 + ε_0`. |
-| Ex. 4.1, Every n-bit Boolean function has a DNF of size ≤ 2^n and width ≤ n | Exercise | 107 | **Partial.** `Cslib.Logic.PL.CNF.ofTruthTable`, `Cslib.Logic.PL.CNF.length_ofTruthTable_le`, and `Cslib.Logic.PL.CNF.length_of_mem_ofTruthTable` in [CNF/TruthTable.lean](../CslibFrontier/Logics/Propositional/CNF/TruthTable.lean) prove the CNF form (and DNF follows via `Cslib.Logic.PL.CNF.negate` in [DNF.lean](../CslibFrontier/Logics/Propositional/DNF.lean)), though the DNF statement is not packaged directly. |
-| Ex. 4.2, Switching ANDs and ORs converts a CNF for f into a DNF for f† | Exercise | 107 | **Partial.** `Cslib.Logic.PL.CNF.eval_negate` and `Cslib.Logic.PL.DNF.eval_negate` in [DNF.lean](../CslibFrontier/Logics/Propositional/DNF.lean) formalize De Morgan negation `¬f` rather than the dual `f†(x) = ¬f(¬x)`. |
-| Ex. 4.3, Monotone DNFs compute exactly the monotone Boolean functions | Exercise | 107 | **Not located.** Characterization of monotone functions by monotone DNFs is not located. |
+| Ex. 4.1, Every n-bit Boolean function has a DNF of size ≤ 2^n and width ≤ n | Exercise | 107 | **Covered.** `DNF.exists_bounded` in [Complexity.lean](../CslibFrontier/Logics/Propositional/DNF/Complexity.lean) gives both size and width bounds on the same DNF with distinct variables per term. |
+| Ex. 4.2, Switching ANDs and ORs converts a CNF for f into a DNF for f† | Exercise | 107 | **Covered.** `CNF.eval_as_dnf` in [Complexity.lean](../CslibFrontier/Logics/Propositional/DNF/Complexity.lean) reads the identical list of literals with the connectives swapped and proves the dual evaluation formula. |
+| Ex. 4.3, Monotone DNFs compute exactly the monotone Boolean functions | Exercise | 107 | **Covered.** [Monotone.lean](../CslibFrontier/Logics/Propositional/DNF/Monotone.lean) proves `DNF.monotone_iff_exists_positive` and `DNF.exists_not_positive_of_nonempty`, including a negative literal in a DNF computing a monotone function. |
 | Ex. 4.4, Heavy low-degree Fourier coefficient and weak learning of size-s DNFs | Exercise | 107 | **Not located.** Heavy coefficient `abs(f̂(S)) ≥ Ω(1/s)` at degree `≤ log s + O(1)` and weak learner for DNFs are not located. |
 | Ex. 4.5, Verify Proposition 4.12 | Exercise | 108 | **Not reusable.** Proof-completion exercise duplicating Proposition 4.12 with no separate reusable statement. |
 | Ex. 4.6, Verify Proposition 4.14 | Exercise | 108 | **Not reusable.** Proof-completion exercise duplicating Proposition 4.14 (`Cslib.BitString.fourierCoeff_signVal_tribes_empty`, `Cslib.BitString.fourierCoeff_signVal_tribes_of_ne_empty`) with no separate reusable statement. |

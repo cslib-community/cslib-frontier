@@ -26,10 +26,10 @@ simulator `hComSim0Word cap` (`HCom.SimWord.Core`, #1212; exact execution equiva
 The per-activation handler strict oracle-PPT certificate is
 `HComWordInternal.isOraclePPTOn_hComSim0Word_wordHandle` (`HCom.SimWord.PolyTime`), and the
 reply-bound-independent single-activation state-growth and reply-length bounds are proved in
-`HCom.SimWord.Growth` (`length_hComSim0Word_handle_le`). This module assembles the private
-`PPTCertificate`, packages `hComSim0Word_isPPT`, and lifts uniform strict-PPT closure to
-`compSim (hComSim0Word cap) A` for every `SteadyAdversaryAdmissible` adversary `A`
-(`isPPT_compSim_hComSim0Word`).
+`HCom.SimWord.Growth` (`length_hComSim0Word_handle_le`). This module assembles
+`hComSim0WordCertificate` (`PPTCertificate`, with `hComSim0WordCertificate_codec`), packages
+`hComSim0Word_isPPT`, and lifts uniform strict-PPT closure to `compSim (hComSim0Word cap) A` for
+every `SteadyAdversaryAdmissible` adversary `A` (`isPPT_compSim_hComSim0Word`).
 
 ## Main results
 
@@ -135,7 +135,10 @@ private theorem preserve_hComSim0WordCertificate (cap : ℕ → ℕ)
   simp only [Nat.add_assoc] at hle ⊢
   exact hle
 
-private noncomputable def hComSim0WordCertificate {cap : ℕ → ℕ}
+/-- Uniform strict-PPT `PPTCertificate` for `hComSim0Word cap` over `hComIdealNetPort` and
+`hComRealNetPort`, whenever `cap` is computable in polynomial time from unary `κ` to unary
+`cap κ`. -/
+noncomputable def hComSim0WordCertificate {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encUnary) :
     PPTCertificate (hComSim0Word cap)
       (WordInterface.net hComIdealNetPort) (WordInterface.net hComRealNetPort) where
@@ -150,6 +153,12 @@ private noncomputable def hComSim0WordCertificate {cap : ℕ → ℕ}
   growth := hComSimGrowth cap
   growth_poly := polyBounded_hComSimGrowth hcap
   preserve := preserve_hComSim0WordCertificate cap
+
+/-- Codec equation for `hComSim0WordCertificate`. -/
+@[simp] theorem hComSim0WordCertificate_codec {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encUnary) (κ : ℕ) (C : Finset (Fin 2)) :
+    (hComSim0WordCertificate hcap).codec κ C = WordCodec.ofDecoder hComSimWordStateDecoder := by
+  rfl
 
 /-- Uniform strict-PPT theorem for `hComSim0Word cap` over `hComIdealNetPort` and
 `hComRealNetPort`, for any capacity schedule `cap` computable in polynomial time from unary `κ` to

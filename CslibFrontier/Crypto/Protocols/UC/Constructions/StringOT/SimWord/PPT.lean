@@ -19,8 +19,9 @@ import CslibFrontier.Tactic.RealizePPT
 /-!
 # Uniform Strict-PPT Certificates for `stringOTSimWord`
 
-Assembles the uniform strict-PPT certificates for the computable word-state straight-line
-simulator `stringOTSimWord len` (`Constructions.StringOT.SimWord.Core`) over
+Assembles the uniform strict-PPT certificate `stringOTSimWordCert` (with
+`stringOTSimWordCert_codec`) and downstream closure theorems for the computable word-state
+straight-line simulator `stringOTSimWord len` (`Constructions.StringOT.SimWord.Core`) over
 `fotFixedLenIdealNetPort` and `stringOTRoutedNetPort`:
 
 * `stringOTSimWord_isPPT`:
@@ -67,7 +68,10 @@ namespace Cslib.Crypto.Protocols.UC
 open Turing.MultiTapeTM Cslib.Probability
 open Cslib.Crypto.Protocols.UC.StringOTSimWord.Internal
 
-private noncomputable def stringOTSimWordCert {len : ℕ → ℕ}
+/-- Uniform strict-PPT `PPTCertificate` for `stringOTSimWord len` over
+`fotFixedLenIdealNetPort` and `stringOTRoutedNetPort`, whenever `len` is computable in polynomial
+time from unary `κ` to unary `len κ`. -/
+noncomputable def stringOTSimWordCert {len : ℕ → ℕ}
     (hlen : ComputableInPolyTime len encUnary encUnary) :
     PPTCertificate (stringOTSimWord len)
       (WordInterface.net fotFixedLenIdealNetPort)
@@ -109,6 +113,12 @@ private noncomputable def stringOTSimWordCert {len : ℕ → ℕ}
       obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
       exact (bounds_simHandleWord len p.secParam p.corrupted _ s y
         (ProbOracleComp.support_lowerWith_subset _ _ _ hy)).2 }
+
+/-- Codec equation for `stringOTSimWordCert`. -/
+@[simp] theorem stringOTSimWordCert_codec {len : ℕ → ℕ}
+    (hlen : ComputableInPolyTime len encUnary encUnary) (κ : ℕ) (C : Finset (Fin 2)) :
+    (stringOTSimWordCert hlen).codec κ C = WordCodec.ofDecoder stringOTSimWordStateDecoder := by
+  rfl
 
 /-- In the word-port UC model over `(fotFixedLenIdealNetPort, stringOTRoutedNetPort)`,
 `stringOTSimWord len` is uniform strict PPT whenever `len` is computable in polynomial time from
