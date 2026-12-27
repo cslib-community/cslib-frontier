@@ -360,34 +360,19 @@ private def hashProposition : Proposition ℕ → UInt64
 
 private local instance : Hashable (Proposition ℕ) := ⟨hashProposition⟩
 
-private def hasAtom (v : ℕ) : Proposition ℕ → Bool
-  | .atom x => x == v
-  | .falsum => false
-  | .and a b | .or a b | .imp a b => hasAtom v a || hasAtom v b
-
-private theorem hasAtom_eq_true_iff (v : ℕ) (F : Proposition ℕ) :
-    hasAtom v F = true ↔ v ∈ F.atoms := by
-  induction F with
-  | atom x =>
-    simp only [hasAtom, Proposition.atoms, beq_iff_eq, List.mem_cons, List.not_mem_nil, or_false]
-    exact eq_comm
-  | falsum => simp [hasAtom, Proposition.atoms]
-  | and a b iha ihb | or a b iha ihb | imp a b iha ihb =>
-    simp [hasAtom, Proposition.atoms, iha, ihb]
-
 private def insertAtoms (s : Std.HashSet ℕ) : Proposition ℕ → Std.HashSet ℕ
   | .atom x => s.insert x
   | .falsum => s
   | .and a b | .or a b | .imp a b => insertAtoms (insertAtoms s a) b
 
 private theorem contains_insertAtoms (s : Std.HashSet ℕ) (F : Proposition ℕ) (v : ℕ) :
-    (insertAtoms s F).contains v = (s.contains v || hasAtom v F) := by
+    (insertAtoms s F).contains v = (s.contains v || Proposition.hasAtom v F) := by
   induction F generalizing s with
   | atom x =>
-    rw [insertAtoms, hasAtom, Std.HashSet.contains_insert, Bool.or_comm]
-  | falsum => simp [insertAtoms, hasAtom]
+    rw [insertAtoms, Proposition.hasAtom, Std.HashSet.contains_insert, Bool.or_comm]
+  | falsum => simp [insertAtoms, Proposition.hasAtom]
   | and a b iha ihb | or a b iha ihb | imp a b iha ihb =>
-    simp [insertAtoms, hasAtom, iha, ihb, Bool.or_assoc]
+    simp [insertAtoms, Proposition.hasAtom, iha, ihb, Bool.or_assoc]
 
 private structure CheckerState where
   seen : Std.HashSet (Proposition ℕ) := ∅
@@ -400,7 +385,10 @@ private def CheckerState.insert (allowExt : Bool) (st : CheckerState)
   else
     let seen' := st.seen.insert χ
     let byConcl' := match χ with
-      | .imp α ψ => st.byConcl.insert ψ ((st.byConcl.getD ψ #[]).push α)
+      | .imp α ψ =>
+        st.byConcl.alter ψ fun
+          | some arr => some (arr.push α)
+          | none => some #[α]
       | _ => st.byConcl
     let usedVars' := if allowExt then insertAtoms st.usedVars χ else st.usedVars
     ⟨seen', byConcl', usedVars'⟩
@@ -415,7 +403,7 @@ private def isExtStepFast (st : CheckerState) (χ : Proposition ℕ) : Bool :=
   let v := χ.leftSub.leftSub.atomVal
   let rhs := χ.leftSub.rightSub
   decide (χ = Frege.Formula.iff (.atom v) rhs) &&
-    !hasAtom v rhs &&
+    !Proposition.hasAtom v rhs &&
     !st.usedVars.contains v
 
 private def checkStepFast (allowExt : Bool) (hyps : Std.HashSet (Proposition ℕ))
@@ -461,17 +449,29 @@ private theorem CheckerState.Inv.insert_byConcl {earlier : List (Proposition ℕ
     (hbc : ∀ α ψ, α ∈ (byConcl.getD ψ #[]).toList ↔ Proposition.imp α ψ ∈ earlier)
     (χ α ψ : Proposition ℕ) :
     α ∈ ((match χ with
-      | .imp α₀ ψ₀ => byConcl.insert ψ₀ ((byConcl.getD ψ₀ #[]).push α₀)
+      | .imp α₀ ψ₀ =>
+        byConcl.alter ψ₀ fun
+          | some arr => some (arr.push α₀)
+          | none => some #[α₀]
       | _ => byConcl).getD ψ #[]).toList ↔
       Proposition.imp α ψ ∈ χ :: earlier := by
   cases χ with
   | imp α₀ ψ₀ =>
     rcases eq_or_ne ψ₀ ψ with rfl | hne
-    · simp only [Std.HashMap.getD_insert_self, Array.toList_push, List.mem_append,
-        List.mem_cons, List.not_mem_nil, or_false, hbc, Proposition.imp.injEq, and_true]
+    · have hval :
+          ((byConcl.alter ψ₀ fun
+              | some arr => some (arr.push α₀)
+              | none => some #[α₀]).getD ψ₀ #[]) = (byConcl.getD ψ₀ #[]).push α₀ := by
+        rw [Std.HashMap.getD_eq_getD_getElem?, Std.HashMap.getElem?_alter_self,
+          Std.HashMap.getD_eq_getD_getElem?]
+        cases byConcl[ψ₀]? <;> rfl
+      rw [hval]
+      simp only [Array.toList_push, List.mem_append, List.mem_cons, List.not_mem_nil,
+        or_false, hbc, Proposition.imp.injEq, and_true]
       exact or_comm
-    · simp only [Std.HashMap.getD_insert, beq_false_of_ne hne, Bool.false_eq_true, ↓reduceIte,
-        hbc, List.mem_cons, Proposition.imp.injEq, hne.symm, and_false, false_or]
+    · rw [Std.HashMap.getD_eq_getD_getElem?, Std.HashMap.getElem?_alter,
+        ite_eq_right (mt beq_iff_eq.1 hne), ← Std.HashMap.getD_eq_getD_getElem?]
+      simp only [hbc, List.mem_cons, Proposition.imp.injEq, hne.symm, and_false, false_or]
   | atom _ | falsum | and _ _ | or _ _ =>
     simp [hbc]
 
@@ -494,7 +494,7 @@ private theorem CheckerState.Inv.insert {allowExt : Bool} {φ : CNF ℕ}
     · simp only [Std.HashSet.contains_insert, Bool.or_eq_true, beq_iff_eq, h.mem_seen,
         List.mem_cons, eq_comm (a := χ)]
     · simp only [ha, ↓reduceIte, contains_insertAtoms, Bool.or_eq_true, h.mem_usedVars ha,
-        hasAtom_eq_true_iff, List.mem_cons]
+        Proposition.hasAtom_eq_true_iff, List.mem_cons]
       grind
 
 private def refStep (allowExt : Bool) (φ : CNF ℕ) :
@@ -517,7 +517,7 @@ private theorem checkStepFast_eq {allowExt : Bool} {φ : CNF ℕ}
     have hext : isExtStepFast st χ = isExtStepBool φ earlier χ := by
       rw [Bool.eq_iff_iff]
       simp only [isExtStepFast, isExtStepBool, Bool.and_eq_true, Bool.not_eq_true',
-        ← Bool.not_eq_true, hasAtom_eq_true_iff, h.mem_usedVars rfl, decide_eq_true_eq,
+        ← Bool.not_eq_true, Proposition.hasAtom_eq_true_iff, h.mem_usedVars rfl, decide_eq_true_eq,
         List.all_eq_true, not_or, not_exists, not_and, and_assoc]
     simp only [checkStepFast, refStep, ↓reduceIte, Bool.true_and, isEFStepBool, hfrege, hext]
 

@@ -850,14 +850,6 @@ namespace CslibFrontierTests.ExtendedFregeCookReckhow
 
 open Cslib.Logic.PL Cslib.Logic.PL.Frege Cslib.Logic.PL.Frege.Formula
 
-/-- Pointwise agreement of the hash-indexed `@[csimp]` implementations `checkFregeFast` and
-`checkEFFast` with `checkFrege` and `checkEF` on all certificates. -/
-example (cert : RefutationCertificate) :
-    checkFregeFast cert = checkFrege cert ∧
-    checkEFFast cert = checkEF cert := by
-  rw [← checkFrege_eq_checkFregeFast, ← checkEF_eq_checkEFFast]
-  exact ⟨rfl, rfl⟩
-
 /-- Valid Frege refutation of `x₀ ∧ ¬x₀` exercising hypothesis lookup, `IsAxiom.dne`, and two
 Modus Ponens steps. -/
 private def validFregeCert : RefutationCertificate :=
