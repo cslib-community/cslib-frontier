@@ -41,7 +41,7 @@ proving $\log_g(\mathrm{pk}) = \log_a(b)$ for each blinded evaluation $(a, b)$
 │                registerPK pk (0∈C)  ──▶ pubKey := some pk (once, isElem∧≠0)  │
 │  RO voprfRO:   H₁(d', x) ← (ZMod q')ˣ • g_{d'}  (always ≠ 0)                 │
 │                H₂(x, u)  ← {0, ..., 2^(outBits κ) - 1}                       │
-│                H_chal(d', pk, a, b, t₁, t₂) ← (ZMod q')ˣ  (always ≠ 0)       │
+│                H_chal(d', pk, a, b, t₁, t₂) ← ZMod q'                        │
 │                                                                              │
 │  Client P₁ (eval x)        Network (VOPRFNetQ)         Server P₀ (allow)     │
 │    h ← H₁(d, x)                                        allowed += 1          │
@@ -55,7 +55,7 @@ proving $\log_g(\mathrm{pk}) = \log_a(b)$ for each blinded evaluation $(a, b)$
 │                                                              r'•g, r'•a)     │
 │                                                        s := r' - c * sk      │
 │    if authOk   ◀─deliverToClient─ (b,(c,s)) ◀─readResp─ used += 1            │
-│     ∧ isElem(d,b) ∧ b≠0 ∧ 0<c ∧ c<q ∧ s<q                                    │
+│     ∧ isElem(d,b) ∧ b≠0 ∧ c<q ∧ s<q                                          │
 │     ∧ H_chal(pk,a,b,s•g+c•pk,s•a+c•b) = c:                                   │
 │      u := r⁻¹ • b                                                            │
 │      ready := H₂(x, u)                                 Server serverEval x:  │
@@ -95,12 +95,11 @@ proving $\log_g(\mathrm{pk}) = \log_a(b)$ for each blinded evaluation $(a, b)$
   and honest-server responses wait in `serverResp` (`readResponse`).
 * **Non-identity and canonical scalar checks:** Honest server keys and DLEQ prover nonces `r'` are
   drawn uniformly from the nonzero scalars `(ZMod q)ˣ` (matching RFC 9497 Section 3.2.1
-  `skS ∈ [1, q - 1]` and Section 2.2.1 `RandomScalar()`), `H₁` always outputs elements of
-  `(ZMod q)ˣ • g` (never `0`), and `H_chal` draws uniformly from nonzero challenges `(ZMod q)ˣ`.
-  `registerPK`, `allowVDeliverToServer`, and `allowVDeliverToClient` enforce valid canonical
-  encodings (`F.isElem`) and reject the group identity `F.encode d 0`; `allowVDeliverToClient`
-  additionally enforces nonzero canonical challenge `0 < chal < F.order d` and canonical response
-  `resp < F.order d`.
+  `skS ∈ [1, q - 1]` and Sections 2.1 and 2.2.1 `RandomScalar()`), and `H₁` always outputs
+  elements of `(ZMod q)ˣ • g` (never `0`). `registerPK`, `allowVDeliverToServer`, and
+  `allowVDeliverToClient` enforce valid canonical encodings (`F.isElem`) and reject the group
+  identity `F.encode d 0`; `allowVDeliverToClient` additionally enforces canonical proof scalars
+  `chal < F.order d` and `resp < F.order d`.
 * **Fiat–Shamir Chaum–Pedersen sign convention:** The prover sets `s = (r - c * sk) mod q` and the
   verifier reconstructs `t₁ = s • g + c • pk` and `t₂ = s • a + c • b`, using only `F.add` and
   `F.smul` on words. `dleqVerifyTranscript_accepts_chaumPedersen` links this equation directly to
@@ -164,11 +163,10 @@ concrete UC advantage bounds live in
   `Cslib.Crypto.Protocols.UC.VOPRF.voprfHonestRun_eq_serverEval`: honest-run completeness under
   `C = ∅` (both pre- and post-`publishPK`) and exact agreement with `serverEval`.
 * `Cslib.Crypto.Protocols.UC.VOPRF.voprf_rejects_bad_proof`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.voprf_rejects_zero_chal`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.voprfROSample_hashChal_ne_zero`,
   `Cslib.Crypto.Protocols.UC.VOPRF.voprfHybridHandle_deliverToServer_commit_ne_zero`: honest client
-  rejects bad or zero-challenge proofs, `voprfROSample` never outputs `.chal 0`, and honest server
-  DLEQ responses never produce zero commitments (`commitG = 0` or `commitA = 0`).
+  silently drops and leaves state unchanged (preserving `clientPending`) whenever `H_chal`
+  disagrees with `resp.proof.chal`, and honest server DLEQ responses never produce zero commitments
+  (`commitG = 0` or `commitA = 0`).
 * `Cslib.Crypto.Protocols.UC.VOPRF.voprfRO_polyBounded`,
   `Cslib.Crypto.Protocols.UC.VOPRF.voprfHybrid_polyBounded`,
   `Cslib.Crypto.Protocols.UC.VOPRF.voprfReal_polyBounded`: polynomial call budgets (constant `1`
@@ -201,7 +199,7 @@ open Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.UC Cslib.Crypto.
 
 /-- Non-interactive Chaum–Pedersen DLEQ proof `π = (c, s)` for `(g, pk, a, b)`. -/
 structure DLEQProof : Type where
-  /-- Fiat–Shamir challenge scalar in `{1, …, F.order d - 1}`. -/
+  /-- Fiat–Shamir challenge scalar in `{0, …, F.order d - 1}`. -/
   chal : ℕ
   /-- Chaum–Pedersen response scalar `s = (r - c * sk) mod q`. -/
   resp : ℕ
@@ -347,7 +345,7 @@ inductive VOPRFROQuery (F : DecodablePrimeOrderGroupFamily) : Type
   | hashGroup (desc : F.Desc) (input : List Bool)
   /-- Hash `(input, elem)` to a uniform `outBits κ`-bit digest. -/
   | hashOut (input : List Bool) (elem : List Bool)
-  /-- Fiat–Shamir challenge hash `H_chal(desc, tr) ∈ {1, …, F.order desc - 1}`. -/
+  /-- Fiat–Shamir challenge hash `H_chal(desc, tr) ∈ {0, …, F.order desc - 1}`. -/
   | hashChal (desc : F.Desc) (tr : DLEQTranscript)
 
 /-- Replies of `voprfRO`. -/
@@ -356,7 +354,7 @@ inductive VOPRFROValue : Type
   | groupElem (word : List Bool)
   /-- `outBits κ`-bit digest returned by `H₂`. -/
   | digest (val : ℕ)
-  /-- Nonzero scalar challenge in `{1, …, F.order d - 1}` returned by `H_chal`. -/
+  /-- Scalar challenge in `{0, …, F.order d - 1}` returned by `H_chal`. -/
   | chal (val : ℕ)
   deriving DecidableEq, Repr
 
@@ -395,8 +393,8 @@ instance (F : DecodablePrimeOrderGroupFamily) : LawfulBEq (VOPRFROQuery F) where
     let y ← dyadicSample outBits κ
     return .digest y
   | .hashChal d _ => do
-    let c ← ProbComp.uniform (ZMod (F.order d))ˣ
-    return .chal (c : ZMod (F.order d)).val
+    let c ← ProbComp.uniform (ZMod (F.order d))
+    return .chal c.val
 
 /-- Local random oracle $\mathcal{F}_{\mathrm{ro}}$ for `voprfReal` instantiating `UC.fro 2`. -/
 noncomputable abbrev voprfRO (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ) :
@@ -410,19 +408,8 @@ theorem voprfRO_polyBounded (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ 
     intro κ q; cases q with
     | hashGroup d _ => exact (sampleUnitElem_isQueryBounded F d).bind_pure
     | hashOut _ _ => exact (dyadicSample_isQueryBounded outBits κ).bind_pure
-    | hashChal d _ => exact (ProbComp.isQueryBounded_uniform (ZMod (F.order d))ˣ).bind_pure
+    | hashChal d _ => exact (ProbComp.isQueryBounded_uniform (ZMod (F.order d))).bind_pure
   simpa only [Polynomial.C_1] using fro_polyBounded 2 hb
-
-/-- `voprfROSample` on `hashChal` never places the zero challenge `.chal 0` in its support. -/
-theorem voprfROSample_hashChal_ne_zero (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
-    (κ : ℕ) (d : F.Desc) (tr : DLEQTranscript) :
-    VOPRFROValue.chal 0 ∉ (voprfROSample F outBits κ (.hashChal d tr)).eval.support := by
-  intro hmem
-  simp only [voprfROSample, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
-    PMF.mem_support_bind_iff, PMF.support_pure, Set.mem_singleton_iff] at hmem
-  rcases hmem with ⟨c, -, heq⟩
-  have hval : (c : ZMod (F.order d)).val = 0 := VOPRFROValue.chal.inj heq.symm
-  exact c.ne_zero ((ZMod.val_eq_zero _).mp hval)
 
 /-- Extract the encoded group word from a `voprfRO` reply to `hashGroup`. -/
 @[expose] def extractVGroupElem : Option VOPRFROValue → List Bool
@@ -518,16 +505,15 @@ pending blinded word. -/
 
 /-- Shared client-wire admission predicate for `deliverToClient resp` across `voprfHybridHandle`
 and `voprfSim`: requires client `1` honest, valid non-identity
-`F.isElem (desc, resp.evalElem) ∧ resp.evalElem ≠ F.encode desc 0`, nonzero canonical challenge
-`0 < resp.proof.chal ∧ resp.proof.chal < F.order desc`, canonical response
-`resp.proof.resp < F.order desc`, and (when server `0` is honest) `resp` matching `serverResp`. -/
+`F.isElem (desc, resp.evalElem) ∧ resp.evalElem ≠ F.encode desc 0`, canonical proof scalars
+`resp.proof.chal < F.order desc` and `resp.proof.resp < F.order desc`, and (when server `0` is
+honest) `resp` matching `serverResp`. -/
 @[expose] def allowVDeliverToClient (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
     (desc : F.Desc) (serverResp : Option VOPRFServerResp) (resp : VOPRFServerResp) : Bool :=
   let authOk : Bool := if (0 : Fin 2) ∈ C then true else serverResp == some resp
   decide ((1 : Fin 2) ∉ C) && authOk && F.isElem (desc, resp.evalElem) &&
     (resp.evalElem != F.encode desc 0) &&
-    decide (0 < resp.proof.chal) && decide (resp.proof.chal < F.order desc) &&
-    decide (resp.proof.resp < F.order desc)
+    decide (resp.proof.chal < F.order desc) && decide (resp.proof.resp < F.order desc)
 
 /-- Explicit transition handler of `voprfHybrid F gen` on `VOPRFProtoState F`. -/
 @[expose] noncomputable def voprfHybridHandle (F : DecodablePrimeOrderGroupFamily)
@@ -674,13 +660,12 @@ set once via `publishPK` (`0 ∉ C`) or `registerPK` (`0 ∈ C`); `serverEval` i
   | _ => pure (none, s₃)
 
 /-- Exact post-state honest-run correctness of `voprfHybridHandle` under `C = ∅`: against any
-deterministic oracle `(H₁, H₂, H_chal)` where `H₁ s.desc x ≠ 0` and `∀ tr, Hchal s.desc tr ≠ 0`,
-running `voprfHonestRun F x s` from an idle honest state with `s.pubKey` either `none` or already
-committed to `F.encode s.desc ((s.key : ZMod (F.order s.desc)) • F.generator s.desc)`, nonzero key
-scalar `(s.key : ZMod (F.order s.desc)) ≠ 0`, and `s.used ≤ s.allowed` passes DLEQ verification,
-returns `some (.value (H₂ x (s.key • H₁ s.desc x)))` with probability `1`, and leaves the state
-idle with `pubKey` published and `allowed`/`used` incremented by `1` so subsequent honest runs
-compose. -/
+deterministic oracle `(H₁, H₂, H_chal)` where `H₁ s.desc x ≠ 0`, running `voprfHonestRun F x s`
+from an idle honest state with `s.pubKey` either `none` or already committed to
+`F.encode s.desc ((s.key : ZMod (F.order s.desc)) • F.generator s.desc)`, nonzero key scalar
+`(s.key : ZMod (F.order s.desc)) ≠ 0`, and `s.used ≤ s.allowed` passes DLEQ verification, returns
+`some (.value (H₂ x (s.key • H₁ s.desc x)))` with probability `1`, and leaves the state idle with
+`pubKey` published and `allowed`/`used` incremented by `1` so subsequent honest runs compose. -/
 theorem voprfHonestRun_runWith (F : DecodablePrimeOrderGroupFamily)
     (H₁ : (d : F.Desc) → List Bool → F.Carrier d) (H₂ : List Bool → List Bool → ℕ)
     (Hchal : (d : F.Desc) → DLEQTranscript → ZMod (F.order d))
@@ -688,8 +673,8 @@ theorem voprfHonestRun_runWith (F : DecodablePrimeOrderGroupFamily)
     (hpk : s.pubKey = none ∨
       s.pubKey = some (F.encode s.desc ((s.key : ZMod (F.order s.desc)) • F.generator s.desc)))
     (hkey : (s.key : ZMod (F.order s.desc)) ≠ 0)
-    (hH1 : H₁ s.desc x ≠ 0) (hHchal : ∀ tr, Hchal s.desc tr ≠ 0)
-    (hp : s.clientPending = none) (hr : s.serverResp = none) (hu : s.used ≤ s.allowed) :
+    (hH1 : H₁ s.desc x ≠ 0) (hp : s.clientPending = none) (hr : s.serverResp = none)
+    (hu : s.used ≤ s.allowed) :
     ProbOracleComp.runWith (fixedVOPRFRO F H₁ H₂ Hchal) (voprfHonestRun F x s) () =
       let y := H₂ x (F.smul (s.desc, s.key, F.encode s.desc (H₁ s.desc x)))
       PMF.pure ((some (.value y), { s with
@@ -702,7 +687,8 @@ theorem voprfHonestRun_runWith (F : DecodablePrimeOrderGroupFamily)
   let sk : ZMod (F.order s.desc) := (s.key : ZMod (F.order s.desc))
   have hpub : voprfHybridHandle F ∅ (.inr .publishPK) s =
       pure (.ack, { s with pubKey := some (F.encode s.desc (sk • F.generator s.desc)) }) := by
-    cases s; dsimp only [sk] at hpk ⊢
+    cases s
+    dsimp only [sk] at hpk ⊢
     rcases hpk with hpk | hpk <;> simp [voprfHybridHandle, hpk]
   rw [voprfHonestRun, hpub]
   simp only [voprfHybridHandle, callVRO, fixedVOPRFRO, extractVGroupElem,
@@ -741,10 +727,8 @@ theorem voprfHonestRun_runWith (F : DecodablePrimeOrderGroupFamily)
   let pk := F.encode s.desc (sk • F.generator s.desc)
   let cz := Hchal s.desc (dleqCommitTranscript F s.desc pk a b ↑rN)
   let resp : VOPRFServerResp := ⟨b, ⟨cz.val, dleqRespond F s.desc ↑rN cz.val sk⟩⟩
-  have hczPos : 0 < cz.val := Nat.pos_of_ne_zero fun h => hHchal _ ((ZMod.val_eq_zero _).mp h)
   have hallowC : allowVDeliverToClient F ∅ s.desc (some resp) resp = true := by
-    simp [allowVDeliverToClient, resp, b, hbElem, bne_iff_ne.mpr hbNeZero, hczPos, ZMod.val_lt,
-      dleqRespond]
+    simp [allowVDeliverToClient, resp, b, hbElem, bne_iff_ne.mpr hbNeZero, ZMod.val_lt, dleqRespond]
   have htr : dleqVerifyTranscript F s.desc pk a b resp.proof =
       dleqCommitTranscript F s.desc pk a b ↑rN := by
     dsimp only [resp, b, pk]
@@ -756,10 +740,9 @@ theorem voprfHonestRun_runWith (F : DecodablePrimeOrderGroupFamily)
     PMF.pure_bind, unblindWord_smul_blindWord, Option.map_some]
 
 /-- Honest-run correctness of `voprfHybridHandle` under `C = ∅`: against any deterministic oracle
-`(H₁, H₂, H_chal)` where `H₁ s.desc x ≠ 0` and `∀ tr, Hchal s.desc tr ≠ 0`, running `publishPK`,
-`allow`, `eval x`, `readBlinded`, `deliverToServer`, `readResponse`, `deliverToClient`, and `poll`
-from an idle honest state with `s.pubKey = none` or
-`s.pubKey = some (F.encode s.desc ((s.key : ZMod _) • F.generator s.desc))`,
+`(H₁, H₂, H_chal)` where `H₁ s.desc x ≠ 0`, running `publishPK`, `allow`, `eval x`, `readBlinded`,
+`deliverToServer`, `readResponse`, `deliverToClient`, and `poll` from an idle honest state with
+`s.pubKey = none` or `s.pubKey = some (F.encode s.desc ((s.key : ZMod _) • F.generator s.desc))`,
 `(s.key : ZMod (F.order s.desc)) ≠ 0`, and `s.used ≤ s.allowed` passes DLEQ verification and
 returns `some (.value (H₂ x (s.key • H₁ s.desc x)))` with probability `1`. -/
 theorem voprfHonestRun_eval (F : DecodablePrimeOrderGroupFamily)
@@ -769,13 +752,13 @@ theorem voprfHonestRun_eval (F : DecodablePrimeOrderGroupFamily)
     (hpk : s.pubKey = none ∨
       s.pubKey = some (F.encode s.desc ((s.key : ZMod (F.order s.desc)) • F.generator s.desc)))
     (hkey : (s.key : ZMod (F.order s.desc)) ≠ 0)
-    (hH1 : H₁ s.desc x ≠ 0) (hHchal : ∀ tr, Hchal s.desc tr ≠ 0)
-    (hp : s.clientPending = none) (hr : s.serverResp = none) (hu : s.used ≤ s.allowed) :
+    (hH1 : H₁ s.desc x ≠ 0) (hp : s.clientPending = none) (hr : s.serverResp = none)
+    (hu : s.used ≤ s.allowed) :
     (ProbOracleComp.runWith (fixedVOPRFRO F H₁ H₂ Hchal) (voprfHonestRun F x s) ()).map
         (fun ((out, _), _) => out) =
       PMF.pure (some (.value
         (H₂ x (F.smul (s.desc, s.key, F.encode s.desc (H₁ s.desc x)))))) := by
-  rw [voprfHonestRun_runWith F H₁ H₂ Hchal x s hpk hkey hH1 hHchal hp hr hu]
+  rw [voprfHonestRun_runWith F H₁ H₂ Hchal x s hpk hkey hH1 hp hr hu]
   simp only [PMF.pure_map]
 
 /-- Honest-run agreement with `serverEval`: under `C = ∅`, an honest verifiable oblivious evaluation
@@ -788,14 +771,14 @@ theorem voprfHonestRun_eq_serverEval (F : DecodablePrimeOrderGroupFamily)
     (hpk : s.pubKey = none ∨
       s.pubKey = some (F.encode s.desc ((s.key : ZMod (F.order s.desc)) • F.generator s.desc)))
     (hkey : (s.key : ZMod (F.order s.desc)) ≠ 0)
-    (hH1 : H₁ s.desc x ≠ 0) (hHchal : ∀ tr, Hchal s.desc tr ≠ 0)
-    (hp : s.clientPending = none) (hr : s.serverResp = none) (hu : s.used ≤ s.allowed) :
+    (hH1 : H₁ s.desc x ≠ 0) (hp : s.clientPending = none) (hr : s.serverResp = none)
+    (hu : s.used ≤ s.allowed) :
     (ProbOracleComp.runWith (fixedVOPRFRO F H₁ H₂ Hchal) (voprfHonestRun F x s) ()).map
         (fun ((out, _), _) => out) =
       (ProbOracleComp.runWith (fixedVOPRFRO F H₁ H₂ Hchal)
         (voprfHybridHandle F ∅ (.inl (0, .serverEval x)) s) ()).map
         (fun ((out, _), _) => out) := by
-  rw [voprfHonestRun_eval F H₁ H₂ Hchal x s hpk hkey hH1 hHchal hp hr hu]
+  rw [voprfHonestRun_eval F H₁ H₂ Hchal x s hpk hkey hH1 hp hr hu]
   simp [voprfHybridHandle, callVRO, fixedVOPRFRO, extractVGroupElem, extractVDigest]
 
 /-- **Invalid-proof rejection:** when `H_chal` returns a challenge different from `resp.proof.chal`,
@@ -828,21 +811,8 @@ theorem voprf_rejects_bad_proof (F : DecodablePrimeOrderGroupFamily) (C : Finset
           ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure]
       · simp [ha, ProbOracleComp.runWith_pure]
 
-/-- **Zero-challenge rejection:** `deliverToClient resp` rejects any proof with
-`resp.proof.chal = 0` at admission before querying `H_chal`, leaving state unchanged for every
-corruption set `C` (including corrupted server `0 ∈ C`). -/
-theorem voprf_rejects_zero_chal (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
-    (s : VOPRFProtoState F) (resp : VOPRFServerResp) (hzero : resp.proof.chal = 0) :
-    voprfHybridHandle F C (.inr (.deliverToClient resp)) s = pure (.ack, s) := by
-  simp only [voprfHybridHandle]
-  cases s.pubKey with
-  | none => rfl
-  | some pk =>
-    cases s.clientPending with
-    | none => rfl
-    | some sess => simp [allowVDeliverToClient, hzero]
-
-/-- **Nonzero honest DLEQ commitments:** every response produced in the support of honest server
+/-- **Nonzero honest DLEQ commitments:** against any deterministic random-oracle assignment
+`fixedVOPRFRO F H₁ H₂ Hchal`, every response produced in the support of honest server
 `deliverToServer a` (under a published honest key `pk = s.key • g`) has nonzero reconstructed
 commitments `commitG ≠ F.encode s.desc 0` and `commitA ≠ F.encode s.desc 0`, excluding the
 zero-nonce key-recovery transcript from honest support. -/

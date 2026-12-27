@@ -26,7 +26,6 @@ register_result "uc-voprf-corrupt-server-security" where
     corrupted-server UC security for verifiable 2HashDH VOPRF (voprfReal vs fvoprf with voprfSim) \
     across static corruption sets C containing the server (0 ∈ C, covering C = {0} and \
     C = {0, 1}) in this library's call-bounded programmable-RO UC model over any \
-    DecodablePrimeOrderGroupFamily F whose setup supports groups with nonzero challenge space \
-    F.order d - 1 ≥ M κ > 0: any environment making at most q challenge-bearing queries \
-    distinguishes real from ideal with advantage at most q / M κ. Honest-server UC realizations \
-    (C = ∅, C = {1}) remain separate."
+    DecodablePrimeOrderGroupFamily F whose setup supports groups of order at least M κ > 0: any \
+    environment making at most q challenge-bearing queries distinguishes real from ideal with \
+    advantage at most q / M κ. Honest-server UC realizations (C = ∅, C = {1}) remain separate."

@@ -73,7 +73,7 @@ open Classical in
   | .hashChal d' tr =>
     if F.encDesc d' == F.encDesc d then
       (stepVHChalFn F d tr s.hChal).map fun (cz, hc') =>
-        (.chal (cz : ZMod (F.order d)).val, { s with hChal := hc' })
+        (.chal cz.val, { s with hChal := hc' })
     else
       (stepVROOtherFn F outBits κ (.hashChal d' tr) s.roOther).map fun (v, ro') =>
         (v, { s with roOther := ro' })
@@ -124,9 +124,8 @@ open Classical in
                 resp := some
                   { evalElem := b
                     proof := {
-                      chal := (cz : ZMod (F.order d)).val
-                      resp := dleqRespond F d (r : ZMod (F.order d)) (cz : ZMod (F.order d))
-                        (k : ZMod (F.order d)) } }
+                      chal := cz.val
+                      resp := dleqRespond F d (r : ZMod (F.order d)) cz (k : ZMod (F.order d)) } }
                 hChal := hc' })
       else PMF.pure (.inr (.inl .ack), s)
   | .inr (.inr (.inl (.deliverToClient resp))), s =>
@@ -137,7 +136,7 @@ open Classical in
           resp.evalElem resp.proof
         (stepVHChalFn F d tr s.hChal).bind fun (cz, hc') =>
           let s₁ := { s with hChal := hc' }
-          if (cz : ZMod (F.order d)).val == resp.proof.chal then
+          if cz.val == resp.proof.chal then
             let tag := if (0 : Fin 2) ∈ C then
               some (unblindWord F d (.ofUnit rSim) resp.evalElem) else none
             (stepTableFn outBits κ (tag, inp) s₁.table).map fun (y, tab') =>
@@ -251,11 +250,11 @@ theorem voprfUnifiedUnflagged_true_drop_used (F : DecodablePrimeOrderGroupFamily
             by_cases h0 : (0 : Fin 2) ∈ C
             · by_cases hu : (unblindWord F d (.ofUnit rSim) resp.evalElem == pk) = true
               · have hueq : unblindWord F d (.ofUnit rSim) resp.evalElem = pk := beq_iff_eq.mp hu
-                by_cases hch : ((cz : ZMod (F.order d)).val == resp.proof.chal) = true <;>
+                by_cases hch : (cz.val == resp.proof.chal) = true <;>
                   simp [h0, hch, hueq, PMF.map_comp, Function.comp_def, PMF.pure_map]
-              · by_cases hch : ((cz : ZMod (F.order d)).val == resp.proof.chal) = true <;>
+              · by_cases hch : (cz.val == resp.proof.chal) = true <;>
                   simp [h0, hu, hch, PMF.map_comp, Function.comp_def, PMF.pure_map]
-            · by_cases hch : ((cz : ZMod (F.order d)).val == resp.proof.chal) = true <;>
+            · by_cases hch : (cz.val == resp.proof.chal) = true <;>
                 simp [h0, hch, PMF.map_comp, Function.comp_def, PMF.pure_map]
           · simp [hallow, hpk, hp]
   · by_cases hi : i ∈ C
@@ -349,14 +348,12 @@ theorem vRealGhostNext_st (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 
     | .groupElem w => decodeUnitDlog F d w
     | _ => none
 
-open Classical in
-/-- Extract the nonzero `(ZMod (F.order d))ˣ` challenge cache for `H_chal` on group `d` from
-`voprfRO`. -/
-@[expose] noncomputable def vRealHChalOf (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+/-- Extract the `ZMod (F.order d)` challenge cache for `H_chal` on group `d` from `voprfRO`. -/
+@[expose] def vRealHChalOf (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (ro : VOPRFROQuery F → Option VOPRFROValue) (tr : DLEQTranscript) :
-    Option (ZMod (F.order d))ˣ :=
+    Option (ZMod (F.order d)) :=
   (ro (.hashChal d tr)).bind fun
-    | .chal c => if hu : IsUnit (c : ZMod (F.order d)) then some hu.unit else none
+    | .chal c => some (c : ZMod (F.order d))
     | _ => none
 
 private theorem vRealH1Of_encode (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
@@ -385,13 +382,10 @@ theorem vRealH1Of_update_hashChal (F : DecodablePrimeOrderGroupFamily) (d d' : F
   vRealH1Of_update_other F d ro (fun _ h => by cases h) v
 
 private theorem vRealHChalOf_chal (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
-    (ro : VOPRFROQuery F → Option VOPRFROValue) (tr : DLEQTranscript) (cz : (ZMod (F.order d))ˣ)
-    (h : ro (.hashChal d tr) = some (.chal (cz : ZMod (F.order d)).val)) :
+    (ro : VOPRFROQuery F → Option VOPRFROValue) (tr : DLEQTranscript) (cz : ZMod (F.order d))
+    (h : ro (.hashChal d tr) = some (.chal cz.val)) :
     vRealHChalOf F d ro tr = some cz := by
-  have hu : IsUnit (((cz : ZMod (F.order d)).val : ℕ) : ZMod (F.order d)) := by
-    simpa only [ZMod.natCast_zmod_val] using cz.isUnit
-  simp only [vRealHChalOf, h, Option.bind_some, hu, ↓reduceDIte]
-  exact congrArg some (Units.val_injective (by simp))
+  simp [vRealHChalOf, h]
 
 private theorem vRealHChalOf_update_other (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (ro : VOPRFROQuery F → Option VOPRFROValue) {q : VOPRFROQuery F}
@@ -420,9 +414,9 @@ structure VRealUInv (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2)) (d
   /-- Every cached `hashGroup d x` output is an encoded unit multiple of the generator. -/
   h1_inv : ∀ x v, g.st.2 (.hashGroup d x) = some v →
     ∃ t : (ZMod (F.order d))ˣ, v = .groupElem (F.encode d (t • F.generator d))
-  /-- Every cached `hashChal d tr` output is a nonzero canonical scalar in `(ZMod (F.order d))ˣ`. -/
+  /-- Every cached `hashChal d tr` output is a canonical scalar `< F.order d`. -/
   hChal_inv : ∀ tr v, g.st.2 (.hashChal d tr) = some v →
-    ∃ ch : (ZMod (F.order d))ˣ, v = .chal (ch : ZMod (F.order d)).val
+    ∃ ch : ZMod (F.order d), v = .chal ch.val
   /-- Every direct `H₂` entry agrees with `g.st.2` and records inputs needing `H₁` in `h2Xs`. -/
   directH2_inv : ∀ x u y, g.directH2 (x, u) = some y →
     g.st.2 (.hashOut x u) = some (.digest y) ∧ (vNeedsH1 F C d u → x ∈ g.h2Xs)
@@ -621,12 +615,10 @@ theorem stepVROFn_hashGroup_mem (F : DecodablePrimeOrderGroupFamily) (outBits : 
 /-- Support characterization of `stepVROFn` on `hashChal d tr`. -/
 theorem stepVROFn_hashChal_mem (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (d : F.Desc) (ro : VOPRFROQuery F → Option VOPRFROValue)
-    (hroInv : ∀ tr v, ro (.hashChal d tr) = some v →
-      ∃ cz : (ZMod (F.order d))ˣ, v = .chal (cz : ZMod (F.order d)).val)
+    (hroInv : ∀ tr v, ro (.hashChal d tr) = some v → ∃ cz : ZMod (F.order d), v = .chal cz.val)
     (tr : DLEQTranscript) {v : VOPRFROValue} {ro' : VOPRFROQuery F → Option VOPRFROValue}
     (hmem : (v, ro') ∈ (stepVROFn F outBits κ (.hashChal d tr) ro).support) :
-    ∃ cz : (ZMod (F.order d))ˣ,
-      v = .chal (cz : ZMod (F.order d)).val ∧ vRealHChalOf F d ro' tr = some cz := by
+    ∃ cz : ZMod (F.order d), v = .chal cz.val ∧ vRealHChalOf F d ro' tr = some cz := by
   classical
   cases hro : ro (.hashChal d tr) with
   | some v₀ =>
@@ -881,8 +873,7 @@ theorem vRealU_keep_ro_hashChal (F : DecodablePrimeOrderGroupFamily) (outBits : 
     simp only [voprfROSample, ProbComp.eval_uniform, pmf_norm] at hm
     supp_cases hm with ⟨cz, -, heq⟩
     cases heq
-    have h1eq := vRealH1Of_update_hashChal F d d' g.st.2 tr
-      (some (.chal (cz : ZMod (F.order d')).val))
+    have h1eq := vRealH1Of_update_hashChal F d d' g.st.2 tr (some (.chal cz.val))
     refine { hinv with
       h1_inv := fun x' v' h => by
         dsimp only at h
@@ -1066,8 +1057,7 @@ theorem vRealU_step_internal_hashChal (F : DecodablePrimeOrderGroupFamily) (outB
     (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : (ZMod (F.order d))ˣ) (tr : DLEQTranscript)
     (g : VRealGhost F) (hinv : VRealUInv F C d k g) :
     (vRealUKernel F C d k g).bind (fun e =>
-        (stepVHChalFn F d tr e.hChal).map fun (cz, hc') =>
-          ((cz : ZMod (F.order d)), { e with hChal := hc' })) =
+        (stepVHChalFn F d tr e.hChal).map fun (cz, hc') => (cz, { e with hChal := hc' })) =
       (stepVROFn F outBits κ (.hashChal d tr) g.st.2).bind fun (v, ro') =>
         (vRealUKernel F C d k { g with st := (g.st.1, ro') }).map fun e' =>
           (((extractVChal (some v) : ℕ) : ZMod (F.order d)), e') := by
@@ -1079,19 +1069,17 @@ theorem vRealU_step_internal_hashChal (F : DecodablePrimeOrderGroupFamily) (outB
     have hch : vRealHChalOf F d g.st.2 tr = some cz := vRealHChalOf_chal F d g.st.2 tr cz hro
     rw [stepVROFn, RandomOracle.answer_of_some _ g.st.2 (.hashChal d tr) _ hro]
     simp only [Function.comp_def, vRealToUnified, stepVHChalFn,
-      RandomOracle.answer_of_some (fun _ => PMF.uniformOfFintype (ZMod (F.order d))ˣ)
+      RandomOracle.answer_of_some (fun _ => PMF.uniformOfFintype (ZMod (F.order d)))
         (vRealHChalOf F d g.st.2) tr cz hch,
       PMF.pure_map, PMF.pure_bind, vRealUKernel, extractVChal, ZMod.natCast_zmod_val, PMF.map_comp]
     exact (PMF.bind_pure_comp _ _).symm
   | none =>
     have hch : vRealHChalOf F d g.st.2 tr = none := by simp [vRealHChalOf, hro]
-    have h1eq : ∀ cz : (ZMod (F.order d))ˣ,
-        vRealH1Of F d
-            (Function.update g.st.2 (.hashChal d tr) (some (.chal (cz : ZMod (F.order d)).val))) =
+    have h1eq : ∀ cz : ZMod (F.order d),
+        vRealH1Of F d (Function.update g.st.2 (.hashChal d tr) (some (.chal cz.val))) =
           vRealH1Of F d g.st.2 := fun _ => vRealH1Of_update_hashChal F d d g.st.2 tr _
-    have hupd : ∀ cz : (ZMod (F.order d))ˣ,
-        vRealHChalOf F d
-            (Function.update g.st.2 (.hashChal d tr) (some (.chal (cz : ZMod (F.order d)).val))) =
+    have hupd : ∀ cz : ZMod (F.order d),
+        vRealHChalOf F d (Function.update g.st.2 (.hashChal d tr) (some (.chal cz.val))) =
           Function.update (vRealHChalOf F d g.st.2) tr (some cz) := fun cz => by
       funext tr'
       by_cases ht : tr' = tr
@@ -1103,7 +1091,7 @@ theorem vRealU_step_internal_hashChal (F : DecodablePrimeOrderGroupFamily) (outB
         simp [vRealHChalOf, Function.update, hne, ht]
     rw [stepVROFn, RandomOracle.answer_of_none _ g.st.2 (.hashChal d tr) hro]
     simp only [Function.comp_def, vRealToUnified, stepVHChalFn,
-      RandomOracle.answer_of_none (fun _ => PMF.uniformOfFintype (ZMod (F.order d))ˣ)
+      RandomOracle.answer_of_none (fun _ => PMF.uniformOfFintype (ZMod (F.order d)))
         (vRealHChalOf F d g.st.2) tr hch,
       voprfROSample, ProbComp.eval_uniform, vRealUKernel, h1eq, extractVChal,
       ZMod.natCast_zmod_val, pmf_norm]

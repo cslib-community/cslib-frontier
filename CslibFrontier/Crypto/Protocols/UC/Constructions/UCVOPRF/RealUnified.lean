@@ -245,8 +245,7 @@ private theorem vRealU_step_net_deliverServer (F : DecodablePrimeOrderGroupFamil
         ((vRealUKernel F C d k g).bind fun e =>
           (stepVHChalFn F d (dleqCommitTranscript F d pk a
               (F.smul (d, (k : ZMod (F.order d)).val, a)) (r : ZMod (F.order d))) e.hChal).map
-            fun (cz, hc') => ((cz : ZMod (F.order d)), { e with hChal := hc' })).map
-          fun (cz, e') => upd r cz e'
+            fun (cz, hc') => (cz, { e with hChal := hc' })).map fun (cz, e') => upd r cz e'
       · rw [vRealUKernel, PMF.bind_map]
         have hstep : ∀ h1' ∈ (preH1 F d g.h2Xs (vRealH1Of F d g.st.2)).support,
             voprfUnifiedNoUsed F outBits κ C d k (.inr (.inr (.inl (.deliverToServer a))))
@@ -255,8 +254,7 @@ private theorem vRealU_step_net_deliverServer (F : DecodablePrimeOrderGroupFamil
               (stepVHChalFn F d (dleqCommitTranscript F d pk a
                   (F.smul (d, (k : ZMod (F.order d)).val, a)) (r : ZMod (F.order d)))
                 (vRealHChalOf F d g.st.2)).map fun (cz, hc') =>
-                  upd r (cz : ZMod (F.order d))
-                    { vRealToUnified F C d k g h1' with hChal := hc' } := fun h1' hm1 => by
+                  upd r cz { vRealToUnified F C d k g h1' with hChal := hc' } := fun h1' hm1 => by
           have hm := hmsgEq h1' hm1
           simp only [voprfUnifiedNoUsed, vRealToUnified, hpk] at hm ⊢
           simp only [hm, hallow, ↓reduceIte, upd]
@@ -310,8 +308,7 @@ private theorem vRealU_step_net_deliverClient (F : DecodablePrimeOrderGroupFamil
         let tag : Option (List Bool) :=
           if (0 : Fin 2) ∈ C then some (unblindWord F d (.ofUnit (r * t)) resp.evalElem) else none
         trans ((vRealUKernel F C d k g).bind fun e =>
-            (stepVHChalFn F d tr e.hChal).map fun (cz, hc') =>
-              ((cz : ZMod (F.order d)), { e with hChal := hc' })).bind
+            (stepVHChalFn F d tr e.hChal).map fun (cz, hc') => (cz, { e with hChal := hc' })).bind
             fun (cz, e₁) =>
               if (cz.val == resp.proof.chal) = true then
                 (stepTableFn outBits κ (tag, sess.input) e₁.table).map fun (y, tab') =>
@@ -334,10 +331,11 @@ private theorem vRealU_step_net_deliverClient (F : DecodablePrimeOrderGroupFamil
           rcases p with ⟨vc, ro₁⟩
           obtain ⟨cz, hveq, -⟩ :=
             stepVROFn_hashChal_mem F outBits κ d g.st.2 hinv.hChal_inv tr p_mem
-          rw [show (some vc == some (.chal resp.proof.chal)) =
-              ((cz : ZMod (F.order d)).val == resp.proof.chal) by simp [hveq]]
+          have hbe : (some vc == some (.chal resp.proof.chal)) = (cz.val == resp.proof.chal) := by
+            simp [hveq]
+          rw [hbe]
           simp only [hveq, extractVChal, ZMod.natCast_zmod_val, PMF.bind_map, Function.comp_def]
-          by_cases hch : ((cz : ZMod (F.order d)).val == resp.proof.chal) = true
+          by_cases hch : (cz.val == resp.proof.chal) = true
           · simp only [hch, ↓reduceIte, PMF.bind_map, Function.comp_def]
             have hinv₁ := vRealU_keep_ro_hashChal F outBits κ C d d k tr g hinv p_mem
             have ht₁ : vRealH1Of F d ro₁ sess.input = some t :=

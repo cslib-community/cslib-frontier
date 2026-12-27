@@ -24,16 +24,15 @@ Concrete boundary and non-vacuity witnesses on the Schnorr prime-order group `d2
    `C = {1}` ticket exhaustion (`fvoprf_ticket_conservation`).
 3. `voprfHybridHandle` and DLEQ protocol checks: concrete single- and multi-evaluation honest-run
    correctness (`voprfHonestRun_runWith`, `voprfHonestRun_eval`, `voprfHonestRun_eq_serverEval`),
-   invalid-DLEQ rejection (`voprf_rejects_bad_proof`), zero-challenge rejection
-   (`voprf_rejects_zero_chal`, `voprfROSample_hashChal_ne_zero`), nonzero honest server DLEQ
-   commitments (`voprfHybridHandle_deliverToServer_commit_ne_zero`), `C = ∅` implicit
-   authenticated-channel (`authOk`) tampered/replayed delivery no-ops vs. corrupted-sender
-   admission, identity-element `(1 : ℕ).bits` rejection in `deliverToServer`, and invalid-element
-   rejection in `deliverToClient`.
+   invalid-DLEQ rejection (`voprf_rejects_bad_proof`), nonzero honest server DLEQ commitments
+   (`voprfHybridHandle_deliverToServer_commit_ne_zero`), `C = ∅` implicit authenticated-channel
+   (`authOk`) tampered/replayed delivery no-ops vs. corrupted-sender admission, identity-element
+   `(1 : ℕ).bits` rejection in `deliverToServer`, and invalid-element rejection in
+   `deliverToClient`.
 4. Concrete UC security bounds and non-vacuity witnesses on `d23`: `prob_isForgingChal_le`,
    `prob_zkCollision_le`, `eval_exec_voprf_of_bothCorrupt`, `advantage_voprf_le_bad`,
-   `advantage_voprf_corruptServer_le` (`≤ 1 / 10 < 1`), and
-   `voprf_corruptServer_ucWithinCalls_dummy_indistinguishableWithin` (`≤ 3 / 10 < 1`).
+   `advantage_voprf_corruptServer_le` (`≤ 1 / 11 < 1`), and
+   `voprf_corruptServer_ucWithinCalls_dummy_indistinguishableWithin` (`≤ 3 / 11 < 1`).
 -/
 
 set_option linter.privateModule false
@@ -206,9 +205,9 @@ example :
         (voprfHybridHandle schnorrDecodableGroups ∅ (.inl (0, .serverEval [true])) s0) ()).map
         (fun ((out, _), _) => out) :=
   ⟨voprfHonestRun_eval schnorrDecodableGroups _ _ _ [true] _ (Or.inl rfl) (by decide)
-      (schnorrDecodableGroups.generator_ne_zero d23) (fun _ => by decide) rfl rfl (by decide),
+      (schnorrDecodableGroups.generator_ne_zero d23) rfl rfl (by decide),
     voprfHonestRun_eq_serverEval schnorrDecodableGroups _ _ _ [true] _ (Or.inl rfl) (by decide)
-      (schnorrDecodableGroups.generator_ne_zero d23) (fun _ => by decide) rfl rfl (by decide)⟩
+      (schnorrDecodableGroups.generator_ne_zero d23) rfl rfl (by decide)⟩
 
 -- Positive multi-eval honest-run witness on `d23`: chaining two consecutive `voprfHonestRun`
 -- evaluations (`[true]` from `pubKey := none`, then `[false, true]` from the already-published
@@ -234,12 +233,10 @@ example :
       PMF.pure (some (.value y1), some (.value y2)) := by
   intro H₁ H₂ Hchal s0 twoRuns y1 y2
   have h1 := voprfHonestRun_runWith schnorrDecodableGroups H₁ H₂ Hchal [true] s0
-    (Or.inl rfl) (by decide) (schnorrDecodableGroups.generator_ne_zero d23) (fun _ => by decide)
-    rfl rfl (by decide)
+    (Or.inl rfl) (by decide) (schnorrDecodableGroups.generator_ne_zero d23) rfl rfl (by decide)
   simp only [twoRuns, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, h1, PMF.pure_bind]
   rw [voprfHonestRun_runWith schnorrDecodableGroups H₁ H₂ Hchal [false, true] _
-    (Or.inr rfl) (by decide) (schnorrDecodableGroups.generator_ne_zero d23) (fun _ => by decide)
-    rfl rfl (by decide)]
+    (Or.inr rfl) (by decide) (schnorrDecodableGroups.generator_ne_zero d23) rfl rfl (by decide)]
   simp only [PMF.pure_bind, PMF.pure_map, s0, y1, y2]
 
 -- Negative/boundary `C = ∅` implicit authenticated-channel witness: valid non-identity tampered
@@ -316,25 +313,22 @@ example :
     voprfHybridHandle schnorrDecodableGroups {0} (.inr (.registerPK (1 : ℕ).bits)) sReg =
       pure (.ack, sReg) ∧
     voprfHybridHandle schnorrDecodableGroups {0}
-        (.inr (.deliverToClient { evalElem := (1 : ℕ).bits, proof := { chal := 1, resp := 0 } }))
-        sCli = pure (.ack, sCli) ∧
-    voprfHybridHandle schnorrDecodableGroups {0}
-        (.inr (.deliverToClient { evalElem := (4 : ℕ).bits, proof := { chal := 0, resp := 0 } }))
+        (.inr (.deliverToClient { evalElem := (1 : ℕ).bits, proof := { chal := 0, resp := 0 } }))
         sCli = pure (.ack, sCli) ∧
     voprfHybridHandle schnorrDecodableGroups {0}
         (.inr (.deliverToClient { evalElem := (4 : ℕ).bits, proof := { chal := 11, resp := 0 } }))
         sCli = pure (.ack, sCli) ∧
     voprfHybridHandle schnorrDecodableGroups {0}
-        (.inr (.deliverToClient { evalElem := (4 : ℕ).bits, proof := { chal := 1, resp := 11 } }))
+        (.inr (.deliverToClient { evalElem := (4 : ℕ).bits, proof := { chal := 0, resp := 11 } }))
         sCli = pure (.ack, sCli) ∧
     voprfHybridHandle schnorrDecodableGroups {0}
-        (.inr (.deliverToClient { evalElem := (5 : ℕ).bits, proof := { chal := 1, resp := 0 } }))
+        (.inr (.deliverToClient { evalElem := (5 : ℕ).bits, proof := { chal := 0, resp := 0 } }))
         sCli = pure (.ack, sCli) ∧
     voprfHybridHandle schnorrDecodableGroups {0}
-        (.inr (.deliverToClient { evalElem := [], proof := { chal := 1, resp := 0 } }))
+        (.inr (.deliverToClient { evalElem := [], proof := { chal := 0, resp := 0 } }))
         sCli = pure (.ack, sCli) ∧
     voprfHybridHandle schnorrDecodableGroups {0}
-        (.inr (.deliverToClient { evalElem := [true, false], proof := { chal := 1, resp := 0 } }))
+        (.inr (.deliverToClient { evalElem := [true, false], proof := { chal := 0, resp := 0 } }))
         sCli = pure (.ack, sCli) := by
   have hid : (1 : ℕ).bits = schnorrDecodableGroups.encode d23 0 := by
     change (1 : ℕ).bits = (1 : ℕ).bits; rfl
@@ -348,40 +342,14 @@ example :
   refine ⟨by simp [voprfHybridHandle, allowVDeliverToServer, hid],
     by simp [voprfHybridHandle, hid],
     by simp [voprfHybridHandle, allowVDeliverToClient, hid],
-    voprf_rejects_zero_chal schnorrDecodableGroups {0} _ _ rfl,
     by simp [voprfHybridHandle, allowVDeliverToClient, h11],
     by simp [voprfHybridHandle, allowVDeliverToClient, h11],
     by simp [voprfHybridHandle, allowVDeliverToClient, h5],
     by simp [voprfHybridHandle, allowVDeliverToClient, h0],
     by simp [voprfHybridHandle, allowVDeliverToClient, hnc]⟩
 
--- Nonzero challenge sampler and nonzero honest DLEQ commitment witnesses on `d23`:
--- `voprfROSample` has nonempty support and never emits `.chal 0`, a corrupted server cannot forge
--- via `chal = 0` even against a constant-zero deterministic oracle `Hchal := fun _ _ => 0`, and
--- every honest server response in support of `deliverToServer` has `commitG ≠ encode 0` and
--- `commitA ≠ encode 0`.
-example :
-    (voprfROSample schnorrDecodableGroups out8 0 (.hashChal d23 dummyTr)).eval.support.Nonempty ∧
-    VOPRFROValue.chal 0 ∉
-      (voprfROSample schnorrDecodableGroups out8 0 (.hashChal d23 dummyTr)).eval.support ∧
-    (let H₁ : (d : schnorrDecodableGroups.Desc) → List Bool → schnorrDecodableGroups.Carrier d :=
-      fun d _ => schnorrDecodableGroups.generator d
-     let H₂ : List Bool → List Bool → ℕ := fun _ _ => 99
-     let Hchal0 : (d : schnorrDecodableGroups.Desc) → DLEQTranscript →
-        ZMod (schnorrDecodableGroups.order d) := fun _ _ => 0
-     let sess : ClientSession :=
-       { input := [true], blind := UnitScalar.ofUnit u3, blindedMsg := (2 : ℕ).bits }
-     let sCli : VOPRFProtoState schnorrDecodableGroups :=
-       { desc := d23, key := 0, pubKey := some (2 : ℕ).bits, clientPending := some sess }
-     let bogus : VOPRFServerResp := { evalElem := (4 : ℕ).bits, proof := { chal := 0, resp := 0 } }
-     ProbOracleComp.runWith (fixedVOPRFRO schnorrDecodableGroups H₁ H₂ Hchal0)
-       (voprfHybridHandle schnorrDecodableGroups {0} (.inr (.deliverToClient bogus)) sCli) () =
-       PMF.pure ((.ack, sCli), ())) := by
-  refine ⟨PMF.support_nonempty _,
-    voprfROSample_hashChal_ne_zero schnorrDecodableGroups out8 0 d23 dummyTr, ?_⟩
-  dsimp only
-  rw [voprf_rejects_zero_chal schnorrDecodableGroups {0} _ _ rfl, ProbOracleComp.runWith_pure]
-
+-- Nonzero honest DLEQ commitment witness on `d23`: `deliverToServer` has nonempty support and
+-- every honest server response in its support has `commitG ≠ encode 0` and `commitA ≠ encode 0`.
 example :
     let H₁ : (d : schnorrDecodableGroups.Desc) → List Bool → schnorrDecodableGroups.Carrier d :=
       fun d _ => schnorrDecodableGroups.generator d
@@ -418,11 +386,10 @@ example :
 
 /-! ### 4. Concrete UC security bounds and non-vacuity witnesses on `d23` -/
 
--- Single-query DLEQ soundness (`≤ 1 / 10`) and per-proof ZK collision (`≤ 2 / 10`) on `d23`.
+-- Single-query DLEQ soundness (`≤ 1 / 11`) and per-proof ZK collision (`≤ 2 / 10`) on `d23`.
 example :
-    (PMF.uniformOfFintype (ZMod (schnorrDecodableGroups.order d23))ˣ).toOuterMeasure
-        {c | IsForgingChal schnorrDecodableGroups d23 dummyTr
-          (c : ZMod (schnorrDecodableGroups.order d23))} ≤ (10 : ℝ≥0∞)⁻¹ :=
+    (PMF.uniformOfFintype (ZMod (schnorrDecodableGroups.order d23))).toOuterMeasure
+        {c | IsForgingChal schnorrDecodableGroups d23 dummyTr c} ≤ (11 : ℝ≥0∞)⁻¹ :=
   prob_isForgingChal_le schnorrDecodableGroups d23 dummyTr
 
 example :
@@ -472,16 +439,16 @@ private theorem corruptServerForgeEnv_withinCalls (κ : ℕ) (z : List Bool) :
   exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1) _).bind fun _ =>
     OracleComp.IsCostBounded.pure _ 0).mono (by decide : 1 + 0 ≤ 1)
 
--- Non-vacuous concrete instantiation of `advantage_voprf_corruptServer_le` (`≤ 1 / 10 < 1`)
--- and `voprf_corruptServer_ucWithinCalls_dummy_indistinguishableWithin` (`≤ 3 / 10 < 1`) on `d23`.
+-- Non-vacuous concrete instantiation of `advantage_voprf_corruptServer_le` (`≤ 1 / 11 < 1`)
+-- and `voprf_corruptServer_ucWithinCalls_dummy_indistinguishableWithin` (`≤ 3 / 11 < 1`) on `d23`.
 example :
     advantage (voprfReal schnorrDecodableGroups d23Gen out8)
       (fvoprf d23Gen out8).toProtocol
       (dummyAdversary 2 _ _) (voprfSim schnorrDecodableGroups out8)
-      ({0} : Finset (Fin 2)) corruptServerForgeEnv 0 [] ≤ (1 : ℝ≥0) / 10 := by
+      ({0} : Finset (Fin 2)) corruptServerForgeEnv 0 [] ≤ (1 : ℝ≥0) / 11 := by
   have h := advantage_voprf_corruptServer_le schnorrDecodableGroups d23Gen out8
     (dummyAdversary 2 _ _) (C := ({0} : Finset (Fin 2))) (by decide) corruptServerForgeEnv 0 []
-    (M := 10) (qChal := 1) (by decide) (fun d hd => by
+    (M := 11) (qChal := 1) (by decide) (fun d hd => by
       simp only [d23Gen, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
       subst hd; exact le_rfl)
     (by simpa only [absorbAdversary_dummy] using corruptServerForgeEnv_chalCost 0 [])
@@ -491,9 +458,9 @@ example :
     advantage (voprfReal schnorrDecodableGroups d23Gen out8)
       (fvoprf d23Gen out8).toProtocol
       (dummyAdversary 2 _ _) (voprfSim schnorrDecodableGroups out8)
-      ({0} : Finset (Fin 2)) corruptServerForgeEnv 0 [] ≤ (3 : ℝ≥0) / 10 := by
+      ({0} : Finset (Fin 2)) corruptServerForgeEnv 0 [] ≤ (3 : ℝ≥0) / 11 := by
   have h := voprf_corruptServer_ucWithinCalls_dummy_indistinguishableWithin schnorrDecodableGroups
-    d23Gen out8 (M := fun _ => 10) (fun _ => by decide) (fun _ d hd => by
+    d23Gen out8 (M := fun _ => 11) (fun _ => by decide) (fun _ d hd => by
       simp only [d23Gen, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
       subst hd; exact le_rfl)
     0 3 ⟨{0}, corruptServerForgeEnv, []⟩ ⟨by decide, corruptServerForgeEnv_withinCalls 0 []⟩
