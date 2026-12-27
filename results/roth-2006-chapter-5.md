@@ -34,7 +34,7 @@ base-`q` entropy is `Real.qaryEntropy q δ / Real.log q`.
 | 5.5 | `mem_alternantCode_binary_narrow_iff` and `sub_le_finrank_alternantCode_binary_narrow` discard the even checks and bound redundancy. |
 | 5.6 | `sub_le_finrank_alternantCode_binary_normalized` includes the zero-locator case. |
 | 5.7 | `binary_extended_alternant_length_sixty_four` proves dimension at least 36 and distance at least 12. The ninth-power check contributes at most three binary constraints. |
-| 5.8 | `Cslib.finrank_splittingField_X_pow_85_sub_one` and `exists_bchCode_binary_length_eighty_five` verify the splitting degree and parameters. The expanded matrix entries are a separate calculation. |
+| 5.8 | `Cslib.finrank_splittingField_X_pow_85_sub_one` and `exists_bchCode_binary_length_eighty_five` verify the splitting degree and parameters. The displayed three check rows are the odd checks from Example 5.5, and `parityCheckCode_basisExpand` gives their binary expansion. |
 | 5.9 | `mem_alternantCode_binary_extended_bch_iff` identifies the extended code via BCH membership and the appended parity bit. |
 
 ## Problems
@@ -74,5 +74,8 @@ concatenation, alternant, and BCH constructions use the existing coding APIs.
 `CyclicMultiplicationRegister.output_messageInput_eq_coeff` proves the
 Figure 5.1 multiplication circuit emits each product coefficient in order.
 The notes' identification of product codes with concatenated codes is
-`linearConcatCode_span_eq_productCode`. The q-ary Reed–Muller duality in the
-notes remains open.
+`linearConcatCode_span_eq_productCode`. `orthogonal_reedMuller` proves the
+q-ary duality in the notes. `reedMuller_eq_eval_restrictDegree_inf` reconciles
+the reduced-polynomial formulation and `reedMuller_one_eq_reedSolomon` gives
+the one-variable identification. `exists_hammingNorm_one_mem_orthogonal_alternantCode`
+gives the weight-one word when exactly one multiplier has nonzero trace.
