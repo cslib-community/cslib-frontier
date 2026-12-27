@@ -30,7 +30,7 @@ base-`q` entropy is `Real.qaryEntropy q δ / Real.log q`.
 | 5.1 | `orthogonal_grsParityCheck_primitive` computes the dual multipliers as `α / v`. |
 | 5.2 | `rothSimplexConcat` uses GF(8) in the basis determined by `X^3 + X + 1`. `rothSimplexConcat_word_mem` verifies the six binary blocks of Figure 5.3. |
 | 5.3 | `rothSimplexConcat_parameters` proves exact dimension 6 and distance 20 at length 42. `minDist_le_of_binary_length_forty_two` proves Griesmer optimality among binary linear codes of dimension 6. |
-| 5.4 | `minDist_bchCode_binary_length_fifteen` verifies exact distance 5. The module also witnesses the GF(16) parameters. The basis-dependent check matrix is a separate calculation. |
+| 5.4 | `basisExpand_rothFifteen_grsParityCheck` verifies the printed binary check matrix entry by entry in the power basis. `rothFifteenCheckMatrix_parameters` proves dimension at least 7 and exact distance 5 for the code defined by that matrix. |
 | 5.5 | `mem_alternantCode_binary_narrow_iff` and `sub_le_finrank_alternantCode_binary_narrow` discard the even checks and bound redundancy. |
 | 5.6 | `sub_le_finrank_alternantCode_binary_normalized` includes the zero-locator case. |
 | 5.7 | `binary_extended_alternant_length_sixty_four` proves dimension at least 36 and distance at least 12. The ninth-power check contributes at most three binary constraints. |
