@@ -89,7 +89,6 @@ it from earlier work. They differ as follows.
 * `CSTN.isConsistentWithDelay_iff_scale`: the program is correct.
 * `CSTN.exists_onlyUsesPast_iff`: with integer bounds, arbitrarily short reaction times are no
   better than a certain fixed one.
-
 * `CSTN.IsDelayedConsistent.mono`: a shorter reaction time does no harm.
 
 ## References
@@ -402,7 +401,8 @@ private theorem spread_add_le {a b : K} (ha : a ∈ T) (h : a < b) :
     exact_mod_cast card_filter_lt_lt_card_filter_lt ha' this
   · have h₁ : (((T.image Int.fract).orderedRank (Int.fract a) : K) + 1) / T.card ≤ 1 :=
       (div_le_one hT).mpr <| by
-        exact_mod_cast (Finset.orderedRank_lt_card ha').trans_le Finset.card_image_le
+        exact_mod_cast (Finset.card_lt_card (Finset.filter_ssubset (p := (· < Int.fract a)).mpr
+          ⟨_, ha', lt_irrefl (Int.fract a)⟩)).trans_le Finset.card_image_le
     have h₂ : (⌊a⌋ : K) + 1 ≤ ⌊b⌋ := by exact_mod_cast hf
     have h₃ : (0 : K) ≤ ((T.image Int.fract).orderedRank (Int.fract b) : K) / T.card := by
       positivity
