@@ -39,20 +39,14 @@ open Logic.PL Finset Function
 
 variable {n w : ℕ}
 
-private theorem two_mul_le_pow (m : ℕ) : 2 * m ≤ 2 ^ m := by
-  cases m with
-  | zero => simp
-  | succ m =>
-    rw [pow_succ, mul_comm (2 ^ m)]
-    exact Nat.mul_le_mul_left _ (Nat.succ_le_of_lt Nat.lt_two_pow_self)
-
 private theorem two_mul_sum_isolated_le {φ : CNF (Fin n)} (hw : ∀ c ∈ φ, c.length ≤ w) :
     2 * (∑ x : BitString n with φ.eval x = true,
       #{i | φ.eval (update x i (!x i)) = false}) ≤ w * 2 ^ n := by
   let X : Finset (BitString n) := {x | φ.eval x = true}
   have h (σ : Equiv.Perm (Fin n)) : 2 * (∑ x ∈ X, (φ.forced σ x).card) ≤ 2 ^ n := by
     rw [mul_sum]
-    exact (sum_le_sum fun _ _ => two_mul_le_pow _).trans (CNF.sum_two_pow_card_forced_le φ σ)
+    exact (sum_le_sum fun _ _ => Nat.mul_le_pow (by decide : 2 ≠ 1) _).trans
+      (CNF.sum_two_pow_card_forced_le φ σ)
   have hsum := sum_le_sum (s := univ) fun σ _ => h σ
   rw [← mul_sum, sum_comm, sum_const, card_univ, Fintype.card_perm,
     Fintype.card_fin, smul_eq_mul] at hsum
