@@ -7,10 +7,13 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeHarvest.SlotDecode
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild.Base
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild.Pass1LeafScan
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild.Pass3Root
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSpace
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.Fin.Prefix
+import CslibFrontier.Foundations.Data.Finset.OrderedFilter
 
 /-!
 # Pass-3 Strict-Ancestor Writeback: Context, Waiting Lists, and Upward Walk
@@ -67,6 +70,8 @@ open Cslib.DataStructure.Dictionary.SubconstantRedundancy
 open BitPackedArray Bitstream InnerStorageTable InnerStorageWait Layout Ops PrimStepCoordProg
 open RootBTree RootPool RootStorage SubtreeHarvest SubtreeSample SubtreeSpace
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm
+open Cslib.ForMathlib.Finset (card_filter_orderedRank filter_finRange_lt_succ_of_mem
+  orderedRank_lt_card)
 
 /-! ## Section 1: Upward-Walk Program, Footprint, and Realization -/
 
@@ -664,7 +669,8 @@ private theorem p3a_walk_one
   obtain ⟨wl, hwl_rep, hwl_inv⟩ := hinv.wait (m + 1) h2m hmlt
   rw [ite_eq_right (Nat.lt_irrefl _)] at hwl_inv
   obtain ⟨_, hcap, hfr_w⟩ := ctx.wait_init (m + 1) h2m hmlt
-  have hcap' := (Nat.add_le_add_left (card_filter_orderedRank ctx.uext_card
+  rw [← ctx.uext_card] at hcap
+  have hcap' := (Nat.add_le_add_left (card_filter_orderedRank Uext
     (fun r => (p3aw_ext h w base u₁ s₀ r).jExt < m + 1)).le _).trans hcap
   obtain ⟨hlen, hfresh, hwl_inv'⟩ := p3a_waitInv_push (Finset.mem_filter.mpr ⟨hk_mem, hj_lt⟩)
     (fun i hi he => let ⟨hiu, hij⟩ := Finset.mem_filter.mp hi
@@ -739,7 +745,7 @@ theorem pass3AncWalk_spec
           Pass3AncWaitAt h w base u₁ hℓ₀ u₀ seeds xk Uext wl₀ s₀ j h2 hlt (k.val + 1) t.mem := by
   intro P tl sw jExt c0
   have ⟨hj1, hjlt⟩ : 1 ≤ jExt ∧ jExt < ℓ₀ :=
-    ctx.ext_range _ (orderedRank_lt_of_card ctx.uext_card hk_mem)
+    ctx.ext_range _ ((orderedRank_lt_card hk_mem).trans_eq ctx.uext_card)
   have h0 : P3AncWalkInv h w base u₁ hℓ₀ u₀ seeds xk Uext wl₀ s₀ sStart k (ℓ₀ - 1 - 0)
       ⟨ℓ₀ - 1, c0⟩ sStart :=
     ⟨rfl, fun j _ _ hj => by

@@ -16,6 +16,7 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Subt
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild.Base
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.UpdateOps.Frame
 import CslibFrontier.Foundations.Data.Fin.Prefix
+import CslibFrontier.Foundations.Data.Finset.OrderedFilter
 import CslibFrontier.Tactic.StrideOmega
 
 /-!
@@ -65,11 +66,10 @@ levels):
   exact realization for `resetCursorProg`.
 * `SubtreeRebuild.pass1ExtCount_zero`, `SubtreeRebuild.pass1ExtCount_skip`: initial value and
   non-overflow step for `pass1ExtCount`.
-* `SubtreeRebuild.filter_finRange_lt_succ_of_mem`, `SubtreeRebuild.subtreeWaitInv_empty`,
-  `SubtreeRebuild.subtreeWaitInv_skip`, `SubtreeRebuild.subtreeWaitInv_push`,
-  `SubtreeRebuild.subtreeWaitRow_skip`: filtered `List.finRange` prefix-append step, empty, skip,
-  and push transitions for `SubtreeWaitInv`, and contiguous waiting-list row transport across
-  non-overflow steps.
+* `SubtreeRebuild.subtreeWaitInv_empty`, `SubtreeRebuild.subtreeWaitInv_skip`,
+  `SubtreeRebuild.subtreeWaitInv_push`, `SubtreeRebuild.subtreeWaitRow_skip`: empty, skip, and push
+  transitions for `SubtreeWaitInv`, and contiguous waiting-list row transport across non-overflow
+  steps.
 * `SubtreeRebuild.realizesBounded_pass1InnerOverflow`,
   `SubtreeRebuild.one_le_memoryCost_pass1InnerOverflow`,
   `SubtreeRebuild.pass1InnerOverflow_seeds_spec`,
@@ -81,11 +81,7 @@ levels):
 
 `pass1InnerOverflow_row_spec` takes `lvl0 ≤ j` and derives the external-slot width bound
 automatically when `lvl0 = j` from `subtreeCount P j j = 1` and the single-fiber `waitCap j`
-bound, so both leaf and inner Pass-1 scans share one overflow-step proof. Section 2 also exposes
-the small `Finset.orderedRank` helpers `SubtreeRebuild.orderedRank_lt_of_card` and
-`SubtreeRebuild.card_filter_orderedRank` for reuse across subtree-rebuild modules (kept here in the
-Cslib namespace rather than in `CslibFrontier/Foundations/Data/Finset/Rank.lean`, which uses the
-Finset namespace). Three closing
+bound, so both leaf and inner Pass-1 scans share one overflow-step proof. Three closing
 unconditional `private example`s exercise (1) `FiberCursorInv` (`zero`, `skip`, and both the
 same-fiber and reset branches of `step`), `pass1ExtCount` (`zero`, `skip`), and both branches of
 `resetCursor_framedTriple`, and, at `U = 2 ^ (2 * L)` (sharing a private witness built from
@@ -121,6 +117,7 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.PrimStepCoordP
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeHarvest
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm
+open Cslib.ForMathlib.Finset (filter_finRange_lt_succ_of_mem)
 
 /-! ## Section 1: Monotone-Fiber Cursor, `resetCursorProg`, and External-Slot Counter -/
 
@@ -235,49 +232,6 @@ theorem pass1ExtCount_skip {len k : ℕ} (lvl0 j : ℕ) {ov : Finset (Fin len)}
   rw [Fin.card_filter_val_lt_succ hk, ite_eq_right hnot, Nat.add_zero]
 
 /-! ## Section 2: Prefix-Push Waiting-List and Row Invariants -/
-
-/-- Extending a filtered `List.finRange` prefix from `k` to `k + 1` appends `⟨k, hk⟩` when
-`⟨k, hk⟩ ∈ S`. -/
-theorem filter_finRange_lt_succ_of_mem {len k : ℕ} {S : Finset (Fin len)}
-    (hk : k < len) (hmem : (⟨k, hk⟩ : Fin len) ∈ S) :
-    (List.finRange len).filter (fun i => decide (i ∈ S ∧ i.val < k + 1)) =
-      (List.finRange len).filter (fun i => decide (i ∈ S ∧ i.val < k)) ++ [⟨k, hk⟩] := by
-  apply ((List.sortedLT_finRange len).pairwise.filter _).sortedLT.eq_of_mem_iff
-    (List.pairwise_append.mpr ⟨(List.sortedLT_finRange len).pairwise.filter _,
-      List.pairwise_singleton _ _, fun a ha b hb => by
-        rw [List.mem_singleton.mp hb]
-        exact (of_decide_eq_true (List.mem_filter.mp ha).2).2⟩).sortedLT
-  intro i
-  simp only [List.mem_append, List.mem_filter, List.mem_finRange, true_and, decide_eq_true_eq,
-    List.mem_singleton, Nat.lt_succ_iff_lt_or_eq, Fin.ext_iff]
-  exact ⟨fun ⟨hi, h⟩ => h.imp (And.intro hi) id,
-    fun h => h.elim (fun ⟨hi, hlt⟩ => ⟨hi, Or.inl hlt⟩)
-      fun he => ⟨(Fin.ext he : i = ⟨k, hk⟩).symm ▸ hmem, Or.inr he⟩⟩
-
-/-- Every element of `Uext` has `orderedRank` strictly below `extLen = Uext.card`. -/
-theorem orderedRank_lt_of_card {len extLen : ℕ} {Uext : Finset (Fin len)}
-    (hcard : Uext.card = extLen) {i : Fin len} (hi : i ∈ Uext) :
-    Uext.orderedRank i < extLen := by
-  have hm := Finset.mem_image_of_mem Uext.orderedRank hi
-  rwa [Finset.image_orderedRank, hcard, Finset.mem_range] at hm
-
-/-- Filtering `Uext` via `Uext.orderedRank` has the same cardinality as on `Finset.range extLen`. -/
-theorem card_filter_orderedRank {len extLen : ℕ} {Uext : Finset (Fin len)}
-    (hcard : Uext.card = extLen) (p : ℕ → Prop) [DecidablePred p] :
-    (Uext.filter fun i => p (Uext.orderedRank i)).card =
-      ((Finset.range extLen).filter p).card := by
-  have himg : (Uext.filter fun i => p (Uext.orderedRank i)).image Uext.orderedRank =
-      (Finset.range extLen).filter p := by
-    ext r
-    rw [Finset.mem_image, Finset.mem_filter, ← hcard, ← Finset.image_orderedRank Uext,
-      Finset.mem_image]
-    refine ⟨fun ⟨i, hif, hr⟩ => ?_, fun ⟨⟨i, hi, hr⟩, hp⟩ => ?_⟩
-    · obtain ⟨hi, hp⟩ := Finset.mem_filter.mp hif
-      exact ⟨⟨i, hi, hr⟩, by rwa [← hr]⟩
-    · exact ⟨i, Finset.mem_filter.mpr ⟨hi, by rwa [hr]⟩, hr⟩
-  rw [← himg, Finset.card_image_of_injOn]
-  exact (Finset.orderedRank_strictMonoOn Uext).injOn.mono
-    (Finset.coe_subset.mpr (Finset.filter_subset _ _))
 
 /-- Waiting-list invariant after pushing all overflow indices in `ov` with `i.val < kBound` in
 increasing index order at level `j` (`2 ≤ j ≤ P.depth`). -/

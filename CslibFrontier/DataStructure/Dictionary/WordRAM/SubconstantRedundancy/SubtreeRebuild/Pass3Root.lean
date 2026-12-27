@@ -64,10 +64,9 @@ bounds `U ≤ 2 ^ w` and `V ≤ 2 ^ w`, each certified with `RealizesBounded .ex
 
 ## Main results
 
-* `SubtreeRebuild.rootBTree_span_eq`, `SubtreeRebuild.rootPoolPot_congr_cnts`,
-  `SubtreeRebuild.exists_root_storageTable`: global-offset alignment of root `u₁`'s `.btree` span,
-  `rootPoolPot` congruence under pointwise-equal active bucket counts, and abstract `StorageTable`
-  construction from injective dense root keys, bounded quotients, and bounded pool values.
+* `SubtreeRebuild.rootBTree_span_eq`, `SubtreeRebuild.exists_root_storageTable`: global-offset
+  alignment of root `u₁`'s `.btree` span, and abstract `StorageTable` construction from injective
+  dense root keys, bounded quotients, and bounded pool values.
 * `SubtreeRebuild.realizesBounded_rootPoolPreAlloc`, `SubtreeRebuild.rootPoolPreAlloc_spec`:
   `RealizesBounded .exact` and `Memory.FramedTriple` (`cost ≤ 2 + (46 * slabSize + 50) * k`,
   amortized `+ 2 + 204 * k`) for `rootPoolPreAllocGenProg`.
@@ -172,12 +171,6 @@ theorem rootBTree_span_eq {w base : ℕ}
     rootSlicesOff fe + u₁ * oneSliceBits fe
   rw [← Nat.add_assoc, ← hs]
   rfl
-
-/-- `rootPoolPot` depends on the count vector only at bucket indices below `e.numRoots`. -/
-theorem rootPoolPot_congr_cnts {e : RootPoolEnv} {c₁ c₂ : ℕ → ℕ} {m : ℕ → ℕ}
-    (hc : ∀ u < e.numRoots, c₁ u = c₂ u) :
-    rootPoolPot e c₁ m = rootPoolPot e c₂ m :=
-  Finset.sum_congr rfl fun u hu => by rw [hc u (Finset.mem_range.mp hu)]
 
 private theorem p3r_rootCountsOf_update {fe : RootForestEnv} {m₀ m₁ : ℕ → ℕ}
     {cnts : ℕ → ℕ} {u₁ c' : ℕ} (hu : u₁ < fe.numRoots)

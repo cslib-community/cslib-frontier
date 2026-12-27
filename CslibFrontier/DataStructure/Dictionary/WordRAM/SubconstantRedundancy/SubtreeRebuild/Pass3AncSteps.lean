@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild.Pass3AncWalk
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild.Pass3Root
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Ready
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootBTree.Insert
@@ -80,6 +81,7 @@ open InnerStorageWait Layout Ops PrimStepCoordProg RootBTree RootPool RootStorag
 open SubtreeSample SubtreeSpace
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm
 open Cslib.Tactic.StrideOmega (mul_add_le_of_lt)
+open Cslib.ForMathlib.Finset (card_filter_orderedRank orderedRank_lt_card)
 
 /-! ## Section 1: Arguments, Footprint, Loop Programs, and Realization -/
 
@@ -800,15 +802,16 @@ theorem pass3Anc_item_slot_inj
       (readExtEntry (mkCanonicalSlotDecodeCfg h w base 0 u₁ 0) s₀.mem
         (Uext.orderedRank i₂)).sExt) : i₁ = i₂ :=
   (Finset.orderedRank_strictMonoOn Uext).injOn h1 h2
-    (ctx.ext_inj _ (orderedRank_lt_of_card ctx.uext_card h1) _
-      (orderedRank_lt_of_card ctx.uext_card h2) hj hs)
+    (ctx.ext_inj _ ((orderedRank_lt_card h1).trans_eq ctx.uext_card) _
+      ((orderedRank_lt_card h2).trans_eq ctx.uext_card) hj hs)
 
 private theorem p3a_inner_slot_lt
     (ctx : Pass3AncCtx h w base ℓ₀ u₁ len extLen opMode h2₀ hℓ₀ u₀ seeds xk Uext valOf
       cnts rawVals tbl₀ wl₀ s₀) {i : Fin len} {j : ℕ} (hi : i ∈ Uext) (h2 : 2 ≤ j)
     (hj : (p3a_ext h w base u₁ s₀ (Uext.orderedRank i)).jExt = j) :
     (p3a_ext h w base u₁ s₀ (Uext.orderedRank i)).sExt < (canonicalSchedule h).tableCap j :=
-  lt_of_lt_of_eq (ctx.ext_inner _ (orderedRank_lt_of_card ctx.uext_card hi) (h2.trans_eq hj.symm))
+  lt_of_lt_of_eq
+    (ctx.ext_inner _ ((orderedRank_lt_card hi).trans_eq ctx.uext_card) (h2.trans_eq hj.symm))
     (congrArg (canonicalSchedule h).tableCap hj)
 
 private theorem p3a_skip_lvl {k : Fin len} {j : ℕ}
@@ -842,7 +845,7 @@ private theorem p3a_keep_root
     fun i hi hlt hj => ?_, fun sl hsl hno => ?_⟩
   · obtain ⟨dk, dq, dv⟩ := hdone i hi ((hk_iff i hi hj).mp hlt) hj
     obtain ⟨ek, eq'⟩ :=
-      hkq _ (pass3Anc_root_slot_lt ctx (orderedRank_lt_of_card ctx.uext_card hi) hj)
+      hkq _ (pass3Anc_root_slot_lt ctx ((orderedRank_lt_card hi).trans_eq ctx.uext_card) hj)
     exact ⟨ek.trans dk, eq'.trans dq, dv⟩
   · obtain ⟨fk, fq, fv⟩ := hfree sl hsl fun i hi hlt hj => hno i hi ((hk_iff i hi hj).mpr hlt) hj
     obtain ⟨ek, eq'⟩ := hkq sl hsl
@@ -1034,14 +1037,14 @@ private theorem p3a_branch_root
   have hc_tc : cnts u₁ ≤ (canonicalTreeLayout h w base).fe.tableCap1 :=
     (hrep.root_bounds u₁ (lt_rootPoolEnv_numRoots ctx.root_lt)).1
   have hsc : e.sExt < cnts u₁ :=
-    pass3Anc_root_slot_lt ctx (orderedRank_lt_of_card ctx.uext_card hk_mem) hj1
+    pass3Anc_root_slot_lt ctx ((orderedRank_lt_card hk_mem).trans_eq ctx.uext_card) hj1
   obtain ⟨_, _, hvs_eq⟩ := hfree e.sExt hsc fun i hi hik hji heq =>
     Nat.ne_of_lt hik (congrArg Fin.val
       (pass3Anc_item_slot_inj ctx hi hk_mem (hji.trans hj1.symm) heq))
   have hrc : ((p3a_rootSet h w base u₁ Uext s₀).filter fun i => i.val < k.val).card ≤
-      p3a_c1 h w base u₁ extLen s₀ :=
-    (Finset.card_filter_le _ _).trans_eq
-      (card_filter_orderedRank ctx.uext_card fun r => (p3a_ext h w base u₁ s₀ r).jExt = 1)
+      p3a_c1 h w base u₁ extLen s₀ := (Finset.card_filter_le _ _).trans_eq
+        ((card_filter_orderedRank Uext fun r => (p3a_ext h w base u₁ s₀ r).jExt = 1).trans
+          (congrArg (fun m => p3a_c1 h w base u₁ m s₀) ctx.uext_card))
   obtain ⟨hp, hft⟩ := p3a_writeRootExt_spec ctx.univ_le hv₁ hmid.wf ctx.root_lt hrep hsc
     (seeds.idAt 1 le_rfl h1d (xk k)).isLt (seeds.quotAt 1 le_rfl h1d (xk k)).isLt
     (valOf k).isLt rfl ((congrArg (· % _) hvs_eq).trans (ctx.root_low k hk_mem hj1))
@@ -1068,8 +1071,8 @@ private theorem p3a_branch_root
       exact ⟨hk', hq', by rw [Function.update_self, Function.update_self]⟩
     · have hsne : (p3a_ext h w base u₁ s₀ (Uext.orderedRank i)).sExt ≠ e.sExt :=
         fun hx => heq (pass3Anc_item_slot_inj ctx hi hk_mem (hji.trans hj1.symm) hx)
-      have hsi :=
-        (pass3Anc_root_slot_lt ctx (orderedRank_lt_of_card ctx.uext_card hi) hji).trans_le hc_tc
+      have hsi := (pass3Anc_root_slot_lt ctx
+        ((orderedRank_lt_card hi).trans_eq ctx.uext_card) hji).trans_le hc_tc
       obtain ⟨dk, dq, dv⟩ := hdone i hi
         (Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hik) fun he => heq (Fin.ext he)) hji
       exact ⟨(hoth _ hsi hsne).1.trans dk, (hoth _ hsi hsne).2.trans dq,
@@ -1161,7 +1164,7 @@ private theorem p3a_branch_inner
   let u := (P.ancestorAt hlt.le u₀).val
   have hjd : e.jExt < P.depth := hlt.trans_le hℓ₀
   have hsc : e.sExt < P.tableCap e.jExt :=
-    ctx.ext_inner _ (orderedRank_lt_of_card ctx.uext_card hk_mem) h2
+    ctx.ext_inner _ ((orderedRank_lt_card hk_mem).trans_eq ctx.uext_card) h2
   obtain ⟨_, hfp⟩ := (hmid.inner e.jExt h2 hlt).2 e.sExt hsc fun i hi hik hji heq =>
     Nat.ne_of_lt hik (congrArg Fin.val (pass3Anc_item_slot_inj ctx hi hk_mem hji heq))
   let ie := nodeInnerTableEnv h w tl.mm.streamBase e.jExt u
@@ -1268,7 +1271,7 @@ private theorem p3a_ext_dispatch
             (Fin.isLt _) (Fin.isLt _) (.inr (by rcases hf with rfl | rfl <;> decide)) hp hj hi)
         (hinv.inner j h2 hlt), hwt₁⟩
   have ⟨hj1, hjlt⟩ : 1 ≤ e.jExt ∧ e.jExt < ℓ₀ :=
-    ctx.ext_range _ (orderedRank_lt_of_card ctx.uext_card hk_mem)
+    ctx.ext_range _ ((orderedRank_lt_card hk_mem).trans_eq ctx.uext_card)
   dsimp only [ra, ia]
   by_cases he1 : e.jExt = 1
   · obtain ⟨hbp, hbft⟩ := p3a_branch_root ctx hinc_bd hk_mem he1 hmid
@@ -1312,7 +1315,7 @@ private theorem p3a_extBody_spec
   have hctx := canonical_preForest_ctx h ctx.univ_le
   have hfr := ctx.frontier_le.trans_eq hinv.fr.symm
   have hfr_f := canonical_forest_frontier hfr
-  have hr_lt := orderedRank_lt_of_card ctx.uext_card hk_mem
+  have hr_lt := (orderedRank_lt_card hk_mem).trans_eq ctx.uext_card
   have hr_wm : r < workMaxSubtreeItems P := hr_lt.trans_le (ctx.uext_card.symm.le.trans
     (((Finset.card_le_univ Uext).trans_eq (Fintype.card_fin len)).trans ctx.len_le))
   have hend : b + 4 * fb ≤ forestBitOffOf P :=
@@ -1577,7 +1580,8 @@ theorem pass3AncLoop_spec
   · have hs := hi.slice h1
     dsimp only [p3a_rootSet] at hs
     rw [Finset.filter_true_of_mem (fun i _ => i.isLt),
-      card_filter_orderedRank ctx.uext_card fun r => (p3a_ext h w base u₁ s₀ r).jExt = 1] at hs
+      card_filter_orderedRank Uext (fun r => (p3a_ext h w base u₁ s₀ r).jExt = 1),
+      ctx.uext_card] at hs
     rwa [hc1]
   · by_contra hle
     rw [ite_eq_right hle] at hms

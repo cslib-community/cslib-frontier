@@ -80,6 +80,7 @@ open BitPackedArray Bitstream ClmulTabProg DfsCoordSpec DfsLevelDesc InnerStorag
 open InnerStorageWait Layout Ops RootBTree RootPool RootStorage SubtreeHarvest SubtreeSample
 open SubtreeSpace
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm
+open Cslib.ForMathlib.Finset (orderedRank_lt_card)
 
 /-! ## Section 1: Costs, Finalization, Top-Level Program, and Realization -/
 
@@ -515,7 +516,8 @@ private theorem p3a_root_final_props
   have hle_c := (Nat.le_add_right _ _).trans_eq ctx.cnt_u.symm
   have hkeep (sl : ℕ) (h1 : sl < readRootCount fe s₀.mem u₁)
       (hno : ∀ r < extLen, (ex r).jExt = 1 → (ex r).sExt ≠ sl) :=
-    hfree sl (h1.trans_le hle_c) fun i hi _ => hno _ (orderedRank_lt_of_card ctx.uext_card hi)
+    hfree sl (h1.trans_le hle_c) fun i hi _ =>
+      hno _ ((orderedRank_lt_card hi).trans_eq ctx.uext_card)
   have hinj : ∀ s₁ < cnts u₁, ∀ s₂ < cnts u₁,
       readRootKey fe mem u₁ s₁ = readRootKey fe mem u₁ s₂ → s₁ = s₂ := fun s₁ hs₁ s₂ hs₂ he => by
     rcases p3a_root_slot_cases ctx hs₁ with ⟨i₁, h1, j1, rfl⟩ | ⟨o1, n1⟩ <;>
@@ -550,7 +552,7 @@ private theorem p3a_root_final_props
   refine ⟨?_, fun ⟨hsl, hke⟩ => ?_⟩
   · rintro (⟨i, hif, _, hki, rfl⟩ | ⟨⟨⟨ho, hko⟩, hcl⟩, _⟩)
     · obtain ⟨hi, hj⟩ := Finset.mem_filter.mp hif
-      exact ⟨pass3Anc_root_slot_lt ctx (orderedRank_lt_of_card ctx.uext_card hi) hj,
+      exact ⟨pass3Anc_root_slot_lt ctx ((orderedRank_lt_card hi).trans_eq ctx.uext_card) hj,
         (hdone i hi i.isLt hj).1.trans hki⟩
     · have hno (r : ℕ) (hr : r < extLen) (hj : (ex r).jExt = 1) : (ex r).sExt ≠ sl := fun hs =>
         (ctx.ext_root r hr hj).elim
@@ -651,7 +653,7 @@ private theorem p3a_mk_inner_tbl
     have he : ho.choose = i := pass3Anc_item_slot_inj ctx mi hi (ji.trans hj.symm) ci
     simp only [slots, pay, dite_eq_left ho, he, and_self]
   · have ho : ¬ occ sl := fun ⟨i, hi, hj, hs⟩ =>
-      hno _ (orderedRank_lt_of_card ctx.uext_card hi) hj hs
+      hno _ ((orderedRank_lt_card hi).trans_eq ctx.uext_card) hj hs
     exact ⟨dite_eq_right ho, dite_eq_right ho⟩
   · rw [p3a_card_dom_eq, p3a_card_dom_eq]
     refine congrArg Finset.card (Finset.filter_congr fun sl _ => ?_)
@@ -659,7 +661,8 @@ private theorem p3a_mk_inner_tbl
     by_cases ho : occ sl
     · obtain ⟨mi, ji, ci⟩ := ho.choose_spec
       rw [dite_eq_left ho, Option.isSome_some]
-      have hs' := hocc _ (orderedRank_lt_of_card ctx.uext_card mi) ji (lt_of_eq_of_lt ci sl.isLt)
+      have hs' := hocc _ ((orderedRank_lt_card mi).trans_eq ctx.uext_card) ji
+        (lt_of_eq_of_lt ci sl.isLt)
       rw [show (⟨_, lt_of_eq_of_lt ci sl.isLt⟩ : Fin (P.tableCap j)) = sl from Fin.ext ci] at hs'
       exact ⟨fun _ => hs', fun _ => rfl⟩
     · rw [dite_eq_right ho]
@@ -1148,10 +1151,11 @@ private theorem p3a_loopAndFin_spec
     fun j h2 hlt => p3a_build_inner_tbl ctx h2 hlt (hinn_t j h2 hlt), hwt_t, fun hc0 => ?_⟩
   · obtain ⟨dk, dq, dv⟩ := hdone i hi i.isLt hj
     obtain ⟨ek, eq'⟩ :=
-      hp.kq _ (pass3Anc_root_slot_lt ctx (orderedRank_lt_of_card ctx.uext_card hi) hj)
+      hp.kq _ (pass3Anc_root_slot_lt ctx ((orderedRank_lt_card hi).trans_eq ctx.uext_card) hj)
     exact ⟨ek.trans dk, eq'.trans dq, dv⟩
   · have hsc : s < cnts u₁ := hs.trans_le ((Nat.le_add_right _ _).trans_eq ctx.cnt_u.symm)
-    obtain ⟨fk, fq, fv⟩ := hfree s hsc fun i hi _ => hno _ (orderedRank_lt_of_card ctx.uext_card hi)
+    obtain ⟨fk, fq, fv⟩ := hfree s hsc fun i hi _ =>
+      hno _ ((orderedRank_lt_card hi).trans_eq ctx.uext_card)
     obtain ⟨ek, eq'⟩ := hp.kq s hsc
     exact ⟨ek.trans fk, eq'.trans fq, fv⟩
   · have ha := ham fun u hu₂ hne => (hc0 u hu₂ hne).trans
@@ -1518,8 +1522,8 @@ private theorem p3a_wit_ctx1_of {L : ℕ}
   let P := canonicalSchedule h
   have hv₇ := canonical_rootForestEnvValid (base := 0) h le_rfl le_rfl hb₇.fr
   have hrk0 (i : Fin 1) : ({0} : Finset (Fin 1)).orderedRank i = 0 :=
-    Nat.lt_one_iff.mp (orderedRank_lt_of_card (Finset.card_singleton 0)
-      (Finset.mem_singleton.mpr (Fin.eq_zero i)))
+    Nat.lt_one_iff.mp ((orderedRank_lt_card
+      (Finset.mem_singleton.mpr (Fin.eq_zero i))).trans_eq (Finset.card_singleton 0))
   have he (r : ℕ) (hr : r < 1) :
       readExtEntry (mkCanonicalSlotDecodeCfg h (2 * L) 0 0 0 0) s₇.mem r = ⟨1, 0, 0, 0⟩ := by
     rwa [Nat.lt_one_iff.mp hr]
