@@ -26,7 +26,8 @@ Intermediate Word-RAM realization step toward `#5349` ([LiLiangYuZhou2024]; [Pat
 sub-table layout (`MinimapReplaceLayout`, `MinimapTransRep`, `MinimapReplaceCtx`), the bounded
 slot-relocation loop (`minimapRelocStepProg`, `minimapRelocLoopProg`), and atomic fixed-capacity
 leaf key replacement (`minimapReplaceGenProg`, realizing `Minimap.replace`) as parameter-free
-(`¬ReadsWidth`) `Memory.Prog` subroutines certified via `Memory.FramedTriple` and `Realizes .exact`.
+(`¬ReadsWidth`) `Memory.Prog` subroutines certified via `Memory.FramedTriple`,
+`RealizesBounded .exact`, and `Realizes .exact`.
 The full dynamic dictionary tree combining routing layers with leaf minimaps, together with table
 initialization for `MinimapTransRep` from a sampled `DynamicMatching.Scheme`, remains open under
 `#5349`.
@@ -56,13 +57,14 @@ records, and Word-RAM realizations are original formalization infrastructure ove
   `evalRelocOps_succ_right`, `evalRelocOps_add`, `evalRelocOps_snoc`: relocation bytecode
   roundtrip, range bound, and `evalRelocOps` composition laws.
 * `MinimapTransRep.congr`: frame congruence for shared transition and relocation tables.
-* `realizes_minimapRelocLoop`, `minimapRelocLoop_framedTriple` (`≤ 14 * numOps`),
-  `iterationSafe_minimapRelocLoop`: relocation loop safety, framing, and uniform `Realizes .exact`
-  certificates.
+* `realizesBounded_minimapRelocStep`, `realizesBounded_minimapRelocLoop`,
+  `minimapRelocLoop_framedTriple` (`≤ 14 * numOps`), `iterationSafe_minimapRelocLoop`: relocation
+  step and loop safety, framing, and uniform `RealizesBounded .exact` certificates.
 * `minimapReplace_framedTriple` (`≤ 112 * rounds + 204`),
-  `minimapReplace_framedTriple_of_notMem` (`≤ 8`), `realizes_minimapReplaceGen`: framed
-  specifications (including `LeafMinimapRep` refinement, disjoint-bit preservation, and external
-  memory framing) and uniform `Realizes .exact` certificate for atomic leaf key replacement.
+  `minimapReplace_framedTriple_of_notMem` (`≤ 8`), `realizesBounded_minimapReplaceGen`,
+  `realizes_minimapReplaceGen`: framed specifications (including `LeafMinimapRep` refinement,
+  disjoint-bit preservation, and external memory framing) and uniform `RealizesBounded .exact` and
+  `Realizes .exact` certificates for atomic leaf key replacement.
 
 ## References
 
@@ -704,10 +706,13 @@ private theorem reloc_disj_slots {a : RelocArgs} {idx : ℕ} (hidx : idx < 2 * a
   · left
     omega
 
-theorem realizes_minimapRelocStep :
-    Realizes .exact minimapRelocStepProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`minimapRelocStepProg`. -/
+theorem realizesBounded_minimapRelocStep :
+    RealizesBounded .exact minimapRelocStepProg WordEncoding.encode WordEncoding.encode
       MinimapRelocStepPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_readLeafSlotGen, realizes_writeLeafSlotGen]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_readLeafSlotGen,
+    realizesBounded_writeLeafSlotGen]
   all_goals
     clear hwords
     rcases d with ⟨a, st⟩
@@ -763,14 +768,15 @@ theorem realizes_minimapRelocStep :
 def minimapRelocLoopProg : (RelocArgs × RelocState) × ℕ → Memory.Prog RelocState
   | ((args, st), numOps) => iterate minimapRelocStepProg args numOps st
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `minimapRelocLoopProg`. -/
-theorem realizes_minimapRelocLoop :
-    Realizes .exact minimapRelocLoopProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`minimapRelocLoopProg`. -/
+theorem realizesBounded_minimapRelocLoop :
+    RealizesBounded .exact minimapRelocLoopProg WordEncoding.encode WordEncoding.encode
       (fun w ((args, st), numOps) s =>
         iterationSafe minimapRelocStepProg MinimapRelocStepPre w args numOps st s)
       (fun _ _ => 0) :=
-  Realizes.iterate₀ (WordEncoding.encode (α := RelocArgs)) (WordEncoding.encode (α := RelocState))
-    realizes_minimapRelocStep fun ⟨a, st⟩ s => by
+  RealizesBounded.iterate₀ (WordEncoding.encode (α := RelocArgs))
+    (WordEncoding.encode (α := RelocState)) realizesBounded_minimapRelocStep fun ⟨a, st⟩ s => by
       dsimp only [minimapRelocStepProg]
       simp only [pure_bind, memoryCost_bind', memoryCost_readBitsAtGenProg]
       omega
@@ -1037,8 +1043,8 @@ private theorem add_mul_parts_lt {u p v b : ℕ} (hp : 1 ≤ p) (h : u + p * v <
   let h1 : p * v < b := (Nat.le_add_left _ _).trans_lt h
   ⟨h1, (Nat.le_mul_of_pos_left v hp).trans_lt h1⟩
 
-private theorem realizes_spliceBaseKGen :
-    Realizes .exact spliceBaseKGenProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_spliceBaseKGen :
+    RealizesBounded .exact spliceBaseKGenProg WordEncoding.encode WordEncoding.encode
       SpliceBaseKPre (fun _ _ => 0) := by
   realize
   all_goals
@@ -1172,10 +1178,10 @@ private theorem minimapReadTrans_framedTriple {w totalBits : ℕ} {q : TransQuer
       3 * q.ctx.layout.slotBits, q.ctx.env.w⟩) hew hw htm_lt hfr).call_eq (c₂ := 0) subset_rfl
     (Memory.FramedTriple.pure ⟨rfl, rfl⟩)
 
-private theorem realizes_minimapReadTransGen :
-    Realizes .exact minimapReadTransGenProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_minimapReadTransGen :
+    RealizesBounded .exact minimapReadTransGenProg WordEncoding.encode WordEncoding.encode
       MinimapReadTransPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen]
+  realize [realizesBounded_readBitsAtGen]
   all_goals
     clear hwords
     obtain ⟨totalBits, rfl, hsb1, hsub_w, hslb1, hmeta_w, h2n1,
@@ -1277,10 +1283,10 @@ private theorem minimapUpdateSpill_framedTriple {w totalBits : ℕ} {u : SpillUp
           ((hrt (u.rNew + 1) (by omega)).call_eq (c₂ := 2) subset_rfl
             ((hrt _ (by omega)).call_eq (c₂ := 0) subset_rfl (spliceBaseK_framedTriple _ s)))))
 
-private theorem realizes_minimapUpdateSpillGen :
-    Realizes .exact minimapUpdateSpillGenProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_minimapUpdateSpillGen :
+    RealizesBounded .exact minimapUpdateSpillGenProg WordEncoding.encode WordEncoding.encode
       MinimapUpdateSpillPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_spliceBaseKGen]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_spliceBaseKGen]
   all_goals
     clear hwords
     obtain ⟨totalBits, rfl, hKw, hhdr_pos, hhdr_w, hKn_w,
@@ -2158,13 +2164,15 @@ private theorem replace_sub_pres {w totalBits Q V : ℕ} {ctx : MinimapReplaceCt
     Nat.div_le_self _ _, Nat.mod_le _ _,
     Nat.pow_pos (hc.tables_rep.spillRadix_eq ▸ hc.tables_rep.spillRadix_pos)⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `minimapReplaceGenProg`. -/
-theorem realizes_minimapReplaceGen :
-    Realizes .exact minimapReplaceGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`minimapReplaceGenProg`. -/
+theorem realizesBounded_minimapReplaceGen :
+    RealizesBounded .exact minimapReplaceGenProg WordEncoding.encode WordEncoding.encode
       MinimapReplacePre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_minimapLookupHeaderGen, realizes_minimapReadTransGen,
-    realizes_packLeafSpilloverGen, realizes_minimapUpdateSpillGen, realizes_minimapRelocLoop,
-    realizes_writeLeafSlotGen, realizes_writeBitsAtGen]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_minimapLookupHeaderGen,
+    realizesBounded_minimapReadTransGen, realizesBounded_packLeafSpilloverGen,
+    realizesBounded_minimapUpdateSpillGen, realizesBounded_minimapRelocLoop,
+    realizesBounded_writeLeafSlotGen, realizesBounded_writeBitsAtGen]
   all_goals
     clear hwords
     rcases d with ⟨ctx, xOld, newEntry⟩
@@ -2212,6 +2220,12 @@ theorem realizes_minimapReplaceGen :
             dsimp only
             rwa [hloop_fr])
          | omega)
+
+/-- Uniform parameter-free `Realizes .exact` certificate for `minimapReplaceGenProg`. -/
+theorem realizes_minimapReplaceGen :
+    Realizes .exact minimapReplaceGenProg WordEncoding.encode WordEncoding.encode
+      MinimapReplacePre (fun _ _ => 0) :=
+  realizesBounded_minimapReplaceGen.toRealizes
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimapReplace
 
