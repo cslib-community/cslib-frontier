@@ -656,53 +656,16 @@ uniform diameter condition could be stronger than connectivity. -/
 def IsLinked {α : Type u} {β : Type v} (R : Set (α × β)) : Prop :=
   ∃ d : ℕ, 0 < d ∧ relPow (SetRel.comp R (SetRel.inv R)) d = Set.univ
 
-/-- Inductive arity extension of common right neighbors when `A` is `IsAbsFree23`: if every
-`k`-tuple
-in `α` (`k ≥ 2`) shares a right `R`-neighbor, then so does every `(k + 1)`-tuple. -/
-private theorem exists_common_neighbor_succ {α : Type u} {β : Type v} [Finite α]
-    {A : SymAlg α} {B : SymAlg β} (hA : IsAbsFree23 A)
-    {R : Set (α × β)} (hR : IsSubalg (A.prod B) R) {k : ℕ} (hk : 2 ≤ k)
-    (ih : ∀ s : Fin k → α, ∃ b : β, ∀ i, (s i, b) ∈ R)
-    (s : Fin (k + 1) → α) : ∃ b : β, ∀ i, (s i, b) ∈ R := by
-  by_contra hno
-  let E : Set (α × α) :=
-    {p | ∃ b : β, (∀ i : Fin (k - 1), (s ⟨i.val, by omega⟩, b) ∈ R) ∧ (p.1, b) ∈ R ∧ (p.2, b) ∈ R}
-  have hEsub : IsSubalg (A.prod A) E := fun {r} hr x hx => by
-    choose b hb1 hb2 hb3 using hx
-    refine ⟨B.op r hr b, fun i => ?_,
-      hR.op_mem hr (fun j => ((x j).1, b j)) hb2, hR.op_mem hr (fun j => ((x j).2, b j)) hb3⟩
-    have h := hR.op_mem hr (fun j => (s ⟨i.val, by omega⟩, b j)) fun j => hb1 j i
-    change (A.op r hr (fun _ => s ⟨i.val, by omega⟩), B.op r hr b) ∈ R at h
-    rwa [A.op_idem] at h
-  have hpair : ∀ a : α, (a, a) ∈ E ∧ (s ⟨0, by omega⟩, a) ∈ E := fun a => by
-    let s' : Fin k → α := fun i => if _ : i.val < k - 1 then s ⟨i.val, by omega⟩ else a
-    obtain ⟨b, hb⟩ := ih s'
-    have hpre : ∀ i : Fin (k - 1), (s ⟨i.val, by omega⟩, b) ∈ R := fun i => by
-      simpa only [s', i.isLt, ↓reduceDIte] using hb ⟨i.val, by omega⟩
-    have hlast : (a, b) ∈ R := by simpa only [s', lt_irrefl, ↓reduceDIte] using hb ⟨k - 1, by omega⟩
-    have h0 : (s ⟨0, by omega⟩, b) ∈ R := by
-      simpa only [s', show 0 < k - 1 by omega, ↓reduceDIte] using hb ⟨0, by omega⟩
-    exact ⟨⟨b, hpre, hlast, hlast⟩, ⟨b, hpre, h0, hlast⟩⟩
-  have hCne : {a : α | ∀ a' : α, (a, a') ∈ E}.Nonempty := ⟨s ⟨0, by omega⟩, fun a => (hpair a).2⟩
-  have hCneU : {a : α | ∀ a' : α, (a, a') ∈ E} ≠ Set.univ := fun hU => by
-    have hak : s ⟨k - 1, by omega⟩ ∈ {a : α | ∀ a' : α, (a, a') ∈ E} := by rw [hU]; trivial
-    obtain ⟨b, hb1, hbk, hbk1⟩ := hak (s ⟨k, by omega⟩)
-    refine hno ⟨b, fun i => ?_⟩
-    by_cases hi : i.val < k - 1
-    · exact hb1 ⟨i.val, hi⟩
-    · by_cases hi' : i.val = k - 1
-      · rwa [show i = ⟨k - 1, by omega⟩ from Fin.ext hi']
-      · rwa [show i = ⟨k, by omega⟩ from Fin.ext (show i.val = k by have := i.isLt; omega)]
-  exact hA 3 (Or.inr rfl) _ hCne hCneU
-    (left_center_ternary_absorbing_of_no_binabs hA.isBinAbsFree hEsub
-      (fun a => ⟨a, (hpair a).1⟩))
-
-/-- Every `2`-linked (`R.comp R.inv = Set.univ`) subdirect subalgebra relation between finite
-`IsAbsFree23` algebras is `Set.univ`. -/
-private theorem full_of_two_linked {α : Type u} {β : Type v} [Finite α] [Finite β]
-    {A : SymAlg α} {B : SymAlg β} (hA : IsAbsFree23 A) (hB : IsAbsFree23 B)
-    {R : Set (α × β)} (hR : IsSubalg (A.prod B) R) (hSub : IsSubdirect R)
-    (h2 : SetRel.comp R (SetRel.inv R) = Set.univ) :
+/-- If `R : SetRel α β` is `2`-linked on a finite left carrier `α`, admits a common-neighbor
+arity-extension step for every `k ≥ 2`, and has no proper nonempty right center, then
+`R = Set.univ`. -/
+theorem eq_univ_of_two_linked {α : Type u} {β : Type v} [Finite α] {R : SetRel α β}
+    (h2 : SetRel.comp R (SetRel.inv R) = Set.univ)
+    (hstep : ∀ {k : ℕ}, 2 ≤ k →
+      (∀ s : Fin k → α, ∃ b : β, ∀ i, (s i, b) ∈ R) →
+      ∀ s : Fin (k + 1) → α, ∃ b : β, ∀ i, (s i, b) ∈ R)
+    (hcenter : {b : β | ∀ a : α, (a, b) ∈ R}.Nonempty →
+      {b : β | ∀ a : α, (a, b) ∈ R} = Set.univ) :
     R = Set.univ := by
   classical
   have : Fintype α := Fintype.ofFinite α
@@ -711,28 +674,116 @@ private theorem full_of_two_linked {α : Type u} {β : Type v} [Finite α] [Fini
   have h2_init : ∀ s : Fin 2 → α, ∃ b : β, ∀ i, (s i, b) ∈ R := fun s => by
     have ⟨b, hb0, hb1⟩ : (s 0, s 1) ∈ SetRel.comp R (SetRel.inv R) := by rw [h2]; trivial
     exact ⟨b, fun i => by fin_cases i <;> assumption⟩
-  have hfor_all : ∀ d, ∀ s : Fin (2 + d) → α, ∃ b : β, ∀ i, (s i, b) ∈ R := by
-    intro d; induction d with
+  have hfor_all : ∀ d, ∀ s : Fin (2 + d) → α, ∃ b : β, ∀ i, (s i, b) ∈ R := fun d => by
+    induction d with
     | zero => exact h2_init
-    | succ d ih => exact exists_common_neighbor_succ hA hR (show 2 ≤ 2 + d by omega) ih
-  have hex_b₀ : ∃ b₀ : β, ∀ a : α, (a, b₀) ∈ R := by
+    | succ d ih => exact hstep (Nat.le_add_right 2 d) ih
+  have hne : {b : β | ∀ a : α, (a, b) ∈ R}.Nonempty := by
     by_cases hc : Fintype.card α ≤ 1
     · obtain ⟨a₀⟩ := not_isEmpty_iff.mp hαEmpty
-      obtain ⟨b₀, hb₀⟩ := hSub.1 a₀
+      obtain ⟨b₀, hb₀⟩ := h2_init (fun _ => a₀)
       have : Subsingleton α := Fintype.card_le_one_iff_subsingleton.mp hc
-      exact ⟨b₀, fun a => Subsingleton.elim a a₀ ▸ hb₀⟩
+      exact ⟨b₀, fun a => Subsingleton.elim a a₀ ▸ hb₀ 0⟩
     · let e : Fin (2 + (Fintype.card α - 2)) ≃ α :=
         (finCongr (by omega)).trans (Fintype.equivFin α).symm
       obtain ⟨b₀, hb₀⟩ := hfor_all (Fintype.card α - 2) e
       exact ⟨b₀, fun a => by simpa only [Equiv.apply_symm_apply] using hb₀ (e.symm a)⟩
-  by_contra hneU
-  have hCneU : {b : β | ∀ a : α, (b, a) ∈ SetRel.inv R} ≠ Set.univ := fun hU =>
-    hneU <| Set.eq_univ_of_forall fun ⟨a, b⟩ =>
-      (show b ∈ {b : β | ∀ a : α, (b, a) ∈ SetRel.inv R} by rw [hU]; trivial) a
-  obtain ⟨b₀, hb₀⟩ := hex_b₀
-  have hCne : {b : β | ∀ a : α, (b, a) ∈ SetRel.inv R}.Nonempty := ⟨b₀, hb₀⟩
-  exact hB 3 (Or.inr rfl) _ hCne hCneU
-    (left_center_ternary_absorbing_of_no_binabs hA.isBinAbsFree (isSubalg_inv hR) hSub.2)
+  exact Set.eq_univ_of_forall fun ⟨a, b⟩ => Set.eq_univ_iff_forall.mp (hcenter hne) b a
+
+/-- If `R : SetRel α β` is linked, and `R` together with every subdirect power
+`relPow (R.comp R.inv) n` equals `Set.univ` whenever it is `2`-linked, then `R = Set.univ`. -/
+theorem eq_univ_of_isLinked {α : Type u} {β : Type v} {R : SetRel α β}
+    (hLink : IsLinked R)
+    (hR2 : SetRel.comp R (SetRel.inv R) = Set.univ → R = Set.univ)
+    (hPow2 : ∀ n : ℕ, IsSubdirect (relPow (SetRel.comp R (SetRel.inv R)) n) →
+      (relPow (SetRel.comp R (SetRel.inv R)) n).comp
+        (relPow (SetRel.comp R (SetRel.inv R)) n).inv = Set.univ →
+      relPow (SetRel.comp R (SetRel.inv R)) n = Set.univ) :
+    R = Set.univ := by
+  classical
+  let RR : SetRel α α := SetRel.comp R (SetRel.inv R)
+  have hRRrev : RR.inv = RR := (SetRel.inv_comp R R.inv).trans (by rw [SetRel.inv_inv])
+  let d := Nat.find hLink
+  have hd_spec : 0 < d ∧ relPow RR d = Set.univ := Nat.find_spec hLink
+  have hRRrefl : ∀ a, (a, a) ∈ RR := fun a => by
+    have haa : (a, a) ∈ relPow RR ((d - 1) + 1) := by
+      rw [Nat.sub_add_cancel hd_spec.1, hd_spec.2]; trivial
+    obtain ⟨_, _, b, _, hba⟩ := haa
+    exact ⟨b, hba, hba⟩
+  by_cases hd1 : d = 1
+  · exact hR2 (by simpa only [relPow, hd1, SetRel.id_comp] using hd_spec.2)
+  · have hQrefl : ∀ a, (a, a) ∈ relPow RR (d - 1) :=
+      fun a => relPow_mono_of_refl hRRrefl (Nat.zero_le _) rfl
+    have hQ2 : (relPow RR (d - 1)).comp (relPow RR (d - 1)).inv = Set.univ := by
+      rw [inv_relPow hRRrev (d - 1), relPow_add]
+      exact Set.eq_univ_of_subset
+        (relPow_mono_of_refl hRRrefl (by omega : d ≤ (d - 1) + (d - 1))) hd_spec.2
+    have hQuniv := hPow2 (d - 1) ⟨fun a => ⟨a, hQrefl a⟩, fun a => ⟨a, hQrefl a⟩⟩ hQ2
+    exact (Nat.find_min hLink (by omega : d - 1 < d) ⟨by omega, hQuniv⟩).elim
+
+/-- If every `k`-tuple (`k ≥ 2`) in `α` has a common right neighbor in `R : SetRel α β`, then a
+`(k + 1)`-tuple `s` also has a common right neighbor provided the binary relation on `α` of sharing
+a right `R`-neighbor with the prefix `s 0, …, s (k - 2)` has universal left center whenever it is
+reflexive and its left center is nonempty. -/
+theorem exists_common_neighbor_succ_of_center {α : Type u} {β : Type v} {R : SetRel α β}
+    {k : ℕ} (hk : 2 ≤ k) (ih : ∀ t : Fin k → α, ∃ b : β, ∀ i, (t i, b) ∈ R)
+    (s : Fin (k + 1) → α)
+    (hcenter :
+      let E : SetRel α α :=
+        {p | ∃ b : β, (∀ i : Fin (k - 1), (s ⟨i.val, by omega⟩, b) ∈ R) ∧
+          (p.1, b) ∈ R ∧ (p.2, b) ∈ R}
+      (∀ a : α, (a, a) ∈ E) →
+      {a : α | ∀ a' : α, (a, a') ∈ E}.Nonempty →
+      {a : α | ∀ a' : α, (a, a') ∈ E} = Set.univ) :
+    ∃ b : β, ∀ i, (s i, b) ∈ R := by
+  have hpre : ∀ a : α, ∃ b : β,
+      (∀ i : Fin (k - 1), (s ⟨i.val, by omega⟩, b) ∈ R) ∧ (a, b) ∈ R := fun a => by
+    obtain ⟨b, hb⟩ := ih fun i => if i.val < k - 1 then s ⟨i.val, by omega⟩ else a
+    exact ⟨b,
+      fun i => by simpa only [i.isLt, ↓reduceIte] using hb ⟨i.val, by omega⟩,
+      by simpa only [lt_irrefl, ↓reduceIte] using hb ⟨k - 1, by omega⟩⟩
+  have huniv := hcenter
+    (fun a => let ⟨b, h, ha⟩ := hpre a; ⟨b, h, ha, ha⟩)
+    ⟨s ⟨0, by omega⟩, fun a => let ⟨b, h, ha⟩ := hpre a; ⟨b, h, h ⟨0, by omega⟩, ha⟩⟩
+  obtain ⟨b, h, hk1, hk2⟩ :=
+    Set.eq_univ_iff_forall.mp huniv (s ⟨k - 1, by omega⟩) (s ⟨k, by omega⟩)
+  refine ⟨b, fun i => ?_⟩
+  by_cases hi : i.val < k - 1
+  · exact h ⟨i.val, hi⟩
+  · by_cases hi' : i.val = k - 1
+    · rwa [show i = ⟨k - 1, by omega⟩ from Fin.ext hi']
+    · rwa [show i = ⟨k, by omega⟩ from Fin.ext (show i.val = k by omega)]
+
+/-- Inductive arity extension of common right neighbors when `A` is `IsAbsFree23`: if every
+`k`-tuple
+in `α` (`k ≥ 2`) shares a right `R`-neighbor, then so does every `(k + 1)`-tuple. -/
+private theorem exists_common_neighbor_succ {α : Type u} {β : Type v} [Finite α]
+    {A : SymAlg α} {B : SymAlg β} (hA : IsAbsFree23 A)
+    {R : Set (α × β)} (hR : IsSubalg (A.prod B) R) {k : ℕ} (hk : 2 ≤ k)
+    (ih : ∀ s : Fin k → α, ∃ b : β, ∀ i, (s i, b) ∈ R)
+    (s : Fin (k + 1) → α) : ∃ b : β, ∀ i, (s i, b) ∈ R := by
+  refine exists_common_neighbor_succ_of_center hk ih s fun hrefl hne =>
+    by_contra fun hneU => hA 3 (Or.inr rfl) _ hne hneU
+      (left_center_ternary_absorbing_of_no_binabs hA.isBinAbsFree ?_ fun a => ⟨a, hrefl a⟩)
+  intro r hr x hx
+  choose b hb1 hb2 hb3 using hx
+  refine ⟨B.op r hr b, fun i => ?_,
+    hR.op_mem hr (fun j => ((x j).1, b j)) hb2, hR.op_mem hr (fun j => ((x j).2, b j)) hb3⟩
+  have h := hR.op_mem hr (fun j => (s ⟨i.val, by omega⟩, b j)) fun j => hb1 j i
+  change (A.op r hr (fun _ => s ⟨i.val, by omega⟩), B.op r hr b) ∈ R at h
+  rwa [A.op_idem] at h
+
+/-- Every `2`-linked (`R.comp R.inv = Set.univ`) subdirect subalgebra relation between finite
+`IsAbsFree23` algebras is `Set.univ`. -/
+private theorem full_of_two_linked {α : Type u} {β : Type v} [Finite α] [Finite β]
+    {A : SymAlg α} {B : SymAlg β} (hA : IsAbsFree23 A) (hB : IsAbsFree23 B)
+    {R : Set (α × β)} (hR : IsSubalg (A.prod B) R) (hSub : IsSubdirect R)
+    (h2 : SetRel.comp R (SetRel.inv R) = Set.univ) :
+    R = Set.univ :=
+  eq_univ_of_two_linked h2 (fun hk ih => exists_common_neighbor_succ hA hR hk ih)
+    fun hCne => by_contra fun hCneU =>
+      hB 3 (Or.inr rfl) _ hCne hCneU
+        (left_center_ternary_absorbing_of_no_binabs hA.isBinAbsFree (isSubalg_inv hR) hSub.2)
 
 /-- **Barto–Kozik Absorption Theorem for `IsAbsFree23` symmetric-operation algebras**: every linked
 subdirect subalgebra relation `R ⊆ α × β` between finite `IsAbsFree23` algebras equals `Set.univ`
@@ -741,28 +792,9 @@ theorem subdirect_linked_eq_univ {α : Type u} {β : Type v} [Finite α] [Finite
     {A : SymAlg α} {B : SymAlg β} (hA : IsAbsFree23 A) (hB : IsAbsFree23 B)
     {R : Set (α × β)} (hR : IsSubalg (A.prod B) R) (hSub : IsSubdirect R)
     (hLink : IsLinked R) :
-    R = Set.univ := by
-  classical
-  let RR : SetRel α α := SetRel.comp R (SetRel.inv R)
-  have hRRsub : IsSubalg (A.prod A) RR := isSubalg_comp hR (isSubalg_inv hR)
-  have hRRrev : RR.inv = RR := by
-    change (SetRel.comp R (SetRel.inv R)).inv = _; rw [SetRel.inv_comp, SetRel.inv_inv]
-  have hRRrefl : ∀ a, (a, a) ∈ RR := fun a => let ⟨b, hb⟩ := hSub.1 a; ⟨b, hb, hb⟩
-  have hEx : ∃ d : ℕ, 0 < d ∧ relPow RR d = Set.univ := hLink
-  let d := Nat.find hEx
-  have hd_spec : 0 < d ∧ relPow RR d = Set.univ := Nat.find_spec hEx
-  by_cases hd1 : d = 1
-  · have h2 : RR = Set.univ := by simpa [relPow, hd1] using hd_spec.2
-    exact full_of_two_linked hA hB hR hSub h2
-  · let Q : SetRel α α := relPow RR (d - 1)
-    have hQrefl : ∀ a, (a, a) ∈ Q := fun a => relPow_mono_of_refl hRRrefl (Nat.zero_le _) rfl
-    have hQ2 : Q.comp Q.inv = Set.univ := by
-      rw [inv_relPow hRRrev (d - 1), relPow_add]
-      exact Set.eq_univ_of_subset
-        (relPow_mono_of_refl hRRrefl (by omega : d ≤ (d - 1) + (d - 1))) hd_spec.2
-    have hQuniv := full_of_two_linked hA hA (isSubalg_relPow hRRsub (d - 1))
-      ⟨fun a => ⟨a, hQrefl a⟩, fun a => ⟨a, hQrefl a⟩⟩ hQ2
-    exact (Nat.find_min hEx (by omega : d - 1 < d) ⟨by omega, hQuniv⟩).elim
+    R = Set.univ :=
+  eq_univ_of_isLinked hLink (full_of_two_linked hA hB hR hSub)
+    fun n => full_of_two_linked hA hA (isSubalg_relPow (isSubalg_comp hR (isSubalg_inv hR)) n)
 
 /-! ### Linkedness congruences and closure of `IsAbsFree23` under finite products -/
 
