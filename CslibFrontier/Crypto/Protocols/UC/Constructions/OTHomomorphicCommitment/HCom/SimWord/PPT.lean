@@ -13,6 +13,9 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.SimWord.Growth
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.SimWord.PolyTime
+import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -28,8 +31,10 @@ The per-activation handler strict oracle-PPT certificate is
 reply-bound-independent single-activation state-growth and reply-length bounds are proved in
 `HCom.SimWord.Growth` (`length_hComSim0Word_handle_le`). This module assembles
 `hComSim0WordCertificate` (`PPTCertificate`, with `hComSim0WordCertificate_codec`), packages
-`hComSim0Word_isPPT`, and lifts uniform strict-PPT closure to `compSim (hComSim0Word cap) A` for
-every `SteadyAdversaryAdmissible` adversary `A` (`isPPT_compSim_hComSim0Word`).
+`hComSim0Word_isPPT`, lifts uniform strict-PPT closure to `compSim (hComSim0Word cap) A` for every
+`SteadyAdversaryAdmissible` adversary `A` (`isPPT_compSim_hComSim0Word`), and certifies
+`steadyAdversaryAdmissible_hComSim0Word` by bounding each activation's outgoing ideal-network
+request cost linearly in the incoming query length.
 
 ## Main results
 
@@ -39,11 +44,16 @@ every `SteadyAdversaryAdmissible` adversary `A` (`isPPT_compSim_hComSim0Word`).
   `hComIdealNetPort`.
 * `Cslib.Crypto.Protocols.UC.isPPT_compSim_hComSim0Word`: uniform strict-PPT closure of
   `compSim (hComSim0Word cap) A` for every `SteadyAdversaryAdmissible` adversary `A`.
+* `Cslib.Crypto.Protocols.UC.steadyAdversaryAdmissible_hComSim0Word`: `hComSim0Word cap` is itself
+  `SteadyAdversaryAdmissible`, so it composes with any outer strict-PPT simulator over
+  `hComIdealNetPort` and discharges the simulator-steadiness premise of parallel-session
+  composition.
 
 ## Scope and guarantees
 
 For any capacity schedule `cap : ℕ → ℕ` computable in polynomial time from unary `κ` to unary
-`cap κ`, `hComSim0Word_isPPT` and `isPPT_compSim_hComSim0Word` operate inside this library's
+`cap κ`, `hComSim0Word_isPPT`, `isPPT_compSim_hComSim0Word`, and
+`steadyAdversaryAdmissible_hComSim0Word` operate inside this library's
 two-party, static-corruption, pull-based word-port UC model
 (`CslibFrontier/Crypto/Protocols/UC/WordInterface.lean`,
 `CslibFrontier/Crypto/Protocols/UC/PPT.lean`, and
@@ -168,46 +178,180 @@ theorem hComSim0Word_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap 
   ⟨hComSim0WordCertificate hcap⟩
 
 /-- Uniform strict-PPT closure of the composed simulator `compSim (hComSim0Word cap) A` for
-every `SteadyAdversaryAdmissible` adversary `A` targeting `hComRealNetPort`. -/
+every `SteadyAdversaryAdmissible` adversary `A` targeting `hComRealNetPort`, via
+`SteadyAdversaryAdmissible.isPPT_compSim`. -/
 theorem isPPT_compSim_hComSim0Word {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encUnary)
     {AdvQ AdvR : Type} {control : WordPort AdvQ AdvR}
     {A : Adversary 2 AdvQ AdvR (RoutedNetQ 2 HComInput HComCompNetQ)
       (RoutedNetR HComOutput HComCompNetR)}
     (hA : SteadyAdversaryAdmissible hComRealNetPort control A) :
-    (compSim (hComSim0Word cap) A).IsPPT hComIdealNetPort control := by
-  obtain ⟨certA, hsteady⟩ := hA.steady
-  obtain ⟨budget, hbudget, hsends⟩ := hA.sends
-  let K : PPTParam 2 → ℕ := fun p =>
-    368 * (p.secParam + 1) * (cap p.secParam + p.secParam + 1) + 128
-  have hK : ComputableInPolyTime K (encPPTParam 2) encUnary := by
-    have hκ : ComputableInPolyTime (fun p : PPTParam 2 => p.secParam) (encPPTParam 2) encUnary := by
+    (compSim (hComSim0Word cap) A).IsPPT hComIdealNetPort control :=
+  hA.isPPT_compSim (hComSim0Word_isPPT hcap)
+
+/-! ### Outgoing request cost and steady admissibility -/
+
+private abbrev simCost : ℕ ⊕ RoutedNetQ 2 HComInput HComBackdoor → ℕ :=
+  (WordInterface.net hComIdealNetPort).requestCost
+
+private theorem cost_qIdeal (q : RoutedNetQ 2 HComInput HComBackdoor) :
+    (qIdeal q).IsCostBounded simCost ((hComIdealNetPort.query q).length + 1) :=
+  OracleComp.IsCostBounded.query (cost := simCost) (Sum.inr q)
+
+private theorem cost_ite {α : Type} {P : Prop} [Decidable P]
+    {a b : ProbOracleComp HComIdealNetSpec α} {B : ℕ}
+    (ha : P → a.IsCostBounded simCost B) (hb : ¬P → b.IsCostBounded simCost B) :
+    (if P then a else b).IsCostBounded simCost B :=
+  iteInduction (motive := (OracleComp.IsCostBounded simCost · B)) ha hb
+
+private theorem length_ideal_back_le (bq : HComBackdoor) :
+    (hComIdealNetPort.query (.inr bq)).length ≤ match bq with
+      | .queryCommit id | .deliverCommit id => (encNat id).length + 8
+      | .queryOpen ids | .deliverOpen ids => (encList encNat ids).length + 8
+      | .abort => 8 := by
+  have hu : (encUnit ()).length = 0 := rfl
+  cases bq <;>
+  · change (true :: encHComBackdoor _).length ≤ _
+    rw [encHComBackdoor_apply]
+    enc_len [encHComBackdoor_toSum, hu]
+
+private theorem length_ideal_party_le (id : ℕ) (b : Bool) (ids : List ℕ) :
+    (hComIdealNetPort.query (.inl (0, .commit id b))).length ≤ 2 * (encNat id).length + 8 ∧
+      (hComIdealNetPort.query (.inl (0, .openLin ids))).length ≤
+        (encList encNat ids).length + 8 := by
+  have hb : (encBool b).length = 1 := by cases b <;> rfl
+  refine ⟨?_, ?_⟩ <;>
+  · change (false :: encProd (encFinEnum (Fin 2)) encHComInput (0, _)).length ≤ _
+    enc_len [encFinEnum_fin_apply, encHComInput_apply, encHComInput_toSum, hb]
+
+private theorem cost_abort_pure {α : Type}
+    (f : RoutedNetR HComOutput (Option HComOutput) → α) {B : ℕ} (hB : 9 ≤ B) :
+    (qIdeal (.inr .abort) >>= fun r => pure (f r)).IsCostBounded simCost B :=
+  ((cost_qIdeal _).mono
+    ((Nat.add_le_add_right (length_ideal_back_le .abort) 1).trans hB)).bind_pure
+
+private theorem cost_settleOpen (κ : ℕ) (ids : List ℕ) (y : Bool) (tag delta : List Bool)
+    (s : HComSimWordState) :
+    (s.settleOpen κ ids y tag delta).IsCostBounded simCost
+      (2 * (encList encNat ids).length + 20) := by
+  dsimp only [HComSimWordState.settleOpen]
+  refine cost_ite (fun _ => ?_) (fun _ => cost_abort_pure _ (by omega))
+  have h1 := (length_ideal_party_le 0 false ids).2
+  have h2 := length_ideal_back_le (.deliverOpen ids)
+  dsimp only at h2
+  exact ((cost_qIdeal _).bind fun _ => (cost_qIdeal _).bind_pure).mono (by omega)
+
+private theorem cost_skip_query {β : Type} (skip : Bool) (bq : HComBackdoor) (miss : β)
+    (cont : RoutedNetR HComOutput (Option HComOutput) → ProbOracleComp HComIdealNetSpec β)
+    {B : ℕ} (hB : (hComIdealNetPort.query (.inr bq)).length + 1 ≤ B)
+    (hcont : ∀ r, (cont r).IsCostBounded simCost 0) :
+    (if skip then pure miss else qIdeal (.inr bq) >>= cont).IsCostBounded simCost B :=
+  cost_ite (fun _ => .pure _ _) fun _ => ((cost_qIdeal _).bind_zero_right hcont).mono hB
+
+private theorem cost_netSendSetupChallenge (c κ : ℕ) (C : Finset (Fin 2))
+    (s : HComSimWordState) {B : ℕ} (hB : 9 ≤ B) :
+    (s.netSendSetupChallenge c κ C).IsCostBounded simCost B := by
+  dsimp only [HComSimWordState.netSendSetupChallenge]
+  refine cost_ite (fun _ => .pure _ _) fun _ => ?_
+  cases s.chalEs with
+  | some _ => exact .pure _ _
+  | none =>
+    refine cost_ite (fun _ => .pure _ _) fun _ => ?_
+    cases pollFixedLenSubState (s.sub.toSub (c + κ)) (4 * κ) with
+    | aborted => exact cost_abort_pure _ hB
+    | pending => exact .pure _ _
+    | ready _ => exact ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ _
+
+private theorem cost_netHandle (c κ : ℕ) (C : Finset (Fin 2)) (nq : HComNetQ)
+    (s : HComSimWordState) :
+    (s.netHandle c κ C nq).IsCostBounded simCost (3 * (hComNetPort.query nq).length + 20) := by
+  cases nq with
+  | startCommitterSetup | startVerifierSetup => exact .pure _ _
+  | sendSetupChallenge => exact cost_netSendSetupChallenge c κ C s (by omega)
+  | sendSetupResponse _ =>
+    dsimp only [HComSimWordState.netHandle, HComSimWordState.netSendSetupResponse]
+    refine cost_ite (fun _ => .pure _ _) fun _ => ?_
+    cases s.setupResp with
+    | some _ => exact .pure _ _
+    | none =>
+      exact cost_ite (fun _ => ProbOracleComp.isCostBounded_sample_bind fun _ =>
+        ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ _) fun _ => .pure _ _
+  | verifySetup _ =>
+    dsimp only [HComSimWordState.netHandle, HComSimWordState.netVerifySetup]
+    refine cost_ite (fun _ => .pure _ _) fun _ => ?_
+    cases s.chalEs with
+    | none => exact .pure _ _
+    | some _ =>
+      exact cost_ite (fun _ => ProbOracleComp.isCostBounded_sample_bind fun _ =>
+        cost_ite (fun _ => .pure _ _) fun _ => cost_abort_pure _ (by omega)) fun _ =>
+        cost_ite (fun _ => .pure _ _) fun _ => .pure _ _
+  | sendCommit id =>
+    have hq := length_sendCommit_le_hComNetPort id
+    have hb := length_ideal_back_le (.queryCommit id)
+    dsimp only [HComSimWordState.netHandle, HComSimWordState.netSendCommit] at hb ⊢
+    refine cost_ite (fun _ => .pure _ _) fun _ => ?_
+    cases s.sentD.lookup id with
+    | some _ => exact .pure _ _
+    | none =>
+      refine cost_skip_query _ _ _ _ (by omega) fun r => ?_
+      rcases r with _ | (_ | (_ | _ | _)) <;>
+        first | exact .pure _ _ | exact ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ _
+  | recvCommit id d =>
+    have hq := length_recvCommit_le_hComNetPort id d
+    have hp := (length_ideal_party_le id (d ^^ (s.extractedU.getD []).getD id false) []).1
+    have hb := length_ideal_back_le (.deliverCommit id)
+    dsimp only [HComSimWordState.netHandle, HComSimWordState.netRecvCommit] at hb ⊢
+    exact cost_ite (fun _ => .pure _ _) fun _ =>
+      cost_ite (fun _ => ((cost_qIdeal _).bind fun _ => (cost_qIdeal _).bind_pure).mono (by omega))
+        fun _ => cost_ite (fun _ => ((cost_qIdeal _).mono (by omega)).bind_pure) fun _ => .pure _ _
+  | sendOpen ids =>
+    have hq := length_sendOpen_le_hComNetPort ids
+    have hb := length_ideal_back_le (.queryOpen ids)
+    dsimp only [HComSimWordState.netHandle, HComSimWordState.netSendOpen] at hb ⊢
+    refine cost_ite (fun _ => .pure _ _) fun _ => ?_
+    cases s.sentOpen.lookup ids with
+    | some _ => exact .pure _ _
+    | none =>
+      refine cost_skip_query _ _ _ _ (by omega) fun r => ?_
+      rcases r with _ | (_ | (_ | _ | _)) <;>
+        first | exact .pure _ _ | exact ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ _
+  | recvOpen ids y tag =>
+    have hq := length_recvOpen_le_hComNetPort ids y tag
+    have hb := length_ideal_back_le (.deliverOpen ids)
+    dsimp only [HComSimWordState.netHandle, HComSimWordState.netRecvOpen] at hb ⊢
+    exact cost_ite (fun _ => .pure _ _) fun _ =>
+      cost_ite (fun _ => cost_ite (fun _ => (cost_settleOpen κ ids y tag _ _).mono (by omega))
+        fun _ => ProbOracleComp.isCostBounded_sample_bind fun _ =>
+          (cost_settleOpen κ ids y tag _ _).mono (by omega))
+        fun _ => cost_ite (fun _ => ((cost_qIdeal _).mono (by omega)).bind_pure) fun _ => .pure _ _
+
+/-- `hComSim0Word cap` is `SteadyAdversaryAdmissible` over `hComIdealNetPort` and
+`hComRealNetPort` whenever `cap` is computable in polynomial time from unary `κ` to unary `cap κ`:
+its encoded-state growth ignores `PPTParam.replyBound`, and each activation's outgoing ideal-network
+request cost is bounded by `3 * |q| + 20` uniformly in the stored state and reply bound. -/
+theorem steadyAdversaryAdmissible_hComSim0Word {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encUnary) :
+    SteadyAdversaryAdmissible hComIdealNetPort hComRealNetPort (hComSim0Word cap) where
+  steady := ⟨hComSim0WordCertificate hcap, fun _ _ _ => le_rfl⟩
+  sends := by
+    refine ⟨fun _ w => 3 * (hComRealNetPort.query
+      (hComRealNetPort.queryDecoder.decode w)).length + 20, ?_, fun p w s => ?_⟩
+    · have _ := hComRealNetPort.queryDecoder.computableInPolyTime
       realize_ppt
-    have hck : ComputableInPolyTime (fun p : PPTParam 2 => cap p.secParam)
-        (encPPTParam 2) encUnary :=
-      hcap.comp hκ
-    dsimp only [K]
-    realize_ppt
-  refine PPTCertificate.isPPT_comp_of_steady certA (hComSim0WordCertificate hcap) hsteady budget
-    hbudget (fun p req s => by simpa [WordInterface.net] using hsends p req.2 s) K hK
-    fun p q s y hy => ?_
-  have hstep := length_hComSim0Word_handle_le cap p.secParam p.replyBound p.corrupted q s hy
-  have hs1 : (hComRealNetPort.reply y.1).length ≤
-      (encHComSimWordState s).length + K p * ((hComRealNetPort.query q).length + 1) := hstep.1
-  have hs2 : (encHComSimWordState y.2).length ≤
-      (encHComSimWordState s).length + (16 * (hComRealNetPort.query q).length + K p) := by
-    have h2 := hstep.2
-    rw [Nat.add_assoc, Nat.add_assoc] at h2
-    exact h2
-  refine ⟨hs1, hs2.trans ?_⟩
-  have hK_ge : 16 ≤ K p := by
-    dsimp only [K]
-    nlinarith
-  have hmul : 16 * (hComRealNetPort.query q).length + K p ≤
-      K p * ((hComRealNetPort.query q).length + 1) := by
-    rw [Nat.mul_add, Nat.mul_one]
-    exact Nat.add_le_add_right (Nat.mul_le_mul_right _ hK_ge) _
-  exact Nat.add_le_add_left hmul _
+    · dsimp only
+      generalize hComRealNetPort.queryDecoder.decode w = q
+      rcases q with _ | nq | ⟨sid, rq⟩
+      · exact .pure _ _
+      · have hq : (hComNetPort.query nq).length ≤
+            (hComRealNetPort.query (.inr (.outer nq))).length := by
+          change _ ≤ (true :: false :: hComNetPort.query nq).length
+          simp only [List.length_cons]
+          omega
+        exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+          ((cost_netHandle (cap p.secParam) p.secParam p.corrupted nq s).mono (by omega))
+      · dsimp only [hComSim0Word, StateT.run]
+        exact cost_ite (fun _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
+          ((ProbOracleComp.isCostBounded_sample _ _).mono (Nat.zero_le _))) fun _ => .pure _ _
 
 /-! ### Inline instantiation witnesses -/
 

@@ -85,30 +85,34 @@ variable {n m : ℕ} {G : Type*} [AddCommGroup G] [LinearOrder G]
 /-! ### The program -/
 
 /-- The ordinary edges found so far, a potential, the unfinished links and those under way. -/
-private structure Rounds (n m : ℕ) (G : Type*) where
+structure Rounds (n m : ℕ) (G : Type*) where
+  /-- The ordinary edges, as a square table. -/
   edges : Vector (WithTop G) (n * n)
+  /-- The potential. -/
   pot : Vector G n
+  /-- The unfinished links. -/
   todo : List (Fin m)
+  /-- The links under way, the last one first. -/
   stack : List (Fin m)
 
 omit [AddCommGroup G] [LinearOrder G] in
 /-- The ordinary edge from `p` to `q`. -/
-private def Rounds.edge (s : Rounds n m G) (p q : Fin n) : WithTop G :=
+@[expose] def Rounds.edge (s : Rounds n m G) (p q : Fin n) : WithTop G :=
   fetch finProdFinEquiv s.edges (p, q)
 
 /-- The shortest lower-case edge from `p` to `q`. -/
-private def lowerArc (N : STNU (Fin n) (Fin m) G) (p q : Fin n) : WithTop G :=
+@[expose] def lowerArc (N : STNU (Fin n) (Fin m) G) (p q : Fin n) : WithTop G :=
   N.linkArc (fun k => N.lower k) p q
 
 /-- The lengths of the edges into the end of `k` that *relax* and *lower* give. -/
-private def close (N : STNU (Fin n) (Fin m) G) (s : Rounds n m G) (k : Fin m) :
+@[expose] def close (N : STNU (Fin n) (Fin m) G) (s : Rounds n m G) (k : Fin m) :
     Vector (WithTop G) n :=
   boundedSearch (N.closingArc s.edge k) (s.pot[·]) (fun _ => N.upper k - N.lower k) n
     (List.finRange n)
     (.ofFn fun p => s.edge p (N.tgt k))
 
 /-- The ordinary edges after a round for `k`. -/
-private def reduce (N : STNU (Fin n) (Fin m) G) (s : Rounds n m G) (k : Fin m) :
+@[expose] def reduce (N : STNU (Fin n) (Fin m) G) (s : Rounds n m G) (k : Fin m) :
     Vector (WithTop G) (n * n) :=
   let d := N.close s k
   store finProdFinEquiv fun p => N.shorten s.edge k (d[·]) p.1 p.2
@@ -116,7 +120,7 @@ private def reduce (N : STNU (Fin n) (Fin m) G) (s : Rounds n m G) (k : Fin m) :
 /-- Repair the potential `h` after the edges into `a` have become shorter: the search goes forwards
 from `a`, through the time-points whose potential decreases. It is `none` if `a` itself would have
 to decrease again, which means that there is a negative loop. -/
-private def repair (N : STNU (Fin n) (Fin m) G) (O : Fin n → Fin n → WithTop G) (h : Vector G n)
+@[expose] def repair (N : STNU (Fin n) (Fin m) G) (O : Fin n → Fin n → WithTop G) (h : Vector G n)
     (a : Fin n) : Option (Vector G n) :=
   let b : WithTop G := Finset.univ.inf fun p => ((h[p] : G) : WithTop G) + O p a
   let d := boundedSearch (fun v u => if v = a then ⊤ else min (O u v) (N.lowerArc u v))
@@ -128,7 +132,7 @@ private def repair (N : STNU (Fin n) (Fin m) G) (O : Fin n → Fin n → WithTop
 /-- The rounds. One round shortens the edges into the end and the activation of the link that was
 reached last. If the activation of another unfinished link blocks it, that link is next. Otherwise
 it is finished. -/
-private def rounds (N : STNU (Fin n) (Fin m) G) : ℕ → Rounds n m G → Bool
+@[expose] def rounds (N : STNU (Fin n) (Fin m) G) : ℕ → Rounds n m G → Bool
   | 0, _ => true
   | c + 1, s =>
     match s.stack ++ s.todo with
@@ -183,7 +187,8 @@ private theorem IsLowerPotential.le_lowerArc {h : Fin n → G} (hh : N.IsLowerPo
     rw [← hj]
     exact_mod_cast hh.lower j
 
-private theorem isLowerPotential_iff {h : Fin n → G} : N.IsLowerPotential O h ↔
+/-- A potential of the ordinary and the lower-case edges fits the shorter of the two. -/
+theorem isLowerPotential_iff {h : Fin n → G} : N.IsLowerPotential O h ↔
     ∀ p q, (h q : WithTop G) ≤ h p + min (O p q) (N.lowerArc p q) := by
   refine ⟨fun hh p q => ?_, fun hh => ⟨fun p q => (hh p q).trans
     (add_le_add_right (min_le_left _ _) _), fun k => ?_⟩⟩
@@ -191,9 +196,40 @@ private theorem isLowerPotential_iff {h : Fin n → G} : N.IsLowerPotential O h 
     exacts [hh.ordinary p q, hh.le_lowerArc p q]
   · exact_mod_cast (hh _ _).trans (add_le_add_right ((min_le_right _ _).trans (lowerArc_le k)) _)
 
+/-- The negated potential fits the arcs of the search in `repair`. -/
+theorem neg_le_neg_add_repairArc {h : Fin n → G} {a : Fin n}
+    (hh : ∀ p q, q ≠ a → (h q : WithTop G) ≤ h p + min (O p q) (N.lowerArc p q)) (v u : Fin n) :
+    ((-h u : G) : WithTop G) ≤
+      (-h v : G) + if v = a then ⊤ else min (O u v) (N.lowerArc u v) := by
+  split_ifs with hv
+  · simp
+  · have := hh u v hv
+    cases e : min (O u v) (N.lowerArc u v) with
+    | top => simp
+    | coe w =>
+      rw [e] at this
+      have : h v ≤ h u + w := by exact_mod_cast this
+      exact_mod_cast (by grind : -h u ≤ -h v + w)
+
+omit [IsOrderedAddMonoid G] in
+/-- Without edges into `a`, the potential stays as it is. -/
+theorem repair_of_top {h : Vector G n} {a : Fin n} (hO : ∀ p, O p a = ⊤) :
+    N.repair O h a = some h := by
+  unfold repair
+  extract_lets b d h'
+  have hd (v : Fin n) : d[v] = ⊤ := by
+    simp only [d]
+    rw [boundedSearch_of_top _ _ _ _ _ fun p => by simp [b, hO]]
+    simp [b, hO]
+  have hh' : h' = h := by
+    ext i hi
+    have := hd ⟨i, hi⟩
+    simp_all [h']
+  rw [hh', ite_eq_left fun p => by simp [hO]]
+
 /-- What `repair` finds is a potential, and it finds one if there is one. The old potential may only
 fail for the edges into `a`. -/
-private theorem repair_spec {h : Vector G n} {a : Fin n} (ha : ¬ N.IsContingent a)
+theorem repair_spec {h : Vector G n} {a : Fin n} (ha : ¬ N.IsContingent a)
     (hh : ∀ p q, q ≠ a → ((h[q] : G) : WithTop G) ≤ (h[p] : G) + min (O p q) (N.lowerArc p q)) :
     match N.repair O h a with
     | none => ∀ s, ¬ N.IsLowerPotential O s
@@ -208,17 +244,7 @@ private theorem repair_spec {h : Vector G n} {a : Fin n} (ha : ¬ N.IsContingent
   extract_lets b d h'
   let arc : Fin n → Fin n → WithTop G := fun v u =>
     if v = a then ⊤ else min (O u v) (N.lowerArc u v)
-  have harc (v u : Fin n) : ((-h[u] : G) : WithTop G) ≤ (-h[v] : G) + arc v u := by
-    dsimp only [arc]
-    split_ifs with hv
-    · simp
-    · have := hh u v hv
-      cases e : min (O u v) (N.lowerArc u v) with
-      | top => simp
-      | coe w =>
-        rw [e] at this
-        have : h[v] ≤ h[u] + w := by exact_mod_cast this
-        exact_mod_cast (by grind : -h[u] ≤ -h[v] + w)
+  have harc := neg_le_neg_add_repairArc (h := (h[·])) hh
   have hb (p : Fin n) : b ≤ ((h[p] : G) : WithTop G) + O p a := Finset.inf_le (Finset.mem_univ p)
   have spec (R : Fin n → G → Prop) (h₁ : ∀ {p q v w}, arc p q = (v : G) → R q w → w < h[q] →
       R p (v + w)) (h₂ : ∀ {w : G}, b = w → R a w) :=
@@ -246,7 +272,7 @@ private theorem repair_spec {h : Vector G n} {a : Fin n} (ha : ¬ N.IsContingent
     by_cases hp : d[p] < ((h[p] : G) : WithTop G)
     · rw [min_eq_right hp.le]
       have := (spec (fun _ _ => True) (by simp) (by simp)).2.2 q p hp
-      simp only [arc, ite_eq_right hq] at this
+      simp only [ite_eq_right hq] at this
       exact (min_le_right _ _).trans (this.trans (add_comm _ _).le)
     · rw [min_eq_left (not_lt.mp hp)]
       exact (min_le_left _ _).trans (hh p q hq)
@@ -303,6 +329,46 @@ private structure Inv (N : STNU (Fin n) (Fin m) G) (s : Rounds n m G) : Prop whe
   stack {h : Fin n → G} : N.IsLowerPotential s.edge h →
     s.stack.Pairwise fun i j => h (N.act j) < h (N.act i)
 
+omit [IsOrderedAddMonoid G] in
+/-- The table after a round has the edges of `shorten`. -/
+theorem fetch_reduce (N : STNU (Fin n) (Fin m) G) (s : Rounds n m G) (k : Fin m) (p q : Fin n) :
+    fetch finProdFinEquiv (N.reduce s k) (p, q) = N.shorten s.edge k ((N.close s k)[·]) p q := by
+  simp only [reduce, fetch_store]
+
+omit [IsOrderedAddMonoid G] in
+/-- The search only shortens the edges into the end of the link. -/
+theorem close_le (N : STNU (Fin n) (Fin m) G) (s : Rounds n m G) (k : Fin m) (p : Fin n) :
+    (N.close s k)[p] ≤ s.edge p (N.tgt k) :=
+  (boundedSearch_le _ _ _ _ _ _ p).trans (by simp)
+
+/-- After the first search, the old potential can only fail for the edges into the activation. -/
+theorem le_add_min_reduce {s : Rounds n m G} (hs : N.IsLowerPotential s.edge (s.pot[·]))
+    (k : Fin m) (p q : Fin n) (hq : q ≠ N.act k) : ((s.pot[q] : G) : WithTop G) ≤
+      (s.pot[p] : G) + min (fetch finProdFinEquiv (N.reduce s k) (p, q)) (N.lowerArc p q) := by
+  rw [fetch_reduce]
+  by_cases hqt : q = N.tgt k
+  · subst hqt
+    rcases min_choice (N.shorten s.edge k ((N.close s k)[·]) p (N.tgt k))
+      (N.lowerArc p (N.tgt k)) with e | e <;> rw [e]
+    · rw [shorten_tgt]
+      cases e' : (N.close s k)[p] with
+      | top => simp
+      | coe w =>
+        refine mod_cast (boundedSearch_spec (hs.le_closingArc k)
+          (R := fun p w => s.pot[N.tgt k] ≤ s.pot[p] + w) (fun {p q v w} hv hw _ => ?_)
+          fun {p w} hw => ?_).2.1 e'
+        · have := hs.le_closingArc k p q
+          rw [hv] at this
+          have : s.pot[q] ≤ s.pot[p] + v := by exact_mod_cast this
+          grind
+        · simp only [Fin.getElem_fin, Vector.getElem_ofFn, Fin.eta] at hw
+          have := hs.ordinary p (N.tgt k)
+          rw [hw] at this
+          exact_mod_cast this
+    · exact hs.le_lowerArc p _
+  · rw [shorten_of_ne hqt hq]
+    exact isLowerPotential_iff.mp hs p q
+
 /-- **One round.** It fails only if the network is not controllable. Otherwise the new edges have a
 potential and are closed under the rules for `k`, and the finished links stay finished. -/
 private theorem reduce_spec (hN : N.WellFormed) (hA : ∀ k, ¬ N.IsContingent (N.act k))
@@ -317,36 +383,19 @@ private theorem reduce_spec (hN : N.WellFormed) (hA : ∀ k, ¬ N.IsContingent (
   set d := N.close s k with hd
   obtain ⟨h₁, h₂, h₃⟩ := boundedSearch_spec (hs.pot.le_closingArc k)
     (Δ := fun _ => N.upper k - N.lower k)
-    (R := fun p w => N.ReductionEdge p (N.tgt k) w ∧ s.pot[N.tgt k] ≤ s.pot[p] + w)
-    (fun {p q v w} hv hw hg => ⟨Generated.closingArc hs.generated hv hw.1 hg, by
-      have := hs.pot.le_closingArc k p q
-      rw [hv] at this
-      have : s.pot[q] ≤ s.pot[p] + v := by exact_mod_cast this
-      have := hw.2
-      grind⟩)
+    (R := fun p w => N.ReductionEdge p (N.tgt k) w)
+    (fun hv hw hg => Generated.closingArc hs.generated hv hw hg)
     (d₀ := .ofFn fun p => s.edge p (N.tgt k)) (fun {p w} hw => by
       simp only [Fin.getElem_fin, Vector.getElem_ofFn, Fin.eta] at hw
-      have := hs.pot.ordinary p (N.tgt k)
-      rw [hw] at this
-      exact ⟨hs.generated hw, by exact_mod_cast this⟩)
+      exact hs.generated hw)
   have hcl : N.IsClosing s.edge k (d[·]) :=
-    ⟨fun p => (h₁ p).trans (by simp), fun hw => (h₂ hw).1, h₃⟩
+    ⟨fun p => (h₁ p).trans (by simp), h₂, h₃⟩
   have hO : O = N.shorten s.edge k (d[·]) := by
     funext p q
-    simp only [O, reduce, fetch_store, d]
+    exact N.fetch_reduce s k p q
   have hgen : N.Generated O := hO ▸ hcl.generated_shorten hs.generated
   have hle (p q) : O p q ≤ s.edge p q := hO ▸ hcl.shorten_le p q
-  have hrep := repair_spec (O := O) (h := s.pot) (hA k) fun p q hq => by
-    by_cases hqt : q = N.tgt k
-    · subst hqt
-      rcases min_choice (O p (N.tgt k)) (N.lowerArc p (N.tgt k)) with e | e <;> rw [e]
-      · rw [hO, shorten_tgt]
-        cases e' : d[p] with
-        | top => simp
-        | coe w => exact_mod_cast (h₂ e').2
-      · exact hs.pot.le_lowerArc p _
-    · rw [hO, shorten_of_ne hqt hq]
-      exact isLowerPotential_iff.mp hs.pot p q
+  have hrep := repair_spec (O := O) (h := s.pot) (hA k) (le_add_min_reduce hs.pot k)
   have hfin := hs.finished.of_round hN (hA k) (O' := O) (k := k) (by simpa using hk) hle
     fun p q h₁ h₂ => hO ▸ shorten_of_ne h₁ h₂
   refine ⟨hgen, hle, hfin, ?_⟩
@@ -463,6 +512,31 @@ private theorem rounds_iff (hN : N.WellFormed) (hA : ∀ k, ¬ N.IsContingent (N
             dsimp only
             omega
 
+/-- A controllable network has a potential. -/
+theorem exists_isLowerPotential (hN : N.WellFormed)
+    (hdc : N.IsDynamicallyControllable .instantaneous) : ∃ t, N.IsLowerPotential N.req t := by
+  obtain ⟨t, ht₁, ht₂⟩ := hdc.exists_potential hN
+  exact ⟨t, fun p q => by
+    cases e : N.req p q with
+    | top => simp
+    | coe w => exact_mod_cast ht₁ (.requirement e), fun k => (ht₂ k).le⟩
+
+/-- The rounds decide controllability from every potential of the network. -/
+theorem rounds_init_iff (hN : N.WellFormed) (hA : ∀ k, ¬ N.IsContingent (N.act k)) {h : Vector G n}
+    (hh : N.IsLowerPotential N.req (h[·])) :
+    N.rounds (2 * m) ⟨store finProdFinEquiv fun p => N.req p.1 p.2, h, List.finRange m, []⟩ = true ↔
+      N.IsDynamicallyControllable .instantaneous := by
+  have hreq : Rounds.edge (m := m) ⟨store finProdFinEquiv fun p : Fin n × Fin n => N.req p.1 p.2,
+      h, List.finRange m, []⟩ = N.req := by
+    funext p q
+    simp [Rounds.edge]
+  refine rounds_iff hN hA (2 * m) _ ⟨?_, ?_, ?_, ?_, List.nodup_finRange m, by simp, by simp⟩
+    (by simp)
+  · rw [hreq]; exact .requirement
+  · rw [hreq]; exact fun _ _ => le_rfl
+  · rw [hreq]; exact hh
+  · simp [Finished]
+
 private theorem initialPotential_spec : match N.initialPotential with
     | none => ∀ s, ¬ N.IsLowerPotential N.req s
     | some h => N.IsLowerPotential N.req (h[·]) := by
@@ -519,23 +593,11 @@ theorem reductionCheck_iff (hN : N.WellFormed) (hA : ∀ k, ¬ N.IsContingent (N
   | none =>
     rw [e] at hi
     refine iff_of_false (by simp) fun hdc => ?_
-    obtain ⟨t, ht₁, ht₂⟩ := hdc.exists_potential hN
-    exact hi t ⟨fun p q => by
-      cases e : N.req p q with
-      | top => simp
-      | coe w => exact_mod_cast ht₁ (.requirement e), fun k => (ht₂ k).le⟩
+    obtain ⟨t, ht⟩ := exists_isLowerPotential hN hdc
+    exact hi t ht
   | some h =>
     rw [e] at hi
-    have hreq : Rounds.edge (m := m) ⟨store finProdFinEquiv fun p : Fin n × Fin n => N.req p.1 p.2,
-        h, List.finRange m, []⟩ = N.req := by
-      funext p q
-      simp [Rounds.edge]
-    refine rounds_iff hN hA (2 * m) _ ⟨?_, ?_, ?_, ?_, List.nodup_finRange m, by simp, by simp⟩
-      (by simp)
-    · rw [hreq]; exact .requirement
-    · rw [hreq]; exact fun _ _ => le_rfl
-    · rw [hreq]; exact hi
-    · simp [Finished]
+    exact rounds_init_iff hN hA hi
 
 end Proof
 
