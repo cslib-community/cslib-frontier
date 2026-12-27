@@ -12,8 +12,8 @@ public import Mathlib.Algebra.Order.Floor.Div
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.List.Chain
 import CslibFrontier.Foundations.Data.List.FlatMapRange
+import CslibFrontier.Foundations.Data.List.IdxOf
 import CslibFrontier.Foundations.Data.List.NodupFlatMap
-import Mathlib.Data.List.GetD
 
 /-!
 # Enumerating the tuples of bounded weight
@@ -224,9 +224,7 @@ variable {ms}
 /-- Listing the values of `ofList ms l` at the coordinates `ms` recovers `l`. -/
 private theorem map_ofList (hms : ms.Nodup) {l : List ℕ} (hl : l.length = ms.length) :
     ms.map (ofList ms l) = l :=
-  List.ext_getElem (by simp [hl]) fun i h₁ h₂ => by
-    simp only [List.getElem_map, ofList, List.Nodup.idxOf_getElem hms i (by simpa using h₁),
-      List.getD_eq_getElem _ _ h₂]
+  ForMathlib.List.map_getD_idxOf hms hl 0
 
 /-- **The sum over the tuples of weight below `p`** is the sum along `budgetTuples`, for positive
 weights and any duplicate-free list `ms` of all coordinates. The finite set is the mode budget
