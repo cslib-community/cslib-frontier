@@ -10,6 +10,7 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.Autocorrelation
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.CovarianceMethod
+import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.InfiniteMemory
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.MinimumDelay
 
 /-!
@@ -181,3 +182,40 @@ register_result "covariance-method" where
     can happen. Not included: the search over the lag P, the Cholesky decomposition, the \
     stabilized covariance method, and that the matrix is positive definite for a process with \
     positive definite autocorrelation matrices."
+
+register_result "infinite-memory-prediction" where
+  title := "Linear prediction from the infinite past"
+  topic := "signal processing"
+  sources := [
+    { paper := GershoGray1992,
+      theorem := "Theorems 4.9.1 and 4.9.2, the Wiener-Hopf equation (4.9.7), and purely \
+        nondeterministic sequences (4.8.8)",
+      locator := "Sections 4.8 and 4.9, pp. 117-120" }
+  ]
+  theorems := [
+    Cslib.LinearPrediction.HasAutocorrelation.innovation,
+    Cslib.LinearPrediction.HasAutocorrelation.filter_eq_innovation,
+    Cslib.LinearPrediction.HasAutocorrelation.add_eq_innovation_iff,
+    Cslib.LinearPrediction.norm_innovation_le
+  ]
+  corollaries := [
+    Cslib.LinearPrediction.HasAutocorrelation.tendsto_error_levinson,
+    Cslib.LinearPrediction.HasAutocorrelation.antitone_error_levinson,
+    Cslib.LinearPrediction.HasAutocorrelation.notMem_past_iff,
+    Cslib.LinearPrediction.innovation_eq_of_whitening
+  ]
+  scope := "A stationary sequence in a complete real inner product space, for example a random \
+    process with finite second moments; it need not be nondeterministic. The best prediction \
+    from the infinite past is the projection onto the closed span of the earlier values, which \
+    need not be a convergent series of them. Its errors are uncorrelated and have the same mean \
+    square, and the errors of the Levinson-Durbin recursion decrease to it. If a prediction is a \
+    convergent series of the earlier values, it is optimal exactly if its coefficients solve the \
+    Wiener-Hopf equations. Theorem 4.9.2 is stated twice. For a filter with finite memory, \
+    leading coefficient one and no zeros in the closed unit disc of the delay, an uncorrelated \
+    output implies that the filter is optimal; the assumption of the source that the spectral \
+    density is nonzero almost everywhere is not needed. For any prediction error, optimality \
+    follows if the errors are uncorrelated and the values can be recovered from the present and \
+    earlier errors. The present value is not determined by the past exactly if the finite memory \
+    errors have a positive lower bound, which is condition (4.8.8). Not included: a minimum \
+    delay filter with infinite memory in terms of its transfer function, that the optimal filter \
+    has minimum delay, spectral factorization, and the error formula of Theorem 4.9.3."
