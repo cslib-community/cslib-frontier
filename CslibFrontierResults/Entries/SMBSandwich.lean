@@ -17,12 +17,14 @@ register_result "smb-sandwich-lemma" where
   title := "A competing law beats the true block law only subexponentially, almost surely"
   topic := "probability"
   sources := [
-    { paper := CoverThomas2006, theorem := "Lemma 16.8.3",
+    { paper := CoverThomas2006, theorem := "Lemma 16.8.3, first half (16.197)",
       locator := "§16.8, p. 648, (16.197); proof (16.199)–(16.202) and (16.207)–(16.210), \
         pp. 648–649" }
   ]
   theorems := [
-    Cslib.Probability.ae_eventually_log_div_le,
+    Cslib.Probability.ae_eventually_log_div_le
+  ]
+  corollaries := [
     Cslib.Probability.ae_eventually_log_le_of_lintegral_le_one,
     Cslib.Probability.ae_eventually_lt_sq_of_lintegral_le_one
   ]
@@ -34,7 +36,9 @@ register_result "smb-sandwich-lemma" where
     values on a finite measure space and any family qₙ of total mass at most 1; the \
     source's proof uses only that pₖ has mass at most 1. The conclusion limsup (1/n) log \
     (qₙ(Yₙ)/p(Yₙ)) ≤ 0 is stated as: almost surely, for every ε > 0, (1/n) log \
-    (qₙ(Yₙ)/p(Yₙ)) ≤ ε for all large n, with Real.log and real division, so a zero ratio \
+    (qₙ(Yₙ)/p(Yₙ)) ≤ ε for all large n, with the natural logarithm Real.log (the source \
+    uses log₂, which does not change the bound) and real division, so a zero ratio \
     contributes 0. The Borel–Cantelli step uses the thresholds (n + 1)² in place of the \
     source's n² (n ≥ 1), to cover n = 0. The general step (16.207)–(16.210), for any \
-    nonnegative Zₙ with E Zₙ ≤ 1, is stated separately."
+    nonnegative Zₙ with E Zₙ ≤ 1, is stated separately, as corollaries. For n < k, where \
+    pₖ is undefined, any sub-probability may stand in for qₙ."

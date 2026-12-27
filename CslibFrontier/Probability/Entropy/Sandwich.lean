@@ -24,8 +24,8 @@ Cover and Thomas prove the Shannon–McMillan–Breiman theorem by sandwiching `
 between two ergodic averages ([CoverThomas2006], §16.8, pp. 644–649). The step that holds the
 sandwich together is Lemma 16.8.3: a competing law can beat the true law of the first `n` letters
 only by a subexponential factor, almost surely. Its proof uses nothing about the process: a
-nonnegative random variable `Zₙ` with `E Zₙ ≤ 1` is below `n²` from some point on almost surely, by
-Markov's inequality and the Borel–Cantelli lemma, so `limsup (1/n) log Zₙ ≤ 0`.
+nonnegative random variable `Zₙ` with `E Zₙ ≤ 1` is below `(n + 1)²` from some point on almost
+surely, by Markov's inequality and the Borel–Cantelli lemma, so `limsup (1/n) log Zₙ ≤ 0`.
 
 This file proves that general step and the first half of Lemma 16.8.3, (16.197), in a form that
 allows any random block `Yₙ` with countably many values and any competing sub-probability `qₙ`, in
@@ -39,10 +39,10 @@ infinite past and is not stated here.
 * `Cslib.Probability.ae_eventually_log_le_of_lintegral_le_one`: under the same hypothesis,
   almost surely `(1/n) log Zₙ ≤ ε` for all large `n`, for every `ε > 0`, that is,
   `limsup (1/n) log Zₙ ≤ 0` ((16.210)).
-* `Cslib.Probability.ae_eventually_log_div_le`: **the sandwich lemma** ([CoverThomas2006],
-  Lemma 16.8.3, (16.197)): for a random block `Yₙ` with countably many values and a sub-probability
-  `qₙ` on them, almost surely `(1/n) log (qₙ(Yₙ) / P(Yₙ = y)|_{y = Yₙ}) ≤ ε` for all large `n`, for
-  every `ε > 0`.
+* `Cslib.Probability.ae_eventually_log_div_le`: **the sandwich lemma**, the first half of
+  [CoverThomas2006] Lemma 16.8.3, (16.197): for a random block `Yₙ` with countably many values and a
+  sub-probability `qₙ` on them, almost surely `(1/n) log (qₙ(Yₙ) / P(Yₙ = y)|_{y = Yₙ}) ≤ ε` for all
+  large `n`, for every `ε > 0`.
 
 ## References
 
@@ -71,8 +71,9 @@ private theorem tsum_inv_add_one_sq_ne_top : ∑' n : ℕ, (((n : ℝ≥0∞) + 
     ENNReal.coe_one]
 
 /-- **Markov's inequality and the Borel–Cantelli lemma** ([CoverThomas2006], (16.207)–(16.209)):
-if every `Zₙ` has mean at most `1`, then almost surely `Zₙ < (n + 1)²` for all large `n`. The
-source uses the thresholds `n²` for `n ≥ 1`; `(n + 1)²` also covers `n = 0`. -/
+if every `Zₙ` has mean at most `1` (that is, each `Zₙ` is an e-variable for `P`, in the sense of
+`Cslib.Probability.AnytimeValid.IsEVariable`), then almost surely `Zₙ < (n + 1)²` for all large
+`n`. The source uses the thresholds `n²` for `n ≥ 1`; `(n + 1)²` also covers `n = 0`. -/
 theorem ae_eventually_lt_sq_of_lintegral_le_one {Z : ℕ → Ω → ℝ≥0∞}
     (hZ : ∀ n, AEMeasurable (Z n) P) (h1 : ∀ n, ∫⁻ ω, Z n ω ∂P ≤ 1) :
     ∀ᵐ ω ∂P, ∀ᶠ n : ℕ in atTop, Z n ω < ((n : ℝ≥0∞) + 1) ^ 2 := by
@@ -97,8 +98,9 @@ private theorem tendsto_log_sq_div :
 
 /-- **The sandwich bound** ([CoverThomas2006], (16.210)): if every `Zₙ` has mean at most `1`,
 then almost surely `(1/n) log Zₙ ≤ ε` for all large `n`, for every `ε > 0`; that is,
-`limsup (1/n) log Zₙ ≤ 0`. Here `log` is `Real.log` of `Zₙ` read as a real number, so a value `0`
-contributes `0`. -/
+`limsup (1/n) log Zₙ ≤ 0`. Here `log` is the natural logarithm `Real.log` of `Zₙ` read as a real
+number, so a value `0` or `∞` contributes `0`; Cover and Thomas use `log₂`, which does not change
+the bound `≤ 0`. -/
 theorem ae_eventually_log_le_of_lintegral_le_one {Z : ℕ → Ω → ℝ≥0∞}
     (hZ : ∀ n, AEMeasurable (Z n) P) (h1 : ∀ n, ∫⁻ ω, Z n ω ∂P ≤ 1) :
     ∀ᵐ ω ∂P, ∀ ε > 0, ∀ᶠ n : ℕ in atTop, (n : ℝ)⁻¹ * Real.log (Z n ω).toReal ≤ ε := by
@@ -123,8 +125,10 @@ theorem ae_eventually_log_le_of_lintegral_le_one {Z : ℕ → Ω → ℝ≥0∞}
 random block with countably many values and `qₙ` a sub-probability on those values. Then almost
 surely `(1/n) log (qₙ(Yₙ) / P(Yₙ = y)|_{y = Yₙ}) ≤ ε` for all large `n`, for every `ε > 0`. The
 source takes `Yₙ = (X₀, …, Xₙ₋₁)` and `qₙ` the `k`-th order Markov approximation `pₖ` of
-(16.180); its proof, (16.199)–(16.202) and (16.207)–(16.210), uses only that `pₖ` has total mass
-at most `1`. -/
+(16.180), which is defined for `n ≥ k`; for `n < k` any sub-probability, such as the law of `Yₙ`
+itself, may stand in. The proof, (16.199)–(16.202) and (16.207)–(16.210), uses only that `pₖ` has
+total mass at most `1`. The finite measure keeps `P.real` of a fibre meaningful: on an infinite
+atom it would read `0`. -/
 theorem ae_eventually_log_div_le [IsFiniteMeasure P] {β : ℕ → Type*}
     [∀ n, MeasurableSpace (β n)] [∀ n, MeasurableSingletonClass (β n)] [∀ n, Countable (β n)]
     {Y : (n : ℕ) → Ω → β n} (hY : ∀ n, Measurable (Y n)) {q : (n : ℕ) → β n → ℝ≥0∞}
