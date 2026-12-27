@@ -31,7 +31,11 @@ register_result "maximal-solid-codes-two-or-four-blocks" where
   corollaries := [
     Cslib.Language.NonExtendableType.maximalHolds_of_maximal
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "codex-solid-classes-22631 checked Jürgensen and Konstantinidis, Codes \
+    (Springer, 1997), printed pp. 592–595. See the source check and its carry-forward at \
+    https://github.com/cslib-community/cslib-frontier/pull/22631#issuecomment-8080048870 and \
+    https://github.com/cslib-community/cslib-frontier/pull/22631#pullrequestreview-6519939069"
   scope := "For distinct letters `a`, `b` (the source's `0`, `1`) that are the only letters of \
     the alphabet and `C ⊆ a⁺b⁺ ∪ a⁺b⁺a⁺b⁺` (`twoOrFourBlocks`): `C` is a maximal solid code \
     (Mathlib's `Maximal IsSolid C`) iff there are `f`, `g` as in Lemma 11.1 such that \

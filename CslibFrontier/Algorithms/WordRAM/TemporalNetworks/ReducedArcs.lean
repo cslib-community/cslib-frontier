@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.UpperCaseArcs
 public import CslibFrontier.Computability.WordRAM.Realization.RecordAppend
 public import CslibFrontier.Computability.WordRAM.Realization.Signed
-public import CslibFrontier.Algorithms.WordRAM.BellmanFord
+public import CslibFrontier.Computability.WordRAM.Signed.WithTop
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 
@@ -126,7 +126,7 @@ private theorem realizes_reducedArcBody :
 
 /-- The three words of an edge record. -/
 @[expose] def recordWords {n : ℕ} : Fin n × Fin n × WithTop ℤ → Fin 3 → ℕ
-  | (p, q, w) => ![p, q, BellmanFord.encodeDist w]
+  | (p, q, w) => ![p, q, Signed.encodeDist w]
 
 /-- The three words of an arc `(u, v, w)` with its reduced length for the potential `h`. The number
 of `u` is increased by `shift`, so that the arcs of one vertex can be given to another. -/
@@ -137,13 +137,13 @@ private theorem reducedArcBody_spec {w n recs potBase markBase want source shift
     {rev : Bool} {p q : Fin n} {c : WithTop ℤ} {pot : Fin n → ℤ} {mark : Fin n → Bool}
     {t : Memory.State}
     (hp : t.mem (recs + 3 * i) = p)
-    (hq : t.mem (recs + 3 * i + 1) = q) (hc : t.mem (recs + 3 * i + 2) = BellmanFord.encodeDist c)
+    (hq : t.mem (recs + 3 * i + 1) = q) (hc : t.mem (recs + 3 * i + 2) = Signed.encodeDist c)
     (hpot : ∀ p : Fin n, t.mem (potBase + p) = Signed.encode (pot p))
     (hmark : t.mem (markBase + q) = want ↔ mark q = false)
     (hrecs : recs + 3 * i + 2 < t.frontier) (hpotf : potBase + n ≤ t.frontier)
     (hmarkf : markBase + n ≤ t.frontier) (hacc : out + 3 * acc ≤ t.frontier)
     (hfit : Fits w (t.frontier + 3)) (hshift : Fits w (n + shift))
-    (hsmall : Fits w (Signed.encode (pot p) + BellmanFord.encodeDist c + Signed.encode (pot q) + 4))
+    (hsmall : Fits w (Signed.encode (pot p) + Signed.encodeDist c + Signed.encode (pot q) + 4))
     (hreduced : ∀ d : ℤ, c = d → mark q = false → p.val ≠ source → 0 ≤ pot p + d - pot q) :
     let new := (STNU.Tables.recordArc rev mark source (p, q, c)).toList.map
       (reducedWords shift fun p => if rev then pot p else -pot p)
@@ -173,11 +173,11 @@ private theorem reducedArcBody_spec {w n recs potBase markBase want source shift
   | top =>
     have hnew : new = [] := by simp [new, STNU.Tables.recordArc]
     rw [hnew]
-    framed_triple [hp, h₁, hc, BellmanFord.encodeDist_top]
+    framed_triple [hp, h₁, hc, Signed.encodeDist_top]
     exact ⟨rfl, rfl, HoldsRecords.nil _ _ _⟩
   | coe d =>
-  have hc1 := BellmanFord.encode_ne_one d
-  rw [BellmanFord.encodeDist_coe] at hc hsmall
+  have hc1 := Signed.encode_ne_one d
+  rw [Signed.encodeDist_coe] at hc hsmall
   cases h₂ : mark q with
   | true =>
     have hf : t.mem (markBase + q) ≠ want := fun h => by simp [hmark.mp h] at h₂
@@ -251,7 +251,7 @@ theorem reducedArcsProg_spec {w n recs potBase markBase want source shift out : 
     (hout : out + 3 * (rows.length + R.length) ≤ s.frontier) (hfit : Fits w (s.frontier + 3))
     (hshift : Fits w (n + shift))
     (hsmall : ∀ p q c, (p, q, c) ∈ R →
-      Fits w (Signed.encode (pot p) + BellmanFord.encodeDist c + Signed.encode (pot q) + 4))
+      Fits w (Signed.encode (pot p) + Signed.encodeDist c + Signed.encode (pot q) + 4))
     (hreduced : ∀ p q (c : ℤ), (p, q, (c : WithTop ℤ)) ∈ R → mark q = false → p.val ≠ source →
       0 ≤ pot p + c - pot q) :
     let all := rows ++ (R.filterMap (STNU.Tables.recordArc rev mark source)).map
