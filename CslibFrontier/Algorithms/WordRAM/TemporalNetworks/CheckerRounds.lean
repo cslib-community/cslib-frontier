@@ -35,26 +35,23 @@ open Cslib.Algorithms.Lean.Dijkstra.Native.Fibonacci Cslib.DataStructure.Priorit
 variable {n m : ℕ}
 
 private def roundsBody : StepArgs × ℕ → Memory.Prog ℕ
-  | ((h, edges, bases, sizes, todo, links, stack), acc) => do
-    let _ ← Memory.read stack
+  | (x, acc) => do
+    let _ ← Memory.read x.stack
     if acc < 2 then pure acc else
-    stepProg ((h, edges, bases, sizes, todo, links, stack), acc - 2)
+    stepProg (x, acc - 2)
 
 private def roundsBodySafe (w : ℕ) : StepArgs × ℕ → Memory.State → Prop
-  | ((h, edges, bases, sizes, todo, links, stack), acc), s =>
-    stack < s.frontier ∧ Fits w 2 ∧
-      (¬ acc < 2 → stepSafe w ((h, edges, bases, sizes, todo, links, stack), acc - 2) s)
+  | (x, acc), s =>
+    x.stack < s.frontier ∧ Fits w 2 ∧ (¬ acc < 2 → stepSafe w (x, acc - 2) s)
 
 private theorem realizes_roundsBody :
     Realizes .exact roundsBody
-      (appendWords (appendWords (appendWords nativeMethods.handleWords blockWords)
-        WordEncoding.encode) WordEncoding.encode)
+      (appendWords stepArgsWords WordEncoding.encode)
       WordEncoding.encode roundsBodySafe (fun _ _ => 0) := by
   unfold roundsBody
   realize [realizes_stepProg]
   all_goals
-    obtain ⟨⟨⟨e, D⟩, ⟨recs, count, lowers, links'⟩, ⟨pot, single, ends⟩, ⟨n, out⟩, todo, links,
-      stack⟩, acc⟩ := d
+    obtain ⟨x, acc⟩ := d
     obtain ⟨h₁, h₂, h₃⟩ := h
     first | exact h₂ | exact h₃ (by assumption) | omega
 
@@ -71,11 +68,10 @@ def roundsSafe (w : ℕ) : StepArgs × ℕ → Memory.State → Prop
 /-- Uniform `Realizes .exact` certificate for `roundsProg`. -/
 theorem realizes_roundsProg :
     Realizes .exact roundsProg
-      (appendWords (appendWords (appendWords nativeMethods.handleWords blockWords)
-        WordEncoding.encode) WordEncoding.encode)
+      (appendWords stepArgsWords WordEncoding.encode)
       WordEncoding.encode roundsSafe (fun _ _ => 0) := by
   have hloop := Realizes.iterate₀ _ _ realizes_roundsBody
-    fun ⟨⟨_, _, _, _, _, _, _⟩, _⟩ s => by
+    fun ⟨_, _⟩ s => by
       rw [roundsBody, memoryCost_bind']; exact Nat.le_add_right 1 _
   unfold roundsProg
   realize [hloop]
@@ -137,7 +133,7 @@ theorem roundsProg_spec {w B W H count : ℕ} {e : HeapLayout}
           Memory.FramedTriple w t (roundsBody (P.args n m R e D, acc)) c' Set.univ fun a' t' =>
             inv (i + 1) a' t' ∧ c' + heapPotential (n + 1) e t' ≤
               heapPotential (n + 1) e t + stepTime n m R := by
-      refine ⟨⟨by omega, h2, fun h => absurd hacc h⟩, 0 + 1, ?_⟩
+      refine ⟨⟨hP.trans_le hfr₀, h2, fun h => absurd hacc h⟩, 0 + 1, ?_⟩
       unfold roundsBody
       dsimp only [Places.args]
       refine .read_bind (by omega) ?_
@@ -152,7 +148,7 @@ theorem roundsProg_spec {w B W H count : ℕ} {e : HeapLayout}
     obtain ⟨c, hsafe, hstep⟩ := stepProg_spec hV hD (hR ▸ hlay) hA htgt hW hH hBi htr' hlen' hi hwf'
       hs' (by rw [hR]; omega) (hfit.of_le (by rw [hR]; omega)) hBw hheap'
     rw [hR] at hsafe hstep
-    refine ⟨⟨by omega, h2, fun _ => ?_⟩, c + 1, ?_⟩
+    refine ⟨⟨hP.trans_le hfr₀, h2, fun _ => ?_⟩, c + 1, ?_⟩
     · rw [Nat.add_sub_cancel]
       exact hsafe
     unfold roundsBody

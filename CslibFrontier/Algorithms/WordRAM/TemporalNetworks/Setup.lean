@@ -21,7 +21,6 @@ one array, in linear time.
 
 ## Main results
 
-* `TemporalNetworks.copyProg_spec`: copying words.
 * `TemporalNetworks.rowsProg_spec`: a row of records without edges for every link.
 * `TemporalNetworks.lowersProg_spec`: the lower-case edges.
 * `TemporalNetworks.linksProg_spec`: the seven words of every link.
@@ -34,58 +33,6 @@ namespace Cslib.Algorithms.WordRAM.TemporalNetworks
 
 open Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.WordRAM.Realization.Signed
-
-/-! ### Copying -/
-
-private def copyBody (x : (ℕ × ℕ) × ℕ) : Memory.Prog Unit := do
-  let ((src, dst), i) := x
-  let v ← Memory.read (src + i)
-  Memory.write (dst + i) v
-
-private theorem realizes_copyBody :
-    Realizes .exact copyBody WordEncoding.encode (WordEncoding.encode (α := Unit))
-      (fun _ ((src, dst), i) s => src + i < s.frontier ∧ dst + i < s.frontier) (fun _ _ => 0) := by
-  unfold copyBody
-  realize
-  all_goals
-    have hfr := hmem.frontier_fits
-    exact hfr.of_le (by omega)
-
-/-- Copy `count` words from `src` to `dst`. -/
-def copyProg : (ℕ × ℕ) × ℕ → Memory.Prog Unit
-  | (env, count) => forRangeProg copyBody env count
-
-/-- What the machine code of `copyProg` needs. -/
-def copySafe (w : ℕ) : (ℕ × ℕ) × ℕ → Memory.State → Prop
-  | (env, count), s => forRangeSafe copyBody
-      (fun _ ((src, dst), i) s => src + i < s.frontier ∧ dst + i < s.frontier) w env count s
-
-/-- Uniform `Realizes .exact` certificate for `copyProg`. -/
-theorem realizes_copyProg :
-    Realizes .exact copyProg WordEncoding.encode (WordEncoding.encode (α := Unit)) copySafe
-      (fun _ _ => 0) :=
-  realizes_forRangeProg realizes_copyBody fun ⟨⟨_, _⟩, _⟩ t => by
-    rw [copyBody, memoryCost_bind']; exact Nat.le_add_right 1 _
-
-theorem copyProg_spec {w src dst count : ℕ} {s : Memory.State} (hwf : Memory.WellFormed w s)
-    (h : src + count ≤ dst) (hdst : dst + count ≤ s.frontier) :
-    copySafe w ((src, dst), count) s ∧
-      Memory.FramedTriple w s (copyProg ((src, dst), count)) (2 * count) (Set.Ico dst (dst + count))
-        fun _ t => t.frontier = s.frontier ∧ ∀ i < count, t.mem (dst + i) = s.mem (src + i) := by
-  refine forRangeProg_framed (fun k t => t.frontier = s.frontier ∧
-    ∀ i < k, t.mem (dst + i) = s.mem (src + i)) ⟨rfl, by simp⟩ (fun k hk t ⟨hf, ht⟩ hmod => ?_)
-    fun t ht _ => ht
-  have hsrc : t.mem (src + k) = s.mem (src + k) :=
-    hmod.2 _ (by omega) (by rw [Set.mem_Ico]; omega)
-  refine ⟨⟨by omega, by omega⟩, ?_⟩
-  unfold copyBody
-  refine .read_bind (by omega) ?_
-  rw [hsrc]
-  refine .write (by omega) (hwf.mem_fits _) (by rw [Set.mem_Ico]; omega) ⟨hf, fun i hi => ?_⟩
-  dsimp only
-  by_cases hik : i = k
-  · subst hik; rw [Function.update_self]
-  · rw [Function.update_of_ne (by omega)]; exact ht i (by omega)
 
 /-! ### Rows without edges -/
 
@@ -198,7 +145,8 @@ theorem rowsProg_spec {w src dst n m : ℕ} {s : Memory.State} (hwf : Memory.Wel
       dsimp only at h₁ h₂ ⊢
       rw [show dst + 3 * (k * n + p) = dst + 3 * (k * n) + 3 * p by omega]
       by_cases hpi : p = i
-      · subst hpi; exact h₁
+      · subst hpi
+        exact h₁
       · rw [h₂ _ (by omega), h₂ _ (by omega), h₂ _ (by omega),
           show dst + 3 * (k * n) + 3 * p = dst + 3 * (k * n + p) by omega]
         exact hu p (by omega))
@@ -210,9 +158,11 @@ theorem rowsProg_spec {w src dst n m : ℕ} {s : Memory.State} (hwf : Memory.Wel
   obtain ⟨hvh, hc, hm, hfu, hu⟩ := framedTriple_iff_realization.mp hrow
   refine framedTriple_iff_realization.mpr ⟨hvh, hc, hm.mono fun a ha => ?_, hfu.trans hf,
     fun j hj p hp => ?_⟩
-  · rw [Set.mem_Ico] at ha ⊢; omega
+  · rw [Set.mem_Ico] at ha ⊢
+    omega
   · by_cases hjk : j = k
-    · subst hjk; exact hu p hp
+    · subst hjk
+      exact hu p hp
     · have hjn : j * n + n ≤ k * n := by
         rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right n (by omega)
       have hkeep (a : ℕ) (ha : a < dst + 3 * (k * n)) :=
@@ -294,8 +244,31 @@ theorem lowersProg_spec {w src dst m : ℕ} {s : Memory.State} (hwf : Memory.Wel
 
 /-! ### The words of the links -/
 
-private def linksBody (x : (ℕ × ℕ × ℕ × ℕ × ℕ) × ℕ) : Memory.Prog Unit := do
-  let ((src, dst, into, start, n), k) := x
+/-- What the loop over the records of the links reads and writes. -/
+structure LinksArgs where
+  /-- The address of the links in the input. -/
+  src : ℕ
+  /-- The address of the records. -/
+  dst : ℕ
+  /-- The address of the rows of edges into the ends. -/
+  into : ℕ
+  /-- The address of the rows of edges into the activations. -/
+  start : ℕ
+  /-- The number of time-points. -/
+  n : ℕ
+
+/-- The five words of `LinksArgs`. -/
+word_enc_structure linksArgsWords : LinksArgs where
+  src : wordWords,
+  dst : wordWords,
+  into : wordWords,
+  start : wordWords,
+  n : wordWords
+
+instance : WordEncoding LinksArgs := ⟨5, linksArgsWords⟩
+
+private def linksBody (x : LinksArgs × ℕ) : Memory.Prog Unit := do
+  let (⟨src, dst, into, start, n⟩, k) := x
   let a ← Memory.read (src + 4 * k)
   let b ← Memory.read (src + 4 * k + 1)
   let l ← Memory.read (src + 4 * k + 2)
@@ -310,8 +283,8 @@ private def linksBody (x : (ℕ × ℕ × ℕ × ℕ × ℕ) × ℕ) : Memory.Pr
   Memory.write (dst + 7 * k + 5) l'
   Memory.write (dst + 7 * k + 6) g
 
-private def linksBodySafe (w : ℕ) (x : (ℕ × ℕ × ℕ × ℕ × ℕ) × ℕ) (s : Memory.State) : Prop :=
-  let ((src, dst, into, start, n), k) := x
+private def linksBodySafe (w : ℕ) (x : LinksArgs × ℕ) (s : Memory.State) : Prop :=
+  let (⟨src, dst, into, start, n⟩, k) := x
   src + 4 * k + 3 < s.frontier ∧ dst + 7 * k + 6 < s.frontier ∧ Fits w (into + 3 * (k * n)) ∧
     Fits w (start + 3 * (k * n)) ∧ Fits w (s.mem (src + 4 * k + 3) + s.mem (src + 4 * k + 2) + 2)
 
@@ -328,13 +301,12 @@ private theorem realizes_linksBody :
     first | omega | exact hfr.of_le (by omega) | exact h₃.of_le (by omega) |
       exact h₅.of_le (by omega)
 
-/-- The seven words of `m` links. The numbers are the address of the links in the input, that of the
-words, those of the two groups of rows, and the numbers of time-points and links. -/
-def linksProg : (ℕ × ℕ × ℕ × ℕ × ℕ) × ℕ → Memory.Prog Unit
+/-- The seven words of `m` links. -/
+def linksProg : LinksArgs × ℕ → Memory.Prog Unit
   | (env, m) => forRangeProg linksBody env m
 
 /-- What the machine code of `linksProg` needs. -/
-def linksSafe (w : ℕ) : (ℕ × ℕ × ℕ × ℕ × ℕ) × ℕ → Memory.State → Prop
+def linksSafe (w : ℕ) : LinksArgs × ℕ → Memory.State → Prop
   | (env, m), s => forRangeSafe linksBody linksBodySafe w env m s
 
 /-- Uniform `Realizes .exact` certificate for `linksProg`. -/
@@ -361,8 +333,8 @@ theorem linksProg_spec {w src dst into start n m W : ℕ} {l u : ℕ → ℤ} {s
     (hl : ∀ k < m, s.mem (src + 4 * k + 2) = Signed.encode (l k) ∧ (l k).natAbs ≤ W)
     (hu : ∀ k < m, s.mem (src + 4 * k + 3) = Signed.encode (u k) ∧ (u k).natAbs ≤ W)
     (hw : Fits w (4 * W + 4)) :
-    linksSafe w ((src, dst, into, start, n), m) s ∧
-      Memory.FramedTriple w s (linksProg ((src, dst, into, start, n), m)) (11 * m)
+    linksSafe w (⟨src, dst, into, start, n⟩, m) s ∧
+      Memory.FramedTriple w s (linksProg (⟨src, dst, into, start, n⟩, m)) (11 * m)
         (Set.Ico dst (dst + 7 * m)) fun _ t => t.frontier = s.frontier ∧
           ∀ k < m, ∀ i : Fin 7, t.mem (dst + 7 * k + i) =
             ![s.mem (src + 4 * k + 1), s.mem (src + 4 * k), into + 3 * (k * n),
@@ -419,7 +391,8 @@ theorem linksProg_spec {w src dst into start n m W : ℕ} {l u : ℕ → ℤ} {s
     (Signed.encode (-l k)) (Signed.encode (u k - l k))
   dsimp only at h₁ h₂ ⊢
   by_cases hjk : j = k
-  · subst hjk; exact h₁ i
+  · subst hjk
+    exact h₁ i
   · rw [h₂ _ (by omega)]
     exact ht j (by omega) i
 

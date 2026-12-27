@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Basic
-public import CslibFrontier.Algorithms.WordRAM.BellmanFord
+public import CslibFrontier.Computability.WordRAM.Allocation
+public import CslibFrontier.Computability.WordRAM.Signed.Encoding
 import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Data.List.GetD
+import Mathlib.Tactic.Ring
 
 /-!
 # Networks with a list of requirements as word-RAM inputs

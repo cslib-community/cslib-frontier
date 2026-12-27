@@ -35,36 +35,31 @@ open Cslib.Algorithms.Lean.Dijkstra.Native.Fibonacci Cslib.DataStructure.Priorit
 
 variable {n m : ℕ}
 
-/-- One round for a link, given by the arguments of `reduceProg` and its activation. The answer is
-`0` if there is a negative loop, and `1` if not. -/
-def roundProg : ReduceArgs × ℕ → Memory.Prog ℕ
-  | (((e, D), recs, (pot, single, ends), (n, t, out), link), a) => do
-    reduceProg ((e, D), recs, (pot, single, ends), (n, t, out), link)
-    Memory.write (single + a) 1
-    let r ← repairProg ((e, D), recs, (pot, single), n, a, out)
-    Memory.write (single + a) 0
+/-- One round for a link. The answer is `0` if there is a negative loop, and `1` if not. -/
+def roundProg : ReduceArgs → Memory.Prog ℕ
+  | ⟨mem, edges, pot, single, ends, n, out, l⟩ => do
+    reduceProg ⟨mem, edges, pot, single, ends, n, out, l⟩
+    Memory.write (single + l.act) 1
+    let r ← repairProg ⟨mem, edges, pot, single, n, l.act, out⟩
+    Memory.write (single + l.act) 0
     pure r
 
 /-- What the machine code of `roundProg` needs. -/
-def roundSafe (w : ℕ) : ReduceArgs × ℕ → Memory.State → Prop
-  | (((e, D), recs, (pot, single, ends), (n, t, out), link), a), s =>
-    let y := ((e, D), recs, (pot, single, ends), (n, t, out), link)
+def roundSafe (w : ℕ) : ReduceArgs → Memory.State → Prop
+  | ⟨mem, edges, pot, single, ends, n, out, l⟩, s =>
+    let y : ReduceArgs := ⟨mem, edges, pot, single, ends, n, out, l⟩
     let s₁ := (Memory.spec 0).clientState s (reduceProg y)
-    reduceSafe w y s ∧ Fits w 1 ∧ Fits w (single + a) ∧
-      repairSafe w ((e, D), recs, (pot, single), n, a, out)
-        ⟨Function.update s₁.mem (single + a) 1, s₁.frontier⟩
+    reduceSafe w y s ∧ Fits w 1 ∧ Fits w (single + l.act) ∧
+      repairSafe w ⟨mem, edges, pot, single, n, l.act, out⟩
+        ⟨Function.update s₁.mem (single + l.act) 1, s₁.frontier⟩
 
 /-- Uniform `Realizes .exact` certificate for `roundProg`. -/
 theorem realizes_roundProg :
-    Realizes .exact roundProg
-      (appendWords (appendWords (appendWords nativeMethods.handleWords blockWords)
-        WordEncoding.encode) WordEncoding.encode)
-      WordEncoding.encode roundSafe (fun _ _ => 0) := by
+    Realizes .exact roundProg reduceArgsWords WordEncoding.encode roundSafe (fun _ _ => 0) := by
   unfold roundProg
   realize [realizes_reduceProg, realizes_repairProg]
   all_goals
-    obtain ⟨⟨⟨e, D⟩, ⟨recs, count, lowers, links⟩, ⟨pot, single, ends⟩, ⟨n, t, out⟩,
-      into, start, u, l, g⟩, a⟩ := d
+    obtain ⟨mem, edges, pot, single, ends, n, out, l⟩ := d
     obtain ⟨h₁, h₂, h₃, h₄⟩ := h
     first | exact h₁ | exact h₂ | exact h₃ | exact h₄
 
@@ -90,13 +85,10 @@ theorem roundProg_spec {w B recs lowers potB single ends out : ℕ} {e : HeapLay
     (hfit : Fits w (s.frontier + (14 * n + 15 * (T.records N).length + 10 * m + 21)))
     (hBw : Fits w (32 * B + 16)) (hheap : EmptyHeap hV s) :
     let R := (T.records N).length
-    let y : ReduceArgs := ((e, D), (recs, R, lowers, m), (potB, single, ends),
-      (n, (N.tgt k : ℕ), out),
-      recs + 3 * (T.req.length + k * n), recs + 3 * (T.req.length + m * n + k * n),
-      Signed.encode (N.upper k), Signed.encode (-N.lower k),
-      Signed.encode (N.upper k - N.lower k))
-    ∃ c, roundSafe w (y, N.act k) s ∧
-      Memory.FramedTriple w s (roundProg (y, N.act k)) c
+    let y : ReduceArgs := ⟨⟨e, D⟩, ⟨recs, R, lowers, m⟩, potB, single, ends, n, out,
+      linkData N recs T.req.length k⟩
+    ∃ c, roundSafe w y s ∧
+      Memory.FramedTriple w s (roundProg y) c
         {x | x < lowers ∨ out ≤ x ∨ potB ≤ x ∧ x < single + n} fun b s' =>
           HoldsRecords 3 recs
             (((T.shorten N k ((N.close r k)[·])).records N).map recordWords) s'.mem ∧
@@ -139,10 +131,12 @@ theorem roundProg_spec {w B recs lowers potB single ends out : ℕ} {e : HeapLay
     l₁ l₂ le_rfl (by omega) (by omega) (by omega) (by omega) (by omega) (.inl (by omega)) l₃
     (by omega) (hfit.of_le (by omega)) hBw hheap₂
   rw [hlen] at hsafe₂ hrepair
-  refine ⟨c₁ + (c₂ + 1 + 1), ⟨hsafe₁, hBw.of_le (by omega), hfit.of_le (by omega), ?_⟩, ?_⟩
+  refine ⟨c₁ + (c₂ + 1 + 1), ⟨hsafe₁, hBw.of_le (by omega),
+    hfit.of_le (by dsimp only [linkData]; omega), ?_⟩, ?_⟩
   · rw [hs₁]
     exact hsafe₂
   unfold roundProg
+  dsimp only [y, linkData]
   refine .bind_same ((hfirst.frame_mono fun x hx => by
     simp only [Set.mem_ofPred_eq] at hx ⊢; omega).mono le_rfl fun _ u ⟨_, hu⟩ => ?_)
   subst hu

@@ -25,6 +25,9 @@ runs the bounded search, and leaves the distances in a table. The heap is empty 
   amortized against the potential of the heap.
 * `Cslib.Algorithms.WordRAM.TemporalNetworks.repairSearchProg_spec`: the same for the distances in
   `STNU.repair`.
+* `Cslib.Algorithms.WordRAM.TemporalNetworks.emptyHeap_mark`: marking a time-point leaves the heap
+  empty.
+* `Cslib.Algorithms.WordRAM.TemporalNetworks.keep_of_search`: what a search leaves unchanged.
 -/
 
 public section
@@ -43,8 +46,20 @@ variable {n m : ℕ}
     WithTop ℤ :=
   (Dictionary.Memory.decode (s.mem (T.base + p))).elim ⊤ fun d => ((d + C - h p : ℤ) : WithTop ℤ)
 
+/-- The working memory of a search. -/
+structure SearchMemory where
+  /-- The heap. -/
+  heap : HeapLayout
+  /-- The distance table. -/
+  table : Block
+
+/-- The words of `SearchMemory`. -/
+word_enc_structure searchMemoryWords : SearchMemory where
+  heap : nativeMethods.handleWords,
+  table : blockWords
+
 /-- **The search on stored edges finds the distances of `boundedSearch`.** -/
-theorem edgeListSearchProg_searchEdges {K V w base : ℕ} {e : HeapLayout}
+private theorem edgeListSearchProg_searchEdges {K V w base : ℕ} {e : HeapLayout}
     (hV : ValidHeap w (n + 1) K e) {T : Block} (hT : Dictionary.Memory.Valid T w (n + 1) V)
     {A : List (Fin n × Fin n × ℤ)} {h Δ : Fin n → ℤ} {S : List (Fin n × ℤ)} {C : ℤ}
     {arc : Fin n → Fin n → WithTop ℤ} {d₀ : Vector (WithTop ℤ) n}
@@ -132,6 +147,24 @@ theorem emptyHeap_mark {w K single v : ℕ} {e : HeapLayout} {hV : ValidHeap w (
   · have : (q : ℕ) ≠ a := Fin.val_ne_of_ne hq
     exact hne (by omega)
 
+/-- **The frame of a search.** The heap and the table lie below `lo`, so a search changes nothing
+between `lo` and its own output. -/
+theorem keep_of_search {w V lo out : ℕ} {e : HeapLayout} {D : Block}
+    {s t : Memory.State} (hD : Dictionary.Memory.Valid D w (n + 1) V)
+    (he : e.base + (9 * (n + 1) + 5) ≤ lo)
+    (hDlo : D.base + (n + 1) ≤ lo) (hout : out ≤ s.frontier)
+    (hmod : Memory.Modifies
+      {b | b < out → b ∈ FibonacciHeap.footprint (n + 1) e.base ∨ b ∈ D.footprint} s t) :
+    (∀ {x}, x ∈ FibonacciHeap.footprint (n + 1) e.base ∨ x ∈ D.footprint → x < lo) ∧
+      ∀ {x}, lo ≤ x → x < out → t.mem x = s.mem x := by
+  have hscratch {x : ℕ} (hx : x ∈ FibonacciHeap.footprint (n + 1) e.base ∨ x ∈ D.footprint) :
+      x < lo := by
+    rw [Block.mem_footprint, Block.Owns, hD.length_eq, FibonacciHeap.footprint,
+      Finset.mem_Ico] at hx
+    omega
+  exact ⟨hscratch, fun hx hx' =>
+    hmod.2 _ (by omega) fun h => absurd (hscratch (h hx')) (by omega)⟩
+
 /-- A program that writes the edges of a search at `out`, followed by the search. -/
 private theorem search_after {w B c₁ cap out : ℕ} {e : HeapLayout}
     (hV : ValidHeap w (n + 1) (6 * B + 1) e) {D : Block}
@@ -190,30 +223,28 @@ private theorem search_after {w B c₁ cap out : ℕ} {e : HeapLayout}
 
 /-- Write the edges of the search for the edges into `t`, and search. The distances are in the
 table. -/
-def closeSearchProg : (HeapLayout × Block) ×
-    (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ) × ℕ × ℕ × ℕ × ℕ → Memory.Prog Unit
-  | ((e, D), recs, bases, n, t, b, out) => do
-    let c ← closingEdgesProg (recs, bases, n, t, b, out)
-    edgeListSearchProg (e, ⟨D, n + 1, c, out, n⟩)
+def closeSearchProg : SearchMemory × ClosingArgs → Memory.Prog Unit
+  | (⟨e, D⟩, x) => do
+    let c ← closingEdgesProg x
+    edgeListSearchProg (e, ⟨D, x.n + 1, c, x.out, x.n⟩)
 
 /-- What the machine code of `closeSearchProg` needs. -/
-def closeSearchSafe (w : ℕ) : (HeapLayout × Block) ×
-    (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ) × ℕ × ℕ × ℕ × ℕ → Memory.State → Prop
-  | ((e, D), recs, bases, n, t, b, out), s =>
-    let p := closingEdgesProg (recs, bases, n, t, b, out)
-    closingEdgesSafe w (recs, bases, n, t, b, out) s ∧
-      edgeListSearchSafe w (e, ⟨D, n + 1, (Memory.spec 0).clientResult s p, out, n⟩)
+def closeSearchSafe (w : ℕ) : SearchMemory × ClosingArgs → Memory.State → Prop
+  | (⟨e, D⟩, x), s =>
+    let p := closingEdgesProg x
+    closingEdgesSafe w x s ∧
+      edgeListSearchSafe w (e, ⟨D, x.n + 1, (Memory.spec 0).clientResult s p, x.out, x.n⟩)
         ((Memory.spec 0).clientState s p)
 
 /-- Uniform `Realizes .exact` certificate for `closeSearchProg`. -/
 theorem realizes_closeSearchProg :
     Realizes .exact closeSearchProg
-      (appendWords (appendWords nativeMethods.handleWords blockWords) WordEncoding.encode)
+      (appendWords searchMemoryWords WordEncoding.encode)
       (WordEncoding.encode (α := Unit)) closeSearchSafe (fun _ _ => 0) := by
   unfold closeSearchProg
   realize [realizes_closingEdgesProg, realizes_edgeListSearchProg]
   all_goals
-    obtain ⟨⟨e, D⟩, ⟨recs, count, lowers, links⟩, ⟨pot, single, ends⟩, n, a, b, out⟩ := d
+    obtain ⟨⟨e, D⟩, x⟩ := d
     obtain ⟨h₁, h₂⟩ := h
     first | exact h₁ | exact h₂ | exact h₂.fits
 
@@ -259,8 +290,9 @@ theorem closeSearchProg_spec {w B recs lowers potBase single ends out : ℕ} {e 
     (hBw : Fits w (12 * B + 8)) (hheap : EmptyHeap hV s) :
     let R := (T.records N).length
     let t := N.tgt k
-    let y := ((e, D), (recs, R, lowers, m), (potBase, single, ends),
-      (n, (t : ℕ), Signed.encode (N.upper k - N.lower k - r.pot[t]), out))
+    let y : SearchMemory × ClosingArgs := (⟨e, D⟩,
+      ⟨⟨recs, R, lowers, m⟩, potBase, single, ends, n, t,
+        Signed.encode (N.upper k - N.lower k - r.pot[t]), out⟩)
     ∃ c, closeSearchSafe w y s ∧
       Memory.FramedTriple w s (closeSearchProg y) c
         {b | b < out → b ∈ FibonacciHeap.footprint (n + 1) e.base ∨ b ∈ D.footprint} fun _ s' =>
@@ -319,30 +351,28 @@ theorem closeSearchProg_spec {w B recs lowers potBase single ends out : ℕ} {e 
 
 /-- Write the edges of the search that repairs the potential from `a`, and search. The distances
 are in the table. -/
-def repairSearchProg : (HeapLayout × Block) ×
-    (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ) × ℕ × ℕ × ℕ × ℕ → Memory.Prog Unit
-  | ((e, D), recs, bases, n, a, b, out) => do
-    let c ← repairEdgesProg (recs, bases, n, a, b, out)
-    edgeListSearchProg (e, ⟨D, n + 1, c, out, n⟩)
+def repairSearchProg : SearchMemory × RepairEdgesArgs → Memory.Prog Unit
+  | (⟨e, D⟩, x) => do
+    let c ← repairEdgesProg x
+    edgeListSearchProg (e, ⟨D, x.n + 1, c, x.out, x.n⟩)
 
 /-- What the machine code of `repairSearchProg` needs. -/
-def repairSearchSafe (w : ℕ) : (HeapLayout × Block) ×
-    (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ) × ℕ × ℕ × ℕ × ℕ → Memory.State → Prop
-  | ((e, D), recs, bases, n, a, b, out), s =>
-    let p := repairEdgesProg (recs, bases, n, a, b, out)
-    repairEdgesSafe w (recs, bases, n, a, b, out) s ∧
-      edgeListSearchSafe w (e, ⟨D, n + 1, (Memory.spec 0).clientResult s p, out, n⟩)
+def repairSearchSafe (w : ℕ) : SearchMemory × RepairEdgesArgs → Memory.State → Prop
+  | (⟨e, D⟩, x), s =>
+    let p := repairEdgesProg x
+    repairEdgesSafe w x s ∧
+      edgeListSearchSafe w (e, ⟨D, x.n + 1, (Memory.spec 0).clientResult s p, x.out, x.n⟩)
         ((Memory.spec 0).clientState s p)
 
 /-- Uniform `Realizes .exact` certificate for `repairSearchProg`. -/
 theorem realizes_repairSearchProg :
     Realizes .exact repairSearchProg
-      (appendWords (appendWords nativeMethods.handleWords blockWords) WordEncoding.encode)
+      (appendWords searchMemoryWords WordEncoding.encode)
       (WordEncoding.encode (α := Unit)) repairSearchSafe (fun _ _ => 0) := by
   unfold repairSearchProg
   realize [realizes_repairEdgesProg, realizes_edgeListSearchProg]
   all_goals
-    obtain ⟨⟨e, D⟩, ⟨recs, count, lowers, links⟩, ⟨pot, single⟩, n, a, b, out⟩ := d
+    obtain ⟨⟨e, D⟩, x⟩ := d
     obtain ⟨h₁, h₂⟩ := h
     first | exact h₁ | exact h₂ | exact h₂.fits
 
@@ -368,8 +398,8 @@ theorem repairSearchProg_spec {w B recs lowers potBase single out : ℕ} {e : He
     (hBw : Fits w (12 * B + 8)) (hheap : EmptyHeap hV s) :
     let R := (T.records N).length
     let a := N.act k
-    let y := ((e, D), (recs, R, lowers, m), (potBase, single), (n, (a : ℕ), Signed.encode (-C),
-      out))
+    let y : SearchMemory × RepairEdgesArgs := (⟨e, D⟩,
+      ⟨⟨recs, R, lowers, m⟩, potBase, single, n, a, Signed.encode (-C), out⟩)
     ∃ c, repairSearchSafe w y s ∧
       Memory.FramedTriple w s (repairSearchProg y) c
         {b | b < out → b ∈ FibonacciHeap.footprint (n + 1) e.base ∨ b ∈ D.footprint} fun _ s' =>

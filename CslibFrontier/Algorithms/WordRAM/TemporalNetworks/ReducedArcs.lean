@@ -49,13 +49,40 @@ open Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.WordRAM.Realization.Signed
 open Cslib.Algorithms.TemporalNetworks
 
-/-- The addresses of the records, the potential, the marks; the mark that an edge must end in, the
-number that it must not start from; whether arcs are reversed, the increase of their first number,
-the address of the output; the number of records, and the number of arcs already written. -/
-abbrev ArcArgs := ((ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ) × ℕ) × ℕ
+/-- What a loop over edge records reads and writes. -/
+structure ArcArgs where
+  /-- The address of the records. -/
+  recs : ℕ
+  /-- The address of the potential. -/
+  pot : ℕ
+  /-- The address of the marks. -/
+  mark : ℕ
+  /-- The mark that an edge must end in. -/
+  want : ℕ
+  /-- The number that an edge must not start from. -/
+  source : ℕ
+  /-- Whether arcs are reversed: `0` if not. -/
+  rev : ℕ
+  /-- The increase of the first number of an arc. -/
+  shift : ℕ
+  /-- The address of the output. -/
+  out : ℕ
 
-private def reducedArcBody (x : ArcArgs) : Memory.Prog ℕ := do
-  let (((recs, pot, mark, want, source, rev, shift, out), i), acc) := x
+/-- The eight words of `ArcArgs`. -/
+word_enc_structure arcArgsWords : ArcArgs where
+  recs : wordWords,
+  pot : wordWords,
+  mark : wordWords,
+  want : wordWords,
+  source : wordWords,
+  rev : wordWords,
+  shift : wordWords,
+  out : wordWords
+
+instance : WordEncoding ArcArgs := ⟨8, arcArgsWords⟩
+
+private def reducedArcBody (x : (ArcArgs × ℕ) × ℕ) : Memory.Prog ℕ := do
+  let ((⟨recs, pot, mark, want, source, rev, shift, out⟩, i), acc) := x
   let p ← Memory.read (recs + 3 * i)
   if p = source then pure acc else
   let c ← Memory.read (recs + 3 * i + 2)
@@ -72,9 +99,9 @@ private def reducedArcBody (x : ArcArgs) : Memory.Prog ℕ := do
   Memory.write (out + 3 * acc + 2) (r / 2)
   pure (acc + 1)
 
-private def reducedArcSafe (w : ℕ) (x : ArcArgs) (s : Memory.State) :
+private def reducedArcSafe (w : ℕ) (x : (ArcArgs × ℕ) × ℕ) (s : Memory.State) :
     Prop :=
-  let (((recs, pot, mark, _, _, _, shift, out), i), acc) := x
+  let ((⟨recs, pot, mark, _, _, _, shift, out⟩, i), acc) := x
   let p := s.mem (recs + 3 * i)
   let q := s.mem (recs + 3 * i + 1)
   recs + 3 * i + 2 < s.frontier ∧ pot + p < s.frontier ∧ pot + q < s.frontier ∧
@@ -121,10 +148,10 @@ private theorem reducedArcBody_spec {w n recs potBase markBase want source shift
     let new := (STNU.Tables.recordArc rev mark source (p, q, c)).toList.map
       (reducedWords shift fun p => if rev then pot p else -pot p)
     out + 3 * (acc + new.length) ≤ t.frontier →
-    reducedArcSafe w (((recs, potBase, markBase, want, source, rev.toNat, shift, out), i), acc) t ∧
+    reducedArcSafe w ((⟨recs, potBase, markBase, want, source, rev.toNat, shift, out⟩, i), acc) t ∧
       Memory.FramedTriple w t
         (reducedArcBody
-          (((recs, potBase, markBase, want, source, rev.toNat, shift, out), i), acc)) 9
+          ((⟨recs, potBase, markBase, want, source, rev.toNat, shift, out⟩, i), acc)) 9
         (Set.Ico (out + 3 * acc) (out + 3 * (acc + new.length))) fun acc' t' =>
           acc' = acc + new.length ∧ t'.frontier = t.frontier ∧
             HoldsRecords 3 (out + 3 * acc) new t'.mem := by
@@ -197,12 +224,11 @@ private theorem reducedArcBody_spec {w n recs potBase markBase want source shift
 
 /-- Go through `count` edge records and append their arcs, with reduced lengths, to the `acc` arcs
 at `out`. The answer is the new number of arcs. -/
-def reducedArcsProg : ArcArgs → Memory.Prog ℕ
-  | (((recs, pot, mark, want, source, rev, shift, out), count), acc) =>
-    forRangeFoldProg reducedArcBody (recs, pot, mark, want, source, rev, shift, out) count acc
+def reducedArcsProg : (ArcArgs × ℕ) × ℕ → Memory.Prog ℕ
+  | ((x, count), acc) => forRangeFoldProg reducedArcBody x count acc
 
 /-- What the machine code of `reducedArcsProg` needs. -/
-def reducedArcsSafe (w : ℕ) : ArcArgs → Memory.State → Prop
+def reducedArcsSafe (w : ℕ) : (ArcArgs × ℕ) × ℕ → Memory.State → Prop
   | ((env, count), acc), s => forRangeFoldSafe reducedArcBody reducedArcSafe w env count acc s
 
 /-- Uniform `Realizes .exact` certificate for `reducedArcsProg`. -/
@@ -230,8 +256,8 @@ theorem reducedArcsProg_spec {w n recs potBase markBase want source shift out : 
       0 ≤ pot p + c - pot q) :
     let all := rows ++ (R.filterMap (STNU.Tables.recordArc rev mark source)).map
       (reducedWords shift fun p => if rev then pot p else -pot p)
-    let x : ArcArgs :=
-      (((recs, potBase, markBase, want, source, rev.toNat, shift, out), R.length), rows.length)
+    let x : (ArcArgs × ℕ) × ℕ :=
+      ((⟨recs, potBase, markBase, want, source, rev.toNat, shift, out⟩, R.length), rows.length)
     reducedArcsSafe w x s ∧
       Memory.FramedTriple w s (reducedArcsProg x) (9 * R.length)
         (Set.Ico (out + 3 * rows.length) (out + 3 * all.length)) fun acc t =>
@@ -264,7 +290,7 @@ theorem reducedArcsProg_spec {w n recs potBase markBase want source shift out : 
     exact Nat.add_le_add_left (List.length_filterMap_le _ _) _
   intro all x
   have h := forRangeFoldProg_append (body := reducedArcBody) (bodySafe := reducedArcSafe) (c := 9)
-    (env := (recs, potBase, markBase, want, source, rev.toNat, shift, out)) (n := R.length) (f := f)
+    (env := ⟨recs, potBase, markBase, want, source, rev.toNat, shift, out⟩) (n := R.length) (f := f)
     hwf hrows (by omega) fun k hk t hfr hwt => by
       intro acc hmod hle
       have hacc : out + 3 * rows.length ≤ out + 3 * acc := by
@@ -290,8 +316,28 @@ theorem reducedArcsProg_spec {w n recs potBase markBase want source shift out : 
 
 /-! ### The bounds -/
 
-private def boundArcBody (x : ((ℕ × ℕ × ℕ × ℕ) × ℕ) × ℕ) : Memory.Prog ℕ := do
-  let (((pot, rev, e, out), q), acc) := x
+/-- What the loop over the bounds reads and writes. -/
+structure BoundArgs where
+  /-- The address of the potential. -/
+  pot : ℕ
+  /-- Whether the potential is added: `0` if not. -/
+  rev : ℕ
+  /-- The code of the number to add. -/
+  e : ℕ
+  /-- The address of the output. -/
+  out : ℕ
+
+/-- The four words of `BoundArgs`. -/
+word_enc_structure boundArgsWords : BoundArgs where
+  pot : wordWords,
+  rev : wordWords,
+  e : wordWords,
+  out : wordWords
+
+instance : WordEncoding BoundArgs := ⟨4, boundArgsWords⟩
+
+private def boundArcBody (x : (BoundArgs × ℕ) × ℕ) : Memory.Prog ℕ := do
+  let ((⟨pot, rev, e, out⟩, q), acc) := x
   let h ← Memory.read (pot + q)
   let a ← signedAddProg (h, e)
   Memory.write (out + 3 * acc) q
@@ -300,8 +346,8 @@ private def boundArcBody (x : ((ℕ × ℕ × ℕ × ℕ) × ℕ) × ℕ) : Memo
   Memory.write (out + 3 * acc + 2) (if b % 2 = 1 then 0 else b / 2)
   pure (acc + 1)
 
-private def boundArcSafe (w : ℕ) (x : ((ℕ × ℕ × ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) : Prop :=
-  let (((pot, _, e, out), q), acc) := x
+private def boundArcSafe (w : ℕ) (x : (BoundArgs × ℕ) × ℕ) (s : Memory.State) : Prop :=
+  let ((⟨pot, _, e, out⟩, q), acc) := x
   pot + q < s.frontier ∧ Fits w 3 ∧ Fits w (out + 3 * acc + 3) ∧ Fits w (s.mem (pot + q) + e + 2)
 
 private theorem realizes_boundArcBody :
@@ -319,11 +365,11 @@ private theorem realizes_boundArcBody :
 
 /-- Write a loop for each of `count` vertices, with the sum of `e` and, if `rev ≠ 0`, the potential,
 or `0` if the sum is negative. -/
-def boundArcsProg : (ℕ × ℕ × ℕ × ℕ) × ℕ → Memory.Prog ℕ
+def boundArcsProg : BoundArgs × ℕ → Memory.Prog ℕ
   | (env, count) => forRangeFoldProg boundArcBody env count 0
 
 /-- What the machine code of `boundArcsProg` needs. -/
-def boundArcsSafe (w : ℕ) : (ℕ × ℕ × ℕ × ℕ) × ℕ → Memory.State → Prop
+def boundArcsSafe (w : ℕ) : BoundArgs × ℕ → Memory.State → Prop
   | (env, count), s => forRangeFoldSafe boundArcBody boundArcSafe w env count 0 s
 
 /-- Uniform `Realizes .exact` certificate for `boundArcsProg`. -/
@@ -344,7 +390,7 @@ theorem boundArcsProg_spec {w n potBase out : ℕ} {rev : Bool} {pot : Fin n →
     (hsmall : ∀ p, Fits w (Signed.encode (pot p) + Signed.encode e + 2)) :
     let all := (List.finRange n).map fun q : Fin n =>
       (![(q : ℕ), q, ((if rev then pot q else 0) + e).toNat] : Fin 3 → ℕ)
-    let x := ((potBase, rev.toNat, Signed.encode e, out), n)
+    let x : BoundArgs × ℕ := (⟨potBase, rev.toNat, Signed.encode e, out⟩, n)
     boundArcsSafe w x s ∧
       Memory.FramedTriple w s (boundArcsProg x) (4 * n) (Set.Ico out (out + 3 * n)) fun acc t =>
         acc = n ∧ t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
@@ -359,7 +405,7 @@ theorem boundArcsProg_spec {w n potBase out : ℕ} {rev : Bool} {pot : Fin n →
     exact List.map_congr_left fun q _ => by simp [word]
   intro all x
   have h := forRangeFoldProg_append (body := boundArcBody) (bodySafe := boundArcSafe) (c := 4)
-    (env := (potBase, rev.toNat, Signed.encode e, out)) (n := n) (f := fun q => [word q])
+    (env := ⟨potBase, rev.toNat, Signed.encode e, out⟩) (n := n) (f := fun q => [word q])
     (rows := []) hwf (HoldsRecords.nil 3 out s.mem) (by simpa [hall] using hout)
     fun k hk t hfr hwt => by
       have hlen : ([] ++ (List.range k).flatMap fun q => [word q]).length = k := by simp [hall]

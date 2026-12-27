@@ -113,9 +113,34 @@ private theorem rows_update {b : ℕ} {v : Fin m → Fin n} {W : Fin m → Fin n
       rw [Nat.succ_mul] at this
       omega
 
-/-- The addresses of the distance table, the potential, the row into the end and the row into the
-activation; the codes of the potential of the end, the longest duration, and minus the shortest. -/
-abbrev RowArgs := ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ
+/-- What the loop that stores the distances of the first search reads and writes. -/
+structure RowArgs where
+  /-- The address of the distance table. -/
+  dist : ℕ
+  /-- The address of the potential. -/
+  pot : ℕ
+  /-- The address of the row for the end of the link. -/
+  into : ℕ
+  /-- The address of the row for its activation. -/
+  start : ℕ
+  /-- The code of the potential of the end. -/
+  c : ℕ
+  /-- The code of the longest duration. -/
+  upper : ℕ
+  /-- The code of minus the shortest duration. -/
+  negLower : ℕ
+
+/-- The seven words of `RowArgs`. -/
+word_enc_structure rowArgsWords : RowArgs where
+  dist : wordWords,
+  pot : wordWords,
+  into : wordWords,
+  start : wordWords,
+  c : wordWords,
+  upper : wordWords,
+  negLower : wordWords
+
+instance : WordEncoding RowArgs := ⟨7, rowArgsWords⟩
 
 private def signedMaxProg (d : ℕ × ℕ) : Memory.Prog ℕ :=
   if SignedLtWord d.1 d.2 then pure d.2 else pure d.1
@@ -182,7 +207,7 @@ private theorem shortenProg_spec {w a : ℕ} {t : Memory.State} {r : ℤ} {old :
     exact ⟨rfl, rfl⟩
 
 private def storeRowBody (x : RowArgs × ℕ) : Memory.Prog Unit := do
-  let ((dist, pot, into, start, c, u, l), p) := x
+  let (⟨dist, pot, into, start, c, u, l⟩, p) := x
   let d ← Memory.read (dist + p)
   if d = 0 then Memory.write (into + 3 * p + 2) 1 else
   let h ← Memory.read (pot + p)
@@ -202,8 +227,8 @@ private theorem storeRowBody_spec {w dist potB into start p : ℕ} {t : Memory.S
       Signed.encode L + 8)) :
     let d : WithTop ℤ := (Dictionary.Memory.decode (t.mem (dist + p))).elim ⊤
       fun d => ((d + C - h : ℤ) : WithTop ℤ)
-    Memory.FramedTriple w t (storeRowBody ((dist, potB, into, start, Signed.encode C,
-      Signed.encode U, Signed.encode L), p)) 5 {into + 3 * p + 2, start + 3 * p + 2} fun _ t' =>
+    Memory.FramedTriple w t (storeRowBody (⟨dist, potB, into, start, Signed.encode C,
+      Signed.encode U, Signed.encode L⟩, p)) 5 {into + 3 * p + 2, start + 3 * p + 2} fun _ t' =>
         t'.frontier = t.frontier ∧
         t'.mem (into + 3 * p + 2) = BellmanFord.encodeDist d ∧
         t'.mem (start + 3 * p + 2) =
@@ -257,13 +282,13 @@ private theorem storeRowBody_spec {w dist potB into start p : ℕ} {t : Memory.S
   · omega
 
 private def storeRowSafe (w : ℕ) (x : RowArgs × ℕ) (s : Memory.State) : Prop :=
-  let ((dist, pot, into, start, c, u, l), p) := x
+  let (⟨dist, pot, into, start, c, u, l⟩, p) := x
   dist + p < s.frontier ∧ pot + p < s.frontier ∧ into + 3 * p + 2 < start ∧
     start + 3 * p + 2 < s.frontier ∧
     Fits w (2 * s.mem (dist + p) + c + s.mem (pot + p) + u + l + 8)
 
 /-- Store the distances of the first search in the row for the end of a link, and shorten the row
-for its activation with them. The numbers are those of `RowArgs`, and the length of the rows. -/
+for its activation with them. The second number is the length of the rows. -/
 def storeRowsProg : RowArgs × ℕ → Memory.Prog Unit
   | (x, n) => forRangeProg storeRowBody x n
 
@@ -285,7 +310,8 @@ private theorem storeRowsProg_rows {w potB into start : ℕ} {D : Block} {pot : 
     (hpot' : potB + n ≤ into ∨ start + 3 * n ≤ potB)
     (hsmall : ∀ p : Fin n, Fits w (2 * s.mem (D.base + p) + Signed.encode C +
       Signed.encode (pot p) + Signed.encode U + Signed.encode L + 8)) :
-    let x := ((D.base, potB, into, start, Signed.encode C, Signed.encode U, Signed.encode L), n)
+    let x : RowArgs × ℕ :=
+      (⟨D.base, potB, into, start, Signed.encode C, Signed.encode U, Signed.encode L⟩, n)
     storeRowsSafe w x s ∧
       Memory.FramedTriple w s (storeRowsProg x) (5 * n) (rowCells n into start) fun _ t =>
         t.frontier = s.frontier ∧ ∀ p : Fin n,
@@ -336,9 +362,9 @@ theorem storeRowsProg_spec {w recs potB : ℕ} {D : Block} {T : STNU.Tables n m}
     (hpot' : potB + n ≤ recs ∨ recs + 3 * (T.records N).length ≤ potB)
     (hsmall : ∀ p : Fin n, Fits w (2 * s.mem (D.base + p) + Signed.encode C +
       Signed.encode (pot p) + Signed.encode (N.upper k) + Signed.encode (-N.lower k) + 8)) :
-    let x := ((D.base, potB, recs + 3 * (T.req.length + k * n),
+    let x : RowArgs × ℕ := (⟨D.base, potB, recs + 3 * (T.req.length + k * n),
       recs + 3 * (T.req.length + m * n + k * n), Signed.encode C, Signed.encode (N.upper k),
-      Signed.encode (-N.lower k)), n)
+      Signed.encode (-N.lower k)⟩, n)
     storeRowsSafe w x s ∧
       Memory.FramedTriple w s (storeRowsProg x) (5 * n)
         (Set.Ico recs (recs + 3 * (T.records N).length)) fun _ t =>

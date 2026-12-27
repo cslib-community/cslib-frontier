@@ -150,7 +150,7 @@ private theorem exists_step_boundArcs {w potBase out cap : ℕ} {rev : Bool} {po
     (hpot : ∀ p : Fin n, s.mem (potBase + p) = Signed.encode (pot p)) (hpot_out : potBase + n ≤ out)
     (hcap : n ≤ cap) (hout : out + 3 * cap ≤ s.frontier) (hfit : Fits w (s.frontier + 3))
     (hsmall : ∀ p, Fits w (Signed.encode (pot p) + Signed.encode e + 2)) :
-    let x := ((potBase, rev.toNat, Signed.encode e, out), n)
+    let x : BoundArgs × ℕ := (⟨potBase, rev.toNat, Signed.encode e, out⟩, n)
     boundArcsSafe w x s ∧ ∃ t, Step w s out cap (boundArcsProg x) (4 * n) s
       ((List.finRange n).map fun q : Fin n =>
         (![(q : ℕ), q, ((if rev then pot q else 0) + e).toNat] : Fin 3 → ℕ)) t := by
@@ -176,8 +176,8 @@ private theorem Written.reducedArcs {w out cap recs potBase markBase want shift 
       Fits w (Signed.encode (pot p) + BellmanFord.encodeDist c + Signed.encode (pot q) + 4))
     (hreduced : ∀ p q (c : ℤ), (p, q, (c : WithTop ℤ)) ∈ R → mark q = false →
       0 ≤ pot p + c - pot q) :
-    let x : ArcArgs :=
-      (((recs, potBase, markBase, want, source, rev.toNat, shift, out), R.length), rows.length)
+    let x : (ArcArgs × ℕ) × ℕ :=
+      ((⟨recs, potBase, markBase, want, source, rev.toNat, shift, out⟩, R.length), rows.length)
     reducedArcsSafe w x t ∧ ∃ t', Step w s out cap (reducedArcsProg x) (9 * R.length) t
       (rows ++ (R.filterMap (STNU.Tables.recordArc rev mark source)).map
         (reducedWords shift fun p => if rev then pot p else -pot p)) t' := by
@@ -200,37 +200,90 @@ private theorem Written.reducedArcs {w out cap recs potBase markBase want shift 
 
 /-! ### The search for the edges into the end of a link -/
 
+/-- The edges of a network in memory. -/
+structure EdgeArrays where
+  /-- The address of the ordinary edges. -/
+  recs : ℕ
+  /-- The number of ordinary edges. -/
+  count : ℕ
+  /-- The address of the lower-case edges. -/
+  lowers : ℕ
+  /-- The number of links, and so of lower-case edges. -/
+  links : ℕ
+
+/-- The four words of `EdgeArrays`. -/
+word_enc_structure edgeArraysWords : EdgeArrays where
+  recs : wordWords,
+  count : wordWords,
+  lowers : wordWords,
+  links : wordWords
+
+instance : WordEncoding EdgeArrays := ⟨4, edgeArraysWords⟩
+
+/-- What the program for the edges into the end of a link reads and writes. -/
+structure ClosingArgs where
+  /-- The edges of the network. -/
+  edges : EdgeArrays
+  /-- The address of the potential. -/
+  pot : ℕ
+  /-- The address of the marks of `t`. -/
+  single : ℕ
+  /-- The address of the marks of the ends of links. -/
+  ends : ℕ
+  /-- The number of time-points. -/
+  n : ℕ
+  /-- The end of the link. -/
+  t : ℕ
+  /-- The code of the number that is added to the bounds. -/
+  e : ℕ
+  /-- The address of the output. -/
+  out : ℕ
+
+/-- The eleven words of `ClosingArgs`. -/
+word_enc_structure closingArgsWords : ClosingArgs where
+  edges : edgeArraysWords,
+  pot : wordWords,
+  single : wordWords,
+  ends : wordWords,
+  n : wordWords,
+  t : wordWords,
+  e : wordWords,
+  out : wordWords
+
+instance : WordEncoding ClosingArgs := ⟨11, closingArgsWords⟩
+
 /-- Write the edges of the search for the edges into `t`: the bounds, which are the potential plus
 `e`, then the first distances, then the arcs of the `count` ordinary and the `links` lower-case
 records. The marks at `single` are `1` for `t` and `0` elsewhere, and those at `ends` are `0` for
 the executable time-points. The answer is the number of edges. -/
-def closingEdgesProg : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ) × ℕ × ℕ × ℕ × ℕ → Memory.Prog ℕ
-  | ((recs, count, lowers, links), (pot, single, ends), n, t, e, out) => do
-    let a ← boundArcsProg ((pot, 1, e, out), n)
+def closingEdgesProg : ClosingArgs → Memory.Prog ℕ
+  | ⟨⟨recs, count, lowers, links⟩, pot, single, ends, n, t, e, out⟩ => do
+    let a ← boundArcsProg (⟨pot, 1, e, out⟩, n)
     let a ← appendRecordProg (out, a, n, n, 1)
-    let a ← reducedArcsProg (((recs, pot, single, 1, n, 1, n - t, out), count), a)
-    let a ← reducedArcsProg (((recs, pot, ends, 0, t, 1, 0, out), count), a)
-    reducedArcsProg (((lowers, pot, single, 0, n, 1, 0, out), links), a)
+    let a ← reducedArcsProg ((⟨recs, pot, single, 1, n, 1, n - t, out⟩, count), a)
+    let a ← reducedArcsProg ((⟨recs, pot, ends, 0, t, 1, 0, out⟩, count), a)
+    reducedArcsProg ((⟨lowers, pot, single, 0, n, 1, 0, out⟩, links), a)
 
 /-- What the machine code of `closingEdgesProg` needs. -/
 def closingEdgesSafe (w : ℕ) :
-    (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ) × ℕ × ℕ × ℕ × ℕ → Memory.State → Prop
-  | ((recs, count, lowers, links), (pot, single, ends), n, t, e, out), s₀ =>
+    ClosingArgs → Memory.State → Prop
+  | ⟨⟨recs, count, lowers, links⟩, pot, single, ends, n, t, e, out⟩, s₀ =>
     let M := Memory.spec 0
-    let p₁ := boundArcsProg ((pot, 1, e, out), n)
+    let p₁ := boundArcsProg (⟨pot, 1, e, out⟩, n)
     let a₁ := M.clientResult s₀ p₁
     let s₁ := M.clientState s₀ p₁
     let p₂ := appendRecordProg (out, a₁, n, n, 1)
     let s₂ := M.clientState s₁ p₂
-    let y₃ : ArcArgs := (((recs, pot, single, 1, n, 1, n - t, out), count), M.clientResult s₁ p₂)
+    let y₃ : (ArcArgs × ℕ) × ℕ :=
+      ((⟨recs, pot, single, 1, n, 1, n - t, out⟩, count), M.clientResult s₁ p₂)
     let s₃ := M.clientState s₂ (reducedArcsProg y₃)
-    let y₄ : ArcArgs :=
-      (((recs, pot, ends, 0, t, 1, 0, out), count), M.clientResult s₂ (reducedArcsProg y₃))
+    let y₄ : (ArcArgs × ℕ) × ℕ :=
+      ((⟨recs, pot, ends, 0, t, 1, 0, out⟩, count), M.clientResult s₂ (reducedArcsProg y₃))
     let s₄ := M.clientState s₃ (reducedArcsProg y₄)
-    let y₅ : ArcArgs :=
-      (((lowers, pot, single, 0, n, 1, 0, out), links), M.clientResult s₃ (reducedArcsProg y₄))
+    let y₅ : (ArcArgs × ℕ) × ℕ :=
+      ((⟨lowers, pot, single, 0, n, 1, 0, out⟩, links), M.clientResult s₃ (reducedArcsProg y₄))
     t ≤ n ∧ Fits w 1 ∧ Fits w (out + 3 * a₁ + 2) ∧ Fits w (a₁ + 1) ∧
-      boundArcsSafe w ((pot, 1, e, out), n) s₀ ∧ reducedArcsSafe w y₃ s₂ ∧
+      boundArcsSafe w (⟨pot, 1, e, out⟩, n) s₀ ∧ reducedArcsSafe w y₃ s₂ ∧
       reducedArcsSafe w y₄ s₃ ∧ reducedArcsSafe w y₅ s₄
 
 /-- Uniform `Realizes .exact` certificate for `closingEdgesProg`. -/
@@ -240,7 +293,7 @@ theorem realizes_closingEdgesProg :
   unfold closingEdgesProg
   realize [realizes_boundArcsProg, realizes_appendRecordProg, realizes_reducedArcsProg]
   all_goals
-    obtain ⟨⟨recs, count, lowers, links⟩, ⟨pot, single, ends⟩, n, t, e, out⟩ := d
+    obtain ⟨⟨recs, count, lowers, links⟩, pot, single, ends, n, t, e, out⟩ := d
     obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈⟩ := h
     first | exact h₁ | exact h₂ | exact h₃ | exact h₄ | exact h₅ | exact h₆ | exact h₇ |
       exact h₈
@@ -267,8 +320,8 @@ theorem closingEdgesProg_spec {w recs lowers potBase single ends out : ℕ} {T :
     let all := (STNU.Tables.searchEdges (T.closingArcs N k) pot (fun _ => D) (T.edgesInto N t)
       (pot t)).map edgeRecord
     let R := (T.records N).length
-    let x := ((recs, R, lowers, m), (potBase, single, ends), (n, (t : ℕ), Signed.encode (D - pot t),
-      out))
+    let x : ClosingArgs :=
+      ⟨⟨recs, R, lowers, m⟩, potBase, single, ends, n, t, Signed.encode (D - pot t), out⟩
     closingEdgesSafe w x s ∧
       Memory.FramedTriple w s (closingEdgesProg x) (18 * R + 9 * m + 4 * n + 3)
         (Set.Ico out (out + 3 * (n + 1 + 2 * R + m))) fun a s' =>
@@ -328,9 +381,9 @@ theorem closingEdgesProg_spec {w recs lowers potBase single ends out : ℕ} {T :
     refine ⟨ht.le, hfit.of_le (by omega), hfit.of_le ?_, hfit.of_le ?_, hs₁, hs₃, hs₄, hs₅⟩ <;>
       simp only [List.length_map, List.length_finRange] <;> omega
   have h := h₁.bind (f := fun a => appendRecordProg (out, a, n, n, 1) >>= fun a =>
-      reducedArcsProg (((recs, potBase, single, 1, n, 1, n - t, out), (T.records N).length), a) >>=
-      fun a => reducedArcsProg (((recs, potBase, ends, 0, t, 1, 0, out), (T.records N).length), a)
-      >>= fun a => reducedArcsProg (((lowers, potBase, single, 0, n, 1, 0, out), m), a))
+      reducedArcsProg ((⟨recs, potBase, single, 1, n, 1, n - t, out⟩, (T.records N).length), a) >>=
+      fun a => reducedArcsProg ((⟨recs, potBase, ends, 0, t, 1, 0, out⟩, (T.records N).length), a)
+      >>= fun a => reducedArcsProg ((⟨lowers, potBase, single, 0, n, 1, 0, out⟩, m), a))
     (h₂.bind (h₃.bind (h₄.bind h₅)))
   have hw := h.written
   rw [hall]
@@ -341,23 +394,52 @@ theorem closingEdgesProg_spec {w recs lowers potBase single ends out : ℕ} {T :
 
 /-! ### The search that repairs the potential -/
 
+/-- What the program for the edges of the repair search reads and writes. -/
+structure RepairEdgesArgs where
+  /-- The edges of the network. -/
+  edges : EdgeArrays
+  /-- The address of the potential. -/
+  pot : ℕ
+  /-- The address of the marks of `a`. -/
+  single : ℕ
+  /-- The number of time-points. -/
+  n : ℕ
+  /-- The start of the search. -/
+  a : ℕ
+  /-- The code of the bounds. -/
+  e : ℕ
+  /-- The address of the output. -/
+  out : ℕ
+
+/-- The ten words of `RepairEdgesArgs`. -/
+word_enc_structure repairEdgesArgsWords : RepairEdgesArgs where
+  edges : edgeArraysWords,
+  pot : wordWords,
+  single : wordWords,
+  n : wordWords,
+  a : wordWords,
+  e : wordWords,
+  out : wordWords
+
+instance : WordEncoding RepairEdgesArgs := ⟨10, repairEdgesArgsWords⟩
+
 /-- Write the edges of the search that repairs the potential from `a`: the bounds, which are all
 `e`, then the start `a`, then the arcs of the `count` ordinary and the `links` lower-case records.
 The marks at `single` are `1` for `a` and `0` elsewhere. The answer is the number of edges. -/
-def repairEdgesProg : (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ) × ℕ × ℕ × ℕ × ℕ → Memory.Prog ℕ
-  | ((recs, count, lowers, links), (pot, single), n, a, e, out) => do
-    let c ← boundArcsProg ((pot, 0, e, out), n)
+def repairEdgesProg : RepairEdgesArgs → Memory.Prog ℕ
+  | ⟨⟨recs, count, lowers, links⟩, pot, single, n, a, e, out⟩ => do
+    let c ← boundArcsProg (⟨pot, 0, e, out⟩, n)
     let c ← appendRecordProg (out, c, n, n, 1)
     let c ← appendRecordProg (out, c, n, a, 0)
-    let c ← reducedArcsProg (((recs, pot, single, 0, n, 0, 0, out), count), c)
-    reducedArcsProg (((lowers, pot, single, 0, n, 0, 0, out), links), c)
+    let c ← reducedArcsProg ((⟨recs, pot, single, 0, n, 0, 0, out⟩, count), c)
+    reducedArcsProg ((⟨lowers, pot, single, 0, n, 0, 0, out⟩, links), c)
 
 /-- What the machine code of `repairEdgesProg` needs. -/
 def repairEdgesSafe (w : ℕ) :
-    (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ) × ℕ × ℕ × ℕ × ℕ → Memory.State → Prop
-  | ((recs, count, lowers, links), (pot, single), n, a, e, out), s₀ =>
+    RepairEdgesArgs → Memory.State → Prop
+  | ⟨⟨recs, count, lowers, links⟩, pot, single, n, a, e, out⟩, s₀ =>
     let M := Memory.spec 0
-    let p₁ := boundArcsProg ((pot, 0, e, out), n)
+    let p₁ := boundArcsProg (⟨pot, 0, e, out⟩, n)
     let c₁ := M.clientResult s₀ p₁
     let s₁ := M.clientState s₀ p₁
     let p₂ := appendRecordProg (out, c₁, n, n, 1)
@@ -365,13 +447,14 @@ def repairEdgesSafe (w : ℕ) :
     let s₂ := M.clientState s₁ p₂
     let p₃ := appendRecordProg (out, c₂, n, a, 0)
     let s₃ := M.clientState s₂ p₃
-    let y₄ : ArcArgs := (((recs, pot, single, 0, n, 0, 0, out), count), M.clientResult s₂ p₃)
+    let y₄ : (ArcArgs × ℕ) × ℕ :=
+      ((⟨recs, pot, single, 0, n, 0, 0, out⟩, count), M.clientResult s₂ p₃)
     let s₄ := M.clientState s₃ (reducedArcsProg y₄)
-    let y₅ : ArcArgs :=
-      (((lowers, pot, single, 0, n, 0, 0, out), links), M.clientResult s₃ (reducedArcsProg y₄))
+    let y₅ : (ArcArgs × ℕ) × ℕ :=
+      ((⟨lowers, pot, single, 0, n, 0, 0, out⟩, links), M.clientResult s₃ (reducedArcsProg y₄))
     Fits w 1 ∧ (Fits w (out + 3 * c₁ + 2) ∧ Fits w (c₁ + 1)) ∧
       (Fits w (out + 3 * c₂ + 2) ∧ Fits w (c₂ + 1)) ∧
-      boundArcsSafe w ((pot, 0, e, out), n) s₀ ∧ reducedArcsSafe w y₄ s₃ ∧ reducedArcsSafe w y₅ s₄
+      boundArcsSafe w (⟨pot, 0, e, out⟩, n) s₀ ∧ reducedArcsSafe w y₄ s₃ ∧ reducedArcsSafe w y₅ s₄
 
 /-- Uniform `Realizes .exact` certificate for `repairEdgesProg`. -/
 theorem realizes_repairEdgesProg :
@@ -380,7 +463,7 @@ theorem realizes_repairEdgesProg :
   unfold repairEdgesProg
   realize [realizes_boundArcsProg, realizes_appendRecordProg, realizes_reducedArcsProg]
   all_goals
-    obtain ⟨⟨recs, count, lowers, links⟩, ⟨pot, single⟩, n, a, e, out⟩ := d
+    obtain ⟨⟨recs, count, lowers, links⟩, pot, single, n, a, e, out⟩ := d
     obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆⟩ := h
     first | exact h₁ | exact h₂.1 | exact h₂.2 | exact h₃.1 | exact h₃.2 | exact h₄ | exact h₅ |
       exact h₆
@@ -406,7 +489,8 @@ theorem repairEdgesProg_spec {w recs lowers potBase single out : ℕ} {T : STNU.
     let all := (STNU.Tables.searchEdges (T.repairArcs N a) (fun v => -pot v) pot [(a, C + pot a)]
       C).map edgeRecord
     let R := (T.records N).length
-    let x := ((recs, R, lowers, m), (potBase, single), (n, (a : ℕ), Signed.encode (-C), out))
+    let x : RepairEdgesArgs :=
+      ⟨⟨recs, R, lowers, m⟩, potBase, single, n, a, Signed.encode (-C), out⟩
     repairEdgesSafe w x s ∧
       Memory.FramedTriple w s (repairEdgesProg x) (9 * R + 9 * m + 4 * n + 6)
         (Set.Ico out (out + 3 * (n + 2 + R + m))) fun c s' =>
@@ -460,8 +544,8 @@ theorem repairEdgesProg_spec {w recs lowers potBase single out : ℕ} {T : STNU.
         List.length_singleton] <;> omega
   have h := h₁.bind (f := fun c => appendRecordProg (out, c, n, n, 1) >>= fun c =>
       appendRecordProg (out, c, n, a, 0) >>= fun c =>
-      reducedArcsProg (((recs, potBase, single, 0, n, 0, 0, out), (T.records N).length), c) >>=
-      fun c => reducedArcsProg (((lowers, potBase, single, 0, n, 0, 0, out), m), c))
+      reducedArcsProg ((⟨recs, potBase, single, 0, n, 0, 0, out⟩, (T.records N).length), c) >>=
+      fun c => reducedArcsProg ((⟨lowers, potBase, single, 0, n, 0, 0, out⟩, m), c))
     (h₂.bind (h₃.bind (h₄.bind h₅)))
   have hw := h.written
   rw [hall]

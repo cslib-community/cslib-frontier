@@ -260,15 +260,38 @@ private theorem isPotentialProg_spec {w recs pot V W acc : ℕ} {A : List (Fin n
 
 /-! ### All passes -/
 
-private def passBody (x : (ℕ × ℕ × ℕ × ℕ × ℕ) × ℕ) : Memory.Prog Unit := do
-  let ((recs, M, lowers, m, pot), _) := x
+/-- What the passes for the first potential read and write. -/
+structure PotentialArgs where
+  /-- The address of the ordinary arcs. -/
+  recs : ℕ
+  /-- The number of ordinary arcs. -/
+  count : ℕ
+  /-- The address of the lower-case arcs. -/
+  lowers : ℕ
+  /-- The number of lower-case arcs. -/
+  links : ℕ
+  /-- The address of the values. -/
+  pot : ℕ
+
+/-- The five words of `PotentialArgs`. -/
+word_enc_structure potentialArgsWords : PotentialArgs where
+  recs : wordWords,
+  count : wordWords,
+  lowers : wordWords,
+  links : wordWords,
+  pot : wordWords
+
+instance : WordEncoding PotentialArgs := ⟨5, potentialArgsWords⟩
+
+private def passBody (x : PotentialArgs × ℕ) : Memory.Prog Unit := do
+  let (⟨recs, M, lowers, m, pot⟩, _) := x
   -- This read lets every pass cost something, even if there are no arcs.
   let _ ← Memory.read pot
   relaxProg ((recs, pot), M)
   relaxProg ((lowers, pot), m)
 
-private def passSafe (w : ℕ) (x : (ℕ × ℕ × ℕ × ℕ × ℕ) × ℕ) (s : Memory.State) : Prop :=
-  let ((recs, M, lowers, m, pot), _) := x
+private def passSafe (w : ℕ) (x : PotentialArgs × ℕ) (s : Memory.State) : Prop :=
+  let (⟨recs, M, lowers, m, pot⟩, _) := x
   relaxSafe w ((recs, pot), M) s ∧
     relaxSafe w ((lowers, pot), m) ((Memory.spec 0).clientState s (relaxProg ((recs, pot), M)))
 
@@ -279,21 +302,20 @@ private theorem realizes_passBody :
   realize [realizes_relaxProg]
   all_goals first | exact h.1 | exact h.2
 
-/-- Find a potential of two lists of arcs in `n` passes, and test it. The numbers are the address
-and the length of either list, the address of the values, and `n`. The answer is `1` if the values
-are a potential, and `0` if not. -/
-def potentialProg : (ℕ × ℕ × ℕ × ℕ × ℕ) × ℕ → Memory.Prog ℕ
-  | ((recs, M, lowers, m, pot), n) => do
-    forRangeProg passBody (recs, M, lowers, m, pot) n
+/-- Find a potential of two lists of arcs in `n` passes, and test it. The answer is `1` if the
+values are a potential, and `0` if not. -/
+def potentialProg : PotentialArgs × ℕ → Memory.Prog ℕ
+  | (⟨recs, M, lowers, m, pot⟩, n) => do
+    forRangeProg passBody ⟨recs, M, lowers, m, pot⟩ n
     let b ← isPotentialProg (((recs, pot), M), 1)
     isPotentialProg (((lowers, pot), m), b)
 
 /-- What the machine code of `potentialProg` needs. -/
-def potentialSafe (w : ℕ) : (ℕ × ℕ × ℕ × ℕ × ℕ) × ℕ → Memory.State → Prop
-  | ((recs, M, lowers, m, pot), n), s =>
-    let s₁ := (Memory.spec 0).clientState s (forRangeProg passBody (recs, M, lowers, m, pot) n)
+def potentialSafe (w : ℕ) : PotentialArgs × ℕ → Memory.State → Prop
+  | (⟨recs, M, lowers, m, pot⟩, n), s =>
+    let s₁ := (Memory.spec 0).clientState s (forRangeProg passBody ⟨recs, M, lowers, m, pot⟩ n)
     let y := (((recs, pot), M), 1)
-    forRangeSafe passBody passSafe w (recs, M, lowers, m, pot) n s ∧ Fits w 1 ∧
+    forRangeSafe passBody passSafe w ⟨recs, M, lowers, m, pot⟩ n s ∧ Fits w 1 ∧
       isPotentialSafe w y s₁ ∧
       isPotentialSafe w (((lowers, pot), m), (Memory.spec 0).clientResult s₁ (isPotentialProg y))
         ((Memory.spec 0).clientState s₁ (isPotentialProg y))
@@ -319,7 +341,7 @@ theorem potentialProg_spec {w recs lowers pot W : ℕ} {A₁ A₂ : List (Fin n 
     (hpotf : pot + n ≤ s.frontier)
     (hW : ∀ {p q c}, (p, q, c) ∈ A₁ ++ A₂ → c.natAbs ≤ W)
     (hw : Fits w (2 * (n * (A₁.length + A₂.length) * W) + 2 * W + 4)) :
-    let y := ((recs, A₁.length, lowers, A₂.length, pot), n)
+    let y : PotentialArgs × ℕ := (⟨recs, A₁.length, lowers, A₂.length, pot⟩, n)
     let h := (STNU.relaxPass (A₁ ++ A₂))^[n] 0
     potentialSafe w y s ∧
       Memory.FramedTriple w s (potentialProg y)
@@ -359,8 +381,8 @@ theorem potentialProg_spec {w recs lowers pot W : ℕ} {A₁ A₂ : List (Fin n 
   have hstep (k : ℕ) (hk : k < n) (t : Memory.State) (hinv : t.frontier = s.frontier ∧
       ∀ p : Fin n, t.mem (pot + p) = Signed.encode ((STNU.relaxPass (A₁ ++ A₂))^[k] 0 p))
       (hmod : Memory.Modifies (Set.Ico pot (pot + n)) s t) :
-      passSafe w ((recs, A₁.length, lowers, A₂.length, pot), k) t ∧
-        Memory.FramedTriple w t (passBody ((recs, A₁.length, lowers, A₂.length, pot), k))
+      passSafe w (⟨recs, A₁.length, lowers, A₂.length, pot⟩, k) t ∧
+        Memory.FramedTriple w t (passBody (⟨recs, A₁.length, lowers, A₂.length, pot⟩, k))
           (1 + 6 * A₁.length + 6 * A₂.length) (Set.Ico pot (pot + n)) fun _ t' =>
             t'.frontier = s.frontier ∧ ∀ p : Fin n,
               t'.mem (pot + p) = Signed.encode ((STNU.relaxPass (A₁ ++ A₂))^[k + 1] 0 p) := by

@@ -65,17 +65,36 @@ private theorem predProg_eq (depth : ℕ) : predProg depth = pure (depth - 1) :=
   · rw [h]
   · rfl
 
-/-- The link on top of the stack, or the first unfinished one if the stack is empty. The numbers are
-the addresses of the marks and of the stack, the number of links, and the height of the stack. -/
-def pickProg : ℕ × ℕ × ℕ × ℕ → Memory.Prog ℕ
-  | (todo, stack, count, depth) => do
+/-- What the choice of the next link reads. -/
+structure PickArgs where
+  /-- The address of the marks of the unfinished links. -/
+  todo : ℕ
+  /-- The address of the stack. -/
+  stack : ℕ
+  /-- The number of links. -/
+  count : ℕ
+  /-- The height of the stack. -/
+  depth : ℕ
+
+/-- The four words of `PickArgs`. -/
+word_enc_structure pickArgsWords : PickArgs where
+  todo : wordWords,
+  stack : wordWords,
+  count : wordWords,
+  depth : wordWords
+
+instance : WordEncoding PickArgs := ⟨4, pickArgsWords⟩
+
+/-- The link on top of the stack, or the first unfinished one if the stack is empty. -/
+def pickProg : PickArgs → Memory.Prog ℕ
+  | ⟨todo, stack, count, depth⟩ => do
     let e ← predProg depth
     let v ← Memory.read (stack + e)
     if depth = 0 then firstTodoProg (todo, count) else pure v
 
 /-- What the machine code of `pickProg` needs. -/
-def pickSafe (w : ℕ) : ℕ × ℕ × ℕ × ℕ → Memory.State → Prop
-  | (todo, stack, count, depth), s => stack + (depth - 1) < s.frontier ∧ Fits w 1 ∧
+def pickSafe (w : ℕ) : PickArgs → Memory.State → Prop
+  | ⟨todo, stack, count, depth⟩, s => stack + (depth - 1) < s.frontier ∧ Fits w 1 ∧
       firstTodoSafe w (todo, count) s
 
 /-- Uniform `Realizes .exact` certificate for `pickProg`. -/
@@ -94,7 +113,7 @@ theorem realizes_pickProg :
 theorem pickProg_spec {w todoB stackB cap : ℕ} {todo stack : List (Fin m)} {s : Memory.State}
     (h : HoldsQueue todoB stackB todo stack s.mem) (hlen : stack.length ≤ cap + 1)
     (htodo : todoB + m ≤ s.frontier) (hstack : stackB + cap < s.frontier) (hm : Fits w (m + 1)) :
-    let x := (todoB, stackB, m, stack.length)
+    let x : PickArgs := ⟨todoB, stackB, m, stack.length⟩
     pickSafe w x s ∧
       Memory.FramedTriple w s (pickProg x) (m + 1) ∅ fun r t =>
         r = linkWord (stack ++ todo).head? ∧ t = s := by
@@ -116,9 +135,22 @@ theorem pickProg_spec {w todoB stackB cap : ℕ} {todo stack : List (Fin m)} {s 
 
 /-! ### After a round -/
 
-/-- The addresses of the marks, of the links and of the row of the link, the code of the length that
-blocks it, the address of the stack, and the number of links. -/
-abbrev QueueArgs := (ℕ × ℕ × ℕ × ℕ) × ℕ × ℕ
+/-- What the end of a round reads and writes. -/
+structure QueueArgs where
+  /-- The test for the links that block. -/
+  test : BlockingArgs
+  /-- The address of the stack. -/
+  stack : ℕ
+  /-- The number of links. -/
+  count : ℕ
+
+/-- The six words of `QueueArgs`. -/
+word_enc_structure queueArgsWords : QueueArgs where
+  test : blockingArgsWords,
+  stack : wordWords,
+  count : wordWords
+
+instance : WordEncoding QueueArgs := ⟨6, queueArgsWords⟩
 
 private def updateProg : (ℕ × ℕ) × (ℕ × ℕ) × ℕ → Memory.Prog ℕ
   | ((todo, stack), (k, e), j) =>
@@ -149,16 +181,16 @@ private theorem realizes_updateProg :
 /-- After a round for the link with the answer `k`, put the first link that blocks it on the stack,
 or finish the link if there is none. The answer is the new height of the stack. -/
 def advanceProg : QueueArgs × ℕ × ℕ → Memory.Prog ℕ
-  | ((test, stack, count), k, depth) => do
+  | (⟨test, stack, count⟩, k, depth) => do
     let j ← blockingProg (test, count)
     let e ← predProg depth
-    updateProg ((test.1, stack), (k, e), j)
+    updateProg ((test.todo, stack), (k, e), j)
 
 /-- What the machine code of `advanceProg` needs. -/
 def advanceSafe (w : ℕ) : QueueArgs × ℕ × ℕ → Memory.State → Prop
-  | ((test, stack, count), k, depth), s =>
+  | (⟨test, stack, count⟩, k, depth), s =>
     blockingSafe w (test, count) s ∧ Fits w 1 ∧
-      updateSafe w ((test.1, stack), (k, depth - 1),
+      updateSafe w ((test.todo, stack), (k, depth - 1),
         (Memory.spec 0).clientResult s (blockingProg (test, count)))
         ((Memory.spec 0).clientState s (blockingProg (test, count)))
 
@@ -184,7 +216,7 @@ theorem advanceProg_spec {w todoB stackB cap links row : ℕ} {N : STNU (Fin n) 
     (hts : todoB + m ≤ stackB) (hstack : stackB + cap < s.frontier)
     (hlinks : links + 7 * m ≤ s.frontier) (hrowf : row + 3 * n ≤ s.frontier)
     (hm : Fits w (m + cap + 2)) :
-    let x : QueueArgs × ℕ × ℕ := (((todoB, links, row, Signed.encode g), stackB, m),
+    let x : QueueArgs × ℕ × ℕ := (⟨⟨todoB, links, row, Signed.encode g⟩, stackB, m⟩,
       (k : ℕ) + 1, stack.length)
     let q := match todo.find? fun j => d (N.act j) < (g : WithTop ℤ) with
       | none => (todo.erase k, stack.tail)
@@ -207,7 +239,7 @@ theorem advanceProg_spec {w todoB stackB cap links row : ℕ} {N : STNU (Fin n) 
   have htail : stack.length ≤ stack.tail.length + 1 := by simp; omega
   refine ⟨⟨hsafe, hm.of_le (by omega), ?_⟩, ?_⟩
   · rw [hs]
-    exact ⟨by omega, by omega, by omega, hm.of_le (by omega)⟩
+    exact ⟨by omega, by dsimp only; omega, by omega, hm.of_le (by omega)⟩
   unfold advanceProg
   dsimp only [x]
   rw [predProg_eq]

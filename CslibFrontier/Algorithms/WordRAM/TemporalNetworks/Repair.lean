@@ -96,37 +96,59 @@ private theorem testProg_spec {w recs potB : ℕ} {T : STNU.Tables n m} {N : STN
 
 /-! ### The repair -/
 
-/-- The heap and the distance table; the addresses and numbers of the ordinary and of the lower-case
-edges; the addresses of the potential and of the mark of `a`; the number of time-points, `a`, and
-the first free address. -/
-abbrev RepairArgs := (HeapLayout × Block) × (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ) × ℕ × ℕ × ℕ
+/-- What the repair of the potential reads and writes. -/
+structure RepairArgs where
+  /-- The heap and the distance table. -/
+  memory : SearchMemory
+  /-- The edges of the network. -/
+  edges : EdgeArrays
+  /-- The address of the potential. -/
+  pot : ℕ
+  /-- The address of the marks of `a`. -/
+  single : ℕ
+  /-- The number of time-points. -/
+  n : ℕ
+  /-- The time-point that the shorter edges end in. -/
+  a : ℕ
+  /-- The first free address. -/
+  out : ℕ
+
+/-- The words of `RepairArgs`. -/
+word_enc_structure repairArgsWords : RepairArgs where
+  memory : searchMemoryWords,
+  edges : edgeArraysWords,
+  pot : wordWords,
+  single : wordWords,
+  n : wordWords,
+  a : wordWords,
+  out : wordWords
 
 private def repairByProg : RepairArgs × ℕ → Memory.Prog ℕ
-  | (((e, D), (recs, count, lowers, links), (pot, single), n, a, out), c) => do
+  | (⟨mem, edges, pot, single, n, a, out⟩, c) => do
     let c' ← signedNegProg c
-    repairSearchProg ((e, D), (recs, count, lowers, links), (pot, single), n, a, c', out)
-    lowerPotentialProg ((D.base, pot, c), n)
-    testProg ((recs, pot, a), count)
+    repairSearchProg (mem, ⟨edges, pot, single, n, a, c', out⟩)
+    lowerPotentialProg ((mem.table.base, pot, c), n)
+    testProg ((edges.recs, pot, a), edges.count)
 
 private def repairBySafe (w : ℕ) : RepairArgs × ℕ → Memory.State → Prop
-  | (((e, D), (recs, count, lowers, links), (pot, single), n, a, out), c), s =>
+  | (⟨mem, edges, pot, single, n, a, out⟩, c), s =>
     let c' := (Memory.spec 0).clientResult s (signedNegProg c)
-    let y := ((e, D), (recs, count, lowers, links), (pot, single), n, a, c', out)
+    let y : SearchMemory × RepairEdgesArgs := (mem, ⟨edges, pot, single, n, a, c', out⟩)
     let s₁ := (Memory.spec 0).clientState s (repairSearchProg y)
-    let s₂ := (Memory.spec 0).clientState s₁ (lowerPotentialProg ((D.base, pot, c), n))
+    let s₂ := (Memory.spec 0).clientState s₁ (lowerPotentialProg ((mem.table.base, pot, c), n))
     Fits w 2 ∧ Fits w (c + 1) ∧ repairSearchSafe w y s ∧
-      lowerPotentialSafe w ((D.base, pot, c), n) s₁ ∧ testSafe w ((recs, pot, a), count) s₂
+      lowerPotentialSafe w ((mem.table.base, pot, c), n) s₁ ∧
+      testSafe w ((edges.recs, pot, a), edges.count) s₂
 
 private theorem realizes_repairByProg :
     Realizes .exact repairByProg
-      (appendWords (appendWords (appendWords nativeMethods.handleWords blockWords)
-        WordEncoding.encode) WordEncoding.encode)
+      (appendWords repairArgsWords WordEncoding.encode)
       WordEncoding.encode repairBySafe (fun _ _ => 0) := by
   unfold repairByProg
   realize [signedNegProg_realizes, realizes_repairSearchProg, realizes_lowerPotentialProg,
     realizes_testProg]
   all_goals
-    obtain ⟨⟨⟨e, D⟩, ⟨recs, count, lowers, links⟩, ⟨pot, single⟩, n, a, out⟩, c⟩ := d
+    obtain ⟨⟨mem, edges, pot, single, n, a, out⟩, c⟩ := d
     obtain ⟨h₁, h₂, h₃, h₄, h₅⟩ := h
     try simp only [clientState_signedNegProg]
     first | exact h₁ | exact h₂ | exact h₃ | exact h₄ | exact h₅
@@ -169,7 +191,7 @@ private theorem repairByProg_spec {w B recs lowers potB single out lo : ℕ} {e 
     (hBw : Fits w (32 * B + 16)) (hheap : EmptyHeap hV s) :
     let R := (T.records N).length
     let a := N.act k
-    let y : RepairArgs := ((e, D), (recs, R, lowers, m), (potB, single), n, a, out)
+    let y : RepairArgs := ⟨⟨e, D⟩, ⟨recs, R, lowers, m⟩, potB, single, n, a, out⟩
     ∃ c, repairBySafe w (y, Signed.encode C) s ∧
       Memory.FramedTriple w s (repairByProg (y, Signed.encode C)) c
         {x | x < lo ∨ out ≤ x ∨ potB ≤ x ∧ x < potB + n} fun r t =>
@@ -188,13 +210,7 @@ private theorem repairByProg_spec {w B recs lowers potB single out lo : ℕ} {e 
   obtain ⟨_, s₁, -, hs₁, hsearch, hmod, ⟨hheap₁, hd, hfr', hcost⟩, hwf₁⟩ :=
     (hrun.wellFormed hwf).exists_eq
   have hfr := hmod.1
-  have hscratch {x : ℕ} (hx : x ∈ FibonacciHeap.footprint (n + 1) e.base ∨ x ∈ D.footprint) :
-      x < lo := by
-    rw [Block.mem_footprint, Block.Owns, hD.length_eq, FibonacciHeap.footprint,
-      Finset.mem_Ico] at hx
-    omega
-  have hbelow {x : ℕ} (hx : lo ≤ x) (hx' : x < out) : s₁.mem x = s.mem x :=
-    hmod.2 x (by omega) fun h => absurd (hscratch (h hx')) (by omega)
+  obtain ⟨hscratch, hbelow⟩ := keep_of_search hD he hDlo (by omega) hmod
   have hpot₁ (p : Fin n) : s₁.mem (potB + p) = Signed.encode h[p] :=
     (hbelow (by omega) (by omega)).trans (hpot p)
   have hrecs₁ : HoldsRecords 3 recs ((T.records N).map recordWords) s₁.mem :=
@@ -270,33 +286,33 @@ private theorem repairByProg_spec {w B recs lowers potB single out lo : ℕ} {e 
 /-- Repair the potential after the edges into `a` have become shorter. The answer is `0` if there
 is a negative loop, and `1` if not. -/
 def repairProg : RepairArgs → Memory.Prog ℕ
-  | ((e, D), (recs, count, lowers, links), (pot, single), n, a, out) => do
-    let b ← leastIntoProg ((recs, pot, a), count)
+  | ⟨mem, edges, pot, single, n, a, out⟩ => do
+    let b ← leastIntoProg ((edges.recs, pot, a), edges.count)
     if b = 1 then pure 1 else
     let h ← Memory.read (pot + a)
     let c ← signedSubProg (b, h)
-    repairByProg (((e, D), (recs, count, lowers, links), (pot, single), n, a, out), c)
+    repairByProg (⟨mem, edges, pot, single, n, a, out⟩, c)
 
 /-- What the machine code of `repairProg` needs. -/
 def repairSafe (w : ℕ) : RepairArgs → Memory.State → Prop
-  | ((e, D), (recs, count, lowers, links), (pot, single), n, a, out), s =>
-    let x := ((recs, pot, a), count)
+  | ⟨mem, edges, pot, single, n, a, out⟩, s =>
+    let x := ((edges.recs, pot, a), edges.count)
     let b := (Memory.spec 0).clientResult s (leastIntoProg x)
     let t := (Memory.spec 0).clientState s (leastIntoProg x)
     leastIntoSafe w x s ∧ Fits w 1 ∧ (b ≠ 1 → Fits w 2 ∧ Fits w (pot + a) ∧
       Fits w (t.mem (pot + a) + 1) ∧ Fits w (b + t.mem (pot + a) + 1) ∧
-      repairBySafe w (((e, D), (recs, count, lowers, links), (pot, single), n, a, out),
+      repairBySafe w (⟨mem, edges, pot, single, n, a, out⟩,
         (Memory.spec 0).clientResult t (signedSubProg (b, t.mem (pot + a)))) t)
 
 /-- Uniform `Realizes .exact` certificate for `repairProg`. -/
 theorem realizes_repairProg :
     Realizes .exact repairProg
-      (appendWords (appendWords nativeMethods.handleWords blockWords) WordEncoding.encode)
+      repairArgsWords
       WordEncoding.encode repairSafe (fun _ _ => 0) := by
   unfold repairProg
   realize [realizes_leastIntoProg, signedSubProg_realizes, realizes_repairByProg]
   all_goals
-    obtain ⟨⟨e, D⟩, ⟨recs, count, lowers, links⟩, ⟨pot, single⟩, n, a, out⟩ := d
+    obtain ⟨mem, edges, pot, single, n, a, out⟩ := d
     obtain ⟨h₁, h₂, h₃⟩ := h
     first
     | exact h₁
@@ -331,7 +347,7 @@ theorem repairProg_spec {w B recs lowers potB single out lo : ℕ} {e : HeapLayo
     (hBw : Fits w (32 * B + 16)) (hheap : EmptyHeap hV s) :
     let R := (T.records N).length
     let a := N.act k
-    let y : RepairArgs := ((e, D), (recs, R, lowers, m), (potB, single), n, a, out)
+    let y : RepairArgs := ⟨⟨e, D⟩, ⟨recs, R, lowers, m⟩, potB, single, n, a, out⟩
     ∃ c, repairSafe w y s ∧
       Memory.FramedTriple w s (repairProg y) c
         {x | x < lo ∨ out ≤ x ∨ potB ≤ x ∧ x < potB + n} fun r t =>

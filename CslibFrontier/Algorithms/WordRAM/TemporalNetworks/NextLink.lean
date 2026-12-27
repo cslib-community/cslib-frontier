@@ -136,8 +136,28 @@ theorem firstTodoProg_spec {w todo : ℕ} {s : Memory.State} (hf : todo + m ≤ 
 
 /-! ### The first link that blocks -/
 
-private def blockingBody (x : ((ℕ × ℕ × ℕ × ℕ) × ℕ) × ℕ) : Memory.Prog ℕ := do
-  let (((todo, links, row, g), j), acc) := x
+/-- What the test for a link that blocks reads. -/
+structure BlockingArgs where
+  /-- The address of the marks of the unfinished links. -/
+  todo : ℕ
+  /-- The address of the records of the links. -/
+  links : ℕ
+  /-- The address of the row of edges. -/
+  row : ℕ
+  /-- The code of the length that an edge of the row is compared with. -/
+  bound : ℕ
+
+/-- The four words of `BlockingArgs`. -/
+word_enc_structure blockingArgsWords : BlockingArgs where
+  todo : wordWords,
+  links : wordWords,
+  row : wordWords,
+  bound : wordWords
+
+instance : WordEncoding BlockingArgs := ⟨4, blockingArgsWords⟩
+
+private def blockingBody (x : (BlockingArgs × ℕ) × ℕ) : Memory.Prog ℕ := do
+  let ((⟨todo, links, row, g⟩, j), acc) := x
   let v ← Memory.read (todo + j)
   if acc ≠ 0 then pure acc else
   if v = 0 then pure 0 else
@@ -145,8 +165,8 @@ private def blockingBody (x : ((ℕ × ℕ × ℕ × ℕ) × ℕ) × ℕ) : Memo
   let d ← Memory.read (row + 3 * a + 2)
   if d = 1 then pure 0 else if SignedLtWord d g then pure (j + 1) else pure 0
 
-private def blockingBodySafe (w : ℕ) (x : ((ℕ × ℕ × ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) : Prop :=
-  let (((todo, links, row, _), j), _) := x
+private def blockingBodySafe (w : ℕ) (x : (BlockingArgs × ℕ) × ℕ) (s : Memory.State) : Prop :=
+  let ((⟨todo, links, row, _⟩, j), _) := x
   todo + j < s.frontier ∧ links + 7 * j + 1 < s.frontier ∧
     row + 3 * s.mem (links + 7 * j + 1) + 2 < s.frontier ∧ Fits w (j + 2)
 
@@ -163,13 +183,12 @@ private theorem realizes_blockingBody :
     first | omega | exact hfr.of_le (by omega)
 
 /-- The first link with a mark whose activation has an edge shorter than `g` in a row, among
-`count` links. The numbers are the addresses of the marks, of the links and of the row, and the
-code of `g`. -/
-def blockingProg : (ℕ × ℕ × ℕ × ℕ) × ℕ → Memory.Prog ℕ
+`count` links. -/
+def blockingProg : BlockingArgs × ℕ → Memory.Prog ℕ
   | (env, count) => forRangeFoldProg blockingBody env count 0
 
 /-- What the machine code of `blockingProg` needs. -/
-def blockingSafe (w : ℕ) : (ℕ × ℕ × ℕ × ℕ) × ℕ → Memory.State → Prop
+def blockingSafe (w : ℕ) : BlockingArgs × ℕ → Memory.State → Prop
   | (env, count), s => forRangeFoldSafe blockingBody blockingBodySafe w env count 0 s
 
 /-- Uniform `Realizes .exact` certificate for `blockingProg`. -/
@@ -189,14 +208,14 @@ theorem blockingProg_spec {w todo links row : ℕ} {N : STNU (Fin n) (Fin m) ℤ
     (hrow : ∀ p : Fin n, s.mem (row + 3 * p + 2) = BellmanFord.encodeDist (d p))
     (hf : todo + m ≤ s.frontier) (hlinks : links + 7 * m ≤ s.frontier)
     (hrowf : row + 3 * n ≤ s.frontier) (hm : Fits w (m + 1)) :
-    let x := ((todo, links, row, Signed.encode g), m)
+    let x : BlockingArgs × ℕ := (⟨todo, links, row, Signed.encode g⟩, m)
     blockingSafe w x s ∧
       Memory.FramedTriple w s (blockingProg x) (3 * m) ∅ fun r t =>
         r = linkWord ((List.finRange m).find? fun j : Fin m =>
           s.mem (todo + j) ≠ 0 ∧ d (N.act j) < (g : WithTop ℤ)) ∧ t = s := by
   intro x
   have hsafe (j : Fin m) (acc : ℕ) :
-      blockingBodySafe w (((todo, links, row, Signed.encode g), j), acc) s := by
+      blockingBodySafe w ((⟨todo, links, row, Signed.encode g⟩, j), acc) s := by
     have := (N.act j).isLt
     exact ⟨by omega, by omega, by rw [hact]; omega, hm.of_le (by omega)⟩
   refine fold_first (fun j : Fin m => s.mem (todo + j) ≠ 0 ∧ d (N.act j) < (g : WithTop ℤ))
