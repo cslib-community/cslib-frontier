@@ -20,7 +20,8 @@ register_result "regular-deciphering-delay-decidability" where
   sources := [
     { paper := JurgensenKonstantinidis1997,
       theorem := "Table 9.1 (row L_rdecodable, L_ldecodable: L_rdecodable for L regular)",
-      locator := "Vol. 1, Ch. 8, §9, p. 576; Definition 4.4 on p. 538" }
+      locator := "Vol. 1, Ch. 8, §9, p. 576; Definition 4.4 and footnote 23 on p. 538; \
+        p. 539 (the usual notion for η = * and the noiseless channel)" }
   ]
   theorems := [
     Cslib.Language.not_hasDecipheringDelay_accepts_iff,

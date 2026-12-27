@@ -492,7 +492,8 @@ private theorem exists_marked_cycle_iff (q) :
 
 /-- **Jürgensen–Konstantinidis, Table 9.1, row `L_rdecodable`.** Whether the language of a
 finite DFA over a finite alphabet is a code with a finite deciphering delay (a right decodable
-code, Definition 4.4 for the noiseless channel and η = *) is decidable. -/
+code, Definition 4.4 for the noiseless channel and η = *) is decidable. The procedure is original;
+the table cites [20] and gives no procedure. -/
 def decidableRightDecodableAccepts [Fintype α] [Fintype σ] [DecidableEq σ] :
     Decidable (IsUniquelyDecodable (M.accepts : Set (List α)) ∧
       ∃ d, HasDecipheringDelay (M.accepts : Set (List α)) d) :=
