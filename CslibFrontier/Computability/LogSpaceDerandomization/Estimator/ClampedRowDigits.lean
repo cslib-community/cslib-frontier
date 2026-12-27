@@ -29,6 +29,7 @@ specifies these digits group by group; no procedure computes them here.
 
 * `ClampedRowDigits.iterate_spec`: every generated retention bit passes the group's test, and the
   digits represent the clamped row and its default.
+* `ClampedRowDigits.abs_streamVal_iterate_le`: the digits of `iterate` are in `[-1, 1]`.
 * `ClampedRowDigits.abs_streamVal_iterate_lookup_le`: the looked-up digits of `iterate` are
   normalized.
 * `ClampedRowDigits.iterate_congr`: the digits and the retention bits read only the enumeration of
@@ -170,23 +171,28 @@ theorem iterate_succ_position (j : ℕ) :
         ((iterate X K b ηBits M increment j).representatives X K M j) := by
   rw [iterate]
 
-/-- **The looked-up digits are normalized**: before the first group they are zero, and after a
-group the coordinates and the default are shifted and clipped to `[-1, 1]`. -/
-theorem abs_streamVal_iterate_lookup_le (j count : ℕ) (y : ι) (ν : Fin 2) :
-    |streamVal fun t => ((iterate X K b ηBits M increment j).lookup count y ν t).val| ≤ 1 := by
-  classical
+/-- **The digits of the clamped row are normalized**: before the first group they are zero, and
+after a group the coordinates and the default are shifted and clipped to `[-1, 1]`. -/
+theorem abs_streamVal_iterate_le (j : ℕ) (y : ι) (ν : Fin 2) :
+    (|streamVal fun t => ((iterate X K b ηBits M increment j).defaultDigit t).val| ≤ 1) ∧
+      |streamVal fun t => ((iterate X K b ηBits M increment j).coordinate y ν t).val| ≤ 1 := by
   have hz : |streamVal fun _ : ℕ => (zeroDig.val : ℤ)| ≤ 1 := by simp [streamVal, zeroDig]
   have hclip (v : ℕ) (z : ℕ → Dig) : |streamVal fun t => (shiftClipDigit v z t).val| ≤ 1 := by
     rw [streamVal_shiftClipDigit]
     exact abs_shiftClipVal_le_one _ _
-  have hrow :
-      (|streamVal fun t => ((iterate X K b ηBits M increment j).defaultDigit t).val| ≤ 1) ∧
-        |streamVal fun t => ((iterate X K b ηBits M increment j).coordinate y ν t).val| ≤ 1 := by
-    rcases j with _ | j
-    · rw [iterate_zero]
-      exact ⟨hz, hz⟩
-    · rw [iterate]
-      exact ⟨hclip _ _, hclip _ _⟩
+  rcases j with _ | j
+  · rw [iterate_zero]
+    exact ⟨hz, hz⟩
+  · rw [iterate]
+    exact ⟨hclip _ _, hclip _ _⟩
+
+/-- **The looked-up digits are normalized**: they are the coordinates, the default or zero
+(`abs_streamVal_iterate_le`). -/
+theorem abs_streamVal_iterate_lookup_le (j count : ℕ) (y : ι) (ν : Fin 2) :
+    |streamVal fun t => ((iterate X K b ηBits M increment j).lookup count y ν t).val| ≤ 1 := by
+  classical
+  have hz : |streamVal fun _ : ℕ => (zeroDig.val : ℤ)| ≤ 1 := by simp [streamVal, zeroDig]
+  have hrow := abs_streamVal_iterate_le X K b ηBits M increment j y ν
   unfold lookup
   cases (List.range count).find? fun i => decide ((iterate X K b ηBits M increment j).position i =
     some y) with
