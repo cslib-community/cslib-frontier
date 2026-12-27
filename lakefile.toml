@@ -104,6 +104,21 @@ name = "CslibFrontierBooleanAnalysis"
 roots = []
 globs = ["CslibFrontier.Foundations.BooleanAnalysis.+"]
 
+# Unaudited, zero-TCB explicit-state BFS and iterative Tarjan/Streett liveness checker.
+# Kept outside `CslibFrontier` and `defaultTargets` so the audited library gains no
+# `unsafe`, `partial`, `IO`, or `Std.HashMap` runtime dependencies and `check_axioms`
+# stays unchanged.
+[[lean_lib]]
+name = "CslibFrontierCheck"
+roots = []
+globs = ["CslibFrontierCheck.+"]
+
+# Native CLI runner for `CslibFrontierCheck` benchmarks (pure `Init`/`Std` runtime
+# closure; does not import `CslibFrontierCheck.Commands`, `CslibFrontier`, or `Lean`).
+[[lean_exe]]
+name = "cslib-frontier-check"
+root = "CslibFrontierCheck.Main"
+
 # The verified CDCL solver on DIMACS files (`scripts/Cdcl.lean`); not a default target.
 [[lean_exe]]
 name = "cdcl"
