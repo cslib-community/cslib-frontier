@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Languages.Electrical.SupplyRegion
 import CslibFrontier.Foundations.Analysis.ODE.CoupledComparison
-import CslibFrontier.Foundations.Analysis.ODE.LinearLyapunov
 import Mathlib.Analysis.Calculus.Deriv.Prod
-import Mathlib.Analysis.Complex.Exponential
 
 /-!
 # A supply that is turned on and then loaded
@@ -159,11 +157,6 @@ node `p` to node `q`, and the standby current `w₀` until the time `T`. -/
 variable {cert c p q L} {u : List ℚ} {w₀ T : ℚ}
 
 /-! ### The levels -/
-
-private theorem remaining_nonneg {m : SupplyStartMode} (hm : 0 ≤ m.decay) (hT : 0 < T) :
-    0 ≤ m.remaining T := by
-  unfold SupplyStartMode.remaining
-  positivity
 
 private theorem exp_le_remaining {m : SupplyStartMode} (hm : 0 ≤ m.decay) (hT : 0 < T) :
     Real.exp (-m.decay * T) ≤ m.remaining T := by

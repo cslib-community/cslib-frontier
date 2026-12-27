@@ -123,14 +123,14 @@ theorem le_one_of_eventually_deriv_le (hG : ∀ i j, i ≠ j → 0 ≤ G i j) {r
   rw [mulVec_sub, sub_eq_add_neg]
   exact add_le_add_right (le_neg_iff_add_nonpos_left.2 hr) _
 
-/-- **From any start the entries settle**: if `V' ≤ G V + r` on `[0, b]`, the level `s` satisfies
+/-- **From any start the entries settle**: if `V' ≤ G V + r` on `[0, b)`, the level `s` satisfies
 `G s + r ≤ 0`, and each `e l` satisfies `G (e l) ≤ -w l (e l)`, then `V 0 ≤ s + ∑ l, e l` gives
 `V t ≤ s + ∑ l, exp (-w l t) e l`. -/
 theorem le_settled_add_sum_exp {κ : Type*} [Fintype κ] (hG : ∀ i j, i ≠ j → 0 ≤ G i j)
     {r s : ι → ℝ} (hs : G *ᵥ s + r ≤ 0) {w : κ → ℝ} {e : κ → ι → ℝ}
     (he : ∀ l, G *ᵥ e l ≤ -w l • e l) {V V' : ℝ → ι → ℝ} {b : ℝ}
     (hV : ∀ t ∈ Icc 0 b, HasDerivWithinAt V (V' t) (Icc 0 b) t)
-    (hle : ∀ t ∈ Icc 0 b, V' t ≤ G *ᵥ V t + r) (h₀ : V 0 ≤ s + ∑ l, e l) :
+    (hle : ∀ t ∈ Ico 0 b, V' t ≤ G *ᵥ V t + r) (h₀ : V 0 ≤ s + ∑ l, e l) :
     ∀ t ∈ Icc 0 b, V t ≤ s + ∑ l, Real.exp (-w l * t) • e l := by
   have hu (t : ℝ) : HasDerivAt (fun t => s + ∑ l, Real.exp (-w l * t) • e l)
       (∑ l, Real.exp (-w l * t) • (-w l • e l)) t := by
@@ -148,7 +148,7 @@ theorem le_settled_add_sum_exp {κ : Type*} [Fintype κ] (hG : ∀ i j, i ≠ j 
     simp only [mulVec_smul]
   rw [h₂]
   intro i
-  have a₁ := hle t (Ico_subset_Icc_self ht) i
+  have a₁ := hle t ht i
   have a₂ := hs i
   have a₃ := h₁ i
   simp only [Pi.add_apply, Pi.sub_apply, Pi.zero_apply] at a₁ a₂ a₃ ⊢

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Languages.Electrical.SupplyFloor
 import CslibFrontier.Foundations.Analysis.ODE.CoupledComparison
-import CslibFrontier.Foundations.Analysis.ODE.LinearLyapunov
 import Mathlib.Analysis.Calculus.Deriv.Prod
 import Mathlib.Data.List.GetD
 
