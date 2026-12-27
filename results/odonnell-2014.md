@@ -14,9 +14,9 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Definition | 150 | 14 | 9.3% | 136 | 89 | 0 | 26 | 0 | 21 | **65.4%** | 59.3% |
 | Theorem | 309 | 9 | 2.9% | 300 | 147 | 4 | 60 | 0 | 89 | **50.3%** | 48.9% |
-| Lemma | 142 | 76 | 53.5% | 66 | 34 | 0 | 14 | 0 | 18 | **51.5%** | 23.9% |
-| Exercise | 440 | 115 | 26.1% | 325 | 99 | 3 | 31 | 0 | 192 | **31.4%** | 23.2% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **369** | **7** | **131** | **0** | **320** | **45.5%** | **36.1%** |
+| Lemma | 142 | 76 | 53.5% | 66 | 35 | 0 | 13 | 0 | 18 | **53.0%** | 24.6% |
+| Exercise | 440 | 115 | 26.1% | 325 | 100 | 3 | 31 | 0 | 191 | **31.7%** | 23.4% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **371** | **7** | **130** | **0** | **319** | **45.7%** | **36.3%** |
 
 ### Rationale for non-reusable items
 
@@ -34,7 +34,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 75 | 0 | 16 | 15 | **70.8%** |
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | **100.0%** |
-| Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 13 | 0 | 14 | 19 | **28.3%** |
+| Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 15 | 0 | 13 | 18 | **32.6%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 21 | 1 | 9 | 46 | **28.6%** |
 | Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 19 | 1 | 15 | 29 | **31.2%** |
@@ -340,7 +340,7 @@ Audited 88 items (75 formalizable, 13 not reusable): **75 covered** (100.0% of f
 
 ## Chapter 4: DNF formulas and small-depth circuits
 
-Audited 57 items (46 formalizable, 11 not reusable): **13 covered** (28.3% of formalizable; 13 direct, 0 source corrected), 14 partial, 19 not located.
+Audited 57 items (46 formalizable, 11 not reusable): **15 covered** (32.6% of formalizable; 15 direct, 0 source corrected), 13 partial, 18 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -366,7 +366,7 @@ Audited 57 items (46 formalizable, 11 not reusable): **13 covered** (28.3% of fo
 | 4.18, Corollary 4.18 (Expected influence under δ-random restriction) | Theorem | 99 | **Not located.** Expected influence `E[Inf_i[f_{J ∣ z}]] = δ Inf_i[f]` under `δ`-random restrictions is not located. |
 | 4.19, Lemma 4.19 (Term width shrinkage under (1/2)-random restriction) | Lemma | 99 | **Not located.** `(3/4)^w` width-shrinkage lemma under `(1/2)`-random restrictions is not located. |
 | 4.20, Theorem 4.20 (Size-s DNF has total influence O(log s)) | Theorem | 99 | **Not located.** Total influence bound `I[f] ≤ O(log s)` for size-`s` DNFs is not located. |
-| 4 §4.4 (Baby SL), Baby Switching Lemma | Lemma | 100 | **Partial.** `Cslib.Logic.PL.DNF.card_switching_le` in [DecisionTree/Switching.lean](../CslibFrontier/Computability/DecisionTree/Switching.lean) proves the Razborov-encoding counting switching lemma for fixed-size restrictions rather than `δ`-random restrictions. |
+| 4 §4.4 (Baby SL), Baby Switching Lemma | Lemma | 100 | **Covered.** For independent restrictions, the DNF and CNF versions of `rpProb_nonconstant_le` in [DecisionTree/BabySwitching.lean](../CslibFrontier/Computability/DecisionTree/BabySwitching.lean) bound the probability of a nonconstant result by `3δw`, improving the stated `5δw`. |
 | 4 §4.4 (Håstad SL), Håstad's Switching Lemma | Theorem | 100 | **Partial.** `Cslib.Logic.PL.DNF.card_switching_le` in [DecisionTree/Switching.lean](../CslibFrontier/Computability/DecisionTree/Switching.lean) and `Cslib.Circuits.Boolean.Unbounded.two_pow_mul_card_filter_not_shallow_le` in [Circuit/Boolean/Hastad.lean](../CslibFrontier/Computability/Circuit/Boolean/Hastad.lean) prove fixed-free-count switching bounds rather than O'Donnell's `δ`-random `(5 δ w)^k` statement. |
 | 4.21, Lemma 4.21 (Shallow restricted decision tree implies Fourier concentration) | Lemma | 101 | **Partial.** A fixed-size-restriction analogue is proved privately inside [Circuit/Boolean/LMN.lean](../CslibFrontier/Computability/Circuit/Boolean/LMN.lean); no public `δ`-random restriction lemma is exported. |
 | 4.22, Theorem 4.22 (Width-w DNF Fourier concentration up to O(w log(1/ε))) | Theorem | 101 | **Not located.** Standalone width-`w` DNF spectral concentration theorem is not located. |
@@ -399,7 +399,7 @@ Audited 57 items (46 formalizable, 11 not reusable): **13 covered** (28.3% of fo
 | Ex. 4.16, Transitive-symmetric function with Var ≥ Ω(1) has I[f] ≥ Ω(log n) | Exercise | 109 | **Not located.** Immediate consequence of KKL (`Cslib.BitString.exists_expect_sub_expect_sq_mul_log_card_div_le_influence`) and `Cslib.BitString.influence_signVal_eq_of_isPretransitive`, not stated as a standalone theorem. |
 | Ex. 4.17, Sharp total influence bound I[f] ≤ w for width-w CNF/DNF | Exercise | 109 | **Not located.** Decision-tree / permutation argument proving `I[f] ≤ w` is not located. |
 | Ex. 4.18, Random monotone DNF and non-existence of small DNFs | Exercise | 109 | **Not located.** Random monotone DNF construction is not located. |
-| Ex. 4.19, Baby Switching Lemma with constant 3 | Exercise | 110 | **Not located.** Tighter constant-3 `δ`-random Baby Switching Lemma is not located. |
+| Ex. 4.19, Baby Switching Lemma with constant 3 | Exercise | 110 | **Covered.** `existsUnique_firstTerm_update` in [DecisionTree/Switching.lean](../CslibFrontier/Computability/DecisionTree/Switching.lean) gives the unique fixing for any free variable of the first surviving term. [DecisionTree/BabySwitching.lean](../CslibFrontier/Computability/DecisionTree/BabySwitching.lean) bounds the fiber by the width and uses `rpWeight_eq_mul_update_some` to obtain `3δw`. |
 | Ex. 4.20, Prove Theorem 4.30 via (d, w, s')-circuits | Exercise | 110 | **Not reusable.** Proof-completion exercise duplicating Theorem 4.30 with no separate reusable statement. |
 
 ## Chapter 5: Majority and threshold functions
