@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.RecordOps
 public import CslibFrontier.DataStructure.AdjacencyList.Memory
 import CslibFrontier.Algorithms.WordRAM.CountingSort
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Foundations.Data.List.Perm
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 
@@ -168,8 +169,8 @@ private theorem holds_of_records {n : ℕ} {es : List (Fin n × Fin n × ℕ)} {
   · rw [hoff _ u.isLt, hl]
     refine Nat.mul_le_mul_left 2 ((Finset.sum_le_sum_of_subset
       (Finset.range_mono (show u.val + 1 ≤ n from u.isLt))).trans ?_)
-    have := sum_filter_eq_length (fun r : Fin 3 → ℕ => r ⟨0, by omega⟩) n (es.map edgeRecord)
-      (by simp [edgeRecord])
+    have := ForMathlib.List.sum_filter_eq_length (fun r : Fin 3 → ℕ => r ⟨0, by omega⟩) (.range n)
+      (es.map edgeRecord) (by simp [edgeRecord])
     exact (this.trans (List.length_map _)).le
 
 private theorem adjacencyArrays_pipeline {w n base : ℕ} {es : List (Fin n × Fin n × ℕ)}
@@ -206,7 +207,8 @@ private theorem adjacencyArrays_pipeline {w n base : ℕ} {es : List (Fin n × F
     (fun r hr => (hkey r hr).trans (Nat.lt_succ_self n)) (by rw [hlen]; fits)).exists_eq
   have hsum : ∑ v ∈ Finset.range (n + 1), t₁.mem (f + v) = es.length := by
     rw [Finset.sum_congr rfl fun v hv => hcnt₁ v (Finset.mem_range.mp hv), ← hlen]
-    exact sum_filter_eq_length key (n + 1) _ fun r hr => (hkey r hr).trans (Nat.lt_succ_self n)
+    exact ForMathlib.List.sum_filter_eq_length key (.range (n + 1)) _ fun r hr =>
+      Finset.mem_range.mpr ((hkey r hr).trans (Nat.lt_succ_self n))
   obtain ⟨_, t₂, -, ht₂, hft₂, hmod₂, -, hfr₂, hwf₂, hoff₂⟩ :=
     (prefixSumProg_spec hwf₁ (by fits) hfr₁.ge (hsum ▸ (by fits : Fits w es.length))).exists_eq
   have hfr₂' : t₂.frontier = f + (n + 1) := hfr₂.trans hfr₁
@@ -241,7 +243,9 @@ private theorem adjacencyArrays_pipeline {w n base : ℕ} {es : List (Fin n × F
   refine ⟨rfl, rfl, le_rfl, by dsimp only [f] at *; omega,
     by rw [hfr₅]; dsimp only [t₄, f] at *; omega, hwf₅, ?_, ?_, ?_⟩
   · change f + (n + 1) ≤ t₅.frontier
-    rw [hfr₅]; dsimp only [t₄]; omega
+    rw [hfr₅]
+    dsimp only [t₄]
+    omega
   · change t₃.frontier + 2 * es.length ≤ t₅.frontier
     exact hfr₅.ge
   refine holds_of_records (fun j hj => ?_) ?_ rfl

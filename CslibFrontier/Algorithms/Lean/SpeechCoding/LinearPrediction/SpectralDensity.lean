@@ -29,6 +29,8 @@ measure or its logarithm is not integrable.
 * `Cslib.LinearPrediction.HasSpectralDensity.norm_innovation_sq_eq`: the error formula.
 * `Cslib.LinearPrediction.HasSpectralDensity.innovation_ne_zero_iff`: when the error is not zero.
 * `Cslib.LinearPrediction.HasSpectralDensity.predictionGain_eq`: the prediction gain.
+* `Cslib.LinearPrediction.HasSpectralDensity.exists_filter`: the density of a filtered sequence.
+* `Cslib.LinearPrediction.hasSpectralDensity_const`: the density of white noise.
 
 ## References
 
@@ -125,6 +127,12 @@ private theorem integral_norm_sq (hS : HasSpectralDensity r S) (h : HasAutocorre
   simp only [Complex.I_sq]
   ring
 
+/-- The mean square of the output of a filter. -/
+theorem norm_filter_sq (hS : HasSpectralDensity r S) (h : HasAutocorrelation x r) (n : ℤ)
+    (P : ℝ[X]) : ‖filter x n P‖ ^ 2 =
+      ∫ f : AddCircle T, ‖aeval (f.toCircle : ℂ) P‖ ^ 2 * S f ∂haarAddCircle := by
+  simpa using (hS.integral_norm_sq h n P 0).symm
+
 /-- **The infinite memory error is Szegő's infimum** for the spectral density. -/
 theorem norm_innovation_sq_eq_infimum (hS : HasSpectralDensity r S) (h : HasAutocorrelation x r)
     (n : ℤ) [(past ℝ x n).HasOrthogonalProjection] :
@@ -196,5 +204,63 @@ theorem predictionGain_eq (hS : HasSpectralDensity r S) (h : HasAutocorrelation 
   rw [hS.norm_sq_eq h, hS.norm_innovation_sq_eq h h0 hl]
 
 end HasSpectralDensity
+
+private theorem filter_X_pow_mul (x : ℤ → E) (n : ℤ) (k : ℕ) (P : ℝ[X]) :
+    filter x n (X ^ k * P) = filter x (n - k) P := by
+  rw [mul_comm, ← filter_filter, ← monomial_one_right_eq_X_pow, filter_monomial, one_smul]
+
+/-- The autocorrelation of the output of a finite filter, from the spectral density. -/
+private theorem HasSpectralDensity.inner_filter_eq_integral (hS : HasSpectralDensity r S)
+    (h : HasAutocorrelation x r) (i j : ℤ) (P : ℝ[X]) : (⟪filter x i P, filter x j P⟫_ℝ : ℂ) =
+      ∫ f : AddCircle T, AddCircle.fourier (i - j) f *
+        ((‖aeval (f.toCircle : ℂ) P‖ ^ 2 * S f : ℝ) : ℂ) ∂haarAddCircle := by
+  have key (n : ℤ) (k : ℕ) : (⟪filter x (n - k) P, filter x n P⟫_ℝ : ℂ) =
+      ∫ f : AddCircle T, AddCircle.fourier (k : ℤ) f *
+        ((‖aeval (f.toCircle : ℂ) P‖ ^ 2 * S f : ℝ) : ℂ) ∂haarAddCircle := by
+    rw [← filter_X_pow_mul, ← (hS.integral_mul_conj h n (X ^ k * P) P).2]
+    refine integral_congr_ae (ae_of_all _ fun f => ?_)
+    dsimp only
+    rw [AddCircle.fourier_apply, AddCircle.toCircle_zsmul, zpow_natCast, Circle.coe_pow, map_mul,
+      map_pow, aeval_X, mul_assoc (_ ^ k), Complex.mul_conj', Complex.ofReal_mul,
+      Complex.ofReal_pow, mul_assoc]
+  rcases le_total j i with hij | hij
+  · obtain ⟨k, hk⟩ := Int.eq_ofNat_of_zero_le (sub_nonneg.2 hij)
+    rw [real_inner_comm, show j = i - (k : ℤ) by lia, key, sub_sub_cancel]
+  · obtain ⟨k, hk⟩ := Int.eq_ofNat_of_zero_le (sub_nonneg.2 hij)
+    rw [show i = j - (k : ℤ) by lia, ← Complex.conj_ofReal, key, ← integral_conj,
+      show j - (k : ℤ) - j = -(k : ℤ) by ring]
+    refine integral_congr_ae (ae_of_all _ fun f => ?_)
+    dsimp only
+    rw [map_mul, Complex.conj_ofReal, AddCircle.fourier_neg]
+
+/-- **The spectral density of a filtered stationary sequence**: a finite filter multiplies the
+density by the squared absolute value of its transfer function. -/
+theorem HasSpectralDensity.exists_filter (hS : HasSpectralDensity r S) (h : HasAutocorrelation x r)
+    (P : ℝ[X]) : ∃ r', HasAutocorrelation (fun n => filter x n P) r' ∧
+      HasSpectralDensity r' fun f : AddCircle T => ‖aeval (f.toCircle : ℂ) P‖ ^ 2 * S f := by
+  refine ⟨fun k => ⟪filter x k P, filter x 0 P⟫_ℝ, fun i j => ?_,
+    hS.nonneg.mono fun f hf => mul_nonneg (sq_nonneg _) hf, ?_,
+    fun k => by rw [hS.inner_filter_eq_integral h, sub_zero]⟩
+  · apply Complex.ofReal_injective
+    rw [hS.inner_filter_eq_integral h, hS.inner_filter_eq_integral h, sub_zero]
+  · have hc : Continuous fun f : AddCircle T => ‖aeval (f.toCircle : ℂ) P‖ ^ 2 :=
+      (P.continuous_aeval.comp
+        (continuous_subtypeVal.comp AddCircle.continuous_toCircle)).norm.pow 2
+    obtain ⟨M, hM⟩ := isCompact_univ.exists_bound_of_continuousOn hc.continuousOn
+    exact hS.integrable.bdd_mul hc.aestronglyMeasurable
+      (ae_of_all _ fun f => hM f (Set.mem_univ f))
+
+/-- White noise has a constant spectral density. -/
+theorem hasSpectralDensity_const {c : ℝ} (hc : 0 ≤ c) :
+    HasSpectralDensity (Pi.single 0 c) fun _ : AddCircle T => c where
+  nonneg := ae_of_all _ fun _ => hc
+  integrable := integrable_const c
+  eq_integral k := by
+    have h := congrFun (AddCircle.fourierCoeff_const (T := T) (c : ℂ)) (-k)
+    simp only [AddCircle.fourierCoeff, neg_neg, smul_eq_mul] at h
+    rw [h]
+    rcases eq_or_ne k 0 with rfl | hk
+    · simp
+    · simp [hk]
 
 end Cslib.LinearPrediction

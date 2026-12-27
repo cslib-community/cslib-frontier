@@ -27,8 +27,8 @@ subroutines of `SubtreePrePass.DrainAnc` (`drainAncWalkGenProg`, `drainLocateAnc
 
 1. **Drained external-slot record, prefix, and decoding**: defines `DrainedExtInfo` (with
    `DrainedExtInfo.congr` and `DrainedExtInfo.readExtSlotLvl_eq`),
-   the prefix predicate `DrainedExtPrefix` (with `DrainedExtPrefix.congr` and
-   `DrainedExtPrefix.snoc`, mirroring `EmitPrefixOk`), and `drainedEmitRecs`; derives
+   the prefix predicate `DrainedExtPrefix` (with `DrainedExtPrefix.congr`, mirroring
+   `EmitPrefixOk`), and `drainedEmitRecs`; derives
    `SubtreeHarvest.ExtTabValid` from pairwise-distinct drained keys (`extTabValid_of_drained`, with
    no `TreeMemRep` or `RootForestCoreRep` premise); and proves low-bit readback of `decodeSlotOff`
    on every drained external code (`drainedExtInfo_decodeLowBits_eq`, reusing
@@ -37,7 +37,7 @@ subroutines of `SubtreePrePass.DrainAnc` (`drainAncWalkGenProg`, `drainLocateAnc
 2. **Outer drain loop and realization**: defines the `79`-word `DrainWaitRootArgs`,
    `drainWaitRootStepCost`, the non-exposed `drainWaitRootLoopGenProg` (starting `idxExt` at `0`
    and returning the final `emitIdx`), its non-exposed `DrainWaitRootLoopPre`, and
-   `realizes_drainWaitRootLoopGen` (`work = 0`, discharging `Realizes.iterate₀` via
+   `realizesBounded_drainWaitRootLoopGen` (`work = 0`, discharging `RealizesBounded.iterate₀` via
    `one_le_memoryCost_bind_right`, `one_le_memoryCost_bind_left`, and
    `memoryCost_drainLocateAnc_pos`).
 3. **Canonical frame and specification**: defines the unbounded disjoint-slice frame
@@ -68,15 +68,14 @@ subroutines of `SubtreePrePass.DrainAnc` (`drainAncWalkGenProg`, `drainLocateAnc
 
 ## Main results
 
-* `DrainedExtInfo.congr`, `DrainedExtInfo.readExtSlotLvl_eq`, `DrainedExtPrefix.congr`,
-  `DrainedExtPrefix.snoc`: slice congruence, stored-level extraction, and prefix congruence and
-  append rules for `DrainedExtPrefix`.
+* `DrainedExtInfo.congr`, `DrainedExtInfo.readExtSlotLvl_eq`, `DrainedExtPrefix.congr`:
+  slice congruence, stored-level extraction, and prefix congruence for `DrainedExtPrefix`.
 * `extTabValid_of_drained`, `drainedExtInfo_decodeLowBits_eq`: `ExtTabValid` derivation for
   pairwise-distinct drained keys and low-bit `decodeSlotOff` readback for drained external slot
   codes.
-* `realizes_drainWaitRootLoopGen`, `DrainRootFrame.regions`, `drainWaitRootLoop_spec`:
-  `Realizes .exact` (`work = 0`), static/mid-workspace/`workPath`/post-forest region extraction for
-  `DrainRootFrame`, and canonical `Memory.FramedTriple`
+* `realizesBounded_drainWaitRootLoopGen`, `DrainRootFrame.regions`, `drainWaitRootLoop_spec`:
+  `RealizesBounded .exact` (`work = 0`), static/mid-workspace/`workPath`/post-forest region
+  extraction for `DrainRootFrame`, and canonical `Memory.FramedTriple`
   (`cost ≤ drainWaitRootStepCost P ℓ₀ * wl₀.entries.length`) for `drainWaitRootLoopGenProg`.
 
 ## Implementation notes
@@ -96,7 +95,7 @@ subroutines of `SubtreePrePass.DrainAnc` (`drainAncWalkGenProg`, `drainLocateAnc
   `SubtreeHarvest.exists_canonical_desc_witness`: the first runs `rootInitAllGenProg_framedTriple`,
   `rootInsertGenProg_framedTriple`, and `writeExtEntry_canonical_spec` to exercise
   `DrainedExtInfo`, `DrainedExtInfo.congr`, `DrainedExtInfo.readExtSlotLvl_eq`,
-  `DrainedExtPrefix.snoc`, `DrainRootFrame.regions`,
+  `DrainedExtPrefix`, `DrainRootFrame.regions`,
   `extTabValid_of_drained` (on `[x]`), and `drainedExtInfo_decodeLowBits_eq` (on a live inserted
   root slot with value `1`); the second exercises `SubtreeHarvest.decodeSlotOff_canonical_ext`
   (inner branch at `jExt = 2`, `ℓ₀ = 3`), `WordEncoding.width DrainWaitRootArgs`, and
@@ -313,7 +312,7 @@ theorem DrainedExtPrefix.congr {mem' : ℕ → ℕ}
 
 /-- Append rule for `DrainedExtPrefix`: preserving `[extOff, extOff + ys.length * (4 * fb))` and
 establishing `DrainedExtInfo` for `y` at `ys.length` yields `DrainedExtPrefix` for `ys ++ [y]`. -/
-theorem DrainedExtPrefix.snoc {mem' : ℕ → ℕ}
+private theorem DrainedExtPrefix.snoc {mem' : ℕ → ℕ}
     {sl : Fin (canonicalSchedule h).paddedUniv → ℕ}
     {valOf : Fin (canonicalSchedule h).paddedUniv → Fin (canonicalSchedule h).valBound}
     {ys : List (Fin (canonicalSchedule h).paddedUniv)}
@@ -516,11 +515,11 @@ private def DrainWaitRootStepPre (w : ℕ) :
       ⟨idxExt, emitIdx, wk.lvl, lc.sExt, lc.val,
         ⟨if wk.lvl = 1 then env.dec.rootU1 else wk.node, wk.idVal, lc.quot⟩⟩) s₃
 
-private theorem realizes_drainWaitRootStep :
-    Realizes .exact drainWaitRootStepProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_drainWaitRootStep :
+    RealizesBounded .exact drainWaitRootStepProg WordEncoding.encode WordEncoding.encode
       DrainWaitRootStepPre (fun _ _ => 0) := by
-  realize [realizes_waitPopGen, realizes_drainAncWalkGen,
-    realizes_drainLocateAncGen, realizes_drainWriteAndEmitGen]
+  realize [realizesBounded_waitPopGen, realizesBounded_drainAncWalkGen,
+    realizesBounded_drainLocateAncGen, realizesBounded_drainWriteAndEmitGen]
   all_goals
     rcases d with ⟨⟨env, we0⟩, ⟨idxExt, emitIdx⟩⟩
     obtain ⟨hl1, hfit, hpop, hwk, hlc, hwe⟩ := h
@@ -530,13 +529,13 @@ private def drainWaitRootIterProg :
     ((DrainWaitEnv × WaitListEnv) × (ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × ℕ) :=
   fun ((e, st₀), fuel) => iterate drainWaitRootStepProg e fuel st₀
 
-private theorem realizes_drainWaitRootIter :
-    Realizes .exact drainWaitRootIterProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_drainWaitRootIter :
+    RealizesBounded .exact drainWaitRootIterProg WordEncoding.encode WordEncoding.encode
       (fun w ((e, st₀), fuel) s =>
         iterationSafe drainWaitRootStepProg DrainWaitRootStepPre w e fuel st₀ s)
       (fun _ _ => 0) :=
-  Realizes.iterate₀ (WordEncoding.encode (α := DrainWaitEnv × WaitListEnv))
-    (WordEncoding.encode (α := ℕ × ℕ)) realizes_drainWaitRootStep
+  RealizesBounded.iterate₀ (WordEncoding.encode (α := DrainWaitEnv × WaitListEnv))
+    (WordEncoding.encode (α := ℕ × ℕ)) realizesBounded_drainWaitRootStep
     fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ _ =>
       one_le_memoryCost_bind_right fun _ _ =>
         one_le_memoryCost_bind_right fun _ _ =>
@@ -555,12 +554,12 @@ def drainWaitRootLoopGenProg (a : DrainWaitRootArgs) : Memory.Prog ℕ := do
 def DrainWaitRootLoopPre (w : ℕ) (a : DrainWaitRootArgs) (s : Memory.State) : Prop :=
   iterationSafe drainWaitRootStepProg DrainWaitRootStepPre w (a.env, a.we0) a.count (0, a.emit0) s
 
-/-- Uniform parameter-free `Realizes .exact` certificate (`work = 0`) for
+/-- Uniform parameter-free `RealizesBounded .exact` certificate (`work = 0`) for
 `drainWaitRootLoopGenProg`. -/
-theorem realizes_drainWaitRootLoopGen :
-    Realizes .exact drainWaitRootLoopGenProg WordEncoding.encode WordEncoding.encode
+theorem realizesBounded_drainWaitRootLoopGen :
+    RealizesBounded .exact drainWaitRootLoopGenProg WordEncoding.encode WordEncoding.encode
       DrainWaitRootLoopPre (fun _ _ => 0) := by
-  realize [realizes_drainWaitRootIter]
+  realize [realizesBounded_drainWaitRootIter]
   exact h
 
 /-! ## Section 3: Canonical Frame and Specification (`drainWaitRootLoop_spec`) -/

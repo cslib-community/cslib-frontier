@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.QuickRemoval
-public import CslibFrontier.Algorithms.WordRAM.BellmanFord
+public import CslibFrontier.Computability.WordRAM.Signed.WithTop
 import Mathlib.Tactic.Push
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.SplitIfs
@@ -24,8 +24,7 @@ in `O(n M)` for `n` time-points and numbers of the network up to `M` (`fw_bound`
 @[expose] public section
 namespace Cslib.Algorithms.WordRAM.EntryRemoval
 open Cslib.Algorithms.ShortestPaths Cslib.Algorithms.TemporalNetworks
-open Cslib.WordRAM.Signed (encode)
-open Cslib.Algorithms.WordRAM.BellmanFord (encodeDist encodeDist_top encodeDist_coe)
+open Cslib.WordRAM.Signed (encodeDist)
 
 variable {n m : ℕ}
 
@@ -424,8 +423,8 @@ def waitTest (x : Fin n) (k : Fin m) (c : WithTop ℤ) : WithTop ℤ :=
 def negTime (x : Fin n) (k : Fin m) : WithTop ℤ :=
   ((-N.lower k : ℤ) : WithTop ℤ) ⊓ (((-N.upper k : ℤ) : WithTop ℤ) ⊔ N.wait x k)
 
-theorem quickRemove_inr (x : Fin n) (k : Fin m) :
-    N.quickRemove T Q (.inr (x, k)) = true ↔ N.wait x k = ⊤ ∨ N.tgt k = x ∨
+theorem quickRemove_inr (r : Fin n → Fin n) (o : Fin n → ℤ) (x : Fin n) (k : Fin m) :
+    N.quickRemove r o T Q (.inr (x, k)) = true ↔ N.wait x k = ⊤ ∨ N.tgt k = x ∨
       waitTest N T Q x k (negTime N x k) ≤ N.wait x k ⊔ negTime N x k := by
   unfold ExtendedSTNU.quickRemove waitTest negTime
   cases h : N.wait x k with

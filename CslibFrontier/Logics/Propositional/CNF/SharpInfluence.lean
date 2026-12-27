@@ -22,8 +22,8 @@ coding bound pays for both orientations of every boundary edge.
 
 ## Main results
 
-* `totalInfluence_cnf_le_width` bounds total influence by the CNF width.
-* `totalInfluence_dnf_le_width` gives the dual statement.
+* `Cslib.BitString.totalInfluence_cnf_le_width` bounds total influence by the CNF width.
+* `Cslib.BitString.totalInfluence_dnf_le_width` gives the dual statement.
 
 ## References
 

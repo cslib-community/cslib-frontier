@@ -19,12 +19,19 @@ demand, and uses its seed at exactly the coordinates with no demand. This
 describes the execution by its trace, without constructing residual formulas.
 Conflicting demands admit no output.
 
+## Main definitions
+
+* `Cslib.Logic.PL.CNF.Demands` records the residual unit clauses at one step.
+* `Cslib.Logic.PL.CNF.IsSeedOutput` describes the non-aborting runs.
+* `Cslib.Logic.PL.CNF.seedProb` averages over a uniform order and an independent uniform seed.
+
 ## Main results
 
-* `IsSeedOutput.unique` and `IsSeedOutput.eval_iff` give determinism and soundness.
-* `seedProb_eq` counts the seeds producing any particular satisfying assignment.
-* `two_rpow_le_seedProb_mul` bounds its probability via the average forced count.
-* `one_div_le_forced_fraction` bounds the chance of forcing a sensitive coordinate.
+* `Cslib.Logic.PL.CNF.IsSeedOutput.unique` gives determinism.
+* `Cslib.Logic.PL.CNF.IsSeedOutput.eval_iff` characterizes satisfaction on a successful run.
+* `Cslib.Logic.PL.CNF.seedProb_eq` counts seeds producing a given satisfying assignment.
+* `Cslib.Logic.PL.CNF.two_rpow_le_seedProb_mul` bounds its probability via the mean forced count.
+* `Cslib.Logic.PL.CNF.one_div_le_forced_fraction` bounds the chance of forcing a sensitive bit.
 
 ## References
 
@@ -83,18 +90,15 @@ theorem IsSeedOutput.eval_iff (h : φ.IsSeedOutput σ r x) : φ.eval x = true �
   intro hne
   refine (CNF.eval_eq_true_iff x φ).2 fun c hc => (Clause.eval_eq_true_iff x c).2 ?_
   by_contra! hf
-  have hne' : c.toFinset.Nonempty := by
-    obtain ⟨l, hl⟩ := List.exists_mem_of_ne_nil c (fun he => hne (he ▸ hc))
-    exact ⟨l, List.mem_toFinset.mpr hl⟩
+  have hne' := (List.toFinset_nonempty_iff c).mpr fun he => hne (he ▸ hc)
   obtain ⟨⟨i, b⟩, hi, hlast⟩ := exists_max_image c.toFinset (fun l => σ l.1) hne'
   have hmem := List.mem_toFinset.mp hi
   refine hf _ hmem ((h i).1 b ⟨c, hc, hmem, fun l hl hn => ⟨?_, hf l hl⟩⟩)
   refine lt_of_le_of_ne (hlast l (List.mem_toFinset.mpr hl)) fun he => hn ?_
   have he' : l.1 = i := σ.injective he
-  have h₁ : x i ≠ b := hf _ hmem
-  have h₂ := hf l hl
-  rw [he'] at h₂
-  exact Prod.ext he' (by cases h : x i <;> grind)
+  refine Prod.ext he' ?_
+  have h₂ : x i ≠ l.2 := he' ▸ hf l hl
+  exact (Bool.eq_not_of_ne h₂.symm).trans (Bool.eq_not_of_ne (hf _ hmem).symm).symm
 
 /-- An initially empty clause is never a unit clause. The printed procedure
 can return the seed on this unsatisfiable formula. -/
