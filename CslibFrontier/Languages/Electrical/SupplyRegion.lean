@@ -231,6 +231,14 @@ private theorem map_ofLists_formRows (f : SupplyForm) :
   ext (i | i) (j | j) <;>
     simp [formRows, realOfRows, ofLists_rowsMap₂, ofLists_apply, ofList_apply, getD_combination]
 
+/-- Each form lists a coupling to every form. -/
+theorem length_coupling (h : cert.check c p q L u = true) (i : Fin cert.forms.length) :
+    cert.forms[i].coupling.length = cert.forms.length := by
+  simp only [check, Bool.and_eq_true] at h
+  have hf := List.all_eq_true.1 h.2 _ (List.getElem_mem i.is_lt)
+  simp only [checkForm, Bool.and_eq_true, decide_eq_true_eq] at hf
+  exact hf.1.1.1.1.1
+
 /-- What `checkForm` gives for the form `i`. -/
 private theorem form_facts (h : cert.check c p q L u = true) (i : Fin cert.forms.length) :
     (∀ j, 0 ≤ cert.coupling i j) ∧ (0 : ℝ) < cert.forms[i].gain ∧
