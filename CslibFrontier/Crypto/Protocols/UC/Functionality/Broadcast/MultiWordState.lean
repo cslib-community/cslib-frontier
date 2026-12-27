@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.Broadcast.WordStat
 public import CslibFrontier.Foundations.Data.List.LookupUpdate
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.LookupUpdate
-import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -24,8 +23,9 @@ import CslibFrontier.Tactic.RealizePPT
 Library infrastructure toward `#1212` (no cited theorem): multiplexes the single-sender ideal
 broadcast functionality `fbc` (`CslibFrontier/Crypto/Protocols/UC/Functionality/Broadcast.lean`)
 across bounded dynamic session indices and all `n` senders inside a single `IdealFunctionality`
-slot, keyed by `MultiBCSid n := ℕ × Fin n` and enforcing both a session-index cap `k.1 < cap κ` and
-a payload bit-length cap `m.length ≤ msgCap κ` identically at the party and backdoor boundaries.
+slot, keyed by `MultiBCSid n` (fields `sid : ℕ` and `sender : Fin n`) and enforcing both a
+session-index cap `k.sid < cap κ` and a payload bit-length cap `m.length ≤ msgCap κ` identically at
+the party and backdoor boundaries.
 
 ## State representation and sender-indexed table codec
 
@@ -33,7 +33,7 @@ Because `ℕ × Fin n → Option S` is uncountable for nonempty `S` and `n ≥ 1
 active sessions in a computable association list
 `List (MultiBCSid n × BroadcastState n (List Bool))`
 read via `List.lookup` and updated in place via `Cslib.ForMathlib.List.upsertAssoc`. Out-of-range
-session indices (`k.1 ≥ s.cap`) and oversized payloads (`m.length > s.msgCap`) return a canonical
+session indices (`k.sid ≥ s.cap`) and oversized payloads (`m.length > s.msgCap`) return a canonical
 reject (`none` on the party port, `BroadcastBackR.ack` on the backdoor port) without mutating state.
 Because each session index `sid < c` pairs with any sender in `Fin n`, a well-formed table
 (`MultiBCTableWF c tbl`) is duplicate-free on keys and satisfies `tbl.length ≤ c * n`.
@@ -73,10 +73,10 @@ tracked under `#1212`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.MultiBCSid`, `Cslib.Crypto.Protocols.UC.encMultiBCSid`,
-  `Cslib.Crypto.Protocols.UC.multiBCSidDecoder`, `Cslib.Crypto.Protocols.UC.multiBCKeyedPort`:
-  session-and-sender key `(sid, sender)`, binary/unary encoding, total decoder, and keyed port
-  combinator.
+* `Cslib.Crypto.Protocols.UC.MultiBCSid`, `Cslib.Crypto.Protocols.UC.MultiBCSid.equivProd`,
+  `Cslib.Crypto.Protocols.UC.encMultiBCSid`, `Cslib.Crypto.Protocols.UC.multiBCSidDecoder`,
+  `Cslib.Crypto.Protocols.UC.multiBCKeyedPort`: session-and-sender key record (`sid`, `sender`),
+  product equivalence, binary/unary encoding, total decoder, and keyed port combinator.
 * `Cslib.Crypto.Protocols.UC.MultiBCInput`, `Cslib.Crypto.Protocols.UC.MultiBCBackQ`,
   `Cslib.Crypto.Protocols.UC.multiBCInputPort`, `Cslib.Crypto.Protocols.UC.multiBCPartyPort`,
   `Cslib.Crypto.Protocols.UC.multiBCBackPort`, `Cslib.Crypto.Protocols.UC.multiBCNetPort`:
@@ -93,8 +93,10 @@ tracked under `#1212`.
   `Cslib.Crypto.Protocols.UC.MultiBCState.onInput`,
   `Cslib.Crypto.Protocols.UC.MultiBCState.onBackdoor`,
   `Cslib.Crypto.Protocols.UC.MultiBCState.PayloadsBounded`,
+  `Cslib.Crypto.Protocols.UC.MultiBCMeta`,
   `Cslib.Crypto.Protocols.UC.fMultiBCWord`: payload-cap guards, computable state, pure transitions,
-  payload-bound invariant, and ideal functionality.
+  payload-bound invariant, shared box-metadata record (`cap`, `msgCap`, `corrupt`), and ideal
+  functionality.
 
 ## Main results
 
@@ -109,13 +111,13 @@ tracked under `#1212`.
   `Cslib.Crypto.Protocols.UC.multiBCTable_guardedStep_eq`,
   `Cslib.Crypto.Protocols.UC.computable_multiBCTable_normRaw`,
   `Cslib.Crypto.Protocols.UC.computable_multiBCTable_normalize`,
+  `Cslib.Crypto.Protocols.UC.computable_multiBCSid_sid`,
+  `Cslib.Crypto.Protocols.UC.computable_multiBCSid_sender`,
   `Cslib.Crypto.Protocols.UC.computable_multiBCTable_guardedStep`,
-  `Cslib.Crypto.Protocols.UC.computable_cert_pure_branch`,
   `Cslib.Crypto.Protocols.UC.length_multiBCKeyedParty_query_le`,
   `Cslib.Crypto.Protocols.UC.multiBCSessionIdeal_exists_cert`,
-  `Cslib.Crypto.Protocols.UC.computable_bcInputFits`: reusable sender-indexed table length,
-  normalization, guarded-step, multiplexed ideal-functionality certificate, and deterministic
-  certificate-extraction lemmas.
+  `Cslib.Crypto.Protocols.UC.computable_bcInputFits`: reusable key-projection, sender-indexed table
+  length, normalization, guarded-step, and multiplexed ideal-functionality certificate lemmas.
 * `Cslib.Crypto.Protocols.UC.MultiBCState.getSession_onInput`,
   `Cslib.Crypto.Protocols.UC.MultiBCState.getSession_onBackdoor`,
   `Cslib.Crypto.Protocols.UC.MultiBCState.wf_onInput`,
@@ -146,19 +148,41 @@ open Cslib.ForMathlib.List
 
 /-! ### Session keys and binary word ports -/
 
-/-- Session-and-sender identifier `(sid, sender)` for multi-session, multi-sender broadcast. -/
-abbrev MultiBCSid (n : ℕ) : Type := ℕ × Fin n
+/-- Session-and-sender identifier for multi-session, multi-sender broadcast. -/
+@[ext]
+structure MultiBCSid (n : ℕ) : Type where
+  /-- Dynamic session index (gated by `sid < cap κ`). -/
+  sid : ℕ
+  /-- Designated broadcast sender for this session. -/
+  sender : Fin n
+  deriving @[expose] DecidableEq
 
-/-- Sender coordinate `k.2 : Fin n` of a `MultiBCSid n` key. -/
-@[expose] def MultiBCSid.sender {n : ℕ} (k : MultiBCSid n) : Fin n := k.2
+/-- Equivalence between `MultiBCSid n` and `ℕ × Fin n` (`⟨sid, sender⟩ ↦ (sid, sender)`). -/
+@[expose] def MultiBCSid.equivProd (n : ℕ) : MultiBCSid n ≃ ℕ × Fin n :=
+  port_equiv% (MultiBCSid n ≃ ℕ × Fin n)
+    | ⟨sid, sender⟩ <=> (sid, sender)
 
 /-- Binary-session, unary-sender encoding of `MultiBCSid n`. -/
-abbrev encMultiBCSid (n : ℕ) : MultiBCSid n ↪ List Bool :=
-  encProd encNat (encFinEnum (Fin n))
+@[expose] def encMultiBCSid (n : ℕ) : MultiBCSid n ↪ List Bool :=
+  (MultiBCSid.equivProd n).toEmbedding.trans (encProd encNat (encFinEnum (Fin n)))
 
 /-- Total polynomial-time decoder for `encMultiBCSid n` (`n ≥ 1`). -/
 @[expose] def multiBCSidDecoder (n : ℕ) [NeZero n] : Decoder (encMultiBCSid n) :=
-  Decoder.nat.pair (WordPort.finDecoder n)
+  (Decoder.nat.pair (WordPort.finDecoder n)).mapEquiv (MultiBCSid.equivProd n)
+
+/-- Projecting `MultiBCSid.sid` from an `encMultiBCSid n`-encoded key is polynomial time. -/
+theorem computable_multiBCSid_sid {n : ℕ} {γ : Type} {encG : γ ↪ List Bool}
+    {k : γ → MultiBCSid n} (hk : ComputableInPolyTime k encG (encMultiBCSid n)) :
+    ComputableInPolyTime (fun x => (k x).sid) encG encNat :=
+  (hk.of_enc_eq (encD := encProd encNat (encFinEnum (Fin n)))
+    (g := fun x => MultiBCSid.equivProd n (k x)) fun _ => rfl).fst'
+
+/-- Projecting `MultiBCSid.sender` from an `encMultiBCSid n`-encoded key is polynomial time. -/
+theorem computable_multiBCSid_sender {n : ℕ} {γ : Type} {encG : γ ↪ List Bool}
+    {k : γ → MultiBCSid n} (hk : ComputableInPolyTime k encG (encMultiBCSid n)) :
+    ComputableInPolyTime (fun x => (k x).sender) encG (encFinEnum (Fin n)) :=
+  (hk.of_enc_eq (encD := encProd encNat (encFinEnum (Fin n)))
+    (g := fun x => MultiBCSid.equivProd n (k x)) fun _ => rfl).snd'
 
 /-- Prefix a `WordPort`'s queries with a `MultiBCSid n` key while leaving replies unchanged. -/
 @[expose] def multiBCKeyedPort {Q R : Type} (n : ℕ) [NeZero n] (port : WordPort Q R) :
@@ -198,16 +222,16 @@ abbrev multiBCNetPort (n : ℕ) [NeZero n] :
 /-- Well-formedness of a `MultiBCSid n`-keyed association list at session-index cap `c`: keys are
 duplicate-free and every stored session index satisfies `sid < c`. -/
 @[expose] def MultiBCTableWF {n : ℕ} {S : Type} (c : ℕ) (tbl : List (MultiBCSid n × S)) : Prop :=
-  (tbl.map Prod.fst).Nodup ∧ ∀ (k : MultiBCSid n) (s : S), (k, s) ∈ tbl → k.1 < c
+  (tbl.map Prod.fst).Nodup ∧ ∀ (k : MultiBCSid n) (s : S), (k, s) ∈ tbl → k.sid < c
 
 /-- The empty association list is well-formed at every session-index cap. -/
 theorem MultiBCTableWF.nil {n : ℕ} {S : Type} (c : ℕ) :
     MultiBCTableWF (n := n) (S := S) c [] :=
   ⟨List.nodup_nil, fun _ _ h => nomatch h⟩
 
-/-- In-place upsert at an in-range key `k.1 < c` preserves `MultiBCTableWF c`. -/
+/-- In-place upsert at an in-range key `k.sid < c` preserves `MultiBCTableWF c`. -/
 theorem MultiBCTableWF.upsertAssoc {n : ℕ} {S : Type} {c : ℕ} {tbl : List (MultiBCSid n × S)}
-    (hwf : MultiBCTableWF c tbl) {k : MultiBCSid n} (hk : k.1 < c) (v : S) :
+    (hwf : MultiBCTableWF c tbl) {k : MultiBCSid n} (hk : k.sid < c) (v : S) :
     MultiBCTableWF c (Cslib.ForMathlib.List.upsertAssoc k v tbl) := by
   refine ⟨nodup_map_fst_upsertAssoc k v tbl hwf.1, fun k' v' he => ?_⟩
   rcases mem_upsertAssoc_cases he with h | hmem
@@ -219,13 +243,17 @@ theorem MultiBCTableWF.upsertAssoc {n : ℕ} {S : Type} {c : ℕ} {tbl : List (M
 session indices for each of the `n` senders). -/
 theorem MultiBCTableWF.length_le {n : ℕ} {S : Type} {c : ℕ} {tbl : List (MultiBCSid n × S)}
     (hwf : MultiBCTableWF c tbl) : tbl.length ≤ c * n := by
-  have hsub : (tbl.map Prod.fst).toFinset ⊆ Finset.range c ×ˢ (Finset.univ : Finset (Fin n)) := by
-    intro k hk
+  let emb := (MultiBCSid.equivProd n).toEmbedding
+  have hsub : (tbl.map Prod.fst).toFinset.map emb ⊆
+      Finset.range c ×ˢ (Finset.univ : Finset (Fin n)) := by
+    intro p hp
+    obtain ⟨k, hk, rfl⟩ := Finset.mem_map.mp hp
     obtain ⟨⟨k', s'⟩, he, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hk)
     exact Finset.mem_product.mpr ⟨Finset.mem_range.mpr (hwf.2 k' s' he), Finset.mem_univ _⟩
   calc
     tbl.length = (tbl.map Prod.fst).length := (List.length_map _).symm
     _ = (tbl.map Prod.fst).toFinset.card := (List.toFinset_card_of_nodup hwf.1).symm
+    _ = ((tbl.map Prod.fst).toFinset.map emb).card := (Finset.card_map emb).symm
     _ ≤ (Finset.range c ×ˢ (Finset.univ : Finset (Fin n))).card := Finset.card_le_card hsub
     _ = c * n := by simp [Finset.card_product]
 
@@ -233,8 +261,8 @@ theorem MultiBCTableWF.length_le {n : ℕ} {S : Type} {c : ℕ} {tbl : List (Mul
 abbrev encMultiBCRawTable (n : ℕ) : List (MultiBCSid n × List Bool) ↪ List Bool :=
   encList (encProd (encMultiBCSid n) encBits)
 
-/-- Framed encoding of a single `(k, s)` entry whose value encoding `encV k.2` depends on the
-sender `k.2 : Fin n`. -/
+/-- Framed encoding of a single `(k, s)` entry whose value encoding `encV k.sender` depends on the
+sender `k.sender : Fin n`. -/
 @[expose] def encMultiBCEntry {n : ℕ} {S : Type} (encV : Fin n → S ↪ List Bool) :
     MultiBCSid n × S ↪ List Bool where
   toFun e := encProd (encMultiBCSid n) encBits (e.1, encV e.1.sender e.2)
@@ -242,7 +270,7 @@ sender `k.2 : Fin n`. -/
     rintro ⟨k₁, s₁⟩ ⟨k₂, s₂⟩ h
     obtain ⟨hk, hs⟩ := Prod.mk.inj ((encProd (encMultiBCSid n) encBits).injective h)
     subst hk
-    exact congrArg (Prod.mk k₁) ((encV k₁.2).injective hs)
+    exact congrArg (Prod.mk k₁) ((encV k₁.sender).injective hs)
 
 /-- Framed association-list encoding for `List (MultiBCSid n × S)` with sender-indexed value
 encodings `encV`. -/
@@ -271,7 +299,7 @@ theorem encMultiBCTable_eq_raw {n : ℕ} {S : Type} (encV : Fin n → S ↪ List
     rw [encMultiBCTable_eq_raw, (Decoder.list ((multiBCSidDecoder n).pair Decoder.bits)).decode_enc,
       List.map_map]
     conv_rhs => rw [← List.map_id tbl]
-    exact List.map_congr_left fun ⟨k, s⟩ _ => by simp [MultiBCSid.sender, (c k.2).decode_enc]
+    exact List.map_congr_left fun ⟨k, s⟩ _ => by simp [(c k.sender).decode_enc]
 
 /-- Decode a raw table word and re-encode each entry's value through its sender's `WordCodec`. -/
 @[expose] def normMultiBCRawTable {n : ℕ} [NeZero n] {S : Type} (c : Fin n → WordCodec S)
@@ -291,14 +319,14 @@ existing keys and first-touch insertions initialized from `dflt`. -/
 theorem length_encMultiBCTable_upsertAssoc_le {n : ℕ} {S : Type}
     (encV : Fin n → S ↪ List Bool) (tbl : List (MultiBCSid n × S))
     (k : MultiBCSid n) (dflt st' : S) {initB g : ℕ}
-    (hinit : (encV k.2 dflt).length ≤ initB)
-    (hstep : (encV k.2 st').length ≤ (encV k.2 ((tbl.lookup k).getD dflt)).length + g) :
+    (hinit : (encV k.sender dflt).length ≤ initB)
+    (hstep : (encV k.sender st').length ≤ (encV k.sender ((tbl.lookup k).getD dflt)).length + g) :
     (encMultiBCTable encV (upsertAssoc k st' tbl)).length ≤
       (encMultiBCTable encV tbl).length +
         (4 * (encMultiBCSid n k).length + 2 * initB + 2 * g + 3) := by
   have hent : ∀ v : S, (encMultiBCEntry encV (k, v)).length =
-      2 * (encMultiBCSid n k).length + 1 + (encV k.2 v).length := fun v => by
-    change (encProd (encMultiBCSid n) encBits (k, encV k.2 v)).length = _
+      2 * (encMultiBCSid n k).length + 1 + (encV k.sender v).length := fun v => by
+    change (encProd (encMultiBCSid n) encBits (k, encV k.sender v)).length = _
     enc_len
   cases h : tbl.lookup k with
   | some st =>
@@ -318,8 +346,8 @@ theorem length_encMultiBCTable_upsertAssoc_le {n : ℕ} {S : Type}
 theorem length_le_encMultiBCTable_getD {n : ℕ} {S : Type}
     (encV : Fin n → S ↪ List Bool) (tbl : List (MultiBCSid n × S))
     (k : MultiBCSid n) (dflt : S) :
-    (encV k.2 ((tbl.lookup k).getD dflt)).length ≤
-      (encMultiBCTable encV tbl).length + (encV k.2 dflt).length := by
+    (encV k.sender ((tbl.lookup k).getD dflt)).length ≤
+      (encMultiBCTable encV tbl).length + (encV k.sender dflt).length := by
   cases h : tbl.lookup k with
   | none => exact Nat.le_add_left _ _
   | some v =>
@@ -337,11 +365,11 @@ theorem multiBCTable_guardedStep_eq {n : ℕ} {S R : Type}
     (encV : Fin n → S ↪ List Bool) (tbl : List (MultiBCSid n × S))
     (k : MultiBCSid n) (dflt : S) (guard : Bool) (rej : R)
     (step : S → R × S) (stepW : List Bool → R × List Bool)
-    (hstep : ∀ s, stepW (encV k.2 s) = ((step s).1, encV k.2 (step s).2)) :
+    (hstep : ∀ s, stepW (encV k.sender s) = ((step s).1, encV k.sender (step s).2)) :
     let raw := tbl.map fun e => (e.1, encV e.1.sender e.2)
     let out :=
       if guard = true then
-        let res := stepW ((raw.lookup k).getD (encV k.2 dflt))
+        let res := stepW ((raw.lookup k).getD (encV k.sender dflt))
         (res.1, upsertAssoc k res.2 raw)
       else (rej, raw)
     let typed :=
@@ -353,14 +381,14 @@ theorem multiBCTable_guardedStep_eq {n : ℕ} {S R : Type}
   cases guard with
   | false => exact ⟨rfl, (encMultiBCTable_eq_raw encV tbl).symm⟩
   | true =>
-    have hlk : ((tbl.map fun e => (e.1, encV e.1.sender e.2)).lookup k).getD (encV k.2 dflt) =
-        encV k.2 ((tbl.lookup k).getD dflt) := by
+    have hlk :
+        ((tbl.map fun e => (e.1, encV e.1.sender e.2)).lookup k).getD (encV k.sender dflt) =
+          encV k.sender ((tbl.lookup k).getD dflt) := by
       rw [lookup_map_pair (fun (k : MultiBCSid n) s => encV k.sender s)]
       cases tbl.lookup k <;> rfl
     dsimp only
     simp only [↓reduceIte, hlk, hstep, true_and]
     rw [encMultiBCTable_eq_raw, map_pair_upsertAssoc (fun (k : MultiBCSid n) s => encV k.sender s)]
-    rfl
 
 /-- Computing `normMultiBCRawTable` is polynomial time whenever each sender's `enc ∘ decode` is
 polynomial time in the shared context `γ` and entry word. -/
@@ -377,7 +405,7 @@ theorem computable_multiBCTable_normRaw {n : ℕ} [NeZero n] {γ S : Type}
     (ComputableInPolyTime.snd encG encBits)
   have hf := ComputableInPolyTime.fst eIn eEnt
   have hs := ComputableInPolyTime.snd eIn eEnt
-  have hval := hs.fst'.snd'.finite_cases
+  have hval := (computable_multiBCSid_sender hs.fst').finite_cases
     (branch := fun sender (q : (γ × List Bool) × (MultiBCSid n × List Bool)) =>
       (c q.1.1 sender).enc ((c q.1.1 sender).decode q.2.2))
     fun sender => (hnorm sender).comp (hf.fst'.prod hs.snd')
@@ -432,49 +460,22 @@ theorem computable_multiBCTable_guardedStep {n : ℕ} {γ R : Type}
       (fun x =>
         if guard x = true then
           let k := key x
-          let res := stepW k.2 (x, ((raw x).lookup k).getD (initW k.2 x))
+          let res := stepW k.sender (x, ((raw x).lookup k).getD (initW k.sender x))
           (res.1, upsertAssoc k res.2 (raw x))
         else (reject x, raw x))
       encG (encProd encR (encMultiBCRawTable n)) := by
   have hlk := ComputableInPolyTime.listLookup_with hraw hkey
-  have hinitK := hkey.snd'.finite_cases hinit
+  have hsd := computable_multiBCSid_sender hkey
+  have hinitK := hsd.finite_cases hinit
   have hsw : ComputableInPolyTime
-      (fun x => ((raw x).lookup (key x)).getD (initW (key x).2 x)) encG encBits :=
+      (fun x => ((raw x).lookup (key x)).getD (initW (key x).sender x)) encG encBits :=
     (hlk.optionElimWithInput (body := fun _ w => w) hinitK (.snd encG encBits)).of_enc_eq fun x =>
       by cases (raw x).lookup (key x) <;> rfl
-  have hres := hkey.snd'.finite_cases
-    (branch := fun s x => stepW s (x, ((raw x).lookup (key x)).getD (initW (key x).2 x)))
+  have hres := hsd.finite_cases
+    (branch := fun s x => stepW s (x, ((raw x).lookup (key x)).getD (initW (key x).sender x)))
     fun s => (hstep s).comp (ComputableInPolyTime.id'.prod hsw)
   have hyes := hres.fst'.prod (ComputableInPolyTime.upsertAssoc_with hkey hres.snd' hraw)
   exact ComputableInPolyTime.ite hguard hyes (hrej.prod hraw)
-
-/-- Recover a deterministic polynomial-time word-level step from one channel of a closed
-`PPTCertificate` whose `wordHandle` evaluates to `pure` on every encoded query and raw state
-word. -/
-theorem computable_cert_pure_branch {n : ℕ} {ιE Q R : Type} {E : ιE → Type}
-    {M : ℕ → Finset (Fin n) → Machine OracleSpec.empty E} {iE : WordInterface E}
-    (cert : PPTCertificate M WordInterface.empty iE) (port : WordPort Q R) (ch : iE.Channel)
-    (step : PPTParam n → Q → List Bool → R × List Bool)
-    (hstep : ∀ p q sw,
-      wordHandle M WordInterface.empty iE cert.codec p (ch, port.query q) sw =
-        pure (port.reply (step p q sw).1, (step p q sw).2)) :
-    ComputableInPolyTime (fun x : (PPTParam n × Q) × List Bool => step x.1.1 x.1.2 x.2)
-      (encProd (encProd (encPPTParam n) port.query) encBits) (encProd port.reply encBits) := by
-  let ePQ := encProd (encPPTParam n) port.query
-  have hf := ComputableInPolyTime.fst ePQ encBits
-  have hs := ComputableInPolyTime.snd ePQ encBits
-  have hprep : ComputableInPolyTime
-      (fun x : (PPTParam n × Q) × List Bool => (x.1.1, (ch, port.query x.1.2), x.2))
-      (encProd ePQ encBits) (encHandlerCall (encPPTParam n) (encFinite iE.Channel) encBits) :=
-    hf.fst'.prod (((ComputableInPolyTime.const ch).prod hf.snd'.encoding_comp).prod hs)
-  have hppt : IsPPTOn (encProd ePQ encBits) (encProd encBits encBits)
-      (fun x => pure (port.reply (step x.1.1 x.1.2 x.2).1, (step x.1.1 x.1.2 x.2).2)) :=
-    isPPTOn_iff_isOraclePPTOn_empty.mpr <|
-      (cert.handle.preprocess hprep).congr fun ⟨⟨p, q⟩, sw⟩ _ _ _ => by
-        dsimp only [Function.comp_apply]
-        rw [hstep p q sw, ProbOracleComp.sample_pure]
-        rfl
-  exact (computable_of_isPPTOn_pure hppt).of_enc_eq fun _ => rfl
 
 /-! ### Payload-cap guards, `MultiBCState`, and `fMultiBCWord` -/
 
@@ -492,7 +493,7 @@ theorem computable_cert_pure_branch {n : ℕ} {ιE Q R : Type} {E : ιE → Type
 payload bit-length cap, static corruption set, and lazy association list of active
 `BroadcastState` sessions keyed by `MultiBCSid n`. -/
 structure MultiBCState (n : ℕ) : Type where
-  /-- Exclusive upper bound on valid session indices `k.1 < cap`, fixed at initialization. -/
+  /-- Exclusive upper bound on valid session indices `k.sid < cap`, fixed at initialization. -/
   cap : ℕ
   /-- Inclusive upper bound on valid payload lengths `m.length ≤ msgCap`, fixed at init. -/
   msgCap : ℕ
@@ -513,27 +514,27 @@ namespace MultiBCState
     BroadcastState n (List Bool) :=
   { senderCorrupt := decide (sender ∈ C) }
 
-/-- Look up session `k`, defaulting to `initSession s.corrupt k.2` when untouched. -/
+/-- Look up session `k`, defaulting to `initSession s.corrupt k.sender` when untouched. -/
 @[expose] def getSession {n : ℕ} (s : MultiBCState n) (k : MultiBCSid n) :
     BroadcastState n (List Bool) :=
-  (s.sessions.lookup k).getD (initSession s.corrupt k.2)
+  (s.sessions.lookup k).getD (initSession s.corrupt k.sender)
 
-/-- Pure party-port transition of `fMultiBCWord`. Rejects `k.1 ≥ s.cap` and oversized
+/-- Pure party-port transition of `fMultiBCWord`. Rejects `k.sid ≥ s.cap` and oversized
 `broadcast m` (`m.length > s.msgCap`) with `(none, s)` without mutating state. -/
 @[expose] def onInput {n : ℕ} (i : Fin n) (q : MultiBCInput n) (s : MultiBCState n) :
     Option (BroadcastOutput (List Bool)) × MultiBCState n :=
   let (k, x) := q
-  if k.1 < s.cap ∧ bcInputFits s.msgCap x = true then
-    let res := (s.getSession k).onInput k.2 i x
+  if k.sid < s.cap ∧ bcInputFits s.msgCap x = true then
+    let res := (s.getSession k).onInput k.sender i x
     (res.1, { s with sessions := upsertAssoc k res.2 s.sessions })
   else (none, s)
 
-/-- Pure backdoor transition of `fMultiBCWord`. Rejects `k.1 ≥ s.cap` and oversized
+/-- Pure backdoor transition of `fMultiBCWord`. Rejects `k.sid ≥ s.cap` and oversized
 `corruptBroadcast (some m)` (`m.length > s.msgCap`) with `(.ack, s)` without mutating state. -/
 @[expose] def onBackdoor {n : ℕ} (q : MultiBCBackQ n) (s : MultiBCState n) :
     BroadcastBackR n (List Bool) × MultiBCState n :=
   let (k, bq) := q
-  if k.1 < s.cap ∧ bcBackQFits s.msgCap bq = true then
+  if k.sid < s.cap ∧ bcBackQFits s.msgCap bq = true then
     let res := (s.getSession k).onBackdoor bq
     (res.1, { s with sessions := upsertAssoc k res.2 s.sessions })
   else (.ack, s)
@@ -542,14 +543,14 @@ namespace MultiBCState
 theorem getSession_onInput {n : ℕ} (i : Fin n) (k k' : MultiBCSid n)
     (x : BroadcastInput (List Bool)) (s : MultiBCState n) :
     (s.onInput i (k, x)).2.getSession k' =
-      if k.1 < s.cap ∧ bcInputFits s.msgCap x = true ∧ k' = k then
-        ((s.getSession k).onInput k.2 i x).2
+      if k.sid < s.cap ∧ bcInputFits s.msgCap x = true ∧ k' = k then
+        ((s.getSession k).onInput k.sender i x).2
       else s.getSession k' := by
   dsimp only [onInput]
-  by_cases hg : k.1 < s.cap ∧ bcInputFits s.msgCap x = true
+  by_cases hg : k.sid < s.cap ∧ bcInputFits s.msgCap x = true
   · by_cases hk : k' = k <;>
       simp [hg, hk, getSession, lookup_upsertAssoc]
-  · have hng : ¬ (k.1 < s.cap ∧ bcInputFits s.msgCap x = true ∧ k' = k) :=
+  · have hng : ¬ (k.sid < s.cap ∧ bcInputFits s.msgCap x = true ∧ k' = k) :=
       fun h => hg ⟨h.1, h.2.1⟩
     simp [hg, hng]
 
@@ -557,14 +558,14 @@ theorem getSession_onInput {n : ℕ} (i : Fin n) (k k' : MultiBCSid n)
 theorem getSession_onBackdoor {n : ℕ} (k k' : MultiBCSid n)
     (bq : BroadcastBackQ n (List Bool)) (s : MultiBCState n) :
     (s.onBackdoor (k, bq)).2.getSession k' =
-      if k.1 < s.cap ∧ bcBackQFits s.msgCap bq = true ∧ k' = k then
+      if k.sid < s.cap ∧ bcBackQFits s.msgCap bq = true ∧ k' = k then
         ((s.getSession k).onBackdoor bq).2
       else s.getSession k' := by
   dsimp only [onBackdoor]
-  by_cases hg : k.1 < s.cap ∧ bcBackQFits s.msgCap bq = true
+  by_cases hg : k.sid < s.cap ∧ bcBackQFits s.msgCap bq = true
   · by_cases hk : k' = k <;>
       simp [hg, hk, getSession, lookup_upsertAssoc]
-  · have hng : ¬ (k.1 < s.cap ∧ bcBackQFits s.msgCap bq = true ∧ k' = k) :=
+  · have hng : ¬ (k.sid < s.cap ∧ bcBackQFits s.msgCap bq = true ∧ k' = k) :=
       fun h => hg ⟨h.1, h.2.1⟩
     simp [hg, hng]
 
@@ -597,8 +598,8 @@ theorem wf_onBackdoor {n : ℕ} (q : MultiBCBackQ n) (s : MultiBCState n)
 end MultiBCState
 
 /-- Multi-session, multi-sender, bounded-payload ideal broadcast functionality over `List Bool`
-payloads, multiplexing `fbc n k.2 (List Bool)` over keys `k : MultiBCSid n` with `k.1 < cap κ` and
-payload length `≤ msgCap κ`. -/
+payloads, multiplexing `fbc n k.sender (List Bool)` over keys `k : MultiBCSid n` with
+`k.sid < cap κ` and payload length `≤ msgCap κ`. -/
 @[expose] def fMultiBCWord (n : ℕ) (cap msgCap : ℕ → ℕ) :
     IdealFunctionality n (MultiBCInput n) (BroadcastOutput (List Bool))
       (MultiBCBackQ n) (BroadcastBackR n (List Bool)) where
@@ -679,52 +680,182 @@ theorem length_multiBCKeyedParty_query_le {n : ℕ} [NeZero n] {In Out : Type}
       (encProd (encMultiBCSid n) inPort.query) (i, (k, x))).length
   enc_len
 
-private abbrev encBCPartySet (n : ℕ) : Finset (Fin n) ↪ List Bool :=
-  (broadcastPartySetEquiv n).toEmbedding.trans (encFinFn n encBool)
+/-- Metadata record `(cap, msgCap, corrupt)` for multi-session broadcast boxes. -/
+structure MultiBCMeta (n : ℕ) : Type where
+  /-- Exclusive upper bound on valid session indices `k.sid < cap`. -/
+  cap : ℕ
+  /-- Inclusive upper bound on valid payload bit lengths `m.length ≤ msgCap`. -/
+  msgCap : ℕ
+  /-- Static corruption set fixed at initialization. -/
+  corrupt : Finset (Fin n)
+  deriving @[expose] DecidableEq
 
-/-- Metadata tuple `((sessionCap, msgCap), corruptSet)` for multi-session broadcast boxes. -/
-abbrev MultiBCMeta (n : ℕ) : Type := (ℕ × ℕ) × Finset (Fin n)
-
-/-- Session-ID bound stored in `MultiBCMeta`. -/
-@[expose] def MultiBCMeta.cap {n : ℕ} (m : MultiBCMeta n) : ℕ :=
-  match m with | ((c, _), _) => c
-
-/-- Payload-length bound stored in `MultiBCMeta`. -/
-@[expose] def MultiBCMeta.msgCap {n : ℕ} (m : MultiBCMeta n) : ℕ :=
-  match m with | ((_, mc), _) => mc
-
-/-- Initial corruption set stored in `MultiBCMeta`. -/
-@[expose] def MultiBCMeta.corrupt {n : ℕ} (m : MultiBCMeta n) : Finset (Fin n) :=
-  match m with | (_, C) => C
-
-private theorem MultiBCMeta.cap_eq {n : ℕ} (m : MultiBCMeta n) : m.cap = m.1.1 := by
-  rcases m with ⟨⟨_, _⟩, _⟩; rfl
-
-private theorem MultiBCMeta.msgCap_eq {n : ℕ} (m : MultiBCMeta n) : m.msgCap = m.1.2 := by
-  rcases m with ⟨⟨_, _⟩, _⟩; rfl
-
-private theorem MultiBCMeta.corrupt_eq {n : ℕ} (m : MultiBCMeta n) : m.corrupt = m.2 := by
-  rcases m with ⟨⟨_, _⟩, _⟩; rfl
+private def multiBCMetaEquiv (n : ℕ) : MultiBCMeta n ≃ (ℕ × ℕ) × Finset (Fin n) where
+  toFun m := ((m.cap, m.msgCap), m.corrupt)
+  invFun | ((c, mc), C) => ⟨c, mc, C⟩
+  left_inv _ := rfl
+  right_inv _ := rfl
 
 private abbrev encMultiBCMeta (n : ℕ) : MultiBCMeta n ↪ List Bool :=
-  encProd (encProd encNat encNat) (encBCPartySet n)
+  (multiBCMetaEquiv n).toEmbedding.trans (encProd (encProd encNat encNat) (encBroadcastPartySet n))
 
 private abbrev encMultiBCBox {n : ℕ} {St S : Type}
     (e : St ≃ MultiBCMeta n × List (MultiBCSid n × S)) (encV : Fin n → S ↪ List Bool) :
     St ↪ List Bool :=
   e.toEmbedding.trans (encProd (encMultiBCMeta n) (encMultiBCTable encV))
 
-private theorem computable_multiBCBox_branch {n : ℕ} [NeZero n] {St S Q IQ R : Type}
-    {In Out BackQ BackR : Type}
-    (inPort : WordPort In Out) (backPort : WordPort BackQ BackR)
-    (initS : Finset (Fin n) → Fin n → S)
-    (onIn : Fin n → Fin n → In → S → Option Out × S)
-    (onBk : Fin n → BackQ → S → BackR × S)
-    (subCert : ∀ sd : Fin n, PPTCertificate
-      (IdealFunctionality.mk S (fun _ C => pure (initS C sd))
-        (fun i x s => pure (onIn sd i x s)) (fun bq s => pure (onBk sd bq s))).toProtocol
-      WordInterface.empty (WordInterface.protocol (WordPort.party inPort) backPort))
+private abbrev multiBCBoxStep {n : ℕ} {St S R : Type}
     (e : St ≃ MultiBCMeta n × List (MultiBCSid n × S))
+    (initS : Finset (Fin n) → Fin n → S) (k : MultiBCSid n) (ok : Bool)
+    (step : S → R × S) (rej : R) (s : St) : R × St :=
+  if k.sid < (e s).1.cap ∧ ok = true then
+    let res := step (((e s).2.lookup k).getD (initS (e s).1.corrupt k.sender))
+    (res.1, e.symm ((e s).1, upsertAssoc k res.2 (e s).2))
+  else (rej, s)
+
+private theorem multiBCBox_guarded_len {n cSub rejB : ℕ} {St S R : Type}
+    (e : St ≃ MultiBCMeta n × List (MultiBCSid n × S))
+    (encV : Fin n → S ↪ List Bool) (encR : R ↪ List Bool)
+    (initS : Finset (Fin n) → Fin n → S) (s : St) (k : MultiBCSid n)
+    (ok : Bool) (step : S → R × S) (rej : R) {iqLen qLen : ℕ}
+    (hq : 2 * (encMultiBCSid n k).length + iqLen ≤ qLen)
+    (hrej : (encR rej).length ≤ rejB)
+    (hstep :
+      let cur := ((e s).2.lookup k).getD (initS (e s).1.corrupt k.sender)
+      (encR (step cur).1).length ≤ (encV k.sender cur).length + cSub * (iqLen + 1) ∧
+        (encV k.sender (step cur).2).length ≤ (encV k.sender cur).length + cSub * (iqLen + 1)) :
+    let initB := Finset.univ.sup fun p : Finset (Fin n) × Fin n =>
+      (encV p.2 (initS p.1 p.2)).length
+    let c := 2 * cSub + 2 * initB + rejB + 7
+    let y := multiBCBoxStep e initS k ok step rej s
+    (encR y.1).length ≤ (encMultiBCBox e encV s).length + c * (qLen + 1) ∧
+      (encMultiBCBox e encV y.2).length ≤ (encMultiBCBox e encV s).length + c * (qLen + 1) := by
+  dsimp only [multiBCBoxStep]
+  split_ifs
+  · have hinit := Finset.le_sup (f := fun p : Finset (Fin n) × Fin n =>
+      (encV p.2 (initS p.1 p.2)).length) (Finset.mem_univ ((e s).1.corrupt, k.sender))
+    have hget := length_le_encMultiBCTable_getD encV (e s).2 k (initS (e s).1.corrupt k.sender)
+    have hup := length_encMultiBCTable_upsertAssoc_le encV (e s).2 k
+      (initS (e s).1.corrupt k.sender) _ hinit hstep.2
+    simp only [encMultiBCBox, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
+      Equiv.apply_symm_apply, length_encProd]
+    constructor <;> nlinarith [hstep.1]
+  · exact ⟨hrej.trans (by nlinarith), Nat.le_add_right _ _⟩
+
+private theorem multiBCBox_preserve_of_pure {R St : Type} {encSt : St ↪ List Bool}
+    {m : ProbComp (R × St)} {y result : R × St} {s : St} {c a b : ℕ}
+    (hm : m = pure y) (hres : result ∈ (ProbComp.eval m).support)
+    (hlen : (encSt y.2).length ≤ (encSt s).length + c * (a + 1)) (hab : a ≤ b) :
+    (encSt result.2).length ≤ (encSt s).length + c * (b + 1) := by
+  rw [hm, ProbComp.eval_pure] at hres
+  obtain rfl := (PMF.mem_support_pure_iff (a := y) (a' := result)).mp hres
+  exact hlen.trans (Nat.add_le_add_left (Nat.mul_le_mul_left c (Nat.add_le_add_right hab 1)) _)
+
+private theorem multiBCBox_step_of_pure {R St : Type} {encR : R ↪ List Bool}
+    {encSt : St ↪ List Bool} {lim b : ℕ} {m : ProbComp (R × St)} {y y₀ : R × St}
+    (hm : m = pure y₀)
+    (hy : y ∈ OracleComp.support
+      (ProbOracleComp.lowerWith WordInterface.empty lim (ProbOracleComp.sample m)))
+    (hlen : (encR y₀.1).length ≤ b ∧ (encSt y₀.2).length ≤ b) :
+    (encR y.1).length ≤ b ∧ (encSt y.2).length ≤ b := by
+  rw [hm, ProbOracleComp.sample_pure] at hy
+  obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hy
+  exact hlen
+
+private theorem multiBCBox_init_isPPTOn {n : ℕ} {St S : Type} {cap msgCap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat)
+    (hmsgCap : ComputableInPolyTime msgCap encUnary encNat)
+    (e : St ≃ MultiBCMeta n × List (MultiBCSid n × S)) (encV : Fin n → S ↪ List Bool)
+    {init : ℕ → Finset (Fin n) → ProbComp St}
+    (hinit : ∀ κ C, init κ C = pure (e.symm (⟨cap κ, msgCap κ, C⟩, []))) :
+    IsPPTOn (encProd encUnary (encFinite (Finset (Fin n)))) encBits
+      (fun p => encMultiBCBox e encV <$> init p.1 p.2) := by
+  have hf := ComputableInPolyTime.fst encUnary (encFinite (Finset (Fin n)))
+  have hC := (ComputableInPolyTime.of_finite (encIn := encFinite (Finset (Fin n)))
+    (encOut := encBroadcastPartySet n) id).comp (.snd encUnary _)
+  have hi : ComputableInPolyTime
+      (fun p : ℕ × Finset (Fin n) => e.symm (⟨cap p.1, msgCap p.1, p.2⟩, []))
+      (encProd encUnary (encFinite (Finset (Fin n)))) (encMultiBCBox e encV) :=
+    ((((hcap.comp hf).prod (hmsgCap.comp hf)).prod hC).prod
+      (ComputableInPolyTime.const (encOut := encMultiBCTable encV) [])).of_enc_eq fun _ => by
+        simp [encMultiBCBox, encMultiBCMeta, multiBCMetaEquiv]
+  exact (isPPTOn_iff_encoded.mp hi.isPPTOn).congr fun p => by rw [hinit, map_pure]
+
+section MultiBCSessionIdeal
+
+variable {n : ℕ} [NeZero n] {In Out BackQ BackR S : Type}
+  (inPort : WordPort In Out) (backPort : WordPort BackQ BackR)
+  (initS : Finset (Fin n) → Fin n → S)
+  (onIn : Fin n → Fin n → In → S → Option Out × S)
+  (onBk : Fin n → BackQ → S → BackR × S)
+  (inFits : ℕ → In → Bool) (bkFits : ℕ → BackQ → Bool) (bkRej : BackQ → BackR)
+  {cap msgCap : ℕ → ℕ}
+  (hcap : ComputableInPolyTime cap encUnary encNat)
+  (hmsgCap : ComputableInPolyTime msgCap encUnary encNat)
+  (hinFits : ComputableInPolyTime (fun p : ℕ × In => inFits p.1 p.2)
+    (encProd encNat inPort.query) encBool)
+  (hbkFits : ComputableInPolyTime (fun p : ℕ × BackQ => bkFits p.1 p.2)
+    (encProd encNat backPort.query) encBool)
+  (hbkRej : ComputableInPolyTime bkRej backPort.query backPort.reply)
+  (F : IdealFunctionality n (MultiBCSid n × In) Out (MultiBCSid n × BackQ) BackR)
+  (e : F.State ≃ MultiBCMeta n × List (MultiBCSid n × S))
+  (hFinit : ∀ κ C, F.init κ C = pure (e.symm (⟨cap κ, msgCap κ, C⟩, [])))
+  (hFin : ∀ i k x s,
+    (F.onInput i (k, x)).run s = pure (if k.sid < (e s).1.cap ∧ inFits (e s).1.msgCap x = true then
+      let res := onIn k.sender i x (((e s).2.lookup k).getD (initS (e s).1.corrupt k.sender))
+      (res.1, e.symm ((e s).1, upsertAssoc k res.2 (e s).2))
+    else (none, s)))
+  (hFbk : ∀ k bq s,
+    (F.onBackdoor (k, bq)).run s =
+      pure (if k.sid < (e s).1.cap ∧ bkFits (e s).1.msgCap bq = true then
+        let res := onBk k.sender bq (((e s).2.lookup k).getD (initS (e s).1.corrupt k.sender))
+        (res.1, e.symm ((e s).1, upsertAssoc k res.2 (e s).2))
+      else (bkRej bq, s)))
+
+section SubCert
+
+variable (subCert : ∀ sd : Fin n, PPTCertificate
+  (IdealFunctionality.mk S (fun _ C => pure (initS C sd))
+    (fun i x s => pure (onIn sd i x s)) (fun bq s => pure (onBk sd bq s))).toProtocol
+  WordInterface.empty (WordInterface.protocol (WordPort.party inPort) backPort))
+
+private theorem multiBCSub_wordHandle_eq (sd : Fin n) (p : PPTParam n)
+    (q : (Fin n × In) ⊕ BackQ) (sw : List Bool) :
+    let iE := WordInterface.protocol (WordPort.party (n := n) inPort) backPort
+    let cd := (subCert sd).codec p.secParam p.corrupted
+    let res : protocolSpec n In Out BackQ BackR q × S := match q with
+      | .inl (i, x) => onIn sd i x (cd.decode sw)
+      | .inr bq => onBk sd bq (cd.decode sw)
+    wordHandle _ WordInterface.empty iE (subCert sd).codec p (iE.channel q, iE.request q) sw =
+      pure (iE.reply q res.1, cd.enc res.2) := by
+  intro iE cd res
+  dsimp only [wordHandle]
+  rw [iE.decodeQuery_request q]
+  rcases q with ⟨i, x⟩ | bq <;>
+    simp only [IdealFunctionality.toProtocol, StateT.run, ProbOracleComp.sample_pure,
+      ProbOracleComp.lowerWith_pure, map_pure] <;>
+    rfl
+
+private theorem multiBCSub_step_len {cSub : ℕ}
+    (hsp : ∀ sd, StepPolyBounded (subCert sd) cSub 1) (sd : Fin n)
+    (q : (Fin n × In) ⊕ BackQ) (st : S) :
+    let iE := WordInterface.protocol (WordPort.party (n := n) inPort) backPort
+    let res : protocolSpec n In Out BackQ BackR q × S := match q with
+      | .inl (i, x) => onIn sd i x st
+      | .inr bq => onBk sd bq st
+    (iE.reply q res.1).length ≤
+        (((subCert sd).codec 0 ∅).enc st).length + cSub * ((iE.request q).length + 1) ∧
+      (((subCert sd).codec 0 ∅).enc res.2).length ≤
+        (((subCert sd).codec 0 ∅).enc st).length + cSub * ((iE.request q).length + 1) := by
+  intro iE res
+  have hb := hsp sd ⟨0, 0, ∅⟩ q st res (by
+    rcases q with ⟨i, x⟩ | bq <;>
+      simp only [res, IdealFunctionality.toProtocol, StateT.run, ProbOracleComp.sample_pure,
+        ProbOracleComp.lowerWith_pure] <;>
+      exact Set.mem_singleton _)
+  rwa [pow_one] at hb
+
+private theorem computable_multiBCBox_branch {Q IQ R : Type}
     (port : WordPort Q R) (iport : WordPort IQ R)
     (ch : (WordInterface.protocol (WordPort.party inPort) backPort).Channel)
     (key : Q → MultiBCSid n) (iq : Q → IQ) (fits : ℕ → Q → Bool) (rej : Q → R)
@@ -742,36 +873,27 @@ private theorem computable_multiBCBox_branch {n : ℕ} [NeZero n] {St S Q IQ R :
     (hrep : port.reply = iport.reply) :
     let encV : Fin n → S ↪ List Bool := fun sd => ((subCert sd).codec 0 ∅).enc
     ComputableInPolyTime
-      (fun p : Q × St =>
-        let m := (e p.2).1
-        let tbl := (e p.2).2
-        if (key p.1).1 < m.cap ∧ fits m.msgCap p.1 = true then
-          let cur := (tbl.lookup (key p.1)).getD (initS m.corrupt (key p.1).2)
-          let res := inner (key p.1).2 (iq p.1) cur
-          (res.1, e.symm (m, upsertAssoc (key p.1) res.2 tbl))
-        else (rej p.1, p.2))
+      (fun p : Q × F.State =>
+        multiBCBoxStep e initS (key p.1) (fits (e p.2).1.msgCap p.1)
+          (inner (key p.1).sender (iq p.1)) (rej p.1) p.2)
       (encProd port.query (encMultiBCBox e encV))
       (encProd port.reply (encMultiBCBox e encV)) := by
   intro encV
-  let subCd : Fin n → WordCodec S := fun sd =>
-    { enc := encV sd
-      decode := fun w => ((subCert sd).codec 0 ∅).decode w
-      decode_enc := fun s => ((subCert sd).codec 0 ∅).decode_enc s }
+  let subCd : Fin n → WordCodec S := fun sd => (subCert sd).codec 0 ∅
   let eIn := encProd port.query (encMultiBCBox e encV)
   have hq := ComputableInPolyTime.fst port.query (encMultiBCBox e encV)
-  have hsplit : ComputableInPolyTime (fun p : Q × St => e p.2)
+  have hsplit : ComputableInPolyTime (fun p : Q × F.State => e p.2)
       eIn (encProd (encMultiBCMeta n) (encMultiBCTable encV)) :=
     (ComputableInPolyTime.snd port.query (encMultiBCBox e encV)).of_enc_eq fun _ => rfl
   have hmeta := hsplit.fst'
+  have hmetaT : ComputableInPolyTime (fun p : Q × F.State => multiBCMetaEquiv n (e p.2).1)
+      eIn (encProd (encProd encNat encNat) (encBroadcastPartySet n)) :=
+    hmeta.of_enc_eq fun _ => rfl
   have hraw : ComputableInPolyTime
-      (fun p : Q × St => (e p.2).2.map fun kv => (kv.1, encV kv.1.sender kv.2))
+      (fun p : Q × F.State => (e p.2).2.map fun kv => (kv.1, encV kv.1.sender kv.2))
       eIn (encMultiBCRawTable n) :=
     hsplit.snd'.of_enc_eq fun p => (encMultiBCTable_eq_raw encV (e p.2).2).symm
-  have hstepW : ∀ sd : Fin n, ComputableInPolyTime
-      (fun z : (Q × St) × List Bool =>
-        let r := inner sd (iq z.1.1) ((subCd sd).decode z.2)
-        (r.1, encV sd r.2))
-      (encProd eIn encBits) (encProd iport.reply encBits) := fun sd =>
+  have hstepW (sd : Fin n) :=
     (computable_cert_pure_branch (subCert sd) iport ch
       (fun p u sw =>
         let cd := (subCert sd).codec p.secParam p.corrupted
@@ -781,68 +903,37 @@ private theorem computable_multiBCBox_branch {n : ℕ} [NeZero n] {St S Q IQ R :
         ((hiq.comp hq).comp (.fst eIn encBits))).prod (.snd eIn encBits))
   have hgs := computable_multiBCTable_guardedStep
     (ComputableInPolyTime.bool_and'
-      (ComputableInPolyTime.binary_lt' (hkey.comp hq).fst' hmeta.fst'.fst')
-      (hfits.comp (hmeta.fst'.snd'.prod hq)))
+      (ComputableInPolyTime.binary_lt' (computable_multiBCSid_sid (hkey.comp hq)) hmetaT.fst'.fst')
+      (hfits.comp (hmetaT.fst'.snd'.prod hq)))
     (hkey.comp hq) hraw (hrej.comp hq)
-    (fun sd => (ComputableInPolyTime.of_finite (encIn := encBCPartySet n)
-      fun C => encV sd (initS C sd)).comp hmeta.snd') hstepW
+    (fun sd => (ComputableInPolyTime.of_finite (encIn := encBroadcastPartySet n)
+      fun C => encV sd (initS C sd)).comp hmetaT.snd') hstepW
   refine (hgs.fst'.prod (hmeta.prod hgs.snd')).of_enc_eq fun ⟨q, s⟩ => ?_
-  dsimp only
-  simp only [MultiBCMeta.cap_eq, MultiBCMeta.msgCap_eq, MultiBCMeta.corrupt_eq]
-  have heq := multiBCTable_guardedStep_eq encV (e s).2 (key q) (initS (e s).1.2 (key q).2)
-    (decide ((key q).1 < (e s).1.1.1) && fits (e s).1.1.2 q) (rej q) (inner (key q).2 (iq q))
+  have heq := multiBCTable_guardedStep_eq encV (e s).2 (key q)
+    (initS (e s).1.corrupt (key q).sender)
+    (decide ((key q).sid < (e s).1.cap) && fits (e s).1.msgCap q) (rej q)
+    (inner (key q).sender (iq q))
     (fun sw =>
-      let r := inner (key q).2 (iq q) ((subCd (key q).2).decode sw)
-      (r.1, encV (key q).2 r.2))
+      let r := inner (key q).sender (iq q) ((subCd (key q).sender).decode sw)
+      (r.1, encV (key q).sender r.2))
     fun st => by
       dsimp only
-      rw [show encV (key q).2 st = (subCd (key q).2).enc st from rfl, (subCd (key q).2).decode_enc]
-  dsimp only [Function.comp_apply, encProd_apply]
-  dsimp only at heq
+      rw [show encV (key q).sender st = (subCd (key q).sender).enc st from rfl,
+        (subCd (key q).sender).decode_enc]
   rw [hrep]
-  by_cases hg : (key q).1 < (e s).1.1.1 ∧ fits (e s).1.1.2 q = true
-  · have hb : (decide ((key q).1 < (e s).1.1.1) && fits (e s).1.1.2 q) = true := by simp [hg]
-    rw [ite_eq_left hb, ite_eq_left hb] at heq
+  refine Eq.trans ?_ (congrArg₂ (fun r t => delimit (iport.reply r) ++
+    (delimit (encMultiBCMeta n (e s).1) ++ t)) heq.1.symm heq.2.symm)
+  dsimp only [multiBCBoxStep]
+  by_cases hg : (key q).sid < (e s).1.cap ∧ fits (e s).1.msgCap q = true
+  · have hb : (decide ((key q).sid < (e s).1.cap) && fits (e s).1.msgCap q) = true := by simp [hg]
     rw [ite_eq_left hg, ite_eq_left hb]
-    change _ = delimit (iport.reply _) ++ (delimit (encMultiBCMeta n _) ++ encMultiBCRawTable n _)
-    rw [heq.1, heq.2]
     simp only [encMultiBCBox, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
       Equiv.apply_symm_apply, encProd_apply]
-  · have hb : ¬ ((decide ((key q).1 < (e s).1.1.1) && fits (e s).1.1.2 q) = true) := by simp [hg]
-    rw [ite_eq_right hb, ite_eq_right hb] at heq
+  · have hb : ¬ (decide ((key q).sid < (e s).1.cap) && fits (e s).1.msgCap q) = true := by simp [hg]
     rw [ite_eq_right hg, ite_eq_right hb]
-    change _ = delimit (iport.reply _) ++ (delimit (encMultiBCMeta n _) ++ encMultiBCRawTable n _)
-    rw [heq.2]; rfl
+    rfl
 
-private theorem length_multiBCBox_step_le {n cSub initB rejB : ℕ} {St S : Type}
-    (e : St ≃ MultiBCMeta n × List (MultiBCSid n × S))
-    (encV : Fin n → S ↪ List Bool) (s : St) (k : MultiBCSid n) (dflt st' : S)
-    {rLen iqLen qLen : ℕ}
-    (hinit : (encV k.2 dflt).length ≤ initB)
-    (hq : 2 * (encMultiBCSid n k).length + iqLen ≤ qLen)
-    (hr : rLen ≤ (encV k.2 (((e s).2.lookup k).getD dflt)).length + cSub * (iqLen + 1))
-    (hs : (encV k.2 st').length ≤
-      (encV k.2 (((e s).2.lookup k).getD dflt)).length + cSub * (iqLen + 1)) :
-    let c := 2 * cSub + 2 * initB + rejB + 7
-    rLen ≤ (encMultiBCBox e encV s).length + c * (qLen + 1) ∧
-      (encMultiBCBox e encV (e.symm ((e s).1, upsertAssoc k st' (e s).2))).length ≤
-        (encMultiBCBox e encV s).length + c * (qLen + 1) := by
-  have hget := length_le_encMultiBCTable_getD encV (e s).2 k dflt
-  have hup := length_encMultiBCTable_upsertAssoc_le encV (e s).2 k dflt st' hinit hs
-  simp only [encMultiBCBox, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
-    Equiv.apply_symm_apply, length_encProd]
-  constructor <;> nlinarith
-
-private noncomputable def multiBCBoxDecoder {n : ℕ} [NeZero n] {St S In Out BackQ BackR : Type}
-    {inPort : WordPort In Out} {backPort : WordPort BackQ BackR}
-    {initS : Finset (Fin n) → Fin n → S}
-    {onIn : Fin n → Fin n → In → S → Option Out × S}
-    {onBk : Fin n → BackQ → S → BackR × S}
-    (subCert : ∀ sd : Fin n, PPTCertificate
-      (IdealFunctionality.mk S (fun _ C => pure (initS C sd))
-        (fun i x s => pure (onIn sd i x s)) (fun bq s => pure (onBk sd bq s))).toProtocol
-      WordInterface.empty (WordInterface.protocol (WordPort.party inPort) backPort))
-    (e : St ≃ MultiBCMeta n × List (MultiBCSid n × S)) :
+private noncomputable def multiBCBoxDecoder :
     Decoder (encMultiBCBox e (fun sd => ((subCert sd).codec 0 ∅).enc : Fin n → S ↪ List Bool)) :=
   let encV : Fin n → S ↪ List Bool := fun sd => ((subCert sd).codec 0 ∅).enc
   let dSub : ∀ sd, Decoder (encV sd) := fun sd =>
@@ -852,202 +943,74 @@ private noncomputable def multiBCBoxDecoder {n : ℕ} [NeZero n] {St S In Out Ba
         ((ComputableInPolyTime.const (⟨0, 0, ∅⟩ : PPTParam n)).prod .id')).of_enc_eq
         (encD := encV sd) (g := fun w => ((subCert sd).codec 0 ∅).decode w)
         fun _ => rfl).exists_degree }
-  (((Decoder.nat.pair Decoder.nat).pair (broadcastPartySetDecoder n)).pair
-    (multiBCTableDecoder dSub)).mapEquiv e
+  let dMeta : Decoder (encMultiBCMeta n) :=
+    ((Decoder.nat.pair Decoder.nat).pair (broadcastPartySetDecoder n)).mapEquiv (multiBCMetaEquiv n)
+  (dMeta.pair (multiBCTableDecoder dSub)).mapEquiv e
 
-private theorem multiBCBox_guarded_len {n cSub rejB : ℕ} {St S R : Type}
-    (e : St ≃ MultiBCMeta n × List (MultiBCSid n × S))
-    (encV : Fin n → S ↪ List Bool) (encR : R ↪ List Bool)
-    (initS : Finset (Fin n) → Fin n → S) (s : St) (k : MultiBCSid n)
-    (cond : Prop) [Decidable cond] (res : R × S) (rej : R) {iqLen qLen : ℕ}
-    (hq : 2 * (encMultiBCSid n k).length + iqLen ≤ qLen)
-    (hrej : (encR rej).length ≤ rejB)
-    (hstep :
-      (encR res.1).length ≤
-          (encV k.2 (((e s).2.lookup k).getD (initS (e s).1.corrupt k.2))).length +
-            cSub * (iqLen + 1) ∧
-        (encV k.2 res.2).length ≤
-          (encV k.2 (((e s).2.lookup k).getD (initS (e s).1.corrupt k.2))).length +
-            cSub * (iqLen + 1)) :
-    let initB := Finset.univ.sup fun p : Finset (Fin n) × Fin n =>
-      (encV p.2 (initS p.1 p.2)).length
-    let c := 2 * cSub + 2 * initB + rejB + 7
-    let y := if cond then (res.1, e.symm ((e s).1, upsertAssoc k res.2 (e s).2)) else (rej, s)
-    (encR y.1).length ≤ (encMultiBCBox e encV s).length + c * (qLen + 1) ∧
-      (encMultiBCBox e encV y.2).length ≤ (encMultiBCBox e encV s).length + c * (qLen + 1) := by
-  dsimp only
-  split_ifs
-  · have hinit := Finset.le_sup (f := fun p : Finset (Fin n) × Fin n =>
-      (encV p.2 (initS p.1 p.2)).length) (Finset.mem_univ ((e s).1.corrupt, k.2))
-    exact length_multiBCBox_step_le e encV s k _ _ hinit hq hstep.1 hstep.2
-  · exact ⟨hrej.trans (by nlinarith), Nat.le_add_right _ _⟩
-
-private noncomputable def multiBCSessionIdealCert {n cSub rejB : ℕ} [NeZero n]
-    {In Out BackQ BackR S : Type}
-    (inPort : WordPort In Out) (backPort : WordPort BackQ BackR)
-    (initS : Finset (Fin n) → Fin n → S)
-    (onIn : Fin n → Fin n → In → S → Option Out × S)
-    (onBk : Fin n → BackQ → S → BackR × S)
-    (inFits : ℕ → In → Bool) (bkFits : ℕ → BackQ → Bool) (bkRej : BackQ → BackR)
-    {cap msgCap : ℕ → ℕ}
-    (hcap : ComputableInPolyTime cap encUnary encNat)
-    (hmsgCap : ComputableInPolyTime msgCap encUnary encNat)
-    (hinFits : ComputableInPolyTime (fun p : ℕ × In => inFits p.1 p.2)
-      (encProd encNat inPort.query) encBool)
-    (hbkFits : ComputableInPolyTime (fun p : ℕ × BackQ => bkFits p.1 p.2)
-      (encProd encNat backPort.query) encBool)
-    (hbkRej : ComputableInPolyTime bkRej backPort.query backPort.reply)
-    (subCert : ∀ sd : Fin n, PPTCertificate
-      (IdealFunctionality.mk S (fun _ C => pure (initS C sd))
-        (fun i x s => pure (onIn sd i x s)) (fun bq s => pure (onBk sd bq s))).toProtocol
-      WordInterface.empty (WordInterface.protocol (WordPort.party inPort) backPort))
-    (F : IdealFunctionality n (MultiBCSid n × In) Out (MultiBCSid n × BackQ) BackR)
-    (e : F.State ≃ MultiBCMeta n × List (MultiBCSid n × S))
-    (hFinit : ∀ κ C, F.init κ C = pure (e.symm (((cap κ, msgCap κ), C), [])))
-    (hFin : ∀ i k x s,
-      (F.onInput i (k, x)).run s = pure (
-        if k.1 < (e s).1.cap ∧ inFits (e s).1.msgCap x = true then
-          let res := onIn k.2 i x (((e s).2.lookup k).getD (initS (e s).1.corrupt k.2))
-          (res.1, e.symm ((e s).1, upsertAssoc k res.2 (e s).2))
-        else (none, s)))
-    (hFbk : ∀ k bq s,
-      (F.onBackdoor (k, bq)).run s = pure (
-        if k.1 < (e s).1.cap ∧ bkFits (e s).1.msgCap bq = true then
-          let res := onBk k.2 bq (((e s).2.lookup k).getD (initS (e s).1.corrupt k.2))
-          (res.1, e.symm ((e s).1, upsertAssoc k res.2 (e s).2))
-        else (bkRej bq, s)))
+private noncomputable def multiBCSessionIdealCert (c : ℕ)
     (hInPres : ∀ i k x s,
       let encV : Fin n → S ↪ List Bool := fun sd => ((subCert sd).codec 0 ∅).enc
-      let initB := Finset.univ.sup fun p : Finset (Fin n) × Fin n =>
-        (encV p.2 (initS p.1 p.2)).length
-      let y := if k.1 < (e s).1.cap ∧ inFits (e s).1.msgCap x = true then
-        let res := onIn k.2 i x (((e s).2.lookup k).getD (initS (e s).1.corrupt k.2))
-        (res.1, e.symm ((e s).1, upsertAssoc k res.2 (e s).2)) else (none, s)
-      (encMultiBCBox e encV y.2).length ≤ (encMultiBCBox e encV s).length +
-        (2 * cSub + 2 * initB + rejB + 7) *
-          (((WordPort.party (n := n) (multiBCKeyedPort n inPort)).query (i, (k, x))).length + 1))
+      (encMultiBCBox e encV (multiBCBoxStep e initS k (inFits (e s).1.msgCap x)
+          (onIn k.sender i x) none s).2).length ≤ (encMultiBCBox e encV s).length +
+        c * (((WordPort.party (n := n) (multiBCKeyedPort n inPort)).query (i, (k, x))).length + 1))
     (hBkPres : ∀ k bq s,
       let encV : Fin n → S ↪ List Bool := fun sd => ((subCert sd).codec 0 ∅).enc
-      let initB := Finset.univ.sup fun p : Finset (Fin n) × Fin n =>
-        (encV p.2 (initS p.1 p.2)).length
-      let y := if k.1 < (e s).1.cap ∧ bkFits (e s).1.msgCap bq = true then
-        let res := onBk k.2 bq (((e s).2.lookup k).getD (initS (e s).1.corrupt k.2))
-        (res.1, e.symm ((e s).1, upsertAssoc k res.2 (e s).2)) else (bkRej bq, s)
-      (encMultiBCBox e encV y.2).length ≤ (encMultiBCBox e encV s).length +
-        (2 * cSub + 2 * initB + rejB + 7) *
-          (((multiBCKeyedPort n backPort).query (k, bq)).length + 1)) :
+      (encMultiBCBox e encV (multiBCBoxStep e initS k (bkFits (e s).1.msgCap bq)
+          (onBk k.sender bq) (bkRej bq) s).2).length ≤ (encMultiBCBox e encV s).length +
+        c * (((multiBCKeyedPort n backPort).query (k, bq)).length + 1)) :
     F.PPTCertificate (WordPort.party (n := n) (multiBCKeyedPort n inPort))
       (multiBCKeyedPort n backPort) :=
-  let encV : Fin n → S ↪ List Bool := fun sd => ((subCert sd).codec 0 ∅).enc
-  let dSt := multiBCBoxDecoder subCert e
-  let initB := Finset.univ.sup fun p : Finset (Fin n) × Fin n =>
-    (encV p.2 (initS p.1 p.2)).length
-  let c := 2 * cSub + 2 * initB + rejB + 7
+  let dSt := multiBCBoxDecoder inPort backPort initS onIn onBk F e subCert
   let party := WordPort.party (n := n) (multiBCKeyedPort n inPort)
   let back := multiBCKeyedPort n backPort
   let hqP := ComputableInPolyTime.id' (encIn := party.query)
   let hqB := ComputableInPolyTime.id' (encIn := back.query)
+  let hwh := multiBCSub_wordHandle_eq inPort backPort initS onIn onBk subCert
   { stateCodec := WordCodec.ofDecoder dSt
-    init := by
-      have hf := ComputableInPolyTime.fst encUnary (encFinite (Finset (Fin n)))
-      have hC := (ComputableInPolyTime.of_finite (encIn := encFinite (Finset (Fin n)))
-        (encOut := encBCPartySet n) id).comp (.snd encUnary _)
-      have hi : ComputableInPolyTime
-          (fun p : ℕ × Finset (Fin n) => e.symm (((cap p.1, msgCap p.1), p.2), []))
-          (encProd encUnary (encFinite (Finset (Fin n)))) (encMultiBCBox e encV) :=
-        ((((hcap.comp hf).prod (hmsgCap.comp hf)).prod hC).prod
-          (ComputableInPolyTime.const (encOut := encMultiBCTable encV) [])).of_enc_eq fun _ => by
-            simp [encMultiBCBox]
-      exact (isPPTOn_iff_encoded.mp hi.isPPTOn).congr fun p => by rw [hFinit, map_pure]
+    init := multiBCBox_init_isPPTOn hcap hmsgCap e _ hFinit
     onInput := IdealFunctionality.wordStep_isPPTOn dSt _ (fun q => F.onInput q.1 q.2)
-      (fun ⟨i, k, x⟩ s => by rw [hFin])
-      (computable_multiBCBox_branch inPort backPort initS onIn onBk subCert e party
+      (fun ⟨i, k, x⟩ s => hFin i k x s)
+      (computable_multiBCBox_branch inPort backPort initS onIn onBk F e subCert party
         (WordPort.party (n := n) inPort) (.inl ()) (fun q => q.2.1) (fun q => (q.1, q.2.2))
         (fun mc q => inFits mc q.2.2) (fun _ => none) (fun sd u st => onIn sd u.1 u.2 st)
         hqP.snd'.fst' (hqP.fst'.prod hqP.snd'.snd')
         (hinFits.comp ((ComputableInPolyTime.fst encNat _).prod
           (ComputableInPolyTime.snd encNat party.query).snd'.snd')) (.const none)
-        (fun sd p ⟨i, x⟩ sw => by
-          simp only [wordHandle, WordInterface.protocol, WordInterface.sum, WordInterface.net,
-            (WordPort.party (n := n) inPort).queryDecoder.decode_enc,
-            IdealFunctionality.toProtocol, StateT.run, ProbOracleComp.sample_pure,
-            ProbOracleComp.lowerWith_pure, map_pure]
-          rfl) rfl)
+        (fun sd p u sw => hwh sd p (.inl u) sw) rfl)
     onBackdoor := IdealFunctionality.wordStep_isPPTOn dSt _ F.onBackdoor
-      (fun ⟨k, bq⟩ s => by rw [hFbk])
-      (computable_multiBCBox_branch inPort backPort initS onIn onBk subCert e back backPort
+      (fun ⟨k, bq⟩ s => hFbk k bq s)
+      (computable_multiBCBox_branch inPort backPort initS onIn onBk F e subCert back backPort
         (.inr ()) Prod.fst Prod.snd (fun mc q => bkFits mc q.2) (fun q => bkRej q.2) onBk
         hqB.fst' hqB.snd'
         (hbkFits.comp ((ComputableInPolyTime.fst encNat _).prod
           (ComputableInPolyTime.snd encNat back.query).snd')) (hbkRej.comp hqB.snd')
-        (fun sd p bq sw => by
-          simp only [wordHandle, WordInterface.protocol, WordInterface.sum, WordInterface.net,
-            backPort.queryDecoder.decode_enc, IdealFunctionality.toProtocol, StateT.run,
-            ProbOracleComp.sample_pure, ProbOracleComp.lowerWith_pure, map_pure]
-          rfl) rfl)
+        (fun sd p bq sw => hwh sd p (.inr bq) sw) rfl)
     normalize := dSt.computableInPolyTime.encoding_comp
     growth := fun req => c * ((party.query (party.queryDecoder.decode req)).length +
       (back.query (back.queryDecoder.decode req)).length + 1)
     growth_poly := (PolyBounded.const c).mul
       ((party.queryDecoder.computableInPolyTime.polyBounded_length.add
         back.queryDecoder.computableInPolyTime.polyBounded_length).add (.const 1))
-    preserve_onInput := fun req s result hres => by
-      rcases hqd : party.queryDecoder.decode req with ⟨i, k, x⟩
-      change result ∈ (ProbComp.eval ((F.onInput (party.queryDecoder.decode req).1
-        (party.queryDecoder.decode req).2).run s)).support at hres
-      rw [hqd, hFin, ProbComp.eval_pure] at hres
-      obtain rfl := (PMF.mem_support_pure_iff (a := _) (a' := result)).mp hres
-      exact (hInPres i k x s).trans (Nat.add_le_add_left (Nat.mul_le_mul_left c
-        (Nat.add_le_add_right (Nat.le_add_right _ _) 1)) _)
-    preserve_onBackdoor := fun req s result hres => by
-      rcases hqd : back.queryDecoder.decode req with ⟨k, bq⟩
-      rw [hqd, hFbk, ProbComp.eval_pure] at hres
-      obtain rfl := (PMF.mem_support_pure_iff (a := _) (a' := result)).mp hres
-      exact (hBkPres k bq s).trans (Nat.add_le_add_left (Nat.mul_le_mul_left c
-        (Nat.add_le_add_right (Nat.le_add_left _ _) 1)) _) }
+    preserve_onInput := fun _ s _ hres =>
+      multiBCBox_preserve_of_pure (hFin _ _ _ s) hres (hInPres _ _ _ s) (Nat.le_add_right _ _)
+    preserve_onBackdoor := fun _ s _ hres =>
+      multiBCBox_preserve_of_pure (hFbk _ _ s) hres (hBkPres _ _ s) (Nat.le_add_left _ _) }
 
+end SubCert
+
+include hcap hmsgCap hinFits hbkFits hbkRej hFinit hFin hFbk in
 /-- Shared strict-PPT and degree-`1` `StepPolyBounded` certificate builder for a
 `MultiBCSid n`-multiplexed, bounded-payload `IdealFunctionality` whose state is equivalent to
-`((ℕ × ℕ) × Finset (Fin n)) × List (MultiBCSid n × S)` and whose per-sender deterministic
-sub-functionalities admit degree-`1` `StepPolyBounded` certificates. -/
-theorem multiBCSessionIdeal_exists_cert {n cSub rejB : ℕ} [NeZero n]
-    {In Out BackQ BackR S : Type}
-    (inPort : WordPort In Out) (backPort : WordPort BackQ BackR)
-    (initS : Finset (Fin n) → Fin n → S)
-    (onIn : Fin n → Fin n → In → S → Option Out × S)
-    (onBk : Fin n → BackQ → S → BackR × S)
-    (inFits : ℕ → In → Bool) (bkFits : ℕ → BackQ → Bool) (bkRej : BackQ → BackR)
-    {cap msgCap : ℕ → ℕ}
-    (hcap : ComputableInPolyTime cap encUnary encNat)
-    (hmsgCap : ComputableInPolyTime msgCap encUnary encNat)
-    (hinFits : ComputableInPolyTime (fun p : ℕ × In => inFits p.1 p.2)
-      (encProd encNat inPort.query) encBool)
-    (hbkFits : ComputableInPolyTime (fun p : ℕ × BackQ => bkFits p.1 p.2)
-      (encProd encNat backPort.query) encBool)
-    (hbkRej : ComputableInPolyTime bkRej backPort.query backPort.reply)
+`MultiBCMeta n × List (MultiBCSid n × S)` and whose per-sender deterministic sub-functionalities
+admit degree-`1` `StepPolyBounded` certificates. -/
+theorem multiBCSessionIdeal_exists_cert {cSub rejB : ℕ}
     (hrejLen : ∀ bq, (backPort.reply (bkRej bq)).length ≤ rejB)
     (hsub : ∀ sd : Fin n,
       ∃ cert : PPTCertificate
         (IdealFunctionality.mk S (fun _ C => pure (initS C sd))
           (fun i x s => pure (onIn sd i x s)) (fun bq s => pure (onBk sd bq s))).toProtocol
         WordInterface.empty (WordInterface.protocol (WordPort.party inPort) backPort),
-        StepPolyBounded cert cSub 1)
-    (F : IdealFunctionality n (MultiBCSid n × In) Out (MultiBCSid n × BackQ) BackR)
-    (e : F.State ≃ ((ℕ × ℕ) × Finset (Fin n)) × List (MultiBCSid n × S))
-    (hFinit : ∀ κ C, F.init κ C = pure (e.symm (((cap κ, msgCap κ), C), [])))
-    (hFin : ∀ i k x s,
-      (F.onInput i (k, x)).run s = pure (
-        if k.1 < MultiBCMeta.cap (e s).1 ∧ inFits (MultiBCMeta.msgCap (e s).1) x = true then
-          let res := onIn k.2 i x
-            (((e s).2.lookup k).getD (initS (MultiBCMeta.corrupt (e s).1) k.2))
-          (res.1, e.symm ((e s).1, upsertAssoc k res.2 (e s).2))
-        else (none, s)))
-    (hFbk : ∀ k bq s,
-      (F.onBackdoor (k, bq)).run s = pure (
-        if k.1 < MultiBCMeta.cap (e s).1 ∧ bkFits (MultiBCMeta.msgCap (e s).1) bq = true then
-          let res := onBk k.2 bq (((e s).2.lookup k).getD (initS (MultiBCMeta.corrupt (e s).1) k.2))
-          (res.1, e.symm ((e s).1, upsertAssoc k res.2 (e s).2))
-        else (bkRej bq, s))) :
+        StepPolyBounded cert cSub 1) :
     ∃ (c : ℕ) (cert : F.PPTCertificate (WordPort.party (multiBCKeyedPort n inPort))
         (multiBCKeyedPort n backPort)),
       StepPolyBounded cert.toProtocol c 1 := by
@@ -1056,60 +1019,34 @@ theorem multiBCSessionIdeal_exists_cert {n cSub rejB : ℕ} [NeZero n]
   let encV : Fin n → S ↪ List Bool := fun sd => ((subCert sd).codec 0 ∅).enc
   let party := WordPort.party (n := n) (multiBCKeyedPort n inPort)
   let back := multiBCKeyedPort n backPort
-  have hmem : ∀ {α : Type} (x : α), x ∈ OracleComp.support
-      (ProbOracleComp.lowerWith WordInterface.empty 0 (ProbOracleComp.sample (pure x))) :=
-    fun x => by
-      rw [ProbOracleComp.sample_pure, ProbOracleComp.lowerWith_pure]
-      exact Set.mem_singleton _
+  let hstep := multiBCSub_step_len inPort backPort initS onIn onBk subCert hsp
   have hInLen := fun (i : Fin n) (k : MultiBCSid n) (x : In) (s : F.State) =>
     multiBCBox_guarded_len (cSub := cSub) (rejB := rejB) e encV party.reply initS s k
-      (k.1 < MultiBCMeta.cap (e s).1 ∧ inFits (MultiBCMeta.msgCap (e s).1) x = true)
-      (onIn k.2 i x (((e s).2.lookup k).getD (initS (MultiBCMeta.corrupt (e s).1) k.2))) none
-      (length_multiBCKeyedParty_query_le inPort i k x) (Nat.zero_le _) (by
-        have hb := hsp k.2 ⟨0, 0, ∅⟩ (.inl (i, x))
-          (((e s).2.lookup k).getD (initS (MultiBCMeta.corrupt (e s).1) k.2)) _ (hmem _)
-        rw [pow_one] at hb
-        exact hb)
+      (inFits (e s).1.msgCap x) (onIn k.sender i x) none
+      (length_multiBCKeyedParty_query_le inPort i k x) (Nat.zero_le _)
+      (hstep k.sender (.inl (i, x)) _)
   have hBkLen := fun (k : MultiBCSid n) (bq : BackQ) (s : F.State) =>
     multiBCBox_guarded_len (cSub := cSub) (rejB := rejB) e encV back.reply initS s k
-      (k.1 < MultiBCMeta.cap (e s).1 ∧ bkFits (MultiBCMeta.msgCap (e s).1) bq = true)
-      (onBk k.2 bq (((e s).2.lookup k).getD (initS (MultiBCMeta.corrupt (e s).1) k.2))) (bkRej bq)
+      (bkFits (e s).1.msgCap bq) (onBk k.sender bq) (bkRej bq)
       (iqLen := (backPort.query bq).length) (qLen := (back.query (k, bq)).length)
       (by
         change 2 * (encMultiBCSid n k).length + (backPort.query bq).length ≤
           (encProd (encMultiBCSid n) backPort.query (k, bq)).length
         enc_len)
-      (hrejLen bq) (by
-        have hb := hsp k.2 ⟨0, 0, ∅⟩ (.inr bq)
-          (((e s).2.lookup k).getD (initS (MultiBCMeta.corrupt (e s).1) k.2)) _ (hmem _)
-        rw [pow_one] at hb
-        exact hb)
+      (hrejLen bq) (hstep k.sender (.inr bq) _)
   let initB := Finset.univ.sup fun p : Finset (Fin n) × Fin n =>
     (encV p.2 (initS p.1 p.2)).length
   let c := 2 * cSub + 2 * initB + rejB + 7
   refine ⟨c, multiBCSessionIdealCert inPort backPort initS onIn onBk inFits bkFits bkRej hcap
-      hmsgCap hinFits hbkFits hbkRej subCert F e hFinit hFin hFbk
-      (fun i k x s => (hInLen i k x s).2) (fun k bq s => (hBkLen k bq s).2), ?_⟩
-  intro p q s y hy
-  let s₀ : F.State := s
+      hmsgCap hinFits hbkFits hbkRej F e hFinit hFin hFbk subCert c
+      (fun i k x s => (hInLen i k x s).2) (fun k bq s => (hBkLen k bq s).2),
+    fun p q s y hy => ?_⟩
   rw [pow_one]
   rcases q with ⟨i, k, x⟩ | ⟨k, bq⟩
-  · have hy₀ : (y.1, y.2) ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty
-        p.replyBound (ProbOracleComp.sample ((F.onInput i (k, x)).run s₀))) := hy
-    rw [hFin, ProbOracleComp.sample_pure] at hy₀
-    have hyEq := Prod.ext_iff.mp (WordInterface.eq_of_mem_lowerWith_pure hy₀)
-    have h := hInLen i k x s₀
-    let b := (encMultiBCBox e encV s₀).length + c * ((party.query (i, (k, x))).length + 1)
-    change (party.reply y.1).length ≤ b ∧ (encMultiBCBox e encV y.2).length ≤ b
-    rwa [hyEq.1, hyEq.2]
-  · have hy₀ : (y.1, y.2) ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty
-        p.replyBound (ProbOracleComp.sample ((F.onBackdoor (k, bq)).run s₀))) := hy
-    rw [hFbk, ProbOracleComp.sample_pure] at hy₀
-    have hyEq := Prod.ext_iff.mp (WordInterface.eq_of_mem_lowerWith_pure hy₀)
-    have h := hBkLen k bq s₀
-    let b := (encMultiBCBox e encV s₀).length + c * ((back.query (k, bq)).length + 1)
-    change (back.reply y.1).length ≤ b ∧ (encMultiBCBox e encV y.2).length ≤ b
-    rwa [hyEq.1, hyEq.2]
+  · exact multiBCBox_step_of_pure (hFin i k x s) hy (hInLen i k x s)
+  · exact multiBCBox_step_of_pure (hFbk k bq s) hy (hBkLen k bq s)
+
+end MultiBCSessionIdeal
 
 private theorem fMultiBCWord_exists_cert (n : ℕ) [NeZero n] {cap msgCap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat)
@@ -1121,14 +1058,14 @@ private theorem fMultiBCWord_exists_cert (n : ℕ) [NeZero n] {cap msgCap : ℕ 
     (broadcastInputPort .bits) (broadcastBackPort n .bits)
     MultiBCState.initSession (fun sd i x s => s.onInput sd i x) (fun _ bq s => s.onBackdoor bq)
     bcInputFits bcBackQFits (fun _ => .ack) hcap hmsgCap computable_bcInputFits
-    (computable_bcBackQFits n) (.const BroadcastBackR.ack) (fun _ => Nat.le_refl 0)
-    (fun sd => fbc_exists_stepPolyBounded (n := n) sd Decoder.bits)
+    (computable_bcBackQFits n) (.const BroadcastBackR.ack)
     (fMultiBCWord n cap msgCap)
-    { toFun := fun s => (((s.cap, s.msgCap), s.corrupt), s.sessions)
-      invFun := fun | (((c, mc), C), tbl) => ⟨c, mc, C, tbl⟩
+    { toFun := fun s => (⟨s.cap, s.msgCap, s.corrupt⟩, s.sessions)
+      invFun := fun (m, tbl) => ⟨m.cap, m.msgCap, m.corrupt, tbl⟩
       left_inv := fun _ => rfl
       right_inv := fun _ => rfl }
     (fun _ _ => rfl) (fun _ _ _ _ => rfl) (fun _ _ _ => rfl)
+    (fun _ => Nat.le_refl 0) (fun sd => fbc_exists_stepPolyBounded (n := n) sd Decoder.bits)
 
 /-- For every fixed `n ≥ 1` and polynomial-time computable `cap, msgCap : ℕ → ℕ` (from unary `κ` to
 binary `encNat`), `fMultiBCWord n cap msgCap` is uniform strict PPT over
@@ -1236,7 +1173,7 @@ private theorem multiBC_onBackdoor_reply_and_inv {n B : ℕ} [NeZero n]
       have h1 := length_optBits_le hsub
       have hset := length_broadcastPartySetDecoder (s.getSession k).delivered
       change (encSilentOption (encProd (encSilentOption encBits) (encProd
-        (encSilentOption (encSilentOption encBits)) (encBCPartySet n)))
+        (encSilentOption (encSilentOption encBits)) (encBroadcastPartySet n)))
           (some ((s.getSession k).submitted, (s.getSession k).outcome,
             (s.getSession k).delivered))).length ≤ _
       cases ho : (s.getSession k).outcome with
@@ -1259,13 +1196,14 @@ private theorem multiBC_onBackdoor_reply_and_inv {n B : ℕ} [NeZero n]
       · split_ifs <;> exact Nat.zero_le _
       · split_ifs
         · intro o' ho' m hm
-          rw [Option.mem_def, Option.some.injEq] at ho'; subst ho'
-          rw [Option.mem_def] at hm; subst hm; exact (of_decide_eq_true hg.2).trans hs.1
+          simp only [Option.mem_def, Option.some.injEq] at ho' hm
+          subst ho' hm
+          exact (of_decide_eq_true hg.2).trans hs.1
         · exact hout
     | deliver _ =>
-      refine ⟨?_, payloadsBounded_upsert hs k hsub' ?_⟩
-      · dsimp only [BroadcastState.onBackdoor]; split_ifs <;> exact Nat.zero_le _
-      · dsimp only [BroadcastState.onBackdoor]; split_ifs <;> exact hout
+      refine ⟨?_, payloadsBounded_upsert hs k hsub' ?_⟩ <;> dsimp only [BroadcastState.onBackdoor]
+      · split_ifs <;> exact Nat.zero_le _
+      · split_ifs <;> exact hout
   · exact ⟨Nat.zero_le _, hs⟩
 
 /-- Caller-independent reachable reply-length bound for `fMultiBCWord`: from any state satisfying
@@ -1319,7 +1257,7 @@ theorem not_isReplyBounded_fMultiBCWord (n : ℕ) [NeZero n] (cap msgCap : ℕ �
   rintro ⟨bound, -, hle⟩
   let p : PPTParam n := ⟨0, 0, ∅⟩
   let w : List Bool := List.replicate (bound p) true
-  let k : MultiBCSid n := (0, ⟨0, Nat.pos_of_ne_zero (NeZero.ne n)⟩)
+  let k : MultiBCSid n := ⟨0, ⟨0, Nat.pos_of_ne_zero (NeZero.ne n)⟩⟩
   let st : BroadcastState n (List Bool) := { senderCorrupt := false, submitted := some w }
   let s : MultiBCState n := { cap := 1, msgCap := 0, corrupt := ∅, sessions := [(k, st)] }
   have h := hle p (.inr (k, .poll)) s (.status (some w) none ∅, s) (by

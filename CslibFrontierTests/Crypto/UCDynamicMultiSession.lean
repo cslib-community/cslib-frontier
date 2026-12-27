@@ -1267,9 +1267,9 @@ theorem multiBCDS_ppt_and_reply_witnesses (C : Finset (Fin 3))
           (WordInterface.protocol (multiBCPartyPort 3) (multiDSFullNetPort 3))),
         StepPolyBounded cert c 1) ∧
       ds3.PolyBounded 0 ∧
-      bcNet3.queryDecoder.decode (bcNet3.query (.inr ((1, 2), .poll))) = .inr ((1, 2), .poll) ∧
-      dsNet3.queryDecoder.decode (dsNet3.query (.inr (.inl ((0, 1), .stepParty 2)))) =
-        .inr (.inl ((0, 1), .stepParty 2)) :=
+      bcNet3.queryDecoder.decode (bcNet3.query (.inr (⟨1, 2⟩, .poll))) = .inr (⟨1, 2⟩, .poll) ∧
+      dsNet3.queryDecoder.decode (dsNet3.query (.inr (.inl (⟨0, 1⟩, .stepParty 2)))) =
+        .inr (.inl (⟨0, 1⟩, .stepParty 2)) :=
   ⟨fMultiBCWord_isPPT 3 testCap_poly testMsgCap_poly,
     fMultiBCWord_exists_stepPolyBounded 3 testCap_poly testMsgCap_poly,
     fMultiBCWord_polyBounded 3 testCap testMsgCap,
@@ -1306,8 +1306,8 @@ sessions `(0, 0)` and `(1, 1)` deliver distinct bitstrings `[true]` and `[false,
 without cross-session interference, while untouched `(0, 1)` returns `none` and the table stays
 well-formed with at most `2 * 3` entries. -/
 theorem multiBC_session_separation :
-    let k₀ : MultiBCSid 3 := (0, 0)
-    let k₁ : MultiBCSid 3 := (1, 1)
+    let k₀ : MultiBCSid 3 := ⟨0, 0⟩
+    let k₁ : MultiBCSid 3 := ⟨1, 1⟩
     let s₀ : MultiBCState 3 := MultiBCState.init 2 8 ∅
     let s₁ := (s₀.onInput 0 (k₀, .broadcast [true])).2
     let s₂ := (s₁.onInput 1 (k₁, .broadcast [false, true])).2
@@ -1317,7 +1317,7 @@ theorem multiBC_session_separation :
     let s₆ := (s₅.onBackdoor (k₁, .deliver 2)).2
     (s₆.onInput 2 (k₀, .poll)).1 = some (.delivered (some [true])) ∧
       (s₆.onInput 2 (k₁, .poll)).1 = some (.delivered (some [false, true])) ∧
-      (s₆.onInput 2 ((0, 1), .poll)).1 = none ∧
+      (s₆.onInput 2 (⟨0, 1⟩, .poll)).1 = none ∧
       (s₆.onInput 0 (k₁, .poll)).1 = none ∧
       s₆.sessions.length = 2 ∧
       s₆.sessions.length ≤ 2 * 3 := by
@@ -1335,8 +1335,8 @@ private def runRound3 (k : MultiBCSid 3) (tbl : MultiDSWordState 3) : MultiDSWor
 msgCap = 8, C = ∅`): interleaved 3-round executions of `(0, 0)` and `(1, 1)` deliver `[true]` and
 `[false, true]` independently to party `2`, leaving untouched `(0, 1)` at `none`. -/
 theorem multiDS_session_separation :
-    let k₀ : MultiBCSid 3 := (0, 0)
-    let k₁ : MultiBCSid 3 := (1, 1)
+    let k₀ : MultiBCSid 3 := ⟨0, 0⟩
+    let k₁ : MultiBCSid 3 := ⟨1, 1⟩
     let t0 : MultiDSWordState 3 := []
     let t1 := (multiDSWordStep 2 2 8 ∅ (.inl (0, (k₀, .broadcast [true]))) t0).2
     let t2 := (multiDSWordStep 2 2 8 ∅ (.inl (1, (k₁, .broadcast [false, true]))) t1).2
@@ -1347,7 +1347,7 @@ theorem multiDS_session_separation :
     (multiDSWordStep 2 2 8 ∅ (.inl (2, (k₀, .poll))) t6).1 = some (.delivered (some [true])) ∧
       (multiDSWordStep 2 2 8 ∅ (.inl (2, (k₁, .poll))) t6).1 =
         some (.delivered (some [false, true])) ∧
-      (multiDSWordStep 2 2 8 ∅ (.inl (2, ((0, 1), .poll))) t6).1 = none ∧
+      (multiDSWordStep 2 2 8 ∅ (.inl (2, (⟨0, 1⟩, .poll))) t6).1 = none ∧
       t6.length = 2 := by
   decide
 
@@ -1362,30 +1362,30 @@ theorem multiBCDS_boundary_rejections :
     let sBC : MultiBCState 3 := MultiBCState.init 2 8 {0}
     let sSS : MultiSyncSigWordState 3 := MultiSyncSigWordState.init 2 8 {0}
     let sDS : MultiDSWordState 3 := []
-    (sBC.onInput 1 ((0, 1), .broadcast big)).1 = none ∧
-      (sBC.onInput 1 ((0, 1), .broadcast big)).2.sessions.length = 0 ∧
-      (sBC.onBackdoor ((0, 0), .corruptBroadcast (some big))).1 = .ack ∧
-      (sBC.onBackdoor ((0, 0), .corruptBroadcast (some big))).2.sessions.length = 0 ∧
-      (sBC.onInput 1 ((2, 1), .broadcast [true])).1 = none ∧
-      (sBC.onInput 1 ((2, 1), .broadcast [true])).2.sessions.length = 0 ∧
-      (sBC.onBackdoor ((2, 0), .poll)).1 = .ack ∧
-      (sBC.onBackdoor ((2, 0), .poll)).2.sessions.length = 0 ∧
-      (sBC.onInput 1 ((1, 1), .broadcast exact8)).2.sessions.length = 1 ∧
-      (sSS.onInput 3 1 ((0, 1), .sendRound 0 {bigCh})).1 = none ∧
-      (sSS.onInput 3 1 ((0, 1), .sendRound 0 {bigCh})).2.sessions.length = 0 ∧
-      (sSS.onBackdoor 3 ((0, 0), .inject 1 bigCh)).1 = .injected false ∧
-      (sSS.onBackdoor 3 ((0, 0), .inject 1 bigCh)).2.sessions.length = 0 ∧
-      (sSS.onInput 3 1 ((2, 1), .readInbox)).1 = none ∧
-      (sSS.onBackdoor 3 ((2, 0), .advanceRound)).1 = .advanced false ∧
-      (sSS.onBackdoor 3 ((2, 0), .advanceRound)).2.sessions.length = 0 ∧
-      (multiDSWordStep 2 2 8 {0} (.inl (1, ((0, 1), .broadcast big))) sDS).2.length = 0 ∧
+    (sBC.onInput 1 (⟨0, 1⟩, .broadcast big)).1 = none ∧
+      (sBC.onInput 1 (⟨0, 1⟩, .broadcast big)).2.sessions.length = 0 ∧
+      (sBC.onBackdoor (⟨0, 0⟩, .corruptBroadcast (some big))).1 = .ack ∧
+      (sBC.onBackdoor (⟨0, 0⟩, .corruptBroadcast (some big))).2.sessions.length = 0 ∧
+      (sBC.onInput 1 (⟨2, 1⟩, .broadcast [true])).1 = none ∧
+      (sBC.onInput 1 (⟨2, 1⟩, .broadcast [true])).2.sessions.length = 0 ∧
+      (sBC.onBackdoor (⟨2, 0⟩, .poll)).1 = .ack ∧
+      (sBC.onBackdoor (⟨2, 0⟩, .poll)).2.sessions.length = 0 ∧
+      (sBC.onInput 1 (⟨1, 1⟩, .broadcast exact8)).2.sessions.length = 1 ∧
+      (sSS.onInput 3 1 (⟨0, 1⟩, .sendRound 0 {bigCh})).1 = none ∧
+      (sSS.onInput 3 1 (⟨0, 1⟩, .sendRound 0 {bigCh})).2.sessions.length = 0 ∧
+      (sSS.onBackdoor 3 (⟨0, 0⟩, .inject 1 bigCh)).1 = .injected false ∧
+      (sSS.onBackdoor 3 (⟨0, 0⟩, .inject 1 bigCh)).2.sessions.length = 0 ∧
+      (sSS.onInput 3 1 (⟨2, 1⟩, .readInbox)).1 = none ∧
+      (sSS.onBackdoor 3 (⟨2, 0⟩, .advanceRound)).1 = .advanced false ∧
+      (sSS.onBackdoor 3 (⟨2, 0⟩, .advanceRound)).2.sessions.length = 0 ∧
+      (multiDSWordStep 2 2 8 {0} (.inl (1, (⟨0, 1⟩, .broadcast big))) sDS).2.length = 0 ∧
       (multiDSWordStep 2 2 8 {0}
-        (.inr (.inr (.inl (0, ((0, 0), .sendRound 0 {bigCh}))))) sDS).2.length = 0 ∧
-      (multiDSWordStep 2 2 8 {0} (.inr (.inr (.inr ((0, 0), .inject 1 bigCh)))) sDS).2.length = 0 ∧
-      (multiDSWordStep 2 2 8 {0} (.inl (1, ((2, 1), .broadcast [true]))) sDS).2.length = 0 ∧
-      (multiDSWordStep 2 2 8 {0} (.inr (.inl ((2, 1), .stepParty 1))) sDS).2.length = 0 ∧
-      (multiDSWordStep 2 2 8 {0} (.inr (.inr (.inr ((2, 0), .advanceRound)))) sDS).2.length = 0 ∧
-      (multiDSWordStep 2 2 8 {0} (.inl (1, ((1, 1), .broadcast exact8))) sDS).2.length = 1 := by
+        (.inr (.inr (.inl (0, (⟨0, 0⟩, .sendRound 0 {bigCh}))))) sDS).2.length = 0 ∧
+      (multiDSWordStep 2 2 8 {0} (.inr (.inr (.inr (⟨0, 0⟩, .inject 1 bigCh)))) sDS).2.length = 0 ∧
+      (multiDSWordStep 2 2 8 {0} (.inl (1, (⟨2, 1⟩, .broadcast [true]))) sDS).2.length = 0 ∧
+      (multiDSWordStep 2 2 8 {0} (.inr (.inl (⟨2, 1⟩, .stepParty 1))) sDS).2.length = 0 ∧
+      (multiDSWordStep 2 2 8 {0} (.inr (.inr (.inr (⟨2, 0⟩, .advanceRound)))) sDS).2.length = 0 ∧
+      (multiDSWordStep 2 2 8 {0} (.inl (1, (⟨1, 1⟩, .broadcast exact8))) sDS).2.length = 1 := by
   decide
 
 end CslibFrontierTests.Crypto.UCMultiBCDSWordState
