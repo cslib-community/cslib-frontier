@@ -11,20 +11,18 @@ public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.Entropy.Pi
-import CslibFrontier.Probability.Product.Split
 import Mathlib.Analysis.Asymptotics.SpecificAsymptotics
 import Mathlib.Analysis.Subadditive
 
 /-!
 # The entropy rate of a stationary source
 
-A stationary source over a finite alphabet is presented by the laws of its finite blocks: the law
-of the first `n` letters is `S.block n`. Dropping the last letter of a block of length `n + 1`
-gives the law of length `n` (consistency), and so does dropping the first letter (stationarity).
-Every window of `n` consecutive letters then has the law `S.block n`, which is stationarity of
-the process `X₁, X₂, …` in the sense of [Cover and Thomas, §4.1, (4.1)][CoverThomas2006]. The
-alphabet is finite, so every block entropy is finite; Cover and Thomas allow any discrete
-alphabet.
+A stationary source is presented by the laws of its finite blocks: the law of the first `n` letters
+is `S.block n`. Dropping the last letter of a block of length `n + 1` gives the law of length `n`
+(consistency), and so does dropping the first letter (stationarity). Every window of `n` consecutive
+letters then has the law `S.block n`, which is stationarity of the process `X₁, X₂, …` in the sense
+of [Cover and Thomas, §4.1, (4.1)][CoverThomas2006]. The entropy results assume a finite alphabet,
+so every block entropy is finite; Cover and Thomas allow any discrete alphabet.
 
 The entropy of the next letter given the past, `H(Xₙ₊₁ | X₁ … Xₙ)`, decreases in `n`, and both it
 and `H(X₁ … Xₙ) / n` converge to the same limit, the entropy rate
@@ -108,6 +106,16 @@ theorem map_window {k n N : ℕ} (h : k + n ≤ N) :
           funext fun x => funext fun i => congrArg x (Fin.ext (by
             simp only [Function.comp_apply, Fin.val_castLE, Fin.val_natAdd, Fin.val_succ]; omega)),
           ← PMF.map_comp, S.map_tail, ih hk]
+
+/-- The source emitting independent letters with common law `p`. -/
+noncomputable def iid (p : PMF α) : StationarySource α where
+  block n := Cslib.Probability.PMF.iid p n
+  map_init n := Cslib.Probability.PMF.iid_map_init p n
+  map_tail n := Cslib.Probability.PMF.iid_map_tail p n
+
+@[simp] theorem iid_block (p : PMF α) (n : ℕ) :
+    (iid p).block n = Cslib.Probability.PMF.iid p n :=
+  (rfl)
 
 variable [Finite α]
 
@@ -213,18 +221,6 @@ theorem entropyRate_le_nextLetterEntropy (n : ℕ) : S.entropyRate ≤ S.nextLet
   S.nextLetterEntropy_antitone.le_of_tendsto S.tendsto_nextLetterEntropy n
 
 /-! ### Independent letters -/
-
-omit [Finite α] in
-/-- The source emitting independent letters with common law `p`. -/
-noncomputable def iid (p : PMF α) : StationarySource α where
-  block n := Cslib.Probability.PMF.iid p n
-  map_init n := Cslib.Probability.PMF.iid_map_init p n
-  map_tail n := Cslib.Probability.PMF.iid_map_tail p n
-
-omit [Finite α] in
-@[simp] theorem iid_block (p : PMF α) (n : ℕ) :
-    (iid p).block n = Cslib.Probability.PMF.iid p n :=
-  (rfl)
 
 /-- An i.i.d. source has the entropy of a single letter as its entropy rate
 ([CoverThomas2006], §4.2, Example 2, (4.11), p. 74). -/

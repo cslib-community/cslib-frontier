@@ -207,9 +207,8 @@ theorem iid_map_init (μ : PMF α) (k : ℕ) : (iid μ (k + 1)).map Fin.init = i
       funext x i
       cases i using Fin.cases <;> simp [Fin.init]
     rw [iid, monad_bind_eq_bind, PMF.map_bind]
-    simp only [PMF.map_comp, h]
-    simp only [← PMF.map_comp, ih]
-    rfl
+    refine congrArg μ.bind (funext fun a => ?_)
+    rw [PMF.map_comp, h, ← PMF.map_comp, ih]
 
 /-- On a finite type, independent draws from a family `μ` form the product distribution
 `pi μ`. -/
