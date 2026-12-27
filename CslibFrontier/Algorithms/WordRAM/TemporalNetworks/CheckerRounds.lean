@@ -115,7 +115,9 @@ theorem roundsProg_spec {w B W H count : ℕ} {e : HeapLayout}
   have hfit : Fits w (s.frontier + stepGrowth n m R * count) := hfit
   have h2 : Fits w 2 := hBw.of_le (by omega)
   have hP : P.stack < s.frontier := by
-    have := hlay.stack; have := hlay.links; omega
+    have := hlay.stack
+    have := hlay.links
+    omega
   have hstep (i : ℕ) (hi : i < count) (acc : ℕ) (t : Memory.State) (hinv : inv i acc t)
       (hmod : Memory.Modifies Set.univ s t) :
       roundsBodySafe w (P.args n m R e D, acc) t ∧ ∃ c',

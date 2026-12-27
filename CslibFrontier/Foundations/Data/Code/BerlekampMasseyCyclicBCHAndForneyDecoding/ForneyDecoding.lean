@@ -582,7 +582,7 @@ private theorem bchErrorLocator_generates_syndrome [DecidableEq F] {n : ℕ}
   intro m hm_ge hm_lt
   change cyclicWordWeight e ≤ m at hm_ge
   have hkey_m := Polynomial.X_pow_dvd_iff.mp hΛkey m hm_lt
-  rw [Polynomial.coeff_sub, poly_coeff_mul_eq_sum_range] at hkey_m
+  rw [Polynomial.coeff_sub, Cslib.ForMathlib.Polynomial.coeff_mul_eq_sum_range] at hkey_m
   have hΩ_m : (bchErrorEvaluator loc b e).coeff m = 0 :=
     hΩdeg.elim (fun h0 => by simp [h0]) fun hlt =>
       Polynomial.coeff_eq_zero_of_natDegree_lt (lt_of_lt_of_le hlt hm_ge)
@@ -647,7 +647,7 @@ private theorem bmLFSR_syndrome_solves_key_eq [DecidableEq F]
   obtain ⟨_, hBM_gen, _⟩ := berlekampMasseyLFSR_generates_and_minimal syn (2 * t)
   rw [Polynomial.X_pow_dvd_iff]
   intro m hm
-  rw [Polynomial.coeff_sub, poly_coeff_mul_eq_sum_range,
+  rw [Polynomial.coeff_sub, Cslib.ForMathlib.Polynomial.coeff_mul_eq_sum_range,
     Cslib.ForMathlib.Polynomial.coeff_sum_range_monomial]
   rw [Finset.sum_congr rfl fun j hj => by
     have hj_le := Nat.lt_succ_iff.mp (Finset.mem_range.mp hj)

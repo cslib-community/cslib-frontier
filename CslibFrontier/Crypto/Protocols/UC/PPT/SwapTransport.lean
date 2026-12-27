@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 public import CslibFrontier.Crypto.Protocols.UC.PairEmbed
 import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
+import CslibFrontier.Crypto.Protocols.UC.PPT.PairEmbedSim
 import CslibFrontier.Crypto.Protocols.UC.PPT.StepBounds
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -32,8 +33,8 @@ assumptions (no equivalence with interactive Turing machine UC [Canetti2020] is 
 
 * Dummy-adversary transport reuses `embedDummySim (1 : Fin 2) (0 : Fin 2) (by decide)` and
   `restrictPairEnv (1 : Fin 2) (0 : Fin 2) (by decide)` from `PairEmbed` together with
-  `exec_embedPair_dummy` and `exec_embedPair_sim`; `embedDummySim_swap_isPPT` certifies that
-  `embedDummySim 1 0 _` preserves `Adversary.IsPPT`.
+  `exec_embedPair_dummy` and `exec_embedPair_sim`; `Adversary.IsPPT.embedDummySim` (in
+  `PairEmbedSim.lean`) certifies that `embedDummySim 1 0 _` preserves `Adversary.IsPPT`.
 * `pairSwapAdv` permutes static corruption sets via `pairCorrupt 1 0 _` and translates outgoing
   routed network calls via `embedRoutedNetQ 1 0 _`, preserving both `Adversary.IsPPT`
   (`pairSwapAdv_isPPT`) and `SteadyAdversaryAdmissible` (`steadyAdversaryAdmissible_pairSwapAdv`,
@@ -55,9 +56,8 @@ assumptions (no equivalence with interactive Turing machine UC [Canetti2020] is 
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.embedDummySim_swap_isPPT`,
-  `Cslib.Crypto.Protocols.UC.steadyAdversaryAdmissible_embedDummySim_swap`:
-  `embedDummySim 1 0 _` preserves uniform strict PPT and `SteadyAdversaryAdmissible`.
+* `Cslib.Crypto.Protocols.UC.steadyAdversaryAdmissible_embedDummySim_swap`:
+  `embedDummySim 1 0 _` preserves `SteadyAdversaryAdmissible`.
 * `Cslib.Crypto.Protocols.UC.pairSwapAdv_isPPT`: `pairSwapAdv` preserves uniform strict PPT.
 * `Cslib.Crypto.Protocols.UC.steadyAdversaryAdmissible_pairSwapAdv`: `pairSwapAdv` preserves
   `SteadyAdversaryAdmissible`.
@@ -323,24 +323,6 @@ private def pairSwapMachineCert {In Out AdvQ AdvR NQ NR : Type}
       rw [hdec w]
       exact hres }
 
-/-- `embedDummySim (1 : Fin 2) (0 : Fin 2) _` preserves uniform strict-PPT simulators over any party
-port `WordPort.party inPort`. -/
-theorem embedDummySim_swap_isPPT {In Out NQ₁ NR₁ NQ₂ NR₂ : Type}
-    (inPort : WordPort In Out) {netOut : WordPort NQ₂ NR₂} {netIn : WordPort NQ₁ NR₁}
-    {S₀ : Adversary 2 (RoutedNetQ 2 In NQ₁) (RoutedNetR Out NR₁)
-      (RoutedNetQ 2 In NQ₂) (RoutedNetR Out NR₂)}
-    (hS₀ : S₀.IsPPT ((WordPort.party inPort).sum netOut) ((WordPort.party inPort).sum netIn)) :
-    (embedDummySim (1 : Fin 2) (0 : Fin 2) (by decide) S₀).IsPPT
-      ((WordPort.party inPort).sum netOut) ((WordPort.party inPort).sum netIn) := by
-  obtain ⟨cert₀⟩ := hS₀
-  have hw : ComputableInPolyTime (swapRoutedBits inPort ()) encBits encBits := by
-    have := computable_swapRoutedBits inPort
-    realize_ppt
-  rw [embedDummySim_swap_eq]
-  exact ⟨pairSwapMachineCert inPort netOut ((WordPort.party inPort).sum netIn)
-    (embedRoutedNetQ (1 : Fin 2) (0 : Fin 2) (by decide)) (swapRoutedBits inPort ()) hw
-    (swapRoutedBits_decode inPort netIn) cert₀⟩
-
 /-- `pairSwapAdv` preserves uniform strict-PPT adversaries over any party port
 `WordPort.party inPort`. -/
 theorem pairSwapAdv_isPPT {In Out Q R NQ NR : Type}
@@ -591,7 +573,7 @@ theorem embedPair_swap_dummyWitness {In Out NQ NR NQ₀ NR₀ : Type}
       (π₀.embedPair (1 : Fin 2) (0 : Fin 2) (by decide))
       (φ₀.embedPair (1 : Fin 2) (0 : Fin 2) (by decide))
       (dummyAdversary 2 _ _) (embedDummySim (1 : Fin 2) (0 : Fin 2) (by decide) S₀) where
-  eligible := ⟨embedDummySim_swap_isPPT inPort hw.eligible.1, trivial⟩
+  eligible := ⟨hw.eligible.1.embedDummySim inPort (1 : Fin 2) (0 : Fin 2) (by decide), trivial⟩
   carry _ _ h := ⟨h.1, trivial⟩
   close C D hD := by
     have hD' : (restrictPairEnv (1 : Fin 2) (0 : Fin 2) (by decide) D).IsPPT

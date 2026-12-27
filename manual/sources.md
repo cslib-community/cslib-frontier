@@ -10518,6 +10518,15 @@ For `p = 1/2`, retaining width at least a positive `w` requires at least `w` var
 The bound also holds at `w = 0` and for terms outside Definition 4.1 with both signs of some variable.
 In the latter case, survival requires at least one chosen literal per variable to escape falsification.
 The width counts distinct free variables, which for consistent terms counts each remaining literal once by `Term.length_dedup_of_consistent` in [DNF/ModelCount](../CslibFrontier/Logics/Propositional/DNF/ModelCount.lean).
+§4.4, p. 100, Håstad’s Switching Lemma and the Baby Switching Lemma.
+[DecisionTree/ProductSwitching](../CslibFrontier/Computability/DecisionTree/ProductSwitching.lean) proves the bound `(5pw)^k` for DNFs and CNFs under independent restrictions with free probability `p`.
+At `k = 1`, [DecisionTree/Basic](../CslibFrontier/Computability/DecisionTree/Basic.lean) identifies positive complexity with nonconstancy.
+The induction on terms allows conditioning on any event closed under fixing additional variables, using the same [filter predicate](../CslibFrontier/Foundations/Data/BitString/PartialAssignment/Extensions.lean) as the formula shrinkage proof.
+If the first term survives, query its free variables.
+Of the assignments to these variables, one satisfies the term and only the others need the remaining formula.
+[PartialAssignment/RandomRestriction](../CslibFrontier/Foundations/Data/BitString/PartialAssignment/RandomRestriction.lean) gives the weight ratio for fixing a set of variables.
+Summing over the possible sets and their falsifying assignments gives the constant five without conditioning on the number of free coordinates.
+The numerical estimate uses `exp(2x) ≤ 2 + x` on `[0,4/9]` from [ExpBounds](../CslibFrontier/Foundations/Analysis/SpecialFunctions/ExpBounds.lean).
 §4.4, pp. 101–102, Lemma 4.21, Theorem 4.22 and Lemma 4.23.
 [DecisionTree/RestrictionSpectrum](../CslibFrontier/Computability/DecisionTree/RestrictionSpectrum.lean) proves both lemmas using independent restrictions with free probability `p`.
 For a frequency `U`, let `X` count the surviving coordinates.
@@ -10530,6 +10539,17 @@ The first Fourier moment and the decision tree spectral norm bound give Lemma 4.
 [Unbounded/BazziRazborovDNF](../CslibFrontier/Computability/Circuit/Boolean/Unbounded/BazziRazborovDNF.lean) uses its fixed-size switching estimate for Theorem 4.22.
 With `s = max(4,⌈log₂(2/ε)⌉)` and width `w`, the weight above degree `68 w s − 1` is at most `ε`.
 The subtraction is truncated at zero, and width zero gives a constant function.
+§4.4, p. 102, Theorems 4.24 and 4.25.
+[Unbounded/DNFSpectralBound](../CslibFrontier/Computability/Circuit/Boolean/Unbounded/DNFSpectralBound.lean) bounds the sum of absolute Fourier coefficients through degree `k` by `(3/2) (20 w)^k` for every positive upper bound `w` on term length.
+The printed proof takes `p = 1/(20w)`, so it implicitly needs positive width.
+Every width-zero DNF is constant.
+The empty DNF is false, and any nonempty width-zero DNF contains an empty term and is true.
+In either case the constant coefficient has absolute value one, whereas the printed bound vanishes for every `k ≥ 1`.
+At this choice of `p`, Håstad’s Switching Lemma bounds the probability of decision tree complexity at least `s` by `(1/4)^s`.
+Summing the increments of the exponential moment gives an upper bound of `3/2`, so Lemma 4.23 improves the printed factor `2` to `3/2`.
+For Theorem 4.25, take `k = 68 w max(4,⌈log₂(4/ε)⌉) - 1`.
+Theorem 4.22 controls the degree tail by half the error, and Exercise 3.16 applied to the low-degree part accounts for the other half.
+The cardinality bound `(9/2) (20 w)^(2k) / ε` is `w^O(w log(1/ε))` for `w ≥ 2` and `0 < ε ≤ 1/2`.
 §4.5, pp. 103–107, Definitions 4.26–4.27, the LMN Theorem, Theorem 4.30 and Corollary 4.32.
 The AND/OR gate count of a layered circuit of size `s` is `M = s + 1` including the output, with negations of input literals free.
 Its AND/OR depth is at most the number of layers above the literals.

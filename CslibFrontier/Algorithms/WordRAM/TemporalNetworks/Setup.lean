@@ -123,7 +123,8 @@ theorem rowsProg_spec {w src dst n m : ℕ} {s : Memory.State} (hwf : Memory.Wel
   have hsrc : t.mem (src + 4 * k) = s.mem (src + 4 * k) :=
     hmod.2 _ (by omega) (by rw [Set.mem_Ico]; omega)
   have hkm : k * n + n ≤ m * n := by
-    rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right n hk
+    rw [← Nat.succ_mul]
+    exact Nat.mul_le_mul_right n hk
   have hfr := hwf.frontier_fits
   obtain ⟨hsafe, hrow⟩ := forRangeProg_framed (w := w) (s := t) (body := rowBody)
     (bodySafe := rowSafe) (env := (dst + 3 * (k * n), s.mem (src + 4 * k))) (n := n) (c := 3)
@@ -164,7 +165,8 @@ theorem rowsProg_spec {w src dst n m : ℕ} {s : Memory.State} (hwf : Memory.Wel
     · subst hjk
       exact hu p hp
     · have hjn : j * n + n ≤ k * n := by
-        rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right n (by omega)
+        rw [← Nat.succ_mul]
+        exact Nat.mul_le_mul_right n (by omega)
       have hkeep (a : ℕ) (ha : a < dst + 3 * (k * n)) :=
         hm.2 a (by omega) (by rw [Set.mem_Ico]; omega)
       rw [hkeep _ (by omega), hkeep _ (by omega), hkeep _ (by omega)]
