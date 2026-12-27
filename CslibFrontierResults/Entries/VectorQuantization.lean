@@ -37,6 +37,14 @@ register_result "vector-quantization" where
     Cslib.Probability.integral_inner_centroid,
     Cslib.Probability.integral_norm_sq_eq_add_centroid
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit 8781c29257fc against the page \
+    images of the book. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23505#issuecomment-8130649342 It then \
+    checked the later changes at commit bef03c859d1d. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23505#issuecomment-8130649725"
   scope := "The squared error only; the book also has other distortion measures. The error is \
     the root of the mean squared error. The random vector has values in a real inner product \
     space, complete for the results on centroids, and the measure is finite. For a given finite \
