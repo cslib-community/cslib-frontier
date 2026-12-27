@@ -27,9 +27,8 @@ Word-RAM realization step extending `...RootStorage.Query` toward `#5349` ([LiLi
 
 * `RootStorage.rootDeleteGenProg_framedTriple`: amortized `Memory.FramedTriple`
   (`cost ≤ 36 * fe.slabSize + 852`, `memoryCost` potential bound `+ 1044`).
-* `RootStorage.realizesBounded_rootDeleteGen`, `RootStorage.realizes_rootDeleteGen`:
-  `RealizesBounded .exact` and `Realizes .exact` certificates, lifting the `memoryCost` bounds to
-  `O(memoryCost + 1)` native Word-RAM instructions via `realizes_rootDeleteGen`.
+* `RootStorage.realizesBounded_rootDeleteGen`: `RealizesBounded .exact` certificate, lifting the
+  `memoryCost` bounds to `O(memoryCost + 1)` native Word-RAM instructions.
 
 ## References
 
@@ -1037,7 +1036,7 @@ private theorem realizesBounded_rootDeleteHitGen :
 /-- Amortized `O(1)` deletion in root `u₁`: deletes `k` if present, returning `⟨1, qDel, vDel⟩` on
 hit and `⟨0, 0, 0⟩` on miss, with `memoryCost prog s + rootForestPot fe t.mem ≤
 rootForestPot fe s.mem + 1044` (lifting to `O(memoryCost + 1)` native Word-RAM instructions via
-`realizes_rootDeleteGen`). -/
+`realizesBounded_rootDeleteGen`). -/
 def rootDeleteGenProg : RootForestEnv × (ℕ × ℕ) → Memory.Prog RootQueryResult
   | (fe, (u₁, k)) => do
     let se ← mkRootSliceEnvGenProg (fe, u₁)
@@ -1068,12 +1067,6 @@ theorem realizesBounded_rootDeleteGen :
       exact absurd ((congrArg Prod.fst hres).symm.trans hc) Nat.zero_ne_one
     · rw [hst, hres]
       exact ⟨t, V, vals, hv, hu, hk, hmap, U, n, R, p_min, q_min, p_max, q_max, hreg, hcore⟩
-
-/-- Uniform parameter-free `Realizes .exact` certificate for `rootDeleteGenProg` over
-`RootPointOpPre`. -/
-theorem realizes_rootDeleteGen :
-    Realizes .exact rootDeleteGenProg encode encode RootPointOpPre (fun _ _ => 0) :=
-  realizesBounded_rootDeleteGen.toRealizes
 
 section StorageRepVars
 variable {U V n R p_min q_min p_max q_max : ℕ} {h : ValidRegime U V n R p_min q_min p_max q_max}
@@ -1140,8 +1133,8 @@ end StorageRepVars
 /-- `Memory.FramedTriple` specification (`cost ≤ 36 * fe.slabSize + 852`, amortized
 `memoryCost prog s + rootForestPot fe t.mem ≤ rootForestPot fe s.mem + 1044`) for
 `rootDeleteGenProg`, matching `StorageTable.delete` inside `RootStorageRep` while framing disjoint
-bitstream bits, and `realizes_rootDeleteGen` lifts the cost bounds to `O(memoryCost + 1)` native
-Word-RAM instructions. -/
+bitstream bits, and `realizesBounded_rootDeleteGen` lifts the cost bounds to `O(memoryCost + 1)`
+native Word-RAM instructions. -/
 theorem rootDeleteGenProg_framedTriple {U V n R p_min q_min p_max q_max w totalBits : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} {fe : RootForestEnv}
     {rootsTbl : Fin ((canonicalSchedule h).numNodes 1) → StorageTable

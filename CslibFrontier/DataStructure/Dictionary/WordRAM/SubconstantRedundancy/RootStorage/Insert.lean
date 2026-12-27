@@ -29,9 +29,9 @@ against `rootForestPot`) level-1 root forest insertion:
   lazily compacts via `rootCompactIfFullGenProg`, writes `(key, quot)`, pushes `(count, val)` into
   the shared `RootPool`, inserts `(key, count)` into the root B+-tree slice, and increments both
   header counters via `writeRootHdrGenProg`.
-* `RootStorage.rootInsertGenProg_framedTriple`, `RootStorage.realizesBounded_rootInsertGen`, and
-  `RootStorage.realizes_rootInsertGen`: amortized `Memory.FramedTriple`, `RealizesBounded .exact`,
-  and `Realizes .exact` certificates preserving `RootStorageRep` via `StorageTable.insert`.
+* `RootStorage.rootInsertGenProg_framedTriple` and `RootStorage.realizesBounded_rootInsertGen`:
+  amortized `Memory.FramedTriple` and `RealizesBounded .exact` certificates preserving
+  `RootStorageRep` via `StorageTable.insert`.
 
 ## Implementation notes
 
@@ -53,9 +53,8 @@ against `rootForestPot`) level-1 root forest insertion:
 
 ## Main results
 
-* `RootStorage.realizesBounded_rootInsertGen`, `RootStorage.realizes_rootInsertGen`:
-  `RealizesBounded .exact` and `Realizes .exact` certificates (`work = 0`) for
-  `rootInsertGenProg`.
+* `RootStorage.realizesBounded_rootInsertGen`: `RealizesBounded .exact` certificate (`work = 0`)
+  for `rootInsertGenProg`.
 * `RootStorage.rootInsertPre_of_rep`: discharges `RootInsertPre` from `RootForestEnvValid`,
   `RootStorageRep`, and the per-root and shared-pool capacity bounds.
 * `RootStorage.rootInsertGenProg_framedTriple`: amortized `Memory.FramedTriple` specification
@@ -413,11 +412,6 @@ theorem realizesBounded_rootInsertGen :
         dsimp only [Fits, oneSliceBits, rootKeySlotOff, rootQuotSlotOff] at *
         try rw [hcnt]
         omega )
-
-/-- Uniform parameter-free `Realizes .exact` certificate (`work = 0`) for `rootInsertGenProg`. -/
-theorem realizes_rootInsertGen :
-    Realizes .exact rootInsertGenProg encode encode RootInsertPre (fun _ _ => 0) :=
-  realizesBounded_rootInsertGen.toRealizes
 
 private def rootInsertSuffixProg (fe : RootForestEnv) (a : RootInsertArgs)
     (insCnt1 count : ℕ) : Memory.Prog Unit := do
