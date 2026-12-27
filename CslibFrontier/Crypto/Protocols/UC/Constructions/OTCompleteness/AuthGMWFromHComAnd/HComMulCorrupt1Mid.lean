@@ -302,13 +302,15 @@ private theorem c1_startOT0_deliv_eq {c κ mId j : ℕ} {sS : HComMulSimState} {
   | none => rfl
   | some sp' =>
     simp only [↓reduceIte]
-    by_cases hn : (sS.ot ⟨sp, mId, j⟩).ot.senderMsgs.isNone = true
+    by_cases hn : ((sS.ot ⟨sp, mId, j⟩).ot.senderMsgs.isNone &&
+        (List.replicate (mulOTLen κ) false).length == (sS.ot ⟨sp, mId, j⟩).msgLen &&
+        (List.replicate (mulOTLen κ) false).length == (sS.ot ⟨sp, mId, j⟩).msgLen) = true
     · simp only [hn, ↓reduceIte]
       by_cases hs : (⟨sp', m, k⟩ : MulOTSID) = ⟨sp, mId, j⟩
       · cases hs
         simp [hdelF]
       · simp [Function.update_of_ne hs]
-    · simp [hn, Function.update_eq_self]
+    · simp only [hn, Bool.false_eq_true, ↓reduceIte, Function.update_eq_self]
 
 private theorem c1_startOT0_inv {c κ mId j : ℕ} {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C)
     {sS : HComMulSimState} {sF : HComMulState} {sp : MulSpec}
@@ -463,8 +465,7 @@ theorem c1_step_startOT0 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
         rcases t with _ | t
         · simp [e', c1Eff, c1EffMU, c1EffU0, hm, hj, hdelN, hωSelf, packSubCoins]
         · dsimp only [mulOTLen] at ht
-          dsimp only [e', c1Eff, c1EffMU]
-          simp only [hm, hj, ↓reduceDIte, hdelN]
+          simp only [e', c1Eff, c1EffMU, hm, hj, ↓reduceDIte, hdelN]
           by_cases ht1 : t < K
           · simp [sS', c1StartOT0State, ht1, hcd1N, hωSelf, packSubCoins, K]
           · simp [sS', c1StartOT0State, ht1, show t - K < K by omega, hcd2N, hωSelf, packSubCoins,
@@ -494,6 +495,7 @@ theorem c1_step_startOT0 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
         hrList, huList]
       have hotEq := splitOT_send_honest h0 sS.ot e' sp mId j (hInv.ot.msgLen ⟨sp, mId, j⟩)
         ⟨List.replicate (mulOTLen κ) false, List.replicate (mulOTLen κ) false⟩
+        List.length_replicate List.length_replicate
       dsimp only [MulEff.m1List] at hotEq ⊢
       rw [show (c1Eff (cap κ) κ sS sF ω).r mId = e'.r mId from hReq mId,
         show c1Eff (cap κ) κ sS' sF ω' = e' from rfl, hotEq, hrbM, hodM, congrFun hodM mId,

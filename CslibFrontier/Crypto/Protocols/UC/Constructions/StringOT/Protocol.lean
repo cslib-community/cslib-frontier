@@ -49,7 +49,7 @@ The `N` dynamic `fot Bool` sessions `0, …, N - 1` carry independent random bit
    at most `2^{-(κ + 1)}` even when `(H₀, H₁, c₀, c₁)` is leaked before bit-OT choices are made.
 4. **Receiver `1` decryption (input `query`):** once all `N` bit-OT sessions deliver `bits` and
    the wire ciphertext `c` has arrived (with no abort), receiver `1` outputs
-   `c_b ⊕ branchMask b l M H_b bits = (fitOTMessages l msgs).select b`.
+   `c_b ⊕ branchMask b l M H_b bits = msgs.select b` (for accepted exact-`l`-bit `msgs`).
 
 Honest sender and receiver states (`StringOTSenderState`, `StringOTReceiverState`) are strictly
 isolated: party `0`'s activations touch only `sender`, party `1`'s activations touch only
@@ -205,7 +205,8 @@ inductive StringOTNetQ : Type
   | deliverCipher
   /-- Corrupted sender `0` injects `(H₀, H₁, c₀, c₁)` to honest receiver `1` (`0 ∈ C`). -/
   | corruptCipher (cipher : StringOTCipher)
-  /-- Abort before honest receiver `1` obtains output. -/
+  /-- Corrupted sender `0` aborts before honest receiver `1` obtains output (`0 ∈ C ∧ 1 ∉ C`;
+  no-op when `0 ∉ C` so an uncorrupted outer channel cannot be unilaterally aborted). -/
   | abort
   deriving DecidableEq, Repr
 
@@ -229,7 +230,7 @@ inductive OTPollResult : Type
 
 /-- Local private state of honest sender `0` (isolated from `StringOTReceiverState`). -/
 structure StringOTSenderState : Type where
-  /-- Write-once sender message pair normalized to width `len κ`. -/
+  /-- Write-once sender message pair of exact width `len κ`. -/
   msgs : Option (OTMessages (List Bool)) := none
   /-- Random bit-OT mask vectors `(r₀, r₁)` of length `stringOTCount len κ`. -/
   masks : Option (List Bool × List Bool) := none
@@ -339,12 +340,14 @@ length schedule `len : ℕ → ℕ`. Honest sender and receiver states are stric
           if i = 0 then
             if (0 : Fin 2) ∈ C then pure (none, s)
             else match x, s.sender.msgs with
-              | .send msgs, none => do
-                let r0 ← ProbOracleComp.sample (uniformBits N)
-                let r1 ← ProbOracleComp.sample (uniformBits N)
-                sendBitOTLoop r0 r1 N
-                return (none, { s with sender :=
-                  { s.sender with msgs := some (fitOTMessages l msgs), masks := some (r0, r1) } })
+              | .send msgs, none =>
+                if msgs.m₀.length == l && msgs.m₁.length == l then do
+                  let r0 ← ProbOracleComp.sample (uniformBits N)
+                  let r1 ← ProbOracleComp.sample (uniformBits N)
+                  sendBitOTLoop r0 r1 N
+                  return (none, { s with sender :=
+                    { s.sender with msgs := some msgs, masks := some (r0, r1) } })
+                else pure (none, s)
               | _, _ => pure (none, s)
           else
             if (1 : Fin 2) ∈ C then pure (none, s)
@@ -391,7 +394,7 @@ length schedule `len : ℕ → ℕ`. Honest sender and receiver states are stric
             pure (.ack, { s with receiver := { s.receiver with recvCipher := some c } })
           else pure (.ack, s)
         | .inr .abort =>
-          if (1 : Fin 2) ∈ C || s.receiver.aborted then pure (.ack, s)
+          if (0 : Fin 2) ∉ C || (1 : Fin 2) ∈ C || s.receiver.aborted then pure (.ack, s)
           else if s.receiver.choice.isSome && s.receiver.recvCipher.isSome then do
             match ← pollBitOTLoop N with
             | .ready _ => return (.ack, s)
@@ -416,8 +419,12 @@ theorem stringOTHybrid_polyBounded {len : ℕ → ℕ} {pLen : Polynomial ℕ}
       | exact ((pollBitOTLoop_isQueryBounded _).bind_zero_right fun r => by
           cases r <;> cases s.receiver.choice <;> cases s.receiver.recvCipher <;>
             exact .pure _ 0).mono (by omega)
-      | (cases s.sender.msgs <;> first | exact .pure _ _ | exact ((hub _).bind fun _ =>
-          (hub _).bind fun _ => (sendBitOTLoop_isQueryBounded _ _ _).bind_pure).mono (by omega))
+      | (cases s.sender.msgs <;> dsimp only <;> (try split_ifs) <;>
+          first
+          | exact .pure _ _
+          | exact (((hub _).bind fun _ =>
+              (hub _).bind fun _ =>
+                (sendBitOTLoop_isQueryBounded _ _ _).bind_pure).mono (by omega)))
       | (rcases s.sender.msgs with _ | _ <;> rcases s.sender.masks with _ | ⟨_, _⟩ <;>
           first | exact .pure _ _ | exact ((hub _).bind fun _ => (hub _).bind_pure).mono (by omega))
       | (cases s.sender.sentCipher <;> exact .pure _ _)⟩ (by
