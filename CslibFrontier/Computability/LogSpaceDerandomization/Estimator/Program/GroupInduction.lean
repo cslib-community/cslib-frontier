@@ -28,7 +28,8 @@ representative test, the registers, the bounds and the needs) are collected per 
 
 * `GroupFront`, `GroupFront.Wired`: the procedures of the candidate entries of a group, beside the
   layout `GroupProcs` of the procedures after them, and their bodies and primitives.
-* `GroupStepAt`: the inputs of the step at one group.
+* `GroupInputsAt`: the procedure inputs of the step at one group.
+* `GroupStepAt`: the inputs of the step at one group, with its widths, places and needs.
 
 ## Main results
 
@@ -84,16 +85,17 @@ structure GroupFront.Wired (F : GroupFront) (X : GroupProcs) (Q : WithCalls) (pl
   sh : PrimComputes Q F.sh fun M j => 3 * dyadicSlack (groups M) j
 
 open Classical in
-/-- **The inputs of the step at the group `j`** of the budget `M`, with the base place `J`, the
-place factor `κ`, the share `ω` of the margin for the old entry, the register width `s`, the
-frame width `B`, and the needs `nI` of the increment, `nR` and `nS` of the position tests and `nr`
-of the representative test. The step reads the previous group through the place
-`J + κ * (2 * d)` for the slack `d` of the group, and answers through `J + κ * d`. -/
-structure GroupStepAt (P : ℕ) [Fact P.Prime] (read : DescriptorRead concreteParams.m)
+/-- **The procedure inputs of the step at the group `j`** of the budget `M`, with the base place
+`J`, the place factor `κ`, the register width `s`, and the needs `nI` of the increment, `nR` and
+`nS` of the position tests and `nr` of the representative test: the registers, the procedures
+that do not come from the previous group, and the bounds of the registers. The step reads the
+previous group through the place `J + κ * (2 * d)` for the slack `d` of the group, and answers
+through `J + κ * d`. -/
+structure GroupInputsAt (P : ℕ) [Fact P.Prime] (read : DescriptorRead concreteParams.m)
     (p : EstimatorParams) (N ζBits ηBits c margin M : ℕ) (Q : WithCalls) (w : List Bool)
     (W G pl : ℕ) (Ok : List ℕ → Prop) (Y : RowCallIdx) (A : RowArgIdx) (E : GroupArgIdx)
-    (J D α β c₀ : ℕ) (X : GroupProcs) (F : GroupFront) (S : Spec)
-    (κ ω s L B nI nR nS nr j : ℕ) : Prop where
+    (J D : ℕ) (X : GroupProcs) (F : GroupFront) (S : Spec) (κ s L nI nR nS nr j : ℕ) :
+    Prop where
   regs : X.Regs Ok Y A E pl L s M j
   rep : RepCallsAt P read p N ζBits ηBits c margin M Q w W G pl Ok Y A E
     (J + κ * (2 * dyadicSlack (groups M) j)) S F.reach F.same nR nS j
@@ -112,10 +114,21 @@ structure GroupStepAt (P : ℕ) [Fact P.Prime] (read : DescriptorRead concretePa
   bounds : compatibleCapacity concreteParams.K (groups M) j < 2 ^ s ∧
     CandidateRow.oldLen (compatibleCapacity concreteParams.K (groups M)) j +
       descCount concreteParams.m p.walk N (dyadicSlack (groups M) j) < 2 ^ s
-  width : J + κ * (2 * dyadicSlack (groups M) j) + 1024 ≤ 2 ^ s
-  frame : (J + κ * (2 * dyadicSlack (groups M) j)) / 4 + 24 ≤ B
   hW : 16 * (2 * s + 1) ≤ W
   hG : L * (2 * s + 1) ≤ G
+
+/-- **The inputs of the step at the group `j`**: the procedure inputs (`GroupInputsAt`), and the
+widths, places and needs, with the need constants `α β c₀`, the share `ω` of the margin for the
+old entry and the frame width `B`. -/
+structure GroupStepAt (P : ℕ) [Fact P.Prime] (read : DescriptorRead concreteParams.m)
+    (p : EstimatorParams) (N ζBits ηBits c margin M : ℕ) (Q : WithCalls) (w : List Bool)
+    (W G pl : ℕ) (Ok : List ℕ → Prop) (Y : RowCallIdx) (A : RowArgIdx) (E : GroupArgIdx)
+    (J D α β c₀ : ℕ) (X : GroupProcs) (F : GroupFront) (S : Spec)
+    (κ ω s L B nI nR nS nr j : ℕ) : Prop extends
+    GroupInputsAt P read p N ζBits ηBits c margin M Q w W G pl Ok Y A E J D X F S κ s L nI nR nS
+      nr j where
+  width : J + κ * (2 * dyadicSlack (groups M) j) + 1024 ≤ 2 ^ s
+  frame : (J + κ * (2 * dyadicSlack (groups M) j)) / 4 + 24 ≤ B
   hWB : 16 * (2 * B + 1) ≤ W
   place : J + κ * dyadicSlack (groups M) j + (3 * dyadicSlack (groups M) j + 7) + 5 +
     exprNeed entryUpdateExpr + exprNeed defaultQuarterExpr + exprNeed retentionThresholdExpr +

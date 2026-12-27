@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Polynomial.FieldDivision
 public import Mathlib.LinearAlgebra.Matrix.Rank
 
+import CslibFrontier.Foundations.Algebra.Polynomial.MonomialSums
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Polynomial.OfFn
 import Mathlib.Algebra.Polynomial.Reverse
@@ -135,14 +136,8 @@ theorem poly_coeff_mul_eq_sum_range (p q : Polynomial F) (m : ℕ) :
 
 /-- Coefficient formula for `wordToPolyF c`. -/
 theorem wordToPolyF_coeff {n : ℕ} (c : Fin n → F) (k : ℕ) :
-    (wordToPolyF c).coeff k = if h : k < n then c ⟨k, h⟩ else 0 := by
-  rw [wordToPolyF, Polynomial.finsetSum_coeff]
-  simp only [Polynomial.coeff_monomial_apply]
-  split_ifs with h
-  · rw [Finset.sum_eq_single_of_mem ⟨k, h⟩ (Finset.mem_univ _)]
-    · simp
-    · exact fun b _ hb => ite_eq_right (Ne.symm (Fin.val_ne_of_ne hb))
-  · exact Finset.sum_eq_zero fun i _ => ite_eq_right (by omega)
+    (wordToPolyF c).coeff k = if h : k < n then c ⟨k, h⟩ else 0 :=
+  Cslib.ForMathlib.Polynomial.coeff_sum_monomial_fin c k
 
 private theorem wordToPolyF_add {n : ℕ} (a b : Fin n → F) :
     wordToPolyF (a + b) = wordToPolyF a + wordToPolyF b := by

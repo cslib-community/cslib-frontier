@@ -326,3 +326,57 @@ theorem placedKraus_measure {k : ℕ} (w : Fin k ↪ V)
 end Functionals
 
 end Cslib.Crypto.Protocols.UC.Quantum.OracleLayout
+
+namespace Cslib.Crypto.Protocols.UC.Quantum.OracleHistory
+
+open Cslib.Quantum Matrix Finset
+
+section Bind
+
+variable {V : Type} [Wires V] {Ref : Type} [Fintype Ref] [DecidableEq Ref] {α β : Type}
+
+/-- Expanding `histMass` of a sequenced closed program over histories of the first stage. -/
+theorem histMass_bind (Y : ProbOracleComp (ClosedPorts V) α)
+    (K : α → ProbOracleComp (ClosedPorts V) β)
+    (u : EuclideanSpace ℂ (ClosedDev V Ref)) (s : β → ℝ) :
+    histMass (Y >>= K) u s =
+      ∑ h : History Y, History.weight Y h *
+        histMass (K (History.output Y h))
+          ((OracleLayout.placedKraus Ref Y h).toEuclideanLin u) s := by
+  have hbind {q} (cont : (probOracleSpec (ClosedPorts V)) q → ProbOracleComp (ClosedPorts V) α) :
+      PFunctor.FreeM.liftBind q cont >>= K = PFunctor.FreeM.liftBind q fun i => cont i >>= K := rfl
+  induction Y generalizing u with
+  | pure a =>
+    simp only [Bind.bind, PFunctor.FreeM.bind, History.sum_pure, History.weight_pure,
+      History.output_pure, OracleLayout.placedKraus_pure, one_mul, Matrix.toLpLin_one,
+      LinearMap.id_apply]
+  | liftBind qq cont ih =>
+    rcases qq with k | ⟨k, w, U | _⟩ | ⟨⟨⟩, _⟩
+    · rw [hbind, histMass_sample, History.sum_sample]
+      refine Finset.sum_congr rfl fun i _ => ?_
+      rw [ih i u, Finset.mul_sum]
+      refine Finset.sum_congr rfl fun h _ => ?_
+      rw [History.weight_sample, History.output_sample, mul_assoc]
+      rfl
+    · rw [hbind, histMass_unitary, History.sum_unitary, ih ()]
+      refine Finset.sum_congr rfl fun h _ => ?_
+      rw [History.weight_unitary, History.output_unitary, OracleLayout.placedKraus_unitary,
+        toEuclideanLin_mul_apply]
+    · rw [hbind, histMass_measure, History.sum_measure]
+      refine Finset.sum_congr rfl fun x _ => ?_
+      rw [ih x]
+      refine Finset.sum_congr rfl fun h _ => ?_
+      rw [History.weight_measure, History.output_measure, OracleLayout.placedKraus_measure,
+        toEuclideanLin_mul_apply]
+
+/-- Mapping the output of a closed program pulls the score back through the map. -/
+theorem histMass_map (g : α → β) (Y : ProbOracleComp (ClosedPorts V) α)
+    (u : EuclideanSpace ℂ (ClosedDev V Ref)) (s : β → ℝ) :
+    histMass (g <$> Y) u s = histMass Y u (s ∘ g) := by
+  rw [map_eq_bind_pure_comp, histMass_bind, histMass_eq_sum]
+  refine Finset.sum_congr rfl fun h _ => ?_
+  simp only [Function.comp_apply, pure, histMass_pure, OracleLayout.placedKraus]
+
+end Bind
+
+end Cslib.Crypto.Protocols.UC.Quantum.OracleHistory

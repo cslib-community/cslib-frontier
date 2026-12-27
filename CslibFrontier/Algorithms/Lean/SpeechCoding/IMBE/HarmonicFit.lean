@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.Fourier.DiscreteTime
+import CslibFrontier.Foundations.Analysis.InnerProductSpace.LeastSquares
 
 /-!
 # The harmonic fit of the IMBE vocoder
@@ -205,29 +206,21 @@ theorem fitError_eq (hω : 0 ≤ ω) (p q : ℕ) (a : ℕ → ℂ) :
         ∑ m ∈ bins ω l (l + 1), ‖shape w ω l m‖ ^ 2 := by
   rw [fitError, sum_bins hω, sum_bins hω, ← sum_add_distrib]
   refine sum_congr rfl fun l _ => ?_
-  have hA : ∑ m ∈ bins ω l (l + 1), S m * conj (shape w ω l m) = amplitude w ω S l *
-      ((∑ m ∈ bins ω l (l + 1), ‖shape w ω l m‖ ^ 2 : ℝ) : ℂ) := by
-    by_cases h : ∑ m ∈ bins ω l (l + 1), ‖shape w ω l m‖ ^ 2 = 0
-    · rw [h, Complex.ofReal_zero, mul_zero]
-      refine sum_eq_zero fun m hm => ?_
-      have := (sum_eq_zero_iff_of_nonneg fun m _ => sq_nonneg ‖shape w ω l m‖).1 h m hm
-      simp [norm_eq_zero.1 (pow_eq_zero_iff two_ne_zero |>.1 this)]
-    · exact (div_mul_cancel₀ _ (Complex.ofReal_ne_zero.2 h)).symm
-  set A := amplitude w ω S l
-  have term (m : ℤ) (hm : m ∈ bins ω l (l + 1)) : ‖S m - synthetic w ω a m‖ ^ 2 =
-      ‖S m‖ ^ 2 + ‖a l‖ ^ 2 * ‖shape w ω l m‖ ^ 2 -
-        2 * (S m * conj (shape w ω l m) * conj (a l)).re := by
-    rw [synthetic, harmonic_eq_of_mem_bins hm, ← mul_pow, ← norm_mul]
-    simp only [← Complex.normSq_eq_norm_sq, Complex.normSq_sub, map_mul]
-    ring_nf
-  rw [sum_congr rfl term, sum_sub_distrib, sum_add_distrib, ← mul_sum, ← mul_sum, ← Complex.re_sum,
-    ← sum_mul, hA, mul_right_comm, Complex.re_mul_ofReal]
-  have hn : ‖a l - A‖ ^ 2 = ‖a l‖ ^ 2 + ‖A‖ ^ 2 - 2 * (A * conj (a l)).re := by
-    rw [norm_sub_rev]
-    simp only [← Complex.normSq_eq_norm_sq, Complex.normSq_sub]
-    ring
-  rw [hn]
-  ring
+  let v : EuclideanSpace ℂ (bins ω l (l + 1)) := WithLp.toLp 2 fun m => shape w ω l m
+  let y : EuclideanSpace ℂ (bins ω l (l + 1)) := WithLp.toLp 2 fun m => S m
+  have hv : ‖v‖ ^ 2 = ∑ m ∈ bins ω l (l + 1), ‖shape w ω l m‖ ^ 2 :=
+    (EuclideanSpace.norm_sq_eq v).trans (sum_coe_sort _ fun m => ‖shape w ω l m‖ ^ 2)
+  have hA : inner ℂ v y / (RCLike.ofReal (‖v‖ ^ 2) : ℂ) = amplitude w ω S l := by
+    rw [hv, amplitude, PiLp.inner_apply, ← sum_coe_sort (bins ω l (l + 1)) fun m =>
+      S m * conj (shape w ω l m)]
+    rfl
+  have h := ForMathlib.norm_sub_smul_sq v y (a l)
+  rw [hA, hv, EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq,
+    sum_coe_sort (bins ω l (l + 1)) fun m => ‖S m‖ ^ 2] at h
+  rw [← h, ← sum_coe_sort]
+  refine sum_congr rfl fun m _ => ?_
+  rw [synthetic, harmonic_eq_of_mem_bins m.property]
+  rfl
 
 /-- **The amplitudes of the standard are optimal**: no other amplitudes give a smaller error. -/
 theorem fitError_amplitude_le (hω : 0 ≤ ω) (p q : ℕ) (a : ℕ → ℂ) :

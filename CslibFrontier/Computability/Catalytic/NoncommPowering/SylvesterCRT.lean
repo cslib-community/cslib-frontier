@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Catalytic.NoncommPowering.MonicPolyCRT
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Nat.Prime.Int
+import CslibFrontier.Foundations.Algebra.Polynomial.MonomialSums
 
 /-!
 # Section 5a: Adjugate Bézout Inversion, Two-Modulus CRT, & Modular Lagrange Identity
@@ -37,6 +38,7 @@ open scoped BigOperators
 open Polynomial
 
 namespace Cslib.Catalytic.NoncommPowering
+open Cslib.ForMathlib.Polynomial (coeff_sum_fin_C_mul_X_pow)
 
 /-! ### 1. Division-Free Adjugate Bézout Inversion Modulo Monic `Φ` -/
 
@@ -57,7 +59,7 @@ private lemma sum_C_mul_X_pow_modByMonic {R : Type*} [CommRing R] {d : ℕ}
     {Φ : R[X]} (hΦ : Φ.Monic) (hdeg : Φ.natDegree = d) (v : Fin d → R) :
     (∑ i : Fin d, C (v i) * X ^ i.val) %ₘ Φ = ∑ i : Fin d, C (v i) * X ^ i.val :=
   modByMonic_eq_self_of_coeff_ge_zero hΦ hdeg fun m hm => by
-    rw [coeff_sum_C_mul_X_pow, dite_eq_right_iff.mpr fun h => absurd h (by omega)]
+    rw [coeff_sum_fin_C_mul_X_pow, dite_eq_right_iff.mpr fun h => absurd h (by omega)]
 
 private lemma mk_mul_sum_basis {R : Type*} [CommRing R] {d : ℕ}
     {Φ : R[X]} (hΦ : Φ.Monic) (hdeg : Φ.natDegree = d) (δ : R[X]) (v : Fin d → R) :
@@ -96,7 +98,7 @@ private lemma mulMat_mul {R : Type*} [CommRing R] {d : ℕ}
       rw [mul_assoc, map_mul, hmk₂, ← map_mul, mk_mul_sum_basis hΦ hdeg])
   rw [sum_C_mul_X_pow_modByMonic hΦ hdeg] at hmod
   have hcoeff := congrArg (fun P => P.coeff i.val) hmod
-  rw [coeff_sum_C_mul_X_pow] at hcoeff
+  rw [coeff_sum_fin_C_mul_X_pow] at hcoeff
   simpa [mulMat, Matrix.mul_apply, i.isLt] using hcoeff
 
 private lemma mulMat_one {R : Type*} [CommRing R] {d : ℕ}
@@ -170,13 +172,14 @@ private lemma bitPoly_sub_mod_p_ne_zero {d p : ℕ} [Fact p.Prime] {g₁ g₂ : 
     by_contra fun hall => hne (funext fun j => by_contra fun hj => hall ⟨j, hj⟩)
   have hcoeff_j₀ :
       ((bitPoly g₁ - bitPoly g₂).map (Int.castRingHom (ZMod p))).coeff j₀.val ≠ 0 := by
-    rw [coeff_map, coeff_sub, bitPoly, bitPoly, coeff_sum_C_mul_X_pow, coeff_sum_C_mul_X_pow]
+    rw [coeff_map, coeff_sub, bitPoly, bitPoly,
+      coeff_sum_fin_C_mul_X_pow, coeff_sum_fin_C_mul_X_pow]
     simp only [j₀.isLt, ↓reduceDIte]
     cases hb1 : g₁ j₀ <;> cases hb2 : g₂ j₀ <;>
       first | exact (hj₀ (hb1.trans hb2.symm)).elim | simp
   refine ⟨fun h0 => hcoeff_j₀ (by simp [h0]),
     natDegree_lt_of_coeff_eq_zero (Nat.zero_lt_of_lt j₀.isLt) fun m hm => ?_⟩
-  rw [coeff_map, coeff_sub, bitPoly, bitPoly, coeff_sum_C_mul_X_pow, coeff_sum_C_mul_X_pow]
+  rw [coeff_map, coeff_sub, bitPoly, bitPoly, coeff_sum_fin_C_mul_X_pow, coeff_sum_fin_C_mul_X_pow]
   simp [show ¬ m < d by omega]
 
 private lemma adjoinRoot_int_smul_eq_zero {Φ : ℤ[X]} (hΦ : Φ.Monic) {r : ℤ} (hr : r ≠ 0)

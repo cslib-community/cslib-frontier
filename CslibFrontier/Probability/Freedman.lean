@@ -48,6 +48,11 @@ transition kernels `step t : (Fin t → α) → PMF α`, this module proves:
    `seqProcess_bernstein_abs_sub_ge_le`): when `|X (k + 1) (Fin.snoc h x) - X k h| ≤ b` on
    supported steps, conditional moment summability holds automatically, yielding maximal and
    fixed-time upper, lower, and two-sided sequential Bernstein bounds.
+4. **Independent draws** (`iid_sum_ge_add_bernstein`): `iid μ n` is `seqProcess` with the constant
+   step `μ` (`iid_eq_seqProcess`), so the one-sided bound of item 2, applied to `g` less its mean
+   summed over the positions of `S` drawn so far, gives Bernstein's inequality
+   ([BoucheronLugosiMassart2013], (2.10)) for `∑ i ∈ S, g (h i)` with `|S|` times the variance of
+   `g` under `μ`.
 
 ## Main definitions
 
@@ -67,12 +72,16 @@ transition kernels `step t : (Fin t → α) → PMF α`, this module proves:
   `Cslib.Probability.PMF.seqProcess_bernstein_le_le`,
   `Cslib.Probability.PMF.seqProcess_bernstein_abs_sub_ge_le`: bounded-increment maximal and
   fixed-time upper, lower, and two-sided sequential Bernstein bounds.
+* `Cslib.Probability.PMF.iid_sum_ge_add_bernstein`: Bernstein's inequality for a function of
+  independent draws from a finite distribution, summed over any set of positions, with the
+  variance in place of the range.
 
 ## References
 
 * [J. Ville, *Étude critique de la notion de collectif*][Ville1939]
 * [D. A. Freedman, *On tail probabilities for martingales*][Freedman1975]
 * [G. Bennett, *Probability inequalities for the sum of independent random variables*][Bennett1962]
+* [S. Boucheron, G. Lugosi and P. Massart, *Concentration Inequalities*][BoucheronLugosiMassart2013]
 -/
 
 public section
@@ -433,5 +442,82 @@ theorem seqProcess_bernstein_abs_sub_ge_le (step : ∀ t : ℕ, (Fin t → α) �
       (fun k hk h hh => (hmean k hk h hh).le) hbdd hvar,
     seqProcess_bernstein_le_le step X vStep hb hε n hvStep hden
       (fun k hk h hh => (hmean k hk h hh).ge) hbdd hvar]
+
+/-! ### Independent draws -/
+
+/-- **Bernstein's inequality for independent draws** ([BoucheronLugosiMassart2013], (2.10)). Let
+`g` have mean `E` under `μ`, variance at most `v`, and exceed its mean by at most `b` on the support
+of `μ`. Of `n` independent draws from `μ`, those at the positions `S` sum under `g` to at least
+`|S| E + t` with probability at most `exp (−t² / (2 (|S| v + b t / 3)))`. Here it follows from the
+sequential Bernstein–Freedman bound `seqProcess_exists_prefix_ge_and_var_le`, applied to `g` less
+its mean added up over the positions of `S` drawn so far. -/
+theorem iid_sum_ge_add_bernstein [Fintype α] (μ : PMF α) (g : α → ℝ) {v b t : ℝ} (ht : 0 ≤ t)
+    (hvar : ∑ a, (μ a).toReal * (g a - ∑ y, (μ y).toReal * g y) ^ 2 ≤ v)
+    (hupper : ∀ a ∈ μ.support, g a - ∑ y, (μ y).toReal * g y ≤ b) {n : ℕ} (S : Finset (Fin n))
+    (hden : 0 < S.card * v + b * t / 3) :
+    ((iid μ n).toOuterMeasure
+        {h | S.card * ∑ y, (μ y).toReal * g y + t ≤ ∑ i ∈ S, g (h i)}).toReal ≤
+      Real.exp (-t ^ 2 / (2 * (S.card * v + b * t / 3))) := by
+  classical
+  set E := ∑ y, (μ y).toReal * g y with hE
+  have hzero : ∑ x, (μ x).toReal * (g x - E) = 0 := by
+    rw [show ∑ x, (μ x).toReal * (g x - E) = E - E * ∑ x, (μ x).toReal by
+      rw [hE, Finset.mul_sum, ← Finset.sum_sub_distrib]
+      exact Finset.sum_congr rfl fun x _ => by ring, sum_toReal]
+    simp
+  have hv : 0 ≤ v := (Finset.sum_nonneg fun _ _ => by positivity).trans hvar
+  have hb : 0 ≤ b := by
+    have h : ∑ x, (μ x).toReal * (g x - E) ≤ ∑ x, (μ x).toReal * b :=
+      Finset.sum_le_sum fun x _ => by
+        by_cases hx : x ∈ μ.support
+        · exact mul_le_mul_of_nonneg_left (hupper x hx) ENNReal.toReal_nonneg
+        · simp [(μ.apply_eq_zero_iff x).mpr hx]
+    rwa [hzero, ← Finset.sum_mul, sum_toReal, one_mul] at h
+  set T : Finset ℕ := S.map Fin.valEmbedding
+  have hmem (j : Fin n) : (j : ℕ) ∈ T ↔ j ∈ S := Finset.mem_map' Fin.valEmbedding
+  set X : ∀ k : ℕ, (Fin k → α) → ℝ := fun k h =>
+    ∑ j : Fin k, if (j : ℕ) ∈ T then g (h j) - E else 0
+  set V : ∀ k : ℕ, (Fin k → α) → ℝ := fun k _ => if k ∈ T then v else 0
+  have hinc (k : ℕ) (h : Fin k → α) (x : α) :
+      X (k + 1) (Fin.snoc h x) - X k h = if k ∈ T then g x - E else 0 := by
+    simp only [X, Fin.sum_univ_castSucc, Fin.snoc_castSucc, Fin.snoc_last, Fin.val_castSucc,
+      Fin.val_last]
+    ring
+  have hsumV (h : Fin n → α) : seqPredVar V n h = S.card * v := by
+    simp only [seqPredVar, V, hmem]
+    rw [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul]
+  have key := seqProcess_exists_prefix_ge_and_var_le (fun _ _ => μ) X V hb
+    (v := S.card * v) (ε := t) (by positivity) ht hden n
+    (fun _ _ _ _ => Summable.of_finite)
+    (fun _ _ _ _ => Summable.of_finite)
+    (fun k _ h _ => by
+      simp only [hinc, tsum_fintype]
+      split_ifs
+      · exact hzero.le
+      · simp)
+    (fun k _ h _ x hx => by
+      rw [hinc]
+      split_ifs
+      · exact hupper x hx
+      · exact hb)
+    (fun k _ h _ => by
+      simp only [hinc, tsum_fintype, V]
+      split_ifs
+      · refine le_of_eq_of_le (Finset.sum_congr rfl fun x _ => ?_) hvar
+        ring
+      · simp)
+  rw [iid_eq_seqProcess]
+  refine le_trans (toOuterMeasure_toReal_mono _ ?_) key
+  intro h hh
+  have hh : S.card * E + t ≤ ∑ i ∈ S, g (h i) := hh
+  refine ⟨n, le_rfl, ?_, ?_⟩
+  · rw [Fin.take_eq_self h]
+    have hX : X n h = ∑ i ∈ S, g (h i) - S.card * E := by
+      simp only [X, hmem]
+      rw [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_sub_distrib, Finset.sum_const,
+        nsmul_eq_mul]
+    rw [hX, show X 0 Fin.elim0 = 0 from Finset.sum_empty]
+    linarith
+  · rw [Fin.take_eq_self h, hsumV]
 
 end Cslib.Probability.PMF
