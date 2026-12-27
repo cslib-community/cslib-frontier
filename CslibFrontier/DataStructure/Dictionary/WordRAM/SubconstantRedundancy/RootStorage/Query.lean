@@ -23,7 +23,7 @@ Extends `CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ro
 * Named Word-RAM I/O structures (`RootQueryResult`, `RootOverwriteArgs`) and parameter-free
   (`¬ReadsWidth`) `O(1)` worst-case operations `rootQueryGenProg` (`cost ≤ 270`, read-only) and
   `rootOverwriteGenProg` (`cost ≤ 274`, potential-preserving in-place payload overwrite),
-  certified with `Memory.FramedTriple` and `Realizes .exact`.
+  certified with `Memory.FramedTriple`, `RealizesBounded .exact`, and `Realizes .exact`.
 
 ## Main definitions
 
@@ -48,25 +48,28 @@ Extends `CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ro
   `RootStorage.RootStorageRep.congr`: header/array/pool/count/potential/representation congruence,
   root-array lookup characterization, and active-count vs. `StorageTable` domain-cardinality
   equality.
-* `RootStorage.realizesBounded_mkRootPoolEnvGen`: uniform frontier-bounded
-  `RealizesBounded .exact` (`work = 0`) certificate for `mkRootPoolEnvGenProg`.
+* `RootStorage.realizesBounded_mkRootSliceEnvGen`, `RootStorage.realizesBounded_mkRootPoolEnvGen`:
+  uniform frontier-bounded `RealizesBounded .exact` (`work = 0`) certificates for
+  `mkRootSliceEnvGenProg` and `mkRootPoolEnvGenProg`.
 * `RootStorage.memoryCost_readRootQuotGenProg`, `RootStorage.readRootQuot_framedTriple`,
-  `RootStorage.realizes_readRootQuotGen`: exact `memoryCost` equation (`2` memory calls), read-only
-  `Memory.FramedTriple` (`cost ≤ 2`, `∅` frame), and `Realizes .exact` (`work = 0`) certificate for
+  `RootStorage.realizesBounded_readRootQuotGen`, `RootStorage.realizes_readRootQuotGen`: exact
+  `memoryCost` equation (`2` memory calls), read-only `Memory.FramedTriple` (`cost ≤ 2`, `∅`
+  frame), `RealizesBounded .exact`, and `Realizes .exact` (`work = 0`) certificates for
   `readRootQuotGenProg`.
-* `RootStorage.rootQueryGenProg_framedTriple`, `RootStorage.realizes_rootQueryGen`: exact
-  read-only lookup certificates (`cost ≤ 270`, `∅` frame).
-* `RootStorage.rootOverwriteGenProg_framedTriple`, `RootStorage.realizes_rootOverwriteGen`:
-  exact in-place payload overwrite certificates (`cost ≤ 274`, preserving `rootForestPot`,
-  `RootStorageRep`, and disjoint bitstream reads).
+* `RootStorage.rootQueryGenProg_framedTriple`, `RootStorage.realizesBounded_rootQueryGen`,
+  `RootStorage.realizes_rootQueryGen`: exact read-only lookup certificates (`cost ≤ 270`, `∅`
+  frame).
+* `RootStorage.rootOverwriteGenProg_framedTriple`, `RootStorage.realizesBounded_rootOverwriteGen`,
+  `RootStorage.realizes_rootOverwriteGen`: exact in-place payload overwrite certificates
+  (`cost ≤ 274`, preserving `rootForestPot`, `RootStorageRep`, and disjoint bitstream reads).
 
 ## Implementation notes
 
 * Exports `RootStorage.rootCount_le_tc`, `RootStorage.rootOff_le`, `RootStorage.RootLocalSlotPre`,
   `RootStorage.rootForestEnvValid_arith`, `RootStorage.rootForest_subterms_lt_pow`,
   `RootStorage.mkRootSliceEnvGenProg`, and `RootStorage.mkRootPoolEnvGenProg` (with
-  `MkRootSliceEnvPre`, `MkRootPoolEnvPre`, `realizes_mkRootSliceEnvGen`,
-  `realizes_mkRootPoolEnvGen`, and equation/`clientState`/`clientResult` lemmas) for reuse across
+  `MkRootSliceEnvPre`, `MkRootPoolEnvPre`, `realizes_mkRootSliceEnvGen`, and
+  equation/`clientState`/`clientResult` lemmas) for reuse across
   sibling `RootStorage` modules.
 
 ## References
@@ -447,9 +450,11 @@ def mkRootSliceEnvGenProg : RootForestEnv × ℕ → Memory.Prog BTreeSliceEnv
 @[expose] def MkRootSliceEnvPre (w : ℕ) : RootForestEnv × ℕ → Memory.State → Prop
   | (fe, u₁), s => ∃ totalBits V, RootForestEnvValid w totalBits V fe s ∧ u₁ < fe.numRoots
 
-/-- Uniform `Realizes .exact` certificate (`work = 0`) for `mkRootSliceEnvGenProg`. -/
-theorem realizes_mkRootSliceEnvGen :
-    Realizes .exact mkRootSliceEnvGenProg encode encode MkRootSliceEnvPre (fun _ _ => 0) := by
+/-- Uniform frontier-bounded `RealizesBounded .exact` certificate (`work = 0`) for
+`mkRootSliceEnvGenProg`. -/
+theorem realizesBounded_mkRootSliceEnvGen :
+    RealizesBounded .exact mkRootSliceEnvGenProg encode encode
+      MkRootSliceEnvPre (fun _ _ => 0) := by
   realize
   all_goals
     obtain ⟨_, _, hv, hu⟩ := h
@@ -458,6 +463,11 @@ theorem realizes_mkRootSliceEnvGen :
     rcases hv.w_eq with rfl
     dsimp only [oneSliceBits, rootSliceOff, rootSlicesOff, rootHdrBits, Fits] at *
     omega
+
+/-- Uniform `Realizes .exact` certificate (`work = 0`) for `mkRootSliceEnvGenProg`. -/
+theorem realizes_mkRootSliceEnvGen :
+    Realizes .exact mkRootSliceEnvGenProg encode encode MkRootSliceEnvPre (fun _ _ => 0) :=
+  realizesBounded_mkRootSliceEnvGen.toRealizes
 
 /-- `mkRootSliceEnvGenProg` is pure, returning `rootSliceEnv fe u₁` with unchanged state. -/
 theorem mkRootSliceEnvGenProg_eq (fe : RootForestEnv) (u₁ : ℕ) :
@@ -501,11 +511,6 @@ theorem realizesBounded_mkRootPoolEnvGen :
     dsimp only [oneSliceBits, rootPoolDirFieldsOf, rootPoolValOff, rootPoolOff, rootQuotArrOff,
       rootKeyArrOff, rootSlicesOff, rootHdrBits, Fits] at *
     omega
-
-/-- Uniform `Realizes .exact` certificate (`work = 0`) for `mkRootPoolEnvGenProg`. -/
-theorem realizes_mkRootPoolEnvGen :
-    Realizes .exact mkRootPoolEnvGenProg encode encode MkRootPoolEnvPre (fun _ _ => 0) :=
-  realizesBounded_mkRootPoolEnvGen.toRealizes
 
 /-- `mkRootPoolEnvGenProg` is pure, returning `rootPoolEnv fe` with unchanged state. -/
 theorem mkRootPoolEnvGenProg_eq (fe : RootForestEnv) :
@@ -558,8 +563,8 @@ private theorem rootQuotSlotOff_lt_totalBits {w totalBits V u₁ idx : ℕ} {fe 
   exact ⟨(hle.trans (hp_pv.trans (Nat.le_add_right _ _))).trans_lt
     (hsum ▸ hv.forestEnd_lt_totalBits), hle⟩
 
-private theorem realizes_rootQuotSlotOff :
-    Realizes .exact rootQuotSlotOffProg encode encode RootLocalSlotPre (fun _ _ => 0) := by
+private theorem realizesBounded_rootQuotSlotOff :
+    RealizesBounded .exact rootQuotSlotOffProg encode encode RootLocalSlotPre (fun _ _ => 0) := by
   realize
   all_goals
     rcases d with ⟨fe, ⟨u₁, idx⟩⟩
@@ -574,15 +579,21 @@ private theorem realizes_rootQuotSlotOff :
       rootHdrBits, Fits] at *
     omega
 
-/-- Uniform `Realizes .exact` certificate (`work = 0`) for `readRootQuotGenProg`. -/
-theorem realizes_readRootQuotGen :
-    Realizes .exact readRootQuotGenProg encode encode RootLocalSlotPre (fun _ _ => 0) := by
-  realize [realizes_rootQuotSlotOff, realizes_readBitsAtGen]
+/-- Uniform frontier-bounded `RealizesBounded .exact` certificate (`work = 0`) for
+`readRootQuotGenProg`. -/
+theorem realizesBounded_readRootQuotGen :
+    RealizesBounded .exact readRootQuotGenProg encode encode RootLocalSlotPre (fun _ _ => 0) := by
+  realize [realizesBounded_rootQuotSlotOff, realizesBounded_readBitsAtGen]
   · exact h
   · obtain ⟨t, _, hv, hu, hidx⟩ := h
     exact ⟨t, hv.w_eq.symm, Nat.lt_of_lt_of_le (by decide : 0 < 96) hv.w_ge, hv.quot1Bits_le,
       Nat.lt_of_le_of_lt (Nat.le_add_right _ _) (rootQuotSlotOff_lt_totalBits hv hu hidx).1,
       hv.frontier_le⟩
+
+/-- Uniform `Realizes .exact` certificate (`work = 0`) for `readRootQuotGenProg`. -/
+theorem realizes_readRootQuotGen :
+    Realizes .exact readRootQuotGenProg encode encode RootLocalSlotPre (fun _ _ => 0) :=
+  realizesBounded_readRootQuotGen.toRealizes
 
 /-- Exact memory operation count for `readRootQuotGenProg` (`2` memory calls). -/
 theorem memoryCost_readRootQuotGenProg (d : RootForestEnv × (ℕ × ℕ)) (s : Memory.State) :
@@ -603,9 +614,9 @@ theorem readRootQuot_framedTriple {w totalBits V u₁ idx : ℕ} {fe : RootFores
     (Nat.lt_of_le_of_lt (Nat.le_add_right _ _) (rootQuotSlotOff_lt_totalBits hv hu hidx).1)
     hv.frontier_le
 
-private theorem realizes_writeRootQuotGen :
-    Realizes .exact writeRootQuotGenProg encode encode WriteRootQuotPre (fun _ _ => 0) := by
-  realize [realizes_rootQuotSlotOff, realizes_writeBitsAtGen]
+private theorem realizesBounded_writeRootQuotGen :
+    RealizesBounded .exact writeRootQuotGenProg encode encode WriteRootQuotPre (fun _ _ => 0) := by
+  realize [realizesBounded_rootQuotSlotOff, realizesBounded_writeBitsAtGen]
   · exact match h with | ⟨t, V, hv, hu, hidx, _⟩ => ⟨t, V, hv, hu, hidx⟩
   · obtain ⟨t, _, hv, hu, hidx, _⟩ := h
     exact ⟨t, hv.w_eq.symm, Nat.lt_of_lt_of_le (by decide : 0 < 96) hv.w_ge, hv.quot1Bits_le,
@@ -757,11 +768,13 @@ private theorem rootLookup_hit {U V n R p_min q_min p_max q_max w totalBits u₁
     exact ⟨idx, hst, hres, lt_rootCountsOf hu hidx_cnt,
       hidx_cnt.trans_le (rootCount_le_tc hcore hu)⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `rootQueryGenProg`. -/
-theorem realizes_rootQueryGen :
-    Realizes .exact rootQueryGenProg encode encode RootPointOpPre (fun _ _ => 0) := by
-  realize [realizes_mkRootSliceEnvGen, realizes_btreeLookupGen, realizes_readRootQuotGen,
-    realizes_mkRootPoolEnvGen, realizes_poolReadValGen]
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`rootQueryGenProg`. -/
+theorem realizesBounded_rootQueryGen :
+    RealizesBounded .exact rootQueryGenProg encode encode RootPointOpPre (fun _ _ => 0) := by
+  realize [realizesBounded_mkRootSliceEnvGen, realizesBounded_btreeLookupGen,
+    realizesBounded_readRootQuotGen, realizesBounded_mkRootPoolEnvGen,
+    realizesBounded_poolReadValGen]
   · exact match h with | ⟨_, V, _, _, _, _, _, _, t, _, _, hv, _, hu, _⟩ => ⟨t, V, hv, hu⟩
   · obtain ⟨_, _, _, _, _, _, _, _, t, _, _, hv, hcore, hu, hk⟩ := h
     exact ⟨t, d.1.nSlice, rootMapOf d.1 s.mem d.2.1, (rootSlice_btree_ready hv hcore hu).1,
@@ -783,6 +796,11 @@ theorem realizes_rootQueryGen :
       lt_rootPoolEnv_numRoots hu, hrc⟩
   · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hv, _, _, _⟩ := h
     exact Nat.one_lt_two_pow (Nat.lt_of_lt_of_le (by decide : 0 < 96) hv.w_ge).ne'
+
+/-- Uniform parameter-free `Realizes .exact` certificate for `rootQueryGenProg`. -/
+theorem realizes_rootQueryGen :
+    Realizes .exact rootQueryGenProg encode encode RootPointOpPre (fun _ _ => 0) :=
+  realizesBounded_rootQueryGen.toRealizes
 
 /-- Worst-case `O(1)` in-place payload overwrite at `(args.rootIdx, args.key)` (no-op if not
 present), leaving `rootForestPot` unchanged. -/
@@ -964,11 +982,13 @@ theorem rootOverwriteGenProg_framedTriple {U V n R p_min q_min p_max q_max w tot
         (hdis1 _ _ (hd.imp (·.trans hfo_q) fun h =>
           (hp_pv.trans (Nat.le_add_right _ _)).trans (hsum ▸ h)))⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `rootOverwriteGenProg`. -/
-theorem realizes_rootOverwriteGen :
-    Realizes .exact rootOverwriteGenProg encode encode RootOverwritePre (fun _ _ => 0) := by
-  realize [realizes_mkRootSliceEnvGen, realizes_btreeLookupGen, realizes_writeRootQuotGen,
-    realizes_mkRootPoolEnvGen, realizes_poolWriteValGen]
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`rootOverwriteGenProg`. -/
+theorem realizesBounded_rootOverwriteGen :
+    RealizesBounded .exact rootOverwriteGenProg encode encode RootOverwritePre (fun _ _ => 0) := by
+  realize [realizesBounded_mkRootSliceEnvGen, realizesBounded_btreeLookupGen,
+    realizesBounded_writeRootQuotGen, realizesBounded_mkRootPoolEnvGen,
+    realizesBounded_poolWriteValGen]
   · exact match h with | ⟨_, V, _, _, _, _, _, _, t, _, _, hv, _, hu, _, _, _⟩ => ⟨t, V, hv, hu⟩
   · obtain ⟨_, _, _, _, _, _, _, _, t, _, _, hv, hcore, hu, hk, _, _⟩ := h
     exact ⟨t, d.1.nSlice, rootMapOf d.1 s.mem d.2.rootIdx, (rootSlice_btree_ready hv hcore hu).1,
@@ -992,6 +1012,11 @@ theorem realizes_rootOverwriteGen :
         readBitsAt_writeBitsAt_of_disjoint (Nat.lt_of_lt_of_le (by decide : 0 < 96) hv.w_ge)
           (Or.inl ((rootQuotSlotOff_lt_totalBits hv hu htc).2.trans hlo)) s.mem d.2.quot,
       lt_rootPoolEnv_numRoots hu, hrc, hv_lt⟩
+
+/-- Uniform parameter-free `Realizes .exact` certificate for `rootOverwriteGenProg`. -/
+theorem realizes_rootOverwriteGen :
+    Realizes .exact rootOverwriteGenProg encode encode RootOverwritePre (fun _ _ => 0) :=
+  realizesBounded_rootOverwriteGen.toRealizes
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage
 
