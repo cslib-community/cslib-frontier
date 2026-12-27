@@ -48,11 +48,12 @@ this module adds:
   `cap, msgCap : ℕ → ℕ` (requiring neither `ComputableInPolyTime` nor `PolynomiallyBounded` on
   `cap` or `msgCap`);
 * concrete `Computational.ConcreteWitness` and `Computational.ConcreteEmulates` over
-  `Computational.RuntimeBudget`, asymptotic `Computational.Witness` and `Computational.EmulatesOn`,
-  and uniform closed strict-PPT ideal and real untruncated execution laws (`IsPPT`) for both
-  arbitrary corruption thresholds (`C.card ≤ t ∨ C = Finset.univ`) and dishonest majority
-  (`t = n - 1`), all requiring only `ComputableInPolyTime` of `cap` and `msgCap` (no
-  `PolynomiallyBounded` hypothesis on `msgCap`).
+  `Computational.RuntimeBudget`, asymptotic `Computational.Witness` and `Computational.EmulatesOn`
+  for both arbitrary corruption thresholds (`C.card ≤ t ∨ C = Finset.univ`) and dishonest majority
+  (`t = n - 1`), plus uniform closed strict-PPT ideal and real untruncated execution laws (`IsPPT`)
+  holding under `multiDSExecCutSource` for every `t : ℕ` and arbitrary `C : Finset (Fin n)`, all
+  requiring only `ComputableInPolyTime` of `cap` and `msgCap` (no `PolynomiallyBounded` hypothesis
+  on `msgCap`).
 
 ## Proof structure for `Computational.ExecCap`
 
@@ -83,9 +84,10 @@ avoid `ComputableInPolyTime` and `PolynomiallyBounded` assumptions on `cap` and 
   `length_multiDSFullNetQEquiv_le`), and `isCostBounded_dsWordSim` bounds every outgoing
   corrupt-sender `corruptBroadcast` payload. Composed simulators reduce to the dummy simulator via
   `absorbAdversary_compSim` and `hasPolyRequestCost_absorbAdversary` on `A`. Closed ideal execution
-  (`isPPT_ideal_exec_multiDS_execCut_of_card_le`) transfers
-  `isPPT_real_exec_multiDS_execCut_of_card_le` via `IsPPT.congr` across
-  `eval_exec_multiDSWordProtocol_eq_ideal_adv`.
+  (`isPPT_ideal_exec_multiDS_execCut`) applies `isPPT_exec_of_reachable` directly to
+  `fMultiBCWord_isPPT`, `isPPT_compSim_multiDSWordSim`, and `Computational.ExecCap` (via
+  `Machine.IsPPTFamily.replyCapOn_of_cost` and `Adversary.IsPPT.liftAdversary`) for every `t : ℕ`
+  and arbitrary `C : Finset (Fin n)` without requiring `C.card ≤ t ∨ C = Finset.univ`.
 
 ## Scope and model boundary
 
@@ -110,15 +112,15 @@ UC [Canetti2020] is claimed.
   environment/sampler cost via `RuntimeBudget` and relies on `SteadyAdversaryAdmissible` for
   adversary query cost). Full `Computational.BoundedEmulation` and unrestricted
   `Computational.Realizes` remain open under `#5293` and `#10521`.
-* **Closed execution laws and advice:** `isPPT_real_exec_multiDS_execCut_of_card_le`,
-  `isPPT_ideal_exec_multiDS_execCut_of_card_le`, `isPPT_real_exec_multiDS_execCut`, and
-  `isPPT_ideal_exec_multiDS_execCut` certify that the untruncated output distribution
-  (`ProbComp.eval`) is realized by one uniform closed strict-PPT machine in `(1^κ, z)` for each
-  fixed choice of protocol parameters, adversary, corruption set, and environment.
-  `Computational.Close` quantifies over uniform strict-PPT auxiliary-input samplers rather than
-  non-uniform advice, though `eval_exec_multiDSWordProtocol_eq_ideal` and
-  `eval_exec_multiDSWordProtocol_eq_ideal_adv` hold pointwise for every adversary `A`, environment
-  `Z`, security parameter `κ`, and auxiliary input `z`.
+* **Closed execution laws and advice:** `isPPT_real_exec_multiDS_execCut` and
+  `isPPT_ideal_exec_multiDS_execCut` certify that, for every `t : ℕ` and arbitrary static corruption
+  set `C : Finset (Fin n)`, the untruncated output distribution (`ProbComp.eval`) is realized by one
+  uniform closed strict-PPT machine in `(1^κ, z)` for each fixed choice of protocol parameters,
+  adversary, corruption set, and environment. `Computational.Close` quantifies over uniform
+  strict-PPT auxiliary-input samplers rather than non-uniform advice, though
+  `eval_exec_multiDSWordProtocol_eq_ideal` and `eval_exec_multiDSWordProtocol_eq_ideal_adv` hold
+  pointwise (when `C.card ≤ t ∨ C = Finset.univ`) for every adversary `A`, environment `Z`,
+  security parameter `κ`, and auxiliary input `z`.
 
 ## Main definitions
 
@@ -143,20 +145,20 @@ UC [Canetti2020] is claimed.
   `Cslib.Crypto.Protocols.UC.DolevStrong.multiDSWord_execCut_concreteEmulates_of_card_le`,
   `Cslib.Crypto.Protocols.UC.DolevStrong.multiDSWord_execCut_dummy_witness_of_card_le`,
   `Cslib.Crypto.Protocols.UC.DolevStrong.multiDSWord_execCut_admissible_witness_of_card_le`,
-  `Cslib.Crypto.Protocols.UC.DolevStrong.multiDSWord_emulatesOn_execCut_admissible_of_card_le`,
-  `Cslib.Crypto.Protocols.UC.DolevStrong.isPPT_real_exec_multiDS_execCut_of_card_le`,
-  `Cslib.Crypto.Protocols.UC.DolevStrong.isPPT_ideal_exec_multiDS_execCut_of_card_le`:
+  `Cslib.Crypto.Protocols.UC.DolevStrong.multiDSWord_emulatesOn_execCut_admissible_of_card_le`:
   arbitrary-threshold `t` (`C.card ≤ t ∨ C = Finset.univ`) `Computational.Profile.execCut`-hardened
-  concrete and asymptotic witnesses, emulation, and closed strict-PPT execution laws.
+  concrete and asymptotic witnesses and emulation.
 * `Cslib.Crypto.Protocols.UC.DolevStrong.multiDSWord_execCut_concreteWitness`,
   `Cslib.Crypto.Protocols.UC.DolevStrong.multiDSWord_execCut_concreteEmulates`,
   `Cslib.Crypto.Protocols.UC.DolevStrong.multiDSWord_execCut_dummy_witness`,
   `Cslib.Crypto.Protocols.UC.DolevStrong.multiDSWord_execCut_admissible_witness`,
-  `Cslib.Crypto.Protocols.UC.DolevStrong.multiDSWord_emulatesOn_execCut_admissible`,
-  `Cslib.Crypto.Protocols.UC.DolevStrong.isPPT_real_exec_multiDS_execCut`,
-  `Cslib.Crypto.Protocols.UC.DolevStrong.isPPT_ideal_exec_multiDS_execCut`: dishonest-majority
-  (`t = n - 1`) `Computational.Profile.execCut`-hardened concrete and asymptotic witnesses,
-  emulation, and closed strict-PPT execution laws.
+  `Cslib.Crypto.Protocols.UC.DolevStrong.multiDSWord_emulatesOn_execCut_admissible`:
+  dishonest-majority (`t = n - 1`) `Computational.Profile.execCut`-hardened concrete and asymptotic
+  witnesses and emulation.
+* `Cslib.Crypto.Protocols.UC.DolevStrong.isPPT_real_exec_multiDS_execCut`,
+  `Cslib.Crypto.Protocols.UC.DolevStrong.isPPT_ideal_exec_multiDS_execCut`: uniform closed
+  strict-PPT real and ideal untruncated execution laws under `multiDSExecCutSource` for every
+  `t : ℕ` and arbitrary static corruption set `C : Finset (Fin n)`.
 
 ## References
 
@@ -174,11 +176,11 @@ open Cslib.ForMathlib.List (upsertAssoc)
 
 /-! ### Execution-capped source, ideal target, and concrete runtime profiles -/
 
-/-- Library construction (no cited definition): execution-capped source profile for
-`multiDSWordProtocol` (`t = n - 1`) over `control` (`#1212`, `#5293`, `#10521`). Shares
-`multiDSRoutedNetPort` and `SteadyAdversaryAdmissible` with `multiDSWordSource` (so
-`multiDSWordSource_eligible_dummy` applies definitionally), and requires `HasPolyRequestCost` on
-every admitted environment. -/
+/-- Library construction (no cited definition): threshold-free execution-capped source profile for
+`multiDSWordProtocol` (`t = n - 1` for emulation, arbitrary `t` for closed strict-PPT execution
+laws) over `control` (`#1212`, `#5293`, `#10521`). Shares `multiDSRoutedNetPort` and
+`SteadyAdversaryAdmissible` with `multiDSWordSource` (so `multiDSWordSource_eligible_dummy` applies
+definitionally), and requires `HasPolyRequestCost` on every admitted environment. -/
 @[expose] def multiDSExecCutSource (n : ℕ) [NeZero n] {Q R : Type} (control : WordPort Q R) :
     Computational.Profile n (MultiBCInput n) (BroadcastOutput (List Bool))
       (MultiDSFullNetQ n) (DSFullNetR n (List Bool)) Q R :=
@@ -1025,51 +1027,6 @@ theorem multiDSWord_emulatesOn_execCut_admissible_of_card_le (n t : ℕ) [NeZero
   (multiDSWord_execCut_concreteEmulates_of_card_le n t hcap hmsgCap control).toEmulatesOn_runtime
     (.const 0) fun _ _ => negligible_zero
 
-/-- Under `multiDSExecCutThresholdSource n t control`, the output law (`ProbComp.eval`) of the
-untruncated real execution of `multiDSWordProtocol` is realized by one uniform closed strict-PPT
-machine in `(1^κ, z)` (`#1212`, `#5293`, `#10521`; fixed `(n, t, cap, msgCap, control, A, C, Z)`,
-local ideal `fMultiSyncSigWord` hybrid, `SteadyAdversaryAdmissible`, `HasPolyRequestCost`, not ITM
-UC [Canetti2020]; no `PolynomiallyBounded` bound on `msgCap`). -/
-theorem isPPT_real_exec_multiDS_execCut_of_card_le (n t : ℕ) [NeZero n] {cap msgCap : ℕ → ℕ}
-    (hcap : ComputableInPolyTime cap encUnary encNat)
-    (hmsgCap : ComputableInPolyTime msgCap encUnary encNat)
-    {Q R : Type} (control : WordPort Q R)
-    {A : ExecAdversary n (MultiBCInput n) (BroadcastOutput (List Bool))
-      (MultiDSFullNetQ n) (DSFullNetR n (List Bool)) Q R}
-    (hA : (multiDSExecCutThresholdSource n t control).Eligible control A)
-    {C : Finset (Fin n)}
-    {Z : Environment n (MultiBCInput n) (BroadcastOutput (List Bool)) Q R}
-    (hz : (multiDSExecCutThresholdSource n t control).Tests (multiBCPartyPort n) control A C Z) :
-    IsPPT encBool fun κ z =>
-      exec (multiDSWordProtocol n t cap msgCap) A C Z κ z :=
-  have hCap := execCap_multiDSWordProtocol_of_cost n t cap msgCap control hA.1
-    hA.2.requestCostBounded C Z hz.2.1
-  isPPT_exec_of_reachable (WordPort.computable_partyIndex (multiBCInputPort n))
-    (multiDSWordProtocol_isPPT n t hcap hmsgCap) hA.1 hz.1 C hCap.1 hCap.2
-
-/-- Under `multiDSExecCutThresholdSource n t control`, the output law (`ProbComp.eval`) of the
-untruncated ideal execution of `fMultiBCWord` with `compSim (multiDSWordSim n t cap msgCap) A` is
-realized by one uniform closed strict-PPT machine in `(1^κ, z)`, transferred from
-`isPPT_real_exec_multiDS_execCut_of_card_le` via `eval_exec_multiDSWordProtocol_eq_ideal_adv`
-(`#1212`, `#5293`, `#10521`; fixed `(n, t, cap, msgCap, control, A, C, Z)`, local ideal
-`fMultiSyncSigWord` hybrid, `SteadyAdversaryAdmissible`, `HasPolyRequestCost`, not ITM UC
-[Canetti2020]; no `PolynomiallyBounded` bound on `msgCap`). -/
-theorem isPPT_ideal_exec_multiDS_execCut_of_card_le (n t : ℕ) [NeZero n] {cap msgCap : ℕ → ℕ}
-    (hcap : ComputableInPolyTime cap encUnary encNat)
-    (hmsgCap : ComputableInPolyTime msgCap encUnary encNat)
-    {Q R : Type} (control : WordPort Q R)
-    {A : ExecAdversary n (MultiBCInput n) (BroadcastOutput (List Bool))
-      (MultiDSFullNetQ n) (DSFullNetR n (List Bool)) Q R}
-    (hA : (multiDSExecCutThresholdSource n t control).Eligible control A)
-    {C : Finset (Fin n)}
-    {Z : Environment n (MultiBCInput n) (BroadcastOutput (List Bool)) Q R}
-    (hz : (multiDSExecCutThresholdSource n t control).Tests (multiBCPartyPort n) control A C Z) :
-    IsPPT encBool fun κ z =>
-      exec (fMultiBCWord n cap msgCap).toProtocol (compSim (multiDSWordSim n t cap msgCap) A)
-        C Z κ z :=
-  (isPPT_real_exec_multiDS_execCut_of_card_le n t hcap hmsgCap control hA hz).congr fun κ z =>
-    eval_exec_multiDSWordProtocol_eq_ideal_adv t cap msgCap A C hz.2.2 Z κ z
-
 /-! ### Dishonest majority (`t = n - 1`, arbitrary `C`) `Profile.execCut` realization -/
 
 /-- Intermediate step toward `#1212`, advancing `#10521` (falls short of
@@ -1173,12 +1130,15 @@ theorem multiDSWord_emulatesOn_execCut_admissible (n : ℕ) [NeZero n] {cap msgC
   (multiDSWord_execCut_concreteEmulates n hcap hmsgCap control).toEmulatesOn_runtime
     (.const 0) fun _ _ => negligible_zero
 
-/-- Under `multiDSExecCutSource n control`, the output law (`ProbComp.eval`) of the untruncated
-real execution of `multiDSWordProtocol` (`t = n - 1`) is realized by one uniform closed strict-PPT
-machine in `(1^κ, z)` (`#1212`, `#5293`, `#10521`; fixed `(n, cap, msgCap, control, A, C, Z)`, local
-ideal `fMultiSyncSigWord` hybrid, `SteadyAdversaryAdmissible`, `HasPolyRequestCost`, not ITM UC
+/-! ### Closed strict-PPT execution laws (arbitrary `t` and `C`) -/
+
+/-- Under `multiDSExecCutSource n control`, for every `t : ℕ` and arbitrary static corruption set
+`C : Finset (Fin n)`, the output law (`ProbComp.eval`) of the untruncated real execution of
+`multiDSWordProtocol n t cap msgCap` is realized by one uniform closed strict-PPT machine in
+`(1^κ, z)` (`#1212`, `#5293`, `#10521`; fixed `(n, t, cap, msgCap, control, A, C, Z)`, local ideal
+`fMultiSyncSigWord` hybrid, `SteadyAdversaryAdmissible`, `HasPolyRequestCost`, not ITM UC
 [Canetti2020]; no `PolynomiallyBounded` bound on `msgCap`). -/
-theorem isPPT_real_exec_multiDS_execCut (n : ℕ) [NeZero n] {cap msgCap : ℕ → ℕ}
+theorem isPPT_real_exec_multiDS_execCut (n t : ℕ) [NeZero n] {cap msgCap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat)
     (hmsgCap : ComputableInPolyTime msgCap encUnary encNat)
     {Q R : Type} (control : WordPort Q R)
@@ -1189,18 +1149,20 @@ theorem isPPT_real_exec_multiDS_execCut (n : ℕ) [NeZero n] {cap msgCap : ℕ �
     {Z : Environment n (MultiBCInput n) (BroadcastOutput (List Bool)) Q R}
     (hz : (multiDSExecCutSource n control).Tests (multiBCPartyPort n) control A C Z) :
     IsPPT encBool fun κ z =>
-      exec (multiDSWordProtocol n (n - 1) cap msgCap) A C Z κ z :=
-  isPPT_real_exec_multiDS_execCut_of_card_le n (n - 1) hcap hmsgCap control hA
-    ⟨hz.1, hz.2, card_le_pred_or_eq_univ C⟩
+      exec (multiDSWordProtocol n t cap msgCap) A C Z κ z :=
+  have hCap := execCap_multiDSWordProtocol_of_cost n t cap msgCap control hA.1
+    hA.2.requestCostBounded C Z hz.2
+  isPPT_exec_of_reachable (WordPort.computable_partyIndex (multiBCInputPort n))
+    (multiDSWordProtocol_isPPT n t hcap hmsgCap) hA.1 hz.1 C hCap.1 hCap.2
 
-/-- Under `multiDSExecCutSource n control`, the output law (`ProbComp.eval`) of the untruncated
-ideal execution of `fMultiBCWord` with `compSim (multiDSWordSim n (n - 1) cap msgCap) A` is
-realized by one uniform closed strict-PPT machine in `(1^κ, z)`, transferred from
-`isPPT_real_exec_multiDS_execCut` via `eval_exec_multiDSWordProtocol_eq_ideal_adv` (`#1212`,
-`#5293`, `#10521`; fixed `(n, cap, msgCap, control, A, C, Z)`, local ideal `fMultiSyncSigWord`
-hybrid, `SteadyAdversaryAdmissible`, `HasPolyRequestCost`, not ITM UC [Canetti2020]; no
+/-- Under `multiDSExecCutSource n control`, for every `t : ℕ` and arbitrary static corruption set
+`C : Finset (Fin n)`, the output law (`ProbComp.eval`) of the untruncated ideal execution of
+`fMultiBCWord` with `compSim (multiDSWordSim n t cap msgCap) A` is realized by one uniform closed
+strict-PPT machine in `(1^κ, z)` directly via `isPPT_exec_of_reachable` (`#1212`, `#5293`,
+`#10521`; fixed `(n, t, cap, msgCap, control, A, C, Z)`, local ideal `fMultiSyncSigWord` hybrid,
+`SteadyAdversaryAdmissible`, `HasPolyRequestCost`, not ITM UC [Canetti2020]; no
 `PolynomiallyBounded` bound on `msgCap`). -/
-theorem isPPT_ideal_exec_multiDS_execCut (n : ℕ) [NeZero n] {cap msgCap : ℕ → ℕ}
+theorem isPPT_ideal_exec_multiDS_execCut (n t : ℕ) [NeZero n] {cap msgCap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat)
     (hmsgCap : ComputableInPolyTime msgCap encUnary encNat)
     {Q R : Type} (control : WordPort Q R)
@@ -1212,10 +1174,13 @@ theorem isPPT_ideal_exec_multiDS_execCut (n : ℕ) [NeZero n] {cap msgCap : ℕ 
     (hz : (multiDSExecCutSource n control).Tests (multiBCPartyPort n) control A C Z) :
     IsPPT encBool fun κ z =>
       exec (fMultiBCWord n cap msgCap).toProtocol
-        (compSim (multiDSWordSim n (n - 1) cap msgCap) A) C Z κ z :=
-  (isPPT_real_exec_multiDS_execCut n hcap hmsgCap control hA hz).congr fun κ z =>
-    eval_exec_multiDSWordProtocol_eq_ideal_adv (n - 1) cap msgCap A C
-      (card_le_pred_or_eq_univ C) Z κ z
+        (compSim (multiDSWordSim n t cap msgCap) A) C Z κ z :=
+  have hS := isPPT_compSim_multiDSWordSim n t hcap hmsgCap hA.2
+  isPPT_exec_of_reachable (WordPort.computable_partyIndex (multiBCInputPort n))
+    (fMultiBCWord_isPPT n hcap hmsgCap).toProtocol hS hz.1 C
+    ((hS.liftAdversary (party := multiBCPartyPort n)).replyCapOn_of_cost C Z hz.2)
+    (protocolCap_fMultiBCWord_compSim_multiDSWordSim n t cap msgCap control
+      hA.2.requestCostBounded C Z hz.2)
 
 end Cslib.Crypto.Protocols.UC.DolevStrong
 

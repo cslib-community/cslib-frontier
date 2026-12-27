@@ -2379,13 +2379,13 @@ example :
     ⟨multiDSWord_execCut_dummy_witness 3 computable_execCutCap computable_expMsgCap⟩,
     ⟨multiDSWord_execCut_admissible_witness 3 computable_execCutCap computable_expMsgCap
       (multiDSRoutedNetPort 3) hDummy⟩,
-    isPPT_ideal_exec_multiDS_execCut 3 computable_execCutCap computable_expMsgCap
+    isPPT_ideal_exec_multiDS_execCut 3 2 computable_execCutCap computable_expMsgCap
       (multiDSRoutedNetPort 3) hDummy ⟨hZppt, hZcost⟩,
-    isPPT_real_exec_multiDS_execCut 3 computable_execCutCap computable_expMsgCap
+    isPPT_real_exec_multiDS_execCut 3 2 computable_execCutCap computable_expMsgCap
       (multiDSRoutedNetPort 3) hDummy ⟨hZppt, hZcost⟩,
-    isPPT_ideal_exec_multiDS_execCut 3 computable_execCutCap computable_expMsgCap
+    isPPT_ideal_exec_multiDS_execCut 3 2 computable_execCutCap computable_expMsgCap
       (multiDSRoutedNetPort 3) hDummy ⟨hZppt, hZcost⟩,
-    isPPT_real_exec_multiDS_execCut 3 computable_execCutCap computable_expMsgCap
+    isPPT_real_exec_multiDS_execCut 3 2 computable_execCutCap computable_expMsgCap
       (multiDSRoutedNetPort 3) hDummy ⟨hZppt, hZcost⟩⟩
 
 example (C : Finset (Fin 3)) :
@@ -2413,6 +2413,11 @@ example (C : Finset (Fin 3)) :
       (compSim (multiDSWordSim 3 1 execCutCap (fun κ => 2 ^ κ)) dummy3) {0} Z κ z) ∧
     IsPPT encBool (fun κ z => exec (multiDSWordProtocol 3 1 execCutCap (fun κ => 2 ^ κ))
       dummy3 {0} Z κ z) ∧
+    ¬ (({0, 1} : Finset (Fin 3)).card ≤ 1 ∨ ({0, 1} : Finset (Fin 3)) = Finset.univ) ∧
+    IsPPT encBool (fun κ z => exec (fMultiBCWord 3 execCutCap (fun κ => 2 ^ κ)).toProtocol
+      (compSim (multiDSWordSim 3 1 execCutCap (fun κ => 2 ^ κ)) dummy3) {0, 1} Z κ z) ∧
+    IsPPT encBool (fun κ z => exec (multiDSWordProtocol 3 1 execCutCap (fun κ => 2 ^ κ))
+      dummy3 {0, 1} Z κ z) ∧
     (∃ budget : ℕ → Computational.RuntimeBudget,
       Computational.RuntimeBudget.IsPolynomial budget ∧
       ∀ κ, (multiDSExecCutRuntimeSource 3 (multiDSRoutedNetPort 3)).tester κ (budget κ)
@@ -2447,16 +2452,21 @@ example (C : Finset (Fin 3)) :
       (Or.inl (by decide)) Z 1 [true, false]).symm.trans hreal,
     (eval_exec_multiDSWordProtocol_eq_ideal_adv 2 testCap testMsgCap dummy3 {0}
       (Or.inl (by decide)) Z 1 [true, false]).symm.trans hreal,
-    isPPT_ideal_exec_multiDS_execCut 3 testCap_poly testMsgCap_poly
+    isPPT_ideal_exec_multiDS_execCut 3 2 testCap_poly testMsgCap_poly
       (multiDSRoutedNetPort 3) hDummy ⟨hZppt, hZcost⟩,
-    isPPT_real_exec_multiDS_execCut 3 testCap_poly testMsgCap_poly
+    isPPT_real_exec_multiDS_execCut 3 2 testCap_poly testMsgCap_poly
       (multiDSRoutedNetPort 3) hDummy ⟨hZppt, hZcost⟩,
     multiDSWord_emulatesOn_execCut_admissible_of_card_le 3 1 computable_execCutCap
       computable_expMsgCap (multiDSRoutedNetPort 3),
-    isPPT_ideal_exec_multiDS_execCut_of_card_le 3 1 computable_execCutCap computable_expMsgCap
-      (multiDSRoutedNetPort 3) hDummy ⟨hZppt, hZcost, Or.inl (by decide)⟩,
-    isPPT_real_exec_multiDS_execCut_of_card_le 3 1 computable_execCutCap computable_expMsgCap
-      (multiDSRoutedNetPort 3) hDummy ⟨hZppt, hZcost, Or.inl (by decide)⟩,
+    isPPT_ideal_exec_multiDS_execCut 3 1 computable_execCutCap computable_expMsgCap
+      (multiDSRoutedNetPort 3) hDummy ⟨hZppt, hZcost⟩,
+    isPPT_real_exec_multiDS_execCut 3 1 computable_execCutCap computable_expMsgCap
+      (multiDSRoutedNetPort 3) hDummy ⟨hZppt, hZcost⟩,
+    hnot01,
+    isPPT_ideal_exec_multiDS_execCut 3 1 computable_execCutCap computable_expMsgCap
+      (multiDSRoutedNetPort 3) hDummy ⟨hZppt, hZcost⟩,
+    isPPT_real_exec_multiDS_execCut 3 1 computable_execCutCap computable_expMsgCap
+      (multiDSRoutedNetPort 3) hDummy ⟨hZppt, hZcost⟩,
     ⟨b, hb, fun κ =>
       let ht := ⟨hZcost, Nat.zero_le _, hrun κ⟩
       ⟨ht, wC.carry κ (b κ) C Z draw ht,
@@ -2590,9 +2600,9 @@ example :
       bitsCtrl S {0, 1} iterMultiEchoEnv :=
     not_adversaryCap_of_echoDoubling (compSim_doubleAdv_step execCutCap scalingMsgCap)
   refine ⟨⟨hOnePPT, hOneCost⟩,
-    isPPT_ideal_exec_multiDS_execCut 3 computable_execCutCap computable_scalingMsgCap
+    isPPT_ideal_exec_multiDS_execCut 3 2 computable_execCutCap computable_scalingMsgCap
       bitsCtrl hEligA ⟨hOnePPT, hOneCost⟩,
-    isPPT_real_exec_multiDS_execCut 3 computable_execCutCap computable_scalingMsgCap
+    isPPT_real_exec_multiDS_execCut 3 2 computable_execCutCap computable_scalingMsgCap
       bitsCtrl hEligA ⟨hOnePPT, hOneCost⟩,
     ⟨hS₀PPT, trivial⟩, ⟨isPPT_iterMultiEchoEnv, trivial⟩,
     ⟨hSPPT, trivial⟩, ⟨isPPT_iterMultiEchoEnv, trivial⟩,
