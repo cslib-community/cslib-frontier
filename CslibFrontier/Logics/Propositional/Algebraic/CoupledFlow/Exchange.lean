@@ -14,6 +14,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.BooleanQuotient
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+import CslibFrontier.Foundations.Data.Finset.FrequentMember
 import CslibFrontier.Foundations.Data.Nat.SubPow
 import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Separation
 
@@ -203,19 +204,11 @@ private theorem frequent {r : ℕ} {M : Finset (Finset (Literal I))}
     (hne : M.Nonempty) (hr : 0 < r) (hall : ∀ T ∈ M, r ≤ #(active H F a T)) :
     ∃ l : Literal I, Free H F a l.1 ∧
       r * #M ≤ Fintype.card (Literal I) * #{T ∈ M | l ∈ active H F a T} := by
-  obtain ⟨T, hT⟩ := hne
-  obtain ⟨v, -⟩ := card_pos.mp (hr.trans_le (hall T hT))
-  obtain ⟨l, -, hl⟩ := exists_le_of_sum_le (show (univ : Finset (Literal I)).Nonempty from
-    ⟨v, mem_univ _⟩) (f := fun _ => r * #M)
-    (g := fun l => #(univ : Finset (Literal I)) * #{T ∈ M | l ∈ active H F a T}) (by
-      rw [sum_const, smul_eq_mul, ← mul_sum]
-      apply Nat.mul_le_mul_left
-      simp only [card_filter]
-      rw [sum_comm, Nat.mul_comm r]
-      simpa only [smul_eq_mul, ← card_filter, filter_mem_eq_inter, univ_inter] using
-        (card_nsmul_le_sum M (fun T => #(active H F a T)) r hall))
-  obtain ⟨U, hU⟩ := card_pos.mp (Nat.pos_of_mul_pos_left
-    ((Nat.mul_pos hr (card_pos.mpr ⟨T, hT⟩)).trans_le hl))
+  obtain ⟨l, -, hl⟩ := ForMathlib.Finset.exists_mul_card_le_mul_card_filter_mem (A := univ)
+    (f := active H F a) hne (fun T hT => ⟨hall T hT, subset_univ _⟩) hr.ne'
+  rw [card_univ] at hl
+  obtain ⟨U, hU⟩ :=
+    card_pos.mp (Nat.pos_of_mul_pos_left ((Nat.mul_pos hr hne.card_pos).trans_le hl))
   exact ⟨l, (mem_filter.mp (mem_filter.mp hU).2).2, hl⟩
 
 private theorem prune {r k : ℕ} (hr : 0 < r) (ha : a ∉ F)
@@ -261,7 +254,6 @@ private theorem prune {r k : ℕ} (hr : 0 < r) (ha : a ∉ F)
       simp [he, opp] at eq
     · exact ⟨a, ha, ⟨Subset.rfl, fun _ _ => rfl⟩, by omega,
         fun T hT hbig => h ⟨T, mem_filter.mpr ⟨hT, hbig⟩⟩⟩
-
 
 open scoped Classical in
 private def projectBit (H : I → Finset J) (F : Set (Pattern I d)) (a : Pattern I d)
