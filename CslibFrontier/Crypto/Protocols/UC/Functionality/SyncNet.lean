@@ -65,7 +65,7 @@ authenticated-round barrier with a round-`0` immutable public-key directory in o
 `IdealFunctionality` (and stores only the split previous-round delivery `(prevHonest, prevInjected)`
 so its state is directly word-encodable for word-encodable `W`).
 
-* *No ideal signatures or unforgeability.* When `C.Nonempty`, `inject` accepts **every** `pkt : W`
+* *No ideal signatures or unforgeability.* When `C` is nonempty, `inject` accepts **every** `pkt : W`
   without inspecting its contents, modeling a rushing adversary that may equivocate and send
   arbitrary malformed or forged packets on behalf of corrupted parties. When `C = ∅`, `inject`
   rejects (`SyncNetState.onBackdoor_inject_empty`), modeling authenticated point-to-point channels

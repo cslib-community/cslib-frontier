@@ -47,10 +47,10 @@ with interactive Turing machine UC [Canetti2020].
   port returns `none`, matching `DolevStrong.dsHybrid`). Each honest activation of party `i` reads
   only `keys i` and queries `fSyncNet` only at party index `i`; `keys` is immutable after `init`.
 * **Rushing, rogue-key-capable PKI.** The adversary may call `SyncSigNetQ.publishKey i` to make an
-  honest party `i ∉ C` register `pk_i` in round `0` before `i` receives its round-`0` input, inspect
+  honest party `i ∉ C` register its key pk_i in round `0` before `i` receives its round-`0` input, inspect
   registered keys via `SyncNetBackQ.inspectKey`, and register arbitrary `pk_j : List Bool` for any
   corrupted `j ∈ C` (including copying an honest key) via `fSyncNet`'s routed party port during
-  round `0`. Each honest party also registers `pk_i` on its accepted round-`0` `sendRound`, so
+  round `0`. Each honest party also registers pk_i on its accepted round-`0` `sendRound`, so
   `fSyncNet`'s round-`0` barrier guarantees every honest key is registered before round `1`.
 * **Straight-line lazy-signing simulator (`syncSigSim`).** `syncSigSim` samples independent real
   key pairs for honest parties and tracks a shadow `SyncNetState`. Because `fSyncSigWord` does not
