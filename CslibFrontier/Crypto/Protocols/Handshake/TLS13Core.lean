@@ -16,6 +16,7 @@ public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import Mathlib.Data.FinEnum
 import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Crypto.Primitives.ByteString.Format
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PRHL
@@ -70,7 +71,7 @@ public section
 namespace Cslib.Crypto.Protocols.Handshake
 
 open Cslib Cslib.Crypto Cslib.Probability
-open scoped NNReal
+open scoped NNReal Cslib.Crypto.Format
 
 /-! ### 1. RFC 8446 wire framing and domain separation -/
 
@@ -120,22 +121,26 @@ theorem frameHandshakeMessageWith_append_inj {lenBytes : ℕ} {ty₁ ty₂ : TLS
     (heq : f₁ ++ r₁ = f₂ ++ r₂) : ty₁ = ty₂ ∧ b₁ = b₂ ∧ r₁ = r₂ := by
   obtain ⟨len₁, hlen₁, rfl⟩ := Option.map_eq_some_iff.mp h₁
   obtain ⟨len₂, hlen₂, rfl⟩ := Option.map_eq_some_iff.mp h₂
-  simp only [List.cons_append, List.cons.injEq] at heq
-  obtain ⟨hty, hrest⟩ := heq
-  have hty' : ty₁ = ty₂ := TLS13HandshakeType.toByte_injective hty
-  rw [List.append_assoc, List.append_assoc] at hrest
-  have hlenEq : len₁.length = len₂.length := by
-    rw [i2osp_length hlen₁, i2osp_length hlen₂]
-  obtain ⟨hbytes, htail⟩ := List.append_inj hrest hlenEq
-  have hblen : b₁.length = b₂.length := i2osp_injective hlen₁ (hbytes ▸ hlen₂)
+  obtain ⟨hty, hrest⟩ := List.cons.inj heq
+  obtain ⟨hblen, htail⟩ :=
+    i2osp_append_inj hlen₁ hlen₂ (by simpa only [List.append_eq, List.append_assoc] using hrest)
   obtain ⟨hb, hr⟩ := List.append_inj htail hblen
-  exact ⟨hty', hb, hr⟩
+  exact ⟨TLS13HandshakeType.toByte_injective hty, hb, hr⟩
 
 /-- Total wrapper around `frameHandshakeMessageWith` returning `[]` only for bodies of length
 `≥ 256 ^ lenBytes`. -/
 @[expose] def frameHandshakeMessageBytesWith (lenBytes : ℕ) (ty : TLS13HandshakeType)
     (body : List Byte) : List Byte :=
   (frameHandshakeMessageWith lenBytes ty body).getD []
+
+private def hsMsgFmt (w : ℕ) : Format (TLS13HandshakeType × LpBytes w) true :=
+  Format.byte.comap TLS13HandshakeType.toByte TLS13HandshakeType.toByte_injective ⧺ Format.lp w
+
+private theorem frameHandshakeMessageBytesWith_eq {w : ℕ} (ty : TLS13HandshakeType)
+    {b : List Byte} (hb : b.length < 256 ^ w) :
+    frameHandshakeMessageBytesWith w ty b = (hsMsgFmt w).encode (ty, ⟨b, hb⟩) := by
+  simp [frameHandshakeMessageBytesWith, frameHandshakeMessageWith,
+    i2osp_eq_natToFixedBytesBE hb, hsMsgFmt]
 
 /-- On payloads shorter than `256 ^ lenBytes`, `frameHandshakeMessageBytesWith lenBytes` is
 prefix-free injective. -/
@@ -145,15 +150,8 @@ theorem frameHandshakeMessageBytesWith_append_inj {lenBytes : ℕ} {ty₁ ty₂ 
     (heq : frameHandshakeMessageBytesWith lenBytes ty₁ b₁ ++ r₁ =
       frameHandshakeMessageBytesWith lenBytes ty₂ b₂ ++ r₂) :
     ty₁ = ty₂ ∧ b₁ = b₂ ∧ r₁ = r₂ := by
-  obtain ⟨len₁, hlen₁⟩ := Option.isSome_iff_exists.mp (i2osp_isSome_iff.mpr hb₁)
-  obtain ⟨len₂, hlen₂⟩ := Option.isSome_iff_exists.mp (i2osp_isSome_iff.mpr hb₂)
-  have hf₁ : frameHandshakeMessageWith lenBytes ty₁ b₁ = some (ty₁.toByte :: (len₁ ++ b₁)) := by
-    simp only [frameHandshakeMessageWith, hlen₁, Option.map_some]
-  have hf₂ : frameHandshakeMessageWith lenBytes ty₂ b₂ = some (ty₂.toByte :: (len₂ ++ b₂)) := by
-    simp only [frameHandshakeMessageWith, hlen₂, Option.map_some]
-  rw [frameHandshakeMessageBytesWith, frameHandshakeMessageBytesWith, hf₁, hf₂,
-    Option.getD_some, Option.getD_some] at heq
-  exact frameHandshakeMessageWith_append_inj hf₁ hf₂ heq
+  rw [frameHandshakeMessageBytesWith_eq _ hb₁, frameHandshakeMessageBytesWith_eq _ hb₂] at heq
+  simpa [and_assoc] using (hsMsgFmt lenBytes).encode_append_inj heq
 
 /-- Frame a handshake message payload with its 1-byte `HandshakeType` and 3-byte big-endian
 length (`uint24`, RFC 8446 §4), returning `none` when `256 ^ 3 ≤ body.length`. -/
@@ -192,10 +190,10 @@ theorem frameHandshakeMessageBytes_append_inj {ty₁ ty₂ : TLS13HandshakeType}
     [0x00] ++ transcriptHash
 
 /-- `certVerifyInput` is injective in the transcript hash. -/
-theorem certVerifyInput_injective : Function.Injective certVerifyInput := by
-  intro a b h
-  simp only [certVerifyInput, List.append_assoc] at h
-  exact List.append_cancel_left (List.append_cancel_left (List.append_cancel_left h))
+theorem certVerifyInput_injective : Function.Injective certVerifyInput :=
+  (Format.const (List.replicate 64 0x20) ▸⧺
+    Format.dstStr "TLS 1.3, server CertificateVerify" ▸⧺ Format.rawTail).injective_of_eq
+    fun _ => by simp [certVerifyInput, asciiBytes]
 
 /-- `Derive-Secret` labels used in the RFC 8446 §7.1 1-RTT handshake key schedule. Each label
 takes a transcript digest `D` (specifically `H("")` for `.derived`). RFC 8446 §4.4.4
@@ -371,42 +369,35 @@ variable {G R Aux Sig K : Type} (W : TLS13WireFormat G R Aux Sig K)
 private theorem encodeCVTranscript_append_inj {t₁ t₂ r₁ r₂ : _}
     (heq : W.encodeCVTranscript t₁ ++ r₁ = W.encodeCVTranscript t₂ ++ r₂) :
     t₁ = t₂ ∧ r₁ = r₂ := by
-  simp only [encodeCVTranscript, encodeHsTranscript, List.append_assoc] at heq
-  obtain ⟨_, hch, hr₁⟩ :=
-    frameHandshakeMessageBytesWith_append_inj (W.encodeCH_lt _) (W.encodeCH_lt _) heq
-  obtain ⟨_, hsh, hr₂⟩ :=
-    frameHandshakeMessageBytesWith_append_inj (W.encodeSH_lt _) (W.encodeSH_lt _) hr₁
-  obtain ⟨_, hee, hr₃⟩ :=
-    frameHandshakeMessageBytesWith_append_inj (W.encodeAux_lt _) (W.encodeAux_lt _) hr₂
-  obtain ⟨_, hcert, hr₄⟩ :=
-    frameHandshakeMessageBytesWith_append_inj (W.encodeAux_lt _) (W.encodeAux_lt _) hr₃
-  cases t₁
-  cases t₂
-  simp only [TLS13CVTranscript.mk.injEq]
-  exact ⟨⟨W.encodeCH_injective hch, W.encodeSH_injective hsh, W.encodeAux_injective hee,
-    W.encodeAux_injective hcert⟩, hr₄⟩
+  let m := hsMsgFmt W.lenBytes
+  let pack (t : TLS13CVTranscript G R Aux) :=
+    ((TLS13HandshakeType.clientHello, (⟨_, W.encodeCH_lt t.ch⟩ : LpBytes W.lenBytes)),
+      (TLS13HandshakeType.serverHello, (⟨_, W.encodeSH_lt t.sh⟩ : LpBytes W.lenBytes)),
+      (TLS13HandshakeType.encryptedExtensions, (⟨_, W.encodeAux_lt t.ee⟩ : LpBytes W.lenBytes)),
+      (TLS13HandshakeType.certificate, (⟨_, W.encodeAux_lt t.cert⟩ : LpBytes W.lenBytes)))
+  obtain ⟨h, hr⟩ := (m ⧺ m ⧺ m ⧺ m).encode_append_inj (x := pack t₁) (y := pack t₂) (by
+    simpa only [m, pack, Format.encode_seq, encodeCVTranscript, encodeHsTranscript,
+      List.append_assoc, frameHandshakeMessageBytesWith_eq _ (W.encodeCH_lt _),
+      frameHandshakeMessageBytesWith_eq _ (W.encodeSH_lt _),
+      frameHandshakeMessageBytesWith_eq _ (W.encodeAux_lt _)] using heq)
+  rcases t₁ with ⟨_, _, _, _⟩
+  rcases t₂ with ⟨_, _, _, _⟩
+  simp only [pack, Prod.mk.injEq, Subtype.mk.injEq, true_and] at h
+  exact ⟨by rw [W.encodeCH_injective h.1, W.encodeSH_injective h.2.1,
+    W.encodeAux_injective h.2.2.1, W.encodeAux_injective h.2.2.2], hr⟩
 
 /-- Framed `CH || SH || EE || Cert` serialization is injective. -/
-theorem encodeCVTranscript_injective : Function.Injective W.encodeCVTranscript := by
-  intro t₁ t₂ h
-  exact (W.encodeCVTranscript_append_inj (r₁ := []) (r₂ := []) (by simpa using h)).1
+theorem encodeCVTranscript_injective : Function.Injective W.encodeCVTranscript :=
+  fun _ _ h => (W.encodeCVTranscript_append_inj (r₁ := []) (r₂ := []) (by simpa using h)).1
 
 /-- Framed `CH || SH || EE || Cert || CV` serialization is injective. -/
 theorem encodeFinTranscript_injective : Function.Injective W.encodeFinTranscript := by
-  intro t₁ t₂ h
-  simp only [encodeFinTranscript] at h
-  obtain ⟨hcv, hr⟩ := W.encodeCVTranscript_append_inj h
-  have hr' : frameHandshakeMessageBytesWith W.lenBytes .certificateVerify
-        (W.encodeSig t₁.certVerify) ++ [] =
-      frameHandshakeMessageBytesWith W.lenBytes .certificateVerify
-        (W.encodeSig t₂.certVerify) ++ [] := by
-    simpa only [List.append_nil] using hr
-  obtain ⟨_, hsig, _⟩ := frameHandshakeMessageBytesWith_append_inj (W.encodeSig_lt _)
-    (W.encodeSig_lt _) hr'
-  cases t₁
-  cases t₂
-  simp only [TLS13FinTranscript.mk.injEq]
-  exact ⟨hcv, W.encodeSig_injective hsig⟩
+  rintro ⟨cv₁, s₁⟩ ⟨cv₂, s₂⟩ h
+  obtain ⟨rfl, hr⟩ := W.encodeCVTranscript_append_inj h
+  rw [frameHandshakeMessageBytesWith_eq _ (W.encodeSig_lt s₁),
+    frameHandshakeMessageBytesWith_eq _ (W.encodeSig_lt s₂)] at hr
+  have hsig := congrArg (Subtype.val ∘ Prod.snd) ((hsMsgFmt W.lenBytes).encode_injective hr)
+  exact congrArg (TLS13FinTranscript.mk cv₁) (W.encodeSig_injective hsig)
 
 end TLS13WireFormat
 
