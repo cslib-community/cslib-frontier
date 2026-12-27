@@ -83,10 +83,11 @@ triple alongside `CslibFrontier.Crypto.Computational.RLWE.BFV.LeveledINDCPAD`:
 * `bgvBudgetOk (P.q L) P.freshBd = true` is not forced on the equivalence theorems: because
   `bgvEffMeta` checks `bgvBudgetOk (P.q L) P.freshBd`, if `2 * P.freshBd ≥ P.q L`, then every
   `enc` and `eval` returns `none` at every level `0, …, L`, so both games agree identically for
-  arbitrary (even unbounded) secret and error laws. Accordingly, `validPair_enc` and
-  `bgvLeveled_indCPADSmudgingContract` guard their bounds by
-  `bgvBudgetOk (P.q L) P.freshBd = true →`, and the three equivalence theorems guard
-  `LeveledLawBounds` by `bgvBudgetOk (P.q L) P.freshBd = true →`. Witness 1 certifies a
+  arbitrary (even unbounded) secret and error laws. Accordingly, `validPair_enc` guards its bounds
+  by `bgvBudgetOk (P.q L) P.freshBd = true →`, `bgvLeveled_indCPADSmudgingContract` guards `hfresh`
+  and `herr` by `bgvBudgetOk (P.q L) P.freshBd = true →` (leaving `hs`, `hrlk`, and `haut`
+  unguarded because `ValidState` requires `ValidEvalKeys`), and the three equivalence theorems
+  guard `LeveledLawBounds` by `bgvBudgetOk (P.q L) P.freshBd = true →`. Witness 1 certifies a
   non-degenerate `L = 1` chain (`q 0 = 4093`, `q 1 = 65533`, `t = 3`) exercising `mulRelin`,
   `modSwitch` (shrinking noise `392 → 29`), `add`, and nontrivial `automorph` (`τ_3`); Witness 2
   certifies `indCPADAdvantage = 1` on `bgvUnguardedScheme` with non-constant odd chain

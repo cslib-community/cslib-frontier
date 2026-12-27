@@ -49,11 +49,12 @@ polynomial evaluation `bgvPolyEvalBSGS` (background: [PatersonStockmeyer1973],
    and `secretLaw` is unconstrained.
 3. **Coprime re-encryption shift and exact `= 1` sharpness** (`bgvReencryptShift`,
    `castPoly_smul_bgvReencryptShift`,
-   `succProbability_bgvPolyEvalBSGSDecodeErrorGame_shift_eq_one`): under `1 < t` and
-   `Nat.Coprime t q`, `(t : ZMod q)` is a unit so `bgvReencryptShift hcop m m'` solves
+   `succProbability_bgvPolyEvalBSGSDecodeErrorGame_shift_eq_one`): when `Nat.Coprime t q`,
+   `(t : ZMod q)` is a unit so `bgvReencryptShift hcop m m'` solves
    `t • δ_e ≡ centerLiftPoly m' - centerLiftPoly m (mod q)` for every target plaintext `m'`, and
    shifting `inErrLaw` by any such `δ_e` with `f(m') ≠ f(m)` forces decoding failure with
-   probability `1`.
+   probability `1` (without requiring `1 < t` or `Nat.Coprime t q` on the theorem itself, since
+   `bgvPolyEvalBSGSDecodeErrorGame` fails closed outside that regime).
 
 ## Scope
 
@@ -63,7 +64,10 @@ polynomial evaluation `bgvPolyEvalBSGS` (background: [PatersonStockmeyer1973],
 * BGV `t`-scaled encryption and relinearization require a finite non-subsingleton plaintext modulus
   `1 < t` coprime to the ciphertext modulus `q` (`Nat.Coprime t q`): at `t = 0`, `ZMod 0 = ℤ`
   annihilates `(0 : ℤ) • e = 0` and wraps modulo `q`; when `gcd(t, q) > 1`, modular projection
-  annihilates `t`-scaled noise modulo `gcd(t, q)` and `(t : ZMod q)` is non-invertible.
+  annihilates `t`-scaled noise modulo `gcd(t, q)` and `(t : ZMod q)` is non-invertible. Accordingly,
+  `_le` and `_le_of_subgaussian` require `1 < t` and `Nat.Coprime t q`, whereas `_shift_eq_one`
+  omits both because `bgvPolyEvalBSGSDecodeErrorGame` fails closed (`succProbability = 1`) whenever
+  `t ≤ 1 ∨ ¬ t.Coprime q`.
 * On `_le` and `_le_of_subgaussian`, `hsupp`, `hdec`, and `hin` / `hsub_in` are guarded on
   `d ≠ 0 →` (with `hdec` additionally guarded on `k ≠ 0 →` and `hin` / `hsub_in` on
   `1 < k * 2 ^ r →`), while `hq_decomp` and `hksk` / `hsub_ksk` are additionally guarded on
@@ -295,14 +299,13 @@ theorem succProbability_bgvPolyEvalBSGSDecodeErrorGame_le_of_subgaussian
     (fun hd h1k => toOuterMeasure_polyOfCoeffLaw_le μ_in val_in σ_in B_in (hsub_in hd h1k))
     (fun hd hmul => toOuterMeasure_polyOfCoeffLaw_le μ_ksk val_ksk σ_ksk B_ksk (hsub_ksk hd hmul))
 
-/-- Exact `= 1` input-error-shift sharpness for `bgvPolyEvalBSGSDecodeErrorGame`: under `1 < t` and
-`Nat.Coprime t q`, if `t • δ_e ≡ centerLiftPoly m' - centerLiftPoly m (mod q)` (satisfied by
-`bgvReencryptShift hcop m m'` for every `m'`) and `f(m') ≠ f(m)`, then shifting `inErrLaw` by `δ_e`
-re-encrypts `m` as `m'` on every supported draw so evaluation decrypts to `f(m') ≠ f(m)` with
-probability `1`. -/
+/-- Exact `= 1` input-error-shift sharpness for `bgvPolyEvalBSGSDecodeErrorGame`: if
+`t • δ_e ≡ centerLiftPoly m' - centerLiftPoly m (mod q)` (satisfied by
+`bgvReencryptShift hcop m m'` whenever `Nat.Coprime t q`) and `f(m') ≠ f(m)`, then shifting
+`inErrLaw` by `δ_e` forces decoding failure with probability `1` (failing closed when
+`t ≤ 1 ∨ ¬ t.Coprime q`, and re-encrypting `m` as `m'` on every supported draw otherwise). -/
 theorem succProbability_bgvPolyEvalBSGSDecodeErrorGame_shift_eq_one {d t q : ℕ}
-    [NeZero q] (ht : 1 < t) (hcop : Nat.Coprime t q)
-    (b ℓ B_ksk B_in k r : ℕ) (f : Polynomial ℤ)
+    [NeZero q] (b ℓ B_ksk B_in k r : ℕ) (f : Polynomial ℤ)
     (secretLaw : PMF (Negacyclic (ZMod q) d)) (inErrLaw rlkErrLaw : PMF (Negacyclic ℤ d))
     (m m' : Negacyclic (ZMod t) d) (δ_e : Negacyclic ℤ d)
     (hshift : castPoly (q := q) ((t : ℤ) • δ_e) =
@@ -317,6 +320,10 @@ theorem succProbability_bgvPolyEvalBSGSDecodeErrorGame_shift_eq_one {d t q : ℕ
       ∀ e ∈ rlkErrLaw.support, ∀ i, |e.coeffs i| ≤ (B_ksk : ℤ)) :
     (bgvPolyEvalBSGSDecodeErrorGame q b ℓ k r f secretLaw (inErrLaw.map (· + δ_e)) rlkErrLaw
       m).succProbability = 1 := by
+  by_cases hguard : t ≤ 1 ∨ ¬ t.Coprime q
+  · simp [bgvPolyEvalBSGSDecodeErrorGame, hguard, Game.succProbability]
+  have ht : 1 < t := by omega
+  have hcop : Nat.Coprime t q := Classical.not_not.mp (not_or.mp hguard).2
   refine Game.succProbability_eq_one_of_toOuterMeasure_false_zero ?_
   simpa only [mul_zero, ite_self, add_zero, ENNReal.coe_zero] using
     toOuterMeasure_bgvPolyEvalBSGS_le ht hcop b ℓ B_ksk B_in k r f secretLaw
@@ -384,7 +391,7 @@ private example (secretLaw : PMF (Negacyclic (ZMod (2 ^ 48)) 2)) :
     (fun _ _ _ => PMF.hasSubgaussianMGF_fairBoolCoin) m (fun _ => witF_supp)
     (fun _ _ => by decide) (fun _ _ => hdec)
   refine ⟨hlt.trans_lt (NNReal.coe_lt_coe.mp ?_),
-    succProbability_bgvPolyEvalBSGSDecodeErrorGame_shift_eq_one (by decide) hcop 1 48 5 5 2 2 witF
+    succProbability_bgvPolyEvalBSGSDecodeErrorGame_shift_eq_one 1 48 5 5 2 2 witF
       secretLaw witCoinLaw witCoinLaw m m' δ_e (castPoly_smul_bgvReencryptShift hcop m m')
       witF_supp hne (fun _ => by decide) hdec (fun _ h => witCoinLaw_supp h)
       (fun _ _ h => witCoinLaw_supp h)⟩
@@ -437,7 +444,7 @@ private example (secretLaw : PMF (Negacyclic (ZMod 1024) 2))
       witCoin 1 5 fun _ => PMF.hasSubgaussianMGF_fairBoolCoin)
     (fun _ h => by simp at h)
   refine ⟨hlt.trans_lt (NNReal.coe_lt_coe.mp ?_),
-    succProbability_bgvPolyEvalBSGSDecodeErrorGame_shift_eq_one (by decide) hcop 0 0 0 5 2 0 f
+    succProbability_bgvPolyEvalBSGSDecodeErrorGame_shift_eq_one 0 0 0 5 2 0 f
       secretLaw witCoinLaw rlkErrLaw m m' δ_e (castPoly_smul_bgvReencryptShift hcop m m')
       hsupp hne (fun h => by simp at h) hdec (fun _ h => witCoinLaw_supp h)
       (fun h => by simp at h)⟩
