@@ -31,12 +31,13 @@ executions have uniform strict-PPT output laws (#1212), mirroring `JointStateSig
 * **Ideal `ProtocolCap`.** Unlike a constant-reply functionality, `fHComWord sender cap` echoes the
   queried slot index `id` on `.queryCommit id` and the queried index list `ids` on `.queryOpen ids`
   (via `some (.committed id)` and `some (.openedLin ids v)`), so `ProtocolCap` does not hold
-  unconditionally for an arbitrary self-echoing simulator, and `tests_hComBitOTExecCutTarget_iff`
-  retains both `AdversaryCap` and `ProtocolCap`. However, every routed reply of `fHComWord` encodes
-  in at most `2 * |q| + 7` bits of its query word `q` (independently of `sender`, `cap`, `κ`, `C`,
-  and state). Hence `protocolCap_fHComWord` discharges `ProtocolCap` whenever the absorbed
-  environment `absorbAdversary C S Z` has a polynomial-time computable unary `requestCost` bound,
-  with no computability or growth assumption on `cap`.
+  unconditionally for an arbitrary self-echoing simulator, and
+  `Computational.Profile.tests_execCut_iff` on `hComBitOTExecCutTarget` retains both
+  `AdversaryCap` and `ProtocolCap`. However, every routed reply of `fHComWord` encodes in at most
+  `2 * |q| + 7` bits of its query word `q` (independently of `sender`, `cap`, `κ`, `C`, and state).
+  Hence `Computational.ProtocolCap` holds whenever the absorbed environment `absorbAdversary C S Z`
+  has a polynomial-time computable unary `requestCost` bound, with no computability or growth
+  assumption on `cap`.
 * **Simulator request cost.** In `hComBitOTSimWord cap`, party queries and inner string-OT session
   queries `.inr (.sub sid sq)` make zero calls to `hComIdealNetPort`, and outer queries
   `.inr (.outer nq)` invoke `HComSimWordState.netHandle`, whose ideal-network `requestCost` is at
@@ -46,8 +47,8 @@ executions have uniform strict-PPT output laws (#1212), mirroring `JointStateSig
   relative to the request and stored state, an environment feeding replies back as requests can
   double their length per round. The simulator-independent source profile `hComBitOTExecCutSource`
   therefore adds a polynomial-time computable unary bound on the environment's total
-  `WordInterface.requestCost`. Under it `execCap_fHComWord_of_cost` yields full `ExecCap` for every
-  strict-PPT, `AdversaryRequestCostBounded` simulator (again for any `cap : ℕ → ℕ`), and
+  `WordInterface.requestCost`. Under it every strict-PPT, `AdversaryRequestCostBounded` simulator
+  carries full `ExecCap` against `fHComWord` (again for any `cap : ℕ → ℕ`), and
   `hComBitOTWord_execCut_admissible_witness` lifts it to `compSim (hComBitOTSimWord cap) A` by
   transporting the request-cost bound through `A` and `hComBitOTSimWord cap`.
 * **Real `ExecCap`.** On the real side, `hComBitOTWordProtocol cap` echoes queried index lists as
@@ -82,9 +83,9 @@ UC [Canetti2020] is claimed. The remaining restrictions are:
   `fot Bool` (no `fotFixedLen` string-OT hybrid remains).
 * **Static corruption and auxiliary input:** `C : Finset (Fin 2)` is static (not adaptive), and
   `Computational.Close` quantifies over uniform strict-PPT samplers rather than non-uniform advice.
-* **Capacity schedule:** `protocolCap_fHComWord`, `execCap_fHComWord_of_cost`, and
-  `adversaryRequestCostBounded_hComBitOTSimWord` hold for an arbitrary `cap : ℕ → ℕ`. The real-side
-  cap, witnesses, emulation, and closed-execution PPT theorems require
+* **Capacity schedule:** `adversaryRequestCostBounded_hComBitOTSimWord` (along with the internal
+  `fHComWord` routed-reply bound) holds for an arbitrary `cap : ℕ → ℕ`. The real-side cap,
+  witnesses, emulation, and closed-execution PPT theorems require
   `ComputableInPolyTime cap encUnary encUnary` (matching the string width `cap κ + κ`, which already
   implies polynomial growth; no separate `PolynomiallyBounded cap` hypothesis is added).
 
@@ -98,11 +99,8 @@ UC [Canetti2020] is claimed. The remaining restrictions are:
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.protocolCap_fHComWord`,
-  `Cslib.Crypto.Protocols.UC.tests_hComBitOTExecCutTarget_iff`,
-  `Cslib.Crypto.Protocols.UC.adversaryRequestCostBounded_hComBitOTSimWord`,
-  `Cslib.Crypto.Protocols.UC.execCap_fHComWord_of_cost`: ideal-side execution caps and simulator
-  request-cost bound (no assumption on `cap`).
+* `Cslib.Crypto.Protocols.UC.adversaryRequestCostBounded_hComBitOTSimWord`: simulator
+  ideal-network request-cost bound (no assumption on `cap`).
 * `Cslib.Crypto.Protocols.UC.execCap_hComBitOTWordProtocol_of_cost`: real-side execution cap.
 * `Cslib.Crypto.Protocols.UC.hComBitOTWord_execCut_dummy_witness`,
   `Cslib.Crypto.Protocols.UC.hComBitOTWord_execCut_admissible_witness`,
@@ -281,39 +279,14 @@ private theorem length_fHComWord_routed_reply_le (sender : Fin 2) (cap : ℕ →
       (((corruptRouter C ((fHComWord sender cap).toProtocol κ C)).handle q).run s))) :
     ((WordInterface.exec hcomPartyPort hComIdealNetPort).reply q x.1).length ≤
       2 * ((WordInterface.exec hcomPartyPort hComIdealNetPort).request q).length + 7 := by
-  have hx' := ProbOracleComp.support_lowerWith_subset _ _ _ hx
-  rcases q with ⟨i, req⟩ | ⟨i, req⟩ | bq
-  · by_cases hi : i ∈ C
-    · rw [corruptRouter_handle_inl_of_mem _ _ hi] at hx'
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
-      exact Nat.zero_le _
-    · rw [corruptRouter_handle_inl_of_notMem _ _ hi] at hx'
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
-      exact (length_stepInput_reply_le sender i req s).trans (Nat.le_succ _)
-  · by_cases hi : i ∈ C
-    · rw [corruptRouter_handle_inr_inl_of_mem _ _ hi] at hx'
-      change x ∈ OracleComp.support
-        (pure (.inl (s.stepInput sender i req).1, (s.stepInput sender i req).2)) at hx'
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
-      have hi' := length_stepInput_reply_le sender i req s
-      change (false :: hcomPartyPort.reply (s.stepInput sender i req).1).length ≤
-        2 * (false :: hcomPartyPort.query (i, req)).length + 7
-      simp only [List.length_cons]
-      omega
-    · rw [corruptRouter_handle_inr_inl_of_notMem _ _ hi] at hx'
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
-      have hnone : (hcomPartyPort.reply none).length = 0 := rfl
-      change (false :: hcomPartyPort.reply none).length ≤ _
-      simp only [List.length_cons, hnone]
-      omega
-  · change x ∈ OracleComp.support
-      (pure (.inr (s.stepBackdoor bq).1, (s.stepBackdoor bq).2)) at hx'
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
-    have hb := length_stepBackdoor_reply_le bq s
-    change (true :: hcomBackPort.reply (s.stepBackdoor bq).1).length ≤
-      2 * (true :: hcomBackPort.query bq).length + 7
-    simp only [List.length_cons]
-    omega
+  refine (routeCorrupt_step_bounds ((fHComWord sender cap).toProtocol κ C) C WordInterface.empty b
+    hcomPartyPort hcomBackPort (fun _ => 0) (fun L => 2 * L + 7) (fun _ => by omega)
+    (Nat.zero_le _) hx (fun i req _ r _ hr => ⟨?_, Nat.zero_le _⟩)
+    (fun bq _ r _ hr => ⟨?_, Nat.zero_le _⟩)).1.trans_eq (Nat.zero_add _)
+  · obtain ⟨rfl, _⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hr)
+    exact (length_stepInput_reply_le sender i req s).trans (by omega)
+  · obtain ⟨rfl, _⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hr)
+    exact (length_stepBackdoor_reply_le bq s).trans (by omega)
 
 /-! ### 3. Request-cost bound for `hComBitOTSimWord` -/
 
@@ -514,7 +487,7 @@ theorem adversaryRequestCostBounded_hComBitOTSimWord (cap : ℕ → ℕ) :
 `absorbAdversary C S Z` has a polynomial-time computable unary `requestCost` bound, because every
 routed reply of `fHComWord` encodes in at most `2 * |q| + 7` bits. No computability or growth
 assumption on `cap` is required. -/
-theorem protocolCap_fHComWord (sender : Fin 2) (cap : ℕ → ℕ) {Q R : Type}
+private theorem protocolCap_fHComWord (sender : Fin 2) (cap : ℕ → ℕ) {Q R : Type}
     {S : ExecAdversary 2 HComInput HComOutput HComBackdoor (Option HComOutput) Q R}
     (C : Finset (Fin 2)) (Z : Environment 2 HComInput HComOutput Q R)
     (hcost : ∃ B : ℕ × List Bool → ℕ, ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
@@ -531,24 +504,11 @@ theorem protocolCap_fHComWord (sender : Fin 2) (cap : ℕ → ℕ) {Q R : Type}
       (length_fHComWord_routed_reply_le sender cap e.secParam e.replyBound C)
       (absorbAdversary C S Z e.secParam e.aux) s0 sO (hZ e.secParam e.aux)⟩
 
-/-- Test admission under `hComBitOTExecCutTarget` decomposes into strict PPT of the environment
-together with both `Computational.AdversaryCap` and `Computational.ProtocolCap` (unlike a
-constant-reply functionality, `fHComWord 0 cap` echoes queried indices and index lists verbatim, so
-`ProtocolCap` is retained explicitly). -/
-theorem tests_hComBitOTExecCutTarget_iff (cap : ℕ → ℕ) {Q R : Type} (control : WordPort Q R)
-    (S : ExecAdversary 2 HComInput HComOutput HComBackdoor (Option HComOutput) Q R)
-    (C : Finset (Fin 2)) (Z : Environment 2 HComInput HComOutput Q R) :
-    (hComBitOTExecCutTarget cap control).Tests hcomPartyPort control S C Z ↔
-      Z.IsPPT hcomPartyPort control ∧
-        Computational.AdversaryCap hcomPartyPort hComIdealNetPort control S C Z ∧
-        Computational.ProtocolCap hcomPartyPort hcomBackPort (fHComWord 0 cap).toProtocol S C Z :=
-  Computational.Profile.tests_execCut_iff _ _ _ _ S C Z
-
 /-- For an environment of polynomially bounded `requestCost`, every strict-PPT,
 `AdversaryRequestCostBounded` simulator `S` carries full `Computational.ExecCap` against
 `(fHComWord sender cap).toProtocol` (#10521). No computability or growth assumption on `cap` is
 required. -/
-theorem execCap_fHComWord_of_cost (sender : Fin 2) (cap : ℕ → ℕ) {Q R : Type}
+private theorem execCap_fHComWord_of_cost (sender : Fin 2) (cap : ℕ → ℕ) {Q R : Type}
     {control : WordPort Q R}
     {S : ExecAdversary 2 HComInput HComOutput HComBackdoor (Option HComOutput) Q R}
     (hS : S.IsPPT hComIdealNetPort control)

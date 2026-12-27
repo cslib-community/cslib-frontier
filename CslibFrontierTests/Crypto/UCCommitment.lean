@@ -3077,9 +3077,9 @@ end CslibFrontierTests.Crypto.UCAuthGMW2OfHCom2
 Exercises `HCom.BitOTExecCut` strictly through public exports:
 * positive scaling witness at `cap κ = κ + 2` and `C = {0}` with an interactive environment
   querying both corrupt committer `0` (via the adversary) and honest verifier `1`, plus the growing
-  sampler `1 ^ κ`, checking both witnesses, `protocolCap_fHComWord`, `execCap_fHComWord_of_cost`,
-  `execCap_hComBitOTWordProtocol_of_cost`, `tests_hComBitOTExecCutTarget_iff`, untruncated
-  `isPPT_ideal_exec` / `isPPT_real_exec`, and `EmulatesOn` for arbitrary control ports;
+  sampler `1 ^ κ`, checking both witnesses, ideal/real `ExecCap` (via
+  `Computational.Profile.tests_execCut_iff` and `execCap_hComBitOTWordProtocol_of_cost`),
+  untruncated `isPPT_ideal_exec` / `isPPT_real_exec`, and `EmulatesOn` for arbitrary control ports;
 * capacity-assumption-free checks for `adversaryRequestCostBounded_hComBitOTSimWord`, plus a
   state-level echoing witness showing `fHComWord 0 cap` is not globally `Machine.IsReplyBounded`;
 * genuine separation (#10521): a steady doubling adversary `w ↦ w ++ w` and a feedback environment
@@ -3211,10 +3211,10 @@ private example :
       slotPollEnv ∧
     (hComBitOTExecCutTarget cap port).Tests hcomPartyPort port
       (compSim (hComBitOTSimWord cap) D) C slotPollEnv ∧
-    Computational.ProtocolCap hcomPartyPort hcomBackPort (fHComWord 0 (fun κ => 2 ^ κ)).toProtocol
-      (dummyAdversary 2 _ _) C (fun _ _ => pure false) ∧
     Computational.ExecCap hcomPartyPort hcomBackPort port (fHComWord 0 cap).toProtocol
       (hComBitOTSimWord cap) C slotPollEnv ∧
+    Computational.ExecCap hcomPartyPort hcomBackPort port (fHComWord 0 cap).toProtocol
+      (compSim (hComBitOTSimWord cap) D) C slotPollEnv ∧
     Computational.ExecCap hcomPartyPort hComBitOTRealNetPort port
       (hComBitOTWordProtocol cap) D C slotPollEnv ∧
     IsPPT encBool (fun κ z => exec (fHComWord 0 cap).toProtocol (hComBitOTSimWord cap) C
@@ -3237,12 +3237,15 @@ private example :
   have hZ : (hComBitOTExecCutSource port).Tests hcomPartyPort port D C slotPollEnv :=
     ⟨slotPollEnv_isPPT, slotPollEnv_cost⟩
   have hdummy := hComBitOTWord_execCut_dummy_witness hcap
+  have hadm := hComBitOTWord_execCut_admissible_witness hcap port hD
   exact ⟨hD, hZ, hdummy.carry C slotPollEnv hZ,
-    (hComBitOTWord_execCut_admissible_witness hcap port hD).carry C slotPollEnv hZ,
-    protocolCap_fHComWord 0 (fun κ => 2 ^ κ) C _
-      ⟨fun _ => 0, .const 0, fun _ _ => OracleComp.IsCostBounded.pure _ 0⟩,
-    execCap_fHComWord_of_cost 0 cap (hComBitOTSimWord_isPPT hcap)
-      (adversaryRequestCostBounded_hComBitOTSimWord cap) C slotPollEnv slotPollEnv_cost,
+    hadm.carry C slotPollEnv hZ,
+    ((Computational.Profile.tests_execCut_iff hcomPartyPort hcomBackPort port
+      (fHComWord 0 cap).toProtocol (hComBitOTSimWord cap) C slotPollEnv).mp
+      (hdummy.carry C slotPollEnv hZ)).2,
+    ((Computational.Profile.tests_execCut_iff hcomPartyPort hcomBackPort port
+      (fHComWord 0 cap).toProtocol (compSim (hComBitOTSimWord cap) D) C slotPollEnv).mp
+      (hadm.carry C slotPollEnv hZ)).2,
     execCap_hComBitOTWordProtocol_of_cost hcap hD.1 hD.2.requestCostBounded C slotPollEnv
       slotPollEnv_cost,
     hdummy.isPPT_ideal_exec rfl (fun h => h.2) (WordPort.computable_partyIndex hcomIn)
@@ -3252,7 +3255,8 @@ private example :
     hdummy.close C slotPollEnv hZ draw hdraw,
     fun κ => advantage_hComBitOTWord_compSim_le cap D C slotPollEnv κ (encUnary κ)⟩
 
--- Emulation into `hComBitOTExecCutTarget` over an arbitrary control port, plus `tests_*_iff`.
+-- Emulation into `hComBitOTExecCutTarget` over an arbitrary control port, plus
+-- `Computational.Profile.tests_execCut_iff`.
 private example {Q R : Type} (control : WordPort Q R) (C : Finset (Fin 2)) :
     let cap : ℕ → ℕ := fun κ => κ + 2
     Computational.EmulatesOn hcomPartyPort control (hComBitOTExecCutSource control)
@@ -3266,7 +3270,7 @@ private example {Q R : Type} (control : WordPort Q R) (C : Finset (Fin 2)) :
         Computational.ProtocolCap hcomPartyPort hcomBackPort (fHComWord 0 cap).toProtocol S C Z) :=
   ⟨hComBitOTWord_emulatesOn_execCut_admissible (by realize_ppt) control,
     adversaryRequestCostBounded_hComBitOTSimWord _,
-    fun S Z => tests_hComBitOTExecCutTarget_iff _ control S C Z⟩
+    fun S Z => Computational.Profile.tests_execCut_iff _ _ _ _ S C Z⟩
 
 /-! ### Separation from the uncapped target (#10521) -/
 
@@ -3433,7 +3437,8 @@ private example :
     not_adversaryCap_feedbackEnv C (fun κ w s => ⟨s, by
       simp only [S, compSim, Machine.comp, doublingAdv, StateT.run, Machine.runFrom_pure, map_pure]
       rfl⟩)
-      ((tests_hComBitOTExecCutTarget_iff cap bitsPort S C feedbackEnv).mp h).2.1
+      ((Computational.Profile.tests_execCut_iff hcomPartyPort hcomBackPort bitsPort
+        (fHComWord 0 cap).toProtocol S C feedbackEnv).mp h).2.1
   have hnoRB : ¬ Machine.IsReplyBounded (fHComWord 0 cap).toProtocol WordInterface.empty
       (WordInterface.protocol hcomPartyPort hcomBackPort) := by
     rintro ⟨bound, _, hbound⟩
