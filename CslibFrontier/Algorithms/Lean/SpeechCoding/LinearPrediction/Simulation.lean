@@ -398,11 +398,11 @@ theorem innovation_eq_of_filter_eq {e : ℤ → E} {c : ℝ}
     simpa using h4.sqrt
   exact tendsto_nhds_unique k1 k2
 
-/-- **A minimum delay whitening filter is the Levinson-Durbin filter**: if a filter without zeros
-in the closed unit disc of the delay turns a stationary sequence into white noise that is not zero,
-then it is the optimal prediction error filter for each memory that is at least its degree. -/
+/-- **A minimum delay whitening filter is the Levinson-Durbin filter**: if a filter without zeros in
+the open unit disc of the delay turns a stationary sequence into white noise that is not zero, then
+it is the optimal prediction error filter for each memory that is at least its degree. -/
 theorem HasAutocorrelation.poly_levinson_eq (h : HasAutocorrelation y r) {c : ℝ} (hc : c ≠ 0)
-    (hA0 : A.coeff 0 = 1) (hA : ∀ z : ℂ, ‖z‖ ≤ 1 → aeval z A ≠ 0)
+    (hA0 : A.coeff 0 = 1) (hA : ∀ z : ℂ, ‖z‖ < 1 → aeval z A ≠ 0)
     (hw : HasAutocorrelation (fun n => filter y n A) (Pi.single 0 c)) {m : ℕ}
     (hm : A.natDegree ≤ m) : (levinson r m).poly = A := by
   -- the infinite past has a projection in the completion
@@ -413,8 +413,8 @@ theorem HasAutocorrelation.poly_levinson_eq (h : HasAutocorrelation y r) {c : �
     change _ = UniformSpace.Completion.toComplₗᵢ (𝕜 := ℝ) (filter y n P)
     simp only [filter_eq_sum_range _ _ P.natDegree.lt_succ_self, map_sum, map_smul]
     rfl
-  have h1 := hy'.filter_eq_innovation hA0 hA (fun i j hij => by
-      rw [hf, hf, UniformSpace.Completion.inner_coe, hw, Pi.single_eq_of_ne (by lia)]) 0
+  have h1 := hy'.filter_eq_innovation hA0 hA (n := 0) fun i hi => by
+    rw [hf, hf, UniformSpace.Completion.inner_coe, hw, Pi.single_eq_of_ne (by lia)]
   have hcn : ‖filter y 0 A‖ ^ 2 = c := by
     rw [← real_inner_self_eq_norm_sq, hw, sub_self, Pi.single_eq_same]
   have h2 (k : ℕ) : c ≤ (levinson r k).error := by
@@ -440,7 +440,7 @@ theorem exists_poly_levinson_eq [CompleteSpace E] {e : ℤ → E} {c : ℝ} (hc 
   have hy' (n : ℤ) : filter y n A = e n := by
     rw [hy, ← monomial_zero_one, filter_monomial]; simp
   exact ⟨y, r, hr, hy', fun m hm =>
-    hr.poly_levinson_eq hc hA0 hA (by rwa [funext hy']) hm⟩
+    hr.poly_levinson_eq hc hA0 (fun z hz => hA z hz.le) (by rwa [funext hy']) hm⟩
 
 /-- White noise exists, so every minimum delay filter is optimal for some sequence. -/
 private example (hA0 : A.coeff 0 = 1) (hA : ∀ z : ℂ, ‖z‖ ≤ 1 → aeval z A ≠ 0) :
