@@ -18,7 +18,6 @@ import Mathlib.Algebra.ContinuedFractions.Computation.CorrectnessTerminating
 import Mathlib.Algebra.ContinuedFractions.Computation.TerminatesIffRat
 import Mathlib.Algebra.ContinuedFractions.TerminatedStable
 import Mathlib.Algebra.Order.Floor.Semifield
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -79,8 +78,7 @@ theorem isFareyBracket_convergent_semiconvergent {x : ℚ} {M n : ℕ}
       rw [hqm] at h₁ h₂
       rw [hb] at h₂
       exact ⟨by exact_mod_cast h₁.le, by exact_mod_cast h₂⟩
-  rw [hdens] at hnext
-  have hnext' : (M : ℤ) < q + ⌊t⌋ * b := by exact_mod_cast hnext
+  have hnext' : (M : ℤ) < q + ⌊t⌋ * b := by exact_mod_cast hdens ▸ hnext
   obtain ⟨hq0, hqb⟩ := hq
   lift q to ℕ using hq0
   lift b to ℕ using hbpos.le
@@ -93,35 +91,32 @@ theorem isFareyBracket_convergent_semiconvergent {x : ℚ} {M n : ℕ}
   -- The coefficient `j` is at most the complete quotient `t`.
   have hjt : (j : ℚ) ≤ t := by
     have hjb : (j : ℤ) * b < ⌊t⌋ * b := by
-      have : ((q + j * b : ℕ) : ℤ) ≤ M := by exact_mod_cast (by omega : q + j * b ≤ M)
-      push_cast at this
+      have : (q : ℤ) + j * b ≤ M := by exact_mod_cast (by omega : q + j * b ≤ M)
       linarith
     exact (by exact_mod_cast (lt_of_mul_lt_mul_right hjb (by positivity)).le :
       (j : ℚ) ≤ (⌊t⌋ : ℤ)).trans (Int.floor_le t)
   have hd : 0 < q + j * b := by
-    rcases Nat.eq_zero_or_pos q with rfl | h
-    · have : 1 ≤ j := (Nat.one_le_div_iff hbpos).2 (by omega)
-      nlinarith
-    · omega
+    by_contra! h
+    have : b ≤ j * b := Nat.le_mul_of_pos_left _ ((Nat.one_le_div_iff hbpos).2 (by omega))
+    omega
   have hbQ : (0 : ℚ) < b := by exact_mod_cast hbpos
   have hdQ : (0 : ℚ) < q + j * b := by exact_mod_cast hd
   have hD : (0 : ℚ) < q + t * b := by nlinarith
   -- Signed distances from `x` to the two fractions, with `ε = p * b - q * a = ± 1`.
   have e₁ : x - a / b = (p * b - q * a) / (b * (q + t * b)) := by
-    rw [hx]; field_simp; ring
+    grind
   have e₂ : x - (p + j * a) / (q + j * b) =
       -((p * b - q * a) * (t - j)) / ((q + j * b) * (q + t * b)) := by
     rw [hx, div_sub_div _ _ hD.ne' hdQ.ne']
     congr 1 <;> ring
-  have hjt' : 0 ≤ t - j := sub_nonneg.2 hjt
   rcases (abs_eq zero_le_one).1 hdet with h | h
   · rw [show (p : ℚ) * b - q * a = 1 by exact_mod_cast h] at e₁ e₂
-    refine Or.inl ⟨hbpos, hd, hbM, by omega, by omega, by push_cast; linarith,
+    refine Or.inl ⟨hbpos, hd, hbM, by omega, by omega, by grind,
       sub_nonneg.1 (e₁ ▸ by positivity), ?_⟩
     push_cast
     exact sub_nonpos.1 (e₂ ▸ div_nonpos_of_nonpos_of_nonneg (by linarith) (by positivity))
   · rw [show (p : ℚ) * b - q * a = -1 by exact_mod_cast h] at e₁ e₂
-    refine Or.inr ⟨hd, hbpos, by omega, hbM, by omega, by push_cast; linarith, ?_,
+    refine Or.inr ⟨hd, hbpos, by omega, hbM, by omega, by grind, ?_,
       sub_nonpos.1 (e₁ ▸ div_nonpos_of_nonpos_of_nonneg (by norm_num) (by positivity))⟩
     push_cast
     exact sub_nonneg.1 (e₂ ▸ div_nonneg (by linarith) (by positivity))
