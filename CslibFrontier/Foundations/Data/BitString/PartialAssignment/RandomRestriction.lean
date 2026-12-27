@@ -43,6 +43,8 @@ This module defines the product `p`-random restriction distribution `R_p` on
 * `Cslib.BitString.rpProb_nonneg`, `Cslib.BitString.rpProb_mono`: basic probability properties of
   `rpProb`.
 * `Cslib.BitString.rpWeight_eq_mul_update_some`: ratio identity for fixing a free coordinate.
+* `Cslib.BitString.sum_rpWeight_mul_pow_card_inter_free`: generating function for the number
+  of free coordinates in a given set.
 * `Cslib.BitString.rpProb_forall_mem_eq_pow`: joint probability of independent tests.
 * `Cslib.BitString.rpProb_all_free_eq_pow`: under `R_p`, the probability that every coordinate in
   `T` stays free equals `p ^ #T`.
@@ -125,6 +127,24 @@ theorem rpWeight_eq_mul_update_some {p : ℝ} (hp1 : p ≠ 1)
   rw [hrest, update_self, hi]
   simp only [rpCoordWeight]
   field_simp
+
+/-- Probability generating function of the number of coordinates in `U` left free
+by an independent restriction. The polynomial identity holds for all real `p` and `t`. -/
+theorem sum_rpWeight_mul_pow_card_inter_free (p t : ℝ) (U : Finset (Fin n)) :
+    ∑ ρ, rpWeight p ρ * t ^ #(U ∩ ρ.free) = (1 - p + p * t) ^ #U := by
+  let g := fun (i : Fin n) (o : Option Bool) =>
+    rpCoordWeight p o * (if i ∈ U ∧ o = none then t else 1)
+  have hw (ρ : PartialAssignment (Fin n)) :
+      rpWeight p ρ * t ^ #(U ∩ ρ.free) = ∏ i, g i (ρ i) := by
+    simp only [g, prod_mul_distrib, prod_ite, prod_const, one_pow, mul_one, rpWeight]
+    rw [show U ∩ ρ.free = univ.filter (fun i => i ∈ U ∧ ρ i = none) by ext; simp]
+  have hg (i : Fin n) : ∑ o, g i o = if i ∈ U then 1 - p + p * t else 1 := by
+    by_cases hi : i ∈ U
+    · simp [g, hi, Fintype.sum_option, rpCoordWeight]
+      ring
+    · simpa [g, hi] using sum_rpCoordWeight p
+  rw [sum_congr rfl fun ρ _ => hw ρ, ← Fintype.prod_sum g]
+  simp only [hg, prod_ite, prod_const, one_pow, mul_one, filter_mem_eq_inter, univ_inter]
 
 /-- Independent coordinate tests of common success probability `q` succeed together
 on `T` with probability `q ^ #T`. -/

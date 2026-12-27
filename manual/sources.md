@@ -10496,6 +10496,7 @@ The width counts each remaining literal once, as justified for consistent terms 
 §4.4, pp. 101–102, Lemma 4.21, Theorem 4.22 and Lemma 4.23.
 [DecisionTree/RestrictionSpectrum](../CslibFrontier/Computability/DecisionTree/RestrictionSpectrum.lean) proves both lemmas using independent restrictions with free probability `p`.
 For a frequency `U`, let `X` count the surviving coordinates.
+[PartialAssignment/RandomRestriction](../CslibFrontier/Foundations/Data/BitString/PartialAssignment/RandomRestriction.lean) computes the generating function `E[t^X] = (1-p+pt)^|U|`. The self-composition lower bound uses the same identity for all coordinates.
 The expectation of `2^(-X)` equals `(1-p/2)^|U|`, at most `2^(-k)` when `p |U| ≥ 2k`.
 Thus the probability of `X < k` is at most one half.
 Combining this with the expected restricted weight bounds the original weight on degrees at least `2k/p` by twice the probability of restricted decision tree complexity at least `k`.

@@ -44,22 +44,6 @@ open scoped BigOperators
 
 variable {n : ℕ} {p : ℝ}
 
-private theorem half_pow_inter_free (p : ℝ) (U : Finset (Fin n)) :
-    ∑ ρ, rpWeight p ρ * (1 / 2 : ℝ) ^ #(U ∩ ρ.free) = (1 - p / 2) ^ #U := by
-  let g := fun (i : Fin n) (o : Option Bool) =>
-    rpCoordWeight p o * (if i ∈ U ∧ o = none then 1 / 2 else 1)
-  have hw (ρ : PartialAssignment (Fin n)) :
-      rpWeight p ρ * (1 / 2 : ℝ) ^ #(U ∩ ρ.free) = ∏ i, g i (ρ i) := by
-    simp only [g, prod_mul_distrib, prod_ite, prod_const, one_pow, mul_one, rpWeight]
-    rw [show U ∩ ρ.free = univ.filter (fun i => i ∈ U ∧ ρ i = none) by ext; simp]
-  have hg (i : Fin n) : ∑ o, g i o = if i ∈ U then 1 - p / 2 else 1 := by
-    by_cases hi : i ∈ U
-    · simp [g, hi, Fintype.sum_option, rpCoordWeight]
-      ring
-    · simpa [g, hi] using sum_rpCoordWeight p
-  rw [sum_congr rfl fun ρ _ => hw ρ, ← Fintype.prod_sum g]
-  simp only [hg, prod_ite, prod_const, one_pow, mul_one, filter_mem_eq_inter, univ_inter]
-
 /-- At least half of the restrictions retain at least `k` coordinates of `U`
 when the mean number of survivors is at least `2k`. -/
 private theorem one_le_two_mul_rpProb_inter_free (hp : 0 ≤ p) (hp' : p ≤ 1)
@@ -87,7 +71,8 @@ private theorem one_le_two_mul_rpProb_inter_free (hp : 0 ≤ p) (hp' : p ≤ 1)
   have hb := sum_le_sum (s := univ) fun ρ _ =>
     mul_le_mul_of_nonneg_left (h ρ) (rpWeight_nonneg hp hp' ρ)
   simp only [mul_add, mul_ite, mul_one, mul_zero, sum_add_distrib, ← sum_mul, sum_rpWeight,
-    one_mul, half_pow_inter_free, ← sum_filter, ← sum_mul] at hb
+    one_mul, sum_rpWeight_mul_pow_card_inter_free,
+    show 1 - p + p * (1 / 2) = 1 - p / 2 by ring, ← sum_filter, ← sum_mul] at hb
   unfold rpProb
   apply le_of_mul_le_mul_left _ ha
   linarith only [hb, show (1 - p / 2) ^ #U ≤ a from ht]
