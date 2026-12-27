@@ -12,8 +12,10 @@ public import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Simulation
 public import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Smudging
 public import CslibFrontier.Crypto.Game
 
+import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -47,6 +49,8 @@ corollaries over the shared-key transcript laws in
   `Cslib.Crypto.RLWE.ThresholdFHE.multiAdditive_zeroSmudging_advantage_eq_one`,
   `Cslib.Crypto.RLWE.ThresholdFHE.multiReplicated_zeroSmudging_advantage_eq_one`: 1D exact
   tightness and `advantage = 1` breaks.
+* `Cslib.Crypto.RLWE.ThresholdFHE.bgvPhase_partialDecrypt_multi_closeTo`: circuit-agnostic
+  `Q`-query additive `n`-of-`n` smudging simulation for arbitrary BGV lifted-phase invariants.
 
 ## Scope
 
@@ -191,6 +195,24 @@ theorem multiReplicated_closeTo {Party : Type*} [Fintype Party] [DecidableEq Par
   (replicated_partialDecrypt_multi_closeTo (B_sm := B_sm) A hempty S hS scale s cts targets
     errs (fun _ => B_e) hphase he C hC).mono (sum_const_smudgingError Q d B_e B_sm).le
 
+/-- Unconditional `Q`-query additive `n`-of-`n` smudging simulation for arbitrary BGV ciphertexts
+satisfying the lifted-phase invariant (valid for all `t : ℕ`, including `t = 0`). The ideal
+simulator `multiAdditiveSim` is `noncomputable`, `cts` is fixed, and `multiAdditiveReal` samples
+fresh uniform `ZMod q` shares of `s`. -/
+theorem bgvPhase_partialDecrypt_multi_closeTo {d t q n Q B_v B_sm : ℕ} [NeZero q]
+    (s : Negacyclic (ZMod q) d) (cts : Fin Q → Ciphertext d q)
+    (m : Fin Q → Negacyclic (ZMod t) d)
+    (hph_in : Q ≠ 0 → d ≠ 0 → ∀ cIdx : Fin Q, ∃ v : Negacyclic ℤ d,
+      (cts cIdx).phase s = castPoly v ∧ castPoly (q := t) v = m cIdx ∧
+      ∀ k : Fin d, |v.coeffs k| ≤ (B_v : ℤ))
+    (C : Finset (Fin n)) (hC : C ≠ Finset.univ) :
+    CloseTo (multiAdditiveReal (t : ℤ) B_sm s cts C)
+      (multiAdditiveSim (t : ℤ) B_sm cts
+        (fun cIdx => castPoly (q := q) (centerLiftPoly (m cIdx))) C hC)
+      ((Q : ℝ≥0) * smudgingError d ((B_v + t / 2) / t) B_sm) := by
+  obtain ⟨errs, hphase, herr⟩ := bgvPhase_exists_scaled_errs s cts m hph_in
+  exact multiAdditive_closeTo (t : ℤ) s cts _ errs hphase herr C hC
+
 /-! #### Exact 1D Smudging Tightness and `≥ 1` Regime Break -/
 
 private theorem polySmudging_1d_advantage (B_e B_sm : ℕ) :
@@ -256,24 +278,16 @@ theorem polySmudging_advantage_eq_one_of_ge {B_e B_sm : ℕ} (hge : 2 * B_sm + 1
 
 /-! #### Zero-Smudging (`B_sm = 0`) Exact `Game.advantage = 1` Breaks -/
 
-private theorem polyUniformPMF_zero_eq_pure (d : ℕ) :
-    polyUniformPMF d 0 = PMF.pure 0 := by
-  ext p
-  simp [polyUniformPMF_apply, PMF.pure_apply, Negacyclic.ext_iff, funext_iff]
-
-private theorem piFin_pure {Q : ℕ} {α : Type*} (f : Fin Q → α) :
-    (PMF.piFin fun k : Fin Q => PMF.pure (f k)) = PMF.pure f := by
-  ext g
-  by_cases h : g = f
-  · simp [h, PMF.piFin_apply]
-  · obtain ⟨k, hk⟩ := Function.ne_iff.mp h
-    rw [PMF.piFin_apply, PMF.pure_apply, ite_eq_right h]
-    exact Finset.prod_eq_zero (Finset.mem_univ k) (by simp [PMF.pure_apply, hk])
-
-private theorem piFintype_polyUniformPMF_zero {ι : Type*} [Fintype ι] (d : ℕ) :
-    (piFintype fun _ : ι => polyUniformPMF d 0) = PMF.pure (fun _ => 0) := by
-  rw [piFintype_eq_map_piFin _ (Fintype.equivFin ι).symm]
-  simp [polyUniformPMF_zero_eq_pure, piFin_pure]
+private theorem apply_eq_of_mem_support_piFin_zero {ι α : Type*} [Fintype ι] {d Q : ℕ}
+    {f : Fin Q → (ι → Negacyclic ℤ d) → α} {rows : Fin Q → α}
+    (h : rows ∈ (PMF.piFin fun k =>
+      (piFintype fun _ : ι => polyUniformPMF d 0).map (f k)).support) (k : Fin Q) :
+    rows k = f k (fun _ => 0) := by
+  obtain ⟨e, he, hrow⟩ := (PMF.mem_support_map_iff _ _ _).mp
+    ((PMF.mem_support_piFin_iff _ _).mp h k)
+  exact hrow.symm.trans <| congrArg (f k) (funext fun i => Negacyclic.ext (funext fun j =>
+    abs_nonpos_iff.mp ((mem_support_polyUniformPMF d 0 _).mp
+      ((mem_support_piFintype_iff _ _).mp he i) j)))
 
 private theorem sum_pivot_cancel {ι G : Type*} [DecidableEq ι] [AddCommGroup G]
     (D : Finset ι) {p : ι} (hp : p ∈ D) (base : G) (f : ↥(D.erase p) → G) :
@@ -288,11 +302,6 @@ private theorem sum_pivot_cancel {ι G : Type*} [DecidableEq ι] [AddCommGroup G
       Finset.sum_congr rfl fun j _ => by
         simp [g, (Finset.mem_erase.mp j.property).1, (Finset.mem_erase.mp j.property).2]]
   simp [g, hp]
-
-private theorem advantage_eq_one_of_pure {α : Type*} {μ ν : PMF α} {test : α → Bool}
-    (hμ : μ.map test = PMF.pure true) (hν : ν.map test = PMF.pure false) :
-    Game.advantage (μ.map test) (ν.map test) = 1 := by
-  simp [hμ, hν, Game.advantage, Game.succProbability]
 
 /-- Typed zero-smudging break for `Q`-ciphertext shared-key additive `n`-of-`n` partial decryption:
 when `B_sm = 0` and `(cts k₀).phase s ≠ targets k₀` at some index `k₀ : Fin Q`, combining corrupt
@@ -310,26 +319,23 @@ theorem multiAdditive_zeroSmudging_advantage_eq_one {d q n Q : ℕ} [NeZero q]
         ((multiAdditiveSim scale 0 cts targets C hC).map test) = 1 := by
   intro test
   have : NeZero n := ⟨fun hn => hC (Finset.eq_univ_of_forall fun x => (hn ▸ x).elim0)⟩
-  refine advantage_eq_one_of_pure ?_ ?_
-  · simp only [multiAdditiveReal, piFintype_polyUniformPMF_zero, PMF.pure_map, piFin_pure,
-      PMF.map_bind]
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun shares hsh => by
-      simp only [test, partialScaled, smul_zero, map_zero, add_zero, sub_sub]
-      rw [Finset.sum_coe_sort C (fun i => (cts k₀).mask * shares i),
-        Finset.sum_coe_sort (Finset.univ \ C) (fun i => (cts k₀).mask * shares i),
-        add_comm, Finset.sum_sdiff (Finset.subset_univ C), ← Finset.mul_sum,
-        ProbComp.sum_sampleAdditiveShares s hsh]
-      exact congrArg PMF.pure (decide_eq_true_eq.mpr hk₀)
-  · simp only [multiAdditiveSim, piFintype_polyUniformPMF_zero, PMF.pure_map, piFin_pure,
-      PMF.map_bind]
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun s_C _ =>
-      Probability.PMF.bind_eq_pure_of_forall_mem_support fun s_rem _ => by
-        simp only [test, partialScaled, smul_zero, map_zero, add_zero]
-        rw [sum_pivot_cancel (Finset.univ \ C) (canonicalHonest_mem_sdiff C hC)
-          ((cts k₀).body - targets k₀ - ∑ j : C, (cts k₀).mask * s_C j)
-          (fun j => (cts k₀).mask * s_rem j),
-          sub_right_comm (cts k₀).body (targets k₀), sub_sub_cancel]
-        simp
+  refine Game.advantage_eq_one_of_support Bool.false_ne_true.symm (fun b hb => ?_) fun b hb => ?_
+  · supp_cases hb [multiAdditiveReal] with ⟨_, ⟨shares, hsh, rows, hrows, rfl⟩, rfl⟩
+    simp only [test, apply_eq_of_mem_support_piFin_zero hrows k₀, partialScaled, smul_zero,
+      map_zero, add_zero, sub_sub]
+    rw [Finset.sum_coe_sort C (fun i => (cts k₀).mask * shares i),
+      Finset.sum_coe_sort (Finset.univ \ C) (fun i => (cts k₀).mask * shares i),
+      add_comm, Finset.sum_sdiff (Finset.subset_univ C), ← Finset.mul_sum,
+      ProbComp.sum_sampleAdditiveShares s hsh]
+    exact decide_eq_true hk₀
+  · supp_cases hb [multiAdditiveSim] with ⟨_, ⟨s_C, s_rem, rows, hrows, rfl⟩, rfl⟩
+    simp only [test, apply_eq_of_mem_support_piFin_zero hrows k₀, partialScaled, smul_zero,
+      map_zero, add_zero]
+    rw [sum_pivot_cancel (Finset.univ \ C) (canonicalHonest_mem_sdiff C hC)
+      ((cts k₀).body - targets k₀ - ∑ j : C, (cts k₀).mask * s_C j)
+      (fun j => (cts k₀).mask * s_rem j),
+      sub_right_comm (cts k₀).body (targets k₀), sub_sub_cancel]
+    simp
 
 private theorem sum_erase_eq_inter_add_sdiff {Party G : Type*} [DecidableEq Party]
     [AddCommMonoid G] (S C : Finset Party) {p : Party} (hp : p ∈ S \ C) (f : Party → G) :
@@ -355,39 +361,36 @@ theorem multiReplicated_zeroSmudging_advantage_eq_one {Party : Type*} [Fintype P
     Game.advantage ((multiReplicatedReal A hempty S hS scale 0 s cts C).map test)
         ((multiReplicatedSim A S hS scale 0 cts targets C hC).map test) = 1 := by
   intro test
-  refine advantage_eq_one_of_pure ?_ ?_
-  · simp only [multiReplicatedReal, piFintype_polyUniformPMF_zero, PMF.pure_map, piFin_pure,
-      PMF.map_bind]
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun r _ => by
-      let eff := fun i => replicatedEffectiveShare A S hS i
-        ((replicatedAccessScheme A (Negacyclic (ZMod q) d) hempty).share r s i)
-      simp only [test, partialScaled, smul_zero, map_zero, add_zero]
-      rw [show (∑ i ∈ S ∩ C, (cts k₀).mask * if h : i ∈ C then eff i else 0) =
-          ∑ i ∈ S ∩ C, (cts k₀).mask * eff i from
-          Finset.sum_congr rfl fun i hi => by simp [(Finset.mem_inter.mp hi).2],
-        sub_sub, Finset.sum_coe_sort (S \ C) (fun i => (cts k₀).mask * eff i),
-        Finset.sum_inter_add_sum_sdiff S C (fun i => (cts k₀).mask * eff i), ← Finset.mul_sum,
-        sum_replicatedEffectiveShare A hempty S hS r s]
-      exact congrArg PMF.pure (decide_eq_true_eq.mpr hk₀)
-  · simp only [multiReplicatedSim, piFintype_polyUniformPMF_zero, PMF.pure_map, piFin_pure,
-      PMF.map_bind]
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun vis _ =>
-      Probability.PMF.bind_eq_pure_of_forall_mem_support fun hid_rem _ => by
-        set hstar := replicatedCanonicalHonest A S hS C hC
-        have hhstar : hstar ∈ S \ C := replicatedCanonicalHonest_mem_sdiff A S hS C hC
-        set eff := replicatedEff (G := Negacyclic (ZMod q) d) A S hS C hC vis hid_rem
-        simp only [test, partialScaled, smul_zero, map_zero, add_zero]
-        rw [show (∑ i ∈ S ∩ C, (cts k₀).mask * if h : i ∈ C then
-              replicatedEffectiveShare A S hS i (replicateView A C vis ⟨i, h⟩) else 0) =
-            ∑ i ∈ S ∩ C, (cts k₀).mask * eff i from Finset.sum_congr rfl fun i hi => by
-              simp [eff, (Finset.mem_inter.mp hi).2,
-                replicatedEff_replicateView_corrupt_eq A S hS C hC vis hid_rem
-                  (Finset.mem_inter.mp hi).2]]
-        simp_rw [sum_erase_eq_inter_add_sdiff S C hhstar (fun j => (cts k₀).mask * eff j),
-          ← sub_sub, ← Finset.sum_coe_sort ((S \ C).erase hstar) (fun i => (cts k₀).mask * eff i),
-          ← dite_eq_ite]
-        rw [sum_pivot_cancel (S \ C) hhstar _ (fun j => (cts k₀).mask * eff j.val),
-          sub_right_comm (cts k₀).body (targets k₀), sub_sub_cancel]
-        simp
+  refine Game.advantage_eq_one_of_support Bool.false_ne_true.symm (fun b hb => ?_) fun b hb => ?_
+  · supp_cases hb [multiReplicatedReal] with ⟨_, ⟨r, rows, hrows, rfl⟩, rfl⟩
+    let eff := fun i => replicatedEffectiveShare A S hS i
+      ((replicatedAccessScheme A (Negacyclic (ZMod q) d) hempty).share r s i)
+    simp only [test, apply_eq_of_mem_support_piFin_zero hrows k₀, partialScaled, smul_zero,
+      map_zero, add_zero]
+    rw [show (∑ i ∈ S ∩ C, (cts k₀).mask * if h : i ∈ C then eff i else 0) =
+        ∑ i ∈ S ∩ C, (cts k₀).mask * eff i from
+        Finset.sum_congr rfl fun i hi => by simp [(Finset.mem_inter.mp hi).2],
+      sub_sub, Finset.sum_coe_sort (S \ C) (fun i => (cts k₀).mask * eff i),
+      Finset.sum_inter_add_sum_sdiff S C (fun i => (cts k₀).mask * eff i), ← Finset.mul_sum,
+      sum_replicatedEffectiveShare A hempty S hS r s]
+    exact decide_eq_true hk₀
+  · supp_cases hb [multiReplicatedSim] with ⟨_, ⟨vis, hid_rem, rows, hrows, rfl⟩, rfl⟩
+    set hstar := replicatedCanonicalHonest A S hS C hC
+    have hhstar : hstar ∈ S \ C := replicatedCanonicalHonest_mem_sdiff A S hS C hC
+    set eff := replicatedEff (G := Negacyclic (ZMod q) d) A S hS C hC vis hid_rem
+    simp only [test, apply_eq_of_mem_support_piFin_zero hrows k₀, partialScaled, smul_zero,
+      map_zero, add_zero]
+    rw [show (∑ i ∈ S ∩ C, (cts k₀).mask * if h : i ∈ C then
+          replicatedEffectiveShare A S hS i (replicateView A C vis ⟨i, h⟩) else 0) =
+        ∑ i ∈ S ∩ C, (cts k₀).mask * eff i from Finset.sum_congr rfl fun i hi => by
+          simp [eff, (Finset.mem_inter.mp hi).2,
+            replicatedEff_replicateView_corrupt_eq A S hS C hC vis hid_rem
+              (Finset.mem_inter.mp hi).2]]
+    simp_rw [sum_erase_eq_inter_add_sdiff S C hhstar (fun j => (cts k₀).mask * eff j),
+      ← sub_sub, ← Finset.sum_coe_sort ((S \ C).erase hstar) (fun i => (cts k₀).mask * eff i),
+      ← dite_eq_ite]
+    rw [sum_pivot_cancel (S \ C) hhstar _ (fun j => (cts k₀).mask * eff j.val),
+      sub_right_comm (cts k₀).body (targets k₀), sub_sub_cancel]
+    simp
 
 end Cslib.Crypto.RLWE.ThresholdFHE

@@ -23,6 +23,6 @@ register_result "odonnell-linear-de-morgan-circuits" where
   ]
   theorems := [Cslib.Circuits.Boolean.exists_computes_and_parity_completeQuadratic]
   scope := "For each n > 0 and each of AND, parity and CQ on n bits, a single-output circuit \
-    with at most 11 n nodes including the n inputs. Equality of nonconstant cost and gate count \
+    with at most 10 n - 7 nodes including inputs. Equality of nonconstant cost and gate count \
     excludes constants, leaving binary AND and OR and unary NOT. CQ is the parity of pairs of \
     true bits, with true representing the negative sign."

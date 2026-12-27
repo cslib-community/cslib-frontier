@@ -157,7 +157,8 @@ theorem test_native_setupSPrimeAct :
     testBaseValid initTransMem_wf (by decide) initTransMem_elem initTransMem_choose hxn
   dsimp only at hft
   rw [show a₀.val = 2 from congrArg Fin.val hx0_eq] at hft
-  obtain ⟨r, C, frontier, src, dst, c, hnw, hrun⟩ := runNativeShared realizes_setupSPrimeAct
+  obtain ⟨r, C, frontier, src, dst, c, hnw, hrun⟩ :=
+    runNativeShared realizesBounded_setupSPrimeAct.toRealizes
   obtain ⟨x, y, _, hsrc, hms, hex, hm, hret⟩ := hrun testBaseEnv.mm.w ((testBaseEnv, 0), (2, 1))
     ⟨initTransMem, 90⟩ testSetupInput_fits initTransMem_wf
     ⟨2, 0, by decide, by decide, by decide, testBaseValid, rfl, initTransMem_wf,

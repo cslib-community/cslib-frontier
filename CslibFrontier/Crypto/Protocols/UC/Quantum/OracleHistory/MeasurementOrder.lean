@@ -280,6 +280,67 @@ theorem massLast_const_eq_sum_runWith [Fintype α]
         b).toReal := by
   rw [massLast_const hM, histMass_eq_sum_runWith]
 
+/-! #### Step and sequencing equations of `massLast` -/
+
+theorem massLast_pure (a : α) (φ : EuclideanSpace ℂ (ClosedDev V Ref)) (f : α → Ξ → ℝ) :
+    massLast M (PFunctor.FreeM.pure a : ProbOracleComp (ClosedPorts V) α) φ f =
+      ∑ ξ, f a ξ * ‖(M ξ).toEuclideanLin φ‖ ^ 2 := by
+  simp only [massLast, History.sum_pure, History.weight_pure, History.output_pure,
+    placedKraus_pure, one_mul, Matrix.toLpLin_one, LinearMap.id_apply]
+
+theorem massLast_sample (k : ℕ) (cont : Fin (k + 1) → ProbOracleComp (ClosedPorts V) α)
+    (φ : EuclideanSpace ℂ (ClosedDev V Ref)) (f : α → Ξ → ℝ) :
+    massLast M (PFunctor.FreeM.liftBind (Sum.inl k) cont : ProbOracleComp (ClosedPorts V) α) φ f =
+      ∑ i, ((k : ℝ) + 1)⁻¹ * massLast M (cont i) φ f := by
+  rw [massLast, History.sum_sample]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  rw [massLast, Finset.mul_sum]
+  exact Finset.sum_congr rfl fun h _ => by
+    rw [History.weight_sample, History.output_sample, mul_assoc]; rfl
+
+theorem massLast_unitary {k : ℕ} (w : Fin k ↪ V) (U : Gate k)
+    (cont : Unit → ProbOracleComp (ClosedPorts V) α) (φ : EuclideanSpace ℂ (ClosedDev V Ref))
+    (f : α → Ξ → ℝ) :
+    massLast M (PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨k, w, .unitary U⟩)) cont :
+      ProbOracleComp (ClosedPorts V) α) φ f =
+      massLast M (cont ()) ((placedGate Ref w U).toEuclideanLin φ) f := by
+  simp only [massLast, History.sum_unitary, History.weight_unitary, History.output_unitary,
+    placedKraus_unitary, toEuclideanLin_mul_apply]
+
+theorem massLast_measure {k : ℕ} (w : Fin k ↪ V)
+    (cont : (Fin k → Bool) → ProbOracleComp (ClosedPorts V) α)
+    (φ : EuclideanSpace ℂ (ClosedDev V Ref)) (f : α → Ξ → ℝ) :
+    massLast M (PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨k, w, .measure⟩)) cont :
+      ProbOracleComp (ClosedPorts V) α) φ f =
+      ∑ x, massLast M (cont x) ((placedOutcome Ref w x).toEuclideanLin φ) f := by
+  simp only [massLast, History.sum_measure, History.weight_measure, History.output_measure,
+    placedKraus_measure, toEuclideanLin_mul_apply]
+
+/-- Expanding `massLast` of a sequenced closed program over histories of the first stage. -/
+theorem massLast_bind {β : Type} (Y : ProbOracleComp (ClosedPorts V) α)
+    (K : α → ProbOracleComp (ClosedPorts V) β) (φ : EuclideanSpace ℂ (ClosedDev V Ref))
+    (f : β → Ξ → ℝ) :
+    massLast M (Y >>= K) φ f =
+      ∑ h : History Y, History.weight Y h *
+        massLast M (K (History.output Y h)) ((placedKraus Ref Y h).toEuclideanLin φ) f := by
+  have hbind {q} (cont : probOracleSpec (ClosedPorts V) q → ProbOracleComp (ClosedPorts V) α) :
+      PFunctor.FreeM.liftBind q cont >>= K = PFunctor.FreeM.liftBind q fun i => cont i >>= K := rfl
+  induction Y generalizing φ with
+  | pure a =>
+    simp only [Bind.bind, PFunctor.FreeM.bind, History.sum_pure, History.weight_pure,
+      History.output_pure, placedKraus_pure, one_mul, Matrix.toLpLin_one, LinearMap.id_apply]
+  | liftBind qq cont ih =>
+    rcases qq with k | ⟨k, w, U | _⟩ | ⟨⟨⟩, _⟩
+    · rw [hbind, massLast_sample, History.sum_sample]
+      refine Finset.sum_congr rfl fun i _ => ?_
+      rw [ih i φ, Finset.mul_sum]
+      exact Finset.sum_congr rfl fun h _ => by
+        rw [History.weight_sample, History.output_sample, mul_assoc]; rfl
+    · simp only [hbind, massLast_unitary, History.sum_unitary, ih (), History.weight_unitary,
+        History.output_unitary, placedKraus_unitary, toEuclideanLin_mul_apply]
+    · simp only [hbind, massLast_measure, History.sum_measure, ih, History.weight_measure,
+        History.output_measure, placedKraus_measure, toEuclideanLin_mul_apply]
+
 end Functionals
 
 /-! ### Almost-commuting programs -/
