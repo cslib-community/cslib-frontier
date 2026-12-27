@@ -76,7 +76,7 @@ open Finset Real
 
 /-- The factor of harmonic `l` in (108): the weight (107), limited to the interval from 0.5 to 1.2,
 or one for the lowest eighth of the harmonics. If the amplitude is negative, its square root is zero
-by convention, and the factor is 0.5. -/
+by convention, and the factor is 0.5 outside the lowest eighth. -/
 @[expose] noncomputable def enhancementGain (ω : ℝ) (L : ℕ) (M : ℕ → ℝ) (l : ℕ) : ℝ :=
   if 8 * l ≤ L then 1 else max 0.5 (min 1.2 (√(M l) * weightRatio ω L M l ^ (1 / 4 : ℝ)))
 

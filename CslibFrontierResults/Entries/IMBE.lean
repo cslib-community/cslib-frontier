@@ -319,6 +319,14 @@ register_result "imbe-amplitude-enhancement" where
     Cslib.IMBE.mul_harmonicCount_lt_pi,
     Cslib.IMBE.enhance_const_mul
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked the \
+    definitions, all registered statements and the entry against the page images of Section 8, \
+    and tested them numerically on random frames: in full at commit 8cc3a3e32897, and the later \
+    changes at commit c38efc6af377. Records: \
+    https://github.com/cslib-community/cslib-frontier/pull/23441#issuecomment-8128551967 and \
+    https://github.com/cslib-community/cslib-frontier/pull/23441#issuecomment-8128569845"
   scope := "The standard gives the formulas and says that the scaling removes the difference in \
     energy; it has no proofs, and the other results are not in it. The amplitudes are real \
     numbers. The first theorem says that the enhanced amplitudes have the same sum of squares as \
