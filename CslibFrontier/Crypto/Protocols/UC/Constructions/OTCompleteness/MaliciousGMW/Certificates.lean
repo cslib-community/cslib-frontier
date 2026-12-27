@@ -13,7 +13,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Pi
 import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
+import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Languages.Probabilistic.QueryCount.Finite
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -69,6 +71,7 @@ claimed.
   fixed-instance strict-PPT certificate for `fsfe (MPC.circuitFunctionality n wIn wOut C)` using
   constructive `O(n * wIn)` state encoding and `evalCircuitOutputs`.
 * `Cslib.Crypto.Protocols.UC.maliciousGMWAuthHybrid_isPPT_of_fixedFinite`,
+  `Cslib.Crypto.Protocols.UC.maliciousGMWAuthHybrid_isPPT_compose_of_fixedFinite`,
   `Cslib.Crypto.Protocols.UC.length_maliciousGMWAuthHybridFixedFiniteCert_enc_le`,
   `Cslib.Crypto.Protocols.UC.growth_maliciousGMWAuthHybridFixedFiniteCert`,
   `Cslib.Crypto.Protocols.UC.maliciousGMWAuthBoundedProtocol_isPPT_of_fixedFinite`: intermediate
@@ -478,6 +481,85 @@ theorem growth_maliciousGMWAuthHybridFixedFiniteCert (n wIn wOut : ℕ) [NeZero 
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (p : PPTParam n) (w : List Bool) :
     (maliciousGMWAuthHybridFixedFiniteCert n wIn wOut C).growth p w = 0 := by
   rfl
+
+private theorem exists_isCostBounded_maliciousGMWAuthHybrid (n wIn wOut : ℕ) [NeZero n]
+    (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
+    ∃ B : ℕ, ∀ q (s : Fin n → Bool), OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 0) fun a => ((authGMWPartyPort n).query a).length + 1)
+      ((maliciousGMWAuthHybridHandle n wIn wOut C q).run s) B := by
+  have := finite_sfeInput wIn
+  have := finite_authGMWOutput
+  have : ∀ q, Finite (probOracleSpec (partySpec n (AuthGMWInput n) AuthGMWOutput) q) := by
+    rintro (k | q)
+    · exact inferInstanceAs (Finite (Fin (k + 1)))
+    · exact inferInstanceAs (Finite (Option AuthGMWOutput))
+  obtain ⟨B, hB⟩ := OracleComp.exists_forall_isCostBounded
+    (Sum.elim (fun _ => 0) fun a => ((authGMWPartyPort n).query a).length + 1)
+    fun x : ((Fin n × SFEInput (BitString wIn)) ⊕ Unit) × (Fin n → Bool) =>
+      (maliciousGMWAuthHybridHandle n wIn wOut C x.1).run x.2
+  exact ⟨B, fun q s => hB (q, s)⟩
+
+private theorem isCostBounded_hybridWrap_maliciousGMWAuthHybrid (n wIn wOut : ℕ) [NeZero n]
+    (C : Circuit Boolean.signature (n * wIn) (n * wOut)) {NQ NR : Type}
+    (subQ : WordPort NQ NR) {B : ℕ}
+    (hB : ∀ q (s : Fin n → Bool), OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 0) fun a => ((authGMWPartyPort n).query a).length + 1)
+      ((maliciousGMWAuthHybridHandle n wIn wOut C q).run s) B)
+    (p : PPTParam n)
+    (q : (Fin n × SFEInput (BitString wIn)) ⊕ (Unit ⊕ RoutedNetQ n (AuthGMWInput n) NQ))
+    (s : (maliciousGMWAuthHybrid n wIn wOut C p.secParam p.corrupted).State) :
+    OracleComp.IsCostBounded
+      (WordInterface.protocol (authGMWPartyPort n)
+        (WordPort.sum (authGMWPartyPort n) subQ)).requestCost
+      (((hybridWrap (NQ := RoutedNetQ n (AuthGMWInput n) NQ)
+          (NR := RoutedNetR AuthGMWOutput NR)
+        (maliciousGMWAuthHybrid n wIn wOut C p.secParam p.corrupted)).handle q).run s)
+      (B + q.elim (fun _ => 0) fun a =>
+        ((WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit)
+          (WordPort.sum (authGMWPartyPort n) subQ)).query a).length) := by
+  rcases q with ix | u | sq
+  · rw [hybridWrap_handle_inl]
+    exact (isCostBounded_liftParty _ (hB (.inl ix) s)).mono (Nat.le_add_right _ _)
+  · rw [hybridWrap_handle_inr_inl]
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      ((isCostBounded_liftParty _ (hB (.inr u) s)).mono (Nat.le_add_right _ _))
+  · rw [hybridWrap_handle_inr_inr]
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      ((OracleComp.IsCostBounded.query _).mono (Nat.le_add_left _ _))
+
+/-- Intermediate fixed-instance step of `#1212` / `#5285` (falls short of uniform
+`poly(n, wIn, wOut, |C|)` strict PPT across growing circuit families because `(n, wIn, wOut, C)`
+are fixed outside `Protocol.IsPPT` and `maliciousGMWAuthHybridFixedFiniteCert` uses
+`IsOraclePPTOn.finite_cases`): composing `maliciousGMWAuthHybrid n wIn wOut C` with any
+uniform strict-PPT protocol `σ` over the `fAuthGMW` party interface `authGMWPartyPort n`,
+whatever its network port `subQ`, satisfies `Protocol.IsPPT` over `sfePartyPort n wIn wOut` and
+`WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit) (WordPort.sum (authGMWPartyPort n)
+subQ)` (not ITM UC [Canetti2020]). -/
+theorem maliciousGMWAuthHybrid_isPPT_compose_of_fixedFinite (n wIn wOut : ℕ) [NeZero n]
+    (C : Circuit Boolean.signature (n * wIn) (n * wOut)) {NQ NR : Type}
+    {σ : Protocol n (AuthGMWInput n) AuthGMWOutput NQ NR} {subQ : WordPort NQ NR}
+    (hσ : σ.IsPPT (authGMWPartyPort n) subQ) :
+    (compose (maliciousGMWAuthHybrid n wIn wOut C) σ).IsPPT (sfePartyPort n wIn wOut)
+      (WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit)
+        (WordPort.sum (authGMWPartyPort n) subQ)) := by
+  have hsub := hσ.corruptRouter (WordPort.computable_partyIndex (authGMWInputPort n))
+  obtain ⟨B, hB⟩ := exists_isCostBounded_maliciousGMWAuthHybrid n wIn wOut C
+  let compNet := WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit)
+    (WordPort.sum (authGMWPartyPort n) subQ)
+  have hq := compNet.queryDecoder.computableInPolyTime
+  refine ((maliciousGMWAuthHybridFixedFiniteCert n wIn wOut C).hybridWrap
+      (nq := WordPort.sum (authGMWPartyPort n) subQ)).isPPT_comp_of_steady_cost hsub
+    (fun _ _ _ => by
+      dsimp only [PPTCertificate.hybridWrap, PPTCertificate.hybridWrapWith,
+        PPTCertificate.hybridWrapWithEquiv]
+      simp only [growth_maliciousGMWAuthHybridFixedFiniteCert, le_refl])
+    (fun _ w => B + (compNet.query (compNet.queryDecoder.decode w)).length)
+    (by realize_ppt) fun p req s => ?_
+  refine (isCostBounded_hybridWrap_maliciousGMWAuthHybrid n wIn wOut C subQ hB p _ s).mono
+    (Nat.add_le_add_left ?_ B)
+  rcases req with ⟨_ | _, w⟩
+  · exact Nat.zero_le _
+  · exact le_rfl
 
 /-- `Machine.IsReplyBounded` (existential `PolyBounded` reply-length bound in
 `(encPPTParam n p).length`, witnessed by a constant at fixed `wOut`) for

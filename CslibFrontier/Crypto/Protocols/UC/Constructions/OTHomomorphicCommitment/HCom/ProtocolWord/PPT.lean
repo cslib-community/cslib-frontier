@@ -8,47 +8,61 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.ProtocolWord.Hybrid
-public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.Ports
-public import CslibFrontier.Crypto.Protocols.UC.Functionality.StringOT.WordState
-public import CslibFrontier.Crypto.Protocols.UC.PPT.DynamicMultiSessionWrap
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.SimWord.Ports
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.LookupUpdate
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Computability.Probabilistic.Sampling.BitString
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.PolyTimeHelpers
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.ProtocolWord.Growth
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Strict-PPT Certificate for `hComHybrid0Word`
+# Strict-PPT Certificates for `hComHybrid0Word` and `hComProtocol0Word`
 
 This module proves that the word-state `fotFixedLen`-hybrid XOR-homomorphic commitment protocol
-`hComHybrid0Word cap` is uniform strict PPT (`DynHybridProtocol.IsPPT`, #1212) whenever the capacity
-`cap` is computable in polynomial time from unary `κ` to unary. The capacity is unary because the
+`hComHybrid0Word cap` (`DynHybridProtocol.IsPPT`) and its association-list dynamic-SID composition
+`hComProtocol0Word cap` (`Protocol.IsPPT`, #1212) are uniform strict PPT whenever the capacity `cap`
+is computable in polynomial time from unary `κ` to unary. The capacity is unary because the
 committer samples `4 * κ + 1` strings of `cap κ + κ` bits, so a capacity that is only computable in
 binary could be exponential in `κ`.
 
 The six handlers without subroutine calls and the party port are polynomial-time functions of the
 state. The three setup handlers issue up to `4 * κ` calls each; every loop is rewritten as one
 traversal of `0, …, 4 * κ - 1` that collects the replies, followed by a deterministic step on the
-collected list. The certificate uses the state decoder `hComHybridWordStateDecoder` and the state
-growth `length_hComHybrid0Word_handle_le`.
+collected list. The hybrid certificate uses the state decoder `hComHybridWordStateDecoder` and the
+state growth `length_hComHybrid0Word_handle_le`.
+
+For `hComProtocol0Word cap`, neither `composeDynWord_isPPT_of_replyBounded` nor
+`composeDynWord_isPPT_of_stepPolyBounded` applies directly: off-trace `FixedLenOTState` values may
+hold un-normalized sender strings of arbitrary length, and `sendSetupChallenge` stores the `4 * κ`
+delivered OT strings in `receiver.chal`. Because `receiver.chal` is written at most once and
+`fotFixedLen_exists_stepPolyBounded` gives degree-`0` per-step bounds (`StepPolyBounded _ 11 0`),
+the composed certificate pads the joint state word with `128 * κ * |tbl|` zero bits while
+`receiver.chal` is `none`, paying for the single copy via `length_hComHybrid0Word_handle_chal_le`.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.hComHybrid0Word_isPPT`: strict PPT of `hComHybrid0Word cap` over
   `hcomPartyPort`, `hComNetPort`, and the string-OT party port `fotFixedLenPartyPort`, with binary
   session identifiers.
+* `Cslib.Crypto.Protocols.UC.hComProtocol0Word_isPPT`: strict PPT of the composed protocol
+  `hComProtocol0Word cap` over `hcomPartyPort` and `hComCompNetPort`.
 
 ## Scope and guarantees
 
-The certificate concerns this library's two-party, static-corruption, pull-based word-port UC model.
-It covers the hybrid protocol only: strict PPT of the composed protocol `hComProtocol0Word cap` is
-not proved here (#1212). `Machine.IsReplyBounded` fails for `hComHybrid0Word cap`, because a reply
-can repeat a queried or stored list of any length; `length_hComHybrid0Word_reply_le` bounds each
-reply by the updated state and the query instead. No equivalence with interactive Turing machine UC
-[Canetti2020] is claimed.
+Both certificates concern this library's two-party, static-corruption, pull-based word-port UC
+model, over ideal `fotFixedLen (hComOTLen cap)` sessions stored in a finite association list via
+`composeDynWord` (the function-state `composeDyn` counterpart has uncountable state
+`ℕ → Option FixedLenOTState` and admits no `WordCodec`). `Machine.IsReplyBounded` fails for
+`hComHybrid0Word cap`, because a reply can repeat a queried or stored list of any length;
+`length_hComHybrid0Word_reply_le` bounds each reply by the updated state and the query instead. No
+equivalence with interactive Turing machine UC [Canetti2020] is claimed.
 
 ## References
 
@@ -524,33 +538,32 @@ private theorem computable_stepParty {cap : ℕ → ℕ}
     (st := fun x => x.1.2.receiver) (by realize_ppt) (by realize_ppt)
   realize_ppt
 
-private theorem exists_delivered_length_bound :
-    ∃ cR dR : ℕ, ∀ (q : DynSessionCall ℕ 2 (OTInput (List Bool))) (lim : ℕ) (u : List Bool),
-      u.length ≤ lim → ∀ m, otIface.decodeReply q u = some (.delivered m) →
-        m.length ≤ cR * (lim + 1) ^ dR := by
-  obtain ⟨cR, dR, hR⟩ := otDynPort.exists_decodeReply_length_bound
-  refine ⟨cR, dR, fun q lim u hu m hm => ?_⟩
-  have h := hR lim u hu
-  have hm' : otDynPort.replyDecoder.decode u = some (.delivered m) := hm
-  have hlen : (otDynPort.reply (some (.delivered m))).length = m.length + 2 := rfl
-  rw [hm', hlen] at h
-  exact (Nat.le_add_right _ 2).trans h
+private theorem delivered_length_le (q : DynSessionCall ℕ 2 (OTInput (List Bool))) {lim : ℕ}
+    (u : List Bool) (hu : u.length ≤ lim) (m : List Bool)
+    (hm : otIface.decodeReply q u = some (.delivered m)) : m.length ≤ lim := by
+  change (if u.isEmpty then none else some (otBitsOutputDecoder.decode u.tail)) =
+    some (.delivered m) at hm
+  rcases u with _ | ⟨_, _ | ⟨_, t⟩⟩
+  · simp at hm
+  · simp [otBitsOutputDecoder, Decoder.mapEquiv, Decoder.map, Decoder.option, otOutputEquiv] at hm
+  · simp only [List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, List.tail_cons,
+      Option.some.injEq, otBitsOutputDecoder, Decoder.mapEquiv, Decoder.map, Decoder.option,
+      Decoder.bits, id_eq, otOutputEquiv, Equiv.coe_fn_symm_mk, OTOutput.delivered.injEq] at hm
+    subst hm
+    simp only [List.length_cons] at hu
+    omega
 
-/-- **Strict PPT of the word-state hybrid commitment protocol:** in the two-party word-port UC
-model over `hcomPartyPort`, `hComNetPort`, and the string-OT party port `fotFixedLenPartyPort`,
-`hComHybrid0Word cap` is uniform strict PPT whenever `cap` is computable in polynomial time from
-unary `κ` to unary. -/
-theorem hComHybrid0Word_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap encUnary encUnary) :
-    (hComHybrid0Word cap).IsPPT Decoder.nat hcomPartyPort hComNetPort fotFixedLenPartyPort := by
-  obtain ⟨cR, dR, hR⟩ := exists_delivered_length_bound
-  let b (p : PPTParam 2) : ℕ := 64 * ((p.secParam + 1) *
-    (cap p.secParam + p.secParam + cR * (p.replyBound + 1) ^ dR + 1))
-  have hb : PolyBounded (fun p => (encPPTParam 2 p).length) b := by
-    have hc : ComputableInPolyTime b (encPPTParam 2) encUnary := by
+private noncomputable def hComHybrid0WordCertificate {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encUnary) :
+    PPTCertificate (hComHybrid0Word cap) otIface
+      (WordInterface.protocol hcomPartyPort hComNetPort) :=
+  let b (p : PPTParam 2) : ℕ :=
+    64 * ((p.secParam + 1) * (cap p.secParam + p.secParam + p.replyBound + 1))
+  have hb : PolyBounded (fun p => (encPPTParam 2 p).length) b :=
+    (show ComputableInPolyTime b (encPPTParam 2) encUnary by
       dsimp only [b]
-      realize_ppt
-    exact hc.polyBounded_length.mono fun p => by simp
-  exact ⟨.ofDecoder hComHybridWordStateDecoder hcomPartyPort hComNetPort {}
+      realize_ppt).polyBounded_length.mono fun p => by simp
+  .ofDecoder hComHybridWordStateDecoder hcomPartyPort hComNetPort {}
     (fun κ C => (hComHybrid0Word cap κ C).handle)
     (fun κ q s => s.stepParty (cap κ) ∅ q.1 q.2) 16 b hb
     (fun κ C q s => (congrArg pure (stepParty_eq_ite (cap κ) C q s)).trans (apply_ite pure _ _ _))
@@ -558,12 +571,727 @@ theorem hComHybrid0Word_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTime c
     (fun p q s => by
       rw [← Nat.add_assoc]
       exact length_hComHybrid0Word_handle_le cap p.secParam ∅ _
-        (fun q u hu => hR q p.replyBound u hu) (.inl q) s
+        (fun q u hu => delivered_length_le q u hu) (.inl q) s
         ((OracleComp.supportWith_pure _ _).ge rfl))
     (fun p q s y hy => by
       rw [← Nat.add_assoc]
       exact length_hComHybrid0Word_handle_le cap p.secParam p.corrupted _
-        (fun q u hu => hR q p.replyBound u hu) (.inr q) s hy)⟩
+        (fun q u hu => delivered_length_le q u hu) (.inr q) s hy)
+
+/-- **Strict PPT of the word-state hybrid commitment protocol:** in the two-party word-port UC
+model over `hcomPartyPort`, `hComNetPort`, and the string-OT party port `fotFixedLenPartyPort`,
+`hComHybrid0Word cap` is uniform strict PPT whenever `cap` is computable in polynomial time from
+unary `κ` to unary. -/
+theorem hComHybrid0Word_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap encUnary encUnary) :
+    (hComHybrid0Word cap).IsPPT Decoder.nat hcomPartyPort hComNetPort fotFixedLenPartyPort :=
+  ⟨hComHybrid0WordCertificate hcap⟩
+
+/-! ### Strict-PPT certificate for `hComProtocol0Word` -/
+
+section ComposedPPT
+
+private noncomputable abbrev otRoutedIface :=
+  WordInterface.protocol fotFixedLenPartyPort fotFixedLenIdealNetPort
+
+private noncomputable abbrev otSessIface :=
+  WordInterface.dynSession Decoder.nat otRoutedIface
+
+private noncomputable abbrev hComProtoIface :=
+  WordInterface.protocol hcomPartyPort hComCompNetPort
+
+private abbrev otRouterFamily (len : ℕ → ℕ) :=
+  fun κ C => dynSessionRouterWord (SID := ℕ) C ((fotFixedLen len).toProtocol κ C)
+
+private abbrev hComWrapFamily (cap : ℕ → ℕ) :=
+  fun κ C => dynHybridWrap
+    (NQ := RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor)
+    (NR := RoutedNetR (OTOutput (List Bool)) OTBackdoorReply)
+    (hComHybrid0Word cap κ C)
+
+private noncomputable def protoReqLen (w : List Bool) : ℕ :=
+  (hcomPartyPort.query (hcomPartyPort.queryDecoder.decode w)).length +
+    (hComCompNetPort.query (hComCompNetPort.queryDecoder.decode w)).length
+
+private theorem request_decodeQuery_le_protoReqLen (ch : hComProtoIface.Channel) (w : List Bool) :
+    (hComProtoIface.request (hComProtoIface.decodeQuery ch w)).length ≤ protoReqLen w := by
+  rcases ch with ⟨⟩ | ⟨⟩
+  · exact Nat.le_add_right _ _
+  · exact Nat.le_add_left _ _
+
+private theorem computable_protoReqLen :
+    ComputableInPolyTime protoReqLen encBits encUnary := by
+  have _ := hcomPartyPort.queryDecoder.computableInPolyTime
+  have _ := hComCompNetPort.queryDecoder.computableInPolyTime
+  unfold protoReqLen
+  realize_ppt
+
+/-- Append `128 * κ * |tblWord|` zero bits while the decoded hybrid state still has
+`receiver.chal = none`, paying upfront for the single copy of the `4 * κ` delivered OT strings. -/
+private def padJointWord (κ : ℕ) (pairWord : List Bool) : List Bool :=
+  let s := hComHybridWordStateDecoder.decode (undelimit pairWord)
+  let pad := if s.receiver.chal.isNone then 128 * κ * (dropDelimited pairWord).length else 0
+  encProd encBits encBits (pairWord, List.replicate pad false)
+
+private theorem computable_padJointWord :
+    ComputableInPolyTime (fun x : ℕ × List Bool => padJointWord x.1 x.2)
+      (encProd encUnary encBits) encBits := by
+  have _ := hComHybridWordStateDecoder.computableInPolyTime
+  unfold padJointWord
+  realize_ppt
+
+private def paddedJointCodec (κ : ℕ) {T : Type} (cT : WordCodec T) :
+    WordCodec (HComHybridWordState × T) :=
+  let base := (WordCodec.ofDecoder hComHybridWordStateDecoder).prod cT
+  { enc := ⟨fun st => padJointWord κ (base.enc st), fun _ _ h => by
+      have hu := congrArg undelimit h
+      simp only [padJointWord, encProd_apply, encBits_apply, undelimit_delimit_append] at hu
+      exact base.enc.injective hu⟩
+    decode w := base.decode (undelimit w)
+    decode_enc st := by
+      change base.decode (undelimit (padJointWord κ (base.enc st))) = st
+      simp only [padJointWord, encProd_apply, encBits_apply, undelimit_delimit_append,
+        base.decode_enc] }
+
+private theorem length_paddedJointCodec (κ : ℕ) {T : Type} (cT : WordCodec T)
+    (s : HComHybridWordState) (tbl : T) :
+    ((paddedJointCodec κ cT).enc (s, tbl)).length =
+      4 * ((encHComHybridWordState s).length +
+        if s.receiver.chal.isNone then 32 * κ * (cT.enc tbl).length else 0) +
+      2 * (cT.enc tbl).length + 3 := by
+  change (padJointWord κ (encProd encHComHybridWordState cT.enc (s, tbl))).length = _
+  dsimp only [padJointWord]
+  rw [Cslib.Encoding.length_encProd, encBits_apply, encBits_apply, List.length_replicate]
+  have hu : undelimit (encProd encHComHybridWordState cT.enc (s, tbl)) =
+      encHComHybridWordState s := by simp [encProd_apply, undelimit_delimit_append]
+  have hd : dropDelimited (encProd encHComHybridWordState cT.enc (s, tbl)) = cT.enc tbl := by
+    simp [encProd_apply, dropDelimited_delimit_append]
+  rw [hu, hd, hComHybridWordStateDecoder.decode_enc, Cslib.Encoding.length_encProd]
+  split_ifs <;> ring
+
+private theorem queriesSatisfy_callAll {m : ℕ} (k : ℕ) (hk : k ≤ m)
+    (q : ℕ → DynSessionCall ℕ 2 (OTInput (List Bool))) (hq : ∀ j < k, (q j).sid = j) :
+    (callAll k q).QueriesSatisfy fun c => c.sid < m := by
+  induction k with
+  | zero => exact .pure _
+  | succ k ih =>
+    rw [callAll_succ]
+    refine (ih (Nat.le_of_succ_le hk) fun j hj => hq j (Nat.lt_succ_of_lt hj)).bind fun _ => ?_
+    have hsid : (q k).sid < m := (hq k (Nat.lt_succ_self k)).symm ▸ Nat.lt_of_succ_le hk
+    exact (ProbOracleComp.QueriesSatisfy.query
+      (p := fun c : DynSessionCall ℕ 2 (OTInput (List Bool)) => c.sid < m)
+      (q := q k) hsid).bind fun _ => .pure _
+
+/-- Every string-OT subroutine query emitted by one activation of `hComHybrid0Word cap` has
+session identifier strictly below `4 * κ`. -/
+theorem queriesSatisfy_hComHybrid0Word (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (q : (Fin 2 × HComInput) ⊕ HComNetQ) (s : HComHybridWordState) :
+    (((hComHybrid0Word cap κ C).handle q).run s).QueriesSatisfy fun c => c.sid < 4 * κ := by
+  rcases q with ⟨_, _⟩ | nq
+  · exact .pure _
+  · cases nq with
+    | startCommitterSetup =>
+      simp only [hComHybrid0Word, StateT.run, HComHybridWordState.netHandle,
+        HComHybridWordState.netStartCommitterSetup, sendStringOTLoop_eq, bind_assoc, pure_bind]
+      split_ifs
+      · exact .pure _
+      · exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ =>
+          (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ =>
+            (queriesSatisfy_callAll (4 * κ) le_rfl _ fun _ _ => rfl).bind fun _ => .pure _
+    | startVerifierSetup =>
+      simp only [hComHybrid0Word, StateT.run, HComHybridWordState.netHandle,
+        HComHybridWordState.netStartVerifierSetup, chooseStringOTLoop_eq, bind_assoc, pure_bind]
+      split_ifs
+      · exact .pure _
+      · exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ =>
+          (queriesSatisfy_callAll (4 * κ) le_rfl _ fun _ _ => rfl).bind fun _ => .pure _
+    | sendSetupChallenge =>
+      simp only [hComHybrid0Word, StateT.run, HComHybridWordState.netHandle,
+        netSendSetupChallenge_eq]
+      cases s.receiver.chal <;> dsimp only [Option.elim_none, Option.elim_some] <;> split_ifs <;>
+        try exact .pure _
+      refine (queriesSatisfy_callAll (4 * κ) le_rfl _ fun _ _ => rfl).bind fun _ => ?_
+      split_ifs
+      · exact .pure _
+      · exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ => .pure _
+      · exact .pure _
+    | _ => exact .pure _
+
+private theorem queriesSatisfy_liftDynParty {α : Type} {S : ℕ}
+    {prog : ProbOracleComp StringOTDynSpec α}
+    (hp : prog.QueriesSatisfy fun c => (encNat c.sid).length ≤ S) :
+    (liftDynParty (NQ := RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor)
+      (NR := RoutedNetR (OTOutput (List Bool)) OTBackdoorReply) prog).QueriesSatisfy
+      fun q => (encNat q.1).length ≤ S := by
+  induction prog with
+  | pure _ => exact .pure _
+  | liftBind op cont ih =>
+    rw [ProbOracleComp.QueriesSatisfy, OracleComp.QueriesSatisfy.liftBind_iff] at hp
+    cases op with
+    | inl k =>
+      change (OracleComp.query (Sum.inl k) >>= fun u => liftDynParty (cont u)).QueriesSatisfy _
+      exact (OracleComp.QueriesSatisfy.query trivial).bind fun u => ih u (hp.2 u)
+    | inr c =>
+      change (ProbOracleComp.query (c.sid, Sum.inl (c.party, c.input)) >>=
+        fun r => liftDynParty (cont r)).QueriesSatisfy _
+      exact (ProbOracleComp.QueriesSatisfy.query
+        (p := fun q : ℕ × ((Fin 2 × OTInput (List Bool)) ⊕
+          RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor) => (encNat q.1).length ≤ S)
+        (q := (c.sid, Sum.inl (c.party, c.input))) hp.1).bind fun r => ih r (hp.2 r)
+
+private theorem queriesSatisfy_hComWrap (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (ch : hComProtoIface.Channel) (w : List Bool) (s : HComHybridWordState) :
+    (((hComWrapFamily cap κ C).handle (hComProtoIface.decodeQuery ch w)).run s).QueriesSatisfy
+      fun q => (encNat q.1).length ≤ 4 * κ + protoReqLen w := by
+  have hreq := request_decodeQuery_le_protoReqLen ch w
+  have hlt (c : DynSessionCall ℕ 2 (OTInput (List Bool))) (hc : c.sid < 4 * κ) :
+      (encNat c.sid).length ≤ 4 * κ + protoReqLen w :=
+    (length_encNat_le_of_lt_two_pow (hc.trans Nat.lt_two_pow_self)).trans (Nat.le_add_right _ _)
+  generalize hComProtoIface.decodeQuery ch w = q at hreq ⊢
+  rcases q with pq | nq | ⟨sid, rq⟩
+  · exact queriesSatisfy_liftDynParty
+      ((queriesSatisfy_hComHybrid0Word cap κ C (.inl pq) s).mono hlt)
+  · refine queriesSatisfy_liftDynParty ?_
+    simp only [map_eq_bind_pure_comp, Function.comp_def]
+    exact ((queriesSatisfy_hComHybrid0Word cap κ C (.inr nq) s).mono hlt).bind fun _ => .pure _
+  · have hsid : (encNat sid).length ≤ (hComCompNetPort.query (.sub sid rq)).length := by
+      change _ ≤ (true :: encProd encNat fotFixedLenIdealNetPort.query (sid, rq)).length
+      enc_len
+    dsimp only [hComWrapFamily, dynHybridWrap, hybridWrapWith, DynNetQ.split, StateT.run,
+      StateT.lift]
+    simp only [map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
+    exact (ProbOracleComp.QueriesSatisfy.query
+      (p := fun q : ℕ × ((Fin 2 × OTInput (List Bool)) ⊕
+        RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor) =>
+          (encNat q.1).length ≤ 4 * κ + protoReqLen w)
+      (q := (sid, Sum.inr rq))
+      (hsid.trans (hreq.trans (Nat.le_add_left _ _)))).bind fun _ => .pure _
+
+private theorem mem_support_lowerWith_stateMap {ιI σ α β : Type} {I : ιI → Type}
+    {iI : WordInterface I} {lim : ℕ} {f : α → β} {m : StateT σ (ProbOracleComp I) α}
+    {s : σ} {y : β × σ}
+    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith iI lim ((f <$> m).run s))) :
+    ∃ z ∈ OracleComp.support (ProbOracleComp.lowerWith iI lim (m.run s)), (f z.1, z.2) = y := by
+  rw [StateT.run_map, ProbOracleComp.lowerWith_map] at hy
+  obtain ⟨⟨a, s'⟩, hz, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
+  exact ⟨(a, s'), hz, rfl⟩
+
+private theorem step_corruptRouter_fotFixedLen {len : ℕ → ℕ}
+    {certOT : PPTCertificate (fotFixedLen len).toProtocol WordInterface.empty
+      (WordInterface.protocol fotFixedLenPartyPort fotBoolBackPort)}
+    (hOT : StepPolyBounded certOT 11 0) (p : PPTParam 2)
+    (e : (Fin 2 × OTInput (List Bool)) ⊕ RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor)
+    (st : ((fotFixedLen len).toProtocol p.secParam p.corrupted).State)
+    {y : protocolSpec 2 (OTInput (List Bool)) (OTOutput (List Bool))
+      (RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor)
+      (RoutedNetR (OTOutput (List Bool)) OTBackdoorReply) e ×
+      ((fotFixedLen len).toProtocol p.secParam p.corrupted).State}
+    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+      (((corruptRouter p.corrupted ((fotFixedLen len).toProtocol p.secParam p.corrupted)).handle
+        e).run st))) :
+    (otRoutedIface.reply e y.1).length ≤
+        ((certOT.codec p.secParam p.corrupted).enc st).length + 12 ∧
+      ((certOT.codec p.secParam p.corrupted).enc y.2).length ≤
+        ((certOT.codec p.secParam p.corrupted).enc st).length + 11 := by
+  have hnone : (fotFixedLenPartyPort.reply none).length = 0 :=
+    length_fotFixedLenPartyPort_reply none
+  rcases e with ⟨i, x⟩ | ⟨i, x⟩ | bq
+  · by_cases hi : i ∈ p.corrupted
+    · rw [corruptRouter_handle_inl_of_mem _ _ hi] at hy
+      cases WordInterface.eq_of_mem_lowerWith_pure hy
+      exact ⟨by
+        change (fotFixedLenPartyPort.reply none).length ≤ _
+        omega, Nat.le_add_right _ _⟩
+    · rw [corruptRouter_handle_inl_of_notMem _ _ hi] at hy
+      have h := hOT p (.inl (i, x)) st y hy
+      simp only [pow_zero, mul_one] at h
+      exact ⟨h.1.trans (Nat.add_le_add_left (by omega) _), h.2⟩
+  · by_cases hi : i ∈ p.corrupted
+    · rw [corruptRouter_handle_inr_inl_of_mem _ _ hi] at hy
+      obtain ⟨z, hz, rfl⟩ := mem_support_lowerWith_stateMap
+        (f := Sum.inl (β := OTBackdoorReply))
+        (m := ((fotFixedLen len).toProtocol p.secParam p.corrupted).handle (.inl (i, x)))
+        (s := st) (y := y) hy
+      have h := hOT p (.inl (i, x)) st z hz
+      simp only [pow_zero, mul_one] at h
+      exact ⟨by
+        change (false :: fotFixedLenPartyPort.reply z.1).length ≤ _
+        simp only [List.length_cons]
+        exact Nat.succ_le_succ h.1, h.2⟩
+    · rw [corruptRouter_handle_inr_inl_of_notMem _ _ hi] at hy
+      cases WordInterface.eq_of_mem_lowerWith_pure hy
+      exact ⟨by
+        change (false :: fotFixedLenPartyPort.reply none).length ≤ _
+        simp only [List.length_cons]
+        omega, Nat.le_add_right _ _⟩
+  · rw [corruptRouter_handle_inr_inr] at hy
+    obtain ⟨z, hz, rfl⟩ := mem_support_lowerWith_stateMap
+      (f := Sum.inr (α := Option (OTOutput (List Bool))))
+      (m := ((fotFixedLen len).toProtocol p.secParam p.corrupted).handle (.inr bq))
+      (s := st) (y := y) hy
+    have h := hOT p (.inr bq) st z hz
+    simp only [pow_zero, mul_one] at h
+    exact ⟨by
+      change (true :: fotBoolBackPort.reply z.1).length ≤ _
+      simp only [List.length_cons]
+      exact Nat.succ_le_succ h.1, h.2⟩
+
+private theorem step_otRouter {SID : Type} [DecidableEq SID] {encSID : SID ↪ List Bool}
+    (dSID : Decoder encSID) {len : ℕ → ℕ}
+    {certOT : PPTCertificate (fotFixedLen len).toProtocol WordInterface.empty
+      (WordInterface.protocol fotFixedLenPartyPort fotBoolBackPort)}
+    (hOT : StepPolyBounded certOT 11 0) (p : PPTParam 2) {initB S : ℕ}
+    (hinit : ((certOT.codec p.secParam p.corrupted).enc { msgLen := len p.secParam }).length ≤
+      initB)
+    (q : SID × ((Fin 2 × OTInput (List Bool)) ⊕ RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor))
+    (tbl : List (SID × (corruptRouter p.corrupted
+      ((fotFixedLen len).toProtocol p.secParam p.corrupted)).State))
+    (y : protocolSpec 2 (OTInput (List Bool)) (OTOutput (List Bool))
+      (RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor)
+      (RoutedNetR (OTOutput (List Bool)) OTBackdoorReply) q.2 ×
+      List (SID × (corruptRouter p.corrupted
+        ((fotFixedLen len).toProtocol p.secParam p.corrupted)).State))
+    (hsid : (encSID q.1).length ≤ S)
+    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+      (((dynSessionRouterWord (SID := SID) p.corrupted
+        ((fotFixedLen len).toProtocol p.secParam p.corrupted)).handle q).run tbl))) :
+    let cT := assocTableCodec dSID (certOT.codec p.secParam p.corrupted)
+    let G := 4 * S + 2 * initB + 25
+    ((WordInterface.dynSession dSID otRoutedIface).reply q y.1).length ≤ (cT.enc tbl).length + G ∧
+      (cT.enc y.2).length ≤ (cT.enc tbl).length + G := by
+  rcases q with ⟨sid, e⟩
+  dsimp only at hsid
+  dsimp only [dynSessionRouterWord, parFinLazyWord, StateT.run] at hy
+  let M := corruptRouter p.corrupted ((fotFixedLen len).toProtocol p.secParam p.corrupted)
+  let sc : WordCodec M.State := certOT.codec p.secParam p.corrupted
+  let st0 : M.State := ({ msgLen := len p.secParam } : FixedLenOTState)
+  have hinit' : (sc.enc st0).length ≤ initB := hinit
+  obtain ⟨st, hst, hrest⟩ : ∃ st : M.State,
+      (tbl.lookup sid = some st ∨ (tbl.lookup sid = none ∧ st = st0)) ∧
+      y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+        ((M.handle e).run st >>=
+          fun x => pure (x.1, Cslib.ForMathlib.List.upsertAssoc sid x.2 tbl))) := by
+    cases hlk : tbl.lookup sid with
+    | some st =>
+      rw [hlk] at hy
+      simp only [pure_bind] at hy
+      exact ⟨st, .inl rfl, hy⟩
+    | none =>
+      have hinitM : (corruptRouter p.corrupted
+          ((fotFixedLen len).toProtocol p.secParam p.corrupted)).init = pure st0 := rfl
+      rw [hlk, hinitM] at hy
+      simp only [ProbOracleComp.sample_pure, pure_bind] at hy
+      exact ⟨st0, .inr ⟨rfl, rfl⟩, hy⟩
+  obtain ⟨⟨r, st'⟩, hr, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp hrest
+  cases WordInterface.eq_of_mem_lowerWith_pure hret
+  obtain ⟨hrep, hsz⟩ := step_corruptRouter_fotFixedLen hOT p e st hr
+  have hrep' : (otRoutedIface.reply e r).length ≤ (sc.enc st).length + 12 := hrep
+  have hsz' : (sc.enc st').length ≤ (sc.enc st).length + 11 := hsz
+  change (otRoutedIface.reply e r).length ≤
+      (encList (encProd encSID sc.enc) tbl).length + (4 * S + 2 * initB + 25) ∧
+    (encList (encProd encSID sc.enc) (Cslib.ForMathlib.List.upsertAssoc sid st' tbl)).length ≤
+      (encList (encProd encSID sc.enc) tbl).length + (4 * S + 2 * initB + 25)
+  rcases hst with hlk | ⟨hlk, rfl⟩
+  · have hle := length_le_encList_of_lookup_some encSID sc.enc hlk
+    have hbal := length_encList_upsertAssoc_of_some (encProd encSID sc.enc) st' hlk
+    exact ⟨by omega, by enc_len at hbal ⊢⟩
+  · have hadd := length_encList_upsertAssoc_of_none (encProd encSID sc.enc) st' hlk
+    exact ⟨by omega, by enc_len at hadd ⊢⟩
+
+private theorem repliesFitOn_of_step {ιJ α σ : Type} {J : ιJ → Type}
+    {m : Machine OracleSpec.empty J} {iJ : WordInterface J} {b G L : ℕ}
+    {qPred : ιJ → Prop} {sz : m.State → ℕ}
+    (step : ∀ q s (y : J q × m.State), qPred q →
+      y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty b ((m.handle q).run s)) →
+      (iJ.reply q y.1).length ≤ sz s + G ∧ sz y.2 ≤ sz s + G)
+    (o : WordInterface.empty.Channel × List Bool → StateT σ PMF (List Bool))
+    (prog : ProbOracleComp J α) :
+    ∀ {k : ℕ} (s : m.State) (t : σ), prog.IsQueryBounded k → prog.QueriesSatisfy qPred →
+      sz s + k * G ≤ L → RepliesFitOn m WordInterface.empty iJ b L o prog s t := by
+  induction prog with
+  | pure a => exact fun s t _ _ _ => .pure a s t
+  | liftBind op cont ih =>
+    intro k s t hk hq hL
+    obtain ⟨hle, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hk
+    rw [ProbOracleComp.QueriesSatisfy, OracleComp.QueriesSatisfy.liftBind_iff] at hq
+    cases op with
+    | inl _ => exact .coin fun u => ih u s t (hcont u) (hq.2 u) hL
+    | inr q =>
+      dsimp only [Sum.elim_inr] at hle hcont
+      have hmul : (k - 1) * G + G = k * G := by
+        rw [← Nat.succ_mul, Nat.succ_eq_add_one, Nat.sub_add_cancel hle]
+      refine .query (fun x hx => ?_) (fun x hx => ?_)
+      · exact (step q s x.1 hq.1 (ProbOracleComp.mem_support_of_mem o hx)).1.trans (by omega)
+      · have hs := (step q s x.1 hq.1 (ProbOracleComp.mem_support_of_mem o hx)).2
+        exact ih x.1.1 x.1.2 x.2 (hcont x.1.1) (hq.2 x.1.1) (by omega)
+
+private theorem runFrom_support_of_step {ιJ α : Type} {J : ιJ → Type}
+    {m : Machine OracleSpec.empty J} {iJ : WordInterface J} {b G L : ℕ}
+    {qPred : ιJ → Prop} {sz : m.State → ℕ}
+    (step : ∀ q s (y : J q × m.State), qPred q →
+      y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty b ((m.handle q).run s)) →
+      (iJ.reply q y.1).length ≤ sz s + G ∧ sz y.2 ≤ sz s + G)
+    (prog : ProbOracleComp J α) :
+    ∀ {k : ℕ} (s : m.State) (x : α × m.State), prog.IsQueryBounded k → prog.QueriesSatisfy qPred →
+      sz s + k * G ≤ L →
+      x ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty b (m.runFrom prog s)) →
+      x.1 ∈ OracleComp.support (ProbOracleComp.lowerWith iJ L prog) ∧ sz x.2 ≤ sz s + k * G := by
+  induction prog with
+  | pure a =>
+    intro _ s x _ _ _ hx
+    obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hx
+    exact ⟨by simp [ProbOracleComp.lowerWith, OracleComp.support], Nat.le_add_right _ _⟩
+  | liftBind op cont ih =>
+    intro k s x hk hq hL hx
+    obtain ⟨hle, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hk
+    rw [ProbOracleComp.QueriesSatisfy, OracleComp.QueriesSatisfy.liftBind_iff] at hq
+    cases op with
+    | inl r =>
+      change x ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty b
+        (m.runFrom (ProbOracleComp.sample (ProbComp.unifFin r) >>= cont) s)) at hx
+      rw [Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left] at hx
+      obtain ⟨u, _, hu⟩ := WordInterface.mem_lowerWith_bind_iff.mp hx
+      obtain ⟨h1, h2⟩ := ih u s x (hcont u) (hq.2 u) hL hu
+      exact ⟨OracleComp.mem_supportWith_bind_iff.mpr
+        ⟨u, by simp [PMF.uniformOfFintype_apply], h1⟩, h2⟩
+    | inr q =>
+      dsimp only [Sum.elim_inr] at hle hcont
+      have hmul : (k - 1) * G + G = k * G := by
+        rw [← Nat.succ_mul, Nat.succ_eq_add_one, Nat.sub_add_cancel hle]
+      change x ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty b
+        (m.runFrom (ProbOracleComp.query q >>= cont) s)) at hx
+      rw [Machine.runFrom_bind, Machine.runFrom_query, ProbOracleComp.lowerWith_bind] at hx
+      obtain ⟨y, hy, hrest⟩ := OracleComp.mem_supportWith_bind_iff.mp hx
+      obtain ⟨hrep, hsz⟩ := step q s y hq.1 hy
+      obtain ⟨h1, h2⟩ := ih y.1 y.2 x (hcont y.1) (hq.2 y.1) (by omega) hrest
+      exact ⟨OracleComp.mem_supportWith_bind_iff.mpr
+        ⟨y.1, WordInterface.mem_support_lowerWith_query iJ q y.1 L (by omega), h1⟩, by omega⟩
+
+private theorem isQueryBounded_hComWrap (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (q : (Fin 2 × HComInput) ⊕ HComCompNetQ) (s : HComHybridWordState) :
+    (((hComWrapFamily cap κ C).handle q).run s).IsQueryBounded (8 * κ + 2) := by
+  have hb := (isBounded_dynHybridWrap
+    (NQ := RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor)
+    (NR := RoutedNetR (OTOutput (List Bool)) OTBackdoorReply)
+    (hComHybrid0Word_polyBounded cap κ C)).2 q s
+  exact (hb.of_le fun | .inl _ => Nat.zero_le _ | .inr _ => le_rfl).mono (by simp)
+
+private theorem runWith_padded_hComProto_eq {cap : ℕ → ℕ}
+    (certA : PPTCertificate (hComWrapFamily cap) otSessIface hComProtoIface)
+    (hcodecA : certA.codec = fun _ _ => WordCodec.ofDecoder hComHybridWordStateDecoder)
+    (certD : PPTCertificate (otRouterFamily (hComOTLen cap)) WordInterface.empty otSessIface)
+    (p : PPTParam 2) (ch : hComProtoIface.Channel) (w sw : List Bool) (L : ℕ) {σ : Type}
+    (o : WordInterface.empty.Channel × List Bool → StateT σ PMF (List Bool)) (t : σ)
+    (hfit : RepliesFitOn (otRouterFamily (hComOTLen cap) p.secParam p.corrupted)
+      WordInterface.empty otSessIface p.replyBound L o
+      (((hComWrapFamily cap p.secParam p.corrupted).handle
+        (hComProtoIface.decodeQuery ch w)).run
+        (hComHybridWordStateDecoder.decode (undelimit (undelimit sw))))
+      ((certD.codec p.secParam p.corrupted).decode (dropDelimited (undelimit sw))) t) :
+    let post (res : (List Bool × List Bool) × List Bool) : List Bool × List Bool :=
+      (res.1.1, padJointWord p.secParam (encProd encBits encBits (res.1.2, res.2)))
+    let cD := certD.codec p.secParam p.corrupted
+    ProbOracleComp.runWith o (post <$>
+      (OracleComp.interpret
+        (OracleComp.sumHandler
+          (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+          (wordHandle (otRouterFamily (hComOTLen cap)) WordInterface.empty otSessIface
+            certD.codec p))
+        (wordHandle (hComWrapFamily cap) otSessIface hComProtoIface certA.codec
+          (p.withCap L) (ch, w) (undelimit (undelimit sw)))).run
+        (cD.enc (cD.decode (dropDelimited (undelimit sw))))) t =
+    ProbOracleComp.runWith o (wordHandle (hComProtocol0Word cap) WordInterface.empty hComProtoIface
+      (fun κ C => paddedJointCodec κ (certD.codec κ C)) p (ch, w) sw) t := by
+  let q := hComProtoIface.decodeQuery ch w
+  let sa := hComHybridWordStateDecoder.decode (undelimit (undelimit sw))
+  let sd := (certD.codec p.secParam p.corrupted).decode (dropDelimited (undelimit sw))
+  let prog := ((hComWrapFamily cap p.secParam p.corrupted).handle q).run sa
+  have hstep := runWith_wordHandle_lowerWith_eq_runWith_lowerWith_runFrom_of_repliesFit
+    (otRouterFamily (hComOTLen cap)) WordInterface.empty otSessIface certD.codec p
+    L prog o sd t hfit
+  have hwA : wordHandle (hComWrapFamily cap) otSessIface hComProtoIface certA.codec
+      (p.withCap L) (ch, w) (undelimit (undelimit sw)) =
+      (fun r => (hComProtoIface.reply q r.1, encHComHybridWordState r.2)) <$>
+        ProbOracleComp.lowerWith otSessIface L prog := by
+    simp only [wordHandle, hcodecA, PPTParam.withCap]
+    rfl
+  have hwR : wordHandle (hComProtocol0Word cap) WordInterface.empty hComProtoIface
+      (fun κ C => paddedJointCodec κ (certD.codec κ C)) p (ch, w) sw =
+      (fun r => (hComProtoIface.reply q r.1,
+          (paddedJointCodec p.secParam (certD.codec p.secParam p.corrupted)).enc r.2)) <$>
+        (Equiv.prodAssoc _ _ _ <$> ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+          ((otRouterFamily (hComOTLen cap) p.secParam p.corrupted).runFrom prog sd)) := by
+    rw [← ProbOracleComp.lowerWith_map]
+    rfl
+  dsimp only
+  dsimp only [sd] at hstep
+  rw [hwA, hwR]
+  simp only [OracleComp.interpret_map, StateT.run_map, ProbOracleComp.runWith_map]
+  rw [hstep]
+  simp only [PMF.map_comp]
+  rfl
+
+private theorem oppt_padded_hComProto_handle {cap : ℕ → ℕ}
+    (certA : PPTCertificate (hComWrapFamily cap) otSessIface hComProtoIface)
+    (hcodecA : certA.codec = fun _ _ => WordCodec.ofDecoder hComHybridWordStateDecoder)
+    (certD : PPTCertificate (otRouterFamily (hComOTLen cap)) WordInterface.empty otSessIface)
+    (extra : PPTParam 2 → List Bool → ℕ)
+    (hextra : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => extra x.1 x.2)
+      (encProd (encPPTParam 2) encBits) encUnary)
+    (hfits : ∀ (p : PPTParam 2) (ch : hComProtoIface.Channel) (w : List Bool)
+      (s : HComHybridWordState)
+      (tbl : (otRouterFamily (hComOTLen cap) p.secParam p.corrupted).State) (σ : Type)
+      (o : WordInterface.empty.Channel × List Bool → StateT σ PMF (List Bool)) (t : σ),
+      RepliesFitOn (otRouterFamily (hComOTLen cap) p.secParam p.corrupted)
+        WordInterface.empty otSessIface p.replyBound
+        (((certD.codec p.secParam p.corrupted).enc tbl).length + extra p w) o
+        (((hComWrapFamily cap p.secParam p.corrupted).handle
+          (hComProtoIface.decodeQuery ch w)).run s) tbl t) :
+    IsOraclePPTOn (encHandlerCall (encPPTParam 2) (encFinite hComProtoIface.Channel) encBits)
+      (encProd encBits encBits) fun x =>
+        wordHandle (hComProtocol0Word cap) WordInterface.empty hComProtoIface
+          (fun κ C => paddedJointCodec κ (certD.codec κ C)) x.1 x.2.1 x.2.2 := by
+  let W := WordCodec.callEnc (ch := hComProtoIface.Channel) 2
+  have _ := WordCodec.call_param_pt (n := 2) (ch := hComProtoIface.Channel)
+  have _ := WordCodec.call_ch_pt (n := 2) (ch := hComProtoIface.Channel)
+  have _ := WordCodec.call_pay_pt (n := 2) (ch := hComProtoIface.Channel)
+  have _ := WordCodec.call_sw_pt (n := 2) (ch := hComProtoIface.Channel)
+  let initD (x : WordCodec.Call 2 hComProtoIface.Channel) : List Bool :=
+    let c := certD.codec x.param.secParam x.param.corrupted
+    c.enc (c.decode (dropDelimited (undelimit x.stateWord)))
+  have hinitD : ComputableInPolyTime initD W encBits :=
+    certD.normalize.comp (g := fun x : WordCodec.Call 2 hComProtoIface.Channel =>
+      (x.param, dropDelimited (undelimit x.stateWord))) (by realize_ppt)
+  let lim (x : WordCodec.Call 2 hComProtoIface.Channel) : ℕ :=
+    (initD x).length + extra x.param x.request.payload
+  have hprep : ComputableInPolyTime (fun x : WordCodec.Call 2 hComProtoIface.Channel =>
+      (x.param.withCap (lim x), (x.request.channel, x.request.payload),
+        undelimit (undelimit x.stateWord)))
+      W (encHandlerCall (encPPTParam 2) (encFinite hComProtoIface.Channel) encBits) := by
+    unfold lim PPTParam.withCap encHandlerCall
+    realize_ppt
+  have hD : IsOraclePPTOn (Operation := WordInterface.empty.Channel)
+      (encProd W (encProd (encProd (encFinite otSessIface.Channel) encBits) encBits))
+      (encProd encBits encBits)
+      (fun x => wordHandle (otRouterFamily (hComOTLen cap)) WordInterface.empty otSessIface
+        certD.codec x.1.param x.2.1 x.2.2) :=
+    certD.handle.preprocess (prepare := fun x :
+        WordCodec.Call 2 hComProtoIface.Channel ×
+          (otSessIface.Channel × List Bool) × List Bool => (x.1.param, x.2)) (by
+      unfold encHandlerCall
+      realize_ppt)
+  have hg := certD.growth_poly.comp (show ComputableInPolyTime
+      (fun x : WordCodec.Call 2 hComProtoIface.Channel × List Bool => (x.1.param, x.2))
+      (encProd W encBits) (encProd (encPPTParam 2) encBits) by
+        realize_ppt).polyBounded_length
+  have hsim := IsOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth
+    (Operation := otSessIface.Channel) (External := WordInterface.empty.Channel)
+    (operationEncoding := encFinite otSessIface.Channel)
+    (program := fun y : PPTParam 2 × (hComProtoIface.Channel × List Bool) × List Bool =>
+      wordHandle (hComWrapFamily cap) otSessIface hComProtoIface certA.codec y.1 y.2.1 y.2.2)
+    (handler := fun x => wordHandle (otRouterFamily (hComOTLen cap)) WordInterface.empty
+      otSessIface certD.codec x.param)
+    certA.handle hprep hD hinitD
+    (fun x s => s ∈ Set.range (certD.codec x.param.secParam x.param.corrupted).enc)
+    (fun _ => ⟨_, rfl⟩) hg
+    (fun x req s hinv r hr => certD.preserve_wordHandle x.param req s hinv r hr)
+  let post (x : WordCodec.Call 2 hComProtoIface.Channel)
+      (res : (List Bool × List Bool) × List Bool) : List Bool × List Bool :=
+    (res.1.1, padJointWord x.param.secParam (encProd encBits encBits (res.1.2, res.2)))
+  have hpost : ComputableInPolyTime (fun z => post z.1 z.2)
+      (encProd W (encProd (encProd encBits encBits) encBits)) (encProd encBits encBits) := by
+    have _ := computable_padJointWord
+    unfold post W
+    realize_ppt
+  exact ((hsim.map_with (f := post) hpost).preprocess (WordCodec.callEnc_of_handler 2)).congr
+    fun ⟨p, ⟨ch, w⟩, sw⟩ σ o t =>
+      runWith_padded_hComProto_eq certA hcodecA certD p ch w sw (lim ⟨p, ⟨ch, w⟩, sw⟩) o t
+        (hfits p ch w _ _ σ o t)
+
+private theorem chal_growth_hComWrap (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) {L : ℕ}
+    (q : (Fin 2 × HComInput) ⊕ HComCompNetQ) (s : HComHybridWordState)
+    {y : protocolSpec 2 HComInput HComOutput HComCompNetQ HComCompNetR q × HComHybridWordState}
+    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith otSessIface L
+      (((hComWrapFamily cap κ C).handle q).run s))) :
+    (encHComHybridWordState y.2).length +
+        (if y.2.receiver.chal.isNone then 32 * κ * L else 0) ≤
+      (encHComHybridWordState s).length +
+        (if s.receiver.chal.isNone then 32 * κ * L else 0) +
+        16 * (hComProtoIface.request q).length + 64 * ((κ + 1) * (cap κ + κ + 1)) := by
+  rcases q with pq | nq | ⟨sid, rq⟩
+  · dsimp only [hComWrapFamily, dynHybridWrap, hybridWrapWith, StateT.run] at hy
+    rw [support_lowerWith_liftDynParty] at hy
+    exact length_hComHybrid0Word_handle_chal_le cap κ C otIface
+      (fun q u hu => delivered_length_le q u hu) (.inl pq) s hy
+  · dsimp only [hComWrapFamily, dynHybridWrap, hybridWrapWith, DynNetQ.split, StateT.run] at hy
+    rw [support_lowerWith_liftDynParty] at hy
+    obtain ⟨z, hz, rfl⟩ := mem_support_lowerWith_stateMap (iI := otIface)
+      (f := Sum.inl (β := RoutedNetR (OTOutput (List Bool)) OTBackdoorReply))
+      (m := (hComHybrid0Word cap κ C).handle (.inr nq)) (s := s) (y := y) hy
+    have hg := length_hComHybrid0Word_handle_chal_le cap κ C otIface
+      (fun q u hu => delivered_length_le q u hu) (.inr nq) s hz
+    have hnq : (hComNetPort.query nq).length ≤ (hComCompNetPort.query (.outer nq)).length := by
+      change _ ≤ (false :: hComNetPort.query nq).length
+      simp
+    dsimp only [hComProtoIface, WordInterface.protocol, WordInterface.sum,
+      WordInterface.net, Sum.elim_inr] at hg ⊢
+    omega
+  · dsimp only [hComWrapFamily, dynHybridWrap, hybridWrapWith, DynNetQ.split, StateT.run,
+      StateT.lift] at hy
+    obtain ⟨_, -, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
+    cases WordInterface.eq_of_mem_lowerWith_pure hret
+    dsimp only
+    omega
+
+private theorem preserve_hComProtocol0Word (cap : ℕ → ℕ)
+    {certOT : PPTCertificate (fotFixedLen (hComOTLen cap)).toProtocol WordInterface.empty
+      (WordInterface.protocol fotFixedLenPartyPort fotBoolBackPort)}
+    (hOT : StepPolyBounded certOT 11 0) (initB : PPTParam 2 → ℕ)
+    (hinit : ∀ p, ((certOT.codec p.secParam p.corrupted).enc
+      { msgLen := hComOTLen cap p.secParam }).length ≤ initB p)
+    (p : PPTParam 2) (req : hComProtoIface.Channel × List Bool)
+    (st : (hComProtocol0Word cap p.secParam p.corrupted).State) (res : List Bool × List Bool)
+    (hres : res ∈ OracleComp.support (wordHandle (hComProtocol0Word cap) WordInterface.empty
+      hComProtoIface
+      (fun κ C => paddedJointCodec κ (assocTableCodec Decoder.nat (certOT.codec κ C))) p req
+      ((paddedJointCodec p.secParam
+        (assocTableCodec Decoder.nat (certOT.codec p.secParam p.corrupted))).enc st))) :
+    let extra := (8 * p.secParam + 2) *
+      (4 * (4 * p.secParam + protoReqLen req.2) + 2 * initB p + 25)
+    res.2.length ≤ ((paddedJointCodec p.secParam
+        (assocTableCodec Decoder.nat (certOT.codec p.secParam p.corrupted))).enc st).length +
+      (4 * (32 * p.secParam * extra + 16 * protoReqLen req.2 +
+        64 * ((p.secParam + 1) * (cap p.secParam + p.secParam + 1))) + 2 * extra) := by
+  intro extra
+  let cT := assocTableCodec Decoder.nat (certOT.codec p.secParam p.corrupted)
+  let s : HComHybridWordState := st.1
+  let tbl : List (ℕ × ((fotFixedLen (hComOTLen cap)).toProtocol p.secParam p.corrupted).State) :=
+    st.2
+  have hres' : res ∈ OracleComp.support
+      ((fun result => (hComProtoIface.reply (hComProtoIface.decodeQuery req.1 req.2) result.1,
+          (paddedJointCodec p.secParam cT).enc result.2)) <$>
+        ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+          (((hComProtocol0Word cap p.secParam p.corrupted).handle
+            (hComProtoIface.decodeQuery req.1 req.2)).run
+            ((paddedJointCodec p.secParam cT).decode
+              ((paddedJointCodec p.secParam cT).enc (s, tbl))))) := hres
+  rw [(paddedJointCodec p.secParam cT).decode_enc] at hres'
+  obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres'
+  simp only [hComProtocol0Word, composeDynWord, Machine.comp, StateT.run,
+    ProbOracleComp.lowerWith_map] at hy
+  obtain ⟨⟨⟨rep, s'⟩, tbl'⟩, hv, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
+  let L := (cT.enc tbl).length + extra
+  obtain ⟨hcaller, htbl⟩ := runFrom_support_of_step
+    (m := otRouterFamily (hComOTLen cap) p.secParam p.corrupted) (iJ := otSessIface)
+    (sz := fun t => (cT.enc t).length)
+    (step := step_otRouter Decoder.nat hOT p (hinit p)) _ tbl ((rep, s'), tbl')
+    (isQueryBounded_hComWrap cap p.secParam p.corrupted _ s)
+    (queriesSatisfy_hComWrap cap p.secParam p.corrupted req.1 req.2 s) (le_refl L) hv
+  have hcg := chal_growth_hComWrap cap p.secParam p.corrupted _ s (y := (rep, s')) hcaller
+  have hreq := request_decodeQuery_le_protoReqLen req.1 req.2
+  have htbl' : (cT.enc tbl').length ≤ (cT.enc tbl).length + extra := htbl
+  have hp1 : (if s'.receiver.chal.isNone then 32 * p.secParam * (cT.enc tbl').length else 0) ≤
+      (if s'.receiver.chal.isNone then 32 * p.secParam * L else 0) := by
+    split_ifs
+    exacts [Nat.mul_le_mul_left _ htbl', le_rfl]
+  have hp2 : (if s.receiver.chal.isNone then 32 * p.secParam * L else 0) ≤
+      (if s.receiver.chal.isNone then 32 * p.secParam * (cT.enc tbl).length else 0) +
+        32 * p.secParam * extra := by
+    split_ifs
+    exacts [by simp only [L, Nat.mul_add, le_refl], Nat.zero_le _]
+  dsimp only at hcg
+  refine (length_paddedJointCodec p.secParam cT s' tbl').le.trans (le_trans ?_
+    (Nat.add_le_add_right (length_paddedJointCodec p.secParam cT s tbl).ge _))
+  omega
+
+private noncomputable def hComProtocol0WordCertificate {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encUnary)
+    {certOT : PPTCertificate (fotFixedLen (hComOTLen cap)).toProtocol WordInterface.empty
+      (WordInterface.protocol fotFixedLenPartyPort fotBoolBackPort)}
+    (hOT : StepPolyBounded certOT 11 0) (initB : PPTParam 2 → ℕ)
+    (hinitB_le : ∀ p, ((certOT.codec p.secParam p.corrupted).enc
+      { msgLen := hComOTLen cap p.secParam }).length ≤ initB p)
+    (hinitB_pt : ComputableInPolyTime initB (encPPTParam 2) encUnary) :
+    PPTCertificate (hComProtocol0Word cap) WordInterface.empty hComProtoIface :=
+  let certA := (hComHybrid0WordCertificate hcap).dynHybridWrap Decoder.nat fotFixedLenIdealNetPort
+  let certD := (certOT.routeCorrupt (WordPort.computable_partyIndex fotBitsIn)).parFinLazyWord
+    Decoder.nat
+  have hcodecD : certD.codec =
+      fun κ C => assocTableCodec Decoder.nat (certOT.codec κ C) :=
+    funext fun κ => funext fun C => PPTCertificate.parFinLazyWord_codec Decoder.nat _ κ C
+  let extra (p : PPTParam 2) (w : List Bool) : ℕ :=
+    (8 * p.secParam + 2) * (4 * (4 * p.secParam + protoReqLen w) + 2 * initB p + 25)
+  have hextra : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => extra x.1 x.2)
+      (encProd (encPPTParam 2) encBits) encUnary := by
+    have _ := computable_protoReqLen
+    unfold extra
+    realize_ppt
+  let growth (p : PPTParam 2) (w : List Bool) : ℕ :=
+    4 * (32 * p.secParam * extra p w + 16 * protoReqLen w +
+      64 * ((p.secParam + 1) * (cap p.secParam + p.secParam + 1))) + 2 * extra p w
+  have hgrowth_pt : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => growth x.1 x.2)
+      (encProd (encPPTParam 2) encBits) encUnary := by
+    have _ := computable_protoReqLen
+    unfold growth
+    realize_ppt
+  have hbaseNorm := WordCodec.normalize_prod
+    (fun _ : PPTParam 2 => WordCodec.ofDecoder hComHybridWordStateDecoder)
+    (fun p : PPTParam 2 => certD.codec p.secParam p.corrupted)
+    (WordCodec.computable_normalize_ofDecoder hComHybridWordStateDecoder) certD.normalize
+  have hpad := computable_padJointWord
+  { codec κ C := paddedJointCodec κ (certD.codec κ C)
+    init := ((WordCodec.init_prod
+      (fun _ : PPTParam 2 => WordCodec.ofDecoder hComHybridWordStateDecoder)
+      (fun p : PPTParam 2 => certD.codec p.secParam p.corrupted)
+      (hComHybrid0WordCertificate hcap).init certD.init).map_with
+        (f := fun p w => padJointWord p.secParam w) (by realize_ppt)).congr fun p => by
+      simp only [ProbComp.eval_map, PMF.map_comp, Function.comp_def]
+      rfl
+    handle := oppt_padded_hComProto_handle certA
+      (PPTCertificate.dynHybridWrap_codec Decoder.nat _ _) certD extra hextra
+      fun p ch w s tbl _ o t => by
+        rw [hcodecD]
+        exact repliesFitOn_of_step
+          (m := otRouterFamily (hComOTLen cap) p.secParam p.corrupted) (iJ := otSessIface)
+          (sz := fun t => ((assocTableCodec Decoder.nat
+            (certOT.codec p.secParam p.corrupted)).enc t).length)
+          (step_otRouter Decoder.nat hOT p (hinitB_le p)) o _ tbl t
+          (isQueryBounded_hComWrap cap p.secParam p.corrupted _ s)
+          (queriesSatisfy_hComWrap cap p.secParam p.corrupted ch w s) le_rfl
+    normalize := (hpad.comp
+      ((by realize_ppt : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => x.1.secParam)
+          (encProd (encPPTParam 2) encBits) encUnary).prod
+        (hbaseNorm.comp (by realize_ppt : ComputableInPolyTime
+          (fun x : PPTParam 2 × List Bool => (x.1, undelimit x.2))
+          (encProd (encPPTParam 2) encBits) (encProd (encPPTParam 2) encBits))))).of_enc_eq
+      fun _ => rfl
+    growth := growth
+    growth_poly := hgrowth_pt.polyBounded_length.mono fun _ => by simp
+    preserve p req st res hres := by
+      rw [hcodecD] at hres ⊢
+      exact preserve_hComProtocol0Word cap hOT initB hinitB_le p req st res hres }
+
+/-- **Strict PPT of the composed word-state commitment protocol:** in the two-party word-port UC
+model over `hcomPartyPort` and `hComCompNetPort`, `hComProtocol0Word cap` (composing
+`hComHybrid0Word cap` with `fotFixedLen (hComOTLen cap)` via `composeDynWord`) is uniform strict PPT
+whenever `cap` is computable in polynomial time from unary `κ` to unary. -/
+theorem hComProtocol0Word_isPPT {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encUnary) :
+    (hComProtocol0Word cap).IsPPT hcomPartyPort hComCompNetPort := by
+  have hlen : ComputableInPolyTime (hComOTLen cap) encUnary encUnary := by
+    unfold hComOTLen
+    realize_ppt
+  obtain ⟨certOT, hOT⟩ := fotFixedLen_exists_stepPolyBounded hlen
+  obtain ⟨cI, dI, hI⟩ := certOT.init.length_le
+  refine ⟨hComProtocol0WordCertificate hcap hOT
+    (fun p => cI * ((encPPTParam 2 p).length + 1) ^ dI)
+    (fun p => hI p _ (by
+      simp only [IdealFunctionality.toProtocol, fotFixedLen, map_pure, ProbComp.eval_pure,
+        PMF.mem_support_pure_iff]
+      rfl)) ?_⟩
+  have _ := ComputableInPolyTime.encoding_length (encPPTParam 2)
+  realize_ppt
+
+end ComposedPPT
 
 /-! ### Instantiation checks -/
 

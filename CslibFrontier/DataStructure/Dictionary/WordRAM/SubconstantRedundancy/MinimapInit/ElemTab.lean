@@ -31,8 +31,9 @@ original initializer for those sorted ID lists: given a populated persistent Pas
 lookup-table construction and the dynamic dictionary open under `#5349`. The deterministic
 `initElemCost = 6 * uLeaf * chooseUn` bound counts Word-RAM memory operations (at most `2` for
 the Pascal read and `4` when writing a selected ID), separate from native Word-RAM instruction cost
-(`C * (memoryCost + 1)`) and the `work = 0` parameter of `realizes_initElem`; the `WordEncoding`
-wrapper, validity bundle, and realizations here are original formalization infrastructure.
+(`C * (memoryCost + 1)`) and the `work = 0` parameter of `realizesBounded_initElem`; the
+`WordEncoding` wrapper, validity bundle, and realizations here are
+original formalization infrastructure.
 
 ## Main definitions
 
@@ -56,9 +57,10 @@ wrapper, validity bundle, and realizations here are original formalization infra
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapElemEnv.elemEntry_bounds`:
   places entry `(subIdx, outPos)` inside `[elemOff, elemEndBit)`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_initElem`,
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizesBounded_initElem`,
   `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.initElemProg_framedTriple`:
-  uniform `Realizes .exact` and `Memory.FramedTriple` certificates establishing `ElemTabRep`.
+  uniform `RealizesBounded .exact` and `Memory.FramedTriple` certificates
+  establishing `ElemTabRep`.
 
 ## References
 
@@ -250,10 +252,10 @@ private theorem unrankElemStep_elem_lt {X subIdx outPos : ℕ} {env : MinimapEle
   have := hv.idBits_pos
   omega
 
-private theorem realizes_unrankElemStep :
-    Realizes .exact unrankElemStepProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_unrankElemStep :
+    RealizesBounded .exact unrankElemStepProg WordEncoding.encode WordEncoding.encode
       UnrankElemStepPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_writeBitsAtGen]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_writeBitsAtGen]
   all_goals
     clear hwords
     rcases d with ⟨⟨env, subIdx⟩, u, remK, remRank, outPos⟩
@@ -303,12 +305,13 @@ private def unrankElemLoopProg :
     ((MinimapElemEnv × ℕ) × UnrankElemState) × ℕ → Memory.Prog UnrankElemState
   | ((es, st₀), fuel) => iterate unrankElemStepProg es fuel st₀
 
-private theorem realizes_unrankElemLoop :
-    Realizes .exact unrankElemLoopProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_unrankElemLoop :
+    RealizesBounded .exact unrankElemLoopProg WordEncoding.encode WordEncoding.encode
       (fun w ((es, st₀), fuel) s =>
         iterationSafe unrankElemStepProg UnrankElemStepPre w es fuel st₀ s)
       (fun _ _ => 0) :=
-  Realizes.iterate₀ WordEncoding.encode WordEncoding.encode realizes_unrankElemStep fun _ s => by
+  RealizesBounded.iterate₀ WordEncoding.encode WordEncoding.encode
+      realizesBounded_unrankElemStep fun _ s => by
     dsimp only [unrankElemStepProg]
     prog_cost [memoryCost_readBitsAtGenProg]
 
@@ -647,8 +650,8 @@ private theorem unrankElemLoopProg_framedTriple {X subIdx : ℕ} {env : MinimapE
 private def nonZeroULeafProg : MinimapElemEnv → Memory.Prog ℕ
   | env => if env.base.ctx.env.uLeaf = 0 then pure 1 else pure env.base.ctx.env.uLeaf
 
-private theorem realizes_nonZeroULeaf :
-    Realizes .exact nonZeroULeafProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_nonZeroULeaf :
+    RealizesBounded .exact nonZeroULeafProg WordEncoding.encode WordEncoding.encode
       (fun w env _ => env.base.ctx.env.w = w ∧ 1 < 2 ^ w ∧ env.base.ctx.env.uLeaf < 2 ^ w)
       (fun _ _ => 0) := by
   realize []
@@ -669,10 +672,10 @@ private def InitElemStepPre (w : ℕ) : MinimapElemEnv × ℕ → Memory.State �
       ChooseTabRep env.base.ctx.env env.base.ctx.layout env.base.chooseOff s.mem ∧
       subIdx < env.base.chooseUn
 
-private theorem realizes_initElemStep :
-    Realizes .exact initElemStepProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_initElemStep :
+    RealizesBounded .exact initElemStepProg WordEncoding.encode WordEncoding.encode
       InitElemStepPre (fun _ _ => 0) := by
-  realize [realizes_nonZeroULeaf, realizes_unrankElemLoop]
+  realize [realizesBounded_nonZeroULeaf, realizesBounded_unrankElemLoop]
   all_goals
     clear hwords
     rcases d with ⟨env, subIdx⟩
@@ -697,13 +700,13 @@ private theorem realizes_initElemStep :
 private def initElemLoopProg : (MinimapElemEnv × ℕ) × ℕ → Memory.Prog ℕ
   | ((env, st₀), fuel) => iterate initElemStepProg env fuel st₀
 
-private theorem realizes_initElemLoop :
-    Realizes .exact initElemLoopProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_initElemLoop :
+    RealizesBounded .exact initElemLoopProg WordEncoding.encode WordEncoding.encode
       (fun w ((env, st₀), fuel) s =>
         iterationSafe initElemStepProg InitElemStepPre w env fuel st₀ s)
       (fun _ _ => 0) :=
-  Realizes.iterate₀ WordEncoding.encode WordEncoding.encode
-      realizes_initElemStep fun ⟨env, subIdx⟩ s => by
+  RealizesBounded.iterate₀ WordEncoding.encode WordEncoding.encode
+      realizesBounded_initElemStep fun ⟨env, subIdx⟩ s => by
     dsimp only [initElemStepProg, nonZeroULeafProg]
     split_ifs with h0
     · prog_cost [unrankElemLoopProg, iterate, unrankElemStepProg, memoryCost_readBitsAtGenProg]
@@ -813,11 +816,12 @@ def initElemProg (env : MinimapElemEnv) : Memory.Prog Unit := do
   ∃ X, env.base.ctx.env.w = w ∧ env.Valid X s.frontier ∧ Memory.WellFormed w s ∧
     ChooseTabRep env.base.ctx.env env.base.ctx.layout env.base.chooseOff s.mem
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `initElemProg`. -/
-theorem realizes_initElem :
-    Realizes .exact initElemProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`initElemProg`. -/
+theorem realizesBounded_initElem :
+    RealizesBounded .exact initElemProg WordEncoding.encode WordEncoding.encode
       InitElemPre (fun _ _ => 0) := by
-  realize [realizes_initElemLoop]
+  realize [realizesBounded_initElemLoop]
   clear hwords
   obtain ⟨X, hew, hv, hwf, hch⟩ := h
   subst hew

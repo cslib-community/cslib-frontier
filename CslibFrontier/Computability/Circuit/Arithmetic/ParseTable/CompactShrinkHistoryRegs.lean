@@ -305,14 +305,6 @@ variable {K : Type} [CommSemiring K] {S : ShrinkGrid K} {port suffix : ℕ}
 
 /-! ### Stage width bounds -/
 
-omit [CommSemiring K] in
-private theorem widthNum_le {n d r W : ℕ} {A : Level n d r} {N : A.Network K}
-    (hW : ∀ a, N.width a ≤ W) (a : ℕ) : widthNum N a ≤ W := by
-  unfold widthNum
-  cases decodeArc n d r a with
-  | none => exact Nat.zero_le _
-  | some arc => exact hW arc
-
 /-- **Stage widths of a selected summand.** If the input widths are at most `W`, every stage width
 plus one is at most `(S.fieldFactor + 1) ^ js.length * (W + 1)`: each step multiplies the bound
 `W + 1` by `S.fieldFactor + 1`. -/

@@ -39,6 +39,9 @@ the matches of a transported bundle from those of the bundle at every scalar ban
 * `Recipe.LocalData.IsLeaf.leafAt_eq_some_iff`: the only leaf of a leaf is itself, at the empty
   path.
 * `Recipe.Bundle.Match.append`: appended bundles of matching bundles match.
+* `Recipe.Bundle.owner_of_leafAt_append`, `Recipe.Bundle.leafAt_rekey_leaf`: a leaf at lower
+  stage `i` of an appended bundle is a leaf of the lower bundle of the owner with number `i`, and
+  the only leaf of a rekeyed leaf is the leaf itself.
 -/
 
 @[expose] public section
@@ -207,6 +210,17 @@ theorem order_symm (h : Match b b') (i : ℕ) (hi : i < b.data.recipe.fields.len
   b'.order.injective (Fin.ext (by rw [← h.order, Equiv.apply_symm_apply,
     Equiv.apply_symm_apply]))
 
+/-- Matching bundles choose alike by owner number: a value computed from the owner with number
+`i`, or `d` when there is none, is the same for both. -/
+theorem dite_owners_eq (h : Match b b') {Q : Sort*} (f : {u : V // place u = v} → Q) (d : Q)
+    (i : ℕ) :
+    (if hi : i < b.data.recipe.oldOut.length then f (b.owners.symm ⟨i, hi⟩) else d) =
+      if hi : i < b'.data.recipe.oldOut.length then f (b'.owners.symm ⟨i, hi⟩) else d := by
+  have hlen := Bundle.oldOut_length_eq b b'
+  by_cases hi : i < b.data.recipe.oldOut.length
+  · rw [dite_eq_left hi, dite_eq_left (hi.trans_eq hlen), h.owners_symm i hi (hi.trans_eq hlen)]
+  · rw [dite_eq_right hi, dite_eq_right fun h' => hi (h'.trans_eq hlen.symm)]
+
 end Bundle.Match
 
 /-- Identity bundles with the same address order match. -/
@@ -233,6 +247,18 @@ theorem Bundle.Match.rekey {A' : W → Type} (key : ∀ v, A v → A' v)
     {inner' : Bundle eval' v bank'.unrekey recOf' lowerRec'} (h : Bundle.Match inner inner') :
     Bundle.Match (Bundle.rekey key decode order' inner) (Bundle.rekey key decode order' inner') :=
   ⟨by simp only [Bundle.rekey, LocalData.skel, h.skel, h.order], fun _ => rfl, h.owners⟩
+
+/-- The only leaf of a rekeyed leaf bundle is the leaf itself. -/
+theorem Bundle.leafAt_rekey_leaf {A' : W → Type} {key : ∀ v, A v → A' v}
+    {decode : ∀ v, A' v → Option (A v)} {bank : (eval.rekey key decode).ScalarBank v scalar}
+    {c : ℕ} {order' : A' v ≃ Fin c} {inner : Bundle eval v bank.unrekey recOf lowerRec}
+    {p : List ℕ} {ℓ : LocalData}
+    (h : (Bundle.rekey key decode order' inner).data.leafAt p = some ℓ)
+    (hd : inner.data.IsLeaf) : ℓ = inner.data := by
+  rcases p with _ | ⟨_ | _, p⟩
+  · cases h
+  · exact (hd.leafAt_eq_some_iff.mp h).2
+  · cases h
 
 /-- **Transported bundles.** A bundle transported across an equality of output networks has the
 data and the orders of the bundle at some scalar bank. -/
@@ -337,6 +363,17 @@ theorem Bundle.Match.append (hu : Bundle.Match ub ub')
   · exact hu.order _
   · simp only [Bundle.append, Bundle.appendOwners]
     exact ForMathlib.finSigmaFinEquiv_congr hlen hcount _ _ _ _ (hu.owners _) ((hl _).owners _)
+
+variable {bank} in
+/-- A leaf at child `i + 1` of an appended bundle is a leaf of the lower bundle of the owner with
+number `i`. -/
+theorem Bundle.owner_of_leafAt_append {i : ℕ} {p : List ℕ} {ℓ : LocalData}
+    (h : (Bundle.append bank ub lb).data.leafAt ((i + 1) :: p) = some ℓ) :
+    ∃ mid, i = (ub.owners mid).val ∧ (lb mid).data.leafAt p = some ℓ := by
+  change LocalData.leafAtList (List.ofFn fun idx => (lb (ub.owners.symm idx)).data) i p = _ at h
+  rw [LocalData.leafAtList_ofFn] at h
+  split_ifs at h with hi
+  exact ⟨ub.owners.symm ⟨i, hi⟩, by rw [Equiv.apply_symm_apply], h⟩
 
 end Append
 
