@@ -12,6 +12,7 @@ public import Mathlib.Algebra.Polynomial.CoeffList
 public import Mathlib.Algebra.Polynomial.Monic
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.Data.List.GetD
+import Mathlib.Data.List.OfFn
 
 /-!
 # Polynomials as lists of their low coefficients
@@ -118,6 +119,23 @@ theorem ofCoeffList_coeffsBelow {P : R[X]} {n : ℕ} (hP : P.natDegree < n) :
   · rw [coeff_ofCoeffList,
       List.getD_eq_default _ _ (by simpa [coeffsBelow] using Nat.le_of_not_lt hi),
       coeff_eq_zero_of_natDegree_lt (hP.trans_le (Nat.le_of_not_lt hi))]
+
+/-- The first coefficients can also be indexed by the finite type of positions. -/
+theorem coeffsBelow_eq_ofFn (P : R[X]) (n : ℕ) :
+    P.coeffsBelow n = List.ofFn (fun i : Fin n => P.coeff i.val) := by
+  refine List.ext_getElem (by simp) fun i hi hi' => ?_
+  simp [coeffsBelow, List.getElem_ofFn]
+
+/-- Rebuilding a polynomial below the degree cutoff also works for the empty list. -/
+theorem ofCoeffList_coeffsBelow_of_degree_lt {P : R[X]} {n : ℕ} (hP : P.degree < n) :
+    ofCoeffList (P.coeffsBelow n) = P := by
+  ext i
+  rw [coeff_ofCoeffList]
+  by_cases hi : i < n
+  · simp [coeffsBelow, List.getD_eq_getElem?_getD, hi]
+  · have hni := Nat.le_of_not_lt hi
+    rw [List.getD_eq_default _ _ (by simpa using hni),
+      coeff_eq_zero_of_degree_lt (hP.trans_le (WithBot.coe_le_coe.mpr hni))]
 
 /-- Concatenating coefficient lists shifts the second polynomial past the first. -/
 theorem ofCoeffList_append (l₁ l₂ : List R) :
