@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.DecisionTree.Influence
 public import CslibFrontier.Foundations.BooleanAnalysis.Influence
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Counting
 public import CslibFrontier.Foundations.Data.BitString.Threshold
-public import CslibFrontier.Logics.Propositional.DNF.Influence
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Circuit.Boolean.Hastad.Sharp
@@ -23,6 +22,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.Majority
 import CslibFrontier.Foundations.BooleanAnalysis.MajorityFourier
 import CslibFrontier.Foundations.Data.BitString.AgreeExpect
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Logics.Propositional.DNF.Influence
 import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Data.Nat.Choose.Central

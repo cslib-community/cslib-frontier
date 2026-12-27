@@ -13,7 +13,6 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Influence
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.BooleanAnalysis.Concentration
 import CslibFrontier.Foundations.BooleanAnalysis.Pivotal
-import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
 # Influence of narrow and small DNFs
