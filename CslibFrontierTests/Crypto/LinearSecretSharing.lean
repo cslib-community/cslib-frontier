@@ -435,10 +435,11 @@ private theorem and_unauthorized_reconstruct_ne_benalohLeichter :
   · simp only [φ, BenalohLeichter.reconstruct, BenalohLeichter.reconstruct?]
     decide
 
--- Positive and negative/boundary witnesses for single-pass `PosFormula.reconstruct` and
--- `PosFormula.recombWeights`: balanced repeated-party conjunction matches `recombWeights` dot
--- product, left-false disjunction discards the left branch (both value and weights), and empty
--- coalition returns `0`.
+-- Positive and negative/boundary witnesses for single-pass `PosFormula.reconstruct`,
+-- `PosFormula.recombWeights`, and `PosFormula.recombWeightBits`: balanced repeated-party
+-- conjunction matches `recombWeights` dot product and all-`true` bits, left-false disjunction
+-- discards the left branch (value, weights, and bits), shared-party disjunction selects the active
+-- branch's row bits, and empty coalition returns `0`.
 private example :
     let φBal : PosFormula 1 := .and (.and (.var 0) (.var 0)) (.and (.var 0) (.var 0))
     let vBal : (i : ({0} : Finset (Fin 1))) → LinearShare (posFormulaMSP (ZMod 5) φBal) i.val :=
@@ -451,15 +452,23 @@ private example :
     φBal.reconstruct (ZMod 5) {0} vBal = 4 ∧
       φBal.reconstruct (ZMod 5) {0} vBal =
         ∑ i : ({0} : Finset (Fin 1)), dotProduct (φBal.recombWeights (ZMod 5) {0} i) (vBal i) ∧
+      φBal.recombWeightBits {0} ⟨0, by decide⟩ = #v[true, true, true, true] ∧
       ¬ φOr.accessStructure.authorized {0} ∧
       φOr.reconstruct (ZMod 5) {0} vOr = 0 ∧
       φOr.recombWeights (ZMod 5) {0} ⟨0, by decide⟩ ⟨0, by decide⟩ = 0 ∧
+      φOr.recombWeightBits {0} ⟨0, by decide⟩ = #v[false] ∧
+      sharedPartyFormula.recombWeightBits {0, 1} ⟨0, by decide⟩ = #v[true, false] ∧
+      sharedPartyFormula.recombWeightBits {0, 2} ⟨0, by decide⟩ = #v[false, true] ∧
       φBal.reconstruct (ZMod 5) ∅ vEmpty = 0 := by
   intro φBal vBal φOr vOr vEmpty
   refine ⟨?_, PosFormula.reconstruct_eq_sum_dotProduct_recombWeights (ZMod 5) φBal {0} vBal,
-    ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · dsimp only [φBal, vBal]
     simp only [PosFormula.reconstruct_and, PosFormula.reconstruct_var]
+    decide
+  · dsimp only [φBal]
+    apply Vector.toArray_inj.mp
+    simp only [PosFormula.recombWeightBits_and, PosFormula.recombWeightBits_var]
     decide
   · rw [PosFormula.authorized_accessStructure_iff]
     decide
@@ -469,6 +478,21 @@ private example :
   · dsimp only [φOr]
     simp only [PosFormula.recombWeights_or, PosFormula.recombWeights_and,
       PosFormula.recombWeights_var]
+    decide
+  · dsimp only [φOr]
+    apply Vector.toArray_inj.mp
+    simp only [PosFormula.recombWeightBits_or, PosFormula.recombWeightBits_and,
+      PosFormula.recombWeightBits_var]
+    decide
+  · dsimp only [sharedPartyFormula]
+    apply Vector.toArray_inj.mp
+    simp only [PosFormula.recombWeightBits_or, PosFormula.recombWeightBits_and,
+      PosFormula.recombWeightBits_var]
+    decide
+  · dsimp only [sharedPartyFormula]
+    apply Vector.toArray_inj.mp
+    simp only [PosFormula.recombWeightBits_or, PosFormula.recombWeightBits_and,
+      PosFormula.recombWeightBits_var]
     decide
   · dsimp only [φBal, vEmpty]
     simp only [PosFormula.reconstruct_and, PosFormula.reconstruct_var]

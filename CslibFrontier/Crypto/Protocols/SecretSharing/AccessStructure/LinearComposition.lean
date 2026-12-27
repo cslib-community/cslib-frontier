@@ -44,7 +44,7 @@ constructions for #5684:
 ## Main definitions
 
 * `Cslib.Circuits.Boolean.PosFormula.recombWeightBits`: field-independent `{0, 1}`
-  recombination-weight indicator vector for party `p` in `posFormulaMSP F φ` on coalition `S`,
+  recombination-weight indicator vector for coalition member `i : S` in `posFormulaMSP F φ`,
   computed in a single pass.
 * `Cslib.Circuits.Boolean.PosFormula.recombWeights`: constructive (zero-`Classical.choose`)
   row-weight family for `posFormulaMSP F φ` on coalition `S`, staged per party via
@@ -57,6 +57,10 @@ constructions for #5684:
 * `Cslib.Crypto.Protocols.SecretSharing.viewDist_linearUniform_and_fst`,
   `Cslib.Crypto.Protocols.SecretSharing.viewDist_linearUniform_and_snd`: secret-independent block
   marginals for uniform MSP AND-composition.
+* `Cslib.Circuits.Boolean.PosFormula.recombWeightBits_var`,
+  `Cslib.Circuits.Boolean.PosFormula.recombWeightBits_and`,
+  `Cslib.Circuits.Boolean.PosFormula.recombWeightBits_or`: structural equations for the
+  field-independent recombination-weight indicator vector.
 * `Cslib.Circuits.Boolean.PosFormula.recombWeights_var`,
   `Cslib.Circuits.Boolean.PosFormula.recombWeights_and`,
   `Cslib.Circuits.Boolean.PosFormula.recombWeights_or`: structural equations matching
@@ -295,47 +299,74 @@ private theorem collectRecombWeights_spec {S : Finset (Fin n)} {mem : Std.TreeMa
         simp [collectRecombWeights, recombWeightArray, hbL, hLf, hcL, hfR, appendFalse_eq,
           Array.append_assoc]
 
-/-- Field-independent `{0, 1}` recombination-weight indicator vector for party `p` in
-`posFormulaMSP F φ` on coalition `S`, computed in a single `O(|φ| log (|S| + 1))` pass without
+/-- Field-independent `{0, 1}` recombination-weight indicator vector for coalition member `i : S`
+in `posFormulaMSP F φ`, computed in a single `O((|S| + |φ|) log (|S| + 1))` pass without
 rebuilding `posFormulaMSP`. -/
 @[noinline]
-def recombWeightBits (φ : PosFormula n) (S : Finset (Fin n)) (p : Fin n) :
-    Vector Bool (φ.partyLeafCount p) :=
+def recombWeightBits (φ : PosFormula n) (S : Finset (Fin n)) (i : S) :
+    Vector Bool (φ.partyLeafCount i.val) :=
   let mem := initCoalitionMap S
-  match hres : collectRecombWeights mem p φ with
+  match hres : collectRecombWeights mem i.val φ with
   | (_, _, build) =>
     let arr := build #[]
     have hmem : ∀ q : Fin n, (mem[q.val]?).isSome ↔ q ∈ S := fun q => by
       simp [mem, getElem?_initCoalitionMap]
-    have ⟨_, _, hbuild⟩ := collectRecombWeights_spec hmem p φ
-    have hsize : arr.size = φ.partyLeafCount p := by
+    have ⟨_, _, hbuild⟩ := collectRecombWeights_spec hmem i.val φ
+    have hsize : arr.size = φ.partyLeafCount i.val := by
       rw [hres] at hbuild
-      rw [show arr = #[] ++ recombWeightArray S p φ from hbuild #[],
+      rw [show arr = #[] ++ recombWeightArray S i.val φ from hbuild #[],
         Array.empty_append, size_recombWeightArray]
     ⟨arr, hsize⟩
 
+private theorem recombWeightBits_toArray (φ : PosFormula n) (S : Finset (Fin n)) (i : S) :
+    (φ.recombWeightBits S i).toArray = recombWeightArray S i.val φ := by
+  dsimp only [recombWeightBits]
+  have hmem : ∀ q : Fin n, ((initCoalitionMap S)[q.val]?).isSome ↔ q ∈ S := fun q => by
+    simp [getElem?_initCoalitionMap]
+  simpa using (collectRecombWeights_spec hmem i.val φ).2.2 #[]
+
+/-- On a variable leaf `.var p`, `recombWeightBits` marks the single row of `p` as `true` and is
+empty for every other party. -/
+@[simp, scoped grind =]
+theorem recombWeightBits_var (p : Fin n) (S : Finset (Fin n)) (i : S) :
+    (PosFormula.var p).recombWeightBits S i =
+      Vector.replicate ((PosFormula.var p).partyLeafCount i.val) true := by
+  apply Vector.toArray_inj.mp
+  rw [recombWeightBits_toArray]
+  by_cases h : p = i.val <;> simp [recombWeightArray, partyLeafCount, h]
+
+/-- On a conjunction `.and L R`, `recombWeightBits` concatenates the left and right indicator
+vectors. -/
+@[simp, scoped grind =]
+theorem recombWeightBits_and (L R : PosFormula n) (S : Finset (Fin n)) (i : S) :
+    (L.and R).recombWeightBits S i = L.recombWeightBits S i ++ R.recombWeightBits S i := by
+  apply Vector.toArray_inj.mp
+  simp [recombWeightBits_toArray, recombWeightArray]
+
+/-- On a disjunction `.or L R`, `recombWeightBits` pads the left indicator vector with `false`
+entries on the right when `L` evaluates to `true` on `S`, and pads the right indicator vector with
+`false` entries on the left otherwise. -/
+@[simp, scoped grind =]
+theorem recombWeightBits_or (L R : PosFormula n) (S : Finset (Fin n)) (i : S) :
+    (L.or R).recombWeightBits S i =
+      if L.eval (fun j => decide (j ∈ S)) then
+        L.recombWeightBits S i ++ Vector.replicate (R.partyLeafCount i.val) false
+      else
+        Vector.replicate (L.partyLeafCount i.val) false ++ R.recombWeightBits S i := by
+  apply Vector.toArray_inj.mp
+  by_cases hL : L.eval (fun j => decide (j ∈ S)) = true
+  · simp [recombWeightBits_toArray, recombWeightArray, hL]
+  · have hLf : L.eval (fun j => decide (j ∈ S)) = false := Bool.eq_false_iff.mpr hL
+    simp [recombWeightBits_toArray, recombWeightArray, hLf]
+
 /-- Constructive (zero-`Classical.choose`) row-weight family for `posFormulaMSP F φ` on coalition
-`S`, staged per party via `recombWeightBits` so that the `O(|φ| log (|S| + 1))` tree traversal runs
-once per party rather than once per row. -/
+`S`, staged per party via `recombWeightBits` so that the `O((|S| + |φ|) log (|S| + 1))` tree
+traversal runs once per party rather than once per row. -/
 @[expose, macro_inline]
 def recombWeights (F : Type*) [Field F] (φ : PosFormula n) (S : Finset (Fin n)) (i : S) :
     Fin ((posFormulaMSP F φ).rowDim i.val) → F :=
-  let bits := φ.recombWeightBits S i.val
+  let bits := φ.recombWeightBits S i
   fun r => if bits[r.val]'(by rw [← posFormulaMSP_rowDim F]; exact r.isLt) then 1 else 0
-
-private theorem recombWeights_apply (F : Type*) [Field F] (φ : PosFormula n) (S : Finset (Fin n))
-    (i : S) (r : Fin ((posFormulaMSP F φ).rowDim i.val)) :
-    φ.recombWeights F S i r =
-      if (recombWeightArray S i.val φ)[r.val]'(by
-          rw [size_recombWeightArray, ← posFormulaMSP_rowDim F]; exact r.isLt)
-      then 1 else 0 := by
-  dsimp only [recombWeights, recombWeightBits]
-  have hmem : ∀ q : Fin n, ((initCoalitionMap S)[q.val]?).isSome ↔ q ∈ S := fun q => by
-    simp [getElem?_initCoalitionMap]
-  have harr : (collectRecombWeights (initCoalitionMap S) i.val φ).2.2 #[] =
-      recombWeightArray S i.val φ := by
-    simpa using (collectRecombWeights_spec hmem i.val φ).2.2 #[]
-  exact congrArg (fun b : Bool => if b then (1 : F) else 0) (getElem_congr_coll (i := r.val) harr)
 
 /-- On a variable leaf `.var p`, `recombWeights` agrees with
 `MonotoneSpanProgram.recombWeightsSingleton`. -/
@@ -343,18 +374,7 @@ private theorem recombWeights_apply (F : Type*) [Field F] (φ : PosFormula n) (S
 theorem recombWeights_var (F : Type*) [Field F] (p : Fin n) (S : Finset (Fin n)) :
     (PosFormula.var p).recombWeights F S = MonotoneSpanProgram.recombWeightsSingleton F p S := by
   funext i r
-  rw [recombWeights_apply]
-  have hpi : p = i.val := by
-    by_contra hne
-    have h0 : (posFormulaMSP F (.var p)).rowDim i.val = 0 :=
-      MonotoneSpanProgram.singleton_rowDim_of_ne (Ne.symm hne)
-    exact Nat.not_lt_zero r.val (h0 ▸ r.isLt)
-  have hr0 : r.val = 0 := by
-    have h1 : (posFormulaMSP F (.var p)).rowDim i.val = 1 :=
-      hpi ▸ MonotoneSpanProgram.singleton_rowDim_self (F := F) p
-    have hlt : r.val < 1 := h1 ▸ r.isLt
-    omega
-  simp [recombWeightArray, hpi, hr0, MonotoneSpanProgram.recombWeightsSingleton]
+  simp [recombWeights, recombWeightBits_var, MonotoneSpanProgram.recombWeightsSingleton]
 
 /-- On a conjunction `.and L R`, `recombWeights` agrees with
 `MonotoneSpanProgram.recombWeightsAnd`. -/
@@ -364,20 +384,12 @@ theorem recombWeights_and (F : Type*) [Field F] (L R : PosFormula n) (S : Finset
       MonotoneSpanProgram.recombWeightsAnd (posFormulaMSP F L) (posFormulaMSP F R)
         (L.recombWeights F S) (R.recombWeights F S) := by
   funext i r
-  rw [recombWeights_apply]
   refine Fin.addCases (fun r₁ => ?_) (fun r₂ => ?_) r
-  · simp only [MonotoneSpanProgram.recombWeightsAnd, Fin.addCases_left, recombWeights_apply,
-      recombWeightArray, Fin.val_castAdd]
-    have hlt : r₁.val < (recombWeightArray S i.val L).size := by
-      rw [size_recombWeightArray, ← posFormulaMSP_rowDim F]; exact r₁.isLt
-    simp [Array.getElem_append_left hlt]
-  · simp only [MonotoneSpanProgram.recombWeightsAnd, Fin.addCases_right, recombWeights_apply,
-      recombWeightArray, Fin.val_natAdd]
-    have hle : (recombWeightArray S i.val L).size ≤ L.partyLeafCount i.val + r₂.val := by
-      rw [size_recombWeightArray]; exact Nat.le_add_right _ _
-    have hsub : L.partyLeafCount i.val + r₂.val - (recombWeightArray S i.val L).size = r₂.val := by
-      rw [size_recombWeightArray]; omega
-    simp [Array.getElem_append_right hle, hsub]
+  · have hlt : r₁.val < L.partyLeafCount i.val := posFormulaMSP_rowDim F L i.val ▸ r₁.isLt
+    simp [recombWeights, recombWeightBits_and, MonotoneSpanProgram.recombWeightsAnd,
+      partyLeafCount, Vector.getElem_append, hlt]
+  · simp [recombWeights, recombWeightBits_and, MonotoneSpanProgram.recombWeightsAnd,
+      partyLeafCount, Vector.getElem_append, posFormulaMSP_rowDim]
 
 /-- On a disjunction `.or L R`, `recombWeights` agrees with `recombWeightsOrLeft` when `L`
 evaluates to `true` on `S`, and with `recombWeightsOrRight` otherwise. -/
@@ -391,34 +403,22 @@ theorem recombWeights_or (F : Type*) [Field F] (L R : PosFormula n) (S : Finset 
         MonotoneSpanProgram.recombWeightsOrRight (posFormulaMSP F L) (posFormulaMSP F R)
           (R.recombWeights F S) := by
   funext i r
-  rw [recombWeights_apply]
   by_cases hL : L.eval (fun j => decide (j ∈ S)) = true
-  · simp only [recombWeightArray, hL, ↓reduceIte]
+  · simp only [hL, ↓reduceIte]
     refine Fin.addCases (fun r₁ => ?_) (fun r₂ => ?_) r
-    · simp only [MonotoneSpanProgram.recombWeightsOrLeft, Fin.addCases_left, recombWeights_apply,
-        Fin.val_castAdd]
-      have hlt : r₁.val < (recombWeightArray S i.val L).size := by
-        rw [size_recombWeightArray, ← posFormulaMSP_rowDim F]; exact r₁.isLt
-      simp [Array.getElem_append_left hlt]
-    · simp only [MonotoneSpanProgram.recombWeightsOrLeft, Fin.addCases_right, Pi.zero_apply,
-        Fin.val_natAdd]
-      have hle : (recombWeightArray S i.val L).size ≤ L.partyLeafCount i.val + r₂.val := by
-        rw [size_recombWeightArray]; exact Nat.le_add_right _ _
-      simp [Array.getElem_append_right hle]
+    · have hlt : r₁.val < L.partyLeafCount i.val := posFormulaMSP_rowDim F L i.val ▸ r₁.isLt
+      simp [recombWeights, recombWeightBits_or, hL, MonotoneSpanProgram.recombWeightsOrLeft,
+        partyLeafCount, Vector.getElem_append, hlt]
+    · simp [recombWeights, recombWeightBits_or, hL, MonotoneSpanProgram.recombWeightsOrLeft,
+        partyLeafCount, Vector.getElem_append, posFormulaMSP_rowDim]
   · have hLf : L.eval (fun j => decide (j ∈ S)) = false := Bool.eq_false_iff.mpr hL
-    simp only [recombWeightArray, hLf, Bool.false_eq_true, ↓reduceIte]
+    simp only [hLf, Bool.false_eq_true, ↓reduceIte]
     refine Fin.addCases (fun r₁ => ?_) (fun r₂ => ?_) r
-    · simp only [MonotoneSpanProgram.recombWeightsOrRight, Fin.addCases_left, Pi.zero_apply,
-        Fin.val_castAdd]
-      have hlt : r₁.val < (Array.replicate (L.partyLeafCount i.val) false).size := by
-        rw [Array.size_replicate, ← posFormulaMSP_rowDim F]; exact r₁.isLt
-      simp [Array.getElem_append_left hlt]
-    · simp only [MonotoneSpanProgram.recombWeightsOrRight, Fin.addCases_right,
-        recombWeights_apply, Fin.val_natAdd]
-      have hle : (Array.replicate (L.partyLeafCount i.val) false).size ≤
-          L.partyLeafCount i.val + r₂.val := by
-        rw [Array.size_replicate]; exact Nat.le_add_right _ _
-      simp [Array.getElem_append_right hle]
+    · have hlt : r₁.val < L.partyLeafCount i.val := posFormulaMSP_rowDim F L i.val ▸ r₁.isLt
+      simp [recombWeights, recombWeightBits_or, hLf, MonotoneSpanProgram.recombWeightsOrRight,
+        partyLeafCount, Vector.getElem_append, hlt]
+    · simp [recombWeights, recombWeightBits_or, hLf, MonotoneSpanProgram.recombWeightsOrRight,
+        partyLeafCount, Vector.getElem_append, posFormulaMSP_rowDim]
 
 /-- On every authorized coalition `S`, `φ.recombWeights F S` linearly combines the rows of
 `posFormulaMSP F φ` to its target vector. -/
