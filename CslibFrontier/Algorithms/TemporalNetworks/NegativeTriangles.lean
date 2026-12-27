@@ -49,7 +49,8 @@ from `i` to `j`, the smallest network leaves it out exactly if the pair is on a 
 * This is the correctness of the reduction. The network has `|I| + |K| + |J|` time-points, and its
   entries are at most `3 * S`, but nothing is proved here about the running time of a program that
   writes it down. The statement about all-pairs shortest paths is not formalized here either.
-  `Lean.Query.ShortestPaths.SubcubicEquivalences` has reductions of the source that count queries.
+  `CslibFrontier.Algorithms.Lean.Query.ShortestPaths.SubcubicEquivalences` has reductions of the
+  source that count queries.
 * The cubic bound is of interest for dense networks. For networks with few constraints, faster
   methods are known.
 
@@ -71,8 +72,8 @@ from `i` to `j`, the smallest network leaves it out exactly if the pair is on a 
   Problems*][VassilevskaWilliamsWilliams2018]. Negating the weights of one side to turn a negative
   triangle into a comparison is from Section 2. The source does not consider temporal networks.
 * [Aho, Garey and Ullman, *The Transitive Reduction of a Directed Graph*][AhoGareyUllman1972],
-  Theorem 4, which is a reduction of this kind without weights: an arc between two outer layers is
-  left out exactly if there is a path through the middle.
+  Theorem 4, which reduces transitive closure to transitive reduction in this way, without weights:
+  an arc between two outer layers is left out exactly if there is a path through the middle.
 -/
 
 public section

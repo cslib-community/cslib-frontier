@@ -303,11 +303,17 @@ register_result "stn-smallest-network-negative-triangles" where
     durations, and the theorems hold whether or not the smallest network has to be \
     dispatchable. No running time is proved: not for writing down the network, and not that a \
     subcubic algorithm for smallest networks would give one for negative triangles or for \
-    all-pairs shortest paths. Background: Vassilevska Williams and Williams (2018) show that \
-    the last two problems are equivalent in this respect; they do not consider temporal \
-    networks. Theorem 4 of Aho, Garey and Ullman (1972) is a reduction of this kind for \
-    transitive reduction, without weights."
-  review := .recorded
+    all-pairs shortest paths. Background: Vassilevska Williams and Williams (2018; Theorem 1.1 of \
+    the conference version) show that the last two problems are equivalent in this respect; \
+    they do not consider temporal networks. Theorem 4 of Aho, Garey and Ullman (1972) reduces \
+    transitive closure to transitive reduction in this way, without weights."
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-27, at commit 1f5d85977db5725e6ab38f6bf5d3cb887ad6647a, recorded \
+    on #23492 \
+    (https://github.com/cslib-community/cslib-frontier/pull/23492#issuecomment-8130193710). It \
+    compared the background claims with both papers and checked the statements by hand. It did \
+    not build the code. The agent had suggested changes to an earlier version."
 
 register_result "hunsberger-temporal-decoupling" where
   title := "A simple temporal network can be split between agents exactly when it has a schedule, \
