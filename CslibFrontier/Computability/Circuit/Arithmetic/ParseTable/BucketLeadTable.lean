@@ -43,6 +43,8 @@ the port lead `Recipe.portLead` of every cursor-zero owner, and it is polynomial
 
 * `Recipe.portLead_eq_bucketLeadC`: the port lead of a cursor-zero owner is `Recipe.bucketLeadC`
   on the constants, its lane and the literal bits of its advice slice.
+* `Recipe.getD_ownerLeads_bucketLeadC`: the owner leads with the cursor-zero lead
+  `Recipe.bucketLeadC` are the port leads when the seeds, shift and literal bits fit the owners.
 * `Recipe.bucketLeadC_polyTime`: the lead is polynomial-time.
 
 ## References
@@ -148,6 +150,37 @@ theorem portLead_eq_bucketLeadC {h low t k w : ℕ}
           (Clock.bucketAdvice h low t advice ((numberedButterflyPosition h).symm u).2))) := by
   rw [portLead, ite_eq_left zero]
   exact congrArg _ (bucketLead_eq_bucketLeadC advice start _ zero)
+
+open BinaryLane in
+/-- **The owner leads are the port leads.** Let `i < seeds.length` and let `u` be a numbered
+position. If the cursor of seed `i` is the cursor of `u`, and, when that cursor is zero, the
+exclusive or of the lane base of seed `i` and the shift, read least significant bit first, is the
+lane of `u` and the literal bits `lits.getD i []` are those of the advice slice of that lane, then
+entry `i` of `Recipe.ownerLeads` with the cursor-zero lead `bucketLeadC`, at the constants of the
+public parameters, is the port lead of `u`. With `i` the owner number of `u`, this is the lead
+hypothesis of `Recipe.tensor_eq_portRecipeCounts` for the owner plan `Recipe.ownerPlan`. -/
+theorem getD_ownerLeads_bucketLeadC {h low t k w : ℕ}
+    (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (start : PublicWiring.Row 115 k)
+    {seeds : List OwnerSeed} {shift : List Bool} {lits : List (List Bool)} {i : ℕ}
+    (hi : i < seeds.length) (u : NumberedPosition h h)
+    (hcursor : (seeds.getD i ⟨0, []⟩).cursor = u.1.val)
+    (hlane : u.1.val = 0 → BitString.lsbValue
+      (List.zipWith xor (seeds.getD i ⟨0, []⟩).laneBase shift) =
+        ((numberedButterflyPosition h).symm u).2.val)
+    (hlits : u.1.val = 0 → lits.getD i [] = bucketLiteralBits
+      (Clock.bucketAdvice h low t advice ((numberedButterflyPosition h).symm u).2)) :
+    (ownerLeads bucketLeadC (bucketConsts h low t k w advice.length start) seeds shift
+      lits).getD i (false, []) = portLead h low t k w advice start u := by
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some] at hcursor hlane
+  rw [ownerLeads, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_zipIdx,
+    List.getElem?_eq_getElem hi, Option.map_some, Option.map_some, Option.getD_some, zero_add,
+    ownerLead]
+  by_cases zero : u.1.val = 0
+  · rw [ite_eq_left (hcursor.trans zero), portLead_eq_bucketLeadC advice start u zero, hlane zero,
+      hlits zero]
+  · rw [ite_eq_right (hcursor ▸ zero), portLead, ite_eq_right zero, hcursor]
+    exact congrArg _ (relayLeadC_eq_relayLead (bucketConsts h low t k w advice.length start)
+      ((numberedButterflyPosition h).symm u))
 
 /-! ### Polynomial time -/
 
