@@ -127,8 +127,8 @@ surely `(1/n) log (qₙ(Yₙ) / P(Yₙ = y)|_{y = Yₙ}) ≤ ε` for all large `
 source takes `Yₙ = (X₀, …, Xₙ₋₁)` and `qₙ` the `k`-th order Markov approximation `pₖ` of
 (16.180), which is defined for `n ≥ k`; for `n < k` any sub-probability, such as the law of `Yₙ`
 itself, may stand in. The proof, (16.199)–(16.202) and (16.207)–(16.210), uses only that `pₖ` has
-total mass at most `1`. The finite measure keeps `P.real` of a fibre meaningful: on an infinite
-atom it would read `0`. -/
+total mass at most `1`. The finite measure keeps `P.real` of a fibre meaningful: on a fibre of
+infinite measure it would read `0`. -/
 theorem ae_eventually_log_div_le [IsFiniteMeasure P] {β : ℕ → Type*}
     [∀ n, MeasurableSpace (β n)] [∀ n, MeasurableSingletonClass (β n)] [∀ n, Countable (β n)]
     {Y : (n : ℕ) → Ω → β n} (hY : ∀ n, Measurable (Y n)) {q : (n : ℕ) → β n → ℝ≥0∞}
