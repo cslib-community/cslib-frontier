@@ -13,8 +13,6 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.BooleanAnalysis.Affinity
 import CslibFrontier.Logics.Propositional.DNF.HeavyCoefficient
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 
 /-!
 # Weak learning from one heavy Fourier coefficient
@@ -25,14 +23,18 @@ so the data-dependent choice of mask needs no new randomness.
 
 ## Main definitions
 
-* `weakParityCode` outputs signed parity votes on at most one mask.
+* `Cslib.MachineLearning.UniformLearning.weakParityCode`
+  outputs signed parity votes on at most one mask.
 
 ## Main results
 
-* `isOraclePPTOn_weakParityCode` gives polynomial time in `n` and `q`.
-* `weakParityCode_failure_le` gives advantage at least `1/(4q)` whenever
+* `Cslib.MachineLearning.UniformLearning.isOraclePPTOn_weakParityCode`
+  gives polynomial time in `n` and `q`.
+* `Cslib.MachineLearning.UniformLearning.weakParityCode_failure_le`
+  gives advantage at least `1/(4q)` whenever
   some coefficient has magnitude at least `1/q`.
-* `weakParityCode_learns_dnf` applies this to a size-`s` DNF with `q = 4s`.
+* `Cslib.MachineLearning.UniformLearning.weakParityCode_learns_dnf`
+  applies this to a size-`s` DNF with `q = 4s`.
 
 ## References
 

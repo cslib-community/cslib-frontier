@@ -212,7 +212,7 @@ theorem advanceProg_spec {w todoB stackB cap links row : ℕ} {N : STNU (Fin n) 
     (h : HoldsQueue todoB stackB todo stack s.mem) (hk : stack = [] ∨ stack = k :: stack.tail)
     (hlen : stack.tail.length < cap)
     (hact : ∀ j : Fin m, s.mem (links + 7 * j + 1) = N.act j)
-    (hrow : ∀ p : Fin n, s.mem (row + 3 * p + 2) = BellmanFord.encodeDist (d p))
+    (hrow : ∀ p : Fin n, s.mem (row + 3 * p + 2) = Signed.encodeDist (d p))
     (hts : todoB + m ≤ stackB) (hstack : stackB + cap < s.frontier)
     (hlinks : links + 7 * m ≤ s.frontier) (hrowf : row + 3 * n ≤ s.frontier)
     (hm : Fits w (m + cap + 2)) :

@@ -35,7 +35,8 @@ parity instructions of a strict majority circuit.
 
 ## Main results
 
-* `querySpectrum_failure_le` controls the mask list and empirical estimates together.
+* `Cslib.MachineLearning.UniformLearning.querySpectrum_failure_le` controls the mask list
+  and empirical estimates together.
 * `isOraclePPTOn_kmCode` gives the worst-case polynomial clock.
 * `kmCode_learns_concentrated` and `kmCode_learns_spectralNorm` give the two
   approximate learning guarantees.

@@ -186,16 +186,6 @@ def countingSortProg (a : CountingSortArgs) : Memory.Prog Block := do
 
 /-! ## Multi-pass verification -/
 
-/-- With keys below `numKeys`, the sizes of the buckets add up to the number of records. -/
-theorem sum_filter_eq_length {α : Type*} (keyOf : α → ℕ) :
-    ∀ (numKeys : ℕ) (xs : List α), (∀ x ∈ xs, keyOf x < numKeys) →
-      ∑ v ∈ Finset.range numKeys, (xs.filter fun x => decide (keyOf x = v)).length =
-        xs.length := by
-  intro numKeys xs hbound
-  have hlen := (countingSortPure_perm numKeys keyOf xs hbound).length_eq
-  rwa [countingSortPure, List.length_flatMap, ← List.sum_toFinset _ List.nodup_range,
-    List.toFinset_range] at hlen
-
 /-- Scanning one more record appends it to the bucket of its own key and to no other. -/
 private theorem filter_take_succ {α : Type*} (keyOf : α → ℕ) {rows : List α} {k : ℕ}
     (hk : k < rows.length) (v : ℕ) :
@@ -300,7 +290,9 @@ private theorem countingSort_pass3 {w numKeys stride keyOff inBase cntBase outBa
     simpa only [bucket, List.take_of_length_le le_rfl, Finset.sum_range_succ] using
       Finset.sum_le_sum_of_subset (f := fun u => (rows.filter fun r => decide (keyOf r = u)).length)
         (Finset.range_mono (show u + 1 ≤ v from huv))
-  have hbo_full : bucketOff numKeys = rows.length := sum_filter_eq_length keyOf numKeys rows hbound
+  have hbo_full : bucketOff numKeys = rows.length :=
+    ForMathlib.List.sum_filter_eq_length keyOf (.range numKeys) rows fun r hr =>
+        Finset.mem_range.mpr (hbound r hr)
   refine forRangeProg_framed (fun i t => t.frontier = s₂.frontier ∧
       Memory.WellFormed w t ∧ ∀ v < numKeys,
         t.mem (cntBase + v) = bucketOff v + (bucket i v).length ∧
@@ -424,7 +416,8 @@ private theorem countingSort_pipeline {w numKeys stride keyOff inBase : ℕ}
   obtain ⟨-, -, hmod₁, hs₁_fr, hwf₁, hcnt₁⟩ := framedTriple_iff_realization.mp hft₁
   have hfit_sum : Fits w (∑ v ∈ Finset.range numKeys, s₁.mem (cntBase + v)) := by
     rwa [Finset.sum_congr rfl fun v hv => hcnt₁ v (Finset.mem_range.mp hv),
-      sum_filter_eq_length keyOf numKeys rows hbound]
+      ForMathlib.List.sum_filter_eq_length keyOf (.range numKeys) rows fun r hr =>
+        Finset.mem_range.mpr (hbound r hr)]
   have hft₂ := prefixSumProg_spec hwf₁ (by fits) (by region_omega) hfit_sum
   obtain ⟨-, -, hmod₂, -, hs₂_fr, hwf₂, hcnt₂⟩ := framedTriple_iff_realization.mp hft₂
   have hxs₂ : HoldsRecords stride inBase rows s₂.mem :=

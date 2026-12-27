@@ -8,17 +8,20 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Correctness
+import CslibFrontier.Crypto.Computational.RLWE.CKKS.Argmax
 import CslibFrontier.Crypto.Computational.RLWE.CKKS.Chebyshev -- shake: keep
 import CslibFrontier.Crypto.Computational.RLWE.CKKS.Concrete
 import CslibFrontier.Crypto.Computational.RLWE.CKKS.InverseApprox -- shake: keep
 import CslibFrontier.Crypto.Computational.RLWE.CKKS.LayerNorm
 import CslibFrontier.Crypto.Computational.RLWE.CKKS.LayerNormNoise
+import CslibFrontier.Crypto.Computational.RLWE.CKKS.LogisticRegression
 import CslibFrontier.Crypto.Computational.RLWE.CKKS.MaxSort
 import CslibFrontier.Crypto.Computational.RLWE.CKKS.MaxSortNoise
 import CslibFrontier.Crypto.Computational.RLWE.CKKS.SigmoidApprox
 import CslibFrontier.Crypto.Computational.RLWE.CKKS.Softmax
 import CslibFrontier.Crypto.Computational.RLWE.CKKS.SoftmaxNoise
 import CslibFrontier.Crypto.Computational.RLWE.CKKS.SqrtApprox
+import CslibFrontier.Crypto.Computational.RLWE.CKKS.TransformerBlock
 import CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.LiMicciancio
 import CslibFrontier.Crypto.Computational.RLWE.MultiKey.MatMul
 import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Noise
@@ -73,6 +76,19 @@ Exercises the CKKS API on concrete parameters:
    sub-Gaussian `< 1` tails, exact `= 1` real-embedded shift failures, and `r = 0` / `m = 1`
    rotation-free boundaries for `ckksSoftmaxDecodeErrorGame`, `ckksRmsNormDecodeErrorGame`, and
    `ckksLayerNormDecodeErrorGame`.
+10. Concrete `m = 3` (`4`-slot, 2-rotation-step) packed-slot argmax and top-1 selection witness
+   (`section SlotArgmaxWitnesses`): exercises `decrypt_ckksSlotMax_error_le`,
+   `decrypt_ckksSlotArgmax_error_le`, and `decrypt_ckksSlotArgmaxSelect_error_le` with `< 1 / 4`
+   slot error on a unique winner (`i* = 1`, `γ = 3 / 8`), reusing `Pow2ErrCfg 3`.
+11. Concrete `m = 2` (`2`-feature, `2`-sample, `2`-step) encrypted mini-batch logistic
+   regression witness (`section LogisticRegressionWitnesses`): exercises
+   `decrypt_ckksLogRegGD_error_le` with `< 1 / 10` error against exact `logRegGD` and strict
+   weight sign separation (`0 < wT 0 ∧ wT 1 < 0`), reusing `dyadicParams` and `Pow2ErrCfg 2`.
+12. Concrete `m = 3`, `r = 2` (`2 × 2` packed token matrix) Pre-RMSNorm Transformer encoder block
+   witness (`section TransformerBlockWitnesses`): exercises `decrypt_ckksRowRmsNorm_error_le` and
+   `decrypt_ckksTransformerBlock_error_le` with `< 1 / 4` slot error against exact
+   `exactRowRmsNorm` and `exactTransformerBlock` (`r_rms = r_exp = r_inv = 1`), reusing
+   `Pow2ErrCfg 3`, `argmaxWitKey`, and `argmaxWitNoise`.
 -/
 
 namespace CslibFrontierTests.Crypto.CKKS
@@ -1224,8 +1240,8 @@ private example
   rw [hSa]
   norm_num [expApprox, x]
 
-private structure Pow2ErrCfg where
-  P : LeveledParams 2
+private structure Pow2ErrCfg (m : ℕ) where
+  P : LeveledParams m
   a : ℕ
   s : ℕ
   maxℓ : ℕ
@@ -1236,14 +1252,15 @@ private structure Pow2ErrCfg where
   hrn_eq : rescaleNoise P = rn
   hrn0 : 0 ≤ rn
   hks : ∀ ℓ' ≤ maxℓ,
-    16 * (P.ksLen (ℓ' + 1) : ℝ) * ((2 ^ P.b - 1 : ℕ) : ℝ) * (P.kskBound : ℝ) ≤ (2 : ℝ) ^ s
+    ((2 ^ m : ℕ) : ℝ) * (P.ksLen (ℓ' + 1) : ℝ) * ((2 ^ m : ℕ) : ℝ) *
+      ((2 ^ P.b - 1 : ℕ) : ℝ) * (P.kskBound : ℝ) ≤ (2 : ℝ) ^ s
   hEmax_half : 1 / 2 ≤ Emax
   hEmax : 200 * Emax ≤ (2 : ℝ) ^ s
   hcap_b : (5 + 1 / 100) * (Emax + 1 / 2) + (3 * rn + 4) ≤ (2 : ℝ) ^ s / 40
   hrn_cap : rn + 2 ≤ (2 : ℝ) ^ s / 640
   hs30 : 30 ≤ s
 
-private theorem pow2_q_div (cfg : Pow2ErrCfg) (ℓ : ℕ) :
+private theorem pow2_q_div {m : ℕ} (cfg : Pow2ErrCfg m) (ℓ : ℕ) :
     (cfg.P.q ℓ : ℝ) / (cfg.P.q (ℓ + 1) : ℝ) = 1 / (2 : ℝ) ^ cfg.s := by
   have hpow : (2 : ℝ) ^ (cfg.a + cfg.s * (ℓ + 1)) =
       (2 : ℝ) ^ (cfg.a + cfg.s * ℓ) * (2 : ℝ) ^ cfg.s := by
@@ -1254,7 +1271,7 @@ private theorem pow2_q_div (cfg : Pow2ErrCfg) (ℓ : ℕ) :
   push_cast
   rw [hpow, div_mul_eq_div_div, div_self (by positivity), one_div]
 
-private theorem pow2_dropErr_le (cfg : Pow2ErrCfg) {ℓ : ℕ} {M E : ℝ}
+private theorem pow2_dropErr_le {m : ℕ} (cfg : Pow2ErrCfg m) {ℓ : ℕ} {M E : ℝ}
     (hM : 0 ≤ M) (hE0 : 0 ≤ E) (hE : E ≤ (2 : ℝ) ^ cfg.s) :
     0 ≤ dropErr cfg.P ℓ M E ∧ dropErr cfg.P ℓ M E ≤ E + M / 2 + (cfg.rn + 1) := by
   unfold dropErr
@@ -1274,7 +1291,7 @@ private theorem pow2_dropErr_le (cfg : Pow2ErrCfg) {ℓ : ℕ} {M E : ℝ}
   rw [hcalc]
   linarith
 
-private theorem pow2_dropLevelsErr_le (cfg : Pow2ErrCfg) {ℓ : ℕ} (k : ℕ) {M E : ℝ}
+private theorem pow2_dropLevelsErr_le {m : ℕ} (cfg : Pow2ErrCfg m) {ℓ : ℕ} (k : ℕ) {M E : ℝ}
     (hM : 0 ≤ M) (hE0 : 0 ≤ E) (hE : E + (k : ℝ) * (M / 2 + (cfg.rn + 1)) ≤ (2 : ℝ) ^ cfg.s) :
     0 ≤ dropLevelsErr cfg.P M k ℓ E ∧
       dropLevelsErr cfg.P M k ℓ E ≤ E + (k : ℝ) * (M / 2 + (cfg.rn + 1)) := by
@@ -1294,7 +1311,7 @@ private theorem pow2_dropLevelsErr_le (cfg : Pow2ErrCfg) {ℓ : ℕ} (k : ℕ) {
     push_cast
     linarith
 
-private theorem pow2_mulRescaleErr_le (cfg : Pow2ErrCfg) {ℓ : ℕ} (hℓ : ℓ ≤ cfg.maxℓ)
+private theorem pow2_mulRescaleErr_le {m : ℕ} (cfg : Pow2ErrCfg m) {ℓ : ℕ} (hℓ : ℓ ≤ cfg.maxℓ)
     {M₁ M₂ E₁ E₂ : ℝ} (hM₁ : 0 ≤ M₁) (hM₂ : 0 ≤ M₂) (hE₁0 : 0 ≤ E₁) (hE₂0 : 0 ≤ E₂) :
     0 ≤ mulRescaleErr cfg.P ℓ M₁ M₂ E₁ E₂ ∧
       mulRescaleErr cfg.P ℓ M₁ M₂ E₁ E₂ ≤
@@ -1304,26 +1321,26 @@ private theorem pow2_mulRescaleErr_le (cfg : Pow2ErrCfg) {ℓ : ℕ} (hℓ : ℓ
   rw [pow2_q_div cfg, cfg.hΔ, cfg.hrn_eq]
   have hpos : (0 : ℝ) < (2 : ℝ) ^ cfg.s := by positivity
   have hks : 1 / (2 : ℝ) ^ cfg.s *
-      (4 * (cfg.P.ksLen (ℓ + 1) : ℝ) * 4 * ((2 ^ cfg.P.b - 1 : ℕ) : ℝ) *
-        (cfg.P.kskBound : ℝ)) ≤ 1 := by
+      (((2 ^ m : ℕ) : ℝ) * (cfg.P.ksLen (ℓ + 1) : ℝ) * ((2 ^ m : ℕ) : ℝ) *
+        ((2 ^ cfg.P.b - 1 : ℕ) : ℝ) * (cfg.P.kskBound : ℝ)) ≤ 1 := by
     rw [one_div_mul_eq_div, div_le_one hpos]
-    linarith [cfg.hks ℓ hℓ]
+    exact cfg.hks ℓ hℓ
   have hrn0 := cfg.hrn0
   have hcalc : 1 / (2 : ℝ) ^ cfg.s *
       ((2 : ℝ) ^ cfg.s * M₁ * E₂ + (2 : ℝ) ^ cfg.s * M₂ * E₁ + E₁ * E₂ +
-        4 * (cfg.P.ksLen (ℓ + 1) : ℝ) * 4 *
+        ((2 ^ m : ℕ) : ℝ) * (cfg.P.ksLen (ℓ + 1) : ℝ) * ((2 ^ m : ℕ) : ℝ) *
           ((2 ^ cfg.P.b - 1 : ℕ) : ℝ) * (cfg.P.kskBound : ℝ)) + cfg.rn =
       M₁ * E₂ + M₂ * E₁ + E₁ * E₂ / (2 : ℝ) ^ cfg.s +
-        1 / (2 : ℝ) ^ cfg.s * (4 * (cfg.P.ksLen (ℓ + 1) : ℝ) * 4 *
-          ((2 ^ cfg.P.b - 1 : ℕ) : ℝ) * (cfg.P.kskBound : ℝ)) + cfg.rn := by
+        1 / (2 : ℝ) ^ cfg.s * (((2 ^ m : ℕ) : ℝ) * (cfg.P.ksLen (ℓ + 1) : ℝ) *
+          ((2 ^ m : ℕ) : ℝ) * ((2 ^ cfg.P.b - 1 : ℕ) : ℝ) * (cfg.P.kskBound : ℝ)) + cfg.rn := by
     field_simp
   refine ⟨?_, by
-    rw [show ((2 ^ 2 : ℕ) : ℝ) = 4 by norm_num, hcalc]
+    rw [hcalc]
     linarith⟩
   have : (0 : ℝ) ≤ ((2 ^ cfg.P.b - 1 : ℕ) : ℝ) := by positivity
   positivity
 
-private theorem pow2_linCombErr_le (cfg : Pow2ErrCfg) {ℓ N : ℕ} (c : Fin N → ℝ) {M E : ℝ}
+private theorem pow2_linCombErr_le {m : ℕ} (cfg : Pow2ErrCfg m) {ℓ N : ℕ} (c : Fin N → ℝ) {M E : ℝ}
     (hM : 0 ≤ M) (hE0 : 0 ≤ E) :
     0 ≤ linCombErr cfg.P ℓ c M E ∧
       linCombErr cfg.P ℓ c M E ≤
@@ -1349,7 +1366,7 @@ private theorem pow2_linCombErr_le (cfg : Pow2ErrCfg) {ℓ N : ℕ} (c : Fin N �
     field_simp
   rw [hcalc]
 
-private theorem pow2_cheb_step_le (cfg : Pow2ErrCfg) {ℓ : ℕ} (hℓ : ℓ + 2 ≤ cfg.maxℓ)
+private theorem pow2_cheb_step_le {m : ℕ} (cfg : Pow2ErrCfg m) {ℓ : ℕ} (hℓ : ℓ + 2 ≤ cfg.maxℓ)
     (c : Fin (2 ^ (1 + 1)) → ℝ) {sq sr E : ℝ} (hE0 : 0 ≤ E) (hE : E ≤ cfg.Emax)
     (hsq : ∑ i : Fin 2, |chebQuot 2 (fun j => c (Fin.cast (by decide) j)) i| = sq)
     (hsr : ∑ i : Fin 2, |chebRem 2 (fun j => c (Fin.cast (by decide) j)) i| = sr)
@@ -1421,7 +1438,7 @@ private theorem pow2_cheb_step_le (cfg : Pow2ErrCfg) {ℓ : ℕ} (hℓ : ℓ + 2
     mul_le_mul_of_nonneg_left hEg.2 hsq0,
     mul_le_mul_of_nonneg_left hEb (by linarith : 0 ≤ 2 * sq + sr + 1 / 100)]
 
-private theorem pow2_sign_step_le (cfg : Pow2ErrCfg) {ℓ : ℕ} (hℓ : ℓ + 2 ≤ cfg.maxℓ)
+private theorem pow2_sign_step_le {m : ℕ} (cfg : Pow2ErrCfg m) {ℓ : ℕ} (hℓ : ℓ + 2 ≤ cfg.maxℓ)
     {E c0 : ℝ} (hE0 : 0 ≤ E) (hE : E ≤ cfg.Emax)
     (hc0 : (885 / 100) * (1 / 2) + (176 / 100) * (3 * cfg.rn + 4) +
       (33 / 128) * (cfg.rn + 3 / 2) + 4 * cfg.rn + 4 + 5 / 8 ≤ c0) :
@@ -1437,7 +1454,7 @@ private theorem pow2_sign_step_le (cfg : Pow2ErrCfg) {ℓ : ℕ} (hℓ : ℓ + 2
     (by norm_num) (by norm_num) (by norm_num) (by norm_num)
   exact ⟨h.1, h.2.trans (by linarith)⟩
 
-private theorem pow2_comp_step_le (cfg : Pow2ErrCfg) {ℓ : ℕ} (hℓ : ℓ + 2 ≤ cfg.maxℓ)
+private theorem pow2_comp_step_le {m : ℕ} (cfg : Pow2ErrCfg m) {ℓ : ℕ} (hℓ : ℓ + 2 ≤ cfg.maxℓ)
     {E c0 : ℝ} (hE0 : 0 ≤ E) (hE : E ≤ cfg.Emax)
     (hc0 : (695 / 100) * (1 / 2) + (1385 / 1000) * (3 * cfg.rn + 4) +
       (17 / 128) * (cfg.rn + 3 / 2) + 4 * cfg.rn + 4 + 9 / 16 ≤ c0) :
@@ -1453,7 +1470,7 @@ private theorem pow2_comp_step_le (cfg : Pow2ErrCfg) {ℓ : ℕ} (hℓ : ℓ + 2
     (by norm_num) (by norm_num) (by norm_num) (by norm_num)
   exact ⟨h.1, h.2.trans (by linarith)⟩
 
-private theorem pow2_reluErr_one_le (cfg : Pow2ErrCfg) {ℓ : ℕ} (hℓ : ℓ + 6 ≤ cfg.maxℓ)
+private theorem pow2_reluErr_one_le {m : ℕ} (cfg : Pow2ErrCfg m) {ℓ : ℕ} (hℓ : ℓ + 6 ≤ cfg.maxℓ)
     {E cS0 cC0 c0 : ℝ} (hE0 : 0 ≤ E) (hE : E ≤ cfg.Emax)
     (hS0 : (885 / 100) * (1 / 2) + (176 / 100) * (3 * cfg.rn + 4) +
       (33 / 128) * (cfg.rn + 3 / 2) + 4 * cfg.rn + 4 + 5 / 8 ≤ cS0)
@@ -1481,7 +1498,7 @@ private theorem pow2_reluErr_one_le (cfg : Pow2ErrCfg) {ℓ : ℕ} (hℓ : ℓ +
   refine ⟨hm.1, ?_⟩
   linarith [hm.2, hc.2, hs.2, hdl.2, hprod]
 
-private theorem pow2_csErr_one_le (cfg : Pow2ErrCfg) {ℓ : ℕ} (hℓ : ℓ + 6 ≤ cfg.maxℓ)
+private theorem pow2_csErr_one_le {m : ℕ} (cfg : Pow2ErrCfg m) {ℓ : ℕ} (hℓ : ℓ + 6 ≤ cfg.maxℓ)
     {E cS0 cC0 cR0 c0 : ℝ} (hE0 : 0 ≤ E) (h2E : E + E ≤ cfg.Emax)
     (hS0 : (885 / 100) * (1 / 2) + (176 / 100) * (3 * cfg.rn + 4) +
       (33 / 128) * (cfg.rn + 3 / 2) + 4 * cfg.rn + 4 + 5 / 8 ≤ cS0)
@@ -1501,14 +1518,14 @@ private theorem pow2_csErr_one_le (cfg : Pow2ErrCfg) {ℓ : ℕ} (hℓ : ℓ + 6
   refine ⟨by linarith [hdl.1, hr.1], ?_⟩
   linarith [hdl.2, hr.2]
 
-private theorem pow2_nowrap (cfg : Pow2ErrCfg) {m_val E : ℝ}
+private theorem pow2_nowrap {m : ℕ} (cfg : Pow2ErrCfg m) {m_val E : ℝ}
     (hE : (2 : ℝ) ^ cfg.s * m_val + E < (2 : ℝ) ^ cfg.a / 2) :
     cfg.P.Δ 0 * m_val + E < (cfg.P.q 0 : ℝ) / 2 := by
   rw [cfg.hΔ 0, cfg.hq 0]
   push_cast
   simpa only [mul_zero, add_zero] using hE
 
-private noncomputable def dyadicCfg : Pow2ErrCfg where
+private noncomputable def dyadicCfg : Pow2ErrCfg 2 where
   P := dyadicParams
   a := 40
   s := 30
@@ -2814,7 +2831,7 @@ private theorem witCoin_tail_lt_one (k : ℕ) (h : (k : ℝ) * (2 * (1 / 2 : ℝ
     Real.coe_toNNReal _ (by positivity : (0 : ℝ) ≤ 2 * (1 / 2 : ℝ) ^ 24)]
   exact h
 
-private noncomputable def msCfg : Pow2ErrCfg where
+private noncomputable def msCfg : Pow2ErrCfg 2 where
   P := maxSortWitParams
   a := 50
   s := 40
@@ -4059,5 +4076,1539 @@ private example (rotM₁ rotR₁ : PMF (Negacyclic ℤ (2 ^ 1))) :
       (fun h => absurd h (by decide)) (fun h _ => absurd h (by decide))
 
 end SoftmaxAndLayerNormNoiseWitnesses
+
+section SlotArgmaxWitnesses
+
+private noncomputable def argmaxWitParams : LeveledParams 3 where
+  q k := 2 ^ (180 + 160 * k)
+  q_pos _ := by positivity
+  Δ _ := (2 : ℝ) ^ 160
+  Δ_pos _ := by positivity
+  scale_step k := by
+    push_cast
+    rw [show 180 + 160 * (k + 1) = (180 + 160 * k) + 160 by ring,
+      pow_add (2 : ℝ) (180 + 160 * k) 160,
+      div_mul_cancel_left₀ (by positivity),
+      show ((2 : ℝ) ^ 160) ^ 2 = (2 : ℝ) ^ 160 * (2 : ℝ) ^ 160 by ring,
+      inv_mul_cancel_left₀ (by positivity)]
+  b := 1
+  ksLen k := 180 + 160 * k
+  q_le_gadget k := le_of_eq (congrArg (2 ^ ·) (mul_one _).symm)
+  kskBound := 1
+  secretBound := 1
+  freshBound := 12
+
+private def argmaxWitKey : Negacyclic ℤ (2 ^ 3) :=
+  Negacyclic.ofCoeffs ![1, -1, 0, 1, 0, -1, 1, 0]
+
+private def argmaxWitNoise : Negacyclic ℤ (2 ^ 3) :=
+  Negacyclic.ofCoeffs ![0, 1, 0, -1, 1, 0, -1, 0]
+
+private def argmaxWitNoise₂ : Negacyclic ℤ (2 ^ 3) :=
+  Negacyclic.ofCoeffs ![-1, 0, 1, 0, 0, 1, 0, -1]
+
+private noncomputable def argmaxWitMask (k : ℕ) :
+    Negacyclic (ZMod (argmaxWitParams.q k)) (2 ^ 3) :=
+  Negacyclic.ofCoeffs ![2, 9, 4, 13, 7, 3, 11, 5]
+
+private noncomputable def argmaxWitMask₂ (k : ℕ) :
+    Negacyclic (ZMod (argmaxWitParams.q k)) (2 ^ 3) :=
+  Negacyclic.ofCoeffs ![5, 1, 8, 3, 12, 6, 2, 9]
+
+private noncomputable def argmaxWitX : Fin (2 ^ 3 / 2) → ℝ := fun j =>
+  match j.val with
+  | 0 => -(1 / 4)
+  | 1 => 3 / 8
+  | 2 => 0
+  | _ => -(1 / 8)
+
+private noncomputable def argmaxWitV : Fin (2 ^ 3 / 2) → ℝ := fun j =>
+  match j.val with
+  | 0 => 1 / 8
+  | 1 => 1 / 2
+  | 2 => -(1 / 4)
+  | _ => 0
+
+private theorem argmax_ks_le {ℓ : ℕ} (hℓ : ℓ ≤ 90) :
+    ((2 ^ 3 : ℕ) : ℝ) * (argmaxWitParams.ksLen ℓ : ℝ) * ((2 ^ 3 : ℕ) : ℝ) *
+      ((2 ^ argmaxWitParams.b - 1 : ℕ) : ℝ) * (argmaxWitParams.kskBound : ℝ) ≤ (2 : ℝ) ^ 20 := by
+  have hl : (argmaxWitParams.ksLen ℓ : ℝ) ≤ 14800 := by
+    exact_mod_cast (by omega : 180 + 160 * ℓ ≤ 14800)
+  norm_num [argmaxWitParams] at hl ⊢
+  linarith
+
+private noncomputable def argmaxCfg : Pow2ErrCfg 3 where
+  P := argmaxWitParams
+  a := 180
+  s := 160
+  maxℓ := 89
+  rn := 36
+  Emax := 2 ^ 145
+  hq _ := rfl
+  hΔ _ := rfl
+  hrn_eq := by norm_num [rescaleNoise, rescaleNoiseOfBound, argmaxWitParams]
+  hrn0 := by norm_num
+  hks ℓ' hℓ' := (argmax_ks_le (ℓ := ℓ' + 1) (by omega)).trans (by norm_num)
+  hEmax_half := by norm_num
+  hEmax := by norm_num
+  hcap_b := by norm_num
+  hrn_cap := by norm_num
+  hs30 := by decide
+
+private theorem argmax_cmp_le {k ℓ : ℕ} {E B : ℝ} (hℓ : ℓ + 3 * (k + 1) ≤ 89)
+    (hE0 : 0 ≤ E) (hEB : E ≤ B) (hBlo : (2 : ℝ) ^ 24 ≤ B)
+    (hBhi : (16 : ℝ) ^ k * B ≤ (2 : ℝ) ^ 145) :
+    0 ≤ ckksCompareErr argmaxWitParams k ℓ E ∧
+      ckksCompareErr argmaxWitParams k ℓ E ≤ (16 : ℝ) ^ (k + 1) * B := by
+  have hiter (j : ℕ) : ∀ ℓ' {E' B' : ℝ}, ℓ' + 3 * j ≤ 89 → 0 ≤ E' → E' ≤ B' →
+      (2 : ℝ) ^ 24 ≤ B' → (16 : ℝ) ^ j * B' ≤ (2 : ℝ) ^ 145 →
+      0 ≤ ckksIterSignErr argmaxWitParams j ℓ' E' ∧
+        ckksIterSignErr argmaxWitParams j ℓ' E' ≤ (16 : ℝ) ^ j * B' := by
+    induction j with
+    | zero =>
+      exact fun _ _ _ _ h0 h1 _ _ => ⟨h0, by simpa only [ckksIterSignErr, pow_zero, one_mul]⟩
+    | succ j ih =>
+      intro ℓ' E' B' hl h0 h1 hlo hhi
+      have hB' : B' ≤ (2 : ℝ) ^ 145 :=
+        (le_mul_of_one_le_left (by linarith [show (0 : ℝ) ≤ 2 ^ 24 by positivity])
+          (one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 16))).trans hhi
+      have hs := pow2_sign_step_le argmaxCfg (ℓ := ℓ' + 3 * j) (c0 := 400)
+        (by change _ ≤ 89; omega) h0 (h1.trans hB') (by norm_num [argmaxCfg])
+      have hst : ckksChebBSGSErr argmaxWitParams 1 1 (ℓ' + 3 * j) E' signStepCoeffs ≤ 16 * B' := by
+        dsimp only [argmaxCfg] at hs
+        linarith [hs.2]
+      obtain ⟨hlo', hbd'⟩ := ih ℓ' (by omega) hs.1 hst (by linarith)
+        ((show (16 : ℝ) ^ j * (16 * B') = (16 : ℝ) ^ (j + 1) * B' by rw [pow_succ]; ring) ▸ hhi)
+      exact ⟨hlo', hbd'.trans_eq (by rw [pow_succ]; ring)⟩
+  obtain ⟨hi0, hi1⟩ := hiter k (ℓ + 3) (by omega) hE0 hEB hBlo hBhi
+  have hc := pow2_comp_step_le argmaxCfg (ℓ := ℓ) (c0 := 350)
+    (by change _ ≤ 89; omega) hi0 (hi1.trans hBhi) (by norm_num [argmaxCfg])
+  dsimp only [argmaxCfg] at hc
+  have hlo' : (2 : ℝ) ^ 24 ≤ (16 : ℝ) ^ k * B :=
+    hBlo.trans (le_mul_of_one_le_left (by linarith [show (0 : ℝ) ≤ 2 ^ 24 by positivity])
+      (one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 16)))
+  exact ⟨hc.1, (hc.2.trans (by linarith) : _ ≤ 16 * ((16 : ℝ) ^ k * B)).trans_eq
+    (by rw [pow_succ']; ring)⟩
+
+private theorem argmax_max_step_le {ℓ : ℕ} {E B : ℝ} (hℓ : ℓ ≤ 60) (hE0 : 0 ≤ E) (hEB : E ≤ B)
+    (hBlo : (2 : ℝ) ^ 24 ≤ B) (hBhi : B ≤ (2 : ℝ) ^ 100) :
+    let E_rot := E + ((2 ^ 3 : ℕ) : ℝ) * (argmaxWitParams.ksLen (ℓ + 25) : ℝ) *
+      ((2 ^ 3 : ℕ) : ℝ) * ((2 ^ argmaxWitParams.b - 1 : ℕ) : ℝ) * (argmaxWitParams.kskBound : ℝ)
+    let E_out := dropLevelsErr argmaxWitParams (1 / 2) 25 ℓ E_rot +
+      ckksReluErr argmaxWitParams 7 ℓ (E + E_rot)
+    0 ≤ E_out ∧ E_out ≤ (2 : ℝ) ^ 36 * B := by
+  intro E_rot E_out
+  have hB0 : 0 ≤ B := by linarith [show (0 : ℝ) ≤ 2 ^ 24 by positivity]
+  have hks := argmax_ks_le (ℓ := ℓ + 25) (by omega)
+  have hks0 : (0 : ℝ) ≤ ((2 ^ 3 : ℕ) : ℝ) * (argmaxWitParams.ksLen (ℓ + 25) : ℝ) *
+      ((2 ^ 3 : ℕ) : ℝ) * ((2 ^ argmaxWitParams.b - 1 : ℕ) : ℝ) *
+      (argmaxWitParams.kskBound : ℝ) := by
+    simp only [argmaxWitParams]
+    positivity
+  have hdb := pow2_dropLevelsErr_le argmaxCfg (ℓ := ℓ) 25 (M := 1 / 2) (E := E_rot)
+    (by norm_num) (by linarith) (by
+      dsimp only [argmaxCfg]
+      linarith [show (2 : ℝ) ^ 24 ≤ (2 : ℝ) ^ 160 by norm_num,
+        show (2 : ℝ) ^ 100 ≤ (2 : ℝ) ^ 159 by norm_num])
+  have hda := pow2_dropLevelsErr_le argmaxCfg (ℓ := ℓ + 1) 24 (M := 1) (E := E + E_rot)
+    zero_le_one (by linarith) (by
+      dsimp only [argmaxCfg]
+      linarith [show (2 : ℝ) ^ 24 ≤ (2 : ℝ) ^ 160 by norm_num,
+        show (2 : ℝ) ^ 100 ≤ (2 : ℝ) ^ 158 by norm_num])
+  dsimp only [argmaxCfg] at hdb hda
+  have hcm := argmax_cmp_le (k := 7) (ℓ := ℓ + 1) (E := E + E_rot) (B := 4 * B) (by omega)
+    (by linarith) (by linarith) (by linarith) (by
+      have h16 : (16 : ℝ) ^ 7 * (4 * B) = (2 : ℝ) ^ 30 * B := by ring
+      have hbd : (2 : ℝ) ^ 30 * (2 : ℝ) ^ 100 ≤ (2 : ℝ) ^ 145 := by norm_num
+      linarith [mul_le_mul_of_nonneg_left hBhi (by positivity : (0 : ℝ) ≤ 2 ^ 30)])
+  have hrl := pow2_mulRescaleErr_le argmaxCfg (ℓ := ℓ) (by change ℓ ≤ 89; omega)
+    (M₁ := 1) (M₂ := 1) zero_le_one zero_le_one hda.1 hcm.1
+  dsimp only [argmaxCfg] at hrl
+  have h16_8 : (16 : ℝ) ^ (7 + 1) = (2 : ℝ) ^ 32 := by norm_num
+  rw [h16_8] at hcm
+  have hsq : dropLevelsErr argmaxWitParams 1 24 (ℓ + 1) (E + E_rot) *
+      ckksCompareErr argmaxWitParams 7 (ℓ + 1) (E + E_rot) / (2 : ℝ) ^ 160 ≤ B := by
+    have h1 : dropLevelsErr argmaxWitParams 1 24 (ℓ + 1) (E + E_rot) ≤ 5 * B := by linarith [hda.2]
+    rw [div_le_iff₀ (by positivity)]
+    have hm := mul_le_mul h1 hcm.2 hcm.1 (by positivity)
+    have hb1 := mul_le_mul_of_nonneg_left hBhi hB0
+    have hc1 : (5 : ℝ) * (2 : ℝ) ^ 32 * 4 * (2 : ℝ) ^ 100 ≤ (2 : ℝ) ^ 160 := by norm_num
+    nlinarith
+  exact ⟨add_nonneg hdb.1 hrl.1, by
+    change dropLevelsErr argmaxWitParams (1 / 2) 25 ℓ E_rot +
+      mulRescaleErr argmaxWitParams ℓ 1 1 (dropLevelsErr argmaxWitParams 1 24 (ℓ + 1) (E + E_rot))
+        (ckksCompareErr argmaxWitParams 7 (ℓ + 1) (E + E_rot)) ≤ _
+    linarith [hdb.2, hda.2, hcm.2, hrl.2, hsq]⟩
+
+private theorem argmax_w1_bounds :
+    ckksSlotMaxErr argmaxWitParams 7 31 (2 ^ 24) ≤ (2 : ℝ) ^ 142 ∧
+      ckksSlotArgmaxErr argmaxWitParams 7 9 1 (2 ^ 24) ≤ (2 : ℝ) ^ 142 ∧
+      ckksSlotArgmaxSelectErr argmaxWitParams 7 9 0 (1 / 2) (2 ^ 24) 12 ≤ (2 : ℝ) ^ 142 := by
+  have hs0 := argmax_max_step_le (ℓ := 56) (E := (2 : ℝ) ^ 24) (B := (2 : ℝ) ^ 24)
+    (by decide) (by positivity) le_rfl le_rfl (by norm_num)
+  have hs1 := argmax_max_step_le (ℓ := 31) (B := (2 : ℝ) ^ 60)
+    (by decide) hs0.1 (hs0.2.trans_eq (by norm_num)) (by norm_num) (by norm_num)
+  have hEmax : 0 ≤ ckksSlotMaxErr argmaxWitParams 7 31 (2 ^ 24) ∧
+      ckksSlotMaxErr argmaxWitParams 7 31 (2 ^ 24) ≤ (2 : ℝ) ^ 96 :=
+    ⟨hs1.1, hs1.2.trans_eq (by norm_num)⟩
+  have hdal := pow2_dropLevelsErr_le argmaxCfg (ℓ := 31) 50 (M := 1 / 2) (E := (2 : ℝ) ^ 24)
+    (by norm_num) (by positivity) (by dsimp only [argmaxCfg]; norm_num)
+  dsimp only [argmaxCfg] at hdal
+  have hdal_bd : dropLevelsErr argmaxWitParams (1 / 2) 50 31 (2 ^ 24) ≤ (2 : ℝ) ^ 25 := by
+    have hnum : (2 : ℝ) ^ 24 + (50 : ℕ) * (1 / 2 / 2 + (36 + 1)) ≤ (2 : ℝ) ^ 25 := by norm_num
+    exact hdal.2.trans hnum
+  have hsum : (2 : ℝ) ^ 25 + 1 / 2 + (2 : ℝ) ^ 96 ≤ (2 : ℝ) ^ 97 := by norm_num
+  have hEarg := argmax_cmp_le (k := 9) (ℓ := 1)
+    (E := (dropLevelsErr argmaxWitParams (1 / 2) 50 31 (2 ^ 24) + 1 / 2) +
+      ckksSlotMaxErr argmaxWitParams 7 31 (2 ^ 24))
+    (B := (2 : ℝ) ^ 97) (by decide) (add_nonneg (add_nonneg hdal.1 (by norm_num)) hEmax.1)
+    ((add_le_add (add_le_add hdal_bd le_rfl) hEmax.2).trans hsum) (by norm_num) (by norm_num)
+  have harg_bd : ckksSlotArgmaxErr argmaxWitParams 7 9 1 (2 ^ 24) ≤ (2 : ℝ) ^ 137 :=
+    hEarg.2.trans_eq (by norm_num)
+  have hsel_m := pow2_mulRescaleErr_le argmaxCfg (ℓ := 0) (by decide)
+    (M₁ := 1) (M₂ := 1 / 2) zero_le_one (by norm_num) hEarg.1 (by norm_num : (0 : ℝ) ≤ 12)
+  dsimp only [argmaxCfg] at hsel_m
+  have hks0 : ((2 ^ 3 : ℕ) : ℝ) * ((argmaxWitParams.ksLen 0 * 2 ^ 3 *
+      (2 ^ argmaxWitParams.b - 1) * argmaxWitParams.kskBound : ℕ) : ℝ) ≤ (2 : ℝ) ^ 20 := by
+    norm_num [argmaxWitParams]
+  refine ⟨hEmax.2.trans (by norm_num), harg_bd.trans (by norm_num), ?_⟩
+  have hdiv : ckksSlotArgmaxErr argmaxWitParams 7 9 1 (2 ^ 24) * 12 / (2 : ℝ) ^ 160 ≤ 1 := by
+    rw [div_le_one (by positivity)]
+    linarith [harg_bd, show (2 : ℝ) ^ 137 * 12 ≤ (2 : ℝ) ^ 160 by norm_num]
+  have hsel_bd : mulRescaleErr argmaxWitParams 0 1 (1 / 2)
+      (ckksSlotArgmaxErr argmaxWitParams 7 9 1 (2 ^ 24)) 12 ≤ (2 : ℝ) ^ 137 :=
+    hsel_m.2.trans (by linarith [harg_bd, hdiv,
+      show (1 : ℝ) * 12 + 1 / 2 * (2 : ℝ) ^ 137 + 1 + (36 + 1) ≤ (2 : ℝ) ^ 137 by norm_num])
+  have hts : ckksSlotArgmaxSelectErr argmaxWitParams 7 9 0 (1 / 2) (2 ^ 24) 12 =
+      4 * mulRescaleErr argmaxWitParams 0 1 (1 / 2)
+        (ckksSlotArgmaxErr argmaxWitParams 7 9 1 (2 ^ 24)) 12 +
+      3 * (((2 ^ 3 : ℕ) : ℝ) * ((argmaxWitParams.ksLen 0 * 2 ^ 3 *
+        (2 ^ argmaxWitParams.b - 1) * argmaxWitParams.kskBound : ℕ) : ℝ)) := by
+    dsimp only [ckksSlotArgmaxSelectErr, ckksTotalSumsErr]
+    norm_num
+  rw [hts]
+  have hfin : (4 : ℝ) * (2 : ℝ) ^ 137 + 3 * (2 : ℝ) ^ 20 ≤ (2 : ℝ) ^ 142 := by norm_num
+  exact (add_le_add (mul_le_mul_of_nonneg_left hsel_bd (by norm_num))
+    (mul_le_mul_of_nonneg_left hks0 (by norm_num))).trans hfin
+
+-- Concrete `m = 3` (`4`-slot, 2-rotation-step, unique winner `i* = 1`, `γ = 3 / 8`) witness
+-- instantiating `decrypt_ckksSlotMax_error_le`, `decrypt_ckksSlotArgmax_error_le` (`< 1 / 4` per
+-- slot), and `decrypt_ckksSlotArgmaxSelect_error_le` (recovering `v 1 = 1 / 2` within `1 / 4`).
+private example :
+    let rotk : (r : Fin (3 - 1)) →
+        KeySwitchKey (2 ^ 3)
+          (argmaxWitParams.q
+            ((0 + 1 + 3 * (7 + 2 + 1)) + (3 - 1 - r.val) * (1 + 3 * (5 + 2 + 1))))
+          (argmaxWitParams.ksLen
+            ((0 + 1 + 3 * (7 + 2 + 1)) + (3 - 1 - r.val) * (1 + 3 * (5 + 2 + 1)))) :=
+      fun r =>
+        let lv := (0 + 1 + 3 * (7 + 2 + 1)) + (3 - 1 - r.val) * (1 + 3 * (5 + 2 + 1))
+        kskEncrypt argmaxWitParams.b (castPoly argmaxWitKey)
+          (galoisAutomorph (Nat.powMod 5 (2 ^ r.val) (2 * 2 ^ 3))
+            (odd_powMod_five 3 (2 ^ r.val)) (castPoly argmaxWitKey))
+          (fun _ => argmaxWitMask lv) (fun _ => argmaxWitNoise)
+    let rlk : (k : ℕ) → KeySwitchKey (2 ^ 3) (argmaxWitParams.q k) (argmaxWitParams.ksLen k) :=
+      fun k => kskEncrypt argmaxWitParams.b (castPoly argmaxWitKey) (castPoly argmaxWitKey ^ 2)
+        (fun _ => argmaxWitMask k) (fun _ => argmaxWitNoise)
+    let sumKeys : Fin (3 - 1) → KeySwitchKey (2 ^ 3) (argmaxWitParams.q 0)
+        (argmaxWitParams.ksLen 0) :=
+      fun r => kskEncrypt argmaxWitParams.b (castPoly argmaxWitKey)
+        (galoisAutomorph (Nat.powMod 5 (2 ^ r.val) (2 * 2 ^ 3))
+          (odd_powMod_five 3 (2 ^ r.val)) (castPoly argmaxWitKey))
+        (fun _ => argmaxWitMask 0) (fun _ => argmaxWitNoise)
+    let ct_x := encrypt (castPoly argmaxWitKey)
+      (argmaxWitMask ((0 + 1 + 3 * (7 + 2 + 1)) + (3 - 1) * (1 + 3 * (5 + 2 + 1))))
+      (encode (m := 3) (by decide)
+        (argmaxWitParams.Δ ((0 + 1 + 3 * (7 + 2 + 1)) + (3 - 1) * (1 + 3 * (5 + 2 + 1))))
+        (fun i => (argmaxWitX i : ℂ))) argmaxWitNoise
+    let ct_v := encrypt (castPoly argmaxWitKey) (argmaxWitMask₂ (0 + 1))
+      (encode (m := 3) (by decide) (argmaxWitParams.Δ (0 + 1)) (fun i => (argmaxWitV i : ℂ)))
+      argmaxWitNoise₂
+    (∀ j : Fin (2 ^ 3 / 2),
+      ‖decrypt (pow_ne_zero 3 two_ne_zero) (argmaxWitParams.Δ (0 + 1 + 3 * (7 + 2 + 1)))
+          (castPoly (q := argmaxWitParams.q (0 + 1 + 3 * (7 + 2 + 1))) argmaxWitKey)
+          (ckksSlotMax argmaxWitParams rlk (5 + 2) (0 + 1 + 3 * (7 + 2 + 1)) rotk ct_x) j -
+        (3 / 8 : ℂ)‖ < 1 / 4) ∧
+    (∀ j : Fin (2 ^ 3 / 2),
+      ‖decrypt (pow_ne_zero 3 two_ne_zero) (argmaxWitParams.Δ (0 + 1))
+          (castPoly (q := argmaxWitParams.q (0 + 1)) argmaxWitKey)
+          (ckksSlotArgmax argmaxWitParams rlk (5 + 2) (7 + 2) (0 + 1) (3 / 8) rotk ct_x) j -
+        ((if j = ⟨1, by decide⟩ then 1 else 0 : ℝ) : ℂ)‖ < 1 / 4) ∧
+    (∀ j : Fin (2 ^ 3 / 2),
+      ‖decrypt (pow_ne_zero 3 two_ne_zero) (argmaxWitParams.Δ 0)
+          (castPoly (q := argmaxWitParams.q 0) argmaxWitKey)
+          (ckksSlotArgmaxSelect argmaxWitParams rlk (5 + 2) (7 + 2) 0 (3 / 8) rotk sumKeys
+            ct_x ct_v) j -
+        (1 / 2 : ℂ)‖ < 1 / 4) := by
+  intro rotk rlk sumKeys ct_x ct_v
+  have hn₁ : ∀ i, |argmaxWitNoise.coeffs i| ≤ 1 := fun i => by fin_cases i <;> decide
+  have hrlk : argmaxWitParams.ValidRelinKeys argmaxWitKey rlk :=
+    ⟨fun i => by fin_cases i <;> decide, fun _ => ⟨_, isKSK_kskEncrypt _ _ _ _ _, fun _ => hn₁⟩⟩
+  have hrotk : ValidSlotRotKeys argmaxWitParams argmaxWitKey (5 + 2) (0 + 1 + 3 * (7 + 2 + 1))
+      (3 - 1) rotk := fun _ => ⟨_, isKSK_kskEncrypt _ _ _ _ _, fun _ => hn₁⟩
+  have hEx := fun j => (norm_embedInt_encode_add_sub_le_of_coeff_le (m := 3) (by decide)
+    (argmaxWitParams.Δ ((0 + 1 + 3 * (7 + 2 + 1)) + (3 - 1) * (1 + 3 * (5 + 2 + 1)))) (B := 1)
+    (fun i => (argmaxWitX i : ℂ)) argmaxWitNoise (fun i => by exact_mod_cast hn₁ i) j).trans
+    (by norm_num : _ ≤ (2 : ℝ) ^ 24)
+  have hEv := fun j => (norm_embedInt_encode_add_sub_le_of_coeff_le (m := 3) (by decide)
+    (argmaxWitParams.Δ (0 + 1)) (B := 1) (fun i => (argmaxWitV i : ℂ)) argmaxWitNoise₂
+    (fun i => by fin_cases i <;> norm_num [argmaxWitNoise₂]) j).trans (by norm_num : _ ≤ (12 : ℝ))
+  obtain ⟨hEmax_le, harg', hEsel⟩ := argmax_w1_bounds
+  have hx : ∀ j, |argmaxWitX j| ≤ 1 / 2 := fun j => by fin_cases j <;> norm_num [argmaxWitX]
+  have hv : ∀ j, |argmaxWitV j| ≤ 1 / 2 := fun j => by fin_cases j <;> norm_num [argmaxWitV]
+  have hsep : ∀ j, j ≠ ⟨1, by decide⟩ → argmaxWitX j + 3 / 8 ≤ argmaxWitX ⟨1, by decide⟩ :=
+    fun j hj => by fin_cases j <;> first | exact absurd rfl hj | norm_num [argmaxWitX]
+  have hnw {ℓ : ℕ} {E : ℝ} (hE : E ≤ (2 : ℝ) ^ 142) :
+      argmaxWitParams.Δ ℓ * 2 + E < (argmaxWitParams.q ℓ : ℝ) / 2 := by
+    have h0 : argmaxWitParams.Δ ℓ * 2 + E < (argmaxWitParams.q 0 : ℝ) / 2 :=
+      pow2_nowrap argmaxCfg (m_val := 2) (E := E) (by
+        dsimp only [argmaxCfg]
+        have hnum : (2 : ℝ) ^ 160 * 2 + (2 : ℝ) ^ 142 < (2 : ℝ) ^ 180 / 2 := by norm_num
+        linarith)
+    have hq : (argmaxWitParams.q 0 : ℝ) ≤ (argmaxWitParams.q ℓ : ℝ) := by
+      exact_mod_cast Nat.pow_le_pow_right (by decide : 0 < 2) (by omega : 180 ≤ 180 + 160 * ℓ)
+    linarith
+  have hdiv {ℓ : ℕ} {E : ℝ} (hE : E ≤ (2 : ℝ) ^ 142) : E / argmaxWitParams.Δ ℓ ≤ 1 / 1000 :=
+    (div_le_iff₀ (argmaxWitParams.Δ_pos ℓ)).2 (hE.trans (by norm_num [argmaxWitParams]))
+  refine ⟨fun j => ?_, fun j => ?_, fun j => ?_⟩
+  · have hb := decrypt_ckksSlotMax_error_le argmaxWitParams argmaxWitKey rlk 5 2
+      (0 + 1 + 3 * (7 + 2 + 1)) rotk (fun _ => hrlk) hrotk ct_x _ argmaxWitX
+      (phase_encrypt _ _ _ _) hx hEx
+      (by linarith [hnw (ℓ := 31) hEmax_le, show argmaxWitParams.Δ 31 = (2 : ℝ) ^ 160 from rfl])
+      (δ := 1 / 8) (fun _ => by norm_num) j
+    rw [le_antisymm (Finset.sup'_le _ _ fun i _ => by fin_cases i <;> norm_num [argmaxWitX])
+        ((show (3 / 8 : ℝ) = argmaxWitX ⟨1, by decide⟩ from rfl).trans_le
+          (Finset.le_sup' argmaxWitX (Finset.mem_univ _))),
+      show ((3 / 8 : ℝ) : ℂ) = 3 / 8 by norm_num] at hb
+    exact lt_of_le_of_lt (hb.trans (add_le_add (hdiv hEmax_le) le_rfl)) (by norm_num)
+  · exact lt_of_le_of_lt ((decrypt_ckksSlotArgmax_error_le argmaxWitParams argmaxWitKey rlk 5 2 7 2
+      (0 + 1) (3 / 8) rotk hrlk hrotk ct_x _ argmaxWitX ⟨1, by decide⟩ (phase_encrypt _ _ _ _)
+      (fun _ => hx) hsep (fun h => by omega) hEx
+      (by linarith [hnw (ℓ := 1) harg', show argmaxWitParams.Δ 1 = (2 : ℝ) ^ 160 from rfl])
+      (δ_max := 1 / 8) (fun _ => by norm_num) (by norm_num) j).trans
+      (add_le_add (hdiv harg') le_rfl)) (by norm_num)
+  · have hb := decrypt_ckksSlotArgmaxSelect_error_le argmaxWitParams argmaxWitKey rlk 5 2 7 2 0
+      (3 / 8) rotk sumKeys (fun _ _ => argmaxWitNoise) hrlk hrotk
+      (fun _ => isKSK_kskEncrypt _ _ _ _ _) (fun _ _ => hn₁) ct_x ct_v _ _ argmaxWitX argmaxWitV
+      ⟨1, by decide⟩ (phase_encrypt _ _ _ _) (phase_encrypt _ _ _ _) (fun _ => hx) hv hsep
+      (fun h => by omega) hEx hEv
+      (by simpa only [show ((2 ^ 3 / 2 : ℕ) : ℝ) * (1 / 2) = 2 by norm_num]
+        using hnw (ℓ := 0) hEsel)
+      (δ_max := 1 / 8) (fun _ => by norm_num) (by norm_num) j
+    rw [show argmaxWitV ⟨1, by decide⟩ = 1 / 2 from rfl,
+      show ((1 / 2 : ℝ) : ℂ) = 1 / 2 by norm_num] at hb
+    exact lt_of_le_of_lt (hb.trans (add_le_add (hdiv hEsel) le_rfl)) (by norm_num)
+
+end SlotArgmaxWitnesses
+
+section LogisticRegressionWitnesses
+
+private theorem logReg_sig_le {ℓ : ℕ} (hℓ : ℓ ≤ 8) {B_z E_z : ℝ}
+    (hBz0 : 0 ≤ B_z) (hBz : B_z ≤ 1 / 2) (hEz0 : 0 ≤ E_z) (hEz : E_z ≤ 10 ^ 7) :
+    0 ≤ ckksSigmoidErr dyadicParams 1 1 (1 / 2) B_z (1 / 10) (ℓ + 2) E_z ∧
+      ckksSigmoidErr dyadicParams 1 1 (1 / 2) B_z (1 / 10) (ℓ + 2) E_z ≤ E_z / 2 + 7000 := by
+  dsimp only [ckksSigmoidErr, ckksScaledSigmoidErr, ckksExpErr, expBaseErr, repeatSquareErr,
+    ckksInvErr, ckksInvLoopErr]
+  simp only [Nat.zero_add, Nat.add_zero, pow_one, expApprox,
+    show (∏ i : Fin 1, (1 + (1 / 10 : ℝ) ^ (2 ^ i.val))) = 1 + 1 / 10 by norm_num]
+  have hb := pow2_linCombErr_le dyadicCfg (ℓ := ℓ + 2 + 1 + 1 + 1 + 1)
+    (fun _ : Fin 1 => (1 : ℝ) / 2) hBz0 hEz0
+  norm_num [dyadicCfg] at hb
+  generalize linCombErr dyadicParams (ℓ + 2 + 1 + 1 + 1 + 1) _ B_z E_z = E_b at hb ⊢
+  have he := dyadic_mulRescaleErr_le (ℓ := ℓ + 2 + 1 + 1 + 1) (by omega)
+    (M₁ := 1 + B_z / 2) (M₂ := 1 + B_z / 2) (E₁ := E_b + 1 / 2) (E₂ := E_b + 1 / 2)
+    (by linarith) (by linarith) (by linarith [hb.1]) (by linarith [hb.1])
+  generalize mulRescaleErr dyadicParams (ℓ + 2 + 1 + 1 + 1) _ _ _ _ = E_e at he ⊢
+  have he_sq : (E_b + 1 / 2) * (E_b + 1 / 2) ≤ 26000 * 2 ^ 30 := by nlinarith [hb.2, hEz]
+  have he_ub : E_e ≤ (13 / 10 : ℝ) * E_z + 26100 := by
+    nlinarith [he.2, he_sq, hb.1, hb.2, hBz0, hBz]
+  have hcd := pow2_linCombErr_le dyadicCfg (ℓ := ℓ + 2 + 1 + 1) ![(1 / 2 : ℝ)]
+    (M := 1 + (1 + B_z / 2) ^ 2) (E := 1 / 2 + E_e) (by positivity) (by linarith [he.1])
+  norm_num [dyadicCfg] at hcd
+  generalize linCombErr dyadicParams (ℓ + 2 + 1 + 1) _ _ _ = E_cd at hcd ⊢
+  have hcd_ub : E_cd ≤ (51 / 100 : ℝ) * E_e + 13 := by nlinarith [hcd.2, hBz0, hBz, he.1]
+  have hi := dyadic_mulRescaleErr_le (ℓ := ℓ + 2 + 1) (by omega) (M₁ := 1) (M₂ := 1 + 1 / 10)
+    (E₁ := 1 / 2) (E₂ := 1 / 2 + (1 / 2 + E_cd)) (by norm_num) (by norm_num) (by norm_num)
+    (by linarith [hcd.1])
+  generalize mulRescaleErr dyadicParams (ℓ + 2 + 1) _ _ _ _ = E_i at hi ⊢
+  have hp := pow2_linCombErr_le dyadicCfg (ℓ := ℓ + 2) ![(1 / 2 : ℝ)]
+    (M := 1 + 1 / 10) (E := E_i) (by norm_num) hi.1
+  norm_num [dyadicCfg] at hp
+  rw [show (1 : ℝ) + 1 / 10 = 11 / 10 by norm_num]
+  exact ⟨hp.1, by linarith [hp.2, hi.2, hcd.1, hcd_ub, he.1, he_ub, hEz0]⟩
+
+private theorem logReg_step_le {ℓ : ℕ} (hℓ : ℓ ≤ 8) {B_w B_z E_w : ℝ}
+    (hBw0 : 0 ≤ B_w) (hBw : B_w ≤ 1) (hBz0 : 0 ≤ B_z) (hBz : B_z ≤ 1 / 2)
+    (hEw0 : 0 ≤ E_w) (hEw : E_w ≤ 2 * 10 ^ 6) :
+    0 ≤ ckksLogRegStepErr dyadicParams 2 1 1 (1 / 2) (1 / 2) B_w (1 / 4) 1 B_z (1 / 10)
+        ℓ E_w 6 6 ∧
+      ckksLogRegStepErr dyadicParams 2 1 1 (1 / 2) (1 / 2) B_w (1 / 4) 1 B_z (1 / 10)
+        ℓ E_w 6 6 ≤ (3 / 2) * E_w + 105100 := by
+  dsimp only [ckksLogRegStepErr, ckksTotalSumsErr]
+  simp only [ite_eq_right (by decide : 2 ≠ 0), ite_eq_right (by decide : 1 ≠ 0), Nat.cast_ofNat,
+    Fin.prod_univ_one, Fin.val_zero, pow_zero, pow_one]
+  have hpr := dyadic_mulRescaleErr_le (ℓ := ℓ + 1 + 1 + 5) (by omega)
+    (M₁ := B_w) (M₂ := 1 / 4) (E₁ := E_w) (E₂ := 6) hBw0 (by norm_num) hEw0 (by norm_num)
+  generalize mulRescaleErr dyadicParams (ℓ + 1 + 1 + 5) B_w (1 / 4) E_w 6 = E_pr at hpr ⊢
+  set E_z := (2 : ℝ) ^ (2 - 1) * E_pr + ((2 ^ (2 - 1) - 1 : ℕ) : ℝ) * (((2 ^ 2 : ℕ) : ℝ) *
+    ((dyadicParams.ksLen (ℓ + 1 + 1 + 5) * 2 ^ 2 * (2 ^ dyadicParams.b - 1) *
+      dyadicParams.kskBound : ℕ) : ℝ))
+  have hz : 0 ≤ E_z ∧ E_z ≤ E_w + 802066 :=
+    ⟨add_nonneg (mul_nonneg (by positivity) hpr.1) (by positivity), by
+      have hks : (((4 + 3 * (ℓ + 1 + 1 + 5)) * 4 * (2 ^ 10 - 1) * 1 : ℕ) : ℝ) ≤ 200508 := by
+        exact_mod_cast (by omega)
+      dsimp only [E_z, dyadicParams] at hpr ⊢
+      norm_num at hks hpr ⊢
+      linarith [hpr.2, hks, hBw, hEw0, hEw]⟩
+  have hsig := logReg_sig_le hℓ hBz0 hBz hz.1 (by linarith [hz.2])
+  generalize ckksSigmoidErr dyadicParams 1 1 (1 / 2) B_z (1 / 10) (ℓ + 2) E_z = E_p at hsig ⊢
+  have hw := dyadic_dropLevelsErr_le (ℓ := ℓ) 8 hBw0 hEw0 (by linarith)
+  have hy := dyadic_dropLevelsErr_le (ℓ := ℓ + 2) 6 (M := 1) (E := 6)
+    (by norm_num) (by norm_num) (by norm_num)
+  have hx := dyadic_dropLevelsErr_le (ℓ := ℓ + 2) 6 (M := 1 / 4) (E := 6)
+    (by norm_num) (by norm_num) (by norm_num)
+  norm_num at hw hy hx
+  generalize dropLevelsErr dyadicParams 1 (1 + 1 + 4) (ℓ + 2) 6 = E_y at hy ⊢
+  generalize dropLevelsErr dyadicParams (1 / 4) (1 + 1 + 4) (ℓ + 2) 6 = E_x at hx ⊢
+  have hg := dyadic_mulRescaleErr_le (ℓ := ℓ + 1) (by omega)
+    (M₁ := |(1 / 2 : ℝ)| * (1 + 1 / 10) + 1) (M₂ := 1 / 4) (E₁ := E_p + E_y) (E₂ := E_x)
+    (by norm_num) (by norm_num) (by linarith [hsig.1, hy.1]) hx.1
+  generalize mulRescaleErr dyadicParams (ℓ + 1) _ _ _ _ = E_g at hg ⊢
+  have hu := pow2_linCombErr_le dyadicCfg (ℓ := ℓ) (fun _ : Fin 2 => -(1 / 2 : ℝ) / 2)
+    (M := (|(1 / 2 : ℝ)| * (1 + 1 / 10) + 1) * (1 / 4)) (E := E_g) (by norm_num) hg.1
+  norm_num [dyadicCfg] at hu hg
+  rw [show (fun _ : Fin 2 => -(1 / 2 : ℝ) / 2) = (fun _ => -(1 / 4 : ℝ)) by funext _; norm_num,
+    show (|(1 / 2 : ℝ)| * (1 + 1 / 10) + 1) * (1 / 4) = 31 / 80 by norm_num]
+  exact ⟨add_nonneg hw.1 hu.1, by nlinarith [hw.2, hu.2, hg.1, hg.2, hsig.1, hsig.2, hz.2, hy.2,
+    hx.1, hx.2, hBw]⟩
+
+private theorem logReg_w1_bounds :
+    let bz : ℝ := ((2 ^ 2 / 2 : ℕ) : ℝ) * ((0 + ((2 - 1 : ℕ) : ℝ) * (|(1 / 2 : ℝ)| *
+      (|(1 / 2 : ℝ)| * ∏ i : Fin 1, (1 + (1 / 10 : ℝ) ^ (2 ^ i.val)) + 1) * (1 / 4))) * (1 / 4))
+    bz ≤ 1 / 8 ∧
+      (∀ z : ℝ, |z| ≤ bz → |1 - (1 / 2 : ℝ) * (1 + expApprox 1 (-z))| ≤ 1 / 10) ∧
+      ckksLogRegGDErr dyadicParams 2 1 1 (1 / 2) (1 / 2) 0 (1 / 4) 1 (1 / 10) 2 0 6 6 6 <
+        (2 : ℝ) ^ 25 ∧
+      logRegGDDrift (2 ^ 2 / 2) 2 2 (1 / 2) (1 / 4) (sigmoidUniformErr 1 1 (1 / 10) bz) <
+        1 / 20 := by
+  intro bz
+  have hbz : bz ≤ 1 / 8 := by norm_num [bz, Fin.prod_univ_one]
+  have hM_y (z : ℝ) (hz : |z| ≤ bz) : |1 - (1 / 2 : ℝ) * (1 + expApprox 1 (-z))| ≤ 1 / 10 := by
+    have hzb := abs_le.mp (hz.trans hbz)
+    rw [abs_le]
+    dsimp only [expApprox]
+    constructor <;> nlinarith [hzb.1, hzb.2, sq_nonneg z]
+  exact ⟨hbz, hM_y, by
+    obtain ⟨hnn0, hs0⟩ := logReg_step_le (ℓ := 8) (by decide) (B_w := 0) (B_z := 0) (E_w := 6)
+      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    obtain ⟨_, hs1⟩ := logReg_step_le (ℓ := 0) (by decide) (B_z := bz)
+      (B_w := 0 + (1 : ℝ) * (|(1 / 2 : ℝ)| * (|(1 / 2 : ℝ)| * (1 + (1 / 10 : ℝ) ^ (2 ^ 0)) + 1) *
+        (1 / 4)))
+      (E_w := ckksLogRegStepErr dyadicParams 2 1 1 (1 / 2) (1 / 2) 0 (1 / 4) 1 0 (1 / 10) 8 6 6 6)
+      (by norm_num) (by norm_num) (by norm_num [bz]) (hbz.trans (by norm_num)) hnn0 (by linarith)
+    simp only [ckksLogRegGDErr, dyadicParams, bz, ite_eq_right (by decide : 2 ≠ 0),
+      Fin.prod_univ_one, Fin.val_zero, pow_zero, Nat.cast_zero, zero_mul, add_zero, Nat.cast_one,
+      one_mul, mul_zero] at hs0 hs1 ⊢
+    norm_num at hs0 hs1 ⊢
+    linarith, by
+    have he1 := (Real.exp_le_exp.mpr (hbz.trans (by norm_num : (1 / 8 : ℝ) ≤ 1))).trans
+      (by linarith [Real.exp_one_lt_d9] : Real.exp 1 ≤ 3)
+    have hmul := mul_le_mul he1 (pow_le_pow_left₀ (by norm_num [bz]) hbz 2) (sq_nonneg bz)
+      (by norm_num)
+    dsimp only [logRegGDDrift, logRegLipFactor, sigmoidUniformErr]
+    norm_num at hmul ⊢
+    linarith⟩
+
+-- Closed `m = 2` (`2` features/slots), `n_b = 2` encrypted samples
+-- `x_0 = ![1 / 4, 0], y_0 = 1`, `x_1 = ![-1 / 4, 1 / 4], y_1 = 0`, `T = 2` encrypted GD steps at
+-- `r_exp = 1, r_inv = 1, c = 1 / 2, η = 1 / 2, w_0 = ![0, 0]` (`16` levels total), reusing
+-- `dyadicParams` / `dyadicKey` / `dyadicMask` / `dyadicErr` / `dyadicRlk` / `dyadicRotKeys`,
+-- proving decryption error `< 1 / 10` against exact `logRegGD` and strict sign separation
+-- `0 < w_T 0 ∧ w_T 1 < 0`.
+private example :
+    let P := dyadicParams
+    let x0 : Fin (2 ^ 2 / 2) → ℝ := fun j => if j.val = 0 then 1 / 4 else 0
+    let x1 : Fin (2 ^ 2 / 2) → ℝ := fun j => if j.val = 0 then -1 / 4 else 1 / 4
+    let X : Fin 2 → Fin 2 → Fin (2 ^ 2 / 2) → ℝ := fun _ b => if b.val = 0 then x0 else x1
+    let y : Fin 2 → Fin 2 → ℝ := fun _ b => if b.val = 0 then 1 else 0
+    let w0 : Fin (2 ^ 2 / 2) → ℝ := fun _ => 0
+    let mkCt (k : ℕ) (u : Fin (2 ^ 2 / 2) → ℂ) : Ciphertext (2 ^ 2) (P.q k) :=
+      encrypt (castPoly dyadicKey) (dyadicMask k)
+        (encode (m := 2) (by decide) (P.Δ k) u) dyadicErr
+    let ct_X : (t : Fin 2) → Fin 2 →
+        Ciphertext (2 ^ 2) (P.q (0 + (2 - t.val) * (1 + 1 + 6))) :=
+      fun t b => mkCt _ (fun j => (X t b j : ℂ))
+    let ct_y : (t : Fin 2) → Fin 2 →
+        Ciphertext (2 ^ 2) (P.q (0 + (2 - t.val) * (1 + 1 + 6))) :=
+      fun t b => mkCt _ (fun _ => (y t b : ℂ))
+    let ct_w : Ciphertext (2 ^ 2) (P.q (0 + 2 * (1 + 1 + 6))) :=
+      mkCt _ (fun j => (w0 j : ℂ))
+    let wT := logRegGD 2 (1 / 2) X y w0
+    0 < wT ⟨0, by decide⟩ ∧ wT ⟨1, by decide⟩ < 0 ∧
+      ∀ j : Fin (2 ^ 2 / 2),
+        ‖decrypt (pow_ne_zero 2 two_ne_zero) (P.Δ 0) (castPoly dyadicKey)
+          (ckksLogRegGD P dyadicRlk dyadicRotKeys 1 1 (1 / 2) (1 / 2) 2 0 ct_X ct_y ct_w) j -
+          (wT j : ℂ)‖ < 1 / 10 := by
+  intro P x0 x1 X y w0 mkCt ct_X ct_y ct_w wT
+  have hrot (k : ℕ) (r : Fin (2 - 1)) : ∃ e_r,
+      IsKSK P.b (castPoly (q := P.q k) dyadicKey)
+        (galoisAutomorph (Nat.powMod 5 (2 ^ r.val) (2 * 2 ^ 2))
+          (odd_powMod_five 2 (2 ^ r.val)) (castPoly (q := P.q k) dyadicKey))
+        (dyadicRotKeys k r) e_r ∧ ∀ j i, |(e_r j).coeffs i| ≤ P.kskBound :=
+    ⟨fun _ => dyadicErr, isKSK_kskEncrypt _ _ _ _ _, fun _ => abs_dyadicErr_le⟩
+  have hX (t b : Fin 2) (j : Fin (2 ^ 2 / 2)) : |X t b j| ≤ (1 / 4 : ℝ) := by
+    fin_cases t <;> fin_cases b <;> fin_cases j <;> norm_num [X, x0, x1]
+  have hy (t b : Fin 2) : |y t b| ≤ (1 : ℝ) := by fin_cases t <;> fin_cases b <;> norm_num [y]
+  obtain ⟨hbz, hM_y, hE_lt, hdrift_lt⟩ := logReg_w1_bounds
+  have hana_j (j : Fin (2 ^ 2 / 2)) := abs_logRegGDApprox_sub_logRegGD_le (r_exp := 1) (r_inv := 1)
+    (c := 1 / 2) (η := 1 / 2) (B_w0 := 0) (B_X := 1 / 4) (B_y := 1) (M_y := 1 / 10) 2 X y w0
+    (fun _ _ _ => by simp [w0]) hX hy (fun _ _ _ => by norm_num) (fun _ _ => hM_y)
+    (fun _ _ => hbz.trans (by norm_num)) j
+  have hsign : 0 < wT ⟨0, by decide⟩ ∧ wT ⟨1, by decide⟩ < 0 := by
+    have ha : (1 / 10 : ℝ) < logRegGDApprox 1 1 (1 / 2) 2 (1 / 2) X y w0 ⟨0, by decide⟩ ∧
+        logRegGDApprox 1 1 (1 / 2) 2 (1 / 2) X y w0 ⟨1, by decide⟩ < -(1 / 20 : ℝ) := by
+      simp [logRegGDApprox, logRegStepApprox, sigmoidApprox, expApprox, invApprox,
+        Fin.sum_univ_two, X, x0, x1, y, w0]
+      norm_num
+    have h0 := abs_lt.mp ((hana_j ⟨0, by decide⟩).trans_lt hdrift_lt)
+    have h1 := abs_lt.mp ((hana_j ⟨1, by decide⟩).trans_lt hdrift_lt)
+    exact ⟨by linarith [h0.1, ha.1], by linarith [h1.2, ha.2]⟩
+  refine ⟨hsign.1, hsign.2, fun j => ?_⟩
+  have hdec := decrypt_ckksLogRegGD_error_le (r_exp := 1) (r_inv := 1) (T := 2) (ℓ := 0)
+    (rotKeys := dyadicRotKeys) P (1 / 2) (1 / 2) ct_X ct_y ct_w
+    (fun t b => encode (m := 2) (by decide) (P.Δ (0 + (2 - t.val) * (1 + 1 + 6)))
+      (fun i => (X t b i : ℂ)) + dyadicErr)
+    (fun t b => encode (m := 2) (by decide) (P.Δ (0 + (2 - t.val) * (1 + 1 + 6)))
+      (fun _ => (y t b : ℂ)) + dyadicErr)
+    (encode (m := 2) (by decide) (P.Δ (0 + 2 * (1 + 1 + 6))) (fun i => (w0 i : ℂ)) + dyadicErr)
+    X y w0
+    (fun _ h => by omega) (fun _ _ => dyadicRlk_valid)
+    (by
+      intro _ _ _ t r
+      generalize 0 + (2 - 1 - t.val) * (1 + 1 + 6) + (1 + 1 + 5) = k
+      exact hrot k r)
+    (phase_encrypt _ _ _ _) (fun _ _ => phase_encrypt _ _ _ _) (fun _ _ => phase_encrypt _ _ _ _)
+    (fun _ => by simp [w0]) hX hy (fun _ _ _ => by norm_num) (fun _ _ => hM_y)
+    (fun _ _ => hbz.trans (by norm_num))
+    (dyadicEncode_err_le (0 + 2 * (1 + 1 + 6)) _ dyadicErr abs_dyadicErr_le)
+    (fun t b => dyadicEncode_err_le (0 + (2 - t.val) * (1 + 1 + 6)) _ dyadicErr abs_dyadicErr_le)
+    (fun t b => dyadicEncode_err_le (0 + (2 - t.val) * (1 + 1 + 6)) _ dyadicErr abs_dyadicErr_le)
+    (by
+      have hB : (if (2 : ℕ) = 0 then (0 : ℝ) else 0 + (2 : ℝ) * (|(1 / 2 : ℝ)| *
+          (|(1 / 2 : ℝ)| * ∏ i : Fin 1, (1 + (1 / 10 : ℝ) ^ (2 ^ i.val)) + 1) * (1 / 4))) ≤ 1 := by
+        norm_num [Fin.prod_univ_one]
+      have hnw1 := dyadic_nowrap_one (hE_lt.trans (by norm_num : (2 : ℝ) ^ 25 < 2 ^ 26))
+      exact (add_le_add_left (mul_le_mul_of_nonneg_left hB (P.Δ_pos 0).le) _).trans_lt
+        (by simpa only [mul_one] using hnw1)) j
+  have hΔ : P.Δ 0 = 2 ^ 30 := rfl
+  rw [hΔ] at hdec
+  exact hdec.trans_lt (by
+    dsimp only [P]
+    norm_num [Fin.prod_univ_one] at hE_lt hdrift_lt ⊢
+    linarith)
+
+end LogisticRegressionWitnesses
+
+section TransformerBlockWitnesses
+
+open Cslib.ForMathlib (softmax)
+
+private def tbWitQ (k : ℕ) : ℕ := 2 ^ (720 + 360 * k)
+
+private theorem tbWitQ_def (k : ℕ) : tbWitQ k = 2 ^ (720 + 360 * k) := rfl
+
+attribute [irreducible] tbWitQ
+
+private noncomputable def tbWitParams : LeveledParams 3 where
+  q := tbWitQ
+  Δ _ := (2 : ℝ) ^ 360
+  q_pos k := by
+    rw [tbWitQ_def]
+    positivity
+  Δ_pos _ := by positivity
+  scale_step k := by
+    rw [tbWitQ_def, tbWitQ_def]
+    push_cast
+    rw [show 720 + 360 * (k + 1) = (720 + 360 * k) + 360 by ring,
+      pow_add (2 : ℝ) (720 + 360 * k) 360]
+    have hA : (2 : ℝ) ^ (720 + 360 * k) ≠ 0 := by positivity
+    have hD : (2 : ℝ) ^ 360 ≠ 0 := by positivity
+    generalize (2 : ℝ) ^ (720 + 360 * k) = A at hA ⊢
+    generalize (2 : ℝ) ^ 360 = D at hD ⊢
+    rw [div_mul_cancel_left₀ hA, show D ^ 2 = D * D by ring, inv_mul_cancel_left₀ hD]
+  b := 1
+  ksLen k := 720 + 360 * k
+  q_le_gadget k := by
+    rw [tbWitQ_def]
+    simp
+  kskBound := 1
+  secretBound := 1
+  freshBound := 12
+
+private noncomputable def tbCfg : Pow2ErrCfg 3 where
+  P := tbWitParams
+  a := 720
+  s := 360
+  maxℓ := 37
+  rn := 36
+  Emax := 2 ^ 340
+  hq k := tbWitQ_def k
+  hΔ _ := rfl
+  hrn_eq := by norm_num [rescaleNoise, rescaleNoiseOfBound, tbWitParams]
+  hrn0 := by norm_num
+  hks ℓ' hℓ' := by
+    have hl : (720 + 360 * ((ℓ' : ℝ) + 1)) ≤ 14400 := by
+      exact_mod_cast (by omega : 720 + 360 * (ℓ' + 1) ≤ 14400)
+    have h20 : (2 : ℝ) ^ 20 ≤ (2 : ℝ) ^ 360 := pow_le_pow_right₀ (by norm_num) (by omega)
+    have hle : ((2 ^ 3 : ℕ) : ℝ) * (tbWitParams.ksLen (ℓ' + 1) : ℝ) * ((2 ^ 3 : ℕ) : ℝ) *
+        ((2 ^ tbWitParams.b - 1 : ℕ) : ℝ) * (tbWitParams.kskBound : ℝ) ≤ 64 * 14400 := by
+      norm_num [tbWitParams]
+      linarith
+    exact hle.trans ((by norm_num : (64 : ℝ) * 14400 ≤ (2 : ℝ) ^ 20).trans h20)
+  hEmax_half := (by norm_num : (1 / 2 : ℝ) ≤ 1).trans (one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 2))
+  hEmax := by
+    rw [show (2 : ℝ) ^ 360 = (2 : ℝ) ^ 20 * (2 : ℝ) ^ 340 by rw [← pow_add]]
+    exact mul_le_mul_of_nonneg_right (by norm_num) (by positivity)
+  hcap_b := by
+    rw [show (2 : ℝ) ^ 360 = (2 : ℝ) ^ 20 * (2 : ℝ) ^ 340 by rw [← pow_add],
+      show (2 : ℝ) ^ 20 = 1048576 by norm_num]
+    have h1 : (1 : ℝ) ≤ (2 : ℝ) ^ 340 := one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 2)
+    generalize (2 : ℝ) ^ 340 = E at h1 ⊢
+    linarith
+  hrn_cap := by
+    have h20 : (1048576 : ℝ) ≤ (2 : ℝ) ^ 360 :=
+      (by norm_num : (1048576 : ℝ) ≤ (2 : ℝ) ^ 20).trans
+        (pow_le_pow_right₀ (by norm_num) (by omega))
+    generalize (2 : ℝ) ^ 360 = D at h20 ⊢
+    linarith
+  hs30 := by decide
+
+private def tbWitRlk (P : LeveledParams 3) (s a e : Negacyclic ℤ 8) (k : ℕ) :
+    KeySwitchKey 8 (P.q k) (P.ksLen k) :=
+  kskEncrypt P.b (castPoly s) (castPoly s ^ 2) (fun _ => castPoly a) (fun _ => e)
+
+private def tbWitRot (P : LeveledParams 3) (s a e : Negacyclic ℤ 8) (k : ℕ) (δ : Fin 4) :
+    KeySwitchKey 8 (P.q k) (P.ksLen k) :=
+  kskEncrypt P.b (castPoly s) (galoisAutomorph (5 ^ δ.val) (Odd.pow odd_five) (castPoly s))
+    (fun _ => castPoly a) (fun _ => e)
+
+private def tbWitMMKeys (P : LeveledParams 3) (s a e : Negacyclic ℤ 8) (ℓ : ℕ) : MatMulKeys P ℓ :=
+  ⟨tbWitRot P s a e (ℓ + 3), tbWitRot P s a e (ℓ + 2), tbWitRlk P s a e (ℓ + 1)⟩
+
+private theorem tbWit_validKeys (P : LeveledParams 3) (hr : 2 * 2 = 2 ^ 3 / 2)
+    {s a e : Negacyclic ℤ 8} (hs : ∀ i, |s.coeffs i| ≤ P.secretBound)
+    (he : ∀ i, |e.coeffs i| ≤ P.kskBound) :
+    ValidTransformerBlockKeys P hr 1 1 1 0 s
+      ⟨tbWitRot P s a e _, tbWitMMKeys P s a e _, tbWitMMKeys P s a e _, tbWitMMKeys P s a e _,
+       tbWitRot P s a e _, tbWitMMKeys P s a e _, tbWitRot P s a e _, tbWitMMKeys P s a e _,
+       tbWitRot P s a e _, tbWitMMKeys P s a e _, tbWitMMKeys P s a e _⟩ :=
+  let hmk {ℓ} : ValidMatMulKeys P ℓ hr s (tbWitMMKeys P s a e ℓ) :=
+    ⟨fun _ => hs, fun _ _ => ⟨fun _ => e, isKSK_kskEncrypt _ _ _ _ _, fun _ => he⟩,
+     fun _ _ => ⟨fun _ => e, isKSK_kskEncrypt _ _ _ _ _, fun _ => he⟩,
+     fun _ => ⟨fun _ => e, isKSK_kskEncrypt _ _ _ _ _, fun _ => he⟩⟩
+  ⟨fun _ _ _ _ => ⟨fun _ => e, isKSK_kskEncrypt _ _ _ _ _, fun _ => he⟩, hmk, hmk, hmk,
+   fun _ _ _ => ⟨fun _ => e, isKSK_kskEncrypt _ _ _ _ _, fun _ => he⟩, hmk,
+   fun _ _ _ _ => ⟨fun _ => e, isKSK_kskEncrypt _ _ _ _ _, fun _ => he⟩, hmk,
+   fun _ _ _ _ => ⟨fun _ => e, isKSK_kskEncrypt _ _ _ _ _, fun _ => he⟩, hmk, hmk⟩
+
+private theorem tbWit_pow104_le_pow360 : (10 : ℝ) ^ 104 ≤ (2 : ℝ) ^ 360 := by
+  calc (10 : ℝ) ^ 104 = ((10 : ℝ) ^ 26) ^ 4 := by norm_num
+    _ ≤ ((2 : ℝ) ^ 90) ^ 4 := pow_le_pow_left₀ (by positivity) (by norm_num) 4
+    _ = (2 : ℝ) ^ 360 := by rw [← pow_mul]
+
+private theorem tbWit_inv_le : (1 : ℝ) / (2 : ℝ) ^ 360 ≤ 1 / (10 : ℝ) ^ 104 := by
+  simpa only [one_div] using inv_anti₀ (by positivity) tbWit_pow104_le_pow360
+
+private theorem tbWitSp (k c : ℕ) {r z E B : ℝ} (hE : 0 ≤ E ∧ E ≤ B)
+    (hr : 0 ≤ r ∧ r ≤ 2 := by norm_num) (hz : 0 ≤ z ∧ z ≤ 32 := by norm_num)
+    (hk : k ≤ 37 := by omega) (hc : c ≤ 3 := by omega)
+    (hB : 10 ^ 7 ≤ B ∧ B ≤ 10 ^ 52 := by norm_num) :
+    0 ≤ sparseDiagLinearRescaleErr 3 (tbWitParams.q (k + 1)) (tbWitParams.q k) tbWitParams.b
+      (tbWitParams.ksLen (k + 1)) tbWitParams.kskBound tbWitParams.secretBound c
+      (tbWitParams.Δ (k + 1)) r z E 4 ∧
+    sparseDiagLinearRescaleErr 3 (tbWitParams.q (k + 1)) (tbWitParams.q k) tbWitParams.b
+      (tbWitParams.ksLen (k + 1)) tbWitParams.kskBound tbWitParams.secretBound c
+      (tbWitParams.Δ (k + 1)) r z E 4 ≤ 3 * B := by
+  rcases hE with ⟨hE0, hEB⟩
+  rcases hr with ⟨hr0, hr2⟩
+  rcases hz with ⟨hz0, hz32⟩
+  rcases hB with ⟨hB0, hB52⟩
+  dsimp only [sparseDiagLinearRescaleErr, sparseDiagLinearErr, rescaleNoiseOfBound]
+  have hq_div := pow2_q_div tbCfg k
+  dsimp only [tbCfg] at hq_div
+  rw [hq_div]
+  dsimp only [tbCfg, tbWitParams]
+  push_cast
+  have hinv := tbWit_inv_le
+  have hD : (0 : ℝ) < (2 : ℝ) ^ 360 := by positivity
+  have hc3 : (c : ℝ) ≤ 3 := by exact_mod_cast hc
+  have hc0 : (0 : ℝ) ≤ c := Nat.cast_nonneg c
+  have hks : (720 + 360 * ((k : ℝ) + 1)) ≤ 14400 := by
+    linarith [show (k : ℝ) ≤ 37 by exact_mod_cast hk]
+  refine ⟨by positivity, ?_⟩
+  generalize (2 : ℝ) ^ 360 = D at hinv hD ⊢
+  rw [show ((8 : ℝ) / 2 * (1 + 8 * 1)) = 36 by norm_num,
+    show (8 * (720 + 360 * ((k : ℝ) + 1)) * 8 * 1 * 1) = 64 * (720 + 360 * ((k : ℝ) + 1)) by ring,
+    show 1 / D * (D * r * (E + 64 * (720 + 360 * ((k : ℝ) + 1))) + (c : ℝ) * 4 *
+        (D * z + E + 64 * (720 + 360 * ((k : ℝ) + 1)))) + 36 =
+      r * (E + 64 * (720 + 360 * ((k : ℝ) + 1))) + 4 * (c : ℝ) * z +
+        (1 / D) * (4 * (c : ℝ) * (E + 64 * (720 + 360 * ((k : ℝ) + 1)))) + 36 by
+      field_simp [hD.ne']
+      ring]
+  have htail : (1 / D) * (4 * (c : ℝ) * (E + 64 * (720 + 360 * ((k : ℝ) + 1)))) ≤ 1 :=
+    (mul_le_mul hinv (by
+        have h104 : (10 : ℝ) ^ 52 * 100 ≤ (10 : ℝ) ^ 104 := by norm_num
+        nlinarith [Nat.cast_nonneg (α := ℝ) k] :
+        4 * (c : ℝ) * (E + 64 * (720 + 360 * ((k : ℝ) + 1))) ≤ (10 : ℝ) ^ 104)
+      (by positivity) (by positivity)).trans (by rw [one_div_mul_cancel (by positivity)])
+  nlinarith [Nat.cast_nonneg (α := ℝ) k]
+
+private theorem tbWitMul {k : ℕ} {x y E₁ E₂ B : ℝ} (h1 : 0 ≤ E₁ ∧ E₁ ≤ B) (h2 : 0 ≤ E₂ ∧ E₂ ≤ B)
+    (hx : 0 ≤ x ∧ x ≤ 8 := by norm_num) (hy : 0 ≤ y ∧ y ≤ 8 := by norm_num)
+    (hk : k ≤ 37 := by omega) (hB : 10 ^ 7 ≤ B ∧ B ≤ 10 ^ 52 := by norm_num) :
+    0 ≤ mulRescaleErr tbWitParams k x y E₁ E₂ ∧
+      mulRescaleErr tbWitParams k x y E₁ E₂ ≤ 17 * B := by
+  have hm := pow2_mulRescaleErr_le tbCfg (ℓ := k) (show k ≤ tbCfg.maxℓ from hk) hx.1 hy.1 h1.1 h2.1
+  dsimp only [tbCfg] at hm
+  have hprod : E₁ * E₂ / (2 : ℝ) ^ 360 ≤ 1 :=
+    (div_le_one (by positivity)).mpr
+      ((mul_le_mul (h1.2.trans hB.2) (h2.2.trans hB.2) h2.1 (by positivity)).trans
+        (by
+          rw [← pow_add]
+          exact tbWit_pow104_le_pow360))
+  generalize (2 : ℝ) ^ 360 = D at hm hprod ⊢
+  exact ⟨hm.1, hm.2.trans (by nlinarith [h1.2, h2.2, hx.2, hy.2, hB.1])⟩
+
+private theorem tbWitDrop (s : ℕ) {M E : ℝ} (hM : 0 ≤ M ∧ M ≤ 8) (hE : 0 ≤ E)
+    (hrm : E + (s : ℝ) * 100 ≤ 10 ^ 52) (k : ℕ) :
+    0 ≤ dropLevelsErr tbWitParams M s k E ∧
+      dropLevelsErr tbWitParams M s k E ≤ E + (s : ℝ) * 100 := by
+  have h52 : (10 : ℝ) ^ 52 ≤ (2 : ℝ) ^ 360 :=
+    (pow_le_pow_right₀ (by norm_num) (by omega : 52 ≤ 104)).trans tbWit_pow104_le_pow360
+  have hd := pow2_dropLevelsErr_le tbCfg (ℓ := k) s hM.1 hE (by
+    dsimp only [tbCfg]
+    exact (add_le_add le_rfl (mul_le_mul_of_nonneg_left (by linarith [hM.2])
+      (Nat.cast_nonneg s))).trans (hrm.trans h52))
+  dsimp only [tbCfg] at hd
+  exact ⟨hd.1, hd.2.trans (by nlinarith [hM.2, Nat.cast_nonneg (α := ℝ) s])⟩
+
+private theorem tbWitMm (k : ℕ) {x y E₁ E₂ B : ℝ} (h1 : 0 ≤ E₁ ∧ E₁ ≤ B) (h2 : 0 ≤ E₂ ∧ E₂ ≤ B)
+    (hx : 0 ≤ x ∧ x ≤ 8 := by norm_num) (hy : 0 ≤ y ∧ y ≤ 8 := by norm_num)
+    (hk : k ≤ 35 := by omega) (hB : 10 ^ 7 ≤ B ∧ B ≤ 10 ^ 50 := by norm_num) :
+    0 ≤ ckksMatMulErr tbWitParams k 2 x y E₁ E₂ 4 ∧
+      ckksMatMulErr tbWitParams k 2 x y E₁ E₂ 4 ≤ 310 * B := by
+  have hA0 := tbWitSp (k + 2) 3 (r := 1) (z := x) (B := B) h1 (hz := ⟨hx.1, by linarith⟩)
+    (hB := ⟨hB.1, by linarith⟩)
+  have hB0 := tbWitSp (k + 2) 2 (r := 1) (z := y) (B := B) h2 (hz := ⟨hy.1, by linarith⟩)
+    (hB := ⟨hB.1, by linarith⟩)
+  have hA1 := tbWitSp (k + 1) 2 (r := 1) (z := x) (B := 3 * B) hA0 (hz := ⟨hx.1, by linarith⟩)
+    (hB := ⟨by linarith, by linarith⟩)
+  have hB1 := tbWitSp (k + 1) 1 (r := 1) (z := y) (B := 3 * B) hB0 (hz := ⟨hy.1, by linarith⟩)
+    (hB := ⟨by linarith, by linarith⟩)
+  have hm := tbWitMul (k := k) (x := x) (y := y) (B := 9 * B)
+    ⟨hA1.1, by linarith [hA1.2]⟩ ⟨hB1.1, by linarith [hB1.2]⟩ (hx := hx) (hy := hy)
+    (hB := ⟨by linarith, by linarith⟩)
+  rw [show k + 1 + 1 = k + 2 by omega, show k + 2 + 1 = k + 3 by omega] at hA0 hB0 hA1 hB1 hm
+  rw [ckksMatMulErr, min_self, show (2 * 2 - 1 : ℕ) = 3 by decide, Nat.cast_ofNat]
+  exact ⟨mul_nonneg (by norm_num) hm.1, by linarith [hm.2, hB.1]⟩
+
+private theorem tbWitLin (k : ℕ) {c M E B : ℝ} (hE : 0 ≤ E ∧ E ≤ B)
+    (hc : |c| ≤ 2 := by norm_num) (hM : 0 ≤ M ∧ M ≤ 8 := by norm_num)
+    (_hk : k ≤ 37 := by omega) (hB : 10 ^ 7 ≤ B ∧ B ≤ 10 ^ 52 := by norm_num) :
+    0 ≤ linCombErr tbWitParams k ![c] M E ∧ linCombErr tbWitParams k ![c] M E ≤ 3 * B := by
+  have hl := pow2_linCombErr_le tbCfg (ℓ := k) ![c] hM.1 hE.1
+  dsimp only [tbCfg] at hl
+  rw [Fin.sum_univ_one, Matrix.cons_val_zero, Nat.cast_one, one_mul] at hl
+  have hfrac : E / (2 : ℝ) ^ (360 + 1) ≤ 1 := by
+    rw [div_le_one (by positivity), pow_succ]
+    have h52 := (pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 10) (by omega : 52 ≤ 104)).trans
+      tbWit_pow104_le_pow360
+    exact (hE.2.trans hB.2).trans (h52.trans (le_mul_of_one_le_right (by positivity) (by norm_num)))
+  generalize (2 : ℝ) ^ (360 + 1) = D at hl hfrac ⊢
+  exact ⟨hl.1, hl.2.trans (by nlinarith [hE.1, hE.2, hc, hM.2, hB.1])⟩
+
+private theorem tbWit_inv_sqrt_half : (Real.sqrt (1 / 2 : ℝ))⁻¹ ≤ 3 / 2 := by
+  rw [inv_le_comm₀ (Real.sqrt_pos.mpr (by norm_num)) (by norm_num)]
+  exact (Real.le_sqrt (by norm_num) (by norm_num)).mpr (by norm_num)
+
+private theorem tbWit_exp34_le : Real.exp (3 / 4 : ℝ) ≤ 5 / 2 := by
+  have h1 := Real.add_one_le_exp (-(3 / 16 : ℝ))
+  rw [Real.exp_neg] at h1
+  have h2 := mul_le_mul_of_nonneg_left (show (13 / 16 : ℝ) ≤ (Real.exp (3 / 16 : ℝ))⁻¹ by linarith)
+    (Real.exp_pos (3 / 16 : ℝ)).le
+  rw [mul_inv_cancel₀ (Real.exp_pos (3 / 16 : ℝ)).ne'] at h2
+  calc Real.exp (3 / 4 : ℝ) = Real.exp ((4 : ℕ) * (3 / 16 : ℝ)) := by norm_num
+    _ = (Real.exp (3 / 16 : ℝ)) ^ 4 := Real.exp_natCast_mul 4 (3 / 16 : ℝ)
+    _ ≤ (16 / 13 : ℝ) ^ 4 := pow_le_pow_left₀ (Real.exp_pos _).le (by linarith) 4
+    _ ≤ 5 / 2 := by norm_num
+
+private theorem tbWitRms (k : ℕ) {M_X c_lo M_b E B : ℝ} (hMX : 0 ≤ M_X ∧ M_X ≤ 4)
+    (hc_lo : 1 / 2 ≤ c_lo ∧ c_lo ≤ 1) (hMb : 0 ≤ M_b ∧ M_b ≤ 1) (hE : 0 ≤ E ∧ E ≤ B)
+    (hk : k ≤ 32 := by omega) (hB : 10 ^ 7 ≤ B ∧ B ≤ 10 ^ 45 := by norm_num) :
+    0 ≤ ckksRowRmsNormErr tbWitParams 2 1 k 1 M_X c_lo M_b E ∧
+      ckksRowRmsNormErr tbWitParams 2 1 k 1 M_X c_lo M_b E ≤ 10 ^ 6 * B := by
+  have hsq : (Real.sqrt c_lo)⁻¹ ≤ 3 / 2 :=
+    (inv_anti₀ (Real.sqrt_pos.mpr (by norm_num)) (Real.sqrt_le_sqrt hc_lo.1)).trans
+      tbWit_inv_sqrt_half
+  have h1 := tbWitMul (k := k + 4) (x := M_X) (y := M_X) (B := B) hE hE
+    (hx := ⟨hMX.1, by linarith⟩) (hy := ⟨hMX.1, by linarith⟩) (hB := ⟨hB.1, by linarith⟩)
+  have h2 := tbWitSp (k + 3) 3 (r := 1) (z := M_X ^ 2) (B := 17 * B) h1
+    (hz := ⟨by nlinarith, by nlinarith⟩) (hB := ⟨by linarith, by linarith⟩)
+  set E_sms := sparseDiagLinearRescaleErr 3 (tbWitParams.q (k + 4)) (tbWitParams.q (k + 3))
+    tbWitParams.b (tbWitParams.ksLen (k + 4)) tbWitParams.kskBound tbWitParams.secretBound 3
+    (tbWitParams.Δ (k + 4)) 1 (M_X ^ 2) (mulRescaleErr tbWitParams (k + 4) M_X M_X E E) 4
+  have ha := tbWitLin (k + 2) (c := -(1 / 2)) (M := M_b) (B := 52 * B)
+    (hE := (⟨by linarith [h2.1], by linarith [h2.2, hB.1]⟩ :
+      0 ≤ E_sms + 1 / 2 + 1 / 2 ∧ E_sms + 1 / 2 + 1 / 2 ≤ 52 * B))
+    (hM := ⟨hMb.1, by linarith [hMb.2]⟩) (hB := ⟨by linarith, by linarith⟩)
+  have hd1 := tbWitDrop 1 (M := 1) (E := 1 / 2) (by norm_num) (by norm_num) (by norm_num) (k + 2)
+  simp only [dropLevelsErr, Nat.add_zero, Nat.cast_one, one_mul] at hd1
+  have hinv := tbWitMul (k := k + 1) (x := 1) (y := 1 + M_b / 2) (B := 157 * B)
+    ⟨hd1.1, by linarith [hd1.2, hB.1]⟩
+    (⟨by linarith [ha.1], by linarith [ha.2, hB.1]⟩ :
+      0 ≤ 1 / 2 + linCombErr tbWitParams (k + 2) ![-(1 / 2)] M_b (E_sms + 1 / 2 + 1 / 2) ∧ _)
+    (hx := by norm_num) (hy := ⟨by linarith [hMb.1], by linarith [hMb.2]⟩)
+    (hB := ⟨by linarith, by linarith⟩)
+  have h45 : (10 : ℝ) ^ 45 + ((3 : ℕ) : ℝ) * 100 ≤ (10 : ℝ) ^ 52 := by norm_num
+  have h3 : ((3 : ℕ) : ℝ) = 3 := by norm_num
+  have hxd := tbWitDrop 3 ⟨hMX.1, by linarith⟩ hE.1 (by linarith [hE.2, hB.2, h45]) (k + 2)
+  have hxs := tbWitLin (k + 1) (c := 1) (M := M_X) (B := 2 * B)
+    ⟨hxd.1, by linarith [hxd.2, hE.2, hB.1, h3]⟩
+    (hM := ⟨hMX.1, by linarith⟩) (hB := ⟨by linarith, by linarith⟩)
+  have hm := tbWitMul (k := k) (x := M_X) (y := (Real.sqrt c_lo)⁻¹) (B := 2669 * B)
+    ⟨hxs.1, by linarith [hxs.2, hB.1]⟩ ⟨hinv.1, by linarith [hinv.2]⟩
+    (hx := ⟨hMX.1, by linarith⟩) (hy := ⟨by positivity, by linarith⟩)
+    (hB := ⟨by linarith [hB.1], by linarith [hB.2]⟩)
+  dsimp only [ckksRowRmsNormErr, ckksInvSqrtErr, ckksWilkesLoopErr]
+  simp only [one_ne_zero, ↓reduceIte, Real.sqrt_one, one_mul,
+    show k + 1 + 2 = k + 3 by omega, show k + 1 + 1 = k + 2 by omega,
+    show k + 3 + 1 = k + 4 by omega, show 2 * 1 + 1 = 3 by omega,
+    show (2 * 2 - 1 : ℕ) = 3 by decide, show (1 : ℕ) < 2 by decide, abs_one,
+    show ((2 ^ 3 : ℕ) : ℝ) / 2 = 4 by norm_num]
+  exact ⟨hm.1, by linarith [hm.2, hB.1]⟩
+
+private theorem tbWitAttn (k : ℕ) {M E_Q E_K E_V B : ℝ} (hM : 0 ≤ M ∧ M ≤ 2)
+    (hQ : 0 ≤ E_Q ∧ E_Q ≤ B) (hK : 0 ≤ E_K ∧ E_K ≤ B) (hV : 0 ≤ E_V ∧ E_V ≤ B)
+    (hk : k ≤ 22 := by omega) (hB : 10 ^ 7 ≤ B ∧ B ≤ 10 ^ 38 := by norm_num) :
+    0 ≤ ckksSelfAttentionErr tbWitParams 2 1 1 k M M M E_Q E_K E_V (3 / 4) (1 / 4) 4 ∧
+      ckksSelfAttentionErr tbWitParams 2 1 1 k M M M E_Q E_K E_V (3 / 4) (1 / 4) 4 ≤
+        10 ^ 11 * B := by
+  have hα : 0 ≤ 1 / Real.sqrt 2 ∧ 1 / Real.sqrt 2 ≤ 1 :=
+    ⟨by positivity, (div_le_one (Real.sqrt_pos.mpr (by norm_num))).mpr
+      ((Real.le_sqrt (by norm_num) (by norm_num)).mpr (by norm_num))⟩
+  have he : 0 ≤ Real.exp (3 / 4 : ℝ) ∧ Real.exp (3 / 4 : ℝ) ≤ 5 / 2 :=
+    ⟨(Real.exp_pos _).le, tbWit_exp34_le⟩
+  have hKT := tbWitSp (k + 11) 3 (r := 1 / Real.sqrt 2) (z := M) (B := B) hK
+    (hz := ⟨hM.1, by linarith⟩) (hr := ⟨hα.1, by linarith⟩) (hB := ⟨hB.1, by linarith⟩)
+  have hS := tbWitMm (k + 8) (x := M) (y := 1 / Real.sqrt 2 * M) (B := 3 * B)
+    ⟨hQ.1, by linarith [hQ.2, hB.1]⟩ hKT (hx := ⟨hM.1, by linarith⟩)
+    (hy := ⟨by nlinarith, by nlinarith⟩) (hB := ⟨by linarith, by linarith⟩)
+  have hlin := tbWitLin (k + 7) (c := 1 / 2) (M := 3 / 4) (B := 931 * B)
+    ⟨add_nonneg hS.1 (by norm_num : (0 : ℝ) ≤ 1 / 2),
+      (add_le_add hS.2 (le_refl (1 / 2 : ℝ))).trans (by linarith [hB.1])⟩ (hM := by norm_num)
+    (hB := ⟨by linarith, by linarith⟩)
+  have hbase := And.intro (add_nonneg hlin.1 (by norm_num : (0 : ℝ) ≤ 1 / 2))
+    ((add_le_add hlin.2 le_rfl).trans (show 3 * (931 * B) + 1 / 2 ≤ 2794 * B by linarith [hB.1]))
+  have hEe := tbWitMul (k := k + 6) (x := 1 + (3 / 4) / 2) (y := 1 + (3 / 4) / 2)
+    (B := 2794 * B) hbase hbase (hx := by norm_num) (hy := by norm_num)
+    (hB := ⟨by linarith, by linarith⟩)
+  have hEa := tbWitDrop 2 ⟨he.1, by linarith⟩ hEe.1 (by linarith [hEe.2, hB.2]) (k + 4)
+  have hEb := tbWitSp (k + 5) 3 (r := 2) (z := Real.exp (3 / 4 : ℝ)) (B := 47498 * B)
+    ⟨hEe.1, by linarith [hEe.2]⟩ (hz := ⟨he.1, by linarith⟩) (hB := ⟨by linarith, by linarith⟩)
+  have hInv := tbWitMul (k := k + 4) (x := 1) (y := 1 + 1 / 4) (E₁ := 1 / 2) (B := 142496 * B)
+    ⟨by norm_num, by linarith [hB.1]⟩
+    ⟨add_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 2) (add_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 2) hEb.1),
+      (add_le_add (le_refl (1 / 2 : ℝ)) (add_le_add (le_refl (1 / 2 : ℝ)) hEb.2)).trans
+        (by linarith [hB.1])⟩
+    (hx := by norm_num) (hy := by norm_num) (hB := ⟨by linarith, by linarith⟩)
+  have hW := tbWitMul (k := k + 3) (x := Real.exp (3 / 4 : ℝ)) (y := 1 + 1 / 4) (B := 2422432 * B)
+    ⟨hEa.1, by linarith [hEa.2, hEe.2, hB.1]⟩
+    ⟨hInv.1, by linarith [hInv.2]⟩ (hx := ⟨he.1, by linarith⟩) (hy := by norm_num)
+    (hB := ⟨by linarith, by linarith⟩)
+  have h9 : ((9 : ℕ) : ℝ) = 9 := by norm_num
+  have hVd := tbWitDrop 9 ⟨hM.1, by linarith⟩ hV.1 (by linarith [hV.2, hB.2, h9]) (k + 3)
+  have hOut := tbWitMm k (x := Real.exp (3 / 4 : ℝ) * (1 + 1 / 4)) (y := M) (B := 41181344 * B)
+    ⟨hW.1, by linarith [hW.2]⟩ ⟨hVd.1, by linarith [hVd.2, hV.2, hB.1, h9]⟩
+    (hx := ⟨by nlinarith, by nlinarith⟩) (hy := ⟨hM.1, by linarith⟩)
+    (hB := ⟨by linarith, by linarith⟩)
+  dsimp only [ckksSelfAttentionErr, ckksMatTransposeErr, ckksRowSoftmaxErr, ckksDivErr,
+    ckksInvErr, ckksInvLoopErr, ckksExpErr, expBaseErr, repeatSquareErr]
+  simp only [show (∏ i : Fin 1, (1 + (1 / 4 : ℝ) ^ (2 ^ i.val))) = 1 + 1 / 4 by simp, pow_one,
+    abs_of_nonneg hα.1, show (1 : ℕ) < 2 by decide, ↓reduceIte,
+    show (2 * 2 - 1 : ℕ) = 3 by decide, show ((2 ^ 3 : ℕ) : ℝ) / 2 = 4 by norm_num,
+    show (fun _ : Fin 1 => (1 : ℝ) / 2) = ![1 / 2] from
+      funext fun x => (Fin.eq_zero x).symm ▸ rfl,
+    show k + 3 + 1 + 1 + 1 + 1 = k + 7 by omega, show k + 3 + 1 + 1 + 1 = k + 6 by omega,
+    show k + 3 + 1 + 1 = k + 5 by omega, show k + 3 + 1 = k + 4 by omega,
+    show k + 7 + 1 = k + 8 by omega, show k + 8 + 3 = k + 11 by omega,
+    show ((2 : ℕ) : ℝ) = 2 by norm_num, show (1 + 1 + 7 : ℕ) = 9 by omega,
+    show (1 + 1 : ℕ) = 2 by omega]
+  exact ⟨hOut.1, hOut.2.trans (by linarith [hB.1])⟩
+
+private theorem tbWitFfn (k : ℕ) {M_H E_H E_W B : ℝ} (hMH : 0 ≤ M_H ∧ M_H ≤ 8)
+    (hEH : 0 ≤ E_H ∧ E_H ≤ B) (hEW : 0 ≤ E_W ∧ E_W ≤ B)
+    (hk : k ≤ 22 := by omega) (hB : 10 ^ 7 ≤ B ∧ B ≤ 10 ^ 38 := by norm_num) :
+    0 ≤ ckksFFNErr tbWitParams 2 1 1 k (1 / 2) M_H (1 / 8) (1 / 8) E_H E_W E_W (1 / 4) (1 / 4) 4 ∧
+      ckksFFNErr tbWitParams 2 1 1 k (1 / 2) M_H (1 / 8) (1 / 8) E_H E_W E_W (1 / 4) (1 / 4) 4 ≤
+        10 ^ 11 * B := by
+  have hZ := tbWitMm (k + 9) (x := M_H) (y := 1 / 8) (B := B) hEH hEW
+    (hx := ⟨hMH.1, by linarith⟩) (hy := by norm_num) (hB := ⟨hB.1, by linarith⟩)
+  have hlin := tbWitLin (k + 8) (c := 1 / 2) (M := 1 / 4) (B := 310 * B)
+    ⟨hZ.1, by linarith [hZ.2]⟩ (hM := by norm_num) (hB := ⟨by linarith, by linarith⟩)
+  have hbase := And.intro (add_nonneg hlin.1 (by norm_num : (0 : ℝ) ≤ 1 / 2))
+    ((add_le_add hlin.2 le_rfl).trans (show 3 * (310 * B) + 1 / 2 ≤ 931 * B by linarith [hB.1]))
+  have hEe := tbWitMul (k := k + 7) (x := 1 + (1 / 4) / 2) (y := 1 + (1 / 4) / 2)
+    (B := 931 * B) hbase hbase (hx := by norm_num) (hy := by norm_num)
+    (hB := ⟨by linarith, by linarith⟩)
+  have hEcd := tbWitLin (k + 6) (c := 1 / 2) (M := 1 + expApprox 1 (1 / 4)) (B := 15828 * B)
+    ⟨add_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 2) hEe.1,
+      (add_le_add (le_refl (1 / 2 : ℝ)) hEe.2).trans (by linarith [hB.1])⟩
+    (hM := by norm_num [expApprox])
+    (hB := ⟨by linarith, by linarith⟩)
+  have hEi := tbWitMul (k := k + 5) (x := 1) (y := 1 + 1 / 4) (E₁ := 1 / 2) (B := 47486 * B)
+    ⟨by norm_num, by linarith [hB.1]⟩
+    ⟨add_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 2) (add_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 2) hEcd.1),
+      (add_le_add (le_refl (1 / 2 : ℝ)) (add_le_add (le_refl (1 / 2 : ℝ)) hEcd.2)).trans
+        (by linarith [hB.1])⟩
+    (hx := by norm_num) (hy := by norm_num) (hB := ⟨by linarith, by linarith⟩)
+  have hEsig := tbWitLin (k + 4) (c := 1 / 2) (M := 1 + 1 / 4) (B := 807262 * B)
+    ⟨hEi.1, by linarith [hEi.2]⟩ (hM := by norm_num) (hB := ⟨by linarith, by linarith⟩)
+  have hZd := tbWitDrop 5 (M := 1 / 4) (by norm_num) hZ.1 (by linarith [hZ.2, hB.2]) (k + 4)
+  have hG := tbWitMul (k := k + 3) (x := 1 / 4) (y := (1 / 2) * (1 + 1 / 4)) (B := 2421786 * B)
+    ⟨hZd.1, by linarith [hZd.2, hZ.2, hB.1]⟩
+    ⟨hEsig.1, by linarith [hEsig.2]⟩ (hx := by norm_num) (hy := by norm_num)
+    (hB := ⟨by linarith, by linarith⟩)
+  have hOut := tbWitMm k (x := (1 / 4) * ((1 / 2) * (1 + 1 / 4))) (y := 1 / 8) (B := 41170362 * B)
+    ⟨hG.1, by linarith [hG.2]⟩ ⟨hEW.1, by linarith [hEW.2, hB.1]⟩ (hx := by norm_num)
+    (hy := by norm_num) (hB := ⟨by linarith, by linarith⟩)
+  dsimp only [ckksFFNErr, ckksSiluErr, ckksSigmoidErr, ckksScaledSigmoidErr, ckksInvErr,
+    ckksInvLoopErr, ckksExpErr, expBaseErr, repeatSquareErr]
+  simp only [show (∏ i : Fin 1, (1 + (1 / 4 : ℝ) ^ (2 ^ i.val))) = 1 + 1 / 4 by simp, pow_one,
+    abs_of_pos (by norm_num : (0 : ℝ) < 1 / 2),
+    show (fun _ : Fin 1 => (1 : ℝ) / 2) = ![1 / 2] from
+      funext fun x => (Fin.eq_zero x).symm ▸ rfl,
+    show k + 3 + 1 + 1 + 4 = k + 9 by omega, show k + 3 + 1 + 1 + 1 + 1 = k + 7 by omega,
+    show k + 3 + 1 + 1 + 1 = k + 6 by omega, show k + 3 + 1 + 1 = k + 5 by omega,
+    show k + 3 + 1 = k + 4 by omega, show k + 7 + 1 = k + 8 by omega,
+    show (1 + 1 + 3 : ℕ) = 5 by omega]
+  exact ⟨hOut.1, hOut.2.trans (by linarith [hB.1])⟩
+
+private theorem tbWit_blk_hom_err_lt :
+    ckksTransformerBlockErr tbWitParams 2 1 1 1 0 1 (1 / 2) 1 (1 / 8) 12 12 (1 / 2) (9 / 16)
+      (3 / 4) (1 / 4) (1 / 4) (1 / 4) 4 < (2 : ℝ) ^ 350 := by
+  set M_n : ℝ := Real.sqrt 1 * 1 * (Real.sqrt (1 / 2 : ℝ))⁻¹
+  have hmn32 : M_n ≤ 3 / 2 := by simpa only [M_n, Real.sqrt_one, one_mul] using tbWit_inv_sqrt_half
+  have hMn : 0 ≤ M_n ∧ M_n ≤ 2 := ⟨by positivity, by linarith⟩
+  have hR1 := tbWitRms 32 (M_X := 1) (c_lo := 1 / 2) (M_b := 9 / 16) (E := 12) (B := 10 ^ 7)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+  have hXn1d := tbWitDrop 1 (M := M_n) ⟨hMn.1, by linarith⟩ hR1.1 (by linarith [hR1.2]) 31
+  have hQ := tbWitMm 28 (x := M_n) (y := 1 / 8) (E₂ := 12) (B := 2 * 10 ^ 13)
+    ⟨hXn1d.1, by linarith [hXn1d.2, hR1.2]⟩ (by norm_num) ⟨hMn.1, by linarith⟩ (by norm_num)
+  have hKV := tbWitMm 29 (x := M_n) (y := 1 / 8) (E₂ := 12) (B := 10 ^ 13)
+    ⟨hR1.1, by linarith [hR1.2]⟩ (by norm_num) ⟨hMn.1, by linarith⟩ (by norm_num)
+  have hA := tbWitAttn 17 (M := 2 * M_n * (1 / 8)) (B := 10 ^ 16)
+    ⟨by positivity, by linarith⟩ ⟨hQ.1, by linarith [hQ.2]⟩ ⟨hKV.1, by linarith [hKV.2]⟩
+    ⟨hKV.1, by linarith [hKV.2]⟩ (hB := by norm_num)
+  have hXd := tbWitDrop 20 (M := 1) (E := 12) (by norm_num) (by norm_num) (by norm_num) 17
+  set E_Xd := dropLevelsErr tbWitParams 1 20 17 12
+  set E_A := ckksSelfAttentionErr tbWitParams 2 1 1 17 (2 * M_n * (1 / 8)) (2 * M_n * (1 / 8))
+    (2 * M_n * (1 / 8)) _ _ _ (3 / 4) (1 / 4) 4
+  have hEXA : 0 ≤ E_Xd + E_A ∧ E_Xd + E_A ≤ 2 * 10 ^ 27 :=
+    ⟨by linarith [hXd.1, hA.1], by linarith [hXd.2, hA.2, (by norm_num : ((20 : ℕ) : ℝ) = 20)]⟩
+  set M_H1 : ℝ := 1 + (2 : ℝ) * (Real.exp (3 / 4 : ℝ) * (1 + (1 / 4 : ℝ))) * (2 * M_n * (1 / 8))
+  have hMH1 : 0 ≤ M_H1 ∧ M_H1 ≤ 4 := ⟨by positivity, by
+    have := mul_le_mul tbWit_exp34_le hmn32 hMn.1 (by norm_num)
+    dsimp only [M_H1]
+    linarith⟩
+  have hR2 := tbWitRms 12 (M_X := M_H1) (c_lo := 1 / 2) (M_b := 9 / 16) (B := 2 * 10 ^ 27)
+    hMH1 (by norm_num) (by norm_num) hEXA (hB := by norm_num)
+  have hMH1n : 0 ≤ Real.sqrt 1 * M_H1 * (Real.sqrt (1 / 2 : ℝ))⁻¹ ∧
+      Real.sqrt 1 * M_H1 * (Real.sqrt (1 / 2 : ℝ))⁻¹ ≤ 8 :=
+    ⟨by positivity, by
+      simp only [Real.sqrt_one, one_mul]
+      linarith [mul_le_mul_of_nonneg_left tbWit_inv_sqrt_half hMH1.1, hMH1.2]⟩
+  have hF := tbWitFfn 0 (M_H := Real.sqrt 1 * M_H1 * (Real.sqrt (1 / 2 : ℝ))⁻¹) (E_W := 12)
+    (B := 10 ^ 34) hMH1n ⟨hR2.1, by linarith [hR2.2]⟩ (by norm_num) (hB := by norm_num)
+  have hH1d := tbWitDrop 17 (M := M_H1) ⟨hMH1.1, by linarith⟩ hEXA.1
+    (by linarith [hEXA.2, (by norm_num : 2 * (10 : ℝ) ^ 27 + ((17 : ℕ) : ℝ) * 100 ≤ 10 ^ 52)]) 0
+  have h_eq : ckksTransformerBlockErr tbWitParams 2 1 1 1 0 1 (1 / 2) 1 (1 / 8) 12 12 (1 / 2)
+      (9 / 16) (3 / 4) (1 / 4) (1 / 4) (1 / 4) 4 =
+      dropLevelsErr tbWitParams M_H1 17 0 (E_Xd + E_A) +
+        ckksFFNErr tbWitParams 2 1 1 0 (1 / 2) (Real.sqrt 1 * M_H1 * (Real.sqrt (1 / 2 : ℝ))⁻¹)
+          (1 / 8) (1 / 8)
+          (ckksRowRmsNormErr tbWitParams 2 1 12 1 M_H1 (1 / 2) (9 / 16) (E_Xd + E_A)) 12 12
+          (1 / 4) (1 / 4) 4 := by
+    dsimp only [ckksTransformerBlockErr]
+    simp only [Fin.prod_univ_one, Fin.val_zero, pow_zero, pow_one, one_ne_zero, ↓reduceIte,
+      show 0 + (1 + 1 + 10) + (2 * 1 + 3) + (1 + 1 + 10) + 3 = 32 by omega,
+      show 0 + (1 + 1 + 10) + (2 * 1 + 3) + (1 + 1 + 9) + 3 = 31 by omega,
+      show 0 + (1 + 1 + 10) + (2 * 1 + 3) + (1 + 1 + 9) = 28 by omega,
+      show 0 + (1 + 1 + 10) + (2 * 1 + 3) + (1 + 1 + 10) = 29 by omega,
+      show 0 + (1 + 1 + 10) + (2 * 1 + 3) = 17 by omega, show 0 + (1 + 1 + 10) = 12 by omega,
+      show (1 + 1 + 10 + 3 + (2 * 1 + 3) : ℕ) = 20 by omega, Nat.cast_ofNat]
+    rfl
+  rw [h_eq]
+  have h17 : ((17 : ℕ) : ℝ) = 17 := by norm_num
+  calc _ ≤ (2 * 10 ^ 27 + 1700) + 10 ^ 45 := by linarith [hH1d.2, hEXA.2, hF.2, h17]
+    _ < (10 : ℝ) ^ 46 := by norm_num
+    _ < (2 : ℝ) ^ 160 := by norm_num
+    _ ≤ (2 : ℝ) ^ 350 := pow_le_pow_right₀ (by norm_num) (by omega)
+
+private noncomputable abbrev tbWitX : Matrix (Fin 2) (Fin 2) ℝ := ![![1 / 2, 1 / 2], ![1, 0]]
+private noncomputable abbrev tbWitW : Matrix (Fin 2) (Fin 2) ℝ :=
+  (1 / 8 : ℝ) • (1 : Matrix (Fin 2) (Fin 2) ℝ)
+private noncomputable abbrev tbWitXn := rowRmsNormApprox 1 1 (1 / 2) tbWitX
+private noncomputable abbrev tbWitS := Matrix.of fun a b =>
+  ((1 / Real.sqrt 2) • ((tbWitXn * tbWitW) * (tbWitXn * tbWitW).transpose)) a b - 7 / 10
+private noncomputable abbrev tbWitH1 := tbWitX + rowSoftmaxApprox 1 1 tbWitS * (tbWitXn * tbWitW)
+private noncomputable abbrev tbWitH1e := tbWitX + exactAttention
+  (exactRowRmsNorm (1 / 2) tbWitX * tbWitW) (exactRowRmsNorm (1 / 2) tbWitX * tbWitW)
+  (exactRowRmsNorm (1 / 2) tbWitX * tbWitW)
+
+private theorem tbWit_sq34 :
+    (115 / 100 : ℝ) ≤ 1 / Real.sqrt (3 / 4 : ℝ) ∧ 1 / Real.sqrt (3 / 4 : ℝ) ≤ 116 / 100 := by
+  have hp : 0 < Real.sqrt (3 / 4 : ℝ) := Real.sqrt_pos.mpr (by norm_num)
+  have hhi : Real.sqrt (3 / 4 : ℝ) ≤ 100 / 115 := Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩
+  have hlo : (100 / 116 : ℝ) ≤ Real.sqrt (3 / 4 : ℝ) :=
+    (Real.le_sqrt (by norm_num) (by norm_num)).mpr (by norm_num)
+  exact ⟨(le_div_iff₀ hp).mpr (by linarith), (div_le_iff₀ hp).mpr (by linarith)⟩
+
+private theorem tbWit_W_mul (M : Matrix (Fin 2) (Fin 2) ℝ) (a b : Fin 2) :
+    (M * tbWitW) a b = (1 / 8) * M a b := by simp [tbWitW, mul_comm]
+
+private theorem tbWit_blk_xn_bounds :
+    (∀ a b, |tbWitX a b| ≤ 1) ∧
+    (∀ a b, tbWitXn a b = if a = 0 then (9 / 8) * tbWitX a b else tbWitX a b) ∧
+    (∀ a b, |tbWitXn a b| ≤ 1) ∧
+    (∀ a b, exactRowRmsNorm (1 / 2) tbWitX a b =
+      if a = 0 then (1 / Real.sqrt (3 / 4)) * tbWitX a b else tbWitX a b) ∧
+    (∀ a b, |exactRowRmsNorm (1 / 2) tbWitX a b| ≤ 1) ∧
+    (∀ a b, |tbWitXn a b - exactRowRmsNorm (1 / 2) tbWitX a b| ≤ 1 / 50) := by
+  have hXn (a b : Fin 2) : tbWitXn a b = if a = 0 then (9 / 8) * tbWitX a b else tbWitX a b := by
+    fin_cases a <;> fin_cases b <;> norm_num [tbWitXn, rowRmsNormApprox, rmsNormApprox,
+      invSqrtApprox, wilkesPair, tbWitX, Fin.sum_univ_two]
+  have hXe (a b : Fin 2) : exactRowRmsNorm (1 / 2) tbWitX a b =
+      if a = 0 then (1 / Real.sqrt (3 / 4)) * tbWitX a b else tbWitX a b := by
+    fin_cases a <;> fin_cases b <;> norm_num [exactRowRmsNorm, rmsNorm, tbWitX, Fin.sum_univ_two,
+      div_eq_mul_inv, mul_comm]
+  have h43 : (115 / 100 : ℝ) ≤ Real.sqrt 4 / Real.sqrt 3 ∧ Real.sqrt 4 / Real.sqrt 3 ≤ 116 / 100 :=
+    by simpa only [Real.sqrt_div (by norm_num : (0 : ℝ) ≤ 3), one_div, inv_div] using tbWit_sq34
+  refine ⟨fun a b => by fin_cases a <;> fin_cases b <;> norm_num [tbWitX], hXn,
+    fun a b => by fin_cases a <;> fin_cases b <;> norm_num [hXn, tbWitX], hXe, fun a b => ?_,
+    fun a b => ?_⟩
+  · rw [hXe]
+    fin_cases a <;> fin_cases b <;>
+      simp only [tbWitX, Fin.zero_eta, Fin.mk_one, Fin.isValue, Matrix.cons_val_zero,
+        Matrix.cons_val_one, ↓reduceIte, one_ne_zero] <;>
+      rw [abs_le] <;> exact ⟨by linarith [tbWit_sq34.1], by linarith [tbWit_sq34.2]⟩
+  · rw [hXn, hXe]
+    fin_cases a <;> fin_cases b <;>
+      simp only [tbWitX, Fin.zero_eta, Fin.mk_one, Fin.isValue, Matrix.cons_val_zero,
+        Matrix.cons_val_one, ↓reduceIte, one_ne_zero, sub_self, abs_zero] <;>
+      norm_num <;> rw [abs_le] <;> exact ⟨by linarith [h43.1], by linarith [h43.2]⟩
+
+private theorem tbWit_blk_sm_dot_bd (a b : Fin 2) :
+    (0 ≤ 1 / Real.sqrt 2 * ((tbWitXn * tbWitW) * (tbWitXn * tbWitW).transpose) a b ∧
+      1 / Real.sqrt 2 * ((tbWitXn * tbWitW) * (tbWitXn * tbWitW).transpose) a b ≤ 1 / 64) ∧
+    (0 ≤ 1 / Real.sqrt 2 * ((exactRowRmsNorm (1 / 2) tbWitX * tbWitW) *
+        (exactRowRmsNorm (1 / 2) tbWitX * tbWitW).transpose) a b ∧
+      1 / Real.sqrt 2 * ((exactRowRmsNorm (1 / 2) tbWitX * tbWitW) *
+        (exactRowRmsNorm (1 / 2) tbWitX * tbWitW).transpose) a b ≤ 1 / 64) := by
+  obtain ⟨_, hXn_val, _, hXne_val, _, _⟩ := tbWit_blk_xn_bounds
+  have hs2 : 0 < 1 / Real.sqrt 2 ∧ 1 / Real.sqrt 2 ≤ 1 :=
+    ⟨by positivity, (div_le_one (Real.sqrt_pos.mpr (by norm_num))).mpr
+      ((Real.le_sqrt (by norm_num) (by norm_num)).mpr (by norm_num))⟩
+  have hdot1 : 0 ≤ ((tbWitXn * tbWitW) * (tbWitXn * tbWitW).transpose) a b ∧
+      ((tbWitXn * tbWitW) * (tbWitXn * tbWitW).transpose) a b ≤ 1 / 64 := by
+    fin_cases a <;> fin_cases b <;>
+      norm_num [Matrix.mul_apply, Matrix.transpose_apply, tbWit_W_mul, hXn_val, tbWitX,
+        Fin.sum_univ_two]
+  have hdot2 : 0 ≤ ((exactRowRmsNorm (1 / 2) tbWitX * tbWitW) *
+      (exactRowRmsNorm (1 / 2) tbWitX * tbWitW).transpose) a b ∧
+      ((exactRowRmsNorm (1 / 2) tbWitX * tbWitW) *
+      (exactRowRmsNorm (1 / 2) tbWitX * tbWitW).transpose) a b ≤ 1 / 64 := by
+    have h43 : (115 / 100 : ℝ) ≤ Real.sqrt 4 / Real.sqrt 3 ∧
+        Real.sqrt 4 / Real.sqrt 3 ≤ 116 / 100 := by
+      simpa only [Real.sqrt_div (by norm_num : (0 : ℝ) ≤ 3), one_div, inv_div] using tbWit_sq34
+    fin_cases a <;> fin_cases b <;>
+      simp only [Matrix.mul_apply, Matrix.transpose_apply, hXne_val, Fin.sum_univ_two] <;>
+      norm_num [tbWitX] <;>
+      nlinarith [h43.1, h43.2]
+  exact ⟨⟨mul_nonneg hs2.1.le hdot1.1, by nlinarith⟩, ⟨mul_nonneg hs2.1.le hdot2.1, by nlinarith⟩⟩
+
+private theorem tbWit_blk_sm_bounds :
+    (∀ a b, |tbWitS a b| ≤ 3 / 4) ∧ (∀ a, |1 - ∑ k : Fin 2, expApprox 1 (tbWitS a k)| ≤ 1 / 4) ∧
+    (∀ a b, 47 / 100 ≤ rowSoftmaxApprox 1 1 tbWitS a b ∧
+      rowSoftmaxApprox 1 1 tbWitS a b ≤ 51 / 100) ∧
+    (∀ a b, 48 / 100 ≤ softmax ((1 / Real.sqrt 2) • ((exactRowRmsNorm (1 / 2) tbWitX * tbWitW) *
+        (exactRowRmsNorm (1 / 2) tbWitX * tbWitW).transpose) a) b ∧
+      softmax ((1 / Real.sqrt 2) • ((exactRowRmsNorm (1 / 2) tbWitX * tbWitW) *
+        (exactRowRmsNorm (1 / 2) tbWitX * tbWitW).transpose) a) b ≤ 52 / 100) := by
+  have he_ap (a k : Fin 2) : 4225 / 10000 ≤ expApprox 1 (tbWitS a k) ∧
+      expApprox 1 (tbWitS a k) ≤ 4356 / 10000 := by
+    have h := (tbWit_blk_sm_dot_bd a k).1
+    have hlo : (65 / 100 : ℝ) ≤ 1 + tbWitS a k / 2 := by
+      dsimp only [tbWitS, Matrix.of_apply]
+      simp only [Matrix.smul_apply, smul_eq_mul]
+      linarith [h.1]
+    have hhi : 1 + tbWitS a k / 2 ≤ 66 / 100 := by
+      dsimp only [tbWitS, Matrix.of_apply]
+      simp only [Matrix.smul_apply, smul_eq_mul]
+      linarith [h.2]
+    rw [show expApprox 1 (tbWitS a k) = (1 + tbWitS a k / 2) ^ 2 by
+      norm_num [expApprox]]
+    exact ⟨by nlinarith, by nlinarith⟩
+  refine ⟨fun a b => by
+      have h := (tbWit_blk_sm_dot_bd a b).1
+      dsimp only [tbWitS, Matrix.of_apply]
+      simp only [Matrix.smul_apply, smul_eq_mul, abs_le]
+      exact ⟨by linarith [h.1], by linarith [h.2]⟩,
+    fun a => by
+      simp only [Fin.sum_univ_two, abs_le]
+      exact ⟨by linarith [(he_ap a 0).2, (he_ap a 1).2],
+        by linarith [(he_ap a 0).1, (he_ap a 1).1]⟩,
+    fun a b => by
+      have hinv : 11288 / 10000 ≤ invApprox 1 (∑ k : Fin 2, expApprox 1 (tbWitS a k)) ∧
+          invApprox 1 (∑ k : Fin 2, expApprox 1 (tbWitS a k)) ≤ 11550 / 10000 := by
+        simp only [invApprox, Fin.sum_univ_two, Fin.prod_univ_one, Fin.val_zero, pow_zero, pow_one]
+        exact ⟨by linarith [(he_ap a 0).2, (he_ap a 1).2],
+          by linarith [(he_ap a 0).1, (he_ap a 1).1]⟩
+      rw [rowSoftmaxApprox, Matrix.of_apply, softmaxApprox]
+      exact ⟨by nlinarith [(he_ap a b).1, hinv.1], by nlinarith [(he_ap a b).2, hinv.2]⟩,
+    fun a b => by
+      let r_a := ((1 / Real.sqrt 2) • ((exactRowRmsNorm (1 / 2) tbWitX * tbWitW) *
+        (exactRowRmsNorm (1 / 2) tbWitX * tbWitW).transpose)) a
+      have he (k : Fin 2) : 1 ≤ Real.exp (r_a k) ∧ Real.exp (r_a k) ≤ 64 / 63 := by
+        have hk := (tbWit_blk_sm_dot_bd a k).2
+        refine ⟨Real.one_le_exp
+          (by simpa only [r_a, Matrix.smul_apply, smul_eq_mul] using hk.1), ?_⟩
+        have h1 := Real.add_one_le_exp (-r_a k)
+        rw [Real.exp_neg] at h1
+        have h2 := mul_le_mul_of_nonneg_left (show (63 / 64 : ℝ) ≤ (Real.exp (r_a k))⁻¹ by
+          have : r_a k ≤ 1 / 64 := by simpa only [r_a, Matrix.smul_apply, smul_eq_mul] using hk.2
+          linarith) (Real.exp_pos (r_a k)).le
+        rw [mul_inv_cancel₀ (Real.exp_pos (r_a k)).ne'] at h2
+        linarith
+      change 48 / 100 ≤ softmax r_a b ∧ softmax r_a b ≤ 52 / 100
+      simp only [softmax, Fin.sum_univ_two]
+      exact ⟨(le_div_iff₀ (by linarith [(he 0).1, (he 1).1])).mpr
+          (by linarith [(he b).1, (he 0).2, (he 1).2]),
+        (div_le_iff₀ (by linarith [(he 0).1, (he 1).1])).mpr
+          (by linarith [(he b).2, (he 0).1, (he 1).1])⟩⟩
+
+private theorem tbWit_blk_h1_diff_and_ex :
+    (∀ a b, |tbWitH1 a b - tbWitH1e a b| ≤ 1 / 50) ∧ (∀ a b, |tbWitH1e a b| ≤ 5 / 4) := by
+  obtain ⟨hMX, _, hXn_bd, _, hXne_bd, hXn_diff⟩ := tbWit_blk_xn_bounds
+  obtain ⟨_, _, hsm_ap, hsm_ex⟩ := tbWit_blk_sm_bounds
+  refine ⟨fun a b => by
+      let r_a := ((1 / Real.sqrt 2) • ((exactRowRmsNorm (1 / 2) tbWitX * tbWitW) *
+        (exactRowRmsNorm (1 / 2) tbWitX * tbWitW).transpose)) a
+      simp only [tbWitH1, tbWitH1e, exactAttention, exactRowSoftmax, Matrix.add_apply]
+      rw [Matrix.mul_apply, Matrix.mul_apply, add_sub_add_left_eq_sub, ← Finset.sum_sub_distrib]
+      have hterm (k : Fin 2) : |rowSoftmaxApprox 1 1 tbWitS a k * (tbWitXn * tbWitW) k b -
+          exactRowSoftmax ((1 / Real.sqrt 2) • ((exactRowRmsNorm (1 / 2) tbWitX * tbWitW) *
+            (exactRowRmsNorm (1 / 2) tbWitX * tbWitW).transpose)) a k *
+            (exactRowRmsNorm (1 / 2) tbWitX * tbWitW) k b| ≤ 1 / 100 := by
+        rw [tbWit_W_mul, tbWit_W_mul, exactRowSoftmax, Matrix.of_apply]
+        have hsm : 48 / 100 ≤ softmax r_a k ∧ softmax r_a k ≤ 52 / 100 := hsm_ex a k
+        have hs_d : |rowSoftmaxApprox 1 1 tbWitS a k - softmax r_a k| ≤ 1 / 20 :=
+          abs_le.mpr ⟨by linarith [(hsm_ap a k).1, hsm.2], by linarith [(hsm_ap a k).2, hsm.1]⟩
+        have hrw : rowSoftmaxApprox 1 1 tbWitS a k * ((1 / 8) * tbWitXn k b) -
+            softmax r_a k * ((1 / 8) * exactRowRmsNorm (1 / 2) tbWitX k b) =
+            (1 / 8) * ((rowSoftmaxApprox 1 1 tbWitS a k - softmax r_a k) * tbWitXn k b +
+              softmax r_a k * (tbWitXn k b - exactRowRmsNorm (1 / 2) tbWitX k b)) := by ring
+        have hsub_le : |softmax r_a k| ≤ 52 / 100 :=
+          abs_le.mpr ⟨by linarith [hsm.1], by linarith [hsm.2]⟩
+        have ht1 := mul_le_mul hs_d (hXn_bd k b) (abs_nonneg _) (by norm_num)
+        have ht2 := mul_le_mul hsub_le (hXn_diff k b) (abs_nonneg _) (by norm_num)
+        have htri := abs_add_le ((rowSoftmaxApprox 1 1 tbWitS a k - softmax r_a k) * tbWitXn k b)
+          (softmax r_a k * (tbWitXn k b - exactRowRmsNorm (1 / 2) tbWitX k b))
+        rw [abs_mul, abs_mul] at htri
+        rw [hrw, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 1 / 8)]
+        linarith
+      exact (Finset.abs_sum_le_sum_abs _ _).trans
+        ((Finset.sum_le_sum fun k _ => hterm k).trans_eq (by norm_num)),
+    fun a b => by
+      have hAe : |exactAttention (exactRowRmsNorm (1 / 2) tbWitX * tbWitW)
+          (exactRowRmsNorm (1 / 2) tbWitX * tbWitW)
+          (exactRowRmsNorm (1 / 2) tbWitX * tbWitW) a b| ≤ 1 / 4 := by
+        let r_a := ((1 / Real.sqrt 2) • ((exactRowRmsNorm (1 / 2) tbWitX * tbWitW) *
+          (exactRowRmsNorm (1 / 2) tbWitX * tbWitW).transpose)) a
+        rw [exactAttention, exactRowSoftmax, Matrix.mul_apply, Fin.sum_univ_two, tbWit_W_mul,
+          tbWit_W_mul]
+        have ht (k : Fin 2) :
+            |softmax r_a k * ((1 / 8) * exactRowRmsNorm (1 / 2) tbWitX k b)| ≤ 1 / 8 := by
+          have hsm : 48 / 100 ≤ softmax r_a k ∧ softmax r_a k ≤ 52 / 100 := hsm_ex a k
+          rw [abs_mul, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 1 / 8),
+            abs_of_nonneg (by linarith [hsm.1])]
+          nlinarith [hsm.2, hXne_bd k b, abs_nonneg (exactRowRmsNorm (1 / 2) tbWitX k b)]
+        simpa only [Matrix.of_apply, Nat.cast_ofNat, r_a,
+          show (1 / 8 : ℝ) + 1 / 8 = 1 / 4 by norm_num] using
+          (abs_add_le _ _).trans (add_le_add (ht 0) (ht 1))
+      exact (abs_add_le (tbWitX a b) _).trans (by linarith [hMX a b, hAe])⟩
+
+private theorem tbWit_blk_h1_bounds :
+    (∀ a b, |tbWitH1 a b| ≤ 5 / 4) ∧
+    (∀ a, 1 / 2 ≤ 1 * ((∑ l : Fin 2, tbWitH1 a l ^ 2) / 2 + 1 / 2) ∧
+      1 * ((∑ l : Fin 2, tbWitH1 a l ^ 2) / 2 + 1 / 2) ≤ 25 / 16) := by
+  obtain ⟨hMX, _, hXn_bd, _, _, _⟩ := tbWit_blk_xn_bounds
+  obtain ⟨_, _, hsm_ap, _⟩ := tbWit_blk_sm_bounds
+  have hAttn_bd (a b : Fin 2) : |(rowSoftmaxApprox 1 1 tbWitS * (tbWitXn * tbWitW)) a b| ≤ 3 / 16 :=
+    by
+    rw [Matrix.mul_apply, Fin.sum_univ_two, tbWit_W_mul, tbWit_W_mul]
+    have ht (k : Fin 2) : |rowSoftmaxApprox 1 1 tbWitS a k * ((1 / 8) * tbWitXn k b)| ≤ 3 / 32 := by
+      rw [abs_mul, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 1 / 8),
+        abs_of_nonneg (by linarith [(hsm_ap a k).1])]
+      nlinarith [(hsm_ap a k).2, hXn_bd k b, abs_nonneg (tbWitXn k b)]
+    linarith [abs_add_le (rowSoftmaxApprox 1 1 tbWitS a 0 * ((1 / 8) * tbWitXn 0 b))
+      (rowSoftmaxApprox 1 1 tbWitS a 1 * ((1 / 8) * tbWitXn 1 b)), ht 0, ht 1]
+  have hsq_le {u c : ℝ} (h : |u| ≤ c) : u ^ 2 ≤ c ^ 2 := by
+    simpa only [sq, abs_mul_abs_self] using mul_self_le_mul_self (abs_nonneg u) h
+  refine ⟨fun a b => (abs_add_le (tbWitX a b) _).trans (by linarith [hMX a b, hAttn_bd a b]),
+    fun a => by
+      rw [Fin.sum_univ_two, one_mul]
+      refine ⟨by nlinarith [sq_nonneg (tbWitH1 a 0), sq_nonneg (tbWitH1 a 1)], ?_⟩
+      have hbd (r c : Fin 2) : |tbWitH1 r c| ≤ |tbWitX r c| + 3 / 16 :=
+        (abs_add_le (tbWitX r c) ((rowSoftmaxApprox 1 1 tbWitS * (tbWitXn * tbWitW)) r c)).trans
+          (add_le_add le_rfl (hAttn_bd r c))
+      fin_cases a
+      · have h0 := hsq_le (c := 11 / 16) ((hbd 0 0).trans (by norm_num [tbWitX]))
+        have h1 := hsq_le (c := 11 / 16) ((hbd 0 1).trans (by norm_num [tbWitX]))
+        change (tbWitH1 0 0 ^ 2 + tbWitH1 0 1 ^ 2) / 2 + 1 / 2 ≤ 25 / 16
+        linarith
+      · have h0 := hsq_le (c := 19 / 16) ((hbd 1 0).trans (by norm_num [tbWitX]))
+        have h1 := hsq_le (c := 3 / 16) ((hbd 1 1).trans (by norm_num [tbWitX]))
+        change (tbWitH1 1 0 ^ 2 + tbWitH1 1 1 ^ 2) / 2 + 1 / 2 ≤ 25 / 16
+        linarith⟩
+
+private theorem tbWit_ffn_ex_le (i j : Fin 2) :
+    |exactFFN (exactRowRmsNorm (1 / 2) tbWitH1e) tbWitW tbWitW i j| ≤ 5 / 128 := by
+  have hH1e_bd := tbWit_blk_h1_diff_and_ex.2
+  have hms : (1 / 2 : ℝ) ≤ (∑ l : Fin 2, tbWitH1e i l ^ 2) / 2 + 1 / 2 := by
+    rw [Fin.sum_univ_two]
+    nlinarith [sq_nonneg (tbWitH1e i 0), sq_nonneg (tbWitH1e i 1)]
+  have hsq : (1 / 2 : ℝ) ≤ Real.sqrt ((∑ l : Fin 2, tbWitH1e i l ^ 2) / 2 + 1 / 2) :=
+    (Real.le_sqrt (by norm_num) (by linarith)).mpr (by linarith)
+  have hhn : |exactRowRmsNorm (1 / 2) tbWitH1e i j| ≤ 5 / 2 := by
+    rw [exactRowRmsNorm, Matrix.of_apply, rmsNorm, abs_div,
+      abs_of_pos (Real.sqrt_pos.mpr (by linarith))]
+    exact (div_le_iff₀ (Real.sqrt_pos.mpr (by linarith))).mpr (by nlinarith [hH1e_bd i j, hsq])
+  have hz : |(exactRowRmsNorm (1 / 2) tbWitH1e * tbWitW) i j| ≤ 5 / 16 := by
+    rw [tbWit_W_mul, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 1 / 8)]
+    linarith
+  have hsig_nn : 0 ≤ Real.sigmoid ((exactRowRmsNorm (1 / 2) tbWitH1e * tbWitW) i j) :=
+    (Real.sigmoid_def _).symm ▸ inv_nonneg.mpr (by positivity)
+  rw [exactFFN, tbWit_W_mul, Matrix.of_apply, abs_mul,
+    abs_of_pos (by norm_num : (0 : ℝ) < 1 / 8), silu, abs_mul, abs_of_nonneg hsig_nn]
+  have hsig_hi : Real.sigmoid ((exactRowRmsNorm (1 / 2) tbWitH1e * tbWitW) i j) ≤ 1 := by
+    rw [Real.sigmoid_def]
+    exact inv_le_one_of_one_le₀
+      (by linarith [Real.exp_pos (-(exactRowRmsNorm (1 / 2) tbWitH1e * tbWitW) i j)])
+  nlinarith
+
+private theorem tbWit_blk_analytic_bounds (i j : Fin 2) :
+    (∀ a b, |tbWitH1 a b| ≤ 5 / 4) ∧
+    (∀ a, 1 / 2 ≤ 1 * ((∑ l : Fin 2, tbWitH1 a l ^ 2) / 2 + 1 / 2) ∧
+      1 * ((∑ l : Fin 2, tbWitH1 a l ^ 2) / 2 + 1 / 2) ≤ 25 / 16) ∧
+    (∀ a b, |(rowRmsNormApprox 1 1 (1 / 2) tbWitH1 * tbWitW) a b| ≤ 1 / 4) ∧
+    (∀ a b, |1 - (1 / 2) * (1 + expApprox 1
+      (-(rowRmsNormApprox 1 1 (1 / 2) tbWitH1 * tbWitW) a b))| ≤ 1 / 4) ∧
+    (∀ a b, |((1 / Real.sqrt 2) • ((tbWitXn * tbWitW) * (tbWitXn * tbWitW).transpose)) a b -
+      7 / 10| ≤ 3 / 4) ∧
+    (∀ a, |1 - ∑ k : Fin 2, expApprox 1 (tbWitS a k)| ≤ 1 / 4) ∧
+    |transformerBlockApprox 1 1 1 1 (1 / 2) (7 / 10) (1 / 2)
+      tbWitX tbWitW tbWitW tbWitW tbWitW tbWitW i j| ≤ 2 ∧
+    |transformerBlockApprox 1 1 1 1 (1 / 2) (7 / 10) (1 / 2)
+      tbWitX tbWitW tbWitW tbWitW tbWitW tbWitW i j -
+      exactTransformerBlock (1 / 2) tbWitX tbWitW tbWitW tbWitW tbWitW tbWitW i j| ≤ 1 / 5 := by
+  obtain ⟨hB_sm, hMy_sm, _, _⟩ := tbWit_blk_sm_bounds
+  obtain ⟨hH1_bd, hms2⟩ := tbWit_blk_h1_bounds
+  have hH1_diff := tbWit_blk_h1_diff_and_ex.1
+  have hH1n_bd (a b : Fin 2) : |rowRmsNormApprox 1 1 (1 / 2) tbWitH1 a b| ≤ 2 := by
+    have hms_lo : ∀ _ : (1 : ℕ) ≠ 0, ∀ u, (1 / 2 : ℝ) ≤ 1 * ((∑ l, tbWitH1 u l ^ 2) / 2 + 1 / 2) :=
+      fun _ u => (hms2 u).1
+    have hms_hi : ∀ _ : (1 : ℕ) ≠ 0, ∀ u, 1 * ((∑ l, tbWitH1 u l ^ 2) / 2 + 1 / 2) ≤ 4 :=
+      fun _ u => (hms2 u).2.trans (by norm_num)
+    have h_inv := abs_invSqrt_scaled_le (r := 1) (c_lo := 1 / 2) (by norm_num)
+      (fun h => hms_lo h a) (fun h => hms_hi h a)
+    simp only [one_ne_zero, ↓reduceIte] at h_inv
+    rw [rowRmsNormApprox, Matrix.of_apply, rmsNormApprox, abs_mul, abs_mul,
+      abs_of_nonneg (Real.sqrt_nonneg 1), Real.sqrt_one, one_mul]
+    exact (mul_le_mul (hH1_bd a b) (h_inv.trans tbWit_inv_sqrt_half) (abs_nonneg _)
+      (by norm_num)).trans (by norm_num)
+  have hB_ffn (a b : Fin 2) : |(rowRmsNormApprox 1 1 (1 / 2) tbWitH1 * tbWitW) a b| ≤ 1 / 4 := by
+    rw [tbWit_W_mul, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 1 / 8)]
+    linarith [hH1n_bd a b]
+  have hMy_silu (a b : Fin 2) : |1 - (1 / 2) * (1 + expApprox 1
+      (-(rowRmsNormApprox 1 1 (1 / 2) tbWitH1 * tbWitW) a b))| ≤ 1 / 4 := by
+    have hz := abs_le.mp (hB_ffn a b)
+    have h1 : (7 / 8 : ℝ) ≤ 1 + (-(rowRmsNormApprox 1 1 (1 / 2) tbWitH1 * tbWitW) a b) / 2 := by
+      linarith
+    have h2 : 1 + (-(rowRmsNormApprox 1 1 (1 / 2) tbWitH1 * tbWitW) a b) / 2 ≤ 9 / 8 := by
+      linarith
+    rw [abs_le, show expApprox 1 (-(rowRmsNormApprox 1 1 (1 / 2) tbWitH1 * tbWitW) a b) =
+      (1 + (-(rowRmsNormApprox 1 1 (1 / 2) tbWitH1 * tbWitW) a b) / 2) ^ 2 by
+      norm_num [expApprox]]
+    exact ⟨by nlinarith, by nlinarith⟩
+  have hffn_ap : |ffnApprox 1 1 (1 / 2) (rowRmsNormApprox 1 1 (1 / 2) tbWitH1) tbWitW tbWitW i j| ≤
+      1 / 32 := by
+    have hm := abs_le.mp (hMy_silu i j)
+    have hlo : 0 ≤ sigmoidApprox 1 1 (1 / 2)
+        ((rowRmsNormApprox 1 1 (1 / 2) tbWitH1 * tbWitW) i j) := by
+      simp only [sigmoidApprox, invApprox, Fin.prod_univ_one, Fin.val_zero, pow_zero, pow_one]
+      linarith
+    have hhi : sigmoidApprox 1 1 (1 / 2)
+        ((rowRmsNormApprox 1 1 (1 / 2) tbWitH1 * tbWitW) i j) ≤ 1 := by
+      simp only [sigmoidApprox, invApprox, Fin.prod_univ_one, Fin.val_zero, pow_zero, pow_one]
+      linarith
+    rw [ffnApprox, tbWit_W_mul, Matrix.of_apply, abs_mul,
+      abs_of_pos (by norm_num : (0 : ℝ) < 1 / 8), siluApprox, abs_mul, abs_of_nonneg hlo]
+    nlinarith [hB_ffn i j]
+  refine ⟨hH1_bd, hms2, hB_ffn, hMy_silu, hB_sm, hMy_sm,
+    (abs_add_le _ _).trans (by linarith [hH1_bd i j, hffn_ap]), ?_⟩
+  change |(tbWitH1 i j + ffnApprox 1 1 (1 / 2) (rowRmsNormApprox 1 1 (1 / 2) tbWitH1) tbWitW
+    tbWitW i j) - (tbWitH1e i j + exactFFN (exactRowRmsNorm (1 / 2) tbWitH1e) tbWitW tbWitW i j)| ≤
+    1 / 5
+  have htri := abs_add_le (tbWitH1 i j - tbWitH1e i j)
+    (ffnApprox 1 1 (1 / 2) (rowRmsNormApprox 1 1 (1 / 2) tbWitH1) tbWitW tbWitW i j -
+      exactFFN (exactRowRmsNorm (1 / 2) tbWitH1e) tbWitW tbWitW i j)
+  rw [show (tbWitH1 i j + ffnApprox 1 1 (1 / 2) (rowRmsNormApprox 1 1 (1 / 2) tbWitH1) tbWitW
+      tbWitW i j) - (tbWitH1e i j + exactFFN (exactRowRmsNorm (1 / 2) tbWitH1e) tbWitW tbWitW i j)
+    = (tbWitH1 i j - tbWitH1e i j) + (ffnApprox 1 1 (1 / 2) (rowRmsNormApprox 1 1 (1 / 2) tbWitH1)
+      tbWitW tbWitW i j - exactFFN (exactRowRmsNorm (1 / 2) tbWitH1e) tbWitW tbWitW i j) by ring]
+  linarith [hH1_diff i j, (abs_sub _ _).trans (add_le_add hffn_ap (tbWit_ffn_ex_le i j))]
+
+private theorem tbWit_rms1_ok (P : LeveledParams 3) (hr : 2 * 2 = 2 ^ 3 / 2)
+    {sKey aInt eInt : Negacyclic ℤ 8} (hs : ∀ l : Fin 8, |sKey.coeffs l| ≤ P.secretBound)
+    (he : ∀ l : Fin 8, |eInt.coeffs l| ≤ P.kskBound)
+    (hE : ∀ j : Fin 4, ‖embedInt (pow_ne_zero 3 two_ne_zero)
+      (encode (by decide : 1 ≤ 3) (P.Δ 37) (fun l => ((matToVec tbWitX ((finCongr hr).symm l) :
+        ℝ) : ℂ)) + eInt) j - (P.Δ 37 : ℂ) * ((matToVec tbWitX ((finCongr hr).symm j) : ℝ) : ℂ)‖ ≤
+      12)
+    (hq : P.Δ 32 * (1 * (Real.sqrt (3 / 4 : ℝ))⁻¹) +
+      ckksRowRmsNormErr P 2 1 32 1 1 (3 / 4) (1 / 4) 12 < (P.q 32 : ℝ) / 2)
+    (hhom : ckksRowRmsNormErr P 2 1 32 1 1 (3 / 4) (1 / 4) 12 / P.Δ 32 < 1 / 8) (i j : Fin 2) :
+    ‖decrypt (pow_ne_zero 3 two_ne_zero) (P.Δ 32) (castPoly sKey)
+        (ckksRowRmsNorm P hr (tbWitRlk P sKey aInt eInt) 1 32 (tbWitRot P sKey aInt eInt _) 1
+          (1 / 2) (encrypt (castPoly (q := P.q 37) sKey) (castPoly aInt)
+            (encode (by decide : 1 ≤ 3) (P.Δ 37)
+              (fun l => ((matToVec tbWitX ((finCongr hr).symm l) : ℝ) : ℂ))) eInt))
+        (finCongr hr (finProdFinEquiv (i, j))) - (exactRowRmsNorm (1 / 2) tbWitX i j : ℂ)‖ <
+      1 / 4 := by
+  have hrlk : P.ValidRelinKeys sKey (tbWitRlk P sKey aInt eInt) :=
+    ⟨hs, fun _ => ⟨fun _ => eInt, isKSK_kskEncrypt _ _ _ _ _, fun _ => he⟩⟩
+  have hMX (a b : Fin 2) : |tbWitX a b| ≤ 1 := by fin_cases a <;> fin_cases b <;> norm_num [tbWitX]
+  have hms1 (a : Fin 2) : 3 / 4 ≤ 1 * ((∑ l : Fin 2, tbWitX a l ^ 2) / 2 + 1 / 2) ∧
+      1 * ((∑ l : Fin 2, tbWitX a l ^ 2) / 2 + 1 / 2) ≤ 1 := by
+    fin_cases a <;> norm_num [tbWitX, Fin.sum_univ_two]
+  have hq' : P.Δ 32 * (1 * (Real.sqrt 1 * if (1 : ℕ) = 0 then 1 else (Real.sqrt (3 / 4 : ℝ))⁻¹)) +
+      ckksRowRmsNormErr P 2 1 32 1 1 (3 / 4) (1 / 4) 12 < (P.q 32 : ℝ) / 2 := by
+    simpa only [Real.sqrt_one, one_mul, one_ne_zero, ↓reduceIte] using hq
+  let ct_X : Ciphertext 8 (P.q 37) := encrypt (castPoly (q := P.q 37) sKey) (castPoly aInt)
+    (encode (by decide : 1 ≤ 3) (P.Δ 37)
+      (fun l => ((matToVec tbWitX ((finCongr hr).symm l) : ℝ) : ℂ))) eInt
+  have hdec := decrypt_ckksRowRmsNorm_error_le P hr hrlk (tbWitRot P sKey aInt eInt _)
+    (fun _ _ _ _ => ⟨fun _ => eInt, isKSK_kskEncrypt _ _ _ _ _, fun _ => he⟩) 1 (1 / 2) ct_X _
+    tbWitX
+    (B := 1) (c_lo := 3 / 4) (M_b := 1 / 4) (E_in := 12) (by norm_num) hMX i j
+    (fun h => absurd h one_ne_zero) (fun _ => by norm_num) (fun _ a => (hms1 a).1)
+    (fun _ a => (hms1 a).2.trans (by norm_num))
+    (fun _ a => abs_le.mpr ⟨by linarith [(hms1 a).1], by linarith [(hms1 a).2]⟩)
+    (phase_encrypt (castPoly (q := P.q 37) sKey) (castPoly aInt) _ eInt) hE hq'
+  have han : |exactRowRmsNorm (1 / 2) tbWitX i j| *
+      |1 * ((∑ l : Fin 2, tbWitX i l ^ 2) / 2 + 1 / 2) - 1| ^ (2 ^ 1) ≤ 1 / 8 := by
+    have hsr : (1 / 2 : ℝ) ≤ Real.sqrt ((∑ l : Fin 2, tbWitX i l ^ 2) / 2 + 1 / 2) :=
+      (Real.le_sqrt (by norm_num) (by linarith [(hms1 i).1])).mpr (by linarith [(hms1 i).1])
+    have hex : |exactRowRmsNorm (1 / 2) tbWitX i j| ≤ 2 := by
+      rw [exactRowRmsNorm, Matrix.of_apply, rmsNorm, abs_div,
+        abs_of_pos (Real.sqrt_pos.mpr (by linarith [(hms1 i).1]))]
+      exact (div_le_iff₀ (Real.sqrt_pos.mpr (by linarith [(hms1 i).1]))).mpr
+        (by nlinarith [hMX i j, hsr])
+    nlinarith [pow_le_pow_left₀ (abs_nonneg _)
+      (abs_le.mpr ⟨by linarith [(hms1 i).1], by linarith [(hms1 i).2]⟩ :
+        |1 * ((∑ l : Fin 2, tbWitX i l ^ 2) / 2 + 1 / 2) - 1| ≤ 1 / 4) 2]
+  exact (hdec.trans_lt (add_lt_add_of_lt_of_le hhom han)).trans_eq (by norm_num)
+
+private theorem tbWit_blk_ok (P : LeveledParams 3) (hr : 2 * 2 = 2 ^ 3 / 2)
+    {sKey aInt eInt : Negacyclic ℤ 8} (hs : ∀ l : Fin 8, |sKey.coeffs l| ≤ P.secretBound)
+    (he : ∀ l : Fin 8, |eInt.coeffs l| ≤ P.kskBound)
+    (hE : ∀ (k : ℕ) (M : Matrix (Fin 2) (Fin 2) ℝ) (l : Fin 4),
+      ‖embedInt (pow_ne_zero 3 two_ne_zero)
+          (encode (by decide : 1 ≤ 3) (P.Δ k)
+            (fun l' => ((matToVec M ((finCongr hr).symm l') : ℝ) : ℂ)) + eInt) l -
+        (P.Δ k : ℂ) * ((matToVec M ((finCongr hr).symm l) : ℝ) : ℂ)‖ ≤ 12)
+    (hnowrap : P.Δ 0 * 2 + ckksTransformerBlockErr P 2 1 1 1 0 1 (1 / 2) 1 (1 / 8) 12 12
+      (1 / 2) (9 / 16) (3 / 4) (1 / 4) (1 / 4) (1 / 4) 4 < (P.q 0 : ℝ) / 2)
+    (hdiv : ckksTransformerBlockErr P 2 1 1 1 0 1 (1 / 2) 1 (1 / 8) 12 12 (1 / 2) (9 / 16)
+      (3 / 4) (1 / 4) (1 / 4) (1 / 4) 4 / P.Δ 0 < 1 / 20) (i j : Fin 2) :
+    let keys : TransformerBlockKeys P 1 1 1 0 :=
+      ⟨tbWitRot P sKey aInt eInt _, tbWitMMKeys P sKey aInt eInt _,
+       tbWitMMKeys P sKey aInt eInt _, tbWitMMKeys P sKey aInt eInt _,
+       tbWitRot P sKey aInt eInt _, tbWitMMKeys P sKey aInt eInt _,
+       tbWitRot P sKey aInt eInt _, tbWitMMKeys P sKey aInt eInt _,
+       tbWitRot P sKey aInt eInt _, tbWitMMKeys P sKey aInt eInt _,
+       tbWitMMKeys P sKey aInt eInt _⟩
+    let diags := encodeTransformerBlockDiags (by decide : 1 ≤ 3) P hr 1 1 1 0
+    let enc (k : ℕ) (M : Matrix (Fin 2) (Fin 2) ℝ) := encrypt (castPoly (q := P.q k) sKey)
+      (castPoly aInt) (encode (by decide : 1 ≤ 3) (P.Δ k) fun l =>
+        ((matToVec M ((finCongr hr).symm l) : ℝ) : ℂ)) eInt
+    ‖decrypt (pow_ne_zero 3 two_ne_zero) (P.Δ 0) (castPoly sKey)
+        (ckksTransformerBlock P hr (tbWitRlk P sKey aInt eInt) 1 1 1 0 keys diags 1 (1 / 2)
+          (7 / 10) (1 / 2) (enc 37 tbWitX) (enc 31 tbWitW) (enc 32 tbWitW) (enc 32 tbWitW)
+          (enc 12 tbWitW) (enc 3 tbWitW)) (finCongr hr (finProdFinEquiv (i, j))) -
+      (exactTransformerBlock (1 / 2) tbWitX tbWitW tbWitW tbWitW tbWitW tbWitW i j : ℂ)‖ <
+      1 / 4 := by
+  intro keys diags enc
+  have hrlk : P.ValidRelinKeys sKey (tbWitRlk P sKey aInt eInt) :=
+    ⟨hs, fun _ => ⟨fun _ => eInt, isKSK_kskEncrypt _ _ _ _ _, fun _ => he⟩⟩
+  have hdiags : ValidTransformerBlockDiags P hr 1 1 1 0 4 diags := by
+    simpa only [show ((2 ^ 3 : ℕ) : ℝ) / 2 = 4 by norm_num] using
+      validTransformerBlockDiags_encodeTransformerBlockDiags (by decide : 1 ≤ 3) P hr 1 1 1 0
+  have hms1 (a : Fin 2) : 3 / 4 ≤ 1 * ((∑ l : Fin 2, tbWitX a l ^ 2) / 2 + 1 / 2) ∧
+      1 * ((∑ l : Fin 2, tbWitX a l ^ 2) / 2 + 1 / 2) ≤ 1 := by
+    fin_cases a <;> norm_num [tbWitX, Fin.sum_univ_two]
+  have hanal := tbWit_blk_analytic_bounds
+  obtain ⟨_, hms2, hB_ffn, hMy_silu, hB_sm, hMy_sm, _, _⟩ := hanal i j
+  have hdec := decrypt_ckksTransformerBlock_error_le P hr hrlk keys diags
+    (tbWit_validKeys P hr hs he) hdiags 1 (1 / 2) (7 / 10) (1 / 2)
+    (enc 37 tbWitX) (enc 31 tbWitW) (enc 32 tbWitW) (enc 32 tbWitW) (enc 12 tbWitW) (enc 3 tbWitW)
+    _ _ _ _ _ _ tbWitX tbWitW tbWitW tbWitW tbWitW tbWitW
+    (M_X := 1) (M_W := 1 / 8) (E_X := 12) (E_W := 12) (c_lo := 1 / 2) (M_b := 9 / 16)
+    (B_sm := 3 / 4) (M_y_sm := 1 / 4) (B_ffn := 1 / 4) (M_y_silu := 1 / 4) (ε_diag := 4)
+    (M_out := 2) (E_blk := 1 / 5)
+    (fun a b => by fin_cases a <;> fin_cases b <;> norm_num [tbWitX])
+    (fun a b => by fin_cases a <;> fin_cases b <;> norm_num [tbWitW])
+    (fun a b => by fin_cases a <;> fin_cases b <;> norm_num [tbWitW])
+    (fun a b => by fin_cases a <;> fin_cases b <;> norm_num [tbWitW])
+    (fun a b => by fin_cases a <;> fin_cases b <;> norm_num [tbWitW])
+    (fun a b => by fin_cases a <;> fin_cases b <;> norm_num [tbWitW])
+    (phase_encrypt _ _ _ _) (phase_encrypt _ _ _ _) (phase_encrypt _ _ _ _)
+    (phase_encrypt _ _ _ _) (phase_encrypt _ _ _ _) (phase_encrypt _ _ _ _)
+    (hE 37 tbWitX) (hE 31 tbWitW) (hE 32 tbWitW) (hE 32 tbWitW) (hE 12 tbWitW) (hE 3 tbWitW)
+    (fun _ => by norm_num) (fun _ a => by linarith [(hms1 a).1])
+    (fun _ a => by linarith [(hms1 a).2])
+    (fun _ a => abs_le.mpr ⟨by linarith [(hms1 a).1], by linarith [(hms1 a).2]⟩)
+    hB_sm (fun _ u => by simpa only [Matrix.of_apply, Nat.cast_ofNat] using hMy_sm u)
+    (fun _ a => by simpa only [Nat.cast_ofNat] using (hms2 a).1)
+    (fun _ a => by simpa only [Nat.cast_ofNat] using (hms2 a).2.trans (by norm_num))
+    (fun _ a => by
+      simpa only [Nat.cast_ofNat] using
+        abs_le.mpr ⟨by linarith [(hms2 a).1], by linarith [(hms2 a).2]⟩)
+    hB_ffn (fun _ => hMy_silu) (fun a b => (hanal a b).2.2.2.2.2.2.1) hnowrap i j
+    (hanal i j).2.2.2.2.2.2.2
+  linarith
+
+private theorem tbWit_rms1_hq
+    (hR1_13 : ckksRowRmsNormErr tbWitParams 2 1 32 1 1 (3 / 4) (1 / 4) 12 ≤ 10 ^ 13)
+    (h13 : (10 ^ 13 : ℝ) < (2 : ℝ) ^ 360) (hhalf : (3 : ℝ) < (2 : ℝ) ^ 360 / 2) :
+    tbWitParams.Δ 32 * (1 * (Real.sqrt (3 / 4 : ℝ))⁻¹) +
+      ckksRowRmsNormErr tbWitParams 2 1 32 1 1 (3 / 4) (1 / 4) 12 < (tbWitParams.q 32 : ℝ) / 2 := by
+  have hs34 : (Real.sqrt (3 / 4 : ℝ))⁻¹ ≤ 2 := by
+    rw [inv_le_comm₀ (Real.sqrt_pos.mpr (by norm_num)) (by norm_num)]
+    exact (Real.le_sqrt (by norm_num) (by norm_num)).mpr (by norm_num)
+  have h32 : (2 : ℝ) ^ 360 ≤ (2 : ℝ) ^ (360 + 360 * 32) :=
+    pow_le_pow_right₀ (by norm_num) (by omega)
+  have hq32 : (tbWitParams.q 32 : ℝ) = (2 : ℝ) ^ 360 * (2 : ℝ) ^ (360 + 360 * 32) := by
+    change (tbWitQ 32 : ℝ) = _
+    rw [tbWitQ_def, Nat.cast_pow, Nat.cast_ofNat,
+      show 720 + 360 * 32 = 360 + (360 + 360 * 32) by omega, pow_add]
+  rw [show tbWitParams.Δ 32 = (2 : ℝ) ^ 360 from rfl, hq32]
+  generalize (2 : ℝ) ^ 360 = D at h13 hhalf h32 ⊢
+  have hD : 0 < D := lt_trans (by norm_num) h13
+  have h1 : D * (1 * (Real.sqrt (3 / 4 : ℝ))⁻¹) +
+      ckksRowRmsNormErr tbWitParams 2 1 32 1 1 (3 / 4) (1 / 4) 12 ≤ D * 3 := by
+    have hmul := mul_le_mul_of_nonneg_left
+      (show 1 * (Real.sqrt (3 / 4 : ℝ))⁻¹ ≤ 2 by linarith [hs34]) hD.le
+    linarith [hmul, hR1_13.trans h13.le]
+  have h2 := mul_lt_mul_of_pos_left hhalf hD
+  rw [show D * (D / 2) = D * D / 2 by ring] at h2
+  have h3 := div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_left h32 hD.le)
+    (by norm_num : (0 : ℝ) ≤ 2)
+  exact lt_of_le_of_lt h1 (h2.trans_le h3)
+
+/-- Closed non-degenerate `r = 2, m = 3` (`2 × 2` packed token matrix with distinct row norms
+`ms₀ = 3 / 4`, `ms₁ = 1`, `W_* = (1 / 8) • 1`, `s = 1`, `ε = 1 / 2`, `c_sm = 7 / 10`,
+`c_silu = 1 / 2`, `r_rms = r_exp = r_inv = 1`) witness with decryption error `< 1 / 4`. -/
+private example (i j : Fin 2) :
+    let hr : 2 * 2 = 2 ^ 3 / 2 := by decide
+    let aInt : Negacyclic ℤ 8 := Negacyclic.ofCoeffs ![3, 1, 2, -1, 1, 0, -2, 1]
+    let rlk := tbWitRlk tbWitParams argmaxWitKey aInt argmaxWitNoise
+    let keys : TransformerBlockKeys tbWitParams 1 1 1 0 :=
+      ⟨tbWitRot tbWitParams argmaxWitKey aInt argmaxWitNoise _,
+       tbWitMMKeys tbWitParams argmaxWitKey aInt argmaxWitNoise _,
+       tbWitMMKeys tbWitParams argmaxWitKey aInt argmaxWitNoise _,
+       tbWitMMKeys tbWitParams argmaxWitKey aInt argmaxWitNoise _,
+       tbWitRot tbWitParams argmaxWitKey aInt argmaxWitNoise _,
+       tbWitMMKeys tbWitParams argmaxWitKey aInt argmaxWitNoise _,
+       tbWitRot tbWitParams argmaxWitKey aInt argmaxWitNoise _,
+       tbWitMMKeys tbWitParams argmaxWitKey aInt argmaxWitNoise _,
+       tbWitRot tbWitParams argmaxWitKey aInt argmaxWitNoise _,
+       tbWitMMKeys tbWitParams argmaxWitKey aInt argmaxWitNoise _,
+       tbWitMMKeys tbWitParams argmaxWitKey aInt argmaxWitNoise _⟩
+    let diags := encodeTransformerBlockDiags (by decide : 1 ≤ 3) tbWitParams hr 1 1 1 0
+    let enc (k : ℕ) (M : Matrix (Fin 2) (Fin 2) ℝ) :=
+      encrypt (castPoly (q := tbWitParams.q k) argmaxWitKey)
+        (castPoly aInt) (encode (by decide : 1 ≤ 3) (tbWitParams.Δ k) fun l =>
+          ((matToVec M ((finCongr hr).symm l) : ℝ) : ℂ)) argmaxWitNoise
+    ‖decrypt (pow_ne_zero 3 two_ne_zero) (tbWitParams.Δ 32) (castPoly argmaxWitKey)
+        (ckksRowRmsNorm tbWitParams hr rlk 1 32
+          (tbWitRot tbWitParams argmaxWitKey aInt argmaxWitNoise _) 1 (1 / 2) (enc _ tbWitX))
+        (finCongr hr (finProdFinEquiv (i, j))) - (exactRowRmsNorm (1 / 2) tbWitX i j : ℂ)‖ <
+      1 / 4 ∧
+    ‖decrypt (pow_ne_zero 3 two_ne_zero) (tbWitParams.Δ 0) (castPoly argmaxWitKey)
+        (ckksTransformerBlock tbWitParams hr rlk 1 1 1 0 keys diags 1 (1 / 2) (7 / 10) (1 / 2)
+          (enc _ tbWitX) (enc _ tbWitW) (enc _ tbWitW) (enc _ tbWitW) (enc _ tbWitW) (enc _ tbWitW))
+        (finCongr hr (finProdFinEquiv (i, j))) -
+      (exactTransformerBlock (1 / 2) tbWitX tbWitW tbWitW tbWitW tbWitW tbWitW i j : ℂ)‖ <
+      1 / 4 := by
+  intro hr aInt _rlk _keys _diags _enc
+  have hs : ∀ l : Fin 8, |argmaxWitKey.coeffs l| ≤ 1 := fun l => by
+    fin_cases l <;> decide
+  have he : ∀ l : Fin 8, |argmaxWitNoise.coeffs l| ≤ 1 := fun l => by
+    fin_cases l <;> decide
+  have hE (k : ℕ) (M : Matrix (Fin 2) (Fin 2) ℝ) (l : Fin 4) :
+      ‖embedInt (pow_ne_zero 3 two_ne_zero) (encode (by decide : 1 ≤ 3) (tbWitParams.Δ k)
+            (fun l' => ((matToVec M ((finCongr hr).symm l') : ℝ) : ℂ)) + argmaxWitNoise) l -
+        (tbWitParams.Δ k : ℂ) * ((matToVec M ((finCongr hr).symm l) : ℝ) : ℂ)‖ ≤ 12 :=
+    (norm_embedInt_encode_add_sub_le_of_coeff_le (m := 3) (by decide) _ _ argmaxWitNoise (B := 1)
+      (fun t => by exact_mod_cast he t) l).trans (by norm_num)
+  have hR1_13 : ckksRowRmsNormErr tbWitParams 2 1 32 1 1 (3 / 4) (1 / 4) 12 ≤ 10 ^ 13 := by
+    have h := (tbWitRms 32 (M_X := 1) (c_lo := 3 / 4) (M_b := 1 / 4) (E := 12) (B := 10 ^ 7)
+      (by norm_num) (by norm_num) (by norm_num) (by norm_num)).2
+    norm_num at h ⊢
+    exact h
+  have h13 : (10 ^ 13 : ℝ) < (2 : ℝ) ^ 360 := lt_of_lt_of_le (by norm_num) tbWit_pow104_le_pow360
+  have h350 : (2 : ℝ) ^ 350 ≤ (2 : ℝ) ^ 360 := pow_le_pow_right₀ (by norm_num) (by omega)
+  have hhalf : (3 : ℝ) < (2 : ℝ) ^ 360 / 2 := (lt_div_iff₀ (by norm_num)).mpr
+    (lt_trans (by norm_num : (3 : ℝ) * 2 < 10 ^ 13) h13)
+  constructor
+  · exact tbWit_rms1_ok tbWitParams hr hs he (hE 37 tbWitX) (tbWit_rms1_hq hR1_13 h13 hhalf) (by
+      rw [div_lt_iff₀ (tbWitParams.Δ_pos 32)]
+      exact lt_of_le_of_lt hR1_13 (lt_of_lt_of_le (by norm_num : (10 : ℝ) ^ 13 <
+        (1 / 8 : ℝ) * (10 : ℝ) ^ 104) (mul_le_mul_of_nonneg_left tbWit_pow104_le_pow360
+        (by norm_num : (0 : ℝ) ≤ 1 / 8)))) i j
+  · exact @tbWit_blk_ok tbWitParams hr argmaxWitKey aInt argmaxWitNoise hs he hE
+      (pow2_nowrap tbCfg (by
+        dsimp only [tbCfg]
+        rw [show (2 : ℝ) ^ 720 = (2 : ℝ) ^ 360 * (2 : ℝ) ^ 360 by rw [← pow_add]]
+        have hhom := tbWit_blk_hom_err_lt
+        have hD : (0 : ℝ) < (2 : ℝ) ^ 360 := by positivity
+        generalize (2 : ℝ) ^ 360 = D at hhalf h350 hD ⊢
+        generalize (2 : ℝ) ^ 350 = E at hhom h350
+        have h2 := mul_lt_mul_of_pos_left hhalf hD
+        rw [show D * (D / 2) = D * D / 2 by ring] at h2
+        linarith))
+      (by
+        rw [div_lt_iff₀ (tbWitParams.Δ_pos 0)]
+        have hhom := tbWit_blk_hom_err_lt
+        change _ < (1 / 20 : ℝ) * (2 : ℝ) ^ 360
+        rw [show (2 : ℝ) ^ 360 = (2 : ℝ) ^ 350 * (2 : ℝ) ^ 10 by rw [← pow_add]]
+        have h10 : (2 : ℝ) ^ 10 = 1024 := by norm_num
+        rw [h10]
+        have hE : (0 : ℝ) < (2 : ℝ) ^ 350 := by positivity
+        generalize (2 : ℝ) ^ 350 = E at hhom hE ⊢
+        linarith) i j
+
+end TransformerBlockWitnesses
 
 end CslibFrontierTests.Crypto.CKKS

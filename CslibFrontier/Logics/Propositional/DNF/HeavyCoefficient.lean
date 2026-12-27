@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Logics.Propositional.DNF
 import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 import CslibFrontier.Logics.Propositional.DNF.Width
-import Mathlib.Tactic.Linarith
 
 /-!
 # A heavy low-degree coefficient of a small DNF
@@ -21,7 +20,7 @@ fix its variables to satisfy it. Otherwise the target is close to false.
 
 ## Main results
 
-* `DNF.exists_heavy_fourierCoeff` gives the coefficient in Exercise 4.4(a).
+* `Cslib.Logic.PL.DNF.exists_heavy_fourierCoeff` gives the coefficient in Exercise 4.4(a).
 
 ## References
 

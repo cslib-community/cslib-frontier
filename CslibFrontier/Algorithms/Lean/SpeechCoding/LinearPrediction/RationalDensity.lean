@@ -128,22 +128,6 @@ theorem HasSpectralDensity.norm_innovation_sq_eq_of_rational (hS : HasSpectralDe
     have h2 := norm_pos_iff.2 hBf
     rw [hf]; positivity
 
-/-- The distance from the output of a filter with constant coefficient one to the innovation. -/
-private theorem norm_filter_sub_innovation_sq {P : ℝ[X]} (h0 : P.coeff 0 = 1) (n : ℤ)
-    [(past ℝ x n).HasOrthogonalProjection] :
-    ‖filter x n P - innovation ℝ x n‖ ^ 2 = ‖filter x n P‖ ^ 2 - ‖innovation ℝ x n‖ ^ 2 := by
-  have h1 : filter x n P - innovation ℝ x n ∈ past ℝ x n := by
-    have h2 : x n - filter x n P ∈ past ℝ x n := by
-      rw [filter_eq_sum_range x n P.natDegree.lt_succ_self, Finset.sum_range_succ', h0, one_smul,
-        Nat.cast_zero, sub_zero, sub_add_cancel_right]
-      exact neg_mem (sum_mem fun k _ => Submodule.smul_mem _ _ (mem_past ℝ (by lia)))
-    simpa using sub_mem (sub_innovation_mem_past ℝ x n) h2
-  have h2 : ⟪filter x n P - innovation ℝ x n, innovation ℝ x n⟫_ℝ = 0 :=
-    inner_innovation_right h1
-  have h3 := norm_add_sq_real (filter x n P - innovation ℝ x n) (innovation ℝ x n)
-  rw [sub_add_cancel, h2] at h3
-  linarith
-
 /-- After the filter `A`, the mean square of an output is a mean with a bounded weight. -/
 private theorem HasSpectralDensity.norm_filter_mul_sq_le (hS : HasSpectralDensity r S)
     (h : HasAutocorrelation x r) (hc : 0 < c) (hA0 : A.coeff 0 = 1)
@@ -297,16 +281,8 @@ theorem exists_density_cos_two_mul (T : ℝ) [Fact (0 < T)] {e : ℤ → E}
 /-- The hypotheses of `innovation_of_density_cos_two_mul` hold for the shifts of a finite signal. -/
 private example : ∃ (x : ℤ → lp (fun _ : ℤ => ℝ) 2) (r : ℤ → ℝ), HasAutocorrelation x r ∧
     HasSpectralDensity r fun f : AddCircle (1 : ℝ) => 17 - 15 * ((f.toCircle : ℂ) ^ 2).re := by
-  have he : HasAutocorrelation (shifts (Finsupp.single 0 (5 / √2))) (Pi.single 0 (25 / 2)) := by
-    intro i j
-    rw [lp.inner_eq_tsum, tsum_eq_single (-i) fun t ht => by
-      simp [shifts_apply, Finsupp.single_apply, show (0 : ℤ) ≠ t + i by lia]]
-    rcases eq_or_ne i j with rfl | hij
-    · simp only [shifts_apply, neg_add_cancel, Finsupp.single_eq_same, sub_self,
-        Pi.single_eq_same, real_inner_self_eq_norm_sq, Real.norm_eq_abs, sq_abs, div_pow]
-      rw [Real.sq_sqrt zero_le_two]; norm_num
-    · simp [shifts_apply, show (0 : ℤ) ≠ -i + j by lia,
-        Pi.single_eq_of_ne (show i - j ≠ 0 by lia)]
+  have he := hasAutocorrelation_shifts_single (5 / √2)
+  rw [show (5 / √2) ^ 2 = 25 / 2 by rw [div_pow, Real.sq_sqrt zero_le_two]; norm_num] at he
   obtain ⟨r, hr, hS⟩ := exists_density_cos_two_mul 1 he
   exact ⟨_, r, hr, hS⟩
 

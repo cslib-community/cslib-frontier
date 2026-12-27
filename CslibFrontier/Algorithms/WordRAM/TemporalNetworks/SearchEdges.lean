@@ -173,7 +173,7 @@ private theorem Written.reducedArcs {w out cap recs potBase markBase want shift 
     (hout : out + 3 * cap ≤ s.frontier) (hfit : Fits w (s.frontier + 3)) (hshift : shift ≤ n)
     (hn : 2 * n ≤ s.frontier)
     (hsmall : ∀ p q c, (p, q, c) ∈ R →
-      Fits w (Signed.encode (pot p) + BellmanFord.encodeDist c + Signed.encode (pot q) + 4))
+      Fits w (Signed.encode (pot p) + Signed.encodeDist c + Signed.encode (pot q) + 4))
     (hreduced : ∀ p q (c : ℤ), (p, q, (c : WithTop ℤ)) ∈ R → mark q = false →
       0 ≤ pot p + c - pot q) :
     let x : (ArcArgs × ℕ) × ℕ :=
@@ -312,7 +312,7 @@ theorem closingEdgesProg_spec {w recs lowers potBase single ends out : ℕ} {T :
     (hout : out + 3 * (n + 1 + 2 * (T.records N).length + m) ≤ s.frontier)
     (hfit : Fits w (s.frontier + 3))
     (hsmall : ∀ p q c, (p, q, c) ∈ T.records N ++ N.lowerRecords →
-      Fits w (Signed.encode (pot p) + BellmanFord.encodeDist c + Signed.encode (pot q) + 4))
+      Fits w (Signed.encode (pot p) + Signed.encodeDist c + Signed.encode (pot q) + 4))
     (hbound : ∀ p, Fits w (Signed.encode (pot p) + Signed.encode (D - pot (N.tgt k)) + 2))
     (hreduced : ∀ p q (c : ℤ), (p, q, (c : WithTop ℤ)) ∈ T.records N ++ N.lowerRecords →
       0 ≤ pot p + c - pot q) :
@@ -482,7 +482,7 @@ theorem repairEdgesProg_spec {w recs lowers potBase single out : ℕ} {T : STNU.
     (hout : out + 3 * (n + 2 + (T.records N).length + m) ≤ s.frontier)
     (hfit : Fits w (s.frontier + 3))
     (hsmall : ∀ p q c, (p, q, c) ∈ T.records N ++ N.lowerRecords →
-      Fits w (Signed.encode (pot p) + BellmanFord.encodeDist c + Signed.encode (pot q) + 4))
+      Fits w (Signed.encode (pot p) + Signed.encodeDist c + Signed.encode (pot q) + 4))
     (hbound : ∀ p, Fits w (Signed.encode (pot p) + Signed.encode (-C) + 2))
     (hreduced : ∀ p q (c : ℤ), (p, q, (c : WithTop ℤ)) ∈ T.records N ++ N.lowerRecords → q ≠ a →
       0 ≤ pot p + c - pot q) :
