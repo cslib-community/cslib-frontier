@@ -205,29 +205,12 @@ private theorem below (hv : D.Valid root Lb) (hb : D.Bounded root G T H) {y : σ
 private theorem ends (hv : D.Valid root Lb) (hb : D.Bounded root G T H) {x : σ × Node}
     (hx : D.Legal root Lb x) :
     ∃ n y, (D.tour root).stepN n x = some y ∧ (D.tour root).step y = none := by
-  suffices ∀ m, ∀ x : σ × Node, D.Legal root Lb x →
-      D.height G T H - D.potential G T H x.2 ≤ m →
-      ∃ n y, (D.tour root).stepN n x = some y ∧ (D.tour root).step y = none from
-    this _ x hx le_rfl
-  intro m
-  induction m with
-  | zero =>
-    intro x hx hm
-    have := potential_lt_height hb hx.2
-    omega
-  | succ m ih =>
-    intro x hx hm
-    rcases hs : D.step root x with _ | y
-    · exact ⟨0, x, rfl, hs⟩
-    · have hy := (sound hv).step_legal hx hs
-      have hlt := potential_lt_step hb hx.2 hs
-      have hyh := potential_lt_height hb hy.2
-      obtain ⟨n, z, hn, hz⟩ := ih y hy (by omega)
-      refine ⟨n + 1, z, ?_, hz⟩
-      rw [Tour.stepN_succ']
-      change (D.step root x).bind _ = _
-      rw [hs]
-      exact hn
+  obtain ⟨n, y, -, h⟩ := (sound hv).ends_within (fun x => D.height G T H - D.potential G T H x.2)
+    (fun hx hs => by
+      have := potential_lt_step hb hx.2 hs
+      have := potential_lt_height hb ((sound hv).step_legal hx hs).2
+      omega) hx
+  exact ⟨n, y, h⟩
 
 /-- The port of a start node. -/
 def port : Node → ℕ

@@ -32,6 +32,8 @@ procedure `X.ue`. With the constants of the group induction (`GroupNeed`), it me
 
 ## Main results
 
+* `GroupProcs.Regs.last_at`: writing the last group into the group register gives a request of
+  the last group.
 * `finalRankProc_of_inputs`: the final rank procedure meets `FinalRankProc` from the procedure
   inputs of every group.
 -/
@@ -126,15 +128,12 @@ private theorem abs_streamVal_lastEntryRead_le (g : List ℕ) (i : ℕ) :
 /-- The inputs of the maximum are in `[-1, 1]`. -/
 private theorem abs_streamVal_finalRankInputs_le (g : List ℕ) (b : Bool) :
     |streamVal fun t => (finalRankInputs P read p N ζBits ηBits c margin Y A M g b t).val| ≤ 1 := by
-  have he := abs_streamVal_lastEntryRead_le (P := P) (read := read) (p := p) (N := N)
-    (ζBits := ζBits) (ηBits := ηBits) (c := c) (margin := margin) (Y := Y) (A := A) (M := M) g
   cases b
   · refine abs_streamVal_taskRead_le fun _ _ _ => ?_
     rw [encodedDefault_eq]
     exact (ClampedRowDigits.abs_streamVal_iterate_le _ _ _ _ _ _ _ 0 0).1
-  · rw [finalRankInputs, streamVal_rankDigits _ _ _ fun a _ => (le_abs_self _).trans (he a),
-      abs_of_nonneg Finset.kthLargest_nonneg]
-    exact Finset.kthLargest_le zero_le_one fun a _ => (le_abs_self _).trans (he a)
+  · exact abs_streamVal_rankDigits_le _ _ _ fun a _ =>
+      (le_abs_self _).trans (abs_streamVal_lastEntryRead_le g a)
 
 /-- The updated entries of the last group do not read a register outside the row call and the
 cursor. -/
@@ -149,18 +148,27 @@ private theorem finalRankInputs_write {r v : ℕ} {g : List ℕ} (hr : r ∉ Y.c
     finalRankInputs P read p N ζBits ηBits c margin Y A M (write g r v) =
       finalRankInputs P read p N ζBits ηBits c margin Y A M g := by
   funext b
-  cases b
-  · simp only [finalRankInputs, (call_write hr).1, (call_write hr).2]
-  · simp only [finalRankInputs, lastEntryRead_write hr]
+  cases b <;> simp only [finalRankInputs, call_write hr, lastEntryRead_write hr]
+
+omit [Fact P.Prime] in
+/-- **The frame of the last group**: writing the last group into the group register of a request
+at the budget `M` gives a request of the last group. -/
+theorem GroupProcs.Regs.last_at {X : GroupProcs} {L s : ℕ}
+    (hreg : X.Regs Ok Y A E pl L s M (groups M - 1)) {g : List ℕ}
+    (h : Ok g ∧ g.getD A.budget 0 = M) :
+    E.At A Ok M (groups M - 1) (write g E.group (groups M - 1)) :=
+  have hgr := hreg.scratch E.group (by simp)
+  ⟨hgr.2 g h.1 _ (groups_sub_one_lt (h.2 ▸ (hreg.small g h.1).getD_lt A.budget)),
+    (getD_write_ne fun e => hgr.1 (by simp [e, RowArgIdx.regs])).trans h.2, getD_write_self ..,
+    by simp [groups]⟩
 
 /-- **The final rank as the maximum of its inputs** on a row call that stores a valid frame. -/
-private theorem finalRankRead_eq {g : List ℕ} (hM : g.getD A.budget 0 = M)
+private theorem finalRankRead_eq {g : List ℕ} (hclock : (A.call concreteParams.m Y g).clock = M)
     (hv : (A.call concreteParams.m Y g).task.frame.source ≠
         (A.call concreteParams.m Y g).task.frame.terminal ∧
       (A.call concreteParams.m Y g).task.frame.a ≤ (A.call concreteParams.m Y g).task.frame.t) :
     finalRankRead P read p N ζBits ηBits c margin (A.call concreteParams.m Y g) (Y.curAt g) =
       finalRankExpr.digits (finalRankInputs P read p N ζBits ηBits c margin Y A M g) := by
-  have hclock : (A.call concreteParams.m Y g).clock = M := hM
   funext t
   simp only [finalRankRead, RowCallData.taskRead, dite_eq_left hv, hclock,
     RetentionInputDigits.finalRankDigits]
@@ -190,8 +198,6 @@ private theorem finalRank_rank {R : FinalRankProcs} {X : GroupProcs} {L s J₁ J
       (groupNeed α β c₀ M (groups M - 1) + 5 * D + 19 * (2 * s + 1) + 49) := by
   have hix := hreg.scratch E.index (by simp)
   have hibs := hreg.scratch X.ib (by simp)
-  have hvx := abs_streamVal_lastEntryRead_le (P := P) (read := read) (p := p) (N := N)
-    (ζBits := ζBits) (ηBits := ηBits) (c := c) (margin := margin) (Y := Y) (A := A) (M := M)
   have hop : DigitProc Q w W G pl X.ue
       (fun g => E.At A Ok M (groups M - 1) g ∧ g.getD E.signal 0 = 0)
       (fun g t => (lastEntryRead P read p N ζBits ηBits c margin Y A M g (g.getD E.index 0)
@@ -206,11 +212,13 @@ private theorem finalRank_rank {R : FinalRankProcs} {X : GroupProcs} {L s J₁ J
     (fun g h => ⟨hreg.len g h.1.1 E.index (by simp), hreg.len g h.1.1 X.ib (by simp),
       hreg.small g h.1.1.1⟩) hreg.ixPl hreg.ibPl hreg.ixIb hreg.pl hD hs hW hG hR.ps hR.rp
     (fun g h => by rw [h.2.1]; exact NormalizedRow.rank_pos concreteParams)
-    (fun g h a _ => (le_abs_self _).trans (hvx g a)) hreg.rkPl hreg.rnPl hJ).congr fun g h => ?_
+    (fun g h a _ => (le_abs_self _).trans (abs_streamVal_lastEntryRead_le g a)) hreg.rkPl hreg.rnPl
+    hJ).congr fun g h => ?_
   · simp only [lastEntryRead_write hibs.1, lastEntryRead_write hix.1, getD_write_ne hreg.ixIb,
       getD_write_self]
   · rw [h.2.1, h.2.2]
-    exact diffDigit_rankApprox_eq fun a _ => (le_abs_self _).trans (hvx g a)
+    exact diffDigit_rankApprox_eq fun a _ => (le_abs_self _).trans
+      (abs_streamVal_lastEntryRead_le g a)
 
 /-- **The final rank at a budget** from the updated entry and the default of the last group: the
 frame sets the last group, the signal `0` and the rank registers, and the compiled maximum asks the
@@ -224,8 +232,7 @@ private theorem finalRank_digitProc {R : FinalRankProcs} {X : GroupProcs} {L s B
       (groups M - 1))
     (hreg : X.Regs Ok Y A E pl L s M (groups M - 1)) (hib : X.ib ≠ E.signal)
     (hlen : ∀ g, Ok g → E.group < g.length)
-    (hv : groups M - 1 < 2 ^ s ∧ concreteParams.K < 2 ^ s ∧
-      compatibleCapacity concreteParams.K 1 0 < 2 ^ s)
+    (hv : concreteParams.K < 2 ^ s ∧ compatibleCapacity concreteParams.K 1 0 < 2 ^ s)
     (hvalid : ∀ g, E.At A Ok M (groups M - 1) g →
       (A.call concreteParams.m Y g).task.frame.source ≠
         (A.call concreteParams.m Y g).task.frame.terminal ∧
@@ -236,11 +243,6 @@ private theorem finalRank_digitProc {R : FinalRankProcs} {X : GroupProcs} {L s B
     DigitProc Q w W G pl R.dr (fun g => Ok g ∧ g.getD A.budget 0 = M)
       (fun g t => (finalRankRead P read p N ζBits ηBits c margin (A.call concreteParams.m Y g)
         (Y.curAt g) t).val) J D (groupNeed α β c₀ M (groups M - 1) + finalRankConst D s) := by
-  have hgr := hreg.scratch E.group (by simp)
-  have hbg : A.budget ≠ E.group := fun e => hgr.1 (by simp [e, RowArgIdx.regs])
-  have hat : ∀ g, Ok g ∧ g.getD A.budget 0 = M →
-      E.At A Ok M (groups M - 1) (write g E.group (groups M - 1)) := fun g h =>
-    ⟨hgr.2 g h.1 _ hv.1, (getD_write_ne hbg).trans h.2, getD_write_self .., by simp [groups]⟩
   have hroot := Compiled.digitProc (L := fun _ => True) (J := J + 5)
     (b := groupNeed α β c₀ M (groups M - 1) + 5 * D + 19 * (2 * s + 1) + 49)
     (Ok := fun g => (E.At A Ok M (groups M - 1) g ∧ g.getD E.signal 0 = 0) ∧
@@ -250,7 +252,7 @@ private theorem finalRank_digitProc {R : FinalRankProcs} {X : GroupProcs} {L s B
       · rw [hR.dflt]
         exact ((hdf.le (by omega)).of_imp fun g h => h.1.1).mono (by omega)
       · rw [hR.rank]
-        exact finalRank_rank hR hue hreg hib hv.2.2 (by omega) hs hW hG (by omega)) hD
+        exact finalRank_rank hR hue hreg hib hv.2 (by omega) hs hW hG (by omega)) hD
     (fun g h j hj => ((hreg.small g h.1.1.1).write hreg.pl (by omega)).width_le.trans hG) hWB hB
     finalRankExpr [] J (by simp [finalRankExpr, NumExpr.Plain]) hR.max
     (fun g _ => ⟨abs_streamVal_finalRankInputs_le g false, abs_streamVal_finalRankInputs_le g true⟩)
@@ -265,30 +267,23 @@ private theorem finalRank_digitProc {R : FinalRankProcs} {X : GroupProcs} {L s B
   refine ((withPrimsBody_digitProc hR.dr hroot (fun g h => ?_) (fun g h => ?_)
     (by simp [hreg.grPl, hreg.sgPl, hreg.rkPl, hreg.rnPl]) hreg.buPl hreg.grPl hreg.pl
     (by omega) (by omega) (by simp only [List.length_cons, List.length_nil]; omega) hG).congr
-    fun g h => ?_).mono (by
-      unfold finalRankConst
-      simp only [List.length_cons, List.length_nil]
-      omega)
-  · rw [hk g h.2]
-    simp only [writes]
-    have h₂ := hreg.sigWrite _ (hat g h) 0
-    simp only [Fin.val_zero] at h₂
+    fun g h => ?_).mono (by simp [finalRankConst, Nat.add_assoc])
+  · simp only [hk g h.2, writes]
+    have h₂ := by simpa only [Fin.val_zero] using hreg.sigWrite _ (hreg.last_at h) 0
     refine ⟨⟨(hreg.scratch X.rn (by simp)).at_write hreg.rnGr
-      ((hreg.scratch X.rk (by simp)).at_write hreg.rkGr h₂ hv.2.1) hv.2.2, ?_⟩, ?_,
-      getD_write_self ..⟩
-    · rw [getD_write_ne hreg.sgRn, getD_write_ne hreg.sgRk, getD_write_self]
-    · rw [getD_write_ne hreg.rkRn, getD_write_self]
+      ((hreg.scratch X.rk (by simp)).at_write hreg.rkGr h₂ hv.1) hv.2, ?_⟩,
+      (getD_write_ne hreg.rkRn).trans (getD_write_self ..), getD_write_self ..⟩
+    rw [getD_write_ne hreg.sgRn, getD_write_ne hreg.sgRk, getD_write_self]
   · simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
       hR.kg _, hR.kz _, hR.kk _, hR.kc _, List.getD_cons_zero, h.2]
-    have hl := length_write_of_lt (hlen g h.1) _ ▸ hreg.len _ (hat g h)
-    exact ⟨hreg.small g h.1, ⟨hlen g h.1, hv.1⟩, ⟨hl _ (by simp), by positivity⟩,
-      ⟨hl _ (by simp), hv.2.1⟩, hl _ (by simp), hv.2.2⟩
-  · funext t
-    rw [hk g h.2]
-    simp only [writes, finalRankInputs_write (hreg.scratch X.rn (by simp)).1,
+    have hl := length_write_of_lt (hlen g h.1) _ ▸ hreg.len _ (hreg.last_at h)
+    exact ⟨hreg.small g h.1, ⟨hlen g h.1, groups_sub_one_lt (h.2 ▸ (hreg.small g h.1).getD_lt _)⟩,
+      ⟨hl _ (by simp), by positivity⟩, ⟨hl _ (by simp), hv.1⟩, hl _ (by simp), hv.2⟩
+  · simp only [hk g h.2, writes, finalRankInputs_write (hreg.scratch X.rn (by simp)).1,
       finalRankInputs_write (hreg.scratch X.rk (by simp)).1, finalRankInputs_write hreg.sig,
-      finalRankInputs_write hgr.1]
-    rw [finalRankRead_eq h.2 (by simpa only [(call_write hgr.1).1] using hvalid _ (hat g h))]
+      finalRankInputs_write (hreg.scratch E.group (by simp)).1]
+    rw [finalRankRead_eq h.2
+      ((call_write (hreg.scratch E.group (by simp)).1).1 ▸ hvalid _ (hreg.last_at h))]
 
 /-- **The final rank procedure at the constants of the group induction.** If every budget `M`
 that some registers of `Ok` hold has its places below the register width `s` and its frame within
@@ -316,7 +311,6 @@ theorem finalRankProc_of_inputs {X : GroupProcs} {F : GroupFront} {S : Spec} {R 
   intro M g hg
   obtain ⟨hw, hWB, hgi⟩ := hin M ⟨g, hg⟩
   have hlast : groups M - 1 < groups M := by simp [groups]
-  have hreg := (hgi _ hlast).regs
   have hκM := Nat.le_mul_of_pos_right groupPlaceFactor (show 0 < 2 * (M + 1) by omega)
   have hκ : 40 ≤ groupPlaceFactor := Nat.le_add_left 40 _
   have h40 := Nat.mul_le_mul_right (2 * (M + 1)) hκ
@@ -324,18 +318,12 @@ theorem finalRankProc_of_inputs {X : GroupProcs} {F : GroupFront} {S : Spec} {R 
     (fun j hj => (hgi j hj).stepAt hj hw hWB hJ) _ hlast
   have h1 : dyadicSlack (groups M) (groups M - 1) = 1 := dyadicSlack_last _
   rw [h1, Nat.mul_one] at hsteps
-  have hgs : groups M - 1 < 2 ^ s := by
-    have := Nat.log_le_self 2 M
-    simp only [groups, Nat.add_sub_cancel]
-    omega
-  refine ((finalRank_digitProc hR hsteps.1 hsteps.2 hreg hib hlen
-    ⟨hgs, (compatibleCapacity_bounds _ (groups M) _).1.trans_lt (hgi _ hlast).bounds.1,
+  refine ((finalRank_digitProc hR hsteps.1 hsteps.2 (hgi _ hlast).regs hib hlen
+    ⟨(compatibleCapacity_bounds _ (groups M) _).1.trans_lt (hgi _ hlast).bounds.1,
       by simpa only [compatibleCapacity, h1, dyadicSlack_last] using (hgi _ hlast).bounds.1⟩
     (hgi _ hlast).valid hD (by omega) (hgi _ hlast).hW
-    (hgi _ hlast).hG hWB ?_ (by omega)).mono ?_) g hg
-  · unfold groupFrame
-    exact Nat.add_le_add_right (Nat.div_le_div_right (by omega)) _
-  · unfold groupNeed
-    omega
+    (hgi _ hlast).hG hWB (le_groupFrame (by omega)) (by omega)).mono ?_) g hg
+  unfold groupNeed
+  omega
 
 end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
