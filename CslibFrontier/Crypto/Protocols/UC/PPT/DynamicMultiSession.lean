@@ -1274,11 +1274,11 @@ private theorem exists_replyCap_of_real_ideal {ιE : Type} {E : ιE → Type} {i
     dsimp only [cap]; realize_ppt
   refine ⟨cap, hcap, fun e q s x hx => ?_, fun e q s x hx => ?_, fun e q w => ?_⟩
   · have h1 := hleR ⟨e.secParam, 0, ∅⟩ q s x
-      (SSP.mem_support_lowerWith_empty_of_mem_closeProgram 0 _ hx)
+      (mem_support_lowerWith_empty_of_mem_closeProgram 0 _ hx)
     have h2 := hR ⟨e.secParam, 0, ∅⟩
     dsimp only [cap] at *; omega
   · have h1 := hleI ⟨e.secParam, 0, ∅⟩ q s x
-      (SSP.mem_support_lowerWith_empty_of_mem_closeProgram 0 _ hx)
+      (mem_support_lowerWith_empty_of_mem_closeProgram 0 _ hx)
     have h2 := hI ⟨e.secParam, 0, ∅⟩
     dsimp only [cap] at *; omega
   · have h1 := hleExt ⟨e.secParam, e.replyBound, ∅⟩ q w

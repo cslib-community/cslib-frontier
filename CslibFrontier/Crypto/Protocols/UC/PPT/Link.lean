@@ -59,10 +59,15 @@ the specified caller reaches only replies covered by an efficiently computable c
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.RepliesFitOn.query_of_run_eq_pure`,
+* `Cslib.Crypto.Protocols.UC.RepliesFitOn.bind_sample`,
+  `Cslib.Crypto.Protocols.UC.RepliesFitOn.query_of_run_eq_pure`,
   `Cslib.Crypto.Protocols.UC.RepliesFitOn.of_inv`,
-  `Cslib.Crypto.Protocols.UC.RepliesFitOn.map_runWith_window_of_frozen`: deterministic step,
-  state-invariant induction, and frozen-observation reply-window invariance for `RepliesFitOn`.
+  `Cslib.Crypto.Protocols.UC.RepliesFitOn.map_runWith_window_of_frozen`: sample-binding step,
+  deterministic step, state-invariant induction, and frozen-observation reply-window invariance for
+  `RepliesFitOn`.
+* `Cslib.Crypto.Protocols.UC.mem_support_lowerWith_empty_of_mem_closeProgram`,
+  `Cslib.Crypto.Protocols.UC.eval_run_empty_eq_runWith`: closed-program support and empty-oracle
+  evaluation correspondence with `ProbOracleComp.runWith`.
 * `Cslib.Crypto.Protocols.UC.Machine.comp_handle_of_pure`,
   `Cslib.Crypto.Protocols.UC.Machine.comp_handle_of_query`,
   `Cslib.Crypto.Protocols.UC.wordHandle_canonical`: single-step reduction equations for composed
@@ -533,6 +538,60 @@ theorem runWith_lowerWith_empty {α State : Type} (b : ℕ)
         ProbOracleComp.simulate_sample, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample]
       exact congrArg (PMF.bind _) (funext ih)
     | inr e => exact e.elim
+
+/-- Any outcome in the closed-program evaluation support of an empty-oracle computation lies in the
+lowered oracle support. -/
+theorem mem_support_lowerWith_empty_of_mem_closeProgram {α : Type} (rb : ℕ)
+    (p : ProbOracleComp OracleSpec.empty α) {x : α}
+    (hx : x ∈ (Machine.closeProgram p).eval.support) :
+    x ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty rb p) := by
+  have hmem : (x, ()) ∈ (ProbOracleComp.runWith (State := Unit) (fun q => q.1.elim)
+      (ProbOracleComp.lowerWith WordInterface.empty rb p) ()).support := by
+    rw [runWith_lowerWith_empty, PMF.mem_support_map_iff]
+    exact ⟨x, hx, rfl⟩
+  exact ProbOracleComp.mem_support_of_mem _ hmem
+
+/-- Evaluating a closed `FunctionOracleComp Empty` program against `fun _ => pure []` equals
+projecting the result of `ProbOracleComp.runWith` against the empty-channel oracle on `PUnit`. -/
+theorem eval_run_empty_eq_runWith {α : Type} (p : FunctionOracleComp Empty α) :
+    (p.run fun _ => pure []).eval =
+      (ProbOracleComp.runWith
+        (fun q : Empty × List Bool => (q.1.elim : StateT PUnit PMF (List Bool))) p PUnit.unit).map
+        Prod.fst := by
+  induction p with
+  | pure a =>
+    simp [ProbOracleComp.run_pure, ProbOracleComp.runWith_pure, ProbComp.eval_pure, PMF.pure_map]
+  | liftBind op cont ih =>
+    rcases op with coin | ⟨e, _⟩
+    · change ((ProbOracleComp.sample (ProbComp.unifFin coin) >>= cont).run fun _ => pure []).eval =
+        (ProbOracleComp.runWith
+          (fun q : Empty × List Bool => (q.1.elim : StateT PUnit PMF (List Bool)))
+          (ProbOracleComp.sample (ProbComp.unifFin coin) >>= cont) PUnit.unit).map Prod.fst
+      simp only [ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbComp.eval_bind,
+        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.map_bind, PMF.bind_map,
+        Function.comp_def, ih]
+    · exact e.elim
+
+/-- Binding an embedded `ProbComp` sample preserves `RepliesFitOn` whenever every supported sample
+outcome satisfies `RepliesFitOn` on the continuation. -/
+theorem RepliesFitOn.bind_sample
+    {ιI ιE α β State : Type} {I : ιI → Type} {E : ιE → Type}
+    {m : Machine I E} {iI : WordInterface I} {iE : WordInterface E} {b L : ℕ}
+    {oracle : iI.Channel × List Bool → StateT State PMF (List Bool)}
+    {p : ProbComp α} {k : α → ProbOracleComp E β} {s0 : m.State} {s : State}
+    (hk : ∀ a ∈ p.eval.support, RepliesFitOn m iI iE b L oracle (k a) s0 s) :
+    RepliesFitOn m iI iE b L oracle (ProbOracleComp.sample p >>= k) s0 s := by
+  induction p with
+  | pure a =>
+    change RepliesFitOn m iI iE b L oracle (Pure.pure a >>= k) s0 s
+    rw [pure_bind]
+    exact hk a (by simp)
+  | liftBind n cont ih =>
+    change RepliesFitOn m iI iE b L oracle
+      (PFunctor.FreeM.liftBind (Sum.inl n) fun i => ProbOracleComp.sample (cont i) >>= k) s0 s
+    refine RepliesFitOn.coin fun i => ih i fun a ha => hk a ?_
+    change a ∈ ((PMF.uniformOfFintype (Fin (n + 1))).bind fun j => ProbComp.eval (cont j)).support
+    exact (PMF.mem_support_bind_iff _ _ _).mpr ⟨i, by simp, ha⟩
 
 /-- Deterministic step for `RepliesFitOn` on a closed machine (`OracleSpec.empty`): when
 `(m.handle q).run s0 = pure (r, s')` and `iE.reply q r` fits in `L`, stepping past `query q >>= k`

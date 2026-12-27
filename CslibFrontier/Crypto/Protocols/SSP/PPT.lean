@@ -462,18 +462,6 @@ private theorem run_lowerWith_empty_eq_closeProgram {α : Type} (rb : ℕ)
   exact congrArg (fun O => OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin O) p)
     (funext fun q => q.elim)
 
-/-- Library infrastructure (no cited result): any outcome in the closed-program evaluation support
-of an empty-oracle computation lies in the lowered oracle support. -/
-theorem mem_support_lowerWith_empty_of_mem_closeProgram {α : Type} (rb : ℕ)
-    (p : ProbOracleComp OracleSpec.empty α) {x : α}
-    (hx : x ∈ (Machine.closeProgram p).eval.support) :
-    x ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty rb p) := by
-  have hmem : (x, ()) ∈ (ProbOracleComp.runWith (State := Unit) (fun q => q.1.elim)
-      (ProbOracleComp.lowerWith WordInterface.empty rb p) ()).support := by
-    rw [runWith_lowerWith_empty, PMF.mem_support_map_iff]
-    exact ⟨x, hx, rfl⟩
-  exact ProbOracleComp.mem_support_of_mem _ hmem
-
 private theorem liftInr_eq_adapt_inr {ιE ιI α : Type} {E : ιE → Type} {I : ιI → Type}
     (iE : WordInterface E) (iI : WordInterface I) (p : ProbOracleComp I α) :
     liftInr (E := E) p = (WordInterface.PortMap.inr iE iI).adapt p := by

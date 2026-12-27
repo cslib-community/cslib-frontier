@@ -148,69 +148,135 @@ example (S : WordSignatureScheme)
 
 /-! ### `Profile.execCut` target hardening and separation tests (`#10521`) -/
 
-/-- Interactive test environment for `sigExecCutSource`: submits a verification request to
-party `1`, schedules verification via `tickVerify`, polls the verifier, and outputs whether the
-returned verdict is `true`. -/
+/-- Scaling auxiliary-input sampler emitting `1^κ` for `sigExecCutSource` tests. -/
+def sigExecCutDraw : Computational.Sampler := fun κ => pure (encUnary κ)
+
+private theorem sigExecCutDraw_isPPT : IsPPTOn encUnary encBits sigExecCutDraw :=
+  (ComputableInPolyTime.of_eq fun _ => rfl :
+    ComputableInPolyTime (fun κ => encUnary κ) encUnary encBits).isPPTOn
+
+/-- Input-reading interactive test environment for `sigExecCutSource`: reads `(κ, z)`, submits a
+verification request `SigInput.verify (List.replicate κ false) z []` to party `1`, schedules
+verification via `tickVerify`, polls the verifier, and outputs whether the verdict is `true`. -/
 def sigExecCutEnv :
     Environment 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigNetQ) (RoutedNetR SigOutput Unit) :=
-  fun _ _ => do
-    let _ ← ProbOracleComp.query (Sum.inl (1, SigInput.verify [] [] []))
+  fun κ z => do
+    let _ ← ProbOracleComp.query (Sum.inl (1, SigInput.verify (List.replicate κ false) z []))
     let _ ← ProbOracleComp.query (Sum.inr (Sum.inr SigNetQ.tickVerify))
     let r : Option SigOutput ← ProbOracleComp.query (Sum.inl (1, SigInput.pollVerify))
     return decide (r = some (SigOutput.verified true))
 
 private theorem sigExecCutEnv_isPPT : sigExecCutEnv.IsPPT sigPartyPort sigRealNetPort := by
-  let get (q : (Fin 2 × SigInput) ⊕ RoutedNetQ 2 SigInput SigNetQ) (e : EnvParam) :=
-    ProbOracleComp.lowerWith (WordInterface.exec sigPartyPort sigRealNetPort) e.replyBound
-      (ProbOracleComp.query q)
-  have hget (q : (Fin 2 × SigInput) ⊕ RoutedNetQ 2 SigInput SigNetQ) :
-      IsOraclePPTOn (Operation := (WordInterface.exec sigPartyPort sigRealNetPort).Channel)
-        encEnvParam ((WordInterface.exec sigPartyPort sigRealNetPort).reply q) (get q) :=
+  let iE := WordInterface.exec sigPartyPort sigRealNetPort
+  have hver : ComputableInPolyTime
+      (fun e : EnvParam =>
+        ((1 : Fin 2), SigInput.verify (List.replicate e.secParam false) e.aux []))
+      encEnvParam sigPartyPort.query := by
+    change ComputableInPolyTime _ encEnvParam (encProd (encFinEnum (Fin 2)) encSigInput)
+    realize_ppt
+  have hq1 : IsOraclePPTOn (Operation := iE.Channel) encEnvParam sigPartyPort.reply
+      (fun e : EnvParam => ProbOracleComp.lowerWith iE e.replyBound
+        (ProbOracleComp.query
+          (Sum.inl (1, SigInput.verify (List.replicate e.secParam false) e.aux [])))) :=
     IsOraclePPTOn.iff_encoded.mpr <|
-      (WordInterface.exec sigPartyPort sigRealNetPort).isOraclePPTOn_lowerWith_query
-        (query := fun _ : EnvParam => q) (limit := EnvParam.replyBound) (.const _) (.const _)
-        (by fun_prop)
-  have hthen (q : (Fin 2 × SigInput) ⊕ RoutedNetQ 2 SigInput SigNetQ)
-      {rest : EnvParam →
-        FunctionOracleComp (WordInterface.exec sigPartyPort sigRealNetPort).Channel Bool}
-      (hrest : IsOraclePPTOn encEnvParam encBool rest) :
-      IsOraclePPTOn encEnvParam encBool (fun e => get q e >>= fun _ => rest e) :=
-    (hget q).bind_with (second := fun e _ => rest e)
-      (hrest.preprocess (ComputableInPolyTime.fst encEnvParam _))
+      iE.isOraclePPTOn_lowerWith_query
+        (query := fun e : EnvParam =>
+          Sum.inl (1, SigInput.verify (List.replicate e.secParam false) e.aux []))
+        (limit := EnvParam.replyBound) (.const (Sum.inl ())) hver.encoding_comp (by fun_prop)
+  have hget (q : (Fin 2 × SigInput) ⊕ RoutedNetQ 2 SigInput SigNetQ) :
+      IsOraclePPTOn (Operation := iE.Channel) encEnvParam (iE.reply q)
+        (fun e => ProbOracleComp.lowerWith iE e.replyBound (ProbOracleComp.query q)) :=
+    IsOraclePPTOn.iff_encoded.mpr <|
+      iE.isOraclePPTOn_lowerWith_query (query := fun _ : EnvParam => q)
+        (limit := EnvParam.replyBound) (.const _) (.const _) (by fun_prop)
+  have hq2 := hget (Sum.inr (Sum.inr SigNetQ.tickVerify))
   have hpoll := (hget (Sum.inl (1, SigInput.pollVerify))).map
     (show ComputableInPolyTime (fun r => decide (r = some (SigOutput.verified true)))
       sigPartyPort.reply encBool from
       ComputableInPolyTime.id'.decide_eq' (.const (some (SigOutput.verified true))))
-  refine (hthen (Sum.inl (1, SigInput.verify [] [] []))
-    (hthen (Sum.inr (Sum.inr SigNetQ.tickVerify)) hpoll)).congr
-      fun e _ oracle s => congrArg (fun p => ProbOracleComp.runWith oracle p s) ?_
-  simp [sigExecCutEnv, get, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-    ProbOracleComp.simulate_pure, ProbOracleComp.simulate_query, map_eq_bind_pure_comp]
+  have hpoll' : IsOraclePPTOn (Operation := iE.Channel) encEnvParam encBool
+      (fun e : EnvParam =>
+        ProbOracleComp.lowerWith iE e.replyBound
+          (ProbOracleComp.query (Sum.inl (1, SigInput.pollVerify)) >>= fun r =>
+            pure (decide (r = some (SigOutput.verified true))))) :=
+    hpoll.congr fun e _ o s => congrArg (fun p => ProbOracleComp.runWith o p s) (by
+      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+        ProbOracleComp.simulate_pure, ProbOracleComp.simulate_query, map_eq_pure_bind])
+  have h23 : IsOraclePPTOn (Operation := iE.Channel) encEnvParam encBool
+      (fun e : EnvParam =>
+        ProbOracleComp.lowerWith iE e.replyBound
+          (ProbOracleComp.query (Sum.inr (Sum.inr SigNetQ.tickVerify)) >>= fun _ =>
+            ProbOracleComp.query (Sum.inl (1, SigInput.pollVerify)) >>= fun r =>
+              pure (decide (r = some (SigOutput.verified true))))) :=
+    (hq2.bind_with (second := fun e _ =>
+        ProbOracleComp.lowerWith iE e.replyBound
+          (ProbOracleComp.query (Sum.inl (1, SigInput.pollVerify)) >>= fun r =>
+            pure (decide (r = some (SigOutput.verified true)))))
+        (hpoll'.preprocess (ComputableInPolyTime.fst encEnvParam _))).congr
+      fun e _ o s => congrArg (fun p => ProbOracleComp.runWith o p s) (by
+        simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+          ProbOracleComp.simulate_pure, ProbOracleComp.simulate_query])
+  refine (hq1.bind_with (second := fun e _ =>
+      ProbOracleComp.lowerWith iE e.replyBound
+        (ProbOracleComp.query (Sum.inr (Sum.inr SigNetQ.tickVerify)) >>= fun _ =>
+          ProbOracleComp.query (Sum.inl (1, SigInput.pollVerify)) >>= fun r =>
+            pure (decide (r = some (SigOutput.verified true)))))
+    (h23.preprocess (ComputableInPolyTime.fst encEnvParam _))).congr
+    fun e _ o s => congrArg (fun p => ProbOracleComp.runWith o p s) ?_
+  simp only [sigExecCutEnv, iE, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+    ProbOracleComp.simulate_pure, ProbOracleComp.simulate_query]
+
+private theorem length_verify_query_cpt :
+    ComputableInPolyTime
+      (fun p : ℕ × List Bool =>
+        (sigPartyPort.query (1, SigInput.verify (List.replicate p.1 false) p.2 [])).length)
+      (encProd encUnary encBits) encUnary := by
+  have hver : ComputableInPolyTime
+      (fun p : ℕ × List Bool =>
+        ((1 : Fin 2), SigInput.verify (List.replicate p.1 false) p.2 []))
+      (encProd encUnary encBits) (encProd (encFinEnum (Fin 2)) encSigInput) := by
+    realize_ppt
+  exact ComputableInPolyTime.length_bits.comp hver.encoding_comp
 
 private theorem sigExecCutEnv_cost :
     ∃ B : ℕ × List Bool → ℕ, ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
       ∀ κ z, OracleComp.IsCostBounded
         (WordInterface.exec sigPartyPort sigRealNetPort).requestCost (sigExecCutEnv κ z)
         (B (κ, z)) := by
-  let cost := (WordInterface.exec sigPartyPort sigRealNetPort).requestCost
-  let B0 : ℕ :=
-    cost (.inr (.inl (1, SigInput.verify [] [] []))) +
-    cost (.inr (.inr (.inr SigNetQ.tickVerify))) +
-    cost (.inr (.inl (1, SigInput.pollVerify)))
-  refine ⟨fun _ => B0, .const B0, fun _ _ => ?_⟩
-  refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨by dsimp only [B0, cost]; omega, fun _ => ?_⟩
-  refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨by dsimp only [B0, cost]; omega, fun _ => ?_⟩
-  exact OracleComp.IsCostBounded.liftBind_iff.mpr
-    ⟨by dsimp only [B0, cost]; omega, fun _ => .pure _ _⟩
+  let c1 := (sigRealNetPort.query (.inr SigNetQ.tickVerify)).length + 1
+  let c2 := (sigPartyPort.query (1, SigInput.pollVerify)).length + 1
+  let B (p : ℕ × List Bool) : ℕ :=
+    (sigPartyPort.query (1, SigInput.verify (List.replicate p.1 false) p.2 [])).length + 1 +
+      c1 + c2
+  have hB : ComputableInPolyTime B (encProd encUnary encBits) encUnary := by
+    have _ := length_verify_query_cpt
+    realize_ppt [B]
+  refine ⟨B, hB, fun κ z => ?_⟩
+  refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨?_, fun _ => ?_⟩
+  · change (sigPartyPort.query
+      (1, SigInput.verify (List.replicate κ false) z [])).length + 1 ≤ B (κ, z)
+    dsimp only [B]
+    omega
+  refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨?_, fun _ => ?_⟩
+  · change c1 ≤ B (κ, z) -
+      ((sigPartyPort.query (1, SigInput.verify (List.replicate κ false) z [])).length + 1)
+    dsimp only [B]
+    omega
+  refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨?_, fun _ => .pure _ _⟩
+  change c2 ≤ B (κ, z) -
+    ((sigPartyPort.query (1, SigInput.verify (List.replicate κ false) z [])).length + 1) - c1
+  dsimp only [B]
+  omega
 
-/-- Ideal-network companion test environment for instantiating `execCap_fsig_of_cost`: submits a
-verification request to party `1`, delivers the verification verdict on the ideal backdoor port,
-polls the verifier, and outputs whether the returned verdict is `true`. -/
+/-- Input-reading ideal-network companion test environment for instantiating
+`execCap_fsig_of_cost`: reads `(κ, z)`, submits `SigInput.verify (List.replicate κ false) z []`
+to party `1`, delivers the verification verdict on the ideal backdoor port, polls the verifier, and
+outputs whether the returned verdict is `true`. -/
 def sigExecCutIdealEnv :
     Environment 2 SigInput SigOutput (RoutedNetQ 2 SigInput SigBackQ)
       (RoutedNetR SigOutput SigBackR) :=
-  fun _ _ => do
-    let _ ← ProbOracleComp.query (Sum.inl (1, SigInput.verify [] [] []))
+  fun κ z => do
+    let _ ← ProbOracleComp.query (Sum.inl (1, SigInput.verify (List.replicate κ false) z []))
     let _ ← ProbOracleComp.query (Sum.inr (Sum.inr (SigBackQ.deliverVerify true)))
     let r : Option SigOutput ← ProbOracleComp.query (Sum.inl (1, SigInput.pollVerify))
     return decide (r = some (SigOutput.verified true))
@@ -220,42 +286,71 @@ private theorem sigExecCutIdealEnv_cost :
       ∀ κ z, OracleComp.IsCostBounded
         (WordInterface.exec sigPartyPort sigIdealNetPort).requestCost
         (sigExecCutIdealEnv κ z) (B (κ, z)) := by
-  let cost := (WordInterface.exec sigPartyPort sigIdealNetPort).requestCost
-  let B0 : ℕ :=
-    cost (.inr (.inl (1, SigInput.verify [] [] []))) +
-    cost (.inr (.inr (.inr (.deliverVerify true)))) +
-    cost (.inr (.inl (1, SigInput.pollVerify)))
-  refine ⟨fun _ => B0, .const B0, fun _ _ => ?_⟩
-  refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨by dsimp only [B0, cost]; omega, fun _ => ?_⟩
-  refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨by dsimp only [B0, cost]; omega, fun _ => ?_⟩
-  exact OracleComp.IsCostBounded.liftBind_iff.mpr
-    ⟨by dsimp only [B0, cost]; omega, fun _ => .pure _ _⟩
+  let c1 := (sigIdealNetPort.query (.inr (.deliverVerify true))).length + 1
+  let c2 := (sigPartyPort.query (1, SigInput.pollVerify)).length + 1
+  let B (p : ℕ × List Bool) : ℕ :=
+    (sigPartyPort.query (1, SigInput.verify (List.replicate p.1 false) p.2 [])).length + 1 +
+      c1 + c2
+  have hB : ComputableInPolyTime B (encProd encUnary encBits) encUnary := by
+    have _ := length_verify_query_cpt
+    realize_ppt [B]
+  refine ⟨B, hB, fun κ z => ?_⟩
+  refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨?_, fun _ => ?_⟩
+  · change (sigPartyPort.query
+      (1, SigInput.verify (List.replicate κ false) z [])).length + 1 ≤ B (κ, z)
+    dsimp only [B]
+    omega
+  refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨?_, fun _ => ?_⟩
+  · change c1 ≤ B (κ, z) -
+      ((sigPartyPort.query (1, SigInput.verify (List.replicate κ false) z [])).length + 1)
+    dsimp only [B]
+    omega
+  refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨?_, fun _ => .pure _ _⟩
+  change c2 ≤ B (κ, z) -
+    ((sigPartyPort.query (1, SigInput.verify (List.replicate κ false) z [])).length + 1) - c1
+  dsimp only [B]
+  omega
 
-private theorem dummyAdversary_ideal_cost :
-    AdversaryRequestCostBounded sigIdealNetPort sigIdealNetPort
-      (dummyAdversary 2 (RoutedNetQ 2 SigInput SigBackQ) (RoutedNetR SigOutput SigBackR)) := by
-  refine ⟨fun _ w => (sigIdealNetPort.query (sigIdealNetPort.queryDecoder.decode w)).length + 1,
-    ?_, fun _ w s => ?_⟩
-  · have hcomp : ComputableInPolyTime
-        (fun x : PPTParam 2 × List Bool =>
-          (sigIdealNetPort.query (sigIdealNetPort.queryDecoder.decode x.2)).length + 1)
-        (encProd (encPPTParam 2) encBits) encUnary := by
-      have _ := sigIdealNetPort.queryDecoder.computableInPolyTime.encoding_comp
-      realize_ppt
-    exact hcomp.polyBounded
-  · exact ((OracleComp.IsCostBounded.query
-      (Sum.inr (sigIdealNetPort.queryDecoder.decode w))).bind
-      fun a => OracleComp.IsCostBounded.pure (a, s) 0).mono (Nat.add_zero _).le
+private theorem length_verify_query_ge (κ : ℕ) (z : List Bool) :
+    κ + z.length ≤
+      (sigPartyPort.query (1, SigInput.verify (List.replicate κ false) z [])).length := by
+  change κ + z.length ≤ (encProd (encFinEnum (Fin 2)) encSigInput
+    (1, SigInput.verify (List.replicate κ false) z [])).length
+  have hk := (List.length_replicate (n := κ) (a := false)).symm
+  have h1 : κ ≤ (encBits (List.replicate κ false)).length := by
+    rw [encBits_apply]
+    omega
+  have h2 : z.length ≤ (encBits z).length := by
+    rw [encBits_apply]
+  have h3 : (encBits (List.replicate κ false)).length + (encBits z).length ≤
+      (encSigInput (SigInput.verify (List.replicate κ false) z [])).length := by
+    change _ ≤ (true :: true :: true :: true :: false ::
+      encProd encBits (encProd encBits encBits) (List.replicate κ false, z, [])).length
+    rw [List.length_cons, List.length_cons, List.length_cons, List.length_cons, List.length_cons,
+      length_encProd, length_encProd]
+    dsimp only
+    omega
+  rw [length_encProd]
+  dsimp only
+  omega
 
 /-- Positive non-vacuity (`#10521`): `sigExecCutSource` is inhabited for arbitrary static
 corruption sets (including honest `C = ∅` and corrupted signer `C = {0}`) by `dummyAdversary` and
-`sigExecCutEnv`, instantiating every `ExecCap` theorem (`execCap_fsig_of_cost`,
-`execCap_fsig_sigSim_of_cost`, `execCap_fsig_compSim_sigSim_of_cost`,
-`execCap_sigProtocol_of_cost`), the `Profile.execCut` witnesses, and closed `IsPPT` output
-laws. -/
+the genuinely `(κ, z)`-dependent environment `sigExecCutEnv` (alongside scaling sampler
+`sigExecCutDraw` and non-constant scaling budgets, witnessing no constant request-cost bound exists
+for either `sigExecCutEnv` or `sigExecCutIdealEnv`), instantiating every `ExecCap` theorem
+(`execCap_fsig_of_cost`, `execCap_fsig_sigSim_of_cost`, `execCap_fsig_compSim_sigSim_of_cost`,
+`execCap_sigProtocol_of_cost`), the `Profile.execCut` witnesses, closed `IsPPT` output laws, and
+`Negligible` distinguishing advantage against `sigExecCutDraw`. -/
 theorem sigExecCut_positive_nonvacuity (S : WordSignatureScheme) (C : Finset (Fin 2)) :
     let D := dummyAdversary 2 (RoutedNetQ 2 SigInput SigNetQ) (RoutedNetR SigOutput Unit)
     let D_ideal := dummyAdversary 2 (RoutedNetQ 2 SigInput SigBackQ) (RoutedNetR SigOutput SigBackR)
+    IsPPTOn encUnary encBits sigExecCutDraw ∧
+    (¬ ∃ B0 : ℕ, ∀ κ z, OracleComp.IsCostBounded
+      (WordInterface.exec sigPartyPort sigRealNetPort).requestCost (sigExecCutEnv κ z) B0) ∧
+    (¬ ∃ B0 : ℕ, ∀ κ z, OracleComp.IsCostBounded
+      (WordInterface.exec sigPartyPort sigIdealNetPort).requestCost
+      (sigExecCutIdealEnv κ z) B0) ∧
     (sigExecCutSource sigRealNetPort).Eligible sigRealNetPort D ∧
     (sigExecCutSource sigRealNetPort).Tests sigPartyPort sigRealNetPort D C sigExecCutEnv ∧
     Computational.ExecCap sigPartyPort sigBackPort sigIdealNetPort
@@ -271,30 +366,64 @@ theorem sigExecCut_positive_nonvacuity (S : WordSignatureScheme) (C : Finset (Fi
     (S.EUFCMA →
       Computational.Close (exec (sigProtocol S) D C sigExecCutEnv)
           (exec fsig.toProtocol (sigSim S) C sigExecCutEnv) ∧
+        Negligible (fun κ => Game.advantage
+          (Computational.sampled (exec (sigProtocol S) D C sigExecCutEnv) sigExecCutDraw κ)
+          (Computational.sampled (exec fsig.toProtocol (sigSim S) C sigExecCutEnv)
+            sigExecCutDraw κ)) ∧
         Computational.Close (exec (sigProtocol S) D C sigExecCutEnv)
           (exec fsig.toProtocol (compSim (sigSim S) D) C sigExecCutEnv) ∧
+        Negligible (fun κ => Game.advantage
+          (Computational.sampled (exec (sigProtocol S) D C sigExecCutEnv) sigExecCutDraw κ)
+          (Computational.sampled (exec fsig.toProtocol (compSim (sigSim S) D) C sigExecCutEnv)
+            sigExecCutDraw κ)) ∧
         ∃ Sim, (sigExecCutTarget sigRealNetPort).Eligible sigRealNetPort Sim ∧
           (sigExecCutTarget sigRealNetPort).Tests sigPartyPort sigRealNetPort Sim C sigExecCutEnv ∧
           Computational.Close (exec (sigProtocol S) D C sigExecCutEnv)
             (exec fsig.toProtocol Sim C sigExecCutEnv) ∧
+          Negligible (fun κ => Game.advantage
+            (Computational.sampled (exec (sigProtocol S) D C sigExecCutEnv) sigExecCutDraw κ)
+            (Computational.sampled (exec fsig.toProtocol Sim C sigExecCutEnv)
+              sigExecCutDraw κ)) ∧
           IsPPT encBool (fun κ z => exec fsig.toProtocol Sim C sigExecCutEnv κ z)) := by
   intro D D_ideal
+  have hnoConstReal : ¬ ∃ B0 : ℕ, ∀ κ z, OracleComp.IsCostBounded
+      (WordInterface.exec sigPartyPort sigRealNetPort).requestCost (sigExecCutEnv κ z) B0 := by
+    rintro ⟨B0, hB0⟩
+    obtain ⟨hle, _⟩ := OracleComp.IsCostBounded.liftBind_iff.mp (hB0 (B0 + 1) [])
+    have hlen := length_verify_query_ge (B0 + 1) []
+    change (sigPartyPort.query
+      (1, SigInput.verify (List.replicate (B0 + 1) false) [] [])).length + 1 ≤ B0 at hle
+    omega
+  have hnoConstIdeal : ¬ ∃ B0 : ℕ, ∀ κ z, OracleComp.IsCostBounded
+      (WordInterface.exec sigPartyPort sigIdealNetPort).requestCost
+      (sigExecCutIdealEnv κ z) B0 := by
+    rintro ⟨B0, hB0⟩
+    obtain ⟨hle, _⟩ := OracleComp.IsCostBounded.liftBind_iff.mp (hB0 (B0 + 1) [])
+    have hlen := length_verify_query_ge (B0 + 1) []
+    change (sigPartyPort.query
+      (1, SigInput.verify (List.replicate (B0 + 1) false) [] [])).length + 1 ≤ B0 at hle
+    omega
   have hD : (sigExecCutSource sigRealNetPort).Eligible sigRealNetPort D :=
     sigExecCutSource_eligible_dummy
   have htest : (sigExecCutSource sigRealNetPort).Tests sigPartyPort sigRealNetPort D C
       sigExecCutEnv := ⟨sigExecCutEnv_isPPT, sigExecCutEnv_cost⟩
-  refine ⟨hD, htest,
+  refine ⟨sigExecCutDraw_isPPT, hnoConstReal, hnoConstIdeal, hD, htest,
     execCap_fsig_of_cost (Adversary.isPPT_dummyAdversary 2 sigIdealNetPort)
-      dummyAdversary_ideal_cost C sigExecCutIdealEnv sigExecCutIdealEnv_cost,
+      (adversaryRequestCostBounded_dummyAdversary 2 sigIdealNetPort)
+      C sigExecCutIdealEnv sigExecCutIdealEnv_cost,
     execCap_fsig_sigSim_of_cost S C sigExecCutEnv sigExecCutEnv_cost,
     execCap_fsig_compSim_sigSim_of_cost S hD.1 hD.2 C sigExecCutEnv sigExecCutEnv_cost,
     execCap_sigProtocol_of_cost S hD.1 hD.2 C sigExecCutEnv sigExecCutEnv_cost,
     isPPT_ideal_exec_sig_execCut S sigRealNetPort hD C htest,
     isPPT_real_exec_sig_execCut S sigRealNetPort hD C htest, fun hS => ?_⟩
   obtain ⟨Sim, w⟩ := sig_emulatesOn_execCut S hS sigRealNetPort D hD
-  exact ⟨(sig_execCut_dummy_witness S hS).close C sigExecCutEnv htest,
-    (sig_execCut_witness S hS sigRealNetPort hD).close C sigExecCutEnv htest,
-    Sim, w.eligible, w.carry C sigExecCutEnv htest, w.close C sigExecCutEnv htest,
+  have hcd := (sig_execCut_dummy_witness S hS).close C sigExecCutEnv htest
+  have hcw := (sig_execCut_witness S hS sigRealNetPort hD).close C sigExecCutEnv htest
+  have hcs := w.close C sigExecCutEnv htest
+  exact ⟨hcd, hcd sigExecCutDraw sigExecCutDraw_isPPT,
+    hcw, hcw sigExecCutDraw sigExecCutDraw_isPPT,
+    Sim, w.eligible, w.carry C sigExecCutEnv htest, hcs,
+    hcs sigExecCutDraw sigExecCutDraw_isPPT,
     w.isPPT_ideal_exec rfl
       (fun h => ((Computational.Profile.tests_execCut_iff sigPartyPort sigBackPort sigRealNetPort
         fsig.toProtocol Sim C sigExecCutEnv).mp h).2)
