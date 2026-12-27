@@ -55,7 +55,8 @@ register_result "odonnell-term-restriction-width" where
       locator := "arXiv:2105.10386v1, §4.3, printed p. 99" }
   ]
   theorems := [Cslib.Logic.PL.Term.rpProb_restricted_width_ge_le]
-  scope := "For every consistent DNF term and every positive integer w, the probability of \
+  scope := "For every DNF term and every natural number w, the probability of \
     retaining width at least w under a half-random restriction is at most (3/4)^w. A term \
     with a literal fixed to false has width zero. Otherwise count distinct free variables, \
-    equivalently the remaining literals after removing repetitions."
+    even if a variable occurs with both signs. For consistent terms this counts the remaining \
+    literals after removing repetitions."
