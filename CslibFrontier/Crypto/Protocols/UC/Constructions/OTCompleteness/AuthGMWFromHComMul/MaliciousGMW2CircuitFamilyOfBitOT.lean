@@ -11,10 +11,9 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.CircuitFamily.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.CircuitFamily.HybridPPT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.CircuitFamily.SimPPT
+import CslibFrontier.Crypto.Protocols.UC.Machine.CoinFixing
+import CslibFrontier.Crypto.Protocols.UC.PPT.RequestCostCalls
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
-import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
-import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Uniform circuit-family two-party malicious GMW over bit oblivious transfer alone
@@ -105,8 +104,6 @@ equivalence with interactive Turing machine UC [Canetti2020] is claimed.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilyHybrid_isPPT_compose`: composing the outer
-  hybrid, for any fixed party count `n ≥ 1`, with a strict-PPT subroutine protocol is strict PPT.
 * `Cslib.Crypto.Protocols.UC.maliciousGMW2CircuitFamilyProtocolOfBitOT_isPPT`,
   `Cslib.Crypto.Protocols.UC.maliciousGMW2CircuitFamilyDummySimOfBitOT_isPPT`,
   `Cslib.Crypto.Protocols.UC.isPPT_compSim_maliciousGMW2CircuitFamilySimOfBitOT`: uniform strict-PPT
@@ -277,90 +274,6 @@ theorem maliciousGMW2CircuitFamilyOfBitOTSource_eligible_dummy :
 
 /-! ### Uniform strict-PPT certificates -/
 
-private abbrev gmwCircuitFamilyHybridWrapCost (n : ℕ) (cap : ℕ → ℕ) {NQ NR : Type}
-    (net : WordPort NQ NR) (p : PPTParam n) (w : List Bool) : ℕ :=
-  (2 * cap p.secParam + n) * (5 * cap p.secParam + 4 * n + 10) +
-    (net.query (net.queryDecoder.decode w)).length + 1
-
-private theorem computable_gmwCircuitFamilyHybridWrapCost (n : ℕ) {cap : ℕ → ℕ}
-    (hcap : ComputableInPolyTime cap encUnary encUnary) {NQ NR : Type} (net : WordPort NQ NR) :
-    ComputableInPolyTime
-      (fun x : PPTParam n × List Bool => gmwCircuitFamilyHybridWrapCost n cap net x.1 x.2)
-      (encProd (encPPTParam n) encBits) encUnary := by
-  have _ := hcap.comp (encPPTParam_secParam_polyTime n .id')
-  have _ := net.queryDecoder.computableInPolyTime.encoding_comp
-  realize_ppt [gmwCircuitFamilyHybridWrapCost]
-
-private theorem isCostBounded_hybridWrap_maliciousGMWCircuitFamilyHybrid (n : ℕ) [NeZero n]
-    (wIn wOut : ℕ → ℕ) (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
-    {NQ NR : Type} (nq : WordPort NQ NR) (p : PPTParam n)
-    (req : (WordInterface.protocol (sfeFamilyPartyPort n)
-      (WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit) nq)).Channel × List Bool)
-    (st : Fin n → Bool) :
-    OracleComp.IsCostBounded (WordInterface.protocol (authGMWPartyPort n) nq).requestCost
-      (((hybridWrap (NQ := NQ) (NR := NR)
-        (maliciousGMWCircuitFamilyHybrid n wIn wOut C p.secParam p.corrupted)).handle
-          ((WordInterface.protocol (sfeFamilyPartyPort n)
-            (WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit) nq)).decodeQuery
-              req.1 req.2)).run st)
-      (gmwCircuitFamilyHybridWrapCost n (gmwCircuitFamilyCap n wIn wOut C)
-        (WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit) nq) p req.2) := by
-  rcases req with ⟨⟨⟩ | ⟨⟩, w⟩
-  · exact (isCostBounded_liftParty nq (maliciousGMWCircuitFamilyHybrid_isCostBounded n wIn wOut C
-      p.secParam (.inl ((sfeFamilyPartyPort n).queryDecoder.decode w)) st)).mono (by
-        dsimp only [gmwCircuitFamilyHybridWrapCost]
-        omega)
-  · dsimp only [gmwCircuitFamilyHybridWrapCost, WordInterface.protocol, WordInterface.sum,
-      WordInterface.net, hybridWrap, hybridWrapWith, StateT.run]
-    cases (WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit)
-      nq).queryDecoder.decode w with
-    | inl u => cases u; exact .pure _ _
-    | inr subQ =>
-      refine (((OracleComp.isCostBounded_map_iff _ _ _).mpr
-        (OracleComp.IsCostBounded.query (Sum.inr (Sum.inr subQ)))).bind
-          fun _ => .pure _ 0).mono ?_
-      have hq : ((WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit) nq).query
-          (.inr subQ)).length = (nq.query subQ).length + 1 := by simp [WordPort.sum]
-      rw [hq]
-      dsimp only [WordInterface.requestCost, WordInterface.protocol, WordInterface.sum,
-        WordInterface.net, Sum.elim_inr]
-      omega
-
-private theorem isPPT_comp_hybridWrap_maliciousGMWCircuitFamilyHybrid (n : ℕ) [NeZero n]
-    {wIn wOut : ℕ → ℕ} (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
-    (hwIn : ComputableInPolyTime wIn encUnary encUnary)
-    (hC : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode) {NQ NR : Type}
-    {nq : WordPort NQ NR} {D : Protocol n (AuthGMWInput n) AuthGMWOutput NQ NR}
-    (hD : D.IsPPT (authGMWPartyPort n) nq) :
-    Protocol.IsPPT (fun κ Cset => (hybridWrap (NQ := NQ) (NR := NR)
-        (maliciousGMWCircuitFamilyHybrid n wIn wOut C κ Cset)).comp (D κ Cset))
-      (sfeFamilyPartyPort n) (WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit) nq) := by
-  refine ((maliciousGMWCircuitFamilyHybridCert n C hwIn hC).hybridWrap
-    (nq := nq)).isPPT_comp_of_steady_cost hD (fun p b w => ?_)
-      (gmwCircuitFamilyHybridWrapCost n (gmwCircuitFamilyCap n wIn wOut C)
-        (WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit) nq)) ?_
-      fun p req st => ?_
-  · simp [PPTCertificate.hybridWrap, PPTCertificate.hybridWrapWith,
-      PPTCertificate.hybridWrapWithEquiv, growth_maliciousGMWCircuitFamilyHybridCert]
-  · exact computable_gmwCircuitFamilyHybridWrapCost n
-      (computableInPolyTime_gmwCircuitFamilyCap_unary n hwIn hC) _
-  · exact isCostBounded_hybridWrap_maliciousGMWCircuitFamilyHybrid n wIn wOut C nq p req st
-
-/-- Composing the uniform circuit-family hybrid `maliciousGMWCircuitFamilyHybrid n wIn wOut C` with
-any uniform strict-PPT protocol `σ` over the authenticated-GMW party port, whatever its network port
-`nq`, is uniform strict PPT whenever `wIn` and `κ ↦ (C κ).code` are polynomial-time computable. -/
-theorem maliciousGMWCircuitFamilyHybrid_isPPT_compose (n : ℕ) [NeZero n] {wIn wOut : ℕ → ℕ}
-    (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
-    (hwIn : ComputableInPolyTime wIn encUnary encUnary)
-    (hC : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode) {NQ NR : Type}
-    {σ : Protocol n (AuthGMWInput n) AuthGMWOutput NQ NR} {nq : WordPort NQ NR}
-    (hσ : σ.IsPPT (authGMWPartyPort n) nq) :
-    (compose (maliciousGMWCircuitFamilyHybrid n wIn wOut C) σ).IsPPT (sfeFamilyPartyPort n)
-      (WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit)
-        (WordPort.sum (authGMWPartyPort n) nq)) := by
-  exact isPPT_comp_hybridWrap_maliciousGMWCircuitFamilyHybrid n C hwIn hC
-    (hσ.corruptRouter (WordPort.computable_partyIndex (authGMWInputPort n)))
-
 /-- For every circuit family `C` with `wIn` polynomial-time computable from unary to unary and
 `κ ↦ (C κ).code` polynomial-time computable, `maliciousGMW2CircuitFamilyProtocolOfBitOT wIn wOut C`
 is uniform strict PPT over `(sfeFamilyPartyPort 2, maliciousGMW2CircuitFamilyOfBitOTCompNetPort)`:
@@ -402,157 +315,6 @@ theorem isPPT_compSim_maliciousGMW2CircuitFamilySimOfBitOT {wIn wOut : ℕ → �
     (compSim (maliciousGMW2CircuitFamilyDummySimOfBitOT wIn wOut C) A).IsPPT
       (sfeFamilyIdealNetPort 2) control :=
   hA.isPPT_compSim (maliciousGMW2CircuitFamilyDummySimOfBitOT_isPPT C hwIn hC)
-
-/-! ### Fixing the private coins of a two-world distinguisher
-
-`advantage_authGMW2WordProtocolOfBitOT_dummy_le` charges private coin draws to the call budget. The
-lemmas below remove that charge: for any two closed machines, some choice of the distinguisher's
-private coins (`ProbOracleComp.fixCoins`) keeps its external calls and does not lower its
-advantage. -/
-
-/-- Acceptance probability of `prog` against the stateful oracle `o`, summed over the initial states
-with weights `w`. -/
-private def weightedAccept {Q S : Type} {E : Q → Type} (o : (q : Q) → S → PMF (E q × S))
-    (prog : ProbOracleComp E Bool) (w : S → ℝ≥0∞) : ℝ≥0∞ :=
-  ∑' s, w s * ProbOracleComp.acceptProbWith o prog s
-
-private theorem weightedAccept_ne_top {Q S : Type} {E : Q → Type}
-    (o : (q : Q) → S → PMF (E q × S)) (prog : ProbOracleComp E Bool) {w : S → ℝ≥0∞}
-    (hw : ∑' s, w s ≠ ⊤) : weightedAccept o prog w ≠ ⊤ :=
-  ne_top_of_le_ne_top hw (tsum_le_tsum fun _ => mul_le_of_le_one_right' (PMF.coe_le_one _ _))
-
-private theorem weightedAccept_coin {Q S : Type} {E : Q → Type}
-    (o : (q : Q) → S → PMF (E q × S)) (k : ℕ) (cont : Fin (k + 1) → ProbOracleComp E Bool)
-    (w : S → ℝ≥0∞) :
-    weightedAccept o (.liftBind (.inl k) cont) w =
-      ∑' c, ProbComp.unifOracle k c * weightedAccept o (cont c) w := by
-  have h (s : S) : ProbOracleComp.acceptProbWith o (.liftBind (.inl k) cont) s =
-      ∑' c, ProbComp.unifOracle k c * ProbOracleComp.acceptProbWith o (cont c) s := by
-    change ((ProbOracleComp.runWith o (ProbOracleComp.sample (.unifFin k) >>= cont) s).map
-      Prod.fst) true = _
-    rw [ProbOracleComp.runWith_sample_bind, PMF.map_bind, PMF.bind_apply, ProbComp.eval_unifFin]
-    rfl
-  simp only [weightedAccept, h, ← ENNReal.tsum_mul_left]
-  rw [tsum_comm]
-  simp only [mul_left_comm]
-
-private theorem weightedAccept_query {Q S : Type} {E : Q → Type}
-    (o : (q : Q) → S → PMF (E q × S)) (q : Q) (cont : E q → ProbOracleComp E Bool)
-    (w : S → ℝ≥0∞) :
-    weightedAccept o (.liftBind (.inr q) cont) w =
-      ∑' r, weightedAccept o (cont r) fun s' => ∑' s, w s * o q s (r, s') := by
-  have h (s : S) : ProbOracleComp.acceptProbWith o (.liftBind (.inr q) cont) s =
-      ∑' r, ∑' s', o q s (r, s') * ProbOracleComp.acceptProbWith o (cont r) s' := by
-    change ((ProbOracleComp.runWith o (ProbOracleComp.query q >>= cont) s).map Prod.fst) true = _
-    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.map_bind, PMF.bind_apply,
-      tsum_prod']
-    rfl
-  simp only [weightedAccept, h, ← ENNReal.tsum_mul_left, ← ENNReal.tsum_mul_right]
-  rw [tsum_comm]
-  refine tsum_congr fun r => ?_
-  rw [tsum_comm]
-  simp only [mul_assoc]
-
-private theorem tsum_reply_ne_top {Q S : Type} {E : Q → Type}
-    (o : (q : Q) → S → PMF (E q × S)) (q : Q) (r : E q) {w : S → ℝ≥0∞} (hw : ∑' s, w s ≠ ⊤) :
-    ∑' s', ∑' s, w s * o q s (r, s') ≠ ⊤ := by
-  rw [tsum_comm]
-  simp only [ENNReal.tsum_mul_left]
-  refine ne_top_of_le_ne_top hw (tsum_le_tsum fun s => mul_le_of_le_one_right' ?_)
-  exact (tsum_comp_le_tsum_of_injective (Prod.mk_right_injective r) (o q s)).trans
-    (PMF.tsum_coe _).le
-
-private theorem exists_average_add_le {ι : Type} [Finite ι] [Nonempty ι] (u : PMF ι)
-    {a b x y : ι → ℝ≥0∞} (ha : ∀ c, a c ≠ ⊤) (hb : ∀ c, b c ≠ ⊤) (hx : ∀ c, x c ≠ ⊤)
-    (hy : ∀ c, y c ≠ ⊤) (h : ∀ c, a c + y c ≤ x c + b c) :
-    ∃ c, ∑' d, u d * a d + y c ≤ x c + ∑' d, u d * b d := by
-  obtain ⟨c, hc⟩ := Finite.exists_max fun c => (x c).toReal - (y c).toReal
-  have hstep (d) : a d + y c ≤ x c + b d := by
-    have hd := (ENNReal.toReal_le_toReal (ENNReal.add_ne_top.mpr ⟨ha d, hy d⟩)
-      (ENNReal.add_ne_top.mpr ⟨hx d, hb d⟩)).mpr (h d)
-    rw [← ENNReal.toReal_le_toReal (ENNReal.add_ne_top.mpr ⟨ha d, hy c⟩)
-      (ENNReal.add_ne_top.mpr ⟨hx c, hb d⟩), ENNReal.toReal_add (ha d) (hy c),
-      ENNReal.toReal_add (hx c) (hb d)]
-    rw [ENNReal.toReal_add (ha d) (hy d), ENNReal.toReal_add (hx d) (hb d)] at hd
-    linarith [hc d]
-  have havg (f : ι → ℝ≥0∞) (e : ℝ≥0∞) : ∑' d, u d * (f d + e) = ∑' d, u d * f d + e := by
-    simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  refine ⟨c, ?_⟩
-  rw [← havg, add_comm (x c), ← havg]
-  exact tsum_le_tsum fun d => mul_le_mul_right (by rw [add_comm (b d)]; exact hstep d) (u d)
-
-private abbrev fixedCoins {Q : Type} {E : Q → Type} (prog : ProbOracleComp E Bool)
-    (ω : ProbOracleComp.Coins prog) : ProbOracleComp E Bool :=
-  OracleComp.interpret (fun q => ProbOracleComp.query (spec := E) q)
-    (ProbOracleComp.fixCoins prog ω)
-
-private theorem exists_fixedCoins_accept_le {Q S₁ S₂ : Type} {E : Q → Type}
-    (o₁ : (q : Q) → S₁ → PMF (E q × S₁)) (o₂ : (q : Q) → S₂ → PMF (E q × S₂))
-    (prog : ProbOracleComp E Bool) {w₁ : S₁ → ℝ≥0∞} {w₂ : S₂ → ℝ≥0∞}
-    (h₁ : ∑' s, w₁ s ≠ ⊤) (h₂ : ∑' s, w₂ s ≠ ⊤) :
-    ∃ ω, weightedAccept o₁ prog w₁ + weightedAccept o₂ (fixedCoins prog ω) w₂ ≤
-      weightedAccept o₁ (fixedCoins prog ω) w₁ + weightedAccept o₂ prog w₂ := by
-  induction prog generalizing w₁ w₂ with
-  | pure b => exact ⟨PUnit.unit, le_rfl⟩
-  | liftBind q cont ih =>
-    cases q with
-    | inl k =>
-      choose ω hω using fun c : Fin (k + 1) => ih c h₁ h₂
-      obtain ⟨c, hc⟩ := exists_average_add_le (ProbComp.unifOracle k)
-        (fun _ => weightedAccept_ne_top _ _ h₁) (fun _ => weightedAccept_ne_top _ _ h₂)
-        (fun _ => weightedAccept_ne_top _ _ h₁) (fun _ => weightedAccept_ne_top _ _ h₂) hω
-      refine ⟨⟨c, ω c⟩, ?_⟩
-      rw [weightedAccept_coin, weightedAccept_coin]
-      exact hc
-    | inr q =>
-      choose ω hω using fun r => ih r (tsum_reply_ne_top o₁ q r h₁) (tsum_reply_ne_top o₂ q r h₂)
-      refine ⟨ω, ?_⟩
-      change _ + weightedAccept o₂ (.liftBind (.inr q) fun r => fixedCoins (cont r) (ω r)) w₂ ≤
-        weightedAccept o₁ (.liftBind (.inr q) fun r => fixedCoins (cont r) (ω r)) w₁ + _
-      simp only [weightedAccept_query, ← tsum_add]
-      exact tsum_le_tsum hω
-
-private theorem eval_run_true_eq_weightedAccept {Q : Type} {E : Q → Type}
-    (M : Machine OracleSpec.empty E) (prog : ProbOracleComp E Bool) :
-    (M.run prog).eval true = weightedAccept
-      (fun q t => Machine.closeEval ((M.handle q).run t)) prog M.init.eval := by
-  rw [Machine.eval_run_eq_bind_closeEval, PMF.bind_apply]
-  exact tsum_congr fun s => by rw [Machine.closeEval_runFrom]; rfl
-
-private theorem exists_isQueryBounded_advantage_le {Q : Type} {E : Q → Type}
-    (M₁ M₂ : Machine OracleSpec.empty E) {prog : ProbOracleComp E Bool} {q : ℕ}
-    (hq : ProbOracleComp.IsQueryBounded prog q) :
-    ∃ prog' : ProbOracleComp E Bool, OracleComp.IsQueryBounded prog' q ∧
-      Game.advantage (M₁.run prog).eval (M₂.run prog).eval ≤
-        Game.advantage (M₁.run prog').eval (M₂.run prog').eval := by
-  wlog h : (M₂.run prog).eval true ≤ (M₁.run prog).eval true generalizing M₁ M₂
-  · obtain ⟨prog', hprog', hle⟩ := this M₂ M₁ (le_of_not_ge h)
-    exact ⟨prog', hprog', by rwa [Game.advantage_comm, Game.advantage_comm (M₁.run prog').eval]⟩
-  obtain ⟨ω, hω⟩ := exists_fixedCoins_accept_le
-    (fun q t => Machine.closeEval ((M₁.handle q).run t))
-    (fun q t => Machine.closeEval ((M₂.handle q).run t)) prog
-    (PMF.tsum_coe_ne_top M₁.init.eval) (PMF.tsum_coe_ne_top M₂.init.eval)
-  simp only [← eval_run_true_eq_weightedAccept] at hω
-  refine ⟨fixedCoins prog ω, (ProbOracleComp.isQueryBounded_fixCoins hq ω).interpret
-    fun _ => OracleComp.IsCostBounded.query _, ?_⟩
-  rw [← NNReal.coe_le_coe, Game.coe_advantage, Game.coe_advantage]
-  have hfin (g : Game) : g true ≠ ⊤ := PMF.apply_ne_top _ _
-  have h' := ENNReal.toNNReal_mono (ENNReal.add_ne_top.mpr ⟨hfin _, hfin _⟩) hω
-  rw [ENNReal.toNNReal_add (hfin _) (hfin _), ENNReal.toNNReal_add (hfin _) (hfin _),
-    ← NNReal.coe_le_coe, NNReal.coe_add, NNReal.coe_add] at h'
-  rw [abs_of_nonneg (sub_nonneg.mpr (NNReal.coe_le_coe.mpr (ENNReal.toNNReal_mono (hfin _) h)))]
-  exact le_trans (by linarith) (le_abs_self _)
-
-/-- Any environment making at most `q` external calls is matched, at a fixed security parameter and
-auxiliary input, by a program making at most `q` calls in total, private coins included, without
-loss of advantage. -/
-private theorem exists_isQueryBounded_env_advantage_le {n : ℕ} {I O NQ₁ NR₁ NQ₂ NR₂ Q R : Type}
-    (π : Protocol n I O NQ₁ NR₁) (φ : Protocol n I O NQ₂ NR₂) (A : ExecAdversary n I O NQ₁ NR₁ Q R)
-    (S : ExecAdversary n I O NQ₂ NR₂ Q R) (C : Finset (Fin n)) (Z : Environment n I O Q R)
-    {κ q : ℕ} {z : List Bool} (hq : ProbOracleComp.IsQueryBounded (Z κ z) q) :
-    ∃ prog : ProbOracleComp (execSpec n I O Q R) Bool, OracleComp.IsQueryBounded prog q ∧
-      advantage π φ A S C Z κ z ≤ advantage π φ A S C (fun _ _ => prog) κ z :=
-  exists_isQueryBounded_advantage_le (execMachine π A κ C) (execMachine φ S κ C) hq
 
 /-! ### Pointwise statistical simulation bounds and negligibility -/
 
@@ -823,23 +585,6 @@ theorem execCap_maliciousGMW2CircuitFamilyProtocolOfBitOT_of_cost {wIn wOut : �
           maliciousGMW2CircuitFamilyOfBitOTRealNetPort control hAcost Cset Z hcost)⟩
 
 /-! ### Concrete and asymptotic emulation into the execution-capped target -/
-
-private theorem exists_polynomiallyBounded_calls_of_requestCost {n : ℕ} {I O Q R : Type}
-    {party : WordPort (Fin n × I) (Option O)} {control : WordPort Q R}
-    {Z : Environment n I O Q R} (hcost : HasPolyRequestCost party control Z)
-    {draw : ℕ → ProbComp (List Bool)} (hdraw : IsPPTOn encUnary encBits draw) :
-    ∃ q : ℕ → ℕ, PolynomiallyBounded q ∧
-      ∀ κ, ∀ z ∈ (draw κ).eval.support, ProbOracleComp.IsQueryBounded (Z κ z) (q κ) := by
-  obtain ⟨B, hB, hZ⟩ := hcost
-  obtain ⟨c, d, hBle⟩ := hB.polyBounded.exists_le
-  obtain ⟨cD, dD, hD⟩ := hdraw.length_le
-  refine ⟨fun κ => c * (2 * κ + cD * (κ + 1) ^ dD + 3) ^ d, by fun_prop, fun κ z hz => ?_⟩
-  have hz' : z.length ≤ cD * (κ + 1) ^ dD := by
-    simpa only [encUnary_apply, List.length_replicate, encBits_apply] using hD κ z hz
-  have hcalls : ProbOracleComp.IsQueryBounded (Z κ z) (B (κ, z)) := (hZ κ z).of_le fun q => by
-    cases q <;> simp [WordInterface.requestCost]
-  refine hcalls.mono ((hBle (κ, z)).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left ?_ d)))
-  enc_len
 
 /-- Intermediate step toward `#1212`, `#5285`, and `#10521` under the module's model boundary
 (synchronous barrier, ideal `fot Bool` with inline authenticated channels, static corruption,
