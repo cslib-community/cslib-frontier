@@ -79,7 +79,7 @@ theorem weight_readVector_xor_le (P : ℕ → Prop) [DecidablePred P] (hm : ∀ 
 /-- The bits of the values `b` in the order `l`. The pair `(i, j)` is bit `j` of `b i`. -/
 def packValues (l : List (ℕ × ℕ)) (b : ℕ → ℕ) : List Bool := l.map fun p => (b p.1).testBit p.2
 
-/-- The packed list has bit `j` of `b i` at the first index of `(i, j)`. -/
+/-- If `(i, j)` is in the order, the packed list has bit `j` of `b i` at its first index. -/
 theorem getD_packValues {b : ℕ → ℕ} {i j : ℕ} (hm : (i, j) ∈ l) :
     (packValues l b).getD (l.idxOf (i, j)) false = (b i).testBit j :=
   ForMathlib.List.getD_map_idxOf (fun p : ℕ × ℕ => (b p.1).testBit p.2) hm _

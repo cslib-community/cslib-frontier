@@ -36,6 +36,15 @@ register_result "half-rate-frames" where
     Cslib.HalfRate.nearestErrors_extGolayEncode,
     Cslib.HalfRate.perm_bitOrder
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked the \
+    definitions, all statements registered at that time and the entry at commit a4be8a237c85 \
+    against the page images of the standard, and by simulation. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23552#issuecomment-8132507684 It then \
+    checked the later changes, with two more corollaries and the shared packing functions, at \
+    commit 39ea275dac3f. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23552#issuecomment-8132508016"
   scope := "The definitions are those of the standard, which describes the encoder and the \
     decoder but does not state the results. The first theorem says that, without errors, the \
     decoder finds each of the nine quantizer values that fits in its number of bits. The second \
