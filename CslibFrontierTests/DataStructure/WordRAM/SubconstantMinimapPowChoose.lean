@@ -107,7 +107,8 @@ theorem test_native_initPowK :
       y.mem 80 = 42 ∧ y.mem ≠ x.mem ∧ y ≠ x := by
   have hft := initPowKProg_framedTriple (X := 2) (env := testInitEnv) (s := ⟨testMem0, 90⟩)
     testValid4 testState0_wf
-  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ := runNativeShared realizes_initPowK
+  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ :=
+    runNativeShared realizesBounded_initPowK.toRealizes
   obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun 64 testInitEnv ⟨testMem0, 90⟩
     (fun i => by fin_cases i <;> decide) testState0_wf
     ⟨2, rfl, testValid4, testState0_wf⟩ hft.validHistory
@@ -137,7 +138,8 @@ theorem test_native_initChoose :
       y.mem 80 = 42 ∧ y.mem ≠ x.mem ∧ y ≠ x := by
   have hft := initChooseProg_framedTriple (X := 2) (env := testInitEnv) (s := ⟨testMem0, 90⟩)
     testValid4 testState0_wf
-  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ := runNativeShared realizes_initChoose
+  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ :=
+    runNativeShared realizesBounded_initChoose.toRealizes
   obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun 64 testInitEnv ⟨testMem0, 90⟩
     (fun i => by fin_cases i <;> decide) testState0_wf
     ⟨2, rfl, testValid4, testState0_wf⟩ hft.validHistory
