@@ -9,13 +9,12 @@ module
 
 public import CslibFrontier.Privacy.DifferentialPrivacy.ExponentialMechanism
 public import CslibFrontier.Privacy.DifferentialPrivacy.ZeroConcentrated
+import CslibFrontier.Probability.HoeffdingStep
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Map
-import Mathlib.Probability.Moments.SubGaussian
-import Mathlib.Probability.ProbabilityMassFunction.Integrals
 
 /-!
-# Bounded-range differential privacy, sharp zCDP conversion, and peeling top-`k` selection
+# Bounded-range differential privacy, `(ε² / 8)`-zCDP conversion, and peeling top-`k` selection
 
 A randomized mechanism `M : D → PMF R` satisfies `ε`-*bounded-range* privacy (`ε`-BR) relative to
 an adjacency relation `Adj` when `0 ≤ ε` and, for every adjacent pair `(x, y)` and every pair of
@@ -34,7 +33,7 @@ mechanism for a symmetric adjacency relation is `2ε`-BR
 likelihood ratio lies in a shifted interval `[t - ε, t]` for some `t ∈ [0, ε]`
 (`BoundedRange.exists_log_ratio_mem_Icc`)
 [DurfeeRogers2019, Corollary 4.2; CesarRogers2020, Lemma 2.1]. Because the privacy loss lies in an
-interval of width `ε` rather than `2ε`, Hoeffding's lemma gives a `4×` sharper quadratic zCDP
+interval of width `ε` rather than `2ε`, Hoeffding's lemma gives a `4×` smaller quadratic zCDP
 conversion: every `ε`-BR mechanism satisfies `(ε ^ 2 / 8)`-zCDP
 (`BoundedRange.zeroConcentratedDP`, via `renyiDiv_le_of_boundedRange`)
 [CesarRogers2020, Lemma 3.2 and §3, pp. 9 and 12], compared to `(ε ^ 2 / 2)`-zCDP for generic pure
@@ -42,8 +41,10 @@ conversion: every `ε`-BR mechanism satisfies `(ε ^ 2 / 8)`-zCDP
 composition, `εᵢ`-BR rounds compose to `(∑ i < k, εᵢ ^ 2 / 8)`-zCDP
 (`BoundedRange.zeroConcentratedDP_adaptiveComposition`) and hence to
 `((∑ i < k, εᵢ ^ 2) / 8 + √((∑ i < k, εᵢ ^ 2) * log (1 / δ) / 2), δ)`-DP for `0 < δ`
-(`BoundedRange.differentiallyPrivate_adaptiveComposition`), sharpening the drift term of
-[DurfeeRogers2019, Lemma 4.4] from `∑ εᵢ ^ 2 / 2` to `∑ εᵢ ^ 2 / 8`.
+(`BoundedRange.differentiallyPrivate_adaptiveComposition`), sharpening the drift term of the third
+branch of [DurfeeRogers2019, Lemma 4.4] from `∑ εᵢ ^ 2 / 2` to `∑ εᵢ ^ 2 / 8` (the pure `∑ εᵢ`
+branch, the `∑ εᵢ (e^{εᵢ} - 1) / (e^{εᵢ} + 1)` branch, and the `min` of Lemma 4.4 are not
+formalized).
 
 For a utility score `u : D → R → ℝ`, `RangeSensitivity Adj u Δ` bounds the score-difference spread
 `(u x r₁ - u y r₁) - (u x r₂ - u y r₂) ≤ Δ` across pairs of outcomes
@@ -55,9 +56,9 @@ spreads, `exponentialMechanism u Δ ε` (which uses the Dwork–Roth `ε / (2 * 
 and `(ε ^ 2 / 8)`-zCDP under `PointwiseSensitivity Adj u Δ` (`boundedRange_exponentialMechanism`,
 `zeroConcentratedDP_exponentialMechanism`), and `(ε / 2)`-BR and `(ε ^ 2 / 32)`-zCDP under
 `RangeSensitivity Adj u Δ` (`boundedRange_exponentialMechanism_of_rangeSensitivity`,
-`zeroConcentratedDP_exponentialMechanism_of_rangeSensitivity`); scaling `Δ` to `Δ / 2` recovers the
-`exp (ε * u x r / Δ)` parameterization of [DurfeeRogers2019, Definition 4.1, Lemma 4.3] and
-[CesarRogers2020, Definition 2.3].
+`zeroConcentratedDP_exponentialMechanism_of_rangeSensitivity`); substituting `2 * ε` for `ε`
+recovers the `exp (ε * u x r / Δ)` parameterization of [DurfeeRogers2019, Definition 4.1, Lemma
+4.3] and [CesarRogers2020, Definition 2.3].
 
 Iterating the exponential mechanism without replacement over the remaining candidates gives the
 known-domain *peeling exponential mechanism* for top-`k` selection (`peelingExponentialMechanism`,
@@ -66,7 +67,7 @@ defined via `adaptiveComposition` over `peelingStep`, matching `pEM^k_q` in
 `k ≤ |R|`, every supported output has length `k` and distinct entries
 (`peelingExponentialMechanism_nodup`). It satisfies `(k * ε, 0)`-DP
 (`differentiallyPrivate_peelingExponentialMechanism`), `(k * ε ^ 2 / 8)`-zCDP
-(`zeroConcentratedDP_peelingExponentialMechanism`), sharpened approximate DP
+(`zeroConcentratedDP_peelingExponentialMechanism`), sharpened third-branch approximate DP
 (`differentiallyPrivate_peelingExponentialMechanism_approx`), and a union-bound top-`k` utility
 guarantee: against any score threshold `τ` met by at least `k` elements, every selected element has
 score above `τ - (2 Δ / ε) * (log |R| + t)` except with probability at most `k * exp (-t)`
@@ -101,13 +102,14 @@ here.
   [CesarRogers2020, Lemma 3.2 and §3, p. 12].
 * `Cslib.Privacy.BoundedRange.zeroConcentratedDP_adaptiveComposition`,
   `Cslib.Privacy.BoundedRange.differentiallyPrivate_adaptiveComposition`: adaptive composition of
-  bounded-range mechanisms via zCDP [CesarRogers2020, §3; sharpening DurfeeRogers2019, Lemma 4.4].
+  bounded-range mechanisms via zCDP [CesarRogers2020, §3; sharpening the third branch of
+  DurfeeRogers2019, Lemma 4.4].
 * `Cslib.Privacy.boundedRange_exponentialMechanism`,
   `Cslib.Privacy.boundedRange_exponentialMechanism_of_rangeSensitivity`,
   `Cslib.Privacy.zeroConcentratedDP_exponentialMechanism`,
   `Cslib.Privacy.zeroConcentratedDP_exponentialMechanism_of_rangeSensitivity`: bounded-range and
-  sharp zCDP guarantees for `exponentialMechanism` [DurfeeRogers2019, Lemma 4.3; CesarRogers2020,
-  §§2–3].
+  `(ε² / 8)` / `(ε² / 32)` zCDP guarantees for `exponentialMechanism` [DurfeeRogers2019, Lemma 4.3;
+  CesarRogers2020, §§2–3].
 * `Cslib.Privacy.peelingExponentialMechanism_nodup`,
   `Cslib.Privacy.differentiallyPrivate_peelingExponentialMechanism`,
   `Cslib.Privacy.zeroConcentratedDP_peelingExponentialMechanism`,
@@ -247,94 +249,62 @@ private theorem exists_log_ratio_mem_Icc_pmf {p q : PMF R} {ε : ℝ}
 theorem renyiDiv_le_of_boundedRange {p q : PMF R} {ε α : ℝ} (hα : 1 < α)
     (hbr : ∀ r₁ r₂ : R, p r₁ * q r₂ ≤ ENNReal.ofReal (Real.exp ε) * (q r₁ * p r₂)) :
     Probability.PMF.renyiDiv α p q ≤ ENNReal.ofReal (ε ^ 2 / 8 * α) := by
-  classical
-  let _ : MeasurableSpace R := ⊤
-  have _ : MeasurableSingletonClass R := ⟨fun _ => trivial⟩
   have hsupp : p.support = q.support := support_eq_of_boundedRange_pmf hbr
   obtain ⟨t, ht, hL_Icc⟩ := exists_log_ratio_mem_Icc_pmf hbr
   have hε : 0 ≤ ε := ht.1.trans ht.2
-  let L : R → ℝ := fun r =>
-    if r ∈ p.support then Real.log ((p r).toReal / (q r).toReal) else t
-  have hL_mem : ∀ r, L r ∈ Set.Icc (t - ε) t := fun r => by
-    dsimp only [L]
-    split_ifs with hr
-    · exact hL_Icc r hr
-    · exact ⟨by linarith, le_rfl⟩
-  have hL_ae : ∀ᵐ r ∂p.toMeasure, L r ∈ Set.Icc (t - ε) t := Filter.Eventually.of_forall hL_mem
-  have hL_meas : AEMeasurable L p.toMeasure := measurable_from_top.aemeasurable
-  have hsg := ProbabilityTheory.hasSubgaussianMGF_of_mem_Icc hL_meas hL_ae
-  set μ : ℝ := ∫ r, L r ∂p.toMeasure
-  have hvar : (((‖t - (t - ε)‖₊ / 2) ^ 2 : NNReal) : ℝ) = ε ^ 2 / 4 := by
-    rw [show t - (t - ε) = ε by ring]
-    push_cast
-    rw [Real.norm_of_nonneg hε]
+  let L : R → ℝ := fun r => Real.log ((p r).toReal / (q r).toReal)
+  set μ : ℝ := ∑' r, (p r).toReal * L r
+  have hmgf : ∀ s : ℝ,
+      ∑' r, p r * ENNReal.ofReal (Real.exp (s * L r)) ≤
+        ENNReal.ofReal (Real.exp (s * μ + s ^ 2 * ε ^ 2 / 8)) := fun s => by
+    have h1 := Probability.PMF.tsum_mul_exp_sub_mean_le p L hL_Icc s
+    have h2 : ENNReal.ofReal (Real.exp (s * μ)) *
+        ∑' r, p r * ENNReal.ofReal (Real.exp (s * (L r - μ))) ≤
+        ENNReal.ofReal (Real.exp (s * μ)) *
+          ENNReal.ofReal (Real.exp (s ^ 2 * (t - (t - ε)) ^ 2 / 8)) := by
+      gcongr
+    rw [← ENNReal.tsum_mul_left, ← ENNReal.ofReal_mul (Real.exp_pos _).le, ← Real.exp_add] at h2
+    refine le_trans (le_of_eq (tsum_congr fun r => ?_))
+      (h2.trans_eq (congrArg ENNReal.ofReal (congrArg Real.exp (by ring))))
+    rw [mul_left_comm, ← ENNReal.ofReal_mul (Real.exp_pos _).le, ← Real.exp_add]
+    congr 3
     ring
-  have hmgf_bound : ∀ s : ℝ,
-      ∫ r, Real.exp (s * L r) ∂p.toMeasure ≤ Real.exp (s * μ + ε ^ 2 * s ^ 2 / 8) := fun s => by
-    have h1 := hsg.mgf_le s
-    rw [ProbabilityTheory.mgf] at h1
-    have hfactor : ∫ r, Real.exp (s * (L r - μ)) ∂p.toMeasure =
-        Real.exp (-(s * μ)) * ∫ r, Real.exp (s * L r) ∂p.toMeasure := by
-      rw [← integral_const_mul]
-      refine integral_congr_ae (Filter.Eventually.of_forall fun r => ?_)
-      change Real.exp (s * (L r - μ)) = Real.exp (-(s * μ)) * Real.exp (s * L r)
-      rw [← Real.exp_add]
-      congr 1
-      ring
-    rw [hfactor] at h1
-    have h2 := mul_le_mul_of_nonneg_left h1 (Real.exp_pos (s * μ)).le
-    rw [← mul_assoc, ← Real.exp_add, add_neg_cancel, Real.exp_zero, one_mul, ← Real.exp_add,
-      hvar] at h2
-    exact h2.trans_eq (congrArg Real.exp (by ring))
-  have hint_exp : ∀ s : ℝ, Integrable (fun r => Real.exp (s * L r)) p.toMeasure := fun s =>
-    ProbabilityTheory.integrable_exp_mul_of_mem_Icc hL_meas hL_ae
   have hμ_le : μ ≤ ε ^ 2 / 8 := by
-    have hsum1 : ∫ r, Real.exp (-1 * L r) ∂p.toMeasure = 1 := by
-      calc ∫ r, Real.exp (-1 * L r) ∂p.toMeasure
-          = ∑' r, (p r).toReal • Real.exp (-1 * L r) := PMF.integral_eq_tsum p _ (hint_exp (-1))
-        _ = ∑' r, (q r).toReal := by
-            refine tsum_congr fun r => ?_
-            dsimp only [L]
-            rw [smul_eq_mul]
-            by_cases hr : r ∈ p.support
-            · have hp : 0 < (p r).toReal := ENNReal.toReal_pos hr (p.apply_ne_top r)
-              have hq : 0 < (q r).toReal :=
-                ENNReal.toReal_pos ((Set.ext_iff.mp hsupp r).mp hr) (q.apply_ne_top r)
-              simp only [hr, ↓reduceIte, neg_one_mul, Real.exp_neg, Real.exp_log (div_pos hp hq),
-                inv_div]
-              field_simp [hp.ne']
-            · simp [not_not.mp hr, not_not.mp ((Set.ext_iff.mp hsupp r).not.mp hr)]
-        _ = 1 := by rw [← ENNReal.tsum_toReal_eq q.apply_ne_top, q.tsum_coe, ENNReal.toReal_one]
-    linarith [Real.one_le_exp_iff.mp (hsum1 ▸ hmgf_bound (-1))]
-  have ht_pos : 0 < α - 1 := sub_pos.mpr hα
+    have hsum1 : ∑' r, p r * ENNReal.ofReal (Real.exp (-1 * L r)) = 1 := by
+      calc ∑' r, p r * ENNReal.ofReal (Real.exp (-1 * L r))
+          = ∑' r, q r := by
+              refine tsum_congr fun r => ?_
+              by_cases hr : r ∈ p.support
+              · have hp : 0 < (p r).toReal := ENNReal.toReal_pos hr (p.apply_ne_top r)
+                have hq : 0 < (q r).toReal :=
+                  ENNReal.toReal_pos ((Set.ext_iff.mp hsupp r).mp hr) (q.apply_ne_top r)
+                rw [neg_one_mul, Real.exp_neg, Real.exp_log (div_pos hp hq), inv_div]
+                nth_rw 1 [← ENNReal.ofReal_toReal (p.apply_ne_top r)]
+                rw [← ENNReal.ofReal_mul hp.le, mul_div_cancel₀ _ hp.ne',
+                  ENNReal.ofReal_toReal (q.apply_ne_top r)]
+              · simp [not_not.mp hr, not_not.mp ((Set.ext_iff.mp hsupp r).not.mp hr)]
+        _ = 1 := q.tsum_coe
+    have h1 : ENNReal.ofReal 1 ≤ ENNReal.ofReal (Real.exp (-1 * μ + (-1) ^ 2 * ε ^ 2 / 8)) := by
+      simpa only [ENNReal.ofReal_one, hsum1] using hmgf (-1)
+    have h1' : (1 : ℝ) ≤ Real.exp (-1 * μ + (-1) ^ 2 * ε ^ 2 / 8) :=
+      (ENNReal.ofReal_le_ofReal_iff (Real.exp_pos _).le).mp h1
+    linarith [Real.one_le_exp_iff.mp h1']
   rw [Probability.PMF.renyiDiv_le_ofReal_iff hα p q (by positivity)]
   have hmom_eq : Probability.renyiMoment α p q =
-      ENNReal.ofReal (∫ r, Real.exp ((α - 1) * L r) ∂p.toMeasure) := by
-    rw [PMF.integral_eq_tsum p _ (hint_exp (α - 1)), Probability.renyiMoment]
-    have hsumm : Summable (fun r => (p r).toReal * Real.exp ((α - 1) * L r)) :=
-      Summable.of_nonneg_of_le (fun r => mul_nonneg ENNReal.toReal_nonneg (Real.exp_pos _).le)
-        (fun r => mul_le_mul_of_nonneg_left
-          (Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_left (hL_mem r).2 ht_pos.le))
-          ENNReal.toReal_nonneg)
-        ((ENNReal.summable_toReal (p.tsum_coe.trans_ne ENNReal.one_ne_top)).mul_right _)
-    simp_rw [smul_eq_mul]
-    rw [ENNReal.ofReal_tsum_of_nonneg
-      (fun r => mul_nonneg ENNReal.toReal_nonneg (Real.exp_pos _).le) hsumm]
+      ∑' r, p r * ENNReal.ofReal (Real.exp ((α - 1) * L r)) := by
+    rw [Probability.renyiMoment]
     refine tsum_congr fun r => ?_
-    dsimp only [L]
     by_cases hr : r ∈ p.support
     · have hp : 0 < (p r).toReal := ENNReal.toReal_pos hr (p.apply_ne_top r)
       have hq : 0 < (q r).toReal :=
         ENNReal.toReal_pos ((Set.ext_iff.mp hsupp r).mp hr) (q.apply_ne_top r)
       have hdiv : 0 < (p r).toReal / (q r).toReal := div_pos hp hq
-      simp only [hr, ↓reduceIte]
-      rw [mul_comm (α - 1), ← Real.rpow_def_of_pos hdiv, ENNReal.ofReal_mul hp.le,
-        ENNReal.ofReal_toReal (p.apply_ne_top r), ← ENNReal.ofReal_rpow_of_pos hdiv,
+      rw [mul_comm (α - 1), ← Real.rpow_def_of_pos hdiv, ← ENNReal.ofReal_rpow_of_pos hdiv,
         ENNReal.ofReal_div_of_pos hq, ENNReal.ofReal_toReal (p.apply_ne_top r),
         ENNReal.ofReal_toReal (q.apply_ne_top r)]
     · simp [not_not.mp hr]
   rw [hmom_eq]
-  refine ENNReal.ofReal_le_ofReal ((hmgf_bound (α - 1)).trans (Real.exp_le_exp.mpr ?_))
+  refine (hmgf (α - 1)).trans (ENNReal.ofReal_le_ofReal (Real.exp_le_exp.mpr ?_))
   nlinarith
 
 end DistributionLevel
@@ -428,9 +398,9 @@ theorem prod {R₁ R₂ : Type v} {M₁ : D → PMF R₁} {M₂ : D → PMF R₂
     _ = ENNReal.ofReal (Real.exp ε₁) * ENNReal.ofReal (Real.exp ε₂) *
           (M₁ y a₁ * M₂ y b₁ * (M₁ x a₂ * M₂ x b₂)) := by ring
 
-/-- **Sharp bounded-range to zCDP conversion** [CesarRogers2020, Lemma 3.2 and §3, pp. 9 and 12]:
-every `ε`-bounded-range mechanism satisfies `(ε ^ 2 / 8)`-zCDP, a `4×` improvement over the generic
-pure-DP conversion (`ε ^ 2 / 2`). -/
+/-- **Bounded-range to `(ε² / 8)`-zCDP conversion** [CesarRogers2020, Lemma 3.2 and §3, pp. 9 and
+12]: every `ε`-bounded-range mechanism satisfies `(ε ^ 2 / 8)`-zCDP, a `4×` improvement over the
+generic pure-DP conversion (`ε ^ 2 / 2`). -/
 theorem zeroConcentratedDP (h : BoundedRange Adj M ε) :
     ZeroConcentratedDP Adj M (ε ^ 2 / 8) :=
   ⟨by positivity, fun _ _ hxy _ hα => renyiDiv_le_of_boundedRange hα (h.bound hxy)⟩
@@ -458,10 +428,12 @@ private theorem two_mul_sqrt_div_eight (a b : ℝ) :
         ring
 
 /-- **Adaptive composition of bounded-range mechanisms in approximate DP**
-([CesarRogers2020, §3, Lemmas 3.2 and 3.4]; sharpening the drift term of
+([CesarRogers2020, §3, Lemmas 3.2 and 3.4]; sharpening the drift term of the third branch of
 [DurfeeRogers2019, Lemma 4.4] from `∑ εᵢ ^ 2 / 2` to `∑ εᵢ ^ 2 / 8`): for `0 < δ`, `k` adaptive
 `εᵢ`-bounded-range rounds satisfy
-`((∑ i < k, (ε i) ^ 2) / 8 + √((∑ i < k, (ε i) ^ 2) * log (1 / δ) / 2), ofReal δ)`-DP. -/
+`((∑ i < k, (ε i) ^ 2) / 8 + √((∑ i < k, (ε i) ^ 2) * log (1 / δ) / 2), ofReal δ)`-DP.
+The pure `∑ εᵢ` branch, the `∑ εᵢ (e^{εᵢ} - 1) / (e^{εᵢ} + 1)` branch, and the `min` of
+[DurfeeRogers2019, Lemma 4.4] are not formalized here. -/
 theorem differentiallyPrivate_adaptiveComposition {M : List R → D → PMF R} {ε : ℕ → ℝ} (k : ℕ)
     {δ : ℝ} (hδ : 0 < δ)
     (h : ∀ history : List R,
@@ -540,8 +512,8 @@ variable {D R : Type*} [Fintype R] [Nonempty R]
 /-- **Exponential mechanism is bounded-range under range sensitivity**
 [DurfeeRogers2019, Lemma 4.3; CesarRogers2020, §2, p. 5]: under `RangeSensitivity Adj u Δ` with
 `0 < Δ` and `0 ≤ ε`, `exponentialMechanism u Δ ε` (using Dwork–Roth `2Δ` scaling) is
-`(ε / 2)`-bounded-range. Setting `Δ' = Δ / 2` gives `ε`-bounded-range for
-`exp (ε * u x r / Δ)`. -/
+`(ε / 2)`-bounded-range. Substituting `2 * ε` for `ε` gives `ε`-bounded-range for
+`exponentialMechanism u Δ (2 * ε)` (weights proportional to `exp (ε * u x r / Δ)`). -/
 theorem boundedRange_exponentialMechanism_of_rangeSensitivity {Adj : D → D → Prop}
     {u : D → R → ℝ} {Δ ε : ℝ} (hΔ : 0 < Δ) (hε : 0 ≤ ε) (hu : RangeSensitivity Adj u Δ) :
     BoundedRange Adj (exponentialMechanism u Δ ε) (ε / 2) := by
@@ -597,17 +569,18 @@ theorem boundedRange_exponentialMechanism {Adj : D → D → Prop} {u : D → R 
       field_simp [hΔ.ne']
   simpa only [heq, mul_div_cancel_left₀ ε (two_ne_zero : (2 : ℝ) ≠ 0)] using h
 
-/-- **Sharp zCDP for the exponential mechanism** [CesarRogers2020, §§2–3, pp. 5, 9, and 12]: under
-`PointwiseSensitivity Adj u Δ` (`0 < Δ`, `0 ≤ ε`), `exponentialMechanism u Δ ε` satisfies
-`(ε ^ 2 / 8)`-zCDP (improving `4×` over pure-DP conversion). -/
+/-- **`(ε² / 8)`-zCDP for the exponential mechanism** [CesarRogers2020, §§2–3, pp. 5, 9, and 12]:
+under `PointwiseSensitivity Adj u Δ` (`0 < Δ`, `0 ≤ ε`), `exponentialMechanism u Δ ε` satisfies
+`(ε ^ 2 / 8)`-zCDP (`4×` smaller than the pure-DP `ε ^ 2 / 2` conversion). -/
 theorem zeroConcentratedDP_exponentialMechanism {Adj : D → D → Prop} {u : D → R → ℝ}
     {Δ ε : ℝ} (hΔ : 0 < Δ) (hε : 0 ≤ ε) (hu : PointwiseSensitivity Adj u Δ) :
     ZeroConcentratedDP Adj (exponentialMechanism u Δ ε) (ε ^ 2 / 8) :=
   (boundedRange_exponentialMechanism hΔ hε hu).zeroConcentratedDP
 
-/-- **Sharp zCDP for the exponential mechanism under range sensitivity**: under
+/-- **`(ε² / 32)`-zCDP for the exponential mechanism under range sensitivity**: under
 `RangeSensitivity Adj u Δ` (`0 < Δ`, `0 ≤ ε`), `exponentialMechanism u Δ ε` satisfies
-`(ε ^ 2 / 32)`-zCDP (and `exponentialMechanism u (Δ / 2) ε` satisfies `(ε ^ 2 / 8)`-zCDP). -/
+`(ε ^ 2 / 32)`-zCDP (substituting `2 * ε` for `ε` gives `(ε ^ 2 / 8)`-zCDP for
+`exponentialMechanism u Δ (2 * ε)`). -/
 theorem zeroConcentratedDP_exponentialMechanism_of_rangeSensitivity {Adj : D → D → Prop}
     {u : D → R → ℝ} {Δ ε : ℝ} (hΔ : 0 < Δ) (hε : 0 ≤ ε) (hu : RangeSensitivity Adj u Δ) :
     ZeroConcentratedDP Adj (exponentialMechanism u Δ ε) (ε ^ 2 / 32) := by
@@ -783,7 +756,7 @@ theorem differentiallyPrivate_peelingExponentialMechanism {Adj : D → D → Pro
   rw [hfn]
   simpa only [Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_zero] using h
 
-/-- **Sharp zCDP of the peeling exponential mechanism**
+/-- **`(k ε² / 8)`-zCDP of the peeling exponential mechanism**
 ([CesarRogers2020, §3]; via bounded-range composition): under `PointwiseSensitivity Adj u Δ`
 (`0 < Δ`, `0 ≤ ε`), `peelingExponentialMechanism u Δ ε k` is `(k * ε ^ 2 / 8)`-zCDP. -/
 theorem zeroConcentratedDP_peelingExponentialMechanism {Adj : D → D → Prop} {u : D → R → ℝ}
@@ -797,9 +770,9 @@ theorem zeroConcentratedDP_peelingExponentialMechanism {Adj : D → D → Prop} 
   rw [hfn]
   simpa only [Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_div_assoc] using h
 
-/-- **Sharp zCDP of the peeling exponential mechanism under range sensitivity**: under
+/-- **`(k ε² / 32)`-zCDP of the peeling exponential mechanism under range sensitivity**: under
 `RangeSensitivity Adj u Δ` (`0 < Δ`, `0 ≤ ε`), `peelingExponentialMechanism u Δ ε k` is
-`(k * ε ^ 2 / 32)`-zCDP (and scaling `Δ` to `Δ / 2` gives `(k * ε ^ 2 / 8)`-zCDP for monotonic
+`(k * ε ^ 2 / 32)`-zCDP (substituting `2 * ε` for `ε` gives `(k * ε ^ 2 / 8)`-zCDP for monotonic
 scores in the `exp (ε * u x r / Δ)` parameterization of [DurfeeRogers2019, §4.1]). -/
 theorem zeroConcentratedDP_peelingExponentialMechanism_of_rangeSensitivity {Adj : D → D → Prop}
     {u : D → R → ℝ} {Δ ε : ℝ} (hΔ : 0 < Δ) (hε : 0 ≤ ε) (hu : RangeSensitivity Adj u Δ) (k : ℕ) :
@@ -813,11 +786,13 @@ theorem zeroConcentratedDP_peelingExponentialMechanism_of_rangeSensitivity {Adj 
   simpa only [Finset.sum_const, Finset.card_range, nsmul_eq_mul,
     show (k : ℝ) * ((ε / 2) ^ 2 / 8) = k * ε ^ 2 / 32 by ring] using h
 
-/-- **Sharpened approximate DP of the peeling exponential mechanism**
-([CesarRogers2020, §3]; sharpening [DurfeeRogers2019, Lemma 4.4 and Corollary 4.1]): under
-`PointwiseSensitivity Adj u Δ` (`0 < Δ`, `0 ≤ ε`) and `0 < δ`,
-`peelingExponentialMechanism u Δ ε k` is
-`(k * ε ^ 2 / 8 + ε * √(k * log (1 / δ) / 2), ofReal δ)`-DP. -/
+/-- **Sharpened third-branch approximate DP of the peeling exponential mechanism**
+([CesarRogers2020, §3]; sharpening the drift term of the third branch of
+[DurfeeRogers2019, Lemma 4.4 and Corollary 4.1]): under `PointwiseSensitivity Adj u Δ`
+(`0 < Δ`, `0 ≤ ε`) and `0 < δ`, `peelingExponentialMechanism u Δ ε k` is
+`(k * ε ^ 2 / 8 + ε * √(k * log (1 / δ) / 2), ofReal δ)`-DP. The pure `k * ε` branch, the
+`k * ε * (e^ε - 1) / (e^ε + 1)` branch, and the `min` of [DurfeeRogers2019, Lemma 4.4] are not
+formalized here. -/
 theorem differentiallyPrivate_peelingExponentialMechanism_approx {Adj : D → D → Prop}
     {u : D → R → ℝ} {Δ ε δ : ℝ} (hΔ : 0 < Δ) (hε : 0 ≤ ε) (hδ : 0 < δ)
     (hu : PointwiseSensitivity Adj u Δ) (k : ℕ) :
@@ -907,17 +882,21 @@ theorem peelingExponentialMechanism_toOuterMeasure_exists_utility_le {u : D → 
           push_cast
           ring
 
-/-- **Failure-probability `β` form of top-`k` peeling utility**: for `0 < k`, `0 < β`, and any
-threshold `τ` met by at least `k` elements, every element selected by
-`peelingExponentialMechanism u Δ ε k x` has utility strictly above
-`τ - (2 Δ / ε) * log (k * |R| / β)` except with probability at most `ofReal β`. -/
+/-- **Failure-probability `β` form of top-`k` peeling utility**: for `0 < β` and any threshold `τ`
+met by at least `k` elements, every element selected by `peelingExponentialMechanism u Δ ε k x` has
+utility strictly above `τ - (2 Δ / ε) * log (k * |R| / β)` except with probability at most
+`ofReal β`. -/
 theorem peelingExponentialMechanism_toOuterMeasure_utility_le_beta {u : D → R → ℝ}
-    {Δ ε τ β : ℝ} (hΔ : 0 < Δ) (hε : 0 < ε) (hβ : 0 < β) (x : D) {k : ℕ} (hk : 0 < k)
+    {Δ ε τ β : ℝ} (hΔ : 0 < Δ) (hε : 0 < ε) (hβ : 0 < β) (x : D) {k : ℕ}
     (hτ : k ≤ (Finset.univ.filter fun r : R => τ ≤ u x r).card) :
     (peelingExponentialMechanism u Δ ε k x).toOuterMeasure
         {l : List R | ∃ r ∈ l,
           u x r ≤ τ - 2 * Δ / ε * Real.log ((k : ℝ) * Fintype.card R / β)} ≤
       ENNReal.ofReal β := by
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · rw [peelingExponentialMechanism_eq_adaptiveComposition, adaptiveComposition_zero,
+      PMF.toOuterMeasure_pure_apply]
+    simp
   have hkpos : (0 : ℝ) < k := Nat.cast_pos.mpr hk
   have hRpos : (0 : ℝ) < Fintype.card R := Nat.cast_pos.mpr Fintype.card_pos
   have hlog : Real.log (Fintype.card R) + Real.log ((k : ℝ) / β) =
@@ -940,27 +919,44 @@ end PeelingTopK
 
 /-- Concrete witness: a 3-candidate top-2 peeling exponential mechanism with sensitivity `1` at
 `ε = 1` satisfies `1`-bounded-range per step, `(1 / 4)`-zCDP, pure `(2, 0)`-DP, distinct 2-item
-outputs, and nontrivial top-2 utility (failure probability `< 1`). -/
+outputs on its support, and top-2 utility failure probability `≤ 1 / 2` on a genuinely nonempty
+failure event (witnessed by `[2, 0]`, which contains candidate `2` of score `0`). -/
 private example :
     let u : Bool → Fin 3 → ℝ := fun b r =>
       if r = 0 then (if b then 100 else 99)
       else if r = 1 then (if b then 98 else 99)
       else 0
+    let bad : Set (List (Fin 3)) :=
+      {l : List (Fin 3) | ∃ r ∈ l, u true r ≤ 98 - 2 * Real.log (2 * 3 / (1 / 2))}
     PointwiseSensitivity (fun _ _ : Bool => True) u 1 ∧
+      (∀ h, BoundedRange (fun _ _ : Bool => True) (peelingStep u 1 1 h) 1) ∧
       ZeroConcentratedDP (fun _ _ : Bool => True) (peelingExponentialMechanism u 1 1 2) (1 / 4) ∧
       DifferentiallyPrivate (fun _ _ : Bool => True) (peelingExponentialMechanism u 1 1 2) 2 0 ∧
-      (peelingExponentialMechanism u 1 1 2 true).toOuterMeasure
-          {l : List (Fin 3) | ∃ r ∈ l, u true r ≤ 98 - 2 * Real.log (2 * 3 / (1 / 2))} ≤
-        ENNReal.ofReal (1 / 2) := by
-  intro u
+      (∀ l ∈ (peelingExponentialMechanism u 1 1 2 true).support, l.length = 2 ∧ l.Nodup) ∧
+      [(2 : Fin 3), 0] ∈ bad ∧
+      (peelingExponentialMechanism u 1 1 2 true).toOuterMeasure bad ≤ ENNReal.ofReal (1 / 2) := by
+  intro u bad
   have hu : PointwiseSensitivity (fun _ _ : Bool => True) u 1 := by
     intro x y _ r
     fin_cases r <;> cases x <;> cases y <;> norm_num [u]
-  refine ⟨hu, ?_, ?_, ?_⟩
+  refine ⟨hu, fun h => boundedRange_peelingStep one_pos zero_le_one hu h, ?_, ?_, ?_, ?_, ?_⟩
   · simpa only [show ((2 : ℕ) : ℝ) * 1 ^ 2 / 8 = 1 / 4 by norm_num] using
       zeroConcentratedDP_peelingExponentialMechanism (Δ := 1) (ε := 1) one_pos zero_le_one hu 2
   · simpa only [show ((2 : ℕ) : ℝ) * 1 = 2 by norm_num] using
       differentiallyPrivate_peelingExponentialMechanism (Δ := 1) (ε := 1) one_pos zero_le_one hu 2
+  · intro l hl
+    exact ⟨peelingExponentialMechanism_length u 1 1 2 true hl,
+      peelingExponentialMechanism_nodup u 1 1 (by decide : 2 ≤ Fintype.card (Fin 3)) true hl⟩
+  · refine ⟨(2 : Fin 3), by simp, ?_⟩
+    have hlog12 : Real.log (2 * 3 / (1 / 2)) < 4 := by
+      rw [show (2 : ℝ) * 3 / (1 / 2) = 12 by norm_num, Real.log_lt_iff_lt_exp (by norm_num)]
+      have h2 : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
+      have hpow : (2 : ℝ) ^ 4 ≤ Real.exp 4 := by
+        simpa only [← Real.exp_natCast_mul, Nat.cast_ofNat, mul_one] using
+          pow_le_pow_left₀ (by norm_num) h2 4
+      linarith [show (12 : ℝ) < 2 ^ 4 by norm_num]
+    norm_num [u]
+    linarith
   · have hτ : 2 ≤ (Finset.univ.filter fun r : Fin 3 => (98 : ℝ) ≤ u true r).card := by
       have hsub : ({(0 : Fin 3), 1} : Finset (Fin 3)) ⊆
           Finset.univ.filter fun r : Fin 3 => (98 : ℝ) ≤ u true r := by
@@ -969,9 +965,9 @@ private example :
         rcases hr with rfl | rfl <;> norm_num [u]
       exact (by decide : 2 ≤ ({(0 : Fin 3), 1} : Finset (Fin 3)).card).trans
         (Finset.card_le_card hsub)
-    simpa only [mul_one, div_one, Fintype.card_fin, Nat.cast_ofNat] using
+    simpa only [bad, mul_one, div_one, Fintype.card_fin, Nat.cast_ofNat] using
       peelingExponentialMechanism_toOuterMeasure_utility_le_beta
         (u := u) (Δ := 1) (ε := 1) (τ := 98) (β := 1 / 2)
-        one_pos one_pos (by norm_num) true (by decide : 0 < 2) hτ
+        one_pos one_pos (by norm_num) true hτ
 
 end Cslib.Privacy

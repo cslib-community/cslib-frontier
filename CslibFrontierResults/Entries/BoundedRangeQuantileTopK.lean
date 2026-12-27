@@ -15,15 +15,17 @@ import CslibFrontier.Privacy.DifferentialPrivacy.PrivateQuantile
 -/
 
 register_result "bounded-range-zcdp-peeling-topk" where
-  title := "Bounded-range privacy, sharp zCDP conversion, exponential mechanism, and peeling top-k \
-    selection"
+  title := "Bounded-range privacy, (ε² / 8)-zCDP conversion, exponential mechanism, and peeling \
+    top-k selection"
   topic := "differential privacy"
   sources := [
     { paper := DurfeeRogers2019,
-      theorem := "Section 4.1–4.2 Definition 4.2, Corollary 4.2, Lemma 4.3, and Lemma 4.4",
+      theorem := "Section 4.1–4.2 Definition 4.2, Corollary 4.2, Lemma 4.3, and Lemma 4.4 \
+        (third branch)",
       locator := "arXiv:1905.04273v2, §§4.1–4.2 and Appendix B.1–B.2, pp. 10–13, 35–37" },
     { paper := CesarRogers2020,
-      theorem := "Section 2 Definition 2.2, Lemma 2.1, Definition 2.3, and Section 3 Lemma 3.2",
+      theorem := "Section 2 Definition 2.2, Lemma 2.1, Definition 2.3, and Section 3 Lemmas 3.2 \
+        and 3.4",
       locator := "arXiv:2004.07223v3, §§2–3, pp. 5, 9, 11–12" }
   ]
   theorems := [
@@ -60,15 +62,17 @@ register_result "bounded-range-zcdp-peeling-topk" where
   scope := "Discrete mechanisms M : D → PMF R over arbitrary (D, Adj) using cross-multiplied ℝ≥0∞ \
     BoundedRange (with 0 ≤ ε) and 1-parameter ρ-zCDP (finite orders 1 < α). \
     BoundedRange.zeroConcentratedDP proves the 1-parameter (ε² / 8)-zCDP bound via Hoeffding's \
-    lemma without formalizing the negative-ξ refinement of CesarRogers2020 p. 12, set-wise \
-    adaptive parameter selection (§3), or optimal non-adaptive composition (§4); \
-    BoundedRange.differentiallyPrivate_adaptiveComposition sharpens DurfeeRogers2019 Lemma 4.4's \
-    drift term from ∑ εᵢ² / 2 to ∑ εᵢ² / 8. exponentialMechanism uses Dwork–Roth ε / (2 Δ) \
-    scaling (recovering DurfeeRogers2019 Definition 4.1's ε / Δ scaling at Δ / 2). \
-    peelingExponentialMechanism formalizes the known-domain discrete peeling mechanism pEM^k_q \
-    via adaptiveComposition (most-recent-first list order) with distinctness for k ≤ |R| and \
-    union-bound top-k utility; Gumbel-max equivalence (Lemma 4.2), unknown-domain LimitDom \
-    (Theorem 1), and pay-what-you-get composition (Theorem 2) are not formalized."
+    lemma (4× smaller than the pure-DP ε² / 2 bound) without formalizing the negative-ξ refinement \
+    of CesarRogers2020 p. 12, set-wise adaptive parameter selection (§3), or optimal non-adaptive \
+    composition (§4). BoundedRange.differentiallyPrivate_adaptiveComposition sharpens the drift \
+    term of the third branch of DurfeeRogers2019 Lemma 4.4 from ∑ εᵢ² / 2 to ∑ εᵢ² / 8; the pure \
+    ∑ εᵢ branch, the ∑ εᵢ (e^{εᵢ} - 1) / (e^{εᵢ} + 1) branch, and the min of Lemma 4.4 are not \
+    formalized. exponentialMechanism uses Dwork–Roth ε / (2 Δ) scaling (substituting 2 ε for ε \
+    recovers DurfeeRogers2019 Definition 4.1's ε / Δ scaling). peelingExponentialMechanism \
+    formalizes the known-domain discrete peeling mechanism pEM^k_q via adaptiveComposition \
+    (most-recent-first list order) with distinctness for k ≤ |R| and union-bound top-k utility; \
+    Gumbel-max equivalence (Lemma 4.2), unknown-domain LimitDom (Theorem 1), and pay-what-you-get \
+    composition (Theorem 2) are not formalized."
 
 register_result "private-quantiles-exponential-mechanism" where
   title := "Differentially private single and joint quantiles via the exponential mechanism"
@@ -103,14 +107,15 @@ register_result "private-quantiles-exponential-mechanism" where
     6-point report in PR description): SOURCE PASS against GillenwaterJosephKulesza2021 \
     arXiv:2102.08244v3 (SHA-256 c4d023c3, §§3.1, 4, and 5.1, pp. 4–5, 9–10: Lemmas 3–4, Lemma 6 \
     discussion, Lemma 7); ICML 2021 proceedings copy not inspected locally."
-  scope := "Discrete-candidate PMF analogues of the single-quantile and joint multi-quantile \
-    exponential mechanisms under swap adjacency (HammingAdjacent on ι → α) over an explicit finite \
-    nonempty candidate set cand : R → α and nondecreasing m-tuples OrderedCandidates cand m. \
-    Unlike GillenwaterJosephKulesza2021 §3.1's continuous Lebesgue density on [a, b]^m with data \
-    clamped to [a, b], extreme bins 0 and m are open-ended (x i < cand (o 0) and cand (o (m - 1)) \
-    ≤ x i), matching [a, o₁) and [oₘ, b] whenever data lie in [a, b]. Sensitivity is 1 for \
-    quantileUtility (Lemma 7) and 2 independent of m for jointQuantileUtility (Lemma 3), yielding \
-    pure (ε, 0)-DP, ε-BoundedRange, sharp (ε² / 8)-zCDP, and log |R| / m log |R| utility bounds. \
-    The continuous-to-interval equivalence (Lemma 5), dynamic-programming FFT sampler and \
-    O(m n log n + m² n) time / O(m² n) space bounds (Theorem 1), and add-remove sensitivity \
-    refinement are not formalized; sampling cost is not modelled."
+  scope := "Discrete-candidate PMF analogues of the single-quantile and joint multi-quantile M_Q \
+    (sampled by JointExp) exponential mechanisms under swap adjacency (HammingAdjacent on ι → α) \
+    over an explicit finite nonempty candidate set cand : R → α and nondecreasing m-tuples \
+    OrderedCandidates cand m. Unlike GillenwaterJosephKulesza2021 §3.1's continuous Lebesgue \
+    density on [a, b]^m with data clamped to [a, b], extreme bins 0 and m are open-ended \
+    (x i < cand (o 0) and cand (o (m - 1)) ≤ x i), matching [a, o₁) and [oₘ, b] whenever data lie \
+    in [a, b]. Sensitivity is 1 for quantileUtility (Lemma 7) and 2 independent of m for \
+    jointQuantileUtility (Lemma 3), yielding pure (ε, 0)-DP, ε-BoundedRange, (ε² / 8)-zCDP, and \
+    log |R| / m log |R| utility bounds. The continuous-to-interval equivalence (Lemma 5), \
+    dynamic-programming FFT sampler and O(m n log n + m² n) time / O(m² n) space bounds \
+    (Theorem 1), and add-remove sensitivity refinement are not formalized; sampling cost is not \
+    modelled."
