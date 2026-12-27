@@ -10475,6 +10475,16 @@ For Lemma 4.19 (p. 99), [DecisionTree/TermRestriction](../CslibFrontier/Computab
 For `p = 1/2`, retaining width at least a positive `w` requires at least `w` variables initially and survival of every literal, giving probability at most `(3/4)^w`.
 As in Definition 4.1, every variable occurs with at most one sign.
 The width counts each remaining literal once, as justified for consistent terms by `Term.length_dedup_of_consistent` in [DNF/ModelCount](../CslibFrontier/Logics/Propositional/DNF/ModelCount.lean).
+§4.4, pp. 101–102, Lemma 4.21, Theorem 4.22 and Lemma 4.23.
+[DecisionTree/RestrictionSpectrum](../CslibFrontier/Computability/DecisionTree/RestrictionSpectrum.lean) proves both lemmas using independent restrictions with free probability `p`.
+For a frequency `U`, let `X` count the surviving coordinates.
+The expectation of `2^(-X)` equals `(1-p/2)^|U|`, at most `2^(-k)` when `p |U| ≥ 2k`.
+Thus the probability of `X < k` is at most one half.
+Combining this with the expected restricted weight bounds the original weight on degrees at least `2k/p` by twice the probability of restricted decision tree complexity at least `k`.
+The first Fourier moment and the decision tree spectral norm bound give Lemma 4.23, including the endpoint `p = 0`.
+[Unbounded/BazziRazborovDNF](../CslibFrontier/Computability/Circuit/Boolean/Unbounded/BazziRazborovDNF.lean) uses its fixed-size switching estimate for Theorem 4.22.
+With `s = max(4,⌈log₂(2/ε)⌉)` and width `w`, the weight above degree `68 w s − 1` is at most `ε`.
+The subtraction is truncated at zero, and width zero gives a constant function.
 §4.1, p. 93, Definition 4.1 (a DNF is an OR of terms, each an AND of literals, no term contains a variable and its negation, and the width of a term is its number of literals); p. 94, Definitions 4.3 (the size of a DNF is its number of terms and its width the maximum width of a term) and 4.4 (the same for CNFs); pp. 95–96, Proposition 4.9 (a function computed by a DNF or CNF of size `s` is `ε`-close, for `ε ∈ (0, 1]`, to one computed by a DNF of width `log(s/ε)`), proved by deleting the terms with more than `log(s/ε)` literals and a union bound, with "a similar proof" for CNFs.
 In [DNF/Width](../CslibFrontier/Logics/Propositional/DNF/Width.lean) the CNF case is read as giving a CNF, `0 < ε` suffices, and the narrow formula also has at most `s` terms.
 The library's terms may repeat a literal or contain both signs of a variable, so the theorems also state that the narrow formula has no repeated literal in any term or clause, that each term of the narrow DNF is consistent (`Term.consistent`) and that no clause of the narrow CNF is a tautology (`CNF.isTautClause`): Definition 4.1's restriction, carried to clauses by Definition 4.4.
