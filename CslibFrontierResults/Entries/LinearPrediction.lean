@@ -231,7 +231,7 @@ register_result "infinite-memory-prediction" where
     values can be recovered from the present and earlier errors. Not included: condition (4.8.8) \
     for purely nondeterministic sequences, a minimum delay filter with infinite memory in terms \
     of its transfer function, that the optimal filter has minimum delay, spectral factorization, \
-    and the error formula of Theorem 4.9.3."
+    and the error formula of Theorem 4.9.3, which has the entry infinite-past-prediction-error."
 
 register_result "infinite-past-prediction-error" where
   title := "The least error of a prediction from the infinite past is the geometric mean of the \

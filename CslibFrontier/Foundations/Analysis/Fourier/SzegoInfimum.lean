@@ -37,9 +37,9 @@ The lower bound is Jensen's inequality for the exponential function, since the m
 the logarithm of the Mahler measure of `A`, which is not negative. For the upper bound, the
 truncated exponential series of a polynomial `-q` with `q 0 = 0` are admissible, so the infimum is
 at most `∫ exp (-2 * re q) * w`. Real parts of polynomials are uniformly dense in the continuous
-functions, which gives the bound `exp (∫ h) * ∫ exp (-h) * w` for continuous `h`, then for bounded
-measurable `h`, and then for `h = log w`. The case of the infimum zero follows from the theorem for
-the weights `w + ε` and Fatou's lemma.
+functions, which gives the bound `exp (∫ h) * ∫ exp (-h) * w` for continuous `h`. The logarithms of
+continuous functions close to `w + ε` then give the bound `exp (∫ log (w + ε))`. For `ε → 0`, it
+gives the theorem by dominated convergence, and the case of the infimum zero by Fatou's lemma.
 
 ## References
 
@@ -289,46 +289,70 @@ private theorem infimum_le_continuous (h0 : ∀ᵐ x ∂haarAddCircle, 0 ≤ w x
   rw [mul_zero, exp_zero, one_mul] at ht
   exact ge_of_tendsto ht (eventually_mem_nhdsWithin.mono key)
 
-private theorem infimum_le_bounded (h0 : ∀ᵐ x ∂haarAddCircle, 0 ≤ w x)
-    (hw : Integrable w haarAddCircle) {g : AddCircle T → ℝ}
-    (hg : AEStronglyMeasurable g haarAddCircle) {K : ℝ} (hK : ∀ x, |g x| ≤ K) :
-    infimum w ≤ exp (∫ x, g x ∂haarAddCircle) * ∫ x, exp (-g x) * w x ∂haarAddCircle := by
-  have hgm : MemLp g 1 haarAddCircle := MemLp.of_bound hg K (ae_of_all _ hK)
-  have hK0 : 0 ≤ K := (abs_nonneg _).trans (hK 0)
-  choose f hf _ using fun n : ℕ => hgm.exists_boundedContinuous_eLpNorm_sub_le ENNReal.one_ne_top
-    (ε := (n + 1 : ℝ≥0∞)⁻¹) (by simp)
-  have ht : Tendsto (fun n => eLpNorm (⇑(f n) - g) 1 haarAddCircle) atTop (𝓝 0) := by
-    refine tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds
-      ((ENNReal.tendsto_inv_nat_nhds_zero).comp (tendsto_add_atTop_nat 1)) (fun _ => zero_le)
-      fun n => ?_
-    rw [eLpNorm_sub_comm]
-    simpa using hf n
-  obtain ⟨ns, -, hns⟩ := (tendstoInMeasure_of_tendsto_eLpNorm_of_ne_top one_ne_zero
-    ENNReal.one_ne_top ht).exists_seq_tendsto_ae
-  let h (n : ℕ) : C(AddCircle T, ℝ) :=
-    ⟨fun x => max (-K) (min K (f (ns n) x)), by fun_prop⟩
-  have hb (n : ℕ) (x : AddCircle T) : |h n x| ≤ K :=
-    abs_le.2 ⟨le_max_left _ _, max_le (by linarith) (min_le_left _ _)⟩
-  have hl : ∀ᵐ x ∂haarAddCircle, Tendsto (fun n => h n x) atTop (𝓝 (g x)) := by
-    filter_upwards [hns] with x hx
-    have : max (-K) (min K (g x)) = g x := by
-      rw [min_eq_right (abs_le.1 (hK x)).2, max_eq_right (abs_le.1 (hK x)).1]
-    rw [← this]
-    exact tendsto_const_nhds.max (tendsto_const_nhds.min hx)
-  refine ge_of_tendsto' (x := atTop) (Tendsto.mul ((continuous_exp.tendsto _).comp ?_) ?_)
-    fun n => infimum_le_continuous h0 hw (h n)
-  · exact tendsto_integral_of_dominated_convergence (fun _ => K)
-      (fun n => (h n).continuous.aestronglyMeasurable) (integrable_const _)
-      (fun n => ae_of_all _ (hb n)) hl
-  · refine tendsto_integral_of_dominated_convergence (fun x => exp K * w x)
-      (fun n => (by fun_prop : Continuous fun x => exp (-h n x)).aestronglyMeasurable.mul
-        hw.aestronglyMeasurable) (hw.const_mul _) (fun n => ?_) ?_
-    · filter_upwards [h0] with x hx
-      rw [norm_mul, Real.norm_of_nonneg hx, Real.norm_of_nonneg (exp_pos _).le]
-      gcongr
-      linarith [(abs_le.1 (hb n x)).1]
-    · filter_upwards [hl] with x hx
-      exact ((continuous_exp.tendsto _).comp hx.neg).mul_const _
+private theorem integrable_log_add (h0 : ∀ᵐ x ∂haarAddCircle, 0 ≤ w x)
+    (hw : Integrable w haarAddCircle) {ε : ℝ} (hε : 0 < ε) :
+    Integrable (fun x => log (w x + ε)) haarAddCircle := by
+  refine (hw.add (integrable_const (ε + |log ε|))).mono' (measurable_log.comp_aemeasurable
+    (hw.aemeasurable.add_const ε)).aestronglyMeasurable (h0.mono fun x hx => ?_)
+  have h1 : log ε ≤ log (w x + ε) := log_le_log hε (by linarith)
+  have h2 := log_le_sub_one_of_pos (add_pos_of_nonneg_of_pos hx hε)
+  have h3 := neg_abs_le (log ε)
+  have h4 := abs_nonneg (log ε)
+  simp only [Pi.add_apply, Real.norm_eq_abs]
+  exact abs_le.2 ⟨by linarith, by linarith⟩
+
+/-- The bound for the logarithm of `w + ε`. The weight `w + ε` is close in the mean to a continuous
+function `v ≥ ε`, and the logarithm is Lipschitz above `ε`. -/
+private theorem infimum_le_exp_integral_log_add (h0 : ∀ᵐ x ∂haarAddCircle, 0 ≤ w x)
+    (hw : Integrable w haarAddCircle) {ε : ℝ} (hε : 0 < ε) :
+    infimum w ≤ exp (∫ x, log (w x + ε) ∂haarAddCircle) := by
+  have hwe : Integrable (fun x => w x + ε) haarAddCircle := hw.add (integrable_const _)
+  have key : ∀ δ > 0, infimum w ≤
+      exp (∫ x, log (w x + ε) ∂haarAddCircle + δ / ε) * (1 + δ / ε) := by
+    intro δ hδ
+    obtain ⟨f, hf, hfi⟩ := hwe.exists_boundedContinuous_integral_sub_le hδ
+    let d (x : AddCircle T) : ℝ := ‖w x + ε - f x‖ / ε
+    have hd : Integrable d haarAddCircle := (hwe.sub hfi).norm.div_const ε
+    have hdi : ∫ x, d x ∂haarAddCircle ≤ δ / ε := by
+      rw [integral_div]; exact div_le_div_of_nonneg_right hf hε.le
+    let v (x : AddCircle T) : ℝ := max (f x) ε
+    have hv (x : AddCircle T) : 0 < v x := hε.trans_le (le_max_right _ _)
+    have hvd (x : AddCircle T) (hx : 0 ≤ w x) : |v x - (w x + ε)| ≤ d x * ε := by
+      have := abs_max_sub_max_le_abs (f x) (w x + ε) ε
+      rwa [max_eq_left (by linarith : ε ≤ w x + ε), abs_sub_comm (f x),
+        ← Real.norm_eq_abs (_ - f x), ← div_mul_cancel₀ ‖_ - f x‖ hε.ne'] at this
+    let h : C(AddCircle T, ℝ) :=
+      ⟨fun x => log (v x), (f.continuous.max continuous_const).log fun x => (hv x).ne'⟩
+    refine (infimum_le_continuous h0 hw h).trans (mul_le_mul (exp_le_exp.2 ?_) ?_
+      (integral_nonneg_of_ae (h0.mono fun x hx => mul_nonneg (exp_pos _).le hx)) (exp_pos _).le)
+    · refine le_trans ?_ (add_le_add_right hdi _)
+      rw [← integral_add (integrable_log_add h0 hw hε) hd]
+      refine integral_mono_ae (h.continuous.integrable_of_hasCompactSupport
+        (HasCompactSupport.of_compactSpace _)) ((integrable_log_add h0 hw hε).add hd)
+        (h0.mono fun x hx => ?_)
+      have hp := add_pos_of_nonneg_of_pos hx hε
+      have h1 := log_le_sub_one_of_pos (div_pos (hv x) hp)
+      rw [log_div (hv x).ne' hp.ne', div_sub_one hp.ne'] at h1
+      have h2 : (v x - (w x + ε)) / (w x + ε) ≤ d x := by
+        rw [div_le_iff₀ hp]
+        have : 0 ≤ d x := by positivity
+        nlinarith [(abs_le.1 (hvd x hx)).2]
+      change log (v x) ≤ log (w x + ε) + d x
+      linarith
+    · refine le_trans (integral_mono_of_nonneg (g := fun x => 1 + d x)
+        (h0.mono fun x hx => mul_nonneg (exp_pos _).le hx) ((integrable_const 1).add hd)
+        (h0.mono fun x hx => ?_)) ?_
+      · change exp (-log (v x)) * w x ≤ 1 + d x
+        rw [exp_neg, exp_log (hv x), inv_mul_le_iff₀ (hv x)]
+        have : 0 ≤ d x := by positivity
+        nlinarith [(abs_le.1 (hvd x hx)).1, le_max_right (f x) ε]
+      · rw [integral_add (integrable_const 1) hd]
+        simpa using hdi
+  have ht := ((by fun_prop : Continuous fun δ : ℝ =>
+    exp (∫ x, log (w x + ε) ∂haarAddCircle + δ / ε) * (1 + δ / ε)).tendsto 0).mono_left
+      (nhdsWithin_le_nhds (s := Ioi 0))
+  rw [zero_div, add_zero, add_zero, mul_one] at ht
+  exact ge_of_tendsto ht (eventually_mem_nhdsWithin.mono key)
 
 /-- **Szegő's theorem**: the infimum is the geometric mean of the weight. -/
 theorem infimum_eq (h0 : ∀ᵐ x ∂haarAddCircle, 0 < w x) (hw : Integrable w haarAddCircle)
@@ -336,57 +360,22 @@ theorem infimum_eq (h0 : ∀ᵐ x ∂haarAddCircle, 0 < w x) (hw : Integrable w 
     infimum w = exp (∫ x, log (w x) ∂haarAddCircle) := by
   have h0' := h0.mono fun _ h => h.le
   refine le_antisymm ?_ ?_
-  · let g (n : ℕ) (x : AddCircle T) : ℝ := max (-n) (min n (log (w x)))
-    have hb (n : ℕ) (x : AddCircle T) : |g n x| ≤ n :=
-      abs_le.2 ⟨le_max_left _ _, max_le (by simp) (min_le_left _ _)⟩
-    have hm (n : ℕ) : AEStronglyMeasurable (g n) haarAddCircle :=
-      (aestronglyMeasurable_const).sup (aestronglyMeasurable_const.inf hl.aestronglyMeasurable)
-    have ht (x : AddCircle T) : ∀ᶠ n : ℕ in atTop, g n x = log (w x) := by
-      filter_upwards [eventually_ge_atTop ⌈|log (w x)|⌉₊] with n hn
-      have := abs_le.1 (Nat.ceil_le.1 hn)
-      simp only [g]
-      rw [min_eq_right this.2, max_eq_right this.1]
-    have hone : ∫ x, exp (-log (w x)) * w x ∂haarAddCircle = 1 := by
-      rw [integral_congr_ae (g := fun _ => (1 : ℝ)) (h0.mono fun x hx => ?_)]
-      · simp
-      · dsimp only
-        rw [exp_neg, exp_log hx, inv_mul_cancel₀ hx.ne']
-    rw [← mul_one (exp _), ← hone]
-    refine ge_of_tendsto' (x := atTop) (Tendsto.mul ((continuous_exp.tendsto _).comp ?_) ?_)
-      fun n => infimum_le_bounded h0' hw (hm n) (hb n)
-    · refine tendsto_integral_of_dominated_convergence (fun x => |log (w x)|) hm hl.abs
-        (fun n => ae_of_all _ fun x => ?_)
-        (ae_of_all _ fun x => tendsto_const_nhds.congr' ((ht x).mono fun _ h => h.symm))
-      simp only [g, Real.norm_eq_abs]
-      rcases le_total 0 (log (w x)) with h | h
-      · rw [max_eq_right (by have := le_min n.cast_nonneg h; linarith [n.cast_nonneg (α := ℝ)]),
-          abs_of_nonneg (le_min n.cast_nonneg h), abs_of_nonneg h]
-        exact min_le_right _ _
-      · rw [min_eq_right (h.trans n.cast_nonneg), abs_of_nonpos (max_le (by simp) h),
-          abs_of_nonpos h]
-        exact neg_le_neg (le_max_right _ _)
-    · refine tendsto_integral_of_dominated_convergence (fun x => 1 + w x)
-        (fun n => (continuous_exp.comp_aestronglyMeasurable (hm n).neg).mul
-          hw.aestronglyMeasurable) ((integrable_const _).add hw) (fun n => ?_)
-        (ae_of_all _ fun x => tendsto_const_nhds.congr' ((ht x).mono fun n h => by
-          change _ = exp (-g n x) * w x
-          rw [h]))
+  · refine ge_of_tendsto (x := 𝓝[>] (0 : ℝ)) ((continuous_exp.tendsto _).comp ?_)
+      (eventually_mem_nhdsWithin.mono fun ε hε => infimum_le_exp_integral_log_add h0' hw hε)
+    refine tendsto_integral_filter_of_dominated_convergence (fun x => |log (w x)| + w x)
+      (eventually_mem_nhdsWithin.mono fun ε hε =>
+        (integrable_log_add h0' hw hε).aestronglyMeasurable) ?_ (hl.abs.add hw)
+      (h0.mono fun x hx => ?_)
+    · filter_upwards [Ioc_mem_nhdsGT one_pos] with ε hε
       filter_upwards [h0] with x hx
-      rw [norm_mul, Real.norm_of_nonneg hx.le, Real.norm_of_nonneg (exp_pos _).le]
-      rcases le_total (log (w x)) n with h | h
-      · have : exp (-g n x) * w x ≤ exp (-log (w x)) * w x := by
-          gcongr
-          simp only [g]
-          rw [min_eq_right h]
-          exact le_max_right _ _
-        rw [exp_neg (log _), exp_log hx, inv_mul_cancel₀ hx.ne'] at this
-        linarith
-      · have : exp (-g n x) ≤ 1 := by
-          rw [exp_le_one_iff]
-          simp only [g]
-          rw [min_eq_left h]
-          simp
-        nlinarith
+      have h1 : log (w x) ≤ log (w x + ε) := log_le_log hx (by linarith [hε.1])
+      have h2 := log_le_sub_one_of_pos (add_pos hx hε.1)
+      have h3 := neg_abs_le (log (w x))
+      have h4 := abs_nonneg (log (w x))
+      exact abs_le.2 ⟨by linarith, by linarith [hε.2]⟩
+    · have := (continuousAt_log hx.ne').tendsto.comp
+        ((by fun_prop : Continuous fun ε : ℝ => w x + ε).tendsto' 0 _ (add_zero _))
+      exact this.mono_left nhdsWithin_le_nhds
   · exact le_infimum fun A => exp_integral_log_le h0 hw hl
 
 private theorem ae_pos_and_integrable_log_of_infimum_pos (h0 : ∀ᵐ x ∂haarAddCircle, 0 ≤ w x)
@@ -397,32 +386,12 @@ private theorem ae_pos_and_integrable_log_of_infimum_pos (h0 : ∀ᵐ x ∂haarA
   have he1 (n : ℕ) : e n ≤ 1 := inv_le_one_of_one_le₀ (by simp)
   have het : Tendsto e atTop (𝓝 0) := by
     simpa [e, one_div] using tendsto_one_div_add_atTop_nhds_zero_nat (𝕜 := ℝ)
-  have hwe (n : ℕ) : Integrable (fun x => w x + e n) haarAddCircle := hw.add (integrable_const _)
   have hle (n : ℕ) (x : AddCircle T) (hx : 0 ≤ w x) : log (w x + e n) ≤ w x + 1 := by
     have := log_le_sub_one_of_pos (add_pos_of_nonneg_of_pos hx (he n))
     linarith [he1 n]
-  have hli (n : ℕ) : Integrable (fun x => log (w x + e n)) haarAddCircle := by
-    refine ((hw.add (integrable_const (1 + |log (e n)|)))).mono'
-      (measurable_log.comp_aemeasurable (hwe n).aemeasurable).aestronglyMeasurable ?_
-    filter_upwards [h0] with x hx
-    have h1 : log (e n) ≤ log (w x + e n) := log_le_log (he n) (by linarith)
-    rw [Real.norm_eq_abs, abs_le]
-    have h2 := neg_abs_le (log (e n))
-    have h3 := abs_nonneg (log (e n))
-    exact ⟨by simp only [Pi.add_apply]; linarith, by
-      simp only [Pi.add_apply]; linarith [hle n x hx]⟩
-  have hlow (n : ℕ) : log (infimum w) ≤ ∫ x, log (w x + e n) ∂haarAddCircle := by
-    rw [log_le_iff_le_exp hc, ← infimum_eq (h0.mono fun x hx =>
-      add_pos_of_nonneg_of_pos hx (he n)) (hwe n) (hli n)]
-    refine le_infimum fun A hA => (infimum_le h0 hA).trans ?_
-    obtain ⟨K, hK⟩ := norm_eval_le (T := T) A
-    refine integral_mono_of_nonneg (h0.mono fun x hx => mul_nonneg (sq_nonneg _) hx)
-      ((hwe n).bdd_mul (c := K ^ 2) ((continuous_eval A).norm.pow 2).aestronglyMeasurable
-        (ae_of_all _ fun x => ?_)) (ae_of_all _ fun x => ?_)
-    · rw [norm_pow, norm_norm]
-      gcongr
-      exact hK x
-    · exact mul_le_mul_of_nonneg_left (by linarith [he n]) (sq_nonneg _)
+  have hli (n : ℕ) := integrable_log_add h0 hw (he n)
+  have hlow (n : ℕ) : log (infimum w) ≤ ∫ x, log (w x + e n) ∂haarAddCircle :=
+    (log_le_iff_le_exp hc).2 (infimum_le_exp_integral_log_add h0 hw (he n))
   have hw1 : Integrable (fun x => w x + 1) haarAddCircle := hw.add (integrable_const 1)
   let f (n : ℕ) (x : AddCircle T) : ℝ := w x + 1 - log (w x + e n)
   have hf0 (n : ℕ) : 0 ≤ᵐ[haarAddCircle] f n := h0.mono fun x hx => by
