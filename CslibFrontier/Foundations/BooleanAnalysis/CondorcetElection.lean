@@ -12,6 +12,7 @@ public import Mathlib.Data.Fintype.Perm
 import CslibFrontier.Foundations.BooleanAnalysis.DegreeOneWeight
 import CslibFrontier.Foundations.BooleanAnalysis.FriedgutKalaiNaor
 import CslibFrontier.Foundations.BooleanAnalysis.NoiseSampling
+import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
 
 /-!
 # Condorcet elections and Kalai's proof of Arrow's Theorem
@@ -332,74 +333,6 @@ theorem exists_hammingDist_xor_div_le_of_le_condorcetWinnerProb [Nonempty ι]
 
 /-! ### Arrow's Theorem for `m ≥ 3` candidates (Exercise 2.51(b)) -/
 
-/-- Extend a permutation `σ : Equiv.Perm (Fin 3)` to `Equiv.Perm (Fin m)` (`3 ≤ m`), acting on the
-top three positions `{0, 1, 2}` and fixing positions `≥ 3`. -/
-private def liftPermThree {m : ℕ} (hm : 3 ≤ m) (σ : Equiv.Perm (Fin 3)) : Equiv.Perm (Fin m) where
-  toFun k := if hk : k.val < 3 then ⟨(σ ⟨k.val, hk⟩).val, by omega⟩ else k
-  invFun k := if hk : k.val < 3 then ⟨(σ.symm ⟨k.val, hk⟩).val, by omega⟩ else k
-  left_inv k := by
-    by_cases hk : k.val < 3
-    · simp only [hk, ↓reduceDIte, Fin.is_lt, Equiv.symm_apply_apply, Fin.eta]
-    · simp [hk]
-  right_inv k := by
-    by_cases hk : k.val < 3
-    · simp only [hk, ↓reduceDIte, Fin.is_lt, Equiv.apply_symm_apply, Fin.eta]
-    · simp [hk]
-
-/-- Construct a permutation of `Fin m` (`3 ≤ m`) sending three distinct candidates `a, b, c` to
-positions `0, 1, 2`. -/
-private def moveThreeToTop {m : ℕ} (hm : 3 ≤ m) (a b c : Fin m) : Equiv.Perm (Fin m) :=
-  let c0 : Fin m := ⟨0, by omega⟩
-  let c1 : Fin m := ⟨1, by omega⟩
-  let c2 : Fin m := ⟨2, by omega⟩
-  let e1 : Equiv.Perm (Fin m) := Equiv.swap a c0
-  let e2 : Equiv.Perm (Fin m) := Equiv.swap (e1 b) c1
-  let e3 : Equiv.Perm (Fin m) := Equiv.swap (e2 (e1 c)) c2
-  (e1.trans e2).trans e3
-
-/-- Embed any ranking `σ : Equiv.Perm (Fin 3)` into a ranking of `Fin m` (`3 ≤ m`) that places
-`a, b, c` in positions `σ 0, σ 1, σ 2` and all other candidates in positions `≥ 3`. -/
-private def embedTopThreePerm {m : ℕ} (hm : 3 ≤ m) (a b c : Fin m)
-    (σ : Equiv.Perm (Fin 3)) : Equiv.Perm (Fin m) :=
-  (moveThreeToTop hm a b c).trans (liftPermThree hm σ)
-
-private theorem embedTopThreePerm_spec {m : ℕ} (hm : 3 ≤ m) {a b c : Fin m}
-    (hab : a ≠ b) (hbc : b ≠ c) (hca : c ≠ a) (σ : Equiv.Perm (Fin 3)) :
-    (embedTopThreePerm hm a b c σ a).val = (σ 0).val ∧
-      (embedTopThreePerm hm a b c σ b).val = (σ 1).val ∧
-      (embedTopThreePerm hm a b c σ c).val = (σ 2).val ∧
-      ∀ d : Fin m, d ≠ a → d ≠ b → d ≠ c → 3 ≤ (embedTopThreePerm hm a b c σ d).val := by
-  let c0 : Fin m := ⟨0, by omega⟩; let c1 : Fin m := ⟨1, by omega⟩; let c2 : Fin m := ⟨2, by omega⟩
-  let e1 := Equiv.swap a c0; let e2 := Equiv.swap (e1 b) c1; let e3 := Equiv.swap (e2 (e1 c)) c2
-  have he1a : e1 a = c0 := Equiv.swap_apply_left a c0
-  have he21a : e2 (e1 a) = c0 := by
-    rw [he1a]
-    exact Equiv.swap_apply_of_ne_of_ne (fun h => hab (e1.injective (he1a.trans h)))
-      (by simp [c0, c1, Fin.ext_iff])
-  have he21b : e2 (e1 b) = c1 := Equiv.swap_apply_left (e1 b) c1
-  have ha : moveThreeToTop hm a b c a = c0 := by
-    change e3 (e2 (e1 a)) = c0; rw [he21a]
-    exact Equiv.swap_apply_of_ne_of_ne
-      (fun h => hca ((e1.trans e2).injective (h.symm.trans he21a.symm)))
-      (by simp [c0, c2, Fin.ext_iff])
-  have hb : moveThreeToTop hm a b c b = c1 := by
-    change e3 (e2 (e1 b)) = c1; rw [he21b]
-    exact Equiv.swap_apply_of_ne_of_ne
-      (fun h => hbc ((e1.trans e2).injective (he21b.trans h))) (by simp [c1, c2, Fin.ext_iff])
-  have hc : moveThreeToTop hm a b c c = c2 := Equiv.swap_apply_left _ _
-  refine ⟨by simp [embedTopThreePerm, liftPermThree, ha, c0],
-    by simp [embedTopThreePerm, liftPermThree, hb, c1],
-    by simp [embedTopThreePerm, liftPermThree, hc, c2], fun d hda hdb hdc => ?_⟩
-  set e := moveThreeToTop hm a b c
-  have hge : 3 ≤ (e d).val := by
-    by_contra hlt; push Not at hlt
-    have : (e d).val = 0 ∨ (e d).val = 1 ∨ (e d).val = 2 := by omega
-    rcases this with h0 | h1 | h2
-    · exact hda (e.injective (Fin.ext (by rw [h0, ha])))
-    · exact hdb (e.injective (Fin.ext (by rw [h1, hb])))
-    · exact hdc (e.injective (Fin.ext (by rw [h2, hc])))
-  simpa [embedTopThreePerm, liftPermThree, e, not_lt.2 hge] using hge
-
 private theorem exists_dictator_on_triple {ι : Type*} [Finite ι] {m : ℕ} (hm : 3 ≤ m)
     {F : Fin m → Fin m → (ι → Bool) → Bool}
     (htrue : ∀ a b, a ≠ b → F a b (fun _ => true) = true)
@@ -411,45 +344,47 @@ private theorem exists_dictator_on_triple {ι : Type*} [Finite ι] {m : ℕ} (hm
   let cand : Fin 3 → Fin m := fun k => match k with | ⟨0, _⟩ => a | ⟨1, _⟩ => b | ⟨2, _⟩ => c
   have hcand_inj : Function.Injective cand := fun k l hkl => by
     fin_cases k <;> fin_cases l <;> simp_all [cand]
+  let candEmb : Fin 3 ↪ Fin m := ⟨cand, hcand_inj⟩
   let G : Fin 3 → (ι → Bool) → Bool := fun k => F (cand k) (cand (k + 1))
   have hne (k : Fin 3) : cand k ≠ cand (k + 1) := hcand_inj.ne (by fin_cases k <;> decide)
   have hGwin : ∀ π₃ : ι → Equiv.Perm (Fin 3), ∃ k : Fin 3, IsCondorcetWinner G π₃ k := by
     intro π₃
-    let π : ι → Equiv.Perm (Fin m) := fun i => embedTopThreePerm hm a b c (π₃ i)
-    have hsp (i : ι) := embedTopThreePerm_spec hm hab hbc hca (π₃ i)
-    have hpos (i : ι) (k : Fin 3) : (π i (cand k)).val = (π₃ i k).val := by
-      fin_cases k
-      · exact (hsp i).1
-      · exact (hsp i).2.1
-      · exact (hsp i).2.2.1
+    have hex (i : ι) : ∃ σ : Equiv.Perm (Fin m),
+        ∀ k : Fin 3, σ (cand k) = Fin.castLE hm (π₃ i k) := by
+      have hpos := Nat.factorial_pos (Fintype.card (Fin m) - Fintype.card (Fin 3))
+      rw [← Equiv.Perm.card_filter_forall_embedding_eq candEmb
+        ((π₃ i).toEmbedding.trans (Fin.castLEEmb hm))] at hpos
+      obtain ⟨σ, hσ⟩ := Finset.card_pos.1 hpos
+      simp only [Finset.mem_filter] at hσ
+      exact ⟨σ, hσ.2⟩
+    choose π hπ using hex
+    have hpos (i : ι) (k : Fin 3) : (π i (cand k)).val = (π₃ i k).val := congrArg Fin.val (hπ i k)
     obtain ⟨w, hw⟩ := h π
     have hw_mem : ∃ k : Fin 3, w = cand k := by
       by_contra hnot
       have hwa : w ≠ a := fun h => hnot ⟨0, h⟩
-      have hwb : w ≠ b := fun h => hnot ⟨1, h⟩
-      have hwc : w ≠ c := fun h => hnot ⟨2, h⟩
       have hvotes : pairwiseVotes π w a = fun _ => false := funext fun i => by
-        have h1 := (hsp i).1; have h2 := (hsp i).2.2.2 w hwa hwb hwc
-        have hlt : ¬(π i w < π i a) := by simp only [Fin.lt_def, π]; omega
+        have hlt : ¬(π i w < π i a) := by
+          intro hlt
+          have hlt3 : (π i w).val < 3 :=
+            lt_trans hlt (by simpa [cand] using (hpos i 0).trans_lt (π₃ i 0).isLt)
+          let k : Fin 3 := (π₃ i).symm ⟨(π i w).val, hlt3⟩
+          exact hnot ⟨k, ((π i).injective ((hπ i k).trans (Fin.ext (by simp [k])))).symm⟩
         simp only [pairwiseVotes, hlt, decide_false]
-      have hwin := hw a hwa.symm
-      rw [hvotes, hfalse w a hwa] at hwin
-      exact Bool.false_ne_true hwin
+      exact Bool.false_ne_true (by simpa [hvotes, hfalse w a hwa] using hw a hwa.symm)
     obtain ⟨k, rfl⟩ := hw_mem
     have hv (l : Fin 3) : pairwiseVotes π (cand l) (cand (l + 1)) = condorcetVotes π₃ l :=
       funext fun i => by simp only [pairwiseVotes, condorcetVotes, Fin.lt_def, hpos]
     refine ⟨k, by simpa [G, hv k] using hw (cand (k + 1)) (hne k).symm, ?_⟩
-    have h1 := hw (cand (k - 1)) (hcand_inj.ne (by fin_cases k <;> decide))
     have hsub : (k - 1 : Fin 3) + 1 = k := sub_add_cancel k 1
+    have hne' : cand (k - 1) ≠ cand k := by simpa [hsub] using hne (k - 1)
     have hnot : pairwiseVotes π (cand k) (cand (k - 1)) =
         fun i => !pairwiseVotes π (cand (k - 1)) (cand k) i := funext fun i => by
-      have hne' : π i (cand k) ≠ π i (cand (k - 1)) :=
-        (π i).injective.ne (hcand_inj.ne (by fin_cases k <;> decide))
       simp only [pairwiseVotes]
-      cases lt_or_gt_of_ne hne' with
-      | inl hlt => simp [hlt, not_lt.2 hlt.le]
-      | inr hgt => simp [hgt, not_lt.2 hgt.le]
-    have hne' : cand (k - 1) ≠ cand k := by simpa [hsub] using hne (k - 1)
+      rcases lt_or_gt_of_ne ((π i).injective.ne hne'.symm) with hlt | hgt
+      · simp [hlt, not_lt.2 hlt.le]
+      · simp [hgt, not_lt.2 hgt.le]
+    have h1 := hw (cand (k - 1)) hne'
     have hvk : pairwiseVotes π (cand (k - 1)) (cand k) = condorcetVotes π₃ (k - 1) := by
       simpa [hsub] using hv (k - 1)
     rw [hnot, hanti (cand (k - 1)) (cand k) hne', hvk] at h1

@@ -29,9 +29,10 @@ register_result "odonnell-mays-theorem" where
     Cslib.BitString.odd_and_eq_majority_of_isSymmetric_monotone_odd
   ]
   scope := "Characterizes symmetric monotone Boolean functions on Fin n as threshold functions \
-    and equivalently as equal-weight linear threshold functions (a_1 = ... = a_n = 1, hence \
-    IsPTF 1), and proves that any symmetric, monotone, odd Boolean function has odd n and equals \
-    majority n."
+    and equivalently as equal-weight linear threshold functions (a_1 = ... = a_n = 1, using the \
+    tie-free strict convention 0 < signVal (f x) * (a_0 + ∑ signVal (x i)), equivalent to \
+    sgn(0) = 1 by perturbing a_0, hence IsPTF 1), and proves that any symmetric, monotone, odd \
+    Boolean function has odd n and equals majority n."
 
 register_result "odonnell-hamming-ball-ltf" where
   title := "Hamming balls are exactly equal-magnitude linear threshold functions"
@@ -49,7 +50,8 @@ register_result "odonnell-hamming-ball-ltf" where
   scope := "Over any finite coordinate type ι, proves that f : (ι → Bool) → Bool indicates a \
     Hamming ball {x : Δ(x, z) < r} (under either false/+1 or true indicator convention) iff f is \
     an equal-magnitude linear threshold function 0 < signVal (f x) * (a_0 + ∑ a_i signVal (x i)) \
-    with |a_i| = |a_j| for all i, j."
+    with |a_i| = |a_j| for all i, j (tie-free strict convention, equivalent to sgn(0) = 1 by \
+    perturbing a_0)."
 
 register_result "odonnell-unate-majority-influence" where
   title := "Unate Boolean functions have total influence at most that of majority"
@@ -62,8 +64,12 @@ register_result "odonnell-unate-majority-influence" where
     Cslib.BitString.IsUnate.totalInfluence_le_expect_abs_sum,
     Cslib.BitString.IsUnate.totalInfluence_le_majority
   ]
-  scope := "Extends the total-influence bound I[f] ≤ 𝔼 |x_1 + ... + x_n| = I[Maj_n] of Theorem \
-    2.33 from monotone Boolean functions to all unate Boolean functions."
+  scope := "Extends the exact total-influence inequality I[f] ≤ 𝔼 |x_1 + ... + x_n| = I[Maj_n] \
+    of Theorem 2.33 from monotone Boolean functions to all unate Boolean functions (with \
+    Cslib.majority n breaking even-n ties toward true/-1). Covers the inequality of Exercise \
+    2.5(b) without the O(n^(-1/2)) error rate of Theorem 2.33's second statement (the leading \
+    asymptotic √(2/π) √n is in MajorityInfluence.lean; the O(n^(-1/2)) rate remains open under \
+    https://github.com/cslib-community/cslib-frontier/issues/2131)."
 
 register_result "odonnell-arrow-many-candidates" where
   title := "Arrow's Theorem for Condorcet elections with at least three candidates"
@@ -77,6 +83,6 @@ register_result "odonnell-arrow-many-candidates" where
     Cslib.BitString.exists_eq_of_forall_exists_isCondorcetWinnerM
   ]
   scope := "Extends CondorcetElection.lean's 3-candidate Condorcet Arrow theorem to any m ≥ 3 \
-    candidates (for unanimous, antisymmetric pairwise rules F a b, and for a single unanimous \
-    rule oriented by a < b): if every profile has a Condorcet winner, a single voter is a \
-    dictator across all pairwise elections."
+    candidates over a finite electorate [Finite ι] (for unanimous, antisymmetric pairwise rules \
+    F a b, and for a single unanimous rule oriented by a < b): if every profile has a Condorcet \
+    winner, a single voter is a dictator across all pairwise elections."

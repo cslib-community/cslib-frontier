@@ -198,44 +198,6 @@ section HammingBalls
 
 variable {ι : Type*} [Fintype ι]
 
-private theorem hammingDist_add_hammingDist_not (x z : ι → Bool) :
-    hammingDist x z + hammingDist x (fun i => !z i) = Fintype.card ι := by
-  have hnot : (fun i => x i ≠ !z i) = (fun i => ¬(x i ≠ z i)) := funext fun i => by
-    cases x i <;> cases z i <;> decide
-  simpa only [hammingDist, hnot, card_univ] using
-    card_filter_add_card_filter_not (s := univ) (fun i : ι => x i ≠ z i)
-
-/-- **Complements of Hamming balls are Hamming balls**: `f` indicates a Hamming ball via
-`f x = true ↔ Δ(x, z) < r` iff it indicates a Hamming ball via `f x = false ↔ Δ(x, z') < r'`. -/
-theorem exists_hammingBall_true_iff_exists_hammingBall_false {f : (ι → Bool) → Bool} :
-    (∃ (z : ι → Bool) (r : ℝ), ∀ x, f x = true ↔ (hammingDist x z : ℝ) < r) ↔
-      (∃ (z : ι → Bool) (r : ℝ), ∀ x, f x = false ↔ (hammingDist x z : ℝ) < r) := by
-  have hswap : ∀ g : (ι → Bool) → Bool,
-      (∃ (z : ι → Bool) (r : ℝ), ∀ x, g x = true ↔ (hammingDist x z : ℝ) < r) →
-      (∃ (z : ι → Bool) (r : ℝ), ∀ x, g x = false ↔ (hammingDist x z : ℝ) < r) := by
-    rintro g ⟨z, r, hzr⟩
-    refine ⟨fun i => !z i, (Fintype.card ι : ℝ) - (⌈r⌉ : ℝ) + 1 / 2, fun x => ?_⟩
-    have hnot : g x = false ↔ ¬((hammingDist x z : ℝ) < r) :=
-      Bool.eq_false_iff.trans (not_congr (hzr x))
-    have hceil : (hammingDist x z : ℝ) < r ↔ (hammingDist x z : ℤ) < ⌈r⌉ := by
-      simpa using (Int.lt_ceil (a := r) (z := (hammingDist x z : ℤ))).symm
-    rw [hnot, hceil, not_lt]
-    have hsum : (hammingDist x z : ℝ) + (hammingDist x (fun i => !z i) : ℝ) =
-        (Fintype.card ι : ℝ) := by
-      exact_mod_cast hammingDist_add_hammingDist_not x z
-    constructor
-    · intro hle
-      cast_linarith
-    · intro hlt
-      by_contra hlt'
-      push Not at hlt'
-      cast_linarith [show (hammingDist x z : ℤ) + 1 ≤ ⌈r⌉ by omega]
-  refine ⟨hswap f, fun h => ?_⟩
-  obtain ⟨z, r, hzr⟩ := hswap (fun x => !f x) (by
-    obtain ⟨z, r, h⟩ := h
-    exact ⟨z, r, fun x => by simpa [Bool.not_eq_true'] using h x⟩)
-  exact ⟨z, r, fun x => by simpa [Bool.not_eq_false'] using hzr x⟩
-
 private theorem exists_hammingBall_of_const_sign {f : (ι → Bool) → Bool} {a₀ : ℝ}
     (hpos : ∀ x : ι → Bool, 0 < signVal (f x) * a₀) :
     ∃ (z : ι → Bool) (r : ℝ), ∀ x, f x = false ↔ (hammingDist x z : ℝ) < r := by
@@ -326,9 +288,30 @@ is an equal-magnitude linear threshold function. -/
 theorem exists_hammingBall_true_iff_exists_equalAbsLTF {f : (ι → Bool) → Bool} :
     (∃ (z : ι → Bool) (r : ℝ), ∀ x, f x = true ↔ (hammingDist x z : ℝ) < r) ↔
       ∃ (a₀ : ℝ) (a : ι → ℝ), (∀ i j, |a i| = |a j|) ∧
-        ∀ x : ι → Bool, 0 < signVal (f x) * (a₀ + ∑ i, a i * signVal (x i)) :=
-  exists_hammingBall_true_iff_exists_hammingBall_false.trans
-    exists_hammingBall_iff_exists_equalAbsLTF
+        ∀ x : ι → Bool, 0 < signVal (f x) * (a₀ + ∑ i, a i * signVal (x i)) := by
+  have hnot : (∃ (z : ι → Bool) (r : ℝ), ∀ x, f x = true ↔ (hammingDist x z : ℝ) < r) ↔
+      (∃ (z : ι → Bool) (r : ℝ), ∀ x, (!f x) = false ↔ (hammingDist x z : ℝ) < r) := by
+    simp
+  rw [hnot, exists_hammingBall_iff_exists_equalAbsLTF (f := fun x => !f x)]
+  constructor
+  · rintro ⟨a₀, a, heq, hpos⟩
+    refine ⟨-a₀, fun i => -a i, fun i j => by simpa [abs_neg] using heq i j, fun x => ?_⟩
+    have hx := hpos x
+    simp only [signVal_not, neg_mul, sum_neg_distrib] at hx ⊢
+    linarith
+  · rintro ⟨a₀, a, heq, hpos⟩
+    refine ⟨-a₀, fun i => -a i, fun i j => by simpa [abs_neg] using heq i j, fun x => ?_⟩
+    have hx := hpos x
+    simp only [signVal_not, neg_mul, sum_neg_distrib] at hx ⊢
+    linarith
+
+/-- **Complements of Hamming balls are Hamming balls**: `f` indicates a Hamming ball via
+`f x = true ↔ Δ(x, z) < r` iff it indicates a Hamming ball via `f x = false ↔ Δ(x, z') < r'`. -/
+theorem exists_hammingBall_true_iff_exists_hammingBall_false {f : (ι → Bool) → Bool} :
+    (∃ (z : ι → Bool) (r : ℝ), ∀ x, f x = true ↔ (hammingDist x z : ℝ) < r) ↔
+      (∃ (z : ι → Bool) (r : ℝ), ∀ x, f x = false ↔ (hammingDist x z : ℝ) < r) :=
+  exists_hammingBall_true_iff_exists_equalAbsLTF.trans
+    exists_hammingBall_iff_exists_equalAbsLTF.symm
 
 /-- Indicators of Hamming balls are linear threshold functions (`IsPTF 1`). -/
 theorem isPTF_one_of_exists_hammingBall [DecidableEq ι] {f : (ι → Bool) → Bool}
