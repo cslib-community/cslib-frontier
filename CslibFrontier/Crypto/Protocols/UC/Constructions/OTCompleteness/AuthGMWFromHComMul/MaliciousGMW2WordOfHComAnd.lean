@@ -15,8 +15,6 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 public import CslibFrontier.Crypto.Protocols.UC.RuntimeConcrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Simulation
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
-import CslibFrontier.Languages.Probabilistic.QueryCount.Finite
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Two-party malicious GMW over committed AND and string oblivious transfer
@@ -203,48 +201,6 @@ theorem maliciousGMW2WordOfHComAndSource_eligible_dummy (wIn wOut : ℕ) :
 
 /-! ### Strict-PPT certificates -/
 
-private theorem exists_isCostBounded_maliciousGMWAuthHybrid (wIn wOut : ℕ)
-    (C : Circuit Boolean.signature (2 * wIn) (2 * wOut)) :
-    ∃ B : ℕ, ∀ q (s : Fin 2 → Bool), OracleComp.IsCostBounded
-      (Sum.elim (fun _ => 0) fun a => ((authGMWPartyPort 2).query a).length + 1)
-      ((maliciousGMWAuthHybridHandle 2 wIn wOut C q).run s) B := by
-  have := finite_sfeInput wIn
-  have := finite_authGMWOutput
-  have : ∀ q, Finite (probOracleSpec (partySpec 2 (AuthGMWInput 2) AuthGMWOutput) q) := by
-    rintro (k | q)
-    · exact inferInstanceAs (Finite (Fin (k + 1)))
-    · exact inferInstanceAs (Finite (Option AuthGMWOutput))
-  obtain ⟨B, hB⟩ := OracleComp.exists_forall_isCostBounded
-    (Sum.elim (fun _ => 0) fun a => ((authGMWPartyPort 2).query a).length + 1)
-    fun x : ((Fin 2 × SFEInput (BitString wIn)) ⊕ Unit) × (Fin 2 → Bool) =>
-      (maliciousGMWAuthHybridHandle 2 wIn wOut C x.1).run x.2
-  exact ⟨B, fun q s => hB (q, s)⟩
-
-private theorem isCostBounded_hybridWrap_maliciousGMWAuthHybrid (wIn wOut : ℕ)
-    (C : Circuit Boolean.signature (2 * wIn) (2 * wOut)) {B : ℕ}
-    (hB : ∀ q (s : Fin 2 → Bool), OracleComp.IsCostBounded
-      (Sum.elim (fun _ => 0) fun a => ((authGMWPartyPort 2).query a).length + 1)
-      ((maliciousGMWAuthHybridHandle 2 wIn wOut C q).run s) B)
-    (p : PPTParam 2)
-    (q : (Fin 2 × SFEInput (BitString wIn)) ⊕ MaliciousGMW2OfHComAndNetQ)
-    (s : (maliciousGMWAuthHybrid 2 wIn wOut C p.secParam p.corrupted).State) :
-    OracleComp.IsCostBounded
-      (WordInterface.protocol (authGMWPartyPort 2) authGMW2OfHComAndRealNetPort).requestCost
-      (((hybridWrap (NQ := RoutedNetQ 2 (AuthGMWInput 2) AuthGMW2OfHComAndNetQ)
-          (NR := RoutedNetR AuthGMWOutput AuthGMW2OfHComAndNetR)
-        (maliciousGMWAuthHybrid 2 wIn wOut C p.secParam p.corrupted)).handle q).run s)
-      (B + q.elim (fun _ => 0) fun a =>
-        (maliciousGMW2WordOfHComAndCompNetPort.query a).length) := by
-  rcases q with ix | u | sq
-  · rw [hybridWrap_handle_inl]
-    exact (isCostBounded_liftParty _ (hB (.inl ix) s)).mono (Nat.le_add_right _ _)
-  · rw [hybridWrap_handle_inr_inl]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((isCostBounded_liftParty _ (hB (.inr u) s)).mono (Nat.le_add_right _ _))
-  · rw [hybridWrap_handle_inr_inr]
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((OracleComp.IsCostBounded.query _).mono (Nat.le_add_left _ _))
-
 /-- Intermediate fixed-instance / synchronous-barrier step of `#1212` / `#5285` (falls short of
 uniform `poly(wIn, wOut, |C|)` strict PPT across growing circuit families because `(wIn, wOut, C)`
 and constant `gmwCap 2 wIn wOut C` are fixed outside `Protocol.IsPPT`, the outer hybrid step uses
@@ -255,25 +211,9 @@ retains `authGMW2HybridWord`'s synchronous-barrier stand-ins; not ITM UC [Canett
 theorem maliciousGMW2WordProtocolOfHComAnd_isPPT_of_fixedFinite (wIn wOut : ℕ)
     (C : Circuit Boolean.signature (2 * wIn) (2 * wOut)) :
     (maliciousGMW2WordProtocolOfHComAnd wIn wOut C).IsPPT
-      (sfePartyPort 2 wIn wOut) maliciousGMW2WordOfHComAndCompNetPort := by
-  have hsub := (authGMW2WordProtocolOfHComAnd_isPPT (cap := gmwCap 2 wIn wOut C)
-    (.const (gmwCapVal 2 wIn wOut C))).corruptRouter
-      (WordPort.computable_partyIndex (authGMWInputPort 2))
-  obtain ⟨B, hB⟩ := exists_isCostBounded_maliciousGMWAuthHybrid wIn wOut C
-  have hq := maliciousGMW2WordOfHComAndCompNetPort.queryDecoder.computableInPolyTime
-  refine ((maliciousGMWAuthHybridFixedFiniteCert 2 wIn wOut C).hybridWrap
-      (nq := authGMW2OfHComAndRealNetPort)).isPPT_comp_of_steady_cost hsub (fun _ _ _ => ?_)
-    (fun _ w => B + (maliciousGMW2WordOfHComAndCompNetPort.query
-      (maliciousGMW2WordOfHComAndCompNetPort.queryDecoder.decode w)).length)
-    (by realize_ppt) fun p req s => ?_
-  · dsimp only [PPTCertificate.hybridWrap, PPTCertificate.hybridWrapWith,
-      PPTCertificate.hybridWrapWithEquiv]
-    simp only [growth_maliciousGMWAuthHybridFixedFiniteCert, le_refl]
-  · refine (isCostBounded_hybridWrap_maliciousGMWAuthHybrid wIn wOut C hB p _ s).mono
-      (Nat.add_le_add_left ?_ B)
-    rcases req with ⟨_ | _, w⟩
-    · exact Nat.zero_le _
-    · exact le_rfl
+      (sfePartyPort 2 wIn wOut) maliciousGMW2WordOfHComAndCompNetPort :=
+  maliciousGMWAuthHybrid_isPPT_compose_of_fixedFinite 2 wIn wOut C
+    (authGMW2WordProtocolOfHComAnd_isPPT (.const (gmwCapVal 2 wIn wOut C)))
 
 /-- Intermediate fixed-instance / synchronous-barrier step of `#1212` / `#5285` (falls short of
 uniform `poly(wIn, wOut, |C|)` strict PPT across growing circuit families because `(wIn, wOut, C)`
