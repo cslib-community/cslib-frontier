@@ -9,6 +9,7 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.InvPol
 import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.Reduction
+import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.Hardness
 
 /-!
 # Finite-domain CSP Inv–Pol and algebraic reductions
@@ -79,3 +80,82 @@ register_result "finite-domain-csp-core-constants" where
     [DecidableEq D]) and finite nonempty target alphabet Rel (for the exact-arity reject target). \
     Proves native multi-tape Turing machine PolyTimeReducible under encCSP (encSum encRel encD) \
     encNat → encCSP encRel encNat."
+
+register_result "finite-domain-csp-core-retraction" where
+  title := "Every finite-domain constraint language admits an idempotent core retraction \
+    preserving exact-arity CSP satisfiability"
+  topic := "complexity theory"
+  sources := [
+    { paper := BartoKrokhinWillard2017,
+      theorem := "Theorem 16 and the following core paragraph",
+      locator := "DFU Vol. 7, Section 3.2, p. 9" },
+    { paper := Bodirsky2026,
+      theorem := "Proposition 2.7 (digraph core via minimum-image endomorphism; \
+        extended to relational structures in Section 17.1)",
+      locator := "arXiv v3 HTML, Section 2.4 (Proposition 2.7) and Section 17.1" }
+  ]
+  theorems := [Cslib.Complexity.FinCSP.exists_core_retraction]
+  scope := "Finite domain D (including empty D) and arbitrary relation alphabet Rel. Exhibits an \
+    idempotent unary polymorphism r : D → D whose range is a core under restrictSem and whose \
+    ExactCSPSAT set equals ExactCSPSAT D arity sem."
+
+register_result "finite-domain-csp-pp-interp-reduction" where
+  title := "Primitive-positive interpretations induce polynomial-time reductions between \
+    finite-domain CSPs"
+  topic := "complexity theory"
+  sources := [
+    { paper := BartoKrokhinWillard2017,
+      theorem := "Definition 14 and Theorem 15",
+      locator := "DFU Vol. 7, Section 3.1, p. 8 (log-space setup in Section 3, p. 7)" },
+    { paper := Bodirsky2026,
+      theorem := "Definition 17.6 and Theorem 19.1",
+      locator := "arXiv v3 HTML, Section 17.2" }
+  ]
+  theorems := [Cslib.Complexity.FinCSP.polyTimeReducible_of_ppInterp]
+  scope := "Fixed finite source alphabet Src, nonempty target alphabet Rel (supplying the \
+    exact-arity reject target), and arbitrary domains D, E. Factors through dim-block coordinate \
+    expansion to Option Src over D followed by polyTimeReducible_of_ppDefEq. Formal-setting \
+    deviation: BartoKrokhinWillard2017 (Section 3, p. 7) states log-space reductions for nonempty \
+    relations, whereas polyTimeReducible_of_ppInterp proves native multi-tape Turing machine \
+    PolyTimeReducible under encCSP encSrc encNat → encCSP encRel encNat (also allowing empty \
+    relations under [Nonempty Rel])."
+
+register_result "finite-domain-csp-hom-sub-pow-pp-interp" where
+  title := "Invariant subpower quotients yield primitive-positive interpretations"
+  topic := "complexity theory"
+  sources := [
+    { paper := Bodirsky2026,
+      theorem := "Theorem 38.10 (via Definition 17.6 and Theorem 22.5)",
+      locator := "arXiv v3 HTML, Section 38.2 (Theorem 38.10), Section 17.2 (Definition 17.6), \
+        and Section 21.2 (Theorem 22.5)" },
+    { paper := Chen2006CSP,
+      theorem := "Theorem 3.13",
+      locator := "arXiv v1, pp. 9–10" }
+  ]
+  theorems := [Cslib.Complexity.FinCSP.exists_ppInterp_of_hom_sub_pow]
+  scope := "Finite host domain D, arbitrary target domain E, positive dimension 0 < dim, nonempty \
+    invariant subpower S ⊆ D^dim, surjective coordinate map h : S → E with polymorphism-invariant \
+    kernel and nonempty source-relation preimages (matching PPDefEq without a falsity constant ⊥)."
+
+register_result "finite-domain-csp-np-complete-proj-quotient" where
+  title := "A projection quotient on the constant expansion of a finite core implies \
+    NP-completeness of the finite-domain CSP"
+  topic := "complexity theory"
+  sources := [
+    { paper := BartoKrokhinWillard2017,
+      theorem := "Theorem 17, Corollary 20, and Corollary 42",
+      locator := "DFU Vol. 7, Section 3.2 (p. 9), Section 3.4 (p. 10), and Section 4.4 (p. 18)" },
+    { paper := Bodirsky2026,
+      theorem := "Corollary 17.5, Theorem 19.1 / Corollary 19.2, Theorem 38.10, and \
+        Theorem 42.14 / Corollaries 42.15–42.16",
+      locator := "arXiv v3 HTML, Sections 17.1, 17.2, 38.2, and 42.3" },
+    { paper := Chen2006CSP,
+      theorem := "Lemma 5.2 (via SelfDualThreeSAT)",
+      locator := "arXiv v1, p. 18" }
+  ]
+  theorems := [Cslib.Complexity.FinCSP.npComplete_of_proj_quotient_on_core]
+  scope := "Fixed finite constraint language over a finite domain D and finite relation alphabet \
+    Rel (nonemptiness of Rel and positivity of dim are derived from IsCore and surjectivity onto \
+    Bool). Reduces from SelfDualThreeSAT.npComplete via exists_ppInterp_of_hom_sub_pow, \
+    polyTimeReducible_of_ppInterp, and polyTimeReducible_core_with_constants, establishing native \
+    NPComplete under encCSP encRel encNat."
