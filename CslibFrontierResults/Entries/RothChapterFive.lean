@@ -264,8 +264,8 @@ register_result "roth-concatenation-product-structure" where
     { paper := Roth2006, theorem := "Problem 5.17; Product codes as concatenations",
       locator := "Ch. 5, Problems, p. 172; Ch. 5, Notes to §5.4, pp. 178–179" }
   ]
-  theorems := [Cslib.Code.finrank_linearConcatCode]
-  corollaries := [Cslib.Code.linearConcatCode_span_eq_productCode]
+  theorems := [Cslib.Code.linearConcatCode_span_eq_productCode]
+  corollaries := [Cslib.Code.finrank_linearConcatCode]
   review := .recorded
   scope := "Linear concatenation is defined as a submodule map. For the product-code identity, \
     the first code gives the outer coordinate set, so the array indexing is transposed \
