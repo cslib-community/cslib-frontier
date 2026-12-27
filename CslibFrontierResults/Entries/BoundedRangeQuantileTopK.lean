@@ -53,12 +53,12 @@ register_result "bounded-range-zcdp-peeling-topk" where
   review := .agentReviewed
   reviewNote := "Independent non-author separate-context agent 6-point primary-source check by \
     tholop-source-dp-quantile-topk on 2026-12-27 at commit \
-    b00c8ce0e609c22561c379ad21053306fa8e3c9f (meaning hash acbef59dfbc1f316; not human review; \
+    6b5eed6091273968a29af2080dd2a3bb23f07f2f (meaning hash 9798db2eb5033ec0; not human review; \
     6-point report in PR description): SOURCE PASS against DurfeeRogers2019 arXiv:1905.04273v2 \
     (SHA-256 1e091f18, §§4.1–4.2 and App. B.1–B.2, pp. 10–13, 35–37: Def. 4.2, Cor. 4.2, \
-    Lemmas 4.3–4.4, pEM^k_q) and CesarRogers2020 arXiv:2004.07223v3 (SHA-256 5b3bb444, §§2–3, \
-    pp. 5, 9, 11–12: Def. 2.2, Lemma 2.1, Def. 2.3, Lemma 3.2); NeurIPS 2019 / ALT 2021 \
-    proceedings copies not inspected locally."
+    Lemmas 4.3–4.4 third branch, pEM^k_q) and CesarRogers2020 arXiv:2004.07223v3 (SHA-256 \
+    5b3bb444, §§2–3, pp. 5, 9, 11–12: Def. 2.2, Lemma 2.1, Def. 2.3, Lemmas 3.2 and 3.4); \
+    NeurIPS 2019 / ALT 2021 proceedings copies not inspected locally."
   scope := "Discrete mechanisms M : D → PMF R over arbitrary (D, Adj) using cross-multiplied ℝ≥0∞ \
     BoundedRange (with 0 ≤ ε) and 1-parameter ρ-zCDP (finite orders 1 < α). \
     BoundedRange.zeroConcentratedDP proves the 1-parameter (ε² / 8)-zCDP bound via Hoeffding's \
@@ -103,7 +103,7 @@ register_result "private-quantiles-exponential-mechanism" where
   review := .agentReviewed
   reviewNote := "Independent non-author separate-context agent 6-point primary-source check by \
     tholop-source-dp-quantile-topk on 2026-12-27 at commit \
-    b00c8ce0e609c22561c379ad21053306fa8e3c9f (meaning hash d5fc205163ced434; not human review; \
+    6b5eed6091273968a29af2080dd2a3bb23f07f2f (meaning hash d5fc205163ced434; not human review; \
     6-point report in PR description): SOURCE PASS against GillenwaterJosephKulesza2021 \
     arXiv:2102.08244v3 (SHA-256 c4d023c3, §§3.1, 4, and 5.1, pp. 4–5, 9–10: Lemmas 3–4, Lemma 6 \
     discussion, Lemma 7); ICML 2021 proceedings copy not inspected locally."
