@@ -722,34 +722,49 @@ private theorem isNonzeroTable_serializeTrapdoorIntMatrix {mbar n w : ℕ}
   rw [isValidTrapdoorMatrixWord, hshape, Bool.true_and] at h
   exact Bool.eq_iff_iff.mpr (h.trans (by simp))
 
-/-- On valid parameters and canonical invertible tag words, word trapdoor generation equals the
-exact serialized pushforward of `genTrap`, mapping the zero-trapdoor outcome `R = 0` to `none`. -/
+/-- On canonical invertible tag words, word trapdoor generation equals the exact serialized
+pushforward of `genTrap`, mapping the zero-trapdoor outcome `R = 0` to `none` (including
+degenerate `n = 0`, `mbar = 0`, `w = 0`, or `η = 0`, where both sides equal `PMF.pure none`). -/
 theorem eval_genTrapWord {n mbar w η : ℕ} {hWord : List Bool}
-    (hn : 0 < n) (hmbar : 0 < mbar) (hw : 0 < w) (hη : 0 < η)
     (hlen : hWord.length = n * n * w) (hH : IsUnit (Cslib.Matrix.ofBinary n n w hWord)) :
     ProbComp.eval (genTrapWord n mbar w η hWord) =
       (ProbComp.eval (genTrap n mbar w η (Cslib.Matrix.ofBinary n n w hWord))).map
         fun out => if out.2 = 0 then none else some (serializeGenTrapOut out) := by
-  have hvalid : isValidTagMatrixWord n w hWord = true :=
-    (isValidTagMatrixWord_eq_true_iff n w hWord).mpr ⟨hn, hw, hlen, hH⟩
-  have hcond : (decide (0 < mbar) && decide (0 < η) && isValidTagMatrixWord n w hWord) = true := by
-    simp [hmbar, hη, hvalid]
-  rw [genTrapWord, genTrap, hcond]
-  simp only [↓reduceIte]
-  have haBar : BitString.uniformList (n * mbar * w) =
-      (ProbComp.eval (LWE.sampleMatrix n mbar w)).map Cslib.Matrix.toBinary := by
-    rw [LWE.eval_sampleMatrix, LWE.map_toBinary_matrix_uniform]
-  simp only [ProbComp.eval_bind, BitString.eval_sampleList, haBar,
-    eval_sampleTrapdoorMatrixWord, PMF.bind_map, PMF.map_bind, Function.comp_def]
-  congr 1
-  funext Abar
-  congr 1
-  funext R
-  rw [isNonzeroTable_serializeTrapdoorIntMatrix]
-  by_cases hR : R = 0
-  · simp [hR]
-  · simp [hR, serializeGenTrapOut, taggedMatrixWord_eq, Cslib.Matrix.ofBinary_toBinary,
-      decode_serializeTrapdoorIntMatrix]
+  by_cases hpos : 0 < n ∧ 0 < mbar ∧ 0 < w ∧ 0 < η
+  · obtain ⟨hn, hmbar, hw, hη⟩ := hpos
+    have hvalid : isValidTagMatrixWord n w hWord = true :=
+      (isValidTagMatrixWord_eq_true_iff n w hWord).mpr ⟨hn, hw, hlen, hH⟩
+    have hcond :
+        (decide (0 < mbar) && decide (0 < η) && isValidTagMatrixWord n w hWord) = true := by
+      simp [hmbar, hη, hvalid]
+    rw [genTrapWord, genTrap, hcond]
+    simp only [↓reduceIte]
+    have haBar : BitString.uniformList (n * mbar * w) =
+        (ProbComp.eval (LWE.sampleMatrix n mbar w)).map Cslib.Matrix.toBinary := by
+      rw [LWE.eval_sampleMatrix, LWE.map_toBinary_matrix_uniform]
+    simp only [ProbComp.eval_bind, BitString.eval_sampleList, haBar,
+      eval_sampleTrapdoorMatrixWord, PMF.bind_map, PMF.map_bind, Function.comp_def]
+    congr 1
+    funext Abar
+    congr 1
+    funext R
+    rw [isNonzeroTable_serializeTrapdoorIntMatrix]
+    by_cases hR : R = 0
+    · simp [hR]
+    · simp [hR, serializeGenTrapOut, taggedMatrixWord_eq, Cslib.Matrix.ofBinary_toBinary,
+        decode_serializeTrapdoorIntMatrix]
+  · rw [genTrapWord_of_invalid (fun h => hpos ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩),
+      ProbComp.eval_pure,
+      ← PMF.map_const (ProbComp.eval (genTrap n mbar w η (Cslib.Matrix.ofBinary n n w hWord))) none]
+    refine Cslib.Probability.PMF.map_congr_on_support _ _ _ fun out hout => ?_
+    have h0 : out.2 = 0 := by
+      by_contra hR
+      obtain ⟨hmbar, hn, hw⟩ := pos_dims_of_trapdoor_ne_zero hR
+      rcases Nat.eq_zero_or_pos η with rfl | hη
+      · exact hR (Matrix.ext fun j p =>
+          by simpa using (mem_support_genTrap n mbar w 0 hH hout).2.1 j p)
+      · exact hpos ⟨hn, hmbar, hw, hη⟩
+    simp [h0]
 
 private theorem eval_sampleCenteredBinomial_zero_le_half {η : ℕ} (hη : 1 ≤ η) :
     (ProbComp.eval (ProbComp.sampleCenteredBinomial η)) 0 ≤ (2 : ℝ≥0∞)⁻¹ := by
@@ -782,25 +797,14 @@ private theorem eval_sampleCenteredBinomial_zero_le_half {η : ℕ} (hη : 1 ≤
         tsum_le_tsum fun bs => mul_le_mul_right (hpoint bs) _
     _ = (2 : ℝ≥0∞)⁻¹ := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
 
-private theorem eval_replicate_replicate_eq {α : Type} (p : ProbComp α) (a : α) :
-    ∀ k : ℕ, (ProbComp.eval (OracleComp.replicate k p)) (List.replicate k a) =
-      ((ProbComp.eval p) a) ^ k
-  | 0 => by simp
-  | k + 1 => by
-    rw [OracleComp.replicate_succ, List.replicate_succ, ProbComp.eval_bind, PMF.bind_apply,
-      tsum_eq_single a]
-    · rw [ProbComp.eval_map, PMF.map_apply, tsum_eq_single (List.replicate k a)]
-      · simp [eval_replicate_replicate_eq p a k, pow_succ']
-      · intro l hl
-        have hne : a :: List.replicate k a ≠ a :: l := fun h => hl (List.cons.inj h).2.symm
-        simp [hne]
-    · intro x hx
-      suffices ((ProbComp.eval (OracleComp.replicate k p)).map (x :: ·)) (a :: List.replicate k a) =
-          0 by simp [this]
-      rw [PMF.map_apply]
-      refine (tsum_congr fun l => ?_).trans tsum_zero
-      have hne : a :: List.replicate k a ≠ x :: l := fun h => hx (List.cons.inj h).1.symm
-      simp [hne]
+private theorem eval_replicate_replicate_eq {α : Type} (p : ProbComp α) (a : α) (k : ℕ) :
+    (ProbComp.eval (OracleComp.replicate k p)) (List.replicate k a) =
+      ((ProbComp.eval p) a) ^ k := by
+  rw [ProbComp.eval_replicate_iid,
+    show List.replicate k a = List.ofFn (fun _ : Fin k => a) by simp,
+    Cslib.Probability.PMF.map_apply_of_injective _ List.ofFn_injective,
+    Cslib.Probability.PMF.iid_apply]
+  simp
 
 private theorem eval_sampleTrapdoorMatrix_zero_le {mbar n w η : ℕ} (hη : 1 ≤ η) :
     (ProbComp.eval (sampleTrapdoorMatrix mbar n w η)) 0 ≤
@@ -820,16 +824,16 @@ private theorem eval_sampleTrapdoorMatrix_zero_le {mbar n w η : ℕ} (hη : 1 �
       fun heq => hR (by simpa [← hser0] using congrArg (decodeTrapdoorIntMatrix mbar n w) heq.symm)
     simp [hne]
 
-/-- On valid parameters and canonical invertible tag words, `genTrapWord` is within statistical
-distance `(1 / 2) ^ (mbar * n * w)` of `some ∘ serializeGenTrapOut` applied to `genTrap`. -/
-theorem closeTo_genTrapWord {n mbar w η : ℕ} {hWord : List Bool}
-    (hn : 0 < n) (hmbar : 0 < mbar) (hw : 0 < w) (hη : 0 < η)
+/-- For positive noise parameter `0 < η` and canonical invertible tag words, `genTrapWord` is
+within statistical distance `(1 / 2) ^ (mbar * n * w)` of `some ∘ serializeGenTrapOut` applied to
+`genTrap`. -/
+theorem closeTo_genTrapWord {n mbar w η : ℕ} {hWord : List Bool} (hη : 0 < η)
     (hlen : hWord.length = n * n * w) (hH : IsUnit (Cslib.Matrix.ofBinary n n w hWord)) :
     CloseTo (ProbComp.eval (genTrapWord n mbar w η hWord))
       ((ProbComp.eval (genTrap n mbar w η (Cslib.Matrix.ofBinary n n w hWord))).map
         fun out => some (serializeGenTrapOut out))
       ((1 / 2 : ℝ≥0) ^ (mbar * n * w)) := by
-  rw [eval_genTrapWord hn hmbar hw hη hlen hH]
+  rw [eval_genTrapWord hlen hH]
   set μ := ProbComp.eval (genTrap n mbar w η (Cslib.Matrix.ofBinary n n w hWord))
   have hbad : μ.toOuterMeasure {out | out.2 = 0} ≤
       (((1 / 2 : ℝ≥0) ^ (mbar * n * w) : ℝ≥0) : ℝ≥0∞) := by
@@ -847,18 +851,17 @@ theorem closeTo_genTrapWord {n mbar w η : ℕ} {hWord : List Bool}
     (fun out => some (serializeGenTrapOut out))
     fun out _ hne => by simp only [Set.mem_ofPred_eq] at hne; simp [hne]).mono hbad
 
-/-- The public-matrix projection of `genTrapWord` on a canonical invertible tag `H` is within
-statistical distance `(1 / 2) ^ (mbar * n * w)` of
-`(genTrapPublicWordLaw n mbar w η H).map some`. -/
-theorem closeTo_genTrapWord_publicMatrix {n mbar w η : ℕ}
-    (hn : 0 < n) (hmbar : 0 < mbar) (hw : 0 < w) (hη : 0 < η)
+/-- For positive noise parameter `0 < η` and an invertible tag `H`, the public-matrix projection of
+`genTrapWord` on `Cslib.Matrix.toBinary H` is within statistical distance
+`(1 / 2) ^ (mbar * n * w)` of `(genTrapPublicWordLaw n mbar w η H).map some`. -/
+theorem closeTo_genTrapWord_publicMatrix {n mbar w η : ℕ} (hη : 0 < η)
     {H : _root_.Matrix (Fin n) (Fin n) (ZMod (2 ^ w))} (hH : IsUnit H) :
     CloseTo
       ((ProbComp.eval (genTrapWord n mbar w η (Cslib.Matrix.toBinary H))).map
         (Option.map GenTrapWord.publicMatrix))
       ((genTrapPublicWordLaw n mbar w η H).map some)
       ((1 / 2 : ℝ≥0) ^ (mbar * n * w)) := by
-  have h := (closeTo_genTrapWord hn hmbar hw hη (Cslib.Matrix.length_toBinary H)
+  have h := (closeTo_genTrapWord (mbar := mbar) hη (Cslib.Matrix.length_toBinary H)
     (by simpa only [Cslib.Matrix.ofBinary_toBinary] using hH)).map
     (Option.map GenTrapWord.publicMatrix)
   simpa only [Cslib.Matrix.ofBinary_toBinary, PMF.map_comp, genTrapPublicWordLaw,
@@ -883,7 +886,7 @@ theorem mem_support_genTrapWord {n mbar w η : ℕ} {hWord : List Bool} {out : G
     rw [genTrapWord_of_invalid hbad, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hout
     exact Option.some_ne_none out hout
   obtain ⟨hn, hmbar, hw, hη, hlen, hH⟩ := hvalid
-  rw [eval_genTrapWord hn hmbar hw hη hlen hH, PMF.mem_support_map_iff] at hout
+  rw [eval_genTrapWord hlen hH, PMF.mem_support_map_iff] at hout
   rcases hout with ⟨⟨A, R⟩, hmem, hsome⟩
   by_cases hR0 : R = 0
   · simp [hR0] at hsome

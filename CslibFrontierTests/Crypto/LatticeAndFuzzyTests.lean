@@ -310,15 +310,28 @@ private example :
     · fin_cases j <;> simp [e]
     · fin_cases p <;> simp [e]
 
--- Degenerate zero-dimension boundary: total `taggedMatrixWord` emits `[]`, while validated
--- `invertSyndromeWord`, `invertLWESecretWord`, and `invertLWEWord` fail closed with `none`.
+-- Degenerate zero-dimension boundary: total `taggedMatrixWord` emits `[]`, validated
+-- `invertSyndromeWord`, `invertLWESecretWord`, and `invertLWEWord` fail closed with `none`, and
+-- `eval_genTrapWord` / `closeTo_genTrapWord_publicMatrix` hold at `n = mbar = w = 0`.
 private example :
     Cslib.Crypto.LWE.Trapdoor.taggedMatrixWord 0 2 3 [] [[1], [0]] [] = [] ∧
       Cslib.Crypto.LWE.Trapdoor.taggedMatrixWord 1 2 0 [] [[1]] [] = [] ∧
       Cslib.Crypto.LWE.Trapdoor.invertSyndromeWord 0 0 3 [] [] [] = none ∧
       Cslib.Crypto.LWE.Trapdoor.invertLWESecretWord 0 0 3 [] [] [] = none ∧
-      Cslib.Crypto.LWE.Trapdoor.invertLWEWord 0 0 0 [] [] [] [] [] = none := by
-  refine ⟨by decide, by decide, ?_, ?_, ?_⟩
+      Cslib.Crypto.LWE.Trapdoor.invertLWEWord 0 0 0 [] [] [] [] [] = none ∧
+      ProbComp.eval (genTrapWord 0 0 0 0 []) =
+        (ProbComp.eval (genTrap 0 0 0 0 (Cslib.Matrix.ofBinary 0 0 0 []))).map
+          (fun out => if out.2 = 0 then none else some (serializeGenTrapOut out)) ∧
+      Cslib.Probability.CloseTo
+        ((ProbComp.eval (genTrapWord 0 0 0 1
+          (Cslib.Matrix.toBinary (1 : _root_.Matrix (Fin 0) (Fin 0) (ZMod (2 ^ 0)))))).map
+          (Option.map GenTrapWord.publicMatrix))
+        ((genTrapPublicWordLaw 0 0 0 1 (1 : _root_.Matrix (Fin 0) (Fin 0) (ZMod (2 ^ 0)))).map some)
+        1 := by
+  have h0unit : IsUnit (Cslib.Matrix.ofBinary 0 0 0 []) :=
+    Subsingleton.elim (Cslib.Matrix.ofBinary 0 0 0 []) 1 ▸ isUnit_one
+  refine ⟨by decide, by decide, ?_, ?_, ?_, eval_genTrapWord rfl h0unit,
+    closeTo_genTrapWord_publicMatrix (by omega) isUnit_one⟩
   · simp [invertSyndromeWord_eq]
   · simp [invertLWESecretWord_eq]
   · simp [invertLWEWord_eq]
@@ -377,11 +390,9 @@ private example :
   refine ⟨?_, isValidTagMatrixWord_toBinary (by omega) (by omega) hHunit,
     isValidTagMatrixPairWord_toBinary (by omega) (by omega) toyH_mul_toyHinv,
     by simpa only [Cslib.Matrix.ofBinary_toBinary] using
-      closeTo_genTrapWord (by omega) (by omega) (by omega) (by omega)
-        (Cslib.Matrix.length_toBinary toyH) hHunit',
-    closeTo_genTrapWord_publicMatrix (by omega) (by omega) (by omega) (by omega) hHunit⟩
-  rw [eval_genTrapWord (by omega) (by omega) (by omega) (by omega)
-    (Cslib.Matrix.length_toBinary toyH) hHunit', Cslib.Matrix.ofBinary_toBinary,
+      closeTo_genTrapWord (by omega) (Cslib.Matrix.length_toBinary toyH) hHunit',
+    closeTo_genTrapWord_publicMatrix (by omega) hHunit⟩
+  rw [eval_genTrapWord (Cslib.Matrix.length_toBinary toyH) hHunit', Cslib.Matrix.ofBinary_toBinary,
     PMF.mem_support_map_iff]
   refine ⟨(taggedMatrix 4 toyAbar toyR toyH, toyR), hmem, ?_⟩
   simp [hR0, out, serializeGenTrapOut, taggedMatrixWord_canonical]
