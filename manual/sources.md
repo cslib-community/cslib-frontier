@@ -10521,11 +10521,12 @@ The width counts distinct free variables, which for consistent terms counts each
 §4.4, p. 100, Håstad’s Switching Lemma and the Baby Switching Lemma.
 [DecisionTree/ProductSwitching](../CslibFrontier/Computability/DecisionTree/ProductSwitching.lean) proves the bound `(5pw)^k` for DNFs and CNFs under independent restrictions with free probability `p`.
 At `k = 1`, [DecisionTree/Basic](../CslibFrontier/Computability/DecisionTree/Basic.lean) identifies positive complexity with nonconstancy.
-The induction on terms allows conditioning on any event closed under fixing additional variables.
+The induction on terms allows conditioning on any event closed under fixing additional variables, using the same [filter predicate](../CslibFrontier/Foundations/Data/BitString/PartialAssignment/Extensions.lean) as the formula shrinkage proof.
 If the first term survives, query its free variables.
 Of the assignments to these variables, one satisfies the term and only the others need the remaining formula.
 [PartialAssignment/RandomRestriction](../CslibFrontier/Foundations/Data/BitString/PartialAssignment/RandomRestriction.lean) gives the weight ratio for fixing a set of variables.
 Summing over the possible sets and their falsifying assignments gives the constant five without conditioning on the number of free coordinates.
+The numerical estimate uses `exp(2x) ≤ 2 + x` on `[0,4/9]` from [ExpBounds](../CslibFrontier/Foundations/Analysis/SpecialFunctions/ExpBounds.lean).
 §4.4, pp. 101–102, Lemma 4.21, Theorem 4.22 and Lemma 4.23.
 [DecisionTree/RestrictionSpectrum](../CslibFrontier/Computability/DecisionTree/RestrictionSpectrum.lean) proves both lemmas using independent restrictions with free probability `p`.
 For a frequency `U`, let `X` count the surviving coordinates.
