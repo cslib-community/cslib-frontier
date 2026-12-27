@@ -56,6 +56,8 @@ public section
 
 namespace Cslib.FieldOps
 
+open Cslib.ForMathlib.Polynomial
+  (coeffsBelow_eq_ofFn ofCoeffList_coeffsBelow_of_degree_lt)
 open Polynomial Turing.MultiTapeTM
 open scoped Polynomial.Bivariate
 

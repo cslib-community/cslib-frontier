@@ -101,6 +101,8 @@ public section
 
 namespace Cslib.Code.RothRuckenstein
 
+open Cslib.ForMathlib.Polynomial
+  (coeffsBelow_eq_ofFn ofCoeffList_coeffsBelow_of_degree_lt coeffsBelow_ofCoeffList)
 open Finset Polynomial Cslib.LinearAlgebra Cslib.BitString
 open scoped Polynomial.Bivariate BigOperators
 
@@ -568,7 +570,7 @@ theorem mem_rrRoots_iff {enumF : List F} (hfull : ∀ β : F, β ∈ enumF)
   simp only [rrRoots, List.mem_map, List.mem_filter, decide_eq_true_eq]
   obtain ⟨Q_k, hmem⟩ := mem_rrLevels_complete hfull hQ k (Polynomial.ofCoeffList cs) hQeval
   have hpref_eq : (List.ofFn fun i : Fin k => (Polynomial.ofCoeffList cs).coeff i.val) = cs := by
-    rw [← Polynomial.coeffsBelow_eq_ofFn, ← hlen, Polynomial.coeffsBelow_ofCoeffList]
+    rw [← coeffsBelow_eq_ofFn, ← hlen, coeffsBelow_ofCoeffList]
   rw [hpref_eq] at hmem
   obtain ⟨_, heval⟩ := mem_rrLevels_sound hQ k hmem
   have hQk0 : Q_k.coeff 0 = 0 := by
@@ -1124,7 +1126,7 @@ theorem mem_rsHadamardSudanRoots {F : Type*} [Field F] [Fintype F] [DecidableEq 
   have hmem_rr : (List.ofFn fun i : Fin k_rs => P.coeff i.val) ∈ rrRoots enumF Q k_rs := by
     rw [mem_rrRoots_iff hfull hQ_ne]
     refine ⟨by simp, ?_⟩
-    rwa [← Polynomial.coeffsBelow_eq_ofFn, Polynomial.ofCoeffList_coeffsBelow_of_degree_lt hP_deg]
+    rwa [← coeffsBelow_eq_ofFn, ofCoeffList_coeffsBelow_of_degree_lt hP_deg]
   have hlen_rr : (rrRoots enumF Q k_rs).length < B_Y :=
     (length_rrRoots_le hnodup Q k_rs).trans_lt (natDegree_sudanBoxInterpolant_lt (by positivity))
   exact ⟨hpts_lt, hQ_ne, hQ_eval, hmem_rr, hlen_rr⟩

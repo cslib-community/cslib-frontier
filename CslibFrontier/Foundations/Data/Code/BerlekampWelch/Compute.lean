@@ -66,6 +66,8 @@ public section
 
 namespace Cslib.Code
 
+open Cslib.ForMathlib.Polynomial
+  (coeffsBelow_eq_ofFn ofCoeffList_coeffsBelow_of_degree_lt)
 open Finset Polynomial Cslib.LinearAlgebra
 open scoped Matrix
 

@@ -98,6 +98,7 @@ public section
 
 namespace Cslib.Code
 
+open Cslib.ForMathlib.Polynomial (ofCoeffList_coeffsBelow_of_degree_lt)
 open Finset Polynomial Polynomial.CoeffList Cslib.LinearAlgebra
 open scoped Polynomial.Bivariate
 
