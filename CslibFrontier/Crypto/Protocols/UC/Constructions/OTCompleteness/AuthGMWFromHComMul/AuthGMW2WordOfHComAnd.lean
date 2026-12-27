@@ -14,7 +14,6 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFro
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.SimWordState
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.WordState
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Two-party authenticated GMW over committed AND and string oblivious transfer
@@ -161,12 +160,6 @@ theorem authGMW2OfHComAndSource_eligible_dummy :
     steadyAdversaryAdmissible_dummy 2 authGMW2OfHComAndRealNetPort⟩
 
 /-! ### Strict-PPT certificates -/
-
-private theorem computable_authGMW2MulCap {cap : ℕ → ℕ}
-    (hcap : ComputableInPolyTime cap encUnary encNat) :
-    ComputableInPolyTime (authGMW2MulCap cap) encUnary encNat := by
-  change ComputableInPolyTime (fun κ => 6 * cap κ + 1) encUnary encNat
-  realize_ppt
 
 /-- `authGMW2WordProtocolOfHComAnd cap` is uniform strict PPT over `(authGMWPartyPort 2,
 authGMW2OfHComAndCompNetPort)` whenever `cap` is computable in polynomial time from unary `κ` to

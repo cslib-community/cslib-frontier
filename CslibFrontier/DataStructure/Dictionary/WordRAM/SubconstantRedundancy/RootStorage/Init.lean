@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Base
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool.Pop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Query
 import CslibFrontier.Tactic.StrideOmega.Facts
@@ -26,7 +27,7 @@ Intermediate Word-RAM realization step extending
 * `RootStorage.rootClearOneGenProg` (`cost ≤ (36 * fe.slabSize + 12) * card + 14`, amortized
   `209 * card + 14` against `rootForestPot`): clears one root `u₁` by resetting its B+-tree,
   zeroing `insCount`, and popping its active values from `RootPool`.
-* `RootStorage.rootInitAllGenProg` (`cost ≤ 20 * fe.numRoots + 8`): initializes the entire level-1
+* `RootStorage.rootInitAllGenProg` (`cost ≤ 24 * fe.numRoots + 8`): initializes the entire level-1
   forest to empty `StorageTable`s with `rootForestPot = 0`.
 
 ## Main definitions
@@ -38,24 +39,31 @@ Intermediate Word-RAM realization step extending
 
 ## Main results
 
+* `RootStorage.rootHdr_mul`, `RootStorage.rootSlice_end_le_key`,
+  `RootStorage.rootCountsOf_update`: shared two-field header-stride identities, per-root B+-tree
+  slice upper bound, and pointwise `rootCountsOf` update lemma.
 * `RootStorage.rootPool_frame_of_ge`, `RootStorage.rootKeyQuot_frame`,
   `RootStorage.slice_write_frame`, `RootStorage.hdr_write_frame`,
   `RootStorage.pool_write_frame`: region-frame preservation lemmas across disjoint bitstream writes.
 * `RootStorage.rootKeyQuotSlot_bounds`, `RootStorage.writeRootKeyQuot_congr`: key/quotient slot
   offset bounds, `BitAccessPre` witnesses, and two-write congruence lemmas shared across sibling
   `RootStorage` modules.
-* `RootStorage.rootClearOneGenProg_framedTriple`, `RootStorage.realizes_rootClearOneGen`:
-  amortized `Memory.FramedTriple` and `Realizes .exact` certificates for `rootClearOneGenProg`.
-* `RootStorage.rootInitAllGenProg_framedTriple`, `RootStorage.realizes_rootInitAllGen`:
-  `O(N_1)` `Memory.FramedTriple` and `Realizes .exact` certificates for `rootInitAllGenProg`.
+* `RootStorage.memoryCost_writeRootHdrGenProg`, `RootStorage.clientState_writeRootHdrGenProg`:
+  exact memory-operation cost (`4`) and post-state for `writeRootHdrGenProg`.
+* `RootStorage.rootClearOneGenProg_framedTriple`, `RootStorage.realizesBounded_rootClearOneGen`:
+  amortized `Memory.FramedTriple` and `RealizesBounded .exact` certificates for
+  `rootClearOneGenProg`.
+* `RootStorage.rootInitAllGenProg_framedTriple`, `RootStorage.realizesBounded_rootInitAllGen`:
+  `O(N_1)` `Memory.FramedTriple` and `RealizesBounded .exact` certificates for `rootInitAllGenProg`.
 
 ## Implementation notes
 
 * Exports `RootStorage.writeRootHdrGenProg`, `RootStorage.readRootHdrGenProg`,
   `RootStorage.WriteRootHdrPre`, `RootStorage.ReadRootHdrPre`,
-  `RootStorage.realizes_writeRootHdrGen`, `RootStorage.realizes_readRootHdrGen`,
+  `RootStorage.realizesBounded_writeRootHdrGen`, `RootStorage.realizesBounded_readRootHdrGen`,
   `RootStorage.writeRootHdr_framedTriple`, `RootStorage.readRootHdr_framedTriple`, and
-  `RootStorage.rootPoolPtrBounds_of_valid` for reuse across sibling `RootStorage` modules.
+  `RootStorage.rootPoolPtrBounds_of_valid` for reuse across sibling `RootStorage` and
+  subtree-rebuild modules.
 
 ## References
 
@@ -79,6 +87,32 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool
 open Finset
 
 /-! ## Section 1: Region-Frame Preservation Lemmas -/
+
+/-- Offset-stride identities splitting root `u`'s two-field `(count, insCount)` header of field
+width `pb` into its `2 * pb`-bit slot. -/
+theorem rootHdr_mul (u pb : ℕ) :
+    (2 * u) * pb = u * (2 * pb) ∧ (2 * u + 1) * pb = u * (2 * pb) + pb := by
+  have h0 : (2 * u) * pb = u * (2 * pb) := by rw [Nat.mul_comm 2 u, Nat.mul_assoc]
+  exact ⟨h0, by rw [Nat.succ_mul, h0]⟩
+
+/-- Every root `u₁ < fe.numRoots` has its B+-tree slice ending at or before `rootKeyArrOff fe`. -/
+theorem rootSlice_end_le_key {fe : RootForestEnv} {u₁ : ℕ} (hu : u₁ < fe.numRoots) :
+    rootSliceOff fe u₁ + oneSliceBits fe ≤ rootKeyArrOff fe :=
+  (Nat.add_assoc _ _ _).le.trans
+    (Nat.add_le_add_left (Cslib.Tactic.StrideOmega.mul_add_le_of_lt hu) _)
+
+/-- Updating root `u₁`'s stored count to `c'` while leaving all other roots' stored counts
+unchanged updates `rootCountsOf` pointwise at `u₁`. -/
+theorem rootCountsOf_update {fe : RootForestEnv} {m₀ m₁ : ℕ → ℕ} {u₁ c' : ℕ}
+    (hu : u₁ < fe.numRoots) (hself : readRootCount fe m₁ u₁ = c')
+    (hoth : ∀ u < fe.numRoots, u ≠ u₁ → readRootCount fe m₁ u = readRootCount fe m₀ u) :
+    rootCountsOf fe m₁ = Function.update (rootCountsOf fe m₀) u₁ c' := by
+  funext u
+  rcases eq_or_ne u u₁ with rfl | hne
+  · rw [Function.update_self, rootCountsOf, ite_eq_left hu, hself]
+  · by_cases hlt : u < fe.numRoots
+    · simp only [Function.update_of_ne hne, rootCountsOf, ite_eq_left hlt, hoth u hlt hne]
+    · simp only [Function.update_of_ne hne, rootCountsOf, ite_eq_right hlt]
 
 /-- Bitstream invariance at offsets `≥ rootPoolOff fe` preserves `RootPoolRep` and `rootPoolPot`. -/
 theorem rootPool_frame_of_ge {V : ℕ} {fe : RootForestEnv} {mem mem' : ℕ → ℕ}
@@ -120,10 +154,7 @@ theorem rootKeyQuot_frame {w V : ℕ} {fe : RootForestEnv} {mem₁ mem₂ : ℕ 
   exact ⟨rootCountsOf_congr hh,
     fun u hu => ⟨rootHdr_read_congr (hidx := 2 * u) (by omega) hh,
       rootHdr_read_congr (hidx := 2 * u + 1) (by omega) hh⟩,
-    fun u hu => extractBTreeSlice_congr fun _ _ _ h => hp _ _ (h.trans
-      (Nat.add_assoc (rootSlicesOff fe) _ _ ▸ Nat.add_le_add_left
-        (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := oneSliceBits fe) hu)
-        (rootSlicesOff fe))),
+    fun u hu => extractBTreeSlice_congr fun _ _ _ h => hp _ _ (h.trans (rootSlice_end_le_key hu)),
     hpf.1, hpf.2⟩
 
 /-- Disjoint writes inside root slice `u₁` preserve headers, keys, quotients, `rootMapOf`,
@@ -151,10 +182,8 @@ theorem slice_write_frame {w V u₁ : ℕ} {fe : RootForestEnv} {mem mem' : ℕ 
   subst hew
   let l := Nat.le_add_right
   have hp := fun o k (h : o + k ≤ rootSlicesOff fe) => heq o k (Or.inl (h.trans (l _ _)))
-  have hq := fun o k (h : rootKeyArrOff fe ≤ o) => heq o k (Or.inr
-    ((Nat.add_assoc (rootSlicesOff fe) _ _ ▸ Nat.add_le_add_left
-      (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := oneSliceBits fe) hu)
-      (rootSlicesOff fe)).trans h))
+  have hq := fun o k (h : rootKeyArrOff fe ≤ o) =>
+    heq o k (Or.inr ((rootSlice_end_le_key hu).trans h))
   have hc := rootCountsOf_congr fun _ _ => hp _ _
   have hh : ∀ u < fe.numRoots, readRootCount fe mem' u = readRootCount fe mem u ∧
       readRootInsCount fe mem' u = readRootInsCount fe mem u := fun u hu' =>
@@ -222,9 +251,7 @@ theorem pool_write_frame {w : ℕ} {fe : RootForestEnv} {mem mem' : ℕ → ℕ}
     fun u hu => ⟨rootHdr_read_congr (hidx := 2 * u) (by omega) hs,
       rootHdr_read_congr (hidx := 2 * u + 1) (by omega) hs⟩,
     fun _ hu => extractBTreeSlice_congr fun _ _ ha h =>
-      hk _ _ (h01.trans ((Nat.le_add_right _ _).trans ha)) (h.trans
-        (Nat.add_assoc (rootSlicesOff fe) _ _ ▸ Nat.add_le_add_left
-          (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := oneSliceBits fe) hu) _)),
+      hk _ _ (h01.trans ((Nat.le_add_right _ _).trans ha)) (h.trans (rootSlice_end_le_key hu)),
     fun _ hu _ hi => ⟨rootArr_read_congr hu hi fun _ _ ha => hq _ _ ((h01.trans h12).trans ha),
       rootArr_read_congr hu hi fun _ _ ha => heq _ _ ((h01.trans (h12.trans h23)).trans ha)⟩⟩
 
@@ -334,6 +361,20 @@ def readRootHdrGenProg : RootForestEnv × ℕ → Memory.Prog ℕ
   | (fe, hidx), s =>
     ∃ totalBits V, RootForestEnvValid w totalBits V fe s ∧ hidx < 2 * fe.numRoots
 
+/-- Exact memory-operation cost (`4`) of `writeRootHdrGenProg`. -/
+theorem memoryCost_writeRootHdrGenProg (d : RootForestEnv × (ℕ × ℕ)) (s : Memory.State) :
+    memoryCost (writeRootHdrGenProg d) s = 4 := by
+  rcases d with ⟨fe, hidx, v⟩
+  simp only [writeRootHdrGenProg, memoryCost_writeBitsAtGenProg]
+
+/-- Exact `Memory.spec 0` post-state of `writeRootHdrGenProg`. -/
+theorem clientState_writeRootHdrGenProg (fe : RootForestEnv) (hidx v : ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientState s (writeRootHdrGenProg (fe, (hidx, v))) =
+      { mem := writeBitsAt fe.streamBase (fe.forestBitOff + hidx * fe.ptrBits) fe.ptrBits fe.w
+          s.mem v,
+        frontier := s.frontier } := by
+  simp only [writeRootHdrGenProg, clientState_writeBitsAtGenProg]
+
 private theorem rootHdr_facts {w totalBits V hidx : ℕ} {fe : RootForestEnv}
     {s : Memory.State} (hv : RootForestEnvValid w totalBits V fe s)
     (hhidx : hidx < 2 * fe.numRoots) :
@@ -352,17 +393,19 @@ private theorem rootHdr_facts {w totalBits V hidx : ℕ} {fe : RootForestEnv}
     hv.ptrBits_le, htot, hv.frontier_le⟩, hfit,
     (Nat.le_mul_of_pos_right _ hv.ptrBits_pos).trans_lt ((Nat.le_add_left _ _).trans_lt hfit)⟩
 
-/-- Uniform `Realizes .exact` certificate (`work = 0`) for `writeRootHdrGenProg`. -/
-theorem realizes_writeRootHdrGen :
-    Realizes .exact writeRootHdrGenProg encode encode WriteRootHdrPre (fun _ _ => 0) := by
-  realize [realizes_writeBitsAtGen]
+/-- Uniform frontier-bounded `RealizesBounded .exact` certificate (`work = 0`) for
+`writeRootHdrGenProg`. -/
+theorem realizesBounded_writeRootHdrGen :
+    RealizesBounded .exact writeRootHdrGenProg encode encode WriteRootHdrPre (fun _ _ => 0) := by
+  realize [realizesBounded_writeBitsAtGen]
   · exact match h with | ⟨_, _, hv, hh, _⟩ => (rootHdr_facts hv hh).2.2.2.1
   · exact match h with | ⟨_, _, hv, hh, _⟩ => (rootHdr_facts hv hh).2.2.1
 
-/-- Uniform `Realizes .exact` certificate (`work = 0`) for `readRootHdrGenProg`. -/
-theorem realizes_readRootHdrGen :
-    Realizes .exact readRootHdrGenProg encode encode ReadRootHdrPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen]
+/-- Uniform frontier-bounded `RealizesBounded .exact` certificate (`work = 0`) for
+`readRootHdrGenProg`. -/
+theorem realizesBounded_readRootHdrGen :
+    RealizesBounded .exact readRootHdrGenProg encode encode ReadRootHdrPre (fun _ _ => 0) := by
+  realize [realizesBounded_readBitsAtGen]
   · exact match h with | ⟨_, _, hv, hh⟩ => (rootHdr_facts hv hh).2.2.2.1
   · exact match h with | ⟨_, _, hv, hh⟩ => (rootHdr_facts hv hh).2.2.1
 
@@ -437,7 +480,8 @@ private theorem rootCount_lt_pow {w totalBits V u₁ m : ℕ} {fe : RootForestEn
     (hpool : RootPoolRep V (rootPoolEnv fe) (rootCountsOf fe s.mem) vals s.mem)
     (hu : u₁ < fe.numRoots) (hm : m < readRootCount fe s.mem u₁) : m < 2 ^ fe.ptrBits :=
   hm.trans_le <| (by simpa only [rootCountsOf, ite_eq_left hu, rootPoolEnv] using
-      (hpool.root_bounds u₁ hu).1 : readRootCount fe s.mem u₁ ≤ fe.tableCap1).trans
+      (hpool.root_bounds u₁ (lt_rootPoolEnv_numRoots hu)).1 :
+        readRootCount fe s.mem u₁ ≤ fe.tableCap1).trans
     ((Nat.le_mul_of_pos_left _ Nat.two_pos).trans
       ((Nat.le_add_right _ 2).trans hv.two_tableCap1_add_two_lt_pow.le))
 
@@ -465,13 +509,16 @@ private def RootPopOneStepPre (w : ℕ) : (RootForestEnv × ℕ) × ℕ → Memo
       1 ≤ rem ∧
       rem = readRootCount fe s.mem u₁
 
-private theorem realizes_rootPopOneStepGen :
-    Realizes .exact rootPopOneStepGenProg encode encode RootPopOneStepPre (fun _ _ => 0) := by
-  realize [realizes_mkRootPoolEnvGen, realizes_poolPopBackGen, realizes_writeRootHdrGen] <;>
+private theorem realizesBounded_rootPopOneStepGen :
+    RealizesBounded .exact rootPopOneStepGenProg encode encode
+      RootPopOneStepPre (fun _ _ => 0) := by
+  realize [realizesBounded_mkRootPoolEnvGen, realizesBounded_poolPopBackGen,
+    realizesBounded_writeRootHdrGen] <;>
     try rw [clientState_mkRootPoolEnvGenProg, clientResult_mkRootPoolEnvGenProg]
   · exact match h with | ⟨t, V, _, hv, _⟩ => ⟨t, V, hv⟩
   · obtain ⟨t, V, vals, hv, hpool, hu, hrem1, hrem_eq⟩ := h
-    exact ⟨t, V, _, vals, hv.pool, hv.frontier_le, rootPoolPtrBounds_of_valid hv, hpool, hu,
+    exact ⟨t, V, _, vals, hv.pool, hv.frontier_le, rootPoolPtrBounds_of_valid hv, hpool,
+      lt_rootPoolEnv_numRoots hu,
       by simp only [rootCountsOf, ite_eq_left hu, hrem_eq], hrem1⟩
   · exact match h with
       | ⟨_, _, _, hv, _, hu, _, _⟩ =>
@@ -479,7 +526,7 @@ private theorem realizes_rootPopOneStepGen :
   · exact match h with | ⟨_, _, _, _, _, _, hrem1, _⟩ => hrem1
   · obtain ⟨t, V, vals, hv, hpool, hu, hrem1, hrem_eq⟩ := h
     exact ⟨t, V, clientState_width w _ _ ▸ hv.of_frontier (poolPopBack_framedTriple hv.pool hmem
-        hv.frontier_le (rootPoolPtrBounds_of_valid hv) hpool hu
+        hv.frontier_le (rootPoolPtrBounds_of_valid hv) hpool (lt_rootPoolEnv_numRoots hu)
         (by simp only [rootCountsOf, ite_eq_left hu, hrem_eq]) hrem1).frontier_le,
       Nat.mul_lt_mul_of_pos_left hu Nat.two_pos,
       rootCount_lt_pow hv hpool hu (hrem_eq ▸ Nat.sub_lt hrem1 Nat.zero_lt_one)⟩
@@ -506,7 +553,8 @@ private theorem rootPopOneStep_framedTriple {w totalBits V u₁ k : ℕ} {fe : R
   dsimp only [prog, rootPopOneStepGenProg]
   rw [mkRootPoolEnvGenProg_eq, pure_bind, Nat.add_sub_cancel]
   refine (((poolPopBack_framedTriple hv.pool hwf hv.frontier_le (rootPoolPtrBounds_of_valid hv)
-    hpool hu (count_b := k + 1) (by simp only [rootCountsOf, ite_eq_left hu, hrc])
+    hpool (lt_rootPoolEnv_numRoots hu) (count_b := k + 1)
+    (by simp only [rootCountsOf, ite_eq_left hu, hrc])
     (Nat.succ_pos k)).mono le_rfl
     fun _ sA ⟨_, hfrA, hwfA, hpotA, hpoolA, hdisA⟩ => ?_).bind_same (c₂ := 4)).mono
     (Nat.add_assoc _ 8 4).le fun _ _ h => h
@@ -520,13 +568,7 @@ private theorem rootPopOneStep_framedTriple {w totalBits V u₁ k : ℕ} {fe : R
   have hri : ∀ u < fe.numRoots, readRootInsCount fe sB.mem u = readRootInsCount fe s.mem u :=
     fun u hu' => (hothB (2 * u + 1) (by omega) (by omega)).trans (hP.2.1 u hu').2
   have hcntB : rootCountsOf fe sB.mem = Function.update (rootCountsOf fe s.mem) u₁ k :=
-    funext fun u => by
-      rcases eq_or_ne u u₁ with rfl | h
-      · rw [Function.update_self, rootCountsOf, ite_eq_left hu]
-        exact hrcB
-      · by_cases hu' : u < fe.numRoots <;>
-          simp only [Function.update_of_ne h, rootCountsOf, hu', ↓reduceIte]
-        exact hrcO u hu' h
+    rootCountsOf_update hu hrcB hrcO
   obtain ⟨hfs, hsk, hkq, hqp, hppv, hsum, _⟩ := rootOff_le fe
   refine Memory.FramedTriple.pure (c := 0) ⟨rfl, hwfB, hfrB.trans hfrA, ?_, hrcB, hri u₁ hu,
     (hH.1 u₁ hu).trans (hP.2.2.1 u₁ hu), hcntB ▸ hH.2.2.1 _ _ hpoolA, hrcO,
@@ -545,12 +587,12 @@ private theorem rootPopOneStep_framedTriple {w totalBits V u₁ k : ℕ} {fe : R
 private def rootPopAllLoopProg : ((RootForestEnv × ℕ) × ℕ) × ℕ → Memory.Prog ℕ :=
   fun ((ctx, rem₀), fuel) => iterate rootPopOneStepGenProg ctx fuel rem₀
 
-private theorem realizes_rootPopAllLoop :
-    Realizes .exact rootPopAllLoopProg encode encode
+private theorem realizesBounded_rootPopAllLoop :
+    RealizesBounded .exact rootPopAllLoopProg encode encode
       (fun w ((ctx, rem₀), fuel) s =>
         iterationSafe rootPopOneStepGenProg RootPopOneStepPre w ctx fuel rem₀ s)
       (fun _ _ => 0) :=
-  Realizes.iterate₀ encode encode realizes_rootPopOneStepGen fun ⟨⟨fe, u₁⟩, rem⟩ s => by
+  RealizesBounded.iterate₀ encode encode realizesBounded_rootPopOneStepGen fun ⟨⟨_, _⟩, _⟩ _ => by
     simp only [rootPopOneStepGenProg, mkRootPoolEnvGenProg_eq, pure_bind, memoryCost_bind',
       writeRootHdrGenProg, memoryCost_writeBitsAtGenProg, memoryCost_pure, Nat.add_zero]
     omega
@@ -574,32 +616,32 @@ private theorem rootPopAllLoop_framedTriple {w totalBits V u₁ : ℕ} {fe : Roo
         extractBTreeSlice (rootSliceEnv fe u₁) fe.nSlice t.mem =
           extractBTreeSlice (rootSliceEnv fe u₁) fe.nSlice s.mem ∧
         RootPoolRep V (rootPoolEnv fe) (rootCountsOf fe t.mem) vals t.mem ∧
-        RootOtherEq fe w u₁ s.mem t.mem
-  | 0, _, _, _, hwf, hpool, hrc0 =>
-    ⟨trivial, Memory.FramedTriple.pure ⟨hwf, rfl, by
-        simp only [rootPopAllLoopProg, iterate, memoryCost_pure, Nat.mul_zero, Nat.add_zero,
-          Nat.zero_add, le_refl],
-      hrc0, rfl, rfl, hpool, fun _ _ _ => rfl, fun _ _ _ => rfl, fun _ _ _ => rfl,
-      fun _ _ _ _ => ⟨rfl, rfl⟩, fun _ _ _ => rfl⟩⟩
-  | k + 1, vals, s, hv, hwf, hpool, hrc_eq => by
-    have h1 := framedTriple_with_realization (rootPopOneStep_framedTriple hv hwf hpool hu hrc_eq)
-    obtain ⟨_, _, hr1, hwf1, hfr1, hpot1, hrc1, hri1, hsl1, hpool1, hoth1⟩ :=
-      clientResult_width w _ _ ▸ clientState_width w _ _ ▸ h1.post
-    obtain ⟨hsafe_k, hft_k⟩ := rootPopAllLoop_framedTriple hu k (hv.of_frontier hfr1.ge) hwf1 hpool1
-      hrc1
-    refine ⟨⟨⟨totalBits, V, vals, hv, hpool, hu, Nat.succ_pos k, hrc_eq.symm⟩, by
-        rw [hr1]
-        exact hsafe_k⟩,
-      ((h1.mono le_rfl fun _ _ ⟨hr, hs, _⟩ => by
-        rw [hr, hs, hr1]
-        exact hft_k.mono le_rfl fun _ _ ⟨hwf2, hfr2, hpot2, hrc2, hri2, hsl2, hpool2, hoth2⟩ =>
-          ⟨hwf2, hfr2.trans hfr1, by
-              rw [show rootPopAllLoopProg (((fe, u₁), k + 1), k + 1) =
-                rootPopOneStepGenProg ((fe, u₁), k + 1) >>= fun rem =>
-                  rootPopAllLoopProg (((fe, u₁), rem), k) from rfl, memoryCost_bind', hr1]
-              omega,
-            hrc2, hri2.trans hri1, hsl2.trans hsl1, hpool2, hoth2.trans hoth1⟩).bind_same).mono
-        (by rw [Nat.mul_succ, Nat.add_comm]) fun _ _ h => h⟩
+        RootOtherEq fe w u₁ s.mem t.mem := by
+  intro rem vals s hv hwf hpool hrc0 prog
+  dsimp only [prog, rootPopAllLoopProg]
+  refine Memory.FramedTriple.iterate_with_potential (B := 96)
+    (fun _ _ t => 46 * rootPoolPot (rootPoolEnv fe) (rootCountsOf fe t.mem) t.mem)
+    (fun j r t => r = rem - j ∧ Memory.WellFormed w t ∧ t.frontier = s.frontier ∧
+      readRootCount fe t.mem u₁ = rem - j ∧
+      readRootInsCount fe t.mem u₁ = readRootInsCount fe s.mem u₁ ∧
+      extractBTreeSlice (rootSliceEnv fe u₁) fe.nSlice t.mem =
+        extractBTreeSlice (rootSliceEnv fe u₁) fe.nSlice s.mem ∧
+      RootPoolRep V (rootPoolEnv fe) (rootCountsOf fe t.mem) vals t.mem ∧
+      RootOtherEq fe w u₁ s.mem t.mem)
+    ⟨rfl, hwf, rfl, hrc0, rfl, rfl, hpool, fun _ _ _ => rfl, fun _ _ _ => rfl,
+      fun _ _ _ => rfl, fun _ _ _ _ => ⟨rfl, rfl⟩, fun _ _ _ => rfl⟩
+    (fun j hj r t ⟨hr, hwf_t, hfr_t, hrc_t, hri_t, hsl_t, hpool_t, hoth_t⟩ _ => ?_)
+    (fun _ _ ⟨_, hwf_t, hfr_t, hrc_t, hri_t, hsl_t, hpool_t, hoth_t⟩ _ hpot =>
+      ⟨hwf_t, hfr_t, hpot, hrc_t.trans (Nat.sub_self rem), hri_t, hsl_t, hpool_t, hoth_t⟩)
+  have hsub : rem - j = (rem - (j + 1)) + 1 := by omega
+  have hrc' : readRootCount fe t.mem u₁ = (rem - (j + 1)) + 1 := hrc_t.trans hsub
+  have hv_t := hv.of_frontier hfr_t.ge
+  refine ⟨⟨totalBits, V, vals, hv_t, hpool_t, hu, by omega, hr.trans hrc_t.symm⟩, ?_⟩
+  rw [hr, hsub]
+  exact (rootPopOneStep_framedTriple hv_t hwf_t hpool_t hu hrc').mono le_rfl
+    fun _ _ ⟨hr1, hwf1, hfr1, hpot1, hrc1, hri1, hsl1, hpool1, hoth1⟩ =>
+      ⟨⟨hr1, hwf1, hfr1.trans hfr_t, hrc1, hri1.trans hri_t, hsl1.trans hsl_t, hpool1,
+        hoth1.trans hoth_t⟩, hpot1⟩
 
 /-- Clear all entries of root `u₁` (`O(count + 1)` amortized), resetting its B+-tree,
 setting `insCount := 0`, and popping its `count` values from `RootPool`. -/
@@ -665,15 +707,15 @@ private theorem rootClearOne_prefix {w totalBits V u₁ : ℕ} {fe : RootForestE
       (hH.2.1 u hu' i).2.trans (hR.2.2.1 u hu' i hi').2⟩,
     fun _ _ hd => (hdis2 _ _ (hd.imp id (hsk.trans hk_end).trans)).trans (hdis1 _ _ (hd.imp
       (·.trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)))
-      (((Nat.add_assoc (rootSlicesOff fe) _ _ ▸ Nat.add_le_add_left
-        (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := oneSliceBits fe) hu)
-        (rootSlicesOff fe)).trans hk_end).trans ·)))⟩
+      (((rootSlice_end_le_key hu).trans hk_end).trans ·)))⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `rootClearOneGenProg`. -/
-theorem realizes_rootClearOneGen :
-    Realizes .exact rootClearOneGenProg encode encode RootClearOnePre (fun _ _ => 0) := by
-  realize [realizes_mkRootSliceEnvGen, realizes_btreeResetGen, realizes_writeRootHdrGen,
-    realizes_readRootHdrGen, realizes_rootPopAllLoop] <;>
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`rootClearOneGenProg`. -/
+theorem realizesBounded_rootClearOneGen :
+    RealizesBounded .exact rootClearOneGenProg encode encode RootClearOnePre (fun _ _ => 0) := by
+  realize [realizesBounded_mkRootSliceEnvGen, realizesBounded_btreeResetGen,
+    realizesBounded_writeRootHdrGen, realizesBounded_readRootHdrGen,
+    realizesBounded_rootPopAllLoop] <;>
     try rw [clientState_mkRootSliceEnvGenProg, clientResult_mkRootSliceEnvGenProg]
   · exact match h with | ⟨t, V, _, hv, _, hu⟩ => ⟨t, V, hv, hu⟩
   · exact match h with | ⟨t, _, _, hv, _, hu⟩ => ⟨t, d.1.nSlice, hv.slice hu⟩
@@ -821,9 +863,11 @@ private def rootInitSliceStepGenProg : RootForestEnv × ℕ → Memory.Prog Unit
 private def RootInitSliceStepPre (w : ℕ) : RootForestEnv × ℕ → Memory.State → Prop
   | (fe, k), s => ∃ totalBits V, RootForestEnvValid w totalBits V fe s ∧ k < fe.numRoots
 
-private theorem realizes_rootInitSliceStepGen :
-    Realizes .exact rootInitSliceStepGenProg encode encode RootInitSliceStepPre (fun _ _ => 0) := by
-  realize [realizes_mkRootSliceEnvGen, realizes_btreeResetGen, realizes_writeRootHdrGen] <;>
+private theorem realizesBounded_rootInitSliceStepGen :
+    RealizesBounded .exact rootInitSliceStepGenProg encode encode
+      RootInitSliceStepPre (fun _ _ => 0) := by
+  realize [realizesBounded_mkRootSliceEnvGen, realizesBounded_btreeResetGen,
+    realizesBounded_writeRootHdrGen] <;>
     try rw [clientState_mkRootSliceEnvGenProg, clientResult_mkRootSliceEnvGenProg]
   · exact h
   · exact match h with | ⟨t, _, hv, hk⟩ => ⟨t, d.1.nSlice, hv.slice hk⟩
@@ -879,9 +923,7 @@ private theorem rootInitSliceStep_framedTriple {w totalBits V k : ℕ} {fe : Roo
         (hH3.1 u hu').trans ((hH2.1 u hu').trans (hR.2.2.2.2.1 u hu' hu.ne))⟩,
     fun _ _ hd => (hdis3 _ _ (hd.imp id (l _ _).trans)).trans
       ((hdis2 _ _ (hd.imp id (l _ _).trans)).trans (hdis1 _ _ (hd.imp
-        (·.trans ((l _ _).trans (l _ _))) ((Nat.add_assoc (rootSlicesOff fe) _ _ ▸
-          Nat.add_le_add_left (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := oneSliceBits fe) hk)
-            (rootSlicesOff fe)).trans ·))))⟩
+        (·.trans ((l _ _).trans (l _ _))) ((rootSlice_end_le_key hk).trans ·))))⟩
 
 private theorem rootInitSliceLoop_framed {w totalBits V : ℕ} {fe : RootForestEnv}
     {s₀ : Memory.State} (hv₀ : RootForestEnvValid w totalBits V fe s₀)
@@ -931,14 +973,15 @@ def rootInitAllGenProg : RootForestEnv → Memory.Prog Unit
 @[expose] def RootInitAllPre (w : ℕ) : RootForestEnv → Memory.State → Prop
   | fe, s => ∃ totalBits V, RootForestEnvValid w totalBits V fe s
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `rootInitAllGenProg`. -/
-theorem realizes_rootInitAllGen :
-    Realizes .exact rootInitAllGenProg encode encode RootInitAllPre (fun _ _ => 0) := by
-  have hlp := realizes_forRangeProg realizes_rootInitSliceStepGen fun ⟨fe, k⟩ s => by
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`rootInitAllGenProg`. -/
+theorem realizesBounded_rootInitAllGen :
+    RealizesBounded .exact rootInitAllGenProg encode encode RootInitAllPre (fun _ _ => 0) := by
+  have hlp := realizesBounded_forRangeProg realizesBounded_rootInitSliceStepGen fun ⟨fe, k⟩ s => by
     simp only [rootInitSliceStepGenProg, mkRootSliceEnvGenProg_eq, pure_bind, memoryCost_bind',
       writeRootHdrGenProg, memoryCost_writeBitsAtGenProg]
     omega
-  realize [realizes_mkRootPoolEnvGen, realizes_poolInitDirGen, hlp] <;>
+  realize [realizesBounded_mkRootPoolEnvGen, realizesBounded_poolInitDirGen, hlp] <;>
     try rw [clientState_mkRootPoolEnvGenProg, clientResult_mkRootPoolEnvGenProg]
   · exact h
   · exact match h with | ⟨t, V, hv⟩ => ⟨t, V, hv.pool, hv.frontier_le⟩
@@ -947,7 +990,7 @@ theorem realizes_rootInitAllGen :
       clientState_width w _ _ ▸ (poolInitDir_framedTriple hv.pool hmem hv.frontier_le).post
     exact (rootInitSliceLoop_framed (hv.of_frontier hfr1.ge) hwf1).1
 
-/-- `Memory.FramedTriple` specification for `rootInitAllGenProg` (`cost ≤ 20 * fe.numRoots + 8`),
+/-- `Memory.FramedTriple` specification for `rootInitAllGenProg` (`cost ≤ 24 * fe.numRoots + 8`),
 establishing `RootStorageRep` on empty tables with `rootForestPot = 0` while preserving disjoint
 bitstream reads. -/
 theorem rootInitAllGenProg_framedTriple {U V n R p_min q_min p_max q_max w totalBits : ℕ}
@@ -960,7 +1003,7 @@ theorem rootInitAllGenProg_framedTriple {U V n R p_min q_min p_max q_max w total
             ((canonicalSchedule h).quotUniv 1) (canonicalSchedule h).valBound :=
       fun _ => StorageTable.empty _ _ ((canonicalSchedule h).quotUniv_pos 1)
         (canonicalSchedule h).val_pos
-    Memory.FramedTriple w s (rootInitAllGenProg fe) (20 * fe.numRoots + 8)
+    Memory.FramedTriple w s (rootInitAllGenProg fe) (24 * fe.numRoots + 8)
       (Set.Ico fe.streamBase (fe.streamBase + packedWords totalBits 1 w)) fun () t =>
       Memory.WellFormed w t ∧
       t.frontier = s.frontier ∧
@@ -976,8 +1019,8 @@ theorem rootInitAllGenProg_framedTriple {U V n R p_min q_min p_max q_max w total
   refine (((poolInitDir_framedTriple hv.pool hwf hv.frontier_le).mono le_rfl
     fun _ s1 ⟨hfr1, hwf1, hpool1, hpot1, hdis1⟩ => ?_).bind_same
     (c₂ := 16 * fe.numRoots)).mono
-    (Nat.add_right_comm (4 * fe.numRoots) 8 (16 * fe.numRoots) ▸
-      Nat.add_mul 4 16 fe.numRoots ▸ le_rfl) fun _ _ h => h
+    (show 4 * (2 * fe.numRoots) + 8 + 16 * fe.numRoots ≤ 24 * fe.numRoots + 8 by omega)
+    fun _ _ h => h
   refine (rootInitSliceLoop_framed (hv.of_frontier hfr1.ge) hwf1).2.mono le_rfl
     fun _ s2 ⟨hfr2, hwf2, hz2, hdis2⟩ => ?_
   have hcnt2 : rootCountsOf fe s2.mem = fun _ => 0 := funext fun u => by
