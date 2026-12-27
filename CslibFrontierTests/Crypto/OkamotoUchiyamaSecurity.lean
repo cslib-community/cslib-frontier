@@ -318,10 +318,12 @@ theorem not_pSubgroupHard_const (d : ModulusDesc) : ¬ PSubgroupHard (fun _ => P
 (`N = 171`, where `2 ^ 171 ≡ 170 = N - 1`), and the Wieferich prime `(p = 1093, q = 5)`
 (`2 ^ 1092 ≡ 1 (mod 1093 ^ 2)`):
 - `isValidBase` rejects `0`, `1`, mod-`q` trivial bases (`11, 31, 41 ≡ 1 (mod 5)`), mod-`p` trivial
-  bases (`4, 7 ≡ 1 (mod 3)`), order-2 `h = N - 1` bases (`14, 29` mod `45` and `2` mod `171`), and
+  bases (`4, 7 ≡ 1 (mod 3)`), `h = N - 1` bases (`14, 29` mod `45` and `2` mod `171`), and
   Wieferich base `2` at `p = 1093`, while accepting the exact `4` valid bases `{2, 23, 32, 38}`
-  modulo `45`, the switched fallback base `137` at `(3, 19)` (with `137 ^ 171 ≡ 134 (mod 171)`),
-  and the Wieferich-adjusted CRT base at `(1093, 5)`.
+  modulo `45`, the switched fallback base `137` at `(3, 19)` (with `137 ^ 171 ≡ 134 (mod 171)`, a
+  nontrivial order-2 square root of `1` modulo `171` since `134 ^ 2 % 171 = 1`, which remains
+  accepted because only `h ∈ {1, N - 1}` is excluded), and the Wieferich-adjusted CRT base at
+  `(1093, 5)`.
 - At `p = 1, q = 5`, `(validBaseUnits 1 5).card = 0` whereas `isValidBase 1 5 2 = true`, witnessing
   that `1 < p` in `mem_validBaseUnits_iff_isValidBase` cannot be dropped. -/
 theorem validBase_boundaries_and_wieferich_concrete :
@@ -377,8 +379,8 @@ theorem isValidBase_coprime_sub_one_and_powMod_ne_one (d : ModulusDesc) {g : ℕ
     have hdvd : r ∣ g - 1 := ⟨g / r, by omega⟩
     exact hr.not_dvd_one (hcop1 ▸ Nat.dvd_gcd hdvd hrN)
   exact ⟨hcop1, hmod_ne d.prime_p hpN, hmod_ne d.prime_q hqN,
-    powMod_modulus_ne_one_of_isValidBase d.prime_p d.prime_q d.two_lt_p hg, hpow_neg1,
-    isValidOUPublicKey_of_isValidBase d.prime_p d.prime_q d.two_lt_p d.two_lt_q hg⟩
+    powMod_modulus_ne_one_of_isValidBase hg, hpow_neg1,
+    isValidOUPublicKey_of_isValidBase hg⟩
 
 /-- The former weak CRT fallback base `g₀ ≡ 1 + p (mod p ^ 2), 1 (mod q)` is universally rejected
 by `isValidBase` and excluded from both `sampleValidBase` and `validBaseUnits`. -/
@@ -439,7 +441,7 @@ theorem keyGenFromModulus_and_publicKeyLaw_publicH_ne_one
       dropDelimited_encProd, ofBits_encNat]
     exact ⟨hcop1, hh1, hhn1⟩
 
-/-! ### Regression Checks: Public-Key Framing, Range, Coprimality, and Order-2 `h` Validation -/
+/-! ### Regression Checks: Public-Key Framing, Coprimality, and `h ∉ {1, N - 1}` Validation -/
 
 /-- Concrete `decide +kernel` positive and negative checks for `isValidOUPublicKey`: accepts honest
 public keys `(45, 2, 17)` and `(175, 2, 2 ^ 175 mod 175)`, while rejecting malformed framings (`[]`,

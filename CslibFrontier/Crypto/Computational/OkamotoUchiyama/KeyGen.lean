@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Probabilistic.RejectionSampling
 import CslibFrontier.Crypto.Computational.Factoring.ResiduosityReduction
+import CslibFrontier.Foundations.GroupTheory.SymplecticBruhat.IwasawaPSL
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 
@@ -65,7 +66,10 @@ multiplication (`mulCiphertexts`) on top of the encryption and decryption algori
   `validBaseUnits` and `isValidBase` additionally require `IsUnit (u.val - 1)` (equivalently
   `Nat.gcd (g - 1) N = 1`, so `g ≢ 1` modulo both `p` and `q`) and `u ^ N ≠ -1` (equivalently
   `powMod N g N ≠ N - 1`), excluding bases that leak a nontrivial divisor of `N = p ^ 2 * q`
-  through `Nat.gcd (g - 1) N` or collapse `h = g ^ N mod N` to `1` or order-2 `N - 1`.
+  through `Nat.gcd (g - 1) N` or collapse `h = g ^ N mod N` to `1` or `N - 1` (keeping key
+  generation unconditional over `ModulusDesc`; nontrivial order-2 square roots of `1` with
+  `h ^ 2 ≡ 1 (mod N)` and `h ∉ {1, N - 1}`, which arise on unbalanced moduli when `p ∣ q - 1` or
+  `q ∣ p - 1`, remain accepted).
 * **Capped rejection sampling:** `sampleValidBase` runs `47 * (n + 1)` capped block-rejection
   trials of width `(encNat N).length` (acceptance probability at least `2 / 135` across all distinct
   odd primes `2 < p, q`) and uses a deterministic polynomial-time CRT fallback selecting residues
@@ -123,16 +127,11 @@ theorem powMod_psq_eq_one_iff {p : ℕ} (hp : 1 < p) (g : ℕ) :
   have : Fact (1 < p ^ 2) := ⟨Nat.one_lt_pow two_ne_zero hp⟩
   rw [powMod_of_ne_zero (pow_ne_zero 2 (by omega)), nat_pow_mod_eq_one_iff_zmod]
 
-private theorem val_neg_one_zmod {m : ℕ} (hm : 1 < m) : ((-1 : ZMod m)).val = m - 1 := by
-  have : NeZero m := ⟨by omega⟩
-  have hcast : ((m - 1 : ℕ) : ZMod m) = -1 := by
-    rw [Nat.cast_sub (by omega), ZMod.natCast_self, zero_sub, Nat.cast_one]
-  rw [← hcast, ZMod.val_natCast_of_lt (by omega)]
-
 private theorem powMod_eq_sub_one_iff_zmod {m x e : ℕ} (hm : 1 < m) :
     powMod m x e = m - 1 ↔ (x : ZMod m) ^ e = -1 := by
   have : NeZero m := ⟨by omega⟩
-  rw [powMod_of_ne_zero (by omega), ← val_neg_one_zmod hm,
+  have : Fact (1 < m) := ⟨hm⟩
+  rw [powMod_of_ne_zero (by omega), ← ZMod.val_one m, ← ZMod.val_neg_of_ne_zero,
     ← ZMod.val_natCast_of_lt (Nat.mod_lt _ (by omega)), ZMod.natCast_mod, Nat.cast_pow]
   exact ⟨fun h => ZMod.val_injective m h, congrArg ZMod.val⟩
 
@@ -218,7 +217,7 @@ theorem isValidOUPublicKey_of_mem_validBaseUnits (d : ModulusDesc) {u : (ZMod (m
     isValidOUPublicKey
       (publicKeyOf (modulus d.p d.q) (u.val : ZMod (modulus d.p d.q)).val
         (powMod (modulus d.p d.q) (u.val : ZMod (modulus d.p d.q)).val (modulus d.p d.q))) = true :=
-  isValidOUPublicKey_of_isValidBase d.prime_p d.prime_q d.two_lt_p d.two_lt_q
+  isValidOUPublicKey_of_isValidBase
     ((mem_validBaseUnits_iff_isValidBase d.prime_p.one_lt u).mp hu)
 
 /-- CRT and Paillier unit-group equivalence for `(ZMod (modulus d.p d.q))ˣ`. -/
@@ -330,31 +329,18 @@ private theorem isUnit_sub_one_iff_validBaseEquiv (d : ModulusDesc)
 private theorem validBaseEquiv_neg_one (d : ModulusDesc) :
     validBaseEquiv d (-1) = ((1, -1), -1) := by
   have : NeZero d.p := ⟨d.prime_p.ne_zero⟩
-  have : NeZero d.q := ⟨d.prime_q.ne_zero⟩
-  let hcop := modulus_coprime_parts d
-  let eP := Paillier.unitsEquiv d.p (Paillier.prime_coprime_totient d.prime_p)
-  obtain ⟨k, hk⟩ := d.prime_p.odd_of_ne_two (by have := d.two_lt_p; omega)
-  have ha : validBaseLeftHom d (-1) = 1 := by
-    rw [← reducePSq_pow_eq_one_iff, Units.val_neg, Units.val_one, map_neg, map_one,
-      show d.p - 1 = 2 * k by omega, pow_mul, neg_one_sq, one_pow]
-  have h1 : (eP (validBaseEquiv d (-1)).1).val = -1 := by
-    have he := eP.apply_symm_apply (unitsChineseRemainder hcop (-1)).1
-    change (eP (eP.symm (unitsChineseRemainder hcop (-1)).1)).val = -1
-    rw [he, coe_unitsChineseRemainder_fst, Units.val_neg, Units.val_one, map_neg, map_one,
-      Prod.fst_neg, Prod.fst_one]
-  have h2 : ((validBaseEquiv d (-1)).2 : ZMod d.q) = -1 := by
-    change ((unitsChineseRemainder hcop (-1)).2 : ZMod d.q) = -1
-    rw [coe_unitsChineseRemainder_snd, Units.val_neg, Units.val_one, map_neg, map_one,
-      Prod.snd_neg, Prod.snd_one]
-  rcases hpair : validBaseEquiv d (-1) with ⟨⟨a, b⟩, c⟩
-  have ha1 : a = 1 := by simpa only [validBaseLeftHom, MonoidHom.comp_apply,
-    MonoidHom.coe_fst, MulEquiv.coe_toMonoidHom, hpair] using ha
-  rw [hpair] at h1 h2
-  have hb : b = -1 := Units.ext <| by
-    rw [← castHom_unitsEquiv_eq_snd d.prime_p a b, h1, map_neg, map_one, Units.val_neg,
-      Units.val_one]
-  exact Prod.ext (Prod.ext ha1 hb)
-    (Units.ext (by simpa only [Units.val_neg, Units.val_one] using h2))
+  have hmap : ZMod.unitsMap (dvd_pow_self d.p two_ne_zero) (-1) = (-1 : (ZMod d.p)ˣ) :=
+    Units.ext (by simp [ZMod.unitsMap_val, ← ZMod.castHom_apply])
+  have heP : Paillier.unitsEquiv d.p (Paillier.prime_coprime_totient d.prime_p) (1, -1) = -1 := by
+    change Paillier.oneAddPowHom d.p 1 * Paillier.powSelfHom d.p (-1) = -1
+    rw [map_one, one_mul, ← hmap, Paillier.powSelfHom_unitsMap,
+      (d.prime_p.odd_of_ne_two d.two_lt_p.ne').neg_one_pow]
+  refine Prod.ext ?_ (by
+    change (unitsChineseRemainder _ (-1)).2 = -1
+    exact Units.ext (by simp [coe_unitsChineseRemainder_snd]))
+  change (Paillier.unitsEquiv d.p _).symm (unitsChineseRemainder _ (-1)).1 = (1, -1)
+  rw [MulEquiv.symm_apply_eq, heP]
+  exact Units.ext (by simp [coe_unitsChineseRemainder_fst])
 
 private theorem pow_modulus_eq_neg_one_iff_validBaseEquiv (d : ModulusDesc)
     (u : (ZMod (modulus d.p d.q))ˣ) :
@@ -371,69 +357,24 @@ private theorem pow_modulus_eq_neg_one_iff_validBaseEquiv (d : ModulusDesc)
   change ((a ^ modulus d.p d.q, b ^ modulus d.p d.q), c ^ modulus d.p d.q) = ((1, -1), -1) ↔ _
   simp only [Prod.mk.injEq, ha1, true_and]
 
-private theorem card_units_pow_eq_one {r : ℕ} [NeZero r] (hr : r.Prime) (N : ℕ) :
-    (Finset.univ.filter fun x : (ZMod r)ˣ => x ^ N = 1).card = Nat.gcd N (r - 1) := by
-  have : Fact r.Prime := ⟨hr⟩
-  obtain ⟨g₀, hg₀⟩ := IsCyclic.exists_ofOrder_eq_natCard (α := (ZMod r)ˣ)
-  rw [Nat.card_eq_fintype_card, ZMod.card_units_eq_totient, Nat.totient_prime hr] at hg₀
-  set m := r - 1
-  set k := Nat.gcd N m
-  have hm_pos : 0 < m := Nat.sub_pos_of_lt hr.one_lt
-  have hk_pos : 0 < k := Nat.gcd_pos_of_pos_right N hm_pos
-  have hk_dvd_m : k ∣ m := Nat.gcd_dvd_right N m
-  let ζ : (ZMod r)ˣ := g₀ ^ (m / k)
-  have hord_ζ : orderOf ζ = k := by
-    rw [orderOf_pow, hg₀, Nat.gcd_eq_right (Nat.div_dvd_of_dvd hk_dvd_m),
-      Nat.div_div_self hk_dvd_m hm_pos.ne']
-  have hmem_iff (x : (ZMod r)ˣ) : x ^ N = 1 ↔ x ∈ Subgroup.zpowers ζ := by
-    have htop : Subgroup.zpowers g₀ = ⊤ :=
-      Subgroup.eq_top_of_card_eq _ (by
-        rw [Nat.card_eq_fintype_card, Fintype.card_zpowers, hg₀, Nat.card_eq_fintype_card,
-          ZMod.card_units_eq_totient, Nat.totient_prime hr])
-    obtain ⟨i, rfl⟩ := (isOfFinOrder_of_finite g₀).mem_powers_iff_mem_zpowers.mpr
-      (htop.symm ▸ Subgroup.mem_top x)
-    rw [← pow_mul, ← orderOf_dvd_iff_pow_eq_one, hg₀]
-    constructor
-    · intro hdvd
-      have hdvd' : k * (m / k) ∣ i * (k * (N / k)) := by
-        rwa [Nat.mul_div_cancel' hk_dvd_m, Nat.mul_div_cancel' (Nat.gcd_dvd_left N m)]
-      rw [mul_left_comm i k (N / k), Nat.mul_dvd_mul_iff_left hk_pos] at hdvd'
-      obtain ⟨j, rfl⟩ := (Nat.coprime_div_gcd_div_gcd hk_pos).symm.dvd_of_dvd_mul_right hdvd'
-      exact Subgroup.mem_zpowers_iff.mpr ⟨j, by rw [zpow_natCast, ← pow_mul]⟩
-    · intro hmem
-      obtain ⟨j, hj⟩ := (isOfFinOrder_of_finite ζ).mem_powers_iff_mem_zpowers.mpr hmem
-      dsimp only at hj
-      rw [← hg₀, orderOf_dvd_iff_pow_eq_one, pow_mul, ← hj, ← pow_mul,
-        show j * N = k * (j * (N / k)) by
-          rw [mul_left_comm k j, Nat.mul_div_cancel' (Nat.gcd_dvd_left N m)],
-        pow_mul, ← hord_ζ, pow_orderOf_eq_one, one_pow]
-  simp_rw [hmem_iff]
-  rw [← Fintype.card_of_subtype _ fun _ => Finset.mem_filter_univ _,
-    show Fintype.card {x // x ∈ Subgroup.zpowers ζ} = Fintype.card (Subgroup.zpowers ζ) from rfl,
-    Fintype.card_zpowers, hord_ζ]
-
 private theorem card_units_pow_eq_neg_one {r N : ℕ} [NeZero r] (hr : r.Prime) (hN_odd : Odd N) :
     (Finset.univ.filter fun b : (ZMod r)ˣ => b ^ N = -1).card = Nat.gcd N (r - 1) := by
-  have hneg : (-1 : (ZMod r)ˣ) ^ N = -1 := hN_odd.neg_one_pow
-  rw [← card_units_pow_eq_one hr N]
-  refine Finset.card_bij (fun b _ => -b) ?_ ?_ ?_
-  · intro b hb
-    rw [Finset.mem_filter_univ] at hb ⊢
-    rw [show -b = (-1 : (ZMod r)ˣ) * b by simp, mul_pow, hneg, hb, neg_one_mul, neg_neg]
-  · intro b₁ _ b₂ _ h
-    exact neg_injective h
-  · intro x hx
-    rw [Finset.mem_filter_univ] at hx
-    refine ⟨-x, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, neg_neg x⟩
-    rw [show -x = (-1 : (ZMod r)ˣ) * x by simp, mul_pow, hneg, hx, mul_one]
+  have : Fact r.Prime := ⟨hr⟩
+  have : NeZero N := ⟨by rintro rfl; exact Nat.not_odd_zero hN_odd⟩
+  have hiff (b : (ZMod r)ˣ) : b ^ N = -1 ↔ -b ∈ rootsOfUnity N (ZMod r) := by
+    rw [mem_rootsOfUnity, show -b = (-1 : (ZMod r)ˣ) * b by simp, mul_pow, hN_odd.neg_one_pow,
+      neg_one_mul, neg_eq_iff_eq_neg]
+  rw [← Fintype.card_of_subtype _ fun _ => Finset.mem_filter_univ _,
+    ← Nat.card_eq_fintype_card, Nat.card_congr ((Equiv.neg (ZMod r)ˣ).subtypeEquiv hiff)]
+  exact (Cslib.GroupTheory.SymplecticPSLAndBruhat.nat_card_rootsOfUnity_eq_gcd N).trans
+    (by rw [ZMod.card])
 
 private theorem unit_ne_one_of_pow_eq_neg_one {r N : ℕ} (hr2 : 2 < r)
     {x : (ZMod r)ˣ} (hx : x ^ N = -1) : x ≠ 1 := by
   rintro rfl
   have : Fact (1 < r) := ⟨by omega⟩
   have hv := congrArg (fun u : (ZMod r)ˣ => (u.val : ZMod r).val) hx
-  simp only [one_pow, Units.val_one, Units.val_neg, ZMod.val_one,
-    val_neg_one_zmod (m := r) (by omega)] at hv
+  simp only [one_pow, Units.val_one, Units.val_neg, ZMod.val_neg_of_ne_zero, ZMod.val_one] at hv
   omega
 
 /-- The exact number of valid bases modulo `p ^ 2 * q` is
@@ -631,7 +572,7 @@ private theorem fallbackChoice_pow_ne_neg_one {r N : ℕ} (hr4 : 4 < r) :
       pow_mul, h2neg, neg_one_sq]
     intro h1
     have hv := congrArg ZMod.val h1
-    rw [ZMod.val_one, val_neg_one_zmod (by omega)] at hv
+    rw [ZMod.val_one, ZMod.val_neg_of_ne_zero, ZMod.val_one] at hv
     omega
   · exact (powMod_eq_sub_one_iff_zmod (by omega)).not.mp (beq_iff_eq.not.mp h2)
 
@@ -1092,7 +1033,7 @@ private theorem unpack_keyGenFromModulus {gen : ℕ → ProbComp ModulusDesc} {n
       keys.1 = publicKeyOf (modulus d.p d.q) g (powMod (modulus d.p d.q) g (modulus d.p d.q)) ∧
       keys.2 = secretKeyOf d.p d.q g := by
   obtain ⟨d, _, g, hg, hk⟩ := exists_of_mem_support_keyGenFromModulus gen n hkeys
-  exact ⟨d, g, hg, isValidOUPublicKey_of_isValidBase d.prime_p d.prime_q d.two_lt_p d.two_lt_q hg,
+  exact ⟨d, g, hg, isValidOUPublicKey_of_isValidBase hg,
     congrArg Prod.fst hk, congrArg Prod.snd hk⟩
 
 /-- Every ciphertext in the support of `encrypt` under a `keyGenFromModulus` key decrypts exactly
