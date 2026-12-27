@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Mal
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMW.WordState
 import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
 import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 
 /-!
@@ -76,8 +77,7 @@ bounds, and `Computational.ReplyCap` live in the sibling module
   `Cslib.Crypto.Protocols.UC.gmwCircuitFamilyAuthMachine`: uniform circuit-family hybrid handler,
   hybrid protocol, `fAuthGMWWord`-composed protocol, and statically routed `fAuthGMW`-composed
   machine (mirroring `gmwRealMachine`).
-* `Cslib.Crypto.Protocols.UC.sfeInputToBitString?`,
-  `Cslib.Crypto.Protocols.UC.sfePartyToTypedEnv`,
+* `Cslib.Crypto.Protocols.UC.sfePartyToTypedEnv`,
   `Cslib.Crypto.Protocols.UC.gmwToTypedAdv`,
   `Cslib.Crypto.Protocols.UC.gmwToTypedRealEnv`: fixed-width `List Bool`-to-`BitString` adapters for
   SFE inputs, general environments, real-world adversaries, and dummy-adversary real environments.
@@ -210,16 +210,6 @@ maintains only its own write-once `Bool` submission flag (`State := Fin n → Bo
 
 /-! ### Command-list, decoder, and query-budget bounds -/
 
-private theorem length_flatMap_le_mul {α β : Type} (l : List α) (f : α → List β) (k : ℕ)
-    (hk : ∀ a ∈ l, (f a).length ≤ k) : (l.flatMap f).length ≤ k * l.length := by
-  induction l with
-  | nil => simp
-  | cons a rest ih =>
-    have ha := hk a List.mem_cons_self
-    have hr := ih fun x hx => hk x (List.mem_cons_of_mem a hx)
-    simp only [List.flatMap_cons, List.length_append, List.length_cons, Nat.mul_add, Nat.mul_one]
-    omega
-
 /-- For every raw `CircuitCode`, `gmwCodePartyCmds` emits at most
 `gmwCodeCap n wIn code + n * (code.2.length / n + 1)` commands. -/
 theorem length_gmwCodePartyCmds_le (n wIn : ℕ) (code : CircuitCode) (i : Fin n)
@@ -228,23 +218,22 @@ theorem length_gmwCodePartyCmds_le (n wIn : ℕ) (code : CircuitCode) (i : Fin n
       gmwCodeCap n wIn code + n * (code.2.length / n + 1) := by
   have hin : ((List.finRange n).flatMap fun owner =>
       (List.range wIn).map fun k => (owner.val * wIn + k, AuthGMWWireOp.input owner)).length ≤
-      n * wIn := by
-    simpa only [List.length_finRange, Nat.mul_comm] using
-      length_flatMap_le_mul (List.finRange n) _ wIn fun _ _ => by simp
+      n * wIn :=
+    (List.length_flatMap_le (k := wIn) fun _ _ => by simp).trans_eq
+      (by simp only [List.length_finRange])
   have hopen : ((List.finRange n).flatMap fun r =>
       (gmwCodePartyOpenWires n wIn code r).map fun w => AuthGMWInput.openTo w r).length ≤
-      n * (code.2.length / n + 1) := by
-    simpa only [List.length_finRange, Nat.mul_comm] using
-      length_flatMap_le_mul (List.finRange n) _ (code.2.length / n + 1) fun _ _ => by simp
+      n * (code.2.length / n + 1) :=
+    (List.length_flatMap_le (k := code.2.length / n + 1) fun _ _ => by simp).trans_eq
+      (by simp only [List.length_finRange])
   have hbar : (gmwBarrierSpec n wIn).length = n * wIn + 2 := by
     simp only [gmwBarrierSpec, List.length_append, List.length_cons, List.length_map,
       List.length_range, List.length_nil]
   simp only [gmwCodePartyCmds, gmwCodeWireSpec, gmwCodeCap, gmwCodeOutBase, gmwGateBase,
     List.length_append, List.length_map, List.length_zipIdx]
   refine Nat.add_le_add (Nat.add_le_add_right (Nat.add_le_add (by omega) ?_) _) hopen
-  simpa only [List.length_zipIdx] using
-    length_flatMap_le_mul code.1.zipIdx _ 3 fun ⟨g, _⟩ _ => by
-      cases g.1 <;> simp [gmwGateEntries]
+  exact (List.length_flatMap_le (k := 3) fun ⟨g, _⟩ _ => by
+    cases g.1 <;> simp [gmwGateEntries]).trans_eq (by simp only [List.length_zipIdx, Nat.mul_comm])
 
 /-- On the serialized code `C.code` of a typed De Morgan circuit, every command produced by
 `gmwCodePartyCmds` references only wire IDs strictly below `gmwCapVal n wIn wOut C`. -/
@@ -378,14 +367,6 @@ theorem maliciousGMWCircuitFamilyHybrid_fAuthGMW_polyBounded (n : ℕ) (wIn wOut
       (fAuthGMW_polyBounded n (gmwCircuitFamilyCap n wIn wOut C))
 
 /-! ### Fixed-width `List Bool`-to-`BitString` adapters -/
-
-/-- Convert a `List Bool` SFE input to a fixed-width `BitString w` SFE input when its payload has
-exact length `w`, returning `none` on wrong-length `.input` payloads and `some .query` on `.query`.
--/
-@[expose] def sfeInputToBitString? (w : ℕ) :
-    SFEInput (List Bool) → Option (SFEInput (BitString w))
-  | .input v => if v.length = w then some (.input (BitString.ofList w v)) else none
-  | .query => some .query
 
 /-- Lower a `List Bool` SFE environment with an arbitrary adversary control interface
 `(AdvQ, AdvR)` to the fixed-width `BitString` SFE party interface `(wIn₀, wOut₀)`. Party

@@ -2321,24 +2321,9 @@ private example :
       (computable_growingNotFamily_code 0),
     ⟨fun p => (p.queryDecoder.decode []).1.elim0⟩⟩
 
-private def sfeInputOfBitString {w : ℕ} : SFEInput (BitString w) → SFEInput (List Bool)
-  | .input v => .input (List.ofFn v)
-  | .query => .query
-
 private def sfeOutputToBitString (w : ℕ) : SFEOutput (List Bool) → SFEOutput (BitString w)
   | .output v => .output (BitString.ofList w v)
   | .aborted => .aborted
-
-private theorem simulate_query_self {ι α : Type} {E : ι → Type} (p : ProbOracleComp E α) :
-    ProbOracleComp.simulate (fun q => ProbOracleComp.query q) p = p := by
-  induction p using ProbOracleComp.induction with
-  | pure _ => rfl
-  | sample_bind _ _ ih =>
-    simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample]
-    exact bind_congr ih
-  | query_bind _ _ ih =>
-    simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query]
-    exact bind_congr ih
 
 private def probedHonestEnv (n : ℕ) (wIn wOut : ℕ → ℕ)
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
@@ -2384,7 +2369,7 @@ private theorem eval_exec_probedHonestEnv {n : ℕ} (wIn wOut : ℕ → ℕ)
     simp only [ProbOracleComp.simulate_bind, queryParty, queryAdv, ProbOracleComp.simulate_query,
       hnil, pure_bind, ProbOracleComp.simulate_simulate]
     refine Eq.trans (congrArg (ProbOracleComp.simulate · _) (funext fun q => ?_))
-      (simulate_query_self _)
+      (ProbOracleComp.simulate_query_self _)
     rcases q with ⟨i, xi⟩ | (⟨i, xi⟩ | cq)
     · simp [ProbOracleComp.simulate_map, ProbOracleComp.simulate_query, hin, Functor.map_map, hopt]
     · simp [ProbOracleComp.simulate_map, ProbOracleComp.simulate_query, hin, Functor.map_map, hsum]

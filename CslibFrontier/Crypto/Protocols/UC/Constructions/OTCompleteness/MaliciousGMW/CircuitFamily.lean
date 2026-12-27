@@ -105,6 +105,7 @@ fixed-circuit `ComputableInPolyTime.of_finite` / `Decoder.finite` state and circ
   `Cslib.Crypto.Protocols.UC.fsfeCircuitFamily`: state, reachable validity invariant, transitions,
   and ideal functionality for `κ`-indexed Boolean circuit families.
 * `Cslib.Crypto.Protocols.UC.sfeInputOfBitString`,
+  `Cslib.Crypto.Protocols.UC.sfeInputToBitString?`,
   `Cslib.Crypto.Protocols.UC.sfeOutputOfBitString`,
   `Cslib.Crypto.Protocols.UC.SFEFamilyState.ofTyped`,
   `Cslib.Crypto.Protocols.UC.sfeToTypedEnv`, `Cslib.Crypto.Protocols.UC.sfeOfTypedEnv`: exact
@@ -137,6 +138,9 @@ fixed-circuit `ComputableInPolyTime.of_finite` / `Decoder.finite` state and circ
 * `Cslib.Crypto.Protocols.UC.length_sfeFamilyPartyPort_reply`,
   `Cslib.Crypto.Protocols.UC.length_encSFEFamilyState_le_of_valid`: exact party reply length and
   `O(κ + n * wIn κ)` encoded-state bound on valid states.
+* `Cslib.Crypto.Protocols.UC.computable_bitString_apply`,
+  `Cslib.Crypto.Protocols.UC.computable_bitString_update_true`: polynomial-time `encBitString`
+  indexing and single-bit `true` update.
 * `Cslib.Crypto.Protocols.UC.fsfeCircuitFamily_isPPT`: uniform strict-PPT certificate over
   `(sfeFamilyPartyPort n, sfeBackPort n)`.
 * `Cslib.Crypto.Protocols.UC.fsfeCircuitFamily_repliesFitOn`,
@@ -421,6 +425,14 @@ theorem SFEFamilyState.valid_of_mem_support_execMachine {n : ℕ} {AdvQ AdvR α 
   | .input v => .input (List.ofFn v)
   | .query => .query
 
+/-- Convert a `List Bool` SFE input to a fixed-width `BitString w` SFE input when its payload has
+exact length `w`, returning `none` on wrong-length `.input` payloads and `some .query` on `.query`.
+-/
+@[expose] def sfeInputToBitString? (w : ℕ) :
+    SFEInput (List Bool) → Option (SFEInput (BitString w))
+  | .input v => if v.length = w then some (.input (BitString.ofList w v)) else none
+  | .query => some .query
+
 /-- Embed a typed `BitString w` SFE output as a `List Bool` SFE output via `List.ofFn`. -/
 @[expose] def sfeOutputOfBitString {w : ℕ} : SFEOutput (BitString w) → SFEOutput (List Bool)
   | .output v => .output (List.ofFn v)
@@ -511,20 +523,17 @@ network port) without querying the typed functionality, and typed outputs are em
       (RoutedNetQ n (SFEInput (BitString wIn)) (SFEBackdoor n))
       (RoutedNetR (SFEOutput (BitString wOut)) (SFEBackdoorReply n)) :=
   fun κ z =>
-    let toIn : SFEInput (List Bool) → Option (SFEInput (BitString wIn))
-      | .input v => if v.length = wIn then some (.input (BitString.ofList wIn v)) else none
-      | .query => some .query
     let mapR : RoutedNetR (SFEOutput (BitString wOut)) (SFEBackdoorReply n) →
         RoutedNetR (SFEOutput (List Bool)) (SFEBackdoorReply n) :=
       Sum.map (Option.map sfeOutputOfBitString) _root_.id
     ProbOracleComp.simulate (fun q =>
       match q with
       | .inl (i, x) =>
-        match toIn x with
+        match sfeInputToBitString? wIn x with
         | some x' => Option.map sfeOutputOfBitString <$> ProbOracleComp.query (Sum.inl (i, x'))
         | none => pure none
       | .inr (.inl (i, x)) =>
-        match toIn x with
+        match sfeInputToBitString? wIn x with
         | some x' => mapR <$> ProbOracleComp.query (Sum.inr (.inl (i, x')))
         | none => pure (.inl none)
       | .inr (.inr bq) =>
@@ -572,15 +581,11 @@ private theorem link_simulate_right_closed {ι₁ ι₂ α : Type} {E₁ : ι₁
   simp only [Machine.link, hinit, ProbOracleComp.sample_map, bind_map_left, hrun, Functor.map_map]
   rfl
 
-private def sfeInputToTyped (w : ℕ) : SFEInput (List Bool) → Option (SFEInput (BitString w))
-  | .input v => if v.length = w then some (.input (BitString.ofList w v)) else none
-  | .query => some .query
-
 private theorem input_ofTyped_toTyped {n : ℕ} (wIn wOut : ℕ → ℕ)
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ))
     (κ : ℕ) (i : Fin n) (x : SFEInput (List Bool)) (s : SFEState n (BitString (wIn κ))) :
     SFEFamilyState.input wIn wOut C i x (SFEFamilyState.ofTyped κ s) =
-      match sfeInputToTyped (wIn κ) x with
+      match sfeInputToBitString? (wIn κ) x with
       | none => (none, SFEFamilyState.ofTyped κ s)
       | some x' =>
         let r := SFEState.input (MPC.circuitFunctionality n (wIn κ) (wOut κ) (C κ)) i x' s
@@ -588,7 +593,7 @@ private theorem input_ofTyped_toTyped {n : ℕ} (wIn wOut : ℕ → ℕ)
   cases x with
   | query => exact SFEFamilyState.input_ofTyped wIn wOut C κ i .query s
   | input v =>
-    dsimp only [sfeInputToTyped]
+    dsimp only [sfeInputToBitString?]
     split_ifs with hlen
     · simpa only [sfeInputOfBitString, BitString.ofFn_ofList hlen] using
         SFEFamilyState.input_ofTyped wIn wOut C κ i (.input (BitString.ofList (wIn κ) v)) s
@@ -620,14 +625,10 @@ theorem eval_exec_fsfeCircuitFamily_eq_fsfe (n : ℕ) (wIn wOut : ℕ → ℕ)
   let s' : SFEState n (BitString (wIn κ)) := s
   let pureR : RoutedNetR (SFEOutput (List Bool)) (SFEBackdoorReply n) × SFEFamilyState n →
       ProbOracleComp OracleSpec.empty _ := pure
-  have hfold (x : SFEInput (List Bool)) :
-      (match x with
-        | .input v => if v.length = wIn κ then some (.input (BitString.ofList (wIn κ) v)) else none
-        | .query => some .query) = sfeInputToTyped (wIn κ) x := rfl
   rcases q with ⟨i, x⟩ | (⟨i, x⟩ | bq)
   · have h := input_ofTyped_toTyped wIn wOut C κ i x s'
-    simp only [hfold]
-    cases hx : sfeInputToTyped (wIn κ) x with
+    dsimp only
+    cases hx : sfeInputToBitString? (wIn κ) x with
     | none =>
       rw [hx] at h
       by_cases hi : i ∈ Cset
@@ -644,8 +645,8 @@ theorem eval_exec_fsfeCircuitFamily_eq_fsfe (n : ℕ) (wIn wOut : ℕ → ℕ)
       · simp only [mFam, mTyp, corruptRouter_handle_inl_of_notMem Cset _ hi]
         exact congrArg pure h
   · have h := input_ofTyped_toTyped wIn wOut C κ i x s'
-    simp only [hfold]
-    cases hx : sfeInputToTyped (wIn κ) x with
+    dsimp only
+    cases hx : sfeInputToBitString? (wIn κ) x with
     | none =>
       rw [hx] at h
       by_cases hi : i ∈ Cset
@@ -687,10 +688,8 @@ private theorem sfeToTypedEnv_ofTypedEnv {n wIn wOut : ℕ}
     · exact congrArg Sum.inl (hdecO o)
     · rfl
   have hto : ∀ x : SFEInput (BitString wIn),
-      (match sfeInputOfBitString x with
-        | .input v => if v.length = wIn then some (.input (BitString.ofList wIn v)) else none
-        | .query => some .query) = some x := by
-    rintro (v | _) <;> simp [sfeInputOfBitString, BitString.ofList_ofFn]
+      sfeInputToBitString? wIn (sfeInputOfBitString x) = some x := by
+    rintro (v | _) <;> simp [sfeInputToBitString?, sfeInputOfBitString, BitString.ofList_ofFn]
   funext κ z
   dsimp only [sfeToTypedEnv, sfeOfTypedEnv]
   rw [ProbOracleComp.simulate_simulate]
@@ -846,7 +845,9 @@ theorem computable_wOut_of_code (n : ℕ) [NeZero n] {wIn wOut : ℕ → ℕ}
   simp only [Function.comp_apply, Circuit.code, List.length_ofFn,
     Nat.mul_div_right _ (NeZero.pos n)]
 
-private theorem computable_bitString_apply {n : ℕ} {α : Type} {encIn : α ↪ List Bool}
+/-- Evaluating a computed `encBitString n` function at a computed `Fin n` index is
+polynomial-time. -/
+theorem computable_bitString_apply {n : ℕ} {α : Type} {encIn : α ↪ List Bool}
     {f : α → Fin n → Bool} {idx : α → Fin n}
     (hf : ComputableInPolyTime f encIn (encBitString n))
     (hidx : ComputableInPolyTime idx encIn (encFinEnum (Fin n))) :
@@ -856,7 +857,9 @@ private theorem computable_bitString_apply {n : ℕ} {α : Type} {encIn : α ↪
   exact (listGetDWithInput (bitsToList.comp hraw) (finVal hidx) false).of_enc_eq fun a =>
     congrArg encBool (by simp [List.getD_eq_getElem?_getD])
 
-private theorem computable_bitString_update_true {n : ℕ} {α : Type} {encIn : α ↪ List Bool}
+/-- Updating a computed `encBitString n` function at a computed `Fin n` index to `true` is
+polynomial-time. -/
+theorem computable_bitString_update_true {n : ℕ} {α : Type} {encIn : α ↪ List Bool}
     {f : α → Fin n → Bool} {idx : α → Fin n}
     (hf : ComputableInPolyTime f encIn (encBitString n))
     (hidx : ComputableInPolyTime idx encIn (encFinEnum (Fin n))) :

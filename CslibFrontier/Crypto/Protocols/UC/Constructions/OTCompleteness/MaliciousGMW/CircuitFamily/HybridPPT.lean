@@ -52,7 +52,7 @@ De Morgan Boolean circuits `C : (κ : ℕ) → Circuit Boolean.signature (n * wI
   this module nor `CircuitFamily.Hybrid` imports `MaliciousGMW.Certificates` or
   `MaliciousGMW.SimStep`. The hybrid state `Fin n → Bool` uses the computable exact-`n`-bit codec
   `Decoder.bitString n` with zero additive state growth; `gmwCodePartyCmds` indexes raw `encBits`
-  inputs using `binary_min_unary'` and `bitsGetDWithInput`; `gmwDecodeOpenReplies` inspects
+  inputs using `ComputableInPolyTime.listGetD_binary`; `gmwDecodeOpenReplies` inspects
   `Option AuthGMWOutput` replies via injective-encoding equality (`ComputableInPolyTime.beq`); and
   both `List.mapM` query loops are certified via `IsOraclePPTOn.mapMWith`. (As in the rest of the
   fixed-`n` word-port UC framework, `PPTCertificate.handle` tags the two-element protocol channel
@@ -87,11 +87,9 @@ De Morgan Boolean circuits `C : (κ : ℕ) → Circuit Boolean.signature (n * wI
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_gmwDecodeOpenReplies`: polynomial-time
   certificates for raw-code command compilation and opening-reply decoding.
 * `Cslib.Crypto.Protocols.UC.length_maliciousGMWCircuitFamilyHybridCert_enc`,
-  `Cslib.Crypto.Protocols.UC.growth_maliciousGMWCircuitFamilyHybridCert`,
-  `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilyHybrid_isPPT`: exact `n`-bit state length,
-  zero additive growth, and uniform `HybridProtocol.IsPPT`.
-* `Cslib.Crypto.Protocols.UC.fAuthGMWWord_routed_isReplyBounded`,
-  `Cslib.Crypto.Protocols.UC.length_output_of_mem_support_maliciousGMWCircuitFamilyHybridHandle`,
+  `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilyHybrid_isPPT`: exact `n`-bit state length
+  and uniform `HybridProtocol.IsPPT`.
+* `Cslib.Crypto.Protocols.UC.length_output_of_mem_support_maliciousGMWCircuitFamilyHybridHandle`,
   `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilyHybrid_isReplyBounded`,
   `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilyProtocol_isReplyBounded`,
   `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilyProtocol_replyCap`: global reply-length bounds
@@ -155,18 +153,6 @@ section PolyTime
 
 open ComputableInPolyTime
 
-private theorem computable_bitsGetD_binary {γ : Type} {encIn : γ ↪ List Bool}
-    {val : γ → List Bool} {idx : γ → ℕ}
-    (hval : ComputableInPolyTime val encIn encBits)
-    (hidx : ComputableInPolyTime idx encIn encNat) :
-    ComputableInPolyTime (fun a => (val a).getD (idx a) false) encIn encBool := by
-  have hmin := binary_min_unary' (length_bits_comp hval) hidx
-  refine (bitsGetDWithInput hval hmin false).of_enc_eq fun a => congrArg encBool ?_
-  by_cases h : idx a < (val a).length
-  · rw [Nat.min_eq_right h.le]
-  · rw [Nat.min_eq_left (Nat.le_of_not_lt h)]
-    simp [List.getD_eq_getElem?_getD, Nat.le_of_not_lt h]
-
 private theorem computable_codeWireCmd_entry (n : ℕ) [NeZero n] {γ : Type}
     {encIn : γ ↪ List Bool} {wIn : γ → ℕ} {i : γ → Fin n} {val : γ → List Bool}
     (hwIn : ComputableInPolyTime wIn encIn encUnary)
@@ -191,8 +177,8 @@ private theorem computable_codeWireCmd_entry (n : ℕ) [NeZero n] {γ : Type}
       (encProd eCtx (encFinEnum (Fin n))) encNat :=
     (unary_to_binary.comp (unary_mul' (finVal hi) hwIn)).comp ha
   have hcond := bool_and' (ho.decide_eq' (hi.comp ha)) (bool_not.comp (binary_lt' hw hb))
-  have hbit := hcond.ite' (computable_bitsGetD_binary (hval.comp ha) (binary_sub' hw hb))
-    (const false)
+  have hget := listGetD_binary (encA := encBool) false (hval.comp ha) (binary_sub' hw hb)
+  have hbit := hcond.ite' hget (const false)
   let fI (aw : γ × ℕ) (owner : Fin n) : AuthGMWInput n :=
     .commitInput aw.2 owner
       (if owner = i aw.1 ∧ (i aw.1).val * wIn aw.1 ≤ aw.2 then
@@ -283,28 +269,6 @@ unary `Fin n` party index, and a raw `encBits` input list is polynomial-time, ou
   rw [hempty]
   split_ifs <;> rfl
 
--- Local `private` helpers matching the `private` `encBitString` indexing/update helpers in
--- `MaliciousGMW/CircuitFamily.lean` (kept local here to avoid modifying existing library files).
-private theorem computable_flag_get {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
-    {st : γ → Fin n → Bool} {i : γ → Fin n}
-    (hst : ComputableInPolyTime st encIn (encBitString n))
-    (hi : ComputableInPolyTime i encIn (encFinEnum (Fin n))) :
-    ComputableInPolyTime (fun a => st a (i a)) encIn encBool :=
-  (bitsGetDWithInput (hst.of_enc_eq (encD := encBits) (g := fun a => List.ofFn (st a))
-    fun _ => rfl) (finVal hi) false).of_enc_eq fun a =>
-    congrArg encBool (by simp [List.getD_eq_getElem?_getD])
-
-private theorem computable_flag_setTrue {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
-    {st : γ → Fin n → Bool} {i : γ → Fin n}
-    (hst : ComputableInPolyTime st encIn (encBitString n))
-    (hi : ComputableInPolyTime i encIn (encFinEnum (Fin n))) :
-    ComputableInPolyTime (fun a => Function.update (st a) (i a) true) encIn (encBitString n) := by
-  have hlist := ofFn fun j : Fin n =>
-    ((const j).decide_eq' hi).ite' (const true) (computable_flag_get hst (const j))
-  refine (listToBits.comp hlist).of_enc_eq fun a => ?_
-  change List.ofFn _ = List.ofFn _
-  exact congrArg List.ofFn (funext fun j => by by_cases h : j = i a <;> simp [h])
-
 end PolyTime
 
 /-! ### Strict-PPT certificate for `maliciousGMWCircuitFamilyHybrid` -/
@@ -371,8 +335,8 @@ private theorem isOraclePPTOn_hybrid_party (n : ℕ) [NeZero n] {wIn wOut : ℕ 
           Function.comp_def]
         exact map_eq_bind_pure_comp _ _ _
   · let eIn := encProd eCtx encBits
-    have hc := ComputableInPolyTime.fst eCtx encBits
-    have hfl := computable_flag_get (hst.comp hc) (hi.comp hc)
+    let hc := ComputableInPolyTime.fst eCtx encBits
+    have hfl := computable_bitString_apply (hst.comp hc) (hi.comp hc)
     have hlen : ComputableInPolyTime
         (fun p : HybridPartyCtx n × List Bool => decide (p.2.length = wIn p.1.secParam))
         eIn encBool := by
@@ -392,7 +356,7 @@ private theorem isOraclePPTOn_hybrid_party (n : ℕ) [NeZero n] {wIn wOut : ℕ 
       have hst' := hst.comp hc
       exact port.lowerWith_pure (by realize_ppt [eIn, eOut])
     refine port.lowerWith_cond hcond ?_ hno
-    have hset := computable_flag_setTrue (hst.comp hc) (hi.comp hc)
+    have hset := computable_bitString_update_true (hst.comp hc) (hi.comp hc)
     have hret : ComputableInPolyTime (fun p : HybridPartyCtx n × List Bool =>
         ((none : Option (SFEOutput (List Bool))), Function.update p.1.flags p.1.party true))
         eIn eOut :=
@@ -518,20 +482,6 @@ theorem maliciousGMWCircuitFamilyHybrid_isPPT (n : ℕ) [NeZero n] {wIn wOut : �
   ⟨maliciousGMWCircuitFamilyHybridCert n C hwIn hC⟩
 
 /-! ### Global reply-length bounds and `Computational.ReplyCap` -/
-
-/-- Statically routed `fAuthGMWWord n cap` satisfies global `Machine.IsReplyBounded` (witnessed by
-the constant `authGMWDummyReplyBound n = 3 * n + 12`, independent of `κ` and `cap`). -/
-theorem fAuthGMWWord_routed_isReplyBounded (n : ℕ) [NeZero n] (cap : ℕ → ℕ) :
-    Machine.IsReplyBounded
-      (fun κ Cset => corruptRouter Cset ((fAuthGMWWord n cap).toProtocol κ Cset))
-      WordInterface.empty
-      (WordInterface.protocol (authGMWPartyPort n) (authGMWIdealNetPort n)) :=
-  ⟨fun _ => authGMWDummyReplyBound n, PolyBounded.const _, fun _ q _ y _ =>
-    match q with
-    | .inl _ => (length_authGMWPartyPort_reply_le n y.1).trans (by
-        dsimp only [authGMWDummyReplyBound, authGMWBackReplyBound]
-        omega)
-    | .inr _ => length_authGMWIdealNetPort_reply_le n y.1⟩
 
 /-- Every `some (.output v)` payload in the `OracleComp.support` of a party activation of
 `maliciousGMWCircuitFamilyHybridHandle` at security parameter `κ` has exact length `wOut κ`,
