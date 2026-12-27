@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.LinearAlgebra.BoxMarginCertificate
-import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Analysis.Real.Pi.Bounds
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 
 /-!
 # Linear phase of a rational transfer function, over a box of parameters
@@ -561,10 +559,11 @@ structure LinearPhaseCert where
 @[expose] def LinearPhaseCert.spread (c : LinearPhaseCert) (B : BoxSpec) : ℚ :=
   slopeSum (varHalf B) 0 (c.slopes.map fun x => |x|)
 
-/-- **The check of linear phase** on the angular frequencies `[lo, hi]`, with the error `δ`. -/
+/-- **The check of linear phase** on the angular frequencies `[lo, hi]`, with the error `δ`. An
+empty band is rejected. -/
 @[expose] def LinearPhaseCert.check (c : LinearPhaseCert) (B : BoxSpec) (N D : ParPoly)
     (δ lo hi : ℚ) : Bool :=
-  decide (0 ≤ lo) && decide (δ ≤ 3) &&
+  decide (0 ≤ lo) && decide (lo ≤ hi) && decide (δ ≤ 3) &&
     (List.range c.slopes.length).all (fun j => decide ((B.vars.getD j ⟨0, 0⟩).coord < B.m)) &&
     c.dc.checkRe B D ((ParPoly.const c.sign).mul N) 0 0 &&
     checkSteps B (N.mul (shiftPoly B c.slopes)) D c.delay (c.spread B) c.sign δ hi lo c.steps
@@ -829,7 +828,7 @@ theorem LinearPhaseCert.isLinearPhase_of_check {c : LinearPhaseCert} {δ lo hi :
         IsLinearPhase (fun s => N.eval (B.val t) s / D.eval (B.val t) s) (Icc lo hi) τ δ := by
   simp only [LinearPhaseCert.check, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
     List.mem_range] at h
-  obtain ⟨⟨⟨⟨hlo, hδ⟩, hcoord⟩, hdc⟩, hs⟩ := h
+  obtain ⟨⟨⟨⟨⟨hlo, -⟩, hδ⟩, hcoord⟩, hdc⟩, hs⟩ := h
   have hdc := c.dc.re_pos_of_checkRe ht hdc le_rfl (ω := 0) (by simp)
   obtain ⟨n₀, hn₀⟩ := ParPoly.exists_eval_zero N (B.val t)
   obtain ⟨d₀, hd₀⟩ := ParPoly.exists_eval_zero D (B.val t)

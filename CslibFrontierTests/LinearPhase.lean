@@ -85,6 +85,14 @@ theorem isLinearPhase_lowPass {b : ℝ} (hb : b ∈ Set.Icc (19 / 20) (21 / 20))
     · push_cast
       rfl
 
+/-- A smaller error, a wider band, an empty band, another delay, one delay for all time scales, and
+a certificate without steps are rejected. -/
+example : cert.check box num den (1 / 100) 0 1 = false ∧
+    cert.check box num den (1 / 50) 0 2 = false ∧ cert.check box num den (1 / 50) 1 0 = false ∧
+    { cert with delay := 9 / 10 }.check box num den (1 / 50) 0 1 = false ∧
+    { cert with slopes := [] }.check box num den (1 / 50) 0 1 = false ∧
+    { cert with steps := [] }.check box num den (1 / 50) 0 1 = false := by decide +kernel
+
 /-- **A resonant low-pass does not have linear phase**, whatever the delay. -/
 theorem not_isLinearPhase_resonant (τ : ℝ) :
     ¬ IsLinearPhase (fun s => 1 / (s ^ 2 + s / 2 + 1)) (Set.Icc 0 1) τ (1 / 10) := by
