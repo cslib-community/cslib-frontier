@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Elementary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.EarlyWord
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Product
+public import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumStream
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Term
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsForms
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
@@ -43,6 +45,9 @@ the early-word payment `Cslib.SignedDigitStream.recipCutoff_clock_payment` of th
 
 * `Turing.CounterProgram.WithCalls.Digits.winBody`,
   `Turing.CounterProgram.WithCalls.Digits.recipBody`: the bodies.
+* `Turing.CounterProgram.WithCalls.Digits.RecipProcs`,
+  `Turing.CounterProgram.WithCalls.Digits.RecipProcs.Wired`: the procedures of a reciprocal and
+  their bodies.
 
 ## Main results
 
@@ -50,6 +55,8 @@ the early-word payment `Cslib.SignedDigitStream.recipCutoff_clock_payment` of th
   shift and clip of the half sums at every clock.
 * `Turing.CounterProgram.WithCalls.Digits.recipBody_digitProc`: the reciprocal as a digit
   procedure.
+* `Turing.CounterProgram.WithCalls.Digits.RecipProcs.digitProc`: the reciprocal of an expression
+  answers its digits.
 
 ## References
 
@@ -383,5 +390,64 @@ private example (w : List Bool) :
   · refine ⟨⟨?_, ?_⟩, rfl⟩
     · rw [length_write, hg.1]; rfl
     · rw [getD_write_self]; exact hs
+
+/-! ### The reciprocal of an expression -/
+
+/-- **The procedures of a reciprocal** (`recipBody`): the reciprocal, its residues, shift and
+clip, average, product, early coefficients and suffix, the procedure of its operand and the clock
+register. -/
+structure RecipProcs where
+  /-- The reciprocal. -/
+  r : ℕ
+  /-- Its residues. -/
+  h : ℕ
+  /-- Its shift and clip. -/
+  dC : ℕ
+  /-- Its average. -/
+  dH : ℕ
+  /-- Its product. -/
+  dP : ℕ
+  /-- Its first early coefficient. -/
+  dA : ℕ
+  /-- Its second early coefficient. -/
+  dB : ℕ
+  /-- Its suffix. -/
+  dS : ℕ
+  /-- Its operand. -/
+  d : ℕ
+  /-- The clock register. -/
+  ck : ℕ
+
+/-- **The bodies of a reciprocal** in the program `P`, as in `recipBody_digitProc`. -/
+structure RecipProcs.Wired (V : RecipProcs) (P : WithCalls) (pl : ℕ) : Prop where
+  r : P.body V.r = recipBody pl V.ck V.h
+  h : P.body V.h = winBody pl V.dC
+  dC : P.body V.dC = clipBody pl V.dH 1
+  dH : P.body V.dH = avgBody pl V.dA V.dP
+  dP : P.body V.dP = prodBody pl V.dB V.dS
+  dA : P.body V.dA = earlyBody pl V.ck V.d false
+  dB : P.body V.dB = earlyBody pl V.ck V.d true
+  dS : P.body V.dS = sufBody pl V.ck V.d
+
+variable {pl : ℕ}
+
+/-- **The reciprocal of an expression.** If the operand procedure of a reciprocal answers the
+digits of `e` over operands `x`, with a value in `[1 / 4, 1]`, and writing the clock register
+keeps the requests and the operands (`hck`), the reciprocal answers the digits of `recip e` at
+the cost `2 D` of a place, from requests whose clock register is `0`. -/
+theorem RecipProcs.digitProc {ι : Type*} {V : RecipProcs} {e : NumExpr ι} {Ok : List ℕ → Prop}
+    {x : List ℕ → ι → ℕ → Dig} {J JR D b B : ℕ} (hV : V.Wired P pl)
+    (hd : DigitProc P w W G pl V.d Ok (fun g t => (e.digits (x g) t).val) J D b)
+    (hval : ∀ g, Ok g → streamVal (fun t => (e.digits (x g) t).val) ∈ Set.Icc (1 / 4 : ℝ) 1)
+    (hck : ∀ g v, Ok g → v ≤ JR → Ok (write g V.ck v) ∧ x (write g V.ck v) = x g)
+    (hpc : pl ≠ V.ck) (hD : 8 ≤ D) (hW : 16 * (2 * B + 1) ≤ W) (hJB : 2 * J + 24 ≤ B)
+    (hJ : JR + 33 ≤ J) :
+    DigitProc P w W G pl V.r (fun g => Ok g ∧ g.getD V.ck 0 = 0 ∧ V.ck < g.length)
+      (fun g t => ((NumExpr.recip e).digits (x g) t).val) JR (2 * D) (b + 40 * D + 2400) :=
+  DigitProc.congr (recipBody_digitProc hV.r hV.h hV.dC hV.dH hV.dP hV.dA hV.dB hV.dS hd
+    (fun _ _ => isSignedStream_val _) hval
+    (fun g v h hv => ⟨(hck g v h hv).1, by rw [(hck g v h hv).2]⟩) hpc hD hW hJB hJ)
+    fun g h => funext fun t =>
+      (toDig_val (recip64Stream_isSignedStream (isSignedStream_val _) (hval g h.1) t)).symm
 
 end Turing.CounterProgram.WithCalls.Digits

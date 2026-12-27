@@ -20,9 +20,8 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.WordRealize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.WordState
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
-import CslibFrontier.Foundations.Analysis.ENNRealTsum
+import CslibFrontier.Crypto.Protocols.UC.Machine.Truncate
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -1639,82 +1638,6 @@ theorem advantage_dynStringOTWord_multiSession_dummy_le (len : ℕ → ℕ) (C :
     _ = ((ucAbsorbBound qZ 1 + 1 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (κ + 1) := by
         simp [Finset.sum_const, nsmul_eq_mul]
 
-private def truncFalse {ι : Type} {spec : OracleSpec ι} (n : ℕ) :
-    OracleComp spec Bool → OracleComp spec Bool
-  | .pure b => .pure b
-  | .liftBind q k => match n with
-    | 0 => .pure false
-    | m + 1 => .liftBind q (fun r => truncFalse m (k r))
-
-private theorem isQueryBounded_truncFalse {ι : Type} {spec : OracleSpec ι} :
-    ∀ (n : ℕ) (p : OracleComp spec Bool), OracleComp.IsQueryBounded (truncFalse n p) n
-  | n, .pure b => by
-    rw [truncFalse]
-    exact OracleComp.IsCostBounded.pure b n
-  | 0, .liftBind _ _ => by
-    rw [truncFalse]
-    exact OracleComp.IsCostBounded.pure false 0
-  | n + 1, .liftBind q k =>
-    OracleComp.IsCostBounded.liftBind q (fun r => truncFalse n (k r)) n
-      fun r => isQueryBounded_truncFalse n (k r)
-
-private theorem truncFalse_runFrom_mono_iSup {ι : Type} {E : ι → Type}
-    (M : Machine OracleSpec.empty E) (p : ProbOracleComp E Bool) :
-    ∀ s : M.State,
-      (Monotone fun n => (Machine.closeEval (M.runFrom (truncFalse n p) s)).map Prod.fst true) ∧
-        (⨆ n, (Machine.closeEval (M.runFrom (truncFalse n p) s)).map Prod.fst true) =
-          (Machine.closeEval (M.runFrom p s)).map Prod.fst true := by
-  induction p using OracleComp.induction with
-  | pure b =>
-    intro s
-    have hpure (n : ℕ) : truncFalse (spec := probOracleSpec E) n (pure b) = pure b := by
-      unfold truncFalse
-      rfl
-    simp_rw [hpure]
-    exact ⟨fun _ _ _ => le_rfl, ciSup_const⟩
-  | query_bind q k ih =>
-    intro s
-    have hstep (n : ℕ) : (Machine.closeEval (M.runFrom (truncFalse (n + 1)
-          (PFunctor.FreeM.bind (OracleComp.query q) k)) s)).map Prod.fst true =
-        ∑' x, Machine.closeEval (M.runFrom (OracleComp.query q) s) x *
-          (Machine.closeEval (M.runFrom (truncFalse n (k x.1)) x.2)).map Prod.fst true := by
-      change (Machine.closeEval (M.runFrom (OracleComp.query q >>=
-        fun r => truncFalse n (k r)) s)).map Prod.fst true = _
-      rw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.map_bind, PMF.bind_apply]
-    have hmono : Monotone fun n => (Machine.closeEval (M.runFrom (truncFalse n
-        (PFunctor.FreeM.bind (OracleComp.query q) k)) s)).map Prod.fst true :=
-      monotone_nat_of_le_succ fun
-        | 0 => by
-          change (Machine.closeEval (M.runFrom (pure false) s)).map Prod.fst true ≤ _
-          simp
-        | n + 1 => by
-          rw [hstep n, hstep (n + 1)]
-          exact tsum_le_tsum fun x =>
-            mul_le_mul_of_nonneg_left ((ih x.1 x.2).1 (Nat.le_succ n)) zero_le
-    refine ⟨hmono, ?_⟩
-    rw [← hmono.iSup_nat_add 1]
-    simp_rw [hstep]
-    rw [← ENNReal.tsum_iSup_of_monotone (f := fun n (x : probOracleSpec E q × M.State) =>
-        Machine.closeEval (M.runFrom (OracleComp.query q) s) x *
-          (Machine.closeEval (M.runFrom (truncFalse n (k x.1)) x.2)).map Prod.fst true)
-      fun x _ _ hmn => mul_le_mul_of_nonneg_left ((ih x.1 x.2).1 hmn) zero_le]
-    change _ = (Machine.closeEval (M.runFrom (OracleComp.query q >>= k) s)).map Prod.fst true
-    rw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.map_bind, PMF.bind_apply]
-    exact tsum_congr fun x => (ENNReal.mul_iSup _ _).symm.trans (congrArg _ (ih x.1 x.2).2)
-
-private theorem truncFalse_eval_run_iSup {ι : Type} {E : ι → Type}
-    (M : Machine OracleSpec.empty E) (p : ProbOracleComp E Bool) :
-    (⨆ n, (M.run (truncFalse n p)).eval true) = (M.run p).eval true := by
-  have hrun (q : ProbOracleComp E Bool) : (M.run q).eval true =
-      ∑' s, M.init.eval s * (Machine.closeEval (M.runFrom q s)).map Prod.fst true := by
-    rw [Machine.eval_run_eq_bind_closeEval, PMF.bind_apply]
-  simp_rw [hrun]
-  rw [← ENNReal.tsum_iSup_of_monotone (f := fun n (s : M.State) =>
-      M.init.eval s * (Machine.closeEval (M.runFrom (truncFalse n p) s)).map Prod.fst true)
-    fun s _ _ hmn => mul_le_mul_of_nonneg_left ((truncFalse_runFrom_mono_iSup M p s).1 hmn) zero_le]
-  exact tsum_congr fun s =>
-    (ENNReal.mul_iSup _ _).symm.trans (congrArg _ (truncFalse_runFrom_mono_iSup M p s).2)
-
 /-- Exact `0`-error execution equality between `dynStringOTWordProtocol SID len` (with
 `dummyAdversary`) and `((fotFixedLen len).multiSession SID).toProtocol` (with
 `dynStringOTWordSim SID len`) whenever `0 ∈ C ∨ 1 ∉ C` (`C = ∅`, `{0}`, `{0, 1}`), for every
@@ -1727,18 +1650,16 @@ theorem eval_exec_dynStringOTWord_multiSession_dummy_eq_of_not_corruptReceiver
     (exec (dynStringOTWordProtocol SID len) (dummyAdversary 2 _ _) C Z κ z).eval =
       (exec ((fotFixedLen len).multiSession SID).toProtocol
         (dynStringOTWordSim SID len) C Z κ z).eval := by
-  refine Cslib.Probability.PMF.ext_bool ?_
-  rw [exec, exec, ← truncFalse_eval_run_iSup (execMachine _ _ κ C) (Z κ z),
-    ← truncFalse_eval_run_iSup (execMachine _ _ κ C) (Z κ z)]
-  refine iSup_congr fun n => ?_
+  refine Machine.eval_run_eq_of_queryBounded
+    (execMachine _ _ κ C) (execMachine _ _ κ C) (Z κ z) fun n q hq => ?_
   let Zₙ : Environment 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool))
       (RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTCompNetQ SID))
       (RoutedNetR (OTOutput (List Bool)) DynStringOTCompNetR) :=
-    fun _ _ => truncFalse n (Z κ z)
+    fun _ _ => q
   have hle := advantage_composeDyn_le_sum (dynStringOTForward SID) (stringOTWordProtocol len)
     (fotFixedLen len).toProtocol (stringOTSimWord len) C Zₙ κ z
     (isQueryBounded_absorbDynHybrid_concrete C (dynStringOTForward_isBounded SID κ C)
-      (Z := Zₙ) (z := z) (isQueryBounded_truncFalse n (Z κ z)))
+      (Z := Zₙ) (z := z) hq)
   have hzero : ∑ j : Fin (ucAbsorbBound n 1 + 1), advantage (stringOTWordProtocol len)
       (fotFixedLen len).toProtocol (dummyAdversary 2 _ _) (stringOTSimWord len) C
       (dynSessionHopEnv C (dynStringOTForward SID) (stringOTWordProtocol len)
@@ -1746,13 +1667,12 @@ theorem eval_exec_dynStringOTWord_multiSession_dummy_eq_of_not_corruptReceiver
     Finset.sum_eq_zero fun _ _ => by
       simp only [advantage, stringOTWordProtocol, exec_composeDynWord]
       rw [eval_exec_stringOTSimWord_dummy_eq_of_not_corruptReceiver len hC, Game.advantage_self]
-  have heq : (exec (dynStringOTWordProtocol SID len) (dummyAdversary 2 _ _) C Zₙ κ z).eval =
-      (exec ((fotFixedLen len).multiSession SID).toProtocol
-        (dynStringOTWordSim SID len) C Zₙ κ z).eval := by
-    rw [dynStringOTWordProtocol, exec_composeDynWord, eval_exec_dynStringOTWordSim_eq,
-      exec_dynHybridSimWord]
-    exact Game.advantage_eq_zero_iff.mp (nonpos_iff_eq_zero.mp (hzero ▸ hle))
-  exact congrFun (congrArg DFunLike.coe heq) true
+  change (exec (dynStringOTWordProtocol SID len) (dummyAdversary 2 _ _) C Zₙ κ z).eval =
+    (exec ((fotFixedLen len).multiSession SID).toProtocol
+      (dynStringOTWordSim SID len) C Zₙ κ z).eval
+  rw [dynStringOTWordProtocol, exec_composeDynWord, eval_exec_dynStringOTWordSim_eq,
+    exec_dynHybridSimWord]
+  exact Game.advantage_eq_zero_iff.mp (nonpos_iff_eq_zero.mp (hzero ▸ hle))
 
 /-- Intermediate step of `#1212` (falls short of unrestricted `Computational.Realizes` and of an
 explicit-`fauth` realization; restricts adversaries via `dynStringOTRuntimeSource` with explicit

@@ -72,6 +72,17 @@ theorem principalTypes_factor (rows : Fin n → ScopedRow n)
   obtain ⟨σ, factors⟩ := portTypes_factor (port := port) h model
   exact ⟨σ, fun p => typeTermEquiv.injective ((factors p).trans (portValue p))⟩
 
+/-- A simultaneous substitution preserves all rows of a numerical solution.
+This applies to both the principal assignment and individual blocks. -/
+theorem solution_subst {rows : Fin n → ScopedRow n} {X : Type*}
+    {τ : Fin (2 * n) → Ty (Base ⊕ X)}
+    (sol : ∀ i, ((rows i).constraint i).Holds τ)
+    (σ : X → Ty (Base ⊕ Meta)) (i : Fin n) :
+    ((rows i).constraint i).Holds (fun p => (τ p).subst σ) := by
+  have row := sol i
+  generalize (rows i).constraint i = c at row ⊢
+  cases c <;> exact congrArg (Ty.subst σ) row
+
 end IndexedTypeGraph
 
 namespace ResolvedLayout

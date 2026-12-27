@@ -1,7 +1,8 @@
 # Algorithms Guide (`CslibFrontier/Algorithms/`)
 
 Supplement to [AGENTS.md](../../AGENTS.md), [statements.md](../../policy/statements.md),
-[taste.md](../../policy/taste.md), and [canonical-spines.md](../../manual/canonical-spines.md).
+[taste.md](../../policy/taste.md), [canonical-spines.md](../../manual/canonical-spines.md), and
+[executable-runtime.md](../../review/rubrics/traps/executable-runtime.md).
 For Word-RAM building blocks and `Memory.Prog` idioms, read [WordRAM/AGENTS.md](WordRAM/AGENTS.md)
 and [Computability/WordRAM/AGENTS.md](../Computability/WordRAM/AGENTS.md).
 

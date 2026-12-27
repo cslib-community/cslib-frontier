@@ -39,8 +39,9 @@ machine UC [Canetti2020] is claimed. A total party decoder needs an inhabited in
   `Cslib.Crypto.Protocols.UC.BroadcastBackR.equivOption`: payload equivalences of the four wire
   types.
 * `Cslib.Crypto.Protocols.UC.broadcastPartySetEquiv`,
-  `Cslib.Crypto.Protocols.UC.broadcastPartySetDecoder`: membership table of a set of parties and
-  its total decoder.
+  `Cslib.Crypto.Protocols.UC.encBroadcastPartySet`,
+  `Cslib.Crypto.Protocols.UC.broadcastPartySetDecoder`: membership table of a set of parties, its
+  binary encoding, and its total decoder.
 * `Cslib.Crypto.Protocols.UC.broadcastInputPort`, `Cslib.Crypto.Protocols.UC.broadcastPartyPort`,
   `Cslib.Crypto.Protocols.UC.broadcastBackPort`: per-party, `n`-party and backdoor word ports.
 
@@ -102,9 +103,12 @@ def broadcastPartySetEquiv (n : ℕ) : Finset (Fin n) ≃ (Fin n → Bool) where
 
 /-! ### Decoders and word ports -/
 
+/-- Encoding of `Finset (Fin n)` as a table of `n` framed membership bits (`3 * n` bits). -/
+abbrev encBroadcastPartySet (n : ℕ) : Finset (Fin n) ↪ List Bool :=
+  (broadcastPartySetEquiv n).toEmbedding.trans (encFinFn n encBool)
+
 /-- Total polynomial-time decoder for `Finset (Fin n)` as a table of `n` framed membership bits. -/
-def broadcastPartySetDecoder (n : ℕ) :
-    Decoder ((broadcastPartySetEquiv n).toEmbedding.trans (encFinFn n encBool)) :=
+def broadcastPartySetDecoder (n : ℕ) : Decoder (encBroadcastPartySet n) :=
   (Decoder.finFn n .bool).mapEquiv (broadcastPartySetEquiv n)
 
 variable {M : Type} {enc : M ↪ List Bool}
@@ -131,7 +135,7 @@ def broadcastBackPort (n : ℕ) [NeZero n] (d : Decoder enc) :
 
 /-- The membership table of a party set has exactly `3 * n` bits. -/
 theorem length_broadcastPartySetDecoder {n : ℕ} (C : Finset (Fin n)) :
-    ((broadcastPartySetEquiv n).toEmbedding.trans (encFinFn n encBool) C).length = 3 * n := by
+    (encBroadcastPartySet n C).length = 3 * n := by
   change (encFinFn n encBool _).length = 3 * n
   rw [length_encFinFn]
   simp [encBool_apply, Nat.mul_comm]

@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CallData
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RowOutputDigits
-import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.BinOutputDigits
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.BinOutputDigits
 
 /-!
 # Task selection for the row output expression
@@ -21,9 +21,14 @@ The auxiliary score used by the incoming gate retains its unit-interval scale.
 ## Main definitions
 
 * `RowTaskData.outputExpr`: the row output expression of a stored task.
+* `RowTaskData.outputCode`, `binCode`: two small codes that select the expression, from the kind
+  and the preparation bit, and from the bin exponent and the stage.
+* `selectOutputExpr`, `selectEntryExpr`: the expression of the two codes, and the entry of its
+  row decoder.
 
 ## Main results
 
+* `RowTaskData.outputExpr_eq_select`: the expression of a task is the expression of its codes.
 * `RowTaskData.outputExpr_spec`: the expression computes the task's row function.
 * `RetentionInputDigits.taskOutputDigits_value`: on the streams of a clamped row, its digits
   represent the row function of the task.
@@ -52,6 +57,57 @@ def RowTaskData.outputExpr {m : ℕ} (τ : RowTaskData m) (s c ζBits rounds : �
   | .bin, false => bin .unrouted
   | .copyBin j, false => bin (copyBinRouting τ.stage τ.frame.a (decide (j = 0)))
   | .pilotCorr _, false | .corr _, false => corr
+
+/-- The first code of the row output: score `0`, preparation `1`, plain bin `2`, copy bin of the
+primary copy `3`, of another copy `4`, and correction `5`. -/
+@[expose] def RowTaskData.outputCode {m : ℕ} : RowKind (Fin (m + 1)) → Bool → ℕ
+  | .score _, _ => 0
+  | _, true => 1
+  | .bin, false => 2
+  | .copyBin j, false => if j = 0 then 3 else 4
+  | .pilotCorr _, false | .corr _, false => 5
+
+/-- The second code of the row output, from the bin exponent `a` and the stage: the top bin `0`,
+and otherwise the routing case of a copy bin: uniform `1`, transition `2`, primary only `3`. -/
+@[expose] def binCode (a stage : ℕ) : ℕ :=
+  if a = 0 then 0 else if a ≤ stage + 1 then 1 else if a = stage + 2 then 2 else 3
+
+/-- The routing of a copy bin of the second code `k`. -/
+@[expose] def binCodeRouting (k : ℕ) (primary : Bool) : BinRouting :=
+  if k ≤ 1 then .uniform else if k = 2 then .transition primary else .onlyPrimary primary
+
+/-- The entry of the row decoder for the first code `j` and the second code `k`: for `j` from `2`
+to `4` a bin entry routed by the two codes, and the correction entry for larger `j`. -/
+@[expose] def selectEntryExpr (m s c rounds j k : ℕ) : NumExpr RowOutputInput :=
+  let bin routing := binEntryExpr s c rounds m (decide (k = 0)) routing
+  match j with
+  | 2 => bin .unrouted
+  | 3 => bin (binCodeRouting k true)
+  | 4 => bin (binCodeRouting k false)
+  | _ => correctionEntryExpr s c rounds
+
+/-- The row output expression of the first code `j` and the second code `k`. -/
+@[expose] def selectOutputExpr (m s c ζBits rounds j k : ℕ) : NumExpr RowOutputInput :=
+  match j with
+  | 0 => .mul (.const 1 (2 ^ c)) (unitRowExpr s .score)
+  | 1 => .mul (.const 1 (2 ^ c)) (unitRowExpr s .preparation)
+  | _ => rowDecoderExpr s ζBits (selectEntryExpr m s c rounds j k)
+
+/-- **The expression of a task is the expression of its codes.** -/
+theorem RowTaskData.outputExpr_eq_select {m : ℕ} (τ : RowTaskData m) (s c ζBits rounds : ℕ) :
+    τ.outputExpr s c ζBits rounds = selectOutputExpr m s c ζBits rounds
+      (outputCode τ.kind τ.prep) (binCode τ.frame.a τ.stage) := by
+  have htop : decide (τ.frame.a = 0) = decide (binCode τ.frame.a τ.stage = 0) := by
+    unfold binCode
+    split_ifs <;> simp_all
+  have hroute (p : Bool) : copyBinRouting τ.stage τ.frame.a p =
+      binCodeRouting (binCode τ.frame.a τ.stage) p := by
+    unfold copyBinRouting binCodeRouting binCode
+    split_ifs <;> first | rfl | omega
+  cases hk : τ.kind <;> cases hp : τ.prep <;>
+    simp only [outputExpr, outputCode, selectOutputExpr, selectEntryExpr, hk, hp, htop]
+  next j =>
+    by_cases hj : j = 0 <;> simp [hj, hroute]
 
 /-- The concrete parameters run more than `2048` iterations. -/
 private theorem concrete_k_gt : (2048 : ℝ) < concreteParams.k := by

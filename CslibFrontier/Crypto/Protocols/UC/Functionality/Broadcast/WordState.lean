@@ -72,15 +72,12 @@ variable {n : ℕ} {M : Type} {enc : M ↪ List Bool}
 
 /-! ### Length-padded state codec -/
 
-private abbrev encPartySet (n : ℕ) : Finset (Fin n) ↪ List Bool :=
-  (broadcastPartySetEquiv n).toEmbedding.trans (encFinFn n encBool)
-
 private abbrev BroadcastFields (n : ℕ) (M : Type) : Type :=
   Bool × Option M × Option (Option M) × Finset (Fin n)
 
 private abbrev encFields (n : ℕ) (enc : M ↪ List Bool) : BroadcastFields n M ↪ List Bool :=
   encProd encBool (encProd (encSilentOption enc)
-    (encProd (encSilentOption (encSilentOption enc)) (encPartySet n)))
+    (encProd (encSilentOption (encSilentOption enc)) (encBroadcastPartySet n)))
 
 private def ofFields (t : BroadcastFields n M) : BroadcastState n M :=
   ⟨t.1, t.2.1, t.2.2.1, t.2.2.2⟩
@@ -90,7 +87,7 @@ private def toFields (s : BroadcastState n M) : BroadcastFields n M :=
 
 private abbrev encPadded (n : ℕ) (enc : M ↪ List Bool) :
     Bool × Option M × List Bool × Finset (Fin n) ↪ List Bool :=
-  encProd encBool (encProd (encSilentOption enc) (encProd encBits (encPartySet n)))
+  encProd encBool (encProd (encSilentOption enc) (encProd encBits (encBroadcastPartySet n)))
 
 private def paddedDecoder (n : ℕ) (d : Decoder enc) : Decoder (encPadded n enc) :=
   Decoder.bool.pair ((Decoder.option d).pair (Decoder.bits.pair (broadcastPartySetDecoder n)))
@@ -226,7 +223,8 @@ private theorem computable_broadcast_onBackdoor [NeZero n] (d : Decoder enc) :
             (p.2.1, p.2.2.1, p.2.2.2.1, insert i p.2.2.2.2) else p.2))
       (encProd (broadcastBackPort n d).query (encFields n enc))
       (encProd (encSilentOption (encProd (encSilentOption enc)
-        (encProd (encSilentOption (encSilentOption enc)) (encPartySet n)))) (encFields n enc)) := by
+        (encProd (encSilentOption (encSilentOption enc)) (encBroadcastPartySet n))))
+        (encFields n enc)) := by
     realize_ppt
   refine computable_step_of_fields d h fun q s => ?_
   rcases s with ⟨_ | _, _ | m, _ | o, del⟩ <;> cases q <;> exact ⟨rfl, rfl⟩
@@ -241,7 +239,7 @@ private theorem length_encBroadcastState (d : Decoder enc) (s : BroadcastState n
     cases s.outcome <;> simp [encodeOutcome]
   have hset := length_broadcastPartySetDecoder s.delivered
   change (encPadded n enc (pad enc s)).length = _
-  dsimp only [pad, encPadded, encPartySet]
+  dsimp only [pad, encPadded]
   enc_len [hset, ho, encBool_apply]
 
 private theorem length_partyReply_le [NeZero n] (d : Decoder enc) (sender i : Fin n)
@@ -262,7 +260,7 @@ private theorem length_backReply_le [NeZero n] (d : Decoder enc) (q : BroadcastB
   | poll =>
     have hset := length_broadcastPartySetDecoder s.delivered
     change (encSilentOption (encProd (encSilentOption enc) (encProd
-      (encSilentOption (encSilentOption enc)) (encPartySet n)))
+      (encSilentOption (encSilentOption enc)) (encBroadcastPartySet n)))
         (some (s.submitted, s.outcome, s.delivered))).length ≤ _
     cases s.outcome <;> enc_len [hset, Option.getD_some]
   | finalize =>
