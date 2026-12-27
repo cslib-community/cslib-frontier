@@ -63,8 +63,12 @@ register_result "p-channels-error-correcting-codes" where
     homophonic-channel-correcting). The output factors in P1 are finite words, which P0 \
     guarantees. Proves Proposition 4.1 for η = ω (a (γ, ω)-correcting language with more than \
     one word is (γ, *)-correcting) under unguarded (total-input) P2 (hence for all P-channels; \
-    under p. 523's input-guarded P2 it additionally requires K's ω-messages to lie in γ.inputs, \
-    at the transmission times). Finding: the relation {(y | y)} that p. 524 calls the noiseless \
+    under p. 523's input-guarded P2, the call with empty prefix u = [] and suffix w = a^ω \
+    additionally requires both [] and a^ω to lie in γ.inputs together with acceptance of the \
+    concatenation at the actual transmission time, where acceptance of K's ω-messages at that \
+    time or by stationarity supplies the suffix and concatenation guards while [] still needs its \
+    own guard, e.g. from P3 / Channel.EmptyToEmpty as in a P-channel). Finding: the relation \
+    {(y | y)} that p. 524 calls the noiseless \
     channel violates P2 (with v = λ, P2 forces ([w, n'] | [w, n]) for all n, n'); the noiseless \
     channel used here ignores positions, has the same output sets {y}, and is a P-channel; for \
     it the correcting and detecting codes are exactly the codes and the ω-codes (our sanity \

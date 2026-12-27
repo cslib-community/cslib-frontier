@@ -39,10 +39,13 @@ on `𝓘(X^{≤ω})` instead of on all of `𝓘(X^♦)`, and the notions of §4 
 * `Channel.IsOmegaCorrecting.isCorrecting`: Proposition 4.1, first statement, for `η = ω` under
   unguarded `𝒫₂` (in particular, for any P-channel): if `|K| > 1` and `K` is `(γ, ω)`-correcting,
   then `K` is `(γ, *)`-correcting. Under p. 523's input-guarded `𝒫₂`
-  (`IsContextIndependentOnInputs`), the argument additionally requires `K`'s `ω`-messages
-  (`omegaMessages K`) to lie in `γ.inputs` (at the transmission times). The deletion channels
-  `δ(m, l)`, Example 4.1 and the remark after Proposition 4.1 are in the module
-  `ChannelsDeletion`.
+  (`IsContextIndependentOnInputs`), the call with `u = []` and `w = a^ω` additionally requires both
+  the empty prefix `WordSchema.fin []` and the suffix `a^ω` to lie in `γ.inputs`, together with
+  acceptance of the concatenation at the actual transmission time (acceptance of `K`'s `ω`-messages
+  `omegaMessages K` at that time, or by stationarity, supplies the suffix and concatenation guards,
+  while the empty prefix `[]` still needs its own guard, e.g., from `𝒫₃` / `Channel.EmptyToEmpty`
+  as in a P-channel). The deletion channels `δ(m, l)`, Example 4.1 and the remark after
+  Proposition 4.1 are in the module `ChannelsDeletion`.
 * `Channel.isPChannel_noiseless`: the noiseless channel is a P-channel (p. 524), and
   `Channel.isCorrecting_noiseless_iff`, `Channel.isOmegaCorrecting_noiseless_iff` and their
   detecting versions: for it, the correcting and the detecting codes are exactly the codes and
@@ -438,10 +441,12 @@ unguarded (total-input) `𝒫₂`: if `K` has more than one word and is `(γ, ω
 is `(γ, *)`-correcting. Of the P-channel conditions only unguarded `𝒫₂` (`IsContextIndependent`,
 which holds for all P-channels via `forall_exists_output`) is needed, read with the extended
 concatenation of p. 530; under p. 523's input-guarded `𝒫₂` (`IsContextIndependentOnInputs`),
-appending the infinite suffix `a^ω` additionally requires `K`'s `ω`-messages (`omegaMessages K`)
-to lie in `γ.inputs` (at the transmission times, automatic for stationary channels with
-`omegaMessages K ⊆ γ.inputs`), and under a strict reading of p. 523 the argument also needs `𝒫₀`,
-as the source's own proof does tacitly. -/
+calling `𝒫₂` with empty prefix `u = []` and infinite suffix `w = a^ω` additionally requires both
+`WordSchema.fin []` and `a^ω` to lie in `γ.inputs`, together with acceptance of the concatenation
+at the actual transmission time (acceptance of `K`'s `ω`-messages `omegaMessages K` at that time,
+or by stationarity, supplies the suffix and concatenation guards, while the empty prefix `[]` still
+needs its own guard, e.g., from `𝒫₃` / `Channel.EmptyToEmpty` as in a P-channel). Under a strict
+reading of p. 523 the argument also needs `𝒫₀`, as the source's own proof does tacitly. -/
 theorem IsOmegaCorrecting.isCorrecting [Inhabited α] (hγ : γ.IsContextIndependent)
     {K : Set (List α)} (hK : K.Nontrivial) (h : γ.IsOmegaCorrecting K) : γ.IsCorrecting K := by
   refine ⟨h.1.isUniquelyDecodable, ?_⟩
