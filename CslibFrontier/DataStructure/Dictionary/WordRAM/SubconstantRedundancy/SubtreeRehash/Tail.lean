@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild.Rebuild
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRehash.Base
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.Ports
 import CslibFrontier.Computability.WordRAM.AddressSpace.CodeMacro.Structured
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.CoreStep
 import CslibFrontier.Probability.PMF.SupportTsum
@@ -50,8 +49,9 @@ initialization and `opMode ∈ {1, 2, 3}` subtree rehashing).
 * `SubtreeRehash.CoreRehashFrame.trans`: composes two `CoreRehashFrame`s when the second step's
   scratch registers lie in the first's.
 * `SubtreeRehash.emitTail_nrw`, `SubtreeRehash.runStoreStep`, `SubtreeRehash.runDetThenTail`,
-  `SubtreeRehash.lvl1_tail_cont`: shared tail width-freedom, `coreSig` execution,
-  potential-telescoping, and level-`1` rebuild-continuation lemmas.
+  `SubtreeRehash.rebuild_ready_after`, `SubtreeRehash.lvl1_tail_cont`: shared tail width-freedom,
+  `coreSig` execution, potential-telescoping, readiness-transport, and level-`1`
+  rebuild-continuation lemmas.
 
 ## References
 
@@ -519,7 +519,7 @@ theorem runDetThenTail {nSamp cSamp nReb cReb r m t₀ : ℕ}
 
 /-- Preserve `SeedsAndDescReady` across `rebuildFp` using `rebuildFp_port_empty` on `.clmul`,
 `.tabs`, and `.seeds`. -/
-private theorem rebuild_ready_after {w ℓ₀ u₁ op : ℕ}
+theorem rebuild_ready_after {w ℓ₀ u₁ op : ℕ}
     {u₀ : Fin ((canonicalSchedule h).numNodes ℓ₀)} {g : (canonicalSchedule h).SeedAssignment}
     {m m' : ℕ → ℕ} (hU : U ≤ 2 ^ w) (hfit : ∀ a, Fits w (m a)) (hfit' : ∀ a, Fits w (m' a))
     (hmod : ModifiesStore (rebuildFp h ℓ₀ u₀ u₁ op) (coreView h w 0 m) (coreView h w 0 m'))
