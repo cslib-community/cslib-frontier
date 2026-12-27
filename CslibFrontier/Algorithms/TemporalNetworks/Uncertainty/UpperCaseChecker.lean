@@ -62,8 +62,9 @@ The program is the source's Algorithm 1 with these differences.
   comes only after it. Here the potential of the activation is lowered, the search goes forwards and
   passes each time-point once, and then the edges into the activation are tested.
 * The source also returns the network with the new edges, and the program only the answer.
-* The nearest time-point is found by looking at all of them, not with a heap. There is no claim
-  about the running time.
+* The nearest time-point is found by looking at all of them, not with a heap. The running time
+  is proved for a word-RAM program with the same rounds, in
+  `CslibFrontier.Algorithms.WordRAM.TemporalNetworks.SparseChecker`.
 * Times lie in any linearly ordered commutative group, where the source has the reals.
 
 Activations must be executable, as in the source.
