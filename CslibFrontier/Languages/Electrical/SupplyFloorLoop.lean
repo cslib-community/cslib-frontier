@@ -34,8 +34,6 @@ circuit is in `CslibFrontier.Languages.Electrical.SupplyFloorRange` and
 
 ## Main definitions
 
-* `Cslib.Electrical.SignalRange` (in `CslibFrontier.Languages.Electrical.SignalRange`): the range of
-  an input signal.
 * `Cslib.Electrical.SupplyRangeCert`, `Cslib.Electrical.SupplyRangeCert.loop`,
   `Cslib.Electrical.SupplyRangeCert.check`: the certificate.
 
