@@ -8,12 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Algorithms.Lean.MaxFlow.AugmentingPath
 public import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatchingHull
 import CslibFrontier.Algorithms.Lean.MaxFlow.PerfectMatchingHull
 import CslibFrontier.Foundations.Analysis.Convex.GeneratorOptimum
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Data.Matrix.Block
+import Mathlib.Data.Matrix.Basic
 
 /-!
 # The unit-box bipartite edge-cover polytope
@@ -51,9 +50,8 @@ open Finset Matrix
 variable {L R : Type*}
 
 /-- An edge cover uses only graph edges and meets every vertex on both sides. -/
-@[expose] def IsEdgeCover [DecidableEq L] [DecidableEq R] [Fintype L] [Fintype R]
-    (G : L × R → Bool) (M : Finset (L × R)) : Prop :=
-  (∀ e ∈ M, G e = true) ∧ matchedLeft M = univ ∧ matchedRight M = univ
+@[expose] def IsEdgeCover (G : L × R → Bool) (M : Finset (L × R)) : Prop :=
+  (∀ e ∈ M, G e = true) ∧ (∀ i, ∃ j, (i, j) ∈ M) ∧ ∀ j, ∃ i, (i, j) ∈ M
 
 /-- The fractional bipartite edge covers with every entry in the unit interval. -/
 @[expose] def edgeCoverPolytope [Fintype L] [Fintype R]
@@ -74,51 +72,38 @@ theorem matchingIndicator_mem_edgeCoverPolytope_iff (G : L × R → Bool) (M : F
     matchingIndicator M ∈ edgeCoverPolytope G ↔ IsEdgeCover G M := by
   constructor
   · intro ⟨_, hz, hr, hc⟩
-    refine ⟨?_, univ_subset_iff.mp ?_, univ_subset_iff.mp ?_⟩
+    refine ⟨?_, fun i => (one_le_sum_indicator_iff _).mp (hr i),
+      fun j => (one_le_sum_indicator_iff _).mp (hc j)⟩
     · intro ⟨i, j⟩ hm
       cases h : G (i, j)
       · simpa [matchingIndicator, hm] using hz i j h
       · rfl
-    · intro i _
-      exact mem_matchedLeft.mpr ((one_le_sum_indicator_iff _).mp (hr i))
-    · intro j _
-      exact mem_matchedRight.mpr ((one_le_sum_indicator_iff _).mp (hc j))
   · intro ⟨hs, hl, hr⟩
-    refine ⟨?_, ?_, ?_, ?_⟩
+    refine ⟨?_, ?_, fun i => (one_le_sum_indicator_iff _).mpr (hl i),
+      fun j => (one_le_sum_indicator_iff _).mpr (hr j)⟩
     · intro i j
       by_cases he : (i, j) ∈ M <;> simp [matchingIndicator, he, zero_le_one]
     · intro i j h
       have hn : (i, j) ∉ M := fun hm => Bool.false_ne_true (h.symm.trans (hs _ hm))
       simp [matchingIndicator, hn]
-    · intro i
-      exact (one_le_sum_indicator_iff _).mpr (mem_matchedLeft.mp (hl ▸ mem_univ i))
-    · intro j
-      exact (one_le_sum_indicator_iff _).mpr (mem_matchedRight.mp (hr ▸ mem_univ j))
 
 omit [DecidableEq L] [DecidableEq R] in
 private theorem convex_edgeCoverPolytope (G : L × R → Bool) :
     Convex ℝ (edgeCoverPolytope G) := by
+  let entry (i : L) (j : R) := entryLinearMap ℝ ℝ i j
+  have entry_apply (i : L) (j : R) (x : Matrix L R ℝ) : entry i j x = x i j := rfl
+  have row (i : L) : Convex ℝ {x : Matrix L R ℝ | 1 ≤ ∑ j, x i j} := by
+    simpa only [LinearMap.sum_apply, entry_apply] using
+      convex_halfSpace_ge (∑ j, entry i j).isLinear 1
+  have col (j : R) : Convex ℝ {x : Matrix L R ℝ | 1 ≤ ∑ i, x i j} := by
+    simpa only [LinearMap.sum_apply, entry_apply] using
+      convex_halfSpace_ge (∑ i, entry i j).isLinear 1
   intro x ⟨hx, hzx, hrx, hcx⟩ y ⟨hy, hzy, hry, hcy⟩ a b ha hb hab
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · intro i j
-    change 0 ≤ a * x i j + b * y i j ∧ a * x i j + b * y i j ≤ 1
-    refine ⟨add_nonneg (mul_nonneg ha (hx i j).1) (mul_nonneg hb (hy i j).1), ?_⟩
-    rw [← hab]
-    simpa only [mul_one] using
-      add_le_add (mul_le_mul_of_nonneg_left (hx i j).2 ha)
-        (mul_le_mul_of_nonneg_left (hy i j).2 hb)
-  · intro i j h
-    change a * x i j + b * y i j = 0
-    simp [hzx i j h, hzy i j h]
-  all_goals
-    intro v
-    simp only [Matrix.add_apply, Matrix.smul_apply, smul_eq_mul, sum_add_distrib, ← mul_sum]
-    rw [← hab]
-    first
-    | simpa only [mul_one] using
-        add_le_add (mul_le_mul_of_nonneg_left (hrx v) ha) (mul_le_mul_of_nonneg_left (hry v) hb)
-    | simpa only [mul_one] using
-        add_le_add (mul_le_mul_of_nonneg_left (hcx v) ha) (mul_le_mul_of_nonneg_left (hcy v) hb)
+  exact ⟨fun i j =>
+      ⟨(convex_halfSpace_ge (entry i j).isLinear 0) (hx i j).1 (hy i j).1 ha hb hab,
+       (convex_halfSpace_le (entry i j).isLinear 1) (hx i j).2 (hy i j).2 ha hb hab⟩,
+    fun i j h => (convex_hyperplane (entry i j).isLinear 0) (hzx i j h) (hzy i j h) ha hb hab,
+    fun i => row i (hrx i) (hry i) ha hb hab, fun j => col j (hcx j) (hcy j) ha hb hab⟩
 
 -- Each pair has an internal edge. Only graph edges have external connections.
 private def coverGadget (G : L × R → Bool) : (L ⊕ (L × R)) × (R ⊕ (L × R)) → Bool
@@ -127,81 +112,89 @@ private def coverGadget (G : L × R → Bool) : (L ⊕ (L × R)) × (R ⊕ (L ×
   | (.inr e, .inl j) => G e && decide (e.2 = j)
   | (.inr e, .inr f) => decide (e = f)
 
+-- Normalize the external entry by the mass at its incident vertex.
+private noncomputable def coverSpoke {V E : Type*} [DecidableEq V]
+    (endpoint : E → V) (weight : E → ℝ) (mass : V → ℝ) (v : V) (e : E) : ℝ :=
+  if endpoint e = v then weight e / mass v else 0
+
+private theorem coverSpoke_nonneg {V E : Type*} [DecidableEq V]
+    (endpoint : E → V) {weight : E → ℝ} {mass : V → ℝ} {v : V} {e : E}
+    (hw : 0 ≤ weight e) (hm : 1 ≤ mass v) :
+    0 ≤ coverSpoke endpoint weight mass v e := by
+  unfold coverSpoke
+  split
+  · exact div_nonneg hw (zero_le_one.trans hm)
+  · exact le_rfl
+
+private theorem coverSpoke_zero {V E : Type*} [DecidableEq V]
+    (endpoint : E → V) {G : E → Bool} {weight : E → ℝ} {mass : V → ℝ} {v : V} {e : E}
+    (hz : G e = false → weight e = 0) (h : (G e && decide (endpoint e = v)) = false) :
+    coverSpoke endpoint weight mass v e = 0 := by
+  by_cases he : endpoint e = v
+  · have hg : G e = false := by simpa [he] using h
+    simp [coverSpoke, he, hz hg]
+  · simp [coverSpoke, he]
+
+private theorem coverSpoke_capacity {V E : Type*} [Fintype V] [DecidableEq V]
+    (endpoint : E → V) {weight : E → ℝ} {mass : V → ℝ} {e : E}
+    (hw : 0 ≤ weight e) (hm : 1 ≤ mass (endpoint e)) :
+    (∑ v, coverSpoke endpoint weight mass v e) + (1 - weight e) ≤ 1 := by
+  simp only [coverSpoke, sum_ite_eq, mem_univ, ite_true]
+  exact (add_le_add_left (div_le_self hw hm) _).trans_eq (add_sub_cancel _ _)
+
 private noncomputable def coverLift (x : Matrix L R ℝ) :
     Matrix (L ⊕ (L × R)) (R ⊕ (L × R)) ℝ :=
-  fromBlocks 0
-    (of fun i e => if e.1 = i then x i e.2 / (∑ j, x i j) else 0)
-    (of fun e j => if e.2 = j then x e.1 j / (∑ i, x i j) else 0)
-    (diagonal fun e => 1 - x e.1 e.2)
+  of fun
+    | .inl _, .inl _ => 0
+    | .inl i, .inr e => coverSpoke Prod.fst (fun f => x f.1 f.2) (fun k => ∑ j, x k j) i e
+    | .inr e, .inl j => coverSpoke Prod.snd (fun f => x f.1 f.2) (fun k => ∑ i, x i k) j e
+    | .inr e, .inr f => diagonal (fun e => 1 - x e.1 e.2) e f
 
 private theorem coverLift_mem {G : L × R → Bool} {x : Matrix L R ℝ}
     (hx : x ∈ edgeCoverPolytope G) :
     coverLift x ∈ matchingPolytopeWithCoverage (coverGadget G)
       (univ.map ⟨Sum.inl, Sum.inl_injective⟩) (univ.map ⟨Sum.inl, Sum.inl_injective⟩) := by
   obtain ⟨hb, hz, hr, hc⟩ := hx
-  have row_pos i : 0 < ∑ j, x i j := zero_lt_one.trans_le (hr i)
-  have col_pos j : 0 < ∑ i, x i j := zero_lt_one.trans_le (hc j)
+  let weight (e : L × R) := x e.1 e.2
+  let rowMass (i : L) := ∑ j, x i j
+  let colMass (j : R) := ∑ i, x i j
   have row i : ∑ v, coverLift x (.inl i) v = 1 := by
-    simp only [coverLift, Fintype.sum_sum_type, fromBlocks_apply₁₁, fromBlocks_apply₁₂,
-      Matrix.zero_apply, sum_const_zero, zero_add, of_apply, Fintype.sum_prod_type_right,
-      sum_ite_eq', mem_univ, ite_true, ← sum_div, div_self (row_pos i).ne']
+    simp [coverLift, coverSpoke, Fintype.sum_sum_type, Fintype.sum_prod_type_right, ← sum_div,
+      (zero_lt_one.trans_le (hr i)).ne']
   have col j : ∑ u, coverLift x u (.inl j) = 1 := by
-    simp only [coverLift, Fintype.sum_sum_type, fromBlocks_apply₁₁, fromBlocks_apply₂₁,
-      Matrix.zero_apply, sum_const_zero, zero_add, of_apply, Fintype.sum_prod_type,
-      sum_ite_eq', mem_univ, ite_true, ← sum_div, div_self (col_pos j).ne']
+    simp [coverLift, coverSpoke, Fintype.sum_sum_type, Fintype.sum_prod_type, ← sum_div,
+      (zero_lt_one.trans_le (hc j)).ne']
   refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_⟩
-  · rintro (i | e) (j | f) <;>
-      simp only [coverLift, fromBlocks_apply₁₁, fromBlocks_apply₁₂, fromBlocks_apply₂₁,
-        fromBlocks_apply₂₂, Matrix.zero_apply, of_apply, diagonal_apply]
+  · rintro (i | e) (j | f)
     · exact le_rfl
-    · split <;> first | exact div_nonneg (hb i f.2).1 (row_pos i).le | exact le_rfl
-    · split <;> first | exact div_nonneg (hb e.1 j).1 (col_pos j).le | exact le_rfl
-    · split <;> first | exact sub_nonneg.mpr (hb e.1 e.2).2 | exact le_rfl
+    · exact coverSpoke_nonneg Prod.fst (weight := weight) (mass := rowMass) (hb f.1 f.2).1 (hr i)
+    · exact coverSpoke_nonneg Prod.snd (weight := weight) (mass := colMass) (hb e.1 e.2).1 (hc j)
+    · by_cases he : e = f <;> simp [coverLift, he, (hb f.1 f.2).2]
   · rintro (i | e) (j | f) h
     · rfl
-    · by_cases hi : f.1 = i
-      · subst i
-        have hg : G f = false := by simpa [coverGadget] using h
-        simp [coverLift, hz _ _ hg]
-      · simp [coverLift, hi]
-    · by_cases hj : e.2 = j
-      · subst j
-        have hg : G e = false := by simpa [coverGadget] using h
-        simp [coverLift, hz _ _ hg]
-      · simp [coverLift, hj]
+    · exact coverSpoke_zero Prod.fst (weight := weight) (mass := rowMass) (hz f.1 f.2) h
+    · exact coverSpoke_zero Prod.snd (weight := weight) (mass := colMass) (hz e.1 e.2) h
     · have hne : e ≠ f := by simpa [coverGadget] using h
       simp [coverLift, hne]
   · rintro (i | e)
     · exact (row i).le
-    · simp only [coverLift, Fintype.sum_sum_type, fromBlocks_apply₂₁, fromBlocks_apply₂₂,
-        of_apply, diagonal_apply, sum_ite_eq, mem_univ, ite_true]
-      exact (add_le_add_left (div_le_self (hb e.1 e.2).1 (hc e.2)) _).trans_eq
-        (add_sub_cancel _ _)
+    · simpa only [coverLift, Fintype.sum_sum_type, of_apply, diagonal_apply, sum_ite_eq,
+        mem_univ, ite_true, weight, colMass] using
+        coverSpoke_capacity Prod.snd (weight := weight) (mass := colMass) (hb e.1 e.2).1 (hc e.2)
   · rintro (j | e)
     · exact (col j).le
-    · simp only [coverLift, Fintype.sum_sum_type, fromBlocks_apply₁₂, fromBlocks_apply₂₂,
-        of_apply, diagonal_apply, sum_ite_eq, sum_ite_eq', mem_univ, ite_true]
-      exact (add_le_add_left (div_le_self (hb e.1 e.2).1 (hr e.1)) _).trans_eq
-        (add_sub_cancel _ _)
-  · rintro _ hi
-    obtain ⟨i, _, rfl⟩ := mem_map.mp hi
-    exact row i
-  · rintro _ hj
-    obtain ⟨j, _, rfl⟩ := mem_map.mp hj
-    exact col j
+    · simpa only [coverLift, Fintype.sum_sum_type, of_apply, diagonal_apply, sum_ite_eq',
+        mem_univ, ite_true, weight, rowMass] using
+        coverSpoke_capacity Prod.fst (weight := weight) (mass := rowMass) (hb e.1 e.2).1 (hr e.1)
+  · exact forall_mem_map.mpr fun i _ => row i
+  · exact forall_mem_map.mpr fun j _ => col j
 
 omit [Fintype L] [Fintype R] [DecidableEq L] [DecidableEq R] in
 private noncomputable def coverProjection (G : L × R → Bool) :
     Matrix (L ⊕ (L × R)) (R ⊕ (L × R)) ℝ →ᵃ[ℝ] Matrix L R ℝ :=
   let internal : Matrix (L ⊕ (L × R)) (R ⊕ (L × R)) ℝ →ₗ[ℝ] Matrix L R ℝ :=
-    { toFun := fun A => of fun i j =>
-        if G (i, j) = true then A (.inr (i, j)) (.inr (i, j)) else 0
-      map_add' := fun A B => by
-        ext i j
-        by_cases h : G (i, j) = true <;> simp [h]
-      map_smul' := fun c A => by
-        ext i j
-        by_cases h : G (i, j) = true <;> simp [h] }
+    LinearMap.pi fun i => LinearMap.pi fun j =>
+      if G (i, j) = true then entryLinearMap ℝ ℝ (.inr (i, j)) (.inr (i, j)) else 0
   AffineMap.const ℝ _ (of fun i j => if G (i, j) = true then 1 else 0) - internal.toAffineMap
 
 omit [Fintype L] [Fintype R] [DecidableEq L] [DecidableEq R] in
@@ -209,36 +202,46 @@ private theorem coverProjection_apply (G : L × R → Bool)
     (A : Matrix (L ⊕ (L × R)) (R ⊕ (L × R)) ℝ) (i : L) (j : R) :
     coverProjection G A i j =
       if G (i, j) = true then 1 - A (.inr (i, j)) (.inr (i, j)) else 0 := by
-  by_cases h : G (i, j) = true <;> simp [coverProjection, h]
+  change (if G (i, j) = true then 1 else 0) -
+    (if G (i, j) = true then entryLinearMap ℝ ℝ (.inr (i, j)) (.inr (i, j)) else 0) A = _
+  split <;> simp_all
 
-private theorem coverProjection_matchingIndicator {G : L × R → Bool}
+private theorem exists_projected_edge {V W E : Type*} {P : (V ⊕ E) → (W ⊕ E) → Prop}
+    {valid : E → Prop} {v : V}
+    (hcovered : ∃ t, P (.inl v) t)
+    (hedge : ∀ t, P (.inl v) t → Sum.elim (fun _ => False) valid t)
+    (huniq : ∀ a b t, P a t → P b t → a = b) :
+    ∃ e, valid e ∧ ¬ P (.inr e) (.inr e) := by
+  obtain ⟨w | e, he⟩ := hcovered
+  · exact False.elim (hedge _ he)
+  · exact ⟨e, hedge _ he, fun hi => Sum.inl_ne_inr (huniq _ _ _ he hi)⟩
+
+omit [Fintype L] [Fintype R] in
+private theorem coverProjection_matchingIndicator [Finite L] [Finite R] {G : L × R → Bool}
     {M : Finset ((L ⊕ (L × R)) × (R ⊕ (L × R)))}
     (hM : IsMatching (coverGadget G) M)
     (hl : ∀ i : L, Sum.inl i ∈ matchedLeft M)
     (hr : ∀ j : R, Sum.inl j ∈ matchedRight M) :
     coverProjection G (matchingIndicator M) ∈ matchingIndicator '' {N | IsEdgeCover G N} := by
+  let _ := Fintype.ofFinite L
+  let _ := Fintype.ofFinite R
   let N : Finset (L × R) :=
     univ.filter fun e => G e = true ∧ (Sum.inr e, Sum.inr e) ∉ M
   have mem_N e : e ∈ N ↔ G e = true ∧ (Sum.inr e, Sum.inr e) ∉ M := by simp [N]
   refine ⟨N, ⟨fun e he => ((mem_N e).mp he).1, ?_, ?_⟩, ?_⟩
-  · apply univ_subset_iff.mp
-    intro i _
-    obtain ⟨j | e, he⟩ := mem_matchedLeft.mp (hl i)
-    · exact Bool.false_ne_true (hM.1 _ he) |>.elim
-    · have hg : G e = true ∧ e.1 = i := by simpa [coverGadget] using hM.1 _ he
-      have hn : (Sum.inr e, Sum.inr e) ∉ M := fun hi =>
-        Sum.inl_ne_inr (hM.2.2 _ _ _ he hi)
-      rcases e with ⟨i', j⟩
-      exact mem_matchedLeft.mpr ⟨j, hg.2 ▸ (mem_N _).mpr ⟨hg.1, hn⟩⟩
-  · apply univ_subset_iff.mp
-    intro j _
-    obtain ⟨i | e, he⟩ := mem_matchedRight.mp (hr j)
-    · exact Bool.false_ne_true (hM.1 _ he) |>.elim
-    · have hg : G e = true ∧ e.2 = j := by simpa [coverGadget] using hM.1 _ he
-      have hn : (Sum.inr e, Sum.inr e) ∉ M := fun hi =>
-        Sum.inl_ne_inr (hM.2.1 _ _ _ he hi)
-      rcases e with ⟨i, j'⟩
-      exact mem_matchedRight.mpr ⟨i, hg.2 ▸ (mem_N _).mpr ⟨hg.1, hn⟩⟩
+  · intro i
+    obtain ⟨⟨i', j⟩, ⟨hg, hi⟩, hn⟩ :=
+      exists_projected_edge (valid := fun e => G e = true ∧ e.1 = i)
+        (mem_matchedLeft.mp (hl i))
+        (by rintro (j | e) he <;> simpa [coverGadget] using hM.1 _ he) hM.2.2
+    exact ⟨j, hi ▸ (mem_N _).mpr ⟨hg, hn⟩⟩
+  · intro j
+    obtain ⟨⟨i, j'⟩, ⟨hg, hj⟩, hn⟩ :=
+      exists_projected_edge (P := fun t u => (u, t) ∈ M)
+        (valid := fun e => G e = true ∧ e.2 = j) (mem_matchedRight.mp (hr j))
+        (by rintro (i | e) he <;> simpa [coverGadget] using hM.1 _ he)
+        (fun a b t => hM.2.1 t a b)
+    exact ⟨i, hj ▸ (mem_N _).mpr ⟨hg, hn⟩⟩
   · ext i j
     rw [coverProjection_apply]
     by_cases hg : G (i, j) = true <;>
@@ -260,8 +263,7 @@ theorem edgeCoverPolytope_eq_convexHull (G : L × R → Bool) :
       cases h : G (i, j)
       · simpa only [h, Bool.false_eq_true, ite_false] using (hx.2.1 i j h).symm
       · simp [coverLift]
-    rw [hproj] at hp
-    refine convexHull_mono ?_ hp
+    refine hproj ▸ convexHull_mono ?_ hp
     rintro _ ⟨_, ⟨M, ⟨hM, hl, hr⟩, rfl⟩, rfl⟩
     exact coverProjection_matchingIndicator hM
       (fun i => hl (mem_map.mpr ⟨i, mem_univ _, rfl⟩))
@@ -269,25 +271,28 @@ theorem edgeCoverPolytope_eq_convexHull (G : L × R → Bool) :
   · rintro _ ⟨M, hM, rfl⟩
     exact (matchingIndicator_mem_edgeCoverPolytope_iff G M).mpr hM
 
-private theorem exists_edgeCover_iff (G : L × R → Bool) :
+omit [Fintype L] [Fintype R] [DecidableEq L] [DecidableEq R] in
+private theorem exists_edgeCover_iff [Finite L] [Finite R] (G : L × R → Bool) :
     (∃ M, IsEdgeCover G M) ↔ (∀ i, ∃ j, G (i, j) = true) ∧ (∀ j, ∃ i, G (i, j) = true) := by
   constructor
   · rintro ⟨M, hs, hl, hr⟩
     refine ⟨fun i => ?_, fun j => ?_⟩
-    · obtain ⟨j, hj⟩ := mem_matchedLeft.mp (hl ▸ mem_univ i)
+    · obtain ⟨j, hj⟩ := hl i
       exact ⟨j, hs _ hj⟩
-    · obtain ⟨i, hi⟩ := mem_matchedRight.mp (hr ▸ mem_univ j)
+    · obtain ⟨i, hi⟩ := hr j
       exact ⟨i, hs _ hi⟩
   · rintro ⟨hl, hr⟩
+    let _ := Fintype.ofFinite L
+    let _ := Fintype.ofFinite R
     let M := univ.filter fun e : L × R => G e = true
     have hm e : e ∈ M ↔ G e = true := by simp [M]
-    refine ⟨M, fun e he => (hm e).mp he, univ_subset_iff.mp ?_, univ_subset_iff.mp ?_⟩
-    · intro i _
+    refine ⟨M, fun e he => (hm e).mp he, ?_, ?_⟩
+    · intro i
       obtain ⟨j, hj⟩ := hl i
-      exact mem_matchedLeft.mpr ⟨j, (hm _).mpr hj⟩
-    · intro j _
+      exact ⟨j, (hm _).mpr hj⟩
+    · intro j
       obtain ⟨i, hi⟩ := hr j
-      exact mem_matchedRight.mpr ⟨i, (hm _).mpr hi⟩
+      exact ⟨i, (hm _).mpr hi⟩
 
 omit [DecidableEq L] [DecidableEq R] in
 /-- The unit-box edge-cover region is feasible exactly when every vertex has an incident edge. -/
@@ -348,6 +353,25 @@ private example :
     decide
   · intro h
     exact one_ne_zero (h.2.1 false true rfl)
+
+-- The complete two-by-two graph attains the signed minimum at a three-edge cover.
+private example :
+    let G : Bool × Bool → Bool := fun _ => true
+    let M : Finset (Bool × Bool) := {(false, true), (true, false), (true, true)}
+    let objective := entryLinearMap ℝ ℝ false false - entryLinearMap ℝ ℝ true true
+    IsEdgeCover G M ∧ objective (matchingIndicator M) = -1 ∧
+      IsLeast (objective '' edgeCoverPolytope G) (-1) := by
+  intro G M objective
+  have hM : IsEdgeCover G M := by
+    unfold IsEdgeCover
+    decide
+  have hval : objective (matchingIndicator M) = -1 := by
+    change matchingIndicator M false false - matchingIndicator M true true = -1
+    norm_num [matchingIndicator, M]
+  refine ⟨hM, hval, ⟨⟨_, (matchingIndicator_mem_edgeCoverPolytope_iff G M).mpr hM, hval⟩, ?_⟩⟩
+  rintro _ ⟨x, hx, rfl⟩
+  change -1 ≤ x false false - x true true
+  simpa only [zero_sub] using sub_le_sub (hx.1 false false).1 (hx.1 true true).2
 
 -- The single left vertex is isolated when the right side is empty.
 private example : edgeCoverPolytope (fun _ : Unit × Fin 0 => false) = ∅ := by
