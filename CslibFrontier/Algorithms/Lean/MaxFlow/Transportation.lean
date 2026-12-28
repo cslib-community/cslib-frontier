@@ -11,12 +11,9 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Algebra.Order.Monoid.Defs
 import CslibFrontier.Algorithms.Lean.MaxFlow.MinCostFlow
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.MarginalSums
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.Group.Int
-import Mathlib.Algebra.Order.Monoid.Unbundled.Pow
-import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Algebra.Order.Group.Int -- shake: keep (ordered additive group for examples)
 import Mathlib.Data.Matrix.Block
 
 /-!
@@ -48,6 +45,7 @@ public section
 namespace Cslib.Algorithms.Lean.MaxFlow
 
 open Finset
+open Cslib.ForMathlib.Matrix (sum_smul_add_of_row_col_sums)
 
 variable {A B W : Type*} [Fintype A] [Fintype B]
 
@@ -80,22 +78,12 @@ theorem exists_integralTransportPlan {A B : Type*} [Fintype A] [Fintype B]
 
 variable {p : A → ℕ} {q : B → ℕ}
 
-/-- Summing the prices of both endpoints with multiplicities gives the value of the margins. -/
-private theorem sum_transportPrice [AddCommMonoid W] {M : A → B → ℕ}
-    (hM : IsIntegralTransportPlan p q M) (y : A → W) (z : B → W) :
-    ∑ i, ∑ j, M i j • (y i + z j) = (∑ i, p i • y i) + ∑ j, q j • z j := by
-  simp only [nsmul_add, sum_add_distrib]
-  congr 1
-  · exact sum_congr rfl fun i _ => by rw [sum_nsmul_assoc, hM.row_sum]
-  · rw [sum_comm]
-    exact sum_congr rfl fun j _ => by rw [sum_nsmul_assoc, hM.col_sum]
-
 /-- Any prices whose sum is bounded by each arc cost give a lower bound on every plan's cost. -/
 theorem IsIntegralTransportPlan.dualValue_le_cost [AddCommMonoid W] [Preorder W] [AddLeftMono W]
     {M : A → B → ℕ} (hM : IsIntegralTransportPlan p q M) {c : A → B → W}
     {y : A → W} {z : B → W} (hprice : ∀ i j, y i + z j ≤ c i j) :
     (∑ i, p i • y i) + (∑ j, q j • z j) ≤ ∑ i, ∑ j, M i j • c i j := by
-  rw [← sum_transportPrice hM]
+  rw [← sum_smul_add_of_row_col_sums hM.row_sum hM.col_sum]
   exact sum_le_sum fun i _ => sum_le_sum fun j _ => nsmul_le_nsmul_right (hprice i j) _
 
 private theorem IsIntegralTransportPlan.entry_le_supply {M : A → B → ℕ}
@@ -168,7 +156,7 @@ theorem exists_minCost_integralTransportPlan [AddCommGroup W] [LinearOrder W] [I
   have hcost : (∑ i, ∑ j, f (.inl i) (.inr j) • c i j) =
       (∑ i, p i • -π (.inl i)) + ∑ j, q j • π (.inr j) := by
     refine Eq.trans (sum_congr rfl fun i _ => sum_congr rfl fun j _ => ?_)
-      (sum_transportPrice hM _ _)
+      (sum_smul_add_of_row_col_sums hM.row_sum hM.col_sum _ _)
     rcases Nat.eq_zero_or_pos (f (.inl i) (.inr j)) with hzero | hpos
     · simp [hzero]
     have hb : c i j + π (.inl i) - π (.inr j) ≤ 0 := hslack.2 _ _ hpos
