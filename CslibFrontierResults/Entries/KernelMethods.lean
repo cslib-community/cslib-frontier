@@ -10,6 +10,7 @@ import CslibFrontierResults.Registry
 import CslibFrontier.MachineLearning.Kernel.Basic
 import CslibFrontier.MachineLearning.Kernel.Generalization
 import CslibFrontier.MachineLearning.Kernel.Representer
+import CslibFrontier.MachineLearning.Kernel.Ridge
 
 /-! # Reproducing kernel Hilbert spaces, Representer Theorem, and kernel generalization bounds -/
 
@@ -138,3 +139,40 @@ register_result "rkhs-rademacher-margin-generalization-bounds" where
     formulate Kernel Soft-SVM and Kernel Ridge Regression as finite-dimensional Gram-matrix RLM \
     problems, Lean additionally proves global minimizer existence in any real RKHS for every \
     positive regularization weight and every sample size (via exists_isRLM_tikhonov_rkhs)."
+
+register_result "kernel-ridge-regression-shifted-gram" where
+  title := "Closed-form kernel ridge regression from the shifted Gram system"
+  topic := "statistical learning"
+  sources := [
+    { paper := ShalevShwartzBenDavid2014,
+      theorem := "Exercise 16.3 (closed-form kernel ridge regression)",
+      locator := "Ch. 16 Exercises, p. 225 (HUJI author PDF)" }
+  ]
+  theorems := [
+    Cslib.MachineLearning.Kernel.posDef_kernelRidgeMatrix,
+    Cslib.MachineLearning.Kernel.kernelRidgeMatrix_mulVec_kernelRidgeCoeffs,
+    Cslib.MachineLearning.Kernel.kernelRidgeMatrix_mulVec_eq_iff,
+    Cslib.MachineLearning.Kernel.kernelRidge_apply_sample_sub,
+    Cslib.MachineLearning.Kernel.kernelRidge_objective_sub,
+    Cslib.MachineLearning.Kernel.kernelRidge_empiricalRisk_add_sub,
+    Cslib.MachineLearning.Kernel.isMinOn_kernelRidge_iff,
+    Cslib.MachineLearning.Kernel.isRLM_kernelRidge,
+    Cslib.MachineLearning.IsRLM.eq_kernelRidge,
+    Cslib.MachineLearning.Kernel.sum_smul_feature_eq_iff,
+    Cslib.MachineLearning.Kernel.isMinOn_gramObjective_squaredLoss_iff,
+    Cslib.MachineLearning.Kernel.isRLM_kernelRidge_sq
+  ]
+  review := .recorded
+  scope := "Solves kernel ridge regression in closed form in any real reproducing kernel Hilbert \
+    space H over X (without finite-dimensionality or [ProperSpace H]) from the shifted sample \
+    Gram system (G + (2 * m * r) • 1) *ᵥ α = y for r > 0 and PSD sample Gram matrix G. Proves \
+    positive definiteness of the shifted Gram matrix, unique solvability of the linear system, \
+    the pointwise residual identity f (x i) - y i = -(2 * m * r) * α i, an exact quadratic excess \
+    identity valid for every perturbation h : H (including directions outside sampleSpan H x), \
+    global optimality and uniqueness of the RKHS minimizer and RLM rule, and the exact \
+    characterization of all gramObjective minimizers as α + ker G under singular Gram matrices \
+    (such as repeated inputs with distinct labels). The library's halved squaredLoss corresponds \
+    to λ = 2 * r in Shalev-Shwartz and Ben-David Exercise 16.3; isRLM_kernelRidge_sq and \
+    kernelRidgeMatrix_half give the unhalved squared-loss form with (G + (lam * m) • 1)⁻¹ *ᵥ y. \
+    For m = 0, Fin 0 is empty, the 0 × 0 shifted Gram matrix is vacuously positive definite, \
+    empiricalRisk is 0, and kernelRidge = 0 uniquely minimizes r * ‖f‖²."
