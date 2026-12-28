@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.PolyTime.FieldOps.ListDecodingBinary
 public import CslibFrontier.Computability.PolyTime.GaloisRingInterpolation
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 import CslibFrontier.Computability.PolyTime.BinaryField
+import CslibFrontier.Computability.PolyTime.BinaryFieldInterpolation
 import CslibFrontier.Computability.PolyTime.GaloisRingUnits
 import CslibFrontier.Tactic.PolyTime
 
@@ -77,15 +78,20 @@ log₂ q`) in **deterministic** multi-tape polynomial time `poly(n, k, r)`:
 
 ## References
 
-* Built on `CslibFrontier.Computability.PolyTime.GaloisRingArithmetic` /
-  `GaloisRingInterpolation` / `GaloisRingUnits` (Phillipp Schoppmann, Samuel Schlesinger),
-  `CslibFrontier.Computability.PolyTime.FieldOps.RothRuckensteinCZ` (Phillipp Schoppmann, Edward
-  Lockhart, Samuel Schlesinger), `CslibFrontier.Computability.PolyTime.FieldOps.BivariateInterp`
-  (Samuel Schlesinger, Phillipp Schoppmann),
-  `CslibFrontier.Computability.PolyTime.FieldOps.WeightedListDecoding` (Samuel Schlesinger),
-  `CslibFrontier.Computability.PolyTime.FieldOps.ListDecodingBinary` (Samuel Schlesinger), and
-  `CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial` (Samuel Schlesinger, Christian
-  Reitwiessner) in `https://github.com/cslib-community/cslib-frontier` (Apache-2.0).
+* Built on `CslibFrontier.Computability.PolyTime.GaloisRingArithmetic` (Phillipp Schoppmann,
+  Samuel Schlesinger), `CslibFrontier.Computability.PolyTime.GaloisRingInterpolation` and
+  `GaloisRingUnits` (Samuel Schlesinger),
+  `CslibFrontier.Computability.PolyTime.BinaryFieldInterpolation` (Erik Demaine; reusing
+  `Cslib.BinaryField.map_monicOf_bits` and `Cslib.BinaryField.galoisBinaryEquiv`),
+  `CslibFrontier.Computability.PolyTime.BinaryField` and
+  `CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable` (Samuel Schlesinger, Christian
+  Reitwiessner), `CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial` (Samuel
+  Schlesinger), `CslibFrontier.Computability.PolyTime.FieldOps.RothRuckensteinCZ` (Phillipp
+  Schoppmann, Edward Lockhart, Samuel Schlesinger),
+  `CslibFrontier.Computability.PolyTime.FieldOps.BivariateInterp` (Samuel Schlesinger, Phillipp
+  Schoppmann), and `CslibFrontier.Computability.PolyTime.FieldOps.WeightedListDecoding` /
+  `ListDecodingBinary` (Samuel Schlesinger) in `https://github.com/cslib-community/cslib-frontier`
+  (Apache-2.0).
 * [M. Sudan, *Decoding of Reed Solomon Codes beyond the Error-Correction Bound*][Sudan1997]
 * [V. Guruswami, M. Sudan, *Improved Decoding of Reed-Solomon and Algebraic-Geometry Codes*]
   [GuruswamiSudan1999]
@@ -158,41 +164,11 @@ ignoring coordinates past `r`, and padding missing coordinates with `0`. -/
 theorem length_gf2BasisSamples (r : ℕ) : (gf2BasisSamples r).length = r := by
   simp [gf2BasisSamples]
 
-private theorem map_monicOf_bits (tail : List Bool) :
-    (GaloisRingArith.monicOf (tail.map Bool.toNat)).map (Int.castRingHom (ZMod 2)) =
-      polyOfBits (tail ++ [true]) := by
-  ext i
-  rw [GaloisRingArith.map_monicOf, coeff_add, coeff_X_pow, finsetSum_coeff, coeff_polyOfBits,
-    List.length_map]
-  have hsum : (∑ j ∈ Finset.range tail.length,
-      (C (((tail.map Bool.toNat).getD j 0 : ℕ) : ZMod 2) * X ^ j).coeff i) =
-      if i < tail.length then ((tail.map Bool.toNat).getD i 0 : ZMod 2) else 0 := by
-    simp only [coeff_C_mul, coeff_X_pow, mul_ite, mul_one, mul_zero, sum_ite_eq, mem_range]
-  rw [hsum]
-  by_cases hlt : i < tail.length
-  · have hne : i ≠ tail.length := Nat.ne_of_lt hlt
-    rw [ite_eq_right hne, ite_eq_left hlt, zero_add]
-    rw [List.getD_eq_getElem _ _ (by simpa using hlt),
-      List.getD_eq_getElem _ _ (by simp; omega), List.getElem_map, List.getElem_append_left hlt]
-    cases tail[i] <;> rfl
-  · by_cases heq : i = tail.length
-    · subst heq
-      rw [ite_eq_left rfl, ite_eq_right hlt, add_zero, List.getD_eq_getElem _ _ (by simp),
-        List.getElem_append_right le_rfl]
-      simp [BitString.bitEquiv_symm_true]
-    · have hge : (tail ++ [true]).length ≤ i := by simp; omega
-      rw [ite_eq_right heq, ite_eq_right hlt, add_zero, List.getD_eq_default _ _ hge,
-        BitString.bitEquiv_symm_false]
-
-private noncomputable def gf2AlgEquiv (tail : List Bool) :
-    GaloisRingArith.Ring 1 (tail.map Bool.toNat) ≃ₐ[ZMod 2]
-      AdjoinRoot (polyOfBits (tail ++ [true])) :=
-  AdjoinRoot.algEquivOfEq (ZMod 2) _ _ (map_monicOf_bits tail)
-
-private theorem gf2AlgEquiv_val (tail : List Bool) (c : List ℕ) :
-    gf2AlgEquiv tail (GaloisRingArith.val 1 (tail.map Bool.toNat) c) = gf2ToField tail c := by
+private theorem galoisBinaryEquiv_val_gf2ToField (tail : List Bool) (c : List ℕ) :
+    BinaryField.galoisBinaryEquiv tail (GaloisRingArith.val 1 (tail.map Bool.toNat) c) =
+      gf2ToField tail c := by
   simp only [GaloisRingArith.val, GaloisRingArith.modVal, List.length_map, map_sum, map_mul,
-    map_pow, map_natCast, gf2AlgEquiv, AdjoinRoot.algEquivOfEq_root, gf2ToField]
+    map_pow, map_natCast, BinaryField.galoisBinaryEquiv, AdjoinRoot.algEquivOfEq_root, gf2ToField]
 
 /-- Ring-homomorphism correctness of `gf2Ops tail` into `AdjoinRoot (polyOfBits (tail ++ [true]))`,
 valid for arbitrary (not necessarily irreducible) binary modulus tails. -/
@@ -200,23 +176,29 @@ theorem gf2Ops_ringLawful (tail : List Bool) : (gf2Ops tail).RingLawful (gf2ToFi
   have hl := GaloisRingArith.galoisOps_ringLawful 1 (tail.map Bool.toNat)
   refine
     { toRing_zero := by
-        rw [← gf2AlgEquiv_val]
-        exact (congrArg (gf2AlgEquiv tail) hl.toRing_zero).trans (map_zero _)
+        rw [← galoisBinaryEquiv_val_gf2ToField]
+        exact (congrArg (BinaryField.galoisBinaryEquiv tail) hl.toRing_zero).trans (map_zero _)
       toRing_one := by
-        rw [← gf2AlgEquiv_val]
-        exact (congrArg (gf2AlgEquiv tail) hl.toRing_one).trans (map_one _)
+        rw [← galoisBinaryEquiv_val_gf2ToField]
+        exact (congrArg (BinaryField.galoisBinaryEquiv tail) hl.toRing_one).trans (map_one _)
       toRing_norm := fun a => by
-        rw [← gf2AlgEquiv_val, ← gf2AlgEquiv_val]
-        exact congrArg (gf2AlgEquiv tail) (hl.toRing_norm a)
+        rw [← galoisBinaryEquiv_val_gf2ToField, ← galoisBinaryEquiv_val_gf2ToField]
+        exact congrArg (BinaryField.galoisBinaryEquiv tail) (hl.toRing_norm a)
       toRing_add := fun a b => by
-        rw [← gf2AlgEquiv_val, ← gf2AlgEquiv_val, ← gf2AlgEquiv_val]
-        exact (congrArg (gf2AlgEquiv tail) (hl.toRing_add a b)).trans (map_add _ _ _)
+        rw [← galoisBinaryEquiv_val_gf2ToField, ← galoisBinaryEquiv_val_gf2ToField,
+          ← galoisBinaryEquiv_val_gf2ToField]
+        exact (congrArg (BinaryField.galoisBinaryEquiv tail) (hl.toRing_add a b)).trans
+          (map_add _ _ _)
       toRing_sub := fun a b => by
-        rw [← gf2AlgEquiv_val, ← gf2AlgEquiv_val, ← gf2AlgEquiv_val]
-        exact (congrArg (gf2AlgEquiv tail) (hl.toRing_sub a b)).trans (map_sub _ _ _)
+        rw [← galoisBinaryEquiv_val_gf2ToField, ← galoisBinaryEquiv_val_gf2ToField,
+          ← galoisBinaryEquiv_val_gf2ToField]
+        exact (congrArg (BinaryField.galoisBinaryEquiv tail) (hl.toRing_sub a b)).trans
+          (map_sub _ _ _)
       toRing_mul := fun a b => by
-        rw [← gf2AlgEquiv_val, ← gf2AlgEquiv_val, ← gf2AlgEquiv_val]
-        exact (congrArg (gf2AlgEquiv tail) (hl.toRing_mul a b)).trans (map_mul _ _ _) }
+        rw [← galoisBinaryEquiv_val_gf2ToField, ← galoisBinaryEquiv_val_gf2ToField,
+          ← galoisBinaryEquiv_val_gf2ToField]
+        exact (congrArg (BinaryField.galoisBinaryEquiv tail) (hl.toRing_mul a b)).trans
+          (map_mul _ _ _) }
 
 /-- **Field lawfulness of `gf2Ops tail`**: whenever `polyOfBits (tail ++ [true])` is irreducible
 over `ZMod 2`, `gf2Ops tail` is a lawful `FieldOps` representation of
@@ -232,18 +214,20 @@ theorem gf2Ops_lawful (tail : List Bool)
         fun h => by
           have hval : GaloisRingArith.val 1 (tail.map Bool.toNat) ((gf2Ops tail).norm a) =
               GaloisRingArith.val 1 (tail.map Bool.toNat) ((gf2Ops tail).norm b) :=
-            (gf2AlgEquiv tail).injective (by simpa only [gf2AlgEquiv_val, hr.toRing_norm] using h)
+            (BinaryField.galoisBinaryEquiv tail).injective
+              (by simpa only [galoisBinaryEquiv_val_gf2ToField, hr.toRing_norm] using h)
           exact GaloisRingArith.eq_of_modVal_eq (GaloisRingArith.length_add ..)
             (GaloisRingArith.length_add ..) (fun _ => GaloisRingArith.lt_of_mem_add)
             (fun _ => GaloisRingArith.lt_of_mem_add) hval⟩
       toField_inv := fun {a} ha => by
         have hu : IsUnit (GaloisRingArith.val 1 (tail.map Bool.toNat) a) :=
-          (isUnit_map_iff (gf2AlgEquiv tail) _).mp (by rw [gf2AlgEquiv_val]; exact ha.isUnit)
+          (isUnit_map_iff (BinaryField.galoisBinaryEquiv tail) _).mp
+            (by rw [galoisBinaryEquiv_val_gf2ToField]; exact ha.isUnit)
         have hmul := GaloisRingArith.val_mul_inv_of_isUnit (p := 1)
-          (by rw [map_monicOf_bits]; exact hirr.out) hu
+          (by rw [BinaryField.map_monicOf_bits]; exact hirr.out) hu
         have hmulF : gf2ToField tail a * gf2ToField tail ((gf2Ops tail).inv a) = 1 := by
-          rw [← gf2AlgEquiv_val, ← gf2AlgEquiv_val, ← map_mul]
-          change gf2AlgEquiv tail (GaloisRingArith.val 1 (tail.map Bool.toNat) a *
+          rw [← galoisBinaryEquiv_val_gf2ToField, ← galoisBinaryEquiv_val_gf2ToField, ← map_mul]
+          change BinaryField.galoisBinaryEquiv tail (GaloisRingArith.val 1 (tail.map Bool.toNat) a *
             GaloisRingArith.val 1 (tail.map Bool.toNat)
               (GaloisRingArith.inv 1 (tail.map Bool.toNat) a)) = 1
           rw [hmul, map_one]
@@ -734,12 +718,6 @@ private theorem gsSoftDecodeWith_cands_pt {γ : Type} {encIn : γ ↪ List Bool}
       encIn encGF2Decoded :=
   gf2Ops_isPolyTime.gsSoftDecodeWith (findRoots := fun x _ _ => cands x) htail hk hT hpts hcands
 
-private theorem unitWeightedPoints_pt :
-    ComputableInPolyTime (fun x : RSGF2Input => unitWeightedPoints x.received)
-      encRSGF2Input encGF2WeightedPoints := by
-  unfold unitWeightedPoints
-  polytime
-
 private theorem sudanRootsGF2_pt :
     ComputableInPolyTime (fun x : RSGF2Input =>
       ((gf2Ops x.modulusTail).rrRootsOfSamples (2 ^ x.modulusTail.length)
@@ -770,10 +748,10 @@ theorem sudanDecodeGF2_polyTime :
   have hk : ComputableInPolyTime RSGF2Input.dimension encRSGF2Input encUnary := by polytime
   have hTbin : ComputableInPolyTime (fun x : RSGF2Input => x.received.length - x.radius)
       encRSGF2Input encNat := by polytime
-  have hbranch1 := gsSoftDecodeWith_cands_pt htail (const 1) hTbin
-    unitWeightedPoints_pt (const [])
-  have hbranch2 := gsSoftDecodeWith_cands_pt htail (const 2) hTbin
-    unitWeightedPoints_pt sudanRootsGF2_pt
+  have hunit : ComputableInPolyTime (fun x : RSGF2Input => unitWeightedPoints x.received)
+      encRSGF2Input encGF2WeightedPoints := by polytime
+  have hbranch1 := gsSoftDecodeWith_cands_pt htail (const 1) hTbin hunit (const [])
+  have hbranch2 := gsSoftDecodeWith_cands_pt htail (const 2) hTbin hunit sudanRootsGF2_pt
   exact (ite_decide (decide_eq' hk (const 1)) hbranch1 hbranch2).of_enc_eq fun x => by
     congr 1
     rw [sudanDecodeGF2_eq_with]
@@ -794,8 +772,7 @@ theorem gsDecodeGF2_polyTime :
     ComputableInPolyTime (fun x : RSGF2Input =>
       gsDecodeGF2 x.modulusTail x.dimension x.radius x.received)
       encRSGF2Input encGF2Decoded :=
-  computableInPolyTime_gsSoftDecodeGF2 (by polytime) (by polytime) (by polytime)
-    unitWeightedPoints_pt
+  computableInPolyTime_gsSoftDecodeGF2 (by polytime) (by polytime) (by polytime) (by polytime)
 
 /-- **Uniform deterministic multi-tape polynomial time for `F_{2^r}` Reed-Solomon list recovery**
 (`rsListRecoverGF2`), polynomial in `(total symbols, k, r, log e)` where

@@ -71,7 +71,7 @@ register_result "reed-solomon-weighted-soft-decoding-and-list-recovery" where
     size at most ℓ recover every polynomial disagreeing with at most e lists whenever \
     (k − 1) n ℓ < (n − e)². The uniform multi-tape bounds over prime fields charge the \
     modulus and S₁ (or n, k, e) in unary and field elements in binary. The corollaries \
-    give real-weight soft decoding and combinatorial list recoverability over any field."
+    give real-weight soft decoding and combinatorial list recoverability over any finite field."
 
 register_result "reed-solomon-list-decoding-binary-prime-ppt" where
   title := "Strict PPT Reed–Solomon list decoding, soft decoding, and list recovery over primes"
