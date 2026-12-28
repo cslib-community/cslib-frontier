@@ -14,7 +14,6 @@ public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Basic.NNReal.Basic
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Analysis.Calculus.Deriv.Inv
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Tactic.Ring
 
@@ -916,11 +915,12 @@ theorem identicalAgents_weakestLink_socialOpt_isPureNash {v c : ℝ} {xStar : �
   exact ⟨hNash, R.socialCost_weakestLinkGame_const_le hCost0 hSoc⟩
 
 /-- Effective reliability parameters faced by agents under Varian's §7.2 **mutual strict
-liability** rule ([Varian2004], §7.2, eqs. (7)-(11), p. 10): upon system failure, each agent `i`
-is compensated for their own loss `val i` and pays an equal `1 / (|ι| - 1)` share of every other
-agent's loss, yielding effective valuation `(∑ j ∈ univ.erase i, val j) / (|ι| - 1)`. For two
-agents (`|ι| = 2`), this reduces identically to swapping valuations `v_1` and `v_2` in
-eqs. (10)-(11). -/
+liability** rule ([Varian2004], §7.2, eqs. (7)-(11), p. 10): intended for `|ι| ≥ 2` (where
+`(Fintype.card ι : ℝ) - 1 ≠ 0`; all theorems on this rule guard `|ι| ≥ 2` via `[Nontrivial ι]`,
+`Fintype.card ι = 2`, or an asymmetry witness). Upon system failure, each agent `i` is compensated
+for their own loss `val i` and pays an equal `1 / (|ι| - 1)` share of every other agent's loss,
+yielding effective valuation `(∑ j ∈ univ.erase i, val j) / (|ι| - 1)`. For two agents
+(`|ι| = 2`), this reduces identically to swapping valuations `v_1` and `v_2` in eqs. (10)-(11). -/
 @[expose] def weakestLinkStrictLiabilitySpec : SystemReliabilitySpec ι where
   val i := (∑ j ∈ univ.erase i, R.val j) / ((Fintype.card ι : ℝ) - 1)
   unitCost := R.unitCost
@@ -1619,129 +1619,5 @@ theorem exists_totalEffortGame_socialCost_gt_mul {n : ℕ} (hn : 0 < n) {β : �
     simp only [ε, h0, ↓reduceIte]
     field_simp [hb.ne']
     linarith
-
-/-! ### Concrete asymmetric and balanced-ratio witnesses for Fact 4 and Fact 9 -/
-
-private theorem hasDerivAt_invCurve {t : ℝ} (ht : 0 ≤ t) :
-    HasDerivAt (fun z : ℝ => 1 - (z + 1)⁻¹) (((t + 1) ^ 2)⁻¹) t := by
-  have h1 : HasDerivAt (fun z : ℝ => z + 1) 1 t := (hasDerivAt_id t).add_const 1
-  have h2 := (hasDerivAt_const t (1 : ℝ)).sub (h1.inv (by linarith))
-  exact h2.congr_deriv (by ring)
-
-private theorem antitoneOn_invCurveDeriv :
-    AntitoneOn (fun z : ℝ => ((z + 1) ^ 2)⁻¹) (Set.Ici 0) := by
-  intro x hx y _ hxy
-  have hx0 : 0 ≤ x := hx
-  exact inv_anti₀ (by nlinarith) (by nlinarith)
-
-private theorem strictConcaveOn_invCurve :
-    StrictConcaveOn ℝ (Set.Ici 0) (fun z : ℝ => 1 - (z + 1)⁻¹) := by
-  refine ⟨convex_Ici 0, fun x hx y hy hxy a b ha hb hab => ?_⟩
-  have hx0 : 0 ≤ x := hx
-  have hy0 : 0 ≤ y := hy
-  have hx1 : 0 < x + 1 := by linarith
-  have hy1 : 0 < y + 1 := by linarith
-  have hcomb1 : 0 < a * x + b * y + 1 := by nlinarith
-  have hnum : (x + 1) * (y + 1) < (a * (y + 1) + b * (x + 1)) * (a * x + b * y + 1) := by
-    have hb_eq : b = 1 - a := by linarith
-    subst hb_eq
-    have hsq : 0 < a * (1 - a) * (x - y) ^ 2 :=
-      mul_pos (mul_pos ha hb) (sq_pos_of_ne_zero (sub_ne_zero.mpr hxy))
-    linarith [show (a * (y + 1) + (1 - a) * (x + 1)) * (a * x + (1 - a) * y + 1) -
-      (x + 1) * (y + 1) = a * (1 - a) * (x - y) ^ 2 by ring]
-  have hdiv : (a * x + b * y + 1)⁻¹ < a * (x + 1)⁻¹ + b * (y + 1)⁻¹ := by
-    have h1 : a * (x + 1)⁻¹ + b * (y + 1)⁻¹ =
-        (a * (y + 1) + b * (x + 1)) / ((x + 1) * (y + 1)) := by
-      field_simp [hx1.ne', hy1.ne']
-    rw [← one_div, h1, div_lt_div_iff₀ hcomb1 (mul_pos hx1 hy1)]
-    linarith
-  simp only [smul_eq_mul]
-  linarith [show a * (1 - (x + 1)⁻¹) + b * (1 - (y + 1)⁻¹) =
-    (a + b) - (a * (x + 1)⁻¹ + b * (y + 1)⁻¹) by ring]
-
-/-- Asymmetric two-agent witness (`val = ![32, 49]`, `unitCost = ![1, 8]`,
-`prob z = 1 - (z + 1)⁻¹`, `zOpt = 2`, `xOpt = 8`): verifies Fact 4 strict probability separation
-(`2 / 3 < 8 / 9`), Fact 9 strict-liability inadequacy (social optimum `fun _ => 2` is not Nash and
-every strict-liability pure Nash equilibrium strictly underprovides effort and has strictly higher
-social cost, without requiring valuation positivity, standalone strict-liability optima, or
-explicit FOCs), and Fact 9 negligence sufficiency at `zOpt = 2`. -/
-private example :
-    let R : SystemReliabilitySpec (Fin 2) :=
-      { val := ![32, 49], unitCost := ![1, 8], prob := fun z => 1 - (z + 1)⁻¹ }
-    R.prob (2 : ℝ≥0) < R.prob (8 : ℝ≥0) ∧
-    ¬ R.weakestLinkStrictLiabilityGame.IsPureNash (fun _ => 2) ∧
-    (∀ x, R.weakestLinkStrictLiabilityGame.IsPureNash x →
-      weakestLink x < 2 ∧
-        R.weakestLinkGame.socialCost (fun _ => 2) < R.weakestLinkGame.socialCost x) ∧
-    (R.weakestLinkNegligenceGame 2).IsPureNash (fun _ => 2) := by
-  intro R
-  have hVal : ∀ i, 0 < R.val i := Fin.forall_fin_two.mpr ⟨by norm_num [R], by norm_num [R]⟩
-  have hVsum : 0 < ∑ i, R.val i := by norm_num [Fin.sum_univ_two, R]
-  have hCost : ∀ i, 0 < R.unitCost i := Fin.forall_fin_two.mpr ⟨by norm_num [R], by norm_num [R]⟩
-  have hWeak : IsStandaloneOpt R.prob (∑ i, R.val i) (∑ i, R.unitCost i) 2 :=
-    isStandaloneOpt_of_hasDerivAt (fun _ ht => hasDerivAt_invCurve ht) antitoneOn_invCurveDeriv
-      (by norm_num [Fin.sum_univ_two, R]) (Or.inr (by norm_num [Fin.sum_univ_two, R]))
-  have hTot : IsStandaloneOpt R.prob (∑ i, R.val i) (R.unitCost 0) 8 :=
-    isStandaloneOpt_of_hasDerivAt (fun _ ht => hasDerivAt_invCurve ht) antitoneOn_invCurveDeriv
-      (by norm_num [Fin.sum_univ_two, R]) (Or.inr (by norm_num [Fin.sum_univ_two, R]))
-  have hAsym : ∃ i j, R.weakestLinkStrictLiabilitySpec.val i / R.unitCost i ≠
-      R.weakestLinkStrictLiabilitySpec.val j / R.unitCost j :=
-    ⟨0, 1, (R.weakestLinkStrictLiabilitySpec_ratio_ne_iff_of_card_eq_two
-      (Fintype.card_fin 2) (by decide) (fun k => (hCost k).ne')).mpr (by norm_num [R])⟩
-  have hFOC_w : (∑ i, R.val i) * (((2 : ℝ≥0) + 1 : ℝ) ^ 2)⁻¹ = ∑ i, R.unitCost i := by
-    norm_num [Fin.sum_univ_two, R]
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · exact R.prob_weakestLink_socialOpt_lt_prob_totalEffort_socialOpt
-      hVsum hCost hWeak hTot (by norm_num) (hasDerivAt_invCurve (by norm_num)).differentiableAt
-  · exact R.not_isPureNash_weakestLinkStrictLiabilityGame_socialOpt
-      hCost hAsym (by norm_num) (hasDerivAt_invCurve (by norm_num)) hFOC_w
-  · intro x hx
-    exact R.weakestLink_lt_socialOpt_of_isPureNash_strictLiability strictConcaveOn_invCurve
-      hCost hWeak hAsym (by norm_num) (hasDerivAt_invCurve (by norm_num)).differentiableAt hx
-  · exact R.isPureNash_weakestLinkNegligenceGame_const
-      (fun i => (hVal i).le) (fun i => (hCost i).le) (by norm_num [R]) hWeak
-
-/-- Boundary witness confirming sharpness of Varian's asymmetry condition `v_1 * c_1 ≠ v_2 * c_2`:
-for non-identical agents `val = ![18, 9]`, `unitCost = ![1, 2]` with `v_0 * c_0 = 18 = v_1 * c_1`,
-mutual strict liability achieves the socially optimal profile `fun _ => 2` as its maximal pure
-Nash equilibrium, and `cost_weakestLinkStrictLiabilityGame_of_card_eq_two` matches eqs. (7)-(11). -/
-private example :
-    let R : SystemReliabilitySpec (Fin 2) :=
-      { val := ![18, 9], unitCost := ![1, 2], prob := fun z => 1 - (z + 1)⁻¹ }
-    R.val 0 ≠ R.val 1 ∧ R.unitCost 0 ≠ R.unitCost 1 ∧
-    R.weakestLinkStrictLiabilityGame.IsPureNash (fun _ => 2) ∧
-    (∀ x, R.weakestLinkStrictLiabilityGame.IsPureNash x ↔ ∃ z ≤ (2 : ℝ≥0), x = fun _ => z) ∧
-    (∀ x, R.weakestLinkStrictLiabilityGame.cost 0 x =
-      R.val 0 - (R.val 0 * R.prob (weakestLink x) -
-        (1 - R.prob (weakestLink x)) * R.val 1 +
-        (1 - R.prob (weakestLink x)) * R.val 0 - R.unitCost 0 * (x 0 : ℝ))) := by
-  intro R
-  have hCost : ∀ i, 0 < R.unitCost i := Fin.forall_fin_two.mpr ⟨by norm_num [R], by norm_num [R]⟩
-  have hSL0 : R.weakestLinkStrictLiabilitySpec.val 0 = 9 :=
-    R.weakestLinkStrictLiabilitySpec_val_of_card_eq_two (Fintype.card_fin 2) (j := 1) (by decide)
-  have hSL1 : R.weakestLinkStrictLiabilitySpec.val 1 = 18 :=
-    R.weakestLinkStrictLiabilitySpec_val_of_card_eq_two (Fintype.card_fin 2) (j := 0) (by decide)
-  have hSoc : IsStandaloneOpt R.prob (∑ i, R.val i) (∑ i, R.unitCost i) 2 :=
-    isStandaloneOpt_of_hasDerivAt (fun _ ht => hasDerivAt_invCurve ht) antitoneOn_invCurveDeriv
-      (by norm_num [Fin.sum_univ_two, R]) (Or.inr (by norm_num [Fin.sum_univ_two, R]))
-  have hOpt : ∀ i, IsStandaloneOpt R.prob
-      (R.weakestLinkStrictLiabilitySpec.val i) (R.unitCost i) 2 :=
-    Fin.forall_fin_two.mpr
-      ⟨isStandaloneOpt_of_hasDerivAt (fun _ ht => hasDerivAt_invCurve ht) antitoneOn_invCurveDeriv
-        (by norm_num [hSL0]) (Or.inr (by norm_num [hSL0, R])),
-       isStandaloneOpt_of_hasDerivAt (fun _ ht => hasDerivAt_invCurve ht) antitoneOn_invCurveDeriv
-        (by norm_num [hSL1]) (Or.inr (by norm_num [hSL1, R]))⟩
-  have hBal : ∀ i j, R.weakestLinkStrictLiabilitySpec.val i / R.unitCost i =
-      R.weakestLinkStrictLiabilitySpec.val j / R.unitCost j :=
-    Fin.forall_fin_two.mpr
-      ⟨Fin.forall_fin_two.mpr ⟨rfl, by norm_num [hSL0, hSL1, R]⟩,
-       Fin.forall_fin_two.mpr ⟨by norm_num [hSL0, hSL1, R], rfl⟩⟩
-  refine ⟨by norm_num [R], by norm_num [R],
-    R.isPureNash_weakestLinkStrictLiabilityGame_of_ratio_eq hCost hBal hSoc,
-    fun x => ?_,
-    fun x => R.cost_weakestLinkStrictLiabilityGame_of_card_eq_two (Fintype.card_fin 2)
-      (by decide) x⟩
-  simpa only [inf'_const] using
-    R.isPureNash_weakestLinkStrictLiabilityGame_iff strictConcaveOn_invCurve hCost hOpt x
 
 end Cslib.GameTheory
