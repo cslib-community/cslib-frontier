@@ -8,12 +8,14 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.HMAC
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Protocols.ECVRF
 import CslibFrontier.Crypto.Protocols.EdDSABUFF
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontierTests.Crypto.PrimeFieldGroups
+import CslibFrontierTests.Crypto.Pairing
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
 
@@ -31,18 +33,23 @@ Ordinary `module` client checks and non-vacuity witnesses covering all three pro
    - Instantiations of defensive counterexamples: cofactored vs. cofactorless verification
      divergence (`cofactored_accepts_cofactorless_rejects_of_torsion_R`) and missing-`pk`
      plain-Schnorr DEO break (`plainSchnorr_deo_break` concretely over `ZMod 23`).
-   - Positive and negative witnesses for `eddsaVerifyBits` and `eddsaStrictVerifyBits` on
-     `primeFields` over `ZMod 23` (valid signature acceptance, canonical identity-key
-     `primeFields.encode d23 0` rejection, non-canonical `z ≥ q` and trailing-zero bit-string
-     rejection, completeness `eddsaNativeROMScheme_correct` / `eddsaStrictNativeROMScheme_correct`,
-     and `computableInPolyTime_eddsaStrictVerifyBits`).
+   - Positive and negative witnesses for `eddsaVerifyBits`, `eddsaSecretKeyValid`,
+     `eddsaNativeROMScheme`, and `schnorrStrictNativeROMScheme` on `primeDecodableFields` over
+     `ZMod 23` and `schnorrDecodableGroups` (valid signature acceptance including zero challenge
+     with nonzero nonce, nonzero `signCoins` support across native and typed schemes, canonical
+     identity-key and identity-commitment `encode d 0` rejection even at zero challenge `[]`,
+     canonical nonzero `sk` validation rejecting `[]`, out-of-range scalars, and `sk ++ [false]`
+     aliases, probability-`1` rejection of non-subgroup / non-canonical public keys `[true, false]`,
+     `(1 + d.modulus).bits`, `[]`, and order-`2` twist `(d.modulus - 1).bits` that bypass
+     `pk != encode d 0`, non-canonical framing / `z ≥ q` / trailing-zero scalar rejection,
+     completeness `eddsaNativeROMScheme_correct`, and `computableInPolyTime_eddsaVerifyBits`).
    - Typed BUFF alignment (`eddsaTypedROMScheme_verify`, `eddsaTypedROMScheme_correct`,
      `ed25519SubgroupROMScheme_correct`, `verifyStrict_encode_eq_ed25519Subgroup_verify`,
      `eddsa_mbs_rom_le`, `eddsa_ceo_rom_le`, `eddsa_deo_rom_le`, `eddsa_nr_rom_le`, and a negative
      witness showing `eddsaTypedROMScheme.verify` rejects `(pk = 0, σ = (0, 0))` while unguarded
      Schnorr accepts).
    - Asymptotic uniform strict-PPT `eufCma_eddsaNativeROMScheme` and
-     `sufCma_eddsaStrictNativeROMScheme` instantiated with an oversized challenge width
+     `sufCma_eddsaNativeROMScheme` instantiated with an oversized challenge width
      `width n = 2 * n + 512` (so `2 ^ width n` strictly exceeds the Bertrand-prime group order
      `2 ^ n < p ≤ 2^(n+1)`), with all non-hardness hypotheses discharged unconditionally and
      applied to `adaptiveEdDSAForger`.
@@ -69,7 +76,7 @@ open Cslib.Crypto.Curve25519 hiding basePoint
 open Cslib.Crypto.PrimeOrderGroupFamily Cslib.Crypto.Protocols Cslib.Crypto.Protocols.ECVRF
 open Cslib.Crypto.Protocols.EdDSABUFF Cslib.Crypto.Protocols.ROMSignature
 open Cslib.Probability Turing.MultiTapeTM
-open CslibFrontierTests.Crypto.PrimeFieldGroups
+open CslibFrontierTests.Crypto.Pairing CslibFrontierTests.Crypto.PrimeFieldGroups
 open scoped ENNReal NNReal
 
 /-! ### 1. RFC 8032 EdDSA Cofactor Taxonomy, BUFF, EUF-CMA, and SUF-CMA -/
@@ -143,58 +150,260 @@ example :
   plainSchnorr_deo_break (q := 23) (g := (1 : ZMod 23))
     (by decide) (by decide) (by decide) (by decide)
 
--- Concrete non-vacuity of `eddsaStrictVerifyBits` on `primeFields` over `ZMod 23`:
+-- Concrete non-vacuity of `eddsaVerifyBits` on `primeDecodableFields` over `ZMod 23`:
 -- `pk = 5`, `r = 2`, `c = 3`, `z = 17` (`17 = 2 + 3 * 5 mod 23`).
 private def d23 : PrimeDesc := ⟨23, by norm_num⟩
 
 example :
-    eddsaStrictVerifyBits primeFields d23 ((5 : ℕ).bits) [true]
+    eddsaVerifyBits primeDecodableFields d23 ((5 : ℕ).bits) [true]
       (encProd encBits encBits ((2 : ℕ).bits, (17 : ℕ).bits)) ((3 : ℕ).bits) = true := by
-  simp only [eddsaStrictVerifyBits, Bool.and_eq_true, bne_iff_ne, beq_iff_eq, Decoder.decode_enc]
-  refine ⟨⟨⟨by decide, trivial⟩, by decide⟩, ?_⟩
+  simp only [eddsaVerifyBits, Bool.and_eq_true, bne_iff_ne, beq_iff_eq, Decoder.decode_enc]
+  refine ⟨⟨⟨⟨⟨⟨primeDecodableFields.isElem_encode d23 (5 : ZMod 23), by decide⟩,
+    primeDecodableFields.isElem_encode d23 (2 : ZMod 23)⟩, by decide⟩, trivial⟩,
+    by decide⟩, ?_⟩
   let u : primeFields.Carrier d23 := (5 : ZMod 23)
   have hu : ((5 : ℕ).bits) = primeFields.encode d23 u := by decide
   rw [hu, PrimeOrderGroupFamily.encodeSchnorrVerify_eq_true_iff]
   decide
 
--- Non-canonical responses (`17 + 23 = 40 ≥ 23`, and trailing-zero bit list `(17).bits ++ [false]`)
--- are both rejected by `eddsaStrictVerifyBits`.
+-- Non-canonical responses (`17 + 23 = 40 ≥ 23`, trailing-zero bit list `(17).bits ++ [false]`)
+-- and non-canonical outer pair framing (`[]`) are all rejected by `eddsaVerifyBits`.
 example :
-    eddsaStrictVerifyBits primeFields d23 ((5 : ℕ).bits) [true]
+    eddsaVerifyBits primeDecodableFields d23 ((5 : ℕ).bits) [true]
       (encProd encBits encBits ((2 : ℕ).bits, (40 : ℕ).bits)) ((3 : ℕ).bits) = false ∧
-    eddsaStrictVerifyBits primeFields d23 ((5 : ℕ).bits) [true]
+    eddsaVerifyBits primeDecodableFields d23 ((5 : ℕ).bits) [true]
       (encProd encBits encBits ((2 : ℕ).bits, (17 : ℕ).bits ++ [false])) ((3 : ℕ).bits) =
-      false := by
-  constructor
-  · have hne : (40 : ℕ) ≠ 40 % primeFields.order d23 := by decide
-    simp only [eddsaStrictVerifyBits, Decoder.decode_enc]
+      false ∧
+    eddsaVerifyBits primeDecodableFields d23 ((5 : ℕ).bits) [true] [] [] = false := by
+  refine ⟨?_, ?_, ?_⟩
+  · have hne : (40 : ℕ) ≠ 40 % primeDecodableFields.order d23 := by decide
+    simp only [eddsaVerifyBits, Decoder.decode_enc]
     simp [hne]
   · have hne : (17 : ℕ).bits ++ [false] ≠ (ofBits ((17 : ℕ).bits ++ [false]) %
-        primeFields.order d23).bits := by decide
-    simp only [eddsaStrictVerifyBits, Decoder.decode_enc]
+        primeDecodableFields.order d23).bits := by decide
+    simp only [eddsaVerifyBits, Decoder.decode_enc]
     simp [hne]
+  · simp [eddsaVerifyBits, encProd, delimit]
 
--- Negative witness for canonical identity-key rejection: both `eddsaVerifyBits` and
--- `eddsaStrictVerifyBits` reject `pk = primeFields.encode d23 0` on `(R = 0, z = [])` for every
--- message and challenge.
-example (msg c : List Bool) :
-    let zpk := primeFields.encode d23 0
+-- Negative witness for canonical identity-key rejection: `eddsaVerifyBits` and
+-- `eddsaNativeROMScheme.verify` reject `pk = encode d 0` (even though `isElem = true`).
+example (msg c : List Bool) (cache : List (List Bool × BitString 4)) :
+    let zpk := primeDecodableFields.encode d23 0
     let sig := encProd encBits encBits (zpk, [])
-    eddsaVerifyBits primeFields d23 zpk msg sig c = false ∧
-      eddsaStrictVerifyBits primeFields d23 zpk msg sig c = false := by
-  simp [eddsaVerifyBits, eddsaStrictVerifyBits]
+    primeDecodableFields.isElem (d23, zpk) = true ∧
+      eddsaVerifyBits primeDecodableFields d23 zpk msg sig c = false ∧
+      ((OracleComp.interpret (ROMSignature.oracle (BitString 4))
+        ((eddsaNativeROMScheme primeDecodableFields 1 d23 4).verify zpk msg sig)).run cache).map
+          Prod.fst = PMF.pure false :=
+  ⟨primeDecodableFields.isElem_encode d23 0, by simp [eddsaVerifyBits],
+    eddsaNativeROMScheme_verify_eq_pure_false primeDecodableFields 1 d23 4 (Or.inr rfl) msg _ cache⟩
 
--- Positive completeness and plain polytime verification witnesses for the native schemes.
+-- Negative witnesses on `schnorrDecodableGroups` (concrete `(p = 23, q = 11, g = 2)` and arbitrary
+-- odd-order `d` with `2 < d.order`): padded identity `[true, false]`, canonically `.bits`-encoded
+-- unreduced identity `(1 + d.modulus).bits`, zero-residue `[]`, and canonical `< p` order-2 twist
+-- `(d.modulus - 1).bits` all bypass `pk != encode d 0` yet fail `isElem` and are rejected with
+-- exact probability `1` by `eddsaNativeROMScheme.verify`.
+private def dSchnorr23 : SchnorrGroup.Desc :=
+  ⟨23, 11, 2, by norm_num, by norm_num, by decide, by decide, by decide⟩
+
+section
+private local instance (d : SchnorrGroup.Desc) :
+    AddCommGroup (schnorrDecodableGroups.Carrier d) :=
+  schnorrDecodableGroups.addCommGroup d
+
+private local instance (d : SchnorrGroup.Desc) :
+    Module (ZMod (schnorrDecodableGroups.order d)) (schnorrDecodableGroups.Carrier d) :=
+  schnorrDecodableGroups.module d
+
+example : 2 < dSchnorr23.order ∧
+    eddsaVerifyBits schnorrDecodableGroups dSchnorr23 ((2 : ℕ).bits) [true]
+      (encProd encBits encBits ((4 : ℕ).bits, (5 : ℕ).bits)) ((3 : ℕ).bits) = true := by
+  refine ⟨by decide, ?_⟩
+  have hpk : ((2 : ℕ).bits) =
+      schnorrDecodableGroups.encode dSchnorr23 (schnorrDecodableGroups.generator dSchnorr23) := by
+    decide
+  have hsig : encProd encBits encBits ((4 : ℕ).bits, (5 : ℕ).bits) =
+      encProd encBits encBits (schnorrDecodableGroups.schnorrSignCoins
+        (dSchnorr23, schnorrDecodableGroups.encScalar dSchnorr23 1, [true],
+          schnorrDecodableGroups.encScalar dSchnorr23 2, (3 : ℕ).bits)) := by
+    decide
+  rw [hpk, hsig]
+  exact eddsaVerifyBits_schnorrSignCoins schnorrDecodableGroups dSchnorr23 (one_smul _ _)
+    (schnorrDecodableGroups.generator_ne_zero dSchnorr23) [true]
+    (by decide : (2 : ZMod (schnorrDecodableGroups.order dSchnorr23)) ≠ 0) ((3 : ℕ).bits)
+
+-- Positive boundary + negative commitment/nonce/secret-key regression checks:
+-- (1) zero nonce `0` is excluded from `signCoins` across `eddsaNativeROMScheme`,
+--     `schnorrStrictNativeROMScheme`, and `eddsaTypedROMScheme`;
+-- (2) identity commitment `encode d 0` (including `(encode d 0, [])` at zero challenge `[]`) and
+--     order-2 twist commitment `(d.modulus - 1).bits` are rejected by `eddsaVerifyBits`, while an
+--     honest nonzero-nonce signature at zero challenge `[]` is accepted;
+-- (3) `eddsaSecretKeyValid` accepts canonical nonzero scalars and rejects `[]`, out-of-range
+--     scalars, and `sk ++ [false]` trailing-false aliases (making `.sign` return `pure []`).
+example (F : DecodablePrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) (m : ℕ)
+    (keys : List Bool × List Bool) (msg z c : List Bool)
+    (x : (ZMod (F.order d))ˣ)
+    (roStrict : List Bool → Id (BitString m))
+    (roTyped : (F.Carrier d × F.Carrier d × List Bool) → Id (ZMod (F.order d))) :
+    (0 : ZMod (F.order d)) ∉ ((eddsaNativeROMScheme F n d m).signCoins keys msg).support ∧
+      (∀ r ∈ ((schnorrStrictNativeROMScheme F n d m).signCoins
+          (F.encScalar d x.val) msg).support,
+        ((Decoder.bits.pair Decoder.bits).decode
+          ((OracleComp.interpret (m := Id) roStrict
+            ((schnorrStrictNativeROMScheme F n d m).sign
+              (F.encScalar d x.val) msg r)).run)).1 ≠ F.encode d 0) ∧
+      (∀ coins ∈
+        ((eddsaTypedROMScheme (M := List Bool) (Function.Embedding.refl _)
+          (F.generator d)).signCoins (x.val, x.val • F.generator d) msg).support,
+        ((OracleComp.interpret (m := Id) roTyped
+          ((eddsaTypedROMScheme (M := List Bool) (Function.Embedding.refl _)
+            (F.generator d)).sign
+              (x.val, x.val • F.generator d) msg coins)).run).1 ≠ 0) ∧
+      eddsaVerifyBits F d keys.1 msg (encProd encBits encBits (F.encode d 0, z)) c = false := by
+  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+  have hnz : (0 : ZMod (F.order d)) ∉
+      ((ProbComp.eval (F.sampleNonzeroExp n d)).map
+        (Nat.cast : ℕ → ZMod (F.order d))).support := by
+    rw [PMF.mem_support_map_iff]
+    rintro ⟨r, hr, h0⟩
+    exact F.natCast_ne_zero_of_mem_sampleNonzeroExp n d hr h0
+  refine ⟨hnz, fun _ hr => schnorrStrictNativeROMScheme_sign_commit_ne_encode_zero F n d m
+      (eddsaSecretKeyValid_encScalar F.toPrimeOrderGroupFamily d x.ne_zero) msg hr roStrict,
+    fun _ hmem => eddsaTypedROMScheme_sign_fst_ne_zero _ (F.generator_ne_zero d) _ msg hmem
+      roTyped, ?_⟩
+  simp only [eddsaVerifyBits, Decoder.decode_enc, bne_self_eq_false, Bool.and_false,
+    Bool.false_and]
+
 example :
-    (eddsaNativeROMScheme primeFields 1 d23 4).Correct ∧
-      (eddsaStrictNativeROMScheme primeFields 1 d23 4).Correct ∧
+    eddsaVerifyBits schnorrDecodableGroups dSchnorr23 ((2 : ℕ).bits) [true]
+      (encProd encBits encBits ((4 : ℕ).bits, (2 : ℕ).bits)) [] = true ∧
+    eddsaVerifyBits schnorrDecodableGroups dSchnorr23 ((2 : ℕ).bits) [true]
+      (encProd encBits encBits (schnorrDecodableGroups.encode dSchnorr23 0, [])) [] = false ∧
+    eddsaVerifyBits schnorrDecodableGroups dSchnorr23 ((2 : ℕ).bits) [true]
+      (encProd encBits encBits ((dSchnorr23.modulus - 1).bits, [])) [] = false := by
+  refine ⟨?_,
+    by simp only [eddsaVerifyBits, Decoder.decode_enc, bne_self_eq_false, Bool.and_false,
+      Bool.false_and], ?_⟩
+  · have hpk : ((2 : ℕ).bits) =
+        schnorrDecodableGroups.encode dSchnorr23
+          (schnorrDecodableGroups.generator dSchnorr23) := by decide
+    have hsig : encProd encBits encBits ((4 : ℕ).bits, (2 : ℕ).bits) =
+        encProd encBits encBits (schnorrDecodableGroups.schnorrSignCoins
+          (dSchnorr23, schnorrDecodableGroups.encScalar dSchnorr23 1, [true],
+            schnorrDecodableGroups.encScalar dSchnorr23 2, [])) := by decide
+    rw [hsig, hpk]
+    exact eddsaVerifyBits_schnorrSignCoins schnorrDecodableGroups dSchnorr23 (one_smul _ _)
+      (schnorrDecodableGroups.generator_ne_zero dSchnorr23) [true]
+      (by decide : (2 : ZMod (schnorrDecodableGroups.order dSchnorr23)) ≠ 0) []
+  · have hf := schnorrDecodableGroups_isElem_modulus_sub_one_false dSchnorr23 (by decide)
+    simp only [eddsaVerifyBits, Decoder.decode_enc, hf, Bool.and_false, Bool.false_and]
+
+example (F : DecodablePrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) (m : ℕ)
+    (pk sk msg : List Bool) (r : ZMod (F.order d))
+    (rStrict : (schnorrStrictNativeROMScheme F n d m).SignCoins) :
+    eddsaSecretKeyValid primeFields d23 ((5 : ℕ).bits) = true ∧
+      eddsaSecretKeyValid primeFields d23 [] = false ∧
+      eddsaSecretKeyValid primeFields d23 ((23 : ℕ).bits) = false ∧
+      eddsaSecretKeyValid F.toPrimeOrderGroupFamily d (sk ++ [false]) = false ∧
+      (eddsaNativeROMScheme F n d m).sign (pk, sk ++ [false]) msg r = pure [] ∧
+      (schnorrStrictNativeROMScheme F n d m).sign (sk ++ [false]) msg rStrict = pure [] ∧
+      (eddsaNativeROMScheme primeDecodableFields 1 d23 4).sign
+        ((5 : ℕ).bits, (1 : ℕ).bits ++ [false]) [true]
+        (2 : ZMod (primeDecodableFields.order d23)) ≠
+      (eddsaNativeROMScheme primeDecodableFields 1 d23 4).sign
+        ((5 : ℕ).bits, (1 : ℕ).bits) [true]
+        (2 : ZMod (primeDecodableFields.order d23)) := by
+  have htrail : ∀ (G : PrimeOrderGroupFamily) (d' : G.Desc) (w : List Bool),
+      eddsaSecretKeyValid G d' (w ++ [false]) = false := fun G d' w => by
+    apply Bool.eq_false_iff.mpr
+    intro hval
+    obtain ⟨α, -, hEq⟩ := (eddsaSecretKeyValid_eq_true_iff G d' (w ++ [false])).mp hval
+    have hbits : (ofBits (w ++ [false])).bits = w ++ [false] := by
+      rw [hEq]
+      exact congrArg Nat.bits (ofBits_bits α.val)
+    rw [bits_ofBits] at hbits
+    have hlen : (List.rdropWhile (!·) w).length = (w ++ [false]).length := by
+      rw [← hbits]
+      simp
+    have hle := (List.rdropWhile_prefix (!·) w).length_le
+    simp only [List.length_append, List.length_singleton] at hlen
+    omega
+  refine ⟨by decide, by decide, by decide, htrail _ _ _, ?_, ?_, ?_⟩
+  · simp [eddsaNativeROMScheme, htrail]
+  · exact schnorrStrictEncodedROMScheme_sign_of_valid_eq_false F d m _ _ (htrail _ _ _) msg rStrict
+  · intro hEq
+    have hv1 : eddsaSecretKeyValid primeFields d23 ((1 : ℕ).bits) = true := by decide
+    have hv0 := htrail primeFields d23 ((1 : ℕ).bits)
+    simp only [eddsaNativeROMScheme, hv0, hv1, Bool.false_eq_true, ↓reduceIte] at hEq
+    have hrun : ([] : List Bool) = encProd encBits encBits
+        (primeFields.schnorrSignCoins (d23, (1 : ℕ).bits, [true],
+          primeFields.encScalar d23 (2 : ZMod (primeDecodableFields.order d23)),
+          List.ofFn (fun _ : Fin 4 => false))) :=
+      congrArg
+        (fun p =>
+          (OracleComp.interpret (m := Id) (fun _ => (fun _ : Fin 4 => false : BitString 4)) p).run)
+        hEq
+    simp [encProd] at hrun
+
+example (n : ℕ) (d : SchnorrGroup.Desc) (hq : 2 < d.order) (m : ℕ) (msg sig : List Bool)
+    (cache : List (List Bool × BitString m)) :
+    let runV (pk : List Bool) :=
+      ((OracleComp.interpret (ROMSignature.oracle (BitString m))
+        ((eddsaNativeROMScheme schnorrDecodableGroups n d m).verify pk msg sig)).run cache).map
+          Prod.fst
+    ([true, false] != schnorrDecodableGroups.encode d 0) = true ∧
+      ((1 + d.modulus).bits != schnorrDecodableGroups.encode d 0) = true ∧
+      ([] != schnorrDecodableGroups.encode d 0) = true ∧
+      ((d.modulus - 1).bits != schnorrDecodableGroups.encode d 0) = true ∧
+      runV [true, false] = PMF.pure false ∧
+      runV (1 + d.modulus).bits = PMF.pure false ∧
+      runV [] = PMF.pure false ∧
+      runV (d.modulus - 1).bits = PMF.pure false := by
+  intro runV
+  have henc0 : schnorrDecodableGroups.encode d 0 = [true] := by
+    have : Fact (1 < d.modulus) := ⟨d.prime_modulus.one_lt⟩
+    change ((((1 : (ZMod d.modulus)ˣ) : ZMod d.modulus).val).bits) = [true]
+    rw [Units.val_one, ZMod.val_one]
+    rfl
+  have hp2 : 2 < d.modulus := lt_of_le_of_lt d.one_lt_generator d.generator_lt
+  have hbits : ∀ {k : ℕ}, k ≠ 1 → (k.bits != schnorrDecodableGroups.encode d 0) = true := by
+    intro k hk
+    rw [henc0]
+    have ht : ofBits [true] = 1 := rfl
+    exact bne_iff_ne.mpr fun h => hk (by simpa [ofBits_bits, ht] using congrArg ofBits h)
+  have hf1 : schnorrDecodableGroups.isElem (d, [true, false]) = false := by
+    rw [schnorrDecodableGroups_isElem]
+    have hv : ofBits [true, false] = 1 := rfl
+    have hb : (1 : ℕ).bits = [true] := rfl
+    simp [SchnorrGroup.isElem, hv, hb]
+  have hf2 : schnorrDecodableGroups.isElem (d, (1 + d.modulus).bits) = false := by
+    rw [schnorrDecodableGroups_isElem]
+    simp [SchnorrGroup.isElem, ofBits_bits]
+  have hf3 : schnorrDecodableGroups.isElem (d, []) = false := by
+    rw [schnorrDecodableGroups_isElem]
+    have hv : ofBits [] = 0 := rfl
+    simp [SchnorrGroup.isElem, hv]
+  have hf4 := schnorrDecodableGroups_isElem_modulus_sub_one_false d hq
+  have rej : ∀ {pk}, schnorrDecodableGroups.isElem (d, pk) = false → runV pk = PMF.pure false :=
+    fun h => eddsaNativeROMScheme_verify_eq_pure_false schnorrDecodableGroups n d m (Or.inl h)
+      msg sig cache
+  exact ⟨by simp [henc0], hbits (by omega), by simp [henc0], hbits (by omega),
+    rej hf1, rej hf2, rej hf3, rej hf4⟩
+
+end
+
+-- Positive completeness and plain polytime verification witnesses for the native scheme.
+example :
+    (eddsaNativeROMScheme primeDecodableFields 1 d23 4).Correct ∧
+      (eddsaNativeROMScheme schnorrDecodableGroups 1 dSchnorr23 4).Correct ∧
       ComputableInPolyTime
-        (fun (d, pk, msg, sig, roOut) => eddsaStrictVerifyBits primeFields d pk msg sig roOut)
-        (encProd primeFields.encDesc (encProd encBits (encProd encBits (encProd encBits encBits))))
+        (fun (d, pk, msg, sig, roOut) => eddsaVerifyBits primeDecodableFields d pk msg sig roOut)
+        (encProd primeDecodableFields.encDesc
+          (encProd encBits (encProd encBits (encProd encBits encBits))))
         encBool :=
-  ⟨eddsaNativeROMScheme_correct primeFields 1 d23 4,
-   eddsaStrictNativeROMScheme_correct primeFields 1 d23 4,
-   computableInPolyTime_eddsaStrictVerifyBits primeFields⟩
+  ⟨eddsaNativeROMScheme_correct primeDecodableFields 1 d23 4,
+   eddsaNativeROMScheme_correct schnorrDecodableGroups 1 dSchnorr23 4,
+   computableInPolyTime_eddsaVerifyBits primeDecodableFields⟩
 
 -- Typed scheme verifier interface, completeness on `ZMod 23` and `Ed25519Subgroup`, algebraic
 -- bridge to `Taxonomy.verifyStrict` via `OracleComp.interpret (m := Id)`, and negative witness
@@ -262,7 +471,8 @@ example :
         dummyDEO) : ℝ) ≤ (Nat.choose 2 2 : ℝ) / Fintype.card (ZMod 23) ∧
       (Game.succProbability (eddsaNRGame (Function.Embedding.refl (ZMod 23)) (1 : ZMod 23)
         (fun _ => (PMF.uniformOfFintype Bool).map fun m => (m, ())) dummyNR) : ℝ) ≤
-        2 * (0 : ℝ) * ((2 : ℝ≥0)⁻¹ : ℝ) + ((0 + 0 * 0 + Nat.choose 0 2 : ℕ) : ℝ) / 23 +
+        2 * (0 : ℝ) * ((2 : ℝ≥0)⁻¹ : ℝ) +
+          ((2 * 0 + 1 + 0 * 0 + Nat.choose 0 2 : ℕ) : ℝ) / 23 +
           1 / Fintype.card (ZMod 23) := by
   refine ⟨eddsa_mbs_rom_le _ _ (OracleComp.IsCostBounded.pure _ 0),
     eddsa_ceo_rom_le _ _ (OracleComp.IsCostBounded.pure _ 0),
@@ -287,7 +497,7 @@ example :
 -- Non-trivial `< 1` CMA NR instantiation on `ZMod 23`: `pk₁`-dependent sampler `D pk₁` drawing
 -- `(u + pk₁, decide (pk₁ = 1))` with conditional min-entropy `δ = 1 / 23`, and an adaptive
 -- adversary making `Qs = 1` signing query and `Qro = 1` random-oracle query, yielding bound
--- `5 / 23 < 1`.
+-- `7 / 23 < 1`.
 private def cmaNRAdversary (pk₁ : ZMod 23) (σ₁ : ZMod 23 × ZMod 23) (aux : Bool) :
     ProbOracleComp (ROMSignature.ForgerSpec (ZMod 23) (ZMod 23 × ZMod 23 × ZMod 23)
       (ZMod 23 × ZMod 23) (ZMod 23)) (ZMod 23 × (ZMod 23 × ZMod 23)) := do
@@ -300,10 +510,10 @@ example :
     let D : ZMod 23 → PMF (ZMod 23 × Bool) :=
       fun pk₁ => (PMF.uniformOfFintype (ZMod 23)).map fun u => (u + pk₁, decide (pk₁ = 1))
     (Game.succProbability (eddsaNRGame (Function.Embedding.refl (ZMod 23)) (1 : ZMod 23)
-        D cmaNRAdversary) : ℝ) ≤ 5 / 23 ∧
+        D cmaNRAdversary) : ℝ) ≤ 7 / 23 ∧
       (Game.succProbability (eddsaNRGame (Function.Embedding.refl (ZMod 23)) (0 : ZMod 23)
-        D cmaNRAdversary) : ℝ) ≤ 5 / 23 ∧
-      (5 / 23 : ℝ) < 1 := by
+        D cmaNRAdversary) : ℝ) ≤ 7 / 23 ∧
+      (7 / 23 : ℝ) < 1 := by
   intro D
   have hD : ∀ (pk₁ : ZMod 23) (aux : Bool) (m : ZMod 23),
       ((D pk₁) (m, aux)).toNNReal ≤
@@ -345,7 +555,7 @@ example :
     by norm_num⟩
 
 -- Unconditional parameter-hypothesis non-vacuity for `eufCma_eddsaNativeROMScheme` and
--- `sufCma_eddsaStrictNativeROMScheme` via Bertrand primes over `primeFields`, plus concrete
+-- `sufCma_eddsaNativeROMScheme` via Bertrand primes over `primeDecodableFields`, plus concrete
 -- instantiation on an explicit adaptive `IsOraclePPT` native word forger.
 private theorem exists_bertrandPrime (n : ℕ) : ∃ p, p.Prime ∧ 2 ^ n < p ∧ p ≤ 2 * 2 ^ n :=
   Nat.exists_prime_lt_and_le_two_mul (2 ^ n) (pow_ne_zero n two_ne_zero)
@@ -367,8 +577,9 @@ private theorem polynomiallyBounded_bertrandPrime :
   omega
 
 -- Oversized challenge width `2 * n + 512` has `2 ^ (2 * n + 512)` strictly exceeding
--- `primeFields.order (bertrandPrime n)` for every `n`, verifying that `eufCma_eddsaNativeROMScheme`
--- and `sufCma_eddsaStrictNativeROMScheme` require no `2 ^ width n ≤ q` upper bound.
+-- `primeDecodableFields.order (bertrandPrime n)` for every `n`, verifying that
+-- `eufCma_eddsaNativeROMScheme` and `sufCma_eddsaNativeROMScheme` require no `2 ^ width n ≤ q`
+-- upper bound.
 private def oversizedWidth (n : ℕ) : ℕ := 2 * n + 512
 
 private theorem computableInPolyTime_oversizedWidth :
@@ -407,18 +618,18 @@ private theorem isOraclePPT_adaptiveEdDSAForger :
   · fun_prop
   fun_prop
 
-example (F : PrimeOrderGroupFamily) (desc : ℕ → F.Desc)
+example (F : DecodablePrimeOrderGroupFamily) (desc : ℕ → F.Desc)
     (hsize : PolynomiallyBounded fun n => (F.encDesc (desc n)).length)
     (hDL : F.DiscreteLog fun n => PMF.pure (desc n)) :
     Negligible (fun n => Game.succProbability (wordEufCmaGame (encBitString (oversizedWidth n))
         (eddsaNativeROMScheme F n (desc n) (oversizedWidth n)) (adaptiveEdDSAForger n))) ∧
       Negligible (fun n => Game.succProbability (wordSufCmaGame (encBitString (oversizedWidth n))
-        (eddsaStrictNativeROMScheme F n (desc n) (oversizedWidth n)) (adaptiveEdDSAForger n))) ∧
+        (eddsaNativeROMScheme F n (desc n) (oversizedWidth n)) (adaptiveEdDSAForger n))) ∧
       Negligible (fun n => Game.succProbability (wordSufCmaGame (encBitString (oversizedWidth n))
         (schnorrStrictNativeROMScheme F n (desc n) (oversizedWidth n)) (adaptiveEdDSAForger n))) :=
   ⟨(eufCma_eddsaNativeROMScheme hDL hsize computableInPolyTime_oversizedWidth
       negligible_oversizedWidth).negligible adaptiveEdDSAForger isOraclePPT_adaptiveEdDSAForger,
-   (sufCma_eddsaStrictNativeROMScheme hDL hsize computableInPolyTime_oversizedWidth
+   (sufCma_eddsaNativeROMScheme hDL hsize computableInPolyTime_oversizedWidth
       negligible_oversizedWidth).negligible adaptiveEdDSAForger isOraclePPT_adaptiveEdDSAForger,
    (sufCma_schnorrStrictNativeROMScheme hDL hsize computableInPolyTime_oversizedWidth
       negligible_oversizedWidth).negligible adaptiveEdDSAForger isOraclePPT_adaptiveEdDSAForger⟩
@@ -544,7 +755,18 @@ example :
       congr 1
       simp only [smul_eq_mul, mul_one, ZMod.natCast_zmod_val]
     simp only [gReal, ecvrfRealWordGame, Game.withSetup, DLEQVRF.dleqVRFKeyGen,
-      DLEQVRF.dleqVRFEval, ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.runState_bind,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun sk hsk => ?_
+    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun inputExp hb => ?_
+    obtain ⟨hsk1, hsklt⟩ := primeFields.mem_support_sampleNonzeroExp 1 d3 hsk
+    obtain ⟨hb1, hblt⟩ := primeFields.mem_support_sampleNonzeroExp 1 d3 hb
+    have hguard : ((sk % primeFields.order d3 == 0) ||
+        ((((inputExp : ZMod d3.val) • (1 : ZMod d3.val)).val).bits ==
+          primeFields.encode d3 0)) = false := by
+      simp [Nat.mod_eq_of_lt hsklt, show sk ≠ 0 by omega,
+        Nat.mod_eq_of_lt hblt, show inputExp ≠ 0 by omega]
+    simp only [DLEQVRF.dleqVRFEval, hguard, Bool.false_eq_true, ↓reduceIte,
+      ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.runState_bind,
       ProbOracleComp.runState_sample, ProbOracleComp.runState_map, ProbOracleComp.runState_query,
       ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_pure, PMF.bind_bind,
       PMF.pure_bind, breakECVRFDDH_enc, hstep, PMF.bind_const]
@@ -555,17 +777,19 @@ example :
       refine ⟨⟨k, hk⟩, ?_, rfl⟩
       rw [PMF.mem_support_iff, PMF.uniformOfFintype_apply]
       exact ENNReal.inv_ne_zero.mpr (ENNReal.natCast_ne_top _)
-    have hne : ((((1 : ZMod d3.val) • (1 : ZMod d3.val)).val).bits ==
+    have hne : ((((0 : ZMod d3.val) • (1 : ZMod d3.val)).val).bits ==
         primeSMul (d3, 8, primeSMul (d3,
-          ofBits (primeSMul (d3, 0, ((1 : ZMod d3.val).val).bits)),
-          (((0 : ZMod d3.val) • (1 : ZMod d3.val)).val).bits))) = false := by
-      rw [hsmul 0 (1 : ZMod d3.val), ofBits_bits, hsmul, hsmul]
+          ofBits (primeSMul (d3, 1, ((1 : ZMod d3.val).val).bits)),
+          (((1 : ZMod d3.val) • (1 : ZMod d3.val)).val).bits))) = false := by
+      rw [hsmul 1 (1 : ZMod d3.val), ofBits_bits, hsmul, hsmul]
       decide
+    have h1nz : 1 ∈ (ProbComp.eval (primeFields.sampleNonzeroExp 1 d3)).support :=
+      (primeFields.mem_support_sampleNonzeroExp_iff 1 d3).mpr (by decide)
     simp only [gRand, ecvrfRandomWordGame, Game.withSetup, DLEQVRF.dleqVRFKeyGen,
       ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.runState_pure, StateT.run_pure,
       PMF.bind_bind, PMF.pure_bind, breakECVRFDDH_enc, PMF.mem_support_bind_iff,
       PMF.mem_support_pure_iff]
-    refine ⟨0, hmem 0 (by decide), 0, hmem 0 (by decide), 1, hmem 1 (by decide), [false],
+    refine ⟨1, h1nz, 1, h1nz, 0, hmem 0 (by decide), [false],
       (BitString.eval_sampleList 1).symm ▸ BitString.mem_support_uniformList_iff.mpr rfl, ?_⟩
     obtain ⟨proof, hproof⟩ := PMF.support_nonempty _
     exact ⟨proof, hproof, by simpa only [Nat.cast_zero, Nat.cast_one] using hne.symm⟩
@@ -622,7 +846,18 @@ private theorem advantage_zeroCofactorECVRFDist_ge {s : ℕ → PMF primeFields.
       rw [hsmul, hsmul, Nat.cast_zero, zero_smul, ZMod.val_zero]
       rfl
     simp only [gReal, hs, ecvrfRealWordGame, Game.withSetup, DLEQVRF.dleqVRFKeyGen,
-      DLEQVRF.dleqVRFEval, ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.runState_bind,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun sk hsk => ?_
+    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun inputExp hb => ?_
+    obtain ⟨hsk1, hsklt⟩ := primeFields.mem_support_sampleNonzeroExp n d hsk
+    obtain ⟨hb1, hblt⟩ := primeFields.mem_support_sampleNonzeroExp n d hb
+    have hguard : ((sk % primeFields.order d == 0) ||
+        ((((inputExp : ZMod d.val) • (1 : ZMod d.val)).val).bits ==
+          primeFields.encode d 0)) = false := by
+      simp [Nat.mod_eq_of_lt hsklt, show sk ≠ 0 by omega,
+        Nat.mod_eq_of_lt hblt, show inputExp ≠ 0 by omega]
+    simp only [DLEQVRF.dleqVRFEval, hguard, Bool.false_eq_true, ↓reduceIte,
+      ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.runState_bind,
       ProbOracleComp.runState_sample, ProbOracleComp.runState_map, ProbOracleComp.runState_query,
       ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_pure, PMF.bind_bind,
       PMF.pure_bind, zeroCofactorECVRFDist_enc, h0, PMF.bind_const]

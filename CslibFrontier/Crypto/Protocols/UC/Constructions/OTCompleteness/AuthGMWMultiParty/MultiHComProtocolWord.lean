@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 public import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiSession
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComProtocolWord.SubPPT
-import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
+import CslibFrontier.Crypto.Protocols.UC.HetMultiSession.Execution
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -44,6 +44,14 @@ publicly imported from `MultiHComSimWord.Ports`, reusing `multiHComPartyPort` fr
 * `Cslib.Crypto.Protocols.UC.multiHComHybridWord_isPPT`: uniform strict-PPT certificate
   (`HetMultiHybridProtocol.IsPPT`) for `multiHComHybridWord n cap` over
   `(multiHComPartyPort n, multiHComNetPort n, fun _ => multiHComSubPartyPort n)`.
+* `Cslib.Crypto.Protocols.UC.multiHComHybridWord_exists_steady_cert`: steady strict-PPT certificate
+  and polynomial-time per-activation request-cost budget for `multiHComHybridWord n cap`, enabling
+  composition with alternative pairwise subroutine protocols.
+* `Cslib.Crypto.Protocols.UC.multiHComPairSubsWord_reply_le`,
+  `Cslib.Crypto.Protocols.UC.multiHComWordProtocol_party_reply_le`,
+  `Cslib.Crypto.Protocols.UC.multiHComWordProtocol_reply_le`: linear encoded reply-length bounds for
+  each routed pairwise `multiHComPairSubsWord` slot, each `MultiHComPartyWordState.stepInput` party
+  reply, and `corruptRouter C (multiHComWordProtocol ...)`.
 * `Cslib.Crypto.Protocols.UC.multiHComWordProtocol_isPPT`: uniform strict-PPT certificate
   (`Protocol.IsPPT`) for `multiHComWordProtocol n cap` over
   `(multiHComPartyPort n, multiHComCompNetPort n)`.
@@ -60,7 +68,7 @@ publicly imported from `MultiHComSimWord.Ports`, reusing `multiHComPartyPort` fr
    the decoded request length and the constant `n` (never on `PPTParam.replyBound` or the current
    state), and its per-activation `WordInterface.requestCost` is bounded by a polynomial in `κ` and
    the decoded request length, so `multiHComWordProtocol_isPPT` composes via
-   `PPTCertificate.isPPT_comp_of_steady` against the linear-growth `sessionRouter` certificate.
+   `StepPolyBounded.isPPT_comp` against the polynomially step-bounded `sessionRouter` certificate.
 3. **Model boundary:** only the word-state protocol and its pairwise `fHCom2Word` hybrid network
    are certified here (no word-state simulator or `Computational.EmulatesOn` theorem is proved in
    this module). `multiHComHybridWord` retains `MultiHComProtocol.lean`'s implicit non-equivocating
@@ -90,30 +98,9 @@ private theorem encMultiHComNetQ_apply {n : ℕ} (q : MultiHComNetQ n) :
     encMultiHComNetQ n q = encMultiHComNetQPayload n (multiHComNetQEquiv n q) := rfl
 
 private theorem encMultiHComCompNetQ_apply {n : ℕ} (q : MultiHComCompNetQ n) :
-    encMultiHComCompNetQ n q = encMultiHComCompNetQPayload n (multiHComCompNetQEquiv n q) := rfl
+    encMultiHComCompNetQ n q = encMultiHComCompNetQPayload n (multiNetQEquiv _ _ _ q) := rfl
 
 /-! ### Encoded-state length and growth bounds -/
-
-private theorem length_encParty {n : ℕ} (p : MultiHComPartyWordState n) :
-    (encMultiHComPartyWordState n p).length =
-      2 * (encList (encProd encNat encBool) p.localBit).length +
-      2 * (encList (encList encNat) p.openReq).length +
-      2 * (encList encNat p.dataCommitted).length +
-      2 * (encList (encProd (encMaskKey n) encBool) p.mask).length +
-      2 * (encList (encList encNat) p.openSent).length +
-      2 * (encList (encProd (encFinEnum (Fin n)) encNat) p.comDelivered).length +
-      2 * (encList (encProd (encProd (encFinEnum (Fin n)) (encList encNat)) encBool)
-        p.opened).length +
-      (encList (encFinEnum (Fin n)) p.aborted).length + 7 := by
-  enc_len [encMultiHComPartyWordState_apply, encMultiHComPartyWordStateFields]
-
-private theorem length_encPub {n : ℕ} (pub : MultiHComPubWordState n) :
-    (encMultiHComPubWordState n pub).length =
-      2 * (encList (encVerKey n) pub.pubAckMask).length +
-      2 * (encList (encProd (encCheckKey n) encBool) pub.challenge).length +
-      2 * (encList (encProd (encCheckKey n) encBool) pub.response).length +
-      (encList (encVerKey n) pub.pubVer).length + 3 := by
-  enc_len [encMultiHComPubWordState_apply, encMultiHComPubWordStateFields]
 
 private theorem length_encHybrid {n : ℕ} (st : MultiHComHybridWordState n) :
     (encMultiHComHybridWordState n st).length =
@@ -146,37 +133,11 @@ private theorem length_setAbortAll_le {n : ℕ} (C : Finset (Fin n)) (sender : F
     (st : MultiHComHybridWordState n) :
     (encMultiHComHybridWordState n (st.setAbortAll C sender)).length ≤
       (encMultiHComHybridWordState n st).length + 4 * n * (2 * n + 1) := by
-  have hstep (i : Fin n) : 2 * (encMultiHComPartyWordState n
-        ((st.setAbortAll C sender).party i)).length + 1 ≤
-      (2 * (encMultiHComPartyWordState n (st.party i)).length + 1) + 2 * (2 * n + 1) := by
-    dsimp only [MultiHComHybridWordState.setAbortAll]
-    split_ifs <;> [exact Nat.le_add_right _ _; skip]
-    have _ : sender.val < n := sender.isLt
-    rw [length_encParty, length_encParty, encList_cons]; dsimp only
-    enc_len [encFinEnum_fin_apply]
-  have hsum := Finset.sum_le_sum (s := (Finset.univ : Finset (Fin n))) fun i _ => hstep i
-  rw [length_encHybrid, length_encHybrid, length_encFinFn, length_encFinFn]
-  simp only [MultiHComHybridWordState.setAbortAll, Finset.sum_add_distrib, Finset.sum_const,
-    Finset.card_univ, Fintype.card_fin, smul_eq_mul] at hsum ⊢; nlinarith
-
-private theorem length_partyStepInput_le {n : ℕ} [NeZero n] (c : ℕ) (q : Fin n × MultiHComInput n)
-    (p : MultiHComPartyWordState n) :
-    (encMultiHComPartyWordState n (p.stepInput c q.1 q.2).2).length ≤
-      (encMultiHComPartyWordState n p).length +
-        8 * ((multiHComPartyPort n).query q).length + 16 := by
-  rcases q with ⟨i, x⟩; cases x with
-  | commit id b =>
-    have hq := length_commit_le_multiHComPartyPort i id b
-    dsimp only [MultiHComPartyWordState.stepInput]
-    split_ifs <;> [skip; exact (by dsimp only; omega)]
-    rw [length_encParty, length_encParty, encList_cons]; dsimp only; enc_len
-  | openLin ids =>
-    have hq := length_openLin_le_multiHComPartyPort i ids
-    dsimp only [MultiHComPartyWordState.stepInput]
-    split_ifs <;> [skip; exact (by dsimp only; omega)]
-    rw [length_encParty, length_encParty, encList_cons]; dsimp only; enc_len
-  | queryCommit _ _ | queryOpen _ _ =>
-    dsimp only [MultiHComPartyWordState.stepInput]; split_ifs <;> dsimp only <;> omega
+  have hp := length_setAbortAll_party_le C sender st
+  rw [length_encHybrid, length_encHybrid]
+  change 2 * (encFinFn n (encMultiHComPartyWordState n) (st.setAbortAll C sender).party).length +
+      (encMultiHComPubWordState n st.pub).length + 1 ≤ _
+  nlinarith
 
 private abbrev hybridGrowthConst (n : ℕ) : ℕ := 4 * n * (2 * n + 1) + 128
 
@@ -327,156 +288,35 @@ private theorem allOut_netHandleWord {n : ℕ} (κ c : ℕ) (C : Finset (Fin n))
 
 /-! ### Strict-PPT certificate for `multiHComHybridWord` -/
 
-private theorem multiHComHybridWordCert_handle (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
-    (hcap : ComputableInPolyTime cap encUnary encNat) :
-    let iE := WordInterface.protocol (multiHComPartyPort n) (multiHComNetPort n)
-    IsOraclePPTOn (encHandlerCall (encPPTParam n) (encFinite iE.Channel) encBits)
-      (encProd encBits encBits)
-      (fun x => wordHandle (multiHComHybridWord n cap) (subIface n) iE
-        (fun _ _ => WordCodec.ofDecoder (multiHComHybridWordStateDecoder n))
-        x.1 x.2.1 x.2.2) := by
-  intro iE
-  let E := encHandlerCall (encPPTParam n) (encFinite iE.Channel) encBits
-  have hsd := (multiHComHybridWordStateDecoder n).computableInPolyTime
-  have hpd := (multiHComPartyPort n).queryDecoder.computableInPolyTime
-  have hnd := (multiHComNetPort n).queryDecoder.computableInPolyTime
-  have hencS : ComputableInPolyTime (encMultiHComHybridWordState n)
-      (encMultiHComHybridWordState n) encBits := .of_eq fun _ => rfl
-  have hencPR : ComputableInPolyTime (multiHComPartyPort n).reply
-      (multiHComPartyPort n).reply encBits := .of_eq fun _ => rfl
-  have hencNR : ComputableInPolyTime (multiHComNetPort n).reply
-      (multiHComNetPort n).reply encBits := .of_eq fun _ => rfl
-  have hmem : ComputableInPolyTime (fun x : Finset (Fin n) × Fin n => decide (x.2 ∈ x.1))
-      (encProd (encFinite (Finset (Fin n))) (encFinEnum (Fin n))) encBool := .of_finite _
-  refine IsOraclePPTOn.finite_cases (tagEncoding := encFinite iE.Channel)
-    (tag := fun x : PPTParam n × (iE.Channel × List Bool) × List Bool => x.2.1.1)
-    (branch := fun ch x => wordHandle (multiHComHybridWord n cap) (subIface n) iE
-      (fun _ _ => WordCodec.ofDecoder (multiHComHybridWordStateDecoder n))
-      x.1 (ch, x.2.1.2) x.2.2)
-    (by unfold encHandlerCall; realize_ppt) ?_
-  rintro (⟨⟩ | ⟨⟩)
-  · have hstep := computable_partyStepInput n
-    have hparty : ComputableInPolyTime
-        (fun x : PPTParam n × (iE.Channel × List Bool) × List Bool =>
-          ((multiHComHybridWordStateDecoder n).decode x.2.2).party
-            ((multiHComPartyPort n).queryDecoder.decode x.2.1.2).1)
-        E (encMultiHComPartyWordState n) :=
-      ComputableInPolyTime.finFn_apply'
-        (encMultiHComHybridWordState_party_polyTime n (by unfold E encHandlerCall; realize_ppt))
-        (by unfold E encHandlerCall; realize_ppt)
-    have hf : ComputableInPolyTime
-        (fun x : PPTParam n × (iE.Channel × List Bool) × List Bool =>
-          let q := (multiHComPartyPort n).queryDecoder.decode x.2.1.2
-          let st := (multiHComHybridWordStateDecoder n).decode x.2.2
-          if q.1 ∈ x.1.corrupted then
-            ((multiHComPartyPort n).reply none, encMultiHComHybridWordState n st)
-          else
-            let r := (st.party q.1).stepInput (cap x.1.secParam) q.1 q.2
-            ((multiHComPartyPort n).reply r.1, encMultiHComHybridWordState n (st.updParty q.1 r.2)))
-        E (encProd encBits encBits) := by
-      unfold E encHandlerCall; simp only [MultiHComHybridWordState.updParty]; realize_ppt
-    refine hf.isOraclePPTOn.congr fun ⟨p, ⟨_, w⟩, sw⟩ _ _ _ => ?_
-    dsimp only [wordHandle, iE, WordInterface.protocol, WordInterface.sum, WordInterface.net,
-      WordCodec.ofDecoder, multiHComHybridWord, StateT.run]
-    split_ifs <;> simp only [ProbOracleComp.lowerWith_pure, map_pure] <;> rfl
-  · have hprep : ComputableInPolyTime
-        (fun x : PPTParam n × (iE.Channel × List Bool) × List Bool =>
-          ((x.1, (multiHComHybridWordStateDecoder n).decode x.2.2),
-            (multiHComNetPort n).queryDecoder.decode x.2.1.2))
-        E (encProd (encProd (encPPTParam n) (encMultiHComHybridWordState n))
-          (multiHComNetPort n).query) := by
-      unfold E encHandlerCall; realize_ppt
-    exact (((oppt_netHandleWord n hcap).preprocess hprep).map
-      ((hencNR.comp (.fst _ _)).prod (hencS.comp (.snd _ _)))).congr fun _ _ _ _ => rfl
-
-private theorem multiHComHybridWordCert_init (n : ℕ) [NeZero n] (cap : ℕ → ℕ) :
-    IsPPTOn (encPPTParam n) encBits
-      (fun p => (WordCodec.ofDecoder (multiHComHybridWordStateDecoder n)).enc <$>
-        (multiHComHybridWord n cap p.secParam p.corrupted).init) := by
-  have hinit : ComputableInPolyTime (fun _ : PPTParam n => ({} : MultiHComHybridWordState n))
-      (encPPTParam n) (encMultiHComHybridWordState n) :=
-    .const ({} : MultiHComHybridWordState n)
-  exact (isPPTOn_iff_encoded.mp hinit.isPPTOn).congr fun _ => rfl
-
-private theorem multiHComHybridWordCert_preserve (n : ℕ) [NeZero n] (cap : ℕ → ℕ)
-    (p : PPTParam n)
-    (req : (WordInterface.protocol (multiHComPartyPort n) (multiHComNetPort n)).Channel ×
-      List Bool)
-    (s : (multiHComHybridWord n cap p.secParam p.corrupted).State)
-    (res : List Bool × List Bool)
-    (hres : res ∈ OracleComp.support
-      (wordHandle (multiHComHybridWord n cap) (subIface n)
-        (WordInterface.protocol (multiHComPartyPort n) (multiHComNetPort n))
-        (fun _ _ => WordCodec.ofDecoder (multiHComHybridWordStateDecoder n))
-        p req ((WordCodec.ofDecoder (multiHComHybridWordStateDecoder n)).enc s))) :
-    res.2.length ≤
-      ((WordCodec.ofDecoder (multiHComHybridWordStateDecoder n)).enc s).length +
-        (64 *
-          (((multiHComPartyPort n).query
-              ((multiHComPartyPort n).queryDecoder.decode req.2)).length +
-            ((multiHComNetPort n).query
-              ((multiHComNetPort n).queryDecoder.decode req.2)).length) +
-          hybridGrowthConst n) := by
-  let s0 : MultiHComHybridWordState n := s
-  let sd := (multiHComHybridWordStateDecoder n).decode (encMultiHComHybridWordState n s0)
-  have hsd : sd = s0 := (multiHComHybridWordStateDecoder n).decode_enc s0
-  rcases req with ⟨⟨⟩ | ⟨⟩, w⟩
-  · dsimp only [wordHandle, WordInterface.protocol, WordInterface.sum, WordInterface.net,
-      WordCodec.ofDecoder, multiHComHybridWord, StateT.run] at hres
-    obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
-    let y2 : MultiHComHybridWordState n := y.2
-    change (encMultiHComHybridWordState n y2).length ≤ (encMultiHComHybridWordState n s0).length + _
-    split_ifs at hy
-    · have hy2 : y2 = sd := congrArg Prod.snd (WordInterface.eq_of_mem_lowerWith_pure hy)
-      rw [hy2, hsd]
-      exact Nat.le_add_right _ _
-    · let q := (multiHComPartyPort n).queryDecoder.decode w
-      have hy2 : y2 = sd.updParty q.1 ((sd.party q.1).stepInput (cap p.secParam) q.1 q.2).2 :=
-        congrArg Prod.snd (WordInterface.eq_of_mem_lowerWith_pure hy)
-      have hp := length_partyStepInput_le (cap p.secParam) q (s0.party q.1)
-      have hu := length_updParty_le s0 q.1 _ (d := 8 * ((multiHComPartyPort n).query q).length +
-        16) (by omega)
-      rw [hy2, hsd]
-      refine hu.trans ?_
-      dsimp only [q, hybridGrowthConst]
-      omega
-  · dsimp only [wordHandle] at hres
-    obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
-    have hn := allOut_netHandleWord p.secParam (cap p.secParam) p.corrupted
-      ((multiHComNetPort n).queryDecoder.decode w) sd y
-      (ProbOracleComp.support_lowerWith_subset _ _ _ hy)
-    rw [hsd] at hn
-    refine hn.trans ?_
-    change (encMultiHComHybridWordState n s0).length +
-        (64 * (encMultiHComNetQ n ((multiHComNetPort n).queryDecoder.decode w)).length +
-          hybridGrowthConst n) ≤
-      (encMultiHComHybridWordState n s).length +
-        (64 * (((multiHComPartyPort n).query
-            ((multiHComPartyPort n).queryDecoder.decode w)).length +
-          (encMultiHComNetQ n ((multiHComNetPort n).queryDecoder.decode w)).length) +
-          hybridGrowthConst n)
-    dsimp only [s0]
-    omega
-
 private noncomputable def multiHComHybridWordCert (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
     PPTCertificate (multiHComHybridWord n cap) (subIface n)
-      (WordInterface.protocol (multiHComPartyPort n) (multiHComNetPort n)) where
-  codec _ _ := WordCodec.ofDecoder (multiHComHybridWordStateDecoder n)
-  init := multiHComHybridWordCert_init n cap
-  handle := multiHComHybridWordCert_handle n hcap
-  normalize := WordCodec.computable_normalize_ofDecoder (multiHComHybridWordStateDecoder n)
-  growth _ w := 64 *
-    (((multiHComPartyPort n).query ((multiHComPartyPort n).queryDecoder.decode w)).length +
-      ((multiHComNetPort n).query ((multiHComNetPort n).queryDecoder.decode w)).length) +
-    hybridGrowthConst n
-  growth_poly := ((PolyBounded.const 64).mul
-    (((multiHComPartyPort n).queryDecoder.computableInPolyTime.polyBounded_length.add
-      (multiHComNetPort n).queryDecoder.computableInPolyTime.polyBounded_length).comp
-      (g := Prod.snd)
-      (ComputableInPolyTime.snd (encPPTParam n) encBits).polyBounded_length)).add
-    (.const (hybridGrowthConst n))
-  preserve := multiHComHybridWordCert_preserve n cap
+      (WordInterface.protocol (multiHComPartyPort n) (multiHComNetPort n)) :=
+  .ofDecoder (multiHComHybridWordStateDecoder n) (multiHComPartyPort n) (multiHComNetPort n) {}
+    (fun κ C => (multiHComHybridWord n cap κ C).handle)
+    (fun κ q st =>
+      let r := (st.party q.1).stepInput (cap κ) q.1 q.2
+      (r.1, st.updParty q.1 r.2)) 64 (fun _ => hybridGrowthConst n) (.const _) (fun _ _ _ _ => rfl)
+    (by
+      have hstep := computable_partyStepInput n
+      have hmem : ComputableInPolyTime (fun x : Finset (Fin n) × Fin n => decide (x.2 ∈ x.1))
+          (encProd (encFinite (Finset (Fin n))) (encFinEnum (Fin n))) encBool := .of_finite _
+      have hparty : ComputableInPolyTime
+          (fun x : (PPTParam n × MultiHComHybridWordState n) × (Fin n × MultiHComInput n) =>
+            x.1.2.party x.2.1)
+          (encProd (encProd (encPPTParam n) (encMultiHComHybridWordState n))
+            (multiHComPartyPort n).query) (encMultiHComPartyWordState n) :=
+        ComputableInPolyTime.finFn_apply'
+          (encMultiHComHybridWordState_party_polyTime n (by realize_ppt)) (by realize_ppt)
+      simp only [MultiHComHybridWordState.updParty]
+      realize_ppt)
+    (oppt_netHandleWord n hcap)
+    (fun p q st => (length_updParty_le st q.1 _
+      (d := 8 * ((multiHComPartyPort n).query q).length + 16)
+      (length_partyStepInput_le (cap p.secParam) q (st.party q.1))).trans
+        (by dsimp only [hybridGrowthConst]; omega))
+    (fun p q st y hy => allOut_netHandleWord p.secParam (cap p.secParam) p.corrupted q st y
+      (ProbOracleComp.support_lowerWith_subset _ _ _ hy))
 
 /-- In the word-port UC model over `(multiHComSubPartyPort n, hcom2BackPort)`, every embedded
 pairwise `fHCom2Word` subroutine `multiHComPairSubsWord n cap e` is uniform strict PPT for every
@@ -484,7 +324,8 @@ fixed `n ≥ 1` whenever `cap` is computable in polynomial time from unary `κ` 
 theorem multiHComPairSubsWord_isPPT (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) (e : Fin (pairCount n)) :
     (multiHComPairSubsWord n cap e).IsPPT (multiHComSubPartyPort n) hcom2BackPort :=
-  ⟨pairSubCert n hcap e⟩
+  let ⟨_, _, certs, _⟩ := pairSubsWord_exists_poly_cert n hcap
+  ⟨certs e⟩
 
 /-- In the word-port UC model over
 `(multiHComPartyPort n, multiHComNetPort n, fun _ => multiHComSubPartyPort n)`,
@@ -498,47 +339,13 @@ theorem multiHComHybridWord_isPPT (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
 
 /-! ### Per-activation request-cost bounds and `multiHComWordProtocol_isPPT` -/
 
-private abbrev subCost (n : ℕ) [NeZero n] : ℕ ⊕ SubSessionCall (pairCount n) n HComInput → ℕ :=
-  Sum.elim (fun _ => 0) fun c =>
-    ((multiHComSubPartyPort n).query (c.party, c.input)).length + 1
-
 private theorem isCostBounded_sample_zero {n : ℕ} [NeZero n] {α : Type} (p : ProbComp α) :
-    (ProbOracleComp.sample (spec := MultiHComSubSpec n) p).IsCostBounded (subCost n) 0 := by
+    (ProbOracleComp.sample (spec := MultiHComSubSpec n) p).IsCostBounded (subIface n).requestCost
+      0 := by
   induction p with
   | pure a => exact .pure a 0
   | liftBind k cont ih =>
     exact OracleComp.IsCostBounded.liftBind (Sum.inl k) _ 0 ih
-
-private theorem isCostBounded_qPairSub {n : ℕ} [NeZero n] {i j : Fin n} (hne : i ≠ j)
-    (x : HComInput) :
-    (qPairSub i j hne x).IsCostBounded (subCost n) ((encHComInput x).length + 2 * n + 2) := by
-  have hi : i.val < n := i.isLt
-  have hlen : ((multiHComSubPartyPort n).query (i, x)).length + 1 ≤
-      (encHComInput x).length + 2 * n + 2 := by
-    change (encProd (encFinEnum (Fin n)) encHComInput (i, x)).length + 1 ≤ _
-    enc_len [encFinEnum_fin_apply]
-  exact (OracleComp.IsCostBounded.query (spec := probOracleSpec (MultiHComSubSpec n))
-    (cost := subCost n) (Sum.inr ⟨findPair i j hne, i, x⟩)).mono hlen
-
-private theorem isCostBounded_qAllPeers {n : ℕ} [NeZero n] (sender : Fin n) (x : HComInput) :
-    (qAllPeers sender x).IsCostBounded (subCost n)
-      (n * ((encHComInput x).length + 2 * n + 2)) := by
-  let B := (encHComInput x).length + 2 * n + 2
-  have hfold : ∀ xs : List (Fin n),
-      (xs.foldlM (fun _ j =>
-        if h : j ≠ sender then do
-          let _ ← qPairSub sender j h.symm x
-          pure ()
-        else pure ()) ()).IsCostBounded (subCost n) (xs.length * B) := by
-    intro xs
-    induction xs with
-    | nil => exact .pure () _
-    | cons j rest ih =>
-      rw [List.foldlM_cons, List.length_cons, Nat.succ_mul, Nat.add_comm]
-      split_ifs with h
-      · exact (isCostBounded_qPairSub h.symm x).bind_pure.bind fun _ => ih
-      · exact (OracleComp.IsCostBounded.pure () B).bind fun _ => ih
-  simpa only [qAllPeers, List.length_finRange, B] using hfold (List.finRange n)
 
 private abbrev slotStride (n κ : ℕ) : ℕ := n * (κ + 1) + 1
 
@@ -603,7 +410,7 @@ private theorem length_ck_fields_le {n : ℕ} (ck : CheckKey n) :
 private theorem isCostBounded_qAllPeers_budget {n : ℕ} [NeZero n] {α : Type}
     (κ qlen : ℕ) (sender : Fin n) (x : HComInput) (a : α)
     (hx : (encHComInput x).length ≤ 16 * slotStride n κ * (qlen + 1) + 32) :
-    (qAllPeers sender x >>= fun _ => pure a).IsCostBounded (subCost n)
+    (qAllPeers sender x >>= fun _ => pure a).IsCostBounded (subIface n).requestCost
       (netBudgetOfLen n κ qlen) :=
   (isCostBounded_qAllPeers sender x).bind_pure.mono
     (netBudget_of_single n κ qlen _ (by omega))
@@ -612,8 +419,9 @@ private theorem isCostBounded_qPairSub_budget {n : ℕ} [NeZero n] {α : Type}
     (κ qlen : ℕ) {i j : Fin n} (hne : i ≠ j) (x : HComInput)
     {k : Option HComOutput → ProbOracleComp (MultiHComSubSpec n) α}
     (hx : (encHComInput x).length ≤ 16 * slotStride n κ * (qlen + 1) + 32)
-    (hk : ∀ r, (k r).IsCostBounded (subCost n) 0) :
-    (qPairSub i j hne x >>= k).IsCostBounded (subCost n) (netBudgetOfLen n κ qlen) := by
+    (hk : ∀ r, (k r).IsCostBounded (subIface n).requestCost 0) :
+    (qPairSub i j hne x >>= k).IsCostBounded (subIface n).requestCost
+      (netBudgetOfLen n κ qlen) := by
   refine ((isCostBounded_qPairSub hne x).bind hk).mono ?_
   refine le_trans ?_ (Nat.le_mul_of_pos_left _ (by omega : 0 < n + 2))
   nlinarith
@@ -653,31 +461,31 @@ private theorem length_encHComInput_queryOpen (ids : List ℕ) :
 
 private theorem isCostBounded_if_pure {n : ℕ} [NeZero n] {α : Type} {P : Prop} [Decidable P]
     {t : ProbOracleComp (MultiHComSubSpec n) α} {r : α} {B : ℕ}
-    (ht : P → t.IsCostBounded (subCost n) B) :
-    (if P then t else pure r).IsCostBounded (subCost n) B := by
+    (ht : P → t.IsCostBounded (subIface n).requestCost B) :
+    (if P then t else pure r).IsCostBounded (subIface n).requestCost B := by
   split_ifs with h
   · exact ht h
   · exact (OracleComp.IsCostBounded.pure r 0).mono (Nat.zero_le B)
 
 private theorem isCostBounded_dite_pure {n : ℕ} [NeZero n] {α : Type} {P : Prop} [Decidable P]
     {t : P → ProbOracleComp (MultiHComSubSpec n) α} {r : α} {B : ℕ}
-    (ht : ∀ h, (t h).IsCostBounded (subCost n) B) :
-    (dite P t fun _ => pure r).IsCostBounded (subCost n) B := by
+    (ht : ∀ h, (t h).IsCostBounded (subIface n).requestCost B) :
+    (dite P t fun _ => pure r).IsCostBounded (subIface n).requestCost B := by
   split_ifs with h
   · exact ht h
   · exact (OracleComp.IsCostBounded.pure r 0).mono (Nat.zero_le B)
 
 private theorem isCostBounded_pure_if {n : ℕ} [NeZero n] {α : Type} {P : Prop} [Decidable P]
     {t : ProbOracleComp (MultiHComSubSpec n) α} {r : α} {B : ℕ}
-    (ht : ¬P → t.IsCostBounded (subCost n) B) :
-    (if P then pure r else t).IsCostBounded (subCost n) B := by
+    (ht : ¬P → t.IsCostBounded (subIface n).requestCost B) :
+    (if P then pure r else t).IsCostBounded (subIface n).requestCost B := by
   split_ifs with h
   · exact (OracleComp.IsCostBounded.pure r 0).mono (Nat.zero_le B)
   · exact ht h
 
 private theorem isCostBounded_netHandleWord {n : ℕ} [NeZero n] (κ c : ℕ) (C : Finset (Fin n))
     (q : MultiHComNetQ n) (st : MultiHComHybridWordState n) :
-    (netHandleWord κ c C q st).IsCostBounded (subCost n)
+    (netHandleWord κ c C q st).IsCostBounded (subIface n).requestCost
       (netBudgetOfLen n κ (encMultiHComNetQ n q).length) := by
   have hS : 1 ≤ slotStride n κ := Nat.succ_pos _
   cases q with
@@ -755,31 +563,174 @@ private theorem computable_compNetBudget (n : ℕ) [NeZero n] :
     ComputableInPolyTime.length_bits.comp (hnorm.comp (.snd _ _))
   realize_ppt [compNetBudget, netBudgetOfLen, slotStride]
 
-private theorem multiHComCompNet_decode (n : ℕ) [NeZero n] (w : List Bool) :
-    (multiHComCompNetPort n).queryDecoder.decode w =
-      if w.headD false then
-        if hm : 0 < pairCount n then
-          let _ : NeZero (pairCount n) := ⟨Nat.ne_of_gt hm⟩
-          .sub ((WordPort.finDecoder (pairCount n)).decode (undelimit w.tail))
-            ((multiHComSubNetPort n).queryDecoder.decode (dropDelimited w.tail))
-        else .outer ((multiHComNetPort n).queryDecoder.decode w.tail)
-      else .outer ((multiHComNetPort n).queryDecoder.decode w.tail) := by
-  cases hw : w.head? with
-  | none =>
-    by_cases hm : 0 < pairCount n <;>
-      simp [multiHComCompNetPort, multiHComCompNetQDecoder, Decoder.mapEquiv, Decoder.map,
-        Decoder.sum, Decoder.pair, multiHComCompNetQEquiv, multiHComNetPort, hw, hm]
-  | some b =>
-    cases b <;> by_cases hm : 0 < pairCount n <;>
-      simp [multiHComCompNetPort, multiHComCompNetQDecoder, Decoder.mapEquiv, Decoder.map,
-        Decoder.sum, Decoder.pair, multiHComCompNetQEquiv, multiHComNetPort, hw, hm]
-
 private theorem multiHComCompNet_inl (n : ℕ) [NeZero n] (r : MultiHComNetR) :
     (multiHComCompNetPort n).reply (.inl r) = false :: (multiHComNetPort n).reply r := rfl
 
 private theorem multiHComCompNet_inr (n : ℕ) [NeZero n]
     (r : RoutedNetR HComOutput (Option HComOutput)) :
     (multiHComCompNetPort n).reply (.inr r) = true :: (multiHComSubNetPort n).reply r := rfl
+
+/-- Linear encoded reply-length bound for a statically routed network activation of an embedded
+pairwise `fHCom2Word` subroutine `multiHComPairSubsWord n cap' e κ C` over
+`multiHComSubNetPort n`. -/
+theorem multiHComPairSubsWord_reply_le {n : ℕ} [NeZero n] (cap' : ℕ → ℕ) (κ : ℕ)
+    (C : Finset (Fin n)) (lim : ℕ) (e : Fin (pairCount n))
+    (subQ : RoutedNetQ n HComInput HCom2Backdoor)
+    (s : (multiHComPairSubsWord n cap' e κ C).State)
+    {r : RoutedNetR HComOutput (Option HComOutput)}
+    {s' : (multiHComPairSubsWord n cap' e κ C).State}
+    (hr : (r, s') ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty lim
+        (((UC.corruptRouter C (multiHComPairSubsWord n cap' e κ C)).handle (.inr subQ)).run s))) :
+    ((multiHComSubNetPort n).reply r).length ≤
+      2 * ((multiHComSubNetPort n).query subQ).length + 8 := by
+  refine (routeCorrupt_step_bounds (multiHComPairSubsWord n cap' e κ C) C WordInterface.empty lim
+    (hcomIn.party (n := n)) hcom2BackPort (fun _ => 0) (fun L => 2 * L + 8)
+    (fun _ => by omega) (Nat.zero_le _) hr (fun i x _ r0 _ h0 => ⟨?_, Nat.zero_le _⟩)
+    (fun bq _ r0 _ h0 => ⟨?_, Nat.zero_le _⟩)).1.trans_eq (Nat.zero_add _)
+  · dsimp only [multiHComPairSubsWord, Protocol.embedPair] at h0
+    cases hpi : pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) i <;>
+      simp only [hpi] at h0 <;>
+      obtain ⟨rfl, -⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure h0)
+    · exact Nat.zero_le _
+    · rename_i role
+      have hx : (encHComInput x).length ≤ ((hcomIn.party (n := n)).query (i, x)).length := by
+        change _ ≤ (encProd (encFinEnum (Fin n)) encHComInput (i, x)).length
+        rw [length_encProd]
+        exact Nat.le_add_left _ _
+      exact (length_encHCom2WordState_reply_stepInput_le role x s).trans (by omega)
+  · obtain ⟨rfl, _⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure h0)
+    exact (length_encHCom2WordState_reply_stepBackdoor_le bq s).trans (Nat.le_add_left _ _)
+
+/-- Linear encoded reply-length bound for a silent (`none`) or `MultiHComPartyWordState.stepInput`
+party-port reply over `multiHComPartyPort n`. -/
+theorem multiHComWordProtocol_party_reply_le {n : ℕ} [NeZero n] (c : ℕ)
+    (i : Fin n) (x : MultiHComInput n) (ps : MultiHComPartyWordState n)
+    {r0 : Option (MultiHComOutput n)}
+    (hr : r0 = none ∨ r0 = (ps.stepInput c i x).1) :
+    ((multiHComPartyPort n).reply r0).length ≤
+      2 * ((multiHComPartyPort n).query (i, x)).length + 4 := by
+  have hu : (encUnit ()).length = 0 := rfl
+  rcases hr with rfl | rfl
+  · change (encSilentOption (encMultiHComOutput n) none).length ≤ _
+    enc_len
+  · cases x with
+    | commit _ _ | openLin _ =>
+      dsimp only [MultiHComPartyWordState.stepInput]
+      change (encSilentOption (encMultiHComOutput n) _).length ≤ _
+      split_ifs <;> enc_len
+    | queryCommit sender id =>
+      dsimp only [MultiHComPartyWordState.stepInput]
+      change (encSilentOption (encMultiHComOutput n) _).length ≤
+        2 * (encProd (encFinEnum (Fin n)) (encMultiHComInput n)
+          (i, .queryCommit sender id)).length + 4
+      split_ifs <;> enc_len [encMultiHComInput_apply, multiHComInputEquiv,
+        encMultiHComOutput_apply, multiHComOutputEquiv, Equiv.coe_fn_mk]
+    | queryOpen sender ids =>
+      dsimp only [MultiHComPartyWordState.stepInput]
+      change (encSilentOption (encMultiHComOutput n) _).length ≤
+        2 * (encProd (encFinEnum (Fin n)) (encMultiHComInput n)
+          (i, .queryOpen sender ids)).length + 4
+      cases ps.opened.lookup (sender, ids) <;> split_ifs <;>
+        enc_len [encMultiHComInput_apply, multiHComInputEquiv, encMultiHComOutput_apply,
+          multiHComOutputEquiv, Equiv.coe_fn_mk]
+
+private theorem reply_fst_of_support_lowerWith_eq {α β σ : Type} {f : α → β × σ} {lim : ℕ}
+    {m₁ : ProbOracleComp OracleSpec.empty (β × σ)} {m₂ : ProbOracleComp OracleSpec.empty α}
+    {y : β × σ} (hm : m₁ = f <$> m₂)
+    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty lim m₁)) :
+    ∃ a ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty lim m₂),
+      (f a).1 = y.1 := by
+  obtain ⟨a, ha, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp
+    ((congrArg OracleComp.support ((congrArg (ProbOracleComp.lowerWith WordInterface.empty lim)
+      hm).trans (ProbOracleComp.simulate_map _ _ _))) ▸ hy)
+  exact ⟨a, ha, rfl⟩
+
+/-- Combined linear reply-length bound for every
+`UC.corruptRouter C (multiHComWordProtocol n cap' κ C)` step over
+`(multiHComPartyPort n, multiHComRealNetPort n)`. -/
+theorem multiHComWordProtocol_reply_le {n : ℕ} [NeZero n] (cap' : ℕ → ℕ) (κ : ℕ)
+    (C : Finset (Fin n)) (lim : ℕ) (q : (Fin n × MultiHComInput n) ⊕ MultiHComRealQ n)
+    (s : (multiHComWordProtocol n cap' κ C).State)
+    (y : protocolSpec n (MultiHComInput n) (MultiHComOutput n)
+        (MultiHComRealQ n) (MultiHComRealR n) q × (multiHComWordProtocol n cap' κ C).State)
+    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty lim
+      (((UC.corruptRouter C (multiHComWordProtocol n cap' κ C)).handle q).run s))) :
+    ((WordInterface.protocol (multiHComPartyPort n) (multiHComRealNetPort n)).reply q y.1).length ≤
+      2 * ((WordInterface.protocol (multiHComPartyPort n) (multiHComRealNetPort n)).request
+        q).length + 2 * (pairCount n + 1) + 20 := by
+  refine (routeCorrupt_step_bounds (multiHComWordProtocol n cap' κ C) C WordInterface.empty lim
+    (multiHComPartyPort n) (multiHComCompNetPort n) (fun _ => 0)
+    (fun L => 2 * L + 2 * (pairCount n + 1) + 20) (fun _ => by omega) (Nat.zero_le _) hy
+    (fun i x _ r _ hr => ⟨?_, Nat.zero_le _⟩)
+    (fun bq _ r _ hr => ⟨?_, Nat.zero_le _⟩)).1.trans_eq (Nat.zero_add _)
+  · dsimp only [multiHComWordProtocol, composeFamily, pkgComposeHetFamily, pkgMultiHybridWrap,
+      multiHComHybridWord, liftHetMultiParty, Machine.comp, StateT.run] at hr
+    by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte] at hr <;>
+      obtain ⟨rfl, _⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hr)
+    · exact (multiHComWordProtocol_party_reply_le (cap' κ) i x (s.1.party i) (.inl rfl)).trans
+        (by omega)
+    · exact (multiHComWordProtocol_party_reply_le (cap' κ) i x (s.1.party i) (.inr rfl)).trans
+        (by omega)
+  · rcases s with ⟨s1, s2⟩
+    rcases bq with nq | ⟨e, subQ⟩
+    · obtain ⟨⟨⟨r0, _⟩, _⟩, _, hreq⟩ := reply_fst_of_support_lowerWith_eq
+        (pkgComposeHetFamily_handle_outer_run
+          (multiReplyPkg (pairCount n) HComOutput (Option HComOutput))
+          (multiHComHybridWord n cap') (multiHComPairSubsWord n cap') κ C nq s1 s2) hr
+      change (.inl r0 : MultiHComCompNetR) = r at hreq
+      subst hreq
+      have hrl : ((multiHComCompNetPort n).reply (.inl r0)).length ≤ 6 := by
+        change (false :: encMultiHComNetR r0).length ≤ 6
+        rcases r0 with _ | (_ | (_ | _)) <;> decide
+      omega
+    · obtain ⟨⟨r1, _⟩, hr1, hreq⟩ := reply_fst_of_support_lowerWith_eq
+        (pkgComposeHetFamily_handle_sub_run
+          (multiReplyPkg (pairCount n) HComOutput (Option HComOutput))
+          (multiHComHybridWord n cap') (multiHComPairSubsWord n cap') κ C e subQ s1 s2) hr
+      change (.inr r1 : MultiHComCompNetR) = r at hreq
+      subst hreq
+      have hrep := multiHComPairSubsWord_reply_le cap' κ C lim e subQ (s2 e) hr1
+      have hq : ((multiHComSubNetPort n).query subQ).length ≤
+          ((multiHComCompNetPort n).query (.sub e subQ)).length := by
+        change _ ≤ (true :: encProd (encFinEnum (Fin (pairCount n)))
+          (multiHComSubNetPort n).query (e, subQ)).length
+        enc_len
+      change ((multiHComSubNetPort n).reply r1).length + 1 ≤ _
+      omega
+
+/-- A strict-PPT certificate for `multiHComHybridWord n cap` whose additive state growth ignores
+`PPTParam.replyBound`, with a polynomial-time per-activation request-cost budget: the caller
+premises for composing it with pairwise subroutine protocols other than
+`multiHComPairSubsWord n cap`. -/
+theorem multiHComHybridWord_exists_steady_cert (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) :
+    ∃ (cert : PPTCertificate (multiHComHybridWord n cap)
+        (hetMultiPartyInterface fun _ : Fin (pairCount n) => multiHComSubPartyPort n)
+        (WordInterface.protocol (multiHComPartyPort n) (multiHComNetPort n)))
+      (budget : PPTParam n → List Bool → ℕ),
+      (∀ p b w, cert.growth ⟨p.secParam, b, p.corrupted⟩ w ≤ cert.growth p w) ∧
+      ComputableInPolyTime (fun x : PPTParam n × List Bool => budget x.1 x.2)
+        (encProd (encPPTParam n) encBits) encUnary ∧
+      ∀ p (req : (WordInterface.protocol (multiHComPartyPort n) (multiHComNetPort n)).Channel ×
+          List Bool) s,
+        OracleComp.IsCostBounded
+          (hetMultiPartyInterface fun _ : Fin (pairCount n) => multiHComSubPartyPort n).requestCost
+          (((multiHComHybridWord n cap p.secParam p.corrupted).handle
+            ((WordInterface.protocol (multiHComPartyPort n) (multiHComNetPort n)).decodeQuery
+              req.1 req.2)).run s)
+          (budget p req.2) := by
+  let budget (p : PPTParam n) (w : List Bool) : ℕ :=
+    netBudgetOfLen n p.secParam
+      ((multiHComNetPort n).query ((multiHComNetPort n).queryDecoder.decode w)).length
+  refine ⟨multiHComHybridWordCert n hcap, budget, fun _ _ _ => le_rfl, ?_, ?_⟩
+  · have := (multiHComNetPort n).queryDecoder.computableInPolyTime.encoding_comp
+    realize_ppt [budget, netBudgetOfLen, slotStride]
+  · rintro p ⟨⟨⟩ | ⟨⟩, w⟩ s
+    · dsimp only [WordInterface.protocol, WordInterface.sum, WordInterface.net,
+        multiHComHybridWord, StateT.run]
+      split_ifs <;> exact .pure _ _
+    · exact isCostBounded_netHandleWord p.secParam (cap p.secParam) p.corrupted
+        ((multiHComNetPort n).queryDecoder.decode w) s
 
 /-- In the composed word-port UC model over `(multiHComPartyPort n, multiHComCompNetPort n)`,
 `multiHComWordProtocol n cap` is uniform strict PPT (`Protocol.IsPPT`) for every fixed `n ≥ 1`
@@ -788,22 +739,17 @@ binary `encNat`. -/
 theorem multiHComWordProtocol_isPPT (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
     (multiHComWordProtocol n cap).IsPPT (multiHComPartyPort n) (multiHComCompNetPort n) := by
-  obtain ⟨d, hd⟩ := sessionRouterWord_exists_linear_cert n hcap
+  obtain ⟨_, _, _, hd⟩ := sessionRouterWord_exists_poly_cert n hcap
+  let hdec := WordPort.multiNet_decode (pairCount n) (multiHComNetPort n) (multiHComSubNetPort n)
   let a := multiHybridWrapCert (multiHComSubNetPort n) (multiHComCompNetPort n)
-    (multiHComHybridWordCert n hcap) (multiHComCompNet_inl n) (multiHComCompNet_inr n)
-    (multiHComCompNet_decode n)
-  have hsteady : ∀ (p : PPTParam n) (b : ℕ) (w : List Bool),
+    (multiHComHybridWordCert n hcap) (multiHComCompNet_inl n) (multiHComCompNet_inr n) hdec
+  have hsteady (p : PPTParam n) (b : ℕ) (w : List Bool) :
       a.growth ⟨p.secParam, b, p.corrupted⟩ w ≤ a.growth p w := by
-    intro p b w
     dsimp only [a]
-    rw [multiHybridWrapCert_growth _ _ _ (multiHComCompNet_inl n) (multiHComCompNet_inr n)
-        (multiHComCompNet_decode n),
-      multiHybridWrapCert_growth _ _ _ (multiHComCompNet_inl n) (multiHComCompNet_inr n)
-        (multiHComCompNet_decode n)]
-    dsimp only [multiHComHybridWordCert]
+    rw [multiHybridWrapCert_growth _ _ _ (multiHComCompNet_inl n) (multiHComCompNet_inr n) hdec,
+      multiHybridWrapCert_growth _ _ _ (multiHComCompNet_inl n) (multiHComCompNet_inr n) hdec]
     exact Nat.le_refl _
-  refine a.isPPT_comp_of_steady d hsteady (compNetBudget n) (computable_compNetBudget n)
-    (fun p req s => ?_) (fun _ => 256) (ComputableInPolyTime.const 256) hd
+  refine hd.isPPT_comp a hsteady (compNetBudget n) (computable_compNetBudget n) fun p req s => ?_
   refine isCostBounded_multiHybridWrap_handle (multiHComPartyPort n) (multiHComSubPartyPort n)
     (multiHComSubNetPort n) (multiHComCompNetPort n) _ (compNetBudget n p req.2) req s
     (fun _ => ?_) (fun nq _ hq => ?_) (fun e sq _ hq => ?_)
@@ -821,7 +767,7 @@ theorem multiHComWordProtocol_isPPT (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
         ((multiHComCompNetPort n).query (.sub e sq)).length := by
       change (encSum (encProd (encFinEnum (Fin n)) encHComInput) encHCom2Backdoor sq).length ≤
         (encMultiHComCompNetQ n (.sub e sq)).length
-      enc_len [encMultiHComCompNetQ_apply, multiHComCompNetQEquiv, Equiv.coe_fn_mk]
+      enc_len [encMultiHComCompNetQ_apply, multiNetQEquiv, Equiv.coe_fn_mk]
     dsimp only [compNetBudget]; rw [hq]
     have hS : 1 ≤ slotStride n p.secParam := Nat.succ_pos _
     refine le_trans ?_ (Nat.le_mul_of_pos_left _ (by omega : 0 < n + 2))

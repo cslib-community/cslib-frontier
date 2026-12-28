@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Crypto.Protocols.SSP.Hybrid
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Link
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.FinFnLength
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.Vector
 import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
@@ -72,8 +73,9 @@ sharing a global package (`globalWorld`).
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.finPiCodec`,
+  `Cslib.Crypto.Protocols.UC.length_apply_le_finPiCodec`,
   `Cslib.Crypto.Protocols.UC.length_finPiCodec_update_le`: shared canonical-order `Fin m`
-  dependent table `WordCodec` and single-entry update growth bound.
+  dependent table `WordCodec`, per-entry length bound, and single-entry update growth bound.
 * `Cslib.Crypto.Protocols.SSP.isPPT_hybridReductionDep`,
   `Cslib.Crypto.Protocols.SSP.isReplyBounded_hybridReductionDep`,
   `Cslib.Crypto.Protocols.SSP.isPPT_hybridDistinguisherDep`,
@@ -141,6 +143,12 @@ private theorem finPiCodec_enc_update {m : ℕ} {S : Fin m → Type} (c : (j : F
   by_cases h : i = j
   · subst h; simp only [Function.update_self]
   · simp only [Function.update_of_ne h]
+
+/-- Every encoded entry of a `finPiCodec` table is no longer than the encoded table itself. -/
+theorem length_apply_le_finPiCodec {m : ℕ} {S : Fin m → Type} (c : (j : Fin m) → WordCodec (S j))
+    (s : (j : Fin m) → S j) (j : Fin m) :
+    ((c j).enc (s j)).length ≤ ((finPiCodec c).enc s).length :=
+  length_encFinFn_entry_le encBits (fun k => (c k).enc (s k)) j
 
 /-- Updating entry `j` of a `finPiCodec` table grows the encoded state by at most twice that
 entry's growth. -/
@@ -453,18 +461,6 @@ private theorem run_lowerWith_empty_eq_closeProgram {α : Type} (rb : ℕ)
   rw [ProbOracleComp.lowerWith, ProbOracleComp.run_simulate]
   exact congrArg (fun O => OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin O) p)
     (funext fun q => q.elim)
-
-/-- Library infrastructure (no cited result): any outcome in the closed-program evaluation support
-of an empty-oracle computation lies in the lowered oracle support. -/
-theorem mem_support_lowerWith_empty_of_mem_closeProgram {α : Type} (rb : ℕ)
-    (p : ProbOracleComp OracleSpec.empty α) {x : α}
-    (hx : x ∈ (Machine.closeProgram p).eval.support) :
-    x ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty rb p) := by
-  have hmem : (x, ()) ∈ (ProbOracleComp.runWith (State := Unit) (fun q => q.1.elim)
-      (ProbOracleComp.lowerWith WordInterface.empty rb p) ()).support := by
-    rw [runWith_lowerWith_empty, PMF.mem_support_map_iff]
-    exact ⟨x, hx, rfl⟩
-  exact ProbOracleComp.mem_support_of_mem _ hmem
 
 private theorem liftInr_eq_adapt_inr {ιE ιI α : Type} {E : ιE → Type} {I : ιI → Type}
     (iE : WordInterface E) (iI : WordInterface I) (p : ProbOracleComp I α) :
@@ -849,12 +845,7 @@ private theorem isPPT_prodOfDep {m : ℕ} {ιI ιE : Type} {I : ιI → Type} {E
         (⟨c.1, c.2⟩ : (depSessionInterface fun _ => iE).Channel))
       (encFinite (sessionInterface m iE).Channel)
       (encFinite (depSessionInterface fun _ => iE).Channel) := ComputableInPolyTime.of_finite _
-  refine ⟨{
-    codec := cert.codec
-    init := cert.init
-    normalize := cert.normalize
-    growth := cert.growth
-    growth_poly := cert.growth_poly
+  refine ⟨{ cert with
     handle := (cert.handle.preprocess
       (prepare := fun x : PPTParam 0 × ((sessionInterface m iE).Channel × List Bool) × List Bool =>
         (x.1, (⟨x.2.1.1.1, x.2.1.1.2⟩, x.2.1.2), x.2.2))
@@ -1135,24 +1126,6 @@ theorem negligible_advantage_globalWorld_of_isPPT {m : ℕ} {ιI ιE : Type}
     (fun κ =>
       advantage_globalWorld_le_sum (fun j => real j κ) (fun j => ideal j κ) (G κ) (A κ (z κ)))
 
-private theorem repliesFitOn_sample_bind_iff
-    {ιI ιE α β State : Type} {I : ιI → Type} {E : ιE → Type}
-    {m : Machine I E} {iI : WordInterface I} {iE : WordInterface E} {b L : ℕ}
-    {oracle : iI.Channel × List Bool → StateT State PMF (List Bool)}
-    (p : ProbComp α) (k : α → ProbOracleComp E β) (s0 : m.State) (sO : State) :
-    RepliesFitOn m iI iE b L oracle (ProbOracleComp.sample p >>= k) s0 sO ↔
-      ∀ a ∈ p.eval.support, RepliesFitOn m iI iE b L oracle (k a) s0 sO := by
-  induction p with
-  | pure a => simp [ProbOracleComp.sample_pure, ProbComp.eval_pure]
-  | liftBind n cont ih =>
-    have heval := ProbComp.eval_bind (ProbComp.unifFin n) cont
-    refine ⟨fun | .coin next => fun a ha => ?_,
-      fun h => .coin fun x => (ih x).mpr fun a hxa => h a ?_⟩
-    · rcases (PMF.mem_support_bind_iff _ _ _).mp (heval ▸ ha) with ⟨x, _, hxa⟩
-      exact (ih x).mp (next x) a hxa
-    · exact heval.symm ▸
-        (PMF.mem_support_bind_iff _ _ _).mpr ⟨x, by simp [ProbComp.eval_unifFin], hxa⟩
-
 private def globalCompRep {m : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
     (P : Fin m → Machine I E) (j₀ : Fin m) :
     ((globalReduction j₀ fun i => P i.val).comp (par (P j₀) (Machine.id I))).State →
@@ -1259,7 +1232,7 @@ theorem replyCapOn_globalReduction_link {m : ℕ} {ιI ιE : Type}
   dsimp only at hfit ⊢
   rw [hF, hQ, ← Machine.link_comp]
   unfold Machine.link at hfit ⊢
-  rw [repliesFitOn_sample_bind_iff] at hfit ⊢
+  rw [RepliesFitOn.bind_sample_iff] at hfit ⊢
   intro s₂ hs₂
   exact ((congrArg (Prod.fst <$> ·)
     (Machine.runFrom_map_state _ _ (globalCompRep P' j₀)

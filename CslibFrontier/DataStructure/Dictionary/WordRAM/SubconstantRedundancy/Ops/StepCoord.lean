@@ -10,8 +10,8 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.RouteZero
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Bounds
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Frame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Ready
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSpace
 import CslibFrontier.Tactic.ValidProg.Cost
 
 /-!
@@ -27,16 +27,17 @@ edge `m ↔ m + 1` coordinate steps over `LevelCoordWord`, `DescLookupEnv`, and 
    and `rootForestPot` preservation.
 2. **Inverse level `1 → 0` routing (`routeOneZeroInvGenProg`)**: composes `buildPrimZeroOneGenProg`
    with `coordOneToPrimZeroGenProg`, certified with `RouteOneZeroInvPre`,
-   `realizes_routeOneZeroInvGen` (`Realizes .exact`), and canonical `routeOneZeroInv_spec` under
-   `U ≤ 2 ^ w` (without requiring `V ≤ 2 ^ w`).
+   `realizesBounded_routeOneZeroInvGen` (`RealizesBounded .exact`), and canonical
+   `routeOneZeroInv_spec` under `U ≤ 2 ^ w` (no separate `V` premise beyond
+   `TreeMemRep.val_le_two_pow`).
 3. **Runtime edge parameter builder (`buildEdgeStepCoordGenProg`)**: reads `LevelDesc` rows `m`
    and `m + 1` via `readLevelDescGenProg` and assembles `StepCoordParams` via
    `buildStepCoordGenProg` (`cost ≤ 96`, frame `∅`), certified with `BuildEdgeStepCoordPre`,
-   `buildEdgeStepCoord_framedTriple`, `realizes_buildEdgeStepCoordGen`, and
+   `buildEdgeStepCoord_framedTriple`, `realizesBounded_buildEdgeStepCoordGen`, and
    `buildEdgeStepCoord_canonical_spec`.
 4. **Global bidirectional edge steps (`EdgeStepArg`, `stepGlobalCoordFwdGenProg`,
    `stepGlobalCoordInvGenProg`)**: composes `buildEdgeStepCoordGenProg` with `stepCoordFwdGenProg`
-   and `stepCoordInvGenProg` over the `13`-word `EdgeStepArg` record, with `Realizes .exact`
+   and `stepCoordInvGenProg` over the `13`-word `EdgeStepArg` record, with `RealizesBounded .exact`
    certificates and canonical `Memory.FramedTriple` specs (`stepGlobalCoordFwd_spec`,
    `stepGlobalCoordInv_spec`) under `U ≤ 2 ^ w`.
 
@@ -56,17 +57,20 @@ edge `m ↔ m + 1` coordinate steps over `LevelCoordWord`, `DescLookupEnv`, and 
 
 * `seedBound_le_forestBitOff`: every canonical per-node primary seed slice ends at or before
   `forestBitOffOf P`.
-* `realizes_routeOneZeroInvGen`, `routeOneZeroInv_spec`: parameter-free `Realizes .exact`
-  certificate and canonical framed refinement for `routeOneZeroInvGenProg`.
-* `buildEdgeStepCoord_framedTriple`, `realizes_buildEdgeStepCoordGen`,
+* `routerScratch_sub_Ico`: every canonical level-`ℓ` (`ℓ < depth`) router scratch set lies inside
+  `Set.Ico base (base + scratchWords P w)` under `SeedEvalReady`.
+* `realizesBounded_routeOneZeroInvGen`, `routeOneZeroInv_spec`: parameter-free
+  `RealizesBounded .exact` certificate and canonical framed refinement for
+  `routeOneZeroInvGenProg`.
+* `buildEdgeStepCoord_framedTriple`, `realizesBounded_buildEdgeStepCoordGen`,
   `buildEdgeStepCoord_raw_spec`, `buildEdgeStepCoord_canonical_spec`: framed specification,
-  `Realizes .exact` certificate, and canonical `mkStepCoordParams` recovery (from
+  `RealizesBounded .exact` certificate, and canonical `mkStepCoordParams` recovery (from
   `LevelDescTableRep` and from `TreeMemRep`) for `buildEdgeStepCoordGenProg`.
-* `memoryCost_stepGlobalCoordFwd_pos`, `realizes_stepGlobalCoordFwdGen`,
+* `memoryCost_stepGlobalCoordFwd_pos`, `realizesBounded_stepGlobalCoordFwdGen`,
   `stepGlobalCoordFwd_raw_spec`, `stepGlobalCoordFwd_spec`, `memoryCost_stepGlobalCoordInv_pos`,
-  `realizes_stepGlobalCoordInvGen`, `stepGlobalCoordInv_raw_spec`, `stepGlobalCoordInv_spec`:
-  positive memory-cost bounds, parameter-free `Realizes .exact` certificates, and canonical framed
-  refinements (raw seed-only and `TreeMemRep`) for `stepGlobalCoordFwdGenProg` and
+  `realizesBounded_stepGlobalCoordInvGen`, `stepGlobalCoordInv_raw_spec`, `stepGlobalCoordInv_spec`:
+  positive memory-cost bounds, parameter-free `RealizesBounded .exact` certificates, and canonical
+  framed refinements (raw seed-only and `TreeMemRep`) for `stepGlobalCoordFwdGenProg` and
   `stepGlobalCoordInvGenProg`.
 
 ## References
@@ -130,7 +134,9 @@ theorem seedBound_le_forestBitOff {U V n R p_min q_min p_max q_max ℓ : ℕ}
     ((Nat.le_add_right _ _).trans
       (workTmpHdrOffOf_add_leafHdrBits_lt_forestBitOffOf (canonicalSchedule h)).le)
 
-private theorem routerScratch_sub_Ico {U V n R p_min q_min p_max q_max w base ℓ off : ℕ}
+/-- Under `SeedEvalReady`, the canonical level-`ℓ` (`ℓ < depth`) router scratch set at any seed
+offset `off` lies inside `Set.Ico base (base + scratchWords (canonicalSchedule h) w)`. -/
+theorem routerScratch_sub_Ico {U V n R p_min q_min p_max q_max w base ℓ off : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} {s : Memory.State}
     (hrdy : SeedEvalReady (canonicalSchedule h) w (forestBitOffOf (canonicalSchedule h))
       (canonicalTreeLayout h w base).mm.streamBase
@@ -170,11 +176,10 @@ private theorem lift_canonical_coord_step
   have hsb : (canonicalTreeLayout h w base).mm.streamBase =
       base + scratchWords (canonicalSchedule h) w + clmulWords (canonicalSchedule h) w := rfl
   have hst_fr := (canonical_streamBase_add_eq (w := w) (base := base) h).le.trans hfr
-  obtain ⟨hrep', hpot'⟩ := congrTreeMemRep_stream
-    (Nat.zero_lt_of_lt hrdy'.h2bTri_lt) hU hrep hrdy'.htab fun a ha hhi =>
-      hmod.2 a (hhi.trans_le hst_fr) fun haS => by
-        have hlt := (Set.mem_Ico.mp haS).2
-        omega
+  obtain ⟨hrep', hpot'⟩ := SubtreeSpace.congrTreeMemRep_stream hU hrep hrdy'.htab fun a ha hhi =>
+    hmod.2 a (hhi.trans_le hst_fr) fun haS => by
+      have hlt := (Set.mem_Ico.mp haS).2
+      omega
   exact ⟨hres, hfr', hwf', hrep', hpot'⟩
 
 /-! ## Section 2: Inverse Level `1 → 0` Routing (`routeOneZeroInvGenProg`) -/
@@ -192,13 +197,14 @@ def routeOneZeroInvGenProg : DescLookupEnv × LevelCoordWord → Memory.Prog (�
     BuildZeroOneStepPre w de s ∧
     CoordOneToPrimZeroPre w ((Memory.spec 0).clientResult s (buildPrimZeroOneGenProg de), c₁) s
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `routeOneZeroInvGenProg`. -/
-theorem realizes_routeOneZeroInvGen :
-    Realizes .exact routeOneZeroInvGenProg
+/-- Uniform parameter-free `RealizesBounded .exact` certificate for `routeOneZeroInvGenProg`. -/
+theorem realizesBounded_routeOneZeroInvGen :
+    RealizesBounded .exact routeOneZeroInvGenProg
       (WordEncoding.encode (α := DescLookupEnv × LevelCoordWord))
       (WordEncoding.encode (α := ℕ × ℕ))
       RouteOneZeroInvPre (fun _ _ => 0) := by
-  realize [realizes_buildPrimZeroOneGen, realizes_coordOneToPrimZeroGen] cases ⟨de, c₁⟩
+  realize [realizesBounded_buildPrimZeroOneGen, realizesBounded_coordOneToPrimZeroGen]
+    cases ⟨de, c₁⟩
   rw [(clientState_width w (buildPrimZeroOneGenProg de) s).symm.trans
     (buildPrimZeroOne_framedTriple h.1).post.2]
   exact h.2
@@ -207,7 +213,7 @@ theorem realizes_routeOneZeroInvGen :
 level-`1` coordinate `c₁` back to `(xL₀.val, xR₀.val)` matching
 `(st.seeds.primZeroToOneEquiv.trans st.seeds.primOneToCoordOneEquiv).symm c₁` in
 `cost ≤ 96 + (idCompressorCostBound P 1 P.cap + routerRoundCostBound P 0 P.cap)` under
-`U ≤ 2 ^ w` (without requiring `V ≤ 2 ^ w`), modifying only the scratch buffer
+`U ≤ 2 ^ w` (no separate `V` premise beyond `TreeMemRep`), modifying only the scratch buffer
 `Set.Ico base (base + scratchWords P w)` and preserving `TreeMemRep` and `rootForestPot`. -/
 theorem routeOneZeroInv_spec
     {U V n R p_min q_min p_max q_max w base padCard : ℕ}
@@ -314,13 +320,13 @@ theorem buildEdgeStepCoord_framedTriple {w m : ℕ} {de : DescLookupEnv} {s : Me
       (readLevelDesc_framedTriple hws hfbs hbds hw_pos hfrs) subset_rfl
       (buildStepCoord_framedTriple w _ s))
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `buildEdgeStepCoordGenProg`. -/
-theorem realizes_buildEdgeStepCoordGen :
-    Realizes .exact buildEdgeStepCoordGenProg
+/-- Uniform parameter-free `RealizesBounded .exact` certificate for `buildEdgeStepCoordGenProg`. -/
+theorem realizesBounded_buildEdgeStepCoordGen :
+    RealizesBounded .exact buildEdgeStepCoordGenProg
       (WordEncoding.encode (α := DescLookupEnv × ℕ))
       (WordEncoding.encode (α := StepCoordParams))
       BuildEdgeStepCoordPre (fun _ _ => 0) := by
-  realize [realizes_readLevelDescGen, realizes_buildStepCoordGen] cases ⟨de, m⟩
+  realize [realizesBounded_readLevelDescGen, realizesBounded_buildStepCoordGen] cases ⟨de, m⟩
   all_goals
     obtain ⟨hrm, hrs, hbs_p⟩ := h
     obtain ⟨_, _, hfb_pos, _, _, hfit_m, _⟩ := hrm
@@ -466,13 +472,13 @@ def stepGlobalCoordFwdGenProg (a : EdgeStepArg) : Memory.Prog LevelCoordWord := 
   StepCoordFwdPre w
     ((Memory.spec 0).clientResult s (buildEdgeStepCoordGenProg (a.de, a.level)), a.coord) s
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `stepGlobalCoordFwdGenProg`. -/
-theorem realizes_stepGlobalCoordFwdGen :
-    Realizes .exact stepGlobalCoordFwdGenProg
+/-- Uniform parameter-free `RealizesBounded .exact` certificate for `stepGlobalCoordFwdGenProg`. -/
+theorem realizesBounded_stepGlobalCoordFwdGen :
+    RealizesBounded .exact stepGlobalCoordFwdGenProg
       (WordEncoding.encode (α := EdgeStepArg))
       (WordEncoding.encode (α := LevelCoordWord))
       StepGlobalCoordFwdPre (fun _ _ => 0) := by
-  realize [realizes_buildEdgeStepCoordGen, realizes_stepCoordFwdGen]
+  realize [realizesBounded_buildEdgeStepCoordGen, realizesBounded_stepCoordFwdGen]
   · exact h.1
   · rw [(clientState_width w (buildEdgeStepCoordGenProg (d.de, d.level)) s).symm.trans
       (buildEdgeStepCoord_framedTriple h.1).post.2]
@@ -559,7 +565,7 @@ theorem stepGlobalCoordFwd_raw_spec
 /-- Canonical `Memory.FramedTriple` specification for `stepGlobalCoordFwdGenProg`: advances
 `cm : P.LevelCoord m` (`1 ≤ m < depth`) to `st.seeds.stepCoordEquiv h1 hm cm` in
 `cost ≤ 96 + (routerRoundCostBound P m P.cap + idCompressorCostBound P (m + 1) P.cap)` under
-`U ≤ 2 ^ w` (without requiring `V ≤ 2 ^ w`), modifying only the scratch buffer
+`U ≤ 2 ^ w` (no separate `V` premise beyond `TreeMemRep`), modifying only the scratch buffer
 `Set.Ico base (base + scratchWords P w)` and preserving `TreeMemRep` and `rootForestPot`. -/
 theorem stepGlobalCoordFwd_spec
     {U V n R p_min q_min p_max q_max w base padCard m : ℕ}
@@ -601,13 +607,13 @@ def stepGlobalCoordInvGenProg (a : EdgeStepArg) : Memory.Prog LevelCoordWord := 
   StepCoordInvPre w
     ((Memory.spec 0).clientResult s (buildEdgeStepCoordGenProg (a.de, a.level)), a.coord) s
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `stepGlobalCoordInvGenProg`. -/
-theorem realizes_stepGlobalCoordInvGen :
-    Realizes .exact stepGlobalCoordInvGenProg
+/-- Uniform parameter-free `RealizesBounded .exact` certificate for `stepGlobalCoordInvGenProg`. -/
+theorem realizesBounded_stepGlobalCoordInvGen :
+    RealizesBounded .exact stepGlobalCoordInvGenProg
       (WordEncoding.encode (α := EdgeStepArg))
       (WordEncoding.encode (α := LevelCoordWord))
       StepGlobalCoordInvPre (fun _ _ => 0) := by
-  realize [realizes_buildEdgeStepCoordGen, realizes_stepCoordInvGen]
+  realize [realizesBounded_buildEdgeStepCoordGen, realizesBounded_stepCoordInvGen]
   · exact h.1
   · rw [(clientState_width w (buildEdgeStepCoordGenProg (d.de, d.level)) s).symm.trans
       (buildEdgeStepCoord_framedTriple h.1).post.2]
@@ -683,7 +689,7 @@ theorem stepGlobalCoordInv_raw_spec
 `cnext : P.LevelCoord (m + 1)` (`1 ≤ m < depth`) back to
 `(st.seeds.stepCoordEquiv h1 hm).symm cnext` in
 `cost ≤ 96 + (idCompressorCostBound P (m + 1) P.cap + routerRoundCostBound P m P.cap)` under
-`U ≤ 2 ^ w` (without requiring `V ≤ 2 ^ w`), modifying only the scratch buffer
+`U ≤ 2 ^ w` (no separate `V` premise beyond `TreeMemRep`), modifying only the scratch buffer
 `Set.Ico base (base + scratchWords P w)` and preserving `TreeMemRep` and `rootForestPot`. -/
 theorem stepGlobalCoordInv_spec
     {U V n R p_min q_min p_max q_max w base padCard m : ℕ}

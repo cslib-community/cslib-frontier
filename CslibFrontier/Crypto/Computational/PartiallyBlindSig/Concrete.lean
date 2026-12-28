@@ -18,7 +18,6 @@ import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete security for computational partially blind signatures
@@ -49,9 +48,9 @@ steps whose existential bounds `(tapes, states, C, D)` (raising `clock` to `D`) 
   EUF-CMA error surfaces without `NNReal.sqrt` hypotheses in threshold lemmas.
 * `Cslib.Crypto.PrimeOrderGroupFamily.PbsWordWitnessDistinguisher`: adaptive word-level
   witness-indistinguishability distinguisher family.
-* `Cslib.Crypto.PrimeOrderGroupFamily.PbsWordBlindnessAdversary`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.pbsTwoSessionWordExperiment`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.pbsDiffTagAdversary`: concrete adaptive concurrent
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.PbsWordBlindnessAdversary`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.pbsTwoSessionWordExperiment`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.pbsDiffTagAdversary`: concrete adaptive concurrent
   two-session partial blindness adversary, experiment, and distinct-tag separator.
 * `Cslib.Crypto.PrimeOrderGroupFamily.pbsConcreteForkCore`,
   `Cslib.Crypto.PrimeOrderGroupFamily.pbsConcreteForkingAdversary`: uncurried concrete forking
@@ -66,12 +65,12 @@ steps whose existential bounds `(tapes, states, C, D)` (raising `clock` to `D`) 
   monotonicity in the discrete-logarithm advantage.
 * `Cslib.Crypto.PrimeOrderGroupFamily.pbsWitnessIndistIdeal_indistinguishableWithin`,
   `Cslib.Crypto.PrimeOrderGroupFamily.pbsWitnessIndist_indistinguishableWithin`: concrete
-  ideal (`0`) and word-level (`≤ 6 / 2 ^ n`) witness indistinguishability.
-* `Cslib.Crypto.PrimeOrderGroupFamily.pbsTwoSession_indistinguishableWithin`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.advantage_pbsDiffTagAdversary_eq_one`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.not_pbsDiffTag_indistinguishableWithin`: concrete concurrent
-  two-session partial blindness (`≤ 16 / 2 ^ n`, arbitrary interleaving, no `ViewValid` restriction)
-  and exact `1` distinct-tag separation.
+  ideal (`0`) and word-level (`≤ 2 / F.order (d n) + 6 / 2 ^ n`) witness indistinguishability.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.pbsTwoSession_indistinguishableWithin`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.advantage_pbsDiffTagAdversary_eq_one`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.not_pbsDiffTag_indistinguishableWithin`: concrete
+  concurrent two-session partial blindness (`≤ 24 / 2 ^ n`, arbitrary interleaving, no `ViewValid`
+  restriction) and exact `1` distinct-tag separation.
 * `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_pbsConcreteForkCore`,
   `Cslib.Crypto.PrimeOrderGroupFamily.exists_computesInControlTimeOn_pbsConcreteForkingAdversary`,
   `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_pbsConcreteForkingAdversary`,
@@ -111,10 +110,10 @@ open scoped ENNReal NNReal
 /-! ### Concrete error surface and `< 1` regime criteria -/
 
 /-- Non-extraction statistical and birthday slack for `pbsStaticInfoNativeROMScheme`:
-`(9 * q + 2) / 2 ^ n + (2 * q ^ 2 + q + 1) / 2 ^ m`. -/
+`(10 * q + 2) / 2 ^ n + (4 * q ^ 2 + 7 * q + 1) / 2 ^ m`. -/
 @[expose] noncomputable def pbsSlack (q n m : ℕ) : ℝ≥0 :=
-  ((9 * q + 2 : ℕ) : ℝ≥0) / (2 ^ n : ℝ≥0) +
-    ((2 * q ^ 2 + q + 1 : ℕ) : ℝ≥0) / (2 ^ m : ℝ≥0)
+  ((10 * q + 2 : ℕ) : ℝ≥0) / (2 ^ n : ℝ≥0) +
+    ((4 * q ^ 2 + 7 * q + 1 : ℕ) : ℝ≥0) / (2 ^ m : ℝ≥0)
 
 /-- Concrete ROM EUF-CMA error bound for `pbsStaticInfoNativeROMScheme` at query budget `q`,
 scalar-sampling parameter `n`, challenge width `m`, and discrete-logarithm advantage `ε_DL`:
@@ -122,16 +121,16 @@ scalar-sampling parameter `n`, challenge width `m`, and discrete-logarithm advan
 @[expose] noncomputable def pbsConcreteError (q n m : ℕ) (ε_DL : ℝ≥0) : ℝ≥0 :=
   pbsSlack q n m + NNReal.sqrt ((q + 1 : ℝ≥0) * (2 * ε_DL + 2 / (2 ^ n : ℝ≥0)))
 
-/-- Elementary threshold ensuring `pbsSlack q n m < 1`: `2 * (9 * q + 2) < 2 ^ n` gives `< 1 / 2`
-and `2 * (2 * q ^ 2 + q + 1) ≤ 2 ^ m` gives `≤ 1 / 2`. -/
-theorem pbsSlack_lt_one {q n m : ℕ} (hn : 2 * (9 * q + 2) < 2 ^ n)
-    (hm : 2 * (2 * q ^ 2 + q + 1) ≤ 2 ^ m) : pbsSlack q n m < 1 := by
-  have h1 : (((9 * q + 2 : ℕ) : ℝ≥0) / (2 ^ n : ℝ≥0)) < 1 / 2 := by
+/-- Elementary threshold ensuring `pbsSlack q n m < 1`: `2 * (10 * q + 2) < 2 ^ n` gives `< 1 / 2`
+and `2 * (4 * q ^ 2 + 7 * q + 1) ≤ 2 ^ m` gives `≤ 1 / 2`. -/
+theorem pbsSlack_lt_one {q n m : ℕ} (hn : 2 * (10 * q + 2) < 2 ^ n)
+    (hm : 2 * (4 * q ^ 2 + 7 * q + 1) ≤ 2 ^ m) : pbsSlack q n m < 1 := by
+  have h1 : (((10 * q + 2 : ℕ) : ℝ≥0) / (2 ^ n : ℝ≥0)) < 1 / 2 := by
     rw [div_lt_div_iff₀ (by positivity) (by positivity)]
-    exact_mod_cast (by omega : (9 * q + 2) * 2 < 1 * 2 ^ n)
-  have h2 : (((2 * q ^ 2 + q + 1 : ℕ) : ℝ≥0) / (2 ^ m : ℝ≥0)) ≤ 1 / 2 := by
+    exact_mod_cast (by omega : (10 * q + 2) * 2 < 1 * 2 ^ n)
+  have h2 : (((4 * q ^ 2 + 7 * q + 1 : ℕ) : ℝ≥0) / (2 ^ m : ℝ≥0)) ≤ 1 / 2 := by
     rw [div_le_div_iff₀ (by positivity) (by positivity)]
-    exact_mod_cast (by omega : (2 * q ^ 2 + q + 1) * 2 ≤ 1 * 2 ^ m)
+    exact_mod_cast (by omega : (4 * q ^ 2 + 7 * q + 1) * 2 ≤ 1 * 2 ^ m)
   refine (add_lt_add_of_lt_of_le h1 h2).trans_eq (by norm_num)
 
 /-- Elementary `< 1` regime for `pbsConcreteError` without `NNReal.sqrt` in the hypotheses. -/
@@ -192,8 +191,8 @@ theorem pbsWitnessIndistIdeal_indistinguishableWithin (F : PrimeOrderGroupFamily
   rw [F.pbsWitnessIndistIdealGame_eq (d n) hsk hα, Game.advantage_self]
 
 /-- **Concrete word-level witness indistinguishability**: at every `n`, Mode `0` and Mode `1` of
-`pbsWitnessIndistWordGame` have distinguishing advantage at most `6 / 2 ^ n` over arbitrary
-resource predicates `Within` enforcing `sk n • g = pk n` and `α n • g = z n`. -/
+`pbsWitnessIndistWordGame` have distinguishing advantage at most `2 / F.order (d n) + 6 / 2 ^ n`
+over arbitrary resource predicates `Within` enforcing `sk n • g = pk n` and `α n • g = z n`. -/
 theorem pbsWitnessIndist_indistinguishableWithin (F : PrimeOrderGroupFamily)
     (d : ℕ → F.Desc) {Resource : Type*}
     (Within : ℕ → Resource → PbsWordWitnessDistinguisher F d → Prop)
@@ -204,99 +203,10 @@ theorem pbsWitnessIndist_indistinguishableWithin (F : PrimeOrderGroupFamily)
         (adv.sk n) (adv.α n) (adv.query n) (adv.distinguish n) false)
       (fun adv n => F.pbsWitnessIndistWordGame n (d n) (adv.pk n) (adv.z n)
         (adv.sk n) (adv.α n) (adv.query n) (adv.distinguish n) true)
-      Within (fun n _ => (6 / 2 ^ n : ℝ≥0)) := by
+      Within (fun n _ => (2 / (F.order (d n) : ℝ≥0) + 6 / 2 ^ n : ℝ≥0)) := by
   intro n r adv hw
   obtain ⟨hsk, hα⟩ := hValid n r adv hw
   exact F.advantage_pbsWitnessIndistWordGame_le n (d n) hsk hα (adv.query n) (adv.distinguish n)
-
-/-! ### Concrete adaptive two-session partial blindness and distinct-tag refutation -/
-
-/-- Combined two-session malicious signer, hash function, tag pair `(z₀, z₁)`, and distinguisher
-for computational word-level partial blindness. -/
-structure PbsWordBlindnessAdversary (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) where
-  /-- Public key. -/
-  pk : ∀ n, F.Carrier (d n)
-  /-- First-session info tag. -/
-  z₀ : ∀ n, F.Carrier (d n)
-  /-- Second-session info tag. -/
-  z₁ : ∀ n, F.Carrier (d n)
-  /-- First message word. -/
-  m₀ : ℕ → List Bool
-  /-- Second message word. -/
-  m₁ : ℕ → List Bool
-  /-- Hash function supplied to the user blinding step. -/
-  H : ℕ → List Bool → List Bool
-  /-- Initial signer state type. -/
-  St₀ : ℕ → Type
-  /-- Inter-session signer state type. -/
-  St₁ : ℕ → Type
-  /-- Final signer state type exposed to the distinguisher. -/
-  St₂ : ℕ → Type
-  /-- Arbitrary concurrent/interleaved stateful signer (no `ViewValid` requirement). -/
-  signer : ∀ n, PbsWordBlindSigner (F.Carrier (d n)) (St₀ n) (St₁ n) (St₂ n)
-  /-- Distinguisher receiving the signer/adversary two-session view `(chal₀, chal₁, st, sigs)`
-  (excluding the user's blinding coins and swap bit). -/
-  distinguish : ∀ n, PbsWordBlindnessView (St₂ n) → Game
-
-/-- Two-session word-level partial-blindness distinguishing experiment for swap bit `b`. -/
-@[expose] noncomputable def pbsTwoSessionWordExperiment (F : PrimeOrderGroupFamily)
-    (d : ℕ → F.Desc) (adv : PbsWordBlindnessAdversary F d) (b : Bool) (n : ℕ) : Game :=
-  (F.pbsTwoSessionDiffTagWordView n (d n) (adv.pk n) (adv.z₀ n) (adv.z₁ n)
-    (adv.m₀ n) (adv.m₁ n) (adv.H n) (adv.signer n) b).bind (adv.distinguish n)
-
-/-- **Concrete word-level adaptive concurrent two-session partial blindness**: without any
-`ViewValid` hypothesis or sequential-scheduling restriction on the signer, any resource predicate
-`Within` enforcing matching info tags `z₀ = z₁` yields distinguishing advantage at most `16 / 2 ^ n`
-(strictly `< 1` for `n ≥ 5`). -/
-theorem pbsTwoSession_indistinguishableWithin (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    {Resource : Type*} (Within : ℕ → Resource → PbsWordBlindnessAdversary F d → Prop)
-    (hTag : ∀ n r adv, Within n r adv → adv.z₀ n = adv.z₁ n) :
-    Game.IndistinguishableWithin
-      (pbsTwoSessionWordExperiment F d · false)
-      (pbsTwoSessionWordExperiment F d · true)
-      Within (fun n _ => (16 / 2 ^ n : ℝ≥0)) := by
-  intro n r adv hw
-  have hz := hTag n r adv hw
-  simpa only [pbsTwoSessionWordExperiment, ← hz, pbsTwoSessionWordView, pbsTwoSessionWordGame] using
-    F.advantage_pbsTwoSessionWordGame_le n (d n) (adv.pk n) (adv.z₀ n) (adv.m₀ n) (adv.m₁ n)
-      (adv.H n) (adv.signer n) (adv.distinguish n)
-
-/-- Explicit concrete adversary separating `pbsTwoSessionWordExperiment` whenever `z₀ ≠ z₁`. -/
-@[expose] noncomputable def pbsDiffTagAdversary (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    (z₀ z₁ : ∀ n, F.Carrier (d n)) : PbsWordBlindnessAdversary F d where
-  pk _ := 0
-  z₀ := z₀
-  z₁ := z₁
-  m₀ _ := []
-  m₁ _ := []
-  H n := F.pbsDiffTagHash (d n) (z₀ n)
-  St₀ _ := Unit
-  St₁ _ := List Bool
-  St₂ _ := Unit
-  signer n := F.pbsDiffTagSigner (d n)
-  distinguish n := F.pbsDiffTagDistinguisher (d n)
-
-/-- Exact distinguishing advantage `1` of `pbsDiffTagAdversary` whenever `z₀ n ≠ z₁ n`. -/
-theorem advantage_pbsDiffTagAdversary_eq_one (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    {z₀ z₁ : ∀ n, F.Carrier (d n)} {n : ℕ} (hz : z₀ n ≠ z₁ n) :
-    Game.advantage
-      (pbsTwoSessionWordExperiment F d (pbsDiffTagAdversary F d z₀ z₁) false n)
-      (pbsTwoSessionWordExperiment F d (pbsDiffTagAdversary F d z₀ z₁) true n) = 1 :=
-  F.advantage_pbsDiffTag_eq_one n (d n) hz
-
-/-- **Concrete refutation of distinct-tag partial blindness**: for any resource predicate `Within`
-satisfied at `(n, r)` by `pbsDiffTagAdversary` with `z₀ n ≠ z₁ n` and bound `ε n r < 1`, concrete
-partial blindness fails. -/
-theorem not_pbsDiffTag_indistinguishableWithin (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
-    {z₀ z₁ : ∀ n, F.Carrier (d n)} {Resource : Type*}
-    {Within : ℕ → Resource → PbsWordBlindnessAdversary F d → Prop} {ε : ℕ → Resource → ℝ≥0}
-    {n : ℕ} {r : Resource} (hz : z₀ n ≠ z₁ n)
-    (hw : Within n r (pbsDiffTagAdversary F d z₀ z₁)) (hε : ε n r < 1) :
-    ¬ Game.IndistinguishableWithin
-        (pbsTwoSessionWordExperiment F d · false)
-        (pbsTwoSessionWordExperiment F d · true) Within ε := by
-  refine Game.IndistinguishableWithin.not_of_lt n r (pbsDiffTagAdversary F d z₀ z₁) hw ?_
-  rwa [advantage_pbsDiffTagAdversary_eq_one F d hz]
 
 /-! ### Concrete `(clock, q, pkLen)` ROM forking reduction -/
 
@@ -402,17 +312,22 @@ private noncomputable def pbsConcreteForkPairFromKey (F : PrimeOrderGroupFamily)
 
 /-- Uncurried concrete coin-flipped two-branch ROM forking discrete-logarithm solver taking a unary
 parameter triple `(clock, q, pkLen)` paired with a discrete-logarithm input `(n, d, uWord)` and
-running `machine` for at most `clock` steps via `MultiTapePTM.runCoins`. -/
+running `machine` for at most `clock` steps via `MultiTapePTM.runCoins`. Short-circuits with `[]`
+on `uWord == F.encode d 0` and otherwise embeds `uWord` with a nonzero complementary exponent
+`β ← F.sampleNonzeroExp n d`. -/
 noncomputable def pbsConcreteForkCore (F : PrimeOrderGroupFamily) {k : ℕ} {Control : Type}
     (machine : MultiTapePTM k Bool Control Bool) (width : ℕ → ℕ)
     (args : (ℕ × ℕ × ℕ) × ℕ × F.Desc × List Bool) : ProbComp (List Bool) := do
   let (params, (n, d, uWord)) := args
-  let coinWord ← BitString.sampleList 1
-  let coin := coinWord == [true]
-  let β ← F.sampleExp n d
-  let vWord := F.smul (d, β, F.encode d (F.generator d))
-  let pkz := if coin then encPbsKeyPairWord (vWord, uWord) else encPbsKeyPairWord (uWord, vWord)
-  pbsConcreteForkPairFromKey F machine width params n d pkz coin
+  if uWord == F.encode d 0 then
+    return []
+  else
+    let coinWord ← BitString.sampleList 1
+    let coin := coinWord == [true]
+    let β ← F.sampleNonzeroExp n d
+    let vWord := F.smul (d, β, F.encode d (F.generator d))
+    let pkz := if coin then encPbsKeyPairWord (vWord, uWord) else encPbsKeyPairWord (uWord, vWord)
+    pbsConcreteForkPairFromKey F machine width params n d pkz coin
 
 /-- Concrete parameter-indexed coin-flipped two-branch forking discrete-logarithm adversary backed
 by an explicit `MultiTapePTM` machine `machine` (run for at most `clock` steps via
@@ -423,7 +338,7 @@ length cap `pkLen`. Uncurries directly to `pbsConcreteForkCore`. -/
     (clock q pkLen : ℕ) (n : ℕ) (input : F.Desc × List Bool) : ProbComp (List Bool) :=
   pbsConcreteForkCore F machine width ((clock, q, pkLen), (n, input))
 
-attribute [local fun_prop] IsPPTOn.replicate PrimeOrderGroupFamily.isPPTOn_sampleExp
+attribute [local fun_prop] IsPPTOn.replicate PrimeOrderGroupFamily.isPPTOn_sampleNonzeroExp
 
 /-- Uniform single-machine strict PPT certificate for `pbsConcreteForkCore` over unary-encoded
 `(clock, q, pkLen)` paired with `F.encDiscreteLogInput` (`F.encSchnorrConcreteForkInput`): one
@@ -518,7 +433,7 @@ theorem exists_withinDiscreteLogControl_pbsConcreteForkingAdversary (F : PrimeOr
 
 private theorem coe_pbsConcreteError (q n m : ℕ) (ε_DL : ℝ≥0) :
     (pbsConcreteError q n m ε_DL : ℝ) =
-      ((9 * q + 2 : ℕ) : ℝ) / 2 ^ n + ((2 * q ^ 2 + q + 1 : ℕ) : ℝ) / 2 ^ m +
+      ((10 * q + 2 : ℕ) : ℝ) / 2 ^ n + ((4 * q ^ 2 + 7 * q + 1 : ℕ) : ℝ) / 2 ^ m +
         √(((q : ℝ) + 1) * (2 * (ε_DL : ℝ) + 2 / 2 ^ n)) := by
   unfold pbsConcreteError pbsSlack
   push_cast
@@ -553,6 +468,98 @@ open Cslib.Crypto.PrimeOrderGroupFamily
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapePTM
 open scoped ENNReal NNReal
 
+/-! ### Concrete adaptive two-session partial blindness and distinct-tag refutation -/
+
+/-- Combined two-session malicious signer, hash function, tag pair `(z₀, z₁)`, and distinguisher
+for computational word-level partial blindness. -/
+structure PbsWordBlindnessAdversary (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) where
+  /-- Public key. -/
+  pk : ∀ n, F.Carrier (d n)
+  /-- First-session info tag. -/
+  z₀ : ∀ n, F.Carrier (d n)
+  /-- Second-session info tag. -/
+  z₁ : ∀ n, F.Carrier (d n)
+  /-- First message word. -/
+  m₀ : ℕ → List Bool
+  /-- Second message word. -/
+  m₁ : ℕ → List Bool
+  /-- Hash function supplied to the user blinding step. -/
+  H : ℕ → List Bool → List Bool
+  /-- Initial signer state type. -/
+  St₀ : ℕ → Type
+  /-- Inter-session signer state type. -/
+  St₁ : ℕ → Type
+  /-- Final signer state type exposed to the distinguisher. -/
+  St₂ : ℕ → Type
+  /-- Arbitrary concurrent/interleaved stateful signer (no `ViewValid` requirement). -/
+  signer : ∀ n, PbsWordBlindSigner (F.Carrier (d n)) (St₀ n) (St₁ n) (St₂ n)
+  /-- Distinguisher receiving the signer/adversary two-session view `(chal₀, chal₁, st, sigs)`
+  (excluding the user's blinding coins and swap bit). -/
+  distinguish : ∀ n, PbsWordBlindnessView (St₂ n) → Game
+
+/-- Two-session word-level partial-blindness distinguishing experiment for swap bit `b`. -/
+@[expose] noncomputable def pbsTwoSessionWordExperiment (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (adv : PbsWordBlindnessAdversary F d) (b : Bool) (n : ℕ) : Game :=
+  (F.pbsTwoSessionDiffTagWordView n (d n) (adv.pk n) (adv.z₀ n) (adv.z₁ n)
+    (adv.m₀ n) (adv.m₁ n) (adv.H n) (adv.signer n) b).bind (adv.distinguish n)
+
+/-- **Concrete word-level adaptive concurrent two-session partial blindness**: without any
+`ViewValid` hypothesis or sequential-scheduling restriction on the signer, any resource predicate
+`Within` enforcing matching info tags `z₀ = z₁` yields distinguishing advantage at most `24 / 2 ^ n`
+(strictly `< 1` for `n ≥ 5`). -/
+theorem pbsTwoSession_indistinguishableWithin (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    {Resource : Type*} (Within : ℕ → Resource → PbsWordBlindnessAdversary F d → Prop)
+    (hTag : ∀ n r adv, Within n r adv → adv.z₀ n = adv.z₁ n) :
+    Game.IndistinguishableWithin
+      (pbsTwoSessionWordExperiment F d · false)
+      (pbsTwoSessionWordExperiment F d · true)
+      Within (fun n _ => (24 / 2 ^ n : ℝ≥0)) := by
+  intro n r adv hw
+  have hz := hTag n r adv hw
+  simpa only [pbsTwoSessionWordExperiment, ← hz, pbsTwoSessionWordView, pbsTwoSessionWordGame] using
+    F.advantage_pbsTwoSessionWordGame_le n (d n) (adv.pk n) (adv.z₀ n) (adv.m₀ n) (adv.m₁ n)
+      (adv.H n) (adv.signer n) (adv.distinguish n)
+
+/-- Explicit concrete adversary separating `pbsTwoSessionWordExperiment` whenever `z₀ ≠ 0`,
+`z₁ ≠ 0`, and `z₀ ≠ z₁`. -/
+@[expose] noncomputable def pbsDiffTagAdversary (F : DecodablePrimeOrderGroupFamily)
+    (d : ℕ → F.Desc) (z₀ z₁ : ∀ n, F.Carrier (d n)) : PbsWordBlindnessAdversary F d where
+  pk n := F.generator (d n)
+  z₀ := z₀
+  z₁ := z₁
+  m₀ _ := []
+  m₁ _ := []
+  H n := F.pbsDiffTagHash (d n) (z₀ n)
+  St₀ _ := Unit
+  St₁ _ := List Bool
+  St₂ _ := Unit
+  signer n := F.pbsDiffTagSigner (d n)
+  distinguish n := F.pbsDiffTagDistinguisher (d n) (z₀ n)
+
+/-- Exact distinguishing advantage `1` of `pbsDiffTagAdversary` whenever `z₀ n ≠ 0`, `z₁ n ≠ 0`,
+and `z₀ n ≠ z₁ n`. -/
+theorem advantage_pbsDiffTagAdversary_eq_one (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    {z₀ z₁ : ∀ n, F.Carrier (d n)} {n : ℕ}
+    (hz₀ : z₀ n ≠ 0) (hz₁ : z₁ n ≠ 0) (hz : z₀ n ≠ z₁ n) :
+    Game.advantage
+      (pbsTwoSessionWordExperiment F d (pbsDiffTagAdversary F d z₀ z₁) false n)
+      (pbsTwoSessionWordExperiment F d (pbsDiffTagAdversary F d z₀ z₁) true n) = 1 :=
+  F.advantage_pbsDiffTag_eq_one n (d n) hz₀ hz₁ hz
+
+/-- **Concrete refutation of distinct-tag partial blindness**: for any resource predicate `Within`
+satisfied at `(n, r)` by `pbsDiffTagAdversary` with `z₀ n ≠ 0`, `z₁ n ≠ 0`, `z₀ n ≠ z₁ n`, and
+bound `ε n r < 1`, concrete partial blindness fails. -/
+theorem not_pbsDiffTag_indistinguishableWithin (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc)
+    {z₀ z₁ : ∀ n, F.Carrier (d n)} {Resource : Type*}
+    {Within : ℕ → Resource → PbsWordBlindnessAdversary F d → Prop} {ε : ℕ → Resource → ℝ≥0}
+    {n : ℕ} {r : Resource} (hz₀ : z₀ n ≠ 0) (hz₁ : z₁ n ≠ 0) (hz : z₀ n ≠ z₁ n)
+    (hw : Within n r (pbsDiffTagAdversary F d z₀ z₁)) (hε : ε n r < 1) :
+    ¬ Game.IndistinguishableWithin
+        (pbsTwoSessionWordExperiment F d · false)
+        (pbsTwoSessionWordExperiment F d · true) Within ε := by
+  refine Game.IndistinguishableWithin.not_of_lt n r (pbsDiffTagAdversary F d z₀ z₁) hw ?_
+  rwa [advantage_pbsDiffTagAdversary_eq_one F d hz₀ hz₁ hz]
+
 section ConcreteSecurity
 
 private theorem keyGen_length_le_of_pair_le (F : DecodablePrimeOrderGroupFamily) (n pkLen m : ℕ)
@@ -561,9 +568,7 @@ private theorem keyGen_length_le_of_pair_le (F : DecodablePrimeOrderGroupFamily)
       (encPbsKeyPairWord (F.encode d u, F.encode d v)).length ≤ pkLen) :
     ∀ keys ∈ (F.pbsStaticInfoNativeROMScheme n d m).keyGen.support, keys.1.length ≤ pkLen := by
   intro keys hkeys
-  unfold pbsStaticInfoNativeROMScheme pbsStaticInfoEncodedROMScheme pbsStaticInfoKeyGen at hkeys
-  simp only [ProbComp.eval_bind, eval_schnorrSigKeyGen, ProbComp.eval_pure] at hkeys
-  supp_cases hkeys with ⟨_, ⟨x, -, rfl⟩, _, ⟨α, -, rfl⟩, rfl⟩
+  obtain ⟨x, α, -, -, -, -, rfl⟩ := F.exists_of_mem_support_pbsStaticInfoKeyGen n d hkeys
   exact hpk (x • F.generator d) (α • F.generator d)
 
 /-- **Unblinded static-info concrete ROM EUF-CMA bound** for `pbsStaticInfoNativeROMScheme`
@@ -610,16 +615,22 @@ theorem succProbability_wordEufCmaGame_pbsStaticInfoNativeROMScheme_le
     (fun y tape hcoins trs htrs answers default =>
       PrimeOrderGroupFamily.eval_pbsConcreteForkPass F.toPrimeOrderGroupFamily machine n clock q
         pkLen d hm y tape hcoins trs (by omega) answers default)
-  have hq_le : (q * (q + q) : ℝ) / F.order d ≤ q * (q + q) / 2 ^ width n :=
+  have hq_le : ((2 * q + 3) * (q + q) : ℝ) / F.order d ≤ (2 * q + 3) * (q + q) / 2 ^ width n :=
     div_le_div_of_nonneg_left (by positivity) (by positivity) (by exact_mod_cast hm)
   rw [← NNReal.coe_le_coe, PrimeOrderGroupFamily.coe_pbsConcreteError, heq]
-  have hδ : ((((3 * q + 2 : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0) : ℝ≥0) : ℝ) =
-      (3 * q + 2 : ℝ) / 2 ^ n := by push_cast; ring
+  have hδ : ((((4 * q + 2 : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0) : ℝ≥0) : ℝ) =
+      (4 * q + 2 : ℝ) / 2 ^ n := by
+    push_cast
+    ring
   rw [hδ] at hworld
-  have hnum1 : ((9 * q + 2 : ℕ) : ℝ) / 2 ^ n =
-      (q + q : ℝ) * (3 / 2 ^ n) + (3 * q + 2 : ℝ) / 2 ^ n := by push_cast; ring
-  have hnum2 : ((2 * q ^ 2 + q + 1 : ℕ) : ℝ) / 2 ^ width n =
-      (q * (q + q) : ℝ) / 2 ^ width n + (q + 1 : ℝ) / 2 ^ width n := by push_cast; ring
+  have hnum1 : ((10 * q + 2 : ℕ) : ℝ) / 2 ^ n =
+      (q + q : ℝ) * (3 / 2 ^ n) + (4 * q + 2 : ℝ) / 2 ^ n := by
+    push_cast
+    ring
+  have hnum2 : ((4 * q ^ 2 + 7 * q + 1 : ℕ) : ℝ) / 2 ^ width n =
+      ((2 * q + 3) * (q + q) : ℝ) / 2 ^ width n + (q + 1 : ℝ) / 2 ^ width n := by
+    push_cast
+    ring
   change (Game.succProbability (eufCmaGame (F.pbsWordROMScheme d hm)
     (F.pbsDecodedForger d A)) : ℝ) ≤ _ at hforgery
   simp only [discreteLogGame] at hforgery ⊢

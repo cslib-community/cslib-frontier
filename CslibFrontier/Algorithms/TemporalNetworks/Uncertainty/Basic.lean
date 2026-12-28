@@ -36,7 +36,9 @@ The definitions are those of [Hunsberger2016][Hunsberger2016]: Definition 4 (`ST
 `STNU.WellFormed`), 5 (`STNU.IsSituation`), 8 and 9 (`STNU.IsViable`), 10 (`STNU.history`), 11
 (`STNU.IsDynamic`), 12 (`STNU.IsDynamicallyControllable`) and 24 (`STNU.HasEdge`), Table 1
 (`STNU.Rule`), and Definitions 25 (`STNU.Transforms`), 27 (`STNU.IsSemiReducible`) and 28
-(`STNU.HasSRNLoop`). They differ as follows.
+(`STNU.HasSRNLoop`). `STNU.IsSemiReducibleLength` holds for the lengths of semi-reducible paths,
+of which Lemma 12 takes the least, and `STNU.IsSemiReducibleDistance` for the matrix of Definition
+40. They differ as follows.
 
 * Times and bounds lie in a linearly ordered commutative group instead of the reals.
 * The bounds of a link may be equal, where the source has `x < y`.
@@ -262,17 +264,12 @@ def rankedDuration [Zero G] [DecidableEq G] (d : G) : G ×ₗ ℤ := toLex (d, i
 
 /-- Ranked durations are positive. -/
 theorem rankedDuration_pos [Zero G] [LinearOrder G] {d : G} (h : 0 ≤ d) :
-    0 < rankedDuration d := by
-  rcases h.lt_or_eq with h | rfl
-  · exact Prod.Lex.toLex_lt_toLex.mpr (.inl h)
-  · exact Prod.Lex.toLex_lt_toLex.mpr (.inr ⟨rfl, by simp⟩)
+    0 < rankedDuration d :=
+  Prod.Lex.toLex_lt_toLex.mpr <| h.lt_or_eq.elim .inl fun h' => .inr ⟨h', by simp [← h']⟩
 
 /-- A longer duration has a longer ranked duration. -/
-theorem rankedDuration_mono [Zero G] [LinearOrder G] : Monotone (rankedDuration (G := G)) := by
-  intro a b h
-  rcases h.lt_or_eq with h | rfl
-  · exact Prod.Lex.toLex_le_toLex.mpr (.inl h)
-  · exact le_rfl
+theorem rankedDuration_mono [Zero G] [LinearOrder G] : Monotone (rankedDuration (G := G)) :=
+  fun _ _ h => h.lt_or_eq.elim (fun h => Prod.Lex.toLex_le_toLex.mpr (.inl h)) fun h => h ▸ le_rfl
 
 /-- A strategy is *causal* if it reacts at once to what happened before. It gives every time-point a
 time and a rank, which orders the events of one instant. -/
@@ -365,6 +362,20 @@ def HasSRNLoop [AddCommGroup G] [LE G] [LT G] (N : STNU V K G)
   ∃ u es, (edgeGraph V K G).IsWalk N.HasEdge u u es ∧ N.IsSemiReducible es r ∧
     (edgeGraph V K G).walkWeight es < 0
 
+/-- Some semi-reducible path from `u` to `v` has length `w`. The empty path is one from `u` to
+`u`. -/
+def IsSemiReducibleLength [AddCommGroup G] [LE G] [LT G] (N : STNU V K G) (u v : V) (w : G)
+    (r : Reaction := .delayed) : Prop :=
+  ∃ es, (edgeGraph V K G).IsWalk N.HasEdge u v es ∧ N.IsSemiReducible es r ∧
+    (edgeGraph V K G).walkWeight es = w
+
+/-- `D u v` is the length of a shortest semi-reducible path from `u` to `v`, or `⊤` if there is no
+semi-reducible path. -/
+structure IsSemiReducibleDistance [AddCommGroup G] [LE G] [LT G] (N : STNU V K G)
+    (D : V → V → WithTop G) (r : Reaction := .delayed) : Prop where
+  le {u v : V} {w : G} : N.IsSemiReducibleLength u v w r → D u v ≤ w
+  attained {u v : V} {w : G} : D u v = w → N.IsSemiReducibleLength u v w r
+
 section
 
 variable [AddCommGroup G] [LE G] [LT G] {N : STNU V K G} {r : Reaction}
@@ -380,8 +391,7 @@ private theorem Rule.isWalk {es : List (Edge V K G)} {e : Edge V K G} (h : N.Rul
     {bs : List (Edge V K G)} (hw : (edgeGraph V K G).IsWalk (fun _ => True) u v (es ++ bs)) :
     (edgeGraph V K G).IsWalk (fun _ => True) u v (e :: bs) ∧
       (edgeGraph V K G).walkWeight es = e.weight := by
-  cases h <;>
-    simp_all [ArcGraph.IsWalk, ArcGraph.walkWeight, edgeGraph]
+  cases h <;> simp_all [ArcGraph.IsWalk, ArcGraph.walkWeight, edgeGraph]
 
 omit [AddCommGroup G] in
 /-- A property of edges that the rules preserve is preserved by transformations. -/
@@ -391,9 +401,7 @@ theorem Transforms.forall_mem [AddGroup G] {P : Edge V K G → Prop}
   obtain ⟨as, ⟨es, _⟩, bs, ⟨e, rfl, hr⟩, rfl, rfl⟩ := h
   simp only [List.mem_append, List.mem_singleton] at hes ⊢
   rintro e' ((he | rfl) | he)
-  · exact hes _ (.inl (.inl he))
-  · exact hP hr fun e he => hes e (.inl (.inr he))
-  · exact hes _ (.inr he)
+  exacts [hes _ (.inl (.inl he)), hP hr fun e he => hes e (.inl (.inr he)), hes _ (.inr he)]
 
 /-- Transformations preserve the endpoints and the length of a path. -/
 theorem Transforms.isWalk {es es' : List (Edge V K G)} (h : N.Transforms r es es') {u v : V}
@@ -404,13 +412,12 @@ theorem Transforms.isWalk {es es' : List (Edge V K G)} (h : N.Transforms r es es
   simp only [List.append_assoc, List.singleton_append] at hw hr ⊢
   induction as generalizing u with
   | nil =>
-    have := hr.isWalk hw
-    exact ⟨this.1, by simp only [List.nil_append, ArcGraph.walkWeight_append,
-      ArcGraph.walkWeight_cons, this.2]; rfl⟩
+    obtain ⟨h₁, h₂⟩ := hr.isWalk hw
+    exact ⟨h₁, by simpa [edgeGraph] using h₂.symm⟩
   | cons a as ih =>
     obtain ⟨h1, h2, h3⟩ := hw
-    have := ih h3
-    exact ⟨⟨h1, h2, this.1⟩, by simpa using this.2⟩
+    obtain ⟨w₁, w₂⟩ := ih h3
+    exact ⟨⟨h1, h2, w₁⟩, by simpa using w₂⟩
 
 /-- Any number of transformations preserve the endpoints and the length of a path, and a property of
 its edges that the rules preserve. -/
@@ -424,7 +431,8 @@ theorem isWalk_of_reflTransGen_transforms {P : Edge V K G → Prop}
   | refl => exact ⟨hw.mono fun _ _ => trivial, rfl, fun e he => hw.mem e he⟩
   | tail _ h ih =>
     obtain ⟨h₁, h₂, h₃⟩ := ih
-    exact ⟨(h.isWalk h₁).1, (h.isWalk h₁).2.trans h₂, h.forall_mem hP h₃⟩
+    obtain ⟨w₁, w₂⟩ := h.isWalk h₁
+    exact ⟨w₁, w₂.trans h₂, h.forall_mem hP h₃⟩
 
 end
 

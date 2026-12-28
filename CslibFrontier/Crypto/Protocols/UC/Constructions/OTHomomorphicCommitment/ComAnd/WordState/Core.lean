@@ -377,12 +377,14 @@ abbrev FComAndRoutedSpecW :=
     | _ => s) s
 
 /-- Word-state mirror of `simSyncProof` (auxiliary commitment bits resolved lazily via `auxBit?`).
--/
+Records only operand slots below `c`, which every reachable `fHComAnd` reply satisfies, so the state
+growth does not depend on the reply length. -/
 @[expose] def simSyncProofWord (C : Finset (Fin 2)) (c : ℕ) (sender : Fin 2) (idD : ℕ)
     (s : ComAndSimWordState) : ProbOracleComp FComAndRoutedSpecW ComAndSimWordState :=
   syncIfWord (sender ∈ C || s.prover sender idD ≠ .idle || !(idD < c))
     (.queryAnd sender idD) (fun
-    | some (.andVerified _ idA idB _) => s.setProver sender idD (.committed idA idB)
+    | some (.andVerified _ idA idB _) =>
+      if idA < c && idB < c then s.setProver sender idD (.committed idA idB) else s
     | _ => s) s
 
 /-- Word-state mirror of `simSyncSlot`. -/
@@ -407,7 +409,9 @@ abbrev FComAndRoutedSpecW :=
   maybeQueryNetWord fwd (.inr (.hcom ⟨sender, bq⟩))
   return (.inr (.inr (.inr res.1)), res.2)
 
-/-- Single-activation word-state handler matching `comAndSimHandle`. -/
+/-- Single-activation word-state handler matching `comAndSimHandle`. `finishVerify` forwards
+`proveAnd` only for operand slots below `c`, where it can have an effect, so the length of every
+outgoing request is bounded independently of the stored state. -/
 @[expose] def comAndSimWordHandle (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (q : RoutedNetQ 2 HComAndInput ComAndFullNetQ) :
     StateT ComAndSimWordState (ProbOracleComp FComAndRoutedSpecW)
@@ -461,7 +465,8 @@ abbrev FComAndRoutedSpecW :=
         if (s.simHCom.bank sender).aborted then pure (.inr (.inl .ack), s)
         else match evalVerifyAuxWord C c κ s sender idD idA idB es κ with
           | .accepted => do
-            maybeQueryNetWord (decide (sender ∈ C)) (.inl (sender, .proveAnd idA idB idD))
+            maybeQueryNetWord (sender ∈ C && idA < c && idB < c)
+              (.inl (sender, .proveAnd idA idB idD))
             let _ ← queryNet (.inr (.deliverAnd sender idD))
             return (.inr (.inl .ack), s.verifyVerifier sender idD)
           | .rejected => do

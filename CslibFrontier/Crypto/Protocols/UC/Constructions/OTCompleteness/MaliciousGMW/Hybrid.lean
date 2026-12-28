@@ -29,7 +29,8 @@ laws used by `Simulation.lean` and `Completeness.lean`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.queriesSatisfy_maliciousGMWAuthHybridHandle`,
+* `Cslib.Crypto.Protocols.UC.gmwHybridBudget_eq`,
+  `Cslib.Crypto.Protocols.UC.queriesSatisfy_maliciousGMWAuthHybridHandle`,
   `Cslib.Crypto.Protocols.UC.isQueryBounded_maliciousGMWAuthHybridHandle`,
   `Cslib.Crypto.Protocols.UC.maliciousGMWAuthHybrid_polyBounded`,
   `Cslib.Crypto.Protocols.UC.maliciousGMWAuthProtocol_polyBounded`: query and budget bounds.
@@ -198,6 +199,14 @@ def gmwHybridBudget (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) : ℕ :=
   max ((gmwWireSpec n wIn wOut C).length + (gmwOpenSpec n wIn wOut C).length) (wOut + 1)
 
+/-- `gmwHybridBudget` expands to
+`max ((gmwWireSpec n wIn wOut C).length + n * (wOut + 1)) (wOut + 1)`. -/
+theorem gmwHybridBudget_eq (n wIn wOut : ℕ)
+    (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
+    gmwHybridBudget n wIn wOut C =
+      max ((gmwWireSpec n wIn wOut C).length + n * (wOut + 1)) (wOut + 1) := by
+  simp [gmwHybridBudget, gmwOpenSpec, gmwPartyOpenWires_eq]
+
 /-- Every activation of `maliciousGMWAuthHybridHandle` issues at most `gmwHybridBudget n wIn wOut C`
 oracle queries. -/
 theorem isQueryBounded_maliciousGMWAuthHybridHandle (n wIn wOut : ℕ)
@@ -232,6 +241,12 @@ theorem maliciousGMWAuthProtocol_polyBounded (n wIn wOut : ℕ)
   simpa [maliciousGMWAuthProtocol, mul_zero, add_zero] using h
 
 /-! ### Command-list laws -/
+
+private theorem applyAuthCmds_canAbort {n : ℕ} (i : Fin n) (cmds : List (AuthGMWInput n))
+    (s : AuthGMWState n) : (applyAuthCmds i cmds s).canAbort = s.canAbort := by
+  induction cmds generalizing s with
+  | nil => rfl
+  | cons cmd rest ih => exact (ih _).trans (AuthGMWState.onInput_canAbort i cmd s)
 
 private theorem applyAuthCmds_inBounds {n M : ℕ} (i : Fin n) (cmds : List (AuthGMWInput n))
     (s : AuthGMWState n) (hs : s.InBounds M) : (applyAuthCmds i cmds s).InBounds M := by
@@ -557,7 +572,8 @@ noncomputable def gmwRealState {n wIn wOut : ℕ}
 theorem gmwRealMachine_init {n wIn wOut : ℕ}
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (κ : ℕ) (Cset : Finset (Fin n)) :
     (gmwRealMachine n wIn wOut C κ Cset).init =
-      pure (gmwRealState C κ Cset (fun _ : Fin n => false) { cap := gmwCapVal n wIn wOut C }) := by
+      pure (gmwRealState C κ Cset (fun _ : Fin n => false)
+        { cap := gmwCapVal n wIn wOut C, canAbort := decide Cset.Nonempty }) := by
   dsimp only [gmwRealMachine, gmwRealState, corruptRouter, maliciousGMWAuthProtocol, compose,
     Machine.comp, hybridWrap, hybridWrapWith, maliciousGMWAuthHybrid, IdealFunctionality.toProtocol,
     fAuthGMW, gmwCap]
@@ -607,6 +623,7 @@ theorem gmwRealMachine_handle_inl_notMem_input {n wIn wOut : ℕ}
       (st i = true → a' = a) ∧
       (st i = false →
         a'.cap = a.cap ∧ a'.wires = a.wires ∧ a'.opened = a.opened ∧ a'.aborted = a.aborted ∧
+        a'.canAbort = a.canAbort ∧
         (a.InBounds (gmwCapVal n wIn wOut C) → a'.InBounds (gmwCapVal n wIn wOut C)) ∧
         (∀ w j, a'.wireCmd w j = if j = i then gmwSpecOp n wIn wOut C w else a.wireCmd w j) ∧
         (∀ w j, a'.inputVal w j =
@@ -633,7 +650,8 @@ theorem gmwRealMachine_handle_inl_notMem_input {n wIn wOut : ℕ}
       uc_norm [runFrom_sendAuthCmds κ Cset hi]
     · obtain ⟨hc, hw, ho, hab, hcmd, hin, hov⟩ :=
         applyAuthCmds_gmwPartyCmds i x hcap (hfree hstf) (hin0 hstf) (hov0 hstf)
-      exact ⟨hc, hw, ho, hab, applyAuthCmds_inBounds i _ a, hcmd, hin, hov⟩
+      exact ⟨hc, hw, ho, hab, applyAuthCmds_canAbort i _ a, applyAuthCmds_inBounds i _ a,
+        hcmd, hin, hov⟩
 
 /-- Honest party `i ∉ Cset` polling `.query` on `gmwRealMachine` returns `gmwDecodedOpenOut`
 without mutating state. -/

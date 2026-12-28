@@ -7,19 +7,25 @@ Authors: Christian Reitwiessner, Samuel Schlesinger, Olivia Daniels
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Circuit.Boolean.PPoly.Closure
+import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Amplification
+import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Closure
 import CslibFrontier.Computability.Complexity.Classes.NP.Image
 import CslibFrontier.Computability.Complexity.Classes.Oracle.BennettGill
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Hemachandra
 import CslibFrontier.Computability.Complexity.Classes.Oracle.PartialOracle
+import CslibFrontier.Computability.Complexity.Classes.PH.Delta
+import CslibFrontier.Computability.Complexity.Classes.PH.LowHierarchy
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Init
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Oracle Basic Witnesses (Bennett-Gill, Partial Oracles, and Hemachandra)
+# Oracle Basic Witnesses (Bennett-Gill, Partial Oracles, Hemachandra, and Low/High Hierarchies)
 
 Consolidated concrete witnesses for Bennett-Gill random oracles, partial oracle definiteness,
-and Hemachandra's theorem (`P^{NP[O(log n)]} = P^{NP}_{tt}`).
+Hemachandra's theorem (`P^{NP[O(log n)]} = P^{NP}_{tt}`), `AM` closure boundaries,
+Schöning's low/high hierarchies in `NP`, and `DeltaP` / `ThetaP`.
 -/
 
 set_option linter.privateModule false
@@ -222,3 +228,115 @@ example :
   exact ⟨rfl, by simp [A], rfl, by simp [B], hred.PWithOracleQueries_subset encBits hself⟩
 
 end CslibFrontierTests.Computability.Complexity.Classes.Oracle.Hemachandra
+
+namespace CslibFrontierTests.LowHierarchy
+
+open Cslib.Circuits.Boolean Cslib.Complexity _root_.Turing.MultiTapeTM
+
+private theorem singleton_true_mem_P : ({[true]} : Set (List Bool)) ∈ P encBits :=
+  ⟨fun w => decide (w = [true]), by fun_prop, fun _ => by simp⟩
+
+private theorem image_SAT_mem_HighP_zero : encCNF '' SAT ∈ HighP 0 :=
+  mem_HighP_zero_iff_SAT_mem_PWithOracle.mpr
+    ⟨image_SAT_mem_NP,
+      (show PolyTimeReducible encCNF encBits SAT (encCNF '' SAT) from
+        ⟨encCNF, by fun_prop, fun _ => by simp [encCNF.injective.eq_iff]⟩).mem_PWithOracle
+        (mem_PWithOracle_self _)⟩
+
+example : ({[true]} : Set (List Bool)) ∈ LowP 0 :=
+  LowP_zero.symm ▸ singleton_true_mem_P
+
+example : ({[true]} : Set (List Bool)) ∈ LowP 1 :=
+  LowP_one.symm ▸ ⟨P_subset_NP singleton_true_mem_P, P_subset_coNP singleton_true_mem_P⟩
+
+example : SigmaPWithOracle ({[true]} : Set (List Bool)) 2 encCNF = SigmaP 2 encCNF :=
+  SigmaPWithOracle_eq_SigmaP_of_mem_LowP
+    (NP_inter_SPARSE_subset_LowP_two
+      ⟨P_subset_NP singleton_true_mem_P, (Set.finite_singleton [true]).mem_SPARSE⟩) encCNF
+
+example : SigmaPWithOracle ({[true]} : Set (List Bool)) 3 encCNF = SigmaP 3 encCNF :=
+  SigmaPWithOracle_eq_SigmaP_of_mem_LowP
+    (NP_inter_PPolyOn_subset_LowP_three
+      ⟨P_subset_NP singleton_true_mem_P, P_subset_PPolyOn singleton_true_mem_P⟩) encCNF
+
+example : SigmaPWithOracle (encGraphIsomorphism '' GraphIsomorphism) 2 encCNF = SigmaP 2 encCNF :=
+  SigmaPWithOracle_eq_SigmaP_of_mem_LowP image_GraphIsomorphism_mem_LowP_two encCNF
+
+example (hPH : PH encBits ≠ SigmaP 2 encBits) :
+    encGraphIsomorphism '' GraphIsomorphism ∉ HighP 2 := fun hHigh =>
+  hPH (PH_eq_SigmaP_of_mem_LowP_inter_HighP ⟨image_GraphIsomorphism_mem_LowP_two, hHigh⟩ encBits)
+
+example : SigmaPWithOracle (encCNF '' SAT) 1 encBits = SigmaP 2 encBits :=
+  SigmaPWithOracle_eq_SigmaP_succ_of_mem_HighP le_rfl
+    (HighP_mono (Nat.zero_le 1) image_SAT_mem_HighP_zero) encBits
+
+example (hPH : PH encBits ≠ SigmaP 0 encBits) : encCNF '' SAT ∉ LowP 0 := fun hLow =>
+  Set.disjoint_left.mp (disjoint_LowP_HighP_iff.mpr hPH) hLow image_SAT_mem_HighP_zero
+
+example : (Set.univ : Set (List Bool)) ∈ AM encBits := by
+  have h := mem_AM_of_forall_lt (enc := encBits) (N := fun _ => 0) (by fun_prop)
+    (NP_subset_AM (P_subset_NP (empty_mem_P (enc := encProd encBits encUnary))))
+  convert h using 1
+  ext w
+  simp
+
+example : ({[true]} : Set (List Bool)) ∈ AM encBits := by
+  convert union_mem_AM_of_mem_P singleton_true_mem_P
+    (NP_subset_AM (P_subset_NP (empty_mem_P (enc := encBits)))) using 1
+  simp
+
+end CslibFrontierTests.LowHierarchy
+
+namespace CslibFrontierTests.PH.Delta
+
+open Cslib.Complexity _root_.Turing.MultiTapeTM
+
+private theorem singleton_true_mem_P : ({[true]} : Set (List Bool)) ∈ P encBits :=
+  ⟨fun w => decide (w = [true]), by fun_prop, fun _ => by simp⟩
+
+/-- Unconditional identifications and inclusions for `Θₖᴾ` and `Δₖᴾ`:
+`Δ₀ᴾ = Θ₀ᴾ = P`, `Δ₂ᴾ = P^{NP}`, `Θ₂ᴾ = PNPLog`, `Θ₃ᴾ = P^{NP^{NP}[O(log n)]} ⊆ Δ₃ᴾ = P^{NP^{NP}}
+⊆ Σ₃ᴾ ∩ Π₃ᴾ ⊆ PH`. -/
+example :
+    DeltaP 0 encBits = P encBits ∧
+      ThetaP 0 encBits = P encBits ∧
+      DeltaP 2 encBits = (⋃ A ∈ NP encBits, PWithOracle A encBits) ∧
+      ThetaP 2 encBits = PNPLog encBits ∧
+      ThetaP 3 encBits =
+        (⋃ A ∈ (⋃ B ∈ NP encBits, NPWithOracle B encBits),
+          ⋃ c : ℕ, PWithOracleQueries A (fun n => c * Nat.log 2 n + c) encBits) ∧
+      DeltaP 3 encBits =
+        (⋃ A ∈ (⋃ B ∈ NP encBits, NPWithOracle B encBits), PWithOracle A encBits) ∧
+      ThetaP 3 encBits ⊆ DeltaP 3 encBits ∧
+      DeltaP 3 encBits ⊆ SigmaP 3 encBits ∩ PiP 3 encBits ∧
+      ThetaP 3 encBits ⊆ PH encBits ∧
+      DeltaP 3 encBits ⊆ PH encBits :=
+  ⟨DeltaP_zero encBits, ThetaP_zero encBits, DeltaP_two encBits, ThetaP_two encBits,
+    ThetaP_three_eq_iUnion_NPWithOracle encBits, DeltaP_three_eq_iUnion_NPWithOracle encBits,
+    ThetaP_subset_DeltaP 3 encBits, DeltaP_succ_subset_SigmaP_inter_PiP 2 encBits,
+    ThetaP_subset_PH 3 encBits, DeltaP_subset_PH 3 encBits⟩
+
+/-- Concrete membership check: `{[true]} ∈ P ⊆ Σ₂ᴾ ⊆ Θ₃ᴾ ⊆ Δ₃ᴾ`, and both `Θ₃ᴾ` and `Δ₃ᴾ` are
+closed under complement. -/
+example :
+    ({[true]} : Set (List Bool)) ∈ ThetaP 3 encBits ∧
+      ({[true]} : Set (List Bool))ᶜ ∈ ThetaP 3 encBits ∧
+      ({[true]} : Set (List Bool)) ∈ DeltaP 3 encBits ∧
+      ({[true]} : Set (List Bool))ᶜ ∈ DeltaP 3 encBits := by
+  have hS2 : ({[true]} : Set (List Bool)) ∈ SigmaP 2 encBits :=
+    SigmaP_subset_SigmaP_succ 1 (SigmaP_one ▸ P_subset_NP singleton_true_mem_P)
+  have hT3 : ({[true]} : Set (List Bool)) ∈ ThetaP 3 encBits :=
+    SigmaP_union_PiP_subset_ThetaP_succ 2 encBits (Or.inl hS2)
+  have hD3 : ({[true]} : Set (List Bool)) ∈ DeltaP 3 encBits :=
+    ThetaP_subset_DeltaP 3 encBits hT3
+  exact ⟨hT3, compl_mem_ThetaP hT3, hD3, compl_mem_DeltaP hD3⟩
+
+/-- Base-level (`k = 0`) inclusion: the difference hierarchy over `Σ₀ᴾ = P` and `Σ₀ᴾ ∪ Π₀ᴾ` lie
+in `Θ₁ᴾ` without any `1 ≤ k` side condition. -/
+example (m : ℕ) :
+    differenceHierarchy (SigmaP 0 encBits) m ⊆ ThetaP 1 encBits ∧
+      SigmaP 0 encBits ∪ PiP 0 encBits ⊆ ThetaP 1 encBits :=
+  ⟨differenceHierarchy_SigmaP_subset_ThetaP_succ 0 encBits m,
+    SigmaP_union_PiP_subset_ThetaP_succ 0 encBits⟩
+
+end CslibFrontierTests.PH.Delta

@@ -13,7 +13,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegRank
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Data.Finset.CardCover
-import Mathlib.Data.Fintype.Prod
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 
@@ -184,15 +184,14 @@ theorem HasUnambiguousRectangles.nonnegRank_le (R : Type*) [Semiring R] [Partial
     (Communication.communicationMatrix R M).nonnegRank ≤ k := by
   simpa using (h.hasNonnegFactorization R).nonnegRank_le
 
-/-- An unambiguous `k`-rectangle cover bounds the matrix rank over any commutative ring with the
-strong rank condition by `k`. -/
-theorem HasUnambiguousRectangles.rank_le (R : Type*) [CommRing R] [StrongRankCondition R]
-    [Finite n] {M : Matrix m n Bool} {k : ℕ} (h : HasUnambiguousRectangles M k) :
+/-- An unambiguous `k`-rectangle cover bounds the matrix rank over any commutative semiring with
+the strong rank condition by `k`. -/
+theorem HasUnambiguousRectangles.rank_le (R : Type*) [CommSemiring R] [StrongRankCondition R]
+    {M : Matrix m n Bool} {k : ℕ} (h : HasUnambiguousRectangles M k) :
     (Communication.communicationMatrix R M).rank ≤ k := by
   obtain ⟨row, col, hcov⟩ := h
   rw [← hcov.mul_eq_communicationMatrix R]
-  exact (Matrix.rank_mul_le_right _ _).trans
-    ((Matrix.rank_le_card_height _).trans_eq (Fintype.card_fin k))
+  exact (Cslib.ForMathlib.Matrix.rank_mul_le_card _ _).trans_eq (Fintype.card_fin k)
 
 open Finset in
 /-- **Mixed-cut rectangle product** (original). If every local transfer matrix `M i` admits an
@@ -575,8 +574,7 @@ theorem rank_andXorMatrix (R : Type*) [CommRing R] [StrongRankCondition R] :
     (Communication.communicationMatrix R andXorMatrix).rank = 3 := by
   apply le_antisymm
   · rw [← andXorLeft_mul_andXorRight R]
-    exact (Matrix.rank_mul_le_right _ _).trans
-      ((Matrix.rank_le_card_height _).trans_eq (Fintype.card_fin 3))
+    exact (Cslib.ForMathlib.Matrix.rank_mul_le_card _ _).trans_eq (Fintype.card_fin 3)
   · calc 3 = (1 : Matrix (Fin 3) (Fin 3) R).rank := by simp
       _ = (andXorRowSel R * Communication.communicationMatrix R andXorMatrix *
             andXorColInv R).rank := by
@@ -635,8 +633,7 @@ theorem rank_signMatrix_andXorMatrix_real :
     (Communication.signMatrix ℝ andXorMatrix).rank = 2 := by
   apply le_antisymm
   · rw [← andXorSignLeft_mul_andXorSignRight]
-    exact (Matrix.rank_mul_le_right _ _).trans
-      ((Matrix.rank_le_card_height _).trans_eq (Fintype.card_fin 2))
+    exact (Cslib.ForMathlib.Matrix.rank_mul_le_card _ _).trans_eq (Fintype.card_fin 2)
   · calc 2 = (1 : Matrix (Fin 2) (Fin 2) ℝ).rank := by simp
       _ = (andXorSignRowSel * Communication.signMatrix ℝ andXorMatrix *
             andXorSignColInv).rank := by rw [andXorSignRowSel_mul_andXorSignColInv]

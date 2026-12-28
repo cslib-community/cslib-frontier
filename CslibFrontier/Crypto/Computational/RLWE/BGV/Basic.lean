@@ -48,14 +48,18 @@ No primary-source internal theorem/section locators or `register_result` entries
 * `Cslib.Crypto.RLWE.BGV.encryptMod`, `Cslib.Crypto.RLWE.BGV.encrypt`,
   `Cslib.Crypto.RLWE.BGV.decrypt`: shared modular-error LSB BGV encryption, its integer-error
   specialization, and bounded-noise decryption.
+* `Cslib.Crypto.RLWE.BGV.bgvScalarMul`: BGV plaintext integer-scalar multiplication.
 
 ## Main results
 
 * `Cslib.Crypto.RLWE.BGV.abs_natSmul_coeffs_le`, `Cslib.Crypto.RLWE.BGV.abs_encrypt_phase_le`:
   scaling an integer polynomial by `t` and bounding fresh encryption phase
   `centerLiftPoly m + t • e` by `t / 2 + t * B_e`.
-* `Cslib.Crypto.RLWE.BGV.decrypt_correct`, `Cslib.Crypto.RLWE.BGV.decrypt_encrypt`: bounded-noise
-  BGV decryption correctness under `2 * ‖v‖_∞ < q`.
+* `Cslib.Crypto.RLWE.BGV.decrypt_correct`, `Cslib.Crypto.RLWE.BGV.decrypt_encrypt`,
+  `Cslib.Crypto.RLWE.BGV.phase_encrypt_add_shift`,
+  `Cslib.Crypto.RLWE.BGV.sub_natSmul_ne_self_of_not_dvd`: bounded-noise BGV decryption correctness
+  under `2 * ‖v‖_∞ < q`, the modular wrap-around phase identity under an additive `⌊q / t⌋ • u`
+  error shift, and non-triviality of the shifted residue when `¬ t ∣ q`.
 * `Cslib.Crypto.RLWE.BGV.add_phase_and_noise_le`, `Cslib.Crypto.RLWE.BGV.add_correct`: phase,
   noise bound, and decryption correctness for ciphertext addition `ct₁ + ct₂`.
 * `Cslib.Crypto.RLWE.BGV.mul_phase_and_noise_le`,
@@ -64,6 +68,8 @@ No primary-source internal theorem/section locators or `register_result` entries
 * `Cslib.Crypto.RLWE.BGV.automorphKeySwitch_phase_and_noise_le`,
   `Cslib.Crypto.RLWE.BGV.automorphKeySwitch_correct`: phase, sharp `ℓ_∞` noise bound, and
   decryption correctness for Galois automorphism key-switching with `t`-scaled keys.
+* `Cslib.Crypto.RLWE.BGV.bgvScalarMul_phase_and_noise_le`: phase and noise bound `c.natAbs * B`
+  for `bgvScalarMul`.
 
 ## References
 
@@ -178,6 +184,43 @@ theorem decrypt_encrypt {d t q B_e : ℕ} [NeZero t]
     decrypt t s (encrypt t s a e m) = m :=
   (decrypt_correct (t := t) s _ (centerLiftPoly m) e (phase_encrypt t s a e m) fun i =>
     two_mul_abs_lt_of_le (abs_encrypt_phase_le m he i) hq).trans (castPoly_centerLiftPoly m)
+
+/-- Adding `⌊q / t⌋ • u` (with `‖u‖_∞ ≤ 1`) to a `B_e`-bounded BGV encryption error `e` yields the
+exact phase representative `v = centerLiftPoly m + t • e - (q % t) • u` modulo `q`, reducing modulo
+`t` to `m - (q : ZMod t) • castPoly u` with `‖v‖_∞ ≤ t / 2 + t * B_e + q % t`. -/
+theorem phase_encrypt_add_shift {d t q B_e : ℕ} [NeZero t]
+    (s a : Negacyclic (ZMod q) d) (e u : Negacyclic ℤ d)
+    (he : ∀ i : Fin d, |e.coeffs i| ≤ B_e)
+    (hu : ∀ i : Fin d, |u.coeffs i| ≤ 1)
+    (m : Negacyclic (ZMod t) d) :
+    let v : Negacyclic ℤ d :=
+      centerLiftPoly m + (t : ℤ) • e - ((q % t : ℕ) : ℤ) • u
+    (encrypt t s a (e + ((q / t : ℕ) : ℤ) • u) m).phase s = castPoly v ∧
+      castPoly (q := t) v = m - (q : ZMod t) • castPoly u ∧
+      ∀ i : Fin d, |v.coeffs i| ≤ ((t / 2 + t * B_e + q % t : ℕ) : ℤ) := by
+  have hadd : ((t : ZMod q) * ((q / t : ℕ) : ZMod q)) + ((q % t : ℕ) : ZMod q) = 0 := by
+    rw [← Nat.cast_mul, ← Nat.cast_add, Nat.div_add_mod, ZMod.natCast_self]
+  refine ⟨?_, ?_, fun i => ?_⟩
+  · rw [phase_encrypt, smul_add, ← add_assoc, map_add, castPoly_smul_nat, castPoly_smul_nat,
+      smul_smul, eq_neg_of_add_eq_zero_left hadd, neg_smul, map_sub, castPoly_smul_nat,
+      sub_eq_add_neg]
+  · rw [map_sub, map_add, castPoly_centerLiftPoly, castPoly_smul_self, add_zero, castPoly_smul_nat,
+      ZMod.natCast_mod]
+  · have h2 := abs_natSmul_coeffs_le (t := q % t) (B := 1)
+      (by simpa only [Nat.cast_one] using hu) i
+    rw [mul_one] at h2
+    simpa only [Negacyclic.coeffs_sub, Pi.sub_apply, Nat.cast_add] using
+      (abs_sub _ _).trans (add_le_add (abs_encrypt_phase_le m he i) h2)
+
+/-- Subtracting `(q : ZMod t) • u` changes `m` whenever `u` has a unit coordinate `u.coeffs i = 1`
+and `¬ t ∣ q`. -/
+theorem sub_natSmul_ne_self_of_not_dvd {d t q : ℕ}
+    (m u : Negacyclic (ZMod t) d) (i : Fin d) (hu : u.coeffs i = 1) (hdvd : ¬ t ∣ q) :
+    m - (q : ZMod t) • u ≠ m := fun heq => by
+  have h0 := congrArg (fun p : Negacyclic (ZMod t) d => p.coeffs i) (sub_eq_self.mp heq)
+  simp only [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, hu, mul_one,
+    Negacyclic.coeffs_zero, Pi.zero_apply, ZMod.natCast_eq_zero_iff] at h0
+  exact hdvd h0
 
 /-! ### `t`-Scaled Key-Switching Keys and Homomorphic Operations -/
 
@@ -320,5 +363,30 @@ theorem automorphKeySwitch_correct {d t q : ℕ} [NeZero q] (b ℓ B_ksk B : ℕ
   let ⟨hph', hmod', hbd'⟩ := automorphKeySwitch_phase_and_noise_le b ℓ B_ksk B hq
     k hk hcop s autk e_int haut he ct v m hph hm hv
   decrypt_of_phase s _ _ _ hph' hmod' fun i => two_mul_abs_lt_of_le (hbd' i) hdec
+
+/-! ### Integer-Scalar Multiplication -/
+
+/-- BGV plaintext integer-scalar multiplication `(c : ZMod q) • ct`, materialized to avoid stacking
+unmemoized `Negacyclic` closures. -/
+@[expose] def bgvScalarMul {d q : ℕ} (c : ℤ) (ct : Ciphertext d q) : Ciphertext d q :=
+  materializeCiphertext ((c : ZMod q) • ct)
+
+/-- Integer-scalar scaling preserves BGV phase modulo `t` and scales the integer phase bound by
+`c.natAbs` (with zero `q % t` wrap-around term). -/
+theorem bgvScalarMul_phase_and_noise_le {d t q B : ℕ} (s : Negacyclic (ZMod q) d)
+    (c : ℤ) (ct : Ciphertext d q) (v : Negacyclic ℤ d) (m : Negacyclic (ZMod t) d)
+    (hph : ct.phase s = castPoly v) (hm : castPoly (q := t) v = m)
+    (hv : ∀ i : Fin d, |v.coeffs i| ≤ B) :
+    (bgvScalarMul c ct).phase s = castPoly (c • v) ∧
+      castPoly (q := t) (c • v) = (c : ZMod t) • m ∧
+      ∀ i : Fin d, |(c • v).coeffs i| ≤ (c.natAbs * B : ℕ) := by
+  refine ⟨?_, ?_, fun i => ?_⟩
+  · rw [bgvScalarMul, materializeCiphertext_eq, Ciphertext.phase_smul, hph]
+    simpa only [Int.coe_castRingHom] using (mapPoly_smul (Int.castRingHom (ZMod q)) c v).symm
+  · rw [show castPoly (q := t) (c • v) = (c : ZMod t) • castPoly (q := t) v by
+      simpa only [Int.coe_castRingHom] using mapPoly_smul (Int.castRingHom (ZMod t)) c v, hm]
+  · simpa only [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, abs_mul,
+      Int.abs_eq_natAbs c, Nat.cast_mul] using
+      mul_le_mul_of_nonneg_left (hv i) (Int.natCast_nonneg _)
 
 end Cslib.Crypto.RLWE.BGV

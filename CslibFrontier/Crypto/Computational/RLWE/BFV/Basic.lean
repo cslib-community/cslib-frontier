@@ -59,11 +59,15 @@ internal theorem or section locators.
   `Cslib.Crypto.RLWE.BFV.decrypt_correct_int`, `Cslib.Crypto.RLWE.BFV.decrypt_correct`,
   `Cslib.Crypto.RLWE.BFV.decrypt_correct_of_rat_bound`, `Cslib.Crypto.RLWE.BFV.decrypt_encrypt`:
   decryption correctness for fresh and evaluated BFV ciphertexts.
-* `Cslib.Crypto.RLWE.BFV.castPoly_delta_mul_t`, `Cslib.Crypto.RLWE.BFV.plainLift_add_eq`,
-  `Cslib.Crypto.RLWE.BFV.abs_addWrap_le_one`, `Cslib.Crypto.RLWE.BFV.plainLift_add_sum_eq`:
-  remainder-carry polynomial identities for modular plaintext sums.
-* `Cslib.Crypto.RLWE.BFV.phase_add_noise_le`, `Cslib.Crypto.RLWE.BFV.decrypt_add`: homomorphic
-  addition phase identity, wrap-around noise bound `B₁ + B₂ + q % t`, and decryption correctness.
+* `Cslib.Crypto.RLWE.BFV.castPoly_delta_mul_t`, `Cslib.Crypto.RLWE.BFV.plainLift_zero`,
+  `Cslib.Crypto.RLWE.BFV.plainLift_one`,
+  `Cslib.Crypto.RLWE.BFV.abs_plainLift_add_one_le`, `Cslib.Crypto.RLWE.BFV.ne_self_add_one`,
+  `Cslib.Crypto.RLWE.BFV.plainLift_add_eq`, `Cslib.Crypto.RLWE.BFV.abs_addWrap_le_one`,
+  `Cslib.Crypto.RLWE.BFV.plainLift_add_sum_eq`: remainder-carry polynomial identities and lift
+  bounds for modular plaintext sums.
+* `Cslib.Crypto.RLWE.BFV.phase_add_noise_le`, `Cslib.Crypto.RLWE.BFV.phase_encrypt_add_shift`,
+  `Cslib.Crypto.RLWE.BFV.decrypt_add`: homomorphic addition phase identity, shifted-encryption
+  phase identity, wrap-around noise bound `B₁ + B₂ + q % t`, and decryption correctness.
 
 ## References
 
@@ -113,11 +117,37 @@ theorem castPoly_delta_mul_t {d M t : ℕ} (w : Negacyclic ℤ d) :
 @[simp] theorem coeffs_plainLift {d t : ℕ} (m : Negacyclic (ZMod t) d) (i : Fin d) :
     (plainLift m).coeffs i = ((m.coeffs i).val : ℤ) := rfl
 
+/-- The canonical unsigned lift of `0` is `0`. -/
+@[simp] theorem plainLift_zero {d t : ℕ} :
+    plainLift (0 : Negacyclic (ZMod t) d) = 0 := by
+  ext i
+  simp [plainLift]
+
 /-- Reducing `plainLift m` modulo `t` recovers `m`. -/
 @[simp] theorem castPoly_plainLift {d t : ℕ} [NeZero t] (m : Negacyclic (ZMod t) d) :
     castPoly (q := t) (plainLift m) = m := by
   ext i
   simp [plainLift]
+
+/-- For `1 < t`, `plainLift (1 : Negacyclic (ZMod t) d) = 1`. -/
+theorem plainLift_one {d t : ℕ} (ht : 1 < t) :
+    plainLift (1 : Negacyclic (ZMod t) d) = 1 := by
+  have : Fact (1 < t) := ⟨ht⟩
+  ext k
+  simp only [coeffs_plainLift, Negacyclic.coeffs_one]
+  split_ifs
+  · exact_mod_cast ZMod.val_one t
+  · simp
+
+/-- For `1 < t` and `[NeZero d]`, `m + 1 ≠ m` in `Negacyclic (ZMod t) d`. -/
+theorem ne_self_add_one {d t : ℕ} [NeZero d] (ht : 1 < t) (m : Negacyclic (ZMod t) d) :
+    m + 1 ≠ m := by
+  have : Fact (1 < t) := ⟨ht⟩
+  intro h
+  have h1 : (1 : Negacyclic (ZMod t) d) = 0 := add_eq_left.mp h
+  have h0 := congrArg (fun p : Negacyclic (ZMod t) d => p.coeffs ⟨0, NeZero.pos d⟩) h1
+  simp only [Negacyclic.coeffs_one, ↓reduceIte, Negacyclic.coeffs_zero, Pi.zero_apply] at h0
+  exact one_ne_zero h0
 
 /-- Every coefficient of `plainLift m` is nonnegative. -/
 theorem plainLift_nonneg {d t : ℕ} (m : Negacyclic (ZMod t) d) (i : Fin d) :
@@ -133,6 +163,22 @@ theorem plainLift_le {d t : ℕ} [NeZero t] (m : Negacyclic (ZMod t) d) (i : Fin
 theorem abs_plainLift_le {d t : ℕ} [NeZero t] (m : Negacyclic (ZMod t) d) (i : Fin d) :
     |(plainLift m).coeffs i| ≤ (t - 1 : ℕ) :=
   (abs_of_nonneg (plainLift_nonneg m i)).trans_le (plainLift_le m i)
+
+/-- Every coefficient of `plainLift m + plainLift 1` has magnitude at most `t` when `t ≠ 0`. -/
+theorem abs_plainLift_add_one_le {d t : ℕ} [NeZero t]
+    (m : Negacyclic (ZMod t) d) (i : Fin d) :
+    |(plainLift m + plainLift (1 : Negacyclic (ZMod t) d)).coeffs i| ≤ (t : ℤ) := by
+  have ht : 1 ≤ t := Nat.one_le_iff_ne_zero.mpr (NeZero.ne t)
+  have hm := abs_plainLift_le m i
+  have h1 : |(plainLift (1 : Negacyclic (ZMod t) d)).coeffs i| ≤ 1 := by
+    rcases lt_or_eq_of_le ht with hlt | rfl
+    · rw [plainLift_one hlt, Negacyclic.coeffs_one]
+      split_ifs <;> simp
+    · exact (abs_plainLift_le (1 : Negacyclic (ZMod 1) d) i).trans (by simp)
+  have htri := abs_add_le ((plainLift m).coeffs i)
+    ((plainLift (1 : Negacyclic (ZMod t) d)).coeffs i)
+  rw [Negacyclic.coeffs_add, Pi.add_apply]
+  omega
 
 /-! ### Encryption and Decryption -/
 
@@ -347,6 +393,26 @@ theorem phase_add_noise_le {d t q B₁ B₂ : ℕ} [NeZero t]
     rw [abs_mul, abs_of_nonneg (Int.natCast_nonneg _)] at h1
     linarith [abs_add_le (v₁.coeffs i) (v₂.coeffs i), hv₁ i, hv₂ i,
       mul_le_mul_of_nonneg_left (abs_addWrap_le_one m₁ m₂ i) (Int.natCast_nonneg (q % t))]
+
+/-- Shifting a BFV encryption's error polynomial by `(delta q t : ℤ) • plainLift δm` yields a phase
+for `m + δm` with explicit wrap-around noise `v = e - ((q % t : ℕ) : ℤ) • addWrap m δm` bounded
+entrywise by `B + q % t`. -/
+theorem phase_encrypt_add_shift {d t q B : ℕ} [NeZero t]
+    (s a : Negacyclic (ZMod q) d) (e : Negacyclic ℤ d) (he : ∀ l, |e.coeffs l| ≤ (B : ℤ))
+    (m δm : Negacyclic (ZMod t) d) :
+    let v : Negacyclic ℤ d := e - ((q % t : ℕ) : ℤ) • addWrap m δm
+    (encrypt t s a (e + (delta q t : ℤ) • plainLift δm) m).phase s =
+        castPoly ((delta q t : ℤ) • plainLift (m + δm) + v) ∧
+      ∀ l, |v.coeffs l| ≤ ((B + q % t : ℕ) : ℤ) := by
+  have hph : (encrypt t s a (e + (delta q t : ℤ) • plainLift δm) m).phase s =
+      (encrypt t s a e m + trivialCt t (plainLift δm)).phase s := by
+    rw [phase_encrypt, Ciphertext.phase_add, phase_encrypt, phase_trivialCt, ← map_add]
+    congr 1
+    abel
+  have hadd := phase_add_noise_le (B₁ := B) (B₂ := 0) s (encrypt t s a e m)
+    (trivialCt t (plainLift δm)) m δm e 0 (phase_encrypt t s a e m)
+    (phaseRel_trivialCt (plainLift δm)) he (by simp)
+  simpa only [hph, add_zero] using hadd
 
 /-- BFV homomorphic addition decryption correctness: `ct₁ + ct₂` decrypts to `m₁ + m₂` whenever
 `2 * (t * (B₁ + B₂ + q % t) + (q % t) * (t - 1)) < q`. -/

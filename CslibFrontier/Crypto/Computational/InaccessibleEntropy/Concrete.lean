@@ -12,12 +12,13 @@ public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.TargetColli
 public import CslibFrontier.Crypto.Computational.SecondPreimageResistant.Concrete
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.ReplaceRow
+import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete security bounds and sharpness witnesses for inaccessible entropy
@@ -262,14 +263,14 @@ section UnconditionalComposition
 /-- End-to-end uniform reduction adversary from `targetCollisionGame` on `rompelHash G` to
 `randomCollisionGame` on `G`, composing `uowhfTreeAdversary` with `rompelCompressionInverter`. -/
 @[expose]
-noncomputable def rompelHashInverter (G : ShrinkingCollisionGrid) (maxBlocks : ℕ → ℕ)
+noncomputable def rompelHashInverter (G : ShrinkingGridData) (maxBlocks : ℕ → ℕ)
     (adversary : TargetCollisionFinder) : ℕ → List Bool → ProbComp (List Bool) :=
   rompelCompressionInverter G
     (uowhfTreeAdversary (rompelCompression G).eval (rompelCompression G).keyLen
       (rompelCompression G).blockLen maxBlocks adversary)
 
 /-- Uniform strict-PPT certificate for `rompelHashInverter`. -/
-theorem isPPT_rompelHashInverter (G : ShrinkingCollisionGrid) {maxBlocks : ℕ → ℕ}
+theorem isPPT_rompelHashInverter (G : ShrinkingGridData) {maxBlocks : ℕ → ℕ}
     {adversary : TargetCollisionFinder}
     (hmax : ComputableInPolyTime maxBlocks encUnary encUnary) (ha : adversary.IsPPT) :
     IsPPT encBits (rompelHashInverter G maxBlocks adversary) :=
@@ -277,16 +278,16 @@ theorem isPPT_rompelHashInverter (G : ShrinkingCollisionGrid) {maxBlocks : ℕ �
     (isPPT_uowhfTreeAdversary (rompelCompression G).polyTime
       (rompelCompression G).keyLen_polyTime (rompelCompression G).blockLen_polyTime hmax ha)
 
-/-- **Unconditional end-to-end concrete inequality for `rompelHash G`**: at any `n` with
-`1 ≤ maxBlocks n` and `maxBlocks n < 2 ^ n`, any `qStar < G.gridCount n`, and any
-`TargetCollisionFinder` satisfying `WithinMsgLen` within `(maxBlocks n, 2 ^ n - 1)`, the target
-collision probability of `rompelHash G` is at most
+/-- **Unconditional end-to-end concrete inequality for `rompelHash G`**: for any hardness-free
+`ShrinkingGridData` `G`, at any `n` with `1 ≤ maxBlocks n` and `maxBlocks n < 2 ^ n`, any
+`qStar < G.gridCount n`, and any `TargetCollisionFinder` satisfying `WithinMsgLen` within
+`(maxBlocks n, 2 ^ n - 1)`, the target collision probability of `rompelHash G` is at most
 `dyadicSize ((n + 1) * maxBlocks n) * dyadicSize (G.gridCount n) *
   dyadicSize (rompelCascadeSteps G n)`
 times the `randomCollisionGame` probability of `rompelHashInverter G maxBlocks adversary` on
 candidate `qStar`. -/
 theorem succProbability_targetCollisionGame_rompelHash_le
-    (G : ShrinkingCollisionGrid) {maxBlocks : ℕ → ℕ}
+    (G : ShrinkingGridData) {maxBlocks : ℕ → ℕ}
     (adversary : TargetCollisionFinder) {n qStar : ℕ}
     (hB : 1 ≤ maxBlocks n) (hmax_lt : maxBlocks n < 2 ^ n)
     (hqStar : qStar < G.gridCount n)
@@ -815,12 +816,12 @@ theorem succWithin_randomCollisionGame_repShrunkHash_controlWithin
   exact_mod_cast hreal
 
 /-- **Self-contained finite-control HHRVW gap-amplification transfer** (`[HHRVW2020]`, Theorem 5.1,
-STEPS 1–3, pp. 30–31): transfers a single-copy `accessibleEscapeGame` `Game.SuccWithin` bound under
-`WithinSecondPreimageControl` to candidate `ampConcreteGoodIdx F accSet` with loss
-`dyadicSize (ampReps F n)` and explicit exponential error `((4 * n + 6 : ℕ) : ℝ≥0) * (1 / 2) ^ n`
-for all `n ≥ N₀` (above the gap threshold `N₀`). -/
+STEPS 1–3, pp. 30–31): for any hardness-free `FixedWidthGapFamilyData` `F`, transfers a single-copy
+`accessibleEscapeGame` `Game.SuccWithin` bound under `WithinSecondPreimageControl` to candidate
+`ampConcreteGoodIdx F accSet` with loss `dyadicSize (ampReps F n)` and explicit exponential error
+`((4 * n + 6 : ℕ) : ℝ≥0) * (1 / 2) ^ n` for all `n ≥ N₀` (above the gap threshold `N₀`). -/
 theorem succWithin_randomCollisionGame_ampShrunkHash_controlWithin
-    (F : AdversaryInaccessibleEntropyFamily)
+    (F : FixedWidthGapFamilyData)
     {accSet : (n : ℕ) → BitString (F.inLen n) → Finset (BitString (F.inLen n))}
     {N₀ : ℕ} (hself : ∀ n, N₀ ≤ n → ∀ z, z ∈ accSet n z)
     (hgap : ∀ n, N₀ ≤ n → accessibleSetExpectation (accSet n) ≤
@@ -958,22 +959,15 @@ theorem succProbability_accessibleEscapeGame_flipHead_eq_one
       BitString.ofList (inLen n) (flipHeadBit (List.ofFn z)) ∉ accSet n z) :
     Game.succProbability (ProbComp.eval
       (accessibleEscapeGame evalWord inLen accSet flipHeadBitFinder n)) = 1 := by
-  simp only [accessibleEscapeGame, flipHeadBitFinder, ProbComp.eval_bind, ProbComp.eval_pure,
-    pure_bind, BitString.eval_sampleList]
-  refine Game.succProbability_bind_eq_of_support _ fun zWord hz => ?_
+  refine Game.succProbability_eq_one_of_support fun b hb => ?_
+  supp_cases hb [accessibleEscapeGame, flipHeadBitFinder, BitString.eval_sampleList] with
+    ⟨zWord, hz, rfl⟩
   have hzLen : zWord.length = inLen n := BitString.length_of_mem_support_uniformList hz
   have hne : zWord ≠ [] := List.ne_nil_of_length_pos (by omega)
   have hof : List.ofFn (BitString.ofList (inLen n) zWord) = zWord := BitString.ofFn_ofList hzLen
-  have hlen' : (flipHeadBit zWord).length = inLen n :=
-    (length_flipHeadBit_of_ne_nil hne).trans hzLen
-  have hcol' : evalWord n (flipHeadBit zWord) = evalWord n zWord := by
-    simpa only [hof] using hcol (BitString.ofList (inLen n) zWord)
-  have hnotMem' :
-      BitString.ofList (inLen n) (flipHeadBit zWord) ∉
-        accSet n (BitString.ofList (inLen n) zWord) := by
-    simpa only [hof] using hnotMem (BitString.ofList (inLen n) zWord)
-  exact Game.succProbability_eq_one_iff.mpr
-    (congrArg PMF.pure (decide_eq_true ⟨hlen', hcol', hnotMem'⟩))
+  exact decide_eq_true ⟨(length_flipHeadBit_of_ne_nil hne).trans hzLen,
+    by simpa only [hof] using hcol (BitString.ofList (inLen n) zWord),
+    by simpa only [hof] using hnotMem (BitString.ofList (inLen n) zWord)⟩
 
 /-- Unconditional singleton-set sharpness: when `1 ≤ inLen n`, `accSet n z = {z}`, and `evalWord n`
 merely preserves collisions under flipping the leading bit, `flipHeadBitFinder` escapes `accSet`
@@ -1007,24 +1001,11 @@ theorem succProbability_accessibleEscapeGame_fullFiber_eq_zero
           fiberSet (wordToFinMap (inLen k) (outLen k) (evalWord k))
             (wordToFinMap (inLen k) (outLen k) (evalWord k) z))
         A n)) = 0 := by
-  refine Game.succProbability_eq_zero_iff.mpr ?_
-  simp only [accessibleEscapeGame, ProbComp.eval_bind, ProbComp.eval_pure,
-    BitString.eval_sampleList]
-  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun zWord hz => ?_).trans
-    (PMF.bind_const _ _)
-  have hzLen : zWord.length = inLen n := BitString.length_of_mem_support_uniformList hz
-  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun raw _ => ?_).trans
-    (PMF.bind_const _ _)
-  refine congrArg PMF.pure (Bool.eq_false_iff.mpr fun hdec => ?_)
-  obtain ⟨hraw, heval, hnot⟩ := of_decide_eq_true hdec
-  refine hnot ((mem_fiberSet _ _ _).mpr ?_)
-  have hf1 : wordToFinMap (inLen n) (outLen n) (evalWord n) (BitString.ofList (inLen n) raw) =
-      BitString.ofList (outLen n) (evalWord n raw) := by
-    simp only [wordToFinMap, BitString.ofFn_ofList hraw]
-  have hf2 : wordToFinMap (inLen n) (outLen n) (evalWord n) (BitString.ofList (inLen n) zWord) =
-      BitString.ofList (outLen n) (evalWord n zWord) := by
-    simp only [wordToFinMap, BitString.ofFn_ofList hzLen]
-  rw [hf1, hf2, heval]
+  refine Game.succProbability_eq_zero_of_support fun b hb => ?_
+  supp_cases hb [accessibleEscapeGame, BitString.eval_sampleList] with ⟨zWord, hz, raw, _, rfl⟩
+  refine decide_eq_false fun ⟨hraw, heval, hnot⟩ => hnot ((mem_fiberSet _ _ _).mpr ?_)
+  simp only [wordToFinMap, BitString.ofFn_ofList hraw,
+    BitString.ofFn_ofList (BitString.length_of_mem_support_uniformList hz), heval]
 
 /-- Pair-swapping adversary for `randomCollisionGame`: maps `z₀` to `z₁` and every other word to
 `z₀`. Uniform in `n` for each fixed pair `(z₀, z₁)`, whose bits are stored in the machine's finite
@@ -1100,15 +1081,13 @@ theorem succProbability_randomCollisionGame_flipHead_eq_one
     (hcol : ∀ w : List Bool, w.length = inLen n → evalWord n (flipHeadBit w) = evalWord n w) :
     Game.succProbability (ProbComp.eval
       (randomCollisionGame evalWord inLen flipHeadBitFinder n)) = 1 := by
-  simp only [randomCollisionGame, flipHeadBitFinder, ProbComp.eval_bind, ProbComp.eval_pure,
-    pure_bind, BitString.eval_sampleList]
-  refine Game.succProbability_bind_eq_of_support _ fun xWord hx => ?_
+  refine Game.succProbability_eq_one_of_support fun b hb => ?_
+  supp_cases hb [randomCollisionGame, flipHeadBitFinder, BitString.eval_sampleList] with
+    ⟨xWord, hx, rfl⟩
   have hxLen : xWord.length = inLen n := BitString.length_of_mem_support_uniformList hx
   have hneNil : xWord ≠ [] := List.ne_nil_of_length_pos (by omega)
-  have hlen' : (flipHeadBit xWord).length = inLen n :=
-    (length_flipHeadBit_of_ne_nil hneNil).trans hxLen
-  exact Game.succProbability_eq_one_iff.mpr
-    (congrArg PMF.pure (decide_eq_true ⟨hlen', flipHeadBit_ne_self xWord, hcol xWord hxLen⟩))
+  exact decide_eq_true ⟨(length_flipHeadBit_of_ne_nil hneNil).trans hxLen,
+    flipHeadBit_ne_self xWord, hcol xWord hxLen⟩
 
 end SharpnessAndRefutations
 

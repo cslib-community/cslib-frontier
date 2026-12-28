@@ -18,6 +18,7 @@ public import CslibFrontier.Computability.Probabilistic.BoundedUniform
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.Bind
@@ -37,7 +38,7 @@ batch verification for the word-level Schnorr and shared-public-key BLS batch ve
 For any uniform oracle-PPT batch forger `A` interacting adaptively with the signing and random
 oracles and outputting a list of candidate entries:
 
-1. **All entries canonical and individually valid (Case 1):** the reduction
+1. **Witness target-key fresh entry canonical and individually valid (Case 1):** the reduction
    `batchToSingleSchnorrForger` (resp. `batchToSingleBLSForger`) resolves the batch random-oracle
    points, picks a uniform index `i < entries.length` via `ProbComp.sampleUniformInterval` (one
    dyadic attempt succeeds at each index with probability at least `(2 * entries.length)⁻¹`), and
@@ -45,12 +46,12 @@ oracles and outputting a list of candidate entries:
    length `entries.length ≤ bound n`, this breaks single-signature native ROM EUF-CMA with at most
    polynomial loss `2 * bound n`, contradicting `DiscreteLog.eufCma_schnorrNativeROMScheme` (resp.
    `CoCDH.eufCma_blsNativeROMScheme`).
-2. **Some entry non-canonical or individually invalid (Case 2):** the conditioned soundness bounds
-   `eval_batchSchnorrCheck_small_le_inv_q_add_inv`, `eval_batchSchnorrCheck_sampleExp_le_inv_q`,
-   and `eval_batchBLSCheckShared_le_inv_q` bound batch false acceptance by `q⁻¹ + (2 ^ ℓ)⁻¹`,
-   `q⁻¹ + entries.length / 2 ^ n`, and `q⁻¹ + entries.length / 2 ^ n` respectively (with `q⁻¹`
-   negligible under `CoCDH` via `hCoCDH.cdh.negligible_inv_order`, and under `DiscreteLog` via
-   `2 ^ width ≤ q`).
+2. **Witness entry non-canonical or individually invalid (Case 2):** the conditioned soundness
+   bounds `eval_batchSchnorrCheck_small_le_inv_q_add_inv`,
+   `eval_batchSchnorrCheck_sampleNonzeroExp_le`, and `eval_batchBLSCheckShared_le` bound batch
+   false acceptance by `(q - 1)⁻¹ + (2 ^ ℓ)⁻¹`, `(q - 1)⁻¹ + entries.length / 2 ^ n`, and
+   `(q - 1)⁻¹ + entries.length / 2 ^ n` respectively (with `(q - 1)⁻¹ ≤ 2 * q⁻¹` negligible under
+   `CoCDH` via `hCoCDH.cdh.negligible_inv_order`, and under `DiscreteLog` via `2 ^ width ≤ q`).
 
 ## Scope
 
@@ -58,18 +59,21 @@ oracles and outputting a list of candidate entries:
   `batchVerifySchnorrWordSmall`, `batchVerifySchnorrWord`, and `batchVerifyBLSWordShared`, targeting
   the existing native schemes `PrimeOrderGroupFamily.schnorrNativeROMScheme` and
   `DecodablePairingGroupFamily.blsNativeROMScheme`.
-* Same-public-key batch EUF-CMA for Schnorr (all batch entries claim the challenger's public key
-  `pk`, with at least one fresh message); shared-public-key BLS shares `pk` across the whole batch.
+* Single-challenge-key, heterogeneous multi-key batch EUF-CMA for Schnorr: there is one honest
+  challenge key `keys.1` with its signing oracle, the batch may mix entries under arbitrary
+  adversary-chosen co-batch public keys, and the adversary wins iff batch verification accepts and
+  at least one batch entry targets the challenger's public key `keys.1` on a fresh message not
+  queried to the signing oracle. Shared-public-key BLS shares `pk` across the whole batch
+  (distinct-key BLS batching remains out of scope).
 * Arbitrary deterministic per-parameter group descriptions `description n` with polynomially bounded
-  encoding lengths (randomized group-generation setups and distinct-key cross-user rogue-key
-  aggregation are out of scope here).
+  encoding lengths (randomized group-generation setups are out of scope here).
 
 ## Main definitions
 
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.batchSchnorrSmallGame`: adaptive batch EUF-CMA +
   small-exponent batch verification game for Schnorr.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.batchSchnorrGame`: adaptive batch EUF-CMA +
-  `sampleExp` batch verification game for Schnorr.
+  `sampleNonzeroExp` batch verification game for Schnorr.
 * `Cslib.Crypto.BiDecodablePairingGroupFamily.batchBLSGame`: adaptive batch EUF-CMA + shared-PK
   `2`-pairing BLS batch verification game.
 * `Cslib.Crypto.batchToSingleSchnorrForger`: uniform oracle-PPT reduction from Schnorr batch
@@ -95,7 +99,7 @@ oracles and outputting a list of candidate entries:
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Sections 15.5.1 (BLS) and 19.2.2 (Schnorr).
 * Historical background on small-exponent randomized batch verification: Bellare, Garay, and Rabin
-  (1998) — cited for context only; no theorem-level equivalence with specific print bounds is
+  (1998), cited for context only; no theorem-level equivalence with specific print bounds is
   claimed.
 -/
 
@@ -300,12 +304,13 @@ private theorem forger_entries_length_le {Entry : Type} (encEntry : Entry ↪ Li
     {keyPoly : ℕ → ℕ} (hkeyPoly : PolynomiallyBounded keyPoly)
     {Digest : ℕ → Type} [∀ n, Fintype (Digest n)] [∀ n, Nonempty (Digest n)]
     {digestEnc : ∀ n, Digest n ↪ List Bool} {SK : Type}
+    {keyGen : ℕ → PMF (List Bool × SK)}
     {scheme : ∀ n,
       ROMSignature.Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) (Digest n)}
-    (hkeyLen : ∀ n keys, keys ∈ (scheme n).keyGen.support → keys.1.length ≤ keyPoly n) :
+    (hkeyLen : ∀ n keys, keys ∈ (keyGen n).support → keys.1.length ≤ keyPoly n) :
     ∃ bound : ℕ → ℕ, PolynomiallyBounded bound ∧
       ∀ n keys entries st,
-        keys ∈ (scheme n).keyGen.support →
+        keys ∈ (keyGen n).support →
         (entries, st) ∈ (ProbOracleComp.runWith
           (wordLoggedHandler (digestEnc n) (scheme n) keys.2) (forger n keys.1) ([], [])).support →
         entries.length ≤ bound n := by
@@ -318,6 +323,48 @@ private theorem forger_entries_length_le {Entry : Type} (encEntry : Entry ↪ Li
   have h2 := (length_le_length_encList encEntry entries).trans h1
   have hk2 := hkeyLen n keys hk
   exact h2.trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d))
+
+private theorem closeTo_nonzeroSigKeyGen_schnorrSigKeyGen (F : PrimeOrderGroupFamily) (n : ℕ)
+    (d : F.Desc) :
+    CloseTo (ProbComp.eval (F.nonzeroSigKeyGen n d))
+      (ProbComp.eval (F.schnorrSigKeyGen n d))
+      ((F.order d : ℝ≥0)⁻¹ + 2 / 2 ^ n : ℝ≥0) := by
+  refine ((F.closeTo_nonzeroSigKeyGen_uniform n d).trans
+    (F.closeTo_schnorrSigKeyGen n d)).mono (le_of_eq ?_)
+  rw [← ENNReal.coe_add]
+  congr 1
+  ring
+
+private theorem succProbability_bind_nonzeroSigKeyGen_le (F : PrimeOrderGroupFamily) (n : ℕ)
+    (d : F.Desc) (body : List Bool × List Bool → Game) {g : Game} {C ε : ℝ≥0}
+    (h : ((ProbComp.eval (F.schnorrSigKeyGen n d)).bind body) true ≤
+      (C : ℝ≥0∞) * g true + (ε : ℝ≥0∞)) :
+    Game.succProbability ((ProbComp.eval (F.nonzeroSigKeyGen n d)).bind body) ≤
+      C * Game.succProbability g + (ε + ((F.order d : ℝ≥0)⁻¹ + 2 / 2 ^ n)) := by
+  have hhop := Game.succProbability_le_add_of_advantage_le
+    (Game.closeTo_iff_advantage_le.mp
+      ((closeTo_nonzeroSigKeyGen_schnorrSigKeyGen F n d).bind_left body))
+  rw [← add_assoc]
+  exact hhop.trans (add_le_add (succProbability_le_of_pmf_le h) le_rfl)
+
+private theorem mem_support_schnorrSigKeyGen_cases (F : PrimeOrderGroupFamily) (n : ℕ)
+    (d : F.Desc) {keys : List Bool × List Bool}
+    (hk : keys ∈ (ProbComp.eval (F.schnorrSigKeyGen n d)).support) :
+    keys ∈ (ProbComp.eval (F.nonzeroSigKeyGen n d)).support ∨ keys.1 = F.encode d 0 := by
+  rw [PrimeOrderGroupFamily.eval_schnorrSigKeyGen, PMF.mem_support_map_iff] at hk
+  obtain ⟨α, _, rfl⟩ := hk
+  by_cases hα : (α : ZMod (F.order d)) = 0
+  · exact Or.inr (by simp [hα])
+  · left
+    rw [PrimeOrderGroupFamily.eval_nonzeroSigKeyGen, PMF.mem_support_map_iff]
+    refine ⟨(α : ZMod (F.order d)), ?_, rfl⟩
+    rw [PMF.mem_support_map_iff]
+    have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
+    have hval_ne : (α : ZMod (F.order d)).val ≠ 0 := fun h0 =>
+      hα ((ZMod.val_eq_zero _).mp h0)
+    have hlt : (α : ZMod (F.order d)).val < F.order d := ZMod.val_lt _
+    exact ⟨(α : ZMod (F.order d)).val,
+      (F.mem_support_sampleNonzeroExp_iff n d).mpr ⟨by omega, hlt⟩, ZMod.natCast_zmod_val _⟩
 
 /-- Shared game-flattening helper: rewrites any logged-forger + batch-verifier game into explicit
 `wordLoggedHandler`, random-oracle batch query resolution, and `PMF.map` over weight sampling. -/
@@ -380,32 +427,51 @@ private theorem batchGame_eq_core {Entry SK Digest W : Type} [Fintype Digest] [N
     refine PMF.bind_congr_on_support _ _ _ fun ⟨ds, _⟩ _ => ?_
     simp only [runWith_norm, pmf_norm, ← PMF.bind_pure_comp, Function.comp_def]
 
-/-- Shared Case 1 (all-valid batch extraction to `wordEufCmaGame`) / Case 2 (invalid-entry soundness
-bound) reduction covering both Schnorr and BLS batch verification games. -/
+private theorem inv_order_sub_one_le_two_mul_inv_order {q : ℕ} (hq : q.Prime) :
+    ((q - 1 : ℕ) : ℝ≥0)⁻¹ ≤ 2 * (q : ℝ≥0)⁻¹ := by
+  have h1 : 1 < q := hq.one_lt
+  have hle : (q : ℝ) ≤ 2 * ((q - 1 : ℕ) : ℝ) := by exact_mod_cast (by omega : q ≤ 2 * (q - 1))
+  have hpos : (0 : ℝ) < (q - 1 : ℕ) := by exact_mod_cast (by omega : 0 < q - 1)
+  have hqpos : (0 : ℝ) < q := by exact_mod_cast hq.pos
+  rw [← NNReal.coe_le_coe]
+  simp only [NNReal.coe_inv, NNReal.coe_natCast, NNReal.coe_mul, NNReal.coe_ofNat]
+  rw [inv_eq_one_div, inv_eq_one_div, mul_one_div, div_le_div_iff₀ hpos hqpos]
+  linarith
+
+/-- Shared Case 1 (valid target-key fresh entry extraction to `wordEufCmaGame`) / Case 2
+(invalid-entry soundness bound) reduction covering both multi-key Schnorr and shared-PK BLS batch
+verification games. -/
 private theorem batchCore_le_wordEufCma {Entry SK Digest : Type}
     [Fintype Digest] [Nonempty Digest]
     (digestEnc : Digest ↪ List Bool)
     (scheme : ROMSignature.Scheme (List Bool) SK (List Bool) (List Bool) (List Bool) Digest)
     (default : Entry) (msg sig key : Entry → List Bool)
     (forger : List Bool → FunctionOracleComp Bool (List Entry))
-    (extraCond : List Bool → List Entry → Bool)
+    (isTarget : List Bool → Entry → Bool)
     (entryValid : List Bool → Entry → Digest → Prop)
     (checkPMF : List Bool → List Entry → List Digest → PMF Bool)
+    (keyOk : List Bool × SK → Prop)
     {bound : ℕ} {ε : ℝ≥0∞}
-    (hbound : ∀ keys ∈ scheme.keyGen.support,
+    (hbound : ∀ keys ∈ scheme.keyGen.support, keyOk keys →
       ∀ entries st, (entries, st) ∈ (ProbOracleComp.runWith
         (wordLoggedHandler digestEnc scheme keys.2) (forger keys.1) ([], [])).support →
         entries.length ≤ bound)
+    (hreject : ∀ keys ∈ scheme.keyGen.support, ¬ keyOk keys →
+      ∀ (entries : List Entry) (ds : List Digest) (pairs : List (List Bool × List Bool)),
+        ((checkPMF keys.1 entries ds).map fun verified =>
+          verified &&
+            entries.any (fun e => isTarget keys.1 e && !(pairs.map Prod.fst).contains (msg e)))
+          true = 0)
     (hsingle : ∀ keys ∈ scheme.keyGen.support,
       ∀ (entries : List Entry) (cache' : List (List Bool × Digest)) (i : Fin entries.length)
         (d : Digest),
-        extraCond keys.1 entries = true →
+        isTarget keys.1 entries[i] = true →
         entryValid keys.1 entries[i] d →
         @List.lookup (List Bool) Digest instBEqOfDecidableEq (key entries[i]) cache' = some d →
         (interpret (oracle Digest)
           (scheme.verify keys.1 (msg entries[i]) (sig entries[i]))).run cache' =
             PMF.pure (true, cache'))
-    (hbad : ∀ keys ∈ scheme.keyGen.support,
+    (hbad : ∀ keys ∈ scheme.keyGen.support, keyOk keys →
       ∀ (entries : List Entry) (ds : List Digest),
         entries.length ≤ bound → ∀ hlen : ds.length = entries.length,
         (∃ i : Fin entries.length, ¬ entryValid keys.1 entries[i] ds[i.cast hlen.symm]) →
@@ -416,26 +482,28 @@ private theorem batchCore_le_wordEufCma {Entry SK Digest : Type}
         ((interpret (oracle Digest)
           ((entries.map key).mapM OracleComp.query)).run cache).bind fun (ds, _) =>
           (checkPMF keys.1 entries ds).map fun verified =>
-            verified && extraCond keys.1 entries &&
-              entries.any (fun e => !(pairs.map Prod.fst).contains (msg e))) true ≤
+            verified &&
+              entries.any (fun e => isTarget keys.1 e && !(pairs.map Prod.fst).contains (msg e)))
+        true ≤
       ((2 * bound : ℕ) : ℝ≥0∞) *
         (wordEufCmaGame digestEnc scheme
           (fun pk => forger pk >>= queryAndPickEntry default msg sig key)) true + ε := by
   rw [wordEufCmaGame_batchToSingle]
   refine PMF.bind_apply_le_mul_bind_apply_add_on_support _ fun keys hkeys => ?_
-  refine PMF.bind_apply_le_mul_bind_apply_add_on_support _ fun ⟨entries, pairs, cache⟩ hent => ?_
-  have hlenBound := hbound keys hkeys entries (pairs, cache) hent
-  refine PMF.bind_apply_le_mul_bind_apply_add_on_support _ fun ⟨ds, cache'⟩ hds => ?_
-  obtain ⟨hdsLen, hlookup⟩ := list_mapM_oracle_lookup (entries.map key) hds
-  have hdsLen' : ds.length = entries.length := by simpa using hdsLen
-  by_cases hextra : extraCond keys.1 entries = true
-  · by_cases hfresh : entries.any (fun e => !(pairs.map Prod.fst).contains (msg e)) = true
-    · by_cases hall : ∀ i : Fin entries.length,
-          entryValid keys.1 entries[i] ds[i.cast hdsLen'.symm]
-      · obtain ⟨e₀, he₀Mem, he₀Fresh⟩ := List.any_eq_true.mp hfresh
-        obtain ⟨i₀, hi₀, rfl⟩ := List.mem_iff_getElem.mp he₀Mem
-        let idx : Fin entries.length := ⟨i₀, hi₀⟩
-        have hlook0 : @List.lookup (List Bool) Digest instBEqOfDecidableEq
+  by_cases hok : keyOk keys
+  · refine PMF.bind_apply_le_mul_bind_apply_add_on_support _ fun ⟨entries, pairs, cache⟩ hent => ?_
+    have hlenBound := hbound keys hkeys hok entries (pairs, cache) hent
+    refine PMF.bind_apply_le_mul_bind_apply_add_on_support _ fun ⟨ds, cache'⟩ hds => ?_
+    obtain ⟨hdsLen, hlookup⟩ := list_mapM_oracle_lookup (entries.map key) hds
+    have hdsLen' : ds.length = entries.length := by simpa using hdsLen
+    by_cases hfresh :
+        entries.any (fun e => isTarget keys.1 e && !(pairs.map Prod.fst).contains (msg e)) = true
+    · obtain ⟨e₀, he₀Mem, he₀Cond⟩ := List.any_eq_true.mp hfresh
+      obtain ⟨he₀Target, he₀Fresh⟩ := Bool.and_eq_true_iff.mp he₀Cond
+      obtain ⟨i₀, hi₀, rfl⟩ := List.mem_iff_getElem.mp he₀Mem
+      let idx : Fin entries.length := ⟨i₀, hi₀⟩
+      by_cases hval : entryValid keys.1 entries[idx] ds[idx.cast hdsLen'.symm]
+      · have hlook0 : @List.lookup (List Bool) Digest instBEqOfDecidableEq
             (key entries[idx]) cache' = some ds[idx.cast hdsLen'.symm] := by
           simpa [idx, List.getElem_map] using hlookup ⟨i₀, by simpa using hi₀⟩
         refine ((PMF.coe_le_one _ true).trans
@@ -446,19 +514,26 @@ private theorem batchCore_le_wordEufCma {Entry SK Digest : Type}
                   verified && !(pairs.map Prod.fst).contains (msg chosen)) ?_)).trans
           (le_add_right le_rfl)
         rw [hsingle keys hkeys entries cache' idx ds[idx.cast hdsLen'.symm]
-          hextra (hall idx) hlook0]
+          he₀Target hval hlook0]
         simp only [PMF.pure_map, Bool.true_and, idx, Fin.getElem_fin, he₀Fresh, PMF.pure_apply_self]
-      · have hinv : ∃ i : Fin entries.length,
-            ¬ entryValid keys.1 entries[i] ds[i.cast hdsLen'.symm] := not_forall.mp hall
-        refine (PMF.map_true_mono (checkPMF keys.1 entries ds) (F := id)
-          fun _ _ hv =>
-            (Bool.and_eq_true _ _ |>.mp (Bool.and_eq_true _ _ |>.mp hv).1).1).trans ?_
+      · refine (PMF.map_true_mono (checkPMF keys.1 entries ds) (F := id)
+          fun _ _ hv => (Bool.and_eq_true _ _ |>.mp hv).1).trans ?_
         rw [PMF.map_id]
-        exact le_add_left (hbad keys hkeys entries ds hlenBound hdsLen' hinv)
+        exact le_add_left (hbad keys hkeys hok entries ds hlenBound hdsLen' ⟨idx, hval⟩)
     · rw [Bool.eq_false_iff.mpr hfresh]
       simp
-  · rw [Bool.eq_false_iff.mpr hextra]
-    simp
+  · have hzero :
+        ((ProbOracleComp.runWith (wordLoggedHandler digestEnc scheme keys.2)
+          (forger keys.1) ([], [])).bind fun (entries, pairs, cache) =>
+          ((interpret (oracle Digest)
+            ((entries.map key).mapM OracleComp.query)).run cache).bind fun (ds, _) =>
+            (checkPMF keys.1 entries ds).map fun verified =>
+              verified &&
+                entries.any (fun e => isTarget keys.1 e && !(pairs.map Prod.fst).contains (msg e)))
+          true = 0 := by
+      simp only [PMF.bind_apply, hreject keys hkeys hok, mul_zero, tsum_zero]
+    rw [hzero]
+    exact zero_le
 
 /-! ### 1. Word-level Schnorr batch security (`DiscreteLog`) -/
 
@@ -466,15 +541,17 @@ namespace DecodablePrimeOrderGroupFamily
 
 variable (F : DecodablePrimeOrderGroupFamily)
 
-/-- **Small-exponent word-level Schnorr batch EUF-CMA game**: the adversary adaptively queries the
-native Schnorr signing oracle and shared random oracle, then outputs a batch of
-`(pk, msg, sig)` entries. The adversary wins iff:
-1. `batchVerifySchnorrWordSmall` accepts against the shared random oracle;
-2. every entry uses the challenger's public key `pk`; and
-3. at least one entry's message was never queried to the signing oracle. -/
+/-- **Small-exponent single-challenge-key, heterogeneous multi-key word-level Schnorr batch EUF-CMA
+game**: the adversary adaptively queries the native Schnorr signing oracle for the single honest
+nonzero challenge key `keys.1` (sampled by `F.nonzeroSigKeyGen`) and the shared random oracle,
+then outputs a (possibly heterogeneous multi-key) batch of `(pk, msg, sig)` entries under `keys.1`
+and arbitrary adversary-chosen co-batch keys. The adversary wins iff:
+1. `batchVerifySchnorrWordSmall` accepts against the shared random oracle; and
+2. at least one entry targets the challenger's public key `keys.1` with a message never queried to
+   the signing oracle. -/
 @[expose] noncomputable def batchSchnorrSmallGame (n : ℕ) (d : F.Desc) (m ℓ : ℕ)
     (forger : List Bool → FunctionOracleComp Bool (List WordSchnorrBatchEntry)) : Game := do
-  let keys ← ProbComp.eval (F.schnorrSigKeyGen n d)
+  let keys ← ProbComp.eval (F.nonzeroSigKeyGen n d)
   let ((entries, pairs), cache) ← ProbOracleComp.runWith
     (forgerWorldImpl (F.schnorrNativeROMScheme n d m) keys.2)
     (runLoggedForger (routeWordProgram (encBitString m) (forger keys.1))) []
@@ -482,14 +559,14 @@ native Schnorr signing oracle and shared random oracle, then outputs a batch of
     (fun (q : Unit × List Bool) st =>
       ((oracle (BitString m) q.2).run st).map (Prod.map List.ofFn id))
     (F.batchVerifySchnorrWordSmall d m ℓ entries) cache
-  return verified && entries.all (fun e => e.pk == keys.1) &&
-    entries.any (fun e => !(pairs.map Prod.fst).contains e.msg)
+  return verified && entries.any (fun e => e.pk == keys.1 && !(pairs.map Prod.fst).contains e.msg)
 
-/-- **Full-scalar word-level Schnorr batch EUF-CMA game**: identical to `batchSchnorrSmallGame`
-except verification uses `batchVerifySchnorrWord` (`sampleExp n d` weights). -/
+/-- **Full-scalar single-challenge-key, heterogeneous multi-key word-level Schnorr batch EUF-CMA
+game**: identical to `batchSchnorrSmallGame` except verification uses `batchVerifySchnorrWord`
+(`sampleNonzeroExp n d` weights). -/
 @[expose] noncomputable def batchSchnorrGame (n : ℕ) (d : F.Desc) (m : ℕ)
     (forger : List Bool → FunctionOracleComp Bool (List WordSchnorrBatchEntry)) : Game := do
-  let keys ← ProbComp.eval (F.schnorrSigKeyGen n d)
+  let keys ← ProbComp.eval (F.nonzeroSigKeyGen n d)
   let ((entries, pairs), cache) ← ProbOracleComp.runWith
     (forgerWorldImpl (F.schnorrNativeROMScheme n d m) keys.2)
     (runLoggedForger (routeWordProgram (encBitString m) (forger keys.1))) []
@@ -497,8 +574,7 @@ except verification uses `batchVerifySchnorrWord` (`sampleExp n d` weights). -/
     (fun (q : Unit × List Bool) st =>
       ((oracle (BitString m) q.2).run st).map (Prod.map List.ofFn id))
     (F.batchVerifySchnorrWord n d m entries) cache
-  return verified && entries.all (fun e => e.pk == keys.1) &&
-    entries.any (fun e => !(pairs.map Prod.fst).contains e.msg)
+  return verified && entries.any (fun e => e.pk == keys.1 && !(pairs.map Prod.fst).contains e.msg)
 
 end DecodablePrimeOrderGroupFamily
 
@@ -531,9 +607,9 @@ private theorem schnorr_keyGen_length_poly (F : DecodablePrimeOrderGroupFamily)
     {description : ℕ → F.Desc}
     (hdescription : PolynomiallyBounded fun n => (F.encDesc (description n)).length) :
     ∃ keyPoly : ℕ → ℕ, PolynomiallyBounded keyPoly ∧
-      ∀ n keys, keys ∈ (ProbComp.eval (F.schnorrSigKeyGen n (description n))).support →
+      ∀ n keys, keys ∈ (ProbComp.eval (F.nonzeroSigKeyGen n (description n))).support →
         keys.1.length ≤ keyPoly n := by
-  obtain ⟨genC, genD, hgenLength⟩ := F.isPPTOn_schnorrSigKeyGen.length_le
+  obtain ⟨genC, genD, hgenLength⟩ := F.isPPTOn_nonzeroSigKeyGen.length_le
   obtain ⟨cD, kD, hcD⟩ := polynomiallyBounded_iff_le.mp hdescription
   refine ⟨fun n => genC * (2 * n + cD * (n + 1) ^ kD + 2) ^ genD, by fun_prop, fun n keys hk => ?_⟩
   have h1 := (length_le_encProd_left encBits encBits keys).trans
@@ -547,14 +623,14 @@ namespace DecodablePrimeOrderGroupFamily
 private theorem succProbability_batchSchnorr_le_of_weights {α : Type}
     (F : DecodablePrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) (m : ℕ) (bound : ℕ)
     (forger : List Bool → FunctionOracleComp Bool (List WordSchnorrBatchEntry))
-    (hbound : ∀ keys ∈ (ProbComp.eval (F.schnorrSigKeyGen n d)).support,
+    (hbound : ∀ keys ∈ (ProbComp.eval (F.nonzeroSigKeyGen n d)).support,
       ∀ entries st, (entries, st) ∈ (ProbOracleComp.runWith
         (wordLoggedHandler (encBitString m) (F.schnorrNativeROMScheme n d m) keys.2)
         (forger keys.1) ([], [])).support → entries.length ≤ bound)
     (sample : List WordSchnorrBatchEntry → ProbComp α) (toWeights : α → List ℕ)
     (game : Game)
     (hgame : game =
-      (ProbComp.eval (F.schnorrSigKeyGen n d)).bind fun keys =>
+      (ProbComp.eval (F.nonzeroSigKeyGen n d)).bind fun keys =>
         (ProbOracleComp.runWith
           (forgerWorldImpl (F.schnorrNativeROMScheme n d m) keys.2)
           (runLoggedForger (routeWordProgram (encBitString m) (forger keys.1))) []).bind
@@ -562,15 +638,15 @@ private theorem succProbability_batchSchnorr_le_of_weights {α : Type}
           (ProbOracleComp.runWith
             (fun (q : Unit × List Bool) st =>
               ((oracle (BitString m) q.2).run st).map (Prod.map List.ofFn id))
-            (if entries.all (F.isValidSchnorrBatchEntry d) then do
+            (if !entries.isEmpty && entries.all (F.isValidSchnorrBatchEntry d) then do
               let cs ← entries.mapM fun e => List.take m <$> ProbOracleComp.query ((), e.hashKey)
               let ws ← ProbOracleComp.sample (sample entries)
               return F.batchSchnorrCheck d entries cs (toWeights ws)
             else
               pure false) cache).bind
             fun (verified, _) =>
-            PMF.pure (verified && entries.all (fun e => e.pk == keys.1) &&
-              entries.any (fun e => !(pairs.map Prod.fst).contains e.msg)))
+            PMF.pure (verified &&
+              entries.any (fun e => e.pk == keys.1 && !(pairs.map Prod.fst).contains e.msg)))
     (ε : ℝ≥0)
     (hbad : ∀ (entries : List WordSchnorrBatchEntry) (cs : List (List Bool)),
       entries.length ≤ bound → ∀ hcs : cs.length = entries.length,
@@ -583,56 +659,70 @@ private theorem succProbability_batchSchnorr_le_of_weights {α : Type}
     Game.succProbability game ≤
       ((2 * bound : ℕ) : ℝ≥0) * Game.succProbability
         (wordEufCmaGame (encBitString m) (F.schnorrNativeROMScheme n d m)
-          (batchToSingleSchnorrForger (fun _ => forger) n)) + ε := by
-  refine succProbability_le_of_pmf_le ?_
+          (batchToSingleSchnorrForger (fun _ => forger) n)) +
+        (ε + ((F.order d : ℝ≥0)⁻¹ + 2 / 2 ^ n)) := by
+  rw [hgame]
+  refine succProbability_bind_nonzeroSigKeyGen_le F.toPrimeOrderGroupFamily n d _ ?_
   have hflat := batchGame_eq_core (encBitString m) (F.schnorrNativeROMScheme n d m) m
     (fun _ => by simp) WordSchnorrBatchEntry.hashKey
-    (fun _ entries => entries.all (F.isValidSchnorrBatchEntry d))
+    (fun _ entries => !entries.isEmpty && entries.all (F.isValidSchnorrBatchEntry d))
     (fun _ => sample)
     (fun _ entries cs w => F.batchSchnorrCheck d entries cs (toWeights w))
     (fun _ entries cs w hg => by
-      simp only [DecodablePrimeOrderGroupFamily.batchSchnorrCheck, hg, Bool.and_false,
-        Bool.false_and])
-    (fun pk entries pairs verified => verified && entries.all (fun e => e.pk == pk) &&
-      entries.any (fun e => !(pairs.map Prod.fst).contains e.msg))
+      rcases Bool.and_eq_false_iff.mp hg with h | h <;>
+        simp [DecodablePrimeOrderGroupFamily.batchSchnorrCheck, h])
+    (fun pk entries pairs verified => verified &&
+      entries.any (fun e => e.pk == pk && !(pairs.map Prod.fst).contains e.msg))
     (fun _ _ _ => by simp) forger
-  rw [hgame.trans hflat]
+  refine le_trans (le_of_eq (congrArg (· true) hflat)) ?_
   have hcore := batchCore_le_wordEufCma (encBitString m) (F.schnorrNativeROMScheme n d m)
     ⟨[], [], []⟩ WordSchnorrBatchEntry.msg WordSchnorrBatchEntry.sig WordSchnorrBatchEntry.hashKey
-    forger (fun pk entries => entries.all (fun e => e.pk == pk))
+    forger (fun pk e => e.pk == pk)
     (fun _ e c => F.isValidSchnorrBatchEntry d e = true ∧
       F.schnorrSigVerifyBits (d, e.pk, e.msg,
         (Decoder.bits.pair Decoder.bits).decode e.sig, List.ofFn c) = true)
     (fun _ entries ds => (ProbComp.eval (sample entries)).map fun w =>
       F.batchSchnorrCheck d entries (ds.map (encBitString m)) (toWeights w))
-    (bound := bound) (ε := (ε : ℝ≥0∞)) hbound
-    (fun keys _ entries cache' i _ hpkAll hval hlook => by
-      have hpk0 : entries[i].pk = keys.1 := by
-        simpa using List.all_eq_true.mp hpkAll entries[i] (List.getElem_mem i.isLt)
+    (fun keys => keys ∈ (ProbComp.eval (F.nonzeroSigKeyGen n d)).support)
+    (bound := bound) (ε := (ε : ℝ≥0∞)) (fun keys _ hok => hbound keys hok)
+    (fun keys hkeys hnotOk entries ds pairs => by
+      have hpk0 :=
+        (mem_support_schnorrSigKeyGen_cases F.toPrimeOrderGroupFamily n d hkeys).resolve_left hnotOk
+      by_cases hany :
+          entries.any (fun e => (e.pk == keys.1) && !(pairs.map Prod.fst).contains e.msg) = true
+      · obtain ⟨e, heMem, heCond⟩ := List.any_eq_true.mp hany
+        have heBad : F.isValidSchnorrBatchEntry d e = false := by
+          simp [DecodablePrimeOrderGroupFamily.isValidSchnorrBatchEntry,
+            (beq_iff_eq.mp (Bool.and_eq_true_iff.mp heCond).1).trans hpk0]
+        rw [PMF.map_comp, PMF.map_apply]
+        simp [F.batchSchnorrCheck_eq_false_of_not_isValid d entries _ _ ⟨e, heMem, heBad⟩]
+      · rw [Bool.eq_false_iff.mpr hany, PMF.map_apply]
+        simp)
+    (fun keys _ entries cache' i _ hpkTarget hval hlook => by
       simp only [PrimeOrderGroupFamily.schnorrNativeROMScheme,
         PrimeOrderGroupFamily.schnorrEncodedROMScheme, OracleComp.interpret_map,
         OracleComp.interpret_query, StateT.run_map]
       change (_ <$> (oracle (BitString m) entries[i].hashKey).run cache') = _
       rw [run_oracle_of_lookup_eq_some hlook]
-      simp only [PMF.monad_map_eq_map, PMF.pure_map, ← hpk0, hval.2])
-    (fun _ _ entries ds hlen hdsLen ⟨i, hi⟩ =>
+      simp only [PMF.monad_map_eq_map, PMF.pure_map, ← beq_iff_eq.mp hpkTarget, hval.2])
+    (fun _ _ _ entries ds hlen hdsLen ⟨i, hi⟩ =>
       hbad entries (ds.map (encBitString m)) hlen (by simpa using hdsLen)
         ⟨i, by simpa only [not_and_or, Bool.not_eq_true, Fin.getElem_fin, List.getElem_map,
           Fin.val_cast, encBitString_apply] using hi⟩)
   exact hcore.trans_eq (by
-    rw [show batchToSingleSchnorrForger (fun _ => forger) n =
-      fun pk => forger pk >>= queryAndPickEntry ⟨[], [], []⟩ WordSchnorrBatchEntry.msg
-        WordSchnorrBatchEntry.sig WordSchnorrBatchEntry.hashKey from rfl]
-    simp only [ENNReal.coe_natCast])
+    simp only [ENNReal.coe_natCast]
+    rfl)
 
-/-- **Concrete small-exponent Schnorr batch-to-single EUF-CMA reduction**: for any batch forger
-`forger` producing at most `bound` entries on supported keys, winning `batchSchnorrSmallGame`
-reduces to winning `wordEufCmaGame` via `batchToSingleSchnorrForger` with loss `2 * bound` and
-additive soundness error `(F.order d)⁻¹ + (2 ^ ℓ)⁻¹`. -/
+/-- **Concrete small-exponent single-challenge-key, heterogeneous multi-key Schnorr batch-to-single
+EUF-CMA reduction**: for any batch forger `forger` producing at most `bound` entries on supported
+nonzero keys (with one honest challenge key `keys.1` and arbitrary adversary-chosen co-batch keys),
+winning `batchSchnorrSmallGame` reduces to winning `wordEufCmaGame` via `batchToSingleSchnorrForger`
+with loss `2 * bound` and additive soundness plus key-generation error
+`((F.order d - 1)⁻¹ + (2 ^ ℓ)⁻¹) + ((F.order d)⁻¹ + 2 / 2 ^ n)`. -/
 theorem succProbability_batchSchnorrSmallGame_le (F : DecodablePrimeOrderGroupFamily)
     (n : ℕ) (d : F.Desc) (m ℓ bound : ℕ)
     (forger : List Bool → FunctionOracleComp Bool (List WordSchnorrBatchEntry))
-    (hbound : ∀ keys ∈ (ProbComp.eval (F.schnorrSigKeyGen n d)).support,
+    (hbound : ∀ keys ∈ (ProbComp.eval (F.nonzeroSigKeyGen n d)).support,
       ∀ entries st, (entries, st) ∈ (ProbOracleComp.runWith
         (wordLoggedHandler (encBitString m) (F.schnorrNativeROMScheme n d m) keys.2)
         (forger keys.1) ([], [])).support → entries.length ≤ bound) :
@@ -640,27 +730,45 @@ theorem succProbability_batchSchnorrSmallGame_le (F : DecodablePrimeOrderGroupFa
       ((2 * bound : ℕ) : ℝ≥0) * Game.succProbability
         (wordEufCmaGame (encBitString m) (F.schnorrNativeROMScheme n d m)
           (batchToSingleSchnorrForger (fun _ => forger) n)) +
-        ((F.order d : ℝ≥0)⁻¹ + (2 ^ ℓ : ℝ≥0)⁻¹) := by
-  refine F.succProbability_batchSchnorr_le_of_weights n d m bound forger hbound
-    (fun entries => OracleComp.replicate entries.length (BitString.sampleList ℓ))
-    (List.map ofBits) (F.batchSchnorrSmallGame n d m ℓ forger)
-    (by
+        (((F.order d - 1 : ℕ) : ℝ≥0)⁻¹ + (2 ^ ℓ : ℝ≥0)⁻¹ +
+          ((F.order d : ℝ≥0)⁻¹ + 2 / 2 ^ n)) := by
+  by_cases hℓ : 0 < ℓ
+  · refine F.succProbability_batchSchnorr_le_of_weights n d m bound forger hbound
+      (fun entries => OracleComp.replicate entries.length (BitString.sampleList ℓ))
+      (List.map fun b => 1 + ofBits b % (F.order d - 1))
+      (F.batchSchnorrSmallGame n d m ℓ forger)
+      (by
+        simp only [DecodablePrimeOrderGroupFamily.batchSchnorrSmallGame,
+          DecodablePrimeOrderGroupFamily.batchVerifySchnorrWordSmall, hℓ, decide_true,
+          Bool.and_true, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure])
+      (((F.order d - 1 : ℕ) : ℝ≥0)⁻¹ + (2 ^ ℓ : ℝ≥0)⁻¹)
+      fun entries cs _ hcs hbad => by
+        have hq'0 : ((F.order d - 1 : ℕ) : ℝ≥0) ≠ 0 :=
+          Nat.cast_ne_zero.mpr (Nat.sub_ne_zero_of_lt (F.prime_order d).one_lt)
+        have hpow0 : (2 ^ ℓ : ℝ≥0) ≠ 0 := pow_ne_zero ℓ two_ne_zero
+        refine (F.eval_batchSchnorrCheck_small_le_inv_q_add_inv d ℓ entries cs hcs hbad).trans_eq ?_
+        simp only [ENNReal.coe_add, ENNReal.coe_inv hq'0, ENNReal.coe_inv hpow0,
+          ENNReal.coe_natCast, ENNReal.coe_pow, ENNReal.coe_ofNat]
+  · have hℓ0 : ℓ = 0 := by omega
+    subst hℓ0
+    have hfalse : F.batchSchnorrSmallGame n d m 0 forger = PMF.pure false := by
       simp only [DecodablePrimeOrderGroupFamily.batchSchnorrSmallGame,
-        DecodablePrimeOrderGroupFamily.batchVerifySchnorrWordSmall, PMF.monad_bind_eq_bind,
-        PMF.monad_pure_eq_pure])
-    ((F.order d : ℝ≥0)⁻¹ + (2 ^ ℓ : ℝ≥0)⁻¹)
-    fun entries cs _ hcs hbad => by
-      simpa [ENNReal.coe_add, ENNReal.coe_inv, Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero,
-        pow_ne_zero] using F.eval_batchSchnorrCheck_small_le_inv_q_add_inv d ℓ entries cs hcs hbad
+        F.batchVerifySchnorrWordSmall_eq_pure_false_of_weightBits_zero,
+        ProbOracleComp.runWith_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+        PMF.pure_bind, Bool.false_and, PMF.bind_const]
+    rw [hfalse]
+    simp [Game.succProbability]
 
-/-- **Concrete full-scalar Schnorr batch-to-single EUF-CMA reduction**: for any batch forger
-`forger` producing at most `bound` entries on supported keys, winning `batchSchnorrGame` reduces to
-winning `wordEufCmaGame` via `batchToSingleSchnorrForger` with loss `2 * bound` and additive
-soundness error `(F.order d)⁻¹ + bound / 2 ^ n`. -/
+/-- **Concrete full-scalar single-challenge-key, heterogeneous multi-key Schnorr batch-to-single
+EUF-CMA reduction**: for any batch forger `forger` producing at most `bound` entries on supported
+nonzero keys (with one honest challenge key `keys.1` and arbitrary adversary-chosen co-batch keys),
+winning `batchSchnorrGame` reduces to winning `wordEufCmaGame` via `batchToSingleSchnorrForger`
+with loss `2 * bound` and additive soundness plus key-generation error
+`((F.order d - 1)⁻¹ + bound / 2 ^ n) + ((F.order d)⁻¹ + 2 / 2 ^ n)`. -/
 theorem succProbability_batchSchnorrGame_le (F : DecodablePrimeOrderGroupFamily)
     (n : ℕ) (d : F.Desc) (m bound : ℕ)
     (forger : List Bool → FunctionOracleComp Bool (List WordSchnorrBatchEntry))
-    (hbound : ∀ keys ∈ (ProbComp.eval (F.schnorrSigKeyGen n d)).support,
+    (hbound : ∀ keys ∈ (ProbComp.eval (F.nonzeroSigKeyGen n d)).support,
       ∀ entries st, (entries, st) ∈ (ProbOracleComp.runWith
         (wordLoggedHandler (encBitString m) (F.schnorrNativeROMScheme n d m) keys.2)
         (forger keys.1) ([], [])).support → entries.length ≤ bound) :
@@ -668,22 +776,21 @@ theorem succProbability_batchSchnorrGame_le (F : DecodablePrimeOrderGroupFamily)
       ((2 * bound : ℕ) : ℝ≥0) * Game.succProbability
         (wordEufCmaGame (encBitString m) (F.schnorrNativeROMScheme n d m)
           (batchToSingleSchnorrForger (fun _ => forger) n)) +
-        ((F.order d : ℝ≥0)⁻¹ + (bound : ℝ≥0) / (2 ^ n : ℝ≥0)) := by
+        (((F.order d - 1 : ℕ) : ℝ≥0)⁻¹ + (bound : ℝ≥0) / (2 ^ n : ℝ≥0) +
+          ((F.order d : ℝ≥0)⁻¹ + 2 / 2 ^ n)) := by
   refine F.succProbability_batchSchnorr_le_of_weights n d m bound forger hbound
-    (fun entries => OracleComp.replicate entries.length (F.sampleExp n d)) id
+    (fun entries => OracleComp.replicate entries.length (F.sampleNonzeroExp n d)) id
     (F.batchSchnorrGame n d m forger)
     (by
       simp only [DecodablePrimeOrderGroupFamily.batchSchnorrGame,
         DecodablePrimeOrderGroupFamily.batchVerifySchnorrWord, PMF.monad_bind_eq_bind,
         PMF.monad_pure_eq_pure, id])
-    ((F.order d : ℝ≥0)⁻¹ + (bound : ℝ≥0) / (2 ^ n : ℝ≥0))
+    (((F.order d - 1 : ℕ) : ℝ≥0)⁻¹ + (bound : ℝ≥0) / (2 ^ n : ℝ≥0))
     fun entries cs hlen hcs hbad => by
-      have hev := F.eval_batchSchnorrCheck_sampleExp_le_inv_q n d entries cs hcs hbad
-      have hlen' : (((entries.length : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) ≤
-          (((bound : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-        exact_mod_cast div_le_div_of_nonneg_right (Nat.cast_le.mpr hlen) (by positivity)
-      refine hev.trans ((add_le_add le_rfl hlen').trans_eq ?_)
-      simp [ENNReal.coe_add, ENNReal.coe_inv, Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero]
+      have hev := (F.eval_batchSchnorrCheck_sampleNonzeroExp_le n d entries cs hcs hbad).trans
+        (add_le_add le_rfl (div_le_div_of_nonneg_right (Nat.cast_le.mpr hlen) (by positivity)))
+      simpa only [id, Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] using
+        ENNReal.coe_le_coe.mpr hev
 
 end DecodablePrimeOrderGroupFamily
 
@@ -700,7 +807,7 @@ private theorem batchVerifySchnorr_secure_of_concrete
     (game : ℕ → Game) (ε : ℕ → ℕ → ℝ≥0)
     (hεNeg : ∀ bound : ℕ → ℕ, PolynomiallyBounded bound → Negligible fun n => ε n (bound n))
     (hconc : ∀ n bound,
-      (∀ keys ∈ (ProbComp.eval (F.schnorrSigKeyGen n (description n))).support,
+      (∀ keys ∈ (ProbComp.eval (F.nonzeroSigKeyGen n (description n))).support,
         ∀ entries st, (entries, st) ∈ (ProbOracleComp.runWith
           (wordLoggedHandler (encBitString (width n))
             (F.schnorrNativeROMScheme n (description n) (width n)) keys.2)
@@ -716,15 +823,27 @@ private theorem batchVerifySchnorr_secure_of_concrete
     (batchToSingleSchnorrForger forger) (isOraclePPT_batchToSingleSchnorrForger hforger)
   obtain ⟨keyPoly, hkeyPoly, hkeyLen⟩ := schnorr_keyGen_length_poly F hdescription
   obtain ⟨bound, hboundPoly, hboundEntries⟩ := forger_entries_length_le encWordSchnorrBatchEntry
-    hforger hkeyPoly (scheme := fun n => F.schnorrNativeROMScheme n (description n) (width n))
+    hforger hkeyPoly (keyGen := fun n => ProbComp.eval (F.nonzeroSigKeyGen n (description n)))
+    (scheme := fun n => F.schnorrNativeROMScheme n (description n) (width n))
     (digestEnc := fun n => encBitString (width n)) hkeyLen
   have hε := hεNeg bound hboundPoly
   have h2b : PolynomiallyBounded fun n => 2 * bound n := by fun_prop
   negligible using fun n => hconc n (bound n) fun keys hk entries st hent =>
     hboundEntries n keys entries st hk hent
 
-/-- **Asymptotic adaptive EUF-CMA security of small-exponent word-level Schnorr batch
-verification (`batchVerifySchnorrWordSmall`) under `DiscreteLog`**. -/
+private theorem inv_order_le_div_pow {q w : ℕ} (hwq : 2 ^ w ≤ q) :
+    (q : ℝ≥0)⁻¹ ≤ 1 / 2 ^ w := by
+  simpa [one_div] using inv_anti₀ (by positivity : (0 : ℝ≥0) < 2 ^ w) (by exact_mod_cast hwq)
+
+private theorem inv_order_sub_one_le_two_div_pow {q w : ℕ} (hq : q.Prime) (hwq : 2 ^ w ≤ q) :
+    ((q - 1 : ℕ) : ℝ≥0)⁻¹ ≤ 2 * (1 / 2 ^ w : ℝ≥0) :=
+  (inv_order_sub_one_le_two_mul_inv_order hq).trans
+    (mul_le_mul_of_nonneg_left (inv_order_le_div_pow hwq) zero_le)
+
+/-- **Asymptotic adaptive single-challenge-key, heterogeneous multi-key batch EUF-CMA security of
+small-exponent word-level Schnorr batch verification (`batchVerifySchnorrWordSmall`) under
+`DiscreteLog`** (one honest challenge key `keys.1` with signing oracle alongside arbitrary
+adversary-chosen co-batch keys). -/
 theorem PrimeOrderGroupFamily.DiscreteLog.batchVerifySchnorrWordSmallSecure
     (F : DecodablePrimeOrderGroupFamily) {description : ℕ → F.Desc}
     (hDL : F.DiscreteLog fun n => PMF.pure (description n))
@@ -741,18 +860,21 @@ theorem PrimeOrderGroupFamily.DiscreteLog.batchVerifySchnorrWordSmallSecure
         (F.batchSchnorrSmallGame n (description n) (width n) (weightBits n) (forger n)) :=
   batchVerifySchnorr_secure_of_concrete F hDL hdescription hwidth hwq hchallenge forger hforger
     (fun n => F.batchSchnorrSmallGame n (description n) (width n) (weightBits n) (forger n))
-    (fun n _ => (1 / 2 ^ width n : ℝ≥0) + 1 / 2 ^ weightBits n)
+    (fun n _ => 2 * (1 / 2 ^ width n : ℝ≥0) + 1 / 2 ^ weightBits n +
+      ((1 / 2 ^ width n : ℝ≥0) + 2 / 2 ^ n))
     (fun _ _ => by negligible)
-    fun n bound hbound => by
-      have hle := F.succProbability_batchSchnorrSmallGame_le n (description n) (width n)
-        (weightBits n) bound (forger n) hbound
-      have hinvq : (F.order (description n) : ℝ≥0)⁻¹ ≤ 1 / 2 ^ width n := by
-        simpa [one_div] using
-          inv_anti₀ (by positivity : (0 : ℝ≥0) < 2 ^ width n) (by exact_mod_cast hwq n)
-      exact hle.trans (add_le_add le_rfl (add_le_add hinvq (by simp [one_div])))
+    fun n bound hbound =>
+      (F.succProbability_batchSchnorrSmallGame_le n (description n) (width n) (weightBits n)
+        bound (forger n) hbound).trans
+        (add_le_add le_rfl (add_le_add
+          (add_le_add (inv_order_sub_one_le_two_div_pow (F.prime_order (description n)) (hwq n))
+            (by simp [one_div]))
+          (add_le_add (inv_order_le_div_pow (hwq n)) le_rfl)))
 
-/-- **Asymptotic adaptive EUF-CMA security of full-scalar word-level Schnorr batch verification
-(`batchVerifySchnorrWord`) under `DiscreteLog`**. -/
+/-- **Asymptotic adaptive single-challenge-key, heterogeneous multi-key batch EUF-CMA security of
+full-scalar word-level Schnorr batch verification (`batchVerifySchnorrWord`) under `DiscreteLog`**
+(one honest challenge key `keys.1` with signing oracle alongside arbitrary adversary-chosen
+co-batch keys). -/
 theorem PrimeOrderGroupFamily.DiscreteLog.batchVerifySchnorrWordSecure
     (F : DecodablePrimeOrderGroupFamily) {description : ℕ → F.Desc}
     (hDL : F.DiscreteLog fun n => PMF.pure (description n))
@@ -768,18 +890,19 @@ theorem PrimeOrderGroupFamily.DiscreteLog.batchVerifySchnorrWordSecure
         (F.batchSchnorrGame n (description n) (width n) (forger n)) :=
   batchVerifySchnorr_secure_of_concrete F hDL hdescription hwidth hwq hchallenge forger hforger
     (fun n => F.batchSchnorrGame n (description n) (width n) (forger n))
-    (fun n b => (1 / 2 ^ width n : ℝ≥0) + (b : ℝ≥0) / 2 ^ n)
+    (fun n b => 2 * (1 / 2 ^ width n : ℝ≥0) + (b : ℝ≥0) / 2 ^ n +
+      ((1 / 2 ^ width n : ℝ≥0) + 2 / 2 ^ n))
     (fun bound hbound => by
       have hdiv : Negligible fun n => (bound n : ℝ≥0) / 2 ^ n :=
         Negligible.polynomiallyBounded_div hbound negligible_inv_two_pow
       negligible)
-    fun n bound hbound => by
-      have hle := F.succProbability_batchSchnorrGame_le n (description n) (width n) bound
-        (forger n) hbound
-      have hinvq : (F.order (description n) : ℝ≥0)⁻¹ ≤ 1 / 2 ^ width n := by
-        simpa [one_div] using
-          inv_anti₀ (by positivity : (0 : ℝ≥0) < 2 ^ width n) (by exact_mod_cast hwq n)
-      exact hle.trans (add_le_add le_rfl (add_le_add hinvq le_rfl))
+    fun n bound hbound =>
+      (F.succProbability_batchSchnorrGame_le n (description n) (width n) bound
+        (forger n) hbound).trans
+        (add_le_add le_rfl (add_le_add
+          (add_le_add (inv_order_sub_one_le_two_div_pow (F.prime_order (description n)) (hwq n))
+            le_rfl)
+          (add_le_add (inv_order_le_div_pow (hwq n)) le_rfl)))
 
 /-! ### 2. Word-level shared-PK BLS batch security (`CoCDH`) -/
 
@@ -788,12 +911,12 @@ namespace BiDecodablePairingGroupFamily
 variable (P : BiDecodablePairingGroupFamily)
 
 /-- **Shared-public-key word-level BLS batch EUF-CMA game**: the adversary adaptively queries the
-native BLS signing oracle and shared `G₀` random oracle, then outputs a batch of
-`(msg, sig)` entries under the challenger's public key `pk`. -/
+native BLS signing oracle and shared `G₀` random oracle under a nonzero challenge key sampled by
+`P.G₁.toFamily.nonzeroSigKeyGen`, then outputs a batch of `(msg, sig)` entries under `keys.1`. -/
 @[expose] noncomputable def batchBLSGame (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
     (limit : ℕ) (forger : List Bool → FunctionOracleComp Bool (List WordBLSBatchEntry)) :
     Game := do
-  let keys ← ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d)
+  let keys ← ProbComp.eval (P.G₁.toFamily.nonzeroSigKeyGen n d)
   let ((entries, pairs), cache) ← ProbOracleComp.runWith
     (forgerWorldImpl (P.blsNativeROMScheme n d) keys.2)
     (runLoggedForger
@@ -829,26 +952,18 @@ theorem isOraclePPT_batchToSingleBLSForger
   refine (hforger.on.bind hqp).congr fun _ _ _ _ => ?_
   dsimp only [batchToSingleBLSForger, queryAndPickEntry]
 
-private theorem bls_keyGen_mem_support (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
-    {keys : List Bool × List Bool} (hk : keys ∈ (P.blsNativeROMScheme n d).keyGen.support) :
-    ∃ u : P.G₁.Carrier d, P.G₁.encode d u = keys.1 := by
-  dsimp only [DecodablePairingGroupFamily.blsNativeROMScheme] at hk
-  rw [PrimeOrderGroupFamily.eval_schnorrSigKeyGen, PMF.mem_support_map_iff] at hk
-  dsimp only [PrimeOrderGroupFamily.Companion.toFamily] at hk
-  obtain ⟨α, _, hEq⟩ := hk
-  exact ⟨α • P.G₁.generator d, congrArg Prod.fst hEq⟩
-
 namespace BiDecodablePairingGroupFamily
 
 /-- **Concrete shared-public-key BLS batch-to-single EUF-CMA reduction**: for any batch forger
-`forger` producing at most `bound` entries on supported keys, winning `batchBLSGame` reduces to
-winning `wordEufCmaGame` via `batchToSingleBLSForger` with loss `2 * bound` and additive soundness
-error `(P.G₀.order d)⁻¹ + bound / 2 ^ n`. -/
+`forger` producing at most `bound` entries on supported nonzero keys, winning `batchBLSGame` reduces
+to winning `wordEufCmaGame` via `batchToSingleBLSForger` with loss `2 * bound` and additive
+soundness plus key-generation error
+`((P.G₀.order d - 1)⁻¹ + bound / 2 ^ n) + ((P.G₀.order d)⁻¹ + 2 / 2 ^ n)`. -/
 theorem succProbability_batchBLSGame_le (P : BiDecodablePairingGroupFamily)
     (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)] (limit bound : ℕ)
     (hlim : ∀ h : P.G₀.Carrier d, (P.G₀.encode d h).length ≤ limit)
     (forger : List Bool → FunctionOracleComp Bool (List WordBLSBatchEntry))
-    (hbound : ∀ keys ∈ (ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d)).support,
+    (hbound : ∀ keys ∈ (ProbComp.eval (P.G₁.toFamily.nonzeroSigKeyGen n d)).support,
       ∀ entries st, (entries, st) ∈ (ProbOracleComp.runWith
         (wordLoggedHandler ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
           (P.blsNativeROMScheme n d) keys.2)
@@ -857,51 +972,67 @@ theorem succProbability_batchBLSGame_le (P : BiDecodablePairingGroupFamily)
       ((2 * bound : ℕ) : ℝ≥0) * Game.succProbability
         (wordEufCmaGame ⟨P.G₀.encode d, P.G₀.encode_injective d⟩ (P.blsNativeROMScheme n d)
           (batchToSingleBLSForger (fun _ => forger) n)) +
-        ((P.G₀.order d : ℝ≥0)⁻¹ + (bound : ℝ≥0) / (2 ^ n : ℝ≥0)) := by
-  refine succProbability_le_of_pmf_le ?_
+        (((P.G₀.order d - 1 : ℕ) : ℝ≥0)⁻¹ + (bound : ℝ≥0) / (2 ^ n : ℝ≥0) +
+          ((P.G₀.order d : ℝ≥0)⁻¹ + 2 / 2 ^ n)) := by
   let digestEnc : P.G₀.Carrier d ↪ List Bool := ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
-  rw [show P.batchBLSGame n d limit forger = _ from
-    batchGame_eq_core digestEnc (P.blsNativeROMScheme n d) limit hlim WordBLSBatchEntry.msg
-      (fun pk _ => P.isElem₁ (d, pk) && (pk != P.G₁.encode d 0))
-      (fun _ es => OracleComp.replicate es.length (P.G₀.sampleExp n d))
-      (P.batchBLSCheckShared d)
-      (fun pk es cs ws hg => by
-        simp only [BiDecodablePairingGroupFamily.batchBLSCheckShared, hg, Bool.false_eq_true,
-          ↓reduceIte])
-      (fun _ es pairs v => v && es.any (fun e => !(pairs.map Prod.fst).contains e.msg))
-      (fun _ _ _ => by simp) forger]
+  refine succProbability_bind_nonzeroSigKeyGen_le P.G₁.toFamily n d _ ?_
+  have hlimPos : 0 < limit := Nat.pos_of_ne_zero fun h0 => P.G₀.generator_ne_zero d <|
+    P.G₀.encode_injective d <| (List.eq_nil_of_length_eq_zero (Nat.le_zero.mp (h0 ▸ hlim _))).trans
+      (List.eq_nil_of_length_eq_zero (Nat.le_zero.mp (h0 ▸ hlim 0))).symm
+  refine le_trans (le_of_eq (congrArg (· true) (batchGame_eq_core digestEnc
+    (P.blsNativeROMScheme n d) (limit + 1) (fun h => (hlim h).trans (Nat.le_succ limit))
+    WordBLSBatchEntry.msg
+    (fun pk es => P.isElem₁ (d, pk) && (pk != P.G₁.encode d 0) && decide (0 < limit) && !es.isEmpty)
+    (fun _ es => OracleComp.replicate es.length (P.G₀.sampleNonzeroExp n d))
+    (fun pk es hs ws => hs.all (fun h => decide (h.length ≤ limit)) &&
+      P.batchBLSCheckShared d pk es hs ws)
+    (fun pk es hs ws hg => by
+      simp only [hlimPos, decide_true, Bool.and_true] at hg
+      simp [BiDecodablePairingGroupFamily.batchBLSCheckShared, hg])
+    (fun _ es pairs v => v && es.any (fun e => !(pairs.map Prod.fst).contains e.msg))
+    (fun _ _ _ => by simp) forger))) ?_
+  have hq'0 : ((P.G₀.order d - 1 : ℕ) : ℝ≥0) ≠ 0 :=
+    Nat.cast_ne_zero.mpr (Nat.sub_ne_zero_of_lt (P.G₀.prime_order d).one_lt)
   have hcore := batchCore_le_wordEufCma digestEnc (P.blsNativeROMScheme n d) ⟨[], []⟩
     WordBLSBatchEntry.msg WordBLSBatchEntry.sig WordBLSBatchEntry.msg forger (fun _ _ => true)
     (fun pk e h => P.isElem₀ (d, e.sig) = true ∧
       P.pairEncoded (d, P.G₀.encode d h, pk) =
         P.pairEncoded (d, e.sig, P.G₁.encode d (P.G₁.generator d)))
-    (fun pk es ds => (ProbComp.eval (OracleComp.replicate es.length (P.G₀.sampleExp n d))).map
-      fun ws => P.batchBLSCheckShared d pk es (ds.map digestEnc) ws)
-    (bound := bound)
-    (ε := (P.G₀.order d : ℝ≥0∞)⁻¹ + (((bound : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞))
-    hbound
+    (fun pk es ds =>
+      (ProbComp.eval (OracleComp.replicate es.length (P.G₀.sampleNonzeroExp n d))).map fun ws =>
+        (ds.map digestEnc).all (fun h => decide (h.length ≤ limit)) &&
+          P.batchBLSCheckShared d pk es (ds.map digestEnc) ws)
+    (fun keys => keys ∈ (ProbComp.eval (P.G₁.toFamily.nonzeroSigKeyGen n d)).support)
+    (ε := ((P.G₀.order d - 1 : ℕ) : ℝ≥0∞)⁻¹ + (((bound : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞))
+    (fun keys _ hok => hbound keys hok)
+    (fun keys hkeys hnotOk entries ds pairs => by
+      rw [(mem_support_schnorrSigKeyGen_cases P.G₁.toFamily n d hkeys).resolve_left hnotOk,
+        PMF.map_comp, PMF.map_apply]
+      simp [Function.comp_def, P.batchBLSCheckShared_eq_false_of_invalid_pk d (Or.inr rfl)])
     (fun keys _ entries cache' i _ _ hval hlook => by
       simp only [DecodablePairingGroupFamily.blsNativeROMScheme, OracleComp.interpret_map,
         OracleComp.interpret_query, StateT.run_map]
       change (_ <$> (oracle (P.G₀.Carrier d) entries[i].msg).run cache') = _
       rw [run_oracle_of_lookup_eq_some hlook]
       simp only [PMF.monad_map_eq_map, PMF.pure_map, hval.1, hval.2, decide_true, Bool.and_self])
-    (fun keys hkeys entries ds hlen hdsLen hinv => by
-      obtain ⟨u, hu⟩ := bls_keyGen_mem_support P.toDecodablePairingGroupFamily n d hkeys
+    (fun keys _ hok entries ds hlen hdsLen hinv => by
+      obtain ⟨α, _, hpk, _⟩ := P.G₁.toFamily.mem_support_eval_nonzeroSigKeyGen n d hok
       let hFn : Fin entries.length → P.G₀.Carrier d := fun i => ds[i.cast hdsLen.symm]
-      rw [← hu, show ds.map digestEnc = List.ofFn fun i => P.G₀.encode d (hFn i) from
-        List.ext_getElem (by simp [hdsLen]) fun _ _ _ => by simp [hFn, digestEnc]]
-      exact (P.eval_batchBLSCheckShared_le_inv_q n d u entries hFn (by
-        simpa only [not_and_or, Bool.not_eq_true, ← hu, hFn] using hinv)).trans
-        (add_le_add le_rfl (by
-          exact_mod_cast div_le_div_of_nonneg_right (Nat.cast_le.mpr hlen) (by positivity))))
-  simp only [Bool.and_true] at hcore
+      rw [show (ds.map digestEnc).all (fun h => decide (h.length ≤ limit)) = true by
+        simp [digestEnc, hlim]]
+      simp only [Bool.true_and, hpk, show ds.map digestEnc = List.ofFn
+        fun i => P.G₀.encode d (hFn i) from
+          List.ext_getElem (by simp [hdsLen]) fun _ _ _ => by simp [hFn, digestEnc]]
+      have hev := (P.eval_batchBLSCheckShared_le n d
+        ((show ZMod (P.G₀.order d) from α) • P.G₁.generator d) entries hFn (by
+          simpa only [not_and_or, Bool.not_eq_true, hpk, hFn] using hinv)).trans
+        (add_le_add le_rfl (div_le_div_of_nonneg_right (Nat.cast_le.mpr hlen) (by positivity)))
+      simpa only [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
+        ENNReal.coe_add, ENNReal.coe_inv hq'0, ENNReal.coe_natCast] using
+        ENNReal.coe_le_coe.mpr hev)
+  simp only [Bool.true_and] at hcore
   exact hcore.trans_eq (by
-    rw [show batchToSingleBLSForger (fun _ => forger) n =
-      fun pk => forger pk >>= queryAndPickEntry ⟨[], []⟩ WordBLSBatchEntry.msg
-        WordBLSBatchEntry.sig WordBLSBatchEntry.msg from rfl]
-    simp only [ENNReal.coe_add, ENNReal.coe_natCast,
-      ENNReal.coe_inv (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero)]
+    simp only [ENNReal.coe_add, ENNReal.coe_natCast, ENNReal.coe_inv hq'0]
     rfl)
 
 end BiDecodablePairingGroupFamily
@@ -923,21 +1054,30 @@ theorem PrimeOrderGroupFamily.CoCDH.batchVerifyBLSWordSharedSecure
   have hsingNeg := (PrimeOrderGroupFamily.CoCDH.eufCma_blsNativeROMScheme
     P.toDecodablePairingGroupFamily hCoCDH hdescription).negligible (batchToSingleBLSForger forger)
     (isOraclePPT_batchToSingleBLSForger hforger)
-  have hinvOrder := hCoCDH.cdh.negligible_inv_order
+  have hinvOrder : Negligible fun n => (P.G₀.order (description n) : ℝ≥0)⁻¹ :=
+    hCoCDH.cdh.negligible_inv_order
+  have hinvOrder2 : Negligible fun n => 2 * (P.G₀.order (description n) : ℝ≥0)⁻¹ :=
+    hinvOrder.const_mul 2
   obtain ⟨keyC, keyD, hkeyLenG₁⟩ :=
     DecodablePairingGroupFamily.exists_keyLenBound_G₁ P.toPairingGroupFamily _ hdescription
   obtain ⟨bound, hboundPoly, hboundEntries⟩ := forger_entries_length_le encWordBLSBatchEntry
     hforger (keyPoly := fun n => keyC * (n + 1) ^ keyD) (by fun_prop)
+    (keyGen := fun n => ProbComp.eval (P.G₁.toFamily.nonzeroSigKeyGen n (description n)))
     (scheme := fun n => P.blsNativeROMScheme n (description n))
     (digestEnc := fun n => ⟨P.G₀.encode (description n), P.G₀.encode_injective _⟩)
-    fun n _ hk =>
-      let ⟨u, hu⟩ := bls_keyGen_mem_support P.toDecodablePairingGroupFamily n (description n) hk
-      hu ▸ hkeyLenG₁ n u
+    fun n _ hk => by
+      obtain ⟨α, _, hpk, _⟩ := P.G₁.toFamily.mem_support_eval_nonzeroSigKeyGen n (description n) hk
+      let α' : ZMod (P.G₀.order (description n)) := α
+      exact hpk ▸ hkeyLenG₁ n (α' • P.G₁.generator (description n))
   have h2b : PolynomiallyBounded fun n => 2 * bound n := by fun_prop
   have hdiv : Negligible fun n => (bound n : ℝ≥0) / 2 ^ n :=
     Negligible.polynomiallyBounded_div hboundPoly negligible_inv_two_pow
   negligible using fun n =>
-    P.succProbability_batchBLSGame_le n (description n) (limit n) (bound n) (hlim n) (forger n)
-      fun keys hk entries st hent => hboundEntries n keys entries st hk hent
+    (P.succProbability_batchBLSGame_le n (description n) (limit n) (bound n) (hlim n) (forger n)
+      fun keys hk entries st hent => hboundEntries n keys entries st hk hent).trans
+      (add_le_add le_rfl (add_le_add
+        (add_le_add (inv_order_sub_one_le_two_mul_inv_order (P.G₀.prime_order (description n)))
+          le_rfl)
+        le_rfl))
 
 end Cslib.Crypto

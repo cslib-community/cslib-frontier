@@ -79,6 +79,12 @@ theorem code_le {d : ℤ} (hd : IsSignedDigit d) : code d ≤ 12 := by
   simp only [code]
   omega
 
+/-- A code fits a register of `s` bits for `16 ≤ 2 ^ s`. -/
+theorem code_lt_two_pow {d : ℤ} (hd : IsSignedDigit d) {s : ℕ} (hs : 16 ≤ 2 ^ s) :
+    code d < 2 ^ s := by
+  have := code_le hd
+  omega
+
 theorem code_cast {d : ℤ} (hd : IsSignedDigit d) : (code d : ℤ) = d + 6 := by
   have := isSignedDigit_iff_le.1 hd
   simp only [code]
@@ -123,6 +129,11 @@ theorem runs_call (h : DigitProc P w W G pl d Ok x J D b) {g r : List ℕ} (hg :
 theorem mono {b' : ℕ} (h : DigitProc P w W G pl d Ok x J D b) (hb : b ≤ b') :
     DigitProc P w W G pl d Ok x J D b' := fun g hg j hj =>
   (h g hg j hj).mono (by omega)
+
+/-- A larger cost of a place and a larger budget. -/
+theorem lift {D' b' : ℕ} (h : DigitProc P w W G pl d Ok x J D b) (hD : D ≤ D') (hb : b ≤ b') :
+    DigitProc P w W G pl d Ok x J D' b' := fun g hg j hj =>
+  (h g hg j hj).mono (Nat.add_le_add (Nat.mul_le_mul_right j hD) hb)
 
 /-- Fewer places. -/
 theorem le {J' : ℕ} (h : DigitProc P w W G pl d Ok x J D b) (hJ : J' ≤ J) :

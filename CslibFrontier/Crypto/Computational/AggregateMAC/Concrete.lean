@@ -10,13 +10,12 @@ module
 public import CslibFrontier.Crypto.Computational.AggregateMAC.Security
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.XorConcrete
+import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Game.ZeroError
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -56,11 +55,12 @@ query-threshold separations:
   (trivial; pointwise multi-query reduction bounds live in `Security.lean`). Also, as in
   `Security.lean`, all games here are restricted to fixed-width words, list batches under
   `hasOddFreshEntry`, constant sender counts `t`, and signing-only access, distinct from
-  Definition 2 and Theorem 1 of [KatzLindell2008] (pp. 4-6 of the full version).
+  Definition 2 and Theorem 1 of [KatzLindell2008] (pp. 4-7 of the full version: Definition 2 on
+  pp. 4-5, Theorem 1 statement on p. 6, proof on pp. 6-7).
 * **Boundary collapses & exact `1 / 2 ^ n` floor:** `batchLength = 0` gives exact `0` forgery
   probability for every function family and signing budget, `t = 0` gives exact `0` forgery
-  probability for every budget, and `zeroGuessForger` achieves exact `1 / 2 ^ n` against an ideal
-  random function at budget `⟨0, 1⟩`.
+  probability for every budget, and at every positive tag width `0 < n`, `zeroGuessForger`
+  achieves exact `1 / 2 ^ n` against an ideal random function at budget `⟨0, 1⟩`.
 * **Sharp `⟨0, 1⟩` vs `⟨1, 1⟩` separation (`aggXorFamily`):** The polynomial-time,
   length-preserving XOR family `aggXorFamily key msg = List.zipWith xor key msg` is
   indistinguishable from a random function with exact `0` error at `≤ 1` query, yielding tight
@@ -91,7 +91,7 @@ query-threshold separations:
 * `Cslib.Crypto.AggregateMAC.succProbability_aggMacEufCmaGame_eq_zero_of_batchLength_zero`,
   `Cslib.Crypto.AggregateMAC.aggMacMultiEufCma_zero_succWithin`,
   `Cslib.Crypto.AggregateMAC.succProbability_prfIdealGame_zeroGuessForger_eq`: zero-batch and
-  zero-sender collapses plus exact `1 / 2 ^ n` ideal tightness.
+  zero-sender collapses plus exact `1 / 2 ^ n` ideal tightness (`0 < n`).
 * `Cslib.Crypto.AggregateMAC.prf_aggXorFamily_indistinguishableWithin_oneQuery`,
   `Cslib.Crypto.AggregateMAC.aggMacEufCma_aggXorFamily_zeroOne_succWithin`,
   `Cslib.Crypto.AggregateMAC.aggMacMultiEufCma_aggXorFamily_zeroOne_succWithin`,
@@ -109,7 +109,8 @@ query-threshold separations:
 ## References
 
 * [KatzLindell2008]: Jonathan Katz and Yehuda Lindell, *Aggregate Message Authentication Codes*,
-  CT-RSA 2008 (full version: Section 3, p. 5 PRF example and Construction 1, p. 6).
+  CT-RSA 2008 (full version: Definition 2, pp. 4-5, and Section 3, pp. 5-7: PRF example on p. 5,
+  Construction 1 on p. 6, Theorem 1 statement on p. 6, proof on pp. 6-7).
 -/
 
 public section
@@ -287,11 +288,9 @@ theorem succProbability_aggMacEufCmaGame_eq_zero_of_batchLength_zero
     (family : List Bool → List Bool → List Bool) {n q : ℕ} {adversary : AggMacForger}
     (hw : WithinAggMacQueries n ⟨q, 0⟩ adversary) :
     Game.succProbability (ProbComp.eval (aggMacEufCmaGame family adversary n)) = 0 := by
-  rw [Game.succProbability_eq_zero_iff]
-  simp only [aggMacEufCmaGame, pmf_norm]
-  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun _ _ =>
-    Probability.PMF.bind_eq_pure_of_forall_mem_support fun x hx => ?_
-  rw [ProbOracleComp.eval_run_interpret_eq_runWith] at hx
+  refine Game.succProbability_eq_zero_of_support fun b hb => ?_
+  supp_cases hb [aggMacEufCmaGame, ProbOracleComp.eval_run_interpret_eq_runWith] with
+    ⟨_, _, x, hx, rfl⟩
   have hmem : x.1 ∈ (adversary n []).support :=
     OracleComp.mem_supportWith_of_mem_support_runWith _ (fun _ _ _ _ _ => trivial) hx
   simp [List.length_eq_zero_iff.mp (Nat.le_zero.mp (hw.2 x.1 hmem)), hasOddFreshEntry]
@@ -303,13 +302,11 @@ theorem aggMacMultiEufCma_zero_succWithin (family : List Bool → List Bool → 
     Game.SuccWithin
       (fun adversary n => ProbComp.eval (aggMacMultiEufCmaGame family 0 adversary n))
       Within (fun _ _ => 0) :=
-  Game.succWithin_zero_of_eq_pure_false fun n _ adversary _ => by
-    simp only [aggMacMultiEufCmaGame, pmf_norm]
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun _ _ =>
-      Probability.PMF.bind_eq_pure_of_forall_mem_support fun ⟨⟨batch, _⟩, _⟩ _ => ?_
+  fun n _ adversary _ => (Game.succProbability_eq_zero_of_support fun b hb => by
+    supp_cases hb [aggMacMultiEufCmaGame] with ⟨_, _, ⟨⟨batch, _⟩, _⟩, _, rfl⟩
     cases batch with
     | nil => simp [hasOddFreshEntry]
-    | cons e _ => exact Fin.elim0 e.key
+    | cons e _ => exact Fin.elim0 e.key).le
 
 /-- Zero-query singleton forgery guess returning `⟨[0ⁿ], 0ⁿ⟩` with no signing calls. -/
 def zeroGuessForger : AggMacForger :=
@@ -363,11 +360,11 @@ theorem prf_aggXorFamily_indistinguishableWithin_oneQuery :
   rw [show aggXorFamily = List.zipWith xor from rfl]
   exact PRF.prf_zipWithXor_indistinguishableWithin_oneQuery id (fun _ => le_rfl)
 
-/-- **Exact `1 / 2 ^ n` ideal guessing tightness:** against an ideal random function (and
-equally against `aggXorFamily`), the `0`-query forger `zeroGuessForger` succeeds with probability
-**exactly** `1 / 2 ^ n`, matching `succProbability_prfIdealGame_prfToAggMacDistinguisher_le` even
-at budget `⟨0, 1⟩`. -/
-theorem succProbability_prfIdealGame_zeroGuessForger_eq (n : ℕ) :
+/-- **Exact `1 / 2 ^ n` ideal guessing tightness (`0 < n`):** against an ideal random function (and
+equally against `aggXorFamily`), at every positive tag width `0 < n` the `0`-query forger
+`zeroGuessForger` succeeds with probability **exactly** `1 / 2 ^ n`, matching
+`succProbability_prfIdealGame_prfToAggMacDistinguisher_le` even at budget `⟨0, 1⟩`. -/
+theorem succProbability_prfIdealGame_zeroGuessForger_eq {n : ℕ} (hn : 0 < n) :
     Game.succProbability
         (ProbComp.eval (prfIdealGame id id (prfToAggMacDistinguisher zeroGuessForger) n)) =
       1 / 2 ^ n := by
@@ -382,8 +379,9 @@ theorem succProbability_prfIdealGame_zeroGuessForger_eq (n : ℕ) :
           (withinAggMacQueries_zeroGuessForger n))).symm]
   simp only [aggMacEufCmaGame, zeroGuessForger, interp_norm, pmf_norm, BitString.eval_sampleList,
     BitString.uniformList, aggMacVerifyWord, aggMacVerifyWith, prfOracle,
-    hasOddFreshEntry, List.length_replicate, ↓reduceIte, List.map_singleton, List.any_cons,
-    List.any_nil, Bool.or_false, PMF.bind_apply, PMF.pure_apply,
+    hasOddFreshEntry, hn, decide_true, List.isEmpty_cons, Bool.not_false, List.nodup_singleton,
+    List.length_ofFn, beq_self_eq_true, List.length_replicate, ↓reduceIte, List.map_singleton,
+    List.any_cons, List.any_nil, Bool.or_false, PMF.bind_apply, PMF.pure_apply,
     show ∀ v : Fin n → Bool,
       Cslib.BitString.listXor n [aggXorFamily (List.ofFn v) (List.replicate n false)] =
         List.ofFn v from fun v => by
@@ -467,14 +465,13 @@ probability `1` for every `n ≥ 1`. -/
 theorem succProbability_aggMacEufCmaGame_oneQueryXorForger {n : ℕ} (hn : 0 < n) :
     Game.succProbability (ProbComp.eval (aggMacEufCmaGame aggXorFamily oneQueryXorForger n)) =
       1 := by
-  rw [Game.succProbability_eq_one_iff]
-  simp only [aggMacEufCmaGame, oneQueryXorForger, runWith_norm, pmf_norm, macSigningOracleOn,
-    macChannelSigningOracleOn, List.length_replicate, beq_self_eq_true, ↓reduceIte,
-    BitString.eval_sampleList]
-  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun key hkey => ?_
+  refine Game.succProbability_eq_one_of_support fun b hb => ?_
+  supp_cases hb [aggMacEufCmaGame, oneQueryXorForger, runWith_norm, macSigningOracleOn,
+    macChannelSigningOracleOn, List.length_replicate, beq_self_eq_true,
+    BitString.eval_sampleList] with ⟨key, hkey, _, ⟨_, rfl, rfl⟩, rfl⟩
   have hk := BitString.length_of_mem_support_uniformList hkey
   have hlen : (List.zipWith xor key (List.replicate n true)).length = n := by simp [hk]
-  simp [aggMacVerifyWord, aggMacVerifyWith, prfOracle, hk, aggXorFamily_zero hk,
+  simp [aggMacVerifyWord, aggMacVerifyWith, prfOracle, hn, hk, aggXorFamily_zero hk,
     List.take_of_length_le hk.le, listXor_singleton_of_length hlen, hasOddFreshEntry, hn.ne',
     show aggXorFamily key (List.replicate n true) =
       List.zipWith xor key (List.replicate n true) from rfl]
@@ -486,16 +483,15 @@ theorem succProbability_aggMacMultiEufCmaGame_oneQueryMultiXorForger {t n : ℕ}
     Game.succProbability
         (ProbComp.eval (aggMacMultiEufCmaGame aggXorFamily t (oneQueryMultiXorForger ht) n)) =
       1 := by
-  rw [Game.succProbability_eq_one_iff]
-  simp only [aggMacMultiEufCmaGame, oneQueryMultiXorForger, runWith_norm, pmf_norm,
+  refine Game.succProbability_eq_one_of_support fun b hb => ?_
+  supp_cases hb [aggMacMultiEufCmaGame, oneQueryMultiXorForger, runWith_norm,
     aggMacMultiSigningOracle, macChannelSigningOracleOn, List.length_replicate,
-    beq_self_eq_true, ↓reduceIte, BitString.eval_sampleList]
-  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun keys hkeys => ?_
-  have hkb : (keyBlock n 0 keys).length = n :=
-    length_keyBlock (BitString.length_of_mem_support_uniformList hkeys) ht
+    beq_self_eq_true, BitString.eval_sampleList] with ⟨keys, hkeys, _, ⟨_, rfl, rfl⟩, rfl⟩
+  have hklen := BitString.length_of_mem_support_uniformList hkeys
+  have hkb : (keyBlock n 0 keys).length = n := length_keyBlock hklen ht
   have hlen : (List.zipWith xor (keyBlock n 0 keys) (List.replicate n true)).length = n := by
     simp [hkb]
-  simp [aggMacMultiVerifyWord, aggMacVerifyWith, aggMacMultiTagWord, prfOracle, hkb,
+  simp [aggMacMultiVerifyWord, aggMacVerifyWith, aggMacMultiTagWord, prfOracle, hn, hklen, hkb,
     aggXorFamily_zero hkb, List.take_of_length_le hkb.le, listXor_singleton_of_length hlen,
     hasOddFreshEntry, hn.ne', show aggXorFamily (keyBlock n 0 keys) (List.replicate n true) =
       List.zipWith xor (keyBlock n 0 keys) (List.replicate n true) from rfl]
@@ -541,27 +537,26 @@ theorem not_aggMacMultiEufCma_aggXorFamily {t : ℕ} (ht : 0 < t) :
 
 /-! ### Concrete `⟨0, 1⟩` refutations for the constant-zero family -/
 
-/-- The constant-zero family violates every single-key `Game.SuccWithin WithinAggMacQueries ε`
-bound with `ε n ⟨0, 1⟩ < 1` at `zeroGuessForger`. -/
-theorem not_aggMacEufCma_succWithin_constZero {n : ℕ} {ε : ℕ → AggMacQueryBudget → ℝ≥0}
-    (hε : ε n ⟨0, 1⟩ < 1) :
+/-- For every `0 < n`, the constant-zero family violates every single-key
+`Game.SuccWithin WithinAggMacQueries ε` bound with `ε n ⟨0, 1⟩ < 1` at `zeroGuessForger`. -/
+theorem not_aggMacEufCma_succWithin_constZero {n : ℕ} (hn : 0 < n)
+    {ε : ℕ → AggMacQueryBudget → ℝ≥0} (hε : ε n ⟨0, 1⟩ < 1) :
     ¬ Game.SuccWithin
         (fun adv m => ProbComp.eval
           (aggMacEufCmaGame (fun key _ => List.replicate key.length false) adv m))
         WithinAggMacQueries ε :=
   Game.SuccWithin.not_of_lt n ⟨0, 1⟩ zeroGuessForger (withinAggMacQueries_zeroGuessForger n) <|
-    hε.trans_eq (Game.succProbability_eq_one_iff.mpr <| by
-      simp only [aggMacEufCmaGame, zeroGuessForger, interp_norm, pmf_norm,
-        BitString.eval_sampleList]
-      refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun key hkey => ?_
-      simp [aggMacVerifyWord, aggMacVerifyWith, prfOracle,
+    hε.trans_eq (Game.succProbability_eq_one_of_support fun b hb => by
+      supp_cases hb [aggMacEufCmaGame, zeroGuessForger, interp_norm,
+        BitString.eval_sampleList] with ⟨key, hkey, rfl⟩
+      simp [aggMacVerifyWord, aggMacVerifyWith, prfOracle, hn,
         BitString.length_of_mem_support_uniformList hkey,
         listXor_singleton_of_length (List.length_replicate (n := n) (a := false)),
         hasOddFreshEntry]).symm
 
-/-- For every `0 < t`, the constant-zero family violates every `t`-sender
+/-- For every `0 < t` and `0 < n`, the constant-zero family violates every `t`-sender
 `Game.SuccWithin (WithinMultiAggMacQueries t) ε` bound with `ε n ⟨0, 1⟩ < 1`. -/
-theorem not_aggMacMultiEufCma_succWithin_constZero {t n : ℕ} (ht : 0 < t)
+theorem not_aggMacMultiEufCma_succWithin_constZero {t n : ℕ} (ht : 0 < t) (hn : 0 < n)
     {ε : ℕ → AggMacQueryBudget → ℝ≥0} (hε : ε n ⟨0, 1⟩ < 1) :
     ¬ Game.SuccWithin
         (fun adv m => ProbComp.eval
@@ -573,11 +568,12 @@ theorem not_aggMacMultiEufCma_succWithin_constZero {t n : ℕ} (ht : 0 < t)
     ⟨.pure _ 0, fun _ hf => by
       rcases OracleComp.eq_of_mem_supportWith_pure hf with rfl
       simp⟩ <|
-    hε.trans_eq (Game.succProbability_eq_one_iff.mpr <| by
-      simp only [aggMacMultiEufCmaGame, adv, interp_norm, pmf_norm, BitString.eval_sampleList]
-      refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun keys hkeys => ?_
-      simp [aggMacMultiVerifyWord, aggMacVerifyWith, aggMacMultiTagWord, prfOracle,
-        length_keyBlock (BitString.length_of_mem_support_uniformList hkeys) ht,
+    hε.trans_eq (Game.succProbability_eq_one_of_support fun b hb => by
+      supp_cases hb [aggMacMultiEufCmaGame, adv, interp_norm, BitString.eval_sampleList] with
+        ⟨keys, hkeys, rfl⟩
+      have hklen := BitString.length_of_mem_support_uniformList hkeys
+      simp [aggMacMultiVerifyWord, aggMacVerifyWith, aggMacMultiTagWord, prfOracle, hn, hklen,
+        length_keyBlock hklen ht,
         listXor_singleton_of_length (List.length_replicate (n := n) (a := false)),
         hasOddFreshEntry]).symm
 

@@ -9,10 +9,11 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import CslibFrontier.Foundations.Data.Nat.PairSwap
 public import CslibFrontier.Foundations.GroupTheory.Perm.Table
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
+import CslibFrontier.Foundations.GroupTheory.Perm.SameCycle
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
@@ -356,12 +357,12 @@ theorem componentBool_eq_true_iff {G : Graph} {root v : ℕ} (hr : root ∈ G.ve
         (G.vertices.length - p.length)
 
 /-- Reverse a dart's endpoint bit without inspecting vertex labels. -/
-@[expose] def reverseIndex (i : ℕ) : ℕ := if i % 2 = 0 then i + 1 else i - 1
+@[expose] def reverseIndex (i : ℕ) : ℕ := ForMathlib.Nat.pairSwap i
 
 /-- Binary reversal agrees with reversal of the existing indexed dart. -/
 theorem reverseIndex_index {G : Graph} (d : Dart G) : reverseIndex d.index = d.reverse.index := by
   rcases d with ⟨i, b⟩
-  cases b <;> simp [reverseIndex, Dart.index, Dart.reverse]
+  cases b <;> simp [reverseIndex, ForMathlib.Nat.pairSwap, Dart.index, Dart.reverse]
 
 /-- The face successor table: reverse the edge, then look up the inverse rotation.
 `idxOf` returns the table length on failure, making this total on malformed certificates. -/
@@ -451,14 +452,12 @@ cannot split an orbit or transfer a face between disconnected edge components. -
 theorem sameComponent_of_sameFace {G : Graph} (r : RotationSystem G)
     (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) {d e : Dart G}
     (h : r.faceNext.SameCycle d e) :
-    RotationCertificate.SameComponent G d.vertex e.vertex := by
-  obtain ⟨k, -, rfl⟩ := (Equiv.Perm.sameCycle_iff_bounded r.faceNext d e).mp h
-  clear h
-  induction k with
-  | zero => exact .refl (vertex_mem hG d)
-  | succ k ih =>
-    rw [Function.iterate_succ_apply']
-    exact ih.trans (r.sameComponent_faceNext hG _)
+    RotationCertificate.SameComponent G d.vertex e.vertex :=
+  Cslib.ForMathlib.Equiv.Perm.SameCycle.rel_of_equivalence h
+    (r := fun a b => RotationCertificate.SameComponent G a.vertex b.vertex)
+    ⟨fun a => .refl (vertex_mem hG a), RotationCertificate.SameComponent.symm,
+      RotationCertificate.SameComponent.trans⟩
+    (r.sameComponent_faceNext hG)
 
 /-- The least indexed dart of a face. Fixed points qualify, so their faces are counted too. -/
 @[expose] def IsFaceRepresentative {G : Graph} (r : RotationSystem G) (d : Dart G) : Prop :=

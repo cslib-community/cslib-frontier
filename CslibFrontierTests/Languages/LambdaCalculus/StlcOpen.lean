@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.ParallelOpen
+meta import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.ResolvedRows
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -38,6 +39,19 @@ private def ty (i : Fin 3) : Ty (Fin 2) :=
 private def row : Fin 3 ↪ Fin 6 := Fin.castLEEmb (by decide)
 private def names : Fin 2 ↪ Fin 2 := Function.Embedding.refl _
 private def term : Term ℕ := .app (.bvar 0) (.bvar 1)
+
+-- Resolve λx. x y in nonconsecutive preorder rows. Row 1 belongs to
+-- the outer variable y and must survive the update.
+private def resolvesOpen : Bool :=
+  let input := ResolvedLayout.resolve [1] (.abs term) [3, 0, 4, 2] (fun i : Fin 5 => .leaf i)
+  input.any fun data =>
+    match (List.ofFn data.rows : List (ScopedRow 5)) with
+    | [.app f a, .bound self, .bound y, .abs body, .bound x] =>
+      data.root == 3 && body == 0 && f == 4 && a == 2 && x == 3 && y == 1 && self == 1
+    | _ => false
+
+set_option linter.hashCommand false in
+#guard resolvesOpen
 
 private def rows (f x : Fin 3) (i : Fin 6) : ScopedRow 6 :=
   match i.val with

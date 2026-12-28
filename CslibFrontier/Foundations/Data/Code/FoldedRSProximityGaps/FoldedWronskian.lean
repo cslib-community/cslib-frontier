@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Echelon
 import CslibFrontier.Foundations.Data.Fin.SumChooseTwo
 import CslibFrontier.Tactic.SumRing
+import Mathlib.Algebra.Polynomial.Eval.Degree
 
 /-!
 # Folded-Wronskian Nullity Bound and Exact Tightness
@@ -56,19 +57,11 @@ private noncomputable def foldedWronskianMat {F : Type*} [CommRing F] {d : ℕ} 
     (v : Fin d → F[X]) : Matrix (Fin d) (Fin d) F[X] :=
   Matrix.of fun j u => compScaleLinearMap (γ ^ (j : ℕ)) (v u)
 
-/-- Coefficient formula for `p(a * X)`. -/
-private theorem coeff_comp_C_mul_X {F : Type*} [CommRing F] (p : F[X]) (a : F) (n : ℕ) :
-    (p.comp (Polynomial.C a * Polynomial.X)).coeff n = p.coeff n * a ^ n := by
-  rw [Polynomial.comp_eq_sum_left, Polynomial.sum_def, Polynomial.finsetSum_coeff]
-  simp only [mul_pow, ← Polynomial.C_pow, ← mul_assoc, ← Polynomial.C_mul,
-    Polynomial.coeff_C_mul_X_pow]
-  by_cases h : p.coeff n = 0 <;> simp [h]
-
 /-- Scaling the variable does not increase `natDegree`. -/
 private theorem natDegree_comp_C_mul_X_le {F : Type*} [CommRing F] (p : F[X]) (a : F) :
     (p.comp (Polynomial.C a * Polynomial.X)).natDegree ≤ p.natDegree :=
   Polynomial.natDegree_le_iff_coeff_eq_zero.2 fun n hn => by
-    rw [coeff_comp_C_mul_X, Polynomial.coeff_eq_zero_of_natDegree_lt hn, zero_mul]
+    rw [comp_C_mul_X_coeff, Polynomial.coeff_eq_zero_of_natDegree_lt hn, zero_mul]
 
 /-- For `k = s + 1`, all coefficients of `∏_{j < s} (X - γ^j)` are nonzero. -/
 private theorem qbinom_prod_coeff_ne_zero {F : Type*} [Field F] {s : ℕ} (hs : 1 ≤ s)
@@ -107,7 +100,7 @@ private theorem qbinom_prod_coeff_ne_zero {F : Type*} [Field F] {s : ℕ} (hs : 
         rw [hpow_split]
         ring,
       sub_mul, coeff_sub, coeff_sub, coeff_C_mul, coeff_C_mul, coeff_C_mul, hpos, coeff_X_mul,
-      coeff_X_mul, ← hpos, coeff_comp_C_mul_X, coeff_comp_C_mul_X, hc0] at hcoeff
+      coeff_X_mul, ← hpos, comp_C_mul_X_coeff, comp_C_mul_X_coeff, hc0] at hcoeff
     exact mul_ne_zero (mul_ne_zero (pow_ne_zero (s - 1) hγ) fun h0 => Nat.sub_ne_zero_of_lt hms <|
       congrArg Fin.val <| hpow (a₁ := ⟨s - m, by omega⟩) (a₂ := ⟨0, by omega⟩)
         (by simpa only [pow_zero] using (sub_eq_zero.mp h0).symm))
@@ -145,7 +138,7 @@ theorem folded_wronskian_nullity_bound {F : Type*} [Field F] (P : FRSParams F)
       (fun u _ => (natDegree_comp_C_mul_X_le _ _).trans (le_of_eq (hv_deg u)))
     exact ⟨hprod.1, hprod.2.trans (prod_congr rfl fun u _ => by
       simp only [foldedWronskianMat, compScaleLinearMap, Matrix.of_apply, LinearMap.coe_mk,
-        AddHom.coe_mk, coeff_comp_C_mul_X, ← hv_deg u, coeff_natDegree, (hv_monic u).leadingCoeff,
+        AddHom.coe_mk, comp_C_mul_X_coeff, ← hv_deg u, coeff_natDegree, (hv_monic u).leadingCoeff,
         one_mul, Matrix.transpose_apply, Matrix.vandermonde_apply, ← pow_mul]
       rw [mul_comm])⟩
   have hW_ne : (foldedWronskianMat P.γ v).det ≠ 0 := fun h0 =>
@@ -218,21 +211,18 @@ theorem exists_tight_frs_polys {F : Type*} [Field F] (P : FRSParams F)
         exact prod_congr rfl fun j _ => by
           rw [mul_sub, ← mul_assoc, ← map_mul, mul_inv_cancel₀ hα0, map_one, one_mul, ← map_mul,
             mul_comm (α i : F)],
-      coeff_C_mul, coeff_comp_C_mul_X, mul_left_comm]
+      coeff_C_mul, comp_C_mul_X_coeff, mul_left_comm]
     congr 1
     rw [inv_pow, mul_inv_eq_iff_eq_mul₀ (pow_ne_zero _ hα0), ← pow_add, Nat.add_sub_cancel' hm]
   have hv_li : LinearIndependent F v := Fintype.linearIndependent_iff.2 fun c hc =>
-    congrFun <| Matrix.eq_zero_of_mulVec_eq_zero
-      ((Matrix.det_transpose (Matrix.vandermonde fun i : Fin d => (α i : F))).symm ▸
-        Matrix.det_vandermonde_ne_zero_iff.2 fun _ _ hij =>
-          α.injective (Subtype.ext hij)) <| funext fun m => by
+    congrFun <| Matrix.eq_zero_of_forall_pow_sum_mul_pow_eq_zero
+      (fun _ _ hij => α.injective (Subtype.ext hij)) fun m => by
       have hcm := congrArg (·.coeff (P.s - (m : ℕ))) hc
       rw [finsetSum_coeff, coeff_zero,
         show ∑ i : Fin d, (c i • v i).coeff (P.s - (m : ℕ)) =
-            Ps.coeff (P.s - (m : ℕ)) * ∑ i : Fin d, (α i : F) ^ (m : ℕ) * c i by
+            Ps.coeff (P.s - (m : ℕ)) * ∑ i : Fin d, c i * (α i : F) ^ (m : ℕ) by
           sum_ring [smul_eq_C_mul, coeff_C_mul, fun i => hv_coeff i m (by omega)]] at hcm
-      simpa only [Matrix.mulVec, dotProduct, Matrix.transpose_apply, Matrix.vandermonde_apply,
-        Pi.zero_apply] using (mul_eq_zero.mp hcm).resolve_left (hc_ne m (by omega))
+      exact (mul_eq_zero.mp hcm).resolve_left (hc_ne m (by omega))
   exact ⟨α, v, α.injective, fun _ => rfl, fun i => mem_degreeLT.2 <|
       (degree_eq_natDegree (hv_md i).1.ne_zero).trans_lt <|
         (hv_md i).2.symm ▸ hk.symm ▸ Nat.cast_lt.2 (Nat.lt_succ_self P.s),

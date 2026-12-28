@@ -35,7 +35,8 @@ double-tabulation evaluator (`DoubleTabEvalProg`), and the trinomial polynomial 
    dispatches between `evalDoubleTabGenProg` and `evalTrinomialGenProg` over the 18-word
    `RouterEvalParams` bundle for generic `doubleTabHash` / `trinomialPolyHash` evaluation, and
    evaluates `(xL, xR) ↦ (xL ^^^ trinomialPolyHash ..., xR)`, certified with `Memory.FramedTriple`
-   and parameter-free `Realizes .exact`. Section 3 bridges `TreeSchedule.routerRound` and
+   and parameter-free `RealizesBounded .exact`. Section 3 bridges
+   `TreeSchedule.routerRound` and
    `FeistelPerm.idCompressorRound`; full coordinate-step compilation
    (`FeistelPerm.idCompressorPerm`) follows downstream.
 
@@ -65,18 +66,21 @@ double-tabulation evaluator (`DoubleTabEvalProg`), and the trinomial polynomial 
 ## Main results
 
 * `extractRouterSeed_eq_equiv`, `extractIdSeed_eq_equiv`, `extractNodeSeed_eq_equiv`,
-  `extractRouterSeed_congr`, `extractIdSeed_congr`, `extractNodeSeed_congr`: exact equivalence
-  and word-range framing laws for bitstream seed extraction.
+  `extractIdSeed_congr_reads`, `extractNodeSeed_congr_reads`,
+  `extractRouterSeed_congr`, `extractIdSeed_congr`, `extractNodeSeed_congr`: exact equivalence,
+  bitstream-read congruence, and word-range framing laws for bitstream seed extraction.
 * `nodeHashSeedBits_succ_lt_eq`: non-leaf positive node-seed bit decomposition into
   ID-compressor and child-router seed bits.
 * `RouterRoundValid.w_pos`, `RouterRoundValid.deg_eq`, `RouterRoundValid.of_modifies`,
   `RouterRoundValid.eval_eq_of_modifies`, `RouterRoundValid.scratch_disjoint_stream`,
   `RouterRoundValid.scratch_disjoint_clmul`: validity transport, seed/evaluator invariance, and
   footprint disjointness across both regimes.
-* `routerRoundGenProg_framedTriple`, `realizes_routerRoundGen`: framed correctness-and-cost and
-  parameter-free `Realizes .exact` certificates across double-tabulation and trinomial regimes.
-* `idCompressorGenProg_framedTriple`, `realizes_idCompressorGen`: framed correctness-and-cost
-  and parameter-free `Realizes .exact` certificates for `idCompressorGenProg`.
+* `routerRoundGenProg_framedTriple`, `realizesBounded_routerRoundGen`:
+  framed correctness-and-cost and parameter-free `RealizesBounded .exact`
+  certificates across double-tabulation and trinomial regimes.
+* `idCompressorGenProg_framedTriple`, `realizesBounded_idCompressorGen`:
+  framed correctness-and-cost and parameter-free `RealizesBounded .exact`
+  certificates for `idCompressorGenProg`.
 * `routerThenId_framedTriple`, `idThenRouter_framedTriple`: sequential two-call composition across
   disjoint seed-stream and lookup-table footprints.
 * `TrinomialLevelAgree.half_eq`, `TrinomialLevelLayout.half_eq`, `idLevelLayout_fit_deg`,
@@ -286,18 +290,69 @@ theorem extractNodeSeed_eq_equiv (P : TreeSchedule) {ℓ streamBase nodeBitOff n
     · simp only [Equiv.trans_apply, arrowCongr_finCongr_extractBits, P.nodeSeedLeafEquiv_apply,
         ← extractIdSeed_eq_equiv P (hcl_id (Nat.succ_ne_zero j))]
 
+private theorem extractRouterSeed_congr_reads (P : TreeSchedule)
+    {ℓ streamBase seedBitOff n_clmul w : ℕ} {mem mem' : ℕ → ℕ}
+    (heq : ∀ off width, seedBitOff ≤ off → off + width ≤ seedBitOff + P.routerSeedBits ℓ →
+      Bitstream.readBitsAt streamBase off width w mem' =
+        Bitstream.readBitsAt streamBase off width w mem) :
+    extractRouterSeed P ℓ streamBase seedBitOff n_clmul w mem' =
+      extractRouterSeed P ℓ streamBase seedBitOff n_clmul w mem := by
+  unfold extractRouterSeed
+  split_ifs with h
+  · exact congrArg _ (extractDoubleTabSeed_congr_reads fun off width hlo hhi =>
+      heq off width hlo (by
+        rw [routerSeedBitsEquiv_dt_eq P h, ← Nat.add_assoc]
+        exact hhi))
+  · exact congrArg _ (extractTrinomialSeed_congr_reads fun off hlo hhi =>
+      heq off _ hlo (by
+        rw [routerSeedBitsEquiv_tri_eq P h]
+        exact hhi))
+
+/-- Bitstream-read congruence for `extractIdSeed` at any word width. -/
+theorem extractIdSeed_congr_reads (P : TreeSchedule)
+    {ℓ streamBase seedBitOff n_clmul w : ℕ} {mem mem' : ℕ → ℕ}
+    (heq : ∀ off width, seedBitOff ≤ off →
+      off + width ≤
+        seedBitOff + FeistelPerm.idCompressorSeedBits (P.idBits ℓ) (P.idCompRightUniv ℓ) →
+      Bitstream.readBitsAt streamBase off width w mem' =
+        Bitstream.readBitsAt streamBase off width w mem) :
+    extractIdSeed P ℓ streamBase seedBitOff n_clmul w mem' =
+      extractIdSeed P ℓ streamBase seedBitOff n_clmul w mem :=
+  extractTrinomialSeed_congr_reads (hdeg := two_mul_effHalfLimbs_mul_effChunkBits _ _)
+    fun off hlo hhi => heq off _ hlo (by
+      rw [FeistelPerm.idCompressorSeedBits_eq]
+      exact hhi)
+
+/-- Bitstream-read congruence for `extractNodeSeed` at any word width. -/
+theorem extractNodeSeed_congr_reads (P : TreeSchedule)
+    {ℓ streamBase nodeBitOff n_clmul w : ℕ} {mem mem' : ℕ → ℕ}
+    (heq : ∀ off width, nodeBitOff ≤ off → off + width ≤ nodeBitOff + P.nodeHashSeedBits ℓ →
+      Bitstream.readBitsAt streamBase off width w mem' =
+        Bitstream.readBitsAt streamBase off width w mem) :
+    extractNodeSeed P ℓ streamBase nodeBitOff n_clmul w mem' =
+      extractNodeSeed P ℓ streamBase nodeBitOff n_clmul w mem := by
+  cases ℓ with
+  | zero => exact congrArg TreeSchedule.NodeSeed.top (extractRouterSeed_congr_reads P heq)
+  | succ j =>
+    dsimp only [extractNodeSeed]
+    split_ifs with hlt
+    · rw [nodeHashSeedBits_succ_lt_eq P hlt] at heq
+      exact congrArg₂ _
+        (extractIdSeed_congr_reads P fun off width hlo hhi => heq off width hlo (by omega))
+        (extractRouterSeed_congr_reads P fun off width hlo hhi =>
+          heq off width (by omega) (by omega))
+    · rw [nodeHashSeedBits_succ_ge_eq P hlt] at heq
+      exact congrArg _ (extractIdSeed_congr_reads P heq)
+
 /-- Word-range congruence for `extractRouterSeed`. -/
 theorem extractRouterSeed_congr (P : TreeSchedule) {ℓ streamBase seedBitOff n_clmul w totalBits : ℕ}
     {mem mem' : ℕ → ℕ} (hw : 0 < w)
     (hbd : seedBitOff + P.routerSeedBits ℓ ≤ totalBits)
     (heq : ∀ a, streamBase ≤ a → a < streamBase + packedWords totalBits 1 w → mem' a = mem a) :
     extractRouterSeed P ℓ streamBase seedBitOff n_clmul w mem' =
-      extractRouterSeed P ℓ streamBase seedBitOff n_clmul w mem := by
-  unfold extractRouterSeed
-  split_ifs with h
-  · exact congrArg _ (extractDoubleTabSeed_congr hw
-      (Nat.add_assoc .. ▸ routerSeedBitsEquiv_dt_eq P h ▸ hbd) heq)
-  · exact congrArg _ (extractTrinomialSeed_congr hw (routerSeedBitsEquiv_tri_eq P h ▸ hbd) heq)
+      extractRouterSeed P ℓ streamBase seedBitOff n_clmul w mem :=
+  extractRouterSeed_congr_reads P fun _ _ _ hhi =>
+    Bitstream.readBitsAt_congr_of_add_le hw (hhi.trans hbd) heq
 
 /-- Word-range congruence for `extractIdSeed`. -/
 theorem extractIdSeed_congr (P : TreeSchedule) {ℓ streamBase seedBitOff n_clmul w totalBits : ℕ}
@@ -307,8 +362,8 @@ theorem extractIdSeed_congr (P : TreeSchedule) {ℓ streamBase seedBitOff n_clmu
     (heq : ∀ a, streamBase ≤ a → a < streamBase + packedWords totalBits 1 w → mem' a = mem a) :
     extractIdSeed P ℓ streamBase seedBitOff n_clmul w mem' =
       extractIdSeed P ℓ streamBase seedBitOff n_clmul w mem :=
-  extractTrinomialSeed_congr (hdeg := two_mul_effHalfLimbs_mul_effChunkBits _ _) hw
-    (FeistelPerm.idCompressorSeedBits_eq .. ▸ hbd) heq
+  extractIdSeed_congr_reads P fun _ _ _ hhi =>
+    Bitstream.readBitsAt_congr_of_add_le hw (hhi.trans hbd) heq
 
 /-- Word-range congruence for `extractNodeSeed`. -/
 theorem extractNodeSeed_congr (P : TreeSchedule) {ℓ streamBase nodeBitOff n_clmul w totalBits : ℕ}
@@ -316,16 +371,9 @@ theorem extractNodeSeed_congr (P : TreeSchedule) {ℓ streamBase nodeBitOff n_cl
     (hbd : nodeBitOff + P.nodeHashSeedBits ℓ ≤ totalBits)
     (heq : ∀ a, streamBase ≤ a → a < streamBase + packedWords totalBits 1 w → mem' a = mem a) :
     extractNodeSeed P ℓ streamBase nodeBitOff n_clmul w mem' =
-      extractNodeSeed P ℓ streamBase nodeBitOff n_clmul w mem := by
-  cases ℓ with
-  | zero => exact congrArg TreeSchedule.NodeSeed.top (extractRouterSeed_congr P hw hbd heq)
-  | succ j =>
-    dsimp only [extractNodeSeed]
-    split_ifs with hlt
-    · rw [nodeHashSeedBits_succ_lt_eq P hlt] at hbd
-      exact congrArg₂ _ (extractIdSeed_congr P hw (by omega) heq)
-        (extractRouterSeed_congr P hw (by omega) heq)
-    · exact congrArg _ (extractIdSeed_congr P hw (nodeHashSeedBits_succ_ge_eq P hlt ▸ hbd) heq)
+      extractNodeSeed P ℓ streamBase nodeBitOff n_clmul w mem :=
+  extractNodeSeed_congr_reads P fun _ _ _ hhi =>
+    Bitstream.readBitsAt_congr_of_add_le hw (hhi.trans hbd) heq
 
 /-! ## Section 2: Regime-switched hash dispatch and XOR-hash step -/
 
@@ -499,13 +547,14 @@ theorem routerRoundGenProg_framedTriple {w totalBits t_step U : ℕ} {rp : Route
   · exact evalTrinomialGenProg_framedTriple (hr.tri_vp h1) hwf₀ (hr.tri_tab h1)
       (hz_fit h1) (hz_deg h1) (hr.tri_fit_deg h1) (z := z)
 
-/-- Parameter-free (`¬ReadsWidth`) `Realizes .exact` certificate for `routerRoundGenProg`. -/
-theorem realizes_routerRoundGen :
-    Realizes .exact routerRoundGenProg
+/-- Parameter-free (`¬ReadsWidth`) frontier-bounded `RealizesBounded .exact` certificate for
+`routerRoundGenProg`. -/
+theorem realizesBounded_routerRoundGen :
+    RealizesBounded .exact routerRoundGenProg
       (WordEncoding.encode (α := RouterEvalParams × ℕ))
       (WordEncoding.encode (α := ℕ))
       RouterRoundPre (fun _ _ => 0) := by
-  realize [realizes_evalDoubleTabGen, realizes_evalTrinomialGen]
+  realize [realizesBounded_evalDoubleTabGen, realizesBounded_evalTrinomialGen]
   · rcases d with ⟨rp, zVal⟩
     dsimp only [RouterRoundPre] at h
     split_ifs at h
@@ -541,13 +590,14 @@ theorem idCompressorGenProg_framedTriple {w totalBits t_step U xL : ℕ} {tp : T
   exact ((evalTrinomialGenProg_framedTriple hvp hwf₀ htab₀ hz_fit hz_deg hfit_deg (z := z)).mono
     le_rfl fun _ _ ⟨hf, hfr, hwf⟩ => ⟨hf ▸ rfl, hfr, hwf⟩).map _
 
-/-- Parameter-free (`¬ReadsWidth`) `Realizes .exact` certificate for `idCompressorGenProg`. -/
-theorem realizes_idCompressorGen :
-    Realizes .exact idCompressorGenProg
+/-- Parameter-free (`¬ReadsWidth`) frontier-bounded `RealizesBounded .exact` certificate for
+`idCompressorGenProg`. -/
+theorem realizesBounded_idCompressorGen :
+    RealizesBounded .exact idCompressorGenProg
       (WordEncoding.encode (α := TrinomialEvalParams × (ℕ × ℕ)))
       (WordEncoding.encode (α := ℕ × ℕ))
       IdCompressorPre (fun _ _ => 0) := by
-  realize [realizes_evalTrinomialGen]
+  realize [realizesBounded_evalTrinomialGen]
   · exact h
   · rcases d with ⟨tp, xL, xR⟩
     obtain ⟨totalBits, t_step, hvp, htab, hxR, hxR_deg, hfit_deg⟩ := h

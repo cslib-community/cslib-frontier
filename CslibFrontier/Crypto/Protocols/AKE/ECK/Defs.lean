@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.AKE.Session
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
+public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
@@ -17,61 +18,81 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Single-session-pair extended Canetti–Krawczyk (eCK) authenticated key exchange
+# Single-session-pair extended Canetti-Krawczyk (eCK) authenticated key exchange (no reveal)
 
-Formalizes an active single-session-pair extended Canetti–Krawczyk (eCK) security game without
-`SessionKeyReveal` (`eckRealGame`, `eckIdealGame`, `SingleSessionECKSecure`) and a
-concrete 4-term split static+ephemeral Diffie–Hellman protocol (`splitDH`) over any
+Formalizes an active single-session-pair extended Canetti-Krawczyk (eCK) security game without
+`SessionKeyReveal` (`eckRealGame`, `eckIdealGame`, `SingleSessionECKNoRevealSecure`) and a
+concrete 4-term split static+ephemeral Diffie-Hellman protocol (`splitDH`) over any
 `DecodablePrimeOrderGroupFamily`, together with its honest-execution correctness theorem
 `splitDH_correct`.
 
 Mathematical background context: B. LaMacchia, K. Lauter, and A. Mityagin, *Stronger Security of
-Authenticated Key Exchange*, ProvSec 2007; compare [BonehShoup2023], §21.9, pp. 885–888.
+Authenticated Key Exchange*, ProvSec 2007, Section 2.1; compare [BonehShoup2023], Section 21.9,
+pp. 885-888.
 
 ## Model scope
 
-`eckRealGame`, `eckIdealGame`, and `SingleSessionECKSecure` model a **single-session-pair** active
-experiment between two honest identities (Alice `.left` and Bob `.right`) with static keys
-`(pkA, skA)` and `(pkB, skB)`, arbitrary active share injection (`sendRespond`, `sendFinish`),
-long-term `corrupt`, ephemeral-key `ephemeralReveal` (both before and after `test`), and a single
-`test` challenge masked by `eckFreshBool` across all 16 combinations of
-`(corruptA, ephRevealA, corruptB, ephRevealB)`, with **no `SessionKeyReveal` oracle**. To match
-LaMacchia-Lauter-Mityagin (2007) `EphemeralKeyReveal`, `eckChallenger` samples each activated
-session's full ephemeral secret key (`eskA` / `eskB`) via `P.sampleEph`, runs deterministic
-`P.init`, `P.respond`, and `P.finish` on that sampled secret key, and returns `eskA` / `eskB`
-verbatim on `ephemeralReveal`. Restricting
-to a single session pair without cross-session `SessionKeyReveal` reflects that raw group-element
-Diffie–Hellman combinations without a hash/PRF over the full transcript do not hide static-DH
-components across unrelated revealed sessions; under this model, `splitDH F` achieves concrete and
-asymptotic `SingleSessionECKSecure` directly from `F.toPrimeOrderGroupFamily.DDH setup` in
-`CslibFrontier.Crypto.Protocols.AKE.ECK` with no random oracle. Furthermore, `eckFreshBool` checks
-one-sided honest-peer-share matching (`s.bobResponded && s.alicePeerShare == s.bobShare` for Alice,
-`s.aliceInit && s.bobPeerShare == s.aliceShare` for Bob); because `!(corruptPeer && ephRevealPeer)`
-is weaker than `!corruptPeer`, this one-sided check marks strictly more executions fresh (giving
-the adversary strictly more power) than full two-sided transcript matching in this model.
+`eckRealGame`, `eckIdealGame`, and `SingleSessionECKNoRevealSecure` model a restricted
+**single-session-pair** active experiment between two honest identities (Alice `.left` and Bob
+`.right`) with static keys `(pkA, skA)` and `(pkB, skB)`, arbitrary active share injection
+(`sendRespond`, `sendFinish`), long-term `corrupt`, ephemeral-key `ephemeralReveal` (both before
+and after `test`), and a single `test` challenge masked by `eckFreshBool` across all 16
+combinations of `(corruptA, ephRevealA, corruptB, ephRevealB)`, with **no `SessionKeyReveal`
+oracle**. This falls short of full LaMacchia-Lauter-Mityagin eCK security, which includes
+`SessionKeyReveal` on non-matching sessions. To match LaMacchia-Lauter-Mityagin (2007)
+`EphemeralKeyReveal`, `eckChallenger` samples each activated session's full ephemeral secret key
+(`eskA` / `eskB`) via `P.sampleEph`, runs deterministic `P.init`, `P.respond`, and `P.finish` on
+that sampled secret key, and returns `eskA` / `eskB` verbatim on `ephemeralReveal`. Omitting
+`SessionKeyReveal` is essential for raw group-element Diffie-Hellman combinations without a
+hash/PRF over the full transcript (`combineFour` in `splitDH`): not only does cross-session
+`SessionKeyReveal` leak static-DH components across unrelated revealed sessions, but `splitDH`
+also fails **single-session-pair** `SessionKeyReveal` with zero static or ephemeral corruptions
+under non-matching flow-1 share mauling (`(X₁, X₂) ↦ (X₁, X₂ + g)` makes Alice's and Bob's
+transcripts non-matching while `keyB = keyA + Y₂`, recovering Alice's key via `keyB - Y₂`).
+Under this no-reveal model, `splitDH F` achieves concrete and asymptotic
+`SingleSessionECKNoRevealSecure` directly from `F.toPrimeOrderGroupFamily.DDH setup` in
+`CslibFrontier.Crypto.Protocols.AKE.ECK` with no random oracle.
+
+Transcript matching in `ECKState.peerMatched` and `eckFreshBool` uses two-sided eCK matching
+(LaMacchia-Lauter-Mityagin, ProvSec 2007, Section 2.1): a completed initiator session (`.left`)
+matches Bob's session iff `s.bobResponded && s.bobPeerShare == s.aliceShare &&
+s.alicePeerShare == s.bobShare`, which is equivalent to `MatchingConversations` and `ArePartners`
+on the projected `SessionState`s from `CslibFrontier.Crypto.Protocols.AKE.Session`; a completed
+responder session (`.right`) matches Alice's session iff `s.aliceInit &&
+s.bobPeerShare == s.aliceShare && (!s.aliceFinished || s.alicePeerShare == s.bobShare)`, allowing
+both incomplete initiator sessions `(A, B, X, *)` and completed matching sessions `(A, B, X, Y)`
+while rejecting completed non-matching flow-2 transcripts `(A, B, X, Y')` with `Y' ≠ Y`.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.AKE.ECKProtocol`, `Cslib.Crypto.Protocols.AKE.ECKOp`,
-  `Cslib.Crypto.Protocols.AKE.ECKState`, `Cslib.Crypto.Protocols.AKE.eckFreshBool`,
+  `Cslib.Crypto.Protocols.AKE.ECKState`, `Cslib.Crypto.Protocols.AKE.ECKState.toSessionState`,
+  `Cslib.Crypto.Protocols.AKE.ECKState.peerMatched`, `Cslib.Crypto.Protocols.AKE.eckFreshBool`,
   `Cslib.Crypto.Protocols.AKE.eckRealGame`, `Cslib.Crypto.Protocols.AKE.eckIdealGame`,
-  `Cslib.Crypto.Protocols.AKE.SingleSessionECKSecure`:
+  `Cslib.Crypto.Protocols.AKE.SingleSessionECKNoRevealSecure`:
   active single-session-pair eCK security game (without `SessionKeyReveal`) and security predicate.
-* `Cslib.Crypto.Protocols.AKE.splitDH`: 4-term split static+ephemeral Diffie–Hellman AKE over a
-  `DecodablePrimeOrderGroupFamily` (validating incoming shares with `F.isElem`).
+* `Cslib.Crypto.Protocols.AKE.eckValidSharePair`: canonical framing, group-membership, and
+  non-identity validation for encoded `ECKSharePair` words.
+* `Cslib.Crypto.Protocols.AKE.splitDH`: 4-term split static+ephemeral Diffie-Hellman AKE over a
+  `DecodablePrimeOrderGroupFamily` (sampling nonzero exponents and validating peer static keys and
+  incoming ephemeral shares with `eckValidSharePair`).
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.AKE.ECKState.peerMatched_left_iff_matchingConversations`,
+  `Cslib.Crypto.Protocols.AKE.ECKState.peerMatched_iff_arePartners_of_finished`:
+  bridges `ECKState.peerMatched` to `MatchingConversations` and `ArePartners` from `Session.lean`.
+* `Cslib.Crypto.Protocols.AKE.eckValidSharePair_enc_smul_generator`: nonzero multiples of
+  `F.generator d` pass `eckValidSharePair`.
 * `Cslib.Crypto.Protocols.AKE.splitDH_correct`: honest execution key agreement for `splitDH F`.
 
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Section 10.5 (Attack Game 10.6, Definition 10.8, pp. 410–411) and
-  Section 21.9 (pp. 885–888).
+  Version 0.6][BonehShoup2023], Section 10.5 (Attack Game 10.6, Definition 10.8, pp. 410-411) and
+  Section 21.9 (pp. 885-888).
 -/
 
 public section
@@ -181,22 +202,87 @@ enc_structure encECKState : ECKState where
   corruptB : encBool, ephRevealA : encBool, ephRevealB : encBool, tested : encBool,
   testRole : encRole
 
+namespace ECKState
+
+/-- Project Alice's (`.left`) or Bob's (`.right`) single-session view from `ECKState` to a
+`SessionState` from `CslibFrontier.Crypto.Protocols.AKE.Session`. -/
+@[expose] def toSessionState (pkA pkB : List Bool) (role : Role) (s : ECKState) :
+    SessionState (List Bool) (List Bool) (List Bool) :=
+  match role with
+  | .left =>
+    { handle := ⟨pkA, 0⟩
+      peer := pkB
+      role := .left
+      phase := if s.aliceFinished then .finished else .running
+      sent := if s.aliceInit then [s.aliceShare] else []
+      received := if s.aliceFinished then [s.alicePeerShare] else []
+      sessionKey := if s.aliceFinished then some s.aliceKey else none }
+  | .right =>
+    { handle := ⟨pkB, 0⟩
+      peer := pkA
+      role := .right
+      phase := if s.bobResponded then .finished else .running
+      sent := if s.bobResponded then [s.bobShare] else []
+      received := if s.bobResponded then [s.bobPeerShare] else []
+      sessionKey := if s.bobResponded then some s.bobKey else none }
+
+/-- Two-sided eCK session matching predicate on `ECKState`:
+* for a completed initiator session (`testRole = .left`), Bob must have responded and both flow
+  shares must match (`bobPeerShare = aliceShare` and `alicePeerShare = bobShare`);
+* for a completed responder session (`testRole = .right`), Alice must have initiated with matching
+  flow-1 share (`bobPeerShare = aliceShare`), and if Alice has also completed, flow 2 must also
+  match (`alicePeerShare = bobShare`), matching LaMacchia-Lauter-Mityagin (ProvSec 2007,
+  Section 2.1). -/
+@[expose] def peerMatched (s : ECKState) : Bool :=
+  if s.testRole == .left then
+    s.bobResponded && s.bobPeerShare == s.aliceShare && s.alicePeerShare == s.bobShare
+  else
+    s.aliceInit && s.bobPeerShare == s.aliceShare &&
+      (!s.aliceFinished || s.alicePeerShare == s.bobShare)
+
+/-- For a completed initiator session (`testRole = .left`, `aliceInit = true`,
+`aliceFinished = true`), `s.peerMatched = true` is equivalent to `MatchingConversations` between
+Alice's and Bob's projected `SessionState`s. -/
+theorem peerMatched_left_iff_matchingConversations (pkA pkB : List Bool) (s : ECKState)
+    (hRole : s.testRole = .left) (hInit : s.aliceInit = true) (hFin : s.aliceFinished = true) :
+    s.peerMatched = true ↔
+      MatchingConversations (s.toSessionState pkA pkB .left)
+        (s.toSessionState pkA pkB .right) := by
+  simp only [peerMatched, hRole, beq_self_eq_true, ↓reduceIte, Bool.and_eq_true, beq_iff_eq,
+    matchingConversations_iff, toSessionState, hInit, hFin, flipRole_right, true_and]
+  cases s.bobResponded with
+  | false => simp
+  | true =>
+    simp only [↓reduceIte, List.cons.injEq, and_true, true_and, eq_comm]
+
+/-- When both sessions have completed (`aliceInit = true`, `aliceFinished = true`,
+`bobResponded = true`), `s.peerMatched = true` characterizes `ArePartners` between Alice's and
+Bob's projected `SessionState`s for either `testRole`. -/
+theorem peerMatched_iff_arePartners_of_finished (pkA pkB : List Bool) (s : ECKState)
+    (hInit : s.aliceInit = true) (hFin : s.aliceFinished = true) (hBob : s.bobResponded = true) :
+    s.peerMatched = true ↔
+      ArePartners (s.toSessionState pkA pkB .left) (s.toSessionState pkA pkB .right) := by
+  have hRole : s.peerMatched =
+      (s.bobPeerShare == s.aliceShare && s.alicePeerShare == s.bobShare) := by
+    cases h : s.testRole <;> simp [peerMatched, h, hInit, hFin, hBob]
+  simp only [hRole, Bool.and_eq_true, beq_iff_eq, arePartners_iff, matchingConversations_iff,
+    toSessionState, hInit, hFin, hBob, ↓reduceIte, flipRole_right, List.cons.injEq, and_true,
+    true_and]
+  rw [eq_comm (a := s.bobPeerShare)]
+
+end ECKState
+
 /-- Single-session-pair eCK freshness predicate (without `SessionKeyReveal`) on `ECKState`: checks
 that the tested session finished, its owner did not suffer both static and ephemeral compromise,
-and its peer either matches the honest peer's outgoing share without suffering both static and
-ephemeral compromise, or else was not statically corrupted. Checking one-sided honest-peer-share
-equality (`s.alicePeerShare == s.bobShare` for Alice, `s.bobPeerShare == s.aliceShare` for Bob)
-marks strictly more executions fresh—hence gives the adversary strictly more power—than full
-two-sided transcript matching in this no-`SessionKeyReveal` model. -/
+and its peer either matches via two-sided transcript matching (`ECKState.peerMatched`) without
+suffering both static and ephemeral compromise, or else was not statically corrupted. -/
 @[expose] def eckFreshBool (s : ECKState) : Bool :=
   if s.testRole == .left then
-    let peerMatched := s.bobResponded && s.alicePeerShare == s.bobShare
     s.aliceFinished && !(s.corruptA && s.ephRevealA) &&
-      if peerMatched then !(s.corruptB && s.ephRevealB) else !s.corruptB
+      if s.peerMatched then !(s.corruptB && s.ephRevealB) else !s.corruptB
   else
-    let peerMatched := s.aliceInit && s.bobPeerShare == s.aliceShare
     s.bobResponded && !(s.corruptB && s.ephRevealB) &&
-      if peerMatched then !(s.corruptA && s.ephRevealA) else !s.corruptA
+      if s.peerMatched then !(s.corruptA && s.ephRevealA) else !s.corruptA
 
 /-- Stateful challenger for the active single-session-pair eCK experiment without `SessionKeyReveal`
 (`ideal = false` returns the real derived key on `test`; `ideal = true` returns an independent
@@ -284,10 +370,12 @@ sample from `P.idealKey d`). -/
     (setup : ℕ → PMF F.Desc) (adversary : ECKAdversary) (n : ℕ) : Game :=
   eckGame F P setup true adversary n
 
-/-- Asymptotic active single-session-pair eCK security (without `SessionKeyReveal`): every
-oracle-PPT adversary has negligible distinguishing advantage between `eckRealGame` and
-`eckIdealGame` under the one-sided share-matching freshness predicate `eckFreshBool`. -/
-@[expose] def SingleSessionECKSecure (F : PrimeOrderGroupFamily) (P : ECKProtocol F.Desc)
+/-- Restricted asymptotic active single-session-pair eCK security without `SessionKeyReveal`:
+every oracle-PPT adversary has negligible distinguishing advantage between `eckRealGame` and
+`eckIdealGame` under the two-sided transcript-matching freshness predicate `eckFreshBool`. This
+no-reveal predicate falls short of full LaMacchia-Lauter-Mityagin (ProvSec 2007, Section 2.1) eCK
+security, which additionally exposes a `SessionKeyReveal` oracle on non-matching sessions. -/
+@[expose] def SingleSessionECKNoRevealSecure (F : PrimeOrderGroupFamily) (P : ECKProtocol F.Desc)
     (setup : ℕ → PMF F.Desc) : Prop :=
   Game.Indistinguishable (eckRealGame F P setup) (eckIdealGame F P setup)
     (IsOraclePPT encBool)
@@ -327,28 +415,53 @@ dec_structure encECKExpPair decECKExpPair : ECKExpPair where
     (t₁ t₂ t₃ t₄ : List Bool) : List Bool :=
   F.add (d, F.add (d, t₁, t₂), F.add (d, t₃, t₄))
 
-/-- **Split static+ephemeral Diffie–Hellman (`splitDH`)**: each party holds two static exponents
-`(a₁, a₂)` / `(b₁, b₂)` and two ephemeral exponents `(x₁, x₂)` / `(y₁, y₂)`, validates incoming
-peer shares with `F.isElem`, and derives the 4-term shared group element
-`a₁•B₁ + x₁•B₂ + a₂•Y₁ + x₂•Y₂ = b₁•A₁ + b₂•X₁ + y₁•A₂ + y₂•X₂`. -/
+/-- Check that `w` is a canonically encoded `ECKSharePair` whose two components are valid
+non-identity group elements in `F` for parameters `d`. -/
+@[expose] def eckValidSharePair (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (w : List Bool) : Bool :=
+  let sh := decECKSharePair.decode w
+  let idWord := F.encode d 0
+  encECKSharePair sh == w &&
+    F.isElem (d, sh.fst) && F.isElem (d, sh.snd) &&
+    (sh.fst != idWord) && (sh.snd != idWord)
+
+/-- An `ECKSharePair` formed from two nonzero scalar multiples of `F.generator d` passes
+`eckValidSharePair`. -/
+theorem eckValidSharePair_enc_smul_generator (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    {e₁ e₂ : ℕ} (he₁ : (e₁ : ZMod (F.order d)) ≠ 0) (he₂ : (e₂ : ZMod (F.order d)) ≠ 0) :
+    let g := F.encode d (F.generator d)
+    eckValidSharePair F d (encECKSharePair ⟨F.smul (d, e₁, g), F.smul (d, e₂, g)⟩) = true := by
+  have hne (e : ℕ) (he : (e : ZMod (F.order d)) ≠ 0) :
+      (F.encode d ((e : ZMod (F.order d)) • F.generator d) != F.encode d 0) = true := by
+    rw [bne_iff_ne]
+    intro h
+    exact he (F.smul_generator_injective d (by simpa [zero_smul] using F.encode_injective d h))
+  simp only [eckValidSharePair, decECKSharePair.decode_enc, F.smul_encode, F.isElem_encode,
+    beq_self_eq_true, hne e₁ he₁, hne e₂ he₂, Bool.and_self]
+
+/-- **Split static+ephemeral Diffie-Hellman (`splitDH`)**: each party samples nonzero static
+exponents `(a₁, a₂)` / `(b₁, b₂)` and nonzero ephemeral exponents `(x₁, x₂)` / `(y₁, y₂)` via
+`sampleNonzeroExp`, validates both the peer static public key and the incoming ephemeral share with
+`eckValidSharePair` (canonical framing, `F.isElem`, and non-identity), and derives the 4-term
+shared group element `a₁•B₁ + x₁•B₂ + a₂•Y₁ + x₂•Y₂ = b₁•A₁ + b₂•X₁ + y₁•A₂ + y₂•X₂`. -/
 @[expose] noncomputable def splitDH (F : DecodablePrimeOrderGroupFamily) : ECKProtocol F.Desc where
   staticKeyGen n d := do
-    let e1 ← F.toPrimeOrderGroupFamily.sampleExp n d
-    let e2 ← F.toPrimeOrderGroupFamily.sampleExp n d
+    let e1 ← F.toPrimeOrderGroupFamily.sampleNonzeroExp n d
+    let e2 ← F.toPrimeOrderGroupFamily.sampleNonzeroExp n d
     let g := F.encode d (F.generator d)
     pure (encECKSharePair ⟨F.smul (d, e1, g), F.smul (d, e2, g)⟩, encECKExpPair ⟨e1, e2⟩)
   sampleEph n d := do
-    let e1 ← F.toPrimeOrderGroupFamily.sampleExp n d
-    let e2 ← F.toPrimeOrderGroupFamily.sampleExp n d
+    let e1 ← F.toPrimeOrderGroupFamily.sampleNonzeroExp n d
+    let e2 ← F.toPrimeOrderGroupFamily.sampleNonzeroExp n d
     pure (encECKExpPair ⟨e1, e2⟩)
   init _ d _ _ eskA :=
     let ephAp := decECKExpPair.decode eskA
     let g := F.encode d (F.generator d)
     encECKSharePair ⟨F.smul (d, ephAp.exp1, g), F.smul (d, ephAp.exp2, g)⟩
   respond _ d pkA _ skB eskB inShareA :=
-    let shA := decECKSharePair.decode inShareA
-    if encECKSharePair shA == inShareA && F.isElem (d, shA.fst) && F.isElem (d, shA.snd) then
+    if eckValidSharePair F d pkA && eckValidSharePair F d inShareA then
       let pkAp := decECKSharePair.decode pkA
+      let shA := decECKSharePair.decode inShareA
       let skBp := decECKExpPair.decode skB
       let ephBp := decECKExpPair.decode eskB
       let g := F.encode d (F.generator d)
@@ -360,9 +473,9 @@ peer shares with `F.isElem`, and derives the 4-term shared group element
     else
       ([], [], false)
   finish _ d _ pkB skA eskA inShareB :=
-    let shB := decECKSharePair.decode inShareB
-    if encECKSharePair shB == inShareB && F.isElem (d, shB.fst) && F.isElem (d, shB.snd) then
+    if eckValidSharePair F d pkB && eckValidSharePair F d inShareB then
       let pkBp := decECKSharePair.decode pkB
+      let shB := decECKSharePair.decode inShareB
       let skAp := decECKExpPair.decode skA
       let ephAp := decECKExpPair.decode eskA
       let keyA := combineFour F.toPrimeOrderGroupFamily d
@@ -387,22 +500,29 @@ theorem splitDH_correct (F : DecodablePrimeOrderGroupFamily) (n : ℕ) (d : F.De
     (hR : (splitDH F).respond n d pkA pkB skB eskB shareA = (shareB, keyB, okB))
     (hF : (splitDH F).finish n d pkA pkB skA eskA shareB = (keyA, okA)) :
     okB = true ∧ okA = true ∧ keyA = keyB := by
-  simp only [splitDH] at hKA hKB hEA hEB
-  supp_cases hKA
-  supp_cases hKB
-  supp_cases hEA
-  supp_cases hEB
+  simp only [splitDH, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+    PMF.support_pure, Set.mem_singleton_iff] at hKA hKB hEA hEB
+  rcases hKA with ⟨a₁, ha₁, a₂, ha₂, hKA⟩
+  rcases hKB with ⟨b₁, hb₁, b₂, hb₂, hKB⟩
+  rcases hEA with ⟨x₁, hx₁, x₂, hx₂, rfl⟩
+  rcases hEB with ⟨y₁, hy₁, y₂, hy₂, rfl⟩
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hKA
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hKB
+  have hv {e₁ e₂ : ℕ}
+      (h1 : e₁ ∈ (ProbComp.eval (F.toPrimeOrderGroupFamily.sampleNonzeroExp n d)).support)
+      (h2 : e₂ ∈ (ProbComp.eval (F.toPrimeOrderGroupFamily.sampleNonzeroExp n d)).support) :=
+    eckValidSharePair_enc_smul_generator F d
+      (F.toPrimeOrderGroupFamily.natCast_ne_zero_of_mem_sampleNonzeroExp n d h1)
+      (F.toPrimeOrderGroupFamily.natCast_ne_zero_of_mem_sampleNonzeroExp n d h2)
   simp only [splitDH, decECKExpPair.decode_enc] at hI
   subst hI
-  simp only [splitDH, decECKSharePair.decode_enc, decECKExpPair.decode_enc,
-    F.smul_encode, F.isElem_encode, beq_self_eq_true, Bool.true_and, ↓reduceIte,
-    Prod.mk.injEq] at hR
+  simp only [splitDH, hv ha₁ ha₂, hv hx₁ hx₂, Bool.and_self, ↓reduceIte,
+    decECKSharePair.decode_enc, decECKExpPair.decode_enc, Prod.mk.injEq] at hR
   obtain ⟨rfl, rfl, rfl⟩ := hR
-  simp only [splitDH, decECKSharePair.decode_enc, decECKExpPair.decode_enc,
-    F.smul_encode, F.isElem_encode, beq_self_eq_true, Bool.true_and, ↓reduceIte,
-    Prod.mk.injEq] at hF
+  simp only [splitDH, hv hb₁ hb₂, hv hy₁ hy₂, Bool.and_self, ↓reduceIte,
+    decECKSharePair.decode_enc, decECKExpPair.decode_enc, Prod.mk.injEq] at hF
   obtain ⟨rfl, rfl⟩ := hF
   refine ⟨rfl, rfl, ?_⟩
-  simp only [combineFour, F.add_encode, smul_smul, mul_comm]
+  simp only [combineFour, F.smul_encode, F.add_encode, smul_smul, mul_comm]
 
 end Cslib.Crypto.Protocols.AKE

@@ -7,12 +7,14 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.NodeQuery
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.ItemBuf
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.UpdateOps.Mirror
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm.SlotDecode
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Bounds
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.BaseSubtablesBuild
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Frame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Ready
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeHarvest.SlotDecode
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.LoopEnv
@@ -30,10 +32,10 @@ Provides the shared, `TreeMemRep`-free Word-RAM primitives used across subtree-r
 together with canonical SWAR lane-width bounds, contiguous waiting-list clearing, and Pass-1a
 initialization (`pass1InitLeafWaitProg`).
 
-Every exported `Memory.Prog` ships with a uniform parameter-free `Realizes .exact` certificate
-(`work = 0`) and a `Memory.FramedTriple` specification. Canonical specifications require only the
-weak word-width bound `U ≤ 2 ^ w` (no `V ≤ 2 ^ w` bound and no `TreeMemRep` or `ClmulTabRep`),
-confining all writes to the pre-forest bitstream word slice
+Every exported `Memory.Prog` ships with a uniform parameter-free `RealizesBounded .exact`
+certificate (`work = 0`) and a `Memory.FramedTriple` specification. Canonical specifications
+require only the weak word-width bound `U ≤ 2 ^ w` (no `V ≤ 2 ^ w` bound and no `TreeMemRep` or
+`ClmulTabRep`), confining all writes to the pre-forest bitstream word slice
 `[tl.mm.streamBase, tl.mm.streamBase + packedWords (forestBitOffOf P) 1 w)`.
 
 ## Main definitions
@@ -61,10 +63,14 @@ confining all writes to the pre-forest bitstream word slice
 * `SubtreeRebuild.writeItemNewCodeGenProg`, `SubtreeRebuild.WriteItemNewCodePost`: parameter-free
   `4`-op writer updating field `f1` (`newCode`) of a packed `ItemTuple` (reusing
   `ReadItemTuplePre`) and its postcondition.
-* `SubtreeRebuild.mirrorSub3SeedGenProg`, `SubtreeRebuild.MirrorSub3SeedPre`,
-  `SubtreeRebuild.MirrorSub3SeedPost`: unified parameter-free `54`-op level-3 DFS seed mirror for
-  both inner and leaf nodes (`ℓ ≤ depth`, no-op for `ℓ < 3`, reusing `UpdateOps.MirrorSub3Args`),
-  its safety domain, and its postcondition.
+* `SubtreeRebuild.CanonicalPreForestCtx`: bundled canonical pre-forest width, `Fits`,
+  region-order, workspace-positivity, item-stride fit, `ItemBufValid`, and `numNodes` bounds under
+  `U ≤ 2 ^ w`.
+* `SubtreeRebuild.MirrorSub3Args`, `SubtreeRebuild.encMirrorSub3Args`,
+  `SubtreeRebuild.mirrorSub3SeedGenProg`, `SubtreeRebuild.MirrorSub3SeedPre`,
+  `SubtreeRebuild.MirrorSub3SeedPost`: `35`-word argument record `(env, level, node)`, faithful
+  encoding, unified parameter-free `54`-op level-3 DFS seed mirror for both inner and leaf nodes
+  (`ℓ ≤ depth`, no-op for `ℓ < 3`), its safety domain, and its postcondition.
 * `SubtreeRebuild.CanonicalSwarWidths`: bundled SWAR lane-width and count-width bounds for level
   `2 ≤ ℓ ≤ depth` of a `TreeSchedule`.
 * `SubtreeRebuild.ClearWaitRangeEnv`, `SubtreeRebuild.encClearWaitRangeEnv`,
@@ -80,34 +86,42 @@ confining all writes to the pre-forest bitstream word slice
 
 ## Main results
 
-* `SubtreeRebuild.realizes_readDescCbbCap`, `SubtreeRebuild.readDescCbbCap_state_and_cost`,
+* `SubtreeRebuild.realizesBounded_readDescCbbCap`, `SubtreeRebuild.readDescCbbCap_state_and_cost`,
   `SubtreeRebuild.readDescCbbCap_spec`: realization, exact state/cost/result equations, and
   cost-`48` `Memory.FramedTriple` specification for `readDescCbbCapProg`.
-* `SubtreeRebuild.realizes_readSubtreeRangeCap`,
+* `SubtreeRebuild.realizesBounded_readSubtreeRangeCap`,
   `SubtreeRebuild.readSubtreeRangeCap_state_and_cost`, `SubtreeRebuild.readSubtreeRangeCap_spec`:
   realization, exact state/cost/result equations, and cost-`96` `Memory.FramedTriple`
   specification for `readSubtreeRangeCapProg`.
-* `SubtreeRebuild.realizes_readExtEntryGen`, `SubtreeRebuild.readExtEntry_state_and_cost`,
+* `SubtreeRebuild.realizesBounded_readExtEntryGen`, `SubtreeRebuild.readExtEntry_state_and_cost`,
   `SubtreeRebuild.readExtEntry_spec`: realization, exact state/cost/result equations, and cost-`8`
   `Memory.FramedTriple` specification for `readExtEntryGenProg`.
 * `SubtreeRebuild.packSlotCodeGenProg_eq_pure`, `SubtreeRebuild.packSlotCode_framedTriple`,
-  `SubtreeRebuild.realizes_packSlotCodeGen`: pure-value identity, cost-`0` `Memory.FramedTriple`,
-  and realization for `packSlotCodeGenProg`.
+  `SubtreeRebuild.realizesBounded_packSlotCodeGen`: pure-value identity, cost-`0`
+  `Memory.FramedTriple`, and realization for `packSlotCodeGenProg`.
 * `SubtreeRebuild.unpackSlotCodeGenProg_eq_pure`, `SubtreeRebuild.unpackSlotCode_framedTriple`,
-  `SubtreeRebuild.realizes_unpackSlotCodeGen`: pure-value identity, cost-`0` `Memory.FramedTriple`,
-  and realization for `unpackSlotCodeGenProg`.
-* `SubtreeRebuild.realizes_writeItemNewCodeGen`, `SubtreeRebuild.writeItemNewCode_framedTriple`:
+  `SubtreeRebuild.realizesBounded_unpackSlotCodeGen`: pure-value identity, cost-`0`
+  `Memory.FramedTriple`, and realization for `unpackSlotCodeGenProg`.
+* `SubtreeRebuild.realizesBounded_writeItemNewCodeGen`,
+  `SubtreeRebuild.writeItemNewCode_framedTriple`:
   realization and cost-`4` `Memory.FramedTriple` specification for `writeItemNewCodeGenProg`.
-* `SubtreeRebuild.realizes_mirrorSub3SeedGen`, `SubtreeRebuild.mirrorSub3Seed_raw_spec`:
+* `SubtreeRebuild.canonical_preForest_ctx`, `SubtreeRebuild.canonical_packSlotCode_lt`: canonical
+  `CanonicalPreForestCtx` from `ValidRegime` and `U ≤ 2 ^ w`, and `descFieldBits` width bound for
+  `packSlotCode`.
+* `SubtreeRebuild.realizesBounded_mirrorSub3SeedGen`, `SubtreeRebuild.mirrorSub3Seed_raw_spec`:
   realization and raw canonical cost-`54` `Memory.FramedTriple` specification for
   `mirrorSub3SeedGenProg`.
 * `SubtreeRebuild.canonical_swar_width_bounds`: unconditional `CanonicalSwarWidths` for
   `canonicalSchedule h` at every `2 ≤ ℓ ≤ depth` under `U ≤ 2 ^ w`.
-* `SubtreeRebuild.realizes_clearWaitRangeLoop`, `SubtreeRebuild.clearWaitRange_raw_spec`:
+* `SubtreeRebuild.realizesBounded_clearWaitRangeLoop`, `SubtreeRebuild.clearWaitRange_raw_spec`:
   realization and raw canonical `156 * cnt`-op `Memory.FramedTriple` specification for
   `clearWaitRangeLoopProg`.
-* `SubtreeRebuild.realizes_pass1InitLeafWait`, `SubtreeRebuild.pass1InitLeafWait_raw_spec`:
+* `SubtreeRebuild.realizesBounded_pass1InitLeafWait`, `SubtreeRebuild.pass1InitLeafWait_raw_spec`:
   realization and raw canonical `Memory.FramedTriple` specification for `pass1InitLeafWaitProg`.
+* `SubtreeRebuild.exists_filled_strided`, `SubtreeRebuild.exists_canonical_minimap_tables`,
+  `SubtreeRebuild.exists_canonical_desc_table`: shared state-population helpers for strided
+  bitstream slices, canonical identity-scheme `MinimapTablesRep` / `ChooseTabRep`, and canonical
+  `LevelDescTableRep` preserving slices below `descBaseOffOf`.
 
 ## References
 
@@ -130,7 +144,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.InnerStorageWa
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample
-open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.UpdateOps
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm
 
 /-! ## Section 1: Descriptor Projection and Subtree Range -/
@@ -157,11 +170,12 @@ def readDescCbbCapProg (loc : LevelDescLoc) : Memory.Prog DescCbbCap := do
   let d ← readLevelDescGenProg loc
   pure ⟨d.cumBranchBits, d.tableCap, d.idBits⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate (`work = 0`) for `readDescCbbCapProg`. -/
-theorem realizes_readDescCbbCap :
-    Realizes .exact readDescCbbCapProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free `RealizesBounded .exact` certificate (`work = 0`) for
+`readDescCbbCapProg`. -/
+theorem realizesBounded_readDescCbbCap :
+    RealizesBounded .exact readDescCbbCapProg WordEncoding.encode WordEncoding.encode
       LevelDescAccessPre (fun _ _ => 0) := by
-  realize [realizes_readLevelDescGen]
+  realize [realizesBounded_readLevelDescGen]
   exact h
 
 /-- Exact `Memory.spec 0` state, cost (`48`), and result equations for `readDescCbbCapProg`. -/
@@ -273,12 +287,12 @@ private structure ReadSubtreeRangeCapPreBody (w : ℕ) (a : SubtreeRangeArgs)
 def ReadSubtreeRangeCapPre (w : ℕ) (a : SubtreeRangeArgs) (s : Memory.State) : Prop :=
   ReadSubtreeRangeCapPreBody w a s
 
-/-- Uniform parameter-free `Realizes .exact` certificate (`work = 0`) for
+/-- Uniform parameter-free `RealizesBounded .exact` certificate (`work = 0`) for
 `readSubtreeRangeCapProg`. -/
-theorem realizes_readSubtreeRangeCap :
-    Realizes .exact readSubtreeRangeCapProg WordEncoding.encode WordEncoding.encode
+theorem realizesBounded_readSubtreeRangeCap :
+    RealizesBounded .exact readSubtreeRangeCapProg WordEncoding.encode WordEncoding.encode
       ReadSubtreeRangeCapPre (fun _ _ => 0) := by
-  realize [realizes_readDescCbbCap]
+  realize [realizesBounded_readDescCbbCap]
   all_goals
     obtain ⟨hp0, hpj, hle, hlt_w, hfit_b⟩ := h
     obtain ⟨hst0, _, _⟩ := readDescCbbCap_state_and_cost
@@ -384,9 +398,9 @@ structure ExtEntry where
   jExt : ℕ
   /-- Logical slot index `sExt` inside that ancestor's storage table. -/
   sExt : ℕ
-  /-- Flag recording whether the external slot previously held a level-1 key ID. -/
+  /-- Occupancy flag (`1` for every previously occupied external slot, `0` for a fresh slot). -/
   hasOld : ℕ
-  /-- Previous level-1 key ID stored when `hasOld = 1`. -/
+  /-- Previous level-1 key ID, read only when `jExt = 1` and `hasOld = 1`. -/
   oldId1 : ℕ
   deriving DecidableEq
 
@@ -427,11 +441,12 @@ def ReadExtEntryPre (w : ℕ) : SlotDecodeCfg × ℕ → Memory.State → Prop
       Fits w (dec.extTabBitOff + (idx + 1) * (4 * dec.descFieldBits)) ∧
       dec.streamBase + packedWords totalBits 1 w ≤ s.frontier
 
-/-- Uniform parameter-free `Realizes .exact` certificate (`work = 0`) for `readExtEntryGenProg`. -/
-theorem realizes_readExtEntryGen :
-    Realizes .exact readExtEntryGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free `RealizesBounded .exact` certificate (`work = 0`) for
+`readExtEntryGenProg`. -/
+theorem realizesBounded_readExtEntryGen :
+    RealizesBounded .exact readExtEntryGenProg WordEncoding.encode WordEncoding.encode
       ReadExtEntryPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen]
+  realize [realizesBounded_readBitsAtGen]
   all_goals
     rcases d with ⟨dec, idx⟩
     obtain ⟨totalBits, hw_eq, hfb_pos, hfb_w, hbd, hfit, hfr⟩ := h
@@ -517,11 +532,12 @@ theorem packSlotCode_framedTriple {w : ℕ} (a : PackSlotCodeArgs) (s : Memory.S
   rw [packSlotCodeGenProg_eq_pure]
   exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate (`work = 0`) for `packSlotCodeGenProg`
-whenever `Fits w (packSlotCode a.qB a.level a.relNode a.slot)` (in particular when `3 * a.qB ≤ w`
-and each component is strictly below `2 ^ a.qB`, via `ValPerm.packSlotCode_lt`). -/
-theorem realizes_packSlotCodeGen :
-    Realizes .exact packSlotCodeGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free `RealizesBounded .exact` certificate (`work = 0`) for
+`packSlotCodeGenProg` whenever `Fits w (packSlotCode a.qB a.level a.relNode a.slot)` (in particular
+when `3 * a.qB ≤ w` and each component is strictly below `2 ^ a.qB`, via
+`ValPerm.packSlotCode_lt`). -/
+theorem realizesBounded_packSlotCodeGen :
+    RealizesBounded .exact packSlotCodeGenProg WordEncoding.encode WordEncoding.encode
       (fun w a _ => Fits w (packSlotCode a.qB a.level a.relNode a.slot)) (fun _ _ => 0) := by
   realize
   have hfit : Fits w (packSlotCode d.qB d.level d.relNode d.slot) := h
@@ -569,10 +585,10 @@ theorem unpackSlotCode_framedTriple {w : ℕ} (qB code : ℕ) (s : Memory.State)
   rw [unpackSlotCodeGenProg_eq_pure]
   exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate (`work = 0`) for `unpackSlotCodeGenProg`
-under the exact mask-shift bound `qB < w`. -/
-theorem realizes_unpackSlotCodeGen :
-    Realizes .exact unpackSlotCodeGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free `RealizesBounded .exact` certificate (`work = 0`) for
+`unpackSlotCodeGenProg` under the exact mask-shift bound `qB < w`. -/
+theorem realizesBounded_unpackSlotCodeGen :
+    RealizesBounded .exact unpackSlotCodeGenProg WordEncoding.encode WordEncoding.encode
       (fun w (qB, _) _ => qB < w) (fun _ _ => 0) := by
   realize
   all_goals
@@ -591,12 +607,12 @@ def writeItemNewCodeGenProg : (ItemBufEnv × ℕ) × ℕ → Memory.Prog Unit
     writeBitsAtGenProg (⟨e.streamBase, itemSlotBitOff e idx + e.fieldBits, e.fieldBits, e.w⟩,
       newCode)
 
-/-- Uniform parameter-free `Realizes .exact` certificate (`work = 0`) for
+/-- Uniform parameter-free `RealizesBounded .exact` certificate (`work = 0`) for
 `writeItemNewCodeGenProg`, reusing `SubtreeSample.ReadItemTuplePre`. -/
-theorem realizes_writeItemNewCodeGen :
-    Realizes .exact writeItemNewCodeGenProg WordEncoding.encode WordEncoding.encode
+theorem realizesBounded_writeItemNewCodeGen :
+    RealizesBounded .exact writeItemNewCodeGenProg WordEncoding.encode WordEncoding.encode
       (fun w ((e, idx), _) s => ReadItemTuplePre w (e, idx) s) (fun _ _ => 0) := by
-  realize [realizes_writeBitsAtGen]
+  realize [realizesBounded_writeBitsAtGen]
   all_goals
     rcases d with ⟨⟨e, idx⟩, _⟩
     obtain ⟨totalBits, hew, hfb_pos, hfb_w, hst, hbd, hfit, hfr⟩ := h
@@ -670,21 +686,21 @@ theorem writeItemNewCode_framedTriple {w totalBits cap idx newCode : ℕ} {e : I
 private def zeroItemNewCodeStepProg : ItemBufEnv × ℕ → Memory.Prog Unit
   | (e, idx) => writeItemNewCodeGenProg ((e, idx), 0)
 
-private theorem realizes_zeroItemNewCodeStep :
-    Realizes .exact zeroItemNewCodeStepProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_zeroItemNewCodeStep :
+    RealizesBounded .exact zeroItemNewCodeStepProg WordEncoding.encode WordEncoding.encode
       ReadItemTuplePre (fun _ _ => 0) := by
-  realize [realizes_writeItemNewCodeGen]
+  realize [realizesBounded_writeItemNewCodeGen]
   rcases d with ⟨e, idx⟩
   exact h
 
 private def zeroItemNewCodeLoopProg : ItemBufEnv × ℕ → Memory.Prog Unit
   | (e, len) => forRangeProg zeroItemNewCodeStepProg e len
 
-private theorem realizes_zeroItemNewCodeLoop :
-    Realizes .exact zeroItemNewCodeLoopProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_zeroItemNewCodeLoop :
+    RealizesBounded .exact zeroItemNewCodeLoopProg WordEncoding.encode WordEncoding.encode
       (fun w (e, len) s => forRangeSafe zeroItemNewCodeStepProg ReadItemTuplePre w e len s)
       (fun _ _ => 0) :=
-  realizes_forRangeProg realizes_zeroItemNewCodeStep fun ⟨_, _⟩ _ => by
+  realizesBounded_forRangeProg realizesBounded_zeroItemNewCodeStep fun ⟨_, _⟩ _ => by
     dsimp only [zeroItemNewCodeStepProg, writeItemNewCodeGenProg]
     rw [memoryCost_writeBitsAtGenProg]
     decide
@@ -729,24 +745,75 @@ private theorem zeroItemNewCodeLoop_spec {w totalBits len : ℕ} {e : ItemBufEnv
 
 /-! ## Section 4: Unified Level-3 DFS Seed Mirroring -/
 
-private structure CanonicalPreForestCtx {U V n R p_min q_min p_max q_max : ℕ}
+/-- At any canonical level `1 ≤ ℓ₀ ≤ depth`, a slot code whose three components are each below
+`2 ^ (P.idBits ℓ₀ / 4)` fits strictly inside a `descFieldBits P`-bit field. -/
+theorem canonical_packSlotCode_lt {U V n R p_min q_min p_max q_max ℓ₀ ℓ r sl : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max)
+    (h1₀ : 1 ≤ ℓ₀) (hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth)
+    (hℓ : ℓ < 2 ^ ((canonicalSchedule h).idBits ℓ₀ / 4))
+    (hr : r < 2 ^ ((canonicalSchedule h).idBits ℓ₀ / 4))
+    (hsl : sl < 2 ^ ((canonicalSchedule h).idBits ℓ₀ / 4)) :
+    packSlotCode ((canonicalSchedule h).idBits ℓ₀ / 4) ℓ r sl <
+      2 ^ descFieldBits (canonicalSchedule h) := by
+  have hid := (canonical_idBits_le_descFieldBits h h1₀ hℓ₀).2
+  exact (packSlotCode_lt hℓ hr hsl).trans_le (Nat.pow_le_pow_right Nat.two_pos (by omega))
+
+/-- Bundled canonical pre-forest word-width, descriptor-field, region-order, workspace-positivity,
+item-stride fit, pre-forest `ItemBufValid`, and per-level node-count bounds for
+`canonicalSchedule h` under `U ≤ 2 ^ w`. -/
+structure CanonicalPreForestCtx {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (w : ℕ) : Prop where
+  /-- Machine word width is at least `2`. -/
   two_le_w : 2 ≤ w
+  /-- Descriptor field width is positive. -/
   fb_pos : 1 ≤ descFieldBits (canonicalSchedule h)
+  /-- Descriptor field width fits in a machine word. -/
   fb_le_w : descFieldBits (canonicalSchedule h) ≤ w
+  /-- Pre-forest bitstream offset `forestBitOffOf` fits in a `w`-bit word. -/
   fit_fbo : Fits w (forestBitOffOf (canonicalSchedule h))
+  /-- The full `LevelDesc` table ends at or before `waitRegionOffOf`. -/
   desc_le_wait : descBaseOffOf (canonicalSchedule h) +
     ((canonicalSchedule h).depth + 1) * (24 * descFieldBits (canonicalSchedule h)) ≤
     waitRegionOffOf (canonicalSchedule h)
+  /-- The alternate-seed region starts at or before `leafSub2BaseOffOf`. -/
   alt_le_l2 : altSeedRegionOffOf (canonicalSchedule h) ≤ leafSub2BaseOffOf (canonicalSchedule h)
+  /-- `leafSub2BaseOffOf` lies strictly before `forestBitOffOf`. -/
   l2_lt_fbo : leafSub2BaseOffOf (canonicalSchedule h) < forestBitOffOf (canonicalSchedule h)
+  /-- The full `LevelDesc` table ends at or before `forestBitOffOf`. -/
   desc_le_fbo : descBaseOffOf (canonicalSchedule h) +
     ((canonicalSchedule h).depth + 1) * (24 * descFieldBits (canonicalSchedule h)) ≤
     forestBitOffOf (canonicalSchedule h)
+  /-- Maximum subtree-rebuild item capacity is positive. -/
   wm_pos : 1 ≤ workMaxSubtreeItems (canonicalSchedule h)
+  /-- Every level's node count fits in a `w`-bit word. -/
   numNodes_fit : ∀ m ≤ (canonicalSchedule h).depth, Fits w ((canonicalSchedule h).numNodes m)
+  /-- Machine word width is positive. -/
+  w_pos : 0 < w
+  /-- The `chooseTab` end offset `elemTabOffOf` precedes `workRadixArrOffOf`. -/
+  elem_le_arr : elemTabOffOf (canonicalSchedule h) ≤ workRadixArrOffOf (canonicalSchedule h)
+  /-- Staged leaf-header scratch `workTmpHdrOffOf` precedes `workRadixArrOffOf`. -/
+  wth_le_arr : workTmpHdrOffOf (canonicalSchedule h) ≤ workRadixArrOffOf (canonicalSchedule h)
+  /-- Staged leaf-header scratch `workTmpHdrOffOf` lies strictly before `forestBitOffOf`. -/
+  wth_lt_fbo : workTmpHdrOffOf (canonicalSchedule h) < forestBitOffOf (canonicalSchedule h)
+  /-- Primary radix-sort array starts at or before `workSubtreeItemsOffOf`. -/
+  arr_le_items :
+    workRadixArrOffOf (canonicalSchedule h) ≤ workSubtreeItemsOffOf (canonicalSchedule h)
+  /-- Bucket-counter workspace starts at or before `forestBitOffOf`. -/
+  bc_le_fbo : workBucketCntOffOf (canonicalSchedule h) ≤ forestBitOffOf (canonicalSchedule h)
+  /-- Packed subtree-item stride `6 * descFieldBits + 1` fits in a `w`-bit word. -/
+  fits_stride : Fits w (6 * descFieldBits (canonicalSchedule h) + 1)
+  /-- Pre-forest `ItemBufValid` for any `cap ≤ workMaxSubtreeItems P` and stream base `sb` whose
+  pre-forest bitstream prefix lies below `s.frontier`. -/
+  itemBuf_valid :
+    let P := canonicalSchedule h
+    ∀ {sb cap : ℕ} {s : Memory.State},
+      sb + packedWords (forestBitOffOf P) 1 w ≤ s.frontier →
+      cap ≤ workMaxSubtreeItems P →
+      ItemBufValid w (forestBitOffOf P) cap
+        ⟨w, sb, workSubtreeItemsOffOf P, descFieldBits P, 6 * descFieldBits P + 1⟩ s
 
-private theorem canonical_preForest_ctx {U V n R p_min q_min p_max q_max w : ℕ}
+/-- Establish `CanonicalPreForestCtx h w` unconditionally from `ValidRegime` and `U ≤ 2 ^ w`. -/
+theorem canonical_preForest_ctx {U V n R p_min q_min p_max q_max w : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w) :
     CanonicalPreForestCtx h w := by
   let P := canonicalSchedule h
@@ -755,16 +822,47 @@ private theorem canonical_preForest_ctx {U V n R p_min q_min p_max q_max w : ℕ
   have hw2 : 2 ≤ w := (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp (show 2 ^ 2 ≤ 2 ^ w by omega)
   obtain ⟨hfb_pos, hfb_w⟩ := canonical_descFieldBits_bounds h hU
   obtain ⟨_, _, hfbo_lt⟩ := forestBitOff_slack_and_lt h
-  obtain ⟨ds, sa, aw, _⟩ := seedRegion_le_waitRegion P
+  obtain ⟨ds, sa, aw, hwa⟩ := seedRegion_le_waitRegion P
+  obtain ⟨hat, htc, hrf⟩ := workRadixArr_le_forest P
   have r := canonical_region_order h
+  have hfbo_fit : Fits w (forestBitOffOf P) := hfbo_lt.trans_le hU
   have hdw := ds.trans (sa.trans aw)
   have hwl2 := r.w_m.trans (r.m_s3.trans r.s3_l2)
-  have hl2 := (r.l2_lsh.trans (r.lsh_lt_wth.le.trans (Nat.le_add_right _ _))).trans_lt r.wth_fbo
+  have hwth_fbo : workTmpHdrOffOf P < forestBitOffOf P := (Nat.le_add_right _ _).trans_lt r.wth_fbo
+  have hl2 := (r.l2_lsh.trans r.lsh_lt_wth.le).trans_lt hwth_fbo
   have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
-  exact ⟨hw2, hfb_pos, hfb_w, hfbo_lt.trans_le hU, hdw, r.alt_w.trans hwl2, hl2,
-    hdw.trans (hwl2.trans hl2.le),
-    ((P.nLow_pos h1d).trans (P.nLow_le_nHigh 1)).trans (nHigh_le_workMax P le_rfl h1d),
-    fun m hm => ((P.numNodes_le_cap hm).trans_eq (canonicalSchedule_cap h)).trans_lt (by omega)⟩
+  have hwm : 1 ≤ workMaxSubtreeItems P :=
+    ((P.nLow_pos h1d).trans (P.nLow_le_nHigh 1)).trans (nHigh_le_workMax P le_rfl h1d)
+  have hbc : workBucketCntOffOf P ≤ forestBitOffOf P := (Nat.le_add_right _ _).trans hrf
+  have hel_desc : elemTabOffOf P ≤ descBaseOffOf P :=
+    ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)).trans (Nat.le_add_right _ _)
+  exact ⟨hw2, hfb_pos, hfb_w, hfbo_fit, hdw, r.alt_w.trans hwl2, hl2,
+    hdw.trans (hwl2.trans hl2.le), hwm,
+    fun m hm => ((P.numNodes_le_cap hm).trans_eq (canonicalSchedule_cap h)).trans_lt (by omega),
+    lt_of_lt_of_le Nat.zero_lt_two hw2,
+    hel_desc.trans ((Nat.le_add_right _ _).trans (hdw.trans hwa)),
+    (Nat.le_add_right _ _).trans (Nat.le_add_right _ _), hwth_fbo,
+    hat.trans (htc.trans (Nat.le_add_right _ _)), hbc,
+    (((Nat.le_mul_of_pos_left _ hwm).trans (Nat.le_add_left _ _)).trans
+      ((workSubtreeItemsOffOf_add_mul_le_workBucketCntOffOf P le_rfl).trans hbc)).trans_lt hfbo_fit,
+    fun hfr hcap => ⟨rfl, hfb_pos, hfb_w, rfl,
+      (workSubtreeItemsOffOf_add_mul_le_workBucketCntOffOf P hcap).trans hbc, hfbo_fit, hfr⟩⟩
+
+/-- `35`-word argument record `(env, level, node)` for `mirrorSub3SeedGenProg`. -/
+structure MirrorSub3Args where
+  /-- Compact non-root node environment (`33` words). -/
+  env : NodeSubEnv
+  /-- Target tree level `ℓ` (`ℓ ≤ depth`). -/
+  level : ℕ
+  /-- Node index `u` at level `ℓ`. -/
+  node : ℕ
+  deriving DecidableEq
+
+/-- Faithful `35`-word register encoding of `MirrorSub3Args`. -/
+word_enc_structure encMirrorSub3Args : MirrorSub3Args where
+  env : encNodeSubEnv, level : wordWords, node : wordWords
+
+instance : WordEncoding MirrorSub3Args := ⟨35, encMirrorSub3Args⟩
 
 /-- Copy node `(a.level, a.node)`'s `nodeHashSeedBits`-bit hash seed from its primary
 `seedBaseOff` slot into its mirrored slot at the start of its `sub3` node entry when
@@ -823,12 +921,13 @@ discharged by `mirrorSub3Seed_raw_spec`. -/
 def MirrorSub3SeedPre (w : ℕ) (a : MirrorSub3Args) (s : Memory.State) : Prop :=
   MirrorSub3SeedPreBody w a s
 
-/-- Uniform parameter-free `Realizes .exact` certificate (`work = 0`) for
+/-- Uniform parameter-free `RealizesBounded .exact` certificate (`work = 0`) for
 `mirrorSub3SeedGenProg`. -/
-theorem realizes_mirrorSub3SeedGen :
-    Realizes .exact mirrorSub3SeedGenProg WordEncoding.encode WordEncoding.encode
+theorem realizesBounded_mirrorSub3SeedGen :
+    RealizesBounded .exact mirrorSub3SeedGenProg WordEncoding.encode WordEncoding.encode
       MirrorSub3SeedPre (fun _ _ => 0) := by
-  realize [realizes_readLevelDescGen, realizes_readBitsAtGen, realizes_writeBitsAtGen]
+  realize [realizesBounded_readLevelDescGen, realizesBounded_readBitsAtGen,
+    realizesBounded_writeBitsAtGen]
   all_goals
     obtain ⟨hw2, _, hact⟩ := h
     have h3_lt : 3 < 2 ^ w :=
@@ -931,10 +1030,13 @@ private theorem mirrorSub3Seed_exec_ge3 {w totalBits : ℕ} {a : MirrorSub3Args}
 
 /-- Raw canonical specification for `mirrorSub3SeedGenProg` on any node `(ℓ, u)` (`ℓ ≤ depth`,
 covering both inner and leaf levels, with `ℓ < 3` a no-op), without `TreeMemRep` or
-`ClmulTabRep`. -/
+`ClmulTabRep`. Parameterized by an arbitrary `sp : LeafSpillover.LeafSpillParams` because
+`mirrorSub3SeedGenProg` never reads `env.sp`, allowing callers at `V = 2 ^ w` to pass a
+zero-filled placeholder. -/
 theorem mirrorSub3Seed_raw_spec
     {U V n R p_min q_min p_max q_max w base ℓ : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} {s : Memory.State}
+    (sp : LeafSpillover.LeafSpillParams)
     (hU : U ≤ 2 ^ w)
     (hfr : (canonicalTreeLayout h w base).mm.streamBase +
       packedWords (forestBitOffOf (canonicalSchedule h)) 1 w ≤ s.frontier)
@@ -950,7 +1052,7 @@ theorem mirrorSub3Seed_raw_spec
           (canonicalLayoutOffsets (canonicalSchedule h)) (canonicalSchedule h).cap ℓ) :
     let P := canonicalSchedule h
     let tl := canonicalTreeLayout h w base
-    let arg : MirrorSub3Args := ⟨nodeSubEnvOf tl, ℓ, u.val⟩
+    let arg : MirrorSub3Args := ⟨⟨tl.leafStageEnv, sp, innerParamsOf tl⟩, ℓ, u.val⟩
     MirrorSub3SeedPre w arg s ∧
     Memory.FramedTriple w s (mirrorSub3SeedGenProg arg) 54
       (Set.Ico tl.mm.streamBase (tl.mm.streamBase + packedWords (forestBitOffOf P) 1 w))
@@ -982,7 +1084,6 @@ theorem mirrorSub3Seed_raw_spec
     have hcb_w : P.cumBranchBits ℓ - P.cumBranchBits 3 < w := (Nat.sub_le _ _).trans_lt
       ((Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp (hctx.numNodes_fit ℓ hℓ))
     have hid_w := (Nat.add_le_add_right (idBits_anti_of_le P (by decide) h3 hℓ) 4).trans hid3_w
-    have hw_pos : 0 < w := lt_of_lt_of_le Nat.zero_lt_two hctx.two_le_w
     let dℓ := mkCanonicalLevelDesc P (canonicalLayoutOffsets P) P.cap ℓ
     have hsn_eq : dℓ.nodeHashSeedBits + seedTailBits arg dℓ =
         sub3NodeBits P (leafSubBitsOf P) ℓ :=
@@ -990,9 +1091,10 @@ theorem mirrorSub3Seed_raw_spec
         (congrArg₂ (fun c i => c * (i + 4)) (ite_eq_left h1 : dℓ.tableCap = P.tableCap ℓ)
           (ite_eq_left h1 : dℓ.idBits = P.idBits ℓ))
     have hdst_eq : seedDstOf arg dℓ = dst :=
-      congrArg₂ (fun rel sn => sub3BaseOffOf P + (u.val / 2 ^ cb) *
+      (congrArg₂ (fun rel sn => sub3BaseOffOf P + (u.val / 2 ^ cb) *
           sub3TotalBits P (leafSubBitsOf P) + rel + (u.val % 2 ^ cb) * sn)
-        (ite_eq_left h3 : dℓ.sub3RelOff = sub3RelOff P (leafSubBitsOf P) ℓ) hsn_eq
+        (ite_eq_left h3 : dℓ.sub3RelOff = sub3RelOff P (leafSubBitsOf P) ℓ) hsn_eq).trans
+        (sub3NodeOff_eq P (u.val / 2 ^ cb) ℓ (u.val % 2 ^ cb)).symm
     have hd : readLevelDescPure ⟨arg.env.ip.streamBase, arg.env.ip.descBaseOff,
         arg.env.ip.descFieldBits, arg.env.ip.w, arg.level⟩ s.mem = dℓ := hdesc h3
     refine ⟨⟨hctx.two_le_w, hℓ, fun _ => ?_⟩, ?_⟩
@@ -1003,10 +1105,10 @@ theorem mirrorSub3Seed_raw_spec
           (hid_w.trans_lt Nat.lt_two_pow_self),
         hsn_w.trans_lt Nat.lt_two_pow_self, P.cumBranchBits_mono h3, hcb_w,
         hsrc_lt.trans hctx.fit_fbo, hdst_lt.trans hctx.fit_fbo,
-        ⟨forestBitOffOf P, rfl, hw_pos, hs_w, hsrc_lt, hfr⟩,
-        ⟨forestBitOffOf P, rfl, hw_pos, hs_w, hdst_lt, hfr⟩⟩
+        ⟨forestBitOffOf P, rfl, hctx.w_pos, hs_w, hsrc_lt, hfr⟩,
+        ⟨forestBitOffOf P, rfl, hctx.w_pos, hs_w, hdst_lt, hfr⟩⟩
     · refine (mirrorSub3Seed_exec_ge3 (w := w) (a := arg) (dℓ := dℓ) h3 rfl hctx.fb_pos hdesc_bd
-        hw_pos hwf hfr (hdesc h3) hs_w hsrc_lt (lt_of_eq_of_lt hdst_eq hdst_lt)).mono le_rfl
+        hctx.w_pos hwf hfr (hdesc h3) hs_w hsrc_lt (lt_of_eq_of_lt hdst_eq hdst_lt)).mono le_rfl
         fun _ _ ⟨hfr', hwf', hcp, hout⟩ => ?_
       rw [hdst_eq] at hcp hout
       exact ⟨hfr', hwf', fun _ => ⟨hdst_lo, hdst_hi⟩, fun _ => hcp,
@@ -1151,10 +1253,10 @@ private def ClearWaitRangeStepPre (w : ℕ) : ClearWaitRangeEnv × ℕ → Memor
     WaitClearPre w
       ((Memory.spec 0).clientResult s (buildNodeWaitEnvGenProg ((e.wp, e.level), e.baseU + r))) s
 
-private theorem realizes_clearWaitRangeStep :
-    Realizes .exact clearWaitRangeStepProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_clearWaitRangeStep :
+    RealizesBounded .exact clearWaitRangeStepProg WordEncoding.encode WordEncoding.encode
       ClearWaitRangeStepPre (fun _ _ => 0) := by
-  realize [realizes_buildNodeWaitEnvGen, realizes_waitClearGen]
+  realize [realizesBounded_buildNodeWaitEnvGen, realizesBounded_waitClearGen]
   all_goals
     rcases d with ⟨e, r⟩
     obtain ⟨hfit_u, hbw_pre, hwc_pre⟩ := h
@@ -1174,12 +1276,12 @@ def clearWaitRangeLoopProg : ClearWaitRangeEnv × ℕ → Memory.Prog Unit
 def ClearWaitRangePre (w : ℕ) : ClearWaitRangeEnv × ℕ → Memory.State → Prop
   | (e, cnt), s => forRangeSafe clearWaitRangeStepProg ClearWaitRangeStepPre w e cnt s
 
-/-- Uniform parameter-free `Realizes .exact` certificate (`work = 0`) for
+/-- Uniform parameter-free `RealizesBounded .exact` certificate (`work = 0`) for
 `clearWaitRangeLoopProg`. -/
-theorem realizes_clearWaitRangeLoop :
-    Realizes .exact clearWaitRangeLoopProg WordEncoding.encode WordEncoding.encode
+theorem realizesBounded_clearWaitRangeLoop :
+    RealizesBounded .exact clearWaitRangeLoopProg WordEncoding.encode WordEncoding.encode
       ClearWaitRangePre (fun _ _ => 0) :=
-  realizes_forRangeProg realizes_clearWaitRangeStep fun ⟨e, r⟩ t => by
+  realizesBounded_forRangeProg realizesBounded_clearWaitRangeStep fun ⟨e, r⟩ t => by
     obtain ⟨_, hcost, _⟩ := buildNodeWaitEnv_state_and_cost e.wp e.level (e.baseU + r) t
     dsimp only [clearWaitRangeStepProg]
     rw [memoryCost_bind', hcost]
@@ -1240,8 +1342,6 @@ theorem clearWaitRange_raw_spec
       ((Nat.le_add_right _ _).trans (P.idBits_step_le (ℓ - 1) (by omega) (by omega)))
   have hcap_cnt : P.waitCap ℓ < 2 ^ Nat.clog 2 (P.waitCap ℓ + 1) :=
     Nat.le_pow_clog Nat.one_lt_two (P.waitCap ℓ + 1)
-  have hwth_fbo : workTmpHdrOffOf P < forestBitOffOf P :=
-    (Nat.le_add_right _ _).trans_lt (canonical_workTmpHdr_bounds h).1
   have hdesc_lo : tl.dfs.descBaseOff + (P.depth + 1) * (24 * tl.dfs.descFieldBits) ≤
       waitBaseOffOf P ℓ + baseU * nodeWaitSliceBits P ℓ :=
     hctx.desc_le_wait.trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
@@ -1254,7 +1354,7 @@ theorem clearWaitRange_raw_spec
   obtain ⟨hbw_pre, hbw_ft, hwbd⟩ :=
     buildNodeWaitEnv_raw_spec hU hfr_t hdesc_t h2 hℓ ⟨baseU + k, hu_lt⟩
   obtain ⟨_, _, _, hbw_res, _⟩ := framedTriple_iff_realization.mp hbw_ft
-  have hbd_fbo := hwbd.trans hwth_fbo
+  have hbd_fbo := hwbd.trans hctx.wth_lt_fbo
   have hwc_ft := Memory.FramedTriple.wellFormed hinv.wf
     (waitClear_framedTriple (w := w) (e := nodeWaitEnv P w tl.mm.streamBase ℓ (baseU + k))
       rfl hinv.wf hcap_cnt hip_pos hsw.wait_cnt_le_w hsw.two_wait_keys_le_w hsw.wait_vals_le_w
@@ -1341,12 +1441,13 @@ private structure Pass1InitLeafWaitPreBody (w : ℕ) (a : Pass1InitLeafWaitArgs)
 def Pass1InitLeafWaitPre (w : ℕ) (a : Pass1InitLeafWaitArgs) (s : Memory.State) : Prop :=
   Pass1InitLeafWaitPreBody w a s
 
-/-- Uniform parameter-free `Realizes .exact` certificate (`work = 0`) for
+/-- Uniform parameter-free `RealizesBounded .exact` certificate (`work = 0`) for
 `pass1InitLeafWaitProg`. -/
-theorem realizes_pass1InitLeafWait :
-    Realizes .exact pass1InitLeafWaitProg WordEncoding.encode WordEncoding.encode
+theorem realizesBounded_pass1InitLeafWait :
+    RealizesBounded .exact pass1InitLeafWaitProg WordEncoding.encode WordEncoding.encode
       Pass1InitLeafWaitPre (fun _ _ => 0) := by
-  realize [realizes_zeroItemNewCodeLoop, realizes_readDescCbbCap, realizes_clearWaitRangeLoop]
+  realize [realizesBounded_zeroItemNewCodeLoop, realizesBounded_readDescCbbCap,
+    realizesBounded_clearWaitRangeLoop]
   all_goals
     obtain ⟨hfb_pos, hst_fit, hz_pre, hr0_pre, hcb_le, hcb_w, hbl_fit, hcw_pre⟩ := h
     obtain ⟨hr0_st, _, _⟩ := readDescCbbCap_state_and_cost
@@ -1422,25 +1523,16 @@ theorem pass1InitLeafWait_raw_spec
       fun _ t => Pass1InitLeafWaitPost P w tl.mm.streamBase lvl0 subRoot len s t := by
   intro P tl arg
   have hctx := canonical_preForest_ctx h hU
-  obtain ⟨hat, htc, hrf⟩ := workRadixArr_le_forest P
   obtain ⟨_, _, _, hwa⟩ := seedRegion_le_waitRegion P
-  have hbc_fbo : workBucketCntOffOf P ≤ forestBitOffOf P := (Nat.le_add_right _ _).trans hrf
-  have hit_len := (workSubtreeItemsOffOf_add_mul_le_workBucketCntOffOf P hlen).trans hbc_fbo
-  have hst_fit : Fits w (6 * descFieldBits P + 1) :=
-    (((Nat.le_mul_of_pos_left _ hctx.wm_pos).trans (Nat.le_add_left _ _)).trans
-      ((workSubtreeItemsOffOf_add_mul_le_workBucketCntOffOf P le_rfl).trans hbc_fbo)).trans_lt
-      hctx.fit_fbo
   let buf : ItemBufEnv :=
     ⟨w, tl.mm.streamBase, workSubtreeItemsOffOf P, descFieldBits P, 6 * descFieldBits P + 1⟩
   obtain ⟨hz_pre, hz_ft⟩ := zeroItemNewCodeLoop_spec (w := w) (e := buf)
-    ⟨rfl, hctx.fb_pos, hctx.fb_le_w, rfl, hit_len, hctx.fit_fbo, hfr⟩ hwf
+    (hctx.itemBuf_valid hfr hlen) hwf
   let s1 := (Memory.spec 0).clientState s (zeroItemNewCodeLoopProg (buf, len))
   obtain ⟨_, _, _, hz_post⟩ := framedTriple_iff_realization.mp hz_ft
   have hfr1 := hfr.trans_eq hz_post.frontier_eq.symm
-  have hri : workRadixArrOffOf P ≤ workSubtreeItemsOffOf P :=
-    hat.trans (htc.trans (Nat.le_add_right _ _))
-  have hdesc1 := hdesc.congr fun off _ hhi =>
-    hz_post.outside_eq off _ (Or.inl (hhi.trans (hctx.desc_le_wait.trans (hwa.trans hri))))
+  have hdesc1 := hdesc.congr fun off _ hhi => hz_post.outside_eq off _
+    (Or.inl (hhi.trans (hctx.desc_le_wait.trans (hwa.trans hctx.arr_le_items))))
   obtain ⟨hr0_pre, hr0_ft⟩ := readDescCbbCap_spec (w := w)
     (loc := ⟨tl.mm.streamBase, tl.dfs.descBaseOff, tl.dfs.descFieldBits, w, lvl0⟩)
     rfl hctx.fb_le_w hdesc1 hctx.desc_le_fbo hctx.fit_fbo hfr1 hlvl0
@@ -1455,8 +1547,8 @@ theorem pass1InitLeafWait_raw_spec
       (subtreeBase P lvl0 subRoot P.depth + subtreeCount P lvl0 P.depth) *
         nodeWaitSliceBits P P.depth ≤ workSubtreeItemsOffOf P :=
     ((Nat.add_le_add_left (Nat.mul_le_mul_right _ hsub_le) _).trans hw_end.le).trans
-      ((Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans hri))
-  refine ⟨⟨hctx.fb_pos, hst_fit, hz_pre, hr0_pre, ?_⟩, ?_⟩
+      (hctx.wth_le_arr.trans hctx.arr_le_items)
+  refine ⟨⟨hctx.fb_pos, hctx.fits_stride, hz_pre, hr0_pre, ?_⟩, ?_⟩
   · have hgo : ∀ c, c = P.cumBranchBits lvl0 → c ≤ P.cumBranchBits P.depth ∧
         P.cumBranchBits P.depth - c < w ∧ Fits w (subRoot <<< (P.cumBranchBits P.depth - c)) ∧
         ClearWaitRangePre w (⟨waitParamsOf tl, P.depth, subRoot <<< (P.cumBranchBits P.depth - c)⟩,
@@ -1480,7 +1572,118 @@ theorem pass1InitLeafWait_raw_spec
         hcw.cleared, fun o wd hdw hdi =>
           (hcw.outside_eq o wd hdw).trans (hz_post.outside_eq o wd hdi)⟩
 
-/-! ## Section 6: Closed Non-Vacuity Witnesses -/
+/-! ## Section 6: Shared State-Population Helpers and Closed Non-Vacuity Witnesses -/
+
+/-- Populate `n` strided `k`-bit fields at `off₀ + i * stride` (`k ≤ stride`, `k ≤ w`) with values
+`f i < 2 ^ k`, preserving the frontier, `Memory.WellFormed`, and every bitstream slice disjoint
+from all `n` written fields. -/
+theorem exists_filled_strided {w sb off₀ k stride : ℕ} (hw : 0 < w)
+    (hkw : k ≤ w) (hks : k ≤ stride) (s : Memory.State) (hwf : Memory.WellFormed w s)
+    (f : ℕ → ℕ) (n : ℕ) (hf : ∀ i < n, f i < 2 ^ k) :
+    ∃ t : Memory.State, t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
+      (∀ i < n, readBitsAt sb (off₀ + i * stride) k w t.mem = f i) ∧
+      (∀ off wd, (∀ i < n, off₀ + i * stride + k ≤ off ∨ off + wd ≤ off₀ + i * stride) →
+        readBitsAt sb off wd w t.mem = readBitsAt sb off wd w s.mem) := by
+  induction n with
+  | zero => exact ⟨s, rfl, hwf, fun _ hi => absurd hi (Nat.not_lt_zero _), fun _ _ _ => rfl⟩
+  | succ m ih =>
+    obtain ⟨t, hfr, hwft, hrd, hout⟩ := ih fun i hi => hf i (Nat.lt_succ_of_lt hi)
+    refine ⟨{ t with mem := writeBitsAt sb (off₀ + m * stride) k w t.mem (f m) },
+      hfr, hwft.writeBitsAt hkw (f m), fun i hi => ?_, fun off wd hd => ?_⟩
+    · rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hi) with hlt | rfl
+      · exact (readBitsAt_writeBitsAt_of_disjoint hw (Or.inr (by stride_omega)) _ _).trans
+          (hrd i hlt)
+      · exact readBitsAt_writeBitsAt_self _ _ _ _ _ (hf i (Nat.lt_succ_self i))
+    · exact (readBitsAt_writeBitsAt_of_disjoint hw (hd m (Nat.lt_succ_self m)) _ _).trans
+        (hout off wd fun i hi => hd i (Nat.lt_succ_of_lt hi))
+
+/-- Populate the canonical `MinimapTablesRep` (for the identity scheme `fun _ => Equiv.refl _`) and
+`ChooseTabRep` at bitstream base `sb` under `U ≤ 2 ^ w`, preserving the frontier and
+`Memory.WellFormed`. -/
+theorem exists_canonical_minimap_tables {U V n R p_min q_min p_max q_max w sb : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w) {s₀ : Memory.State}
+    (hwf₀ : Memory.WellFormed w s₀)
+    (hfr : sb + packedWords (forestBitOffOf (canonicalSchedule h)) 1 w ≤ s₀.frontier) :
+    let P := canonicalSchedule h
+    let mm := canonicalMinimapEnv P w sb
+    ∃ s : Memory.State, s.frontier = s₀.frontier ∧ Memory.WellFormed w s ∧
+      LeafMinimap.MinimapTablesRep mm (leafX P) (fun _ => Equiv.refl _) s.mem ∧
+      ChooseTabRep mm (canonicalMinimapReplaceLayout P) (chooseTabOffOf P) s.mem := by
+  intro P _
+  have hctx := canonical_preForest_ctx h hU
+  have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
+  have hn_u : leafN P ≤ leafU P := (P.nLow_le h1d le_rfl).2
+  have h2id := (canonical_idBits_le_descFieldBits h h1d le_rfl).1.trans_le hU
+  have hid1_w : P.idBits P.depth + 1 ≤ w :=
+    ((Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp ((Nat.pow_succ' ..).symm ▸ h2id)).le
+  let m := leafU P + leafN P
+  have hm_pos : 0 < m := Nat.add_pos_left (Nat.two_pow_pos _) _
+  have hm_le : m ≤ 2 ^ (P.idBits P.depth + 1) := by
+    dsimp only [m, leafU] at hn_u ⊢
+    rw [Nat.pow_succ']
+    omega
+  obtain ⟨s₁, hfr₁, hwf₁, hsch_rd, -⟩ := exists_filled_strided (sb := sb)
+    (off₀ := schemeBitOffOf P) hctx.w_pos hid1_w le_rfl
+    s₀ hwf₀ (fun idx => idx % m) (leafU P * m) (fun idx _ => (Nat.mod_lt idx hm_pos).trans_le hm_le)
+  have hfr_d := (Nat.add_le_add_left (packedWords_mono
+    ((Nat.le_add_right _ _).trans hctx.desc_le_fbo) le_rfl) _).trans (hfr.trans_eq hfr₁.symm)
+  obtain ⟨_, s₂, -, -, -, -, hwf₂, hfr₂, htab₂, hch₂, -, -⟩ :=
+    (initBaseSubtablesGenProg_ft (scheme := fun _ => Equiv.refl _)
+      (canonicalMinimapBaseSubEnv_valid h hU hfr_d) hwf₁ fun i k => by
+        have hi : i.val < leafU P := i.isLt
+        have hk : k.val < m := k.isLt
+        have heq := hsch_rd (i.val * m + k.val) (by stride_omega)
+        rw [Nat.add_mul, Nat.mul_assoc, ← Nat.add_assoc, Nat.mul_add_mod_self_right,
+          Nat.mod_eq_of_lt hk] at heq
+        exact heq).exists_eq
+  exact ⟨s₂, hfr₂.trans hfr₁, hwf₂, htab₂, hch₂⟩
+
+/-- Populate all `depth + 1` rows of the canonical `LevelDescTableRep` at bitstream base `sb` for
+any `ValidRegime` under `U ≤ 2 ^ w` (with no bound on `V`), preserving the frontier,
+`Memory.WellFormed`, and every bitstream slice below `descBaseOffOf P`. -/
+theorem exists_canonical_desc_table {U V n R p_min q_min p_max q_max w sb : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w) {s₀ : Memory.State}
+    (hwf₀ : Memory.WellFormed w s₀)
+    (hfr₀ : sb + packedWords (forestBitOffOf (canonicalSchedule h)) 1 w ≤ s₀.frontier) :
+    let P := canonicalSchedule h
+    ∃ s : Memory.State, s.frontier = s₀.frontier ∧ Memory.WellFormed w s ∧
+      LevelDescTableRep P (canonicalLayoutOffsets P) sb (descBaseOffOf P) (descFieldBits P)
+        w P.cap s.mem ∧
+      (∀ off wd, off + wd ≤ descBaseOffOf P →
+        readBitsAt sb off wd w s.mem = readBitsAt sb off wd w s₀.mem) := by
+  have hctx := canonical_preForest_ctx h hU
+  have go : ∀ m ≤ (canonicalSchedule h).depth + 1,
+      ∃ s : Memory.State, s.frontier = s₀.frontier ∧ Memory.WellFormed w s ∧
+        (∀ ℓ < m, readLevelDescPure ⟨sb, descBaseOffOf (canonicalSchedule h),
+            descFieldBits (canonicalSchedule h), w, ℓ⟩ s.mem =
+          mkCanonicalLevelDesc (canonicalSchedule h)
+            (canonicalLayoutOffsets (canonicalSchedule h)) (canonicalSchedule h).cap ℓ) ∧
+        (∀ off wd, off + wd ≤ descBaseOffOf (canonicalSchedule h) →
+          readBitsAt sb off wd w s.mem = readBitsAt sb off wd w s₀.mem) := by
+    intro m
+    induction m with
+    | zero => exact fun _ => ⟨s₀, rfl, hwf₀, fun _ hℓ => absurd hℓ (Nat.not_lt_zero _),
+        fun _ _ _ => rfl⟩
+    | succ m ih =>
+      intro hm
+      obtain ⟨s, hfr, hwf, hprev, hlow⟩ := ih (Nat.le_of_succ_le hm)
+      have hbd := (Nat.add_le_add_left (Nat.mul_le_mul_right _ hm) _).trans hctx.desc_le_fbo
+      obtain ⟨hfr', hwf', hrd, hkeep⟩ := (writeLevelDesc_framedTriple
+        (loc := ⟨sb, descBaseOffOf (canonicalSchedule h), descFieldBits (canonicalSchedule h),
+          w, m⟩)
+        rfl hctx.fb_pos hctx.fb_le_w (canonical_levelDescFieldsLt h (Nat.lt_succ_iff.mp hm))
+        hbd hwf (hfr₀.trans_eq hfr.symm)).post
+      refine ⟨_, hfr'.trans hfr, hwf', fun ℓ hℓ => ?_, fun _ _ hh =>
+        (hkeep _ _ (Or.inl (hh.trans (Nat.le_add_right _ _)))).trans (hlow _ _ hh)⟩
+      rcases Nat.eq_or_lt_of_le (Nat.lt_succ_iff.mp hℓ) with rfl | hlt
+      · exact hrd
+      · refine readLevelDescPure_eq_of_enc fun k => ?_
+        have := k.isLt
+        rw [← hprev ℓ hlt, encLevelDesc_readLevelDescPure]
+        dsimp only at hkeep ⊢
+        exact hkeep _ _ (Or.inl (by stride_omega))
+  obtain ⟨s, hfr, hwf, hrd, hlow⟩ := go _ le_rfl
+  exact ⟨s, hfr, hwf, fun ℓ hℓ => hrd ℓ (Nat.lt_succ_of_le hℓ), hlow⟩
 
 /-- Unconditional concrete non-vacuity check at `w = 16` exercising `packSlotCodeGenProg`,
 `unpackSlotCodeGenProg` (with round-trip decoding of `(2, 3, 5)` at `qB = 4`),
@@ -1577,10 +1780,10 @@ private example :
       (a := ⟨tl.mm.streamBase, tl.dfs.descBaseOff, tl.dfs.descFieldBits, 2 * L, 2, 0, 3⟩)
       rfl hctx.fb_le_w hdesc hctx.desc_le_fbo hctx.fit_fbo hfr (Nat.le_succ 2) h3d
       (P.numNodes_pos 2),
-    mirrorSub3Seed_raw_spec hU hfr hwf P.two_le_depth ⟨0, P.numNodes_pos 2⟩
+    mirrorSub3Seed_raw_spec tl.sp hU hfr hwf P.two_le_depth ⟨0, P.numNodes_pos 2⟩
       (fun h3 => absurd h3 (by decide)),
-    mirrorSub3Seed_raw_spec hU hfr hwf h3d ⟨0, P.numNodes_pos 3⟩ (fun _ => hdesc 3 h3d),
-    mirrorSub3Seed_raw_spec hU hfr hwf le_rfl ⟨0, P.numNodes_pos P.depth⟩
+    mirrorSub3Seed_raw_spec tl.sp hU hfr hwf h3d ⟨0, P.numNodes_pos 3⟩ (fun _ => hdesc 3 h3d),
+    mirrorSub3Seed_raw_spec tl.sp hU hfr hwf le_rfl ⟨0, P.numNodes_pos P.depth⟩
       (fun _ => hdesc P.depth le_rfl),
     clearWaitRange_raw_spec hU hfr hwf hdesc le_rfl P.two_le_depth (P.numNodes_pos 2),
     pass1InitLeafWait_raw_spec hU hfr hwf hdesc P.two_le_depth (P.numNodes_pos 2) hctx.wm_pos⟩

@@ -49,15 +49,26 @@ register_result "deterministic-key-equivocation" where
   topic := "cryptography"
   sources := [
     { paper := Shannon1949Secrecy, theorem := "Key equivocation formula following Theorem 7",
-      locator := "§12, p. 687" },
-    { paper := StinsonPaterson2019, theorem := "Theorem 3.10",
-      locator := "4th edition, §3.5, p. 75" }
+      locator := "§12, p. 687" }
   ]
   theorems := [Cslib.Crypto.Protocols.PerfectSecrecy.EncScheme.keyEquivocation_ofPure]
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    Shannon1949Secrecy \
+    (https://www.worldradiohistory.com/Archive-Bell-System-Technical-Journal/40s/Bell-1949d.o.pdf, \
+    BSTJ 28(4), Oct. 1949, SHA-256 a7186e2e2329, Section 12, p. 687, key equivocation formula \
+    following Theorem 7): verified EncScheme.keyEquivocation_ofPure gives H(K | C) = H(K) + H(M) \
+    - H(C) in bits for deterministic uniquely decipherable ciphers. Secondary textbook credit \
+    StinsonPaterson2019 (4th ed., Section 3.5, Theorem 3.10, p. 75) is paywalled, was not \
+    inspected, and is recorded in scope rather than sources."
   scope := "For arbitrary independent PMFs on finite keys K and messages M, ofPure encrypts \
     deterministically to a finite C and decryption inverts encryption for every key. With \
     ciphertext first in the joint law, H(K | C) = H(K) + H(M) − H(C) in bits. C denotes \
-    Shannon's E and M denotes Stinson and Paterson's P. No adversary or computational bound."
+    Shannon's E and M denotes Stinson and Paterson's P (also stated in \
+    Stinson-Paterson, 4th ed., Section 3.5, Theorem 3.10, p. 75; kept out of sources because the \
+    commercial textbook was not inspected in the #23185 check). No adversary or computational \
+    bound."
 
 register_result "hellman-spurious-keys-lower-bound" where
   title := "Every cipher has at least |K| |L| / |C| − 1 spurious keys on average"
@@ -181,26 +192,41 @@ register_result "shannon-pure-cipher-group" where
     distinct maps. Key probabilities play no part. No adversary or computational bound."
 
 register_result "shannon-pure-product" where
-  title := "Products of pure ciphers whose maps commute have pure maps; commuting systems need not"
+  title := "When the product of two pure ciphers is pure; commuting is not enough"
   topic := "cryptography"
   sources := [
     { paper := Shannon1949Secrecy, theorem := "Theorem 2", locator := "§7, p. 674" }
   ]
   theorems := [
+    Cslib.Crypto.Protocols.PerfectSecrecy.isPure_prod_iff,
+    Cslib.Crypto.Protocols.PerfectSecrecy.isPure_prod_of_commute_range,
+    Cslib.Crypto.Protocols.PerfectSecrecy.isPure_prod_of_commute_range_of_one_mem,
     Cslib.Crypto.Protocols.PerfectSecrecy.isPure_prod_of_commute,
+    Cslib.Crypto.Protocols.PerfectSecrecy.uniformOfFintype_map_prodSystem_apply_eq,
     Cslib.Crypto.Protocols.PerfectSecrecy.not_isPureSystem_prod_self]
   review := .agentReviewed
-  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 agent \
-    started from the author's session, on 2026-12-22 UTC, PASS at 6983b9667c, against the 1949 \
-    journal text (Jiejun Kong's retypeset edition, original pagination), §6, pp. 670–673, and §7, \
-    pp. 673–678 (agent review, not human review)."
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    Shannon1949Secrecy \
+    (https://www.worldradiohistory.com/Archive-Bell-System-Technical-Journal/40s/Bell-1949d.o.pdf, \
+    BSTJ 28(4), Oct. 1949, SHA-256 a7186e2e2329, Section 7, p. 674, Theorem 2): verified all six \
+    theorems in Pure.lean as an explicitly labeled correction, including the Fin 3 counterexample \
+    to printed Theorem 2 and the exact GH = HG characterization. Supersedes an earlier partial \
+    separate-context Claude Opus 5.5 agent check on 2026-12-22 UTC (PASS at commit 6983b9667c \
+    against Jiejun Kong's retypeset 1949 journal edition, Section 6 pp. 670-673 and Section 7 pp. \
+    673-678; not human review) that covered only isPure_prod_of_commute and \
+    not_isPureSystem_prod_self."
   scope := "A correction. Theorem 2 states that the product of two pure ciphers which commute is \
-    pure, and its proof assumes only TᵢRⱼ = RₗTₘ. The maps of the product are proved pure when \
-    every map of one endomorphic cipher commutes with every map of the other; the equal key \
-    probabilities of the product are not proved. For ciphers that commute only as \
-    systems the statement is refuted: on three letters, the cipher with the two maps (1 2) and \
-    x ↦ x + 1, equally likely, is a pure system, and its square, with a uniform key on pairs and \
-    four distinct maps, is not. No adversary or computational bound."
+    pure, and its proof assumes only TᵢRⱼ = RₗTₘ. For ciphers that commute only as systems the \
+    statement is refuted: on three letters, the cipher with the two maps (1 2) and x ↦ x + 1, \
+    equally likely, is a pure system, and its square, with a uniform key on pairs and four \
+    distinct maps, is not. The maps of the product of two pure ciphers, not necessarily \
+    endomorphic, are proved pure exactly when the group of the maps TⱼTᵢ⁻¹ and the group of the \
+    maps Rⱼ⁻¹Rᵢ satisfy GH = HG. For endomorphic ciphers this holds when T commutes, as a set of \
+    maps, with R and with the inverse of R; when T commutes with R and the identity is a map of \
+    R; and when every map of T commutes with every map of R. The maps of the product are equally \
+    likely, without any commuting condition, when each system has a uniform key and distinct \
+    maps. No adversary or computational bound."
 
 register_result "shannon-pure-residue-classes" where
   title := "The residue classes of a pure cipher"

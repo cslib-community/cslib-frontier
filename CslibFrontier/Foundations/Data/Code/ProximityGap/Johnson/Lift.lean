@@ -488,11 +488,10 @@ theorem exists_lifted_poly_and_mismatch_bound {ι : Type*} [Fintype ι] [Decidab
     nat_degree
     exact (mem_Icc.1 ‹_›).2
   have hΨ_coeff0 : Ψ_trunc.coeff 0 = ystar := by
-    rw [coeff_add, coeff_C_zero, coeff_sum_Icc_C_mul_X_pow, ite_eq_right (by omega), add_zero]
+    simp [Ψ_trunc]
   have hΨ_coeff (k : ℕ) (hk1 : 1 ≤ k) : Ψ_trunc.coeff k =
       if k ≤ μ * d then φstar (recPoly S x₀ s k) / gstar ^ (2 * k - 1) else 0 := by
-    rw [coeff_add, coeff_C, ite_eq_right (by omega), zero_add, coeff_sum_Icc_C_mul_X_pow]
-    simp [hk1]
+    simp [Ψ_trunc, coeff_C, hk1, show k ≠ 0 by omega]
   have hμ_char_L : μ = 1 ∨ ∃ (p e : ℕ), CharP L p ∧ p.Prime ∧ μ = p ^ e :=
     hμ_char.imp_right fun ⟨p, e, _, hp, he⟩ =>
       ⟨p, e, charP_of_injective_ringHom (f := j_L.comp C) (hj_L_inj.comp C_injective) p, hp, he⟩

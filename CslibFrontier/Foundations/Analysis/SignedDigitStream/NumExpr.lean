@@ -28,10 +28,17 @@ their values only.
   `NumExpr.Valid` that they are normalized.
 * `Cslib.SignedDigitStream.NumExpr.Plain`: expressions without reciprocals whose scaled sums
   never halve the average of their summands, with a property of the leaves.
+* `Cslib.SignedDigitStream.NumExpr.bind`: substitution of expressions for the leaves.
 
 ## Main results
 
 * `Cslib.SignedDigitStream.NumExpr.abs_eval_le_one`: the values are in `[-1, 1]`.
+* `Cslib.SignedDigitStream.NumExpr.eval_bind`, `Cslib.SignedDigitStream.NumExpr.Valid.of_bind`:
+  a substitution of expressions for the leaves has the value, and the validity, of the expression
+  at their values.
+* `Cslib.SignedDigitStream.NumExpr.bind_leaf`, `Cslib.SignedDigitStream.NumExpr.bind_bind`,
+  `Cslib.SignedDigitStream.NumExpr.Plain.bind`: the identity, composition and plainness of
+  substitutions.
 -/
 
 public section
@@ -102,6 +109,19 @@ and every scaled sum `add v r` doubles the average of its summands `v + 1 - r` t
   | minimum x y => Plain p x ∧ Plain p y
   | recip _ => False
 
+/-- A plain expression is plain for a weaker property of the leaves. -/
+theorem Plain.mono {p q : ι → Prop} (h : ∀ i, p i → q i) {e : NumExpr ι} (he : e.Plain p) :
+    e.Plain q := by
+  induction e with
+  | leaf i => exact h i he
+  | const => trivial
+  | neg _ ih => exact ih he
+  | add _ _ _ _ ihx ihy => exact ⟨he.1, ihx he.2.1, ihy he.2.2⟩
+  | mul _ _ ihx ihy => exact ⟨ihx he.1, ihy he.2⟩
+  | maximum _ _ ihx ihy => exact ⟨ihx he.1, ihy he.2⟩
+  | minimum _ _ ihx ihy => exact ⟨ihx he.1, ihy he.2⟩
+  | recip => exact he.elim
+
 theorem abs_eval_le_one {a : ι → ℝ} : ∀ {e : NumExpr ι}, e.Valid a → |e.eval a| ≤ 1
   | leaf _, h => h
   | const p q, ⟨hp, hq⟩ => by
@@ -130,6 +150,78 @@ theorem valid_halfAdd {a : ι → ℝ} {x y : NumExpr ι}
   refine ⟨hx, hy, le_rfl, ?_⟩
   rw [pow_zero, pow_one, abs_mul, abs_of_nonneg (by positivity)]
   linarith [abs_add_le (x.eval a) (y.eval a), abs_eval_le_one hx, abs_eval_le_one hy]
+
+/-- **Substitution**: the expression `f i` in place of each leaf `i`. -/
+@[expose] def bind {κ : Type u} (f : ι → NumExpr κ) : NumExpr ι → NumExpr κ
+  | leaf i => f i
+  | const p q => const p q
+  | neg x => neg (bind f x)
+  | add v r x y => add v r (bind f x) (bind f y)
+  | mul x y => mul (bind f x) (bind f y)
+  | maximum x y => maximum (bind f x) (bind f y)
+  | minimum x y => minimum (bind f x) (bind f y)
+  | recip x => recip (bind f x)
+
+variable {κ : Type u} {f : ι → NumExpr κ}
+
+/-- The value of a substitution is the value at the values of the substituted expressions. -/
+theorem eval_bind (a : κ → ℝ) (f : ι → NumExpr κ) :
+    ∀ e : NumExpr ι, (e.bind f).eval a = e.eval fun i => (f i).eval a
+  | leaf _ => rfl
+  | const _ _ => rfl
+  | neg x => by rw [bind, eval, eval, eval_bind a f x]
+  | add _ _ x y => by rw [bind, eval, eval, eval_bind a f x, eval_bind a f y]
+  | mul x y => by rw [bind, eval, eval, eval_bind a f x, eval_bind a f y]
+  | maximum x y => by rw [bind, eval, eval, eval_bind a f x, eval_bind a f y]
+  | minimum x y => by rw [bind, eval, eval, eval_bind a f x, eval_bind a f y]
+  | recip x => by rw [bind, eval, eval, eval_bind a f x]
+
+/-- A normalized substitution is normalized at the values of the substituted expressions. -/
+theorem Valid.of_bind {a : κ → ℝ} : ∀ {e : NumExpr ι}, (e.bind f).Valid a →
+    e.Valid fun i => (f i).eval a
+  | leaf _, h => abs_eval_le_one h
+  | const _ _, h => h
+  | neg x, h => of_bind (e := x) h
+  | add _ _ x y, ⟨hx, hy, hr, h⟩ => ⟨of_bind (e := x) hx, of_bind (e := y) hy, hr, by
+      rwa [eval_bind, eval_bind] at h⟩
+  | mul x y, ⟨hx, hy⟩ => ⟨of_bind (e := x) hx, of_bind (e := y) hy⟩
+  | maximum x y, ⟨hx, hy⟩ => ⟨of_bind (e := x) hx, of_bind (e := y) hy⟩
+  | minimum x y, ⟨hx, hy⟩ => ⟨of_bind (e := x) hx, of_bind (e := y) hy⟩
+  | recip x, ⟨hx, h⟩ => ⟨of_bind (e := x) hx, by rwa [eval_bind] at h⟩
+
+/-- Substituting each leaf by itself changes nothing. -/
+theorem bind_leaf : ∀ e : NumExpr ι, e.bind leaf = e
+  | leaf _ => rfl
+  | const _ _ => rfl
+  | neg x => by rw [bind, bind_leaf x]
+  | add _ _ x y => by rw [bind, bind_leaf x, bind_leaf y]
+  | mul x y => by rw [bind, bind_leaf x, bind_leaf y]
+  | maximum x y => by rw [bind, bind_leaf x, bind_leaf y]
+  | minimum x y => by rw [bind, bind_leaf x, bind_leaf y]
+  | recip x => by rw [bind, bind_leaf x]
+
+/-- Two substitutions in turn are one substitution. -/
+theorem bind_bind {μ : Type u} (g : κ → NumExpr μ) :
+    ∀ e : NumExpr ι, (e.bind f).bind g = e.bind fun i => (f i).bind g
+  | leaf _ => rfl
+  | const _ _ => rfl
+  | neg x => by rw [bind, bind, bind, bind_bind g x]
+  | add _ _ x y => by rw [bind, bind, bind, bind_bind g x, bind_bind g y]
+  | mul x y => by rw [bind, bind, bind, bind_bind g x, bind_bind g y]
+  | maximum x y => by rw [bind, bind, bind, bind_bind g x, bind_bind g y]
+  | minimum x y => by rw [bind, bind, bind, bind_bind g x, bind_bind g y]
+  | recip x => by rw [bind, bind, bind, bind_bind g x]
+
+/-- A plain expression with plain expressions substituted for its leaves is plain. -/
+theorem Plain.bind {p : ι → Prop} {q : κ → Prop} (hf : ∀ i, p i → (f i).Plain q) :
+    ∀ {e : NumExpr ι}, e.Plain p → (e.bind f).Plain q
+  | leaf i, h => hf i h
+  | const _ _, _ => trivial
+  | neg x, h => Plain.bind hf (e := x) h
+  | add _ _ x y, ⟨hr, hx, hy⟩ => ⟨hr, Plain.bind hf (e := x) hx, Plain.bind hf (e := y) hy⟩
+  | mul x y, ⟨hx, hy⟩ => ⟨Plain.bind hf (e := x) hx, Plain.bind hf (e := y) hy⟩
+  | maximum x y, ⟨hx, hy⟩ => ⟨Plain.bind hf (e := x) hx, Plain.bind hf (e := y) hy⟩
+  | minimum x y, ⟨hx, hy⟩ => ⟨Plain.bind hf (e := x) hx, Plain.bind hf (e := y) hy⟩
 
 end NumExpr
 

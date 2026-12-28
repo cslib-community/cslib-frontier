@@ -14,6 +14,9 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiSession
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -39,6 +42,19 @@ machine UC [Canetti2020] is claimed.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.MultiHComProtocolWord.length_encParty`,
+  `Cslib.Crypto.Protocols.UC.MultiHComProtocolWord.length_encPub`,
+  `Cslib.Crypto.Protocols.UC.MultiHComProtocolWord.length_partyStepInput_le`,
+  `Cslib.Crypto.Protocols.UC.MultiHComProtocolWord.length_setAbortAll_party_le`,
+  `Cslib.Crypto.Protocols.UC.MultiHComProtocolWord.isCostBounded_qPairSub`,
+  `Cslib.Crypto.Protocols.UC.MultiHComProtocolWord.isCostBounded_qAllPeers`: shared encoded-state
+  length bounds and pairwise-subroutine request-cost bounds.
+* `Cslib.Crypto.Protocols.UC.MultiHComProtocolWord.computable_dataSlot`,
+  `Cslib.Crypto.Protocols.UC.MultiHComProtocolWord.computable_checkKey_maskSlot`,
+  `Cslib.Crypto.Protocols.UC.MultiHComProtocolWord.computable_checkKey_checkIds`,
+  `Cslib.Crypto.Protocols.UC.MultiHComProtocolWord.computable_view_allAckMask`,
+  `Cslib.Crypto.Protocols.UC.MultiHComProtocolWord.computable_view_canDeliverCommit`: shared
+  polynomial-time slot and view helpers.
 * `Cslib.Crypto.Protocols.UC.MultiHComProtocolWord.computable_multiHComPairCap`: polynomial-time
   closure of `multiHComPairCap n cap`.
 * `Cslib.Crypto.Protocols.UC.MultiHComProtocolWord.computable_partyStepInput`: polynomial-time
@@ -127,6 +143,109 @@ enc_structure encMultiHComHybridWordState (n : ℕ) : MultiHComHybridWordState n
 noncomputable abbrev subIface (n : ℕ) [NeZero n] : WordInterface (MultiHComSubSpec n) :=
   hetMultiPartyInterface fun _ : Fin (pairCount n) => WordPort.party hcomIn
 
+/-! ### Shared encoded-state length and request-cost bounds -/
+
+/-- Encoded length of `MultiHComPartyWordState n` in terms of its fields. -/
+theorem length_encParty {n : ℕ} (p : MultiHComPartyWordState n) :
+    (encMultiHComPartyWordState n p).length =
+      2 * (encList (encProd encNat encBool) p.localBit).length +
+      2 * (encList (encList encNat) p.openReq).length +
+      2 * (encList encNat p.dataCommitted).length +
+      2 * (encList (encProd (encMaskKey n) encBool) p.mask).length +
+      2 * (encList (encList encNat) p.openSent).length +
+      2 * (encList (encProd (encFinEnum (Fin n)) encNat) p.comDelivered).length +
+      2 * (encList (encProd (encProd (encFinEnum (Fin n)) (encList encNat)) encBool)
+        p.opened).length +
+      (encList (encFinEnum (Fin n)) p.aborted).length + 7 := by
+  enc_len [encMultiHComPartyWordState_apply, encMultiHComPartyWordStateFields]
+
+/-- Encoded length of `MultiHComPubWordState n` in terms of its fields. -/
+theorem length_encPub {n : ℕ} (pub : MultiHComPubWordState n) :
+    (encMultiHComPubWordState n pub).length =
+      2 * (encList (encVerKey n) pub.pubAckMask).length +
+      2 * (encList (encProd (encCheckKey n) encBool) pub.challenge).length +
+      2 * (encList (encProd (encCheckKey n) encBool) pub.response).length +
+      (encList (encVerKey n) pub.pubVer).length + 3 := by
+  enc_len [encMultiHComPubWordState_apply, encMultiHComPubWordStateFields]
+
+/-- One party input step grows the encoded party state linearly in the input length. -/
+theorem length_partyStepInput_le {n : ℕ} [NeZero n] (c : ℕ) (q : Fin n × MultiHComInput n)
+    (p : MultiHComPartyWordState n) :
+    (encMultiHComPartyWordState n (p.stepInput c q.1 q.2).2).length ≤
+      (encMultiHComPartyWordState n p).length +
+        8 * ((multiHComPartyPort n).query q).length + 16 := by
+  rcases q with ⟨i, x⟩; cases x with
+  | commit id b =>
+    have hq := length_commit_le_multiHComPartyPort i id b
+    dsimp only [MultiHComPartyWordState.stepInput]
+    split_ifs <;> [skip; exact (by dsimp only; omega)]
+    rw [length_encParty, length_encParty, encList_cons]; dsimp only; enc_len
+  | openLin ids =>
+    have hq := length_openLin_le_multiHComPartyPort i ids
+    dsimp only [MultiHComPartyWordState.stepInput]
+    split_ifs <;> [skip; exact (by dsimp only; omega)]
+    rw [length_encParty, length_encParty, encList_cons]; dsimp only; enc_len
+  | queryCommit _ _ | queryOpen _ _ =>
+    dsimp only [MultiHComPartyWordState.stepInput]; split_ifs <;> dsimp only <;> omega
+
+/-- `MultiHComHybridWordState.setAbortAll` grows the encoded party-state vector by at most
+`2 * n * (2 * n + 1)`. -/
+theorem length_setAbortAll_party_le {n : ℕ} (C : Finset (Fin n)) (sender : Fin n)
+    (st : MultiHComHybridWordState n) :
+    (encFinFn n (encMultiHComPartyWordState n) (st.setAbortAll C sender).party).length ≤
+      (encFinFn n (encMultiHComPartyWordState n) st.party).length + 2 * n * (2 * n + 1) := by
+  have hstep (i : Fin n) : 2 * (encMultiHComPartyWordState n
+        ((st.setAbortAll C sender).party i)).length + 1 ≤
+      (2 * (encMultiHComPartyWordState n (st.party i)).length + 1) + 2 * (2 * n + 1) := by
+    have hs : sender.val < n := sender.isLt
+    dsimp only [MultiHComHybridWordState.setAbortAll]
+    split_ifs
+    · exact Nat.le_add_right _ _
+    · rw [length_encParty, length_encParty, encList_cons]
+      enc_len [encFinEnum_fin_apply]
+  have hsum := (Finset.sum_le_sum (s := (Finset.univ : Finset (Fin n))) fun i _ =>
+    hstep i).trans_eq Finset.sum_add_distrib
+  rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+    smul_eq_mul, ← length_encFinFn, ← length_encFinFn] at hsum
+  refine hsum.trans_eq (congrArg _ ?_)
+  rw [Nat.mul_left_comm, Nat.mul_assoc]
+
+/-- Querying a single pairwise `fHCom2Word` subroutine has request cost bounded linearly in the
+query length. -/
+theorem isCostBounded_qPairSub {n : ℕ} [NeZero n] {i j : Fin n} (hne : i ≠ j)
+    (x : HComInput) :
+    (qPairSub i j hne x).IsCostBounded (subIface n).requestCost
+      ((encHComInput x).length + 2 * n + 2) := by
+  have hi : i.val < n := i.isLt
+  have hlen : ((WordPort.party (n := n) hcomIn).query (i, x)).length + 1 ≤
+      (encHComInput x).length + 2 * n + 2 := by
+    change (encProd (encFinEnum (Fin n)) encHComInput (i, x)).length + 1 ≤ _
+    enc_len [encFinEnum_fin_apply]
+  exact (OracleComp.IsCostBounded.query (spec := probOracleSpec (MultiHComSubSpec n))
+    (cost := (subIface n).requestCost) (Sum.inr ⟨findPair i j hne, i, x⟩)).mono hlen
+
+/-- Sending an `fHCom2Word` input to all peers of `sender` has request cost bounded linearly in `n`
+and the input length. -/
+theorem isCostBounded_qAllPeers {n : ℕ} [NeZero n] (sender : Fin n) (x : HComInput) :
+    (qAllPeers sender x).IsCostBounded (subIface n).requestCost
+      (n * ((encHComInput x).length + 2 * n + 2)) := by
+  let B := (encHComInput x).length + 2 * n + 2
+  have hfold : ∀ xs : List (Fin n),
+      (xs.foldlM (fun _ j =>
+        if h : j ≠ sender then do
+          let _ ← qPairSub sender j h.symm x
+          pure ()
+        else pure ()) ()).IsCostBounded (subIface n).requestCost (xs.length * B) := by
+    intro xs
+    induction xs with
+    | nil => exact .pure () _
+    | cons j rest ih =>
+      rw [List.foldlM_cons, List.length_cons, Nat.succ_mul, Nat.add_comm]
+      split_ifs with h
+      · exact (isCostBounded_qPairSub h.symm x).bind_pure.bind fun _ => ih
+      · exact (OracleComp.IsCostBounded.pure () B).bind fun _ => ih
+  simpa only [qAllPeers, List.length_finRange, B] using hfold (List.finRange n)
+
 /-! ### Polynomial-time state accessors, slot layout, and predicates -/
 
 @[local fun_prop] private theorem computable_hybrid_party_apply {n : ℕ} {γ : Type}
@@ -145,22 +264,6 @@ noncomputable abbrev subIface (n : ℕ) [NeZero n] : WordInterface (MultiHComSub
     ComputableInPolyTime (fun a => (st a).updParty (i a) (p a))
       encIn (encMultiHComHybridWordState n) := by
   realize_ppt [MultiHComHybridWordState.updParty]
-
-@[local fun_prop] private theorem computable_fin_mem_finset {n : ℕ} {γ : Type}
-    {encIn : γ ↪ List Bool} {C : γ → Finset (Fin n)} {i : γ → Fin n}
-    (hC : ComputableInPolyTime C encIn (encFinite (Finset (Fin n))))
-    (hi : ComputableInPolyTime i encIn (encFinEnum (Fin n))) :
-    ComputableInPolyTime (fun a => decide (i a ∈ C a)) encIn encBool :=
-  (ComputableInPolyTime.of_finite (fun x : Finset (Fin n) × Fin n => decide (x.2 ∈ x.1))).comp
-    (hC.prod hi)
-
-@[local fun_prop] private theorem computable_fin_notMem_finset {n : ℕ} {γ : Type}
-    {encIn : γ ↪ List Bool} {C : γ → Finset (Fin n)} {i : γ → Fin n}
-    (hC : ComputableInPolyTime C encIn (encFinite (Finset (Fin n))))
-    (hi : ComputableInPolyTime i encIn (encFinEnum (Fin n))) :
-    ComputableInPolyTime (fun a => decide (i a ∉ C a)) encIn encBool :=
-  (ComputableInPolyTime.of_finite (fun x : Finset (Fin n) × Fin n => decide (x.2 ∉ x.1))).comp
-    (hC.prod hi)
 
 @[local fun_prop] private theorem computable_hybrid_setAbortAll {n : ℕ} {γ : Type}
     {encIn : γ ↪ List Bool} {C : γ → Finset (Fin n)} {sender : γ → Fin n}
@@ -191,17 +294,18 @@ theorem computable_multiHComPairCap (n : ℕ) {cap : ℕ → ℕ}
     realize_ppt
   exact hmul.comp (ComputableInPolyTime.unary_to_binary.prod hcap)
 
-@[local fun_prop] private theorem computable_dataSlot_bin (n : ℕ) :
-    ComputableInPolyTime (fun p : ℕ × ℕ => multiHComDataSlot n p.1 p.2)
-      (encProd encNat encNat) encNat := by
+/-- The data slot of a computed commitment index is computable in polynomial time. -/
+@[fun_prop] theorem computable_dataSlot {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+    {κ id : γ → ℕ} (hκ : ComputableInPolyTime κ encIn encNat)
+    (hid : ComputableInPolyTime id encIn encNat) :
+    ComputableInPolyTime (fun a => multiHComDataSlot n (κ a) (id a)) encIn encNat := by
   realize_ppt [multiHComDataSlot]
 
 @[local fun_prop] private theorem computable_dataSlot_unary {n : ℕ} {γ : Type}
     {encIn : γ ↪ List Bool} {κ id : γ → ℕ}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hid : ComputableInPolyTime id encIn encNat) :
-    ComputableInPolyTime (fun a => multiHComDataSlot n (κ a) (id a)) encIn encNat := by
-  have hκ' : ComputableInPolyTime κ encIn encNat := ComputableInPolyTime.unary_to_binary.comp hκ
-  realize_ppt [multiHComDataSlot]
+    ComputableInPolyTime (fun a => multiHComDataSlot n (κ a) (id a)) encIn encNat :=
+  computable_dataSlot (ComputableInPolyTime.unary_to_binary.comp hκ) hid
 
 @[local fun_prop] private theorem computable_map_dataSlot {n : ℕ} {γ : Type}
     {encIn : γ ↪ List Bool} {κ : γ → ℕ} {ids : γ → List ℕ}
@@ -209,8 +313,18 @@ theorem computable_multiHComPairCap (n : ℕ) {cap : ℕ → ℕ}
     (hids : ComputableInPolyTime ids encIn (encList encNat)) :
     ComputableInPolyTime (fun a => (ids a).map (multiHComDataSlot n (κ a)))
       encIn (encList encNat) :=
-  ComputableInPolyTime.mapWith (computable_dataSlot_bin n)
+  ComputableInPolyTime.mapWith (computable_dataSlot (.fst encNat encNat) (.snd encNat encNat))
     (ComputableInPolyTime.unary_to_binary.comp hκ) hids
+
+/-- The mask slot of a computed round is computable in polynomial time. -/
+@[fun_prop] theorem computable_checkKey_maskSlot {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+    {κ : γ → ℕ} {ck : γ → CheckKey n}
+    (hκ : ComputableInPolyTime κ encIn encNat)
+    (hck : ComputableInPolyTime ck encIn (encCheckKey n)) :
+    ComputableInPolyTime
+      (fun a => multiHComMaskSlot (κ a) (ck a).id (ck a).challenger (ck a).round)
+      encIn encNat := by
+  realize_ppt [multiHComMaskSlot]
 
 @[local fun_prop] private theorem computable_maskSlot_ck {n : ℕ} {γ : Type}
     {encIn : γ ↪ List Bool} {κ : γ → ℕ} {ck : γ → CheckKey n}
@@ -218,12 +332,19 @@ theorem computable_multiHComPairCap (n : ℕ) {cap : ℕ → ℕ}
     (hck : ComputableInPolyTime ck encIn (encCheckKey n)) :
     ComputableInPolyTime
       (fun a => multiHComMaskSlot (κ a) (ck a).id (ck a).challenger (ck a).round)
-      encIn encNat := by
-  have hbin : ComputableInPolyTime
-      (fun p : ℕ × CheckKey n => multiHComMaskSlot p.1 p.2.id p.2.challenger p.2.round)
-      (encProd encNat (encCheckKey n)) encNat := by
-    realize_ppt [multiHComMaskSlot]
-  exact hbin.comp ((ComputableInPolyTime.unary_to_binary.comp hκ).prod hck)
+      encIn encNat :=
+  computable_checkKey_maskSlot (ComputableInPolyTime.unary_to_binary.comp hκ) hck
+
+/-- The index list opened in a computed round is computable in polynomial time. -/
+@[fun_prop] theorem computable_checkKey_checkIds {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+    {κ : γ → ℕ} {ck : γ → CheckKey n} {ch : γ → Bool}
+    (hκ : ComputableInPolyTime κ encIn encNat)
+    (hck : ComputableInPolyTime ck encIn (encCheckKey n))
+    (hch : ComputableInPolyTime ch encIn encBool) :
+    ComputableInPolyTime
+      (fun a => multiHComCheckIds (κ a) (ck a).id (ck a).challenger (ck a).round (ch a))
+      encIn (encList encNat) := by
+  realize_ppt [multiHComCheckIds]
 
 @[local fun_prop] private theorem computable_checkIds_ck {n : ℕ} {γ : Type}
     {encIn : γ ↪ List Bool} {κ : γ → ℕ} {ck : γ → CheckKey n} {ch : γ → Bool}
@@ -232,8 +353,8 @@ theorem computable_multiHComPairCap (n : ℕ) {cap : ℕ → ℕ}
     (hch : ComputableInPolyTime ch encIn encBool) :
     ComputableInPolyTime
       (fun a => multiHComCheckIds (κ a) (ck a).id (ck a).challenger (ck a).round (ch a))
-      encIn (encList encNat) := by
-  realize_ppt [multiHComCheckIds]
+      encIn (encList encNat) :=
+  computable_checkKey_checkIds (ComputableInPolyTime.unary_to_binary.comp hκ) hck hch
 
 @[local fun_prop] private theorem computable_checkKey_valid {n : ℕ} {γ : Type}
     {encIn : γ ↪ List Bool} {κ c : γ → ℕ} {ck : γ → CheckKey n}
@@ -241,17 +362,16 @@ theorem computable_multiHComPairCap (n : ℕ) {cap : ℕ → ℕ}
     (hc : ComputableInPolyTime c encIn encNat)
     (hck : ComputableInPolyTime ck encIn (encCheckKey n)) :
     ComputableInPolyTime (fun a => (ck a).valid (κ a) (c a)) encIn encBool := by
-  have hκb : ComputableInPolyTime (fun a => κ a + 1) encIn encNat :=
-    (by realize_ppt : ComputableInPolyTime (fun k : ℕ => k + 1) encNat encNat).comp
-      (ComputableInPolyTime.unary_to_binary.comp hκ)
   have h1 : ComputableInPolyTime (fun a => decide ((ck a).id < c a)) encIn encBool :=
     ComputableInPolyTime.binary_lt' (encCheckKey_id_polyTime n hck) hc
   have h2 : ComputableInPolyTime (fun a => decide ((ck a).round < κ a + 1)) encIn encBool :=
-    ComputableInPolyTime.binary_lt' (encCheckKey_round_polyTime n hck) hκb
+    ComputableInPolyTime.binary_lt_unary_succ (encCheckKey_round_polyTime n hck) hκ
   realize_ppt [CheckKey.valid]
 
-@[local fun_prop] private theorem computable_allAckMask {n : ℕ} {γ : Type}
-    {encIn : γ ↪ List Bool} {pub : γ → MultiHComPubWordState n} {ck : γ → CheckKey n}
+/-- Checking whether all parties acknowledged a round in a view is computable in polynomial
+time. -/
+@[fun_prop] theorem computable_view_allAckMask {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+    {pub : γ → MultiHComPubWordState n} {ck : γ → CheckKey n}
     (hpub : ComputableInPolyTime pub encIn (encMultiHComPubWordState n))
     (hck : ComputableInPolyTime ck encIn (encCheckKey n)) :
     ComputableInPolyTime (fun a => (pub a).allAckMask (ck a)) encIn encBool := by
@@ -259,11 +379,11 @@ theorem computable_multiHComPairCap (n : ℕ) {cap : ℕ → ℕ}
   have hj : ComputableInPolyTime (fun _ : γ => j) encIn (encFinEnum (Fin n)) := .const j
   realize_ppt
 
-@[local fun_prop] private theorem computable_canDeliverCommit {n : ℕ} {γ : Type}
-    {encIn : γ ↪ List Bool} {κ : γ → ℕ} {pub : γ → MultiHComPubWordState n}
-    {sender : γ → Fin n} {id : γ → ℕ}
-    (hκ : ComputableInPolyTime κ encIn encUnary)
+/-- The delivery check of a commitment in a view is computable in polynomial time. -/
+@[fun_prop] theorem computable_view_canDeliverCommit {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+    {pub : γ → MultiHComPubWordState n} {κ id : γ → ℕ} {sender : γ → Fin n}
     (hpub : ComputableInPolyTime pub encIn (encMultiHComPubWordState n))
+    (hκ : ComputableInPolyTime κ encIn encUnary)
     (hs : ComputableInPolyTime sender encIn (encFinEnum (Fin n)))
     (hid : ComputableInPolyTime id encIn encNat) :
     ComputableInPolyTime (fun a => (pub a).canDeliverCommit (κ a) (sender a) (id a))
@@ -315,29 +435,6 @@ theorem computable_multiHComPairCap (n : ℕ) {cap : ℕ → ℕ}
     | none => rfl
     | some o => cases o <;> rfl
 
-@[local fun_prop] private theorem computable_hcomEqCommit {γ : Type} {encIn : γ ↪ List Bool}
-    {res : γ → Option HComOutput} {slot : γ → ℕ}
-    (hres : ComputableInPolyTime res encIn (encSilentOption encHComOutput))
-    (hslot : ComputableInPolyTime slot encIn encNat) :
-    ComputableInPolyTime (fun a => decide (res a = some (.committed (slot a)))) encIn encBool := by
-  have htarget : ComputableInPolyTime (fun a => (some (.committed (slot a)) : Option HComOutput))
-      encIn (encSilentOption encHComOutput) := by realize_ppt
-  exact (ComputableInPolyTime.beq hres htarget).of_enc_eq fun a =>
-    congrArg encBool (Bool.eq_iff_iff.mpr (by simp))
-
-@[local fun_prop] private theorem computable_hcomEqOpen {γ : Type} {encIn : γ ↪ List Bool}
-    {res : γ → Option HComOutput} {ids : γ → List ℕ} {z : γ → Bool}
-    (hres : ComputableInPolyTime res encIn (encSilentOption encHComOutput))
-    (hids : ComputableInPolyTime ids encIn (encList encNat))
-    (hz : ComputableInPolyTime z encIn encBool) :
-    ComputableInPolyTime (fun a => decide (res a = some (.openedLin (ids a) (z a))))
-      encIn encBool := by
-  have htarget : ComputableInPolyTime
-      (fun a => (some (.openedLin (ids a) (z a)) : Option HComOutput))
-      encIn (encSilentOption encHComOutput) := by realize_ppt
-  exact (ComputableInPolyTime.beq hres htarget).of_enc_eq fun a =>
-    congrArg encBool (Bool.eq_iff_iff.mpr (by simp))
-
 private structure PartyStepCtx (n : ℕ) : Type where
   capVal : ℕ
   party : Fin n
@@ -373,35 +470,7 @@ theorem computable_partyStepInput (n : ℕ) [NeZero n] :
     realize_ppt
   exact helim.comp hprep
 
-/-! ### Lowered oracle-PPT combinators over `subIface n` -/
-
-private theorem oppt_pure {n : ℕ} [NeZero n] {α β : Type}
-    {ea : α ↪ List Bool} {eb : β ↪ List Bool} {lim : α → ℕ} {f : α → β}
-    (hf : ComputableInPolyTime f ea eb) :
-    IsOraclePPTOn ea eb fun a => ProbOracleComp.lowerWith (subIface n) (lim a) (pure (f a)) :=
-  hf.isOraclePPTOn.congr fun _ _ _ _ => by rw [ProbOracleComp.lowerWith_pure]
-
-private theorem oppt_cond {n : ℕ} [NeZero n] {α β : Type}
-    {ea : α ↪ List Bool} {eb : β ↪ List Bool} {lim : α → ℕ} {c : α → Bool}
-    {yes no : α → ProbOracleComp (MultiHComSubSpec n) β}
-    (hc : ComputableInPolyTime c ea encBool)
-    (hy : IsOraclePPTOn ea eb fun a => ProbOracleComp.lowerWith (subIface n) (lim a) (yes a))
-    (hn : IsOraclePPTOn ea eb fun a => ProbOracleComp.lowerWith (subIface n) (lim a) (no a)) :
-    IsOraclePPTOn ea eb fun a =>
-      ProbOracleComp.lowerWith (subIface n) (lim a) (if c a then yes a else no a) :=
-  (IsOraclePPTOn.cond hc hy hn).congr fun _ _ _ _ => by split_ifs <;> rfl
-
-private theorem oppt_sample_unifBool {n : ℕ} [NeZero n] {α γ : Type}
-    {ea : α ↪ List Bool} {ec : γ ↪ List Bool} {lim : α → ℕ}
-    {k : α → Bool → ProbOracleComp (MultiHComSubSpec n) γ}
-    (hk : IsOraclePPTOn (encProd ea encBool) ec fun p =>
-      ProbOracleComp.lowerWith (subIface n) (lim p.1) (k p.1 p.2)) :
-    IsOraclePPTOn ea ec fun a =>
-      ProbOracleComp.lowerWith (subIface n) (lim a) (ProbOracleComp.sample unifBool >>= k a) := by
-  have hs : IsPPTOn ea encBool (fun _ => unifBool) :=
-    (isPPTOn_uniform_bool ea).congr fun _ => by simp [eval_unifBool]
-  exact (hs.isOraclePPTOn.bind_with hk).congr fun _ _ _ _ => by
-    rw [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample]
+/-! ### Lowered oracle-PPT helpers over `subIface n` -/
 
 private theorem oppt_qPairSub_fixed {n : ℕ} [NeZero n] {α γ : Type}
     {ea : α ↪ List Bool} {ec : γ ↪ List Bool}
@@ -431,49 +500,6 @@ private theorem oppt_qPairSub_fixed {n : ℕ} [NeZero n] {α γ : Type}
   exact congrArg (ProbOracleComp.query _ >>= ·)
     (funext fun r => congrArg (k a) (dec.decode_enc r))
 
-private theorem oppt_ite {n : ℕ} [NeZero n] {α β : Type}
-    {ea : α ↪ List Bool} {eb : β ↪ List Bool} {lim : α → ℕ}
-    {P : α → Prop} [∀ a, Decidable (P a)]
-    {yes no : α → ProbOracleComp (MultiHComSubSpec n) β}
-    (hc : ComputableInPolyTime (fun a => decide (P a)) ea encBool)
-    (hy : IsOraclePPTOn ea eb fun a => ProbOracleComp.lowerWith (subIface n) (lim a) (yes a))
-    (hn : IsOraclePPTOn ea eb fun a => ProbOracleComp.lowerWith (subIface n) (lim a) (no a)) :
-    IsOraclePPTOn ea eb fun a =>
-      ProbOracleComp.lowerWith (subIface n) (lim a) (if P a then yes a else no a) :=
-  (oppt_cond hc hy hn).congr fun _ _ _ _ => by simp only [decide_eq_true_eq]
-
-private theorem oppt_optBool {n : ℕ} [NeZero n] {α β : Type}
-    {ea : α ↪ List Bool} {eb : β ↪ List Bool} {lim : α → ℕ}
-    {o : α → Option Bool}
-    {hs : α → Bool → ProbOracleComp (MultiHComSubSpec n) β}
-    {hn : α → ProbOracleComp (MultiHComSubSpec n) β}
-    (ho : ComputableInPolyTime o ea (encSilentOption encBool))
-    (hys : IsOraclePPTOn ea eb fun a =>
-      ProbOracleComp.lowerWith (subIface n) (lim a) (hs a ((o a).getD false)))
-    (hyn : IsOraclePPTOn ea eb fun a => ProbOracleComp.lowerWith (subIface n) (lim a) (hn a)) :
-    IsOraclePPTOn ea eb fun a =>
-      ProbOracleComp.lowerWith (subIface n) (lim a)
-        (match o a with | some b => hs a b | none => hn a) :=
-  (oppt_cond (c := fun a => (o a).isSome) (by realize_ppt) hys hyn).congr fun a _ _ _ => by
-    cases o a <;> rfl
-
-private theorem oppt_optBool2 {n : ℕ} [NeZero n] {α β : Type}
-    {ea : α ↪ List Bool} {eb : β ↪ List Bool} {lim : α → ℕ}
-    {o₁ o₂ : α → Option Bool}
-    {hs : α → Bool → Bool → ProbOracleComp (MultiHComSubSpec n) β}
-    {hn : α → ProbOracleComp (MultiHComSubSpec n) β}
-    (ho₁ : ComputableInPolyTime o₁ ea (encSilentOption encBool))
-    (ho₂ : ComputableInPolyTime o₂ ea (encSilentOption encBool))
-    (hys : IsOraclePPTOn ea eb fun a =>
-      ProbOracleComp.lowerWith (subIface n) (lim a)
-        (hs a ((o₁ a).getD false) ((o₂ a).getD false)))
-    (hyn : IsOraclePPTOn ea eb fun a => ProbOracleComp.lowerWith (subIface n) (lim a) (hn a)) :
-    IsOraclePPTOn ea eb fun a =>
-      ProbOracleComp.lowerWith (subIface n) (lim a)
-        (match o₁ a, o₂ a with | some b₁, some b₂ => hs a b₁ b₂ | _, _ => hn a) :=
-  (oppt_cond (c := fun a => (o₁ a).isSome && (o₂ a).isSome) (by realize_ppt) hys hyn).congr
-    fun a _ _ _ => by cases o₁ a <;> cases o₂ a <;> rfl
-
 private def qPairSubOr {n : ℕ} (i j : Fin n) (x : HComInput) :
     ProbOracleComp (MultiHComSubSpec n) (Option HComOutput) :=
   if hne : i ≠ j then qPairSub i j hne x else pure none
@@ -481,10 +507,6 @@ private def qPairSubOr {n : ℕ} (i j : Fin n) (x : HComInput) :
 private theorem qPairSub_eq_or {n : ℕ} {i j : Fin n} (hne : i ≠ j) (x : HComInput) :
     qPairSub i j hne x = qPairSubOr i j x := by
   simp only [qPairSubOr, dite_eq_left hne]
-
-private theorem dite_const_eq_ite {c : Prop} [Decidable c] {α : Type} (t e : α) :
-    (if _ : c then t else e) = if c then t else e := by
-  split_ifs <;> rfl
 
 private theorem oppt_qPairSubOr {n : ℕ} [NeZero n] {α γ : Type}
     {ea : α ↪ List Bool} {ec : γ ↪ List Bool}
@@ -521,22 +543,22 @@ private theorem oppt_foldlM_peers {n : ℕ} [NeZero n] {α γ : Type}
             let _ ← qPairSub sender j h.symm (qx a)
             pure ()
           else pure ()) () >>= fun _ => k a) := by
-  induction xs with
-  | nil =>
-    exact hk.congr fun _ _ _ _ => by simp only [List.foldlM_nil, pure_bind]
-  | cons j rest ih =>
-    by_cases h : j ≠ sender
-    · refine (oppt_qPairSub_fixed h.symm
-        (k := fun a _ => rest.foldlM (fun _ j =>
-          if h' : j ≠ sender then do
-            let _ ← qPairSub sender j h'.symm (qx a)
-            pure ()
-          else pure ()) () >>= fun _ => k a)
-        hlim hqx
-        (ih.preprocess (.fst ea (encSilentOption encHComOutput)))).congr fun _ _ _ _ => ?_
-      simp only [List.foldlM_cons, dite_eq_left h, bind_assoc, pure_bind]
-    · exact ih.congr fun _ _ _ _ => by
-        simp only [List.foldlM_cons, dite_eq_right h, pure_bind]
+  have _ := hlim
+  have _ := hqx
+  refine (subIface n).isOraclePPTOn_lowerWith_bind
+    ((subIface n).isOraclePPTOn_lowerWith_foldlM_const (eb := encUnit) xs (.const ())
+      fun j _ => ?_)
+    (hk.preprocess (by realize_ppt))
+  by_cases h : j ≠ sender
+  · refine (oppt_qPairSub_fixed h.symm (lim := fun p : α × Unit => lim p.1)
+        (qx := fun p : α × Unit => qx p.1) (k := fun _ _ => pure ())
+        (by realize_ppt) (by realize_ppt)
+        ((subIface n).isOraclePPTOn_lowerWith_pure (lim := fun p => lim p.1.1) (.const ()))).congr
+      fun _ _ _ _ => ?_
+    simp only [dite_eq_left h]
+  · refine ((subIface n).isOraclePPTOn_lowerWith_pure (lim := fun p : α × Unit => lim p.1)
+        (.const ())).congr fun _ _ _ _ => ?_
+    simp only [dite_eq_right h]
 
 private theorem oppt_qAllPeers_then {n : ℕ} [NeZero n] {α γ : Type}
     {ea : α ↪ List Bool} {ec : γ ↪ List Bool}
@@ -595,7 +617,7 @@ private theorem oppt_ack {n : ℕ} [NeZero n] :
     IsOraclePPTOn (encNetCtx n) (encNetOut n) fun x : NetCtx n =>
       ProbOracleComp.lowerWith (subIface n) x.param.replyBound
         (pure (MultiHComNetR.ack, x.state)) :=
-  oppt_pure (by realize_ppt)
+  (subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt)
 
 private theorem oppt_netCommitData (n : ℕ) [NeZero n] :
     IsOraclePPTOn (encNetCtx n) (encNetOut n) fun x : NetCtx n =>
@@ -603,35 +625,39 @@ private theorem oppt_netCommitData (n : ℕ) [NeZero n] :
         (netCommitData x.param.secParam x.capVal x.param.corrupted x.args.p1 x.args.slot
           x.state) := by
   dsimp only [netCommitData]
-  exact oppt_cond (by realize_ppt)
-    (oppt_optBool (by realize_ppt)
-      (oppt_qAllPeers_then (by realize_ppt) (by realize_ppt) (by realize_ppt)
-        (oppt_pure (by realize_ppt)))
-      oppt_ack)
-    oppt_ack
+  option_match_to_elim
+  refine (subIface n).isOraclePPTOn_lowerWith_cond (by realize_ppt) ?_ oppt_ack
+  refine (subIface n).isOraclePPTOn_lowerWith_optionCases encBool
+    (o := fun x : NetCtx n => (x.state.party x.args.p1).localBit.lookup x.args.slot)
+    (by realize_ppt) ?_ oppt_ack
+  exact oppt_qAllPeers_then (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))
 
 private theorem oppt_netCommitMask (n : ℕ) [NeZero n] :
     IsOraclePPTOn (encNetCtx n) (encNetOut n) fun x : NetCtx n =>
       ProbOracleComp.lowerWith (subIface n) x.param.replyBound
         (netCommitMask x.param.secParam x.capVal x.param.corrupted x.args.ck x.state) := by
   dsimp only [netCommitMask]
-  exact oppt_cond (by realize_ppt)
-    (oppt_sample_unifBool (oppt_qAllPeers_then (by realize_ppt) (by realize_ppt) (by realize_ppt)
-      (oppt_pure (by realize_ppt))))
+  exact (subIface n).isOraclePPTOn_lowerWith_cond (by realize_ppt)
+    ((subIface n).isOraclePPTOn_lowerWith_sampleBool eval_unifBool
+      (oppt_qAllPeers_then (by realize_ppt) (by realize_ppt) (by realize_ppt)
+        ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))))
     oppt_ack
 
 private theorem oppt_netAckMask (n : ℕ) [NeZero n] :
     IsOraclePPTOn (encNetCtx n) (encNetOut n) fun x : NetCtx n =>
       ProbOracleComp.lowerWith (subIface n) x.param.replyBound
         (netAckMask x.param.secParam x.capVal x.param.corrupted x.args.vk x.state) := by
-  simp only [netAckMask, qPairSub_eq_or, dite_const_eq_ite]
-  exact oppt_ite (by realize_ppt)
-    (oppt_cond (by realize_ppt)
-      (oppt_ite (by realize_ppt) (oppt_pure (by realize_ppt))
+  simp only [netAckMask, qPairSub_eq_or, dite_eq_ite]
+  exact (subIface n).isOraclePPTOn_lowerWith_ite (by realize_ppt)
+    ((subIface n).isOraclePPTOn_lowerWith_cond (by realize_ppt)
+      ((subIface n).isOraclePPTOn_lowerWith_ite (by realize_ppt)
+        ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))
         (oppt_qPairSubOr (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
           (oppt_qPairSubOr (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-            (oppt_cond (by realize_ppt) (oppt_pure (by realize_ppt))
-              (oppt_pure (by realize_ppt))))))
+            ((subIface n).isOraclePPTOn_lowerWith_cond (by realize_ppt)
+              ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))
+              ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))))))
       oppt_ack)
     oppt_ack
 
@@ -641,10 +667,12 @@ private theorem oppt_netSampleChallenge (n : ℕ) [NeZero n] :
         (netSampleChallenge x.param.secParam x.capVal x.param.corrupted
           x.args.ck x.args.bit x.state) := by
   dsimp only [netSampleChallenge]
-  exact oppt_cond (by realize_ppt)
-    (oppt_ite (by realize_ppt) (oppt_pure (by realize_ppt))
-      (oppt_sample_unifBool (oppt_pure (by realize_ppt))))
-    (oppt_pure (by realize_ppt))
+  exact (subIface n).isOraclePPTOn_lowerWith_cond (by realize_ppt)
+    ((subIface n).isOraclePPTOn_lowerWith_ite (by realize_ppt)
+      ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))
+      ((subIface n).isOraclePPTOn_lowerWith_sampleBool eval_unifBool
+        ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))))
+    ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))
 
 private theorem oppt_netRespondCheck (n : ℕ) [NeZero n] :
     IsOraclePPTOn (encNetCtx n) (encNetOut n) fun x : NetCtx n =>
@@ -652,31 +680,35 @@ private theorem oppt_netRespondCheck (n : ℕ) [NeZero n] :
         (netRespondCheck x.param.secParam x.capVal x.param.corrupted
           x.args.ck x.args.bit x.state) := by
   dsimp only [netRespondCheck]
-  exact oppt_cond (by realize_ppt)
-    (oppt_optBool (by realize_ppt)
-      (oppt_ite (by realize_ppt) (oppt_pure (by realize_ppt))
-        (oppt_cond (by realize_ppt)
-          (oppt_qAllPeers_then (by realize_ppt) (by realize_ppt) (by realize_ppt)
-            (oppt_pure (by realize_ppt)))
-          (oppt_pure (by realize_ppt))))
-      (oppt_pure (by realize_ppt)))
-    (oppt_pure (by realize_ppt))
+  option_match_to_elim
+  refine (subIface n).isOraclePPTOn_lowerWith_cond (by realize_ppt) ?_
+    ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))
+  refine (subIface n).isOraclePPTOn_lowerWith_optionCases encBool
+    (o := fun x : NetCtx n => x.state.pub.challenge.lookup x.args.ck) (by realize_ppt) ?_ ?_
+  · exact (subIface n).isOraclePPTOn_lowerWith_ite (by realize_ppt)
+      ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))
+      ((subIface n).isOraclePPTOn_lowerWith_cond (by realize_ppt)
+        (oppt_qAllPeers_then (by realize_ppt) (by realize_ppt) (by realize_ppt)
+          ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt)))
+        ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt)))
+  · exact (subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt)
 
 private theorem oppt_netVerifyCheck (n : ℕ) [NeZero n] :
     IsOraclePPTOn (encNetCtx n) (encNetOut n) fun x : NetCtx n =>
       ProbOracleComp.lowerWith (subIface n) x.param.replyBound
         (netVerifyCheck x.param.secParam x.capVal x.param.corrupted x.args.vk x.state) := by
-  simp only [netVerifyCheck, qPairSub_eq_or, dite_const_eq_ite]
-  exact oppt_ite (by realize_ppt)
-    (oppt_cond (by realize_ppt)
-      (oppt_optBool2 (by realize_ppt) (by realize_ppt)
-        (oppt_ite (by realize_ppt) (oppt_pure (by realize_ppt))
-          (oppt_qPairSubOr (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-            (oppt_ite (by realize_ppt) (oppt_pure (by realize_ppt))
-              (oppt_pure (by realize_ppt)))))
-        oppt_ack)
-      oppt_ack)
-    oppt_ack
+  simp only [netVerifyCheck, qPairSub_eq_or, dite_eq_ite]
+  option_match_to_elim
+  refine (subIface n).isOraclePPTOn_lowerWith_ite (by realize_ppt) ?_ oppt_ack
+  refine (subIface n).isOraclePPTOn_lowerWith_cond (by realize_ppt) ?_ oppt_ack
+  refine (subIface n).isOraclePPTOn_lowerWith_optionCases2 encBool encBool
+    (by realize_ppt) (by realize_ppt) ?_ oppt_ack
+  exact (subIface n).isOraclePPTOn_lowerWith_ite (by realize_ppt)
+    ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))
+    (oppt_qPairSubOr (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      ((subIface n).isOraclePPTOn_lowerWith_ite (by realize_ppt)
+        ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))
+        ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))))
 
 private theorem oppt_netDeliverCommit (n : ℕ) [NeZero n] :
     IsOraclePPTOn (encNetCtx n) (encNetOut n) fun x : NetCtx n =>
@@ -684,16 +716,17 @@ private theorem oppt_netDeliverCommit (n : ℕ) [NeZero n] :
         (netDeliverCommit x.param.secParam x.capVal x.param.corrupted
           x.args.p1 x.args.p2 x.args.slot x.state) := by
   dsimp only [netDeliverCommit]
-  exact oppt_cond (by realize_ppt) (oppt_pure (by realize_ppt)) oppt_ack
+  exact (subIface n).isOraclePPTOn_lowerWith_cond (by realize_ppt)
+    ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt)) oppt_ack
 
 private theorem oppt_netExecOpen (n : ℕ) [NeZero n] :
     IsOraclePPTOn (encNetCtx n) (encNetOut n) fun x : NetCtx n =>
       ProbOracleComp.lowerWith (subIface n) x.param.replyBound
         (netExecOpen x.param.secParam x.param.corrupted x.args.p1 x.args.ids x.state) := by
   dsimp only [netExecOpen]
-  exact oppt_cond (by realize_ppt)
+  exact (subIface n).isOraclePPTOn_lowerWith_cond (by realize_ppt)
     (oppt_qAllPeers_then (by realize_ppt) (by realize_ppt) (by realize_ppt)
-      (oppt_pure (by realize_ppt)))
+      ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt)))
     oppt_ack
 
 private theorem oppt_netDeliverOpen (n : ℕ) [NeZero n] :
@@ -701,14 +734,19 @@ private theorem oppt_netDeliverOpen (n : ℕ) [NeZero n] :
       ProbOracleComp.lowerWith (subIface n) x.param.replyBound
         (netDeliverOpen x.param.secParam x.param.corrupted
           x.args.p1 x.args.p2 x.args.ids x.state) := by
-  simp only [netDeliverOpen, qPairSub_eq_or, dite_const_eq_ite]
-  exact oppt_ite (by realize_ppt)
-    (oppt_cond (by realize_ppt)
-      (oppt_qPairSubOr (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-        (oppt_optBool (by realize_ppt) (oppt_pure (by realize_ppt))
-          (oppt_pure (by realize_ppt))))
+  simp only [netDeliverOpen, qPairSub_eq_or, dite_eq_ite]
+  option_match_to_elim
+  refine (subIface n).isOraclePPTOn_lowerWith_ite (by realize_ppt)
+    ((subIface n).isOraclePPTOn_lowerWith_cond (by realize_ppt)
+      (oppt_qPairSubOr (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) ?_)
       oppt_ack)
     oppt_ack
+  refine (subIface n).isOraclePPTOn_lowerWith_optionCases encBool
+    (o := fun p : NetCtx n × Option HComOutput =>
+      extractPairOpened (p.1.args.ids.map (multiHComDataSlot n p.1.param.secParam)) p.2)
+    (by realize_ppt) ?_ ?_
+  · exact (subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt)
+  · exact (subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt)
 
 /-! ### Tag/argument decoding and `oppt_netHandleWord` -/
 
@@ -803,7 +841,7 @@ theorem oppt_netHandleWord (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
       · exact oppt_netDeliverCommit n
       · exact oppt_netExecOpen n
       · exact oppt_netDeliverOpen n
-      · exact oppt_pure (by realize_ppt)
+      · exact (subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt)
     exact htag.preprocess (.snd _ _)
   have hunp := computable_netQUnpack n
   have hprep : ComputableInPolyTime

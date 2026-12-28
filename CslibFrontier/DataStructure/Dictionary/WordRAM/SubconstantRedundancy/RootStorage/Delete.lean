@@ -20,15 +20,30 @@ Word-RAM realization step extending `...RootStorage.Query` toward `#5349` ([LiLi
 
 ## Main definitions
 
+* `RootStorage.readRootKeyQuotGenProg`: non-exposed parameter-free reader returning the dense
+  `(key, quot)` pair at slot `(u₁, idx)` (`cost = 4`).
+* `RootStorage.RootWriteKeyQuotArgs`, `RootStorage.encRootWriteKeyQuotArgs`,
+  `RootStorage.writeRootKeyQuotGenProg`, `RootStorage.WriteRootKeyQuotPre`: `4`-word slot-write
+  argument record, encoding, non-exposed parameter-free writer storing `(key, quot)` at dense slot
+  `(rootIdx, idx)` (`cost = 8`), and exposed safety domain.
 * `RootStorage.rootDeleteGenProg`: parameter-free (`¬ReadsWidth`) `O(1)`-amortized level-1 root
   swap-with-last deletion program (`⟨1, qDel, vDel⟩` on hit, `⟨0, 0, 0⟩` on miss).
 
 ## Main results
 
-* `RootStorage.rootDeleteGenProg_framedTriple`, `RootStorage.realizes_rootDeleteGen`:
-  amortized `Memory.FramedTriple` (`cost ≤ 36 * fe.slabSize + 852`, `memoryCost` potential
-  bound `+ 1044`) and `Realizes .exact` certificates, lifting the `memoryCost` bounds to
-  `O(memoryCost + 1)` native Word-RAM instructions via `realizes_rootDeleteGen`.
+* `RootStorage.validRootSlice_delete_spec`: preserves `ValidRootSlice` across `btreeDelete` when
+  `insCount ≤ 2 * P.tableCap 1`, updating `mapFn` to `Function.update mapFn q none`.
+* `RootStorage.memoryCost_readRootKeyQuotGenProg`, `RootStorage.realizesBounded_readRootKeyQuotGen`,
+  `RootStorage.readRootKeyQuot_framedTriple`: exact `memoryCost = 4`, `RealizesBounded .exact`
+  (`work = 0`), and read-only `Memory.FramedTriple` for `readRootKeyQuotGenProg`.
+* `RootStorage.clientState_writeRootKeyQuotGenProg`,
+  `RootStorage.realizesBounded_writeRootKeyQuotGen`,
+  `RootStorage.writeRootKeyQuot_framedTriple`: exact post-state, `RealizesBounded .exact`
+  (`work = 0`), and `Memory.FramedTriple` (`cost ≤ 8`) for `writeRootKeyQuotGenProg`.
+* `RootStorage.rootDeleteGenProg_framedTriple`: amortized `Memory.FramedTriple`
+  (`cost ≤ 36 * fe.slabSize + 852`, `memoryCost` potential bound `+ 1044`).
+* `RootStorage.realizesBounded_rootDeleteGen`: `RealizesBounded .exact` certificate, lifting the
+  `memoryCost` bounds to `O(memoryCost + 1)` native Word-RAM instructions.
 
 ## References
 
@@ -105,7 +120,9 @@ private theorem validRootSlice_update_spec {q newVal : ℕ}
         (congrArg (2 ^ RootForestEnv.valLaneBits ·) hfe ▸ hval)
       ⟨T', ha_eq, hrt', hpot', hT'⟩
 
-private theorem validRootSlice_delete_spec {q : ℕ}
+/-- Deleting a key `q < 2 ^ fpBits` from a canonical level-1 B+-tree slice preserves
+`ValidRootSlice` at the same `insCount ≤ 2 * P.tableCap 1` and updates `mapFn q` to `none`. -/
+theorem validRootSlice_delete_spec {q : ℕ}
     (hfe : fe = canonicalRootForestEnv h fe.w fe.streamBase fe.forestBitOff)
     (hins : insCount ≤ 2 * (canonicalSchedule h).tableCap 1)
     (hv : ValidRootSlice (canonicalSchedule h) insCount sl mapFn)
@@ -140,9 +157,7 @@ private theorem slice_disj_forest {fe : RootForestEnv} {w u₁ : ℕ} {mem₁ me
       readBitsAt fe.streamBase off width w mem₁) : forestDisj fe w mem₁ mem₂ :=
   let ⟨_, _, hkq, hqp, hppv, hsum, _⟩ := rootOff_le fe
   fun _ _ hd => hdis _ _ (hd.imp (·.trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)))
-    (((Nat.add_assoc (rootSlicesOff fe) _ _ ▸ Nat.add_le_add_left
-      (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := oneSliceBits fe) hu)
-      (rootSlicesOff fe)).trans (hkq.trans (hqp.trans (hppv.trans
+    (((rootSlice_end_le_key hu).trans (hkq.trans (hqp.trans (hppv.trans
         ((Nat.le_add_right _ _).trans hsum.le))))).trans ·))
 
 private theorem pool_disj_forest {fe : RootForestEnv} {w : ℕ} {mem₁ mem₂ : ℕ → ℕ}
@@ -161,9 +176,7 @@ private theorem slice_disj_pool_pot {V w u₁ : ℕ} {fe : RootForestEnv} {count
     RootPoolRep V (rootPoolEnv fe) counts vals mem₂ ∧
     rootPoolPot (rootPoolEnv fe) counts mem₂ = rootPoolPot (rootPoolEnv fe) counts mem₁ :=
   have hf := rootPool_frame_of_ge (V := V) fun _ _ ho => hew ▸ hdis _ _ (Or.inr <|
-    ((Nat.add_assoc (rootSlicesOff fe) _ _ ▸ Nat.add_le_add_left
-      (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := oneSliceBits fe) hu)
-      (rootSlicesOff fe)).trans
+    ((rootSlice_end_le_key hu).trans
         ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))).trans ho)
   ⟨hf.1 _ _ hpool, hf.2 _⟩
 
@@ -188,8 +201,8 @@ private theorem clientResult_rootKeyQuotOffProg (fe : RootForestEnv) (u₁ idx :
     (Memory.spec 0).clientResult s (rootKeyQuotOffProg (fe, (u₁, idx))) =
       (rootKeySlotOff fe u₁ idx, rootQuotSlotOff fe u₁ idx) := rootKeyQuotOffProg_eq .. ▸ rfl
 
-private theorem realizes_rootKeyQuotOff :
-    Realizes .exact rootKeyQuotOffProg encode encode RootLocalSlotPre (fun _ _ => 0) := by
+private theorem realizesBounded_rootKeyQuotOff :
+    RealizesBounded .exact rootKeyQuotOffProg encode encode RootLocalSlotPre (fun _ _ => 0) := by
   realize
   all_goals
     rcases d with ⟨fe, ⟨u₁, idx⟩⟩
@@ -204,21 +217,45 @@ private theorem realizes_rootKeyQuotOff :
     dsimp only [oneSliceBits, rootKeyArrOff, rootSlicesOff, rootHdrBits, Fits] at *
     omega
 
-private def readRootKeyQuotGenProg : RootForestEnv × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
+/-- Read the dense `(key, quot)` pair stored at local slot `idx` of level-1 root `u₁` (`4` memory
+calls). -/
+def readRootKeyQuotGenProg : RootForestEnv × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
   | (fe, (u₁, idx)) => do
     let (kOff, qOff) ← rootKeyQuotOffProg (fe, (u₁, idx))
     let k ← readBitsAtGenProg ⟨fe.streamBase, kOff, fe.fpBits, fe.w⟩
     let q ← readBitsAtGenProg ⟨fe.streamBase, qOff, fe.quot1Bits, fe.w⟩
     pure (k, q)
 
-private def writeRootKeyQuotGenProg : RootForestEnv × (ℕ × ℕ × ℕ × ℕ) → Memory.Prog Unit
-  | (fe, (u₁, idx, k, q)) => do
-    let (kOff, qOff) ← rootKeyQuotOffProg (fe, (u₁, idx))
-    writeBitsAtGenProg (⟨fe.streamBase, kOff, fe.fpBits, fe.w⟩, k)
-    writeBitsAtGenProg (⟨fe.streamBase, qOff, fe.quot1Bits, fe.w⟩, q)
+/-- `4`-word argument record for writing a dense `(key, quot)` pair into a level-1 root slot. -/
+structure RootWriteKeyQuotArgs where
+  /-- Level-1 root index `u₁ < fe.numRoots`. -/
+  rootIdx : ℕ
+  /-- Local dense slot index `idx < fe.tableCap1`. -/
+  idx : ℕ
+  /-- Level-1 key ID written to `rootKeySlotOff fe rootIdx idx`. -/
+  key : ℕ
+  /-- Level-1 quotient written to `rootQuotSlotOff fe rootIdx idx`. -/
+  quot : ℕ
+  deriving DecidableEq
 
-private def WriteRootKeyQuotPre (w : ℕ) : RootForestEnv × (ℕ × ℕ × ℕ × ℕ) → Memory.State → Prop
-  | (fe, (u₁, idx, _, _)), s => RootLocalSlotPre w (fe, (u₁, idx)) s
+/-- Faithful `4`-word register encoding of `RootWriteKeyQuotArgs`. -/
+word_enc_structure encRootWriteKeyQuotArgs : RootWriteKeyQuotArgs where
+  rootIdx : wordWords, idx : wordWords, key : wordWords, quot : wordWords
+
+instance : WordEncoding RootWriteKeyQuotArgs := ⟨4, encRootWriteKeyQuotArgs⟩
+
+/-- Write the dense `(key, quot)` pair into local slot `a.idx` of level-1 root `a.rootIdx`
+(`8` memory calls). -/
+def writeRootKeyQuotGenProg : RootForestEnv × RootWriteKeyQuotArgs → Memory.Prog Unit
+  | (fe, a) => do
+    let (kOff, qOff) ← rootKeyQuotOffProg (fe, (a.rootIdx, a.idx))
+    writeBitsAtGenProg (⟨fe.streamBase, kOff, fe.fpBits, fe.w⟩, a.key)
+    writeBitsAtGenProg (⟨fe.streamBase, qOff, fe.quot1Bits, fe.w⟩, a.quot)
+
+/-- Safety domain for `writeRootKeyQuotGenProg`, forwarding to `RootLocalSlotPre`. -/
+@[expose] def WriteRootKeyQuotPre (w : ℕ) :
+    RootForestEnv × RootWriteKeyQuotArgs → Memory.State → Prop
+  | (fe, a), s => RootLocalSlotPre w (fe, (a.rootIdx, a.idx)) s
 
 private theorem clientState_readRootKeyQuotGenProg (d : RootForestEnv × (ℕ × ℕ))
     (s : Memory.State) : (Memory.spec 0).clientState s (readRootKeyQuotGenProg d) = s := by
@@ -235,27 +272,41 @@ private theorem clientResult_readRootKeyQuotGenProg (fe : RootForestEnv) (u₁ i
     clientResult_readBitsAtGenProg, StateTransitionSpec.clientResult_pure, readRootKey,
     readRootQuot]
 
-private theorem clientState_writeRootKeyQuotGenProg (fe : RootForestEnv) (u₁ idx k q : ℕ)
+/-- Exact `clientState` of `writeRootKeyQuotGenProg` as two sequential `writeBitsAt` updates. -/
+theorem clientState_writeRootKeyQuotGenProg (fe : RootForestEnv) (u₁ idx k q : ℕ)
     (s : Memory.State) :
-    (Memory.spec 0).clientState s (writeRootKeyQuotGenProg (fe, (u₁, idx, k, q))) =
+    (Memory.spec 0).clientState s (writeRootKeyQuotGenProg (fe, ⟨u₁, idx, k, q⟩)) =
       { mem := writeBitsAt fe.streamBase (rootQuotSlotOff fe u₁ idx) fe.quot1Bits fe.w
           (writeBitsAt fe.streamBase (rootKeySlotOff fe u₁ idx) fe.fpBits fe.w s.mem k) q,
         frontier := s.frontier } := by
   simp only [writeRootKeyQuotGenProg, rootKeyQuotOffProg_eq, pure_bind,
     StateTransitionSpec.clientState_bind, clientState_writeBitsAtGenProg]
 
-private theorem realizes_readRootKeyQuotGen :
-    Realizes .exact readRootKeyQuotGenProg encode encode RootLocalSlotPre (fun _ _ => 0) := by
-  realize [realizes_rootKeyQuotOff, realizes_readBitsAtGen] <;>
+/-- Exact memory-operation cost (`4`) of `readRootKeyQuotGenProg`. -/
+theorem memoryCost_readRootKeyQuotGenProg (d : RootForestEnv × (ℕ × ℕ)) (s : Memory.State) :
+    memoryCost (readRootKeyQuotGenProg d) s = 4 := by
+  rcases d with ⟨fe, u₁, idx⟩
+  simp only [readRootKeyQuotGenProg, rootKeyQuotOffProg_eq, pure_bind, memoryCost_bind',
+    memoryCost_readBitsAtGenProg, memoryCost_pure]
+
+/-- Uniform parameter-free `RealizesBounded .exact` certificate (`work = 0`) for
+`readRootKeyQuotGenProg` under `RootLocalSlotPre`. -/
+theorem realizesBounded_readRootKeyQuotGen :
+    RealizesBounded .exact readRootKeyQuotGenProg encode encode
+      RootLocalSlotPre (fun _ _ => 0) := by
+  realize [realizesBounded_rootKeyQuotOff, realizesBounded_readBitsAtGen] <;>
     try rw [clientState_rootKeyQuotOffProg, clientResult_rootKeyQuotOffProg]
   · exact h
   · exact match h with | ⟨_, _, hv, hu, hidx⟩ => (rootKeyQuotSlot_bounds hv hu hidx).2.2.1
   · rw [clientState_readBitsAtGenProg]
     exact match h with | ⟨_, _, hv, hu, hidx⟩ => (rootKeyQuotSlot_bounds hv hu hidx).2.2.2
 
-private theorem realizes_writeRootKeyQuotGen :
-    Realizes .exact writeRootKeyQuotGenProg encode encode WriteRootKeyQuotPre (fun _ _ => 0) := by
-  realize [realizes_rootKeyQuotOff, realizes_writeBitsAtGen] <;>
+/-- Uniform parameter-free `RealizesBounded .exact` certificate (`work = 0`) for
+`writeRootKeyQuotGenProg` under `WriteRootKeyQuotPre`. -/
+theorem realizesBounded_writeRootKeyQuotGen :
+    RealizesBounded .exact writeRootKeyQuotGenProg encode encode
+      WriteRootKeyQuotPre (fun _ _ => 0) := by
+  realize [realizesBounded_rootKeyQuotOff, realizesBounded_writeBitsAtGen] <;>
     try rw [clientState_rootKeyQuotOffProg, clientResult_rootKeyQuotOffProg]
   · exact h
   · exact match h with | ⟨_, _, hv, hu, hidx⟩ => (rootKeyQuotSlot_bounds hv hu hidx).2.2.1
@@ -263,7 +314,8 @@ private theorem realizes_writeRootKeyQuotGen :
     exact match h with
       | ⟨_, _, hv, hu, hidx⟩ => (rootKeyQuotSlot_bounds (hv.of_frontier le_rfl) hu hidx).2.2.2
 
-private theorem readRootKeyQuot_framedTriple {w totalBits V u₁ idx : ℕ} {fe : RootForestEnv}
+/-- Read-only `Memory.FramedTriple` specification (`cost ≤ 4`) for `readRootKeyQuotGenProg`. -/
+theorem readRootKeyQuot_framedTriple {w totalBits V u₁ idx : ℕ} {fe : RootForestEnv}
     {s : Memory.State} (hv : RootForestEnvValid w totalBits V fe s) (hu : u₁ < fe.numRoots)
     (hidx : idx < fe.tableCap1) :
     Memory.FramedTriple w s (readRootKeyQuotGenProg (fe, (u₁, idx))) 4 ∅ fun r t =>
@@ -281,12 +333,14 @@ private theorem readRootKeyQuot_framedTriple {w totalBits V u₁ idx : ℕ} {fe 
   exact (hq_ft.mono le_rfl fun _ _ ⟨hq, hs2⟩ =>
     Memory.FramedTriple.pure ⟨Prod.ext hk hq, hs2⟩).bind_same (c₁ := 2) (c₂ := 0)
 
-private theorem writeRootKeyQuot_framedTriple {w totalBits V u₁ idx k q : ℕ} {fe : RootForestEnv}
+/-- `Memory.FramedTriple` specification (`cost ≤ 8`) for `writeRootKeyQuotGenProg`. -/
+theorem writeRootKeyQuot_framedTriple {w totalBits V u₁ idx k q : ℕ} {fe : RootForestEnv}
     {s : Memory.State} (hv : RootForestEnvValid w totalBits V fe s) (hwf : Memory.WellFormed w s)
     (hu : u₁ < fe.numRoots) (hidx : idx < fe.tableCap1) (hk : k < 2 ^ fe.fpBits)
     (hq : q < 2 ^ fe.quot1Bits) :
-    Memory.FramedTriple w s (writeRootKeyQuotGenProg (fe, (u₁, idx, k, q))) 8
-      (forestRegion fe totalBits w) fun _ t => Memory.WellFormed w t ∧ t.frontier = s.frontier ∧
+    Memory.FramedTriple w s (writeRootKeyQuotGenProg (fe, ⟨u₁, idx, k, q⟩)) 8
+      (Set.Ico fe.streamBase (fe.streamBase + packedWords totalBits 1 w)) fun _ t =>
+      Memory.WellFormed w t ∧ t.frontier = s.frontier ∧
       readRootKey fe t.mem u₁ idx = k ∧ readRootQuot fe t.mem u₁ idx = q ∧
       (∀ u' < fe.numRoots, ∀ i' < fe.tableCap1, (u' ≠ u₁ ∨ i' ≠ idx) →
         readRootKey fe t.mem u' i' = readRootKey fe s.mem u' i' ∧
@@ -323,17 +377,20 @@ private def SwapMidPoolPre (w : ℕ) : RootForestEnv × (ℕ × ℕ × ℕ) → 
       RootPoolRep V (rootPoolEnv fe) counts vals s.mem ∧
       u₁ < fe.numRoots ∧ idx < counts u₁ ∧ vLast < V
 
-private theorem realizes_swapMidPoolGen :
-    Realizes .exact swapMidPoolGenProg encode encode SwapMidPoolPre (fun _ _ => 0) := by
-  realize [realizes_mkRootPoolEnvGen, realizes_poolReadValGen, realizes_poolWriteValGen] <;>
+private theorem realizesBounded_swapMidPoolGen :
+    RealizesBounded .exact swapMidPoolGenProg encode encode SwapMidPoolPre (fun _ _ => 0) := by
+  realize [realizesBounded_mkRootPoolEnvGen, realizesBounded_poolReadValGen,
+    realizesBounded_poolWriteValGen] <;>
     try rw [clientState_mkRootPoolEnvGenProg, clientResult_mkRootPoolEnvGenProg]
   · exact match h with | ⟨t, V, _, _, hv, _⟩ => ⟨t, V, hv⟩
   · exact match h with
-      | ⟨t, V, c, vs, hv, hp, hu, hi, _⟩ => ⟨t, V, c, vs, hv.pool, hv.frontier_le, hp, hu, hi⟩
+      | ⟨t, V, c, vs, hv, hp, hu, hi, _⟩ =>
+        ⟨t, V, c, vs, hv.pool, hv.frontier_le, hp, lt_rootPoolEnv_numRoots hu, hi⟩
   · obtain ⟨t, V, c, vs, hv, hp, hu, hi, hvL⟩ := h
+    have hu_p := lt_rootPoolEnv_numRoots hu
     have hpr : _ = s := clientState_width w _ _ ▸
-      (poolReadVal_framedTriple hv.pool hv.frontier_le hp hu hi).post.2
-    exact hpr.symm ▸ ⟨t, V, c, vs, hv.pool, hv.frontier_le, hp, hu, hi, hvL⟩
+      (poolReadVal_framedTriple hv.pool hv.frontier_le hp hu_p hi).post.2
+    exact hpr.symm ▸ ⟨t, V, c, vs, hv.pool, hv.frontier_le, hp, hu_p, hi, hvL⟩
 
 private theorem swapMidPool_framedTriple {w totalBits V u₁ idx vLast : ℕ} {fe : RootForestEnv}
     {counts : ℕ → ℕ} {vals : ℕ → ℕ → ℕ} {s : Memory.State}
@@ -350,12 +407,13 @@ private theorem swapMidPool_framedTriple {w totalBits V u₁ idx vLast : ℕ} {f
         readBitsAt fe.streamBase off width w t.mem =
           readBitsAt fe.streamBase off width w s.mem) := by
   rcases hv.w_eq with rfl
+  have hu_p := lt_rootPoolEnv_numRoots hu
   rw [swapMidPoolGenProg, mkRootPoolEnvGenProg_eq, pure_bind]
-  refine (((poolReadVal_framedTriple hv.pool hv.frontier_le hpool hu hidx).mono le_rfl
+  refine (((poolReadVal_framedTriple hv.pool hv.frontier_le hpool hu_p hidx).mono le_rfl
     fun _ _ ⟨hvDel, hs0⟩ => ?_).bind (c₁ := 6) (c₂ := 8)).frame_mono (Set.empty_union _).subset
   rw [hs0]
   obtain ⟨_, _, _, _, _, _, _, _, _, _, h2n_df⟩ := rootOff_le fe
-  exact (((poolWriteVal_framedTriple hv.pool hwf hv.frontier_le hpool hu hidx hvLast).wellFormed
+  exact (((poolWriteVal_framedTriple hv.pool hwf hv.frontier_le hpool hu_p hidx hvLast).wellFormed
     hwf).mono le_rfl fun _ s1 ⟨⟨hfr1, hpool1, hdis1⟩, hwf1⟩ => Memory.FramedTriple.pure
       ⟨hvDel, hwf1, hfr1, hpool1, Finset.sum_congr rfl fun _ hu' => congrArg (rootSlabPot _ _) <|
         hdis1 _ _ <| Or.inl <| Nat.add_assoc _ _ _ ▸ Nat.add_le_add_left
@@ -367,7 +425,7 @@ private def rootDeleteSwapMidGenProg : RootForestEnv × (ℕ × ℕ × ℕ × �
   | (fe, (u₁, idx, lastIdx, vLast)) => do
     let vDel ← swapMidPoolGenProg (fe, (u₁, idx, vLast))
     let (kLast, qLast) ← readRootKeyQuotGenProg (fe, (u₁, lastIdx))
-    writeRootKeyQuotGenProg (fe, (u₁, idx, kLast, qLast))
+    writeRootKeyQuotGenProg (fe, ⟨u₁, idx, kLast, qLast⟩)
     let se ← mkRootSliceEnvGenProg (fe, u₁)
     btreeUpdateGenProg (se, (kLast, idx))
     pure vDel
@@ -422,7 +480,7 @@ private theorem rootDeleteSwapMid_framedTriple {w totalBits u₁ idx lastIdx vLa
   refine ((swapMidPool_framedTriple hv hwf hpool hu (hc_u.symm ▸ hidx_lt) hvLast).mono le_rfl
     fun _ s1 ⟨hvDel, hwf1, hfr1, hpool1, hpot1, hdis1⟩ => ?_).bind_same (c₁ := 14) (c₂ := 286)
   have hv1 := hv.of_frontier hfr1.ge
-  have hP := pool_write_frame rfl fun _ _ h => hdis1 _ _ (Or.inl (h.trans (Nat.le_add_right _ _)))
+  have hP := pool_write_frame rfl fun _ _ _ h => hdis1 _ _ (Or.inl (h.trans (Nat.le_add_right _ _)))
   have hkq1 := hP.2.2.2 u₁ hu lastIdx hlast_tc
   refine (((readRootKeyQuot_framedTriple hv1 hu hlast_tc).mono le_rfl fun _ t₁ ⟨hkq_r, hs1⟩ =>
     ?_).bind (c₁ := 4) (c₂ := 282)).frame_mono (Set.empty_union _).subset
@@ -473,10 +531,12 @@ private theorem swapMidPool_hv {w totalBits V u₁ idx vLast : ℕ} {fe : RootFo
   hv.of_frontier (clientState_width w _ _ ▸
     (swapMidPool_framedTriple hv hwf hpool hu hidx hvLast).frontier_le)
 
-private theorem realizes_rootDeleteSwapMidGen :
-    Realizes .exact rootDeleteSwapMidGenProg encode encode RootDeleteSwapMidPre (fun _ _ => 0) := by
-  realize [realizes_swapMidPoolGen, realizes_readRootKeyQuotGen, realizes_writeRootKeyQuotGen,
-    realizes_mkRootSliceEnvGen, realizes_btreeUpdateGen]
+private theorem realizesBounded_rootDeleteSwapMidGen :
+    RealizesBounded .exact rootDeleteSwapMidGenProg encode encode
+      RootDeleteSwapMidPre (fun _ _ => 0) := by
+  realize [realizesBounded_swapMidPoolGen, realizesBounded_readRootKeyQuotGen,
+    realizesBounded_writeRootKeyQuotGen, realizesBounded_mkRootSliceEnvGen,
+    realizesBounded_btreeUpdateGen]
   · exact match h with
       | ⟨t, V, c, vs, hv, hp, hu, hi, _, hc_u, hvL, _⟩ => ⟨t, V, c, vs, hv, hp, hu, hc_u ▸ hi, hvL⟩
   · exact match h with
@@ -496,7 +556,7 @@ private theorem realizes_rootDeleteSwapMidGen :
     obtain ⟨_, _, hfr1, _, _, hdis1⟩ := clientState_width _ _ _ ▸
       (swapMidPool_framedTriple hv hmem hp hu (hc_u.symm ▸ hi) hvL).post
     have hv1 := hv.of_frontier hfr1.ge
-    have hP := pool_write_frame rfl fun _ _ h => hdis1 _ _ (Or.inl (h.trans (Nat.le_add_right _ _)))
+    have hP := pool_write_frame rfl fun _ _ _ h => hdis1 _ _ (.inl (h.trans (Nat.le_add_right _ _)))
     have hkq1 := hP.2.2.2 _ hu _ hlast
     rw [clientState_readRootKeyQuotGenProg, clientResult_readRootKeyQuotGenProg,
       clientState_writeRootKeyQuotGenProg, clientState_mkRootSliceEnvGenProg,
@@ -522,9 +582,9 @@ private def HitMidPre (w : ℕ) : RootForestEnv × (ℕ × ℕ × ℕ × ℕ) �
     ∃ totalBits V, RootForestEnvValid w totalBits V fe s ∧ idx < count ∧ count ≤ fe.tableCap1 ∧
       (idx + 1 < count → RootDeleteSwapMidPre w (fe, (u₁, idx, count - 1, vLast)) s)
 
-private theorem realizes_hitMidGen :
-    Realizes .exact hitMidGenProg encode encode HitMidPre (fun _ _ => 0) := by
-  realize [realizes_rootDeleteSwapMidGen]
+private theorem realizesBounded_hitMidGen :
+    RealizesBounded .exact hitMidGenProg encode encode HitMidPre (fun _ _ => 0) := by
+  realize [realizesBounded_rootDeleteSwapMidGen]
   · obtain ⟨_, _, hv, hidx, hc_tc, _⟩ := h
     rcases hv.w_eq with rfl
     exact (Nat.add_le_add_right (hidx.trans_le hc_tc).le 1).trans_lt
@@ -557,9 +617,10 @@ private theorem hitReadPrefix_framedTriple {w totalBits V u₁ idx : ℕ} {fe : 
   exact (hq.mono le_rfl fun _ _ ⟨hq', hs1⟩ =>
     Memory.FramedTriple.pure ⟨Prod.ext hrc hq', hs1⟩).bind_same (c₁ := 2) (c₂ := 0)
 
-private theorem realizes_hitReadPrefixGen :
-    Realizes .exact hitReadPrefixGenProg encode encode RootLocalSlotPre (fun _ _ => 0) := by
-  realize [realizes_readRootHdrGen, realizes_rootKeyQuotOff, realizes_readBitsAtGen]
+private theorem realizesBounded_hitReadPrefixGen :
+    RealizesBounded .exact hitReadPrefixGenProg encode encode RootLocalSlotPre (fun _ _ => 0) := by
+  realize [realizesBounded_readRootHdrGen, realizesBounded_rootKeyQuotOff,
+    realizesBounded_readBitsAtGen]
   · obtain ⟨_, _, hv, hu, _⟩ := h
     rcases hv.w_eq with rfl
     exact (Nat.mul_lt_mul_of_pos_left hu Nat.two_pos).trans (rootForest_subterms_lt_pow hv).2.1
@@ -590,14 +651,15 @@ private theorem hitPopGenProg_eq (fe : RootForestEnv) (u₁ count : ℕ) :
     hitPopGenProg (fe, (u₁, count)) = poolPopBackGenProg (rootPoolEnv fe, (u₁, count)) := by
   rw [hitPopGenProg, mkRootPoolEnvGenProg_eq, pure_bind]
 
-private theorem realizes_hitPopGen :
-    Realizes .exact hitPopGenProg encode encode HitPopPre (fun _ _ => 0) := by
-  realize [realizes_mkRootPoolEnvGen, realizes_poolPopBackGen] <;>
+private theorem realizesBounded_hitPopGen :
+    RealizesBounded .exact hitPopGenProg encode encode HitPopPre (fun _ _ => 0) := by
+  realize [realizesBounded_mkRootPoolEnvGen, realizesBounded_poolPopBackGen] <;>
     try rw [clientState_mkRootPoolEnvGenProg, clientResult_mkRootPoolEnvGenProg]
   · exact match h with | ⟨t, V, _, hv, _⟩ => ⟨t, V, hv⟩
   · exact match h with
       | ⟨t, V, vals, hv, hp, hu, hc, hc1⟩ =>
-        ⟨t, V, _, vals, hv.pool, hv.frontier_le, rootPoolPtrBounds_of_valid hv, hp, hu,
+        ⟨t, V, _, vals, hv.pool, hv.frontier_le, rootPoolPtrBounds_of_valid hv, hp,
+          lt_rootPoolEnv_numRoots hu,
           hc.trans (rootCountsOf_eq_of hu).symm, hc1⟩
 
 private def hitTailGenProg : RootForestEnv × (ℕ × ℕ × ℕ) → Memory.Prog Unit
@@ -613,9 +675,10 @@ private def HitTailPre (w : ℕ) : RootForestEnv × (ℕ × ℕ × ℕ) → Memo
         (extractBTreeSlice (rootSliceEnv fe u₁) fe.nSlice s.mem) mapFn ∧
       u₁ < fe.numRoots ∧ k < 2 ^ fe.fpBits ∧ newCnt < 2 ^ fe.ptrBits
 
-private theorem realizes_hitTailGen :
-    Realizes .exact hitTailGenProg encode encode HitTailPre (fun _ _ => 0) := by
-  realize [realizes_mkRootSliceEnvGen, realizes_btreeDeleteGen, realizes_writeRootHdrGen] <;>
+private theorem realizesBounded_hitTailGen :
+    RealizesBounded .exact hitTailGenProg encode encode HitTailPre (fun _ _ => 0) := by
+  realize [realizesBounded_mkRootSliceEnvGen, realizesBounded_btreeDeleteGen,
+    realizesBounded_writeRootHdrGen] <;>
     try rw [clientState_mkRootSliceEnvGenProg, clientResult_mkRootSliceEnvGenProg]
   · exact match h with | ⟨t, V, _, hv, _, hu, _⟩ => ⟨t, V, hv, hu⟩
   · exact match h with | ⟨t, _, m, hv, hb, hu, hk, _⟩ => ⟨t, d.1.nSlice, m, hv.slice hu, hb, hk⟩
@@ -810,9 +873,10 @@ private theorem hitMid_framedTriple {w totalBits u₁ idx : ℕ} {fe : RootFores
   by_cases hlt : idx + 1 < count
   · rw [hitMidGenProg, ite_eq_left hlt]
     have hkq1_l := hkq1_all u₁ hu (count - 1) hlast_tc
+    obtain ⟨_, _, _, hval_lt⟩ := hcore.pool.root_bounds u₁ (lt_rootPoolEnv_numRoots hu)
     refine (rootDeleteSwapMid_framedTriple hv1 hwf1 hcore.fe_eq hpool1 hu (by omega) hlast_tc
-      (Function.update_self ..) ((hcore.pool.root_bounds u₁ hu).2.2.2 _
-        ((rootCountsOf_eq_of hu).symm ▸ hlast_lt)) (readBitsAt_lt ..)
+      (Function.update_self ..) (hval_lt _ ((rootCountsOf_eq_of hu).symm ▸ hlast_lt))
+      (readBitsAt_lt ..)
       (hkq1_l.2 ▸ congrArg RootForestEnv.quot1Bits hcore.fe_eq ▸
         (hcore.quot_lt u₁ hu _ hlast_lt).trans_le (Nat.le_pow_clog Nat.one_lt_two _))
       ((hhdr1 u₁ hu).2 ▸ hcore.insCount_le u₁ hu)
@@ -883,11 +947,11 @@ private theorem rootDeleteHit_framedTriple {w totalBits u₁ k idx : ℕ} {fe : 
   simp only [hs0, hrcq] at hmc0 ⊢
   rw [hitPopGenProg_eq]
   refine ftBind (c₂ := 578) (poolPopBack_framedTriple hv.pool hwf hv.frontier_le
-    (rootPoolPtrBounds_of_valid hv) hcore.pool hu (rootCountsOf_eq_of hu).symm
-    (Nat.zero_lt_of_lt hidx_cnt)) Set.Subset.rfl
+    (rootPoolPtrBounds_of_valid hv) hcore.pool (lt_rootPoolEnv_numRoots hu)
+    (rootCountsOf_eq_of hu).symm (Nat.zero_lt_of_lt hidx_cnt)) Set.Subset.rfl
     fun _ s1 ⟨hvL, hfr1, hwf1, hpot1, hpool1, hdis1⟩ _ hmc1 => ?_
   have hv1 := hv.of_frontier hfr1.ge
-  have hP := pool_write_frame rfl fun _ _ h => hdis1 _ _ (Or.inl h)
+  have hP := pool_write_frame rfl fun _ _ _ h => hdis1 _ _ (Or.inl h)
   rw [hvL] at hmc1 ⊢
   refine ftBind (c₂ := 278)
     (hitMid_framedTriple hcore hv1 hwf1 hu hidx_cnt hpool1 hP.2.1 hP.2.2.1 hP.2.2.2) Set.Subset.rfl
@@ -906,12 +970,8 @@ private theorem rootDeleteHit_framedTriple {w totalBits u₁ k idx : ℕ} {fe : 
     (hoth4 (2 * u) (by omega) (by omega)).trans ((hD.2.1 u hu').1.trans (hhdr2 u hu').1)
   have hri4 u (h : u < fe.numRoots) : readRootInsCount fe s4.mem u = readRootInsCount fe s.mem u :=
     (hoth4 (2 * u + 1) (by omega) (by omega)).trans ((hD.2.1 u h).2.trans (hhdr2 u h).2)
-  have hcnt4 : rootCountsOf fe s4.mem = hitCounts fe s.mem u₁ count := funext fun u => by
-    rcases eq_or_ne u u₁ with rfl | hne
-    · simpa only [rootCountsOf, hu, ↓reduceIte, readRootCount, rootCountOff, hitCounts,
-        Function.update_self, count] using hrc4
-    · simpa only [rootCountsOf, readRootCount, rootCountOff, hitCounts,
-        Function.update_of_ne hne] using ite_congr rfl (fun hu' => hrc4_oth u hu' hne) fun _ => rfl
+  have hcnt4 : rootCountsOf fe s4.mem = hitCounts fe s.mem u₁ count :=
+    rootCountsOf_update hu hrc4 hrc4_oth
   have := rootOff_le fe
   obtain ⟨hcore4, hmap4_oth, hmap4_u, hquot4⟩ := rootDeleteHit_core_rep hcore hu hmap rfl hidx_cnt
     (rootCount_le_tc hcore hu) hrc4 hrc4_oth hri4 (hcnt4 ▸ hH.2.2.1 _ _ hpool3) (fun u hu' i hi' =>
@@ -947,10 +1007,10 @@ private theorem hit_mid_post {w totalBits u₁ k idx : ℕ} {fe : RootForestEnv}
   obtain ⟨hidx_cnt, _⟩ := (rootMapPrefix_eq_some_iff (hcore.key_inj u₁ hu)).mp hmap
   obtain ⟨hvLast, hfr1, hwf1, _, hpool1, hdis1⟩ := clientResult_width w _ _ ▸
     clientState_width w _ _ ▸ (poolPopBack_framedTriple hv.pool hwf hv.frontier_le
-      (rootPoolPtrBounds_of_valid hv) hcore.pool hu (rootCountsOf_eq_of hu).symm
-      (Nat.zero_lt_of_lt hidx_cnt)).post
+      (rootPoolPtrBounds_of_valid hv) hcore.pool (lt_rootPoolEnv_numRoots hu)
+      (rootCountsOf_eq_of hu).symm (Nat.zero_lt_of_lt hidx_cnt)).post
   have hv1 := hv.of_frontier hfr1.ge
-  have hP := pool_write_frame hv.w_eq fun _ _ h => hdis1 _ _ (Or.inl h)
+  have hP := pool_write_frame hv.w_eq fun _ _ _ h => hdis1 _ _ (Or.inl h)
   obtain ⟨_, _, hfr2, _, _, _, _, hsl2, _, _⟩ := clientState_width w _ _ ▸
     (hitMid_framedTriple hcore hv1 hwf1 hu hidx_cnt hpool1 hP.2.1 hP.2.2.1 hP.2.2.2).post
   dsimp only [s2]
@@ -973,9 +1033,10 @@ private theorem hitReadPrefix_post {U V n R p_min q_min p_max q_max w totalBits 
   ⟨hidx, clientResult_width w _ _ ▸ clientState_width w _ _ ▸
     (hitReadPrefix_framedTriple hv hu (hidx.trans_le (rootCount_le_tc hcore hu))).post⟩
 
-private theorem realizes_rootDeleteHitGen : Realizes .exact rootDeleteHitGenProg encode encode
-    RootDeleteHitPre (fun _ _ => 0) := by
-  realize [realizes_hitReadPrefixGen, realizes_hitPopGen, realizes_hitMidGen, realizes_hitTailGen]
+private theorem realizesBounded_rootDeleteHitGen :
+    RealizesBounded .exact rootDeleteHitGenProg encode encode RootDeleteHitPre (fun _ _ => 0) := by
+  realize [realizesBounded_hitReadPrefixGen, realizesBounded_hitPopGen, realizesBounded_hitMidGen,
+    realizesBounded_hitTailGen]
   · obtain ⟨t, V, _, hv, hu, _, hmap, _, _, _, _, _, _, _, _, hcore⟩ := h
     exact ⟨t, V, hv, hu,
       (hitReadPrefix_post hv hcore hu hmap).1.trans_le (rootCount_le_tc hcore hu)⟩
@@ -987,16 +1048,18 @@ private theorem realizes_rootDeleteHitGen : Realizes .exact rootDeleteHitGenProg
     rcases hv.w_eq with rfl
     obtain ⟨hidx, hr, hs⟩ := hitReadPrefix_post hv hcore hu hmap
     have hc_tc := rootCount_le_tc hcore hu
+    have hu_p := lt_rootPoolEnv_numRoots hu
     rw [hs, hr, hitPopGenProg_eq]
     obtain ⟨hvL, hfr1, _, _, hpool1, hdis1⟩ := clientResult_width _ _ _ ▸
       clientState_width _ _ _ ▸ (poolPopBack_framedTriple hv.pool hmem hv.frontier_le
-        (rootPoolPtrBounds_of_valid hv) hcore.pool hu (rootCountsOf_eq_of hu).symm
+        (rootPoolPtrBounds_of_valid hv) hcore.pool hu_p (rootCountsOf_eq_of hu).symm
         (Nat.zero_lt_of_lt hidx)).post
     have hv1 := hv.of_frontier hfr1.ge
-    have hP := pool_write_frame rfl fun _ _ h => hdis1 _ _ (Or.inl h)
+    have hP := pool_write_frame rfl fun _ _ _ h => hdis1 _ _ (Or.inl h)
     have hlast := Nat.sub_lt (Nat.zero_lt_of_lt hidx) Nat.one_pos
+    obtain ⟨_, _, _, hval_lt⟩ := hcore.pool.root_bounds _ hu_p
     exact ⟨t, V, hv1, hidx, hc_tc, fun hlt => ⟨t, V, _, vals, hv1, hpool1, hu, by omega,
-      hlast.trans_le hc_tc, Function.update_self .., hvL ▸ (hcore.pool.root_bounds _ hu).2.2.2 _
+      hlast.trans_le hc_tc, Function.update_self .., hvL ▸ hval_lt _
         ((rootCountsOf_eq_of hu).symm ▸ hlast), readBitsAt_lt ..,
       (hP.2.2.2 _ hu _ (hlast.trans_le hc_tc)).2 ▸ congrArg RootForestEnv.quot1Bits hcore.fe_eq ▸
         (hcore.quot_lt _ hu _ hlast).trans_le (Nat.le_pow_clog Nat.one_lt_two _),
@@ -1021,18 +1084,19 @@ private theorem realizes_rootDeleteHitGen : Realizes .exact rootDeleteHitGenProg
 /-- Amortized `O(1)` deletion in root `u₁`: deletes `k` if present, returning `⟨1, qDel, vDel⟩` on
 hit and `⟨0, 0, 0⟩` on miss, with `memoryCost prog s + rootForestPot fe t.mem ≤
 rootForestPot fe s.mem + 1044` (lifting to `O(memoryCost + 1)` native Word-RAM instructions via
-`realizes_rootDeleteGen`). -/
+`realizesBounded_rootDeleteGen`). -/
 def rootDeleteGenProg : RootForestEnv × (ℕ × ℕ) → Memory.Prog RootQueryResult
   | (fe, (u₁, k)) => do
     let se ← mkRootSliceEnvGenProg (fe, u₁)
     let (hit, idx) ← btreeLookupGenProg (se, k)
     if hit = 1 then rootDeleteHitGenProg (fe, ⟨u₁, k, idx⟩) else pure ⟨0, 0, 0⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `rootDeleteGenProg` over
-`RootPointOpPre`. -/
-theorem realizes_rootDeleteGen :
-    Realizes .exact rootDeleteGenProg encode encode RootPointOpPre (fun _ _ => 0) := by
-  realize [realizes_mkRootSliceEnvGen, realizes_btreeLookupGen, realizes_rootDeleteHitGen] <;>
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`rootDeleteGenProg` over `RootPointOpPre`. -/
+theorem realizesBounded_rootDeleteGen :
+    RealizesBounded .exact rootDeleteGenProg encode encode RootPointOpPre (fun _ _ => 0) := by
+  realize [realizesBounded_mkRootSliceEnvGen, realizesBounded_btreeLookupGen,
+    realizesBounded_rootDeleteHitGen] <;>
     try rw [clientState_mkRootSliceEnvGenProg, clientResult_mkRootSliceEnvGenProg]
   · exact match h with | ⟨_, V, _, _, _, _, _, _, t, _, _, hv, _, hu, _⟩ => ⟨t, V, hv, hu⟩
   · exact match h with
@@ -1117,8 +1181,8 @@ end StorageRepVars
 /-- `Memory.FramedTriple` specification (`cost ≤ 36 * fe.slabSize + 852`, amortized
 `memoryCost prog s + rootForestPot fe t.mem ≤ rootForestPot fe s.mem + 1044`) for
 `rootDeleteGenProg`, matching `StorageTable.delete` inside `RootStorageRep` while framing disjoint
-bitstream bits, and `realizes_rootDeleteGen` lifts the cost bounds to `O(memoryCost + 1)` native
-Word-RAM instructions. -/
+bitstream bits, and `realizesBounded_rootDeleteGen` lifts the cost bounds to `O(memoryCost + 1)`
+native Word-RAM instructions. -/
 theorem rootDeleteGenProg_framedTriple {U V n R p_min q_min p_max q_max w totalBits : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} {fe : RootForestEnv}
     {rootsTbl : Fin ((canonicalSchedule h).numNodes 1) → StorageTable

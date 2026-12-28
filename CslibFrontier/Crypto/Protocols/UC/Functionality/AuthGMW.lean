@@ -31,7 +31,8 @@ committed OT and broadcast.
 | State:   cap := cap k, wires : N -> Option Bool, inputVal : N -> Fin n -> ...,   |
 |          wireCmd : N -> Fin n -> Option (AuthGMWWireOp n),                       |
 |          openVote : N -> Fin n -> Fin n -> Bool,                                 |
-|          opened : N -> Fin n -> Bool, aborted := false.                          |
+|          opened : N -> Fin n -> Bool, aborted := false,                          |
+|          canAbort := decide C.Nonempty.                                          |
 +----------------------------------------------------------------------------------+
 | Party i -- AuthGMWInput n:                                                       |
 |   commitInput w owner b: if w < cap && wireCmd w i = none, record wireCmd w i    |
@@ -52,7 +53,7 @@ committed OT and broadcast.
 |                          evalWireOp w op = some v, set wires w := some v.        |
 |   deliverOpen w r:       if w < cap && !aborted && wires w is some &&            |
 |                          all parties voted openTo w r, set opened w r := true.   |
-|   abort:                 set aborted := true; return .ack.                       |
+|   abort:                 if canAbort, set aborted := true; return .ack.          |
 +----------------------------------------------------------------------------------+
 ```
 
@@ -67,9 +68,12 @@ committed OT and broadcast.
   all `n` parties (preventing a corrupted party from hijacking an honest party's wire or opening
   an internal wire). Backdoor queries return only vote/defined/opened/aborted flags, never wire
   bit values; a party learns an opened bit only through its own `queryOpen` port.
-* *Selective abort with persistent openings.* Already-opened wires remain readable after `abort`
-  (`opened w i` is checked before `aborted`), matching `fsfe`'s persistent delivery semantics;
-  future `deliverWire` and `deliverOpen` calls become no-ops.
+* *Selective abort with persistent openings.* Backdoor `abort` is enabled only when at least one
+  party is statically corrupted (`canAbort := decide C.Nonempty`); under `C = ∅` (all parties
+  honest), backdoor `abort` is a no-op and honest parties never observe `some .aborted`. When
+  `C.Nonempty`, already-opened wires remain readable after `abort` (`opened w i` is checked before
+  `aborted`), matching `fsfe`'s persistent delivery semantics, while future `deliverWire` and
+  `deliverOpen` calls become no-ops.
 
 ## How to audit this file
 
@@ -81,6 +85,7 @@ theorem mentioning `fAuthGMW` depends on `AuthGMWGateOp`, `AuthGMWWireOp`, `Auth
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.AuthGMWGateOp`, `Cslib.Crypto.Protocols.UC.AuthGMWWireOp`,
+  `Cslib.Crypto.Protocols.UC.AuthGMWWireOp.eval`,
   `Cslib.Crypto.Protocols.UC.AuthGMWWireOp.deps`, `Cslib.Crypto.Protocols.UC.AuthGMWInput`,
   `Cslib.Crypto.Protocols.UC.AuthGMWOutput`, `Cslib.Crypto.Protocols.UC.AuthGMWBackQ`,
   `Cslib.Crypto.Protocols.UC.AuthGMWBackR`, `Cslib.Crypto.Protocols.UC.AuthGMWState`: request,
@@ -92,11 +97,18 @@ theorem mentioning `fAuthGMW` depends on `AuthGMWGateOp`, `AuthGMWWireOp`, `Auth
 
 * `Cslib.Crypto.Protocols.UC.AuthGMWWireOp.inBounds_iff_deps`,
   `Cslib.Crypto.Protocols.UC.AuthGMWWireOp.depsReady_eq`,
+  `Cslib.Crypto.Protocols.UC.AuthGMWWireOp.eval_state`,
+  `Cslib.Crypto.Protocols.UC.AuthGMWWireOp.eval_congr`,
   `Cslib.Crypto.Protocols.UC.AuthGMWState.evalWireOp_isSome_iff_deps`,
   `Cslib.Crypto.Protocols.UC.AuthGMWState.onInput_frame`,
+  `Cslib.Crypto.Protocols.UC.AuthGMWState.onInput_canAbort`,
   `Cslib.Crypto.Protocols.UC.AuthGMWState.onBackdoor_fields`,
-  `Cslib.Crypto.Protocols.UC.AuthGMWState.onBackdoor_deliverOpen_eq_self`: shared transition frame
-  and wire-evaluation lemmas.
+  `Cslib.Crypto.Protocols.UC.AuthGMWState.onBackdoor_abort_of_canAbort`,
+  `Cslib.Crypto.Protocols.UC.AuthGMWState.onBackdoor_abort_of_not_canAbort`,
+  `Cslib.Crypto.Protocols.UC.AuthGMWState.onBackdoor_deliverOpen_eq_self`,
+  `Cslib.Crypto.Protocols.UC.fAuthGMW_init_abort_of_nonempty`,
+  `Cslib.Crypto.Protocols.UC.fAuthGMW_init_abort_empty`: shared transition frame, corruption-gated
+  abort, and wire-evaluation lemmas.
 * `Cslib.Crypto.Protocols.UC.fAuthGMW_isBounded`,
   `Cslib.Crypto.Protocols.UC.fAuthGMW_polyBounded`: zero-call budget bounds for `fAuthGMW`.
 
@@ -190,6 +202,8 @@ structure AuthGMWState (n : ℕ) : Type where
   opened : ℕ → Fin n → Bool := fun _ _ => false
   /-- Whether the functionality has been aborted. -/
   aborted : Bool := false
+  /-- Whether backdoor `.abort` is enabled (`decide C.Nonempty` captured at initialization). -/
+  canAbort : Bool := false
 
 /-! ### Pure transitions and ideal functionality -/
 
@@ -206,6 +220,13 @@ def AuthGMWState.evalWireOp {n : ℕ} (s : AuthGMWState n) (w : ℕ) : AuthGMWWi
     match s.wires w₁, s.wires w₂ with
     | some a, some b => some (a && b)
     | _, _ => none
+
+/-- Evaluate a wire-defining operation against abstract `wires` and `inputVal` lookup tables,
+delegating to `AuthGMWState.evalWireOp` so gate semantics have one implementation across all
+state representations. -/
+def AuthGMWWireOp.eval {n : ℕ} (wires : ℕ → Option Bool) (inputVal : ℕ → Fin n → Option Bool)
+    (w : ℕ) (op : AuthGMWWireOp n) : Option Bool :=
+  AuthGMWState.evalWireOp { cap := 0, wires := wires, inputVal := inputVal } w op
 
 /-- Pure party-port step of `fAuthGMW`. Input/gate votes are write-once per `(w, i)`; opening votes
 are monotone; `queryOpen` prioritizes already-delivered openings over `aborted`. -/
@@ -241,7 +262,8 @@ def AuthGMWState.onInput {n : ℕ} (i : Fin n) (x : AuthGMWInput n) (s : AuthGMW
     else (none, s)
 
 /-- Pure backdoor step of `fAuthGMW`. Queries never leak wire values; `deliverWire` and
-`deliverOpen` require unanimous party votes and `!s.aborted`; `abort` is sticky. -/
+`deliverOpen` require unanimous party votes and `!s.aborted`; `abort` is sticky when `s.canAbort`
+holds (some party is corrupted) and a no-op otherwise. -/
 def AuthGMWState.onBackdoor {n : ℕ} (q : AuthGMWBackQ n) (s : AuthGMWState n) :
     AuthGMWBackR n × AuthGMWState n :=
   match q with
@@ -267,13 +289,13 @@ def AuthGMWState.onBackdoor {n : ℕ} (q : AuthGMWBackQ n) (s : AuthGMWState n) 
     if w < s.cap ∧ !s.aborted ∧ (s.wires w).isSome ∧ ∀ i : Fin n, s.openVote w r i = true then
       (.ack, { s with opened := fun w' r' => if w' = w ∧ r' = r then true else s.opened w' r' })
     else (.ack, s)
-  | .abort => (.ack, { s with aborted := true })
+  | .abort => if s.canAbort then (.ack, { s with aborted := true }) else (.ack, s)
 
 /-- The `n`-party authenticated committed-wire-share ideal functionality `fAuthGMW n cap`. -/
 def fAuthGMW (n : ℕ) (cap : ℕ → ℕ) :
     IdealFunctionality n (AuthGMWInput n) AuthGMWOutput (AuthGMWBackQ n) (AuthGMWBackR n) where
   State := AuthGMWState n
-  init κ _ := pure { cap := cap κ }
+  init κ C := pure { cap := cap κ, canAbort := decide C.Nonempty }
   onInput i x s := pure (s.onInput i x)
   onBackdoor q s := pure (s.onBackdoor q)
 
@@ -309,6 +331,36 @@ theorem AuthGMWWireOp.depsReady_eq {n : ℕ} (ready : List ℕ) {f : ℕ → Boo
     cases g <;>
       simp only [AuthGMWWireOp.depsReady, AuthGMWWireOp.deps, List.all_cons, List.all_nil,
         Bool.and_true, hf]
+
+/-- Evaluating `op` against `s.wires` and `s.inputVal` equals `s.evalWireOp w op`. -/
+theorem AuthGMWWireOp.eval_state {n : ℕ} (s : AuthGMWState n) (w : ℕ) (op : AuthGMWWireOp n) :
+    op.eval s.wires s.inputVal w = s.evalWireOp w op := by
+  cases op with
+  | input _ => rfl
+  | gate g => cases g <;> rfl
+
+/-- `AuthGMWWireOp.eval` depends only on `inputVal w owner` (for `.input owner`) and `wires u` for
+`u ∈ op.deps` (for `.gate`). -/
+theorem AuthGMWWireOp.eval_congr {n : ℕ}
+    {wires₁ wires₂ : ℕ → Option Bool} {inputVal₁ inputVal₂ : ℕ → Fin n → Option Bool}
+    {w : ℕ} {op : AuthGMWWireOp n}
+    (hw : ∀ u ∈ op.deps, wires₁ u = wires₂ u)
+    (hi : ∀ owner, op = .input owner → inputVal₁ w owner = inputVal₂ w owner) :
+    op.eval wires₁ inputVal₁ w = op.eval wires₂ inputVal₂ w := by
+  cases op with
+  | input owner => exact hi owner rfl
+  | gate g =>
+    cases g with
+    | const _ => rfl
+    | not w₁ =>
+      simp only [AuthGMWWireOp.eval, AuthGMWState.evalWireOp,
+        hw w₁ (List.mem_singleton.mpr rfl)]
+    | xor w₁ w₂ =>
+      simp only [AuthGMWWireOp.eval, AuthGMWState.evalWireOp,
+        hw w₁ List.mem_cons_self, hw w₂ (List.mem_cons_of_mem _ List.mem_cons_self)]
+    | and w₁ w₂ =>
+      simp only [AuthGMWWireOp.eval, AuthGMWState.evalWireOp,
+        hw w₁ List.mem_cons_self, hw w₂ (List.mem_cons_of_mem _ List.mem_cons_self)]
 
 /-- `s.evalWireOp w op` succeeds iff the owner's input bit (for `.input`) or every dependency wire
 (for `.gate`) is defined in `s`. -/
@@ -404,6 +456,11 @@ theorem AuthGMWState.onInput_frame {n : ℕ} (i : Fin n) (x : AuthGMWInput n)
       exact ⟨rfl, rfl, rfl, rfl, fun _ _ _ => rfl, fun _ _ _ => rfl, fun _ _ _ _ => rfl,
         fun h0 => ⟨fun _ _ _ h => h, h0⟩, fun _ _ _ h => h⟩
 
+/-- Party-port transitions never modify `canAbort`. -/
+theorem AuthGMWState.onInput_canAbort {n : ℕ} (i : Fin n) (x : AuthGMWInput n)
+    (s : AuthGMWState n) : (s.onInput i x).2.canAbort = s.canAbort := by
+  cases x <;> dsimp only [AuthGMWState.onInput] <;> split_ifs <;> rfl
+
 /-- Backdoor transitions never modify `cap`, `wireCmd`, `inputVal`, or `openVote`. -/
 theorem AuthGMWState.onBackdoor_fields {n : ℕ} (q : AuthGMWBackQ n) (s : AuthGMWState n) :
     let s' := (s.onBackdoor q).2
@@ -415,10 +472,37 @@ theorem AuthGMWState.onBackdoor_fields {n : ℕ} (q : AuthGMWBackQ n) (s : AuthG
     split_ifs
     · cases s.evalWireOp _ _ <;> exact ⟨rfl, rfl, rfl, rfl⟩
     · exact ⟨rfl, rfl, rfl, rfl⟩
-  | deliverOpen _ _ | queryWire _ _ | queryOpen _ _ =>
+  | deliverOpen _ _ | queryWire _ _ | queryOpen _ _ | abort =>
     dsimp only [AuthGMWState.onBackdoor]
     split_ifs <;> exact ⟨rfl, rfl, rfl, rfl⟩
-  | abort => exact ⟨rfl, rfl, rfl, rfl⟩
+
+/-- When `s.canAbort = true`, backdoor `.abort` sets `aborted := true`. -/
+theorem AuthGMWState.onBackdoor_abort_of_canAbort {n : ℕ} {s : AuthGMWState n}
+    (h : s.canAbort = true) :
+    s.onBackdoor .abort = (.ack, { s with aborted := true }) := by
+  simp only [AuthGMWState.onBackdoor, h, ↓reduceIte]
+
+/-- When `s.canAbort = false`, backdoor `.abort` is a no-op leaving `s` unchanged. -/
+theorem AuthGMWState.onBackdoor_abort_of_not_canAbort {n : ℕ} {s : AuthGMWState n}
+    (h : s.canAbort = false) :
+    s.onBackdoor .abort = (.ack, s) := by
+  simp only [AuthGMWState.onBackdoor, h, Bool.false_eq_true, ↓reduceIte]
+
+/-- Positive abort unit lemma: when `C.Nonempty`, `fAuthGMW.init κ C` enables `.abort`, so
+backdoor `.abort` succeeds and sets `aborted = true`. -/
+theorem fAuthGMW_init_abort_of_nonempty {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin n)}
+    (hC : C.Nonempty) :
+    ((fAuthGMW n cap).init κ C >>= fun s => (fAuthGMW n cap).onBackdoor .abort s) =
+      pure (.ack, { cap := cap κ, aborted := true, canAbort := true }) := by
+  simp only [fAuthGMW, pure_bind, AuthGMWState.onBackdoor, decide_eq_true hC, ↓reduceIte]
+
+/-- Negative abort unit lemma: when `C = ∅`, `fAuthGMW.init κ ∅` disables `.abort`, so backdoor
+`.abort` is a no-op leaving `aborted = false`. -/
+theorem fAuthGMW_init_abort_empty {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) :
+    ((fAuthGMW n cap).init κ ∅ >>= fun s => (fAuthGMW n cap).onBackdoor .abort s) =
+      pure (.ack, { cap := cap κ, aborted := false, canAbort := false }) := by
+  simp only [fAuthGMW, pure_bind, AuthGMWState.onBackdoor,
+    decide_eq_false Finset.not_nonempty_empty, Bool.false_eq_true, ↓reduceIte]
 
 /-- `queryOpen` never modifies the functionality state. -/
 theorem AuthGMWState.onInput_queryOpen_snd {n : ℕ} (i : Fin n) (w : ℕ) (s : AuthGMWState n) :
@@ -482,6 +566,33 @@ theorem fAuthGMW_polyBounded (n : ℕ) (cap : ℕ → ℕ) :
     (fAuthGMW n cap).toProtocol.PolyBounded 0 := fun κ C => by
   rw [Polynomial.eval_zero]
   exact fAuthGMW_isBounded n cap κ C
+
+/-! ### Checked positive and negative abort boundary witnesses -/
+
+/- Positive (`C = {1}` nonempty) vs negative (`C = ∅` empty) abort boundary witnesses for
+`fAuthGMW 2`: when a corrupted party is present, backdoor `.abort` sets `aborted = true` so honest
+party `0`'s `queryWire 0` and `queryOpen 0` return `some .aborted`; when `C = ∅`, backdoor `.abort`
+is a no-op leaving `aborted = false` and `queryWire 0` / `queryOpen 0` at `none`. -/
+private example :
+    let cap : ℕ → ℕ := fun _ => 2
+    let sCor : AuthGMWState 2 := { cap := 2, aborted := true, canAbort := true }
+    let sHon : AuthGMWState 2 := { cap := 2, aborted := false, canAbort := false }
+    ((fAuthGMW 2 cap).init 0 {1} >>= fun s => (fAuthGMW 2 cap).onBackdoor .abort s) =
+      pure (.ack, sCor) ∧
+    (sCor.onInput 0 (.queryWire 0)).1 = some .aborted ∧
+    (sCor.onInput 0 (.queryOpen 0)).1 = some .aborted ∧
+    ((fAuthGMW 2 cap).init 0 ∅ >>= fun s => (fAuthGMW 2 cap).onBackdoor .abort s) =
+      pure (.ack, sHon) ∧
+    (sHon.onInput 0 (.queryWire 0)).1 = none ∧
+    (sHon.onInput 0 (.queryOpen 0)).1 = none ∧
+    (AuthGMWState.onBackdoor .abort { cap := 2, canAbort := false : AuthGMWState 2 }).2.aborted =
+      false :=
+  ⟨fAuthGMW_init_abort_of_nonempty (fun _ => 2) 0 ⟨1, by decide⟩,
+    rfl, rfl,
+    fAuthGMW_init_abort_empty (fun _ => 2) 0,
+    rfl, rfl,
+    congrArg (fun p : AuthGMWBackR 2 × AuthGMWState 2 => p.2.aborted)
+      (AuthGMWState.onBackdoor_abort_of_not_canAbort (s := { cap := 2, canAbort := false }) rfl)⟩
 
 end Cslib.Crypto.Protocols.UC
 

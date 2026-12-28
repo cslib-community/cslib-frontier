@@ -57,10 +57,12 @@ automorphism API in `CslibFrontier.Crypto.Computational.RLWE.Automorphism`:
 * `Cslib.Crypto.RLWE.CKKS.embedInt_eq_canonicalEmbedReal`,
   `Cslib.Crypto.RLWE.CKKS.embedInt_automorph_neg_one`,
   `Cslib.Crypto.RLWE.CKKS.decode_encode_error_le`,
-  `Cslib.Crypto.RLWE.CKKS.norm_embedInt_encode_sub_le`.
+  `Cslib.Crypto.RLWE.CKKS.norm_embedInt_encode_sub_le`,
+  `Cslib.Crypto.RLWE.CKKS.norm_embedInt_encode_add_sub_le_of_coeff_le`.
 * `Cslib.Crypto.RLWE.CKKS.abs_coeffs_int_le_of_approx`,
   `Cslib.Crypto.RLWE.CKKS.norm_mul_approx_add_le`, `Cslib.Crypto.RLWE.CKKS.norm_decode_sub_le`,
-  `Cslib.Crypto.RLWE.CKKS.exists_rescale_real_error_le`: coefficient, slotwise product, decoding,
+  `Cslib.Crypto.RLWE.CKKS.exists_rescale_real_error_le`,
+  `Cslib.Crypto.RLWE.CKKS.norm_embedInt_rescale_sub_le`: coefficient, slotwise product, decoding,
   and rescaling error estimates shared by the single-key, RNS, and multi-key CKKS modules.
 
 ## Scope
@@ -718,48 +720,56 @@ theorem decode_automorph_neg_one {d : ℕ} (hd : d ≠ 0) (Δ : ℝ)
     embedInt_automorph_neg_one, star_mul', star_inv₀, Complex.star_def, Complex.conj_ofReal,
     mul_comm]
 
+/-- Unscaled encode-embedding approximation bound: for any real scale `Δ`,
+`‖σ(encode hm Δ z) j - Δ * z j‖ ≤ d / 2`. -/
+theorem norm_embedInt_encode_sub_le {m : ℕ} (hm : 1 ≤ m) (Δ : ℝ)
+    (z : Fin (2 ^ m / 2) → ℂ) (j : Fin (2 ^ m / 2)) :
+    ‖embedInt (pow_ne_zero m two_ne_zero) (encode hm Δ z) j - (Δ : ℂ) * z j‖ ≤
+      ((2 ^ m : ℕ) : ℝ) / 2 := by
+  let r : Negacyclic ℝ (2 ^ m) := (canonicalEmbedRealEquiv hm).symm z
+  let err : Negacyclic ℝ (2 ^ m) := mapPoly (Int.castRingHom ℝ) (encode hm Δ z) - Δ • r
+  have hr : canonicalEmbed (2 ^ m) (pow_ne_zero m two_ne_zero)
+      (mapPoly Complex.ofRealHom r) j = z j :=
+    congrFun ((canonicalEmbedRealEquiv hm).apply_symm_apply z) j
+  have hsub : embedInt (pow_ne_zero m two_ne_zero) (encode hm Δ z) j - (Δ : ℂ) * z j =
+      canonicalEmbed (2 ^ m) (pow_ne_zero m two_ne_zero) (mapPoly Complex.ofRealHom err) j := by
+    rw [embedInt_eq_canonicalEmbedReal, canonicalEmbedReal_apply]
+    simp only [err, map_sub, mapPoly_smul, Complex.ofRealHom_eq_coe, canonicalEmbed_smul,
+      Pi.sub_apply, Pi.smul_apply, smul_eq_mul, hr]
+  have herr_coeff : ∀ k : Fin (2 ^ m), ‖(mapPoly Complex.ofRealHom err).coeffs k‖ ≤ 1 / 2 :=
+    fun k => by
+      rw [show (mapPoly Complex.ofRealHom err).coeffs k =
+          ((((round (Δ * r.coeffs k) : ℤ) : ℝ) - Δ * r.coeffs k : ℝ) : ℂ) by
+            simp [err, encode, r],
+        Complex.norm_real, Real.norm_eq_abs, abs_sub_comm]
+      exact abs_sub_round (Δ * r.coeffs k)
+  rw [hsub]
+  exact (norm_canonicalEmbed_le _ _ _ herr_coeff j).trans_eq (by ring)
+
 /-- CKKS encode-decode approximation bound: for `Δ > 0`, encoding and immediately decoding `z`
 incurs slotwise error at most `d / (2 * Δ)`. -/
 theorem decode_encode_error_le {m : ℕ} (hm : 1 ≤ m) {Δ : ℝ} (hΔ : 0 < Δ)
     (z : Fin (2 ^ m / 2) → ℂ) (j : Fin (2 ^ m / 2)) :
     ‖decode (pow_ne_zero m two_ne_zero) Δ (encode hm Δ z) j - z j‖ ≤
       ((2 ^ m : ℕ) : ℝ) / (2 * Δ) := by
-  let r : Negacyclic ℝ (2 ^ m) := (canonicalEmbedRealEquiv hm).symm z
-  let p : Negacyclic ℤ (2 ^ m) := encode hm Δ z
-  let err : Negacyclic ℝ (2 ^ m) := mapPoly (Int.castRingHom ℝ) p - Δ • r
   have hΔC : (Δ : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr hΔ.ne'
-  have hr : canonicalEmbed (2 ^ m) (pow_ne_zero m two_ne_zero)
-      (mapPoly Complex.ofRealHom r) j = z j :=
-    congrFun ((canonicalEmbedRealEquiv hm).apply_symm_apply z) j
-  have hsub : decode (pow_ne_zero m two_ne_zero) Δ p j - z j = ((Δ : ℂ)⁻¹) *
-      canonicalEmbed (2 ^ m) (pow_ne_zero m two_ne_zero) (mapPoly Complex.ofRealHom err) j := by
-    rw [decode_apply, ← embedInt_apply, embedInt_eq_canonicalEmbedReal, canonicalEmbedReal_apply]
-    simp only [err, map_sub, mapPoly_smul, Complex.ofRealHom_eq_coe, canonicalEmbed_smul,
-      Pi.sub_apply, Pi.smul_apply, smul_eq_mul, hr]
-    field_simp [hΔC]
-  have herr_coeff : ∀ k : Fin (2 ^ m), ‖(mapPoly Complex.ofRealHom err).coeffs k‖ ≤ 1 / 2 :=
-    fun k => by
-      rw [show (mapPoly Complex.ofRealHom err).coeffs k =
-          ((((round (Δ * r.coeffs k) : ℤ) : ℝ) - Δ * r.coeffs k : ℝ) : ℂ) by
-            simp [err, p, encode, r],
-        Complex.norm_real, Real.norm_eq_abs, abs_sub_comm]
-      exact abs_sub_round (Δ * r.coeffs k)
-  rw [hsub, norm_mul, norm_inv, Complex.norm_real, Real.norm_eq_abs, abs_of_pos hΔ]
-  exact (mul_le_mul_of_nonneg_left (norm_canonicalEmbed_le _ _ _ herr_coeff j)
+  rw [show decode (pow_ne_zero m two_ne_zero) Δ (encode hm Δ z) j - z j = ((Δ : ℂ)⁻¹) *
+        (embedInt (pow_ne_zero m two_ne_zero) (encode hm Δ z) j - (Δ : ℂ) * z j) by
+      rw [decode_apply, ← embedInt_apply, mul_sub, inv_mul_cancel_left₀ hΔC],
+    norm_mul, norm_inv, Complex.norm_real, Real.norm_eq_abs, abs_of_pos hΔ]
+  exact (mul_le_mul_of_nonneg_left (norm_embedInt_encode_sub_le hm Δ z j)
     (inv_nonneg.mpr hΔ.le)).trans_eq (by ring)
 
-/-- Unscaled encode-embedding approximation bound: `‖σ(encode hm Δ z) j - Δ * z j‖ ≤ d / 2`. -/
-theorem norm_embedInt_encode_sub_le {m : ℕ} (hm : 1 ≤ m) {Δ : ℝ} (hΔ : 0 < Δ)
-    (z : Fin (2 ^ m / 2) → ℂ) (j : Fin (2 ^ m / 2)) :
-    ‖embedInt (pow_ne_zero m two_ne_zero) (encode hm Δ z) j - (Δ : ℂ) * z j‖ ≤
-      ((2 ^ m : ℕ) : ℝ) / 2 := by
-  have hΔC : (Δ : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr hΔ.ne'
-  rw [show embedInt (pow_ne_zero m two_ne_zero) (encode hm Δ z) j - (Δ : ℂ) * z j =
-      (Δ : ℂ) * (decode (pow_ne_zero m two_ne_zero) Δ (encode hm Δ z) j - z j) by
-        simp only [decode_apply, embedInt_apply]; field_simp [hΔC],
-    norm_mul, Complex.norm_real, Real.norm_eq_abs, abs_of_pos hΔ]
-  exact (mul_le_mul_of_nonneg_left (decode_encode_error_le hm hΔ z j) hΔ.le).trans_eq
-    (by field_simp [hΔ.ne'])
+/-- Unscaled noisy-encoding approximation bound: if `|e.coeffs i| ≤ B` for every `i`, then
+`‖σ(encode hm Δ z + e) j - Δ * z j‖ ≤ d / 2 + d * B` for any real scale `Δ`. -/
+theorem norm_embedInt_encode_add_sub_le_of_coeff_le {m : ℕ} (hm : 1 ≤ m) (Δ : ℝ) {B : ℝ}
+    (z : Fin (2 ^ m / 2) → ℂ) (e : Negacyclic ℤ (2 ^ m))
+    (he : ∀ i : Fin (2 ^ m), |(e.coeffs i : ℝ)| ≤ B) (j : Fin (2 ^ m / 2)) :
+    ‖embedInt (pow_ne_zero m two_ne_zero) (encode hm Δ z + e) j - (Δ : ℂ) * z j‖ ≤
+      ((2 ^ m : ℕ) : ℝ) / 2 + ((2 ^ m : ℕ) : ℝ) * B := by
+  rw [map_add, Pi.add_apply, add_sub_right_comm]
+  exact (norm_add_le _ _).trans (add_le_add (norm_embedInt_encode_sub_le hm Δ z j)
+    (norm_embedInt_le (pow_ne_zero m two_ne_zero) e he j))
 
 /-! ### Shared Error Estimates -/
 
@@ -819,5 +829,30 @@ theorem exists_rescale_real_error_le {d : ℕ} (hd : d ≠ 0) (q q' : ℕ) (e' v
     exact_mod_cast hnear i
   exact ⟨e_rs, by simp [e_rs], he,
     fun j => norm_canonicalEmbed_le d hd _ (fun k => by simpa using he k) j⟩
+
+/-- Pointwise canonical-embedding error transport across `CKKS.rescale q q'`: scales the input
+slotwise error `E_in` by `q' / q` and adds the rounding-error bound `B_rs` at output scale
+`((q' : ℝ) / (q : ℝ)) * Δ`. -/
+theorem norm_embedInt_rescale_sub_le {d q q' : ℕ} (hd : d ≠ 0) {Δ E_in B_rs : ℝ}
+    (v v' : Negacyclic ℤ d) (e_rs : Negacyclic ℝ d)
+    (target : Fin (d / 2) → ℂ)
+    (hv'_eq : mapPoly (Int.castRingHom ℝ) v' =
+      ((q' : ℝ) / (q : ℝ)) • mapPoly (Int.castRingHom ℝ) v + e_rs)
+    (j : Fin (d / 2))
+    (hE : ‖embedInt hd v j - (Δ : ℂ) * target j‖ ≤ E_in)
+    (he_rs : ‖canonicalEmbed d hd (mapPoly Complex.ofRealHom e_rs) j‖ ≤ B_rs) :
+    ‖embedInt hd v' j - ((((q' : ℝ) / (q : ℝ)) * Δ : ℝ) : ℂ) * target j‖ ≤
+      (q' : ℝ) / (q : ℝ) * E_in + B_rs := by
+  let r : ℝ := (q' : ℝ) / (q : ℝ)
+  rw [show embedInt hd v' j - ((r * Δ : ℝ) : ℂ) * target j =
+      (r : ℂ) * (embedInt hd v j - (Δ : ℂ) * target j) +
+        canonicalEmbed d hd (mapPoly Complex.ofRealHom e_rs) j by
+    simp only [embedInt_eq_canonicalEmbedReal, canonicalEmbedReal_apply, hv'_eq, map_add,
+      mapPoly_smul, Complex.ofRealHom_eq_coe, canonicalEmbed_smul, Pi.add_apply, Pi.smul_apply,
+      smul_eq_mul, Complex.ofReal_mul, r]
+    ring]
+  refine (norm_add_le _ _).trans (add_le_add ?_ he_rs)
+  simpa [r, abs_of_nonneg (by positivity : 0 ≤ r)] using
+    mul_le_mul_of_nonneg_left hE (by positivity : 0 ≤ r)
 
 end Cslib.Crypto.RLWE.CKKS

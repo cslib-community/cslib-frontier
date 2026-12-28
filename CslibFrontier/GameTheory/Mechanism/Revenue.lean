@@ -45,6 +45,9 @@ formalized. Measurability and boundedness of the allocation rule are explicit hy
 
 * `SingleParameter.HasValueDensity.h_pos`: a nonzero valuation measure with a density on
   `[0, h]` has `0 < h`.
+* `SingleParameter.norm_myersonPayment_le`: pointwise norm bound
+  `‖myersonPayment x v i‖ ≤ 2 * B * v i` for `0 ≤ v i` and
+  `|x (Function.update v i z) i| ≤ B` along `[0, v i]`.
 * `SingleParameter.integral_myersonPayment_eq`: for one bidder, expected Myerson payment equals
   expected virtual surplus.
 * `SingleParameter.integral_sum_myersonPayment_eq`: expected revenue of Myerson's payments equals
@@ -100,21 +103,32 @@ theorem measurable_myersonPayment (i : ι) (hx : Measurable fun v => x v i) :
     (measurable_intervalIntegral (G := fun v z => x (Function.update v i z) i)
       (hx.comp measurable_update') measurable_const (measurable_pi_apply i))
 
+omit [Fintype ι] [∀ i, IsProbabilityMeasure (μ i)] in
+/-- Pointwise norm bound on Myerson's payment: for a bid profile `v` with `0 ≤ v i`, if bidder
+`i`'s allocation along `[0, v i]` satisfies `|x (Function.update v i z) i| ≤ B`, then
+`‖myersonPayment x v i‖ ≤ 2 * B * v i`. -/
+theorem norm_myersonPayment_le {v : ι → ℝ} {i : ι} (hvi : 0 ≤ v i)
+    (hB : ∀ z ∈ Icc 0 (v i), |x (Function.update v i z) i| ≤ B) :
+    ‖myersonPayment x v i‖ ≤ 2 * B * v i := by
+  have h1 : ‖v i * x v i‖ ≤ v i * B := by
+    rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg hvi]
+    simpa only [Function.update_eq_self] using
+      mul_le_mul_of_nonneg_left (hB (v i) ⟨hvi, le_rfl⟩) hvi
+  have h2 : ‖∫ z in (0 : ℝ)..v i, x (Function.update v i z) i‖ ≤ B * v i := by
+    simpa only [sub_zero, abs_of_nonneg hvi] using
+      intervalIntegral.norm_integral_le_of_norm_le_const (a := (0 : ℝ)) (b := v i) fun z hz =>
+        hB z ⟨((uIoc_of_le hvi ▸ hz).1).le, (uIoc_of_le hvi ▸ hz).2⟩
+  exact (norm_sub_le _ _).trans (by linarith)
+
 theorem integrable_myersonPayment (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i)) (i : ι)
     (hx : Measurable fun v => x v i) (hB : ∀ v, 0 ≤ v → |x v i| ≤ B) :
     Integrable (fun v => myersonPayment x v i) (Measure.pi μ) := by
   refine Integrable.of_bound (measurable_myersonPayment i hx).aestronglyMeasurable
-    (h i * B + B * h i) ((ae_mem_box hμ).mono fun v hv => ?_)
+    (2 * B * h i) ((ae_mem_box hμ).mono fun v hv => ?_)
   have hv0 : 0 ≤ v := fun j => (hv j).1
-  have h1 : ‖v i * x v i‖ ≤ h i * B := by
-    rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (hv i).1]
-    exact mul_le_mul (hv i).2 (hB v hv0) (abs_nonneg _) ((hv i).1.trans (hv i).2)
-  have h2 : ‖∫ z in (0 : ℝ)..v i, x (Function.update v i z) i‖ ≤ B * v i := by
-    simpa only [sub_zero, abs_of_nonneg (hv i).1] using
-      intervalIntegral.norm_integral_le_of_norm_le_const (a := (0 : ℝ)) (b := v i) fun z hz =>
-        hB _ (update_nonneg hv0 i ((uIoc_of_le (hv i).1 ▸ hz).1).le)
-  exact (norm_sub_le _ _).trans
-    (by linarith [mul_le_mul_of_nonneg_left (hv i).2 ((abs_nonneg _).trans (hB v hv0))])
+  have hB0 : 0 ≤ B := (abs_nonneg _).trans (hB v hv0)
+  exact (norm_myersonPayment_le (hv i).1 fun z hz => hB _ (update_nonneg hv0 i hz.1)).trans
+    (mul_le_mul_of_nonneg_left (hv i).2 (by linarith))
 
 omit [DecidableEq ι] in
 theorem integrable_virtualValue_mul (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i)) (i : ι)
