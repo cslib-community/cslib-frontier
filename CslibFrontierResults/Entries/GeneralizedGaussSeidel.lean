@@ -29,15 +29,16 @@ register_result "generalized-gauss-seidel-finite-convergence" where
     Cslib.Algorithms.ShortestPaths.gaussSeidelIter_le
   ]
   review := .recorded
-  scope := "The dioid is a Mathlib Semiring with PartialOrder and CanonicallyOrderedAdd. The \
-    book splits A = L ⊕ U with zero diagonal and updates in index order; here each update \
-    z_j ↦ b_j ⊕ (z A)_j uses the current value of every component including z_j, and the sweep \
-    order is any list visiting every index. Existence of A* is the hypothesis \
-    A^(K+1) = A^(K). The headline is the book's data: b the unit row e_j, an order starting at \
-    j, and a_jj = 0; then every sweep from max K 1 on equals e_j A^(K). For general b and order \
-    the bound is K + 1 sweeps (gaussSeidelIter_eq_of_ge), and an in-file example shows it is \
-    sharp. The book's printed proof only supports K + 1 sweeps; the K-sweep bound for K ≥ 1 \
-    uses an added first-sweep argument, and the book's statement fails at K = 0. The second statement \
-    of Theorem 5 (i) is the contrapositive for K ≥ 1 (false at K = 0) and is not stated \
-    separately; the stopping rule itself is not modelled. The quasi-invertible-diagonal \
-    variant and Theorem 5 (ii) are not covered."
+  scope := "The dioid is a Mathlib Semiring with PartialOrder and CanonicallyOrderedAdd. \
+    The book splits A = L ⊕ U with zero diagonal and updates in index order; here each \
+    update z_j ↦ b_j ⊕ (z A)_j \
+    uses the current value of every component including z_j, and the sweep order is any \
+    list visiting every index. Existence of A* is the hypothesis A^(K+1) = A^(K). The headline \
+    is the book's data: b the unit row e_j, an order starting at j, and a_jj = 0; then every \
+    sweep from max K 1 on equals e_j A^(K). For general b and order the bound is K + 1 sweeps \
+    (gaussSeidelIter_eq_of_ge), and an in-file example shows it is sharp. The book's printed \
+    proof only supports K + 1 sweeps; the K-sweep bound for K ≥ 1 uses an added first-sweep \
+    argument, and the book's statement fails at K = 0. The second statement of Theorem 5 (i) is \
+    the contrapositive for K ≥ 1 (false at K = 0) and is not stated separately; the stopping \
+    rule itself is not modelled. The quasi-invertible-diagonal variant and Theorem 5 (ii) are \
+    not covered."
