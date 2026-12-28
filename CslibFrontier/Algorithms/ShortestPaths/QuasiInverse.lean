@@ -12,7 +12,6 @@ public import Mathlib.Algebra.Order.Monoid.Canonical.Defs
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Matrix.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Tactic.Abel
 
 /-!
@@ -22,16 +21,25 @@ Let `A` be a square matrix over a semiring `S`, not necessarily commutative or i
 partial sums `A⁽ᵏ⁾ = I + A + ⋯ + Aᵏ` (`partialStar A k`) sum the weights of the walks with at most
 `k` arcs in the weighted digraph of `A`. When they stabilize, `A⁽ᴷ⁾ = A⁽ᴷ⁺¹⁾`, their value is the
 *quasi-inverse* `A*` of Gondran and Minoux ([GondranMinoux2008], Chapter 4, Definition 3.1.2),
-the algebraic path matrix: over `(ℝ ∪ {+∞}, min, +)` its entries are shortest-path lengths.
+the algebraic path matrix: over `(ℝ ∪ {+∞}, min, +)` with no negative cycle its entries are
+shortest-path lengths. Definition 3.1.2 takes `A*` as a limit; only finite stabilization is
+formalized here.
 
 The quasi-inverse solves the linear systems `Y = Y A + B` and `Z = A Z + B`, and in a canonically
-ordered semiring (a dioid) it gives the least solutions. The generalized Jacobi iteration
-`Y_{t+1} = Y_t A + B`, which is Bellman's algorithm over `(min, +)`, computes `B A⁽ᵗ⁾`.
+ordered semiring (a dioid) it gives the least solutions. Mathlib's `MinTropical R` carries the
+order dual to its canonical one (see `IsAddIdempotent`), so there "least" in the canonical order
+reads as "greatest" in `MinTropical`'s own order: the minimality results below are stated for
+`CanonicallyOrderedAdd` and do not apply to `MinTropical` as instantiated. The generalized
+Jacobi iteration `Y_{t+1} = Y_t A + B`, which is Bellman's algorithm over `(min, +)`, computes
+`B A⁽ᵗ⁾`.
 
-This module states the general part of [GondranMinoux2008], Chapter 4, §2–4.1, over an arbitrary
-semiring. The case of an idempotent semiring with absorbed circuits, where `A⁽ⁿ⁻¹⁾` is already the
-limit (Theorem 1), is `Cslib.Algorithms.ShortestPaths.one_add_pow_eq_of_cycleAbsorbed`, through
-`partialStar_eq_one_add_pow`.
+This module covers part of [GondranMinoux2008], Chapter 4, §3–4.1. Theorem 1 (no 0-absorbing
+circuit) is available only for idempotent semirings, as
+`Cslib.Algorithms.ShortestPaths.one_add_pow_eq_of_cycleAbsorbed` through
+`partialStar_eq_one_add_pow`. Property 3.2.3, Theorem 2 (commutative, p-absorbing circuits),
+Theorem 4 (ii) (topological dioids) and Proposition 4.1.1 (complexity) are not formalized. For
+ω-continuous semirings, the star of a matrix is
+`Cslib.Automata.Weighted.matrixFullStar`.
 
 ## Main definitions
 
@@ -117,19 +125,8 @@ theorem partialStar_apply_eq_sum_walksLe (A : Matrix V V S) (k : ℕ) (i j : V) 
 ([GondranMinoux2008], Chapter 4, Proposition 3.1.1). -/
 theorem partialStar_eq_one_add_pow [IsAddIdempotent S] (A : Matrix V V S) (k : ℕ) :
     partialStar A k = (1 + A) ^ k := by
-  have hcast : ∀ n : ℕ, 0 < n → (n : Matrix V V S) = 1 := by
-    intro n hn
-    induction n with
-    | zero => omega
-    | succ n ih =>
-      rcases Nat.eq_zero_or_pos n with rfl | hn'
-      · simp
-      · rw [Nat.cast_succ, ih hn']
-        ext i j
-        simp [Matrix.add_apply, Matrix.one_apply, IsAddIdempotent.add_idem]
-  rw [add_comm, (Commute.one_right A).add_pow, partialStar]
-  refine sum_congr rfl fun r hr => ?_
-  rw [one_pow, mul_one, hcast _ (Nat.choose_pos (by simpa [Nat.lt_succ_iff] using hr)), mul_one]
+  ext i j
+  rw [partialStar_apply_eq_sum_walksLe, one_add_pow_apply_eq_sum_walksLe]
 
 /-- Once `A⁽ᴷ⁺¹⁾ = A⁽ᴷ⁾`, the partial sums are constant from `K` on: the quasi-inverse exists
 and equals `A⁽ᴷ⁾`. -/
@@ -287,7 +284,9 @@ theorem jacobiIter_eq (A : Matrix V V S) (B : Matrix m V S) (t : ℕ) :
       add_comm]
 
 /-- **Termination of the Jacobi iteration** ([GondranMinoux2008], Chapter 4, Theorem 4 (i)): if
-`A⁽ᴷ⁺¹⁾ = A⁽ᴷ⁾`, then from iteration `K` on the iterates no longer change and equal `B A*`. -/
+`A⁽ᴷ⁺¹⁾ = A⁽ᴷ⁾`, then from iteration `K` on the iterates no longer change and equal `B A*`. This
+is the forward half; the book's converse remark (a change after step `K` shows `A* ≠ A⁽ᴷ⁾`) is not
+stated. -/
 theorem jacobiIter_succ_eq_of_ge {A : Matrix V V S} {K : ℕ}
     (h : partialStar A (K + 1) = partialStar A K) (B : Matrix m V S) {t : ℕ} (ht : K ≤ t) :
     jacobiIter A B (t + 1) = jacobiIter A B t ∧ jacobiIter A B t = B * partialStar A K := by
