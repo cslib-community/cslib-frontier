@@ -12,9 +12,10 @@ public import Cslib.Foundations.Data.OmegaSequence.Flatten
 /-!
 # Flattening ω-sequences of lists
 
-Supplements to `Cslib.ωSequence.flatten`: flattening after prepending a list, regrouping
-(`flatten_flatten`), and the transfer of a letterwise relation through `take`, `extract` and
-`flatten`.
+Supplements to `Cslib.ωSequence.flatten`: prefixes of constant sequences (`take_const`),
+flattening after prepending a list, regrouping (`flatten_flatten`), sequences of powers of one
+word (`flatten_eq_flatten_const_of_forall_eq_flatten_replicate`), and the transfer of a
+letterwise relation through `take`, `extract` and `flatten`.
 -/
 
 public section
@@ -43,6 +44,10 @@ theorem forall₂_take {R : α → β → Prop} {s : ωSequence α} {t : ωSeque
   induction n generalizing s t with
   | zero => exact .nil
   | succ n ih => exact .cons (h 0) (ih fun k => h (k + 1))
+
+/-- A prefix of a constant ω-sequence is a constant list. -/
+theorem take_const (x : α) (n : ℕ) : (const x).take n = List.replicate n x :=
+  List.ext_getElem (by simp) fun i _ _ => by simp [get_const]
 
 /-- A letterwise relation between two ω-sequences holds between their segments. -/
 theorem forall₂_extract {R : α → β → Prop} {s : ωSequence α} {t : ωSequence β}
@@ -103,6 +108,24 @@ theorem flatten_flatten [Inhabited α] {M : ωSequence (List (List α))} (hM : �
   refine take_theorem _ _ fun n => ?_
   obtain ⟨N, hN, h⟩ := key n
   rw [← min_eq_right hN, ← take_take, h, take_take]
+
+/-- Flattening a sequence of nonempty powers `v^{c k}` of one word `v` gives `v^ω`. -/
+theorem flatten_eq_flatten_const_of_forall_eq_flatten_replicate [Inhabited α] {v : List α}
+    {s : ωSequence (List α)} {c : ℕ → ℕ} (hc : ∀ k, c k ≠ 0)
+    (hs : ∀ k, s k = (List.replicate (c k) v).flatten) :
+    s.flatten = (const v).flatten := by
+  rcases eq_or_ne v [] with rfl | hv
+  · congr 1
+    exact ωSequence.ext fun k => by simp [hs, get_const]
+  let M : ωSequence (List (List α)) := ⟨fun k => List.replicate (c k) v⟩
+  have hM : ∀ k, M k ≠ [] := fun k => by
+    simpa [M, List.replicate_eq_nil_iff] using hc k
+  have hM' : ∀ k, ∀ w ∈ M k, w ≠ [] := fun k w hw => (List.eq_of_mem_replicate hw) ▸ hv
+  have hsM : s = M.map List.flatten := ωSequence.ext fun k => by rw [get_map]; exact hs k
+  have hall := (forall_flatten_iff (fun k => List.length_pos_iff.mpr (hM k)) (· = v)).mpr
+    fun k => List.forall_iff_forall_mem.mpr fun w hw => List.eq_of_mem_replicate hw
+  have hconst : M.flatten = const v := ωSequence.ext fun k => (hall k).trans (get_const k v).symm
+  rw [hsM, ← flatten_flatten hM hM', hconst]
 
 /-- Flattening the sequence of singleton lists of the letters of `s` gives `s`. -/
 theorem flatten_map_singleton [Inhabited α] (s : ωSequence α) :

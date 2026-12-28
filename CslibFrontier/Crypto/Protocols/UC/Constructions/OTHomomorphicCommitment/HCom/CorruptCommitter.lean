@@ -288,7 +288,8 @@ private theorem measure_verifySetup_subset_le {c κ : ℕ} {sub : ℕ → FixedL
             (es.getD (Classical.choose (hbad j h)).val []) msgs.m₀
       | none => false else false) fun w hw j hj => ?_
   obtain ⟨msgs, hm⟩ := Option.isSome_iff_exists.mp (hmsg j)
-  have hcheck := (checkSetupResp_eq_true_iff ..).mp hw (Classical.choose (hbad j hj)) j
+  obtain ⟨-, -, -, hall⟩ := (checkSetupResp_eq_true_iff ..).mp hw
+  have hcheck := hall (Classical.choose (hbad j hj)) j
   rw [List.getD_ofFn, List.getD_ofFn, checkVal_simSelectOT hm] at hcheck
   simpa only [maskVec, hSsub hj, ↓reduceIte, hj, ↓reduceDIte, hm] using
     eq_xor_of_xor_and_ne hcheck (Classical.choose_spec (hbad j hj))
@@ -630,7 +631,8 @@ private theorem setupCheckAt_eq_of_mem_affSet {c κ : ℕ} {sS : HComSimState c 
       setupCheckAt (c := c) sS.sub es resp (maskVec (simSetupSampleSet sS es resp) w) := by
   rw [Bool.eq_iff_iff]
   simp only [setupCheckAt, checkSetupResp_eq_true_iff]
-  refine forall₂_congr fun t j => ?_
+  refine and_congr_right fun _ => and_congr_right fun _ => and_congr_right fun _ =>
+    forall₂_congr fun t j => ?_
   obtain ⟨msgs, hm⟩ := Option.isSome_iff_exists.mp (hmsg j)
   simp only [List.getD_ofFn, checkVal_simSelectOT hm]
   by_cases hj : j ∈ simSetupSampleSet sS es resp
@@ -737,7 +739,7 @@ private theorem stepCC_recvOpen_match {cap : ℕ → ℕ} {κ : ℕ} {C : Finset
         openCheckAt sS.sub sS.recvD ids y tag sS.deltaVals := by
     rw [Bool.eq_iff_iff]
     simp only [openCheckAt, checkOpenMsg_eq_true_iff]
-    refine forall_congr' fun j => ?_
+    refine and_congr_right fun _ => and_congr_right fun _ => forall_congr' fun j => ?_
     obtain ⟨msgs, hm⟩ := Option.isSome_iff_exists.mp (hready j).2.2
     by_cases hj : j ∈ sS.deltaKnown
     · simp [xorList_simSelectOT hm hids, (mem_affSet_iff.mp hΔ) j hj]
@@ -813,7 +815,8 @@ private theorem stepCC_recvOpen_mismatch {cap : ℕ → ℕ} {κ : ℕ} {C : Fin
       | some msgs => tag.getD j.val false ^^ xorList msgs.m₀ ids
       | none => false) fun w hw j hj => ?_
   obtain ⟨msgs, hm⟩ := Option.isSome_iff_exists.mp (hready j).2.2
-  have hcheck := (checkOpenMsg_eq_true_iff ..).mp hw j
+  obtain ⟨-, -, hall⟩ := (checkOpenMsg_eq_true_iff ..).mp hw
+  have hcheck := hall j
   simp only [List.getD_ofFn, deltaAll, Finset.mem_compl.mp hj, ↓reduceIte,
     xorList_simSelectOT hm hids, hU j (Finset.mem_compl.mp hj)] at hcheck
   simpa only [hm] using eq_xor_of_xor_and_ne hcheck fun h =>
@@ -854,7 +857,7 @@ private theorem stepCC_recvOpen {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 
     else stepCC_recvOpen_mismatch h0 h1 ids y tag hI habF hspT hroNone hallD hchal hext hU hy
       hallF hids
 
-/-! ### Exact steps (`sub`, `startVerifierSetup`, `recvCommit`, `abort`, party inputs) -/
+/-! ### Exact steps (`sub`, `startVerifierSetup`, `recvCommit`, party inputs) -/
 
 private theorem stepCC_sub {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∉ C) (sid : ℕ)
@@ -1022,12 +1025,6 @@ theorem closeTo_exec_corruptCommitter (cap : ℕ → ℕ) {C : Finset (Fin 2)}
     | verifySetup resp => exact stepCC_verifySetup h0 h1 resp hI
     | recvCommit id d => exact stepCC_recvCommit h0 h1 id d hI
     | recvOpen ids y tag => exact stepCC_recvOpen h0 h1 ids y tag hI
-    | abort =>
-      exact stepCC_outer_pure (sS' := { sS with aborted := true })
-        (sF' := { sF with aborted := true }) .ack
-        (by simp [simOuter, h1, runWith_qIdeal_backdoor, HComState.stepBackdoor])
-        (fun _ _ => by simp [hComHybrid0, realStateCC, h1, StateT.run]) (invCC_abort_same hI)
-        (by simp)
   · exact stepCC_sub h0 h1 sid rq hI
 
 end Cslib.Crypto.Protocols.UC.HCom

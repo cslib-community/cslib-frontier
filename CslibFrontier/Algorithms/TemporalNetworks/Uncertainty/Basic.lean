@@ -36,7 +36,9 @@ The definitions are those of [Hunsberger2016][Hunsberger2016]: Definition 4 (`ST
 `STNU.WellFormed`), 5 (`STNU.IsSituation`), 8 and 9 (`STNU.IsViable`), 10 (`STNU.history`), 11
 (`STNU.IsDynamic`), 12 (`STNU.IsDynamicallyControllable`) and 24 (`STNU.HasEdge`), Table 1
 (`STNU.Rule`), and Definitions 25 (`STNU.Transforms`), 27 (`STNU.IsSemiReducible`) and 28
-(`STNU.HasSRNLoop`). They differ as follows.
+(`STNU.HasSRNLoop`). `STNU.IsSemiReducibleLength` holds for the lengths of semi-reducible paths,
+of which Lemma 12 takes the least, and `STNU.IsSemiReducibleDistance` for the matrix of Definition
+40. They differ as follows.
 
 * Times and bounds lie in a linearly ordered commutative group instead of the reals.
 * The bounds of a link may be equal, where the source has `x < y`.
@@ -58,6 +60,12 @@ effect. `STNU.IsCausallyControllable` avoids this by an order of the events at o
 [CairoCominRizzi2016][CairoCominRizzi2016] do for conditional networks. `InstantaneousReaction`
 says when it makes a difference.
 
+`STNU.IsDynamicallyControllableOn` restricts the situations that can occur, as in
+[CairoRizzi2017][CairoRizzi2017], Section 2. `ExtremeDurations` shows that this makes no difference
+for the sets of their Definition 2 (`STNU.IsExtremalClosed`), if they are not empty.
+`STNU.IsDynamicallyControllableRevealing` also lets the agent learn a duration before the link ends.
+Their Definition 3 is the case in which it does so when the least duration has passed.
+
 ## References
 
 * [Hunsberger, *Efficient execution of dynamically controllable simple temporal networks with
@@ -69,6 +77,8 @@ says when it makes a difference.
 * [Cairo, Comin and Rizzi, *Instantaneous Reaction-Time in Dynamic-Consistency Checking of
   Conditional Simple Temporal Networks*][CairoCominRizzi2016], Definitions 14-16 of the extended
   version, on the order within an instant.
+* [Cairo and Rizzi, *Dynamic Controllability Made Simple*][CairoRizzi2017], Definitions 2
+  and 3, on restricted sets of situations and durations that are revealed early.
 -/
 
 @[expose] public section
@@ -168,23 +178,98 @@ def IsDynamicallyControllable [Add G] [Sub G] [LE G] [LT G] (N : STNU V K G)
     (r : Reaction := .delayed) : Prop :=
   ∃ σ, N.IsViable σ ∧ N.IsDynamic σ r
 
+/-! ### Restricted durations -/
+
+/-- A strategy is viable on a set `Ω` of situations: `IsViable`, but only the situations in `Ω`
+count. -/
+structure IsViableOn [Add G] [LE G] (N : STNU V K G) (Ω : Set (K → G)) (σ : (K → G) → V → G) :
+    Prop where
+  follows : ∀ ω ∈ Ω, ∀ k, σ ω (N.tgt k) = σ ω (N.act k) + ω k
+  meets : ∀ ω ∈ Ω, ∀ i j, (σ ω j : WithTop G) ≤ σ ω i + N.req i j
+
+/-- A strategy is dynamic on a set `Ω` of situations: `IsDynamic`, but only the situations in `Ω`
+count. -/
+def IsDynamicOn [Sub G] [LE G] [LT G] (N : STNU V K G) (Ω : Set (K → G)) (σ : (K → G) → V → G)
+    (r : Reaction := .delayed) : Prop :=
+  ∀ ω₁ ∈ Ω, ∀ ω₂ ∈ Ω, ∀ x, ¬ N.IsContingent x →
+    N.history (σ ω₁) (σ ω₁ x) r = N.history (σ ω₂) (σ ω₁ x) r → σ ω₁ x = σ ω₂ x
+
+/-- A network is dynamically controllable on a set `Ω` of situations if it has a strategy that is
+viable and dynamic when the durations are known to form a situation in `Ω`. -/
+def IsDynamicallyControllableOn [Add G] [Sub G] [LE G] [LT G] (N : STNU V K G) (Ω : Set (K → G))
+    (r : Reaction := .delayed) : Prop :=
+  ∃ σ, N.IsViableOn Ω σ ∧ N.IsDynamicOn Ω σ r
+
+/-- The durations known at time `t` in a schedule if the duration `d` of a link `k` is revealed
+`ρ k d` after the activation of the link, which may be before its end. In a commutative
+group this is `history` if `ρ k d = d`. -/
+def revealedHistory [Add G] [Sub G] [LE G] [LT G] (N : STNU V K G) (ρ : K → G → G) (s : V → G)
+    (t : G) (r : Reaction := .delayed) : Set (K × G) :=
+  {p | r.Seen (s (N.act p.1) + ρ p.1 p.2) t ∧ s (N.tgt p.1) - s (N.act p.1) = p.2}
+
+/-- A strategy is dynamic on a set `Ω` of situations if durations are revealed at the times `ρ`:
+each executable time-point has a time that depends only on the durations revealed by then. For the
+least duration `ρ k d = N.lower k` this is Definition 3 of [CairoRizzi2017][CairoRizzi2017]. -/
+def IsDynamicRevealing [Add G] [Sub G] [LE G] [LT G] (N : STNU V K G) (ρ : K → G → G)
+    (Ω : Set (K → G)) (σ : (K → G) → V → G) (r : Reaction := .delayed) : Prop :=
+  ∀ ω₁ ∈ Ω, ∀ ω₂ ∈ Ω, ∀ x, ¬ N.IsContingent x →
+    N.revealedHistory ρ (σ ω₁) (σ ω₁ x) r = N.revealedHistory ρ (σ ω₂) (σ ω₁ x) r →
+      σ ω₁ x = σ ω₂ x
+
+/-- A network is dynamically controllable on a set `Ω` of situations, with durations revealed at
+the times `ρ`, if it has a strategy that is viable on `Ω` and dynamic for these times. -/
+def IsDynamicallyControllableRevealing [Add G] [Sub G] [LE G] [LT G] (N : STNU V K G)
+    (ρ : K → G → G) (Ω : Set (K → G)) (r : Reaction := .delayed) : Prop :=
+  ∃ σ, N.IsViableOn Ω σ ∧ N.IsDynamicRevealing ρ Ω σ r
+
+/-- A set of situations is *extremal-closed* if in each of them any one duration can be replaced by
+the least or the greatest duration of its link ([CairoRizzi2017][CairoRizzi2017],
+Definition 2). -/
+structure IsExtremalClosed [LE G] [DecidableEq K] (N : STNU V K G) (Ω : Set (K → G)) : Prop where
+  isSituation : ∀ ω ∈ Ω, N.IsSituation ω
+  update_lower : ∀ ω ∈ Ω, ∀ k, Function.update ω k (N.lower k) ∈ Ω
+  update_upper : ∀ ω ∈ Ω, ∀ k, Function.update ω k (N.upper k) ∈ Ω
+
+/-- The set of all situations is extremal-closed. -/
+theorem isExtremalClosed_setOf_isSituation [Preorder G] [DecidableEq K] {N : STNU V K G} :
+    N.IsExtremalClosed {ω | N.IsSituation ω} where
+  isSituation _ hω := hω
+  update_lower ω hω k :=
+    (Function.forall_update_iff ω fun k d => N.lower k ≤ d ∧ d ≤ N.upper k).mpr
+      ⟨⟨le_rfl, (hω k).1.trans (hω k).2⟩, fun j _ => hω j⟩
+  update_upper ω hω k :=
+    (Function.forall_update_iff ω fun k d => N.lower k ≤ d ∧ d ≤ N.upper k).mpr
+      ⟨⟨(hω k).1.trans (hω k).2, le_rfl⟩, fun j _ => hω j⟩
+
+/-- Fewer situations are easier. -/
+theorem IsDynamicallyControllableOn.mono [Add G] [Sub G] [LE G] [LT G] {N : STNU V K G}
+    {Ω Ω' : Set (K → G)} {r : Reaction} (h : N.IsDynamicallyControllableOn Ω r) (hΩ : Ω' ⊆ Ω) :
+    N.IsDynamicallyControllableOn Ω' r :=
+  let ⟨σ, hv, hd⟩ := h
+  ⟨σ, ⟨fun ω hω => hv.follows ω (hΩ hω), fun ω hω => hv.meets ω (hΩ hω)⟩,
+    fun ω₁ h₁ ω₂ h₂ => hd ω₁ (hΩ h₁) ω₂ (hΩ h₂)⟩
+
+/-- On the set of all situations this is dynamic controllability. -/
+theorem isDynamicallyControllableOn_setOf_isSituation [Add G] [Sub G] [LE G] [LT G]
+    {N : STNU V K G} {r : Reaction} :
+    N.IsDynamicallyControllableOn {ω | N.IsSituation ω} r ↔ N.IsDynamicallyControllable r :=
+  exists_congr fun _ => and_congr ⟨fun h => ⟨h.follows, h.meets⟩, fun h => ⟨h.follows, h.meets⟩⟩
+    ⟨fun h ω₁ ω₂ h₁ h₂ => h ω₁ h₁ ω₂ h₂, fun h ω₁ h₁ ω₂ h₂ => h ω₁ ω₂ h₁ h₂⟩
+
+/-! ### Causal controllability -/
+
 /-- A duration in ranked time, where the events of one instant have ranks: a duration of `0` takes
 one rank. -/
 def rankedDuration [Zero G] [DecidableEq G] (d : G) : G ×ₗ ℤ := toLex (d, if d = 0 then 1 else 0)
 
 /-- Ranked durations are positive. -/
 theorem rankedDuration_pos [Zero G] [LinearOrder G] {d : G} (h : 0 ≤ d) :
-    0 < rankedDuration d := by
-  rcases h.lt_or_eq with h | rfl
-  · exact Prod.Lex.toLex_lt_toLex.mpr (.inl h)
-  · exact Prod.Lex.toLex_lt_toLex.mpr (.inr ⟨rfl, by simp⟩)
+    0 < rankedDuration d :=
+  Prod.Lex.toLex_lt_toLex.mpr <| h.lt_or_eq.elim .inl fun h' => .inr ⟨h', by simp [← h']⟩
 
 /-- A longer duration has a longer ranked duration. -/
-theorem rankedDuration_mono [Zero G] [LinearOrder G] : Monotone (rankedDuration (G := G)) := by
-  intro a b h
-  rcases h.lt_or_eq with h | rfl
-  · exact Prod.Lex.toLex_le_toLex.mpr (.inl h)
-  · exact le_rfl
+theorem rankedDuration_mono [Zero G] [LinearOrder G] : Monotone (rankedDuration (G := G)) :=
+  fun _ _ h => h.lt_or_eq.elim (fun h => Prod.Lex.toLex_le_toLex.mpr (.inl h)) fun h => h ▸ le_rfl
 
 /-- A strategy is *causal* if it reacts at once to what happened before. It gives every time-point a
 time and a rank, which orders the events of one instant. -/
@@ -277,6 +362,20 @@ def HasSRNLoop [AddCommGroup G] [LE G] [LT G] (N : STNU V K G)
   ∃ u es, (edgeGraph V K G).IsWalk N.HasEdge u u es ∧ N.IsSemiReducible es r ∧
     (edgeGraph V K G).walkWeight es < 0
 
+/-- Some semi-reducible path from `u` to `v` has length `w`. The empty path is one from `u` to
+`u`. -/
+def IsSemiReducibleLength [AddCommGroup G] [LE G] [LT G] (N : STNU V K G) (u v : V) (w : G)
+    (r : Reaction := .delayed) : Prop :=
+  ∃ es, (edgeGraph V K G).IsWalk N.HasEdge u v es ∧ N.IsSemiReducible es r ∧
+    (edgeGraph V K G).walkWeight es = w
+
+/-- `D u v` is the length of a shortest semi-reducible path from `u` to `v`, or `⊤` if there is no
+semi-reducible path. -/
+structure IsSemiReducibleDistance [AddCommGroup G] [LE G] [LT G] (N : STNU V K G)
+    (D : V → V → WithTop G) (r : Reaction := .delayed) : Prop where
+  le {u v : V} {w : G} : N.IsSemiReducibleLength u v w r → D u v ≤ w
+  attained {u v : V} {w : G} : D u v = w → N.IsSemiReducibleLength u v w r
+
 section
 
 variable [AddCommGroup G] [LE G] [LT G] {N : STNU V K G} {r : Reaction}
@@ -292,8 +391,7 @@ private theorem Rule.isWalk {es : List (Edge V K G)} {e : Edge V K G} (h : N.Rul
     {bs : List (Edge V K G)} (hw : (edgeGraph V K G).IsWalk (fun _ => True) u v (es ++ bs)) :
     (edgeGraph V K G).IsWalk (fun _ => True) u v (e :: bs) ∧
       (edgeGraph V K G).walkWeight es = e.weight := by
-  cases h <;>
-    simp_all [ArcGraph.IsWalk, ArcGraph.walkWeight, edgeGraph]
+  cases h <;> simp_all [ArcGraph.IsWalk, ArcGraph.walkWeight, edgeGraph]
 
 omit [AddCommGroup G] in
 /-- A property of edges that the rules preserve is preserved by transformations. -/
@@ -303,9 +401,7 @@ theorem Transforms.forall_mem [AddGroup G] {P : Edge V K G → Prop}
   obtain ⟨as, ⟨es, _⟩, bs, ⟨e, rfl, hr⟩, rfl, rfl⟩ := h
   simp only [List.mem_append, List.mem_singleton] at hes ⊢
   rintro e' ((he | rfl) | he)
-  · exact hes _ (.inl (.inl he))
-  · exact hP hr fun e he => hes e (.inl (.inr he))
-  · exact hes _ (.inr he)
+  exacts [hes _ (.inl (.inl he)), hP hr fun e he => hes e (.inl (.inr he)), hes _ (.inr he)]
 
 /-- Transformations preserve the endpoints and the length of a path. -/
 theorem Transforms.isWalk {es es' : List (Edge V K G)} (h : N.Transforms r es es') {u v : V}
@@ -316,13 +412,12 @@ theorem Transforms.isWalk {es es' : List (Edge V K G)} (h : N.Transforms r es es
   simp only [List.append_assoc, List.singleton_append] at hw hr ⊢
   induction as generalizing u with
   | nil =>
-    have := hr.isWalk hw
-    exact ⟨this.1, by simp only [List.nil_append, ArcGraph.walkWeight_append,
-      ArcGraph.walkWeight_cons, this.2]; rfl⟩
+    obtain ⟨h₁, h₂⟩ := hr.isWalk hw
+    exact ⟨h₁, by simpa [edgeGraph] using h₂.symm⟩
   | cons a as ih =>
     obtain ⟨h1, h2, h3⟩ := hw
-    have := ih h3
-    exact ⟨⟨h1, h2, this.1⟩, by simpa using this.2⟩
+    obtain ⟨w₁, w₂⟩ := ih h3
+    exact ⟨⟨h1, h2, w₁⟩, by simpa using w₂⟩
 
 /-- Any number of transformations preserve the endpoints and the length of a path, and a property of
 its edges that the rules preserve. -/
@@ -336,7 +431,8 @@ theorem isWalk_of_reflTransGen_transforms {P : Edge V K G → Prop}
   | refl => exact ⟨hw.mono fun _ _ => trivial, rfl, fun e he => hw.mem e he⟩
   | tail _ h ih =>
     obtain ⟨h₁, h₂, h₃⟩ := ih
-    exact ⟨(h.isWalk h₁).1, (h.isWalk h₁).2.trans h₂, h.forall_mem hP h₃⟩
+    obtain ⟨w₁, w₂⟩ := h.isWalk h₁
+    exact ⟨w₁, w₂.trans h₂, h.forall_mem hP h₃⟩
 
 end
 

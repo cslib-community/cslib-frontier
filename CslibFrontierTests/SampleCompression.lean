@@ -12,8 +12,11 @@ import CslibFrontier.MachineLearning.PACLearning.Compression.Agnostic
 import CslibFrontier.MachineLearning.PACLearning.Compression.MistakeBound
 import CslibFrontier.MachineLearning.PACLearning.Compression.MoranYehudayoff
 import CslibFrontier.MachineLearning.PACLearning.Compression.Order
+import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.ExpectedErrorLowerBound
+import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.HammingBallSharpness
+import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.HypergraphExcess
+import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.OrientationAndLearner
 import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.SampleCompression
-import Mathlib.Tactic.Ring
 
 /-!
 # Concrete sample compression scheme and non-compressibility tests
@@ -398,5 +401,154 @@ example :
     norm_num [Finset.sum_range_succ, hch] at hb
 
 end ListCompression
+
+section ListExpectedError
+
+open MeasureTheory
+open scoped ENNReal
+
+/-- Geometric probability mass function on `ℕ` with `geomNatPMF n = (1 / 2) ^ (n + 1)` and full
+countable support `Set.univ`. -/
+private noncomputable def geomNatPMF : PMF ℕ :=
+  ⟨fun n => (2⁻¹ : ℝ≥0∞) ^ (n + 1), CompleteLattice.summable.hasSum_iff.mpr (by
+    rw [ENNReal.tsum_geometric_add_one, ENNReal.one_sub_inv_two, inv_inv]
+    exact ENNReal.inv_mul_cancel (by norm_num) ENNReal.ofNat_ne_top)⟩
+
+private theorem geomNatPMF_pos (n : ℕ) : 0 < geomNatPMF n := by
+  change (0 : ℝ≥0∞) < (2⁻¹ : ℝ≥0∞) ^ (n + 1)
+  exact ENNReal.pow_pos (ENNReal.inv_pos.mpr ENNReal.ofNat_ne_top) _
+
+-- Positive upper-bound witness on infinite-support `geomNatPMF : PMF ℕ` for `lowerSetClass ℕ`
+-- (`HasListDSDimLe 1 1`), plus the `L = 1` bridge to measure-theoretic `error`.
+example :
+    geomNatPMF.support = Set.univ ∧
+    (∃ A : LabeledSample ℕ Bool 3 → ℕ → Finset Bool,
+      (∀ S x, (A S x).card ≤ 1) ∧
+      ∀ c ∈ lowerSetClass ℕ, discreteExpectedListError geomNatPMF A c ≤ (1 : ℝ) / 4) ∧
+    discreteExpectedListError geomNatPMF (fun (_ : LabeledSample ℕ Bool 3) _ => {false})
+        (fun _ => false) =
+      (∫⁻ _S : LabeledSample ℕ Bool 3,
+        error (geomNatPMF.map fun x => (x, false)).toMeasure (fun _ => false)
+        ∂Measure.pi (fun _ : Fin 3 =>
+          (geomNatPMF.map fun x => (x, false)).toMeasure)).toReal := by
+  refine ⟨Set.eq_univ_iff_forall.mpr fun n =>
+      (geomNatPMF.mem_support_iff n).mpr (geomNatPMF_pos n).ne', ?_, ?_⟩
+  · obtain ⟨A, hAcard, hAerr⟩ := exists_listOneInclusionLearner_expectedError_le
+      (L := 1) (d := 1) (m := 3) (by decide) (lowerSetClass ℕ)
+      (dsDim_le_of_unlabeledCompression lowerSetUnlabeled)
+    refine ⟨A, hAcard, fun c hc => ?_⟩
+    have h := hAerr c hc geomNatPMF
+    norm_num at h
+    exact h
+  · exact discreteExpectedListError_singleton_eq_lintegral_error geomNatPMF
+      (fun (_ : LabeledSample ℕ Bool 3) _ => false) (fun _ => false)
+
+-- Nonzero-error witness for `discreteExpectedListError_singleton_eq_lintegral_error`: predicting
+-- constant `false` on `c x = decide (x = 0)` under `geomNatPMF` evaluates to `1 / 2` on both sides.
+example :
+    let c : ℕ → Bool := fun x => decide (x = 0)
+    discreteExpectedListError geomNatPMF (fun (_ : LabeledSample ℕ Bool 3) _ => {false}) c =
+        (∫⁻ _S : LabeledSample ℕ Bool 3,
+          error (geomNatPMF.map fun x => (x, c x)).toMeasure (fun _ => false)
+          ∂Measure.pi (fun _ : Fin 3 => (geomNatPMF.map fun x => (x, c x)).toMeasure)).toReal ∧
+      discreteExpectedListError geomNatPMF (fun (_ : LabeledSample ℕ Bool 3) _ => {false}) c =
+        (1 : ℝ) / 2 := by
+  intro c
+  refine ⟨discreteExpectedListError_singleton_eq_lintegral_error geomNatPMF
+      (fun (_ : LabeledSample ℕ Bool 3) _ => false) c, ?_⟩
+  rw [discreteExpectedListError_eq_toReal_tsum, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul,
+    tsum_eq_single 0 fun z hz => by
+      simp only [c, hz, decide_false, Finset.mem_singleton, ↓reduceIte, mul_zero]]
+  rw [ite_eq_right (by decide : ¬ c 0 ∈ ({false} : Finset Bool)), mul_one]
+  change ((2⁻¹ : ℝ≥0∞) ^ (0 + 1)).toReal = (1 : ℝ) / 2
+  rw [zero_add, pow_one, ENNReal.toReal_inv]
+  norm_num
+
+-- Concrete lower-bound witness on `W = {0, 1}` confirming both `discreteExpectedListError ≥ 1 / 8`
+-- and vanishing probability mass `p 2 = 0` outside `W`.
+example :
+    ∃ (p : PMF ℕ) (c : ℕ → Bool),
+      p.support ⊆ (({0, 1} : Finset ℕ) : Set ℕ) ∧
+      p 2 = 0 ∧
+      (1 : ℝ) / 8 ≤
+        discreteExpectedListError p (fun (_ : LabeledSample ℕ Bool 1) _ => {false}) c := by
+  have hW : ListDSShatters 1 (Set.univ : ConceptClass ℕ Bool) {0, 1} :=
+    ⟨Finset.univ, isListPseudoCube_univ (L := 1) (by decide), fun f _ =>
+      ⟨fun n => if h : n ∈ ({0, 1} : Finset ℕ) then f ⟨n, h⟩ else false, Set.mem_univ _,
+        fun x => by simp only [x.property, ↓reduceDIte]⟩⟩
+  obtain ⟨p, c, _, hsupp, hge⟩ := listPseudoCube_expectedError_lowerBound hW (by decide)
+    (le_rfl : 1 ≤ 1) (by decide) (fun (_ : LabeledSample ℕ Bool 1) _ => {false})
+    (fun _ _ => by decide)
+  have h2 : p 2 = 0 := (p.apply_eq_zero_iff 2).mpr fun h => by
+    have hm := hsupp h
+    simp only [Finset.coe_insert, Finset.coe_singleton, Set.mem_insert_iff, Set.mem_singleton_iff,
+      OfNat.ofNat_ne_zero, OfNat.ofNat_ne_one, or_self] at hm
+  norm_num at hge
+  exact ⟨p, c, hsupp, h2, hge⟩
+
+end ListExpectedError
+
+section ListDSWitnesses
+
+-- Sharpness witness for `listOneInclusionExcess_le` and `listHammingBall_exact_sharpness`:
+-- `listHammingBall 2 3 1 1` has size `5`, exact `DS_1 = 1`, and excess `4 = 1 * (5 - 1)`.
+example :
+    let B := listHammingBall 2 3 1 1
+    B.card = 5 ∧
+    HasListDSDimLe 1 1 (↑B : ConceptClass (Fin 2) (Fin 3)) ∧
+    dsDim (↑B : ConceptClass (Fin 2) (Fin 3)) = 1 ∧
+    listOneInclusionExcess 1 B = 4 ∧
+    listOneInclusionExcess 1 B = 1 * (B.card - 1) := by
+  intro B
+  obtain ⟨hds, ⟨W, hWcard, hWsh⟩, hcard, hex, _⟩ :=
+    listHammingBall_exact_sharpness 2 3 1 1 (by decide) (by decide) (by decide)
+  have hcard5 : B.card = 5 := hcard.trans (by decide)
+  have hex4 : listOneInclusionExcess 1 B = 4 := hex.trans (by decide)
+  have hle : listOneInclusionExcess 1 B ≤ 1 * (B.card - 1) :=
+    listOneInclusionExcess_le (by decide) B hds
+  have hds_eq : dsDim (↑B : ConceptClass (Fin 2) (Fin 3)) = 1 := by
+    have hge : (1 : ℕ∞) ≤ dsDim (↑B : ConceptClass (Fin 2) (Fin 3)) := by
+      have hsh := (listDSShatters_one_iff_dsShatters.mp hWsh).card_le_dsDim
+      simpa only [hWcard, Nat.cast_one] using hsh
+    exact le_antisymm (hasListDSDimLe_one_iff_dsDim_le.mp hds) hge
+  exact ⟨hcard5, hds, hds_eq, hex4, le_antisymm hle (by omega)⟩
+
+-- `L = 0` boundary counterexample on the 2-element class `Finset.univ : Finset (Fin 1 → Bool)`:
+-- `0`-list shattering holds on `Finset.univ` (so `¬ HasListDSDimLe 0 0`), and even though
+-- `HasListDSDimLe 0 1` holds on `Fin 1`, `listOneInclusionExcess 0 C = 2 > 1 * (2 - 1)`,
+-- witnessing why `1 ≤ L` is essential in `listOneInclusionExcess_le`.
+example :
+    let C : Finset (Fin 1 → Bool) := Finset.univ
+    C.card = 2 ∧
+    ¬ HasListDSDimLe 0 0 (↑C : ConceptClass (Fin 1) Bool) ∧
+    HasListDSDimLe 0 1 (↑C : ConceptClass (Fin 1) Bool) ∧
+    listOneInclusionExcess 0 C = 2 ∧
+    1 * (C.card - 1) < listOneInclusionExcess 0 C := by
+  intro C
+  have hcard : C.card = 2 := by decide
+  have hnot0 : ¬ HasListDSDimLe 0 0 (↑C : ConceptClass (Fin 1) Bool) := by
+    intro hle
+    have hsh : ListDSShatters 0 (↑C : ConceptClass (Fin 1) Bool) Finset.univ :=
+      ⟨Finset.univ, isListPseudoCube_univ (L := 0) (by decide), fun f _ =>
+        ⟨fun i => f ⟨i, Finset.mem_univ i⟩, Finset.mem_coe.mpr (Finset.mem_univ _), fun _ => rfl⟩⟩
+    have h1 := hle Finset.univ hsh
+    simp only [Finset.card_univ, Fintype.card_fin] at h1
+    omega
+  have hds1 : HasListDSDimLe 0 1 (↑C : ConceptClass (Fin 1) Bool) := fun W _ =>
+    (Finset.card_le_univ W).trans (by decide)
+  have hex : listOneInclusionExcess 0 C = 2 := by
+    classical
+    let u₀ : {j : Fin 1 // j ≠ 0} → Bool := dropCoord 0 (fun _ => false)
+    have hconst : ∀ c : Fin 1 → Bool, dropCoord (0 : Fin 1) c = u₀ :=
+      fun _ => funext fun ⟨j, hj⟩ => (hj (Fin.eq_zero j)).elim
+    have himg : C.image (dropCoord (0 : Fin 1)) = {u₀} := by
+      ext u
+      simp only [C, Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_singleton, hconst]
+      exact ⟨fun ⟨_, hu⟩ => hu.symm, fun hu => ⟨fun _ => false, hu.symm⟩⟩
+    rw [listOneInclusionExcess_eq, Fin.sum_univ_one, himg, Finset.sum_singleton,
+      Finset.filter_true_of_mem fun c _ => hconst c, hcard]
+  exact ⟨hcard, hnot0, hds1, hex, by omega⟩
+
+end ListDSWitnesses
 
 end CslibFrontierTests.SampleCompression

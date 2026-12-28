@@ -16,6 +16,9 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Prepare
 Each original slot has a physical key whose stored word agrees with the corresponding
 dart in the reconstructed assignment. Composing a contraction transports the keys
 through the record transfer, without any disjointness assumption on the slots.
+
+In a shrinking step, the motif owning the slot of a half-wire of a position has a site at that
+position (`ShrinkVertexStep.exists_roleSite_of_halfArc`).
 -/
 
 @[expose] public section
@@ -112,5 +115,23 @@ private example :
   exact ⟨ports.append next t⟩
 
 end OriginalPortRecords
+
+/-- The motif owning the slot of a half-wire of a position has a site at the position. -/
+theorem ShrinkVertexStep.exists_roleSite_of_halfArc {j r out : ℕ}
+    {A : Level n (2 ^ j) (shrinkBits j r)} {B : Level (n * 2 ^ tagBits (2 ^ j)) out r}
+    (step : ShrinkVertexStep A B) (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
+    (s : Fin out ⊕ Fin out) {e m i}
+    (h : step.outputNumbering.edges.symm (B.halfArc v s) = .inl ⟨e, m, i⟩) :
+    ∃ site', step.geometry.roleSite step.layout m site' = step.outputNumbering.nodes.symm v := by
+  rcases s with i₀ | i₀
+  · have h₁ := step.outputNumbering.source_eq
+      (step.outputNumbering.edges.symm (B.halfArc v (.inl i₀)))
+    rw [Equiv.apply_symm_apply, h] at h₁
+    exact ⟨_, (Equiv.eq_symm_apply _).mpr h₁.symm⟩
+  · have h₁ := step.outputNumbering.target_eq
+      (step.outputNumbering.edges.symm (B.halfArc v (.inr i₀)))
+    rw [Equiv.apply_symm_apply, h] at h₁
+    exact ⟨_, (Equiv.eq_symm_apply _).mpr (h₁.symm.trans (by
+      rw [Function.comp_apply, Level.site_route_halfArc_inr]))⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane

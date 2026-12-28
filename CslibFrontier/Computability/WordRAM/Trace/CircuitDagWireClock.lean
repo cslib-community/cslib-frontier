@@ -19,6 +19,7 @@ two-constant substitutions that interleave per-tick blocks. A circuit DAG stores
 as a wire or substitution expression of constant size, independent of the number of ticks:
 
 * `Circuit.rowPins` (used by `PublicClock.join`) interleaves two block streams: `rowPinsExpr`;
+* `PublicBuses.prefixPins` and `PublicBuses.headerPins` keep the first wires: `idE`;
 * `PublicBuses.regPins` reads the low words of the register columns: `regPinsExpr`;
 * `EventOutput.probePins` reads the probe bits of each event row: `probePinsExpr`;
 * `EventOutput.writerInputs` feeds the writer's checker its command sources, probes and final
@@ -41,8 +42,12 @@ structural preimage bounds of wire expressions.
 
 ## Main results
 
-* `Dag.realizes_rowPins`, `Dag.realizes_regPins`, `Dag.realizes_probePins`: the wiring nodes.
-* `Dag.realizes_readTracePins`, `Dag.realizes_commandPins`: the checker substitutions.
+* `Dag.realizes_rowPins`, `Dag.realizes_prefixPins`, `Dag.realizes_headerPins`,
+  `Dag.realizes_regPins`, `Dag.realizes_probePins`: the wiring nodes.
+* `DagWires.eval_readTraceExpr`, `DagWires.eval_commandExpr`: the checker substitutions.
+* `DagWires.exists_readTraceExpr_eval_eq_inr`, `DagWires.exists_commandExpr_eval_eq_inr`: every
+  two consecutive read rows, and every command row with a clear address bit, output both
+  constants in their tag and address columns.
 -/
 
 @[expose] public section
@@ -214,8 +219,6 @@ namespace Cslib.Circuits.Boolean.Dag
 open WireExpr Cslib.WordRAM.RegisterTrace.Compiler Cslib.WordRAM.RegisterTrace.Jobs
 open DagWires EventOutput PublicBuses
 
-section Wiring
-
 variable {S F : Type*} [DagSubstMap S] [DagCodeFamily F] {D : Dag WireExpr S F} {i : ℕ}
 
 /-- The interleaving `Circuit.rowPins`, used by `PublicClock.join`. -/
@@ -224,6 +227,18 @@ theorem realizes_rowPins {q n ticks : ℕ}
       (rowPinsExpr q n ticks))) :
     D.Realizes i (Circuit.wiring signature (Circuit.rowPins q n ticks)) :=
   realizes_wiring _ h fun j => eval_rowPinsExpr q n ticks j
+
+/-- The predecessor rows of `PublicBuses.shiftRows` keep their wire numbers. -/
+theorem realizes_prefixPins {Dw t : ℕ}
+    (h : D.nodes[i]? = some (.wire (Dw + t * Dw) (t * Dw) idE)) :
+    D.Realizes i (Circuit.wiring signature (prefixPins Dw t)) :=
+  realizes_wiring_shift (b := 0) _ (fun _ => by simp [prefixPins]) h
+
+/-- The header columns of `PublicBuses.prepare` keep their wire numbers. -/
+theorem realizes_headerPins {r k : ℕ}
+    (h : D.nodes[i]? = some (.wire ((r + 2) * k) (2 * k) idE)) :
+    D.Realizes i (Circuit.wiring signature (headerPins r k)) :=
+  realizes_wiring_shift (b := 0) _ (fun _ => by simp [headerPins]) h
 
 /-- The register words of `PublicBuses.prepare`. -/
 theorem realizes_regPins {r w k : ℕ} (hw : w ≤ k)
@@ -238,9 +253,11 @@ theorem realizes_probePins {checks t w : ℕ}
     D.Realizes i (Circuit.wiring signature (probePins checks t w)) :=
   realizes_wiring _ h fun j => eval_probePinsExpr checks t w j
 
-end Wiring
+end Cslib.Circuits.Boolean.Dag
 
-variable {F : Type*} [DagCodeFamily F] {D : Dag WireExpr SubstExpr F} {i : ℕ}
+namespace Cslib.WordRAM.RegisterTrace.Compiler.DagWires
+
+open Circuits Circuits.Boolean WireExpr Jobs
 
 -- Read and command rows are both `claimRowPins` rows. Only their tag, address source
 -- and the location of the claimed input differ.
@@ -277,17 +294,14 @@ private theorem eval_claimRow {a w inputs : ℕ} (tag : Bool) (addr : Fin (2 ^ a
     rw [SubstExpr.eval_cond_of_lt hw, ite_eq_right hs]
     rfl
 
-/-- The final reads' substitution `readTracePins addr` for consecutive read addresses
-`addr i = base + i`. -/
-theorem realizes_readTracePins {a w u n base : ℕ}
-    (addr : Fin n → Fin (2 ^ a))
-    (haddr : ∀ i, (addr i).val = base + i)
-    (h : D.nodes[i]? = some (.subst (u * ((a + (w + 1)) + 1) + n) ((u + n) * ((a + (w + 1)) + 1))
-      (readTraceExpr a w u base))) :
-    D.Realizes i (substituteCircuit (readTracePins (w := w) (u := u) addr)) := by
-  refine realizes_subst _ h fun j => ?_
+/-- `readTraceExpr a w u base` describes the final reads' substitution `readTracePins addr` for
+consecutive read addresses `addr i = base + i`. -/
+theorem eval_readTraceExpr {a w u n base : ℕ} (addr : Fin n → Fin (2 ^ a))
+    (haddr : ∀ i, (addr i).val = base + i) (j : Fin ((u + n) * ((a + (w + 1)) + 1))) :
+    (readTraceExpr a w u base).eval j =
+      (readTracePins (w := w) (u := u) addr j).map Fin.val id := by
   obtain ⟨⟨p, k⟩, rfl⟩ := finProdFinEquiv.surjective j
-  simp only [SubstExpr.subst_eq_eval, readTracePins, BitString.blocksEquiv_symm_apply,
+  simp only [readTracePins, BitString.blocksEquiv_symm_apply,
     Equiv.symm_apply_apply, finProdFinEquiv_apply_val, readTraceExpr]
   refine Fin.addCases (fun p => ?_) (fun p => ?_) p
   · simp only [Fin.append_left, Fin.val_castAdd]
@@ -302,15 +316,15 @@ theorem realizes_readTracePins {a w u n base : ℕ}
     simp [eval_affine, Nat.add_comm]
   · simp [Nat.add_comm]
 
-/-- The command writes' substitution `commandPins src` for command sources described by `srcE`,
-such as `writerSourceIndex` (described by `writerSourceExpr`). -/
-theorem realizes_commandPins {a w d u n : ℕ}
-    (src : Fin d → Fin (2 ^ a)) {srcE : WireExpr} (hsrc : ∀ i : Fin d, srcE.eval i = (src i).val)
-    (h : D.nodes[i]? = some (.subst (d + (u * ((a + (w + 1)) + 1) + n))
-      ((d + u) * ((a + (w + 1)) + 1) + n) (commandExpr a w d u srcE))) :
-    D.Realizes i (substituteCircuit (commandPins (w := w) (u := u) (n := n) src)) := by
-  refine realizes_subst _ h fun j => ?_
-  simp only [SubstExpr.subst_eq_eval, commandPins, commandExpr]
+/-- `commandExpr a w d u srcE` describes the command writes' substitution `commandPins src` when
+`srcE` evaluates to the command sources `src`, such as `writerSourceIndex` (described by
+`writerSourceExpr`). -/
+theorem eval_commandExpr {a w d u n : ℕ} (src : Fin d → Fin (2 ^ a)) {srcE : WireExpr}
+    (hsrc : ∀ i : Fin d, srcE.eval i = (src i).val)
+    (j : Fin ((d + u) * ((a + (w + 1)) + 1) + n)) :
+    (commandExpr a w d u srcE).eval j =
+      (commandPins (w := w) (u := u) (n := n) src j).map Fin.val id := by
+  simp only [commandPins, commandExpr]
   refine Fin.addCases (fun j => ?_) (fun j => ?_) j
   swap
   · rw [Fin.addCases_right, Fin.val_natAdd, SubstExpr.eval_cond_zero_add]
@@ -333,4 +347,64 @@ theorem realizes_commandPins {a w d u n : ℕ}
   rw [eval_comp, eval_digits_add_mul (by omega)]
   simpa [eval_affine] using hsrc p
 
-end Cslib.Circuits.Boolean.Dag
+/-- Read row `j` of `readTraceExpr a w u base` has the address `base + j`. If `1 ≤ a`, then each
+constant `b` is output in the tag or address columns of read row `j` or `j + 1`: `false` as the
+tag of row `j`, and `true` as the lowest address bit of whichever of `base + j` and `base + j + 1`
+is odd. -/
+theorem exists_readTraceExpr_eval_eq_inr {a w u base : ℕ} (ha : 1 ≤ a) (j : ℕ) (b : Bool) :
+    ∃ i < 2, ∃ col < 1 + a,
+      (readTraceExpr a w u base).eval (col + ((a + (w + 1)) + 1) * (u + (j + i))) = .inr b := by
+  set R := (a + (w + 1)) + 1
+  have skip (col i : ℕ) : col + R * (u + (j + i)) = u * R + (col + R * (j + i)) := by ring
+  unfold readTraceExpr; dsimp only
+  cases b with
+  | false =>
+    refine ⟨0, by omega, 0, by omega, ?_⟩
+    rw [skip, SubstExpr.eval_cond_zero_add, SubstExpr.eval_cond_of_lt (by omega)]
+    rfl
+  | true =>
+    obtain ⟨i, hi, hodd⟩ : ∃ i < 2, (base + (j + i)) % 2 = 1 := by
+      rcases Nat.mod_two_eq_zero_or_one (base + j) with h | h
+      exacts [⟨1, by omega, by omega⟩, ⟨0, by omega, by omega⟩]
+    refine ⟨i, hi, 1 + (a - 1), by omega, ?_⟩
+    rw [skip, SubstExpr.eval_cond_zero_add, SubstExpr.eval_cond_add (by omega),
+      SubstExpr.eval_cond_of_lt (by omega), SubstExpr.eval_bit,
+      eval_digits_add_mul (by omega), eval_digits_add_mul (by omega)]
+    simp [eval_affine, Nat.add_comm _ base, Nat.testBit_zero, hodd]
+
+/-- Command row `j < d` of `commandExpr a w d u src` has the source address `src.eval j`. If that
+address is below `2 ^ a - 1`, so that one of its `a` low bits is clear, the row outputs each
+constant `b` in its tag or address columns: `true` as its tag, `false` as a clear address bit. -/
+theorem exists_commandExpr_eval_eq_inr {a w d u j : ℕ} {src : WireExpr} (hj : j < d)
+    (hsrc : src.eval j < 2 ^ a - 1) (b : Bool) :
+    ∃ col < 1 + a, (commandExpr a w d u src).eval (col + ((a + (w + 1)) + 1) * j) = .inr b := by
+  set R := (a + (w + 1)) + 1
+  have hlt {col : ℕ} (hc : col < R) : col + R * j < d * R :=
+    (Nat.add_comm _ _).trans_lt (Nat.mul_add_lt_mul_of_lt_of_lt hj hc)
+  have hlt' {col : ℕ} (hc : col < R) : col + R * j < (d + u) * R :=
+    (hlt hc).trans_le (Nat.mul_le_mul_right R (Nat.le_add_right d u))
+  unfold commandExpr; dsimp only
+  cases b with
+  | true =>
+    refine ⟨0, by omega, ?_⟩
+    rw [SubstExpr.eval_cond_zero_of_lt (hlt' (by omega)),
+      SubstExpr.eval_cond_zero_of_lt (hlt (by omega)), SubstExpr.eval_cond_of_lt (by omega)]
+    rfl
+  | false =>
+    obtain ⟨bit, hbit, htest⟩ : ∃ bit < a, (src.eval j).testBit bit = false := by
+      by_contra! h
+      have hpow : 2 ^ a - 1 < 2 ^ a := Nat.sub_one_lt (Nat.two_pow_pos a).ne'
+      refine hsrc.ne (Nat.eq_of_testBit_eq fun i => ?_)
+      rw [Nat.testBit_two_pow_sub_one]
+      by_cases hi : i < a
+      · simpa [hi] using h i hi
+      · have hle := Nat.pow_le_pow_right (by decide : 0 < 2) (not_lt.mp hi)
+        simp [hi, Nat.testBit_lt_two_pow ((hsrc.trans hpow).trans_le hle)]
+    refine ⟨1 + (a - 1 - bit), by omega, ?_⟩
+    rw [SubstExpr.eval_cond_zero_of_lt (hlt' (by omega)),
+      SubstExpr.eval_cond_zero_of_lt (hlt (by omega)), SubstExpr.eval_cond_add (by omega),
+      SubstExpr.eval_cond_of_lt (by omega), SubstExpr.eval_bit, eval_comp,
+      eval_digits_add_mul (by omega), eval_digits_add_mul (by omega)]
+    simp [eval_affine, show a - 1 - (a - 1 - bit) = bit by omega, htest]
+
+end Cslib.WordRAM.RegisterTrace.Compiler.DagWires

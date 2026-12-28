@@ -31,15 +31,17 @@ register_result "resilient-correlated-equilibrium-separations" where
     expectedPayoff_eq_zero_of_isInterim2ResilientCE_safeParityElectionGame,
     evenParityUniformSomeCoop_isExAnte2ResilientCE_safeParityElectionGame
   ]
-  review := .recorded
-  reviewNote := "Outside-fleet primary-source check by reviewer-codex-edemaine-17873 on \
-    2026-12-17 at commit 9d6fb75500a1 (not human review) inspected Dodis–Rabin (2007, §8.4.1, \
-    printed p. 192 and footnote 3) and Abraham–Dolev–Gonen–Halpern (PODC 2006, Definition 1) \
-    firsthand and confirmed that both papers use the stronger per-member quantifier \
-    (∀ i ∈ C, dev i ≤ honest i), which Dodis–Rabin footnote 3 explicitly distinguishes from the \
-    strict-all-gain quantifier (¬ ∀ i ∈ C, honest i < dev i) formalized here. Reclassified as a \
-    library-original entry (original := true, sources := []) for the strict-all-gain model; the \
-    stronger per-member separation remains open (tracked in #7789)."
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context agent check; 0 human \
+    reviews; not human review) on 2026-12-23 at commit aac324fae6 of library-original (original := \
+    true; no external source locators claimed) strict-all-gain 2-resilient ex-ante vs. interim \
+    correlated-equilibrium separation witnesses (parityElectionGame and safeParityElectionGame, \
+    all six registered theorems) in CslibFrontier.GameTheory.Bayesian.Mediated. Preserves prior \
+    outside-fleet primary-source check by reviewer-codex-edemaine-17873 on 2026-12-17 at commit \
+    9d6fb75500a1 (not human review) confirming Dodis–Rabin (2007, §8.4.1, printed p. 192 and \
+    footnote 3) and Abraham–Dolev–Gonen–Halpern (PODC 2006, Definition 1) use the stronger \
+    per-member quantifier (∀ i ∈ C, dev i ≤ honest i), tracked as open in #7789; title and scope \
+    accurately restrict this entry to the strict-all-gain model."
   scope := "Library-original separations for the strict-all-gain k-resilient correlated \
     equilibrium model (no nonempty coalition of size at most k can strictly improve every member, \
     ¬ ∀ i ∈ C, honest i < dev i) with pre-mediation shared randomness built into both \
@@ -83,6 +85,14 @@ register_result "ce-minmax-payoff-lower-bound" where
     Cslib.GameTheory.PayoffGame.exists_correlatedMinMax_punisher,
     Cslib.GameTheory.PayoffGame.correlatedMinMax_le_condPayoff
   ]
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Dodis-Rabin \
+    (NRTV 2007, Chapter 8, Section 8.4.2, Claim 8.4, p. 195): all 6 points match \
+    isMinimaxValue_correlatedMinMax, exists_correlatedMinMax_punisher, and \
+    correlatedMinMax_le_condPayoff; the MPC punishment preamble is explicitly scoped out. Pinned \
+    source: https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
+    83084d9996024ca9)."
   scope := "Finite complete-information strategic payoff games G : PayoffGame ι S with nonempty \
     finite action spaces (∀ j, Nonempty (S j)). Defines player i's correlated min-max value \
     v_i = inf_{z_{-i} ∈ Δ(S_{-i})} max_{a ∈ S i} u_i(a, z_{-i}) (PayoffGame.correlatedMinMax), \
@@ -109,6 +119,15 @@ register_result "ncc-functions-characterization" where
     Cslib.GameTheory.RationalCrypto.not_isNCC_and,
     Cslib.GameTheory.RationalCrypto.isNCC_majority
   ]
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Dodis-Rabin \
+    (NRTV 2007, Chapter 8, Section 8.5.1, Definition 8.5, Theorem 8.6, and Footnote 8, pp. \
+    197-199): all 6 points match all six registered theorems, with non-constancy weakening of \
+    EveryInputMatters, linearity equivalence for randomized deviations, and OR/AND as domination \
+    corollaries accurately documented in scope. Pinned source: \
+    https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf (SHA-256 \
+    83084d9996024ca9)."
   scope := "Single-output deterministic functions f : (∀ i, T i) → O over finite player sets ι \
     with 2 ≤ Fintype.card ι, finite input spaces T i, prior D (IsMixedStrategy D), and \
     correctness/exclusivity utilities u : ι → (ι → Bool) → ℝ satisfying high-correctness priority \

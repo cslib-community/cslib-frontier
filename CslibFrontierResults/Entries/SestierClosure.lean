@@ -50,8 +50,8 @@ register_result "string-context-galois-connection-sestier-closure" where
     general."
 
 register_result "kunze-and-grammatical-categories-vs-sestier-closure" where
-  title := "Kunze categories equal Sestier closures, grammatical categories are contained in \
-    them, and every Sestier closure is a grammatical category"
+  title := "Kunze categories equal Sestier closures, grammatical categories of nonempty sets \
+    are contained in them, and every nonempty Sestier closure is a grammatical category"
   topic := "formal languages"
   sources := [
     { paper := Marcus1997,
@@ -71,19 +71,22 @@ register_result "kunze-and-grammatical-categories-vs-sestier-closure" where
     Cslib.Language.exists_eq_grammaticalCategory_iff,
     Cslib.Language.Dominates.trans
   ]
-  review := .externalAgentReviewed
-  reviewNote := "Independent agent primary-source check by codex-edemaine at commit \
-    eeda74e609 (carried forward to 07c96ca066 in \
-    https://github.com/cslib-community/cslib-frontier/pull/18920#issuecomment-7878698881) \
-    against Marcus1997 (first edition, softcover reprint, Vol. 2, Ch. 5, printed \
-    pp. 219–222; scan SHA-256 cf68ad2a…0242bd); \
-    https://github.com/cslib-community/cslib-frontier/pull/18920#issuecomment-7877977656; agent \
-    review, not human review."
+  review := .recorded
+  reviewNote := "AI primary-source check blocked (published Springer text closed-access; kept \
+    .recorded): Marcus1997 (DOI 10.1007/978-3-662-07675-0_5, Springer Handbook of Formal Languages \
+    Vol. 2, pp. 215-235) is closed-access and could not be retrieved directly for post-edit \
+    verification. Internal Lean inspection of SestierClosure.lean found no vacuity or soundness \
+    defects. Prior external agent check at eeda74e609 (carried forward to 07c96ca066 in \
+    https://github.com/cslib-community/cslib-frontier/pull/18920#issuecomment-7878698881) verified \
+    Marcus1997 (first edition softcover reprint, Vol. 2, Ch. 5, pp. 219-222; scan SHA-256 \
+    cf68ad2a...0242bd) prior to updating grammaticalCategory to universal domination, adding \
+    nonemptiness guards, and strengthening exists_grammaticalCategory_not_closed."
   scope := "Formalizes Dobrushin's domination (every context accepting x accepts y), \
-    distributional classes, Marcus's grammatical category G(X) (X plus the strings dominated \
-    by some string of X; Marcus says 'by any string', read here as 'by some string') and \
-    Kunze's category K(X). Proves K(X) = φ(X), G(X) ⊆ K(X) with equality on distributional \
-    classes, G(G(X)) = G(X), and that every Sestier closure is a grammatical category. For \
-    'the converse is not true' it gives an explicit witness: in {ap, aq, bq, br, zq} the set \
-    {a, b} is a grammatical category whose Sestier closure also contains z (Marcus's German \
-    {ich, du} example is only described informally)."
+    distributional classes, Marcus's grammatical category G(X) (X together with all strings \
+    dominated by every string of X) and Kunze's category K(X). Proves K(X) = φ(X), \
+    G(X) ⊆ K(X) for nonempty X (at X = ∅, G(∅) = Set.univ whereas φ(∅) = ∅ when L = ∅) with \
+    equality on distributional classes, G(G(X)) = G(X) for all X, and that every nonempty \
+    Sestier closure is a grammatical category. For 'the converse is not true' it gives an \
+    explicit nonempty finite-language witness with nonempty shared contexts: in \
+    {ap, aq, bq, br, zq} the set {a, b} is a grammatical category whose Sestier closure also \
+    contains z (Marcus's German {ich, du} example is only described informally)."

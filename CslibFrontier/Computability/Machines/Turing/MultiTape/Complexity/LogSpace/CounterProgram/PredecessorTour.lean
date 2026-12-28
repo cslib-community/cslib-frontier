@@ -140,6 +140,21 @@ theorem Sound.legal_stepN (hs : t.Sound L) {n : ℕ} {x y : σ × κ} (hx : L x)
     obtain ⟨z, hz, hy⟩ := Option.bind_eq_some_iff.1 h
     exact hs.step_legal (ih hz) hy
 
+/-- **A run ends within its measure**: if a measure `μ` drops along every step from a legal state,
+the run from a legal state `x` reaches a state without a successor within `μ x` steps. -/
+theorem Sound.ends_within (hs : t.Sound L) (μ : σ × κ → ℕ)
+    (hμ : ∀ {x y}, L x → t.step x = some y → μ y < μ x) {x : σ × κ} (hx : L x) :
+    ∃ n y, n ≤ μ x ∧ t.stepN n x = some y ∧ t.step y = none := by
+  induction h : μ x using Nat.strong_induction_on generalizing x with
+  | _ m ih =>
+  rcases hst : t.step x with _ | y
+  · exact ⟨0, x, Nat.zero_le _, rfl, hst⟩
+  have hlt := hμ hx hst
+  obtain ⟨n, z, hn, hz, he⟩ := ih (μ y) (h ▸ hlt) (hs.step_legal hx hst) rfl
+  refine ⟨n + 1, z, by omega, ?_, he⟩
+  rw [stepN_succ', hst]
+  exact hz
+
 /-- A run ends in at most one state without a successor. -/
 theorem stepN_end_unique {a b : ℕ} {x y y' : σ × κ} (h : t.stepN a x = some y)
     (hy : t.step y = none) (h' : t.stepN b x = some y') (hy' : t.step y' = none) : y = y' := by
@@ -150,6 +165,17 @@ theorem stepN_end_unique {a b : ℕ} {x y y' : σ × κ} (h : t.stepN a x = some
   cases k with
   | zero => cases h'; rfl
   | succ k => rw [Tour.stepN_succ', hy] at h'; cases h'
+
+/-- A first state of a run that a test accepts is unique. -/
+theorem first_stop_unique {stop : σ × κ → Bool} {x y y' : σ × κ} {k k' : ℕ}
+    (h : t.stepN k x = some y) (hs : stop y = true)
+    (hno : ∀ j < k, ∀ y'', t.stepN j x = some y'' → stop y'' = false)
+    (h' : t.stepN k' x = some y') (hs' : stop y' = true)
+    (hno' : ∀ j < k', ∀ y'', t.stepN j x = some y'' → stop y'' = false) : y = y' := by
+  rcases lt_trichotomy k k' with hk | rfl | hk
+  · simp [hno' k hk y h] at hs
+  · exact Option.some_injective _ (h.symm.trans h')
+  · simp [hno k' hk y' h'] at hs'
 
 private theorem Sound.lt_of_stepN (hs : t.Sound L) {n h : ℕ} {x y : σ × κ} (hx : L x)
     (hb : t.Below h y) (hn : t.stepN n x = some y) : n < h := by

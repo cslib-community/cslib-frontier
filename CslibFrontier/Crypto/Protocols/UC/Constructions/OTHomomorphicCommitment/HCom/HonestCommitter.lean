@@ -377,7 +377,8 @@ private theorem stepHC_startCommitterSetup {cap : ℕ → ℕ} {κ : ℕ} {C : F
       · simp only [sendFixedLenSubState, sS', sub', hlt, ↓reduceIte, ↓reduceDIte,
           Option.isSome_eq_false_iff.mp (hcsF ▸ hI.sub_sm ⟨sid, hlt⟩), Option.isNone_none,
           hI.msgLen_eq sid, hm0L, hrW, Bool.and_self, decide_true, Option.map_some]
-        rw [List.getD_ofFn _ ⟨sid, hlt⟩ [], fitOTMessages_eq (length_mkWord _) (by simp)]
+        rw [List.getD_ofFn _ ⟨sid, hlt⟩ []]
+        simp only [length_mkWord, length_listXor, beq_self_eq_true, Bool.and_self, ↓reduceIte]
       · simp [sendFixedLenSubState, sS', sub', hlt]
 
 private theorem stepHC_sendCommit {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
@@ -1120,12 +1121,6 @@ theorem eval_exec_honestCommitter (cap : ℕ → ℕ) {C : Finset (Fin 2)} (h0 :
         | verifySetup resp => exact stepHC_honVer_verifySetup h0 h1 resp hI
         | recvCommit id d => exact stepHC_honVer_recvCommit h0 h1 id d hI
         | recvOpen ids y tag => exact stepHC_honVer_recvOpen h0 h1 ids y tag hI
-        | abort =>
-          exact stepHC_outer_pure (sS' := { sS with aborted := true })
-            (sF' := { sF with aborted := true }) .ack
-            (by simp [simOuter, h1, runWith_qIdeal_backdoor, HComState.stepBackdoor])
-            (fun _ _ _ _ _ => by simp [hComHybrid0, realStateHC, h1, StateT.run])
-            { hI with honVer_ab := fun _ => rfl }
     · by_cases hdel : (1 : Fin 2) ∈ C ∧ rq = .inr .deliver
       · rcases hdel with ⟨h1, rfl⟩
         exact stepHC_sub_deliver_corruptVerifier h0 h1 sid hI

@@ -68,12 +68,11 @@ theorem len_pk_le {B : ℕ} (hB : 7 ≤ B) (k : Node) :
     _ = 2 ^ (Nat.size (Nums.enc k.nums) + 3 * Nat.size B + 1) := by ring
 
 private theorem sum_len_recNums (rs : List Record) :
-    ((recNums rs).map Nat.size).sum = (rs.map Record.bits).sum ∧
-      (recNums rs).length = 3 * rs.length := by
+    ((recNums rs).map Nat.size).sum = (rs.map Record.bits).sum := by
   induction rs with
   | nil => simp [recNums]
   | cons r rs ih =>
-    simp only [recNums, List.map_cons, List.sum_cons, List.length_cons, Record.bits] at ih ⊢
+    simp only [recNums, List.map_cons, List.sum_cons, Record.bits] at ih ⊢
     omega
 
 /-- The digits of the numbers of a node: its binary digits and those of its tag. -/
@@ -84,18 +83,21 @@ theorem len_enc_nums_le (k : Node) :
   cases k with
   | start i => simp [Node.nums, Node.bits, Node.own, Node.records]
   | walk rs ℓ o | chosen rs ℓ o | pop rs ℓ o =>
-    obtain ⟨h1, h2⟩ := sum_len_recNums rs
+    have h1 := sum_len_recNums rs
+    have h2 := length_recNums rs
     simp only [Node.nums, List.map_cons, List.sum_cons, List.length_cons, h1, h2, Node.bits,
       Node.records, Node.own] at tag ⊢
     linarith [tag 1 (by omega), tag 2 (by omega), tag 5 le_rfl]
   | arrived rs r =>
-    obtain ⟨h1, h2⟩ := sum_len_recNums rs
+    have h1 := sum_len_recNums rs
+    have h2 := length_recNums rs
     simp only [Node.nums, List.map_cons, List.sum_cons, List.length_cons, h1, h2, Node.bits,
       Node.records, Node.own, Record.bits] at tag ⊢
     have := Nat.size_le.mpr (show 3 < 2 ^ 2 by norm_num)
     omega
   | done rs =>
-    obtain ⟨h1, h2⟩ := sum_len_recNums rs
+    have h1 := sum_len_recNums rs
+    have h2 := length_recNums rs
     simp only [Node.nums, List.map_cons, List.sum_cons, List.length_cons, h1, h2, Node.bits,
       Node.records, Node.own] at tag ⊢
     have := tag 4
@@ -121,9 +123,9 @@ the slack of that group. At a start, and at the end of the empty list, the step 
 root row at group `0`, and passes at most the digits of the ports. -/
 private theorem call_data (hBud : D.Budgeted budget slack α) {nRow : List Record → ℕ → ℕ}
     {k : Node} (hk : D.NodeLegal root k) :
-    (∃ rs c ℓ, D.row root rs = some c ∧ ℓ < D.groups c ∧ stepNeed nRow k ≤ nRow rs ℓ ∧
+    (∃ rs c ℓ, D.row root rs = some c ∧ ℓ < D.groups c ∧ stepNeed nRow nRow k ≤ nRow rs ℓ ∧
       k.callBits ≤ α * slack c ℓ ∧ budget c ≤ budget root) ∨
-    (stepNeed nRow k ≤ nRow [] 0 ∧ k.callBits ≤ Nat.size D.ports) := by
+    (stepNeed nRow nRow k ≤ nRow [] 0 ∧ k.callBits ≤ Nat.size D.ports) := by
   cases k with
   | start i => exact Or.inr ⟨le_rfl, Nat.size_le_size (le_of_lt hk)⟩
   | walk rs ℓ o =>
@@ -160,7 +162,7 @@ theorem step_need_le (hBud : D.Budgeted budget slack α) {nRow : List Record →
       nRow rs ℓ + β * slack c ℓ ≤ A * budget c + cR)
     (hnStart : nRow [] 0 ≤ A * budget root + cR)
     (hβ : 32 * α ≤ β) {k : Node} (hk : D.NodeLegal root k) :
-    16 * (2 * D.sCall k + 1) + 1 + stepNeed nRow k ≤
+    16 * (2 * D.sCall k + 1) + 1 + stepNeed nRow nRow k ≤
       A * budget root + cR + 32 * Nat.size D.ports + 32 * Nat.size D.tokens + 145 := by
   simp only [sCall]
   rcases call_data (nRow := nRow) hBud hk with ⟨rs, c, ℓ, hc, hℓ, hst, hbits, hMc⟩ | ⟨hst, hbits⟩

@@ -14,6 +14,7 @@ public import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.PrefixFreeMD
 import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.Sponge
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedBy
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Tactic.GameHop
 import Mathlib.Tactic.Linarith
@@ -58,11 +59,23 @@ functionality `F`, and a stateful simulator `S^F`:
 * **Simulator query bound:** `S.QueryBounded qS` bounds the number of ideal-functionality
   `F`-queries made **per `P`-call**, so an adversary making at most `qP` direct primitive queries
   compiles to an ideal adversary making at most `qP * qS` direct `F`-queries.
-* **Citation status (unregistered query-bounded step, `#5293`):** `[MaurerRennerHolenstein2004]`,
-  `[CoronDodisMalinaudPuniya2005]`, and `[BertoniDaemenPeetersVanAssche2008]` are cited as
-  background from bibliographic metadata only; primary PDFs were not inspected locally, so internal
-  section, theorem, and page locators or `CslibFrontierResults/` entries are omitted (tracking
-  issue `#5293`).
+* **Citation and registry status (`#5293`):** Registered as library-original (`original := true`) in
+  `CslibFrontierResults.Entries.CryptoModels` (`indifferentiability-single-stage-composition`,
+  tracking `#5293`) because this formalization omits computational runtime bounds
+  (`t_A, t_B, t_D, t_S, t_G`), omits the converse direction and asymptotic `Negligible` family
+  formulation of [MaurerRennerHolenstein2004] Theorem 1, uses a fixed-output Sponge rather than a
+  variable-output function (VOF), and defines `simPrefixFreeMD` / `simSponge*` noncomputably
+  without `O(q^2)` time bounds. Verified primary-source background comparisons:
+  - [MaurerRennerHolenstein2004], Section 4.2, Definition 3 and Theorem 1 (PDF pp. 11-14 of
+    `MaReHo04.pdf`);
+  - [CoronDodisMalinaudPuniya2005], Section 2, Definition 2 and Theorem 2.1 (printed p. 6 / PDF
+    p. 7 of `merkle.pdf`; Theorem 3.1 on PDF p. 10 is not claimed as a fulfilled endpoint because
+    `simPrefixFreeMD` has no `t_S = l * O(q^2)` runtime bound);
+  - [BertoniDaemenPeetersVanAssche2008], Theorems 1-2 (PDF pp. 13 and 15 of
+    `SpongeIndifferentiability.pdf`; not claimed as fulfilled endpoints due to fixed-output vs VOF
+    and missing `t_S = O(N^2)` runtime bound);
+  - [RistenpartShachamShrimpton2011], Section 3 (background context on single-stage vs multi-stage
+    composition; see `bib/crypto-models.bib` and `CslibFrontierResults.Entries.CryptoModels`).
 
 ## Main definitions
 
@@ -107,6 +120,8 @@ functionality `F`, and a stateful simulator `S^F`:
   a Hash Function*][CoronDodisMalinaudPuniya2005].
 * [G. Bertoni, J. Daemen, M. Peeters, and G. Van Assche, *On the Indifferentiability of the Sponge
   Construction*][BertoniDaemenPeetersVanAssche2008].
+* [T. Ristenpart, H. Shacham, and T. Shrimpton, *Careful with Composition: Limitations of the
+  Indifferentiability Framework*][RistenpartShachamShrimpton2011].
 -/
 
 public section
@@ -663,6 +678,22 @@ private theorem toDistinguisher_costBounded_of_run {HQuery HDigest PQuery PResp 
       isCostBounded_liftHashToIndiff cost (G.finalize res.1 res.2) cFin
         (hG.finalize_le res.1 res.2)).mono (by omega)
 
+private theorem singleStage_queryBounded_iff {GQuery : Type} {GSpec : OracleSpec GQuery}
+    {AuxQuery AuxResp Out : Type} (A : SingleStageAdversary GSpec AuxQuery AuxResp Out)
+    (qG qAux : ℕ) :
+    A.QueryBounded qG qAux ↔
+      ProbOracleComp.IsQueryBoundedBy Sum.isRight (fun b => if b then qAux else qG) A.run := by
+  have hG : ProbOracleComp.tagCost (Sum.isRight : GQuery ⊕ AuxQuery → Bool) false =
+      Sum.elim (fun _ => 0) singleStageCountG := by
+    funext q
+    rcases q with _ | (_ | _) <;> simp [ProbOracleComp.tagCost_inr]
+  have hA : ProbOracleComp.tagCost (Sum.isRight : GQuery ⊕ AuxQuery → Bool) true =
+      Sum.elim (fun _ => 0) singleStageCountAux := by
+    funext q
+    rcases q with _ | (_ | _) <;> simp [ProbOracleComp.tagCost_inr]
+  exact ⟨fun h b => by cases b <;> [exact hG ▸ h.game_le; exact hA ▸ h.aux_le],
+    fun h => ⟨hG ▸ h false, hA ▸ h true⟩⟩
+
 /-- General cost-budget transfer for `G.toDistinguisher A`: if `G`'s hash calls respect
 `(cInit, cAns, cFin)` under `cost ∘ Sum.inl`, each direct primitive call costs at most `cP` under
 `cost ∘ Sum.inr`, and `A` makes at most `(qG, qP)` queries, then `G.toDistinguisher A` has total
@@ -678,17 +709,11 @@ theorem toDistinguisher_costBounded {HQuery HDigest PQuery PResp GQuery : Type}
     (hA : A.QueryBounded qG qP) :
     (G.toDistinguisher A).CostBounded cost
       (singleStageDistCost cInit cAns cP cFin qG qP) := by
-  have h1 := hA.game_le.mul_of_le (c := cAns) (cost' := Sum.elim (fun _ => 0)
-    (fun q => singleStageCountG q * cAns)) fun q => by
-      rcases q with _ | (_ | _) <;> simp
-  have h2 := hA.aux_le.mul_of_le (c := cP) (cost' := Sum.elim (fun _ => 0)
-    (fun q => singleStageCountAux q * cP)) fun q => by
-      rcases q with _ | (_ | _) <;> simp
-  have hA_cost : IsCostBounded (Sum.elim (fun _ => 0) (fun | .inl _ => cAns | .inr _ => cP))
-      A.run (qG * cAns + qP * cP) :=
-    (h1.add h2).of_le fun q => by rcases q with _ | (_ | _) <;> simp
-  exact (toDistinguisher_costBounded_of_run G A cost cInit cAns cP cFin (qG * cAns + qP * cP)
-    hG hP hA_cost).mono (by grind)
+  have hA_cost := ((singleStage_queryBounded_iff A qG qP).mp hA).to_isCostBounded
+    (fun b => if b then cP else cAns)
+  refine (toDistinguisher_costBounded_of_run G A cost cInit cAns cP cFin
+    (qG * cAns + qP * cP) hG hP ?_).mono (by grind)
+  exact (hA_cost.of_le fun q => by rcases q with _ | (_ | _) <;> simp).mono (by simp [add_comm])
 
 /-- Hash-query count transfer for `G.toDistinguisher A` under `mdIndiffCountH`: since direct
 primitive queries incur cost `0` under `mdIndiffCountH`, the distinguisher makes at most
@@ -773,44 +798,21 @@ theorem composeSimulator_queryBounded {HQuery HDigest PQuery PResp GQuery : Type
     (A : SingleStageAdversary GSpec PQuery PResp Out)
     (qG qP qS : ℕ)
     (hS : S.QueryBounded qS) (hA : A.QueryBounded qG qP) :
-    (A.composeSimulator S).QueryBounded qG (qP * qS) where
-  game_le := by
-    unfold SingleStageAdversary.composeSimulator
-    rw [isCostBounded_map_iff]
-    refine ProbOracleComp.IsCostBounded.run_interpret (cost := singleStageCountG)
-      (cost' := singleStageCountG) (fun q s => ?_) hA.game_le S.init
-    rcases q with gq | pq
-    · simp only [singleStageSimHandler, OracleComp.sumHandler, StateT.run_lift, singleStageQueryG,
-        singleStageCountG_inl]
-      exact ((ProbOracleComp.isCostBounded_query singleStageCountG (.inl gq)).bind
-        fun r => .pure (r, s) 0).mono (by simp)
-    · simp only [singleStageSimHandler, OracleComp.sumHandler, singleStageCountG_inr]
-      have h0 : IsCostBounded (fun _ : ℕ ⊕ HQuery => 0) (S.sim pq s) 0 :=
-        IsCostBounded.of_forall_cost_eq_zero (fun _ => rfl) (S.sim pq s)
-      refine h0.interpret fun r => ?_
-      rcases r with k | x
-      · exact ProbOracleComp.isCostBounded_sample singleStageCountG (ProbComp.unifFin k)
-      · exact ProbOracleComp.isCostBounded_query singleStageCountG (.inr x)
-  aux_le := by
-    unfold SingleStageAdversary.composeSimulator
-    rw [isCostBounded_map_iff]
-    have hA_scaled : IsCostBounded (Sum.elim (fun _ => 0) (fun q => singleStageCountAux q * qS))
-        A.run (qP * qS) :=
-      hA.aux_le.mul_of_le fun q => by
-        rcases q with _ | (gq | pq) <;> simp
-    refine ProbOracleComp.IsCostBounded.run_interpret
-      (cost := fun q => singleStageCountAux q * qS)
-      (cost' := singleStageCountAux) (fun q s => ?_) hA_scaled S.init
-    rcases q with gq | pq
-    · simp only [singleStageSimHandler, OracleComp.sumHandler, StateT.run_lift, singleStageQueryG,
-        singleStageCountAux_inl, zero_mul]
-      exact ((ProbOracleComp.isCostBounded_query singleStageCountAux (.inl gq)).bind
-        fun r => .pure (r, s) 0).mono (by simp)
-    · simp only [singleStageSimHandler, OracleComp.sumHandler, singleStageCountAux_inr, one_mul]
-      refine (hS pq s).interpret fun r => ?_
-      rcases r with k | x
-      · exact ProbOracleComp.isCostBounded_sample singleStageCountAux (ProbComp.unifFin k)
-      · exact ProbOracleComp.isCostBounded_query singleStageCountAux (.inr x)
+    (A.composeSimulator S).QueryBounded qG (qP * qS) := by
+  rw [singleStage_queryBounded_iff] at hA ⊢
+  change ProbOracleComp.IsQueryBoundedBy Sum.isRight _
+    (Prod.fst <$> (ProbOracleComp.simulateState (singleStageSimHandler S) A.run).run S.init)
+  rw [ProbOracleComp.isQueryBoundedBy_map_iff]
+  let M : Bool → Bool → ℕ := fun | false, false => 1 | true, true => qS | _, _ => 0
+  refine (hA.simulateState (singleStageSimHandler S) M (fun q s => ?_) S.init).mono fun b => by
+    cases b <;> simp [M]
+  rcases q with gq | pq
+  · simp [singleStageSimHandler, OracleComp.sumHandler, singleStageQueryG, M]
+  · change ProbOracleComp.IsQueryBoundedBy Sum.isRight (M true) (liftHashToAux (S.sim pq s))
+    rw [liftHashToAux, ← OracleComp.substitute_eq_interpret]
+    exact ((ProbOracleComp.IsQueryBoundedBy.of_isQueryBounded (tag := fun _ : HQuery => ())
+      (hS pq s)).simulate (fun x => singleStageQueryAux x) (fun _ b => if b then 1 else 0)
+      (fun _ => by simp [singleStageQueryAux])).mono fun b => by cases b <;> simp [M]
 
 /-! ### Classical Maurer–Renner–Holenstein (2004) single-stage composition theorems -/
 
@@ -835,11 +837,11 @@ private theorem succProbability_singleStageRealGame_le_add_indiffAdvantage
   linarith
 
 /-- **Single-stage indifferentiability composition (one-sided / search-game preservation, `ℝ`)**
-(unregistered query-bounded step after [MaurerRennerHolenstein2004], `#5293`): if every
-`(qG, qP * qS)`-bounded ideal adversary wins `G^F` with probability at most `δ`, and `(C, P)` is
-`(Q, ε)`-indifferentiable from `(F, S)` under cost model `cost` with `S.QueryBounded qS` and
-`singleStageDistCost cInit cAns cP cFin qG qP ≤ Q`, then every `(qG, qP)`-bounded real adversary
-wins `G^{C^P}` with probability at most `δ + ε`. -/
+(query-bounded information-theoretic step after [MaurerRennerHolenstein2004], Section 4.2,
+Theorem 1, PDF pp. 11-14; tracking `#5293`): if every `(qG, qP * qS)`-bounded ideal adversary wins
+`G^F` with probability at most `δ`, and `(C, P)` is `(Q, ε)`-indifferentiable from `(F, S)` under
+cost model `cost` with `S.QueryBounded qS` and `singleStageDistCost cInit cAns cP cFin qG qP ≤ Q`,
+then every `(qG, qP)`-bounded real adversary wins `G^{C^P}` with probability at most `δ + ε`. -/
 theorem singleStage_composition_succProbability_le
     {HQuery HDigest PQuery PResp GQuery : Type} {GSpec : OracleSpec GQuery} {Out : Type}
     (G : SingleStageGame HQuery HDigest GQuery GSpec Out)
@@ -865,11 +867,11 @@ theorem singleStage_composition_succProbability_le
   linarith [hindiff (G.toDistinguisher A) hD, hideal (A.composeSimulator S) hA']
 
 /-- **Single-stage indifferentiability composition (two-game distinguishing preservation, `ℝ`)**
-(unregistered query-bounded step after [MaurerRennerHolenstein2004], `#5293`): if every
-`(qG, qP * qS)`-bounded ideal adversary distinguishes `G₁^F` from `G₂^F` with advantage at most
-`δ`, and `(C, P)` is `(Q₁, ε₁)`- and `(Q₂, ε₂)`-indifferentiable from `(F, S)` under cost model
-`cost`, then every `(qG, qP)`-bounded real adversary distinguishes `G₁^{C^P}` from `G₂^{C^P}` with
-advantage at most `δ + ε₁ + ε₂`. -/
+(query-bounded information-theoretic step after [MaurerRennerHolenstein2004], Section 4.2,
+Theorem 1, PDF pp. 11-14; tracking `#5293`): if every `(qG, qP * qS)`-bounded ideal adversary
+distinguishes `G₁^F` from `G₂^F` with advantage at most `δ`, and `(C, P)` is `(Q₁, ε₁)`- and
+`(Q₂, ε₂)`-indifferentiable from `(F, S)` under cost model `cost`, then every `(qG, qP)`-bounded
+real adversary distinguishes `G₁^{C^P}` from `G₂^{C^P}` with advantage at most `δ + ε₁ + ε₂`. -/
 theorem singleStage_composition_advantage_le
     {HQuery HDigest PQuery PResp GQuery : Type} {GSpec : OracleSpec GQuery} {Out : Type}
     (G₁ G₂ : SingleStageGame HQuery HDigest GQuery GSpec Out)
@@ -933,8 +935,8 @@ theorem singleStage_composition_advantage_le
   linarith
 
 /-- **Single-stage indifferentiability composition (two-game distinguishing preservation, `ℝ≥0`)**
-(unregistered query-bounded step after [MaurerRennerHolenstein2004], `#5293`): `ℝ≥0` form via
-`Game.advantage`. -/
+(query-bounded information-theoretic step after [MaurerRennerHolenstein2004], Section 4.2,
+Theorem 1, PDF pp. 11-14; tracking `#5293`): `ℝ≥0` form via `Game.advantage`. -/
 theorem singleStage_composition_advantage_le_nnreal
     {HQuery HDigest PQuery PResp GQuery : Type} {GSpec : OracleSpec GQuery} {Out : Type}
     (G₁ G₂ : SingleStageGame HQuery HDigest GQuery GSpec Out)
@@ -1048,8 +1050,10 @@ theorem singleStage_prefixFreeMD_stopBitEncode_succProbability_le
 
 /-- End-to-end single-stage composition for the random-transformation Sponge construction
 (`spongeRF_indifferentiable`, after [MaurerRennerHolenstein2004],
-[BertoniDaemenPeetersVanAssche2008]): ideal-RO single-stage security `δ` transfers to
-`spongeRFConstruction pad k` up to additive error `Q² / |C|`. -/
+[BertoniDaemenPeetersVanAssche2008]): for primitive-call budget `Q` (charging
+`(pad m).length + k` internal transformation calls per hash query and `1` per direct `P`-query),
+ideal-RO single-stage security `δ` transfers to `spongeRFConstruction pad k` up to additive error
+`Q² / |C|`. -/
 theorem singleStage_spongeRF_succProbability_le
     {M R C GQuery : Type} {GSpec : OracleSpec GQuery} {Out : Type}
     [DecidableEq M] [AddGroup R] [Fintype R] [Nonempty R] [DecidableEq R]
@@ -1077,8 +1081,10 @@ theorem singleStage_spongeRF_succProbability_le
 
 /-- End-to-end single-stage composition for the random-permutation Sponge construction
 (`spongeRP_indifferentiable`, after [MaurerRennerHolenstein2004],
-[BertoniDaemenPeetersVanAssche2008]): ideal-RO single-stage security `δ` transfers to
-`spongeRPConstruction pad k` up to additive error `Q² / |C| + Q(Q - 1) / (2 |R| |C|)`. -/
+[BertoniDaemenPeetersVanAssche2008]): for primitive-call budget `Q` (charging
+`(pad m).length + k` internal permutation calls per hash query and `1` per direct `P`-query),
+ideal-RO single-stage security `δ` transfers to `spongeRPConstruction pad k` up to additive error
+`Q² / |C| + Q(Q - 1) / (2 |R| |C|)`. -/
 theorem singleStage_spongeRP_succProbability_le
     {M R C GQuery : Type} {GSpec : OracleSpec GQuery} {Out : Type}
     [DecidableEq M] [AddGroup R] [Fintype R] [Nonempty R] [DecidableEq R]
@@ -1108,7 +1114,9 @@ theorem singleStage_spongeRP_succProbability_le
     A hA
 
 /-- End-to-end single-stage composition for random-transformation Sponge with `pad10star`
-(`spongeRF_pad10star_indifferentiable`). -/
+(`spongeRF_pad10star_indifferentiable`), for primitive-call budget `Q` (charging
+`(spongePad10Star r m).length + k` internal transformation calls per hash query and `1` per direct
+`P`-query). -/
 theorem singleStage_spongeRF_pad10star_succProbability_le
     {r c : ℕ} {GQuery : Type} {GSpec : OracleSpec GQuery} {Out : Type}
     (hr : 0 < r) (k : ℕ)
@@ -1130,7 +1138,9 @@ theorem singleStage_spongeRF_pad10star_succProbability_le
     hG hQ hideal A hA
 
 /-- End-to-end single-stage composition for random-permutation Sponge with `pad10star`
-(`spongeRP_pad10star_indifferentiable`). -/
+(`spongeRP_pad10star_indifferentiable`), for primitive-call budget `Q` (charging
+`(spongePad10Star r m).length + k` internal permutation calls per hash query and `1` per direct
+`P`-query). -/
 theorem singleStage_spongeRP_pad10star_succProbability_le
     {r c : ℕ} {GQuery : Type} {GSpec : OracleSpec GQuery} {Out : Type}
     (hr : 0 < r) (k : ℕ)

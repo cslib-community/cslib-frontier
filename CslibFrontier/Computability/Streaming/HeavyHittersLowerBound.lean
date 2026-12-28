@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.Streaming.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
+import CslibFrontier.Probability.Minimax.Counting
 import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Tactic.FieldSimp
@@ -24,32 +24,49 @@ import Mathlib.Tactic.Positivity
 /-!
 # Yao / information-theoretic `Ω(k log (n / k))` heavy-hitter space lower bounds
 
-This module proves one-pass streaming space lower bounds for heavy hitters and additive
-point-query frequency estimation directly on canonical `Cslib.Streaming.Randomized` algorithms
-(`CslibFrontier.Computability.Streaming.Basic`), matching the deterministic upper bound of
-[MisraGries1982] in `CslibFrontier.Computability.Streaming.MisraGries`:
+This module proves one-pass streaming space lower bounds for heavy hitters and simultaneous
+(for-all / `ℓ_∞`) additive point-query frequency estimation directly on canonical
+`Cslib.Streaming.Randomized` algorithms (`CslibFrontier.Computability.Streaming.Basic`), matching
+the deterministic upper bound of [MisraGries1982] in
+`CslibFrontier.Computability.Streaming.MisraGries`:
 
 * **Candidate-set recovery (`heavyHitters_randomized_space_lower_bound`):** any randomized
   public-coin streaming algorithm over `Fin n` (`1 ≤ k`, `1 ≤ n`) outputting a set `T` of size at
   most `2 * k` containing every `(1 / (2 * k))`-heavy hitter with error at most `1 / 3` on streams
   of length at most `k` requires `k * log₂ (n / (4 * k)) - 1 ≤ b` bits.
-* **Point-query frequency estimation (`heavyHitters_pointQuery_randomized_space_lower_bound`):**
-  any randomized public-coin streaming algorithm over `Fin n` (`1 ≤ k`, `1 ≤ n`) estimating every
-  item count within additive error `≤ s.length / (2 * k + 1)` with error at most `1 / 3` on streams
-  of length at most `k` requires `k * log₂ (n / (4 * k)) - 1 ≤ b` bits.
+* **Simultaneous (for-all / `ℓ_∞`) point-query frequency estimation
+  (`heavyHitters_pointQuery_randomized_space_lower_bound`):** any randomized public-coin streaming
+  algorithm over `Fin n` (`1 ≤ k`, `1 ≤ n`) that simultaneously estimates every item count
+  `a : Fin n` within additive error `≤ s.length / (2 * k + 1)` in a single random draw with error
+  at most `1 / 3` on streams of length at most `k` requires `k * log₂ (n / (4 * k)) - 1 ≤ b` bits.
+  By a union bound over `Fin n`, the same lower bound applies to per-query (for-each) estimators
+  with failure probability at most `1 / (3 * n)`
+  (`heavyHitters_pointQuery_forEach_randomized_space_lower_bound`).
 
 ## Scope
 
-All lower bounds are proved on canonical insert-only `Cslib.Streaming.Randomized` algorithms over
-`List (Fin n)` with free public randomness; turnstile heavy-hitter algorithms are outside this
-module.
+* **Insert-only public-coin model:** All lower bounds are proved on canonical insert-only
+  `Cslib.Streaming.Randomized` algorithms over `List (Fin n)` with free public randomness;
+  turnstile heavy-hitter algorithms are outside this module.
+* **Simultaneous (for-all / `ℓ_∞`) vs. per-query (for-each) point queries:**
+  `heavyHitters_pointQuery_randomized_space_lower_bound` places `∀ a : Fin n` inside `μ.Solves`,
+  requiring all `n` point queries to succeed simultaneously in a single random draw. This is
+  strictly stronger than the per-query (for-each) guarantee of
+  `Cslib.Streaming.solves_countSketchRandom` in `CslibFrontier.Computability.Streaming.CountSketch`
+  (where the query `a` is quantified outside `Solves`). Under the weaker for-each `1 / 3`
+  guarantee, the `Ω(k log (n / k))` lower bound is false in public-coin `Cslib.Streaming.Randomized`
+  (for example, at `k = 1`, hashing `Fin n` uniformly into `Fin 3` achieves for-each error `≤ 1 / 3`
+  using `2` bits of state for every `n`); the union-bound threshold `1 / (3 * n)` is recorded in
+  `heavyHitters_pointQuery_forEach_randomized_space_lower_bound`.
 
 ## Main results
 
 * `Cslib.Streaming.heavyHitters_randomized_space_lower_bound`,
-  `Cslib.Streaming.heavyHitters_pointQuery_randomized_space_lower_bound`: `Ω(k log (n / k))`
-  Yao / information-theoretic counting lower bounds for heavy hitters and additive point queries
-  (matching the upper bound of [MisraGries1982]).
+  `Cslib.Streaming.heavyHitters_pointQuery_randomized_space_lower_bound`,
+  `Cslib.Streaming.heavyHitters_pointQuery_forEach_randomized_space_lower_bound`: `Ω(k log (n / k))`
+  Yao / information-theoretic counting lower bounds for heavy hitters, simultaneous (for-all /
+  `ℓ_∞`) additive point queries, and per-query (for-each) additive point queries at failure
+  probability `≤ 1 / (3 * n)` (matching the upper bound of [MisraGries1982]).
 
 ## References
 
@@ -62,60 +79,6 @@ namespace Cslib.Streaming
 
 open Finset
 open scoped BigOperators ENNReal
-
-/-- Yao averaging over a finite set `P`: if every `x ∈ P` fails `good A x` with probability at most
-`1 / 3` under `μ`, then some `A ∈ μ.support` satisfies `good A x` on at least `(2 / 3) * |P|`
-elements of `P`. -/
-private theorem exists_alg_good_card_ge {α β : Type*}
-    (μ : PMF α) (P : Finset β) (good : α → β → Prop) [∀ a b, Decidable (good a b)]
-    (herr : ∀ x ∈ P, (μ.toOuterMeasure {a | ¬ good a x}).toReal ≤ 1 / 3) :
-    ∃ a ∈ μ.support, (2 / 3 : ℝ) * (P.card : ℝ) ≤ ((P.filter fun x => good a x).card : ℝ) := by
-  have hbad_sum : ∑ x ∈ P, (μ.toOuterMeasure {a | ¬ good a x}).toReal ≤
-      (1 / 3 : ℝ) * (P.card : ℝ) := by
-    calc ∑ x ∈ P, (μ.toOuterMeasure {a | ¬ good a x}).toReal
-        ≤ ∑ _x ∈ P, (1 / 3 : ℝ) := Finset.sum_le_sum herr
-      _ = (1 / 3 : ℝ) * (P.card : ℝ) := by rw [Finset.sum_const, nsmul_eq_mul, mul_comm]
-  have hsum_seed : Summable fun a => (μ a).toReal := Probability.PMF.summable_toReal μ
-  have htsum_one : ∑' a, (μ a).toReal = 1 := Probability.PMF.tsum_toReal μ
-  have hmeas_eq (x : β) :
-      (μ.toOuterMeasure {a | ¬ good a x}).toReal =
-        ∑' a, ({a | ¬ good a x} : Set α).indicator (fun a => (μ a).toReal) a := by
-    rw [PMF.toOuterMeasure_apply]
-    ennreal_to_real
-  have hswap : ∑' a, (μ a).toReal * ((P.filter fun x => ¬ good a x).card : ℝ) ≤
-      (1 / 3 : ℝ) * (P.card : ℝ) := by
-    have heq : (∑' a, (μ a).toReal * ((P.filter fun x => ¬ good a x).card : ℝ)) =
-        ∑ x ∈ P, (μ.toOuterMeasure {a | ¬ good a x}).toReal := by
-      simp_rw [hmeas_eq]
-      rw [← Summable.tsum_finsetSum fun x _ => hsum_seed.indicator _]
-      refine tsum_congr fun a => ?_
-      rw [Finset.card_filter, Nat.cast_sum, Finset.mul_sum]
-      exact Finset.sum_congr rfl fun x _ => by
-        by_cases hx : ¬ good a x <;> simp [Set.indicator, hx]
-    exact heq.le.trans hbad_sum
-  by_contra hno
-  push Not at hno
-  have hbad_gt (a : α) (ha : a ∈ μ.support) :
-      (1 / 3 : ℝ) * (P.card : ℝ) < ((P.filter fun x => ¬ good a x).card : ℝ) := by
-    cast_linarith [hno a ha, Finset.card_filter_add_card_filter_not (s := P) (fun x => good a x)]
-  have hgt : ∀ a, (μ a).toReal * ((1 / 3 : ℝ) * (P.card : ℝ)) ≤
-      (μ a).toReal * ((P.filter fun x => ¬ good a x).card : ℝ) := fun a => by
-    by_cases ha : a ∈ μ.support
-    · exact mul_le_mul_of_nonneg_left (hbad_gt a ha).le ENNReal.toReal_nonneg
-    · rw [(μ.apply_eq_zero_iff a).mpr ha, ENNReal.toReal_zero, zero_mul, zero_mul]
-  obtain ⟨a₀, ha₀⟩ := μ.support_nonempty
-  have hstrict : (μ a₀).toReal * ((1 / 3 : ℝ) * (P.card : ℝ)) <
-      (μ a₀).toReal * ((P.filter fun x => ¬ good a₀ x).card : ℝ) :=
-    mul_lt_mul_of_pos_left (hbad_gt a₀ ha₀)
-      (ENNReal.toReal_pos ((μ.mem_support_iff a₀).mp ha₀) (PMF.apply_ne_top μ a₀))
-  have hsum_bad : Summable fun a => (μ a).toReal * ((P.filter fun x => ¬ good a x).card : ℝ) :=
-    (hsum_seed.mul_right (P.card : ℝ)).of_nonneg_of_le
-      (fun a => mul_nonneg ENNReal.toReal_nonneg (Nat.cast_nonneg _))
-      (fun a => mul_le_mul_of_nonneg_left
-        (Nat.cast_le.mpr (Finset.card_filter_le _ _)) ENNReal.toReal_nonneg)
-  have hlt_tsum := Summable.tsum_lt_tsum hgt hstrict (hsum_seed.mul_right _) hsum_bad
-  rw [tsum_mul_right, htsum_one, one_mul] at hlt_tsum
-  linarith
 
 /-- A deterministic `b`-bit algorithm recovering `k`-element subsets inside candidate sets of size
 at most `2 * k` can succeed on at most `2 ^ b * 2 ^ (2 * k)` subsets of `Fin n`. -/
@@ -226,7 +189,10 @@ theorem heavyHitters_randomized_space_lower_bound {σ : Type*} {n k b : ℕ}
       rw [Finset.length_toList, hScard, List.Nodup.count (Finset.nodup_toList S)]
       simp only [hmem, ↓reduceIte, mul_one]
       omega
-    obtain ⟨A, hA_supp, hA_good⟩ := exists_alg_good_card_ge μ P good herr
+    obtain ⟨A, hA_supp, hbad⟩ := Probability.PMF.exists_mem_support_card_filter_le μ P
+      (fun A S => ¬good A S) herr
+    have hA_good : (2 / 3 : ℝ) * P.card ≤ (P.filter (good A)).card := by
+      cast_linarith [Finset.card_filter_add_card_filter_not (s := P) (good A)]
     have hG_le : ((P.filter fun S => good A S).card : ℝ) ≤ ((2 ^ b * 2 ^ (2 * k) : ℕ) : ℝ) := by
       exact_mod_cast card_good_heavyHitters_le A (hspace A hA_supp)
     rw [hP_card] at hA_good
@@ -242,12 +208,15 @@ theorem heavyHitters_randomized_space_lower_bound {σ : Type*} {n k b : ℕ}
     have hb_nn : (0 : ℝ) ≤ (b : ℝ) := Nat.cast_nonneg b
     linarith
 
-/-- **Randomized `Ω(k log (n / k))` space lower bound for additive point-query frequency
-estimation** (Yao / information-theoretic counting bound, matching the deterministic upper bound of
-[MisraGries1982] via `Cslib.Streaming.MisraGries.count_sub_div_le_run` at `2 * k` counters): any
-randomized public-coin streaming algorithm over `Fin n` (`1 ≤ k`, `1 ≤ n`) with memory at most `b`
-bits on streams of length at most `k` that estimates every frequency within additive error
-`≤ s.length / (2 * k + 1)` with error at most `1 / 3` satisfies `k * log₂ (n / (4 * k)) - 1 ≤ b`. -/
+/-- **Randomized `Ω(k log (n / k))` space lower bound for simultaneous (for-all / `ℓ_∞`) additive
+point-query frequency estimation** (Yao / information-theoretic counting bound, matching the
+deterministic upper bound of [MisraGries1982] via `Cslib.Streaming.MisraGries.count_sub_div_le_run`
+at `2 * k` counters): any randomized public-coin streaming algorithm over `Fin n` (`1 ≤ k`,
+`1 ≤ n`) with memory at most `b` bits on streams of length at most `k` that simultaneously
+estimates every item frequency `a : Fin n` within additive error `≤ s.length / (2 * k + 1)` in a
+single random draw (with `∀ a : Fin n` inside `μ.Solves`, unlike the per-query for-each guarantee
+of `Cslib.Streaming.solves_countSketchRandom`) with failure probability at most `1 / 3` satisfies
+`k * log₂ (n / (4 * k)) - 1 ≤ b`. -/
 theorem heavyHitters_pointQuery_randomized_space_lower_bound {σ : Type*} {n k b : ℕ}
     (hk1 : 1 ≤ k) (hn1 : 1 ≤ n)
     (μ : Randomized σ (Fin n) (Fin n → ℝ))
@@ -295,5 +264,47 @@ theorem heavyHitters_pointQuery_randomized_space_lower_bound {σ : Type*} {n k b
         omega
       cast_linarith [hc1, (abs_le.mp (hest a)).1]
   exact heavyHitters_randomized_space_lower_bound hk1 hn1 μ' hsol hsp
+
+/-- **For-each union-bound corollary of `heavyHitters_pointQuery_randomized_space_lower_bound`**:
+any randomized public-coin streaming algorithm over `Fin n` (`1 ≤ k`, `1 ≤ n`) with memory at most
+`b` bits on streams of length at most `k` that achieves the per-query (for-each) additive error
+bound `≤ s.length / (2 * k + 1)` with failure probability at most `1 / (3 * n)` for each fixed
+`a : Fin n` satisfies the simultaneous (for-all / `ℓ_∞`) guarantee at error `1 / 3` by a union
+bound over `Fin n`, and hence `k * log₂ (n / (4 * k)) - 1 ≤ b`. -/
+theorem heavyHitters_pointQuery_forEach_randomized_space_lower_bound {σ : Type*} {n k b : ℕ}
+    (hk1 : 1 ≤ k) (hn1 : 1 ≤ n)
+    (μ : Randomized σ (Fin n) (Fin n → ℝ))
+    (hsolves : ∀ a : Fin n, μ.Solves (1 / (3 * (n : ℝ))) (fun s est =>
+      |est a - (s.count a : ℝ)| ≤ (s.length : ℝ) / (2 * (k : ℝ) + 1)) k)
+    (hspace : μ.SpaceLE k b) :
+    (k : ℝ) * Real.logb 2 ((n : ℝ) / (4 * (k : ℝ))) - 1 ≤ (b : ℝ) := by
+  refine heavyHitters_pointQuery_randomized_space_lower_bound hk1 hn1 μ (fun s hs => ?_) hspace
+  let E : Fin n → Set (Algorithm σ (Fin n) (Fin n → ℝ)) := fun a =>
+    {A | ¬ |A.run s a - (s.count a : ℝ)| ≤ (s.length : ℝ) / (2 * (k : ℝ) + 1)}
+  have hsub : {A | ¬ ∀ a : Fin n, |A.run s a - (s.count a : ℝ)| ≤
+      (s.length : ℝ) / (2 * (k : ℝ) + 1)} ⊆ ⋃ a : Fin n, E a := by
+    intro A hA
+    push Not at hA
+    obtain ⟨a, ha⟩ := hA
+    exact Set.mem_iUnion.mpr ⟨a, not_le.mpr ha⟩
+  have hfin (a : Fin n) : μ.toOuterMeasure (E a) ≠ ⊤ :=
+    ne_top_of_le_ne_top ENNReal.one_ne_top <| by
+      rw [← (μ.toOuterMeasure_apply_eq_one_iff Set.univ).2 (Set.subset_univ _)]
+      exact μ.toOuterMeasure.mono (Set.subset_univ _)
+  have hunion : μ.toOuterMeasure (⋃ a : Fin n, E a) ≤ ∑ a : Fin n, μ.toOuterMeasure (E a) :=
+    (MeasureTheory.measure_iUnion_le E).trans_eq (tsum_fintype _)
+  have hle : (μ.toOuterMeasure {A | ¬ ∀ a : Fin n, |A.run s a - (s.count a : ℝ)| ≤
+      (s.length : ℝ) / (2 * (k : ℝ) + 1)}).toReal ≤
+      ∑ a : Fin n, (μ.toOuterMeasure (E a)).toReal := by
+    rw [← ENNReal.toReal_sum fun a _ => hfin a]
+    exact ENNReal.toReal_mono (ENNReal.sum_ne_top.mpr fun a _ => hfin a)
+      ((μ.toOuterMeasure.mono hsub).trans hunion)
+  have hsum : ∑ a : Fin n, (μ.toOuterMeasure (E a)).toReal ≤ 1 / 3 := by
+    have hn_ne : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+    calc ∑ a : Fin n, (μ.toOuterMeasure (E a)).toReal
+        ≤ ∑ _a : Fin n, (1 / (3 * (n : ℝ))) := Finset.sum_le_sum fun a _ => hsolves a s hs
+      _ = (n : ℝ) * (1 / (3 * (n : ℝ))) := by simp [nsmul_eq_mul]
+      _ = 1 / 3 := by field_simp
+  exact hle.trans hsum
 
 end Cslib.Streaming

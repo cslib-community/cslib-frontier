@@ -20,8 +20,8 @@ import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazTriangle
 -/
 
 register_result "raz-shpilka-noncommutative-pit" where
-  title := "Raz–Shpilka deterministic polynomial-time PIT and equivalence for non-commutative ABPs \
-    and formulas"
+  title := "Raz-Shpilka non-commutative ABP and formula PIT and equivalence (arbitrary-field \
+    correctness; unary-structural P over fixed ZMod p and ℚ)"
   topic := "algebraic complexity"
   sources := [
     { paper := RazShpilka2005,
@@ -90,21 +90,31 @@ register_result "raz-shpilka-noncommutative-pit" where
     razShpilkaGeneralIsZero, razShpilkaGeneralEquiv, razShpilkaFormulaIsZero, and \
     razShpilkaFormulaEquiv decide polynomial identity and equivalence for layered NoncommABP, \
     unlayered GeneralNoncommABP, and non-commutative Formula (arithSignature K) n via incremental \
-    spanning-basis row reduction. Multi-tape Turing machine P-membership theorems hold for each \
-    fixed prime field ZMod p (p is a parameter, not part of the input), using unary structural \
-    encodings (encUnary) and binary ZMod p encodings (encZMod p). Over ℚ, layered homogeneous \
-    NoncommABP PIT and equivalence (noncommABPPITRat_mem_P, noncommABPEquivRat_mem_P, for \
-    well-formed pairs sharing variable count and homogeneous degree), unlayered general \
-    GeneralNoncommABP PIT and equivalence (generalNoncommABPPITRat_mem_P, \
-    generalNoncommABPEquivRat_mem_P, for well-formed pairs sharing variable count; equivalence is \
-    a derived endpoint via block/direct-sum subtraction beyond the source's direct zero-testing \
-    statement), and non-commutative arithmetic formula PIT and equivalence \
-    (noncommFormulaPITRat_mem_P, noncommFormulaEquivRat_mem_P, via injective RPN serialization \
-    with unary variable counts and tags and binary encRat constants, reducing to general rational \
-    ABP PIT/equivalence) are certified in P using unary structural encodings and binary encRat \
-    scalars/weights via deterministic modular prime-avoidance reduction. The P-membership \
-    theorems certify deterministic polynomial time (∈ P) rather than Theorem 4's explicit \
-    O(s^5 + s · n^4) arithmetic operation count."
+    spanning-basis row reduction. Multi-tape Turing-machine P-membership theorems hold for each \
+    fixed prime field ZMod p (p is a parameter, not part of the input) and over ℚ (via \
+    deterministic modular prime-avoidance reduction), encoding all structural ℕ parameters \
+    (numVars, degree, widths, lhsWidths, rhsWidths, inner, lhsInner, rhsInner, and RPN token kind \
+    and varIdx) in unary via encUnary and field scalars/weights in binary via encZMod p or encRat \
+    (no P theorem is proved for binary structural encodings). On well-formed ABP instances, \
+    GeneralNoncommABPData.WellFormed (varMats.length = numVars, each (inner + 2) × (inner + 2)) \
+    and NoncommABPData.WellFormed when degree ≥ 1 and numVars ≥ 1 (weights[0].length = numVars) \
+    force dense numVars-length matrix lists (leaving only the degenerate layered cases degree = 0 \
+    with weights = [] and unbounded unary numVars, or numVars = 0 with empty per-variable lists \
+    and unary widths). By contrast, NoncommFormulaPIT, NoncommFormulaEquiv, NoncommFormulaPITRat, \
+    and NoncommFormulaEquivRat impose no WellFormed or n ≤ s active-variable bound and carry no \
+    dense n-element payload while encNoncommFormula, encNoncommFormulaPair, encNoncommFormulaRat, \
+    and encNoncommFormulaRatPair (injective RPN serialization) encode ambient numVars (n) and \
+    token kind and varIdx in unary via encUnary (and RPN-to-ABP evaluation materializes length-n \
+    varMats lists), so noncommFormulaPIT_mem_P, noncommFormulaEquiv_mem_P, \
+    noncommFormulaPITRat_mem_P, and noncommFormulaEquivRat_mem_P certify deterministic time \
+    polynomial in (n, s, bitlen) rather than binary-indexed poly(log n, s, bitlen) on sparse \
+    formulas with unused ambient variables. Over ℚ, noncommABPEquivRat_mem_P applies to \
+    well-formed homogeneous layered pairs sharing variable count and homogeneous degree, \
+    generalNoncommABPEquivRat_mem_P applies to well-formed general pairs sharing variable count \
+    (equivalence is a derived endpoint via block/direct-sum subtraction beyond the source's direct \
+    zero-testing statement), and noncommFormulaEquivRat_mem_P applies to NoncommFormulaRatPair \
+    instances sharing variable count. The P-membership theorems certify deterministic polynomial \
+    time (∈ P) rather than Theorem 4's explicit O(s^5 + s · n^4) arithmetic operation count."
 
 register_result "nisan-constructive-abp-minimization" where
   title := "Constructive Nisan-optimal layered non-commutative ABP minimization over any field"
@@ -112,21 +122,29 @@ register_result "nisan-constructive-abp-minimization" where
   sources := [
     { paper := Nisan1991NonCommutative,
       theorem := "Theorem 1",
-      locator := "open copy of the extended abstract (pages 1–9, not the ACM pagination), §3 \
-        (p. 5)" }
+      locator := "open 9-page extended abstract, §3, p. 5" }
   ]
   theorems := [
     Cslib.Circuits.Arithmetic.minimizeNoncommABP_polynomial,
     Cslib.Circuits.Arithmetic.minimizeNoncommABP_width_eq_rank,
     Cslib.Circuits.Arithmetic.minimizeNoncommABP_isLeast_size
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    Nisan1991NonCommutative (open 9-page extended abstract, SHA-256 bde81f327f4504ec, §2 Def. 1 p. \
+    4 and §3 Theorem 1 p. 5; ACM STOC 1991 printed pagination not separately inspected). Verified \
+    minimizeNoncommABP_polynomial, minimizeNoncommABP_width_eq_rank, \
+    minimizeNoncommABP_isLeast_size, and NoncommABP / nisanMatrix definitions across all 6 points. \
+    Arbitrary-field generalization and absence of a TM runtime bound are accurately disclosed in \
+    scope. Pinned source: \
+    https://www.csa.iisc.ac.in/~chandan/courses/arithmetic_circuits/notes/noncomm.pdf (Nisan 1991 \
+    extended abstract, 9 pp., SHA-256 bde81f327f4504ec)."
   scope := "Over any field [Field K] [DecidableEq K], minimizeNoncommABP compresses a layered \
     NoncommABP K (Fin n) d layer by layer via basisReduce, preserving the computed non-commutative \
     polynomial, matching Nisan's Hankel-matrix rank at every layer, and attaining the minimum \
     total vertex count among all equivalent layered ABPs of degree d. Correctness and minimality \
-    only; no Turing-machine running-time or P complexity bound is proved for minimizeNoncommABP. \
-    Awaits independent statement-to-source check."
+    only; no Turing-machine running-time or P complexity bound is proved for minimizeNoncommABP."
 
 register_result "biclique-cover-and-star-cover-lower-bounds" where
   title := "Zarankiewicz biclique-cover, two-level co-biclique cover, explicit projective \
@@ -173,27 +191,18 @@ register_result "biclique-cover-and-star-cover-lower-bounds" where
   corollaries := [
     Cslib.bicliqueCoverNumber_le_two_pow_compl
   ]
-  review := .recorded
-  reviewNote := "Baseline agent source and faithfulness audit by reviewer-t1-1c-wave2b on \
-    2026-12-11 at commit 8af21ca6d5a (not human review) checked the prior 10 theorems and opened \
-    definitions (bicliqueCoverNumber, bipartiteStarCoverCost, DepthThreeStronglyExpForP) in \
-    BicliqueCoverAndProjectiveDim.lean against Jukna2012 \
-    (https://web.vu.lt/mif/s.jukna/boolean/bool-V7.pdf, SHA-256 c8eef126, §1.7 pp. 40–44, \
-    §11.1 pp. 298–299, §11.6 pp. 307–308), Jukna2006 \
-    (https://web.vu.lt/mif/s.jukna/ftp/graph.pdf, 22 pp., SHA-256 acdcb900, §1 pp. 2–4, §4 \
-    Lemma 4.2 p. 11, §5 Prop. 5.1 & 2^{2nt²} counting bound p. 12), PudlakRodlSavicky1988 \
-    (https://users.math.cas.cz/~pudlak/graph-complexity.pdf, 21 pp., SHA-256 5e32a56b, §3 \
-    bipartite representation p. 523 & Prop. 3.1 p. 524 / PDF pp. 9–10), and AlonRonyaiSzabo1999 \
-    (https://web.math.princeton.edu/~nalon/PDFS/norm7.pdf, 10 pp., SHA-256 d338bc51, §4 \
-    pp. 6–7); paywalled KollarRonyaiSzabo1996, Valiant1977, and PaturiSaksZane2000 are credited \
-    in scope. That 2026-12-11 audit predates the updated/replaced theorems \
-    (boolMatrixWeight_le_two_pow_cobiclique_of_bipartiteFree, \
-    boolMatrixWeight_le_bipartiteStarCover_of_bipartiteFree, \
-    bipartiteStarCover_length_projectiveNormMatrix_ge, projectiveNormMatrix_dnf_lb), the new \
-    corollary (bicliqueCoverNumber_le_two_pow_compl), and ofSplitMatrix/zeroPadMatrix (replacing \
-    the earlier 3^d / global-cardinality co-biclique bounds, existential norm-graph headline, and \
-    vacuous bounded-middle-fan-in depth-3 AltFormula bound); awaits independent delta \
-    statement-to-source check."
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Jukna2012 \
+    (https://web.vu.lt/mif/s.jukna/boolean/bool-V7.pdf, SHA-256 c8eef12631c393e1), Jukna2006 \
+    (https://web.vu.lt/mif/s.jukna/ftp/graph.pdf, SHA-256 acdcb900f60dd7ae), PudlakRodlSavicky1988 \
+    (https://users.math.cas.cz/~pudlak/graph-complexity.pdf, SHA-256 5e32a56b4ce4d42b), and \
+    AlonRonyaiSzabo1999 (https://web.math.princeton.edu/~nalon/PDFS/norm7.pdf, SHA-256 \
+    d338bc51bcf0caba): verified all 11 theorems, 1 corollary, and opened definitions; all 6 points \
+    and all locators match verbatim, with paywalled historical credits properly kept in scope \
+    (including full delta check of post-2026-12-11 replacements and new corollary \
+    bicliqueCoverNumber_le_two_pow_compl; prior baseline check at commit 8af21ca6d5a on \
+    2026-12-11)."
   scope := "Proves elementary degree-aware K_{s+1,t+1}-free biclique, co-biclique \
     (2^d * max (s * maxRowWeight A) (t * maxColWeight A) via bicliqueCoverNumber H ≤ 2 ^ \
     bicliqueCoverNumber (H.map (!·)), proving the 2^r complement biclique-cover bound of \
@@ -268,6 +277,10 @@ register_result "schonhage-strassen-b2-multiplication" where
     Cslib.Circuits.Boolean.FermatNegacyclicB2.ssFermatGates_le_mul_log
   ]
   review := .recorded
+  reviewNote := "AI primary-source check blocked (source unavailable; not yet verified): Lean \
+    statements and definitions in FermatNegacyclicB2/Multiplication.lean show no internal defect, \
+    but the primary paper SchonhageStrassen1971 (Computing 7(3-4):281-292, Springer paywalled) \
+    could not be retrieved locally for direct verification."
   scope := "Establishes non-uniform existential fan-in-2 Boolean circuit upper bounds (via \
     Prop-valued Synthesis over the canonical full binary basis fullInterpretation (k := 2)) for \
     w × w → 2w-bit unsigned multiplication mulBits w using Fermat quotient rings \
@@ -302,6 +315,10 @@ register_result "frpu-noisy-universal-relation-and-kw-composition" where
     Cslib.Circuits.Boolean.exists_seeded_kwUniversalCompose_protocol
   ]
   review := .recorded
+  reviewNote := "AI primary-source check blocked (source unavailable; not yet verified): all eight \
+    theorems in NoisyUniversalRelationAndEIRS.lean have no visible internal defects, but neither \
+    FeigeRaghavanPelegUpfal1994 nor the full text of KarchmerRazWigderson1995 could be retrieved. \
+    Not human review."
   scope := "Strictly zero-Real/zero-Complex formalization of distributional lower bounds for \
     UniversalRel (Fin n), an explicit finite-seed public-coin FRPU noisy binary search protocol \
     achieving depth ≤ 20 * Nat.clog 2 n + 20 * k and per-pair failure ≤ 2 ^ (-(k + 1)), and \
@@ -313,15 +330,17 @@ register_result "frpu-noisy-universal-relation-and-kw-composition" where
     check."
 
 register_result "harnik-raz-monotone-real-circuit-lower-bound" where
-  title := "Superpolynomial lower bound for fan-in-k monotone real circuits on the Harnik–Raz \
-    function"
+  title := "Superpolynomial lower bound for fan-in-k monotone real circuits on an untruncated \
+    k-dependent Harnik-Raz polynomial-graph family"
   topic := "circuit complexity"
+  original := true
   sources := [
     { paper := CavalarKumarRossman2022,
-      theorem := "Section 2.7, Theorem 2.19 (monotone Boolean 2^{Ω(√N / log N)} analogue)",
+      theorem := "Section 2.7, Theorem 2.19 (monotone Boolean 2^{Ω(√N / log N)} analogue; \
+        background)",
       locator := "arXiv:2012.03883v2 (2022-08-05, SHA-256 6fef00db), §2.7 p. 12" },
     { paper := Pudlak1997,
-      theorem := "Section 4 Definition 1",
+      theorem := "Section 4 Definition 1 (monotone real circuit definition; background)",
       locator := "Author manuscript interpol.ps (11.6.96, SHA-256 0e2217b2), \
         Sec. 4 Def. 1 (p. 9)" }
   ]
@@ -348,31 +367,36 @@ register_result "harnik-raz-monotone-real-circuit-lower-bound" where
     ComputesBoolFn, and harnikRazFn; polynomial-graph encoding, Bernoulli(1/4) negative \
     distribution, and WPluck real-valued approximator differences from CKR §2.2–2.3 are \
     documented in scope; historical original HarnikRaz2000 (STOC 2000) was not inspected."
-  scope := "Defines the explicit k-dependent bipartite polynomial-graph monotone Boolean family \
-    harnikRazFn k N on Fin (hrCol k ℓ) × Fin (hrQ k ℓ) over GF(2^{b_k(ℓ)}) padded into Fin N \
-    with no |S_P| ≥ k/2 truncation (so YES acceptance on polynomial graphs is identically 1), \
-    paired with a Bernoulli(1/4) negative distribution and real-valued WPluck spread-plucking \
-    approximators (unlike CavalarKumarRossman2022 §2.2–2.3's truncated sets and 1/2-biased \
+  scope := "Independent untruncated monotone-real formulation (CavalarKumarRossman2022 and \
+    Pudlak1997 cited as background; no specialization or model bridge recovering \
+    CavalarKumarRossman2022 Section 2.7 Theorem 2.19 on the truncated Boolean f_HR family is \
+    registered here). Defines the explicit k-dependent bipartite polynomial-graph monotone Boolean \
+    family harnikRazFn k N on Fin (hrCol k ℓ) × Fin (hrQ k ℓ) over GF(2^{b_k(ℓ)}) padded into \
+    Fin N with no |S_P| ≥ k/2 truncation (so YES acceptance on polynomial graphs is identically \
+    1), paired with a Bernoulli(1/4) negative distribution and real-valued WPluck spread-plucking \
+    approximators (unlike CavalarKumarRossman2022 Sections 2.2-2.3's truncated sets and 1/2-biased \
     negative distribution N). Proves non-asymptotic pointwise threshold advantage ≤ S · 4^{-ℓ}, \
     bounded-range expectation gap, finite-mixture randomized advantage, exact and weak-advantage \
     size lower bounds for fan-in-k MonotoneRealCircuit and fan-in-2 MonRealDAG N ℝ, and the \
     asymptotic exponent lower bounds (log₂ S ≥ (1 / (4√3) - ε) √N / log₂ N for k = 2) in \
-    HarnikRazAsymptotics, giving a monotone-real analogue of CavalarKumarRossman2022 §2.7 \
-    Theorem 2.19. Historical original HarnikRaz2000 (STOC 2000, pp. 378–387) is paywalled and \
+    HarnikRazAsymptotics, giving a monotone-real analogue of CavalarKumarRossman2022 Section 2.7 \
+    Theorem 2.19. Historical original HarnikRaz2000 (STOC 2000, pp. 378-387) is paywalled and \
     uninspected locally."
 
 register_result "harnik-raz-triangle-dag-lower-bound" where
-  title := "Superpolynomial Triangle-DAG lower bound on the Harnik–Raz YES/NO separation"
+  title := "Superpolynomial Triangle-DAG lower bound on an untruncated fan-in-2 Harnik-Raz \
+    polynomial-graph YES/NO separation"
   topic := "circuit complexity"
+  original := true
   sources := [
     { paper := HrubesPudlak2018,
       theorem := "Section 3 Definition (real protocol of degree 2 / Triangle-DAG) and Theorem 5 \
-        (graph-preserving equivalence with monotone real circuits)",
-      locator := "Author preprint mr3.pdf (March 14, 2017), Section 3, pp. 4–6" },
+        (graph-preserving equivalence with monotone real circuits; background)",
+      locator := "Author preprint mr3.pdf (March 14, 2017), Section 3, pp. 4-6" },
     { paper := CavalarKumarRossman2022,
       theorem := "Section 2, Theorem 2.19 (2^{Ω(√n / log n)} monotone circuit lower bound for \
-        the Harnik–Raz function)",
-      locator := "arXiv:2012.03883, Section 2.2 pp. 5–6 and Section 2.7 Theorem 2.19 p. 12" }
+        the Harnik-Raz function; background)",
+      locator := "arXiv:2012.03883, Section 2.2 pp. 5-6 and Section 2.7 Theorem 2.19 p. 12" }
   ]
   theorems := [
     Cslib.Circuits.Monotone.RealWPluck.harnikRaz_triangleDAG_size_lb,
@@ -387,13 +411,16 @@ register_result "harnik-raz-triangle-dag-lower-bound" where
     §2.7 Theorem 2.19 p. 12). IPL 2018 and Algorithmica 2022 journal paginations were not \
     inspected; awaits independent non-author PR review of the updated ENat statement and pinned \
     PDF locators."
-  scope := "Combines the fan-in-2 Harnik–Raz monotone real circuit lower bound with the \
-    Hrubeš–Pudlák monotone real circuit ↔ Triangle-DAG equivalence (TriangleDAG.lean, counting \
-    internal binary nodes S rather than total vertices including input sinks as in \
-    HrubesPudlak2018 §3) and finiteness witness minTriangleDAGSize_ne_top_of_not_subset to prove \
-    that every Triangle-DAG separating (hrYesSet ℓ, hrNoSet ℓ) at ℓ = hrEll 2 N has size \
-    ≥ (1 - q_2(ℓ)^{-2ℓ}) · 4^ℓ and asymptotically minTriangleDAGSize ≠ ⊤ in ℕ∞ with \
+  scope := "Independent combined formulation (HrubesPudlak2018 and CavalarKumarRossman2022 cited \
+    as background; no bridge recovering CavalarKumarRossman2022 Section 2.7 Theorem 2.19 on the \
+    truncated Boolean f_HR family is registered here). Combines the fan-in-2 untruncated \
+    Harnik-Raz monotone real circuit lower bound with the Hrubeš-Pudlák monotone real circuit ↔ \
+    Triangle-DAG equivalence (TriangleDAG.lean, counting internal binary nodes S rather than total \
+    vertices including input sinks as in HrubesPudlak2018 Section 3) and finiteness witness \
+    minTriangleDAGSize_ne_top_of_not_subset to prove that every Triangle-DAG separating \
+    (hrYesSet ℓ, hrNoSet ℓ) at ℓ = hrEll 2 N has size ≥ (1 - q_2(ℓ)^{-2ℓ}) · 4^ℓ and \
+    asymptotically minTriangleDAGSize ≠ ⊤ in ℕ∞ with \
     log₂((minTriangleDAGSize ...).toNat) ≥ (1 / (4√3) - ε) √N / log₂ N. Uses padded bipartite \
     polynomial graphs (hrGraph 2 ℓ P, uniform size hrCol 2 ℓ) for monotone real circuits rather \
-    than the monotone Boolean circuit f_HR minterm truncation of CavalarKumarRossman2022 §2.2. \
-    Historical original HarnikRaz2000 (STOC 2000, pp. 378–387) is paywalled."
+    than the monotone Boolean circuit f_HR minterm truncation of CavalarKumarRossman2022 Section \
+    2.2. Historical original HarnikRaz2000 (STOC 2000, pp. 378-387) is paywalled."

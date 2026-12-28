@@ -7,10 +7,12 @@ Authors: Karn Seth, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Circuit.Quantum.ReversibleArith
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 import CslibFrontier.Crypto.Computational.FuzzyExtractor.Concrete
-import CslibFrontier.Crypto.Computational.LWE.Trapdoor
 import CslibFrontier.Crypto.Computational.LWE.Trapdoor.InvertCert
 import CslibFrontier.Crypto.Computational.Lattice.GIVP.Concrete
+import CslibFrontier.Crypto.Computational.Lattice.RegevStepParams
 import CslibFrontier.Crypto.Computational.Lattice.SampleDPolyTime
 import CslibFrontier.Crypto.Computational.MLDSA.Concrete
 import CslibFrontier.Crypto.Computational.SIS.Ajtai.Concrete
@@ -21,8 +23,6 @@ import CslibFrontier.Foundations.Analysis.Lattice.Sublattice
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Analysis.Real.Pi.Bounds
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.NormNum
 
 /-!
 # LWE trapdoor, GIVP, SIS, `SampleD`, and fuzzy extractor concrete tests
@@ -191,7 +191,24 @@ private example :
     Cslib.Crypto.LWE.Trapdoor.taggedMatrixWord 1 2 3 aBarWord rMat hWord =
         [true, false, false, false, true, false,
          false, false, false, false, false, false, true, false, true] ∧
-      Cslib.Crypto.LWE.Trapdoor.invertSyndromeWord 1 2 3 hWord rMat uWord = [1, 1, 1, 1, 0] := by
+      Cslib.Crypto.LWE.Trapdoor.invertSyndromeWord 1 2 3 hWord rMat uWord =
+        some [1, 1, 1, 1, 0] := by
+  intro aBarWord rMat hWord uWord
+  have htag : isValidTagMatrixWord 1 3 hWord = true := by
+    rw [isValidTagMatrixWord_eq_true_iff]
+    refine ⟨by omega, by omega, rfl, ?_⟩
+    have h1 : Cslib.Matrix.ofBinary 1 1 3 hWord = 1 := by decide
+    rw [h1]
+    exact isUnit_one
+  have htrap : isValidTrapdoorMatrixWord 2 1 3 rMat = true := by
+    rw [isValidTrapdoorMatrixWord_eq_true_iff]
+    refine ⟨⟨rfl, by decide⟩,
+      fun h0 => by have := congrFun (congrFun h0 0) (0, 0); revert this; decide⟩
+  refine ⟨by decide, ?_⟩
+  rw [invertSyndromeWord_eq, htag, htrap]
+  have hu : uWord.length = 1 * 3 := rfl
+  simp only [hu, decide_true, Bool.and_self, ↓reduceIte]
+  congr 1
   decide
 
 private example :
@@ -201,9 +218,33 @@ private example :
     let bWord : List Bool :=
       [false, true, true, false, true, false, false, false, false, false, false, false,
        true, false, false]
-    let out := Cslib.Crypto.LWE.Trapdoor.invertLWEWord 1 2 3 aBarWord rMat hWord hWord bWord
-    out.secret = [true, false, true] ∧ out.error = [1, 0, 0, 0, 0] := by
-  decide
+    Cslib.Crypto.LWE.Trapdoor.invertLWESecretWord 1 2 3 hWord rMat bWord =
+        some [true, false, true] ∧
+      Cslib.Crypto.LWE.Trapdoor.invertLWEWord 1 2 3 aBarWord rMat hWord hWord bWord =
+        some ⟨[true, false, true], [1, 0, 0, 0, 0]⟩ := by
+  intro aBarWord rMat hWord bWord
+  have htag : isValidTagMatrixWord 1 3 hWord = true := by
+    rw [isValidTagMatrixWord_eq_true_iff]
+    refine ⟨by omega, by omega, rfl, ?_⟩
+    have h1 : Cslib.Matrix.ofBinary 1 1 3 hWord = 1 := by decide
+    rw [h1]
+    exact isUnit_one
+  have hpair : isValidTagMatrixPairWord 1 3 hWord hWord = true := by
+    rw [isValidTagMatrixPairWord_eq_true_iff]
+    exact ⟨by omega, by omega, rfl, rfl, by decide⟩
+  have htrap : isValidTrapdoorMatrixWord 2 1 3 rMat = true := by
+    rw [isValidTrapdoorMatrixWord_eq_true_iff]
+    refine ⟨⟨rfl, by decide⟩,
+      fun h0 => by have := congrFun (congrFun h0 0) (0, 0); revert this; decide⟩
+  have ha : aBarWord.length = 1 * 2 * 3 := rfl
+  have hb : bWord.length = (2 + 1 * 3) * 3 := rfl
+  refine ⟨?_, ?_⟩
+  · rw [invertLWESecretWord_eq, htag, htrap]
+    simp only [hb, decide_true, Bool.and_self, ↓reduceIte]
+    exact congrArg Option.some (by decide)
+  · rw [invertLWEWord_eq, hpair, htrap]
+    simp only [ha, hb, decide_true, Bool.and_self, ↓reduceIte]
+    exact congrArg Option.some (congrArg₂ InvertLWEWord.mk (by decide) (by decide))
 
 private example :
     let Abar : _root_.Matrix (Fin 1) (Fin 2) (ZMod (2 ^ 3)) := fun _ j => if j = 0 then 1 else 2
@@ -211,16 +252,19 @@ private example :
       if j = 0 then (if p.2 = 0 then 1 else if p.2 = 2 then -1 else 0)
       else (if p.2 = 1 then 1 else 0)
     let u : Fin 1 → ZMod (2 ^ 3) := fun _ => 3
-    let z := Cslib.Crypto.LWE.Trapdoor.decodePartitionedIntVec 2 1 3
-      (Cslib.Crypto.LWE.Trapdoor.invertSyndromeWord 1 2 3
-        (Cslib.Matrix.toBinary (1 : _root_.Matrix (Fin 1) (Fin 1) (ZMod (2 ^ 3))))
-        (Cslib.Crypto.LWE.Trapdoor.serializeTrapdoorIntMatrix R)
-        (Cslib.Crypto.LWE.serializeSecret u))
-    Cslib.Crypto.LWE.Trapdoor.taggedMatrix 3 Abar R 1 *ᵥ (Int.cast ∘ z) = u := by
-  intro Abar R u z
-  dsimp only [z]
-  rw [Cslib.Crypto.LWE.Trapdoor.invertSyndromeWord_canonical,
-    Cslib.Crypto.LWE.Trapdoor.decode_serializePartitionedIntVec]
+    ∃ zWord,
+      Cslib.Crypto.LWE.Trapdoor.invertSyndromeWord 1 2 3
+          (Cslib.Matrix.toBinary (1 : _root_.Matrix (Fin 1) (Fin 1) (ZMod (2 ^ 3))))
+          (Cslib.Crypto.LWE.Trapdoor.serializeTrapdoorIntMatrix R)
+          (Cslib.Crypto.LWE.serializeSecret u) = some zWord ∧
+        Cslib.Crypto.LWE.Trapdoor.taggedMatrix 3 Abar R 1 *ᵥ
+          (Int.cast ∘ Cslib.Crypto.LWE.Trapdoor.decodePartitionedIntVec 2 1 3 zWord) = u := by
+  intro Abar R u
+  have hR : R ≠ 0 := fun h0 => by
+    have := congrFun (congrFun h0 0) (0, 0)
+    simp [R] at this
+  refine ⟨_, Cslib.Crypto.LWE.Trapdoor.invertSyndromeWord_canonical isUnit_one hR u, ?_⟩
+  rw [Cslib.Crypto.LWE.Trapdoor.decode_serializePartitionedIntVec]
   exact Cslib.Crypto.LWE.Trapdoor.taggedMatrix_mulVec_invertSyndrome 3 Abar R (by simp) u
 
 private example :
@@ -232,42 +276,285 @@ private example :
     let e : Fin 2 ⊕ (Fin 1 × Fin 3) → ℤ := Sum.elim (fun j => if j = 0 then 1 else 0) (fun _ => 0)
     let b := Cslib.Crypto.LWE.Trapdoor.trapdoorLWE 3
       (Cslib.Crypto.LWE.Trapdoor.taggedMatrix 3 Abar R 1) s e
-    let out := Cslib.Crypto.LWE.Trapdoor.decodeInvertLWEOut 2 1 3
-      (Cslib.Crypto.LWE.Trapdoor.invertLWEWord 1 2 3 (Cslib.Matrix.toBinary Abar)
-        (Cslib.Crypto.LWE.Trapdoor.serializeTrapdoorIntMatrix R)
-        (Cslib.Matrix.toBinary (1 : _root_.Matrix (Fin 1) (Fin 1) (ZMod (2 ^ 3))))
-        (Cslib.Matrix.toBinary (1 : _root_.Matrix (Fin 1) (Fin 1) (ZMod (2 ^ 3))))
-        (Cslib.Crypto.LWE.Trapdoor.serializePartitionedZModVec b))
-    out = (s, e) := by
-  intro Abar R s e b out
-  dsimp only [out]
-  rw [Cslib.Crypto.LWE.Trapdoor.invertLWEWord_canonical,
-    Cslib.Crypto.LWE.Trapdoor.decode_serializeInvertLWEOut]
-  refine Cslib.Crypto.LWE.Trapdoor.invertLWE_trapdoorLWE 3 Abar R
-    (H := 1) (Hinv := 1) (by simp) s e ?_ ?_
-  · intro p
+    (∃ sWord,
+        Cslib.Crypto.LWE.Trapdoor.invertLWESecretWord 1 2 3
+            (Cslib.Matrix.toBinary (1 : _root_.Matrix (Fin 1) (Fin 1) (ZMod (2 ^ 3))))
+            (Cslib.Crypto.LWE.Trapdoor.serializeTrapdoorIntMatrix R)
+            (Cslib.Crypto.LWE.Trapdoor.serializePartitionedZModVec b) = some sWord ∧
+          Cslib.Crypto.LWE.decodeSecret 1 3 sWord = s) ∧
+      ∃ out,
+        Cslib.Crypto.LWE.Trapdoor.invertLWEWord 1 2 3 (Cslib.Matrix.toBinary Abar)
+            (Cslib.Crypto.LWE.Trapdoor.serializeTrapdoorIntMatrix R)
+            (Cslib.Matrix.toBinary (1 : _root_.Matrix (Fin 1) (Fin 1) (ZMod (2 ^ 3))))
+            (Cslib.Matrix.toBinary (1 : _root_.Matrix (Fin 1) (Fin 1) (ZMod (2 ^ 3))))
+            (Cslib.Crypto.LWE.Trapdoor.serializePartitionedZModVec b) = some out ∧
+          Cslib.Crypto.LWE.Trapdoor.decodeInvertLWEOut 2 1 3 out = (s, e) := by
+  intro Abar R s e b
+  have hR : R ≠ 0 := fun h0 => by
+    have := congrFun (congrFun h0 0) (0, 0)
+    simp [R] at this
+  have hproj : ∀ p : Fin 1 × Fin 3,
+      4 * (Cslib.Crypto.LWE.Trapdoor.projectedError R e p).natAbs < 2 ^ 3 := fun p => by
     fin_cases p <;> simp [e, Cslib.Crypto.LWE.Trapdoor.projectedError,
       _root_.Matrix.vecMul, dotProduct, R]
-  · intro k
+  refine ⟨⟨_, Cslib.Crypto.LWE.Trapdoor.invertLWESecretWord_canonical isUnit_one hR b, ?_⟩,
+    ⟨_, Cslib.Crypto.LWE.Trapdoor.invertLWEWord_canonical Abar hR (by simp) b, ?_⟩⟩
+  · rw [Cslib.Crypto.LWE.decode_serializeSecret]
+    exact Cslib.Crypto.LWE.Trapdoor.invertLWESecret_trapdoorLWE 3 Abar R
+      (H := 1) (Hinv := 1) (by simp) s e hproj
+  · rw [Cslib.Crypto.LWE.Trapdoor.decode_serializeInvertLWEOut]
+    refine Cslib.Crypto.LWE.Trapdoor.invertLWE_trapdoorLWE 3 Abar R
+      (H := 1) (Hinv := 1) (by simp) s e hproj ?_
+    intro k
     rcases k with j | p
     · fin_cases j <;> simp [e]
     · fin_cases p <;> simp [e]
 
+-- Degenerate zero-dimension boundary: total `taggedMatrixWord` emits `[]`, validated
+-- `invertSyndromeWord`, `invertLWESecretWord`, and `invertLWEWord` fail closed with `none`, and
+-- `eval_genTrapWord` / `closeTo_genTrapWord_publicMatrix` hold at `n = mbar = w = 0`.
 private example :
     Cslib.Crypto.LWE.Trapdoor.taggedMatrixWord 0 2 3 [] [[1], [0]] [] = [] ∧
       Cslib.Crypto.LWE.Trapdoor.taggedMatrixWord 1 2 0 [] [[1]] [] = [] ∧
-      Cslib.Crypto.LWE.Trapdoor.invertSyndromeWord 0 0 3 [] [] [] = [] ∧
-      (Cslib.Crypto.LWE.Trapdoor.invertLWEWord 0 0 0 [] [] [] [] []).secret = [] ∧
-      (Cslib.Crypto.LWE.Trapdoor.invertLWEWord 0 0 0 [] [] [] [] []).error = [] := by
-  decide
+      Cslib.Crypto.LWE.Trapdoor.invertSyndromeWord 0 0 3 [] [] [] = none ∧
+      Cslib.Crypto.LWE.Trapdoor.invertLWESecretWord 0 0 3 [] [] [] = none ∧
+      Cslib.Crypto.LWE.Trapdoor.invertLWEWord 0 0 0 [] [] [] [] [] = none ∧
+      ProbComp.eval (genTrapWord 0 0 0 0 []) =
+        (ProbComp.eval (genTrap 0 0 0 0 (Cslib.Matrix.ofBinary 0 0 0 []))).map
+          (fun out => if out.2 = 0 then none else some (serializeGenTrapOut out)) ∧
+      Cslib.Probability.CloseTo
+        ((ProbComp.eval (genTrapWord 0 0 0 1
+          (Cslib.Matrix.toBinary (1 : _root_.Matrix (Fin 0) (Fin 0) (ZMod (2 ^ 0)))))).map
+          (Option.map GenTrapWord.publicMatrix))
+        ((genTrapPublicWordLaw 0 0 0 1 (1 : _root_.Matrix (Fin 0) (Fin 0) (ZMod (2 ^ 0)))).map some)
+        1 := by
+  have h0unit : IsUnit (Cslib.Matrix.ofBinary 0 0 0 []) :=
+    Subsingleton.elim (Cslib.Matrix.ofBinary 0 0 0 []) 1 ▸ isUnit_one
+  refine ⟨by decide, by decide, ?_, ?_, ?_, eval_genTrapWord rfl h0unit,
+    closeTo_genTrapWord_publicMatrix (by omega) isUnit_one⟩
+  · simp [invertSyndromeWord_eq]
+  · simp [invertLWESecretWord_eq]
+  · simp [invertLWEWord_eq]
 
+-- Strict-PPT certificate for `genTrapWord` on a live invertible identity tag family.
 private example :
     Cslib.Probability.IsPPTOn Turing.MultiTapeTM.encUnary
-      Cslib.Crypto.LWE.Trapdoor.encGenTrapWord
-      (fun κ => Cslib.Crypto.LWE.Trapdoor.genTrapWord (κ + 1) (2 * κ + 2) (κ + 3) 1 []) := by
-  exact Cslib.Crypto.LWE.Trapdoor.isPPTOn_genTrapWord
-    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-    (Turing.MultiTapeTM.ComputableInPolyTime.const [])
+      (Turing.MultiTapeTM.encSilentOption Cslib.Crypto.LWE.Trapdoor.encGenTrapWord)
+      (fun κ => Cslib.Crypto.LWE.Trapdoor.genTrapWord (κ + 1) (2 * κ + 2) (κ + 3) 1
+        (Cslib.Matrix.buildBinary (κ + 1) (κ + 1) (κ + 3)
+          fun i j => if decide (i = j) then 1 else 0)) := by
+  refine Cslib.Crypto.LWE.Trapdoor.isPPTOn_genTrapWord
+    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) ?_
+  exact Turing.MultiTapeTM.ComputableInPolyTime.matrixBuildBinary
+    (by fun_prop) (by fun_prop) (by fun_prop) (by polytime)
+
+-- Positive non-vacuous honest `genTrapWord` support and `< 1` closeness witness on non-identity
+-- invertible `toyH = !![1, 2; 0, 1]` modulo `2 ^ 4`.
+private example :
+    let out : GenTrapWord :=
+      ⟨taggedMatrixWord 2 2 4 (Cslib.Matrix.toBinary toyAbar)
+          (serializeTrapdoorIntMatrix toyR) (Cslib.Matrix.toBinary toyH),
+        serializeTrapdoorIntMatrix toyR⟩
+    some out ∈ (ProbComp.eval (genTrapWord 2 2 4 1 (Cslib.Matrix.toBinary toyH))).support ∧
+      isValidTagMatrixWord 2 4 (Cslib.Matrix.toBinary toyH) = true ∧
+      isValidTagMatrixPairWord 2 4 (Cslib.Matrix.toBinary toyH)
+        (Cslib.Matrix.toBinary toyHinv) = true ∧
+      Cslib.Probability.CloseTo
+        (ProbComp.eval (genTrapWord 2 2 4 1 (Cslib.Matrix.toBinary toyH)))
+        ((ProbComp.eval (genTrap 2 2 4 1 toyH)).map fun pair => some (serializeGenTrapOut pair))
+        ((1 / 2 : NNReal) ^ (2 * 2 * 4)) ∧
+      Cslib.Probability.CloseTo
+        ((ProbComp.eval (genTrapWord 2 2 4 1 (Cslib.Matrix.toBinary toyH))).map
+          (Option.map GenTrapWord.publicMatrix))
+        ((genTrapPublicWordLaw 2 2 4 1 toyH).map some)
+        ((1 / 2 : NNReal) ^ (2 * 2 * 4)) := by
+  intro out
+  have hHinv_mul : toyHinv * toyH = 1 := by decide +kernel
+  have hHunit : IsUnit toyH := ⟨⟨toyH, toyHinv, toyH_mul_toyHinv, hHinv_mul⟩, rfl⟩
+  have hR0 : toyR ≠ 0 := fun h0 => by
+    have := congrFun (congrFun h0 0) (0, 0)
+    revert this
+    decide
+  have hRbd : ∀ j p, (toyR j p).natAbs ≤ 1 := by intro j p; revert j p; decide +kernel
+  have hmem : (taggedMatrix 4 toyAbar toyR toyH, toyR) ∈
+      (ProbComp.eval (genTrap 2 2 4 1 toyH)).support := by
+    have hAbar : toyAbar ∈
+        (PMF.uniformOfFintype (_root_.Matrix (Fin 2) (Fin 2) (ZMod (2 ^ 4)))).support := by
+      rw [PMF.mem_support_iff, PMF.uniformOfFintype_apply]
+      exact ENNReal.inv_ne_zero.mpr (ENNReal.natCast_ne_top _)
+    simp only [genTrap, ProbComp.eval_bind, ProbComp.eval_pure, LWE.eval_sampleMatrix,
+      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+    exact ⟨toyAbar, hAbar, toyR, (mem_support_sampleTrapdoorMatrix_iff 2 2 4 1 toyR).mpr hRbd, rfl⟩
+  have hHunit' : IsUnit (Cslib.Matrix.ofBinary 2 2 4 (Cslib.Matrix.toBinary toyH)) := by
+    simpa only [Cslib.Matrix.ofBinary_toBinary] using hHunit
+  refine ⟨?_, isValidTagMatrixWord_toBinary (by omega) (by omega) hHunit,
+    isValidTagMatrixPairWord_toBinary (by omega) (by omega) toyH_mul_toyHinv,
+    by simpa only [Cslib.Matrix.ofBinary_toBinary] using
+      closeTo_genTrapWord (by omega) (Cslib.Matrix.length_toBinary toyH) hHunit',
+    closeTo_genTrapWord_publicMatrix (by omega) hHunit⟩
+  rw [eval_genTrapWord (Cslib.Matrix.length_toBinary toyH) hHunit', Cslib.Matrix.ofBinary_toBinary,
+    PMF.mem_support_map_iff]
+  refine ⟨(taggedMatrix 4 toyAbar toyR toyH, toyR), hmem, ?_⟩
+  simp [hR0, out, serializeGenTrapOut, taggedMatrixWord_canonical]
+
+-- Negative witness 1 (universal): no all-zero trapdoor (including
+-- `List.replicate mbar (List.replicate (n * w) 0)`) ever appears as `some out` in honest
+-- `genTrapWord` support for any parameters or tag word.
+private example (n mbar w η : ℕ) (hWord : List Bool) (out : GenTrapWord)
+    (h0 : decodeTrapdoorIntMatrix mbar n w out.trapdoor = 0) :
+    some out ∉ (ProbComp.eval (genTrapWord n mbar w η hWord)).support := fun hmem =>
+  (mem_support_genTrapWord hmem).2.2.2.2.2.2.1 h0
+
+-- Negative witness 2 (universal): `genTrapWord` rejects empty `hWord = []`, canonical-length
+-- all-zero `H = 0`, and zero noise `η = 0` with `pure none`.
+private example (n mbar w η : ℕ) (hWord : List Bool) :
+    genTrapWord n mbar w η [] = pure none ∧
+      genTrapWord n mbar w η (List.replicate (n * n * w) false) = pure none ∧
+      genTrapWord n mbar w 0 hWord = pure none := by
+  refine ⟨genTrapWord_of_invalid ?_, genTrapWord_of_invalid ?_,
+    genTrapWord_of_invalid (by omega)⟩
+  · rintro ⟨hn, _, hw, _, hlen, _⟩
+    have : 0 < n * n * w := Nat.mul_pos (Nat.mul_pos hn hn) hw
+    simp only [List.length_nil] at hlen
+    omega
+  · rintro ⟨hn, _, hw, _, _, hu⟩
+    have h0 : Cslib.Matrix.ofBinary n n w (List.replicate (n * n * w) false) = 0 := by
+      have h0bin : Cslib.Matrix.toBinary (0 : _root_.Matrix (Fin n) (Fin n) (ZMod (2 ^ w))) =
+          List.replicate (n * n * w) false := by
+        apply List.ext_getElem (by simp)
+        intro i hi _
+        simp [Cslib.Matrix.toBinary]
+      rw [← h0bin, Cslib.Matrix.ofBinary_toBinary]
+    rw [h0] at hu
+    rcases hu with ⟨U, hU⟩
+    have h01 := congrArg (fun M : _root_.Matrix (Fin n) (Fin n) (ZMod (2 ^ w)) =>
+      M ⟨0, hn⟩ ⟨0, hn⟩) (by simpa [hU] using U.mul_inv)
+    have h2w : 1 < 2 ^ w := Nat.one_lt_two_pow hw.ne'
+    have : NeZero (2 ^ w) := ⟨by omega⟩
+    have hval := congrArg ZMod.val h01
+    simp only [_root_.Matrix.zero_apply, _root_.Matrix.one_apply_eq, ZMod.val_zero,
+      ZMod.val_one_eq_one_mod, Nat.mod_eq_of_lt h2w] at hval
+    omega
+
+-- Negative witness 3 (concrete singular tag): nonzero singular `!![2, 0; 0, 1]` modulo `2 ^ 4`
+-- fails `isValidTagMatrixWord` and is rejected by `genTrapWord` with `pure none`.
+private example :
+    isValidTagMatrixWord 2 4
+        (Cslib.Matrix.toBinary (!![2, 0; 0, 1] : _root_.Matrix (Fin 2) (Fin 2) (ZMod (2 ^ 4)))) =
+        false ∧
+      genTrapWord 2 2 4 1
+        (Cslib.Matrix.toBinary (!![2, 0; 0, 1] : _root_.Matrix (Fin 2) (Fin 2) (ZMod (2 ^ 4)))) =
+        pure none := by
+  have hsing : ¬ IsUnit (!![2, 0; 0, 1] : _root_.Matrix (Fin 2) (Fin 2) (ZMod (2 ^ 4))) := by
+    rintro ⟨U, hU⟩
+    have hmul : ((!![2, 0; 0, 1] : _root_.Matrix (Fin 2) (Fin 2) (ZMod (2 ^ 4))) * U.inv) 0 0 =
+        1 := by
+      rw [← hU, U.val_inv]; rfl
+    have h2 : (2 : ZMod (2 ^ 4)) * (U.inv 0 0) = 1 := by
+      simpa [_root_.Matrix.mul_apply, Fin.sum_univ_two] using hmul
+    have h8 := congrArg (8 * ·) h2
+    have h16 : (8 : ZMod (2 ^ 4)) * 2 = 0 := by decide
+    rw [← mul_assoc, h16, zero_mul, mul_one] at h8
+    exact absurd h8 (by decide)
+  refine ⟨?_, genTrapWord_of_invalid ?_⟩
+  · rw [Bool.eq_false_iff]
+    intro h
+    rw [isValidTagMatrixWord_eq_true_iff] at h
+    exact hsing (by simpa only [Cslib.Matrix.ofBinary_toBinary] using h.2.2.2)
+  · rintro ⟨_, _, _, _, _, hu⟩
+    rw [Cslib.Matrix.ofBinary_toBinary] at hu
+    exact hsing hu
+
+-- Negative witness 4 (universal): empty `rMat = []`, all-zero `rMat`, and mismatched tag pairs
+-- are rejected with `none` by all three word inverters across all parameters and inputs.
+private example (n mbar w : ℕ) (aBarWord hWord hInvWord uWord bWord : List Bool) :
+    let zeroR : List (List ℤ) := List.replicate mbar (List.replicate (n * w) 0)
+    invertSyndromeWord n mbar w hInvWord [] uWord = none ∧
+      invertLWESecretWord n mbar w hInvWord [] bWord = none ∧
+      invertLWEWord n mbar w aBarWord [] hWord hInvWord bWord = none ∧
+      invertSyndromeWord n mbar w hInvWord zeroR uWord = none ∧
+      invertLWESecretWord n mbar w hInvWord zeroR bWord = none ∧
+      invertLWEWord n mbar w aBarWord zeroR hWord hInvWord bWord = none ∧
+      invertLWEWord 2 2 4 (Cslib.Matrix.toBinary toyAbar) (serializeTrapdoorIntMatrix toyR)
+        (Cslib.Matrix.toBinary toyH)
+        (Cslib.Matrix.toBinary (1 : _root_.Matrix (Fin 2) (Fin 2) (ZMod (2 ^ 4))))
+        (List.replicate ((2 + 2 * 4) * 4) false) = none := by
+  intro zeroR
+  have hzero : isValidTrapdoorMatrixWord mbar n w zeroR = false := by
+    rw [Bool.eq_false_iff]
+    intro h
+    rw [isValidTrapdoorMatrixWord_eq_true_iff] at h
+    apply h.2
+    ext i p
+    simp only [zeroR, decodeTrapdoorIntMatrix, Cslib.rowEntry, _root_.Matrix.of_apply,
+      _root_.Matrix.zero_apply, List.getD_eq_getElem?_getD, List.getElem?_replicate, i.isLt,
+      (finProdFinEquiv p).isLt, ↓reduceIte, Option.getD_some]
+  have hmismatch : isValidTagMatrixPairWord 2 4 (Cslib.Matrix.toBinary toyH)
+      (Cslib.Matrix.toBinary (1 : _root_.Matrix (Fin 2) (Fin 2) (ZMod (2 ^ 4)))) = false := by
+    rw [Bool.eq_false_iff]
+    intro h
+    rw [isValidTagMatrixPairWord_eq_true_iff] at h
+    have hmul := h.2.2.2.2
+    rw [Cslib.Matrix.ofBinary_toBinary, Cslib.Matrix.ofBinary_toBinary,
+      _root_.Matrix.mul_one] at hmul
+    exact absurd hmul (by decide)
+  refine ⟨by simp [invertSyndromeWord_eq], by simp [invertLWESecretWord_eq],
+    by simp [invertLWEWord_eq], by simp [invertSyndromeWord_eq, hzero],
+    by simp [invertLWESecretWord_eq, hzero], by simp [invertLWEWord_eq, hzero],
+    by simp [invertLWEWord_eq, hmismatch]⟩
+
+-- Negative witness 5 (universal): trailing-bit suffixes and extra `rMat` rows are rejected with
+-- `none` across `invertSyndromeWord`, `invertLWESecretWord`, and `invertLWEWord`.
+private example {n mbar w : ℕ} {aBarWord hWord hInvWord uWord bWord : List Bool}
+    (haBar : aBarWord.length = n * mbar * w) (hh : hWord.length = n * n * w)
+    (hhInv : hInvWord.length = n * n * w) (hu : uWord.length = n * w)
+    (hb : bWord.length = (mbar + n * w) * w) {rMat : List (List ℤ)} (hrMat : rMat.length = mbar)
+    {extra : List Bool} (he : extra ≠ []) {extraRows : List (List ℤ)} (her : extraRows ≠ []) :
+    invertSyndromeWord n mbar w (hInvWord ++ extra) rMat uWord = none ∧
+      invertSyndromeWord n mbar w hInvWord (rMat ++ extraRows) uWord = none ∧
+      invertSyndromeWord n mbar w hInvWord rMat (uWord ++ extra) = none ∧
+      invertLWESecretWord n mbar w (hInvWord ++ extra) rMat bWord = none ∧
+      invertLWESecretWord n mbar w hInvWord (rMat ++ extraRows) bWord = none ∧
+      invertLWESecretWord n mbar w hInvWord rMat (bWord ++ extra) = none ∧
+      invertLWEWord n mbar w (aBarWord ++ extra) rMat hWord hInvWord bWord = none ∧
+      invertLWEWord n mbar w aBarWord (rMat ++ extraRows) hWord hInvWord bWord = none ∧
+      invertLWEWord n mbar w aBarWord rMat (hWord ++ extra) hInvWord bWord = none ∧
+      invertLWEWord n mbar w aBarWord rMat hWord (hInvWord ++ extra) bWord = none ∧
+      invertLWEWord n mbar w aBarWord rMat hWord hInvWord (bWord ++ extra) = none := by
+  have hepos : 0 < extra.length := List.length_pos_of_ne_nil he
+  have herpos : 0 < extraRows.length := List.length_pos_of_ne_nil her
+  have htag_inv : isValidTagMatrixWord n w (hInvWord ++ extra) = false := by
+    rw [Bool.eq_false_iff]
+    intro h
+    have hlen := ((isValidTagMatrixWord_eq_true_iff n w _).mp h).2.2.1
+    simp only [List.length_append, hhInv] at hlen
+    omega
+  have htrap_extra : isValidTrapdoorMatrixWord mbar n w (rMat ++ extraRows) = false := by
+    rw [Bool.eq_false_iff]
+    intro h
+    have hlen := ((isValidTrapdoorMatrixWord_eq_true_iff mbar n w _).mp h).1.1
+    simp only [List.length_append, hrMat] at hlen
+    omega
+  have hpair_h : isValidTagMatrixPairWord n w (hWord ++ extra) hInvWord = false := by
+    rw [Bool.eq_false_iff]
+    intro h
+    have hlen := ((isValidTagMatrixPairWord_eq_true_iff n w _ _).mp h).2.2.1
+    simp only [List.length_append, hh] at hlen
+    omega
+  have hpair_hinv : isValidTagMatrixPairWord n w hWord (hInvWord ++ extra) = false := by
+    rw [Bool.eq_false_iff]
+    intro h
+    have hlen := ((isValidTagMatrixPairWord_eq_true_iff n w _ _).mp h).2.2.2.1
+    simp only [List.length_append, hhInv] at hlen
+    omega
+  refine ⟨by simp [invertSyndromeWord_eq, htag_inv], by simp [invertSyndromeWord_eq, htrap_extra],
+    by simp [invertSyndromeWord_eq, hu, Nat.ne_of_gt hepos],
+    by simp [invertLWESecretWord_eq, htag_inv], by simp [invertLWESecretWord_eq, htrap_extra],
+    by simp [invertLWESecretWord_eq, hb, Nat.ne_of_gt hepos],
+    by simp [invertLWEWord_eq, haBar, Nat.ne_of_gt hepos],
+    by simp [invertLWEWord_eq, htrap_extra], by simp [invertLWEWord_eq, hpair_h],
+    by simp [invertLWEWord_eq, hpair_hinv],
+    by simp [invertLWEWord_eq, hb, Nat.ne_of_gt hepos]⟩
 
 end CslibFrontierTests.Crypto.Computational.LWE.Trapdoor
 
@@ -1028,7 +1315,9 @@ private theorem lweEncrypt_stronglyReusable_uniformNoise_concrete
           (ProbComp.uniform (Fin 1 → ZMod (2 ^ 1))) (decode κ))
         (PMF.pi fun _ : Fin 2 => PMF.uniformOfFintype (ZMod (2 ^ 1))) 0
         (LWEFamily.typedAdversary (fun _ => 2) (fun _ => 1) (fun _ => 1) (fun _ => 1) A κ))
-      (fun κ (_ : Unit) A => ∀ view, (A.query κ view).IsQueryBounded 1)
+      (fun κ (_ : Unit) A => ∀ M pStar,
+        ((LWEFamily.typedAdversary (fun _ => 2) (fun _ => 1) (fun _ => 1) (fun _ => 1) A κ).query
+          M pStar).IsQueryBounded 1)
       (fun _ _ => 0) := by
   have hE : ∀ κ : ℕ, ProbComp.eval (ProbComp.uniform (Fin 1 → ZMod (2 ^ 1))) =
       PMF.pi fun _ : Fin 1 => PMF.uniformOfFintype (ZMod (2 ^ 1)) := fun _ => by
@@ -1039,11 +1328,12 @@ private theorem lweEncrypt_stronglyReusable_uniformNoise_concrete
     (fun _ => PMF.uniformOfFintype (ZMod (2 ^ 1)))
     (fun _ => ProbComp.uniform (Fin 1 → ZMod (2 ^ 1))) hE decode
     (lwe_indistinguishableWithin_uniform (fun _ (_ : Unit) _ => True))
-    (fun _ _ _ hq view => hq view)
+    (fun _ _ _ hq M pStar => hq M pStar)
     (fun _ r => r) (fun _ r => r) (fun _ _ _ _ => trivial) (fun _ _ _ _ => trivial)
 
 /-- Concrete-to-asymptotic recovery for `lweEncryptFuzzyExtractor` via
-`stronglyReusable_of_indistinguishableWithin` on `WordReuseAdversary.IsPPT ∧ IsQueryBounded 1`. -/
+`stronglyReusable_of_indistinguishableWithin` on `WordReuseAdversary.IsPPT` with typed shift-query
+bound `1`. -/
 private theorem lweEncrypt_stronglyReusable_uniformNoise_asymptotic
     (decode : (κ : ℕ) → Matrix (Fin 2) (Fin 1) (ZMod (2 ^ 1)) →
       (Fin 2 → ZMod (2 ^ 1)) → ProbComp (Option (Fin 1 → ZMod (2 ^ 1)))) :
@@ -1056,7 +1346,9 @@ private theorem lweEncrypt_stronglyReusable_uniformNoise_asymptotic
       (fun _ => encProd (Cslib.Matrix.encBinary 2 1 1) (encEncryptHelper 2 1 1 1))
       (fun _ => encEncryptHelper 2 1 1 1)
       (fun _ => encBitString 1)
-      (fun A => A.IsPPT ∧ ∀ κ view, (A.query κ view).IsQueryBounded 1) :=
+      (fun A => A.IsPPT ∧ ∀ κ M pStar,
+        ((LWEFamily.typedAdversary (fun _ => 2) (fun _ => 1) (fun _ => 1) (fun _ => 1) A κ).query
+          M pStar).IsQueryBounded 1) :=
   stronglyReusable_of_indistinguishableWithin
     (fun (_ : ℕ → Unit) => True)
     (by rintro _ rfl; exact lweEncrypt_stronglyReusable_uniformNoise_concrete decode)
@@ -1600,3 +1892,74 @@ example :
 end CslibFrontierTests.Crypto.SampleDPolyTime
 
 end SampleDPolyTimeSection
+
+/-! ## Computational/Lattice/RegevStepParams -/
+
+section RegevStepParamsSection
+
+namespace CslibFrontierTests.Crypto.RegevStepParams
+
+open Cslib Cslib.Crypto Cslib.Crypto.SIS.MR07 Cslib.LinearAlgebra Cslib.Probability Cslib.Quantum
+open InnerProductSpace ZLattice
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
+open scoped ENNReal _root_.Matrix
+open scoped RegevScheduleInput RegevStepInput RegevStepParams
+
+/-- External `module` usability client: composing `RegevScheduleInput.stepInput` and unexposed
+`regevStepParams` produces a polynomial-time `AffineShiftInstance` and `GaussianStatePrepInstance`
+pair using only the exported `module` interface. -/
+example :
+    ComputableInPolyTime
+      (fun q : RegevScheduleInput × ℕ =>
+        let p := regevStepParams (q.1.stepInput q.2 8)
+        ((⟨p.bitWidth, (p.gridScale : ℤ), q.1.basisB⟩ : AffineShiftInstance), p.prepZ))
+      (encProd RegevScheduleInput.enc encUnary)
+      (encProd encAffineShiftInstance encGaussianStatePrepInstance) := by
+  have hsched := fst RegevScheduleInput.enc encUnary
+  have hk := snd RegevScheduleInput.enc encUnary
+  have hp := computableInPolyTime_regevStepParams.comp
+    (RegevScheduleInput.computableInPolyTime_stepInput hsched hk (const 8))
+  exact (encAffineShiftInstance_mk_polyTime
+    (RegevStepParams.enc_bitWidth_polyTime hp)
+    (intBin_natCast.comp (RegevStepParams.enc_gridScale_polyTime hp))
+    (RegevScheduleInput.enc_basisB_polyTime hsched)).prod
+    (RegevStepParams.enc_prepZ_polyTime hp)
+
+/-- External `module` usability client: `RegevScheduleInput.sampleD_width_le_sqrt_widthSq_zero`
+directly discharges `closeTo_eval_sampleDComp_ofPrecision` from `SampleDPolyTime` on a skewed
+negative-determinant 2-D lattice, and `regevStepParams` specs remain usable without `import all`. -/
+example :
+    let B : Matrix (Fin 2) (Fin 2) ℤ := !![1, 2; 3, 0]
+    let sched : RegevScheduleInput := ⟨RowTable.ofMatrix B, 6, 1 / 4, 2880, 20⟩
+    let p := regevStepParams (sched.stepInput 0 8)
+    p.invEps = 32 ∧ 1 ≤ p.bitWidth ∧ 0 < p.delta ∧ p.delta ≤ 1 / 4 ∧
+      CloseTo
+        ((ProbComp.eval (sampleDComp
+          (SampleDInput.ofPrecision (RowTable.ofMatrix B) [0, 0] (sched.widthSq 0) 20))).map
+          fun z => (⟨∑ j : Fin 2, z.getD j.val 0 • intCol B j,
+            Submodule.sum_mem _ fun j _ =>
+              Submodule.smul_mem _ _ (Submodule.subset_span ⟨j, rfl⟩)⟩ : intLattice B))
+        (discreteGaussian (intLattice B) √(sched.widthSq 0 : ℝ)
+          (Real.sqrt_pos.mpr (Rat.cast_pos.mpr
+            (sched.widthSq_pos (by decide) (by decide) (by norm_num [sched])
+              (by norm_num [sched]) 0)))
+          (WithLp.toLp 2 fun r : Fin 2 => (([0, 0] : List ℚ).getD r.val 0 : ℝ)))
+        (ENNReal.ofReal ((1 / 2 : ℝ) ^ 20)) := by
+  intro B sched p
+  have hB : B.det ≠ 0 := by decide
+  have hδ := regevStepParams_delta_bounds (sched.stepInput 0 8)
+  have : DiscreteTopology (Submodule.span ℤ (Set.range
+      fun j : Fin 2 => WithLp.toLp 2 fun r : Fin 2 => (B r j : ℝ))) :=
+    inferInstanceAs (DiscreteTopology (intLattice B))
+  refine ⟨by simp [p, RegevScheduleInput.stepInput], regevStepParams_bitWidth_pos _, hδ.1, hδ.2, ?_⟩
+  exact closeTo_eval_sampleDComp_ofPrecision (RowTable.ofMatrix B) [0, 0]
+    (sched.widthSq 0) 20 B rfl rfl
+    (fun r c => RowTable.entry_ofMatrix_of_lt B r.isLt c.isLt)
+    ((linearIndependent_intCol_iff_det_ne_zero B).mpr hB)
+    (sched.widthSq_pos (by decide) (by decide) (by norm_num [sched]) (by norm_num [sched]) 0)
+    (sched.sampleD_width_le_sqrt_widthSq_zero rfl hB (by decide)
+      (by norm_num [sched]) (by norm_num [sched]))
+
+end CslibFrontierTests.Crypto.RegevStepParams
+
+end RegevStepParamsSection
