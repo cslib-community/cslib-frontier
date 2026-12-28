@@ -76,4 +76,11 @@ theorem exists_integral_transportation {L R : Type*} [Fintype L] [Fintype R]
   refine ⟨y, fun i j => hz (i, j), fun i => congrFun hbalance_z (.inl i), fun j => ?_⟩
   exact neg_injective (congrFun hbalance_z (.inr j))
 
+-- With no rows, the unique column is an isolated vertex with zero margin.
+private example :
+    ∃ y : Matrix (Fin 0) Unit ℤ, (∀ i j, 0 ≤ y i j ∧ y i j ≤ 1) ∧
+      (∀ i, ∑ j, y i j = 0) ∧ (∀ j, ∑ i, y i j = 0) := by
+  exact exists_integral_transportation (fun _ _ => 0) (fun _ _ => 1) (fun _ => 0)
+    (fun _ => 0) (fun _ _ => 0) (fun i => Fin.elim0 i) (fun i => Fin.elim0 i) (by simp)
+
 end Cslib.Matrix
