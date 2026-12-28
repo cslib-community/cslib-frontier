@@ -31,6 +31,8 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd.ExecCut
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd.MaskConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.AndWordState -- shake: keep
 import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
+import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
+import CslibFrontier.Crypto.Protocols.UC.WordInterface.Finite
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -6769,7 +6771,9 @@ end CslibFrontierTests.Crypto.MaliciousGMW2CircuitFamilyOfHCom2Tests
 ## Execution-capped target hardening and computational realization for `UC.ReceiverAnd`
 
 External `module`-mode checks for `ReceiverAnd.ExecCut` (`#10521`, `#1212`), exercising all 38
-public declarations across all four static corruption sets `∅`, `{0}`, `{1}`, and `{0, 1}`:
+public declarations across all four static corruption sets `∅`, `{0}`, `{1}`, and `{0, 1}`, plus the
+three shared `{n}`-generalized helpers `Computational.adversaryCap_dummy`,
+`Machine.isReplyBounded_protocol_of_finite`, and `WordPort.computable_partyIndex_of_finite`:
 * standard and non-standard (`altPartyPort` with swapped party index, `altRealNet` proved not to
   equal any `WordPort.sum`) `WordPort` presentations, strict-PPT certificates, global reply bounds,
   unconditional `ProtocolCap`, and finite-control `ExecCap`;
@@ -6784,7 +6788,9 @@ public declarations across all four static corruption sets `∅`, `{0}`, `{1}`, 
   `AdversaryRequestCostBounded`, yet `¬ SteadyAdversaryAdmissible` via `steady`) admitted by
   `execCap_compose_inOT_of_cost` and `isPPT_real_exec_compose_inOT_of_cost`;
 * `Profile.execCut` bit-OT composition transfer (`execCut_dummy_witness_of_fot`,
-  `execCut_emulatesOn_admissible_of_fot`, and `boundedEmulation_of_fot_of_boundedState`);
+  `execCut_emulatesOn_admissible_of_fot`, and `boundedEmulation_of_fot_of_boundedState`) over
+  `Profile.execCut`, uncapped `Profile.all` (including `withAdversaryCap`-source witnesses), and
+  arbitrary child target profiles `pf`;
 * `#10521` echo-doubling separation reusing `doublingAdv`, `feedbackEnv`, and
   `not_adversaryCap_feedbackEnv` (accepted by uncapped `Profile.all` and
   `computationallyRealizes_receiverAnd`, rejected by `execCutTarget`, `execCutSource`,
@@ -7420,7 +7426,7 @@ private example :
       (fot Bool).toProtocol (fot Bool).toProtocol :=
     fun A hA => ⟨A, hA, fun _ _ h => h, fun _ _ _ => Computational.Close.of_eval_eq fun _ _ => rfl⟩
   have wd := execCut_dummy_witness_of_fot sfeBoolPartyPort unitPort fotBoolPartyPort
-    fotBoolBackPort fotBoolBackPort fotBool_isPPT.toProtocol hself
+    fotBoolBackPort fotBoolBackPort fotBool_isPPT.toProtocol hself rfl
   obtain ⟨certD⟩ := Adversary.isPPT_dummyAdversary 2 fotBoolIdealNetPort
   have hbe := boundedEmulation_of_fot_of_boundedState altPartyPort unitPort fotBoolPartyPort
     fotBoolBackPort fotBoolBackPort bitsPort fotBool_isPPT.toProtocol hself certD
@@ -7441,7 +7447,7 @@ private example :
     fun C _ => ⟨wd.carry C Z ⟨hZppt, trivial, hZcost⟩,
       wd.close C Z ⟨hZppt, trivial, hZcost⟩ unaryDraw unaryDraw_isPPT⟩,
     execCut_emulatesOn_admissible_of_fot sfeBoolPartyPort unitPort fotBoolPartyPort
-      fotBoolBackPort fotBoolBackPort bitsPort fotBool_isPPT.toProtocol hselfEm,
+      fotBoolBackPort fotBoolBackPort bitsPort fotBool_isPPT.toProtocol hselfEm rfl,
     hbe,
     ⟨S, fun C => heff C Zb
       ⟨hBppt, execCap_compose_inOT_fot_of_cost altPartyPort stdRealNet bitsPort hA C hBcost⟩⟩⟩
@@ -7457,7 +7463,124 @@ private example {NQ NR Q R : Type} (subNet : WordPort NQ NR) (ctl : WordPort Q R
       (execCutTarget sfeBoolPartyPort fotBoolBackPort ctl)
       (compose inOT π) functionality.toProtocol :=
   execCut_emulatesOn_admissible_of_fot sfeBoolPartyPort unitPort fotBoolPartyPort
-    fotBoolBackPort subNet ctl hπ.real hπ.emulates
+    fotBoolBackPort subNet ctl hπ.real hπ.emulates rfl
+
+-- Unconditional composition-transfer instantiations from uncapped `Profile.all` child targets
+-- (passing `rfl` directly for `hpf`, and no `hpf` for `boundedEmulation_of_fot_of_boundedState`).
+private example :
+    Computational.Witness sfeBoolPartyPort stdRouted
+      (composedExecCutSource sfeBoolPartyPort unitPort fotBoolPartyPort fotBoolBackPort stdRouted)
+      (execCutTarget sfeBoolPartyPort fotBoolBackPort stdRouted)
+      proto functionality.toProtocol dummy (compSim simulator (hybridSim (dummyAdversary 2 _ _))) ∧
+    Computational.EmulatesOn sfeBoolPartyPort bitsPort
+      (composedExecCutSource sfeBoolPartyPort unitPort fotBoolPartyPort fotBoolBackPort bitsPort)
+      (execCutTarget sfeBoolPartyPort fotBoolBackPort bitsPort)
+      proto functionality.toProtocol ∧
+    Computational.BoundedEmulation altPartyPort bitsPort stdRealNet fotBoolBackPort
+      proto functionality.toProtocol := by
+  let fotCut := Computational.Profile.execCut fotBoolPartyPort fotBoolBackPort
+    fotBoolIdealNetPort (fot Bool).toProtocol
+  let fotAll : Computational.Profile 2 (OTInput Bool) (OTOutput Bool) OTBackdoor OTBackdoorReply
+      (RoutedNetQ 2 (OTInput Bool) OTBackdoor) (RoutedNetR (OTOutput Bool) OTBackdoorReply) :=
+    Computational.Profile.all fotBoolIdealNetPort
+  have hselfAll : Computational.Witness fotBoolPartyPort fotBoolIdealNetPort fotCut fotAll
+      (fot Bool).toProtocol (fot Bool).toProtocol (dummyAdversary 2 _ _) (dummyAdversary 2 _ _) :=
+    ⟨⟨Adversary.isPPT_dummyAdversary 2 fotBoolIdealNetPort, trivial⟩,
+      fun _ _ h => ⟨h.1, trivial⟩, fun _ _ _ => Computational.Close.of_eval_eq fun _ _ => rfl⟩
+  have hselfEmAll : Computational.EmulatesOn fotBoolPartyPort fotBoolIdealNetPort fotCut fotAll
+      (fot Bool).toProtocol (fot Bool).toProtocol :=
+    fun A hA => ⟨A, hA, fun _ _ h => ⟨h.1, trivial⟩,
+      fun _ _ _ => Computational.Close.of_eval_eq fun _ _ => rfl⟩
+  obtain ⟨certD⟩ := Adversary.isPPT_dummyAdversary 2 fotBoolIdealNetPort
+  exact ⟨execCut_dummy_witness_of_fot sfeBoolPartyPort unitPort fotBoolPartyPort
+      fotBoolBackPort fotBoolBackPort fotBool_isPPT.toProtocol hselfAll rfl,
+    execCut_emulatesOn_admissible_of_fot sfeBoolPartyPort unitPort fotBoolPartyPort
+      fotBoolBackPort fotBoolBackPort bitsPort fotBool_isPPT.toProtocol hselfEmAll rfl,
+    boundedEmulation_of_fot_of_boundedState altPartyPort unitPort fotBoolPartyPort
+      fotBoolBackPort fotBoolBackPort bitsPort fotBool_isPPT.toProtocol hselfAll certD
+      (Machine.isReplyBounded_id (n := 2) (WordInterface.net fotBoolIdealNetPort))
+      (fun _ => 0) (.const 0) fun _ _ s y _ => by
+        have hs : y.2 = s := @Subsingleton.elim PUnit _ y.2 s
+        rw [hs]
+        exact le_max_right _ _⟩
+
+-- Generic compatibility over arbitrary (possibly infinite-reply) `subNet` with uncapped
+-- `Profile.all` child targets (including `withAdversaryCap`-source dummy witnesses in the style of
+-- `pvwOTDummyWitness_of_ddh`, with no child-target `ExecCap`) and arbitrary `pf` for
+-- `boundedEmulation_of_fot_of_boundedState`.
+private example {NQ NR Q R : Type} (subNet : WordPort NQ NR) (ctl : WordPort Q R)
+    {π : Protocol 2 (OTInput Bool) (OTOutput Bool) NQ NR}
+    {S : ExecAdversary 2 (OTInput Bool) (OTOutput Bool) OTBackdoor OTBackdoorReply
+      (RoutedNetQ 2 (OTInput Bool) NQ) (RoutedNetR (OTOutput Bool) NR)}
+    {pf : Computational.Profile 2 (OTInput Bool) (OTOutput Bool) OTBackdoor OTBackdoorReply
+      (RoutedNetQ 2 (OTInput Bool) NQ) (RoutedNetR (OTOutput Bool) NR)}
+    (hπ : π.IsPPT fotBoolPartyPort subNet)
+    (hwAll : Computational.Witness fotBoolPartyPort (WordPort.sum fotBoolPartyPort subNet)
+      ((Computational.Profile.all (WordPort.sum fotBoolPartyPort subNet)).withAdversaryCap
+        fotBoolPartyPort (WordPort.sum fotBoolPartyPort subNet))
+      (Computational.Profile.all fotBoolIdealNetPort)
+      π (fot Bool).toProtocol (dummyAdversary 2 _ _) S)
+    (hemAll : Computational.EmulatesOn fotBoolPartyPort (WordPort.sum fotBoolPartyPort subNet)
+      (Computational.Profile.execCut fotBoolPartyPort subNet
+        (WordPort.sum fotBoolPartyPort subNet) π)
+      (Computational.Profile.all fotBoolIdealNetPort)
+      π (fot Bool).toProtocol)
+    (hwAny : Computational.Witness fotBoolPartyPort (WordPort.sum fotBoolPartyPort subNet)
+      (Computational.Profile.execCut fotBoolPartyPort subNet
+        (WordPort.sum fotBoolPartyPort subNet) π)
+      pf π (fot Bool).toProtocol (dummyAdversary 2 _ _) S)
+    (certS : PPTCertificate S (WordInterface.net fotBoolIdealNetPort)
+      (WordInterface.net (WordPort.sum fotBoolPartyPort subNet)))
+    (hSR : Machine.IsReplyBounded S (WordInterface.net fotBoolIdealNetPort)
+      (WordInterface.net (WordPort.sum fotBoolPartyPort subNet)))
+    (B : PPTParam 2 → ℕ) (hB : PolyBounded (fun p => (encPPTParam 2 p).length) B)
+    (hstate : ∀ (p : PPTParam 2) q s y,
+      y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net fotBoolIdealNetPort)
+        p.replyBound (((S p.secParam p.corrupted).handle q).run s)) →
+      ((certS.codec p.secParam p.corrupted).enc y.2).length ≤
+        max (B p) ((certS.codec p.secParam p.corrupted).enc s).length) :
+    let outer := Computational.outerNetPort sfeBoolPartyPort unitPort fotBoolPartyPort subNet
+    Computational.Witness sfeBoolPartyPort outer
+      (composedExecCutSource sfeBoolPartyPort unitPort fotBoolPartyPort subNet outer)
+      (execCutTarget sfeBoolPartyPort fotBoolBackPort outer)
+      (compose inOT π) functionality.toProtocol
+      (dummyAdversary 2 _ _) (compSim simulator (hybridSim S)) ∧
+    Computational.EmulatesOn sfeBoolPartyPort ctl
+      (composedExecCutSource sfeBoolPartyPort unitPort fotBoolPartyPort subNet ctl)
+      (execCutTarget sfeBoolPartyPort fotBoolBackPort ctl)
+      (compose inOT π) functionality.toProtocol ∧
+    Computational.BoundedEmulation sfeBoolPartyPort ctl
+      (WordPort.sum unitPort (WordPort.sum fotBoolPartyPort subNet)) fotBoolBackPort
+      (compose inOT π) functionality.toProtocol :=
+  ⟨execCut_dummy_witness_of_fot sfeBoolPartyPort unitPort fotBoolPartyPort fotBoolBackPort subNet hπ
+      (hwAll.mono id (fun _ _ hZ => ⟨hZ.1, trivial, hZ.2.1⟩) fun _ _ _ h => h) rfl,
+    execCut_emulatesOn_admissible_of_fot sfeBoolPartyPort unitPort fotBoolPartyPort fotBoolBackPort
+      subNet ctl hπ hemAll rfl,
+    boundedEmulation_of_fot_of_boundedState sfeBoolPartyPort unitPort fotBoolPartyPort
+      fotBoolBackPort subNet ctl hπ hwAny certS hSR B hB hstate⟩
+
+-- Direct `module`-mode checks for the promoted `{n}`-generalized shared helpers (including `n = 3`,
+-- non-`Option` reply type `R`, and swapped-index `altPartyPort`).
+private example {n : ℕ} {In Out NQ NR R : Type} [Finite In] [Finite Out] [Finite NR]
+    (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NQ NR)
+    (rawPort : WordPort (Fin n × In) R)
+    (M : ℕ → Finset (Fin n) → Machine OracleSpec.empty (protocolSpec n In Out NQ NR))
+    (C : Finset (Fin n)) (Z : Environment n In Out NQ NR)
+    (C3 : Finset (Fin 3)) (Z3 : Environment 3 Bool Bool (List Bool) (List Bool)) :
+    Computational.AdversaryCap party net net (dummyAdversary n NQ NR) C Z ∧
+    Computational.AdversaryCap (WordPort.party (n := 3) boolPort) bitsPort bitsPort
+      (dummyAdversary 3 (List Bool) (List Bool)) C3 Z3 ∧
+    Machine.IsReplyBounded M WordInterface.empty (WordInterface.protocol party net) ∧
+    ComputableInPolyTime (fun w => (rawPort.queryDecoder.decode w).1)
+      encBits (encFinite (Fin n)) ∧
+    ComputableInPolyTime (fun w => (altPartyPort.queryDecoder.decode w).1)
+      encBits (encFinite (Fin 2)) :=
+  let _ : Finite (SFEInput Bool) := Finite.of_equiv _ (sfeInputEquiv Bool).symm
+  ⟨Computational.adversaryCap_dummy party net C Z,
+    Computational.adversaryCap_dummy (WordPort.party (n := 3) boolPort) bitsPort C3 Z3,
+    Machine.isReplyBounded_protocol_of_finite M WordInterface.empty party net,
+    WordPort.computable_partyIndex_of_finite rawPort,
+    WordPort.computable_partyIndex_of_finite altPartyPort⟩
 
 /-! ### `#10521` echo-doubling separation -/
 
@@ -7588,16 +7711,9 @@ private example :
           (OracleComp.IsCostBounded.query _).bind fun _ =>
             (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0⟩
   have hbadCap : Computational.ProtocolCap sfeBoolPartyPort stdRealNet bad dummy {0}
-      noRecvMaskSepEnv := by
-    let _ := Fintype.ofFinite (Option (SFEOutput Bool))
-    let _ := Fintype.ofFinite NetR
-    let f₁ (x : Option (SFEOutput Bool)) : ℕ := (sfeBoolPartyPort.reply x).length
-    let f₂ (x : NetR) : ℕ := (stdRouted.reply x).length
-    refine Computational.ReplyCap.of_global _ {0}
-      ⟨fun _ => max (Finset.univ.sup f₁) (Finset.univ.sup f₂), .const _, fun _ q _ x _ => ?_⟩
-    cases q with
-    | inl _ => exact (Finset.le_sup (f := f₁) (Finset.mem_univ x.1)).trans (le_max_left _ _)
-    | inr _ => exact (Finset.le_sup (f := f₂) (Finset.mem_univ x.1)).trans (le_max_right _ _)
+      noRecvMaskSepEnv :=
+    Computational.ReplyCap.of_global _ {0}
+      (Machine.isReplyBounded_protocol_of_finite _ _ sfeBoolPartyPort stdRouted)
   have hrefute (S : ExecAdversary 2 (SFEInput Bool) (SFEOutput Bool) OTBackdoor OTBackdoorReply
       NetQ NetR) : ¬ Computational.Close (exec bad dummy {0} noRecvMaskSepEnv)
         (exec functionality.toProtocol S {0} noRecvMaskSepEnv) :=

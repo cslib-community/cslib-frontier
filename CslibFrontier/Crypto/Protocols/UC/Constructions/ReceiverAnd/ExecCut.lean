@@ -63,14 +63,17 @@ polynomial-time party-index extraction discharged automatically from finiteness 
   `Computational.Realizes`, and uniform closed strict-PPT output laws (`IsPPT encBool`) for both
   untruncated ideal and real executions.
 * **Composition transfer for bit-OT realizations (`realizes_of_realizes_fot` analogs):**
-  substituting any strict-PPT protocol `π` realizing `fot Bool` on `Computational.Profile.execCut`
-  preserves `compose inOT π` strict PPT, gives steadiness-free `execCap_compose_inOT_of_cost` and
-  `isPPT_real_exec_compose_inOT_of_cost` (via `Computational.execCap_of_cost` and
-  `isPPT_exec_of_cost`), transfers dummy and general emulation into `execCutTarget` over
-  `composedExecCutSource` (`execCut_dummy_witness_of_fot`,
-  `execCut_emulatesOn_admissible_of_fot`), and yields full `Computational.BoundedEmulation`
-  whenever the child dummy simulator is globally `Machine.IsReplyBounded` with a polynomially
-  bounded-state `PPTCertificate` (`boundedEmulation_of_fot_of_boundedState`).
+  substituting any strict-PPT protocol `π` realizing `fot Bool` from a
+  `Computational.Profile.execCut` source preserves `compose inOT π` strict PPT, gives
+  steadiness-free `execCap_compose_inOT_of_cost` and `isPPT_real_exec_compose_inOT_of_cost` (via
+  `Computational.execCap_of_cost` and `isPPT_exec_of_cost`), transfers dummy and general emulation
+  from any child target profile `pf` with `pf.network = WordPort.sum otParty back` (including both
+  `Computational.Profile.execCut` and uncapped `Computational.Profile.all`) into `execCutTarget`
+  over `composedExecCutSource` (`execCut_dummy_witness_of_fot`,
+  `execCut_emulatesOn_admissible_of_fot`), and yields full `Computational.BoundedEmulation` for an
+  arbitrary child target profile `pf` whenever the child dummy simulator is globally
+  `Machine.IsReplyBounded` with a polynomially bounded-state `PPTCertificate`
+  (`boundedEmulation_of_fot_of_boundedState`).
 
 ## Scope and model boundary
 
@@ -86,13 +89,14 @@ uniform strict-PPT auxiliary-input samplers rather than non-uniform advice.
   does not enforce `Computational.ExecCap` on unbounded control ports; use
   `boundedEmulation_receiverAnd` and `execCut_emulatesOn` for execution-capped targets (`#10521`).
 * **Composition-transfer restrictions (`#5293`, `#10521`):** `execCut_emulatesOn_admissible_of_fot`
-  applies to every strict-PPT `Profile.execCut` bit-OT realization without restricting its
-  simulator, so `composedExecCutSource` restricts outer adversaries to `SteadyAdversaryAdmissible`
-  (`#5293`) and environments to `HasPolyRequestCost` (`#10521`). It is paired with
-  `execCut_dummy_witness_of_fot` and `composedExecCutSource_eligible_dummy`. When the child dummy
-  simulator is globally reply-bounded and polynomially bounded-state,
-  `boundedEmulation_of_fot_of_boundedState` drops both restrictions and gives full
-  `Computational.BoundedEmulation`.
+  applies to every strict-PPT bit-OT realization from `Profile.execCut` into any child target
+  profile `pf` with `pf.network = WordPort.sum otParty back` (no child target `ExecCap` or extra
+  simulator restriction), so `composedExecCutSource` restricts outer adversaries to
+  `SteadyAdversaryAdmissible` (`#5293`) and environments to `HasPolyRequestCost` (`#10521`). It is
+  paired with `execCut_dummy_witness_of_fot` and `composedExecCutSource_eligible_dummy`. When the
+  child dummy simulator is globally reply-bounded and polynomially bounded-state,
+  `boundedEmulation_of_fot_of_boundedState` drops both restrictions (and accepts an arbitrary child
+  target profile `pf`) to give full `Computational.BoundedEmulation`.
 * **Fixed gate:** `ReceiverAnd` computes a single two-party Boolean AND gate (not a growing circuit
   family); `WordPort` parameters are fixed outside each `PPTCertificate`.
 
@@ -108,14 +112,18 @@ uniform strict-PPT auxiliary-input samplers rather than non-uniform advice.
   `Cslib.Crypto.Protocols.UC.ReceiverAnd.execCutRuntimeTarget`: `Computational.RuntimeBudget`
   concrete profile wrappers.
 * `Cslib.Crypto.Protocols.UC.ReceiverAnd.composedExecCutSource`: source profile for substituting an
-  arbitrary strict-PPT `Profile.execCut` bit-OT realization `π` into `inOT`.
+  arbitrary strict-PPT bit-OT realization `π` (from a `Profile.execCut` source) into `inOT`.
+
+## Interface lemmas
+
+* `Cslib.Crypto.Protocols.UC.ReceiverAnd.execCutSource_eligible_dummy`,
+  `Cslib.Crypto.Protocols.UC.ReceiverAnd.composedExecCutSource_eligible_dummy`: dummy-adversary
+  eligibility under `execCutSource` and `composedExecCutSource`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.ReceiverAnd.execCutSource_eligible_dummy`,
-  `Cslib.Crypto.Protocols.UC.ReceiverAnd.execCutSource_tests_dummy`,
-  `Cslib.Crypto.Protocols.UC.ReceiverAnd.composedExecCutSource_eligible_dummy`: dummy-adversary
-  eligibility and test admission.
+* `Cslib.Crypto.Protocols.UC.ReceiverAnd.execCutSource_tests_dummy`: unconditional strict-PPT test
+  admission against the dummy adversary under `execCutSource`.
 * `Cslib.Crypto.Protocols.UC.ReceiverAnd.functionality_isPPT`,
   `Cslib.Crypto.Protocols.UC.ReceiverAnd.inOT_isPPT`,
   `Cslib.Crypto.Protocols.UC.ReceiverAnd.compose_inOT_isPPT`,
@@ -204,9 +212,9 @@ over arbitrary word ports `party`, `back`, and `ctl` (`#10521`). -/
   Computational.ConcreteProfile.ofRuntime party ctl (execCutTarget party back ctl) (fun _ => 0)
 
 /-- Admissible execution-capped source profile for `compose inOT π` when substituting an arbitrary
-strict-PPT `Profile.execCut` bit-OT protocol `π` whose simulator need not be globally reply-bounded
-or bounded-state (`#5293`, `#10521`). Restricts adversaries to `SteadyAdversaryAdmissible` and
-conjoins `HasPolyRequestCost` on testers via `Computational.Profile.andTester`. -/
+strict-PPT bit-OT protocol `π` whose simulator need not be globally reply-bounded or bounded-state
+(`#5293`, `#10521`). Restricts adversaries to `SteadyAdversaryAdmissible` and conjoins
+`HasPolyRequestCost` on testers via `Computational.Profile.andTester`. -/
 @[expose] def composedExecCutSource {NQ NR Q R : Type}
     (party : WordPort (Fin 2 × SFEInput Bool) (Option (SFEOutput Bool)))
     (raw : WordPort Unit Unit)
@@ -218,14 +226,6 @@ conjoins `HasPolyRequestCost` on testers via `Computational.Profile.andTester`. 
   ({ Computational.Profile.all outer with
       adversary := SteadyAdversaryAdmissible outer ctl }).andTester
     fun _ _ Z => HasPolyRequestCost party ctl Z
-
-private theorem adversaryCap_dummy {In Out NQ NR : Type}
-    (party : WordPort (Fin 2 × In) (Option Out)) (net : WordPort NQ NR)
-    (C : Finset (Fin 2)) (Z : Environment 2 In Out NQ NR) :
-    Computational.AdversaryCap party net net (dummyAdversary 2 NQ NR) C Z := by
-  refine Computational.ReplyCap.of_global Z C ?_
-  simpa only [dummyAdversary, liftAdversary, Machine.liftRight_id, execSpec, protocolSpec] using
-    Machine.isReplyBounded_id (n := 2) (WordInterface.exec party net)
 
 /-- The dummy adversary is eligible under `execCutSource` at the routed network port
 `WordPort.sum party realNet`. -/
@@ -245,7 +245,7 @@ theorem execCutSource_tests_dummy
     (hZ : Z.IsPPT party (WordPort.sum party realNet)) :
     (execCutSource party realNet (WordPort.sum party realNet)).Tests
       party (WordPort.sum party realNet) (dummyAdversary 2 NetQ NetR) C Z :=
-  ⟨hZ, trivial, adversaryCap_dummy party (WordPort.sum party realNet) C Z⟩
+  ⟨hZ, trivial, Computational.adversaryCap_dummy party (WordPort.sum party realNet) C Z⟩
 
 /-- The dummy adversary is eligible under `composedExecCutSource` at
 `Computational.outerNetPort party raw otParty subNet`. -/
@@ -279,18 +279,6 @@ private theorem finite_sfeStateBool : Finite (SFEState 2 Bool) :=
 
 attribute [local instance] finite_sfeInputBool finite_sfeOutputBool finite_sfeStateBool
   finite_otInputBool finite_otOutputBool finite_otBackdoor finite_otBackdoorReply finite_otBoolState
-
-private theorem exists_nat_bound_of_finite {α : Type} [Finite α] (f : α → ℕ) :
-    ∃ B : ℕ, ∀ x : α, f x ≤ B :=
-  let _ := Fintype.ofFinite α
-  ⟨Finset.univ.sup f, fun x => Finset.le_sup (Finset.mem_univ x)⟩
-
-private theorem computable_partyIndex_of_finite {In Out : Type} [Finite In]
-    (port : WordPort (Fin 2 × In) (Option Out)) :
-    ComputableInPolyTime (fun w => (port.queryDecoder.decode w).1)
-      encBits (encFinite (Fin 2)) :=
-  (ComputableInPolyTime.of_finite (encIn := port.query) (encOut := encFinite (Fin 2))
-    Prod.fst).comp port.queryDecoder.computableInPolyTime
 
 private theorem inOT_handle_cases (κ : ℕ) (C : Finset (Fin 2))
     (q : (Fin 2 × SFEInput Bool) ⊕ Unit) (s : Option Bool) :
@@ -458,7 +446,7 @@ theorem compose_inOT_isPPT {NQ NR : Type}
     {π : Protocol 2 (OTInput Bool) (OTOutput Bool) NQ NR}
     (hπ : π.IsPPT otParty subNet) :
     (compose inOT π).IsPPT party (WordPort.sum raw (WordPort.sum otParty subNet)) := by
-  obtain ⟨cQ, hcQ⟩ := exists_nat_bound_of_finite fun q => (otParty.query q).length + 1
+  obtain ⟨cQ, hcQ⟩ := (Set.finite_range fun q => (otParty.query q).length + 1).bddAbove
   let subRouted := WordPort.sum otParty subNet
   let netPort := WordPort.sum raw subRouted
   let budget (_ : PPTParam 2) (w : List Bool) : ℕ :=
@@ -469,11 +457,11 @@ theorem compose_inOT_isPPT {NQ NR : Type}
     realize_ppt [budget]
   refine ((inOTCertificate party raw otParty).hybridWrap
       (nq := subRouted)).isPPT_comp_of_steady_cost
-    (hπ.corruptRouter (computable_partyIndex_of_finite otParty))
+    (hπ.corruptRouter (WordPort.computable_partyIndex_of_finite otParty))
     (fun _ _ _ => le_rfl) budget hbudget fun p req s => ?_
   rcases req with ⟨⟨⟩ | ⟨⟩, w⟩
   · exact (isCostBounded_liftParty subRouted
-      (inOT_handle_cost otParty hcQ p.secParam p.corrupted
+      (inOT_handle_cost otParty (fun q => hcQ ⟨q, rfl⟩) p.secParam p.corrupted
         (.inl (party.queryDecoder.decode w)) s)).mono
       ((Nat.le_add_right _ _).trans (Nat.le_add_right _ 1))
   · change OracleComp.IsCostBounded _ (((hybridWrap (inOT p.secParam p.corrupted)).handle
@@ -483,7 +471,7 @@ theorem compose_inOT_isPPT {NQ NR : Type}
       rw [hybridWrap_handle_inr_inl (inOT p.secParam p.corrupted) u s]
       exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
         ((isCostBounded_liftParty subRouted
-          (inOT_handle_cost otParty hcQ p.secParam p.corrupted (.inr u) s)).mono
+          (inOT_handle_cost otParty (fun q => hcQ ⟨q, rfl⟩) p.secParam p.corrupted (.inr u) s)).mono
           ((Nat.le_add_right _ _).trans (Nat.le_add_right _ 1)))
     | inr sq =>
       rw [hybridWrap_handle_inr_inr (inOT p.secParam p.corrupted) sq s]
@@ -576,18 +564,6 @@ theorem compose_inOT_fot_isPPT
 
 /-! ### 3. Global reply bounds, unconditional `ProtocolCap`, and `ExecCap` -/
 
-private theorem isReplyBounded_protocol_of_finite {ιI : Type} {I : ιI → Type}
-    {In Out NQ NR : Type} [Finite Out] [Finite NR]
-    (M : ℕ → Finset (Fin 2) → Machine I (protocolSpec 2 In Out NQ NR))
-    (iI : WordInterface I) (party : WordPort (Fin 2 × In) (Option Out)) (net : WordPort NQ NR) :
-    Machine.IsReplyBounded M iI (WordInterface.protocol party net) := by
-  obtain ⟨b₁, hb₁⟩ := exists_nat_bound_of_finite fun x : Option Out => (party.reply x).length
-  obtain ⟨b₂, hb₂⟩ := exists_nat_bound_of_finite fun x : NR => (net.reply x).length
-  refine ⟨fun _ => max b₁ b₂, PolyBounded.const _, fun _ q _ x _ => ?_⟩
-  cases q with
-  | inl _ => exact (hb₁ x.1).trans (le_max_left _ _)
-  | inr _ => exact (hb₂ x.1).trans (le_max_right _ _)
-
 /-- `ReceiverAnd.simulator` is globally reply-bounded (by a constant) over arbitrary ideal and real
 network word ports. -/
 theorem simulator_isReplyBounded
@@ -595,8 +571,8 @@ theorem simulator_isReplyBounded
       (RoutedNetR (SFEOutput Bool) OTBackdoorReply))
     (real : WordPort NetQ NetR) :
     Machine.IsReplyBounded simulator (WordInterface.net ideal) (WordInterface.net real) := by
-  obtain ⟨b, hb⟩ := exists_nat_bound_of_finite fun r : NetR => (real.reply r).length
-  exact ⟨fun _ => b, PolyBounded.const b, fun _ _ _ x _ => hb x.1⟩
+  obtain ⟨b, hb⟩ := (Set.finite_range fun r : NetR => (real.reply r).length).bddAbove
+  exact ⟨fun _ => b, PolyBounded.const b, fun _ _ _ x _ => hb ⟨x.1, rfl⟩⟩
 
 /-- `ReceiverAnd.inOT` is globally reply-bounded (by a constant) over arbitrary word ports. -/
 theorem inOT_isReplyBounded
@@ -604,7 +580,7 @@ theorem inOT_isReplyBounded
     (raw : WordPort Unit Unit)
     (otParty : WordPort (Fin 2 × OTInput Bool) (Option (OTOutput Bool))) :
     Machine.IsReplyBounded inOT (WordInterface.net otParty) (WordInterface.protocol party raw) :=
-  isReplyBounded_protocol_of_finite inOT (WordInterface.net otParty) party raw
+  Machine.isReplyBounded_protocol_of_finite inOT (WordInterface.net otParty) party raw
 
 /-- `compose inOT (fot Bool).toProtocol` is globally reply-bounded (by a constant) over arbitrary
 party and unrouted network word ports. -/
@@ -613,7 +589,7 @@ theorem compose_inOT_fot_isReplyBounded
     (realNet : WordPort ProtocolNetQ ProtocolNetR) :
     Machine.IsReplyBounded (compose inOT (fot Bool).toProtocol) WordInterface.empty
       (WordInterface.protocol party realNet) :=
-  isReplyBounded_protocol_of_finite _ WordInterface.empty party realNet
+  Machine.isReplyBounded_protocol_of_finite _ WordInterface.empty party realNet
 
 /-- `ReceiverAnd.functionality.toProtocol` is globally reply-bounded (by a constant) over arbitrary
 party and backdoor word ports. -/
@@ -622,7 +598,7 @@ theorem functionality_isReplyBounded
     (back : WordPort OTBackdoor OTBackdoorReply) :
     Machine.IsReplyBounded functionality.toProtocol WordInterface.empty
       (WordInterface.protocol party back) :=
-  isReplyBounded_protocol_of_finite _ WordInterface.empty party back
+  Machine.isReplyBounded_protocol_of_finite _ WordInterface.empty party back
 
 /-- `compose inOT (fot Bool).toProtocol` satisfies `Computational.ProtocolCap` unconditionally
 across all word ports, adversaries, static corruption sets `C`, and environments `Z`. -/
@@ -655,7 +631,7 @@ theorem execCap_compose_inOT_fot_of_finiteControl {Q R : Type} [Finite R]
     (A : ExecAdversary 2 (SFEInput Bool) (SFEOutput Bool) ProtocolNetQ ProtocolNetR Q R)
     (C : Finset (Fin 2)) (Z : Environment 2 (SFEInput Bool) (SFEOutput Bool) Q R) :
     Computational.ExecCap party realNet ctl (compose inOT (fot Bool).toProtocol) A C Z :=
-  ⟨Computational.ReplyCap.of_global Z C (isReplyBounded_protocol_of_finite _ _ party ctl),
+  ⟨Computational.ReplyCap.of_global Z C (Machine.isReplyBounded_protocol_of_finite _ _ party ctl),
     protocolCap_compose_inOT_fot party realNet A C Z⟩
 
 /-- Over any finite-reply control port (`Finite R`), `ReceiverAnd.functionality.toProtocol`
@@ -667,7 +643,7 @@ theorem execCap_functionality_of_finiteControl {Q R : Type} [Finite R]
     (S : ExecAdversary 2 (SFEInput Bool) (SFEOutput Bool) OTBackdoor OTBackdoorReply Q R)
     (C : Finset (Fin 2)) (Z : Environment 2 (SFEInput Bool) (SFEOutput Bool) Q R) :
     Computational.ExecCap party back ctl functionality.toProtocol S C Z :=
-  ⟨Computational.ReplyCap.of_global Z C (isReplyBounded_protocol_of_finite _ _ party ctl),
+  ⟨Computational.ReplyCap.of_global Z C (Machine.isReplyBounded_protocol_of_finite _ _ party ctl),
     protocolCap_functionality party back S C Z⟩
 
 /-- Over an arbitrary control port `ctl`, `compose inOT (fot Bool).toProtocol` satisfies
@@ -794,7 +770,7 @@ theorem boundedEmulation_receiverAnd {Q R : Type}
     (back : WordPort OTBackdoor OTBackdoorReply) (ctl : WordPort Q R) :
     Computational.BoundedEmulation party ctl realNet back
       (compose inOT (fot Bool).toProtocol) functionality.toProtocol where
-  routing := computable_partyIndex_of_finite party
+  routing := WordPort.computable_partyIndex_of_finite party
   real := compose_inOT_fot_isPPT party realNet
   ideal := (functionality_isPPT party back).toProtocol
   emulates := (execCut_emulatesOn party realNet back ctl).mono (fun _ h => h) (fun _ h => h)
@@ -834,7 +810,7 @@ theorem isPPT_ideal_exec_execCut {Q R : Type}
     (fun ht =>
       ((Computational.Profile.tests_execCut_iff party fotBoolBackPort ctl
         functionality.toProtocol _ C Z).mp ht).2)
-    (computable_partyIndex_of_finite party)
+    (WordPort.computable_partyIndex_of_finite party)
     (functionality_isPPT party fotBoolBackPort).toProtocol hZ
 
 /-- Under `execCutSource` and any static corruption set `C : Finset (Fin 2)`, one uniform closed
@@ -875,8 +851,8 @@ theorem execCap_compose_inOT_of_cost {NQ NR Q R : Type}
     Computational.ExecCap party (WordPort.sum raw (WordPort.sum otParty subNet)) ctl
       (compose inOT π) A C Z :=
   Computational.execCap_of_cost party (WordPort.sum raw (WordPort.sum otParty subNet)) ctl
-    (computable_partyIndex_of_finite party) (compose_inOT_isPPT party raw otParty subNet hπ)
-    hA hAcost C Z hZ
+    (WordPort.computable_partyIndex_of_finite party)
+    (compose_inOT_isPPT party raw otParty subNet hπ) hA hAcost C Z hZ
 
 /-- For any strict-PPT bit-OT protocol `π`, the untruncated real execution of `compose inOT π` with
 any strict-PPT `AdversaryRequestCostBounded` adversary `A` and strict-PPT `HasPolyRequestCost`
@@ -897,7 +873,7 @@ theorem isPPT_real_exec_compose_inOT_of_cost {NQ NR Q R : Type}
     (C : Finset (Fin 2)) {Z : Environment 2 (SFEInput Bool) (SFEOutput Bool) Q R}
     (hZ : Z.IsPPT party ctl) (hZcost : HasPolyRequestCost party ctl Z) :
     IsPPT encBool fun κ z => exec (compose inOT π) A C Z κ z :=
-  isPPT_exec_of_cost (computable_partyIndex_of_finite party)
+  isPPT_exec_of_cost (WordPort.computable_partyIndex_of_finite party)
     (compose_inOT_isPPT party raw otParty subNet hπ) hA hAcost C hZ hZcost
 
 private theorem routed_inOT_handle_cases {NQ NR : Type}
@@ -1035,13 +1011,13 @@ private theorem execCut_tests_innerTester {NQ NR Q R : Type}
       otParty (WordPort.sum otParty subNet) (dummyAdversary 2 _ _) C
       (Computational.innerTester inOT C A Z) := by
   refine ⟨Computational.innerTester_ppt_of_cuts (inOT_isPPT party raw otParty)
-      (computable_partyIndex_of_finite party) hA hZ hcap.1
+      (WordPort.computable_partyIndex_of_finite party) hA hZ hcap.1
       (Computational.ReplyCap.of_global _ C
         (inOT_isReplyBounded party raw otParty).hybridWrap.routeCorrupt),
-    adversaryCap_dummy otParty (WordPort.sum otParty subNet) C _, ?_⟩
+    Computational.adversaryCap_dummy otParty (WordPort.sum otParty subNet) C _, ?_⟩
   dsimp only [Computational.ProtocolCap]
   rw [absorbAdversary_dummy]
-  obtain ⟨cR, hcR⟩ := exists_nat_bound_of_finite fun r => (otParty.reply r).length
+  obtain ⟨cR, hcR⟩ := (Set.finite_range fun r => (otParty.reply r).length).bddAbove
   obtain ⟨cap, hcapP, hreach⟩ := hcap.2
   refine ⟨fun e => max (cap e) cR, by realize_ppt, fun e _ o sO sK hsK => ?_⟩
   let sK' : (π e.secParam C).State := sK
@@ -1053,13 +1029,16 @@ private theorem execCut_tests_innerTester {NQ NR Q R : Type}
     refine ⟨sK', hsK, ?_⟩
     rw [ProbComp.eval_pure, PMF.support_pure]
     exact Set.mem_singleton _
-  exact repliesFitOn_runFrom_inOT party raw otParty subNet hcR e.secParam C
+  exact repliesFitOn_runFrom_inOT party raw otParty subNet (fun r => hcR ⟨r, rfl⟩) e.secParam C
     (corruptRouter C (π e.secParam C)) o (hreach e _ o sO (none, sK) hinit)
 
 /-- Designated dummy-adversary `Profile.execCut` composition transfer for `ReceiverAnd` (`#10521`,
 `#1212`; two-party, single-session, static-corruption, pull-based word-port model, not ITM UC
 [Canetti2020]; testers restricted to `HasPolyRequestCost` via `composedExecCutSource`). Given any
-strict-PPT bit-OT protocol `π` and a `Profile.execCut` dummy-adversary witness `S` for `fot Bool`,
+strict-PPT bit-OT protocol `π` and a dummy-adversary witness `S` for `fot Bool` from
+`Computational.Profile.execCut` into any child target profile `pf` with
+`pf.network = WordPort.sum otParty back` (matching `Computational.Witness.isPPT_ideal_exec`, so both
+`Profile.execCut` and uncapped `Profile.all` callers pass `rfl` with no child target `ExecCap`),
 `compSim simulator (hybridSim S)` simulates `dummyAdversary` for `compose inOT π` into
 `execCutTarget`, with no reply-bound or bounded-state assumption on `S`. -/
 theorem execCut_dummy_witness_of_fot {NQ NR : Type}
@@ -1068,14 +1047,15 @@ theorem execCut_dummy_witness_of_fot {NQ NR : Type}
     (otParty : WordPort (Fin 2 × OTInput Bool) (Option (OTOutput Bool)))
     (back : WordPort OTBackdoor OTBackdoorReply) (subNet : WordPort NQ NR)
     {π : Protocol 2 (OTInput Bool) (OTOutput Bool) NQ NR}
+    {pf : Computational.Profile 2 (OTInput Bool) (OTOutput Bool) OTBackdoor OTBackdoorReply
+      (RoutedNetQ 2 (OTInput Bool) NQ) (RoutedNetR (OTOutput Bool) NR)}
     {S : ExecAdversary 2 (OTInput Bool) (OTOutput Bool) OTBackdoor OTBackdoorReply
       (RoutedNetQ 2 (OTInput Bool) NQ) (RoutedNetR (OTOutput Bool) NR)}
     (hπ : π.IsPPT otParty subNet)
     (child : Computational.Witness otParty (WordPort.sum otParty subNet)
-      (Computational.Profile.execCut otParty subNet (WordPort.sum otParty subNet) π)
-      (Computational.Profile.execCut otParty back (WordPort.sum otParty subNet)
-        (fot Bool).toProtocol)
-      π (fot Bool).toProtocol (dummyAdversary 2 _ _) S) :
+      (Computational.Profile.execCut otParty subNet (WordPort.sum otParty subNet) π) pf
+      π (fot Bool).toProtocol (dummyAdversary 2 _ _) S)
+    (hpf : pf.network = WordPort.sum otParty back) :
     let outer := Computational.outerNetPort party raw otParty subNet
     Computational.Witness party outer
       (composedExecCutSource party raw otParty subNet outer)
@@ -1084,9 +1064,11 @@ theorem execCut_dummy_witness_of_fot {NQ NR : Type}
       (dummyAdversary 2 _ _) (compSim simulator (hybridSim S)) := by
   intro outer
   let midNet := WordPort.sum raw (WordPort.sum otParty back)
+  have hS : S.IsPPT (WordPort.sum otParty back) (WordPort.sum otParty subNet) :=
+    hpf ▸ child.eligible.1
   have hHS : (hybridSim (In := SFEInput Bool) (Out := SFEOutput Bool) (NetQ := Unit) (NetR := Unit)
       S).IsPPT (WordPort.sum party midNet) outer :=
-    child.eligible.1.hybridSim party raw
+    hS.hybridSim party raw
   have hsim := strictSimulation (WordPort.sum party back) (WordPort.sum party midNet) outer hHS
   have hD := composedExecCutSource_eligible_dummy party raw otParty subNet
   refine ⟨⟨hsim.1, trivial⟩,
@@ -1106,8 +1088,10 @@ theorem execCut_dummy_witness_of_fot {NQ NR : Type}
 /-- General `Profile.execCut` composition transfer for `ReceiverAnd` (computational analog of
 `realizes_of_realizes_fot`, `#10521`, `#1212`; two-party, single-session, static-corruption,
 pull-based word-port model, not ITM UC [Canetti2020]). Substituting any strict-PPT bit-OT protocol
-`π` that emulates `(fot Bool).toProtocol` on `Computational.Profile.execCut` (for instance, from
-`Computational.BoundedEmulation.real` and `Computational.BoundedEmulation.emulates`) preserves
+`π` that emulates `(fot Bool).toProtocol` from `Computational.Profile.execCut` into any child target
+profile `pf` with `pf.network = WordPort.sum otParty back` (matching
+`Computational.Witness.isPPT_ideal_exec`, so both `Computational.BoundedEmulation.emulates` and
+uncapped `Computational.Profile.all` callers pass `rfl` with no child target `ExecCap`) preserves
 emulation of `functionality.toProtocol` into `execCutTarget`, over `composedExecCutSource`
 (restricting outer adversaries to `SteadyAdversaryAdmissible`, `#5293`, and environments to
 `HasPolyRequestCost`, `#10521`, with no extra hypothesis on `π`'s simulator). -/
@@ -1118,41 +1102,45 @@ theorem execCut_emulatesOn_admissible_of_fot {NQ NR Q R : Type}
     (back : WordPort OTBackdoor OTBackdoorReply)
     (subNet : WordPort NQ NR) (ctl : WordPort Q R)
     {π : Protocol 2 (OTInput Bool) (OTOutput Bool) NQ NR}
+    {pf : Computational.Profile 2 (OTInput Bool) (OTOutput Bool) OTBackdoor OTBackdoorReply
+      (RoutedNetQ 2 (OTInput Bool) NQ) (RoutedNetR (OTOutput Bool) NR)}
     (hπ : π.IsPPT otParty subNet)
     (hem : Computational.EmulatesOn otParty (WordPort.sum otParty subNet)
-      (Computational.Profile.execCut otParty subNet (WordPort.sum otParty subNet) π)
-      (Computational.Profile.execCut otParty back (WordPort.sum otParty subNet)
-        (fot Bool).toProtocol)
-      π (fot Bool).toProtocol) :
+      (Computational.Profile.execCut otParty subNet (WordPort.sum otParty subNet) π) pf
+      π (fot Bool).toProtocol)
+    (hpf : pf.network = WordPort.sum otParty back) :
     Computational.EmulatesOn party ctl
       (composedExecCutSource party raw otParty subNet ctl)
       (execCutTarget party back ctl)
       (compose inOT π) functionality.toProtocol := by
   let subRouted := WordPort.sum otParty subNet
   let midNet := WordPort.sum raw (WordPort.sum otParty back)
+  have hS : ∀ {S}, pf.Eligible subRouted S → S.IsPPT (WordPort.sum otParty back) subRouted :=
+    fun h => hpf ▸ h.1
   refine (Computational.oneChild_of_emulates inOT π (fot Bool).toProtocol
     party ctl otParty subRouted
     (composedExecCutSource party raw otParty subNet ctl)
     (execCutSource party midNet ctl)
-    (Computational.Profile.execCut otParty subNet subRouted π)
-    (Computational.Profile.execCut otParty back subRouted (fot Bool).toProtocol)
+    (Computational.Profile.execCut otParty subNet subRouted π) pf
     hem ⟨Adversary.isPPT_dummyAdversary 2 subRouted, trivial⟩
-    (fun _ w _ hA => ⟨hA.2.isPPT_compSim (w.eligible.1.hybridSim party raw), trivial⟩)
+    (fun _ w _ hA => ⟨hA.2.isPPT_compSim ((hS w.eligible).hybridSim party raw), trivial⟩)
     (fun _ hA C _ hZ => execCut_tests_innerTester party raw otParty subNet ctl hA.1 C hZ.1
       (execCap_compose_inOT_of_cost party raw otParty subNet ctl hπ hA.1
         hA.2.requestCostBounded C hZ.2.2))
     (fun _ w _ hA C Z hZ _ =>
-      let hSim := hA.2.isPPT_compSim (w.eligible.1.hybridSim party raw)
+      let hSim := hA.2.isPPT_compSim ((hS w.eligible).hybridSim party raw)
       ⟨hZ.1, trivial, (hSim.liftAdversary (party := party)).replyCapOn_of_cost C Z hZ.2.2⟩)).trans
     (execCut_emulatesOn party midNet back ctl)
 
 /-- Full `Computational.BoundedEmulation` composition transfer for `ReceiverAnd` (`#10521`, `#1212`;
 two-party, single-session, static-corruption, pull-based word-port model, not ITM UC [Canetti2020]).
-Whenever a strict-PPT bit-OT protocol `π` admits a `Profile.execCut` dummy-adversary witness `S`
-for `fot Bool` that is globally `Machine.IsReplyBounded` with a polynomially bounded-state
-`PPTCertificate`, `compose inOT π` achieves full `Computational.BoundedEmulation` of
-`functionality.toProtocol` between matched `Computational.Profile.execCut` profiles, with neither
-`SteadyAdversaryAdmissible`, `AdversaryRequestCostBounded`, nor `HasPolyRequestCost`. -/
+Whenever a strict-PPT bit-OT protocol `π` admits a dummy-adversary witness `S` for `fot Bool` from
+`Computational.Profile.execCut` into an arbitrary child target profile `pf` (neither `child.carry`
+nor `child.eligible` is used, since `certS` certifies `S` directly), and `S` is globally
+`Machine.IsReplyBounded` with a polynomially bounded-state `PPTCertificate`, `compose inOT π`
+achieves full `Computational.BoundedEmulation` of `functionality.toProtocol` between matched
+`Computational.Profile.execCut` profiles, with neither `SteadyAdversaryAdmissible`,
+`AdversaryRequestCostBounded`, nor `HasPolyRequestCost`. -/
 theorem boundedEmulation_of_fot_of_boundedState {NQ NR Q R : Type}
     (party : WordPort (Fin 2 × SFEInput Bool) (Option (SFEOutput Bool)))
     (raw : WordPort Unit Unit)
@@ -1160,13 +1148,13 @@ theorem boundedEmulation_of_fot_of_boundedState {NQ NR Q R : Type}
     (back : WordPort OTBackdoor OTBackdoorReply)
     (subNet : WordPort NQ NR) (ctl : WordPort Q R)
     {π : Protocol 2 (OTInput Bool) (OTOutput Bool) NQ NR}
+    {pf : Computational.Profile 2 (OTInput Bool) (OTOutput Bool) OTBackdoor OTBackdoorReply
+      (RoutedNetQ 2 (OTInput Bool) NQ) (RoutedNetR (OTOutput Bool) NR)}
     {S : ExecAdversary 2 (OTInput Bool) (OTOutput Bool) OTBackdoor OTBackdoorReply
       (RoutedNetQ 2 (OTInput Bool) NQ) (RoutedNetR (OTOutput Bool) NR)}
     (hπ : π.IsPPT otParty subNet)
     (child : Computational.Witness otParty (WordPort.sum otParty subNet)
-      (Computational.Profile.execCut otParty subNet (WordPort.sum otParty subNet) π)
-      (Computational.Profile.execCut otParty back (WordPort.sum otParty subNet)
-        (fot Bool).toProtocol)
+      (Computational.Profile.execCut otParty subNet (WordPort.sum otParty subNet) π) pf
       π (fot Bool).toProtocol (dummyAdversary 2 _ _) S)
     (certS : PPTCertificate S (WordInterface.net (WordPort.sum otParty back))
       (WordInterface.net (WordPort.sum otParty subNet)))
@@ -1182,7 +1170,7 @@ theorem boundedEmulation_of_fot_of_boundedState {NQ NR Q R : Type}
     Computational.BoundedEmulation party ctl
       (WordPort.sum raw (WordPort.sum otParty subNet)) back
       (compose inOT π) functionality.toProtocol where
-  routing := computable_partyIndex_of_finite party
+  routing := WordPort.computable_partyIndex_of_finite party
   real := compose_inOT_isPPT party raw otParty subNet hπ
   ideal := (functionality_isPPT party back).toProtocol
   emulates := by
@@ -1218,8 +1206,7 @@ theorem boundedEmulation_of_fot_of_boundedState {NQ NR Q R : Type}
       party ctl otParty subRouted
       (Computational.Profile.execCut party (WordPort.sum raw subRouted) ctl (compose inOT π))
       (execCutSource party midNet ctl)
-      (Computational.Profile.execCut otParty subNet subRouted π)
-      (Computational.Profile.execCut otParty back subRouted (fot Bool).toProtocol)
+      (Computational.Profile.execCut otParty subNet subRouted π) pf
       child A ⟨hSim, trivial⟩
       (fun C _ hZ => execCut_tests_innerTester party raw otParty subNet ctl hA.1 C hZ.1 hZ.2)
       (fun _ _ hZ _ =>
