@@ -94,7 +94,7 @@ private theorem restrict_matchingPolytope {D : Type*} [Fintype D]
       univ (univ.map ⟨Sum.inr, Sum.inr_injective⟩)) :
     (fun i j => y i (.inl j)) ∈ matchingPolytope G ∧
       (∑ i, ∑ j : R, y i (.inl j)) = (Fintype.card L : ℝ) - (Fintype.card D : ℝ) := by
-  obtain ⟨⟨hn, hz, hr, hc⟩, hleft, hright⟩ := hy
+  obtain ⟨⟨hn, hz, _, hc⟩, hleft, hright⟩ := hy
   have hrow (i : L) : (∑ j : R, y i (.inl j)) + (∑ j : D, y i (.inr j)) = 1 := by
     rw [← Fintype.sum_sum_type]
     exact hleft i (mem_univ i)
