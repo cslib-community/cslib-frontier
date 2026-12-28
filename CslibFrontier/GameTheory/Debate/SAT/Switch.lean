@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.Debate.SAT.PerfectInformation
 public import Mathlib.InformationTheory.Hamming
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import Mathlib.FieldTheory.Finiteness
@@ -104,10 +105,6 @@ instance (s : Switch G) (c v : Fin N) : Decidable (s.switched c v) := by
 indices agree. -/
 @[expose] def unitPair (i j : Fin N) : (Fin N → ZMod 2) := Pi.single i 1 + Pi.single j 1
 
-private theorem pair_sum {u v : ZMod 2} (h : u ≠ v) : u + v = 1 := by
-  revert u v
-  decide
-
 private theorem pair_ne {i j : Fin N} (h : i ≠ j) : unitPair i j ≠ 0 := by
   intro he
   have := congrFun he i
@@ -156,7 +153,7 @@ private theorem updated_mul
     rw [CharTwo.add_eq_zero.mpr he]
     simp
   · rename_i he
-    rw [pair_sum he]
+    rw [ZMod.eq_one_of_ne_zero (mt CharTwo.add_eq_zero.mp he)]
     simp
 
 private theorem smaller
@@ -179,7 +176,9 @@ private theorem smaller
 
 /-- If a left kernel vector separates the two rows and a right kernel vector separates the two
 columns, the switch lowers corank by one (raises rank by one). Each kernel shrinks, so balance is
-preserved. The argument follows [HeckettCostaWaldchen2026, A.7, Lemma A.4, p. 38]. -/
+preserved. The statement and kernel inclusions follow [HeckettCostaWaldchen2026, A.7,
+Lemma A.4, p. 38]. Here strict kernel inclusion and rank-nullity give the lower bound on rank,
+and rank subadditivity bounds the increase by one. -/
 theorem Switch.lower (s : Switch G)
     (hw : ∃ w ∈ LinearMap.ker (parityCoeffMatrix G)ᵀ.mulVecLin, w s.i ≠ w s.j)
     (hx : ∃ x ∈ LinearMap.ker (parityCoeffMatrix G).mulVecLin, x s.a ≠ x s.b) :

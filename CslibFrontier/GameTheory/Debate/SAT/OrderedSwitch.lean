@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Debate.SAT.CubicBipartite
 public import CslibFrontier.GameTheory.Debate.SAT.Switch
+import CslibFrontier.Foundations.Data.ZMod.Two
 
 /-!
 # Ordered switches on a cubic graph
@@ -115,6 +116,52 @@ theorem Switch.cubic (s : Switch G) (hd : CubicBipartite G) : CubicBipartite s.s
     intro i
     simp only [mem_filter, mem_univ, true_and, switched, e]
     split <;> simp only [Equiv.refl_apply, Equiv.swap_apply_def] <;> grind
+
+-- The off-diagonal graph has degree three on both sides. The same weight-two
+-- label on the rows and columns separates 40 ordered edge pairs.
+private def halfLabel : Fin 4 → ZMod 2 := ![0, 0, 1, 1]
+
+private example :
+    let E := (univ : Finset (Fin 4 × Fin 4)).filter fun p => p.1 ≠ p.2
+    let count := #((E ×ˢ E).filter fun ((i, a), (j, b)) =>
+      halfLabel i ≠ halfLabel j ∧ halfLabel a ≠ halfLabel b)
+    count = 40 ∧ 882 / 25 ≤ (count : ℚ) := by
+  intro E count
+  have hr : ∀ i, #{p ∈ E | p.1 = i} = 3 := by decide +revert
+  have hc : ∀ a, #{p ∈ E | p.2 = a} = 3 := by decide +revert
+  have hw : hammingNorm halfLabel = 2 := by decide
+  have h : 45 * 4 ≤ 100 * hammingNorm halfLabel ∧ 100 * hammingNorm halfLabel ≤ 55 * 4 := by
+    rw [hw]
+    decide
+  refine ⟨by decide +kernel, ?_⟩
+  exact (show (882 : ℚ) / 25 = 441 / 200 * (4 : ℚ) ^ 2 by norm_num).le.trans
+    (separated_pairs hr hc h h)
+
+-- The span contains a nonzero vector and ties exactly the pairs within each half.
+private example :
+    let U := Submodule.span (ZMod 2) {halfLabel}
+    BalancedSpace U ∧ #(tiedPairs U) = 8 ∧ (#(tiedPairs U) : ℚ) ≤ 202 / 25 := by
+  intro U
+  have hv : halfLabel ≠ 0 := by decide
+  have hu : halfLabel ∈ U := Submodule.mem_span_singleton_self _
+  have hb : BalancedSpace U := by
+    intro x hx hn
+    obtain ⟨c, rfl⟩ := Submodule.mem_span_singleton.mp hx
+    have hc := ZMod.eq_one_of_ne_zero (show c ≠ 0 from fun h => hn (by rw [h, zero_smul]))
+    rw [hc, one_smul]
+    decide
+  refine ⟨hb, ?_, ?_⟩
+  · have ht : tiedPairs U = univ.filter (fun p => halfLabel p.1 = halfLabel p.2) := by
+      ext p
+      simp only [tiedPairs, mem_filter, mem_univ, true_and]
+      refine ⟨fun h => h halfLabel hu, ?_⟩
+      intro h x hx
+      obtain ⟨c, rfl⟩ := Submodule.mem_span_singleton.mp hx
+      simp only [Pi.smul_apply, h]
+    rw [ht]
+    decide
+  · have hd : Module.finrank (ZMod 2) U = 1 := finrank_span_singleton hv
+    exact hb.tiedPairs_bound.trans (by rw [hd]; norm_num)
 
 private example : ¬ BalancedSpace (⊤ : Submodule (ZMod 2) (Fin 4 → ZMod 2)) := by
   intro h
