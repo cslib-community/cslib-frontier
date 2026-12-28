@@ -19,6 +19,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.MultiWordCertific
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.Uniform.DyadicSum
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -186,7 +187,7 @@ the first latched forgery targets `target`. -/
 /-- Explicit multi-session, multi-user EUF-CMA forger: guesses an honest signer uniformly from
 `honestSignersList C` via `ProbComp.unifFin` (returning `([], [])` when every party is corrupted,
 including `n = 0`) and invokes `multiSyncSigForgerAt`. Its strict oracle-PPT dyadic-sampled,
-reply-cut counterpart is `multiSyncSigCutForger`. -/
+reply-cut wrapper is `multiSyncSigCutForger`. -/
 @[expose] def multiSyncSigForger (S : WordSignatureScheme) (n rounds : ℕ)
     (cap msgCap : ℕ → ℕ) (C : Finset (Fin n))
     (Z : Environment n (MultiSyncSigIn n) (SyncSigOut n (List Bool))
@@ -214,13 +215,12 @@ routed `multiSyncSigProtocol` interface to `replyCap ⟨κ, 0, z⟩` bits throug
         ProbOracleComp.query q)
       (Z κ z)
 
-/-- Library construction (no cited definition): dyadic-sampled, reply-cut multi-session EUF-CMA
-forger. Samples `guess` from `ProbComp.sampleDyadicIndex (honestSignersList C).length`; on active
-indices `guess < (honestSignersList C).length` it runs `multiSyncSigForgerAt` on the guessed honest
-signer with signing-oracle replies truncated via `syncSigCutTargetSign sigBound κ` and environment
-replies windowed to `replyCap ⟨κ, 0, z⟩` bits, and on padding indices it queries `[]` (reading `0`
-reply bits) and returns `([], [])` so `WordSignatureScheme.eufCmaGame` unconditionally rejects.
-Marked `noncomputable` solely via `ProbComp.sampleDyadicIndex`; certified strict oracle PPT by
+/-- Library construction (no cited definition): dyadic-sampled, reply-cut wrapper invoking
+`multiSyncSigForger` on active indices `guess < (honestSignersList C).length` (with signing-oracle
+replies truncated via `syncSigCutTargetSign sigBound κ` and environment replies windowed to
+`replyCap ⟨κ, 0, z⟩` bits), and querying `[]` (reading `0` reply bits) before returning `([], [])`
+on padding indices so `WordSignatureScheme.eufCmaGame` unconditionally rejects. Marked
+`noncomputable` solely via `ProbComp.sampleDyadicIndex`; certified strict oracle PPT by
 `isOraclePPT_multiSyncSigCutForger`. -/
 @[expose] noncomputable def multiSyncSigCutForger (S : WordSignatureScheme) (n : ℕ) [NeZero n]
     (rounds : ℕ) (cap msgCap : ℕ → ℕ) (C : Finset (Fin n))
@@ -233,8 +233,8 @@ Marked `noncomputable` solely via `ProbComp.sampleDyadicIndex`; certified strict
     if guess < hs.length then
       ProbOracleComp.simulate
         (fun req : Unit × List Bool => syncSigCutTargetSign sigBound κ req.2)
-        (multiSyncSigForgerAt S n rounds cap msgCap C
-          (multiSyncSigWindowEnv n Z replyCap) draw (hs.getD guess 0) κ pk)
+        (multiSyncSigForger S n rounds cap msgCap C
+          (multiSyncSigWindowEnv n Z replyCap) draw κ pk)
     else do
       let _ ← List.take 0 <$>
         ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), [])
@@ -1195,37 +1195,60 @@ theorem isOraclePPT_multiSyncSigCutForger (S : WordSignatureScheme) (n : ℕ) [N
     simpa only [encUnary_apply, List.length_replicate, length_encProd,
       show 2 * κ + 1 + L + 1 = 2 * κ + L + 2 by omega] using hsigB₀ (κ, L)
   let hs := honestSignersList C
+  let d₀ := hs.headD 0
+  let pad : FunctionOracleComp Unit (List Bool × List Bool) := do
+    let _ ← List.take 0 <$>
+      ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), [])
+    return ([], [])
   have hact : IsOraclePPTOn (encProd (encProd encUnary encBits) encUnary)
       (encProd encBits encBits) fun p =>
       multiWordForgerAt S rounds cap msgCap C Z draw sigBound cB dB replyCap
-        (hs.getD p.2 0) p.1.1 p.1.2 :=
+        (hs.getD p.2 d₀) p.1.1 p.1.2 :=
     IsOraclePPTOn.finite_cases (tagEncoding := encFinEnum (Fin (m + 1)))
       (ComputableInPolyTime.listGetDWithInput (encA := encFinEnum (Fin (m + 1)))
-        (const hs) (snd _ _) 0) fun target =>
+        (const hs) (snd _ _) d₀) fun target =>
         (isOraclePPTOn_multiWordForgerAt (cB := cB) (dB := dB) S rounds hcap hmsgCap C hZ hdraw
           hsigBound hreplyCap target).preprocess (fst _ _)
-  have himpl : IsOraclePPT (encProd encBits encBits) fun κ pk => do
+  have himpl : IsOraclePPT (encProd encBits encBits) (fun κ pk => do
       let guess ← ProbOracleComp.sample (ProbComp.sampleDyadicIndex hs.length)
       if guess < hs.length then
         multiWordForgerAt S rounds cap msgCap C Z draw sigBound cB dB replyCap
-          (hs.getD guess 0) κ pk
-      else do
-        let _ ← List.take 0 <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), [])
-        return ([], []) :=
+          (hs.getD guess d₀) κ pk
+      else pad) :=
     ((isPPTOn_sampleDyadicIndex (const hs.length)).isOraclePPTOn (Operation := Unit)).bind_with
       (IsOraclePPTOn.ite (by realize_ppt) hact
         (((IsOraclePPTOn.query_take () (const []) (const 0)).map (const ([], []))).of_eq
-          fun _ => by simp [bind_pure_comp]))
+          fun _ => by simp [pad, bind_pure_comp]))
   refine himpl.congr fun κ pk _ oracle sO => ?_
-  simp only [multiSyncSigCutForger, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-    PMF.bind_map, Function.comp_def]
-  refine congrArg (PMF.bind _) (funext fun guess => ?_)
-  by_cases hg : guess < hs.length
-  · simpa only [hg, ↓reduceIte, hs] using
-      runWith_multiWordForgerAt_eq S rounds cap msgCap C Z draw hsigB replyCap
-        (hs.getD guess 0) κ pk oracle sO
-  · simp [hg, hs]
+  dsimp only [d₀, hs, multiSyncSigCutForger]
+  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
+    ProbComp.eval_sampleDyadicIndex, PMF.bind_map, Function.comp_def, pad]
+  cases hhs : honestSignersList C with
+  | nil => exact congrArg (PMF.bind _) (funext fun _ => by simp)
+  | cons d tl =>
+    have _ : NeZero (dyadicSize (tl.length + 1)) :=
+      ⟨(lt_trans (Nat.succ_pos _) (lt_dyadicSize _)).ne'⟩
+    let f : Fin (tl.length + 1) → PMF ((List Bool × List Bool) × _) := fun idx =>
+      ProbOracleComp.runWith oracle (ProbOracleComp.simulate
+        (fun req => syncSigCutTargetSign sigBound κ req.2)
+        (multiSyncSigForgerAt S (m + 1) rounds cap msgCap C
+          (multiSyncSigWindowEnv (m + 1) Z replyCap) draw ((d :: tl).getD idx.val d) κ pk)) sO
+    let fb := ProbOracleComp.runWith oracle pad sO
+    refine (congrArg (PMF.bind _) (funext fun j : Fin (dyadicSize (tl.length + 1)) =>
+      show _ = if h : j.val < tl.length + 1 then f ⟨j.val, h⟩ else fb by
+        by_cases h : j.val < tl.length + 1
+        · simpa only [List.length_cons, List.headD_cons, h, ↓reduceIte, ↓reduceDIte, f] using
+            runWith_multiWordForgerAt_eq S rounds cap msgCap C Z draw hsigB replyCap
+              ((d :: tl).getD j.val d) κ pk oracle sO
+        · simp only [List.length_cons, h, ↓reduceIte, ↓reduceDIte, fb, pad])).trans
+      ((uniformOfFintype_bind_dite_eq_bind_uniform (lt_dyadicSize _).le f fb).trans
+        (congrArg (PMF.bind _) (funext fun j : Fin (dyadicSize (tl.length + 1)) => by
+          by_cases h : j.val < tl.length + 1
+          · simp only [List.length_cons, h, ↓reduceIte, f, multiSyncSigForger, hhs,
+              ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
+              ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbComp.eval_unifFin,
+              PMF.bind_map, Function.comp_def]
+          · simp only [List.length_cons, h, ↓reduceIte, fb, pad])))
 
 end Cslib.Crypto.Protocols.UC
 

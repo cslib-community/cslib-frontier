@@ -923,45 +923,44 @@ theorem succProbability_eufCmaGame_multiSyncSigCutForger {n : ℕ} [NeZero n]
         Game.succProbability (S.eufCmaGame
           (multiSyncSigCutForger S n rounds cap msgCap C Z draw sigBound replyCap) κ).eval := by
   set hs := honestSignersList C
+  let μW := (S.eufCmaGame (multiSyncSigForger S n rounds cap msgCap C
+    (multiSyncSigWindowEnv n Z replyCap) draw) κ).eval
   have hlaw : (S.eufCmaGame
         (multiSyncSigCutForger S n rounds cap msgCap C Z draw sigBound replyCap) κ).eval =
       (PMF.uniformOfFintype (Fin (dyadicSize hs.length))).bind fun j =>
-        if hj : j.val < hs.length then
-          (S.eufCmaGame (multiSyncSigForgerAt S n rounds cap msgCap C Z draw hs[j.val]) κ).eval
-        else PMF.pure false := by
-    simp only [eval_eufCmaGame_eq, multiSyncSigCutForger, ProbOracleComp.runWith_bind,
+        if j.val < hs.length then μW else PMF.pure false := by
+    simp only [μW, eval_eufCmaGame_eq, multiSyncSigCutForger, ProbOracleComp.runWith_bind,
       ProbOracleComp.runWith_sample, ProbComp.eval_sampleDyadicIndex, PMF.bind_map, PMF.map_bind,
       Function.comp_def]
     pmf_swap with j
     by_cases hj : j.val < hs.length
-    · simp only [hj, show j.val < (honestSignersList C).length from hj, ↓reduceIte, ↓reduceDIte,
-        show (honestSignersList C).getD j.val 0 = hs[j.val] by
-          simp [hs, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj],
+    · simp only [hj, show j.val < (honestSignersList C).length from hj, ↓reduceIte,
         ProbOracleComp.runWith_simulate]
-      refine Eq.trans (PMF.bind_congr_on_support _ _ _ fun kp hkp => congrArg (PMF.map _)
-        (congrArg (fun o => ProbOracleComp.runWith o _ []) (funext fun req => funext fun qd => ?_)))
-        (by simpa only [eval_eufCmaGame_eq] using eval_eufCmaGame_forgerAt_window S rounds cap
-              msgCap C Z draw replyCap (mem_honestSignersList.mp (List.getElem_mem hj)) hfit κ)
+      refine PMF.bind_congr_on_support _ _ _ fun kp hkp => congrArg (PMF.map _)
+        (congrArg (fun o => ProbOracleComp.runWith o _ []) (funext fun req => funext fun qd => ?_))
       simp only [syncSigCutTargetSign, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
         signStep_eq, PMF.map_comp, Function.comp_def]
       exact PMF.bind_congr_on_support _ _ _ fun sig hsig => by
         simp [List.take_of_length_le (hsigBound kp hkp req.2 sig hsig)]
-    · simp only [hj, ↓reduceIte, ↓reduceDIte, hs, ProbOracleComp.runWith_bind,
+    · simp only [hj, ↓reduceIte, hs, ProbOracleComp.runWith_bind,
         ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
         signStep_eq, PMF.map_comp, PMF.bind_map, PMF.pure_map, Function.comp_def,
         Prod.map_apply, id_eq, List.contains_cons, beq_self_eq_true, Bool.true_or, Bool.not_true,
         Bool.false_and, PMF.bind_const]
   simp only [Game.succProbability, ← ENNReal.toNNReal_natCast, ← ENNReal.toNNReal_mul]
   refine congrArg ENNReal.toNNReal ?_
-  rw [← sum_eufCmaGame_forgerAt_eq, hlaw, PMF.bind_apply, tsum_fintype,
-    ← length_honestSignersList C]
+  rw [hlaw, PMF.bind_apply, tsum_fintype, ← length_honestSignersList C]
   simp only [PMF.uniformOfFintype_apply, Fintype.card_fin, ← Finset.mul_sum, ← mul_assoc,
-    apply_dite (fun μ : PMF Bool => μ true), PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, hs]
+    apply_ite (fun μ : PMF Bool => μ true), PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, hs, μW]
   rw [ENNReal.mul_inv_cancel (by exact_mod_cast ((Nat.zero_le _).trans_lt (lt_dyadicSize _)).ne')
     (ENNReal.natCast_ne_top _), one_mul]
-  simpa only [mul_zero, add_zero] using (sum_fin_dyadic_split (lt_dyadicSize hs.length).le
-    (fun idx : Fin hs.length => (S.eufCmaGame
-      (multiSyncSigForgerAt S n rounds cap msgCap C Z draw hs[idx.val]) κ).eval true) 0).symm
+  have hsp := sum_fin_dyadic_split (lt_dyadicSize hs.length).le (fun _ => μW true) 0
+  simp only [dite_eq_ite, mul_zero, add_zero, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+    nsmul_eq_mul, hs, μW] at hsp
+  rw [hsp, length_honestSignersList C, ← sum_eufCmaGame_forgerAt_eq, ← sum_eufCmaGame_forgerAt_eq]
+  exact Finset.sum_congr rfl fun idx _ => congrArg (· true)
+    (eval_eufCmaGame_forgerAt_window S rounds cap msgCap C Z draw replyCap
+      (mem_honestSignersList.mp (List.getElem_mem idx.isLt)) hfit κ).symm
 
 /-! ### Computational UC profiles and strict-PPT `EmulatesOn` under `S.EUFCMA` -/
 
