@@ -495,7 +495,7 @@ example :
       pow_mul, pow_mul]
     exact Nat.pow_lt_pow_left (by decide) (by decide)
   exact ⟨by decide, by decide, hcard.trans_lt hpow,
-    isHittingSet_largeFieldLowDegreeHittingSet (ZMod 5) 300 4 (by rw [ZMod.card]; decide)⟩
+    isHittingSet_largeFieldLowDegreeHittingSet (ZMod 5) 300 4 (by norm_num [ZMod.card])⟩
 
 /-- Direct witness on the named generator `largeFieldLowDegreeHSG` at
 `q = 5, n = 2, d = 1, t = 1`, verifying density at least `(1 - 1 / 2) * (1 - 1 / 5) = 2 / 5`. -/
@@ -508,7 +508,7 @@ example :
           (Fintype.card (ZMod 5) : ℝ) ^ largeFieldSeedExp (Fintype.card (ZMod 5)) 2 1 1 := by
   intro _
   refine fun P hP hP0 => le_trans ?_
-    (largeFieldLowDegreeHSG_density_ge (ZMod 5) 2 1 1 (by rw [ZMod.card]; decide) hP hP0)
+    (largeFieldLowDegreeHSG_density_ge (ZMod 5) 2 1 1 (by norm_num [ZMod.card]) hP hP0)
   rw [ZMod.card]
   norm_num
 

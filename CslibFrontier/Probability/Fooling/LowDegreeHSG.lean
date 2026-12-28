@@ -41,7 +41,7 @@ generators (formalization after [Yankovitz2026]; exact locator not verified offl
 
 Formalization after [Yankovitz2026]; exact locator not verified offline (only the public
 ECCC TR26-267 abstract was consulted). The registry records the large-field construction as
-original in `CslibFrontierResults/Entries/PolynomialFoolingHSG.lean`.
+original in `CslibFrontierResults.Entries.PolynomialFoolingHSG`.
 
 * `𝔽₂` low-degree HSG with density `(1 - 2 ^ (-t)) * 2 ^ (-d)` and seed `O((d + t) log n)` →
   `Cslib.BitString.linearCombGen`, `Cslib.BitString.linearCombGen_density_ge`,
