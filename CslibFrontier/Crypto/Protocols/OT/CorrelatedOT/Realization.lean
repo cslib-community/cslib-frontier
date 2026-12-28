@@ -203,7 +203,7 @@ uniform `0`-pad vector alongside `()`. -/
 `(choice, chosenPad, transcript)`, draws an independent uniform global offset `delta : R`, and
 sets the honest sender's `0`-pads to `chosenPad j - (if choice j then delta else 0)`. -/
 @[expose] noncomputable def fcotCorruptReceiverIdeal (R : Type) [AddGroup R] [Fintype R]
-    [Nonempty R] {k : ℕ} {TrR : Type} (simR : ProbComp (COTReceiverSimOut R k TrR)) :
+    {k : ℕ} {TrR : Type} (simR : ProbComp (COTReceiverSimOut R k TrR)) :
     ProbComp (COTReceiverOutcome R k TrR) := do
   let out ← simR
   let delta ← ProbComp.uniform R
@@ -221,7 +221,7 @@ theorem valid_of_mem_support_fcotCorruptSenderIdeal {R : Type} [Add R] [Fintype 
 
 /-- Every outcome in the support of `fcotCorruptReceiverIdeal` has a valid COT correlation. -/
 theorem valid_of_mem_support_fcotCorruptReceiverIdeal {R : Type} [AddGroup R] [Fintype R]
-    [Nonempty R] {k : ℕ} {TrR : Type} {simR : ProbComp (COTReceiverSimOut R k TrR)}
+    {k : ℕ} {TrR : Type} {simR : ProbComp (COTReceiverSimOut R k TrR)}
     {out : COTReceiverOutcome R k TrR}
     (hout : out ∈ (ProbComp.eval (fcotCorruptReceiverIdeal R simR)).support) :
     out.corr.Valid := by
@@ -248,7 +248,7 @@ theorem valid_of_mem_support_fcotCorruptReceiverIdeal {R : Type} [AddGroup R] [F
 `F_COT` with corrupted-receiver simulator `simR` against `exp`. -/
 -- game-spelling: exempt[bespoke-advantage-def] (thin wrapper around canonical Game.advantage)
 @[expose] noncomputable def fcotCorruptReceiverAdvantage {R : Type} [AddGroup R] [Fintype R]
-    [Nonempty R] {k : ℕ} {TrS TrR : Type} (real : COTRealization R k TrS TrR)
+    {k : ℕ} {TrS TrR : Type} (real : COTRealization R k TrS TrR)
     (simR : ProbComp (COTReceiverSimOut R k TrR))
     (exp : COTReceiverOutcome R k TrR → ProbComp Bool) : ℝ≥0 :=
   Game.advantage
@@ -276,7 +276,7 @@ theorem fcotHybrid_corruptSender_le {R : Type} [Add R] [Fintype R] [Nonempty R]
 /-- **Corrupted-receiver `F_COT` hybrid lift:** bounds the distinguishing advantage of a protocol
 running over concrete COT realization `real` against `idealGame` by `fcotCorruptReceiverAdvantage`
 plus the `F_COT`-hybrid advantage. -/
-theorem fcotHybrid_corruptReceiver_le {R : Type} [AddGroup R] [Fintype R] [Nonempty R]
+theorem fcotHybrid_corruptReceiver_le {R : Type} [AddGroup R] [Fintype R]
     {k : ℕ} {TrS TrR : Type} (real : COTRealization R k TrS TrR)
     (simR : ProbComp (COTReceiverSimOut R k TrR))
     (exp : COTReceiverOutcome R k TrR → ProbComp Bool) (idealGame : Game) :
@@ -300,8 +300,8 @@ theorem idealCOTRealization_corruptSenderAdvantage_eq_zero (R : Type) [Add R] [F
 
 /-- `idealCOTRealization R k` has exact zero corrupted-receiver advantage against
 `idealCOTReceiverSim R k`. -/
-theorem idealCOTRealization_corruptReceiverAdvantage_eq_zero (R : Type) [AddCommGroup R]
-    [Fintype R] [Nonempty R] (k : ℕ) (exp : COTReceiverOutcome R k Unit → ProbComp Bool) :
+theorem idealCOTRealization_corruptReceiverAdvantage_eq_zero (R : Type) [AddGroup R]
+    [Fintype R] (k : ℕ) (exp : COTReceiverOutcome R k Unit → ProbComp Bool) :
     fcotCorruptReceiverAdvantage (idealCOTRealization R k) (idealCOTReceiverSim R k) exp = 0 := by
   simp only [fcotCorruptReceiverAdvantage, idealCOTRealization, idealCOTReceiverSim,
     fcotCorruptReceiverIdeal, pmf_norm, ProbComp.eval_uniform, eval_cotIdealComp,

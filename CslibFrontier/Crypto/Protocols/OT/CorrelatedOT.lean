@@ -26,11 +26,11 @@ two-batch reversed-role client:
   (`cotIdealDist_receiver_view_law`), and formal separation from independent `MPC.randomOTDist`
   for `2 ≤ k` and `2 ≤ Fintype.card R` (`cotIdealDist_ne_randomOTDist`).
 * **`CslibFrontier.Crypto.Protocols.OT.CorrelatedOT.HashedROT`**: role-swapped subfield-VOLE
-  bridge (`cotToVOLE`, `voleToCOT`; COT sender = VOLE receiver, COT receiver = VOLE sender),
-  unhashed linear correlation invariant (`cotUnhashed_unchosen_add_chosen`), and correlation-robust
-  hash conversion (`cotHashedSender`, `cotHashedReceiver`, `cotHashedUnchosen`,
-  `cotHashedReceiverView`, `cotHashToROT_correct`, `cotHashToROT_sender_indistinguishable`)
-  delegating directly to `Cslib.Crypto.Protocols.VOLE.silentROT_idealVOLE_sender_indistinguishable`.
+  bridge (`cotToVOLE`; COT sender = VOLE receiver, COT receiver = VOLE sender), unhashed linear
+  correlation invariant (`cotUnhashed_unchosen_add_chosen`), and correlation-robust hash conversion
+  (`cotHashedSender`, `cotHashedReceiver`, `cotHashedUnchosen`, `cotHashedIdealReceiverView`,
+  `cotHashToROT_correct`, `cotHashToROT_idealCOT_sender_indistinguishable`) delegating directly to
+  `Cslib.Crypto.Protocols.VOLE.silentROT_idealVOLE_sender_indistinguishable`.
 * **`CslibFrontier.Crypto.Protocols.OT.CorrelatedOT.Realization`**: silent-compatible
   transcript-emitting `COTRealization` interface mirroring `VOLE.Realization` (`COTSenderSimOut`,
   `COTReceiverSimOut`, `fcotCorruptSenderIdeal`, `fcotCorruptReceiverIdeal`,
@@ -40,9 +40,9 @@ two-batch reversed-role client:
   bidirectional chosen-bit correlated transfer client (`twoBatchReversedCOTSpec`,
   `twoBatchReversedCOTWorld`, `twoBatchReversedCOTClient`, `twoBatchReversedCOTFunctionality`,
   `twoBatchReversedCOTSim`), ideal proper-coalition privacy
-  (`perfectSemiHonestPrivateProper_twoBatchReversedCOTClient`), and concrete additive two-batch
-  realization hybrid bounds (`twoBatchReversedCOT_realization_corruptP0_le`,
-  `twoBatchReversedCOT_realization_corruptP1_le`).
+  (`perfectSemiHonestPrivateProper_twoBatchReversedCOTClient`), and statistical / all-distinguisher
+  concrete additive two-batch realization hybrid bounds
+  (`twoBatchReversedCOT_realization_corruptP0_le`, `twoBatchReversedCOT_realization_corruptP1_le`).
 
 ## Scope
 

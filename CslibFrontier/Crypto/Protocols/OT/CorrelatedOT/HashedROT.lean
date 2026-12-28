@@ -20,7 +20,7 @@ subfield VOLE (`Cslib.Crypto.Protocols.VOLE.VOLECorrelation (BitString κ) k`) a
 `Cslib.Crypto.Protocols.VOLE.silentROT_idealVOLE_sender_indistinguishable` directly (with zero
 proof duplication) to prove sender privacy of correlation-robustly hashed random OT from `F_COT`:
 
-* **Role swap (`cotToVOLE`, `voleToCOT`, `cotToVOLE_valid_iff`):**
+* **Role swap (`cotToVOLE`, `cotToVOLE_valid_iff`):**
   - **COT Sender = VOLE Receiver:** `(delta, zeroPad)` maps to `(delta, w)`.
   - **COT Receiver = VOLE Sender:** `(choice, chosenPad)` maps to `(u, v)` with subfield vector
     `u j = fun _ => choice j ∈ {0, 1} ⊆ BitString κ`.
@@ -32,10 +32,10 @@ proof duplication) to prove sender privacy of correlation-robustly hashed random
     relation `unchosenPad j + chosenPad j = delta` across every coordinate `j`, so the unchosen
     pads are linearly correlated rather than independent uniform strings.
   - *Hashed:* `cotHashedSender`, `cotHashedReceiver`, `cotHashedUnchosen`, and
-    `cotHashedReceiverView` apply a correlation-robust hash `hash : List Bool → Bool`
+    `cotHashedIdealReceiverView` apply a correlation-robust hash `hash : List Bool → Bool`
     ([IshaiKilianNissimPetrank2003], §5, Definition 1, p. 157;
     [BoyleCouteauGilboaIshaiKohlScholl2019], §5.2, Fig. 4). `cotHashToROT_correct` proves
-    receiver recovery, and `cotHashToROT_sender_indistinguishable` delegates directly to
+    receiver recovery, and `cotHashToROT_idealCOT_sender_indistinguishable` delegates directly to
     `VOLE.silentROT_idealVOLE_sender_indistinguishable` via `cotIdealDist_receiver_view_law`.
 
 ## Scope
@@ -47,13 +47,13 @@ and hashed with one-bit `Cslib.Crypto.CorrelationRobust hash` rather than `λ`-b
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.OT.cotToVOLE`, `Cslib.Crypto.Protocols.OT.voleToCOT`: role-swapped
-  bridge between `COTCorrelation (BitString κ) k` (COT sender = VOLE receiver, COT receiver =
-  VOLE sender) and subfield `VOLECorrelation (BitString κ) k`.
+* `Cslib.Crypto.Protocols.OT.cotToVOLE`: role-swapped bridge from `COTCorrelation (BitString κ) k`
+  (COT sender = VOLE receiver, COT receiver = VOLE sender) to subfield
+  `VOLECorrelation (BitString κ) k`.
 * `Cslib.Crypto.Protocols.OT.cotHashedSender`, `Cslib.Crypto.Protocols.OT.cotHashedReceiver`,
   `Cslib.Crypto.Protocols.OT.cotHashedUnchosen`,
-  `Cslib.Crypto.Protocols.OT.cotHashedReceiverView`: hashed random-OT pad projections and the
-  encoded receiver-view-plus-hashed-unchosen-pads experiment.
+  `Cslib.Crypto.Protocols.OT.cotHashedIdealReceiverView`: hashed random-OT pad projections and the
+  encoded ideal-COT receiver-view-plus-hashed-unchosen-pads experiment.
 
 ## Main results
 
@@ -63,9 +63,9 @@ and hashed with one-bit `Cslib.Crypto.CorrelationRobust hash` rather than `λ`-b
   `c.unchosenPad j + c.chosenPad j = c.delta` for unhashed binary-string COT.
 * `Cslib.Crypto.Protocols.OT.cotHashToROT_correct`: correctness of hashed random OT derived from
   any valid `COTCorrelation (BitString κ) k`.
-* `Cslib.Crypto.Protocols.OT.cotHashToROT_sender_indistinguishable`: computational
-  indistinguishability of `cotHashedReceiverView hash m` from `VOLE.silentROTIdealView m` under
-  `Cslib.Crypto.CorrelationRobust hash`, proved directly via
+* `Cslib.Crypto.Protocols.OT.cotHashToROT_idealCOT_sender_indistinguishable`: computational
+  indistinguishability of `cotHashedIdealReceiverView hash m` from `VOLE.silentROTIdealView m`
+  under `Cslib.Crypto.CorrelationRobust hash`, proved directly via
   `VOLE.silentROT_idealVOLE_sender_indistinguishable`.
 
 ## References
@@ -98,17 +98,6 @@ vector `u j _ := choice j`. -/
   delta := c.delta
   w := c.zeroPad
 
-/-- Role-swapped inverse bridge from a subfield `VOLE.VOLECorrelation (BitString κ) k` (with
-explicit choice-bit vector `choice` witnessing the subfield `u` coordinates) back to
-`COTCorrelation (BitString κ) k` (VOLE receiver `↦` COT sender; VOLE sender `↦` COT receiver). -/
-@[expose] def voleToCOT {κ k : ℕ} (choice : Fin k → Bool)
-    (v : Cslib.Crypto.Protocols.VOLE.VOLECorrelation (BitString κ) k) :
-    COTCorrelation (BitString κ) k where
-  delta := v.delta
-  zeroPad := v.w
-  choice := choice
-  chosenPad := v.v
-
 /-- Validity of `cotToVOLE c` as a subfield VOLE correlation is equivalent to `c.Valid` as a
 binary-string correlated OT correlation. -/
 theorem cotToVOLE_valid_iff {κ k : ℕ} (c : COTCorrelation (BitString κ) k) :
@@ -125,8 +114,9 @@ theorem cotToVOLE_valid_iff {κ k : ℕ} (c : COTCorrelation (BitString κ) k) :
 
 /-- **Unhashed linear correlation invariant:** in any valid binary-string COT correlation, the
 receiver's chosen pad and the sender's unchosen pad sum to the shared global offset `c.delta` at
-every coordinate `j` (contrasting with hashed random OT in `cotHashToROT_sender_indistinguishable`,
-where correlation-robust hashing breaks this linear relation). -/
+every coordinate `j` (contrasting with hashed random OT in
+`cotHashToROT_idealCOT_sender_indistinguishable`, where correlation-robust hashing breaks this
+linear relation). -/
 theorem cotUnhashed_unchosen_add_chosen {κ k : ℕ} {c : COTCorrelation (BitString κ) k}
     (hc : c.Valid) (j : Fin k) :
     c.unchosenPad j + c.chosenPad j = c.delta := by
@@ -171,7 +161,7 @@ theorem cotHashToROT_correct {κ k : ℕ} {L : Type} (H : Fin k → BitString κ
 /-- Encoded receiver view `(choice, chosenPad)` together with the sender's correlation-robustly
 hashed unchosen pads under `cotIdealDist (BitString n) (m n)`, matching the bit-list layout of
 `VOLE.silentROTOfIdealVOLEView` and `VOLE.silentROTIdealView`. -/
-@[expose] noncomputable def cotHashedReceiverView (hash : List Bool → Bool) (m : ℕ → ℕ)
+@[expose] noncomputable def cotHashedIdealReceiverView (hash : List Bool → Bool) (m : ℕ → ℕ)
     (n : ℕ) : PMF (List Bool) :=
   (cotIdealDist (BitString n) (m n)).map fun c =>
     List.ofFn c.choice ++ CorrelationRobust.inputsWord n (m n) c.chosenPad ++
@@ -208,13 +198,13 @@ private theorem cotHashedUnchosen_eq_silentROTUnchosen {κ k : ℕ} {L : Type}
   rw [← cotUnhashed_unchosen_add_chosen hc j, add_comm (c.unchosenPad j), ← add_assoc,
     BitString.add_self, zero_add]
 
-/-- Exact distributional identity between `cotHashedReceiverView hash m n` and
+/-- Exact distributional identity between `cotHashedIdealReceiverView hash m n` and
 `VOLE.silentROTOfIdealVOLEView hash m n`. -/
-private theorem cotHashedReceiverView_eq_silentROTOfIdealVOLEView (hash : List Bool → Bool)
+private theorem cotHashedIdealReceiverView_eq_silentROTOfIdealVOLEView (hash : List Bool → Bool)
     (m : ℕ → ℕ) (n : ℕ) :
-    cotHashedReceiverView hash m n =
+    cotHashedIdealReceiverView hash m n =
       Cslib.Crypto.Protocols.VOLE.silentROTOfIdealVOLEView hash m n := by
-  rw [cotHashedReceiverView, Cslib.Crypto.Protocols.VOLE.silentROTOfIdealVOLEView,
+  rw [cotHashedIdealReceiverView, Cslib.Crypto.Protocols.VOLE.silentROTOfIdealVOLEView,
     cotIdealDist_receiver_view_law]
   simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
   refine congrArg (PMF.bind _) (funext fun choice => ?_)
@@ -231,39 +221,38 @@ private theorem cotHashedReceiverView_eq_silentROTOfIdealVOLEView (hash : List B
 /-- Ideal-`F_COT` step toward [BoyleCouteauGilboaIshaiKohlScholl2019], Theorem 26 (not the full
 cited Theorem 26; `#5293`, `#13167`). For any correlation-robust hash `hash` and polynomially
 bounded batch size `m`, the receiver's view together with the sender's hashed unchosen pads
-(`cotHashedReceiverView hash m`) is computationally indistinguishable from independent uniform bits
-(`VOLE.silentROTIdealView m`), delegating directly to
+(`cotHashedIdealReceiverView hash m`) is computationally indistinguishable from independent
+uniform bits (`VOLE.silentROTIdealView m`), delegating directly to
 `VOLE.silentROT_idealVOLE_sender_indistinguishable`.
 
 Open gaps relative to Theorem 26 (`#5293`, `#13167`): correlations are drawn from the ideal
 `cotIdealDist (BitString n) (m n)` distribution rather than a concrete PCG/COT realization, and
 one-bit `Cslib.Crypto.CorrelationRobust hash` ([IshaiKilianNissimPetrank2003], Definition 1) is
 used rather than `λ`-bit `𝔽₂`-correlation robustness (Definition 25). -/
-theorem cotHashToROT_sender_indistinguishable {hash : List Bool → Bool}
+theorem cotHashToROT_idealCOT_sender_indistinguishable {hash : List Bool → Bool}
     (hCR : Cslib.Crypto.CorrelationRobust hash) {m : ℕ → ℕ}
     (hm : PolynomiallyBounded m) :
     Cslib.Crypto.ComputationallyIndistinguishable
-      (cotHashedReceiverView hash m)
+      (cotHashedIdealReceiverView hash m)
       (Cslib.Crypto.Protocols.VOLE.silentROTIdealView m) := by
-  rw [funext (cotHashedReceiverView_eq_silentROTOfIdealVOLEView hash m)]
+  rw [funext (cotHashedIdealReceiverView_eq_silentROTOfIdealVOLEView hash m)]
   exact Cslib.Crypto.Protocols.VOLE.silentROT_idealVOLE_sender_indistinguishable hCR hm
 
 end
 
 /-! ### Non-vacuity and boundary witnesses -/
 
--- Witness `R = BitString 4, k = 2`: `voleToCOT` inverts `cotToVOLE` definitionally and hashed
--- correctness / unhashed linear correlation instantiate cleanly.
+-- Witness `R = BitString 4, k = 2`: hashed correctness and unhashed linear correlation instantiate
+-- cleanly.
 private example (H : Fin 2 → BitString 4 → Bool) :
     let delta : BitString 4 := fun i => decide (i.val % 2 = 0)
     let zeroPad : Fin 2 → BitString 4 := fun j i => decide (j.val = i.val)
     let choice : Fin 2 → Bool := fun j => decide (j.val = 1)
     let c := cotSample delta zeroPad choice
-    voleToCOT c.choice (cotToVOLE c) = c ∧
-      (cotHashedReceiver H c 1 =
+    (cotHashedReceiver H c 1 =
         if c.choice 1 then (cotHashedSender H c 1).2 else (cotHashedSender H c 1).1) ∧
       c.unchosenPad 0 + c.chosenPad 0 = c.delta :=
-  ⟨rfl, cotHashToROT_correct H (valid_cotSample _ _ _) 1,
+  ⟨cotHashToROT_correct H (valid_cotSample _ _ _) 1,
     cotUnhashed_unchosen_add_chosen (valid_cotSample _ _ _) 0⟩
 
 end Cslib.Crypto.Protocols.OT

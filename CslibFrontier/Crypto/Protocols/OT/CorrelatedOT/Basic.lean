@@ -19,7 +19,8 @@ import CslibFrontier.Tactic.PMFSwap
 # Ideal Shared-Offset Correlated Random Oblivious Transfer (`F_COT`)
 
 Defines the ideal shared-offset batched correlated random oblivious transfer (`F_COT`) correlation
-and distribution over any finite additive group `R`:
+and distribution over a finite additive type `R` (with the receiver-view conditional law over any
+finite additive group `[AddGroup R]`):
 
 * **Correlation and role views (`COTCorrelation`, `COTSenderView`, `COTReceiverView`):** the sender
   holds a global offset `delta : R` and a `0`-pad vector `zeroPad : Fin k → R` (defining pad pairs
@@ -32,9 +33,10 @@ and distribution over any finite additive group `R`:
   sampling uniform `(choice, chosenPad)` followed by an independent uniform `delta` and solving
   `zeroPad j = chosenPad j - (if choice j then delta else 0)`.
 * **Separation from independent Random-OT (`COTCorrelation.toRandomOTAnswer`,
-  `cotIdealDist_ne_randomOTDist`):** for `k ≥ 2` and `|R| ≥ 2`, mapping `cotIdealDist R k` into
-  the `MPC.randomOTSpec k R` answer space yields a distribution strictly distinct from independent
-  `MPC.randomOTDist k R`, because every coordinate shares the same pad difference `delta`.
+  `cotIdealDist_ne_randomOTDist`):** for `k ≥ 2` and `|R| ≥ 2` over any finite nonempty `[Add R]`,
+  mapping `cotIdealDist R k` into the `MPC.randomOTSpec k R` answer space yields a distribution
+  strictly distinct from independent `MPC.randomOTDist k R`, because the sender pad pairs lie in
+  the image of `R × (Fin k → R)` of cardinality `|R| ^ (k + 1) < |R| ^ (2 * k)`.
 * **Multi-party ideal oracle interface (`cotSpec`, `cotAnswer`, `cotWorld`, `cotFunctionality`,
   `eval_cotWorld`):** exposes `F_COT` in `Cslib.Crypto.Protocols.MPC.MultiOracleSpec` using named
   role-view records (`COTSenderView`, `COTReceiverView`).
@@ -86,7 +88,6 @@ modules.
 namespace Cslib.Crypto.Protocols.OT
 
 open Cslib Cslib.Probability
-open scoped ENNReal
 
 public section
 
@@ -244,7 +245,7 @@ theorem eval_cotWorld (R : Type) [Add R] [Fintype R] [Nonempty R] (k : ℕ)
 
 /-- Shifting `zeroPad` by `fun j => if choice j then delta else 0` under `PMF.uniformOfFintype`
 reparameterizes `cotSample delta zeroPad choice` in terms of `chosenPad`. -/
-private theorem cotIdealDist_shift_zeroPad {R : Type} [AddCommGroup R] [Fintype R] [Nonempty R]
+private theorem cotIdealDist_shift_zeroPad {R : Type} [AddGroup R] [Fintype R]
     {k : ℕ} (delta : R) (choice : Fin k → Bool) :
     (PMF.uniformOfFintype (Fin k → R)).bind
         (fun zeroPad => PMF.pure (cotSample delta zeroPad choice)) =
@@ -259,39 +260,11 @@ private theorem cotIdealDist_shift_zeroPad {R : Type} [AddCommGroup R] [Fintype 
   · rfl
   · by_cases h : choice j <;> simp [cotSample, h]
 
-/-- Every answer in the support of `(cotIdealDist R k).map COTCorrelation.toRandomOTAnswer` has
-constant sender-pad difference across all coordinates `j₀, j₁ : Fin k`. -/
-private theorem cotIdealDist_toRandomOTAnswer_const_diff {R : Type} [AddCommGroup R] [Fintype R]
-    [Nonempty R] {k : ℕ}
-    {ans : (i : Fin 2) → (Cslib.Crypto.Protocols.MPC.randomOTSpec k R).Answer () i}
-    (hans : ans ∈ ((cotIdealDist R k).map COTCorrelation.toRandomOTAnswer).support)
-    (j₀ j₁ : Fin k) :
-    ans 0 j₀ true - ans 0 j₀ false = ans 0 j₁ true - ans 0 j₁ false := by
-  supp_cases hans [cotIdealDist]
-  simp only [COTCorrelation.toRandomOTAnswer, COTCorrelation.senderPair, cotSample,
-    Bool.false_eq_true, ite_true, ite_false, add_sub_cancel_left]
-
-/-- When `2 ≤ k` and `2 ≤ Fintype.card R`, independent `MPC.randomOTDist k R` supports an answer
-whose sender-pad differences disagree at two coordinates `j₀, j₁ : Fin k`. -/
-private theorem exists_randomOTAnswer_ne_diff {R : Type} [AddCommGroup R] [Fintype R] [Nonempty R]
-    {k : ℕ} (hk : 2 ≤ k) (hR : 2 ≤ Fintype.card R) :
-    ∃ ans ∈ (Cslib.Crypto.Protocols.MPC.randomOTDist k R).support, ∃ j₀ j₁ : Fin k,
-      ans 0 j₀ true - ans 0 j₀ false ≠ ans 0 j₁ true - ans 0 j₁ false := by
-  have : Nontrivial R := Fintype.one_lt_card_iff_nontrivial.mp (by omega)
-  obtain ⟨d, hd⟩ := exists_ne (0 : R)
-  let j₀ : Fin k := ⟨0, by omega⟩
-  let j₁ : Fin k := ⟨1, by omega⟩
-  let r : Fin k → Bool → R := fun j bit => if j = j₁ ∧ bit = true then d else 0
-  refine ⟨Cslib.Crypto.Protocols.MPC.randomOTAnswer r (fun _ => false), ?_, j₀, j₁, ?_⟩
-  · rw [Cslib.Crypto.Protocols.MPC.randomOTDist, PMF.mem_support_map_iff]
-    exact ⟨(r, fun _ => false), PMF.mem_support_uniformOfFintype _, rfl⟩
-  · simp [Cslib.Crypto.Protocols.MPC.randomOTAnswer, r, j₀, j₁, hd.symm]
-
 /-- **Receiver-view conditional law of `cotIdealDist`:** sampling from `cotIdealDist R k` is
 identically distributed to sampling the receiver's view `(choice, chosenPad)` uniformly and then
 drawing an independent uniform global offset `delta : R` determining
 `zeroPad j = chosenPad j - (if choice j then delta else 0)`. -/
-theorem cotIdealDist_receiver_view_law (R : Type) [AddCommGroup R] [Fintype R] [Nonempty R]
+theorem cotIdealDist_receiver_view_law (R : Type) [AddGroup R] [Fintype R]
     (k : ℕ) :
     cotIdealDist R k =
       (PMF.uniformOfFintype (Fin k → Bool)).bind fun choice =>
@@ -304,16 +277,30 @@ theorem cotIdealDist_receiver_view_law (R : Type) [AddCommGroup R] [Fintype R] [
   pmf_swap
 
 /-- **Separation between shared-offset `F_COT` and independent Random-OT:** whenever `2 ≤ k` and
-`2 ≤ Fintype.card R`, embedding `cotIdealDist R k` into `MPC.randomOTSpec k R` via
-`COTCorrelation.toRandomOTAnswer` produces a distribution strictly distinct from
-`MPC.randomOTDist k R`. -/
-theorem cotIdealDist_ne_randomOTDist (R : Type) [AddCommGroup R] [Fintype R] [Nonempty R]
+`2 ≤ Fintype.card R` over any finite nonempty additive type `R`, embedding `cotIdealDist R k` into
+`MPC.randomOTSpec k R` via `COTCorrelation.toRandomOTAnswer` produces a distribution strictly
+distinct from `MPC.randomOTDist k R`. -/
+theorem cotIdealDist_ne_randomOTDist (R : Type) [Add R] [Fintype R] [Nonempty R]
     {k : ℕ} (hk : 2 ≤ k) (hR : 2 ≤ Fintype.card R) :
     (cotIdealDist R k).map COTCorrelation.toRandomOTAnswer ≠
       Cslib.Crypto.Protocols.MPC.randomOTDist k R := by
   intro h
-  obtain ⟨ans, hans, j₀, j₁, hne⟩ := exists_randomOTAnswer_ne_diff hk hR
-  exact hne (cotIdealDist_toRandomOTAnswer_const_diff (h ▸ hans) j₀ j₁)
+  let f : R × (Fin k → R) → (Fin k → Bool → R) :=
+    fun p j bit => if bit then p.2 j + p.1 else p.2 j
+  have hsurj : Function.Surjective f := by
+    intro r
+    have hans : Cslib.Crypto.Protocols.MPC.randomOTAnswer r (fun _ => false) ∈
+        ((cotIdealDist R k).map COTCorrelation.toRandomOTAnswer).support := by
+      rw [h, Cslib.Crypto.Protocols.MPC.randomOTDist, PMF.mem_support_map_iff]
+      exact ⟨(r, fun _ => false), PMF.mem_support_uniformOfFintype _, rfl⟩
+    rw [PMF.mem_support_map_iff] at hans
+    obtain ⟨c, _, hEq⟩ := hans
+    exact ⟨(c.delta, c.zeroPad), congrFun hEq 0⟩
+  have hle := Fintype.card_le_of_surjective f hsurj
+  simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool,
+    ← pow_succ', ← pow_mul] at hle
+  exact (Nat.pow_lt_pow_right (by omega) (by omega) :
+    Fintype.card R ^ (k + 1) < Fintype.card R ^ (2 * k)).not_ge hle
 
 end
 
