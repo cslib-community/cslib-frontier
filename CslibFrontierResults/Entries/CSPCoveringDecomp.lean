@@ -18,25 +18,15 @@ register_result "fin-csp-covering-decomp" where
     multi-sorted finite-domain CSPs"
   topic := "complexity theory"
   original := true
-  sources := [
-    { paper := BartoKozik2012,
-      theorem := "Section 2.2 Theorem 2.11 (Absorption Theorem) and Section 4 Theorem 4.1 \
-        (Cyclic Term Theorem; background algebraic CSP foundations)",
-      locator := "arXiv:1201.0557v3 / LMCS 8(1:07) 2012, Section 2.2 (pp. 8–12) and Section 4 \
-        (pp. 19–25)" },
-    { paper := BartoKrokhinWillard2017,
-      theorem := "Section 4.4 Definition 39 and Theorem 41 (Taylor and WNU terms; background \
-        algebraic CSP survey context)",
-      locator := "Dagstuhl Follow-Ups 7, 2017, Section 4.4 (pp. 17–18)" }
-  ]
+  sources := []
   theorems := [
     Cslib.Complexity.FinCSP.MultiSortedCSP.isCovering_spec,
     Cslib.Complexity.FinCSP.MultiSortedCSP.acyclic_is1Consistent_spec,
     Cslib.Complexity.FinCSP.MultiSortedCSP.restrictVars_component_spec
   ]
   review := .recorded
-  scope := "Independent formulation citing BartoKozik2012 and BartoKrokhinWillard2017 as \
-    background algebraic CSP references. \
+  scope := "Independent formulation referencing BartoKrokhinWillard2017 as background survey \
+    context on algebraic CSPs and consistency. \
     Covers: (1) MultiSortedCSP.isCovering_spec — covering morphisms pull back solutions, \
     1-consistency, cycle-consistency, and polymorphisms of arbitrary arity K, push forward valid \
     constraint paths preserving pathRel, and push forward closed-path linkedness without requiring \

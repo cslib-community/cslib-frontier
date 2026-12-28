@@ -37,8 +37,9 @@ instances (`MultiSortedCSP`):
    1-consistency, cycle-consistency, arbitrary-arity polymorphisms, and closed-path linkedness
    exactly across the two components.
 
-This is an independent formalization citing [Barto and Kozik][BartoKozik2012] and
-[Barto, Krokhin, and Willard][BartoKrokhinWillard2017] as background algebraic CSP references.
+This is an independent formalization referencing
+[Barto, Krokhin, and Willard][BartoKrokhinWillard2017] as background survey context on algebraic
+CSPs and consistency.
 
 ## Main definitions
 
@@ -64,8 +65,6 @@ This is an independent formalization citing [Barto and Kozik][BartoKozik2012] an
 
 ## References
 
-* [L. Barto and M. Kozik, *Absorbing Subalgebras, Cyclic Terms, and the Constraint Satisfaction
-  Problem*][BartoKozik2012] (background algebraic CSP foundations).
 * [L. Barto, A. Krokhin, and R. Willard, *Polymorphisms, and How to Use
   Them*][BartoKrokhinWillard2017] (background survey on algebraic CSPs and consistency).
 -/
@@ -721,16 +720,16 @@ theorem restrictVars_component_spec (d : ℕ) (I : MultiSortedCSP)
     obtain ⟨_, p', hp', hrel⟩ := restrictVars_liftPath d I vars hclosed hp hx
     exact hrel ▸ hcc.2 _ (List.idxOf_lt_length_iff.mpr hx) a
       (restrictVars_domSet_idxOf d I vars hx ▸ ha) p' hp'
+  have hglue := fun σ₁ hσ₁ σ₂ hσ₂ =>
+    restrictVars_glue_solutions d I vars₁ vars₂ hnd₁ hnd₂ h₁ h₂ hpart hsep
+      (σ₁ := σ₁) hσ₁ (σ₂ := σ₂) hσ₂
   refine ⟨restrictVars_wellFormed hwf vars₁ h₁, restrictVars_wellFormed hwf vars₂ h₂,
-    hcov₁, hcov₂, ?_, ?_, ?_, ?_, ?_,
+    hcov₁, hcov₂, hglue, ?_, ?_, ?_, ?_,
     restrictVars_linkedRel_eq d I vars₁ hnd₁ h₁ hclosed₁,
     restrictVars_linkedRel_eq d I vars₂ hnd₂ h₂ hclosed₂⟩
-  · exact fun _ hσ₁ _ hσ₂ =>
-      restrictVars_glue_solutions d I vars₁ vars₂ hnd₁ hnd₂ h₁ h₂ hpart hsep hσ₁ hσ₂
   · refine ⟨fun ⟨σ, hσ⟩ => ⟨⟨_, hspec₁.1 σ hσ⟩, ⟨_, hspec₂.1 σ hσ⟩⟩, ?_⟩
     rintro ⟨⟨σ₁, hσ₁⟩, ⟨σ₂, hσ₂⟩⟩
-    obtain ⟨σ, hσ, _⟩ :=
-      restrictVars_glue_solutions d I vars₁ vars₂ hnd₁ hnd₂ h₁ h₂ hpart hsep hσ₁ hσ₂
+    obtain ⟨σ, hσ, _⟩ := hglue σ₁ hσ₁ σ₂ hσ₂
     exact ⟨σ, hσ.1⟩
   · exact ⟨fun h1 => ⟨hspec₁.2.2.1 h1, hspec₂.2.2.1 h1⟩,
       fun ⟨h1₁, h1₂⟩ => restrictVars_is1Consistent_of_parts d I vars₁ vars₂ hsep h1₁ h1₂⟩
