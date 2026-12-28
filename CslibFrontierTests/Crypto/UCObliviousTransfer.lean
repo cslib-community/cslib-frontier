@@ -40,8 +40,9 @@ Concrete boundary checks exercising
   `pvwValidSendMsg` (`c ≠ encode 0` on both branches, including at `q = 2`), and cofactor-2 torsion
   and coset-shifted non-subgroup words are rejected on both `deliverPK` and `deliverCT`.
 * Execution caps (`UCObliviousTransfer.ExecCut`): an environment whose requests grow with `κ` and
-  the auxiliary input, an adversary without a request-cost bound, and an echo-doubling test that
-  `pvwOTTarget` accepts and `pvwOTExecCutTarget` rejects.
+  the auxiliary input, a noncomputable two-descriptor selector instantiating all five reply-bound
+  and cap theorems from `PolynomiallyBounded` alone, an adversary without a request-cost bound, and
+  an echo-doubling test that `pvwOTTarget` accepts and `pvwOTExecCutTarget` rejects.
 -/
 
 set_option linter.privateModule false
@@ -696,17 +697,63 @@ example (C : Finset (Fin 2)) :
       AdversaryRequestCostBounded fotBoolIdealNetPort pvwOTRealNetPort
         (compSim (pvwOTSim G dConst) D) := by
   intro G D
+  have hB : PolynomiallyBounded fun κ => sg.elemLenBound (dConst κ) :=
+    PolynomiallyBounded.of_forall_le (sg.elemLenBound d23) 0 fun _ => by
+      simp only [dConst, pow_zero, mul_one, le_rfl]
   have hD := pvwOTExecCutSource_eligible_dummy
   have hZ := pvwOTSource_tests_of_execCutSource pvwOTRealNetPort C hD.1
     ⟨scaleEnv_isPPT, scaleEnv_cost⟩
   exact ⟨pvwOTProtocol_isPPT G computable_dConst,
-    execCap_pvwOTProtocol_of_cost _ C G computable_dConst hD.1 scaleEnv_cost,
-    execCap_fot_pvwOTSim C G computable_dConst scaleEnv,
-    execCap_fot_compSim_pvwOTSim _ C G computable_dConst hZ.2.2,
+    execCap_pvwOTProtocol_of_cost _ C G hB hD.1 scaleEnv_cost,
+    execCap_fot_pvwOTSim C G hB scaleEnv,
+    execCap_fot_compSim_pvwOTSim _ C G hB hZ.2.2,
     isPPT_real_exec_pvwOT_execCut _ C G computable_dConst hD.1 hZ,
     isPPT_ideal_exec_pvwOT_execCut _ C G computable_dConst hD.1 hZ,
     (adversaryRequestCostBounded_pvwOTSim G dConst).compSim
       (adversaryRequestCostBounded_dummyAdversary 2 _)⟩
+
+/-- All five reply-bound and execution-cap theorems require only `PolynomiallyBounded` on
+`elemLenBound (d κ)`, not `ComputableInPolyTime d`: they apply to a classical selector `dSel`
+switching between two distinct Schnorr descriptors `d23` and `d7` according to an arbitrary
+(possibly undecidable) predicate `P : ℕ → Prop`. -/
+example (P : ℕ → Prop) (C : Finset (Fin 2)) (Z : PVWEnvironment) :
+    let G := schnorrDecodableGroups
+    let d7 : G.Desc :=
+      ⟨7, 3, 2, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
+    let dSel : ℕ → G.Desc := fun κ => @ite _ (P κ) (Classical.propDecidable (P κ)) d23 d7
+    let D := dummyAdversary 2 (RoutedNetQ 2 (OTInput Bool) PVWFullNetQ)
+      (RoutedNetR (OTOutput Bool) PVWFullNetR)
+    d23 ≠ d7 ∧
+      Machine.IsReplyBounded (pvwOTSim G dSel)
+        (WordInterface.net fotBoolIdealNetPort) (WordInterface.net pvwOTRealNetPort) ∧
+      Computational.ProtocolCap fotBoolPartyPort pvwOTProtocolNetPort (pvwOTProtocol G dSel) D C
+        Z ∧
+      Computational.ExecCap fotBoolPartyPort pvwOTProtocolNetPort pvwOTRealNetPort
+        (pvwOTProtocol G dSel) D C scaleEnv ∧
+      Computational.ExecCap fotBoolPartyPort fotBoolBackPort pvwOTRealNetPort (fot Bool).toProtocol
+        (pvwOTSim G dSel) C Z ∧
+      Computational.ExecCap fotBoolPartyPort fotBoolBackPort pvwOTRealNetPort (fot Bool).toProtocol
+        (compSim (pvwOTSim G dSel) D) C scaleEnv := by
+  intro G d7 dSel D
+  have hne : d23 ≠ d7 := by
+    intro h
+    have hp : (23 : ℕ) = 7 := congrArg (·.modulus) h
+    omega
+  have hB : PolynomiallyBounded fun κ => G.toPrimeOrderGroupFamily.elemLenBound (dSel κ) := by
+    refine PolynomiallyBounded.of_forall_le
+      (max (sg.elemLenBound d23) (sg.elemLenBound d7)) 0 fun κ => ?_
+    simp only [dSel, pow_zero, mul_one]
+    split_ifs
+    exacts [le_max_left _ _, le_max_right _ _]
+  have hD := pvwOTExecCutSource_eligible_dummy
+  have hZ := pvwOTSource_tests_of_execCutSource pvwOTRealNetPort C hD.1
+    ⟨scaleEnv_isPPT, scaleEnv_cost⟩
+  exact ⟨hne,
+    pvwOTSim_isReplyBounded G hB,
+    protocolCap_pvwOTProtocol G hB D C Z,
+    execCap_pvwOTProtocol_of_cost _ C G hB hD.1 scaleEnv_cost,
+    execCap_fot_pvwOTSim C G hB Z,
+    execCap_fot_compSim_pvwOTSim _ C G hB hZ.2.2⟩
 
 /-- Under DDH, the three emulation statements apply to `scaleEnv` for every corruption set, with the
 non-constant auxiliary-input sampler `κ ↦ 1^κ`. -/
@@ -735,10 +782,14 @@ example (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc}
   obtain ⟨S, w⟩ := pvwOT_emulatesOn_execCut_admissible F hd hddh pvwOTRealNetPort D hD
   obtain ⟨S', _, hlaw⟩ := (boundedEmulation_pvwOTProtocol F hd hddh
     pvwOTRealNetPort).exists_efficient_exec D hD.1
+  have hB : PolynomiallyBounded fun κ => F.toPrimeOrderGroupFamily.elemLenBound (d κ) :=
+    PolyBounded.polynomiallyBounded <| by
+      simpa only [encUnary_apply, List.length_replicate, Function.id_def] using
+        (F.toPrimeOrderGroupFamily.computableInPolyTime_elemLenBound hd).polyBounded_length
   exact ⟨(pvwOT_execCut_dummy_witness F hd hddh).close C _ hZ draw hdraw,
     (pvwOT_execCut_admissible_witness F hd hddh pvwOTRealNetPort hD.1).carry C _ hZ,
     ⟨S, w.carry C _ hcut⟩, S', (hlaw C _ ⟨hcut.1, hZ.2.2,
-      protocolCap_pvwOTProtocol F hd D C scaleEnv⟩).2⟩
+      protocolCap_pvwOTProtocol F hB D C scaleEnv⟩).2⟩
 
 /-! #### Stateless adversaries over a bit-string control port -/
 
@@ -1025,9 +1076,12 @@ example (C : Finset (Fin 2)) :
       IsPPT encBool (exec (fot Bool).toProtocol (compSim (pvwOTSim G dConst) relayAdv) C
         pingEnv) := by
   intro G
+  have hB : PolynomiallyBounded fun κ => sg.elemLenBound (dConst κ) :=
+    PolynomiallyBounded.of_forall_le (sg.elemLenBound d23) 0 fun _ => by
+      simp only [dConst, pow_zero, mul_one, le_rfl]
   have hZ := pvwOTSource_tests_of_execCutSource bitsPort C relayAdv_isPPT (pingEnv_tests relayAdv C)
   exact ⟨relayAdv_not_costBounded.1, relayAdv_not_costBounded.2, ⟨relayAdv_isPPT, trivial⟩,
-    execCap_fot_compSim_pvwOTSim _ C G computable_dConst hZ.2.2,
+    execCap_fot_compSim_pvwOTSim _ C G hB hZ.2.2,
     isPPT_real_exec_pvwOT_execCut _ C G computable_dConst relayAdv_isPPT hZ,
     isPPT_ideal_exec_pvwOT_execCut _ C G computable_dConst relayAdv_isPPT hZ⟩
 
@@ -1046,15 +1100,20 @@ example :
         (Computational.sampled (exec (fot Bool).toProtocol
           (compSim (pvwOTSim G dConst) D) C pvwAckEnv) draw 6) ≤
           0 + 6 * 11⁻¹ + 25 / 2 ^ 6) ∧
-      ∃ S, ∀ C, (0 : Fin 2) ∈ C → Game.advantage
+      (∀ C, (pvwOTExecCutTarget pvwOTRealNetPort).Tests fotBoolPartyPort pvwOTRealNetPort
+        (compSim (pvwOTSim G dConst) D) C pvwAckEnv) ∧
+      ∃ S, (∀ C, (0 : Fin 2) ∈ C → Game.advantage
         (Computational.sampled (exec (pvwOTProtocol G dConst) D C scaleEnv) draw 3)
         (Computational.sampled (exec (fot Bool).toProtocol S C scaleEnv) draw 3) ≤
-          11⁻¹ + 6 / 2 ^ 3 := by
+          11⁻¹ + 6 / 2 ^ 3) ∧
+        ∀ C, (0 : Fin 2) ∈ C → (pvwOTExecCutTarget pvwOTRealNetPort).Tests fotBoolPartyPort
+          pvwOTRealNetPort S C scaleEnv := by
   intro G D draw
   have hD := pvwOTSource_eligible_dummy
   have w := pvwOT_execCut_concreteWitness_of_ddhAdvantage_le pvwOTRealNetPort (Res := Unit)
     (fun _ _ _ Z _ => Z = pvwAckEnv) G computable_dConst hD.1 (fun _ _ => 0)
-    (fun κ _ C Z dr _ hZ => by
+    (fun κ _ C Z dr _ (_ : (pvwOTSource pvwOTRealNetPort).Tests fotBoolPartyPort
+        pvwOTRealNetPort D C Z) hZ => by
       rw [hZ, absorbAdversary_dummy]
       exact (ddh_adv_zero_of_const_true (pvwDDHDistinguisherSampled_ack_const C dr) κ).le)
   obtain ⟨S, wS⟩ := pvwOT_execCut_concreteEmulates_corruptSender pvwOTRealNetPort (Res := Unit)
@@ -1064,11 +1123,14 @@ example :
       have h := w.bound 6 () C _ draw ⟨pvwOTSource_tests_dummy C isPPT_pvwAckEnv, rfl⟩
       rw [show G.order (dConst 6) = 11 from rfl] at h
       exact_mod_cast h,
+    fun C => (w.carry 6 () C _ draw ⟨pvwOTSource_tests_dummy C isPPT_pvwAckEnv, rfl⟩).1,
     S, fun C h0 => by
       have h := wS.bound 3 () C _ draw
         ⟨h0, pvwOTSource_tests_dummy C scaleEnv_isPPT, trivial⟩
       rw [show G.order (dConst 3) = 11 from rfl] at h
-      exact_mod_cast h⟩
+      exact_mod_cast h,
+    fun C h0 => (wS.carry 3 () C _ draw
+      ⟨h0, pvwOTSource_tests_dummy C scaleEnv_isPPT, trivial⟩).1⟩
 
 end ExecCut
 
