@@ -4401,12 +4401,22 @@ register_result "srm-nonuniform-learnability" where
   topic := "statistical learning"
   sources := [
     { paper := ShalevShwartzBenDavid2014,
-      theorem := "Theorems 7.2, 7.3, 7.5; Example 7.4; Exercises 7.5.3 and 7.6",
-      locator := "Theorem 7.2 in Section 7.1.1, pp. 84–85; Theorem 7.3 in Section 7.1.1, p. 85; \
-        Theorem 7.5 in Section 7.2, pp. 87–88; Definition 7.8 and Example 7.4 in Section 7.4, \
-        p. 92; Exercise 7.5.3, p. 98; Exercise 7.6, pp. 98–99" }
+      theorem := "Definition 7.1; Theorems 7.2, 7.3, 7.5; Definition 7.8; Example 7.4; \
+        Exercises 7.5.3 and 7.6",
+      locator := "Definition 7.1 and Theorem 7.2 in Section 7.1, pp. 84-85; Theorem 7.3 in \
+        Section 7.1.1, p. 85; Equation (7.1) and Theorem 7.5 in Section 7.2, pp. 86-88; \
+        Definition 7.8 and Example 7.4 in Section 7.4, p. 92; Exercise 7.5.3, p. 98; \
+        Exercise 7.6, pp. 98-99" }
   ]
   theorems := [
+    Cslib.MachineLearning.PACLearning.exists_isNonuniformLearnerFor_iUnion,
+    Cslib.MachineLearning.PACLearning.exists_isNonuniformLearnerFor_of_countable,
+    Cslib.MachineLearning.PACLearning.IsPACLearnable.exists_isNonuniformLearnerFor,
+    Cslib.MachineLearning.PACLearning.exists_isNonuniformLearnerFor_univ_iff,
+    Cslib.MachineLearning.PACLearning.exists_isNonuniformLearnerFor_univ_iff_iUnion_isPACLearnable,
+    Cslib.MachineLearning.PACLearning.IsSRM.measure_pi_lt_error_le_of_ucSampleComplexity_le,
+    Cslib.MachineLearning.PACLearning.IsSRM.measure_pi_lt_error_le_basel,
+    Cslib.MachineLearning.PACLearning.exists_srm_nonuniform_rate_basel,
     Cslib.MachineLearning.PACLearning.isNonuniformLearnable_iUnion,
     Cslib.MachineLearning.PACLearning.isNonuniformLearnable_of_countable,
     Cslib.MachineLearning.PACLearning.IsPACLearnable.isNonuniformLearnable,
@@ -4417,17 +4427,32 @@ register_result "srm-nonuniform-learnability" where
     Cslib.MachineLearning.PACLearning.measure_pi_memorize_error_le,
     Cslib.MachineLearning.PACLearning.isConsistentRule_memorize
   ]
-  scope := "SRM (isNonuniformLearnable_iUnion, isNonuniformLearnable_of_countable) and PAC ⇒ \
-    nonuniform hold over arbitrary measurable spaces; uniform convergence is an explicit rate \
-    ε i m δ → 0 (or derived from HasUniformConvergence), and Theorem 7.5's explicit sample \
-    complexity for w(n) = 6 / (π n)² is not stated. On any domain with measurable singletons, \
+  review := .recorded
+  reviewNote := "Updated Lean statements for fixed-learner Definition 7.1 / Theorem 7.2-7.3 \
+    (IsNonuniformLearnerFor) and explicit Theorem 7.5 Basel-weighted SRM sample complexity; \
+    pending separate-context delta primary-source review."
+  scope := "Fixed-learner nonuniform learnability (IsNonuniformLearnerFor, matching Definition \
+    7.1's single (ε, δ)-independent rule A) is proved for countable unions of uniformly \
+    convergent classes via a diagonalized confidence schedule δ_m → 0 \
+    (exists_isNonuniformLearnerFor_iUnion), countable classes \
+    (exists_isNonuniformLearnerFor_of_countable), and PAC learnable classes \
+    (IsPACLearnable.exists_isNonuniformLearnerFor) over arbitrary measurable spaces; the weaker \
+    (ε, δ)-dependent quantifier order IsNonuniformLearnable is preserved as direct corollaries. \
+    For Theorem 7.5, Weighting.basel in SRM.lean uses 0-indexed w(n) = 6 / (π (n + 1))² \
+    (corresponding to 1-indexed 6 / (π² n²)) and Equation (7.1)'s attained infimum rate ucRate \
+    (bridged through SRM.lean's IsSRM.measure_pi_exists_lt_error_le): \
+    IsSRM.measure_pi_lt_error_le_of_ucSampleComplexity_le and IsSRM.measure_pi_lt_error_le_basel \
+    establish the explicit sample-complexity bound m^{UC}_{H n}(ε / 2, 6 δ / (π (n + 1))²) for \
+    any SRM rule with ucRate penalties, and exists_srm_nonuniform_rate_basel constructs such a \
+    δ-dependent SRM rule (matching Section 7.2's p. 87 pseudocode) for any monotone hierarchy \
+    H 0 ⊆ H 1 ⊆ ... of uniformly convergent classes. On any domain with measurable singletons, \
     nonuniform learnability over a family containing realizable distributions forces a countable \
     union of finite-VC classes (with δ = 1/15 < 1/14 matching EHKV), ruling out any class \
     shattering an infinite set (Exercise 7.5.3); on countable domains with measurable singletons, \
-    this gives the full Theorem 7.2 characterization (equivalent to countable unions of finite-VC \
-    or agnostically PAC learnable classes). Memorize (Example 7.4, Exercise 7.6) is proved \
-    universally statistically consistent (IsConsistentRule, Definition 7.8) on countable domains \
-    with measurable singletons and finite nonempty label spaces."
+    this gives the full Theorem 7.2 characterization in both fixed-learner and parameter-dependent \
+    forms. Memorize (Example 7.4, Exercise 7.6) is proved universally statistically consistent \
+    (IsConsistentRule, Definition 7.8) on countable domains with measurable singletons and finite \
+    nonempty label spaces."
 
 register_result "mdl-bound" where
   title := "Minimum description length bound for prefix-free descriptions"

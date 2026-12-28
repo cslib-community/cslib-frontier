@@ -49,6 +49,15 @@ example : Weighting.geometric 0 = 1 / 2 := by norm_num
 
 example : Weighting.geometric 3 = 1 / 16 := by norm_num
 
+example : Weighting.basel 0 = 6 / Real.pi ^ 2 := by simp
+
+example : Weighting.basel 1 = 6 / (Real.pi * 2) ^ 2 := by
+  simp only [Weighting.basel_apply, Nat.cast_one]
+  norm_num
+
+example : ∑' n : ℕ, Weighting.basel n = 1 :=
+  Weighting.tsum_basel
+
 /-! ### The SRM rule -/
 
 /-- The learner that always outputs the threshold at `0`. -/
@@ -276,5 +285,133 @@ example : ¬ IsConsistentRule (fun _ _ _ => false) thresholds Set.univ := by
   have hlt : (half.val : ℝ≥0∞) < 1 := by
     simpa only [ENNReal.coe_one] using ENNReal.coe_lt_coe.mpr half.property.2
   exact not_le_of_gt hlt hbound
+
+/-- **Fixed-learner nonuniform learnability of an infinite-VC class** (Definition 7.1, Theorem 7.3):
+a single `(ε, δ)`-independent SRM rule nonuniformly learns `finsetIndicators` over all
+distributions and is therefore statistically consistent, despite `finsetIndicators` having infinite
+VC dimension. -/
+example : ∃ A : (m : ℕ) → Learner ℕ Bool m,
+    IsNonuniformLearnerFor A finsetIndicators Set.univ ∧
+      IsConsistentRule A finsetIndicators Set.univ := by
+  have hcnt : finsetIndicators.Countable := Set.countable_range _
+  obtain ⟨A, hA⟩ := exists_isNonuniformLearnerFor_of_countable hcnt
+    fun h _ => measurableSet_misclassified_nat h
+  exact ⟨A, hA, hA.isConsistentRule⟩
+
+/-- **Fixed-learner PAC implies nonuniform learnability**: every PAC learnable class (here
+`thresholds`) admits a single `(ε, δ)`-independent nonuniform learner via
+`IsPACLearnable.exists_isNonuniformLearnerFor`. -/
+example : ∃ A : (m : ℕ) → Learner ℕ Bool m, IsNonuniformLearnerFor A thresholds Set.univ :=
+  (isPACLearnable_univ_iff_hasFiniteVCDim.2
+    CslibFrontierTests.RealizablePAC.hasFiniteVCDim_thresholds).exists_isNonuniformLearnerFor
+
+/-- **Fixed-learner Theorem 7.2 characterization** (`exists_isNonuniformLearnerFor_univ_iff` and
+`exists_isNonuniformLearnerFor_univ_iff_iUnion_isPACLearnable`): `finsetIndicators` admits a single
+fixed nonuniform learner iff it is a countable union of finite-VC (equivalently, agnostically PAC
+learnable) classes, while `Set.univ : ConceptClass ℕ Bool` admits no fixed nonuniform learner. -/
+example : (∃ H : ℕ → ConceptClass ℕ Bool, finsetIndicators = ⋃ n, H n ∧
+    ∀ n, IsPACLearnable (H n) Set.univ) ∧
+    ¬ ∃ A : (m : ℕ) → Learner ℕ Bool m,
+      IsNonuniformLearnerFor A (Set.univ : ConceptClass ℕ Bool) Set.univ := by
+  have hcnt : finsetIndicators.Countable := Set.countable_range _
+  refine ⟨exists_isNonuniformLearnerFor_univ_iff_iUnion_isPACLearnable.1 ?_,
+    fun ⟨_, hA⟩ => not_isNonuniformLearnable_univ (Set.subset_univ _) hA.isNonuniformLearnable⟩
+  exact exists_isNonuniformLearnerFor_of_countable hcnt
+    fun h _ => measurableSet_misclassified_nat h
+
+/-! ### Explicit Theorem 7.5 SRM sample complexity with Basel weighting -/
+
+/-- Nested finite threshold hierarchy `H_n = {threshold 0, ..., threshold n}`. -/
+def thresholdPrefix (n : ℕ) : ConceptClass ℕ Bool :=
+  {h | ∃ k ≤ n, h = threshold k}
+
+theorem monotone_thresholdPrefix : Monotone thresholdPrefix := by
+  rintro a b hab h ⟨k, hk, rfl⟩
+  exact ⟨k, hk.trans hab, rfl⟩
+
+theorem hasUniformConvergence_thresholdPrefix (n : ℕ) :
+    HasUniformConvergence (thresholdPrefix n) Set.univ := by
+  classical
+  intro ε δ hε _ hδ _
+  let F : Finset (ℕ → Bool) := (Finset.range (n + 1)).image threshold
+  have hF : (F : Set (ℕ → Bool)) = thresholdPrefix n := by
+    ext h
+    simp only [F, thresholdPrefix, Finset.mem_coe, Finset.mem_image, Finset.mem_range,
+      Set.mem_ofPred_eq, Nat.lt_succ_iff]
+    exact ⟨fun ⟨k, hk, heq⟩ => ⟨k, hk, heq.symm⟩, fun ⟨k, hk, heq⟩ => ⟨k, hk, heq.symm⟩⟩
+  refine ⟨Nat.ceil (Real.log (2 * F.card / δ) / (2 * ε ^ 2)) + 1, fun m hm D _ _ => ?_⟩
+  rw [← hF]
+  refine measure_pi_not_isRepresentative_le_of_log_le D
+    (fun h _ => measurableSet_misclassified_nat h) hε.le hδ ?_
+  have hceil : Real.log (2 * F.card / δ) / (2 * ε ^ 2) ≤ m :=
+    (Nat.le_ceil _).trans (by exact_mod_cast Nat.le_of_succ_le hm)
+  exact ((div_le_iff₀ (by positivity)).1 hceil).trans_eq (by ring)
+
+/-- Non-vacuous finite bound on `ucSampleComplexity` for `thresholdPrefix 0 = {threshold 0}` at
+`ε = 1/20` and Basel-weighted confidence `δ = 6 * (1/20) / π²`: the threshold is concretely finite
+(bounded by `⌈log (2 / δ) / (2 ε²)⌉ + 1`), and `ucRate` satisfies class monotonicity. -/
+example : ucSampleComplexity (thresholdPrefix 0) Set.univ ((1 / 10 : ℝ) / 2)
+      (6 * (1 / 20 : ℝ) / (Real.pi * ((0 : ℕ) + 1)) ^ 2) ≤
+    Nat.ceil (Real.log (2 / (6 * (1 / 20 : ℝ) / (Real.pi * ((0 : ℕ) + 1)) ^ 2)) /
+      (2 * ((1 / 10 : ℝ) / 2) ^ 2)) + 1 ∧
+    ucRate (thresholdPrefix 0) Set.univ 100 (Weighting.basel 0 * (1 / 20)) ≤
+      ucRate (thresholdPrefix 1) Set.univ 100 (Weighting.basel 1 * (1 / 20)) := by
+  classical
+  refine ⟨Nat.sInf_le ⟨Nat.succ_pos _, fun D _ _ m hm δ' hδ' => ?_⟩, ?_⟩
+  · dsimp only
+    split_ifs with hc
+    · have hsing : (({threshold 0} : Finset (ℕ → Bool)) : Set (ℕ → Bool)) = thresholdPrefix 0 := by
+        ext h
+        simp [thresholdPrefix]
+      rw [← hsing]
+      refine (measure_pi_not_isRepresentative_le_of_log_le D
+        (H := {threshold 0}) (fun h _ => measurableSet_misclassified_nat h)
+        (by norm_num) (by positivity) ?_).trans (ENNReal.ofReal_le_ofReal hc.2)
+      have hceil : Real.log (2 / (6 * (1 / 20 : ℝ) / (Real.pi * ((0 : ℕ) + 1)) ^ 2)) /
+          (2 * ((1 / 10 : ℝ) / 2) ^ 2) ≤ m :=
+        (Nat.le_ceil _).trans (by exact_mod_cast Nat.le_of_succ_le hc.1)
+      simp only [Finset.card_singleton, Nat.cast_one, mul_one]
+      exact ((div_le_iff₀ (by norm_num)).1 hceil).trans_eq (by ring)
+    · exact hasUniformConvergenceRate_one (thresholdPrefix 0) Set.univ D (Set.mem_univ D) m hm
+        δ' hδ'
+  · refine ucRate_mono (monotone_thresholdPrefix (Nat.zero_le 1))
+      (mul_pos (Weighting.basel.pos 1) (by norm_num)) ?_
+    refine mul_le_mul_of_nonneg_right ?_ (by norm_num)
+    simp only [Weighting.basel_apply]
+    gcongr
+    norm_num
+
+/-- **Concrete Theorem 7.5 witness** (`exists_srm_nonuniform_rate_basel` and
+`IsSRM.measure_pi_lt_error_le_basel`): for `thresholdPrefix` and `δ = 1/20`, there exists an SRM
+rule `A` with Basel-weighted `ucRate` penalties achieving excess risk at most `1/10` over
+`threshold 0` with probability at least `19/20` at every sample size
+`m ≥ ucSampleComplexity (thresholdPrefix 0) Set.univ ((1/10)/2) (6 * (1/20) / (π * 1)²)`. -/
+example : ∃ A : (m : ℕ) → Learner ℕ Bool m,
+    (∀ m, IsSRM (A m) thresholdPrefix
+      (fun j => ucRate (thresholdPrefix j) Set.univ m (Weighting.basel j * (1 / 20 : ℝ)))) ∧
+    ∀ m ≥ ucSampleComplexity (thresholdPrefix 0) Set.univ ((1 / 10 : ℝ) / 2)
+        (6 * (1 / 20 : ℝ) / (Real.pi * ((0 : ℕ) + 1)) ^ 2),
+      ∀ (D : Measure (ℕ × Bool)) [IsProbabilityMeasure D],
+        Measure.pi (fun _ : Fin m => D)
+          {S | error D (threshold 0) + ((1 / 10 : ℝ≥0) : ℝ≥0∞) < error D (A m S)} ≤
+            ((1 / 20 : ℝ≥0) : ℝ≥0∞) := by
+  let ε₀ : Set.Ioo (0 : ℝ≥0) 1 := ⟨1 / 10, by norm_num, by norm_num⟩
+  let δ₀ : Set.Ioo (0 : ℝ≥0) 1 := ⟨1 / 20, by norm_num, by norm_num⟩
+  obtain ⟨A, hSRM, hbound⟩ := exists_srm_nonuniform_rate_basel monotone_thresholdPrefix
+    hasUniformConvergence_thresholdPrefix δ₀
+  have h0 : threshold 0 ∈ thresholdPrefix 0 := ⟨0, le_rfl, rfl⟩
+  refine ⟨A, fun m => ?_, fun m hm D _ => ?_⟩
+  · simpa [δ₀] using hSRM m ⟨0, threshold 0, h0⟩
+  · exact hbound ε₀ 0 (threshold 0) h0 m (by simpa [ε₀, δ₀] using hm) D (Set.mem_univ D)
+
+/-- Monotone bounded penalties (without diverging to infinity) admit an exact SRM learner via
+`exists_isSRM_of_monotone`. -/
+example (m : ℕ) : ∃ A : Learner ℕ Bool m,
+    IsSRM A thresholdPrefix (fun n => 1 - 1 / (n + 1 : ℝ)) := by
+  refine exists_isSRM_of_monotone (H := thresholdPrefix) ⟨0, threshold 0, 0, le_rfl, rfl⟩
+    fun a b hab => ?_
+  have hle : (1 : ℝ) / (b + 1 : ℝ) ≤ 1 / (a + 1 : ℝ) :=
+    one_div_le_one_div_of_le (by positivity) (by exact_mod_cast Nat.add_le_add_right hab 1)
+  linarith
 
 end CslibFrontierTests.NonuniformPAC
