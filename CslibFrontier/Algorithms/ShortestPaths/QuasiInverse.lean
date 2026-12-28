@@ -271,7 +271,8 @@ variable [PartialOrder S] [CanonicallyOrderedAdd S]
 open Matrix
 
 omit [DecidableEq V] in
-private theorem vecMul_apply_mono {x y : V → S} (M : Matrix V V S) (h : ∀ i, x i ≤ y i)
+/-- In a canonically ordered semiring, `x ↦ x A` is monotone, entrywise. -/
+theorem vecMul_apply_mono {x y : V → S} (M : Matrix V V S) (h : ∀ i, x i ≤ y i)
     (j : V) : (x ᵥ* M) j ≤ (y ᵥ* M) j :=
   Finset.sum_le_sum fun i _ => by
     obtain ⟨d, hd⟩ := exists_add_of_le (h i)
