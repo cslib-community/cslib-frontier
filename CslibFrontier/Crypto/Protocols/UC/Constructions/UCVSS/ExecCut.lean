@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVSS.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Realization
 public import CslibFrontier.Crypto.Protocols.UC.RuntimeConcrete
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Probabilistic.Sampling.Dyadic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVSS.ExecCut.Internal.NetCodec
 import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
@@ -65,10 +66,12 @@ computational hardness assumptions. No equivalence with interactive Turing machi
   `vssSim.IsPPT` require `∃ k, Fintype.card F ^ params.threshold = 2 ^ k` (i.e.,
   `params.threshold = 0` or `F` of characteristic `2`, such as 𝔽₄). Odd-prime fields with
   `params.threshold ≥ 1` require an approximate modular-sampling variant outside this module.
-  `fvss_isPPT` (which does not even require `[Finite L]`), `fvssNet_isPPT`, all `fvss` reply caps,
+  `fvss_isPPT` (which does not even require `[Finite L]`), `fvssNet_isPPT` (requiring only
+  polynomial-time `shareDom codec 0`), all `fvss` reply caps (without `[Finite L]`),
   `adversaryRequestCostBounded_vssSim`, all `ProtocolCap`/`ExecCap` bounds, and the `fvssHiding`
-  separations hold for arbitrary finite `F` and `G` without the dyadic hypothesis (and all except
-  `fvssNet_isPPT` without polynomial-time `codec.dec`).
+  separations (`commitLeakEnv_isPPT` without `[Finite F]` or `[Finite G]`, separations without
+  `[Finite G]`) hold for arbitrary finite `F` (and `G` where required) without the dyadic
+  hypothesis (and all except `fvssNet_isPPT` without polynomial-time `codec.dec`).
 * **Threshold corruption (`Computational.Realizes` / `BoundedEmulation` not claimed).** Both
   `Computational.Realizes` and `Computational.BoundedEmulation` quantify over all
   `C : Finset (Fin n)`, including `Finset.univ`. `eval_exec_vssProtocol_eq_ideal` holds under
@@ -238,12 +241,13 @@ theorem fvss_isPPT (n : ℕ) [NeZero n] (dealer : Fin n) {S L : Type} [Finite S]
       obtain rfl := (PMF.mem_support_pure_iff _ _).mp hres
       exact (length_encFinite_lt (α := VSSState n S) _).le.trans (Nat.le_add_left _ _) }⟩
 
-/-- For fixed finite `F` and `G` and polynomial-time `codec.dec`, the `(fsmt, fbc)` subroutine
-functionality `fvssNet` is uniform strict PPT (no dyadic hypothesis; fixed-instance, `#5285`). -/
+/-- For fixed finite `F` and `G` and polynomial-time `shareDom codec 0`, the `(fsmt, fbc)`
+subroutine functionality `fvssNet` is uniform strict PPT (no dyadic hypothesis; fixed-instance,
+`#5285`). -/
 theorem fvssNet_isPPT (n : ℕ) [NeZero n] (dealer : Fin n) (t : ℕ) {F G : Type}
     [Finite F] [Finite G] (codec : ShareCodec F) {encF : F ↪ List Bool} {encG : G ↪ List Bool}
     (decF : Decoder encF) (decG : Decoder encG)
-    (hdec : ComputableInPolyTime codec.dec encBits (encSilentOption encF)) :
+    (hdec : ComputableInPolyTime (shareDom codec 0) encBits encBool) :
     (fvssNet n dealer F G t codec).IsPPT
       (WordPort.party (vssSubInputPort n t decF decG)) (vssNetBackPort n t decF decG) := by
   let pP := WordPort.party (n := n) (vssSubInputPort n t decF decG)
@@ -282,21 +286,24 @@ theorem fvssNet_isPPT (n : ℕ) [NeZero n] (dealer : Fin n) (t : ℕ) {F G : Typ
           ((vssNetBackPort n t decF decG).queryDecoder.decode req) s).1)
       exact hl.trans (Nat.add_le_add_left (by omega) _) }⟩
 
-variable (n : ℕ) [NeZero n] (dealer : Fin n) {S L : Type} [Finite S] [Finite L]
+variable (n : ℕ) [NeZero n] (dealer : Fin n) {S L : Type} [Finite S]
   (leak : S → L) {encS : S ↪ List Bool} {encL : L ↪ List Bool}
   (decS : Decoder encS) (decL : Decoder encL)
 
-/-- For finite `S` and `L`, `(fvss n dealer S L leak).toProtocol` is globally reply-bounded by a
-constant on `(vssPartyPort n decS, vssBackPort n decS decL)`. -/
+/-- For finite `S` (and any `L`), `(fvss n dealer S L leak).toProtocol` is globally reply-bounded
+by a constant on `(vssPartyPort n decS, vssBackPort n decS decL)`. -/
 theorem fvss_isReplyBounded :
     Machine.IsReplyBounded (fvss n dealer S L leak).toProtocol WordInterface.empty
       (WordInterface.protocol (vssPartyPort n decS) (vssBackPort n decS decL)) := by
   let fP (r : Option (VSSOutput S)) := ((vssPartyPort n decS).reply r).length
-  let fB (r : VSSBackR n S L) := ((vssBackPort n decS decL).reply r).length
-  refine ⟨fun _ => max (finSup fP) (finSup fB), PolyBounded.const _, fun _ q _ x _ => ?_⟩
-  rcases q with _ | _
+  let fB (p : VSSBackQ n S × VSSState n S) :=
+    ((vssBackPort n decS decL).reply (VSSState.onBackdoor dealer leak p.1 p.2).1).length
+  refine ⟨fun _ => max (finSup fP) (finSup fB), PolyBounded.const _, fun _ q s x hx => ?_⟩
+  rcases q with _ | bq
   · exact (le_finSup fP x.1).trans (le_max_left _ _)
-  · exact (le_finSup fB x.1).trans (le_max_right _ _)
+  · supp_cases hx [IdealFunctionality.toProtocol, fvss, StateT.run, ProbOracleComp.sample_pure,
+      ProbOracleComp.lowerWith_pure]
+    exact (le_finSup fB (bq, s)).trans (le_max_right _ _)
 
 /-- Unconditional `Computational.ProtocolCap` for `fvss n dealer S L leak` (covering
 `fvssCommitted` and `fvssHiding`) for every `A`, `C`, and `Z`. -/
@@ -304,16 +311,9 @@ theorem protocolCap_fvss {Q R : Type}
     (A : ExecAdversary n (VSSInput S) (VSSOutput S) (VSSBackQ n S) (VSSBackR n S L) Q R)
     (C : Finset (Fin n)) (Z : Environment n (VSSInput S) (VSSOutput S) Q R) :
     Computational.ProtocolCap (vssPartyPort n decS) (vssBackPort n decS decL)
-      (fvss n dealer S L leak).toProtocol A C Z := by
-  let fP (r : Option (VSSOutput S)) := ((vssPartyPort n decS).reply r).length
-  let fN (r : RoutedNetR (VSSOutput S) (VSSBackR n S L)) :=
-    ((vssIdealNetPort n decS decL).reply r).length
-  refine ⟨fun _ => max (finSup fP) (finSup fN), .const _, fun _ _ oracle sO s0 _ => ?_⟩
-  refine RepliesFitOn.of_inv _ _ _ _ _ (fun _ => True)
-    (fun q _ y _ _ => ⟨?_, trivial⟩) oracle _ s0 trivial sO
-  rcases q with _ | _
-  · exact (le_finSup fP y.1).trans (le_max_left _ _)
-  · exact (le_finSup fN y.1).trans (le_max_right _ _)
+      (fvss n dealer S L leak).toProtocol A C Z :=
+  Computational.ReplyCap.of_global (absorbAdversary C A Z) C
+    (fvss_isReplyBounded n dealer leak decS decL).routeCorrupt
 
 /-- `Computational.ExecCap` for `fvss n dealer S L leak` against any strict-PPT simulator `A` and
 `HasPolyRequestCost` environment `Z` (no `AdversaryRequestCostBounded` required on `A`). -/
@@ -1602,65 +1602,69 @@ private def commitLeakPred {n : ℕ} {F G : Type} [DecidableEq G] {t : ℕ} (g :
   | _ => false
 
 /-- `commitLeakEnv` is uniform strict PPT on `(vssPartyPort n decF, vssRealNetPort n t decF decG)`
-for any finite `F` and `G` (no dyadic hypothesis or `ShareCodec`; fixed-instance in
+for any `F` and `G` (no finiteness, dyadic hypothesis, or `ShareCodec`; fixed-instance in
 `(n, t, F, G, g)`). -/
 theorem commitLeakEnv_isPPT (n : ℕ) [NeZero n] (dealer : Fin n) (t : ℕ) {F G : Type}
-    [Field F] [Finite F] [DecidableEq G] [Finite G] (g : G)
+    [Field F] [DecidableEq G] (g : G)
     {encF : F ↪ List Bool} {encG : G ↪ List Bool} (decF : Decoder encF) (decG : Decoder encG) :
     (commitLeakEnv n dealer F G t g).IsPPT (vssPartyPort n decF)
       (vssRealNetPort n t decF decG) := by
   let realP := vssRealNetPort n t decF decG
   let iE := WordInterface.exec (vssPartyPort n decF) realP
-  have hback : ComputableInPolyTime (fun br : VSSNetBackR n F G t =>
-      commitLeakPred (n := n) (F := F) (t := t) g (.inr (.inr (.inr br))))
-      (vssNetBackPort n t decF decG).reply encBool := .of_finite _
+  let eVec := encFinFn (t + 1) encG
+  let eCom := (broadcastBackPort n (Decoder.finFn (t + 1) decG)).reply
+  let eStat := encProd (encSilentOption eVec)
+    (encProd (encSilentOption (encSilentOption eVec)) (encBroadcastPartySet n))
   have hpred : ComputableInPolyTime (commitLeakPred (n := n) (F := F) (t := t) g)
       realP.reply encBool :=
-    (ComputableInPolyTime.sumElim (.const false) (ComputableInPolyTime.sumElim (.const false)
-      (ComputableInPolyTime.sumElim (.const false) hback))).of_enc_eq fun r => by
-        rcases r with _ | _ | _ | _ <;> rfl
+    (ComputableInPolyTime.sumElim (.const false) (.sumElim (.const false) (.sumElim (.const false)
+      ((ComputableInPolyTime.sumElim (encB := encSum smtBack.reply
+          (encSum (broadcastBackPort n .bool).reply
+            (encSum (broadcastBackPort n (Decoder.finFn n decF.option)).reply
+              (broadcastBackPort n decF).reply)))
+        (((ComputableInPolyTime.of_eq (f := BroadcastBackR.equivOption n (Fin (t + 1) → G))
+          fun _ => rfl).optionElimWithInput (fallback := fun _ => false) (.const false)
+          (body := fun _ st => st.1.elim false fun C_vec => decide (C_vec 0 = g))
+          (((ComputableInPolyTime.fst _ _).comp (.snd eCom eStat)).optionElimWithInput
+            (body := fun _ C_vec => decide (C_vec 0 = g)) (.const false)
+            (ComputableInPolyTime.decide_eq'
+              ((ComputableInPolyTime.finFn_apply encG 0).comp (.snd (encProd eCom eStat) eVec))
+              (.const g)))))
+        (.const false)).comp
+        (ComputableInPolyTime.of_eq (f := fun (br : VSSNetBackR n F G t) => match br with
+          | .commitR r => .inl r | .shareR r => .inr (.inl r)
+          | .complainR r => .inr (.inr (.inl r)) | .resolveR r => .inr (.inr (.inr (.inl r)))
+          | .openR r => .inr (.inr (.inr (.inr r)))) fun br => by cases br <;> rfl))))).of_enc_eq
+      fun r => by
+        rcases r with _ | _ | _ | (_ | _ | _ | _ | _)
+        all_goals try rfl
+        rename_i cr
+        cases cr with | ack => rfl | status c _ _ => cases c <;> rfl
   have hlim : ComputableInPolyTime EnvParam.replyBound encEnvParam encUnary := by realize_ppt
   let body (k : Fin 2) : ProbOracleComp (execSpec n (VSSInput F) (VSSOutput F)
       (VSSRealQ n F G t) (VSSRealR n F G t)) Bool := do
-    let b : Bool := decide (k.val = 0)
-    let _ ← queryParty dealer (.deal (if b then 1 else 0))
+    let _ ← queryParty dealer (.deal (if decide (k.val = 0) then 1 else 0))
     let _ ← queryAdv (.inr (.inl .stepDealer))
-    let res ← queryAdv (.inr (.inr (.inr (.commitB .poll))))
-    pure (decide (commitLeakPred g res = b))
-  have hcont := IsOraclePPTOn.finite_cases (tag := Prod.snd)
-    (ComputableInPolyTime.snd encEnvParam (encFinite (Fin 2)))
+    pure (decide (commitLeakPred g (← queryAdv (.inr (.inr (.inr (.commitB .poll))))) =
+      decide (k.val = 0)))
+  have hcont := IsOraclePPTOn.finite_cases (ComputableInPolyTime.snd encEnvParam (encFinite _))
     (branch := fun (k : Fin 2) (z : EnvParam × Fin 2) =>
       ProbOracleComp.lowerWith iE z.1.replyBound (body k)) fun k => by
-    let b : Bool := decide (k.val = 0)
-    let q1 : (Fin n × VSSInput F) ⊕ VSSRealQ n F G t := .inl (dealer, .deal (if b then 1 else 0))
-    let q2 : (Fin n × VSSInput F) ⊕ VSSRealQ n F G t := .inr (.inr (.inl .stepDealer))
-    let q3 : (Fin n × VSSInput F) ⊕ VSSRealQ n F G t := .inr (.inr (.inr (.inr (.commitB .poll))))
-    have hpost : ComputableInPolyTime
-        (fun p : EnvParam × List Bool =>
-          decide (commitLeakPred g (realP.replyDecoder.decode p.2) = b))
-        (encProd encEnvParam encBits) encBool :=
-      (ComputableInPolyTime.of_finite fun pr : Bool => decide (pr = b)).comp
-        (hpred.comp (realP.replyDecoder.computableInPolyTime.comp (.snd _ _)))
-    have hb := iE.isOraclePPTOn_lowerWith_queryIgnore (fun _ : EnvParam => q1)
+    have hb := iE.isOraclePPTOn_lowerWith_queryIgnore
+      (fun _ : EnvParam => .inl (dealer, .deal (if decide (k.val = 0) then 1 else 0)))
       (.const _) (.const _) hlim
-      (iE.isOraclePPTOn_lowerWith_queryIgnore (fun _ : EnvParam => q2)
+      (iE.isOraclePPTOn_lowerWith_queryIgnore (fun _ : EnvParam => .inr (.inr (.inl .stepDealer)))
         (.const _) (.const _) hlim
-        (iE.isOraclePPTOn_lowerWith_queryBind (q := fun _ : EnvParam => q3)
-          (k := fun _ w => pure (decide (commitLeakPred g (realP.replyDecoder.decode w) = b)))
-          (.const _) (.const _) hlim
-          (iE.isOraclePPTOn_lowerWith_pure (lim := fun p : EnvParam × List Bool => p.1.replyBound)
-            hpost)))
-    refine (hb.preprocess (.fst encEnvParam (encFinite (Fin 2)))).congr fun _ _ _ _ => ?_
-    refine congrArg (fun m => ProbOracleComp.runWith _ (ProbOracleComp.lowerWith iE _ m) _) ?_
-    dsimp only [body, queryParty, queryAdv, q1, q2, q3, b]
-    congr 1
-    funext _
-    congr 1
-    funext _
-    congr 1
-    funext res
-    change pure (decide (commitLeakPred g (realP.replyDecoder.decode (realP.reply res)) = _)) = _
-    rw [realP.replyDecoder.decode_enc]
+        (iE.isOraclePPTOn_lowerWith_queryBind
+          (q := fun _ : EnvParam => .inr (.inr (.inr (.inr (.commitB .poll)))))
+          (k := fun _ w => pure (decide
+            (commitLeakPred g (realP.replyDecoder.decode w) = decide (k.val = 0))))
+          (.const _) (.const _) hlim (iE.isOraclePPTOn_lowerWith_pure (eb := encBool)
+            (lim := fun p : EnvParam × List Bool => p.1.replyBound) (.decide_eq'
+            (hpred.comp (realP.replyDecoder.computableInPolyTime.comp (.snd _ _))) (.const _)))))
+    refine (hb.preprocess (.fst encEnvParam _)).congr fun _ _ _ _ => ?_
+    simp [body, queryParty, queryAdv, iE, WordInterface.exec, WordInterface.sum, WordInterface.net,
+      realP.replyDecoder.decode_enc]
   exact (iE.isOraclePPTOn_lowerWith_sampleBind (lim := EnvParam.replyBound)
     (k := fun _ k => body k) (isPPTOn_fixedDyadicDraw encEnvParam 1 isDyadicDraw_one) hcont).congr
     fun _ _ _ _ => rfl
@@ -1707,7 +1711,7 @@ private theorem advantage_sampled_commitLeakEnv (n : ℕ) (dealer : Fin n) {F G 
     advantage_vssProtocol_fvssHiding_commitLeakTest n dealer F G params hg codec S κ
 
 variable (n : ℕ) [NeZero n] (dealer : Fin n) {F G : Type}
-  [Field F] [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G] [Finite G]
+  [Field F] [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G]
   (params : Shamir.Params F (Fin n)) {g : G} (hg : g ≠ 0) (codec : ShareCodec F)
   {encF : F ↪ List Bool} {encG : G ↪ List Bool} (decF : Decoder encF) (decG : Decoder encG)
 

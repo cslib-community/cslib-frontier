@@ -11,6 +11,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.F
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.AcceptCount
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVSS.ExecCut
+import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.PPT
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyAdversary
@@ -1226,7 +1227,7 @@ private example :
       (vssSim 3 0 F4 F4 paramsF4 1 codecF4) {2} (commitLeakEnv 3 0 F4 F4 1 1) :=
   ⟨fvss_isPPT 3 0 (fun s => encF4 s) decF4 .bits,
     fvss_isPPT 3 0 (fun s : F4 => s • (1 : F4)) decF4 decF4,
-    fvssNet_isPPT 3 0 1 codecF4 decF4 decF4 codecF4_dec_poly,
+    fvssNet_isPPT 3 0 1 codecF4 decF4 decF4 codecF4_dec_poly.optionIsSome,
     fvss_isReplyBounded 3 0 (fun s : F4 => s • (1 : F4)) decF4 decF4,
     vssSim_steadyAdversaryAdmissible 3 0 paramsF4 1 codecF4 decF4 decF4 codecF4_dec_poly hdyadF4,
     vssSim_isPPT 3 0 paramsF4 1 codecF4 decF4 decF4 codecF4_dec_poly hdyadF4,
@@ -1873,7 +1874,7 @@ private example :
     vss_execCut_emulatesOn 3 0 params23_t0 hg codec23 decQ23 decG23 codec23_dec_poly hd0 _,
     ⟨fun _ => Nat.zero_le _, fun h => (Finset.notMem_empty _ h).elim⟩,
     ⟨fun h => absurd (by decide) h, fun _ => by decide⟩,
-    fvssNet_isPPT 3 0 1 codec23 decQ23 decG23 codec23_dec_poly,
+    fvssNet_isPPT 3 0 1 codec23 decQ23 decG23 codec23_dec_poly.optionIsSome,
     protocolCap_vssProtocol_of_dec_bound 3 0 params23 g23 codec23 decQ23 decG23 10 hlen23 _ _ _,
     execCap_fvssCommitted_vssSim_of_cost 3 0 params23 g23 codec23 decQ23 decG23 {0} _
       (commitLeakEnv_hasPolyRequestCost 3 0 1 g23 decQ23 decG23),
@@ -2050,6 +2051,85 @@ private example : ¬ (vssSim 3 0 Q23 G23 params23 g23 codec23).IsPPT
     (adversaryRequestCostBounded_vssSim 3 0 params23 g23 codec23 decQ23 decG23)
     ∅ coeff1ZeroEnv_isPPT coeff1ZeroEnv_cost)
     ((congrArg (fun p : PMF Bool => p true) (hd.trans hid).symm).trans eval_coeff1ZeroEnv_true)
+
+/-! ### 7. Round-2 regressions: `SmtState` codec, infinite `L`/`G`, and `shareDom`-only `hdec` -/
+
+private example (s : SmtState) (dom : ℕ → List Bool → Bool) (i : Fin 2) (x : SmtInput)
+    (b : SmtBackdoor) :
+    smtStateDecoder.decode (encSmtState s) = s ∧
+    (encSmtState s).length = 2 * s.secParam + 2 * (encSilentOption encBits s.msg).length + 12 ∧
+    ((SmtState.input dom i x s).2.secParam = s.secParam) ∧
+    ((SmtState.backdoor b s).2.secParam = s.secParam ∧ (SmtState.backdoor b s).2.msg = s.msg) :=
+  ⟨smtStateDecoder.decode_enc s, length_encSmtState s,
+    (SmtState.input_facts dom i x s).1, SmtState.backdoor_facts b s⟩
+
+private example (codec : ShareCodec F4)
+    (hdom : ComputableInPolyTime (shareDom codec 0) encBits encBool) :
+    (fvssNet 3 0 F4 F4 1 codec).IsPPT (WordPort.party (vssSubInputPort 3 1 decF4 decF4))
+      (vssNetBackPort 3 1 decF4 decF4) :=
+  fvssNet_isPPT 3 0 1 codec decF4 decF4 hdom
+
+private example {S L : Type} [Finite S] (leak : S → L)
+    {encS : S ↪ List Bool} {encL : L ↪ List Bool} (decS : Decoder encS) (decL : Decoder encL)
+    (A : ExecAdversary 3 (VSSInput S) (VSSOutput S) (VSSBackQ 3 S) (VSSBackR 3 S L)
+      (List Bool) (List Bool))
+    (hA : A.IsPPT (vssIdealNetPort 3 decS decL) bitsPort)
+    (C : Finset (Fin 3)) (Z : Environment 3 (VSSInput S) (VSSOutput S) (List Bool) (List Bool))
+    (hZ : HasPolyRequestCost (vssPartyPort 3 decS) bitsPort Z) :
+    Machine.IsReplyBounded (fvss 3 0 S L leak).toProtocol WordInterface.empty
+      (WordInterface.protocol (vssPartyPort 3 decS) (vssBackPort 3 decS decL)) ∧
+    Computational.ProtocolCap (vssPartyPort 3 decS) (vssBackPort 3 decS decL)
+      (fvss 3 0 S L leak).toProtocol A C Z ∧
+    Computational.ExecCap (vssPartyPort 3 decS) (vssBackPort 3 decS decL) bitsPort
+      (fvss 3 0 S L leak).toProtocol A C Z ∧
+    Machine.IsReplyBounded (fvss 3 0 F4 (List Bool) encF4).toProtocol WordInterface.empty
+      (WordInterface.protocol partyPF4 (vssBackPort 3 decF4 .bits)) ∧
+    Computational.ExecCap partyPF4 (vssBackPort 3 decF4 .bits)
+      (vssIdealNetPort 3 decF4 .bits) (fvss 3 0 F4 (List Bool) encF4).toProtocol
+      (dummyAdversary 3 _ _) ∅ (fun _ _ => pure true) :=
+  ⟨fvss_isReplyBounded 3 0 leak decS decL,
+    protocolCap_fvss 3 0 leak decS decL A C Z,
+    execCap_fvss_of_cost 3 0 leak decS decL bitsPort hA C Z hZ,
+    fvss_isReplyBounded 3 0 encF4 decF4 .bits,
+    execCap_fvss_of_cost 3 0 encF4 decF4 .bits (vssIdealNetPort 3 decF4 .bits)
+      (Adversary.isPPT_dummyAdversary 3 _) ∅ (fun _ _ => pure true)
+      ⟨fun _ => 0, .const 0, fun _ _ => .pure true 0⟩⟩
+
+private example {F G : Type} [Field F] [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G]
+    (params : Shamir.Params F (Fin 3)) {g : G} (hg : g ≠ 0) (codec : ShareCodec F)
+    {encF : F ↪ List Bool} {encG : G ↪ List Bool} (decF : Decoder encF) (decG : Decoder encG) :
+    (commitLeakEnv 3 0 F G 1 g).IsPPT (vssPartyPort 3 decF) (vssRealNetPort 3 1 decF decG) ∧
+    (commitLeakEnv 3 0 F4 (List Bool) 1 [true]).IsPPT partyPF4
+      (vssRealNetPort 3 1 decF4 .bits) ∧
+    (∃ b : ℕ → Computational.RuntimeBudget, Computational.RuntimeBudget.IsPolynomial b ∧
+      ∀ (ε : ℕ → Computational.RuntimeBudget → ℝ≥0) (κ : ℕ), ε κ (b κ) < 1 / 2 →
+        ¬ Computational.ConcreteEmulates
+          (Computational.ConcreteProfile.ofRuntime (vssPartyPort 3 decF)
+            (vssRealNetPort 3 params.threshold decF decG)
+            (vssExecCutSource 3 0 params.threshold decF decG
+              (vssRealNetPort 3 params.threshold decF decG)) (fun _ => 0))
+          (Computational.ConcreteProfile.ofRuntime (vssPartyPort 3 decF)
+            (vssRealNetPort 3 params.threshold decF decG)
+            (Computational.Profile.execCut (vssPartyPort 3 decF) (vssBackPort 3 decF .unit)
+              (vssRealNetPort 3 params.threshold decF decG) (fvssHiding 3 0 F).toProtocol)
+            (fun _ => 0))
+          (vssProtocol 3 0 F G params g codec) (fvssHiding 3 0 F).toProtocol (fun _ r => r) ε) ∧
+    ¬ Computational.EmulatesOn (vssPartyPort 3 decF)
+        (vssRealNetPort 3 params.threshold decF decG)
+        (vssExecCutSource 3 0 params.threshold decF decG
+          (vssRealNetPort 3 params.threshold decF decG))
+        (Computational.Profile.all (vssIdealNetPort 3 decF .unit))
+        (vssProtocol 3 0 F G params g codec) (fvssHiding 3 0 F).toProtocol ∧
+    ¬ Computational.Realizes (vssProtocol 3 0 F G params g codec) (fvssHiding 3 0 F)
+        (vssPartyPort 3 decF) (vssRealNetPort 3 params.threshold decF decG)
+        (vssProtocolNetPort 3 params.threshold decF decG) (vssBackPort 3 decF .unit) := by
+  obtain ⟨b, hb, hnot⟩ := exists_budget_not_vssProtocol_concreteEmulates_fvssHiding 3 0 params
+    hg codec decF decG (fun _ => 0) (.const 0)
+  exact ⟨commitLeakEnv_isPPT 3 0 1 g decF decG,
+    commitLeakEnv_isPPT 3 0 1 [true] decF4 .bits,
+    ⟨b, hb, hnot _ _⟩,
+    not_vssProtocol_emulatesOn_fvssHiding 3 0 params hg codec decF decG _,
+    not_vssProtocol_realizes_fvssHiding_comp 3 0 params hg codec decF decG⟩
 
 end ExecCutTests
 

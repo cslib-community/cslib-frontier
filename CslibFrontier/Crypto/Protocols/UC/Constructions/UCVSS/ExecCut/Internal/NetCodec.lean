@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVSS.Ports
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.PPT
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Finite
@@ -226,15 +227,6 @@ theorem le_finSup {α : Type} [Finite α] (f : α → ℕ) (a : α) : f a ≤ fi
   exact Finset.le_sup (f := f) (Finset.mem_univ a)
 
 /-! ### 2. `VSSNetState` encoding, `ChanOp`, and length/invariant bounds -/
-
-private dec_structure encSmtState smtStateDecoder : SmtState where
-  secParam : Decoder.unary, msg : (Decoder.option Decoder.bits),
-  armed : Decoder.bool, live : Decoder.bool, receiverActive : Decoder.bool,
-  delivered : Decoder.bool
-
-private theorem length_encSmtState (s : SmtState) :
-    (encSmtState s).length = 2 * s.secParam + 2 * (encSilentOption encBits s.msg).length + 12 := by
-  enc_len [encSmtState_apply, encSmtStateFields]
 
 private def vssNetEquiv (n : ℕ) (F G : Type) (t : ℕ) :
     VSSNetState n F G t ≃ VSSNetFin n F G t × (Fin n → SmtState) where
@@ -511,8 +503,16 @@ private theorem chan_update_send {n : ℕ} {F : Type} (codec : ShareCodec F) (ch
 
 private theorem smtFlush_sec_msg (s : SmtState) :
     (smtFlush s).secParam = s.secParam ∧ (smtFlush s).msg = s.msg := by
-  dsimp only [smtFlush]
-  split_ifs <;> exact ⟨rfl, rfl⟩
+  obtain ⟨hsec, hkeep, hnew, _⟩ := SmtState.input_facts (fun _ _ => false) 0 .recv s
+  have heq : smtFlush s = (SmtState.input (fun _ _ => false) 0 .recv s).2 := rfl
+  rw [heq]
+  refine ⟨hsec, ?_⟩
+  cases hm : s.msg with
+  | some m => exact hkeep m hm
+  | none =>
+    cases hm' : (SmtState.input (fun _ _ => false) 0 .recv s).2.msg with
+    | none => rfl
+    | some m => rcases hnew m hm' with hs | ⟨_, hrx, _⟩ <;> simp_all
 
 /-- Length-growth and `ChanBounded` preservation for `VSSNetState.onInput`. -/
 theorem onInput_chan_bounds {n : ℕ} {F G : Type} {t : ℕ} (dealer : Fin n) (codec : ShareCodec F)
@@ -563,12 +563,7 @@ theorem onBackdoor_chan_bounds {n : ℕ} {F G : Type} {t : ℕ} (bq : VSSNetBack
       ∀ B, ChanBounded B s.shareChan → ChanBounded B (s.onBackdoor bq).2.shareChan := by
   cases bq with
   | shareB j sq =>
-    have hsm : (SmtState.backdoor sq (s.shareChan j)).2.secParam = (s.shareChan j).secParam ∧
-        (SmtState.backdoor sq (s.shareChan j)).2.msg = (s.shareChan j).msg := by
-      cases sq <;> dsimp only [SmtState.backdoor]
-      · exact ⟨rfl, rfl⟩
-      · exact ⟨rfl, rfl⟩
-      · split_ifs <;> exact ⟨rfl, rfl⟩
+    have hsm := SmtState.backdoor_facts sq (s.shareChan j)
     exact chan_update_same s.shareChan j _ hsm.1 hsm.2
   | _ => exact ⟨le_rfl, fun _ hB => hB⟩
 
@@ -662,12 +657,6 @@ theorem netStepOk_of_stepRouted {n : ℕ} [NeZero n] {F G : Type} {t : ℕ} [Fin
 
 /-! ### 3. Polynomial-time `VSSNetState` transitions and shared branch dispatchers -/
 
-private theorem computable_optionMap {α β : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
-    {f : α → β} (hf : ComputableInPolyTime f ea eb) :
-    ComputableInPolyTime (Option.map f) (encSilentOption ea) (encSilentOption eb) :=
-  (show ComputableInPolyTime (fun o : Option α => o.elim (none : Option β) fun a => some (f a))
-    (encSilentOption ea) (encSilentOption eb) by realize_ppt).of_enc_eq fun o => by cases o <;> rfl
-
 private theorem computable_net_ofNet (n : ℕ) (F G : Type) (t : ℕ) [Finite F] [Finite G] :
     ComputableInPolyTime (VSSNetFin.ofNet (n := n) (F := F) (G := G) (t := t))
       (encVSSNetState n F G t) (encFinite (VSSNetFin n F G t)) :=
@@ -708,12 +697,12 @@ theorem computable_net_init (n : ℕ) (dealer : Fin n) (F G : Type) (t : ℕ)
     (show ComputableInPolyTime (fun p : PPTParam n => (p.secParam, p.corrupted))
       (encPPTParam n) (encProd encUnary (encFinite (Finset (Fin n)))) by realize_ppt)
 
-private theorem computable_smtSend {F : Type} {encF : F ↪ List Bool} (codec : ShareCodec F)
-    (hdec : ComputableInPolyTime codec.dec encBits (encSilentOption encF)) :
+private theorem computable_smtSend {F : Type} (codec : ShareCodec F)
+    (hdec : ComputableInPolyTime (shareDom codec 0) encBits encBool) :
     ComputableInPolyTime (fun p : List Bool × SmtState => smtSend codec p.1 p.2)
       (encProd encBits encSmtState) encSmtState := by
   have h : ComputableInPolyTime (fun p : List Bool × SmtState =>
-      let s₁ := if p.2.msg.isNone && (codec.dec p.1).isSome then { p.2 with msg := some p.1 }
+      let s₁ := if p.2.msg.isNone && shareDom codec 0 p.1 then { p.2 with msg := some p.1 }
         else p.2
       if s₁.armed && s₁.msg.isSome then { s₁ with live := true } else s₁)
       (encProd encBits encSmtState) encSmtState := by realize_ppt
@@ -755,8 +744,8 @@ private theorem computable_foldl_ch {n : ℕ} (f : (Fin n → SmtState) → Fin 
   | nil => exact .id'
   | cons j _ ih => exact (ih.comp (hf j)).of_enc_eq fun _ => rfl
 
-private theorem computable_chanOp_apply {n : ℕ} {F : Type} {encF : F ↪ List Bool}
-    (codec : ShareCodec F) (hdec : ComputableInPolyTime codec.dec encBits (encSilentOption encF))
+private theorem computable_chanOp_apply {n : ℕ} {F : Type}
+    (codec : ShareCodec F) (hdec : ComputableInPolyTime (shareDom codec 0) encBits encBool)
     (op : ChanOp n F) :
     ComputableInPolyTime (op.apply codec) (encFinFn n encSmtState) (encFinFn n encSmtState) := by
   cases op with
@@ -767,11 +756,11 @@ private theorem computable_chanOp_apply {n : ℕ} {F : Type} {encF : F ↪ List 
   | sendAll σ => exact computable_foldl_ch _ (fun j => computable_ch_update_at j .id'
       ((computable_smtSend codec hdec).comp ((ComputableInPolyTime.const _).prod .id'))) _
 
-/-- `VSSNetState.onInput` is polynomial-time computable when `codec.dec` is. -/
+/-- `VSSNetState.onInput` is polynomial-time computable when `shareDom codec 0` is. -/
 theorem computable_vssNet_onInput {n : ℕ} [NeZero n] {F G : Type} {t : ℕ}
     [Finite F] [Finite G] {encF : F ↪ List Bool} {encG : G ↪ List Bool}
     (decF : Decoder encF) (decG : Decoder encG) (dealer : Fin n) (codec : ShareCodec F)
-    (hdec : ComputableInPolyTime codec.dec encBits (encSilentOption encF)) :
+    (hdec : ComputableInPolyTime (shareDom codec 0) encBits encBool) :
     ComputableInPolyTime
       (fun p : (Fin n × VSSSubIn n F G t) × VSSNetState n F G t =>
         let (i, x) := p.1
@@ -791,31 +780,29 @@ theorem computable_vssNet_onInput {n : ℕ} [NeZero n] {F G : Type} {t : ℕ}
       ComputableInPolyTime (fun a => (r, nf'.withChan (ch a))) ea eOut := by
     have _ := computable_net_withChan (.const nf') hch
     realize_ppt [eOut]
-  have htag := ((ComputableInPolyTime.fst (encFinEnum (Fin n)) eSub.query).comp
-    (.fst pP.query eN)).prod ((computable_net_ofNet n F G t).comp (.snd pP.query eN))
+  have htag := ((ComputableInPolyTime.fst (encFinEnum (Fin n)) eSub.query).comp (.fst pP.query eN))
+    |>.prod ((computable_net_ofNet n F G t).comp (.snd pP.query eN))
   have hch0 := (computable_net_shareChan n F G t).comp (ComputableInPolyTime.snd pP.query eN)
-  have hx0 : ComputableInPolyTime (fun p : (Fin n × VSSSubIn n F G t) × VSSNetState n F G t =>
-      vssSubInEquiv n F G t p.1.2) eIn
-      (encSum (encProd (encFinEnum (Fin n)) encBits) (encSubInFin n t encF encG)) :=
-    (ComputableInPolyTime.of_eq (f := vssSubInEquiv n F G t) fun _ => rfl).comp
-      ((ComputableInPolyTime.snd (encFinEnum (Fin n)) eSub.query).comp (.fst pP.query eN))
+  have hx0 := (ComputableInPolyTime.of_eq (f := vssSubInEquiv n F G t)
+    (encOut := encSum (encProd (encFinEnum (Fin n)) encBits) (encSubInFin n t encF encG))
+    fun _ => rfl).comp ((ComputableInPolyTime.snd _ eSub.query).comp (.fst pP.query eN))
   refine (htag.finite_cases (branch := fun (inf : Fin n × VSSNetFin n F G t) p =>
-      (inf.2.withChan p.2.shareChan).onInput dealer codec inf.1 p.1.2) fun ⟨i, nf⟩ => ?_).of_enc_eq
-    fun _ => rfl
+      (inf.2.withChan p.2.shareChan).onInput dealer codec inf.1 p.1.2)
+      fun ⟨i, nf⟩ => ?_).of_enc_eq fun _ => rfl
   refine (ComputableInPolyTime.sumElimWithInput hx0
     (left := fun p jw => (nf.withChan p.2.shareChan).onInput dealer codec i (.sendShare jw.1 jw.2))
-    (right := fun p xf =>
-      (nf.withChan p.2.shareChan).onInput dealer codec i ((vssSubInEquiv n F G t).symm (.inr xf)))
-    ?_ ?_).of_enc_eq fun ⟨⟨_, x⟩, _⟩ => congrArg eOut (by cases x <;> rfl)
+    (right := fun p xf => (nf.withChan p.2.shareChan).onInput dealer codec i
+      ((vssSubInEquiv n F G t).symm (.inr xf))) ?_ ?_).of_enc_eq
+    fun ⟨⟨_, x⟩, _⟩ => congrArg eOut (by cases x <;> rfl)
   · have hch := hch0.comp (ComputableInPolyTime.fst eIn (encProd (encFinEnum (Fin n)) encBits))
     by_cases hi : i = dealer
     · have hj := (ComputableInPolyTime.fst (encFinEnum (Fin n)) encBits).comp (.snd eIn _)
-      have hw := (ComputableInPolyTime.snd (encFinEnum (Fin n)) encBits).comp (.snd eIn _)
-      have hv := (computable_smtSend codec hdec).comp (hw.prod (.finFn_apply' hch hj))
+      have hv := (computable_smtSend codec hdec).comp
+        (((ComputableInPolyTime.snd (encFinEnum (Fin n)) encBits).comp (.snd eIn _)).prod
+          (.finFn_apply' hch hj))
       exact (hkeep none nf (.finFn_update' hch hj hv)).of_enc_eq fun _ =>
         congrArg eOut (by simp [VSSNetState.onInput, hi, smtSend, VSSNetFin.withChan])
-    · exact (hkeep none nf hch).of_enc_eq fun _ =>
-        congrArg eOut (by simp [VSSNetState.onInput, hi])
+    · exact (hkeep none nf hch).of_enc_eq fun _ => congrArg eOut (by simp [VSSNetState.onInput, hi])
   · have hch := hch0.comp (ComputableInPolyTime.fst eIn (encSubInFin n t encF encG))
     refine (ComputableInPolyTime.snd eIn (encSubInFin n t encF encG)).finite_cases
       (branch := fun xf p => (nf.withChan p.1.2.shareChan).onInput dealer codec i
@@ -824,13 +811,14 @@ theorem computable_vssNet_onInput {n : ℕ} [NeZero n] {F G : Type} {t : ℕ}
       ((vssSubInEquiv n F G t).symm (.inr xf))
     rcases xf with c | (_ | j) | c | c | c
     · cases c <;> exact (hkeep r0.1 (VSSNetFin.ofNet r0.2) hch).of_enc_eq fun _ => rfl
-    · have hso : ComputableInPolyTime (VSSSubOut.shareOut (n := n) (F := F) (G := G) (t := t))
-          encBits eSub.reply :=
-        (ComputableInPolyTime.sumInl encBits (encSubOutFin n t encF encG)).of_enc_eq fun _ => rfl
-      have hout := (computable_optionMap hso).comp (computable_smtRecv_fst.comp
-        ((ComputableInPolyTime.finFn_apply encSmtState i).comp hch))
-      exact (hout.prod (computable_net_withChan (.const nf)
-        (computable_ch_update_at i hch computable_smtRecv_snd))).of_enc_eq fun ⟨⟨_, s⟩, _⟩ =>
+    · exact (((computable_smtRecv_fst.comp
+        ((ComputableInPolyTime.finFn_apply encSmtState i).comp hch)).optionMapWithInput
+        (f := fun _ w => VSSSubOut.shareOut w)
+        (((ComputableInPolyTime.sumInl encBits (encSubOutFin n t encF encG)).comp
+          (.snd (encProd eIn (encSubInFin n t encF encG)) encBits)).of_enc_eq
+          (encD := eSub.reply) fun _ => rfl)).prod
+        (computable_net_withChan (.const nf)
+          (computable_ch_update_at i hch computable_smtRecv_snd))).of_enc_eq fun ⟨⟨_, s⟩, _⟩ =>
         congrArg eOut (by cases h : (s.shareChan i).delivered <;>
           simp [vssSubInEquiv, VSSNetState.onInput, SmtState.input, smtRecv, VSSNetFin.withChan, h])
     · by_cases hi : i = dealer
@@ -914,8 +902,10 @@ theorem isOraclePPTOn_vssHyb_dispatch {n : ℕ} [NeZero n] {F G H S R Op : Type}
   have hch := (computable_net_shareChan n F G t).comp hstN
   have hrt : ComputableInPolyTime (recvTags (n := n) codec) (encFinFn n encSmtState)
       (encFinFn n (encSilentOption (encSilentOption encF))) :=
-    ComputableInPolyTime.finFn fun i => (computable_optionMap hdec).comp
-      (computable_smtRecv_fst.comp (ComputableInPolyTime.finFn_apply encSmtState i))
+    ComputableInPolyTime.finFn fun i =>
+      (computable_smtRecv_fst.comp
+        (ComputableInPolyTime.finFn_apply encSmtState i)).optionMapWithInput
+        (f := fun _ w => codec.dec w) (hdec.comp (.snd (encFinFn n encSmtState) encBits))
   have htag := (hC.comp hp).prod (((ComputableInPolyTime.fst (encFinite H) eN).comp hpr).prod
     (((computable_net_ofNet n F G t).comp hstN).prod
       ((hrt.comp hch).prod (ComputableInPolyTime.snd ePS (vssHybridNetPort n).query))))
@@ -932,7 +922,8 @@ theorem isOraclePPTOn_vssHyb_dispatch {n : ℕ} [NeZero n] {F G H S R Op : Type}
       (ComputableInPolyTime.const (encOut := eR) ack).prod
         (((ComputableInPolyTime.const (encOut := encFinite H) h').prod
           (computable_net_withChan (.const nf')
-            ((computable_chanOp_apply codec hdec op).comp (hch.comp (.fst eQ eRes))))).of_enc_eq
+            ((computable_chanOp_apply codec hdec.optionIsSome op).comp
+              (hch.comp (.fst eQ eRes))))).of_enc_eq
           (encD := eS) fun _ => by
             rw [heS, Equiv.apply_symm_apply]
             rfl)
@@ -981,7 +972,7 @@ theorem isOraclePPTOn_vssSub_dispatch {n : ℕ} [NeZero n] {F G H S R Op : Type}
           (vssSubInputPort n t decF decG).query).comp (.snd eIn pP.query))
       have hmem := (ComputableInPolyTime.of_finite (encOut := encBool)
         fun ci : Finset (Fin n) × Fin n => decide (ci.2 ∈ ci.1)).comp hCi
-      have hres := (computable_vssNet_onInput decF decG dealer codec hdec).comp
+      have hres := (computable_vssNet_onInput decF decG dealer codec hdec.optionIsSome).comp
         ((ComputableInPolyTime.snd eIn pP.query).prod hs)
       have hyes := ((ComputableInPolyTime.sumInl pP.reply pB.reply).comp
         ((ComputableInPolyTime.fst pP.reply eN).comp hres)).prod
