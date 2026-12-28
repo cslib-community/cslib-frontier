@@ -82,7 +82,7 @@ opposite strict signs at `x` and at `x` with bit `i` flipped. -/
 variable [DecidableEq ι]
 
 /-- Flipping bit `i` changes an affine form by `-2 aᵢ xᵢ`. -/
-private theorem affineForm_update_not (b : ℝ) (a : ι → ℝ) (i : ι) (x : ι → Bool) :
+theorem affineForm_update_not (b : ℝ) (a : ι → ℝ) (i : ι) (x : ι → Bool) :
     affineForm b a (update x i (!x i)) = affineForm b a x - 2 * a i * signVal (x i) := by
   unfold affineForm
   rw [← add_sum_erase _ _ (mem_univ i), ← add_sum_erase _ _ (mem_univ i)]
