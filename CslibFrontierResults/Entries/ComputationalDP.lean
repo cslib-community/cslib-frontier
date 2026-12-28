@@ -38,7 +38,16 @@ register_result "vadhan2016-computational-dp" where
     Cslib.Privacy.abs_roundToMultiple_sub_le,
     Cslib.Privacy.mem_circuitTests_Ico_of_monotone
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source audit by \
+    tholop-source-vadhan-computational-dp at commit c50b02185d65c510a3890ea8bb35a50287cc8872 \
+    (meaning hash 3f5585c550f28820; not human review): 6/6 SOURCE PASS against Salil Vadhan, \
+    The Complexity of Differential Privacy (August 9, 2016 tutorial manuscript PDF, SHA-256 \
+    f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692), §§10.1, 10.3, 10.4, \
+    printed pp. 78, 80, 81 (PDF pp. 79, 81, 82); verified all 10 registered theorems/corollaries, \
+    opened SuperPolynomial/Density/ComputationalDP/Basic/Negligible/Circuit definitions, model \
+    disclosures, standard-3 axioms [propext, Classical.choice, Quot.sound], and all 3 inline \
+    non-vacuous positive and falsification witnesses; full audit report embedded in PR body."
   scope := "Models computational ε-differential privacy (Vadhan2016 §10.1 Definition 10.1, \
     originally Beimel–Nissim–Omri 2008) for arbitrary PMF mechanism families \
     M n : D n → PMF (BitString (m n)) with polymorphic dataset types D n, polymorphic adjacency \
