@@ -18,6 +18,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.UnitUpperTriangular
 public import Mathlib.Algebra.MvPolynomial.Variables
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.MvPolynomial.WeightedDegrees
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.GrenetPermanent
 import CslibFrontier.Tactic.TotalDegree
 
@@ -254,7 +255,7 @@ scoped grind_pattern totalDegree_ikPolyMatrix_le_one => P.ikPolyMatrix a b
 
 /-! ### Path-sum evaluation and determinant identity -/
 
-private def pathSumsAt [CommSemiring R] (P : MatrixABP R n m) (x : Fin n → R) :
+private noncomputable def pathSumsAt [CommSemiring R] (P : MatrixABP R n m) (x : Fin n → R) :
     (k : ℕ) → k < m + 1 → R
   | 0, _ => 1
   | k + 1, hk =>
@@ -263,7 +264,7 @@ private def pathSumsAt [CommSemiring R] (P : MatrixABP R n m) (x : Fin n → R) 
         (P.edge ⟨⟨j.val, Nat.lt_trans j.isLt hk⟩, ⟨k + 1, hk⟩, j.isLt⟩).eval x
 
 /-- Total path weight from source `0` to vertex `v` in `P` at input `x`. -/
-def pathSums [CommSemiring R] (P : MatrixABP R n m) (x : Fin n → R)
+noncomputable def pathSums [CommSemiring R] (P : MatrixABP R n m) (x : Fin n → R)
     (v : Fin (m + 1)) : R :=
   P.pathSumsAt x v.val v.isLt
 
@@ -329,7 +330,7 @@ theorem pathSums_eq_single_add_vecMul [CommSemiring R] (P : MatrixABP R n m) (x 
         simp [P.adjMatrix_apply_of_lt x hilt]
 
 /-- Evaluation of a `MatrixABP` at `x`: the source-to-sink path sum `P.pathSums x (Fin.last m)`. -/
-@[expose] def eval [CommSemiring R] (P : MatrixABP R n m) (x : Fin n → R) : R :=
+@[expose] noncomputable def eval [CommSemiring R] (P : MatrixABP R n m) (x : Fin n → R) : R :=
   P.pathSums x (Fin.last m)
 
 /-- **Determinant evaluation identity**: over every commutative ring `R`, the source-to-sink path
@@ -810,70 +811,6 @@ end MatrixABP
 
 /-! ### Polynomial-size compilation for constant-degree and `arith-NC^0` polynomials -/
 
-private theorem sum_option_single_of_list {n : ℕ} {S : Finset (Fin n)} :
-    ∀ (L : List S) (k : ℕ), L.length ≤ k →
-      (∑ t : Fin k, match (if h : t.val < L.length then some L[t.val] else none) with
-        | none => (0 : Fin n →₀ ℕ) | some i => Finsupp.single i.val 1) =
-        (L.map fun i => Finsupp.single i.val 1).sum
-  | [], _, _ => by simp
-  | a :: tl, 0, hk => absurd hk (by simp)
-  | a :: tl, k' + 1, hk => by
-    rw [Fin.sum_univ_succ, List.map_cons, List.sum_cons]
-    simp only [Fin.val_zero, List.length_cons, Nat.zero_lt_succ, ↓reduceDIte,
-      List.getElem_cons_zero, Fin.val_succ, Nat.succ_lt_succ_iff, List.getElem_cons_succ]
-    exact congrArg (Finsupp.single a.val 1 + ·)
-      (sum_option_single_of_list tl k' (by simpa using hk))
-
-/-- Every polynomial of total degree `≤ d` depending only on variables in `S` has at most
-`(S.card + 1) ^ d` nonzero monomials in its support. -/
-theorem card_support_le_of_vars_subset {R : Type u} [CommSemiring R] {n d : ℕ}
-    {f : MvPolynomial (Fin n) R} {S : Finset (Fin n)}
-    (hdeg : f.totalDegree ≤ d) (hvars : MvPolynomial.vars f ⊆ S) :
-    f.support.card ≤ (S.card + 1) ^ d := by
-  let g : (Fin d → Option S) → (Fin n →₀ ℕ) := fun w =>
-    ∑ t : Fin d, match w t with | none => 0 | some i => Finsupp.single i.val 1
-  have hsurj : ∀ μ ∈ f.support, ∃ w : Fin d → Option S, g w = μ := fun μ hμ => by
-    have hsum : μ.sum (fun _ k => k) ≤ d := (MvPolynomial.le_totalDegree hμ).trans hdeg
-    have hsupp : ∀ i ∈ μ.support, i ∈ S := fun i hi =>
-      hvars ((MvPolynomial.mem_vars_iff_mem_support i).mpr ⟨μ, hμ, hi⟩)
-    let lst : List S := μ.support.attach.toList.flatMap fun ⟨i, hi⟩ =>
-      List.replicate (μ i) ⟨i, hsupp i hi⟩
-    have hlen : lst.length = μ.sum (fun _ k => k) := by
-      simp only [lst, List.length_flatMap, List.length_replicate, Finsupp.sum]
-      rw [Finset.sum_map_toList, Finset.sum_attach (s := μ.support) (f := fun i => μ i)]
-    refine ⟨fun t => if h : t.val < lst.length then some lst[t.val] else none, ?_⟩
-    dsimp only [g]
-    rw [sum_option_single_of_list lst d (by omega)]
-    ext i
-    have hlistSum : ∀ (L : List (Fin n →₀ ℕ)), (L.sum) i = (L.map (· i)).sum := fun L => by
-      induction L with
-      | nil => simp
-      | cons x xs ihL => simp [ihL]
-    have hflatSum : ∀ (L : List {x // x ∈ μ.support}),
-        ((L.flatMap fun a => List.replicate (μ a.val) (if a.val = i then 1 else 0)).sum) =
-          (L.map fun a => μ a.val * if a.val = i then 1 else 0).sum := fun L => by
-      induction L with
-      | nil => simp
-      | cons a tl ihL => simp [List.sum_append, ihL]
-    rw [hlistSum]
-    simp only [lst, List.map_flatMap, List.map_replicate, Finsupp.single_apply, eq_comm (a := i)]
-    rw [hflatSum, Finset.sum_map_toList,
-      Finset.sum_attach (s := μ.support) (f := fun j => μ j * if j = i then 1 else 0)]
-    by_cases hi : i ∈ μ.support
-    · rw [Finset.sum_eq_single i (fun j _ hj => by simp [hj]) (fun h => absurd hi h)]
-      simp
-    · rw [Finset.sum_eq_zero fun j hj => by
-        have hji : j ≠ i := fun h => hi (h ▸ hj)
-        simp [hji]]
-      exact (Finsupp.notMem_support_iff.mp hi).symm
-  have hsub : f.support ⊆ Finset.univ.image g := fun μ hμ =>
-    let ⟨w, hw⟩ := hsurj μ hμ
-    Finset.mem_image.mpr ⟨w, Finset.mem_univ _, hw⟩
-  calc
-    f.support.card ≤ (Finset.univ.image g).card := Finset.card_le_card hsub
-    _ ≤ (Finset.univ : Finset (Fin d → Option S)).card := Finset.card_image_le
-    _ = (S.card + 1) ^ d := by simp [Fintype.card_pi, Fintype.card_option]
-
 private noncomputable def monomialToList {n : ℕ} (μ : Fin n →₀ ℕ) : List (Fin n) :=
   μ.support.toList.flatMap fun i => List.replicate (μ i) i
 
@@ -913,7 +850,8 @@ theorem exists_matrixABP_of_vars_subset {R : Type u} [CommSemiring R] {n d : ℕ
       rw [length_monomialToList]
       exact (MvPolynomial.le_totalDegree (Finset.mem_toList.mp hμ)).trans hdeg
     have hcard : terms.length ≤ (S.card + 1) ^ d := by
-      simpa [terms, Finset.length_toList] using card_support_le_of_vars_subset hdeg hvars
+      simpa [terms, Finset.length_toList] using
+        Cslib.ForMathlib.MvPolynomial.card_support_le_of_vars_subset hdeg hvars
     exact Nat.add_le_add_right
       ((MatrixABP.termsExtra_le_of_length_le terms hlen).trans (Nat.mul_le_mul_right d hcard)) 1
   · rw [MatrixABP.eval_ofTerms, MvPolynomial.eval_eq']

@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Foundations.Data.Nat.PairIdx
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Tactic.EncLen
@@ -89,30 +90,11 @@ with `i < j`. -/
 @[expose] def strictUpperFlatIdx (i j : ℕ) : ℕ :=
   j * (j - 1) / 2 + i
 
-private theorem tri_succ (j : ℕ) : j * (j - 1) / 2 + j = (j + 1) * j / 2 := by
-  obtain ⟨q, hq⟩ := (Nat.even_mul_pred_self j).two_dvd
-  have hmul : (j + 1) * j = 2 * (q + j) := by
-    cases j with
-    | zero => omega
-    | succ t =>
-      simp at hq ⊢
-      nlinarith
-  rw [hq, hmul]
-  simp
-
-private theorem tri_mono {a b : ℕ} (hab : a ≤ b) : a * (a - 1) / 2 ≤ b * (b - 1) / 2 :=
-  Nat.div_le_div_right (Nat.mul_le_mul hab (Nat.sub_le_sub_right hab 1))
-
 /-- Column-major flat index `strictUpperFlatIdx i j` lies below `m * (m - 1) / 2` whenever
 `i < j < m`. -/
 theorem strictUpperFlatIdx_lt {m i j : ℕ} (hij : i < j) (hjm : j < m) :
-    strictUpperFlatIdx i j < m * (m - 1) / 2 := by
-  have h1 : j * (j - 1) / 2 + i < (j + 1) * j / 2 := by
-    rw [← tri_succ]
-    exact Nat.add_lt_add_left hij _
-  have h2 : (j + 1) * j / 2 ≤ m * (m - 1) / 2 := by
-    simpa [Nat.add_sub_cancel] using tri_mono (a := j + 1) (b := m) hjm
-  exact lt_of_lt_of_le h1 h2
+    strictUpperFlatIdx i j < m * (m - 1) / 2 :=
+  Nat.pairIdx_lt hij hjm
 
 /-- Canonical bijection between `StrictUpperIdx m` and `Fin (m * (m - 1) / 2)`. -/
 @[expose] noncomputable def strictUpperFlatEquiv (m : ℕ) :
@@ -120,24 +102,7 @@ theorem strictUpperFlatIdx_lt {m i j : ℕ} (hij : i < j) (hjm : j < m) :
   Equiv.ofBijective
     (fun p => ⟨strictUpperFlatIdx p.row.val p.col.val, strictUpperFlatIdx_lt p.lt p.col.isLt⟩)
     ((Fintype.bijective_iff_injective_and_card _).mpr ⟨fun p q h => by
-      have hv : strictUpperFlatIdx p.row.val p.col.val = strictUpperFlatIdx q.row.val q.col.val :=
-        congrArg Fin.val h
-      have hcol : p.col.val = q.col.val := by
-        rcases lt_trichotomy p.col.val q.col.val with hlt | heq | hgt
-        · exfalso
-          have h1 := strictUpperFlatIdx_lt p.lt hlt
-          have h2 : q.col.val * (q.col.val - 1) / 2 ≤ strictUpperFlatIdx q.row.val q.col.val :=
-            Nat.le_add_right _ _
-          omega
-        · exact heq
-        · exfalso
-          have h1 := strictUpperFlatIdx_lt q.lt hgt
-          have h2 : p.col.val * (p.col.val - 1) / 2 ≤ strictUpperFlatIdx p.row.val p.col.val :=
-            Nat.le_add_right _ _
-          omega
-      have hrow : p.row.val = q.row.val := by
-        simp only [strictUpperFlatIdx, hcol] at hv
-        omega
+      obtain ⟨hrow, hcol⟩ := Nat.pairIdx_inj p.lt q.lt (congrArg Fin.val h)
       exact StrictUpperIdx.ext (Fin.ext hrow) (Fin.ext hcol),
       by rw [card_strictUpperIdx, Fintype.card_fin]⟩)
 
@@ -926,21 +891,6 @@ private theorem isPPTOn_ikRandProgram {α : Type} {encIn : α ↪ List Bool}
     (by polytime) (by polytime) (by polytime) ?_
   exact computableInPolyTime_ikSimDetWord.comp (by polytime)
 
-private theorem list_take_drop_ofFn_two_mul {α : Type*} (c : ℕ) (f : Fin (2 * c) → α) :
-    (List.ofFn f).take c = List.ofFn (fun i : Fin c => f ⟨i.val, by omega⟩) ∧
-    (List.ofFn f).drop c = List.ofFn (fun i : Fin c => f ⟨c + i.val, by omega⟩) := by
-  constructor
-  · apply List.ext_getElem
-    · simp
-      omega
-    · intro i hi1 hi2
-      simp [List.getElem_take, List.getElem_ofFn]
-  · apply List.ext_getElem
-    · simp
-      omega
-    · intro i hi1 hi2
-      simp [List.getElem_drop, List.getElem_ofFn]
-
 private noncomputable def twoCountEquivPair (k : ℕ) (R : Type*) :
     (Fin (2 * ((k + 1) * k / 2)) → R) ≃
       (StrictUpperIdx (k + 1) → R) × (StrictUpperIdx (k + 1) → R) :=
@@ -960,7 +910,22 @@ private theorem split_ofFn_twoCount {p k : ℕ} (v : Fin (2 * ((k + 1) * k / 2))
     (List.ofFn fun j => (v j).val).drop c =
       List.ofFn (fun idx : Fin c => (rR ((strictUpperFlatEquiv (k + 1)).symm idx)).val) := by
   dsimp only
-  obtain ⟨htake, hdrop⟩ := list_take_drop_ofFn_two_mul ((k + 1) * k / 2) (fun j => (v j).val)
+  let c := (k + 1) * k / 2
+  have htake : (List.ofFn fun j : Fin (2 * c) => (v j).val).take c =
+      List.ofFn (fun idx : Fin c =>
+        (v (finSumFinEquiv (m := 2 * c) (n := 0)
+          (.inl (finProdFinEquiv ((0 : Fin 2), idx))))).val) := by
+    simpa using Cslib.ForMathlib.List.take_drop_ofFn_finSumFinEquiv
+      (trials := 2) (m := c) (mVer := 0) (fun j : Fin (2 * c) => (v j).val) 0
+  have hcongr : (List.ofFn fun j : Fin (2 * c) => (v j).val) =
+      List.ofFn (fun j : Fin (c + c) => (v (j.cast (Nat.two_mul c).symm)).val) :=
+    List.ofFn_congr (Nat.two_mul c) (fun j : Fin (2 * c) => (v j).val)
+  have hdrop : (List.ofFn fun j : Fin (2 * c) => (v j).val).drop c =
+      List.ofFn (fun idx : Fin c =>
+        (v ((finSumFinEquiv (.inr idx)).cast (Nat.two_mul c).symm)).val) := by
+    rw [hcongr]
+    exact Cslib.ForMathlib.List.drop_ofFn_finSumFinEquiv
+      (fun j : Fin (c + c) => (v (j.cast (Nat.two_mul c).symm)).val)
   constructor
   · rw [htake]
     congr 1
@@ -970,7 +935,7 @@ private theorem split_ofFn_twoCount {p k : ℕ} (v : Fin (2 * ((k + 1) * k / 2))
       Equiv.sumArrowEquivProdArrow_apply_fst]
     congr 1
     ext
-    simp [finSumFinEquiv]
+    simp [finSumFinEquiv, finProdFinEquiv]
   · rw [hdrop]
     congr 1
     funext idx
@@ -982,6 +947,7 @@ private theorem split_ofFn_twoCount {p k : ℕ} (v : Fin (2 * ((k + 1) * k / 2))
     simp only [Equiv.symm_trans_apply, Equiv.sumCongr_symm, Equiv.sumCongr_apply, Sum.map_inr,
       Equiv.symm_symm, Equiv.apply_symm_apply, finCongr_symm, finCongr_apply, Fin.val_cast,
       finSumFinEquiv_apply_right, Fin.val_natAdd]
+    rfl
 
 /-- **Zero-error decoding on every supported output** of the fair-coin PPT encoder
 `ikEncodeProgram`: `ikLinearDecodeWord` recovers `(P.eval x).val` with probability `1`. -/

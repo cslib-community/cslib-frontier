@@ -118,13 +118,11 @@ theorem card_strictUpperIdx (m : ℕ) : Fintype.card (StrictUpperIdx m) = m * (m
           · simp [p.col.isLt]
           · simp }
     rw [Fintype.card_congr e, Fintype.card_sum, ih, Fintype.card_fin, Nat.add_sub_cancel]
-    have hmul : k * (k - 1) + 2 * k = (k + 1) * k := by
+    have hmul : (k + 1) * k = k * (k - 1) + 2 * k := by
       cases k with
       | zero => simp
       | succ t => simp; ring
-    obtain ⟨q, hq⟩ := (Nat.even_mul_pred_self k).two_dvd
-    rw [hq, show (k + 1) * k = 2 * (q + k) by omega]
-    simp
+    rw [hmul, Nat.add_mul_div_left _ _ (by decide)]
 
 /-! ### Unit upper-triangular matrices and closed-form Neumann inverses -/
 
@@ -152,7 +150,7 @@ theorem IsUnitUpperTriangular.apply_of_lt {V : Type*} [Preorder V] [DecidableEq 
   exact h
 
 /-- The identity matrix is unit upper triangular. -/
-theorem IsUnitUpperTriangular.one {V : Type*} [Preorder V] [DecidableEq V] [Ring R] :
+theorem IsUnitUpperTriangular.one {V : Type*} [LT V] [DecidableEq V] [Ring R] :
     IsUnitUpperTriangular (1 : _root_.Matrix V V R) := fun _ _ _ => by
   simp
 

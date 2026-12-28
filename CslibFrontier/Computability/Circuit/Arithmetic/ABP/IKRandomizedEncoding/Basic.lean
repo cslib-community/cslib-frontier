@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ABP.Basic
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.UnitUpperTriangular
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.RingTheory.MvPolynomial.WeightedHomogeneous
+import CslibFrontier.Foundations.Data.MvPolynomial.WeightedDegrees
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import Mathlib.Tactic.Ring
@@ -101,8 +102,8 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.ABP
 
-open Cslib Cslib.Circuits.Arithmetic.Hierarchy Cslib.ForMathlib.Matrix Cslib.Probability
-  MvPolynomial
+open Cslib Cslib.Circuits.Arithmetic.Hierarchy Cslib.ForMathlib.Matrix
+  Cslib.ForMathlib.MvPolynomial Cslib.Probability MvPolynomial
 open scoped BigOperators Matrix
 
 universe u
@@ -685,68 +686,6 @@ abbrev IKVar (n m : ℕ) : Type := Fin n ⊕ StrictUpperIdx m ⊕ StrictUpperIdx
     have h := congrFun (congrFun (P.map_eval_ikPolyMatrix x) i) j
     simpa [ev, MvPolynomial.eval_rename, Function.comp_def] using h
   rw [ikEncPolyMatrix, Matrix.map_mul, Matrix.map_mul, hL, hM, hR, ikEncodeWith]
-
-private theorem weightedTotalDegree_add_le {σ : Type*} (w : σ → ℕ) {bound : ℕ}
-    {p q : MvPolynomial σ R}
-    (hp : p.weightedTotalDegree w ≤ bound) (hq : q.weightedTotalDegree w ≤ bound) :
-    (p + q).weightedTotalDegree w ≤ bound := by
-  classical
-  refine Finset.sup_le fun d hd => ?_
-  rcases Finset.mem_union.mp (MvPolynomial.support_add hd) with h | h
-  · exact (MvPolynomial.le_weightedTotalDegree w h).trans hp
-  · exact (MvPolynomial.le_weightedTotalDegree w h).trans hq
-
-private theorem weightedTotalDegree_sum_le {σ ι : Type*} (w : σ → ℕ) {bound : ℕ}
-    {s : Finset ι} {f : ι → MvPolynomial σ R}
-    (hf : ∀ i ∈ s, (f i).weightedTotalDegree w ≤ bound) :
-    (∑ i ∈ s, f i).weightedTotalDegree w ≤ bound := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp [MvPolynomial.weightedTotalDegree_zero]
-  | insert a s ha ih =>
-    rw [Finset.sum_insert ha]
-    exact weightedTotalDegree_add_le w (hf a (Finset.mem_insert_self a s))
-      (ih fun i hi => hf i (Finset.mem_insert_of_mem hi))
-
-private theorem weightedTotalDegree_mul_le {σ : Type*} (w : σ → ℕ) {b₁ b₂ : ℕ}
-    {p q : MvPolynomial σ R}
-    (hp : p.weightedTotalDegree w ≤ b₁) (hq : q.weightedTotalDegree w ≤ b₂) :
-    (p * q).weightedTotalDegree w ≤ b₁ + b₂ := by
-  classical
-  refine Finset.sup_le fun d hd => ?_
-  obtain ⟨⟨d₁, d₂⟩, hmem, rfl⟩ := Finset.mem_image.mp (MvPolynomial.support_mul p q hd)
-  rcases Finset.mem_product.mp hmem with ⟨hd₁, hd₂⟩
-  dsimp only [Function.uncurry]
-  rw [map_add]
-  exact Nat.add_le_add ((MvPolynomial.le_weightedTotalDegree w hd₁).trans hp)
-    ((MvPolynomial.le_weightedTotalDegree w hd₂).trans hq)
-
-private theorem weightedTotalDegree_C_le {σ : Type*} (w : σ → ℕ) (c : R) (bound : ℕ) :
-    (C c : MvPolynomial σ R).weightedTotalDegree w ≤ bound := by
-  refine Finset.sup_le fun d hd => ?_
-  have hd0 : d = 0 := Finset.mem_singleton.mp (MvPolynomial.support_monomial_subset hd)
-  subst hd0
-  simp
-
-private theorem weightedTotalDegree_X_le {σ : Type*} (w : σ → ℕ) (v : σ) {bound : ℕ}
-    (hv : w v ≤ bound) : (X v : MvPolynomial σ R).weightedTotalDegree w ≤ bound := by
-  refine Finset.sup_le fun d hd => ?_
-  have hd0 : d = Finsupp.single v 1 :=
-    Finset.mem_singleton.mp (MvPolynomial.support_monomial_subset hd)
-  subst hd0
-  simpa [Finsupp.weight_single] using hv
-
-private theorem weightedTotalDegree_le_totalDegree_mul {σ : Type*} (w : σ → ℕ) {b : ℕ}
-    (hw : ∀ v, w v ≤ b) (p : MvPolynomial σ R) :
-    p.weightedTotalDegree w ≤ p.totalDegree * b := by
-  refine Finset.sup_le fun d hd => ?_
-  calc
-    Finsupp.weight w d = ∑ v ∈ d.support, d v * w v := by
-      simp [Finsupp.weight_apply, Finsupp.sum]
-    _ ≤ ∑ v ∈ d.support, d v * b :=
-      Finset.sum_le_sum fun v _ => Nat.mul_le_mul_left _ (hw v)
-    _ = (d.sum fun _ e => e) * b := by rw [← Finset.sum_mul, Finsupp.sum]
-    _ ≤ p.totalDegree * b := Nat.mul_le_mul_right b (MvPolynomial.le_totalDegree hd)
 
 private theorem weightedTotalDegree_unitUpperMatrix_X_le {σ : Type*} (w : σ → ℕ)
     (f : StrictUpperIdx m → σ) {b : ℕ} (hf : ∀ p, w (f p) ≤ b) (i j : Fin m) :
