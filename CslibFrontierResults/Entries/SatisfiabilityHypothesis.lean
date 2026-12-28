@@ -372,12 +372,13 @@ register_result "sh-max-two-sat-search-approximation" where
       locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
   ]
   theorems := [Cslib.Complexity.maxTwoSAT_approximation_power_lower_bounds]
-  scope := "For approximation factors 1 ≤ r < (7/10)/(7/10 − 1/(30 · 2^77)) and powers \
+  scope := "For factors r < (7/10)/(7/10 − 1/(30 · 2^77)) and powers \
     0 < p < 1, the bounds exclude an assignment-valued r-approximation running in time \
     2^O((m + 1)^p) times a polynomial in binary input length, where m counts clauses with \
     multiplicity. The inputs are CNF formulas of width at most two. Under SH the search has \
     zero error, and under randomized SH it has error at most one third. The clock charges seed \
-    preparation and bounds the time on every seed. Output uses first-occurrence assignment bits."
+    preparation and bounds the time on every seed. Output uses first-occurrence assignment bits. \
+    A unit clause rules out factors below one even without a time bound."
 
 register_result "sharp-sh-three-occurrence-sharp-two-sat" where
   title := "The counting Satisfiability Hypothesis gives a bounded-degree #2SAT lower bound"

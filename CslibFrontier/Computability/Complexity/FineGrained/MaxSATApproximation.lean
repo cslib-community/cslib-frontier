@@ -30,6 +30,8 @@ polynomial-time score computation. Empty formulas are accepted directly.
 
 * `Cslib.Complexity.ApproximatesMaxSATInPowerExpTime.solves_gap`: solve a gap with completeness
   `c` and soundness `s` when `s < c / r` for approximation factor `r`.
+* `Cslib.Complexity.ApproximatesMaxSATInPowerExpTime.one_le_factor`: a successful approximation
+  must have factor at least one when unit clauses are allowed.
 * `Cslib.Complexity.ApproximatesMaxThreeSATInPowerExpTime.solves_gap`: the width-three case
   with perfect completeness.
 -/
@@ -51,6 +53,34 @@ factor in the encoded input length. -/
       r * (φ.length - φ.countUnsat (SAT.assignment φ w) : ℕ))
     encCNF encBits ε List.length p
 
+/-- A unit clause has optimum one. If some seed must succeed, the approximation factor is at
+least one, regardless of the search algorithm's time bound. -/
+theorem ApproximatesMaxSATInPowerExpTime.one_le_factor {k : ℕ} {r ε p : ℝ}
+    (h : ApproximatesMaxSATInPowerExpTime k r ε p) (hk : 1 ≤ k) (hε : ε < 1) : 1 ≤ r := by
+  classical
+  by_contra! hlt
+  let φ : CNF ℕ := [[(0, true)]]
+  have hwidth : ∀ c ∈ φ, c.length ≤ k := by
+    intro c hc
+    obtain rfl := List.mem_singleton.mp hc
+    exact hk
+  have hzero : φ.unsatVal = 0 := (CNF.unsatVal_eq_zero_iff φ).mpr ⟨fun _ => true, rfl⟩
+  have hlen : φ.length = 1 := rfl
+  have hfail (w : List Bool) : ¬ (φ.length : ℝ) * (1 - φ.unsatVal) ≤
+      r * (φ.length - φ.countUnsat (SAT.assignment φ w) : ℕ) := by
+    let score : ℕ := φ.length - φ.countUnsat (SAT.assignment φ w)
+    have hscore : (score : ℝ) ≤ 1 := by exact_mod_cast (Nat.sub_le _ _).trans_eq hlen
+    have hbound : r * (score : ℝ) < 1 := calc
+      _ ≤ max r 0 * (score : ℝ) := mul_le_mul_of_nonneg_right (le_max_left _ _) (by positivity)
+      _ ≤ max r 0 := mul_le_of_le_one_right (le_max_right _ _) hscore
+      _ < 1 := max_lt hlt zero_lt_one
+    simpa only [score, hzero, hlen, Nat.cast_one, sub_zero, one_mul] using hbound.not_ge
+  obtain ⟨_, _, ℓ, V, _, _, _, _, _, _, _, _, herr⟩ := h
+  have hbad := herr φ hwidth
+  rw [acceptCount_congr (W := fun _ => true) (fun w => decide_eq_true (hfail (V (φ, w)))) (ℓ φ),
+    acceptCount_true, Nat.cast_pow, Nat.cast_ofNat] at hbad
+  exact (not_le.mpr (mul_lt_of_lt_one_left (by positivity) hε)) hbad
+
 private def passesCutoff (num den : ℕ) (x : CNF ℕ × List Bool) : Bool :=
   x.1.isEmpty || decide (den * x.1.countUnsat (SAT.assignment x.1 x.2) < num * x.1.length)
 
@@ -67,11 +97,10 @@ private example : passesCutoff 1 2 ([[(42, true)]], [true]) = true ∧
 private theorem ApproximatesMaxSATInPowerExpTime.solves_gap_of_score_bounds
     {Q : PromiseProblem (CNF ℕ)} {k : ℕ} {r c s p : ℝ} {E : ErrorModel}
     (h : ApproximatesMaxSATInPowerExpTime k r E.yesErr p)
-    (hr : 1 ≤ r) (hs : s < 1) (hgap : s < c / r)
+    (hr : 0 < r) (hs : s < 1) (hgap : s < c / r)
     (hy : ∀ φ ∈ Q.yes, (∀ d ∈ φ, d.length ≤ k) ∧ φ.unsatVal ≤ 1 - c)
     (hn : ∀ φ ∈ Q.no, 1 - s ≤ φ.unsatVal) :
     SolvesWithErrorInPowerExpTime Q encCNF E List.length p := by
-  have hr_pos : 0 < r := zero_lt_one.trans_le hr
   obtain ⟨num, den, hden, hlow, hhigh⟩ :=
     exists_nat_div_nat_btwn (sub_pos.mpr hs) (show 1 - c / r < 1 - s by linarith)
   have hden_pos : (0 : ℝ) < den := Nat.cast_pos.mpr hden
@@ -87,7 +116,7 @@ private theorem ApproximatesMaxSATInPowerExpTime.solves_gap_of_score_bounds
     have hc : c ≤ 1 - φ.unsatVal := by linarith [(hy φ hφ).2]
     have hscore : (φ.length : ℝ) * c / r ≤
         φ.length - φ.countUnsat (SAT.assignment φ w) :=
-      (div_le_iff₀ hr_pos).mpr ((mul_le_mul_of_nonneg_left hc hm.le).trans
+      (div_le_iff₀ hr).mpr ((mul_le_mul_of_nonneg_left hc hm.le).trans
         (by simpa only [mul_comm] using hgood))
     have hcount : (φ.countUnsat (SAT.assignment φ w) : ℝ) ≤ (1 - c / r) * φ.length := by
       rw [sub_mul, one_mul, div_mul_eq_mul_div, mul_comm c]
@@ -112,10 +141,14 @@ private theorem ApproximatesMaxSATInPowerExpTime.solves_gap_of_score_bounds
 /-- When soundness is below completeness divided by `r`, a single approximation call solves
 the gap problem. On no-instances the score test rejects every returned assignment. -/
 theorem ApproximatesMaxSATInPowerExpTime.solves_gap {P : GapKSATSpec} {r p : ℝ} {E : ErrorModel}
-    (h : ApproximatesMaxSATInPowerExpTime P.width r E.yesErr p) (hr : 1 ≤ r)
+    (h : ApproximatesMaxSATInPowerExpTime P.width r E.yesErr p)
     (hgap : P.soundness < P.completeness / r) :
-    SolvesWithErrorInPowerExpTime (GapKSAT P) encCNF E List.length p :=
-  h.solves_gap_of_score_bounds hr (P.soundness_lt_completeness.trans_le P.completeness_le_one)
+    SolvesWithErrorInPowerExpTime (GapKSAT P) encCNF E List.length p := by
+  have hr : 0 < r := by
+    by_contra! hle
+    exact (not_lt_of_ge (div_nonpos_of_nonneg_of_nonpos P.completeness_pos.le hle))
+      (P.soundness_nonneg.trans_lt hgap)
+  exact h.solves_gap_of_score_bounds hr (P.soundness_lt_completeness.trans_le P.completeness_le_one)
     hgap (fun _ hφ => mem_yes_GapKSAT.mp hφ) (fun _ hφ => (mem_no_GapKSAT.mp hφ).2)
 
 /-- Max-3SAT search approximation specializes fixed-width Max-SAT to width three. -/
@@ -127,7 +160,7 @@ theorem ApproximatesMaxThreeSATInPowerExpTime.solves_gap {r s p : ℝ} {E : Erro
     (hr : 1 ≤ r) (hgap : s < 1 / r) :
     SolvesWithErrorInPowerExpTime (GapThreeSAT s) encCNF E List.length p := by
   have hs : s < 1 := hgap.trans_le ((div_le_iff₀ (zero_lt_one.trans_le hr)).mpr (by simpa using hr))
-  refine h.solves_gap_of_score_bounds hr hs hgap (fun φ hφ => ?_)
+  refine h.solves_gap_of_score_bounds (zero_lt_one.trans_le hr) hs hgap (fun φ hφ => ?_)
     (fun _ hφ => ((mem_no_GapThreeSAT hs).mp hφ).2)
   obtain ⟨hwidth, hsat⟩ := yes_GapThreeSAT (s := s) ▸ hφ
   exact ⟨hwidth, by simp [(CNF.unsatVal_eq_zero_iff φ).mpr hsat]⟩
