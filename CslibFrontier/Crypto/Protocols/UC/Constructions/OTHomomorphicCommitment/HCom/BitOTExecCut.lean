@@ -102,6 +102,9 @@ UC [Canetti2020] is claimed. The remaining restrictions are:
 
 * `Cslib.Crypto.Protocols.UC.adversaryRequestCostBounded_hComBitOTSimWord`: simulator
   ideal-network request-cost bound (no assumption on `cap`).
+* `Cslib.Crypto.Protocols.UC.protocolCap_fHComWord`,
+  `Cslib.Crypto.Protocols.UC.execCap_fHComWord_of_cost`: ideal-side `ProtocolCap` and `ExecCap`
+  bounds for arbitrary `sender` and `cap`.
 * `Cslib.Crypto.Protocols.UC.execCap_hComBitOTWordProtocol_of_cost`: real-side execution cap.
 * `Cslib.Crypto.Protocols.UC.hComBitOTWord_execCut_dummy_witness`,
   `Cslib.Crypto.Protocols.UC.hComBitOTWord_execCut_admissible_witness`,
@@ -465,7 +468,7 @@ theorem adversaryRequestCostBounded_hComBitOTSimWord (cap : ℕ → ℕ) :
 `absorbAdversary C S Z` has a polynomial-time computable unary `requestCost` bound, because every
 routed reply of `fHComWord` encodes in at most `2 * |q| + 7` bits. No computability or growth
 assumption on `cap` is required. -/
-private theorem protocolCap_fHComWord (sender : Fin 2) (cap : ℕ → ℕ) {Q R : Type}
+theorem protocolCap_fHComWord (sender : Fin 2) (cap : ℕ → ℕ) {Q R : Type}
     {S : ExecAdversary 2 HComInput HComOutput HComBackdoor (Option HComOutput) Q R}
     (C : Finset (Fin 2)) (Z : Environment 2 HComInput HComOutput Q R)
     (hcost : ∃ B : ℕ × List Bool → ℕ, ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
@@ -486,7 +489,7 @@ private theorem protocolCap_fHComWord (sender : Fin 2) (cap : ℕ → ℕ) {Q R 
 `AdversaryRequestCostBounded` simulator `S` carries full `Computational.ExecCap` against
 `(fHComWord sender cap).toProtocol` (#10521). No computability or growth assumption on `cap` is
 required. -/
-private theorem execCap_fHComWord_of_cost (sender : Fin 2) (cap : ℕ → ℕ) {Q R : Type}
+theorem execCap_fHComWord_of_cost (sender : Fin 2) (cap : ℕ → ℕ) {Q R : Type}
     {control : WordPort Q R}
     {S : ExecAdversary 2 HComInput HComOutput HComBackdoor (Option HComOutput) Q R}
     (hS : S.IsPPT hComIdealNetPort control)
