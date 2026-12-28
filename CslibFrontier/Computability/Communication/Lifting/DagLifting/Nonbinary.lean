@@ -19,8 +19,18 @@ import Mathlib.Tactic.Linarith
 /-!
 # Nonbinary index lifting for triangle DAGs
 
-This gives an explicit finite version of [DeRezendeVinyals2025, Theorem 11]
-for positive width, alphabet size and table length. We unfold subcube DAGs
+This gives an explicit finite version of the size bound (5) of
+[DeRezendeVinyals2025, Theorem 11] for positive width, alphabet size and
+table length. Equation (5) bounds the size of a triangle-DAG protocol for
+the lifted problem below by (m / (A |Σ| w log(mn)))^w for an absolute
+constant A. Our bound uses the bit length ⌊log₂(mn)⌋ + 1 of mn in place of
+log(mn). For mn ≥ 2 the bit length is at most 2 log₂(mn), and 2 ≤ 2^w, so
+`nonbinary_lifting` implies (5) with A = 288 and base-2 logarithms. For
+mn = 1 the source denominator vanishes, while the bit length is 1. The
+separate communication versus query complexity statement after (5) is
+not formalized here.
+
+We unfold subcube DAGs
 as `Narrow` proofs and work by contraposition. At each node we discard a
 small exceptional set on each side so that no rectangle with a hard
 partial assignment fits inside any triangle processed so far.
@@ -252,8 +262,11 @@ open Nonbinary in
 /-- Nonbinary index lifting. If no subcube proof uses width below w,
 the number of triangle-DAG nodes is at least half the w-th power of the
 table length divided by 72 times the alphabet size, w and the binary bit
-length of the total number of cells. This is [DeRezendeVinyals2025,
-Theorem 11] with an explicit constant and all nodes counted. -/
+length of the total number of cells. This is the size bound (5) of
+[DeRezendeVinyals2025, Theorem 11] with an explicit constant and all
+nodes counted. The bit length ⌊log₂(mn)⌋ + 1 replaces the source's
+log(mn); for mn ≥ 2 it is at most 2 log₂(mn), which gives (5) with
+A = 288. -/
 public theorem nonbinary_lifting {n m c s w : ℕ} {O : Type} {S : (Fin n → Fin c) → O → Prop}
     (hn : 0 < n) (hm : 0 < m) (hc : 0 < c) (hw : 0 < w)
     (p : Fin n → Fin c) (hard : ¬ Narrow S (w - 1) ∅ p)

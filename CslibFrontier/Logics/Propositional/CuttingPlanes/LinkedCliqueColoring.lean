@@ -183,13 +183,6 @@ allowed. This includes the defining clauses of AND and XOR gates. -/
   Ineq.relabel (Sum.map id Sum.inl) '' (CNF.coloring n r).toIneqs ∪
     {L | ∀ x q w, L.Holds (Sum.elim x (Sum.elim q (Sum.elim w (f x q w))))}
 
-private theorem relabel_square {U V S T : Type} (L : Ineq U)
-    (f : U → V) (g : V → T) (a : U → S) (b : S → T) (h : ∀ i, g (f i) = b (a i)) :
-    (L.relabel f).relabel g = (L.relabel a).relabel b := by
-  refine Ineq.ext ?_ rfl
-  simp only [Ineq.coeff_relabel, ← Finsupp.mapDomain_comp,
-    show g ∘ f = b ∘ a from funext h]
-
 /-- Every choice of helpers admits a refutation, by relabeling the original
 clique-coloring refutation and ignoring the extra assumptions. -/
 public theorem clique_helpers_refutable {n k r g : ℕ} (hr : r < k)
@@ -206,10 +199,12 @@ public theorem clique_helpers_refutable {n k r g : ℕ} (hr : r < k)
   refine ⟨s, ls, pr.mono ?_, one, len⟩
   rw [CNF.cliqueColoring, CNF.toIneqs_appendShared]
   rintro _ ⟨_, (⟨E, hE, rfl⟩ | ⟨F, hF, rfl⟩), rfl⟩
-  · exact .inl (.inl ⟨_, .inl ⟨E, hE, rfl⟩,
-      (relabel_square _ _ _ _ _ (fun i => by cases i <;> rfl)).symm⟩)
-  · exact .inl (.inr ⟨_, .inl ⟨F, hF, rfl⟩,
-      (relabel_square _ _ _ _ _ (fun i => by cases i <;> rfl)).symm⟩)
+  · refine .inl (.inl ⟨_, .inl ⟨E, hE, rfl⟩, ?_⟩)
+    rw [Ineq.relabel_relabel, Ineq.relabel_relabel]
+    exact congrArg (Ineq.relabel · E) (funext fun i => by cases i <;> rfl)
+  · refine .inl (.inr ⟨_, .inl ⟨F, hF, rfl⟩, ?_⟩)
+    rw [Ineq.relabel_relabel, Ineq.relabel_relabel]
+    exact congrArg (Ineq.relabel · F) (funext fun i => by cases i <;> rfl)
 
 private theorem helper_coeff {n k : ℕ} (f : (Fin k × Fin n → Bool) → Y → Bool)
     {E} (h : E ∈ cliqueWithHelpers f) :

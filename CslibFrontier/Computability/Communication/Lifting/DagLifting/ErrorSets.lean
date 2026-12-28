@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Communication.Lifting.DagLifting.Defs
 public import CslibFrontier.Computability.Communication.Lifting.Partition
+import CslibFrontier.Computability.Communication.Lifting.UpperTail
 import CslibFrontier.Computability.Communication.Lifting.WitnessCounting
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -32,19 +33,11 @@ binary `TriangleDag` solving `CnfSearch φ m` (`m = 2 ^ (1000 * K)`) [GargGoosKa
 
 ## Main definitions
 
-* `Cslib.Communication.Lifting.AlicePieceWitness`: witness of an `a_u`-maximal dense piece
-  containing `x`, with a width and density rate. The binary proof uses width `d / 46` and rate
-  `2 ^ (20 * K)`.
-* `Cslib.Communication.Lifting.smallTails`: inputs whose conditional upper tail is small for some
-  pin, for any finite family of pin predicates.
 * `Cslib.Communication.Lifting.ErrorPair`: cumulative Alice and Bob error sets at a node index.
 * `Cslib.Communication.Lifting.cumErrors`: cumulative Alice and Bob error sets up to node `u`.
 
 ## Main results
 
-* `Cslib.Communication.Lifting.card_smallTails_le`: a union bound on `smallTails` over the pins.
-* `Cslib.Communication.Lifting.le_mul_card_tail`: outside `smallTails`, every satisfied pin keeps a
-  large upper tail.
 * `Cslib.Communication.Lifting.cumErrors_mono`: cumulative error sets grow monotonically with `u`.
 * `Cslib.Communication.Lifting.cumErrors_card_le`: cardinality bounds on both cumulative error sets.
 * `Cslib.Communication.Lifting.stepNodeX_lookup_below`: dense `a_u`-maximal Alice piece witness.
@@ -248,23 +241,6 @@ private noncomputable def outerDecomp {n m : ℕ} (K thresh : ℕ)
 termination_by W.card
 decreasing_by exact card_lt_card (sdiff_ssubset dp.subset_dom dp.nonempty)
 
-/-- Witness of a dense Alice piece containing `x` on which `a_u` is maximized at `x`, with at
-most `w` fixed coordinates and density `rate` on the free ones. -/
-structure AlicePieceWitness {n m : ℕ} (w : ℕ) (rate : ℝ) (a_u : (Fin n → Fin m) → ℤ)
-    (dom : Finset (Fin n → Fin m)) (x : Fin n → Fin m) (p : Piece n m) : Prop where
-  /-- The piece is contained in the surviving Alice domain `dom`. -/
-  subset : p.P ⊆ dom
-  /-- The witness element `x` belongs to `p.P`. -/
-  mem : x ∈ p.P
-  /-- At most `w` coordinates are fixed. -/
-  card_le : p.I.card ≤ w
-  /-- Every element of `p.P` agrees with `p.α` on `p.I`. -/
-  fixed : ∀ z ∈ p.P, ∀ i ∈ p.I, z i = p.α i
-  /-- `p.P` is `rate`-dense on the free coordinates `p.Iᶜ`. -/
-  dense : IsDense rate p.Iᶜ p.P
-  /-- `a_u` attains its maximum on `p.P` at `x`. -/
-  max_weight : ∀ z ∈ p.P, a_u z ≤ a_u x
-
 /-- Output of `innerPeel`: a small error set `err` outside which every element `x ∈ W \ err`
 admits an `a_u`-maximal dense subpiece inside `q.P`. -/
 private structure InnerPeelResult {n m : ℕ} (K d thresh : ℕ) (a_u : (Fin n → Fin m) → ℤ)
@@ -412,44 +388,6 @@ private theorem subset_foldr_union {α β : Type*} [DecidableEq β]
     rcases List.mem_cons.1 hq with rfl | hrs
     · exact subset_union_left
     · exact (ih hrs).trans subset_union_right
-
-section UpperTails
-
-variable {T β : Type*} [Fintype T] [DecidableEq β] (Y : Finset β) (pin : T → β → Prop)
-  [∀ t, DecidablePred (pin t)] (f : β → ℤ) (M N : ℕ)
-
-/-- The inputs of `Y` that satisfy some pin `t` while fewer than `N / M` inputs of `Y` satisfy `t`
-with at least their score. -/
-def smallTails : Finset β :=
-  univ.biUnion fun t => {y ∈ Y | pin t y ∧ M * #{z ∈ Y | pin t z ∧ f y ≤ f z} < N}
-
-theorem smallTails_subset : smallTails Y pin f M N ⊆ Y := fun _ hy => by
-  obtain ⟨_, -, h⟩ := mem_biUnion.mp hy
-  exact (mem_filter.mp h).1
-
-/-- Each pin loses fewer than `N / M` inputs: all of them score at least the least one lost. -/
-theorem card_smallTails_le : M * #(smallTails Y pin f M N) ≤ Fintype.card T * N := by
-  calc M * #(smallTails Y pin f M N)
-      ≤ ∑ t, M * #{y ∈ Y | pin t y ∧ M * #{z ∈ Y | pin t z ∧ f y ≤ f z} < N} := by
-        rw [← mul_sum]
-        exact Nat.mul_le_mul_left _ card_biUnion_le
-    _ ≤ ∑ _t : T, N := sum_le_sum fun t _ => by
-        set B := {y ∈ Y | pin t y ∧ M * #{z ∈ Y | pin t z ∧ f y ≤ f z} < N}
-        rcases B.eq_empty_or_nonempty with h | h
-        · simp [h]
-        obtain ⟨y, hy, least⟩ := exists_min_image B f h
-        have sub : B ⊆ {z ∈ Y | pin t z ∧ f y ≤ f z} := fun z hz =>
-          mem_filter.mpr ⟨(mem_filter.mp hz).1, (mem_filter.mp hz).2.1, least z hz⟩
-        exact (Nat.mul_le_mul_left _ (card_le_card sub)).trans (mem_filter.mp hy).2.2.le
-    _ = Fintype.card T * N := by simp
-
-/-- Outside `smallTails`, every pin satisfied by `y` keeps at least `N / M` inputs of `Y` with
-score at least that of `y`. -/
-theorem le_mul_card_tail {y : β} (hy : y ∈ Y) (good : y ∉ smallTails Y pin f M N) {t : T}
-    (ht : pin t y) : N ≤ M * #{z ∈ Y | pin t z ∧ f y ≤ f z} :=
-  not_lt.mp fun lt => good (mem_biUnion.mpr ⟨t, mem_univ _, mem_filter.mpr ⟨hy, ht, lt⟩⟩)
-
-end UpperTails
 
 section NodeErrorSets
 

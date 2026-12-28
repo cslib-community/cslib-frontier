@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Lifting.AlphabetRange
-public import CslibFrontier.Computability.Communication.Lifting.DagLifting.ErrorSets
+public import CslibFrontier.Computability.Communication.Lifting.Partition
 public import CslibFrontier.Computability.Communication.Lifting.WitnessCounting
+import CslibFrontier.Computability.Communication.Lifting.UpperTail
 import Mathlib.Tactic.Positivity
 
 /-!
