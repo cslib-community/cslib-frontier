@@ -34,6 +34,14 @@ register_result "lpc10-excitation" where
     Cslib.LPC10.sum_pulse_sq,
     Cslib.DiscreteTime.sum_add_mul_fourierChar
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, passed the \
+    registered statements, the definitions, the 40 values and the entry at commit a5ed1e564427, \
+    in its third round. It read the page images of the standard in the first round and recomputed \
+    the numbers in the first two. It took the pitch table from the library, which it had checked \
+    for the entry `lpc10-stable-synthesis`. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23745#issuecomment-8141475186"
   scope := "The excitation values and the rule for the values that remain at the end of a period \
     are those of Section 3.8.1. The standard does not state the results. The first two theorems \
     are about a period with at least 20 samples that is as long as the one before it, with any \
