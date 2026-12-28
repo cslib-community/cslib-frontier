@@ -1013,6 +1013,15 @@ Kenneth J. Arrow and Gerard Debreu.
 *Econometrica* 22(3), 265–290, 1954. https://doi.org/10.2307/1907353 . Bibliographic metadata only (library key `ArrowDebreu1954`); the journal PDF was not directly inspected, so internal theorem and page locators remain `unverified` in the results registry.
 Cited for the Arrow–Debreu competitive equilibrium and Pareto optimality (First Welfare Theorem) foundations in [Basic.lean](../CslibFrontier/GameTheory/Market/Basic.lean).
 
+<a id="artsemyeu2026coupledflow"></a>
+## artsemyeu2026coupledflow
+
+Uladzislau Artsemyeu.
+*Low-Rank Cutting Planes versus Local Exclusion Sharing on Regular Exact Cover*.
+[Hexagon 2612.02891v1](https://hexagonmath.org/2612.02891v1) (bibliography key `Artsemyeu2026CoupledFlow`).
+Theorem 1.1 and §2 give the original family and exclusion-sharing rules used in [Exchange.lean](../CslibFrontier/Logics/Propositional/Algebraic/CoupledFlow/Exchange.lean).
+The bound on the number of rounds concerns semantic closure.
+
 <a id="asharovjainlopezalttromervaikuntanathanwichs2012"></a>
 ## asharovjainlopezalttromervaikuntanathanwichs2012
 
@@ -1305,6 +1314,7 @@ Scope note for `FourTypes/Basic.lean`, `FourTypes/Central.lean`, `FourTypes/Simp
 The earlier modules `IdemAlg.lean`, `Absorption/Taylor.lean`, and `Absorption.lean` do not prove those results themselves.
 Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean), [SymmetricAbsorption.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAbsorption.lean), [IdemAlg.lean](../CslibFrontier/Logics/Polymorphism/IdemAlg.lean), [Absorption/Taylor.lean](../CslibFrontier/Logics/Polymorphism/Absorption/Taylor.lean), [Absorption.lean](../CslibFrontier/Logics/Polymorphism/Absorption.lean), [Absorption/Binary.lean](../CslibFrontier/Logics/Polymorphism/Absorption/Binary.lean), [Cyclic/Smooth.lean](../CslibFrontier/Logics/Polymorphism/Cyclic/Smooth.lean), [Cyclic/Affine.lean](../CslibFrontier/Logics/Polymorphism/Cyclic/Affine.lean), [Cyclic.lean](../CslibFrontier/Logics/Polymorphism/Cyclic.lean), [FourTypes/Basic.lean](../CslibFrontier/Logics/Polymorphism/FourTypes/Basic.lean), [FourTypes/Central.lean](../CslibFrontier/Logics/Polymorphism/FourTypes/Central.lean), [FourTypes/Simple.lean](../CslibFrontier/Logics/Polymorphism/FourTypes/Simple.lean), [FourTypes.lean](../CslibFrontier/Logics/Polymorphism/FourTypes.lean), and [WNUHardness.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/WNUHardness.lean).
 Also cited as background in [Critical.lean](../CslibFrontier/Logics/Polymorphism/Critical.lean) for subalgebras, congruences, and subdirect products reused in `isCong_conAt_of_isRectangularAt` and `exists_inter_isCriticalRel_of_isSubdirectPi`, whereas D. Zhuk's *A Proof of the CSP Dichotomy Conjecture* (J. ACM 67(5), Art. 30, 2020, doi:10.1145/3402029, arXiv:1704.01914v11) motivates coordinate congruences and critical-relation decomposition and was not directly inspected in full text (so it was not added to `references.bib`, no exact Zhuk section/theorem/page locator is claimed, and `CriticalDecomp.lean` uses `original := true`).
+Also cited as background in [Bridge.lean](../CslibFrontier/Logics/Polymorphism/Bridge.lean) for subalgebras, congruences, subdirect products, and linked-relation absorption foundations reused in the congruence-bridge and critical-relation theorems, whereas D. Zhuk's *A Proof of the CSP Dichotomy Conjecture* (J. ACM 67(5), Art. 30, 2020, doi:10.1145/3402029, arXiv:1704.01914v11) motivates congruence bridges, critical-relation covers, and prime-linear critical-relation hyperplanes and was not directly inspected in full text (so it was not added to `references.bib`, no exact Zhuk section/theorem/page locator is claimed, and `CongBridge.lean` uses `original := true`).
 
 <a id="bartokrokhinwillard2017"></a>
 ## bartokrokhinwillard2017
@@ -3024,6 +3034,7 @@ Springer, 1981 (bibliography key `BurrisSankappanavar1981`). https://doi.org/10.
 Original Springer 1981 print pagination was not inspected locally.
 Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean) and [IdemAlg.lean](../CslibFrontier/Logics/Polymorphism/IdemAlg.lean).
 Also cited as background in [Critical.lean](../CslibFrontier/Logics/Polymorphism/Critical.lean) for universal-algebraic subalgebras, products, and congruences (no new locator beyond the inspected Chapter II entries above is claimed).
+Also cited as background in [Bridge.lean](../CslibFrontier/Logics/Polymorphism/Bridge.lean) for universal-algebraic subalgebras, products, and congruences (no new locator beyond the inspected Chapter II entries above is claimed).
 
 <a id="burrowswheeler94"></a>
 ## burrowswheeler94
@@ -8911,6 +8922,15 @@ Zeyong Li.
 Proceedings of the 56th Annual ACM Symposium on Theory of Computing (STOC 2024), 2000–2007, 2024; preprint arXiv:2310.17762 (bibliography key `Li2024`). https://doi.org/10.1145/3618260.3649615 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [Histree.lean](../CslibFrontier/Computability/Complexity/Classes/S2P/Histree.lean), [RangeAvoidance.lean](../CslibFrontier/Computability/Complexity/Classes/S2P/RangeAvoidance.lean), and [HistreeOrder.lean](../CslibFrontier/Computability/Complexity/Classes/L2P/HistreeOrder.lean) for the succinct GGM `Histree` description, deterministic symmetric selector, and single-valued `FS₂P` range avoidance.
 
+<a id="li2026synchronized"></a>
+## li2026synchronized
+
+Yangcheng Li.
+*Synchronized Algebraic Width, Case Rank, and the Power of Clause Exchange*.
+[Hexagon 2612.09224v1](https://hexagonmath.org/2612.09224v1) (bibliography key `Li2026Synchronized`).
+Definition 2.1 and §5 (Lemma 5.1, Theorem 5.2 and Corollary 5.3) motivate [Exchange.lean](../CslibFrontier/Logics/Propositional/Algebraic/CoupledFlow/Exchange.lean).
+The new argument uses surviving probes for exact cover and counts path supports directly, without invoking the full width characterization.
+
 <a id="libkin2004"></a>
 ## libkin2004
 
@@ -10610,6 +10630,22 @@ For a Boolean target, `δ = 1` gives a strict PTF and a majority of exactly `⌈
 Both statements use positive dimension as in the sampling argument.
 At `n = 0` the bound permits zero samples, which cannot approximate the constant one to strict error below one.
 [ODonnellSparseApproximation](../CslibFrontierResults/Entries/ODonnellSparseApproximation.lean) registers both results.
+§5.6, p. 135, Exercise 5.13 asks for a sparse PTF representing a DNF of size `s` (Definitions 4.1 and 4.3, pp. 93–94).
+[SparseThreshold](../CslibFrontier/Logics/Propositional/DNF/SparseThreshold.lean) treats each term as a system of singleton parity constraints, allowing repeated or contradictory literals.
+One minus twice the number of satisfied terms has the desired signs with margin at least one and Fourier one-norm at most `2s + 1`.
+Theorem 5.12 applied once to that function gives strict PTF sparsity at most `4n(2s + 1)²` for `n ≥ 1`, including the empty DNF.
+For `s ≥ 1` this is at most `36ns²`, proving both the cubic bound and the quadratic improvement in [ODonnellDNFSparseThreshold](../CslibFrontierResults/Entries/ODonnellDNFSparseThreshold.lean).
+§5.6, pp. 135–136, Exercise 5.15 uses the uniform truth tables of Exercise 1.7 (p. 35).
+[RandomThreshold](../CslibFrontier/Probability/BitString/RandomThreshold.lean) averages character products over a nonempty family `F` to obtain a symmetric kernel with diagonal one and off-diagonal squared sum `2ⁿ/|F| − 1`.
+For `n ≥ 1`, `0 < ε < 1` and `|F| ≥ (1 − ε²/(6n))2ⁿ`, a [Rademacher tail bound](../CslibFrontier/Probability/BitString/Rademacher/Tail.lean) gives failure probability at most `4⁻ⁿ` per input for interpolation to error below `ε`.
+A union bound gives uniform approximation with failure probability at most `2⁻ⁿ`.
+Taking `ε = 1/2` and all characters of degree at most `n/2 + √(n log(24n)/2)` gives a strict threshold representation with the same guarantee, using the natural logarithm.
+[ODonnellRandomThreshold](../CslibFrontierResults/Entries/ODonnellRandomThreshold.lean) registers all four parts.
+For Exercises 5.16 and 5.17 (§5.6, printed p. 136), [BerryEsseenBounds](../CslibFrontier/Foundations/Probability/BerryEsseenBounds.lean) extends the [Berry–Esseen cdf bound](../CslibFrontier/Foundations/Probability/BerryEsseen.lean) with universal constant 30, taking the normalization from §5.2, p. 119.
+For independent centered summands of total variance one, the error against a standard Gaussian is at most `30γ` on open lower half-lines and `60γ` on every interval, where `γ` sums the third absolute moments.
+The [cdf comparison](../CslibFrontier/Foundations/Probability/CDF.lean) uses continuity of probability from below on lower sets and allows atoms at interval endpoints.
+For independent summands with arbitrary means and total variance `V > 0`, the Gaussian with matching mean and variance gives cdf error at most `30/V^(3/2)` times the sum of the centered third absolute moments.
+The third moments in both exercises may be infinite, in which case the estimate is vacuous.
 §2.6, p. 64, Exercise 2.39 (`NS_δ[f] ≤ 2α` for all `δ ∈ [0, 1]`, for `f : {−1, 1}ⁿ → {−1, 1}` with `α = min(Pr[f = 1], Pr[f = −1])`).
 [Noise](../CslibFrontier/Foundations/BooleanAnalysis/Noise.lean) proves it for every `δ ≤ 1`, with `α` written as the relative Hamming distance to the nearer constant, as for Theorem 2.39 in [EdgeIsoperimetry](../CslibFrontier/Foundations/BooleanAnalysis/EdgeIsoperimetry.lean), and also bounds `NS_δ[f]` by twice the distance to either constant.
 §9.6, p. 270, Corollary 9.32: if `Var[f] ≥ 1/2`, some `S` with `0 < |S| ≤ O(I[f])` has squared Fourier coefficient at least exp(−O(I[f]²)), proved by taking `ε = 1/8` in Friedgut's Junta Theorem (p. 269), whose spectral half comes from the proof of Theorem 9.28 (pp. 268–269); and Remark 9.33: if `Var[f] < 1/2`, the squared empty coefficient is at least `1/2`.
