@@ -296,35 +296,35 @@ private theorem authWireStep_wordInv (D : AuthChanDomains) {L κ : ℕ} (C : Fin
   · exact hp
   on_goal 3 =>
     dsimp only [AuthChanState.onWire, AuthChanState.receiverTick, AuthWireQ.party]
-    rcases hc : p.candidate with _ | m <;> dsimp only <;> (try split_ifs) <;> simp only
-      [SigScript.run, fsigOnInput_one, SigSlots.onVerifier] <;> rcases hvo : e.verifyOut with
-      _ | (_ | _) <;> (try simp only [Option.map_none, Option.map_some, SigScript.run])
+    rcases hc : p.candidate with _ | m <;> split_ifs <;>
+      simp only [SigScript.run, fsigOnInput_one, SigSlots.onVerifier] <;>
+      rcases e.verifyOut with _ | (_ | _) <;>
+      (try simp only [Option.map_none, Option.map_some, SigScript.run])
   on_goal 2 =>
     dsimp only [AuthChanState.onWire, AuthChanState.senderTick, AuthWireQ.party]
-    rcases hpm : p.pending with _ | m <;> dsimp only
+    rcases hpm : p.pending with _ | m
     · exact hp
-    cases hkd : p.keyed <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> (try split_ifs) <;>
+    cases p.keyed <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> (try split_ifs) <;>
       simp only [SigScript.run, fsigOnInput_zero, SigSlots.onSigner] <;>
       rcases Option.eq_none_or_eq_some e.vk with hek | ⟨pk, hek⟩ <;>
       rcases Option.eq_none_or_eq_some e.sigOut with hes | ⟨σ, hes⟩ <;>
       (try rw [congrArg (Option.map SigOutput.key) hek]) <;>
       (try rw [congrArg (Option.map SigOutput.signature) hes]) <;>
-      (try simp only [Option.map_none, Option.map_some, SigScript.run,
-        AuthChanState.register, AuthState.input, AuthSlot.submit]) <;> (try split_ifs)
+      (try simp only [Option.map_none, Option.map_some, SigScript.run, AuthChanState.register,
+        AuthState.input, AuthSlot.submit]) <;> (try split_ifs)
   on_goal 1 =>
     dsimp only [AuthChanState.onWire, AuthChanState.onDeliver, AuthWireQ.party]
-    split_ifs <;> rcases hr : p.reg.slot.read with _ | pk <;> simp only [SigScript.run]
-  all_goals
-    refine ⟨fun w h => ?_, fun w h => ?_, fun m σ h => ?_, fun w h => ?_, fun w h => ?_,
-      fun w h => ?_, fun w h => ?_⟩ <;> first
-      | exact hp.1 _ h | exact hp.2.1 _ h | exact hp.2.2.1 _ _ h | exact hp.2.2.2.1 _ h
-      | exact hp.2.2.2.2.1 _ h | exact hp.2.2.2.2.2.1 _ h | exact hp.2.2.2.2.2.2 _ h
-      | exact Option.some.inj h ▸ hm _ _ rfl | exact (fsigOnInput_wordInv _ _ hp.2.2.2.2.2).2 w h
-      | exact Option.some.inj h ▸ hp.2.1 _ ‹p.pending = some _› | contradiction
-      | exact Option.some.inj h ▸ hp.2.2.2.1 _ ‹p.candidate = some _›
-      | exact Option.some.inj h ▸ hp.2.2.2.2.2.1 _ ‹e.vk = some _›
-      | exact ⟨(Prod.mk.inj (Option.some.inj h)).1 ▸ hp.2.1 _ ‹p.pending = some _›,
-          (Prod.mk.inj (Option.some.inj h)).2 ▸ hp.2.2.2.2.2.2 _ ‹e.sigOut = some _›⟩
+    split_ifs <;> rcases p.reg.slot.read with _ | pk <;> simp only [SigScript.run]
+  all_goals refine ⟨fun w h => ?_, fun w h => ?_, fun m σ h => ?_, fun w h => ?_,
+    fun w h => ?_, fun w h => ?_, fun w h => ?_⟩ <;> first
+    | exact hp.1 _ h | exact hp.2.1 _ h | exact hp.2.2.1 _ _ h | exact hp.2.2.2.1 _ h
+    | exact hp.2.2.2.2.1 _ h | exact hp.2.2.2.2.2.1 _ h | exact hp.2.2.2.2.2.2 _ h
+    | exact Option.some.inj h ▸ hm _ _ rfl | exact (fsigOnInput_wordInv _ _ hp.2.2.2.2.2).2 w h
+    | exact Option.some.inj h ▸ hp.2.1 _ ‹p.pending = some _› | contradiction
+    | exact Option.some.inj h ▸ hp.2.2.2.1 _ ‹p.candidate = some _›
+    | exact Option.some.inj h ▸ hp.2.2.2.2.2.1 _ ‹e.vk = some _›
+    | exact ⟨(Prod.mk.inj (Option.some.inj h)).1 ▸ hp.2.1 _ ‹p.pending = some _›,
+        (Prod.mk.inj (Option.some.inj h)).2 ▸ hp.2.2.2.2.2.2 _ ‹e.sigOut = some _›⟩
 
 private theorem sigRoutedNet_wordInv {L : ℕ} (C : Finset (Fin 2))
     (sq : RoutedNetQ 2 SigInput SigBackQ) (e : SigState)
@@ -335,16 +335,15 @@ private theorem sigRoutedNet_wordInv {L : ℕ} (C : Finset (Fin 2))
   rcases sq with ⟨i, inp⟩ | b
   · rw [sigRoutedNet_inl]
     split_ifs <;> first | exact fsigOnInput_wordInv i inp he | exact he
-  · rw [sigRoutedNet_inr]
-    have hb : (sigBackPort.query b).length ≤ L :=
+  · have hb : (sigBackPort.query b).length ≤ L :=
       Nat.le_trans (by enc_len [sigIdealNetPort, WordPort.sum]) hsq
-    cases b <;>
-      (try rcases fsigOnBackdoor_deliverVerify _ e with ⟨-, hv⟩ | ⟨_, _, _, -, hv⟩ <;> rw [hv]) <;>
-      (try rcases fsigOnBackdoor_deliverKeyGen _ e with hk | ⟨-, -, hk⟩ <;> rw [hk]) <;>
-      (try rcases fsigOnBackdoor_deliverSign _ e with hs | ⟨_, _, _, hs⟩ <;> rw [hs]) <;>
+    rcases e with ⟨⟨kg, ps, so, pv, vo⟩, sc, vk, sp, vt⟩
+    rw [sigRoutedNet_inr]
+    cases b <;> cases ps <;> cases pv <;> simp only [fsigOnBackdoor] <;> (try split_ifs) <;>
       refine ⟨fun _ hw => ?_, fun _ hw => ?_⟩ <;> first
-      | exact he.1 _ hw | exact Option.some.inj hw ▸ (Nat.le_add_right _ 2).trans hb
-      | exact he.2 _ hw | exact Option.some.inj hw ▸ (Nat.le_add_right _ 4).trans hb
+      | exact he.1 _ hw | exact he.2 _ hw
+      | exact Option.some.inj hw ▸ (Nat.le_add_right _ 2).trans hb
+      | exact Option.some.inj hw ▸ (Nat.le_add_right _ 4).trans hb
 
 private theorem authRealMachine_step_bounds (D : AuthChanDomains) {L κ rb : ℕ}
     (C : Finset (Fin 2)) (q : (Fin 2 × AuthInput) ⊕ AuthChanRealQ)
@@ -356,14 +355,13 @@ private theorem authRealMachine_step_bounds (D : AuthChanDomains) {L κ rb : ℕ
       (((authRealMachine D κ C).handle q).run ((p, e) : AuthChanState × SigState)))) :
     let iE := WordInterface.exec authPartyPort authChannelRealNetPort
     (iE.reply q x.1).length ≤ (encSigState e).length + 3 * L + 7 ∧
-      (encSigState x.2.2).length ≤
-        (encSigState e).length + 8 * L + 12 * (iE.request q).length + 24 ∧
+      (encSigState x.2.2).length ≤ (encSigState e).length + 20 * L + 24 ∧
       AuthWordInv L x.2.1 x.2.2 := by
   intro iE
   rw [ProbOracleComp.lowerWith_empty_eq_zero] at hx
   have take_pure {y} (h : ((authRealMachine D κ C).handle q).run (p, e) = pure y) : x = y :=
     OracleComp.eq_of_mem_supportWith_pure (h ▸ hx)
-  have hsame k : (encSigState e).length ≤ (encSigState e).length + 8 * L + 12 * k + 24 := by omega
+  have hsame : (encSigState e).length ≤ (encSigState e).length + 20 * L + 24 := by omega
   have hql (w : List Bool) : (authIn.query (.send w)).length = w.length + 1 := rfl
   have hcl : AuthWordInv L (p.clean D κ) e := by
     dsimp only [AuthWordInv, AuthChanState.clean]
@@ -375,49 +373,48 @@ private theorem authRealMachine_step_bounds (D : AuthChanDomains) {L κ rb : ℕ
     Sum.elim_inl, Sum.elim_inr] at hq ⊢
   · by_cases hi : i ∈ C
     · obtain rfl := take_pure (authRealMachine_handle_inl_of_mem D κ C hi inp (p, e))
-      exact ⟨Nat.zero_le _, hsame _, hp⟩
+      exact ⟨Nat.zero_le _, hsame, hp⟩
     · fin_cases i
       · obtain rfl := take_pure (authRealMachine_handle_sender D κ C hi inp p e)
         cases inp <;> first
-        | exact ⟨Nat.zero_le _, hsame _, hcl⟩
+        | exact ⟨Nat.zero_le _, hsame, hcl⟩
         | (dsimp only [authChanSend, AuthChanState.onSend, AuthChanState.fresh, SigScript.run]
            split_ifs <;> first
-           | exact ⟨Nat.zero_le _, hsame _, hcl⟩
+           | exact ⟨Nat.zero_le _, hsame, hcl⟩
            | exact ⟨Nat.zero_le _, Nat.le_trans (length_encSigState_fsigOnInput_le 0 .keyGen e)
                (show (encSigState e).length + 8 * 0 + 12 ≤ _ from by omega),
-             hcl.1, fun u hu => Option.some.inj hu ▸ Nat.le_trans
-               (by enc_len [authPartyPort, WordPort.party, hql]) hq,
-             hcl.2.2.1, hcl.2.2.2.1, hcl.2.2.2.2.1, fsigOnInput_wordInv 0 .keyGen hcl.2.2.2.2.2⟩)
+               hcl.1, fun _ hu => Option.some.inj hu ▸ Nat.le_trans
+                 (by enc_len [authPartyPort, WordPort.party, hql]) hq,
+               hcl.2.2.1, hcl.2.2.2.1, hcl.2.2.2.2.1, fsigOnInput_wordInv 0 .keyGen hcl.2.2.2.2.2⟩)
       · obtain rfl := take_pure (authRealMachine_handle_receiver D κ C hi inp p e)
-        refine ⟨?_, hsame _, hcl⟩
+        refine ⟨?_, hsame, hcl⟩
         cases inp <;> first
         | exact Nat.zero_le _
         | (rcases hl : (p.clean D κ).latched with _ | m
-           on_goal 2 => have hm : m.length ≤ L := hcl.2.2.2.2.1 m hl
+           on_goal 2 => have hm := hcl.2.2.2.2.1 m hl
            all_goals enc_len [AuthChanState.output, authPartyPort, WordPort.party, authIn, hl])
   · obtain rfl := take_pure (authRealMachine_handle_inr_inl D κ C i inp p e)
-    exact ⟨show 1 ≤ _ from by omega, hsame _, hp⟩
+    exact ⟨show 1 ≤ _ from by omega, hsame, hp⟩
   · obtain rfl := take_pure (authRealMachine_handle_net D κ C (.inl (.inl aq)) p e)
     have hr := length_authIdealNetPort_reply_authRouted_le D.key C aq (p.clean D κ).reg hcl.1
     refine ⟨by enc_len [authChanStep, authChannelRealNetPort, Computational.outerNetPort,
-      WordPort.sum, authChanRawPort], hsame _, fun w h => ?_, hcl.2⟩
+      WordPort.sum, authChanRawPort], hsame, fun w h => ?_, hcl.2⟩
     rcases authRouted_slot_msg_cases D.key C aq _ w h with hrw | ⟨_, rfl, _⟩ <;> first
     | exact hcl.1 w hrw
     | exact Nat.le_trans (by enc_len [authChannelRealNetPort, Computational.outerNetPort,
         WordPort.sum, authChanRawPort, authIdealNetPort, authPartyPort, WordPort.party, hql]) hq
   · obtain rfl := take_pure (authRealMachine_handle_net D κ C (.inl (.inr wq)) p e)
-    dsimp only [authChanStep]
     exact ⟨(authWireReply_le D (L := L) (κ := κ) wq p hp.2.2.1).trans (by omega),
       (authWireStep_sig_le D (L := L) (κ := κ) C wq p e hp.1 hp.2.1).trans (by omega),
       authWireStep_wordInv D C wq (p.clean D κ) e hq hcl⟩
   · obtain rfl := take_pure (authRealMachine_handle_net D κ C (.inr sq) p e)
     obtain ⟨hsr, hss⟩ := length_sigIdealNetPort_sigRoutedNet_le C sq e
-    have hsq := (by enc_len [authChannelRealNetPort, Computational.outerNetPort, WordPort.sum] :
-      (sigIdealNetPort.query sq).length ≤ (authChannelRealNetPort.query (.inr (.inr sq))).length)
+    have hsq : (sigIdealNetPort.query sq).length ≤ L := Nat.le_trans
+      (by enc_len [authChannelRealNetPort, Computational.outerNetPort, WordPort.sum]) hq
     dsimp only [authChanStep, sigIdealNetPort, WordPort.sum] at hsr ⊢
     exact ⟨by enc_len [authChannelRealNetPort, Computational.outerNetPort, WordPort.sum],
       hss.trans (by omega), hp.1, hp.2.1, hp.2.2.1, hp.2.2.2.1, hp.2.2.2.2.1,
-      sigRoutedNet_wordInv C sq e hp.2.2.2.2.2 (hsq.trans hq)⟩
+      sigRoutedNet_wordInv C sq e hp.2.2.2.2.2 hsq⟩
 
 /-- Real-side `Computational.ProtocolCap` for `compose (authChannelProtocol D) fsig.toProtocol`
 against arbitrary domains `D`, every `AdversaryRequestCostBounded` adversary `A`, and every
@@ -436,14 +433,13 @@ theorem protocolCap_authChannel_of_cost (D : AuthChanDomains)
   obtain ⟨B, hB, hAbs⟩ :=
     hasPolyRequestCost_absorbAdversary authPartyPort authChannelRealNetPort control hACost C Z hZ
   let L (e : EnvParam) := B (e.secParam, e.aux)
-  let G (e : EnvParam) := 8 * L e + 24
+  let G (e : EnvParam) := 20 * L e + 24
   let cap (e : EnvParam) := 18 + L e * G e + 3 * L e + 7
-  refine ⟨cap, by realize_ppt [cap, G, L], fun e State oracle sO s0 hs0 => ?_⟩
+  refine ⟨cap, by realize_ppt [cap, G, L], fun e _ oracle sO s0 hs0 => ?_⟩
   let iE := WordInterface.exec authPartyPort authChannelRealNetPort
-  have hrec {α : Type} {prog : ProbOracleComp
-      (protocolSpec 2 AuthInput (List Bool) AuthChanRealQ AuthChanRealR) α} {k : ℕ}
+  have hrec {α : Type} {prog : ProbOracleComp _ α} {k : ℕ}
       (hk : OracleComp.IsCostBounded iE.requestCost prog k) :
-      ∀ (s : AuthChanState × SigState) (t : State),
+      ∀ (s : AuthChanState × SigState) (t : _),
         AuthWordInv (L e) s.1 s.2 → (encSigState s.2).length + k * G e ≤ 18 + L e * G e →
         RepliesFitOn (authRealMachine D e.secParam C) WordInterface.empty
           iE e.replyBound (cap e) oracle prog s t := by
@@ -460,28 +456,27 @@ theorem protocolCap_authChannel_of_cost (D : AuthChanDomains)
           rw [Nat.add_mul (L e) 1, Nat.one_mul]
           have : 18 < G e := Nat.lt_of_lt_of_le (by decide) (Nat.le_add_left 24 _)
           omega
-        have hr : r ≤ L e := by
-          have := Nat.lt_of_mul_lt_mul_right h1
-          omega
-        refine .query (fun x hx => (authRealMachine_step_bounds D C q s.1 s.2 hinv hr
-          (ProbOracleComp.mem_support_of_mem oracle hx)).1.trans (by
+        have hr : m + (r + 1) ≤ L e := Nat.lt_succ_iff.mp (Nat.lt_of_mul_lt_mul_right h1)
+        have hstep {x} (hx : x ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty
+            e.replyBound (((authRealMachine D e.secParam C).handle q).run s))) :=
+          authRealMachine_step_bounds D C q s.1 s.2 hinv
+            (Nat.le_trans (Nat.le_succ _) ((Nat.le_add_left _ m).trans hr)) hx
+        refine .query (fun x hx => (hstep (ProbOracleComp.mem_support_of_mem oracle hx)).1.trans
+          (by
+            have := Nat.le_trans (Nat.le_add_right _ _) hs
             dsimp only [cap]
             omega)) fun x hx => ?_
-        obtain ⟨_, hst, hinv'⟩ := authRealMachine_step_bounds D C q s.1 s.2 hinv hr
-          (ProbOracleComp.mem_support_of_mem oracle hx)
+        obtain ⟨_, hst, hinv'⟩ := hstep (ProbOracleComp.mem_support_of_mem oracle hx)
+        have hm1 := Nat.mul_le_mul_right (G e) (show m + 1 ≤ m + (r + 1) by omega)
+        rw [Nat.add_mul, Nat.one_mul] at hm1
         refine ih x.1.1 x.1.2 x.2 hinv' ?_
-        change (encSigState x.1.2.2).length ≤ (encSigState s.2).length + 8 * L e + 12 * r + 24
-          at hst
-        have hrG : 12 * r ≤ r * G e := Nat.mul_comm 12 r ▸
-          Nat.mul_le_mul_left r (Nat.le_trans (by decide) (Nat.le_add_left 24 _))
-        rw [Nat.add_mul, Nat.add_mul, Nat.one_mul] at hs
-        dsimp only [G] at hs hrG hst ⊢
+        dsimp only [G] at hm1 hs ⊢
         omega
-  have hs0' : s0 = ({ reg := { secParam := e.secParam } },
+  obtain rfl : s0 = ({ reg := { secParam := e.secParam } },
       { signerCorrupt := decide ((0 : Fin 2) ∈ C) }) :=
     (PMF.mem_support_pure_iff _ _).mp (authRealMachine_init D e.secParam C ▸ hs0)
-  refine hrec (hAbs e.secParam e.aux) s0 sO (by simp [AuthWordInv, hs0']) ?_
-  rw [hs0', length_encSigState]
+  refine hrec (hAbs e.secParam e.aux) _ sO (by simp [AuthWordInv]) ?_
+  rw [length_encSigState]
   enc_len [L]
 
 /-- Real-side `Computational.ExecCap` for `compose (authChannelProtocol D) fsig.toProtocol` against

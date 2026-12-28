@@ -32,6 +32,8 @@ machine formulation of [Canetti2020] is claimed.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.authRouted_slot_msg_cases`: single-step origin of `slot.msg` in
+  `authRouted` from either prior state or a valid `.send` query.
 * `Cslib.Crypto.Protocols.UC.protocolCap_fauth_of_length`: `ProtocolCap` for every adversary and
   environment when `dom` is polynomially length-bounded.
 * `Cslib.Crypto.Protocols.UC.protocolCap_fauth_of_cost`,

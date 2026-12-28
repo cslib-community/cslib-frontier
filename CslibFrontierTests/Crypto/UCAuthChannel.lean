@@ -1247,6 +1247,17 @@ example (C : Finset (Fin 2)) :
     fun h => hNoSim h.2.1,
     fun h => hNoComp h.2.1⟩
 
+/-- Direct `authRouted_slot_msg_cases` exercise: a domain-rejected `.send` never populates an
+initially empty `slot.msg`. -/
+example (dom : ℕ → List Bool → Bool) (C : Finset (Fin 2)) (i : Fin 2) (w : List Bool)
+    (hreject : dom 0 w = false)
+    (hmsg : (authRouted dom C (.inl (i, .send w)) { secParam := 0 }).2.slot.msg = some w) :
+    False := by
+  rcases authRouted_slot_msg_cases dom C (.inl (i, .send w)) { secParam := 0 } w hmsg with
+    h | ⟨_, _, hd⟩
+  · cases h
+  · exact absurd (hreject.symm.trans hd) Bool.false_ne_true
+
 end ExecCut
 
 end CslibFrontierTests.Crypto.UCAuthChannel
