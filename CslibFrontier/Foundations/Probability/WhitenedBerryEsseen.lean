@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
+import CslibFrontier.Foundations.Probability.ConvexTest
 import CslibFrontier.Foundations.Probability.ProductBerryEsseen
 import Mathlib.Analysis.Normed.Module.Normalize
 
@@ -30,6 +31,8 @@ needs no assumption on dependence among the coordinates.
 ## Main results
 
 * `sum_integral_sq_inner_inv_sqrt` computes the normalized directional second moment.
+* `berryEsseen_sum_of_isotropic_halfspaces` reduces the general estimate to finite
+  systems of linear inequalities for sums with identity covariance.
 * `berryEsseen_sum_of_iIndepFun_whitened` bounds the error on any measurable convex
   event by 60 times the sum of the whitened third absolute moments.
 * `berryEsseen_sum_mem_slab` gives the same bound for slabs in any direction
@@ -106,6 +109,64 @@ private theorem directional_second_moments (hind : iIndepFun X P)
   change ∫ ω, ⟪t, X j ω⟫ ∂P = 0
   rw [integral_inner ((hL2 j).integrable one_le_two), hmean, inner_zero_right]
 
+private theorem whitened_data (hind : iIndepFun X P)
+    (hL3 : ∀ j, MemLp (X j) 3 P) (hmean : ∀ j, ∫ ω, X j ω ∂P = 0)
+    (hcov : ∀ i k, cov[fun ω => (∑ j, X j ω) i, fun ω => (∑ j, X j ω) k; P] = S i k)
+    (hS : IsUnit S) {U : Set (EuclideanSpace ℝ ι)} (hU : MeasurableSet U) :
+    let A := toEuclideanCLM (𝕜 := ℝ) (CFC.sqrt S)
+    let Y := fun j ω => toEuclideanCLM (𝕜 := ℝ) (CFC.sqrt S)⁻¹ (X j ω)
+    iIndepFun Y P ∧ (∀ j, MemLp (Y j) 3 P) ∧ (∀ j, ∫ ω, Y j ω ∂P = 0) ∧
+      (∀ t, ∑ j, ∫ ω, ⟪t, Y j ω⟫ ^ 2 ∂P = ‖t‖ ^ 2) ∧
+      P.real {ω | ∑ j, X j ω ∈ U} - (multivariateGaussian 0 S).real U =
+        P.real {ω | ∑ j, Y j ω ∈ A ⁻¹' U} - (stdGaussian _).real (A ⁻¹' U) := by
+  have : IsProbabilityMeasure P := hind.isProbabilityMeasure
+  obtain ⟨hp, hv⟩ := directional_second_moments hind
+    (fun j => (hL3 j).mono_exponent (by norm_num)) hmean hcov hS
+  let A := toEuclideanCLM (𝕜 := ℝ) (CFC.sqrt S)
+  let W := toEuclideanCLM (𝕜 := ℝ) (CFC.sqrt S)⁻¹
+  refine ⟨hind.comp (fun _ => W) (fun _ => W.continuous.measurable),
+    fun j => (hL3 j).continuousLinearMap_comp W, fun j => ?_,
+    sum_integral_sq_inner_inv_sqrt hp hv, ?_⟩
+  · rw [W.integral_comp_comm ((hL3 j).integrable (by norm_num)), hmean, map_zero]
+  have eq : multivariateGaussian 0 S = (stdGaussian (EuclideanSpace ℝ ι)).map A := by
+    simp [multivariateGaussian, A]
+  rw [eq, map_measureReal_apply A.continuous.measurable hU]
+  simp only [A, Set.preimage, Set.mem_ofPred, ← map_sum, sqrt_inv_sqrt_apply hp]
+
+/-- **Reduction to finite systems of linear inequalities**. To prove a convex-set
+Berry–Esseen bound with coefficient `C` in a given dimension, it suffices to prove
+it for isotropic sums on intersections of finitely many closed halfspaces. The
+covariance normalization and passage to measurable convex tests cost no factor.
+The required isotropic estimate is a hypothesis, including for dependent coordinates. -/
+theorem berryEsseen_sum_of_isotropic_halfspaces {C : ℝ}
+    (htest : ∀ Y : κ → Ω → EuclideanSpace ℝ ι, iIndepFun Y P → (∀ j, MemLp (Y j) 3 P) →
+      (∀ j, ∫ ω, Y j ω ∂P = 0) → (∀ u, ∑ j, ∫ ω, ⟪u, Y j ω⟫ ^ 2 ∂P = ‖u‖ ^ 2) →
+      ∀ t : Finset ((EuclideanSpace ℝ ι →L[ℝ] ℝ) × ℝ),
+        |P.real {ω | ∀ a ∈ t, a.1 (∑ j, Y j ω) ≤ a.2} -
+          (stdGaussian _).real {x | ∀ a ∈ t, a.1 x ≤ a.2}| ≤ C * ∑ j, ∫ ω, ‖Y j ω‖ ^ 3 ∂P)
+    (hind : iIndepFun X P) (hL3 : ∀ j, MemLp (X j) 3 P) (hmean : ∀ j, ∫ ω, X j ω ∂P = 0)
+    (hcov : ∀ i k, cov[fun ω => (∑ j, X j ω) i, fun ω => (∑ j, X j ω) k; P] = S i k)
+    (hS : IsUnit S) {U : Set (EuclideanSpace ℝ ι)} (hc : Convex ℝ U) (hU : MeasurableSet U) :
+    |P.real {ω | ∑ j, X j ω ∈ U} - (multivariateGaussian 0 S).real U| ≤
+      C * ∑ j, ∫ ω, ‖toEuclideanCLM (𝕜 := ℝ) (CFC.sqrt S)⁻¹ (X j ω)‖ ^ 3 ∂P := by
+  have : IsProbabilityMeasure P := hind.isProbabilityMeasure
+  let A := toEuclideanCLM (𝕜 := ℝ) (CFC.sqrt S)
+  let Y := fun j ω => toEuclideanCLM (𝕜 := ℝ) (CFC.sqrt S)⁻¹ (X j ω)
+  obtain ⟨hy, hl, hm, hv, he⟩ := whitened_data hind hL3 hmean hcov hS hU
+  have hs : AEMeasurable (fun ω => ∑ j, Y j ω) P :=
+    (memLp_finsetSum univ fun j _ => hl j).aemeasurable
+  have hu := hU.preimage A.continuous.measurable
+  rw [he]
+  change |P.real ((fun ω => ∑ j, Y j ω) ⁻¹' (A ⁻¹' U)) - (stdGaussian _).real (A ⁻¹' U)| ≤ _
+  rw [← map_measureReal_apply_of_aemeasurable hs hu]
+  refine abs_measureReal_sub_le_of_halfspaces (hc.linear_preimage A.toLinearMap) hu fun t => ?_
+  have ht : MeasurableSet {x | ∀ a ∈ t, a.1 x ≤ a.2} := by
+    simp only [Set.ofPred_forall]
+    exact MeasurableSet.biInter t.countable_toSet fun a _ =>
+      (isClosed_le a.1.continuous continuous_const).measurableSet
+  rw [map_measureReal_apply_of_aemeasurable hs ht]
+  exact htest Y hy hl hm hv t
+
 private theorem comparison_of_whitened_sections {δ : Type*} {u : δ → EuclideanSpace ℝ ι}
     (hu : Orthonormal ℝ u) (hind : iIndepFun X P)
     (hL3 : ∀ j, MemLp (X j) 3 P) (hmean : ∀ j, ∫ ω, X j ω ∂P = 0)
@@ -119,28 +180,17 @@ private theorem comparison_of_whitened_sections {δ : Type*} {u : δ → Euclide
     |P.real {ω | ∑ j, X j ω ∈ U} - (multivariateGaussian 0 S).real U| ≤
       60 * ∑ j, ∫ ω, ‖toEuclideanCLM (𝕜 := ℝ) (CFC.sqrt S)⁻¹ (X j ω)‖ ^ 3 ∂P := by
   have : IsProbabilityMeasure P := hind.isProbabilityMeasure
-  obtain ⟨hp, hv⟩ := directional_second_moments hind
-    (fun j => (hL3 j).mono_exponent (by norm_num)) hmean hcov hS
-  let A := toEuclideanCLM (𝕜 := ℝ) (CFC.sqrt S)
-  let W := toEuclideanCLM (𝕜 := ℝ) (CFC.sqrt S)⁻¹
-  let Y (j : κ) (ω : Ω) := W (X j ω)
-  have hy : iIndepFun Y P := hind.comp (fun _ => W) (fun _ => W.continuous.measurable)
+  obtain ⟨hy, hl, hzero, hv, he⟩ := whitened_data hind hL3 hmean hcov hS hU
+  let Y := fun j ω => toEuclideanCLM (𝕜 := ℝ) (CFC.sqrt S)⁻¹ (X j ω)
   have hsum : iIndepFun (fun i ω => ⟪u i, ∑ j, Y j ω⟫) P := by
     simpa only [map_sum] using hi
   have hm (i j) : ∫ ω, ⟪u i, Y j ω⟫ ∂P = 0 := by
-    have hj := (hL3 j).integrable (by norm_num)
-    rw [integral_inner (W.integrable_comp hj), W.integral_comp_comm hj, hmean, map_zero,
-      inner_zero_right]
+    rw [integral_inner ((hl j).integrable (by norm_num)), hzero, inner_zero_right]
   have hvar (i) : ∑ j, ∫ ω, ⟪u i, Y j ω⟫ ^ 2 ∂P = 1 := by
-    simpa only [hu.norm_eq_one, one_pow] using sum_integral_sq_inner_inv_sqrt hp hv (u i)
-  have h := berryEsseen_sum_inner_of_iIndepFun hu hy hsum
-    (fun j => (hL3 j).continuousLinearMap_comp W) hm hvar hc hV
-  have hw (x) : A (W x) = x := sqrt_inv_sqrt_apply hp x
-  have eq : multivariateGaussian 0 S = (stdGaussian (EuclideanSpace ℝ ι)).map A := by
-    simp [multivariateGaussian, A]
-  rw [eq, map_measureReal_apply A.continuous.measurable hU]
-  change ∀ x, A x ∈ U ↔ _ at hsec
-  simpa only [← hsec, Y, ← map_sum, hw, Set.preimage] using h
+    simpa only [hu.norm_eq_one, one_pow] using hv (u i)
+  have h := berryEsseen_sum_inner_of_iIndepFun hu hy hsum hl hm hvar hc hV
+  rw [he]
+  simpa only [Set.preimage, Set.mem_ofPred, ← hsec] using h
 
 /-- **Gaussian comparison after whitening**. For a sum of independent centered
 vectors of invertible total covariance `S`, assume the whitened sum has mutually

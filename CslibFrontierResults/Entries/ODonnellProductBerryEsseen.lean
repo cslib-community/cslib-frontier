@@ -11,7 +11,7 @@ import CslibFrontier.Foundations.Probability.ProductBerryEsseen
 import CslibFrontier.Foundations.Probability.WhitenedBerryEsseen
 
 /-!
-# Collected results: Gaussian comparison for independent coordinate sums
+# Collected results: Gaussian comparison and reduction to finite systems of inequalities
 -/
 
 register_result "product-berry-esseen-convex" where
@@ -35,10 +35,10 @@ register_result "product-berry-esseen-convex" where
     directions, if projected summands are centered with total variance one per direction and \
     the projected sums are independent, \
     the analogous bound holds with the third moments of the vector norms. This includes slabs \
-    in one direction. General dependent projected sums in Theorem 5.38 remain open."
+    in one direction. General dependent projected sums in Theorem 5.38 remain unformalized here."
 
 register_result "whitened-berry-esseen-comparison" where
-  title := "Convex tests of whitened product laws and general slab tests"
+  title := "Whitened product laws, slab tests and reduction to finite systems of inequalities"
   topic := "analysis of Boolean functions"
   original := true
   sources := [
@@ -47,6 +47,7 @@ register_result "whitened-berry-esseen-comparison" where
   ]
   theorems := [
     Cslib.ForMathlib.Probability.sum_integral_sq_inner_inv_sqrt,
+    Cslib.ForMathlib.Probability.berryEsseen_sum_of_isotropic_halfspaces,
     Cslib.ForMathlib.Probability.berryEsseen_sum_of_iIndepFun_whitened,
     Cslib.ForMathlib.Probability.berryEsseen_sum_mem_slab
   ]
@@ -54,4 +55,7 @@ register_result "whitened-berry-esseen-comparison" where
     invertible covariance S, compare its law to N(0,S). For every slab, including halfspaces \
     and hyperplanes, the error is at most 60 times the sum of E‖S^(−1/2)Xⱼ‖³. This holds for \
     all measurable convex sets if the whitened sum has independent coordinates in some \
-    orthonormal basis. The general convex-set comparison remains open."
+    orthonormal basis. For general sums it suffices to prove the comparison on finite \
+    intersections of closed halfspaces for isotropic sums, with the same coefficient. \
+    This reduction allows both laws to charge the boundary. The isotropic estimate for \
+    dependent coordinates remains unformalized here."
