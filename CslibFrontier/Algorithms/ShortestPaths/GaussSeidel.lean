@@ -89,6 +89,15 @@ omit [PartialOrder S] [CanonicallyOrderedAdd S] in
 theorem gaussSeidelIter_succ (A : Matrix V V S) (b : V → S) (l : List V) (t : ℕ) :
     gaussSeidelIter A b l (t + 1) = gaussSeidelSweep A b l (gaussSeidelIter A b l t) := rfl
 
+omit [DecidableEq V] in
+/-- `x ↦ x A` is monotone, entrywise. -/
+private theorem vecMul_apply_mono {x y : V → S} (M : Matrix V V S) (h : ∀ i, x i ≤ y i)
+    (j : V) : (x ᵥ* M) j ≤ (y ᵥ* M) j :=
+  Finset.sum_le_sum fun i _ => by
+    obtain ⟨d, hd⟩ := exists_add_of_le (h i)
+    rw [hd, add_mul]
+    exact le_self_add
+
 omit [PartialOrder S] [CanonicallyOrderedAdd S] in
 private theorem gaussSeidelSweep_cons (A : Matrix V V S) (b y : V → S) (j : V) (l : List V) :
     gaussSeidelSweep A b (j :: l) y =
