@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
 import CslibFrontier.Computability.Complexity.Classes.Alternation.MoveBlocks
 import CslibFrontier.Computability.Complexity.Classes.Alternation.Savitch
-import CslibFrontier.Computability.Complexity.Classes.Alternation.TQBF
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 

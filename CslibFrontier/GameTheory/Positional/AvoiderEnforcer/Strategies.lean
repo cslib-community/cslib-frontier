@@ -7,7 +7,8 @@ Authors: Peter Selinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.Positional.AvoiderEnforcer.Rename
+public import CslibFrontier.GameTheory.Positional.AvoiderEnforcer.Positions
+import CslibFrontier.GameTheory.Positional.AvoiderEnforcer.Rename
 
 /-!
 # Avoider-enforcer games: strategies
@@ -198,14 +199,12 @@ end Pairing
 /-- **Switch domination**: if every avoider set that contains `a` also contains `b`, and the
 avoider wins after the enforcer claims `a`, then the avoider also wins after the enforcer claims
 `b`. -/
-theorem AvoiderWinsAt.of_dominated {a b : C} (hab : ∀ j, a ∈ A j → b ∈ A j) {F M : Finset C}
-    (ha : a ∈ F) (hb : b ∈ F) (hM : Disjoint F M)
-    (h : AvoiderWinsAt A .avoider (F.erase a) M) : AvoiderWinsAt A .avoider (F.erase b) M := by
+theorem AvoiderWinsAt.of_dominated {a b : C} (hab : ∀ j, a ∈ A j → b ∈ A j) {p : Role}
+    {F M : Finset C} (ha : a ∈ F) (hb : b ∈ F) (hbM : b ∉ M)
+    (h : AvoiderWinsAt A p (F.erase a) M) : AvoiderWinsAt A p (F.erase b) M := by
   by_cases hab' : a = b
   · subst hab'
     exact h
-  have haM : a ∉ M := Finset.disjoint_left.1 hM ha
-  have hbM : b ∉ M := Finset.disjoint_left.1 hM hb
   let e := (Equiv.swap a b).toEmbedding
   have he {x : C} (hxa : x ≠ a) (hxb : x ≠ b) : e x = x := Equiv.swap_apply_of_ne_of_ne hxa hxb
   have hF : (F.erase a).map e = F.erase b := by
@@ -219,27 +218,23 @@ theorem AvoiderWinsAt.of_dominated {a b : C} (hab : ∀ j, a ∈ A j → b ∈ A
       refine ⟨Equiv.swap a b y, ?_, by simp⟩
       rw [Equiv.swap_apply_def]
       split_ifs <;> simp_all [Ne.symm hab']
-  have hM' : M.map e = M := by
-    ext y
-    simp only [Finset.mem_map]
-    constructor
-    · rintro ⟨x, hx, rfl⟩
-      rwa [he (by rintro rfl; exact haM hx) (by rintro rfl; exact hbM hx)]
-    · intro hy
-      exact ⟨y, hy, he (by rintro rfl; exact haM hy) (by rintro rfl; exact hbM hy)⟩
   have h' := (avoiderWinsAt_map_iff e A).2 h
-  rw [hF, hM'] at h'
-  have := AvoiderWinsAt.transfer (A := fun j => (A j).map e) (B := A) (S := ∅) (S' := ∅) (M := M)
-    (fun N hN hl j hj => ?_) (by simpa using h')
+  rw [hF] at h'
+  have := AvoiderWinsAt.transfer (A := fun j => (A j).map e) (B := A) (S := M.map e) (S' := M)
+    (M := ∅) (fun N hN hl j hj => ?_) (by simpa using h')
   · simpa using this
-  simp only [Finset.union_empty] at hl hj
-  have hbN : b ∉ N := fun hbN => by simpa [hbM] using hN hbN
-  have hbj : b ∉ A j := fun h => hbN (hj h)
+  have hbj : b ∉ A j := fun h => by
+    rcases Finset.mem_union.1 (hj h) with h | h
+    · simpa using hN h
+    · exact hbM h
   have haj : a ∉ A j := fun h => hbj (hab j h)
   refine hl j fun y hy => ?_
   obtain ⟨x, hx, rfl⟩ := Finset.mem_map.1 hy
   rw [he (by rintro rfl; exact haj hx) (by rintro rfl; exact hbj hx)]
-  exact hj hx
+  rcases Finset.mem_union.1 (hj hx) with h | h
+  · exact Finset.mem_union_left _ h
+  · refine Finset.mem_union_right _ (Finset.mem_map.2 ⟨x, h, ?_⟩)
+    exact he (by rintro rfl; exact haj hx) (by rintro rfl; exact hbj hx)
 
 /-! ### Invariants -/
 
@@ -263,7 +258,8 @@ theorem AvoiderWinsAt.of_invariant (Good : Finset C → Finset C → Prop)
     · exact .done rfl (hfin M hG)
     refine .enforcer hne fun x hx => ?_
     obtain ⟨x', hx', hdom, y, hy, hG'⟩ := hstep F M hG hne x hx
-    refine .of_dominated hdom hx' hx (hdisj F M hG) (.avoider y hy (ih _ ?_ _ rfl _ hG'))
+    refine .of_dominated hdom hx' hx (Finset.disjoint_left.1 (hdisj F M hG) hx)
+      (.avoider y hy (ih _ ?_ _ rfl _ hG'))
     have h₁ := Finset.card_erase_of_mem hy
     have h₂ := Finset.card_erase_of_mem hx'
     have h₃ := Finset.card_pos.2 hne

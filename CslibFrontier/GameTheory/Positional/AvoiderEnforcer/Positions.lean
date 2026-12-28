@@ -17,7 +17,7 @@ two sets of cells: the set `F` of free cells, and the set `M` of cells claimed b
 other cells are claimed by the enforcer, and do not matter.
 `Cslib.GameTheory.Positional.AvoiderWinsAt A p F M` is backward induction over these positions, and
 `Cslib.GameTheory.Positional.avoiderWins_iff_avoiderWinsAt` shows that from the empty board it
-agrees with `Cslib.GameTheory.Positional.AvoiderWins`, when the avoider sets consist of cells.
+agrees with `Cslib.GameTheory.Positional.AvoiderWins`.
 
 `Cslib.GameTheory.Positional.EnforcerWinsAt A p F M` is the same for the enforcer. The game is
 determined: exactly one of the two players can force a win
@@ -113,59 +113,72 @@ private theorem avoiderCells_claim_enforcer {B : Board Role C} {x : C} (hx : B x
     simp
   · simp [avoiderCells, Board.claim, Finset.mem_filter, Function.update_apply, hy]
 
+/-- Every cell of the board that the avoider holds is a cell of the game. -/
+private def AvoiderIn (cells : Finset C) (B : Board Role C) : Prop :=
+  ∀ x, B x = some .avoider → x ∈ cells
+
+private theorem AvoiderIn.claim {B : Board Role C} (hB : AvoiderIn cells B) {x : C} {r : Role}
+    (hr : r = .avoider → x ∈ cells) : AvoiderIn cells (B.claim x r) := by
+  intro y hy
+  by_cases hyx : y = x
+  · subst hyx
+    exact hr (by simpa [Board.claim] using hy)
+  · exact hB y (by simpa [Board.claim, Function.update_apply, hyx] using hy)
+
 omit [DecidableEq C] in
-private theorem avoiderLost_iff (hA : ∀ j, A j ⊆ cells) (B : Board Role C) :
+private theorem avoiderLost_iff {B : Board Role C} (hB : AvoiderIn cells B) :
     AvoiderLost A B ↔ ∃ j, A j ⊆ avoiderCells cells B := by
   simp only [AvoiderLost, avoiderCells, Finset.subset_iff, Finset.mem_filter]
-  exact exists_congr fun j => ⟨fun h x hx => ⟨hA j hx, h x hx⟩, fun h x hx => (h hx).2⟩
+  exact exists_congr fun j => ⟨fun h x hx => ⟨hB x (h x hx), h x hx⟩, fun h x hx => (h hx).2⟩
 
-private theorem avoiderWins_iff_avoiderWinsAt_board (hA : ∀ j, A j ⊆ cells) {p : Role}
-    {B : Board Role C} :
+private theorem avoiderWins_iff_avoiderWinsAt_board {p : Role} {B : Board Role C}
+    (hB : AvoiderIn cells B) :
     AvoiderWins cells A p B ↔ AvoiderWinsAt A p (freeCells cells B) (avoiderCells cells B) := by
   constructor
   · intro h
     induction h with
     | done hF hl =>
       refine .done (Finset.filter_false_of_mem fun x hx => hF x hx) ?_
-      simpa [avoiderLost_iff hA] using hl
+      simpa [avoiderLost_iff hB] using hl
     | avoider x hc hx _ ih =>
       refine .avoider x (Finset.mem_filter.2 ⟨hc, hx⟩) ?_
-      rwa [← freeCells_claim, ← avoiderCells_claim_avoider hc]
+      rw [← freeCells_claim, ← avoiderCells_claim_avoider hc]
+      exact ih (hB.claim fun _ => hc)
     | enforcer hne _ ih =>
       obtain ⟨x, hc, hx⟩ := hne
       refine .enforcer ⟨x, Finset.mem_filter.2 ⟨hc, hx⟩⟩ fun y hy => ?_
       obtain ⟨hyc, hy⟩ := Finset.mem_filter.1 hy
       rw [← freeCells_claim _ _ .enforcer, ← avoiderCells_claim_enforcer hy]
-      exact ih y hyc hy
-  · suffices ∀ F M, AvoiderWinsAt A p F M → ∀ B, F = freeCells cells B →
-        M = avoiderCells cells B → AvoiderWins cells A p B from fun h => this _ _ h B rfl rfl
+      exact ih y hyc hy (hB.claim nofun)
+  · suffices ∀ F M, AvoiderWinsAt A p F M → ∀ B, AvoiderIn cells B → F = freeCells cells B →
+        M = avoiderCells cells B → AvoiderWins cells A p B from
+      fun h => this _ _ h B hB rfl rfl
     intro F M h
     induction h with
     | done hF hl =>
-      rintro B rfl rfl
+      rintro B hB rfl rfl
       refine .done (fun x hc hx => ?_) ?_
       · have : x ∈ freeCells cells B := Finset.mem_filter.2 ⟨hc, hx⟩
         simp [hF] at this
-      · simpa [avoiderLost_iff hA] using hl
+      · simpa [avoiderLost_iff hB] using hl
     | avoider x hx _ ih =>
-      rintro B rfl rfl
+      rintro B hB rfl rfl
       obtain ⟨hc, hx⟩ := Finset.mem_filter.1 hx
-      exact .avoider x hc hx (ih _ (freeCells_claim _ _ _).symm
+      exact .avoider x hc hx (ih _ (hB.claim fun _ => hc) (freeCells_claim _ _ _).symm
         (avoiderCells_claim_avoider hc).symm)
     | enforcer hne _ ih =>
-      rintro B rfl rfl
+      rintro B hB rfl rfl
       obtain ⟨x, hx⟩ := hne
       obtain ⟨hc, hx⟩ := Finset.mem_filter.1 hx
       refine .enforcer ⟨x, hc, hx⟩ fun y hyc hy => ?_
-      exact ih y (Finset.mem_filter.2 ⟨hyc, hy⟩) _ (freeCells_claim _ _ _).symm
+      exact ih y (Finset.mem_filter.2 ⟨hyc, hy⟩) _ (hB.claim nofun) (freeCells_claim _ _ _).symm
         (avoiderCells_claim_enforcer hy).symm
 
 /-- **The two descriptions of the game agree**: from the empty board, the avoider can force a win
-exactly when they can from the position in which every cell is free, when the avoider sets
-consist of cells. -/
-theorem avoiderWins_iff_avoiderWinsAt (hA : ∀ j, A j ⊆ cells) {p : Role} :
+exactly when they can from the position in which every cell is free. -/
+theorem avoiderWins_iff_avoiderWinsAt {p : Role} :
     AvoiderWins cells A p (fun _ => none) ↔ AvoiderWinsAt A p cells ∅ := by
-  rw [avoiderWins_iff_avoiderWinsAt_board hA]
+  rw [avoiderWins_iff_avoiderWinsAt_board nofun]
   have hF : freeCells cells (fun _ : C => (none : Option Role)) = cells := by
     simp [freeCells]
   have hM : avoiderCells cells (fun _ : C => (none : Option Role)) = ∅ := by
@@ -286,24 +299,10 @@ theorem AvoiderWinsAt.transfer {p : Role} {F M : Finset C}
 theorem EnforcerWinsAt.transfer {p : Role} {F M : Finset C}
     (h : ∀ N ⊆ M ∪ F, (∃ j, A j ⊆ N ∪ S) → ∃ j', B j' ⊆ N ∪ S')
     (hw : EnforcerWinsAt A p F (M ∪ S)) : EnforcerWinsAt B p F (M ∪ S') := by
-  generalize hM : M ∪ S = M₀ at hw
-  induction hw generalizing M with
-  | done hF hl =>
-    subst hM
-    exact .done hF (h M Finset.subset_union_left hl)
-  | @avoider F _ hne _ ih =>
-    subst hM
-    refine .avoider hne fun x hx => ?_
-    have := ih x hx (M := insert x M) (fun N hN => h N (hN.trans ?_))
-      (by simp [Finset.insert_union])
-    · simpa [Finset.insert_union] using this
-    · intro y hy
-      simp only [Finset.mem_union, Finset.mem_insert, Finset.mem_erase] at hy ⊢
-      rcases hy with (rfl | hy) | ⟨-, hy⟩ <;> simp_all
-  | @enforcer F _ x hx _ ih =>
-    subst hM
-    exact .enforcer x hx (ih (fun N hN => h N (hN.trans
-      (Finset.union_subset_union_right (Finset.erase_subset _ _)))) rfl)
+  refine not_avoiderWinsAt_iff.1 fun hB => hw.not_avoiderWinsAt ?_
+  refine AvoiderWinsAt.transfer (fun N hN hl j hj => ?_) hB
+  obtain ⟨j', hj'⟩ := h N hN ⟨j, hj⟩
+  exact hl j' hj'
 
 /-- **Only the losing sets matter**: if the avoider holds no set of the family `B` whenever they
 hold no set of the family `A`, then the avoider wins with the avoider sets `B` wherever they win

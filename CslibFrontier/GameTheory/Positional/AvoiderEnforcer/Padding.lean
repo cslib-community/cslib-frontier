@@ -7,7 +7,8 @@ Authors: Peter Selinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.Positional.AvoiderEnforcer.Strategies
+public import CslibFrontier.GameTheory.Positional.AvoiderEnforcer.Positions
+import CslibFrontier.GameTheory.Positional.AvoiderEnforcer.Strategies
 
 /-!
 # Avoider-enforcer games: padding avoider sets
@@ -55,7 +56,7 @@ variable {A : J → Finset C} {pad : J → Bool} {a₁ a₂ : C}
 /-- After the pair `{a₁, a₂}` is played, the avoider holding one of its cells holds a padded set
 exactly when they hold an original set. -/
 private theorem exists_padSets_subset_iff (h₁ : ∀ j, a₁ ∉ A j) (h₂ : ∀ j, a₂ ∉ A j)
-    {N : Finset C} (hN₁ : a₁ ∉ N) (hN₂ : a₂ ∉ N) {a : C} (ha : a = a₁ ∨ a = a₂) :
+    {N : Finset C} {a : C} (ha : a = a₁ ∨ a = a₂) :
     (∃ j, padSets A pad a₁ a₂ j ⊆ insert a N) ↔ ∃ j, A j ⊆ N := by
   have hsub {j} (hj : a ∉ A j) : A j ⊆ insert a N ↔ A j ⊆ N :=
     ⟨fun h x hx => (Finset.mem_insert.1 (h hx)).resolve_left (by rintro rfl; exact hj hx),
@@ -82,33 +83,31 @@ private theorem exists_padSets_subset_iff (h₁ : ∀ j, a₁ ∉ A j) (h₂ : �
 /-- **Padding does not change the winner**, from any position in which the new cells `a₁` and
 `a₂` are free. -/
 theorem avoiderWinsAt_pad_iff (h₁₂ : a₁ ≠ a₂) (h₁ : ∀ j, a₁ ∉ A j) (h₂ : ∀ j, a₂ ∉ A j)
-    {p : Role} {F M : Finset C} (hF₁ : a₁ ∉ F) (hF₂ : a₂ ∉ F) (hM₁ : a₁ ∉ M) (hM₂ : a₂ ∉ M) :
+    {p : Role} {F M : Finset C} (hF₁ : a₁ ∉ F) (hF₂ : a₂ ∉ F) :
     AvoiderWinsAt (padSets A pad a₁ a₂) p (insert a₁ (insert a₂ F)) M ↔ AvoiderWinsAt A p F M := by
-  have hN {N} (hN : N ⊆ M ∪ F) : a₁ ∉ N ∧ a₂ ∉ N :=
-    ⟨fun h => by simpa [hF₁, hM₁] using hN h, fun h => by simpa [hF₂, hM₂] using hN h⟩
-  have hpad {N} (hN' : N ⊆ M ∪ F) (a) (ha : a = a₁ ∨ a = a₂) :=
-    exists_padSets_subset_iff (pad := pad) h₁ h₂ (hN hN').1 (hN hN').2 ha
+  have hpad {N : Finset C} (a) (ha : a = a₁ ∨ a = a₂) :=
+    exists_padSets_subset_iff (pad := pad) (N := N) h₁ h₂ ha
   constructor
   · intro h
     rw [← not_not (a := AvoiderWinsAt A p F M), not_avoiderWinsAt_iff]
     intro hE
     refine (EnforcerWinsAt.not_avoiderWinsAt ?_) h
     refine EnforcerWinsAt.of_pair h₁₂ hF₁ hF₂
-      (fun N hN' hl => (hpad hN' a₂ (.inr rfl)).2 ((hpad hN' a₁ (.inl rfl)).1 hl)) ?_
+      (fun N _ hl => (hpad (N := N) a₂ (.inr rfl)).2 ((hpad (N := N) a₁ (.inl rfl)).1 hl)) ?_
     have := EnforcerWinsAt.transfer (B := padSets A pad a₁ a₂) (S := ∅) (S' := {a₁}) (M := M)
-      (fun N hN' hl => by simpa using (hpad hN' a₁ (.inl rfl)).2 (by simpa using hl))
+      (fun N _ hl => by simpa using (hpad (N := N) a₁ (.inl rfl)).2 (by simpa using hl))
       (by simpa using hE)
     simpa using this
   · intro h
-    refine AvoiderWinsAt.of_pair h₁₂ hF₁ hF₂ (fun N hN' hl => ?_) ?_
-    · have h₁' := not_congr (hpad hN' a₁ (.inl rfl))
-      have h₂' := not_congr (hpad hN' a₂ (.inr rfl))
+    refine AvoiderWinsAt.of_pair h₁₂ hF₁ hF₂ (fun N _ hl => ?_) ?_
+    · have h₁' := not_congr (hpad (N := N) a₁ (.inl rfl))
+      have h₂' := not_congr (hpad (N := N) a₂ (.inr rfl))
       simp only [not_exists] at h₁' h₂'
       exact h₂'.2 (h₁'.1 hl)
     have := AvoiderWinsAt.transfer (B := padSets A pad a₁ a₂) (S := ∅) (S' := {a₁}) (M := M)
-      (fun N hN' hl => ?_) (by simpa using h)
+      (fun N _ hl => ?_) (by simpa using h)
     · simpa using this
-    have h₁' := not_congr (hpad hN' a₁ (.inl rfl))
+    have h₁' := not_congr (hpad (N := N) a₁ (.inl rfl))
     simp only [not_exists] at h₁'
     simpa using h₁'.2 (by simpa using hl)
 
