@@ -80,7 +80,7 @@ private theorem source_of_le {wMem out0 top a a' : ℕ} {xs ys : List ℕ} {mem 
   ⟨hys, h.apart.imp hend.trans ha.trans', h.fits.of_le hend⟩
 
 /-- A slice of a represented list is represented at the address of its first entry. -/
-private theorem holdsList_drop_take {a base len : ℕ} {xs : List ℕ} {mem : ℕ → ℕ}
+theorem holdsList_drop_take {a base len : ℕ} {xs : List ℕ} {mem : ℕ → ℕ}
     (h : Block.HoldsList a xs mem) : Block.HoldsList (a + base) ((xs.drop base).take len) mem := by
   rcases le_or_gt base xs.length with hb | hb
   · rw [← List.take_append_drop base xs, Block.holdsList_append_iff, List.length_take_of_le hb]
