@@ -43,34 +43,41 @@ register_result "dp-binary-tree-mechanism" where
     Cslib.Privacy.discreteGaussianContinualCount_accuracy
   ]
   corollaries := [
+    Cslib.Privacy.DyadicNode.existsUnique_inPrefix_contains,
     Cslib.Privacy.DyadicNode.card_inPrefix_le_of_pos,
     Cslib.Privacy.binaryTreeNoise_discreteLaplace_prefix_error_le,
     Cslib.Privacy.discreteLaplaceBinaryTreeHistogram_accuracy_fin,
     Cslib.Privacy.discreteLaplaceBinaryTreeThresholds_accuracy_fin,
+    Cslib.Privacy.discreteLaplaceBinaryTreeThresholds_range_accuracy_fin,
     Cslib.Privacy.binaryTreeNoise_discreteGaussian_prefix_error_le,
     Cslib.Privacy.discreteGaussianBinaryTreeHistogram_accuracy_fin,
-    Cslib.Privacy.differentiallyPrivate_discreteGaussianBinaryTreeThresholds,
-    Cslib.Privacy.discreteGaussianBinaryTreeThresholds_accuracy_fin
+    Cslib.Privacy.discreteGaussianBinaryTreeThresholds_accuracy_fin,
+    Cslib.Privacy.discreteGaussianBinaryTreeThresholds_range_accuracy_fin
   ]
   review := .recorded
-  reviewNote := "Initial library-original registration pending independent 6-point audit."
+  reviewNote := "Initial library-original registration; pending independent 6-point audit."
   scope := "Self-contained discrete-PMF formalization of the dyadic binary-tree mechanism over \
     Fin (2 ^ h) (and embedded domains Fin d with d ≤ 2 ^ h via Fin.castLE hd). Proves exact \
     dyadic prefix-sum reconstruction from at most max 1 h (and at most h for 0 < h or m < 2 ^ h) \
-    nodes, tight ℓ₁ and squared ℓ₂ tree sensitivities of h + 1 under add/remove HistogramAdjacent \
-    (and event-level HammingAdjacent on binary streams Fin (2 ^ h) → Bool) and 2 * h under \
-    row-replacement HammingAdjacent on ι → Fin (2 ^ h) (exploiting root invariance). Pairs \
-    binaryTreeNoise with independent discreteLaplace noise for pure (ε, 0)-DP with non-asymptotic \
-    Bernstein simultaneous accuracy (2 * h / (ε * |ι|)) * (√(8 * h * L) + 4 * L) \
-    (L = log (2 * 2 ^ h / β), O(h * (h + log (1 / β)) / (ε * |ι|))) and pointwise continual \
-    counting accuracy ((h + 1) / ε) * (√(8 * max 1 h * log (2 / β)) + 4 * log (2 / β)), and \
-    with independent discreteGaussian noise for ρ-zCDP with sub-Gaussian simultaneous accuracy \
-    h * √(2 * log (2 * 2 ^ h / β)) / (√ρ * |ι|), calibrated (ε, δ)-DP conversion via \
-    zcdpBudgetOfApproxDP, and continual counting error \
+    nodes, and ℓ₁ and squared ℓ₂ tree sensitivity upper bounds of h + 1 under add/remove \
+    HistogramAdjacent (and event-level HammingAdjacent on binary streams Fin (2 ^ h) → Bool, for \
+    all h : ℕ) and 2 * h under row-replacement HammingAdjacent on ι → Fin (2 ^ h) (exploiting \
+    root invariance). Pairs binaryTreeNoise with independent discreteLaplace noise for pure \
+    (ε, 0)-DP (ε > 0) with non-asymptotic Bernstein simultaneous accuracy on nonempty datasets \
+    ([Nonempty ι], 0 < h, 0 < β) of (2 * h / (ε * |ι|)) * (√(8 * h * L) + 4 * L) \
+    (L = log (2 * 2 ^ h / β), O(h * (h + log (1 / β)) / (ε * |ι|))) and continual counting \
+    accuracy ((h + 1) / ε) * (√(8 * max 1 h * log (2 / β)) + 4 * log (2 / β)) pointwise and \
+    ((h + 1) / ε) * (√(8 * max 1 h * log (2 * 2 ^ h / β)) + 4 * log (2 * 2 ^ h / β)) \
+    simultaneously, and with independent discreteGaussian noise for ρ-zCDP (ρ > 0) with \
+    sub-Gaussian simultaneous accuracy (0 < h, [Nonempty ι], 0 < β) of \
+    h * √(2 * log (2 * 2 ^ h / β)) / (√ρ * |ι|), calibrated (ε, δ)-DP conversion (0 < h, \
+    0 < ε, 0 < δ < 1) via zcdpBudgetOfApproxDP, and continual counting error \
     √(max 1 h * (h + 1) * log (2 / β) / ρ) pointwise and \
     √(max 1 h * (h + 1) * log (2 * 2 ^ h / β) / ρ) simultaneously, plus deterministic factor-2 \
-    simultaneous range-query decoding via rangeOfThresholds without an extra union-bound factor. \
-    Historical attribution to Dwork–Naor–Pitassi–Rothblum (STOC 2010) and Chan–Shi–Song (ICALP \
-    2010 / TISSEC 2011) is noted in prose only (original PDFs not inspected locally). Does not \
-    model runtime or finite-coin sampling cost, does not output synthetic datasets, and does not \
-    achieve the linear-in-d pure-DP rate of Vadhan (2016) §7.2 Theorem 7.2 (which remains open)."
+    simultaneous range-query decoding via rangeOfThresholds without an extra union-bound factor \
+    (and sharpened log (2 * d / β) versions on Fin d for d ≤ 2 ^ h). Historical attribution to \
+    Dwork–Naor–Pitassi–Rothblum (STOC 2010) and Chan–Shi–Song (ICALP 2010 / TISSEC 2011) is noted \
+    in prose only (original PDFs not inspected locally). Does not model runtime or finite-coin \
+    sampling cost, does not output synthetic datasets, and does not achieve the \
+    linear-in-bit-length O(h / (ε * n)) pure-DP rate on universe [2 ^ h] of Vadhan (2016) §7.2 \
+    Theorem 7.2 (where Vadhan writes d for the bit-length h; Theorem 7.2 remains open)."

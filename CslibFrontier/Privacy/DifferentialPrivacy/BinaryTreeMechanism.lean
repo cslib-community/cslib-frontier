@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Foundations.Probability.Gaussian.InnerProductTail
 import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteLaplaceHistogram
 import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Probability.PMF.Union
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -36,7 +37,8 @@ with block index `u / 2 ^ l` (`DyadicNode.contains_iff_eq_ancestor`). Conversely
 Consequently, across the vector of all dyadic node sums `dyadicNodeSum`:
 * Under add/remove `HistogramAdjacent` (and event-level `HammingAdjacent` on binary streams
   `Fin (2 ^ h) → Bool`), both the `ℓ₁` sensitivity and the squared `ℓ₂` sensitivity are at most
-  `h + 1` (`sum_abs_dyadicNodeSum_le`, `sum_sq_dyadicNodeSum_le_of_histogramAdjacent`).
+  `h + 1` (`sum_abs_dyadicNodeSum_le_of_histogramAdjacent`,
+  `sum_sq_dyadicNodeSum_le_of_histogramAdjacent`).
 * Under row-replacement `HammingAdjacent` on fixed-size datasets `ι → Fin (2 ^ h)`, the root node
   sum is identically `|ι|` (sensitivity `0`), so both the `ℓ₁` sensitivity and the squared `ℓ₂`
   sensitivity are at most `2 * h` (`sum_abs_dyadicNodeSum_rowCount_le_of_hammingAdjacent`,
@@ -45,8 +47,8 @@ Consequently, across the vector of all dyadic node sums `dyadicNodeSum`:
 Pairing this decomposition with independent `discreteLaplace` or `discreteGaussian` node noise
 (`binaryTreeNoise`) yields:
 1. **Pure `(ε, 0)`-DP binary-tree mechanism** (`discreteLaplaceBinaryTreeHistogram`,
-   `discreteLaplaceBinaryTreeThresholds`, `discreteLaplaceContinualCount`): exact `(ε, 0)`-DP
-   under `HistogramAdjacent` (all `h : ℕ`) and `HammingAdjacent` (`0 < h`), with non-asymptotic
+   `discreteLaplaceBinaryTreeThresholds`, `discreteLaplaceContinualCount`): `(ε, 0)`-DP under
+   `HistogramAdjacent` (all `h : ℕ`) and `HammingAdjacent` (`0 < h`), with non-asymptotic
    Bernstein accuracy bounds (`piFintype_discreteLaplace_abs_sum_gt_le`). For `0 < h`, `ε > 0`,
    `β > 0`, and `L = log (2 * 2 ^ h / β)`, all `2 ^ h` normalized threshold queries on a nonempty
    dataset of size `n = |ι|` are answered simultaneously within
@@ -54,12 +56,12 @@ Pairing this decomposition with independent `discreteLaplace` or `discreteGaussi
    with probability at most `β`, and all `(2 ^ h)²` range queries simultaneously within twice that
    error without an extra union-bound factor.
 2. **`ρ`-zCDP discrete-Gaussian binary-tree mechanism** (`discreteGaussianBinaryTreeHistogram`,
-   `discreteGaussianBinaryTreeThresholds`, `discreteGaussianContinualCount`): exact `ρ`-zCDP
-   (reusing `zeroConcentratedDP_piFintype_discreteGaussian_isotropic`), sharp sub-Gaussian
-   pointwise and simultaneous accuracy bounds (`O(h * √(log (2 ^ h / β)) / (√ρ * n))` for batch
-   thresholds, `O(√(max 1 h * (h + 1) * log (2 / β) / ρ))` pointwise and
+   `discreteGaussianBinaryTreeThresholds`, `discreteGaussianContinualCount`): `ρ`-zCDP (reusing
+   `zeroConcentratedDP_piFintype_discreteGaussian_isotropic`), sub-Gaussian pointwise and
+   simultaneous accuracy bounds (`O(h * √(log (2 ^ h / β)) / (√ρ * n))` for batch thresholds,
+   `O(√(max 1 h * (h + 1) * log (2 / β) / ρ))` pointwise and
    `O(√(max 1 h * (h + 1) * log (2 ^ h / β) / ρ))` simultaneously for continual counting), plus
-   approximate `(ε, δ)`-DP corollaries via `ZeroConcentratedDP.differentiallyPrivate` and
+   calibrated approximate `(ε, δ)`-DP (`0 < δ < 1`) via
    `ZeroConcentratedDP.differentiallyPrivate_of_zcdpBudgetOfApproxDP`.
 3. **Domain embedding `Fin d` (`d ≤ 2 ^ h`):** restricting threshold and range queries to `Fin d`
    via `Fin.castLE hd` sharpens the union-bound factor from `2 ^ h` to `d`.
@@ -71,12 +73,14 @@ in the results registry). The classical binary-tree mechanism for continual coun
 queries is historically attributed to Dwork–Naor–Pitassi–Rothblum (STOC 2010) and Chan–Shi–Song
 (ICALP 2010 / TISSEC 2011; neither original paper PDF was inspected locally). In Salil Vadhan's
 *The Complexity of Differential Privacy* (August 9, 2016 manuscript, §7.2, Theorem 7.2, printed
-p. 59 / PDF p. 60), pure-DP threshold release is stated as a `poly(n, d)`-time algorithm outputting
-a synthetic dataset with error `max {O(d) / (ε n), Õ(1 / (ε n))}` (linear in `d`, citing private
-partitioning). By contrast, this module models ideal infinite-support `PMF` laws without a runtime
-or finite-coin sampling model, releases noisy threshold/range answer vectors rather than synthetic
-datasets, and proves the explicit binary-tree simultaneous error rates `O(h² / (ε n))` for pure
-`(ε, 0)`-DP and `O(h^{3/2} / (√ρ * n))` for `ρ`-zCDP; Vadhan's Theorem 7.2 remains open.
+p. 59 / PDF p. 60), pure-DP threshold release on universe `[2 ^ d]` (where Vadhan's `d` is the
+bit-length, corresponding to our tree height `h`, not our embedded domain size `d ≤ 2 ^ h`) is
+stated as a `poly(n, d)`-time algorithm outputting a synthetic dataset with error
+`max {O(d) / (ε n), Õ(1 / (ε n))}` (linear in bit-length). By contrast, this module models ideal
+infinite-support `PMF` laws without a runtime or finite-coin sampling model, releases noisy
+threshold/range answer vectors rather than synthetic datasets, and proves the explicit binary-tree
+simultaneous error rates `O(h² / (ε n))` for pure `(ε, 0)`-DP and `O(h^{3/2} / (√ρ * n))` for
+`ρ`-zCDP; Vadhan's Theorem 7.2 remains open.
 
 ## Main definitions
 
@@ -97,18 +101,20 @@ datasets, and proves the explicit binary-tree simultaneous error rates `O(h² / 
 
 ## Main results
 
-* `Cslib.Privacy.sum_dyadicNodeSum_inPrefix`, `Cslib.Privacy.DyadicNode.card_inPrefix_le`: exact
+* `Cslib.Privacy.DyadicNode.existsUnique_inPrefix_contains`,
+  `Cslib.Privacy.sum_dyadicNodeSum_inPrefix`, `Cslib.Privacy.DyadicNode.card_inPrefix_le`: exact
   prefix-sum reconstruction from at most `max 1 h` dyadic nodes (at most `h` when `0 < h`).
-* `Cslib.Privacy.sum_abs_dyadicNodeSum_le`,
+* `Cslib.Privacy.sum_abs_dyadicNodeSum_le_of_histogramAdjacent`,
   `Cslib.Privacy.sum_sq_dyadicNodeSum_le_of_histogramAdjacent`,
   `Cslib.Privacy.sum_abs_dyadicNodeSum_rowCount_le_of_hammingAdjacent`,
-  `Cslib.Privacy.sum_sq_dyadicNodeSum_rowCount_le_of_hammingAdjacent`: tight `ℓ₁` and `ℓ₂²` tree
-  sensitivities.
+  `Cslib.Privacy.sum_sq_dyadicNodeSum_rowCount_le_of_hammingAdjacent`: `ℓ₁` and `ℓ₂²` tree
+  sensitivity upper bounds.
 * `Cslib.Privacy.differentiallyPrivate_discreteLaplaceBinaryTreeHistogram`,
   `Cslib.Privacy.differentiallyPrivate_discreteLaplaceBinaryTreeThresholds`,
   `Cslib.Privacy.differentiallyPrivate_discreteLaplaceContinualCount`,
   `Cslib.Privacy.discreteLaplaceBinaryTreeThresholds_accuracy`,
   `Cslib.Privacy.discreteLaplaceBinaryTreeThresholds_range_accuracy`,
+  `Cslib.Privacy.discreteLaplaceBinaryTreeThresholds_range_accuracy_fin`,
   `Cslib.Privacy.discreteLaplaceContinualCount_pointwise_accuracy`,
   `Cslib.Privacy.discreteLaplaceContinualCount_accuracy`: pure `(ε, 0)`-DP privacy and accuracy.
 * `Cslib.Privacy.zeroConcentratedDP_discreteGaussianBinaryTreeHistogram`,
@@ -117,6 +123,7 @@ datasets, and proves the explicit binary-tree simultaneous error rates `O(h² / 
   `Cslib.Privacy.zeroConcentratedDP_discreteGaussianContinualCount`,
   `Cslib.Privacy.discreteGaussianBinaryTreeThresholds_accuracy`,
   `Cslib.Privacy.discreteGaussianBinaryTreeThresholds_range_accuracy`,
+  `Cslib.Privacy.discreteGaussianBinaryTreeThresholds_range_accuracy_fin`,
   `Cslib.Privacy.discreteGaussianContinualCount_pointwise_accuracy`,
   `Cslib.Privacy.discreteGaussianContinualCount_accuracy`: `ρ`-zCDP privacy, `(ε, δ)`-DP
   conversion, and sub-Gaussian accuracy.
@@ -253,7 +260,8 @@ theorem DyadicNode.card_inPrefix_le_of_lt {h m : ℕ} (hm : m < 2 ^ h) :
 /-- The full prefix `m = 2 ^ h` uses exactly one dyadic node (the root). -/
 theorem DyadicNode.card_inPrefix_two_pow (h : ℕ) :
     (Finset.univ.filter fun v : DyadicNode h => v.inPrefix (2 ^ h)).card = 1 := by
-  let root : DyadicNode h := ⟨⟨h, Nat.lt_succ_self h⟩, ⟨0, by simp⟩⟩
+  let root : DyadicNode h :=
+    ⟨⟨h, Nat.lt_succ_self h⟩, ⟨0, by simp only [Nat.sub_self, pow_zero, Nat.zero_lt_one]⟩⟩
   have hfilter : (Finset.univ.filter fun v : DyadicNode h => v.inPrefix (2 ^ h)) = {root} := by
     ext v
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
@@ -338,7 +346,8 @@ private theorem level_le_of_inPrefix_of_contains {h m : ℕ} {v₁ v₂ : Dyadic
   have hcontra : u.val / 2 ^ v₂.level.val + 1 = m / 2 ^ v₂.level.val := by rw [hc₂, hp₂.2]
   omega
 
-private theorem exists_unique_inPrefix_contains {h m : ℕ} (hm : m ≤ 2 ^ h) {u : Fin (2 ^ h)}
+/-- Every leaf `u < m` (`m ≤ 2 ^ h`) belongs to a unique dyadic node in `inPrefix m`. -/
+theorem DyadicNode.existsUnique_inPrefix_contains {h m : ℕ} (hm : m ≤ 2 ^ h) {u : Fin (2 ^ h)}
     (hu : u.val < m) : ∃! v : DyadicNode h, v.inPrefix m ∧ v.contains u := by
   let S : Finset (Fin (h + 1)) := Finset.univ.filter fun l => u.val / 2 ^ l.val < m / 2 ^ l.val
   have h0 : (⟨0, Nat.zero_lt_succ h⟩ : Fin (h + 1)) ∈ S := by
@@ -413,7 +422,7 @@ theorem sum_dyadicNodeSum_inPrefix {h m : ℕ} (hm : m ≤ 2 ^ h) (f : Fin (2 ^ 
   rw [hrewrite, Finset.sum_comm, truePrefix, Finset.sum_filter]
   refine Finset.sum_congr rfl fun u _ => ?_
   by_cases hu : u.val < m
-  · obtain ⟨v₀, ⟨hv₀p, hv₀c⟩, huniq⟩ := exists_unique_inPrefix_contains hm hu
+  · obtain ⟨v₀, ⟨hv₀p, hv₀c⟩, huniq⟩ := DyadicNode.existsUnique_inPrefix_contains hm hu
     rw [ite_eq_left hu, Finset.sum_eq_single v₀]
     · simp [hv₀p, hv₀c]
     · intro v _ hvne
@@ -430,6 +439,17 @@ theorem sum_dyadicNodeSum_inPrefix {h m : ℕ} (hm : m ≤ 2 ^ h) (f : Fin (2 ^ 
 theorem dyadicNodeSum_sub {h : ℕ} (f₁ f₂ : Fin (2 ^ h) → ℤ) (v : DyadicNode h) :
     dyadicNodeSum f₁ v - dyadicNodeSum f₂ v = dyadicNodeSum (fun u => f₁ u - f₂ u) v := by
   simp [dyadicNodeSum, Finset.sum_sub_distrib]
+
+private theorem sum_level_contains_ite {h : ℕ} (l : Fin (h + 1)) (u : Fin (2 ^ h)) (c : ℝ) :
+    ∑ i : Fin (2 ^ (h - l.val)), (if (⟨l, i⟩ : DyadicNode h).contains u then c else 0) = c := by
+  have hsingle :=
+    Finset.sum_eq_single_of_mem (s := (Finset.univ : Finset (Fin (2 ^ (h - l.val)))))
+      (f := fun i => if (⟨l, i⟩ : DyadicNode h).contains u then c else 0)
+      (DyadicNode.ancestor u l).index (Finset.mem_univ _) fun i _ hne => by
+        have hnot : ¬ (⟨l, i⟩ : DyadicNode h).contains u := fun hc => hne (Fin.ext hc.symm)
+        simp [hnot]
+  rw [hsingle]
+  simp [DyadicNode.contains, DyadicNode.ancestor]
 
 /-- **Tree `ℓ₁` sensitivity:** summing `|dyadicNodeSum g v|` over all dyadic nodes is at most
 `(h + 1)` times the leaf `ℓ₁` norm `∑ u, |g u|`. -/
@@ -454,15 +474,7 @@ theorem sum_abs_dyadicNodeSum_le {h : ℕ} (g : Fin (2 ^ h) → ℤ) :
       _ = ∑ u : Fin (2 ^ h), |(g u : ℝ)| := by
           simp only [Finset.sum_filter]
           rw [Finset.sum_comm]
-          refine Finset.sum_congr rfl fun u _ => ?_
-          have hsingle :=
-            Finset.sum_eq_single_of_mem (s := (Finset.univ : Finset (Fin (2 ^ (h - l.val)))))
-              (f := fun i => if (⟨l, i⟩ : DyadicNode h).contains u then |(g u : ℝ)| else 0)
-              (DyadicNode.ancestor u l).index (Finset.mem_univ _) fun i _ hne => by
-                have hnot : ¬ (⟨l, i⟩ : DyadicNode h).contains u := fun hc => hne (Fin.ext hc.symm)
-                simp [hnot]
-          rw [hsingle]
-          simp [DyadicNode.contains, DyadicNode.ancestor]
+          exact Finset.sum_congr rfl fun u _ => sum_level_contains_ite l u |(g u : ℝ)|
   calc ∑ l : Fin (h + 1), ∑ i : Fin (2 ^ (h - l.val)), |(dyadicNodeSum g ⟨l, i⟩ : ℝ)|
       ≤ ∑ _l : Fin (h + 1), ∑ u : Fin (2 ^ h), |(g u : ℝ)| :=
         Finset.sum_le_sum fun l _ => hlevel l
@@ -475,15 +487,10 @@ private theorem sum_abs_sub_histogram_eq {X : Type*} [Fintype X] (h₁ h₂ : Hi
     ∑ u : X, |(h₁ u : ℝ) - (h₂ u : ℝ)| = (histogramL1Dist h₁ h₂ : ℝ) := by
   simp only [histogramL1Dist, Nat.cast_sum]
   refine Finset.sum_congr rfl fun u _ => ?_
-  unfold Nat.dist
-  rcases le_total (h₁ u) (h₂ u) with hle | hle
-  · have hleR : (h₁ u : ℝ) ≤ (h₂ u : ℝ) := Nat.cast_le.mpr hle
-    rw [Nat.sub_eq_zero_of_le hle, zero_add, abs_of_nonpos (sub_nonpos.mpr hleR),
-      Nat.cast_sub hle]
-    ring
-  · have hleR : (h₂ u : ℝ) ≤ (h₁ u : ℝ) := Nat.cast_le.mpr hle
-    rw [Nat.sub_eq_zero_of_le hle, add_zero, abs_of_nonneg (sub_nonneg.mpr hleR),
-      Nat.cast_sub hle]
+  have hnat : ((h₁ u : ℤ) - (h₂ u : ℤ)).natAbs = Nat.dist (h₁ u) (h₂ u) := by
+    unfold Nat.dist
+    omega
+  rw [← hnat, Nat.cast_natAbs, Int.cast_abs, Int.cast_sub, Int.cast_natCast, Int.cast_natCast]
 
 /-- **Add/remove `ℓ₁` tree sensitivity:** for `HistogramAdjacent h₁ h₂`, the `ℓ₁` change across
 all dyadic node counts is at most `h + 1`. -/
@@ -540,31 +547,36 @@ theorem sum_sq_dyadicNodeSum_le_of_histogramAdjacent {h : ℕ}
               (fun u => (h₁ u : ℤ)) v : ℝ) - (dyadicNodeSum (fun u => (h₂ u : ℤ)) v : ℝ))]
     _ ≤ (h : ℝ) + 1 := sum_abs_dyadicNodeSum_le_of_histogramAdjacent hadj
 
+private theorem sum_filter_rowCount {ι : Type*} [Fintype ι] {h : ℕ} (x : ι → Fin (2 ^ h))
+    (P : Fin (2 ^ h) → Prop) [DecidablePred P] :
+    ∑ u : Fin (2 ^ h) with P u, (rowCount x u : ℤ) = ∑ i : ι, if P (x i) then (1 : ℤ) else 0 := by
+  have hfib := Finset.sum_fiberwise_of_maps_to
+    (s := (Finset.univ : Finset ι)) (t := (Finset.univ : Finset (Fin (2 ^ h))))
+    (g := x) (fun _ _ => Finset.mem_univ _) (fun i => if P (x i) then (1 : ℤ) else 0)
+  rw [← hfib]
+  simp only [Finset.sum_filter]
+  refine Finset.sum_congr rfl fun u _ => ?_
+  by_cases hpu : P u
+  · rw [ite_eq_left hpu]
+    have hcongr : ∑ i : ι, (if x i = u then if P (x i) then (1 : ℤ) else 0 else 0) =
+        ∑ i : ι, (if x i = u then (1 : ℤ) else 0) :=
+      Finset.sum_congr rfl fun i _ => by
+        by_cases hxi : x i = u
+        · rw [ite_eq_left hxi, ite_eq_left hxi, hxi, ite_eq_left hpu]
+        · rw [ite_eq_right hxi, ite_eq_right hxi]
+    rw [hcongr, ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_one, rowCount_apply]
+  · rw [ite_eq_right hpu]
+    exact (Finset.sum_eq_zero fun i _ => by
+      by_cases hxi : x i = u
+      · rw [ite_eq_left hxi, hxi, ite_eq_right hpu]
+      · rw [ite_eq_right hxi]).symm
+
 /-- On `rowCount x`, `dyadicNodeSum` counts the rows `i` whose value `x i` lies in `v`. -/
 theorem dyadicNodeSum_rowCount {ι : Type*} [Fintype ι] {h : ℕ} (x : ι → Fin (2 ^ h))
     (v : DyadicNode h) :
     dyadicNodeSum (fun u => (rowCount x u : ℤ)) v =
-      ∑ i : ι, if v.contains (x i) then (1 : ℤ) else 0 := by
-  have hfib := Finset.sum_fiberwise_of_maps_to
-    (s := (Finset.univ : Finset ι)) (t := (Finset.univ : Finset (Fin (2 ^ h))))
-    (g := x) (fun _ _ => Finset.mem_univ _) (fun i => if v.contains (x i) then (1 : ℤ) else 0)
-  rw [← hfib]
-  simp only [dyadicNodeSum, Finset.sum_filter]
-  refine Finset.sum_congr rfl fun u _ => ?_
-  by_cases hvu : v.contains u
-  · rw [ite_eq_left hvu]
-    have hcongr : ∑ i : ι, (if x i = u then if v.contains (x i) then (1 : ℤ) else 0 else 0) =
-        ∑ i : ι, (if x i = u then (1 : ℤ) else 0) :=
-      Finset.sum_congr rfl fun i _ => by
-        by_cases hxi : x i = u
-        · rw [ite_eq_left hxi, ite_eq_left hxi, hxi, ite_eq_left hvu]
-        · rw [ite_eq_right hxi, ite_eq_right hxi]
-    rw [hcongr, ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_one, rowCount_apply]
-  · rw [ite_eq_right hvu]
-    exact (Finset.sum_eq_zero fun i _ => by
-      by_cases hxi : x i = u
-      · rw [ite_eq_left hxi, hxi, ite_eq_right hvu]
-      · rw [ite_eq_right hxi]).symm
+      ∑ i : ι, if v.contains (x i) then (1 : ℤ) else 0 :=
+  sum_filter_rowCount x v.contains
 
 private theorem dyadicNodeSum_rowCount_sub_eq {ι : Type*} [Fintype ι] {h : ℕ}
     {x y : ι → Fin (2 ^ h)} (hadj : HammingAdjacent x y) {i₀ : ι} (hi₀ : x i₀ ≠ y i₀)
@@ -598,18 +610,7 @@ private theorem sum_abs_dyadicNodeSum_rowCount_level_le {h : ℕ} (a b : Fin (2 
       rw [← Finset.sum_add_distrib]
       refine Finset.sum_le_sum fun i _ => ?_
       split_ifs <;> norm_num
-    have hone (u : Fin (2 ^ h)) :
-        ∑ i : Fin (2 ^ (h - l.val)),
-            (if (⟨l, i⟩ : DyadicNode h).contains u then (1 : ℝ) else 0) = 1 := by
-      have hsingle :=
-        Finset.sum_eq_single_of_mem (s := (Finset.univ : Finset (Fin (2 ^ (h - l.val)))))
-          (f := fun i => if (⟨l, i⟩ : DyadicNode h).contains u then (1 : ℝ) else 0)
-          (DyadicNode.ancestor u l).index (Finset.mem_univ _) fun i _ hne => by
-            have hnot : ¬ (⟨l, i⟩ : DyadicNode h).contains u := fun hc => hne (Fin.ext hc.symm)
-            simp [hnot]
-      rw [hsingle]
-      simp [DyadicNode.contains, DyadicNode.ancestor]
-    linarith [htri, hone a, hone b]
+    linarith [htri, sum_level_contains_ite l a 1, sum_level_contains_ite l b 1]
 
 /-- **Row-replacement `ℓ₁` tree sensitivity:** for `HammingAdjacent x y` on `ι → Fin (2 ^ h)`,
 the root count is unchanged, so the `ℓ₁` change across all dyadic node counts is at most `2 * h`. -/
@@ -645,8 +646,8 @@ theorem sum_abs_dyadicNodeSum_rowCount_le_of_hammingAdjacent {ι : Type*} [Finty
     _ = 2 * (h : ℝ) := by
         rw [Fin.sum_univ_castSucc]
         simp only [Fin.val_last, ↓reduceIte, add_zero]
-        have hlt (l : Fin h) : (if (l.castSucc : Fin (h + 1)).val = h then (0 : ℝ) else 2) = 2 := by
-          exact ite_eq_right (by simp [Nat.ne_of_lt l.isLt])
+        have hlt (l : Fin h) : (if (l.castSucc : Fin (h + 1)).val = h then (0 : ℝ) else 2) = 2 :=
+          ite_eq_right (Nat.ne_of_lt l.isLt)
         simp only [hlt, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
         ring
 
@@ -705,7 +706,7 @@ theorem binaryTreeNoise_apply {h : ℕ} (noise : PMF ℤ) (f : Fin (2 ^ h) → �
     binaryTreeNoise noise f T = ∏ v : DyadicNode h, noise (T v - dyadicNodeSum f v) := by
   rw [binaryTreeNoise,
     Probability.PMF.map_apply_eq_of_unique _ (a₀ := fun v => T v - dyadicNodeSum f v)
-      (funext fun v => by simp)
+      (funext fun v => add_sub_cancel _ _)
       (fun z _ hz => funext fun v => by
         have hv : dyadicNodeSum f v + z v = T v := congrFun hz v
         omega),
@@ -714,6 +715,10 @@ theorem binaryTreeNoise_apply {h : ℕ} (noise : PMF ℤ) (f : Fin (2 ^ h) → �
 /-- Prefix sum decoded from a noisy tree `T : DyadicNode h → ℤ` for prefix length `m`. -/
 @[expose] def evalPrefix {h : ℕ} (T : DyadicNode h → ℤ) (m : ℕ) : ℤ :=
   ∑ v : DyadicNode h with v.inPrefix m, T v
+
+/-- The decoded empty prefix sum (`m = 0`) is identically `0`. -/
+@[simp] theorem evalPrefix_zero {h : ℕ} (T : DyadicNode h → ℤ) : evalPrefix T 0 = 0 := by
+  simp [evalPrefix]
 
 /-- Inclusive threshold sum `≤ t` decoded from a noisy tree `T : DyadicNode h → ℤ`. -/
 @[expose] def evalThreshold {h : ℕ} (T : DyadicNode h → ℤ) (t : Fin (2 ^ h)) : ℤ :=
@@ -774,28 +779,9 @@ theorem trueThreshold_rowCount {ι : Type*} [Fintype ι] {h : ℕ} (x : ι → F
     (t : Fin (2 ^ h)) :
     (trueThreshold (fun u => (rowCount x u : ℤ)) t : ℝ) =
       ∑ i : ι, if x i ≤ t then (1 : ℝ) else 0 := by
-  have hfib := Finset.sum_fiberwise_of_maps_to
-    (s := (Finset.univ : Finset ι)) (t := (Finset.univ : Finset (Fin (2 ^ h))))
-    (g := x) (fun _ _ => Finset.mem_univ _) (fun i => if x i ≤ t then (1 : ℝ) else 0)
-  rw [← hfib]
-  simp only [trueThreshold, Int.cast_sum, Finset.sum_filter]
-  refine Finset.sum_congr rfl fun u _ => ?_
-  by_cases hut : u ≤ t
-  · rw [ite_eq_left hut]
-    have hcongr : ∑ i : ι, (if x i = u then if x i ≤ t then (1 : ℝ) else 0 else 0) =
-        ∑ i : ι, (if x i = u then (1 : ℝ) else 0) :=
-      Finset.sum_congr rfl fun i _ => by
-        by_cases hxi : x i = u
-        · rw [ite_eq_left hxi, ite_eq_left hxi, hxi, ite_eq_left hut]
-        · rw [ite_eq_right hxi, ite_eq_right hxi]
-    rw [hcongr, ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, mul_one, rowCount_apply,
-      Int.cast_natCast]
-  · rw [ite_eq_right hut, Int.cast_zero]
-    symm
-    refine Finset.sum_eq_zero fun i _ => ?_
-    by_cases hxi : x i = u
-    · rw [ite_eq_left hxi, hxi, ite_eq_right hut]
-    · rw [ite_eq_right hxi]
+  have h := congrArg (Int.cast (R := ℝ)) (sum_filter_rowCount x (· ≤ t))
+  simpa only [trueThreshold, Int.cast_sum, apply_ite (Int.cast (R := ℝ)),
+    Int.cast_one, Int.cast_zero] using h
 
 /-- Embedding a `Fin d`-valued dataset into `Fin (2 ^ h)` preserves threshold counting queries. -/
 theorem thresholdCountingQuery_castLE {ι : Type*} [Fintype ι] {d h : ℕ} (hd : d ≤ 2 ^ h)
@@ -821,10 +807,7 @@ theorem abs_rangeOfThresholds_sub_le {d : ℕ} (ans truth : Fin d → ℝ) (a b 
   · exact le_rfl
   · simp
 
-/-- Deterministic factor-`2` range-error reduction (strict `<`): if every threshold query has error
-at most `r` (`0 ≤ r`), then every interval range query `[a, b]` has error at most `2 * r`. -/
-theorem exists_threshold_lt_of_exists_range_lt {d : ℕ} {ans truth : Fin d → ℝ} {r : ℝ}
-    (hr : 0 ≤ r)
+private theorem exists_threshold_lt_of_exists_range_lt {d : ℕ} {ans truth : Fin d → ℝ} {r : ℝ}
     (h : ∃ a b : Fin d, 2 * r < |rangeOfThresholds ans a b - rangeOfThresholds truth a b|) :
     ∃ t : Fin d, r < |ans t - truth t| := by
   obtain ⟨a, b, hab⟩ := h
@@ -833,26 +816,20 @@ theorem exists_threshold_lt_of_exists_range_lt {d : ℕ} {ans truth : Fin d → 
   · by_cases hb : r < |ans b - truth b|
     · exact ⟨b, hb⟩
     · exact ⟨⟨a.val - 1, by omega⟩, by linarith⟩
-  · exact ⟨b, by linarith⟩
-  · linarith
+  · exact ⟨b, by linarith [abs_nonneg (ans b - truth b)]⟩
+  · exact ⟨b, by linarith [abs_nonneg (ans b - truth b)]⟩
 
-/-- Deterministic factor-`2` range-error reduction (non-strict `≤`): if every threshold query has
-error strictly less than `r` (`0 ≤ r`), then every interval range query `[a, b]` has error strictly
-less than `2 * r`. -/
-theorem exists_threshold_le_of_exists_range_le {d : ℕ} {ans truth : Fin d → ℝ} {r : ℝ}
-    (hr : 0 ≤ r)
+private theorem exists_threshold_le_of_exists_range_le {d : ℕ} {ans truth : Fin d → ℝ} {r : ℝ}
     (h : ∃ a b : Fin d, 2 * r ≤ |rangeOfThresholds ans a b - rangeOfThresholds truth a b|) :
     ∃ t : Fin d, r ≤ |ans t - truth t| := by
   obtain ⟨a, b, hab⟩ := h
-  rcases hr.eq_or_lt with rfl | hrpos
-  · exact ⟨b, abs_nonneg _⟩
   have hbd := hab.trans (abs_rangeOfThresholds_sub_le ans truth a b)
   split_ifs at hbd with hle ha
   · by_cases hb : r ≤ |ans b - truth b|
     · exact ⟨b, hb⟩
     · exact ⟨⟨a.val - 1, by omega⟩, by linarith⟩
-  · exact ⟨b, by linarith⟩
-  · linarith
+  · exact ⟨b, by linarith [abs_nonneg (ans b - truth b)]⟩
+  · exact ⟨b, by linarith [abs_nonneg (ans b - truth b)]⟩
 
 /-- Indicator histogram of a binary event stream `s : Fin (2 ^ h) → Bool` for continual counting. -/
 @[expose] def streamHistogram {h : ℕ} (s : Fin (2 ^ h) → Bool) : Histogram (Fin (2 ^ h)) :=
@@ -926,7 +903,7 @@ private theorem continualCount_pointwise_preimage {h : ℕ} (s : Fin (2 ^ h) →
     ← trueThreshold_streamHistogram, trueThreshold_eq_truePrefix]
 
 private theorem toOuterMeasure_exists_fin_le {α : Type*} (p : PMF α) {d : ℕ} {β : ℝ}
-    (P : Fin d → α → Prop)
+    (hβ : 0 ≤ β) (P : Fin d → α → Prop)
     (hbound : 0 < d → β ≤ 2 * (d : ℝ) →
       ∀ t : Fin d, p.toOuterMeasure {a | P t a} ≤ ENNReal.ofReal (β / d)) :
     p.toOuterMeasure {a | ∃ t : Fin d, P t a} ≤ ENNReal.ofReal β := by
@@ -941,21 +918,17 @@ private theorem toOuterMeasure_exists_fin_le {α : Type*} (p : PMF α) {d : ℕ}
     exact (Probability.PMF.toOuterMeasure_le_one _ _).trans
       (ENNReal.one_le_ofReal.mpr (by linarith))
   push Not at hbig
-  have hsub : {a : α | ∃ t : Fin d, P t a} ⊆ ⋃ t ∈ (Finset.univ : Finset (Fin d)), {a | P t a} :=
-    fun _ ⟨t, ht⟩ => Set.mem_biUnion (Finset.mem_univ t) ht
-  calc p.toOuterMeasure {a | ∃ t : Fin d, P t a}
-      ≤ ∑ t : Fin d, p.toOuterMeasure {a | P t a} :=
-        (p.toOuterMeasure.mono hsub).trans
-          (MeasureTheory.measure_biUnion_finset_le (μ := p.toOuterMeasure) _ _)
-    _ ≤ ∑ _t : Fin d, ENNReal.ofReal (β / d) :=
-        Finset.sum_le_sum fun t _ => hbound hd hbig t
-    _ = ENNReal.ofReal β := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-          ← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (Nat.cast_nonneg _),
-          mul_div_cancel₀ _ hdR.ne']
+  have hreal : (p.toOuterMeasure {a | ∃ t : Fin d, P t a}).toReal ≤ β := by
+    have hcard := Probability.PMF.toOuterMeasure_toReal_le_card_mul p Finset.univ
+      (fun t => {a | P t a}) (E := {a | ∃ t : Fin d, P t a}) (c := β / d)
+      (fun _ ⟨t, ht⟩ => ⟨t, Finset.mem_univ t, ht⟩)
+      (fun t _ => ENNReal.toReal_le_of_le_ofReal (div_nonneg hβ hdR.le) (hbound hd hbig t))
+    simpa only [Finset.card_univ, Fintype.card_fin, mul_div_cancel₀ _ hdR.ne'] using hcard
+  rw [← ENNReal.ofReal_toReal (Probability.PMF.toOuterMeasure_ne_top p _)]
+  exact ENNReal.ofReal_le_ofReal hreal
 
 private theorem binaryTreeNoise_thresholds_accuracy_fin {ι : Type*} [Fintype ι] [Nonempty ι]
-    {d h : ℕ} (hd : d ≤ 2 ^ h) (noise : PMF ℤ) {r β : ℝ} (rel : ℝ → ℝ → Prop)
+    {d h : ℕ} (hd : d ≤ 2 ^ h) (noise : PMF ℤ) {r β : ℝ} (hβ : 0 ≤ β) (rel : ℝ → ℝ → Prop)
     (hscale : ∀ b : ℝ, rel (r / Fintype.card ι) (b / Fintype.card ι) ↔ rel r b)
     (x : ι → Fin d)
     (hprefix : 0 < d → β ≤ 2 * (d : ℝ) → ∀ t : Fin d,
@@ -971,7 +944,7 @@ private theorem binaryTreeNoise_thresholds_accuracy_fin {ι : Type*} [Fintype ι
           rel (r / Fintype.card ι) |a (Fin.castLE hd t) - thresholdCountingQuery x t|} ≤
       ENNReal.ofReal β := by
   rw [PMF.toOuterMeasure_map_apply]
-  refine toOuterMeasure_exists_fin_le _ _ fun hdpos hbig t => ?_
+  refine toOuterMeasure_exists_fin_le _ hβ _ fun hdpos hbig t => ?_
   have hpre :
       {T : DyadicNode h → ℤ |
           rel (r / Fintype.card ι)
@@ -1100,7 +1073,7 @@ theorem discreteLaplaceBinaryTreeHistogram_accuracy_fin {d h : ℕ} (hd : d ≤ 
             |(evalThreshold T (Fin.castLE hd t) : ℝ) -
               (trueThreshold (fun u => (H u : ℤ)) (Fin.castLE hd t) : ℝ)|} ≤
       ENNReal.ofReal β := by
-  refine toOuterMeasure_exists_fin_le _ _ fun hdpos hbig t => ?_
+  refine toOuterMeasure_exists_fin_le _ hβ.le _ fun hdpos hbig t => ?_
   have hL : 0 ≤ Real.log (2 * (d : ℝ) / β) := Real.log_nonneg ((one_le_div hβ).mpr hbig)
   have hmt : (Fin.castLE hd t).val + 1 ≤ 2 ^ h := by
     simp only [Fin.val_castLE]
@@ -1243,7 +1216,7 @@ theorem discreteLaplaceBinaryTreeThresholds_accuracy_fin {ι : Type*} [Fintype �
     simp only [r]
     ring
   rw [discreteLaplaceBinaryTreeThresholds, hr_eq]
-  refine binaryTreeNoise_thresholds_accuracy_fin hd _ (· < ·)
+  refine binaryTreeNoise_thresholds_accuracy_fin hd _ hβ.le (· < ·)
     (fun _ => div_lt_div_iff_of_pos_right hn) x fun hdpos hbig t => ?_
   have hL : 0 ≤ Real.log (2 * (d : ℝ) / β) := Real.log_nonneg ((one_le_div hβ).mpr hbig)
   have hmt : (Fin.castLE hd t).val + 1 ≤ 2 ^ h := by
@@ -1275,6 +1248,26 @@ theorem discreteLaplaceBinaryTreeThresholds_accuracy {ι : Type*} [Fintype ι] [
   simpa only [Fin.castLE_rfl, id_eq] using
     discreteLaplaceBinaryTreeThresholds_accuracy_fin hh (d := 2 ^ h) le_rfl hε hβ x
 
+/-- **Simultaneous range-query accuracy of `discreteLaplaceBinaryTreeThresholds` on `Fin d`
+(`d ≤ 2 ^ h`):** decoding interval range queries `[a, b]` on `Fin d` via `rangeOfThresholds`
+answers all `d²` range queries simultaneously within `2×` the simultaneous threshold error
+(`log (2 * d / β)` union-bound factor) except with probability at most `β`. -/
+theorem discreteLaplaceBinaryTreeThresholds_range_accuracy_fin {ι : Type*} [Fintype ι] [Nonempty ι]
+    {d h : ℕ} (hh : 0 < h) (hd : d ≤ 2 ^ h) {ε β : ℝ} (hε : 0 < ε) (hβ : 0 < β)
+    (x : ι → Fin d) :
+    (discreteLaplaceBinaryTreeThresholds hh ε hε fun i => Fin.castLE hd (x i)).toOuterMeasure
+        {ans | ∃ a b : Fin d,
+          2 * ((2 * (h : ℝ) / (ε * Fintype.card ι)) *
+              (Real.sqrt (8 * (h : ℝ) * Real.log (2 * d / β)) + 4 * Real.log (2 * d / β))) <
+            |rangeOfThresholds (fun t : Fin d => ans (Fin.castLE hd t)) a b -
+              rangeCountingQuery x a b|} ≤
+      ENNReal.ofReal β := by
+  refine ((discreteLaplaceBinaryTreeThresholds hh ε hε fun i =>
+    Fin.castLE hd (x i)).toOuterMeasure.mono fun ans hans => ?_).trans
+    (discreteLaplaceBinaryTreeThresholds_accuracy_fin hh hd hε hβ x)
+  simp only [Set.mem_ofPred_eq, ← rangeOfThresholds_thresholdCountingQuery] at hans ⊢
+  exact exists_threshold_lt_of_exists_range_lt hans
+
 /-- **Simultaneous range-query accuracy of `discreteLaplaceBinaryTreeThresholds`:** decoding
 interval range queries `[a, b]` via `rangeOfThresholds` answers all `(2 ^ h)²` range queries
 simultaneously within `2×` the simultaneous threshold error except with probability at most `β`. -/
@@ -1287,19 +1280,8 @@ theorem discreteLaplaceBinaryTreeThresholds_range_accuracy {ι : Type*} [Fintype
                 4 * Real.log (2 * (2 ^ h : ℕ) / β))) <
             |rangeOfThresholds ans a b - rangeCountingQuery x a b|} ≤
       ENNReal.ofReal β := by
-  by_cases hbig : 2 * ((2 ^ h : ℕ) : ℝ) < β
-  · have h1p : (1 : ℝ) ≤ (2 ^ h : ℕ) := Nat.one_le_cast.mpr Nat.one_le_two_pow
-    exact (Probability.PMF.toOuterMeasure_le_one _ _).trans
-      (ENNReal.one_le_ofReal.mpr (by linarith))
-  push Not at hbig
-  have hL : 0 ≤ Real.log (2 * (2 ^ h : ℕ) / β) := Real.log_nonneg ((one_le_div hβ).mpr hbig)
-  have hr : 0 ≤ (2 * (h : ℝ) / (ε * Fintype.card ι)) *
-      (Real.sqrt (8 * (h : ℝ) * Real.log (2 * (2 ^ h : ℕ) / β)) +
-        4 * Real.log (2 * (2 ^ h : ℕ) / β)) := by positivity
-  refine ((discreteLaplaceBinaryTreeThresholds hh ε hε x).toOuterMeasure.mono
-    fun ans hans => ?_).trans (discreteLaplaceBinaryTreeThresholds_accuracy hh hε hβ x)
-  simp only [Set.mem_ofPred_eq, ← rangeOfThresholds_thresholdCountingQuery] at hans ⊢
-  exact exists_threshold_lt_of_exists_range_lt hr hans
+  simpa only [Fin.castLE_rfl, id_eq] using
+    discreteLaplaceBinaryTreeThresholds_range_accuracy_fin hh (d := 2 ^ h) le_rfl hε hβ x
 
 end PureDPBinaryTree
 
@@ -1405,7 +1387,7 @@ theorem discreteGaussianBinaryTreeHistogram_accuracy_fin {d h : ℕ} (hd : d ≤
             |(evalThreshold T (Fin.castLE hd t) : ℝ) -
               (trueThreshold (fun u => (H u : ℤ)) (Fin.castLE hd t) : ℝ)|} ≤
       ENNReal.ofReal β := by
-  refine toOuterMeasure_exists_fin_le _ _ fun hdpos hbig t => ?_
+  refine toOuterMeasure_exists_fin_le _ hβ.le _ fun hdpos hbig t => ?_
   have hL : 0 ≤ Real.log (2 * (d : ℝ) / β) := Real.log_nonneg ((one_le_div hβ).mpr hbig)
   have hmt : (Fin.castLE hd t).val + 1 ≤ 2 ^ h := by
     simp only [Fin.val_castLE]
@@ -1539,26 +1521,18 @@ theorem zeroConcentratedDP_discreteGaussianBinaryTreeThresholds {ι : Type*} [Fi
   rw [hρ_eq] at htree
   exact htree.map _
 
-/-- **Approximate `(ε, δ)`-DP corollary for `discreteGaussianBinaryTreeThresholds`** via
-`ZeroConcentratedDP.differentiallyPrivate`. -/
-theorem differentiallyPrivate_discreteGaussianBinaryTreeThresholds {ι : Type*} [Fintype ι]
-    {h : ℕ} (hh : 0 < h) {ρ δ : ℝ} (hρ : 0 < ρ) (hδ : 0 < δ) :
-    DifferentiallyPrivate HammingAdjacent
-      (discreteGaussianBinaryTreeThresholds (ι := ι) hh ρ hρ)
-      (ρ + 2 * Real.sqrt (ρ * Real.log (1 / δ))) (ENNReal.ofReal δ) :=
-  (zeroConcentratedDP_discreteGaussianBinaryTreeThresholds hh hρ).differentiallyPrivate hδ
-
 /-- **Calibrated `(ε, δ)`-DP corollary for `discreteGaussianBinaryTreeThresholds`** via
-`zcdpBudgetOfApproxDP`: for `0 < ε` and `0 < δ ≤ 1`, running with
+`zcdpBudgetOfApproxDP`: for `0 < ε` and `0 < δ < 1`, running with
 `ρ = zcdpBudgetOfApproxDP ε δ` yields `(ε, ofReal δ)`-DP under `HammingAdjacent`. -/
 theorem differentiallyPrivate_discreteGaussianBinaryTreeThresholds_approx {ι : Type*} [Fintype ι]
-    {h : ℕ} (hh : 0 < h) {ε δ : ℝ} (hε : 0 < ε) (hδ0 : 0 < δ) (hδ1 : δ ≤ 1) :
+    {h : ℕ} (hh : 0 < h) {ε δ : ℝ} (hε : 0 < ε) (hδ0 : 0 < δ) (hδ1 : δ < 1) :
     DifferentiallyPrivate HammingAdjacent
       (discreteGaussianBinaryTreeThresholds (ι := ι) hh
-        (zcdpBudgetOfApproxDP ε δ) (zcdpBudgetOfApproxDP_pos hε hδ0 hδ1))
+        (zcdpBudgetOfApproxDP ε δ) (zcdpBudgetOfApproxDP_pos hε hδ0 hδ1.le))
       ε (ENNReal.ofReal δ) :=
   (zeroConcentratedDP_discreteGaussianBinaryTreeThresholds hh
-    (zcdpBudgetOfApproxDP_pos hε hδ0 hδ1)).differentiallyPrivate_of_zcdpBudgetOfApproxDP hε.le hδ0
+    (zcdpBudgetOfApproxDP_pos hε hδ0 hδ1.le)).differentiallyPrivate_of_zcdpBudgetOfApproxDP
+      hε.le hδ0
 
 /-- **Simultaneous threshold accuracy of `discreteGaussianBinaryTreeThresholds` on `Fin d`
 (`d ≤ 2 ^ h`):** on a nonempty dataset `x : ι → Fin d` embedded into `Fin (2 ^ h)` (`0 < h`),
@@ -1578,7 +1552,7 @@ theorem discreteGaussianBinaryTreeThresholds_accuracy_fin {ι : Type*} [Fintype 
       r / Fintype.card ι := by
     simp only [r, div_div]
   rw [discreteGaussianBinaryTreeThresholds, hr_eq]
-  refine binaryTreeNoise_thresholds_accuracy_fin hd _ (· ≤ ·)
+  refine binaryTreeNoise_thresholds_accuracy_fin hd _ hβ.le (· ≤ ·)
     (fun _ => div_le_div_iff_of_pos_right hn) x fun hdpos hbig t => ?_
   have hL : 0 ≤ Real.log (2 * (d : ℝ) / β) := Real.log_nonneg ((one_le_div hβ).mpr hbig)
   have hmt : (Fin.castLE hd t).val + 1 ≤ 2 ^ h := by
@@ -1615,6 +1589,26 @@ theorem discreteGaussianBinaryTreeThresholds_accuracy {ι : Type*} [Fintype ι] 
   simpa only [Fin.castLE_rfl, id_eq] using
     discreteGaussianBinaryTreeThresholds_accuracy_fin hh (d := 2 ^ h) le_rfl hρ hβ x
 
+/-- **Simultaneous range-query accuracy of `discreteGaussianBinaryTreeThresholds` on `Fin d`
+(`d ≤ 2 ^ h`):** decoding interval range queries `[a, b]` on `Fin d` via `rangeOfThresholds`
+answers all `d²` range queries simultaneously within `2 * h * √(2 * log (2 * d / β)) / (√ρ * |ι|)`
+except with probability at most `β`. -/
+theorem discreteGaussianBinaryTreeThresholds_range_accuracy_fin {ι : Type*} [Fintype ι]
+    [Nonempty ι] {d h : ℕ} (hh : 0 < h) (hd : d ≤ 2 ^ h) {ρ β : ℝ} (hρ : 0 < ρ) (hβ : 0 < β)
+    (x : ι → Fin d) :
+    (discreteGaussianBinaryTreeThresholds hh ρ hρ fun i => Fin.castLE hd (x i)).toOuterMeasure
+        {ans | ∃ a b : Fin d,
+          2 * ((h : ℝ) * Real.sqrt (2 * Real.log (2 * d / β)) /
+              (Real.sqrt ρ * Fintype.card ι)) ≤
+            |rangeOfThresholds (fun t : Fin d => ans (Fin.castLE hd t)) a b -
+              rangeCountingQuery x a b|} ≤
+      ENNReal.ofReal β := by
+  refine ((discreteGaussianBinaryTreeThresholds hh ρ hρ fun i =>
+    Fin.castLE hd (x i)).toOuterMeasure.mono fun ans hans => ?_).trans
+    (discreteGaussianBinaryTreeThresholds_accuracy_fin hh hd hρ hβ x)
+  simp only [Set.mem_ofPred_eq, ← rangeOfThresholds_thresholdCountingQuery] at hans ⊢
+  exact exists_threshold_le_of_exists_range_le hans
+
 /-- **Simultaneous range-query accuracy of `discreteGaussianBinaryTreeThresholds`:** decoding
 interval range queries `[a, b]` via `rangeOfThresholds` answers all `(2 ^ h)²` range queries
 simultaneously within `2 * h * √(2 * log (2 * 2 ^ h / β)) / (√ρ * |ι|)` except with probability at
@@ -1627,43 +1621,61 @@ theorem discreteGaussianBinaryTreeThresholds_range_accuracy {ι : Type*} [Fintyp
               (Real.sqrt ρ * Fintype.card ι)) ≤
             |rangeOfThresholds ans a b - rangeCountingQuery x a b|} ≤
       ENNReal.ofReal β := by
-  have hr : 0 ≤ (h : ℝ) * Real.sqrt (2 * Real.log (2 * (2 ^ h : ℕ) / β)) /
-      (Real.sqrt ρ * Fintype.card ι) := by positivity
-  refine ((discreteGaussianBinaryTreeThresholds hh ρ hρ x).toOuterMeasure.mono
-    fun ans hans => ?_).trans (discreteGaussianBinaryTreeThresholds_accuracy hh hρ hβ x)
-  simp only [Set.mem_ofPred_eq, ← rangeOfThresholds_thresholdCountingQuery] at hans ⊢
-  exact exists_threshold_le_of_exists_range_le hr hans
+  simpa only [Fin.castLE_rfl, id_eq] using
+    discreteGaussianBinaryTreeThresholds_range_accuracy_fin hh (d := 2 ^ h) le_rfl hρ hβ x
 
 end ZCDPBinaryTree
 
 section Witnesses
 
 /-- Combinatorial non-vacuity witness at `h = 3` (`Fin (2 ^ 3)`): dyadic prefix reconstruction for
-`m = 6` (`[0, 4) ∪ [4, 6)`), `m = 7`, and `m = 8`, plus range decoding on `[2, 6]`. -/
+`m = 6` and `m = 7`, node-count bounds for `m = 6` and `m = 8`, and all three branches of
+`rangeOfThresholds` (`[2, 6] = 25`, `[0, 3] = 10`, and empty `[5, 2] = 0`). -/
 private example :
     let f : Fin (2 ^ 3) → ℤ := fun i => (i.val : ℤ) + 1
+    let th : Fin (2 ^ 3) → ℝ := fun t => (trueThreshold f t : ℝ)
     (∑ v : DyadicNode 3 with v.inPrefix 6, dyadicNodeSum f v) = truePrefix f 6 ∧
+    (∑ v : DyadicNode 3 with v.inPrefix 7, dyadicNodeSum f v) = truePrefix f 7 ∧
     (Finset.univ.filter fun v : DyadicNode 3 => v.inPrefix 6).card ≤ 3 ∧
     (Finset.univ.filter fun v : DyadicNode 3 => v.inPrefix (2 ^ 3)).card = 1 ∧
-    rangeOfThresholds (fun t : Fin (2 ^ 3) => (trueThreshold f t : ℝ))
-      ⟨2, by omega⟩ ⟨6, by omega⟩ = 25 := by
-  intro f
+    rangeOfThresholds th ⟨2, by omega⟩ ⟨6, by omega⟩ = 25 ∧
+    rangeOfThresholds th ⟨0, by omega⟩ ⟨3, by omega⟩ = 10 ∧
+    rangeOfThresholds th ⟨5, by omega⟩ ⟨2, by omega⟩ = 0 := by
+  intro f th
   refine ⟨sum_dyadicNodeSum_inPrefix (by norm_num) f,
+    sum_dyadicNodeSum_inPrefix (by norm_num) f,
     DyadicNode.card_inPrefix_le_of_lt (by norm_num),
-    DyadicNode.card_inPrefix_two_pow 3, ?_⟩
-  simp only [rangeOfThresholds, trueThreshold, Fin.le_def, f]
-  have hsub : ((∑ x : Fin (2 ^ 3) with x.val ≤ 6, ((x.val : ℤ) + 1) : ℤ) : ℝ) -
-      ((∑ x : Fin (2 ^ 3) with x.val ≤ 1, ((x.val : ℤ) + 1) : ℤ) : ℝ) = 25 := by
+    DyadicNode.card_inPrefix_two_pow 3, ?_, ?_, ?_⟩
+  · simp only [rangeOfThresholds, th, trueThreshold, Fin.le_def, f]
     have h1 : (∑ x : Fin (2 ^ 3) with x.val ≤ 6, ((x.val : ℤ) + 1)) = 28 := by decide
     have h2 : (∑ x : Fin (2 ^ 3) with x.val ≤ 1, ((x.val : ℤ) + 1)) = 3 := by decide
-    rw [h1, h2]
-    norm_num
-  simpa using hsub
+    have hsub : ((∑ x : Fin (2 ^ 3) with x.val ≤ 6, ((x.val : ℤ) + 1) : ℤ) : ℝ) -
+        ((∑ x : Fin (2 ^ 3) with x.val ≤ 1, ((x.val : ℤ) + 1) : ℤ) : ℝ) = 25 := by
+      rw [h1, h2]
+      norm_num
+    simpa using hsub
+  · simp only [rangeOfThresholds, th, trueThreshold, Fin.le_def, f]
+    have h3 : (∑ x : Fin (2 ^ 3) with x.val ≤ 3, ((x.val : ℤ) + 1)) = 10 := by decide
+    have hval : ((∑ x : Fin (2 ^ 3) with x.val ≤ 3, ((x.val : ℤ) + 1) : ℤ) : ℝ) = 10 := by
+      rw [h3]
+      norm_num
+    simpa using hval
+  · simp [rangeOfThresholds, Fin.le_def]
 
-/-- Concrete non-vacuity witness for pure `(1, 0)`-DP binary-tree threshold and range release
-(`h = 2`, `Fin (2 ^ 2)`, `n = 1000`, `ε = 1`, `β = 1 / 2`): privacy holds and simultaneous range
-error is strictly below `1 / 2`. -/
-private example (x : Fin 1000 → Fin (2 ^ 2)) :
+/-- Concrete non-vacuity witness for pure `(1, 0)`-DP binary-tree release (`h = 2`, `ε = 1`,
+`β = 1 / 2`): histogram privacy and embedded `Fin 3` / `Fin 0` accuracy, plus threshold privacy
+and simultaneous range error at most `1 / 2` on `n = 1000` records. -/
+private example (H : Histogram (Fin (2 ^ 2))) (x : Fin 1000 → Fin (2 ^ 2)) :
+    DifferentiallyPrivate HistogramAdjacent
+      (discreteLaplaceBinaryTreeHistogram 2 1 zero_lt_one) 1 0 ∧
+    (discreteLaplaceBinaryTreeHistogram 2 1 zero_lt_one H).toOuterMeasure
+        {T | ∃ t : Fin 3, 72 < |(evalThreshold T (Fin.castLE (by norm_num) t) : ℝ) -
+          (trueThreshold (fun u => (H u : ℤ)) (Fin.castLE (by norm_num) t) : ℝ)|} ≤
+      ENNReal.ofReal (1 / 2) ∧
+    (discreteLaplaceBinaryTreeHistogram 2 1 zero_lt_one H).toOuterMeasure
+        {T | ∃ t : Fin 0, (0 : ℝ) < |(evalThreshold T (Fin.castLE (by norm_num) t) : ℝ) -
+          (trueThreshold (fun u => (H u : ℤ)) (Fin.castLE (by norm_num) t) : ℝ)|} ≤
+      ENNReal.ofReal (1 / 2) ∧
     DifferentiallyPrivate HammingAdjacent
       (discreteLaplaceBinaryTreeThresholds (ι := Fin 1000) (h := 2) (by norm_num) 1 zero_lt_one)
       1 0 ∧
@@ -1672,78 +1684,124 @@ private example (x : Fin 1000 → Fin (2 ^ 2)) :
         {ans | ∃ a b : Fin (2 ^ 2),
           (1 / 2 : ℝ) < |rangeOfThresholds ans a b - rangeCountingQuery x a b|} ≤
       ENNReal.ofReal (1 / 2) := by
-  refine ⟨differentiallyPrivate_discreteLaplaceBinaryTreeThresholds (by norm_num) zero_lt_one, ?_⟩
-  have hlog : Real.log (2 * (2 ^ 2 : ℕ) / (1 / 2 : ℝ)) ≤ 4 :=
-    Real.log_le_of_le_two_pow (by norm_num) (by norm_num)
-  have hlog0 : 0 ≤ Real.log (2 * (2 ^ 2 : ℕ) / (1 / 2 : ℝ)) :=
-    Real.log_nonneg (by norm_num)
-  have hsqrt : Real.sqrt (8 * (2 : ℝ) * Real.log (2 * (2 ^ 2 : ℕ) / (1 / 2 : ℝ))) ≤ 8 := by
-    rw [Real.sqrt_le_iff]
-    exact ⟨by norm_num, by nlinarith⟩
-  have herr : 2 * ((2 * (2 : ℝ) / (1 * Fintype.card (Fin 1000))) *
-      (Real.sqrt (8 * (2 : ℝ) * Real.log (2 * (2 ^ 2 : ℕ) / (1 / 2 : ℝ))) +
-        4 * Real.log (2 * (2 ^ 2 : ℕ) / (1 / 2 : ℝ)))) ≤ 1 / 2 := by
-    simp only [Fintype.card_fin, Nat.cast_ofNat]
-    nlinarith
-  refine ((discreteLaplaceBinaryTreeThresholds (by norm_num) 1 zero_lt_one x).toOuterMeasure.mono
-    ?_).trans
-    (discreteLaplaceBinaryTreeThresholds_range_accuracy (by norm_num) zero_lt_one (by norm_num) x)
-  rintro ans ⟨a, b, hab⟩
-  exact ⟨a, b, herr.trans_lt hab⟩
+  refine ⟨differentiallyPrivate_discreteLaplaceBinaryTreeHistogram 2 zero_lt_one, ?_, ?_,
+    differentiallyPrivate_discreteLaplaceBinaryTreeThresholds (by norm_num) zero_lt_one, ?_⟩
+  · have hlog3 : Real.log (2 * (3 : ℕ) / (1 / 2 : ℝ)) ≤ 4 :=
+      Real.log_le_of_le_two_pow (by norm_num) (by norm_num)
+    have hsqrt3 : Real.sqrt (8 * (max 1 2 : ℕ) * Real.log (2 * (3 : ℕ) / (1 / 2 : ℝ))) ≤ 8 := by
+      rw [Real.sqrt_le_iff]
+      norm_num
+      nlinarith
+    have herr3 : (((2 : ℕ) : ℝ) + 1) / 1 *
+        (Real.sqrt (8 * (max 1 2 : ℕ) * Real.log (2 * (3 : ℕ) / (1 / 2 : ℝ))) +
+          4 * Real.log (2 * (3 : ℕ) / (1 / 2 : ℝ))) ≤ 72 := by
+      have hc : (((2 : ℕ) : ℝ) + 1) / 1 = 3 := by norm_num
+      rw [hc]
+      nlinarith
+    refine ((discreteLaplaceBinaryTreeHistogram 2 1 zero_lt_one H).toOuterMeasure.mono ?_).trans
+      (discreteLaplaceBinaryTreeHistogram_accuracy_fin (d := 3) (by norm_num) zero_lt_one
+        (by norm_num) H)
+    rintro T ⟨t, ht⟩
+    exact ⟨t, herr3.trans_lt ht⟩
+  · refine ((discreteLaplaceBinaryTreeHistogram 2 1 zero_lt_one H).toOuterMeasure.mono ?_).trans
+      (discreteLaplaceBinaryTreeHistogram_accuracy_fin (d := 0) (by norm_num) zero_lt_one
+        (by norm_num) H)
+    rintro T ⟨t, _⟩
+    exact Fin.elim0 t
+  · have hlog : Real.log (2 * (2 ^ 2 : ℕ) / (1 / 2 : ℝ)) ≤ 4 :=
+      Real.log_le_of_le_two_pow (by norm_num) (by norm_num)
+    have hsqrt : Real.sqrt (8 * (2 : ℝ) * Real.log (2 * (2 ^ 2 : ℕ) / (1 / 2 : ℝ))) ≤ 8 := by
+      rw [Real.sqrt_le_iff]
+      exact ⟨by norm_num, by nlinarith⟩
+    have herr : 2 * ((2 * (2 : ℝ) / (1 * Fintype.card (Fin 1000))) *
+        (Real.sqrt (8 * (2 : ℝ) * Real.log (2 * (2 ^ 2 : ℕ) / (1 / 2 : ℝ))) +
+          4 * Real.log (2 * (2 ^ 2 : ℕ) / (1 / 2 : ℝ)))) ≤ 1 / 2 := by
+      simp only [Fintype.card_fin, Nat.cast_ofNat]
+      nlinarith
+    refine ((discreteLaplaceBinaryTreeThresholds (by norm_num) 1 zero_lt_one x).toOuterMeasure.mono
+      ?_).trans
+      (discreteLaplaceBinaryTreeThresholds_range_accuracy (by norm_num) zero_lt_one (by norm_num) x)
+    rintro ans ⟨a, b, hab⟩
+    exact ⟨a, b, herr.trans_lt hab⟩
 
-/-- Concrete non-vacuity witness for `(1 / 2)`-zCDP discrete-Gaussian binary-tree threshold and
-range release (`h = 2`, `Fin (2 ^ 2)`, `n = 100`, `ρ = 1 / 2`, `β = 1 / 2`, `δ = 1 / 4`): zCDP,
-approximate `(ε, 1 / 4)`-DP conversion, and simultaneous range error strictly below `1 / 2`. -/
-private example (x : Fin 100 → Fin (2 ^ 2)) :
+/-- Concrete non-vacuity witness for `(1 / 2)`-zCDP discrete-Gaussian binary-tree release (`h = 2`,
+`n = 100`, `ρ = 1 / 2`, `β = 1 / 2`): histogram zCDP and embedded `Fin 3` accuracy, threshold zCDP,
+calibrated `(1, 1 / 4)`-DP conversion, and simultaneous range error strictly below `1 / 2`. -/
+private example (H : Histogram (Fin (2 ^ 2))) (x : Fin 100 → Fin (2 ^ 2)) :
+    ZeroConcentratedDP HistogramAdjacent
+      (discreteGaussianBinaryTreeHistogram 2 (1 / 2) (by norm_num)) (1 / 2) ∧
+    (discreteGaussianBinaryTreeHistogram 2 (1 / 2) (by norm_num) H).toOuterMeasure
+        {T | ∃ t : Fin 3, 7 ≤ |(evalThreshold T (Fin.castLE (by norm_num) t) : ℝ) -
+          (trueThreshold (fun u => (H u : ℤ)) (Fin.castLE (by norm_num) t) : ℝ)|} ≤
+      ENNReal.ofReal (1 / 2) ∧
     ZeroConcentratedDP HammingAdjacent
       (discreteGaussianBinaryTreeThresholds (ι := Fin 100) (h := 2) (by norm_num) (1 / 2)
         (by norm_num)) (1 / 2) ∧
     DifferentiallyPrivate HammingAdjacent
-      (discreteGaussianBinaryTreeThresholds (ι := Fin 100) (h := 2) (by norm_num) (1 / 2)
-        (by norm_num))
-      (1 / 2 + 2 * Real.sqrt ((1 / 2) * Real.log (1 / (1 / 4)))) (ENNReal.ofReal (1 / 4)) ∧
+      (discreteGaussianBinaryTreeThresholds (ι := Fin 100) (h := 2) (by norm_num)
+        (zcdpBudgetOfApproxDP 1 (1 / 4))
+        (zcdpBudgetOfApproxDP_pos zero_lt_one (by norm_num) (by norm_num)))
+      1 (ENNReal.ofReal (1 / 4)) ∧
     (discreteGaussianBinaryTreeThresholds (ι := Fin 100) (h := 2) (by norm_num) (1 / 2)
       (by norm_num) x).toOuterMeasure
         {ans | ∃ a b : Fin (2 ^ 2),
           (1 / 2 : ℝ) ≤ |rangeOfThresholds ans a b - rangeCountingQuery x a b|} ≤
       ENNReal.ofReal (1 / 2) := by
-  refine ⟨zeroConcentratedDP_discreteGaussianBinaryTreeThresholds (by norm_num) (by norm_num),
-    differentiallyPrivate_discreteGaussianBinaryTreeThresholds (by norm_num) (by norm_num)
-      (by norm_num), ?_⟩
-  have hlog : Real.log (2 * (2 ^ 2 : ℕ) / (1 / 2 : ℝ)) ≤ 4 :=
-    Real.log_le_of_le_two_pow (by norm_num) (by norm_num)
-  have hsqrt_num : Real.sqrt (2 * Real.log (2 * (2 ^ 2 : ℕ) / (1 / 2 : ℝ))) ≤ 3 := by
-    rw [Real.sqrt_le_iff]
-    exact ⟨by norm_num, by nlinarith⟩
-  have hsqrt_den : (1 / 2 : ℝ) ≤ Real.sqrt (1 / 2) := by
-    rw [Real.le_sqrt (by norm_num) (by norm_num)]
-    norm_num
-  have herr : 2 * ((2 : ℝ) * Real.sqrt (2 * Real.log (2 * (2 ^ 2 : ℕ) / (1 / 2 : ℝ))) /
-      (Real.sqrt (1 / 2) * Fintype.card (Fin 100))) ≤ 1 / 2 := by
-    simp only [Fintype.card_fin, Nat.cast_ofNat]
-    have hden_pos : (0 : ℝ) < Real.sqrt (1 / 2) * 100 := by positivity
-    rw [mul_div_assoc', div_le_iff₀ hden_pos]
-    nlinarith
-  refine ((discreteGaussianBinaryTreeThresholds (by norm_num) (1 / 2) (by norm_num)
-    x).toOuterMeasure.mono ?_).trans
-    (discreteGaussianBinaryTreeThresholds_range_accuracy (by norm_num) (by norm_num)
-      (by norm_num) x)
-  rintro ans ⟨a, b, hab⟩
-  exact ⟨a, b, herr.trans hab⟩
+  refine ⟨zeroConcentratedDP_discreteGaussianBinaryTreeHistogram 2 (by norm_num), ?_,
+    zeroConcentratedDP_discreteGaussianBinaryTreeThresholds (by norm_num) (by norm_num),
+    differentiallyPrivate_discreteGaussianBinaryTreeThresholds_approx (by norm_num) zero_lt_one
+      (by norm_num) (by norm_num), ?_⟩
+  · have hlog3 : Real.log (2 * (3 : ℕ) / (1 / 2 : ℝ)) ≤ 4 :=
+      Real.log_le_of_le_two_pow (by norm_num) (by norm_num)
+    have herr3 : Real.sqrt ((max 1 2 : ℕ) * (((2 : ℕ) : ℝ) + 1) *
+        Real.log (2 * (3 : ℕ) / (1 / 2 : ℝ)) / (1 / 2)) ≤ 7 := by
+      rw [Real.sqrt_le_iff]
+      norm_num at hlog3 ⊢
+      linarith
+    refine ((discreteGaussianBinaryTreeHistogram 2 (1 / 2) (by norm_num) H).toOuterMeasure.mono
+      ?_).trans
+      (discreteGaussianBinaryTreeHistogram_accuracy_fin (d := 3) (by norm_num) (by norm_num)
+        (by norm_num) H)
+    rintro T ⟨t, ht⟩
+    exact ⟨t, herr3.trans ht⟩
+  · have hlog : Real.log (2 * (2 ^ 2 : ℕ) / (1 / 2 : ℝ)) ≤ 4 :=
+      Real.log_le_of_le_two_pow (by norm_num) (by norm_num)
+    have hsqrt_num : Real.sqrt (2 * Real.log (2 * (2 ^ 2 : ℕ) / (1 / 2 : ℝ))) ≤ 3 := by
+      rw [Real.sqrt_le_iff]
+      exact ⟨by norm_num, by nlinarith⟩
+    have hsqrt_den : (1 / 2 : ℝ) ≤ Real.sqrt (1 / 2) := by
+      rw [Real.le_sqrt (by norm_num) (by norm_num)]
+      norm_num
+    have herr : 2 * ((2 : ℝ) * Real.sqrt (2 * Real.log (2 * (2 ^ 2 : ℕ) / (1 / 2 : ℝ))) /
+        (Real.sqrt (1 / 2) * Fintype.card (Fin 100))) ≤ 1 / 2 := by
+      simp only [Fintype.card_fin, Nat.cast_ofNat]
+      have hden_pos : (0 : ℝ) < Real.sqrt (1 / 2) * 100 := by positivity
+      rw [mul_div_assoc', div_le_iff₀ hden_pos]
+      nlinarith
+    refine ((discreteGaussianBinaryTreeThresholds (by norm_num) (1 / 2) (by norm_num)
+      x).toOuterMeasure.mono ?_).trans
+      (discreteGaussianBinaryTreeThresholds_range_accuracy (by norm_num) (by norm_num)
+        (by norm_num) x)
+    rintro ans ⟨a, b, hab⟩
+    exact ⟨a, b, herr.trans hab⟩
 
-/-- Concrete non-vacuity and boundary witness for event-level continual binary counting at `h = 0`
-(`T = 1` boundary) and `h = 2` (`T = 4`) under both pure `(1, 0)`-DP and `(1 / 2)`-zCDP. -/
-private example (s0 : Fin (2 ^ 0) → Bool) (s2 : Fin (2 ^ 2) → Bool) :
+/-- Concrete non-vacuity and boundary witness for event-level continual binary counting: the `h = 0`
+(`T = 1`) boundary under pure `(1, 0)`-DP and `(1 / 2)`-zCDP, plus nontrivial sublinear (`< T`)
+simultaneous error at `h = 10` (`T = 1024`: error `≤ 870` for pure DP and `< 52` for zCDP). -/
+private example (s0 : Fin (2 ^ 0) → Bool) (s10 : Fin (2 ^ 10) → Bool) :
     DifferentiallyPrivate HammingAdjacent (discreteLaplaceContinualCount 0 1 zero_lt_one) 1 0 ∧
     ZeroConcentratedDP HammingAdjacent
       (discreteGaussianContinualCount 0 (1 / 2) (by norm_num)) (1 / 2) ∧
     (discreteGaussianContinualCount 0 (1 / 2) (by norm_num) s0).toOuterMeasure
       {c | 3 ≤ |(c 0 : ℝ) - (streamPrefixCount s0 0 : ℝ)|} ≤ ENNReal.ofReal (1 / 2) ∧
-    (discreteGaussianContinualCount 2 (1 / 2) (by norm_num) s2).toOuterMeasure
-      {c | ∃ t : Fin (2 ^ 2), 7 ≤ |(c t : ℝ) - (streamPrefixCount s2 t : ℝ)|} ≤
+    (discreteLaplaceContinualCount 10 1 zero_lt_one s10).toOuterMeasure
+      {c | ∃ t : Fin (2 ^ 10), 870 < |(c t : ℝ) - (streamPrefixCount s10 t : ℝ)|} ≤
+        ENNReal.ofReal (1 / 2) ∧
+    (discreteGaussianContinualCount 10 (1 / 2) (by norm_num) s10).toOuterMeasure
+      {c | ∃ t : Fin (2 ^ 10), 52 ≤ |(c t : ℝ) - (streamPrefixCount s10 t : ℝ)|} ≤
         ENNReal.ofReal (1 / 2) := by
   refine ⟨differentiallyPrivate_discreteLaplaceContinualCount 0 zero_lt_one,
-    zeroConcentratedDP_discreteGaussianContinualCount 0 (by norm_num), ?_, ?_⟩
+    zeroConcentratedDP_discreteGaussianContinualCount 0 (by norm_num), ?_, ?_, ?_⟩
   · have hlog0 : Real.log (2 / (1 / 2 : ℝ)) ≤ 2 :=
       Real.log_le_of_le_two_pow (by norm_num) (by norm_num)
     have herr0 :
@@ -1757,18 +1815,35 @@ private example (s0 : Fin (2 ^ 0) → Bool) (s2 : Fin (2 ^ 2) → Bool) :
       (discreteGaussianContinualCount_pointwise_accuracy 0 (by norm_num) (by norm_num) s0 0)
     intro c hc
     exact herr0.trans hc
-  · have hlog2 : Real.log (2 * (2 ^ 2 : ℕ) / (1 / 2 : ℝ)) ≤ 4 :=
+  · have hlog10 : Real.log (2 * (2 ^ 10 : ℕ) / (1 / 2 : ℝ)) ≤ 12 :=
       Real.log_le_of_le_two_pow (by norm_num) (by norm_num)
-    have herr2 : Real.sqrt ((max 1 2 : ℕ) * ((2 : ℝ) + 1) *
-        Real.log (2 * (2 ^ 2 : ℕ) / (1 / 2 : ℝ)) / (1 / 2)) ≤ 7 := by
+    have hsqrt10 : Real.sqrt (8 * (max 1 10 : ℕ) *
+        Real.log (2 * (2 ^ 10 : ℕ) / (1 / 2 : ℝ))) ≤ 31 := by
       rw [Real.sqrt_le_iff]
-      norm_num
-      linarith
-    refine ((discreteGaussianContinualCount 2 (1 / 2) (by norm_num) s2).toOuterMeasure.mono
-      ?_).trans
-      (discreteGaussianContinualCount_accuracy 2 (by norm_num) (by norm_num) s2)
+      norm_num at hlog10 ⊢
+      nlinarith
+    have herr10 : (((10 : ℕ) : ℝ) + 1) / 1 *
+        (Real.sqrt (8 * (max 1 10 : ℕ) * Real.log (2 * (2 ^ 10 : ℕ) / (1 / 2 : ℝ))) +
+          4 * Real.log (2 * (2 ^ 10 : ℕ) / (1 / 2 : ℝ))) ≤ 870 := by
+      have hc : (((10 : ℕ) : ℝ) + 1) / 1 = 11 := by norm_num
+      rw [hc]
+      nlinarith
+    refine ((discreteLaplaceContinualCount 10 1 zero_lt_one s10).toOuterMeasure.mono ?_).trans
+      (discreteLaplaceContinualCount_accuracy 10 zero_lt_one (by norm_num) s10)
     rintro c ⟨t, ht⟩
-    exact ⟨t, herr2.trans ht⟩
+    exact ⟨t, herr10.trans_lt ht⟩
+  · have hlog10 : Real.log (2 * (2 ^ 10 : ℕ) / (1 / 2 : ℝ)) ≤ 12 :=
+      Real.log_le_of_le_two_pow (by norm_num) (by norm_num)
+    have herr10 : Real.sqrt ((max 1 10 : ℕ) * (((10 : ℕ) : ℝ) + 1) *
+        Real.log (2 * (2 ^ 10 : ℕ) / (1 / 2 : ℝ)) / (1 / 2)) ≤ 52 := by
+      rw [Real.sqrt_le_iff]
+      norm_num at hlog10 ⊢
+      linarith
+    refine ((discreteGaussianContinualCount 10 (1 / 2) (by norm_num) s10).toOuterMeasure.mono
+      ?_).trans
+      (discreteGaussianContinualCount_accuracy 10 (by norm_num) (by norm_num) s10)
+    rintro c ⟨t, ht⟩
+    exact ⟨t, herr10.trans ht⟩
 
 end Witnesses
 
