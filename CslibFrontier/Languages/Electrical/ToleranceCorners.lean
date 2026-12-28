@@ -49,6 +49,7 @@ suffice.
 * `ToleranceDecl.substitute_check`: an admitted instance is well formed.
 * `ToleranceDecl.exists_variesAffinely`: one parameter changes at most one branch, affinely.
 * `ToleranceDecl.row_affine`: then at most one row of the DC equations changes, affinely.
+* `ToleranceDecl.admits_of_forall_corner`: a box with its corners in another box lies in it.
 * `ToleranceDecl.exists_admits_cut`: the pieces of a box along one parameter
   (`ToleranceDecl.cut`) cover it.
 
@@ -80,6 +81,31 @@ theorem admits_of_mem_corners {D : ToleranceDecl} (hD : ∀ t ∈ D, t.lo ≤ t.
     have ht := hD t List.mem_cons_self
     obtain ⟨θ, hθ, rfl | rfl⟩ := h <;>
       exact .cons (by simp [ht]) (ih (fun t h => hD t (List.mem_cons_of_mem _ h)) hθ)
+
+private theorem exists_mem_corners : ∀ D : ToleranceDecl, ∃ θ, θ ∈ D.corners
+  | [] => ⟨[], by simp [corners]⟩
+  | t :: D => by
+    obtain ⟨θ, hθ⟩ := exists_mem_corners D
+    exact ⟨t.lo :: θ, List.mem_flatMap.2 ⟨θ, hθ, by simp⟩⟩
+
+/-- **A box with its corners in another box lies in it**: if `D` admits every corner of `D'`, it
+admits every value vector that `D'` admits. -/
+theorem admits_of_forall_corner {D D' : ToleranceDecl} (h : ∀ θ ∈ D'.corners, D.Admits θ)
+    {θ : List ℚ} (hθ : D'.Admits θ) : D.Admits θ := by
+  induction hθ generalizing D with
+  | nil => exact h [] (by simp [corners])
+  | @cons t x D' θ hx _ ih =>
+    have hc (y : ℚ) (hy : y = t.lo ∨ y = t.hi) {c : List ℚ} (hc : c ∈ corners D') :
+        D.Admits (y :: c) :=
+      h _ (List.mem_flatMap.2 ⟨c, hc, by simpa using hy⟩)
+    obtain ⟨c, hc₀⟩ := exists_mem_corners D'
+    cases D with
+    | nil => exact nomatch hc t.lo (.inl rfl) hc₀
+    | cons s D =>
+      obtain ⟨⟨h₁, -⟩, -⟩ := List.forall₂_cons.1 (hc t.lo (.inl rfl) hc₀)
+      obtain ⟨⟨-, h₂⟩, -⟩ := List.forall₂_cons.1 (hc t.hi (.inr rfl) hc₀)
+      exact .cons ⟨h₁.trans hx.1, hx.2.trans h₂⟩
+        (ih fun c' hc' => (List.forall₂_cons.1 (hc t.lo (.inl rfl) hc')).2)
 
 /-- A function of parameter values that is affine in each parameter separately. -/
 @[expose] def CoordAffine (g : List ℚ → ℚ) : Prop :=
@@ -170,7 +196,8 @@ theorem div_mem_of_forall_corner {T : Set ℚ} (hT : Convex ℚ T) {D : Toleranc
 
 /-- The declaration with the range of parameter `k` replaced by `[a, b]`: a part of the box when
 `[a, b]` lies in the range of that parameter. The elements that the parameters set are the same, so
-the instances are those of the whole declaration. -/
+the instances are those of the whole declaration. (`ToleranceDecl.onBox` replaces all ranges at
+once; it is defined with the stability certificates, which this module does not import.) -/
 @[expose] def withRange : ToleranceDecl → ℕ → ℚ → ℚ → ToleranceDecl
   | [], _, _, _ => []
   | t :: D, 0, a, b => { t with lo := a, hi := b } :: D
