@@ -198,4 +198,19 @@ private example : (Matrix.of fun _ _ => (1 / 2 : ℝ)) ∈
   rw [← matchingPolytope_eq_convexHull]
   simp [matchingPolytope, Fin.sum_univ_two, add_halves, -one_div, one_half_pos.le]
 
+-- The second column is isolated. Giving it positive weight respects the
+-- degree bounds but loses membership in the hull.
+private example :
+    let G : Fin 1 × Fin 2 → Bool := fun e => decide (e.2 = 0)
+    let H := convexHull ℝ (matchingIndicator '' {M | IsMatching G M})
+    (Matrix.of fun _ j => if j = 0 then (1 / 2 : ℝ) else 0) ∈ H ∧
+      (Matrix.of fun _ _ => (1 / 2 : ℝ)) ∉ H := by
+  intro G H
+  unfold H
+  rw [← matchingPolytope_eq_convexHull]
+  constructor
+  · simp [matchingPolytope, G, Fin.sum_univ_two, -one_div, one_half_pos.le, one_half_lt_one.le]
+  · intro h
+    exact one_half_pos.ne' (h.2.1 0 1 (by decide))
+
 end Cslib.Algorithms.Lean.MaxFlow
