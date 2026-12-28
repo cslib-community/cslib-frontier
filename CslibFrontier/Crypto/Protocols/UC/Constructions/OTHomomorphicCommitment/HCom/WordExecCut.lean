@@ -60,9 +60,9 @@ closed strict-PPT output laws (`IsPPT encBool`) for both untruncated executions 
   corruption set.
 * **Real `ExecCap` under `Cslib.PolynomiallyBounded cap`.** `execCap_hComProtocol0Word_of_cost`
   requires only `Cslib.PolynomiallyBounded cap` (not `ComputableInPolyTime cap encUnary encUnary`):
-  majorizing `cap κ ≤ c * (κ + 1) ^ d`, combining the reachable fixed-length OT-session invariant
-  (`msgLen = cap κ + κ` and exact-width `senderMsgs`, so every `fotFixedLen` reply fits in
-  `cap κ + κ + 12` bits) with `length_hComHybrid0Word_handle_le` and
+  majorizing `cap κ ≤ c * (κ + 1) ^ d`, combining the shared reachable fixed-length OT-session
+  invariant `FixedLenOTWf` (`msgLen = cap κ + κ` and exact-width `senderMsgs`, so every
+  `fotFixedLen` reply fits in `cap κ + κ + 12` bits) with `length_hComHybrid0Word_handle_le` and
   `length_hComHybrid0Word_reply_le` bounds both `encHComHybridWordState` growth and routed reply
   lengths per activation, which integrates along `hasPolyRequestCost_absorbAdversary` to a
   polynomial-time computable reply cap.
@@ -368,55 +368,9 @@ private noncomputable abbrev otSessIface :=
 private noncomputable abbrev otDynIface :=
   WordInterface.net (WordPort.dynParty Decoder.nat fotFixedLenPartyPort)
 
-/-- Reachable well-formedness for a `fotFixedLen` session state and session table. -/
-private abbrev otStateWf (l : ℕ) (s : FixedLenOTState) : Prop :=
-  s.msgLen = l ∧ ∀ m ∈ s.ot.senderMsgs, m.m₀.length = l ∧ m.m₁.length = l
-
+/-- Reachable well-formedness for a `fotFixedLen` session table. -/
 private abbrev otTableWf (l : ℕ) (tbl : List (ℕ × FixedLenOTState)) : Prop :=
-  ∀ p ∈ tbl, otStateWf l p.2
-
-private theorem mem_support_lowerWith_stateMap {ιI σ α β : Type} {I : ιI → Type}
-    {iI : WordInterface I} {lim : ℕ} {f : α → β} {m : StateT σ (ProbOracleComp I) α}
-    {s : σ} {y : β × σ}
-    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith iI lim ((f <$> m).run s))) :
-    ∃ z ∈ OracleComp.support (ProbOracleComp.lowerWith iI lim (m.run s)), (f z.1, z.2) = y := by
-  rw [StateT.run_map, ProbOracleComp.lowerWith_map] at hy
-  obtain ⟨⟨a, s'⟩, hz, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
-  exact ⟨(a, s'), hz, rfl⟩
-
-private theorem fotFixedLenInput_wf {l : ℕ} (i : Fin 2) (x : OTInput (List Bool))
-    {s : FixedLenOTState} (hs : otStateWf l s) :
-    otStateWf l (fotFixedLenInput i x s).2 ∧
-      (fotFixedLenPartyPort.reply (fotFixedLenInput i x s).1).length ≤ l + 2 := by
-  have h0 : (fotFixedLenPartyPort.reply none).length ≤ l + 2 := by
-    rw [length_fotFixedLenPartyPort_reply]
-    exact Nat.zero_le _
-  dsimp only [fotFixedLenInput]
-  by_cases hi : i = 0
-  · simp only [hi, ↓reduceIte]
-    cases x with
-    | send msgs =>
-      dsimp only
-      split_ifs with hok
-      · simp only [Bool.and_eq_true, beq_iff_eq, hs.1] at hok
-        exact ⟨⟨hs.1, fun m hm => Option.some.inj hm ▸ ⟨hok.1.2, hok.2⟩⟩, h0⟩
-      · exact ⟨hs, h0⟩
-    | choose _ | query => exact ⟨hs, h0⟩
-  · simp only [hi, ↓reduceIte]
-    cases x with
-    | send _ => exact ⟨hs, h0⟩
-    | choose _ => split_ifs <;> exact ⟨hs, h0⟩
-    | query =>
-      refine ⟨hs, ?_⟩
-      dsimp only [OTState.receiverOutput]
-      split_ifs
-      · simp [length_fotFixedLenPartyPort_reply]
-      · rcases hm : s.ot.senderMsgs with _ | msgs <;>
-          rcases s.ot.receiverChoice with _ | bit <;> try exact h0
-        obtain ⟨h0', h1'⟩ := hs.2 msgs hm
-        rw [length_fotFixedLenPartyPort_reply]
-        cases bit <;> simp [OTMessages.select, h0', h1']
-      · exact h0
+  ∀ p ∈ tbl, FixedLenOTWf l p.2
 
 private theorem step_otRouter_wf {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     (sid : ℕ) (e : (Fin 2 × OTInput (List Bool)) ⊕ RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor)
@@ -433,9 +387,9 @@ private theorem step_otRouter_wf {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin
         (otSessIface.reply (sid, e) r).length ≤ hComOTLen cap κ + 12 := by
   set l := hComOTLen cap κ
   let st : FixedLenOTState := (tbl.lookup sid).getD { msgLen := l }
-  have hwf : otStateWf l st := by
+  have hwf : FixedLenOTWf l st := by
     cases hl : tbl.lookup sid with
-    | none => exact ⟨by simp [st, hl], by simp [st, hl]⟩
+    | none => simpa only [st, hl, Option.getD_none] using fixedLenOTWf_init l
     | some s =>
       obtain ⟨_, _, htbl, _⟩ := List.lookup_eq_some_iff.mp hl
       simpa only [st, hl, Option.getD_some] using ht (sid, s) (htbl ▸ by simp)
@@ -443,7 +397,7 @@ private theorem step_otRouter_wf {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin
     length_fotFixedLenPartyPort_reply none
   obtain ⟨r, st', heq, hwf', hr⟩ : ∃ (r : _) (st' : FixedLenOTState),
       ((corruptRouter C ((fotFixedLen (hComOTLen cap)).toProtocol κ C)).handle e).run st =
-        pure (r, st') ∧ otStateWf l st' ∧ (otRoutedIface.reply e r).length ≤ l + 12 := by
+        pure (r, st') ∧ FixedLenOTWf l st' ∧ (otRoutedIface.reply e r).length ≤ l + 12 := by
     rcases e with ⟨i, x⟩ | ⟨i, x⟩ | bq
     · by_cases hi : i ∈ C
       · refine ⟨none, st, ?_, hwf, ?_⟩
@@ -451,22 +405,20 @@ private theorem step_otRouter_wf {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin
           rfl
         · change (fotFixedLenPartyPort.reply none).length ≤ _
           omega
-      · have h := fotFixedLenInput_wf i x hwf
+      · have h := fixedLenOTWf_input i x hwf
         refine ⟨_, _, ?_, h.1, h.2.trans (by omega)⟩
         rw [corruptRouter_handle_inl_of_notMem _ _ hi]
         rfl
     · by_cases hi : i ∈ C
-      · have h := fotFixedLenInput_wf i x hwf
+      · have h := fixedLenOTWf_input i x hwf
         refine ⟨.inl _, _, ?_, h.1, Nat.succ_le_succ (h.2.trans (by omega))⟩
         rw [corruptRouter_handle_inr_inl_of_mem _ _ hi]
         rfl
       · refine ⟨.inl none, st, ?_, hwf, Nat.succ_le_succ (by omega)⟩
         rw [corruptRouter_handle_inr_inl_of_notMem _ _ hi]
         rfl
-    · have hwf' : otStateWf l (fotFixedLenBackdoor bq st).2 := by
-        cases bq <;> dsimp only [fotFixedLenBackdoor] <;> (try split_ifs) <;> exact hwf
-      exact ⟨.inr _, _, rfl, hwf',
-        Nat.succ_le_succ ((length_fotBoolBackPort_reply_le _).trans (by omega))⟩
+    · have h := fixedLenOTWf_backdoor bq hwf
+      exact ⟨.inr _, _, rfl, h.1, Nat.succ_le_succ (h.2.trans (by omega))⟩
   refine ⟨r, Cslib.ForMathlib.List.upsertAssoc sid st' tbl, ?_, fun p hp =>
     (mem_upsertAssoc_cases hp).elim (fun h => h ▸ hwf') (ht p), hr⟩
   cases hl : tbl.lookup sid <;>

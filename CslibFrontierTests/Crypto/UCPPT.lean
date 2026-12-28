@@ -14,6 +14,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.H
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.WordExecCut
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
+import CslibFrontier.Crypto.Protocols.UC.PPT.LinearReplyComposition
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Tactic.EncLen
@@ -60,7 +61,8 @@ Non-degenerate witnesses for `CslibFrontier.Crypto.Protocols.UC.PPT`:
    schedule), a concrete non-steady reply-stashing adversary (`hcomStashAdv`, failing
    `SteadyAdversaryAdmissible`), and `#10521` echo-doubling separation (`hcomDoublingAdv` and
    `hcomFeedbackEnv`) against uncapped `hComSource` / `hComTarget` / `hComRuntimeSource` /
-   `hComRuntimeTarget`.
+   `hComRuntimeTarget`, plus positive and negative checks for the shared `FixedLenOTWf` invariant
+   and `mem_support_lowerWith_stateMap`.
 -/
 
 set_option linter.privateModule false
@@ -1576,6 +1578,36 @@ private example (C : Finset (Fin 2)) :
       C hZokP hZokC,
     isPPT_real_exec_hComWord_execCut computable_hCom0Cap msgPort hA.1 hA.2.requestCostBounded
       C hZokP hZokC⟩
+
+/-- External `module`-mode checks for the shared `FixedLenOTWf` invariant (including tight delivery
+reply length and negative witnesses) and `mem_support_lowerWith_stateMap`. -/
+private example :
+    let s0 : FixedLenOTState := { msgLen := 2 }
+    let s1 := (fotFixedLenInput 0 (.send ⟨[true, false], [false, true]⟩) s0).2
+    let s2 := (fotFixedLenInput 1 (.choose true) s1).2
+    let s3 := (fotFixedLenBackdoor .deliver s2).2
+    let m : StateT ℕ (ProbOracleComp OracleSpec.empty) ℕ := fun k => pure (k + 1, k + 5)
+    FixedLenOTWf 2 s0 ∧ FixedLenOTWf 2 s3 ∧
+      (fotFixedLenPartyPort.reply (fotFixedLenInput 1 .query s3).1).length = 4 ∧
+      (fotFixedLenPartyPort.reply (fotFixedLenInput 1 .query s3).1).length ≤ 4 ∧
+      (fotBoolBackPort.reply (fotFixedLenBackdoor .deliver s2).1).length ≤ 11 ∧
+      ¬ FixedLenOTWf 2 { msgLen := 1 } ∧
+      ¬ FixedLenOTWf 2 { msgLen := 2, ot := { senderMsgs := some ⟨[true], [false, true]⟩ } } ∧
+      ∀ y : Bool × ℕ,
+        y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty 0
+          (((fun n : ℕ => decide (n = 8)) <$> m).run 7)) →
+        y = (true, 12) := by
+  have h0 : FixedLenOTWf 2 { msgLen := 2 } := fixedLenOTWf_init 2
+  have h1 := fixedLenOTWf_input 0 (.send ⟨[true, false], [false, true]⟩) h0
+  have h2 := fixedLenOTWf_input 1 (.choose true) h1.1
+  have h3 := fixedLenOTWf_backdoor .deliver h2.1
+  have h4 := fixedLenOTWf_input 1 .query h3.1
+  refine ⟨h0, h3.1, by decide, h4.2, h3.2, fun h => absurd h.1 (by decide), fun h => ?_,
+    fun y hy => ?_⟩
+  · exact absurd (h.2 ⟨[true], [false, true]⟩ rfl).1 (by decide)
+  · obtain ⟨z, hz, rfl⟩ := mem_support_lowerWith_stateMap (iI := WordInterface.empty) hy
+    obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hz
+    rfl
 
 end HComWordExecCut
 
