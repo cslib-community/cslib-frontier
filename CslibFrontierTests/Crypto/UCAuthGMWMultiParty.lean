@@ -3731,7 +3731,8 @@ private theorem eval_exec_fsfe_cfPollOnce
     SFEFamilyState.input cfWidth cfWidth (cfGrowingAndFamily 2) (0 : Fin 2) .query { secParam := κ }
   have hq : ((F κ ∅).handle (.inl ((0 : Fin 2), .query))).run (mkSt s).2 = pure res := rfl
   rw [hq, map_pure, pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-  exact congrArg PMF.pure (by simp [res, SFEFamilyState.input, SFEState.partyOutput])
+  exact congrArg PMF.pure
+    (by simp [res, SFEFamilyState.input, SFEFamilyState.inputWith, SFEState.partyOutput])
 
 /-- Refutation and contrast at `n = 2`, `Cset = ∅`: `maliciousGMWCircuitFamilyProtocolOfBC` returns
 `PMF.pure false` on `cfPollOnceEnv` (matching `fsfeCircuitFamily`), whereas `cfEagerProtocol`

@@ -2442,7 +2442,7 @@ private theorem eval_exec_fsfe_pollOnce {AdvQ AdvR : Type} {w : ℕ → ℕ}
   have hq : ((F κ ∅).handle (.inl ((0 : Fin 2), .query))).run (mkSt s).2 = pure res := rfl
   rw [hq, map_pure, pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
   refine congrArg PMF.pure ?_
-  simp [res, SFEFamilyState.input, SFEState.partyOutput]
+  simp [res, SFEFamilyState.input, SFEFamilyState.inputWith, SFEState.partyOutput]
 
 private theorem eval_exec_eager_pollOnce {NQ NR : Type} (κ : ℕ) (z : List Bool) :
     (exec (eagerProtocol (NQ := NQ) (NR := NR)) (dummyAdversary 2 _ _) ∅ pollOnceEnv κ z).eval =

@@ -1862,7 +1862,37 @@ example (Z : Environment 1 (SFEInput (List Bool)) (SFEOutput (List Bool)) Unit U
       (exec (fsfePolyTime 1 (fun _ => 1) (fun _ => 1) fun p => p.2.map not).toProtocol
         A Cset Z κ z).eval :=
   ⟨fun _ => circuitFamilyEval_eq_polyTimeSFEEval notCircuit_eval (by simp) 0,
-    eval_exec_fsfeCircuitFamily_eq_fsfePolyTime (fun _ => notCircuit_eval) A Cset Z κ z⟩
+    eval_exec_fsfeCircuitFamily_eq_fsfePolyTime κ notCircuit_eval A Cset Z z⟩
+
+-- Fixed-`κ` agreement suffices even when circuits at `κ' ≠ κ` differ from `F`.
+example (Z : Environment 1 (SFEInput (List Bool)) (SFEOutput (List Bool)) Unit Unit)
+    (A : ExecAdversary 1 (SFEInput (List Bool)) (SFEOutput (List Bool)) (SFEBackdoor 1)
+      (SFEBackdoorReply 1) Unit Unit) (Cset : Finset (Fin 1)) (z : List Bool) :
+    let Cdiff : (κ : ℕ) → Circuit Boolean.signature (1 * 1) (1 * 1) :=
+      fun κ => if κ = 0 then notCircuit else Circuit.id Boolean.signature 1
+    (Cdiff 1).eval Boolean.interpretation (fun _ => false) 0 ≠ true ∧
+    (exec (fsfeCircuitFamily 1 (fun _ => 1) (fun _ => 1) Cdiff).toProtocol
+      A Cset Z 0 z).eval =
+      (exec (fsfePolyTime 1 (fun _ => 1) (fun _ => 1) fun p => p.2.map not).toProtocol
+        A Cset Z 0 z).eval :=
+  ⟨by decide, eval_exec_fsfeCircuitFamily_eq_fsfePolyTime 0 notCircuit_eval A Cset Z z⟩
+
+-- `SFEFamilyState.Valid` is preserved by `inputWith` and `backdoor`, and `inputWith_congr`
+-- requires agreement only at the valid state's `κ` and width `wIn κ`.
+example :
+    let s0 : SFEFamilyState 1 := { secParam := 2 }
+    let s1 := (SFEFamilyState.inputWith (fun κ => κ + 1) (fun _ x _ => x 0) 0
+      (.input [true, false, true]) s0).2
+    let s2 := (SFEFamilyState.backdoor .abort s1).2
+    s2.Valid (fun κ => κ + 1) 2 ∧
+    SFEFamilyState.inputWith (fun κ => κ + 1)
+        (fun κ x i => if κ = 2 then x i else []) 0 .query s2 =
+      SFEFamilyState.inputWith (fun κ => κ + 1) (fun _ x i => x i) 0 .query s2 := by
+  intro s0 s1 s2
+  have hv0 : s0.Valid (fun κ => κ + 1) 2 := ⟨rfl, fun _ _ h => nomatch h⟩
+  have hv2 : s2.Valid (fun κ => κ + 1) 2 := (hv0.inputWith _ 0 _).backdoor .abort
+  exact ⟨hv2,
+    SFEFamilyState.inputWith_congr (fun _ _ _ => by simp only [↓reduceIte]) 0 .query hv2⟩
 
 -- If a two-bit input is planted in the state, the party steps disagree. Equality of executions
 -- therefore cannot be strengthened to equality of the functionalities.
@@ -1884,23 +1914,31 @@ example (i : Fin 2) : ComputableInPolyTime (fun p : ℕ × (Fin 2 → List Bool)
     (encProd encUnary (encFinFn 2 encBits)) encBits :=
   computable_polyTimeSFEEval width_polyTime exchange_polyTime i
 
--- The party step is polynomial time for other evaluation functions, here with outputs reversed.
+-- The party step is polynomial time for other evaluation functions, here with outputs reversed,
+-- and yields a uniform strict-PPT `IdealFunctionality`.
 example : ComputableInPolyTime (fun p : (Fin 2 × SFEInput (List Bool)) × SFEFamilyState 2 =>
     SFEFamilyState.inputWith width
       (fun κ x i => (polyTimeSFEEval 2 (width κ) (fun u => exchange (κ, u)) x i).reverse)
       p.1.1 p.1.2 p.2)
     (encProd (sfeFamilyPartyPort 2).query (encSFEFamilyState 2))
-    (encProd (sfeFamilyPartyPort 2).reply (encSFEFamilyState 2)) :=
-  SFEFamilyState.computable_inputWith 2
-    (ComputableInPolyTime.unary_to_binary.comp width_polyTime) fun i => by
-      have _ := computable_polyTimeSFEEval width_polyTime exchange_polyTime i
-      realize_ppt
-
-example : ComputableInPolyTime
-    (fun p : SFEBackdoor 2 × SFEFamilyState 2 => SFEFamilyState.backdoor p.1 p.2)
-    (encProd (sfeBackPort 2).query (encSFEFamilyState 2))
-    (encProd (sfeBackPort 2).reply (encSFEFamilyState 2)) :=
-  computable_sfeFamilyState_backdoor 2
+    (encProd (sfeFamilyPartyPort 2).reply (encSFEFamilyState 2)) ∧
+  IdealFunctionality.IsPPT
+    { State := SFEFamilyState 2
+      init := fun κ _ => pure { secParam := κ }
+      onInput := fun i x s => pure (SFEFamilyState.inputWith width
+        (fun κ x i => (polyTimeSFEEval 2 (width κ) (fun u => exchange (κ, u)) x i).reverse)
+        i x s)
+      onBackdoor := fun q s => pure (SFEFamilyState.backdoor q s) }
+    (sfeFamilyPartyPort 2) (sfeBackPort 2) := by
+  have heval : ∀ i, ComputableInPolyTime (fun p : ℕ × (Fin 2 → List Bool) =>
+      (polyTimeSFEEval 2 (width p.1) (fun u => exchange (p.1, u)) p.2 i).reverse)
+      (encProd encUnary (encFinFn 2 encBits)) encBits := fun i => by
+    have _ := computable_polyTimeSFEEval width_polyTime exchange_polyTime i
+    realize_ppt
+  exact ⟨SFEFamilyState.computable_inputWith 2
+      (ComputableInPolyTime.unary_to_binary.comp width_polyTime) heval,
+    SFEFamilyState.isPPT_of_inputWith 2
+      (ComputableInPolyTime.unary_to_binary.comp width_polyTime) heval⟩
 
 example : (fsfePolyTime 2 width (fun _ => 1) innerProduct).IsPPT (sfeFamilyPartyPort 2)
     (sfeBackPort 2) :=

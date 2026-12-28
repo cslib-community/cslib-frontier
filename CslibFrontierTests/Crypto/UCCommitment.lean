@@ -4397,8 +4397,8 @@ private theorem exec_andOrSFE_poll {Q R : Type}
   refine ⟨_, _, _, _, hstep _ sA _, hstep .query sA _, ?_⟩
   rw [SFEFamilyState.input_query_of_not_allSubmitted (j := 1)]
   · rfl
-  · simp [SFEFamilyState.input, SFEState.input]
-  · simp [SFEFamilyState.input, SFEState.input]
+  · simp [SFEFamilyState.input, SFEFamilyState.inputWith, SFEState.input]
+  · simp [SFEFamilyState.input, SFEFamilyState.inputWith, SFEState.input]
 
 /-- With both parties honest, `eager` always releases party `0`'s output. -/
 private theorem exec_eager_poll {NQ NR Q R : Type} (r : NR)
