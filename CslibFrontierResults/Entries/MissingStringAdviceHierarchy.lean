@@ -53,12 +53,12 @@ register_result "vyas-williams-missing-string-local-algorithms" where
     time and space bounds from Theorems 17–18 are not claimed in MissingString.lean."
 
 register_result "vyas-williams-io-advice-time-hierarchy" where
-  title := "Vyas–Williams: unrelativized infinitely-often deterministic time hierarchy with \
-    n + α(n) advice"
+  title := "Dyadic infinitely-often deterministic time hierarchy with n + α(n) advice"
   topic := "time complexity"
+  original := true
   sources := [
     { paper := VyasWilliams2023,
-      theorem := "Theorem 1 (unrelativized A = ∅ case)",
+      theorem := "Theorem 1",
       locator := "LIPIcs ITCS 2023 Vol. 251, §1.1 p. 99:3 and §3.1 p. 99:13" }
   ]
   theorems := [
@@ -68,20 +68,20 @@ register_result "vyas-williams-io-advice-time-hierarchy" where
     Cslib.Complexity.exists_adviceTimeDiagonal_mem_DTIME,
     Cslib.Complexity.adviceTimeDiagonal_notMem_infinitelyOften_DTIMEWithAdvice
   ]
-  review := .agentReviewed
-  reviewNote := "Independent agent primary-source verification by up-rev-12185-r3 \
+  review := .recorded
+  reviewNote := "Agent review of the previous scope by up-rev-12185-r3 \
     (https://github.com/cslib-community/cslib-frontier/pull/12185#issuecomment-7497266377) \
     against LIPIcs ITCS 2023 Vol. 251 DROPS PDF (SHA-256 a7ff88d86b5b729d, §1.1 & §3.1 Thm. 1 \
     pp. 99:3, 99:13), extending the Lean statement audit by up-rev-12185-r2 \
     (https://github.com/cslib-community/cslib-frontier/pull/12185#issuecomment-7494780260); \
     not human review."
-  scope := "Unrelativized (A = ∅) case of Vyas–Williams Theorem 1 on native Turing.MultiTapeTM \
+  scope := "Independent dyadic variant of Vyas–Williams Theorem 1 on native Turing.MultiTapeTM \
     (DTIME and DTIMEWithAdvice using input-first encWithAdvice = encProd encBits encBits) \
     against slice-inhabited InfinitelyOften encBits. Quantifies over {t T J α β : ℕ → ℕ} (with \
     no n ≤ t n hypothesis), assuming TimeConstructible J with ∀ c₁ c₂, ∀ᶠ n, c₁ * t n + c₂ ≤ \
     J n, ComputableInOWithOutput unary computability of α and β within O(n + α n + β n), \
-      Tendsto β atTop \
-    atTop, ∀ᶠ n, dyadicBlockExp (α n) (β n) ≤ n, and T n eventually dominating (α n + β n + 2) \
-    * 2 ^ (α n + β n) * (n + (α n + β n + 2) ^ k + (β n + 1) ^ k * ((J n + 1) * (Nat.log 2 \
-    (J n + 1) + 1))). Oracle-relativized TIME^A separations of Theorem 1 are not formalized \
-    here."
+    Tendsto β atTop atTop, ∀ᶠ n, dyadicBlockExp (α n) (β n) ≤ n, and T n eventually dominating \
+    (α n + β n + 2) * 2 ^ (α n + β n) * (n + (α n + β n + 2) ^ k + (β n + 1) ^ k * \
+    ((J n + 1) * (Nat.log 2 (J n + 1) + 1))). The block condition excludes α(n) = 2^(n-1) \
+    even without an oracle. The full unrelativized and oracle-relative statements of \
+    Theorem 1 remain open here."

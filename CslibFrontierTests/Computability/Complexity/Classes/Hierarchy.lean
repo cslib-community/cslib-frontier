@@ -53,6 +53,13 @@ example :
     adviceTimeDiagonal (fun _ => 0) (fun _ => 0) (fun _ => 0) [true, false] = false :=
   adviceTimeDiagonal_eq_false_of_lt (by decide)
 
+-- At length 8 the dyadic block needs 9 address bits, independently of the simulation clock.
+example (J : ℕ → ℕ) (x : List Bool) (hx : x.length = 8) :
+    adviceTimeDiagonal J (fun n => 2 ^ (n - 1)) id x = false := by
+  apply adviceTimeDiagonal_eq_false_of_lt
+  rw [hx]
+  decide
+
 example :
     AdviceTime.candEval [true] [false] 1 0 [false, true, false] = false := rfl
 

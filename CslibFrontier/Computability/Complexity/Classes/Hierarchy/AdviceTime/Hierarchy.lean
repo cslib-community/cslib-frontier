@@ -18,8 +18,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 
 Proves the infinitely-often diagonalization of `Cslib.Complexity.adviceTimeDiagonal` against
 `DTIMEWithAdvice t (fun n => n + α n)` and combines it with the native `MultiTapeTM` upper bound
-from `AdviceTime.Diagonal` to obtain the unrelativized (`A = ∅`) case of Theorem 1 of
-[Vyas and Williams][VyasWilliams2023].
+from `AdviceTime.Diagonal` to obtain a dyadic variant of [Vyas and Williams][VyasWilliams2023],
+Theorem 1. The block must fit into the truth table at every sufficiently large input length.
 
 ## Main results
 
@@ -27,8 +27,8 @@ from `AdviceTime.Diagonal` to obtain the unrelativized (`A = ∅`) case of Theor
   for `adviceTimeDiagonal`.
 * `Cslib.Complexity.exists_adviceTimeDiagonal_mem_DTIME`: native `DTIME` membership of
   `adviceTimeDiagonal`.
-* `Cslib.Complexity.exists_DTIME_not_subset_infinitelyOften_DTIMEWithAdvice`: general `i.o.` time
-  hierarchy theorem with `n + α(n)` advice ([Vyas and Williams][VyasWilliams2023]).
+* `Cslib.Complexity.exists_DTIME_not_subset_infinitelyOften_DTIMEWithAdvice`: dyadic `i.o.`
+  time hierarchy with `n + α(n)` advice.
 
 ## References
 
@@ -179,11 +179,11 @@ theorem exists_adviceTimeDiagonal_mem_DTIME :
   obtain ⟨k, hk⟩ := exists_computableInO_adviceTimeDiagonal
   exact ⟨k, fun hJ hα hβ => setOf_mem_DTIME_of_computableInO (hk hJ hα hβ) fun _ => le_rfl⟩
 
-/-- **Vyas–Williams `i.o.` time hierarchy theorem with `n + α(n)` advice (unrelativized `A = ∅`
-case)** ([Vyas and Williams][VyasWilliams2023]):
-on native `Turing.MultiTapeTM` (no oracle tape), there is an absolute exponent `k` such that
+/-- **Dyadic `i.o.` time hierarchy with `n + α(n)` advice**.
+In this variant of [Vyas and Williams][VyasWilliams2023], Theorem 1, on native `MultiTapeTM`
+without an oracle tape, there is an absolute exponent `k` such that
 whenever `J` is time-constructible and eventually beats every `c₁ * t n + c₂`, `α, β` are
-unary-computable within `O(n + α n + β n)`, `β` is unbounded, `dyadicBlockExp (α n) (β n) ≤ n`
+unary-computable within `O(n + α n + β n)`, `β` tends to infinity, `dyadicBlockExp (α n) (β n) ≤ n`
 eventually, and `T` eventually dominates the dyadic `Missing-String` diagonal runtime,
 `DTIME encBits T` is not contained in
 `InfinitelyOften encBits (DTIMEWithAdvice t (fun n => n + α n))`.
