@@ -20,8 +20,8 @@ register_result "odonnell-hamming-ball-stability" where
     { paper := ODonnell2014, theorem := "Exercise 5.32",
       locator := "arXiv:2105.10386v1, §5.6, p. 138, using Proposition 5.25, p. 125" }
   ]
-  theorems := [Cslib.BitString.gaussianQuadrant_one_sub_cdf,
-    Cslib.BitString.tendstoUniformlyOn_noiseStability_hammingBall]
+  theorems := [Cslib.BitString.tendstoUniformlyOn_noiseStability_hammingBall]
+  corollaries := [Cslib.ForMathlib.ProbabilityTheory.gaussianQuadrant_one_sub_cdf]
   scope := "Uniformly in real t and −1 ≤ ρ ≤ 1, the ρ-noise stability of the 0/1 \
     indicator of (√n)⁻¹ Σᵢ xᵢ > t on the uniform sign cube converges to Λρ(μ, μ) \
     with μ = 1 − Φ(t). This equals the probability that both ρ-correlated standard \

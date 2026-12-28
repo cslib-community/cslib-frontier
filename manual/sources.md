@@ -10481,11 +10481,11 @@ Together with whitening, this reduces Theorem 5.38 to finite systems of weak lin
 The general third-moment estimate in Theorem 5.38 remains open.
 Exercise 5.32 (§5.6, p. 138) asks for the limiting noise stability of the strict upper Hamming balls of Proposition 5.25.
 [HammingBallStability](../CslibFrontier/Foundations/BooleanAnalysis/HammingBallStability.lean) proves convergence to `Λρ(μ, μ)` uniformly over every real threshold `t` and `−1 ≤ ρ ≤ 1`, where `μ = 1 − Φ(t)`.
-It identifies this quadrant with the probability of both Gaussian coordinates exceeding `t`.
-For `α = Φ(t)`, [Quadrant](../CslibFrontier/Foundations/Probability/Gaussian/Quadrant.lean) identifies `Λρ(α, α)` with the probability of both coordinates being at most `t`.
+[Quadrant](../CslibFrontier/Foundations/Probability/Gaussian/Quadrant.lean) gives both quadrant identities for two possibly different thresholds.
+At equal thresholds, `Λρ(μ, μ)` is the probability of both Gaussian coordinates exceeding `t`, and `Λρ(Φ(t), Φ(t))` is the probability of both being at most `t`.
 For any real unit vector with entries bounded in magnitude by `ε`, the strict upper halfspace has stability within `48√ε` of the Gaussian quadrant even at singular correlations.
 The proof uses Peres’s theorem to control changes in correlation and transfers that control to Gaussians through the pointwise Hamming ball limit.
-[ODonnellHammingBallStability](../CslibFrontierResults/Entries/ODonnellHammingBallStability.lean) registers the identity and uniform limit together and the quantitative estimate separately.
+[ODonnellHammingBallStability](../CslibFrontierResults/Entries/ODonnellHammingBallStability.lean) registers the uniform limit with the upper quadrant identity as a corollary and the quantitative estimate separately.
 For the 2/π Theorem (§5.4, pp. 127–129), [RegularLevelOne](../CslibFrontier/Foundations/BooleanAnalysis/RegularLevelOne.lean) gives (5.16) with error `8ε` for functions valued in `[-1,1]` whose singleton coefficients have magnitude at most `ε`.
 When a Boolean function satisfies the same singleton bound and has degree-one weight at least `2/π − ε`, it disagrees with the sign of its degree-one part on at most a `23√ε` fraction of inputs, taking the sign of zero to be `+1` as on p. 113.
 The proof combines Theorem 5.16 with [Rademacher anti-concentration](../CslibFrontier/Foundations/BooleanAnalysis/RademacherBerryEsseen.lean) on a centered interval.
