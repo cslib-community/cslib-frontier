@@ -39,9 +39,14 @@ namespace Cslib.Crypto.Protocols.UC.OPRF
 open Probability Turing.MultiTapeTM
 open Cslib.Crypto Cslib.Crypto.Protocols.UC
 
-private dec_structure encStatus statusDecoder (F : DecodablePrimeOrderGroupFamily)
-    (dd : Decoder F.encDesc) : OPRFStatus F.Desc where
-  param : dd, allowed : Decoder.nat, pending : Decoder.bool
+private enc_structure encStatus (F : DecodablePrimeOrderGroupFamily) : OPRFStatus F.Desc where
+  param : F.encDesc, allowed : encNat, pending : encBool
+
+private def statusDecoder (F : DecodablePrimeOrderGroupFamily) (dd : Decoder F.encDesc) :
+    Decoder (encStatus F) :=
+  (Decoder.pair dd (Decoder.pair Decoder.nat Decoder.bool)).map
+    (fun p => ⟨p.1, p.2.1, p.2.2⟩) (fun st => (st.param, st.allowed, st.pending))
+    (fun _ => rfl) (fun _ => rfl)
 
 private def backQ : OPRFBackQ ≃ Unit ⊕ Option (List Bool) ⊕ (List Bool × List Bool) :=
   port_equiv% (OPRFBackQ ≃ Unit ⊕ Option (List Bool) ⊕ (List Bool × List Bool))
@@ -98,7 +103,7 @@ variable (F : DecodablePrimeOrderGroupFamily) (dd : Decoder F.encDesc)
 private abbrev wire := WordInterface.net (oprfIdealNetPort F dd)
 
 private theorem init_ppt :
-    IsOraclePPTOn (encProd (encProd (encPPTParam 2) (encState F dd)) (encStatus F dd))
+    IsOraclePPTOn (encProd (encProd (encPPTParam 2) (encState F dd)) (encStatus F))
       (encCore F dd) fun z => ProbOracleComp.lowerWith (wire F dd) z.1.1.replyBound
         (simInitCoreSampled F z.1.1.secParam z.2 z.1.2) := by
   have _ := @PrimeOrderGroupFamily.isPPTOn_sampleExp
@@ -109,7 +114,7 @@ private theorem init_ppt :
   realize_ppt
 
 private theorem sync_ppt :
-    IsOraclePPTOn (encProd (encProd (encPPTParam 2) (encStatus F dd)) (encCore F dd))
+    IsOraclePPTOn (encProd (encProd (encPPTParam 2) (encStatus F)) (encCore F dd))
       (encCore F dd) fun z => ProbOracleComp.lowerWith (wire F dd) z.1.1.replyBound
         (simSyncBlindedSampled F z.1.1.secParam z.1.1.corrupted z.1.2 z.2) := by
   unfold simSyncBlindedSampled
@@ -134,7 +139,7 @@ private theorem replyCases {α β : Type} {ea : α ↪ List Bool} {eb : β ↪ L
     (hn : IsOraclePPTOn ea eb fun x => k (x, .inl none))
     (hd : IsOraclePPTOn (encProd ea F.encDesc) eb fun x => k (x.1, .inl (some (.params x.2))))
     (hv : IsOraclePPTOn (encProd ea encNat) eb fun x => k (x.1, .inl (some (.value x.2))))
-    (hs : IsOraclePPTOn (encProd ea (encStatus F dd)) eb fun x => k (x.1, .inr (.status x.2)))
+    (hs : IsOraclePPTOn (encProd ea (encStatus F)) eb fun x => k (x.1, .inr (.status x.2)))
     (he : IsOraclePPTOn ea eb fun x => k (x, .inr (.evalResult none)))
     (hy : IsOraclePPTOn (encProd ea encNat) eb fun x => k (x.1, .inr (.evalResult (some x.2)))) :
     IsOraclePPTOn (encProd ea (oprfIdealNetPort F dd).reply) eb k := by
@@ -142,11 +147,11 @@ private theorem replyCases {α β : Type} {ea : α ↪ List Bool} {eb : β ↪ L
   · exact IsOraclePPTOn.transport_snd (oprfOutputEquiv F.Desc)
       (eb' := encSum F.encDesc encNat) (.of_eq fun _ => rfl) (IsOraclePPTOn.of_sum_snd hd hv)
   · exact IsOraclePPTOn.transport_snd (backR F.Desc)
-      (eb' := encSum (encStatus F dd) (encOption encNat)) (.of_eq fun _ => rfl)
+      (eb' := encSum (encStatus F) (encOption encNat)) (.of_eq fun _ => rfl)
       (IsOraclePPTOn.of_sum_snd hs (IsOraclePPTOn.of_option_snd he hy))
 
 private theorem status_ppt :
-    IsOraclePPTOn (encPPTParam 2) (encOption (encStatus F dd)) fun p =>
+    IsOraclePPTOn (encPPTParam 2) (encOption (encStatus F)) fun p =>
       ProbOracleComp.lowerWith (wire F dd) p.replyBound (simQueryStatus F) := by
   unfold simQueryStatus
   refine WordInterface.isOraclePPTOn_lowerWith_bind _
@@ -172,7 +177,7 @@ private theorem status_ppt :
 
 private theorem net_ppt :
     IsOraclePPTOn
-      (encProd (encProd (encProd (encPPTParam 2) (encStatus F dd)) (encCore F dd))
+      (encProd (encProd (encProd (encPPTParam 2) (encStatus F)) (encCore F dd))
         (oprfOwnNetPort F dd).query)
       (encProd (oprfOwnNetPort F dd).reply (encCore F dd)) fun z =>
       ProbOracleComp.lowerWith (wire F dd) z.1.1.1.replyBound
@@ -289,7 +294,7 @@ private theorem withCore_ppt {Q R : Type} (eq : Q ↪ List Bool) (er : R ↪ Lis
     (step : PPTParam 2 → OPRFStatus F.Desc → OPRFSimCore F → Q → SimProg F (R × OPRFSimCore F))
     (hwrap : ComputableInPolyTime wrap er (oprfRealNetPort F dd).reply)
     (hstep : IsOraclePPTOn
-      (encProd (encProd (encProd (encPPTParam 2) (encStatus F dd)) (encCore F dd)) eq)
+      (encProd (encProd (encProd (encPPTParam 2) (encStatus F)) (encCore F dd)) eq)
       (encProd er (encCore F dd)) fun z =>
       ProbOracleComp.lowerWith (wire F dd) z.1.1.1.replyBound
         (step z.1.1.1 z.1.1.2 z.1.2 z.2)) :
@@ -300,7 +305,7 @@ private theorem withCore_ppt {Q R : Type} (eq : Q ↪ List Bool) (er : R ↪ Lis
           let (r, c') ← step z.1.1 st c z.2
           return (wrap r, c')) z.1.2) := by
   unfold simWithCoreSampled
-  refine WordInterface.isOraclePPTOn_lowerWith_bind _ (eb := encOption (encStatus F dd)) ?_ ?_
+  refine WordInterface.isOraclePPTOn_lowerWith_bind _ (eb := encOption (encStatus F)) ?_ ?_
   · exact (status_ppt F dd).preprocess ((ComputableInPolyTime.fst _ _).comp (.fst _ _))
   refine IsOraclePPTOn.of_option_snd ?_ ?_
   · simp only [ProbOracleComp.lowerWith_pure]
@@ -385,13 +390,13 @@ plus the pending bit and fixed framing. -/
 theorem length_oprfBackPort_status (st : OPRFStatus F.Desc) :
     ((oprfBackPort F dd).reply (.status st)).length =
       2 * (F.encDesc st.param).length + 2 * (encNat st.allowed).length + 4 := by
-  change (encSum (encStatus F dd) (encOption encNat) (.inl st)).length = _
+  change (encSum (encStatus F) (encOption encNat) (.inl st)).length = _
   enc_len [encStatus_apply, encStatusFields]
 
 /-- The offline evaluation reply carries a sum tag and an optional binary digest. -/
 theorem length_oprfBackPort_evalResult (v : Option ℕ) :
     ((oprfBackPort F dd).reply (.evalResult v)).length = (encOption encNat v).length + 1 := by
-  change (encSum (encStatus F dd) (encOption encNat) (.inr v)).length = _
+  change (encSum (encStatus F) (encOption encNat) (.inr v)).length = _
   enc_len
 
 private theorem unit_bounds {k : ℕ} {d : F.Desc} {sc : UnitScalar} {w : List Bool}
