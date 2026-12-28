@@ -31,6 +31,11 @@ Points of the same owner can still constrain one another inside their windows.
 
 * `exists_isDecoupling_hasTimeWindows_iff`: exact conditions for realizing time windows by a
   decoupling. This is an independent formulation.
+
+## References
+
+* `CslibFrontier.Algorithms.TemporalNetworks.Decoupling` defines `IsDecoupling` and proves
+  `isDecoupling_iff_merge` for schedules chosen independently by each owner.
 -/
 
 public section
