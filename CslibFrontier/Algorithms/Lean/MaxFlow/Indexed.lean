@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
+public import CslibFrontier.Foundations.Combinatorics.Multidigraph.Connectivity
+import CslibFrontier.Foundations.Combinatorics.UniformCapacity
+import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
@@ -29,13 +31,15 @@ the prescribed number of capacity units in each fiber.
 
 * `IndexedNetwork.Flow.project_value` preserves signed source value under projection.
 * `IndexedNetwork.exists_project_eq` lifts any feasible aggregate flow exactly.
-* `IndexedNetwork.exists_maxFlow_eq_minCut` gives an optimal indexed flow and cut of equal value.
+* `IndexedNetwork.exists_maxFlow_eq_minCut` gives an optimal indexed flow and cut of equal value
+  for finitely many arcs on an arbitrary vertex type with distinct terminals.
 
 ## References
 
 This is an independent indexed-arc formulation of the classical max-flow/min-cut result of
-[FordFulkerson1956] and [FordFulkerson1962]. The proof uses the endpoint-indexed theorem in
-`MaxFlow.Basic`.
+[FordFulkerson1956], Theorem 1, pp. 400–402, and [FordFulkerson1962], Chapter I, Sections 4–8.
+The proof uses the endpoint-indexed theorem in `MaxFlow.Basic` on the finite set of endpoints
+and terminals.
 -/
 
 public section
@@ -63,13 +67,14 @@ namespace IndexedNetwork
 variable {V E : Type*} (N : IndexedNetwork V E)
 
 /-- A cut contains the source and excludes the sink. -/
-@[expose] def IsCut (S : Finset V) : Prop := N.s ∈ S ∧ N.t ∉ S
+@[expose] def IsCut (S : Finset V) : Prop :=
+  ({ cap := fun _ _ => 0, s := N.s, t := N.t } : Network V).IsCut S
 
 variable [Fintype E] [DecidableEq V]
 
 /-- The arc identifiers with ordered endpoints `(u, v)`. -/
 @[expose] def arcsBetween (u v : V) : Finset E :=
-  univ.filter fun e => N.tail e = u ∧ N.head e = v
+  Multidigraph.arcsBetween N.tail N.head u v
 
 /-- The endpoint-indexed network obtained by summing each fiber's capacities. -/
 @[expose] def aggregate : Network V where
@@ -79,7 +84,7 @@ variable [Fintype E] [DecidableEq V]
 
 /-- The total capacity of arcs leaving the vertex set `S`. -/
 @[expose] def cutCapacity (S : Finset V) : ℕ :=
-  ∑ e ∈ univ with N.tail e ∈ S ∧ N.head e ∉ S, N.cap e
+  ∑ e ∈ Multidigraph.outArcs N.tail N.head S, N.cap e
 
 /-- A capacity-bounded integral flow conserved at every intermediate vertex. -/
 structure Flow where
@@ -98,31 +103,17 @@ variable {N}
   (∑ e ∈ univ with N.tail e = N.s, (f.toFun e : ℤ)) -
     ∑ e ∈ univ with N.head e = N.s, (f.toFun e : ℤ)
 
-private theorem sum_arcsBetween (a : E → ℕ) (S T : Finset V) :
-    (∑ u ∈ S, ∑ v ∈ T, ∑ e ∈ N.arcsBetween u v, a e) =
-      ∑ e ∈ univ with N.tail e ∈ S ∧ N.head e ∈ T, a e := by
-  unfold arcsBetween
-  calc
-    _ = ∑ u ∈ S, ∑ e ∈ univ.filter (fun e => N.head e ∈ T) with N.tail e = u, a e := by
-      apply sum_congr rfl
-      intro u _
-      simpa only [filter_filter, and_comm] using
-        sum_fiberwise_eq_sum_filter (univ.filter fun e => N.tail e = u) T N.head a
-    _ = _ := by
-      rw [sum_fiberwise_eq_sum_filter, filter_filter]
-      simp only [and_comm]
-
 variable [Fintype V]
 
 private theorem sum_arcsBetween_in (a : E → ℕ) (v : V) :
     (∑ u, ∑ e ∈ N.arcsBetween u v, a e) = ∑ e ∈ univ with N.head e = v, a e := by
-  simpa only [sum_singleton, mem_singleton, mem_univ, true_and]
-    using sum_arcsBetween (N := N) a univ {v}
+  simpa only [arcsBetween, sum_singleton, mem_singleton, mem_univ, true_and]
+    using Multidigraph.sum_arcsBetween N.tail N.head a univ {v}
 
 private theorem sum_arcsBetween_out (a : E → ℕ) (v : V) :
     (∑ w, ∑ e ∈ N.arcsBetween v w, a e) = ∑ e ∈ univ with N.tail e = v, a e := by
-  simpa only [sum_singleton, mem_singleton, mem_univ, and_true]
-    using sum_arcsBetween (N := N) a {v} univ
+  simpa only [arcsBetween, sum_singleton, mem_singleton, mem_univ, and_true]
+    using Multidigraph.sum_arcsBetween N.tail N.head a {v} univ
 
 /-- Project a feasible indexed flow by summing its amounts over each ordered endpoint pair. -/
 def Flow.project (f : N.Flow) : N.aggregate.Flow where
@@ -143,33 +134,19 @@ theorem Flow.project_value (f : N.Flow) : f.project.value = f.value := by
   simp only [Network.Flow.value, Network.Flow.netOut, Flow.value, aggregate, project_apply,
     ← Nat.cast_sum, sum_arcsBetween_in, sum_arcsBetween_out]
 
-private theorem aggregate_cutCapacity (S : Finset V) :
+/-- Aggregating parallel arcs preserves the total forward capacity of every vertex set. -/
+theorem aggregate_cutCapacity (S : Finset V) :
     N.aggregate.cutCapacity S = N.cutCapacity S := by
-  simpa only [Network.cutCapacity, aggregate, cutCapacity, mem_sdiff, mem_univ, true_and]
-    using sum_arcsBetween (N := N) N.cap S (univ \ S)
-
-omit [Fintype E] in
-private theorem exists_bounded_amounts (A : Finset E) (c : E → ℕ) {n : ℕ}
-    (hn : n ≤ ∑ e ∈ A, c e) :
-    ∃ g : E → ℕ, (∀ e, g e ≤ c e) ∧ (∑ e ∈ A, g e) = n := by
-  classical
-  let units := A.sigma fun e => range (c e)
-  have hcard : units.card = ∑ e ∈ A, c e := by simp [units, card_sigma]
-  obtain ⟨B, hB, hBn⟩ := exists_subset_card_eq (hcard ▸ hn)
-  refine ⟨fun e => (B.filter fun p => p.1 = e).card, fun e => ?_, ?_⟩
-  · have hsub : B.filter (fun p => p.1 = e) ⊆ ({e} : Finset E).sigma (fun i => range (c i)) := by
-      intro p hp
-      obtain ⟨hpB, he⟩ := mem_filter.mp hp
-      exact mem_sigma.mpr ⟨mem_singleton.mpr he, (mem_sigma.mp (hB hpB)).2⟩
-    simpa only [card_sigma, sum_singleton, card_range] using card_le_card hsub
-  · rw [← hBn]
-    exact (card_eq_sum_card_fiberwise fun _ hp => (mem_sigma.mp (hB hp)).1).symm
+  simpa only [Network.cutCapacity, aggregate, arcsBetween, cutCapacity, Multidigraph.outArcs,
+    mem_sdiff, mem_univ, true_and]
+    using Multidigraph.sum_arcsBetween N.tail N.head N.cap S (univ \ S)
 
 /-- Every feasible aggregate flow lifts to a feasible indexed flow with the same amount on
 each ordered endpoint pair after projection. -/
 theorem exists_project_eq (g : N.aggregate.Flow) : ∃ f : N.Flow, f.project = g := by
   classical
-  have hsplit (u v : V) := exists_bounded_amounts (N.arcsBetween u v) N.cap (g.le_cap u v)
+  have hsplit (u v : V) :=
+    Cslib.ForMathlib.Finset.exists_bounded_amounts (N.arcsBetween u v) N.cap (g.le_cap u v)
   choose a hcap hsum using hsplit
   let f (e : E) := a (N.tail e) (N.head e) e
   have hf (u v : V) : (∑ e ∈ N.arcsBetween u v, f e) = g u v := by
@@ -185,14 +162,16 @@ theorem exists_project_eq (g : N.aggregate.Flow) : ∃ f : N.Flow, f.project = g
   · ext u v
     exact hf u v
 
-omit [Fintype V] in
+section FiniteSupport
+
+omit [Fintype V]
 /-- For distinct terminals, an integral indexed flow and a cut attain the same value.
 The flow is maximal among all feasible indexed flows and the cut has minimum forward capacity
 among all cuts. -/
-theorem exists_maxFlow_eq_minCut [Finite V] (hst : N.s ≠ N.t) :
-    ∃ (f : N.Flow) (S : Finset V), N.IsCut S ∧
+private theorem exists_maxFlow_eq_minCut_of_finite [Finite V] (hst : N.s ≠ N.t) :
+    ∃ (f : N.Flow) (S : Finset V), N.aggregate.IsCut S ∧
       (∀ g : N.Flow, g.value ≤ f.value) ∧
-      (∀ T, N.IsCut T → N.cutCapacity S ≤ N.cutCapacity T) ∧
+      (∀ T, N.aggregate.IsCut T → N.cutCapacity S ≤ N.cutCapacity T) ∧
       f.value = (N.cutCapacity S : ℤ) := by
   let := Fintype.ofFinite V
   obtain ⟨g, S, hg, hS, hval⟩ := N.aggregate.exists_maxFlow_eq_minCut hst
@@ -203,6 +182,78 @@ theorem exists_maxFlow_eq_minCut [Finite V] (hst : N.s ≠ N.t) :
   · rw [← aggregate_cutCapacity, ← aggregate_cutCapacity]
     exact hS.2 T hT
   · rwa [← f.project_value, hf, ← aggregate_cutCapacity]
+
+private def support : Finset V :=
+  insert N.s (insert N.t (univ.image N.tail ∪ univ.image N.head))
+
+private def onSupport : IndexedNetwork {v // v ∈ N.support} E where
+  tail e := ⟨N.tail e, mem_insert_of_mem (mem_insert_of_mem
+    (mem_union_left _ (mem_image_of_mem _ (mem_univ e))))⟩
+  head e := ⟨N.head e, mem_insert_of_mem (mem_insert_of_mem
+    (mem_union_right _ (mem_image_of_mem _ (mem_univ e))))⟩
+  cap := N.cap
+  s := ⟨N.s, mem_insert_self _ _⟩
+  t := ⟨N.t, mem_insert_of_mem (mem_insert_self _ _)⟩
+
+private def Flow.restrict (f : N.Flow) : N.onSupport.Flow where
+  toFun := f.toFun
+  le_cap := f.le_cap
+  conserve v hs ht := by
+    simpa only [onSupport, Subtype.ext_iff] using
+      f.conserve v (fun h => hs (Subtype.ext h)) (fun h => ht (Subtype.ext h))
+
+private def Flow.extend (f : N.onSupport.Flow) : N.Flow where
+  toFun := f.toFun
+  le_cap := f.le_cap
+  conserve v hs ht := by
+    by_cases hv : v ∈ N.support
+    · simpa only [onSupport, Subtype.ext_iff] using
+        f.conserve ⟨v, hv⟩ (fun h => hs (congrArg Subtype.val h))
+          (fun h => ht (congrArg Subtype.val h))
+    · have htail (e : E) : N.tail e ≠ v := fun h => hv (h ▸ (N.onSupport.tail e).property)
+      have hhead (e : E) : N.head e ≠ v := fun h => hv (h ▸ (N.onSupport.head e).property)
+      simp only [htail, hhead, filter_false, sum_empty]
+
+private theorem Flow.extend_value (f : N.onSupport.Flow) : f.extend.value = f.value := by
+  simp only [Flow.value, Flow.extend, onSupport, Subtype.ext_iff]
+
+private theorem cutCapacity_onSupport (S : Finset {v // v ∈ N.support}) (T : Finset V)
+    (h : ∀ v : {v // v ∈ N.support}, v ∈ S ↔ v.val ∈ T) :
+    N.onSupport.cutCapacity S = N.cutCapacity T := by
+  have harcs : Multidigraph.outArcs N.onSupport.tail N.onSupport.head S =
+      Multidigraph.outArcs N.tail N.head T := by
+    ext e
+    rw [Multidigraph.mem_outArcs, Multidigraph.mem_outArcs]
+    exact and_congr (h (N.onSupport.tail e)) (not_congr (h (N.onSupport.head e)))
+  rw [cutCapacity, cutCapacity, harcs]
+  rfl
+
+/-- With finitely many indexed arcs and distinct terminals, a feasible integral flow of
+maximum signed source value and a finite separating vertex set of minimum forward capacity
+attain the same value. The vertex type can be infinite. -/
+theorem exists_maxFlow_eq_minCut (hst : N.s ≠ N.t) :
+    ∃ (f : N.Flow) (S : Finset V), N.aggregate.IsCut S ∧
+      (∀ g : N.Flow, g.value ≤ f.value) ∧
+      (∀ T, N.aggregate.IsCut T → N.cutCapacity S ≤ N.cutCapacity T) ∧
+      f.value = (N.cutCapacity S : ℤ) := by
+  obtain ⟨f, S, hS, hmax, hmin, hval⟩ :=
+    exists_maxFlow_eq_minCut_of_finite (N := N.onSupport) (fun h => hst (congrArg Subtype.val h))
+  let embedding : {v // v ∈ N.support} ↪ V := ⟨Subtype.val, Subtype.val_injective⟩
+  have hmem (v : {v // v ∈ N.support}) : v ∈ S ↔ v.val ∈ S.map embedding :=
+    Finset.mem_map' (f := embedding).symm
+  have hcut := cutCapacity_onSupport S (S.map embedding) hmem
+  refine ⟨f.extend, S.map embedding, ⟨(hmem _).mp hS.1, fun ht => hS.2 ((hmem _).mpr ht)⟩,
+    fun g => ?_, fun T hT => ?_, ?_⟩
+  · rw [f.extend_value]
+    have hg := hmax g.restrict
+    rwa [← (g.restrict).extend_value] at hg
+  · let U := T.preimage embedding embedding.injective.injOn
+    have hU (v : {v // v ∈ N.support}) : v ∈ U ↔ v.val ∈ T := Finset.mem_preimage
+    rw [← hcut, ← cutCapacity_onSupport U T hU]
+    exact hmin U ⟨(hU _).mpr hT.1, fun ht => hT.2 ((hU _).mp ht)⟩
+  · rwa [f.extend_value, ← hcut]
+
+end FiniteSupport
 
 -- Arcs 0 and 1 are parallel, arc 2 points back, and arc 3 is a source loop.
 private def parallelNetwork : IndexedNetwork Bool (Fin 4) where
@@ -218,8 +269,8 @@ private example :
   have hcut : S = {false} := by
     ext v
     cases v
-    · simpa [parallelNetwork] using hS.1
-    · simpa [parallelNetwork] using hS.2
+    · exact iff_of_true hS.1 (mem_singleton_self _)
+    · exact iff_of_false hS.2 (by decide)
   refine ⟨f, ?_, hmax⟩
   rw [hval, hcut]
   decide
@@ -235,6 +286,36 @@ private example : ∃ f : parallelNetwork.Flow, f.value = -3 := by
         · exact (hs rfl).elim
         · exact (ht rfl).elim }
   exact ⟨f, by decide⟩
+
+-- The path 0 → 1 → 2 saturates the first arc, with all other natural numbers isolated.
+private def natPathNetwork : IndexedNetwork ℕ (Fin 2) where
+  tail e := e.val
+  head e := e.val + 1
+  cap e := e.val + 2
+  s := 0
+  t := 2
+
+private example :
+    ∃ (f : natPathNetwork.Flow) (S : Finset ℕ),
+      natPathNetwork.aggregate.IsCut S ∧ f.value = 2 ∧ natPathNetwork.cutCapacity S = 2 := by
+  let pathFlow : natPathNetwork.Flow :=
+    { toFun := fun _ => 2
+      le_cap := fun e => Nat.le_add_left 2 e.val
+      conserve := by
+        intro v hs ht
+        change v ≠ 0 at hs
+        change v ≠ 2 at ht
+        change (∑ e : Fin 2 with e.val + 1 = v, (2 : ℕ)) = ∑ e : Fin 2 with e.val = v, 2
+        simp only [Finset.sum_filter, Fin.sum_univ_two]
+        change (if 1 = v then 2 else 0) + (if 2 = v then 2 else 0) =
+          (if 0 = v then 2 else 0) + (if 1 = v then 2 else 0)
+        simp only [Ne.symm hs, Ne.symm ht, ite_false, Nat.add_zero, Nat.zero_add] }
+  obtain ⟨f, S, hS, hmax, hmin, hval⟩ := natPathNetwork.exists_maxFlow_eq_minCut (by decide)
+  have hlo : (2 : ℤ) ≤ f.value := hmax pathFlow
+  have hhi : natPathNetwork.cutCapacity S ≤ 2 := calc
+    _ ≤ natPathNetwork.cutCapacity {0, 100} := hmin {0, 100} (by decide)
+    _ = 2 := by decide
+  exact ⟨f, S, hS, by omega, by omega⟩
 
 private def zeroNetwork (E : Type*) : IndexedNetwork Bool E where
   tail _ := false

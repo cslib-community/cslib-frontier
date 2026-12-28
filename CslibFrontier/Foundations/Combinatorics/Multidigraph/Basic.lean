@@ -1,13 +1,14 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Brandon Weeks
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Combinatorics.Digraph.Basic
 public import Mathlib.Logic.Relation
 
@@ -31,6 +32,7 @@ matrix-tree theorems (`Multidigraph.Arborescence`) derive.
 * `Cslib.Multidigraph.toDigraph`: the `Digraph V` underlying `src tgt : E → V`.
 * `Cslib.Multidigraph.Arc`, `Cslib.Multidigraph.arcSrc`, `Cslib.Multidigraph.arcTgt`: the
   multidigraph of arcs `{e : V × V // G.Adj e.1 e.2}` of a `Digraph V`.
+* `Cslib.Multidigraph.arcsBetween`: the finite fiber of an ordered endpoint pair.
 * `Cslib.Multidigraph.IsInArborescence`: spanning in-arborescences rooted at `r`.
 
 ## Main results
@@ -90,6 +92,32 @@ theorem arc_ext_iff {G : Digraph V} {e₁ e₂ : Arc G} :
 theorem toDigraph_arcSrc_arcTgt (G : Digraph V) : toDigraph (arcSrc G) (arcTgt G) = G := by
   ext u v
   exact ⟨fun ⟨⟨⟨a, b⟩, hab⟩, ha, hb⟩ => ha ▸ hb ▸ hab, fun huv => ⟨⟨(u, v), huv⟩, rfl, rfl⟩⟩
+
+section Fibers
+
+variable [Fintype E] [DecidableEq V]
+
+/-- The arc identifiers with ordered endpoints `(u, v)`. -/
+@[expose] def arcsBetween (src tgt : E → V) (u v : V) : Finset E :=
+  Finset.univ.filter fun e => src e = u ∧ tgt e = v
+
+open Finset in
+/-- Summing arc weights over an endpoint rectangle counts precisely its arcs, with multiplicity. -/
+theorem sum_arcsBetween (src tgt : E → V) (a : E → ℕ) (S T : Finset V) :
+    (∑ u ∈ S, ∑ v ∈ T, ∑ e ∈ arcsBetween src tgt u v, a e) =
+      ∑ e ∈ univ with src e ∈ S ∧ tgt e ∈ T, a e := by
+  unfold arcsBetween
+  calc
+    _ = ∑ u ∈ S, ∑ e ∈ univ.filter (fun e => tgt e ∈ T) with src e = u, a e := by
+      apply sum_congr rfl
+      intro u _
+      simpa only [filter_filter, and_comm] using
+        sum_fiberwise_eq_sum_filter (univ.filter fun e => src e = u) T tgt a
+    _ = _ := by
+      rw [sum_fiberwise_eq_sum_filter, filter_filter]
+      simp only [and_comm]
+
+end Fibers
 
 /-! ### Spanning in-arborescences and parent iteration -/
 

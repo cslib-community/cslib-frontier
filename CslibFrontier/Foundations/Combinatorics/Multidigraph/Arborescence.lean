@@ -71,13 +71,13 @@ variable (R : Type*) [NatCast R] [Fintype E] [DecidableEq V] in
 /-- The **arc-count matrix** of a multidigraph: the entry `(u, w)` is the number of arcs from `u`
 to `w`. -/
 def arcMatrix : Matrix V V R :=
-  Matrix.of fun u w => ((Finset.univ.filter fun e => src e = u ∧ tgt e = w).card : R)
+  Matrix.of fun u w => ((arcsBetween src tgt u w).card : R)
 
 /-- The entries of the arc-count matrix. -/
 @[simp]
 theorem arcMatrix_apply {R : Type*} [NatCast R] [Fintype E] [DecidableEq V] (u w : V) :
     arcMatrix src tgt R u w = ((Finset.univ.filter fun e => src e = u ∧ tgt e = w).card : R) := by
-  rw [arcMatrix, Matrix.of_apply]
+  rfl
 
 omit E src tgt in
 /-- On the arc multidigraph of `G : Digraph V`, `arcMatrix` equals
@@ -86,17 +86,19 @@ theorem arcMatrix_arcSrc_arcTgt (R : Type*) [AddMonoidWithOne R] [Fintype V] [De
     (G : Digraph V) [DecidableRel G.Adj] :
     arcMatrix (arcSrc G) (arcTgt G) R = Cslib.ForMathlib.Digraph.adjMatrix R G := by
   ext u w
-  rw [arcMatrix_apply, Cslib.ForMathlib.Digraph.adjMatrix_apply]
+  change ((arcsBetween (arcSrc G) (arcTgt G) u w).card : R) = _
+  rw [Cslib.ForMathlib.Digraph.adjMatrix_apply]
   split_ifs with huw
-  · have huniq : (Finset.univ.filter fun e : Arc G => arcSrc G e = u ∧ arcTgt G e = w) =
+  · have huniq : arcsBetween (arcSrc G) (arcTgt G) u w =
         {⟨(u, w), huw⟩} := by
       ext e
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton, arc_ext_iff,
-        arcSrc_mk, arcTgt_mk]
+      simp only [arcsBetween, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton,
+        arc_ext_iff, arcSrc_mk, arcTgt_mk]
     rw [huniq, Finset.card_singleton, Nat.cast_one]
-  · have hempty : (Finset.univ.filter fun e : Arc G => arcSrc G e = u ∧ arcTgt G e = w) = ∅ := by
+  · have hempty : arcsBetween (arcSrc G) (arcTgt G) u w = ∅ := by
       ext e
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.notMem_empty, iff_false]
+      simp only [arcsBetween, Finset.mem_filter, Finset.mem_univ, true_and, Finset.notMem_empty,
+        iff_false]
       rintro ⟨rfl, rfl⟩
       exact huw e.property
     rw [hempty, Finset.card_empty, Nat.cast_zero]
@@ -155,7 +157,7 @@ theorem det_laplacian_arcMatrix_submatrix_eq_natCard_isInArborescence (R : Type*
   let Arb := {f : {v // v ≠ r} → E // IsInArborescence src tgt r f}
   let φ : Arb → {g // P g} := fun f => ⟨fun v => tgt (f.val v), f.property.reachable⟩
   have hfib : ∀ g : {g // P g}, Nat.card {f // φ f = g} =
-      ∏ i : {v // v ≠ r}, (Finset.univ.filter fun e => src e = i ∧ tgt e = g.val i).card := by
+      ∏ i : {v // v ≠ r}, (arcsBetween src tgt i (g.val i)).card := by
     intro g
     let ψ : {f // φ f = g} ≃ ((i : {v // v ≠ r}) → {e // src e = i ∧ tgt e = g.val i}) :=
       { toFun := fun f i =>
@@ -170,9 +172,9 @@ theorem det_laplacian_arcMatrix_submatrix_eq_natCard_isInArborescence (R : Type*
         right_inv := fun _ => rfl }
     rw [Nat.card_congr ψ, Nat.card_pi]
     refine Finset.prod_congr rfl fun i _ => ?_
-    rw [Nat.card_eq_fintype_card, Fintype.card_subtype]
+    rw [Nat.card_eq_fintype_card, Fintype.card_subtype, arcsBetween]
   have hcard : Nat.card Arb = ∑ g : {g // P g},
-      ∏ i : {v // v ≠ r}, (Finset.univ.filter fun e => src e = i ∧ tgt e = g.val i).card := by
+      ∏ i : {v // v ≠ r}, (arcsBetween src tgt i (g.val i)).card := by
     rw [← Nat.card_congr (Equiv.sigmaFiberEquiv φ), Nat.card_sigma]
     exact Finset.sum_congr rfl fun g _ => hfib g
   change _ = ((Nat.card Arb : ℕ) : R)
@@ -180,15 +182,6 @@ theorem det_laplacian_arcMatrix_submatrix_eq_natCard_isInArborescence (R : Type*
   refine Finset.sum_congr rfl fun g _ => ?_
   rw [Nat.cast_prod]
   exact Finset.prod_congr rfl fun i _ => arcMatrix_apply src tgt _ _
-
-private theorem card_filter_eq_sum_card_filter {V E : Type*} [DecidableEq V] [Fintype V]
-    [Fintype E] (φ ψ : E → V) (x : V) :
-    (Finset.univ.filter fun e => φ e = x).card =
-      ∑ y : V, (Finset.univ.filter fun e => φ e = x ∧ ψ e = y).card := by
-  classical
-  simpa only [Finset.filter_filter, Finset.mem_univ, and_true] using
-    (Finset.sum_card_fiberwise_eq_card_filter
-      (Finset.univ.filter fun e => φ e = x) Finset.univ ψ).symm
 
 /-- **Root independence of the arborescence count** ([Stanley2013], Corollary 10.3). In any finite
 balanced multidigraph (`∀ v, outdeg v = indeg v`), the number of spanning in-arborescences rooted
@@ -206,12 +199,20 @@ theorem natCard_isInArborescence_eq [DecidableEq V] [Fintype E]
     refine Matrix.det_laplacian_submatrix_eq (arcMatrix src tgt ℤ) (fun x => ?_) u v
     have hrow : ∑ w : V, arcMatrix src tgt ℤ x w =
         ((Finset.univ.filter fun e => src e = x).card : ℤ) := by
-      simp only [arcMatrix_apply, ← Nat.cast_sum, ← card_filter_eq_sum_card_filter src tgt x]
+      change (∑ w : V, ((arcsBetween src tgt x w).card : ℤ)) = _
+      rw [← Nat.cast_sum]
+      exact congrArg (Nat.cast : ℕ → ℤ) (by
+        simpa only [Finset.sum_singleton, Finset.mem_singleton, Finset.mem_univ, and_true,
+          Finset.sum_const, nsmul_eq_mul, mul_one, Nat.cast_id]
+          using sum_arcsBetween src tgt (fun _ => 1) {x} Finset.univ)
     have hcol : ∑ z : V, arcMatrix src tgt ℤ z x =
         ((Finset.univ.filter fun e => tgt e = x).card : ℤ) := by
-      simp only [arcMatrix_apply, ← Nat.cast_sum, Nat.cast_inj]
-      rw [card_filter_eq_sum_card_filter tgt src x]
-      exact Finset.sum_congr rfl fun z _ => congrArg Finset.card (by ext e; simp [and_comm])
+      change (∑ z : V, ((arcsBetween src tgt z x).card : ℤ)) = _
+      rw [← Nat.cast_sum]
+      exact congrArg (Nat.cast : ℕ → ℤ) (by
+        simpa only [Finset.sum_singleton, Finset.mem_singleton, Finset.mem_univ, true_and,
+          Finset.sum_const, nsmul_eq_mul, mul_one, Nat.cast_id]
+          using sum_arcsBetween src tgt (fun _ => 1) Finset.univ {x})
     rw [hrow, hcol, hbal x]
   · obtain ⟨w, hw⟩ := @Infinite.exists_notMem_finset V (not_finite_iff_infinite.1 hfin)
       ({u, v} ∪ Finset.univ.image src)

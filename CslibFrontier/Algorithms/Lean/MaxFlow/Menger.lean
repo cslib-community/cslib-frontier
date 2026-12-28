@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Combinatorics.Digraph.Connectivity
 public import CslibFrontier.Foundations.Combinatorics.Multidigraph.Connectivity
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.EdgeConnectivity
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.VertexConnectivity
+import CslibFrontier.Algorithms.Lean.MaxFlow.Indexed
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.Connected
 import CslibFrontier.Foundations.Data.Finset.CardCover
 import Mathlib.Algebra.BigOperators.Fin
@@ -35,7 +36,8 @@ notions (`Digraph.IsDipath`, `Digraph.ArcDisjoint`, `Digraph.InternallyDisjoint`
   `exists_arcCap_eq_cutCapacity`, `exists_arcCap_iff_forall_isCut`,
   `exists_multidigraph_arcDisjoint_eq_outArcs`,
   `exists_multidigraph_arcDisjoint_iff_forall_isArcCut` (cf. [Schrijver2017], §4.1, Corollary 4.1b
-  for directed multigraphs and Theorem 4.2 remark for integer capacities).
+  for directed multigraphs and Theorem 4.2 remark for integer capacities). The multidigraph proof
+  uses the aggregate network of unit-capacity indexed arcs.
 * **Two-terminal directed forms** (cf. [Schrijver2017], §4.1, Corollaries 4.1b and 4.1a):
   `exists_arcDisjoint_iff_forall_isArcCut`, `exists_arcDisjoint_eq_outArcs`,
   `exists_internallyDisjoint_iff_forall_isVertexCut`, `exists_internallyDisjoint_eq_isVertexCut`.
@@ -198,22 +200,6 @@ section Multidigraph
 
 variable {V E : Type*} (src tgt : E → V)
 
-private noncomputable def multiNetwork [DecidableEq V] [Fintype E]
-    (s t : V) : Network V where
-  cap u v := (Finset.univ.filter fun e => src e = u ∧ tgt e = v).card
-  s := s
-  t := t
-
-private theorem cutCapacity_multiNetwork [Fintype V] [DecidableEq V] [Fintype E] (s t : V)
-    (S : Finset V) :
-    (multiNetwork src tgt s t).cutCapacity S = (Multidigraph.outArcs src tgt S).card := by
-  simp only [Network.cutCapacity, multiNetwork, Multidigraph.outArcs, Finset.card_filter]
-  trans ∑ e : E, ∑ u ∈ S, ∑ v ∈ Finset.univ \ S, if src e = u ∧ tgt e = v then 1 else 0
-  · simp_rw [Finset.sum_comm (s := Finset.univ \ S)]
-    exact Finset.sum_comm
-  · refine Finset.sum_congr rfl fun e _ => ?_
-    simp [ite_and, Finset.sum_ite_irrel]
-
 /-- **Menger's theorem, directed multidigraph arc-disjoint form, with a matching cut**
 ([Menger1927]; [Schrijver2017], §4.1, Corollary 4.1b for directed multigraphs): for distinct
 `s`, `t` in a finite multidigraph `src tgt : E → V`, there are `(outArcs src tgt S).card`
@@ -226,13 +212,19 @@ theorem exists_multidigraph_arcDisjoint_eq_outArcs [Finite V] [DecidableEq V] [F
         Pairwise fun i j => (Q i).Disjoint (Q j) := by
   classical
   have := Fintype.ofFinite V
-  obtain ⟨S, hS, P, hP, hcap⟩ := exists_arcCap_eq_cutCapacity (multiNetwork src tgt s t) hst
-  have hcard := cutCapacity_multiNetwork src tgt s t S
+  let N : IndexedNetwork V E := ⟨src, tgt, fun _ => 1, s, t⟩
+  obtain ⟨S, hS, P, hP, hcap⟩ := exists_arcCap_eq_cutCapacity N.aggregate hst
+  have hcard : N.aggregate.cutCapacity S = (Multidigraph.outArcs src tgt S).card := by
+    rw [IndexedNetwork.aggregate_cutCapacity]
+    simp only [IndexedNetwork.cutCapacity, N, Finset.sum_const, nsmul_eq_mul, mul_one, Nat.cast_id]
   let I (u v : V) := Finset.univ.filter fun i => (u, v) ∈ (P i).consecutivePairs
-  let A (u v : V) := Finset.univ.filter fun e : E => src e = u ∧ tgt e = v
+  let A := Multidigraph.arcsBetween src tgt
+  have hcount (u v : V) : (I u v).card ≤ (A u v).card := by
+    simpa only [I, A, IndexedNetwork.aggregate, IndexedNetwork.arcsBetween, N, Finset.sum_const,
+      nsmul_eq_mul, mul_one, Nat.cast_id] using hcap u v
   let emb (u v : V) : I u v ↪ A u v :=
     (I u v).equivFin.toEmbedding.trans
-      ((Fin.castLEEmb (hcap u v)).trans (A u v).equivFin.symm.toEmbedding)
+      ((Fin.castLEEmb (hcount u v)).trans (A u v).equivFin.symm.toEmbedding)
   have hpick (u v : V) (x : I u v) : src (emb u v x).val = u ∧ tgt (emb u v x).val = v :=
     (Finset.mem_filter.mp (emb u v x).property).2
   refine ⟨S, hS.1, hS.2, fun i => (P (Fin.cast hcard.symm i)).consecutivePairs.pmap
