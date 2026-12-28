@@ -35,7 +35,6 @@ budgets of the whole program and proves that the program stores the record of ev
   header and `basePtr` at the layout's index into the layout table, `code` runs within
   `totalTicks` steps, stores the record of every job `(b, s)` at cell
   `recsBase + 12 * (b * twoPowR + s)` and changes no memory cell below the range frame.
-* `LocalDirectoryGather.code_preserves_hdrBase`: `code` keeps the header address in `hdrBase`.
 -/
 
 public section
@@ -89,11 +88,6 @@ private theorem outerBody_frame :
   exact ⟨⟨by decide, h0, by decide⟩, ⟨by decide, h3, by decide⟩, ⟨by decide, h4, by decide⟩,
     ⟨by decide, h5, by decide⟩, fun h => absurd h.2.2 (by decide),
     fun h => absurd h.2.2 (by decide), fun h => h7 h.2.1, fun h => h8 h.2.1, fun h => h9 h.2.1⟩
-
-/-- `code` keeps the header address in `hdrBase`. -/
-theorem code_preserves_hdrBase : code.Preserves hdrBase := by
-  unfold code
-  exact ⟨stepInit_preserves (.inl rfl), outerBody_frame.1⟩
 
 /-! ### Budgets -/
 
