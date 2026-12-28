@@ -14,8 +14,9 @@ public import CslibFrontier.Computability.Circuit.Quantum.Output
 public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Foundations.Data.BitString.List
 
-import CslibFrontier.Computability.Circuit.Quantum.CoherentUncompute
+import CslibFrontier.Computability.Circuit.Quantum.Reversible.Sampling.Prefix
 import CslibFrontier.Computability.Circuit.Quantum.ReversibleArith
+import CslibFrontier.Computability.Circuit.Quantum.Staged
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.CoinTape
 
@@ -29,8 +30,8 @@ polynomial-time output bit length `outLen : ℕ → ℕ`.
 
 The compiled circuit prepares a uniform coin superposition via `hadamardCodes`, computes a total
 seeded evaluator reversibly via `exists_reversibleXorFamily_param`, and relocates the `outLen`
-output bits to the leading wires via `swapBlockCodes`, yielding exact multi-bit measurement
-agreement (`exists_uniformCircuitFamily_of_isPPTOn`).
+output bits to the leading wires via `GateCode.prefixSwapCodes`, yielding exact multi-bit
+measurement agreement (`exists_uniformCircuitFamily_of_isPPTOn`).
 
 ## Main results
 
@@ -107,14 +108,14 @@ private theorem measure_hadamard_rev_swap_eq {ℓ coinB slot outLen Wq : ℕ}
           (eval ((List.ofFn b).take ℓ) (((List.ofFn b).drop ℓ).take coinB))))))
     (x : List Bool) (hx : x.length = ℓ) :
     (Circuit.measure (Circuit.ofCodes Wq
-        (hadamardCodes ℓ coinB ++ rev ++ swapBlockCodes 0 slot outLen))
+        (hadamardCodes ℓ coinB ++ rev ++ prefixSwapCodes slot outLen))
         (inputState Wq x)).map
         (fun y => List.ofFn fun i : Fin outLen => readBit y i.val) =
       (BitString.uniformList coinB).map
         (fun c => List.ofFn (BitString.ofList outLen (eval x c))) := by
   have hcoin_le : ℓ + coinB ≤ Wq := by omega
-  have hC_cls : IsClassical Wq (rev ++ swapBlockCodes 0 slot outLen) :=
-    IsClassical.append.mpr ⟨hcls, isClassical_swapBlockCodes (by omega) hle (Or.inr (by omega))⟩
+  have hC_cls : IsClassical Wq (rev ++ prefixSwapCodes slot outLen) :=
+    IsClassical.append.mpr ⟨hcls, isClassical_prefixSwapCodes (by omega) hle⟩
   have hzeroH : ∀ i : Fin coinB, inputState Wq x (blockEmb ℓ hcoin_le i) = false := fun i => by
     have hval : (blockEmb ℓ hcoin_le i).val = i.val + ℓ := rfl
     have h := readBit_inputState_of_le (m := Wq) (x := x) (c := (blockEmb ℓ hcoin_le i).val)
@@ -142,8 +143,7 @@ private theorem measure_hadamard_rev_swap_eq {ℓ coinB slot outLen Wq : ℕ}
       simp
   refine congrArg List.ofFn (funext fun i => ?_)
   dsimp only
-  rw [classicalRun_append, readBit_classicalRun_swapBlockCodes (by omega) hle (Or.inr (by omega)),
-    ite_eq_left ⟨Nat.zero_le _, by simp⟩, Nat.sub_zero,
+  rw [classicalRun_append, readBit_classicalRun_prefixSwapCodes (by omega) hle _ i.isLt,
     classicalRun_eq_glue_of_xor (f := fun w => eval (w.take ℓ) ((w.drop ℓ).take coinB))
       hle hcls hket Y hYz,
     readBit_glue_blockEmb hle, dite_eq_left ⟨Nat.le_add_right _ _, by omega⟩]
@@ -181,7 +181,7 @@ theorem exists_uniformCircuitFamily_of_isPPTOn {W : List Bool → ProbComp (List
     exists_reversibleXorFamily_param hslot_pt hout hf_pt
   let F : UniformCircuitFamily :=
     { width := wRev
-      gates := fun ℓ => hadamardCodes ℓ (coinB ℓ) ++ rev ℓ ++ swapBlockCodes 0 (slot ℓ) (outLen ℓ)
+      gates := fun ℓ => hadamardCodes ℓ (coinB ℓ) ++ rev ℓ ++ prefixSwapCodes (slot ℓ) (outLen ℓ)
       le_width := fun ℓ => (by dsimp [slot]; omega : ℓ ≤ slot ℓ + outLen ℓ).trans (hleRev ℓ)
       width_pos := fun ℓ =>
         lt_of_lt_of_le (by dsimp [slot]; omega : 0 < slot ℓ + outLen ℓ) (hleRev ℓ)
@@ -190,14 +190,13 @@ theorem exists_uniformCircuitFamily_of_isPPTOn {W : List Bool → ProbComp (List
         rcases hg with (hg | hg) | hg
         · exact wellFormed_hadamardCodes (by have := hleRev ℓ; dsimp [slot] at *; omega) g hg
         · exact (hclsRev ℓ g hg).2
-        · exact (isClassical_swapBlockCodes (by have := hleRev ℓ; dsimp [slot] at *; omega)
-            (hleRev ℓ) (Or.inr (by dsimp [slot]; omega)) g hg).2
+        · exact (isClassical_prefixSwapCodes (by dsimp [slot]; omega) (hleRev ℓ) g hg).2
       computableInPolyTime_width := hwRev
       computableInPolyTime_gates :=
         (listAppend encGateCode).comp
           (((listAppend encGateCode).comp
             ((computableInPolyTime_hadamardCodes id' hcoin_pt).prod hrev)).prod
-            (computableInPolyTime_swapBlockCodes (const 0) hslot_pt hout)) }
+            (computableInPolyTime_prefixSwapCodes hslot_pt hout)) }
   refine ⟨F, fun ℓ => (by dsimp [slot]; omega : outLen ℓ ≤ slot ℓ + outLen ℓ).trans (hleRev ℓ),
     fun x => ?_⟩
   have hket' : ∀ (b : BitString (slot x.length)) (y : BitString (outLen x.length)),

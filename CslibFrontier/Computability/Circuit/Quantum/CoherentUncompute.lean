@@ -52,8 +52,8 @@ native real quantum gate set `Cslib.Quantum.GateCode` (`{H, NOT, CNOT, Toffoli}`
 
 ## Main definitions
 
-* `Cslib.Quantum.copyBlockCodes`, `Cslib.Quantum.swapBlockCodes`,
-  `Cslib.Quantum.coherentUncomputeCodes`, `Cslib.Quantum.uncomputeFailProb`
+* `Cslib.Quantum.copyBlockCodes`, `Cslib.Quantum.coherentUncomputeCodes`,
+  `Cslib.Quantum.uncomputeFailProb`
 * `Cslib.Quantum.UniformCircuitFamily.failProbOut`,
   `Cslib.Quantum.UniformChannelCircuitFamily.failProbOut`,
   `Cslib.Quantum.UniformCircuitFamily.coherentUncomputeCodes`,
@@ -64,7 +64,6 @@ native real quantum gate set `Cslib.Quantum.GateCode` (`{H, NOT, CNOT, Toffoli}`
 ## Main results
 
 * `Cslib.Quantum.classicalRun_copyBlockCodes_self`,
-  `Cslib.Quantum.readBit_classicalRun_swapBlockCodes`,
   `Cslib.Quantum.norm_eval_coherentUncomputeCodes_sub_eq`,
   `Cslib.Quantum.norm_eval_coherentUncomputeCodes_sub_le`,
   `Cslib.Quantum.norm_eval_forward_coherentUncomputeCodes_sub_eq`
@@ -139,45 +138,6 @@ theorem classicalRun_copyBlockCodes_self {src dst k W : ℕ}
       Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
   · rw [ite_eq_right hp, readBit_classicalRun_copyBlockCodes hdst hdisj, ite_eq_right hp]
 
-/-- Swaps disjoint `k`-qubit blocks `a .. a + k - 1` and `b .. b + k - 1` via three CNOT layers. -/
-@[expose] def swapBlockCodes (a b k : ℕ) : List GateCode :=
-  copyBlockCodes a b k ++ copyBlockCodes b a k ++ copyBlockCodes a b k
-
-/-- `swapBlockCodes` is a well-formed classical circuit on disjoint wire blocks below `W`. -/
-theorem isClassical_swapBlockCodes {a b k W : ℕ}
-    (ha : a + k ≤ W) (hb : b + k ≤ W) (hdisj : b + k ≤ a ∨ a + k ≤ b) :
-    IsClassical W (swapBlockCodes a b k) :=
-  IsClassical.append.mpr ⟨IsClassical.append.mpr
-    ⟨isClassical_copyBlockCodes ha hb hdisj, isClassical_copyBlockCodes hb ha hdisj.symm⟩,
-    isClassical_copyBlockCodes ha hb hdisj⟩
-
-/-- Bitwise action of `swapBlockCodes`: exchanges qubits `a + j` and `b + j` (`j < k`) and leaves
-all other qubits unchanged. -/
-theorem readBit_classicalRun_swapBlockCodes {a b k W : ℕ}
-    (ha : a + k ≤ W) (hb : b + k ≤ W) (hdisj : b + k ≤ a ∨ a + k ≤ b) (X : Fin W → Bool) (p : ℕ) :
-    readBit (classicalRun (swapBlockCodes a b k) X) p =
-      if a ≤ p ∧ p < a + k then readBit X (b + (p - a))
-      else if b ≤ p ∧ p < b + k then readBit X (a + (p - b))
-      else readBit X p := by
-  have h1 := readBit_classicalRun_copyBlockCodes (W := W) hb hdisj
-  have h2 := readBit_classicalRun_copyBlockCodes (W := W) ha hdisj.symm
-  rw [swapBlockCodes, classicalRun_append, classicalRun_append, h1]
-  by_cases hpa : a ≤ p ∧ p < a + k
-  · have hpb : ¬(b ≤ p ∧ p < b + k) := by omega
-    rw [ite_eq_right hpb, ite_eq_left hpa, h2, ite_eq_left hpa, h1, ite_eq_right hpb, h1,
-      ite_eq_left (by omega : b ≤ b + (p - a) ∧ b + (p - a) < b + k),
-      Nat.add_sub_cancel_left, Nat.add_sub_cancel' hpa.1]
-    cases readBit X p <;> cases readBit X (b + (p - a)) <;> rfl
-  · rw [ite_eq_right hpa]
-    by_cases hpb : b ≤ p ∧ p < b + k
-    · rw [ite_eq_left hpb, ite_eq_left hpb, h2, ite_eq_right hpa, h2,
-        ite_eq_left (by omega : a ≤ a + (p - b) ∧ a + (p - b) < a + k), h1, ite_eq_left hpb, h1,
-        ite_eq_right (by omega : ¬(b ≤ a + (p - b) ∧ a + (p - b) < b + k)), h1,
-        ite_eq_left (by omega : b ≤ b + (a + (p - b) - a) ∧ b + (a + (p - b) - a) < b + k),
-        Nat.add_sub_cancel_left, Nat.add_sub_cancel' hpb.1]
-      cases readBit X p <;> cases readBit X (a + (p - b)) <;> rfl
-    · rw [ite_eq_right hpb, ite_eq_right hpb, h2, ite_eq_right hpa, h1, ite_eq_right hpb]
-
 /-- Five-stage coherent quantum uncomputation circuit `(uncopy y) · U† · XOR · U · (copy y)` on
 wires `0 .. ℓ - 1` (`X`), `ℓ .. ℓ + m - 1` (`Y`, strictly read-only), and `uOff .. uOff + wU - 1`
 (workspace for `gs`), reading the `ℓ`-bit answer from `gs`'s output wires
@@ -229,17 +189,6 @@ theorem computableInPolyTime_copyBlockCodes {γ : Type} {enc : γ ↪ List Bool}
     ComputableInPolyTime (fun c => copyBlockCodes (src c) (dst c) (k c))
       enc (encList encGateCode) := by
   polytime [copyBlockCodes]
-
-/-- Polynomial-time generation of `swapBlockCodes`. -/
-@[fun_prop]
-theorem computableInPolyTime_swapBlockCodes {γ : Type} {enc : γ ↪ List Bool}
-    {a b k : γ → ℕ} (ha : ComputableInPolyTime a enc encUnary)
-    (hb : ComputableInPolyTime b enc encUnary) (hk : ComputableInPolyTime k enc encUnary) :
-    ComputableInPolyTime (fun c => swapBlockCodes (a c) (b c) (k c))
-      enc (encList encGateCode) := by
-  have _ := computableInPolyTime_copyBlockCodes ha hb hk
-  have _ := computableInPolyTime_copyBlockCodes hb ha hk
-  polytime [swapBlockCodes]
 
 /-- Polynomial-time generation of `coherentUncomputeCodes`. -/
 @[fun_prop]

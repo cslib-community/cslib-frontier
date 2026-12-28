@@ -725,26 +725,15 @@ theorem eval_qAdicLiftProbIndexed_eq_foldlM {q K : ℕ} (hq : 0 < q) (M : RatTab
   simp only [Nat.zero_add, hinit, PMF.map_comp, Function.comp_def, hfin] at h
   simpa only [qAdicLiftProbIndexed, ProbComp.eval_map, inp] using h.symm
 
-/-- Upper bound on the binary encoding length of `q ^ r` for `r ≤ K`. -/
-theorem length_encNat_pow_le (q r K : ℕ) (hr : r ≤ K) :
-    (encNat (q ^ r)).length ≤ K * (encNat q).length + 1 := by
-  have hqlt : q < 2 ^ (encNat q).length := by
-    rw [encNat_apply, Nat.size_eq_bits_len]; exact Nat.lt_size_self _
-  have hlt : q ^ r < 2 ^ (K * (encNat q).length + 1) := by
-    rcases Nat.eq_zero_or_pos r with rfl | hpos
-    · rw [pow_zero]; exact Nat.one_lt_two_pow (Nat.succ_ne_zero _)
-    · exact (Nat.pow_lt_pow_left hqlt hpos.ne').trans_le <| by
-        rw [← pow_mul, mul_comm]; exact Nat.pow_le_pow_right two_pos (by nlinarith)
-  rw [encNat_apply, Nat.size_eq_bits_len]
-  exact Nat.size_le.mpr hlt
-
 /-- Uniform upper bound on the encoded bit length of `qAdicAccum q numCols resps` for
 `resps.length ≤ K`. -/
 theorem length_encList_qAdicAccum_le (q numCols K : ℕ) (resps : List (List ℤ))
     (hresps : resps.length ≤ K) :
     (encList encIntBin (qAdicAccum q numCols resps)).length ≤
       numCols * (2 * (K * (encNat q).length + 3) + 1) := by
-  have hqp := length_encNat_pow_le q resps.length K hresps
+  have hqp : (encNat (q ^ resps.length)).length ≤ K * (encNat q).length + 1 :=
+    (length_encNat_pow_le q resps.length).trans
+      (Nat.add_le_add_right (Nat.mul_le_mul_right _ hresps) 1)
   rcases Nat.eq_zero_or_pos q with rfl | hqpos
   · refine (length_encList_le encIntBin _ (b := K * (encNat 0).length + 3) fun z hz => ?_).trans_eq
       (by simp [qAdicAccum])

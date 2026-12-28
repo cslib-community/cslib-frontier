@@ -18,12 +18,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Computability.Probabilistic.Traverse
-import CslibFrontier.Languages.Probabilistic.IIDApprox
-import CslibFrontier.Probability.IID.Block
-import CslibFrontier.Probability.StatisticalDistance.Product
+import CslibFrontier.Crypto.Computational.Lattice.TorusQuantumDGS
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Data.List.GetD
 
 /-!
 # Pool-Fed Quantum Dual `BDD` and Uniform Seeded Torus-Sampling Budgets
@@ -39,8 +36,8 @@ registered in `CslibFrontierResults/` and claims no exact theorem-level correspo
 ## Scope and model boundaries
 
 * **Quantum oracle model:** Backed by a fixed-width unitary `QuantumLWESolverCircuit` inside
-  `IsHybridQPTOn`, reusing `QAdicLift.eval_qAdicLiftProbIndexed_eq_foldlM` and
-  `QAdicLift.qAdicLiftProb_succProb_ge_dual` via the dyadic `ProbComp` semantic bridge.
+  `IsHybridQPTOn`, reusing `TorusQuantumDGS.bddFromPoolAndTorusLWE_succProb_ge_of_closeTo` via the
+  exact `ProbComp` semantic bridge `exists_probComp_eval_eq_quantumLWESolver`.
 * **Discrete fine-grid torus samples:** Uses `sampleRegevTorus` on `ZMod (q * 2 ^ g)` rather than
   continuous torus Gaussians.
 
@@ -49,9 +46,7 @@ registered in `CslibFrontierResults/` and claims no exact theorem-level correspo
 * `Cslib.Crypto.quantumLiftLoopPMF`: stateless round-indexed `PMF` `q`-adic lifting fold.
 * `Cslib.Crypto.quantumTorusModQFromBatch`, `Cslib.Crypto.quantumDualBDDFromPool`: pool-fed
   fine-grid torus dual-lattice `BDD` backed by a `QuantumLWESolverCircuit`.
-* `Cslib.Crypto.qftGridTargetOfBits`, `Cslib.Crypto.unscaleTargetVec`,
-  `Cslib.Crypto.roundStepInputQ`, `Cslib.Crypto.roundDecodeInstQ`, `Cslib.Crypto.QRoundTuple`,
-  `Cslib.Crypto.encQRoundTuple`: grid-target extraction and round-context tuples.
+* `Cslib.Crypto.qftGridTargetOfBits`: bit-level grid-target extraction matching `qftGridTargetList`.
 
 ## Main results
 
@@ -80,7 +75,7 @@ open Cslib Cslib.Crypto.LWE.TorusGrid Cslib.Crypto.SIS.MR07 Cslib.LinearAlgebra
 open Cslib.Probability Cslib.Probability.PMF Cslib.ProbComp Cslib.Quantum Cslib.Quantum.GateCode
 open Module ProbabilityTheory Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime ZLattice
 open scoped BigOperators ENNReal NNReal Real _root_.Matrix RealInnerProductSpace
-open scoped BDDInput IntTable QAdicLiftInput QuantumDGSInput
+open scoped BDDInput IntTable QAdicLiftInput QuantumDGSInput QuantumDGSRound
 open scoped RatTable RegevScheduleInput RegevStepInput RegevStepParams RegevTorusInput
 
 /-! ### 1. Pool-Fed Quantum-Oracle Dual `BDD` -/
@@ -162,7 +157,7 @@ private theorem isHybridQPTOn_quantumDualBDDStep {α β : Type} {encA : α ↪ L
     (computableInPolyTime_qAdicTargetAt (hq.comp (hctx.comp hb)) (hM.comp hb)
       (BDDInput.enc_target_polyTime (hinp.comp hb)) ((snd _ _).comp (snd _ _)))
   have hbatch : ComputableInPolyTime
-      (fun s : β × ℕ × List (List ℤ) => BitString.listBlock (m (ctx s.1)) (pool s.1) s.2.1)
+      (fun (b, idx, _) => BitString.listBlock (m (ctx b)) (pool b) idx)
       encS encDGSPool := by
     have _ := hm.comp (hctx.comp hb); have _ := hpool.comp hb; realize_ppt [BitString.listBlock]
   have hsingle :=
@@ -227,67 +222,6 @@ theorem isHybridQPTOn_quantumDualBDDFromPool {α β : Type} {encA : α ↪ List 
 
 end DualBDDHybridQPT
 
-private theorem quantumTorusModQ_singleRound_succProb_ge {α : Type} {encCtx : α ↪ List Bool}
-    {nF qF gF mF : α → ℕ} (O : QuantumLWESolverCircuit encCtx nF qF gF mF) (a : α)
-    {n noiseBits : ℕ} [NeZero (qF a)] (B : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0)
-    (alphaSq : ℚ) (halphaSq : 0 < alphaSq) {r ε η δ_lwe : ℝ} (hr : 0 < r) (hε : 0 < ε)
-    (hη0 : 0 ≤ η) (hη : √2 * (qF a : ℝ) * smoothingParameter (intLattice B) ε ≤ r)
-    (dgs : ProbComp (List ℤ))
-    (hdgs : CloseTo (ProbComp.eval dgs)
-      ((discreteGaussian (intLattice B) r hr 0).map
-        fun v => List.ofFn fun j => (intLatticeBasis B hB).repr v j) (ENNReal.ofReal η))
-    (W : List (List ℕ × ℕ) → ProbComp (List ℤ)) (hW : ∀ xs, ProbComp.eval (W xs) = O.evalPMF a xs)
-    (hO : ∀ (s : Fin n → ZMod (qF a)) (β : ℝ),
-      β ∈ Set.Icc (√(alphaSq : ℝ) / √2) √(alphaSq : ℝ) →
-      1 - δ_lwe ≤ (((PMF.pi fun _ : Fin (mF a) =>
-        torusGridLWESample (qF a) (gF a) s (torusGridGaussian (qF a) (gF a) β)).bind fun X =>
-        O.evalPMF a (List.ofFn fun i => torusGridSampleToList (X i))).toOuterMeasure
-        {raw | ∀ j : Fin n, (raw.getD j.val 0 : ZMod (qF a)) = s j}).toReal)
-    (t' : Fin n → ℚ) (c' : Fin n → ℤ)
-    (ht' : ‖WithLp.toLp 2 (fun i => (t' i : ℝ)) - dualLatticeVec B c'‖ ≤
-      √(alphaSq : ℝ) * (qF a : ℝ) / (√2 * r)) :
-    1 - (δ_lwe + (mF a : ℝ) * (η + (1 / 2 : ℝ) ^ noiseBits + 3 * ε)) ≤
-      ((ProbComp.eval (regevModQOracle (mF a) (fun t =>
-          sampleRegevTorus dgs (RegevTorusInput.ofPrecision (RowTable.ofMatrix B) (qF a) (gF a)
-            (alphaSq / 2) noiseBits t)) W (List.ofFn t'))).toOuterMeasure
-        {raw | ∀ j : Fin n, (raw.getD j.val 0 : ZMod (qF a)) = (c' j : ZMod (qF a))}).toReal := by
-  have : IsZLattice ℝ (intLattice B) := isZLattice_intLattice hB
-  let e' : EuclideanSpace ℝ (Fin n) := WithLp.toLp 2 (fun i => (t' i : ℝ)) - dualLatticeVec B c'
-  have hre : r * ‖e'‖ ≤ (qF a : ℝ) * √(((alphaSq / 2 : ℚ) : ℝ)) := by
-    rw [Rat.cast_div, Rat.cast_ofNat, Real.sqrt_div (Rat.cast_nonneg.mpr halphaSq.le),
-      mul_div_assoc', le_div_iff₀ (by positivity)]
-    linarith [(le_div_iff₀ (by positivity : (0 : ℝ) < √2 * r)).mp ht']
-  have h1 := closeTo_eval_sampleRegevTorus_torusGridLWESample_of_mul_norm_le (intLattice B)
-    (intLatticeBasis B hB) B (fun j => coe_intLatticeBasis_apply B hB j) dgs
-    (RowTable.ofMatrix B) (qF a) (gF a) (alphaSq / 2) noiseBits (List.ofFn t') rfl rfl
-    (fun i j => RowTable.entry_ofMatrix_of_lt B i.isLt j.isLt) r hr η hη0 hdgs
-    (half_pos halphaSq) ⟨dualLatticeVec B c', dualLatticeVec_mem_dual hB c'⟩ e'
-    (by ext i; simp [e']) ε hε hη hre
-  rw [dualSecret_intLatticeBasis] at h1
-  have hrep := ((h1.iid (mF a)).map List.ofFn).bind_left (O.evalPMF a)
-  have hpi_eq : ((PMF.iid ((torusGridLWESample (qF a) (gF a) (fun j => (c' j : ZMod (qF a)))
-        (torusGridGaussian (qF a) (gF a) √((r * ‖e'‖ / (qF a : ℝ)) ^ 2 +
-          ((alphaSq / 2 : ℚ) : ℝ)))).map torusGridSampleToList) (mF a)).map List.ofFn) =
-      (PMF.pi fun _ : Fin (mF a) => torusGridLWESample (qF a) (gF a)
-        (fun j => (c' j : ZMod (qF a))) (torusGridGaussian (qF a) (gF a)
-          √((r * ‖e'‖ / (qF a : ℝ)) ^ 2 + ((alphaSq / 2 : ℚ) : ℝ)))).map
-        (fun X => List.ofFn fun i => torusGridSampleToList (X i)) := by
-    rw [← PMF.iid_eq_pi, PMF.iid_map, PMF.map_comp]; rfl
-  rw [← ProbComp.eval_replicate_iid, hpi_eq, PMF.bind_map, ← ENNReal.ofReal_natCast,
-    ← ENNReal.ofReal_mul (Nat.cast_nonneg (mF a))] at hrep
-  have hd := hrep.abs_toReal_sub_le (by positivity)
-    {raw | ∀ j : Fin n, (raw.getD j.val 0 : ZMod (qF a)) = (c' j : ZMod (qF a))}
-  have hβeq : √((r * ‖e'‖ / (qF a : ℝ)) ^ 2 + ((alphaSq / 2 : ℚ) : ℝ)) =
-      √((r * ‖e'‖ / (qF a : ℝ)) ^ 2 + (√(alphaSq : ℝ) / √2) ^ 2) := by
-    congr 2
-    rw [div_pow, Real.sq_sqrt (Rat.cast_nonneg.mpr halphaSq.le), Real.sq_sqrt zero_le_two,
-      Rat.cast_div, Rat.cast_ofNat]
-  rw [hβeq] at hd
-  have hβmem := regevNoiseWidth_mem_Icc (NeZero.pos (qF a)) hr
-    (Real.sqrt_pos.mpr (Rat.cast_pos.mpr halphaSq)) (norm_nonneg e') ht'
-  simp only [regevModQOracle, ProbComp.eval_bind, hW, Function.comp_def] at hd ⊢
-  linarith [(abs_le.mp hd).1, hO (fun j => (c' j : ZMod (qF a))) _ hβmem]
-
 /-- `PMF`-general dual-lattice `BDD` recovery bound for `quantumDualBDDFromPool`. -/
 -- game-spelling: exempt[ennreal-in-signature] (CloseTo uses ℝ≥0∞; matches PoolBDDFromLWE)
 theorem quantumDualBDDFromPool_succProb_ge_of_closeTo {α : Type} {encCtx : α ↪ List Bool}
@@ -321,60 +255,17 @@ theorem quantumDualBDDFromPool_succProb_ge_of_closeTo {α : Type} {encCtx : α �
   intro K
   obtain ⟨W, hW⟩ := exists_probComp_eval_eq_quantumLWESolver O a
   let inp : BDDInput := ⟨secParam, RowTable.ofMatrix B, List.ofFn t₀, dSq⟩
-  let liftInp : QAdicLiftInput := ⟨qF a, K, intTableDualBasis inp.basisB, inp.target⟩
-  let batchModQ (batch : List (List ℤ)) (t : List ℚ) : ProbComp (List ℤ) :=
-    (batch.mapM fun z => sampleRegevTorus (pure z)
-      (RegevTorusInput.ofPrecision inp.basisB (qF a) (gF a) (alphaSq / 2) noiseBits t)) >>= W
-  let poolAlg (pool : List (List ℤ)) : ProbComp (List ℤ) :=
-    qAdicLiftProbIndexed (fun i t => batchModQ (BitString.listBlock (mF a) pool i) t) liftInp
-  let dgsAlg (dgs : ProbComp (List ℤ)) : ProbComp (List ℤ) :=
-    qAdicLiftProb (regevModQOracle (mF a) (fun t => sampleRegevTorus dgs
-      (RegevTorusInput.ofPrecision inp.basisB (qF a) (gF a) (alphaSq / 2) noiseBits t)) W) liftInp
   have hpoolEq (pool : List (List ℤ)) :
-      ProbComp.eval (poolAlg pool) = quantumDualBDDFromPool O a alphaSq noiseBits pool inp := by
-    rw [eval_qAdicLiftProbIndexed_eq_foldlM (by omega), quantumDualBDDFromPool, quantumLiftLoopPMF]
-    congr 2; funext resps i
-    simp [batchModQ, quantumTorusModQFromBatch, ProbComp.eval_bind, hW]
-  simp_rw [show (⟨secParam, RowTable.ofMatrix B, List.ofFn t₀, dSq⟩ : BDDInput) = inp from rfl,
-    ← hpoolEq]
-  refine bind_pool_prob_ge_of_closeTo_iid _ _ μ_pool hδ_pool hpool poolAlg dgsAlg {List.ofFn c₀}
-    (fun dgs => ?_) (fun dgs η hηpos hdgs => ?_)
-  · have hblk : ((PMF.iid (ProbComp.eval dgs) (K * mF a)).map List.ofFn).bind
-        (fun pool => ProbComp.eval (poolAlg pool)) =
-        ((PMF.iid ((PMF.iid (ProbComp.eval dgs) (mF a)).map List.ofFn) K).map List.ofFn).bind
-          fun bs => ProbComp.eval (qAdicLiftProbIndexed
-            (fun i t => batchModQ (bs.getD i []) t) liftInp) := by
-      rw [show (PMF.iid ((PMF.iid (ProbComp.eval dgs) (mF a)).map List.ofFn) K).map List.ofFn =
-          (PMF.iid (PMF.iid (ProbComp.eval dgs) (mF a)) K).map
-            (fun U => List.ofFn fun i => List.ofFn (U i)) by rw [PMF.iid_map, PMF.map_comp]; rfl,
-        ← PMF.iid_map_block (ProbComp.eval dgs) K (mF a), PMF.map_comp, PMF.bind_map, PMF.bind_map]
-      refine congrArg _ (funext fun v => congrArg ProbComp.eval (congrArg (qAdicLiftProbIndexed · _)
-        (funext fun i => funext fun t => congrArg (batchModQ · t) ?_)))
-      by_cases hi : i < K
-      · simpa only [Function.comp_apply, List.getD_eq_getElem?_getD, List.getElem?_ofFn, hi,
-          ↓reduceDIte, Option.getD_some] using BitString.listBlock_ofFn v ⟨i, hi⟩
-      · have hle : (List.ofFn v).length ≤ i * mF a := by
-          simp only [List.length_ofFn]; exact Nat.mul_le_mul_right _ (by omega)
-        simp only [BitString.listBlock, List.drop_eq_nil_of_le hle, List.take_nil,
-          Function.comp_apply]
-        exact (List.getD_eq_default _ _ (by simp; omega)).symm
-    rw [bddPoolSize, hblk]
-    refine bind_iid_eval_qAdicLiftProbIndexed _ [] _ _ (fun t => ?_) liftInp
-    simp only [batchModQ, regevModQOracle, ProbComp.eval_bind, ← PMF.bind_bind]
-    rw [bind_iid_eval_mapM, ← sampleRegevTorus_eq_bind]
-  · let e₀ : Fin n → ℝ := fun i => (t₀ i : ℝ) - dualLatticeVec B c₀ i
-    have he₀ : WithLp.toLp 2 e₀ = (WithLp.toLp 2 fun i => (t₀ i : ℝ)) - dualLatticeVec B c₀ :=
-      PiLp.ext fun _ => rfl
-    have hlift := qAdicLiftProb_succProb_ge_dual (q := qF a) (K := K) (by omega) B hB t₀ c₀ e₀
-      (he₀.symm ▸ hdist) (fun i => by simp [e₀, dualLatticeVec])
-      (fun j => dualLiftRounds_lt_half hq B e₀ (he₀.symm ▸ hsq) j)
-      (regevModQOracle (mF a) (fun t => sampleRegevTorus dgs
-        (RegevTorusInput.ofPrecision inp.basisB (qF a) (gF a) (alphaSq / 2) noiseBits t)) W)
-      (fun t' c' ht' => quantumTorusModQ_singleRound_succProb_ge O a B hB alphaSq halphaSq hr hε
-        hηpos.le hη dgs hdgs W hW hO t' c' ht')
-    rw [← intTableDualBasis_ofMatrix hB] at hlift
-    linarith [hlift, show (K : ℝ) * ((mF a : ℝ) * η) =
-      (bddPoolSize (mF a) (RowTable.ofMatrix B) dSq : ℝ) * η by simp [bddPoolSize, K, mul_assoc]]
+    quantumDualBDDFromPool O a alphaSq noiseBits pool inp =
+      ProbComp.eval
+        (bddFromPoolAndTorusLWE (qF a) (gF a) (mF a) alphaSq noiseBits W pool inp) := by
+    rw [eval_bddFromPoolAndTorusLWE_eq_foldlM (by omega),
+      quantumDualBDDFromPool, quantumLiftLoopPMF]
+    simp only [quantumTorusModQFromBatch, hW]
+  simpa only [inp, hpoolEq] using
+    bddFromPoolAndTorusLWE_succProb_ge_of_closeTo (noiseBits := noiseBits) (secParam := secParam)
+      hq B hB t₀ c₀ dSq alphaSq halphaSq hr hε hδ_pool hη hdist hsq μ_pool hpool W
+      (fun s β hβ => by simpa only [hW] using hO s β hβ)
 
 end QuantumDualBDD
 
@@ -402,27 +293,6 @@ theorem qftGridTargetOfBits_encodeVec {n M t : ℕ} (y : Fin n → ZMod (2 ^ t))
       (Cslib.Matrix.binaryEntry_toBinary (Matrix.of fun (r : Fin n) (_ : Fin 1) => y r) ⟨i, hin⟩ 0)
   simp only [qftGridTargetOfBits, qftGridTargetList, List.getElem_map, List.getElem_range,
     List.getElem_ofFn, hbe, valMinAbsResidue_val, Int.cast_natCast]
-
-/-- Divide the first `basisB.numRows` coordinates of `tScaled` by `detIntTable basisB`. -/
-@[expose] def unscaleTargetVec (basisB : IntTable) (tScaled : List ℚ) : List ℚ :=
-  let det := detIntTable basisB
-  (List.range basisB.numRows).map fun i => tScaled.getD i 0 / (det : ℚ)
-
-/-- Round-`k` `RegevStepInput` for a `QuantumDGSInput`. -/
-@[expose] def roundStepInputQ (inp : QuantumDGSInput) (k : ℕ) : RegevStepInput :=
-  inp.schedule.stepInput k inp.invStepEps
-
-/-- Round-`k` scaled-dual decoding `AffineShiftInstance`. -/
-@[expose] def roundDecodeInstQ (inp : QuantumDGSInput) (k : ℕ) : AffineShiftInstance :=
-  let p := regevStepParams (roundStepInputQ inp k)
-  ⟨p.bitWidth, (p.gridScale : ℤ), scaledDualIntTable inp.basisB⟩
-
-/-- Context tuple `(a, k, pool)` for round `k` of iterative quantum `DGS`. -/
-abbrev QRoundTuple (α : Type) : Type := α × ℕ × List (List ℤ)
-
-/-- Framed encoding of `QRoundTuple`. -/
-abbrev encQRoundTuple {α : Type} (encCtx : α ↪ List Bool) : QRoundTuple α ↪ List Bool :=
-  encProd encCtx (encProd encUnary encDGSPool)
 
 private theorem length_encList_unscaleTargetVec_le (basisB : IntTable) (t M : ℕ)
     (yWord : List Bool) :
@@ -464,14 +334,14 @@ theorem exists_batchRegevTorus_seeded_budget {α : Type} {encCtx : α ↪ List B
     (hcfg : ComputableInPolyTime cfg encCtx QuantumDGSInput.enc)
     (hgd : ComputableInPolyTime gridDepth encCtx encUnary) :
     ∃ (evalSamp : (List (List ℤ) × RegevTorusInput) → List Bool → List (List ℕ × ℕ))
-      (bSamp : QRoundTuple α → ℕ),
+      (bSamp : QuantumDGSRound α → ℕ),
       ComputableInPolyTime (fun p => evalSamp p.1 p.2)
         (encProd (encProd encDGSPool RegevTorusInput.enc) encBits) encLWESamples ∧
-      ComputableInPolyTime bSamp (encQRoundTuple encCtx) encUnary ∧
+      ComputableInPolyTime bSamp (QuantumDGSRound.enc α encCtx) encUnary ∧
       ∀ (a : α) (k : ℕ) (pool : List (List ℤ)) (yWord : List Bool) (resps : List (List ℤ))
         (i : ℕ), resps.length ≤ dualLiftRounds (cfg a).basisB (cfg a).maxDualDistSq →
         let inp := cfg a
-        let p := regevStepParams (roundStepInputQ inp k)
+        let p := regevStepParams (roundStepInput inp k)
         let t₀ := unscaleTargetVec inp.basisB
           (qftGridTargetOfBits inp.basisB.numRows p.bitWidth (p.gridScale : ℤ) yWord)
         let ti := qAdicTargetAt inp.modulus (intTableDualBasis inp.basisB) t₀ resps
@@ -479,14 +349,14 @@ theorem exists_batchRegevTorus_seeded_budget {α : Type} {encCtx : α ↪ List B
           (inp.alphaSq / 2) inp.noiseBits ti
         let batch := BitString.listBlock inp.sampleCount pool i
         ProbComp.eval (batch.mapM fun z => sampleRegevTorus (pure z) sampInp) =
-          (BitString.uniformList (bSamp (a, k, pool))).map (evalSamp (batch, sampInp)) := by
-  let eR := encQRoundTuple encCtx
+          (BitString.uniformList (bSamp ⟨a, k, pool⟩)).map (evalSamp (batch, sampInp)) := by
+  let eR := QuantumDGSRound.enc α encCtx
   obtain ⟨cS, dS, evalSamp, hevalSamp, -, hlawSamp⟩ := (IsPPTOn.mapMWith
     (program := fun p z => sampleRegevTorus (pure z) p.2)
     ((isPPTOn_sampleRegevTorus_input (id' (encIn := encList encIntBin)).isPPTOn).preprocess
       ((snd _ _).prod ((snd encDGSPool _).comp (fst _ _)))) (fst _ _)).exists_total_seeded_evaluator
   let eArg := encProd encCtx (encProd (encList encRat) (encProd (encList encIntBin) encNat))
-  have hinp := hcfg.comp (fst encCtx (encProd encUnary encDGSPool))
+  have hinp := hcfg.comp (QuantumDGSRound.enc_ctx_polyTime α encCtx (id' (encIn := eR)))
   have hB := enc_basisB_polyTime hinp
   have hca := hcfg.comp (fst encCtx (encProd (encList encRat) (encProd (encList encIntBin) encNat)))
   obtain ⟨cR, dR, hR_le⟩ := (computableInPolyTime_regevTorusInput_ofPrecision
@@ -496,19 +366,17 @@ theorem exists_batchRegevTorus_seeded_budget {α : Type} {encCtx : α ↪ List B
       (computableInPolyTime_intTableDualBasis.comp (enc_basisB_polyTime hca)) ((fst _ _).comp
       (snd encCtx _)) ((fst _ _).comp ((snd _ _).comp (snd encCtx _)))
       ((snd _ _).comp ((snd _ _).comp (snd encCtx _))))).polyBounded_length.exists_le
-  have hp : ComputableInPolyTime (fun r : QRoundTuple α =>
-      regevStepParams (roundStepInputQ (cfg r.1) r.2.1)) eR RegevStepParams.enc := by
-    have _ := computableInPolyTime_schedule
-    polytime [roundStepInputQ, eR, encQRoundTuple]
-  let argB (r : QRoundTuple α) : ℕ :=
-    let inp := cfg r.1
-    let p := regevStepParams (roundStepInputQ inp r.2.1)
+  have hp := computableInPolyTime_regevStepParams.comp (computableInPolyTime_roundStepInput.comp
+    (hinp.prod (QuantumDGSRound.enc_round_polyTime α encCtx (id' (encIn := eR)))))
+  let argB (r : QuantumDGSRound α) : ℕ :=
+    let inp := cfg r.ctx
+    let p := regevStepParams (roundStepInput inp r.round)
     let K := dualLiftRounds inp.basisB inp.maxDualDistSq
     2 * (eR r).length + 1 + (2 * (inp.basisB.numRows * (2 * (2 * p.bitWidth +
       (encNat p.gridScale).length + (encIntBin (detIntTable inp.basisB)).length + 10) + 1)) + 1 +
       (2 * ((intTableDualBasis inp.basisB).numCols * (2 * (K * (encNat inp.modulus).length + 3) +
         1)) + 1 + (K * (encNat inp.modulus).length + 1)))
-  obtain ⟨cB, dB, hB_le⟩ := (show PolyBounded (fun r : QRoundTuple α => (eR r).length) (fun r =>
+  obtain ⟨cB, dB, hB_le⟩ := (show PolyBounded (fun r : QuantumDGSRound α => (eR r).length) (fun r =>
       cS * (2 * (eR r).length + 1 + cR * (argB r + 1) ^ dR + 1) ^ dS) by
     have h1 := (enc_numRows_polyTime hB).polyBounded
     have h2 := (enc_bitWidth_polyTime hp).polyBounded
@@ -527,19 +395,22 @@ theorem exists_batchRegevTorus_seeded_budget {α : Type} {encCtx : α ↪ List B
   intro inp p t₀ ti sampInp batch
   let arg := (a, t₀, qAdicAccum inp.modulus (intTableDualBasis inp.basisB).numCols resps,
     inp.modulus ^ resps.length)
-  have harg : (eArg arg).length ≤ argB (a, k, pool) := by
-    simp only [eArg, eR, encQRoundTuple, length_encProd, arg, argB, t₀, p, inp]
-    linarith [length_encList_unscaleTargetVec_le inp.basisB p.bitWidth p.gridScale yWord,
+  have harg : (eArg arg).length ≤ argB ⟨a, k, pool⟩ := by
+    have hpow := (length_encNat_pow_le inp.modulus resps.length).trans
+      (Nat.add_le_add_right (Nat.mul_le_mul_right _ hresps) 1)
+    simp only [eArg, length_encProd, arg, argB, t₀, p, inp]
+    linarith [QuantumDGSRound.enc_ctx_length_le α encCtx ⟨a, k, pool⟩,
+      length_encList_unscaleTargetVec_le inp.basisB p.bitWidth p.gridScale yWord,
       length_encList_qAdicAccum_le inp.modulus (intTableDualBasis inp.basisB).numCols
-        (dualLiftRounds inp.basisB inp.maxDualDistSq) resps hresps,
-      length_encNat_pow_le inp.modulus resps.length _ hresps]
+        (dualLiftRounds inp.basisB inp.maxDualDistSq) resps hresps, hpow]
   refine hlawSamp (batch, sampInp) _ ((Nat.mul_le_mul_left cS (Nat.pow_le_pow_left
-    (Nat.add_le_add_right ?_ 1) dS)).trans (hB_le (a, k, pool)))
-  have h2 : (RegevTorusInput.enc sampInp).length ≤ cR * (argB (a, k, pool) + 1) ^ dR :=
+    (Nat.add_le_add_right ?_ 1) dS)).trans (hB_le ⟨a, k, pool⟩))
+  have h2 : (RegevTorusInput.enc sampInp).length ≤ cR * (argB ⟨a, k, pool⟩ + 1) ^ dR :=
     (hR_le arg).trans (by gcongr)
-  simp only [eR, encQRoundTuple, length_encProd, BitString.listBlock, encDGSPool, batch]
-  linarith [length_encList_sublist (encList encIntBin)
-    ((List.take_sublist inp.sampleCount _).trans (List.drop_sublist (i * inp.sampleCount) pool))]
+  simp only [length_encProd, BitString.listBlock, batch]
+  linarith [QuantumDGSRound.enc_pool_length_le α encCtx ⟨a, k, pool⟩,
+    length_encList_sublist (encList encIntBin)
+      ((List.take_sublist inp.sampleCount _).trans (List.drop_sublist (i * inp.sampleCount) pool))]
 
 end LiftBudgetPolyTime
 

@@ -15,9 +15,9 @@ public import CslibFrontier.Crypto.Computational.LWE.Rerandomize
 public import CslibFrontier.Probability.BitString
 
 import CslibFrontier.Computability.Circuit.Quantum.DeferredRounds
-import CslibFrontier.Computability.Circuit.Quantum.DyadicProbComp
 import CslibFrontier.Computability.Circuit.Quantum.MultiBitFromPPT
 import CslibFrontier.Computability.Circuit.Quantum.ReversibleArith
+import CslibFrontier.Computability.Complexity.Classes.BQP.Sampling
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.FixedWidth
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
@@ -46,9 +46,9 @@ claims no exact theorem-level correspondence with [Regev2009].
   identically (`quantumTorusLWESolverPMF_toCircuitFamily_eq`).
 * **Parameterized unitary LWE solver interface (`QuantumLWESolverCircuit`):** Encapsulates a
   saved-coin unitary `{H, NOT, CNOT, Toffoli}` LWE solver family with `IsHybridQPTOn` evaluation,
-  `ProbComp` semantic realization (via `DyadicProbComp`), uniform wrapping of any
-  `UniformCircuitFamily` with a polynomial-time sample preprocessor, and exact multi-bit recovery
-  of classical `IsPPTOn` solvers (via `MultiBitFromPPT`).
+  `ProbComp` semantic realization (via `Cslib.Complexity.QuantumContraction.sampleOutput`), uniform
+  wrapping of any `UniformCircuitFamily` with a polynomial-time sample preprocessor, and exact
+  multi-bit recovery of classical `IsPPTOn` solvers (via `MultiBitFromPPT`).
 
 ## Main definitions
 
@@ -503,23 +503,39 @@ theorem QuantumLWESolverCircuit.isHybridQPTOn_evalPMF {α : Type} {encCtx : α �
     (fun s => O.hwellFormed (s.1.1, s.2)) hdec
   exact (hcoins.bind_with hbody).congr fun _ => rfl
 
+private theorem eval_sampleOutput_inputState {w : ℕ} {gs : List GateCode}
+    (hgs : ∀ g ∈ gs, g.WellFormed w) (word : List Bool) :
+    ProbComp.eval (Cslib.Complexity.QuantumContraction.sampleOutput gs
+      (List.ofFn (inputState w word))) =
+      (Circuit.measure (Circuit.ofCodes w gs) (inputState w word)).map List.ofFn := by
+  have h := Cslib.Complexity.QuantumContraction.eval_sampleOutput
+    (gs := gs) (X := List.ofFn (inputState w word)) (by simpa using hgs)
+  have hrew : ∀ (n : ℕ), n = w →
+      (Circuit.measure (Circuit.ofCodes n gs)
+        (inputState n (List.ofFn (inputState w word)))).map List.ofFn =
+      (Circuit.measure (Circuit.ofCodes w gs) (inputState w word)).map List.ofFn := by
+    rintro _ rfl
+    congr 2
+    funext i
+    simp [inputState]
+  exact h.trans (hrew _ List.length_ofFn)
+
 /-- Semantic `ProbComp` realization of `QuantumLWESolverCircuit.evalPMF` at any fixed context `a`,
 enabling reuse of `ProbComp`-indexed semantic LWE and `BDD` bounds. -/
 theorem exists_probComp_eval_eq_quantumLWESolver {α : Type} {encCtx : α ↪ List Bool}
     {n q g m : α → ℕ} (O : QuantumLWESolverCircuit encCtx n q g m) (a : α) :
     ∃ W : List (List ℕ × ℕ) → ProbComp (List ℤ),
       ∀ samples, ProbComp.eval (W samples) = O.evalPMF a samples := by
-  classical
   let rawProg (samples : List (List ℕ × ℕ)) (coins : List Bool) : ProbComp (List ℤ) :=
     let w := O.width (a, coins)
     let word := packTorusSamplesFixed (n a) (q a) (g a) (m a) samples
-    (fun y => decodeSecretFixed (n a) (q a) ((List.ofFn y).drop (O.outOff (a, coins)))) <$>
-      (exists_probComp_eval_eq_measure_ofCodes w (O.gates (a, coins)) (inputState w word)).choose
+    (fun bits => decodeSecretFixed (n a) (q a) (bits.drop (O.outOff (a, coins)))) <$>
+      Cslib.Complexity.QuantumContraction.sampleOutput (O.gates (a, coins))
+        (List.ofFn (inputState w word))
   refine ⟨fun samples => BitString.sampleList (O.coinLen a) >>= rawProg samples, fun samples => ?_⟩
   rw [ProbComp.eval_bind, BitString.eval_sampleList, QuantumLWESolverCircuit.evalPMF]
   refine congrArg _ (funext fun coins => ?_)
-  rw [ProbComp.eval_map,
-    (exists_probComp_eval_eq_measure_ofCodes _ (O.gates (a, coins)) _).choose_spec]
+  rw [ProbComp.eval_map, eval_sampleOutput_inputState (O.hwellFormed (a, coins)), PMF.map_comp]
   rfl
 
 /-- Semantic `ProbComp` realization of `quantumTorusLWESolverPMF F` at any fixed parameters. -/
@@ -527,14 +543,13 @@ theorem exists_probComp_eval_eq_quantumTorusLWESolverPMF (F : UniformCircuitFami
     (κ n q g m : ℕ) :
     ∃ W : List (List ℕ × ℕ) → ProbComp (List ℤ),
       ∀ samples, ProbComp.eval (W samples) = quantumTorusLWESolverPMF F κ n q g m samples := by
-  classical
   refine ⟨fun samples =>
       let word := torusLWEInputWord κ n q g m samples
-      (fun y => decodeSecretFixed n q (List.ofFn y)) <$>
-        (exists_probComp_eval_eq_measure_ofCodes (F.width word.length) (F.gates word.length)
-          (inputState (F.width word.length) word)).choose,
+      decodeSecretFixed n q <$>
+        Cslib.Complexity.QuantumContraction.sampleOutput (F.gates word.length)
+          (List.ofFn (inputState (F.width word.length) word)),
     fun samples => ?_⟩
-  rw [ProbComp.eval_map, (exists_probComp_eval_eq_measure_ofCodes _ _ _).choose_spec]
+  rw [ProbComp.eval_map, eval_sampleOutput_inputState (F.wellFormed _), PMF.map_comp]
   rfl
 
 private theorem decodeSecretFixed_drop_glue_blockEmb {n q L w W : ℕ} (h : L + w ≤ W)
