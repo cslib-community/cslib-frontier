@@ -9,33 +9,43 @@ module
 
 public import CslibFrontier.Algorithms.ShortestPaths.QuasiInverse
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Order.Preorder.Finite
+import Mathlib.Algebra.Field.Rat
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Algebra.Order.Ring.Canonical
+import Mathlib.RingTheory.Ideal.Basic
+import Mathlib.RingTheory.Ideal.Operations
 import Mathlib.Tactic.Abel
 
 /-!
 # The generalized Dijkstra algorithm in selective dioids
 
-Let `S` be an idempotent semiring whose canonical order is a partial order
-(`CanonicallyOrderedAdd`) and in which `1` is the largest element. Gondran and Minoux
-([GondranMinoux2008], Chapter 4, §4.3) show that the least solution `b A*` of the row system
-`z = z A + b` can be computed greedily: the component of `b` that is largest is already final,
-and removing that index leaves a system of the same kind. Over `(ℝ≥0 ∪ {+∞}, min, +)`, where
-`0` is the largest element of the canonical order, this is Dijkstra's algorithm.
+Let `S` be a semiring whose canonical order is a partial order (`CanonicallyOrderedAdd`) and in
+which `1` is the largest element (`∀ a, a ≤ 1`); addition is then idempotent. Gondran and Minoux
+([GondranMinoux2008], Chapter 4, §4.3) show that in such a dioid the least solution `b A*` of
+the row system `z = z A + b` can be computed greedily: a largest component of `b` is already
+final, and removing that index leaves a system of the same kind. For the algorithm the dioid is
+also *selective* (`a + b ∈ {a, b}`), so a largest unsettled label always exists. As the book
+notes, over `(ℝ≥0 ∪ {+∞}, min, +)`, where `0` is the largest element of the canonical order,
+this is Dijkstra's algorithm; no such instance is constructed here. The ideals of a field give a
+witness (the Boolean semiring of reachability).
 
 Indices that have been settled are handled by masking: `dijkstraMask T A` zeroes the rows and
 columns of `A` indexed by `T`, so those components of the system are fixed to their right-hand
 side. In such a dioid every matrix is stable at `card V - 1` (Theorem 1 of the same chapter,
 through `Cslib.Algorithms.ShortestPaths.one_add_pow_eq_of_cycleAbsorbed`), so no existence
 hypothesis is needed. Mathlib's `MinTropical R` carries the order dual to its canonical one and is
-not an instance of the hypotheses here.
+not an instance of the hypotheses here. The algorithm is a noncomputable functional
+specification; its running time (Proposition 4.3.1) is not treated.
 
 ## Main definitions
 
 * `Cslib.Algorithms.ShortestPaths.dijkstraMask`: `A` with the rows and columns in `T` set to `0`.
 * `Cslib.Algorithms.ShortestPaths.dijkstraRelax`: settle `u` and relax its out-arcs,
   `b j ↦ b j + b u * A u j` for the unsettled `j`.
-* `Cslib.Algorithms.ShortestPaths.generalizedDijkstra`: settle a largest unsettled component,
-  relax, and repeat until every index is settled ([GondranMinoux2008], Chapter 4, Algorithm 3).
+* `Cslib.Algorithms.ShortestPaths.dijkstraFrom`: from a settled set, settle a largest unsettled
+  component, relax, and repeat until every index is settled ([GondranMinoux2008], Chapter 4,
+  Algorithm 3).
+* `Cslib.Algorithms.ShortestPaths.generalizedDijkstra`: `dijkstraFrom` with nothing settled.
 
 ## Main results
 
@@ -44,8 +54,11 @@ not an instance of the hypotheses here.
 * `Cslib.Algorithms.ShortestPaths.vecMul_partialStar_dijkstraRelax`: settling a largest
   component and relaxing leaves the least solution unchanged (the reduction in the proof of
   Theorem 6).
-* `Cslib.Algorithms.ShortestPaths.generalizedDijkstra_eq`: the algorithm returns `b A*`, the
-  least solution of `z = z A + b`.
+* `Cslib.Algorithms.ShortestPaths.dijkstraFrom_eq` and
+  `Cslib.Algorithms.ShortestPaths.generalizedDijkstra_eq`: in a selective dioid with `1` largest,
+  the algorithm returns `b A*`.
+* `Cslib.Algorithms.ShortestPaths.generalizedDijkstra_isLeast`: the output is the least solution
+  of `z = z A + b`.
 
 ## References
 
@@ -80,70 +93,38 @@ private theorem sum_le_of_forall_le [IsAddIdempotent S] {ι : Type*} {s : Finset
     {x : S} (h : ∀ i ∈ s, f i ≤ x) : ∑ i ∈ s, f i ≤ x :=
   Finset.sum_induction f (· ≤ x) (fun _ _ => add_le_of_le_of_le) zero_le h
 
-private theorem le_sum_of_mem {ι : Type*} {s : Finset ι} {f : ι → S} {i : ι}
-    (hi : i ∈ s) : f i ≤ ∑ j ∈ s, f j := by
-  classical
-  rw [← add_sum_erase s f hi]
-  exact le_self_add
+/-- If `1` is the largest element, addition is idempotent: `a + a = a (1 + 1) = a`. -/
+private theorem isAddIdempotent_of_le_one (hone : ∀ a : S, a ≤ 1) : IsAddIdempotent S where
+  add_idem a := by
+    have h : (1 : S) + 1 = 1 := le_antisymm (hone _) le_self_add
+    calc a + a = a * (1 + 1) := by rw [mul_add, mul_one]
+      _ = a := by rw [h, mul_one]
 
-private theorem mul_le_mul_of_le_left' {a b : S} (c : S) (h : a ≤ b) : c * a ≤ c * b := by
-  obtain ⟨d, rfl⟩ := exists_add_of_le h
-  rw [mul_add]
-  exact le_self_add
-
-private theorem mul_le_of_le_one {a b : S} (hb : b ≤ 1) : a * b ≤ a := by
-  simpa using mul_le_mul_of_le_left' a hb
+omit [PartialOrder S] [CanonicallyOrderedAdd S] in
+/-- In a selective semiring, a nonempty finite sum is attained by one of its terms. -/
+private theorem exists_eq_sum (hsel : ∀ a b : S, a + b = a ∨ a + b = b) {ι : Type*}
+    {s : Finset ι} (hs : s.Nonempty) (f : ι → S) : ∃ u ∈ s, f u = ∑ i ∈ s, f i := by
+  induction hs using Finset.Nonempty.cons_induction with
+  | singleton a => exact ⟨a, mem_singleton_self a, by simp⟩
+  | cons a s ha _ ih =>
+    obtain ⟨u, hu, hsum⟩ := ih
+    rw [sum_cons, ← hsum]
+    rcases hsel (f a) (f u) with h | h
+    · exact ⟨a, mem_cons_self a s, h.symm⟩
+    · exact ⟨u, mem_cons_of_mem hu, h.symm⟩
 
 end Order
-
-/-! ### Least pre-fixed points -/
-
-section PreFixed
-
-variable [Fintype V] [Semiring S] [PartialOrder S] [CanonicallyOrderedAdd S]
-
-private theorem vecMul_apply_le_vecMul_apply [IsAddIdempotent S] {x y : V → S} (M : Matrix V V S)
-    (h : ∀ i, x i ≤ y i) (j : V) : (x ᵥ* M) j ≤ (y ᵥ* M) j := by
-  simp only [vecMul, dotProduct]
-  refine sum_le_of_forall_le fun i _ => ?_
-  obtain ⟨d, hd⟩ := exists_add_of_le (h i)
-  calc x i * M i j ≤ x i * M i j + d * M i j := le_self_add
-    _ = y i * M i j := by rw [hd, add_mul]
-    _ ≤ _ := le_sum_of_mem (f := fun i => y i * M i j) (mem_univ i)
-
-/-- `b ≤ b A⁽ᵏ⁾`, entrywise. -/
-theorem le_vecMul_partialStar_apply [DecidableEq V] (M : Matrix V V S) (b : V → S) (k : ℕ)
-    (j : V) :
-    b j ≤ (b ᵥ* partialStar M k) j := by
-  cases k with
-  | zero => simp
-  | succ k =>
-    rw [partialStar_succ', vecMul_add, vecMul_one, Pi.add_apply]
-    exact le_self_add
-
-/-- **Least pre-fixed point.** In an idempotent canonically ordered semiring, every `z` with
-`z A + b ≤ z` lies above each `b A⁽ᵏ⁾`. -/
-theorem vecMul_partialStar_apply_le [DecidableEq V] [IsAddIdempotent S] {M : Matrix V V S}
-    {b z : V → S} (hz : ∀ j, (z ᵥ* M) j + b j ≤ z j) (k : ℕ) (j : V) :
-    (b ᵥ* partialStar M k) j ≤ z j := by
-  induction k generalizing j with
-  | zero => simpa using le_add_self.trans (hz j)
-  | succ k ih =>
-    rw [partialStar_succ', vecMul_add, vecMul_one, ← vecMul_vecMul, Pi.add_apply, add_comm]
-    exact (add_le_of_le_of_le
-      ((vecMul_apply_le_vecMul_apply M ih j).trans le_self_add) le_add_self).trans (hz j)
-
-end PreFixed
 
 /-! ### Dioids in which `1` is the largest element -/
 
 section TopOne
 
-variable [Semiring S] [PartialOrder S] [CanonicallyOrderedAdd S] [IsAddIdempotent S]
+variable [Semiring S] [PartialOrder S] [CanonicallyOrderedAdd S]
 
 /-- When `1` is the largest element, every matrix absorbs its circuits. -/
 theorem cycleAbsorbed_of_le_one {V : Type*} (hone : ∀ a : S, a ≤ 1) (M : Matrix V V S) :
     CycleAbsorbed M := fun _ _ _ => by
+  have := isAddIdempotent_of_le_one hone
   rw [add_comm]
   exact add_eq_right_of_le (hone _)
 
@@ -153,6 +134,7 @@ variable [Fintype V] [DecidableEq V]
 ([GondranMinoux2008], Chapter 4, Theorem 1). -/
 theorem partialStar_succ_card_sub_one (hone : ∀ a : S, a ≤ 1) (M : Matrix V V S) :
     partialStar M (Fintype.card V - 1 + 1) = partialStar M (Fintype.card V - 1) := by
+  have := isAddIdempotent_of_le_one hone
   rw [partialStar_eq_one_add_pow, partialStar_eq_one_add_pow,
     one_add_pow_eq_of_cycleAbsorbed (cycleAbsorbed_of_le_one hone M) (Nat.le_succ _)]
 
@@ -160,11 +142,11 @@ theorem partialStar_succ_card_sub_one (hone : ∀ a : S, a ≤ 1) (M : Matrix V 
 @[expose] def dijkstraMask (T : Finset V) (A : Matrix V V S) : Matrix V V S :=
   Matrix.of fun i j => if i ∈ T ∨ j ∈ T then 0 else A i j
 
-omit [Fintype V] [PartialOrder S] [CanonicallyOrderedAdd S] [IsAddIdempotent S] in
+omit [Fintype V] [PartialOrder S] [CanonicallyOrderedAdd S] in
 theorem dijkstraMask_apply (T : Finset V) (A : Matrix V V S) (i j : V) :
     dijkstraMask T A i j = if i ∈ T ∨ j ∈ T then 0 else A i j := rfl
 
-omit [PartialOrder S] [CanonicallyOrderedAdd S] [IsAddIdempotent S] in
+omit [PartialOrder S] [CanonicallyOrderedAdd S] in
 /-- A settled row of `A⁽ᵏ⁾` is a row of the identity. -/
 theorem partialStar_dijkstraMask_apply_of_mem {T : Finset V} (A : Matrix V V S) {i : V}
     (hi : i ∈ T) (k : ℕ) (j : V) :
@@ -175,7 +157,7 @@ theorem partialStar_dijkstraMask_apply_of_mem {T : Finset V} (A : Matrix V V S) 
     rw [partialStar_succ, Matrix.add_apply, Matrix.mul_apply,
       sum_eq_zero fun l _ => by simp [dijkstraMask_apply, hi], add_zero]
 
-omit [PartialOrder S] [CanonicallyOrderedAdd S] [IsAddIdempotent S] in
+omit [PartialOrder S] [CanonicallyOrderedAdd S] in
 /-- A settled column receives nothing. -/
 theorem vecMul_dijkstraMask_apply_of_mem {T : Finset V} (A : Matrix V V S) (z : V → S) {j : V}
     (hj : j ∈ T) : (z ᵥ* dijkstraMask T A) j = 0 := by
@@ -195,6 +177,7 @@ theorem vecMul_partialStar_apply_eq_of_le (hone : ∀ a : S, a ≤ 1) {T : Finse
     (A : Matrix V V S) {b : V → S} {u : V} (hu : u ∉ T) (hb : ∀ i ∉ T, b i ≤ b u)
     (k : ℕ) :
     (b ᵥ* partialStar (dijkstraMask T A) k) u = b u := by
+  have := isAddIdempotent_of_le_one hone
   refine le_antisymm ?_ (le_vecMul_partialStar_apply _ b k u)
   simp only [vecMul, dotProduct]
   refine sum_le_of_forall_le fun i _ => ?_
@@ -203,14 +186,14 @@ theorem vecMul_partialStar_apply_eq_of_le (hone : ∀ a : S, a ≤ 1) {T : Finse
       Matrix.one_apply_ne (by rintro rfl; exact hu hi),
       mul_zero]
     exact zero_le
-  · exact (mul_le_of_le_one (hone _)).trans (hb i hi)
+  · exact (mul_le_of_le_one_right' (hone _)).trans (hb i hi)
 
 /-- Settle `u` and relax its out-arcs: `b j ↦ b j + b u * A u j` for the indices `j` that stay
 unsettled. -/
 @[expose] def dijkstraRelax (T : Finset V) (A : Matrix V V S) (b : V → S) (u : V) : V → S :=
   fun j => if j ∈ insert u T then b j else b j + b u * A u j
 
-omit [PartialOrder S] [CanonicallyOrderedAdd S] [IsAddIdempotent S] in
+omit [PartialOrder S] [CanonicallyOrderedAdd S] in
 private theorem vecMul_dijkstraMask_insert_add {T : Finset V} (A : Matrix V V S) (z : V → S)
     {u j : V} (hu : u ∉ T) (hj : j ∉ insert u T) :
     (z ᵥ* dijkstraMask T A) j = (z ᵥ* dijkstraMask (insert u T) A) j + z u * A u j := by
@@ -227,6 +210,7 @@ private theorem dijkstra_reduction_le (hone : ∀ a : S, a ≤ 1) {T : Finset V}
     (dijkstraRelax T A b u ᵥ* partialStar (dijkstraMask (insert u T) A)
         (Fintype.card V - 1)) j ≤
       (b ᵥ* partialStar (dijkstraMask T A) (Fintype.card V - 1)) j := by
+  have := isAddIdempotent_of_le_one hone
   set z := b ᵥ* partialStar (dijkstraMask T A) (Fintype.card V - 1) with hzdef
   have hz : ∀ j, z j = (z ᵥ* dijkstraMask T A) j + b j := fun j =>
     congrFun (vecMul_star_eq hone (dijkstraMask T A) b) j
@@ -252,6 +236,7 @@ private theorem dijkstra_reduction_ge (hone : ∀ a : S, a ≤ 1) {T : Finset V}
     (b ᵥ* partialStar (dijkstraMask T A) (Fintype.card V - 1)) j ≤
       (dijkstraRelax T A b u ᵥ* partialStar (dijkstraMask (insert u T) A)
         (Fintype.card V - 1)) j := by
+  have := isAddIdempotent_of_le_one hone
   set b' := dijkstraRelax T A b u
   set P' := partialStar (dijkstraMask (insert u T) A) (Fintype.card V - 1)
   set w := b' ᵥ* P'
@@ -263,7 +248,7 @@ private theorem dijkstra_reduction_ge (hone : ∀ a : S, a ≤ 1) {T : Finset V}
   have hb' : ∀ l ∉ insert u T, b' l ≤ b u := fun l hl => by
     simp only [b', dijkstraRelax, hl, ↓reduceIte]
     exact add_le_of_le_of_le (hb l fun h => hl (mem_insert_of_mem h))
-      (mul_le_of_le_one (hone _))
+      (mul_le_of_le_one_right' (hone _))
   have hwle : ∀ i ∉ T, w i ≤ b u := fun i hi => by
     by_cases hiu : i = u
     · rw [hiu, hwT u (mem_insert_self u T)]
@@ -276,7 +261,7 @@ private theorem dijkstra_reduction_ge (hone : ∀ a : S, a ≤ 1) {T : Finset V}
           partialStar_dijkstraMask_apply_of_mem A hl _ i,
           Matrix.one_apply_ne (by rintro rfl; exact hi' hl), mul_zero]
         exact zero_le
-      · exact (mul_le_of_le_one (hone _)).trans (hb' l hl)
+      · exact (mul_le_of_le_one_right' (hone _)).trans (hb' l hl)
   refine vecMul_partialStar_apply_le (fun j => ?_) _ j
   by_cases hjT : j ∈ T
   · rw [vecMul_dijkstraMask_apply_of_mem A w hjT, zero_add, hwT j (mem_insert_of_mem hjT)]
@@ -287,7 +272,7 @@ private theorem dijkstra_reduction_ge (hone : ∀ a : S, a ≤ 1) {T : Finset V}
     refine add_le_of_le_of_le (sum_le_of_forall_le fun i _ => ?_) le_rfl
     by_cases hi : i ∈ T
     · simp [dijkstraMask_apply, hi]
-    · exact (mul_le_of_le_one (hone _)).trans (hwle i hi)
+    · exact (mul_le_of_le_one_right' (hone _)).trans (hwle i hi)
   · have hj : j ∉ insert u T := by simp [hju, hjT]
     rw [vecMul_dijkstraMask_insert_add A w hu hj, hwT u (mem_insert_self u T)]
     rw [hw j]
@@ -311,74 +296,96 @@ end TopOne
 
 section Algorithm
 
-variable [Fintype V] [DecidableEq V] [Semiring S] [LinearOrder S] [CanonicallyOrderedAdd S]
-  [IsAddIdempotent S]
+variable [Fintype V] [DecidableEq V] [Semiring S] [PartialOrder S] [CanonicallyOrderedAdd S]
 
-/-- One pass of the generalized Dijkstra algorithm on the settled set `T` with current labels
-`b`: if some index is unsettled, settle one with the largest label, relax, and continue
-([GondranMinoux2008], Chapter 4, Algorithm 3). -/
+open scoped Classical in
+/-- The generalized Dijkstra algorithm from settled set `T` with current labels `b`
+([GondranMinoux2008], Chapter 4, Algorithm 3): while some unsettled index carries a largest
+unsettled label, settle it, relax its out-arcs and continue; otherwise return the labels. In a
+selective dioid a largest unsettled label exists whenever an index is unsettled. -/
 noncomputable def dijkstraFrom (A : Matrix V V S) (T : Finset V) (b : V → S) : V → S :=
-  if h : (univ \ T).Nonempty then
-    have hex := exists_max_image (univ \ T) b h
-    dijkstraFrom A (insert hex.choose T) (dijkstraRelax T A b hex.choose)
+  if h : ∃ u ∈ univ \ T, ∀ i ∈ univ \ T, b i ≤ b u then
+    dijkstraFrom A (insert h.choose T) (dijkstraRelax T A b h.choose)
   else b
 termination_by (univ \ T).card
 decreasing_by
   refine card_lt_card ((ssubset_iff_of_subset
-    (sdiff_subset_sdiff le_rfl (subset_insert _ _))).2 ⟨hex.choose, hex.choose_spec.1, ?_⟩)
+    (sdiff_subset_sdiff le_rfl (subset_insert _ _))).2 ⟨h.choose, h.choose_spec.1, ?_⟩)
   simp
 
 /-- The generalized Dijkstra algorithm, started with nothing settled. -/
 noncomputable def generalizedDijkstra (A : Matrix V V S) (b : V → S) : V → S :=
   dijkstraFrom A ∅ b
 
-omit [LinearOrder S] [CanonicallyOrderedAdd S] [IsAddIdempotent S] in
+omit [PartialOrder S] [CanonicallyOrderedAdd S] in
 private theorem partialStar_zero_matrix (k : ℕ) : partialStar (0 : Matrix V V S) k = 1 := by
   induction k with
   | zero => simp
   | succ k ih => rw [partialStar_succ, zero_mul, add_zero]
 
-/-- Running the algorithm from settled set `T` returns the least solution of the masked system. -/
-theorem dijkstraFrom_eq (hone : ∀ a : S, a ≤ 1) (A : Matrix V V S) (T : Finset V)
-    (b : V → S) :
+/-- Running the algorithm from settled set `T` returns the least solution of the masked
+system. -/
+theorem dijkstraFrom_eq (hsel : ∀ a b : S, a + b = a ∨ a + b = b) (hone : ∀ a : S, a ≤ 1)
+    (A : Matrix V V S) (T : Finset V) (b : V → S) :
     dijkstraFrom A T b = b ᵥ* partialStar (dijkstraMask T A) (Fintype.card V - 1) := by
   induction T, b using dijkstraFrom.induct A with
-  | case1 T b h hex ih =>
+  | case1 T b h ih =>
     rw [dijkstraFrom]
     simp only [h, ↓reduceDIte]
     rw [ih]
-    have hu := mem_sdiff.mp hex.choose_spec.1
+    have hu := mem_sdiff.mp h.choose_spec.1
     exact vecMul_partialStar_dijkstraRelax hone A hu.2
-      fun i hi => hex.choose_spec.2 i (mem_sdiff.mpr ⟨mem_univ i, hi⟩)
+      fun i hi => h.choose_spec.2 i (mem_sdiff.mpr ⟨mem_univ i, hi⟩)
   | case2 T b h =>
     rw [dijkstraFrom]
     simp only [h, ↓reduceDIte]
     have hT : T = univ := by
-      rw [not_nonempty_iff_eq_empty, sdiff_eq_empty_iff_subset] at h
-      exact eq_univ_of_forall fun i => h (mem_univ i)
+      by_contra hT
+      have hne : (univ \ T).Nonempty := by
+        rw [sdiff_nonempty]
+        exact fun hsub => hT (eq_univ_of_forall fun i => hsub (mem_univ i))
+      obtain ⟨u, hu, hsum⟩ := exists_eq_sum hsel hne b
+      exact h ⟨u, hu, fun i hi => hsum ▸ Finset.single_le_sum_of_canonicallyOrdered hi⟩
     have hmask : dijkstraMask T A = 0 := by
       ext i j
       simp [dijkstraMask_apply, hT]
     rw [hmask, partialStar_zero_matrix, vecMul_one]
 
 /-- **Correctness of the generalized Dijkstra algorithm** ([GondranMinoux2008], Chapter 4,
-Theorem 6 and Algorithm 3): in an idempotent semiring whose canonical order is total and has `1`
-as its largest element, the algorithm returns `b A*`, the least solution of `z = z A + b`
-(`Cslib.Algorithms.ShortestPaths.mul_partialStar_isLeast`). Taking `b` the `i`-th unit row gives
-the `i`-th row of `A*`. -/
-theorem generalizedDijkstra_eq (hone : ∀ a : S, a ≤ 1) (A : Matrix V V S) (b : V → S) :
+Theorem 6 and Algorithm 3): in a selective semiring whose canonical order is a partial order
+with `1` as its largest element, the algorithm returns `b A*` (here `b A⁽ⁿ⁻¹⁾`, which is
+stable). Taking `b` the `i`-th unit row gives the `i`-th row of `A*`. -/
+theorem generalizedDijkstra_eq (hsel : ∀ a b : S, a + b = a ∨ a + b = b)
+    (hone : ∀ a : S, a ≤ 1) (A : Matrix V V S) (b : V → S) :
     generalizedDijkstra A b = b ᵥ* partialStar A (Fintype.card V - 1) := by
-  rw [generalizedDijkstra, dijkstraFrom_eq hone,
+  rw [generalizedDijkstra, dijkstraFrom_eq hsel hone,
     show dijkstraMask ∅ A = A from by ext i j; simp [dijkstraMask_apply]]
 
 /-- The Dijkstra output solves `z = z A + b` and lies below every solution. -/
-theorem generalizedDijkstra_isLeast (hone : ∀ a : S, a ≤ 1) (A : Matrix V V S) (b : V → S) :
+theorem generalizedDijkstra_isLeast (hsel : ∀ a b : S, a + b = a ∨ a + b = b)
+    (hone : ∀ a : S, a ≤ 1) (A : Matrix V V S) (b : V → S) :
     generalizedDijkstra A b = generalizedDijkstra A b ᵥ* A + b ∧
       ∀ z : V → S, z = z ᵥ* A + b → ∀ j, generalizedDijkstra A b j ≤ z j := by
-  rw [generalizedDijkstra_eq hone]
+  rw [generalizedDijkstra_eq hsel hone]
   refine ⟨vecMul_star_eq hone A b, fun z hz j => ?_⟩
   exact vecMul_partialStar_apply_le (fun j => (congrFun hz j).ge) _ j
 
 end Algorithm
+
+/-! ### A witness
+
+The ideals of a field form a selective dioid with `1 = ⊤` largest: the Boolean semiring
+`({0, 1}, ∨, ∧)` of reachability. -/
+
+private theorem ideal_rat_le_one : ∀ I : Ideal ℚ, I ≤ 1 := fun I => by
+  rw [Ideal.one_eq_top]
+  exact le_top
+
+private theorem ideal_rat_selective : ∀ I J : Ideal ℚ, I + J = I ∨ I + J = J := fun I J => by
+  rcases Ideal.eq_bot_or_top I with rfl | rfl <;> simp [Submodule.add_eq_sup]
+
+private example (A : Matrix (Fin 3) (Fin 3) (Ideal ℚ)) (b : Fin 3 → Ideal ℚ) :
+    generalizedDijkstra A b = b ᵥ* partialStar A 2 :=
+  generalizedDijkstra_eq ideal_rat_selective ideal_rat_le_one A b
 
 end Cslib.Algorithms.ShortestPaths

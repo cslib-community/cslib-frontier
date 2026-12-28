@@ -30,12 +30,14 @@ register_result "generalized-dijkstra-selective-dioid" where
     Cslib.Algorithms.ShortestPaths.partialStar_succ_card_sub_one
   ]
   review := .recorded
-  scope := "The selective dioid with e largest is a Mathlib Semiring with LinearOrder, \
-    CanonicallyOrderedAdd and IsAddIdempotent, together with the hypothesis ∀ a, a ≤ 1; the \
-    linear order is used only to pick a largest unsettled label. Theorem 6 is stated in the form \
-    needed by the algorithm: for the system with settled set T (rows and columns of T masked to \
-    0), a largest unsettled component of b is final, and settling it with relaxation \
+  scope := "The selective dioid with e largest is a Mathlib Semiring with PartialOrder and \
+    CanonicallyOrderedAdd (so the order is the canonical one), the hypothesis ∀ a, a ≤ 1, and \
+    selectivity ∀ a b, a + b = a ∨ a + b = b; idempotence of addition follows from a ≤ 1. \
+    Theorem 6 needs only the partial order and a ≤ 1, and is stated in the form the algorithm \
+    uses: for the system with settled set T (rows and columns of T masked to 0), an unsettled u \
+    with b i ≤ b u for every unsettled i is final, and settling it with the relaxation \
     b_j ↦ b_j ⊕ b_u ⊗ a_uj leaves b A* unchanged. The proof uses least pre-fixed points rather \
-    than the source's reduced system on n − 1 indices. The algorithm is a noncomputable \
-    functional specification; no running-time bound (Proposition 4.3.1) is claimed. Mathlib's \
-    MinTropical carries the order dual to its canonical order and is not an instance."
+    than the source's reduced system on n − 1 indices. A* is b A^(n−1), which is stable here by \
+    Theorem 1. The algorithm is a noncomputable functional specification; no running-time bound \
+    (Proposition 4.3.1) is claimed. Mathlib's MinTropical carries the order dual to its canonical \
+    order and is not an instance; the ideals of ℚ give an in-file witness."
