@@ -113,47 +113,43 @@ private theorem project_spec (P : List (Option (Fin n) × Option (Fin n))) :
   | cons e P ih =>
     obtain ⟨a, b⟩ := e
     obtain ⟨hsub, hallowed, hsum⟩ := ih
-    have skip (hproj : project allowed weight (a, b) = none)
-        (hz : reward allowed weight a b = 0) :
-        ((endpoints (((a, b) :: P).filterMap (project allowed weight))).map some).Sublist
-            (endpoints ((a, b) :: P)) ∧
-          (∀ e ∈ ((a, b) :: P).filterMap (project allowed weight),
-            allowed e.1 e.2 = true ∧ 0 < weight e.1 e.2) ∧
-          ((((a, b) :: P).filterMap (project allowed weight)).map fun e => weight e.1 e.2).sum =
-            ((((a, b) :: P).map fun e => reward allowed weight e.1 e.2).sum : ℤ) := by
+    cases hproj : project allowed weight (a, b) with
+    | none =>
+      have hz : reward allowed weight a b = 0 := by
+        cases a <;> cases b
+        case some.some a b =>
+          apply Nat.eq_zero_of_not_pos
+          intro hpos
+          simp [project, hpos] at hproj
+        all_goals rfl
       simp only [List.filterMap_cons_none hproj, endpoints, List.map_cons, List.sum_cons,
         hz, zero_add]
       exact ⟨hsub.cons b |>.cons a, hallowed, hsum⟩
-    cases a <;> cases b
-    case some.some a b =>
-      by_cases hpos : 0 < reward allowed weight (some a) (some b)
-      · have hab : a ≠ b ∧ allowed a b = true := by
+    | some e =>
+      rw [List.filterMap_cons_some hproj]
+      cases a <;> cases b <;> simp only [project, reduceCtorEq] at hproj
+      rename_i a b
+      split at hproj
+      next hpos =>
+        cases hproj
+        have hab : a ≠ b ∧ allowed a b = true := by
           by_contra h
           simp [reward, h] at hpos
-        have hw : 0 < weight a b := by
-          simp only [reward, ite_eq_left hab] at hpos
-          omega
-        have hproj : project allowed weight (some a, some b) = some (a, b) :=
-          ite_eq_left hpos
-        simp only [List.filterMap_cons_some hproj, endpoints, List.map_cons, List.sum_cons,
-          List.forall_mem_cons, Nat.cast_add, reward, ite_eq_left hab, Int.toNat_of_nonneg hw.le]
+        have hw : 0 < weight a b :=
+          Int.pos_iff_toNat_pos.mpr (by simpa only [reward, ite_eq_left hab] using hpos)
+        simp only [endpoints, List.map_cons, List.sum_cons, List.forall_mem_cons, Nat.cast_add,
+          reward, ite_eq_left hab, Int.toNat_of_nonneg hw.le]
         exact ⟨hsub.cons_cons (some b) |>.cons_cons (some a), ⟨⟨hab.2, hw⟩, hallowed⟩,
           congrArg (weight a b + ·) hsum⟩
-      · exact skip (ite_eq_right hpos) (Nat.eq_zero_of_not_pos hpos)
-    all_goals exact skip rfl rfl
+      next => contradiction
 
 private theorem exists_perfect_extension (M : List (Fin n × Fin n)) (hM : (endpoints M).Nodup) :
     ∃ tail : List (Option (Fin n) × Option (Fin n)),
       (endpoints (M.map (Prod.map some some) ++ tail)).Perm (paddedVertices n) := by
-  let used := endpoints (M.map (Prod.map some some))
+  let used := (endpoints M).map some
   let rest := (paddedVertices n).diff used
-  have hn : used.Nodup := by
-    change (endpoints (M.map (Prod.map some some))).Nodup
-    rw [endpoints_map]
-    exact hM.map (Option.some_injective _)
+  have hn : used.Nodup := hM.map (Option.some_injective _)
   have hsub : used ⊆ paddedVertices n := by
-    change endpoints (M.map (Prod.map some some)) ⊆ paddedVertices n
-    rw [endpoints_map]
     intro v hv
     obtain ⟨a, _, rfl⟩ := List.mem_map.mp hv
     exact List.mem_append_left _ (List.mem_map.mpr ⟨a, List.mem_finRange a, rfl⟩)
@@ -162,15 +158,12 @@ private theorem exists_perfect_extension (M : List (Fin n × Fin n)) (hM : (endp
       (List.subperm_ext_iff.mp (List.subperm_of_subset hn hsub))
   have hr : Even rest.length := by
     have hlen := hp.length_eq
-    have hu : used.length = 2 * M.length := by
-      dsimp only [used]
-      rw [length_endpoints, List.length_map]
-    rw [List.length_append, hu] at hlen
+    simp only [List.length_append, used, List.length_map, length_endpoints] at hlen
     have he := Nat.even_iff.mp (paddedVertices_even n)
     apply Nat.even_iff.mpr
     omega
   refine ⟨edmondsMinPerfectMatchingOn (fun _ _ => 0) rest, ?_⟩
-  rw [endpoints_append]
+  rw [endpoints_append, endpoints_map]
   exact ((endpoints_edmondsMinPerfectMatchingOn_perm hr).append_left used).trans hp
 
 /-- The computed pairs have distinct endpoints and are permitted with positive weight. Their
@@ -197,25 +190,18 @@ theorem edmondsMaxWeightMatching_spec
   obtain ⟨tail, hfull⟩ := exists_perfect_extension M hnd
   let full := M.map (Prod.map some some) ++ tail
   have hsym : ∀ a b, cost a b = cost b a := by
-    intro a b
+    rintro (_ | a) (_ | b)
+    any_goals rfl
     apply congrArg (W - ·)
-    cases a with
-    | none => cases b <;> rfl
-    | some a =>
-      cases b with
-      | none => rfl
-      | some b =>
-        by_cases h : allowed a b = true
-        · simp [r, reward, h, ← hallowed a b, ne_comm, hweight a b h]
-        · simp [r, reward, h, ← hallowed a b]
+    by_cases h : allowed a b = true
+    · simp [r, reward, h, ← hallowed a b, ne_comm, hweight a b h]
+    · simp [r, reward, h, ← hallowed a b]
   have hmin := sum_edmondsMinPerfectMatchingOn_le hsym hfull
   have htotal (L : List (Option (Fin n) × Option (Fin n))) :
       (L.map fun e => cost e.1 e.2).sum + (L.map fun e => r e.1 e.2).sum =
         L.length * W := by
-    have hedge (e : Option (Fin n) × Option (Fin n)) :
-        cost e.1 e.2 + r e.1 e.2 = W :=
-      Nat.sub_add_cancel (reward_le_bound e.1 e.2)
-    rw [← List.sum_map_add, List.map_congr_left (fun e _ => hedge e)]
+    rw [← List.sum_map_add,
+      List.map_congr_left (fun e _ => Nat.sub_add_cancel (reward_le_bound e.1 e.2))]
     simp only [List.map_const', List.sum_replicate_nat]
   have hlen : full.length = P.length := length_eq_of_endpoints_perm (hfull.trans hP.symm)
   change (P.map fun e => cost e.1 e.2).sum ≤ (full.map fun e => cost e.1 e.2).sum at hmin
