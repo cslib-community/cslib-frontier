@@ -44,6 +44,12 @@ A parameter of a tolerance declaration that sets several elements is treated as 
 values of these elements, each in its range (`ToleranceDecl.valueRanges`): sound, and pessimistic
 when the requirement depends on their ratio.
 
+The slack grows with the square of the tolerances, so a requirement that one enclosure rejects can
+pass on pieces of the box, each with its own centre and certificate
+(`Text.DCRange.checkEnclosureOn`). The pieces are declarations with narrower ranges, as
+`Text.ToleranceDecl.cut` makes them along one parameter; that they cover the box is a hypothesis
+of the claim, which `Text.DCRange.holds_of_checkEnclosureOn_cut` discharges for such a cut.
+
 ## Main definitions
 
 * `Cslib.Electrical.SignalRange.mid`, `SignalRange.rad`, `SignalRange.affineMid`,
@@ -52,19 +58,25 @@ when the requirement depends on their ratio.
   changes of the centre.
 * `Cslib.Electrical.Netlist.dcEnclosure`: the enclosure of a reading, or `none` if the structural
   conditions (`Netlist.dcGuard`) fail or the certificate is rejected.
-* `Cslib.Electrical.Text.DCRange.enclosure`, `DCRange.checkEnclosure`: the same for a range
-  requirement on a netlist read from text.
+* `Cslib.Electrical.Text.DCRange.enclosureOn`: the same for a range requirement on a netlist
+  read from text, over a part of its tolerance box.
+* `Cslib.Electrical.Text.EnclosurePiece`, `Cslib.Electrical.Text.DCRange.checkEnclosureOn`,
+  `DCRange.checkEnclosure`: the check of the requirement on a list of pieces, and on the whole box.
 
 ## Main results
 
 * `Cslib.Electrical.SignalRange.abs_affine_sub_le`: the range of an affine form.
+* `Cslib.Electrical.Netlist.VariesTo.F_eq_matrix`: the DC matrix of a netlist that varies from
+  the centre is in the box of `Netlist.dcBox`.
 * `Cslib.Electrical.Netlist.mem_of_dcEnclosure`: every netlist that varies from the centre within
   the ranges has, for all inputs in their ranges, exactly one operating point, and the probe reads
   a value in the enclosure there.
-* `Cslib.Electrical.Text.DCRange.mem_of_enclosure`: the same for the instances of a tolerance
-  declaration.
-* `Cslib.Electrical.Text.DCRange.holds_of_checkEnclosure`: an accepted check proves the claim of
-  `DCRange.Holds`.
+* `Cslib.Electrical.Text.DCRange.mem_of_enclosureOn`: the same for the instances of a tolerance
+  declaration in a part of its box.
+* `Cslib.Electrical.Text.DCRange.holds_of_checkEnclosureOn`,
+  `DCRange.holds_of_checkEnclosureOn_cut`, `DCRange.holds_of_checkEnclosure`: an accepted check
+  proves the claim of `DCRange.Holds`, for pieces that cover the box, for the pieces of a cut
+  along one parameter, and for one enclosure of the whole box.
 
 ## Limits
 
@@ -72,6 +84,7 @@ when the requirement depends on their ratio.
   circuit; the corner check, where it applies, is exact.
 * Element values are rational, as in `ToleranceDecl`; input values are real.
 * Sources and controlled sources cannot be toleranced elements (`Netlist.dcGuard`).
+* A cut along several parameters needs its own proof that the pieces cover the box.
 
 The proofs do not follow a source.
 -/
@@ -221,9 +234,10 @@ private theorem dcBox_getD (n : ℕ) {r j : ℕ} (hr : r < n) (hj : j < n) (k : 
       List.getElem?_eq_getElem k.isLt, List.getElem?_range hr, List.getElem?_range hj,
       Option.map_some, Option.getD_some, Fin.getElem_fin]
 
-/-- The DC matrix of a netlist that varies from `c` in the values of `rs` is the matrix of `c`
-plus one rank-one term per range, with the difference of the values as its parameter. -/
-private theorem VariesTo.F_eq_matrix {v : ℕ → ℚ} {c' : Netlist} (h : c.VariesTo rs v c')
+/-- **The instances are in the box**: the DC matrix of a netlist that varies from `c` in the values
+of `rs` is the matrix of `c` plus one rank-one term of `dcBox` per range, with the difference of
+the values as its parameter. -/
+theorem VariesTo.F_eq_matrix {v : ℕ → ℚ} {c' : Netlist} (h : c.VariesTo rs v c')
     (hrs : ∀ b ∈ rs.map (·.branch), (c.branch b).elem.value?.isSome)
     (hnd : (rs.map (·.branch)).Nodup) :
     c'.mna.F = (c.dcBox rs c'.size).matrix c'.size fun k : Fin rs.length =>
