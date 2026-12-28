@@ -127,6 +127,7 @@ coverage audit) is not listed in `tools/viz/audits.py`:
 | Jukna (2012 draft), *Boolean Function Complexity* | Circuit complexity | [jukna-2012.md](jukna-2012.md) |
 | Vadhan (2012), *Pseudorandomness* | Pseudorandomness | [vadhan-2012.md](vadhan-2012.md) |
 | Roth (2006), *Introduction to Coding Theory*, Chapter 4 | Coding theory | [roth-2006-chapter-4.md](roth-2006-chapter-4.md) |
+| Roth (2006), *Introduction to Coding Theory*, Chapter 5 | Coding theory | [roth-2006-chapter-5.md](roth-2006-chapter-5.md) |
 | O'Donnell (2014), *Analysis of Boolean Functions* | Boolean analysis | [odonnell-2014.md](odonnell-2014.md) |
 | Guruswami–Rudra–Sudan (2025 draft), *Essential Coding Theory* | Coding theory | [guruswami-rudra-sudan-2025.md](guruswami-rudra-sudan-2025.md) |
 | Boneh–Shoup (v0.6, 2023), *A Graduate Course in Applied Cryptography* | Cryptography | [boneh-shoup-2023.md](boneh-shoup-2023.md) |
@@ -341,6 +342,8 @@ complexity, circuit bounds, communication, probability, and descriptive complexi
 remaining `.recorded` entries and `unverified` source locators against pinned primary sources,
 independent human source audits (`humanReviewed`), and any dedicated papers-by-result web
 grouping. Passing compilation and reference checks does not complete these objectives.
+
+The [primary-source audit error-rate and blind comparison report](source-check-audit.md) publishes the automated AI primary-source check rates, exact Clopper-Pearson 95% confidence bounds, 154-entry blind-vs-main concordance, and tracked major defects for [#23185](https://github.com/cslib-community/cslib-frontier/issues/23185) (`0` human reviews).
 
 The original [accepted-certificate measure example](../CslibFrontier/Computability/Circuit/Boolean/FormalComplexityMeasure/Certificate.lean)
 is registered with `original := true` and `sources := []` as `accepted-certificate-measure` in
