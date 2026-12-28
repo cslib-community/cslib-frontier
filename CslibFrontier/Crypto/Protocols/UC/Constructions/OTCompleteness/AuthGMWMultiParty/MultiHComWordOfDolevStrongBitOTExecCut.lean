@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComWordOfDolevStrongBitOT
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComWordOfBCBitOTExecCut
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
 
 /-!
@@ -273,19 +274,11 @@ theorem isPPT_ideal_exec_multiHComWordOfDolevStrongBitOT_of_cost (n t : ℕ) [Ne
     (hZ : Z.IsPPT (multiHComPartyPort n) control)
     (hcost : HasPolyRequestCost (multiHComPartyPort n) control Z) :
     IsPPT encBool (fun κ z => exec (fMultiHComWord n cap).toProtocol
-      (compSim (multiHComWordSimOfDolevStrongBitOT n t cap) A) C Z κ z) := by
-  have hsim := multiHComWordSimOfDolevStrongBitOT_isPPT n t hcap
-  have hcaps := execCap_fMultiHComWord_of_cost n cap hsim
-    (steadyAdversaryAdmissible_multiHComWordSimOfDolevStrongBitOT n t hcap).requestCostBounded C
-    (absorbAdversary C A Z)
-    (hasPolyRequestCost_absorbAdversary (multiHComPartyPort n)
-      (multiHComOfDolevStrongBitOTRealNetPort n) control hcostA C Z hcost)
-  simp only [exec_compSim]
-  exact isPPT_exec_of_reachable (WordPort.computable_partyIndex (multiHComIn n))
-    (fMultiHComWord_isPPT n (ComputableInPolyTime.unary_to_binary.comp hcap)).toProtocol hsim
-    (hZ.absorbAdversary_of_reachable hA C
-      ((hA.liftAdversary (party := multiHComPartyPort n)).replyCapOn_of_cost C Z hcost))
-    C hcaps.1 hcaps.2
+      (compSim (multiHComWordSimOfDolevStrongBitOT n t cap) A) C Z κ z) :=
+  isPPT_ideal_exec_fMultiHComWord_compSim_of_cost n (ComputableInPolyTime.unary_to_binary.comp hcap)
+    (multiHComWordSimOfDolevStrongBitOT_isPPT n t hcap)
+    (steadyAdversaryAdmissible_multiHComWordSimOfDolevStrongBitOT n t hcap).requestCostBounded
+    hA hcostA C hZ hcost
 
 /-- For an `AdversaryRequestCostBounded` strict-PPT adversary `A` and a strict-PPT environment of
 polynomially bounded request cost, one uniform closed strict-PPT machine in `(1^κ, z)` realizes the
