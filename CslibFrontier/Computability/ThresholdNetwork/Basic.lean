@@ -18,9 +18,9 @@ usual synchronous recurrent threshold network. Units have no state besides their
 self-loops always have latency `1`, so a unit can hold its own activity.
 
 The first theorem on the model says that waiting needs units. Suppose that the latencies are
-unknown to the network, fixed over time, and between `1` and `L`. If a unit outside the initial
-set fires for all such latencies, and never before round `t`, then at least `min t L` units lie
-outside the initial set. The chain of `n + 1` units attains the bound.
+unknown to the network, fixed over time, and between `1` and `L`. If a unit fires for some
+latencies, and never before round `t`, then at least `min t L` units lie outside the initial set.
+The chain of `n + 1` units attains the bound.
 
 For the proof, let layer `0` be the initial set, and let layer `k + 1` add the units that the
 positive weights from layer `k` can bring to their threshold. The layers stop growing after `n`
@@ -336,17 +336,18 @@ theorem never_fires_or_exists_fires_le {y : V} (hy : y ∉ N.initial) :
       (N.followsRank _ h1 _ le_rfl y).2 rfl⟩
   · exact Or.inl fun ℓ τ hf => h (N.mem_layer_of_fires ℓ τ y hf)
 
-/-- **Waiting needs units.** If a unit outside the initial set fires for all latencies between `1`
-and `L`, and never before round `t`, then at least `min t L` units lie outside the initial set. -/
-theorem min_le_card_compl_initial {t L : ℕ} (hL : 1 ≤ L) {y : V} (hy : y ∉ N.initial)
-    (hfire : ∀ ℓ : V → V → ℕ, (∀ u v, 1 ≤ ℓ u v ∧ ℓ u v ≤ L) → ∃ τ, N.fires ℓ τ y)
+/-- **Waiting needs units.** If a unit fires for some latencies, and never before round `t` for
+latencies between `1` and `L`, then at least `min t L` units lie outside the initial set. -/
+theorem min_le_card_compl_initial {t L : ℕ} {y : V} (hfire : ∃ ℓ τ, N.fires ℓ τ y)
     (hlate : ∀ ℓ : V → V → ℕ, (∀ u v, 1 ≤ ℓ u v ∧ ℓ u v ≤ L) → ∀ τ < t, ¬ N.fires ℓ τ y) :
     min t L ≤ #N.initialᶜ := by
   by_contra hcon
   rw [not_le, lt_min_iff] at hcon
+  have hy : y ∉ N.initial := fun hy =>
+    hlate (fun _ _ => 1) (fun _ _ => ⟨le_rfl, by omega⟩) 0 (by omega) ((N.fires_zero _ y).2 hy)
   rcases N.never_fires_or_exists_fires_le hy with h | ⟨ℓ, hℓ, τ, _, h2, h3⟩
-  · obtain ⟨τ, hτ⟩ := hfire (fun _ _ => 1) fun _ _ => ⟨le_rfl, hL⟩
-    exact h _ τ hτ
+  · obtain ⟨ℓ, τ, hτ⟩ := hfire
+    exact h ℓ τ hτ
   · exact hlate ℓ (fun u v => ⟨(hℓ u v).1, by have := (hℓ u v).2; omega⟩) τ (by omega) h3
 
 /-! ### The chain -/
