@@ -9,25 +9,28 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
-public import Mathlib.Algebra.Order.Field.Rat
+public import Mathlib.Algebra.Order.Ring.Defs
 public import Mathlib.Data.Finset.Card
 public import Mathlib.LinearAlgebra.Matrix.Defs
 
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.IntegralTransportation
+import CslibFrontier.Algorithms.Lean.MaxFlow.CapacitatedBipartite
 import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.NormNum
 
 /-!
 # Exact degrees in bipartite subgraphs
 
-A rational matrix bounded by the indicator of the allowed edges and with natural row and column
-margins certifies a subgraph with those exact degrees. Integral transportation rounds the matrix
-while preserving its bounds and margins. Conversely, a subgraph supplies its indicator matrix.
+A matrix over a strictly ordered semiring, bounded by the indicator of the allowed edges and
+with natural row and column margins, certifies a subgraph with those exact degrees. The matrix
+implies the capacitated Hall inequalities and equality of the degree totals. Hall gives exact
+right degrees, and equality of the totals forces every left degree to attain its bound.
+Conversely, a subgraph supplies its indicator matrix.
 
 ## Main results
 
-* `Cslib.Algorithms.Lean.MaxFlow.exists_fractional_bipartite_degrees_iff` characterizes rational
+* `Cslib.Algorithms.Lean.MaxFlow.exists_fractional_bipartite_degrees_iff` characterizes fractional
   feasibility by the existence of an exact-degree subgraph.
 -/
 
@@ -55,46 +58,54 @@ private theorem sum_degree_indicators [Fintype L] [Fintype R] {A : Type*} [AddCo
       and_comm (a := _ ∈ M), ite_and, Finset.sum_ite_irrel, Finset.sum_const_zero,
       Fintype.sum_ite_eq']
 
-/-- A rational matrix supported on the allowed edges `G`, with entries in `[0, 1]` and
-margins `degL` and `degR`, exists exactly when a subgraph of `G` has those degrees on both sides. -/
+/-- Over a strictly ordered semiring `K`, a matrix supported on the allowed edges `G`,
+with entries in `[0, 1]` and margins `degL` and `degR`, exists exactly when a subgraph of `G`
+has those degrees on both sides. -/
 theorem exists_fractional_bipartite_degrees_iff
+    {K : Type*} [Semiring K] [PartialOrder K] [IsStrictOrderedRing K]
     [Fintype L] [Fintype R] (G : Finset (L × R)) (degL : L → ℕ) (degR : R → ℕ) :
-    (∃ x : Matrix L R ℚ, (∀ i j, 0 ≤ x i j ∧ x i j ≤ if (i, j) ∈ G then 1 else 0) ∧
-      (∀ i, ∑ j, x i j = (degL i : ℚ)) ∧ (∀ j, ∑ i, x i j = (degR j : ℚ))) ↔
+    (∃ x : Matrix L R K, (∀ i j, 0 ≤ x i j ∧ x i j ≤ if (i, j) ∈ G then 1 else 0) ∧
+      (∀ i, ∑ j, x i j = (degL i : K)) ∧ (∀ j, ∑ i, x i j = (degR j : K))) ↔
     ∃ M : Finset (L × R), M ⊆ G ∧
       (∀ i : L, (M.filter fun p => p.1 = i).card = degL i) ∧
       (∀ j : R, (M.filter fun p => p.2 = j).card = degR j) := by
   constructor
   · rintro ⟨x, hx, hrow, hcol⟩
-    obtain ⟨y, hy, hyrow, hycol⟩ :=
-      Cslib.Matrix.exists_integral_transportation (fun _ _ => 0)
-        (fun i j => if (i, j) ∈ G then 1 else 0) (fun i => degL i) (fun j => degR j) x
-        (fun i j => by simpa only [Int.cast_zero, Int.cast_ite, Int.cast_one] using hx i j)
-        (fun i => by simpa only [Int.cast_natCast] using hrow i)
-        (fun j => by simpa only [Int.cast_natCast] using hcol j)
-    let M := G.filter fun p => y p.1 p.2 = 1
-    have hIndicator (i : L) (j : R) : (if (i, j) ∈ M then 1 else 0 : ℤ) = y i j := by
-      have ⟨hnonneg, hupper⟩ := hy i j
-      change 0 ≤ y i j at hnonneg
-      change y i j ≤ (if (i, j) ∈ G then 1 else 0) at hupper
-      by_cases hG : (i, j) ∈ G
-      · simp only [M, Finset.mem_filter, hG, ite_true, true_and] at hupper ⊢
-        split_ifs <;> omega
-      · simp only [M, Finset.mem_filter, hG, ite_false, false_and] at hupper ⊢
-        omega
-    obtain ⟨hrows, hcols⟩ := sum_degree_indicators (A := ℤ) M
-    refine ⟨M, Finset.filter_subset _ _, fun i => ?_, fun j => ?_⟩
-    · exact Int.ofNat_inj.mp ((hrows i).symm.trans
-        ((Finset.sum_congr rfl fun j _ => hIndicator i j).trans (hyrow i)))
-    · exact Int.ofNat_inj.mp ((hcols j).symm.trans
-        ((Finset.sum_congr rfl fun i _ => hIndicator i j).trans (hycol j)))
+    have htotal : ∑ i, degL i = ∑ j, degR j := by
+      apply Nat.cast_injective (R := K)
+      simp only [Nat.cast_sum, ← hrow, ← hcol]
+      exact Finset.sum_comm
+    have hHall (U : Finset R) : ∑ j ∈ U, degR j ≤
+        ∑ i, min (degL i) (U.filter fun j => (i, j) ∈ G).card := by
+      rw [← Nat.cast_le (α := K), Nat.cast_sum, Nat.cast_sum]
+      simp only [← hcol]
+      rw [Finset.sum_comm]
+      refine Finset.sum_le_sum fun i _ => ?_
+      rw [min_def]
+      split
+      · rw [← hrow]
+        exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun j _ _ =>
+          (hx i j).1
+      · rw [Finset.card_filter, Nat.cast_sum]
+        simpa only [Nat.cast_ite, Nat.cast_one, Nat.cast_zero] using
+          Finset.sum_le_sum (s := U) (fun j _ => (hx i j).2)
+    obtain ⟨M, hMG, hleft, hright⟩ :=
+      (exists_capacitated_subgraph_iff G degL degR).mpr hHall
+    have hsum : ∑ i : L, (M.filter fun p => p.1 = i).card = ∑ i, degL i := calc
+      _ = M.card := (Finset.card_eq_sum_card_fiberwise fun _ _ => Finset.mem_univ _).symm
+      _ = ∑ j : R, (M.filter fun p => p.2 = j).card :=
+        Finset.card_eq_sum_card_fiberwise fun _ _ => Finset.mem_univ _
+      _ = ∑ j, degR j := Finset.sum_congr rfl fun j _ => hright j
+      _ = ∑ i, degL i := htotal.symm
+    exact ⟨M, hMG, fun i => (Finset.sum_eq_sum_iff_of_le (fun i _ => hleft i)).mp
+      hsum i (Finset.mem_univ i), hright⟩
   · rintro ⟨M, hMG, hrow, hcol⟩
-    obtain ⟨hrows, hcols⟩ := sum_degree_indicators (A := ℚ) M
+    obtain ⟨hrows, hcols⟩ := sum_degree_indicators (A := K) M
     refine ⟨fun i j => if (i, j) ∈ M then 1 else 0, fun i j => ?_, ?_, ?_⟩
     · by_cases hM : (i, j) ∈ M
       · simp [hM, hMG hM]
       · simp only [hM, ite_false, le_refl, true_and]
-        split <;> norm_num
+        split <;> simp [zero_le_one]
     · intro i
       rw [hrows, hrow]
     · intro j
@@ -106,11 +117,15 @@ private example :
       (∀ i : Fin 3, (M.filter fun p => p.1 = i).card = 2) ∧
       (∀ j : Fin 3, (M.filter fun p => p.2 = j).card = 2) := by
   obtain ⟨M, _, hrow, hcol⟩ :=
-    (exists_fractional_bipartite_degrees_iff (Finset.univ : Finset (Fin 3 × Fin 3))
+    (exists_fractional_bipartite_degrees_iff (K := ℚ) (Finset.univ : Finset (Fin 3 × Fin 3))
       (fun _ => 2) (fun _ => 2)).mp
-      ⟨fun _ _ => 2 / 3, by intro i j; norm_num,
-        by intro i; norm_num [Finset.sum_const, nsmul_eq_mul],
-        by intro j; norm_num [Finset.sum_const, nsmul_eq_mul]⟩
+      ⟨fun _ _ => 2 / 3, by
+        intro i j
+        norm_num, by
+        intro i
+        norm_num [Finset.sum_const, nsmul_eq_mul], by
+        intro j
+        norm_num [Finset.sum_const, nsmul_eq_mul]⟩
   exact ⟨M, hrow, hcol⟩
 
 -- With only diagonal edges allowed, unit margins saturate both disconnected edges.
@@ -130,7 +145,7 @@ private example :
       (∀ j, ∑ i, x i j = (if j = 1 then 1 else 0)) := by
   intro h
   obtain ⟨M, hMG, hrow, _⟩ :=
-    (exists_fractional_bipartite_degrees_iff ({(1, 0)} : Finset (Fin 2 × Fin 2))
+    (exists_fractional_bipartite_degrees_iff (K := ℚ) ({(1, 0)} : Finset (Fin 2 × Fin 2))
       (fun i => if i = 0 then 1 else 0) (fun j => if j = 1 then 1 else 0)).mp (by
         simpa only [Nat.cast_ite, Nat.cast_one, Nat.cast_zero] using h)
   have hle := Finset.card_le_card (Finset.filter_subset_filter (fun p => p.1 = 0) hMG)
@@ -145,7 +160,7 @@ private example :
       (∀ j : Unit, (M.filter fun p => p.2 = j).card = 0) := by
   rintro ⟨M, hrow, hcol⟩
   obtain ⟨x, _, hxrow, hxcol⟩ :=
-    (exists_fractional_bipartite_degrees_iff Finset.univ (fun _ => 1) (fun _ => 0)).mpr
+    (exists_fractional_bipartite_degrees_iff (K := ℚ) Finset.univ (fun _ => 1) (fun _ => 0)).mpr
       ⟨M, Finset.subset_univ _, hrow, hcol⟩
   simpa using (hxrow ()).symm.trans (hxcol ())
 
