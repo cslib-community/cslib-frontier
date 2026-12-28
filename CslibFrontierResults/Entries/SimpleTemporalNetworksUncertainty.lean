@@ -735,21 +735,17 @@ register_result "cairo-hunsberger-rizzi-checker" where
     Cslib.Algorithms.TemporalNetworks.STNU.reductionCheck_eq_true_iff,
     Cslib.Algorithms.TemporalNetworks.STNU.reductionCheck_iff
   ]
-  corollaries := [
-    Cslib.Algorithms.TemporalNetworks.STNU.isDynamicallyControllable_of_reductionCheck
-  ]
   review := .recorded
   scope := "Correctness of the answers, for numbered time-points and links. STNU.reductionCheck \
     validates well-formedness (positive lower bounds, ordered bounds, distinct contingent targets) \
-    and executable activations at runtime and executes the round loop via fail-closed \
-    STNU.checkedRounds (returning false on fuel exhaustion), giving the unconditional \
-    characterization reductionCheck_eq_true_iff and soundness corollary \
-    isDynamicallyControllable_of_reductionCheck as well as reductionCheck_iff under the \
-    hypotheses of cairo-hunsberger-rizzi-upper-case-reduction. The program also corrects the \
-    printed pseudocode, whose search for a link starts from the lower-case edge of that link too, \
-    and whose repair of the potential does not stop when there is a negative loop; the module \
-    docstring lists the differences. The nearest time-point is found by looking at all of them. \
-    The entry cairo-hunsberger-rizzi-running-time has the source's running time."
+    and executable activations at runtime and runs a fail-closed round loop (returning false on \
+    fuel exhaustion), giving the unconditional characterization reductionCheck_eq_true_iff as well \
+    as reductionCheck_iff under the hypotheses of cairo-hunsberger-rizzi-upper-case-reduction. \
+    The program also corrects the printed pseudocode, whose search for a link starts from the \
+    lower-case edge of that link too, and whose repair of the potential does not stop when there \
+    is a negative loop; the module docstring lists the differences. The nearest time-point is \
+    found by looking at all of them. The entry cairo-hunsberger-rizzi-running-time has the \
+    source's running time."
 
 register_result "cairo-hunsberger-rizzi-running-time" where
   title := "Dynamic controllability of simple temporal networks with uncertainty is decided in \

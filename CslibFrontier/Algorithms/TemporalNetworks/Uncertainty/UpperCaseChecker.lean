@@ -26,15 +26,12 @@ all links are finished.
 
 ## Main definitions
 
-* `STNU.checkedRounds`: fail-closed round loop that returns `false` on fuel exhaustion.
 * `STNU.reductionCheck`: the program.
 
 ## Main results
 
 * `STNU.reductionCheck_eq_true_iff`: it answers `true` if and only if the network is well-formed,
   has executable activations, and is dynamically controllable with instantaneous reaction.
-* `STNU.isDynamicallyControllable_of_reductionCheck`: unconditional soundness whenever
-  `STNU.reductionCheck` answers `true`.
 * `STNU.reductionCheck_iff`: on a well-formed network with executable activations, it answers `true`
   exactly when the network is dynamically controllable with instantaneous reaction.
 
@@ -72,6 +69,9 @@ The program is the source's Algorithm 1 with these differences.
   is proved for a word-RAM program with the same rounds, in
   `CslibFrontier.Algorithms.WordRAM.TemporalNetworks.SparseChecker`.
 * Times lie in any linearly ordered commutative group, where the source has the reals.
+* Well-formedness (positive lower bounds, ordered bounds, distinct contingent targets) and
+  executable activations are checked up front before running the rounds, and the round loop fails
+  closed (`false`) if its `2 * m + 1` round budget is exhausted.
 
 Activations must be executable, as in the source.
 
@@ -141,8 +141,8 @@ reached last. If the activation of another unfinished link blocks it, that link 
 it is finished.
 
 This variant returns `true` when the counter reaches `0`, matching the fixed-budget word-RAM loop
-on statically validated instances (`rounds_init_iff`). Use `STNU.checkedRounds` for fail-closed
-budget exhaustion. -/
+on statically validated instances (`rounds_init_iff`). Use `STNU.reductionCheck` for fail-closed
+validation and budget exhaustion. -/
 @[expose] def rounds (N : STNU (Fin n) (Fin m) G) : ℕ → Rounds n m G → Bool
   | 0, _ => true
   | c + 1, s =>
@@ -160,7 +160,7 @@ budget exhaustion. -/
 
 /-- Fail-closed rounds: performs the same per-round updates as `STNU.rounds`, returning `false`
 whenever the round budget is exhausted before all links finish. -/
-@[expose] def checkedRounds (N : STNU (Fin n) (Fin m) G) : ℕ → Rounds n m G → Bool
+private def checkedRounds (N : STNU (Fin n) (Fin m) G) : ℕ → Rounds n m G → Bool
   | 0, _ => false
   | c + 1, s =>
     match s.stack ++ s.todo with
@@ -190,10 +190,10 @@ private def initialPotential (N : STNU (Fin n) (Fin m) G) : Option (Vector G n) 
   | .inr h => some (.ofFn h)
 
 /-- **The checker of Cairo, Hunsberger and Rizzi.** It checks well-formedness and executable
-activations up front, computes an initial potential, and runs `STNU.checkedRounds` with a
-fail-closed budget. It answers `true` if and only if the network is well-formed, has executable
-activations, and is dynamically controllable with instantaneous reaction
-(`reductionCheck_eq_true_iff`). -/
+activations up front, computes an initial potential, and runs a fail-closed round loop that returns
+`false` if the round budget is exhausted. It answers `true` if and only if the network is
+well-formed, has executable activations, and is dynamically controllable with instantaneous
+reaction (`reductionCheck_eq_true_iff`). -/
 def reductionCheck (N : STNU (Fin n) (Fin m) G) : Bool :=
   if (∀ k : Fin m, 0 < N.lower k ∧ N.lower k ≤ N.upper k ∧
       ∀ j : Fin m, (N.tgt j = N.tgt k → j = k) ∧ N.tgt j ≠ N.act k) then
@@ -615,18 +615,83 @@ theorem reductionCheck_eq_true_iff :
       ⟨hN.lower_pos k, hN.lower_le_upper k, fun j =>
         ⟨fun h => hN.tgt_injective h, fun h => hA k ⟨j, h⟩⟩⟩
 
-/-- **Unconditional soundness of the checker**: whenever `STNU.reductionCheck` answers `true`, the
-network is dynamically controllable with instantaneous reaction. -/
-theorem isDynamicallyControllable_of_reductionCheck (h : N.reductionCheck = true) :
-    N.IsDynamicallyControllable .instantaneous :=
-  (reductionCheck_eq_true_iff.mp h).2.2
-
 /-- **The checker is correct** ([CairoHunsbergerRizzi2018][CairoHunsbergerRizzi2018], Algorithm 1):
 on a well-formed network with executable activations it answers `true` if and only if the network is
 dynamically controllable with instantaneous reaction. -/
 theorem reductionCheck_iff (hN : N.WellFormed) (hA : ∀ k, ¬ N.IsContingent (N.act k)) :
     N.reductionCheck = true ↔ N.IsDynamicallyControllable .instantaneous :=
   reductionCheck_eq_true_iff.trans ⟨fun h => h.2.2, fun h => ⟨hN, hA, h⟩⟩
+
+-- Fuel-exhaustion witness: bypassing prechecks on `0 ==[0, u]==> 1` with `req 0 1 = d`
+-- (`0 ≤ d < u`, e.g. `d = 1, u = 2` over `ℤ`), `checkedRounds` fails closed (`false`) while
+-- `rounds` fails open (`true`) at budgets `2` (`2 * m`) and `3` (`2 * m + 1`).
+private example {d u : G} (hd : 0 ≤ d) (hdu : d < u) :
+    let N : STNU (Fin 2) (Fin 1) G := {
+      req := fun i j => if i = j then (0 : G) else if i = 0 ∧ j = 1 then (d : G) else ⊤
+      act := fun _ => 0
+      tgt := fun _ => 1
+      lower := fun _ => 0
+      upper := fun _ => u
+    }
+    let s₀ : Rounds 2 1 G :=
+      ⟨store finProdFinEquiv fun p => N.req p.1 p.2, Vector.replicate 2 0, List.finRange 1, []⟩
+    N.checkedRounds 2 s₀ = false ∧ N.checkedRounds 3 s₀ = false ∧
+      N.rounds 2 s₀ = true ∧ N.rounds 3 s₀ = true := by
+  intro N s₀
+  have hloop : ∀ (c : ℕ) (s : Rounds 2 1 G),
+      s.todo = [0] → s.edge 0 1 ≤ (d : G) →
+      N.IsLowerPotential s.edge (s.pot[·]) → N.IsLowerPotential s.edge (fun _ => 0) →
+      N.checkedRounds c s = false ∧ N.rounds c s = true := by
+    intro c
+    induction c with
+    | zero => intro _ _ _ _ _; exact ⟨rfl, rfl⟩
+    | succ c ih =>
+      intro s htodo h01 hpot hzero
+      have ⟨t, ht⟩ : ∃ t, s.stack ++ s.todo = 0 :: t := by
+        cases s.stack with
+        | nil => exact ⟨[], by simp [htodo]⟩
+        | cons a l => exact ⟨l ++ s.todo, by rw [Fin.eq_zero a]; rfl⟩
+      set edges := N.reduce s 0
+      let O p q := fetch finProdFinEquiv edges (p, q)
+      have hO : ∀ p q, O p q = N.shorten s.edge 0 ((N.close s 0)[·]) p q :=
+        N.fetch_reduce s 0
+      have hO01_le : O 0 1 ≤ (d : G) := by
+        rw [hO, show (1 : Fin 2) = N.tgt 0 from rfl, shorten_tgt]
+        exact (N.close_le s 0 0).trans h01
+      have hO01 : O (N.act 0) (N.tgt 0) < ((N.upper 0 - N.lower 0 : G) : WithTop G) := by
+        simpa [N] using hO01_le.trans_lt (WithTop.coe_lt_coe.mpr hdu)
+      have hOzero : N.IsLowerPotential O (fun _ => 0) := by
+        refine ⟨fun p q => ?_, fun k => by simp [N]⟩
+        rw [hO, WithTop.coe_zero, zero_add]
+        have hcl : (0 : WithTop G) ≤ (N.close s 0)[p] := by
+          simpa using hpot.le_close hzero 0 p
+        obtain rfl | rfl : q = 0 ∨ q = 1 := by omega
+        · simp only [shorten, N, show ¬((0 : Fin 2) = 1) by decide, ↓reduceIte, neg_zero]
+          refine le_min (by simpa using hzero.ordinary p 0) ?_
+          cases (N.close s 0)[p] <;> simp
+        · rw [show (1 : Fin 2) = N.tgt 0 from rfl, shorten_tgt]
+          exact hcl
+      have hrep := repair_spec (O := O) (h := s.pot) (a := N.act 0)
+        (fun ⟨j, hj⟩ => by simp [N] at hj) (le_add_min_reduce hpot 0)
+      cases e : N.repair O s.pot (N.act 0) with
+      | none =>
+        rw [e] at hrep
+        exact absurd hOzero (hrep _)
+      | some pot =>
+        rw [e] at hrep
+        have hfind : (s.todo.find? fun j => decide (O (N.act j) (N.tgt 0) <
+            ((N.upper 0 - N.lower 0 : G) : WithTop G))) = some 0 := by
+          simp [htodo, hO01]
+        have hrec := ih ⟨edges, pot, s.todo, 0 :: 0 :: s.stack.tail⟩ htodo hO01_le hrep hOzero
+        simpa [checkedRounds, rounds, ht, edges, O, e, hfind] using hrec
+  have h01 : s₀.edge 0 1 ≤ (d : G) := by simp [s₀, Rounds.edge, N]
+  have hzero : N.IsLowerPotential s₀.edge (fun _ => 0) := by
+    refine ⟨fun p q => ?_, fun k => by simp [N]⟩
+    simp only [s₀, Rounds.edge, fetch_store, WithTop.coe_zero, zero_add, N]
+    split_ifs <;> simp [hd]
+  have h2 := hloop 2 s₀ rfl h01 (by simpa [s₀] using hzero) hzero
+  have h3 := hloop 3 s₀ rfl h01 (by simpa [s₀] using hzero) hzero
+  exact ⟨h2.1, h3.1, h2.2, h3.2⟩
 
 end Proof
 

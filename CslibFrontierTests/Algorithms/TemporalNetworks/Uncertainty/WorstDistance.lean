@@ -17,9 +17,8 @@ import Mathlib.Algebra.Order.Group.Int
 # Tests for `ExtendedSTNU.worstDist` and `STNU.reductionCheck`
 
 Kernel-verified boundary checks and compiled regressions for
-`Cslib.Algorithms.TemporalNetworks.ExtendedSTNU.worstDist`,
-`Cslib.Algorithms.TemporalNetworks.STNU.reductionCheck`, and
-`Cslib.Algorithms.TemporalNetworks.STNU.checkedRounds`:
+`Cslib.Algorithms.TemporalNetworks.ExtendedSTNU.worstDist` and
+`Cslib.Algorithms.TemporalNetworks.STNU.reductionCheck`:
 
 * exact small-instance `worstDist` evaluation (`n = 2, 3`, empty pivots `ks = []`, duplicate
   pivots, disconnected vertex returning `⊤`, and zero contingent links `K = Fin 0`) verified by
@@ -28,8 +27,8 @@ Kernel-verified boundary checks and compiled regressions for
   through a partially applied `let wd := N.worstDist ks`) plus a multi-link (`k = 3`) instance at
   `n = 10` that time out if `@[csimp]` materialization or LCNF arity-lifting protection is reverted;
 * compiled `#guard` checks and kernel-verified positive and negative boundary witnesses for
-  `STNU.reductionCheck` and fail-closed `STNU.checkedRounds` (isolating each well-formedness and
-  executable-activation precheck guard as well as fuel exhaustion).
+  `STNU.reductionCheck` (isolating each well-formedness and executable-activation precheck guard
+  as well as uncontrollable networks).
 -/
 
 set_option linter.privateModule false
@@ -144,7 +143,7 @@ meta def allPairsSummary {n c : ℕ} (N : ExtendedSTNU (Fin n) (Fin c) ℤ) (ks 
   wd ⟨0, by decide⟩ ⟨9, by decide⟩ == ((27 : ℤ) : WithTop ℤ) &&
     wd ⟨9, by decide⟩ ⟨0, by decide⟩ == ((-9 : ℤ) : WithTop ℤ)
 
-/-! ### Regression witnesses for `STNU.reductionCheck` and `STNU.checkedRounds` -/
+/-! ### Regression witnesses for `STNU.reductionCheck` -/
 
 /-- Acyclic chained contingent DAG `0 ==[1, 3]==> 1 ==[1, 3]==> 2` with deadline `req 0 2 = 4`. -/
 def chainedDagStnu : STNU (Fin 3) (Fin 2) ℤ where
@@ -171,7 +170,7 @@ def zeroLowerStnu : STNU (Fin 2) (Fin 1) ℤ where
   upper := ![2]
 
 /-- Executable-activation `WeaklyWellFormed` STNU with `lower = 0` and no tight deadline
-(`0 ==[0, 2]==> 1`, `req = ⊤`): `checkedRounds` terminates and accepts, isolating `0 < lower`. -/
+(`0 ==[0, 2]==> 1`, `req = ⊤`): the round loop terminates and accepts, isolating `0 < lower`. -/
 def zeroLowerPassableStnu : STNU (Fin 2) (Fin 1) ℤ where
   req _ _ := ⊤
   act := ![0]
@@ -232,16 +231,8 @@ def emptyStnu : STNU (Fin 0) (Fin 0) ℤ where
   lower k := k.elim0
   upper k := k.elim0
 
-/-- Kernel-verified fail-closed fuel exhaustion base case: `checkedRounds 0` always returns `false`,
-even with a valid initial lower potential and unfinished links. -/
-theorem checkedRounds_zero_fail_closed :
-    zeroLowerStnu.checkedRounds 0
-      ⟨store finProdFinEquiv fun p => zeroLowerStnu.req p.1 p.2,
-        Vector.replicate 2 0, List.finRange 1, []⟩ = false := rfl
-
 -- Compiled `#guard` checks exercising executable `STNU.reductionCheck` on all negative and
--- positive regression instances, plus `STNU.checkedRounds` fuel exhaustion on `zeroLowerStnu`
--- bypassing prechecks.
+-- positive regression instances.
 #guard chainedDagStnu.reductionCheck == false
 #guard contingentCycleStnu.reductionCheck == false
 #guard zeroLowerStnu.reductionCheck == false
@@ -249,12 +240,6 @@ theorem checkedRounds_zero_fail_closed :
 #guard dupTargetStnu.reductionCheck == false
 #guard invertedBoundsStnu.reductionCheck == false
 #guard uncontrollableExecStnu.reductionCheck == false
-#guard zeroLowerStnu.checkedRounds 2
-  ⟨store finProdFinEquiv fun p => zeroLowerStnu.req p.1 p.2,
-    Vector.replicate 2 0, List.finRange 1, []⟩ == false
-#guard zeroLowerStnu.checkedRounds 3
-  ⟨store finProdFinEquiv fun p => zeroLowerStnu.req p.1 p.2,
-    Vector.replicate 2 0, List.finRange 1, []⟩ == false
 #guard emptyStnu.reductionCheck == true
 #guard validDcStnu.reductionCheck == true
 #guard twoLinkDcStnu.reductionCheck == true
@@ -331,7 +316,7 @@ theorem reductionCheck_negative_boundaries :
     Bool.eq_false_iff.mpr fun h =>
       absurd ((STNU.reductionCheck_eq_true_iff.mp h).1.lower_le_upper 0) (by decide),
     Bool.eq_false_iff.mpr fun h => ?_⟩
-  obtain ⟨σ, hσ, _⟩ := STNU.isDynamicallyControllable_of_reductionCheck h
+  obtain ⟨σ, hσ, _⟩ := (STNU.reductionCheck_eq_true_iff.mp h).2.2
   exact rejected_stnus_unviable.2.2.2 ⟨σ, hσ⟩
 
 /-- Positive witnesses for `emptyStnu` and `validDcStnu`: both are well-formed with executable
