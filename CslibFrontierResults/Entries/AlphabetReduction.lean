@@ -18,9 +18,9 @@ says what is specific to this model. No correspondence with a cited endpoint is 
 -/
 
 register_result "multitape-alphabet-reduction" where
-  title := "Alphabet reduction: a deterministic k-tape machine over Γ is simulated by a k-tape \
-    machine whose work tapes hold only the blank and one symbol, in 3⌈log₂ (|Γ| + 1)⌉ times the \
-    time and 2⌈log₂ (|Γ| + 1)⌉ + 1 times the space"
+  title := "Alphabet reduction: a deterministic k-tape machine over Γ, on binary inputs and \
+    outputs embedded in Γ, is simulated by a k-tape machine whose work tapes hold only the blank \
+    and one symbol, in 3⌈log₂ (|Γ| + 1)⌉ times the time and 2⌈log₂ (|Γ| + 1)⌉ + 1 times the space"
   topic := "time complexity"
   original := true
   sources := []
