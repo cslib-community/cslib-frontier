@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 94 | 0 | 23 | 0 | 19 | **69.1%** | 62.7% |
 | Theorem | 309 | 9 | 2.9% | 300 | 171 | 6 | 50 | 0 | 73 | **59.0%** | 57.3% |
 | Lemma | 142 | 76 | 53.5% | 66 | 41 | 0 | 10 | 0 | 15 | **62.1%** | 28.9% |
-| Exercise | 440 | 115 | 26.1% | 325 | 130 | 4 | 27 | 0 | 164 | **41.2%** | 30.5% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **436** | **10** | **110** | **0** | **271** | **53.9%** | **42.8%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 131 | 4 | 27 | 0 | 163 | **41.5%** | 30.7% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **437** | **10** | **110** | **0** | **270** | **54.1%** | **42.9%** |
 
 ### Rationale for non-reusable items
 
@@ -32,7 +32,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter | Title | Total | Not reusable | Formalizable | Covered | Source corrected | Partial | Not located | Covered / Formalizable % |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
-| Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 84 | 0 | 13 | 9 | **79.2%** |
+| Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 85 | 0 | 13 | 8 | **80.2%** |
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | **100.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 44 | 2 | 0 | 0 | **100.0%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 50 | 2 | 1 | 14 | **77.6%** |
@@ -116,7 +116,7 @@ Audited 64 items (55 formalizable, 9 not reusable): **55 covered** (100.0% of fo
 
 ## Chapter 2: Basic concepts and social choice
 
-Audited 122 items (106 formalizable, 16 not reusable): **84 covered** (79.2% of formalizable; 84 direct, 0 source corrected), 13 partial, 9 not located.
+Audited 122 items (106 formalizable, 16 not reusable): **85 covered** (80.2% of formalizable; 85 direct, 0 source corrected), 13 partial, 8 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -240,7 +240,7 @@ Audited 122 items (106 formalizable, 16 not reusable): **84 covered** (79.2% of 
 | Ex. 2.54, Fourier-free inductive proof of the Poincaré Inequality | Exercise | 66 | **Not reusable.** Alternative-proof exercise for the Poincaré Inequality (already covered in Chapter 2) yielding no new theorem. |
 | Ex. 2.55, Khintchine–Kahane inequality in normed spaces | Exercise | 66 | **Covered.** `Cslib.BitString.laplacian_norm_sum_le`, `Cslib.BitString.expect_norm_sum_sq_le_two_mul_sq`, and `Cslib.BitString.two_le_of_forall_expect_norm_sum_sq_le` in [KhintchineKahane.lean](../CslibFrontier/Foundations/BooleanAnalysis/KhintchineKahane.lean) cover parts (a), (b), and (c) (registered `odonnell-khintchine-kahane`). |
 | Ex. 2.56, Noise stability and correlation distillation | Exercise | 66 | **Not located.** Multi-party correlation distillation bounds are not located. |
-| Ex. 2.57, Degree-1 weight of nonnegative functions via T_ρ | Exercise | 67 | **Not located.** Positivity-based degree-1 bound for nonnegative functions is not located. |
+| Ex. 2.57, Degree-1 weight of nonnegative functions via T_ρ | Exercise | 67 | **Covered.** `Cslib.BitString.mul_sum_abs_fourierCoeff_singleton_le_expect_add_sum`, `Cslib.BitString.abs_levelPart_le_sqrt_expect_mul_choose`, `Cslib.BitString.sup'_abs_levelPart_le_sqrt_expect_mul_choose`, `Cslib.BitString.mul_sum_abs_fourierCoeff_singleton_le_expect_add_two_mul`, `Cslib.BitString.abs_fourierCoeff_singleton_le_expect`, `Cslib.BitString.sum_abs_fourierCoeff_singleton_le_of_zero_one`, `Cslib.BitString.levelWeight_one_le_of_zero_one`, `Cslib.BitString.levelWeight_one_le_of_zero_one_unconditional`, `Cslib.BitString.levelWeight_two_signVal_le_of_monotone`, `Cslib.BitString.three_div_le_totalInfluence_of_monotone_of_expect_eq_zero`, `Cslib.BitString.three_div_le_totalInfluence_of_expect_eq_zero`, `Cslib.BitString.eventually_three_sub_le_totalInfluence_of_expect_eq_zero`, `Cslib.BitString.exists_three_div_le_influence_of_expect_eq_zero`, and `Cslib.BitString.eventually_exists_three_sub_div_le_influence_of_expect_eq_zero` in [NonnegDegreeOneWeight.lean](../CslibFrontier/Foundations/BooleanAnalysis/NonnegDegreeOneWeight.lean) cover parts (a)–(e) including removing monotonicity via `Polarization.monotonizeBool` (registered `odonnell-nonneg-degree-one-weight`). |
 | Ex. 2.58, Vector-valued Fourier analysis and Pisier's inequality | Exercise | 67 | **Not located.** Banach-space-valued Fourier coefficients and Pisier's inequality are not located. |
 
 ## Chapter 3: Spectral structure and learning
