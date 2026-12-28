@@ -154,7 +154,7 @@ private theorem twoEvent_totalWidth :
 private def twoEventWeights (i : Fin 2) : ℕ := if i = 0 then 2 else 1
 
 -- The weighted optimum is attained by [0, 2] and [1, 1].
-private theorem twoEvent_weightedWidth :
+private example :
     let L : Option (Fin 2) → ℤ := fun i => if i = some 1 then 1 else 0
     let U : Option (Fin 2) → ℤ := fun i => if i = none then 0 else if i = some 0 then 2 else 1
     (∃ C, IsDecoupling none id twoEventCosts C ∧ HasTimeWindows none C L U ∧
