@@ -148,8 +148,7 @@ private theorem pow_arity_le {v s n t : ℕ} (hv : 2 ≤ v) (hvt : v ≤ t) (hn 
     _ ≤ (2 * t ^ 2) ^ 6 := Nat.pow_le_pow_left hj 6
     _ = 64 * t ^ 12 := by ring
 
-/-- Path-count bound for `cohCont` when every bipartite leaf satisfies `W₁ ⊆ C₁.map Sum.inl`. -/
-theorem count_cohCont_le {t B : ℕ} {V₁ V₁' C₁ : Finset α}
+private theorem count_cohCont_le {t B : ℕ} {V₁ V₁' C₁ : Finset α}
     {rc : Finset α → Finset (Finset α) → (α → Finset α → Bool) → SplitJohnsonTree α}
     (hB : 1 ≤ B) (hC₁ : C₁.card ≤ 2 * t)
     (hrc : ∀ W₁ W₂ A', W₁.card ≤ 2 * t → (rc W₁ W₂ A').count ≤ B)
@@ -563,8 +562,7 @@ private theorem map_inr_smul (σ : Equiv.Perm α) (C : Finset (Finset α)) :
   simp only [map_eq_image, smul_finset_def, image_image]
   exact image_congr fun _ _ => rfl
 
-/-- `cohCont` commutes with permutation relabeling. -/
-theorem cohCont_smul (σ : Equiv.Perm α) (t : ℕ) (V₁ V₁' C₁ : Finset α)
+private theorem cohCont_smul (σ : Equiv.Perm α) (t : ℕ) (V₁ V₁' C₁ : Finset α)
     {rc rc' : Finset α → Finset (Finset α) → (α → Finset α → Bool) → SplitJohnsonTree α}
     (hrc : ∀ a b c, rc' (σ • a) (σ • b) (relab2 σ c) = (rc a b c).act σ)
     (o : Option (CohOut (α ⊕ Finset α))) :
@@ -770,8 +768,7 @@ private theorem allLeaves_withPiece_cells (D U : Finset α) {T : SplitJohnsonTre
     rw [addPieceOut_inr] at hJ
     exact ho J hJ
 
-/-- Every Johnson leaf of `cohCont` has all its cells inside `V₂.biUnion id` when `rec` does. -/
-theorem cohCont_cells_subset {t : ℕ} {V₁ V₁' C₁ : Finset α} {V₂ : Finset (Finset α)}
+private theorem cohCont_cells_subset {t : ℕ} {V₁ V₁' C₁ : Finset α} {V₂ : Finset (Finset α)}
     {rec : Finset α → Finset (Finset α) → (α → Finset α → Bool) → SplitJohnsonTree α}
     (hrec : ∀ {V₁'' V₂'' A''}, V₂''.biUnion id ⊆ V₂.biUnion id → (rec V₁'' V₂'' A'').AllLeaves
       fun o => ∀ J, o = some (.inr J) → ∀ a ∈ J.cells, a ⊆ V₂.biUnion id)

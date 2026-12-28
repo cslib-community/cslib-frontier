@@ -686,7 +686,7 @@ theorem bsoj_eq [DecidableEq α] (t : ℕ) (V₁ : Finset α) (V₂ : Finset (Fi
       if V₂'.card < V₂.card then bsoj t V₁' V₂' A' else .leaf none := by rw [bsoj]
 
 /-- Recursion invariant of Bipartite Split-or-Johnson (Helfgott-Bajpai-Dona, Proposition 5.7). -/
-structure BInv [DecidableEq α] (t : ℕ) (V₁ : Finset α) (V₂ : Finset (Finset α))
+structure BInv (t : ℕ) (V₁ : Finset α) (V₂ : Finset (Finset α))
     (A : α → Finset α → Bool) : Prop where
   /-- Every ideal-point cell in `V₂` is nonempty. -/
   cells_ne : ∀ s ∈ V₂, s.Nonempty
@@ -906,9 +906,11 @@ private theorem nbr_injOn {V₁ : Finset α} {V₂ : Finset (Finset α)} {A : α
     mem_bipTwinClass.mpr ⟨(mem_tfDeg.mp (mem_coe.mp hy)).1, fun s hs =>
       Bool.eq_iff_iff.mpr (by simpa [mem_nbr, hs] using congrArg (s ∈ ·) hxy)⟩
 
+omit [DecidableEq α] in
 private theorem bounds_of_mem_bigDegs {t : ℕ} {V₁ : Finset α} {V₂ : Finset (Finset α)}
     {A : α → Finset α → Bool} (h : BInv t V₁ V₂ A) {d₁ : ℕ} (hd : d₁ ∈ bigDegs t V₁ V₂ A) :
     2 ≤ d₁ ∧ d₁ + 2 ≤ V₂.card := by
+  classical
   have ht := (mem_bigDegs.mp hd).2
   have hle : (tfDeg V₁ V₂ A d₁).card ≤ V₂.card.choose d₁ := by
     rw [← card_image_of_injOn (nbr_injOn d₁), ← card_powersetCard]
@@ -944,6 +946,7 @@ private theorem fOf_injOn {V₁ : Finset α} {V₂ : Finset (Finset α)} {A : α
       ← Finset.sdiff_sdiff_eq_self (show nbr V₂ A y ⊆ V₂ from filter_subset _ _), hxy]
   · exact hxy
 
+omit [DecidableEq α] in
 private theorem six_le_of_not_isBase {t : ℕ} {V₁ : Finset α} {V₂ : Finset (Finset α)}
     {A : α → Finset α → Bool} (h : BInv t V₁ V₂ A) (hb : ¬ IsBase t V₂.card) : 6 ≤ V₂.card := by
   rw [isBase_iff] at hb
@@ -981,6 +984,7 @@ private theorem johnson_valid {t : ℕ} {V₁ : Finset α} {V₂ : Finset (Finse
     fun _ hx _ hy => fOf_injOn d₁ (mem_coe.mpr hx) (mem_coe.mpr hy),
     fun T hT => mem_image.mp (heq.symm ▸ hT)⟩
 
+omit [DecidableEq α] in
 private theorem two_le_arity {t : ℕ} {V₁ : Finset α} {V₂ : Finset (Finset α)}
     {A : α → Finset α → Bool} (h : BInv t V₁ V₂ A) (hb : ¬ IsBase t V₂.card) {d₁ : ℕ}
     (hd : d₁ ∈ bigDegs t V₁ V₂ A) : 2 ≤ arity V₂.card (sOf V₂.card d₁) (tfDeg V₁ V₂ A d₁).card := by
@@ -1113,12 +1117,13 @@ private theorem dominant_fiber_eq {β : Type*} {S : Finset β} {f : β → ℕ} 
     (filter_subset (fun z => f z = f s₀) S)
   finset_card
 
+omit [DecidableEq α] in
 private theorem BInv.of_subset {t : ℕ} {V₁ V₁' : Finset α} {V₂ V₂' : Finset (Finset α)}
     {A : α → Finset α → Bool} (h : BInv t V₁ V₂ A) (hV₁' : V₁' ⊆ V₁) (hV₂' : V₂' ⊆ V₂)
     (htw : ∀ x ∈ V₁', 2 * (bipTwinClass V₁' V₂' A x).card < V₁'.card + 2) : BInv t V₁' V₂' A :=
   ⟨fun s hs => h.cells_ne s (hV₂' hs), fun s hs s' hs' => h.cells_disj s (hV₂' hs) s' (hV₂' hs'),
     (card_le_card hV₂').trans h.v_le, (card_le_card hV₁').trans h.v₁_le,
-    fun x hx => by have := htw x hx; have := h.v₁_le; finset_card⟩
+    fun x hx => by have := htw x hx; have := h.v₁_le; have := card_le_card hV₁'; omega⟩
 
 private theorem recPiece_valid {t : ℕ} {V₁ V₁' : Finset α} {V₂ V₂' : Finset (Finset α)}
     {A : α → Finset α → Bool} (h : BInv t V₁ V₂ A) (hV₁' : V₁' ⊆ V₁) (htV₁' : t < V₁'.card)
