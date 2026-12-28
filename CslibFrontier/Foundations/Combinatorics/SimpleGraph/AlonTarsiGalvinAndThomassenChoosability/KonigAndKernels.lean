@@ -13,9 +13,10 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IndexedEdgeCol
 /-!
 # Kernel-Perfect Orientations and Kőnig's Bipartite Edge-Coloring Theorem
 
-Purely combinatorial formalization (zero `Real` dependency) of digraph kernels, the
-Bondy–Boppana–Siegel kernel-perfect list-coloring lemma `[Galvin1995]`, and Kőnig's line-coloring
-theorem `[Konig1916]` on finite bipartite edge sets via Kempe-chain color swaps.
+Purely combinatorial formalization (zero `Real` dependency) of digraph kernels and Kőnig's
+line-coloring theorem `[Konig1916]` on finite bipartite edge sets via Kempe-chain color swaps.
+The one-color list-coloring argument follows the kernel method of Bondy–Boppana–Siegel
+as used by Galvin [Galvin1995].
 This module re-exports the indexed coloring criterion, which allows parallel edges.
 
 ## Main definitions
@@ -28,8 +29,8 @@ This module re-exports the indexed coloring criterion, which allows parallel edg
 
 * `Cslib.Combinatorics.Choosability.exists_listColoring_of_kernelPerfect`: the kernel
   list-coloring argument for a relation on a finite set.
-* `Cslib.Combinatorics.Choosability.isSizeChoosable_of_isKernelPerfect`: Bondy–Boppana–Siegel
-  kernel-perfect list-coloring lemma.
+* `Cslib.Combinatorics.Choosability.isSizeChoosable_of_isKernelPerfect`: the one-color kernel
+  argument specialized to simple-graph orientations.
 * `Cslib.Combinatorics.Choosability.bipartite_indexed_edgeColoring_iff`: the endpoint degree
   criterion for coloring indexed bipartite edges.
 * `Cslib.Combinatorics.Choosability.konig_bipartite_edgeColoring`: Kőnig's line-coloring theorem.
@@ -60,7 +61,7 @@ universe u
   ∀ S : Finset V, ∃ K : Finset V, D.IsKernel S K
 
 open scoped Classical in
-/-- The kernel argument of Bondy–Boppana–Siegel, as used in [Galvin1995], Corollary 2.2.
+/-- The one-color kernel argument of Bondy–Boppana–Siegel as used in Section 2 of [Galvin1995].
 If every subset of `S` has an independent, out-absorbing kernel, lists larger than the
 outdegree in `S` admit a coloring that separates the endpoints of each arc in `S`.
 The kernel condition on singletons rules out loops in `S`. Both arc directions may occur
@@ -109,8 +110,9 @@ theorem exists_listColoring_of_kernelPerfect {V α : Type*} [Nonempty α]
     · exact Finset.ne_of_mem_erase (hc'm u (Finset.mem_sdiff.2 ⟨hu, huK⟩))
     · exact hc'a u (Finset.mem_sdiff.2 ⟨hu, huK⟩) v (Finset.mem_sdiff.2 ⟨hv, hvK⟩) huv
 
-/-- Bondy–Boppana–Siegel kernel-perfect list-coloring lemma (`[Galvin1995]`): every
-kernel-perfect orientation `D` of `G` witnesses `(D.arcOutdeg + 1)`-choosability. -/
+/-- Specializing the one-color kernel argument of Bondy–Boppana–Siegel [Galvin1995]
+to a simple graph `G`, every kernel-perfect orientation `D` of `G` witnesses
+`(D.arcOutdeg + 1)`-choosability. -/
 theorem isSizeChoosable_of_isKernelPerfect {V : Type u} [Fintype V]
     {G : SimpleGraph V} (D : GraphOrientation G) (hkp : D.IsKernelPerfect) :
     IsSizeChoosable G fun v => D.arcOutdeg v + 1 := by
@@ -135,15 +137,21 @@ theorem isSizeChoosable_of_isKernelPerfect {V : Type u} [Fintype V]
   max ((Finset.univ : Finset A).sup fun a => (E.filter fun e => e.fst = a).card)
       ((Finset.univ : Finset B).sup fun b => (E.filter fun e => e.snd = b).card)
 
+/-- A maximum degree bound on a bipartite edge set is equivalent to bounding the incidence
+count at every left and right endpoint. -/
+theorem bipMaxDegree_le_iff {A B : Type u} [Fintype A] [Fintype B]
+    [DecidableEq A] [DecidableEq B] {E : Finset (A × B)} {d : ℕ} :
+    bipMaxDegree E ≤ d ↔
+      (∀ a, (E.filter fun e => e.fst = a).card ≤ d) ∧
+      (∀ b, (E.filter fun e => e.snd = b).card ≤ d) := by
+  simp [bipMaxDegree, max_le_iff, Finset.sup_le_iff]
+
 /-- Kőnig's line-coloring theorem (`[Konig1916]`) on a finite bipartite edge set `E`. -/
 theorem konig_bipartite_edgeColoring {A B : Type u} [Fintype A] [Fintype B]
     [DecidableEq A] [DecidableEq B] (E : Finset (A × B)) :
     ∃ col : A × B → ℕ, (∀ e ∈ E, col e < bipMaxDegree E) ∧
       ∀ e₁ ∈ E, ∀ e₂ ∈ E, e₁ ≠ e₂ → (e₁.fst = e₂.fst ∨ e₁.snd = e₂.snd) → col e₁ ≠ col e₂ := by
   exact (bipartite_indexed_edgeColoring_iff E Prod.fst Prod.snd (bipMaxDegree E)).2
-    ⟨fun a => (Finset.le_sup (f := fun a => (E.filter fun e => e.fst = a).card)
-      (Finset.mem_univ a)).trans (le_max_left _ _),
-    fun b => (Finset.le_sup (f := fun b => (E.filter fun e => e.snd = b).card)
-      (Finset.mem_univ b)).trans (le_max_right _ _)⟩
+    ((bipMaxDegree_le_iff (E := E)).1 le_rfl)
 
 end Cslib.Combinatorics.Choosability

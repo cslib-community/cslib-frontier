@@ -160,11 +160,9 @@ theorem galvin_bipartite_list_edgeColoring {A B : Type u} [Fintype A] [Fintype B
     (hL : ∀ e ∈ E, bipMaxDegree E ≤ (L e).card) :
     ∃ c : A × B → α, (∀ e ∈ E, c e ∈ L e) ∧
       ∀ e₁ ∈ E, ∀ e₂ ∈ E, e₁ ≠ e₂ → (e₁.fst = e₂.fst ∨ e₁.snd = e₂.snd) → c e₁ ≠ c e₂ := by
+  obtain ⟨hleft, hright⟩ := (bipMaxDegree_le_iff (E := E)).1 le_rfl
   exact galvin_bipartite_indexed_list_edgeColoring E Prod.fst Prod.snd (bipMaxDegree E) L
-    (fun a => (Finset.le_sup (f := fun a => (E.filter fun e => e.fst = a).card)
-      (Finset.mem_univ a)).trans (le_max_left _ _))
-    (fun b => (Finset.le_sup (f := fun b => (E.filter fun e => e.snd = b).card)
-      (Finset.mem_univ b)).trans (le_max_right _ _)) hL
+    hleft hright hL
 
 -- These two IDs have the same endpoints and saturate both degree bounds.
 private example : ∃ c : ℕ → ℕ, (∀ e ∈ Finset.range 2, c e ∈ Finset.range 2) ∧ c 0 ≠ c 1 := by
@@ -193,13 +191,13 @@ private lemma bipMaxDegree_le_of_mapsTo {A B : Type u} [Fintype A] [Fintype B]
     (hA : ∀ a : A, ∃ T : Finset B, T.card ≤ d ∧ ∀ p ∈ E, p.fst = a → p.snd ∈ T)
     (hB : ∀ b : B, ∃ T : Finset A, T.card ≤ d ∧ ∀ p ∈ E, p.snd = b → p.fst ∈ T) :
     bipMaxDegree E ≤ d :=
-  max_le
-    (Finset.sup_le fun a _ => let ⟨_, hTd, hm⟩ := hA a
+  bipMaxDegree_le_iff.2
+    ⟨fun a => let ⟨_, hTd, hm⟩ := hA a
       (Finset.card_le_card_of_injOn Prod.snd (fun p hp => by grind)
-        fun _ _ _ _ _ => by grind).trans hTd)
-    (Finset.sup_le fun b _ => let ⟨_, hTd, hm⟩ := hB b
+        fun _ _ _ _ _ => by grind).trans hTd,
+    fun b => let ⟨_, hTd, hm⟩ := hB b
       (Finset.card_le_card_of_injOn Prod.fst (fun p hp => by grind)
-        fun _ _ _ _ _ => by grind).trans hTd)
+        fun _ _ _ _ _ => by grind).trans hTd⟩
 
 /-- Using Galvin's argument [Galvin1995], a bipartite simple graph `G` on a finite vertex type `V`
 admits a proper list edge coloring from a nonempty color type. The list assignment and the
