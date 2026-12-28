@@ -8,6 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Foundations.Probability.ProductBerryEsseen
+import CslibFrontier.Foundations.Probability.WhitenedBerryEsseen
 
 /-!
 # Collected results: Gaussian comparison for independent coordinate sums
@@ -35,3 +36,22 @@ register_result "product-berry-esseen-convex" where
     the projected sums are independent, \
     the analogous bound holds with the third moments of the vector norms. This includes slabs \
     in one direction. General dependent projected sums in Theorem 5.38 remain open."
+
+register_result "whitened-berry-esseen-comparison" where
+  title := "Convex tests of whitened product laws and general slab tests"
+  topic := "analysis of Boolean functions"
+  original := true
+  sources := [
+    { paper := ODonnell2014, theorem := "Exercise 5.33, Theorem 5.38 (background)",
+      locator := "arXiv:2105.10386v1, §5.6, printed p. 138" }
+  ]
+  theorems := [
+    Cslib.ForMathlib.Probability.sum_integral_sq_inner_inv_sqrt,
+    Cslib.ForMathlib.Probability.berryEsseen_sum_of_iIndepFun_whitened,
+    Cslib.ForMathlib.Probability.berryEsseen_sum_mem_slab
+  ]
+  scope := "For a sum of independent centered random vectors with finite third moments and \
+    invertible covariance S, compare its law to N(0,S). For every slab, including halfspaces \
+    and hyperplanes, the error is at most 60 times the sum of E‖S^(−1/2)Xⱼ‖³. This holds for \
+    all measurable convex sets if the whitened sum has independent coordinates in some \
+    orthonormal basis. The general convex-set comparison remains open."
