@@ -28,9 +28,8 @@ constraints bound the gap from a lower endpoint to an upper endpoint.
 
 * `exists_isDecoupling_hasTimeWindows_iff_windowNetwork`: feasible endpoint potentials describe
   exactly the attained windows of decouplings.
-* `exists_isShortestDistanceMatrix_windowNetwork`: on a finite event set over a nontrivial
-  ordered group, finite distances to and from the reference give finite distances from every
-  lower endpoint to every upper endpoint.
+* `exists_isShortestDistanceMatrix_windowNetwork`: on a finite event set, finite distances to
+  and from the reference give finite distances from every lower endpoint to every upper endpoint.
 
 ## References
 
@@ -133,7 +132,7 @@ theorem exists_isDecoupling_hasTimeWindows_iff_windowNetwork (owner : Option V �
 /-- If the original shortest distances to and from the reference are finite, the window network
 has a shortest-distance matrix with finite entries from each lower endpoint to each upper
 endpoint. -/
-theorem exists_isShortestDistanceMatrix_windowNetwork [Finite V] [Nontrivial G]
+theorem exists_isShortestDistanceMatrix_windowNetwork [Finite V]
     (owner : Option V → ι)
     {D d : Option V → Option V → WithTop G} (hd : IsShortestDistanceMatrix D d)
     (hto : ∀ i, d (some i) none ≠ ⊤) (hfrom : ∀ i, d none (some i) ≠ ⊤) :
@@ -149,33 +148,32 @@ theorem exists_isShortestDistanceMatrix_windowNetwork [Finite V] [Nontrivial G]
   obtain ⟨h, hh, _, _⟩ :=
     (exists_isDecoupling_hasTimeWindows_iff_windowNetwork owner D T T).mp hwindows
   obtain ⟨e, he⟩ := exists_isShortestDistanceMatrix_iff.mpr ⟨h, hh⟩
-  refine ⟨e, he, fun i j hij => ?_⟩
-  -- A missing distance would allow a gap larger than both reference bounds combined.
-  obtain ⟨a, ha⟩ := WithTop.ne_top_iff_exists.mp (hto i)
-  obtain ⟨b, hb⟩ := WithTop.ne_top_iff_exists.mp (hfrom j)
-  obtain ⟨c, hc⟩ := exists_gt (a + b)
-  obtain ⟨p, hp, hgap⟩ := he.exists_isFeasiblePotential_add_le
-    (i := some (.inl i)) (j := some (.inr j)) (b := c) (by simp [hij])
-  let L (k : Option V) := p (k.map Sum.inl) - p none
-  let U (k : Option V) := p (k.map Sum.inr) - p none
-  obtain ⟨C, hC, hw⟩ :=
-    (exists_isDecoupling_hasTimeWindows_iff_windowNetwork owner D L U).mpr
-      ⟨p, he.isFeasiblePotential_iff.mpr hp, fun _ => rfl, fun _ => rfl⟩
-  obtain ⟨l, hl, hli⟩ := hw.lower (some i)
-  obtain ⟨u, hu, huj⟩ := hw.upper (some j)
-  have hlo := (hd.isGreatest_sub ha.symm).2
-    (show l none - l (some i) ∈ _ from ⟨l, hC.isFeasiblePotential l hl, rfl⟩)
-  have hup := (hd.isGreatest_sub hb.symm).2
-    (show u (some j) - u none ∈ _ from ⟨u, hC.isFeasiblePotential u hu, rfl⟩)
-  change l none - l (some i) ≤ a at hlo
-  change u (some j) - u none ≤ b at hup
-  change l (some i) - l none = p (some (.inl i)) - p none at hli
-  change u (some j) - u none = p (some (.inr j)) - p none at huj
-  rw [← neg_sub, hli] at hlo
-  rw [huj] at hup
-  have hbound := add_le_add hlo hup
-  rw [neg_sub, add_comm, sub_add_sub_cancel] at hbound
-  exact hc.not_ge ((le_sub_iff_add_le'.mpr hgap).trans hbound)
+  -- On either copy, a cross-owner arc can be completed by one zero step.
+  let l (i : Option V) : Option (V ⊕ V) := i.map Sum.inl
+  let u (i : Option V) : Option (V ⊕ V) := i.map Sum.inr
+  have hedge (i j : Option V) : e (l i) (l j) ≤ D i j ∧ e (u i) (u j) ≤ D i j := by
+    rcases i with _ | i
+    · cases j <;> exact ⟨he.le _ _, he.le _ _⟩
+    rcases j with _ | j
+    · exact ⟨he.le _ _, he.le _ _⟩
+    by_cases hij : owner (some i) = owner (some j)
+    · simpa only [l, u, Option.map, windowNetwork, ite_eq_left hij] using
+        And.intro (he.le (some (.inl i)) (some (.inl j))) (he.le (some (.inr i)) (some (.inr j)))
+    have hzero (k : V) : e (u (some k)) (l (some k)) ≤ 0 := by
+      simpa only [l, u, Option.map, windowNetwork, ite_true] using
+        he.le (some (.inr k)) (some (.inl k))
+    have hcross : e (l (some i)) (u (some j)) ≤ D (some i) (some j) := by
+      simpa only [l, u, Option.map, windowNetwork, ite_eq_right hij] using
+        he.le (some (.inl i)) (some (.inr j))
+    exact ⟨(he.tri _ _ (u (some j))).trans ((add_le_of_nonpos_right (hzero j)).trans hcross),
+      (he.tri _ _ (l (some i))).trans ((add_le_of_nonpos_left (hzero i)).trans hcross)⟩
+  have restrict (f : Option V → Option (V ⊕ V)) :
+      IsDistanceMatrix (fun i j => e (f i) (f j)) :=
+    ⟨fun i => he.self _, fun i j k => he.tri _ _ _⟩
+  have hl := (restrict l).le_of_isRealizedByWalks (fun i j => (hedge i j).1) hd.walk
+  have hu := (restrict u).le_of_isRealizedByWalks (fun i j => (hedge i j).2) hd.walk
+  refine ⟨e, he, fun i j => ne_top_of_le_ne_top (WithTop.add_ne_top.mpr ⟨hto i, hfrom j⟩) ?_⟩
+  exact (he.tri _ _ none).trans (add_le_add (hl (some i) none) (hu none (some j)))
 
 -- A cross-owner constraint appears only from the lower source to the upper destination.
 private example :
