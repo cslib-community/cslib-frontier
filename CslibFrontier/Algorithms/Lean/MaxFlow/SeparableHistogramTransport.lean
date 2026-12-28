@@ -17,7 +17,6 @@ public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
 
 /-!
