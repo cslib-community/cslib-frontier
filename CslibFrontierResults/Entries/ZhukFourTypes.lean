@@ -34,10 +34,11 @@ register_result "idem-alg-zhuk-four-types" where
   review := .recorded
   scope := "Independent formulation (original := true, citing verified BartoKozik2012 absorption \
     and cyclic-term foundations as background; D. Zhuk, A Proof of the CSP Dichotomy Conjecture, \
-    J. ACM 67(5) Art. 30 2020 / arXiv:1704.01914v11, D. Zhuk, Strong Subuniverses, \
-    arXiv:2103.07142, and Barto–Brady–Bulatov–Kozik–Zhuk, Minimal Taylor Algebras, TheoretiCS \
-    2024 / arXiv:2104.11808 motivate these results and were not directly inspected in full text \
-    in this session, so no Zhuk bibliography key or section/theorem/page locator is claimed). \
+    J. ACM 67(5) Art. 30 2020 / arXiv:1704.01914v11, D. Zhuk, Strong subalgebras and the \
+    Constraint Satisfaction Problem, arXiv:2005.00593, and Barto–Brady–Bulatov–Kozik–Zhuk, \
+    Minimal Taylor Algebras, TheoretiCS 2024 / arXiv:2104.11808 motivate these results and were \
+    not directly inspected in full text, so no Zhuk bibliography key or section/theorem/page \
+    locator is claimed). \
     Covers: (1) special WNU existence from HasWNUTerm via starPow on finite IdemAlg sig α; \
     (2) 3-ary absorption of every central subuniverse IsCentralSubalg C on any finite idempotent \
     algebra via C-essential maximal-arity descent; (3) centrality of the left center of any \

@@ -162,10 +162,7 @@ theorem op_eq_sum_of_affineGroup_isSpecialWNUTerm {α : Type u} {m : ℕ} [NeZer
     ∀ x : Fin m → α, A.op (wnuOp m) x = ∑ i : Fin m, x i := by
   let i₀ : Fin m := ⟨0, Nat.pos_of_ne_zero (NeZero.ne m)⟩
   let g : α → α := fun a => A.op (wnuOp m) (Function.update (fun _ => 0) i₀ a)
-  have hzero : A.op (wnuOp m) (fun _ => 0) = 0 := by
-    have h := hadd (wnuOp m) (fun _ => 0) (fun _ => 0)
-    simp only [add_zero] at h
-    exact left_eq_add.mp h
+  have hzero : A.op (wnuOp m) (fun _ => 0) = 0 := A.op_idem (wnuOp m) 0
   have hwnu : ∀ (i : Fin m) (a : α),
       A.op (wnuOp m) (Function.update (fun _ => 0) i a) = g a := fun i a => by
     simpa only [g, eval_wnuTerm] using hw.1.2 0 a i i₀
