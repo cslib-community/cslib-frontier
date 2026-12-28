@@ -23,8 +23,8 @@ The cdf estimate for a normalized sum gives the strict inequality with the same 
 arbitrary interval probabilities with twice the error. Centering the summands and transforming
 the Gaussian recovers the estimate for positive total variance.
 
-We use extended third moments `‖X‖₃³`. The bounds still hold, vacuously, when a square-integrable
-summand has infinite third absolute moment.
+We use extended third moments `‖X‖₃³`. The bounds still hold, vacuously, when a relevant
+third absolute moment is infinite. In the finite case, third moments imply integrability.
 
 ## Main results
 
@@ -72,17 +72,17 @@ private theorem ofReal_le_sum_cube {d c : ℝ} (hc : 0 < c)
     ENNReal.mul_top (ENNReal.ofReal_pos.mpr hc).ne']
   exact le_top
 
-private theorem berryEsseen_sum_event (hind : iIndepFun X P) (hL2 : ∀ i, MemLp (X i) 2 P)
+private theorem berryEsseen_sum_event (hind : iIndepFun X P)
     (hmean : ∀ i, ∫ ω, X i ω ∂P = 0) (hvar : ∑ i, ∫ ω, X i ω ^ 2 ∂P = 1)
     {s : Set ℝ} (hs : MeasurableSet s) {k : ℝ} (hk : 0 < k)
     (hcmp : ∀ {μ ν : Measure ℝ} [IsProbabilityMeasure μ] [IsProbabilityMeasure ν] {δ : ℝ},
       (∀ z, |cdf μ z - cdf ν z| ≤ δ) → |μ.real s - ν.real s| ≤ k * δ) :
     ENNReal.ofReal |P.real {ω | ∑ i, X i ω ∈ s} - (gaussianReal 0 1).real s| ≤
       ENNReal.ofReal (k * 30) * ∑ i, eLpNorm (X i) 3 P ^ 3 := by
-  have hm : AEMeasurable (fun ω => ∑ i, X i ω) P :=
-    (memLp_finsetSum Finset.univ fun i _ => hL2 i).aemeasurable
-  have := (Measure.isProbabilityMeasure_map_iff hm).2 inferInstance
   refine ofReal_le_sum_cube (X := X) (P := P) (by positivity) fun hL3 => ?_
+  have hm : AEMeasurable (fun ω => ∑ i, X i ω) P :=
+    (memLp_finsetSum Finset.univ fun i _ => hL3 i).aemeasurable
+  have := (Measure.isProbabilityMeasure_map_iff hm).2 inferInstance
   change |P.real ((fun ω => ∑ i, X i ω) ⁻¹' s) - _| ≤ _
   rw [← map_measureReal_apply_of_aemeasurable hm hs, mul_assoc]
   apply hcmp
@@ -92,11 +92,11 @@ private theorem berryEsseen_sum_event (hind : iIndepFun X P) (hL2 : ∀ i, MemLp
 
 /-- **Strict Berry–Esseen bound** [O'Donnell, Exercise 5.16(a)][ODonnell2014].
 The open half-line has the same constant as the closed half-line. -/
-theorem berryEsseen_sum_lt (hind : iIndepFun X P) (hL2 : ∀ i, MemLp (X i) 2 P)
+theorem berryEsseen_sum_lt (hind : iIndepFun X P)
     (hmean : ∀ i, ∫ ω, X i ω ∂P = 0) (hvar : ∑ i, ∫ ω, X i ω ^ 2 ∂P = 1) (z : ℝ) :
     ENNReal.ofReal |P.real {ω | ∑ i, X i ω < z} - (gaussianReal 0 1).real (Iio z)| ≤
       30 * ∑ i, eLpNorm (X i) 3 P ^ 3 := by
-  have hb := berryEsseen_sum_event hind hL2 hmean hvar (measurableSet_Iio (a := z))
+  have hb := berryEsseen_sum_event hind hmean hvar (measurableSet_Iio (a := z))
     (k := 1) one_pos (fun h => by
       rw [one_mul]
       exact Cslib.ForMathlib.ProbabilityTheory.abs_measureReal_sub_le_of_isLowerSet h
@@ -106,12 +106,12 @@ theorem berryEsseen_sum_lt (hind : iIndepFun X P) (hL2 : ∀ i, MemLp (X i) 2 P)
 
 /-- **Interval Berry–Esseen bound** [O'Donnell, Exercise 5.16(b)][ODonnell2014].
 The interval may be open, closed, half-open, unbounded, a singleton or empty. -/
-theorem berryEsseen_sum_mem (hind : iIndepFun X P) (hL2 : ∀ i, MemLp (X i) 2 P)
+theorem berryEsseen_sum_mem (hind : iIndepFun X P)
     (hmean : ∀ i, ∫ ω, X i ω ∂P = 0) (hvar : ∑ i, ∫ ω, X i ω ^ 2 ∂P = 1)
     {s : Set ℝ} (hs : OrdConnected s) :
     ENNReal.ofReal |P.real {ω | ∑ i, X i ω ∈ s} - (gaussianReal 0 1).real s| ≤
       60 * ∑ i, eLpNorm (X i) 3 P ^ 3 := by
-  have hb := berryEsseen_sum_event hind hL2 hmean hvar hs.measurableSet
+  have hb := berryEsseen_sum_event hind hmean hvar hs.measurableSet
     (k := 2) two_pos (fun h =>
       Cslib.ForMathlib.ProbabilityTheory.abs_measureReal_sub_le_of_ordConnected h hs)
   norm_num at hb
@@ -133,9 +133,9 @@ private theorem cdf_gaussianReal_standardize (m v u : ℝ) (hv : 0 < v) :
     mul_comm x]
 
 /-- **Unnormalized Berry–Esseen bound** [O'Donnell, Exercise 5.17][ODonnell2014].
-For independent square-integrable summands with positive total variance `V`, compare with
+For independent summands with positive total variance `V`, compare with
 the Gaussian with matching mean and variance. The numerator uses centered third moments. -/
-theorem berryEsseen_sum_variance (hind : iIndepFun X P) (hL2 : ∀ i, MemLp (X i) 2 P)
+theorem berryEsseen_sum_variance (hind : iIndepFun X P)
     (hv : 0 < ∑ i, Var[X i; P]) (u : ℝ) :
     let m := ∑ i, ∫ ω, X i ω ∂P
     let V := ∑ i, Var[X i; P]
@@ -146,14 +146,16 @@ theorem berryEsseen_sum_variance (hind : iIndepFun X P) (hL2 : ∀ i, MemLp (X i
   let Y := fun i ω => X i ω - ∫ x, X i x ∂P
   have hV : 0 < V := hv
   refine ofReal_le_sum_cube (X := Y) (P := P) (by positivity) fun hL3 => ?_
+  have hX (i) : MemLp (X i) 3 P := by
+    simpa [Y, Pi.add_def] using (hL3 i).add (memLp_const (∫ x, X i x ∂P))
   have hi : iIndepFun Y P :=
     hind.comp (fun i t => t - ∫ x, X i x ∂P) (fun _ => measurable_sub_const _)
   have hm (i) : ∫ ω, Y i ω ∂P = 0 := by
     rw [show Y i = (fun ω => X i ω - ∫ x, X i x ∂P) from rfl,
-      integral_sub ((hL2 i).integrable (by norm_num)) (integrable_const _)]
+      integral_sub ((hX i).integrable (by norm_num)) (integrable_const _)]
     simp
   have he : (∑ i, ∫ ω, Y i ω ^ 2 ∂P) = V :=
-    Finset.sum_congr rfl fun i _ => (variance_eq_integral (hL2 i).aemeasurable).symm
+    Finset.sum_congr rfl fun i _ => (variance_eq_integral (hX i).aemeasurable).symm
   have hb := berryEsseen_sum_of_pos hi hL3 hm (he.symm ▸ hV) ((u - m) / √V)
   rw [he, div_mul_cancel₀ _ (Real.sqrt_pos.mpr hV).ne'] at hb
   have hevent : {ω | ∑ i, Y i ω ≤ u - m} = {ω | ∑ i, X i ω ≤ u} := by
