@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.LinearAlgebra.RankOneEnclosure
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.NormNum
 
 /-!
 # Tests for `Cslib.LinearAlgebra.RankOneCert`
