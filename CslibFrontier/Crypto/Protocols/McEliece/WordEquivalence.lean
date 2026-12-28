@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.OneWay
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OptionBind
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Support
@@ -218,14 +219,6 @@ private theorem computableInPolyTime_wordReplicateFalse {len : α → ℕ}
     ComputableInPolyTime (fun a => List.replicate (len a) false) input encBits :=
   (ComputableInPolyTime.bitsReplicate false).comp hlen
 
-@[fun_prop]
-private theorem computableInPolyTime_bitsCountTrue {w : α → List Bool}
-    (hw : ComputableInPolyTime w input encBits) :
-    ComputableInPolyTime (fun a => (w a).count true) input encUnary :=
-  ComputableInPolyTime.countWithInput
-    ((bits_encList_polyTime encBool).1.comp hw)
-    (ComputableInPolyTime.const true)
-
 end PolyProps
 
 end Params
@@ -362,24 +355,6 @@ private theorem uniformOfFintype_vec_zero {k : ℕ} :
     (PMF.uniformOfFintype (Fin k → ZMod 2)).toOuterMeasure {0} = (2⁻¹ : ℝ≥0∞) ^ k := by
   rw [PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply, Fintype.card_fun,
     Fintype.card_fin, ZMod.card, Nat.cast_pow, Nat.cast_ofNat, ENNReal.inv_pow]
-
-private theorem hammingNorm_bitsToZMod_eq_count {n : ℕ} {w : List Bool} (hw : w.length = n) :
-    hammingNorm (Cslib.BitString.bitsToZMod n w) = w.count true := by
-  rw [← Cslib.BitString.card_supportOfList_of_length hw]
-  simp only [hammingNorm]
-  refine congrArg Finset.card (Finset.ext fun i => ?_)
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Cslib.BitString.mem_supportOfList,
-    Cslib.BitString.bitsToZMod, List.getD_eq_getElem?_getD]
-  cases w[i.val]?.getD false with
-  | false => simp [Cslib.BitString.bitEquiv_symm_false]
-  | true => simp [Cslib.BitString.bitEquiv_symm_true]
-
-private theorem wordHash_replicate_false_exact (r n : ℕ) (Mbits : List Bool) :
-    wordHash r Mbits (List.replicate n false) = List.replicate r false := by
-  rw [wordHash_eq (List.length_replicate (n := n) (a := false)),
-    Cslib.BitString.bitsToZMod_replicate_false, Matrix.mulVec_zero,
-    ← Cslib.BitString.bitsToZMod_replicate_false,
-    Cslib.BitString.zmodToBits_bitsToZMod (List.length_replicate ..)]
 
 end Helpers
 
@@ -916,37 +891,13 @@ theorem computableInPolyTime_niederreiterWordDecrypt (params : WordCodeParams) :
     ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
       niederreiterWordDecrypt params p.1 p.2.1 p.2.2)
       (encKeyedInput encBits) (encSilentOption encBits) := by
-  have _ := @ComputableInPolyTime.optionIsSome
-  have _ := @ComputableInPolyTime.optionGetD
   have hM := computableInPolyTime_skInv params.codim_poly
   have hP := computableInPolyTime_skPerm params.codim_poly params.blockLen_poly
-  have hdet : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
-      if p.2.1.length == params.codim p.1 * params.codim p.1 +
-          params.blockLen p.1 * params.blockLen p.1 &&
-        p.2.2.length == params.codim p.1 then
-        let uOpt := params.synDecodeWord p.1
-          (wordHash (params.codim p.1) (listRow (params.codim p.1 * params.codim p.1) 0 p.2.1)
-            p.2.2)
-        if uOpt.isSome then
-          let e := vecMatBits (params.blockLen p.1) (params.blockLen p.1)
-            ((List.range (params.blockLen p.1 * params.blockLen p.1)).map fun i =>
-              p.2.1.getD (params.codim p.1 * params.codim p.1 + i) false)
-            (listRow (params.blockLen p.1) 0 (uOpt.getD []))
-          if e.count true == params.weight p.1 then some e else none
-        else none
-      else none) (encKeyedInput encBits) (encSilentOption encBits) := by
-    realize_ppt
-  refine hdet.of_enc_eq fun p => congrArg (encSilentOption encBits) ?_
   unfold niederreiterWordDecrypt
-  dsimp only
-  by_cases hlen : (p.2.1.length == params.codim p.1 * params.codim p.1 +
-      params.blockLen p.1 * params.blockLen p.1 &&
-    p.2.2.length == params.codim p.1) = true
-  · simp only [hlen, ↓reduceIte]
-    cases params.synDecodeWord p.1
-      (wordHash (params.codim p.1) (listRow (params.codim p.1 * params.codim p.1) 0 p.2.1)
-        p.2.2) <;> rfl
-  · simp only [hlen, Bool.false_eq_true, ↓reduceIte]
+  refine ComputableInPolyTime.ite (by realize_ppt) ?_ (by realize_ppt)
+  refine ComputableInPolyTime.optionBindWithInput (by realize_ppt) ?_
+  have hP' := hP.comp (ComputableInPolyTime.fst (encKeyedInput encBits) encBits)
+  realize_ppt
 
 end WordSchemes
 
@@ -1858,7 +1809,7 @@ private example (params : WordCodeParams) (κ : ℕ) (sk : List Bool)
   unfold niederreiterWordDecrypt
   dsimp only
   split_ifs with hlen
-  · rw [wordHash_replicate_false_exact]
+  · rw [wordHash_replicate_false]
     have h0 : params.synDecodeWord κ (List.replicate (params.codim κ) false) =
         params.synDecodeWord κ
           (Cslib.BitString.zmodToBits (0 : Fin (params.codim κ) → ZMod 2)) := by
@@ -1878,16 +1829,8 @@ private example (params : WordCodeParams) (κ : ℕ) (sk : List Bool)
         rw [← Cslib.BitString.zmodToBits_bitsToZMod_eq_listRow, hmap,
           ← Cslib.BitString.bitsToZMod_replicate_false,
           Cslib.BitString.zmodToBits_bitsToZMod (List.length_replicate ..)]
-      have hvec : vecMatBits (params.blockLen κ) (params.blockLen κ)
-          ((List.range (params.blockLen κ * params.blockLen κ)).map fun i =>
-            sk.getD (params.codim κ * params.codim κ + i) false) (listRow (params.blockLen κ) 0 u) =
-          List.replicate (params.blockLen κ) false := by
-        rw [hrow, vecMatBits_eq (List.length_replicate ..),
-          Cslib.BitString.bitsToZMod_replicate_false, Matrix.zero_vecMul,
-          ← Cslib.BitString.bitsToZMod_replicate_false,
-          Cslib.BitString.zmodToBits_bitsToZMod (List.length_replicate ..)]
-      simp only [Option.bind_some, hvec, List.count_replicate, Bool.false_eq_true, ↓reduceIte,
-        beq_iff_eq, Nat.ne_of_lt ht]
+      simp only [Option.bind_some, hrow, vecMatBits_replicate_false, List.count_replicate,
+        Bool.false_eq_true, ↓reduceIte, beq_iff_eq, Nat.ne_of_lt ht]
   · rfl
 
 -- `mcElieceToNiederreiterWord` rejects wrong-length `G'bits` or `ybits` before invoking `wordHash`.

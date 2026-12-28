@@ -551,24 +551,12 @@ private example :
   have hzeroN :
       niederreiterWordDecrypt hamming7WordParams 1 skN (List.replicate 3 false) = none := by
     have hwh : wordHash 3 (Cslib.BitString.listRow (3 * 3) 0 skN) (List.replicate 3 false) =
-        [false, false, false] := by
-      rw [wordHash_eq (List.length_replicate (n := 3) (a := false)),
-        Cslib.BitString.bitsToZMod_replicate_false, Matrix.mulVec_zero,
-        ← Cslib.BitString.bitsToZMod_replicate_false,
-        Cslib.BitString.zmodToBits_bitsToZMod (List.length_replicate ..)]
-      rfl
-    have hvec : vecMatBits 7 7
-        ((List.range (7 * 7)).map fun i => skN.getD (3 * 3 + i) false)
-        (Cslib.BitString.listRow 7 0 [false, false, false, false, false, false, false]) =
-        List.replicate 7 false := by
-      rw [show Cslib.BitString.listRow 7 0 [false, false, false, false, false, false, false] =
-          List.replicate 7 false by decide,
-        vecMatBits_eq (List.length_replicate ..), Cslib.BitString.bitsToZMod_replicate_false,
-        Matrix.zero_vecMul, ← Cslib.BitString.bitsToZMod_replicate_false,
-        Cslib.BitString.zmodToBits_bitsToZMod (List.length_replicate ..)]
+        [false, false, false] := wordHash_replicate_false 3 3 _
+    have hrow : Cslib.BitString.listRow 7 0 [false, false, false, false, false, false, false] =
+        List.replicate 7 false := by decide
     simp only [niederreiterWordDecrypt, hamming7WordParams, hskN, List.length_replicate,
       beq_self_eq_true, Bool.and_self, ↓reduceIte, hwh, hamming7SynDecodeWord, hamming7SynTable,
-      List.lookup, Option.bind_some, hvec, List.count_replicate]
+      List.lookup, Option.bind_some, hrow, vecMatBits_replicate_false, List.count_replicate]
     rfl
   exact ⟨by simp [mcElieceWordEncrypt, hamming7WordParams, hpkM],
     by simp [mcElieceWordEncrypt, hamming7WordParams],
