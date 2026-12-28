@@ -6,6 +6,7 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
+public import Cslib.Init
 public import Mathlib.Data.Nat.Notation
 public import Mathlib.Order.Defs.LinearOrder
 
