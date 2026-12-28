@@ -125,7 +125,8 @@ example : (∀ u, negativeDiagonalWeights u u < 0) ∧
   have hnonneg (u v : Fin 2) (huv : u ≠ v) : 0 ≤ negativeDiagonalWeights u v := by
     simp [negativeDiagonalWeights, huv]
   obtain ⟨T, d, _, hodd, _, hsep⟩ :=
-    exists_min_odd_cutWeight_edgeSide hsymm hnonneg (by decide)
+    exists_min_odd_cutWeight_edgeSide hsymm hnonneg (U := Finset.univ) (by decide) (by decide)
+  simp only [Finset.inter_univ] at hodd hsep
   have hcard : (edgeSide T d.fst d.snd).card = 1 := by
     have hle := Finset.card_le_univ (edgeSide T d.fst d.snd)
     rw [Fintype.card_fin] at hle
@@ -135,7 +136,7 @@ example : (∀ u, negativeDiagonalWeights u u < 0) ∧
   have hweight : cutWeight negativeDiagonalWeights (edgeSide T d.fst d.snd) = 1 := by
     rw [hu]
     fin_cases u <;> decide
-  exact ⟨T, d, u, hu, hweight, fun h => (hsep.mpr h).ne hweight⟩
+  exact ⟨T, d, u, hu, hweight, fun h => ((hsep 1).mpr h).ne hweight⟩
 
 private noncomputable def twoTriangleWeights (u v : Fin 6) : ℝ :=
   if u.val / 3 = v.val / 3 ∧ u ≠ v then 1 / 2 else 0
@@ -156,7 +157,9 @@ example : (∀ u, ∑ v, twoTriangleWeights u v = 1) ∧
     unfold twoTriangleWeights
     split <;> norm_num
   obtain ⟨T, d, hT, hodd, _, hsep⟩ :=
-    exists_min_odd_cutWeight_edgeSide hsymm (fun u v _ => hnonneg u v) (by decide)
+    exists_min_odd_cutWeight_edgeSide hsymm (fun u v _ => hnonneg u v)
+      (U := Finset.univ) (by decide) (by decide)
+  simp only [Finset.inter_univ] at hodd hsep
   let X : Finset (Fin 6) := {0, 1, 2}
   have hzero : cutWeight twoTriangleWeights X = 0 := by
     unfold cutWeight
@@ -169,6 +172,21 @@ example : (∀ u, ∑ v, twoTriangleWeights u v = 1) ∧
   have hlt : cutWeight twoTriangleWeights X < 1 := by
     rw [hzero]
     exact zero_lt_one
-  exact ⟨T, d, hT, hodd, hsep.mpr ⟨X, by decide, hlt⟩⟩
+  exact ⟨T, d, hT, hodd, (hsep 1).mpr ⟨X, by decide, hlt⟩⟩
+
+-- Two terminals of a unit-weight triangle give a minimum of two and separate at three.
+example :
+    let U : Finset (Fin 3) := {0, 1}
+    let W : Fin 3 → Fin 3 → ℕ := fun _ _ => 1
+    ∃ (T : SimpleGraph (Fin 3)) (d : T.Dart), IsGomoryHuTree (cutWeight W) T ∧
+      Odd (edgeSide T d.fst d.snd ∩ U).card ∧
+      2 ≤ cutWeight W (edgeSide T d.fst d.snd) ∧
+      cutWeight W (edgeSide T d.fst d.snd) < 3 := by
+  intro U W
+  obtain ⟨T, d, hT, hodd, _, hsep⟩ := exists_min_odd_cutWeight_edgeSide
+    (W := W) (fun _ _ => rfl) (fun _ _ _ => Nat.zero_le _) (U := U) (by decide) (by decide)
+  have hnone : ¬ ∃ X : Finset (Fin 3), Odd (X ∩ U).card ∧ cutWeight W X < 2 := by decide
+  exact ⟨T, d, hT, hodd, le_of_not_gt fun h => hnone ((hsep 2).mp h),
+    (hsep 3).mpr ⟨{0}, by decide, by decide⟩⟩
 
 end CslibFrontierTests.GomoryHuRealAndOracles

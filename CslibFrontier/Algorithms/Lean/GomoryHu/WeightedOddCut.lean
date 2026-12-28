@@ -15,10 +15,17 @@ import CslibFrontier.Algorithms.Lean.GomoryHu.OddCut
 import CslibFrontier.Foundations.Combinatorics.WeightedCut.MinCutBetween
 
 /-!
-# Minimum odd cuts for symmetric weights
+# Minimum odd-terminal cuts for symmetric weights
 
-For a nonempty even vertex set, a Gomory–Hu tree has an odd fundamental side that minimizes
-cut weight over all odd vertex sets. This side detects whether any odd cut has weight below one.
+The paragraph before Theorem 4.1 in [LetchfordReineltTheis2008], Section 4, credits
+Padberg–Rao for odd-cut separation and Rizzi for extending the argument to cut trees on
+all vertices. Here we give an independent weighted formulation by applying
+`IsGomoryHuTree.exists_min_odd_edgeSide` to the cut function of a symmetric weight matrix.
+
+## Main results
+
+* `exists_min_odd_cutWeight_edgeSide` gives a minimum odd-terminal fundamental side and
+  a strict threshold criterion at every weight.
 -/
 
 public section
@@ -31,24 +38,27 @@ open Cslib.WeightedCut (cutWeight cutWeight_compl_of_symm
 
 variable {V : Type*} [Fintype V] [DecidableEq V]
 
-/-- On a nonempty even vertex set with symmetric weights nonnegative off the diagonal, there
-is a Gomory–Hu tree with an odd fundamental side of minimum weight among all odd cuts.
-Its weight is below one exactly when some odd cut has weight below one. -/
-theorem exists_min_odd_cutWeight_edgeSide [Nonempty V] {M : Type*} [AddCommMonoid M]
-    [LinearOrder M] [IsOrderedCancelAddMonoid M] [One M] {W : V → V → M}
+/-- For symmetric weights nonnegative off the diagonal and a nonempty even terminal set
+`U`, there is a Gomory–Hu tree with a fundamental side of minimum weight among vertex sets
+whose intersection with `U` has odd cardinality. For every threshold `b`, this side has
+weight below `b` exactly when some such set has weight below `b`. -/
+theorem exists_min_odd_cutWeight_edgeSide {M : Type*} [AddCommMonoid M]
+    [LinearOrder M] [IsOrderedCancelAddMonoid M] {W : V → V → M}
     (hWs : ∀ u v, W u v = W v u) (hWn : ∀ u v, u ≠ v → 0 ≤ W u v)
-    (hV : Even (Fintype.card V)) :
+    {U : Finset V} (hU : Even U.card) (hne : U.Nonempty) :
     ∃ (T : SimpleGraph V) (d : T.Dart), IsGomoryHuTree (cutWeight W) T ∧
-      Odd (edgeSide T d.fst d.snd).card ∧
-      (∀ X : Finset V, Odd X.card → cutWeight W (edgeSide T d.fst d.snd) ≤ cutWeight W X) ∧
-      (cutWeight W (edgeSide T d.fst d.snd) < 1 ↔
-        ∃ X : Finset V, Odd X.card ∧ cutWeight W X < 1) := by
+      Odd (edgeSide T d.fst d.snd ∩ U).card ∧
+      (∀ X : Finset V, Odd (X ∩ U).card →
+        cutWeight W (edgeSide T d.fst d.snd) ≤ cutWeight W X) ∧
+      (∀ b : M, cutWeight W (edgeSide T d.fst d.snd) < b ↔
+        ∃ X : Finset V, Odd (X ∩ U).card ∧ cutWeight W X < b) := by
+  have : Nonempty V := by
+    obtain ⟨u, _⟩ := hne
+    exact ⟨u⟩
   obtain ⟨T, hT⟩ := exists_isGomoryHuTree (cutWeight_compl_of_symm hWs)
     (cutWeight_union_add_cutWeight_inter_le_of_nonneg W hWn)
-  obtain ⟨d, hodd, hmin⟩ :=
-    hT.exists_min_odd_edgeSide (U := Finset.univ) hV Finset.univ_nonempty
-  simp only [Finset.inter_univ] at hodd hmin
-  exact ⟨T, d, hT, hodd, hmin, fun h => ⟨_, hodd, h⟩,
-    fun ⟨X, hX, hlt⟩ => (hmin X hX).trans_lt hlt⟩
+  obtain ⟨d, hodd, hmin⟩ := hT.exists_min_odd_edgeSide hU hne
+  exact ⟨T, d, hT, hodd, hmin, fun _ ↦
+    ⟨fun h ↦ ⟨_, hodd, h⟩, fun ⟨X, hX, hlt⟩ ↦ (hmin X hX).trans_lt hlt⟩⟩
 
 end Cslib.Algorithms.Lean.GomoryHu
