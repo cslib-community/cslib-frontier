@@ -20,8 +20,12 @@ import Mathlib.LinearAlgebra.Matrix.ToLinearEquiv
 A worst-case analysis asks whether a node voltage or a branch current of a circuit stays within
 bounds at DC, for **every** element value in a declared tolerance box
 (`Cslib.Electrical.Text.ToleranceDecl`) and every value of the sources that have a range. This
-module decides that question exactly for a linear netlist, and the answer includes that the
-operating point exists and is unique.
+module answers that question for a linear netlist whose data pass a structural check
+(`DCRange.wellPosed`): each parameter sets at most one element, and the determinant of the DC
+equations has one sign at all corners of the box. For such data the check is exact, and a positive
+answer includes that the operating point exists and is unique. Data that fail the structural check
+are rejected, also when the claim happens to hold: two resistors that share one tolerance factor
+keep their ratio, yet a declaration of that kind is outside the scope.
 
 ## The question and its data
 
@@ -71,8 +75,10 @@ Element values are rational, as in `ToleranceDecl`; input values are real.
 
 * `DCRange.holds_of_check`: an accepted check proves the claim.
 * `DCRange.holds_iff_violations`: for well-posed data the check is exact.
-* `DCRange.exists_of_mem_violations`: a reported violation is an operating point of an admitted
-  instance, with inputs in their ranges, whose reading is outside the bounds.
+* `DCRange.exists_of_mem_readings`: for well-posed data every computed reading is the reading at an
+  operating point of an admitted instance, with inputs in their ranges.
+* `DCRange.exists_of_mem_violations`: for well-posed data a reported violation is such an operating
+  point whose reading is outside the bounds.
 * `DCRange.not_holds_of_checkDCContradiction`, `DCRange.not_holds_of_checkDCAmbiguity`: the claim
   fails if an admitted instance has no operating point, or more than one
   (`CslibFrontier.Languages.Electrical.DCCertificate`).
@@ -195,7 +201,11 @@ last row, then minus the constant sources, then minus the unit of each input. -/
 @[expose] def readDets : List ℚ :=
   borderedDets c.size (rowsOf (c.size + 1) (c.size + 2 + c.inputs) (c.readEntry p))
 
-/-- The reading form of a netlist, by Cramer's rule. It is meaningful when `det ≠ 0`. -/
+/-- The reading form of a netlist, by Cramer's rule. It is meaningful when the netlist is well
+formed (`Netlist.check`) and `det ≠ 0`: then each input has exactly one operating point, and the
+probe reads `offset + Σ perInput q * u q` there. Otherwise the fields are default values (zero
+where `det = 0`), and for a netlist that is not well formed, such as one with a capacitor of zero
+capacitance, a nonzero determinant does not make the operating point unique. -/
 @[expose] def readingForm : ReadingForm :=
   let ds := c.readDets p
   let d := ds.getD 0 0
@@ -496,17 +506,18 @@ nominal values. -/
     S.tol.corners.all fun θ => decide (0 < (S.form P S.nominal).det * (S.form P θ).det)
 
 /-- The least and the greatest reading over the input ranges at each corner of the tolerance box.
-For well-posed data (`wellPosed P = true`), the least and the greatest value among them are the
-exact ends of the range of the reading (`holds_iff_violations`), and each is the reading at an
-operating point (`exists_of_mem_violations`). For other data the values carry no meaning: at a
-corner where the determinant vanishes the computed reading is `0`. -/
+For well-posed data (`wellPosed P = true`), each entry is the reading at an operating point of an
+admitted instance with inputs in their ranges (`exists_of_mem_readings`), and the least and the
+greatest value among them are the exact ends of the range of the reading
+(`holds_iff_violations`). For other data the values carry no meaning: at a corner where the
+determinant vanishes the computed reading is `0`. -/
 @[expose] def readings : List CornerReading :=
   S.tol.corners.flatMap fun θ =>
     let f := S.form P θ
     [false, true].map fun up => ⟨θ, f.extreme S.sources up, f.read (f.extreme S.sources up)⟩
 
-/-- The corner readings outside the required bounds. They are certified violations for
-well-posed data only (`exists_of_mem_violations`); for other data an entry may come from a default
+/-- The corner readings outside the required bounds. For well-posed data each of them is a
+certified violation (`exists_of_mem_violations`); for other data an entry may come from a default
 value of `readings`. -/
 @[expose] def violations : List CornerReading :=
   (S.readings P).filter fun w => !S.within w.value
@@ -651,9 +662,29 @@ private theorem within_of_violations (hw : S.wellPosed P = true) (hv : S.violati
     have : (S.form P θ).read ((S.form P θ).extreme S.sources true) ≤ b := by linarith
     exact_mod_cast this
 
-/-- **A reported violation is real**: `w` is an admitted instance with input values in their
-ranges, it has an operating point at which the probe reads `w.value`, and that value is outside
-the required bounds. -/
+/-- **A computed reading is attained**: for well-posed data, every entry `w` of `readings` is an
+admitted instance with input values in their ranges that has an operating point at which the probe
+reads `w.value`. -/
+theorem exists_of_mem_readings (hw : S.wellPosed P = true) {w : CornerReading}
+    (h : w ∈ S.readings P) :
+    S.tol.Admits w.θ ∧
+      (S.circuit P w.θ).InputsWithin S.sources (realOfList (S.circuit P w.θ).inputs w.inputs) ∧
+      ∃ φ i, (S.circuit P w.θ).IsOperatingPoint (realOfList (S.circuit P w.θ).inputs w.inputs)
+        φ i ∧ S.reading.eval φ i = w.value := by
+  obtain ⟨hD, -, -, -, hU, -⟩ := wellPosed_iff.1 hw
+  obtain ⟨θ, hθ, hm⟩ := List.mem_flatMap.1 h
+  obtain ⟨up, -, rfl⟩ := List.mem_map.1 hm
+  have hθ' := ToleranceDecl.admits_of_mem_corners (fun t ht => (hD.2.2.1 t ht).2.1) hθ
+  have hl := length_perInput (S := S) (P := P) θ
+  obtain ⟨⟨z, hz, -⟩, hr⟩ := operatingPoint_spec hw hθ'
+    (realOfList (S.circuit P θ).inputs ((S.form P θ).extreme S.sources up))
+  refine ⟨hθ', ReadingForm.extreme_mem hl hU up, z.1, z.2, hz, ?_⟩
+  rw [hr _ _ hz]
+  exact ReadingForm.eval_realOfList hl _
+
+/-- **A reported violation is real**: for well-posed data, every entry `w` of `violations` is an
+admitted instance with input values in their ranges, it has an operating point at which the probe
+reads `w.value`, and that value is outside the required bounds. -/
 theorem exists_of_mem_violations (hw : S.wellPosed P = true) {w : CornerReading}
     (h : w ∈ S.violations P) :
     S.tol.Admits w.θ ∧
@@ -661,18 +692,9 @@ theorem exists_of_mem_violations (hw : S.wellPosed P = true) {w : CornerReading}
       (∃ φ i, (S.circuit P w.θ).IsOperatingPoint (realOfList (S.circuit P w.θ).inputs w.inputs)
         φ i ∧ S.reading.eval φ i = w.value) ∧
       ¬ S.Within (w.value : ℝ) := by
-  obtain ⟨hD, -, -, -, hU, -⟩ := wellPosed_iff.1 hw
   obtain ⟨hm, hb⟩ := List.mem_filter.1 h
-  obtain ⟨θ, hθ, hm⟩ := List.mem_flatMap.1 hm
-  obtain ⟨up, -, rfl⟩ := List.mem_map.1 hm
-  have hθ' := ToleranceDecl.admits_of_mem_corners (fun t ht => (hD.2.2.1 t ht).2.1) hθ
-  have hl := length_perInput (S := S) (P := P) θ
-  obtain ⟨⟨z, hz, -⟩, hr⟩ := operatingPoint_spec hw hθ'
-    (realOfList (S.circuit P θ).inputs ((S.form P θ).extreme S.sources up))
-  refine ⟨hθ', ReadingForm.extreme_mem hl hU up, ⟨z.1, z.2, hz, ?_⟩, fun hin => ?_⟩
-  · rw [hr _ _ hz]
-    exact ReadingForm.eval_realOfList hl _
-  · simp [(within_iff _).2 hin] at hb
+  obtain ⟨hθ, hu, hop⟩ := exists_of_mem_readings hw hm
+  exact ⟨hθ, hu, hop, fun hin => by simp [(within_iff _).2 hin] at hb⟩
 
 /-- **The check is exact**: for well-posed data, the claim holds exactly when no corner reading
 violates the bounds. -/

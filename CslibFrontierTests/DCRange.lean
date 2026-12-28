@@ -24,7 +24,8 @@ Synthetic clients of `CslibFrontier.Languages.Electrical.DCRange`.
   instance with inputs in their ranges whose pin is above `3.25 V`; so the claim fails
   (`tightDivider_fails`).
 * The corner readings are the hand formula `(u₀ / R1 - u₁) R1 R2 / (R1 + R2)`, with the supply and
-  the bias current at opposite ends (`divider_readings`).
+  the bias current at opposite ends (`divider_readings`), and each is attained at an operating
+  point (`divider_attained`).
 * `lowerCurrent` bounds the current of the lower resistor from above only.
 * Two supplies of different values in parallel have no operating point, and a node behind a
   capacitor has no determined voltage, although the required reading has: both claims fail
@@ -108,6 +109,15 @@ theorem divider_readings : (divider.readings dividerNet).length = 8 ∧
       decide (w.value = (w.inputs.getD 0 0 / r₁ - w.inputs.getD 1 0) * (r₁ * r₂ / (r₁ + r₂))) &&
         (w.inputs == [11, 5 / 10 ^ 7] || w.inputs == [13, -1 / 10 ^ 7])) = true := by
   decide +kernel
+
+/-- **The computed readings are attained**: each of the eight is the pin voltage at an operating
+point of an admitted instance with the supply and the bias current in their ranges. -/
+theorem divider_attained {w : CornerReading} (h : w ∈ divider.readings dividerNet) :
+    divider.tol.Admits w.θ ∧ ∃ u, (divider.circuit dividerNet w.θ).InputsWithin divider.sources u ∧
+      ∃ φ i, (divider.circuit dividerNet w.θ).IsOperatingPoint u φ i ∧ potential φ 2 = w.value := by
+  obtain ⟨hθ, hu, φ, i, hop, he⟩ :=
+    DCRange.exists_of_mem_readings (by decide +kernel : divider.wellPosed dividerNet = true) h
+  exact ⟨hθ, _, hu, φ, i, hop, by simpa [divider, Probe.eval, potential] using he⟩
 
 /-- The same divider with at most `3.25 V` required at the pin. -/
 def tightDivider : DCRange := { divider with hi := some (13 / 4) }
