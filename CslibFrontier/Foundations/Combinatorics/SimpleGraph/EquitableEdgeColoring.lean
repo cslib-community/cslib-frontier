@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Floor.Div
 
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.AlonTarsiGalvinAndThomassenChoosability.KonigAndKernels
-import Mathlib.Data.Fintype.EquivFin
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IndexedEdgeColoring
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Equitable coloring of indexed bipartite edges
@@ -21,8 +21,8 @@ into full blocks of size `k` and at most one smaller block. Kőnig's indexed edg
 criterion gives a proper coloring on the resulting clones. Each full block then contains
 every color, and each block contains each color at most once.
 
-The formulation uses edge IDs to allow parallel edges and follows the notion of equitable
-edge coloring studied by Dominique de Werra.
+The formulation uses edge IDs to allow parallel edges. De Werra studied equitable edge
+colorings, in which the incident counts of any two colors at a vertex differ by at most one.
 
 ## Main results
 
@@ -30,6 +30,11 @@ edge coloring studied by Dominique de Werra.
   counts lie between the floor and ceiling of degree divided by the palette size.
 * `Cslib.Combinatorics.bipartite_indexed_edgeColoring_capacity_iff`: simultaneous vertex
   capacities can be met in every color exactly when the total degrees meet the scaled capacities.
+
+## References
+
+* [DeWerra1971], abstract on p. 3, gives background on equitable edge coloring.
+* [Konig1916] gives background on bipartite edge coloring.
 -/
 
 assert_not_exists Real
@@ -54,8 +59,7 @@ private theorem exists_endpointClones {ι A : Type*} [DecidableEq A]
               (E.filter fun e => f e = v).card ⌈/⌉ k := by
   classical
   let fiber := fun v => E.filter fun e => f e = v
-  let order (v : A) : (fiber v) ≃ Fin (fiber v).card :=
-    Fintype.equivFinOfCardEq (Fintype.card_coe _)
+  let order (v : A) := (fiber v).equivFin
   let rank (v : A) (e : ι) : ℕ :=
     if he : e ∈ fiber v then (order v ⟨e, he⟩).val else 0
   let clone (e : ι) := (f e, rank (f e) e / k)
