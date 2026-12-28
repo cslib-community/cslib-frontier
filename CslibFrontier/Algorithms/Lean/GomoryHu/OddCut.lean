@@ -15,9 +15,14 @@ import Mathlib.Data.Fintype.Lattice
 /-!
 # Minimum odd-terminal cuts from Gomory–Hu trees
 
-An independent proof that a Gomory–Hu tree contains a minimum cut with odd intersection with
-an even, nonempty terminal set. The parity lemma supplies a crossing tree edge with an odd
-side. Its oriented minimum-cut property bounds the weight of that side by the original cut.
+The classical background in weighted graphs is the Padberg–Rao odd-cut reduction and Rizzi's
+extension to cut trees on all vertices, as described by Letchford, Reinelt and Theis
+([LetchfordReineltTheis2008], Section 4, Theorem 4.1 and the preceding paragraph).
+
+This independent formulation uses a supplied Gomory–Hu tree with oriented minimum-cut
+certificates for a set function valued in an arbitrary linear order. For an even, nonempty
+terminal set, the parity lemma supplies a crossing tree edge with an odd side. The oriented
+certificate bounds the value of that side by the value of the original cut.
 
 ## Main results
 
