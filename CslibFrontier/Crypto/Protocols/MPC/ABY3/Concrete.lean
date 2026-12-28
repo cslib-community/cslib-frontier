@@ -12,15 +12,15 @@ public import CslibFrontier.Crypto.Protocols.MPC.Advantage.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.ABY3.Conversions
 public import CslibFrontier.Crypto.Protocols.MPC.ABY3.Truncation
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete-Security Bounds, Perturbation Stability, and Sharpness for ABY3
@@ -52,16 +52,20 @@ alongside `CloseTo` imperfect-randomness stability and explicit advantage refuta
 * **`2`-of-`3` secret-level `RSS3Share` sharpness:** exact fresh-sharing recovery for replicated
   secrets (`advantage_rss3Share_reconstructTwo_eq_one`) resides in
   `CslibFrontier/Crypto/Protocols/MPC/Replicated3PC/Concrete.lean`; below we establish the
-  `2`-of-`3` breaks specific to `Trunc2` opening (`I = {i, j}`) and `B2Y` inactive-label leakage
-  (`I = {1, 2}`).
+  `2`-of-`3` breaks specific to `Trunc2` opening (`I = {i, j}`) and `B2Y` inactive-label transcript
+  recovery (`I = {1, 2}` vs `I = ∅, {2}`), alongside single-party zero-randomness / fixed-mask
+  breaks (`Trunc2`, `B2A`, `B2Y` zero-pad leakage to `P₁`, and `B2Y` fixed `perm = 0` leakage to
+  `P₂`).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.MPC.ABY3.a2bCarryViewRealGame`,
+* `Cslib.Crypto.Protocols.MPC.ABY3.b2yPartyViewGame`,
+  `Cslib.Crypto.Protocols.MPC.ABY3.b2ySetupRealGame`,
+  `Cslib.Crypto.Protocols.MPC.ABY3.a2bCarryViewRealGame`,
   `Cslib.Crypto.Protocols.MPC.ABY3.a2bCarryViewIdealGame`,
   `Cslib.Crypto.Protocols.MPC.ABY3.trunc2ViewRealGame`,
-  `Cslib.Crypto.Protocols.MPC.ABY3.trunc2ViewIdealGame`: concrete view-uniformity games for
-  `A2B` carry gates and `Trunc2` masked openings.
+  `Cslib.Crypto.Protocols.MPC.ABY3.trunc2ViewIdealGame`: concrete single-party view, shared-garbler
+  setup, and view-uniformity games for `B2Y`, `A2B` carry gates, and `Trunc2` masked openings.
 * `Cslib.Crypto.Protocols.MPC.ABY3.trunc1WrapGame`,
   `Cslib.Crypto.Protocols.MPC.ABY3.trunc1ErrorGame`,
   `Cslib.Crypto.Protocols.MPC.ABY3.trunc2WrapGame`,
@@ -73,10 +77,12 @@ alongside `CloseTo` imperfect-randomness stability and explicit advantage refuta
 * `Cslib.Crypto.Protocols.MPC.ABY3.trunc2TwoPartyRealGame`,
   `Cslib.Crypto.Protocols.MPC.ABY3.trunc2TwoPartyDist`,
   `Cslib.Crypto.Protocols.MPC.ABY3.b2yTwoPartyDist`,
+  `Cslib.Crypto.Protocols.MPC.ABY3.b2yZeroPadDist`,
+  `Cslib.Crypto.Protocols.MPC.ABY3.b2yEvaluatorColorDist`,
   `Cslib.Crypto.Protocols.MPC.ABY3.trunc2ZeroMaskDist`,
   `Cslib.Crypto.Protocols.MPC.ABY3.b2aZeroCoinsDist`: explicit distinguishers witnessing `2`-of-`3`
-  coalition recovery (`Trunc2` and `B2Y` inactive labels) and zero-mask / zero-coin single-party
-  leakage (`Trunc2` and `B2A`).
+  coalition recovery (`Trunc2` and `B2Y` inactive labels) and zero-mask / zero-coin / fixed-mask
+  single-party leakage (`Trunc2`, `B2A`, and `B2Y`).
 
 ## Main results
 
@@ -85,8 +91,10 @@ alongside `CloseTo` imperfect-randomness stability and explicit advantage refuta
   `Cslib.Crypto.Protocols.MPC.ABY3.dotProdProtocol_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.ABY3.dotProdProtocol_inputIndistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.ABY3.b2aProtocol_indistinguishableWithin`,
-  `Cslib.Crypto.Protocols.MPC.ABY3.b2yProtocol_indistinguishableWithin`,
+  `Cslib.Crypto.Protocols.MPC.ABY3.b2yProtocol_fixedLabel_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.ABY3.b2yProtocol_inputIndistinguishableWithin`,
+  `Cslib.Crypto.Protocols.MPC.ABY3.b2yPartyView_garbler_inputIndistinguishableWithin`,
+  `Cslib.Crypto.Protocols.MPC.ABY3.b2ySetup_evaluator_inputIndistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.ABY3.a2bCarryView_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.ABY3.trunc2View_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.ABY3.trunc2View_inputIndistinguishableWithin`: concrete `0`-error
@@ -105,12 +113,14 @@ alongside `CloseTo` imperfect-randomness stability and explicit advantage refuta
   perturbed per-party coin samplers and imperfect `Trunc2` masks.
 * `Cslib.Crypto.Protocols.MPC.ABY3.advantage_trunc2TwoParty_eq_one`,
   `Cslib.Crypto.Protocols.MPC.ABY3.advantage_b2yTwoParty_eq_one`,
+  `Cslib.Crypto.Protocols.MPC.ABY3.advantage_b2yZeroPad_garblerOne_eq_one`,
+  `Cslib.Crypto.Protocols.MPC.ABY3.advantage_b2yFixedZeroPerm_evaluator_eq_one`,
   `Cslib.Crypto.Protocols.MPC.ABY3.advantage_trunc2ZeroMask_eq_one`,
   `Cslib.Crypto.Protocols.MPC.ABY3.advantage_b2aZeroCoins_eq`,
   `Cslib.Crypto.Protocols.MPC.ABY3.not_trunc1Wrap_succWithin_of_lt`,
   `Cslib.Crypto.Protocols.MPC.ABY3.not_trunc2Wrap_succWithin_of_lt`: exact advantage-`1` /
-  `(1 - 2 ^ (-(k + 1)))` threshold and zero-randomness separations, and sharp `|x| / 2 ^ k n₀`
-  (`= 1` at `|x| = 2 ^ k n₀`) wrap-probability refutations.
+  `(1 - 2 ^ (-(k + 1)))` threshold, zero-randomness, and fixed-mask separations, and sharp
+  `|x| / 2 ^ k n₀` (`= 1` at `|x| = 2 ^ k n₀`) wrap-probability refutations.
 
 ## References
 
@@ -241,55 +251,49 @@ theorem b2aProtocol_indistinguishableWithin (k : ℕ) (b : RSS3Share (BitString 
       Within (fun _ _ => 0) :=
   indistinguishableWithin_of_idealJoint_eq (b2aProtocol_one_private k b I hI) Within
 
-/-- **Concrete `0`-error 1-privacy of `b2yProtocol`:** on every consistent
-`RSS3Share (BitString k)`, garbled label table `lbl`, permutation mask `perm`, and `I.card ≤ 1`,
-`jointIdealGame` and `jointRealGame` are `0`-indistinguishable (`#5293`). -/
-theorem b2yProtocol_indistinguishableWithin {k : ℕ} {L : Type} [AddCommGroup L]
+/-- **Concrete `0`-error fixed-label OT transfer 1-privacy of `b2yProtocol`:** on every consistent
+`RSS3Share (BitString k)`, shared garbler material `(lbl, perm)` held by `P₀` and `P₁`, and
+`I.card ≤ 1`, `jointIdealGame` against `Functionality.ofDeterministic (b2yIdealOut k L)` and
+`jointRealGame` are `0`-indistinguishable (`#5293`). Hiding `reconstruct b` from evaluator `P₂`
+requires uniform `(lbl, perm)` (see `b2ySetup_evaluator_inputIndistinguishableWithin`). -/
+theorem b2yProtocol_fixedLabel_indistinguishableWithin {k : ℕ} {L : Type} [AddCommGroup L]
     [Fintype L] (b : RSS3Share (BitString k)) (lbl : Fin k → Bool → L) (perm : BitString k)
     (I : Finset (Fin 3)) (hI : I.card ≤ 1)
     {Resource : Type*}
     (Within : ℕ → Resource → JointDistinguisher (b2ySchedule k L) (B2YIn k L) (B2YCoins k L)
       (B2YOut k L) I → Prop) :
-    let inp : (i : Fin 3) → B2YIn k L i := fun i => match i with
-      | 0 => (partyHold b 0, (lbl, perm)) | 1 => partyHold b 1 | 2 => partyHold b 2
+    let inp := b2yPartyIn b lbl perm
     Game.IndistinguishableWithin
       (jointIdealGame (Functionality.ofDeterministic (b2yIdealOut k L))
         I (singlePartySim (fun _ => Fin k → Bool → L × Bool) (b2ySimView k L) I) inp)
       (jointRealGame (b2yProtocol k L) noOracleWorld I inp) Within (fun _ _ => 0) :=
-  indistinguishableWithin_of_idealJoint_eq (b2yProtocol_one_private b lbl perm I hI) Within
+  indistinguishableWithin_of_idealJoint_eq (b2yProtocol_fixedLabel_one_private b lbl perm I hI)
+    Within
 
 /-- **Concrete `0`-error real-vs-real input privacy of `b2yProtocol`:** for `I.card ≤ 1`,
 garbling instances `(b₀, lbl₀, perm₀)` and `(b₁, lbl₁, perm₁)` agreeing on `I`'s inputs (`hres`)
 and on the active wire labels and color bits `(lbl j (reconstruct b j), perm j + reconstruct b j)`
-have `0`-indistinguishable real `B2Y` executions (`#5293`). In particular, for `I = {1}` or `{2}`,
-`lbl₀` and `lbl₁` can differ arbitrarily on inactive wires (`hI` is sharp at `I = {1, 2}`, see
-`advantage_b2yTwoParty_eq_one`). -/
+have `0`-indistinguishable real `B2Y` executions (`#5293`). In particular, for `I = {2}` (evaluator
+`P₂` alone) or `I = ∅`, `lbl₀` and `lbl₁` can differ arbitrarily on inactive wires, whereas pooling
+`P₁` and `P₂` (`I = {1, 2}`) recovers inactive labels from the OT transcripts with advantage `1`
+(see `advantage_b2yTwoParty_eq_one`). -/
 theorem b2yProtocol_inputIndistinguishableWithin {k : ℕ} {L : Type} [AddCommGroup L] [Fintype L]
     (b₀ b₁ : RSS3Share (BitString k)) (lbl₀ lbl₁ : Fin k → Bool → L) (perm₀ perm₁ : BitString k)
     (I : Finset (Fin 3)) (hI : I.card ≤ 1)
-    (hres :
-      I.restrict ((fun i => match i with
-        | 0 => (partyHold b₀ 0, (lbl₀, perm₀))
-        | 1 => partyHold b₀ 1
-        | 2 => partyHold b₀ 2) : (i : Fin 3) → B2YIn k L i) =
-      I.restrict ((fun i => match i with
-        | 0 => (partyHold b₁ 0, (lbl₁, perm₁))
-        | 1 => partyHold b₁ 1
-        | 2 => partyHold b₁ 2) : (i : Fin 3) → B2YIn k L i))
+    (hres : I.restrict (b2yPartyIn b₀ lbl₀ perm₀) = I.restrict (b2yPartyIn b₁ lbl₁ perm₁))
     (hout : ∀ j : Fin k,
       (lbl₀ j (reconstruct b₀ j), perm₀ j + reconstruct b₀ j) =
       (lbl₁ j (reconstruct b₁ j), perm₁ j + reconstruct b₁ j))
     {Resource : Type*}
     (Within : ℕ → Resource → JointDistinguisher (b2ySchedule k L) (B2YIn k L) (B2YCoins k L)
       (B2YOut k L) I → Prop) :
-    let inp₀ : (i : Fin 3) → B2YIn k L i := fun i => match i with
-      | 0 => (partyHold b₀ 0, (lbl₀, perm₀)) | 1 => partyHold b₀ 1 | 2 => partyHold b₀ 2
-    let inp₁ : (i : Fin 3) → B2YIn k L i := fun i => match i with
-      | 0 => (partyHold b₁ 0, (lbl₁, perm₁)) | 1 => partyHold b₁ 1 | 2 => partyHold b₁ 2
-    Game.IndistinguishableWithin (jointRealGame (b2yProtocol k L) noOracleWorld I inp₀)
-      (jointRealGame (b2yProtocol k L) noOracleWorld I inp₁) Within (fun _ _ => 0) := by
+    Game.IndistinguishableWithin
+      (jointRealGame (b2yProtocol k L) noOracleWorld I (b2yPartyIn b₀ lbl₀ perm₀))
+      (jointRealGame (b2yProtocol k L) noOracleWorld I (b2yPartyIn b₁ lbl₁ perm₁))
+      Within (fun _ _ => 0) := by
   refine jointReal_eq_of_ideal_eq
-    (b2yProtocol_one_private b₀ lbl₀ perm₀ I hI) (b2yProtocol_one_private b₁ lbl₁ perm₁ I hI)
+    (b2yProtocol_fixedLabel_one_private b₀ lbl₀ perm₀ I hI)
+    (b2yProtocol_fixedLabel_one_private b₁ lbl₁ perm₁ I hI)
     hres ?_
   dsimp only [Functionality.ofDeterministic]
   rw [ProbComp.eval_pure, ProbComp.eval_pure]
@@ -299,7 +303,7 @@ theorem b2yProtocol_inputIndistinguishableWithin {k : ℕ} {L : Type} [AddCommGr
   · rfl
   · rfl
   · funext j
-    simp only [b2yIdealOut, partyHold, Fin.reduceAdd]
+    simp only [b2yIdealOut, b2yPartyIn, partyHold, Fin.reduceAdd]
     have h0 : b₀ 1 j + (b₀ 0 j + b₀ 2 j) = reconstruct b₀ j := by
       change b₀ 1 j + (b₀ 0 j + b₀ 2 j) = b₀ 0 j + b₀ 1 j + b₀ 2 j
       abel
@@ -307,6 +311,120 @@ theorem b2yProtocol_inputIndistinguishableWithin {k : ℕ} {L : Type} [AddCommGr
       change b₁ 1 j + (b₁ 0 j + b₁ 2 j) = b₁ 0 j + b₁ 1 j + b₁ 2 j
       abel
     simpa only [h0, h1] using hout j
+
+/-- Concrete single-party real-view game for `b2yProtocol` under coin sampler `sampleCoins`,
+exposing party `i`'s `PartyView` without revealing honest parties' private outputs outside `{i}`. -/
+@[expose] noncomputable def b2yPartyViewGame (k : ℕ) (L : Type) [AddCommGroup L] [Fintype L]
+    (sampleCoins : (j : Fin 3) → ProbComp (B2YCoins k L j))
+    (i : Fin 3) (inp : (j : Fin 3) → B2YIn k L j)
+    (D : PartyView (B2YIn k L) (B2YCoins k L) (b2ySchedule k L) i → ProbComp Bool)
+    (_n : ℕ) : Game :=
+  let proto : Protocol 3 noOracleSpec (b2ySchedule k L) (B2YIn k L) (B2YCoins k L) (B2YOut k L) :=
+    { b2yProtocol k L with sampleCoins := sampleCoins }
+  ((proto.evalWith noOracleWorld inp).map fun res => res.1 i).bind fun v => ProbComp.eval (D v)
+
+/-- **Concrete `0`-error garbler view privacy of `b2yProtocol`:** for either garbler `i ∈ {0, 1}`
+(`i ≠ 2`) holding fixed shared garbler material `(lbl, perm)`, any two binary sharings `b₀, b₁`
+agreeing on `partyHold b i` yield `0`-indistinguishable single-party real views (so `P₁` at `i = 1`
+learns nothing about `b 0` even while knowing `(lbl, perm)`, provided `P₀`'s one-time pad is
+uniform; cf. `advantage_b2yZeroPad_garblerOne_eq_one`). -/
+theorem b2yPartyView_garbler_inputIndistinguishableWithin {k : ℕ} {L : Type} [AddCommGroup L]
+    [Fintype L] (b₀ b₁ : RSS3Share (BitString k)) (lbl : Fin k → Bool → L) (perm : BitString k)
+    (i : Fin 3) (hi : i ≠ 2) (hhold : partyHold b₀ i = partyHold b₁ i)
+    {Resource : Type*}
+    (Within : ℕ → Resource →
+      (PartyView (B2YIn k L) (B2YCoins k L) (b2ySchedule k L) i → ProbComp Bool) → Prop) :
+    Game.IndistinguishableWithin
+      (b2yPartyViewGame k L (b2yProtocol k L).sampleCoins i (b2yPartyIn b₀ lbl perm))
+      (b2yPartyViewGame k L (b2yProtocol k L).sampleCoins i (b2yPartyIn b₁ lbl perm))
+      Within (fun _ _ => 0) :=
+  fun _ _ D _ => by
+    dsimp only [b2yPartyViewGame]
+    have hin : b2yPartyIn b₀ lbl perm i = b2yPartyIn b₁ lbl perm i := by
+      fin_cases i
+      · exact congrArg (·, lbl, perm) hhold
+      · exact congrArg (·, lbl, perm) hhold
+      · exact absurd rfl hi
+    have hout : b2yIdealOut k L (b2yPartyIn b₀ lbl perm) i =
+        b2yIdealOut k L (b2yPartyIn b₁ lbl perm) i := by
+      fin_cases i
+      · rfl
+      · rfl
+      · exact absurd rfl hi
+    change Game.advantage
+      ((((b2yProtocol k L).evalWith noOracleWorld (b2yPartyIn b₀ lbl perm)).map
+        fun res => res.1 i).bind fun v => ProbComp.eval (D v))
+      ((((b2yProtocol k L).evalWith noOracleWorld (b2yPartyIn b₁ lbl perm)).map
+        fun res => res.1 i).bind fun v => ProbComp.eval (D v)) ≤ 0
+    rw [b2yProtocol_partyView_eq b₀ lbl perm i, b2yProtocol_partyView_eq b₁ lbl perm i, hin, hout]
+    exact (Game.advantage_self _).le
+
+/-- Concrete `B2Y` real execution game under a shared `{0, 1}` garbler-material sampler
+`sampleGarbler : ProbComp ((Fin k → Bool → L) × BitString k)`. -/
+@[expose] noncomputable def b2ySetupRealGame (k : ℕ) (L : Type) [AddCommGroup L] [Fintype L]
+    (sampleGarbler : ProbComp ((Fin k → Bool → L) × BitString k))
+    (I : Finset (Fin 3)) (b : RSS3Share (BitString k))
+    (D : JointDistinguisher (b2ySchedule k L) (B2YIn k L) (B2YCoins k L) (B2YOut k L) I)
+    (_n : ℕ) : Game :=
+  (ProbComp.eval sampleGarbler).bind fun gp =>
+    ((b2yProtocol k L).realJoint noOracleWorld I (b2yPartyIn b gp.1 gp.2)).bind
+      fun r => ProbComp.eval (D r)
+
+/-- **Concrete `0`-error evaluator secret privacy of `B2Y` under uniform shared garbler setup:**
+when garblers `P₀, P₁` sample `(lbl, perm)` uniformly, evaluator `P₂` (`I = {2}`) has `0`
+advantage distinguishing any two sharings `b₀, b₁` agreeing on `partyHold b 2`, hiding `b 1` and
+`reconstruct b` (unlike fixed `perm = 0`, see `advantage_b2yFixedZeroPerm_evaluator_eq_one`). -/
+theorem b2ySetup_evaluator_inputIndistinguishableWithin {k : ℕ} {L : Type} [AddCommGroup L]
+    [Fintype L] (b₀ b₁ : RSS3Share (BitString k)) (hhold : partyHold b₀ 2 = partyHold b₁ 2)
+    {Resource : Type*}
+    (Within : ℕ → Resource → JointDistinguisher (b2ySchedule k L) (B2YIn k L) (B2YCoins k L)
+      (B2YOut k L) ({2} : Finset (Fin 3)) → Prop) :
+    Game.IndistinguishableWithin
+      (b2ySetupRealGame k L (ProbComp.uniform ((Fin k → Bool → L) × BitString k))
+        ({2} : Finset (Fin 3)) b₀)
+      (b2ySetupRealGame k L (ProbComp.uniform ((Fin k → Bool → L) × BitString k))
+        ({2} : Finset (Fin 3)) b₁)
+      Within (fun _ _ => 0) :=
+  fun _ _ D _ => by
+    let lift2 : PartyView (B2YIn k L) (B2YCoins k L) (b2ySchedule k L) 2 × (Fin k → L × Bool) →
+        (((i : ({2} : Finset (Fin 3))) →
+          PartyView (B2YIn k L) (B2YCoins k L) (b2ySchedule k L) i) ×
+          ((i : Fin 3) → B2YOut k L i)) :=
+      fun p =>
+        (fun ⟨i, hi⟩ =>
+          cast (congrArg (PartyView (B2YIn k L) (B2YCoins k L) (b2ySchedule k L))
+            (Finset.mem_singleton.mp hi).symm) p.1,
+         fun i => match i with | 0 => () | 1 => () | 2 => p.2)
+    have hjoint : ∀ (b : RSS3Share (BitString k)) (gp : (Fin k → Bool → L) × BitString k),
+        (b2yProtocol k L).realJoint noOracleWorld ({2} : Finset (Fin 3))
+          (b2yPartyIn b gp.1 gp.2) =
+        (((b2yProtocol k L).evalWith noOracleWorld (b2yPartyIn b gp.1 gp.2)).map
+          fun res => (res.1 2, res.2 2)).map lift2 := fun b gp => by
+      rw [Protocol.realJoint, PMF.map_comp]
+      refine congrArg (PMF.map · _) (funext fun res => Prod.ext (funext fun ⟨i, hi⟩ => ?_)
+        (funext fun i => ?_))
+      · have hi2 : i = 2 := Finset.mem_singleton.mp hi
+        subst hi2
+        rfl
+      · fin_cases i <;> rfl
+    have hev : ∀ b : RSS3Share (BitString k),
+        b2ySetupRealGame k L (ProbComp.uniform ((Fin k → Bool → L) × BitString k))
+          ({2} : Finset (Fin 3)) b D 0 =
+        ((PMF.uniformOfFintype ((Fin k → L × Bool) × (Fin k → Bool → L × Bool))).map
+          fun ⟨act, pad⟩ => (b2ySimView k L 2 (partyHold b 2) act pad, act)).bind
+          fun p => ProbComp.eval (D (lift2 p)) := fun b => by
+      dsimp only [b2ySetupRealGame]
+      rw [ProbComp.eval_uniform]
+      simp_rw [hjoint b, PMF.bind_map _ lift2]
+      rw [← PMF.bind_bind, b2yProtocol_evaluator_uniform b]
+      rfl
+    change Game.advantage
+      (b2ySetupRealGame k L (ProbComp.uniform ((Fin k → Bool → L) × BitString k))
+        ({2} : Finset (Fin 3)) b₀ D 0)
+      (b2ySetupRealGame k L (ProbComp.uniform ((Fin k → Bool → L) × BitString k))
+        ({2} : Finset (Fin 3)) b₁ D 0) ≤ 0
+    rw [hev b₀, hev b₁, hhold]
+    exact (Game.advantage_self _).le
 
 /-- Distributional real game exposing party `i`'s `A2B` mask, carry-gate triples, own refresh coin
 `d i`, and the output sharing `a2bShare x m α β` (from `a2b_carryView_eq_uniform`; this is not a
@@ -646,20 +764,16 @@ theorem advantage_trunc2TwoParty_eq_one {R : Type} [AddCommGroup R] [Fintype R] 
     Game.advantage
       (trunc2TwoPartyRealGame x₀ i j (trunc2TwoPartyDist R i j (reconstruct x₀)) n)
       (trunc2TwoPartyRealGame x₁ i j (trunc2TwoPartyDist R i j (reconstruct x₀)) n) = 1 := by
-  have hev : ∀ (m : ℕ) (x : RSS3Share R),
-      trunc2TwoPartyRealGame x i j (trunc2TwoPartyDist R i j (reconstruct x₀)) m =
-        PMF.pure (decide (reconstruct x = reconstruct x₀)) := fun _ x => by
-    simp only [trunc2TwoPartyRealGame, trunc2TwoPartyDist, PMF.bind_map, Function.comp_def,
-      ProbComp.eval_pure]
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun r _ => ?_
-    rw [reconstructTwo_partyHold r hij, add_sub_cancel_right]
-  rw [hev n x₀, hev n x₁, decide_eq_true rfl, decide_eq_false hne.symm]
-  exact Game.advantage_pure_of_ne (by decide)
+  refine Game.advantage_eq_one_of_support Bool.false_ne_true.symm (fun b hb => ?_) fun b hb => ?_
+  · supp_cases hb [trunc2TwoPartyRealGame, trunc2TwoPartyDist]
+    simp [reconstructTwo_partyHold _ hij]
+  · supp_cases hb [trunc2TwoPartyRealGame, trunc2TwoPartyDist]
+    simp [reconstructTwo_partyHold _ hij, hne.symm]
 
 /-- Explicit `2`-of-`3` (`I = {1, 2}`) distinguisher for `b2yProtocol` that combines `P₁`'s
 garbled-table ciphertext with `P₂`'s one-time pad on the flipped selection bit
-`!(P₁.input.snd j₀)` to unmask the inactive wire label at bit `j₀`, checking equality with
-`target`. -/
+`!(P₁.input.fst.snd j₀)` to unmask the inactive wire label at bit `j₀` directly from the OT
+transcripts, checking equality with `target`. -/
 def b2yTwoPartyDist (k : ℕ) (L : Type) [AddCommGroup L] [DecidableEq L]
     (j₀ : Fin k) (target : L) :
     JointDistinguisher (b2ySchedule k L) (B2YIn k L) (B2YCoins k L) (B2YOut k L)
@@ -669,49 +783,113 @@ def b2yTwoPartyDist (k : ℕ) (L : Type) [AddCommGroup L] [DecidableEq L]
       views ⟨1, by decide⟩
     let view2 : PartyView (B2YIn k L) (B2YCoins k L) (b2ySchedule k L) 2 :=
       views ⟨2, by decide⟩
-    let (_, b1) := view1.input
+    let ((_, b2), _) := view1.input
     let (ctFn, _) := view1.received
     let (_, padFn, _) := view2.received
     let ct : Fin k → Bool → L × Bool := ctFn rfl
     let pad : Fin k → Bool → L × Bool := padFn rfl
-    let d : Bool := !(b1 j₀)
+    let d : Bool := !(b2 j₀)
     let (labelVal, _) := ct j₀ d - pad j₀ d
     pure (decide (labelVal = target))
 
-/-- **Exact advantage-`1` recovery for `2`-of-`3` `B2Y` (`t = 1` threshold sharpness):** pooling
-`P₁` and `P₂` (`I = {1, 2}`) distinguishes two label tables `lbl₀, lbl₁` differing on the inactive
-bit `!(reconstruct b j₀)` with exact advantage `1` via `b2yTwoPartyDist`. Together with
-`b2yProtocol_inputIndistinguishableWithin` (which proves `0` advantage for `∅`, `{1}`, `{2}` when
-active labels match), this shows `I.card ≤ 1` is sharp. -/
+/-- **Exact advantage-`1` inactive-label transcript recovery for `2`-of-`3` `B2Y`:** pooling `P₁`
+and `P₂`'s received OT transcripts (`I = {1, 2}`) distinguishes two label tables `lbl₀, lbl₁`
+differing on the inactive bit `!(reconstruct b j₀)` with exact advantage `1` via `b2yTwoPartyDist`,
+whereas evaluator-only coalitions `I = ∅` and `I = {2}` have `0` advantage when active labels match
+(`b2yProtocol_inputIndistinguishableWithin`). -/
 theorem advantage_b2yTwoParty_eq_one {k : ℕ} {L : Type} [AddCommGroup L] [Fintype L]
     [DecidableEq L] (b : RSS3Share (BitString k)) (lbl₀ lbl₁ : Fin k → Bool → L)
     (perm : BitString k) (j₀ : Fin k)
     (hne : lbl₀ j₀ (!(reconstruct b j₀)) ≠ lbl₁ j₀ (!(reconstruct b j₀))) (n : ℕ) :
-    let inp₀ : (i : Fin 3) → B2YIn k L i := fun i => match i with
-      | 0 => (partyHold b 0, (lbl₀, perm)) | 1 => partyHold b 1 | 2 => partyHold b 2
-    let inp₁ : (i : Fin 3) → B2YIn k L i := fun i => match i with
-      | 0 => (partyHold b 0, (lbl₁, perm)) | 1 => partyHold b 1 | 2 => partyHold b 2
+    let inp₀ := b2yPartyIn b lbl₀ perm
+    let inp₁ := b2yPartyIn b lbl₁ perm
     let D := b2yTwoPartyDist k L j₀ (lbl₀ j₀ (!(reconstruct b j₀)))
     Game.advantage
       (jointRealGame (b2yProtocol k L) noOracleWorld ({1, 2} : Finset (Fin 3)) inp₀ D n)
       (jointRealGame (b2yProtocol k L) noOracleWorld ({1, 2} : Finset (Fin 3)) inp₁ D n) = 1 := by
-  intro inp₀ inp₁ D
-  have hev : ∀ (lbl : Fin k → Bool → L),
-      let inp : (i : Fin 3) → B2YIn k L i := fun i => match i with
-        | 0 => (partyHold b 0, (lbl, perm)) | 1 => partyHold b 1 | 2 => partyHold b 2
-      jointRealGame (b2yProtocol k L) noOracleWorld ({1, 2} : Finset (Fin 3)) inp D n =
-        PMF.pure (decide (lbl j₀ (!(reconstruct b j₀)) = lbl₀ j₀ (!(reconstruct b j₀)))) := by
-    intro lbl inp
-    dsimp only [jointRealGame, D]
-    rw [Protocol.realJoint, Protocol.evalWith_eq, PMF.bind_map, PMF.bind_bind]
-    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun _ _ => ?_
-    rw [stepsEvalWith_noOracle_eq_pure, PMF.pure_map, PMF.pure_bind]
-    have hbit : b 1 j₀ + (b 0 j₀ + !(b 2 j₀)) = !(reconstruct b j₀) := by
-      change b 1 j₀ + (b 0 j₀ + !(b 2 j₀)) = !(b 0 j₀ + b 1 j₀ + b 2 j₀)
-      cases b 0 j₀ <;> cases b 1 j₀ <;> cases b 2 j₀ <;> rfl
-    simp [b2yTwoPartyDist, b2yProtocol, stepsExecDet, partyHold, inp, hbit]
-  rw [hev lbl₀, hev lbl₁, decide_eq_true rfl, decide_eq_false hne.symm]
-  exact Game.advantage_pure_of_ne (by decide)
+  have hbit : b 1 j₀ + (b 0 j₀ + !(b 2 j₀)) = !(reconstruct b j₀) := by
+    change b 1 j₀ + (b 0 j₀ + !(b 2 j₀)) = !(b 0 j₀ + b 1 j₀ + b 2 j₀)
+    cases b 0 j₀ <;> cases b 1 j₀ <;> cases b 2 j₀ <;> rfl
+  refine Game.advantage_eq_one_of_support Bool.false_ne_true.symm (fun c hc => ?_) fun c hc => ?_
+  · supp_cases hc [jointRealGame, Protocol.realJoint, Protocol.evalWith_eq,
+      stepsEvalWith_noOracle_eq_pure, PMF.pure_map] with ⟨_, ⟨_, ⟨_, _, rfl⟩, rfl⟩, hc⟩
+    simpa [b2yTwoPartyDist, b2yProtocol, stepsExecDet, b2yPartyIn, partyHold, hbit] using hc
+  · supp_cases hc [jointRealGame, Protocol.realJoint, Protocol.evalWith_eq,
+      stepsEvalWith_noOracle_eq_pure, PMF.pure_map] with ⟨_, ⟨_, ⟨_, _, rfl⟩, rfl⟩, hc⟩
+    simpa [b2yTwoPartyDist, b2yProtocol, stepsExecDet, b2yPartyIn, partyHold, hbit,
+      hne.symm] using hc
+
+/-- Explicit single-party (`P₁`) distinguisher on `PartyView ... 1` recovering `b 0 j₀` from an
+unmasked (`pad = 0`) OT ciphertext `(ct j₀ false).2 + perm j₀ + b 1 j₀`. -/
+@[expose] def b2yZeroPadDist (k : ℕ) (L : Type) (j₀ : Fin k) (target : Bool) :
+    PartyView (B2YIn k L) (B2YCoins k L) (b2ySchedule k L) 1 → ProbComp Bool :=
+  fun view1 =>
+    let ((b1, _), (_, perm)) := view1.input
+    let (ctFn, _) := view1.received
+    let bit := (ctFn rfl j₀ false).2 + perm j₀ + b1 j₀
+    pure (decide (bit = target))
+
+/-- **Exact advantage-`1` `b 0`-leakage to garbler `P₁` under zero OT pad:** when `P₀`'s one-time
+pad coin is deterministically `0`, corrupted garbler `P₁` alone (`i = 1`, holding `(lbl, perm)` and
+`(b 1, b 2)`) recovers `b 0 j₀` and distinguishes `b₀ 0 j₀ ≠ b₁ 0 j₀` with exact advantage `1`
+(separating degenerate zero-pad execution from `b2yPartyView_garbler_inputIndistinguishableWithin`).
+-/
+theorem advantage_b2yZeroPad_garblerOne_eq_one {k : ℕ} {L : Type} [AddCommGroup L] [Fintype L]
+    (b₀ b₁ : RSS3Share (BitString k)) (lbl : Fin k → Bool → L) (perm : BitString k)
+    (j₀ : Fin k) (hne : b₀ 0 j₀ ≠ b₁ 0 j₀) (n : ℕ) :
+    let zeroPad : (j : Fin 3) → ProbComp (B2YCoins k L j) := fun j => match j with
+      | 0 => pure 0 | 1 => pure () | 2 => pure ()
+    let D := b2yZeroPadDist k L j₀ (b₀ 0 j₀)
+    Game.advantage
+      (b2yPartyViewGame k L zeroPad 1 (b2yPartyIn b₀ lbl perm) D n)
+      (b2yPartyViewGame k L zeroPad 1 (b2yPartyIn b₁ lbl perm) D n) = 1 := by
+  intro zeroPad D
+  let c0 : (j : Fin 3) → B2YCoins k L j := fun j => match j with | 0 => 0 | 1 => () | 2 => ()
+  have hpi : ProbComp.eval (OracleComp.pi zeroPad) = PMF.pure c0 := by
+    rw [show zeroPad = fun j => pure (c0 j) from funext fun j => by fin_cases j <;> rfl,
+      ProbComp.eval_pi_pure]
+  have hxor (x y : Bool) : (perm j₀ + (y + (x + false))) + perm j₀ + y = x := by
+    cases x <;> cases y <;> cases perm j₀ <;> rfl
+  refine Game.advantage_eq_one_of_support Bool.false_ne_true.symm (fun c hc => ?_) fun c hc => ?_
+  · simp only [b2yPartyViewGame, D, Protocol.evalWith_eq, hpi, stepsEvalWith_noOracle_eq_pure,
+      PMF.pure_bind, PMF.pure_map] at hc
+    simpa [b2yZeroPadDist, b2yProtocol, stepsExecDet, b2yPartyIn, partyHold, c0, hxor] using hc
+  · simp only [b2yPartyViewGame, D, Protocol.evalWith_eq, hpi, stepsEvalWith_noOracle_eq_pure,
+      PMF.pure_bind, PMF.pure_map] at hc
+    simpa [b2yZeroPadDist, b2yProtocol, stepsExecDet, b2yPartyIn, partyHold, c0, hxor,
+      hne.symm] using hc
+
+/-- Evaluator (`I = {2}`) output-color distinguisher reading `(r.2 2 j₀).2` against `target`,
+witnessing secret leakage when `perm = 0` is fixed instead of uniformly sampled. -/
+@[expose] def b2yEvaluatorColorDist (k : ℕ) (L : Type) (j₀ : Fin k) (target : Bool) :
+    JointDistinguisher (b2ySchedule k L) (B2YIn k L) (B2YCoins k L) (B2YOut k L)
+      ({2} : Finset (Fin 3)) :=
+  fun r => pure (decide ((r.2 2 j₀).2 = target))
+
+/-- **Exact advantage-`1` secret leakage to evaluator `P₂` under fixed `perm = 0`:** when garbler
+material is deterministically `(lbl, 0)` instead of uniformly sampled, evaluator `P₂`'s output
+color bit at `j₀` equals `reconstruct b j₀` in the clear, distinguishing
+`reconstruct b₀ j₀ ≠ reconstruct b₁ j₀` with exact advantage `1` (separating fixed `perm = 0`
+from `b2ySetup_evaluator_inputIndistinguishableWithin`). -/
+theorem advantage_b2yFixedZeroPerm_evaluator_eq_one {k : ℕ} {L : Type} [AddCommGroup L] [Fintype L]
+    (b₀ b₁ : RSS3Share (BitString k)) (lbl : Fin k → Bool → L) (j₀ : Fin k)
+    (hne : reconstruct b₀ j₀ ≠ reconstruct b₁ j₀) (n : ℕ) :
+    let D := b2yEvaluatorColorDist k L j₀ (reconstruct b₀ j₀)
+    Game.advantage
+      (b2ySetupRealGame k L (pure (lbl, 0)) ({2} : Finset (Fin 3)) b₀ D n)
+      (b2ySetupRealGame k L (pure (lbl, 0)) ({2} : Finset (Fin 3)) b₁ D n) = 1 := by
+  have hbit (b : RSS3Share (BitString k)) : b 1 j₀ + (b 0 j₀ + b 2 j₀) = reconstruct b j₀ := by
+    change b 1 j₀ + (b 0 j₀ + b 2 j₀) = b 0 j₀ + b 1 j₀ + b 2 j₀
+    abel
+  refine Game.advantage_eq_one_of_support Bool.false_ne_true.symm (fun c hc => ?_) fun c hc => ?_
+  · supp_cases hc [b2ySetupRealGame, Protocol.realJoint, Protocol.evalWith_eq,
+      stepsEvalWith_noOracle_eq_pure, b2yEvaluatorColorDist]
+    simp [b2yProtocol, stepsExecDet, Protocol.outputOfView, Steps.outputAt, b2yPartyIn,
+      partyHold, hbit]
+  · supp_cases hc [b2ySetupRealGame, Protocol.realJoint, Protocol.evalWith_eq,
+      stepsEvalWith_noOracle_eq_pure, b2yEvaluatorColorDist]
+    simp [b2yProtocol, stepsExecDet, Protocol.outputOfView, Steps.outputAt, b2yPartyIn,
+      partyHold, hbit, hne.symm]
 
 /-- Distinguisher for degenerate zero-mask `Trunc2` (`rShare = 0`), reading the opened secret
 `v.2` directly against `target`. -/
@@ -727,14 +905,10 @@ theorem advantage_trunc2ZeroMask_eq_one {R : Type} [AddCommGroup R] [DecidableEq
       (trunc2ViewNoisyRealGame x₀ i (PMF.pure 0) (trunc2ZeroMaskDist R (reconstruct x₀)) n)
       (trunc2ViewNoisyRealGame x₁ i (PMF.pure 0) (trunc2ZeroMaskDist R (reconstruct x₀)) n) =
       1 := by
-  have hev : ∀ (x : RSS3Share R),
-      trunc2ViewNoisyRealGame x i (PMF.pure 0) (trunc2ZeroMaskDist R (reconstruct x₀)) n =
-        PMF.pure (decide (reconstruct x = reconstruct x₀)) := fun x => by
-    simp only [trunc2ViewNoisyRealGame, trunc2ZeroMaskDist, PMF.pure_map, PMF.pure_bind,
-      ProbComp.eval_pure, reconstruct, Pi.zero_apply, add_zero]
-    rfl
-  rw [hev x₀, hev x₁, decide_eq_true rfl, decide_eq_false hne.symm]
-  exact Game.advantage_pure_of_ne (by decide)
+  have h0 : reconstruct (0 : RSS3Share R) = 0 := by simp [reconstruct]
+  refine Game.advantage_eq_one_of_support Bool.false_ne_true.symm (fun b hb => ?_) fun b hb => ?_
+  · simpa [trunc2ViewNoisyRealGame, trunc2ZeroMaskDist, h0] using hb
+  · simpa [trunc2ViewNoisyRealGame, trunc2ZeroMaskDist, h0, hne.symm] using hb
 
 /-- Explicit single-party (`P₂`) distinguisher for `b2aProtocol`, checking whether `(r.2 2).2`
 (`P₂`'s second output component in `r.2`, equal to the reshared element `z₀` received from `P₀`)

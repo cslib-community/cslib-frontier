@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Computational.BBSPlusSig.Security.OracleHops
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -233,7 +233,7 @@ private def bbsRedExps {q r qMax : ℕ} (m : BBSMask6 q r) (es : Fin qMax → ZM
     (List.ofFn fun i : Fin qMax => (es i).val)
 
 /-- Build a `BBSRedEnv` from structured `ZMod q` masks `m : BBSMask6` and tape `es`. -/
-noncomputable def bbsRedEnvOfVecs (P : DecodablePairingGroupFamily) (r n : ℕ)
+noncomputable def bbsRedEnvOfVecs (P : BiDecodablePairingGroupFamily) (r n : ℕ)
     (d : P.G₀.Desc) (qMax : ℕ) (x : ZMod (P.G₀.order d))
     (b : Bool) (jStar : ℕ) (m : BBSMask6 (P.G₀.order d) r)
     (es : Fin qMax → ZMod (P.G₀.order d)) : BBSRedEnv P.toPairingGroupFamily :=
@@ -242,7 +242,7 @@ noncomputable def bbsRedEnvOfVecs (P : DecodablePairingGroupFamily) (r n : ℕ)
     (bbsRedExps m es)
 
 /-- Fiber-reparameterized `BBSRedEnv` inducing the exact key-exponent tuple `w`. -/
-@[expose] noncomputable def bbsRedFiberEnv (P : DecodablePairingGroupFamily) (r n : ℕ)
+@[expose] noncomputable def bbsRedFiberEnv (P : BiDecodablePairingGroupFamily) (r n : ℕ)
     (d : P.G₀.Desc) {qMax : ℕ} (x : ZMod (P.G₀.order d)) (b : Bool) (jStar : ℕ)
     {fVal : ZMod (P.G₀.order d)} (hf : fVal ≠ 0)
     (bg b₀ : ZMod (P.G₀.order d)) (bs : Fin r → ZMod (P.G₀.order d))
@@ -254,7 +254,7 @@ noncomputable def bbsRedEnvOfVecs (P : DecodablePairingGroupFamily) (r n : ℕ)
     ⟨bg, φ bg w.w₀, b₀, φ b₀ w.w₁, bs, fun i => φ (bs i) (w.wi i)⟩ es
 
 /-- Running the forger under `bbsRedHandler P r env` and evaluating `bbsQsdhWin ∘ bbsRedPost`. -/
-noncomputable def bbsRedRunGame (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+noncomputable def bbsRedRunGame (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
     (r : ℕ) (adversary : Forger) (x : ZMod (P.G₀.order d))
     (env : BBSRedEnv P.toPairingGroupFamily) : Game :=
   ((ProbOracleComp.runWith (fun req st => ProbComp.eval (bbsRedHandler P r env req st))
@@ -262,7 +262,7 @@ noncomputable def bbsRedRunGame (P : DecodablePairingGroupFamily) (d : P.G₀.De
     Prod.fst).map fun forged => bbsQsdhWin P.toPairingGroupFamily d x (bbsRedPost P r env forged)
 
 /-- Mode-`b` branch of the idealized uniform-exponent reduction game. -/
-noncomputable def bbsQsdhIdealVecBranch (P : DecodablePairingGroupFamily)
+noncomputable def bbsQsdhIdealVecBranch (P : BiDecodablePairingGroupFamily)
     (r n : ℕ) (d : P.G₀.Desc) (qMax : ℕ) (adversary : Forger) (b : Bool) : Game :=
   let q := P.G₀.order d
   (PMF.uniformOfFintype (ZMod q)).bind fun x =>
@@ -271,7 +271,7 @@ noncomputable def bbsQsdhIdealVecBranch (P : DecodablePairingGroupFamily)
         bbsRedRunGame P d r adversary x (bbsRedEnvOfVecs P r n d qMax x b jStar.val m7.masks m7.es)
 
 /-- Rewriting `bbsQsdhIdealVecBranch` with `es` sampled before `BBSMask6`. -/
-theorem bbsQsdhIdealVecBranch_eq_es_bind (P : DecodablePairingGroupFamily)
+theorem bbsQsdhIdealVecBranch_eq_es_bind (P : BiDecodablePairingGroupFamily)
     (r n : ℕ) (d : P.G₀.Desc) (qMax : ℕ) (adversary : Forger) (b : Bool) :
     let q := P.G₀.order d
     bbsQsdhIdealVecBranch P r n d qMax adversary b =
@@ -287,7 +287,7 @@ theorem bbsQsdhIdealVecBranch_eq_es_bind (P : DecodablePairingGroupFamily)
   relabel_uniform ← (bbsRedTupleEsSwapEquiv q r qMax) with p
 
 /-- Full idealized uniform-exponent reduction game sampling the mode bit `b` uniformly. -/
-noncomputable def bbsQsdhIdealVecGame (P : DecodablePairingGroupFamily)
+noncomputable def bbsQsdhIdealVecGame (P : BiDecodablePairingGroupFamily)
     (r n : ℕ) (d : P.G₀.Desc) (qMax : ℕ) (adversary : Forger) : Game :=
   let q := P.G₀.order d
   (PMF.uniformOfFintype (ZMod q)).bind fun x =>
@@ -334,7 +334,7 @@ private theorem list_drop_take_of_three_ofFn (a b c d : ℕ) {m1 m2 m3 : ℕ}
   exact ⟨rfl, rfl, rfl, rfl, by rw [hdr4, List.take_left' (by simp)],
     by rw [hdrM1, List.take_left' (by simp)], by rw [hdrM2, List.take_of_length_le (by simp)]⟩
 
-private theorem bbsRedPrepareEnv_ofFn_eq (P : DecodablePairingGroupFamily) (r n : ℕ)
+private theorem bbsRedPrepareEnv_ofFn_eq (P : BiDecodablePairingGroupFamily) (r n : ℕ)
     (d : P.G₀.Desc) (qMax : ℕ) (x : ZMod (P.G₀.order d)) (b : Bool) (jStar : ℕ)
     (zs : Fin (qMax + 2 * r + 4) → ℕ) :
     let pk₁Word := P.G₁.encode d (x • P.G₁.generator d)
@@ -373,7 +373,7 @@ private theorem bbsRedPrepareEnv_ofFn_eq (P : DecodablePairingGroupFamily) (r n 
 
 /-- Statistical closeness of `bbsQsdhIdealVecGame` and `qsdhExperimentAt` on
 `bbsToQSDHAdversaryImpl`. -/
-theorem bbsQsdhExp_closeTo_vecGame (P : DecodablePairingGroupFamily) (r n : ℕ)
+theorem bbsQsdhExp_closeTo_vecGame (P : BiDecodablePairingGroupFamily) (r n : ℕ)
     (d : P.G₀.Desc) (qMax : ℕ) (adversary : Forger) :
     CloseTo (bbsQsdhIdealVecGame P r n d qMax adversary)
       (qsdhExperimentAt P.toPairingGroupFamily d qMax (bbsToQSDHAdversaryImpl P r adversary) n)
@@ -421,7 +421,7 @@ theorem bbsQsdhExp_closeTo_vecGame (P : DecodablePairingGroupFamily) (r n : ℕ)
       (fun v _ => CloseTo.refl (runVec x b jStar v))
 
 /-- Decomposing `2 * bbsQsdhIdealVecGame true` into the sum of its `false` and `true` branches. -/
-theorem qsdhIdealVecGame_two_mul_apply_true (P : DecodablePairingGroupFamily)
+theorem qsdhIdealVecGame_two_mul_apply_true (P : BiDecodablePairingGroupFamily)
     (r n : ℕ) (d : P.G₀.Desc) (qMax : ℕ) (adversary : Forger) :
     let branch := bbsQsdhIdealVecBranch P r n d qMax adversary
     (2 : ℝ≥0∞) * (bbsQsdhIdealVecGame P r n d qMax adversary) true =
@@ -441,7 +441,7 @@ theorem qsdhIdealVecGame_two_mul_apply_true (P : DecodablePairingGroupFamily)
 
 section FiberEnv
 
-variable (P : DecodablePairingGroupFamily) (r n : ℕ) (d : P.G₀.Desc) {qMax : ℕ}
+variable (P : BiDecodablePairingGroupFamily) (r n : ℕ) (d : P.G₀.Desc) {qMax : ℕ}
   (x : ZMod (P.G₀.order d))
 
 private theorem bbsRedEnvOfVecs_fields (b : Bool) (jStar : ℕ) (m : BBSMask6 (P.G₀.order d) r)
@@ -684,7 +684,11 @@ theorem bbsRedFiberEnv_post_win (b : Bool) (jStar : ℕ)
     (w : BBSKeyTuple (P.G₀.order d) r) (es : Fin qMax → ZMod (P.G₀.order d))
     {mStar : Fin r → ZMod (P.G₀.order d)} {aStar : P.G₀.Carrier d}
     {eStar sStar : ZMod (P.G₀.order d)}
+    (hx : x ≠ 0)
     (hfRoots : rootsProd x (bbsRedFiberEnv P r n d x b jStar hf bg b₀ bs w es).pre.fRoots = fVal)
+    (hg₀ : (bbsRedKeyParams P d w).g₀ ≠ 0)
+    (hh₀ : (bbsRedKeyParams P d w).h₀ ≠ 0)
+    (hh : ∀ i, (bbsRedKeyParams P d w).h i ≠ 0)
     (hver : Verify (bbsRedKeyParams P d w) (x • P.G₁.generator d) mStar ⟨aStar, eStar, sStar⟩)
     (hok :
       let env := bbsRedFiberEnv P r n d x b jStar hf bg b₀ bs w es
@@ -715,8 +719,17 @@ theorem bbsRedFiberEnv_post_win (b : Bool) (jStar : ℕ)
       ZMod.natCast_zmod_val, List.getD_eq_getElem?_getD, List.getElem?_ofFn, Fin.is_lt, ↓reduceDIte,
       Option.getD_some]
     exact bbsRed_mask_lin fVal x hf bg b₀ bs w sStar mStar
-  exact bbsRedPost_qsdhWin_of_verify P r n d (qMax := qMax) x b jStar _
+  exact bbsRedPost_qsdhWin_of_verify P r n d (qMax := qMax) x hx b jStar _
     (mStar := mStar) (aStar := aStar) (eStar := eStar) (sStar := sStar)
+    (by
+      change (bbsRedEnvParams _ d r x (rootsProd x env.pre.fRoots) env).g₀ ≠ 0
+      rwa [hfRoots, hparams])
+    (by
+      change (bbsRedEnvParams _ d r x (rootsProd x env.pre.fRoots) env).h₀ ≠ 0
+      rwa [hfRoots, hparams])
+    (by
+      change ∀ i, (bbsRedEnvParams _ d r x (rootsProd x env.pre.fRoots) env).h i ≠ 0
+      rwa [hfRoots, hparams])
     (by
       change Verify (bbsRedEnvParams _ d r x (rootsProd x env.pre.fRoots) env) _ _ _
       rw [hfRoots, hparams]
@@ -734,7 +747,7 @@ theorem bbsRedFiberEnv_post_win (b : Bool) (jStar : ℕ)
 end FiberEnv
 
 /-- Rewriting `bbsUniformWordGameType` as an average over `(x, es, w)` under the tape oracle. -/
-theorem bbsRed_evalType_pmf_eq (P : DecodablePairingGroupFamily)
+theorem bbsRed_evalType_pmf_eq (P : BiDecodablePairingGroupFamily)
     (d : P.G₀.Desc) (r n qMax : ℕ) (adversary : Forger)
     (hQ : BBSKeyQB P d r n qMax adversary) (isType1 : Bool) :
     let q := P.G₀.order d
@@ -745,22 +758,15 @@ theorem bbsRed_evalType_pmf_eq (P : DecodablePairingGroupFamily)
             (bbsTapeRun P n d x w es (bbsAdvAt P d n adversary x w) []).map
               (bbsWinType P d r (bbsRedKeyPK P d x w) x isType1) := by
   intro q
-  have h1 : bbsUniformWordGameType P d r adversary n isType1 =
-      (PMF.uniformOfFintype (ZMod q)).bind fun x =>
-        (PMF.uniformOfFintype (BBSKeyTuple q r)).bind fun w =>
-          (PMF.uniformOfFintype (Fin qMax → ZMod q)).bind fun es =>
-            (bbsTapeRun P n d x w es (bbsAdvAt P d n adversary x w) []).map
-              (bbsWinType P d r (bbsRedKeyPK P d x w) x isType1) := by
-    dsimp only [bbsUniformWordGameType]
-    relabel_uniform ← (bbsKeyTupleEquiv q r) with p
-    rcases p with ⟨x, w⟩
-    obtain ⟨hx, hvec⟩ := Prod.mk.inj ((bbsKeyTupleEquiv q r).symm_apply_apply (x, w))
-    rw [show (bbsKeyTupleEquiv q r) (x, w) 2 = x from hx,
-      show bbsKeyVecToTuple ((bbsKeyTupleEquiv q r) (x, w)) = w from hvec]
-    change (ProbOracleComp.runWith _ (bbsAdvAt P d n adversary x w) []).map _ = _
-    rw [← runWith_bbsTapeWord_eq_uniform P n d r _ x _ (hQ x w), PMF.map_bind]
-    rfl
-  rw [h1]
-  pmf_swap
+  rhl_swap right w before es
+  dsimp only [bbsUniformWordGameType]
+  relabel_uniform ← (bbsKeyTupleEquiv q r) with p
+  rcases p with ⟨x, w⟩
+  obtain ⟨hx, hvec⟩ := Prod.mk.inj ((bbsKeyTupleEquiv q r).symm_apply_apply (x, w))
+  rw [show (bbsKeyTupleEquiv q r) (x, w) 2 = x from hx,
+    show bbsKeyVecToTuple ((bbsKeyTupleEquiv q r) (x, w)) = w from hvec]
+  change (ProbOracleComp.runWith _ (bbsAdvAt P d n adversary x w) []).map _ = _
+  rw [← runWith_bbsTapeWord_eq_uniform P n d r _ x _ (hQ x w), PMF.map_bind]
+  rfl
 
 end Cslib.Crypto.BBSPlusSig.Internal

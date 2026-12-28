@@ -14,9 +14,12 @@ import CslibFrontier.Crypto.Computational.BGWBroadcastEnc
 import CslibFrontier.Crypto.Computational.Benaloh
 import CslibFrontier.Crypto.Computational.CocksIBE.Concrete
 import CslibFrontier.Crypto.Computational.OkamotoUchiyama.Concrete
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Protocols.BurmesterDesmedt
 import CslibFrontier.Crypto.Protocols.CatalanoFioreVC.Concrete
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -577,77 +580,115 @@ theorem blum21_failure_boundaries_decide :
       show u1.val.val = 1 by decide]
     decide +kernel
 
-/-- Concrete Blum-root key extraction (`extractKeyNat`) for quadratic residue `4`,
-`+1`-nonresidue `5`, and quadratic residue `16` modulo `21 = 3 * 7`. -/
+/-- Concrete Blum-root key extraction (`extractKeyNat` and `extractKey`) for quadratic residue `4`,
+`+1`-nonresidue `5`, and quadratic residue `16` modulo `21 = 3 * 7`, together with `none`
+rejection on non-unit `0`, prime factor `3`, `-1`-Jacobi residue `2`, out-of-range `21`, non-Blum
+factors `(5, 13)`, composite unrooted Blum-congruent factors `(15, 7)` and `(7, 15)` at `a = 2`,
+non-coprime factors `(3, 15)` at `a = 1` (non-square `45`, isolating `Nat.gcd 3 15 ≠ 1`) and
+`(3, 27)`, and malformed `msk` words. -/
 theorem extractKeyNat_21_witnesses :
-    extractKeyNat 3 7 4 = (true, 16) ∧ 16 ^ 2 % 21 = 4 ∧
-    extractKeyNat 3 7 5 = (false, 4) ∧ 4 ^ 2 % 21 = (21 - 5) % 21 ∧
-    extractKeyNat 3 7 16 = (true, 4) ∧ 4 ^ 2 % 21 = 16 := by
-  decide
+    extractKeyNat 3 7 4 = some (true, 16) ∧ 16 ^ 2 % 21 = 4 ∧
+    extractKeyNat 3 7 5 = some (false, 4) ∧ 4 ^ 2 % 21 = (21 - 5) % 21 ∧
+    extractKeyNat 3 7 16 = some (true, 4) ∧ 4 ^ 2 % 21 = 16 ∧
+    extractKeyNat 3 7 0 = none ∧
+    extractKeyNat 3 7 3 = none ∧
+    extractKeyNat 3 7 2 = none ∧
+    extractKeyNat 3 7 21 = none ∧
+    extractKeyNat 5 13 4 = none ∧
+    extractKeyNat 15 7 2 = none ∧
+    extractKeyNat 7 15 2 = none ∧
+    extractKeyNat 3 15 1 = none ∧
+    extractKeyNat 3 27 2 = none ∧
+    extractKey [] 4 = none ∧
+    extractKey [true] 4 = none := by
+  decide +kernel
 
-private theorem encryptBitNat_21_4_eq (k inv res : ℕ)
+private theorem encryptBitNat_21_eq (a k inv res : ℕ) (ha : a < 21)
     (hk : (k : ZMod 21) * (inv : ZMod 21) = 1) (hklt : k < 21)
-    (hres : (encryptBit (4 : ZMod 21) (unit21 k inv hk)).val = res) :
-    encryptBitNat 21 4 k = res := by
+    (hres : (encryptBit (a : ZMod 21) (unit21 k inv hk)).val = res) :
+    encryptBitNat 21 a k = res := by
   let d21 : Cslib.Crypto.ModulusDesc :=
     ⟨3, 7, by norm_num, by norm_num, by decide, by decide, by decide⟩
-  have h := encryptBitNat_eq_encryptBit_val d21 4 (unit21 k inv hk)
+  have h := encryptBitNat_eq_encryptBit_val d21 a (unit21 k inv hk)
   have hkval : ((unit21 k inv hk : (ZMod 21)ˣ) : ZMod 21).val = k :=
     ZMod.val_natCast_of_lt hklt
-  have h4val : (4 : ZMod 21).val = 4 := by decide
-  change encryptBitNat 21 (4 : ZMod 21).val ((unit21 k inv hk : (ZMod 21)ˣ) : ZMod 21).val =
-    (encryptBit (4 : ZMod 21) (unit21 k inv hk)).val at h
-  rw [h4val, hkval, hres] at h
+  have haval : (a : ZMod 21).val = a := ZMod.val_natCast_of_lt ha
+  change encryptBitNat 21 (a : ZMod 21).val ((unit21 k inv hk : (ZMod 21)ˣ) : ZMod 21).val =
+    (encryptBit (a : ZMod 21) (unit21 k inv hk)).val at h
+  rw [haval, hkval, hres] at h
   exact h
 
 /-- Concrete CRT-boundary decryption witness for `extractKey`, `encryptBitNat`, and `decrypt` at
 `N = 21`, `a = 4`, `r = 16`: both `t = 10` and `t = 11` satisfy `jacobiSym t 21 = -1` (`m = true`),
-`t = 10` decrypts to `true`, while `t = 11` satisfies `¬ IsUnit (1 + 16 * 2 : ZMod 21)`
-(`11 * 2 ≡ 1 mod 21`) and fails to `false`. -/
+`t = 10` decrypts to `some true`, while `t = 11` satisfies `¬ IsUnit (1 + 16 * 2 : ZMod 21)`
+(`11 * 2 ≡ 1 mod 21`) and rejects with `none` rather than silently returning `some false`. -/
 theorem crt_boundary_witness_21 :
     jacobiSym 10 21 = -1 ∧
     jacobiSym 11 21 = -1 ∧
-    decrypt (extractKey (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat
-        Turing.MultiTapeTM.encNat (3, 7)) 4)
-      (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encNat
-        (encryptBitNat 21 4 10, encryptBitNat 21 17 1)) = true ∧
-    decrypt (extractKey (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat
-        Turing.MultiTapeTM.encNat (3, 7)) 4)
-      (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encNat
-        (encryptBitNat 21 4 11, encryptBitNat 21 17 1)) = false ∧
+    ((extractKey (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat
+        Turing.MultiTapeTM.encNat (3, 7)) 4).bind fun sk =>
+      decrypt sk (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encNat
+        (encryptBitNat 21 4 10, encryptBitNat 21 17 1))) = some true ∧
+    ((extractKey (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat
+        Turing.MultiTapeTM.encNat (3, 7)) 4).bind fun sk =>
+      decrypt sk (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encNat
+        (encryptBitNat 21 4 11, encryptBitNat 21 17 1))) = none ∧
     (11 : ZMod 21) * 2 = 1 ∧
     ¬ IsUnit (1 + (16 : ZMod 21) * 2) := by
   have hex : extractKey (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat
-      Turing.MultiTapeTM.encNat (3, 7)) 4 = secretKey 21 true 16 := by
-    simp only [extractKey, Turing.MultiTapeTM.undelimit_encProd,
-      Turing.MultiTapeTM.dropDelimited_encProd, Turing.MultiTapeTM.ofBits_encNat]
-    rfl
-  have h10 : encryptBitNat 21 4 10 = 2 :=
-    encryptBitNat_21_4_eq 10 19 2 (by decide) (by decide) (by decide)
-  have h11 : encryptBitNat 21 4 11 = 19 :=
-    encryptBitNat_21_4_eq 11 2 19 (by decide) (by decide) (by decide)
-  refine ⟨by decide +kernel, by decide +kernel, ?_, ?_, by decide, ?_⟩
-  · rw [hex, h10]
-    simp only [decrypt, secretKey, encSecretKey, Turing.MultiTapeTM.undelimit_encProd,
-      Turing.MultiTapeTM.dropDelimited_encProd, Turing.MultiTapeTM.ofBits_encNat]
-    rw [decide_eq_true_eq,
-      show ((if Turing.MultiTapeTM.encBool true == [true] then 2 else encryptBitNat 21 17 1) +
-        2 * 16) % 21 = 13 from by decide]
+      Turing.MultiTapeTM.encNat (3, 7)) 4 = some (secretKey 21 true 16) := by
     decide +kernel
-  · rw [hex, h11]
-    simp only [decrypt, secretKey, encSecretKey, Turing.MultiTapeTM.undelimit_encProd,
-      Turing.MultiTapeTM.dropDelimited_encProd, Turing.MultiTapeTM.ofBits_encNat]
-    rw [decide_eq_false_iff_not,
-      show ((if Turing.MultiTapeTM.encBool true == [true] then 19 else encryptBitNat 21 17 1) +
-        2 * 16) % 21 = 9 from by decide]
+  have h10 : encryptBitNat 21 4 10 = 2 :=
+    encryptBitNat_21_eq 4 10 19 2 (by decide) (by decide) (by decide) (by decide)
+  have h11 : encryptBitNat 21 4 11 = 19 :=
+    encryptBitNat_21_eq 4 11 2 19 (by decide) (by decide) (by decide) (by decide)
+  have h17 : encryptBitNat 21 17 1 = 18 :=
+    encryptBitNat_21_eq 17 1 1 18 (by decide) (by decide) (by decide) (by decide)
+  refine ⟨by decide +kernel, by decide +kernel, ?_, ?_, by decide, ?_⟩
+  · rw [hex, Option.bind_some, h10, h17]
+    decide +kernel
+  · rw [hex, Option.bind_some, h11, h17]
     decide +kernel
   · rw [show (1 + (16 : ZMod 21) * 2) = (33 : ℕ) by norm_num, ZMod.isUnit_iff_coprime]
     decide
 
+/-- Positive and negative validation witnesses for `decrypt` and `decryptWord` at `N = 21`:
+valid `true`/`false` ciphertexts `(2, 18)` and `(5, 18)` decrypt to `some true` and `some false`
+under `secretKey 21 true 16` (and frame to `some []` on `[]` and `some [true, false]` under
+`decryptWord`), whereas zero non-units `(17 + 2 * 2) % 21 = 0`, prime-factor non-units
+`(20 + 2 * 2) % 21 = 3`, unreduced active or unused branch shifts `(2 + 21, 18)` and
+`(2, 18 + 21)`, non-canonical ciphertext/list framing, and malformed, non-unit, or even-modulus
+secret keys (including on the empty ciphertext `[]`) all reject with `none`. -/
+theorem decrypt_and_decryptWord_rejection_boundaries_21 :
+    let encPair := Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encNat
+    let encFrames := Turing.MultiTapeTM.encList Turing.MultiTapeTM.encBits
+    let sk16 := secretKey 21 true 16
+    let sk2 := secretKey 21 true 2
+    decrypt sk16 (encPair (2, 18)) = some true ∧
+    decrypt sk16 (encPair (5, 18)) = some false ∧
+    decrypt sk2 (encPair (17, 1)) = none ∧
+    decrypt sk2 (encPair (20, 20)) = none ∧
+    decrypt sk16 (encPair (2 + 21, 18)) = none ∧
+    decrypt sk16 (encPair (2, 18 + 21)) = none ∧
+    decrypt sk16 [true, false, true, true] = none ∧
+    decrypt [] (encPair (2, 18)) = none ∧
+    decrypt [true] (encPair (2, 18)) = none ∧
+    decrypt (secretKey 21 false 0) (encPair (2, 18)) = none ∧
+    decryptWord sk16 [] = some [] ∧
+    decryptWord sk16 (encFrames [encPair (2, 18), encPair (5, 18)]) = some [true, false] ∧
+    decryptWord sk16 (encFrames [encPair (2, 18), encPair (19, 18)]) = none ∧
+    decryptWord sk16 [true] = none ∧
+    decryptWord [] [] = none ∧
+    decryptWord [true] [] = none ∧
+    decryptWord (secretKey 21 false 0) [] = none ∧
+    decryptWord (secretKey 21 true 3) [] = none ∧
+    decryptWord (secretKey 20 true 3) [] = none := by
+  decide +kernel
+
 section Concrete
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
-open scoped NNReal
+open scoped NNReal ENNReal
 
 private def d437 : ModulusDesc :=
   ⟨19, 23, by norm_num, by norm_num, by decide, by decide, by decide⟩
@@ -763,6 +804,323 @@ example :
       rw [hd]; exact ⟨d2021.prime_p.one_lt, d2021.prime_q.one_lt, rfl⟩)
   simpa only [fixedModulusAdversary] using h.le.trans hle
 
+open Classical in
+/-- Positive full-`ControlProfile`-gated cutoff-`ε` instantiation of hoisted
+`indcpaControlWithin_cocksPKE`: fixing the universal overhead `ov : CksQRWrapperOverhead` before
+choosing a security parameter `n₀ ≥ 5`, a polynomially bounded target
+`B : Encryption.StageControlProfile`, and a Blum modulus generator `gen`, gating `ε` at `n = n₀`
+on the full `ControlProfile` (`tapes`, `states`, and pointwise `profile`) of
+`B_qr := ov.controlProfile B` exercises all eight hoisted overhead fields, preserves polynomial
+boundedness of `B_qr.profile`, and yields a non-trivial concrete IND-CPA bound
+`2 * ε n₀ (ov.controlProfile B) + 15 / 2 ^ n₀ < 1` (`23 / 32 < 1` at `n₀ = 5`, paired with the
+fixed-modulus negative breaks above for `d437` and `d2021`). -/
+example :
+    ∃ ov : CksQRWrapperOverhead,
+      ∀ (n₀ : ℕ), 5 ≤ n₀ →
+        ∀ (B : Encryption.StageControlProfile),
+          PolynomiallyBounded B.choose.profile →
+          PolynomiallyBounded B.guess.profile →
+          ∀ {gen : ℕ → ProbComp ModulusDesc},
+            let B_qr := ov.controlProfile B
+            let ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0 := fun n B' =>
+              if n = n₀ ∧ B'.tapes ≤ B_qr.tapes ∧ B'.states ≤ B_qr.states ∧
+                  ∀ m, B'.profile m ≤ B_qr.profile m then
+                1 / 8
+              else 1
+            (∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q) →
+            (∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size) →
+            Game.IndistinguishableWithin
+              (fun D n => qrRealGame (fun k => ProbComp.eval (gen k)) D n)
+              (fun D n => qrIdealGame (fun k => ProbComp.eval (gen k)) D n) WithinQRControl ε →
+            Game.IndistinguishableWithin
+              (fun A n => ProbComp.eval (Encryption.game (keyGen gen) encrypt A false n))
+              (fun A n => ProbComp.eval (Encryption.game (keyGen gen) encrypt A true n))
+              (Encryption.WithinStageControl encBool)
+              (fun n B₁ => 2 * ε n (ov.controlProfile B₁) + 15 / 2 ^ n) ∧
+            PolynomiallyBounded B_qr.profile ∧
+            2 * ε n₀ (ov.controlProfile B) + 15 / 2 ^ n₀ < 1 := by
+  obtain ⟨ov, htrans⟩ := indcpaControlWithin_cocksPKE
+  refine ⟨ov, fun n₀ hn₀ B hc hg gen hblum hsize hQR =>
+    ⟨htrans hblum hsize hQR, ov.polynomiallyBounded_profile hc hg, ?_⟩⟩
+  simp only [le_rfl, forall_const, and_self, ↓reduceIte]
+  have hpow : (2 : ℝ≥0) ^ 5 ≤ 2 ^ n₀ := pow_le_pow_right₀ (by norm_num) hn₀
+  have hdiv : (15 : ℝ≥0) / 2 ^ n₀ ≤ 15 / 2 ^ 5 :=
+    div_le_div_of_nonneg_left (by positivity) (by positivity) hpow
+  refine (add_le_add le_rfl hdiv).trans_lt ?_
+  norm_num
+
+/-- Positive and negative public-key validation and canonical-framing separation witness:
+`publicKey 21 4` passes `isValidPublicKey` and admits valid `-1`-Jacobi mask `some 10`, whereas
+malformed and non-canonical public keys (`[]`, `[false]`, `[false, false]`, trailing-zero
+`publicKey 21 4 ++ [false]`, non-unit `a = 3`, even modulus `22`) fail closed to `pure []` and
+never alias `publicKey 21 4`. -/
+example :
+    isValidPublicKey (publicKey 21 4) = true ∧
+    isValidPublicKey [] = false ∧
+    isValidPublicKey [false] = false ∧
+    isValidPublicKey [false, false] = false ∧
+    isValidPublicKey (publicKey 21 4 ++ [false]) = false ∧
+    isValidPublicKey (publicKey 21 3) = false ∧
+    isValidPublicKey (publicKey 22 5) = false ∧
+    encrypt 5 [] true = pure [] ∧
+    encrypt 5 (publicKey 21 4 ++ [false]) true = pure [] ∧
+    some 10 ∈ (ProbComp.eval (sampleJacobiSign true 5 21)).support ∧
+    ProbComp.eval (encrypt 5 (publicKey 21 4 ++ [false]) true) ≠
+      ProbComp.eval (encrypt 5 (publicKey 21 4) true) := by
+  have h10_pred : isJacobiSign 21 true 10 = true := by
+    simp only [isJacobiSign, expectedSign, Bool.and_eq_true, decide_eq_true_eq, ↓reduceIte]
+    exact ⟨⟨by decide, by decide⟩, by decide +kernel⟩
+  have h10_supp : some 10 ∈ (ProbComp.eval (sampleJacobiSign true 5 21)).support :=
+    some_mem_support_sampleJacobiSign h10_pred 5
+  have hsep : ProbComp.eval (encrypt 5 (publicKey 21 4 ++ [false]) true) ≠
+      ProbComp.eval (encrypt 5 (publicKey 21 4) true) := by
+    intro heq
+    have hct : encProd encNat encNat (encryptPairNat 21 4 10 10) ∈
+        (ProbComp.eval (encrypt 5 (publicKey 21 4) true)).support := by
+      rw [encrypt, show isValidPublicKey (publicKey 21 4) = true by decide +kernel]
+      simp only [↓reduceIte, publicKey, undelimit_encProd, dropDelimited_encProd, ofBits_encNat,
+        ProbComp.eval_bind, PMF.mem_support_bind_iff]
+      refine ⟨some 10, h10_supp, some 10, h10_supp, ?_⟩
+      simp only [Option.isSome_some, Bool.and_self, ↓reduceIte, Option.getD_some,
+        ProbComp.eval_pure, PMF.mem_support_pure_iff]
+    rw [← heq, show encrypt 5 (publicKey 21 4 ++ [false]) true = pure [] by
+        simp only [encrypt,
+          show isValidPublicKey (publicKey 21 4 ++ [false]) = false by decide +kernel,
+          Bool.false_eq_true, ↓reduceIte],
+      ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
+    have hlen := congrArg List.length hct
+    simp only [length_encProd, List.length_nil] at hlen
+    omega
+  exact ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel, by decide +kernel,
+    by simp only [encrypt, show isValidPublicKey [] = false by decide +kernel, Bool.false_eq_true,
+      ↓reduceIte],
+    by simp only [encrypt,
+      show isValidPublicKey (publicKey 21 4 ++ [false]) = false by decide +kernel,
+      Bool.false_eq_true, ↓reduceIte],
+    h10_supp, hsep⟩
+
+private theorem jacobiSymbol_eq_one_of_encryptBit_eq_one (d : ModulusDesc)
+    {b rUnit v : (ZMod (d.p * d.q))ˣ}
+    (hb : (b : ZMod (d.p * d.q)) = (rUnit : ZMod (d.p * d.q)) ^ 2)
+    (hbr : encryptBit (b : ZMod (d.p * d.q)) v = encryptBit (b : ZMod (d.p * d.q)) 1) :
+    jacobiSymbol d.p d.q v = 1 := by
+  have : NeZero (d.p * d.q) := ⟨Nat.mul_ne_zero d.prime_p.ne_zero d.prime_q.ne_zero⟩
+  have hfac : ((v : ZMod (d.p * d.q)) - 1) * ((v : ZMod (d.p * d.q)) - b) = 0 := by
+    have h0 : (encryptBit (b : ZMod (d.p * d.q)) v - encryptBit (b : ZMod (d.p * d.q)) 1) *
+        (v : ZMod (d.p * d.q)) = 0 := by rw [hbr, sub_self, zero_mul]
+    rw [encryptBit, encryptBit, Units.val_one, inv_one, Units.val_one, mul_one] at h0
+    have hmul : (v⁻¹ : (ZMod (d.p * d.q))ˣ) * (v : ZMod (d.p * d.q)) = 1 := by
+      rw [← Units.val_mul, inv_mul_cancel, Units.val_one]
+    linear_combination h0 - (b : ZMod (d.p * d.q)) * hmul
+  have hcop : d.p.Coprime d.q := (Nat.coprime_primes d.prime_p d.prime_q).mpr d.ne_pq
+  have hcrt := congrArg (ZMod.chineseRemainder hcop) hfac
+  simp only [map_mul, map_sub, map_one, map_zero] at hcrt
+  have hsqOf {p : ℕ} [Fact p.Prime] {u r : (ZMod p)ˣ}
+      (h : ((u : ZMod p) - 1) * ((u : ZMod p) - (r : ZMod p) ^ 2) = 0) : IsSquare u := by
+    rcases mul_eq_zero.mp h with h1 | h2
+    · exact (Units.ext (sub_eq_zero.mp h1) : u = 1) ▸ IsSquare.one
+    · exact ⟨r, Units.ext (by simpa only [Units.val_mul, pow_two] using sub_eq_zero.mp h2)⟩
+  refine jacobiSymbol_eq_one_of_isSquare d.p d.q
+    ((Cslib.ForMathlib.ZMod.isSquare_iff_unitsChineseRemainder hcop v).mpr
+      ⟨hsqOf (r := (Cslib.ForMathlib.ZMod.unitsChineseRemainder hcop rUnit).1) ?_,
+       hsqOf (r := (Cslib.ForMathlib.ZMod.unitsChineseRemainder hcop rUnit).2) ?_⟩)
+  · have h1 := congrArg Prod.fst hcrt
+    rwa [Prod.fst_mul, Prod.fst_sub, Prod.fst_sub, Prod.fst_one, Prod.fst_zero, hb, pow_two,
+      map_mul, Prod.fst_mul, ← pow_two, ← Cslib.ForMathlib.ZMod.coe_unitsChineseRemainder_fst,
+      ← Cslib.ForMathlib.ZMod.coe_unitsChineseRemainder_fst] at h1
+  · have h2 := congrArg Prod.snd hcrt
+    rwa [Prod.snd_mul, Prod.snd_sub, Prod.snd_sub, Prod.snd_one, Prod.snd_zero, hb, pow_two,
+      map_mul, Prod.snd_mul, ← pow_two, ← Cslib.ForMathlib.ZMod.coe_unitsChineseRemainder_snd,
+      ← Cslib.ForMathlib.ZMod.coe_unitsChineseRemainder_snd] at h2
+
+/-- Negative key-generation and Jacobi-mask support invariants on `d437`: trivial `r = 1` keypairs
+never lie in honest `keyGen` support, and `some 1` never lies in `sampleJacobiSign true` support. -/
+example :
+    (publicKey 437 1, secretKey 437 true 1) ∉
+      (ProbComp.eval (keyGen (fun _ => pure d437) 5)).support ∧
+    (publicKey 437 436, secretKey 437 false 1) ∉
+      (ProbComp.eval (keyGen (fun _ => pure d437) 5)).support ∧
+    some 1 ∉ (ProbComp.eval (sampleJacobiSign true 5 437)).support := by
+  have hno {pk : List Bool} {b : Bool}
+      (h : (pk, secretKey 437 b 1) ∈ (ProbComp.eval (keyGen (fun _ => pure d437) 5)).support) :
+      False := by
+    obtain ⟨d, _, _, rUnit, _, hnt, -, -, hpair⟩ := exists_keyGen_support h
+    have : Fact (1 < d.p * d.q) := ⟨d.one_lt_mul⟩
+    have hr1 : rUnit.val.val = 1 :=
+      (congrArg (fun x => x.2.2) (encSecretKey.injective (congrArg Prod.snd hpair))).symm
+    have : rUnit = 1 := Units.ext (ZMod.val_injective _ (by rw [hr1, Units.val_one, ZMod.val_one]))
+    exact hnt (by rw [this, one_pow])
+  refine ⟨hno, hno, fun h1 => ?_⟩
+  have hacc := isJacobiSign_of_some_mem_support_sampleJacobiSign h1
+  simp only [isJacobiSign, expectedSign, Bool.and_eq_true, decide_eq_true_eq, Nat.cast_one,
+    jacobiSym.one_left, ↓reduceIte] at hacc
+  omega
+
+/-- Negative ciphertext support invariant on `d437`: the `pk`-computable wrong-sign fallback
+ciphertext `encryptPairNat N a 1 1` never lies in honest `encrypt 5 pk true` support. -/
+example :
+    ∀ pk sk, (pk, sk) ∈ (ProbComp.eval (keyGen (fun _ => pure d437) 5)).support →
+      encProd encNat encNat
+        (encryptPairNat (ofBits (undelimit pk)) (ofBits (dropDelimited pk)) 1 1) ∉
+        (ProbComp.eval (encrypt 5 pk true)).support := by
+  intro pk sk hkeys hmem
+  obtain ⟨d, _, usePos, rUnit, aUnit, -, -, hrSq, hpair⟩ := exists_keyGen_support hkeys
+  obtain ⟨rfl, rfl⟩ := Prod.ext_iff.mp hpair
+  have : NeZero (d.p * d.q) := ⟨Nat.mul_ne_zero d.prime_p.ne_zero d.prime_q.ne_zero⟩
+  have : Fact (1 < d.p * d.q) := ⟨d.one_lt_mul⟩
+  unfold encrypt at hmem
+  split_ifs at hmem with hval
+  · simp only [publicKey, undelimit_encProd, dropDelimited_encProd, ofBits_encNat,
+      ProbComp.eval_bind, PMF.mem_support_bind_iff] at hmem
+    obtain ⟨t₁, ht₁, t₂, ht₂, hct⟩ := hmem
+    split_ifs at hct with hsome
+    · rcases t₁ with _ | u₁ <;> [simp at hsome; skip]
+      rcases t₂ with _ | u₂ <;> [simp at hsome; skip]
+      simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Option.getD_some] at hct
+      have hp := (encProd encNat encNat).injective hct
+      let u : ℕ := if usePos then u₁ else u₂
+      have huSupp : some u ∈ (ProbComp.eval (sampleJacobiSign true 5 (d.p * d.q))).support := by
+        cases usePos <;> assumption
+      have hacc := isJacobiSign_of_some_mem_support_sampleJacobiSign huSupp
+      simp only [isJacobiSign, Bool.and_eq_true, decide_eq_true_eq] at hacc
+      let v : (ZMod (d.p * d.q))ˣ := ZMod.unitOfCoprime u hacc.1.2
+      have hv : v.val.val = u := by rw [ZMod.coe_unitOfCoprime, ZMod.val_natCast_of_lt hacc.1.1]
+      let b : (ZMod (d.p * d.q))ˣ := if usePos then aUnit else -aUnit
+      have hbEq : (b : ZMod (d.p * d.q)) = (rUnit : ZMod (d.p * d.q)) ^ 2 := by
+        cases usePos <;>
+          simpa only [b, Bool.false_eq_true, ↓reduceIte, Units.val_neg] using hrSq.symm
+      have hbr : encryptBit (b : ZMod (d.p * d.q)) v = encryptBit (b : ZMod (d.p * d.q)) 1 := by
+        apply ZMod.val_injective
+        have h1val : (1 : (ZMod (d.p * d.q))ˣ).val.val = 1 := by simp [ZMod.val_one]
+        have hneg : (-aUnit.val).val = (d.p * d.q - aUnit.val.val % (d.p * d.q)) % (d.p * d.q) := by
+          have : NeZero (aUnit.val : ZMod (d.p * d.q)) := ⟨aUnit.ne_zero⟩
+          have hpos : 0 < aUnit.val.val :=
+            Nat.pos_of_ne_zero fun h => aUnit.ne_zero ((ZMod.val_eq_zero _).mp h)
+          rw [ZMod.val_neg_of_ne_zero, Nat.mod_eq_of_lt aUnit.val.val_lt,
+            Nat.mod_eq_of_lt (Nat.sub_lt (Nat.pos_of_ne_zero (NeZero.ne _)) hpos)]
+        cases usePos
+        · have h2 := congrArg Prod.snd hp
+          simp only [encryptPairNat, ← hneg] at h2
+          rw [show (b : ZMod (d.p * d.q)) = -aUnit.val by rfl, ← encryptBitNat_eq_encryptBit_val,
+            ← encryptBitNat_eq_encryptBit_val, hv, h1val]
+          exact h2.symm
+        · have h1 := congrArg Prod.fst hp
+          simp only [encryptPairNat] at h1
+          rw [show (b : ZMod (d.p * d.q)) = aUnit.val by rfl, ← encryptBitNat_eq_encryptBit_val,
+            ← encryptBitNat_eq_encryptBit_val, hv, h1val]
+          exact h1.symm
+      have hjac1 := jacobiSymbol_eq_one_of_encryptBit_eq_one d hbEq hbr
+      have hjacm1 : jacobiSymbol d.p d.q v = -1 := by
+        simpa only [jacobiSymbol_eq_jacobiSym, hv, expectedSign, ↓reduceIte] using hacc.2
+      omega
+    · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
+      have hlen := congrArg List.length hct
+      simp only [length_encProd, List.length_nil] at hlen
+      omega
+  · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmem
+    have hlen := congrArg List.length hmem
+    simp only [length_encProd, List.length_nil] at hlen
+    omega
+
+/-- Positive and negative public-key, encryption-support, and Blum-root extraction boundary
+witnesses: (1) valid `+1`-Jacobi keys `publicKey 21 4` and `publicKey 21 5` emit non-empty
+ciphertexts for both `m = false` and `m = true` at every `n : ℕ`; (2) square moduli `M * M` (e.g.
+`publicKey 9 2`) fail `isValidPublicKey` and evaluate `encrypt n (publicKey 9 2) m` to `pure []`
+for both `m = false` and `m = true` (blocking the `List.isEmpty` plaintext-bit leak);
+(3) `-1`-Jacobi residue `publicKey 21 2` is rejected by both `isValidPublicKey` and `extractKey`;
+and (4) composite Blum-congruent `(15, 7)` rejects unrooted `a = 2` with `none`, while rooted
+`a = 1` satisfies `extractKeyNat_sound` without flipping decrypted bits. -/
+example :
+    (∀ (n : ℕ) (m : Bool),
+      ∃ ct ∈ (ProbComp.eval (encrypt n (publicKey 21 4) m)).support, ct ≠ []) ∧
+    (∀ (n : ℕ) (m : Bool),
+      ∃ ct ∈ (ProbComp.eval (encrypt n (publicKey 21 5) m)).support, ct ≠ []) ∧
+    (∀ (M a n : ℕ) (m : Bool), encrypt n (publicKey (M * M) a) m = pure []) ∧
+    (∀ n : ℕ, ProbComp.eval (encrypt n (publicKey 9 2) true) = PMF.pure [] ∧
+      ProbComp.eval (encrypt n (publicKey 9 2) false) = PMF.pure []) ∧
+    isValidPublicKey (publicKey 21 2) = false ∧
+    extractKey (encProd encNat encNat (3, 7)) 2 = none ∧
+    extractKey (encProd encNat encNat (15, 7)) 2 = none ∧
+    (∀ (n : ℕ) (m : Bool) (ct : List Bool),
+      ct ∈ (ProbComp.eval (encrypt n (publicKey 105 1) m)).support →
+      decrypt (secretKey 105 true 1) ct ≠ some (!m)) := by
+  have hpk4 : isValidPublicKey (publicKey 21 4) = true := by decide +kernel
+  have hpk5 : isValidPublicKey (publicKey 21 5) = true := by decide +kernel
+  have hsq (M a n : ℕ) (m : Bool) : encrypt n (publicKey (M * M) a) m = pure [] := by
+    rw [encrypt, isValidPublicKey_publicKey_sq_eq_false]; rfl
+  have hext105 : extractKeyNat 15 7 1 = some (true, 1) := by decide +kernel
+  refine ⟨exists_ne_nil_mem_support_encrypt_of_isValidPublicKey hpk4,
+    exists_ne_nil_mem_support_encrypt_of_isValidPublicKey hpk5, hsq,
+    fun n => ⟨by rw [hsq 3 2 n true, ProbComp.eval_pure],
+      by rw [hsq 3 2 n false, ProbComp.eval_pure]⟩,
+    by decide +kernel, by decide +kernel, by decide +kernel,
+    fun n m ct hct => (extractKeyNat_sound hext105).2.2.2 n m hct⟩
+
+/-- Positive concrete `keyGen` and `cksDecryptErrorGame` decryption-error bounds: at `n = 5` on
+Blum modulus `d437` (`19 * 23 = 437`), `(publicKey 437 346, secretKey 437 true 116)` is a valid
+key pair in `keyGen` support (`116 ^ 2 % 437 = 346`), single-bit and word decryption failures are
+bounded by `9 / 32 < 1` and `bits.length * (9 / 32)`, and `cksDecryptErrorGame` on
+`fun _ => pure d437` has success probability at most `9 / 32 < 1` at `n = 5` for every
+`chooseMsg`. -/
+example :
+    (publicKey 437 346, secretKey 437 true 116) ∈
+      (ProbComp.eval (keyGen (fun _ => pure d437) 5)).support ∧
+    isValidPublicKey (publicKey 437 346) = true ∧
+    isValidSecretKey (secretKey 437 true 116) = true ∧
+    (∀ keys ∈ (ProbComp.eval (keyGen (fun _ => pure d437) 5)).support, ∀ m : Bool,
+      (ProbComp.eval (encrypt 5 keys.1 m)).toOuterMeasure {ct | decrypt keys.2 ct ≠ some m} ≤
+        ((9 / 32 : ℝ≥0) : ℝ≥0∞)) ∧
+    (∀ keys ∈ (ProbComp.eval (keyGen (fun _ => pure d437) 5)).support, ∀ bits : List Bool,
+      (ProbComp.eval (encryptWord 5 keys.1 bits)).toOuterMeasure
+        {ct | decryptWord keys.2 ct ≠ some bits} ≤
+        (bits.length : ℝ≥0∞) * ((9 / 32 : ℝ≥0) : ℝ≥0∞)) ∧
+    (∀ chooseMsg : ℕ → List Bool → ProbComp Bool,
+      (cksDecryptErrorGame (fun _ => pure d437) chooseMsg 5).succProbability ≤ (9 : ℝ≥0) / 32) ∧
+    (9 : ℝ≥0) / 32 < 1 := by
+  have hmod (w m v : ℕ) (hv : v < 2 ^ w) (hm : v < m) :
+      v ∈ (ProbComp.eval (ProbComp.sampleModNat w m)).support := by
+    rw [ProbComp.eval_sampleModNat, PMF.mem_support_map_iff]
+    exact ⟨⟨v, hv⟩, Cslib.Probability.PMF.mem_support_uniformOfFintype _, Nat.mod_eq_of_lt hm⟩
+  have hsupp : (publicKey 437 346, secretKey 437 true 116) ∈
+      (ProbComp.eval (keyGen (fun _ => pure d437) 5)).support := by
+    simp only [keyGen, sampleNontrivialUnit, d437, ProbComp.eval_bind, ProbComp.eval_pure,
+      ProbComp.eval_uniform, PMF.pure_bind, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+    refine ⟨true, Cslib.Probability.PMF.mem_support_uniformOfFintype _, 116,
+      ⟨1, hmod _ _ 1 (Nat.one_lt_two_pow (by omega)) (by decide),
+       0, hmod _ _ 0 (by positivity) (by decide), ?_⟩,
+      by decide +kernel⟩
+    have hif : ((1 + 1 == 1 || 1 + 1 == 19 - 1) && (0 + 1 == 1 || 0 + 1 == 23 - 1)) = false := rfl
+    simp only [hif, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff]
+    decide +kernel
+  have hblum : ∀ d ∈ (ProbComp.eval ((fun _ => pure d437) 5)).support, IsBlumModulus d.p d.q := by
+    intro d hd
+    simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+    exact hd ▸ d437_blum
+  have hsize : ∀ d ∈ (ProbComp.eval ((fun _ => pure d437) 5)).support,
+      5 ≤ d.p.size ∧ 5 ≤ d.q.size := by
+    intro d hd
+    simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
+    rw [hd]; dsimp [d437]; decide
+  have h32 : (9 / 2 ^ 5 : ℝ≥0) = 9 / 32 := by norm_num
+  have herr (keys : List Bool × List Bool)
+      (hkeys : keys ∈ (ProbComp.eval (keyGen (fun _ => pure d437) 5)).support) (m : Bool) :
+      (ProbComp.eval (encrypt 5 keys.1 m)).toOuterMeasure {ct | decrypt keys.2 ct ≠ some m} ≤
+        ((9 / 32 : ℝ≥0) : ℝ≥0∞) := by
+    simpa only [h32] using toOuterMeasure_decrypt_encrypt_keyGen_ne_le hblum hsize hkeys m
+  refine ⟨hsupp, by decide +kernel, by decide +kernel, herr, fun keys hkeys bits => ?_,
+    fun chooseMsg => ?_, by norm_num⟩
+  · simpa only [h32] using
+      toOuterMeasure_decryptWord_encryptWord_keyGen_ne_le hblum hsize hkeys bits
+  · simp only [cksDecryptErrorGame, ProbComp.eval_bind, ProbComp.eval_pure]
+    refine Game.succProbability_bind_le_of_support _ _ fun keys hkeys =>
+      Game.succProbability_bind_le_of_support _ _ fun m _ => ?_
+    rw [show ((ProbComp.eval (encrypt 5 keys.1 m)).bind fun ct =>
+        PMF.pure (decide (decrypt keys.2 ct ≠ some m))) =
+      (ProbComp.eval (encrypt 5 keys.1 m)).map (fun ct => decide (decrypt keys.2 ct ≠ some m))
+      from rfl, Game.succProbability_map_le_iff_toOuterMeasure_le]
+    simpa only [decide_eq_true_eq] using herr keys hkeys m
+
 end Concrete
 
 end CslibFrontierTests.Crypto.CocksIBE
@@ -856,27 +1214,194 @@ def ms35 : List ℤ := [1, 3, 4]
 
 -- Honest commitment, openings, verification, wrong-message rejection, and incremental updates.
 example :
-    verifyMod pp35 (commitMod pp35 ms35) (openAtMod pp35 ms35 0) 0 1 = true ∧
-      verifyMod pp35 (commitMod pp35 ms35) (openAtMod pp35 ms35 1) 1 3 = true ∧
-      verifyMod pp35 (commitMod pp35 ms35) (openAtMod pp35 ms35 2) 2 4 = true ∧
-      verifyMod pp35 (commitMod pp35 ms35) (openAtMod pp35 ms35 0) 0 2 = false ∧
-      updateCommitMod pp35 (commitMod pp35 ms35) 1 3 = commitMod pp35 [1, 6, 4] ∧
-      updateOpenMod pp35 (openAtMod pp35 ms35 0) 0 1 3 = openAtMod pp35 [1, 6, 4] 0 ∧
-      verifyMod pp35 (updateCommitMod pp35 (commitMod pp35 ms35) 1 3)
-        (updateOpenMod pp35 (openAtMod pp35 ms35 0) 0 1 3) 0 1 = true := by
+    (do
+      let C ← commitMod pp35 ms35
+      let Λ₀ ← openAtMod pp35 ms35 0
+      let Λ₁ ← openAtMod pp35 ms35 1
+      let Λ₂ ← openAtMod pp35 ms35 2
+      let C' ← updateCommitMod pp35 C 1 3
+      let Λ₀' ← updateOpenMod pp35 Λ₀ 0 1 3
+      return (verifyMod pp35 C Λ₀ 0 1 &&
+        verifyMod pp35 C Λ₁ 1 3 &&
+        verifyMod pp35 C Λ₂ 2 4 &&
+        !verifyMod pp35 C Λ₀ 0 2 &&
+        verifyMod pp35 C' Λ₀' 0 1)) =
+        some true ∧
+      (commitMod pp35 ms35).bind (fun C => updateCommitMod pp35 C 1 3) =
+        commitMod pp35 [1, 6, 4] ∧
+      (openAtMod pp35 ms35 0).bind (fun Λ => updateOpenMod pp35 Λ 0 1 3) =
+        openAtMod pp35 [1, 6, 4] 0 := by
   decide
 
--- Non-unit commitments/openings, out-of-bounds indices, modulus `0`, and out-of-range messages
--- (even when satisfying the raw modular equation: `23^5 * 32^5 ≡ 1 [MOD 35]` and
--- `32^5 * 32^(-5) ≡ 1 [MOD 35]`) are rejected, while in-range `(1, 1, 0, 0)` passes.
+-- Concrete `N = 35 = 5 * 7, a = 2, es = [5, 7]` positive and negative regression checks:
+-- (1) honest `[1, 2]` commits to `32`, opens to `4` at `0` and `2` at `1`, verifies, and supports
+--     in-bounds incremental updates at `j = 0` and `j = 1`;
+-- (2) out-of-bounds update index `j = 2` (and `i = 2`, `N = 1`, or mismatched `generators.length`)
+--     is rejected with `none` by both `updateCommitMod` and `updateOpenMod`;
+-- (3) non-unit (`0`, `5`) and unreduced (`35`, `67 = 32 + 35`, `39 = 4 + 35`) commitment/opening
+--     inputs are rejected with `none` by `updateCommitMod` and `updateOpenMod`;
+-- (4) out-of-range messages `[5, 2]`, `[-1, 2]`, `[1, 7]`, `[1, -1]`, and the shifted vector
+--     `[1 + 5, 2 - 7] = [6, -5]` are rejected with `none` by `commitMod` and `openAtMod`;
+-- (5) non-unit bases `a = 5` (`gcd(5, 35) = 5`), `a = 7`, and `a = 0` are rejected across
+--     `verifyMod` (`false`) and `commitMod`/`openAtMod`/`updateCommitMod`/`updateOpenMod` (`none`,
+--     for both positive and negative `δ`).
+example :
+    let pp := derivePublicParams 35 2 [5, 7]
+    let ppBadBase := derivePublicParams 35 5 [5, 7]
+    let ppShortGen : PublicParams := { pp with generators := [23] }
+    commitMod pp [1, 2] = some 32 ∧
+      openAtMod pp [1, 2] 0 = some 4 ∧
+      openAtMod pp [1, 2] 1 = some 2 ∧
+      commitMod pp [0, 2] = some 9 ∧
+      openAtMod pp [0, 2] 0 = some 4 ∧
+      openAtMod pp [0, 2] 1 = some 1 ∧
+      verifyMod pp 32 4 0 1 = true ∧
+      verifyMod pp 32 2 1 2 = true ∧
+      (commitMod pp [1, 2]).bind (fun C => updateCommitMod pp C 1 3) = commitMod pp [1, 5] ∧
+      (openAtMod pp [1, 2] 0).bind (fun Λ => updateOpenMod pp Λ 0 1 3) = openAtMod pp [1, 5] 0 ∧
+      updateCommitMod pp 32 2 1 = none ∧
+      updateOpenMod pp 4 0 2 1 = none ∧
+      updateOpenMod pp 4 2 0 1 = none ∧
+      updateCommitMod (derivePublicParams 1 2 [5, 7]) 0 0 1 = none ∧
+      updateOpenMod (derivePublicParams 1 2 [5, 7]) 0 0 0 1 = none ∧
+      updateCommitMod ppShortGen 32 0 1 = none ∧
+      updateOpenMod ppShortGen 4 0 0 1 = none ∧
+      updateCommitMod pp 0 0 1 = none ∧
+      updateCommitMod pp 5 0 1 = none ∧
+      updateCommitMod pp 35 0 0 = none ∧
+      updateCommitMod pp 67 0 0 = none ∧
+      updateOpenMod pp 0 0 1 1 = none ∧
+      updateOpenMod pp 5 0 1 1 = none ∧
+      updateOpenMod pp 35 0 0 0 = none ∧
+      updateOpenMod pp 39 0 0 0 = none ∧
+      commitMod pp [5, 2] = none ∧
+      openAtMod pp [5, 2] 0 = none ∧
+      commitMod pp [-1, 2] = none ∧
+      openAtMod pp [-1, 2] 0 = none ∧
+      commitMod pp [1, 7] = none ∧
+      openAtMod pp [1, 7] 0 = none ∧
+      commitMod pp [1, -1] = none ∧
+      openAtMod pp [1, -1] 0 = none ∧
+      commitMod pp [6, -5] = none ∧
+      verifyMod ppBadBase 1 1 0 0 = false ∧
+      commitMod ppBadBase [1, 2] = none ∧
+      openAtMod ppBadBase [1, 2] 0 = none ∧
+      updateCommitMod ppBadBase 1 0 1 = none ∧
+      updateCommitMod ppBadBase 1 1 1 = none ∧
+      updateOpenMod ppBadBase 1 0 0 1 = none ∧
+      updateOpenMod ppBadBase 1 0 1 1 = none ∧
+      updateCommitMod ppBadBase 1 0 (-1) = none ∧
+      updateOpenMod ppBadBase 1 0 1 (-1) = none ∧
+      verifyMod (derivePublicParams 35 7 [5, 7]) 1 1 0 0 = false ∧
+      commitMod (derivePublicParams 35 7 [5, 7]) [1, 2] = none ∧
+      verifyMod (derivePublicParams 35 0 [5, 7]) 1 1 0 0 = false ∧
+      commitMod (derivePublicParams 35 0 [5, 7]) [0, 0] = none := by
+  decide
+
+-- Theorem-level completeness, update preservation (including negative `δ = -1` on `[1, 2] ->
+-- [0, 2]`), and hypothesis non-droppability witnesses on `N = 35, a = 2, es = [5, 7]`:
+-- * `verifyMod_openAtMod`, `updateCommitMod_commitMod`, `updateOpenMod_openAtMod`, and
+--   `verifyMod_update` apply cleanly on `ms = [1, 2]` (for `j ≠ i`, `j = i` with `δ = 2`, and
+--   negative `δ = -1` reducing `[1, 2]` to `[0, 2]`);
+-- * the updated-message range hypotheses `0 ≤ mi + δ` and `mi + δ < es[j]` in `verifyMod_update`
+--   and the endpoint range hypotheses on `ms[j]` and `m'` in `updateCommitMod_commitMod` and
+--   `updateOpenMod_openAtMod` are strictly non-droppable.
+example :
+    let pp := derivePublicParams 35 2 [5, 7]
+    (∃ C Λ, commitMod pp [1, 2] = some C ∧ openAtMod pp [1, 2] 0 = some Λ ∧
+      verifyMod pp C Λ 0 1 = true) ∧
+    ((commitMod pp [1, 2]).bind (fun C => updateCommitMod pp C 0 (-1)) = commitMod pp [0, 2] ∧
+      (openAtMod pp [1, 2] 0).bind (fun Λ => updateOpenMod pp Λ 0 0 (-1)) = openAtMod pp [0, 2] 0 ∧
+      (openAtMod pp [1, 2] 1).bind (fun Λ => updateOpenMod pp Λ 1 0 (-1)) = openAtMod pp [0, 2] 1) ∧
+    (∃ C' Λ', updateCommitMod pp 32 1 3 = some C' ∧ updateOpenMod pp 4 0 1 3 = some Λ' ∧
+      verifyMod pp C' Λ' 0 1 = true) ∧
+    (∃ C' Λ', updateCommitMod pp 32 0 2 = some C' ∧ updateOpenMod pp 4 0 0 2 = some Λ' ∧
+      verifyMod pp C' Λ' 0 3 = true) ∧
+    (∃ C' Λ', updateCommitMod pp 32 0 (-1) = some C' ∧ updateOpenMod pp 4 0 0 (-1) = some Λ' ∧
+      verifyMod pp C' Λ' 0 0 = true) ∧
+    ((do
+        let C' ← updateCommitMod pp 32 0 4
+        let Λ' ← updateOpenMod pp 4 0 0 4
+        return verifyMod pp C' Λ' 0 5) = some false) ∧
+    ((do
+        let C' ← updateCommitMod pp 32 0 (-2)
+        let Λ' ← updateOpenMod pp 4 0 0 (-2)
+        return verifyMod pp C' Λ' 0 (-1)) = some false) ∧
+    ((commitMod pp [5, 2]).bind (fun C => updateCommitMod pp C 0 (-4)) ≠
+      commitMod pp ([5, 2].set 0 1)) ∧
+    ((commitMod pp [1, 2]).bind (fun C => updateCommitMod pp C 0 4) ≠
+      commitMod pp ([1, 2].set 0 5)) ∧
+    ((openAtMod pp [-1, 2] 0).bind (fun Λ => updateOpenMod pp Λ 0 0 2) ≠
+      openAtMod pp ([-1, 2].set 0 1) 0) ∧
+    ((openAtMod pp [1, 2] 0).bind (fun Λ => updateOpenMod pp Λ 0 0 (-2)) ≠
+      openAtMod pp ([1, 2].set 0 (-1)) 0) := by
+  intro pp
+  refine ⟨verifyMod_openAtMod (N := 35) (a := 2) (by decide) (by decide) [5, 7]
+      (ms := [1, 2]) rfl (i := 0) (by decide) (by decide),
+    ⟨updateCommitMod_commitMod [5, 7] (ms := [1, 2]) rfl (j := 0) (by decide) (m' := 0)
+        (by decide) (by decide) (by decide) (by decide),
+      updateOpenMod_openAtMod [5, 7] (ms := [1, 2]) rfl 0 (j := 0) (by decide) (m' := 0)
+        (by decide) (by decide) (by decide) (by decide),
+      updateOpenMod_openAtMod [5, 7] (ms := [1, 2]) rfl 1 (j := 0) (by decide) (m' := 0)
+        (by decide) (by decide) (by decide) (by decide)⟩,
+    ?_, ?_, ?_, by decide, ?_, by decide, by decide, by decide, by decide⟩
+  · simpa using verifyMod_update (N := 35) (a := 2) [5, 7]
+      (C := 32) (Λ := 4) (i := 0) (j := 1) (mi := 1) (by decide) (by decide) 3
+      (by decide) (by decide)
+  · simpa using verifyMod_update (N := 35) (a := 2) [5, 7]
+      (C := 32) (Λ := 4) (i := 0) (j := 0) (mi := 1) (by decide) (by decide) 2
+      (by decide) (by decide)
+  · simpa using verifyMod_update (N := 35) (a := 2) [5, 7]
+      (C := 32) (Λ := 4) (i := 0) (j := 0) (mi := 1) (by decide) (by decide) (-1)
+      (by decide) (by decide)
+  · obtain ⟨C', hC'⟩ := Option.ne_none_iff_exists'.mp
+      ((updateCommitMod_eq_none_iff pp 32 0 (-2)).not.mpr (by decide))
+    obtain ⟨Λ', hΛ'⟩ := Option.ne_none_iff_exists'.mp
+      ((updateOpenMod_eq_none_iff pp 4 0 0 (-2)).not.mpr (by decide))
+    simp [hC', hΛ', verifyMod]
+
+-- Non-unit commitments/openings, unreduced residues (`C + N`, `Λ + N`), out-of-bounds indices,
+-- degenerate moduli `0` and `1`, mismatched generator/exponent lengths, over/under-length vectors,
+-- and out-of-range messages (even when satisfying the raw modular equation:
+-- `23^5 * 32^5 ≡ 1 [MOD 35]` and `32^5 * 32^(-5) ≡ 1 [MOD 35]`) are rejected, while in-range
+-- `(1, 1, 0, 0)` passes.
 example :
     verifyMod pp35 1 1 0 0 = true ∧
+      verifyMod pp35 36 1 0 0 = false ∧
+      verifyMod pp35 1 36 0 0 = false ∧
+      verifyMod pp35 36 36 0 0 = false ∧
       verifyMod pp35 1 23 0 5 = false ∧
       verifyMod pp35 1 32 0 (-5) = false ∧
       verifyMod pp35 0 0 0 0 = false ∧
       verifyMod pp35 1 0 0 0 = false ∧
-      verifyMod pp35 (commitMod pp35 ms35) (openAtMod pp35 ms35 0) 3 1 = false ∧
-      verifyMod (derivePublicParams 0 1 es35) 1 1 0 0 = false := by
+      verifyMod pp35 1 1 3 1 = false ∧
+      verifyMod (derivePublicParams 0 1 es35) 1 1 0 0 = false ∧
+      verifyMod (derivePublicParams 1 1 es35) 0 0 0 0 = false ∧
+      verifyMod (derivePublicParams 1 1 es35) 0 0 0 1 = false ∧
+      verifyMod { pp35 with generators := pp35.generators.take 2 } 1 1 0 0 = false := by
+  decide
+
+-- Concrete `N = 15, a = 2, es = [3, 5]` positive and negative boundary witnesses: honest `[1, 2]`
+-- commits, opens, and verifies, while `(C + 15, Λ + 15)` malleation, modulus `N = 1`, over-length
+-- `[1, 2, 0]` / `[1, 2, 999]`, under-length `[1]`, and out-of-bounds index `2` are rejected.
+example :
+    let pp15 := derivePublicParams 15 2 [3, 5]
+    (do
+      let C ← commitMod pp15 [1, 2]
+      let Λ ← openAtMod pp15 [1, 2] 0
+      return (verifyMod pp15 C Λ 0 1 &&
+        !verifyMod pp15 (C + 15) Λ 0 1 &&
+        !verifyMod pp15 C (Λ + 15) 0 1 &&
+        !verifyMod pp15 (C + 15) (Λ + 15) 0 1)) = some true ∧
+      commitMod pp15 [1, 2, 0] = none ∧
+      commitMod pp15 [1, 2, 999] = none ∧
+      openAtMod pp15 [1, 2, 0] 0 = none ∧
+      openAtMod pp15 [1, 2, 999] 0 = none ∧
+      commitMod pp15 [1] = none ∧
+      openAtMod pp15 [1] 0 = none ∧
+      openAtMod pp15 [1, 2] 2 = none ∧
+      commitMod (derivePublicParams 1 2 [3, 5]) [1, 2] = none ∧
+      openAtMod (derivePublicParams 1 2 [3, 5]) [1, 2] 0 = none := by
   decide
 
 /-- Concrete trapdoor equivocation in `(ZMod 35)ˣ`: `18 ^ 5 * (2 ^ 77) ≡ 1 [MOD 35]`, since
@@ -935,24 +1460,43 @@ example :
     norm_num [es35]
   exact ⟨h1, h2, by norm_num⟩
 
--- Finite-control `WithinPositionBindingControl` non-vacuity and lossless Strong-RSA transfer
--- for a constant prime schedule `fun _ => es35`.
-example (setup : ℕ → PMF GUOParams) {εSRSA : ℕ → ControlProfile → ℝ≥0}
-    (hSRSA : Game.SuccWithin (strongRSAGame setup) WithinStrongRSAControl εSRSA) :
+-- Finite-control `WithinPositionBindingControl` non-vacuity and hoisted lossless Strong-RSA and
+-- standard-RSA (`rsaInversionGame`) transfers for a constant prime schedule `fun _ => es35`.
+example :
     (∃ B : ControlProfile, Cslib.PolynomiallyBounded B.profile ∧
         ∀ n, WithinPositionBindingControl n B trivialOneEquivocator) ∧
       (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-        Game.SuccWithin (positionBindingGame (guoVCSetup setup (fun _ => es35)))
-          WithinPositionBindingControl fun n B =>
-            εSRSA n (keepPrepPostControlProfile kGlue sGlue c d B)) := by
+        ∀ (setup : ℕ → PMF GUOParams) {εSRSA : ℕ → ControlProfile → ℝ≥0},
+          Game.SuccWithin (strongRSAGame setup) WithinStrongRSAControl εSRSA →
+          Game.SuccWithin (positionBindingGame (guoVCSetup setup (fun _ => es35)))
+            WithinPositionBindingControl fun n B =>
+              εSRSA n (keepPrepPostControlProfile kGlue sGlue c d B)) ∧
+      (∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
+        ∀ (gen : RSAGen) {εRSA : ℕ → ControlProfile → ℝ≥0},
+          Game.SuccWithin (rsaInversionGame (rsaGenWithExponents gen (fun _ => es35)))
+            WithinRSAInversionControl εRSA →
+          (∀ n, ∀ desc ∈ (gen n).support, ∀ e ∈ es35, Nat.Coprime e desc.totient) →
+          Game.SuccWithin (positionBindingGame (rsaVCSetup gen (fun _ => es35)))
+            WithinPositionBindingControl fun n B =>
+              (es35.length : ℝ≥0) *
+                εRSA n (keepPrepPostControlProfile k₂ s₂ c₂ d₂
+                  (keepPrepPostControlProfile k₁ s₁ c₁ d₁ B))) := by
   have hpt : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ => es35)
       Turing.MultiTapeTM.encUnary (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat) := by
     fun_prop
+  have hnd : ∀ _ : ℕ, es35.Nodup := fun _ => by decide
+  have hpr : ∀ (_ : ℕ), ∀ e ∈ es35, e.Prime := fun _ e he => by
+    simp only [es35, List.mem_cons, List.not_mem_nil, or_false] at he
+    rcases he with rfl | rfl | rfl <;> decide
   obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn isPPT_trivialOneEquivocator
-  exact ⟨⟨B, hB, hw⟩, succWithin_positionBindingGame_of_strongRSAControlWithin setup hpt hSRSA
-    (fun _ => by decide) (fun _ e he => by
-      simp only [es35, List.mem_cons, List.not_mem_nil, or_false] at he
-      rcases he with rfl | rfl | rfl <;> decide)⟩
+  obtain ⟨kS, sS, cS, dS, hcS, hdS, hSRSA⟩ :=
+    succWithin_positionBindingGame_of_strongRSAControlWithin hpt
+  obtain ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, hRSA⟩ :=
+    succWithin_positionBindingGame_of_rsaControlWithin hpt
+  exact ⟨⟨B, hB, hw⟩,
+    ⟨kS, sS, cS, dS, hcS, hdS, fun setup _ h => hSRSA setup h hnd hpr⟩,
+    ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂,
+      fun gen _ h hcop => hRSA gen h hnd hpr hcop⟩⟩
 
 -- Exact `= 1` known-order break on fixed `(35, 2)` and concrete `WithinPositionBindingControl`
 -- refutation strictly below `1`.
@@ -1026,8 +1570,8 @@ example (setup : ℕ → PMF GUOParams) (A : PositionBindingAdversary) :
   ⟨succProbability_positionBindingGame_eq_zero_of_exponents_le_one setup _ A 0 (by simp),
     succProbability_positionBindingGame_eq_zero_of_exponents_le_one setup _ A 0 (by simp)⟩
 
--- Standard-RSA (unit inversion) and Strong-RSA concrete transfers and asymptotic recovery for
--- `es35`.
+-- Standard-RSA (unit inversion) and Strong-RSA hoisted concrete transfers and asymptotic recovery
+-- for `es35`.
 example (gen : RSAGen) (setup : ℕ → PMF GUOParams)
     {εRSA εSRSA : ℕ → ControlProfile → ℝ≥0}
     (hUnit : Game.SuccWithin (rsaUnitInversionGame (rsaGenWithExponents gen (fun _ => es35)))
@@ -1049,7 +1593,9 @@ example (gen : RSAGen) (setup : ℕ → PMF GUOParams)
   have hpr : ∀ (_ : ℕ), ∀ e ∈ es35, e.Prime := fun _ e he => by
     simp only [es35, List.mem_cons, List.not_mem_nil, or_false] at he
     rcases he with rfl | rfl | rfl <;> decide
-  exact ⟨succWithin_positionBindingGame_of_rsaUnitControlWithin gen hpt hUnit hnd hpr hcop,
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, htr⟩ :=
+    succWithin_positionBindingGame_of_rsaUnitControlWithin hpt
+  exact ⟨⟨kGlue, sGlue, c, d, hc, hd, htr gen hUnit hnd hpr hcop⟩,
     positionBinding_of_rsaUnitControlWithin hUnit hnegUnit hpt
       (Filter.Eventually.of_forall fun n => ⟨hnd n, hpr n, hcop n⟩),
     positionBinding_of_strongRSAControlWithin hSRSA hnegSRSA hpt
@@ -1072,26 +1618,32 @@ example (gen : RSAGen) {εRSA' : ℕ → ControlProfile → ℝ≥0}
   exact positionBinding_of_rsaControlWithin hRSA hnegRSA hpt
     (Filter.Eventually.of_forall fun n => ⟨hnd n, hpr n, hcop n⟩)
 
--- Per-adversary finite-control bounds (`rsaUnitInversionGame`, `rsaInversionGame`, `strongRSAGame`)
--- for a uniform strict-PPT position-binding adversary on `es35`.
-example (gen : RSAGen) (setup : ℕ → PMF GUOParams)
-    {εRSA εRSA' εSRSA : ℕ → ControlProfile → ℝ≥0}
-    (hUnit : Game.SuccWithin (rsaUnitInversionGame (rsaGenWithExponents gen (fun _ => es35)))
-      WithinRSAInversionControl εRSA)
-    (hRSA : Game.SuccWithin (rsaInversionGame (rsaGenWithExponents gen (fun _ => es35)))
-      WithinRSAInversionControl εRSA')
-    (hSRSA : Game.SuccWithin (strongRSAGame setup) WithinStrongRSAControl εSRSA)
-    {A : PositionBindingAdversary} (hA : A.IsPPT) :
-    (∃ B, Cslib.PolynomiallyBounded B.profile ∧ ∀ n,
-        (∀ desc ∈ (gen n).support, ∀ e ∈ es35, Nat.Coprime e desc.totient) →
-          Game.succProbability (positionBindingGame (rsaVCSetup gen (fun _ => es35)) A n) ≤
-            (es35.length : ℝ≥0) * εRSA n B) ∧
-      (∃ B, Cslib.PolynomiallyBounded B.profile ∧ ∀ n,
-        (∀ desc ∈ (gen n).support, ∀ e ∈ es35, Nat.Coprime e desc.totient) →
-          Game.succProbability (positionBindingGame (rsaVCSetup gen (fun _ => es35)) A n) ≤
-            (es35.length : ℝ≥0) * εRSA' n B) ∧
-      (∃ B, Cslib.PolynomiallyBounded B.profile ∧ ∀ n,
-          Game.succProbability (positionBindingGame (guoVCSetup setup (fun _ => es35)) A n) ≤
+-- Per-PPT-adversary hoisted existential-profile corollaries (`rsaUnitInversionGame`,
+-- `rsaInversionGame`, `strongRSAGame`): each `B` is fixed ahead of `gen`/`setup` and `ε` and
+-- explicitly linked to its named reduction.
+example {A : PositionBindingAdversary} (hA : A.IsPPT) :
+    (∃ B, Cslib.PolynomiallyBounded B.profile ∧
+        (∀ n, WithinRSAInversionControl n B (positionBindingToRSA (fun _ => es35) A)) ∧
+        ∀ (gen : RSAGen) {εRSA : ℕ → ControlProfile → ℝ≥0},
+          Game.SuccWithin (rsaUnitInversionGame (rsaGenWithExponents gen (fun _ => es35)))
+            WithinRSAInversionControl εRSA →
+          ∀ n, (∀ desc ∈ (gen n).support, ∀ e ∈ es35, Nat.Coprime e desc.totient) →
+            Game.succProbability (positionBindingGame (rsaVCSetup gen (fun _ => es35)) A n) ≤
+              (es35.length : ℝ≥0) * εRSA n B) ∧
+      (∃ B, Cslib.PolynomiallyBounded B.profile ∧
+        (∀ n, WithinRSAInversionControl n B
+          (unitRSAToRSA (positionBindingToRSA (fun _ => es35) A))) ∧
+        ∀ (gen : RSAGen) {εRSA : ℕ → ControlProfile → ℝ≥0},
+          Game.SuccWithin (rsaInversionGame (rsaGenWithExponents gen (fun _ => es35)))
+            WithinRSAInversionControl εRSA →
+          ∀ n, (∀ desc ∈ (gen n).support, ∀ e ∈ es35, Nat.Coprime e desc.totient) →
+            Game.succProbability (positionBindingGame (rsaVCSetup gen (fun _ => es35)) A n) ≤
+              (es35.length : ℝ≥0) * εRSA n B) ∧
+      (∃ B, Cslib.PolynomiallyBounded B.profile ∧
+        (∀ n, WithinStrongRSAControl n B (positionBindingToStrongRSA (fun _ => es35) A)) ∧
+        ∀ (setup : ℕ → PMF GUOParams) {εSRSA : ℕ → ControlProfile → ℝ≥0},
+          Game.SuccWithin (strongRSAGame setup) WithinStrongRSAControl εSRSA →
+          ∀ n, Game.succProbability (positionBindingGame (guoVCSetup setup (fun _ => es35)) A n) ≤
             εSRSA n B) := by
   have hpt : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ => es35)
       Turing.MultiTapeTM.encUnary (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat) := by
@@ -1100,14 +1652,83 @@ example (gen : RSAGen) (setup : ℕ → PMF GUOParams)
   have hpr : ∀ e ∈ es35, e.Prime := fun e he => by
     simp only [es35, List.mem_cons, List.not_mem_nil, or_false] at he
     rcases he with rfl | rfl | rfl <;> decide
-  obtain ⟨B₁, hB₁, hb₁⟩ :=
-    succProbability_positionBindingGame_le_of_rsaUnitControlWithin gen hpt hUnit hA
-  obtain ⟨B₂, hB₂, hb₂⟩ :=
-    succProbability_positionBindingGame_le_of_rsaControlWithin gen hpt hRSA hA
-  obtain ⟨B₃, hB₃, hb₃⟩ :=
-    succProbability_positionBindingGame_le_of_strongRSAControlWithin setup hpt hSRSA hA
-  exact ⟨⟨B₁, hB₁, fun n hcop => hb₁ n hnd hpr hcop⟩,
-    ⟨B₂, hB₂, fun n hcop => hb₂ n hnd hpr hcop⟩, ⟨B₃, hB₃, fun n => hb₃ n hnd hpr⟩⟩
+  obtain ⟨B₁, hB₁, hw₁, hb₁⟩ :=
+    succProbability_positionBindingGame_le_of_rsaUnitControlWithin hpt hA
+  obtain ⟨B₂, hB₂, hw₂, hb₂⟩ :=
+    succProbability_positionBindingGame_le_of_rsaControlWithin hpt hA
+  obtain ⟨B₃, hB₃, hw₃, hb₃⟩ :=
+    succProbability_positionBindingGame_le_of_strongRSAControlWithin hpt hA
+  exact ⟨⟨B₁, hB₁, hw₁, fun gen _ h n hcop => hb₁ gen h n hnd hpr hcop⟩,
+    ⟨B₂, hB₂, hw₂, fun gen _ h n hcop => hb₂ gen h n hnd hpr hcop⟩,
+    ⟨B₃, hB₃, hw₃, fun setup _ h n => hb₃ setup h n hnd hpr⟩⟩
+
+-- Anti-trivialization / hoisting boundary witness for the per-PPT-adversary corollaries: because
+-- `B₁` and `B₂` are fixed ahead of `gen`/`setup` and `ε`, thresholded concrete error surfaces
+-- `ε n B' := if B'.profile n ≤ T then ε0 else 1` cannot be dodged by picking a larger profile
+-- after `ε`, and are concretely refuted on `desc35` and `⟨35, 2⟩`.
+example :
+    (∃ B : ControlProfile,
+        let ε : ℕ → ControlProfile → ℝ≥0 :=
+          fun n B' => if B'.profile n ≤ B.profile 0 then (1 / 75 : ℝ≥0) else 1
+        (es35.length : ℝ≥0) * ε 0 B < (1 / 24 : ℝ≥0) ∧
+          ¬ Game.SuccWithin
+              (rsaInversionGame (rsaGenWithExponents (fun _ => PMF.pure desc35) (fun _ => es35)))
+              WithinRSAInversionControl ε) ∧
+      (∃ B : ControlProfile,
+        let ε : ℕ → ControlProfile → ℝ≥0 :=
+          fun n B' => if B'.profile n ≤ B.profile 0 then (1 / 2 : ℝ≥0) else 1
+        ε 0 B < 1 ∧
+          ¬ Game.SuccWithin (strongRSAGame (fun _ => PMF.pure ⟨35, 2⟩))
+              WithinStrongRSAControl ε) := by
+  have hpt : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ => es35)
+      Turing.MultiTapeTM.encUnary (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat) := by
+    fun_prop
+  have hnd : es35.Nodup := by decide
+  have hpr : ∀ e ∈ es35, e.Prime := fun e he => by
+    simp only [es35, List.mem_cons, List.not_mem_nil, or_false] at he
+    rcases he with rfl | rfl | rfl <;> decide
+  have hcop : ∀ desc ∈ (fun _ : ℕ => PMF.pure desc35) 0 |>.support,
+      ∀ e ∈ es35, Nat.Coprime e desc.totient := by
+    intro desc hdesc e he
+    rw [PMF.mem_support_pure_iff] at hdesc
+    subst hdesc
+    simp only [es35, List.mem_cons, List.not_mem_nil, or_false] at he
+    rcases he with rfl | rfl | rfl <;> decide
+  obtain ⟨B₁, -, -, hb₁⟩ :=
+    succProbability_positionBindingGame_le_of_rsaControlWithin hpt isPPT_trivialOneEquivocator
+  obtain ⟨B₂, -, -, hb₂⟩ :=
+    succProbability_positionBindingGame_le_of_strongRSAControlWithin hpt
+      (isPPT_knownOrderEquivocator (u := fun _ _ => 24)
+        (Turing.MultiTapeTM.ComputableInPolyTime.const 24))
+  refine ⟨⟨B₁, by
+        simp only [le_refl, ↓reduceIte, es35, List.length_cons, List.length_nil]
+        norm_num,
+      fun hRSA => ?_⟩,
+    ⟨B₂, by
+        simp only [le_refl, ↓reduceIte]
+        norm_num,
+      fun hSRSA => ?_⟩⟩
+  · have hle := hb₁ (fun _ => PMF.pure desc35) hRSA 0 hnd hpr hcop
+    have hfl := succProbability_positionBindingGame_trivialOne_ge_of_totient_le
+      (fun _ => PMF.pure desc35) (fun _ => es35) 0 24 (by decide) (by decide) fun desc hd => by
+        rw [PMF.mem_support_pure_iff] at hd
+        subst hd
+        decide
+    have hcontra := hfl.trans hle
+    simp only [le_refl, ↓reduceIte, es35, List.length_cons, List.length_nil] at hcontra
+    exact absurd (NNReal.coe_le_coe.mpr hcontra) (by norm_num)
+  · have hle := hb₂ (fun _ => PMF.pure ⟨35, 2⟩) hSRSA 0 hnd hpr
+    have heq : Game.succProbability
+        (positionBindingGame (guoVCSetup (fun _ => PMF.pure ⟨35, 2⟩) (fun _ => es35))
+          (knownOrderEquivocator (fun _ _ => 24)) 0) = 1 := by
+      refine succProbability_positionBindingGame_knownOrderEquivocator_eq_one _ _ _ 0
+        (by decide) (by decide) fun p hp => ?_
+      rw [PMF.mem_support_pure_iff] at hp
+      subst hp
+      exact ⟨by decide, by decide, by decide⟩
+    rw [heq] at hle
+    simp only [le_refl, ↓reduceIte] at hle
+    exact absurd (NNReal.coe_le_coe.mpr hle) (by norm_num)
 
 end ConcreteBounds
 
@@ -1220,15 +1841,16 @@ private def bp35 : BalancedModulus.Desc :=
       (size_eq_three (by norm_num) (by norm_num)).symm⟩⟩
 
 private def d175 : OkamotoUchiyama.Desc :=
-  ⟨⟨bp35, 2⟩, ⟨by decide, ⟨by decide, by decide⟩⟩⟩
+  ⟨⟨bp35, 2⟩, ⟨by decide, by decide, by decide, by decide, ⟨by decide, by decide⟩⟩⟩
 
 private def pk175 : List Bool :=
   encProd encNat (encProd encNat encNat) (d175.modulus, d175.gVal, d175.publicH)
 
 private def sk175 : List Bool :=
-  encProd encNat encNat (d175.p, d175.gVal)
+  encProd encNat (encProd encNat encNat) (d175.p, d175.q, d175.gVal)
 
-example : decryptNat 5 2 (powMod 175 2 3 * powMod 175 (d175.publicH) 4 % 175) = 3 := by decide
+example : decryptNat 5 7 2 (powMod 175 2 3 * powMod 175 (d175.publicH) 4 % 175) = some 3 := by
+  decide
 
 example : validMessages 0 pk175 0 1 = true := by
   simp only [validMessages, pk175, undelimit_encProd, ofBits_encNat]

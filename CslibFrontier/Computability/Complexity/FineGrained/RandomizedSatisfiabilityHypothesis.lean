@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.RandomizedPower
 public import CslibFrontier.Computability.Complexity.FineGrained.SharpSatisfiabilityHypothesis
 import CslibFrontier.Computability.Complexity.FineGrained.Bounds
 import CslibFrontier.Computability.Complexity.FineGrained.CountingPowerSearch
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Linear
 
 /-!
 # The randomized Satisfiability Hypothesis
@@ -34,6 +35,7 @@ leaf counts after plurality amplification.
 ## Main results
 
 * `Cslib.Complexity.rSH.sh`: randomized SH implies deterministic SH.
+* `Cslib.Complexity.rSH.rSharpSH`: randomized decision SH implies randomized counting SH.
 * `Cslib.Complexity.rSH_iff_KSAT`: the fixed-width formula-size formulation.
 * `Cslib.Complexity.rSH_iff_WeakRKETH` and `Cslib.Complexity.rSH_iff_WeakRETH`: the
   fixed-width variable-count equivalences.
@@ -170,28 +172,18 @@ theorem rSH.not_solvesWithErrorInPowerExpTime_of_linear_reduction (hSH : rSH)
       exact ⟨fun h => (hnot h.1).elim, fun h => by
         obtain ⟨σ, hσ⟩ := (hmem [[]] (by simp)).mpr h
         exact (Bool.false_ne_true hσ).elim⟩
-  have hbound (φ : CNF ℕ) :
-      (μ (reduce φ) + 1 : ℝ) ≤
-        (↑(2 * K) + 1 : ℝ) * ((φ.numVars + φ.length : ℕ) + 1 : ℝ) ^ (1 : ℝ) := by
-    rw [Real.rpow_one]
-    have hsub : μ (reduce φ) ≤ 2 * K * (φ.numVars + φ.length + 1) := by
-      dsimp only [reduce]
-      split_ifs with hw
-      · have h := hsize φ (by simpa using hw)
-        have h1 : K * φ.length + K = K * (φ.length + 1) := by rw [Nat.mul_add, Nat.mul_one]
-        exact h.trans (h1 ▸ Nat.mul_le_mul (by omega) (by omega))
-      · have h := hsize [[]] (by simp)
-        simp only [List.length_singleton, mul_one] at h
-        have h1 : K + K = 2 * K * 1 := by omega
-        exact h.trans (h1 ▸ Nat.mul_le_mul_left _ (by omega))
-    have hnat : μ (reduce φ) + 1 ≤ (2 * K + 1) * (φ.numVars + φ.length + 1) := by
-      rw [Nat.add_mul, Nat.one_mul]
+  have hbound (φ : CNF ℕ) : μ (reduce φ) ≤ 2 * K * (φ.numVars + φ.length) + 2 * K := by
+    dsimp only [reduce]
+    split_ifs with hw
+    · exact (hsize φ (by simpa using hw)).trans
+        (Nat.add_le_add (Nat.mul_le_mul (by omega) (Nat.le_add_left ..)) (by omega))
+    · have h := hsize [[]] (by simp)
+      simp only [List.length_singleton, mul_one] at h
       omega
-    exact_mod_cast hnat
   apply (rSH_iff_KSAT (k := 3) le_rfl).mp hSH p hp hp1
-  simpa only [one_mul] using hsolver.of_polyTime_promiseReduction (A := ofSet (KSAT 3)) hcomp
+  exact hsolver.of_polyTime_linear_promiseReduction (A := ofSet (KSAT 3)) hcomp
     (fun φ hφ => (hiff φ).mp hφ) (fun φ hφ => mt (hiff φ).mpr hφ)
-    (K := 2 * K) hbound zero_le_one hp.le
+    (K := 2 * K) hbound hp.le
 
 /-- The randomized counting Satisfiability Hypothesis [MITHardnessGroup2026SH, v2, §7, p. 10].
 It rules out bounded-error exact counting with a fixed power saving for unrestricted CNF.
@@ -201,6 +193,21 @@ seed and includes a polynomial in the original binary encoding length. -/
   ∀ p : ℝ, 0 < p → p < 1 →
     ¬ComputesWithErrorInPowerExpTime SharpSAT encCNF encNat (1 / 3)
       (fun φ => φ.numVars + φ.length + φ.vars.length) p
+
+/-- Randomized decision SH implies randomized counting SH by testing the returned count for
+positivity. This extends the deterministic count-to-decision argument of
+[MITHardnessGroup2026SH, v2, §2, p. 5] to the seeded multitape bounds. -/
+theorem rSH.rSharpSH (h : rSH) : rSharpSH := by
+  rintro p hp hp₁ ⟨C, e, hcount⟩
+  have hpos : ComputableInDegree (fun n : ℕ => decide (0 < n)) encNat encBool 1 0 :=
+    ComputableInDegree.natLt_le (ComputableInDegree.const 0) ComputableInDegree.id'
+      (by decide) le_rfl
+  refine h p hp hp₁ ⟨C, e, hcount.solvesWithError_of_linear_postprocess
+    hpos ?_ ?_ ⟨le_rfl, le_rfl⟩⟩
+  · intro φ hφ
+    exact decide_eq_true (SharpSAT.mem_SAT_iff.mp hφ)
+  · intro φ hφ
+    exact decide_eq_false (mt SharpSAT.mem_SAT_iff.mpr hφ)
 
 /-- Weak randomized #ETH for width-three CNF in the variable count
 [MITHardnessGroup2026SH, v2, §7, Theorem 7.1(a)]. The output must equal the exact

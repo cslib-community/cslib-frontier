@@ -39,8 +39,9 @@ corruption set, which lets a second replacement use the simulator chosen by the 
 
 * `Cslib.Crypto.Protocols.UC.Computational.BoundedEmulation.exists_efficient_exec`:
   one simulator with strict-PPT real and ideal execution laws; consumption is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
-* `Cslib.Crypto.Protocols.UC.Computational.EmulatesOn.trans` and `.mono`:
-  transitivity and profile monotonicity of `EmulatesOn`.
+* `Cslib.Crypto.Protocols.UC.Computational.EmulatesOn.trans`, `.mono`, and
+  `Cslib.Crypto.Protocols.UC.Computational.emulatesOn_congr_exec`:
+  transitivity, profile monotonicity, and exact-execution congruence of `EmulatesOn`.
 * `Cslib.Crypto.Protocols.UC.Computational.Witness.of_dummy`: lift a designated dummy-adversary
   witness to any control port via black-box `compSim` composition; eligibility of `compSim D A`
   and the two tester transports are caller-supplied premises.
@@ -50,6 +51,8 @@ corruption set, which lets a second replacement use the simulator chosen by the 
   from child emulation when these premises hold for every simulator witnessing the dummy case.
 * `Cslib.Crypto.Protocols.UC.Computational.innerTester_ppt_of_cuts` proves strict PPT of the
   child tester from reachable reply bounds at the adversary and parent.
+* `Cslib.Crypto.Protocols.UC.Computational.adversaryCap_compSim`: composing any adversary with a
+  globally reply-bounded simulator preserves `AdversaryCap`.
 * `Cslib.Crypto.Protocols.UC.Computational.Witness.isPPT_ideal_exec`: under `ExecCap`, the output
   law of untruncated `UC.exec` is realized by one strict-PPT machine (given polynomial-time
   party-index extraction). A target profile built with `Profile.execCut` admits a simulator only on
@@ -241,6 +244,29 @@ theorem EmulatesOn.mono
   obtain ⟨S, w⟩ := h A (hpE A ha)
   exact ⟨S, w.mono (htE S) (hpT A ha) (htT A S ha w.eligible)⟩
 
+/-- `EmulatesOn` is invariant under replacing either endpoint protocol by one with identical
+evaluated `exec` output laws across all adversaries, corruption sets, environments, security
+parameters, and auxiliary inputs. -/
+theorem emulatesOn_congr_exec {X' : Protocol n I O N₁ R₁} {F' : Protocol n I O N₂ R₂}
+    (hX : ∀ (A : ExecAdversary n I O N₁ R₁ Q R) C (Z : Environment n I O Q R) κ z,
+      (exec X A C Z κ z).eval = (exec X' A C Z κ z).eval)
+    (hF : ∀ (S : ExecAdversary n I O N₂ R₂ Q R) C (Z : Environment n I O Q R) κ z,
+      (exec F S C Z κ z).eval = (exec F' S C Z κ z).eval) :
+    EmulatesOn party control p t X F ↔ EmulatesOn party control p t X' F' := by
+  have hX' : ∀ (A : ExecAdversary n I O N₁ R₁ Q R) C (Z : Environment n I O Q R),
+      sampled (exec X A C Z) = sampled (exec X' A C Z) := fun A C Z =>
+    funext fun _ => funext fun κ => congrArg (PMF.bind _) (funext (hX A C Z κ))
+  have hF' : ∀ (S : ExecAdversary n I O N₂ R₂ Q R) C (Z : Environment n I O Q R),
+      sampled (exec F S C Z) = sampled (exec F' S C Z) := fun S C Z =>
+    funext fun _ => funext fun κ => congrArg (PMF.bind _) (funext (hF S C Z κ))
+  constructor <;> intro h A hA <;> obtain ⟨S, w⟩ := h A hA
+  · exact ⟨S, w.eligible, w.carry, fun C Z hz => by
+      rw [Close, ← hX', ← hF']
+      exact w.close C Z hz⟩
+  · exact ⟨S, w.eligible, w.carry, fun C Z hz => by
+      rw [Close, hX', hF']
+      exact w.close C Z hz⟩
+
 /-- Lift a designated dummy-adversary witness to any control port and profile pair `(p, t)` via
 black-box simulator composition `compSim D A`. The three premises (`hsim`, `habsorb`, `hcarry`)
 are caller-supplied certificates for eligibility of `compSim D A` and both tester transports
@@ -410,6 +436,19 @@ theorem oneChild_of_emulates
     oneChildWitness P X F S party control childParty childControl p t px pf witness A
       (sim S witness A ha) (absorb A ha) (carry S witness A ha)⟩
 end OneChild
+
+/-- Composing any adversary `A` with a globally reply-bounded simulator `D` preserves
+`AdversaryCap`: every exported reply of `liftAdversary D` fits in a polynomial-time computable
+bound, so instantiating `A`'s `AdversaryCap` at that reply bound bounds `compSim D A`. -/
+theorem adversaryCap_compSim {n : ℕ} {In Out NetQ₁ NetR₁ NetQ₂ NetR₂ AdvQ AdvR : Type}
+    {party : WordPort (Fin n × In) (Option Out)}
+    {net₁ : WordPort NetQ₁ NetR₁} {net₂ : WordPort NetQ₂ NetR₂} {control : WordPort AdvQ AdvR}
+    {D : Adversary n NetQ₁ NetR₁ NetQ₂ NetR₂} {A : Adversary n AdvQ AdvR NetQ₁ NetR₁}
+    (hDR : Machine.IsReplyBounded D (WordInterface.net net₂) (WordInterface.net net₁))
+    {C : Finset (Fin n)} {Z : Environment n In Out AdvQ AdvR}
+    (hcapA : AdversaryCap party net₁ control A C Z) :
+    AdversaryCap party net₂ control (compSim D A) C Z :=
+  ReplyCap.compSim hDR hcapA
 
 section ExecHardening
 

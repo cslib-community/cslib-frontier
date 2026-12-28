@@ -57,6 +57,8 @@ model (not Definition 6 of [Canetti2020]).
 * `Cslib.Crypto.Protocols.UC.WordInterface.PortMap.inr`, `.inl`, `.sumLeft`,
   `Cslib.Crypto.Protocols.UC.subNetPortMap`: right-, left-, left-summand-lifting, and
   subroutine-network `PortMap`s.
+* `Cslib.Crypto.Protocols.UC.passQueryWord`, `Cslib.Crypto.Protocols.UC.outerReplyWord`: shared
+  word-level outer-branch query/reply normalization helpers for composed hybrid simulators.
 * `Cslib.Crypto.Protocols.UC.CertifiedStep`: the joint strict-oracle-PPT plus additive state-growth
   predicate for word-level handler branches.
 * `Cslib.Crypto.Protocols.UC.HybridProtocol.IsPPT`: strict-PPT predicate for hybrid protocols in
@@ -68,17 +70,21 @@ model (not Definition 6 of [Canetti2020]).
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.WordInterface.isOraclePPTOn_lowerWith_adapt`,
+  `Cslib.Crypto.Protocols.UC.subNetPortMap_reply_fit`,
   `Cslib.Crypto.Protocols.UC.support_lowerWith_portMap_subset`, and
   `Cslib.Crypto.Protocols.UC.WordInterface.PortMap.support_lowerWith_adapt`: adapting a lowered
   program through a `PortMap` preserves `IsOraclePPTOn` and maps `OracleComp.support` into the
   inner lowered support (equally when `replyMap` is the identity).
-* `Cslib.Crypto.Protocols.UC.CertifiedStep.congr`, `.byChannel`, `.pass`, `.adapt`, `.forward`:
-  combinators assembling `CertifiedStep` certificates across channel dispatch, pass-through,
-  `PortMap` adaptation, and query forwarding.
+* `Cslib.Crypto.Protocols.UC.CertifiedStep.congr`, `.byChannel`, `.cond`, `.mapReply`, `.pass`,
+  `.adapt`, `.forward`: combinators assembling `CertifiedStep` certificates across channel
+  dispatch, conditional branching, reply mapping, pass-through, `PortMap` adaptation, and query
+  forwarding.
 * `Cslib.Crypto.Protocols.UC.support_lowerWith_liftParty`,
   `Cslib.Crypto.Protocols.UC.support_lowerWith_liftRightProgram`, and
   `Cslib.Crypto.Protocols.UC.support_lowerWith_liftSubNet`: `OracleComp.support` transport for
   party-port, right-side, and subroutine-network program lifting.
+* `Cslib.Crypto.Protocols.UC.routeCorrupt_step_bounds`: pointwise reply and state-size bound
+  transport through `UC.routeCorrupt`.
 * `Cslib.Crypto.Protocols.UC.Machine.IsPPTFamily.routeCorrupt`,
   `Cslib.Crypto.Protocols.UC.Protocol.IsPPT.corruptRouter`: static-corruption routing preserves
   strict PPT.
@@ -374,7 +380,9 @@ theorem support_lowerWith_liftParty {n : ℕ} {SubIn SubOut NQ NR α : Type}
     (WordInterface.PortMap.inl (WordInterface.net subParty)
       (WordInterface.net nq)).support_lowerWith_adapt (fun _ _ => rfl) limit program
 
-private theorem subNetPortMap_reply_fit {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
+/-- Every `subNetPortMap` reply translated from a `b`-truncated outer reply fits in `b` bits plus
+the encoded default reply `.inl none`. -/
+theorem subNetPortMap_reply_fit {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
     (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR)
     (sub : WordPort (Fin n × SubIn) (Option SubOut)) (subNet : WordPort NQ NR)
     (b : ℕ) (c : Unit) (w : List Bool) :
@@ -473,7 +481,9 @@ theorem CertifiedStep.byChannel
     fun ch => (h ch).ppt
   preserve p ch := (h ch).preserve p ch
 
-private theorem CertifiedStep.cond
+/-- Library infrastructure (no cited result): branch between two certified steps on a
+polynomial-time Boolean guard of the activation parameters and request word. -/
+theorem CertifiedStep.cond
     (b : PPTParam n → List Bool → Bool)
     (hb : ComputableInPolyTime (fun x : PPTParam n × List Bool => b x.1 x.2)
       (encProd (encPPTParam n) encBits) encBool)
@@ -498,15 +508,22 @@ theorem CertifiedStep.condHead
       (fun p ch w state => if w.headD false then stepT p ch w state else stepF p ch w state) :=
   CertifiedStep.cond (fun _ w => w.headD false) (by polytime) hT hF
 
-private theorem CertifiedStep.mapReply
-    (f : List Bool → List Bool) (hf : ComputableInPolyTime f encBits encBits)
+/-- Library infrastructure (no cited result): transform the reply word of a certified step by a
+polynomial-time function of the request word and the reply word, keeping the state word unchanged.
+-/
+theorem CertifiedStep.mapReply
+    (f : List Bool → List Bool → List Bool)
+    (hf : ComputableInPolyTime (fun p : List Bool × List Bool => f p.1 p.2)
+      (encProd encBits encBits) encBits)
     {step : PPTParam n → chOut → List Bool → List Bool →
       FunctionOracleComp iK.Channel (List Bool × List Bool)}
     (h : CertifiedStep cert iK g step) :
     CertifiedStep cert iK g
-      (fun p ch w state => (fun out : List Bool × List Bool => (f out.1, out.2)) <$>
+      (fun p ch w state => (fun out : List Bool × List Bool => (f w out.1, out.2)) <$>
         step p ch w state) where
-  ppt := h.ppt.map (by realize_ppt)
+  ppt := h.ppt.map_with (f := fun x out => (f x.2.1.2 out.1, out.2)) (by
+    unfold encHandlerCall
+    realize_ppt)
   preserve p ch w s result hresult := by
     obtain ⟨out, hout, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
     exact h.preserve p ch w s out hout
@@ -520,7 +537,7 @@ theorem CertifiedStep.tagReply
     CertifiedStep cert iK g
       (fun p ch w state => (fun out : List Bool × List Bool => (b :: out.1, out.2)) <$>
         step p ch w state) :=
-  h.mapReply (fun u => b :: u) (by polytime)
+  h.mapReply (fun _ u => b :: u) (by polytime)
 
 private theorem CertifiedStep.pureReply (cert : PPTCertificate M iJ iE) (iK : WordInterface K)
     (replyWord : List Bool) :
@@ -764,6 +781,135 @@ theorem Protocol.IsPPT.corruptRouter {n : ℕ} {In Out NetQ NetR : Type}
     Protocol.IsPPT (fun κ C => UC.corruptRouter C (π κ C))
       party (WordPort.sum party netPort) :=
   Machine.IsPPTFamily.routeCorrupt hparty h
+
+/-- Library infrastructure (no cited result): transport pointwise per-activation reply and
+state-size bounds on `M` through `UC.routeCorrupt`. Any additive bound `bound : ℕ → ℕ` satisfying
+`∀ L, bound L + 1 ≤ bound (L + 1)` and covering `(party.reply none).length` at `L = 0` absorbs the
+`1`-bit `WordPort.sum` tag on routed requests and replies. -/
+theorem routeCorrupt_step_bounds
+    {n : ℕ} {ιI : Type} {I : ιI → Type} {In Out NetQ NetR : Type}
+    (M : Machine I (protocolSpec n In Out NetQ NetR))
+    (C : Finset (Fin n)) (iI : WordInterface I) (limit : ℕ)
+    (party : WordPort (Fin n × In) (Option Out)) (netPort : WordPort NetQ NetR)
+    (size : M.State → ℕ) (bound : ℕ → ℕ)
+    (hsucc : ∀ L, bound L + 1 ≤ bound (L + 1))
+    (hnone : (party.reply none).length ≤ bound 0)
+    {q : (Fin n × In) ⊕ RoutedNetQ n In NetQ} {s : M.State}
+    {y : protocolSpec n In Out (RoutedNetQ n In NetQ) (RoutedNetR Out NetR) q × M.State}
+    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith iI limit
+      (((UC.routeCorrupt C M).handle q).run s)))
+    (hpartyStep : ∀ (i : Fin n) (x : In),
+      (q = .inl (i, x) ∧ i ∉ C) ∨ (q = .inr (.inl (i, x)) ∧ i ∈ C) →
+      ∀ (r : Option Out) (s' : M.State),
+        (r, s') ∈ OracleComp.support (ProbOracleComp.lowerWith iI limit
+          ((M.handle (.inl (i, x))).run s)) →
+        (party.reply r).length ≤ size s + bound (party.query (i, x)).length ∧
+          size s' ≤ size s + bound (party.query (i, x)).length)
+    (hnetStep : ∀ (bq : NetQ), q = .inr (.inr bq) →
+      ∀ (r : NetR) (s' : M.State),
+        (r, s') ∈ OracleComp.support (ProbOracleComp.lowerWith iI limit
+          ((M.handle (.inr bq)).run s)) →
+        (netPort.reply r).length ≤ size s + bound (netPort.query bq).length ∧
+          size s' ≤ size s + bound (netPort.query bq).length) :
+    ((WordInterface.protocol party (WordPort.sum party netPort)).reply q y.1).length ≤
+        size s +
+          bound ((WordInterface.protocol party (WordPort.sum party netPort)).request q).length ∧
+      size y.2 ≤
+        size s +
+          bound ((WordInterface.protocol party (WordPort.sum party netPort)).request q).length := by
+  have hzero : ∀ L : ℕ, bound 0 ≤ bound L := by
+    intro L
+    induction L with
+    | zero => exact le_rfl
+    | succ k ih => exact ih.trans ((Nat.le_succ _).trans (hsucc k))
+  rcases y with ⟨r, sy⟩
+  rcases q with ⟨i, x⟩ | (⟨i, x⟩ | bq)
+  · dsimp only [UC.routeCorrupt] at hy
+    by_cases hi : i ∈ C
+    · simp only [hi, ↓reduceIte, StateT.run_pure] at hy
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hy)
+      have hz := hzero (party.query (i, x)).length
+      simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, Sum.elim_inl]
+      exact ⟨by omega, Nat.le_add_right _ _⟩
+    · simp only [hi, ↓reduceIte] at hy
+      exact hpartyStep i x (.inl ⟨rfl, hi⟩) r sy hy
+  · dsimp only [UC.routeCorrupt, UC.routeNet] at hy
+    by_cases hi : i ∈ C
+    · simp only [hi, ↓reduceIte, StateT.run_map] at hy
+      dsimp only [ProbOracleComp.lowerWith] at hy
+      rw [ProbOracleComp.simulate_map] at hy
+      obtain ⟨⟨r0, s'⟩, hr0, heq⟩ := OracleComp.mem_supportWith_map_iff.mp hy
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+      obtain ⟨hrep, hst⟩ := hpartyStep i x (.inr ⟨rfl, hi⟩) r0 s' hr0
+      have hsuc := hsucc (party.query (i, x)).length
+      simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum,
+        Sum.elim_inr, encSum_inl, List.length_cons]
+      exact ⟨by omega, by omega⟩
+    · simp only [hi, ↓reduceIte, StateT.run_pure] at hy
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hy)
+      have hz := hzero (party.query (i, x)).length
+      have hsuc := hsucc (party.query (i, x)).length
+      simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum,
+        Sum.elim_inr, encSum_inl, List.length_cons]
+      exact ⟨by omega, Nat.le_add_right _ _⟩
+  · dsimp only [UC.routeCorrupt, UC.routeNet] at hy
+    rw [StateT.run_map] at hy
+    dsimp only [ProbOracleComp.lowerWith] at hy
+    rw [ProbOracleComp.simulate_map] at hy
+    obtain ⟨⟨r0, s'⟩, hr0, heq⟩ := OracleComp.mem_supportWith_map_iff.mp hy
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+    obtain ⟨hrep, hst⟩ := hnetStep bq rfl r0 s' hr0
+    have hsuc := hsucc (netPort.query bq).length
+    simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum,
+      Sum.elim_inr, encSum_inr, List.length_cons]
+    exact ⟨by omega, by omega⟩
+
+/- Checked non-vacuity witness for `routeCorrupt_step_bounds` over `Machine.id` with non-empty
+oracle interface, exercising all routed channels and corruption branches. -/
+private example :
+    let boolPort : WordPort Bool Bool :=
+      { query := encBool, queryDecoder := Decoder.bool,
+        reply := encBool, replyDecoder := Decoder.bool }
+    let party : WordPort (Fin 2 × Bool) (Option Bool) := WordPort.party boolPort
+    let iU := WordInterface.protocol party boolPort
+    let iR := WordInterface.protocol party (WordPort.sum party boolPort)
+    ∃ cert : PPTCertificate
+        (fun (_ : ℕ) (C : Finset (Fin 2)) =>
+          UC.routeCorrupt C (Machine.id (protocolSpec 2 Bool Bool Bool Bool)))
+        iU iR,
+      ∀ (p : PPTParam 2) q s y,
+        y ∈ OracleComp.support (ProbOracleComp.lowerWith iU p.replyBound
+          (((UC.routeCorrupt p.corrupted
+            (Machine.id (protocolSpec 2 Bool Bool Bool Bool))).handle q).run s)) →
+        (iR.reply q y.1).length ≤
+            ((cert.codec p.secParam p.corrupted).enc s).length + 2 * (iR.request q).length + 2 ∧
+          ((cert.codec p.secParam p.corrupted).enc y.2).length ≤
+            ((cert.codec p.secParam p.corrupted).enc s).length +
+              2 * (iR.request q).length + 2 := by
+  intro boolPort party iU iR
+  obtain ⟨cert⟩ := Machine.isPPTFamily_id (n := 2) iU
+  have hparty := WordPort.computable_partyIndex (n := 2) boolPort
+  refine ⟨cert.routeCorrupt hparty, fun p q s y hy => ?_⟩
+  have hb := routeCorrupt_step_bounds (Machine.id (protocolSpec 2 Bool Bool Bool Bool))
+    p.corrupted iU p.replyBound party boolPort
+    (fun s => ((cert.codec p.secParam p.corrupted).enc s).length) (fun L => 2 * L + 2)
+    (fun _ => by omega) (by decide) hy
+    (fun i x _ r s' _ => by
+      have hr : (party.reply r).length ≤ 2 := by rcases r with _ | (_ | _) <;> decide
+      have hs : ((cert.codec p.secParam p.corrupted).enc s').length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length := by
+        cases s; cases s'; exact le_rfl
+      dsimp only [party, boolPort] at hr ⊢
+      omega)
+    (fun bq _ r s' _ => by
+      have hr : (boolPort.reply r).length ≤ 2 := by cases r <;> decide
+      have hs : ((cert.codec p.secParam p.corrupted).enc s').length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length := by
+        cases s; cases s'; exact le_rfl
+      dsimp only [boolPort] at hr ⊢
+      omega)
+  exact ⟨hb.1.trans (Nat.le_of_eq (Nat.add_assoc _ _ _).symm),
+    hb.2.trans (Nat.le_of_eq (Nat.add_assoc _ _ _).symm)⟩
 
 /-! ### Hybrid wrapper (`hybridWrap`) -/
 
@@ -1035,20 +1181,26 @@ theorem Adversary.IsPPT.liftAdversary {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Ty
 
 section HybridSim
 
-private def passQueryWord {n : ℕ} {In Out NetQ NetR : Type}
+/-- Normalize a non-subroutine outer routed-network query word (`false :: _` for the outer party
+port, `true :: false :: _` for the outer raw network port) for pass-through hybrid simulators. -/
+@[expose] def passQueryWord {n : ℕ} {In Out NetQ NetR : Type}
     (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR)
     (w : List Bool) : List Bool :=
   if w.headD false then true :: false :: raw.query (raw.queryDecoder.decode w.tail.tail)
   else false :: party.query (party.queryDecoder.decode w.tail)
 
-private theorem computable_passQueryWord {n : ℕ} {In Out NetQ NetR : Type}
+/-- `passQueryWord` is computable in polynomial time. -/
+theorem computable_passQueryWord {n : ℕ} {In Out NetQ NetR : Type}
     (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR) :
     ComputableInPolyTime (passQueryWord party raw) encBits encBits := by
   have := raw.queryDecoder.computableInPolyTime
   have := party.queryDecoder.computableInPolyTime
   polytime [passQueryWord]
 
-private def outerReplyWord {n : ℕ} {In Out NetQ NetR : Type}
+/-- Word-level counterpart of `outerReply` on a composed outer routed-network reply word, mapping
+subroutine-tagged replies (`true :: true :: _`) to the silent outer party reply `false ::
+party.reply none`. -/
+def outerReplyWord {n : ℕ} {In Out NetQ NetR : Type}
     (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR)
     (u : List Bool) : List Bool :=
   if u.headD false then
@@ -1056,14 +1208,16 @@ private def outerReplyWord {n : ℕ} {In Out NetQ NetR : Type}
     else true :: false :: raw.reply (raw.replyDecoder.decode u.tail.tail)
   else false :: party.reply (party.replyDecoder.decode u.tail)
 
-private theorem computable_outerReplyWord {n : ℕ} {In Out NetQ NetR : Type}
+/-- `outerReplyWord` is computable in polynomial time. -/
+theorem computable_outerReplyWord {n : ℕ} {In Out NetQ NetR : Type}
     (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR) :
     ComputableInPolyTime (outerReplyWord party raw) encBits encBits := by
   have := raw.replyDecoder.computableInPolyTime
   have := party.replyDecoder.computableInPolyTime
   polytime [outerReplyWord]
 
-private theorem outerReplyWord_eq {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
+/-- `outerReplyWord` encodes `outerReply` applied to the decoded composed outer-network reply. -/
+theorem outerReplyWord_eq {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
     (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR)
     (sub : WordPort (Fin n × SubIn) (Option SubOut))
     (subNet₁ : WordPort NQ₁ NR₁) (subNet₂ : WordPort NQ₂ NR₂) (u : List Bool) :
@@ -1152,7 +1306,8 @@ private theorem certifiedStep_hybridSim
     (CertifiedStep.forward cert (WordInterface.net net₂) (chOut := Unit)
       (g := fun p w => cert.growth (paramShift p) w.tail.tail) ()
       (passQueryWord party raw) (computable_passQueryWord party raw)).mapReply
-      (outerReplyWord party raw) (computable_outerReplyWord party raw)
+      (fun _ u => outerReplyWord party raw u)
+      ((computable_outerReplyWord party raw).comp (.snd _ _))
   let subStep :=
     ((CertifiedStep.adapt cert pm paramShift hshift (fun _ => rfl) (fun _ => rfl)
         (fun p => subNetPortMap_reply_fit party raw sub subNet₂ p.replyBound)

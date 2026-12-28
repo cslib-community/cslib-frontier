@@ -8,12 +8,15 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Affine
+import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Coincidence
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Combination
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Equivocation
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Hill
+import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Leakage
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Pure
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.ShannonCiphers
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Vigenere
+import CslibFrontier.Foundations.GroupTheory.Perm.Counting
 import CslibFrontier.Probability.MutualInformation
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
@@ -40,11 +43,20 @@ Checks for the perfect secrecy characterizations, Shannon ciphers and key equivo
 * the Vigenère cipher: an evaluation of `vigenereWord`; and over `Unit`, with a keyword shorter
   than the message, it is still perfectly secret, so `Nontrivial G` cannot be dropped from
   `vigenereScheme_perfectlySecret_iff`.
+* the Vigenère's coincidences: counts at a shift and collisions of `0101`; at a shift the period
+  does not divide, a cryptogram can lose the plaintext's coincidences, so
+  `coincidencesAt_vigenereWord_of_dvd` needs `p ∣ s`; the count over all keys of period 2 on
+  `ZMod 2`; and under the uniform distribution `M_g` reaches the collision probability at every
+  shift, so the equality case of `sum_iid_mul_mutualIndex_eq_iff` can hold at a wrong shift.
 * the affine cipher: an evaluation of `affine` over `ZMod 26`, and the key `(3, 5)` recovered from
   two letters by `affineSolve`.
 * the Hill cipher: Stinson–Paterson's Example 2.5, `july` enciphered as `DELW`; and with blocks of
   no letters it is perfectly secret, so `0 < m` cannot be dropped from
   `hillScheme_not_perfectlySecret`.
+* what the classical ciphers leak: evaluations of `periodDiff`, `pattern` and `letterCounts`;
+  the Permutation Cipher over a one-letter alphabet leaks nothing; and
+  the Caesar cipher on uniform words of three letters over `ZMod 2` leaks exactly two bits, so the
+  Vigenère bound `(L - p) log₂ |G|` is reached and is not zero.
 -/
 
 set_option linter.privateModule false
@@ -264,6 +276,31 @@ example :
   norm_num only [Finset.card_univ, Fintype.card_bool] at h
   exact h
 
+/-- Hellman's Theorem 3 with `m = 0` is trivial, and with the identity key on one bit the
+cryptogram has no spurious key: `m = 1` gives the whole mass, at most `1 · 2 / (1 · 2)`. -/
+example :
+    ∑ c ∈ Finset.univ.filter (fun c => spuriousKeyCount (fun (_ : Unit) (m : Bool) => m)
+        Finset.univ c < 1),
+      (((EncScheme.ofPure (Cslib.Probability.PMF.uniformOfFintype Unit)
+        (fun (_ : Unit) (m : Bool) => m) (fun _ c => c) (fun _ _ => rfl)).marginalCiphertextDist
+          (Cslib.Probability.PMF.uniformOfFinset Finset.univ Finset.univ_nonempty)) c).toReal ≤
+      1 := by
+  have h := EncScheme.sum_marginal_spuriousKeyCount_lt_le (fun (_ : Unit) (m : Bool) => m)
+    Finset.univ (fun _ c => c) (fun _ _ => rfl) Finset.univ_nonempty 1
+  norm_num only [Finset.card_univ, Fintype.card_bool, Fintype.card_unit] at h
+  exact h
+
+/-- With the identity cipher on one bit, no message is spurious. -/
+example : spuriousMessageCount (fun (_ : Unit) (m : Bool) => m) Finset.univ false = 0 := by
+  have := spuriousMessageCount_le (fun (_ : Unit) (m : Bool) => m) Finset.univ false
+    fun _ => Function.injective_id
+  have hk : spuriousKeyCount (fun (_ : Unit) (m : Bool) => m) Finset.univ false = 0 := by
+    rw [spuriousKeyCount_eq]
+    have : (consistentKeys (fun (_ : Unit) (m : Bool) => m) Finset.univ false).card ≤ 1 :=
+      Finset.card_le_univ _ |>.trans (by simp)
+    omega
+  omega
+
 /-- Two keys and a singleton alphabet give no finite unicity distance. -/
 example :
     EncScheme.unicityDistance (P := fun _ => Unit) (A := Unit)
@@ -420,6 +457,103 @@ example : (vigenereScheme Unit 2 1).PerfectlySecret := by
   intro m₀ m₁
   rw [Subsingleton.elim m₀ m₁]
 
+/-! ### Coincidences of the Vigenère cipher -/
+
+/-- `0101` against itself shifted by two agrees in both columns, and shifted by one in none. -/
+example : coincidencesAt 2 (![0, 1, 0, 1] : Fin 4 → ZMod 3) = 2 ∧
+    coincidencesAt 1 (![0, 1, 0, 1] : Fin 4 → ZMod 3) = 0 := by
+  decide
+
+/-- Its collisions are its coincidences over the shifts 1, 2 and 3: `2 + 0 + 0`. -/
+example : collisionCount (![0, 1, 0, 1] : Fin 4 → ZMod 3) = 2 := by
+  decide
+
+/-- Under the key `(0, 1)` the message `000` becomes `010`, with no coincidence at the shift 1
+against the message's two: at a shift the period does not divide, the plaintext's coincidences
+are not kept, so `coincidencesAt_vigenereWord_of_dvd` needs `p ∣ s`. -/
+example : coincidencesAt 1 (vigenereWord (ZMod 2) 3 2 ![0, 1] 0) = 0 ∧
+    coincidencesAt 1 (0 : Fin 3 → ZMod 2) = 2 := by
+  decide
+
+/-- Over the four keys of period 2 on `ZMod 2`, the message `000` has `(3 − 1) · 2 = 4`
+coincidences at the shift 1, as `sum_coincidencesAt_vigenereWord` says. -/
+example : ∑ k : Fin 2 → ZMod 2, coincidencesAt 1 (vigenereWord (ZMod 2) 3 2 k 0) = 4 := by
+  decide
+
+/-- Under the uniform distribution on `ZMod 3` every shift `g` reaches the collision probability,
+so `M_g` can reach it at a wrong shift when `μ` has that symmetry. -/
+example (k g : ZMod 3) :
+    ∑ x, (iid (uniformOfFintype (ZMod 3)) 2 x).toReal *
+        mutualIndex (uniformOfFintype (ZMod 3)) (fun i => x i + k) g =
+      collisionProbability (uniformOfFintype (ZMod 3)) :=
+  (sum_iid_mul_mutualIndex_eq_iff _ two_pos k g).2 fun a => by
+    simp only [uniformOfFintype_apply]
+
+/-! ### Involutory Hill keys by determinant -/
+
+/-- `!![1, 1; 0, 25]` has determinant `-1` and trace `0` over `ZMod 26`, so it is its own inverse,
+as `mul_self_eq_one_iff_trace_eq_zero` says. -/
+example : (!![1, 1; 0, 25] : Matrix (Fin 2) (Fin 2) (ZMod 26)) *
+    !![1, 1; 0, 25] = 1 := by
+  decide
+
+/-- The trace condition is needed: `!![0, 1; 1, 1]` has determinant `-1` and trace `1`, and its
+square is not `1`. -/
+example : (!![0, 1; 1, 1] : Matrix (Fin 2) (Fin 2) (ZMod 26)) * !![0, 1; 1, 1] ≠ 1 := by
+  decide
+
+/-- `!![12, 13; 13, 12]` is one of Sinkov's seven involutory keys of determinant `1`. -/
+example : (!![12, 13; 13, 12] : Matrix (Fin 2) (Fin 2) (ZMod 26)) ∈ involutoryDetOne :=
+  (mul_self_eq_one_and_det_eq_one_iff _).1 ⟨by decide, by rw [Matrix.det_fin_two_of]; decide⟩
+
+/-! ### Coincidences at a cyclic shift -/
+
+/-- `0011` turned by two against itself agrees nowhere, and by one in two places (positions 0 and
+2): with the turn `0` (four) and the turn `3` (two) the total over all turns is
+`crossCollisionCount = 2² + 2² = 8`, Bauer's Kappa-Chi. -/
+example : cyclicCoincidencesAt 2 (![0, 0, 1, 1] : Fin 4 → ZMod 2) ![0, 0, 1, 1] = 0 ∧
+    cyclicCoincidencesAt 1 (![0, 0, 1, 1] : Fin 4 → ZMod 2) ![0, 0, 1, 1] = 2 ∧
+    ∑ r, cyclicCoincidencesAt r (![0, 0, 1, 1] : Fin 4 → ZMod 2) ![0, 0, 1, 1] = 8 := by
+  decide
+
+/-- At the turns `1, 2, 3` the same word has `2 + 0 + 2 = 4` coincidences, twice its two
+collisions, Bauer's Kappa-Phi. -/
+example : collisionCount (![0, 0, 1, 1] : Fin 4 → ZMod 2) = 2 ∧
+    ∑ r ∈ Finset.univ.erase 0, cyclicCoincidencesAt r (![0, 0, 1, 1] : Fin 4 → ZMod 2)
+      ![0, 0, 1, 1] = 4 := by
+  decide
+
+/-- The collision probability of the uniform distribution on two points is `1/2`, computed from
+the definition. -/
+example : collisionProbability (uniformOfFintype (ZMod 2)) = 1 / 2 := by
+  rw [collisionProbability_eq_sum]
+  simp only [uniformOfFintype_apply, ZMod.card, ENNReal.toReal_inv,
+    Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  norm_num
+
+/-- A point mass on two points is not uniform: its collision probability is `1`, while the
+uniform distribution's is `1/2`. -/
+example : _root_.PMF.pure (0 : ZMod 2) ≠ uniformOfFintype (ZMod 2) := by
+  intro h
+  have h1 := (collisionProbability_eq_one_iff (_root_.PMF.pure (0 : ZMod 2))).2 ⟨0, rfl⟩
+  rw [(collisionProbability_eq_inv_card_iff _).2 h, ZMod.card] at h1
+  norm_num at h1
+
+/-- Of the `2! · 2! = 4` keys of two alphabets on two letters, the two that send `0` in the
+first column and `0` in the second to the same letter. -/
+example : (Finset.univ.filter fun k : Fin 2 → Equiv.Perm (Fin 2) => k 0 0 = k 1 0).card = 2 := by
+  have h := Cslib.ForMathlib.Equiv.Perm.card_filter_pi_apply_eq_apply_mul (ι := Fin 2) (i := 0)
+    (j := 1) (by decide) (0 : Fin 2) 0
+  simp only [Fintype.card_fin, Fintype.card_pi, Fintype.card_perm, Finset.prod_const,
+    Finset.card_univ, Nat.factorial_two] at h
+  omega
+
+/-- A uniform distribution on two points is not a point mass: its collision probability is not
+`1`. -/
+example : ¬∃ a, uniformOfFintype (ZMod 2) = _root_.PMF.pure a := by
+  rw [← collisionProbability_eq_one_iff, collisionProbability_uniform, ZMod.card]
+  norm_num
+
 /-! ### The affine cipher -/
 
 /-- The key `(3, 5)` over `ZMod 26` takes `7` to `3 · 7 + 5 = 26 = 0`. -/
@@ -452,5 +586,86 @@ example : (hillScheme (ZMod 2) 0).PerfectlySecret := by
   rw [EncScheme.perfectlySecret_iff_ciphertextIndist]
   intro m₀ m₁
   rw [Subsingleton.elim m₀ m₁]
+
+/-! ### What the classical ciphers leak -/
+
+/-- The differences one step apart of `0 1 0` over `ZMod 3` are `1 − 0 = 1` and `0 − 1 = 2`. -/
+example : periodDiff (G := ZMod 3) (L := 3) 1 ![0, 1, 0] = ![1, 2] := by decide
+
+/-- In `0 1 0` the first and last positions carry the same letter, the first two do not. -/
+example : pattern (L := 3) ![(0 : Fin 2), 1, 0] 0 2 = true ∧
+    pattern (L := 3) ![(0 : Fin 2), 1, 0] 0 1 = false := by decide
+
+/-- `true false true` has the letter `true` twice and `false` once. -/
+example : (letterCounts (L := 3) ![true, false, true] true : ℕ) = 2 ∧
+    (letterCounts (L := 3) ![true, false, true] false : ℕ) = 1 := by decide
+
+/-- Over a one-letter alphabet every word has the same letter counts, so the Permutation Cipher
+leaks nothing, whatever the prior. -/
+example (msgDist : PMF (Fin 3 → Unit)) :
+    mutualInfo ((transpositionScheme Unit 3).jointDist msgDist) = 0 := by
+  refine le_antisymm ((transpositionScheme_mutualInfo_le_card msgDist).trans_eq ?_)
+    (mutualInfo_nonneg _)
+  rw [show (Finset.univ.image (letterCounts (α := Unit) (L := 3))).card = 1 by decide,
+    Nat.cast_one, Real.logb_one]
+
+/-- The Caesar cipher on uniformly random words of three letters over `ZMod 2` leaks exactly the
+two differences between consecutive letters, two bits: the leakage is not zero. -/
+example : mutualInfo ((vigenereScheme (ZMod 2) 3 1).jointDist
+    (uniformOfFintype (Fin 3 → ZMod 2))) = 2 := by
+  rw [caesar_mutualInfo_uniform, ZMod.card]
+  norm_num
+
+/-- `true false true` has one letter that occurs once and one that occurs twice, and none absent. -/
+example : (countProfile (L := 3) ![true, false, true] 1 : ℕ) = 1 ∧
+    (countProfile (L := 3) ![true, false, true] 2 : ℕ) = 1 ∧
+    (countProfile (L := 3) ![true, false, true] 0 : ℕ) = 0 := by decide
+
+/-- Written in two columns, `0 0 1 1` has no repeat within a column: its first two positions carry
+the same letter, but in different columns. -/
+example : columnPattern (L := 4) 2 ![(0 : Fin 2), 0, 1, 1] 0 1 = false ∧
+    columnPattern (L := 4) 2 ![(0 : Fin 2), 0, 1, 1] 0 2 = false ∧
+    columnPattern (L := 4) 2 ![(0 : Fin 2), 0, 1, 1] 1 1 = true := by decide
+
+/-- A substitution followed by a transposition on two-letter words over two letters can leak one
+bit, whether the two letters are the same: the leakage is not zero. -/
+example : ∃ msgDist : PMF (Fin 2 → Bool),
+    mutualInfo ((substTranspositionScheme Bool 2).jointDist msgDist) = 1 := by
+  obtain ⟨msgDist, h⟩ := exists_substTranspositionScheme_mutualInfo_eq (α := Bool) (L := 2)
+  refine ⟨msgDist, h.trans ?_⟩
+  rw [show (Finset.univ.image (countProfile (α := Bool) (L := 2))).card = 2 by decide]
+  norm_num
+
+/-- With as many independent alphabets as letters, each column has one position, so the periodic
+cipher leaks nothing, whatever the prior. -/
+example (msgDist : PMF (Fin 2 → Bool)) :
+    mutualInfo ((periodicScheme Bool 2 2).jointDist msgDist) = 0 := by
+  refine le_antisymm ((periodicScheme_mutualInfo_le msgDist).trans_eq ?_) (mutualInfo_nonneg _)
+  rw [show (Finset.univ.image (columnPattern (α := Bool) (L := 2) 2)).card = 1 by decide,
+    Nat.cast_one, Real.logb_one]
+
+/-- Stinson–Paterson's Exercise 3.16 over `ℤ₂₆`: with keys and plaintexts equiprobable, the key
+equivocation is `log₂ 312`. -/
+example : conditionalEntropy ((affineScheme (ZMod 26)).jointKeyCiphertextDist
+    (uniformOfFintype (ZMod 26))) = Real.logb 2 312 := by
+  rw [affineScheme_keyEquivocation_zmod_uniform, show Nat.totient 26 = 12 by decide]
+  norm_num
+
+/-- What a known plaintext leaves of an affine key over `ℤ₂₆`: `log₂ 12` bits, one of the twelve
+multipliers. -/
+example (msgDist : PMF (ZMod 26)) :
+    conditionalEntropy (((affineScheme (ZMod 26)).jointKeyCiphertextDist msgDist).map
+      fun z => (((affineScheme (ZMod 26)).dec z.2 z.1, z.1), z.2)) = Real.logb 2 12 := by
+  rw [affineScheme_residualKeyEquivocation_zmod, show Nat.totient 26 = 12 by decide]
+  norm_num
+
+/-- Exercise 3.14's bound applies to any finite scheme, here a shift cipher on `ZMod 2` with any key
+law. -/
+example (gen : PMF (ZMod 2)) :
+    conditionalEntropy (((EncScheme.ofEquiv gen fun k => Equiv.addRight k).jointDist
+      (PMF.pure (0 : ZMod 2))).map Prod.swap) ≤
+      conditionalEntropy ((EncScheme.ofEquiv gen fun k => Equiv.addRight k).jointKeyCiphertextDist
+        (PMF.pure (0 : ZMod 2))) :=
+  EncScheme.msgEquivocation_le_keyEquivocation _ _
 
 end CslibFrontierTests.Crypto.PerfectSecrecy

@@ -16,11 +16,11 @@ public import CslibFrontier.Foundations.Analysis.ODE.Hurwitz
 
 `Cslib.LinearAlgebra.BoxLyapunovCert` certifies stability for a box of constant gains, and may not
 exist for a box in which every gain vector gives a stable system. Here it is shown that subdivision
-suffices: for a rational system with `m` gains and a rational box, some tree of sub-boxes carries
-accepted certificates **exactly when** at every real gain vector of the box the algebraic loop is
-solvable and the closed loop is Hurwitz
-(`Cslib.LinearAlgebra.BoxLyapunovCert.exists_boxTree_check_iff`). The solvability is a hypothesis of
-its own: stability is a statement about the closed loop, which exists only where the loop is
+suffices: for a rational system with `m` gains and a nonempty rational box, some tree of sub-boxes
+carries accepted certificates **exactly when** at every real gain vector of the box the algebraic
+loop is solvable and the closed loop is Hurwitz
+(`Cslib.LinearAlgebra.BoxLyapunovCert.exists_boxTree_check_iff`). The solvability is a hypothesis
+of its own: stability is a statement about the closed loop, which exists only where the loop is
 solvable.
 
 ## The argument
@@ -198,7 +198,7 @@ private theorem exists_rat_isLyapunov (hu : IsUnit (1 - diagonal h * L.signal.D)
     simpa only [energyForm, storageBound, Pi.zero_apply, zero_mul, min_self, Finset.sum_const_zero,
       add_zero, σ, Prod.map] using this
   · exact neg_of_forall_sphere (E := (n → ℝ) × (m → ℝ)) (u := (x, w))
-      (fun c u => IsLyapunov.decayForm_smul c u.1 u.2) hq
+      (fun c u => L.decayForm_smul c u.1 u.2) hq
       (by rw [Ne, Prod.mk_eq_zero]; tauto)
 
 /-- **One radius for a compact set of stable gains.** If the loop is solvable and Hurwitz at every
@@ -241,61 +241,6 @@ end Cslib.ForMathlib.ParametricLoop
 namespace Cslib.LinearAlgebra
 
 open BoxGain (BoxTree)
-
-/-- **A subdivision into small boxes.** If every sub-box of `[lo, hi]` whose first `m` widths are
-less than `δ > 0` has leaf data that pass, then some tree on `[lo, hi]` passes. -/
-private theorem exists_boxTree_check {α : Type} {cell : α → (ℕ → ℚ) → (ℕ → ℚ) → Bool} {m : ℕ}
-    {lo hi : ℕ → ℚ} {δ : ℚ} (hδ : 0 < δ) (hbox : lo ≤ hi)
-    (h : ∀ a b, lo ≤ a → a ≤ b → b ≤ hi → (∀ i < m, b i - a i < δ) → ∃ d, cell d a b = true) :
-    ∃ t : BoxTree α, t.check cell lo hi = true := by
-  -- the first `j` coordinates may still be wide
-  have key : ∀ j, ∀ a b, lo ≤ a → a ≤ b → b ≤ hi → (∀ i < m, j ≤ i → b i - a i < δ) →
-      ∃ t : BoxTree α, t.check cell a b = true := by
-    intro j
-    induction j with
-    | zero =>
-      intro a b ha hab hb hw
-      obtain ⟨d, hd⟩ := h a b ha hab hb fun i hi => hw i hi (Nat.zero_le i)
-      exact ⟨.leaf d, hd⟩
-    | succ j ih =>
-      -- halve the coordinate `j` until it is narrow
-      have halve : ∀ p : ℕ, ∀ a b, lo ≤ a → a ≤ b → b ≤ hi →
-          (∀ i < m, j + 1 ≤ i → b i - a i < δ) → b j - a j < 2 ^ p * δ →
-          ∃ t : BoxTree α, t.check cell a b = true := by
-        intro p
-        induction p with
-        | zero =>
-          intro a b ha hab hb hw hj
-          refine ih a b ha hab hb fun i hi hji => ?_
-          rcases Nat.eq_or_lt_of_le hji with rfl | hlt
-          · simpa using hj
-          · exact hw i hi hlt
-        | succ p ihp =>
-          intro a b ha hab hb hw hj
-          have habj := hab j
-          rw [pow_succ] at hj
-          set c := (a j + b j) / 2 with hc
-          have hac : a j ≤ c := by linarith
-          have hcb : c ≤ b j := by linarith
-          have hup : ∀ x : ℕ → ℚ, (fun k => if k = j then c else x k) = Function.update x j c :=
-            fun x => by ext; simp [Function.update_apply]
-          obtain ⟨t₁, h₁⟩ := ihp a (Function.update b j c) ha
-            (le_update_iff.2 ⟨hac, fun k _ => hab k⟩)
-            (update_le_iff.2 ⟨hcb.trans (hb j), fun k _ => hb k⟩)
-            (fun i hi hji => by
-              rw [Function.update_of_ne (by omega)]
-              exact hw i hi hji) (by rw [Function.update_self]; linarith)
-          obtain ⟨t₂, h₂⟩ := ihp (Function.update a j c) b
-            (le_update_iff.2 ⟨(ha j).trans hac, fun k _ => ha k⟩)
-            (update_le_iff.2 ⟨hcb, fun k _ => hab k⟩) hb
-            (fun i hi hji => by
-              rw [Function.update_of_ne (by omega)]
-              exact hw i hi hji) (by rw [Function.update_self]; linarith)
-          exact ⟨.split j c t₁ t₂, by rw [BoxTree.check, hup, hup, h₁, h₂]; rfl⟩
-      intro a b ha hab hb hw
-      obtain ⟨p, hp⟩ := pow_unbounded_of_one_lt ((b j - a j) / δ) (one_lt_two (α := ℚ))
-      exact halve p a b ha hab hb hw ((div_lt_iff₀ hδ).1 hp)
-  exact key m lo hi le_rfl hbox le_rfl fun i hi hmi => absurd hi (not_lt.2 hmi)
 
 /-- The check of a tree depends only on the coordinates that its cells read. -/
 private theorem check_congr {α : Type} {cell : α → (ℕ → ℚ) → (ℕ → ℚ) → Bool} {m : ℕ}
@@ -366,7 +311,8 @@ theorem exists_boxTree_check_iff {G : RatLTI n m m} {rate : Fin m → Bool} {lo 
       (K := Icc (fun k : Fin m => (lo k : ℝ)) fun k => (hi k : ℝ)) isCompact_Icc
       fun h hh => hs h fun k => ⟨hh.1 k, hh.2 k⟩
     obtain ⟨ε, hε, hεδ⟩ := exists_rat_btwn hδ
-    refine exists_boxTree_check (m := m) (Rat.cast_pos.1 hε) hbox' fun a b ha hab hb hw => ?_
+    refine BoxGain.BoxTree.exists_check (m := m) (Rat.cast_pos.1 hε) hbox'
+      fun a b ha hab hb hw => ?_
     have hla : ∀ i, (lo i : ℝ) ≤ a i := fun i => Rat.cast_le.2 (ha i)
     have hah : ∀ i, (a i : ℝ) ≤ hi i := fun i => Rat.cast_le.2 ((hab i).trans (hb i))
     obtain ⟨P, τ, H⟩ := hsmall (fun k => (a k : ℝ)) ⟨fun k => hla k, fun k => hah k⟩

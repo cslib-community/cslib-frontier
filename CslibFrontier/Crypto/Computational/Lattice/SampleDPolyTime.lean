@@ -35,6 +35,7 @@ import CslibFrontier.Computability.PolyTime.Rat.DotProduct
 import CslibFrontier.Computability.Probabilistic.DiscreteGaussian1D
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Data.List.GetD
@@ -102,6 +103,8 @@ the `ROADMAP.md` line 45 worst-case to average-case LWE direction (#1213), after
   `Cslib.Crypto.eval_sampleDComp_of_sSq_le_zero`,
   `Cslib.Crypto.getD_eq_zero_of_mem_support_sampleDComp_of_mem_span`: output-length and
   degenerate-input contracts.
+* `Cslib.Crypto.sampleDOneDimErr_nonneg`, `Cslib.Crypto.one_le_sampleDOneDimErr_zero`:
+  nonnegativity and tail-zero vacuity bounds for `sampleDOneDimErr`.
 * `Cslib.Crypto.closeTo_eval_sampleDComp_sampleD`: direct total-variation bridge from `sampleDComp`
   to `Cslib.Algorithms.LatticeReduction.sampleD` with error `n * sampleDOneDimErr ...`.
 * `Cslib.Crypto.closeTo_eval_sampleDComp_discreteGaussian`: total-variation bound against
@@ -109,8 +112,11 @@ the `ROADMAP.md` line 45 worst-case to average-case LWE direction (#1213), after
 * `Cslib.Crypto.closeTo_eval_sampleDComp_basis`,
   `Cslib.Crypto.closeTo_eval_sampleDComp_intLattice`: specializations to an arbitrary `ℤ`-basis
   `b : Module.Basis (Fin n) ℤ L` and to `Cslib.Crypto.SIS.MR07.intLattice B`.
-* `Cslib.Crypto.closeTo_eval_sampleDComp_ofPrecision`: explicit `(1 / 2) ^ κ` total-variation
-  bound for `SampleDInput.ofPrecision` whenever `√(κ + Nat.clog 2 (n + 1) + 5) ≤ √sSq / ‖b̃ⱼ‖`.
+* `Cslib.Crypto.closeTo_eval_sampleDComp_ofPrecision`,
+  `Cslib.Crypto.closeTo_eval_sampleDComp_ofPrecision_basis_coords`: explicit `(1 / 2) ^ κ`
+  total-variation bounds for `SampleDInput.ofPrecision` whenever
+  `√(κ + Nat.clog 2 (n + 1) + 5) ≤ √sSq / ‖b̃ⱼ‖`, in lattice-element form and directly in `List ℤ`
+  basis coordinates.
 
 ## References
 
@@ -875,14 +881,27 @@ private theorem residualCenter_cast {T : IntTable} {m n : ℕ} {B : Matrix (Fin 
   congr 1
   exact Finset.sum_congr rfl fun j _ => by rw [hmat k ⟨start + j.val, by omega⟩]
 
-private theorem sampleDOneDimErr_nonneg (t p mt : ℕ) {ε : ℝ} (hε0 : 0 ≤ ε) (hε : ε ≤ 1 / 2) :
+/-- Nonnegativity of `sampleDOneDimErr` for every `0 <= ε < 1`. -/
+theorem sampleDOneDimErr_nonneg (t p mt : ℕ) {ε : ℝ} (hε0 : 0 ≤ ε) (hε : ε < 1) :
     0 ≤ sampleDOneDimErr t p mt ε := by
   unfold sampleDOneDimErr
-  have h1 : 0 ≤ 1 - 1 / (16 * (2 * (t : ℝ) + 6)) := by
-    rw [sub_nonneg, div_le_one (by positivity)]; linarith
+  have h1 : 0 ≤ 1 - 1 / (16 * (2 * (t : ℝ) + 6)) := Cslib.Probability.sampleZ_rejectBase_nonneg t
   have h3 : 0 < 1 - ε := by linarith
   have h4 : 0 ≤ 1 + ε := by linarith
   positivity
+
+/-- At tail multiplier `0`, the one-dimensional `sampleZ` error bound is at least `1` whenever
+`0 <= ε < 1`. -/
+theorem one_le_sampleDOneDimErr_zero (p mt : ℕ) {ε : ℝ} (hε0 : 0 ≤ ε) (hε : ε < 1) :
+    (1 : ℝ) ≤ sampleDOneDimErr 0 p mt ε := by
+  unfold sampleDOneDimErr
+  have h1 : 0 ≤ (1 - 1 / (16 * (2 * ((0 : ℕ) : ℝ) + 6))) ^ mt :=
+    pow_nonneg (Cslib.Probability.sampleZ_rejectBase_nonneg 0) mt
+  have h2 : 0 ≤ (8 * ((0 : ℕ) : ℝ) + 24) / (2 : ℝ) ^ p := by positivity
+  have h3 : (1 : ℝ) ≤ (1 + ε) / (1 - ε) := (one_le_div (by linarith)).mpr (by linarith)
+  simp only [Nat.cast_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, mul_zero,
+    Real.exp_zero, mul_one] at h1 h2 ⊢
+  linarith
 
 private theorem sampleDStep_center_eq (inp : SampleDInput) {m n : ℕ}
     (B : Matrix (Fin m) (Fin n) ℤ) (hrows : inp.basis.numRows = m) (hcols : inp.basis.numCols = n)
@@ -972,16 +991,9 @@ private theorem closeTo_sampleDStep_idealStep (inp : SampleDInput) {m n : ℕ}
         ZLattice.discreteGaussianInt s₁ h₁ c₁ = ZLattice.discreteGaussianInt s₂ h₂ c₂ := by
       rintro _ _ _ _ _ _ rfl rfl; rfl
     exact (hdg _ _ hsqrt_eq hcenter_eq) ▸ hz
-  · have ht0 : inp.tail = 0 := by omega
-    have hge1 : (1 : ℝ) ≤ sampleDOneDimErr inp.tail inp.prec inp.maxTrials ε := by
-      rw [ht0, sampleDOneDimErr]
-      have h1 : 0 ≤ (1 - 1 / (16 * (2 * (0 : ℝ) + 6))) ^ inp.maxTrials :=
-        pow_nonneg (by norm_num) _
-      have h2 : 0 ≤ (8 * (0 : ℝ) + 24) / (2 : ℝ) ^ inp.prec := by positivity
-      have h3 : (1 : ℝ) ≤ (1 + ε) / (1 - ε) := (one_le_div (by linarith)).mpr (by linarith)
-      simp only [Nat.cast_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, mul_zero,
-        Real.exp_zero, mul_one] at h1 h2 ⊢
-      linarith
+  · have hge1 : (1 : ℝ) ≤ sampleDOneDimErr inp.tail inp.prec inp.maxTrials ε :=
+      (show inp.tail = 0 by omega) ▸
+        one_le_sampleDOneDimErr_zero inp.prec inp.maxTrials hε0.le (by linarith)
     exact CloseTo.of_one_sub_mul_le fun _ => by
       rw [tsub_eq_zero_of_le (ENNReal.one_le_ofReal.mpr hge1), zero_mul]
       exact zero_le
@@ -1116,7 +1128,7 @@ theorem closeTo_eval_sampleDComp_sampleD (inp : SampleDInput) {m n : ℕ}
   let s := Real.sqrt (inp.sSq : ℝ)
   have hs : 0 < s := Real.sqrt_pos.mpr (by exact_mod_cast hsSq)
   let δ := sampleDOneDimErr inp.tail inp.prec inp.maxTrials ε
-  have hδ0 : 0 ≤ δ := sampleDOneDimErr_nonneg _ _ _ hε0.le hε
+  have hδ0 : 0 ≤ δ := sampleDOneDimErr_nonneg _ _ _ hε0.le (by linarith)
   have hhyb : ∀ (t : ℕ) (ht' : t ≤ n), CloseTo
       (ProbComp.eval (OracleComp.iterate t (sampleDStep (mkSampleDCtx inp)) []))
       (idealIter cols hli s hs cVec t ht') (ENNReal.ofReal ((t : ℝ) * δ)) := by
@@ -1177,7 +1189,7 @@ theorem closeTo_eval_sampleDComp_discreteGaussian (inp : SampleDInput) {m n : �
     ε hε0 (by linarith) hη (WithLp.toLp 2 fun r => (inp.center.getD r.val 0 : ℝ))
   have hcomb := h1.trans h2
   have hδ0 : 0 ≤ sampleDOneDimErr inp.tail inp.prec inp.maxTrials ε :=
-    sampleDOneDimErr_nonneg _ _ _ hε0.le hε
+    sampleDOneDimErr_nonneg _ _ _ hε0.le (by linarith)
   have hle1 : ((1 - ε) / (1 + ε)) ^ n ≤ 1 :=
     pow_le_one₀ (div_nonneg (by linarith) (by linarith))
       ((div_le_one (by linarith)).mpr (by linarith))
@@ -1288,16 +1300,8 @@ theorem closeTo_eval_sampleDComp_intLattice (inp : SampleDInput) {n : ℕ}
         (Real.sqrt (inp.sSq : ℝ)) (Real.sqrt_pos.mpr (by exact_mod_cast hsSq)) cVec)
       (ENNReal.ofReal ((n : ℝ) * sampleDOneDimErr inp.tail inp.prec inp.maxTrials ε +
         (1 - ((1 - ε) / (1 + ε)) ^ n))) := by
-  have hli : LinearIndependent ℝ (intCol B) := by
-    rw [Fintype.linearIndependent_iff]
-    intro g hg
-    have hmul : matR B *ᵥ g = 0 := by
-      funext r
-      have hr := congrArg (fun x : EuclideanSpace ℝ (Fin n) => x r) hg
-      simpa [matR, Matrix.mulVec, dotProduct, intCol, mul_comm] using hr
-    have h0 := congrArg ((matR B)⁻¹ *ᵥ ·) hmul
-    rw [Matrix.mulVec_mulVec, matR_inv_mul hB, Matrix.one_mulVec, Matrix.mulVec_zero] at h0
-    exact congrFun h0
+  have hli : LinearIndependent ℝ (intCol B) :=
+    (linearIndependent_intCol_iff_det_ne_zero B).mpr hB
   have : DiscreteTopology (Submodule.span ℤ (Set.range
       fun j : Fin n => WithLp.toLp 2 fun r : Fin n => (B r j : ℝ))) :=
     inferInstanceAs (DiscreteTopology (intLattice B))
@@ -1366,7 +1370,7 @@ private theorem sampleDOneDimErr_ofPrecision_le (n κ : ℕ) :
     _ ≤ (2 : ℝ) ^ c * (2 * (1 / 2 : ℝ) ^ t) :=
           mul_le_mul (by linarith only [hcl_n])
             (sampleDOneDimErr_le_two_mul_half_pow (by omega) hε)
-            (sampleDOneDimErr_nonneg _ _ _ hε0.le hε) (by positivity)
+            (sampleDOneDimErr_nonneg _ _ _ hε0.le (by linarith)) (by positivity)
     _ = (1 / 2 : ℝ) ^ (κ + 1) := by
           rw [show t = c + (κ + 1) + 1 by omega, pow_add, pow_add, pow_one]
           linear_combination (1 / 2 : ℝ) ^ (κ + 1) * hcan
@@ -1386,6 +1390,42 @@ private theorem sampleDOneDimErr_ofPrecision_le (n κ : ℕ) :
     _ ≤ (1 / 2 : ℝ) ^ (κ + 1) := by linarith only [pow_pos (by norm_num : (0 : ℝ) < 1 / 2) (κ + 1)]
   rw [pow_succ] at h1d h2e
   linarith only [h1d, h2e, hbern]
+
+private theorem closeTo_eval_sampleDComp_ofPrecision_bounds (n κ : ℕ) :
+    let c := Nat.clog 2 (n + 1)
+    let t := κ + c + 2
+    let prec := t + Nat.clog 2 (8 * t + 24) + 1
+    let maxTrials := 16 * (2 * t + 6) * t
+    let ε : ℝ := (1 / 2 : ℝ) ^ (κ + c + 3)
+    0 < ε ∧ ε ≤ 1 / 2 ∧
+      (1 : ℝ) ≤ Real.sqrt ((κ + c + 5 : ℕ) : ℝ) ∧
+      ZLattice.smoothingParameter ZLattice.intLatticeReal ε ≤
+        Real.sqrt ((κ + c + 5 : ℕ) : ℝ) ∧
+      8 * (2 * t + 6) ≤ 2 ^ prec ∧
+      (n : ℝ) * sampleDOneDimErr t prec maxTrials ε +
+        (1 - ((1 - ε) / (1 + ε)) ^ n) ≤ (1 / 2 : ℝ) ^ κ := by
+  set c := Nat.clog 2 (n + 1)
+  set t := κ + c + 2
+  set prec := t + Nat.clog 2 (8 * t + 24) + 1
+  set ε : ℝ := (1 / 2 : ℝ) ^ (κ + c + 3)
+  have hε0 : 0 < ε := by positivity
+  have hε : ε ≤ 1 / 2 := (pow_le_pow_of_le_one (by norm_num) (by norm_num)
+    (by omega : 1 ≤ κ + c + 3)).trans_eq (pow_one _)
+  have hη_le : ZLattice.smoothingParameter ZLattice.intLatticeReal ε ≤
+      Real.sqrt ((κ + c + 5 : ℕ) : ℝ) :=
+    (Cslib.ForMathlib.ZLattice.smoothingParameter_intLatticeReal_halfPow_le (κ + c + 3)).trans_eq
+      (congrArg Real.sqrt (by push_cast; ring))
+  have h1_le : (1 : ℝ) ≤ Real.sqrt ((κ + c + 5 : ℕ) : ℝ) :=
+    Real.one_le_sqrt.mpr (by exact_mod_cast (by omega : 1 ≤ κ + c + 5))
+  have hprec : 8 * (2 * t + 6) ≤ 2 ^ prec := by
+    have hcl := Nat.le_pow_clog (by decide : 1 < 2) (8 * t + 24)
+    have hprod := Nat.mul_le_mul (Nat.one_le_two_pow (n := t)) hcl
+    have hmul2 := Nat.mul_le_mul_right 2
+      (by omega : 8 * t + 24 ≤ 2 ^ t * 2 ^ Nat.clog 2 (8 * t + 24))
+    have hpow : 2 ^ prec = 2 ^ t * 2 ^ Nat.clog 2 (8 * t + 24) * 2 := by
+      dsimp only [prec]; rw [pow_add, pow_add, pow_one]
+    omega
+  exact ⟨hε0, hε, h1_le, hη_le, hprec, sampleDOneDimErr_ofPrecision_le n κ⟩
 
 /-- Explicit `(1 / 2) ^ κ` total-variation certificate for `SampleDInput.ofPrecision` whenever
 `√(κ + Nat.clog 2 (n + 1) + 5) ≤ √sSq / ‖b̃ⱼ‖` for every column `j`. -/
@@ -1410,36 +1450,56 @@ theorem closeTo_eval_sampleDComp_ofPrecision (basis : IntTable) (center : List �
       (ZLattice.discreteGaussian (Submodule.span ℤ (Set.range cols))
         (Real.sqrt (sSq : ℝ)) (Real.sqrt_pos.mpr (by exact_mod_cast hsSq)) cVec)
       (ENNReal.ofReal ((1 / 2 : ℝ) ^ κ)) := by
-  set c := Nat.clog 2 (n + 1)
-  set t := κ + c + 2
-  set prec := t + Nat.clog 2 (8 * t + 24) + 1
-  set ε : ℝ := (1 / 2 : ℝ) ^ (κ + c + 3)
-  have hε0 : 0 < ε := by positivity
-  have hε : ε ≤ 1 / 2 := (pow_le_pow_of_le_one (by norm_num) (by norm_num)
-    (by omega : 1 ≤ κ + c + 3)).trans_eq (pow_one _)
-  have hη_le : ZLattice.smoothingParameter ZLattice.intLatticeReal ε ≤
-      Real.sqrt ((κ + c + 5 : ℕ) : ℝ) :=
-    (Cslib.ForMathlib.ZLattice.smoothingParameter_intLatticeReal_halfPow_le (κ + c + 3)).trans_eq
-      (congrArg Real.sqrt (by push_cast; ring))
-  have h1_le : (1 : ℝ) ≤ Real.sqrt ((κ + c + 5 : ℕ) : ℝ) :=
-    Real.one_le_sqrt.mpr (by exact_mod_cast (by omega : 1 ≤ κ + c + 5))
-  have hprec : 8 * (2 * t + 6) ≤ 2 ^ prec := by
-    have hcl := Nat.le_pow_clog (by decide : 1 < 2) (8 * t + 24)
-    have hprod := Nat.mul_le_mul (Nat.one_le_two_pow (n := t)) hcl
-    have hmul2 := Nat.mul_le_mul_right 2
-      (by omega : 8 * t + 24 ≤ 2 ^ t * 2 ^ Nat.clog 2 (8 * t + 24))
-    have hpow : 2 ^ prec = 2 ^ t * 2 ^ Nat.clog 2 (8 * t + 24) * 2 := by
-      dsimp only [prec]; rw [pow_add, pow_add, pow_one]
-    omega
+  obtain ⟨hε0, hε, h1_le, hη_le, hprec, herr⟩ := closeTo_eval_sampleDComp_ofPrecision_bounds n κ
   have hbase := closeTo_eval_sampleDComp_discreteGaussian
     (SampleDInput.ofPrecision basis center sSq κ) B hrows hcols hmat hli hsSq
     (fun j => h1_le.trans (hs j))
     hε0 hε (fun j => hη_le.trans (hs j))
-    (by simpa [SampleDInput.ofPrecision, hcols, t, prec] using hprec)
+    (by simpa [SampleDInput.ofPrecision, hcols] using hprec)
   refine hbase.mono (ENNReal.ofReal_le_ofReal ?_)
-  dsimp only [SampleDInput.ofPrecision]
-  rw [hcols]
-  exact sampleDOneDimErr_ofPrecision_le n κ
+  simpa only [SampleDInput.ofPrecision, hcols] using herr
+
+/-- Explicit `(1 / 2) ^ κ` total-variation certificate for `SampleDInput.ofPrecision` directly in
+`List ℤ` basis coordinates of an arbitrary lattice `L` with `ℤ`-basis `b`. -/
+theorem closeTo_eval_sampleDComp_ofPrecision_basis_coords (basis : IntTable) (center : List ℚ)
+    (sSq : ℚ) (κ : ℕ) {m n : ℕ} (B : Matrix (Fin m) (Fin n) ℤ)
+    (L : Submodule ℤ (EuclideanSpace ℝ (Fin m))) [DiscreteTopology L]
+    (b : Module.Basis (Fin n) ℤ L)
+    (hb : ∀ j : Fin n,
+      (b j : EuclideanSpace ℝ (Fin m)) = WithLp.toLp 2 fun r : Fin m => (B r j : ℝ))
+    (hrows : basis.numRows = m) (hcols : basis.numCols = n)
+    (hmat : ∀ (r : Fin m) (c : Fin n), basis.entry r.val c.val = B r c)
+    (hsSq : 0 < sSq)
+    (hs : ∀ j : Fin n, Real.sqrt ((κ + Nat.clog 2 (n + 1) + 5 : ℕ) : ℝ) ≤
+      Real.sqrt (sSq : ℝ) /
+        ‖gramSchmidt ℝ (fun c : Fin n => WithLp.toLp 2 fun r : Fin m => (B r c : ℝ)) j‖) :
+    let cVec : EuclideanSpace ℝ (Fin m) := WithLp.toLp 2 fun r => (center.getD r.val 0 : ℝ)
+    CloseTo
+      (ProbComp.eval (sampleDComp (SampleDInput.ofPrecision basis center sSq κ)))
+      ((ZLattice.discreteGaussian L
+        (Real.sqrt (sSq : ℝ)) (Real.sqrt_pos.mpr (by exact_mod_cast hsSq)) cVec).map
+        fun v => List.ofFn fun j => b.repr v j)
+      (ENNReal.ofReal ((1 / 2 : ℝ) ^ κ)) := by
+  let inp := SampleDInput.ofPrecision basis center sSq κ
+  obtain ⟨hε0, hε, h1_le, hη_le, hprec, herr⟩ := closeTo_eval_sampleDComp_ofPrecision_bounds n κ
+  have hbase := closeTo_eval_sampleDComp_basis inp B L b hb hrows hcols hmat hsSq
+    (fun j => h1_le.trans (hs j)) hε0 hε (fun j => hη_le.trans (hs j))
+    (by simpa [inp, SampleDInput.ofPrecision, hcols] using hprec)
+  have hmap := (hbase.mono (ENNReal.ofReal_le_ofReal (by
+    simpa only [inp, SampleDInput.ofPrecision, hcols] using herr))).map
+    fun v : L => List.ofFn fun j => b.repr v j
+  rw [PMF.map_comp] at hmap
+  have hid : (ProbComp.eval (sampleDComp inp)).map
+      ((fun v : L => List.ofFn fun j => b.repr v j) ∘
+        fun z => ∑ j : Fin n, z.getD j.val 0 • b j) =
+      ProbComp.eval (sampleDComp inp) := by
+    refine (Cslib.Probability.PMF.map_congr_on_support _ _ id fun z hz => ?_).trans
+      (PMF.map_id _)
+    have hlen : z.length = n := hcols ▸ length_eq_of_mem_support_sampleDComp inp hz
+    refine List.ext_getElem (by simp [hlen]) fun j _ hj => ?_
+    simp only [Function.comp_apply, id_eq, List.getElem_ofFn, Module.Basis.repr_sum_self,
+      List.getD_eq_getElem z 0 hj]
+  rwa [hid] at hmap
 
 end Closeness
 

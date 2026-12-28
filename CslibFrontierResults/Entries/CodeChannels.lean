@@ -54,14 +54,27 @@ register_result "p-channels-error-correcting-codes" where
     (`WordInstance`, with all instances of the empty schema identified, as they are all the \
     empty map), with stationarity, output sets ⟨y⟩_γ, γ-admissible factorizations \
     (Definition 3.2), conditions P0–P3 and P-channels (Definition 3.3), and (γ, η)-detecting \
-    and -correcting codes (Definition 4.1) for η = * and η = ω. The output factors in P1 are \
-    finite words, which P0 guarantees. Proves Proposition 4.1 for η = ω (a (γ, ω)-correcting \
-    language with more than one word is (γ, *)-correcting) for every channel satisfying P2. \
-    Finding: the relation {(y | y)} that p. 524 calls the noiseless channel violates P2 (with \
-    v = λ, P2 forces ([w, n'] | [w, n]) for all n, n'); the noiseless channel used here \
-    ignores positions, has the same output sets {y}, and is a P-channel; for it the correcting \
-    and detecting codes are exactly the codes and the ω-codes (our sanity check). Also: P2 and \
-    P3 give y ∈ ⟨y⟩_γ, so correcting codes are detecting (not stated in the chapter). Not \
+    and -correcting codes (Definition 4.1) for η = * and η = ω. Conditions P1 \
+    (HasAdmissibleFactorizations) and P2 (IsContextIndependent) are stated in unguarded \
+    (total-input) form, omitting the S(π₂(γ)) input-domain guards of p. 523; they coincide with \
+    p. 523 for total-input channels such as IsPChannel (via forall_exists_output), while the \
+    input-guarded forms Channel.inputs, HasAdmissibleFactorizationsOnInputs, and \
+    IsContextIndependentOnInputs are in HomophonicChannels.lean (entry \
+    homophonic-channel-correcting). The output factors in P1 are finite words, which P0 \
+    guarantees. Proves Proposition 4.1 for η = ω (a (γ, ω)-correcting language with more than \
+    one word is (γ, *)-correcting) under unguarded (total-input) P2 (hence for all P-channels; \
+    under p. 523's input-guarded P2, the call with empty prefix u = [] and suffix w = a^ω \
+    additionally requires both [] and a^ω to lie in γ.inputs together with acceptance of the \
+    concatenation at the actual transmission time, where acceptance of K's ω-messages at that \
+    time or by stationarity supplies the suffix and concatenation guards while [] still needs its \
+    own guard, e.g. from P3 / Channel.EmptyToEmpty as in a P-channel). Finding: the relation \
+    {(y | y)} that p. 524 calls the noiseless \
+    channel violates P2 (with v = λ, P2 forces ([w, n'] | [w, n]) for all n, n'); the noiseless \
+    channel used here ignores positions, has the same output sets {y}, and is a P-channel; for \
+    it the correcting and detecting codes are exactly the codes and the ω-codes (our sanity \
+    check). Also: unguarded P2 and P3 (hence P-channels) give y ∈ ⟨y⟩_γ for all y (under \
+    input-guarded P2, y ∈ ⟨y⟩_γ requires y ∈ γ.inputs), so correcting codes are detecting \
+    (not stated in the chapter). Not \
     formalized: −ω and ζ messages, hence the −ω case of Proposition 4.1 and its second \
     statement (ζ). Definitions 4.2–4.4 and Remark 4.1 for η = * are in \
     channel-synchronization-decodability."
@@ -110,7 +123,8 @@ register_result "deletion-channel-correcting-examples" where
     Proposition 4.1 ({000000} is (δ(1, 6), ω)- but not (δ(1, 6), *)-correcting, so |K| > 1 is \
     needed). δ(m, l) is shown stationary, to satisfy P3 and to accept every input, and to \
     satisfy P0 when m < l (for m ≥ l it can delete a whole infinite tail). \
-    Not formalized: insertion and substitution channels and their combinations, Theorems 4.1 \
-    [59] and 4.2 [70], P1 and P2 for δ(m, l), the disjointness claim of Example 4.1(2), the \
-    positive claims of Example 4.1(3) (K is (γ, ω)- and (γ, ζ)-correcting) and Example \
-    4.1(4)."
+    P1 and P2 for δ(m, l) with m < l are in deletion-channel-p-channel. Not formalized: \
+    insertion and substitution channels and their combinations, Theorems 4.1 [59] and 4.2 [70], \
+    and the claim of Example 4.1(3) that K is (γ, ζ)-correcting. The disjointness claim of \
+    Example 4.1(2), the (γ, ω)-correctness claim of Example 4.1(3) and Example 4.1(4) are in \
+    deletion-channel-example-4-1-claims."

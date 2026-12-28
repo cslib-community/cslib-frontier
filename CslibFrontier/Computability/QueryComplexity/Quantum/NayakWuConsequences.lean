@@ -26,26 +26,37 @@ at most `ε` (`2 * ε ≤ 1`), measured through a multi-outcome classical readou
 state (`measureProb ... (univ.filter ...)`, connected to `Cslib.Quantum.measureOut` via
 `Cslib.Quantum.le_measureProb_of_le_measureOut`):
 
-* **Approximate counting** ([NayakWu1999], Theorem 1.11): for a Boolean oracle input
-  `x : BitString n` with `t` ones, outputting `y : ℝ` with `|y - t| < Δ` (`1 / 2 ≤ Δ`,
-  `4 * Δ ≤ n`) satisfies `(1 - 2√(ε(1-ε))) (√(n / Δ) + √(t (n - t)) / Δ) ≤ 16 T`, and at error
-  `1 / 3` gives `√(n / Δ) + √(t (n - t)) / Δ ≤ 288 T`
-  (`Cslib.Quantum.one_sub_mul_approxCount_le`, `Cslib.Quantum.approxCount_lower_bound`). For
-  `0 < Δ ≤ 1 / 2` and `1 ≤ n`, exact-precision counting still requires
-  `(1 - 2√(ε(1-ε))) (√n + √(t (n - t))) ≤ 4 T` (`Cslib.Quantum.one_sub_mul_exactCount_le`).
-* **Approximate `k`-th smallest element** ([NayakWu1999], Theorem 1.5): in the value-query model
-  on an ordered sequence `X : ι → α` of length `n = |ι|` (`1 ≤ k ≤ n`, `1 ≤ Δ`, `4 * Δ ≤ n`),
-  outputting an element `y` of `X` whose rank lies strictly in `(k - Δ, k + Δ)` (or even any `y`
-  satisfying `Cslib.Quantum.IsApproxKthSmallestRelaxed`) requires
-  `(1 - 2√(ε(1-ε))) (√(n / Δ) + √(k (n - k)) / Δ) ≤ 32 T` for general unitary value oracles
-  (`≤ 576 T` at error `1 / 3`), and `≤ 16 T` (`≤ 288 T` at error `1 / 3`) when the two-value oracle
-  step has an involutive difference such as an XOR oracle
-  (`Cslib.Quantum.one_sub_mul_kthSmallest_le`,
-  `Cslib.Quantum.one_sub_mul_kthSmallest_le_of_involution`,
-  `Cslib.Quantum.kthSmallest_lower_bound`).
-  An algorithm returning only an index `i : ι` rather than the value `X i` satisfies the same
-  bound on `T + 1` (`Cslib.Quantum.one_sub_mul_kthSmallest_index_le`,
-  `Cslib.Quantum.kthSmallest_index_lower_bound`).
+* **Approximate counting** ([NayakWu1999], Theorem 1.11): in the fixed-query-count (`T`) model,
+  for a target weight `t ≤ n` and `d = ⌈2Δ⌉₊` (`1 / 2 ≤ Δ`, `4 * Δ ≤ n`), any `T`-query bit-query
+  algorithm outputting `y : ℝ` with `|y - weight x| < Δ` (failure probability at most `ε`,
+  `2 * ε ≤ 1`) on inputs of weight `t` and adjacent weight layer(s) at distance `d`
+  (`weight x = t ∨ weight x = t + d ∨ weight x + d = t`) satisfies
+  `(1 - 2√(ε(1-ε))) (√(n / Δ) + √(t (n - t)) / Δ) ≤ 16 T`, and at error `1 / 3` gives
+  `√(n / Δ) + √(t (n - t)) / Δ ≤ 288 T` (`Cslib.Quantum.one_sub_mul_approxCount_le`,
+  `Cslib.Quantum.approxCount_lower_bound`). For `0 < Δ ≤ 1 / 2` and `1 ≤ n`, exact-precision
+  counting on inputs of weight `t` and adjacent layer(s) `t ± 1` still requires
+  `(1 - 2√(ε(1-ε))) (√n + √(t (n - t))) ≤ 4 T` (`Cslib.Quantum.one_sub_mul_exactCount_le`). Unlike
+  [NayakWu1999]'s proof of Theorem 1.11, which truncates an algorithm that can return earlier,
+  these statements bound a fixed query count `T` directly on those adjacent layers.
+* **Approximate `k`-th smallest element** ([NayakWu1999], Theorem 1.5, value-returning): in the
+  value-query model on an ordered sequence `X : ι → α` of length `n = |ι|` (`1 ≤ k ≤ n`, `1 ≤ Δ`,
+  `4 * Δ ≤ n`), general-`ε` (`2 * ε ≤ 1`) value bounds use the relaxed predicate
+  `Cslib.Quantum.IsApproxKthSmallestRelaxed` (`≤ 32 T` for arbitrary unitary value oracles over all
+  inputs in `Cslib.Quantum.one_sub_mul_kthSmallest_le` or on a fixed `{a₀, a₁}` promise in
+  `Cslib.Quantum.one_sub_mul_kthSmallest_twoValues_le`, and `≤ 16 T` on a fixed `{a₀, a₁}` promise
+  for involutive-difference oracles in `Cslib.Quantum.one_sub_mul_kthSmallest_le_of_involution`),
+  while bounded-error (`ε = 1 / 3`) value bounds use strict `Cslib.Quantum.IsApproxKthSmallest`
+  (`≤ 576 T` over all inputs in `Cslib.Quantum.kthSmallest_lower_bound`, and `≤ 288 T` on a fixed
+  `{a₀, a₁}` promise in `Cslib.Quantum.kthSmallest_involution_lower_bound`).
+  As derived `T + 1` corollaries (not stated directly in value-returning Theorem 1.5 of
+  [NayakWu1999]), an algorithm returning an index `i : ι` on a fixed `{a₀, a₁}` promise satisfies
+  the corresponding `T + 1` bounds without any computational-basis readout premise: relaxed
+  general-`ε` forms (`32 (T + 1)` in `Cslib.Quantum.one_sub_mul_kthSmallest_index_le` and
+  `16 (T + 1)` in `Cslib.Quantum.one_sub_mul_kthSmallest_index_le_of_involution`) and strict
+  `ε = 1 / 3` forms (`576 (T + 1)` in `Cslib.Quantum.kthSmallest_index_lower_bound` and
+  `288 (T + 1)` in `Cslib.Quantum.kthSmallest_involution_index_lower_bound`). Both the readout-free
+  arbitrary-unitary extension and the tighter involutive-difference constants come from the Lean
+  value-query simulations.
 * **Approximate median** ([NayakWu1999], Corollary 1.6): for `0 < δ < 1` and `1 ≤ n`, outputting a
   `δ`-approximate median (`Cslib.Quantum.IsApproxMedian`) of `X : ι → α` requires
   `(1 - 2√(ε(1-ε))) min (1 / δ) n ≤ 24 T` (`≤ 12 T` for involutive-difference oracles, and
@@ -81,8 +92,14 @@ one query.
   `Cslib.Quantum.approxCount_lower_bound`: Theorem 1.11 of [NayakWu1999].
 * `Cslib.Quantum.one_sub_mul_kthSmallest_le`,
   `Cslib.Quantum.one_sub_mul_kthSmallest_le_of_involution`,
-  `Cslib.Quantum.kthSmallest_lower_bound`, `Cslib.Quantum.one_sub_mul_kthSmallest_index_le`:
-  Theorem 1.5 of [NayakWu1999].
+  `Cslib.Quantum.kthSmallest_lower_bound`,
+  `Cslib.Quantum.kthSmallest_involution_lower_bound`: value-returning Theorem 1.5 of [NayakWu1999]
+  (relaxed general-`ε` and strict `ε = 1 / 3` forms).
+* `Cslib.Quantum.one_sub_mul_kthSmallest_index_le`,
+  `Cslib.Quantum.one_sub_mul_kthSmallest_index_le_of_involution`,
+  `Cslib.Quantum.kthSmallest_index_lower_bound`,
+  `Cslib.Quantum.kthSmallest_involution_index_lower_bound`: derived index-returning `T + 1`
+  corollaries on a fixed `{a₀, a₁}` promise (relaxed general-`ε` and strict `ε = 1 / 3` forms).
 * `Cslib.Quantum.one_sub_mul_median_le`, `Cslib.Quantum.one_sub_mul_median_le_of_involution`,
   `Cslib.Quantum.median_lower_bound`, `Cslib.Quantum.one_sub_mul_median_index_le`: Corollary 1.6 of
   [NayakWu1999].
@@ -107,33 +124,37 @@ private theorem approxCount_disjoint_step {n : ℕ} {W : Type*} [Fintype W]
     (U : ℕ → State n W →ₗᵢ[ℂ] State n W) {ψ₀ : State n W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
     (out : Fin n × Bool × W → ℝ) {t k' : ℕ} {Δ ε : ℝ} (ht : t ≤ n) (hk' : k' ≤ n)
     (hk'ne : t ≠ k') (hgap : 2 * Δ ≤ |(t : ℝ) - k'|)
-    (h : ∀ x : BitString n,
-      1 - ε ≤ measureProb (run U ψ₀ x T) (univ.filter fun p => |out p - weight x| < Δ))
+    (ht_good : ∀ x : BitString n, weight x = t →
+      1 - ε ≤ measureProb (run U ψ₀ x T) (univ.filter fun p => |out p - t| < Δ))
+    (hk'_good : ∀ y : BitString n, weight y = k' →
+      1 - ε ≤ measureProb (run U ψ₀ y T) (univ.filter fun p => |out p - k'| < Δ))
     (hε : 2 * ε ≤ 1) :
     (1 - 2 * √(ε * (1 - ε))) * (√(n * |(t : ℝ) - k'|) + √(t * (n - t))) ≤
       4 * T * |(t : ℝ) - k'| := by
   classical
   set S : Finset (Fin n × Bool × W) := univ.filter fun p => |out p - t| < Δ
   refine one_sub_mul_add_le_four_mul_mul_abs_sub_of_weight U hψ₀ T S hk'ne ht hk'
-    (fun x hx => ?_) (fun y hy => ?_) hε (min_le_left t k') (le_max_left t k')
-  · simpa only [S, hx] using h x
-  · set S' : Finset (Fin n × Bool × W) := univ.filter fun p => |out p - k'| < Δ
-    have hdisj : S ⊆ S'ᶜ := fun p hp => mem_compl.mpr fun hp' => by
-      have htri : |(t : ℝ) - k'| ≤ |out p - t| + |out p - k'| :=
-        abs_sub_comm (out p) (t : ℝ) ▸ abs_sub_le (t : ℝ) (out p) k'
-      linarith [(mem_filter.mp hp).2, (mem_filter.mp hp').2]
-    have hmono := measureProb_mono (run U ψ₀ y T) hdisj
-    rw [measureProb_compl, norm_run, hψ₀, one_pow] at hmono
-    linarith [(by simpa [S', hy] using h y : 1 - ε ≤ measureProb (run U ψ₀ y T) S')]
+    ht_good (fun y hy => ?_) hε (min_le_left t k') (le_max_left t k')
+  set S' : Finset (Fin n × Bool × W) := univ.filter fun p => |out p - k'| < Δ
+  have hdisj : S ⊆ S'ᶜ := fun p hp => mem_compl.mpr fun hp' => by
+    have htri : |(t : ℝ) - k'| ≤ |out p - t| + |out p - k'| :=
+      abs_sub_comm (out p) (t : ℝ) ▸ abs_sub_le (t : ℝ) (out p) k'
+    linarith [(mem_filter.mp hp).2, (mem_filter.mp hp').2]
+  have hmono := measureProb_mono (run U ψ₀ y T) hdisj
+  rw [measureProb_compl, norm_run, hψ₀, one_pow] at hmono
+  linarith [hk'_good y hy]
 
-/-- **Core step of Theorem 1.11** ([NayakWu1999]): for `0 < Δ` and `d = ⌈2Δ⌉₊` with either
-`t + d ≤ n` or `d ≤ t`, any `T`-query algorithm approximating `weight x` within `< Δ` with error
-`ε ≤ 1/2` satisfies `(1 - 2√(ε(1-ε))) (√(n d) + √(t (n - t))) ≤ 4 T d`. -/
+/-- **Core step of Theorem 1.11** ([NayakWu1999]): in the fixed-query-count (`T`) model, for
+`0 < Δ` and `d = ⌈2Δ⌉₊` with either `t + d ≤ n` or `d ≤ t`, any `T`-query algorithm approximating
+`weight x` within `< Δ` with error `ε ≤ 1 / 2` on inputs of weight `t` and adjacent layer(s) at
+distance `d` (`weight x = t ∨ weight x = t + d ∨ weight x + d = t`) satisfies
+`(1 - 2√(ε(1-ε))) (√(n d) + √(t (n - t))) ≤ 4 T d`. -/
 theorem one_sub_mul_add_le_of_approxCount_aux {n : ℕ} {W : Type*} [Fintype W]
     (U : ℕ → State n W →ₗᵢ[ℂ] State n W) {ψ₀ : State n W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
     (out : Fin n × Bool × W → ℝ) {t : ℕ} {Δ ε : ℝ} (ht : t ≤ n) (hΔ : 0 < Δ)
     (hstep : t + Nat.ceil (2 * Δ) ≤ n ∨ Nat.ceil (2 * Δ) ≤ t)
     (h : ∀ x : BitString n,
+      weight x = t ∨ weight x = t + Nat.ceil (2 * Δ) ∨ weight x + Nat.ceil (2 * Δ) = t →
       1 - ε ≤ measureProb (run U ψ₀ x T) (univ.filter fun p => |out p - weight x| < Δ))
     (hε : 2 * ε ≤ 1) :
     (1 - 2 * √(ε * (1 - ε))) * (√(n * Nat.ceil (2 * Δ)) + √(t * (n - t))) ≤
@@ -141,24 +162,31 @@ theorem one_sub_mul_add_le_of_approxCount_aux {n : ℕ} {W : Type*} [Fintype W]
   set d := Nat.ceil (2 * Δ)
   have hd_pos : 0 < d := Nat.ceil_pos.mpr (by linarith)
   have hd_ge : 2 * Δ ≤ d := Nat.le_ceil (2 * Δ)
+  have ht_good : ∀ x : BitString n, weight x = t →
+      1 - ε ≤ measureProb (run U ψ₀ x T) (univ.filter fun p => |out p - t| < Δ) :=
+    fun x hx => hx ▸ h x (Or.inl hx)
   rcases hstep with hup | hdn
   · have habs : |(t : ℝ) - (t + d : ℕ)| = d := by
       rw [Nat.cast_add, sub_add_cancel_left, abs_neg, abs_of_nonneg (Nat.cast_nonneg d)]
-    simpa [habs] using approxCount_disjoint_step U hψ₀ T out ht hup (by omega : t ≠ t + d)
-      (by linarith) h hε
+    simpa only [habs] using approxCount_disjoint_step U hψ₀ T out ht hup (by omega : t ≠ t + d)
+      (by linarith) ht_good (fun y hy => hy ▸ h y (Or.inr (Or.inl hy))) hε
   · have habs : |(t : ℝ) - ((t - d : ℕ) : ℝ)| = d := by
       rw [Nat.cast_sub hdn, sub_sub_cancel, abs_of_nonneg (Nat.cast_nonneg d)]
-    simpa [habs] using approxCount_disjoint_step U hψ₀ T out ht (by omega : t - d ≤ n)
-      (by omega : t ≠ t - d) (by linarith) h hε
+    simpa only [habs] using approxCount_disjoint_step U hψ₀ T out ht (by omega : t - d ≤ n)
+      (by omega : t ≠ t - d) (by linarith) ht_good
+      (fun y hy => hy ▸ h y (Or.inr (Or.inr (by omega)))) hε
 
-/-- **Exact-precision counting (`0 < Δ ≤ 1 / 2`)** ([NayakWu1999], Theorem 1.11): for `1 ≤ n`
-and `0 < Δ ≤ 1 / 2`, approximating the Hamming weight within `< Δ` requires
+/-- **Exact-precision counting (`0 < Δ ≤ 1 / 2`)** ([NayakWu1999], Theorem 1.11): in the
+fixed-query-count (`T`) model, for `1 ≤ n`, `t ≤ n`, and `0 < Δ ≤ 1 / 2`, approximating the
+Hamming weight within `< Δ` with failure probability at most `ε ≤ 1 / 2` on inputs of weight `t`
+and adjacent layer(s) `t ± 1` (`weight x = t ∨ weight x = t + 1 ∨ weight x + 1 = t`) requires
 `(1 - 2√(ε(1-ε))) (√n + √(t (n - t))) ≤ 4 T` queries. -/
 theorem one_sub_mul_exactCount_le {n : ℕ} {W : Type*} [Fintype W]
     (U : ℕ → State n W →ₗᵢ[ℂ] State n W) {ψ₀ : State n W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
     (out : Fin n × Bool × W → ℝ) {t : ℕ} {Δ ε : ℝ} (hn : 1 ≤ n) (ht : t ≤ n)
     (hΔ_pos : 0 < Δ) (hΔ_le : Δ ≤ 1 / 2)
     (h : ∀ x : BitString n,
+      weight x = t ∨ weight x = t + 1 ∨ weight x + 1 = t →
       1 - ε ≤ measureProb (run U ψ₀ x T) (univ.filter fun p => |out p - weight x| < Δ))
     (hε : 2 * ε ≤ 1) :
     (1 - 2 * √(ε * (1 - ε))) * (√n + √(t * (n - t))) ≤ 4 * T := by
@@ -166,17 +194,21 @@ theorem one_sub_mul_exactCount_le {n : ℕ} {W : Type*} [Fintype W]
     le_antisymm (Nat.ceil_le.mpr ((Nat.cast_one (R := ℝ)).symm ▸ by linarith))
       (Nat.ceil_pos.mpr (by linarith))
   simpa [hd, mul_one] using
-    one_sub_mul_add_le_of_approxCount_aux U hψ₀ T out ht hΔ_pos (by omega) h hε
+    one_sub_mul_add_le_of_approxCount_aux U hψ₀ T out ht hΔ_pos (by omega)
+      (fun x hx => h x (hd ▸ hx)) hε
 
-/-- **Theorem 1.11** ([NayakWu1999]): any `T`-query algorithm approximating the Hamming weight of
-every `x : BitString n` within additive error `< Δ` (`1 / 2 ≤ Δ`, `4 * Δ ≤ n`) with failure
-probability at most `ε ≤ 1 / 2` satisfies
-`(1 - 2√(ε(1-ε))) (√(n / Δ) + √(t (n - t)) / Δ) ≤ 16 T` on inputs of weight `t ≤ n`. -/
+/-- **Theorem 1.11** ([NayakWu1999]): in the fixed-query-count (`T`) model, for a target weight
+`t ≤ n`, tolerance `Δ` (`1 / 2 ≤ Δ`, `4 * Δ ≤ n`), and `d = ⌈2Δ⌉₊`, any `T`-query algorithm
+approximating the Hamming weight within additive error `< Δ` with failure probability at most
+`ε ≤ 1 / 2` on inputs of weight `t` and adjacent layer(s) at distance `d`
+(`weight x = t ∨ weight x = t + d ∨ weight x + d = t`) satisfies
+`(1 - 2√(ε(1-ε))) (√(n / Δ) + √(t (n - t)) / Δ) ≤ 16 T`. -/
 theorem one_sub_mul_approxCount_le {n : ℕ} {W : Type*} [Fintype W]
     (U : ℕ → State n W →ₗᵢ[ℂ] State n W) {ψ₀ : State n W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
     (out : Fin n × Bool × W → ℝ) {t : ℕ} {Δ ε : ℝ} (ht : t ≤ n)
     (hΔ_lo : 1 / 2 ≤ Δ) (hΔ_hi : 4 * Δ ≤ n)
     (h : ∀ x : BitString n,
+      weight x = t ∨ weight x = t + Nat.ceil (2 * Δ) ∨ weight x + Nat.ceil (2 * Δ) = t →
       1 - ε ≤ measureProb (run U ψ₀ x T) (univ.filter fun p => |out p - weight x| < Δ))
     (hε : 2 * ε ≤ 1) :
     (1 - 2 * √(ε * (1 - ε))) * (√(n / Δ) + √(t * (n - t)) / Δ) ≤ 16 * T := by
@@ -190,13 +222,15 @@ theorem one_sub_mul_approxCount_le {n : ℕ} {W : Type*} [Fintype W]
     (by linarith only [hd_lt, hΔ_lo]) hcore).trans_eq
     (by ring)
 
-/-- Bounded-error (`ε = 1 / 3`) form of Theorem 1.11 ([NayakWu1999]):
+/-- Bounded-error (`ε = 1 / 3`) form of Theorem 1.11 ([NayakWu1999]) in the fixed-`T` model for
+inputs of weight `t` and adjacent layer(s) at distance `⌈2Δ⌉₊`:
 `√(n / Δ) + √(t (n - t)) / Δ ≤ 288 T`. -/
 theorem approxCount_lower_bound {n : ℕ} {W : Type*} [Fintype W]
     (U : ℕ → State n W →ₗᵢ[ℂ] State n W) {ψ₀ : State n W} (hψ₀ : ‖ψ₀‖ = 1) (T : ℕ)
     (out : Fin n × Bool × W → ℝ) {t : ℕ} {Δ : ℝ} (ht : t ≤ n)
     (hΔ_lo : 1 / 2 ≤ Δ) (hΔ_hi : 4 * Δ ≤ n)
     (h : ∀ x : BitString n,
+      weight x = t ∨ weight x = t + Nat.ceil (2 * Δ) ∨ weight x + Nat.ceil (2 * Δ) = t →
       1 - (1 / 3 : ℝ) ≤ measureProb (run U ψ₀ x T) (univ.filter fun p => |out p - weight x| < Δ)) :
     √(n / Δ) + √(t * (n - t)) / Δ ≤ 288 * T :=
   (le_eighteen_mul_of_one_sub_mul_le (by positivity)

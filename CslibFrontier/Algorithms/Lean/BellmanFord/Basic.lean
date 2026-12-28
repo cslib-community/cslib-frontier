@@ -8,13 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.KeyedVector
 public import Mathlib.Combinatorics.Quiver.Path.Vertices
 public import Mathlib.Combinatorics.Quiver.Path.Weight
 public import Mathlib.Algebra.Order.Monoid.Unbundled.WithTop
 public import Mathlib.Algebra.Order.Monoid.WithTop
 public import Mathlib.Order.Bounds.Defs
-import Mathlib.Data.List.Perm.Subperm
-import Mathlib.Data.List.Nodup
 import Mathlib.Order.Iterate
 
 /-!
@@ -460,5 +459,215 @@ theorem bellmanFord_eq_some (hvs : ∀ v, v ∈ vs) (hneg : ¬ NegCycleReachable
 end Proof
 
 end Algorithm
+
+end Cslib.Algorithms.Lean.BellmanFord
+
+end
+
+public section
+
+namespace Cslib.Algorithms.Lean.BellmanFord
+
+/-! ### Materialized compiler implementations -/
+
+section FastImpl
+
+variable {V W : Type*} [DecidableEq V] [AddCommMonoid W] [LinearOrder W]
+
+/-- Pre-index every edge `(u, v, w)` emanating from `vs` into `Fin keys.length` coordinates. -/
+private def indexEdges (keys : List V) (adj : V → List (V × W)) (vs : List V) :
+    List (Fin keys.length × Fin keys.length × W) :=
+  vs.flatMap fun u =>
+    if hu : keys.idxOf u < keys.length then
+      (adj u).filterMap fun e =>
+        if hv : keys.idxOf e.1 < keys.length then
+          some (⟨keys.idxOf u, hu⟩, ⟨keys.idxOf e.1, hv⟩, e.2)
+        else none
+    else []
+
+/-- Relax one pre-indexed edge in a materialized distance vector. -/
+private def relaxEdgeVec {K : ℕ} (dist : Vector (WithTop W) K) (e : Fin K × Fin K × W) :
+    Vector (WithTop W) K :=
+  let cand := dist[e.1.val] + e.2.2
+  if cand < dist[e.2.1.val] then dist.set e.2.1.val cand else dist
+
+private theorem lookupKeyVec_relaxEdgeVec (keys : List V) (dist : Vector (WithTop W) keys.length)
+    (d0 : V → WithTop W) {u v : V} (hu : keys.idxOf u < keys.length)
+    (hv : keys.idxOf v < keys.length) (w : W) :
+    lookupKeyVec keys (relaxEdgeVec dist (⟨keys.idxOf u, hu⟩, ⟨keys.idxOf v, hv⟩, w)) d0 =
+      relax (lookupKeyVec keys dist d0) u v w := by
+  unfold relaxEdgeVec relax
+  dsimp only
+  rw [lookupKeyVec_of_lt keys dist d0 hu, lookupKeyVec_of_lt keys dist d0 hv]
+  split_ifs
+  · exact lookupKeyVec_set keys dist d0 hv _
+  · rfl
+
+private theorem lookupKeyVec_scanVec (keys : List V) (d0 : V → WithTop W) {u : V}
+    (hu : keys.idxOf u < keys.length) :
+    ∀ (l : List (V × W)), (∀ e ∈ l, e.1 ∈ keys) →
+      ∀ (dist : Vector (WithTop W) keys.length),
+        lookupKeyVec keys
+          ((l.filterMap fun e =>
+              if hv : keys.idxOf e.1 < keys.length then
+                some (⟨keys.idxOf u, hu⟩, ⟨keys.idxOf e.1, hv⟩, e.2)
+              else none).foldl relaxEdgeVec dist) d0 =
+          l.foldl (fun d e => relax d u e.1 e.2) (lookupKeyVec keys dist d0)
+  | [], _, _ => rfl
+  | e :: l, hl, dist => by
+    have he : keys.idxOf e.1 < keys.length := List.idxOf_lt_length_of_mem (hl e List.mem_cons_self)
+    simp only [List.filterMap_cons, he, ↓reduceDIte, List.foldl_cons]
+    rw [lookupKeyVec_scanVec keys d0 hu l (fun x hx => hl x (List.mem_cons_of_mem e hx)),
+      lookupKeyVec_relaxEdgeVec keys dist d0 hu he e.2]
+
+private theorem lookupKeyVec_roundVec (keys : List V) (adj : V → List (V × W))
+    (d0 : V → WithTop W) :
+    ∀ (vs : List V), (∀ u ∈ vs, u ∈ keys ∧ ∀ e ∈ adj u, e.1 ∈ keys) →
+      ∀ (dist : Vector (WithTop W) keys.length),
+        lookupKeyVec keys ((indexEdges keys adj vs).foldl relaxEdgeVec dist) d0 =
+          round adj vs (lookupKeyVec keys dist d0)
+  | [], _, _ => rfl
+  | u :: vs, hvs, dist => by
+    obtain ⟨hu_mem, hadj⟩ := hvs u List.mem_cons_self
+    have hu : keys.idxOf u < keys.length := List.idxOf_lt_length_of_mem hu_mem
+    have hidx : indexEdges keys adj (u :: vs) =
+        ((adj u).filterMap fun e =>
+          if hv : keys.idxOf e.1 < keys.length then
+            some (⟨keys.idxOf u, hu⟩, ⟨keys.idxOf e.1, hv⟩, e.2)
+          else none) ++ indexEdges keys adj vs := by
+      simp only [indexEdges, List.flatMap_cons, hu, ↓reduceDIte]
+    rw [hidx, List.foldl_append, round, List.foldl_cons, ← round,
+      lookupKeyVec_roundVec keys adj d0 vs (fun x hx => hvs x (List.mem_cons_of_mem u hx)),
+      lookupKeyVec_scanVec keys d0 hu (adj u) hadj dist]
+
+private theorem all_checkEdgesVec (keys : List V) (adj : V → List (V × W))
+    (dist : Vector (WithTop W) keys.length) (d0 : V → WithTop W) :
+    ∀ (vs : List V), (∀ u ∈ vs, u ∈ keys ∧ ∀ e ∈ adj u, e.1 ∈ keys) →
+      (indexEdges keys adj vs).all (fun e => decide (dist[e.2.1.val] ≤ dist[e.1.val] + e.2.2)) =
+        check adj vs (lookupKeyVec keys dist d0)
+  | [], _ => rfl
+  | u :: vs, hvs => by
+    obtain ⟨hu_mem, hadj⟩ := hvs u List.mem_cons_self
+    have hu : keys.idxOf u < keys.length := List.idxOf_lt_length_of_mem hu_mem
+    have hidx : indexEdges keys adj (u :: vs) =
+        ((adj u).filterMap fun e =>
+          if hv : keys.idxOf e.1 < keys.length then
+            some (⟨keys.idxOf u, hu⟩, ⟨keys.idxOf e.1, hv⟩, e.2)
+          else none) ++ indexEdges keys adj vs := by
+      simp only [indexEdges, List.flatMap_cons, hu, ↓reduceDIte]
+    rw [hidx, List.all_append, check, List.all_cons, ← check]
+    congr 1
+    · generalize adj u = l at hadj ⊢
+      induction l with
+      | nil => rfl
+      | cons e l ih =>
+        have he : keys.idxOf e.1 < keys.length :=
+          List.idxOf_lt_length_of_mem (hadj e List.mem_cons_self)
+        simp only [List.filterMap_cons, he, ↓reduceDIte, List.all_cons,
+          lookupKeyVec_of_lt keys dist d0 hu, lookupKeyVec_of_lt keys dist d0 he,
+          ih (fun x hx => hadj x (List.mem_cons_of_mem e hx))]
+    · exact all_checkEdgesVec keys adj dist d0 vs (fun x hx => hvs x (List.mem_cons_of_mem u hx))
+
+private def activeKeys (adj : V → List (V × W)) (vs : List V) (extra : List V) : List V :=
+  (extra ++ vs ++ vs.flatMap fun u => (adj u).map Prod.fst).eraseDups
+
+omit [AddCommMonoid W] [LinearOrder W] in
+private theorem activeKeys_covers (adj : V → List (V × W)) (vs extra : List V) :
+    ∀ u ∈ vs, u ∈ activeKeys adj vs extra ∧ ∀ e ∈ adj u, e.1 ∈ activeKeys adj vs extra := by
+  intro u hu
+  refine ⟨List.mem_eraseDups.2 (List.mem_append_left _ (List.mem_append_right _ hu)), ?_⟩
+  intro e he
+  exact List.mem_eraseDups.2 (List.mem_append_right _
+    (List.mem_flatMap.2 ⟨u, hu, List.mem_map.2 ⟨e, he, rfl⟩⟩))
+
+/-- Compute the materialized distance vector after `|vs| - 1` rounds from `s`, along with its key
+table and pre-indexed edge list. -/
+private def runBellmanVec (adj : V → List (V × W)) (vs : List V) (s : V) :
+    (keys : List V) × List (Fin keys.length × Fin keys.length × W) ×
+      Vector (WithTop W) keys.length :=
+  let keys := activeKeys adj vs [s]
+  let edges := indexEdges keys adj vs
+  let initVec : Vector (WithTop W) keys.length :=
+    if hs : keys.idxOf s < keys.length then
+      (Vector.replicate keys.length (⊤ : WithTop W)).set (keys.idxOf s) 0
+    else Vector.replicate keys.length ⊤
+  let finalVec := (fun d => edges.foldl relaxEdgeVec d)^[vs.length - 1] initVec
+  ⟨keys, edges, finalVec⟩
+
+private theorem lookupKeyVec_runBellmanVec (adj : V → List (V × W)) (vs : List V) (s : V) :
+    let res := runBellmanVec adj vs s
+    lookupKeyVec res.1 res.2.2 (fun _ => ⊤) = distances adj vs s := by
+  dsimp only [runBellmanVec, distances]
+  set keys := activeKeys adj vs [s]
+  have hs_mem : s ∈ keys :=
+    List.mem_eraseDups.2 (List.mem_append_left _ (List.mem_append_left _ List.mem_cons_self))
+  have hs : keys.idxOf s < keys.length := List.idxOf_lt_length_of_mem hs_mem
+  have hcov := activeKeys_covers adj vs [s]
+  have hinit : lookupKeyVec keys
+      ((Vector.replicate keys.length (⊤ : WithTop W)).set (keys.idxOf s) 0) (fun _ => ⊤) =
+      init s := by
+    rw [lookupKeyVec_set keys _ _ hs 0, lookupKeyVec_replicate, init]
+  simp only [hs, ↓reduceDIte]
+  generalize vs.length - 1 = k
+  induction k with
+  | zero => exact hinit
+  | succ k ih =>
+    rw [Function.iterate_succ_apply', Function.iterate_succ_apply',
+      lookupKeyVec_roundVec keys adj (fun _ => ⊤) vs hcov, ih]
+
+/-- Compiler implementation of `round` materializing distances over active vertices within a single
+pass (multi-round runs use `distancesImpl` and `bellmanFordImpl`, since `round` returns a function
+`V → WithTop W`). -/
+def roundImpl (adj : V → List (V × W)) (vs : List V) (d : V → WithTop W) : V → WithTop W :=
+  let keys := activeKeys adj vs []
+  let keysVec : Vector V keys.length := ⟨keys.toArray, by simp only [List.size_toArray]⟩
+  let edges := indexEdges keys adj vs
+  let initVec : Vector (WithTop W) keys.length := Vector.ofFn fun i => d keysVec[i]
+  let finalVec := edges.foldl relaxEdgeVec initVec
+  lookupKeyVec keys finalVec d
+
+/-- Proved compiler replacement of `round` by `roundImpl`. -/
+@[csimp] theorem round_eq_roundImpl : @round = @roundImpl := by
+  funext V W _ _ _ adj vs d
+  dsimp only [roundImpl]
+  rw [lookupKeyVec_roundVec _ adj d vs (activeKeys_covers adj vs []), lookupKeyVec_init]
+
+/-- Compiler implementation of `distances` iterating over a materialized `Vector`. -/
+def distancesImpl (adj : V → List (V × W)) (vs : List V) (s : V) : V → WithTop W :=
+  let ⟨keys, _, dist⟩ := runBellmanVec adj vs s
+  lookupKeyVec keys dist (fun _ => ⊤)
+
+/-- Proved compiler replacement of `distances` by `distancesImpl`. -/
+@[csimp] theorem distances_eq_distancesImpl : @distances = @distancesImpl := by
+  funext V W _ _ _ adj vs s
+  exact (lookupKeyVec_runBellmanVec adj vs s).symm
+
+/-- Compiler implementation of `bellmanFord` computing the materialized distance table once and
+checking all pre-indexed edges in one linear pass. -/
+def bellmanFordImpl (adj : V → List (V × W)) (vs : List V) (s : V) : Option (V → WithTop W) :=
+  let ⟨keys, edges, dist⟩ := runBellmanVec adj vs s
+  if edges.all (fun ⟨iu, iv, w⟩ => decide (dist[iv.val] ≤ dist[iu.val] + w)) then
+    some (lookupKeyVec keys dist (fun _ => ⊤))
+  else
+    none
+
+/-- Proved compiler replacement of `bellmanFord` by `bellmanFordImpl`. -/
+@[csimp] theorem bellmanFord_eq_bellmanFordImpl : @bellmanFord = @bellmanFordImpl := by
+  funext V W _ _ _ adj vs s
+  have hdist : lookupKeyVec (runBellmanVec adj vs s).1 (runBellmanVec adj vs s).2.2 (fun _ => ⊤) =
+      distances adj vs s := lookupKeyVec_runBellmanVec adj vs s
+  have hchk := all_checkEdgesVec (runBellmanVec adj vs s).1 adj (runBellmanVec adj vs s).2.2
+    (fun _ => ⊤) vs (activeKeys_covers adj vs [s])
+  rw [bellmanFord, bellmanFordImpl]
+  dsimp only
+  change (if check adj vs (distances adj vs s) then some (distances adj vs s) else none) =
+    if (indexEdges (runBellmanVec adj vs s).1 adj vs).all
+        (fun e => decide ((runBellmanVec adj vs s).2.2[e.2.1.val] ≤
+          (runBellmanVec adj vs s).2.2[e.1.val] + e.2.2)) then
+      some (lookupKeyVec (runBellmanVec adj vs s).1 (runBellmanVec adj vs s).2.2 (fun _ => ⊤))
+    else none
+  rw [hchk, hdist]
+
+end FastImpl
 
 end Cslib.Algorithms.Lean.BellmanFord

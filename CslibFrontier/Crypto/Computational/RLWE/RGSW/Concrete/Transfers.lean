@@ -173,9 +173,7 @@ private theorem polyDecomp_pow_eq_zero {d q : ℕ} (b ℓ : ℕ) (hq : 2 ^ (ℓ 
 private theorem rgswExternalProduct_pow_eq_zero_of_overflow {d q : ℕ} (b ℓ : ℕ)
     (hq : 2 ^ (ℓ * b) < q) (C : RGSWCiphertext d q ℓ) :
     rgswExternalProduct b ℓ C ⟨((2 ^ (ℓ * b) : ℕ) : ZMod q) • 1, 0⟩ = 0 := by
-  have hz₁ : polyDecomp b ℓ (0 : Negacyclic (ZMod q) d) = 0 :=
-    funext fun j => Negacyclic.ext (funext fun i => by simp)
-  rw [rgswExternalProduct_eq, polyDecomp_pow_eq_zero (d := d) (q := q) b ℓ hq, hz₁]
+  rw [rgswExternalProduct_eq, polyDecomp_pow_eq_zero (d := d) (q := q) b ℓ hq, polyDecomp_zero]
   ext <;> simp
 
 /-- **Gadget-overflow necessity break for external product**: whenever `0 < d` and
@@ -550,11 +548,8 @@ theorem rgsw_oneTime_advantage_le (b : ℕ) {d q ℓ : ℕ} [NeZero q]
     (m : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ)) (κ : ℕ) : PMF (List Bool) :=
   (rgswCiphertextLaw (b κ) (secret κ) (errMask κ) (errBody κ) (m κ)).map encodeRGSW
 
-private def rgswScaleRow (sc q : ℕ) (mCoeffs : List ℕ) : List ℕ :=
-  mCoeffs.map fun c => (sc * c) % q
-
 private def rgswMsgPowShiftRow (q b : ℕ) (mCoeffs : List ℕ) (j : ℕ) : List ℕ :=
-  rgswScaleRow (powMod q 2 (j * b)) q mCoeffs
+  scaleResidues q (powMod q 2 (j * b)) mCoeffs
 
 private def rgswMsgPowShifts (ℓ q b : ℕ) (mCoeffs : List ℕ) : List (List ℕ) :=
   (List.range ℓ).map (rgswMsgPowShiftRow q b mCoeffs)
@@ -586,7 +581,7 @@ private theorem rgswMsgPowShifts_getD {d q ℓ : ℕ} [NeZero q] (b : ℕ)
     (m : Negacyclic (ZMod q) d) {j : ℕ} (hj : j < ℓ) :
     (rgswMsgPowShifts ℓ q b (polyResidues m.coeffs)).getD j [] =
       polyResidues ((2 ^ (j * b) : ZMod q) • m.coeffs) := by
-  simp only [rgswMsgPowShifts, rgswMsgPowShiftRow, rgswScaleRow, List.getD_eq_getElem?_getD,
+  simp only [rgswMsgPowShifts, rgswMsgPowShiftRow, scaleResidues, List.getD_eq_getElem?_getD,
     List.getElem?_map, List.getElem?_range hj, Option.map_some, Option.getD_some]
   refine List.ext_getElem (by simp [polyResidues]) fun i h₁ _ => ?_
   simp [polyResidues, ← ZMod.val_natCast, Nat.cast_mul, natCast_powMod (NeZero.ne q)]
@@ -689,7 +684,7 @@ private theorem computableInPolyTime_rgswShiftWord
       (encProd (encProd encNat encNat) encNat) encNat :=
     computableInPolyTime_powMod (by polytime) (by polytime) (by polytime)
   realize_ppt [shiftRGSWWord, rgswShiftAMat, rgswShiftBFlat, rgswMsgPowShifts,
-    rgswMsgPowShiftRow, rgswScaleRow]
+    rgswMsgPowShiftRow]
 
 private theorem realEnsemble_map_shiftRGSWWord (d q b ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (secret : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))

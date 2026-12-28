@@ -10,6 +10,7 @@ module
 import CslibFrontier.GameTheory.Reputation.RankingSystems
 import CslibFrontier.GameTheory.Reputation.SequentialPeerPrediction
 import CslibFrontier.GameTheory.Reputation.WhitewashingWelfare
+import CslibFrontier.MachineLearning.ReinforcementLearning.ValueIteration
 
 /-!
 # Boundary and counterexample tests for reputation, whitewashing, and sequential peer prediction
@@ -27,7 +28,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.GameTheory.RankingSystems
 
-open Cslib.GameTheory.Reputation
+open Cslib.GameTheory.Reputation Cslib.MachineLearning.ReinforcementLearning
 
 private noncomputable def halfEdge : TrustGraph (Fin 2) where
   weight i j := if i = 0 ∧ j = 1 then 1 / 2 else 0
@@ -182,6 +183,44 @@ example :
     norm_num [entryFeeAct]
   · simp [pydDynamicMDP, StationaryMDP.expectedStagePayoff, stationaryPolicy, pydDynamicAct]
 
+/-- Boundary witnesses for `pydContValue`, `pydAction`, and `pyd_strict_incentive_of_gt_half`:
+at `δ = 3 / 4`, a `badVeteran` defects against a `goodVeteran` and whitewashes at end-of-round for
+continuation value `3 / 8` (matching `δ * pydNewValue δ 0 0`), making non-whitewashed defection by
+a `goodVeteran` yield `25 / 32`, whitewashed defection yield `7 / 8`, and honest cooperation yield
+`1`, with `25 / 32 < 7 / 8 < 1`; at `δ = 1 / 4`, staying `.badVeteran` gives `0`. -/
+example :
+    let devFalse : ℝ :=
+      (1 - (3 / 4 : ℝ)) * pdPayoff .defect (pydAction .goodVeteran .goodVeteran) +
+        (3 / 4) * pydContValue (3 / 4)
+          (pydNextStanding .goodVeteran .goodVeteran .defect false)
+    let devTrue : ℝ :=
+      (1 - (3 / 4 : ℝ)) * pdPayoff .defect (pydAction .goodVeteran .goodVeteran) +
+        (3 / 4) * pydContValue (3 / 4)
+          (pydNextStanding .goodVeteran .goodVeteran .defect true)
+    let coop : ℝ :=
+      (1 - (3 / 4 : ℝ)) * pdPayoff .cooperate (pydAction .goodVeteran .goodVeteran) +
+        (3 / 4) * pydContValue (3 / 4)
+          (pydNextStanding .goodVeteran .goodVeteran .cooperate false)
+    pydAction .badVeteran .goodVeteran = .defect ∧
+    pydContValue (3 / 4) .badVeteran = 3 / 8 ∧
+    pydContValue (3 / 4) .badVeteran = (3 / 4 : ℝ) * pydNewValue (3 / 4) 0 0 ∧
+    pydContValue (1 / 4) .badVeteran = 0 ∧
+    devFalse = 25 / 32 ∧
+    devTrue = 7 / 8 ∧
+    coop = 1 ∧
+    devFalse < devTrue ∧
+    devTrue < coop := by
+  intro devFalse devTrue coop
+  have hfalse : devFalse = 25 / 32 := by
+    norm_num [devFalse, pydAction, pydNextStanding, pydContValue, pdPayoff]
+  have htrue : devTrue = 7 / 8 := by
+    norm_num [devTrue, pydAction, pydNextStanding, pydContValue, pdPayoff]
+  have hcoop : coop = 1 := by
+    norm_num [coop, pydAction, pydNextStanding, pydContValue, pdPayoff]
+  refine ⟨rfl, by norm_num [pydContValue], by norm_num [pydContValue, pydNewValue],
+    by norm_num [pydContValue], hfalse, htrue, hcoop, by linarith,
+    pyd_strict_incentive_of_gt_half (by norm_num) (by norm_num) .goodVeteran .goodVeteran rfl true⟩
+
 example :
     excludePostInitialMDP.mdpContPayoff (2 / 3) (stationaryPolicy excludePostInitialAct) [] true =
       1 ∧
@@ -249,6 +288,38 @@ example :
       AnonymousNewcomerNorm.newPayoffNV]
     norm_num
   exact ⟨hBoundNe, hBoundEq⟩
+
+/-- Cross-check: `ValueIteration` recovers the exact optimal values of `repGrimMDP` at
+`δ = 2 / 3` (`1` in good standing, `0` in bad standing, and unnormalized value `3` in good
+standing). -/
+example :
+    letI : Nonempty PDAction := ⟨.cooperate⟩
+    letI : Fintype PDAction := ⟨{.cooperate, .defect}, fun a => by cases a <;> simp⟩
+    repGrimMDP.optimalValue (γ := 2 / 3) (by norm_num) (by norm_num) true = 1 ∧
+    repGrimMDP.optimalValue (γ := 2 / 3) (by norm_num) (by norm_num) false = 0 ∧
+    repGrimMDP.unnormalizedOptimalValue (γ := 2 / 3) (by norm_num) (by norm_num) true = 3 := by
+  let : Nonempty PDAction := ⟨.cooperate⟩
+  let : Fintype PDAction := ⟨{.cooperate, .defect}, fun a => by cases a <;> simp⟩
+  have hopt : repGrimMDP.IsOptimalPolicy (2 / 3) (stationaryPolicy repGrimAct) :=
+    (isOptimalPolicy_repGrim_iff (by norm_num) (by norm_num)).2 (by norm_num)
+  have hval : (fun s => repGrimMDP.mdpContPayoff (2 / 3) (stationaryPolicy repGrimAct) [] s) =
+      repGrimMDP.optimalValue (γ := 2 / 3) (by norm_num) (by norm_num) :=
+    (repGrimMDP.isOptimalPolicy_stationary_iff_eq_optimalValue (by norm_num) (by norm_num)
+      repGrimAct).mp hopt
+  have hV : ∀ s : Bool, (if s then (1 : ℝ) else 0) = ∑ p : Unit, repGrimMDP.partnerDist p *
+      ((1 - (2 / 3 : ℝ)) * repGrimMDP.stagePayoff s p (repGrimAct s p) +
+        (2 / 3) * ∑ s' : Bool, repGrimMDP.nextDist s p (repGrimAct s p) s' *
+          (if s' then (1 : ℝ) else 0)) := fun s => by
+    cases s <;> simp [repGrimMDP, repGrimAct, pdPayoff]
+  have htrue : repGrimMDP.optimalValue (γ := 2 / 3) (by norm_num) (by norm_num) true = 1 := by
+    rw [← congrFun hval true,
+      repGrimMDP.mdpContPayoff_stationary_eq (by norm_num) (by norm_num) hV [] true]
+    simp
+  have hfalse : repGrimMDP.optimalValue (γ := 2 / 3) (by norm_num) (by norm_num) false = 0 := by
+    rw [← congrFun hval false,
+      repGrimMDP.mdpContPayoff_stationary_eq (by norm_num) (by norm_num) hV [] false]
+    simp
+  exact ⟨htrue, hfalse, by simp [StationaryMDP.unnormalizedOptimalValue, htrue]; norm_num⟩
 
 /-! ### Sequential peer prediction misreport vs. history-conditioned restoration -/
 

@@ -23,6 +23,8 @@ Coverage matters because rows outside the term can constrain its ports.
 
 * `principalTypes_solves` and `principalTypes_factor` give one solution at all
   type ports and one substitution for each other solution.
+* `height_bound_of_solution` bounds every quotient class by the joint depth of
+  any solution at all numerical ports.
 * `ResolvedLayout.indexedGraph_height_sup_eq` identifies the maximum quotient
   height with `principalDepth`, including all occurrence and binder slots.
 * `typing_of_indexed_principalTypes` and `indexed_principalTypes_factor_typing`
@@ -49,7 +51,7 @@ abbrev Classes (Base : Type v) (rows : Fin n → ScopedRow n) :=
 noncomputable abbrev quotient (Base : Type v) (rows : Fin n → ScopedRow n) :=
   (graph Base rows).quotientGraph ((graph Base rows).closure (requests rows))
 
-/-- The principal type at each numerical port, with quotient classes as metavariables. -/
+/-- The principal type at each numerical port, with quotient classes as unknowns. -/
 @[expose] noncomputable def principalTypes (Base : Type v) (rows : Fin n → ScopedRow n)
     (h : WellFounded (quotient Base rows).Child) :
     Fin (2 * n) → Ty (Base ⊕ Classes Base rows) :=
@@ -67,10 +69,53 @@ theorem principalTypes_factor (rows : Fin n → ScopedRow n)
     (h : WellFounded (quotient Base rows).Child) {τ : Fin (2 * n) → Ty (Base ⊕ Meta)}
     (solves : ∀ i, ((rows i).constraint i).Holds τ) :
     ∃ σ : Classes Base rows → Ty (Base ⊕ Meta), ∀ p,
-      (principalTypes Base rows h p).liftTypes (Sum.elim (fun a => .base (.inl a)) σ) = τ p := by
+      (principalTypes Base rows h p).subst σ = τ p := by
   obtain ⟨value, model, portValue⟩ := (numeric_iff_model rows τ).mp solves
   obtain ⟨σ, factors⟩ := portTypes_factor (port := port) h model
   exact ⟨σ, fun p => typeTermEquiv.injective ((factors p).trans (portValue p))⟩
+
+/-- A simultaneous substitution preserves all rows of a numerical solution.
+This applies to both the principal assignment and individual blocks. -/
+theorem solution_subst {rows : Fin n → ScopedRow n} {X : Type*}
+    {τ : Fin (2 * n) → Ty (Base ⊕ X)}
+    (sol : ∀ i, ((rows i).constraint i).Holds τ)
+    (σ : X → Ty (Base ⊕ Meta)) (i : Fin n) :
+    ((rows i).constraint i).Holds (fun p => (τ p).subst σ) := by
+  have row := sol i
+  generalize (rows i).constraint i = c at row ⊢
+  cases c <;> exact congrArg (Ty.subst σ) row
+
+/-- The first request from every helper attaches it to an ordinary port.
+There are no isolated helper classes with unreported depth. -/
+private theorem exists_port {rows : Fin n → ScopedRow n} (q : Classes Base rows) :
+    ∃ p, Quotient.mk _ (port p) = q := by
+  induction q using Quotient.inductionOn with
+  | _ v =>
+    obtain ⟨p | i, rfl⟩ := (vertexEquiv n).surjective v
+    · exact ⟨p, rfl⟩
+    obtain ⟨p, edge⟩ : ∃ p, (helper i, port p) ∈ requests rows := by
+      cases eq : (rows i).constraint i with
+      | same lhs _ | arrow lhs _ _ =>
+        exact ⟨lhs, (mem_requests_iff _ _).mpr ⟨i, 0, by rw [request, eq]; rfl⟩⟩
+    exact ⟨p, (Quotient.sound (RankedTermGraph.closure_request edge)).symm⟩
+
+/-- Any solution bounding the arrow depth at every numerical port bounds the
+height of every quotient class. The table may contain additional type rows. -/
+theorem height_bound_of_solution {rows : Fin n → ScopedRow n} {d : ℕ}
+    {τ : Fin (2 * n) → Ty (Base ⊕ Meta)}
+    (solves : ∀ i, ((rows i).constraint i).Holds τ) (depths : ∀ p, (τ p).arrowDepth ≤ d) :
+    ∃ h : WellFounded (quotient Base rows).Child, ∀ q, (quotient Base rows).height h q ≤ d := by
+  obtain ⟨_, model, _⟩ := (numeric_iff_model rows τ).mp solves
+  let h := RankedTermGraph.wellFounded_child model.closure_clashFree_acyclic.2
+  obtain ⟨σ, factor⟩ := principalTypes_factor rows h solves
+  refine ⟨h, fun q => ?_⟩
+  obtain ⟨p, rfl⟩ := exists_port q
+  have height : (quotient Base rows).height h (Quotient.mk _ (port p)) =
+      (principalTypes Base rows h p).arrowDepth := height_eq_arrowDepth_portTypes port h p
+  rw [height]
+  apply le_trans _ (depths p)
+  rw [← factor p]
+  exact Ty.arrowDepth_le_subst _ _
 
 end IndexedTypeGraph
 
@@ -129,6 +174,7 @@ private theorem indexedGraph_app_covered (layout : ResolvedLayout rows [] row t)
         exact ⟨i, (mem_requests_iff rows _).mpr ⟨i, 0, by rw [request, he]; rfl⟩⟩
       | app fn arg =>
         exact ⟨fn, (mem_requests_iff rows _).mpr ⟨i, 0, by rw [request, he]; rfl⟩⟩
+      | arrow a b => exact (layout.ne_arrow (covers (List.mem_finRange i)) he).elim
     obtain ⟨slot, hslot⟩ := layout.result_port_of_mem_preorder
       (covers (List.mem_finRange lhsRow))
     refine ⟨slot, ?_⟩
@@ -136,15 +182,14 @@ private theorem indexedGraph_app_covered (layout : ResolvedLayout rows [] row t)
     exact (Quotient.sound (RankedTermGraph.closure_request hRequest)).symm
 
 /-- A simultaneous typing of all occurrences and binders factors through the indexed
-principal types by a single substitution fixing the rigid atoms. -/
+principal types by a single substitution fixing the atoms. -/
 theorem indexed_principalTypes_factor_assignment [DecidableEq Var]
     (layout : ResolvedLayout rows [] row t)
     (covers : layout.preorder.Perm (List.finRange n))
     (h : WellFounded (quotient Base rows).Child) {a : TypeAssignment (Base ⊕ Meta) t}
     (valid : a.Satisfies [] []) :
     ∃ σ : Classes Base rows → Ty (Base ⊕ Meta), ∀ s,
-      (principalTypes Base rows h (layout.ports s)).liftTypes
-        (Sum.elim (fun b => .base (.inl b)) σ) = a.atSlot s := by
+      (principalTypes Base rows h (layout.ports s)).subst σ = a.atSlot s := by
   obtain ⟨_, atSlot, solved⟩ := layout.numericSolution_of_assignment covers a valid
   obtain ⟨σ, factor⟩ := principalTypes_factor rows h solved
   exact ⟨σ, fun s => (factor _).trans (atSlot s)⟩
@@ -163,8 +208,9 @@ theorem indexed_principalDepth_eq (layout : ResolvedLayout rows [] row t)
   · simp only [TypeAssignment.atSlot_ofSlots, Function.comp_apply]
   intro a ha
   obtain ⟨σ, factor⟩ := layout.indexed_principalTypes_factor_assignment covers h ha
-  refine ⟨Sum.elim (fun b => .base (.inl b)) σ, ?_⟩
-  simpa only [TypeAssignment.atSlot_ofSlots, Function.comp_apply] using factor
+  refine ⟨Ty.subst σ ∘ Ty.base, ?_⟩
+  simp only [TypeAssignment.atSlot_ofSlots, Function.comp_apply]
+  exact factor
 
 /-- The height of the indexed quotient is an invariant of the source term. -/
 theorem indexedGraph_height_sup_eq (layout : ResolvedLayout rows [] row t)
@@ -194,8 +240,7 @@ theorem indexed_principalTypes_factor_typing (layout : ResolvedLayout rows [] ro
     (h : WellFounded (quotient Base rows).Child) {A : Ty (Base ⊕ Meta)}
     (typing : Typing [] t A) :
     ∃ σ : Classes Base rows → Ty (Base ⊕ Meta),
-      (principalTypes Base rows h (ScopedRow.resultPort row)).liftTypes
-        (Sum.elim (fun a => .base (.inl a)) σ) = A := by
+      (principalTypes Base rows h (ScopedRow.resultPort row)).subst σ = A := by
   obtain ⟨τ, hroot, hτ⟩ := (layout.typing_iff_numericSolution covers A).mp typing
   obtain ⟨σ, hσ⟩ := principalTypes_factor rows h hτ
   exact ⟨σ, (hσ (ScopedRow.resultPort row)).trans hroot⟩

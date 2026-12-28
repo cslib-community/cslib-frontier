@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.BinaryBerlekampMassey
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.BoundedBerlekampMassey
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.RoosBCHBounds
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.SeparationWitnesses
@@ -35,14 +36,17 @@ dependencies.
 * `BerlekampMassey`: `LFSRConfig`, `berlekampMasseyLFSR`, `massey_length_lower_bound`,
   `bmStep_len_eq`, `berlekampMasseyLFSR_generates_and_minimal`, `berlekampMasseyLFSR_unique_iff`,
   and `seqHankelMatrix_rank_eq_bmLen`.
+* `BinaryBerlekampMassey`: `binaryBerlekampMasseyRun_eq` skips every second step when
+  `s (2 * j + 1) = s j ^ 2` in characteristic 2, and `binaryBerlekampMasseyRun_eq_locator` finds the
+  error locator of a binary BCH code this way.
 * `BoundedBerlekampMassey`: `boundedBerlekampMassey_eq` identifies the fixed-width result and
   `boundedBerlekampMassey_eq_none_iff` characterizes when no register fits.
 * `ChienSearch`: `chienSearch_ofFn_coeff` and `boundedBerlekampMassey_chienSearch` recover
   the selected roots and locate errors from a syndrome prefix.
-* `CyclicCodes`: `wordToPolyF`, `polyToWordF`, `cyclicCodeOfGen`, `cyclicDualSubmodule`,
+* `CyclicCodes`: `wordToPolyF`, `polyToWordF`, `cyclicCodeOfGen`,
   `monicReciprocalPoly`, `IsCyclicGenIdempotent`,
   `isCyclicSubmodule_iff_existsUnique_monic_gen`, `finrank_cyclicCodeOfGen`,
-  `cyclicDualSubmodule_eq_reciprocal`, `existsUnique_cyclicGenIdempotent_of_ne_zero`, and
+  `orthogonal_cyclicCodeOfGen_eq_reciprocal`, `existsUnique_cyclicGenIdempotent_of_ne_zero`, and
   `forall_exists_cyclicGenIdempotent_iff`.
 * `RoosBCHBounds`: `IsPrimitiveRootOfOrder`, `roos_cyclic_minWeight_bound`,
   `hartmann_tzeng_cyclic_minWeight_bound`, and `bch_cyclic_minWeight_bound`.

@@ -148,6 +148,14 @@ theorem dbEnum_finProdFinEquiv (x : X) (i : Fin (n + 1)) :
     L.dbEnum (finProdFinEquiv (Fintype.equivFin X x, i)) = L.db (x, i) := by
   simp [dbEnum]
 
+/-- Reading a basis string along `L.dbEnum` recovers `L.dbWires` under `dbWiresEquiv`. -/
+theorem dbWiresEquiv_comp_dbEnum (z : Fin (Wires.card V) → Bool) :
+    dbWiresEquiv X n (z ∘ (L.dbEnum.trans (Wires.equiv (W := V)).toEmbedding)) = L.dbWires z := by
+  funext x i
+  change z (Wires.equiv (W := V) (L.dbEnum (finProdFinEquiv (Fintype.equivFin X x, i)))) =
+    z (Wires.equiv (W := V) (L.db (x, i)))
+  rw [dbEnum_finProdFinEquiv]
+
 /-- **The wires of the query gate**: the address wires `aw`, the output wires `ow`, then the
 database in the order of `dbWiresEquiv`, the order of `queryWiresEquiv`. -/
 @[expose]

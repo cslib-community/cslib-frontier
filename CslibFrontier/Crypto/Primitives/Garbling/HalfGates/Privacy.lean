@@ -14,7 +14,7 @@ public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Languages.Probabilistic.Oracle.Tabulate
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.Uniform
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -197,7 +197,7 @@ theorem isLocal_entry (f : CCR.Query (K × Bool) T → K × Bool) (X : Fin n →
 
 theorem evalLabels_oracleTable (f : CCR.Query (K × Bool) T → K × Bool) (X : Fin n → K × Bool) :
     evalLabels C H tw (oracleTable C H tw x f X) X = oracleLabels C H tw x f X :=
-  (isLocal_evalStep_const C H tw _ X).iterate_eq_of_isFixed 0
+  (isLocal_evalStep_const C H tw _ X).eq_of_isFixed (evalLabels_isFixed C H tw _ X)
     ((isLocal_entry C H tw x f X).isFixed_iterate 0)
 
 /-- Tables agreeing on the gates below `k` give the same labels on the wires below `n + k`. -/
@@ -205,9 +205,9 @@ theorem evalLabels_congr (X : Fin n → K × Bool) {ct ct' : Slot C → K × Boo
     (hct : ∀ s : Slot C, (s.gate : ℕ) < k → ct s = ct' s) (w : Wire n C.size)
     (hw : w.toNat < n + k) : evalLabels C H tw ct X w = evalLabels C H tw ct' X w := by
   have hE : evalStep C H tw ct X (evalLabels C H tw ct X) = evalLabels C H tw ct X :=
-    (isLocal_evalStep_const C H tw ct X).isFixed_iterate 0
+    evalLabels_isFixed C H tw ct X
   have hE' : evalStep C H tw ct' X (evalLabels C H tw ct' X) = evalLabels C H tw ct' X :=
-    (isLocal_evalStep_const C H tw ct' X).isFixed_iterate 0
+    evalLabels_isFixed C H tw ct' X
   induction w using (measure Wire.toNat).wf.induction with
   | h w ih =>
     rw [← hE, ← hE']
@@ -236,7 +236,7 @@ private theorem oracleTable_eq_iff (f : CCR.Query (K × Bool) T → K × Bool) (
   have hL : oracleLabels C H tw x f X = evalLabels C H tw ct X :=
     (isLocal_entry C H tw x f X).iterate_eq_of_isFixed 0 (by
       rw [hent]
-      exact (isLocal_evalStep_const C H tw ct X).isFixed_iterate 0)
+      exact evalLabels_isFixed C H tw ct X)
   rw [oracleTable, hL, hent]
 
 end Oracle
@@ -292,11 +292,11 @@ private theorem view_garbleWith (H : K × Bool → T → K × Bool) (tw : Slot C
       (fun i => Z i + bitOffset (CCR.offset R) (x i))
       (oracleTable C H tw x (CCR.keyed H CCR.offset CCR.offset R)
         (fun i => Z i + bitOffset (CCR.offset R) (x i))) := by
-  have hA := (isLocal_evalStep_const C H tw _ _).iterate_eq_of_isFixed 0
+  have hA := (isLocal_evalStep_const C H tw _ _).eq_of_isFixed (evalLabels_isFixed C H tw _ _)
     (evalStep_activeLabel C hK H tw R Z x _ (zeroLabels_isFixed C H tw (CCR.offset R) Z))
   rw [oracleTable_keyed C hK]
   refine View.ext rfl rfl (funext fun o => ?_)
-  simp only [Garbled.view, garbleWith, simulateWith, evaluate, evalLabels, hA, activeLabel,
+  simp only [Garbled.view, garbleWith, simulateWith, evaluate, hA, activeLabel,
     snd_add_bitOffset_offset, Circuit.eval, Function.comp_apply]
   rw [add_assoc, BooleanRing.add_self, add_zero]
 
@@ -421,37 +421,20 @@ private theorem isQueryBounded_tableRun (X : Fin n → K × Bool) (k : ℕ) :
     rw [card_filter_gate_lt_succ]
     exact ih.bind fun ct => isQueryBounded_gateStep C H tw x X k ct
 
-private theorem isCostBounded_gateStep_tweak [DecidableEq T] (htw : Function.Injective tw)
-    (X : Fin n → K × Bool) (k : ℕ) (ct : Slot C → K × Bool) (t : T) :
-    OracleComp.IsCostBounded
-      (Sum.elim (fun _ => 0) fun q : CCR.Query (K × Bool) T => if q.tweak = t then 1 else 0)
-      (gateStep C H tw x X k ct)
-      (if ∃ s : Slot C, (s.gate : ℕ) = k ∧ tw s = t then 1 else 0) := by
-  classical
-  refine (ProbOracleComp.isCostBounded_tabulate_eq (R := K × Bool) CCR.Query.tweak
-    (slotQuery C tw x (evalLabels C H tw ct X))
-    (nodup_gateSlots C k)
-    (by simpa [Function.comp_def, slotQuery_tweak] using htw) t).bind_pure.mono ?_
-  simp only [mem_gateSlots, slotQuery_tweak, le_refl]
-
-private theorem isCostBounded_tableRun_tweak [DecidableEq T] (htw : Function.Injective tw)
-    (X : Fin n → K × Bool) (k : ℕ) (t : T) :
-    OracleComp.IsCostBounded
-      (Sum.elim (fun _ => 0) fun q : CCR.Query (K × Bool) T => if q.tweak = t then 1 else 0)
-      (tableRun C H tw x X k)
-      (if ∃ s : Slot C, (s.gate : ℕ) < k ∧ tw s = t then 1 else 0) := by
-  classical
+private theorem isQueryBoundedBy_tableRun [DecidableEq T] (htw : Function.Injective tw)
+    (X : Fin n → K × Bool) (k : ℕ) :
+    ProbOracleComp.IsQueryBoundedBy CCR.Query.tweak
+      (fun t => if ∃ s : Slot C, (s.gate : ℕ) < k ∧ tw s = t then 1 else 0)
+      (tableRun C H tw x X k) := by
   induction k with
-  | zero => exact OracleComp.IsCostBounded.pure _ _
+  | zero => simp [tableRun]
   | succ k ih =>
-    refine (ih.bind fun ct => isCostBounded_gateStep_tweak C H tw x htw X k ct t).mono ?_
-    by_cases hs : ∃ s : Slot C, tw s = t
-    · rcases hs with ⟨s, rfl⟩
-      simp only [htw.eq_iff, exists_eq_right]
-      generalize (s.gate : ℕ) = g
-      split_ifs <;> omega
-    · have hnone (P : Slot C → Prop) : ¬ ∃ s, P s ∧ tw s = t := fun ⟨s, _, ht⟩ => hs ⟨s, ht⟩
-      simp only [hnone, ↓reduceIte, Nat.add_zero, le_rfl]
+    refine (ih.bind (B₂ := fun t => if ∃ s : Slot C, (s.gate : ℕ) = k ∧ tw s = t then 1 else 0)
+      fun ct t => (ProbOracleComp.isCostBounded_tabulate_eq (R := K × Bool) CCR.Query.tweak
+        (slotQuery C tw x (evalLabels C H tw ct X)) (nodup_gateSlots C k)
+        (by simpa [Function.comp_def, slotQuery_tweak] using htw) t).bind_pure.mono
+          (by simp only [mem_gateSlots, slotQuery_tweak, le_refl])).mono fun t => ?_
+    split_ifs <;> grind [Function.Injective]
 
 end Table
 
@@ -514,13 +497,10 @@ theorem isQueryBounded_reduction (D : View C K → ProbComp Bool) :
 tweak. -/
 theorem isTweakUnique_reduction [DecidableEq T] (htw : Function.Injective tw)
     (D : View C K → ProbComp Bool) :
-    CCR.IsTweakUnique (reduction C H tw x D) := by
-  classical
-  intro t
-  exact ProbOracleComp.isCostBounded_sample_bind fun X =>
-    ((isCostBounded_tableRun_tweak C H tw x htw X C.size t).bind_zero_right fun ct =>
-      ProbOracleComp.isCostBounded_sample _
-        (D (simulateWith C H tw (C.eval interpretation x) X ct))).mono (by split_ifs <;> omega)
+    CCR.IsTweakUnique (reduction C H tw x D) :=
+  ProbOracleComp.IsQueryBoundedBy.sample_bind fun X =>
+    ((isQueryBoundedBy_tableRun C H tw x htw X C.size).bind fun _ =>
+      ProbOracleComp.isQueryBoundedBy_sample _ (fun _ => 0) _).mono fun _ => by split_ifs <;> simp
 
 theorem eval_run_reduction (D : View C K → ProbComp Bool)
     (f : CCR.Query (K × Bool) T → K × Bool) :
@@ -528,15 +508,14 @@ theorem eval_run_reduction (D : View C K → ProbComp Bool)
       (PMF.uniformOfFintype (Fin n → K × Bool)).bind fun X =>
         ProbComp.eval (D (simulateWith C H tw (C.eval interpretation x) X
           (oracleTable C H tw x f X))) := by
-  simp only [reduction, ProbOracleComp.run_bind, ProbOracleComp.run_sample, run_tableRun,
-    detRun_eq, pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform]
+  simp only [reduction, run_tableRun, detRun_eq, ProbComp.eval_uniform, rhl_inline]
 
 /-- The real experiment is the CCR game with the reduction and the keyed oracle. -/
 theorem realGame_reduction (hK : ∀ k : K, k + k = 0) (D : View C K → ProbComp Bool) :
     ProbComp.eval (PRF.realExperiment (CCR.keyed H CCR.offset CCR.offset) (reduction C H tw x D)) =
       realGame C H tw x D := by
-  simp only [PRF.realExperiment, realGame, garble, ProbComp.eval_uniform,
-    eval_run_reduction, pmf_norm]
+  simp only [PRF.realExperiment, realGame, garble, ProbComp.eval_uniform, eval_run_reduction,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
   congr 1 with R : 1
   relabel_uniform ← (fun Z => Z + fun i => bitOffset (CCR.offset R) (x i)) with Z
   exact congrArg (fun V => ProbComp.eval (D V)) (view_garbleWith C hK H tw x R Z).symm
@@ -560,10 +539,10 @@ theorem map_oracleTable (htw : Function.Injective tw) (X : Fin n → K × Bool) 
 /-- The simulated experiment is the CCR game with the reduction and a random function. -/
 theorem simGame_reduction (htw : Function.Injective tw) (D : View C K → ProbComp Bool) :
     ProbComp.eval (PRF.idealExperiment (reduction C H tw x D)) = simGame C H tw x D := by
-  simp only [PRF.idealExperiment, simGame, simulate, ProbComp.eval_uniform,
-    eval_run_reduction, pmf_norm]
-  pmf_swap with X
-  simp only [← map_oracleTable C H tw x htw X, pmf_norm]
+  simp only [PRF.idealExperiment, simGame, simulate, ProbComp.eval_uniform, eval_run_reduction,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  rhl_swap left X to_front
+  exact congrArg _ (funext fun X => by simp only [← map_oracleTable C H tw x htw X, rhl_inline])
 
 /-- **Per-instance concrete reduction identity for half-gates garbling**: a step, not the
 `prv.sim` theorem of [ZahurRosulekEvans2015], since the circuit `C`, input `x`, hash `H` and

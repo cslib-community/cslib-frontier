@@ -50,8 +50,9 @@ persist after a later abort.
 * `Cslib.Crypto.Protocols.UC.xorBits_append`: XOR linearity over list concatenation.
 * `Cslib.Crypto.Protocols.UC.HComState.BitsRel.stepBackdoor`, `HComState.PubEq.stepBackdoor`,
   `HComAndState.stepBackdoor_bits`: backdoor equivalence preservation and frame lemmas.
-* `Cslib.Crypto.Protocols.UC.HComAndState.stepInput_bits_none_of_none`: party-input steps never
-  erase a committed bit.
+* `Cslib.Crypto.Protocols.UC.HComAndState.stepInput_cap`,
+  `HComAndState.stepInput_bits_none_of_none`: party-input steps preserve each bank's capacity and
+  never erase a committed bit.
 * `Cslib.Crypto.Protocols.UC.fHCom_polyBounded`, `fHCom2_polyBounded`, `fHComAnd_polyBounded`:
   zero-call budget bounds.
 
@@ -115,6 +116,24 @@ theorem xorBits_update_of_allCommitted {b : ℕ → Option Bool} {ids : List ℕ
   rintro rfl
   have hs := (List.all_eq_true.mp hall) id hid
   cases h : b id <;> simp [h] at hs hnone
+
+/-- `xorBits` is unchanged under write-once extension when all slots in `ids` are committed. -/
+theorem xorBits_eq_of_mono {b₁ b₂ : ℕ → Option Bool} {ids : List ℕ}
+    (hall : ids.all (fun id => (b₁ id).isSome) = true)
+    (hmono : ∀ id v, b₁ id = some v → b₂ id = some v) :
+    xorBits b₂ ids = xorBits b₁ ids := by
+  refine xorBits_congr fun id hid => ?_
+  obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp ((List.all_eq_true.mp hall) id hid)
+  exact (hmono id v hv).trans hv.symm
+
+/-- Writing to an uncommitted `Option` slot is a write-once extension. -/
+theorem update_option_mono {α β : Type*} [DecidableEq α] {f : α → Option β} {k : α} {v : β}
+    (hnone : f k = none) {x : α} {y : β} (hx : f x = some y) :
+    Function.update f k (some v) x = some y := by
+  have hne : x ≠ k := fun h => by
+    rw [h, hnone] at hx
+    cases hx
+  rwa [Function.update_of_ne hne]
 
 /-- Committing a bit at any slot preserves `allCommitted` on any already-committed list. -/
 theorem allCommitted_update_of_allCommitted {b : ℕ → Option Bool} {ids : List ℕ} {id₀ : ℕ}
@@ -365,9 +384,7 @@ theorem bitsAndHolds_mono {bits bits' : ℕ → Option Bool} {idA idB idD : ℕ}
 theorem bitsAndHolds_update_of_isNone {bits : ℕ → Option Bool} {id idA idB idD : ℕ}
     {v : Bool} (hh : bitsAndHolds bits idA idB idD = true) (hnone : (bits id).isNone = true) :
     bitsAndHolds (Function.update bits id (some v)) idA idB idD = true :=
-  bitsAndHolds_mono (fun j _ hj => by
-    have hne : j ≠ id := fun e => by rw [← e, hj] at hnone; cases hnone
-    rwa [Function.update_of_ne hne]) hh
+  bitsAndHolds_mono (fun _ _ => update_option_mono (Option.isNone_iff_eq_none.mp hnone)) hh
 
 /-- Whether slots `idA`, `idB`, `idD` are all committed in bank `sender` and satisfy
 `b_{idD} = (b_{idA} && b_{idB})`. -/
@@ -517,6 +534,12 @@ theorem HComState.PubEq.stepBackdoor {b₁ b₂ : HComState} (h : b₁.PubEq b�
       (b₁.stepBackdoor q).2.PubEq (b₂.stepBackdoor q).2 :=
   HComState.BitsRel.stepBackdoor (fun hP => hP) h q
 
+/-- Sender input steps on `HComState` preserve `cap`. -/
+theorem HComState.stepSender_cap (s : HComState) (x : HComInput) :
+    (s.stepSender x).2.cap = s.cap := by
+  cases x <;> dsimp only [HComState.stepSender] <;> split_ifs
+  all_goals rfl
+
 private theorem HComState.stepBackdoor_fields (s : HComState) (q : HComBackdoor) :
     (s.stepBackdoor q).2.cap = s.cap ∧ (s.stepBackdoor q).2.bits = s.bits ∧
       (s.stepBackdoor q).2.opened = s.opened := by
@@ -600,6 +623,25 @@ theorem HComAndState.stepBackdoor_bits (s : HComAndState) (q : HComAndBackdoor) 
 theorem HComAndState.stepBackdoor_opened (s : HComAndState) (q : HComAndBackdoor) (k : Fin 2) :
     ((s.stepBackdoor q).2.hcom.bank k).opened = (s.hcom.bank k).opened :=
   HComAndState.stepBackdoor_hcom_eq HComState.opened HComState.stepBackdoor_opened
+
+/-- Party-input steps on `HComAndState` preserve each directional bank's `cap`. -/
+theorem HComAndState.stepInput_cap (s : HComAndState) (i : Fin 2) (x : HComAndInput) (k : Fin 2) :
+    ((s.stepInput i x).2.hcom.bank k).cap = (s.hcom.bank k).cap := by
+  cases x with
+  | commit _ _ | openLin _ =>
+    dsimp only [HComAndState.stepInput, HCom2State.stepInput]
+    by_cases hki : k = i
+    · subst hki
+      simpa only [Function.update_self] using (s.hcom.bank k).stepSender_cap _
+    · simp only [Function.update_of_ne hki]
+  | queryCommit _ | queryOpen _ => rfl
+  | proveAnd _ _ _ =>
+    dsimp only [HComAndState.stepInput]
+    split_ifs <;> rfl
+  | queryAnd _ _ idD =>
+    dsimp only [HComAndState.stepInput]
+    cases s.andSlots (1 - i) idD <;> dsimp only
+    split_ifs <;> rfl
 
 /-- Party-input steps on `HComAndState` never erase a committed bit: a slot of bank `k` that is
 uncommitted after the step was already uncommitted before it. -/

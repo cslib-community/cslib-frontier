@@ -19,7 +19,8 @@ import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 
 This module constructs a recursive Shamir/Vandermonde monotone-span-program compiler
 (`ThresholdFormula.toMonotoneSpanProgram`) as an intermediate step toward [BonehShoup2023],
-Theorem 22.16 (Section 22.5.2.4, pp. 982–983; tracked in #5684). Given a valid monotone
+Section 22.5.2.4 (pp. 982-984), Theorem 22.16 (statement p. 983, sketch/worked MSP pp. 983-984;
+tracked in #5684). Given a valid monotone
 threshold formula `φ` over `Party` (whose leaves are labeled by parties `p : Party` and whose
 internal gates `threshold k args` satisfy `1 ≤ k ≤ args.length`, generalizing `n`-ary AND
 `k = args.length` and `n`-ary OR `k = 1`) and a field `F` admitting enough distinct nonzero
@@ -35,7 +36,8 @@ monotone span program `P : MonotoneSpanProgram F Party` such that:
 
 ## Scope
 
-* `[BonehShoup2023]`, Theorem 22.16 (Section 22.5.2.4, pp. 982–983) is stated for monotone
+* `[BonehShoup2023]`, Section 22.5.2.4 (pp. 982-984), Theorem 22.16 (statement p. 983,
+  sketch/worked MSP pp. 983-984) is stated for monotone
   formulas with `N` inputs over a finite prime field `ℤ_q` with `q > |φ|`, yielding an MSP and
   derived LSSS with share dimension `|φ|_i`. Here `[Field F]` and `[Fintype Party]` generalize
   `ℤ_q` and `{1, ..., N}`, `φ.maxFanin < Fintype.card F` strictly weakens `q > |φ|` (since
@@ -94,7 +96,8 @@ monotone span program `P : MonotoneSpanProgram F Party` such that:
 ## References
 
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023],
-  Version 0.6, Section 22.5.2.4, Theorem 22.16 (pp. 982–983) and Construction 22.2 (pp. 979–980).
+  Version 0.6, Section 22.5.2 (pp. 977-984), Construction 22.2 (pp. 979-980), and
+  Section 22.5.2.4 (pp. 982-984), Theorem 22.16 (statement p. 983, sketch/worked MSP pp. 983-984).
 -/
 
 public section
@@ -108,7 +111,8 @@ open Cslib.Crypto.Protocols.SecretSharing
 section Combinators
 
 /-- Single-party monotone span program accepting coalitions containing `p`
-(leaf base case toward [BonehShoup2023], Section 22.5.2.4, Theorem 22.16, pp. 982–983).
+(leaf base case toward [BonehShoup2023], Section 22.5.2.4 (pp. 982-984), Theorem 22.16
+(statement p. 983, sketch/worked MSP pp. 983-984)).
 Party `p` holds the single `1 × 1` matrix `!![1]`, and every other party holds `0` rows. -/
 @[expose] def ofParty (F : Type*) [One F] {Party : Type*} [DecidableEq Party] (p : Party) :
     MonotoneSpanProgram F Party where
@@ -140,7 +144,8 @@ theorem accepts_ofParty_iff {F Party : Type*} [Field F] [DecidableEq Party]
       absurd r.isLt (by simp [ofParty, Subtype.coe_ne_coe.mpr hne])
 
 /-- `k`-out-of-`m` Shamir/Vandermonde row-substitution combinator on monotone span programs
-(inductive gate step toward [BonehShoup2023], Section 22.5.2.4, Theorem 22.16, pp. 982–983).
+(inductive gate step toward [BonehShoup2023], Section 22.5.2.4 (pp. 982-984), Theorem 22.16
+(statement p. 983, sketch/worked MSP pp. 983-984)).
 Given evaluation points `pts : Fin m → F` and child programs `sub`, each row `(a, b)` of
 `sub i` is expanded to `(a, a * pts i, …, a * pts i ^ (k - 1), 0, …, b, …, 0)` with `b` placed
 in child `i`'s disjoint auxiliary block. -/
@@ -151,18 +156,18 @@ in child `i`'s disjoint auxiliary block. -/
   rowDim p := ∑ i : Fin m, (sub i).rowDim p
   matrix p r c :=
     (fun pr : (i : Fin m) × Fin ((sub i).rowDim p) =>
-      Fin.cases
-        ((sub pr.fst).matrix p pr.snd 0)
-        (fun ct =>
-          match finSumFinEquiv.symm ct with
-          | Sum.inl j => (sub pr.fst).matrix p pr.snd 0 * pts pr.fst ^ (j.val + 1)
-          | Sum.inr cs =>
-            (fun pc : (x : Fin m) × Fin ((sub x).tailDim) =>
-              if h : pc.fst = pr.fst then
-                (sub pr.fst).matrix p pr.snd
-                  (Fin.succ (Fin.cast (congrArg (fun x => (sub x).tailDim) h) pc.snd))
-              else 0) (finSigmaFinEquiv.symm cs))
-        c) (finSigmaFinEquiv.symm r)
+      match c with
+      | ⟨0, _⟩ => (sub pr.fst).matrix p pr.snd 0
+      | ⟨ct + 1, hct⟩ =>
+        match finSumFinEquiv.symm ⟨ct, Nat.lt_of_succ_lt_succ hct⟩ with
+        | Sum.inl j => (sub pr.fst).matrix p pr.snd 0 * pts pr.fst ^ (j.val + 1)
+        | Sum.inr cs =>
+          (fun pc : (x : Fin m) × Fin ((sub x).tailDim) =>
+            if h : pc.fst = pr.fst then
+              (sub pr.fst).matrix p pr.snd
+                (Fin.succ (Fin.cast (congrArg (fun x => (sub x).tailDim) h) pc.snd))
+            else 0) (finSigmaFinEquiv.symm cs))
+      (finSigmaFinEquiv.symm r)
 
 @[simp]
 theorem thresholdCompose_tailDim {F Party : Type*} [Semiring F] {m : ℕ}
@@ -196,15 +201,17 @@ private theorem thresholdCompose_matrix_apply {F Party : Type*} [Semiring F] {m 
     (p : Party) (i : Fin m) (ri : Fin ((sub i).rowDim p))
     (c : Fin (((k - 1) + ∑ x : Fin m, (sub x).tailDim) + 1)) :
     (thresholdCompose k pts sub).matrix p (composeRowEquiv k pts sub p ⟨i, ri⟩) c =
-      Fin.cases (motive := fun _ => F) ((sub i).matrix p ri 0)
-        (fun ct => match finSumFinEquiv.symm ct with
-          | Sum.inl j => (sub i).matrix p ri 0 * pts i ^ (j.val + 1)
-          | Sum.inr cs =>
-            (fun pc : (x : Fin m) × Fin ((sub x).tailDim) =>
-              if h : pc.fst = i then
-                (sub i).matrix p ri
-                  (Fin.succ (Fin.cast (congrArg (fun x => (sub x).tailDim) h) pc.snd))
-              else 0) (finSigmaFinEquiv.symm cs)) c := by
+      match c with
+      | ⟨0, _⟩ => (sub i).matrix p ri 0
+      | ⟨ct + 1, hct⟩ =>
+        match finSumFinEquiv.symm ⟨ct, Nat.lt_of_succ_lt_succ hct⟩ with
+        | Sum.inl j => (sub i).matrix p ri 0 * pts i ^ (j.val + 1)
+        | Sum.inr cs =>
+          (fun pc : (x : Fin m) × Fin ((sub x).tailDim) =>
+            if h : pc.fst = i then
+              (sub i).matrix p ri
+                (Fin.succ (Fin.cast (congrArg (fun x => (sub x).tailDim) h) pc.snd))
+            else 0) (finSigmaFinEquiv.symm cs) := by
   have h := Equiv.symm_apply_apply (composeRowEquiv k pts sub p) ⟨i, ri⟩
   dsimp only [thresholdCompose, composeRowEquiv] at h ⊢
   generalize finSigmaFinEquiv.symm
@@ -218,7 +225,7 @@ theorem thresholdCompose_matrix_zero {F Party : Type*} [Semiring F] {m : ℕ}
     (p : Party) (i : Fin m) (ri : Fin ((sub i).rowDim p)) :
     (thresholdCompose k pts sub).matrix p (composeRowEquiv k pts sub p ⟨i, ri⟩) 0 =
       (sub i).matrix p ri 0 :=
-  (thresholdCompose_matrix_apply k pts sub p i ri 0).trans Fin.cases_zero
+  thresholdCompose_matrix_apply k pts sub p i ri 0
 
 /-- Vandermonde polynomial column entry `Sum.inl j` of `thresholdCompose` on child `i`'s
 `ri`-th row. -/
@@ -230,7 +237,8 @@ theorem thresholdCompose_matrix_succ_inl {F Party : Type*} [Semiring F] {m : ℕ
       (sub i).matrix p ri 0 * pts i ^ (j.val + 1) :=
   (thresholdCompose_matrix_apply k pts sub p i ri
     (Fin.succ (finSumFinEquiv (Sum.inl j)))).trans <| by
-    rw [Fin.cases_succ, Equiv.symm_apply_apply]
+    dsimp only [Fin.succ]
+    rw [Equiv.symm_apply_apply]
 
 /-- Disjoint child tail column entry `Sum.inr ⟨i', ci'⟩` of `thresholdCompose` on child `i`'s
 `ri`-th row. -/
@@ -246,7 +254,8 @@ theorem thresholdCompose_matrix_succ_inr {F Party : Type*} [Semiring F] {m : ℕ
       else 0 :=
   (thresholdCompose_matrix_apply k pts sub p i ri
     (Fin.succ (finSumFinEquiv (Sum.inr (finSigmaFinEquiv ⟨i', ci'⟩))))).trans <| by
-    rw [Fin.cases_succ, Equiv.symm_apply_apply]
+    dsimp only [Fin.succ]
+    rw [Equiv.symm_apply_apply]
     dsimp only []
     rw [Equiv.symm_apply_apply]
 
@@ -401,8 +410,9 @@ open Cslib.Circuits.MonotoneSpanProgram
 
 universe u v
 
-/-- A monotone threshold formula over `Party` (step toward [BonehShoup2023], Section 22.5.2.4,
-Theorem 22.16, pp. 982–983): leaves are labeled by parties `p : Party`, and internal nodes
+/-- A monotone threshold formula over `Party` (step toward [BonehShoup2023], Section 22.5.2.4
+(pp. 982-984), Theorem 22.16 (statement p. 983, sketch/worked MSP pp. 983-984)): leaves are
+labeled by parties `p : Party`, and internal nodes
 `threshold k args` compute the `k`-out-of-`args.length` threshold function on their child
 subformulas (generalizing `n`-ary AND `k = args.length` and `n`-ary OR `k = 1`). -/
 inductive ThresholdFormula (Party : Type*) : Type _ where
@@ -462,8 +472,8 @@ instance decidableIsValid (φ : ThresholdFormula Party) : Decidable φ.IsValid :
 
 mutual
 
-/-- Total number of leaves in `φ` ([BonehShoup2023], Section 22.5.2.4, Theorem 22.16 formula size,
-pp. 982–983). -/
+/-- Total number of leaves in `φ` ([BonehShoup2023], Section 22.5.2.4 (pp. 982-984),
+Theorem 22.16 formula size, statement p. 983, sketch/worked MSP pp. 983-984). -/
 @[expose] def leafCount : ThresholdFormula Party → ℕ
   | .leaf _ => 1
   | .threshold _ args => leafCountList args
@@ -613,8 +623,8 @@ mutual
 
 /-- Recursive Shamir/Vandermonde row-substitution compiler converting a monotone threshold formula
 `φ` into a `MonotoneSpanProgram F Party`, using evaluation points `pts : Fin n → F` with
-`hφ : φ.maxFanin ≤ n` (intermediate step toward [BonehShoup2023], Section 22.5.2.4, Theorem 22.16,
-pp. 982–983). -/
+`hφ : φ.maxFanin ≤ n` (intermediate step toward [BonehShoup2023], Section 22.5.2.4 (pp. 982-984),
+Theorem 22.16 (statement p. 983, sketch/worked MSP pp. 983-984)). -/
 @[expose] def toMonotoneSpanProgram {F : Type u} {Party : Type v}
     [Semiring F] [DecidableEq Party] {n : ℕ} (pts : Fin n → F) :
     (φ : ThresholdFormula Party) → φ.maxFanin ≤ n → MonotoneSpanProgram F Party
@@ -630,10 +640,10 @@ pp. 982–983). -/
     [Semiring F] [DecidableEq Party] {n : ℕ} (pts : Fin n → F) :
     (args : List (ThresholdFormula Party)) → maxFaninList args ≤ n →
       Fin args.length → MonotoneSpanProgram F Party
-  | [], _ => Fin.elim0
-  | c :: cs, h =>
-    Fin.cons (toMonotoneSpanProgram pts c ((le_max_left _ _).trans h))
-      (compileList pts cs ((le_max_right _ _).trans h))
+  | [], _, i => i.elim0
+  | c :: _, h, ⟨0, _⟩ => toMonotoneSpanProgram pts c ((le_max_left _ _).trans h)
+  | _ :: cs, h, ⟨j + 1, hj⟩ =>
+    compileList pts cs ((le_max_right _ _).trans h) ⟨j, Nat.lt_of_succ_lt_succ hj⟩
 
 end
 
@@ -647,7 +657,10 @@ theorem compileList_apply {F : Type u} {Party : Type v}
         ((maxFanin_le_of_mem_maxFaninList (List.getElem_mem i.isLt)).trans h) := by
   induction args with
   | nil => exact i.elim0
-  | cons c cs ih => exact Fin.cases rfl (fun j => ih ((le_max_right _ _).trans h) j) i
+  | cons _ _ ih =>
+    rcases i with ⟨_ | j, hj⟩
+    · rfl
+    · exact ih ((le_max_right _ _).trans h) ⟨j, Nat.lt_of_succ_lt_succ hj⟩
 
 /-- Each party `p` receives exactly `φ.leafCountOf p` rows in `φ.toMonotoneSpanProgram pts hφ`. -/
 theorem rowDim_toMonotoneSpanProgram {F : Type u} {Party : Type v}
@@ -689,8 +702,9 @@ theorem tailDim_toMonotoneSpanProgram_add_one_le {F : Type u} {Party : Type v}
       smul_eq_mul, mul_one] at hsum
     omega
 
-/-- **Acceptance Equivalence** (step toward [BonehShoup2023], Section 22.5.2.4, Theorem 22.16,
-pp. 982–983): for any valid monotone threshold formula `φ` and any injective nonzero
+/-- **Acceptance Equivalence** (step toward [BonehShoup2023], Section 22.5.2.4 (pp. 982-984),
+Theorem 22.16 (statement p. 983, sketch/worked MSP pp. 983-984)): for any valid monotone
+threshold formula `φ` and any injective nonzero
 evaluation-point assignment `pts : Fin n → F` with `φ.maxFanin ≤ n`,
 `φ.toMonotoneSpanProgram pts hφ` accepts coalition `S` iff `φ.eval S = true`. -/
 theorem accepts_toMonotoneSpanProgram_iff {F : Type u} {Party : Type v}
@@ -737,8 +751,9 @@ private theorem exists_monotoneSpanProgram_of_pts {F : Type u} {Party : Type v}
     sum_rowDim_toMonotoneSpanProgram pts φ le_rfl,
     tailDim_toMonotoneSpanProgram_add_one_le pts φ hvalid le_rfl⟩
 
-/-- Intermediate finite-field MSP step toward [BonehShoup2023], Theorem 22.16
-(Section 22.5.2.4, pp. 982–983; tracked in #5684): for every valid monotone threshold formula `φ`
+/-- Intermediate finite-field MSP step toward [BonehShoup2023], Section 22.5.2.4 (pp. 982-984),
+Theorem 22.16 (statement p. 983, sketch/worked MSP pp. 983-984; tracked in #5684): for every
+valid monotone threshold formula `φ`
 and finite field `F` with `φ.maxFanin < Fintype.card F`, there exists a
 `MonotoneSpanProgram F Party` recognizing `φ.accessStructure` with per-party row counts
 `φ.leafCountOf`, total row count `φ.leafCount`, and column count at most `φ.leafCount`.
@@ -761,8 +776,9 @@ theorem exists_monotoneSpanProgram_of_lt_card {F : Type u} {Party : Type v}
     (Subtype.val_injective.comp (e.symm.injective.comp (Fin.castLE_injective hle)))
     fun i => (e.symm (Fin.castLE hle i)).property
 
-/-- Infinite-field MSP extension (beyond [BonehShoup2023], Theorem 22.16, Section 22.5.2.4,
-pp. 982–983, which is stated for finite prime fields `ℤ_q`): every valid monotone threshold formula
+/-- Infinite-field MSP extension (beyond [BonehShoup2023], Section 22.5.2.4 (pp. 982-984),
+Theorem 22.16 (statement p. 983, sketch/worked MSP pp. 983-984), which is stated for finite
+prime fields `ℤ_q`): every valid monotone threshold formula
 `φ` over an infinite field `F` has a `MonotoneSpanProgram F Party` recognizing `φ.accessStructure`
 with total row count `φ.leafCount` and column count at most `φ.leafCount`. -/
 theorem exists_monotoneSpanProgram_of_infinite {F : Type u} {Party : Type v}
@@ -779,6 +795,69 @@ theorem exists_monotoneSpanProgram_of_infinite {F : Type u} {Party : Type v}
   exact exists_monotoneSpanProgram_of_pts φ hvalid
     (Subtype.val_injective.comp (hinf.natEmbedding.injective.comp Fin.val_injective))
     fun i => ((hinf.natEmbedding) i.val).property
+
+-- Positive witness: a valid wide flat threshold-2 gate (fan-in 25, beyond the prior `Fin.cons`
+-- exponential blowup threshold) compiles cleanly, assigns 1 row to the last party, and accepts a
+-- 2-party coalition containing the last party.
+private example :
+    let args : List (ThresholdFormula ℕ) := (List.range 25).map .leaf
+    let φ : ThresholdFormula ℕ := .threshold 2 args
+    let pts : Fin 25 → ℚ := fun i => (i.val + 1 : ℚ)
+    let hφ : φ.maxFanin ≤ 25 := by decide
+    let P := φ.toMonotoneSpanProgram pts hφ
+    φ.IsValid ∧ P.tailDim = 1 ∧ P.rowDim 24 = 1 ∧
+      compileList pts args ((le_max_right _ _).trans hφ) ⟨24, by decide⟩ =
+        MonotoneSpanProgram.ofParty ℚ 24 ∧
+      P.Accepts {0, 24} := by
+  intro args φ pts hφ P
+  have hinj : Function.Injective pts := fun i j hij =>
+    Fin.ext (Nat.succ.inj (by dsimp only [pts] at hij; exact_mod_cast hij))
+  have hnz : ∀ i : Fin 25, pts i ≠ 0 := fun i => by positivity
+  have hvalid : φ.IsValid := by decide
+  refine ⟨hvalid, ?_, ?_, rfl, ?_⟩
+  · simp only [P, φ, toMonotoneSpanProgram, thresholdCompose_tailDim, compileList_apply,
+      args, List.getElem_map, ofParty, Finset.sum_const_zero, add_zero]
+  · rw [rowDim_toMonotoneSpanProgram]
+    decide
+  · rw [accepts_toMonotoneSpanProgram_iff hinj hnz φ hvalid hφ]
+    decide
+
+-- Positive witness for nested threshold gates: a depth-16 chain of 2-of-2 gates compiles cleanly
+-- with `tailDim = 16`, `rowDim 0 = 1`, and column-0 / last-column entries equal to `1` without
+-- `Fin.cases` recursion overhead.
+private example :
+    let chain : ThresholdFormula ℕ :=
+      (List.range 16).foldl (fun acc i => .threshold 2 [acc, .leaf (i + 1)]) (.leaf 0)
+    let pts : Fin 2 → ℕ := fun i => i.val + 1
+    let hφ : chain.maxFanin ≤ 2 := by decide
+    let P := chain.toMonotoneSpanProgram pts hφ
+    chain.IsValid ∧ P.tailDim = 16 ∧ P.rowDim 0 = 1 ∧
+      P.matrix 0 ⟨0, by decide⟩ ⟨16, by decide⟩ = 1 := by
+  refine ⟨by decide, rfl, rfl, by decide⟩
+
+-- Negative and boundary witness: the same fan-in-25 threshold-2 gate rejects the singleton
+-- coalition `{24}` (below threshold `k = 2`), and an invalid `k = 0` gate is rejected by `IsValid`
+-- and cannot be realized by any `MonotoneSpanProgram`.
+private example :
+    let args : List (ThresholdFormula ℕ) := (List.range 25).map .leaf
+    let φ : ThresholdFormula ℕ := .threshold 2 args
+    let pts : Fin 25 → ℚ := fun i => (i.val + 1 : ℚ)
+    let hφ : φ.maxFanin ≤ 25 := by decide
+    ¬ (φ.toMonotoneSpanProgram pts hφ).Accepts {24} ∧
+      ¬ (ThresholdFormula.threshold 0 [.leaf (0 : ℕ)]).IsValid ∧
+      ∀ P : MonotoneSpanProgram ℚ ℕ,
+        P.accessStructure ≠ (ThresholdFormula.threshold 0 [.leaf 0]).accessStructure := by
+  intro args φ pts hφ
+  have hinj : Function.Injective pts := fun i j hij =>
+    Fin.ext (Nat.succ.inj (by dsimp only [pts] at hij; exact_mod_cast hij))
+  have hnz : ∀ i : Fin 25, pts i ≠ 0 := fun i => by positivity
+  have hvalid : φ.IsValid := by decide
+  refine ⟨?_, by decide, fun P h => P.not_accepts_empty ?_⟩
+  · rw [accepts_toMonotoneSpanProgram_iff hinj hnz φ hvalid hφ]
+    decide
+  · have hemp : (ThresholdFormula.threshold 0 [.leaf (0 : ℕ)]).accessStructure.authorized ∅ := by
+      decide
+    rwa [← h] at hemp
 
 end Compilation
 
