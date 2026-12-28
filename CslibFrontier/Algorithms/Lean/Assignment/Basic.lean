@@ -28,7 +28,7 @@ complete assignment `σ` and prices `p` satisfy **`ε`-complementary slackness**
 `c (i, k) + p k`.
 
 The index type is finite. The auction bounds use a linearly ordered additive commutative group.
-For weak duality along a given permutation, a partially ordered additive commutative monoid
+For weak duality along a given permutation, a preordered additive commutative monoid
 suffices.
 
 ## Main definitions
@@ -67,19 +67,12 @@ variable {ι α : Type*} [Fintype ι] [AddCommGroup α] [LinearOrder α] [IsOrde
   ∀ i k, c (i, σ i) + p (σ i) ≤ c (i, k) + p k + ε
 
 /-- Weak duality along a given permutation only needs the inequalities for its matched pairs. -/
-theorem sum_add_sum_le_sum_of_perm {M : Type*} [AddCommMonoid M] [PartialOrder M]
+theorem sum_add_sum_le_sum_perm {M : Type*} [AddCommMonoid M] [Preorder M]
     [IsOrderedAddMonoid M] {u v b : ι → M} (τ : Equiv.Perm ι)
     (h : ∀ i, u i + v (τ i) ≤ b i) :
     ∑ i, u i + ∑ j, v j ≤ ∑ i, b i := by
   rw [← Equiv.sum_comp τ v, ← sum_add_distrib]
   exact sum_le_sum fun i _ => h i
-
-/-- **Weak duality** for the assignment problem: the total of potentials `u`, `v` with
-`u i + v j ≤ c (i, j)` is at most the cost of every assignment. -/
-theorem sum_add_sum_le_sum_perm {c : ι × ι → α} {u v : ι → α}
-    (h : ∀ i j, u i + v j ≤ c (i, j)) (τ : Equiv.Perm ι) :
-    ∑ i, u i + ∑ j, v j ≤ ∑ i, c (i, τ i) := by
-  exact sum_add_sum_le_sum_of_perm τ fun i => h i (τ i)
 
 /-- **`nε`-optimality** ([Bertsekas1998], Prop. 1.4): a complete assignment satisfying
 `ε`-complementary slackness with some prices costs at most `card ι • ε` more than every

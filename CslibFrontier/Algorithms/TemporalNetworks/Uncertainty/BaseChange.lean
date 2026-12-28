@@ -140,19 +140,15 @@ omit [LinearOrder G] [LinearOrder H] in
 theorem isWalk_map_iff {p : Edge V K H → Prop} {v : V} :
     ∀ {es : List (Edge V K G)} {u : V},
       (edgeGraph V K H).IsWalk p u v (es.map (mapEdge f)) ↔
-      (edgeGraph V K G).IsWalk (fun e => p (mapEdge f e)) u v es
-  | [], _ => Iff.rfl
-  | _ :: _, _ => and_congr Iff.rfl (and_congr Iff.rfl isWalk_map_iff)
+      (edgeGraph V K G).IsWalk (fun e => p (mapEdge f e)) u v es :=
+  fun {_ _} => ArcGraph.isWalk_map_iff (edgeGraph V K G) (edgeGraph V K H)
+    (mapEdge f) (fun _ => rfl) (fun _ => rfl)
 
 omit [LinearOrder G] [LinearOrder H] in
 /-- The length of a path read in another group of times. -/
 theorem walkWeight_map (es : List (Edge V K G)) :
     (edgeGraph V K H).walkWeight (es.map (mapEdge f)) = f ((edgeGraph V K G).walkWeight es) := by
-  induction es with
-  | nil => simp
-  | cons e es ih =>
-    rw [List.map_cons, ArcGraph.walkWeight_cons, ArcGraph.walkWeight_cons, ih, map_add]
-    rfl
+  simp [ArcGraph.walkWeight, map_list_sum, Function.comp_def, edgeGraph, mapEdge]
 
 /-- Semi-reducible negative loops do not depend on the group of times. -/
 theorem hasSRNLoop_map_iff (hf : StrictMono f) :

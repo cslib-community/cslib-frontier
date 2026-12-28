@@ -54,15 +54,16 @@ open scoped BigOperators
 /-- Bounds on walk weights along a permutation bound the total potential difference.
 Unmatched pairs may be unreachable. -/
 theorem IsRealizedByWalks.sum_sub_le_sum_perm
-    {V ι G : Type*} [Fintype ι] [AddCommGroup G] [PartialOrder G] [IsOrderedAddMonoid G]
+    {V ι G : Type*} [Fintype ι] [AddCommGroup G] [Preorder G] [IsOrderedAddMonoid G]
     {D d : V → V → WithTop G} (hd : IsRealizedByWalks D d)
     (s t : ι → V) (σ : Equiv.Perm ι) (b : ι → G) (hb : ∀ i, d (s i) (t (σ i)) ≤ ↑(b i))
     {h : V → G} (hh : (distanceGraph D).IsFeasiblePotential (fun _ => True) h) :
     (∑ i, (h (t i) - h (s i))) ≤ ∑ i, b i := by
   rw [Finset.sum_sub_distrib, sub_eq_add_neg, add_comm, ← Finset.sum_neg_distrib]
-  apply Lean.Assignment.sum_add_sum_le_sum_of_perm σ
+  apply Lean.Assignment.sum_add_sum_le_sum_perm σ
   intro i
-  obtain ⟨w, hw⟩ := WithTop.ne_top_iff_exists.mp (ne_top_of_le_ne_top WithTop.coe_ne_top (hb i))
+  have hfin : d (s i) (t (σ i)) ≠ ⊤ := fun he => WithTop.not_top_le_coe _ (he ▸ hb i)
+  obtain ⟨w, hw⟩ := WithTop.ne_top_iff_exists.mp hfin
   obtain ⟨p, hp, hweight⟩ := hd _ _ _ hw.symm
   have hle : w ≤ b i := WithTop.coe_le_coe.mp (hw.le.trans (hb i))
   rw [add_comm, ← sub_eq_add_neg, sub_le_iff_le_add, add_comm (b i)]
@@ -140,7 +141,7 @@ theorem IsShortestDistanceMatrix.exists_perm_isGreatest_sum_sub
 /-- A single integer potential attains the greatest total difference in the original graph
 and, after mapping its values, in the graph whose finite weights are mapped by `f`. -/
 theorem IsShortestDistanceMatrix.exists_isGreatest_sum_sub_map
-    {V G : Type*} [Finite V] [AddCommGroup G] [PartialOrder G] [IsOrderedAddMonoid G]
+    {V G : Type*} [Finite V] [AddCommGroup G] [Preorder G] [IsOrderedAddMonoid G]
     {n : ℕ} {D d : V → V → WithTop ℤ} (hd : IsShortestDistanceMatrix D d)
     (s t : Fin n → V) (c : Fin n × Fin n → ℤ) (hc : ∀ i j, d (s i) (t j) = ↑(c (i, j)))
     (f : ℤ →+ G) (hf : Monotone f) :

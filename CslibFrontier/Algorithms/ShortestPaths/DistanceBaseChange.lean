@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.ShortestPaths.DistanceMatrix
+import Mathlib.Algebra.BigOperators.Group.List.Basic
 
 /-!
 # Mapping realized walk weights and feasible potentials
@@ -34,21 +35,12 @@ namespace Cslib.Algorithms.ShortestPaths
 variable {V A B : Type*} [AddCommMonoid A] [AddCommMonoid B]
   {D d : V → V → WithTop A}
 
-private theorem exists_walk_map (f : A →+ B) {i j : V} {p}
-    (hp : (distanceGraph D).IsWalk (fun _ => True) i j p) :
-    ∃ q, (distanceGraph (fun u v => (D u v).map f)).IsWalk (fun _ => True) i j q ∧
-      ((distanceGraph (fun u v => (D u v).map f)).walkWeight q : WithTop B) =
-        ((distanceGraph D).walkWeight p : WithTop A).map f := by
-  induction p generalizing i with
-  | nil => exact ⟨[], hp, by simp⟩
-  | cons a p ih =>
-    obtain ⟨ha, -, hp⟩ := hp
-    obtain ⟨q, hq, hw⟩ := ih hp
-    let b : {e : V × V // (D e.1 e.2).map f ≠ ⊤} :=
-      ⟨a.val, fun he => a.property (WithTop.map_eq_top_iff.mp he)⟩
-    refine ⟨b :: q, ⟨ha, trivial, hq⟩, ?_⟩
-    rw [ArcGraph.walkWeight_cons, ArcGraph.walkWeight_cons, WithTop.coe_add, WithTop.coe_add,
-      WithTop.map_add f, coe_distanceGraph_weight, coe_distanceGraph_weight, hw]
+private theorem weight_map (f : A →+ B)
+    (e : {a : V × V // D a.1 a.2 ≠ ⊤}) (e' : {a : V × V // (D a.1 a.2).map f ≠ ⊤})
+    (he : e'.val = e.val) :
+    (distanceGraph (fun i j => (D i j).map f)).weight e' = f ((distanceGraph D).weight e) := by
+  apply WithTop.coe_injective
+  rw [coe_distanceGraph_weight, he, ← WithTop.map_coe, coe_distanceGraph_weight]
 
 /-- An additive map sends the walks realizing finite entries to walks realizing their images. -/
 theorem IsRealizedByWalks.map (hd : IsRealizedByWalks D d) (f : A →+ B) :
@@ -56,9 +48,15 @@ theorem IsRealizedByWalks.map (hd : IsRealizedByWalks D d) (f : A →+ B) :
   intro i j w hw
   obtain ⟨a, ha, hfa⟩ := WithTop.map_eq_some_iff.mp hw
   obtain ⟨p, hp, hweight⟩ := hd i j a ha
-  obtain ⟨q, hq, hqweight⟩ := exists_walk_map f hp
-  rw [hweight, WithTop.map_coe, hfa] at hqweight
-  exact ⟨q, hq, WithTop.coe_injective hqweight⟩
+  let g : {e : V × V // D e.1 e.2 ≠ ⊤} → {e : V × V // (D e.1 e.2).map f ≠ ⊤} :=
+    fun e => ⟨e.val, fun he => e.property (WithTop.map_eq_top_iff.mp he)⟩
+  let H := distanceGraph fun i j => (D i j).map f
+  have hg (e) : H.weight (g e) = f ((distanceGraph D).weight e) := weight_map f e (g e) rfl
+  refine ⟨p.map g, (ArcGraph.isWalk_map_iff (distanceGraph D) H g
+    (fun _ => rfl) (fun _ => rfl)).mpr hp, ?_⟩
+  change H.walkWeight (p.map g) = w
+  rw [← hfa, ← hweight]
+  simp only [ArcGraph.walkWeight, List.map_map, map_list_sum, Function.comp_def, hg]
 
 variable [Preorder A] [Preorder B]
 
@@ -72,11 +70,7 @@ theorem isFeasiblePotential_distanceGraph_map {h : V → A}
   intro e _
   let a : {a : V × V // D a.1 a.2 ≠ ⊤} :=
     ⟨e.val, fun he => e.property (by rw [he, WithTop.map_top])⟩
-  have hw : (distanceGraph (fun i j => (D i j).map f)).weight e =
-      f ((distanceGraph D).weight a) := by
-    apply WithTop.coe_injective
-    rw [coe_distanceGraph_weight, ← WithTop.map_coe, coe_distanceGraph_weight]
-  rw [hw, ← map_add]
+  rw [weight_map (D := D) f a e rfl, ← map_add]
   exact hf (hh a trivial)
 
 end Cslib.Algorithms.ShortestPaths
