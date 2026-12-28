@@ -232,10 +232,18 @@ end BlatantNonPrivacy
 section PartialDiscrepancyReconstruction
 
 /-- Normalized inner-product query `⟨q_j, x⟩ / |ι|` on bitstrings `x : ι → Bool`
-([Vadhan2016, §5.1.1, p. 33]). -/
+([Vadhan2016, §5.1.1, p. 33]). By convention, on an empty dataset (`IsEmpty ι`) this evaluates to
+`0` (`normInnerProd_of_isEmpty`). -/
 @[expose] noncomputable def normInnerProd {Q ι : Type*} [Fintype ι]
     (q : Q → ι → Bool) (x : ι → Bool) (j : Q) : ℝ :=
   ((Finset.univ.filter fun i => q j i = true ∧ x i = true).card : ℝ) / Fintype.card ι
+
+/-- On an empty dataset (`IsEmpty ι`), `normInnerProd` returns `0` by convention. -/
+@[simp]
+theorem normInnerProd_of_isEmpty {Q ι : Type*} [Fintype ι] [IsEmpty ι]
+    (q : Q → ι → Bool) (x : ι → Bool) (j : Q) :
+    normInnerProd q x j = 0 := by
+  simp [normInnerProd]
 
 /-- `{0, 1}` query matrix of a Boolean query family `q : Q → X → Bool`
 ([Vadhan2016, §5.1.1–§5.1.2, pp. 35, 37]). -/
@@ -343,7 +351,8 @@ theorem blatantlyNonPrivate_of_normInnerProd_accuracy {Q ι : Type*} [Fintype Q]
 /-- **Corollary 5.3** ([Vadhan2016, §5.1.1, printed pp. 34–35 / PDF pp. 35–36]): any mechanism
 answering all `2 ^ |ι|` normalized inner-product queries within additive error `α ≤ 1 / 40` with
 probability at least `p` is blatantly non-private at probability `p` (derived from Theorem 5.5 via
-`PDisc(Q) > |ι| / 20`). -/
+`PDisc(Q) > |ι| / 20`; for empty `ι`, `normInnerProd` uses the zero-answer convention
+`normInnerProd_of_isEmpty` and blatant non-privacy holds trivially since `hammingDist = 0`). -/
 theorem blatantlyNonPrivate_of_all_normInnerProd_accuracy {ι : Type*} [Fintype ι]
     {M : (ι → Bool) → PMF ((ι → Bool) → ℝ)} {α : ℝ} {p : ℝ≥0∞}
     (hα : α ≤ 1 / 40)
@@ -416,17 +425,7 @@ private theorem countingQueryVec_paired_eq {Q ι X : Type*} [Fintype ι] [Decida
       ((Finset.univ.filter fun s : S => q j s.val = true ∧ pairedIndicator e c s = true).card : ℝ) +
         ((Finset.univ.map pos)ᶜ.filter fun _ => q j w₀ = true).card := by
   set y : Fin m → X := fun k => (e (if c k then Sum.inl k else Sum.inr k)).val
-  have hcard : (Finset.univ.filter fun i : ι => q j (padDataset pos w₀ y i) = true).card =
-      (Finset.univ.filter fun k : Fin m => q j (y k) = true).card +
-        ((Finset.univ.map pos)ᶜ.filter fun _ => q j w₀ = true).card := by
-    simp only [Finset.card_filter]
-    rw [← Finset.sum_add_sum_compl (Finset.univ.map pos), Finset.sum_map]
-    congr 1
-    · exact Finset.sum_congr rfl fun k _ => by simp only [padDataset_apply]
-    · exact Finset.sum_congr rfl fun i hi => by
-        have hnot : i ∉ Set.range pos := fun ⟨k, hk⟩ =>
-          (Finset.mem_compl.mp hi) (Finset.mem_map.mpr ⟨k, Finset.mem_univ k, hk⟩)
-        rw [padDataset_apply_of_notMem_range pos w₀ y hnot]
+  have hcard := card_filter_padDataset pos w₀ y (fun x => q j x = true)
   have hbij : (Finset.univ.filter fun k : Fin m => q j (y k) = true).card =
       (Finset.univ.filter fun s : S => q j s.val = true ∧ pairedIndicator e c s = true).card := by
     simp only [Finset.card_filter]
@@ -635,13 +634,7 @@ private theorem card_div_twenty_lt_partialDiscrepancy_of_shattered {Q X : Type*}
     obtain ⟨g, ⟨j, rfl⟩, hj⟩ := hshat T hTS
     refine ⟨j, fun s => ?_⟩
     have hiff : q j s.val = true ↔ f s = true := by
-      have hm : s.val ∈ q j ⁻¹' {true} ∩ (S : Set X) ↔ s.val ∈ T := by rw [hj]
-      constructor
-      · intro hq
-        obtain ⟨_, hf⟩ := hm.mp ⟨hq, s.property⟩
-        exact hf
-      · intro hf
-        exact (hm.mpr ⟨s.property, hf⟩).1
+      simpa [T, s.property] using eval_eq_bool_of_inter_eq hj s.property
     simp only [Matrix.submatrix_apply, id_eq, queryMatrix, Matrix.of_apply]
     cases hq : q j s.val <;> cases hf : f s <;> simp_all
   simpa only [Fintype.card_coe] using h
@@ -655,24 +648,8 @@ theorem min_vcDim_sub_one_div_twenty_lt_sup'_partialDiscrepancy {Q X : Type*} [F
     ((min (vcDim (Set.range q) - 1) (2 * n) : ℕ) : ℝ) / 20 <
       (evenSubsetsLe (X := X) (2 * n)).sup' (evenSubsetsLe_nonempty _) fun S =>
         partialDiscrepancy ((queryMatrix q).submatrix id (Subtype.val : S → X)) := by
-  have hfin : HasFiniteVCDim (Set.range q) := hasFiniteVCDim_of_finite _
-  have hmem : vcDim (Set.range q) ∈ {k : ℕ | ∃ W : Finset X, W.card = k ∧
-      SetShatters (Set.range q) (W : Set X)} :=
-    Nat.sSup_mem ⟨0, ∅, rfl, fun T hT => by
-      obtain ⟨j⟩ : Nonempty Q := by
-        by_contra hempty
-        have hI : IsEmpty Q := not_nonempty_iff.mp hempty
-        have hemptyS : {k : ℕ | ∃ W : Finset X, W.card = k ∧
-            SetShatters (Set.range q) (W : Set X)} = ∅ :=
-          Set.eq_empty_of_forall_notMem fun k ⟨W, _, hW⟩ => by
-            obtain ⟨_, ⟨j, _⟩, _⟩ := hW ∅ (Set.empty_subset _)
-            exact hI.elim j
-        have hvc0 : vcDim (Set.range q) = 0 := by simp [vcDim, hemptyS]
-        omega
-      rw [Finset.coe_empty] at hT
-      have hTeq : T = ∅ := Set.subset_empty_iff.mp hT
-      exact ⟨q j, ⟨j, rfl⟩, by simp [hTeq]⟩⟩ hfin
-  obtain ⟨W, hWcard, hWshat⟩ := hmem
+  obtain ⟨W, hWcard, hWshat⟩ :=
+    exists_setShatters_card_eq_vcDim (hasFiniteVCDim_of_finite (Set.range q)) (by omega)
   set s := 2 * min (vcDim (Set.range q) / 2) n
   have hs_le_W : s ≤ W.card := by omega
   have hs_le_2n : s ≤ 2 * n := by omega

@@ -62,8 +62,7 @@ it was built from. In particular, exact answers on every database are not `(ε, 
   [DworkRoth2014, Theorem 8.1].
 * `Cslib.Privacy.diffPattern`, `Cslib.Privacy.card_ne_zero_diffPattern`: the `{0, ±1}` disagreement
   pattern of two bitstrings, whose support size equals `hammingDist`.
-* `Cslib.Privacy.DifferentiallyPrivate.sum_sum_update_toOuterMeasure_eq`,
-  `Cslib.Privacy.DifferentiallyPrivate.mul_sum_toOuterMeasure_apply_eq_le_of_fintype`,
+* `Cslib.Privacy.DifferentiallyPrivate.mul_sum_toOuterMeasure_apply_eq_le_of_fintype`,
   `Cslib.Privacy.DifferentiallyPrivate.mul_sum_sum_toOuterMeasure_le_of_fintype`,
   `Cslib.Privacy.DifferentiallyPrivate.mul_sum_sum_toOuterMeasure_le`: a private mechanism
   guesses few secret rows on average (generalized to arbitrary finite alphabets `X` with `Bool`
@@ -190,7 +189,7 @@ variable {G : (ι → Bool) → PMF (ι → Bool)} {ε : ℝ} {δ : ℝ≥0∞}
 /-- Reindexing identity for single-row updates on finite alphabets: summing
 `Pr[(G (update x i a)) i = x i]` over all databases `x : ι → X` and replacement values `a : X`
 equals `|X| ^ |ι|`. -/
-theorem sum_sum_update_toOuterMeasure_eq [DecidableEq ι] {X : Type*} [Fintype X]
+private theorem sum_sum_update_toOuterMeasure_eq [DecidableEq ι] {X : Type*} [Fintype X]
     (G : (ι → X) → PMF (ι → X)) (i : ι) :
     ∑ x : ι → X, ∑ a : X, (G (Function.update x i a)).toOuterMeasure {c | c i = x i} =
       (Fintype.card X : ℝ≥0∞) ^ Fintype.card ι := by
