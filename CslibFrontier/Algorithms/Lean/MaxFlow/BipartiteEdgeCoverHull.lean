@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatchingHull
+import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteEdges
 import CslibFrontier.Algorithms.Lean.MaxFlow.PerfectMatchingHull
 import CslibFrontier.Foundations.Analysis.Convex.GeneratorOptimum
 import Mathlib.Algebra.BigOperators.Field
@@ -46,6 +47,7 @@ public section
 namespace Cslib.Algorithms.Lean.MaxFlow
 
 open Finset Matrix
+open Cslib.Algorithms.Lean.Matroid (bipartiteEdges mem_bipartiteEdges)
 
 variable {L R : Type*}
 
@@ -72,20 +74,15 @@ theorem matchingIndicator_mem_edgeCoverPolytope_iff (G : L × R → Bool) (M : F
     matchingIndicator M ∈ edgeCoverPolytope G ↔ IsEdgeCover G M := by
   constructor
   · intro ⟨_, hz, hr, hc⟩
-    refine ⟨?_, fun i => (one_le_sum_indicator_iff _).mp (hr i),
+    exact ⟨(matchingIndicator_support_iff G M).mp hz,
+      fun i => (one_le_sum_indicator_iff _).mp (hr i),
       fun j => (one_le_sum_indicator_iff _).mp (hc j)⟩
-    · intro ⟨i, j⟩ hm
-      cases h : G (i, j)
-      · simpa [matchingIndicator, hm] using hz i j h
-      · rfl
   · intro ⟨hs, hl, hr⟩
-    refine ⟨?_, ?_, fun i => (one_le_sum_indicator_iff _).mpr (hl i),
+    refine ⟨?_, (matchingIndicator_support_iff G M).mpr hs,
+      fun i => (one_le_sum_indicator_iff _).mpr (hl i),
       fun j => (one_le_sum_indicator_iff _).mpr (hr j)⟩
-    · intro i j
-      by_cases he : (i, j) ∈ M <;> simp [matchingIndicator, he, zero_le_one]
-    · intro i j h
-      have hn : (i, j) ∉ M := fun hm => Bool.false_ne_true (h.symm.trans (hs _ hm))
-      simp [matchingIndicator, hn]
+    intro i j
+    by_cases he : (i, j) ∈ M <;> simp [matchingIndicator, he, zero_le_one]
 
 omit [DecidableEq L] [DecidableEq R] in
 private theorem convex_edgeCoverPolytope (G : L × R → Bool) :
@@ -226,8 +223,9 @@ private theorem coverProjection_matchingIndicator [Finite L] [Finite R] {G : L �
   let _ := Fintype.ofFinite L
   let _ := Fintype.ofFinite R
   let N : Finset (L × R) :=
-    univ.filter fun e => G e = true ∧ (Sum.inr e, Sum.inr e) ∉ M
-  have mem_N e : e ∈ N ↔ G e = true ∧ (Sum.inr e, Sum.inr e) ∉ M := by simp [N]
+    (bipartiteEdges G).filter fun e => (Sum.inr e, Sum.inr e) ∉ M
+  have mem_N e : e ∈ N ↔ G e = true ∧ (Sum.inr e, Sum.inr e) ∉ M := by
+    rw [mem_filter, mem_bipartiteEdges]
   refine ⟨N, ⟨fun e he => ((mem_N e).mp he).1, ?_, ?_⟩, ?_⟩
   · intro i
     obtain ⟨⟨i', j⟩, ⟨hg, hi⟩, hn⟩ :=
@@ -284,15 +282,9 @@ private theorem exists_edgeCover_iff [Finite L] [Finite R] (G : L × R → Bool)
   · rintro ⟨hl, hr⟩
     let _ := Fintype.ofFinite L
     let _ := Fintype.ofFinite R
-    let M := univ.filter fun e : L × R => G e = true
-    have hm e : e ∈ M ↔ G e = true := by simp [M]
-    refine ⟨M, fun e he => (hm e).mp he, ?_, ?_⟩
-    · intro i
-      obtain ⟨j, hj⟩ := hl i
-      exact ⟨j, (hm _).mpr hj⟩
-    · intro j
-      obtain ⟨i, hi⟩ := hr j
-      exact ⟨i, (hm _).mpr hi⟩
+    exact ⟨bipartiteEdges G, fun _ he => mem_bipartiteEdges.mp he,
+      fun i => (hl i).imp fun _ => mem_bipartiteEdges.mpr,
+      fun j => (hr j).imp fun _ => mem_bipartiteEdges.mpr⟩
 
 omit [DecidableEq L] [DecidableEq R] in
 /-- The unit-box edge-cover region is feasible exactly when every vertex has an incident edge. -/
@@ -378,6 +370,13 @@ private example : edgeCoverPolytope (fun _ : Unit × Fin 0 => false) = ∅ := by
   apply Set.not_nonempty_iff_eq_empty.mp
   rw [edgeCoverPolytope_nonempty_iff]
   exact fun h => isEmptyElim (h.1 ()).choose
+
+-- The right vertex `true` is isolated although every left vertex has a neighbor.
+private example : ¬ (edgeCoverPolytope fun e : Bool × Bool => !e.2).Nonempty := by
+  rw [edgeCoverPolytope_nonempty_iff]
+  rintro ⟨_, hr⟩
+  obtain ⟨i, hi⟩ := hr true
+  cases hi
 
 -- With neither side inhabited, the empty cover supplies the unique matrix.
 private example :

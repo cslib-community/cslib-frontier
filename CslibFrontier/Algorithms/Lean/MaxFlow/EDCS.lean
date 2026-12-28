@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteEdges
 public import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatching
 public import CslibFrontier.Algorithms.Lean.MaxFlow.AugmentingPath
 public import CslibFrontier.Algorithms.Lean.MaxFlow.HopcroftKarp
@@ -80,6 +81,7 @@ public section
 namespace Cslib.Algorithms.Lean.MaxFlow.EDCS
 
 open Cslib.Algorithms.Lean.MaxFlow
+open Cslib.Algorithms.Lean.Matroid (bipartiteEdges mem_bipartiteEdges)
 
 /-! ## Pure Combinatorial EDCS Theory -/
 
@@ -97,7 +99,7 @@ variable {L R : Type*} [Fintype L] [Fintype R]
 
 /-- Finset of edges present in the bipartite graph `G`. -/
 @[expose] def edgeSet (G : L × R → Bool) : Finset (L × R) :=
-  Finset.univ.filter fun e => G e = true
+  bipartiteEdges G
 
 /-- `H` is a subgraph of `G`. -/
 @[expose] def IsSubgraph (H G : L × R → Bool) : Prop :=
@@ -165,7 +167,7 @@ private theorem sum_degLeft_sq_add_cross_sq_le [DecidableEq L] [DecidableEq R]
   have h1 : ∑ e ∈ EL, degLeft H e.fst + ∑ e ∈ EL, degRight H e.snd ≤ EL.card * beta := by
     rw [← Finset.sum_add_distrib]
     exact (Finset.sum_le_sum (g := fun _ => beta) fun ⟨u, v⟩ he =>
-      hupper u v (Finset.mem_filter.mp (Finset.mem_filter.mp he).1).2).trans_eq (by simp)
+      hupper u v (mem_bipartiteEdges.mp (Finset.mem_filter.mp he).1)).trans_eq (by simp)
   have hfL : ∑ e ∈ EL, degLeft H e.fst = ∑ u ∈ ZL, (degLeft H u) ^ 2 := by
     rw [← Finset.sum_fiberwise_of_maps_to (g := Prod.fst) fun e he => (Finset.mem_filter.mp he).2]
     refine Finset.sum_congr rfl fun u hu => ?_
@@ -182,9 +184,9 @@ private theorem sum_degLeft_sq_add_cross_sq_le [DecidableEq L] [DecidableEq R]
       Finset.sum_const, smul_eq_mul, sq]
     exact Nat.mul_le_mul_left _ <| Finset.card_le_card_of_injOn Prod.fst
       (fun ⟨_, _⟩ he => by
-        simp only [EL, edgeSet, Finset.mem_coe, Finset.mem_filter,
-          Finset.mem_univ, true_and] at he ⊢
-        exact he.2 ▸ he.1.1)
+        obtain ⟨heL, hv⟩ := Finset.mem_filter.mp he
+        have heH := (Finset.mem_filter.mp heL).1
+        exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hv ▸ mem_bipartiteEdges.mp heH⟩)
       fun ⟨_, _⟩ h₁ ⟨_, _⟩ h₂ hu => Prod.ext hu
         ((Finset.mem_filter.mp h₁).2.trans (Finset.mem_filter.mp h₂).2.symm)
   omega
@@ -274,11 +276,11 @@ theorem edcs_matching_approx {G H : L × R → Bool} {beta betaLo : ℕ}
   have hEL_to_CR : ∀ e ∈ EL, e.snd ∈ C.right := fun ⟨_, v⟩ he => by
     obtain ⟨heH, hZL⟩ := Finset.mem_filter.mp he
     obtain ⟨e', he', rfl⟩ := Finset.mem_image.mp hZL
-    exact (hCmin.1 _ v (Finset.mem_filter.mp heH).2).resolve_left (Finset.mem_filter.mp he').2.1
+    exact (hCmin.1 _ v (mem_bipartiteEdges.mp heH)).resolve_left (Finset.mem_filter.mp he').2.1
   have hER_to_CL : ∀ e ∈ ER, e.fst ∈ C.left := fun ⟨u, _⟩ he => by
     obtain ⟨heH, hZR⟩ := Finset.mem_filter.mp he
     obtain ⟨e', he', rfl⟩ := Finset.mem_image.mp hZR
-    exact (hCmin.1 u _ (Finset.mem_filter.mp heH).2).resolve_right (Finset.mem_filter.mp he').2.2
+    exact (hCmin.1 u _ (mem_bipartiteEdges.mp heH)).resolve_right (Finset.mem_filter.mp he').2.2
   let dCR (v : R) := (EL.filter fun e => e.snd = v).card
   let dCL (u : L) := (ER.filter fun e => e.fst = u).card
   set A := ∑ u ∈ ZL, (degLeft H u) ^ 2 + ∑ v ∈ ZR, (degRight H v) ^ 2
@@ -335,7 +337,7 @@ theorem card_edgeSet_le_beta_mul_maxMatching {H : L × R → Bool} {beta : ℕ}
   classical
   obtain ⟨M₀, C, hM₀, hCmin, hKonig⟩ := exists_maxMatching_eq_minVertexCover H
   have hCeq : C.size = M_H.card := le_antisymm (hKonig ▸ hMH.2 M₀ hM₀.1) (hKonig ▸ hM₀.2 M_H hMH.1)
-  exact (Finset.card_le_card_add_card fun ⟨u, v⟩ he => (hCmin.1 u v (Finset.mem_filter.mp he).2).imp
+  exact (Finset.card_le_card_add_card fun ⟨u, v⟩ he => (hCmin.1 u v (mem_bipartiteEdges.mp he)).imp
       (fun hu => Finset.mem_filter.mpr ⟨he, hu⟩) fun hv => Finset.mem_filter.mpr ⟨he, hv⟩).trans <|
     (Nat.add_le_add
       ((card_edgeSet_filter_fst H C.left).symm ▸ sum_le_mul_card_of_le C.left (degLeft H) fun u =>
@@ -711,8 +713,8 @@ private theorem edgeSet_bipartiteSimpleGraph {L R : Type*} [Fintype L] [Fintype 
   ext e
   induction e using Sym2.ind with
   | _ x y =>
-    simp only [SimpleGraph.mem_edgeSet, Set.mem_image, Finset.mem_coe, edgeSet, Finset.mem_filter,
-      Finset.mem_univ, true_and, bipartiteEdge, Sym2.eq_iff]
+    simp only [SimpleGraph.mem_edgeSet, Set.mem_image, Finset.mem_coe, edgeSet, mem_bipartiteEdges,
+      bipartiteEdge, Sym2.eq_iff]
     cases x <;> cases y <;> simp [bipartiteSimpleGraph]
 
 private def bipartiteSubgraph {L R : Type*} {G : L × R → Bool} (M : Finset (L × R))
@@ -923,7 +925,7 @@ private example :
     have hEp0 : ∀ M' : Finset (Fin 6 × Fin 6), IsMatching G₀ M' → 1 * M'.card ≤ 1 * M₀.card :=
       fun M' hM' => by
         have hle := Finset.card_le_card (s := M') (t := edgeSet G₀) fun e he =>
-          Finset.mem_filter.mpr ⟨Finset.mem_univ _, hM'.1 e he⟩
+          mem_bipartiteEdges.mpr (hM'.1 e he)
         have hG0 : (edgeSet G₀).card = 5 := by decide
         have hM0 : M₀.card = 5 := by decide
         omega
