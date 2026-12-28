@@ -393,6 +393,15 @@ example (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (n u q idx : �
           (ProbComp.eval do
             let res ← ((oneQueryGenProbe F (d n) idx).runState
               (F.adaptiveElGamalProbOracle u q d n pks true)).run 0
+            return res.1) = 0 ∧
+        Game.advantage
+          (ProbComp.eval do
+            let res ← ((oneQueryGenProbe F (d n) idx).runState
+              (F.adaptiveElGamalUncappedProbOracle u d n pks false)).run ()
+            return res.1)
+          (ProbComp.eval do
+            let res ← ((oneQueryGenProbe F (d n) idx).runState
+              (F.adaptiveElGamalUncappedProbOracle u d n pks true)).run ()
             return res.1) = 0) ∧
     (∀ α ∈ (ProbComp.eval (OracleComp.replicate u (F.sampleNonzeroExp n (d n)))).support,
       α.length = u ∧ ∀ a ∈ α, (a : ZMod (F.order (d n))) • F.generator (d n) ≠ 0) := by
@@ -408,7 +417,7 @@ example (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (n u q idx : �
     have hT := eval_oneQueryGenProbe_of_reply_pure_nil F d n u q idx pks true
       (F.adaptiveElGamalProbReply_zero_pk u d n pks true _ hzero)
     exact ⟨F.adaptiveElGamalProbReply_zero_pk u d n pks bit _ hzero,
-      by rw [hF.1, hT.1, Game.advantage_self]⟩
+      by rw [hF.1, hT.1, Game.advantage_self], by rw [hF.2, hT.2, Game.advantage_self]⟩
   · obtain ⟨hlen, hall⟩ := (ProbComp.mem_support_replicate_iff _ _ _).mp hα
     refine ⟨hlen, fun a ha h0 => ?_⟩
     exact F.toPrimeOrderGroupFamily.natCast_ne_zero_of_mem_sampleNonzeroExp n (d n) (hall a ha)
