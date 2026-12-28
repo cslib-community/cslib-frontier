@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild.Pass3AncSteps
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild.Pass3Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild.Pass3Sub
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSpace.Write
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Ready
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreePrePass.HarvestCommon
 import CslibFrontier.Tactic.StrideOmega.Facts
@@ -20,40 +21,53 @@ import CslibFrontier.Tactic.StrideOmega.Facts
 
 Original formalization infrastructure toward `#5349` ([LiLiangYuZhou2024], `arXiv:2310.20536v1`,
 Algorithm 4 (`Rehash`) in Section 5.5 and Section 5.6). Defines the canonical `CoreRegion`
-footprint `rebuildFp`, the Pass-1 cost formula `rebuildPass1Cost`, port-emptiness and stage
-footprint inclusions, and reusable `coreView` framing helpers (including
-`Memory.WellFormed`-free transfers) shared across the subtree-rebuild stages.
+footprints `rebuildFp` and `preRebuildFp`, the worst-case and amortized rebuild cost formulas,
+pointwise footprint inclusions into `rootSubtreeWriteFp` and `subtreeWriteFp`, and reusable
+`coreView` framing helpers (including `Memory.WellFormed`-free transfers for pre-rebuild states)
+shared across the subtree-rebuild stages and full-tree splice.
 
 ## Main definitions
 
-* `SubtreeRebuild.rebuildFp`: non-resizing `CoreRegion` footprint for subtree rebuild.
-* `SubtreeRebuild.rebuildPass1Cost`: worst-case Pass-1 sort-and-assign cost bound.
+* `SubtreeRebuild.rebuildFp`, `SubtreeRebuild.preRebuildFp`: non-resizing `CoreRegion` footprints
+  for `subtreeRebuild` and for the preceding pre-pass-plus-sampling transition from `s_pre` to `s₀`.
+* `SubtreeRebuild.rebuildPass1Cost`, `SubtreeRebuild.rebuildBaseCost`,
+  `SubtreeRebuild.rebuildLvl1Cost`, `SubtreeRebuild.rebuildLvl1PoolAmortCost`,
+  `SubtreeRebuild.rebuildLvl1ForestAmortCost`, `SubtreeRebuild.rebuildGe2Cost`,
+  `SubtreeRebuild.rebuildGe2ForestAmortCost`: worst-case and amortized store-operation cost bounds.
 
 ## Main results
 
 * `SubtreeRebuild.rebuildFp_port_empty`: emptiness on all `11` untouched `CoreRegion`s.
-* `SubtreeRebuild.pass1Fp_sub_rebuildFp`, `SubtreeRebuild.preAllocFp_sub_rebuildFp`,
-  `SubtreeRebuild.pass3InitFp_sub_rebuildFp`, `SubtreeRebuild.pass3SubFp_sub_rebuildFp`,
-  `SubtreeRebuild.pass3FinFp_sub_rebuildFp`, `SubtreeRebuild.pass3AncFp_sub_rebuildFp`:
-  stage footprint inclusions into `rebuildFp`.
-* `SubtreeRebuild.rebuild_ready_of_mod`, `SubtreeRebuild.rebuild_mm_of_mod`,
+* `SubtreeRebuild.rebuildFp_sub_rootSubtreeWriteFp`,
+  `SubtreeRebuild.rebuildFp_sub_subtreeWriteFp`,
+  `SubtreeRebuild.preRebuildFp_sub_rootSubtreeWriteFp`,
+  `SubtreeRebuild.preRebuildFp_sub_subtreeWriteFp`, `SubtreeRebuild.pass1Fp_sub_rebuildFp`,
+  `SubtreeRebuild.preAllocFp_sub_rebuildFp`, `SubtreeRebuild.pass3InitFp_sub_rebuildFp`,
+  `SubtreeRebuild.pass3SubFp_sub_rebuildFp`, `SubtreeRebuild.pass3FinFp_sub_rebuildFp`,
+  `SubtreeRebuild.pass3AncFp_sub_rebuildFp`: footprint inclusions.
+* `SubtreeRebuild.rebuild_clmul_of_mod`, `SubtreeRebuild.rebuild_ready_of_mod`,
+  `SubtreeRebuild.rebuild_mm_of_mod`, `SubtreeRebuild.rebuild_choose_of_mod`,
   `SubtreeRebuild.rebuild_item_of_mod`, `SubtreeRebuild.rebuild_ext_of_mod`,
   `SubtreeRebuild.rebuild_rootHdr_of_mod`, `SubtreeRebuild.rebuild_rootMeta_of_mod`,
   `SubtreeRebuild.rebuild_dir_of_mod`, `SubtreeRebuild.rebuild_poolSlot_of_mod`,
   `SubtreeRebuild.rebuild_pool_of_mod`, `SubtreeRebuild.rebuild_leafSub_of_mod`,
   `SubtreeRebuild.rebuild_inner_of_mod`, `SubtreeRebuild.rebuild_leaf_of_mod`,
-  `SubtreeRebuild.rebuild_inner_low_of_mod`, `SubtreeRebuild.rebuild_leaf_low_of_mod`:
-  shared `coreView` framing helpers.
+  `SubtreeRebuild.rebuild_innerMeta_of_mod`, `SubtreeRebuild.rebuild_inner_low_of_mod`,
+  `SubtreeRebuild.rebuild_leaf_low_of_mod`, `SubtreeRebuild.rebuild_rootPool_counts_eq`:
+  shared `coreView` framing and root-header helpers.
 
 ## Implementation notes
 
-* Every `nodeSpanWith` quantifier in `rebuildFp` is guarded by `2 ≤ j ∧ j ≤ P.depth`.
-* `rebuild_mm_of_mod`, `rebuild_rootHdr_of_mod`, `rebuild_rootMeta_of_mod`,
-  `rebuild_dir_of_mod`, `rebuild_poolSlot_of_mod`, `rebuild_pool_of_mod`,
-  `rebuild_inner_of_mod`, `rebuild_leaf_of_mod`, `rebuild_inner_low_of_mod`, and
-  `rebuild_leaf_low_of_mod` require no `Memory.WellFormed` premise; only `rebuild_ready_of_mod`,
-  `rebuild_item_of_mod`, `rebuild_ext_of_mod`, and `rebuild_leafSub_of_mod` take
-  `Memory.WellFormed`.
+* Every `nodeSpanWith` quantifier in `rebuildFp` and `preRebuildFp` is guarded by
+  `2 ≤ j ∧ j ≤ P.depth`. At `ℓ₀ = 1`, `preRebuildFp` omits `.rootPoolDir`, `rootPoolValSpan`, and
+  `.rootMeta`, allowing only `rootSpanWith h .seeds u₁ .seed` at the root.
+* `rebuild_clmul_of_mod`, `rebuild_mm_of_mod`, `rebuild_choose_of_mod`, `rebuild_rootHdr_of_mod`,
+  `rebuild_rootMeta_of_mod`, `rebuild_dir_of_mod`, `rebuild_poolSlot_of_mod`,
+  `rebuild_pool_of_mod`, `rebuild_inner_of_mod`, `rebuild_leaf_of_mod`,
+  `rebuild_innerMeta_of_mod`, `rebuild_inner_low_of_mod`, and `rebuild_leaf_low_of_mod` require no
+  `Memory.WellFormed` premise so they apply directly from `s_pre.mem`; only
+  `rebuild_ready_of_mod`, `rebuild_item_of_mod`, `rebuild_ext_of_mod`, and
+  `rebuild_leafSub_of_mod` take `Memory.WellFormed`.
 * Also exposes the small `.valStore` payload-span alignment helpers
   `SubtreeRebuild.rebuild_inner_pay_eq` and `SubtreeRebuild.rebuild_leaf_pay_eq`.
 
@@ -105,14 +119,92 @@ empty unless `ℓ₀ = 1 ∧ opMode ≤ 2`. -/
       (nodeSpanWith h .seeds j (P.ancestorAt hlt.le u₀).val f).port = rg ∧
       i ∈ (nodeSpanWith h .seeds j (P.ancestorAt hlt.le u₀).val f).bits), ∅⟩
 
+/-- Non-resizing `CoreRegion` footprint bounding the pre-pass and seed-sampling transition from
+`s_pre` to `subtreeRebuild`'s entry state `s₀`. Always permits `nonRepStreamRegions` and all
+`NodeSlot`s of in-subtree nodes at `2 ≤ j ≤ P.depth`. At `ℓ₀ = 1`, also permits
+`rootSpanWith h .seeds u₁ .seed` at the root (excluding `.rootPoolDir`, `rootPoolValSpan`, and
+`.rootMeta`); at `2 ≤ ℓ₀`, omits that root `.seed` slot and instead permits `.rootPoolDir`,
+`rootPoolValSpan h`, and strict-ancestor `.wait` slots (still excluding `.rootMeta`). -/
+@[expose] def preRebuildFp {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (ℓ₀ : ℕ)
+    (u₀ : Fin ((canonicalSchedule h).numNodes ℓ₀)) (u₁ : ℕ) :
+    StoreFootprint CoreRegion :=
+  let P := canonicalSchedule h
+  ⟨fun rg => Set.ofPred fun i =>
+    rg ∈ nonRepStreamRegions ∨
+    (ℓ₀ = 1 ∧ (rootSpanWith h .seeds u₁ .seed).port = rg ∧
+      i ∈ (rootSpanWith h .seeds u₁ .seed).bits) ∨
+    (2 ≤ ℓ₀ ∧ (rg = .rootPoolDir ∨
+      (rg = .valStore ∧ i ∈ (rootPoolValSpan h).bits) ∨
+      ∃ (j : ℕ) (_ : 2 ≤ j) (_ : j ≤ P.depth) (hlt : j < ℓ₀),
+        (nodeSpanWith h .seeds j (P.ancestorAt hlt.le u₀).val .wait).port = rg ∧
+        i ∈ (nodeSpanWith h .seeds j (P.ancestorAt hlt.le u₀).val .wait).bits)) ∨
+    (∃ (j : ℕ) (_ : 2 ≤ j) (_ : j ≤ P.depth) (v : Fin (P.numNodes j)) (f : NodeSlot),
+      P.InSubtree ℓ₀ u₀ j v ∧ (nodeSpanWith h .seeds j v.val f).port = rg ∧
+      i ∈ (nodeSpanWith h .seeds j v.val f).bits), ∅⟩
+
 /-- Pass-1 memory-operation cost bound `2912 * S + len * E` on a level-`ℓ₀` subtree. -/
 @[expose] def rebuildPass1Cost (P : TreeSchedule) (ℓ₀ len : ℕ) : ℕ :=
   2912 * (∑ j ∈ Finset.Icc ℓ₀ P.depth, subtreeCount P ℓ₀ j * P.nFloor j) +
     len * ∑ j ∈ Finset.Icc (max 2 ℓ₀) P.depth, pass1EdgeCost P j
 
+/-- Shared Pass-1 plus Pass-3-init cost bound `2912 * S + len * E + pass3InitSubCost P ℓ₀`. -/
+@[expose] def rebuildBaseCost (P : TreeSchedule) (ℓ₀ len : ℕ) : ℕ :=
+  rebuildPass1Cost P ℓ₀ len + pass3InitSubCost P ℓ₀
+
+/-- Worst-case `Store.cost` bound for `subtreeRebuild` at `ℓ₀ = 1` (`opMode ∈ {0, 1, 2, 3}`; any
+`opMode ≥ 3` uses the `opMode = 3` no-push/no-pop branch). -/
+@[expose] def rebuildLvl1Cost (P : TreeSchedule) (len opMode : ℕ) : ℕ :=
+  let B := rebuildBaseCost P 1 len
+  let K := P.rootSlabSize
+  let qB := P.idBits 1 / 4
+  let c1 := len - P.branchFactor 1 * P.nLow 2
+  match opMode with
+  | 0 => B + 158 + 76 * len + (46 * K + 2412) * c1
+  | 1 => B + 287 + 46 * K + 80 * 2 ^ qB + 962 * len + 2362 * c1
+  | 2 => B + 243 + 36 * K + 80 * 2 ^ qB + 962 * len + 2362 * c1
+  | _ => B + 235 + 80 * 2 ^ qB + 962 * len + 2362 * c1
+
+/-- Amortized `Store.cost` bound against `100 * rootPoolPot` at `ℓ₀ = 1` (any `opMode ≥ 3` uses
+the `opMode = 3` no-push/no-pop branch). -/
+@[expose] def rebuildLvl1PoolAmortCost (P : TreeSchedule) (len opMode : ℕ) : ℕ :=
+  let B := rebuildBaseCost P 1 len
+  let qB := P.idBits 1 / 4
+  let c1 := len - P.branchFactor 1 * P.nLow 2
+  match opMode with
+  | 0 => B + 158 + 76 * len + 2566 * c1
+  | 1 => B + 441 + 80 * 2 ^ qB + 962 * len + 2362 * c1
+  | 2 => B + 435 + 80 * 2 ^ qB + 962 * len + 2362 * c1
+  | _ => B + 235 + 80 * 2 ^ qB + 962 * len + 2362 * c1
+
+/-- Amortized `Store.cost` bound against `rootForestPot` at `ℓ₀ = 1` (with
+`+ 2500 * readRootInsCount` retained on the left-hand side; any `opMode ≥ 3` uses the
+`opMode = 3` no-push/no-pop branch). -/
+@[expose] def rebuildLvl1ForestAmortCost (P : TreeSchedule) (len opMode : ℕ) : ℕ :=
+  rebuildLvl1PoolAmortCost P len opMode + 2500 * (len - P.branchFactor 1 * P.nLow 2)
+
+/-- Worst-case `Store.cost` bound for `subtreeRebuild` at `2 ≤ ℓ₀ ≤ depth`, `opMode ∈ {1, 2, 3}`. -/
+@[expose] def rebuildGe2Cost (P : TreeSchedule) (ℓ₀ len extLen : ℕ) : ℕ :=
+  rebuildBaseCost P ℓ₀ len + 291 + 80 * 2 ^ (P.idBits ℓ₀ / 4) + 974 * len +
+    (2676 + pass3AncWalkCost P ℓ₀) * extLen + 2362 * P.tableCap 1
+
+/-- Amortized `Store.cost` bound against `prePassForestPot` → `rootForestPot` at
+`2 ≤ ℓ₀ ≤ depth`, `opMode ∈ {1, 2, 3}`. -/
+@[expose] def rebuildGe2ForestAmortCost (P : TreeSchedule) (ℓ₀ len extLen : ℕ) : ℕ :=
+  rebuildBaseCost P ℓ₀ len + 281 + 80 * 2 ^ (P.idBits ℓ₀ / 4) + 974 * len +
+    (5176 + pass3AncWalkCost P ℓ₀) * extLen
+
 section Footprints
 
 variable {U V n R p_min q_min p_max q_max : ℕ}
+
+private theorem rb_work_nonRep {rg : CoreRegion}
+    (hr : (rg = .scratch ∨ rg = .workRadixArr ∨ rg = .workRadixTmp ∨
+        rg = .workRadixCnt ∨ rg = .items) ∨
+      (rg = .bucketCnt ∨ rg = .rootOverflowCnt ∨ rg = .rKeys)) :
+    rg ∈ nonRepStreamRegions := by
+  rcases hr with (rfl | rfl | rfl | rfl | rfl) | (rfl | rfl | rfl) <;>
+    simp only [nonRepStreamRegions, Set.mem_ofPred_eq] <;> decide
 
 private theorem rb_node_nonseed_port (h : ValidRegime U V n R p_min q_min p_max q_max)
     (j u : ℕ) {f : NodeSlot} (hf : f ≠ .seed) :
@@ -155,6 +247,77 @@ theorem rebuildFp_port_empty (h : ValidRegime U V n R p_min q_min p_max q_max)
     rcases hrg with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases hp
   · exact hno_node j v.val hf hp
   · exact hno_node j _ (by rcases hf with rfl | rfl | rfl <;> decide) hp
+
+private theorem rb_rebuildFp_elim {h : ValidRegime U V n R p_min q_min p_max q_max}
+    {ℓ₀ u₁ opMode i : ℕ} {u₀ : Fin ((canonicalSchedule h).numNodes ℓ₀)} {rg : CoreRegion}
+    {Q : Prop} (hi : i ∈ (rebuildFp h ℓ₀ u₀ u₁ opMode).bits rg)
+    (hrt : (∃ f : RootSlot, f ≠ .seed ∧ (rootSpanWith h .seeds u₁ f).port = rg ∧
+      i ∈ (rootSpanWith h .seeds u₁ f).bits) → Q)
+    (hsub : (∃ (j : ℕ) (_ : 2 ≤ j) (_ : j ≤ (canonicalSchedule h).depth)
+      (v : Fin ((canonicalSchedule h).numNodes j)) (f : NodeSlot),
+      (canonicalSchedule h).InSubtree ℓ₀ u₀ j v ∧
+      (nodeSpanWith h .seeds j v.val f).port = rg ∧
+      i ∈ (nodeSpanWith h .seeds j v.val f).bits) → Q)
+    (hanc : (2 ≤ ℓ₀ ∧ ∃ (j : ℕ) (_ : 2 ≤ j) (_ : j ≤ (canonicalSchedule h).depth)
+      (hlt : j < ℓ₀) (f : NodeSlot),
+      (f = .wait ∨ f = .nodeMeta ∨ f = .payload) ∧
+      (nodeSpanWith h .seeds j ((canonicalSchedule h).ancestorAt hlt.le u₀).val f).port = rg ∧
+      i ∈ (nodeSpanWith h .seeds j ((canonicalSchedule h).ancestorAt hlt.le u₀).val f).bits) → Q) :
+    rg ∈ nonRepStreamRegions ∨ rg = .rootPoolDir ∨
+      (rg = .valStore ∧ i ∈ (rootPoolValSpan h).bits) ∨ Q := by
+  rcases hi with hw | ⟨_, hw⟩ | ⟨_, _, hd⟩ | hpv | hr |
+      ⟨j, h2j, hjd, v, f, hin, _, hp, hb⟩ | ha
+  · exact Or.inl (rb_work_nonRep (Or.inl hw))
+  · exact Or.inl (rb_work_nonRep (Or.inr hw))
+  · exact Or.inr (Or.inl hd)
+  · exact Or.inr (Or.inr (Or.inl hpv))
+  · exact Or.inr (Or.inr (Or.inr (hrt hr)))
+  · exact Or.inr (Or.inr (Or.inr (hsub ⟨j, h2j, hjd, v, f, hin, hp, hb⟩)))
+  · exact Or.inr (Or.inr (Or.inr (hanc ha)))
+
+/-- At `ℓ₀ = 1`, `rebuildFp` sits inside `rootSubtreeWriteFp h u₁`. -/
+theorem rebuildFp_sub_rootSubtreeWriteFp (h : ValidRegime U V n R p_min q_min p_max q_max)
+    (u₁ : Fin ((canonicalSchedule h).numNodes 1)) (opMode : ℕ) (rg : CoreRegion) :
+    (rebuildFp h 1 u₁ u₁.val opMode).bits rg ⊆ (rootSubtreeWriteFp h u₁).bits rg :=
+  fun _ hi => rb_rebuildFp_elim hi (fun ⟨f, _, hp, hb⟩ => Or.inl ⟨f, hp, hb⟩) Or.inr
+    (fun ⟨h2, _⟩ => absurd h2 (by decide))
+
+/-- At `2 ≤ ℓ₀`, `rebuildFp` sits inside `subtreeWriteFp h ℓ₀ h2 u₀`. -/
+theorem rebuildFp_sub_subtreeWriteFp (h : ValidRegime U V n R p_min q_min p_max q_max)
+    {ℓ₀ : ℕ} (h2 : 2 ≤ ℓ₀) (u₀ : Fin ((canonicalSchedule h).numNodes ℓ₀))
+    (opMode : ℕ) (rg : CoreRegion) :
+    (rebuildFp h ℓ₀ u₀ ((canonicalSchedule h).ancestorAt (Nat.one_le_of_lt h2) u₀).val
+        opMode).bits rg ⊆
+      (subtreeWriteFp h ℓ₀ h2 u₀).bits rg :=
+  fun _ hi => rb_rebuildFp_elim hi Or.inl (fun hs => Or.inr (Or.inr hs))
+    (fun ⟨_, ha⟩ => Or.inr (Or.inl ha))
+
+/-- At `ℓ₀ = 1`, `preRebuildFp` sits inside `rootSubtreeWriteFp h u₁`. -/
+theorem preRebuildFp_sub_rootSubtreeWriteFp (h : ValidRegime U V n R p_min q_min p_max q_max)
+    (u₁ : Fin ((canonicalSchedule h).numNodes 1)) (rg : CoreRegion) :
+    (preRebuildFp h 1 u₁ u₁.val).bits rg ⊆ (rootSubtreeWriteFp h u₁).bits rg :=
+  fun _ hi => by
+    rcases hi with hnr | ⟨_, hp, hb⟩ | ⟨h2, _⟩ | hsub
+    · exact Or.inl hnr
+    · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨.seed, hp, hb⟩)))
+    · exact absurd h2 (by decide)
+    · exact Or.inr (Or.inr (Or.inr (Or.inr hsub)))
+
+/-- At `2 ≤ ℓ₀`, `preRebuildFp` sits inside `subtreeWriteFp h ℓ₀ h2 u₀`. -/
+theorem preRebuildFp_sub_subtreeWriteFp (h : ValidRegime U V n R p_min q_min p_max q_max)
+    {ℓ₀ : ℕ} (h2 : 2 ≤ ℓ₀) (u₀ : Fin ((canonicalSchedule h).numNodes ℓ₀)) (rg : CoreRegion) :
+    (preRebuildFp h ℓ₀ u₀ ((canonicalSchedule h).ancestorAt (Nat.one_le_of_lt h2) u₀).val).bits
+        rg ⊆
+      (subtreeWriteFp h ℓ₀ h2 u₀).bits rg :=
+  fun _ hi => by
+    rcases hi with hnr | ⟨h1, _⟩ | ⟨_, hd | hpv | ⟨j, h2j, hjd, hlt, hp, hb⟩⟩ | hsub
+    · exact Or.inl hnr
+    · omega
+    · exact Or.inr (Or.inl hd)
+    · exact Or.inr (Or.inr (Or.inl hpv))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
+        ⟨j, h2j, hjd, hlt, .wait, Or.inl rfl, hp, hb⟩))))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr hsub))))
 
 private theorem rb_in_node {h : ValidRegime U V n R p_min q_min p_max q_max}
     {ℓ₀ u₁ opMode j i : ℕ} {u₀ : Fin ((canonicalSchedule h).numNodes ℓ₀)} {rg : CoreRegion}
@@ -259,7 +422,9 @@ section CoreFrame
 
 variable {U V n R p_min q_min p_max q_max : ℕ}
 
-private theorem rebuild_clmul_of_mod {w base : ℕ}
+/-- `Memory.WellFormed`-free preservation of `ClmulTabRep` across a `coreView` modification leaving
+`.clmul` untouched. -/
+theorem rebuild_clmul_of_mod {w base : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w)
     {F : StoreFootprint CoreRegion} {m m' : ℕ → ℕ}
     (hmod : ModifiesStore F (coreView h w base m) (coreView h w base m'))
@@ -316,6 +481,28 @@ theorem rebuild_mm_of_mod {w base : ℕ}
   exact minimapTablesRep_congr_w (sb₁ := sb) (sb₂ := sb) hmm.toValid (fun _ _ hk ha hb =>
     readBitsAt_eq_of_coreView h .tabs hmod hk (hm_lo.trans ha) (hb.trans hend)
       (fun _ _ => htab _)) hmm
+
+/-- `Memory.WellFormed`-free preservation of `ChooseTabRep` when `.tabs` is untouched. -/
+theorem rebuild_choose_of_mod {w base : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w)
+    {F : StoreFootprint CoreRegion} {m m' : ℕ → ℕ}
+    (hmod : ModifiesStore F (coreView h w base m) (coreView h w base m'))
+    (htab : ∀ i, i ∉ F.bits .tabs)
+    (hch : ChooseTabRep (canonicalTreeLayout h w base).mm (canonicalTreeLayout h w base).mmRep
+      (chooseTabOffOf (canonicalSchedule h)) m) :
+    ChooseTabRep (canonicalTreeLayout h w base).mm (canonicalTreeLayout h w base).mmRep
+      (chooseTabOffOf (canonicalSchedule h)) m' := by
+  let P := canonicalSchedule h
+  let sb := (canonicalTreeLayout h w base).mm.streamBase
+  obtain ⟨c0, c1, c2, _⟩ := tabs_prefix_order P
+  have hc_hi : elemTabOffOf P ≤ seedRegionOffOf P :=
+    (Nat.le_add_right (elemTabOffOf P) _).trans <|
+      (Nat.le_add_right (mmActOffOf P) _).trans <|
+      (Nat.le_add_right (mmBufOffOf P) _).trans <|
+      (Nat.le_add_right (descBaseOffOf P) _).trans (desc_in_tabs P).2
+  exact chooseTabRep_congr_w (sb₁ := sb) (sb₂ := sb) h hU (fun _ _ hk ha hb =>
+    readBitsAt_eq_of_coreView h .tabs hmod hk ((c0.trans (c1.trans c2)).trans ha)
+      (hb.trans hc_hi) (fun _ _ => htab _)) hch
 
 /-- Preserve `readItemTuple` for `i < workMaxSubtreeItems P` when `.items` is untouched. -/
 theorem rebuild_item_of_mod {w base i : ℕ}
@@ -586,6 +773,40 @@ theorem rebuild_leaf_of_mod {w base : ℕ}
   · dsimp only
     rwa [hg .payload (Or.inr (Or.inr rfl))]
 
+/-- `Memory.WellFormed`-free preservation of `InnerTableMetaRep` when `(j, v)`'s `.nodeMeta` span
+is untouched. -/
+theorem rebuild_innerMeta_of_mod {w base j : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max)
+    (h2 : 2 ≤ j) (hlt : j < (canonicalSchedule h).depth)
+    (v : Fin ((canonicalSchedule h).numNodes j))
+    {tm : StorageTableMeta ((canonicalSchedule h).idBits j) ((canonicalSchedule h).tableCap j)}
+    {F : StoreFootprint CoreRegion} {m m' : ℕ → ℕ}
+    (hmod : ModifiesStore F (coreView h w base m) (coreView h w base m'))
+    (hout : ∀ i ∈ (nodeSpanWith h .seeds j v.val .nodeMeta).bits,
+      i ∉ F.bits (nodeSpanWith h .seeds j v.val .nodeMeta).port)
+    (hmr : InnerTableMetaRep
+      (nodeInnerTableEnv h w (canonicalTreeLayout h w base).mm.streamBase j v.val) tm m) :
+    InnerTableMetaRep
+      (nodeInnerTableEnv h w (canonicalTreeLayout h w base).mm.streamBase j v.val) tm m' := by
+  let sb := (canonicalTreeLayout h w base).mm.streamBase
+  let ie := nodeInnerTableEnv h w sb j v.val
+  let p := nodeSpanWith h .seeds j v.val .nodeMeta
+  obtain ⟨hoff, hlen⟩ := nodeSpan_inner_nodeMeta_eq h .seeds w sb hlt v.val
+  have hfit : coreStreamCut h p.port.toFin.val + p.off + p.len ≤
+      coreStreamCut h (p.port.toFin.val + 1) :=
+    nodeSpanWith_fit h (Or.inl rfl) h2 hlt.le v.isLt .nodeMeta
+  have hoff' : coreStreamCut h p.port.toFin.val + p.off = ie.metaBitOff := hoff
+  have hlen' : p.len = innerMetaBits ie := hlen
+  have hmw : innerMetaBits ie ≤ w :=
+    (Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_left _ Nat.two_pos)).trans hmr.two_cap_le_w
+  have hrd : readBitsAt ie.streamBase ie.metaBitOff (innerMetaBits ie) ie.w m' =
+      readBitsAt ie.streamBase ie.metaBitOff (innerMetaBits ie) ie.w m :=
+    readBitsAt_eq_of_coreView h p.port hmod hmw (by omega) (by omega) fun t ht =>
+      hout _ (show p.off ≤ ie.metaBitOff + t - coreStreamCut h p.port.toFin.val ∧
+        ie.metaBitOff + t - coreStreamCut h p.port.toFin.val < p.off + p.len by omega)
+  exact InnerTableMetaRep.congr (e₀ := ie) (e₁ := ie) (tm := tm) (mem₀ := m) (mem₁ := m')
+    le_rfl rfl rfl hmr hrd
+
 /-- Align inner node `(j, u)`'s `.payload` span with `nodeInnerTableEnv` on `.valStore`. -/
 theorem rebuild_inner_pay_eq {w base j : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max)
@@ -686,6 +907,26 @@ theorem rebuild_leaf_low_of_mod {w base sl k : ℕ}
     (((Nat.add_assoc _ _ _).le.trans (Nat.add_le_add_left hsm _)).trans_eq
       (congrArg₂ (· + ·) hoff hlen).symm)
     (fun i hi _ _ => hout i hi)
+
+/-- Recover `cnts u = rootCountsOf fe m u` on `[0, 2 * P.numNodes 1)` from `RootPoolOverflowEmpty`
+and per-root `RootNodeRep` on `coreView h w base m`. -/
+theorem rebuild_rootPool_counts_eq {w base : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w)
+    {st : (canonicalSchedule h).TreeState} {cnts : ℕ → ℕ} {vals : ℕ → ℕ → ℕ} {m : ℕ → ℕ}
+    (hov : RootPoolOverflowEmpty (canonicalSchedule h) cnts)
+    (hrn : ∀ u : Fin ((canonicalSchedule h).numNodes 1),
+      RootNodeRep (canonicalSchedule h) w (st.roots u) (cnts u.val)
+        (fun f => (rootSpanWith h .seeds u.val f).get (coreView h w base m)) (vals u.val)) :
+    ∀ u < 2 * (canonicalSchedule h).numNodes 1,
+      cnts u = rootCountsOf (canonicalTreeLayout h w base).fe m u := by
+  intro u hu2
+  dsimp only [rootCountsOf]
+  by_cases hu : u < (canonicalTreeLayout h w base).fe.numRoots
+  · rw [ite_eq_left hu]
+    exact ((rootNodeRep_core_iff h hU (le_refl (base + totalSpaceWords h w)) ⟨u, hu⟩
+      (st.roots ⟨u, hu⟩) (vals u) m (hrn ⟨u, hu⟩).seed_eq).mp (hrn ⟨u, hu⟩)).1.symm
+  · rw [ite_eq_right hu]
+    exact hov u (Nat.le_of_not_lt hu) hu2
 
 end CoreFrame
 
