@@ -124,7 +124,8 @@ private theorem aikRandLen_mono {m₁ m₂ : ℕ} (h : m₁ ≤ m₂) : aikRandL
 /-- **Applebaum-Ishai-Kushilevitz (AIK04/06) `NC¹`-to-`NC⁰_4` theorem**: every language `L ∈ NC 1`
 admits a polynomial-size family of perfect randomized encodings (for all input lengths `n : ℕ`)
 with split locality `(1, 3)` (hence `NC⁰_4` locality at most `4`), `𝔽₂`-degree at most `3`, and
-`ℤ`-degree at most `4`. -/
+`ℤ`-degree at most `4`. For uniform polynomial-time and strict-PPT efficiency of the constructive
+`NC¹` family, see `aikNC1Family_isUniformPPT`. -/
 theorem aik_nc1_to_nc0 {L : Language Bool} (hL : L ∈ Boolean.NC 1) :
     ∃ (pOut pRand : ℕ → ℕ), PolynomiallyBounded pOut ∧ PolynomiallyBounded pRand ∧
       ∀ n : ℕ, ∃ E : BitRandomizedEncoding n,
@@ -343,13 +344,19 @@ private theorem capProg_length_le {B : ℕ} (hB : 1 ≤ B) (p : List Perm5Instr)
   · simp only [Bool.and_eq_true, decide_eq_true_eq] at h; exact h.2
   · simpa using hB
 
+private theorem barringtonTable_append_singleton (n B : ℕ)
+    (gs : List (Boolean.Op × List ℕ)) (g : Boolean.Op × List ℕ) :
+    barringtonTable n B (gs ++ [g]) =
+      barringtonTable n B gs ++ [barringtonGateProg B (barringtonTable n B gs) g] := by
+  simp [barringtonTable]
+
 private theorem barringtonTable_length (n B : ℕ) (gates : List (Boolean.Op × List ℕ)) :
     (barringtonTable n B gates).length = n + gates.length := by
   induction gates using List.reverseRecOn with
   | nil => simp [barringtonTable]
   | append_singleton gs g ih =>
-    simp only [barringtonTable, List.foldl_append, List.foldl_cons, List.foldl_nil,
-      List.length_append, List.length_singleton] at ih ⊢
+    rw [barringtonTable_append_singleton, List.length_append, List.length_singleton, ih,
+      List.length_append, List.length_singleton]
     omega
 
 /-- **Constructive bottom-up Barrington compiler**: maps any `NC1Circuit c` to a width-5
@@ -368,73 +375,51 @@ private theorem barringtonTable_getD_prefix (n B : ℕ) (gs₁ gs₂ : List (Boo
   induction gs₂ using List.reverseRecOn with
   | nil => simp
   | append_singleton gs₂ g ih =>
-    rw [← List.append_assoc]
-    have heq : barringtonTable n B (gs₁ ++ gs₂ ++ [g]) =
-        barringtonTable n B (gs₁ ++ gs₂) ++
-          [barringtonGateProg B (barringtonTable n B (gs₁ ++ gs₂)) g] := by simp [barringtonTable]
+    rw [← List.append_assoc, barringtonTable_append_singleton]
     have hlt : i < (barringtonTable n B (gs₁ ++ gs₂)).length := by
       rw [barringtonTable_length, List.length_append]; omega
-    rw [heq, List.getD_eq_getElem _ _ (by simp; omega), List.getElem_append_left hlt,
+    rw [List.getD_eq_getElem _ _ (by simp; omega), List.getElem_append_left hlt,
       ← List.getD_eq_getElem _ _ hlt]
     exact ih
 
-/-- Gate-wire recurrence of `barringtonTable`: entry `n + k` equals `barringtonGateProg` applied
-to the completed table and gate `k`. -/
-theorem barringtonTable_getD_gate {n g : ℕ} (B : ℕ)
+-- Gate-wire recurrence of `barringtonTable`: entry `n + k` equals `barringtonGateProg` applied
+-- to the completed table and gate `k`.
+private theorem barringtonTable_getD_gate {n g : ℕ} (B : ℕ)
     (p : Program Boolean.signature n g) (k : Fin g) :
     (barringtonTable n B p.code).getD (n + k.val) [defaultPerm5Instr] =
       barringtonGateProg B (barringtonTable n B p.code) (p.lines k).code := by
   have hk : k.val < p.code.length := p.length_code.symm ▸ k.isLt
-  have hlenTake : (p.code.take k.val).length = k.val := List.length_take_of_le (Nat.le_of_lt hk)
+  have hlen : (barringtonTable n B (p.code.take k.val)).length = n + k.val := by
+    rw [barringtonTable_length, List.length_take_of_le hk.le]
+  have hcode : p.code[k.val] = (p.lines k).code := by
+    simpa [List.getD_eq_getElem, hk] using p.getD_code k (.const false, [])
   have hstep : (barringtonTable n B p.code).getD (n + k.val) [defaultPerm5Instr] =
-      barringtonGateProg B (barringtonTable n B (p.code.take k.val)) (p.code[k.val]'hk) := by
-    have hsplit : p.code = (p.code.take k.val ++ [p.code[k.val]]) ++ p.code.drop (k.val + 1) := by
-      rw [List.append_assoc, List.singleton_append, List.cons_getElem_drop_succ,
-        List.take_append_drop]
-    conv_lhs => rw [hsplit]
-    rw [barringtonTable_getD_prefix n B _ _ (by simp [hk])]
-    have heq : barringtonTable n B (p.code.take k.val ++ [p.code[k.val]'hk]) =
-        barringtonTable n B (p.code.take k.val) ++
-          [barringtonGateProg B (barringtonTable n B (p.code.take k.val)) (p.code[k.val]'hk)] := by
-      simp only [barringtonTable, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    have hlen : (barringtonTable n B (p.code.take k.val)).length = n + k.val := by
-      rw [barringtonTable_length, hlenTake]
-    rw [heq, List.getD_eq_getElem _ _ (by simp [hlen])]
+      barringtonGateProg B (barringtonTable n B (p.code.take k.val)) (p.lines k).code := by
+    conv_lhs => rw [← List.take_append_drop k.val p.code, ← List.cons_getElem_drop_succ (h := hk),
+      ← List.singleton_append, ← List.append_assoc]
+    rw [barringtonTable_getD_prefix n B _ _ (by simp [hk]), barringtonTable_append_singleton,
+      hcode, List.getD_eq_getElem _ _ (by simp [hlen])]
     simp [hlen]
-  rw [hstep, show p.code[k.val] = (p.lines k).code by
-    simpa [List.getD_eq_getElem, hk] using p.getD_code k (.const false, [])]
-  cases hop : (p.lines k).op with
-  | const b =>
-    dsimp only [barringtonGateProg]
-    simp [Line.code, hop]
-  | not | and | or =>
-    have hpos : 0 < n + k.val := by
-      have har : 0 < Boolean.signature.Arity (p.lines k).op := by simp [hop, Boolean.signature]
-      cases hw : (p.lines k).wires ⟨0, har⟩ with
-      | input i => have := i.isLt; omega
+  have harg (a : Fin (Boolean.signature.Arity (p.lines k).op)) :
+      (barringtonTable n B (p.code.take k.val))[((p.lines k).wires a).toNat]?.getD
+        [defaultPerm5Instr] =
+      (barringtonTable n B p.code)[((p.lines k).wires a).toNat]?.getD [defaultPerm5Instr] := by
+    have hlt : ((p.lines k).wires a).toNat < n + (p.code.take k.val).length := by
+      rw [List.length_take_of_le hk.le]
+      cases hw : (p.lines k).wires a with
+      | input i => simpa [Wire.toNat_input] using Nat.lt_add_right k.val i.isLt
       | gate j =>
-        have hj := p.lt_of_lines_wires_eq_gate k ⟨0, har⟩ j hw
+        have := p.lt_of_lines_wires_eq_gate k a j hw
+        rw [Wire.toNat_gate]
         omega
-    have harg (m : ℕ) : (barringtonTable n B (p.code.take k.val)).getD
-        ((p.lines k).code.2.getD m 0) [defaultPerm5Instr] =
-        (barringtonTable n B p.code).getD ((p.lines k).code.2.getD m 0) [defaultPerm5Instr] := by
-      have hlt : (p.lines k).code.2.getD m 0 < n + (p.code.take k.val).length := by
-        rw [hlenTake]
-        by_cases hm : m < (p.lines k).code.2.length
-        · rw [List.getD_eq_getElem _ _ hm]
-          simp only [Line.code, List.getElem_ofFn]
-          cases hw : (p.lines k).wires ⟨m, by simpa using hm⟩ with
-          | input i => rw [Wire.toNat_input]; omega
-          | gate j =>
-            have hj := p.lt_of_lines_wires_eq_gate k ⟨m, by simpa using hm⟩ j hw
-            rw [Wire.toNat_gate]; omega
-        · rw [List.getD_eq_default _ _ (Nat.le_of_not_lt hm)]; omega
-      have hpref := barringtonTable_getD_prefix n B (p.code.take k.val) (p.code.drop k.val) hlt
-        [defaultPerm5Instr]
-      rw [List.take_append_drop] at hpref
-      exact hpref.symm
-    dsimp only [barringtonGateProg]
-    rw [harg 0, harg 1]
+    simpa only [List.take_append_drop, List.getD_eq_getElem?_getD] using
+      (barringtonTable_getD_prefix n B (p.code.take k.val) (p.code.drop k.val) hlt
+        [defaultPerm5Instr]).symm
+  rw [hstep]
+  dsimp only [barringtonGateProg]
+  cases hop : (p.lines k).op with
+  | const _ => simp [Line.code, hop]
+  | not | and | or => simp [Line.code, hop, harg]
 
 /-- Single-gate semantic correctness of `barringtonGateProg`: if every argument wire of a De Morgan
 line `line` has a nonempty compiled program of length at most `4 ^ (d - 1)` computing its trace,
@@ -525,47 +510,32 @@ theorem barringtonTable_wire_correct {c : ℕ} (C : NC1Circuit c)
         ∀ x : BitString C.numInputs,
           evalPerm5List C.hpos prog x =
             if C.circuit.program.trace Boolean.interpretation x w then canonFiveCycle else 1 := by
-  let n := C.numInputs
-  let D := c * (Nat.log 2 n + 1)
-  let T := barringtonTable n (4 ^ D) C.circuit.code.1
-  refine C.circuit.program.wire_induction (P := fun w =>
-    C.circuit.program.wireDepths w ≤ D →
-      let prog := T.getD w.toNat [defaultPerm5Instr]
-      1 ≤ prog.length ∧ prog.length ≤ 4 ^ C.circuit.program.wireDepths w ∧
-        ∀ x : BitString n,
-          evalPerm5List C.hpos prog x =
-            if C.circuit.program.trace Boolean.interpretation x w then canonFiveCycle else 1)
-    (fun i _ => by
-      have hget : T.getD (Wire.input i : Wire C.numInputs C.circuit.size).toNat
-          [defaultPerm5Instr] = [⟨i.val, 1, canonFiveCycle⟩] := by
-        rw [Wire.toNat_input]
-        have h := barringtonTable_getD_prefix n (4 ^ D) [] C.circuit.code.1
-          (by
-            rw [List.length_nil, Nat.add_zero]
-            exact i.isLt) [defaultPerm5Instr]
-        rw [List.nil_append] at h
-        rw [show T = barringtonTable n (4 ^ D) C.circuit.code.1 from rfl, h]
-        rw [barringtonTable, List.foldl_nil, List.getD_eq_getElem _ _ (by simp [n])]
-        simp
-      dsimp only
-      rw [hget]
-      refine ⟨by simp, by simp, fun x => ?_⟩
-      cases hx : x i <;> simp [evalPerm5List, i.isLt, Program.trace_input, hx])
-    (fun k ih hd => by
-      have hdk : C.circuit.program.wireDepths (.gate k) = C.circuit.program.depths k := rfl
-      have hgate : T.getD (Wire.gate k : Wire C.numInputs C.circuit.size).toNat
-          [defaultPerm5Instr] = barringtonGateProg (4 ^ D) T (C.circuit.program.lines k).code := by
-        rw [Wire.toNat_gate]
-        exact barringtonTable_getD_gate (4 ^ D) C.circuit.program k
-      have hres := barringtonGateProg_correct C.hpos (C.circuit.program.depths_pos k)
-        (Nat.pow_le_pow_right (by decide) hd) T (C.circuit.program.lines k)
-        (C.circuit.program.trace Boolean.interpretation) fun a => by
-          have hlt := C.circuit.program.wireDepths_lines_lt k a
-          obtain ⟨h1, h2, h3⟩ := ih a (by omega)
-          exact ⟨h1, h2.trans (Nat.pow_le_pow_right (by decide) (by omega)), h3⟩
-      dsimp only
-      rw [hgate]
-      exact ⟨hres.1, hres.2.1, fun x => by rw [C.circuit.program.trace_gate]; exact hres.2.2 x⟩) w
+  set B := 4 ^ (c * (Nat.log 2 C.numInputs + 1))
+  apply C.circuit.program.wire_induction (w := w)
+  · intro i _
+    have hget := barringtonTable_getD_prefix C.numInputs B [] C.circuit.code.1
+      (i := i.val) (by simp) [defaultPerm5Instr]
+    dsimp only
+    rw [Wire.toNat_input, show barringtonTable C.numInputs B C.circuit.code.1 =
+        barringtonTable C.numInputs B ([] ++ C.circuit.code.1) from rfl, hget,
+      barringtonTable, List.foldl_nil, List.getD_eq_getElem _ _ (by simp)]
+    simp only [List.getElem_map, List.getElem_range]
+    refine ⟨by simp, by simp, fun x => ?_⟩
+    cases hx : x i <;> simp [evalPerm5List, i.isLt, Program.trace_input, hx]
+  · intro k ih hd
+    have hdk : C.circuit.program.wireDepths (.gate k) = C.circuit.program.depths k := rfl
+    have hres := barringtonGateProg_correct C.hpos (C.circuit.program.depths_pos k)
+      (Nat.pow_le_pow_right (by decide) hd) (barringtonTable C.numInputs B C.circuit.code.1)
+      (C.circuit.program.lines k) (C.circuit.program.trace Boolean.interpretation) fun a => by
+        have hlt := C.circuit.program.wireDepths_lines_lt k a
+        obtain ⟨h1, h2, h3⟩ := ih a (by omega)
+        exact ⟨h1, h2.trans (Nat.pow_le_pow_right (by decide) (by omega)), h3⟩
+    dsimp only
+    rw [Wire.toNat_gate, show C.circuit.code.1 = C.circuit.program.code from rfl,
+      barringtonTable_getD_gate B C.circuit.program k]
+    exact ⟨hres.1, hres.2.1, fun x => by
+      rw [C.circuit.program.trace_gate]
+      exact hres.2.2 x⟩
 
 /-- **Exact semantic correctness of `barringtonCompile`**: for every `NC1Circuit c`, the compiled
 width-5 permutation branching program `canonFiveCycle`-computes the circuit's Boolean function. -/

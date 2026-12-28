@@ -64,7 +64,8 @@ efficiency (`aikPerm5Family_isUniformPPT`) for `aikEncodingOfProgram`:
   polynomials*][IshaiKushilevitz2002].
 * Reuses existing `cslib-frontier` modules (`https://github.com/cslib-community/cslib-frontier`,
   Apache-2.0, commit `4da8150a4b18a572c4207698f845d581e345ee3d`):
-  - OpenAI: `CslibFrontier/Foundations/Data/BitString/ListParity.lean` (`foldl_xor_append`).
+  - OpenAI: `CslibFrontier/Foundations/Data/BitString/ListParity.lean`
+    (`foldl_xor_append`, `foldl_xor_range`).
   - Christian Reitwiessner and Samuel Schlesinger:
     `CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/Structure.lean`.
   - Samuel Schlesinger and Erik Demaine: `growth_poly` from
@@ -330,13 +331,6 @@ private theorem aikRandZ_ofList {m : ℕ} (rand : List Bool) (i j : Fin m) (k : 
     nlinarith
   · simp [h0]
 
-private theorem bitEquiv_zero : bitEquiv (0 : ZMod 2) = false := rfl
-
-private theorem bitEquiv_one : bitEquiv (1 : ZMod 2) = true := rfl
-
-private theorem bitEquiv_ite (b : Bool) : bitEquiv (if b = true then (1 : ZMod 2) else 0) = b := by
-  cases b <;> rfl
-
 private theorem aikRandL_unitUpperMat_ofList {m : ℕ} (rand : List Bool) (i a : Fin m) :
     (if i.val == a.val then true else if decide (i.val < a.val) then
       rand.getD (i.val * m + a.val) false else false) =
@@ -345,7 +339,7 @@ private theorem aikRandL_unitUpperMat_ofList {m : ℕ} (rand : List Bool) (i a :
         (aikRandR (BitString.ofList (aikRandLen m) rand))).1 i a) := by
   dsimp only [unitUpperMat, ikRandPair, Matrix.of_apply]
   by_cases h1 : i = a
-  · simp [h1, bitEquiv_one]
+  · simp [h1, map_one, Bool.one_eq_true]
   · by_cases h2 : i < a
     · have hidx : i.val * m + a.val =
           (finSumFinEquiv (m := m * m + m) (n := m * m * (2 * (m * m)))
@@ -354,8 +348,9 @@ private theorem aikRandL_unitUpperMat_ofList {m : ℕ} (rand : List Bool) (i a :
         nlinarith
       simp only [beq_iff_eq, h1, mt Fin.ext h1, Fin.lt_def.1 h2, decide_true, ↓reduceIte,
         ↓reduceDIte, aikRandL, BitString.ofList, hidx]
-      exact (bitEquiv_ite _).symm
-    · simp [h1, mt Fin.ext h1, show ¬i.val < a.val from mt Fin.lt_def.2 h2, bitEquiv_zero]
+      simp [apply_ite bitEquiv, map_one, map_zero, Bool.one_eq_true, Bool.zero_eq_false]
+    · simp [h1, mt Fin.ext h1, show ¬i.val < a.val from mt Fin.lt_def.2 h2, map_zero,
+        Bool.zero_eq_false]
 
 private theorem aikRandR_colShiftMat_ofList {m : ℕ} (rand : List Bool) (b j : Fin m) :
     (if b.val == j.val then true else if decide (b.val < j.val) && (j.val + 1 == m) then
@@ -365,7 +360,7 @@ private theorem aikRandR_colShiftMat_ofList {m : ℕ} (rand : List Bool) (b j : 
         (aikRandR (BitString.ofList (aikRandLen m) rand))).2 b j) := by
   dsimp only [colShiftMat, ikRandPair, Matrix.of_apply]
   by_cases h1 : b = j
-  · simp [h1, bitEquiv_one]
+  · simp [h1, map_one, Bool.one_eq_true]
   · by_cases h2 : j.val = m - 1 ∧ b.val < m - 1
     · have hidx : m * m + b.val =
           (finSumFinEquiv (m := m * m + m) (n := m * m * (2 * (m * m)))
@@ -376,9 +371,9 @@ private theorem aikRandR_colShiftMat_ofList {m : ℕ} (rand : List Bool) (b j : 
       simp only [beq_iff_eq, mt Fin.ext h1, show b.val < j.val by omega,
         show j.val + 1 = m by omega, decide_true, beq_self_eq_true, Bool.and_true, ↓reduceIte,
         aikRandR, BitString.ofList, hidx]
-      exact (bitEquiv_ite _).symm
+      simp [apply_ite bitEquiv, map_one, map_zero, Bool.one_eq_true, Bool.zero_eq_false]
     · by_cases hbj : b.val < j.val <;> by_cases hjm : j.val + 1 = m <;>
-        first | omega | simp [h1, mt Fin.ext h1, h2, hbj, hjm, bitEquiv_zero]
+        first | omega | simp [h1, mt Fin.ext h1, h2, hbj, hjm, map_zero, Bool.zero_eq_false]
 
 private theorem aikMatrixEncodeBit_eq {m : ℕ} (M : Matrix (Fin m) (Fin m) (ZMod 2))
     (mBit : ℕ → ℕ → Bool) (hmBit : ∀ a b : Fin m, mBit a.val b.val = bitEquiv (M a b))
@@ -446,21 +441,14 @@ private theorem aikPerm5SimWord_eq (m : ℕ) (bOut : Bool) (rand : List Bool) :
     (fun a b => ?_) rand ⟨k, hk⟩
   dsimp only [canonHessenbergBit, canonHessenbergMatrix, Matrix.of_apply]
   by_cases h1 : a.val = b.val + 1
-  · simp [h1, show bitEquiv (1 : ZMod 2) = true from rfl]
+  · simp [h1, map_one, Bool.one_eq_true]
   · by_cases h2 : a.val = 0 ∧ b.val + 1 = m
     · simp [h2, a.pos.ne, ← bitEquiv_symm_apply]
     · have h2f : ((a.val == 0) && (b.val + 1 == m)) = false := by
         by_contra hc
         simp only [Bool.not_eq_false, Bool.and_eq_true, beq_iff_eq] at hc
         exact h2 hc
-      simp [h1, h2, h2f, show bitEquiv (0 : ZMod 2) = false from rfl]
-
-private theorem foldl_xor_range_eq_parity (n : ℕ) (f : ℕ → Bool) :
-    ((List.range n).map f).foldl xor false = parity n (fun t => f t.val) := by
-  rw [show xor = _root_.bne from rfl, foldl_bne_eq_parity]
-  have hlen : ((List.range n).map f).length = n := by simp
-  rw [parity, parityOn_eq_sum, parity, parityOn_eq_sum]
-  exact Finset.sum_equiv (finCongr hlen) (by simp) fun t _ => by simp
+      simp [h1, h2, h2f, map_zero, Bool.zero_eq_false]
 
 private theorem aikOutIndexEquiv_symm_val {m : ℕ} (i j : Fin m) (isV : Bool) (t : Fin (m * m)) :
     ((aikOutIndexEquiv m).symm ((i, j), (isV, t))).val =
@@ -491,9 +479,10 @@ theorem aikPerm5DecodeWord_eq (m : ℕ) (enc : List Bool) :
     rw [List.getD_eq_getElem _ _ (by simp [HFlat]; nlinarith)]
     simp only [HFlat, List.getElem_map, List.getElem_range, H, hi, hj, ↓reduceDIte, xorSplitDecode]
     rw [show 2 * (m * m) = m * m + m * m by omega, List.range_add, List.map_append,
-      foldl_xor_append, List.map_map, foldl_xor_range_eq_parity, foldl_xor_range_eq_parity]
-    refine congrArg₂ xor (congrArg (parity _) (funext fun t => ?_))
-      (congrArg (parity _) (funext fun t => ?_))
+      foldl_xor_append, List.map_map, List.foldl_map, List.foldl_map,
+      foldl_xor_range, foldl_xor_range]
+    simp only [Function.comp_apply, Bool.add_eq_xor, Bool.false_xor, parity, parityOn_eq_sum]
+    refine congrArg₂ xor (Finset.sum_congr rfl fun t _ => ?_) (Finset.sum_congr rfl fun t _ => ?_)
     · simpa [BitString.ofList] using
         congrArg (enc.getD · false) (aikOutIndexEquiv_symm_val ⟨i, hi⟩ ⟨j, hj⟩ false t).symm
     · simpa [BitString.ofList] using
@@ -531,35 +520,6 @@ theorem aikPerm5DecodeWord_eq (m : ℕ) (enc : List Bool) :
   rw [hfold m le_rfl]
 
 /-! ### 4. Uniform Polynomial-Time and Strict-PPT Certificates -/
-
-@[local fun_prop]
-private theorem polytime_xor {γ : Type} {encIn : γ ↪ List Bool} {f g : γ → Bool}
-    (hf : ComputableInPolyTime f encIn encBool) (hg : ComputableInPolyTime g encIn encBool) :
-    ComputableInPolyTime (fun x => xor (f x) (g x)) encIn encBool :=
-  (of_finite fun p : Bool × Bool => xor p.1 p.2).comp (hf.prod hg)
-
-@[local fun_prop]
-private theorem polytime_bitsGetD {γ : Type} {encIn : γ ↪ List Bool}
-    {w : γ → List Bool} {i : γ → ℕ}
-    (hw : ComputableInPolyTime w encIn encBits) (hi : ComputableInPolyTime i encIn encUnary) :
-    ComputableInPolyTime (fun x => (w x).getD (i x) false) encIn encBool :=
-  bitsGetDWithInput hw hi false
-
-@[local fun_prop]
-private theorem polytime_bitsFoldlXor {γ : Type} {encIn : γ ↪ List Bool}
-    {w : γ → List Bool} {init : γ → Bool}
-    (hw : ComputableInPolyTime w encIn encBits)
-    (hinit : ComputableInPolyTime init encIn encBool) :
-    ComputableInPolyTime (fun x => (w x).foldl xor (init x)) encIn encBool :=
-  bitsFoldlWithInput xor hw hinit
-
-@[local fun_prop]
-private theorem polytime_mapToBits {γ α : Type} {encIn : γ ↪ List Bool} {encA : α ↪ List Bool}
-    {l : γ → List α} {f : γ → α → Bool}
-    (hl : ComputableInPolyTime l encIn (encList encA))
-    (hf : ComputableInPolyTime (fun p : γ × α => f p.1 p.2) (encProd encIn encA) encBool) :
-    ComputableInPolyTime (fun x => (l x).map (f x)) encIn encBits :=
-  mapToBitsWithInput hl hf
 
 @[local fun_prop]
 private theorem polytime_bpDim_five :
