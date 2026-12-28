@@ -52,7 +52,9 @@ register_result "half-rate-frame-repeats" where
     https://github.com/cslib-community/cslib-frontier/pull/23566#issuecomment-8133109993 It \
     checked the test for an erasure frame with the invalid tone indices, and the result on tone \
     frames in one direction, at commit 45053c57348a. Record: \
-    https://github.com/cslib-community/cslib-frontier/pull/23572#issuecomment-8133285647"
+    https://github.com/cslib-community/cslib-frontier/pull/23572#issuecomment-8133285647 It then \
+    checked that result in both directions at commit 79c76d7d2bf1. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23572#issuecomment-8136945253"
   scope := "The definitions are those of the standard, which gives the rules but does not \
     state the results. The first theorem says that, if all the wrong bits of a received frame \
     are in three consecutive symbols, the decoder finds four errors in the first word, which \
