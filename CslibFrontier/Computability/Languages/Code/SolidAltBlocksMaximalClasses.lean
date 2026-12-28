@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Languages.RegularLanguage
 import CslibFrontier.Computability.Languages.Dyck
 import CslibFrontier.Foundations.Computability.ComputablePred
 import CslibFrontier.Foundations.Computability.ContextFreeGrammar
+import CslibFrontier.Foundations.Data.List.Primrec
 import Mathlib.Computability.Halting
 
 /-!
@@ -70,8 +71,6 @@ decided by trying all `j, i` up to the length of the word; and from an enumerati
 * `Cslib.Language.infinite_setOf_maximal_isSolid_isContextFree_not_isRegular`: Theorem 11.10(3),
   "moreover".
 * `Cslib.Language.tfae_computable_of_maximal_isSolid`: Theorem 11.10(4).
-* `Cslib.Language.computablePred_mem_of_computable`, `Cslib.Language.computable_of_rePred_mem`:
-  the steps (a) ⇒ (d) and (c) ⇒ (a) of Theorem 11.10(4), which need no maximality.
 * `Cslib.Language.exists_maximal_isSolid_not_rePred`: Theorem 11.10(6).
 * `Cslib.Language.exists_eq_image2_of_maximal_isSolid`: Theorem 11.11.
 
@@ -877,38 +876,53 @@ end ContextFreeFamily
 
 section Recursive
 
-/-- For a maximal solid code `C = {a^{φ(j)} b^j a^i b^{γ(i)} | 0 < j, 0 < i}` in
-`a⁺b⁺ ∪ a⁺b⁺a⁺b⁺`, the exponents are positive and `γ(i) ≤ l ↔ i < φ(l)` for `i, l > 0` (from
-Theorem 11.9, type `II`). -/
+/-- A solid code `C = {a^{φ(j)} b^j a^i b^{γ(i)} | 0 < j, 0 < i}` has positive exponents, so it
+lies in `a⁺b⁺a⁺b⁺`. If `φ(j) = 0`, the word for `(j, 1)` either begins and ends with `b`, or it is
+`b^j a`, an infix of the word for `(j, 2)`; if `γ(i) = 0`, the word for `(1, i)` begins and ends
+with `a`. -/
+private theorem pos_of_isSolid {C : Set (List α)} {φ γ : ℕ → ℕ} (hC : IsSolid C)
+    (hCφγ : ∀ w, w ∈ C ↔ ∃ j i, 0 < j ∧ 0 < i ∧ w = altBlockWord a b (φ j) [j, i] (γ i)) :
+    (∀ j i, 0 < j → 0 < i → 0 < φ j ∧ 0 < γ i) ∧ C ⊆ twoOrFourBlocks a b := by
+  have hw : ∀ j i, 0 < j → 0 < i → replicate (φ j) a ++ replicate j b ++ replicate i a ++
+      replicate (γ i) b ∈ C := fun j i hj hi => by
+    simpa [altBlockWord] using (hCφγ _).2 ⟨j, i, hj, hi, rfl⟩
+  have hφ : ∀ j, 0 < j → 0 < φ j := fun j hj => Nat.pos_of_ne_zero fun h0 => by
+    have h1 := hw j 1 hj one_pos
+    have h2 := hw j 2 hj two_pos
+    rw [h0, replicate_zero, nil_append] at h1 h2
+    rcases Nat.eq_zero_or_pos (γ 1) with hg | hg
+    · rw [hg, replicate_zero, append_nil] at h1
+      have := congrArg length (hC.2.1 _ h1 _ h2 ⟨[], a :: replicate (γ 2) b, by simp⟩)
+      simp at this
+    · exact hC.replicate_append_replicate_not_mem hj hg _ h1
+  have hpos : ∀ j i, 0 < j → 0 < i → 0 < φ j ∧ 0 < γ i := fun j i hj hi =>
+    ⟨hφ j hj, Nat.pos_of_ne_zero fun h0 => by
+      have h1 := hw 1 i one_pos hi
+      rw [h0, replicate_zero, append_nil] at h1
+      exact hC.replicate_append_replicate_not_mem (hφ 1 one_pos) hi _ h1⟩
+  refine ⟨hpos, fun w hw => ?_⟩
+  obtain ⟨j, i, hj, hi, rfl⟩ := (hCφγ w).1 hw
+  exact Or.inr ⟨_, j, i, _, (hpos j i hj hi).1, hj, hi, (hpos j i hj hi).2, rfl⟩
+
+/-- For a maximal solid code `C = {a^{φ(j)} b^j a^i b^{γ(i)} | 0 < j, 0 < i}`, the exponents are
+positive and `γ(i) ≤ l ↔ i < φ(l)` for `i, l > 0` (from Theorem 11.9, type `II`). -/
 private theorem pos_and_le_iff_of_maximal_isSolid {C : Set (List α)} {φ γ : ℕ → ℕ}
-    (hmax : Maximal IsSolid C) (hC : C ⊆ twoOrFourBlocks a b)
+    (hmax : Maximal IsSolid C)
     (hCφγ : ∀ w, w ∈ C ↔ ∃ j i, 0 < j ∧ 0 < i ∧ w = altBlockWord a b (φ j) [j, i] (γ i)) :
     (∀ j, 0 < j → 0 < φ j ∧ 0 < γ j) ∧ ∀ i l, 0 < i → 0 < l → (γ i ≤ l ↔ i < φ l) := by
+  obtain ⟨hpos, hC⟩ := pos_of_isSolid hmax.1 hCφγ
   have hab := ne_of_maximal_isSolid hmax hC
-  have hpos : ∀ j i, 0 < j → 0 < i → 0 < φ j ∧ 0 < γ i := fun j i hj hi => by
-    rcases hC ((hCφγ _).2 ⟨j, i, hj, hi, rfl⟩) with
-      ⟨m, n, -, -, h⟩ | ⟨m, j', i', n, hm, hj', hi', hn, h⟩
-    · have := (altBlockWord_inj hab (by simp [hj, hi]) (by simp) ⟨1, rfl⟩ ⟨0, rfl⟩ h).2.1
-      simp at this
-    · have := altBlockWord_inj hab (by simp [hj, hi]) (by simp [hj', hi']) ⟨1, rfl⟩ ⟨1, rfl⟩ h
-      exact ⟨by rw [this.1]; exact hm, by rw [this.2.2]; exact hn⟩
   have hR : ∀ j i : ℕ, (0 < j ∧ 0 < i) → 0 < j ∧ 0 < i := fun _ _ h => h
   have hφ' : ∀ j, 0 < max 1 (φ j) := fun _ => lt_of_lt_of_le one_pos (le_max_left _ _)
   have hγ' : ∀ i, 0 < max 1 (γ i) := fun _ => lt_of_lt_of_le one_pos (le_max_left _ _)
   have hm : ∀ n : ℕ, 0 < n → max 1 n = n := fun _ hn => max_eq_right hn
+  have he : ∀ j i, 0 < j → 0 < i → altBlockWord a b (φ j) [j, i] (γ i) =
+      altBlockWord a b (max 1 (φ j)) [j, i] (max 1 (γ i)) := fun j i hj hi => by
+    rw [hm _ (hpos j i hj hi).1, hm _ (hpos j i hj hi).2]
   have hCe : C = pairCode a b (fun j i => 0 < j ∧ 0 < i) (fun j => max 1 (φ j))
-      (fun i => max 1 (γ i)) := by
-    ext w
-    rw [hCφγ]
-    constructor
-    · rintro ⟨j, i, hj, hi, rfl⟩
-      refine ⟨j, i, ⟨hj, hi⟩, ?_⟩
-      beta_reduce
-      rw [hm _ (hpos j i hj hi).1, hm _ (hpos j i hj hi).2]
-    · rintro ⟨j, i, ⟨hj, hi⟩, rfl⟩
-      refine ⟨j, i, hj, hi, ?_⟩
-      beta_reduce
-      rw [hm _ (hpos j i hj hi).1, hm _ (hpos j i hj hi).2]
+      (fun i => max 1 (γ i)) := Set.ext fun w => (hCφγ w).trans
+    ⟨fun ⟨j, i, hj, hi, e⟩ => ⟨j, i, ⟨hj, hi⟩, e.trans (he j i hj hi)⟩,
+      fun ⟨j, i, ⟨hj, hi⟩, e⟩ => ⟨j, i, hj, hi, e.trans (he j i hj hi).symm⟩⟩
   rw [hCe] at hmax hC
   have hN₁ := blockShapes_pairCode_one (a := a) (b := b) hab hR hφ' hγ'
   have hN := fun k => blockShapes_pairCode_eq_empty (a := a) (b := b)
@@ -926,33 +940,16 @@ private theorem pos_and_le_iff_of_maximal_isSolid {C : Set (List α)} {φ γ : �
     fun h => hL.2 ⟨hx l i hl hi, h⟩⟩
 
 /-- A function that is, at each positive argument `n`, the least `m` with `F n m` for a
-computable relation `F` is computable (by unbounded search; the value at `0` is a constant). -/
+computable relation `F` is computable; the value at `0` is a constant. -/
 private theorem computable_of_isLeast {F : ℕ → ℕ → Prop}
     (hF : ComputablePred fun p : ℕ × ℕ => F p.1 p.2) {f : ℕ → ℕ}
     (hf : ∀ n, 0 < n → IsLeast {m | F n m} (f n)) : Computable f := by
-  have hF' : ComputablePred fun p : ℕ × ℕ => (p.1 = 0 ∧ p.2 = f 0) ∨ (0 < p.1 ∧ F p.1 p.2) :=
-    ComputablePred.or (Cslib.ForMathlib.ComputablePred.and
-        (ComputablePred.eq Computable.fst (Computable.const 0))
-        (ComputablePred.eq Computable.snd (Computable.const (f 0))))
-      (Cslib.ForMathlib.ComputablePred.and
-        (ComputablePred.nat_lt (Computable.const 0) Computable.fst) hF)
-  have hl : ∀ n, IsLeast {m | (n = 0 ∧ m = f 0) ∨ (0 < n ∧ F n m)} (f n) := by
-    intro n
-    rcases Nat.eq_zero_or_pos n with rfl | hn
-    · exact ⟨Or.inl ⟨rfl, rfl⟩, fun m hm => by
-        rcases hm with ⟨-, rfl⟩ | ⟨h, -⟩
-        exacts [le_rfl, absurd h (lt_irrefl 0)]⟩
-    · exact ⟨Or.inr ⟨hn, (hf n hn).1⟩, fun m hm => by
-        rcases hm with ⟨rfl, -⟩ | ⟨-, h⟩
-        exacts [absurd hn (lt_irrefl 0), (hf n hn).2 h]⟩
-  obtain ⟨c, hc, hcF⟩ := ComputablePred.computable_iff.1 hF'
-  have e : ∀ n m, c (n, m) = true ↔ (n = 0 ∧ m = f 0) ∨ (0 < n ∧ F n m) := fun n m =>
-    (iff_of_eq (congrFun hcF (n, m))).symm
-  refine Partrec.of_eq_tot (Partrec.rfind hc.to₂.partrec₂) fun n => Nat.mem_rfind.2 ⟨?_, ?_⟩
-  · simpa using (e n (f n)).2 (hl n).1
-  · intro m hm
-    have : ¬c (n, m) = true := fun h => absurd ((hl n).2 ((e n m).1 h)) (not_le.2 hm)
-    simpa using this
+  have hg : Computable fun n => f (n + 1) :=
+    Cslib.ForMathlib.Computable.of_isLeast (F := fun n m => F (n + 1) m)
+      (hF.comp ((Computable.succ.comp Computable.fst).pair Computable.snd))
+      fun n => hf (n + 1) n.succ_pos
+  exact (Computable.nat_casesOn Computable.id (Computable.const (f 0))
+    (hg.comp Computable.snd).to₂).of_eq fun n => by cases n <;> rfl
 
 variable [Primcodable α]
 
@@ -960,7 +957,7 @@ variable [Primcodable α]
 private theorem computable_altBlockWord (a b : α) :
     Computable fun q : (ℕ × ℕ) × ℕ × ℕ => altBlockWord a b q.1.1 [q.1.2, q.2.1] q.2.2 := by
   have hrep : ∀ c : α, Primrec fun n : ℕ => replicate n c := fun c =>
-    (Primrec.list_map Primrec.list_range (Primrec₂.const c)).of_eq fun n => by simp [map_const']
+    Cslib.ForMathlib.Primrec.list_replicate.comp Primrec.id (Primrec.const c)
   refine Primrec.to_comp <| (Primrec.list_append.comp (Primrec.list_append.comp
     ((hrep a).comp (Primrec.fst.comp Primrec.fst)) (Primrec.list_append.comp
       ((hrep b).comp (Primrec.snd.comp Primrec.fst)) ((hrep a).comp (Primrec.fst.comp
@@ -969,19 +966,15 @@ private theorem computable_altBlockWord (a b : α) :
 
 /-- A code `C = {a^{φ(j)} b^j a^i b^{γ(i)} | 0 < j, 0 < i}` with computable `φ`, `γ` is recursive:
 a word is compared with the words for all `j, i` up to its length. -/
-theorem computablePred_mem_of_computable {C : Set (List α)} {φ γ : ℕ → ℕ} (hφc : Computable φ)
-    (hγc : Computable γ)
+private theorem computablePred_mem_of_computable {C : Set (List α)} {φ γ : ℕ → ℕ}
+    (hφc : Computable φ) (hγc : Computable γ)
     (hCφγ : ∀ w, w ∈ C ↔ ∃ j i, 0 < j ∧ 0 < i ∧ w = altBlockWord a b (φ j) [j, i] (γ i)) :
     ComputablePred (· ∈ C) := by
   have key : ∀ w, w ∈ C ↔ ∃ j < w.length + 1, ∃ i < w.length + 1,
       0 < j ∧ 0 < i ∧ w = altBlockWord a b (φ j) [j, i] (γ i) := fun w => by
     rw [hCφγ]
-    constructor
-    · rintro ⟨j, i, hj, hi, rfl⟩
-      exact ⟨j, by simp [altBlockWord]; omega, i, by simp [altBlockWord]; omega, hj, hi,
-        rfl⟩
-    · rintro ⟨j, -, i, -, h⟩
-      exact ⟨j, i, h⟩
+    refine ⟨fun ⟨j, i, hj, hi, e⟩ => ⟨j, ?_, i, ?_, hj, hi, e⟩, fun ⟨j, _, i, _, h⟩ => ⟨j, i, h⟩⟩
+    all_goals (simp [e, altBlockWord]; omega)
   have hq : ComputablePred fun r : (List α × ℕ) × ℕ => 0 < r.1.2 ∧ 0 < r.2 ∧
       r.1.1 = altBlockWord a b (φ r.1.2) [r.1.2, r.2] (γ r.2) :=
     Cslib.ForMathlib.ComputablePred.and
@@ -1006,7 +999,7 @@ theorem computablePred_mem_of_computable {C : Set (List α)} {φ γ : ℕ → �
 /-- If a code `C = {a^{φ(j)} b^j a^i b^{γ(i)} | 0 < j, 0 < i}` over distinct letters is recursively
 enumerable, then `φ` is computable: `φ(j)` is read off the first enumerated word of shape
 `(j, 1)`. -/
-theorem computable_of_rePred_mem (hab : a ≠ b) {C : Set (List α)} {φ γ : ℕ → ℕ}
+private theorem computable_of_rePred_mem (hab : a ≠ b) {C : Set (List α)} {φ γ : ℕ → ℕ}
     (hCφγ : ∀ w, w ∈ C ↔ ∃ j i, 0 < j ∧ 0 < i ∧ w = altBlockWord a b (φ j) [j, i] (γ i))
     (hre : REPred (· ∈ C)) : Computable φ := by
   obtain ⟨R, hR, hRC⟩ := REPred.exists_computablePred hre
@@ -1040,33 +1033,31 @@ theorem computable_of_rePred_mem (hab : a ≠ b) {C : Set (List α)} {φ γ : �
     (hψ.comp Computable.snd).to₂).of_eq fun j => by cases j <;> rfl
 
 /-- **[JurgensenKonstantinidis1997, §11, Theorem 11.10(4), pp. 594–595]** Let
-`C = {a^{φ(j)} b^j a^i b^{γ(i)} | 0 < j, 0 < i}` be a maximal solid code in
-`a⁺b⁺ ∪ a⁺b⁺a⁺b⁺` (hence of type `II`). The following are equivalent: `φ` is computable
-(recursive), `γ` is computable, `C` is recursively enumerable, `C` is recursive.
+`C = {a^{φ(j)} b^j a^i b^{γ(i)} | 0 < j, 0 < i}` be a maximal solid code. Solidity alone puts
+`C` in `a⁺b⁺a⁺b⁺` (the exponents are positive), so `C` is of type `II`. The following are
+equivalent: `φ` is computable (recursive), `γ` is computable, `C` is recursively enumerable, `C`
+is recursive.
 
 Only the values `φ(j)`, `γ(i)` for `j, i > 0` enter `C`; the values at `0` are arbitrary and do
 not affect computability. The source refers to [55]; this proof is original. -/
 theorem tfae_computable_of_maximal_isSolid {C : Set (List α)} {φ γ : ℕ → ℕ}
-    (hmax : Maximal IsSolid C) (hC : C ⊆ twoOrFourBlocks a b)
+    (hmax : Maximal IsSolid C)
     (hCφγ : ∀ w, w ∈ C ↔ ∃ j i, 0 < j ∧ 0 < i ∧ w = altBlockWord a b (φ j) [j, i] (γ i)) :
     [Computable φ, Computable γ, REPred (· ∈ C), ComputablePred (· ∈ C)].TFAE := by
-  have hab := ne_of_maximal_isSolid hmax hC
-  obtain ⟨hpos, hgal⟩ := pos_and_le_iff_of_maximal_isSolid hmax hC hCφγ
+  have hab := ne_of_maximal_isSolid hmax (pos_of_isSolid hmax.1 hCφγ).2
+  obtain ⟨hpos, hgal⟩ := pos_and_le_iff_of_maximal_isSolid hmax hCφγ
   have hγl : ∀ i, 0 < i → IsLeast {l | 0 < l ∧ i < φ l} (γ i) := fun i hi =>
     ⟨⟨(hpos i hi).2, (hgal i _ hi (hpos i hi).2).1 le_rfl⟩, fun l ⟨hl, h⟩ => (hgal i l hi hl).2 h⟩
   have hφl : ∀ j, 0 < j → IsLeast {i | 0 < i ∧ j < γ i} (φ j) := fun j hj =>
     ⟨⟨(hpos j hj).1, not_le.1 fun h => lt_irrefl _ ((hgal _ j (hpos j hj).1 hj).1 h)⟩,
       fun i ⟨hi, h⟩ => not_lt.1 fun h' => not_le.2 h ((hgal i j hi hj).2 h')⟩
-  have h12 : Computable φ → Computable γ := fun h =>
-    computable_of_isLeast (F := fun i l => 0 < l ∧ i < φ l)
-    (Cslib.ForMathlib.ComputablePred.and (ComputablePred.nat_lt (Computable.const 0)
-      Computable.snd) (ComputablePred.nat_lt Computable.fst (h.comp Computable.snd))) hγl
-  have h21 : Computable γ → Computable φ := fun h =>
-    computable_of_isLeast (F := fun j i => 0 < i ∧ j < γ i)
-    (Cslib.ForMathlib.ComputablePred.and (ComputablePred.nat_lt (Computable.const 0)
-      Computable.snd) (ComputablePred.nat_lt Computable.fst (h.comp Computable.snd))) hφl
+  have hs : ∀ {f g : ℕ → ℕ}, Computable f → (∀ n, 0 < n → IsLeast {m | 0 < m ∧ n < f m} (g n)) →
+      Computable g := fun h => computable_of_isLeast (Cslib.ForMathlib.ComputablePred.and
+    (ComputablePred.nat_lt (Computable.const 0) Computable.snd)
+    (ComputablePred.nat_lt Computable.fst (h.comp Computable.snd)))
+  have h12 : Computable φ → Computable γ := fun h => hs h hγl
   tfae_have 1 → 2 := h12
-  tfae_have 2 → 1 := h21
+  tfae_have 2 → 1 := fun h => hs h hφl
   tfae_have 1 → 4 := fun hφc => computablePred_mem_of_computable hφc (h12 hφc) hCφγ
   tfae_have 4 → 3 := ComputablePred.to_re
   tfae_have 3 → 1 := computable_of_rePred_mem hab hCφγ
@@ -1109,8 +1100,7 @@ theorem exists_maximal_isSolid_not_rePred (hab : a ≠ b) (hX : ∀ c : α, c = 
       ∃ j i, 0 < j ∧ 0 < i ∧ w = altBlockWord a b (φ j) [j, i] (Nat.find (hunb i)) := fun w =>
     ⟨fun ⟨j, i, h, e⟩ => ⟨j, i, h.1, h.2, e⟩, fun ⟨j, i, hj, hi, e⟩ => ⟨j, i, ⟨hj, hi⟩, e⟩⟩
   refine ⟨_, hmax, fun hre => ?_, fun _ _ => hτ, φ, _, hφ, hγ, hgal, hCφγ⟩
-  have hφc : Computable φ := ((tfae_computable_of_maximal_isSolid hmax
-    (pairCode_subset hR hφ hγ) hCφγ).out 3 1).1 hre
+  have hφc : Computable φ := ((tfae_computable_of_maximal_isSolid hmax hCφγ).out 3 1).1 hre
   refine ComputablePred.halting_problem 0 ((ComputablePred.eq (hφc.comp Computable.encode)
     ((Primrec.nat_add.comp (Primrec.nat_double.comp Primrec.encode)
       (Primrec.const 2)).to_comp)).of_eq fun c => ?_)

@@ -74,13 +74,14 @@ register_result "maximal-solid-codes-two-or-four-blocks-recursive" where
   review := .recorded
   scope := "For letters `a`, `b` (the source's `0`, `1`) of an alphabet with a `Primcodable` \
     instance: Theorem 11.10(4), if `C = {a^{φ(j)} b^j a^i b^{γ(i)} | 0 < j, 0 < i}` is a \
-    maximal solid code (Mathlib's `Maximal IsSolid C`) contained in `a⁺b⁺ ∪ a⁺b⁺a⁺b⁺`, then \
-    `φ` is computable (Mathlib's `Computable`, the source's \"recursive\") iff `γ` is \
-    computable iff `C` is recursively enumerable (`REPred`) iff `C` is recursive \
-    (`ComputablePred`), as a `List.TFAE`. The source's standing assumption that `C` is of type \
-    `II` follows from the form of `C`, and its `j, i ∈ ℕ` are read as positive, as in Theorem \
-    11.8; the values `φ(0)`, `γ(0)` do not enter `C` and are arbitrary. Theorem 11.10(6), over \
-    the alphabet `{a, b}`: there is a maximal solid code in `a⁺b⁺a⁺b⁺` that is not \
+    maximal solid code (Mathlib's `Maximal IsSolid C`), then `φ` is computable (Mathlib's \
+    `Computable`, the source's \"recursive\") iff `γ` is computable iff `C` is recursively \
+    enumerable (`REPred`) iff `C` is recursive (`ComputablePred`), as a `List.TFAE`. \
+    Solidity alone makes the exponents positive, so `C ⊆ a⁺b⁺a⁺b⁺` is not assumed. The \
+    source's standing assumption that `C` is of type `II` follows from the form of `C`, and \
+    its `j, i ∈ ℕ` are read as positive, as in Theorem 11.8; the values `φ(0)`, `γ(0)` do not \
+    enter `C` and are arbitrary. Theorem 11.10(6), over the alphabet `{a, b}`: there is a \
+    maximal solid code in `a⁺b⁺a⁺b⁺` that is not \
     recursively enumerable, and it is of type `II` and of the form \
     `{a^{φ(j)} b^j a^i b^{γ(i)} | 0 < j, 0 < i}` with `γ(i) = min {l > 0 | i < φ(l)}` (the \
     standing assumption of (4)–(6)); the witness `φ(j) = 2j + 1 + [program j halts on input 0]`, \
