@@ -15,7 +15,7 @@ import CslibFrontier.Algorithms.Lean.SpeechCoding.HalfRate.ToneConversion
 -/
 
 register_result "half-rate-tone-conversion" where
-  title := "Project 25 tones converted to full rate: accuracy, and a conflict of the two standards"
+  title := "Project 25 tones converted from half to full rate: accuracy and numbers of harmonics"
   topic := "signal processing"
   original := true
   sources := [
@@ -25,18 +25,20 @@ register_result "half-rate-tone-conversion" where
         Annex J, p. 42" },
     { paper := TIA102BABA,
       theorem := "The pitch code and the number of harmonics (definitions)",
-      locator := "Section 6.1, pp. 23-24" }
+      locator := "Section 5.1, p. 18; Section 6.1, pp. 23-24" }
   ]
   theorems := [
     Cslib.HalfRate.abs_toneParams_sub_le,
     Cslib.HalfRate.abs_decodePitch_toneOmega_sub_le,
     Cslib.HalfRate.toneHarmonicCount_mem_Icc,
-    Cslib.HalfRate.card_toneHarmonicCount_ne,
+    Cslib.HalfRate.ncard_toneHarmonicCount_ne,
     Cslib.HalfRate.harmonicCount_lt_iff
   ]
   corollaries := [
     Cslib.HalfRate.abs_toneParams_sub_le_of_single,
     Cslib.HalfRate.encodePitch_toneOmega_le,
+    Cslib.HalfRate.harmonicCount_decodePitch_toneOmega,
+    Cslib.HalfRate.ncard_hasFrequency,
     Cslib.HalfRate.le_toneHarmonicCount
   ]
   scope := "The tables are Table 9 and Annex J of the half-rate standard, with one correction: \
@@ -46,10 +48,13 @@ register_result "half-rate-tone-conversion" where
     tone. The second says that they are within 43 Hz if the fundamental frequency is that of the \
     full-rate decoder, after the pitch code. The third says that the number of harmonics of \
     equation (66) is at least the number that the full-rate vocoder computes from the same \
-    frequency, and at most two more. The fourth says that there are 154 tones with a frequency \
-    and that the two numbers differ for 70 of them. The fifth says that the harmonic of Annex J \
-    is above the number of the full-rate vocoder exactly for the tones 120 to 122. The \
-    corollaries say that the harmonics of single tones are within 0.05 Hz, that each tone has a \
-    valid pitch code, and that equation (66) gives enough harmonics for each tone. The voicing \
-    decisions, the amplitudes, their quantization and the synthesis of the tones are not \
-    included. The computations are with exact numbers."
+    frequency, and at most two more. The fourth says that the two numbers differ for 70 tones. \
+    The fifth says that the harmonic of Annex J is above the number of the full-rate vocoder \
+    exactly for the tones 120 to 122. The corollaries say that the harmonics of single tones are \
+    within 0.05 Hz, that each tone has a valid pitch code, that the full-rate decoder finds the \
+    number of the full-rate encoder, that there are 154 tones with a frequency, and that equation \
+    (66) gives enough harmonics for each tone. The standard does not say which of the two numbers \
+    the quantizer of the converted frame uses. If it uses its own and not equation (66), only the \
+    tones 120 to 122 are affected. The allocation of the bits, the voicing decisions, the \
+    amplitudes, their quantization and the synthesis of the tones are not included. The \
+    computations are with exact numbers."
