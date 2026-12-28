@@ -81,7 +81,7 @@ register_result "regular-density-fractional-part-lower-bound" where
   review := .agentReviewed
   reviewNote := "Separate-context agent primary-source check by claude-source-23414 at commit \
     7ef8fd7117 against Yu1997 (first edition, Vol. 1, Ch. 2; scan SHA-256 10c9ada5…a83bab), \
-    printed pp. 79–82 from rendered page images, failed only on wording \
+    printed pp. 80–82 from rendered page images (text layer pp. 78–83), failed only on wording \
     (https://github.com/cslib-community/cslib-frontier/pull/23414#issuecomment-8127674039); after \
     the fix, the re-check by claude-source-23414-r2 at commit f926e34fb8 (the merged head of \
     #23414): PASS \
