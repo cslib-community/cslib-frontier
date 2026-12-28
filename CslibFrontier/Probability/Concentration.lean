@@ -327,20 +327,25 @@ theorem exists_samples_avg_close {X Ω : Type*} [Fintype X] [Fintype Ω] [Nonemp
     ∃ rs : Fin T → Ω, ∀ x : X,
       |(∑ t : Fin T, ((F x (rs t)).toNat : ℝ)) / (T : ℝ) -
         ((Finset.univ.filter fun r : Ω => F x r = true).card : ℝ) / (Fintype.card Ω : ℝ)| < δ := by
-  classical
-  let bad (x : X) := Finset.univ.filter fun rs : Fin T → Ω =>
-    δ ≤ |(∑ t : Fin T, ((F x (rs t)).toNat : ℝ)) / (T : ℝ) -
-      ((Finset.univ.filter fun r : Ω => F x r = true).card : ℝ) / (Fintype.card Ω : ℝ)|
-  have hlt : (Finset.univ.biUnion bad).card < (Finset.univ : Finset (Fin T → Ω)).card := by
-    rw [← Nat.cast_lt (α := ℝ), Finset.card_univ, Fintype.card_fun, Fintype.card_fin, Nat.cast_pow]
-    have hle : ((Finset.univ.biUnion bad).card : ℝ) ≤
-        Fintype.card X * (2 * (Fintype.card Ω : ℝ) ^ T * Real.exp (-2 * (T : ℝ) * δ ^ 2)) :=
-      ((Nat.cast_le.mpr Finset.card_biUnion_le).trans_eq (Nat.cast_sum ..)).trans <| by
-        simpa only [bad, Finset.sum_const, Finset.card_univ, nsmul_eq_mul] using
-          Finset.sum_le_sum (s := Finset.univ) fun x _ => card_abs_avg_sub_mean_ge_le (F x) hT hδ
-    nlinarith [pow_pos (Nat.cast_pos.mpr (Fintype.card_pos (α := Ω)) : (0 : ℝ) < Fintype.card Ω) T]
-  obtain ⟨rs, _, hrs⟩ := Finset.exists_mem_notMem_of_card_lt_card hlt
-  exact ⟨rs, fun x => lt_of_not_ge fun hge => hrs (by simpa [bad] using ⟨x, hge⟩)⟩
+  let v (x : X) (r : Ω) : ℝ := 2 * ((F x r).toNat : ℝ) - 1
+  have hv (x : X) (r : Ω) : |v x r| ≤ 1 := by
+    unfold v
+    cases F x r <;> norm_num
+  obtain ⟨rs, hrs⟩ := exists_samples_close hT (uniformOfFintype Ω) v hv
+    (show 0 ≤ 2 * δ by positivity) (by
+      rw [show -((T : ℝ) * (2 * δ) ^ 2) / 2 = -2 * T * δ ^ 2 by ring]
+      exact hunion)
+  refine ⟨rs, fun x => ?_⟩
+  have h := hrs x
+  rw [sum_uniformOfFintype_toReal_mul] at h
+  have hT' : (T : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.ne_of_gt hT)
+  simp only [v, expect_sub_distrib, ← mul_expect, Fintype.expect_const] at h
+  simp only [expect_eq_sum_div_card,
+    sum_sub_distrib, ← mul_sum, sum_const, card_univ, nsmul_eq_mul, Fintype.card_fin, mul_one,
+    sub_div, div_self hT', mul_div_assoc,
+    show ∀ b : Bool, (b.toNat : ℝ) = if b = true then 1 else 0 from fun b => by cases b <;> simp,
+    sum_boole, abs_lt] at h ⊢
+  constructor <;> linarith
 
 end Average
 
