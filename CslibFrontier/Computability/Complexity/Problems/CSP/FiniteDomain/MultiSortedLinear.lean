@@ -210,9 +210,8 @@ theorem pc_linear_decouple_spec {d m : ℕ} [NeZero m] {I : MultiSortedCSP}
     (hw_idem : ∀ a : Fin d, w (fun _ => a) = a)
     (hq : q.IsWNUQuotient d I w)
     (hclass : ∀ x : Fin I.numVars,
-      (Subsingleton (I.domSet d x.val) ∧ q.moduli.getD x.val 0 = 0) ∨
-      (Cslib.Logic.Polymorphism.IdemAlg.IsGoodPC (I.domWNUAlg d w hw_idem hq.2.2.1 x) ∧
-        q.moduli.getD x.val 0 = 0) ∨
+      Subsingleton (I.domSet d x.val) ∨
+      Cslib.Logic.Polymorphism.IdemAlg.IsGoodPC (I.domWNUAlg d w hw_idem hq.2.2.1 x) ∨
       ((q.moduli.getD x.val 0).Prime ∧
         Function.Bijective (fun a : I.domSet d x.val => q.eval x.val a.val.val))) :
     (∀ y ∈ q.quotientSolutionSet d I,
@@ -224,6 +223,7 @@ theorem pc_linear_decouple_spec {d m : ℕ} [NeZero m] {I : MultiSortedCSP}
     (∀ (x₀ : Fin I.numVars) (a₀ : Fin d), a₀ ∈ I.domSet d x₀.val →
       Cslib.Logic.Polymorphism.IdemAlg.IsGoodPC (I.domWNUAlg d w hw_idem hq.2.2.1 x₀) →
       ((I.solutionSet d).Nonempty ↔ ∃ σ ∈ I.solutionSet d, σ x₀ = a₀)) := by
+  have hscope : ∀ c ∈ I.constraints, ∀ x ∈ c.scope, x < I.numVars := fun c hc => (hwf.2.2 c hc).1
   have hlift : ∀ y ∈ q.quotientSolutionSet d I,
       (∀ (x₀ : Fin I.numVars) (a₀ : Fin d), a₀ ∈ I.domSet d x₀.val →
         Cslib.Logic.Polymorphism.IdemAlg.IsGoodPC (I.domWNUAlg d w hw_idem hq.2.2.1 x₀) →
@@ -231,10 +231,11 @@ theorem pc_linear_decouple_spec {d m : ℕ} [NeZero m] {I : MultiSortedCSP}
       (∃ σ ∈ I.solutionSet d, q.projectAssignment d I σ = y) := fun y hy =>
     ⟨fun x₀ a₀ ha₀ hpc₀ =>
       let ⟨σ, hσ, hproj, hpin⟩ :=
-        lift_quotientSolution_with_pc_pin hwf hcc hw_idem hq hclass hy (some ⟨x₀, ⟨a₀, ha₀, hpc₀⟩⟩)
+        lift_quotientSolution_with_pc_pin hscope hcc hw_idem hq hclass hy
+          (some ⟨x₀, ⟨a₀, ha₀, hpc₀⟩⟩)
       ⟨σ, hσ, hproj, hpin x₀ a₀ ha₀ hpc₀ rfl⟩,
     let ⟨σ, hσ, hproj, _⟩ :=
-      lift_quotientSolution_with_pc_pin hwf hcc hw_idem hq hclass hy none
+      lift_quotientSolution_with_pc_pin hscope hcc hw_idem hq hclass hy none
     ⟨σ, hσ, hproj⟩⟩
   refine ⟨hlift, ?_, fun x₀ a₀ ha₀ hpc₀ => ?_⟩
   · exact ⟨fun ⟨σ, hσ⟩ =>
@@ -354,66 +355,70 @@ private example :
     BinaryGcd.modInv
   decide
 
-/-- Non-vacuity witness for `pc_linear_decouple_spec`: a cycle-consistent 2-variable
-`MultiSortedCSP` combining a subsingleton variable (`x₀ ∈ {0}`) with a bijective `ZMod 2`
-prime-linear variable (`x₁ ∈ {0, 1}`) under ternary addition `w` on `Fin 2`. -/
+/-- Non-vacuity witness for `pc_linear_decouple_spec`: a cycle-consistent 3-variable
+`MultiSortedCSP` with a nontrivial ternary constraint `x₀ = 0 ∧ x₁ + x₂ = 1 (mod 2)` combining
+a subsingleton variable `x₀ ∈ {0}` carrying nonzero prime modulus `2` (exercising the absence of a
+`q.moduli.getD x.val 0 = 0` requirement on subsingleton variables) with two bijective `ZMod 2`
+prime-linear variables `x₁, x₂ ∈ {0, 1}` under ternary addition `w` on `Fin 2`. -/
 private example :
-    let I : MultiSortedCSP := ⟨2, [[0], [0, 1]], []⟩
-    let q : LinearQuotientMap := ⟨[0, 2], [[0], [0, 1]]⟩
+    let c : MultiConstraint := ⟨[0, 1, 2], [[0, 0, 1], [0, 1, 0]]⟩
+    let I : MultiSortedCSP := ⟨3, [[0], [0, 1], [0, 1]], [c]⟩
+    let q : LinearQuotientMap := ⟨[2, 2, 2], [[0], [0, 1], [0, 1]]⟩
     (I.solutionSet 2).Nonempty ↔ (solveMultiSortedLinear I q).isSome = true := by
-  let I : MultiSortedCSP := ⟨2, [[0], [0, 1]], []⟩
-  let q : LinearQuotientMap := ⟨[0, 2], [[0], [0, 1]]⟩
+  intro c I q
   let w : (Fin 3 → Fin 2) → Fin 2 := fun a => a 0 + a 1 + a 2
-  have h2 (x : Fin 2) : x = 0 ∨ x = 1 := by fin_cases x <;> [exact .inl rfl; exact .inr rfl]
-  have hdom0 (a : Fin 2) : a ∈ I.domSet 2 0 ↔ a = 0 := by
-    rcases h2 a with rfl | rfl <;> simp [MultiSortedCSP.domSet, I]
-  have hdom1 (a : Fin 2) : a ∈ I.domSet 2 1 := by
-    rcases h2 a with rfl | rfl <;> simp [MultiSortedCSP.domSet, I]
-  have heval1 (a : Fin 2) : q.eval 1 a.val = (a.val : ZMod 2) := by
-    rcases h2 a with rfl | rfl <;> rfl
-  have hwf : I.WellFormed 2 := ⟨rfl, by decide, fun _ h => (List.not_mem_nil h).elim⟩
-  have hw_idem (a : Fin 2) : w (fun _ => a) = a := by fin_cases a <;> rfl
-  have hpoly : I.HasPolymorphism 2 w :=
-    ⟨fun x hx a ha => by
-      match x, hx with
-      | 0, _ => exact (hdom0 _).2 (by
-          simp only [w, (hdom0 _).1 (ha 0), (hdom0 _).1 (ha 1), (hdom0 _).1 (ha 2)]; rfl)
-      | 1, _ => exact hdom1 _,
-     fun _ h => (List.not_mem_nil h).elim⟩
-  have hq : q.IsWNUQuotient 2 I w :=
-    ⟨⟨rfl, fun x hx => by
-        match x, hx with | 0, _ => exact Or.inl rfl | 1, _ => exact Or.inr Nat.prime_two⟩,
-     by decide, hpoly, fun _ h => (List.not_mem_nil h).elim, fun x hx hp a _ => by
-      match x, hx with
-      | 0, _ => exact absurd hp (by decide)
-      | 1, _ =>
-        rw [heval1, Fin.sum_univ_three, heval1, heval1, heval1]
-        rcases h2 (a 0) with h0 | h0 <;> rcases h2 (a 1) with h1 | h1 <;>
-          rcases h2 (a 2) with h2' | h2' <;> simp only [w, h0, h1, h2'] <;> rfl⟩
+  have h0 (a : Fin 2) : a ∈ I.domSet 2 0 ↔ a = 0 := by
+    fin_cases a <;> simp [I, MultiSortedCSP.domSet]
+  have h1 (a : Fin 2) : a ∈ I.domSet 2 1 := by fin_cases a <;> simp [I, MultiSortedCSP.domSet]
+  have h2 (a : Fin 2) : a ∈ I.domSet 2 2 := by fin_cases a <;> simp [I, MultiSortedCSP.domSet]
+  have hrel (t : Fin 3 → Fin 2) : t ∈ c.relSet 2 ↔ t 0 = 0 ∧ t 1 + t 2 = 1 :=
+    (by decide : ∀ a b e : Fin 2,
+      [a.val, b.val, e.val] ∈ [[0, 0, 1], [0, 1, 0]] ↔ a = 0 ∧ b + e = 1) (t 0) (t 1) (t 2)
+  have hsol (b : Fin 2) : (fun i : Fin 3 => ![0, b, 1 - b] i) ∈ I.solutionSet 2 :=
+    ⟨fun | ⟨0, _⟩ => (h0 _).2 rfl | ⟨1, _⟩ => h1 _ | ⟨2, _⟩ => h2 _,
+     fun _ hc' => List.mem_singleton.1 hc' ▸
+      ⟨fun i => by fin_cases i <;> decide, (hrel _).2 ⟨rfl, by fin_cases b <;> rfl⟩⟩⟩
   have hcc : I.IsCycleConsistent 2 :=
-    ⟨⟨fun _ h => (List.not_mem_nil h).elim, fun _ h => (List.not_mem_nil h).elim⟩,
-     fun _ _ _ _ p hp => by
-      cases p with
-      | nil => rfl
-      | cons _ _ => exact (List.not_mem_nil hp.choose_spec.1.1).elim⟩
-  have hclass : ∀ x : Fin I.numVars,
-      (Subsingleton (I.domSet 2 x.val) ∧ q.moduli.getD x.val 0 = 0) ∨
-      (Cslib.Logic.Polymorphism.IdemAlg.IsGoodPC (I.domWNUAlg 2 w hw_idem hq.2.2.1 x) ∧
-        q.moduli.getD x.val 0 = 0) ∨
-      ((q.moduli.getD x.val 0).Prime ∧
-        Function.Bijective (fun a : I.domSet 2 x.val => q.eval x.val a.val.val)) := fun x => by
-    match x with
-    | ⟨0, _⟩ => exact Or.inl ⟨⟨fun a b => Subtype.ext (((hdom0 a.val).1 a.property).trans
-        ((hdom0 b.val).1 b.property).symm)⟩, rfl⟩
-    | ⟨1, _⟩ =>
-      refine Or.inr (Or.inr ⟨Nat.prime_two, fun ⟨a, _⟩ ⟨b, _⟩ hab => Subtype.ext ?_, fun z => ?_⟩)
-      · have hab' : (a.val : ZMod 2) = (b.val : ZMod 2) :=
-          (heval1 a).symm.trans (hab.trans (heval1 b))
-        rcases h2 a with rfl | rfl <;> rcases h2 b with rfl | rfl <;>
-          first | rfl | exact absurd hab' (by decide)
-      · let z' : ZMod 2 := z
-        exact ⟨⟨⟨z'.val, z'.val_lt⟩, hdom1 _⟩,
-          (heval1 ⟨z'.val, z'.val_lt⟩).trans (ZMod.natCast_zmod_val z')⟩
-  exact (pc_linear_decouple_spec hwf hcc hw_idem hq hclass).2.1
+    ⟨⟨fun _ hc' t ht => by
+        obtain rfl := List.mem_singleton.1 hc'
+        exact ⟨fun i => by
+            fin_cases i <;> [exact (h0 _).2 ((hrel t).1 ht).1; exact h1 _; exact h2 _],
+          fun i j h => by fin_cases i <;> fin_cases j <;> first | rfl | exact absurd h (by decide)⟩,
+      fun _ hc' i a ha => by
+        obtain rfl := List.mem_singleton.1 hc'
+        fin_cases i <;> [exact ⟨![0, 0, 1], (hrel _).2 ⟨rfl, rfl⟩, ((h0 a).1 ha).symm⟩;
+          exact ⟨![0, a, 1 - a], (hrel _).2 ⟨rfl, by fin_cases a <;> rfl⟩, rfl⟩;
+          exact ⟨![0, 1 - a, a], (hrel _).2 ⟨rfl, by fin_cases a <;> rfl⟩, rfl⟩]⟩,
+     fun | 0, hx, a, ha, _, hp => ((h0 a).1 ha).symm ▸ mem_pathRel_of_solution (hsol 0) hx hx hp
+         | 1, hx, a, _, _, hp => mem_pathRel_of_solution (hsol a) hx hx hp
+         | 2, hx, a, _, _, hp => (show (1 - (1 - a) : Fin 2) = a by fin_cases a <;> rfl) ▸
+            mem_pathRel_of_solution (hsol (1 - a)) hx hx hp⟩
+  have hpoly : I.HasPolymorphism 2 w :=
+    ⟨fun | 0, _, a, ha => (h0 _).2 (by
+            simp [w, (h0 _).1 (ha 0), (h0 _).1 (ha 1), (h0 _).1 (ha 2)])
+         | 1, _, _, _ => h1 _ | 2, _, _, _ => h2 _,
+     fun _ hc' ts hts => by
+      obtain rfl := List.mem_singleton.1 hc'
+      exact (hrel _).2 ⟨by simp [w, fun k => ((hrel _).1 (hts k)).1],
+       (by decide : ∀ a₀ b₀ a₁ b₁ a₂ b₂ : Fin 2, a₀ + b₀ = 1 → a₁ + b₁ = 1 → a₂ + b₂ = 1 →
+         (a₀ + a₁ + a₂) + (b₀ + b₁ + b₂) = 1) _ _ _ _ _ _
+         ((hrel _).1 (hts 0)).2 ((hrel _).1 (hts 1)).2 ((hrel _).1 (hts 2)).2⟩⟩
+  have hq : q.IsWNUQuotient 2 I w :=
+    ⟨⟨rfl, fun | 0, _ | 1, _ | 2, _ => Or.inr Nat.prime_two⟩, by decide, hpoly,
+     fun c' hc' t ht => (hcc.1.1 c' hc' t ht).1,
+     fun x hx _ a _ => (by decide : ∀ (j : Fin 3) (u : Fin 3 → Fin 2),
+       q.eval j.val (w u).val = ∑ k : Fin 3, q.eval j.val (u k).val) ⟨x, hx⟩ a⟩
+  have hbij {k : ℕ} {f : I.domSet 2 k → ZMod 2} (hf : ∀ a, f a = (a.val.val : ZMod 2))
+      (hd : ∀ a : Fin 2, a ∈ I.domSet 2 k) : Function.Bijective f :=
+    ⟨fun ⟨a, _⟩ ⟨b, _⟩ hab => Subtype.ext (by
+        have h' : (a.val : ZMod 2) = (b.val : ZMod 2) := (hf _).symm.trans (hab.trans (hf _))
+        fin_cases a <;> fin_cases b <;> first | rfl | exact absurd h' (by decide)),
+     fun z => by fin_cases z <;> [exact ⟨⟨0, hd 0⟩, hf _⟩; exact ⟨⟨1, hd 1⟩, hf _⟩]⟩
+  exact (pc_linear_decouple_spec
+    ⟨rfl, by decide, fun _ h => List.mem_singleton.1 h ▸ ⟨by decide, by decide⟩⟩ hcc (by decide) hq
+    fun
+    | ⟨0, _⟩ => Or.inl ⟨fun ⟨a, ha⟩ ⟨b, hb⟩ => Subtype.ext (((h0 a).1 ha).trans ((h0 b).1 hb).symm)⟩
+    | ⟨1, _⟩ => Or.inr (Or.inr ⟨Nat.prime_two, hbij (fun ⟨a, _⟩ => by fin_cases a <;> rfl) h1⟩)
+    | ⟨2, _⟩ => Or.inr (Or.inr ⟨Nat.prime_two, hbij (fun ⟨a, _⟩ => by fin_cases a <;> rfl) h2⟩)).2.1
 
 end Cslib.Complexity.FinCSP
