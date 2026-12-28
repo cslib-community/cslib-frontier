@@ -1,0 +1,211 @@
+/-
+Copyright (c) 2026 Brandon Weeks. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Brandon Weeks
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Checker
+public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.StrategyExtension
+public import CslibFrontier.Algorithms.Lean.Query.BinarySearch
+-- `import all` to evaluate the body of `STNU.isControllable`, which is not exposed, in the example.
+import all CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Checker
+import Mathlib.Data.Fintype.Order
+import Mathlib.Tactic.IntervalCases
+
+/-!
+# The least possibility of failure
+
+Let the possibility profiles of the contingent links take their values in a sequence
+`α 0 ≤ α 1 ≤ ⋯` with `α 0 = ⊥`. For each of the levels `i < L`, the durations of a link with
+possibility above `α i` are those between `lo i` and `hi i`. A higher level leaves fewer durations,
+so if the network with the bounds of one level is dynamically controllable, it is so for every
+higher level below `L`.
+
+`STNU.failureLevel` finds the first such level by bisection, or returns `L` if there is none. It
+calls the program `STNU.isControllable` at most `Nat.log 2 L + 1` times
+(`STNU.failureLevel_eq_eval_and_countQueries_le`). The agent reacts strictly after what it observes,
+as `STNU.isControllable` assumes. The bounds for each level are an input, and `STNU.IsLevelled`
+states that they are the cuts of the profiles.
+
+## Main definitions
+
+* `STNU.withBounds`: the network with other bounds on the durations.
+* `STNU.failureLevel`: the search.
+* `STNU.IsLevelled`: the bounds of the levels are the cuts of the possibility profiles.
+
+## Main results
+
+* `STNU.failureLevel_le_possibility`: no strategy has a smaller possibility of failure than that of
+  the level found.
+* `STNU.exists_possibility_eq_failureLevel`: if the level found is below `L`, some strategy attains
+  its possibility.
+
+## References
+
+* [Klir, *Uncertainty and Information: Foundations of Generalized Information Theory*][Klir2006],
+  Section 5.2, on graded possibilities. The theorems about networks are not in the source.
+-/
+
+public section
+
+namespace Cslib.Algorithms.TemporalNetworks
+
+open Cslib.Order Cslib.Algorithms.Lean Cslib.Query
+
+namespace STNU
+
+variable {V K G : Type*}
+
+/-- The network with other bounds on the durations. -/
+@[expose] def withBounds (N : STNU V K G) (lo hi : K → G) : STNU V K G :=
+  { N with lower := lo, upper := hi }
+
+variable [AddCommGroup G] [LinearOrder G]
+
+/-- Whether a strategy is total does not depend on the bounds. -/
+theorem isTotalStrategy_withBounds {N : STNU V K G} {lo hi : K → G} {σ : (K → G) → V → G}
+    {r : Reaction} : (N.withBounds lo hi).IsTotalStrategy σ r ↔ N.IsTotalStrategy σ r :=
+  ⟨fun h => ⟨h.follows, h.dynamic⟩, fun h => ⟨h.follows, h.dynamic⟩⟩
+
+/-- The result of bisection for the first of the levels `0, …, L - 1` whose bounds make the network
+dynamically controllable, or `L`. Under `IsLevelled` it is this level, or `L` if there is none. -/
+def failureLevel {n m : ℕ} (N : STNU (Fin n) (Fin m) G) (lo hi : ℕ → Fin m → G) (L : ℕ) : ℕ :=
+  lowerBound (fun i => !(N.withBounds (lo i) (hi i)).isControllable) 0 L
+
+/-- The search checks at most `Nat.log 2 L + 1` networks: it is the bisection `lowerBoundQ`, whose
+queries are answered by `isControllable`. -/
+theorem failureLevel_eq_eval_and_countQueries_le {n m : ℕ} (N : STNU (Fin n) (Fin m) G)
+    (lo hi : ℕ → Fin m → G) (L : ℕ) :
+    let oracle {ι : Type} : ProbeQuery ι → ι :=
+      ProbeQuery.oracleOf fun i => !(N.withBounds (lo i) (hi i)).isControllable
+    N.failureLevel lo hi L = (lowerBoundQ 0 L).eval oracle ∧
+      (lowerBoundQ 0 L).countQueries oracle ≤ Nat.log 2 L + 1 :=
+  ⟨by simp [failureLevel], countQueries_lowerBoundQ_le _ 0 L⟩
+
+/-- Possibility profiles `π` with values in the sequence `α`, whose cut above `α i` is given by the
+bounds `lo i` and `hi i` for each level `i < L`. The sequence is nondecreasing and starts at the
+least element, and the bounds of each level below `L` make a well-formed network. The bounds of `N`
+itself play no role. -/
+structure IsLevelled {A : Type*} [CompleteLinearOrder A] (N : STNU V K G) (π : K → G → A)
+    (α : ℕ → A) (lo hi : ℕ → K → G) (L : ℕ) : Prop where
+  monotone : Monotone α
+  bot : α 0 = ⊥
+  mem : ∀ k d, ∃ i, π k d = α i
+  cut : ∀ i < L, ∀ k d, α i < π k d ↔ lo i k ≤ d ∧ d ≤ hi i k
+  wellFormed : ∀ i < L, (N.withBounds (lo i) (hi i)).WellFormed
+
+variable [IsOrderedAddMonoid G] {A : Type*} [CompleteLinearOrder A] {n m L : ℕ}
+  {N : STNU (Fin n) (Fin m) G} {π : Fin m → G → A} {α : ℕ → A} {lo hi : ℕ → Fin m → G}
+
+/-- No strategy meets the requirements for all durations within the bounds of a level before the one
+found, and some strategy does for the level found. -/
+private theorem IsLevelled.spec (h : N.IsLevelled π α lo hi L) :
+    (∀ i < N.failureLevel lo hi L, ∀ σ, N.IsTotalStrategy σ →
+      ¬ {ω | ∀ k, α i < π k (ω k)} ⊆ N.successes σ) ∧
+    (N.failureLevel lo hi L < L →
+      ∃ σ, N.IsTotalStrategy σ ∧ {ω | ∀ k, α (N.failureLevel lo hi L) < π k (ω k)} ⊆
+        N.successes σ) := by
+  have hc {i} (hi' : i < L) : (N.withBounds (lo i) (hi i)).isControllable = true ↔
+      ∃ σ, N.IsTotalStrategy σ ∧ {ω | ∀ k, α i < π k (ω k)} ⊆ N.successes σ := by
+    rw [isControllable_iff (h.wellFormed i hi'),
+      isDynamicallyControllable_iff_exists_isTotalStrategy (h.wellFormed i hi')]
+    simp only [h.cut i hi', isTotalStrategy_withBounds]
+    rfl
+  obtain ⟨-, h₁, h₂, h₃⟩ := lowerBound_spec
+    (fun i => !(N.withBounds (lo i) (hi i)).isControllable) (lo := 0) (hi := L)
+    fun i j _ hij hj => by
+      simp only [Bool.not_eq_true', Bool.eq_false_iff, ne_eq, hc hj, hc (hij.trans_lt hj)]
+      exact mt fun ⟨σ, hσ, hs⟩ =>
+        ⟨σ, hσ, fun ω hω => hs fun k => (h.monotone hij).trans_lt (hω k)⟩
+  rw [Nat.zero_max] at h₁
+  refine ⟨fun i hi' σ hσ hs => ?_, fun hl => (hc hl).mp ?_⟩
+  · have := (hc (hi'.trans_le h₁)).mpr ⟨σ, hσ, hs⟩
+    simpa [this] using h₂ i i.zero_le hi'
+  · simpa [failureLevel] using h₃ _ le_rfl hl
+
+/-- **No strategy does better than the level found**: every strategy for all positive durations
+fails with at least this possibility. -/
+theorem failureLevel_le_possibility (h : N.IsLevelled π α lo hi L) {σ : (Fin m → G) → Fin n → G}
+    (hσ : N.IsTotalStrategy σ) :
+    α (N.failureLevel lo hi L) ≤ possibility π (N.successes σ)ᶜ := by
+  generalize hl : N.failureLevel lo hi L = l
+  cases l with
+  | zero => exact h.bot ▸ bot_le
+  | succ l =>
+    obtain ⟨ω, hω, hf⟩ := Set.not_subset.mp (h.spec.1 l (by omega) σ hσ)
+    refine le_trans (le_iInf fun k => ?_) (possibility_le_iff.mp le_rfl ω hf)
+    obtain ⟨j, hj⟩ := h.mem k (ω k)
+    exact hj ▸ h.monotone (h.monotone.reflect_lt (hj ▸ hω k))
+
+/-- **The level found is attained**: if it is below `L`, some strategy for all positive durations
+fails with exactly this possibility. -/
+theorem exists_possibility_eq_failureLevel (h : N.IsLevelled π α lo hi L)
+    (hl : N.failureLevel lo hi L < L) :
+    ∃ σ, N.IsTotalStrategy σ ∧
+      possibility π (N.successes σ)ᶜ = α (N.failureLevel lo hi L) := by
+  obtain ⟨σ, hσ, hs⟩ := h.spec.2 hl
+  refine ⟨σ, hσ, le_antisymm (possibility_le_iff.mpr fun ω hω => ?_)
+    (failureLevel_le_possibility h hσ)⟩
+  obtain ⟨k, hk⟩ := not_forall.mp fun h' => hω (hs h')
+  exact (iInf_le _ k).trans (not_lt.mp hk)
+
+/-! ### Example
+
+A link that must end within `5` units takes `3` units, possibly `2` to `5`, and less possibly
+`1` to `7`. -/
+
+private def deadline : STNU (Fin 2) (Fin 1) ℤ where
+  req i j := if i = 0 ∧ j = 1 then (5 : ℤ) else ⊤
+  act _ := 0
+  tgt _ := 1
+  lower _ := 1
+  upper _ := 7
+
+private def least (i : ℕ) (_ : Fin 1) : ℤ := if i = 0 then 1 else if i = 1 then 2 else 3
+
+private def greatest (i : ℕ) (_ : Fin 1) : ℤ := if i = 0 then 7 else if i = 1 then 5 else 3
+
+private def profile (_ : Fin 1) (d : ℤ) : Fin 4 :=
+  if d = 3 then 3 else if 2 ≤ d ∧ d ≤ 5 then 2 else if 1 ≤ d ∧ d ≤ 7 then 1 else 0
+
+private def level (i : ℕ) : Fin 4 :=
+  if i = 0 then 0 else if i = 1 then 1 else if i = 2 then 2 else 3
+
+private theorem isLevelled_deadline :
+    deadline.IsLevelled profile level least greatest 3 where
+  monotone i j h := by
+    simp only [level]
+    split_ifs <;> omega
+  bot := rfl
+  mem k d := by
+    simp only [profile]
+    split_ifs
+    exacts [⟨3, rfl⟩, ⟨2, rfl⟩, ⟨1, rfl⟩, ⟨0, rfl⟩]
+  cut i hi k d := by
+    interval_cases i <;> simp only [profile, level, least, greatest] <;> split_ifs <;>
+      simp_all <;> omega
+  wellFormed i hi := by
+    refine ⟨fun k => ?_, fun k => ?_, fun _ _ _ => Subsingleton.elim _ _⟩ <;>
+      interval_cases i <;> simp [withBounds, least, greatest]
+
+/-- The first level that can be controlled is that of the outer durations. -/
+private theorem failureLevel_deadline : deadline.failureLevel least greatest 3 = 1 := by
+  have h₀ : (deadline.withBounds (least 0) (greatest 0)).isControllable = false := by
+    decide +kernel
+  have h₁ : (deadline.withBounds (least 1) (greatest 1)).isControllable = true := by
+    decide +kernel
+  simp [failureLevel, lowerBound, h₀, h₁]
+
+/-- So the best strategy misses the deadline with the possibility of the outer durations. -/
+private example : ∃ σ, deadline.IsTotalStrategy σ ∧
+    possibility profile (deadline.successes σ)ᶜ = 1 := by
+  have := exists_possibility_eq_failureLevel isLevelled_deadline
+    (by simp [failureLevel_deadline])
+  rwa [failureLevel_deadline] at this
+
+end STNU
+
+end Cslib.Algorithms.TemporalNetworks
