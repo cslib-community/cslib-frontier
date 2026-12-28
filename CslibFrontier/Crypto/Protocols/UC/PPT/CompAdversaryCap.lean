@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.LinearReplyComposition
+import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -31,10 +32,20 @@ Both state lengths therefore stay below a polynomial, which bounds every reply o
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.queriesSatisfy_of_cost`: every external query of a
+  `WordInterface.requestCost`-bounded program has encoded request length at most the budget.
+* `Cslib.Crypto.Protocols.UC.repliesFitOn_of_queriesSatisfy_inv`: invariant-carrying `RepliesFitOn`
+  induction along a `QueriesSatisfy` predicate.
+* `Cslib.Crypto.Protocols.UC.queriesSatisfy_liftAdversary_of_inv`: invariant-carrying
+  `QueriesSatisfy` transport through `liftAdversary`.
 * `Cslib.Crypto.Protocols.UC.repliesFitOn_compSim_of_pot`: reachable reply bound for a composed
   machine from per-activation bounds on two arbitrary state potentials.
 * `Cslib.Crypto.Protocols.UC.Computational.adversaryCap_compSim_of_cost`:
   `Computational.AdversaryCap` for `compSim D A`.
+* `Cslib.Crypto.Protocols.UC.Computational.execCap_of_cost`,
+  `Cslib.Crypto.Protocols.UC.isPPT_exec_of_cost`: protocol-agnostic `Computational.ExecCap` and
+  closed strict-PPT output law from `Protocol.IsPPT`, `Adversary.IsPPT`,
+  `AdversaryRequestCostBounded`, and `HasPolyRequestCost` (no steadiness required).
 
 This is library infrastructure for this library's static-corruption, pull-based word-port UC model,
 not a statement about interactive Turing machine UC. Removing the request-cost restrictions is
@@ -46,6 +57,107 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Probability Cslib.Probability.ControlTime Turing.MultiTapeTM
+
+/-- Every external query of a `WordInterface.requestCost`-bounded program has encoded request
+length at most the cost budget `B`. -/
+theorem queriesSatisfy_of_cost {ι α : Type} {J : ι → Type} (iJ : WordInterface J)
+    {prog : ProbOracleComp J α} {B : ℕ}
+    (hB : OracleComp.IsCostBounded iJ.requestCost prog B) :
+    prog.QueriesSatisfy fun q => (iJ.request q).length ≤ B := by
+  induction hB with
+  | pure _ _ => exact .pure _
+  | liftBind op _ k _ ih =>
+    refine OracleComp.QueriesSatisfy.liftBind_iff.mpr
+      ⟨?_, fun u => (ih u).mono fun _ hq => hq.trans (Nat.le_add_right k _)⟩
+    cases op with
+    | inl _ => trivial
+    | inr _ => exact Nat.le_of_succ_le (Nat.le_add_left _ k)
+
+/-- Invariant-carrying `RepliesFitOn` induction along a `QueriesSatisfy` predicate `qPred`: if
+every supported step from an `inv`-state on a `qPred`-query replies within `L` bits and preserves
+`inv`, then every reachable reply along `prog` fits `L`. -/
+theorem repliesFitOn_of_queriesSatisfy_inv {ιI ιJ α σ : Type}
+    {I : ιI → Type} {J : ιJ → Type} {m : Machine I J}
+    {iI : WordInterface I} {iJ : WordInterface J} {b L : ℕ}
+    (o : iI.Channel × List Bool → StateT σ PMF (List Bool))
+    (qPred : ιJ → Prop) (inv : m.State → Prop)
+    (hstep : ∀ q s t (r : J q) (s' : m.State) (t' : σ), qPred q → inv s →
+      ((r, s'), t') ∈ (ProbOracleComp.runWith o
+        (ProbOracleComp.lowerWith iI b ((m.handle q).run s)) t).support →
+      (iJ.reply q r).length ≤ L ∧ inv s')
+    (prog : ProbOracleComp J α) (hprog : prog.QueriesSatisfy qPred)
+    (s : m.State) (hs : inv s) (t : σ) :
+    RepliesFitOn m iI iJ b L o prog s t := by
+  induction prog generalizing s t with
+  | pure a => exact .pure a s t
+  | liftBind op _ ih =>
+    obtain ⟨hq, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hprog
+    cases op with
+    | inl _ => exact .coin fun u => ih u (hcont u) s hs t
+    | inr q =>
+      exact .query (fun ⟨⟨r, s'⟩, t'⟩ hx => (hstep q s t r s' t' hq hs hx).1)
+        (fun ⟨⟨r, s'⟩, t'⟩ hx => ih r (hcont r) s' (hstep q s t r s' t' hq hs hx).2 t')
+
+/-- Invariant-carrying `QueriesSatisfy` transport through `liftAdversary`: generalizes
+`queriesSatisfy_liftAdversary_runFrom` to adversary handlers whose outgoing network queries satisfy
+`outPred (.inr ·)` under a reachable state invariant `inv` and caller query predicate `qPred`. -/
+theorem queriesSatisfy_liftAdversary_of_inv {n : ℕ} {In Out NQ NR Q R α : Type}
+    (M : Machine (netSpec NQ NR) (netSpec Q R)) (inv : M.State → Prop)
+    (qPred : (Fin n × In) ⊕ Q → Prop) (outPred : (Fin n × In) ⊕ NQ → Prop)
+    (hparty : ∀ pq, qPred (.inl pq) → outPred (.inl pq))
+    (hstep : ∀ qc s, qPred (.inr qc) → inv s →
+      (((M.handle qc).run s).QueriesSatisfy fun nq => outPred (.inr nq)) ∧
+      ∀ y ∈ OracleComp.support ((M.handle qc).run s), inv y.2)
+    (prog : ProbOracleComp (execSpec n In Out Q R) α) (hprog : prog.QueriesSatisfy qPred)
+    (s : M.State) (hs : inv s) :
+    ((liftAdversary (n := n) (In := In) (Out := Out) M).runFrom prog s).QueriesSatisfy outPred := by
+  classical
+  induction prog using OracleComp.induction generalizing s with
+  | pure a =>
+    exact (Machine.runFrom_pure (liftAdversary (n := n) (In := In) (Out := Out) M) a s).symm ▸
+      .pure _
+  | query_bind q cont ih =>
+    obtain ⟨hq, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hprog
+    rw [PFunctor.FreeM.bind_eq_bind]
+    let LA := liftAdversary (n := n) (In := In) (Out := Out) M
+    let sL : LA.State := s
+    change ProbOracleComp.QueriesSatisfy outPred (LA.runFrom (OracleComp.query q >>= cont) sL)
+    rw [Machine.runFrom_bind LA (OracleComp.query q) cont sL]
+    rcases q with m' | (pq | qc)
+    · have hsmp : LA.runFrom (OracleComp.query (Sum.inl m')) sL =
+          (fun a => (a, sL)) <$> ProbOracleComp.sample (.unifFin m') :=
+        Machine.runFrom_sample LA (.unifFin m') sL
+      rw [hsmp, bind_map_left]
+      exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun u => ih u (hcont u) s hs
+    · have hL : LA.runFrom (OracleComp.query (Sum.inr (.inl pq))) sL =
+          (fun a => (a, sL)) <$> ProbOracleComp.query (Sum.inl pq) :=
+        (Machine.runFrom_query LA (.inl pq) sL).trans (liftAdversary_handle_inl M pq s)
+      rw [hL, bind_map_left]
+      exact (ProbOracleComp.QueriesSatisfy.query (hparty pq hq)).bind fun u => ih u (hcont u) s hs
+    · have hR : LA.runFrom (OracleComp.query (Sum.inr (.inr qc))) sL =
+          Machine.liftRightProgram (partySpec n In Out) ((M.handle qc).run s) :=
+        Machine.runFrom_query LA (.inr qc) sL
+      rw [hR]
+      obtain ⟨hqs, hinv⟩ := hstep qc s hq hs
+      let cost : ℕ ⊕ (Fin n × In) ⊕ NQ → ℕ :=
+        fun op => if Sum.elim (fun _ => True) outPred op then 0 else 1
+      have hlift : (Machine.liftRightProgram (partySpec n In Out)
+          ((M.handle qc).run s)).QueriesSatisfy outPred :=
+        OracleComp.IsCostBounded.interpret (cost := fun op =>
+            if Sum.elim (fun _ => True) (fun nq => outPred (.inr nq)) op then 0 else 1)
+          (fun
+            | .inl k => by
+              simpa [OracleComp.sumHandler, cost] using
+                OracleComp.IsCostBounded.query (cost := cost)
+                  (spec := probOracleSpec (protocolSpec n In Out NQ NR)) (Sum.inl k)
+            | .inr nq => by
+              exact OracleComp.IsCostBounded.query (cost := cost)
+                (spec := probOracleSpec (protocolSpec n In Out NQ NR)) (Sum.inr (.inr nq)))
+          hqs
+      refine OracleComp.IsCostBounded.bind_on_support hlift fun y hy => ih y.1 (hcont y.1) y.2 ?_
+      simp only [Machine.liftRightProgram, OracleComp.support,
+        OracleComp.supportWith_interpret] at hy
+      exact hinv y (OracleComp.supportWith_mono (fun _ _ _ => Set.mem_univ _) _ hy)
 
 /-- Potential-based reachable reply bound for a caller `A` composed with a callee `D` (library
 theorem, no cited result). While `potD ≤ Smax_D`, each step of `D` on a request of cost at most `M`
@@ -247,6 +359,47 @@ theorem Computational.adversaryCap_compSim_of_cost {n : ℕ} {In Out NQ₁ NR₁
     refine hst.mono ((hcdM (⟨e.secParam, 0, C⟩, control.query q)).trans
       (Nat.mul_le_mul_left cM (Nat.pow_le_pow_left ?_ dM)))
     enc_len [encPPTParam_apply, encPPTParamFields]
+
+/-- Library theorem (no cited result): any strict-PPT protocol `π` paired with any strict-PPT,
+`AdversaryRequestCostBounded` adversary `A` and `HasPolyRequestCost` environment `Z` satisfies
+`Computational.ExecCap`, without requiring `SteadyAdversaryAdmissible` or `Environment.IsPPT`.
+Efficient corruption routing requires `hparty` (discharged for `WordPort.party input` by
+`WordPort.computable_partyIndex`). -/
+theorem Computational.execCap_of_cost {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+    (party : WordPort (Fin n × In) (Option Out))
+    (net : WordPort NetQ NetR) (control : WordPort AdvQ AdvR)
+    (hparty : ComputableInPolyTime (fun w => (party.queryDecoder.decode w).1)
+      encBits (encFinite (Fin n)))
+    {π : Protocol n In Out NetQ NetR} (hπ : π.IsPPT party net)
+    {A : ExecAdversary n In Out NetQ NetR AdvQ AdvR}
+    (hA : A.IsPPT (WordPort.sum party net) control)
+    (hA_cost : AdversaryRequestCostBounded (WordPort.sum party net) control A)
+    (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR)
+    (hZ : HasPolyRequestCost party control Z) :
+    Computational.ExecCap party net control π A C Z :=
+  ⟨(hA.liftAdversary (party := party)).replyCapOn_of_cost C Z hZ,
+    (hπ.corruptRouter hparty).replyCapOn_of_cost C (absorbAdversary C A Z)
+      (hasPolyRequestCost_absorbAdversary party (WordPort.sum party net) control hA_cost C Z hZ)⟩
+
+/-- Library theorem (no cited result): the untruncated UC execution of any strict-PPT protocol `π`,
+strict-PPT `AdversaryRequestCostBounded` adversary `A`, and strict-PPT `HasPolyRequestCost`
+environment `Z` is uniform strict PPT in `(1^κ, z)` via `isPPT_exec_of_reachable` and
+`Computational.execCap_of_cost`, without requiring `SteadyAdversaryAdmissible` or global reply
+bounds. -/
+theorem isPPT_exec_of_cost {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+    {party : WordPort (Fin n × In) (Option Out)}
+    {net : WordPort NetQ NetR} {control : WordPort AdvQ AdvR}
+    (hparty : ComputableInPolyTime (fun w => (party.queryDecoder.decode w).1)
+      encBits (encFinite (Fin n)))
+    {π : Protocol n In Out NetQ NetR} (hπ : π.IsPPT party net)
+    {A : ExecAdversary n In Out NetQ NetR AdvQ AdvR}
+    (hA : A.IsPPT (WordPort.sum party net) control)
+    (hA_cost : AdversaryRequestCostBounded (WordPort.sum party net) control A)
+    (C : Finset (Fin n)) {Z : Environment n In Out AdvQ AdvR}
+    (hZ : Z.IsPPT party control) (hZ_cost : HasPolyRequestCost party control Z) :
+    IsPPT encBool (fun κ z => exec π A C Z κ z) :=
+  let cap := Computational.execCap_of_cost party net control hparty hπ hA hA_cost C Z hZ_cost
+  isPPT_exec_of_reachable hparty hπ hA hZ C cap.1 cap.2
 
 end Cslib.Crypto.Protocols.UC
 

@@ -15,7 +15,6 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Steps
 import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
 import CslibFrontier.Crypto.Protocols.UC.PPT.LinearReplyComposition
-import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -82,11 +81,13 @@ machine UC theorem of [CanettiFischlin2001] / [Canetti2020]:
   without requiring `SigmaZKSecurity`, `Negligible`, `SteadyAdversaryAdmissible`,
   `SigmaZKAdversaryAdmissible`, or `AdversaryRequestCostBounded` (absorbing `A` into `Z` via
   `exec_compSim` and `Environment.IsPPT.absorbAdversary_of_reachable` under `SigmaZKSendsBounded`).
-  `isPPT_real_exec_sigmaZK_execCut` takes an explicit `Protocol.IsPPT` certificate for
+  `isPPT_real_exec_sigmaZK_of_len` takes an explicit `Protocol.IsPPT` certificate for
   `sigmaZKProtocol` (since `SigmaZKParams` carries no prover-state encoding or prover-efficiency
-  certificate) and `AdversaryRequestCostBounded` on `A` without steadiness; callers with
-  `PolynomiallyBounded` prover/challenge length bounds and only `SigmaZKSendsBounded` can instead
-  feed `execCap_sigmaZKProtocol_of_len` directly to `isPPT_exec_of_reachable`.
+  certificate) together with `PolynomiallyBounded` prover/challenge length bounds and
+  `SigmaZKSendsBounded` on `A`, dropping both steadiness and `AdversaryRequestCostBounded`; callers
+  that already have `AdversaryRequestCostBounded` without length bounds can use the generic
+  `Computational.execCap_of_cost` and `isPPT_exec_of_cost` in
+  `CslibFrontier/Crypto/Protocols/UC/PPT/CompAdversaryCap.lean`.
 
 ## Main definitions
 
@@ -117,11 +118,9 @@ machine UC theorem of [CanettiFischlin2001] / [Canetti2020]:
   `sigmaZKSim` (from `PolynomiallyBounded` output-length bounds alone, no `SigmaZKParams.IsPPT`)
   and `compSim (sigmaZKSim cfg simComp) A` (without steadiness or `[Finite X]`).
 * `Cslib.Crypto.Protocols.UC.protocolCap_sigmaZKProtocol_of_len`,
-  `Cslib.Crypto.Protocols.UC.execCap_sigmaZKProtocol_of_len`,
-  `Cslib.Crypto.Protocols.UC.execCap_sigmaZKProtocol_of_cost`: real-side caps for `sigmaZKProtocol`
-  either from `PolynomiallyBounded` output-length bounds plus `SigmaZKSendsBounded` (no
-  `Protocol.IsPPT` or `AdversaryRequestCostBounded`) or from `Protocol.IsPPT` plus
-  `AdversaryRequestCostBounded` (no steadiness).
+  `Cslib.Crypto.Protocols.UC.execCap_sigmaZKProtocol_of_len`: real-side caps for `sigmaZKProtocol`
+  from `PolynomiallyBounded` output-length bounds plus `SigmaZKSendsBounded` (no `Protocol.IsPPT`
+  or `AdversaryRequestCostBounded`).
 * `Cslib.Crypto.Protocols.UC.sigmaZK_execCut_dummy_witness`,
   `Cslib.Crypto.Protocols.UC.sigmaZK_execCut_witness`,
   `Cslib.Crypto.Protocols.UC.sigmaZK_emulatesOn_execCut_admissible`,
@@ -130,8 +129,8 @@ machine UC theorem of [CanettiFischlin2001] / [Canetti2020]:
   parallel-repetition emulation (no `[Finite X]`).
 * `Cslib.Crypto.Protocols.UC.isPPT_ideal_exec_sigmaZK_dummy_execCut`,
   `Cslib.Crypto.Protocols.UC.isPPT_ideal_exec_sigmaZK_execCut`,
-  `Cslib.Crypto.Protocols.UC.isPPT_real_exec_sigmaZK_execCut`: uniform closed strict-PPT output laws
-  in `(1^κ, z)` without `SteadyAdversaryAdmissible`.
+  `Cslib.Crypto.Protocols.UC.isPPT_real_exec_sigmaZK_of_len`: uniform closed strict-PPT output laws
+  in `(1^κ, z)` without `SteadyAdversaryAdmissible` or `AdversaryRequestCostBounded`.
 
 ## References
 
@@ -232,100 +231,6 @@ private theorem length_zkPartyPort_reply_le (decX : Decoder encX) (decW : Decode
   · have := hx x rfl
     dsimp only [zkPartyPort, WordPort.party, zkInputPort]
     enc_len [Function.Embedding.trans_apply, Equiv.coe_toEmbedding, Equiv.coe_fn_mk]
-
-private theorem queriesSatisfy_of_cost {ι α : Type} {J : ι → Type} (iJ : WordInterface J)
-    {prog : ProbOracleComp J α} {B : ℕ}
-    (hB : OracleComp.IsCostBounded iJ.requestCost prog B) :
-    prog.QueriesSatisfy fun q => (iJ.request q).length ≤ B := by
-  induction prog generalizing B with
-  | pure _ => exact .pure _
-  | liftBind op _ ih =>
-    obtain ⟨hle, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hB
-    refine OracleComp.QueriesSatisfy.liftBind_iff.mpr ⟨?_, fun u =>
-      (ih u (hcont u)).mono fun _ hq => hq.trans (Nat.sub_le _ _)⟩
-    cases op with
-    | inl _ => trivial
-    | inr _ => exact Nat.le_of_succ_le hle
-
-private theorem repliesFitOn_of_queriesSatisfy_inv {ιI ιJ α σ : Type}
-    {I : ιI → Type} {J : ιJ → Type} {m : Machine I J}
-    {iI : WordInterface I} {iJ : WordInterface J} {b L : ℕ}
-    (o : iI.Channel × List Bool → StateT σ PMF (List Bool))
-    (qPred : ιJ → Prop) (inv : m.State → Prop)
-    (hstep : ∀ q s t (x : (J q × m.State) × σ), qPred q → inv s →
-      x ∈ (ProbOracleComp.runWith o
-        (ProbOracleComp.lowerWith iI b ((m.handle q).run s)) t).support →
-      (iJ.reply q x.1.1).length ≤ L ∧ inv x.1.2)
-    (prog : ProbOracleComp J α) (hprog : prog.QueriesSatisfy qPred)
-    (s : m.State) (hs : inv s) (t : σ) :
-    RepliesFitOn m iI iJ b L o prog s t := by
-  induction prog generalizing s t with
-  | pure a => exact .pure a s t
-  | liftBind op _ ih =>
-    obtain ⟨hq, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hprog
-    cases op with
-    | inl _ => exact .coin fun u => ih u (hcont u) s hs t
-    | inr q =>
-      exact .query (fun x hx => (hstep q s t x hq hs hx).1)
-        (fun x hx => ih x.1.1 (hcont x.1.1) x.1.2 (hstep q s t x hq hs hx).2 x.2)
-
-private theorem queriesSatisfy_liftAdversary_of_inv {n : ℕ} {In Out NQ NR Q R α : Type}
-    (M : Machine (netSpec NQ NR) (netSpec Q R)) (inv : M.State → Prop)
-    (qPred : (Fin n × In) ⊕ Q → Prop) (outPred : (Fin n × In) ⊕ NQ → Prop)
-    (hparty : ∀ pq, qPred (.inl pq) → outPred (.inl pq))
-    (hstep : ∀ qc s, qPred (.inr qc) → inv s →
-      (((M.handle qc).run s).QueriesSatisfy fun nq => outPred (.inr nq)) ∧
-      ∀ y ∈ OracleComp.support ((M.handle qc).run s), inv y.2)
-    (prog : ProbOracleComp (execSpec n In Out Q R) α) (hprog : prog.QueriesSatisfy qPred)
-    (s : M.State) (hs : inv s) :
-    ((liftAdversary (n := n) (In := In) (Out := Out) M).runFrom prog s).QueriesSatisfy outPred := by
-  classical
-  induction prog using OracleComp.induction generalizing s with
-  | pure a =>
-    exact (Machine.runFrom_pure (liftAdversary (n := n) (In := In) (Out := Out) M) a s).symm ▸
-      .pure _
-  | query_bind q cont ih =>
-    obtain ⟨hq, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hprog
-    rw [PFunctor.FreeM.bind_eq_bind]
-    let LA := liftAdversary (n := n) (In := In) (Out := Out) M
-    let sL : LA.State := s
-    change ProbOracleComp.QueriesSatisfy outPred (LA.runFrom (OracleComp.query q >>= cont) sL)
-    rw [Machine.runFrom_bind LA (OracleComp.query q) cont sL]
-    rcases q with m' | (pq | qc)
-    · have hsmp : LA.runFrom (OracleComp.query (Sum.inl m')) sL =
-          (fun a => (a, sL)) <$> ProbOracleComp.sample (.unifFin m') :=
-        Machine.runFrom_sample LA (.unifFin m') sL
-      rw [hsmp, bind_map_left]
-      exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun u => ih u (hcont u) s hs
-    · have hL : LA.runFrom (OracleComp.query (Sum.inr (.inl pq))) sL =
-          (fun a => (a, sL)) <$> ProbOracleComp.query (Sum.inl pq) :=
-        (Machine.runFrom_query LA (.inl pq) sL).trans (liftAdversary_handle_inl M pq s)
-      rw [hL, bind_map_left]
-      exact (ProbOracleComp.QueriesSatisfy.query (hparty pq hq)).bind fun u => ih u (hcont u) s hs
-    · have hR : LA.runFrom (OracleComp.query (Sum.inr (.inr qc))) sL =
-          Machine.liftRightProgram (partySpec n In Out) ((M.handle qc).run s) :=
-        Machine.runFrom_query LA (.inr qc) sL
-      rw [hR]
-      obtain ⟨hqs, hinv⟩ := hstep qc s hq hs
-      let cost : ℕ ⊕ (Fin n × In) ⊕ NQ → ℕ :=
-        fun op => if Sum.elim (fun _ => True) outPred op then 0 else 1
-      have hlift : (Machine.liftRightProgram (partySpec n In Out)
-          ((M.handle qc).run s)).QueriesSatisfy outPred :=
-        OracleComp.IsCostBounded.interpret (cost := fun op =>
-            if Sum.elim (fun _ => True) (fun nq => outPred (.inr nq)) op then 0 else 1)
-          (fun
-            | .inl k => by
-              simpa [OracleComp.sumHandler, cost] using
-                OracleComp.IsCostBounded.query (cost := cost)
-                  (spec := probOracleSpec (protocolSpec n In Out NQ NR)) (Sum.inl k)
-            | .inr nq => by
-              exact OracleComp.IsCostBounded.query (cost := cost)
-                (spec := probOracleSpec (protocolSpec n In Out NQ NR)) (Sum.inr (.inr nq)))
-          hqs
-      refine OracleComp.IsCostBounded.bind_on_support hlift fun y hy => ih y.1 (hcont y.1) y.2 ?_
-      simp only [Machine.liftRightProgram, OracleComp.support,
-        OracleComp.supportWith_interpret] at hy
-      exact hinv y (OracleComp.supportWith_mono (fun _ _ _ => Set.mem_univ _) _ hy)
 
 private theorem queryPayloadPred_of_len (decX : Decoder encX) (decW : Decoder encW)
     (decT : Decoder encT) (decE : Decoder encE) (decZ : Decoder encZ) {M : ℕ}
@@ -936,8 +841,9 @@ private theorem protocolCap_fzkMembership_sigmaZKSim_of_queries (cfg : SigmaZKPa
   refine repliesFitOn_of_queriesSatisfy_inv oracle
     (fzkQueryStmtBounded encX (M (e.secParam, e.aux)))
     (fun s : ZKState X => ∀ x, s.stmt = some x → (encX x).length ≤ M (e.secParam, e.aux))
-    (fun q s _ x hq hs hx => fzkMembership_step_bounds cfg.rel decX decW e.secParam C
-      (M (e.secParam, e.aux)) e.replyBound q s x.1 hq hs (ProbOracleComp.mem_support_of_mem _ hx))
+    (fun q s _ r s' _ hq hs hx => fzkMembership_step_bounds cfg.rel decX decW e.secParam C
+      (M (e.secParam, e.aux)) e.replyBound q s (r, s') hq hs
+      (ProbOracleComp.mem_support_of_mem _ hx))
     _ ?_ _ (fun _ h => nomatch h) sO
   change ((ProbOracleComp.sample (pure ({} : SigmaZKSimState X T E Z)) >>= fun sS =>
     Prod.fst <$> (liftAdversary (n := 2) (In := ZKInput X W) (Out := ZKOutput X)
@@ -985,41 +891,21 @@ private theorem execCap_fzkMembership_sigmaZKSim_of_bounds (cfg : SigmaZKParams 
     (m := liftAdversary (sigmaZKSim cfg simComp e.secParam C)) oracle
     (realExecPayloadPred encX encW encT encE (M (e.secParam, e.aux)))
     (fun s => SimRel SB ⟨e.secParam, e.replyBound, C⟩ (M (e.secParam, e.aux)) {} s)
-    (fun q s _ x hq hs hx => ?_) _ (hZ e.secParam e.aux) {} (SimRel.refl _ _ _ _) sO
+    (fun q s _ r s' _ hq hs hx => ?_) _ (hZ e.secParam e.aux) {} (SimRel.refl _ _ _ _) sO
   have hy := ProbOracleComp.mem_support_of_mem oracle hx
   rcases q with pq | nq
   · obtain ⟨w, hw⟩ := mem_support_lowerWith_liftAdversary_inl party idealN
       (sigmaZKSim cfg simComp e.secParam C) e.replyBound pq s hy
-    rw [hw]
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hw
     exact ⟨((hpLe ⟨e.secParam, e.replyBound, C⟩ pq w).trans (hcP _)).trans
       (Nat.le_add_right _ _), hs⟩
   · have hy' := (support_lowerWith_liftRightProgram (WordInterface.net party)
       (WordInterface.net idealN) e.replyBound
       (((sigmaZKSim cfg simComp e.secParam C).handle nq).run s)).subset hy
     obtain ⟨hrel, hlen⟩ := simStep_bounds decT decE decZ SB ⟨e.secParam, e.replyBound, C⟩
-      (M (e.secParam, e.aux)) nq hq s x.1 hy'
+      (M (e.secParam, e.aux)) nq hq s (r, s') hy'
     exact ⟨(hlen.trans (length_encSimState_of_rel (hs.trans hrel))).trans
       (Nat.le_add_left _ _), hs.trans hrel⟩
-
-private noncomputable def simBoundsOfIsPPT {cfg : SigmaZKParams W X T E Z}
-    {simComp : ℕ → X → E → ProbComp (T × Z)} (decX : Decoder encX) (decW : Decoder encW)
-    (h : cfg.IsPPT simComp encX encT encE encZ) :
-    SimBounds cfg simComp decX decW encT encE encZ :=
-  have hc := h.sampleChallenge.length_le
-  have hsim : IsPPTOn (encProd encUnary (encProd encX encE)) (encProd encT encZ)
-      (fun p => simComp p.1 p.2.1 p.2.2) :=
-    h.sim.congr_enc (fun p => ⟨p.1, p.2.1, p.2.2⟩) (fun _ => rfl) fun _ => by
-      rw [ProbComp.eval_map, PMF.map_comp]
-      rfl
-  have hs := hsim.length_le
-  have hx :=
-    (zkIdealNetPort decX decW).replyDecoder.computableInPolyTime.polyBounded_length.exists_le
-  { cc := hc.choose, dc := hc.choose_spec.choose
-    hc := fun κ e he => by simpa using hc.choose_spec.choose_spec κ e he
-    cs := hs.choose, ds := hs.choose_spec.choose
-    hs := fun κ x e tz htz => hs.choose_spec.choose_spec (κ, x, e) tz htz
-    cx := hx.choose, dx := hx.choose_spec.choose
-    hx := hx.choose_spec.choose_spec }
 
 /-- Ideal-side `Computational.ExecCap` for `sigmaZKSim cfg simComp` against
 `(fzkMembership cfg.rel).toProtocol` from `PolynomiallyBounded` (not necessarily computable)
@@ -1308,17 +1194,19 @@ theorem protocolCap_sigmaZKProtocol_of_len {AdvQ AdvR : Type} (cfg : SigmaZKPara
     (m := corruptRouter C (sigmaZKProtocol cfg e.secParam C)) oracle
     (realExecPayloadPred encX encW encT encE (M (e.secParam, e.aux)))
     (realStateInv cfg encX encW encT encE encZ e.secParam (M (e.secParam, e.aux)) (ME e) (MT e)
-      (MZ e)) (fun q s _ x hq hs hx => ?_) _ (hAZ e.secParam e.aux)
+      (MZ e)) (fun q s _ r s' _ hq hs hx => ?_) _ (hAZ e.secParam e.aux)
     ((.idle, .idle), .idle) ⟨trivial, trivial, trivial⟩ sO
   rw [runWith_lowerWith_empty, PMF.mem_support_map_iff] at hx
-  rcases hx with ⟨y, hy, rfl⟩
+  rcases hx with ⟨⟨_, _⟩, hy, heq⟩
+  cases heq
   refine realStep_bounds cfg decX decW decT decE decZ e.secParam C (ME := ME e) (le_max_left _ _)
     (fun ch hch => ((hCh _ ch hch).trans (hcE _)).trans (le_max_right _ _))
     (fun w x ts hR hx hw hts => ((hCom _ w x ts hR hts).trans (hcT _)).trans
       (Nat.mul_le_mul_left cT (Nat.pow_le_pow_left (by omega) dT)))
     (fun w x ts ch hR hx hw hch hts => ((hResp _ w x ts ch hR hts).trans (hcZ _)).trans
-      (Nat.mul_le_mul_left cZ (Nat.pow_le_pow_left (by omega) dZ))) q s y hq hs ?_
-  exact (closeEval_sigmaZKProtocol_handle cfg e.secParam C q s).subst (motive := (y ∈ ·.support)) hy
+      (Nat.mul_le_mul_left cZ (Nat.pow_le_pow_left (by omega) dZ))) q s (r, s') hq hs ?_
+  exact (closeEval_sigmaZKProtocol_handle cfg e.secParam C q s).subst
+    (motive := ((r, s') ∈ ·.support)) hy
 
 /-- Real-side `Computational.ExecCap` for `sigmaZKProtocol cfg` from `PolynomiallyBounded`
 output-length bounds on `cfg`, strict PPT and `SigmaZKSendsBounded` on `A`, and
@@ -1352,33 +1240,6 @@ theorem execCap_sigmaZKProtocol_of_len {AdvQ AdvR : Type} (cfg : SigmaZKParams W
     protocolCap_sigmaZKProtocol_of_len cfg decX decW decT decE decZ control hbCh hbCom hbResp
       hCh hCom hResp hAsends C Zenv hcost⟩
 
-/-- Real-side `Computational.ExecCap` against `sigmaZKProtocol cfg` from a `Protocol.IsPPT`
-certificate, strict PPT and `AdversaryRequestCostBounded` on `A`, and `HasPolyRequestCost` on
-`Zenv` (without requiring `SigmaZKAdversaryAdmissible`, `SteadyAdversaryAdmissible`,
-`Environment.IsPPT`, or explicit output-length bounds on `cfg`; `#10521`). -/
-theorem execCap_sigmaZKProtocol_of_cost {AdvQ AdvR : Type} (cfg : SigmaZKParams W X T E Z)
-    [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq T] [DecidableEq Z]
-    (decX : Decoder encX) (decW : Decoder encW) (decT : Decoder encT)
-    (decE : Decoder encE) (decZ : Decoder encZ) (control : WordPort AdvQ AdvR)
-    (hπ : (sigmaZKProtocol cfg).IsPPT (zkPartyPort decX decW)
-      (sigmaZKRawNetPort decX decT decE decZ))
-    {A : ExecAdversary 2 (ZKInput X W) (ZKOutput X)
-      (SigmaZKFullNetQ X T E Z) (SigmaZKFullNetR X T E Z) AdvQ AdvR}
-    (hA : A.IsPPT (sigmaZKRealNetPort decX decW decT decE decZ) control)
-    (hAcost : AdversaryRequestCostBounded (sigmaZKRealNetPort decX decW decT decE decZ) control A)
-    (C : Finset (Fin 2)) (Zenv : Environment 2 (ZKInput X W) (ZKOutput X) AdvQ AdvR)
-    (hcost : ∃ B : ℕ × List Bool → ℕ,
-      ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
-      ∀ κ z, OracleComp.IsCostBounded
-        (WordInterface.exec (zkPartyPort decX decW) control).requestCost (Zenv κ z) (B (κ, z))) :
-    Computational.ExecCap (zkPartyPort decX decW) (sigmaZKRawNetPort decX decT decE decZ)
-      control (sigmaZKProtocol cfg) A C Zenv :=
-  ⟨(hA.liftAdversary (party := zkPartyPort decX decW)).replyCapOn_of_cost C Zenv hcost,
-    (hπ.corruptRouter (WordPort.computable_partyIndex (zkInputPort decX decW))).replyCapOn_of_cost
-      C (absorbAdversary C A Zenv)
-      (hasPolyRequestCost_absorbAdversary (zkPartyPort decX decW)
-        (sigmaZKRealNetPort decX decW decT decE decZ) control hAcost C Zenv hcost)⟩
-
 /-! ### `Profile.execCut` witnesses, emulation, and parallel repetition -/
 
 /-- Direct `Computational.Profile.execCut`-hardened witness pairing `dummyAdversary` with
@@ -1409,7 +1270,7 @@ theorem sigmaZK_execCut_dummy_witness (cfg : SigmaZKParams W X T E Z)
   (sigmaZKDummyWitness cfg decX decW decT decE decZ hppt hsec hδ hα).mono id
     (fun _ _ hZ => ⟨hZ.1, trivial⟩) fun C Zenv ⟨hZppt, _, hB, hZcost⟩ _ =>
       ⟨hZppt, execCap_fzkMembership_sigmaZKSim_of_bounds cfg decX decW decT decE decZ
-        (simBoundsOfIsPPT decX decW hppt) C Zenv hB fun κ z =>
+        (SimBounds.ofIsPPT decX decW hppt.sampleChallenge hppt.sim_isPPTOn) C Zenv hB fun κ z =>
           queriesSatisfy_realExec_of_cost decX decW decT decE decZ (hZcost κ z)⟩
 
 /-- For any `sigmaZKExecCutSource`-eligible real adversary `A` (`Adversary.IsPPT` and
@@ -1541,7 +1402,7 @@ theorem isPPT_ideal_exec_sigmaZK_dummy_execCut (cfg : SigmaZKParams W X T E Z)
       (sigmaZKSim cfg simComp) C Zenv κ z) := by
   obtain ⟨B, hB, hZcost⟩ := hcost
   have hcap := execCap_fzkMembership_sigmaZKSim_of_bounds cfg decX decW decT decE decZ
-    (simBoundsOfIsPPT decX decW hppt) C Zenv hB fun κ z =>
+    (SimBounds.ofIsPPT decX decW hppt.sampleChallenge hppt.sim_isPPTOn) C Zenv hB fun κ z =>
       queriesSatisfy_realExec_of_cost decX decW decT decE decZ (hZcost κ z)
   exact isPPT_exec_of_reachable (WordPort.computable_partyIndex (zkInputPort decX decW)) hF
     (sigmaZKSim_isPPT cfg simComp decX decW decT decE decZ hppt) hZ C hcap.1 hcap.2
@@ -1586,27 +1447,39 @@ theorem isPPT_ideal_exec_sigmaZK_execCut {AdvQ AdvR : Type} (cfg : SigmaZKParams
     ((hA.liftAdversary (party := zkPartyPort decX decW)).replyCapOn_of_cost C Zenv hcost)
   obtain ⟨M, hM, hAZq⟩ := exists_payloadBound_absorbAdversary decX decW control hAsends C Zenv hcost
   have hcap := execCap_fzkMembership_sigmaZKSim_of_bounds cfg decX decW decT decE decZ
-    (simBoundsOfIsPPT decX decW hppt) C (absorbAdversary C A Zenv) hM hAZq
+    (SimBounds.ofIsPPT decX decW hppt.sampleChallenge hppt.sim_isPPTOn) C
+    (absorbAdversary C A Zenv) hM hAZq
   exact (isPPT_exec_of_reachable (WordPort.computable_partyIndex (zkInputPort decX decW)) hF
     (sigmaZKSim_isPPT cfg simComp decX decW decT decE decZ hppt) hAZ C hcap.1 hcap.2).congr
     fun κ z => by rw [exec_compSim]
 
-/-- Under `HasPolyRequestCost` on `Zenv` and `AdversaryRequestCostBounded` on `A` (without
-`SteadyAdversaryAdmissible` or `SigmaZKAdversaryAdmissible`), the output law (`ProbComp.eval`) of
-the untruncated real execution of `sigmaZKProtocol cfg` with `A` is realized by one uniform closed
-strict-PPT machine in `(1^κ, z)` via `isPPT_exec_of_reachable`, given `Protocol.IsPPT` for
-`sigmaZKProtocol cfg` (`#10521`, `#5293`, `#8377`; fixed `(cfg, control, A, C, Zenv)`, ideal
-`fcomVal 1 E`, not ITM UC [CanettiFischlin2001] / [Canetti2020]). -/
-theorem isPPT_real_exec_sigmaZK_execCut {AdvQ AdvR : Type} (cfg : SigmaZKParams W X T E Z)
+/-- Closed strict-PPT real execution output law for `sigmaZKProtocol cfg` without steadiness or
+`AdversaryRequestCostBounded`: given `Protocol.IsPPT` for `sigmaZKProtocol cfg`,
+`PolynomiallyBounded` output-length bounds on `cfg.sampleChallenge`, `cfg.sampleCommit`, and
+`SigmaProtocol.respond` (the latter two only on valid pairs `cfg.rel w x`), strict PPT and
+`SigmaZKSendsBounded` on `A`, and strict PPT and `HasPolyRequestCost` on `Zenv`, the output law
+(`ProbComp.eval`) of the untruncated real execution is realized by one uniform closed strict-PPT
+machine in `(1^κ, z)` via `execCap_sigmaZKProtocol_of_len` and `isPPT_exec_of_reachable`
+(`#10521`, `#5293`, `#8377`; fixed `(cfg, control, A, C, Zenv)`, ideal `fcomVal 1 E`, not ITM UC
+[CanettiFischlin2001] / [Canetti2020]). -/
+theorem isPPT_real_exec_sigmaZK_of_len {AdvQ AdvR : Type} (cfg : SigmaZKParams W X T E Z)
     [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq T] [DecidableEq Z]
     (decX : Decoder encX) (decW : Decoder encW) (decT : Decoder encT)
     (decE : Decoder encE) (decZ : Decoder encZ) (control : WordPort AdvQ AdvR)
     (hπ : (sigmaZKProtocol cfg).IsPPT (zkPartyPort decX decW)
       (sigmaZKRawNetPort decX decT decE decZ))
+    {bCh bCom bResp : ℕ → ℕ} (hbCh : Cslib.PolynomiallyBounded bCh)
+    (hbCom : Cslib.PolynomiallyBounded bCom) (hbResp : Cslib.PolynomiallyBounded bResp)
+    (hCh : ∀ κ e, e ∈ (cfg.sampleChallenge κ).eval.support → (encE e).length ≤ bCh κ)
+    (hCom : ∀ κ w x ts, cfg.rel w x → ts ∈ (cfg.sampleCommit κ w x).eval.support →
+      (encT ts.1).length ≤ bCom (κ + (encW w).length + (encX x).length))
+    (hResp : ∀ κ w x ts e, cfg.rel w x → ts ∈ (cfg.sampleCommit κ w x).eval.support →
+      (encZ ((cfg.proto κ).respond w x ts.2 e)).length ≤
+        bResp (κ + (encW w).length + (encX x).length + (encE e).length))
     {A : ExecAdversary 2 (ZKInput X W) (ZKOutput X)
       (SigmaZKFullNetQ X T E Z) (SigmaZKFullNetR X T E Z) AdvQ AdvR}
     (hA : A.IsPPT (sigmaZKRealNetPort decX decW decT decE decZ) control)
-    (hAcost : AdversaryRequestCostBounded (sigmaZKRealNetPort decX decW decT decE decZ) control A)
+    (hAsends : SigmaZKSendsBounded encX encT encE control A)
     (C : Finset (Fin 2)) {Zenv : Environment 2 (ZKInput X W) (ZKOutput X) AdvQ AdvR}
     (hZ : Zenv.IsPPT (zkPartyPort decX decW) control)
     (hcost : ∃ B : ℕ × List Bool → ℕ,
@@ -1614,8 +1487,8 @@ theorem isPPT_real_exec_sigmaZK_execCut {AdvQ AdvR : Type} (cfg : SigmaZKParams 
       ∀ κ z, OracleComp.IsCostBounded
         (WordInterface.exec (zkPartyPort decX decW) control).requestCost (Zenv κ z) (B (κ, z))) :
     IsPPT encBool (fun κ z => exec (sigmaZKProtocol cfg) A C Zenv κ z) :=
-  let cap := execCap_sigmaZKProtocol_of_cost cfg decX decW decT decE decZ control hπ hA hAcost C
-    Zenv hcost
+  let cap := execCap_sigmaZKProtocol_of_len cfg decX decW decT decE decZ control hbCh hbCom hbResp
+    hCh hCom hResp hA hAsends C Zenv hcost
   isPPT_exec_of_reachable (WordPort.computable_partyIndex (zkInputPort decX decW)) hπ hA hZ C
     cap.1 cap.2
 

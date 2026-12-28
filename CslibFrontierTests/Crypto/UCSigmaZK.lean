@@ -18,7 +18,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Steps
 import CslibFrontier.Crypto.Protocols.UC.Functionality.NIZKConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.ZeroKnowledgeConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
+import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
 import CslibFrontier.Languages.Probabilistic.BitString.UniformBits
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
@@ -1297,8 +1297,8 @@ Module-mode client tests exercising every public declaration of
    `PolynomiallyBounded` length bounds, and non-PPT-assumed adversaries.
 3. **Finite-carrier closed real execution**: `boolFinCfg` (`W = X = T = E = Z = Bool`) certified
    via `SigmaZKInternal.closeEval_sigmaZKProtocol_handle`, exercising
-   `adversaryRequestCostBounded_sigmaZKSim`, `execCap_sigmaZKProtocol_of_cost`, and
-   `isPPT_real_exec_sigmaZK_execCut`.
+   `adversaryRequestCostBounded_sigmaZKSim`, `Computational.execCap_of_cost`,
+   `isPPT_exec_of_cost`, and `isPPT_real_exec_sigmaZK_of_len`.
 4. **`[Finite X]` boundary separation**: `sigmaZKSim` fails `AdversaryRequestCostBounded` over
    `X = List Bool`.
 5. **`#10521` echo-doubling separation**: `(doubleAdv, iterEchoEnv)` is admitted by
@@ -1666,6 +1666,7 @@ theorem sigmaZK_execCut_listRep_caps (C : Finset (Fin 2)) :
       dAdv C scaleEnv := by
   have hElig := sigmaZKSourceProfile_eligible_dummy Decoder.bits Decoder.bool decBoolList
     decBoolList decBoolList
+  have _ := listRep_isPPT.sim_isPPTOn
   exact ⟨execCap_fzkMembership_sigmaZKSim_of_cost listRepCfg listRepSim Decoder.bits Decoder.bool
       decBoolList decBoolList decBoolList (polyBounded_linear 3) (polyBounded_linear 6)
       listRep_ch_len listRep_sim_len C scaleEnv scaleEnv_cost,
@@ -2279,9 +2280,10 @@ private def execCutBoolFinEnv :
     let _ ← queryParty 1 .query
     return true
 
-/-- Exercises `adversaryRequestCostBounded_sigmaZKSim`, `execCap_sigmaZKProtocol_of_cost`,
-`isPPT_real_exec_sigmaZK_execCut`, and `SigmaZKInternal.closeEval_sigmaZKProtocol_handle` on the
-finite-carrier instance `boolFinCfg` across every static corruption set `C`. -/
+/-- Exercises `adversaryRequestCostBounded_sigmaZKSim`, `Computational.execCap_of_cost`,
+`isPPT_exec_of_cost`, `isPPT_real_exec_sigmaZK_of_len`, and
+`SigmaZKInternal.closeEval_sigmaZKProtocol_handle` on the finite-carrier instance `boolFinCfg`
+across every static corruption set `C`. -/
 theorem sigmaZK_execCut_finite_real_exec (C : Finset (Fin 2)) (κ : ℕ) :
     let party := zkPartyPort Decoder.bool Decoder.bool
     let net := sigmaZKRealNetPort Decoder.bool Decoder.bool Decoder.bool Decoder.bool Decoder.bool
@@ -2322,20 +2324,25 @@ theorem sigmaZK_execCut_finite_real_exec (C : Finset (Fin 2)) (κ : ℕ) :
       (OracleComp.IsCostBounded.query (cost := iE.requestCost) _).bind fun _ =>
         OracleComp.IsCostBounded.pure _ 0).mono (by omega)
   have hAcost := adversaryRequestCostBounded_dummyAdversary 2 net
+  have _ := isPPT_real_exec_sigmaZK_of_len boolFinCfg Decoder.bool Decoder.bool Decoder.bool
+    Decoder.bool Decoder.bool net boolFinProtocol_isPPT (polyBounded_linear 1)
+    (polyBounded_linear 1) (polyBounded_linear 1)
+    (fun _ e _ => by cases e <;> simp) (fun _ _ _ ts _ _ => by cases ts.1 <;> simp)
+    (fun _ _ _ _ _ _ _ => by simp) (Adversary.isPPT_dummyAdversary 2 _)
+    (sigmaZKSendsBounded_of_requestCostBounded hAcost) C hZ hCost
   exact ⟨adversaryRequestCostBounded_sigmaZKSim boolFinCfg boolFinSimComp Decoder.bool
       Decoder.bool Decoder.bool Decoder.bool Decoder.bool,
-    execCap_sigmaZKProtocol_of_cost boolFinCfg Decoder.bool Decoder.bool Decoder.bool Decoder.bool
-      Decoder.bool net boolFinProtocol_isPPT (Adversary.isPPT_dummyAdversary 2 _) hAcost C
-      execCutBoolFinEnv hCost,
-    isPPT_real_exec_sigmaZK_execCut boolFinCfg Decoder.bool Decoder.bool Decoder.bool Decoder.bool
-      Decoder.bool net boolFinProtocol_isPPT (Adversary.isPPT_dummyAdversary 2 _) hAcost C
-      hZ hCost,
+    Computational.execCap_of_cost party raw net
+      (WordPort.computable_partyIndex (zkInputPort Decoder.bool Decoder.bool)) boolFinProtocol_isPPT
+      (Adversary.isPPT_dummyAdversary 2 _) hAcost C execCutBoolFinEnv hCost,
+    isPPT_exec_of_cost (WordPort.computable_partyIndex (zkInputPort Decoder.bool Decoder.bool))
+      boolFinProtocol_isPPT (Adversary.isPPT_dummyAdversary 2 _) hAcost C hZ hCost,
     SigmaZKInternal.closeEval_sigmaZKProtocol_handle boolFinCfg κ C (.inl (0, .prove true true))
       ((.idle, .idle), .idle)⟩
 
-/-- Also exercises `execCap_sigmaZKProtocol_of_cost` and `isPPT_real_exec_sigmaZK_execCut` with the
-non-dummy adversary `doubleAdv` and a `(κ, z)`-scaling `bitsControlPort` environment across every
-static corruption set `C`. -/
+/-- Also exercises `Computational.execCap_of_cost`, `isPPT_exec_of_cost`, and
+`isPPT_real_exec_sigmaZK_of_len` with the non-dummy adversary `doubleAdv` and a `(κ, z)`-scaling
+`bitsControlPort` environment across every static corruption set `C`. -/
 theorem sigmaZK_execCut_finite_real_exec_double (C : Finset (Fin 2)) :
     let Zenv : Environment 2 (ZKInput Bool Bool) (ZKOutput Bool) (List Bool) (List Bool) :=
       fun κ z => do
@@ -2366,12 +2373,19 @@ theorem sigmaZK_execCut_finite_real_exec_double (C : Finset (Fin 2)) :
     dsimp only [Zenv, queryAdv]
     exact ((OracleComp.IsCostBounded.query (cost := iE.requestCost) _).bind fun _ =>
       OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-  exact ⟨execCap_sigmaZKProtocol_of_cost boolFinCfg Decoder.bool Decoder.bool Decoder.bool
-      Decoder.bool Decoder.bool bitsControlPort boolFinProtocol_isPPT (doubleAdv_isPPT _)
-      (doubleAdv_requestCostBounded _) C Zenv hCost,
-    isPPT_real_exec_sigmaZK_execCut boolFinCfg Decoder.bool Decoder.bool Decoder.bool Decoder.bool
-      Decoder.bool bitsControlPort boolFinProtocol_isPPT (doubleAdv_isPPT _)
-      (doubleAdv_requestCostBounded _) C hZ hCost⟩
+  have _ := isPPT_exec_of_cost
+    (WordPort.computable_partyIndex (zkInputPort Decoder.bool Decoder.bool)) boolFinProtocol_isPPT
+    (doubleAdv_isPPT _) (doubleAdv_requestCostBounded _) C hZ hCost
+  exact ⟨Computational.execCap_of_cost bfP bfR bitsControlPort
+      (WordPort.computable_partyIndex (zkInputPort Decoder.bool Decoder.bool)) boolFinProtocol_isPPT
+      (doubleAdv_isPPT _) (doubleAdv_requestCostBounded _) C Zenv hCost,
+    isPPT_real_exec_sigmaZK_of_len boolFinCfg Decoder.bool Decoder.bool Decoder.bool Decoder.bool
+      Decoder.bool bitsControlPort boolFinProtocol_isPPT (polyBounded_linear 1)
+      (polyBounded_linear 1) (polyBounded_linear 1) (fun _ e _ => by cases e <;> simp)
+      (fun _ _ _ ts _ _ => by cases ts.1 <;> simp) (fun _ _ _ _ _ _ _ => by simp)
+      (doubleAdv_isPPT _)
+      ⟨fun _ => 0, Cslib.polynomiallyBounded_iff_le.mpr ⟨0, 0, fun _ => le_rfl⟩,
+        fun _ _ _ _ => .pure _⟩ C hZ hCost⟩
 
 /-! ### 7.4 Boundary separation: `[Finite X]` cannot be dropped from cost bound -/
 
@@ -2487,21 +2501,6 @@ private theorem liftDoubleAdv_run (C : Finset (Fin 2)) (κ b : ℕ) {State : Typ
   rw [h, ProbOracleComp.lowerWith_pure, ProbOracleComp.runWith_pure]
   exact (PMF.mem_support_pure_iff _ _).mpr rfl
 
-private theorem repliesFitOn_query_inv {ιI ιE α : Type} {I : ιI → Type} {E : ιE → Type}
-    {m : Machine I E} {iI : WordInterface I} {iE : WordInterface E} {b L : ℕ} {State : Type}
-    {oracle : iI.Channel × List Bool → StateT State PMF (List Bool)}
-    {q : ιE} {k : E q → ProbOracleComp E α} {s0 : m.State} {s : State}
-    (h : RepliesFitOn m iI iE b L oracle
-      (PFunctor.FreeM.liftBind (Sum.inr q : ℕ ⊕ ιE) k) s0 s) :
-    (∀ x ∈ (ProbOracleComp.runWith oracle
-        (ProbOracleComp.lowerWith iI b ((m.handle q).run s0)) s).support,
-      (iE.reply q x.1.1).length ≤ L) ∧
-    (∀ x ∈ (ProbOracleComp.runWith oracle
-        (ProbOracleComp.lowerWith iI b ((m.handle q).run s0)) s).support,
-      RepliesFitOn m iI iE b L oracle (k x.1.1) x.1.2 x.2) := by
-  cases h with
-  | query fits next => exact ⟨fits, next⟩
-
 private theorem repliesFitOn_iterEchoLoop (C : Finset (Fin 2)) (κ b L : ℕ) {State : Type}
     (oracle : (WordInterface.exec (zkPartyPort Decoder.bool Decoder.bool)
       (zkIdealNetPort Decoder.bool Decoder.bool)).Channel × List Bool →
@@ -2521,19 +2520,22 @@ private theorem repliesFitOn_iterEchoLoop (C : Finset (Fin 2)) (κ b L : ℕ) {S
     change RepliesFitOn (liftAdversary (boolIdealDoubleAdv κ C)) _ _ b L oracle
       (PFunctor.FreeM.liftBind (Sum.inr (.inr w)) fun x =>
         OracleComp.iterate 0 iterEchoStep x >>= k) () sO at hfit
-    have hlen := (repliesFitOn_query_inv hfit).1 _ (liftDoubleAdv_run C κ b oracle sO w)
-    simp only [WordInterface.exec, WordInterface.sum, WordInterface.net, bitsControlPort,
-      encBits_apply, List.length_append] at hlen
-    omega
+    match hfit with
+    | .query fits _ =>
+      have hlen := fits _ (liftDoubleAdv_run C κ b oracle sO w)
+      simp only [WordInterface.exec, WordInterface.sum, WordInterface.net, bitsControlPort,
+        encBits_apply, List.length_append] at hlen
+      omega
   | succ n ih =>
     rw [OracleComp.iterate_succ_bind, bind_assoc] at hfit
     change RepliesFitOn (liftAdversary (boolIdealDoubleAdv κ C)) _ _ b L oracle
       (PFunctor.FreeM.liftBind (Sum.inr (.inr w)) fun x =>
         OracleComp.iterate (n + 1) iterEchoStep x >>= k) () sO at hfit
-    have hrec := ih sO (w ++ w)
-      ((repliesFitOn_query_inv hfit).2 _ (liftDoubleAdv_run C κ b oracle sO w))
-    simp only [List.length_append, Nat.pow_succ] at hrec ⊢
-    nlinarith
+    match hfit with
+    | .query _ next =>
+      have hrec := ih sO (w ++ w) (next _ (liftDoubleAdv_run C κ b oracle sO w))
+      simp only [List.length_append, Nat.pow_succ] at hrec ⊢
+      nlinarith
 
 /-- Positive control: `sigmaZKTargetProfile` admits `(boolIdealDoubleAdv, iterEchoEnv)`. -/
 theorem sigmaZKTargetProfile_admits_double_iter (C : Finset (Fin 2)) :
