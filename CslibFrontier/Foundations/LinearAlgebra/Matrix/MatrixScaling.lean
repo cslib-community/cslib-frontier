@@ -21,9 +21,13 @@ import Mathlib.Analysis.SpecialFunctions.Log.Basic
 /-!
 # Matrix scaling for nonnegative real matrices
 
-Self-contained formalization of row/column diagonal scaling, combinatorial **Property-S**, the
-matrix scaling theorem of Rothblum and Schneider [RothblumSchneider1989, Theorem 3]
-([DvirSarafWigderson2014, Theorem 2.3]), and the `ℓ₂`-norm scaling corollary
+This file develops row and column diagonal scaling and combinatorial **Property-S**.
+For a nonnegative real matrix with Property-S and a positive number of columns, positive row and
+column factors give row sums at most `1 + ε` and column sums at least the row-to-column count
+ratio minus `ε`, for every `ε > 0`.
+The historical background includes the work of Rothblum and Schneider
+[RothblumSchneider1989, Theorem 3] and the treatment in [DvirSarafWigderson2014, Theorem 2.3].
+The file also develops the `ℓ₂`-norm scaling corollary
 [BarakDvirWigdersonYehudayoff2011] ([DvirSarafWigderson2014, Corollary 2.4]).
 
 ## Main definitions
@@ -42,8 +46,10 @@ matrix scaling theorem of Rothblum and Schneider [RothblumSchneider1989, Theorem
   characterization of Property-S via nonnegative balanced support matrices.
 * `Cslib.LinearAlgebra.MatrixScaling.exists_exact_scaling_of_pos`: exact positive row/column
   scaling for strictly positive matrices (Sinkhorn–Knopp / [RothblumSchneider1989]).
-* `Cslib.LinearAlgebra.MatrixScaling.exists_scaling_of_propertyS`: [RothblumSchneider1989,
-  Theorem 3] / [DvirSarafWigderson2014, Theorem 2.3].
+* `Cslib.LinearAlgebra.MatrixScaling.exists_scaling_of_propertyS` gives positive row and column
+  factors for nonnegative real matrices with Property-S and a positive column count. For every
+  `ε > 0`, the scaled row sums are at most `1 + ε` and the column sums are at least
+  `|m| / |n| - ε`.
 * `Cslib.LinearAlgebra.MatrixScaling.exists_l2_scaling_of_propertyS`:
   [BarakDvirWigdersonYehudayoff2011] / [DvirSarafWigderson2014, Corollary 2.4].
 
@@ -662,9 +668,10 @@ theorem exists_exact_scaling_of_pos {m n : Type*} [Fintype m] [Fintype n]
   · simpa only [scaleMatrix_apply, mul_assoc, mul_left_comm (Real.exp _), ← Real.exp_add] using
       scalingPot_col_sum_eq_div_of_min hmin j
 
-/-- **Matrix scaling theorem** ([RothblumSchneider1989, Theorem 3]; [DvirSarafWigderson2014,
-Theorem 2.3]): every nonnegative real `m × n` matrix `A` satisfying Property-S admits, for every
-`ε > 0`, a positive scaling `A'` with row sums `≤ 1 + ε` and column sums `≥ |m| / |n| - ε`. -/
+/-- A nonnegative real matrix `A` with Property-S and a positive column count admits, for each
+`ε > 0`, positive row and column scaling factors. The scaled matrix has row sums at most
+`1 + ε` and column sums at least `|m| / |n| - ε`, where `|m|` and `|n|` are the row and column
+counts. -/
 theorem exists_scaling_of_propertyS {m n : Type*} [Fintype m] [Fintype n]
     (hn : 0 < Fintype.card n) {A : Matrix m n ℝ} (hA : ∀ i j, 0 ≤ A i j) (hS : HasPropertyS A)
     {ε : ℝ} (hε : 0 < ε) :

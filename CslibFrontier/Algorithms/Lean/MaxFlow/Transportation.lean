@@ -86,7 +86,8 @@ theorem IsIntegralTransportPlan.dualValue_le_cost [AddCommMonoid W] [Preorder W]
   rw [← sum_smul_add_of_row_col_sums hM.row_sum hM.col_sum]
   exact sum_le_sum fun i _ => sum_le_sum fun j _ => nsmul_le_nsmul_right (hprice i j) _
 
-private theorem IsIntegralTransportPlan.entry_le_supply {M : A → B → ℕ}
+/-- Each entry of an integral transport plan is at most the supply of its row. -/
+theorem IsIntegralTransportPlan.entry_le_supply {M : A → B → ℕ}
     (hM : IsIntegralTransportPlan p q M) (i : A) (j : B) : M i j ≤ p i :=
   (single_le_sum (f := M i) (fun _ _ => Nat.zero_le _) (mem_univ j)).trans_eq (hM.row_sum i)
 

@@ -354,12 +354,13 @@ theorem exists_integralPlan_of_flow {d L k : ℕ} {p q : (Fin d → Fin L) → �
       have hKrow x := (hK x).row_sum
       have hKcol x := (hK x).col_sum
       have hKW {x a y} (h : K x a y ≠ 0) : W a x ≠ 0 := fun h0 => h <| Nat.eq_zero_of_le_zero <|
-        (Finset.single_le_sum (f := K x a) (fun _ _ => Nat.zero_le _) (mem_univ y)).trans_eq
-          (hKrow x a ▸ h0)
-      have hKf {x a y} (h : K x a y ≠ 0) {j : Fin d} (hj : j ≠ s) : y j = x j :=
-        eq_update_of_flow_ne_zero f (fun h0 => h <| Nat.eq_zero_of_le_zero <|
-          (Finset.single_le_sum (f := fun a => K x a y) (fun _ _ => Nat.zero_le _)
-            (mem_univ a)).trans_eq (hKcol x y ▸ h0)) ▸ Function.update_of_ne hj ..
+        ((hK x).entry_le_supply a y).trans_eq h0
+      have hKf {x a y} (h : K x a y ≠ 0) {j : Fin d} (hj : j ≠ s) : y j = x j := by
+        have hle : K x a y ≤ f (s.castSucc, x) (s.succ, y) :=
+          IsIntegralTransportPlan.entry_le_supply (M := fun y a => K x a y)
+            ⟨hKcol x, hKrow x⟩ y a
+        exact eq_update_of_flow_ne_zero f
+          (fun h0 => h (Nat.eq_zero_of_le_zero (hle.trans_eq h0))) ▸ Function.update_of_ne hj ..
       refine ⟨fun a y => ∑ x, K x a y,
         fun a => (Finset.sum_comm.trans (Finset.sum_congr rfl fun x _ => hKrow x a)).trans (hrow a),
         fun y => ?_, fun a y h j hj => let ⟨x, _, hx⟩ := Finset.exists_ne_zero_of_sum_ne_zero h
