@@ -25,17 +25,29 @@ on `𝓘(X^{≤ω})` instead of on all of `𝓘(X^♦)`, and the notions of §4 
 * `Channel.IsAdmissible`: Definition 3.2, with factorizations being word schemata over the
   alphabet of words, as on p. 520.
 * `Channel.PreservesFiniteness`, `Channel.HasAdmissibleFactorizations`,
-  `Channel.IsContextIndependent`, `Channel.EmptyToEmpty`: conditions `𝒫₀`–`𝒫₃` (p. 523), and
-  `Channel.IsPChannel`: Definition 3.3.
+  `Channel.IsContextIndependent`, `Channel.EmptyToEmpty`: conditions `𝒫₀` through `𝒫₃` (p. 523),
+  with `𝒫₁` and `𝒫₂` stated in unguarded (total-input) form omitting the `S(π₂(γ))` input-domain
+  guards (equivalent to p. 523 when every input has an output, as in `Channel.IsPChannel` via
+  `forall_exists_output`; see `Channel.inputs`, `Channel.HasAdmissibleFactorizationsOnInputs`, and
+  `Channel.IsContextIndependentOnInputs` in `HomophonicChannels`), and `Channel.IsPChannel`:
+  Definition 3.3.
 * `Channel.IsDetecting`, `Channel.IsCorrecting` and their ω-versions: Definition 4.1 for
   `η ∈ {*, ω}`.
 
 ## Main results
 
-* `Channel.IsOmegaCorrecting.isCorrecting`: Proposition 4.1, first statement, for `η = ω`: if
-  `|K| > 1` and `K` is `(γ, ω)`-correcting, then `K` is `(γ, *)`-correcting. Only `𝒫₂` is used.
-  The deletion channels `δ(m, l)`, Example 4.1 and the remark after Proposition 4.1 are in
-  the module ChannelsDeletion.
+* `Channel.IsOmegaCorrecting.isCorrecting`: Proposition 4.1, first statement, for `η = ω` under
+  unguarded `𝒫₂` (in particular, for any P-channel): if `|K| > 1` and `K` is `(γ, ω)`-correcting,
+  then `K` is `(γ, *)`-correcting. Under p. 523's input-guarded `𝒫₂`
+  (`IsContextIndependentOnInputs`), the call with `u = []` and `w = a^ω` additionally requires both
+  the empty prefix `WordSchema.fin []` and the suffix `a^ω` to lie in `γ.inputs`, together with
+  acceptance of the concatenation at the actual transmission time (acceptance of `K`'s `ω`-messages
+  `omegaMessages K` at that time, or by stationarity, supplies the suffix and concatenation guards,
+  while the empty prefix `[]` still needs its own guard, e.g., from `𝒫₃` / `Channel.EmptyToEmpty`
+  as in a P-channel). It is derived from
+  `Channel.IsOmegaCorrecting.isCorrecting_of_mem_outputs_append`, which assumes only the
+  consequence of `𝒫₂` that the proof uses. The deletion channels `δ(m, l)`, Example 4.1 and the
+  remark after Proposition 4.1 are in the module `ChannelsDeletion`.
 * `Channel.isPChannel_noiseless`: the noiseless channel is a P-channel (p. 524), and
   `Channel.isCorrecting_noiseless_iff`, `Channel.isOmegaCorrecting_noiseless_iff` and their
   detecting versions: for it, the correcting and the detecting codes are exactly the codes and
@@ -44,8 +56,10 @@ on `𝓘(X^{≤ω})` instead of on all of `𝓘(X^♦)`, and the notions of §4 
   calls the noiseless channel, violates `𝒫₂`: by `𝒫₂` with `v = λ`, a P-channel must deliver
   `[w, n]` also at every other time `n'`, since all instances `[λ, n]` coincide. We therefore
   use the noiseless channel that ignores positions; it has the same output sets `⟨y⟩_γ = {y}`.
-* `Channel.IsContextIndependent.mem_outputs_self`: `𝒫₂` and `𝒫₃` make error-free
-  transmission possible (p. 524). For such channels correcting codes are detecting
+* `Channel.IsContextIndependent.mem_outputs_self`: unguarded `𝒫₂` and `𝒫₃` (hence P-channels) make
+  error-free transmission possible for every schema `y ∈ ⟨y⟩_γ` (p. 524; under input-guarded `𝒫₂`,
+  this requires `y ∈ γ.inputs`), indeed between any two times
+  (`Channel.IsContextIndependent.atTime_self`). For such channels correcting codes are detecting
   (`Channel.IsCorrecting.isDetecting`).
 -/
 
@@ -91,6 +105,13 @@ theorem append_nil (y : WordSchema α) : y ++ fin [] = y := by
   cases y with
   | fin w => exact congrArg fin (List.append_nil w)
   | inf s => rfl
+
+/-- Concatenation of word schemata is associative when the first factor is finite. -/
+theorem fin_append_assoc (u : List α) :
+    ∀ v w : WordSchema α, fin u ++ v ++ w = fin u ++ (v ++ w)
+  | .fin x, .fin z => congrArg fin (List.append_assoc u x z)
+  | .fin x, .inf t => congrArg inf (append_append_ωSequence u x t)
+  | .inf _, _ => rfl
 
 /-- The word schema is finite. -/
 def IsFin : WordSchema α → Prop
@@ -153,6 +174,26 @@ theorem flatten_inf_const_nil [Inhabited α] :
   refine congrArg fin (List.flatten_eq_nil_iff.mpr fun l hl => ?_)
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hl
   simp [ωSequence.take_get]
+
+/-- A relation between corresponding single factors of two factorizations with the same index
+set, given on the blocks of length one. -/
+theorem forall_of_segment_one [Inhabited α] {φ φ' : WordSchema (List α)} (hidx : φ.SameIndex φ')
+    {P : List α → Prop} {R : WordSchema α → WordSchema α → Prop} (hφ : φ.Forall P)
+    (h : ∀ j, φ.IsBlock j (some 1) →
+      R (φ.segment j (some 1)).flatten (φ'.segment j (some 1)).flatten) :
+    φ'.Forall fun x' => ∃ x, P x ∧ R (.fin x) (.fin x') := by
+  rcases φ with (L | f) <;> rcases φ' with (L' | f') <;> simp only [WordSchema.SameIndex] at hidx
+  · intro x' hx'
+    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hx'
+    have hjL : j < L.length := hidx ▸ hj
+    have := h j ⟨Nat.one_pos, by omega⟩
+    rw [WordSchema.segment, WordSchema.segment, List.take_one_drop_eq_of_lt_length hjL,
+      List.take_one_drop_eq_of_lt_length hj] at this
+    exact ⟨L[j], hφ _ (List.getElem_mem hjL), by simpa [WordSchema.flatten] using this⟩
+  · intro k
+    have := h k Nat.one_pos
+    simp only [WordSchema.segment, take_one, WordSchema.flatten] at this
+    exact ⟨f k, hφ k, by simpa [get_drop] using this⟩
 
 end WordSchema
 
@@ -239,19 +280,26 @@ the type of infiniteness. -/
 def PreservesFiniteness : Prop :=
   ∀ y y' : WordSchema α, y' ∈ γ.outputs y → (y'.IsFin ↔ y.IsFin)
 
-/-- Condition `𝒫₁` [JurgensenKonstantinidis1997, p. 523]: if `y' ∈ ⟨y⟩_γ` and `φ` is a
-factorization of `y` with nonempty index set over a set `Y` of nonempty words, then `y'` has a
-factorization over `⟨Y⟩_γ` that is `γ`-admissible for `φ`. The factors of the output
-factorization are finite words; under `𝒫₀` this is no restriction. -/
+/-- Unguarded (total-input) condition `𝒫₁` [JurgensenKonstantinidis1997, p. 523]: if
+`y' ∈ ⟨y⟩_γ` and `φ` is a factorization of `y` with nonempty index set over a set `Y` of
+nonempty words, then `y'` has a factorization over `⟨Y⟩_γ` that is `γ`-admissible for `φ`.
+This omits p. 523's input-domain guard `Y ⊆ S(π₂(γ))`, with which it coincides for total-input
+channels (such as `IsPChannel` via `forall_exists_output`); see `Channel.inputs` and
+`Channel.HasAdmissibleFactorizationsOnInputs` in `HomophonicChannels` for the input-guarded form.
+The factors of the output factorization are finite words; under `𝒫₀` this is no restriction. -/
 def HasAdmissibleFactorizations [Inhabited α] : Prop :=
   ∀ y y' : WordSchema α, y' ∈ γ.outputs y → ∀ Y : Set (List α), [] ∉ Y →
     ∀ φ : WordSchema (List α), φ.Forall (· ∈ Y) → φ ≠ .fin [] → φ.flatten = y →
       ∃ φ' : WordSchema (List α), φ'.Forall (fun x => .fin x ∈ γ.outputsOf Y) ∧
         φ'.flatten = y' ∧ γ.IsAdmissible y φ y' φ'
 
-/-- Condition `𝒫₂` [JurgensenKonstantinidis1997, p. 523]: error-freeness does not depend on the
-context: if `([v', n'] | [v, n]) ∈ γ` then `([uv'w, n'] | [uvw, n]) ∈ γ` whenever `uvw` is
-defined. When `v'` is right-infinite, `uv'w` uses the extended concatenation of p. 530. -/
+/-- Unguarded (total-input) condition `𝒫₂` [JurgensenKonstantinidis1997, p. 523]: error-freeness
+does not depend on the context: if `([v', n'] | [v, n]) ∈ γ` then `([uv'w, n'] | [uvw, n]) ∈ γ`
+whenever `uvw` is defined. This omits p. 523's input-domain guards `u, w ∈ S(π₂(γ))` and
+`[uvw, n] ∈ π₂(γ)`, with which it coincides for total-input channels (such as `IsPChannel` via
+`forall_exists_output`); see `Channel.inputs` and `Channel.IsContextIndependentOnInputs` in
+`HomophonicChannels` for the input-guarded form. When `v'` is right-infinite, `uv'w` uses the
+extended concatenation of p. 530. -/
 def IsContextIndependent : Prop :=
   ∀ (u : List α) (v v' w : WordSchema α) (n n' : ℤ), (v.IsFin ∨ w = .fin []) →
     γ (v'.atTime n') (v.atTime n) →
@@ -295,13 +343,20 @@ def IsOmegaCorrecting [Inhabited α] (K : Set (List α)) : Prop :=
 
 variable {γ}
 
-/-- With `𝒫₂` and `𝒫₃`, error-free transmission is always possible (p. 524): `y ∈ ⟨y⟩_γ`. -/
+/-- With unguarded `𝒫₂` and `𝒫₃`, every schema `y` is transmitted unchanged between any two times:
+extend the empty transmission `([λ, n'] | [λ, n])` of `𝒫₃` by the suffix `y` (under p. 523's
+input-guarded `𝒫₂`, this requires `[y, n] ∈ π₂(γ)`). -/
+theorem IsContextIndependent.atTime_self (h₂ : γ.IsContextIndependent) (h₃ : γ.EmptyToEmpty)
+    (y : WordSchema α) (n n' : ℤ) : γ (y.atTime n') (y.atTime n) := by
+  simpa only [WordSchema.nil_append] using
+    h₂ [] (.fin []) (.fin []) y n n' (.inl trivial) (h₃ n n')
+
+/-- With unguarded `𝒫₂` and `𝒫₃` (hence for every P-channel), error-free transmission is always
+possible (p. 524): `y ∈ ⟨y⟩_γ`. Under p. 523's input-guarded `𝒫₂`
+(`IsContextIndependentOnInputs`), `y ∈ ⟨y⟩_γ` requires `y ∈ γ.inputs`. -/
 theorem IsContextIndependent.mem_outputs_self (h₂ : γ.IsContextIndependent)
-    (h₃ : γ.EmptyToEmpty) (y : WordSchema α) : y ∈ γ.outputs y := by
-  refine ⟨0, 0, ?_⟩
-  cases y with
-  | fin w => simpa using h₂ w (.fin []) (.fin []) (.fin []) 0 0 (.inl trivial) (h₃ 0 0)
-  | inf s => simpa using h₂ [] (.fin []) (.fin []) (.inf s) 0 0 (.inl trivial) (h₃ 0 0)
+    (h₃ : γ.EmptyToEmpty) (y : WordSchema α) : y ∈ γ.outputs y :=
+  ⟨0, 0, h₂.atTime_self h₃ y 0 0⟩
 
 private theorem detecting_of_correcting {M : Set (WordSchema α)}
     (hself : ∀ y ∈ M, y ∈ γ.outputs y)
@@ -358,10 +413,8 @@ theorem outputs_noiseless (y : WordSchema α) : (noiseless α).outputs y = {y} :
 theorem not_isContextIndependent_identity [Nonempty α] :
     ¬(identity α).IsContextIndependent := by
   intro h
-  have := h [Classical.arbitrary α] (.fin []) (.fin []) (.fin []) 0 1 (.inl trivial) rfl
-  simp only [WordSchema.append_nil, identity,
-    WordSchema.atTime_eq_atTime_iff] at this
-  simp at this
+  have := h.atTime_self (fun _ _ => rfl) (.fin [Classical.arbitrary α]) 0 1
+  simp [identity, WordSchema.atTime_eq_atTime_iff] at this
 
 theorem isPChannel_noiseless [Inhabited α] : (noiseless α).IsPChannel where
   isStationary _ _ _ _ := by simp [noiseless]
@@ -412,18 +465,21 @@ private theorem eq_of_append_const_eq {L₁ L₂ : List (List α)} {a : List α}
   rwa [take_append_of_le_length (h := le_rfl), take_append_of_le_length (h := hlen.le),
     List.take_length, hlen, List.take_length] at this
 
-/-- **[JurgensenKonstantinidis1997, Proposition 4.1]**, first statement, for `η = ω`: if `K` has
-more than one word and is `(γ, ω)`-correcting, then it is `(γ, *)`-correcting. Of the P-channel
-conditions only `𝒫₂` is needed, read with the extended concatenation of p. 530; under a strict
-reading of p. 523 the argument also needs `𝒫₀`, as the source's own proof does tacitly. -/
-theorem IsOmegaCorrecting.isCorrecting [Inhabited α] (hγ : γ.IsContextIndependent)
+/-- **[JurgensenKonstantinidis1997, Proposition 4.1]**, first statement, for `η = ω`, from the
+only consequence of `𝒫₂` that the proof uses: appending a right-infinite word `s` to an output
+`z` on a finite input `v` gives an output on `v s`. If `K` has more than one word and is
+`(γ, ω)`-correcting, then it is `(γ, *)`-correcting. `IsOmegaCorrecting.isCorrecting` derives
+the hypothesis from unguarded `𝒫₂`. -/
+theorem IsOmegaCorrecting.isCorrecting_of_mem_outputs_append [Inhabited α]
+    (hγ : ∀ (v : List α) (s : ωSequence α) (z : WordSchema α),
+      z ∈ γ.outputs (.fin v) → z ++ .inf s ∈ γ.outputs (.inf (v ++ω s)))
     {K : Set (List α)} (hK : K.Nontrivial) (h : γ.IsOmegaCorrecting K) : γ.IsCorrecting K := by
   refine ⟨h.1.isUniquelyDecodable, ?_⟩
   -- `z ∈ ⟨u⟩ ∩ ⟨v⟩` forces `u = v` when the longer factorization is `L₂`.
   have key : ∀ L₁ L₂ : List (List α), (∀ w ∈ L₁, w ∈ K) → (∀ w ∈ L₂, w ∈ K) →
       L₁.length ≤ L₂.length → ∀ z, z ∈ γ.outputs (.fin L₁.flatten) →
         z ∈ γ.outputs (.fin L₂.flatten) → L₁ = L₂ := by
-    intro L₁ L₂ h₁ h₂ hle z ⟨n₁, n₁', hz₁⟩ ⟨n₂, n₂', hz₂⟩
+    intro L₁ L₂ h₁ h₂ hle z hz₁ hz₂
     obtain ⟨a, haK, ha⟩ : ∃ a ∈ K, ∀ h : L₂ ≠ [], L₂.getLast h ≠ a := by
       obtain ⟨x, hx, y, hy, hxy⟩ := hK
       by_cases hL : ∃ h : L₂ ≠ [], L₂.getLast h = x
@@ -448,19 +504,17 @@ theorem IsOmegaCorrecting.isCorrecting [Inhabited α] (hγ : γ.IsContextIndepen
       intro L hL
       rw [← append_flatten (hpos L hL) L.length, take_append_of_le_length (h := le_rfl),
         List.take_length, drop_append_ωSequence]
-    have hout : ∀ L : List (List α), (∀ w ∈ L, w ∈ K) → ∀ n n',
-        γ (z.atTime n') ((WordSchema.fin L.flatten).atTime n) →
-          z ++ .inf (ωSequence.const a).flatten ∈
-            γ.outputs (.inf (L ++ω ωSequence.const a).flatten) := by
-      intro L hL n n' hz
-      refine ⟨n, n', ?_⟩
-      simpa [hflat L hL] using hγ [] (.fin L.flatten) z (.inf (ωSequence.const a).flatten) n n'
-        (.inl trivial) hz
+    have hout : ∀ L : List (List α), (∀ w ∈ L, w ∈ K) → z ∈ γ.outputs (.fin L.flatten) →
+        z ++ .inf (ωSequence.const a).flatten ∈
+          γ.outputs (.inf (L ++ω ωSequence.const a).flatten) := by
+      intro L hL hz
+      rw [hflat L hL]
+      exact hγ _ _ z hz
     have heq : (WordSchema.inf (L₁ ++ω ωSequence.const a).flatten : WordSchema α) =
         .inf (L₂ ++ω ωSequence.const a).flatten := by
       by_contra hne
       exact Set.disjoint_left.mp (h.2 _ ⟨_, hmem L₁ h₁, rfl⟩ _ ⟨_, hmem L₂ h₂, rfl⟩ hne)
-        (hout L₁ h₁ _ _ hz₁) (hout L₂ h₂ _ _ hz₂)
+        (hout L₁ h₁ hz₁) (hout L₂ h₂ hz₂)
     exact eq_of_append_const_eq hle ha
       (h.1.2 _ _ (hmem L₁ h₁) (hmem L₂ h₂) (by simpa using heq))
   rintro _ ⟨L₁, h₁, rfl⟩ _ ⟨L₂, h₂, rfl⟩ hne
@@ -468,6 +522,22 @@ theorem IsOmegaCorrecting.isCorrecting [Inhabited α] (hγ : γ.IsContextIndepen
   rcases le_total L₁.length L₂.length with hle | hle
   · rw [key L₁ L₂ h₁ h₂ hle z hz₁ hz₂]
   · rw [key L₂ L₁ h₂ h₁ hle z hz₂ hz₁]
+
+/-- **[JurgensenKonstantinidis1997, Proposition 4.1]**, first statement, for `η = ω` under
+unguarded (total-input) `𝒫₂`: if `K` has more than one word and is `(γ, ω)`-correcting, then it
+is `(γ, *)`-correcting. Of the P-channel conditions only unguarded `𝒫₂` (`IsContextIndependent`,
+which holds for all P-channels via `forall_exists_output`) is needed, read with the extended
+concatenation of p. 530; under p. 523's input-guarded `𝒫₂` (`IsContextIndependentOnInputs`),
+calling `𝒫₂` with empty prefix `u = []` and infinite suffix `w = a^ω` additionally requires both
+`WordSchema.fin []` and `a^ω` to lie in `γ.inputs`, together with acceptance of the concatenation
+at the actual transmission time (acceptance of `K`'s `ω`-messages `omegaMessages K` at that time,
+or by stationarity, supplies the suffix and concatenation guards, while the empty prefix `[]` still
+needs its own guard, e.g., from `𝒫₃` / `Channel.EmptyToEmpty` as in a P-channel). Under a strict
+reading of p. 523 the argument also needs `𝒫₀`, as the source's own proof does tacitly. -/
+theorem IsOmegaCorrecting.isCorrecting [Inhabited α] (hγ : γ.IsContextIndependent)
+    {K : Set (List α)} (hK : K.Nontrivial) (h : γ.IsOmegaCorrecting K) : γ.IsCorrecting K :=
+  h.isCorrecting_of_mem_outputs_append (fun v s z ⟨n, n', hz⟩ => ⟨n, n', by
+    simpa using hγ [] (.fin v) z (.inf s) n n' (.inl trivial) hz⟩) hK
 
 end Channel
 

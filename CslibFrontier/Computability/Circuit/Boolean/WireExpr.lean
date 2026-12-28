@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.List.GetD
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Algebra.Order.Group.Nat
@@ -34,6 +35,8 @@ target index and search limit.
 * `WireExpr.mem_preimages`, `SubstExpr.mem_preimages`: membership characterizations.
 * `WireExpr.length_preimages_le`, `SubstExpr.length_preimages_le`: the structural bounds.
 * `WireExpr.length_preimages_le_one`: injective maps have at most one preimage.
+* `WireExpr.injOn_eval_of_wiring`: a description that agrees with an injective wiring is
+  injective on its outputs.
 -/
 
 @[expose] public section
@@ -248,6 +251,18 @@ def fanout : WireExpr → ℕ
   | comp f g => f.fanout * g.fanout
   | table l => l.length + 1
 
+/-- The fanout is positive, also for degenerate descriptions. -/
+theorem fanout_pos : ∀ f : WireExpr, 0 < f.fanout
+  | affine .. => Nat.one_pos
+  | digits R hi lo => by
+    simp only [fanout]
+    split_ifs with hR
+    · exact fanout_pos lo
+    · exact Nat.mul_pos (Nat.pos_of_ne_zero hR) (fanout_pos hi)
+  | cond _ _ lo hi => Nat.add_pos_left (fanout_pos lo) _
+  | comp f g => Nat.mul_pos (fanout_pos f) (fanout_pos g)
+  | table l => Nat.succ_pos _
+
 /-- The candidate list of a non-degenerate description has at most `fanout` entries. -/
 theorem length_cands_le : ∀ (f : WireExpr), f.Nondeg → ∀ y n, (f.cands y n).length ≤ f.fanout
   | affine a b, h, y, n => by
@@ -292,6 +307,16 @@ theorem length_preimages_le_one {f : WireExpr} {n : ℕ}
   · simp
   · rw [hl] at hn key
     exact absurd (key a (by simp) b (by simp) ▸ List.mem_cons_self) (List.nodup_cons.1 hn).1
+
+/-- A description that agrees with an injective wiring `wire : Fin m → Fin n` on its `m` outputs is
+injective there. -/
+theorem injOn_eval_of_wiring {m n : ℕ} {f : WireExpr} {wire : Fin m → Fin n}
+    (eval : ∀ j : Fin m, f.eval j = (wire j).val) (hinj : Function.Injective wire) :
+    Set.InjOn f.eval (Set.Iio m) := by
+  intro a ha b hb hab
+  have h : wire ⟨a, ha⟩ = wire ⟨b, hb⟩ :=
+    Fin.ext ((eval ⟨a, ha⟩).symm.trans (hab.trans (eval ⟨b, hb⟩)))
+  exact congrArg Fin.val (hinj h)
 
 end WireExpr
 
@@ -383,6 +408,25 @@ theorem eval_cond_add {R c s : ℕ} (hR : c + s < R) (q : ℕ) (lo hi : SubstExp
   rw [eval_cond, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hR, ite_eq_right (by omega)]
   congr 1
   omega
+
+/-- A low-digit split at mixed-radix digits `col < R` and `row`. Unlike `eval_cond_of_lt` and
+`eval_cond_add`, both branches keep the row digit apart, so nested splits rewrite by `simp`. -/
+theorem eval_cond_add_mul {R c col row : ℕ} (hcol : col < R) (lo hi : SubstExpr) :
+    (cond R c lo hi).eval (col + R * row) =
+      if col < c then lo.eval (col + R * row) else hi.eval (col - c + R * row) := by
+  rw [eval_cond, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hcol]
+  split
+  · rfl
+  · congr 1
+    omega
+
+/-- An advice node may read a slice `(full.drop base).take len` of its word list instead of the
+whole list, at every argument whose word index lies in the slice. -/
+theorem eval_adv_slice {base len : ℕ} {full : List ℕ} {f : WireExpr} {c : ℕ} {g : WireExpr}
+    {j : ℕ} (h₁ : base ≤ f.eval j) (h₂ : f.eval j < base + len) :
+    (adv base ((full.drop base).take len) f c g).eval j = (adv 0 full f c g).eval j := by
+  rw [eval_adv, eval_adv, Nat.sub_zero,
+    List.getD_take_drop full base (by omega : f.eval j - base < len), Nat.add_sub_of_le h₁]
 
 /-- A strict upper bound for the inputs read at arguments below `n`. -/
 def rangeBound : SubstExpr → ℕ → ℕ

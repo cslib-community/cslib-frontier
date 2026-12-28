@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.Nat.LogStar
 public import Mathlib.Data.Fintype.Powerset
 public import Mathlib.Order.Fin.Tuple
+import CslibFrontier.Foundations.Data.Fin.Snoc
 import Mathlib.Data.Fintype.Card
 import Mathlib.Order.Interval.Finset.Nat
 import Mathlib.Tactic.FinCases
@@ -66,13 +67,6 @@ noncomputable def speedup (m : ℕ) (f : (Fin (k + 2) → ℕ) → C) : (Fin (k 
   fun b => ((Finset.range m).filter (fun y => b (Fin.last k) < y)).image
     (fun y => f (Fin.snoc b y))
 
-private theorem tail_snoc {n : ℕ} (a : Fin (n + 1) → ℕ) (y : ℕ) :
-    Fin.tail (Fin.snoc a y : Fin (n + 2) → ℕ) = Fin.snoc (Fin.tail a) y := by
-  funext i
-  refine Fin.lastCases ?_ (fun j => ?_) i
-  · simp only [Fin.tail, Fin.succ_last, Fin.snoc_last]
-  · simp only [Fin.tail, Fin.succ_castSucc, Fin.snoc_castSucc]
-
 private theorem strictMono_snoc {n : ℕ} {a : Fin (n + 1) → ℕ} (ha : StrictMono a) {y : ℕ}
     (hy : a (Fin.last n) < y) : StrictMono (Fin.snoc a y : Fin (n + 2) → ℕ) := by
   refine Fin.strictMono_iff_lt_succ.2 (Fin.lastCases ?_ fun _ => ?_)
@@ -96,7 +90,7 @@ theorem speedup_isShiftColoring {f : (Fin (k + 2) → ℕ) → C} (hf : IsShiftC
   -- so some increasing extension `snoc a y` has the colour of `a`
   exact hf (Fin.snoc a y) (strictMono_snoc ha (by simpa [Fin.tail] using hlt))
     (Fin.lastCases (by simpa using Finset.mem_range.1 hym) fun j => by simpa using ham j)
-    (by rw [Fin.init_snoc, tail_snoc, hfy])
+    (by rw [Fin.init_snoc, Cslib.ForMathlib.Fin.tail_snoc, hfy])
 
 /-- A shift colouring of the `1`-tuples from `{0, …, m - 1}` is injective, so it needs at least
 `m` colours. -/

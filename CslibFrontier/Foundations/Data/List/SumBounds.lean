@@ -31,6 +31,10 @@ mapped-list forms for `(l.map f).sum`, matching `Finset.sum_nonneg`, `Finset.sin
 * `List.sum_map_nonneg`: if `0 ≤ f x` for all `x ∈ l`, then `0 ≤ (l.map f).sum`.
 * `List.single_le_sum_map`: if `0 ≤ f x` for all `x ∈ l` and `a ∈ l`, then `f a ≤ (l.map f).sum`
   (the mapped form of `List.single_le_sum`, for ordered monoids where `0 ≤ f x` is not automatic).
+* `Cslib.ForMathlib.List.sum_map_set`: replacing entry `idx` in `l` shifts `(l.map f).sum` by
+  `f new - f old` (written additively over any `AddCommMonoid`).
+* `Cslib.ForMathlib.List.sum_map_eq_sum_map_iff_of_le`: if `f x ≤ g x` for all `x ∈ l`, then
+  `(l.map f).sum = (l.map g).sum` iff `f x = g x` for all `x ∈ l`.
 -/
 
 public section
@@ -70,3 +74,34 @@ theorem single_le_sum_map [AddCommMonoid M] [Preorder M] [IsOrderedAddMonoid M]
   single_le_sum (forall_mem_map.mpr hf) (f a) (mem_map_of_mem ha)
 
 end List
+
+namespace Cslib.ForMathlib.List
+
+/-- Replacing element `idx` in `l` shifts `(l.map f).sum` from `f old` to `f new`. -/
+theorem sum_map_set {α M : Type*} [AddCommMonoid M] {l : List α} {f : α → M} {idx : ℕ}
+    {old new : α} (h : l[idx]? = some old) :
+    ((l.set idx new).map f).sum + f old = (l.map f).sum + f new := by
+  induction l generalizing idx with
+  | nil => simp at h
+  | cons a rest ih =>
+    cases idx with
+    | zero =>
+      obtain rfl : a = old := Option.some.inj h
+      simp only [List.set_cons_zero, List.map_cons, List.sum_cons]
+      ac_rfl
+    | succ idx =>
+      simp only [List.set_cons_succ, List.map_cons, List.sum_cons, add_assoc, ih h]
+
+/-- If `f x ≤ g x` for every `x ∈ l`, then `(l.map f).sum = (l.map g).sum` iff `f x = g x` for
+every `x ∈ l` (the list analogue of `Finset.sum_eq_sum_iff_of_le`). -/
+theorem sum_map_eq_sum_map_iff_of_le {α M : Type*} [AddCommMonoid M] [PartialOrder M]
+    [IsOrderedCancelAddMonoid M] {l : List α} {f g : α → M} (h : ∀ x ∈ l, f x ≤ g x) :
+    (l.map f).sum = (l.map g).sum ↔ ∀ x ∈ l, f x = g x := by
+  induction l with
+  | nil => simp
+  | cons x l ih =>
+    simp only [List.map_cons, List.sum_cons, List.mem_cons, forall_eq_or_imp]
+    have hl : ∀ y ∈ l, f y ≤ g y := fun y hy => h y (List.mem_cons_of_mem _ hy)
+    rw [add_eq_add_iff_eq_and_eq (h x List.mem_cons_self) (List.sum_le_sum hl), ih hl]
+
+end Cslib.ForMathlib.List

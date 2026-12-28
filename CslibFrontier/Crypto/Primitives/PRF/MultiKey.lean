@@ -13,12 +13,13 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Languages.Probabilistic.Memoize
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedBy
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Probability.Product
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 
 /-!
 # Several independent keys of a finite pseudorandom function
@@ -149,15 +150,9 @@ theorem isQueryBounded_multiKeyReduction_of_channel [Fintype Key] [Nonempty Key]
 makes at most one query, and private samples make none. -/
 theorem isQueryBounded_multiKeyReduction [Fintype Key] [Nonempty Key] [DecidableEq D] [Fintype R]
     [Nonempty R] (F : Key → D → R) (j : ℕ) {A : MultiKeyAdversary t D R} {Q : ℕ}
-    (hQ : A.IsQueryBounded Q) : (multiKeyReduction F j A).IsQueryBounded Q := by
-  refine ProbOracleComp.isCostBounded_sample_bind fun keys =>
-    ProbOracleComp.IsCostBounded.run_interpret_map_fst (fun ⟨i, x⟩ cache => ?_) hQ []
-  simp only [StateT.run, multiKeyHandler]
-  split_ifs
-  · exact (ProbOracleComp.IsQueryBounded.sample _).mono (Nat.zero_le 1)
-  · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ProbOracleComp.IsQueryBounded.query (spec := fun _ : D => R) x)
-  · exact OracleComp.IsCostBounded.pure _ 1
+    (hQ : A.IsQueryBounded Q) : (multiKeyReduction F j A).IsQueryBounded Q :=
+  isQueryBounded_multiKeyReduction_of_channel F j
+    (ProbOracleComp.IsQueryBoundedBy.of_isQueryBounded (tag := fun q : Fin t × D => q.1.val) hQ j)
 
 /-! ### Correctness of the hybrid reductions -/
 
@@ -180,15 +175,13 @@ private noncomputable def hybrid (F : Key → D → R) (j : ℕ) (A : MultiKeyAd
 
 private theorem eval_multiKeyRealExperiment (F : Key → D → R) (A : MultiKeyAdversary t D R) :
     ProbComp.eval (multiKeyRealExperiment F A) = hybrid F 0 A := by
-  simp only [multiKeyRealExperiment, hybrid, hybridOracle, ProbComp.eval_bind,
-    ProbComp.eval_uniform, ProbOracleComp.eval_run, ProbComp.eval_pure, Nat.not_lt_zero,
-    ↓reduceIte, PMF.bind_const]
+  simp only [multiKeyRealExperiment, hybrid, hybridOracle, ProbComp.eval_uniform,
+    ProbOracleComp.eval_run, Nat.not_lt_zero, ↓reduceIte, PMF.bind_const, rhl_inline]
 
 private theorem eval_multiKeyIdealExperiment (F : Key → D → R) (A : MultiKeyAdversary t D R) :
     ProbComp.eval (multiKeyIdealExperiment A) = hybrid F t A := by
-  simp only [multiKeyIdealExperiment, hybrid, hybridOracle, ProbComp.eval_bind,
-    ProbComp.eval_uniform, ProbOracleComp.eval_run, ProbComp.eval_pure, Fin.is_lt, ↓reduceIte,
-    PMF.bind_const]
+  simp only [multiKeyIdealExperiment, hybrid, hybridOracle, ProbComp.eval_uniform,
+    ProbOracleComp.eval_run, Fin.is_lt, ↓reduceIte, PMF.bind_const, rhl_inline]
 
 /-- The reduction's handler after evaluating its private samples, against a deterministic external
 oracle `ext`. -/
@@ -249,7 +242,7 @@ private theorem run_semanticHandler (F : Key → D → R) (j : ℕ) (keys : Fin 
     simp only [adapter, semanticHandler]
     split_ifs
     · simp only [ProbOracleComp.runWith_query]
-    all_goals simp [ProbOracleComp.runWith, OracleComp.runWith]
+    all_goals simp only [ProbOracleComp.runWith_pure]
   have heager (table : Fin t × D → R) :
       (fun q => OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle
           (fun q' => PMF.pure (table q'))) (adapter q)) =
@@ -258,10 +251,9 @@ private theorem run_semanticHandler (F : Key → D → R) (j : ℕ) (keys : Fin 
     simp only [adapter, eagerOracle]
     split_ifs <;> simp [Function.curry]
   simp only [ProbOracleComp.interpret_simulate, hlazy, heager, PMF.pi_uniformOfFintype,
-    Probability.PMF.monad_bind_eq_bind] at h
-  rw [← ProbOracleComp.runWith_eq_run_interpret, ← h,
-    ← PMF.uniformOfFintype_map_equiv (Equiv.curry (Fin t) D R), PMF.bind_map]
-  rfl
+    rhl_inline] at h
+  simp only [← ProbOracleComp.runWith_eq_run_interpret, ← h,
+    ← PMF.uniformOfFintype_map_equiv (Equiv.curry (Fin t) D R), Equiv.curry_apply, rhl_inline]
 
 /-- **The law of a hybrid reduction against a fixed function**: against a deterministic external
 oracle `ext`, the `j`-th reduction draws its `t` keys and `t` uniform tables, and runs `A` with
@@ -282,10 +274,10 @@ theorem interpret_multiKeyReduction_eq_bind (F : Key → D → R) (j : ℕ)
 private theorem eval_realExperiment_multiKeyReduction (F : Key → D → R) {j : ℕ} (hj : j < t)
     (A : MultiKeyAdversary t D R) :
     ProbComp.eval (realExperiment F (multiKeyReduction F j A)) = hybrid F j A := by
-  rw [eval_realExperiment]
-  simp only [interpret_multiKeyReduction, run_semanticHandler, hybrid]
-  rw [PMF.bind_uniformOfFintype_update ⟨j, hj⟩]
-  pmf_swap with value keys tables
+  simp only [eval_realExperiment, interpret_multiKeyReduction, run_semanticHandler, hybrid]
+  rw [PMF.bind_uniformOfFintype_update (⟨j, hj⟩ : Fin t)]
+  refine congrArg _ (funext fun value => congrArg _ (funext fun keys =>
+    congrArg _ (funext fun tables => ?_)))
   congr 2 with ⟨i, x⟩ : 1
   simp only [eagerOracle, hybridOracle]
   split_ifs with hlt heq
@@ -297,18 +289,15 @@ private theorem eval_realExperiment_multiKeyReduction (F : Key → D → R) {j :
 private theorem eval_idealExperiment_multiKeyReduction (F : Key → D → R) {j : ℕ} (hj : j < t)
     (A : MultiKeyAdversary t D R) :
     ProbComp.eval (idealExperiment (multiKeyReduction F j A)) = hybrid F (j + 1) A := by
-  rw [eval_idealExperiment]
-  simp only [interpret_multiKeyReduction, run_semanticHandler, hybrid]
-  conv_rhs =>
-    enter [2, keys]
-    rw [PMF.bind_uniformOfFintype_update ⟨j, hj⟩]
-  pmf_swap with table keys tables
+  simp only [eval_idealExperiment, interpret_multiKeyReduction, run_semanticHandler, hybrid]
+  rhl_swap left f after keys
+  refine congrArg _ (funext fun keys => ?_)
+  rw [PMF.bind_uniformOfFintype_update (⟨j, hj⟩ : Fin t)]
+  refine congrArg _ (funext fun table => congrArg _ (funext fun tables => ?_))
   congr 2 with ⟨i, x⟩ : 1
   simp only [eagerOracle, hybridOracle]
   split_ifs with h1 h2 h3 <;> try first | rfl | omega
-  · rw [Function.update_of_ne fun h => by
-      subst h
-      exact Nat.lt_irrefl j h1]
+  · rw [Function.update_of_ne fun h => Nat.ne_of_lt h1 (congrArg Fin.val h)]
   · rw [show i = ⟨j, hj⟩ from Fin.ext h3, Function.update_self]
 
 /-- Hybrid bound, a step toward [BonehShoup2023], Exercise 4.26, not the cited result: the

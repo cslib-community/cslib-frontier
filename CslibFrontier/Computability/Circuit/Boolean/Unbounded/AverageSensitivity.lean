@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.DecisionTree.Influence
 public import CslibFrontier.Foundations.BooleanAnalysis.Influence
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Counting
 public import CslibFrontier.Foundations.Data.BitString.Threshold
-public import CslibFrontier.Logics.Propositional.DNF.ModelCount
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Circuit.Boolean.Hastad.Sharp
@@ -23,6 +22,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.Majority
 import CslibFrontier.Foundations.BooleanAnalysis.MajorityFourier
 import CslibFrontier.Foundations.Data.BitString.AgreeExpect
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Logics.Propositional.DNF.Influence
 import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Data.Nat.Choose.Central
@@ -37,18 +37,14 @@ import Mathlib.Tactic.Ring
 
 This module proves **Boppana's (1997) tight `n`-independent `O_d((log G) ^ (d - 1))` total
 influence (average sensitivity) upper bound** for bounded-depth unbounded fan-in Boolean circuits,
-together with bounded-width DNF/CNF average sensitivity, exact total influences for `parity` and
+together with exact total influences for `parity` and
 `majority`, and the resulting `2 ^ Ω(n ^ (1 / (2 * (d - 1))))` fixed-depth `AC⁰` circuit size
 lower bounds from `Ω(√n)` total influence [Boppana1997], [Hastad1986],
 [ODonnell2014, Proposition 4.7 and Theorem 4.30].
 
-1. **Bounded-width DNF and CNF average sensitivity**
-   (`BitString.totalInfluence_signVal_eq_two_mul_expect_true`,
-   `BitString.totalInfluence_signVal_le_two_mul_of_forall_true`,
-   `BitString.totalInfluence_dnf_le_two_mul`, `BitString.totalInfluence_cnf_le_two_mul`):
-   hypercube boundary-edge symmetry shows that every Boolean function whose sensitivity on
-   `f⁻¹(true)` is at most `w` has `I[f] ≤ 2 * w`. In particular every `w`-DNF and every `w`-CNF
-   satisfies `I[f] ≤ 2 * w` [Boppana1997], [ODonnell2014, Proposition 4.7].
+1. **Bounded-width DNF and CNF average sensitivity** is imported from
+   `CslibFrontier.Logics.Propositional.DNF.Influence`, which proves
+   `I[f] ≤ 2 * w` [Boppana1997], [ODonnell2014, Proposition 4.7].
 2. **Exact random-restriction influence scaling and Boppana's tight `O_d((log G) ^ (d - 1))` bound**
    (`BitString.mul_expect_totalInfluence_withFree`,
    `Unbounded.totalInfluence_le_two_of_depthWith_le_one`,
@@ -86,10 +82,6 @@ lower bounds from `Ω(√n)` total influence [Boppana1997], [Hastad1986],
 
 ## Main results
 
-* `Cslib.BitString.totalInfluence_signVal_eq_two_mul_expect_true`,
-  `Cslib.BitString.totalInfluence_signVal_le_two_mul_of_forall_true`,
-  `Cslib.BitString.totalInfluence_dnf_le_two_mul`,
-  `Cslib.BitString.totalInfluence_cnf_le_two_mul`: boundary-edge symmetry and `I[w-DNF] ≤ 2 * w`.
 * `Cslib.BitString.mul_expect_totalInfluence_withFree`: random-restriction scaling identity
   `n * 𝔼_{ρ ∈ withFree ℓ} I[f|_ρ] = ℓ * I[f]`.
 * `Cslib.BitString.totalInfluence_parity`, `Cslib.BitString.expect_sensitivityAt_parity`,
@@ -121,7 +113,7 @@ public section
 open Finset Function
 open scoped BigOperators
 
-/-! ### Part 1: Boundary symmetry, `w`-DNF / `w`-CNF, and `parity` / `majority` influences -/
+/-! ### Part 1: Influences of `parity` and `majority` -/
 
 namespace Cslib.BitString
 
@@ -133,82 +125,6 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 private theorem totalInfluence_signVal_not (f : (ι → Bool) → Bool) :
     totalInfluence (fun x => signVal (!f x)) = totalInfluence (fun x => signVal (f x)) := by
   simp only [totalInfluence_signVal, ne_eq, Bool.not_inj_iff]
-
-/-- **Boundary-edge symmetry**: the total influence of a Boolean function equals twice the
-expected sensitivity restricted to `1`-inputs (`f x = true`), because flipping a sensitive bit
-bijects `(true, false)` boundary edges with `(false, true)` boundary edges. -/
-theorem totalInfluence_signVal_eq_two_mul_expect_true (f : (ι → Bool) → Bool) :
-    totalInfluence (fun x => signVal (f x)) =
-      2 * 𝔼 x, if f x = true then (#{i | f (update x i (!x i)) ≠ f x} : ℝ) else 0 := by
-  have hbij :
-      (∑ x : ι → Bool, if f x = false then #{i | f (update x i (!x i)) ≠ f x} else 0) =
-      ∑ x : ι → Bool, if f x = true then #{i | f (update x i (!x i)) ≠ f x} else 0 := by
-    have hcard (b : Bool) :
-        (∑ x : ι → Bool, if f x = b then #{i | f (update x i (!x i)) ≠ f x} else 0) =
-          #{p : (ι → Bool) × ι | f p.1 = b ∧ f (update p.1 p.2 (!p.1 p.2)) ≠ f p.1} := by
-      rw [Finset.card_filter, Fintype.sum_prod_type]
-      exact sum_congr rfl fun x _ => by by_cases hfx : f x = b <;> simp [hfx, Finset.card_filter]
-    rw [hcard false, hcard true]
-    let flip : (ι → Bool) × ι → (ι → Bool) × ι := fun p => (update p.1 p.2 (!p.1 p.2), p.2)
-    have hmap (b : Bool) : ∀ p ∈ univ.filter fun p : (ι → Bool) × ι =>
-        f p.1 = b ∧ f (update p.1 p.2 (!p.1 p.2)) ≠ f p.1,
-        flip p ∈ univ.filter fun p : (ι → Bool) × ι =>
-          f p.1 = !b ∧ f (update p.1 p.2 (!p.1 p.2)) ≠ f p.1 := fun ⟨x, i⟩ hp => by
-      simp only [mem_filter, mem_univ, true_and, flip] at hp ⊢
-      exact ⟨by cases h1 : f (update x i (!x i)) <;> cases b <;> simp_all,
-        by simpa only [update_self, Bool.not_not, update_idem, update_eq_self] using hp.2.symm⟩
-    exact Finset.card_nbij' flip flip (hmap false) (hmap true)
-      (fun p _ => Prod.ext (by simp [flip]) rfl) (fun p _ => Prod.ext (by simp [flip]) rfl)
-  rw [totalInfluence_signVal, expect_eq_sum_div_card, expect_eq_sum_div_card, mul_div_assoc']
-  congr 1
-  calc ∑ x : ι → Bool, (#{i | f (update x i (!x i)) ≠ f x} : ℝ)
-      = (∑ x : ι → Bool, if f x = false then (#{i | f (update x i (!x i)) ≠ f x} : ℝ) else 0) +
-        (∑ x : ι → Bool, if f x = true then (#{i | f (update x i (!x i)) ≠ f x} : ℝ) else 0) := by
-        rw [← sum_add_distrib]
-        exact sum_congr rfl fun x _ => by cases f x <;> simp
-    _ = 2 * ∑ x : ι → Bool, if f x = true then (#{i | f (update x i (!x i)) ≠ f x} : ℝ) else 0 := by
-        rw [show (∑ x : ι → Bool,
-              if f x = false then (#{i | f (update x i (!x i)) ≠ f x} : ℝ) else 0) =
-            ∑ x : ι → Bool, if f x = true then (#{i | f (update x i (!x i)) ≠ f x} : ℝ) else 0 by
-          simpa only [Nat.cast_sum, Nat.cast_ite, Nat.cast_zero] using
-            congrArg (Nat.cast (R := ℝ)) hbij, two_mul]
-
-/-- If every `1`-input of `f` has at most `w` sensitive coordinates, then `I[f] ≤ 2 * w`. -/
-theorem totalInfluence_signVal_le_two_mul_of_forall_true (f : (ι → Bool) → Bool) {w : ℕ}
-    (hw : ∀ x, f x = true → #{i | f (update x i (!x i)) ≠ f x} ≤ w) :
-    totalInfluence (fun x => signVal (f x)) ≤ 2 * (w : ℝ) := by
-  rw [totalInfluence_signVal_eq_two_mul_expect_true]
-  refine mul_le_mul_of_nonneg_left (expect_le univ_nonempty fun x _ => ?_) zero_le_two
-  split_ifs with hx
-  · exact_mod_cast hw x hx
-  · exact Nat.cast_nonneg w
-
-/-- **Boppana (1997) `w`-DNF total influence bound**: every formula in disjunctive normal form
-whose terms each mention at most `w` distinct variables has total influence at most `2 * w`
-[Boppana1997], [ODonnell2014, Proposition 4.7]. -/
-theorem totalInfluence_dnf_le_two_mul (φ : Logic.PL.DNF ι) {w : ℕ}
-    (hw : ∀ t ∈ φ, t.varWidth ≤ w) :
-    totalInfluence (fun x : ι → Bool => signVal (φ.eval x)) ≤ 2 * (w : ℝ) := by
-  refine totalInfluence_signVal_le_two_mul_of_forall_true (fun x => φ.eval x) fun x hx => ?_
-  obtain ⟨t, htφ, htx⟩ := (Logic.PL.DNF.eval_eq_true_iff x φ).1 hx
-  refine (card_le_card (t := (t.map Prod.fst).toFinset) fun i hi => ?_).trans (hw t htφ)
-  by_contra hnot
-  have ht' : t.eval (update x i (!x i)) = true := by
-    rw [Logic.PL.Term.eval_update_of_forall_ne fun l hl heq =>
-      hnot (List.mem_toFinset.2 (List.mem_map.2 ⟨l, hl, heq⟩)), htx]
-  exact (mem_filter.1 hi).2 (((Logic.PL.DNF.eval_eq_true_iff _ _).2 ⟨t, htφ, ht'⟩).trans hx.symm)
-
-/-- **Dual `w`-CNF total influence bound**: every formula in conjunctive normal form whose clauses
-each mention at most `w` distinct variables has total influence at most `2 * w` [Boppana1997],
-[ODonnell2014, Proposition 4.7]. -/
-theorem totalInfluence_cnf_le_two_mul (φ : Logic.PL.CNF ι) {w : ℕ}
-    (hw : ∀ c ∈ φ, Logic.PL.Term.varWidth c ≤ w) :
-    totalInfluence (fun x : ι → Bool => signVal (φ.eval x)) ≤ 2 * (w : ℝ) := by
-  rw [show (fun x : ι → Bool => signVal (φ.eval x)) = fun x => signVal (!(φ.negate.eval x)) from
-    funext fun x => by rw [Logic.PL.CNF.eval_negate, Bool.not_not], totalInfluence_signVal_not]
-  refine totalInfluence_dnf_le_two_mul φ.negate fun t ht => ?_
-  obtain ⟨c, hc, rfl⟩ := List.mem_map.1 ht
-  simpa only [Logic.PL.Term.varWidth, Logic.PL.Clause.map_fst_negate] using hw c hc
 
 end GeneralCube
 

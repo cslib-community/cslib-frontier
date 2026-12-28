@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Data.List.Append
 import CslibFrontier.Probability.PMF.Option.Bind
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop.HybridStep
+import CslibFrontier.Tactic.PRHL
 
 /-!
 # Hybrid hops at an index drawn by bounded rejection sampling
@@ -84,7 +85,7 @@ theorem advantage_hybrid_interval_le (L t : ℕ) (games : ℕ → Game) :
         s * succProbability (U.bind fun i => H i.val) := by
     simp only [succProbability, ENNReal.coe_toNNReal_eq_toReal, hsplit, Option.elim_none,
       Option.elim_some, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, mul_zero, zero_add,
-      ENNReal.toReal_mul, ENNReal.coe_toReal, PMF.bind_map, Function.comp_def]
+      ENNReal.toReal_mul, ENNReal.coe_toReal, rhl_inline]
   set a := (advantage (U.bind fun i => games i.val) (U.bind fun i => games (i.val + 1)) : ℝ)
   have hend : (advantage (games 0) (games L) : ℝ) = L * a := by
     dsimp only [a, U]
@@ -111,14 +112,11 @@ theorem eval_bind_sampleUniformInterval_elim {α : Type*} {d : ℕ} (n : ℕ)
         Game) =
     (ProbComp.eval (ProbComp.sampleUniformInterval d n)).bind fun j? =>
       j?.elim (PMF.pure false) g := by
-  simp only [ProbComp.eval_bind]
-  rw [PMF.bind_comm]
+  rhl_swap left j? to_front
   refine PMF.bind_congr_on_support _ _ _ fun j? hj? => ?_
   cases j? with
   | none => simp [hnone, PMF.bind_const]
-  | some j =>
-    have hj := ProbComp.lt_of_mem_support_sampleUniformInterval hj?
-    simpa only [Option.elim_some] using hsome ⟨j, hj⟩
+  | some j => exact hsome ⟨j, ProbComp.lt_of_mem_support_sampleUniformInterval hj?⟩
 
 /-- Summing success probabilities of `g` over any subset `s ⊆ Finset.range (dyadicSize bound)` is
 bounded by `dyadicSize bound` times the success probability at
@@ -129,7 +127,7 @@ theorem sum_succProbability_le_mul_sampleDyadicIndex (bound : ℕ) (s : Finset �
       (dyadicSize bound : ℝ≥0) *
         succProbability ((ProbComp.eval (ProbComp.sampleDyadicIndex bound)).bind g) := by
   have : NeZero (dyadicSize bound) := ⟨(dyadicSize_pos bound).ne'⟩
-  simpa only [ProbComp.eval_sampleDyadicIndex, PMF.bind_map, Function.comp_def] using
+  simpa only [ProbComp.eval_sampleDyadicIndex, rhl_inline] using
     sum_succProbability_le_mul_uniform s hs g
 
 /-- The success probability of `g i` for `i ≤ bound` is bounded by `dyadicSize bound` times the
@@ -139,7 +137,7 @@ theorem succProbability_le_mul_sampleDyadicIndex (bound i : ℕ) (hi : i ≤ bou
       (dyadicSize bound : ℝ≥0) *
         succProbability ((ProbComp.eval (ProbComp.sampleDyadicIndex bound)).bind g) := by
   have : NeZero (dyadicSize bound) := ⟨(dyadicSize_pos bound).ne'⟩
-  simpa only [ProbComp.eval_sampleDyadicIndex, PMF.bind_map, Function.comp_def] using
+  simpa only [ProbComp.eval_sampleDyadicIndex, rhl_inline] using
     succProbability_le_mul_uniform (lt_of_le_of_lt hi (lt_dyadicSize bound)) g
 
 /-- Traversing a list with a constant `PMF` distribution equals mapping `List.ofFn` over
@@ -149,9 +147,8 @@ theorem mapM_const_eq_iid {α β : Type} (xs : List α) (μ : PMF β) :
   induction xs with
   | nil => simp [PMF.iid, Pure.pure]
   | cons _ xs ih =>
-    simp only [List.mapM_cons, List.length_cons, PMF.iid, Bind.bind, Pure.pure, ih, PMF.map,
-      Function.comp_apply, PMF.bind_bind, PMF.pure_bind, List.ofFn_succ, Fin.cons_zero,
-      Fin.cons_succ]
+    simp only [List.mapM_cons, List.length_cons, PMF.iid, ih, PMF.map, rhl_inline, List.ofFn_succ,
+      Fin.cons_zero, Fin.cons_succ]
 
 /-- Draw two adjacent coordinates (with `next` drawn first) before independently drawing `before`
 and `after` copies of `source`, then splice them back in order. -/
@@ -165,7 +162,7 @@ theorem eval_replicate_splice_pair {α : Type} (source : ProbComp α) (before af
       ProbComp.eval (OracleComp.replicate (before + after + 2) source) := by
   rw [show before + after + 2 = before + 1 + (after + 1) by omega,
     ← ProbComp.eval_replicate_splice source (before + 1) after]
-  simp [OracleComp.replicate_snoc, bind_assoc, List.append_assoc]
+  simp only [OracleComp.replicate_snoc, rhl_inline, List.append_assoc, List.singleton_append]
 
 /-- Commuting a challenge draw past an independent `front` sampler into a spliced middle
 computation preserves the joint `ProbComp.eval` distribution. -/
@@ -185,9 +182,8 @@ theorem eval_bind_splice_middle {α β γ δ ε : Type}
       let m ← middle'
       let b ← back
       pure (combine f m b)) := by
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure]
-  rw [PMF.bind_comm]
-  exact congrArg (PMF.bind _) (funext fun _ => by rw [← PMF.bind_bind, ← ProbComp.eval_bind, hmid])
+  rhl_swap left f to_front
+  simp only [← hmid, rhl_inline]
 
 /-- Splitting an adjacent-pair monadic traversal at a middle element keeps the shared boundary
 element in both segments. -/
@@ -224,8 +220,7 @@ theorem zipTailHybrid_of_length_le_succ {m : Type → Type*} [Monad m] [LawfulMo
     match h : xs.drop cut with
     | [] | [_] => rfl
     | _ :: _ :: _ => simp only [h, List.length_cons] at htail; omega
-  simp only [zipTailHybrid, List.take_of_length_le hcut, hback, pure_bind, List.append_nil,
-    bind_pure]
+  simp only [zipTailHybrid, List.take_of_length_le hcut, hback, rhl_inline, List.append_nil]
 
 /-- Splicing a `real` transition for `(pred, next)` between a `real` prefix and an `ideal` suffix
 recovers `zipTailHybrid` at `before.length + 1`. -/
@@ -241,7 +236,7 @@ theorem zipTailHybrid_append_cons_succ {m : Type → Type*} [Monad m] [LawfulMon
     List.take_zero, List.drop_length_add_append, List.drop_succ_cons, List.drop_zero]
   rw [zip_tail_mapM_append_cons real before pred [next]]
   simp only [List.zip_cons_cons, List.zip_nil_right, List.tail_cons, List.mapM_cons,
-    List.mapM_nil, bind_assoc, pure_bind, List.append_assoc, List.singleton_append]
+    List.mapM_nil, rhl_inline, List.append_assoc, List.singleton_append]
 
 /-- Splicing an `ideal` transition for `(pred, next)` between a `real` prefix and an `ideal` suffix
 recovers `zipTailHybrid` at `before.length`. -/

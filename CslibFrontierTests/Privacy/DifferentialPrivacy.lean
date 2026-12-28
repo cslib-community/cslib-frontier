@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Hyperbolic
+import CslibFrontier.MachineLearning.StatisticalQuery.LowDegree
 import CslibFrontier.Privacy.DifferentialPrivacy.AboveThreshold
 import CslibFrontier.Privacy.DifferentialPrivacy.AdvancedComposition
 import CslibFrontier.Privacy.DifferentialPrivacy.BayesianPrivacy
@@ -19,9 +20,13 @@ import CslibFrontier.Privacy.DifferentialPrivacy.Laplace
 import CslibFrontier.Privacy.DifferentialPrivacy.LocalSensitivity
 import CslibFrontier.Privacy.DifferentialPrivacy.PackingCharacterization
 import CslibFrontier.Privacy.DifferentialPrivacy.PrivatePAC
+import CslibFrontier.Privacy.DifferentialPrivacy.PrivateSQ
 import CslibFrontier.Privacy.DifferentialPrivacy.RandomizedResponse
+import CslibFrontier.Privacy.DifferentialPrivacy.SmallDB
 import CslibFrontier.Privacy.DifferentialPrivacy.SmallUniverse
+import CslibFrontier.Privacy.DifferentialPrivacy.SmoothedDP
 import CslibFrontier.Privacy.DifferentialPrivacy.StabilityHistogram
+import CslibFrontierTests.StatisticalQuery
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -1638,6 +1643,443 @@ example :
   omega
 
 end CslibFrontierTests.Privacy.LocalSensitivity
+
+/-! ### Private statistical query simulation -/
+
+namespace CslibFrontierTests.Privacy.PrivateSQ
+
+open Cslib Cslib.Privacy Cslib.MachineLearning Cslib.MachineLearning.StatisticalQuery
+open Cslib.MachineLearning.PACLearning Cslib.Probability CslibFrontierTests.StatisticalQuery
+open Finset MeasureTheory
+open scoped ENNReal NNReal
+
+/-- `quantizedQuerySum` attains Hamming sensitivity `1` on `signQuery`. -/
+example :
+    ∃ s₁ s₂ : Fin 1 → Unit × Bool, HammingAdjacent s₁ s₂ ∧
+      |(quantizedQuerySum signQuery s₁ : ℝ) - (quantizedQuerySum signQuery s₂ : ℝ)| = 1 := by
+  refine ⟨fun _ => ((), true), fun _ => ((), false), fun i _ j _ => Subsingleton.elim i j, ?_⟩
+  have h1 : quantizedQuerySum signQuery (fun _ : Fin 1 => ((), true)) = -1 := by
+    rw [quantizedQuerySum_eq]
+    have hsum : (∑ _ : Fin 1, signQuery () true) / 2 = (-1 : ℝ) / 2 := by
+      simp [signQuery, BitString.signVal_true]
+    rw [hsum]
+    exact Int.floor_eq_iff.mpr (by norm_num)
+  have h2 : quantizedQuerySum signQuery (fun _ : Fin 1 => ((), false)) = 0 := by
+    rw [quantizedQuerySum_eq]
+    have hsum : (∑ _ : Fin 1, signQuery () false) / 2 = (1 : ℝ) / 2 := by
+      simp [signQuery, BitString.signVal_false]
+    rw [hsum]
+    exact Int.floor_eq_iff.mpr (by norm_num)
+  rw [h1, h2]
+  norm_num
+
+/-- With zero noise on a block of 4 `true`-labelled examples, `privateSimulateDet` on `signLearner`
+returns `fun _ => true`. -/
+example :
+    privateSimulateDet 1 (fun _ => 0) (fun _ _ => ((), true) : Fin 1 → Fin 4 → Unit × Bool)
+      signLearner = fun _ => true := by
+  have hq : quantizedQuerySum signQuery (fun _ : Fin 4 => ((), true)) = -2 := by
+    rw [quantizedQuerySum_eq]
+    have hsum : (∑ _ : Fin 4, signQuery () true) / 2 = (-2 : ℝ) := by
+      simp [signQuery, BitString.signVal_true]; norm_num
+    rw [hsum]
+    exact Int.floor_eq_iff.mpr (by norm_num)
+  have hn : perturbedEmpirical signQuery (fun _ : Fin 4 => ((), true)) 0 = -3 / 4 := by
+    rw [perturbedEmpirical_eq, hq]; norm_num
+  rw [signLearner, privateSimulateDet_query_bind, hn, privateSimulateDet_pure]
+  funext
+  simp only [decide_eq_true_eq]
+  norm_num
+
+/-- Non-vacuous distribution-free private SQ witness on a 2-point domain `Bool` (`q = 1`, `m = 256`)
+via `privateSimulateLearner_dp_and_accuracy_realizable_of_sampleSize`: the exact same named learner
+is simultaneously pure `(1, 0)`-DP and `(1/4, 1/2)`-accurate across all realizable distributions on
+`Bool × Bool` for the constant concepts `{fun _ => false, fun _ => true}`. -/
+example :
+    let φ : Query Bool := ⟨fun _ y => if y then 1 else -1, fun _ y => by cases y <;> norm_num⟩
+    let A : OracleComp (spec Bool) (Bool → Bool) :=
+      OracleComp.query φ >>= fun a => pure (fun _ => decide (0 ≤ a))
+    let C : ConceptClass Bool Bool := {fun _ => false, fun _ => true}
+    DifferentiallyPrivateWithValidBudget HammingAdjacent
+      (privateSimulateLearner A 1 256 (by norm_num : (0 : ℝ) < 1)) 1 0 ∧
+    ∀ (μ : Measure (Bool × Bool)) [IsProbabilityMeasure μ], μ ∈ realizableDistributions C →
+      ∫⁻ S : LabeledSample Bool Bool (1 * 256),
+        (privateSimulateLearner A 1 256 (by norm_num : (0 : ℝ) < 1) S).toOuterMeasure
+          {h | optimalError μ C + ↑(⟨1 / 4, by norm_num, by norm_num⟩ : Set.Ioo (0 : ℝ≥0) 1).val <
+            error μ h}
+        ∂(Measure.pi fun _ : Fin (1 * 256) => μ) ≤
+          ↑(⟨1 / 2, by norm_num, by norm_num⟩ : Set.Ioo (0 : ℝ≥0) 1).val := by
+  let φ : Query Bool := ⟨fun _ y => if y then 1 else -1, fun _ y => by cases y <;> norm_num⟩
+  let A : OracleComp (spec Bool) (Bool → Bool) :=
+    OracleComp.query φ >>= fun a => pure (fun _ => decide (0 ≤ a))
+  let C : ConceptClass Bool Bool := {fun _ => false, fun _ => true}
+  have hq : OracleComp.IsQueryBounded A 1 :=
+    OracleComp.IsCostBounded.liftBind φ _ 0 fun _ => OracleComp.IsCostBounded.pure _ 0
+  have hA : ∀ D : PMF Bool, Learns A D C (1 / 2) ((1 / 4 : ℝ≥0) : ℝ) := by
+    intro D
+    refine ⟨by norm_num, fun c hc h hh => ?_⟩
+    obtain ⟨a, ha, rfl⟩ := Set.mem_iUnion₂.mp hh
+    have hconst (b : Bool) (hb : c = fun _ => b) :
+        disagreement D (fun _ => b) (fun _ => decide (0 ≤ a)) ≤ ((1 / 4 : ℝ≥0) : ℝ) := by
+      subst hb
+      have hex : StatisticalQuery.expect D (fun _ => b) φ = if b then 1 else -1 := by
+        simp only [StatisticalQuery.expect, φ, ← Finset.sum_mul, PMF.sum_toReal, one_mul]
+      have hle := abs_le.mp (show |a - StatisticalQuery.expect D (fun _ => b) φ| ≤ 1 / 2 from ha)
+      rw [hex] at hle
+      have hdec : decide (0 ≤ a) = b := by
+        cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, decide_eq_false_iff_not,
+          decide_eq_true_eq, not_le] at hle ⊢ <;> linarith
+      simp only [disagreement, hdec, ↓reduceIte, mul_zero, sum_const_zero]
+      positivity
+    rcases hc with rfl | rfl
+    · exact hconst false rfl
+    · exact hconst true rfl
+  have hlog : Real.log (4 * (1 : ℝ) / (1 / 2 : ℝ)) ≤ 7 := by
+    have h8 : (4 * (1 : ℝ) / (1 / 2 : ℝ)) = 8 := by norm_num
+    rw [h8]
+    linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 8)]
+  refine privateSimulateLearner_dp_and_accuracy_realizable_of_sampleSize
+    (by norm_num : (0 : ℝ) < 1 / 2) hA hq (by norm_num : (0 : ℝ) < 1) ?_ ?_
+  · push_cast
+    rw [show ((1 / 2 : ℝ) ^ 2) = 1 / 4 by norm_num]
+    linarith
+  · push_cast; linarith
+
+/-- Non-vacuous multi-query coupled private SQ witness for `lowDegree (Fin 3) 1` (`q = 4`,
+`m = 4096`): the exact same named learner `privateSimulateLearner` is simultaneously pure
+`(1, 0)`-DP with valid budget and `(1/4, 1/2)`-accurate for degree-`≤ 1` parities on 3 bits. -/
+example :
+    let C : ConceptClass (Fin 3 → Bool) Bool := {c | ∃ S : Finset (Fin 3), #S ≤ 1 ∧ c = parityOn S}
+    DifferentiallyPrivateWithValidBudget HammingAdjacent
+      (privateSimulateLearner (lowDegree (Fin 3) 1) 4 4096 (by norm_num : (0 : ℝ) < 1)) 1 0 ∧
+    ∀ (μ : Measure ((Fin 3 → Bool) × Bool)) [IsProbabilityMeasure μ],
+      μ ∈ realizable (PMF.uniformOfFintype (Fin 3 → Bool)) C →
+      ∫⁻ S : LabeledSample (Fin 3 → Bool) Bool (4 * 4096),
+        (privateSimulateLearner (lowDegree (Fin 3) 1) 4 4096
+          (by norm_num : (0 : ℝ) < 1) S).toOuterMeasure
+          {h | optimalError μ C + ↑(⟨1 / 4, by norm_num, by norm_num⟩ : Set.Ioo (0 : ℝ≥0) 1).val <
+            error μ h}
+        ∂(Measure.pi fun _ : Fin (4 * 4096) => μ) ≤
+          ↑(⟨1 / 2, by norm_num, by norm_num⟩ : Set.Ioo (0 : ℝ≥0) 1).val := by
+  have hcard : #{S : Finset (Fin 3) | #S ≤ 1} = 4 := by decide
+  have hq : OracleComp.IsQueryBounded (lowDegree (Fin 3) 1) 4 := by
+    simpa only [hcard] using isQueryBounded_lowDegree (ι := Fin 3) 1
+  have hlearns : Learns (lowDegree (Fin 3) 1) (PMF.uniformOfFintype (Fin 3 → Bool))
+      {c | ∃ S : Finset (Fin 3), #S ≤ 1 ∧ c = parityOn S} (1 / 4) ((1 / 4 : ℝ≥0) : ℝ) := by
+    have h := learns_lowDegree_parityOn (ι := Fin 3) 1 (τ := 1 / 4) (by norm_num)
+    rw [hcard] at h
+    simpa only [NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat] using
+      (by norm_num at h; exact h : Learns _ _ _ (1 / 4) (1 / 4))
+  refine privateSimulateLearner_dp_and_accuracy hlearns hq (by norm_num : (0 : ℝ) < 1) ?_
+  have hexp32 : Real.exp (-32 : ℝ) ≤ 1 / 33 := by
+    rw [Real.exp_neg]
+    have h33 : (33 : ℝ) ≤ Real.exp 32 := by linarith [Real.add_one_le_exp (32 : ℝ)]
+    rw [inv_le_comm₀ (Real.exp_pos 32) (by norm_num)]
+    linarith
+  have h1 : Real.exp (-((4096 : ℕ) * (1 / 4 : ℝ) ^ 2) / 8) ≤ 1 / 33 := by
+    exact (Real.exp_le_exp.mpr (by norm_num)).trans hexp32
+  have h2 : Real.exp (-(1 : ℝ) * ((4096 : ℕ) * (1 / 4 : ℝ) / 4 - 1 / 2)) ≤ 1 / 33 := by
+    exact (Real.exp_le_exp.mpr (by norm_num)).trans hexp32
+  push_cast
+  linarith
+
+end CslibFrontierTests.Privacy.PrivateSQ
+
+/-!
+# The SmallDB algorithm (Vadhan 2016, §4.1 Theorem 4.1)
+
+* Concrete non-vacuous cube-root regime (`|X| = 2`, `|Q| = 4`, `n = 1000`, `ε = 1`, `β = 1 / 10`):
+  `smallDB` is `(1, 0)`-private under `HammingAdjacent` and answers all `4` counting queries via a
+  synthetic dataset with uniform error `< 1 / 2` except with probability at most `1 / 10`.
+-/
+
+namespace CslibFrontierTests.Privacy.SmallDB
+
+open Cslib Cslib.Privacy
+open scoped ENNReal
+
+example {ι : Type} [Fintype ι] [Nonempty ι] (hn : 1000 ≤ Fintype.card ι)
+    (q : Fin 4 → Bool → ℝ) (hq0 : ∀ j b, 0 ≤ q j b) (hq1 : ∀ j b, q j b ≤ 1) :
+    ∃ m : ℕ,
+      DifferentiallyPrivate HammingAdjacent (smallDB (ι := ι) q m 1) 1 0 ∧
+      ∀ x : ι → Bool,
+        (smallDB q m 1 x).toOuterMeasure
+          {y | ∃ j : Fin 4, (1 / 2 : ℝ) < |queryAvg (q j) y - queryAvg (q j) x|} ≤
+          ENNReal.ofReal (1 / 10) := by
+  have hX : 2 ≤ Fintype.card Bool := by simp
+  have hnR : (1000 : ℝ) ≤ Fintype.card ι := by exact_mod_cast hn
+  obtain ⟨m, _, hdp, hacc⟩ := smallDB_cube_root_accuracy
+    (ι := ι) (X := Bool) (Q := Fin 4)
+    hX q hq0 hq1 (ε := 1) one_pos (β := 1 / 10) (by norm_num)
+  refine ⟨m, hdp, fun x => ?_⟩
+  refine ((smallDB q m 1 x).toOuterMeasure.mono fun y hy => ?_).trans (hacc x)
+  obtain ⟨j, hj⟩ := hy
+  refine ⟨j, lt_of_le_of_lt ?_ hj⟩
+  have hlog2 : Real.log 2 < 1 := by
+    rw [Real.log_lt_iff_lt_exp (by norm_num)]
+    linarith [Real.exp_one_gt_d9]
+  have hlog8 : Real.log 8 < 3 := by
+    rw [show (8 : ℝ) = (2 : ℝ) ^ (3 : ℕ) by norm_num, Real.log_pow]
+    push_cast; linarith
+  have hlog10 : Real.log 10 < 3 := by
+    rw [Real.log_lt_iff_lt_exp (by norm_num)]
+    have h2 : (2.7 : ℝ) < Real.exp 1 := by linarith [Real.exp_one_gt_d9]
+    have hpow : Real.exp 3 = Real.exp 1 ^ 3 := by
+      rw [show (3 : ℝ) = ((3 : ℕ) : ℝ) * 1 by norm_num, Real.exp_natCast_mul]
+    rw [hpow]
+    nlinarith [sq_nonneg (Real.exp 1)]
+  have hα_lt : ((Real.log (2 * Fintype.card (Fin 4)) * Real.log (Fintype.card Bool)) /
+      (1 * Fintype.card ι)) ^ (1 / 3 : ℝ) < 1 / 5 := by
+    have hbase_le : (Real.log (2 * Fintype.card (Fin 4)) * Real.log (Fintype.card Bool)) /
+        (1 * Fintype.card ι) < (1 / 5 : ℝ) ^ 3 := by
+      simp only [Fintype.card_fin, Fintype.card_bool, Nat.cast_ofNat, one_mul]
+      rw [show (2 : ℝ) * 4 = 8 by norm_num, div_lt_iff₀ (by linarith)]
+      have hprod : Real.log 8 * Real.log 2 < 3 * 1 :=
+        mul_lt_mul' hlog8.le hlog2 (Real.log_nonneg (by norm_num)) (by norm_num)
+      nlinarith
+    calc ((Real.log (2 * Fintype.card (Fin 4)) * Real.log (Fintype.card Bool)) /
+          (1 * Fintype.card ι)) ^ (1 / 3 : ℝ)
+        < ((1 / 5 : ℝ) ^ 3) ^ (1 / 3 : ℝ) :=
+          Real.rpow_lt_rpow (by
+            simp only [Fintype.card_fin, Fintype.card_bool, Nat.cast_ofNat, one_mul]
+            exact div_nonneg (mul_nonneg (Real.log_nonneg (by norm_num))
+              (Real.log_nonneg (by norm_num))) (by linarith)) hbase_le (by norm_num)
+      _ = 1 / 5 := by
+          rw [show ((1 / 5 : ℝ) ^ 3) = (1 / 5 : ℝ) ^ (3 : ℝ) by exact_mod_cast rfl,
+            ← Real.rpow_mul (by norm_num), show (3 : ℝ) * (1 / 3) = 1 by norm_num, Real.rpow_one]
+  simp only [Fintype.card_bool, Fintype.card_fin, Nat.cast_ofNat, one_mul,
+    one_div_one_div] at hα_lt ⊢
+  have htail : 2 * (Real.log 2 + Real.log 10) / (Fintype.card ι : ℝ) ≤ 2 * (1 + 3) / 1000 := by
+    calc 2 * (Real.log 2 + Real.log 10) / (Fintype.card ι : ℝ)
+        ≤ 2 * (1 + 3) / (Fintype.card ι : ℝ) := by
+          gcongr
+      _ ≤ 2 * (1 + 3) / 1000 :=
+          div_le_div_of_nonneg_left (by norm_num) (by norm_num) hnR
+  linarith
+
+end CslibFrontierTests.Privacy.SmallDB
+
+/-! ### Smoothed, mixture, and TV-proximity characterizations (`SmoothedDP`)
+
+* Concrete `(0, 1/2)`-indistinguishable pair `coin (3/4)` vs `coin (1/4)`: exercises
+  `hockeyStick_le_iff_exists_smoothed`, `closeTo_iff_exists_mixture`,
+  `DifferentiallyPrivate.zero_iff_closeTo`, and `DifferentiallyPrivate.iff_exists_smoothed`, and
+  verifies that no deterministic subsets `S, S' ⊆ Bool` attain the same conditioning at `δ = 1/2`.
+* Exact sharpness of `hockeyStick_le_iff_exists_closeTo` and separation between one-directional
+  (`hockeyStick_le_iff_exists_smoothed_oneSided`,
+  `DifferentiallyPrivate.iff_exists_smoothed_oneSided`) and symmetric smoothed DP: `PMF.pure true`
+  vs `coin (1/3)` at `ε = log 2`, `δ = 1/3` attains `hockeyStick 2 Z Y = 2/3 = exp ε · δ > δ`
+  while satisfying one-directional smoothed DP (even under an asymmetric adjacency relation) and
+  admitting a `(1/3)`-TV-close `Y'` that is `(log 2, 0)`-indistinguishable from `Z`.
+* Boundary at `δ = 1`: disjoint point masses `PMF.pure true` and `PMF.pure false` satisfy
+  `hockeyStick_le_iff_exists_mixture` at `δ = 1`, while no randomized-event couplings can make
+  their conditioned second marginals `(0, 0)`-indistinguishable (showing `δ < 1` is necessary).
+-/
+
+namespace CslibFrontierTests.Privacy.SmoothedDP
+
+open Cslib Cslib.Privacy
+open scoped ENNReal unitInterval
+
+example :
+    let p34 : I := ⟨3 / 4, by norm_num, by norm_num⟩
+    let p14 : I := ⟨1 / 4, by norm_num, by norm_num⟩
+    let P := Probability.PMF.coin p34
+    let Q := Probability.PMF.coin p14
+    Probability.CloseTo P Q (ENNReal.ofReal (1 / 2)) ∧
+    DifferentiallyPrivate (fun _ _ : Bool => True)
+      (fun b => if b then P else Q) 0 (ENNReal.ofReal (1 / 2)) ∧
+    (∃ J₁ J₂ : PMF (Bool × Bool),
+      J₁.map Prod.snd = P ∧ J₂.map Prod.snd = Q ∧
+      1 - ENNReal.ofReal (1 / 2) ≤ (J₁.map Prod.fst) true ∧
+      1 - ENNReal.ofReal (1 / 2) ≤ (J₂.map Prod.fst) true ∧
+      (∀ a, Probability.PMF.conditionalSnd J₁ true a ≤
+        ENNReal.ofReal (Real.exp 0) * Probability.PMF.conditionalSnd J₂ true a) ∧
+      (∀ a, Probability.PMF.conditionalSnd J₂ true a ≤
+        ENNReal.ofReal (Real.exp 0) * Probability.PMF.conditionalSnd J₁ true a)) ∧
+    (∃ P₀ Q₀ P₁ Q₁ : PMF Bool,
+      (∀ a, P a = (1 - ENNReal.ofReal (1 / 2)) * P₀ a + ENNReal.ofReal (1 / 2) * P₁ a) ∧
+      (∀ a, Q a = (1 - ENNReal.ofReal (1 / 2)) * Q₀ a + ENNReal.ofReal (1 / 2) * Q₁ a) ∧
+      (∀ a, P₀ a ≤ ENNReal.ofReal (Real.exp 0) * Q₀ a) ∧
+      (∀ a, Q₀ a ≤ ENNReal.ofReal (Real.exp 0) * P₀ a)) ∧
+    (∃ P' : PMF Bool, Probability.CloseTo P P' (ENNReal.ofReal (1 / 2)) ∧
+      (∀ a, P' a ≤ ENNReal.ofReal (Real.exp 0) * Q a) ∧
+      (∀ a, Q a ≤ ENNReal.ofReal (Real.exp 0) * P' a)) ∧
+    (∃ P₀ P₁ Q₁ : PMF Bool,
+      (∀ a, P a = (1 - ENNReal.ofReal (1 / 2)) * P₀ a + ENNReal.ofReal (1 / 2) * P₁ a) ∧
+      (∀ a, Q a = (1 - ENNReal.ofReal (1 / 2)) * P₀ a + ENNReal.ofReal (1 / 2) * Q₁ a)) := by
+  intro p34 p14 P Q
+  have hclose : Probability.CloseTo P Q (ENNReal.ofReal (1 / 2)) := by
+    rw [Probability.closeTo_iff_tsum_tsub_le, tsum_bool]
+    simp only [P, Q, Probability.PMF.coin_apply, p34, p14, Bool.false_eq_true, ↓reduceIte]
+    rw [tsub_eq_zero_of_le (ENNReal.ofReal_le_ofReal (by norm_num)), zero_add,
+      ← ENNReal.ofReal_sub _ (by norm_num)]
+    exact ENNReal.ofReal_le_ofReal (by norm_num)
+  have hδ1 : ENNReal.ofReal (1 / 2) < 1 := by
+    rw [← ENNReal.ofReal_one]
+    exact ENNReal.ofReal_lt_ofReal_iff zero_lt_one |>.mpr (by norm_num)
+  have hdp : DifferentiallyPrivate (fun _ _ : Bool => True)
+      (fun b => if b then P else Q) 0 (ENNReal.ofReal (1 / 2)) := by
+    refine DifferentiallyPrivate.zero_iff_closeTo.mpr fun x y _ => ?_
+    cases x <;> cases y
+    · exact (Probability.CloseTo.refl Q).mono bot_le
+    · exact hclose.symm
+    · exact hclose
+    · exact (Probability.CloseTo.refl P).mono bot_le
+  have hsm := (DifferentiallyPrivate.iff_exists_smoothed (fun _ _ _ => trivial)
+    le_rfl hδ1).mp hdp (x := true) (y := false) trivial
+  have hmix_dp := (DifferentiallyPrivate.iff_exists_mixture (fun _ _ _ => trivial)
+    le_rfl hδ1.le).mp hdp (x := true) (y := false) trivial
+  have hct_dp := DifferentiallyPrivate.exists_closeTo hdp le_rfl (x := true) (y := false)
+    trivial trivial
+  have hmix := (closeTo_iff_exists_mixture P Q hδ1.le).mp hclose
+  exact ⟨hclose, hdp, hsm, hmix_dp, hct_dp, hmix⟩
+
+/-- No deterministic subsets `S, S' ⊆ Bool` of mass `≥ 1/2` make `coin (3/4) | S = coin (1/4) | S'`,
+witnessing why Lemma 1.5 requires randomized events on discrete distributions. -/
+example :
+    let P := Probability.PMF.coin ⟨3 / 4, by norm_num, by norm_num⟩
+    let Q := Probability.PMF.coin ⟨1 / 4, by norm_num, by norm_num⟩
+    ¬ ∃ (S S' : Set Bool) (hS : ∃ b ∈ S, b ∈ P.support) (hS' : ∃ b ∈ S', b ∈ Q.support),
+      ENNReal.ofReal (1 / 2) ≤ P.toOuterMeasure S ∧
+      ENNReal.ofReal (1 / 2) ≤ Q.toOuterMeasure S' ∧
+      P.filter S hS = Q.filter S' hS' := by
+  intro P Q
+  classical
+  rintro ⟨S, S', hS, hS', hPS, hQS', heq⟩
+  have hPt : P true = ENNReal.ofReal (3 / 4) := by simp [P, Probability.PMF.coin_apply]
+  have hPf : P false = ENNReal.ofReal (1 / 4) := by
+    rw [Probability.PMF.coin_apply]; simp only [Bool.false_eq_true, ↓reduceIte]; norm_num
+  have hQt : Q true = ENNReal.ofReal (1 / 4) := by simp [Q, Probability.PMF.coin_apply]
+  have hQf : Q false = ENNReal.ofReal (3 / 4) := by
+    rw [Probability.PMF.coin_apply]; simp only [Bool.false_eq_true, ↓reduceIte]; norm_num
+  have hmeas (R : PMF Bool) (T : Set Bool) :
+      R.toOuterMeasure T =
+        (if false ∈ T then R false else 0) + (if true ∈ T then R true else 0) := by
+    rw [PMF.toOuterMeasure_apply, tsum_bool]; simp [Set.indicator_apply]
+  have ht : true ∈ S := by
+    by_contra ht
+    have hle : P.toOuterMeasure S ≤ ENNReal.ofReal (1 / 4) := by
+      rw [hmeas, ite_eq_right (fun h => (ht h).elim), add_zero, hPf]; split_ifs <;> simp
+    exact absurd ((ENNReal.ofReal_le_ofReal_iff (by norm_num)).mp (hPS.trans hle)) (by norm_num)
+  have hf' : false ∈ S' := by
+    by_contra hf'
+    have hle : Q.toOuterMeasure S' ≤ ENNReal.ofReal (1 / 4) := by
+      rw [hmeas, ite_eq_right (fun h => (hf' h).elim), zero_add, hQt]; split_ifs <;> simp
+    exact absurd ((ENNReal.ofReal_le_ofReal_iff (by norm_num)).mp (hQS'.trans hle)) (by norm_num)
+  have hfilter_t := congrArg (fun μ : PMF Bool => μ true) heq
+  have hfilter_f := congrArg (fun μ : PMF Bool => μ false) heq
+  rw [PMF.filter_apply, PMF.filter_apply, ← PMF.toOuterMeasure_apply,
+    ← PMF.toOuterMeasure_apply] at hfilter_t hfilter_f
+  have hsum1 : ENNReal.ofReal (1 / 4) + ENNReal.ofReal (3 / 4) = 1 := by
+    rw [← ENNReal.ofReal_add (by norm_num) (by norm_num)]; norm_num
+  have hsum1' : ENNReal.ofReal (3 / 4) + ENNReal.ofReal (1 / 4) = 1 := by rw [add_comm, hsum1]
+  by_cases hf : false ∈ S <;> by_cases ht' : true ∈ S'
+  · simp only [hmeas, ht, hf, ht', hf', ↓reduceIte, Set.indicator_of_mem, hPt, hPf, hQt, hQf,
+      hsum1, hsum1', inv_one, mul_one] at hfilter_t
+    exact absurd ((ENNReal.ofReal_eq_ofReal_iff (by norm_num) (by norm_num)).mp hfilter_t)
+      (by norm_num)
+  · simp only [hmeas, ht, hf, ht', hf', ↓reduceIte, Set.indicator_of_mem, Set.indicator_of_notMem,
+      not_false_eq_true, hPt, hPf, hQf, hsum1, inv_one, mul_one, zero_mul] at hfilter_t
+    exact absurd hfilter_t (by norm_num)
+  · simp only [hmeas, ht, hf, ht', hf', ↓reduceIte, Set.indicator_of_mem, Set.indicator_of_notMem,
+      not_false_eq_true, hPt, hQt, hQf, hsum1', inv_one, mul_one, zero_mul] at hfilter_f
+    exact absurd hfilter_f.symm (by norm_num)
+  · simp only [hmeas, ht, hf, ht', hf', ↓reduceIte, Set.indicator_of_mem, Set.indicator_of_notMem,
+      not_false_eq_true, hPt, hQf, zero_add, zero_mul] at hfilter_t
+    rw [ENNReal.mul_inv_cancel (by norm_num) ENNReal.ofReal_ne_top] at hfilter_t
+    exact one_ne_zero hfilter_t
+
+/-- Exact sharpness of the `exp ε * δ` reverse bound in `hockeyStick_le_iff_exists_closeTo`, and
+separation of one-directional Lemma 1.5 (`hockeyStick_le_iff_exists_smoothed_oneSided`,
+`DifferentiallyPrivate.iff_exists_smoothed_oneSided` on asymmetric adjacency) from symmetric
+smoothed DP: for `Y = pure true`, `Z = coin (1/3)`, `ε = log 2`, `δ = 1/3`, one-directional
+smoothed DP and the `(1/3)`-TV-close intermediate `Y'` both hold, while
+`hockeyStick 2 Z Y = 2/3 > 1/3`. -/
+example :
+    let p13 : I := ⟨1 / 3, by norm_num, by norm_num⟩
+    let Y : PMF Bool := PMF.pure true
+    let Z : PMF Bool := Probability.PMF.coin p13
+    (∃ Y' : PMF Bool, Probability.CloseTo Y Y' (ENNReal.ofReal (1 / 3)) ∧
+      (∀ a, Y' a ≤ ENNReal.ofReal (Real.exp (Real.log 2)) * Z a) ∧
+      (∀ a, Z a ≤ ENNReal.ofReal (Real.exp (Real.log 2)) * Y' a)) ∧
+    (∃ J₁ J₂ : PMF (Bool × Bool),
+      J₁.map Prod.snd = Y ∧ J₂.map Prod.snd = Z ∧
+      1 - ENNReal.ofReal (1 / 3) ≤ (J₁.map Prod.fst) true ∧
+      1 - ENNReal.ofReal (1 / 3) ≤ (J₂.map Prod.fst) true ∧
+      ∀ a, Probability.PMF.conditionalSnd J₁ true a ≤
+        ENNReal.ofReal (Real.exp (Real.log 2)) * Probability.PMF.conditionalSnd J₂ true a) ∧
+    ENNReal.ofReal (1 / 3) <
+      Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp (Real.log 2))) Z Y := by
+  intro p13 Y Z
+  have hexp : ENNReal.ofReal (Real.exp (Real.log 2)) = ENNReal.ofReal 2 := by
+    rw [Real.exp_log two_pos]
+  have hYZ : Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp (Real.log 2))) Y Z ≤
+      ENNReal.ofReal (1 / 3) := by
+    rw [hexp, Probability.PMF.hockeyStick_def, tsum_bool]
+    simp only [Y, Z, PMF.pure_apply, Probability.PMF.coin_apply, p13, Bool.false_eq_true,
+      ↓reduceIte, zero_tsub, zero_add]
+    rw [← ENNReal.ofReal_mul (by norm_num), ← ENNReal.ofReal_one,
+      ← ENNReal.ofReal_sub _ (by norm_num)]
+    exact ENNReal.ofReal_le_ofReal (by norm_num)
+  have hZY_eq : Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp (Real.log 2))) Z Y =
+      ENNReal.ofReal (2 / 3) := by
+    rw [hexp, Probability.PMF.hockeyStick_def, tsum_bool]
+    simp only [Y, Z, PMF.pure_apply, Probability.PMF.coin_apply, p13, Bool.false_eq_true,
+      ↓reduceIte, mul_zero, tsub_zero, mul_one]
+    rw [tsub_eq_zero_of_le (ENNReal.ofReal_le_ofReal (by norm_num)), add_zero]
+    norm_num
+  have hZY : Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp (Real.log 2))) Z Y ≤
+      ENNReal.ofReal (Real.exp (Real.log 2)) * ENNReal.ofReal (1 / 3) := by
+    rw [hZY_eq, hexp, ← ENNReal.ofReal_mul (by norm_num)]
+    exact ENNReal.ofReal_le_ofReal (by norm_num)
+  have hδ1 : ENNReal.ofReal (1 / 3) < 1 := by
+    rw [← ENNReal.ofReal_one]
+    exact (ENNReal.ofReal_lt_ofReal_iff zero_lt_one).mpr (by norm_num)
+  have hasym : DifferentiallyPrivate (fun x y : Bool => x = true ∧ y = false)
+      (fun b => if b then Y else Z) (Real.log 2) (ENNReal.ofReal (1 / 3)) :=
+    DifferentiallyPrivate.iff_hockeyStick_le.mpr fun x y ⟨hx, hy⟩ => by simpa [hx, hy] using hYZ
+  have h1s := (DifferentiallyPrivate.iff_exists_smoothed_oneSided
+    (Real.log_nonneg one_le_two) hδ1).mp hasym (x := true) (y := false) ⟨rfl, rfl⟩
+  refine ⟨(hockeyStick_le_iff_exists_closeTo Y Z (Real.log_nonneg one_le_two) _).mp ⟨hYZ, hZY⟩,
+    h1s, ?_⟩
+  rw [hZY_eq]
+  exact (ENNReal.ofReal_lt_ofReal_iff (by norm_num)).mpr (by norm_num)
+
+/-- Boundary at `δ = 1`: disjoint point masses admit a mixture decomposition at `δ = 1` but no
+randomized-event couplings with `(0, 0)`-indistinguishable conditioned second marginals. -/
+example :
+    (∃ P₀ Q₀ P₁ Q₁ : PMF Bool,
+      (∀ a, PMF.pure true a = (1 - (1 : ℝ≥0∞)) * P₀ a + 1 * P₁ a) ∧
+      (∀ a, PMF.pure false a = (1 - (1 : ℝ≥0∞)) * Q₀ a + 1 * Q₁ a) ∧
+      (∀ a, P₀ a ≤ ENNReal.ofReal (Real.exp 0) * Q₀ a) ∧
+      (∀ a, Q₀ a ≤ ENNReal.ofReal (Real.exp 0) * P₀ a)) ∧
+    ¬ ∃ J₁ J₂ : PMF (Bool × Bool),
+      J₁.map Prod.snd = PMF.pure true ∧ J₂.map Prod.snd = PMF.pure false ∧
+      (∀ a, Probability.PMF.conditionalSnd J₁ true a ≤
+        ENNReal.ofReal (Real.exp 0) * Probability.PMF.conditionalSnd J₂ true a) := by
+  refine ⟨(hockeyStick_le_iff_exists_mixture (PMF.pure true) (PMF.pure false) le_rfl le_rfl).mp
+    ⟨Probability.PMF.hockeyStick_le_one _ _ _, Probability.PMF.hockeyStick_le_one _ _ _⟩, ?_⟩
+  rintro ⟨J₁, J₂, hJ₁, hJ₂, hle⟩
+  have hzero (J : PMF (Bool × Bool)) (b : Bool) (hb : (J.map Prod.snd) b = 0) :
+      Probability.PMF.conditionalSnd J true b = 0 := by
+    by_cases ht : true ∈ (J.bind fun pair => PMF.pure pair.1).support
+    · have hJb : J (true, b) = 0 :=
+        le_antisymm ((Probability.PMF.le_map_apply J Prod.snd (true, b)).trans hb.le) bot_le
+      rw [Probability.PMF.conditionalSnd_apply J true ht, hJb, ENNReal.zero_div]
+    · simp only [Probability.PMF.conditionalSnd, dite_eq_right ht, hb]
+  have h1_false : Probability.PMF.conditionalSnd J₁ true false = 0 :=
+    hzero J₁ false (by rw [hJ₁]; simp)
+  have h1_true : Probability.PMF.conditionalSnd J₁ true true = 1 := by
+    have hsum := Probability.PMF.apply_true_add_apply_false (Probability.PMF.conditionalSnd J₁ true)
+    rwa [h1_false, add_zero] at hsum
+  have h2_true : Probability.PMF.conditionalSnd J₂ true true = 0 :=
+    hzero J₂ true (by rw [hJ₂]; simp)
+  have hbad := hle true
+  rw [h1_true, h2_true, Real.exp_zero, ENNReal.ofReal_one, one_mul] at hbad
+  exact absurd hbad (by simp)
+
+end CslibFrontierTests.Privacy.SmoothedDP
 
 namespace CslibFrontierTests.Privacy.OpenDPCombinators
 

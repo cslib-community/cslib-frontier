@@ -11,31 +11,39 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.Counting
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Completeness
 public import CslibFrontier.Computability.Complexity.Reduction.Turing
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
-import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Polynomial-time counting Turing reductions
+# Polynomial-time binary-indexed bit-graph Turing reductions on counting functions
 
-Polynomial-time Turing reductions between counting functions (`f ≤_T^#P g`), defined using
-`Cslib.Complexity.PolyTimeOracleProgram` against the bit-graph oracle predicate `AnswersBits`
-([Valiant 1979][Valiant1979], [Arora and Barak][AroraBarak09]).
+Polynomial-time binary-indexed random-access bit-graph Turing reductions between natural-number
+functions (`f ≤_T^P g`), defined using `Cslib.Complexity.PolyTimeOracleProgram` against the
+binary-indexed bit-graph oracle predicate `AnswersBits` ([Valiant 1979][Valiant1979],
+[Arora and Barak][AroraBarak09]).
 
-A counting oracle `g : β → ℕ` exposes its bits `(b, i) ↦ (g b).testBit i` through
-`AnswersBits encB g A`. Any batch of oracle calls with a polynomial-time unary bit-length bound
-is assembled via `queryWords` (`batchNatOracleProgram` / `PolyTimeOracleProgram.of_batchNatBits`),
-and any problem in `#P` whose counting Turing reduction target lies in `FP` (with a polynomial-time
-total decoder for its input encoding) drops to `FP`.
+An oracle function `g : β → ℕ` exposes its little-endian bits `(b, i) ↦ (g b).testBit i` at
+binary-encoded indices `encProd encB encNat (b, i)` through `AnswersBits encB g A`. When
+`(g b).size` is polynomially bounded (`PolyBounded`) in `(encB b).length` (in particular for every
+`g ∈ #P`), this binary-indexed random-access bit-graph model coincides with sequential-tape
+functional Turing (Cook) reductions and is invariant under LSB-versus-MSB bit ordering (assuming
+fixed-width or length-delimited MSB encodings, since un-delimited MSB `testBit` identifies `1`,
+`2`, `4`, …). On super-polynomially large outputs `g`, binary-indexed bit-graph reductions
+strictly generalize reply-length-charged (full-answer-reading) sequential-tape Cook reductions by
+allowing `O(n)`-bit index queries (such as bit `2 ^ n`) without scanning earlier bits, while
+being incomparable with uncharged sequential-tape prefix-scan function oracles
+(`Cslib.Complexity.PWithFunctionOracle`), which expose end-of-reply blank markers at small
+indices while requiring linear scanning to reach bit `2 ^ n`. Any batch of oracle calls with a
+polynomial-time unary bit-length bound is assembled via `queryWords` (`batchNatOracleProgram` /
+`PolyTimeOracleProgram.of_batchNatBits`), and any reduction whose target lies in `FP` (with a
+polynomial-time total decoder for its input encoding) collapses to `FP`.
 
 ## Main definitions
 
-* `Cslib.Complexity.CountingTuringReducible`: polynomial-time counting Turing reduction.
-* `Cslib.Complexity.CountingTuringHard`, `Cslib.Complexity.CountingTuringComplete`: hardness
-  and completeness for `#P` under counting Turing reductions.
+* `Cslib.Complexity.CountingTuringReducible`: polynomial-time binary-indexed random-access
+  bit-graph Turing reduction (`f ≤_T^P g`) between `ℕ`-valued functions.
+* `Cslib.Complexity.CountingTuringHard`, `Cslib.Complexity.CountingTuringComplete`: `#P`-hardness
+  and `#P`-completeness under binary-indexed random-access bit-graph Turing reductions.
 * `Cslib.Complexity.queryNatBits`, `Cslib.Complexity.batchNatOracleProgram`: bit-oracle query
   programs reading bounded-width binary answers via `queryWords`.
 
@@ -66,20 +74,26 @@ section Core
 
 variable {α β γ : Type}
 
-/-- Polynomial-time counting Turing reduction (`f ≤_T^#P g`): `f` is computed by a polynomial-time
-oracle program with access to any bit-graph oracle satisfying `AnswersBits encB g`. -/
+/-- Polynomial-time binary-indexed random-access bit-graph Turing reduction (`f ≤_T^P g`) between
+natural-number functions: `f` is computed by a deterministic polynomial-time oracle program with
+access to any oracle language satisfying `AnswersBits encB g` (`encProd encB encNat (b, i)`).
+Coincides with sequential-tape functional Turing (Cook) reductions when `(g b).size` is
+polynomially bounded in `(encB b).length`. -/
 @[expose] def CountingTuringReducible (encA : α ↪ List Bool) (encB : β ↪ List Bool)
     (f : α → ℕ) (g : β → ℕ) : Prop :=
   PolyTimeOracleProgram encA encNat (AnswersBits encB g) (· = f)
 
-/-- A counting function `g` is `#P`-hard under polynomial-time counting Turing reductions when every
-function in `#P` reduces to it. -/
+/-- `#P`-hardness of `g : β → ℕ` under polynomial-time binary-indexed random-access bit-graph
+Turing reductions (`CountingTuringReducible`): every function in `#P` reduces to `g`. Coincides
+with sequential-tape Cook `#P`-hardness when `(g b).size` is polynomially bounded in
+`(encB b).length`. -/
 @[expose] def CountingTuringHard (encB : β ↪ List Bool) (g : β → ℕ) : Prop :=
   ∀ ⦃α : Type⦄ (encA : α ↪ List Bool) (f : α → ℕ),
     f ∈ SharpP encA → CountingTuringReducible encA encB f g
 
-/-- A counting function `g` is `#P`-complete under counting Turing reductions when `g ∈ #P` and `g`
-is `#P`-hard under counting Turing reductions. -/
+/-- `#P`-completeness of `g : β → ℕ` under polynomial-time binary-indexed random-access bit-graph
+Turing reductions (`g ∈ #P` and `CountingTuringHard encB g`; since every `g ∈ #P` has polynomially
+bounded bit length, this coincides with sequential-tape Cook `#P`-completeness). -/
 @[expose] def CountingTuringComplete (encB : β ↪ List Bool) (g : β → ℕ) : Prop :=
   g ∈ SharpP encB ∧ CountingTuringHard encB g
 
@@ -94,7 +108,8 @@ theorem ParsimoniousReducible.comp_countingTuringReducible
   obtain ⟨r, hr, hfr⟩ := hfh
   obtain ⟨prog, hprog, hspec⟩ := hhg
   exact ⟨fun a => prog (r a), hprog.preprocess hr, fun A hA =>
-    funext fun a => (congrFun (hspec A hA) (r a)).trans (hfr a).symm⟩
+    let ⟨g', hg', hg'eq⟩ := hspec A hA
+    ⟨f, fun a => (hg' (r a)).trans (by rw [hg'eq, hfr a]), rfl⟩⟩
 
 /-- Every parsimoniously `#P`-hard function remains `#P`-hard under counting Turing reductions once
 composed with a counting Turing reduction. -/
@@ -211,7 +226,8 @@ theorem PolyTimeOracleProgram.of_batchNatBits
     (hsize : ∀ a, ∀ b ∈ queries a, (g b).size ≤ bound a)
     (hspec : ∀ a, combine (a, (queries a).map g) = f a) :
     CountingTuringReducible encA encB f g := by
-  refine ⟨batchNatOracleProgram encB queries bound combine, ?_, fun A hA => funext fun a => ?_⟩
+  refine .of_program (program := batchNatOracleProgram encB queries bound combine)
+    ?_ fun A hA => funext fun a => ?_
   · refine Probability.IsOraclePPTOn.isOraclePolyTimeOn ?_
     simp only [batchNatOracleProgram, OracleComp.interpret_map]
     have _ := computableInPolyTime_decodeNatBatch
@@ -237,8 +253,8 @@ section OracleElimination
 
 variable {α β : Type}
 
-/-- If `f ≤_T^#P g` and the bit graph of `g` is in `P`, then `f` is computable in polynomial
-time (`FP`). -/
+/-- If `f ≤_T^P g` (under `CountingTuringReducible`) and the bit graph of `g` is in `P`, then `f`
+is computable in polynomial time (`FP`). -/
 theorem CountingTuringReducible.computableInPolyTime_of_bitGraph_mem_P
     {encA : α ↪ List Bool} {encB : β ↪ List Bool} {f : α → ℕ} {g : β → ℕ}
     (hfg : CountingTuringReducible encA encB f g) (hP : bitGraph encB g ∈ P encBits) :
@@ -247,8 +263,8 @@ theorem CountingTuringReducible.computableInPolyTime_of_bitGraph_mem_P
     hfg.exists_computableInPolyTimeWithOracle (answersBits_bitGraph encB g)
   exact hf'.computableInPolyTime hP
 
-/-- If `f ≤_T^#P g`, `g` is computable in polynomial time, and `encB` has a polynomial-time
-total decoder, then `f` is computable in polynomial time (`FP`). -/
+/-- If `f ≤_T^P g` (under `CountingTuringReducible`), `g` is computable in polynomial time, and
+`encB` has a polynomial-time total decoder, then `f` is computable in polynomial time (`FP`). -/
 theorem CountingTuringReducible.computableInPolyTime_of_decoder
     {encA : α ↪ List Bool} {encB : β ↪ List Bool} (D : Decoder encB)
     {f : α → ℕ} {g : β → ℕ}

@@ -19,6 +19,7 @@ import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 
 /-!
 # Noise Protocol Framework (Noise XX) Handshake Core
@@ -56,7 +57,8 @@ transfer (enabling strict fair-coin PPT realization on odd prime-order groups). 
 carry explicit empty payloads, empty-payload message 1 (`-> e`) omits the trailing `MixHash("")`
 step of Noise Rev 34 §5.3 consistently across `init1` and `resp1`, and KCI attackers are
 known-ephemeral (`e_a : ZMod q`, avoiding snPRF-ODH on arbitrary adversarially-chosen group
-points). Strict-PPT efficiency certificates for every reduction live in
+points). Uniform `(1^n, d)`-indexed strict-PPT and strict oracle-PPT efficiency certificates for
+every reduction over `PrimeOrderGroupFamily` live in
 `CslibFrontier.Crypto.Protocols.Handshake.HandshakeEfficiency`.
 
 ## References
@@ -294,6 +296,32 @@ theorem noiseXX_honest_agreement (hS : S.aeadStatic.Correct) (hE : S.aeadEmpty.C
   dsimp only [NonceCipher.Correct] at hS hE
   simp [honestExec, init1, resp1, init2, resp2, mixKey, mixHash, split, initState,
     hcomm eI eR, hcomm eI sR, hcomm eR sI, hS, hE]
+
+/-- Converse authentication soundness of `NoiseXXScheme.init2`: if the initiator accepts `msg₂`
+and outputs `(msg₃, sess)`, then `msg₂.encStatic` decrypted to `sess.peerStatic` under
+`(k_ee, nonce = 0)` and `msg₂.encPayload` passed AEAD verification under `(k_es, nonce = 0)`
+with `es = e_i • sess.peerStatic`. -/
+theorem init2_eq_some_msg2_auth {sI eI : ZMod q} {st₁ : NoiseSymmetricState K D}
+    {msg₂ : NoiseXXMsg2 G CTStatic CTEmpty} {msg₃ : NoiseXXMsg3 CTStatic CTEmpty}
+    {sess : NoiseXXSession G K D}
+    (h : S.init2 sI eI st₁ msg₂ = some (msg₃, sess)) :
+    let st₂ := S.mixHash st₁ (S.encodeGroup msg₂.ephemeral)
+    let (st₃, kEE) := S.mixKey st₂ (eI • msg₂.ephemeral)
+    let st₄ := S.mixHash st₃ (S.encodeCTStatic msg₂.encStatic)
+    let (st₅, kES) := S.mixKey st₄ (eI • sess.peerStatic)
+    S.aeadStatic.decrypt kEE msg₂.encStatic st₃.handshakeHash 0 = some sess.peerStatic ∧
+    S.aeadEmpty.decrypt kES msg₂.encPayload st₅.handshakeHash 0 = some () := by
+  unfold init2 at h
+  dsimp only at h ⊢
+  split at h
+  · cases h
+  · rename_i sRPub hsR
+    split at h
+    · cases h
+    · rename_i hpay
+      simp only [Option.some.injEq, Prod.mk.injEq] at h
+      rcases h with ⟨rfl, rfl⟩
+      exact ⟨hsR, hpay⟩
 
 end Core
 
@@ -620,38 +648,28 @@ theorem noiseXX_forwardSecrecy_adv_le [DecidableEq G]
         (ProbComp.eval (ddhRealExperiment q S.g (S.noiseXXFSToDDH sampleExp A ideal))) ≤ 2 * δ := by
     refine Game.closeTo_iff_advantage_le.mp ?_
     simp only [noiseXXFSExperiment, ddhRealExperiment, noiseXXFSToDDH, ProbComp.eval_uniform,
-      pmf_norm]
-    pmf_hoist (ProbComp.eval sampleExp)
+      rhl_inline]
+    rhl_swap right sR to_front
+    rhl_swap right sI to_front
     cases ideal <;>
       simpa only [Bool.false_eq_true, ↓reduceIte, two_mul, ENNReal.coe_add] using
         hExp.bind fun _ _ => hExp.bind_left _
-  have hSplit (ideal : Bool) : ProbComp.eval (S.idealSEStage sampleExp A ideal) =
-      (if ideal then
-        KeyDerivation.idealOutput (PMF.uniformOfFintype K) (fun _ => ())
-          (PMF.uniformOfFintype (K × K))
-          (fun _ keys => ProbComp.eval (S.noiseXXFSToSplitKDF sampleExp A keys))
-      else
-        KeyDerivation.realOutput (PMF.uniformOfFintype K) (fun _ => ()) S.splitOp
-          (fun _ keys => ProbComp.eval (S.noiseXXFSToSplitKDF sampleExp A keys))) := by
-    cases ideal with
-    | false =>
-      simp only [idealSEStage, KeyDerivation.realOutput, noiseXXFSToSplitKDF, buildFromSE, split,
-        Bool.false_eq_true, ↓reduceIte, ProbComp.eval_uniform, pmf_norm]
-      pmf_hoist (occ := 3) (PMF.uniformOfFintype K)
-    | true =>
-      simp only [idealSEStage, KeyDerivation.idealOutput, PMF.bind_const, noiseXXFSToSplitKDF,
-        buildFromSE, ↓reduceIte, ProbComp.eval_uniform, pmf_norm]
-      pmf_swap
   rw [Experiment.advantage]
   game_trans [ProbComp.eval (ddhRealExperiment q S.g (S.noiseXXFSToDDH sampleExp A false)),
     ProbComp.eval (S.idealSEStage sampleExp A false),
     ProbComp.eval (S.idealSEStage sampleExp A true),
     ProbComp.eval (ddhRealExperiment q S.g (S.noiseXXFSToDDH sampleExp A true))]
-    using [hExpHop false, S.noiseXX_fourHop_adv_le hg sampleExp hExp A false,
-      by simp only [hSplit false, hSplit true, Bool.false_eq_true, ↓reduceIte]; exact le_rfl,
+    using [hExpHop false, S.noiseXX_fourHop_adv_le hg sampleExp hExp A false, _,
       Game.advantage_comm _ _ ▸ S.noiseXX_fourHop_adv_le hg sampleExp hExp A true,
       Game.advantage_comm _ _ ▸ hExpHop true]
-  exact le_of_eq (by simp only [KeyDerivation.advantage]; ring)
+  · simp only [idealSEStage, buildFromSE, split, Bool.false_eq_true, ↓reduceIte,
+      ProbComp.eval_uniform, rhl_inline, PMF.bind_const]
+    rhl_swap left ckSE to_front
+    rhl_swap right kRand to_front
+    exact le_rfl
+  · simp only [KeyDerivation.advantage, KeyDerivation.realOutput, KeyDerivation.idealOutput,
+      noiseXXFSToSplitKDF, buildFromSE, ProbComp.eval_uniform, rhl_inline, PMF.bind_const]
+    exact le_of_eq (by ring)
 
 end ForwardSecrecy
 
@@ -921,5 +939,25 @@ private example :
       simp only [NoiseXXScheme.noiseXXKCIExperiment, K, hResp2None, pmf_norm, PMF.bind_const]
     rw [Experiment.succProbability, hK0]
     simp [Game.succProbability]
+
+/-- Concrete negative regression witness on `noiseZMod7Scheme`: an honest `msg₂` is accepted by
+`NoiseXXScheme.init2`, whereas tampering only `msg₂.encPayload` (preserving `msg₂.ephemeral` and
+`msg₂.encStatic`) is rejected with `none`, both symbolically via `init2_eq_some_msg2_auth` for all
+scalars and concretely via `decide`. -/
+private example :
+    let S := noiseZMod7Scheme
+    (∀ sI sR eI eR : ZMod 7,
+      let (msg₁, st₁) := S.init1 eI
+      let (msg₂, _, _) := S.resp1 sR eR msg₁
+      S.init2 sI eI st₁ { msg₂ with encPayload := (0, 0) } = none) ∧
+    (let (msg₁, st₁) := S.init1 3
+     let (msg₂, _, _) := S.resp1 2 4 msg₁
+     (S.init2 1 3 st₁ msg₂).isSome = true ∧
+     S.init2 1 3 st₁ { msg₂ with encPayload := (0, 0) } = none) := by
+  refine ⟨fun sI sR eI eR => Option.eq_none_iff_forall_ne_some.2 fun ⟨_, _⟩ h => ?_, by decide⟩
+  have hok := (noiseZMod7Scheme.init2_eq_some_msg2_auth h).2
+  simp only [noiseZMod7Scheme, Nat.cast_zero, add_zero, Prod.mk.injEq] at hok
+  split_ifs at hok with heq
+  exact absurd (heq.1.symm ▸ heq.2) (by decide)
 
 end Cslib.Crypto.Protocols.Handshake

@@ -22,9 +22,11 @@ import Mathlib.Tactic.Ring
 
 Intermediate formalization of a quotient-polynomial Fully Linear Proof (FLP) system for depth-1
 affine arithmetic validity circuits, motivated by Boneh, Boyle, Corrigan-Gibbs, Gilboa, and Ishai
-(CRYPTO 2019, *Zero-Knowledge Proofs on Secret-Shared Data via Fully Linear PCPs*) and the IRTF
-CFRG Internet-Draft `draft-irtf-cfrg-vdaf` (background context only; locators not verified;
-tracking issue `#18077`).
+(CRYPTO 2019, *Zero-Knowledge Proofs on Secret-Shared Data via Fully Linear PCPs*, background
+context; locator not verified) and IRTF CFRG Internet-Draft `draft-irtf-cfrg-vdaf-22`
+([BarnesCookPattonSchoppmann2026], Section 7.1, pp. 61-67; Sections 7.3.2-7.3.5, pp. 88-97;
+Section 7.4.1, pp. 97-98; and Section 7.4.2, pp. 98-101; background context, tracking issue
+`#18077`).
 
 An arithmetic validity circuit `ValidityCircuit F inputLen numMul` specifies `numMul` quadratic
 constraints `L_k(x) * R_k(x) = T_k(x)` where `L_k`, `R_k`, `T_k` are affine forms in the input
@@ -40,14 +42,16 @@ running `FLP.decide`.
 
 ## Scope
 
-This module is an intermediate information-theoretic building block (`#18077`); no primary-source
-draft revision, section/page locators, or `CslibFrontierResults/` entries are claimed, and
-`draft-irtf-cfrg-vdaf` and Boneh–Boyle–Corrigan-Gibbs–Gilboa–Ishai (CRYPTO 2019) are cited only as
-background context (locators not verified). Specifically, `FLP` formalizes a quotient-polynomial
+This module is an intermediate information-theoretic building block (`#18077`); no
+`CslibFrontierResults/` entries are claimed, and `draft-irtf-cfrg-vdaf-22`
+([BarnesCookPattonSchoppmann2026], Section 7.1, pp. 61-67; Sections 7.3.2-7.3.5, pp. 88-97;
+Section 7.4.1, pp. 97-98; and Section 7.4.2, pp. 98-101) and
+Boneh–Boyle–Corrigan-Gibbs–Gilboa–Ishai (CRYPTO 2019, locator not verified) are cited only as
+background context. Specifically, `FLP` formalizes a quotient-polynomial
 depth-1 affine-circuit FLP (`q = (f * g - t) / Z` in monomial coefficients, without general
 multi-input gadgets, NTT evaluation-domain gadget outputs, or public `joint_rand`), which is
 algebraically equivalent to the 2-input multiplication-gate FLP core (`h = t + Z * q`) while
-differing in proof encoding and challenge-domain specification from `draft-irtf-cfrg-vdaf` and
+differing in proof encoding and challenge-domain specification from `draft-irtf-cfrg-vdaf-22` and
 BBCGI19.
 
 ## Main definitions
@@ -59,8 +63,9 @@ BBCGI19.
   `Cslib.Crypto.Protocols.VDAF.FLPVerifierMsg`: FLP instance, proof record, and linear verifier
   message record.
 * `Cslib.Crypto.Protocols.VDAF.FLP.prove`, `Cslib.Crypto.Protocols.VDAF.FLP.query`,
-  `Cslib.Crypto.Protocols.VDAF.FLP.decide`, `Cslib.Crypto.Protocols.VDAF.FLP.simVerifier`: FLP
-  proof generation, linear query evaluation, decision predicate, and zero-knowledge simulator.
+  `Cslib.Crypto.Protocols.VDAF.FLP.decide`, `Cslib.Crypto.Protocols.VDAF.FLP.simVerifier`,
+  `Cslib.Crypto.Protocols.VDAF.FLP.forgeProof`: FLP proof generation, linear query evaluation,
+  decision predicate, zero-knowledge simulator, and known-challenge forgery construction.
 * `Cslib.Crypto.Protocols.VDAF.FLP.soundnessError`,
   `Cslib.Crypto.Protocols.VDAF.FLP.verifyGame`,
   `Cslib.Crypto.Protocols.VDAF.FLP.honestVerifyGame`: FLP soundness error and verification games.
@@ -86,9 +91,11 @@ BBCGI19.
 * D. Boneh, E. Boyle, H. Corrigan-Gibbs, N. Gilboa, Y. Ishai,
   *Zero-Knowledge Proofs on Secret-Shared Data via Fully Linear PCPs*, CRYPTO 2019
   (background context; locator not verified).
-* R. Barnes, D. Cook, C. Patton, P. Schoppmann,
-  *Verifiable Distributed Aggregation Functions* (`draft-irtf-cfrg-vdaf`, background context;
-  locator not verified).
+* [R. L. Barnes, D. Cook, C. Patton, P. Schoppmann,
+  *Verifiable Distributed Aggregation Functions*][BarnesCookPattonSchoppmann2026], IRTF CFRG
+  Internet-Draft `draft-irtf-cfrg-vdaf-22`, August 2026, Section 7.1 (pp. 61-67), Section 7.3
+  (Sections 7.3.2-7.3.5, pp. 88-97), Section 7.4.1 (pp. 97-98), and Section 7.4.2 (pp. 98-101)
+  (background context).
 * [J. T. Schwartz, *Fast Probabilistic Algorithms for Verification of Polynomial
   Identities*][Schwartz1980].
 * [R. Zippel, *Probabilistic Algorithms for Sparse Polynomials*][Zippel1979].
@@ -393,7 +400,8 @@ private theorem gatePts_injective (flp : FLP F inputLen numMul) :
 /-- Verifier challenge domain for this quotient-polynomial FLP: field elements outside the `numMul`
 gate evaluation nodes (always nonempty because `flp.pts 0` belongs to it; differs in
 challenge-domain specification from the NTT evaluation-domain formulation in
-`draft-irtf-cfrg-vdaf` / BBCGI19, locators not verified). -/
+`draft-irtf-cfrg-vdaf-22`, Sections 7.3.2-7.3.4, pp. 88-96, preceding Section 7.3.5 on pp. 96-97,
+and BBCGI19, locator not verified). -/
 abbrev Challenge (flp : FLP F inputLen numMul) : Type :=
   { r : F // ∀ k : Fin numMul, r ≠ flp.gatePts k }
 
@@ -698,6 +706,44 @@ private theorem decide_query_proveWithBlinds [DecidableEq F] (flp : FLP F inputL
   simp only [decide, decide_eq_true_eq]
   exact flp.query_proveWithBlinds_eq hx b_f b_g r
 
+/-- Construct a cheating FLP proof tailored to a known field element `r` using a constant quotient
+polynomial. When `r : flp.Challenge`, `flp.decide r.val` accepts this proof for any measurement
+`x`, valid or invalid (`FLP.decide_query_forgeProof`). -/
+noncomputable def forgeProof (flp : FLP F inputLen numMul)
+    (x : Fin inputLen → F) (r : F) : FLPProof F numMul where
+  blindLeft := 0
+  blindRight := 0
+  quotCoeffs := fun d =>
+    if d.val = 0 then
+      ((flp.leftPoly x 0 * flp.rightPoly x 0 - flp.targetPoly x).eval r) /
+        flp.vanishingPoly.eval r
+    else
+      0
+
+/-- Knowing the verifier challenge `r : flp.Challenge` suffices for `flp.forgeProof x r.val` to
+pass `flp.decide r.val` on any measurement `x` (including invalid `x`). -/
+theorem decide_query_forgeProof [DecidableEq F] (flp : FLP F inputLen numMul)
+    (x : Fin inputLen → F) (r : flp.Challenge) :
+    flp.decide r.val (flp.query r.val x (flp.forgeProof x r.val)) = true := by
+  rw [decide_query_iff]
+  have hz : flp.vanishingPoly.eval r.val ≠ 0 := by
+    simp only [vanishingPoly, Lagrange.eval_nodal, Finset.prod_ne_zero_iff]
+    intro k _
+    exact sub_ne_zero.mpr (r.property k)
+  have hq : flp.quotPoly (flp.forgeProof x r.val) =
+      C (((flp.leftPoly x 0 * flp.rightPoly x 0 - flp.targetPoly x).eval r.val) /
+        flp.vanishingPoly.eval r.val) := by
+    simp only [quotPoly, forgeProof]
+    rw [Finset.sum_eq_single (0 : Fin (numMul + 1))]
+    · simp only [Fin.val_zero, ↓reduceIte, pow_zero, mul_one]
+    · intro d _ hd
+      simp only [Fin.val_eq_zero_iff.not.mpr hd, ↓reduceIte, map_zero, zero_mul]
+    · intro hmem
+      exact absurd (Finset.mem_univ 0) hmem
+  rw [hq]
+  simp only [forgeProof, eval_add, eval_mul, eval_C, mul_div_cancel₀ _ hz, eval_sub,
+    add_sub_cancel]
+
 end Construction
 
 /-! ### Probabilistic FLP algorithms, completeness, soundness, and zero-knowledge -/
@@ -893,6 +939,32 @@ theorem flp_zk (flp : FLP F inputLen numMul)
   · rfl
   · exact hcheck
 
+/-- For any `1`-gate FLP, the honest prover's support on `x = 0` contains a proof `π` whose
+`leftEval` linearly reveals the verifier challenge `r`:
+`flp.pts 1 + (flp.pts 0 - flp.pts 1) * (flp.query r 0 π).leftEval = r` for every `r : F`. -/
+theorem exists_mem_support_prove_zero_recover_challenge (flp : FLP F inputLen 1) :
+    ∃ π ∈ (ProbComp.eval (flp.prove 0)).support,
+      ∀ r : F, flp.pts 1 + (flp.pts 0 - flp.pts 1) * (flp.query r 0 π).leftEval = r := by
+  refine ⟨flp.proveWithBlinds 0 1 0, ?_, fun r => ?_⟩
+  · simp only [prove, pmf_norm, ProbComp.eval_uniform]
+    rw [PMF.mem_support_bind_iff]
+    refine ⟨1, ?_, ?_⟩
+    · simp only [PMF.mem_support_iff, PMF.uniformOfFintype_apply, ne_eq, ENNReal.inv_eq_zero,
+        ENNReal.natCast_ne_top, not_false_eq_true]
+    · rw [PMF.mem_support_bind_iff]
+      refine ⟨0, ?_, by simp only [PMF.support_pure, Set.mem_singleton_iff]⟩
+      simp only [PMF.mem_support_iff, PMF.uniformOfFintype_apply, ne_eq, ENNReal.inv_eq_zero,
+        ENNReal.natCast_ne_top, not_false_eq_true]
+  · have hne : flp.pts 0 - flp.pts 1 ≠ 0 :=
+      sub_ne_zero.mpr fun h => Fin.zero_ne_one (flp.pts_injective h)
+    have hbasis : (flp.wireBasis 0).eval r = (flp.pts 0 - flp.pts 1)⁻¹ * (r - flp.pts 1) := by
+      have herase : (Finset.univ : Finset (Fin 2)).erase 0 = {1} := by decide
+      simp only [wireBasis, Lagrange.basis, Lagrange.basisDivisor, herase, Finset.prod_singleton,
+        eval_mul, eval_C, eval_sub, eval_X]
+    simp only [query, proveWithBlinds, ValidityCircuit.leftLin_zero, zero_mul,
+      Finset.sum_const_zero, add_zero, one_mul, hbasis, ← mul_assoc, mul_inv_cancel₀ hne,
+      add_sub_cancel]
+
 end Probabilistic
 
 end FLP
@@ -903,8 +975,8 @@ section Prio3Circuits
 
 variable (F : Type) [Ring F]
 
-/-- `Prio3Count` validity circuit (motivated by `draft-irtf-cfrg-vdaf`; locator not verified): a
-single 1-bit measurement `x 0` constrained by `x 0 * (x 0 - 1) = 0`. -/
+/-- `Prio3Count` validity circuit (motivated by `draft-irtf-cfrg-vdaf-22`, Section 7.4.1,
+pp. 97–98): a single 1-bit measurement `x 0` constrained by `x 0 * (x 0 - 1) = 0`. -/
 @[expose] def prio3CountCircuit : ValidityCircuit F 1 1 where
   leftConst := fun _ => 0
   leftCoeff := fun _ _ => 1
@@ -921,13 +993,14 @@ theorem prio3CountCircuit_valid_iff {F : Type} [Ring F] [NoZeroDivisors F] (x : 
     ValidityCircuit.targetLin, prio3CountCircuit, Fin.forall_fin_one, Fin.sum_univ_one,
     one_mul, zero_add, zero_mul, add_zero, mul_eq_zero, neg_add_eq_zero, eq_comm (a := (1 : F))]
 
-/-- `Prio3Sum` validity circuit (motivated by `draft-irtf-cfrg-vdaf`; locator not verified) for
-`bits`-bit unsigned integers represented as `(value, b_0, ..., b_{bits-1}) : Fin (bits + 1) → F`:
+/-- `Prio3Sum` validity circuit (motivated by `draft-irtf-cfrg-vdaf-22`, Section 7.4.2, pp. 98–101)
+for `bits`-bit unsigned integers represented as
+`(value, b_0, ..., b_{bits-1}) : Fin (bits + 1) → F`:
 * Gate `0`: `1 * (∑ i, 2^i * b_i) = value` (bit-decomposition consistency),
 * Gate `i.succ`: `b_i * (b_i - 1) = 0` (each `b_i ∈ {0, 1}`).
 
 Note: encoding `(value, b_0, ..., b_{bits-1})` in `Fin (bits + 1) → F` with an explicit
-bit-decomposition gate `0` differs from the `draft-irtf-cfrg-vdaf` `Prio3Sum` encoding, which
+bit-decomposition gate `0` differs from the `draft-irtf-cfrg-vdaf-22` `Prio3Sum` encoding, which
 encodes only the `bits`-element bit vector and folds `∑ i, 2^i * b_i` into `truncate`. -/
 @[expose] def prio3SumCircuit (bits : ℕ) :
     ValidityCircuit F (bits + 1) (bits + 1) where

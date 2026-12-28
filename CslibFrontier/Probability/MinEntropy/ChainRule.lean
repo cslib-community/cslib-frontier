@@ -10,17 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.Conditioning
 public import CslibFrontier.Probability.MinEntropy
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Min-entropy conditioning chain rule and uniform-lifting
@@ -31,8 +24,8 @@ extractor constructions (such as correlation breakers and sumset extractors):
 * **Pointwise min-entropy chain rule** (`minEntropy_map_conditionalSnd_ge_of_apply_ge`):
   conditioning a joint distribution `J : PMF (L × α)` on an observation `ℓ : L` of probability at
   least `δ / |L|` reduces the min-entropy of any marginal `(J.map Prod.snd).map f` by at most
-  `log₂ |L| + log₂ (1 / δ)` (compare [DodisOstrovskyReyzinSmith2008], Lemma 2.2, locator not
-  verified against primary PDF).
+  `log₂ |L| + log₂ (1 / δ)` (compare [DodisOstrovskyReyzinSmith2008], arXiv:cs/0602007v4, §2.4,
+  Lemma 2.2, pp. 9-10 / PDF pp. 10-11; proof in Appendix A, pp. 38-39 / PDF pp. 39-40).
 * **Low-probability observation bound** (`toOuterMeasure_badLeak_le`): observations with probability
   strictly below `δ / |L|` have total probability at most `δ`.
 * **Conditioned distance averaging** (`dist_bind_pair_le_of_compl_le`, `dist_bind_le_of_compl_le`):
@@ -61,9 +54,10 @@ extractor constructions (such as correlation breakers and sumset extractors):
 ## References
 
 * [Y. Dodis, R. Ostrovsky, L. Reyzin, A. Smith, *Fuzzy Extractors: How to Generate Strong Keys from
-  Biometrics and Other Noisy Data*][DodisOstrovskyReyzinSmith2008] (min-entropy chain rule;
-  locator not verified against primary PDF)
-* [S. Vadhan, *Pseudorandomness*][Vadhan2012], Chapter 6 (locator not verified against primary PDF)
+  Biometrics and Other Noisy Data*][DodisOstrovskyReyzinSmith2008], arXiv:cs/0602007v4, §2.4,
+  Lemma 2.2 (pp. 9-10 / PDF pp. 10-11; min-entropy chain rule; proof in Appendix A, pp. 38-39 /
+  PDF pp. 39-40)
+* [S. Vadhan, *Pseudorandomness*][Vadhan2012], Chapter 6, §6.3, Lemma 6.30, p. 192
 -/
 
 public section
@@ -174,10 +168,8 @@ theorem dist_bind_le_of_compl_le [Finite L] [Fintype β] (μ : PMF L) (p q : L �
     (hgood : ∀ ℓ ∈ G, ℓ ∈ μ.support → dist (p ℓ) (q ℓ) ≤ ε) :
     dist (μ.bind p) (μ.bind q) ≤ δ + ε := by
   let _ := Fintype.ofFinite L
-  simpa only [PMF.map_bind, PMF.map_comp, Prod.snd_comp_mk, PMF.map_id] using
-    (dist_map_le (μ.bind fun ℓ => (p ℓ).map (ℓ, ·))
-      (μ.bind fun ℓ => (q ℓ).map (ℓ, ·)) Prod.snd).trans
-      (dist_bind_pair_le_of_compl_le μ p q G hε hbad hgood)
+  exact (dist_bind_right_le_pair μ p q).trans
+    (dist_bind_pair_le_of_compl_le μ p q G hε hbad hgood)
 
 /-- **Exact uniform-lifting on a marginal**: if `A.map f` is within statistical distance `γ < 1` of
 the uniform distribution on a finite nonempty type `β`, then there exists a distribution `A'`

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Registers
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.WitnessBase
+import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 
@@ -47,7 +48,7 @@ attribute [local wram_arith] epochHashSpace epochQBits epochHashB qBits offHashP
 
 private theorem mReg_lt_160 (i : Fin 160) : (mReg i).val < 160 := i.isLt
 
-/-- Hardware frontier register `1` (`= epochEmb rFr`). -/
+/-- Hardware frontier register `1`. -/
 noncomputable abbrev mFr : Fin rResize := mReg 1
 /-- Relocated item-base register `14`. -/
 noncomputable abbrev mItemBase : Fin rResize := mReg 14
@@ -493,16 +494,8 @@ theorem abiPreserved_trans {x y z : SData rResize}
 theorem rootHeaderValid_congr {U V w N n n_init metaBase : ℕ} {mem₁ mem₂ : ℕ → ℕ}
     (hhdr : RootHeaderValid U V w N n n_init metaBase mem₂)
     (heq : ∀ a, metaBase ≤ a ∧ a < metaBase + 8 → mem₁ a = mem₂ a) :
-    RootHeaderValid U V w N n n_init metaBase mem₁ :=
-  ⟨hhdr.fits_U, hhdr.pos_U, hhdr.pos_V,
-    (heq _ ⟨le_rfl, by omega⟩).trans hhdr.hdr_U,
-    (heq _ ⟨by omega, by omega⟩).trans hhdr.hdr_V,
-    (heq _ ⟨by omega, by omega⟩).trans hhdr.hdr_w,
-    (heq _ ⟨by omega, by omega⟩).trans hhdr.hdr_keyBits,
-    (heq _ ⟨by omega, by omega⟩).trans hhdr.hdr_valBits,
-    (heq _ ⟨by omega, by omega⟩).trans hhdr.hdr_N,
-    (heq _ ⟨by omega, by omega⟩).trans hhdr.hdr_n,
-    (heq _ ⟨by omega, by omega⟩).trans hhdr.hdr_n_init⟩
+    RootHeaderValid U V w N n n_init metaBase mem₁ := by
+  struct_frame hhdr
 
 theorem epochParamsStored_congr {U V w N metaBase : ℕ} {mem₁ mem₂ : ℕ → ℕ}
     (hpar : EpochParamsStored U V w N metaBase mem₂)

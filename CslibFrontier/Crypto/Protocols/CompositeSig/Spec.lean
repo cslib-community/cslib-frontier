@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Primitives.ByteString.Ascii
 public import CslibFrontier.Crypto.Primitives.Curves.Ed25519
 public import CslibFrontier.Crypto.Primitives.Hash.Keccak
 public import CslibFrontier.Crypto.Primitives.Hash.SHA2
+import CslibFrontier.Crypto.Primitives.ByteString.Registry
 
 /-!
 # LAMPS Composite ML-DSA Specification (RFC 10073 / RFC 10082)
@@ -72,11 +73,17 @@ Composite ML-DSA for X.509 PKI ([RFC 10073](https://www.rfc-editor.org/rfc/rfc10
   across arbitrary algorithms and contexts force equal algorithm, context, and pre-hash digest.
 * `Cslib.Crypto.CompositeSig.isCompositePrefixed_of_messageRepresentativeFromDigest`: every valid
   `M'` satisfies the RFC 10073 Section 9.4 prefix guard.
-* `Cslib.Crypto.CompositeSig.deserializePublicKey_serializePublicKey`,
+* `Cslib.Crypto.CompositeSig.deserializePublicKey_eq_some_iff`,
+  `Cslib.Crypto.CompositeSig.deserializePrivateKey_eq_some_iff`,
+  `Cslib.Crypto.CompositeSig.deserializeSignatureValue_eq_some_iff`,
+  `Cslib.Crypto.CompositeSig.deserializePublicKey_serializePublicKey`,
   `Cslib.Crypto.CompositeSig.deserializePrivateKey_serializePrivateKey`,
-  `Cslib.Crypto.CompositeSig.deserializeSignatureValue_serializeSignatureValue`: exact round-trip
-  laws for Section 4 serialization.
-* `Cslib.Crypto.CompositeSig.verify_signEd25519Component`: Ed25519 component correctness over `M'`.
+  `Cslib.Crypto.CompositeSig.deserializeSignatureValue_serializeSignatureValue`: exact
+  characterization, non-empty traditional-component guarantee, and round-trip laws for Section 4
+  serialization.
+* `Cslib.Crypto.CompositeSig.signEd25519Component_eq_some_iff`,
+  `Cslib.Crypto.CompositeSig.verify_signEd25519Component`: 32-byte secret-key gating and Ed25519
+  component correctness over `M'`.
 
 ## References
 
@@ -98,6 +105,7 @@ public section
 namespace Cslib.Crypto.CompositeSig
 
 open Cslib.Crypto
+open scoped Cslib.Crypto.Format
 
 /-! ### Fixed domain prefix and pre-hash functions (RFC 10073 Sections 2.2 and 6) -/
 
@@ -329,25 +337,30 @@ standalone pure ML-DSA's default empty context `ctx = []`, RFC 10073 Section 9.2
 theorem label_ne_nil (alg : Algorithm) : alg.label ≠ [] := by
   cases alg <;> decide
 
-private theorem all_label_prefix_free_check :
-    all.all (fun a => all.all (fun b => (a == b) || !a.label.isPrefixOf b.label)) = true := by
-  decide
+private def labelFmt : Format Algorithm true :=
+  .enumTag all mem_all label fun a b hab => by
+    let sorted : List Algorithm :=
+      [ .mlDSA44ECDSAP256SHA256, .mlDSA44Ed25519SHA512, .mlDSA44RSA2048Pkcs15SHA256,
+        .mlDSA44RSA2048PssSHA256, .mlDSA65ECDSABrainpoolP256SHA512, .mlDSA65ECDSAP256SHA512,
+        .mlDSA65ECDSAP384SHA512, .mlDSA65Ed25519SHA512, .mlDSA65RSA3072Pkcs15SHA512,
+        .mlDSA65RSA3072PssSHA512, .mlDSA65RSA4096Pkcs15SHA512, .mlDSA65RSA4096PssSHA512,
+        .mlDSA87ECDSABrainpoolP384SHA512, .mlDSA87ECDSAP384SHA512, .mlDSA87ECDSAP521SHA512,
+        .mlDSA87Ed448SHAKE256, .mlDSA87RSA3072PssSHA512, .mlDSA87RSA4096PssSHA512 ]
+    have hmem : ∀ x, x ∈ sorted := fun x => by cases x <;> simp [sorted]
+    let reg := DstRegistry.ofSorted (sorted.map fun x => ⟨x.labelString, x.label⟩)
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem (hmem a)
+    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem (hmem b)
+    exact (prefixDisjoint_eq_true_iff _ _).mpr <| by
+      simpa [reg] using reg.ne_of_idx_ne (i := i) (j := j)
+        (by simpa [reg] using hi) (by simpa [reg] using hj) (fun hij => hab (hij ▸ rfl))
 
 /-- Distinct RFC 10073 algorithm labels are pairwise prefix-free: no label is a prefix of a
 different algorithm's label. -/
-theorem label_not_prefix_of_ne {a b : Algorithm} (hab : a ≠ b) : ¬ (a.label <+: b.label) := by
-  intro hpre
-  have hcheck := List.all_eq_true.mp (List.all_eq_true.mp all_label_prefix_free_check a
-    (mem_all a)) b (mem_all b)
-  have hpreB : a.label.isPrefixOf b.label = true := List.isPrefixOf_iff_prefix.mpr hpre
-  simp only [beq_eq_false_iff_ne.mpr hab, hpreB, Bool.not_true, Bool.or_self] at hcheck
-  exact Bool.false_ne_true hcheck
+theorem label_not_prefix_of_ne {a b : Algorithm} (hab : a ≠ b) : ¬ (a.label <+: b.label) :=
+  fun h => hab (labelFmt.encode_prefixFree h)
 
 /-- Distinct RFC 10073 algorithms have distinct byte labels. -/
-theorem label_injective : Function.Injective label := by
-  intro a b h
-  by_contra hab
-  exact label_not_prefix_of_ne hab (h ▸ List.prefix_refl _)
+theorem label_injective : Function.Injective label := labelFmt.encode_injective
 
 end Algorithm
 
@@ -424,34 +437,12 @@ theorem messageRepresentativeFromDigest_injective
   unfold messageRepresentativeFromDigest at h₁ h₂
   split_ifs at h₁ with hc₁
   split_ifs at h₂ with hc₂
-  have hraw : compositePrefix ++ alg₁.label ++ [Fin.ofNat 256 ctx₁.length] ++ ctx₁ ++ ph₁ =
-      compositePrefix ++ alg₂.label ++ [Fin.ofNat 256 ctx₂.length] ++ ctx₂ ++ ph₂ := by
-    exact Option.some.inj (h₁.trans h₂.symm)
-  have htail : alg₁.label ++ ([Fin.ofNat 256 ctx₁.length] ++ ctx₁ ++ ph₁) =
-      alg₂.label ++ ([Fin.ofNat 256 ctx₂.length] ++ ctx₂ ++ ph₂) := by
-    apply List.append_cancel_left (as := compositePrefix)
-    simpa only [List.append_assoc] using hraw
-  have halg : alg₁ = alg₂ := by
-    by_contra hne
-    rcases List.append_eq_append_iff.mp htail with ⟨u, hu, _⟩ | ⟨u, hu, _⟩
-    · exact Algorithm.label_not_prefix_of_ne hne ⟨u, hu.symm⟩
-    · exact Algorithm.label_not_prefix_of_ne (Ne.symm hne) ⟨u, hu.symm⟩
-  subst halg
-  have hafter : [Fin.ofNat 256 ctx₁.length] ++ (ctx₁ ++ ph₁) =
-      [Fin.ofNat 256 ctx₂.length] ++ (ctx₂ ++ ph₂) := by
-    have := List.append_cancel_left htail
-    simpa only [List.append_assoc] using this
-  have hbyte : Fin.ofNat 256 ctx₁.length = Fin.ofNat 256 ctx₂.length := by
-    simpa using congrArg List.head? hafter
-  have hlen : ctx₁.length = ctx₂.length := by
-    have hv := congrArg Fin.val hbyte
-    simp only [Fin.val_ofNat, Nat.mod_eq_of_lt (by omega : ctx₁.length < 256),
-      Nat.mod_eq_of_lt (by omega : ctx₂.length < 256)] at hv
-    exact hv
-  have hrest : ctx₁ ++ ph₁ = ctx₂ ++ ph₂ :=
-    List.append_cancel_left (as := [Fin.ofNat 256 ctx₁.length]) (hbyte ▸ hafter)
-  obtain ⟨hctx, hph⟩ := List.append_inj hrest hlen
-  exact ⟨rfl, hctx, hph⟩
+  have h := (Format.const compositePrefix ▸⧺ Algorithm.labelFmt ⧺ Format.lp 1 ⧺
+      Format.rawTail).encode_injective
+    (a₁ := (alg₁, ⟨ctx₁, by omega⟩, ph₁)) (a₂ := (alg₂, ⟨ctx₂, by omega⟩, ph₂))
+    (by simpa [Algorithm.labelFmt, FixedBytes.toList, natToFixedBytesBE, Fin.ofNat,
+      List.append_assoc] using Option.some.inj (h₁.trans h₂.symm))
+  simpa using h
 
 /-- **Pre-hash collision extraction from `M'` collisions:** equal composite message representatives
 across arbitrary algorithms and contexts force the same algorithm, the same context, and colliding
@@ -470,10 +461,11 @@ theorem messageRepresentative_eq_implies_preHash_eq
   mldsaPK ++ tradPK
 
 /-- RFC 10073 Section 4.1 public-key deserialization: split at `alg.mldsaPubKeyBytes`, returning
-`none` if the input is shorter than the fixed ML-DSA public-key length. -/
+`none` unless strictly more than `alg.mldsaPubKeyBytes` bytes are present (so both the fixed-width
+ML-DSA public key and a non-empty traditional public-key component are present). -/
 @[expose] def deserializePublicKey (alg : Algorithm) (bytes : List Byte) :
     Option (List Byte × List Byte) :=
-  if alg.mldsaPubKeyBytes ≤ bytes.length then
+  if alg.mldsaPubKeyBytes < bytes.length then
     some (bytes.take alg.mldsaPubKeyBytes, bytes.drop alg.mldsaPubKeyBytes)
   else
     none
@@ -483,9 +475,10 @@ theorem messageRepresentative_eq_implies_preHash_eq
   mldsaSeed ++ tradSK
 
 /-- RFC 10073 Section 4.2 private-key deserialization: split at the fixed 32-byte ML-DSA seed
-length, returning `none` if fewer than 32 bytes are present. -/
+length, returning `none` unless strictly more than 32 bytes are present (so both the 32-byte
+ML-DSA seed and a non-empty traditional private-key component are present). -/
 @[expose] def deserializePrivateKey (bytes : List Byte) : Option (List Byte × List Byte) :=
-  if Algorithm.mldsaSeedBytes ≤ bytes.length then
+  if Algorithm.mldsaSeedBytes < bytes.length then
     some (bytes.take Algorithm.mldsaSeedBytes, bytes.drop Algorithm.mldsaSeedBytes)
   else
     none
@@ -495,71 +488,151 @@ length, returning `none` if fewer than 32 bytes are present. -/
   mldsaSig ++ tradSig
 
 /-- RFC 10073 Section 4.3 signature deserialization: split at `alg.mldsaSigBytes`, returning `none`
-if the input is shorter than the fixed ML-DSA signature length. -/
+unless strictly more than `alg.mldsaSigBytes` bytes are present (so both the fixed-width ML-DSA
+signature and a non-empty traditional signature component are present). -/
 @[expose] def deserializeSignatureValue (alg : Algorithm) (bytes : List Byte) :
     Option (List Byte × List Byte) :=
-  if alg.mldsaSigBytes ≤ bytes.length then
+  if alg.mldsaSigBytes < bytes.length then
     some (bytes.take alg.mldsaSigBytes, bytes.drop alg.mldsaSigBytes)
   else
     none
 
-/-- Public-key serialization followed by deserialization recovers `(mldsaPK, tradPK)`. -/
+private theorem splitFixedPrefix_eq_some_iff (n : ℕ) (bytes left right : List Byte) :
+    (if n < bytes.length then some (bytes.take n, bytes.drop n) else none) =
+        some (left, right) ↔
+      left ++ right = bytes ∧ left.length = n ∧ right ≠ [] := by
+  constructor
+  · intro h
+    split_ifs at h with hlt
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
+    refine ⟨List.take_append_drop n bytes, List.length_take_of_le (Nat.le_of_lt hlt), ?_⟩
+    intro hnil
+    have hdrop := congrArg List.length hnil
+    rw [List.length_drop, List.length_nil] at hdrop
+    omega
+  · rintro ⟨rfl, hlen, hright⟩
+    have hlt : n < (left ++ right).length := by
+      cases right with
+      | nil => exact (hright rfl).elim
+      | cons _ _ =>
+        simp only [List.length_append, List.length_cons, hlen]
+        omega
+    simp only [hlt, ↓reduceIte, List.take_left' hlen, List.drop_left' hlen]
+
+/-- `deserializePublicKey` succeeds iff `bytes = serializePublicKey mldsaPK tradPK` with
+`mldsaPK.length = alg.mldsaPubKeyBytes` and a non-empty traditional public key `tradPK ≠ []`. -/
+theorem deserializePublicKey_eq_some_iff (alg : Algorithm)
+    (bytes mldsaPK tradPK : List Byte) :
+    deserializePublicKey alg bytes = some (mldsaPK, tradPK) ↔
+      serializePublicKey mldsaPK tradPK = bytes ∧
+      mldsaPK.length = alg.mldsaPubKeyBytes ∧
+      tradPK ≠ [] :=
+  splitFixedPrefix_eq_some_iff alg.mldsaPubKeyBytes bytes mldsaPK tradPK
+
+/-- `deserializePrivateKey` succeeds iff `bytes = serializePrivateKey mldsaSeed tradSK` with
+`mldsaSeed.length = Algorithm.mldsaSeedBytes` and a non-empty traditional key `tradSK ≠ []`. -/
+theorem deserializePrivateKey_eq_some_iff (bytes mldsaSeed tradSK : List Byte) :
+    deserializePrivateKey bytes = some (mldsaSeed, tradSK) ↔
+      serializePrivateKey mldsaSeed tradSK = bytes ∧
+      mldsaSeed.length = Algorithm.mldsaSeedBytes ∧
+      tradSK ≠ [] :=
+  splitFixedPrefix_eq_some_iff Algorithm.mldsaSeedBytes bytes mldsaSeed tradSK
+
+/-- `deserializeSignatureValue` succeeds iff `bytes = serializeSignatureValue mldsaSig tradSig`
+with `mldsaSig.length = alg.mldsaSigBytes` and a non-empty traditional signature `tradSig ≠ []`. -/
+theorem deserializeSignatureValue_eq_some_iff (alg : Algorithm)
+    (bytes mldsaSig tradSig : List Byte) :
+    deserializeSignatureValue alg bytes = some (mldsaSig, tradSig) ↔
+      serializeSignatureValue mldsaSig tradSig = bytes ∧
+      mldsaSig.length = alg.mldsaSigBytes ∧
+      tradSig ≠ [] :=
+  splitFixedPrefix_eq_some_iff alg.mldsaSigBytes bytes mldsaSig tradSig
+
+/-- Public-key serialization followed by deserialization recovers `(mldsaPK, tradPK)` when
+`mldsaPK` has width `alg.mldsaPubKeyBytes` and `tradPK` is non-empty. -/
 @[simp, scoped grind =] theorem deserializePublicKey_serializePublicKey (alg : Algorithm)
-    {mldsaPK tradPK : List Byte} (h : mldsaPK.length = alg.mldsaPubKeyBytes) :
-    deserializePublicKey alg (serializePublicKey mldsaPK tradPK) = some (mldsaPK, tradPK) := by
-  have hle : alg.mldsaPubKeyBytes ≤ (mldsaPK ++ tradPK).length := by
-    simp [h]
-  simp only [deserializePublicKey, serializePublicKey, hle, ↓reduceIte,
-    List.take_left' h, List.drop_left' h]
+    {mldsaPK tradPK : List Byte} (h : mldsaPK.length = alg.mldsaPubKeyBytes)
+    (htrad : tradPK ≠ []) :
+    deserializePublicKey alg (serializePublicKey mldsaPK tradPK) = some (mldsaPK, tradPK) :=
+  (deserializePublicKey_eq_some_iff alg _ mldsaPK tradPK).mpr ⟨rfl, h, htrad⟩
 
-/-- Private-key serialization followed by deserialization recovers `(mldsaSeed, tradSK)`. -/
+/-- Private-key serialization followed by deserialization recovers `(mldsaSeed, tradSK)` when
+`mldsaSeed` has width `Algorithm.mldsaSeedBytes` (32 bytes) and `tradSK` is non-empty. -/
 @[simp, scoped grind =] theorem deserializePrivateKey_serializePrivateKey
-    {mldsaSeed tradSK : List Byte} (h : mldsaSeed.length = Algorithm.mldsaSeedBytes) :
-    deserializePrivateKey (serializePrivateKey mldsaSeed tradSK) = some (mldsaSeed, tradSK) := by
-  have hle : Algorithm.mldsaSeedBytes ≤ (mldsaSeed ++ tradSK).length := by
-    simp [h]
-  simp only [deserializePrivateKey, serializePrivateKey, hle, ↓reduceIte,
-    List.take_left' h, List.drop_left' h]
+    {mldsaSeed tradSK : List Byte} (h : mldsaSeed.length = Algorithm.mldsaSeedBytes)
+    (htrad : tradSK ≠ []) :
+    deserializePrivateKey (serializePrivateKey mldsaSeed tradSK) = some (mldsaSeed, tradSK) :=
+  (deserializePrivateKey_eq_some_iff _ mldsaSeed tradSK).mpr ⟨rfl, h, htrad⟩
 
-/-- Signature serialization followed by deserialization recovers `(mldsaSig, tradSig)`. -/
+/-- Signature serialization followed by deserialization recovers `(mldsaSig, tradSig)` when
+`mldsaSig` has width `alg.mldsaSigBytes` and `tradSig` is non-empty. -/
 @[simp, scoped grind =] theorem deserializeSignatureValue_serializeSignatureValue (alg : Algorithm)
-    {mldsaSig tradSig : List Byte} (h : mldsaSig.length = alg.mldsaSigBytes) :
+    {mldsaSig tradSig : List Byte} (h : mldsaSig.length = alg.mldsaSigBytes)
+    (htrad : tradSig ≠ []) :
     deserializeSignatureValue alg (serializeSignatureValue mldsaSig tradSig) =
-      some (mldsaSig, tradSig) := by
-  have hle : alg.mldsaSigBytes ≤ (mldsaSig ++ tradSig).length := by
-    simp [h]
-  simp only [deserializeSignatureValue, serializeSignatureValue, hle, ↓reduceIte,
-    List.take_left' h, List.drop_left' h]
+      some (mldsaSig, tradSig) :=
+  (deserializeSignatureValue_eq_some_iff alg _ mldsaSig tradSig).mpr ⟨rfl, h, htrad⟩
 
 /-! ### Concrete RFC 10073 ML-DSA + Ed25519 byte-level signing and verification -/
 
 /-- Compute the Ed25519 component signature over the RFC 10073 message representative `M'`
-(`RFC 10073`, Section 3.2 Step 4 for `id-MLDSA44-Ed25519-SHA512` and `id-MLDSA65-Ed25519-SHA512`).
-Returns `none` if `alg` is not an Ed25519 composite algorithm (`!alg.isEd25519`) or if
-`ctx.length > 255`. -/
+(`RFC 10073`, Section 3.2 Step 4 and Section 4 for `id-MLDSA44-Ed25519-SHA512` and
+`id-MLDSA65-Ed25519-SHA512`; `RFC 8032`, Section 5.1.6). Returns `none` if `alg` is not an Ed25519
+composite algorithm (`!alg.isEd25519`), if `tradSK.length ≠ 32`, or if `ctx.length > 255`. -/
 @[expose] def signEd25519Component (alg : Algorithm) (tradSK msg ctx : List Byte) :
     Option (List Byte) := do
-  if !alg.isEd25519 then none
+  if !alg.isEd25519 || tradSK.length != 32 then none
   else
     let m' ← messageRepresentative alg ctx msg
     return Ed25519.sign tradSK m'
 
+/-- Characterization of `signEd25519Component`: signing succeeds iff `alg` is an Ed25519 composite
+algorithm, `tradSK` is an exact 32-byte RFC 8032 secret key, and `messageRepresentative` succeeds.
+-/
+theorem signEd25519Component_eq_some_iff (alg : Algorithm)
+    (tradSK msg ctx tradSig : List Byte) :
+    signEd25519Component alg tradSK msg ctx = some tradSig ↔
+      alg.isEd25519 = true ∧
+      tradSK.length = 32 ∧
+      ∃ m', messageRepresentative alg ctx msg = some m' ∧
+        tradSig = Ed25519.sign tradSK m' := by
+  unfold signEd25519Component
+  cases halg : alg.isEd25519 with
+  | false => simp only [Bool.not_false, Bool.true_or, ↓reduceIte, reduceCtorEq, false_and]
+  | true =>
+    cases hsk : (tradSK.length != 32) with
+    | true =>
+      have hne : tradSK.length ≠ 32 := bne_iff_ne.mp hsk
+      simp only [Bool.not_true, Bool.false_or, ↓reduceIte, reduceCtorEq, true_and, hne, false_and]
+    | false =>
+      have heq : tradSK.length = 32 := bne_eq_false_iff_eq.mp hsk
+      cases hm : messageRepresentative alg ctx msg with
+      | none =>
+        simp only [Bool.not_true, Bool.false_or, ↓reduceIte, Option.bind_eq_bind, Option.bind_none,
+          reduceCtorEq, true_and, heq, false_iff, not_exists, not_and]
+        intro _ h
+        cases h
+      | some m' =>
+        simp only [Bool.not_true, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
+          Option.bind_eq_bind, Option.bind_some, Option.pure_def, Option.some.injEq, true_and, heq,
+          exists_eq_left']
+        exact eq_comm
+
 /-- Every Ed25519 component signature produced by `signEd25519Component` for an Ed25519 composite
-algorithm verifies under `Ed25519.keygen tradSK` on the RFC 10073 message representative `M'`. -/
+algorithm and 32-byte RFC 8032 secret key verifies under `Ed25519.keygen tradSK` on the RFC 10073
+message representative `M'`. -/
 theorem verify_signEd25519Component (alg : Algorithm) (tradSK msg ctx : List Byte)
-    (halg : alg.isEd25519 = true) (hctx : ctx.length ≤ 255) :
+    (halg : alg.isEd25519 = true) (hsk : tradSK.length = 32) (hctx : ctx.length ≤ 255) :
     ∃ m' tradSig,
       messageRepresentative alg ctx msg = some m' ∧
       signEd25519Component alg tradSK msg ctx = some tradSig ∧
       Ed25519.verify (Ed25519.keygen tradSK) m' tradSig = true := by
-  refine ⟨compositePrefix ++ alg.label ++ [Fin.ofNat 256 ctx.length] ++ ctx ++
-      alg.preHash.eval msg,
-    Ed25519.sign tradSK
-      (compositePrefix ++ alg.label ++ [Fin.ofNat 256 ctx.length] ++ ctx ++
-        alg.preHash.eval msg),
-    ?_, ?_, Ed25519.verify_sign tradSK _⟩
-  · simp [messageRepresentative, hctx]
-  · simp [signEd25519Component, halg, messageRepresentative, hctx]
+  have hm : messageRepresentative alg ctx msg =
+      some (compositePrefix ++ alg.label ++ [Fin.ofNat 256 ctx.length] ++ ctx ++
+        alg.preHash.eval msg) :=
+    messageRepresentativeFromDigest_of_le alg hctx _
+  refine ⟨_, Ed25519.sign tradSK _, hm, ?_, Ed25519.verify_sign tradSK _⟩
+  exact (signEd25519Component_eq_some_iff alg tradSK msg ctx _).mpr ⟨halg, hsk, _, hm, rfl⟩
 
 /-- RFC 10073 Section 3.3 verification for Composite ML-DSA paired with Ed25519
 (`id-MLDSA44-Ed25519-SHA512` and `id-MLDSA65-Ed25519-SHA512`). Returns `none` if `!alg.isEd25519`,

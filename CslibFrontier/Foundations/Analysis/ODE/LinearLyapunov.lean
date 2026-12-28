@@ -67,6 +67,10 @@ hypothesis is `-((A - ε • 1)ᵀ * P + P * (A - ε • 1)) ⪰ 0`. A nonstrict
 * `ContinuousLinearMap.IsExponentiallyStable.isAsymptoticallyStable`.
 * `le_exp_mul_sub_mul_of_hasDerivWithinAt`: `V' ≤ K V` on `[a, ∞)` implies
   `V t ≤ exp (K (t - a)) V a`.
+* `Cslib.ForMathlib.le_mul_exp_mul_of_le`: a decay bound also applies with a greater constant
+  and a lesser rate.
+* `Cslib.ForMathlib.nonpos_of_forall_le_exp`: a constant at most `M exp (-α t) K` for all `t ≥ 0`,
+  with `α > 0`, is not positive.
 * `ContinuousLinearMap.IsTrajectoryOn.hasDerivWithinAt_inner_apply`: the energy identity
   `d/dt ⟪x, P x⟫ = ⟪x, (A† P + P A) x⟫`.
 * `ContinuousLinearMap.IsTrajectoryOn.inner_apply_le_exp_mul`: `A† P + P A ≤ K P` as quadratic
@@ -163,6 +167,28 @@ theorem le_exp_mul_sub_mul_of_hasDerivWithinAt {V V' : ℝ → ℝ} {K a : ℝ}
       (sub_nonpos.2 (hle τ (interior_subset hτ)))) self_mem_Ici ht ht
   simp only [sub_self, mul_zero, neg_zero, Real.exp_zero, one_mul, Real.exp_neg] at h
   exact (inv_mul_le_iff₀ (Real.exp_pos _)).1 h
+
+/-- **A decay bound with a greater constant and a lesser rate.** The sign of the constants need not
+be assumed: the bound at the time `0` gives `f 0 = 0` or `1 ≤ M`. -/
+theorem Cslib.ForMathlib.le_mul_exp_mul_of_le {f : ℝ → ℝ} {M M' α α' : ℝ} (h0 : 0 ≤ f 0)
+    (h : ∀ t ≥ 0, f t ≤ M * Real.exp (-(α * t)) * f 0) (hM : M ≤ M') (hα : α' ≤ α) :
+    ∀ t ≥ 0, f t ≤ M' * Real.exp (-(α' * t)) * f 0 := by
+  intro t ht
+  refine (h t ht).trans ?_
+  rcases h0.eq_or_lt with h0 | h0
+  · simp [← h0]
+  have h1 := h 0 le_rfl
+  simp only [mul_zero, neg_zero, Real.exp_zero, mul_one] at h1
+  have hM' : 0 ≤ M' := (pos_of_mul_pos_left (h0.trans_le h1) h0.le).le.trans hM
+  gcongr
+
+/-- A constant bounded by a decaying exponential on `[0, ∞)` is not positive. -/
+theorem Cslib.ForMathlib.nonpos_of_forall_le_exp {c M α K : ℝ} (hα : 0 < α)
+    (h : ∀ t ≥ 0, c ≤ M * Real.exp (-(α * t)) * K) : c ≤ 0 := by
+  have hlim : Tendsto (fun t : ℝ => M * Real.exp (-(α * t)) * K) atTop (𝓝 0) := by
+    simpa using ((Real.tendsto_exp_neg_atTop_nhds_zero.comp
+      (tendsto_id.const_mul_atTop hα)).const_mul M).mul_const K
+  exact ge_of_tendsto hlim ((eventually_ge_atTop 0).mono h)
 
 /-- **Coercivity in finite dimension.** A quadratic form `y ↦ ⟪y, P y⟫` that is positive on
 nonzero vectors of a finite-dimensional real inner product space is bounded below by

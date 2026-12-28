@@ -34,7 +34,9 @@ An ordinary `module` client of `CslibFrontier.Crypto.Computational.BGWBroadcastE
 4. **Concrete finite-control bounds, two-stage overheads, and refutations:** exercises
    `bgwConcreteSlack_lt_one` (`n = 4`), `StaticAdversary.IsPPT.exists_withinStaticControl`,
    `WithinStaticControl`, `bgwReductionControlProfile`, `polynomiallyBounded_bgwReductionSteps`,
-   `exists_withinBDHEControl_bdheAdversary`, `bgw_indistinguishableWithin_of_control`,
+   `exists_withinBDHEControl_bdheAdversary`, `bgw_indistinguishableWithin_of_control` (including a
+   hoisted `(kGlue, sGlue, c, d)` witness across tape-thresholded `ε_K` at `n = 4` and its
+   `K ≤ W.tapes` / `n = 3` boundary),
    `decisionBDHEHard_of_controlWithin`, `staticIndCpa_of_controlWithin`, `bgwDLogAdversary`
    (`primePairing`, `d7`, `n = 4` advantage `≥ 89 / 112` plus both fixed `1 / 4` and
    profile-dependent negligible `ε` refutations), and `bgwIdentityTest` (`d7`, `n = 5` advantage
@@ -105,32 +107,25 @@ private theorem staticIndCpa_example (P : PairingGroupFamily) (setup : ℕ → P
 
 /-! ### Nonvacuity witness: `DecisionBDHEHard` fails under constant setup -/
 
-private def bdheIdentityTest (P : PairingGroupFamily) : BDHEAdversary P :=
-  fun _ inp => return decide (inp.candWord = P.GT.encode inp.desc (0 : P.GT.Carrier inp.desc))
-
-private theorem isPPT_bdheIdentityTest (P : PairingGroupFamily) :
-    (bdheIdentityTest P).IsPPT := by
-  realize_ppt [BDHEAdversary.IsPPT, bdheIdentityTest]
-
 private theorem bdheReal_identityTest_true (P : PairingGroupFamily) (d : P.G₀.Desc) (n : ℕ) :
     Game.succProbability (bdheRealGame P (fun _ => 1) (fun _ => PMF.pure d)
-      (bdheIdentityTest P) n) =
+      (bdheZeroDistinguisher P) n) =
       (2 * (P.G₀.order d : ℝ≥0) - 1) / (P.G₀.order d : ℝ≥0) ^ 2 := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   have hinj : Function.Injective
       (fun z : ZMod (P.G₀.order d) => P.GT.encode d (z • P.GT.generator d)) :=
     (P.GT.encode_injective d).comp (P.GT.toFamily.smul_generator_injective d)
   have htest (α t : ZMod (P.G₀.order d)) :
-      decide (P.GT.encode d (sessionKey (P.pair d) (P.G₀.generator d) (P.G₁.generator d) 1 α t) =
+      (P.GT.encode d (sessionKey (P.pair d) (P.G₀.generator d) (P.G₁.generator d) 1 α t) ==
         P.GT.encode d (0 : P.GT.Carrier d)) = decide (t = 0 ∨ α = 0) := by
     have hs : sessionKey (P.pair d) (P.G₀.generator d) (P.G₁.generator d) 1 α t =
         (t * α ^ 2) • P.GT.generator d := by
       simp [sessionKey, P.pair_generator]
     have hzero : (0 : P.GT.Carrier d) = (0 : ZMod (P.G₀.order d)) • P.GT.generator d :=
       (zero_smul _ _).symm
-    simp only [hs, hzero, hinj.eq_iff, mul_eq_zero, sq_eq_zero_iff]
+    simp only [Bool.beq_eq_decide_eq, hs, hzero, hinj.eq_iff, mul_eq_zero, sq_eq_zero_iff]
   rw [Game.succProbability]
-  dsimp only [bdheRealGame, bdheIdentityTest, Bind.bind]
+  dsimp only [bdheRealGame, bdheZeroDistinguisher, Bind.bind]
   rw [PMF.pure_bind]
   simp only [ProbComp.eval_pure]
   simp_rw [htest, or_comm]
@@ -140,19 +135,19 @@ private theorem bdheReal_identityTest_true (P : PairingGroupFamily) (d : P.G₀.
 
 private theorem bdheRandom_identityTest_true (P : PairingGroupFamily) (d : P.G₀.Desc) (n : ℕ) :
     Game.succProbability (bdheRandomGame P (fun _ => 1) (fun _ => PMF.pure d)
-      (bdheIdentityTest P) n) = (P.G₀.order d : ℝ≥0)⁻¹ := by
+      (bdheZeroDistinguisher P) n) = (P.G₀.order d : ℝ≥0)⁻¹ := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   have hinj : Function.Injective
       (fun z : ZMod (P.G₀.order d) => P.GT.encode d (z • P.GT.generator d)) :=
     (P.GT.encode_injective d).comp (P.GT.toFamily.smul_generator_injective d)
   have htest (z : ZMod (P.G₀.order d)) :
-      decide (P.GT.encode d (z • P.GT.generator d) = P.GT.encode d (0 : P.GT.Carrier d)) =
+      (P.GT.encode d (z • P.GT.generator d) == P.GT.encode d (0 : P.GT.Carrier d)) =
         decide (0 = z) := by
     have hzero : (0 : P.GT.Carrier d) = (0 : ZMod (P.G₀.order d)) • P.GT.generator d :=
       (zero_smul _ _).symm
-    simp only [hzero, hinj.eq_iff, eq_comm]
+    simp only [Bool.beq_eq_decide_eq, hzero, hinj.eq_iff, eq_comm]
   rw [Game.succProbability]
-  dsimp only [bdheRandomGame, bdheIdentityTest, Bind.bind]
+  dsimp only [bdheRandomGame, bdheZeroDistinguisher, Bind.bind]
   rw [PMF.pure_bind]
   simp only [ProbComp.eval_pure]
   simp_rw [htest]
@@ -167,8 +162,8 @@ private theorem bdheRandom_identityTest_true (P : PairingGroupFamily) (d : P.G�
 
 private theorem advantage_bdheIdentityTest_const (P : PairingGroupFamily) (d : P.G₀.Desc)
     (n : ℕ) :
-    Game.advantage (bdheRealGame P (fun _ => 1) (fun _ => PMF.pure d) (bdheIdentityTest P) n)
-      (bdheRandomGame P (fun _ => 1) (fun _ => PMF.pure d) (bdheIdentityTest P) n) =
+    Game.advantage (bdheRealGame P (fun _ => 1) (fun _ => PMF.pure d) (bdheZeroDistinguisher P) n)
+      (bdheRandomGame P (fun _ => 1) (fun _ => PMF.pure d) (bdheZeroDistinguisher P) n) =
       (((P.G₀.order d - 1 : ℕ) : ℝ≥0) / (P.G₀.order d : ℝ≥0) ^ 2) := by
   have hq2 : 2 ≤ P.G₀.order d := (P.G₀.prime_order d).two_le
   apply NNReal.eq
@@ -193,10 +188,10 @@ private theorem not_decisionBDHEHard_const (P : PairingGroupFamily) (d : P.G₀.
   intro hbdhe
   have hq2 : 2 ≤ P.G₀.order d := (P.G₀.prime_order d).two_le
   have hnegl := hbdhe (fun _ => 1) (by fun_prop) (fun _ => le_rfl)
-    (bdheIdentityTest P) (isPPT_bdheIdentityTest P)
+    (bdheZeroDistinguisher P) (isPPT_bdheZeroDistinguisher P)
   have hconst : ∀ n, Game.advantage (bdheRealGame P (fun _ => 1) (fun _ => PMF.pure d)
-        (bdheIdentityTest P) n)
-      (bdheRandomGame P (fun _ => 1) (fun _ => PMF.pure d) (bdheIdentityTest P) n) =
+        (bdheZeroDistinguisher P) n)
+      (bdheRandomGame P (fun _ => 1) (fun _ => PMF.pure d) (bdheZeroDistinguisher P) n) =
       (((P.G₀.order d - 1 : ℕ) : ℝ≥0) / (P.G₀.order d : ℝ≥0) ^ 2) :=
     advantage_bdheIdentityTest_const P d
   simp_rw [hconst] at hnegl
@@ -209,9 +204,9 @@ private theorem not_decisionBDHEHard_const (P : PairingGroupFamily) (d : P.G₀.
 example :
     Game.advantage
         (bdheRealGame primePairing (fun _ => 1) (fun _ => PMF.pure d7)
-          (bdheIdentityTest primePairing) 0)
+          (bdheZeroDistinguisher primePairing) 0)
         (bdheRandomGame primePairing (fun _ => 1) (fun _ => PMF.pure d7)
-          (bdheIdentityTest primePairing) 0) = (6 / 49 : ℝ≥0) ∧
+          (bdheZeroDistinguisher primePairing) 0) = (6 / 49 : ℝ≥0) ∧
       (0 : ℝ≥0) < 6 / 49 ∧ (6 / 49 : ℝ≥0) < 1 := by
   rw [advantage_bdheIdentityTest_const primePairing d7 0]
   have hord : primePairing.G₀.order d7 = 7 := rfl
@@ -272,7 +267,69 @@ example (setup : ℕ → PMF primePairing.G₀.Desc)
   let hpoly : PolynomiallyBounded fun m => m + 2 := by fun_prop
   ⟨decisionBDHEHard_of_controlWithin hBDHE hneg,
     staticIndCpa_of_controlWithin hℓ (hBDHE _ hpoly hℓ) (hneg _ hpoly hℓ),
-    bgw_indistinguishableWithin_of_control primePairing hℓ (hBDHE _ hpoly hℓ)⟩
+    let ⟨kGlue, sGlue, c, d, hc, hd, hconc⟩ :=
+      bgw_indistinguishableWithin_of_control primePairing
+    ⟨kGlue, sGlue, c, d, hc, hd, hconc hℓ (hBDHE _ hpoly hℓ)⟩⟩
+
+-- Positive hoisted-quantifier witness: `bgw_indistinguishableWithin_of_control P` fixes a single
+-- `P`-only `(kGlue, sGlue, c, d)` before `ℓ`, `setup`, `B`, `K`, and `δ` are chosen, reusing one
+-- extracted tuple across the tape-thresholded error surface `ε_K` whenever
+-- `B.choose.tapes + B.guess.tapes + kGlue < K` at `n = 4` (where `bgwConcreteSlack 4 = 9 / 16 < 1`
+-- and `δ < 7 / 16` yields a non-trivial `< 1` BGW advantage bound).
+open scoped Classical in
+example (P : PairingGroupFamily) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ∀ {ℓ : ℕ → ℕ}, (∀ m, 1 ≤ ℓ m) →
+        ∀ (setup : ℕ → PMF P.G₀.Desc) (B : Encryption.StageControlProfile)
+          (K : ℕ) (δ : ℝ≥0),
+          PolynomiallyBounded B.choose.profile →
+          PolynomiallyBounded B.guess.profile →
+          B.choose.tapes + B.guess.tapes + kGlue < K →
+          δ < 7 / 16 →
+          let W := bgwReductionControlProfile kGlue sGlue c d B
+          let ε_K : ℕ → ControlTime.ControlProfile → ℝ≥0 := fun k b =>
+            if k = 4 ∧ b.tapes < K ∧ b.states ≤ W.states ∧
+                ∀ m, b.profile m ≤ W.profile m then δ else 1
+          Game.IndistinguishableWithin (bdheRealGame P ℓ setup)
+              (bdheRandomGame P ℓ setup) (WithinBDHEControl P) ε_K →
+            PolynomiallyBounded W.profile ∧
+              ∀ A : StaticAdversary P, WithinStaticControl P 4 B A →
+                Game.advantage (bgwRealGame P ℓ setup A 4)
+                    (bgwRandomGame P ℓ setup A 4) ≤
+                  δ + bgwConcreteSlack 4 ∧
+                Game.advantage (bgwRealGame P ℓ setup A 4)
+                    (bgwRandomGame P ℓ setup A 4) < 1 := by
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hconc⟩ := bgw_indistinguishableWithin_of_control P
+  refine ⟨kGlue, sGlue, c, d, hc, hd, ?_⟩
+  intro ℓ hℓ setup B K δ hBc hBg hK hδ W ε_K hBDHE
+  refine ⟨polynomiallyBounded_bgwReductionSteps c d hBc hBg, fun A hA => ?_⟩
+  have hle := hconc hℓ hBDHE 4 B A hA
+  change Game.advantage _ _ ≤ ε_K 4 W + bgwConcreteSlack 4 at hle
+  have hε : ε_K 4 W = δ :=
+    ite_eq_left_iff.mpr fun h => absurd ⟨rfl, hK, le_rfl, fun _ => le_rfl⟩ h
+  rw [hε] at hle
+  have hlt : δ + bgwConcreteSlack 4 < 1 := NNReal.coe_lt_coe.mp <| by
+    have hδ' := NNReal.coe_lt_coe.mpr hδ
+    unfold bgwConcreteSlack
+    push_cast at hδ' ⊢
+    norm_num at hδ' ⊢
+    linarith
+  exact ⟨hle, hle.trans_lt hlt⟩
+
+-- Boundary witness for `bgwConcreteSlack_lt_one` (`n = 3` gives `9 / 8 ≥ 1`) and for the
+-- tape-threshold cutoff (`K ≤ W.tapes`, including the unhoisted choice `kGlue = K`, collapses the
+-- thresholded bound to `1 + bgwConcreteSlack n ≥ 1`).
+example (kGlue sGlue c d K n : ℕ) (B : Encryption.StageControlProfile) (δ : ℝ≥0)
+    (hK : K ≤ B.choose.tapes + B.guess.tapes + kGlue) :
+    (1 : ℝ≥0) ≤ bgwConcreteSlack 3 ∧
+      (1 : ℝ≥0) ≤
+        (if (bgwReductionControlProfile kGlue sGlue c d B).tapes < K then δ else 1) +
+          bgwConcreteSlack n := by
+  refine ⟨NNReal.coe_le_coe.mp (by unfold bgwConcreteSlack; push_cast; norm_num), ?_⟩
+  have hnot : ¬ (bgwReductionControlProfile kGlue sGlue c d B).tapes < K :=
+    not_lt.mpr hK
+  rw [ite_eq_right_iff.mpr fun h => absurd h hnot]
+  exact le_self_add
 
 example :
     let εDep : ℕ → Encryption.StageControlProfile → ℝ≥0 := fun k B =>

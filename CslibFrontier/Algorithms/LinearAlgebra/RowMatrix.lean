@@ -61,6 +61,9 @@ abbrev realOfRows (m n : ℕ) (rows : List (List ℚ)) : Matrix (Fin m) (Fin n) 
 /-- The real vector of a list of rationals, read with `ofList`. -/
 abbrev realOfList (n : ℕ) (l : List ℚ) : Fin n → ℝ := fun i => ((ofList n l i : ℚ) : ℝ)
 
+/-- Entry `(i, j)` of a matrix given by its rows, `0` outside. -/
+@[expose] def rowsEntry (M : List (List ℚ)) (i j : ℕ) : ℚ := (M.getD i []).getD j 0
+
 /-- The empty list reads as the zero vector. -/
 theorem realOfList_nil (n : ℕ) : realOfList n [] = 0 := by
   funext i
@@ -232,5 +235,16 @@ theorem realOfRows_ratRowsOfZ (n a : ℕ) (L : List (List ℤ)) :
   rw [show ([] : List ℚ) = ratOfZ a [] from rfl, List.getD_map]
   have := congrFun (realOfList_ratOfZ n a (L.getD i [])) j
   simpa only [realOfList, realOfZ, Pi.smul_apply, smul_eq_mul] using this
+
+/-- A row of a matrix from its list of rows, applied to a vector. -/
+theorem sum_rowsEntry {p q : ℕ} (M : List (List ℚ)) (i : Fin p) (x : Fin q → ℝ) :
+    ∑ j : Fin q, (rowsEntry M i j : ℝ) * x j = ((ofLists p q M).map ((↑) : ℚ → ℝ) *ᵥ x) i := by
+  simp [rowsEntry, mulVec, dotProduct, ofLists_apply, ofList_apply]
+
+/-- A row of a product of matrices from their lists of rows, applied to a vector. -/
+theorem sum_rowsEntry_mul {m n q : ℕ} (M N : List (List ℚ)) (k : Fin m) (x : Fin q → ℝ) :
+    ∑ j : Fin q, (rowsEntry (rowsMul m n q M N) k j : ℝ) * x j =
+      ((ofLists m n M).map ((↑) : ℚ → ℝ) *ᵥ ((ofLists n q N).map ((↑) : ℚ → ℝ) *ᵥ x)) k := by
+  rw [sum_rowsEntry, ofLists_rowsMul, Matrix.map_mul_ratCast, mulVec_mulVec]
 
 end Cslib.LinearAlgebra

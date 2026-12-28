@@ -117,7 +117,8 @@ end
 
 private theorem eval_staticUnverifiedThreshRSAEufCmaGame_pure_trapdoor
     (parties threshold digestBits n : ℕ) (desc : RSADesc)
-    (hth : 0 < threshold) (hm0 : safePrimeM desc ≠ 0) (hbits : desc.modulus < 2 ^ digestBits) :
+    (he : 1 < desc.e) (hth : 0 < threshold) (hm0 : safePrimeM desc ≠ 0)
+    (hbits : desc.modulus < 2 ^ digestBits) :
     staticUnverifiedThreshRSAEufCmaGame (fun _ => PMF.pure desc) parties threshold
       (rsaTrapdoorForger desc.modulus desc.d digestBits) n = PMF.pure true := by
   simp only [staticUnverifiedThreshRSAEufCmaGame, rsaTrapdoorForger, pmf_norm, List.nodup_nil,
@@ -131,19 +132,28 @@ private theorem eval_staticUnverifiedThreshRSAEufCmaGame_pure_trapdoor
   rw [List.take_of_length_le (length_encNat_le_of_lt_two_pow ((ZMod.val_lt _).trans hbits)),
     Decoder.nat.decode_enc]
   simp only [realHashLookup, List.find?_cons, beq_self_eq_true, List.contains_nil,
-    Bool.not_false, Bool.and_true, pmf_norm, thresholdVerifyWord, rsaEval,
-    powMod_of_ne_zero desc.modulus_pos.ne']
-  refine congrArg PMF.pure (decide_eq_true ⟨desc.modulus_pos, Nat.mod_lt _ desc.modulus_pos, ?_⟩)
-  rw [← Nat.pow_mod, ← pow_mul, mul_comm desc.d desc.e]
-  exact rsa_pow_mul_modEq desc (d : ZMod desc.modulus).val
+    Bool.not_false, Bool.and_true, pmf_norm]
+  have hpow_unit : powMod desc.modulus (d : ZMod desc.modulus).val desc.d =
+      ((d ^ desc.d : (ZMod desc.modulus)ˣ) : ZMod desc.modulus).val := by
+    rw [powMod_of_ne_zero desc.modulus_pos.ne', ← ZMod.val_natCast, Nat.cast_pow,
+      ZMod.natCast_zmod_val, Units.val_pow_eq_pow_val]
+  refine congrArg PMF.pure ((thresholdVerifyWord_eq_true_iff _ _ _).mpr ?_)
+  rw [hpow_unit]
+  refine ⟨desc.modulus_gt_one, he, ZMod.val_lt _, ZMod.val_lt _,
+    ZMod.val_coe_unit_coprime _, ?_⟩
+  rw [← hpow_unit, powMod_of_ne_zero desc.modulus_pos.ne', rsaEval, ← Nat.pow_mod, ← pow_mul,
+    mul_comm desc.d desc.e]
+  exact Eq.trans (rsa_pow_mul_modEq desc (d : ZMod desc.modulus).val)
+    (Nat.mod_eq_of_lt (ZMod.val_lt _))
 
 /-- **Concrete `1`-query trapdoor forgery lower bound:** whenever `gen n` puts mass on a key
-`desc` with `safePrimeM desc ≠ 0`, `0 < threshold`, and `desc.modulus < 2 ^ digestBits`,
-`rsaTrapdoorForger desc.modulus desc.d digestBits` succeeds in
+`desc` with `1 < desc.e`, `safePrimeM desc ≠ 0`, `0 < threshold`, and
+`desc.modulus < 2 ^ digestBits`, `rsaTrapdoorForger desc.modulus desc.d digestBits` succeeds in
 `staticUnverifiedThreshRSAEufCmaGame` with probability at least `(gen n desc).toNNReal`. -/
 theorem succProbability_rsaTrapdoorForger_ge
     (gen : RSAGen) (parties threshold digestBits n : ℕ) (desc : RSADesc)
-    (hth : 0 < threshold) (hm0 : safePrimeM desc ≠ 0) (hbits : desc.modulus < 2 ^ digestBits) :
+    (he : 1 < desc.e) (hth : 0 < threshold) (hm0 : safePrimeM desc ≠ 0)
+    (hbits : desc.modulus < 2 ^ digestBits) :
     (gen n desc).toNNReal ≤
       Game.succProbability (staticUnverifiedThreshRSAEufCmaGame gen parties threshold
         (rsaTrapdoorForger desc.modulus desc.d digestBits) n) := by
@@ -151,7 +161,7 @@ theorem succProbability_rsaTrapdoorForger_ge
     parties threshold (rsaTrapdoorForger desc.modulus desc.d digestBits) n
   have h1 : G desc true = 1 := by
     simp [G, eval_staticUnverifiedThreshRSAEufCmaGame_pure_trapdoor parties threshold
-      digestBits n desc hth hm0 hbits]
+      digestBits n desc he hth hm0 hbits]
   refine Game.le_succProbability_iff_le_apply_true.mpr ?_
   rw [ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
   calc gen n desc = gen n desc * G desc true := by rw [h1, mul_one]
@@ -159,16 +169,17 @@ theorem succProbability_rsaTrapdoorForger_ge
     _ = _ := (tsum_congr fun d0 => by simp [G, staticUnverifiedThreshRSAEufCmaGame]).symm
 
 /-- **Asymptotic `StaticUnverifiedThreshRSAEUFCMA` refutation:** if `gen` puts non-negligible mass
-on a fixed key `desc` with `0 < threshold` and `safePrimeM desc ≠ 0` (in particular any
-constant-key generator `fun _ => PMF.pure desc`), `StaticUnverifiedThreshRSAEUFCMA gen parties
+on a fixed key `desc` with `1 < desc.e`, `0 < threshold`, and `safePrimeM desc ≠ 0` (in particular
+any constant-key generator `fun _ => PMF.pure desc`), `StaticUnverifiedThreshRSAEUFCMA gen parties
 threshold` fails. -/
 theorem not_staticUnverifiedThreshRSA_eufCma_of_nonNegligible_key (gen : RSAGen)
-    (parties threshold : ℕ) (desc : RSADesc) (hth : 0 < threshold) (hm0 : safePrimeM desc ≠ 0)
+    (parties threshold : ℕ) (desc : RSADesc) (he : 1 < desc.e) (hth : 0 < threshold)
+    (hm0 : safePrimeM desc ≠ 0)
     (hnonneg : ¬ Negligible fun n => (gen n desc).toNNReal) :
     ¬ StaticUnverifiedThreshRSAEUFCMA gen parties threshold := fun hsec =>
   hnonneg (negligible_of_le (hsec _ (isPPT_rsaTrapdoorForger desc.modulus desc.d desc.modulus.size))
     fun n => succProbability_rsaTrapdoorForger_ge gen parties threshold
-      desc.modulus.size n desc hth hm0 (Nat.lt_size_self _))
+      desc.modulus.size n desc he hth hm0 (Nat.lt_size_self _))
 
 private def desc253 : RSADesc :=
   ⟨11, 23, 7, 63, by decide, by decide, by decide, by decide, by decide⟩
@@ -181,22 +192,25 @@ private example :
     let xVal : ℕ := (x : ZMod 253).val
     let x7 : ℕ := ((x ^ 7 : (ZMod 253)ˣ) : ZMod 253).val
     let p (i : ℕ) (s : ℤ) := thresholdPartialSignWord pk253 ⟨i, s⟩ xVal
-    let sig := thresholdExtractSigWord pk253
-      (thresholdCombineWord pk253 ⟨[0, 2]⟩ [p 0 80, p 1 97, p 2 114]) xVal
-    let sigBad := thresholdExtractSigWord pk253
-      (thresholdCombineWord pk253 ⟨[0, 2]⟩ [p 0 80, ⟨2, (p 2 114).value + 1⟩]) xVal
+    let sig? := (thresholdCombineWord pk253 ⟨[0, 2]⟩ [p 0 80, p 1 97, p 2 114]).bind fun w =>
+      thresholdExtractSigWord pk253 w xVal
+    let sigBad? := (thresholdCombineWord pk253 ⟨[0, 2]⟩
+      [p 0 80, ⟨2, (p 2 114).value + 1⟩]).bind fun w => thresholdExtractSigWord pk253 w xVal
     let pkBadE : ThresholdRSAPublicKey := ⟨⟨253, 3⟩, 3, 2⟩
-    let sigBadE := thresholdExtractSigWord pkBadE (powMod 253 xVal 144) xVal
+    let sigBadE? := thresholdExtractSigWord pkBadE (powMod 253 xVal 144) xVal
     let sim := thresholdSimPartialWord pk253 [⟨0, 25⟩] x7 xVal 1
     let real := thresholdPartialSignWord pk253 ⟨1, 42⟩ x7
     safePrimeM desc253 = 55 ∧
-      thresholdVerifyWord pk253 xVal sig = true ∧
-      sig.value = ((x ^ 63 : (ZMod 253)ˣ) : ZMod 253).val ∧
-      thresholdVerifyWord pk253 xVal sigBad = false ∧
-      thresholdVerifyWord pkBadE xVal sigBadE = false ∧
+      sig?.map (thresholdVerifyWord pk253 xVal) = some true ∧
+      sig?.map ThresholdRSASig.value = some ((x ^ 63 : (ZMod 253)ˣ) : ZMod 253).val ∧
+      sigBad?.map (thresholdVerifyWord pk253 xVal) = some false ∧
+      sigBadE? = none ∧
+      thresholdCombineWord pk253 ⟨[]⟩ [] = none ∧
+      thresholdCombineWord pk253 ⟨[0, 2]⟩ [p 0 80] = none ∧
+      thresholdCombineWord pk253 ⟨[0, 0]⟩ [p 0 80] = none ∧
       sim.index = real.index ∧ sim.value = real.value ∧
       extendCorruptList 3 1 [] = [0] ∧ extendCorruptList 3 1 [0] = [0] := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
 
 -- Negative parameter boundaries on `SafePrimeRSAWitness`.
 private example :
@@ -214,7 +228,7 @@ private example :
 -- `SafePrimeRSAWitness`.
 private example : ¬ StaticUnverifiedThreshRSAEUFCMA (fun _ => PMF.pure desc253) 3 2 :=
   not_staticUnverifiedThreshRSA_eufCma_of_nonNegligible_key
-    (fun _ => PMF.pure desc253) 3 2 desc253 (by decide) (by decide) fun hneg =>
+    (fun _ => PMF.pure desc253) 3 2 desc253 (by decide) (by decide) (by decide) fun hneg =>
     not_negligible_const (one_ne_zero : (1 : ℝ≥0) ≠ 0) (by simpa using hneg)
 
 end Cslib.Crypto.ThresholdRSA

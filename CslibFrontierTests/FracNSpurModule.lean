@@ -17,7 +17,8 @@ threshold `300`, divider `4` below `1000` and `1` from `1000` to `5000`, and the
 `(0, 300)`. The plan is made up for this test. The client unfolds `Cslib.distMul`,
 `OffsetBand.Mem`, `IsBadOffset`, `FracNPlan.Outcome`, `FracNPlan.SpurFree` and
 `FracNPlan.SpurForced`, and runs the checker on `good`, `bad` and `undecided` cells for the rule
-after the output divider and at the VCO.
+after the output divider and at the VCO. It also evaluates `closestSetting` for the reference
+`50 MHz` and the modulus bound `4095`, on both sides of the integer-setting threshold.
 -/
 
 public section
@@ -69,6 +70,37 @@ theorem outcome_2000 : oplan.Outcome false 2000 0 := by
     norm_num
   · simp only [oplan, distMul]
     norm_num
+
+/-! ### The closest setting
+
+Reference `50 MHz` and modulus bound `4095`, in Hz. The largest error is `50000000 / 8190`,
+about `6105.006` Hz. -/
+
+/-- The error bound for every request. -/
+example (f : ℚ) : |closestSetting f 50000000 4095 - f| ≤ 50000000 / 8190 :=
+  (abs_closestSetting_sub_le_div (by norm_num) (by norm_num)).trans_eq (by norm_num)
+
+/-- A request `6105` Hz above `60 · 50 MHz` gets the integer setting; `6106` Hz above gets the
+fraction `1 / 4095`. -/
+example : closestSetting 3000006105 50000000 4095 = 3000000000 ∧
+    closestSetting 3000006106 50000000 4095 = 50000000 * (60 + 1 / 4095) := by
+  decide +kernel
+
+/-- `6105` Hz below `61 · 50 MHz`, the best fraction is `1`, which carries into the integer part. -/
+example : closestSetting 3049993895 50000000 4095 = 50000000 * 61 := by decide +kernel
+
+/-- Exact ties at distance `r / (2 M)`, on both sides of a multiple, go to the integer setting. -/
+example : closestSetting (50000000 * (60 + 1 / 8190)) 50000000 4095 = 50000000 * 60 ∧
+    closestSetting (50000000 * (60 + 8189 / 8190)) 50000000 4095 = 50000000 * 61 := by
+  decide +kernel
+
+/-- The best fraction can be a semiconvergent: `705 / 4079 = (5 + 50 * 14) / (29 + 50 * 81)`, from
+the consecutive convergents `5 / 29` and `14 / 81` of the fractional part. -/
+example : closestSetting 3208641896 50000000 4095 = 50000000 * (64 + 705 / 4079) := by
+  decide +kernel
+
+/-- With modulus bound `1` the integer setting is always chosen, and a tie takes the lower one. -/
+example : closestSetting 75 50 1 = 50 := by decide +kernel
 
 /-! ### The checker -/
 

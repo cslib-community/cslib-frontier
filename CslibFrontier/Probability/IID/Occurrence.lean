@@ -37,6 +37,7 @@ takes a Poisson number of samples.
 * `Cslib.Probability.PMF.sum_iid_add_mul`: expectations under `m + k` draws via the first `m`.
 * `Cslib.Probability.PMF.sum_iid_comp_perm`: expectations are invariant under permuting draws.
 * `Cslib.Probability.PMF.sum_occurrenceCount`: the occurrence counts add up to the sample size.
+* `Cslib.Probability.PMF.occurrenceCount_append`: occurrence counts of two samples put end to end.
 * `Cslib.Probability.PMF.mul_sum_iid_mul_inv_occurrenceCount_le`: the inverse moment bound.
 
 ## References
@@ -97,6 +98,12 @@ omit [Fintype α] in
 def occurrenceCount {k : ℕ} (x : Fin k → α) (b : α) : ℕ := #{i | x i = b}
 
 omit [Fintype α] in
+/-- The occurrence count is the number of positions carrying the value. -/
+theorem occurrenceCount_eq_card {k : ℕ} (x : Fin k → α) (b : α) :
+    occurrenceCount x b = #{i | x i = b} := by
+  rw [occurrenceCount]
+
+omit [Fintype α] in
 /-- The occurrence count is a sum of indicators. -/
 theorem occurrenceCount_eq_sum {k : ℕ} (x : Fin k → α) (b : α) :
     (occurrenceCount x b : ℝ) = ∑ i, if x i = b then 1 else 0 := by
@@ -124,6 +131,12 @@ theorem sum_occurrenceCount {k : ℕ} (x : Fin k → α) : ∑ b, occurrenceCoun
     rw [Finset.sum_comm]
     simp
   exact_mod_cast h
+
+omit [Fintype α] in
+/-- The occurrence counts of two samples put end to end add up. -/
+theorem occurrenceCount_append {k l : ℕ} (x : Fin k → α) (y : Fin l → α) (b : α) :
+    occurrenceCount (Fin.append x y) b = occurrenceCount x b + occurrenceCount y b := by
+  simp only [occurrenceCount, card_filter, Fin.sum_univ_add, Fin.append_left, Fin.append_right]
 
 /-- **Inverse occurrence moment.** Among `m` independent draws from `μ`, the value `a` occurs `N`
 times with `(m + 1) μ(a) E[1 / (N + 1)] ≤ 1`. -/

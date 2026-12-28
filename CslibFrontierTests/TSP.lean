@@ -8,13 +8,13 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Algorithms.WordRAM.HeldKarp
-import CslibFrontier.Computability.Complexity.Problems.TSP.Approximation
+meta import CslibFrontier.Algorithms.Lean.TSP.HeldKarp
 import CslibFrontier.Computability.Complexity.Problems.TSP.Christofides
+meta import CslibFrontier.Computability.Complexity.Problems.TSP.Christofides
 import CslibFrontier.Computability.Complexity.Problems.TSP.HeldKarp
-import Mathlib.Data.Fin.VecNotation
 
 /-! Worked TSP tests: MST 2-approximation (metric and non-metric counterexample), Christofides
-exhaustive-matching prototype, and Bellman–Held–Karp (pure Lean, Word-RAM, and `TSP`/`HamCycle`).
+`3/2`-approximation, and Bellman–Held–Karp (pure Lean, Word-RAM, and `TSP`/`HamCycle`).
 -/
 
 set_option linter.privateModule false
@@ -97,7 +97,7 @@ end Approximation
 section Christofides
 
 open Cslib.Complexity Cslib.Complexity.TSP Cslib.Algorithms.Lean.TSP Cslib.Algorithms.Lean.Kruskal
-  Cslib.Algorithms.Lean.Euler Cslib.Algorithms.Lean.VertexCover
+  Cslib.Algorithms.Lean.Euler Cslib.Algorithms.Lean.Matching
 
 private def star : List (List ℕ) :=
   [[0, 2, 2, 2], [2, 0, 3, 4], [2, 3, 0, 4], [2, 4, 4, 0]]
@@ -116,43 +116,96 @@ private theorem kruskalEdges_star :
     kruskalEdges (completeEdges δStar) = [⟨0, 1, 2⟩, ⟨0, 2, 2⟩, ⟨0, 3, 2⟩] := by
   rw [kruskalEdges, sortEdges_star]; decide +kernel
 
-private theorem christofidesExhaustive_star : christofidesExhaustive δStar = [1, 2, 3, 0] := by
-  rw [christofidesExhaustive, kruskalEdges_star]; decide +kernel
+private theorem christofides_star_tourLength :
+    tourLength star (christofidesTour star) ≤ 11 := by
+  have hsym : ∀ x y, δStar x y = δStar y x := by decide
+  have htri : ∀ x y z, δStar x z ≤ δStar x y + δStar y z := by decide
+  have hmst := kruskalEdges_isMinSpanningTree
+    (numComponents_edgePartition_completeEdges δStar (by decide))
+  have hle : cycleCost δStar (christofides δStar) ≤
+      totalWeight (kruskalEdges (completeEdges δStar)) +
+        ((edmondsMinPerfectMatchingOn δStar (oddVertices (kruskalEdges (completeEdges δStar)))).map
+          fun e => δStar e.1 e.2).sum :=
+    cycleCost_shortcutTour_le hsym htri (by decide)
+      (fun _ he => mem_completeEdges.1 (hmst.1.1.subset he))
+      (eqvGen_kruskalEdges_completeEdges δStar)
+      (endpoints_edmondsMinPerfectMatchingOn_perm (even_length_oddVertices _))
+  have hm : ((edmondsMinPerfectMatchingOn δStar
+      (oddVertices (kruskalEdges (completeEdges δStar)))).map fun e => δStar e.1 e.2).sum ≤ 5 := by
+    rw [kruskalEdges_star]
+    exact (sum_edmondsMinPerfectMatchingOn_le hsym
+      (M' := [(0, 3), (1, 2)]) (by decide)).trans (by decide)
+  have ht : totalWeight (kruskalEdges (completeEdges δStar)) = 6 := by
+    rw [kruskalEdges_star]; decide
+  rw [christofidesTour, tourLength_map_val]
+  change cycleCost δStar (christofides δStar) ≤ 11
+  omega
 
 example : oddVertices [⟨0, 1, 2⟩, ⟨0, 2, 2⟩, ⟨0, 3, 2⟩] = ([0, 1, 2, 3] : List (Fin 4)) ∧
-    minPerfectMatching δStar 4 [0, 1, 2, 3] = [(0, 3), (1, 2)] ∧
     eulerCircuit ([(0, 1), (0, 2), (0, 3)] ++ [(0, 3), (1, 2)] : List (Fin 4 × Fin 4)) 0 =
       [0, 1, 2, 0, 3, 0] ∧
     [[0, 1, 2, 3], [0, 1, 3, 2], [0, 2, 1, 3]].map (tourLength star) = [11, 12, 11] ∧
-    christofidesExhaustiveTour [] = [] := by decide +kernel
+    christofidesTour [] = [] := by decide +kernel
 
-example : christofidesExhaustiveTour star = [1, 2, 3, 0] ∧
-    tourLength star (christofidesExhaustiveTour star) = 11 := by
-  have h : christofidesExhaustiveTour star = [1, 2, 3, 0] := by
-    change (christofidesExhaustive δStar).map Fin.val = _
-    rw [christofidesExhaustive_star]; decide +kernel
+example : (christofidesTour star).Perm [0, 1, 2, 3] ∧
+    tourLength star (christofidesTour star) = 11 := by
+  have hperm : (christofidesTour star).Perm [0, 1, 2, 3] := christofidesTour_perm star
+  have hle := christofides_star_tourLength
+  have hge : 11 ≤ tourLength star (christofidesTour star) := by
+    obtain ⟨q, hq_map, hq_nd, _⟩ := exists_map_val_eq_of_perm_range (christofidesTour_perm star)
+    have hq_len : q.length = 4 := by
+      have := congrArg List.length hq_map
+      simpa [hperm.length_eq] using this
+    match q, hq_len, hq_map, hq_nd with
+    | [a, b, c, d], _, hq_map, hq_nd =>
+      rw [← hq_map, tourLength_map_val]
+      have hall : ∀ x y z w : Fin 4, ([x, y, z, w] : List (Fin 4)).Nodup →
+          11 ≤ cycleCost δStar [x, y, z, w] := by decide +kernel
+      exact hall a b c d hq_nd
+  exact ⟨hperm, by omega⟩
+
+example : 2 * cycleCost δStar (christofides δStar) ≤ 3 * cycleCost δStar [0, 1, 2, 3] :=
+  two_mul_cycleCost_christofides_le_three_mul (by decide) (by decide) (by decide) (by decide)
+
+example : christofidesTour [[5]] = [0] ∧
+    tourLength [[5]] (christofidesTour [[5]]) = 5 := by
+  have h : christofidesTour [[5]] = [0] := by
+    have hperm : (christofidesTour [[5]]).Perm [0] := christofidesTour_perm [[5]]
+    exact List.Perm.eq_singleton hperm
   rw [h]; exact ⟨rfl, by decide +kernel⟩
 
-example : 2 * cycleCost δStar (shortcutTour (kruskalEdges (completeEdges δStar))
-      (minPerfectMatching δStar 4 (oddVertices (kruskalEdges (completeEdges δStar))))) ≤
-    3 * cycleCost δStar [0, 1, 2, 3] := by
-  have hsymm : ∀ x y, δStar x y = δStar y x := by decide +kernel
-  have htri : ∀ x y z, δStar x z ≤ δStar x y + δStar y z := by decide +kernel
-  have hk : (oddVertices (kruskalEdges (completeEdges δStar))).length ≤ 2 * 4 := by
-    rw [kruskalEdges_star]; decide
-  exact two_mul_cycleCost_shortcutTour_le_three_mul hsymm htri
-    (kruskalEdges_isMinSpanningTree (numComponents_edgePartition_completeEdges δStar (by decide)))
-    (endpoints_minPerfectMatching_perm δStar hk (even_length_oddVertices _))
-    (fun M' hM' => sum_minPerfectMatching_le hsymm hk hM') (by decide) (by decide)
+example : Turing.MultiTapeTM.ComputableInPolyTime christofidesTour
+    encDistMatrix (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat) := by
+  fun_prop
 
-example : christofidesExhaustiveTour [[5]] = [0] ∧
-    tourLength [[5]] (christofidesExhaustiveTour [[5]]) = 5 := by
-  have h : christofidesExhaustiveTour [[5]] = [0] := by
-    change (christofidesExhaustive (finDist [[5]])).map Fin.val = _
-    rw [christofidesExhaustive, kruskalEdges,
-      show completeEdges (finDist [[5]]) = [⟨0, 0, 5⟩] by decide +kernel, sortEdges_singleton]
-    decide +kernel
-  rw [h]; exact ⟨rfl, by decide +kernel⟩
+example : christofidesTourImpl [] = [] ∧
+    christofidesTourImpl [[5]] = [0] ∧
+    (christofidesTourImpl [[], []]).Perm [0, 1] ∧
+    (christofidesTourImpl star).Perm [0, 1, 2, 3] ∧
+    2 * tourLength line4 (christofidesTourImpl line4) ≤ 3 * tourLength line4 [0, 1, 2, 3] := by
+  rw [← christofidesTour_eq_christofidesTourImpl]
+  refine ⟨by decide +kernel, List.Perm.eq_singleton (christofidesTour_perm [[5]]),
+    christofidesTour_perm [[], []], christofidesTour_perm star, ?_⟩
+  exact two_mul_tourLength_christofidesTour_le_three_mul ⟨by decide, by decide⟩ (by decide)
+
+private meta def lineMetric (n : ℕ) : List (List ℕ) :=
+  (List.range n).map fun i =>
+    (List.range n).map fun j => if i ≥ j then i - j else j - i
+
+private meta def starMetric (n : ℕ) : List (List ℕ) :=
+  (List.range n).map fun i =>
+    (List.range n).map fun j => if i == j then 0 else if i == 0 || j == 0 then 2 else 3
+
+/-- info: ([], [0], [1, 0], 16, 30, true, 16, 46, true) -/
+#guard_msgs in
+#eval
+  let d16 := lineMetric 16
+  let t16 := christofidesTour d16
+  let s16 := starMetric 16
+  let ts16 := christofidesTour s16
+  (christofidesTour [], christofidesTour [[5]], christofidesTour [[], []],
+   t16.length, tourLength d16 t16, t16 == christofidesTourImpl d16,
+   ts16.length, tourLength s16 ts16, ts16 == christofidesTourImpl s16)
 
 end Christofides
 
@@ -197,6 +250,14 @@ example : (⟨D3, 3⟩ : TSPInstance) ∈ TSP ∧ (⟨D3, 2⟩ : TSPInstance) �
     fun h => by have := (TSP.heldKarpDecide_eq_true_iff _).2 h; revert this; decide,
     (HamCycle.heldKarpDecide_toTSP_eq_true_iff _).1 (by decide),
     fun h => by have := (HamCycle.heldKarpDecide_toTSP_eq_true_iff _).2 h; revert this; decide⟩
+
+-- Executable polynomial-in-`2^n` regression checks (`n = 4` = 5 cities, `n = 8` = 9 cities).
+private meta def modDist (n : ℕ) (i j : Fin (n + 1)) : ℕ :=
+  (i.val + 2 * j.val) % 7 + 1
+
+/-- info: (14, 12) -/
+#guard_msgs in
+#eval (heldKarp (modDist 4), heldKarp (modDist 8))
 
 end HeldKarp
 

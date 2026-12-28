@@ -21,7 +21,8 @@ Final Word-RAM initialization stage toward `#5349` ([LiLiangYuZhou2024];
 [arXiv:2310.20536v1, §3.4, Lemma 3.7](https://arxiv.org/html/2310.20536v1#S3.SS4)), compiling and
 verifying the nested loops over `(subIdx, rOld, xNew)` atop `MinimapInit.TransEmit` and composing
 them with `initBaseSubtablesGenProg` into `initMinimapTablesGenProg` to produce `MinimapTablesRep`,
-`MinimapTransRep`, and `ChooseTabRep` from a sampled `DynamicMatching.Scheme`.
+`MinimapTransRep`, and `ChooseTabRep` from a sampled `DynamicMatching.Scheme` while preserving its
+`IsPermSlice` scheme slices.
 
 The full dynamic dictionary tree, leaf-split/merge orchestration, and top-level lookup/update
 queries remain open under `#5349`. The Word-RAM programs and proofs here are original formalization
@@ -38,10 +39,11 @@ infrastructure.
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_initMinimapTablesGen`:
-  uniform `Realizes .exact` certificate for `initMinimapTablesGenProg`.
+* `SubconstantRedundancy.realizesBounded_initMinimapTablesGen`:
+  uniform frontier-bounded `RealizesBounded .exact` certificate for `initMinimapTablesGenProg`.
 * `initMinimapTablesGenProg_framedTriple`: `Memory.FramedTriple` specification proving
-  `MinimapTablesRep`, `MinimapTransRep`, and `ChooseTabRep` within `env.writeRegion`.
+  `MinimapTablesRep`, `MinimapTransRep`, `ChooseTabRep`, and preservation of the `IsPermSlice`
+  scheme slices within `env.writeRegion`.
 
 ## References
 
@@ -372,11 +374,11 @@ private theorem transNewStep_realizes_aux {X subIdx rOld xNew : ℕ} {env : Mini
     ⟨X, scheme, hsub, hro, ⟨xNew, hx⟩, hfr2.symm ▸ hv, rfl, transRow_lt hsub hro hx,
       hr2.trans_lt (Fin.isLt _), he2, ht2, hxNew, hrel2⟩⟩
 
-private theorem realizes_transNewStep :
-    Realizes .exact transNewStepProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_transNewStep :
+    RealizesBounded .exact transNewStepProg WordEncoding.encode WordEncoding.encode
       TransNewStepPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_setupSPrimeAct, realizes_transRunRoundLoop,
-    realizes_transEmitRow]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_setupSPrimeAct,
+    realizesBounded_transRunRoundLoop, realizesBounded_transEmitRow]
   all_goals
     clear hwords
     rcases d with ⟨⟨⟨env, subIdx⟩, rOld⟩, xNew⟩
@@ -410,12 +412,13 @@ private theorem realizes_transNewStep :
 private def transNewLoopProg : (((MinimapBaseSubEnv × ℕ) × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
   | ((d, x₀), fuel) => iterate transNewStepProg d fuel x₀
 
-private theorem realizes_transNewLoop :
-    Realizes .exact transNewLoopProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_transNewLoop :
+    RealizesBounded .exact transNewLoopProg WordEncoding.encode WordEncoding.encode
       (fun w ((d, x₀), fuel) s =>
         iterationSafe transNewStepProg TransNewStepPre w d fuel x₀ s)
       (fun _ _ => 0) :=
-  Realizes.iterate₀ WordEncoding.encode WordEncoding.encode realizes_transNewStep fun _ _ => by
+  RealizesBounded.iterate₀ WordEncoding.encode WordEncoding.encode
+      realizesBounded_transNewStep fun _ _ => by
     prog_cost [transNewStepProg, memoryCost_readBitsAtGenProg]
 
 private abbrev transStepCost (uLeaf nLeaf : ℕ) : ℕ :=
@@ -563,10 +566,11 @@ private def TransOldStepPre (w : ℕ) : (MinimapBaseSubEnv × ℕ) × ℕ → Me
         (env.schemeOff + i.val * ((env.mm.uLeaf + env.mm.nLeaf) * (env.idBits + 1)))
         (env.idBits + 1) env.mm.w (env.mm.uLeaf + env.mm.nLeaf) (scheme i) s.mem)
 
-private theorem realizes_transOldStep :
-    Realizes .exact transOldStepProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_transOldStep :
+    RealizesBounded .exact transOldStepProg WordEncoding.encode WordEncoding.encode
       TransOldStepPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_transNewLoop] cases ⟨⟨env, subIdx⟩, rOld⟩
+  realize [realizesBounded_readBitsAtGen, realizesBounded_transNewLoop]
+    cases ⟨⟨env, subIdx⟩, rOld⟩
   all_goals
     clear hwords
     obtain ⟨X, scheme, hew, hv, hwf, hsub, hro, helem, hch, htab, hsch⟩ := h
@@ -586,12 +590,13 @@ private theorem realizes_transOldStep :
 private def transOldLoopProg : ((MinimapBaseSubEnv × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
   | ((d, r₀), fuel) => iterate transOldStepProg d fuel r₀
 
-private theorem realizes_transOldLoop :
-    Realizes .exact transOldLoopProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_transOldLoop :
+    RealizesBounded .exact transOldLoopProg WordEncoding.encode WordEncoding.encode
       (fun w ((d, r₀), fuel) s =>
         iterationSafe transOldStepProg TransOldStepPre w d fuel r₀ s)
       (fun _ _ => 0) :=
-  Realizes.iterate₀ WordEncoding.encode WordEncoding.encode realizes_transOldStep fun _ _ => by
+  RealizesBounded.iterate₀ WordEncoding.encode WordEncoding.encode
+      realizesBounded_transOldStep fun _ _ => by
     dsimp only [transOldStepProg]
     split_ifs with h0
     · prog_cost [memoryCost_readBitsAtGenProg]
@@ -681,10 +686,10 @@ private def TransSubStepPre (w : ℕ) : MinimapBaseSubEnv × ℕ → Memory.Stat
         (env.schemeOff + i.val * ((env.mm.uLeaf + env.mm.nLeaf) * (env.idBits + 1)))
         (env.idBits + 1) env.mm.w (env.mm.uLeaf + env.mm.nLeaf) (scheme i) s.mem)
 
-private theorem realizes_transSubStep :
-    Realizes .exact transSubStepProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_transSubStep :
+    RealizesBounded .exact transSubStepProg WordEncoding.encode WordEncoding.encode
       TransSubStepPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_transOldLoop] cases ⟨env, subIdx⟩
+  realize [realizesBounded_readBitsAtGen, realizesBounded_transOldLoop] cases ⟨env, subIdx⟩
   all_goals
     clear hwords
     obtain ⟨X, scheme, hew, hv, hwf, hsub, helem, hch, htab, hsch⟩ := h
@@ -704,12 +709,13 @@ private theorem realizes_transSubStep :
 private def transSubLoopProg : (MinimapBaseSubEnv × ℕ) × ℕ → Memory.Prog ℕ
   | ((env, s₀), fuel) => iterate transSubStepProg env fuel s₀
 
-private theorem realizes_transSubLoop :
-    Realizes .exact transSubLoopProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_transSubLoop :
+    RealizesBounded .exact transSubLoopProg WordEncoding.encode WordEncoding.encode
       (fun w ((env, s₀), fuel) s =>
         iterationSafe transSubStepProg TransSubStepPre w env fuel s₀ s)
       (fun _ _ => 0) :=
-  Realizes.iterate₀ WordEncoding.encode WordEncoding.encode realizes_transSubStep fun _ _ => by
+  RealizesBounded.iterate₀ WordEncoding.encode WordEncoding.encode
+      realizesBounded_transSubStep fun _ _ => by
     dsimp only [transSubStepProg]
     split_ifs with h0
     · prog_cost [memoryCost_readBitsAtGenProg]
@@ -830,7 +836,10 @@ private theorem initTransTablesGenProg_ft {X : ℕ} {env : MinimapBaseSubEnv}
       Memory.WellFormed env.mm.w s' ∧ s'.frontier = s.frontier ∧
       MinimapTablesRep env.mm X scheme s'.mem ∧
       MinimapTransRep env.mm env.rep scheme s'.mem ∧
-      ChooseTabRep env.mm env.rep env.scan.elem.base.chooseOff s'.mem := by
+      ChooseTabRep env.mm env.rep env.scan.elem.base.chooseOff s'.mem ∧
+      (∀ i : Fin env.mm.uLeaf, IsPermSlice env.mm.streamBase
+        (env.schemeOff + i.val * ((env.mm.uLeaf + env.mm.nLeaf) * (env.idBits + 1)))
+        (env.idBits + 1) env.mm.w (env.mm.uLeaf + env.mm.nLeaf) (scheme i) s'.mem) := by
   obtain ⟨_, t, _, _, hsub_ft, _, hwft, hfrt, hrep, hdt⟩ :=
     (transSubLoopProg_ft hv hwf helem hch htab hsch).2.exists_eq
   rw [show transStepCost env.mm.uLeaf env.mm.nLeaf *
@@ -839,15 +848,17 @@ private theorem initTransTablesGenProg_ft {X : ℕ} {env : MinimapBaseSubEnv}
     simp only [Nat.add_zero, Nat.mul_assoc, Nat.mul_left_comm, Nat.mul_comm]]
   unfold initTransTablesGenProg
   framed_walk
-  obtain ⟨_, hc, ht, _⟩ := hdt.preserve_ctx hv le_rfl helem hch htab hsch
+  obtain ⟨_, hc, ht, hs⟩ := hdt.preserve_ctx hv le_rfl helem hch htab hsch
   exact ⟨hwft, hfrt, ht, ⟨⟨hv.two_nLeaf_lt_slotBits, hv.subBits_le_w, hv.three_slotBits_le_w,
-    hv.transSubOff_eq, hv.transMetaOff_eq, hv.relocOff_eq⟩, hv.toInitValid.subBits_pos, hrep⟩, hc⟩
+    hv.transSubOff_eq, hv.transMetaOff_eq, hv.relocOff_eq⟩, hv.toInitValid.subBits_pos, hrep⟩,
+    hc, hs⟩
 
-/-- Uniform `Realizes .exact` certificate for `initMinimapTablesGenProg`. -/
-theorem realizes_initMinimapTablesGen :
-    Realizes .exact initMinimapTablesGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform frontier-bounded `RealizesBounded .exact` certificate for
+`initMinimapTablesGenProg`. -/
+theorem realizesBounded_initMinimapTablesGen :
+    RealizesBounded .exact initMinimapTablesGenProg WordEncoding.encode WordEncoding.encode
       InitMinimapTablesPre (fun _ _ => 0) := by
-  realize [realizes_initBaseSubtablesGen, realizes_transSubLoop]
+  realize [realizesBounded_initBaseSubtablesGen, realizesBounded_transSubLoop]
   all_goals
     clear hwords
     obtain ⟨X, scheme, hew, hv, hwf, hsch⟩ := h
@@ -859,8 +870,8 @@ theorem realizes_initMinimapTablesGen :
     | exact (transSubLoopProg_ft (hfr1.symm ▸ hv) hwf1 helem1 hch1 htab1 hsch1).1
 
 /-- `Memory.FramedTriple` specification of `initMinimapTablesGenProg`, proving
-`MinimapTablesRep`, `MinimapTransRep`, and `ChooseTabRep` while leaving disjoint regions
-untouched. -/
+`MinimapTablesRep`, `MinimapTransRep`, and `ChooseTabRep` while preserving the `IsPermSlice`
+scheme slices and leaving disjoint regions untouched. -/
 theorem initMinimapTablesGenProg_framedTriple (env : MinimapBaseSubEnv) (X : ℕ)
     (scheme : DynamicMatching.Scheme env.mm.uLeaf env.mm.nLeaf) (s : Memory.State)
     (hv : env.Valid X s.frontier) (hwf : Memory.WellFormed env.mm.w s)
@@ -873,15 +884,18 @@ theorem initMinimapTablesGenProg_framedTriple (env : MinimapBaseSubEnv) (X : ℕ
       Memory.WellFormed env.mm.w s' ∧ s'.frontier = s.frontier ∧
       MinimapTablesRep env.mm X scheme s'.mem ∧
       MinimapTransRep env.mm env.rep scheme s'.mem ∧
-      ChooseTabRep env.mm env.rep env.scan.elem.base.chooseOff s'.mem := by
+      ChooseTabRep env.mm env.rep env.scan.elem.base.chooseOff s'.mem ∧
+      (∀ (i : Fin env.mm.uLeaf), IsPermSlice env.mm.streamBase
+        (env.schemeOff + i.val * ((env.mm.uLeaf + env.mm.nLeaf) * (env.idBits + 1)))
+        (env.idBits + 1) env.mm.w (env.mm.uLeaf + env.mm.nLeaf) (scheme i) s'.mem) := by
   obtain ⟨_, t, _, _, hb_ft, _, hwf1, hfr1, htab1, hch1, helem1, hsch1⟩ :=
     (initBaseSubtablesGenProg_ft hv hwf hsch).exists_eq
-  obtain ⟨_, t2, _, _, ht_ft, _, hwf2, hfr2, htab2, htr2, hch2⟩ :=
+  obtain ⟨_, t2, _, _, ht_ft, _, hwf2, hfr2, htab2, htr2, hch2, hsch2⟩ :=
     (initTransTablesGenProg_ft (hfr1.symm ▸ hv) hwf1 helem1 hch1 htab1 hsch1).exists_eq
   dsimp only [transStepCost] at ht_ft
   unfold initMinimapTablesGenProg initMinimapTablesCost
   framed_walk
-  exact ⟨hwf2, hfr2.trans hfr1, htab2, htr2, hch2⟩
+  exact ⟨hwf2, hfr2.trans hfr1, htab2, htr2, hch2, hsch2⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy
 

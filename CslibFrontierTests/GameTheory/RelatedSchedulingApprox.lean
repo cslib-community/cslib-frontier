@@ -8,11 +8,8 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.GameTheory.Mechanism.Approximation.RelatedSchedulingApprox
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
+import Mathlib.Analysis.Calculus.Deriv.Mul
+import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 
 /-!
 # Checked Tests for Related-Machine Truthful Approximation Mechanisms (NRTV Ch. 12, §12.2.1)
@@ -31,20 +28,29 @@ Concrete non-vacuous witnesses and boundary checks for
    (printed p. 307 reverses the inequality), while verifying `integral_work_coupledRoundAlloc`,
    ex-post `2`-approximation at both `α = 0` and `α = 1`, `coupledRoundMechanism_isDSIC`, and
    `coupledRoundMechanism_isIR`.
-3. **Exercise 12.3 (`greedyRoundAlloc`):** Non-vacuous check of both the `2`-approximation
-   (`relatedMakespan_greedyRoundAlloc_le`) and the non-monotonicity refutation
-   (`not_isAntitoneWork_greedyRoundWork`).
-4. **Andelman–Azar–Sorani deterministic `5`-approximation (Def. 12.9, Lem. 12.10, Thm. 12.11):**
-   Non-vacuous `3`-machine, `4`-job witness instantiating `aasWork_isAntitoneWork`,
-   `aasWork_hasIntegrableTail`, `aasMechanism_isDSIC`, `aasMechanism_isIR`,
-   `relatedMakespan_aasAlloc_le_makespanLBOf`, and `relatedMakespan_aasAlloc_le`, plus boundary
-   checks for equal speeds (tie-breaking), zero-weight jobs (`w = ![2, 0]`), and single-machine
-   instances (`Fin 1`).
+3. **Andelman-Azar-Sorani deterministic `5`-approximation (Def. 12.9, Lem. 12.10, Thm. 12.11)
+   and boundary checks:** Non-vacuous `3`-machine, `4`-job witness instantiating
+   `aasWork_isAntitoneWork`, `aasWork_hasIntegrableTail`, `aasMechanism_isDSIC`,
+   `aasMechanism_isIR`, `relatedMakespan_aasAlloc_le_makespanLBOf`, and
+   `relatedMakespan_aasAlloc_le`, concrete `2`-machine (`Fin 2`) four-rule witness asserting DSIC
+   and IR for the three `CostMechanism` values (`lexOptMechanism`, `aasMechanism`,
+   `coupledRoundMechanism`) and a concrete strict expected-utility inequality for the randomized
+   ex-post payment `coupledRoundExPostPayment`, plus boundary checks for equal speeds
+   (tie-breaking), zero-weight jobs (`w = ![2, 0]`), single-machine monopoly impossibility
+   (`Fin 1`, `CostMechanism.IsDSIC.not_isIR_of_work_ge_pos`), and negative job weights on `Fin 2`
+   (`w = ![-1, -1]`).
 5. **External-module unfolding & computation checks:** Downstream `module` evaluation (without
    `import all`) of `descOrderEquiv` (unsorted and tied vectors), `fracJobWork`,
    `coupledRoundSorted`, `coupledRoundAlloc`, `greedyRoundAlloc`, `aasAlloc` (distinct and equal
    speeds), `aasWork`, `makespanLBOf`, `relatedMakespan (aasAlloc ...)`, `aasExponent` (`k ≥ 2`),
    and `aasNextEnd` (`e < n`).
+6. **Expected-utility incentive bridges vs. ex-post IR failure under deterministic payment:**
+   Concrete check on `w = ![3, 2]`, `c = ![1, 2]` verifying `integrableOn_work_coupledRoundAlloc`
+   (including unconstrained weights/costs), expected-utility truthfulness and in-expectation IR
+   under `(coupledRoundMechanism _).payment` (payment `9 / 4`, expected utility `1 / 4 ≥ 0`),
+   ex-post IR failure at `α = 3 / 4` (realized utility `-7 / 4 < 0`), ex-post IR (`1 / 4 ≥ 0`) and
+   expected-utility truthfulness under `coupledRoundExPostPayment`, and
+   `coupledRoundAlloc_approx_and_expectedIncentives`.
 -/
 
 set_option linter.privateModule false
@@ -78,8 +84,8 @@ theorem sample3x4_mechanisms_nonvacuous :
         2 * makespanLBOf sampleW sampleC ∧
       (∫ α in Set.Icc (0 : ℝ) 1, work sampleW (coupledRoundAlloc sampleW sampleC α) 1) =
         fracWork sampleW sampleC 1 ∧
-      (coupledRoundMechanism (M := Fin 3) (J := Fin 4) sampleW).IsDSIC ∧
-      (coupledRoundMechanism (M := Fin 3) (J := Fin 4) sampleW).IsIR ∧
+      (coupledRoundMechanism (M := Fin 3) (J := Fin 4) sampleW_nonneg).IsDSIC ∧
+      (coupledRoundMechanism (M := Fin 3) (J := Fin 4) sampleW_nonneg).IsIR ∧
       relatedMakespan sampleW sampleC (greedyRoundAlloc sampleW sampleC) ≤
         2 * optRelatedMakespan sampleW sampleC ∧
       ¬ IsAntitoneWork (fun c : Fin 3 → ℝ =>
@@ -88,8 +94,8 @@ theorem sample3x4_mechanisms_nonvacuous :
         5 * makespanLBOf sampleW sampleC ∧
       relatedMakespan sampleW sampleC (aasAlloc sampleW sampleC) ≤
         5 * optRelatedMakespan sampleW sampleC ∧
-      (aasMechanism (M := Fin 3) (J := Fin 4) sampleW).IsDSIC ∧
-      (aasMechanism (M := Fin 3) (J := Fin 4) sampleW).IsIR :=
+      (aasMechanism (M := Fin 3) (J := Fin 4) sampleW_nonneg).IsDSIC ∧
+      (aasMechanism (M := Fin 3) (J := Fin 4) sampleW_nonneg).IsIR :=
   ⟨makespanLBOf_le_optRelatedMakespan sampleW_nonneg sampleC_pos,
    optRelatedMakespan_le_two_mul_makespanLBOf sampleW_nonneg sampleC_pos,
    relatedMakespan_coupledRoundAlloc_le sampleW_nonneg sampleC_pos le_rfl zero_le_one,
@@ -239,6 +245,9 @@ theorem lemma12_6_strict_increase_on_speedup :
 
 /-! ### 3. Boundary Checks: Zero-Weight Jobs, Equal Speeds, and Single Machine -/
 
+private theorem zeroJobW_nonneg : ∀ j : Fin 2, 0 ≤ (![2, 0] : Fin 2 → ℝ) j := fun j => by
+  fin_cases j <;> norm_num
+
 /-- Boundary check with a zero-weight job (`w = ![2, 0]`) and equal machine speeds (`c = ![1, 1]`):
 both `coupledRoundAlloc` and `aasAlloc` satisfy their makespan and incentive guarantees. -/
 theorem boundary_zero_job_and_equal_speeds :
@@ -246,30 +255,35 @@ theorem boundary_zero_job_and_equal_speeds :
     let c : Fin 2 → ℝ := ![1, 1]
     relatedMakespan w c (coupledRoundAlloc w c (1 / 3)) ≤ 2 * makespanLBOf w c ∧
       relatedMakespan w c (aasAlloc w c) ≤ 5 * optRelatedMakespan w c ∧
-      (coupledRoundMechanism (M := Fin 2) (J := Fin 2) w).IsDSIC ∧
-      (aasMechanism (M := Fin 2) (J := Fin 2) w).IsDSIC := by
+      (coupledRoundMechanism (M := Fin 2) (J := Fin 2) zeroJobW_nonneg).IsDSIC ∧
+      (aasMechanism (M := Fin 2) (J := Fin 2) zeroJobW_nonneg).IsDSIC := by
   intro w c
-  have hw : ∀ j : Fin 2, 0 ≤ w j := fun j => by fin_cases j <;> norm_num [w]
   have hc : c ∈ posCosts := fun i => by fin_cases i <;> norm_num [c]
-  exact ⟨relatedMakespan_coupledRoundAlloc_le hw hc (by norm_num) (by norm_num),
-    relatedMakespan_aasAlloc_le hw hc,
-    coupledRoundMechanism_isDSIC hw,
-    aasMechanism_isDSIC hw⟩
+  exact ⟨relatedMakespan_coupledRoundAlloc_le zeroJobW_nonneg hc (by norm_num) (by norm_num),
+    relatedMakespan_aasAlloc_le zeroJobW_nonneg hc,
+    coupledRoundMechanism_isDSIC zeroJobW_nonneg,
+    aasMechanism_isDSIC zeroJobW_nonneg⟩
+
+private theorem not_hasIntegrableTail_of_eq_const {ι : Type*} [DecidableEq ι]
+    {q : (ι → ℝ) → ι → ℝ} (c : ι → ℝ) (hc : c ∈ posCosts) (i : ι) {v : ℝ} (hv : v ≠ 0)
+    (hq : ∀ c' : ι → ℝ, c' ∈ posCosts → q c' i = v) :
+    ¬ HasIntegrableTail q := fun hint =>
+  ((integrableOn_const_iff eNorm_ne_top).mp <|
+    (hint c hc i (c i) (hc i)).congr_fun
+      (fun _ hx => hq _ (update_mem_posCosts hc i ((hc i).trans hx)))
+      measurableSet_Ioi).elim
+    (fun h0 => hv (eNorm_eq_zero.mp h0)) (fun hlt => lt_irrefl _ (Real.volume_Ioi ▸ hlt))
 
 private theorem not_hasIntegrableTail_fin1_of_eq_pos {q : (Fin 1 → ℝ) → Fin 1 → ℝ} {v : ℝ}
     (hv : v ≠ 0) (hq : ∀ c : Fin 1 → ℝ, c ∈ posCosts → q c 0 = v) :
-    ¬ HasIntegrableTail q := fun hint => by
-  have hc : (![2] : Fin 1 → ℝ) ∈ posCosts := fun i => by fin_cases i; norm_num
-  have hconst : IntegrableOn (fun _ : ℝ => v) (Set.Ioi (2 : ℝ)) volume :=
-    (hint ![2] hc 0 2 zero_lt_two).congr_fun
-      (fun x hx => hq _ (update_mem_posCosts hc 0 (zero_lt_two.trans hx))) measurableSet_Ioi
-  exact ((integrableOn_const_iff eNorm_ne_top).mp hconst).elim
-    (fun h0 => hv (eNorm_eq_zero.mp h0)) (fun hlt => lt_irrefl _ (Real.volume_Ioi ▸ hlt))
+    ¬ HasIntegrableTail q :=
+  not_hasIntegrableTail_of_eq_const ![2] (fun i => by fin_cases i; norm_num) 0 hv hq
 
 /-- Single-machine boundary (`Fin 1`): both `coupledRoundAlloc` and `aasAlloc` satisfy their
 makespan bounds without `[Nontrivial M]`, whereas `HasIntegrableTail` fails for `aasWork`,
 `fracWork`, and `lexOptAlloc` because the sole machine receives all job weight `9` for every
-positive cost, showing why `[Nontrivial M]` is necessary for Archer–Tardos DSIC and IR. -/
+positive cost, and by `CostMechanism.IsDSIC.not_isIR_of_work_ge_pos` no real-valued payment rule
+can make any of them both DSIC and individually rational. -/
 theorem boundary_single_machine :
     letI : LinearOrder (Fin 3 → Fin 1) :=
       LinearOrder.lift' (Fintype.equivFin (Fin 3 → Fin 1))
@@ -280,7 +294,16 @@ theorem boundary_single_machine :
       relatedMakespan w c (aasAlloc w c) ≤ 5 * optRelatedMakespan w c ∧
       ¬ HasIntegrableTail (aasWork (M := Fin 1) (J := Fin 3) w) ∧
       ¬ HasIntegrableTail (fracWork (M := Fin 1) (J := Fin 3) w) ∧
-      ¬ HasIntegrableTail (fun c' : Fin 1 → ℝ => work w (lexOptAlloc w c')) := by
+      ¬ HasIntegrableTail (fun c' : Fin 1 → ℝ => work w (lexOptAlloc w c')) ∧
+      (∀ pay : (Fin 1 → ℝ) → Fin 1 → ℝ,
+        ¬ ((⟨aasWork w, pay⟩ : CostMechanism (Fin 1)).IsDSIC ∧
+           (⟨aasWork w, pay⟩ : CostMechanism (Fin 1)).IsIR)) ∧
+      (∀ pay : (Fin 1 → ℝ) → Fin 1 → ℝ,
+        ¬ ((⟨fracWork w, pay⟩ : CostMechanism (Fin 1)).IsDSIC ∧
+           (⟨fracWork w, pay⟩ : CostMechanism (Fin 1)).IsIR)) ∧
+      (∀ pay : (Fin 1 → ℝ) → Fin 1 → ℝ,
+        ¬ ((⟨fun c' => work w (lexOptAlloc w c'), pay⟩ : CostMechanism (Fin 1)).IsDSIC ∧
+           (⟨fun c' => work w (lexOptAlloc w c'), pay⟩ : CostMechanism (Fin 1)).IsIR)) := by
   let : LinearOrder (Fin 3 → Fin 1) :=
     LinearOrder.lift' (Fintype.equivFin (Fin 3 → Fin 1))
       (Fintype.equivFin (Fin 3 → Fin 1)).injective
@@ -294,11 +317,68 @@ theorem boundary_single_machine :
     rw [← integral_work_coupledRoundAlloc hw hc' 0]
     simp_rw [hwork, setIntegral_const, Measure.real, Real.volume_Icc]
     norm_num
+  have h9 : (0 : ℝ) < 9 := by norm_num
   exact ⟨relatedMakespan_coupledRoundAlloc_le hw hc le_rfl zero_le_one,
     relatedMakespan_aasAlloc_le hw hc,
     not_hasIntegrableTail_fin1_of_eq_pos (by norm_num) fun c' _ => hwork (aasAlloc w c'),
     not_hasIntegrableTail_fin1_of_eq_pos (by norm_num) hfrac,
-    not_hasIntegrableTail_fin1_of_eq_pos (by norm_num) fun c' _ => hwork (lexOptAlloc w c')⟩
+    not_hasIntegrableTail_fin1_of_eq_pos (by norm_num) fun c' _ => hwork (lexOptAlloc w c'),
+    fun _ ⟨hD, hI⟩ => hD.not_isIR_of_work_ge_pos hc 0 h9 (fun _ _ => (hwork _).ge) hI,
+    fun _ ⟨hD, hI⟩ => hD.not_isIR_of_work_ge_pos hc 0 h9
+      (fun _ hx => (hfrac _ (update_mem_posCosts hc 0 ((hc 0).trans hx))).ge) hI,
+    fun _ ⟨hD, hI⟩ => hD.not_isIR_of_work_ge_pos hc 0 h9 (fun _ _ => (hwork _).ge) hI⟩
+
+private noncomputable instance : LinearOrder (Fin 2 → Fin 2) :=
+  LinearOrder.lift' (Fintype.equivFin (Fin 2 → Fin 2))
+    (Fintype.equivFin (Fin 2 → Fin 2)).injective
+
+/-- Negative-weight boundary on `Fin 2` (`[Nontrivial (Fin 2)]`): with `w = ![-1, -1]`, on every
+positive cost profile minimizing `relatedMakespan` requires splitting the two negative-weight jobs
+across both machines (either split assignment `![0, 1]` or `![1, 0]` achieves the minimum
+`max (-c 0) (-c 1) < 0`, whereas assigning both jobs to one machine gives makespan `0`), so
+`work w (lexOptAlloc w c) 0 = -1` on all of `posCosts` and `HasIntegrableTail` fails even for
+`m = 2` machines. This shows `(hw : ∀ j, 0 ≤ w j)` on `lexOptMechanism` is not droppable. -/
+theorem boundary_fin2_negative_weights_not_integrableTail :
+    ¬ HasIntegrableTail
+      (fun c : Fin 2 → ℝ => work (![-1, -1] : Fin 2 → ℝ) (lexOptAlloc ![-1, -1] c)) := by
+  let wNeg : Fin 2 → ℝ := ![-1, -1]
+  have hwork_neg1 : ∀ c' : Fin 2 → ℝ, c' ∈ posCosts →
+      work wNeg (lexOptAlloc wNeg c') 0 = -1 := fun c' hc' => by
+    have hsplit_neg : relatedMakespan wNeg c' ![0, 1] < 0 := by
+      have hle : relatedMakespan wNeg c' ![0, 1] ≤ max (-c' 0) (-c' 1) :=
+        (relatedMakespan_le_iff ..).2 fun i => by
+          fin_cases i <;>
+            · rw [work, Finset.sum_filter, Fin.sum_univ_two]
+              norm_num [wNeg]
+      exact hle.trans_lt (max_lt (neg_neg_of_pos (hc' 0)) (neg_neg_of_pos (hc' 1)))
+    have hopt_neg : relatedMakespan wNeg c' (lexOptAlloc wNeg c') < 0 :=
+      (lexOptAlloc_isOptimal wNeg c').trans_lt
+        ((optRelatedMakespan_le wNeg c' ![0, 1]).trans_lt hsplit_neg)
+    set a := lexOptAlloc wNeg c'
+    have hfin2 (k : Fin 2) : k = 0 ∨ k = 1 := by
+      fin_cases k
+      exacts [Or.inl rfl, Or.inr rfl]
+    rcases hfin2 (a 0) with h00 | h01 <;> rcases hfin2 (a 1) with h10 | h11
+    · exfalso
+      have hw1 : work wNeg a 1 = 0 := by
+        rw [work, Finset.sum_filter, Fin.sum_univ_two, h00, h10]
+        norm_num
+      have h0le := cost_mul_work_le_relatedMakespan wNeg c' a 1
+      rw [hw1, mul_zero] at h0le
+      exact hopt_neg.not_ge h0le
+    · rw [work, Finset.sum_filter, Fin.sum_univ_two, h00, h11]
+      norm_num [wNeg]
+    · rw [work, Finset.sum_filter, Fin.sum_univ_two, h01, h10]
+      norm_num [wNeg]
+    · exfalso
+      have hw0 : work wNeg a 0 = 0 := by
+        rw [work, Finset.sum_filter, Fin.sum_univ_two, h01, h11]
+        norm_num
+      have h0le := cost_mul_work_le_relatedMakespan wNeg c' a 0
+      rw [hw0, mul_zero] at h0le
+      exact hopt_neg.not_ge h0le
+  exact not_hasIntegrableTail_of_eq_const ![1, 1] (fun i => by fin_cases i <;> norm_num) 0
+    (by norm_num) hwork_neg1
 
 /-! ### 4. External-Module Unfolding & Computation Tests -/
 
@@ -611,5 +691,271 @@ theorem aasExponent_and_aasNextEnd_eval :
     · rw [hq2, hq0]
       norm_num
   exact ⟨hexp2, hnext2⟩
+
+/-! ### 5. Expected-Utility Incentive Bridges vs. Ex-Post IR Failure under Deterministic Payment -/
+
+private theorem twoJobW_nonneg : ∀ j : Fin 2, 0 ≤ twoJobW j := fun j => by
+  fin_cases j <;> norm_num [twoJobW]
+
+private theorem slowC_pos : slowC ∈ posCosts := fun i => by
+  fin_cases i <;> norm_num [slowC]
+
+private theorem fracWork_twoJobW_update_slowC_one {x : ℝ} (hx : 2 ≤ x) :
+    fracWork twoJobW (Function.update slowC 1 x) 1 = if x ≤ 5 / 2 then 5 - 2 * x else 0 := by
+  have hx_pos : 0 < x := by linarith
+  have hsx : (fun k : Fin 2 => (Function.update slowC 1 x k)⁻¹) = ![1, x⁻¹] := by
+    funext k
+    fin_cases k <;> simp [slowC]
+  have heJ : descOrderEquiv twoJobW = Equiv.refl (Fin 2) :=
+    descOrderEquiv_fin2_eq_refl (by norm_num [twoJobW])
+  have heM : descOrderEquiv (fun k : Fin 2 => (Function.update slowC 1 x k)⁻¹) =
+      Equiv.refl (Fin 2) :=
+    hsx ▸ descOrderEquiv_fin2_eq_refl (inv_le_one_of_one_le₀ (by linarith))
+  change fracLoadSorted (twoJobW ∘ descOrderEquiv twoJobW)
+    ((fun k => (Function.update slowC 1 x k)⁻¹) ∘
+      descOrderEquiv (fun k => (Function.update slowC 1 x k)⁻¹))
+    ((descOrderEquiv (fun k => (Function.update slowC 1 x k)⁻¹)).symm 1) = _
+  rw [show twoJobW ∘ descOrderEquiv twoJobW = twoJobW by rw [heJ]; rfl,
+    show (fun k : Fin 2 => (Function.update slowC 1 x k)⁻¹) ∘
+      descOrderEquiv (fun k : Fin 2 => (Function.update slowC 1 x k)⁻¹) = ![1, x⁻¹] by
+      rw [heM]; exact hsx,
+    show (descOrderEquiv (fun k : Fin 2 => (Function.update slowC 1 x k)⁻¹)).symm 1 = 1 by
+      rw [heM]; rfl]
+  split_ifs with hle
+  · have hT : makespanLB twoJobW ![1, x⁻¹] = 2 * x :=
+      makespanLB_fin2_eq twoJobW ![1, x⁻¹]
+        (fun j => by
+          fin_cases j
+          · refine ⟨0, ?_⟩
+            rw [jobPrefix_twoJobW, speedPrefix_fin2]
+            norm_num [twoJobW]
+            linarith
+          · refine ⟨1, ?_⟩
+            rw [jobPrefix_twoJobW, speedPrefix_fin2]
+            change max (twoJobW 1 / (![1, x⁻¹] : Fin 2 → ℝ) 1) (5 / (1 + x⁻¹)) ≤ 2 * x
+            rw [show twoJobW 1 / (![1, x⁻¹] : Fin 2 → ℝ) 1 = 2 * x by
+              simp [twoJobW, div_inv_eq_mul]]
+            refine max_le le_rfl ((div_le_iff₀ (by positivity)).mpr ?_)
+            have hmul : 2 * x * (1 + x⁻¹) = 2 * x + 2 := by field_simp
+            linarith)
+        ⟨1, fun i => by
+          fin_cases i <;> rw [jobPrefix_twoJobW, speedPrefix_fin2]
+          · exact le_max_of_le_right (by norm_num; linarith)
+          · refine le_max_of_le_left ?_
+            change 2 * x ≤ twoJobW 1 / (![1, x⁻¹] : Fin 2 → ℝ) 1
+            simp [twoJobW, div_inv_eq_mul]⟩
+    change min (makespanLB twoJobW ![1, x⁻¹] * (![1, x⁻¹] : Fin 2 → ℝ) 1)
+      (max 0 ((∑ j : Fin 2, twoJobW j) -
+        makespanLB twoJobW ![1, x⁻¹] * speedBefore (![1, x⁻¹] : Fin 2 → ℝ) 1)) = 5 - 2 * x
+    rw [hT, speedBefore_fin2, Fin.sum_univ_two]
+    simp only [twoJobW, Matrix.cons_val_zero, Matrix.cons_val_one, mul_one,
+      mul_inv_cancel_right₀ hx_pos.ne']
+    rw [max_eq_right (by linarith), min_eq_right (by linarith)]
+    ring
+  · have hT : makespanLB twoJobW ![1, x⁻¹] = 5 :=
+      makespanLB_fin2_eq twoJobW ![1, x⁻¹]
+        (fun j => ⟨0, by fin_cases j <;> rw [jobPrefix_twoJobW, speedPrefix_fin2] <;>
+          norm_num [twoJobW]⟩)
+        ⟨1, fun i => by
+          fin_cases i <;> rw [jobPrefix_twoJobW, speedPrefix_fin2]
+          · norm_num [twoJobW]
+          · refine le_max_of_le_left ?_
+            change 5 ≤ twoJobW 1 / (![1, x⁻¹] : Fin 2 → ℝ) 1
+            rw [show twoJobW 1 / (![1, x⁻¹] : Fin 2 → ℝ) 1 = 2 * x by
+              simp [twoJobW, div_inv_eq_mul]]
+            linarith⟩
+    have h5x : 0 ≤ 5 * x⁻¹ := by positivity
+    change min (makespanLB twoJobW ![1, x⁻¹] * (![1, x⁻¹] : Fin 2 → ℝ) 1)
+      (max 0 ((∑ j : Fin 2, twoJobW j) -
+        makespanLB twoJobW ![1, x⁻¹] * speedBefore (![1, x⁻¹] : Fin 2 → ℝ) 1)) = 0
+    rw [hT, speedBefore_fin2, Fin.sum_univ_two]
+    norm_num [twoJobW, min_eq_right h5x]
+
+private theorem tail_integral_twoJobW_slowC_one :
+    ∫ x in Set.Ioi (slowC 1), fracWork twoJobW (Function.update slowC 1 x) 1 = 1 / 4 := by
+  have hint := fracWork_hasIntegrableTail twoJobW_nonneg slowC slowC_pos 1 2 zero_lt_two
+  change ∫ x in Set.Ioi (2 : ℝ), fracWork twoJobW (Function.update slowC 1 x) 1 = 1 / 4
+  rw [← Set.Ioc_union_Ioi_eq_Ioi (by norm_num : (2 : ℝ) ≤ 5 / 2),
+    setIntegral_union Set.Ioc_disjoint_Ioi_same measurableSet_Ioi
+      (hint.mono_set Set.Ioc_subset_Ioi_self)
+      (hint.mono_set (Set.Ioi_subset_Ioi (by norm_num : (2 : ℝ) ≤ 5 / 2))),
+    setIntegral_congr_fun measurableSet_Ioc (fun x hx => by
+      rw [fracWork_twoJobW_update_slowC_one hx.1.le, ite_eq_left hx.2]),
+    setIntegral_congr_fun measurableSet_Ioi (fun x hx => by
+      rw [fracWork_twoJobW_update_slowC_one (by linarith [Set.mem_Ioi.mp hx]),
+        ite_eq_right (not_le.mpr hx)]),
+    integral_zero, add_zero, ← intervalIntegral.integral_of_le (by norm_num : (2 : ℝ) ≤ 5 / 2)]
+  have hftc := intervalIntegral.integral_eq_sub_of_hasDerivAt
+    (a := (2 : ℝ)) (b := 5 / 2) (f' := fun x : ℝ => 5 - 2 * x)
+    (fun x _ => by
+      rw [two_mul]
+      simpa using
+        (hasDerivAt_const_mul (5 : ℝ)).sub (HasDerivAt.mul (hasDerivAt_id x) (hasDerivAt_id x)))
+    ((by fun_prop : Continuous fun x : ℝ => 5 - 2 * x).intervalIntegrable _ _)
+  simp only [Pi.sub_apply, Pi.mul_apply, id_eq] at hftc
+  linarith
+
+private theorem work_coupledRoundAlloc_twoJobW_slowC_three_quarters_one :
+    work twoJobW (coupledRoundAlloc twoJobW slowC (3 / 4)) 1 = 2 := by
+  have hca1 : coupledRoundAlloc twoJobW slowC (3 / 4) 1 = 1 :=
+    fracJobWork_coupledRound_downstream_eval.2.2.2.2.2.2.2.1
+  have hca0 : coupledRoundAlloc twoJobW slowC (3 / 4) 0 = 0 := by
+    let s : Fin 2 → ℝ := ![1, 1 / 2]
+    have hfw00 : fracJobWork twoJobW s 0 0 = 3 :=
+      fracJobWork_coupledRound_downstream_eval.1
+    have hfm0 : firstFracMachine twoJobW s 0 = 0 :=
+      firstFracMachine_eq_of_pos (by linarith) fun _ hk => absurd hk (Nat.not_lt_zero _)
+    have hfr0 : firstFracRatio twoJobW s 0 = 1 := by
+      rw [firstFracRatio, ite_eq_right (by norm_num [twoJobW]), hfm0, hfw00]
+      norm_num [twoJobW]
+    rw [coupledRoundAlloc]
+    dsimp only
+    rw [descOrderEquiv_twoJobW, descOrderEquiv_inv_slowC, inv_slowC_eq]
+    refine Fin.ext ?_
+    change (coupledRoundSorted (m := 2) (n := 2) twoJobW s (3 / 4) 0).val = (0 : Fin 2).val
+    rw [coupledRoundSorted, hfr0, ite_eq_left (by norm_num), hfm0]
+  rw [work, Finset.sum_filter, Fin.sum_univ_two, hca0, hca1]
+  norm_num [twoJobW]
+
+/-- Positive check of the expected-utility DSIC/IR bridges and `coupledRoundExPostPayment` ex-post
+IR alongside the negative ex-post IR witness on `twoJobW = ![3, 2]`, `slowC = ![1, 2]` at
+`α = 3 / 4`: under the deterministic payment `(coupledRoundMechanism twoJobW_nonneg).payment slowC 1
+= 9 / 4`, machine `1`'s expected utility over `α ∼ U[0, 1]` is `+1 / 4 ≥ 0`, yet its realized
+utility at `α = 3 / 4` is `9 / 4 - 2 * 2 = -7 / 4 < 0`; under
+`coupledRoundExPostPayment twoJobW_nonneg`, its realized utility at `α = 3 / 4` is `+1 / 4 ≥ 0`. -/
+example :
+    IntegrableOn (fun α : ℝ => work twoJobW (coupledRoundAlloc twoJobW slowC α) 1)
+      (Set.Icc 0 1) volume ∧
+    IntegrableOn
+      (fun α : ℝ => work (![-1, 2] : Fin 2 → ℝ) (coupledRoundAlloc (![-1, 2]) (![0, -3]) α) 0)
+      (Set.Icc 0 1) volume ∧
+    (∫ α in Set.Icc (0 : ℝ) 1,
+      ((coupledRoundMechanism twoJobW_nonneg).payment slowC 1 -
+        slowC 1 * work twoJobW (coupledRoundAlloc twoJobW slowC α) 1)) = 1 / 4 ∧
+    0 ≤ (∫ α in Set.Icc (0 : ℝ) 1,
+      ((coupledRoundMechanism twoJobW_nonneg).payment slowC 1 -
+        slowC 1 * work twoJobW (coupledRoundAlloc twoJobW slowC α) 1)) ∧
+    (∫ α in Set.Icc (0 : ℝ) 1,
+      ((coupledRoundMechanism twoJobW_nonneg).payment (Function.update slowC 1 3) 1 -
+        slowC 1 * work twoJobW (coupledRoundAlloc twoJobW (Function.update slowC 1 3) α) 1)) ≤
+      (∫ α in Set.Icc (0 : ℝ) 1,
+        ((coupledRoundMechanism twoJobW_nonneg).payment slowC 1 -
+          slowC 1 * work twoJobW (coupledRoundAlloc twoJobW slowC α) 1)) ∧
+    (coupledRoundMechanism twoJobW_nonneg).payment slowC 1 -
+      slowC 1 * work twoJobW (coupledRoundAlloc twoJobW slowC (3 / 4)) 1 = -7 / 4 ∧
+    (coupledRoundMechanism twoJobW_nonneg).payment slowC 1 -
+      slowC 1 * work twoJobW (coupledRoundAlloc twoJobW slowC (3 / 4)) 1 < 0 ∧
+    (∫ α in Set.Icc (0 : ℝ) 1, coupledRoundExPostPayment twoJobW_nonneg slowC α 1) =
+      (coupledRoundMechanism twoJobW_nonneg).payment slowC 1 ∧
+    coupledRoundExPostPayment twoJobW_nonneg slowC (3 / 4) 1 -
+      slowC 1 * work twoJobW (coupledRoundAlloc twoJobW slowC (3 / 4)) 1 = 1 / 4 ∧
+    0 ≤ coupledRoundExPostPayment twoJobW_nonneg slowC (3 / 4) 1 -
+      slowC 1 * work twoJobW (coupledRoundAlloc twoJobW slowC (3 / 4)) 1 ∧
+    (∫ α in Set.Icc (0 : ℝ) 1,
+      (coupledRoundExPostPayment twoJobW_nonneg (Function.update slowC 1 3) α 1 -
+        slowC 1 * work twoJobW (coupledRoundAlloc twoJobW (Function.update slowC 1 3) α) 1)) ≤
+      (∫ α in Set.Icc (0 : ℝ) 1,
+        (coupledRoundExPostPayment twoJobW_nonneg slowC α 1 -
+          slowC 1 * work twoJobW (coupledRoundAlloc twoJobW slowC α) 1)) ∧
+    (∀ α ∈ Set.Icc (0 : ℝ) 1,
+      relatedMakespan sampleW sampleC (coupledRoundAlloc sampleW sampleC α) ≤
+        2 * optRelatedMakespan sampleW sampleC) := by
+  have hfw : fracWork twoJobW slowC 1 = 1 := by
+    have h := fracWork_twoJobW_update_slowC_one (le_rfl : (2 : ℝ) ≤ 2)
+    rw [show Function.update slowC 1 2 = slowC by
+      funext i; fin_cases i <;> simp [slowC]] at h
+    norm_num at h
+    exact h
+  have hpay : (coupledRoundMechanism twoJobW_nonneg).payment slowC 1 = 9 / 4 := by
+    change slowC 1 * fracWork twoJobW slowC 1 +
+      ∫ x in Set.Ioi (slowC 1), fracWork twoJobW (Function.update slowC 1 x) 1 = 9 / 4
+    rw [hfw, tail_integral_twoJobW_slowC_one]
+    norm_num [slowC]
+  have hexp_util :
+      (∫ α in Set.Icc (0 : ℝ) 1,
+        ((coupledRoundMechanism twoJobW_nonneg).payment slowC 1 -
+          slowC 1 * work twoJobW (coupledRoundAlloc twoJobW slowC α) 1)) = 1 / 4 := by
+    rw [integral_utility_coupledRoundAlloc twoJobW_nonneg slowC_pos 1 (slowC 1),
+      CostMechanism.utility, hpay]
+    change (9 / 4 : ℝ) - slowC 1 * fracWork twoJobW slowC 1 = 1 / 4
+    rw [hfw]
+    norm_num [slowC]
+  have hdet_realized :
+      (coupledRoundMechanism twoJobW_nonneg).payment slowC 1 -
+        slowC 1 * work twoJobW (coupledRoundAlloc twoJobW slowC (3 / 4)) 1 = -7 / 4 := by
+    rw [hpay, work_coupledRoundAlloc_twoJobW_slowC_three_quarters_one]
+    norm_num [slowC]
+  have hexpost_realized :
+      coupledRoundExPostPayment twoJobW_nonneg slowC (3 / 4) 1 -
+        slowC 1 * work twoJobW (coupledRoundAlloc twoJobW slowC (3 / 4)) 1 = 1 / 4 := by
+    rw [coupledRoundExPostPayment_eq, add_sub_cancel_left, tail_integral_twoJobW_slowC_one]
+  have hmis_pos : Function.update slowC 1 3 ∈ posCosts :=
+    update_mem_posCosts slowC_pos 1 (by norm_num)
+  have hupd_self : Function.update (Function.update slowC 1 3) 1 (slowC 1) = slowC := by
+    rw [Function.update_idem, Function.update_eq_self]
+  refine ⟨integrableOn_work_coupledRoundAlloc twoJobW slowC 1,
+    integrableOn_work_coupledRoundAlloc (![-1, 2]) (![0, -3]) 0,
+    hexp_util,
+    expectedUtility_coupledRoundAlloc_nonneg twoJobW_nonneg slowC_pos 1,
+    ?_,
+    hdet_realized,
+    by linarith,
+    integral_coupledRoundExPostPayment twoJobW_nonneg slowC_pos 1,
+    hexpost_realized,
+    exPostUtility_coupledRoundAlloc_nonneg twoJobW_nonneg slowC_pos (3 / 4) 1,
+    ?_,
+    (coupledRoundAlloc_approx_and_expectedIncentives sampleW_nonneg sampleC_pos).1⟩
+  · simpa only [hupd_self] using
+      expectedUtility_coupledRoundAlloc_le twoJobW_nonneg hmis_pos 1 (slowC_pos 1)
+  · simpa only [hupd_self] using
+      (coupledRoundAlloc_approx_and_expectedIncentives twoJobW_nonneg hmis_pos).2.2.2.1 1
+        (slowC_pos 1)
+
+/-- Concrete `2`-machine (`[Nontrivial (Fin 2)]`) four-rule incentive witness on
+`twoJobW = ![3, 2]`, `slowC = ![1, 2]`: asserts `CostMechanism.IsDSIC` and `CostMechanism.IsIR` for
+the three `CostMechanism` values (`lexOptMechanism`, `aasMechanism`, and `coupledRoundMechanism`),
+evaluates machine `1`'s utility under `coupledRoundMechanism` (`1 / 4` when truthful vs `0` when
+overbidding `3 > 5 / 2` at true unit cost `slowC 1 = 2`), and proves the corresponding strict
+expected-utility inequality for the randomized ex-post payment `coupledRoundExPostPayment`. -/
+theorem fin2_all_four_related_scheduling_mechanisms_dsic_ir :
+    (lexOptMechanism (M := Fin 2) (J := Fin 2) twoJobW_nonneg).IsDSIC ∧
+      (lexOptMechanism (M := Fin 2) (J := Fin 2) twoJobW_nonneg).IsIR ∧
+      (aasMechanism (M := Fin 2) (J := Fin 2) twoJobW_nonneg).IsDSIC ∧
+      (aasMechanism (M := Fin 2) (J := Fin 2) twoJobW_nonneg).IsIR ∧
+      (coupledRoundMechanism (M := Fin 2) (J := Fin 2) twoJobW_nonneg).IsDSIC ∧
+      (coupledRoundMechanism (M := Fin 2) (J := Fin 2) twoJobW_nonneg).IsIR ∧
+      (coupledRoundMechanism twoJobW_nonneg).utility 1 (slowC 1) slowC = 1 / 4 ∧
+      (coupledRoundMechanism twoJobW_nonneg).utility 1 (slowC 1)
+        (Function.update slowC 1 3) = 0 ∧
+      (∫ α in Set.Icc (0 : ℝ) 1,
+        (coupledRoundExPostPayment twoJobW_nonneg (Function.update slowC 1 3) α 1 -
+          slowC 1 * work twoJobW (coupledRoundAlloc twoJobW (Function.update slowC 1 3) α) 1)) <
+        (∫ α in Set.Icc (0 : ℝ) 1,
+          (coupledRoundExPostPayment twoJobW_nonneg slowC α 1 -
+            slowC 1 * work twoJobW (coupledRoundAlloc twoJobW slowC α) 1)) := by
+  have hutrue : (coupledRoundMechanism twoJobW_nonneg).utility 1 (slowC 1) slowC = 1 / 4 := by
+    rw [coupledRoundMechanism, utility_archerTardosMechanism, tail_integral_twoJobW_slowC_one]
+  have hfw3 : fracWork twoJobW (Function.update slowC 1 3) 1 = 0 := by
+    rw [fracWork_twoJobW_update_slowC_one (by norm_num : (2 : ℝ) ≤ 3),
+      ite_eq_right (by norm_num : ¬ (3 : ℝ) ≤ 5 / 2)]
+  have htail3 : ∫ x in Set.Ioi (3 : ℝ), fracWork twoJobW (Function.update slowC 1 x) 1 = 0 := by
+    rw [setIntegral_congr_fun measurableSet_Ioi (fun x hx => by
+      have hx3 : (3 : ℝ) < x := Set.mem_Ioi.1 hx
+      rw [fracWork_twoJobW_update_slowC_one (by linarith), ite_eq_right (by linarith)]),
+      integral_zero]
+  have humis : (coupledRoundMechanism twoJobW_nonneg).utility 1 (slowC 1)
+      (Function.update slowC 1 3) = 0 := by
+    simp only [CostMechanism.utility, coupledRoundMechanism, archerTardosMechanism,
+      archerTardosPayment, Function.update_self, Function.update_idem, hfw3, htail3]
+    norm_num
+  have hmis_pos : Function.update slowC 1 3 ∈ posCosts :=
+    update_mem_posCosts slowC_pos 1 (by norm_num)
+  refine ⟨lexOptMechanism_isDSIC twoJobW_nonneg, lexOptMechanism_isIR twoJobW_nonneg,
+    aasMechanism_isDSIC twoJobW_nonneg, aasMechanism_isIR twoJobW_nonneg,
+    coupledRoundMechanism_isDSIC twoJobW_nonneg, coupledRoundMechanism_isIR twoJobW_nonneg,
+    hutrue, humis, ?_⟩
+  rw [integral_exPostUtility_coupledRoundAlloc twoJobW_nonneg hmis_pos 1 (slowC 1),
+    integral_exPostUtility_coupledRoundAlloc twoJobW_nonneg slowC_pos 1 (slowC 1), humis, hutrue]
+  norm_num
 
 end CslibFrontierTests.GameTheory.RelatedSchedulingApprox

@@ -42,6 +42,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open AuthGMW2OC
+open HComMulState (stepInput_proveAnd_eq)
 
 /-! ### Private `Sim.lean` adapter helpers -/
 
@@ -49,15 +50,6 @@ private theorem fin2_sub_ne (i : Fin 2) : 1 - i ≠ i := by fin_cases i <;> deci
 
 private theorem fin2_eq_or_sub (i k : Fin 2) : k = i ∨ k = 1 - i := by
   fin_cases i <;> fin_cases k <;> simp
-
-private theorem stepInput_proveAnd_eq {hm : HComMulState} {i : Fin 2} {idA idB idD : ℕ}
-    (hh : bitsAndHolds (agmwBank hm i).bits idA idB idD = true) :
-    (hm.stepInput i (.proveAnd idA idB idD)).2 = agmwSimProveAnd i idA idB idD hm := by
-  dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd, HComAndState.stepInput,
-    HComAndState.andHolds, agmwSimProveAnd]
-  simp only [agmwBank] at hh
-  simp only [hh, Bool.and_true, decide_eq_true_eq]
-  split_ifs <;> rfl
 
 private theorem mul_simProveAnd_setBit (hm : HComMulState) (i k : Fin 2) (a b d s : ℕ)
     (v : Bool) : (agmwSimProveAnd i a b d (hm.setBankBit k s v)).mulSlots = hm.mulSlots := by
@@ -215,6 +207,7 @@ private structure OneInv (c : ℕ) (C : Finset (Fin 2)) (h : Fin 2)
   f_opened : ∀ w, pR.opened w = if sF.opened w h then sF.wires w else none
   f_opened_wire : ∀ w, sF.opened w h = true → (sF.wires w).isSome = true
   f_aborted : pR.aborted = sF.aborted
+  f_canAbort : sF.canAbort = decide C.Nonempty
   f_corrupt_cmd : ∀ w, pR.ready w = false → sF.wireCmd w (1 - h) = none
   p_ready_lt : ∀ w, pR.ready w = true → w < c ∧ pR.shareCommitted w = true
   p_shCom_started : ∀ w, pR.shareCommitted w = true → pR.started w = true
@@ -260,7 +253,7 @@ private abbrev OneRel (c : ℕ) (C : Finset (Fin 2)) (h : Fin 2)
 
 private theorem oneInv_init (c : ℕ) (C : Finset (Fin 2)) (h : Fin 2) :
     OneRel c C h ((fun _ => {}), HComMulState.init (6 * c + 1) C)
-      (AGMWSimState.init c C, { cap := c }) :=
+      (AGMWSimState.init c C, { cap := c, canAbort := decide C.Nonempty }) :=
   { hm_sound := ⟨rfl, fun _ => rfl,
       by simp [agmwBank, HComMulState.init, HComAndState.init, HCom2State.init],
       by simp [agmwBank, HComMulState.init, HComAndState.init, HCom2State.init],
@@ -274,7 +267,7 @@ private theorem oneInv_init (c : ℕ) (C : Finset (Fin 2)) (h : Fin 2) :
     ctrl := ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, by simp⟩
     f_cap := rfl, f_cmd := fun _ => rfl, f_inVal := fun _ => rfl, f_inVal_some := by simp
     f_openVote := fun _ _ => rfl, f_ready := fun _ => rfl, f_opened := fun _ => rfl
-    f_opened_wire := by simp, f_aborted := rfl, f_corrupt_cmd := fun _ _ => rfl
+    f_opened_wire := by simp, f_aborted := rfl, f_canAbort := rfl, f_corrupt_cmd := fun _ _ => rfl
     p_ready_lt := by simp, p_shCom_started := by simp, p_started_cmd := by simp
     p_openStarted := by simp, h_zero := rfl, h_share := fun _ => rfl, h_locAnd := fun _ => rfl
     h_req := by simp [HComMulState.init], h_req_ab := fun _ => rfl, h_req_ba := fun _ => rfl
@@ -754,7 +747,7 @@ private theorem oneInv_startWire_and {st : Fin 2 → AGMWPartyState} {sS : AGMWS
   have hand : bitsAndHolds (agmwBank hm1 h).bits (agmwSlotShare w₁) (agmwSlotShare w₂)
       (agmwSlotLocAnd w) = true := by
     simp [hm1, bank_setBit_self, bitsAndHolds, agmwSlotShare_ne_locAnd, hI.h_share, hsc1, hsc2, d]
-  have hR2 := stepInput_proveAnd_eq hand
+  have hR2 : (hm1.stepInput h _).2 = hm2 := congrArg Prod.snd (stepInput_proveAnd_eq hand)
   have hcap2 : hm2.cap = 6 * c + 1 :=
     (by
       dsimp only [hm2, agmwSimProveAnd]
@@ -1328,6 +1321,7 @@ private theorem net_finalizeWire (hh : h ∉ C) (hc : 1 - h ∈ C)
         f_opened_wire := fun w' ho => if hw' : w' = w then by simp [hw']
           else by simpa [hw', hwires] using hI.f_opened_wire w' (hopened ▸ ho)
         f_aborted := habF ▸ hI.f_aborted
+        f_canAbort := (AuthGMWState.onInput_canAbort _ _ _).trans hI.f_canAbort
         f_corrupt_cmd := fun w' hr' => by
           have hw' : w' ≠ w := fun e => by simp [e] at hr'
           dsimp only [sF1]
@@ -1561,11 +1555,14 @@ private theorem oneInv_net (hh : h ∉ C) (hc : 1 - h ∈ C)
   | sendOpen w r => exact net_sendOpen hh hc hI w r
   | finalizeOpen w r => exact net_finalizeOpen hh hc hI w r
   | abort =>
+    have hne : C.Nonempty := ⟨1 - h, hc⟩
+    have hca : sF.canAbort = true := hI.f_canAbort.trans (decide_eq_true hne)
     refine ⟨({ sS with party := agmwSetAbort C sS.party }, { sF with aborted := true }),
-      by simp only [agmwSimNet, ite_eq_right hnb, agmwSimRun_bind, agmwSimRun_back,
-        agmwSimRun_pure, PMF.pure_bind, AuthGMWState.onBackdoor], ?_⟩
+      by simp only [agmwSimNet, ite_eq_left hne, ite_eq_right hnb, agmwSimRun_bind,
+        agmwSimRun_back, agmwSimRun_pure, PMF.pure_bind,
+        AuthGMWState.onBackdoor_abort_of_canAbort hca], ?_⟩
     dsimp only [OneRel, agmwRealNetStep, agmwSetAbort]
-    simp only [ite_eq_right hh]
+    simp only [ite_eq_left hne, ite_eq_right hh]
     exact { hI with ctrl := { hI.ctrl with aborted_eq := rfl }, f_aborted := rfl }
 
 end Net

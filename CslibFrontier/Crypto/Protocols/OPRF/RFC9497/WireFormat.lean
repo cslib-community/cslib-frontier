@@ -9,14 +9,16 @@ module
 
 public import CslibFrontier.Crypto.Primitives.ByteString.Ascii
 public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
+import CslibFrontier.Crypto.Primitives.ByteString.Registry
 
 /-!
 # RFC 9497 Byte-Level Wire Framing, Domain Separation, and Ciphersuite Parameters
 
 This module formalizes the exact byte-level wire framing, context strings, standalone
 domain-separation tags, length-prefixed hash transcripts, and ciphersuite parameter records of
-IETF RFC 9497 (*Oblivious Pseudorandom Functions (OPRFs) Using Prime-Order Groups*, Davidson,
-Faz-Hernandez, Sullivan, and Wood, December 2023; locator not verified) over
+IRTF RFC 9497 (*Oblivious Pseudorandom Functions (OPRFs) Using Prime-Order Groups*, Davidson,
+Faz-Hernandez, Sullivan, and Wood, December 2023; Sections 1.2, 2.1–2.2, 3.1, 3.2.1, 3.3, and
+4.1–4.5) over
 `List Cslib.Crypto.Byte`, building on `Cslib.Crypto.i2osp` and `Cslib.Crypto.os2ip`
 (`CslibFrontier.Crypto.Primitives.ByteString.BigEndian`) so transcripts feed directly into the
 library's byte-level hash functions (`SHA2.sha256`, `SHA2.sha512`, `Keccak.shake256`).
@@ -126,8 +128,8 @@ security, which are tracked separately under `#17987`.
 * [K. Moriarty, B. Kaliski, J. Jonsson and A. Rusch, *PKCS #1: RSA Cryptography Specifications
   Version 2.2*, RFC 8017, November 2016][RFC8017], Sections 4.1–4.2.
 * [A. Davidson, A. Faz-Hernandez, N. Sullivan, and C. A. Wood, *Oblivious Pseudorandom Functions
-  (OPRFs) Using Prime-Order Groups*, IETF RFC 9497, December 2023]
-  [DavidsonFazHernandezSullivanWood2023] (locator not verified).
+  (OPRFs) Using Prime-Order Groups*, IRTF RFC 9497, December 2023]
+  [DavidsonFazHernandezSullivanWood2023], Sections 1.2, 2.1–2.2, 3.1, 3.2.1, 3.3, and 4.1–4.5.
 -/
 
 public section
@@ -135,11 +137,12 @@ public section
 namespace Cslib.Crypto.Protocols.OPRF.RFC9497.Wire
 
 open Cslib.Crypto
+open scoped Cslib.Crypto.Format
 
 /-! ### 2-byte big-endian length-prefixed framing -/
 
 /-- Frame a byte list `bs` with its 2-byte big-endian length prefix `I2OSP(|bs|, 2) || bs`,
-returning `none` when `65536 ≤ bs.length` (RFC 9497, locator not verified). -/
+returning `none` when `65536 ≤ bs.length` (RFC 9497, Section 1.2). -/
 @[expose] def lenPrefixed (bs : List Byte) : Option (List Byte) :=
   (i2osp 2 bs.length).map (· ++ bs)
 
@@ -248,14 +251,9 @@ field has length `≥ 65536`. -/
   induction fs with
   | nil => simp
   | cons f fs ih =>
-    rw [List.forall_mem_cons, ← ih, ← lenPrefixed_isSome_iff]
-    simp only [frameFields, Option.bind_eq_bind, Option.pure_def, Option.isSome_iff_exists,
-      Option.bind_eq_some_iff, Option.some.injEq]
-    constructor
-    · rintro ⟨_, pf, hpf, pfs, hpfs, rfl⟩
-      exact ⟨⟨pf, hpf⟩, ⟨pfs, hpfs⟩⟩
-    · rintro ⟨⟨pf, hpf⟩, ⟨pfs, hpfs⟩⟩
-      exact ⟨pf ++ pfs, pf, hpf, pfs, hpfs, rfl⟩
+    rw [List.forall_mem_cons, ← ih]
+    simp [frameFields, lenPrefixed, Option.isSome_iff_exists, Option.bind_eq_some_iff,
+      i2osp_eq_some_iff]
 
 /-- Prefix-free injectivity of `frameFields` on equal-length field lists: equality of two framed
 sequences followed by arbitrary suffixes recovers both field lists and both suffixes. -/
@@ -326,17 +324,17 @@ theorem frameFields_ne_of_length_ne {fs₁ fs₂ : List (List Byte)} {b₁ b₂ 
 
 /-! ### RFC 9497 context string, standalone DSTs, and wire transcripts -/
 
-/-- RFC 9497 mode byte `0x00` for base `OPRF` (locator not verified). -/
+/-- RFC 9497 mode byte `0x00` for base `OPRF` (Section 3.1, Table 1). -/
 @[expose] def modeOPRF : Byte := 0x00
 
-/-- RFC 9497 mode byte `0x01` for verifiable `VOPRF` (locator not verified). -/
+/-- RFC 9497 mode byte `0x01` for verifiable `VOPRF` (Section 3.1, Table 1). -/
 @[expose] def modeVOPRF : Byte := 0x01
 
-/-- RFC 9497 mode byte `0x02` for partially oblivious `POPRF` (locator not verified). -/
+/-- RFC 9497 mode byte `0x02` for partially oblivious `POPRF` (Section 3.1, Table 1). -/
 @[expose] def modePOPRF : Byte := 0x02
 
 /-- RFC 9497 `CreateContextString(mode, suiteID) = "OPRFV1-" || I2OSP(mode, 1) || "-" || suiteID`
-(locator not verified). Since `modeByte : Byte` already represents a 1-byte unsigned integer
+(Section 3.1). Since `modeByte : Byte` already represents a 1-byte unsigned integer
 (`i2osp 1 modeByte.val = some [modeByte]`), it is embedded directly as `[modeByte]`. -/
 @[expose] def createContextString (modeByte : Byte) (suiteID : List Byte) : List Byte :=
   asciiBytes "OPRFV1-" ++ [modeByte] ++ asciiBytes "-" ++ suiteID
@@ -351,14 +349,14 @@ theorem frameFields_ne_of_length_ne {fs₁ fs₂ : List (List Byte)} {b₁ b₂ 
 /-- `createContextString` is jointly injective in the mode byte and ciphersuite identifier. -/
 theorem createContextString_injective {m₁ m₂ : Byte} {s₁ s₂ : List Byte}
     (h : createContextString m₁ s₁ = createContextString m₂ s₂) :
-    m₁ = m₂ ∧ s₁ = s₂ := by
-  simp only [createContextString, List.append_assoc, List.cons_append, List.nil_append] at h
-  have htail := List.append_cancel_left h
-  simp only [List.cons.injEq] at htail
-  exact ⟨htail.1, List.append_cancel_left htail.2⟩
+    m₁ = m₂ ∧ s₁ = s₂ :=
+  Prod.mk.inj ((Format.const (asciiBytes "OPRFV1-") ▸⧺ Format.byte ⧺
+    Format.const (asciiBytes "-") ▸⧺ Format.rawTail).encode_injective
+    (a₁ := (m₁, s₁)) (a₂ := (m₂, s₂))
+    (by simpa [createContextString, List.append_assoc] using h))
 
 /-- Standalone domain-separation tag kinds concatenated directly with `createContextString` in
-RFC 9497 (locator not verified). -/
+RFC 9497 (Sections 2.2.1–2.2.2, 3.2.1, and 4.1–4.5). -/
 inductive DomainTag where
   /-- `"HashToGroup-"` prefix for input-to-group hashing `H1`. -/
   | hashToGroup
@@ -378,67 +376,64 @@ inductive DomainTag where
   | .seed => asciiBytes "Seed-"
 
 /-- Standalone RFC 9497 domain-separation tag `tag.prefixBytes ++ createContextString modeByte
-suiteID` (locator not verified). -/
+suiteID` (Sections 2.2.1–2.2.2, 3.2.1, and 4.1–4.5). -/
 @[expose] def dst (tag : DomainTag) (modeByte : Byte) (suiteID : List Byte) : List Byte :=
   tag.prefixBytes ++ createContextString modeByte suiteID
 
-/-- RFC 9497 `HashToGroup` DST `"HashToGroup-" || contextString` (locator not verified). -/
+/-- RFC 9497 `HashToGroup` DST `"HashToGroup-" || contextString` (Sections 4.1–4.5). -/
 abbrev hashToGroupDST (modeByte : Byte) (suiteID : List Byte) : List Byte :=
   dst .hashToGroup modeByte suiteID
 
-/-- RFC 9497 `HashToScalar` DST `"HashToScalar-" || contextString` (locator not verified). -/
+/-- RFC 9497 `HashToScalar` DST `"HashToScalar-" || contextString` (Sections 4.1–4.5). -/
 abbrev hashToScalarDST (modeByte : Byte) (suiteID : List Byte) : List Byte :=
   dst .hashToScalar modeByte suiteID
 
-/-- RFC 9497 `DeriveKeyPair` DST `"DeriveKeyPair" || contextString` (locator not verified). -/
+/-- RFC 9497 `DeriveKeyPair` DST `"DeriveKeyPair" || contextString` (Section 3.2.1). -/
 abbrev deriveKeyPairDST (modeByte : Byte) (suiteID : List Byte) : List Byte :=
   dst .deriveKeyPair modeByte suiteID
 
-/-- RFC 9497 `Seed` DST `"Seed-" || contextString` (locator not verified). -/
+/-- RFC 9497 `Seed` DST `"Seed-" || contextString` (Sections 2.2.1–2.2.2). -/
 abbrev seedDST (modeByte : Byte) (suiteID : List Byte) : List Byte :=
   dst .seed modeByte suiteID
-
-/-- The four `DomainTag.prefixBytes` prefixes are pairwise prefix-free. -/
-private theorem prefixBytes_append_inj {t₁ t₂ : DomainTag} {a b : List Byte}
-    (h : t₁.prefixBytes ++ a = t₂.prefixBytes ++ b) :
-    t₁ = t₂ ∧ a = b := by
-  by_cases ht : t₁ = t₂
-  · subst ht
-    exact ⟨rfl, List.append_cancel_left h⟩
-  · exfalso
-    cases t₁ <;> cases t₂ <;> first | exact ht rfl | simp [DomainTag.prefixBytes, asciiBytes] at h
 
 /-- Joint cross-tag, cross-mode, and cross-ciphersuite collision-freedom of `dst`: any two distinct
 `(tag, modeByte, suiteID)` triples produce distinct DST byte lists. -/
 theorem dst_injective {t₁ t₂ : DomainTag} {m₁ m₂ : Byte} {s₁ s₂ : List Byte}
     (h : dst t₁ m₁ s₁ = dst t₂ m₂ s₂) :
     t₁ = t₂ ∧ m₁ = m₂ ∧ s₁ = s₂ := by
-  obtain ⟨ht, hctx⟩ := prefixBytes_append_inj h
-  exact ⟨ht, createContextString_injective hctx⟩
+  by_cases ht : t₁ = t₂
+  · exact ⟨ht, createContextString_injective (List.append_cancel_left (ht ▸ h))⟩
+  · let sorted : List DomainTag := [.deriveKeyPair, .hashToGroup, .hashToScalar, .seed]
+    let reg := DstRegistry.ofSorted (sorted.map fun t => ⟨"", t.prefixBytes⟩)
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem (by cases t₁ <;> simp [sorted] : t₁ ∈ sorted)
+    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem (by cases t₂ <;> simp [sorted] : t₂ ∈ sorted)
+    exact absurd h <| by
+      simpa [dst, reg] using reg.ne_of_idx_ne (i := i) (j := j)
+        (by simpa [reg] using hi) (by simpa [reg] using hj) (fun hij => ht (hij ▸ rfl)) _ _
 
 /-! #### Length-prefixed RFC 9497 hash transcripts -/
 
 /-- RFC 9497 `OPRF` / `VOPRF` `Finalize` hash input:
 `I2OSP(|input|, 2) || input || I2OSP(|unblinded|, 2) || unblinded || "Finalize"`
-(locator not verified). -/
+(Sections 3.3.1–3.3.2). -/
 @[expose] def finalizeInput (input unblinded : List Byte) : Option (List Byte) :=
   (frameFields [input, unblinded]).map (· ++ asciiBytes "Finalize")
 
 /-- RFC 9497 `POPRF` `Finalize` hash input:
 `I2OSP(|input|, 2) || input || I2OSP(|info|, 2) || info || I2OSP(|unblinded|, 2) || unblinded ||
-"Finalize"` (locator not verified). -/
+"Finalize"` (Section 3.3.3). -/
 @[expose] def poprfFinalizeInput (input info unblinded : List Byte) : Option (List Byte) :=
   (frameFields [input, info, unblinded]).map (· ++ asciiBytes "Finalize")
 
 /-- RFC 9497 `ComputeComposites` seed hash input:
-`I2OSP(|pkS|, 2) || pkS || I2OSP(|seedDST|, 2) || seedDST` (locator not verified). -/
+`I2OSP(|pkS|, 2) || pkS || I2OSP(|seedDST|, 2) || seedDST` (Sections 2.2.1–2.2.2). -/
 @[expose] def seedInput (pkS : List Byte) (modeByte : Byte) (suiteID : List Byte) :
     Option (List Byte) :=
   frameFields [pkS, seedDST modeByte suiteID]
 
 /-- RFC 9497 `ComputeComposites` per-element `HashToScalar` input:
 `I2OSP(|seed|, 2) || seed || I2OSP(index, 2) || I2OSP(|mi|, 2) || mi || I2OSP(|zi|, 2) || zi ||
-"Composite"` (locator not verified). -/
+"Composite"` (Sections 2.2.1–2.2.2). -/
 @[expose] def compositeInput (seed : List Byte) (index : ℕ) (mi zi : List Byte) :
     Option (List Byte) := do
   let pSeed ← lenPrefixed seed
@@ -448,19 +443,19 @@ theorem dst_injective {t₁ t₂ : DomainTag} {m₁ m₂ : Byte} {s₁ s₂ : Li
 
 /-- RFC 9497 `GenerateProof` / `VerifyProof` Fiat–Shamir challenge `HashToScalar` input:
 `I2OSP(|bm|, 2) || bm || I2OSP(|a0|, 2) || a0 || I2OSP(|a1|, 2) || a1 || I2OSP(|a2|, 2) || a2 ||
-I2OSP(|a3|, 2) || a3 || "Challenge"` (locator not verified). -/
+I2OSP(|a3|, 2) || a3 || "Challenge"` (Sections 2.2.1–2.2.2). -/
 @[expose] def challengeInput (bm a0 a1 a2 a3 : List Byte) : Option (List Byte) :=
   (frameFields [bm, a0, a1, a2, a3]).map (· ++ asciiBytes "Challenge")
 
 /-- RFC 9497 `POPRF` tweak `HashToScalar` input:
 `"Info" || I2OSP(|info|, 2) || info`, returning `none` when `65536 ≤ info.length`
-(locator not verified). -/
+(Section 3.3.3). -/
 @[expose] def framedInfo (info : List Byte) : Option (List Byte) :=
   (lenPrefixed info).map (asciiBytes "Info" ++ ·)
 
 /-- RFC 9497 `DeriveKeyPair` `HashToScalar` input:
 `seed || I2OSP(|info|, 2) || info || I2OSP(counter, 1)`, returning `none` when
-`65536 ≤ info.length` (locator not verified). -/
+`65536 ≤ info.length` (Section 3.2.1). -/
 @[expose] def deriveKeyPairInput (seed info : List Byte) (counter : Byte) : Option (List Byte) :=
   (lenPrefixed info).map fun pInfo => seed ++ pInfo ++ [counter]
 
@@ -489,25 +484,8 @@ and `zi` all have length `< 65536`. -/
 @[simp, scoped grind =] theorem compositeInput_isSome_iff {seed mi zi : List Byte} {index : ℕ} :
     (compositeInput seed index mi zi).isSome ↔
       seed.length < 65536 ∧ index < 65536 ∧ mi.length < 65536 ∧ zi.length < 65536 := by
-  constructor
-  · intro h
-    obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp h
-    simp only [compositeInput, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at ht
-    obtain ⟨ps, hps, pi, hpi, pp, hpp, _⟩ := ht
-    have hpair := frameFields_isSome_iff.mp (Option.isSome_iff_exists.mpr ⟨pp, hpp⟩)
-    exact ⟨lenPrefixed_isSome_iff.mp (Option.isSome_iff_exists.mpr ⟨ps, hps⟩),
-      by simpa using i2osp_isSome_iff.mp (Option.isSome_iff_exists.mpr ⟨pi, hpi⟩),
-      hpair mi (by simp), hpair zi (by simp)⟩
-  · rintro ⟨hseed, hidx, hmi, hzi⟩
-    obtain ⟨ps, hps⟩ := Option.isSome_iff_exists.mp (lenPrefixed_isSome_iff.mpr hseed)
-    obtain ⟨pi, hpi⟩ :=
-      Option.isSome_iff_exists.mp ((i2osp_isSome_iff (len := 2) (n := index)).mpr hidx)
-    have hpair_some : (frameFields [mi, zi]).isSome := by
-      simp [hmi, hzi]
-    obtain ⟨pp, hpp⟩ := Option.isSome_iff_exists.mp hpair_some
-    exact Option.isSome_iff_exists.mpr
-      ⟨ps ++ pi ++ pp ++ asciiBytes "Composite", by simp [compositeInput, hps, hpi, hpp]⟩
+  simp [compositeInput, frameFields, lenPrefixed, Option.isSome_iff_exists,
+    Option.bind_eq_some_iff, i2osp_eq_some_iff, and_assoc]
 
 /-- `challengeInput bm a0 a1 a2 a3` succeeds if and only if all five inputs have length
 `< 65536`. -/
@@ -571,16 +549,17 @@ theorem compositeInput_injective {seed₁ mi₁ zi₁ seed₂ mi₂ zi₂ t : Li
     (h₁ : compositeInput seed₁ idx₁ mi₁ zi₁ = some t)
     (h₂ : compositeInput seed₂ idx₂ mi₂ zi₂ = some t) :
     seed₁ = seed₂ ∧ idx₁ = idx₂ ∧ mi₁ = mi₂ ∧ zi₁ = zi₂ := by
-  simp only [compositeInput, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-    Option.some.injEq] at h₁ h₂
-  obtain ⟨ps₁, hps₁, pi₁, hpi₁, pp₁, hpp₁, rfl⟩ := h₁
-  obtain ⟨ps₂, hps₂, pi₂, hpi₂, pp₂, hpp₂, heq⟩ := h₂
-  simp only [List.append_assoc] at heq
-  obtain ⟨hseed, hrest₁⟩ := lenPrefixed_append_inj hps₂ hps₁ heq
-  obtain ⟨hidx, hrest₂⟩ := i2osp_append_inj hpi₂ hpi₁ hrest₁
-  obtain ⟨hpair, _⟩ := frameFields_append_inj hpp₂ hpp₁ rfl hrest₂
-  simp only [List.cons.injEq, and_true] at hpair
-  exact ⟨hseed.symm, hidx.symm, hpair.1.symm, hpair.2.symm⟩
+  simp only [compositeInput, frameFields, lenPrefixed, Option.bind_eq_bind, Option.pure_def,
+    Option.bind_eq_some_iff, Option.map_eq_some_iff, i2osp_eq_some_iff, Option.some.injEq,
+    and_assoc, exists_and_left, exists_eq_left, exists_eq_left'] at h₁ h₂
+  rcases h₁ with ⟨hs₁, hi₁, ⟨hm₁, hz₁, rfl⟩⟩
+  rcases h₂ with ⟨hs₂, hi₂, ⟨hm₂, hz₂, heq⟩⟩
+  have h := (Format.lp 2 ⧺ Format.u16 ⧺ Format.lp 2 ⧺ Format.lp 2 ⧺
+      Format.const (asciiBytes "Composite")).encode_injective
+    (a₁ := (⟨seed₁, hs₁⟩, ⟨idx₁, hi₁⟩, ⟨mi₁, hm₁⟩, ⟨zi₁, hz₁⟩, ()))
+    (a₂ := (⟨seed₂, hs₂⟩, ⟨idx₂, hi₂⟩, ⟨mi₂, hm₂⟩, ⟨zi₂, hz₂⟩, ()))
+    (by simpa [List.append_assoc] using heq.symm)
+  simpa using h
 
 /-- `challengeInput` is jointly injective in all five serialized group elements. -/
 theorem challengeInput_injective
@@ -605,9 +584,9 @@ theorem compositeInput_ne_challengeInput
     Option.some.injEq] at h₁
   obtain ⟨ps, _, pi, _, pp, _, rfl⟩ := h₁
   obtain ⟨bc, _, heq⟩ := Option.map_eq_some_iff.mp h₂
-  have hrev := congrArg List.reverse heq
-  simp only [List.reverse_append, asciiBytes] at hrev
-  simp at hrev
+  exact append_ne_of_prefixDisjoint (a := (asciiBytes "Challenge").reverse)
+    (b := (asciiBytes "Composite").reverse) (by decide +kernel) _ _
+    (by simpa only [List.reverse_append, List.append_assoc] using congrArg List.reverse heq)
 
 /-- Round-trip deserialization for `framedInfo`: stripping the 4-byte `"Info"` prefix and calling
 `parseLenPrefixed` recovers `info` and any trailing bytes `rest`. -/
@@ -656,17 +635,13 @@ private theorem length_eq_of_framedInfo_eq_lenPrefixed_append {info x px rest t 
     (h₁ : framedInfo info = some t) (h₂ : lenPrefixed x = some px)
     (heq : px ++ rest = t) : x.length = 0x496e := by
   obtain ⟨pInfo, _, rfl⟩ := Option.map_eq_some_iff.mp h₁
-  obtain ⟨hdr, hhdr, rfl⟩ := Option.map_eq_some_iff.mp h₂
-  have hlen : hdr.length = 2 := i2osp_length hhdr
-  match hdr, hlen, hhdr with
-  | [b₀, b₁], _, hhdr =>
-    have hinfo : asciiBytes "Info" = [0x49, 0x6e, 0x66, 0x6f] := by decide
-    have htake := congrArg (List.take 2) heq
-    rw [hinfo] at htake
-    simp only [List.cons_append, List.nil_append, List.take_succ_cons, List.take_zero] at htake
-    have hos := os2ip_i2osp hhdr
-    rw [htake] at hos
-    exact hos.symm.trans (by decide)
+  simp only [lenPrefixed, Option.map_eq_some_iff, i2osp_eq_some_iff, and_assoc, exists_and_left,
+    exists_eq_left] at h₂
+  rcases h₂ with ⟨hx, rfl⟩
+  have hinfo : asciiBytes "Info" = (natToFixedBytesBE 2 0x496e).toList ++ asciiBytes "fo" := by
+    decide +kernel
+  exact congrArg Fin.val (Format.u16.encode_append_inj (x := ⟨x.length, hx⟩)
+    (y := ⟨0x496e, by decide⟩) (by simpa [hinfo, List.append_assoc] using heq)).1
 
 /-- A `POPRF` `framedInfo` transcript can never collide with a `compositeInput` transcript under
 the shared `HashToScalar` oracle whenever `seed.length ≠ 0x496e` (`18798`, the 2-byte big-endian
@@ -697,7 +672,7 @@ theorem framedInfo_ne_challengeInput {info bm a0 a1 a2 a3 t : List Byte}
 
 /-! ### The five ciphersuites of RFC 9497 -/
 
-/-- The five ciphersuites of RFC 9497 (locator not verified). -/
+/-- The five ciphersuites of RFC 9497 (Sections 4.1–4.5). -/
 inductive Ciphersuite where
   /-- `OPRF(P-256, SHA-256)` (`"P256-SHA256"`). -/
   | p256Sha256
@@ -711,8 +686,8 @@ inductive Ciphersuite where
   | decaf448Shake256
   deriving DecidableEq, Repr
 
-/-- Wire-level parameter record for an RFC 9497 ciphersuite (locator not verified), using RFC 9497's
-parameter names `Ne`, `Ns`, and `Nh`. -/
+/-- Wire-level parameter record for an RFC 9497 ciphersuite (Sections 2, 2.1, and 4), using
+RFC 9497's parameter names `Ne`, `Ns`, and `Nh`. -/
 structure CiphersuiteParams where
   /-- ASCII ciphersuite identifier embedded in `createContextString`. -/
   suiteID : String
@@ -728,39 +703,35 @@ structure CiphersuiteParams where
 @[expose] def CiphersuiteParams.suiteIDBytes (p : CiphersuiteParams) : List Byte :=
   asciiBytes p.suiteID
 
-/-- RFC 9497 parameters for `OPRF(P-256, SHA-256)` (SEC 1 compressed points; locator not
-verified). -/
+/-- RFC 9497 parameters for `OPRF(P-256, SHA-256)` (Section 4.3; SEC 1 compressed points). -/
 @[expose] def p256Sha256 : CiphersuiteParams where
   suiteID := "P256-SHA256"
   Ne := 33
   Ns := 32
   Nh := 32
 
-/-- RFC 9497 parameters for `OPRF(P-384, SHA-384)` (SEC 1 compressed points; locator not
-verified). -/
+/-- RFC 9497 parameters for `OPRF(P-384, SHA-384)` (Section 4.4; SEC 1 compressed points). -/
 @[expose] def p384Sha384 : CiphersuiteParams where
   suiteID := "P384-SHA384"
   Ne := 49
   Ns := 48
   Nh := 48
 
-/-- RFC 9497 parameters for `OPRF(P-521, SHA-512)` (SEC 1 compressed points; locator not
-verified). -/
+/-- RFC 9497 parameters for `OPRF(P-521, SHA-512)` (Section 4.5; SEC 1 compressed points). -/
 @[expose] def p521Sha512 : CiphersuiteParams where
   suiteID := "P521-SHA512"
   Ne := 67
   Ns := 66
   Nh := 64
 
-/-- RFC 9497 parameters for `OPRF(ristretto255, SHA-512)` (locator not verified). -/
+/-- RFC 9497 parameters for `OPRF(ristretto255, SHA-512)` (Section 4.1). -/
 @[expose] def ristretto255Sha512 : CiphersuiteParams where
   suiteID := "ristretto255-SHA512"
   Ne := 32
   Ns := 32
   Nh := 64
 
-/-- RFC 9497 parameters for `OPRF(decaf448, SHAKE256)` (64-byte `SHAKE256` output; locator not
-verified). -/
+/-- RFC 9497 parameters for `OPRF(decaf448, SHAKE256)` (Section 4.2; 64-byte `SHAKE256` output). -/
 @[expose] def decaf448Shake256 : CiphersuiteParams where
   suiteID := "decaf448-SHAKE256"
   Ne := 56

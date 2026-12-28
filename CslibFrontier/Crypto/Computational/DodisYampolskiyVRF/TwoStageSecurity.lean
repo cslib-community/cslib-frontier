@@ -19,7 +19,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -531,11 +531,9 @@ private lemma runState_dyVrfSimOracle_true {α : Type} (P : PairingGroupFamily) 
         (dyVrfSimOracle P B d xGuess r powersWords)).run true)).bind k = PMF.pure false := by
   induction prog using ProbOracleComp.induction with
   | pure a =>
-    simp only [ProbOracleComp.runState_pure, StateT.run_pure, ProbComp.eval_pure, PMF.pure_bind,
-      hk]
+    simp only [rhl_inline, hk]
   | sample_bind m cont ih =>
-    simp only [ProbOracleComp.runState_bind, ProbOracleComp.runState_sample, StateT.run_bind,
-      StateT.run_lift, bind_assoc, pure_bind, ProbComp.eval_bind, PMF.bind_bind]
+    simp only [rhl_inline]
     simp_rw [ih]
     exact PMF.bind_const _ _
   | query_bind req cont ih =>
@@ -569,13 +567,10 @@ private lemma runGuard_adaptFunctionOracle_eq_runState_sim {α : Type} (P : Pair
   change _ = (ProbComp.eval (VRF.runGuard xStarD O (adaptFunctionOracle P d B prog))).bind _
   induction prog using ProbOracleComp.induction with
   | pure a =>
-    simp only [ProbOracleComp.runState_pure, StateT.run_pure, adaptFunctionOracle,
-      OracleComp.interpret_pure, VRF.runGuard, OptionT.run_pure, ProbComp.eval_pure,
-      PMF.pure_bind, Bool.false_eq_true, ↓reduceIte, Option.elim_some]
+    simp only [adaptFunctionOracle, OracleComp.interpret_pure, VRF.runGuard, OptionT.run_pure,
+      Bool.false_eq_true, ↓reduceIte, Option.elim_some, rhl_inline]
   | sample_bind m cont ih =>
-    simp only [ProbOracleComp.runState_bind, ProbOracleComp.runState_sample, StateT.run_bind,
-      StateT.run_lift, bind_assoc, pure_bind, adaptFunctionOracle_sample_bind,
-      VRF.runGuard_sample_unifFin_bind, ProbComp.eval_bind, PMF.bind_bind]
+    simp only [adaptFunctionOracle_sample_bind, VRF.runGuard_sample_unifFin_bind, rhl_inline]
     exact congrArg _ (funext ih)
   | query_bind req cont ih =>
     rcases req with ⟨⟨⟩, reqBits⟩
@@ -692,8 +687,7 @@ private lemma eval_dyWordSelectiveBody_eq (P : PairingGroupFamily) (B xStar : �
       ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map, Function.comp_def]
     refine PMF.bind_congr_on_support _ _ _ fun r hr => ?_
     have hrne := P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp x.secParam x.groupParameters hr
-    simp only [hrne, ↓reduceDIte, Units.val_mk0, dyWordSelectiveSimWithR, ProbComp.eval_bind,
-      ProbComp.eval_pure]
+    simp only [hrne, ↓reduceDIte, Units.val_mk0, dyWordSelectiveSimWithR, rhl_inline]
     obtain ⟨hpk, hy, horacle⟩ := sim_words_match_typed P (B := B) x (r := r) hBq hx
     rw [hpk, hy]
     exact runWithout_adaptFunctionOracle_eq_runState_sim P x.groupParameters hBq hx r _ _
@@ -873,8 +867,7 @@ private lemma isPPTOn_dyWordSelectiveSimWithR (P : PairingGroupFamily) {B : ℕ 
     (by realize_ppt)
   exact (hrun.map (f := fun p : Bool × Bool => if p.2 then false else p.1)
     (by realize_ppt)).congr fun c => by
-      simp only [dyWordSelectiveSimWithR, ProbComp.eval_map, ProbComp.eval_bind,
-        ProbComp.eval_pure, ← PMF.bind_pure_comp, Function.comp_def]
+      simp only [dyWordSelectiveSimWithR, rhl_inline, ← PMF.bind_pure_comp]
 
 /-- `dyWordSelectiveToQDBDHI P B xStar A` is uniform strict PPT whenever `B` is computable in
 polynomial time in unary, `xStar` is computable in polynomial time in binary, and `A` satisfies
@@ -922,8 +915,7 @@ private lemma isPPTOn_dyWordAdaptiveSimWithR (P : PairingGroupFamily) {B : ℕ �
     refine IsPPTOn.cond (by realize_ppt) (by realize_ppt) ?_
     exact (hphase2Run.map (f := fun p : Bool × Bool => if p.2 then false else p.1)
       (by realize_ppt)).congr fun p => by
-        simp only [ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
-          ← PMF.bind_pure_comp, Function.comp_def]
+        simp only [rhl_inline, ← PMF.bind_pure_comp]
   exact IsPPTOn.bind_with hphase1 hphase2
 
 /-- `dyWordAdaptiveToQDBDHI P B A` is uniform strict PPT whenever `B` is computable in polynomial
@@ -972,13 +964,10 @@ private lemma runState_dyVrfOracle_eq_runLogged {α : Type} (P : PairingGroupFam
   intro g₀' skW pkW skT
   induction prog using ProbOracleComp.induction generalizing qs qsD with
   | pure a =>
-    simp only [ProbOracleComp.runState_pure, StateT.run_pure, adaptFunctionOracle,
-      OracleComp.interpret_pure, VRF.runLogged, ProbComp.eval_pure, PMF.pure_bind]
+    simp only [adaptFunctionOracle, OracleComp.interpret_pure, VRF.runLogged, rhl_inline]
     exact hf a qs qsD hqs
   | sample_bind m cont ih =>
-    simp only [ProbOracleComp.runState_bind, ProbOracleComp.runState_sample, StateT.run_bind,
-      StateT.run_lift, bind_assoc, pure_bind, adaptFunctionOracle_sample_bind,
-      VRF.runLogged, ProbComp.eval_bind, PMF.bind_bind]
+    simp only [adaptFunctionOracle_sample_bind, VRF.runLogged, rhl_inline]
     exact congrArg _ (funext fun i => ih i qs qsD hqs)
   | query_bind req cont ih =>
     rcases req with ⟨⟨⟩, reqBits⟩
@@ -986,24 +975,43 @@ private lemma runState_dyVrfOracle_eq_runLogged {α : Type} (P : PairingGroupFam
       adaptFunctionOracle_query_bind]
     dsimp only [StateT.run, dyVrfOracle]
     by_cases hlt : ofBits reqBits < B
-    · have hne : s + (ofBits reqBits : ZMod (P.G₀.order d)) ≠ 0 := hnobad _ hlt
+    · have hltq : ofBits reqBits < P.G₀.order d := lt_of_lt_of_le hlt hBq
+      have hs0 : s ≠ 0 := by simpa using hnobad 0 (Nat.zero_lt_of_lt hlt)
+      have hne : s + (ofBits reqBits : ZMod (P.G₀.order d)) ≠ 0 := hnobad _ hlt
       have hev := dyWordEvalWithProof_eq_evalWithProof P d skW g₀'
         (P.G₁.encode d (s • P.G₁.generator d)) (ofBits reqBits)
       rw [show (skW.secretExp : ZMod (P.G₀.order d)) = s from ZMod.natCast_zmod_val s] at hev
-      simp only [Params.evalWithProof, hne, ↓reduceIte, Option.map_some] at hev
+      simp only [hltq, ne_eq, hs0, not_false_eq_true, and_self, ↓reduceIte,
+        Params.evalWithProof, hne, Option.map_some] at hev
       have hqs' : ∀ x (hx : x < B), x ∈ ofBits reqBits :: qs ↔
           ⟨(x : ZMod (P.G₀.order d)), mem_dyDomain_of_lt hx⟩ ∈
             ⟨(ofBits reqBits : ZMod (P.G₀.order d)), mem_dyDomain_of_lt hlt⟩ :: qsD := by
         intro x hx
         simp only [List.mem_cons, Subtype.mk.injEq, natCast_eq_iff_of_lt hBq hx hlt, hqs x hx]
       rw [VRF.runLogged]
-      simp only [hlt, ↓reduceIte, ↓reduceDIte, pkW, hev, ProbOracleComp.runState_bind,
-        ProbOracleComp.runState_query, StateT.run_bind]
+      simp only [hlt, hltq, decide_true, Bool.and_self, ↓reduceIte, ↓reduceDIte, pkW, hev,
+        ProbOracleComp.runState_bind, ProbOracleComp.runState_query, StateT.run_bind]
       dsimp only [StateT.run, dyVRFOn, dyVRF, dyParams]
       rw [pure_bind, pure_bind]
       exact ih _ (ofBits reqBits :: qs) _ hqs'
-    · simp only [hlt, ↓reduceIte, ↓reduceDIte, pure_bind]
+    · simp only [hlt, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, ↓reduceDIte,
+        pure_bind]
       exact ih [] qs qsD hqs
+
+private lemma toZModUnit_natCast_spec {q : ℕ} (hq : q.Prime) {rRaw : ℕ} (hlt : rRaw < q) :
+    letI : Fact q.Prime := ⟨hq⟩
+    ((toZModUnit (rRaw : ZMod q) : ZMod q)).val = (if rRaw = 0 then 1 else rRaw) ∧
+      ((if rRaw = 0 then 1 else rRaw : ℕ) : ZMod q) = (toZModUnit (rRaw : ZMod q) : ZMod q) := by
+  let _ : Fact q.Prime := ⟨hq⟩
+  by_cases h0 : rRaw = 0
+  · subst h0
+    have h1 : (1 : ZMod q).val = 1 := by
+      rw [← Nat.cast_one, ZMod.val_natCast, Nat.mod_eq_of_lt hq.one_lt]
+    simp [toZModUnit, h1]
+  · have hne : (rRaw : ZMod q) ≠ 0 := fun hz =>
+      h0 (Nat.eq_zero_of_dvd_of_lt ((ZMod.natCast_eq_zero_iff _ _).mp hz) hlt)
+    have hval : (rRaw : ZMod q).val = rRaw := by rw [ZMod.val_natCast, Nat.mod_eq_of_lt hlt]
+    simp [h0, toZModUnit, hne, hval]
 
 private lemma eval_dyWordKeyGen_bind_eq (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
     (k : WordKeyPair → Game) :
@@ -1012,29 +1020,20 @@ private lemma eval_dyWordKeyGen_bind_eq (P : PairingGroupFamily) (n : ℕ) (d : 
       (ProbComp.eval (P.G₀.sampleExp n d)).bind fun δRaw =>
         (ProbComp.eval (P.G₀.sampleExp n d)).bind fun sRaw =>
           let r := toZModUnit (δRaw : ZMod (P.G₀.order d))
-          let s : ZMod (P.G₀.order d) := (sRaw : ZMod (P.G₀.order d))
+          let s : ZMod (P.G₀.order d) :=
+            (toZModUnit (sRaw : ZMod (P.G₀.order d)) : ZMod (P.G₀.order d))
           k ⟨⟨(r : ZMod (P.G₀.order d)).val, s.val⟩,
             ⟨P.G₀.encode d ((r : ZMod (P.G₀.order d)) • P.G₀.generator d),
              P.G₁.encode d (s • P.G₁.generator d)⟩⟩ := by
   let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  let q := P.G₀.order d
   simp only [dyWordKeyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
   refine PMF.bind_congr_on_support _ _ _ fun δRaw hδ =>
     PMF.bind_congr_on_support _ _ _ fun sRaw hs => ?_
-  have hδlt := P.G₀.lt_order_of_mem_support_sampleExp hδ
-  have hslt := P.G₀.lt_order_of_mem_support_sampleExp hs
-  have hval2 : (sRaw : ZMod q).val = sRaw := by rw [ZMod.val_natCast, Nat.mod_eq_of_lt hslt]
-  have h1 : (1 : ZMod q).val = 1 := by
-    rw [← Nat.cast_one, ZMod.val_natCast, Nat.mod_eq_of_lt (P.G₀.prime_order d).one_lt]
-  by_cases h0 : δRaw = 0
-  · subst h0
-    simp only [↓reduceIte, Nat.cast_zero, toZModUnit, ↓reduceDIte, Units.val_one, h1, hval2,
-      P.G₀.smul_encode, P.G₁.smul_encode, Nat.cast_one]
-  · have hne : (δRaw : ZMod q) ≠ 0 := fun hz =>
-      h0 (Nat.eq_zero_of_dvd_of_lt ((ZMod.natCast_eq_zero_iff _ _).mp hz) hδlt)
-    have hval1 : (δRaw : ZMod q).val = δRaw := by rw [ZMod.val_natCast, Nat.mod_eq_of_lt hδlt]
-    simp only [h0, ↓reduceIte, toZModUnit, hne, ↓reduceDIte, Units.val_mk0, hval1, hval2,
-      P.G₀.smul_encode, P.G₁.smul_encode]
+  obtain ⟨hval1, hcast1⟩ :=
+    toZModUnit_natCast_spec (P.G₀.prime_order d) (P.G₀.lt_order_of_mem_support_sampleExp hδ)
+  obtain ⟨hval2, hcast2⟩ :=
+    toZModUnit_natCast_spec (P.G₀.prime_order d) (P.G₀.lt_order_of_mem_support_sampleExp hs)
+  simp only [P.G₀.smul_encode, P.G₁.smul_encode, hval1, hval2, hcast1, hcast2]
 
 private lemma advantage_dyWordKeyGen_eq_uniform_units (P : PairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) (k : (ZMod (P.G₀.order d))ˣ → ZMod (P.G₀.order d) → Game) :
@@ -1109,7 +1108,7 @@ private lemma bind_challengeWord_eq_bind_target (P : PairingGroupFamily) (d : P.
     exact PMF.uniformOfFintype_bind_bijective hbij fun β => h (β • P.GT.generator d)
 
 private lemma advantage_dyWordKeyGen_vs_typed_keyGen (P : PairingGroupFamily)
-    (B n : ℕ) (d : P.G₀.Desc)
+    (B n : ℕ) (hpos : 0 < B) (d : P.G₀.Desc)
     (bodyW : WordKeyPair → Game)
     (bodyT : (ZMod (P.G₀.order d))ˣ → ZMod (P.G₀.order d) → Game)
     (hmatch : ∀ (r : (ZMod (P.G₀.order d))ˣ) (s : ZMod (P.G₀.order d)),
@@ -1122,29 +1121,36 @@ private lemma advantage_dyWordKeyGen_vs_typed_keyGen (P : PairingGroupFamily)
       ((PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ).bind fun r =>
         (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun s => bodyT r s) ≤
       2 / 2 ^ n + ((B : ℝ≥0) + 1) * (P.G₀.order d : ℝ≥0)⁻¹ := by
+  let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   let q := P.G₀.order d
   rw [eval_dyWordKeyGen_bind_eq]
   have h1 := advantage_dyWordKeyGen_eq_uniform_units P n d (fun r s =>
-    bodyW ⟨⟨(r : ZMod q).val, s.val⟩,
-      ⟨P.G₀.encode d ((r : ZMod q) • P.G₀.generator d), P.G₁.encode d (s • P.G₁.generator d)⟩⟩)
+    let s' : ZMod q := (toZModUnit s : ZMod q)
+    bodyW ⟨⟨(r : ZMod q).val, s'.val⟩,
+      ⟨P.G₀.encode d ((r : ZMod q) • P.G₀.generator d), P.G₁.encode d (s' • P.G₁.generator d)⟩⟩)
   let bad : Finset (ZMod q) := (Finset.range B).image fun j : ℕ => -(j : ZMod q)
   have h2 :
       Game.advantage
         ((PMF.uniformOfFintype (ZMod q)ˣ).bind fun r =>
           (PMF.uniformOfFintype (ZMod q)).bind fun s =>
-            bodyW ⟨⟨(r : ZMod q).val, s.val⟩,
+            let s' : ZMod q := (toZModUnit s : ZMod q)
+            bodyW ⟨⟨(r : ZMod q).val, s'.val⟩,
               ⟨P.G₀.encode d ((r : ZMod q) • P.G₀.generator d),
-               P.G₁.encode d (s • P.G₁.generator d)⟩⟩)
+               P.G₁.encode d (s' • P.G₁.generator d)⟩⟩)
         ((PMF.uniformOfFintype (ZMod q)ˣ).bind fun r =>
           (PMF.uniformOfFintype (ZMod q)).bind fun s => bodyT r s) ≤
         (B : ℝ≥0) * (q : ℝ≥0)⁻¹ := by
     refine Game.advantage_bind_le_nnreal _ _ _ fun r =>
-      (Game.advantage_bind_uniformOfFintype_of_notMem_le bad _ _ fun s hs =>
-        hmatch r s fun j hj h0 => hs (Finset.mem_image.mpr
-          ⟨j, Finset.mem_range.mpr hj, (eq_neg_of_add_eq_zero_left h0).symm⟩)).trans ?_
-    rw [ZMod.card, div_eq_mul_inv]
-    exact mul_le_mul_of_nonneg_right
-      (Nat.cast_le.mpr (Finset.card_image_le.trans (by simp))) zero_le
+      (Game.advantage_bind_uniformOfFintype_of_notMem_le bad _ _ fun s hs => ?_).trans ?_
+    · have hnobad : ∀ j < B, s + (j : ZMod q) ≠ 0 := fun j hj h0 =>
+        hs (Finset.mem_image.mpr ⟨j, Finset.mem_range.mpr hj, (eq_neg_of_add_eq_zero_left h0).symm⟩)
+      have hs0 : s ≠ 0 := by simpa using hnobad 0 hpos
+      dsimp only
+      rw [show (toZModUnit s : ZMod q) = s from by simp [toZModUnit, hs0]]
+      exact hmatch r s hnobad
+    · rw [ZMod.card, div_eq_mul_inv]
+      exact mul_le_mul_of_nonneg_right
+        (Nat.cast_le.mpr (Finset.card_image_le.trans (by simp))) zero_le
   exact (Game.advantage_triangle _ _ _).trans ((add_le_add h1 h2).trans_eq (by ring))
 
 private lemma pure_and_decide_congr (b : Bool) {p : Prop} {d₁ d₂ : Decidable p} :
@@ -1169,12 +1175,16 @@ private lemma dyWordSelective_vs_typed_per_desc (P : PairingGroupFamily)
     ↓reduceIte, VRF.selectiveGame, VRF.selectiveExperiment, dyVRFOn, dyVRF, ProbComp.eval_bind,
     ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
   simp_rw [eval_wordChallenge_run P d isRandom]
-  refine advantage_dyWordKeyGen_vs_typed_keyGen P (B n) n d _ _ fun r s hnobad => ?_
+  refine advantage_dyWordKeyGen_vs_typed_keyGen P (B n) n (Nat.zero_lt_of_lt hx) d _ _
+    fun r s hnobad => ?_
   let g₀' := (r : ZMod (P.G₀.order d)) • P.G₀.generator d
+  have hxq : xStar n < P.G₀.order d := lt_of_lt_of_le hx hBq
+  have hs0 : s ≠ 0 := by simpa using hnobad 0 (Nat.zero_lt_of_lt hx)
   have hev := dyWordEvalWithProof_eq_evalWithProof P d ⟨(r : ZMod (P.G₀.order d)).val, s.val⟩ g₀'
     (P.G₁.encode d (s • P.G₁.generator d)) (xStar n)
   rw [ZMod.natCast_zmod_val s] at hev
-  simp only [Params.evalWithProof, hnobad _ hx, ↓reduceIte, Option.map_some] at hev
+  simp only [hxq, ne_eq, hs0, not_false_eq_true, and_self, ↓reduceIte,
+    Params.evalWithProof, hnobad _ hx, Option.map_some] at hev
   dsimp only
   rw [hev, show ∀ (f : P.GT.Carrier d → ProbComp Bool) (y : P.GT.Carrier d),
       ProbComp.eval (if isRandom then (ProbComp.uniform (P.GT.Carrier d) >>= f)
@@ -1229,18 +1239,20 @@ private lemma dyWordAdaptive_step_match (P : PairingGroupFamily)
   let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   intro q D g₀' skW pkW skT
   by_cases hlt : choice.xStar < B n
-  · have hev := dyWordEvalWithProof_eq_evalWithProof P d skW g₀'
+  · have hltq : choice.xStar < P.G₀.order d := lt_of_lt_of_le hlt hBq
+    have hs0 : s ≠ 0 := by simpa using hnobad 0 hpos
+    have hev := dyWordEvalWithProof_eq_evalWithProof P d skW g₀'
       (P.G₁.encode d (s • P.G₁.generator d)) choice.xStar
     rw [show (skW.secretExp : ZMod q) = s from ZMod.natCast_zmod_val s] at hev
-    simp only [hlt, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ↓reduceDIte,
-      Params.evalWithProof, hnobad _ hlt, Option.map_some] at hev ⊢
+    simp only [hlt, hltq, ne_eq, hs0, not_false_eq_true, and_self, decide_true, Bool.not_true,
+      Bool.false_eq_true, ↓reduceIte, ↓reduceDIte, Params.evalWithProof, hnobad _ hlt,
+      Option.map_some] at hev ⊢
     rw [hev]
     exact bind_challengeWord_eq_bind_target P d isRandom _ _ _ fun yStar =>
       runState_dyVrfOracle_eq_runLogged P d hBq r s hnobad _ qs₁ qs₁D hqs₁ _ _
         (fun _ _ _ hlog => by simp [hlog choice.xStar hlt])
   · simp only [hlt, decide_false, Bool.not_false, ↓reduceIte, ↓reduceDIte,
-      typedAdaptiveAdversary, VRF.runLogged, ProbOracleComp.runState_pure, StateT.run_pure,
-      ProbComp.eval_pure, PMF.pure_bind, Bool.false_and]
+      typedAdaptiveAdversary, VRF.runLogged, Bool.false_and, rhl_inline]
     cases isRandom <;> simp [PMF.bind_const]
 
 private lemma dyWordAdaptive_vs_typed_per_desc (P : PairingGroupFamily)
@@ -1256,7 +1268,7 @@ private lemma dyWordAdaptive_vs_typed_per_desc (P : PairingGroupFamily)
   let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   simp only [dyWordAdaptiveExperiment, VRF.adaptiveGame, VRF.adaptiveExperiment, dyVRFOn, dyVRF,
     ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-  refine advantage_dyWordKeyGen_vs_typed_keyGen P (B n) n d _ _ fun r s hnobad => ?_
+  refine advantage_dyWordKeyGen_vs_typed_keyGen P (B n) n hpos d _ _ fun r s hnobad => ?_
   dsimp only
   rw [eval_runLogged_typedAdaptiveAdversary_phase1_bind]
   refine runState_dyVrfOracle_eq_runLogged P d hBq r s hnobad _ [] [] (fun _ _ => by simp) _ _
@@ -1265,11 +1277,9 @@ private lemma dyWordAdaptive_vs_typed_per_desc (P : PairingGroupFamily)
   simp only [ProbComp.eval_bind, ProbComp.eval_pure]
   rw [dyWordAdaptive_step_match P B isRandom A n d hpos hBq r s hnobad choice qs₁ qs₁D hqs₁]
   cases isRandom
-  · simp only [Bool.false_eq_true, ↓reduceIte, dyVRFOn, dyVRF, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.pure_bind]
+  · simp only [Bool.false_eq_true, ↓reduceIte, dyVRFOn, dyVRF, rhl_inline]
     exact congrArg _ (funext fun ⟨b, _⟩ => pure_and_decide_congr b)
-  · simp only [↓reduceIte, dyVRFOn, dyVRF, ProbComp.eval_bind, ProbComp.eval_pure,
-      ProbComp.eval_uniform]
+  · simp only [↓reduceIte, dyVRFOn, dyVRF, ProbComp.eval_uniform, rhl_inline]
     exact congrArg _ (funext fun _ => congrArg _ (funext fun ⟨b, _⟩ => pure_and_decide_congr b))
 
 /-! ### Concrete single-parameter bounds and asymptotic `QDBDHI` headlines -/
@@ -1380,10 +1390,10 @@ private lemma qDbdhi_dyWordAdaptive_per_desc_true (P : PairingGroupFamily) {B de
     refine congrArg (fun g : Game => g true) ?_
     cases b <;> (
       simp only [qDbdhiWorld, Bool.false_eq_true, ↓reduceIte, qDbdhiRealGame, qDbdhiRandomGame,
-        dyWordAdaptiveToQDBDHI, hpos, hBq, and_self, ↓reduceDIte, ProbComp.eval_bind,
-        PMF.monad_bind_eq_bind, PMF.pure_bind]
-      pmf_swap
-      split_ifs <;> simp [PMF.bind_const])
+        dyWordAdaptiveToQDBDHI, hpos, hBq, and_self, ↓reduceDIte, rhl_inline]
+      rhl_swap left xGuess to_front
+      refine congrArg (PMF.bind _) (funext fun i => ?_)
+      split_ifs <;> simp only [rhl_inline, PMF.bind_const])
   · cases b <;>
       simp [qDbdhiWorld, hBq, qDbdhiRealGame, qDbdhiRandomGame, dyWordAdaptiveToQDBDHI]
 

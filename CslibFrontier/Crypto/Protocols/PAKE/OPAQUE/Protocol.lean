@@ -32,7 +32,8 @@ over an additive prime-order `ZMod q`-module `G`, directly consuming the merged 
   (`finalizeRegistration_eq_some`) and end-to-end honest-run session-key and export-key agreement
   (`opaque_honest_key_agreement`) directly invoking `RFC9497.finalize_blindEvaluate_eq_evaluate`,
   together with exact abort characterizations for zero OPRF/DH elements, tampered envelopes, wrong
-  `serverMac`, wrong `clientMac`, and wrong client passwords.
+  `serverMac`, wrong `clientMac`, and a deterministic single-execution non-collision wrong-password
+  abort step (`generateKE3_wrong_password_aborts_of_noCollision`).
 
 ## Scope
 
@@ -42,12 +43,19 @@ This module models the RFC 9807 Sections 5–6 protocol over an abstract prime-o
   `Hash`) and TLS-syntax wire serialization (`Preamble`, `CredResponse`, `KE1`/`KE2`/`KE3`) are
   abstracted as typed fields and functions on `OPAQUEParams`.
 * `EnvelopeParams.deriveClientSk` outputs a unit `(ZMod q)ˣ` directly (abstracting the nonzero
-  scalar check / `DeriveKeyPairError` in RFC 9807 Section 4.1.1), while `deriveOprfKey` returns
-  `0 : ZMod q` to signal `DeriveKeyPairError` (rejected by `createRegistrationResponse` and
+  scalar check / `DeriveDiffieHellmanKeyPair` failure in RFC 9807 Sections 4.1.2-4.1.3 and
+  6.4.1), while `deriveOprfKey` returns `0 : ZMod q` to signal `DeriveKeyPairError` (RFC 9807
+  Section 5.2.2 and RFC 9497 Section 3.2.1; rejected by `createRegistrationResponse` and
   `generateKE2`).
 * Response masking is modeled in an abstract `AddCommGroup Mask` (`pad + encodeMasked serverPk env`
   and `-pad + maskedResponse`), generalizing RFC 9807's bytewise XOR (where `-pad = pad`).
 * Server static public keys are derived as `serverPk = serverPrivateKey • g` in `G`.
+* Wrong-password abort (`generateKE3_wrong_password_aborts_of_noCollision`) and offline-verification
+  rejection (`offlineVerifyRecord_eq_false_of_expectedTag_ne`)
+  are deterministic single-execution non-collision steps (constraining only the concrete unmasked
+  tuple or `expectedEnvelopeTag` values evaluated in that execution, never global injectivity).
+  Computational / random-oracle-model KDF-PRF and MAC-unforgeability abort proofs for RFC 9807
+  remain open (`#18437`).
 
 ## Main definitions
 
@@ -82,6 +90,9 @@ This module models the RFC 9807 Sections 5–6 protocol over an abstract prime-o
   `Cslib.Crypto.Protocols.PAKE.OPAQUE.offlineVerifyRecord`: protocol transitions and offline
   record verification predicate.
 
+* `Cslib.Crypto.Protocols.PAKE.OPAQUE.WrongPasswordNoCollision`: pointwise single-execution
+  non-collision precondition for wrong-password `generateKE3` abort.
+
 ## Main results
 
 * `Cslib.Crypto.Protocols.PAKE.OPAQUE.finalizeRegistration_eq_some`: exact registration
@@ -93,27 +104,33 @@ This module models the RFC 9807 Sections 5–6 protocol over an abstract prime-o
   `Cslib.Crypto.Protocols.PAKE.OPAQUE.finalizeRegistrationRequest_eq_none_iff`,
   `Cslib.Crypto.Protocols.PAKE.OPAQUE.generateKE1_eq_none_iff`,
   `Cslib.Crypto.Protocols.PAKE.OPAQUE.generateKE2_eq_none_iff`,
+  `Cslib.Crypto.Protocols.PAKE.OPAQUE.authClientFinalize_eq_none_iff`,
   `Cslib.Crypto.Protocols.PAKE.OPAQUE.generateKE3_zero_evaluatedMessage`,
   `Cslib.Crypto.Protocols.PAKE.OPAQUE.generateKE3_zero_serverKeyshare`,
   `Cslib.Crypto.Protocols.PAKE.OPAQUE.generateKE3_of_recoverEnvelope_none`,
   `Cslib.Crypto.Protocols.PAKE.OPAQUE.generateKE3_wrong_serverMac`,
   `Cslib.Crypto.Protocols.PAKE.OPAQUE.serverFinish_eq_none_iff`,
-  `Cslib.Crypto.Protocols.PAKE.OPAQUE.generateKE3_wrong_password_aborts`: exact abort
-  characterizations and explicit key-confirmation failure on wrong passwords or tampered messages.
+  `Cslib.Crypto.Protocols.PAKE.OPAQUE.generateKE3_wrong_password_aborts_of_noCollision`: exact abort
+  characterizations for tampered/invalid messages and deterministic single-execution non-collision
+  wrong-password abort step.
 * `Cslib.Crypto.Protocols.PAKE.OPAQUE.offlineVerifyRecord_honest_eq_true`,
-  `Cslib.Crypto.Protocols.PAKE.OPAQUE.offlineVerifyRecord_eq_false_of_authKey_ne`,
-  `Cslib.Crypto.Protocols.PAKE.OPAQUE.offlineVerifyRecord_eq_true_iff`: offline verification
-  correctness, collision-free rejection, and exact characterization.
+  `Cslib.Crypto.Protocols.PAKE.OPAQUE.offlineVerifyRecord_honest_eq_true_iff`,
+  `Cslib.Crypto.Protocols.PAKE.OPAQUE.offlineVerifyRecord_eq_false_of_expectedTag_ne`: offline
+  verification correctness, exact tag-equality characterization, and pointwise tag-inequality
+  rejection.
 
 ## References
 
 * [D. Bourdrez, H. Krawczyk, K. Lewi, and C. A. Wood, *The OPAQUE Augmented
   Password-Authenticated Key Exchange (aPAKE) Protocol*, IRTF RFC 9807, July 2025]
-  [BourdrezKrawczykLewiWood2025], Sections 5 ("Registration"), 6 ("Online Authenticated Key
-  Exchange"), and 10.7 ("Input Validation").
+  [BourdrezKrawczykLewiWood2025], Sections 4.1.2-4.1.3 ("Envelope Creation" / "Envelope
+  Recovery"), 5 ("Registration"), 6 ("Online Authenticated Key Exchange", including Section
+  6.4.1), and 10.7 ("Input Validation").
 * [A. Davidson, A. Faz-Hernandez, N. Sullivan, and C. A. Wood, *Oblivious Pseudorandom Functions
-  (OPRFs) Using Prime-Order Groups*, IETF RFC 9497, December 2023]
-  [DavidsonFazHernandezSullivanWood2023] (locator not verified).
+  (OPRFs) Using Prime-Order Groups*, IRTF RFC 9497, December 2023]
+  [DavidsonFazHernandezSullivanWood2023], Section 2.1 (`HashToGroup`), Section 3.1
+  (`modeOPRF = 0x00`), Section 3.2.1 (`DeriveKeyPair`), and Section 3.3.1 (`OPRF Protocol`:
+  `Blind` and `Finalize`).
 * [S. Jarecki, H. Krawczyk, and J. Xu, *OPAQUE: An Asymmetric PAKE Protocol Secure Against
   Pre-Computation Attacks*, Cryptology ePrint Archive, Paper 2018/163][JareckiKrawczykXu2018]
   (locator not verified).
@@ -324,10 +341,10 @@ structure OPAQUEParams (q : ℕ) (G PW CredId Nonce Mask Key Tag Id : Type)
   /-- Envelope key-derivation, generator, and MAC parameters (RFC 9807, Section 4). -/
   envelope : EnvelopeParams q G Nonce Key Tag Id
   /-- RFC 9497 OPRF hash-to-group map `H1 : PW → G` ([DavidsonFazHernandezSullivanWood2023],
-  locator not verified). -/
+  Sections 2.1 and 3.3.1). -/
   oprfH1 : PW → G
   /-- RFC 9497 OPRF finalization hash `H2 : PW → G → Key` ([DavidsonFazHernandezSullivanWood2023],
-  locator not verified). -/
+  Section 3.3.1). -/
   oprfH2 : PW → G → Key
   /-- Per-user OPRF key derivation from `(oprfSeed, credentialIdentifier)` (RFC 9807, Sections
   5.2.2 and 6.3.2.2; returns `0` on `DeriveKeyPairError`). -/
@@ -579,36 +596,42 @@ computes `serverMac` and `expectedClientMac`. -/
           sessionKey := keys.sessionKey
         } }
 
-/-- `AuthClientFinalize` ([BourdrezKrawczykLewiWood2025], Section 6.4.3): given a recovered
-credential bundle `rec` and `serverPk`, computes the matching 3DH shared secrets `(x_c • X_s,
-x_c • pk_s, sk_c • X_s)`, derives `(Km2, Km3, sessionKey)`, verifies `ke2.authResponse.serverMac`
-(aborting with `none` on mismatch), and outputs `(KE3, sessionKey, exportKey)`. -/
-@[expose] def authClientFinalize [DecidableEq Tag]
+/-- `AuthClientFinalize` ([BourdrezKrawczykLewiWood2025], Sections 6.4.3 and 10.7): rejects
+`ke2.authResponse.serverPublicKeyshare = 0` or `rec.cleartextCredentials.serverPublicKey = 0`,
+computes the matching 3DH shared secrets `(x_c • X_s, x_c • pk_s, sk_c • X_s)` from the
+authenticated `rec.cleartextCredentials.serverPublicKey`, derives `(Km2, Km3, sessionKey)`,
+verifies `ke2.authResponse.serverMac` (aborting with `none` on mismatch), and outputs
+`(KE3, sessionKey, exportKey)`. -/
+@[expose] def authClientFinalize [DecidableEq G] [DecidableEq Tag]
     (p : OPAQUEParams q G PW CredId Nonce Mask Key Tag Id) (st : ClientLoginState q G PW Nonce)
-    (ke2 : KE2 G Nonce Mask Tag) (serverPk : G) (rec : EnvelopeRecovery q G Id Key) :
+    (ke2 : KE2 G Nonce Mask Tag) (rec : EnvelopeRecovery q G Id Key) :
     Option (ClientFinishOutput Key Tag) :=
-  let dh1 := st.clientEphemeralSk • ke2.authResponse.serverPublicKeyshare
-  let dh2 := st.clientEphemeralSk • serverPk
-  let dh3 := rec.clientPrivateKey • ke2.authResponse.serverPublicKeyshare
-  let transcript : AKETranscript G Nonce Mask Id := {
-    context := p.context
-    clientIdentity := rec.cleartextCredentials.clientIdentity
-    ke1 := st.ke1
-    serverIdentity := rec.cleartextCredentials.serverIdentity
-    credentialResponse := ke2.credentialResponse
-    serverNonce := ke2.authResponse.serverNonce
-    serverPublicKeyshare := ke2.authResponse.serverPublicKeyshare
-  }
-  let keys := p.deriveKeys dh1 dh2 dh3 transcript
-  let expectedServerMac := p.serverMacFn keys.km2 transcript
-  if ke2.authResponse.serverMac = expectedServerMac then
-    some {
-      ke3 := ⟨p.clientMacFn keys.km3 transcript expectedServerMac⟩
-      sessionKey := keys.sessionKey
-      exportKey := rec.exportKey
-    }
-  else
+  if ke2.authResponse.serverPublicKeyshare = 0 ∨
+      rec.cleartextCredentials.serverPublicKey = 0 then
     none
+  else
+    let dh1 := st.clientEphemeralSk • ke2.authResponse.serverPublicKeyshare
+    let dh2 := st.clientEphemeralSk • rec.cleartextCredentials.serverPublicKey
+    let dh3 := rec.clientPrivateKey • ke2.authResponse.serverPublicKeyshare
+    let transcript : AKETranscript G Nonce Mask Id := {
+      context := p.context
+      clientIdentity := rec.cleartextCredentials.clientIdentity
+      ke1 := st.ke1
+      serverIdentity := rec.cleartextCredentials.serverIdentity
+      credentialResponse := ke2.credentialResponse
+      serverNonce := ke2.authResponse.serverNonce
+      serverPublicKeyshare := ke2.authResponse.serverPublicKeyshare
+    }
+    let keys := p.deriveKeys dh1 dh2 dh3 transcript
+    let expectedServerMac := p.serverMacFn keys.km2 transcript
+    if ke2.authResponse.serverMac = expectedServerMac then
+      some {
+        ke3 := ⟨p.clientMacFn keys.km3 transcript expectedServerMac⟩
+        sessionKey := keys.sessionKey
+        exportKey := rec.exportKey
+      }
+    else
+      none
 
 /-- `GenerateKE3` ([BourdrezKrawczykLewiWood2025], Sections 6.2.3, 6.3.2.3, and 6.4.3): validates
 `serverPublicKeyshare ≠ 0`, calls `RFC9497.finalize`, unmasks `(serverPk, env)`, authenticates
@@ -631,7 +654,7 @@ x_c • pk_s, sk_c • X_s)`, derives `(Km2, Km3, sessionKey)`, verifies `ke2.au
       none
     else do
       let rec ← recoverEnvelope p.envelope rpwd unmasked.1 unmasked.2 serverId? clientId?
-      authClientFinalize p st ke2 unmasked.1 rec
+      authClientFinalize p st ke2 rec
 
 /-- `ServerFinish` ([BourdrezKrawczykLewiWood2025], Sections 6.2.4 and 6.4.4): verifies
 `ke3.clientMac = st.expectedClientMac` and returns `some st.sessionKey`, aborting with `none`
@@ -667,6 +690,39 @@ client static public key, or blinded OPRF message is `0`. -/
     tauto
   · simp only [Option.map_eq_none_iff, RFC9497.blindEvaluate_eq_none_iff]
     tauto
+
+/-- `authClientFinalize` aborts with `none` iff `ke2.authResponse.serverPublicKeyshare = 0`,
+`rec.cleartextCredentials.serverPublicKey = 0`, or `ke2.authResponse.serverMac` disagrees with
+the server MAC recomputed from `rec.cleartextCredentials.serverPublicKey`. -/
+theorem authClientFinalize_eq_none_iff [DecidableEq G] [DecidableEq Tag]
+    (p : OPAQUEParams q G PW CredId Nonce Mask Key Tag Id) (st : ClientLoginState q G PW Nonce)
+    (ke2 : KE2 G Nonce Mask Tag) (rec : EnvelopeRecovery q G Id Key) :
+    authClientFinalize p st ke2 rec = none ↔
+      ke2.authResponse.serverPublicKeyshare = 0 ∨
+        rec.cleartextCredentials.serverPublicKey = 0 ∨
+        let transcript : AKETranscript G Nonce Mask Id := {
+          context := p.context
+          clientIdentity := rec.cleartextCredentials.clientIdentity
+          ke1 := st.ke1
+          serverIdentity := rec.cleartextCredentials.serverIdentity
+          credentialResponse := ke2.credentialResponse
+          serverNonce := ke2.authResponse.serverNonce
+          serverPublicKeyshare := ke2.authResponse.serverPublicKeyshare
+        }
+        let keys := p.deriveKeys
+          (st.clientEphemeralSk • ke2.authResponse.serverPublicKeyshare)
+          (st.clientEphemeralSk • rec.cleartextCredentials.serverPublicKey)
+          (rec.clientPrivateKey • ke2.authResponse.serverPublicKeyshare)
+          transcript
+        ke2.authResponse.serverMac ≠ p.serverMacFn keys.km2 transcript := by
+  simp only [authClientFinalize]
+  split_ifs with h₁ h₂
+  · simp only [true_iff]
+    tauto
+  · simp only [false_iff]
+    tauto
+  · simp only [true_iff]
+    exact .inr (.inr h₂)
 
 /-- `generateKE3` aborts when `ke2.credentialResponse.evaluatedMessage = 0` (invalid OPRF
 evaluation). -/
@@ -749,8 +805,11 @@ theorem generateKE3_wrong_serverMac [DecidableEq G] [DecidableEq Tag]
   · simp only [hoprf, Option.bind_eq_bind, Option.bind_some, hdec]
     split_ifs
     · rfl
-    · simp only [hrec, Option.bind_some, authClientFinalize]
-      rw [ite_eq_right hmac]
+    · simp only [hrec, Option.bind_some]
+      have hpk : rec.cleartextCredentials.serverPublicKey = serverPk := by
+        rw [((recoverEnvelope_eq_some_iff ..).mp hrec).2,
+          createCleartextCredentials_serverPublicKey]
+      exact (authClientFinalize_eq_none_iff p st ke2 rec).mpr (.inr (.inr (hpk.symm ▸ hmac)))
 
 /-- `serverFinish` aborts with `none` if and only if `ke3.clientMac ≠ st.expectedClientMac`. -/
 @[simp, scoped grind =] theorem serverFinish_eq_none_iff [DecidableEq Tag]
@@ -818,10 +877,11 @@ private theorem generateKE3_honest_eq_some [Fact q.Prime] [DecidableEq G] [Decid
   refine ⟨ke1Res, ke2Res, ⟨⟨ke2Res.state.expectedClientMac⟩, ke2Res.state.sessionKey,
     regOut.exportKey⟩, hke1, hke2, ?_, by simp [serverFinish], rfl⟩
   rw [← hke2Def]
-  simp only [generateKE3, authClientFinalize, ke1Res, ite_eq_right hServerEphNe, hoprfDo,
+  simp only [generateKE3, authClientFinalize, ke1Res, hoprfDo,
     Option.bind_eq_bind, Option.bind_some, regOut, idealRegistrationOutput,
     ServerSetup.serverPublicKey, createEnvelope_maskingKey, neg_add_cancel_left,
-    p.decodeMasked_encodeMasked, ite_eq_right hServerPkNe, recoverEnvelope_createEnvelope,
+    p.decodeMasked_encodeMasked, recoverEnvelope_createEnvelope,
+    createCleartextCredentials_serverPublicKey, hServerEphNe, hServerPkNe, or_self,
     createEnvelope_clientPublicKey, createEnvelope_exportKey,
     smul_comm clientEphSk serverEphSk, smul_comm clientEphSk setup.serverPrivateKey,
     smul_comm _ serverEphSk, ↓reduceIte]
@@ -862,27 +922,83 @@ theorem opaque_honest_key_agreement [Fact q.Prime] [DecidableEq G] [DecidableEq 
       clientNonce serverNonce rLogin clientEphSk serverEphSk hg hpw hkey
   exact ⟨_, ke1Res, ke2Res, clientOut, hreg, h1, h2, h3, h4, hexp⟩
 
-/-! ### Explicit key confirmation on wrong password & offline record verification -/
+/-! ### Deterministic wrong-password non-collision abort step & offline record verification -/
 
-/-- **Explicit key-confirmation abort on wrong password in `generateKE3`
-([BourdrezKrawczykLewiWood2025], Sections 4.1.3, 6.2.3, 6.4.3, and 10.6):** if a client runs login
-with `pw'` against a `KE2` generated for an honestly registered password `pw` whose derived client
-static key differs from every static key derivable under `pw'`, and `deriveKeys`/`serverMacFn`
-bind `dh3` into `km2` and `serverMac`, then `generateKE3` unconditionally aborts with `none`
-(either at unmasking, envelope recovery, or explicit `serverMac` verification). -/
-theorem generateKE3_wrong_password_aborts [Fact q.Prime] [DecidableEq G] [DecidableEq Tag]
+/-- Pointwise single-execution non-collision precondition for a login with `pw'` against an honest
+registration record for `pw`.
+
+This predicate constrains **only** the concrete unmasked `(serverPk', env')` and recovered `rec`
+actually reached by `generateKE3` in this single execution (if `decodeMasked` returns `none`,
+`serverPk' = 0`, or `recoverEnvelope` returns `none`, the condition holds automatically):
+1. `deriveClientSk` does not collide between `(rpwd', env'.envelopeNonce)` and `(rpwd, envNonce)`;
+2. when the resulting third 3DH group elements `dh3'` and `dh3` differ, `deriveKeys` yields
+   distinct server MAC keys `km2' ≠ km2`;
+3. when `km2' ≠ km2`, `serverMacFn` yields distinct tags on the client and server transcripts.
+
+Unlike global injectivity on `deriveClientSk`, `deriveKeys`, or `serverMacFn` (unsatisfiable by
+pigeonhole on fixed-output-length KDFs and MACs), this single-execution condition is satisfiable on
+every compressing transcript-dependent RFC 9807 suite. Computational/ROM wrong-password abort
+bounds remain open (`#18437`). -/
+@[expose] def WrongPasswordNoCollision [DecidableEq Tag]
+    (p : OPAQUEParams q G PW CredId Nonce Mask Key Tag Id) (setup : ServerSetup q Key)
+    (pw pw' : PW) (credId : CredId) (serverId? clientId? : Option Id)
+    (envNonce maskingNonce clientNonce serverNonce : Nonce)
+    (rLogin clientEphSk serverEphSk : (ZMod q)ˣ) : Prop :=
+  let oprfKey := p.deriveOprfKey setup.oprfSeed credId
+  let serverPk := setup.serverPublicKey p.envelope.generator
+  let regOut := idealRegistrationOutput p oprfKey pw serverPk serverId? clientId? envNonce
+  let rpwd := p.deriveRandomizedPwd (p.oprfH2 pw (oprfKey • p.oprfH1 pw))
+  let rpwd' := p.deriveRandomizedPwd (p.oprfH2 pw' (oprfKey • p.oprfH1 pw'))
+  let maskedResp :=
+    p.deriveMaskingPad regOut.record.maskingKey maskingNonce +
+      p.encodeMasked serverPk regOut.record.envelope
+  let pad' := p.deriveMaskingPad (p.envelope.deriveMaskingKey rpwd') maskingNonce
+  ∀ serverPk' env' rec,
+    p.decodeMasked (-pad' + maskedResp) = some (serverPk', env') →
+    serverPk' ≠ 0 →
+    recoverEnvelope p.envelope rpwd' serverPk' env' serverId? clientId? = some rec →
+    let ke1 : KE1 G Nonce :=
+      ⟨⟨rLogin • p.oprfH1 pw'⟩, ⟨clientNonce, clientEphSk • p.envelope.generator⟩⟩
+    let credResp : CredentialResponse G Nonce Mask :=
+      ⟨oprfKey • (rLogin • p.oprfH1 pw'), maskingNonce, maskedResp⟩
+    let serverEphPk := serverEphSk • p.envelope.generator
+    let credsServer := createCleartextCredentials p.envelope.encodePk serverPk
+      regOut.record.clientPublicKey serverId? clientId?
+    let tServer : AKETranscript G Nonce Mask Id :=
+      ⟨p.context, credsServer.clientIdentity, ke1, credsServer.serverIdentity,
+        credResp, serverNonce, serverEphPk⟩
+    let tClient : AKETranscript G Nonce Mask Id :=
+      ⟨p.context, rec.cleartextCredentials.clientIdentity, ke1,
+        rec.cleartextCredentials.serverIdentity, credResp, serverNonce, serverEphPk⟩
+    let dh1 := serverEphSk • (clientEphSk • p.envelope.generator)
+    let dh2Server := setup.serverPrivateKey • (clientEphSk • p.envelope.generator)
+    let dh2Client := clientEphSk • serverPk'
+    let dh3Server := serverEphSk • regOut.record.clientPublicKey
+    let dh3Client := rec.clientPrivateKey • serverEphPk
+    let km2Server := (p.deriveKeys dh1 dh2Server dh3Server tServer).km2
+    let km2Client := (p.deriveKeys dh1 dh2Client dh3Client tClient).km2
+    p.envelope.deriveClientSk rpwd' env'.envelopeNonce ≠
+      p.envelope.deriveClientSk rpwd envNonce ∧
+    (dh3Client ≠ dh3Server → km2Client ≠ km2Server) ∧
+    (km2Client ≠ km2Server → p.serverMacFn km2Client tClient ≠ p.serverMacFn km2Server tServer)
+
+/-- **Deterministic single-execution non-collision abort step for `generateKE3` (a step toward
+[BourdrezKrawczykLewiWood2025], Sections 4.1.3, 6.2.3, and 6.4.3, not a computational/ROM
+wrong-password security proof):** if a client runs login with `pw'` against a `KE2` generated for
+an honestly registered password `pw` and the concrete execution satisfies
+`WrongPasswordNoCollision` (no collision on the single unmasked static key, `km2`, or `serverMac`
+if unmasking and envelope recovery both succeed), then `generateKE3` aborts with `none`.
+Equivalently, any successful `generateKE3` on `pw'` extracts a concrete static-key, `km2`, or
+`serverMac` collision on that execution. Full computational/ROM KDF-PRF and MAC-unforgeability
+abort security remains open (`#18437`). -/
+theorem generateKE3_wrong_password_aborts_of_noCollision [Fact q.Prime] [DecidableEq G]
+    [DecidableEq Tag]
     (p : OPAQUEParams q G PW CredId Nonce Mask Key Tag Id) (setup : ServerSetup q Key)
     (pw pw' : PW) (credId : CredId) (serverId? clientId? : Option Id)
     (envNonce maskingNonce clientNonce serverNonce : Nonce)
     (rLogin clientEphSk serverEphSk : (ZMod q)ˣ)
-    (hSkNe :
-      let oprfKey := p.deriveOprfKey setup.oprfSeed credId
-      let rpwd := p.deriveRandomizedPwd (p.oprfH2 pw (oprfKey • p.oprfH1 pw))
-      let rpwd' := p.deriveRandomizedPwd (p.oprfH2 pw' (oprfKey • p.oprfH1 pw'))
-      ∀ n' : Nonce, p.envelope.deriveClientSk rpwd' n' ≠ p.envelope.deriveClientSk rpwd envNonce)
-    (hKm2 : ∀ dh1 dh2 dh2' dh3 dh3' t t', dh3' ≠ dh3 →
-      (p.deriveKeys dh1 dh2' dh3' t').km2 ≠ (p.deriveKeys dh1 dh2 dh3 t).km2)
-    (hSMac : ∀ k₁ k₂ t₁ t₂, k₁ ≠ k₂ → p.serverMacFn k₁ t₁ ≠ p.serverMacFn k₂ t₂) :
+    (hNoColl : WrongPasswordNoCollision p setup pw pw' credId serverId? clientId?
+      envNonce maskingNonce clientNonce serverNonce rLogin clientEphSk serverEphSk) :
     let regOut := idealRegistrationOutput p (p.deriveOprfKey setup.oprfSeed credId) pw
       (setup.serverPublicKey p.envelope.generator) serverId? clientId? envNonce
     ∀ (ke1Res : KE1Result q G PW Nonce) (ke2Res : KE2Result G Nonce Mask Key Tag),
@@ -927,14 +1043,11 @@ theorem generateKE3_wrong_password_aborts [Fact q.Prime] [DecidableEq G] [Decida
     · cases hrec : recoverEnvelope p.envelope _ unmasked.1 unmasked.2 serverId? clientId? with
       | none => rfl
       | some rec =>
-        simp only [Option.bind_some, authClientFinalize]
-        have hrecSk : rec.clientPrivateKey =
-            p.envelope.deriveClientSk
-              (p.deriveRandomizedPwd
-                (p.oprfH2 pw' (p.deriveOprfKey setup.oprfSeed credId • p.oprfH1 pw')))
-              unmasked.2.envelopeNonce :=
-          congrArg EnvelopeRecovery.clientPrivateKey
-            ((recoverEnvelope_eq_some_iff ..).mp hrec).2
+        simp only [Option.bind_some]
+        obtain ⟨hSkNe, hKm2, hSMac⟩ := hNoColl unmasked.1 unmasked.2 rec hdec hzero hrec
+        have hrecEq := ((recoverEnvelope_eq_some_iff ..).mp hrec).2
+        have hrecPk : rec.cleartextCredentials.serverPublicKey = unmasked.1 := by
+          rw [hrecEq, createCleartextCredentials_serverPublicKey]
         have hdh3 : rec.clientPrivateKey • (serverEphSk • p.envelope.generator) ≠
             serverEphSk • regOut.record.clientPublicKey := by
           intro heq
@@ -942,10 +1055,11 @@ theorem generateKE3_wrong_password_aborts [Fact q.Prime] [DecidableEq G] [Decida
           have hpk : rec.clientPrivateKey • p.envelope.generator =
               regOut.record.clientPublicKey := by
             simpa only [inv_smul_smul] using congrArg (serverEphSk⁻¹ • ·) heq
-          exact hSkNe unmasked.2.envelopeNonce
-            (hrecSk ▸ Units.ext (smul_left_injective (ZMod q) hg hpk))
-        rw [smul_comm clientEphSk serverEphSk]
-        exact ite_eq_right (hSMac _ _ _ _ (hKm2 _ _ _ _ _ _ _ hdh3)).symm
+          exact hSkNe ((congrArg EnvelopeRecovery.clientPrivateKey hrecEq).symm.trans
+            (Units.ext (smul_left_injective (ZMod q) hg hpk)))
+        refine (authClientFinalize_eq_none_iff ..).mpr (.inr (.inr ?_))
+        rw [hrecPk, smul_comm clientEphSk serverEphSk]
+        exact (hSMac (hKm2 hdh3)).symm
 
 /-- Offline verification check against a compromised `RegistrationRecord` using a known per-user
 OPRF key `oprfKey`: evaluates RFC 9497 `evaluate`, derives `randomizedPwd`, and checks
@@ -971,57 +1085,48 @@ OPRF key `oprfKey`: evaluates RFC 9497 `evaluate`, derives `randomizedPwd`, and 
   simp only [offlineVerifyRecord, RFC9497.evaluate, ite_eq_right hpw, idealRegistrationOutput,
     recoverEnvelope_createEnvelope, Option.isSome_some]
 
-/-- `offlineVerifyRecord` returns `false` on any candidate password `pwGuess` whose derived
-`authKey` differs from the registered `pw`'s `authKey` under a key- and message-binding envelope
-MAC (without requiring `p.oprfH1 pw ≠ 0`). -/
-theorem offlineVerifyRecord_eq_false_of_authKey_ne [DecidableEq G] [DecidableEq Tag]
+/-- **Exact characterization of `offlineVerifyRecord` on an honest registration record:** without
+assuming global MAC injectivity, `offlineVerifyRecord` accepts `pwGuess` if and only if
+`p.oprfH1 pwGuess ≠ 0` and `pwGuess` produces the same `expectedEnvelopeTag` as `pw`. -/
+theorem offlineVerifyRecord_honest_eq_true_iff [DecidableEq G] [DecidableEq Tag]
     (p : OPAQUEParams q G PW CredId Nonce Mask Key Tag Id) (oprfKey : ZMod q) (pw pwGuess : PW)
-    (serverPk : G) (serverId? clientId? : Option Id) (envNonce : Nonce)
-    (hmac : Function.Injective fun inp : EnvelopeMacInput G Nonce Key Id =>
-      p.envelope.mac inp.authKey inp.envelopeNonce inp.credentials)
-    (hAuthInj :
-      p.envelope.deriveAuthKey
-          (p.deriveRandomizedPwd (p.oprfH2 pwGuess (oprfKey • p.oprfH1 pwGuess))) envNonce ≠
-        p.envelope.deriveAuthKey
-          (p.deriveRandomizedPwd (p.oprfH2 pw (oprfKey • p.oprfH1 pw))) envNonce) :
+    (serverPk : G) (serverId? clientId? : Option Id) (envNonce : Nonce) :
     offlineVerifyRecord p oprfKey serverPk
         (idealRegistrationOutput p oprfKey pw serverPk serverId? clientId? envNonce).record
-        serverId? clientId? pwGuess = false := by
+        serverId? clientId? pwGuess = true ↔
+      p.oprfH1 pwGuess ≠ 0 ∧
+        expectedEnvelopeTag p.envelope
+            (p.deriveRandomizedPwd (p.oprfH2 pwGuess (oprfKey • p.oprfH1 pwGuess)))
+            serverPk envNonce serverId? clientId? =
+          expectedEnvelopeTag p.envelope
+            (p.deriveRandomizedPwd (p.oprfH2 pw (oprfKey • p.oprfH1 pw)))
+            serverPk envNonce serverId? clientId? := by
   by_cases hg : p.oprfH1 pwGuess = 0
   · simp [offlineVerifyRecord, RFC9497.evaluate, hg]
-  · have hnone := recoverEnvelope_wrong_randomizedPwd_eq_none p.envelope
-      (p.deriveRandomizedPwd (p.oprfH2 pw (oprfKey • p.oprfH1 pw)))
-      (p.deriveRandomizedPwd (p.oprfH2 pwGuess (oprfKey • p.oprfH1 pwGuess)))
-      serverPk serverId? clientId? envNonce hAuthInj hmac
-    simp [offlineVerifyRecord, RFC9497.evaluate, hg, idealRegistrationOutput, hnone]
+  · rw [offlineVerifyRecord, RFC9497.evaluate, ite_eq_right hg]
+    simp only [idealRegistrationOutput, Option.isSome_iff_ne_none, ne_eq,
+      recoverEnvelope_eq_none_iff, createEnvelope_envelopeNonce, createEnvelope_authTag, not_not,
+      hg, not_false_eq_true, true_and]
+    exact eq_comm
 
-/-- Exact characterization of `offlineVerifyRecord` on a compromised honest record: whenever
-candidate passwords in `D` map to distinct `authKey`s under a key- and message-binding envelope
-MAC, `offlineVerifyRecord` returns `true` for `pwGuess ∈ D` if and only if `pwGuess = pw`. -/
-theorem offlineVerifyRecord_eq_true_iff [DecidableEq G] [DecidableEq Tag]
+/-- `offlineVerifyRecord` returns `false` on any candidate password `pwGuess` whose
+`expectedEnvelopeTag` differs from the registered password `pw`'s tag (without requiring global MAC
+injectivity or `p.oprfH1 pw ≠ 0`). -/
+theorem offlineVerifyRecord_eq_false_of_expectedTag_ne [DecidableEq G] [DecidableEq Tag]
     (p : OPAQUEParams q G PW CredId Nonce Mask Key Tag Id) (oprfKey : ZMod q) (pw pwGuess : PW)
     (serverPk : G) (serverId? clientId? : Option Id) (envNonce : Nonce)
-    (hpw : p.oprfH1 pw ≠ 0)
-    (hmac : Function.Injective fun inp : EnvelopeMacInput G Nonce Key Id =>
-      p.envelope.mac inp.authKey inp.envelopeNonce inp.credentials)
-    (hAuthInj : pwGuess ≠ pw →
-      p.envelope.deriveAuthKey
-          (p.deriveRandomizedPwd (p.oprfH2 pwGuess (oprfKey • p.oprfH1 pwGuess))) envNonce ≠
-        p.envelope.deriveAuthKey
-          (p.deriveRandomizedPwd (p.oprfH2 pw (oprfKey • p.oprfH1 pw))) envNonce) :
+    (htag :
+      expectedEnvelopeTag p.envelope
+          (p.deriveRandomizedPwd (p.oprfH2 pwGuess (oprfKey • p.oprfH1 pwGuess)))
+          serverPk envNonce serverId? clientId? ≠
+        expectedEnvelopeTag p.envelope
+          (p.deriveRandomizedPwd (p.oprfH2 pw (oprfKey • p.oprfH1 pw)))
+          serverPk envNonce serverId? clientId?) :
     offlineVerifyRecord p oprfKey serverPk
         (idealRegistrationOutput p oprfKey pw serverPk serverId? clientId? envNonce).record
-        serverId? clientId? pwGuess = true ↔ pwGuess = pw := by
-  constructor
-  · intro h
-    by_contra hne
-    have hfalse := offlineVerifyRecord_eq_false_of_authKey_ne p oprfKey pw pwGuess serverPk
-      serverId? clientId? envNonce hmac (hAuthInj hne)
-    exact Bool.false_ne_true (hfalse.symm.trans h)
-  · intro heq
-    subst heq
-    exact offlineVerifyRecord_honest_eq_true p oprfKey pwGuess serverPk serverId? clientId?
-      envNonce hpw
+        serverId? clientId? pwGuess = false :=
+  Bool.eq_false_iff.mpr fun h =>
+    htag ((offlineVerifyRecord_honest_eq_true_iff ..).mp h).2
 
 end Protocol
 

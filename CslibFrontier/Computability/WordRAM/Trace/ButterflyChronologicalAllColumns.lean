@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalCo
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.BankUpdates
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import Cslib.Foundations.Data.Fin.Tuple
 
 /-!
 # Native traversal of every successor column
@@ -129,6 +130,14 @@ def code (check : Code .exact s) (result : Fin s) : Code .exact (4 + (6 + s) + (
 /-- The sweep resets the input before visiting each word. -/
 def initial (r k : ℕ) (input : Data s) (scratch : Data (6 + s)) : Data (4 + (6 + s) + (6 + s)) :=
   OffsetSweep.initial (r + 2) (seed r k input) scratch
+
+/-- The sweep's input bank holds the column counter zero, `k`, `r`, the constants one and two and
+the selected column, followed by the registers of the input. -/
+theorem initial_eq (r k : ℕ) (input : Data s) (scratch : Data (6 + s)) :
+    initial r k input scratch = OffsetSweep.initial (r + 2)
+      ((⟨![0, k, r, 1, 2, 0], input.mem⟩ : Data 6).banks input.regs) scratch := by
+  unfold initial seed
+  rfl
 
 /-- Pairing this sweep with the event pass preserves their shared input memory. -/
 theorem initial_mem (r k : ℕ) (input : Data s) (scratch : Data (6 + s)) :

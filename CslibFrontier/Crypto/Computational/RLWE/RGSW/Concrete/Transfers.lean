@@ -19,7 +19,7 @@ import CslibFrontier.Crypto.Computational.SIS.Module.MatrixSampling
 import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Probability.Product.Reindex
 import CslibFrontier.Probability.Product.Split
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -173,9 +173,7 @@ private theorem polyDecomp_pow_eq_zero {d q : ℕ} (b ℓ : ℕ) (hq : 2 ^ (ℓ 
 private theorem rgswExternalProduct_pow_eq_zero_of_overflow {d q : ℕ} (b ℓ : ℕ)
     (hq : 2 ^ (ℓ * b) < q) (C : RGSWCiphertext d q ℓ) :
     rgswExternalProduct b ℓ C ⟨((2 ^ (ℓ * b) : ℕ) : ZMod q) • 1, 0⟩ = 0 := by
-  have hz₁ : polyDecomp b ℓ (0 : Negacyclic (ZMod q) d) = 0 :=
-    funext fun j => Negacyclic.ext (funext fun i => by simp)
-  rw [rgswExternalProduct_eq, polyDecomp_pow_eq_zero (d := d) (q := q) b ℓ hq, hz₁]
+  rw [rgswExternalProduct_eq, polyDecomp_pow_eq_zero (d := d) (q := q) b ℓ hq, polyDecomp_zero]
   ext <;> simp
 
 /-- **Gadget-overflow necessity break for external product**: whenever `0 < d` and
@@ -368,7 +366,7 @@ theorem rgswCiphertextLaw_eq_rgswEncrypt (b : ℕ) {d q ℓ : ℕ} [NeZero q]
       let e₀ ← errInt₀
       let e₁ ← errInt₁
       return rgswEncrypt b s m a₀ a₁ e₀ e₁ := by
-  simp only [rgswCiphertextLaw, pmf_norm]
+  simp only [rgswCiphertextLaw, rhl_inline]
   refine congrArg _ (funext fun s => congrArg _ (funext fun a₀ => congrArg _ (funext fun a₁ =>
     congrArg _ (funext fun e₀ => congrArg _ (funext fun e₁ => congrArg PMF.pure ?_)))))
   ext j i <;> simp [rgswEncrypt_maskPart, rgswEncrypt_bodyPart]
@@ -442,7 +440,7 @@ theorem pi_eq_combineRGSWErrorLaw {d q ℓ : ℕ} [NeZero q]
   rw [Probability.PMF.bind_pi_sum (fun _ : Fin ℓ ⊕ Fin ℓ => noise)
     (fun (a b : Fin ℓ → Fin d → ZMod q) => PMF.pure fun k : Fin (2 * ℓ) =>
       if h : k.val < ℓ then a ⟨k.val, h⟩ else b ⟨k.val - ℓ, by omega⟩)]
-  simp only [combineRGSWErrorLaw, Probability.PMF.pi_map, pmf_norm]
+  simp only [combineRGSWErrorLaw, Probability.PMF.pi_map, rhl_inline]
 
 private theorem shiftRGSWCt_sample_pure_eq (b : ℕ) {d q ℓ : ℕ}
     (m : Negacyclic (ZMod q) d) (s : Fin 1 → Fin d → ZMod q)
@@ -495,20 +493,18 @@ theorem rgswCiphertextLaw_eq_moduleLWE_map (b : ℕ) {d q ℓ : ℕ} [NeZero q]
     rgswCiphertextLaw b (polyLaw secretLaw) errMaskLaw errBodyLaw m =
       (ModuleLWE.sampleLaw secretLaw (combineRGSWErrorLaw errMaskLaw errBodyLaw)).map
         fun p => shiftRGSWCt b m (pairToRGSWEquiv d q ℓ p) := by
-  unfold rgswCiphertextLaw ModuleLWE.sampleLaw combineRGSWErrorLaw polyLaw
-  simp only [pmf_norm]
-  congr 1
-  funext s
+  simp only [rgswCiphertextLaw, ModuleLWE.sampleLaw, combineRGSWErrorLaw, polyLaw, rhl_inline]
+  refine congrArg (PMF.bind _) (funext fun s => ?_)
   let eA : Matrix (Fin (2 * ℓ)) (Fin 1) (Fin d → ZMod q) ≃
       (Fin ℓ → Negacyclic (ZMod q) d) × (Fin ℓ → Negacyclic (ZMod q) d) :=
     (matSplitEquiv d q ℓ).trans
       ((Equiv.addRight (fun j : Fin ℓ => (2 ^ (j.val * b) : ZMod q) • m)).prodCongr
         (Equiv.refl _))
   relabel_uniform ← eA with A
-  pmf_swap
-  congr 1
+  refine congrArg (PMF.bind _) (funext fun e₀ => congrArg (PMF.bind _) (funext fun e₁ => ?_))
   simpa [eA, Equiv.symm_apply_apply] using
-    shiftRGSWCt_sample_pure_eq b m s (matSplitEquiv d q ℓ A).1 (matSplitEquiv d q ℓ A).2 _ _
+    congrArg PMF.pure
+      (shiftRGSWCt_sample_pure_eq b m s (matSplitEquiv d q ℓ A).1 (matSplitEquiv d q ℓ A).2 e₀ e₁)
 
 /-- Concrete two-message distinguishing advantage bound for RGSW from rank-1 `(2 * ℓ)`-sample
 `ModuleLWE.advantage`. -/
@@ -534,9 +530,9 @@ theorem rgsw_oneTime_advantage_le (b : ℕ) {d q ℓ : ℕ} [NeZero q]
           (fun A v => D (shiftRGSWCt b m (pairToRGSWEquiv d q ℓ (A, v)))) := by
     rw [rgswCiphertextLaw_eq_moduleLWE_map, ← uniform_map_shiftRGSWCt b m]
     simp only [ModuleLWE.advantage, ModuleLWE.realGame, ModuleLWE.eval_realExperiment,
-      ModuleLWE.sampleLaw, ModuleLWE.randomGame_eq, pmf_norm]
+      ModuleLWE.sampleLaw, ModuleLWE.randomGame_eq, rhl_inline]
     congr 1
-    pmf_swap
+    rhl_swap right A before e
   exact (Game.advantage_triangle _
     ((uniformRGSWCiphertext d q ℓ).bind fun C => ProbComp.eval (D C)) _).trans_eq
     (by rw [hhop m₀, Game.advantage_comm, hhop m₁])
@@ -550,11 +546,8 @@ theorem rgsw_oneTime_advantage_le (b : ℕ) {d q ℓ : ℕ} [NeZero q]
     (m : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ)) (κ : ℕ) : PMF (List Bool) :=
   (rgswCiphertextLaw (b κ) (secret κ) (errMask κ) (errBody κ) (m κ)).map encodeRGSW
 
-private def rgswScaleRow (sc q : ℕ) (mCoeffs : List ℕ) : List ℕ :=
-  mCoeffs.map fun c => (sc * c) % q
-
 private def rgswMsgPowShiftRow (q b : ℕ) (mCoeffs : List ℕ) (j : ℕ) : List ℕ :=
-  rgswScaleRow (powMod q 2 (j * b)) q mCoeffs
+  scaleResidues q (powMod q 2 (j * b)) mCoeffs
 
 private def rgswMsgPowShifts (ℓ q b : ℕ) (mCoeffs : List ℕ) : List (List ℕ) :=
   (List.range ℓ).map (rgswMsgPowShiftRow q b mCoeffs)
@@ -586,7 +579,7 @@ private theorem rgswMsgPowShifts_getD {d q ℓ : ℕ} [NeZero q] (b : ℕ)
     (m : Negacyclic (ZMod q) d) {j : ℕ} (hj : j < ℓ) :
     (rgswMsgPowShifts ℓ q b (polyResidues m.coeffs)).getD j [] =
       polyResidues ((2 ^ (j * b) : ZMod q) • m.coeffs) := by
-  simp only [rgswMsgPowShifts, rgswMsgPowShiftRow, rgswScaleRow, List.getD_eq_getElem?_getD,
+  simp only [rgswMsgPowShifts, rgswMsgPowShiftRow, scaleResidues, List.getD_eq_getElem?_getD,
     List.getElem?_map, List.getElem?_range hj, Option.map_some, Option.getD_some]
   refine List.ext_getElem (by simp [polyResidues]) fun i h₁ _ => ?_
   simp [polyResidues, ← ZMod.val_natCast, Nat.cast_mul, natCast_powMod (NeZero.ne q)]
@@ -689,7 +682,7 @@ private theorem computableInPolyTime_rgswShiftWord
       (encProd (encProd encNat encNat) encNat) encNat :=
     computableInPolyTime_powMod (by polytime) (by polytime) (by polytime)
   realize_ppt [shiftRGSWWord, rgswShiftAMat, rgswShiftBFlat, rgswMsgPowShifts,
-    rgswMsgPowShiftRow, rgswScaleRow]
+    rgswMsgPowShiftRow]
 
 private theorem realEnsemble_map_shiftRGSWWord (d q b ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (secret : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))
@@ -699,11 +692,9 @@ private theorem realEnsemble_map_shiftRGSWWord (d q b ℓ : ℕ → ℕ) [∀ κ
         (fun k => combineRGSWErrorLaw (errMask k) (errBody k)) κ).map
       (shiftRGSWWord (ℓ κ) (d κ) (q κ) (b κ) (polyResidues (m κ).coeffs)) =
       rgswEncodedEnsemble d q b ℓ (fun k => polyLaw (secret k)) errMask errBody m κ := by
-  rw [rgswEncodedEnsemble, rgswCiphertextLaw_eq_moduleLWE_map, ModuleLWE.realEnsemble,
-    PMF.map_comp, PMF.map_comp]
-  congr 1
-  funext p
-  exact shiftRGSWWord_encodeSample (b κ) (m κ) p
+  simp only [rgswEncodedEnsemble, rgswCiphertextLaw_eq_moduleLWE_map, ModuleLWE.realEnsemble,
+    rhl_inline, shiftRGSWWord_encodeSample]
+  rfl
 
 private theorem uniformEnsemble_map_shiftRGSWWord (d q b ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (m : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ)) (κ : ℕ) :
@@ -738,10 +729,10 @@ private theorem rgsw_distinguishingGame_advantage_eq_moduleLWE (d q b ℓ : ℕ 
   · rw [← realEnsemble_map_shiftRGSWWord,
       ← ModuleLWE.distinguishingGame_realEnsemble (m := fun k => 2 * ℓ k) (d := fun _ => 1)
         (n := d) (q := q) secret (fun k => combineRGSWErrorLaw (errMask k) (errBody k)) Wred κ]
-    simp only [distinguishingGame_eq_bind, pmf_norm, PMF.bind_map, Function.comp_def, Wred]
+    simp only [distinguishingGame_eq_bind, rhl_inline, Wred]
   · conv_lhs => rw [← uniformEnsemble_map_shiftRGSWWord d q b ℓ m κ]
     rw [← ModuleLWE.distinguishingGame_uniformEnsemble]
-    simp only [distinguishingGame_eq_bind, pmf_norm, PMF.bind_map, Function.comp_def, Wred]
+    simp only [distinguishingGame_eq_bind, rhl_inline, Wred]
 
 private theorem rgsw_twoHop_advantage_le (d q b ℓ : ℕ → ℕ) [∀ κ, NeZero (q κ)]
     (secret : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)))

@@ -274,6 +274,99 @@ theorem conjTranspose_J_mul_J : (J D V)ᴴ * J D V = 1 := by
     ← Matrix.mul_assoc (FAll V), FAll_mul_self, Matrix.one_mul,
     conjTranspose_embedSome_mul_embedSome, one_kronecker_one]
 
+/-- Pulling an operator on database register `x` back through `J` conjugates it by `F` and
+restricts to the populated `some` entries on register `x`. -/
+theorem conjTranspose_J_mul_onRegister_mul_J (x : X)
+    (M : Matrix (Option (V x)) (Option (V x)) ℂ) :
+    (J D V)ᴴ * onRegister (D := D) (W := fun y => Option (V y)) x M * J D V =
+      onRegister (D := D) x ((F (V x) * M * F (V x)).submatrix some some) := by
+  have hsub : (embedSome V)ᴴ * tableOp (W := fun y => Option (V y)) x (F (V x) * M * F (V x)) *
+      embedSome V = tableOp (W := V) x ((F (V x) * M * F (V x)).submatrix some some) := by
+    ext T T'
+    rw [Matrix.mul_assoc, Matrix.mul_apply]
+    simp only [conjTranspose_apply, embedSome_apply, apply_ite star, star_one, star_zero,
+      ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+    rw [Matrix.mul_apply]
+    simp only [embedSome_apply, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ,
+      ↓reduceIte, tableOp_apply, submatrix_apply]
+    refine if_congr ?_ rfl rfl
+    simp only [funext_iff]
+    refine forall_congr' fun y => ?_
+    by_cases hy : y = x
+    · subst hy
+      simp
+    · simp [hy]
+  simp only [J_eq_kronecker, onRegister, conjTranspose_kronecker, conjTranspose_one,
+    conjTranspose_mul, conjTranspose_FAll, ← mul_kronecker_mul, Matrix.one_mul]
+  congr 1
+  calc _
+      = (embedSome V)ᴴ * (FAll V * tableOp (W := fun y => Option (V y)) x M * FAll V) *
+          embedSome V := by simp only [Matrix.mul_assoc]
+    _ = _ := by rw [FAll_mul_tableOp_mul_FAll, hsub]
+
+/-- For a purified table state supported on tables with `T x = t`, projecting register `x` of
+`J χ` onto values other than `some t` scales `‖χ‖²` by the single-register error factor
+`‖P_{≠ some t} (localDecomp (V x) |some t⟩)‖²`. -/
+theorem norm_sq_onRegister_ne_some_J_eq (x : X) (t : V x)
+    (χ : EuclideanSpace ℂ (D × Table V)) (hχ : ∀ p, χ.ofLp p ≠ 0 → p.2 x = t) :
+    ‖(onRegister (D := D) (W := fun y => Option (V y)) x
+        (diagonal fun o : Option (V x) => if o = some t then (0 : ℂ) else 1)).toEuclideanLin
+      ((J D V).toEuclideanLin χ)‖ ^ 2 =
+      ‖projOutcomes (· ≠ some t) (Cslib.Crypto.QROM.localDecomp (V x) (ket (some t)))‖ ^ 2 *
+        ‖χ‖ ^ 2 := by
+  let P : Matrix (Option (V x)) (Option (V x)) ℂ :=
+    diagonal fun o => if o = some t then 0 else 1
+  let A : Matrix (D × Database V) (D × Table V) ℂ :=
+    onRegister (D := D) (W := fun y => Option (V y)) x P * J D V
+  have hP2 : Pᴴ * P = P := by
+    rw [diagonal_conjTranspose, diagonal_mul_diagonal]
+    exact congrArg diagonal <| funext fun o => by by_cases ho : o = some t <;> simp [ho]
+  have hAHA : Aᴴ * A = onRegister (D := D) x ((F (V x) * P * F (V x)).submatrix some some) := by
+    rw [← conjTranspose_J_mul_onRegister_mul_J (D := D) (V := V) x P]
+    simp only [A, conjTranspose_mul, conjTranspose_onRegister, Matrix.mul_assoc]
+    rw [← Matrix.mul_assoc _ (onRegister (D := D) (W := fun y => Option (V y)) x P),
+      onRegister_mul, hP2]
+  have hdiag : (F (V x) * P * F (V x)) (some t) (some t) =
+      ⟪projOutcomes (· ≠ some t) (Cslib.Crypto.QROM.localDecomp (V x) (ket (some t))),
+        projOutcomes (· ≠ some t) (Cslib.Crypto.QROM.localDecomp (V x) (ket (some t)))⟫_ℂ := by
+    have hPF : projOutcomes (· ≠ some t) (Cslib.Crypto.QROM.localDecomp (V x) (ket (some t))) =
+        (P * F (V x)).toEuclideanLin (ket (some t)) := by
+      ext o
+      simp only [projOutcomes_apply, ← F_toEuclideanLin, toEuclideanLin_mul_apply,
+        ofLp_toLpLin, P, mulVec_diagonal]
+      by_cases ho : o = some t <;> simp [ho]
+    rw [hPF, ← LinearMap.adjoint_inner_right, ← toEuclideanLin_conjTranspose_eq_adjoint,
+      ← toEuclideanLin_mul_apply,
+      show (P * F (V x))ᴴ * (P * F (V x)) = F (V x) * P * F (V x) by
+        rw [conjTranspose_mul, F_conjTranspose, Matrix.mul_assoc, ← Matrix.mul_assoc Pᴴ,
+          hP2, ← Matrix.mul_assoc],
+      ket, EuclideanSpace.inner_single_left]
+    simp [toLpLin_apply, Matrix.mul_apply, mulVec, dotProduct]
+  have hinner : ⟪A.toEuclideanLin χ, A.toEuclideanLin χ⟫_ℂ =
+      (F (V x) * P * F (V x)) (some t) (some t) * ⟪χ, χ⟫_ℂ := by
+    rw [← LinearMap.adjoint_inner_right, ← toEuclideanLin_conjTranspose_eq_adjoint,
+      show Aᴴ.toEuclideanLin (A.toEuclideanLin χ) = (Aᴴ * A).toEuclideanLin χ by
+        simp only [toLpLin_mul_same, LinearMap.comp_apply],
+      hAHA, PiLp.inner_apply, PiLp.inner_apply, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun ⟨d, T⟩ _ => ?_
+    by_cases h0 : χ.ofLp (d, T) = 0
+    · simp [h0]
+    · have hTx : T x = t := hχ (d, T) h0
+      rw [RCLike.inner_apply', RCLike.inner_apply', ofLp_toLpLin, onRegister_mulVec,
+        Finset.sum_eq_single t (fun v _ hv => by
+          have : χ.ofLp (d, update T x v) = 0 :=
+            by_contra fun hne => hv (by simpa using hχ (d, update T x v) hne)
+          simp [this]) (by simp)]
+      simp only [submatrix_apply, ← hTx, update_eq_self]
+      ring
+  rw [hdiag, inner_self_eq_norm_sq_to_K, inner_self_eq_norm_sq_to_K,
+    inner_self_eq_norm_sq_to_K] at hinner
+  rw [show (onRegister (D := D) (W := fun y => Option (V y)) x P).toEuclideanLin
+      ((J D V).toEuclideanLin χ) = A.toEuclideanLin χ by
+      simp only [A, toLpLin_mul_same, LinearMap.comp_apply]]
+  simpa only [RCLike.ofReal_eq_complex_ofReal, ← Complex.ofReal_pow, ← Complex.ofReal_mul,
+    Complex.ofReal_inj] using hinner
+
 theorem norm_J_apply (χ : EuclideanSpace ℂ (D × Table V)) :
     ‖(J D V).toEuclideanLin χ‖ = ‖χ‖ := by
   have hJ : (J D V)ᴴ.toEuclideanLin ((J D V).toEuclideanLin χ) = χ := by

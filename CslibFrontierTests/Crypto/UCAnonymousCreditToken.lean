@@ -37,7 +37,7 @@ Dedicated test suite for the note-faithful `(V4)` ideal anonymous credit token f
 6. Corrupt-client credential pool sharing, honest-client isolation, and `ACTState.Inv` conservation.
 7. Reachable immediate spend-view equality under matched admissible submissions (with differing
    private spend entries, nonempty backdoor/issuer views before and after `spendRefund`, and
-   relabeled successor state equality via `factOnInput_zero_spendRefund_mapSpendPrivate`).
+   relabeled successor state equality via `factOnInput_zero_spendRefund_none_mapSpendPrivate`).
 8. Binary `WordPort` concrete wire encodings, empty-word decoder conventions, and `fact_isPPT` with
    exponential `maxCredit κ = 2 ^ κ`.
 -/
@@ -70,14 +70,14 @@ private theorem fact_issue_spend_refund_and_zero_grant_rejected :
     s0.noteOf 1 0 ctx = none ∧
     rIss.1 = some (.issueId 0) ∧
     issRes = some (.issueResult (some 0)) ∧
-    sFunded.noteOf 1 0 ctx = some ⟨0, some 1, 10, 0, ctx⟩ ∧
+    sFunded.noteOf 1 0 ctx = some ⟨0, some 1, 10, 0, ctx, true⟩ ∧
     sFunded.totalOutstanding = 10 ∧
     overdraft = (none, sFunded) ∧
     rSp.1 = some (.spendId 0) ∧
     issSpendView = some (.pendingSpend 0 ctx 6) ∧
     spRes = some (.spendResult (some ⟨1, 3⟩)) ∧
     sSpent.noteOf 1 0 ctx = none ∧
-    sSpent.noteOf 1 1 ctx = some ⟨1, some 1, 4, 3, ctx⟩ ∧
+    sSpent.noteOf 1 1 ctx = some ⟨1, some 1, 4, 3, ctx, true⟩ ∧
     sSpent.totalSpent = 6 ∧
     sSpent.totalGranted = 13 ∧
     sSpent.totalOutstanding = 7 :=
@@ -100,12 +100,12 @@ private theorem fact_v4_separate_credit_refund_boundary :
     rSp0.1 = some (.spendId 0) ∧
     badRef = (none, rSp0.2) ∧
     (factOnInput testMax testCtx 1 (.pollSpend 0) s5).1 = some (.spendResult (some ⟨1, 1⟩)) ∧
-    s5.noteOf 1 1 ctx = some ⟨1, some 1, 15, 1, ctx⟩ ∧
+    s5.noteOf 1 1 ctx = some ⟨1, some 1, 15, 1, ctx, true⟩ ∧
     s5.totalOutstanding = 16 ∧
     badChange = (none, s5) ∧
     rSp1.1 = some (.spendId 1) ∧
     (factOnInput testMax testCtx 1 (.pollSpend 1) s7).1 = some (.spendResult (some ⟨3, 15⟩)) ∧
-    s7.noteOf 1 3 ctx = some ⟨3, some 1, 15, 15, ctx⟩ ∧
+    s7.noteOf 1 3 ctx = some ⟨3, some 1, 15, 15, ctx, true⟩ ∧
     s7.totalOutstanding = 30 ∧
     s7.Inv testMax := by
   have h0 : ({ secParam := 2, corrupt := ∅ } : ACTState 2).Inv testMax :=
@@ -130,12 +130,21 @@ private theorem fact_concurrent_double_spend_blocked :
     let s4 := (factOnInput testMax testCtx 1 (.spendReq 0 ctx 3) s3).2
     let s5 := (factOnInput testMax testCtx 1 (.spendReq 0 ctx 3) s4).2
     let s6 := (factOnInput testMax testCtx 0 (.spendRefund 0 (some 0)) s5).2
+    let replayBeforeDeliver := factOnInput testMax testCtx 1 (.spendReq 0 ctx 3) s6
+    let changeBeforeDeliver := factOnInput testMax testCtx 1 (.spendReq 1 ctx 0) s6
     let s7 := (factOnInput testMax testCtx 0 (.spendRefund 1 (some 0)) s6).2
     let s8 := (factOnBackdoor testMax (.deliverSpend 0) s7).2
     let s9 := (factOnBackdoor testMax (.deliverSpend 1) s8).2
+    -- Immediately after `spendRefund 0 (some 0)` (before `deliverSpend 0`):
+    s6.noteOf 1 0 ctx = none ∧
+    s6.totalSpent = 3 ∧
+    (factOnInput testMax testCtx 0 .pollPendingSpend s6).1 = none ∧
+    replayBeforeDeliver = (none, s6) ∧
+    changeBeforeDeliver = (none, s6) ∧
+    s7 = s6 ∧
+    -- After delivery, only `sid = 0` succeeds and `sid = 1` is finalized to `none`:
     (factOnInput testMax testCtx 1 (.pollSpend 0) s9).1 = some (.spendResult (some ⟨1, 0⟩)) ∧
     (factOnInput testMax testCtx 1 (.pollSpend 1) s9).1 = some (.spendResult none) ∧
-    s8.noteOf 1 0 ctx = none ∧
     s9.totalOutstanding = 7 ∧
     s9.totalSpent = 3 ∧
     s9.totalSpent ≤ s9.totalGranted := by
@@ -146,14 +155,43 @@ private theorem fact_concurrent_double_spend_blocked :
   have h3 := h2.onBackdoor (.deliverIssue 0)
   have h4 := h3.onInput (ctxBound := testCtx) 1 (.spendReq 0 [false] 3)
   have h5 := h4.onInput (ctxBound := testCtx) 1 (.spendReq 0 [false] 3)
+  have hcons := h5.spendRefund_consumes_note (ctxBound := testCtx) (sid := 0) (noteId := 0)
+    (debit := 3) (r := 0) (idx := 0) (ctx := [false]) (client := 1)
+    (old := ⟨0, some 1, 10, 0, [false], true⟩) rfl rfl rfl (by decide)
   have h6 := h5.onInput (ctxBound := testCtx) 0 (.spendRefund 0 (some 0))
   have h7 := h6.onInput (ctxBound := testCtx) 0 (.spendRefund 1 (some 0))
-  have hcons := h7.deliverSpend_consumes_note (sid := 0) (noteId := 0) (debit := 3) (r := 0)
-    (idx := 0) (ctx := [false]) (client := 1) (old := ⟨0, some 1, 10, 0, [false]⟩)
-    rfl rfl rfl (by decide)
   have h8 := h7.onBackdoor (.deliverSpend 0)
   have h9 := h8.onBackdoor (.deliverSpend 1)
-  exact ⟨rfl, rfl, hcons.2 1 [false], rfl, rfl, h9.spent_le_granted⟩
+  exact ⟨hcons.2.1 1 [false], hcons.2.2.2, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    h9.spent_le_granted⟩
+
+/-- Negative witness against refund-shopping and sequential replay with withheld delivery under
+`C = {1}`: approving `sid = 0` with `r_0 = 1` immediately burns note `0`, sets `totalGranted = 11`
+and `totalSpent = 10`, resolves concurrent `sid = 1` to `.finalized none`, blocks subsequent
+`.spendReq 0 [] 10`, and prevents issuer `0` from approving `r_1 = 9`. -/
+private example :
+    let s0 : ACTState 1 := { secParam := 2, corrupt := {1} }
+    let sIss := (factOnBackdoor testMax (.deliverIssue 0)
+      (factOnInput testMax testCtx 0 (.issueDecide 0 true)
+        (factOnInput testMax testCtx 1 (.issueReq [] 10) s0).2).2).2
+    let sP0 := (factOnInput testMax testCtx 1 (.spendReq 0 [] 10) sIss).2
+    let sP1 := (factOnInput testMax testCtx 1 (.spendReq 0 [] 10) sP0).2
+    let sAcc := (factOnInput testMax testCtx 0 (.spendRefund 0 (some 1)) sP1).2
+    let sShop := (factOnInput testMax testCtx 0 (.spendRefund 1 (some 9)) sAcc).2
+    let sDel1 := (factOnBackdoor testMax (.deliverSpend 1) sShop).2
+    let sDel0 := (factOnBackdoor testMax (.deliverSpend 0) sDel1).2
+    sAcc.noteOf 1 0 [] = none ∧
+    sAcc.totalGranted = 11 ∧
+    sAcc.totalSpent = 10 ∧
+    (factOnInput testMax testCtx 0 .pollPendingSpend sAcc).1 = none ∧
+    (factOnInput testMax testCtx 1 (.spendReq 0 [] 10) sAcc).1 = none ∧
+    sShop = sAcc ∧
+    (factOnBackdoor testMax .poll sShop).1 = .snapshot [] [⟨0, [], 10, some (some 1)⟩] ∧
+    (factOnInput testMax testCtx 1 (.pollSpend 1) sDel1).1 = some (.spendResult none) ∧
+    (factOnInput testMax testCtx 1 (.pollSpend 0) sDel0).1 = some (.spendResult (some ⟨1, 1⟩)) ∧
+    sDel0.totalGranted = 11 ∧
+    sDel0.totalSpent = 10 :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem fact_context_isolation :
     let ctx₁ : List Bool := [true]
@@ -170,8 +208,8 @@ private theorem fact_context_isolation :
       (factOnInput testMax testCtx 0 (.spendRefund 0 (some 1))
         (factOnInput testMax testCtx 1 (.spendReq 0 ctx₁ 3) s2).2).2).2
     wrongCtx = (none, s2) ∧
-    s3.noteOf 1 1 ctx₁ = some ⟨1, some 1, 5, 1, ctx₁⟩ ∧
-    s3.noteOf 1 2 ctx₂ = some ⟨2, some 1, 5, 0, ctx₂⟩ ∧
+    s3.noteOf 1 1 ctx₁ = some ⟨1, some 1, 5, 1, ctx₁, true⟩ ∧
+    s3.noteOf 1 2 ctx₂ = some ⟨2, some 1, 5, 0, ctx₂, true⟩ ∧
     s3.totalOutstanding = 11 :=
   ⟨rfl, rfl, rfl, rfl⟩
 
@@ -185,10 +223,10 @@ private theorem fact_corrupt_pool_transfer_and_conservation :
     let s4 := (factOnInput testMax testCtx 2 (.spendReq 0 ctx 7) s3).2
     let s5 := (factOnInput testMax testCtx 0 (.spendRefund 0 (some 2)) s4).2
     let s6 := (factOnBackdoor testMax (.deliverSpend 0) s5).2
-    s3.noteOf 2 0 ctx = some ⟨0, none, 10, 0, ctx⟩ ∧
+    s3.noteOf 2 0 ctx = some ⟨0, none, 10, 0, ctx, true⟩ ∧
     honestBlocked = (none, s3) ∧
     (factOnInput testMax testCtx 2 (.pollSpend 0) s6).1 = some (.spendResult (some ⟨1, 2⟩)) ∧
-    s6.noteOf 1 1 ctx = some ⟨1, none, 3, 2, ctx⟩ ∧
+    s6.noteOf 1 1 ctx = some ⟨1, none, 3, 2, ctx, true⟩ ∧
     s6.totalOutstanding = 5 ∧
     s6.totalSpent = 7 ∧
     s6.totalGranted = 12 ∧
@@ -213,7 +251,7 @@ private theorem fact_zero_balance_note_vs_absent_handle :
     let s5 := (factOnInput testMax testCtx 0 (.spendRefund 0 (some 0)) s4).2
     let sZero := (factOnBackdoor testMax (.deliverSpend 0) s5).2
     sZero.Inv testMax ∧
-    sZero.noteOf 1 1 ctx = some ⟨1, some 1, 0, 0, ctx⟩ ∧
+    sZero.noteOf 1 1 ctx = some ⟨1, some 1, 0, 0, ctx, true⟩ ∧
     sZero.noteOf 1 0 ctx = none ∧
     sZero.totalOutstanding = 0 ∧
     (factOnInput testMax testCtx 1 (.spendReq 1 ctx 0) sZero).1 = some (.spendId 1) ∧
@@ -243,6 +281,7 @@ private theorem fact_immediate_spend_views_swap_equal :
       (factOnInput testMax testCtx 2 (.spendReq 2 ctx 4) sFunded).2).2
     let s12' := (factOnInput testMax testCtx 0 (.spendRefund 0 (some 1)) s12).2
     let s21' := (factOnInput testMax testCtx 0 (.spendRefund 0 (some 1)) s21).2
+    let s12Rej := (factOnInput testMax testCtx 0 (.spendRefund 0 none) s12).2
     sFunded.Inv testMax ∧
     s12.spendReqs ≠ s21.spendReqs ∧
     (factOnBackdoor testMax .poll s12).1 = (factOnBackdoor testMax .poll s21).1 ∧
@@ -251,15 +290,15 @@ private theorem fact_immediate_spend_views_swap_equal :
     (factOnInput testMax testCtx 0 .pollPendingSpend s12).1 =
       (factOnInput testMax testCtx 0 .pollPendingSpend s21).1 ∧
     (factOnInput testMax testCtx 0 .pollPendingSpend s12).1 = some (.pendingSpend 0 ctx 4) ∧
-    s12'.spendReqs[0]? = some ⟨.decided (some 1) 0 ctx 4, 1⟩ ∧
-    s21'.spendReqs[0]? = some ⟨.decided (some 1) 2 ctx 4, 2⟩ ∧
+    s12'.spendReqs[0]? = some ⟨.decided (some 1) ctx 4, 1⟩ ∧
+    s21'.spendReqs[0]? = some ⟨.decided (some 1) ctx 4, 2⟩ ∧
     (factOnBackdoor testMax .poll s12').1 = (factOnBackdoor testMax .poll s21').1 ∧
     (factOnBackdoor testMax .poll s12').1 =
       .snapshot [] [⟨0, ctx, 4, some (some 1)⟩, ⟨1, ctx, 4, none⟩] ∧
     (factOnInput testMax testCtx 0 .pollPendingSpend s12').1 = some (.pendingSpend 1 ctx 4) ∧
-    (factOnInput testMax testCtx 0 (.spendRefund 0 (some 1))
+    (factOnInput testMax testCtx 0 (.spendRefund 0 none)
         (s12.mapSpendPrivate (fun _ => 0) (fun _ => 0))).2 =
-      s12'.mapSpendPrivate (fun _ => 0) (fun _ => 0) := by
+      s12Rej.mapSpendPrivate (fun _ => 0) (fun _ => 0) := by
   dsimp only
   let ctx : List Bool := [true]
   let s0 : ACTState 2 := { secParam := 2, corrupt := ∅ }
@@ -270,14 +309,14 @@ private theorem fact_immediate_spend_views_swap_equal :
     (ctxBound := testCtx) 0 (.issueDecide 1 true)).onBackdoor (.deliverIssue 1)
   let sALit : ACTState 2 :=
     { secParam := 2, corrupt := ∅, totalGranted := 10,
-      issueReqs := [⟨.finalized (some 0), 1⟩], notes := [⟨0, some 1, 10, 0, ctx⟩] }
+      issueReqs := [⟨.finalized (some 0), 1⟩], notes := [⟨0, some 1, 10, 0, ctx, true⟩] }
   have hsA : (factOnBackdoor testMax (.deliverIssue 0)
       (factOnInput testMax testCtx 0 (.issueDecide 0 true)
         (factOnInput testMax testCtx 1 (.issueReq ctx 10) s0).2).2).2 = sALit := rfl
   let sLit : ACTState 2 :=
     { secParam := 2, corrupt := ∅, totalGranted := 17,
       issueReqs := [⟨.finalized (some 0), 1⟩, ⟨.finalized (some 2), 2⟩],
-      notes := [⟨2, some 2, 7, 0, ctx⟩, ⟨0, some 1, 10, 0, ctx⟩] }
+      notes := [⟨2, some 2, 7, 0, ctx, true⟩, ⟨0, some 1, 10, 0, ctx, true⟩] }
   have hsF : (factOnBackdoor testMax (.deliverIssue 1)
       (factOnInput testMax testCtx 0 (.issueDecide 1 true)
         (factOnInput testMax testCtx 2 (.issueReq ctx 7) sALit).2).2).2 = sLit := rfl
@@ -285,7 +324,7 @@ private theorem fact_immediate_spend_views_swap_equal :
   have hsw := factOnInput_spendReq_swap_views testMax testCtx sLit
     (i := 1) (j := 2) (by decide) (by decide) (nid₁ := 0) (nid₂ := 2)
     (ctx := ctx) (debit := 4)
-    (note₁ := ⟨0, some 1, 10, 0, ctx⟩) (note₂ := ⟨2, some 2, 7, 0, ctx⟩)
+    (note₁ := ⟨0, some 1, 10, 0, ctx, true⟩) (note₂ := ⟨2, some 2, 7, 0, ctx, true⟩)
     (by decide) rfl rfl (by decide) (by decide)
   let s12Lit : ACTState 2 :=
     { sLit with spendReqs := [⟨.pending 0 ctx 4, 1⟩, ⟨.pending 2 ctx 4, 2⟩] }
@@ -301,7 +340,7 @@ private theorem fact_immediate_spend_views_swap_equal :
       l[0]?.map fun e : ACTSpendEntry 2 => e.client.val) h
     simp [s12Lit, s21Lit] at hc
   exact ⟨hFunded, hne, hsw.1, rfl, hsw.2, rfl, rfl, rfl, rfl, rfl, rfl,
-    by rw [factOnInput_zero_spendRefund_mapSpendPrivate]⟩
+    by rw [factOnInput_zero_spendRefund_none_mapSpendPrivate]⟩
 
 -- Pin concrete wire bit-lists, reply lengths, and empty-word decoder conventions via the public
 -- module API (without `meta import` or `#guard`).
@@ -457,11 +496,12 @@ private theorem fnizk_concurrent_prove_interleaved_and_unread_persistence :
     let r4 := fnizkOnInput eqRel b b b 1 (.prove [true, true] [true, true]) s3
     let s5 := (fnizkOnBackdoor eqRel b b (.deliverProof 0 [false, true]) r4.2).2
     r1.1 = some (.proveHandle 0) ∧
-    r2.1 = some (.proveHandle 1) ∧
+    r2.1 = some (.proveHandle 0) ∧
     backBoth = .pending [(0, [true]), (1, [false])] [] ∧
-    r4.1 = some (.proveHandle 2) ∧
+    r4.1 = some (.proveHandle 1) ∧
     s5.proveEntries[1]? = some { owner := 2, phase := .delivered [true, false] } ∧
-    (fnizkOnInput eqRel b b b 2 (.pollProof 1) s5).1 = some (.proof [true, false]) ∧
+    (s5.partyProveEntries 2)[0]? = some { owner := 2, phase := .delivered [true, false] } ∧
+    (fnizkOnInput eqRel b b b 2 (.pollProof 0) s5).1 = some (.proof [true, false]) ∧
     (fnizkOnInput eqRel b b b 1 (.pollProof 1) s5).1 = none ∧
     (fnizkOnInput eqRel b b b 1 (.pollProof 0) s5).1 = some (.proof [false, true]) := by
   let b := fun κ => κ + 4
@@ -472,7 +512,13 @@ private theorem fnizk_concurrent_prove_interleaved_and_unread_persistence :
   have hp3 : s3.proveEntries[1]? = some { owner := 2, phase := .delivered [true, false] } := rfl
   have hp4 := NIZKState.delivered_prove_onInput eqRel b b b hp3 1 (.prove [true, true] [true, true])
   have hp5 := NIZKState.delivered_prove_onBackdoor eqRel b b hp4 (.deliverProof 0 [false, true])
-  exact ⟨rfl, rfl, rfl, rfl, hp5, rfl, rfl, rfl⟩
+  have hlp3 : (s3.partyProveEntries 2)[0]? =
+      some { owner := 2, phase := .delivered [true, false] } := rfl
+  have hlp4 :=
+    NIZKState.delivered_partyProve_onInput eqRel b b b hlp3 1 (.prove [true, true] [true, true])
+  have hlp5 :=
+    NIZKState.delivered_partyProve_onBackdoor eqRel b b hlp4 (.deliverProof 0 [false, true])
+  exact ⟨rfl, rfl, rfl, rfl, hp5, hlp5, rfl, rfl, rfl⟩
 
 private theorem fnizk_concurrent_verify_interleaved_and_unread_persistence :
     let b := fun κ => κ + 4
@@ -484,14 +530,15 @@ private theorem fnizk_concurrent_verify_interleaved_and_unread_persistence :
     let rv2 := fnizkOnInput eqRel b b b 1 (.verify [true, true] [true]) sv1
     let sv3 := (fnizkOnBackdoor eqRel b b (.deliverVerify 0 none) rv2.2).2
     rv0.1 = some (.verifyHandle 0) ∧
-    rv1.1 = some (.verifyHandle 1) ∧
+    rv1.1 = some (.verifyHandle 0) ∧
     backBoth = .pending [] [(0, [true], [false, true]), (1, [false], [true, false])] ∧
-    rv2.1 = some (.verifyHandle 2) ∧
+    rv2.1 = some (.verifyHandle 1) ∧
     sv3.verifyEntries[1]? = some { owner := 2, phase := .settled true } ∧
-    (fnizkOnInput eqRel b b b 2 (.pollVerify 1) sv3).1 = some (.verified true) ∧
+    (sv3.partyVerifyEntries 2)[0]? = some { owner := 2, phase := .settled true } ∧
+    (fnizkOnInput eqRel b b b 2 (.pollVerify 0) sv3).1 = some (.verified true) ∧
     (fnizkOnInput eqRel b b b 1 (.pollVerify 0) sv3).1 = some (.verified false) ∧
     (fnizkOnInput eqRel b b b 1 (.pollVerify 1) sv3).1 = none ∧
-    (fnizkOnInput eqRel b b b 2 (.pollVerify 0) sv3).1 = none := by
+    (fnizkOnInput eqRel b b b 2 (.pollVerify 1) sv3).1 = none := by
   let b := fun κ => κ + 4
   let s0 : NIZKState 2 := { secParam := 2 }
   let rv0 := fnizkOnInput eqRel b b b 1 (.verify [true] [false, true]) s0
@@ -500,7 +547,26 @@ private theorem fnizk_concurrent_verify_interleaved_and_unread_persistence :
   have hv1 : sv1.verifyEntries[1]? = some { owner := 2, phase := .settled true } := rfl
   have hv2 := NIZKState.settled_verify_onInput eqRel b b b hv1 1 (.verify [true, true] [true])
   have hv3 := NIZKState.settled_verify_onBackdoor eqRel b b hv2 (.deliverVerify 0 none)
-  exact ⟨rfl, rfl, rfl, rfl, hv3, rfl, rfl, rfl, rfl⟩
+  have hlv1 : (sv1.partyVerifyEntries 2)[0]? = some { owner := 2, phase := .settled true } := rfl
+  have hlv2 :=
+    NIZKState.settled_partyVerify_onInput eqRel b b b hlv1 1 (.verify [true, true] [true])
+  have hlv3 := NIZKState.settled_partyVerify_onBackdoor eqRel b b hlv2 (.deliverVerify 0 none)
+  exact ⟨rfl, rfl, rfl, rfl, hv3, hlv3, rfl, rfl, rfl, rfl⟩
+
+/-- Negative witness against cross-party handle covert channels: party `1`'s verify handle counter
+is invariant to an intervening `.verify [] []` by party `0`, and party `1` cannot read party `2`'s
+delivered proof via `pollProof 0`. -/
+private example :
+    let b := fun κ => κ + 4
+    let s0 : NIZKState 2 := { secParam := 2 }
+    let sAfter0 := (fnizkOnInput eqRel b b b 0 (.verify [] []) s0).2
+    let p2 := fnizkOnInput eqRel b b b 2 (.prove [false] [false]) s0
+    let p2Del := (fnizkOnBackdoor eqRel b b (.deliverProof 0 [true]) p2.2).2
+    (fnizkOnInput eqRel b b b 1 (.verify [] []) s0).1 = some (.verifyHandle 0) ∧
+    (fnizkOnInput eqRel b b b 1 (.verify [] []) sAfter0).1 = some (.verifyHandle 0) ∧
+    (fnizkOnInput eqRel b b b 2 (.pollProof 0) p2Del).1 = some (.proof [true]) ∧
+    (fnizkOnInput eqRel b b b 1 (.pollProof 0) p2Del).1 = none :=
+  ⟨rfl, rfl, rfl, rfl⟩
 
 private theorem fnizk_prover_anonymity_backdoor :
     let b := fun κ => κ + 4
@@ -542,9 +608,10 @@ Consolidated tests for
 2. Concrete passive-monitor execution equivalence and zero-violation safety (`factMonitor`,
    `eval_exec_factMonitor_eq_fact`, `factMonitorGame_eq_pure_false`).
 3. Sharp `Game.SuccWithin.not_of_lt` separations against private broken variants (`factNoConsume`
-   omitting `deliverSpend` note consumption; `factNoIssuerAuth` omitting the `i = 0` guard on
+   omitting `spendRefund` note consumption; `factNoIssuerAuth` omitting the `i = 0` guard on
    `issueDecide`) under both `Game.WithinQueries` and per-stage `Within` predicates, contrasted
-   with `fact_doubleSpend_succWithin` and `fact_unauthSpend_succWithin` at error `0`.
+   with `fact_honestClient_seqDoubleSpend_succWithin` and
+   `fact_honestClient_zeroIssueSpend_succWithin` at error `0`.
 -/
 namespace Cslib.Crypto.Protocols.UC.Tests.UCAnonymousCreditTokenConcrete
 
@@ -568,9 +635,9 @@ private def multiQueryTrace :
 
 private def badIssuePrep :
     ProbOracleComp (actExecSpec 2 (RoutedNetQ 3 ACTInput ACTBackQ)
-      (RoutedNetR (ACTOutput 2) (ACTBackR 2))) ACTUnauthSpendParams := do
+      (RoutedNetR (ACTOutput 2) (ACTBackR 2))) (ACTUnauthSpendParams Unit) := do
   let _ ← queryParty (n := 3) (Out := ACTOutput 2) 0 (.issueDecide 0 true)
-  return ⟨0, [], 1⟩
+  return ⟨0, [], 1, ()⟩
 
 private def monitorTestProg :
     ℕ → List Bool → ProbOracleComp (actExecSpec 2 (RoutedNetQ 3 ACTInput ACTBackQ)
@@ -838,77 +905,76 @@ private theorem succProbability_dummy_corruptRouter_pure_true {n : ℕ} {In Out 
   uc_norm [hinit, h']
   simp only [Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
 
-private def factNoConsumeSettleSpend {n : ℕ} (maxCredit : ℕ → ℕ) (s : ACTState n)
-    (sid : ℕ) (client : Fin (n + 1)) (refund? : Option ℕ) (noteId : ℕ) (ctx : List Bool)
-    (debit : ℕ) : ACTState n :=
-  match refund? with
-  | none => ACTState.settleSpend maxCredit s sid client none noteId ctx debit
-  | some r =>
-    match findACTNoteIdx s.notes noteId (actOwnerOf s.corrupt client) ctx with
-    | some (old, _) =>
-      if (old.canSpend (maxCredit s.secParam) debit && decide (r < maxCredit s.secParam)) = true
-      then
-        let nid := 2 * sid + 1
-        { s with
-          totalGranted := s.totalGranted + r
-          totalSpent := s.totalSpent + debit
-          spendReqs := s.spendReqs.set sid
-            { phase := .finalized (some { noteId := nid, refund := r }), client := client } }
-      else ACTState.settleSpend maxCredit s sid client (some r) noteId ctx debit
-    | none => ACTState.settleSpend maxCredit s sid client (some r) noteId ctx debit
+private def factNoConsumeOnInput {n : ℕ} (maxCredit ctxBound : ℕ → ℕ)
+    (i : Fin (n + 1)) (x : ACTInput) (s : ACTState n) : Option (ACTOutput n) × ACTState n :=
+  if i = 0 then
+    match x with
+    | .spendRefund sid (some r) =>
+      if decide (r < maxCredit s.secParam) then
+        match s.spendReqs[sid]? with
+        | some { phase := .pending _ ctx debit, client } =>
+          (none, { s with
+            totalGranted := s.totalGranted + r
+            totalSpent := s.totalSpent + debit
+            spendReqs := s.spendReqs.set sid ⟨.decided (some r) ctx debit, client⟩ })
+        | _ => (none, s)
+      else (none, s)
+    | _ => factOnInput maxCredit ctxBound i x s
+  else factOnInput maxCredit ctxBound i x s
 
 private def factNoConsumeOnBackdoor {n : ℕ} (maxCredit : ℕ → ℕ) (q : ACTBackQ)
     (s : ACTState n) : ACTBackR n × ACTState n :=
   match q with
   | .deliverSpend sid =>
     match s.spendReqs[sid]? with
-    | some { phase := .decided refund? noteId ctx debit, client } =>
-      (.ack, factNoConsumeSettleSpend maxCredit s sid client refund? noteId ctx debit)
-    | _ => (.ack, s)
+    | some { phase := .decided (some r) _ _, client } =>
+      (.ack, { s with
+        spendReqs := s.spendReqs.set sid ⟨.finalized (some ⟨2 * sid + 1, r⟩), client⟩ })
+    | _ => factOnBackdoor maxCredit q s
   | _ => factOnBackdoor maxCredit q s
 
 private def factNoConsume (n : ℕ) (maxCredit ctxBound : ℕ → ℕ) :
     IdealFunctionality (n + 1) ACTInput (ACTOutput n) ACTBackQ (ACTBackR n) where
   State := ACTState n
   init := fun κ C => pure { secParam := κ, corrupt := C }
-  onInput := fun i x => StateT.mk fun s => pure (factOnInput maxCredit ctxBound i x s)
+  onInput := fun i x => StateT.mk fun s => pure (factNoConsumeOnInput maxCredit ctxBound i x s)
   onBackdoor := fun q => StateT.mk fun s => pure (factNoConsumeOnBackdoor maxCredit q s)
 
 private def actDoubleSpendAttack (n : ℕ) (c : Fin (n + 1)) :
     ACTDoubleSpendAdv n (RoutedNetQ (n + 1) ACTInput ACTBackQ)
-      (RoutedNetR (ACTOutput n) (ACTBackR n)) where
+      (RoutedNetR (ACTOutput n) (ACTBackR n)) Unit Unit where
   prep := fun _ _ => do
     let _ ← queryParty (n := n + 1) (Out := ACTOutput n) c (.issueReq [] 1)
     let _ ← queryParty (n := n + 1) (Out := ACTOutput n) 0 (.issueDecide 0 true)
     let _ ← queryAdv (n := n + 1) (In := ACTInput) (Out := ACTOutput n) (.inr (.deliverIssue 0))
-    return ⟨0, [], 1, [], 1⟩
-  settle₁ := fun _ _ sid₁ => do
+    return ⟨0, [], 1, [], 1, ()⟩
+  settle₁ := fun _ _ _ sid₁ => do
     let _ ← queryParty (n := n + 1) (Out := ACTOutput n) 0 (.spendRefund sid₁ (some 0))
     let _ ← queryAdv (n := n + 1) (In := ACTInput) (Out := ACTOutput n) (.inr (.deliverSpend sid₁))
     return ()
-  settle₂ := fun _ _ sid₂ => do
+  settle₂ := fun _ _ _ _ sid₂ => do
     let _ ← queryParty (n := n + 1) (Out := ACTOutput n) 0 (.spendRefund sid₂ (some 0))
     let _ ← queryAdv (n := n + 1) (In := ACTInput) (Out := ACTOutput n) (.inr (.deliverSpend sid₂))
     return ()
 
 private theorem actDoubleSpendAttack_isQueryBounded (n : ℕ) (c : Fin (n + 1)) (κ : ℕ)
-    (z : List Bool) (sid₁ sid₂ : ℕ) :
+    (z : List Bool) (sid₁ sid₂ : ℕ) (res₁ : ACTSpendResult) :
     ((actDoubleSpendAttack n c).prep κ z).IsQueryBounded 3 ∧
-      ((actDoubleSpendAttack n c).settle₁ κ z sid₁).IsQueryBounded 2 ∧
-      ((actDoubleSpendAttack n c).settle₂ κ z sid₂).IsQueryBounded 2 ∧
+      ((actDoubleSpendAttack n c).settle₁ κ z () sid₁).IsQueryBounded 2 ∧
+      ((actDoubleSpendAttack n c).settle₂ κ z () res₁ sid₂).IsQueryBounded 2 ∧
       (actDoubleSpendProgram c κ z (actDoubleSpendAttack n c)).IsQueryBounded 11 := by
   have hPrep : ((actDoubleSpendAttack n c).prep κ z).IsQueryBounded 3 :=
     isQueryBounded_threeQueries_pure _ _ _ _
-  have hS₁ : ∀ sid, ((actDoubleSpendAttack n c).settle₁ κ z sid).IsQueryBounded 2 := fun _ =>
+  have hS₁ : ∀ sid, ((actDoubleSpendAttack n c).settle₁ κ z () sid).IsQueryBounded 2 := fun _ =>
     isQueryBounded_twoQueries_pure _ _ _
-  have hS₂ : ∀ sid, ((actDoubleSpendAttack n c).settle₂ κ z sid).IsQueryBounded 2 := fun _ =>
-    isQueryBounded_twoQueries_pure _ _ _
-  refine ⟨hPrep, hS₁ sid₁, hS₂ sid₂, ?_⟩
+  have hS₂ : ∀ r sid, ((actDoubleSpendAttack n c).settle₂ κ z () r sid).IsQueryBounded 2 :=
+    fun _ _ => isQueryBounded_twoQueries_pure _ _ _
+  refine ⟨hPrep, hS₁ sid₁, hS₂ res₁ sid₂, ?_⟩
   refine OracleComp.IsCostBounded.bind (n := 3) (m := 8) hPrep fun _ => ?_
   refine isQueryBounded_spendReq_bind (m := 7) c _ _ _ _ fun s₁ => ?_
-  refine isQueryBounded_settle_poll (m := 4) c s₁ _ (hS₁ s₁) _ fun _ => ?_
+  refine isQueryBounded_settle_poll (m := 4) c s₁ _ (hS₁ s₁) _ fun r₁ => ?_
   refine isQueryBounded_spendReq_bind (m := 3) c _ _ _ _ fun s₂ => ?_
-  exact isQueryBounded_settle_poll (m := 0) c s₂ _ (hS₂ s₂) _ fun _ =>
+  exact isQueryBounded_settle_poll (m := 0) c s₂ _ (hS₂ r₁ s₂) _ fun _ =>
     OracleComp.IsCostBounded.pure _ 0
 
 private theorem succProbability_actDoubleSpendAttack_factNoConsume_eq_one (n : ℕ)
@@ -923,54 +989,49 @@ private theorem succProbability_actDoubleSpendAttack_factNoConsume_eq_one (n : �
   dsimp only [attackNote0] at hcan
   let F := factNoConsume n maxCredit ctxBound
   let s0 : F.State := { secParam := κ, corrupt := C }
-  let s1 := (factOnInput maxCredit ctxBound c (.issueReq [] 1) s0).2
-  let s2 := (factOnInput maxCredit ctxBound 0 (.issueDecide 0 true) s1).2
+  let s1 := (factNoConsumeOnInput maxCredit ctxBound c (.issueReq [] 1) s0).2
+  let s2 := (factNoConsumeOnInput maxCredit ctxBound 0 (.issueDecide 0 true) s1).2
   let s3 : F.State := attackIssuedState κ C c
   let s4 : F.State := attackSpend0ReqState maxCredit ctxBound κ C c
-  let s5 : F.State := attackSpend0RefundState maxCredit ctxBound κ C c
+  let s5 : F.State := (factNoConsumeOnInput maxCredit ctxBound 0 (.spendRefund 0 (some 0)) s4).2
   let s6 : F.State := (factNoConsumeOnBackdoor maxCredit (.deliverSpend 0) s5).2
-  let s7 : F.State := (factOnInput maxCredit ctxBound c (.spendReq 0 [] 1) s6).2
-  let s8 : F.State := (factOnInput maxCredit ctxBound 0 (.spendRefund 1 (some 0)) s7).2
+  let s7 : F.State := (factNoConsumeOnInput maxCredit ctxBound c (.spendReq 0 [] 1) s6).2
+  let s8 : F.State := (factNoConsumeOnInput maxCredit ctxBound 0 (.spendRefund 1 (some 0)) s7).2
   let s9 : F.State := (factNoConsumeOnBackdoor maxCredit (.deliverSpend 1) s8).2
   have hs3 : (factNoConsumeOnBackdoor maxCredit (.deliverIssue 0) s2).2 = s3 := by
-    simp [s3, s2, s1, s0, attackIssuedState, attackNote0, factNoConsumeOnBackdoor, factOnBackdoor,
-      factOnInput, hc0, hmax, ACTState.settleIssue, actOwnerOf, hc]
+    simp [s3, s2, s1, s0, attackIssuedState, attackNote0, factNoConsumeOnBackdoor,
+      factNoConsumeOnInput, factOnBackdoor, factOnInput, hc0, hmax, ACTState.settleIssue,
+      actOwnerOf, hc]
   have hs6 : s6.notes = [attackNote0 c] ∧ s6.corrupt = C ∧ s6.secParam = κ ∧ s6.spendReqs =
       [{ phase := .finalized (some { noteId := 1, refund := 0 }), client := c }] := by
-    simp [s6, s5, attackSpend0RefundState, attackSpend0ReqState, attackIssuedState,
-      factNoConsumeOnBackdoor, factNoConsumeSettleSpend, factOnInput, findACTNoteIdx,
-      ACTState.noteOf, attackNote0, hc0, hcan, hzeroLt, actOwnerOf, hc]
+    simp [s6, s5, s4, attackSpend0ReqState, attackIssuedState, factNoConsumeOnBackdoor,
+      factNoConsumeOnInput, factOnInput, findACTNoteIdx, ACTState.noteOf, attackNote0, hc0, hcan,
+      hzeroLt, actOwnerOf, hc]
   rcases hs6 with ⟨hs6_notes, hs6_cor, hs6_sec, hs6_spends⟩
   have hs9 : s9.spendReqs[1]? =
       some { phase := .finalized (some { noteId := 3, refund := 0 }), client := c } := by
-    simp [s9, s8, s7, factNoConsumeOnBackdoor, factNoConsumeSettleSpend, factOnInput,
+    simp [s9, s8, s7, factNoConsumeOnBackdoor, factNoConsumeOnInput, factOnInput,
       findACTNoteIdx, ACTState.noteOf, hs6_notes, hs6_cor, hs6_sec, hs6_spends, attackNote0, hc0,
       hcan, hzeroLt, actOwnerOf, hc]
   refine succProbability_dummy_corruptRouter_pure_true F C κ s0 rfl _ ?_
   simp only [actDoubleSpendProgram, actDoubleSpendAttack, bind_assoc, pure_bind]
-  rw [runFrom_corruptRouter_bind_queryParty F (factOnInput maxCredit ctxBound) (fun _ _ _ => rfl)
-      κ C hc _ s0,
-    runFrom_corruptRouter_bind_queryParty F (factOnInput maxCredit ctxBound) (fun _ _ _ => rfl)
-      κ C h0 _ s1,
-    runFrom_corruptRouter_bind_inr F (factNoConsumeOnBackdoor maxCredit) (fun _ _ => rfl) κ C _ s2,
-    hs3]
-  rw [runFrom_corruptRouter_spendCycle F (factOnInput maxCredit ctxBound)
-      (factNoConsumeOnBackdoor maxCredit) (fun _ _ _ => rfl) (fun _ _ => rfl) κ hc h0 0 [] 1 0
+  rw [runFrom_corruptRouter_bind_queryParty F _ (fun _ _ _ => rfl) κ C hc _ s0,
+    runFrom_corruptRouter_bind_queryParty F _ (fun _ _ _ => rfl) κ C h0 _ s1,
+    runFrom_corruptRouter_bind_inr F _ (fun _ _ => rfl) κ C _ s2, hs3,
+    runFrom_corruptRouter_spendCycle F _ _ (fun _ _ _ => rfl) (fun _ _ => rfl) κ hc h0 0 [] 1 0
       s3 s4 s5 s6 (res := { noteId := 1, refund := 0 })
-      (by simp [s3, factOnInput, hc0, attackIssuedState, ACTState.noteOf, findACTNoteIdx,
-        attackNote0, actOwnerOf, hc, hcan]) rfl rfl rfl
-      (by simp only [factOnInput, hc0, ↓reduceIte, hs6_spends, List.getElem?_cons_zero,
-        beq_self_eq_true])
-      (by simp [factOnInput, hc0, hs6_spends])]
-  all_goals try rfl
-  rw [runFrom_corruptRouter_spendCycle F (factOnInput maxCredit ctxBound)
-      (factNoConsumeOnBackdoor maxCredit) (fun _ _ _ => rfl) (fun _ _ => rfl) κ hc h0 0 [] 1 1
+      (by simp [s3, factNoConsumeOnInput, factOnInput, hc0, attackIssuedState, ACTState.noteOf,
+        findACTNoteIdx, attackNote0, actOwnerOf, hc, hcan])
+      (by simp [s3, s4, attackSpend0ReqState, factNoConsumeOnInput, hc0]) rfl rfl
+      (by simp only [factNoConsumeOnInput, factOnInput, hc0, ↓reduceIte, hs6_spends,
+        List.getElem?_cons_zero, beq_self_eq_true])
+      (by simp [factNoConsumeOnInput, factOnInput, hc0, hs6_spends]) rfl rfl,
+    runFrom_corruptRouter_spendCycle F _ _ (fun _ _ _ => rfl) (fun _ _ => rfl) κ hc h0 0 [] 1 1
       s6 s7 s8 s9 (res := { noteId := 3, refund := 0 })
-      (by simp [factOnInput, hc0, ACTState.noteOf, findACTNoteIdx, hs6_notes, hs6_cor, hs6_sec,
-        hs6_spends, attackNote0, actOwnerOf, hc, hcan]) rfl rfl rfl
-      (by simp only [factOnInput, hc0, ↓reduceIte, hs9, beq_self_eq_true])
-      (by simp [factOnInput, hc0, hs9])]
-  all_goals try rfl
+      (by simp [factNoConsumeOnInput, factOnInput, hc0, ACTState.noteOf, findACTNoteIdx, hs6_notes,
+        hs6_cor, hs6_sec, hs6_spends, attackNote0, actOwnerOf, hc, hcan]) rfl rfl rfl
+      (by simp only [factNoConsumeOnInput, factOnInput, hc0, ↓reduceIte, hs9, beq_self_eq_true])
+      (by simp [factNoConsumeOnInput, factOnInput, hc0, hs9]) rfl rfl]
   uc_norm
 
 -- Positive monitor-latch witness plus double-spend soundness on `fact` vs
@@ -979,17 +1040,18 @@ example :
     actStateSafe (n := 2) maxCap { secParam := 2, corrupt := ∅, totalGranted := 1 } = false ∧
     (factMonitorOnInput (n := 2) maxCap ctxCap 1 (.issueReq [] 1)
       { act := { secParam := 2, corrupt := ∅, totalGranted := 1 } }).2.violated = true ∧
-    deliverSpendConsumed (n := 2) (.deliverSpend 0) (attackSpend0RefundState maxCap ctxCap 2 ∅ 1)
-      (factNoConsumeOnBackdoor (n := 2) maxCap (.deliverSpend 0)
-        (attackSpend0RefundState maxCap ctxCap 2 ∅ 1)).2 = false ∧
+    spendRefundConsumed (n := 2) 0 (.spendRefund 0 (some 0))
+      (attackSpend0ReqState maxCap ctxCap 2 ∅ 1)
+      (factNoConsumeOnInput (n := 2) maxCap ctxCap 0 (.spendRefund 0 (some 0))
+        (attackSpend0ReqState maxCap ctxCap 2 ∅ 1)).2 = false ∧
     let WithinQ : ℕ → ℕ → ACTDoubleSpendAdv 2 (RoutedNetQ 3 ACTInput ACTBackQ)
-        (RoutedNetR (ACTOutput 2) (ACTBackR 2)) → Prop :=
+        (RoutedNetR (ACTOutput 2) (ACTBackR 2)) Unit Unit → Prop :=
       fun κ q adv => Game.WithinQueries κ q (fun k z => actDoubleSpendProgram 1 k z adv)
     let WithinStage : ℕ → ℕ → ACTDoubleSpendAdv 2 (RoutedNetQ 3 ACTInput ACTBackQ)
-        (RoutedNetR (ACTOutput 2) (ACTBackR 2)) → Prop :=
+        (RoutedNetR (ACTOutput 2) (ACTBackR 2)) Unit Unit → Prop :=
       fun κ q adv => (adv.prep κ []).IsQueryBounded q ∧
-        (∀ sid, (adv.settle₁ κ [] sid).IsQueryBounded q) ∧
-        (∀ sid, (adv.settle₂ κ [] sid).IsQueryBounded q)
+        (∀ st₁ sid, (adv.settle₁ κ [] st₁ sid).IsQueryBounded q) ∧
+        (∀ st₂ r₁ sid, (adv.settle₂ κ [] st₂ r₁ sid).IsQueryBounded q)
     (∀ b ∈ (actDoubleSpendGame (fact 2 maxCap ctxCap).toProtocol (dummyAdversary (2 + 1) _ _)
       {2} 1 [] (actDoubleSpendAttack 2 1) 2).support, b = false) ∧
     Game.SuccWithin
@@ -1009,15 +1071,11 @@ example :
         {2} 1 []) WithinStage (fun _ _ => 1 / 2) := by
   refine ⟨rfl, rfl, rfl, ?_⟩
   intro WithinQ WithinStage
-  obtain ⟨hqbPrep, _, _, hqbProg⟩ := actDoubleSpendAttack_isQueryBounded 2 1 2 [] 0 0
-  have hS₁ : ∀ sid, ((actDoubleSpendAttack 2 1).settle₁ 2 [] sid).IsQueryBounded 3 := by
-    intro sid
-    obtain ⟨_, h, _, _⟩ := actDoubleSpendAttack_isQueryBounded 2 1 2 [] sid 0
-    exact h.mono (by omega)
-  have hS₂ : ∀ sid, ((actDoubleSpendAttack 2 1).settle₂ 2 [] sid).IsQueryBounded 3 := by
-    intro sid
-    obtain ⟨_, _, h, _⟩ := actDoubleSpendAttack_isQueryBounded 2 1 2 [] 0 sid
-    exact h.mono (by omega)
+  obtain ⟨hqbPrep, _, _, hqbProg⟩ := actDoubleSpendAttack_isQueryBounded 2 1 2 [] 0 0 ⟨0, 0⟩
+  have hS₁ : ∀ st₁ sid, ((actDoubleSpendAttack 2 1).settle₁ 2 [] st₁ sid).IsQueryBounded 3 :=
+    fun _ sid => (actDoubleSpendAttack_isQueryBounded 2 1 2 [] sid 0 ⟨0, 0⟩).2.1.mono (by omega)
+  have hS₂ : ∀ st₂ r₁ sid, ((actDoubleSpendAttack 2 1).settle₂ 2 [] st₂ r₁ sid).IsQueryBounded 3 :=
+    fun _ r₁ sid => (actDoubleSpendAttack_isQueryBounded 2 1 2 [] 0 sid r₁).2.2.1.mono (by omega)
   have hsucc : Game.succProbability (actDoubleSpendGame
       (factNoConsume 2 maxCap ctxCap).toProtocol (dummyAdversary (2 + 1) _ _) {2} 1 []
       (actDoubleSpendAttack 2 1) 2) = 1 :=
@@ -1029,10 +1087,12 @@ example :
         (actDoubleSpendAttack 2 1) 2) := by
     rw [hsucc]
     norm_num
-  refine ⟨fun b hb => fact_doubleSpend_support_false maxCap ctxCap
+  refine ⟨fun b hb => fact_honestClient_seqDoubleSpend_support_false maxCap ctxCap
         (dummyAdversary (2 + 1) _ _) {2} 1 [] (actDoubleSpendAttack 2 1) 2 hb,
-    fact_doubleSpend_succWithin maxCap ctxCap (dummyAdversary (2 + 1) _ _) {2} 1 [] WithinQ,
-    fact_doubleSpend_succWithin maxCap ctxCap (dummyAdversary (2 + 1) _ _) {2} 1 [] WithinStage,
+    fact_honestClient_seqDoubleSpend_succWithin maxCap ctxCap (dummyAdversary (2 + 1) _ _)
+      {2} 1 [] WithinQ,
+    fact_honestClient_seqDoubleSpend_succWithin maxCap ctxCap (dummyAdversary (2 + 1) _ _)
+      {2} 1 [] WithinStage,
     hsucc,
     Game.SuccWithin.not_of_lt 2 11 (actDoubleSpendAttack 2 1) hqbProg hlt,
     Game.SuccWithin.not_of_lt 2 3 (actDoubleSpendAttack 2 1)
@@ -1058,14 +1118,14 @@ private def factNoIssuerAuth (n : ℕ) (maxCredit ctxBound : ℕ → ℕ) :
 
 private def actUnauthSpendAttack (n : ℕ) (c j : Fin (n + 1)) :
     ACTUnauthSpendAdv n (RoutedNetQ (n + 1) ACTInput ACTBackQ)
-      (RoutedNetR (ACTOutput n) (ACTBackR n)) where
+      (RoutedNetR (ACTOutput n) (ACTBackR n)) Unit where
   prep := fun _ _ => do
     let _ ← queryParty (n := n + 1) (Out := ACTOutput n) c (.issueReq [] 1)
     let _ ← queryAdv (n := n + 1) (In := ACTInput) (Out := ACTOutput n)
       (.inl (j, .issueDecide 0 true))
     let _ ← queryAdv (n := n + 1) (In := ACTInput) (Out := ACTOutput n) (.inr (.deliverIssue 0))
-    return ⟨0, [], 1⟩
-  settle := fun _ _ sid => do
+    return ⟨0, [], 1, ()⟩
+  settle := fun _ _ _ sid => do
     let _ ← queryParty (n := n + 1) (Out := ACTOutput n) 0 (.spendRefund sid (some 0))
     let _ ← queryAdv (n := n + 1) (In := ACTInput) (Out := ACTOutput n) (.inr (.deliverSpend sid))
     return ()
@@ -1082,7 +1142,7 @@ private theorem queriesSatisfy_probQuery {ι : Type} {spec : OracleSpec ι}
 private theorem actUnauthSpendAttack_noIssueAccept (n : ℕ) (c j : Fin (n + 1))
     (κ : ℕ) (z : List Bool) (sid : ℕ) :
     ACTProgNoIssueAccept ((actUnauthSpendAttack n c j).prep κ z) ∧
-      ACTProgNoIssueAccept ((actUnauthSpendAttack n c j).settle κ z sid) := by
+      ACTProgNoIssueAccept ((actUnauthSpendAttack n c j).settle κ z () sid) := by
   refine ⟨?_, ?_⟩
   · refine OracleComp.IsCostBounded.bind (n := 0) (m := 0) (queriesSatisfy_probQuery trivial)
       fun _ => OracleComp.IsCostBounded.bind (n := 0) (m := 0) (queriesSatisfy_probQuery trivial)
@@ -1095,11 +1155,11 @@ private theorem actUnauthSpendAttack_noIssueAccept (n : ℕ) (c j : Fin (n + 1))
 private theorem actUnauthSpendAttack_isQueryBounded (n : ℕ) (c j : Fin (n + 1)) (κ : ℕ)
     (z : List Bool) (sid : ℕ) :
     ((actUnauthSpendAttack n c j).prep κ z).IsQueryBounded 3 ∧
-      ((actUnauthSpendAttack n c j).settle κ z sid).IsQueryBounded 2 ∧
+      ((actUnauthSpendAttack n c j).settle κ z () sid).IsQueryBounded 2 ∧
       (actUnauthSpendProgram c κ z (actUnauthSpendAttack n c j)).IsQueryBounded 7 := by
   have hPrep : ((actUnauthSpendAttack n c j).prep κ z).IsQueryBounded 3 :=
     isQueryBounded_threeQueries_pure _ _ _ _
-  have hSettle : ∀ s, ((actUnauthSpendAttack n c j).settle κ z s).IsQueryBounded 2 := fun _ =>
+  have hSettle : ∀ s, ((actUnauthSpendAttack n c j).settle κ z () s).IsQueryBounded 2 := fun _ =>
     isQueryBounded_twoQueries_pure _ _ _
   refine ⟨hPrep, hSettle sid, ?_⟩
   refine OracleComp.IsCostBounded.bind (n := 3) (m := 4) hPrep fun _ => ?_
@@ -1130,7 +1190,8 @@ private theorem succProbability_actUnauthSpendAttack_factNoIssuerAuth_eq_one (n 
   have hs6 : s6.spendReqs[0]? =
       some { phase := .finalized (some { noteId := 1, refund := 0 }), client := c } := by
     simp [s6, s5, attackSpend0RefundState, attackSpend0ReqState, attackIssuedState, factOnBackdoor,
-      factOnInput, hc0, findACTNoteIdx, ACTState.noteOf, ACTState.settleSpend, attackNote0, hcan,
+      factOnInput, hc0, findACTNoteIdx, findUndeliveredACTNoteIdx, ACTState.noteOf,
+      ACTState.acceptSpend, ACTState.settleSpend, resolveConflictingSpends, attackNote0, hcan,
       Nat.zero_lt_of_lt hmax, actOwnerOf, hc]
   refine succProbability_dummy_corruptRouter_pure_true F C κ s0 rfl _ ?_
   simp only [actUnauthSpendProgram, actUnauthSpendAttack, bind_assoc, pure_bind]
@@ -1139,32 +1200,31 @@ private theorem succProbability_actUnauthSpendAttack_factNoIssuerAuth_eq_one (n 
     runFrom_corruptRouter_bind_inl_mem F (factNoIssuerAuthOnInput maxCredit ctxBound)
       (fun _ _ _ => rfl) κ C hj (.issueDecide 0 true) s1,
     runFrom_corruptRouter_bind_inr F (factOnBackdoor maxCredit) (fun _ _ => rfl) κ C
-      (.deliverIssue 0) s2, hs3]
-  rw [runFrom_corruptRouter_spendCycle F (factNoIssuerAuthOnInput maxCredit ctxBound)
-    (factOnBackdoor maxCredit) (fun _ _ _ => rfl) (fun _ _ => rfl) κ hc h0 0 [] 1 0
-    s3 s4 s5 s6 (res := { noteId := 1, refund := 0 })
-    (by simp [s3, factNoIssuerAuthOnInput, factOnInput, hc0, attackIssuedState, ACTState.noteOf,
-      findACTNoteIdx, attackNote0, actOwnerOf, hc, hcan]) rfl rfl rfl
-    (by simp only [factNoIssuerAuthOnInput, factOnInput, hc0, ↓reduceIte, hs6, beq_self_eq_true])
-    (by simp [factNoIssuerAuthOnInput, factOnInput, hc0, hs6])]
-  all_goals try rfl
+      (.deliverIssue 0) s2, hs3,
+    runFrom_corruptRouter_spendCycle F (factNoIssuerAuthOnInput maxCredit ctxBound)
+      (factOnBackdoor maxCredit) (fun _ _ _ => rfl) (fun _ _ => rfl) κ hc h0 0 [] 1 0
+      s3 s4 s5 s6 (res := { noteId := 1, refund := 0 })
+      (by simp [s3, factNoIssuerAuthOnInput, factOnInput, hc0, attackIssuedState, ACTState.noteOf,
+        findACTNoteIdx, attackNote0, actOwnerOf, hc, hcan]) rfl rfl rfl
+      (by simp only [factNoIssuerAuthOnInput, factOnInput, hc0, ↓reduceIte, hs6, beq_self_eq_true])
+      (by simp [factNoIssuerAuthOnInput, factOnInput, hc0, hs6]) rfl rfl]
   uc_norm
 
--- `ACTProgNoIssueAccept` separation, `fact_unauthSpend_succWithin` soundness, and sharp
--- `Game.SuccWithin.not_of_lt` refutation on `factNoIssuerAuth` under `Game.WithinQueries` and
--- custom `Within`.
+-- `ACTProgNoIssueAccept` separation, `fact_honestClient_zeroIssueSpend_succWithin` soundness, and
+-- sharp `Game.SuccWithin.not_of_lt` refutation on `factNoIssuerAuth` under `Game.WithinQueries`
+-- and custom `Within`.
 example :
     ¬ ACTProgNoIssueAccept badIssuePrep ∧
     ACTProgNoIssueAccept ((actUnauthSpendAttack 2 1 2).prep 2 []) ∧
-    (∀ sid, ACTProgNoIssueAccept ((actUnauthSpendAttack 2 1 2).settle 2 [] sid)) ∧
+    (∀ sid, ACTProgNoIssueAccept ((actUnauthSpendAttack 2 1 2).settle 2 [] () sid)) ∧
     let WithinQ : ℕ → ℕ → ACTUnauthSpendAdv 2 (RoutedNetQ 3 ACTInput ACTBackQ)
-        (RoutedNetR (ACTOutput 2) (ACTBackR 2)) → Prop :=
+        (RoutedNetR (ACTOutput 2) (ACTBackR 2)) Unit → Prop :=
       fun κ q adv => ACTProgNoIssueAccept (adv.prep κ []) ∧
         Game.WithinQueries κ q (fun k z => actUnauthSpendProgram 1 k z adv)
     let WithinStage : ℕ → ℕ → ACTUnauthSpendAdv 2 (RoutedNetQ 3 ACTInput ACTBackQ)
-        (RoutedNetR (ACTOutput 2) (ACTBackR 2)) → Prop :=
+        (RoutedNetR (ACTOutput 2) (ACTBackR 2)) Unit → Prop :=
       fun κ q adv => ACTProgNoIssueAccept (adv.prep κ []) ∧
-        (adv.prep κ []).IsQueryBounded q ∧ (∀ sid, (adv.settle κ [] sid).IsQueryBounded q)
+        (adv.prep κ []).IsQueryBounded q ∧ (∀ st sid, (adv.settle κ [] st sid).IsQueryBounded q)
     (∀ b ∈ (actUnauthSpendGame (fact 2 maxCap ctxCap).toProtocol (dummyAdversary (2 + 1) _ _)
       {2} 1 [] (actUnauthSpendAttack 2 1 2) 2).support, b = false) ∧
     Game.SuccWithin
@@ -1182,17 +1242,14 @@ example :
     ¬ Game.SuccWithin
       (actUnauthSpendGame (factNoIssuerAuth 2 maxCap ctxCap).toProtocol (dummyAdversary (2 + 1) _ _)
         {2} 1 []) WithinStage (fun _ _ => 1 / 2) := by
-  have hbad : ¬ ACTProgNoIssueAccept badIssuePrep := by
-    intro h
-    exact (OracleComp.QueriesSatisfy.liftBind_iff.mp h).1 rfl
+  have hbad : ¬ ACTProgNoIssueAccept badIssuePrep := fun h =>
+    (OracleComp.QueriesSatisfy.liftBind_iff.mp h).1 rfl
   obtain ⟨hno, _⟩ := actUnauthSpendAttack_noIssueAccept 2 1 2 2 [] 0
   refine ⟨hbad, hno, fun sid => (actUnauthSpendAttack_noIssueAccept 2 1 2 2 [] sid).2, ?_⟩
   intro WithinQ WithinStage
   obtain ⟨hqbPrep0, _, hqbProg⟩ := actUnauthSpendAttack_isQueryBounded 2 1 2 2 [] 0
-  have hqbSettle : ∀ sid, ((actUnauthSpendAttack 2 1 2).settle 2 [] sid).IsQueryBounded 3 := by
-    intro sid
-    obtain ⟨_, h, _⟩ := actUnauthSpendAttack_isQueryBounded 2 1 2 2 [] sid
-    exact h.mono (by omega)
+  have hqbSettle : ∀ st sid, ((actUnauthSpendAttack 2 1 2).settle 2 [] st sid).IsQueryBounded 3 :=
+    fun _ sid => (actUnauthSpendAttack_isQueryBounded 2 1 2 2 [] sid).2.1.mono (by omega)
   have hsucc : Game.succProbability (actUnauthSpendGame
       (factNoIssuerAuth 2 maxCap ctxCap).toProtocol (dummyAdversary (2 + 1) _ _) {2} 1 []
       (actUnauthSpendAttack 2 1 2) 2) = 1 :=
@@ -1204,15 +1261,331 @@ example :
         (actUnauthSpendAttack 2 1 2) 2) := by
     rw [hsucc]
     norm_num
-  refine ⟨fun b hb => fact_unauthSpend_support_false maxCap ctxCap
+  refine ⟨fun b hb => fact_honestClient_zeroIssueSpend_support_false maxCap ctxCap
         (dummyAdversary (2 + 1) _ _) {2} 1 [] (actUnauthSpendAttack 2 1 2) 2 (by decide) hno hb,
-    fact_unauthSpend_succWithin maxCap ctxCap (dummyAdversary (2 + 1) _ _) {2} 1 [] WithinQ
-      (by decide) (fun _ _ _ hw => hw.1),
-    fact_unauthSpend_succWithin maxCap ctxCap (dummyAdversary (2 + 1) _ _) {2} 1 [] WithinStage
-      (by decide) (fun _ _ _ hw => hw.1),
+    fact_honestClient_zeroIssueSpend_succWithin maxCap ctxCap (dummyAdversary (2 + 1) _ _)
+      {2} 1 [] WithinQ (by decide) (fun _ _ _ hw => hw.1),
+    fact_honestClient_zeroIssueSpend_succWithin maxCap ctxCap (dummyAdversary (2 + 1) _ _)
+      {2} 1 [] WithinStage (by decide) (fun _ _ _ hw => hw.1),
     hsucc,
     Game.SuccWithin.not_of_lt 2 7 (actUnauthSpendAttack 2 1 2) ⟨hno, hqbProg⟩ hlt,
     Game.SuccWithin.not_of_lt 2 3 (actUnauthSpendAttack 2 1 2)
       ⟨hno, hqbPrep0.mono (by omega), hqbSettle⟩ hlt⟩
+
+-- Negative monitor witnesses for `spendRefundConsumed` (already-consumed pre-state note and
+-- illegal phase jumps) and `deliverSpendSettled` (missing undelivered change note, illegal
+-- phase jumps, and deleting a zero-balance change note instead of marking it delivered),
+-- contrasted with valid `factOnInput`/`factOnBackdoor` steps.
+example :
+    let n1 : ACTNote 1 :=
+      { id := 1, owner := some 1, credit := 0, refund := 0, ctx := [], delivered := true }
+    let n3 : ACTNote 1 :=
+      { id := 3, owner := some 1, credit := 0, refund := 1, ctx := [], delivered := false }
+    let n1Undel : ACTNote 1 :=
+      { id := 1, owner := some 1, credit := 0, refund := 0, ctx := [], delivered := false }
+    let sConsumed : ACTState 1 :=
+      { secParam := 0, corrupt := ∅, totalGranted := 1, totalSpent := 1, notes := [n1],
+        spendReqs := [⟨.finalized (some ⟨1, 0⟩), 1⟩, ⟨.pending 0 [] 0, 1⟩] }
+    let sFaultyAccept : ACTState 1 :=
+      { sConsumed with
+        totalGranted := 2, notes := n3 :: sConsumed.notes,
+        spendReqs := [⟨.finalized (some ⟨1, 0⟩), 1⟩, ⟨.decided (some 1) [] 0, 1⟩] }
+    let sDecNone : ACTState 1 :=
+      { secParam := 0, corrupt := ∅, spendReqs := [⟨.decided none [] 1, 1⟩] }
+    let sDecSome : ACTState 1 :=
+      { secParam := 0, corrupt := ∅, spendReqs := [⟨.decided (some 0) [] 1, 1⟩] }
+    let sFinSome : ACTState 1 :=
+      { secParam := 0, corrupt := ∅, spendReqs := [⟨.finalized (some ⟨1, 0⟩), 1⟩] }
+    let sPend : ACTState 1 :=
+      { secParam := 0, corrupt := ∅, spendReqs := [⟨.pending 0 [] 1, 1⟩] }
+    let sValidPre : ACTState 1 :=
+      { secParam := 0, corrupt := ∅, notes := [n1Undel],
+        spendReqs := [⟨.decided (some 0) [] 1, 1⟩] }
+    spendRefundConsumed 0 (.spendRefund 1 (some 1)) sConsumed sFaultyAccept = false ∧
+    spendRefundConsumed 0 (.spendRefund 0 (some 0)) sDecNone sDecSome = false ∧
+    spendRefundConsumed 0 (.spendRefund 0 (some 0)) { secParam := 0, corrupt := ∅ } sDecSome =
+      false ∧
+    spendRefundConsumed 0 (.spendRefund 0 (some 0)) sPend sFinSome = false ∧
+    spendRefundConsumed 0 (.spendRefund 0 (some 0)) sDecSome sDecSome = true ∧
+    deliverSpendSettled (.deliverSpend 0) sPend sFinSome = false ∧
+    deliverSpendSettled (.deliverSpend 0) sDecNone sFinSome = false ∧
+    deliverSpendSettled (.deliverSpend 0) { secParam := 0, corrupt := ∅ } sFinSome = false ∧
+    deliverSpendSettled (.deliverSpend 0) sDecSome sFinSome = false ∧
+    actStateSafe (fun _ => 10) sFinSome = true ∧
+    deliverSpendSettled (.deliverSpend 0) sValidPre sFinSome = false ∧
+    deliverSpendSettled (.deliverSpend 0) sValidPre
+      (factOnBackdoor (fun _ => 10) (.deliverSpend 0) sValidPre).2 = true := by
+  simp [actStateSafe, ACTState.totalOutstanding, spendRefundConsumed, deliverSpendSettled,
+    factOnBackdoor, ACTState.settleSpend, findUndeliveredACTNoteIdx, ACTState.noteOf,
+    findACTNoteIdx, actOwnerOf]
+
+-- Stateful nonce-locked double-spend witness (`π_nonce`) winning with probability `1` under
+-- stateless `dummyAdversary` by carrying the sampled nonce from `prep` into `settle₁`.
+private def actNonceOnInput (i : Fin 2) (x : ACTInput) (st : ℕ × ℕ) :
+    Option (ACTOutput 1) × (ℕ × ℕ) :=
+  match i.val, x, st.2 with
+  | 1, .pollIssue 0, 0 => (some (.issueResult (some st.1)), st)
+  | 1, .spendReq _ _ _, 0 => (some (.spendId 0), (st.1, 1))
+  | 0, .spendRefund 0 (some r'), 1 => (none, (st.1, if r' = st.1 then 2 else 4))
+  | 1, .pollSpend 0, 2 => (some (.spendResult (some ⟨1, 0⟩)), st)
+  | 1, .spendReq _ _ _, 2 => (some (.spendId 1), (st.1, 3))
+  | 1, .pollSpend 1, 3 => (some (.spendResult (some ⟨3, 0⟩)), st)
+  | _, _, _ => (none, st)
+
+private def actNonceFunctionality :
+    IdealFunctionality 2 ACTInput (ACTOutput 1) ACTBackQ (ACTBackR 1) where
+  State := ℕ × ℕ
+  init κ _ := do
+    let r ← ProbComp.unifFin (2 ^ κ - 1)
+    return (r.val, 0)
+  onInput i x := StateT.mk fun s => pure (actNonceOnInput i x s)
+  onBackdoor _ := StateT.mk fun s => pure (.ack, s)
+
+private def actNonceDoubleSpendAttack :
+    ACTDoubleSpendAdv 1 (RoutedNetQ 2 ACTInput ACTBackQ)
+      (RoutedNetR (ACTOutput 1) (ACTBackR 1)) ℕ Unit where
+  prep _ _ := do
+    let o ← queryParty (n := 2) (Out := ACTOutput 1) 1 (.pollIssue 0)
+    let r := match o with | some (.issueResult (some v)) => v | _ => 0
+    return ⟨0, [], 1, [], 1, r⟩
+  settle₁ _ _ r _ := do
+    let _ ← queryParty (n := 2) (Out := ACTOutput 1) 0 (.spendRefund 0 (some r))
+    return ()
+  settle₂ _ _ _ _ _ := return ()
+
+private theorem succProbability_actNonceDoubleSpend_eq_one (κ : ℕ) :
+    Game.succProbability
+      (actDoubleSpendGame actNonceFunctionality.toProtocol (dummyAdversary 2 _ _) ∅ 1 []
+        actNonceDoubleSpendAttack κ) = 1 := by
+  change Game.succProbability (exec actNonceFunctionality.toProtocol (dummyAdversary 2 _ _) ∅
+    (fun _ _ => actDoubleSpendProgram 1 κ [] actNonceDoubleSpendAttack) κ []).eval = 1
+  rw [congrArg ProbComp.eval
+    (exec_dummyAdversary actNonceFunctionality.toProtocol ∅ _ κ [])]
+  have hstep : ∀ r : ℕ, (Machine.closeProgram (Prod.fst <$>
+      (corruptRouter ∅ (actNonceFunctionality.toProtocol κ ∅)).runFrom
+        (actDoubleSpendProgram 1 κ [] actNonceDoubleSpendAttack) (r, 0))).eval =
+      PMF.pure true := by
+    intro r
+    have h0 : (0 : Fin 2) ∉ (∅ : Finset (Fin 2)) := by simp
+    have h1 : (1 : Fin 2) ∉ (∅ : Finset (Fin 2)) := by simp
+    have hs0 : actNonceOnInput 1 (.pollIssue 0) (r, 0) = (some (.issueResult (some r)), (r, 0)) :=
+      rfl
+    have hs1 : actNonceOnInput 1 (.spendReq 0 [] 1) (r, 0) = (some (.spendId 0), (r, 1)) := rfl
+    have hs2 : actNonceOnInput 0 (.spendRefund 0 (some r)) (r, 1) = (none, (r, 2)) := by
+      simp [actNonceOnInput]
+    have hs3 : actNonceOnInput 1 (.pollSpend 0) (r, 2) =
+        (some (.spendResult (some ⟨1, 0⟩)), (r, 2)) := rfl
+    have hs4 : actNonceOnInput 1 (.spendReq 0 [] 1) (r, 2) = (some (.spendId 1), (r, 3)) := rfl
+    have hs5 : actNonceOnInput 1 (.pollSpend 1) (r, 3) =
+        (some (.spendResult (some ⟨3, 0⟩)), (r, 3)) := rfl
+    simp only [actDoubleSpendProgram, actNonceDoubleSpendAttack, bind_assoc, pure_bind]
+    rw [runFrom_corruptRouter_bind_queryParty actNonceFunctionality actNonceOnInput
+        (fun _ _ _ => rfl) κ ∅ h1 _ (r, 0), hs0,
+      runFrom_corruptRouter_bind_queryParty actNonceFunctionality actNonceOnInput
+        (fun _ _ _ => rfl) κ ∅ h1 _ (r, 0), hs1,
+      runFrom_corruptRouter_bind_queryParty actNonceFunctionality actNonceOnInput
+        (fun _ _ _ => rfl) κ ∅ h0 _ (r, 1), hs2,
+      runFrom_corruptRouter_bind_queryParty actNonceFunctionality actNonceOnInput
+        (fun _ _ _ => rfl) κ ∅ h1 _ (r, 2), hs3,
+      runFrom_corruptRouter_bind_queryParty actNonceFunctionality actNonceOnInput
+        (fun _ _ _ => rfl) κ ∅ h1 _ (r, 2), hs4,
+      runFrom_corruptRouter_bind_queryParty actNonceFunctionality actNonceOnInput
+        (fun _ _ _ => rfl) κ ∅ h1 _ (r, 3), hs5]
+    uc_norm
+  have hinit : (corruptRouter ∅ (actNonceFunctionality.toProtocol κ ∅)).init =
+      (ProbComp.unifFin (2 ^ κ - 1) >>= fun r => pure (r.val, 0)) := rfl
+  have heval : ((corruptRouter ∅ (actNonceFunctionality.toProtocol κ ∅)).run
+      (actDoubleSpendProgram 1 κ [] actNonceDoubleSpendAttack)).eval = PMF.pure true := by
+    rw [Machine.run, Machine.link, hinit]
+    have hstep' : ∀ r : Fin (2 ^ κ - 1 + 1),
+        (Machine.closeProgram
+          ((corruptRouter ∅ (actNonceFunctionality.toProtocol κ ∅)).runFrom
+            (actDoubleSpendProgram 1 κ [] actNonceDoubleSpendAttack) (r.val, 0))).eval.map
+          Prod.fst = PMF.pure true := fun r => by
+      have h := hstep r.val
+      uc_norm at h
+      exact h
+    uc_norm [hstep', PMF.bind_const]
+  rw [heval]
+  simp only [Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
+
+-- Honest-issuer-observable corrupt-client zero-issuance spend & overspend witnesses (`C = {2}`).
+private def factCorruptForge :
+    IdealFunctionality 3 ACTInput (ACTOutput 2) ACTBackQ (ACTBackR 2) where
+  State := ACTState 2
+  init κ C := pure { secParam := κ, corrupt := C }
+  onInput i x := StateT.mk fun s => pure (
+    if i ≠ 0 ∧ i ∈ s.corrupt then
+      match x with
+      | .spendReq noteId ctx debit =>
+        (some (.spendId s.spendReqs.length),
+          { s with spendReqs := s.spendReqs ++ [⟨.pending noteId ctx debit, i⟩] })
+      | _ => factOnInput maxCap ctxCap i x s
+    else factOnInput maxCap ctxCap i x s)
+  onBackdoor q := StateT.mk fun s => pure (factOnBackdoor maxCap q s)
+
+private def actCorruptForgeProg (n : ℕ) (j : Fin (n + 1)) :
+    ℕ → List Bool → ProbOracleComp (actExecSpec n (RoutedNetQ (n + 1) ACTInput ACTBackQ)
+      (RoutedNetR (ACTOutput n) (ACTBackR n))) Unit := fun _ _ => do
+  let _ ← queryAdv (n := n + 1) (In := ACTInput) (Out := ACTOutput n) (.inl (j, .spendReq 0 [] 1))
+  return ()
+
+private theorem succProbability_actCorruptForge_eq_one (κ : ℕ) :
+    Game.succProbability
+      (actIssuerZeroIssueSpendGame factCorruptForge.toProtocol
+        (dummyAdversary 3 _ _) {2} [] (actCorruptForgeProg 2 2) κ) = 1 := by
+  let stepIn : Fin 3 → ACTInput → ACTState 2 → Option (ACTOutput 2) × ACTState 2 := fun i x s =>
+    if i ≠ 0 ∧ i ∈ s.corrupt then
+      match x with
+      | .spendReq noteId ctx debit =>
+        (some (.spendId s.spendReqs.length),
+          { s with spendReqs := s.spendReqs ++ [⟨.pending noteId ctx debit, i⟩] })
+      | _ => factOnInput maxCap ctxCap i x s
+    else factOnInput maxCap ctxCap i x s
+  let s0 : ACTState 2 := { secParam := κ, corrupt := {2} }
+  let s1 : ACTState 2 := { secParam := κ, corrupt := {2}, spendReqs := [⟨.pending 0 [] 1, 2⟩] }
+  have hs1 : (stepIn 2 (.spendReq 0 [] 1) s0).2 = s1 := by simp [stepIn, s0, s1]
+  have hpoll : (stepIn 0 .pollPendingSpend s1).1 = some (.pendingSpend 0 [] 1) := by
+    simp [stepIn, factOnInput, ACTState.nextPendingSpend, s1]
+  refine succProbability_dummy_corruptRouter_pure_true factCorruptForge {2} κ s0 rfl _ ?_
+  simp only [actIssuerZeroIssueSpendProgram, actCorruptForgeProg, bind_assoc, pure_bind]
+  rw [runFrom_corruptRouter_bind_inl_mem factCorruptForge stepIn
+      (fun _ _ _ => rfl) κ {2} (by simp) (.spendReq 0 [] 1) s0, hs1,
+    runFrom_corruptRouter_bind_queryParty factCorruptForge stepIn
+      (fun _ _ _ => rfl) κ {2} (by decide) .pollPendingSpend s1, hpoll]
+  uc_norm
+
+private def actCorruptOverspendAttack :
+    ACTIssuerOverspendAdv 2 (RoutedNetQ 3 ACTInput ACTBackQ)
+      (RoutedNetR (ACTOutput 2) (ACTBackR 2)) ℕ where
+  init := 0
+  rounds := 4
+  step _ _
+    | 0 => do
+      let _ ← queryAdv (n := 3) (In := ACTInput) (Out := ACTOutput 2) (.inl (2, .issueReq [] 1))
+      return ⟨.acceptIssue, 1⟩
+    | 1 => do
+      let _ ← queryAdv (n := 3) (In := ACTInput) (Out := ACTOutput 2) (.inr (.deliverIssue 0))
+      let _ ← queryAdv (n := 3) (In := ACTInput) (Out := ACTOutput 2) (.inl (2, .spendReq 0 [] 1))
+      return ⟨.acceptSpend 0, 2⟩
+    | 2 => do
+      let _ ← queryAdv (n := 3) (In := ACTInput) (Out := ACTOutput 2) (.inr (.deliverSpend 0))
+      let _ ← queryAdv (n := 3) (In := ACTInput) (Out := ACTOutput 2) (.inl (2, .spendReq 0 [] 1))
+      return ⟨.acceptSpend 0, 3⟩
+    | st => return ⟨.stop, st⟩
+
+private theorem actCorruptOverspendAttack_noIssuer (κ : ℕ) (z : List Bool) (st : ℕ) :
+    ACTProgNoIssuerQuery (actCorruptOverspendAttack.step κ z st) := by
+  match st with
+  | 0 =>
+    exact OracleComp.IsCostBounded.bind (n := 0) (m := 0) (queriesSatisfy_probQuery trivial)
+      fun _ => OracleComp.IsCostBounded.pure _ 0
+  | 1 | 2 =>
+    exact OracleComp.IsCostBounded.bind (n := 0) (m := 0) (queriesSatisfy_probQuery trivial)
+      fun _ => OracleComp.IsCostBounded.bind (n := 0) (m := 0) (queriesSatisfy_probQuery trivial)
+        fun _ => OracleComp.IsCostBounded.pure _ 0
+  | _ + 3 => exact OracleComp.IsCostBounded.pure _ 0
+
+private theorem succProbability_actCorruptOverspend_factNoConsume_eq_one :
+    Game.succProbability
+      (actIssuerOverspendGame (factNoConsume 2 maxCap ctxCap).toProtocol maxCap
+        (dummyAdversary 3 _ _) {2} [] actCorruptOverspendAttack 2) = 1 := by
+  let stepI := factNoConsumeOnInput (n := 2) maxCap ctxCap
+  let stepB := factNoConsumeOnBackdoor (n := 2) maxCap
+  let n0 : ACTNote 2 := { id := 0, owner := none, credit := 1, refund := 0, ctx := [] }
+  let s0 : ACTState 2 := { secParam := 2, corrupt := {2} }
+  let s1 : ACTState 2 := { secParam := 2, corrupt := {2}, issueReqs := [⟨.pending [] 1, 2⟩] }
+  let s2 : ACTState 2 := { secParam := 2, corrupt := {2}, issueReqs := [⟨.decided true [] 1, 2⟩] }
+  let s3 : ACTState 2 :=
+    { secParam := 2, corrupt := {2}, totalGranted := 1,
+      issueReqs := [⟨.finalized (some 0), 2⟩], notes := [n0] }
+  let s4 : ACTState 2 := { s3 with spendReqs := [⟨.pending 0 [] 1, 2⟩] }
+  let s5 : ACTState 2 := { s4 with totalSpent := 1, spendReqs := [⟨.decided (some 0) [] 1, 2⟩] }
+  let s6 : ACTState 2 := { s5 with spendReqs := [⟨.finalized (some ⟨1, 0⟩), 2⟩] }
+  let s7 : ACTState 2 :=
+    { s6 with spendReqs := [⟨.finalized (some ⟨1, 0⟩), 2⟩, ⟨.pending 0 [] 1, 2⟩] }
+  have hs1 : (stepI 2 (.issueReq [] 1) s0).2 = s1 := by
+    simp [stepI, factNoConsumeOnInput, factOnInput, maxCap, ctxCap, s0, s1]
+  have hp1 : stepI 0 .pollPendingIssue s1 = (some (.pendingIssue 0 2 [] 1), s1) := by
+    simp [stepI, factNoConsumeOnInput, factOnInput, ACTState.nextPendingIssue, s1]
+  have hs2 : (stepI 0 (.issueDecide 0 true) s1).2 = s2 := by
+    simp [stepI, factNoConsumeOnInput, factOnInput, s1, s2]
+  have hs3 : (stepB (.deliverIssue 0) s2).2 = s3 := by
+    simp [stepB, factNoConsumeOnBackdoor, factOnBackdoor, ACTState.settleIssue, actOwnerOf, maxCap,
+      s2, s3, n0]
+  have hs4 : (stepI 2 (.spendReq 0 [] 1) s3).2 = s4 := by
+    simp [stepI, factNoConsumeOnInput, factOnInput, ACTState.noteOf, findACTNoteIdx, actOwnerOf,
+      ACTNote.canSpend, ACTNote.balance, maxCap, ctxCap, s3, s4, n0]
+  have hp2 : stepI 0 .pollPendingSpend s4 = (some (.pendingSpend 0 [] 1), s4) := by
+    simp [stepI, factNoConsumeOnInput, factOnInput, ACTState.nextPendingSpend, s4]
+  have hs5 : (stepI 0 (.spendRefund 0 (some 0)) s4).2 = s5 := by
+    simp [stepI, factNoConsumeOnInput, maxCap, s3, s4, s5]
+  have hs6 : (stepB (.deliverSpend 0) s5).2 = s6 := by
+    simp [stepB, factNoConsumeOnBackdoor, s5, s6]
+  have hs7 : (stepI 2 (.spendReq 0 [] 1) s6).2 = s7 := by
+    simp [stepI, factNoConsumeOnInput, factOnInput, ACTState.noteOf, findACTNoteIdx, actOwnerOf,
+      ACTNote.canSpend, ACTNote.balance, maxCap, ctxCap, s3, s4, s5, s6, s7, n0]
+  have hp3 : stepI 0 .pollPendingSpend s7 = (some (.pendingSpend 1 [] 1), s7) := by
+    simp [stepI, factNoConsumeOnInput, factOnInput, ACTState.nextPendingSpend, s7]
+  have hmax0 : 0 < maxCap 2 := by decide
+  let F := factNoConsume 2 maxCap ctxCap
+  refine succProbability_dummy_corruptRouter_pure_true F {2} 2 s0 rfl _ ?_
+  have hIn : ∀ j x s, (F.onInput j x).run s = pure (stepI j x s) := fun _ _ _ => rfl
+  have hBk : ∀ q s, F.onBackdoor q s = pure (stepB q s) := fun _ _ => rfl
+  simp only [actIssuerOverspendProgram, actIssuerOverspendLoop, actCorruptOverspendAttack,
+    bind_assoc, pure_bind, hmax0, ↓reduceIte]
+  have h0 : (0 : Fin 3) ∉ ({2} : Finset (Fin 3)) := by decide
+  have h2 : (2 : Fin 3) ∈ ({2} : Finset (Fin 3)) := by simp
+  rw [runFrom_corruptRouter_bind_inl_mem F stepI hIn 2 {2} h2 (.issueReq [] 1) s0, hs1,
+    runFrom_corruptRouter_bind_queryParty F stepI hIn 2 {2} h0 .pollPendingIssue s1, hp1,
+    runFrom_corruptRouter_bind_queryParty F stepI hIn 2 {2} h0 (.issueDecide 0 true) s1, hs2,
+    runFrom_corruptRouter_bind_inr F stepB hBk 2 {2} (.deliverIssue 0) s2, hs3,
+    runFrom_corruptRouter_bind_inl_mem F stepI hIn 2 {2} h2 (.spendReq 0 [] 1) s3, hs4,
+    runFrom_corruptRouter_bind_queryParty F stepI hIn 2 {2} h0 .pollPendingSpend s4, hp2,
+    runFrom_corruptRouter_bind_queryParty F stepI hIn 2 {2} h0 (.spendRefund 0 (some 0)) s4, hs5,
+    runFrom_corruptRouter_bind_inr F stepB hBk 2 {2} (.deliverSpend 0) s5, hs6,
+    runFrom_corruptRouter_bind_inl_mem F stepI hIn 2 {2} h2 (.spendReq 0 [] 1) s6, hs7,
+    runFrom_corruptRouter_bind_queryParty F stepI hIn 2 {2} h0 .pollPendingSpend s7, hp3,
+    runFrom_corruptRouter_bind_queryParty F stepI hIn 2 {2} h0 (.spendRefund 1 (some 0)) s7]
+  uc_norm
+
+-- Positive and negative witnesses for stateful `π_nonce`, corrupt-client zero-issuance spend,
+-- and corrupt-client overspend under `dummyAdversary`.
+example :
+    Game.succProbability (actDoubleSpendGame actNonceFunctionality.toProtocol
+      (dummyAdversary 2 _ _) ∅ 1 [] actNonceDoubleSpendAttack 2) = 1 ∧
+    Game.SuccWithin (actIssuerZeroIssueSpendGame (fact 2 maxCap ctxCap).toProtocol
+      (dummyAdversary 3 _ _) {2} [])
+      (fun κ (_ : Unit) prog => ACTProgNoIssueAccept (prog κ [])) (fun _ _ => 0) ∧
+    Game.succProbability (actIssuerZeroIssueSpendGame factCorruptForge.toProtocol
+      (dummyAdversary 3 _ _) {2} [] (actCorruptForgeProg 2 2) 2) = 1 ∧
+    ¬ Game.SuccWithin (actIssuerZeroIssueSpendGame factCorruptForge.toProtocol
+      (dummyAdversary 3 _ _) {2} [])
+      (fun κ (_ : Unit) prog => ACTProgNoIssueAccept (prog κ [])) (fun _ _ => 1 / 2) ∧
+    Game.SuccWithin (actIssuerOverspendGame (fact 2 maxCap ctxCap).toProtocol maxCap
+      (dummyAdversary 3 _ _) {2} [])
+      (fun κ (_ : Unit) (adv : ACTIssuerOverspendAdv 2 _ _ ℕ) =>
+        ∀ st, ACTProgNoIssuerQuery (adv.step κ [] st)) (fun _ _ => 0) ∧
+    Game.succProbability (actIssuerOverspendGame (factNoConsume 2 maxCap ctxCap).toProtocol maxCap
+      (dummyAdversary 3 _ _) {2} [] actCorruptOverspendAttack 2) = 1 ∧
+    ¬ Game.SuccWithin (actIssuerOverspendGame (factNoConsume 2 maxCap ctxCap).toProtocol maxCap
+      (dummyAdversary 3 _ _) {2} [])
+      (fun κ (_ : Unit) (adv : ACTIssuerOverspendAdv 2 _ _ ℕ) =>
+        ∀ st, ACTProgNoIssuerQuery (adv.step κ [] st)) (fun _ _ => 1 / 2) := by
+  have hnoForge : ACTProgNoIssueAccept (actCorruptForgeProg 2 2 2 []) :=
+    OracleComp.IsCostBounded.bind (n := 0) (m := 0) (queriesSatisfy_probQuery trivial)
+      fun _ => OracleComp.IsCostBounded.pure _ 0
+  have hforge := succProbability_actCorruptForge_eq_one 2
+  have hover := succProbability_actCorruptOverspend_factNoConsume_eq_one
+  refine ⟨succProbability_actNonceDoubleSpend_eq_one 2,
+    fact_issuerZeroIssueSpend_succWithin maxCap ctxCap (dummyAdversary 3 _ _) {2} [] _
+      (by decide) (fun _ _ _ h => h),
+    hforge,
+    Game.SuccWithin.not_of_lt 2 () (actCorruptForgeProg 2 2) hnoForge (by rw [hforge]; norm_num),
+    fact_issuerOverspend_succWithin maxCap ctxCap (dummyAdversary 3 _ _) {2} [] _
+      (by decide) (fun _ _ _ h => h),
+    hover,
+    Game.SuccWithin.not_of_lt 2 () actCorruptOverspendAttack
+      (actCorruptOverspendAttack_noIssuer 2 []) (by rw [hover]; norm_num)⟩
 
 end Cslib.Crypto.Protocols.UC.Tests.UCAnonymousCreditTokenConcrete

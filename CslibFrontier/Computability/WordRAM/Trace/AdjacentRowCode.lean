@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.EqualityCode
 public import CslibFrontier.Computability.Circuit.Encoding.Combinators
 public import CslibFrontier.Computability.WordRAM.Trace.AdjacentCircuit
+import CslibFrontier.Computability.Circuit.Boolean.CodeTemplate
 -- The gate numbering proof unfolds the private pin arithmetic of the row formula.
 import all CslibFrontier.Computability.WordRAM.Trace.AdjacentCircuit
 
@@ -24,6 +25,8 @@ The plan `row` computes the corresponding list and output by arithmetic on indic
 
 * `shiftCode_eq_compile` identifies the shifted code, including its singleton output list.
 * `row_exact` computes the fragment of the adjacent-row predicate at any offset.
+* `Probe.adjacentCheck_toCircuit_eq` compiles the full check to a balanced conjunction of the
+  row circuits.
 -/
 
 public section
@@ -45,10 +48,6 @@ private def codeFragment (code : List (Circuits.Boolean.Op × List ℕ) × List 
 /-- A formula's exact gates and output in the numbering after `offset` earlier gates. -/
 def compile {n : ℕ} (f : Formula signature n) (offset : ℕ) : Fragment :=
   codeFragment (Circuit.shiftCode n offset f.toCircuit.code)
-
-private theorem shift_zero (n : ℕ) : Circuit.shiftCodeWire n 0 = id := by
-  funext i
-  simp [Circuit.shiftCodeWire]
 
 private theorem once {n : ℕ} (f : Formula signature n) :
     f.toCircuit.code.2 = [(f.toCircuit.outputs 0).toNat] := by
@@ -81,16 +80,18 @@ private theorem binary_raw {n : ℕ} (op : Circuits.Boolean.Op)
   · simp at h
   all_goals
     simp [Formula.gate₂, Formula.toCircuit, Circuit.code_comp, Circuit.code_pi,
-      Circuit.code_oneGate, List.ofFn_succ, Circuit.appendCodes, Circuit.appendCode, shift_zero,
-      Circuit.compCode, Circuit.compCodeWire, once, List.getD_eq_getElem?_getD, Nat.add_assoc]
+      Circuit.code_oneGate, List.ofFn_succ, Circuit.appendCodes, Circuit.appendCode,
+      Circuit.shiftCodeWire_zero, Circuit.compCode, Circuit.compCodeWire, once,
+      List.getD_eq_getElem?_getD, Nat.add_assoc]
 
 private theorem negate_raw {n : ℕ} (f : Formula signature n) :
     f.not.toCircuit.code =
       (f.toCircuit.code.1 ++ [(.not, [(f.toCircuit.outputs 0).toNat])],
         [n + f.toCircuit.code.1.length]) := by
   simp [Formula.not, Formula.toCircuit, Circuit.code_comp, Circuit.code_pi,
-    Circuit.code_oneGate, List.ofFn_succ, Circuit.appendCodes, Circuit.appendCode, shift_zero,
-    Circuit.compCode, Circuit.compCodeWire, once, List.getD_eq_getElem?_getD]
+    Circuit.code_oneGate, List.ofFn_succ, Circuit.appendCodes, Circuit.appendCode,
+    Circuit.shiftCodeWire_zero, Circuit.compCode, Circuit.compCodeWire, once,
+    List.getD_eq_getElem?_getD]
 
 /-- The scalar fragment schedule preserves the original left-to-right gate order. -/
 private theorem compile_binary {n : ℕ} (op : Circuits.Boolean.Op) (h : signature.Arity op = 2)
@@ -179,7 +180,7 @@ theorem notAndInput_code {n : ℕ} (tag value : Fin n) :
   have h := shiftCode_eq_compile
     (Formula.gate₂ .and (by decide) (Formula.input tag).not (Formula.input value)) 0
   rw [compile_binary, compile_not, compile_input, compile_input] at h
-  simpa [Circuit.shiftCode, shift_zero, binary, negate, input, Formula.and] using h
+  simpa [Circuit.shiftCode, Circuit.shiftCodeWire_zero, binary, negate, input, Formula.and] using h
 
 private theorem bin_plan {n : ℕ} (op : Circuits.Boolean.Op) (h : signature.Arity op = 2)
     {f g : Formula signature n} {a b : Plan}
@@ -251,3 +252,18 @@ theorem row_exact {n : ℕ} (a w : ℕ) (i : Fin n) (off : ℕ) :
     exact bin_plan .or rfl ht hf off
 
 end Cslib.WordRAM.Probe.AdjacentCode
+
+namespace Cslib.WordRAM.Probe
+
+open Circuits Circuits.Boolean
+
+/-- The adjacency check compiles to a balanced tree of binary AND gates over the row circuits,
+with the constant true circuit for zero rows. -/
+theorem adjacentCheck_toCircuit_eq (n a w : ℕ) :
+    (adjacentCheck n a w).toCircuit =
+      Circuit.balanced (Circuit.oneGate (σ := signature) .and id) (Formula.const true).toCircuit
+        (List.ofFn fun i : Fin n => (rowCheck a w i).toCircuit) := by
+  rw [adjacentCheck, andList_toCircuit_eq, List.map_ofFn]
+  rfl
+
+end Cslib.WordRAM.Probe

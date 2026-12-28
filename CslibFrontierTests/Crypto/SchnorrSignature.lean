@@ -11,6 +11,7 @@ import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Computational.SchnorrLeakedNonce
 import CslibFrontier.Crypto.Computational.SchnorrSignature.ForkPass
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.NormNum.Prime
@@ -29,7 +30,7 @@ Schnorr signature algorithms (`schnorrSigKeyGen`, `schnorrCommitBits`, `schnorrR
 `schnorrSignCoins`, `schnorrSigVerifyBits`, `schnorrRecoverCommitBits`) and their strict-PPT and
 polynomial-time certificates, and checks that the typed Fiat–Shamir random-oracle EUF-CMA game of
 `schnorrROMScheme` over a group of the family rejects a replayed signature. Strict-PPT
-identification is tested separately in `CslibFrontierTests/Crypto/SchnorrEavesdrop.lean`, and
+identification is tested in the next section of this file, and
 EUF-CMA security under discrete log in `CslibFrontierTests/Crypto/SchnorrSecurity.lean`.
 -/
 

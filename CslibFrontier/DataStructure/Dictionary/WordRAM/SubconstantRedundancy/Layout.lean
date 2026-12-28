@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.InnerStorageWait
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Space
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega.Facts
 
 /-!
 # Unified Bitstream Layout, Split-Leaf Helpers, and `TreeMemRep` Invariant
@@ -30,9 +31,10 @@ the full-tree Word-RAM representation invariant (`SplitLeafRep`, `TreeMemRep`):
    and proves `relocateTreeLayout_canonical`.
 3. **Constant-cost split-leaf header helpers**: computes `leafSubBitOff` (`sub3BaseOff` when
    `3 ≤ depth`, `leafSub2BaseOff` otherwise) and proves `Memory.FramedTriple` (`memoryCost` `0`,
-   `10`, and `12`), `SplitLeafRep` ↔ `LeafMinimapRep` transport, and `Realizes .exact`
-   certificates for `leafSubBitOffGenProg`, `stageLeafHdrGenProg`, and `commitLeafHdrGenProg`.
-4. **Full-tree representation invariant**: couples `ClmulTabRep`, `extractScheme`,
+   `10`, and `12`), `SplitLeafRep` ↔ `LeafMinimapRep` transport, and `RealizesBounded .exact`
+   certificates for `leafSubBitOffGenProg`, `stageLeafHdrGenProg`, and
+   `commitLeafHdrGenProg`.
+4. **Full-tree representation invariant**: couples `V ≤ 2 ^ w`, `ClmulTabRep`, `extractScheme`,
    `MinimapTablesRep`, `MinimapTransRep`, `ChooseTabRep`, `LevelDescTableRep`, `DfsLookupTabRep`,
    `Sub3SubtreeMatches`, `RootStorageRep`, `InnerTableRep`, `WaitingListRep`, `SplitLeafRep`,
    sentinel count (`bitOffset = 0`), and pad-cardinality flag (`bitOffset = sentCountBits`) into
@@ -45,8 +47,9 @@ region containment/disjointness, `TreeMemRep` congruence/inhabitation, and downs
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.seedBaseOffOf`,
-  `altSeedBaseOffOf`, `waitBaseOffOf`, `metaBaseOffOf`, `canonicalLayoutOffsets`: per-level
-  hash-seed, waiting-list, and inner-metadata offsets.
+  `altSeedBaseOffOf`, `waitBaseOffOf`, `metaBaseOffOf`, `sub3RelNodeOff`, `sub3NodeOff`,
+  `canonicalLayoutOffsets`: per-level hash-seed, waiting-list, level-2 inner-metadata, and
+  relative and absolute level-3 DFS subtree node offsets.
 * `TreeDepthLayout`, `encTreeDepthLayout`, `TreeWorkLayout`, `encTreeWorkLayout`, `TreeLayout`,
   `encTreeLayout`, `canonicalTreeLayout`, `relocateTreeLayout`: unified `92`-word runtime layout
   record, faithful encodings, and `base`-relocation map.
@@ -64,9 +67,15 @@ region containment/disjointness, `TreeMemRep` congruence/inhabitation, and downs
   `commitLeafHdrGenProg_minimapToSplit_framedTriple`: framed Word-RAM `Memory.FramedTriple`
   specifications (costs `0`, `10`, and `12`) and `SplitLeafRep` ↔ `LeafMinimapRep` header
   transport.
-* `realizes_leafSubBitOffGen`, `realizes_stageLeafHdrGen`, `realizes_commitLeafHdrGen`:
-  uniform parameter-free `Realizes .exact` certificates for split-leaf header addressing, staging,
-  and commit.
+* `realizesBounded_leafSubBitOffGen`, `realizesBounded_stageLeafHdrGen`,
+  `realizesBounded_commitLeafHdrGen`: uniform parameter-free frontier-bounded
+  `RealizesBounded .exact` certificates for split-leaf header addressing, staging, and commit.
+* `seedBaseOffOf_add_levelSeedSliceBits_le`, `seedBaseOffOf_add_nodeHashSeedBits_le`: primary and
+  alternate level and per-node hash-seed slice containment within `altSeedRegionOffOf` and
+  `waitRegionOffOf`.
+* `canonical_streamBase_add_eq`, `canonical_forest_frontier`: identity relating
+  `(canonicalTreeLayout h w base).mm.streamBase` plus `packedWords (layoutTotalBits h) 1 w` to
+  `base + totalSpaceWords h w`, and the induced pre-forest bitstream frontier bound.
 
 ## Implementation notes
 
@@ -142,13 +151,37 @@ theorem seedBaseOffOf_add_levelSeedSliceBits_le (P : TreeSchedule) (ℓ : ℕ) :
   dsimp only [seedBaseOffOf, altSeedBaseOffOf, altSeedRegionOffOf, waitRegionOffOf]
   exact ⟨by omega, by omega⟩
 
+/-- Primary and alternate hash-seed slots for node `u < P.numNodes ℓ` at level `ℓ ≤ P.depth` end
+within `altSeedRegionOffOf P` and `waitRegionOffOf P`, respectively. -/
+theorem seedBaseOffOf_add_nodeHashSeedBits_le (P : TreeSchedule) {ℓ u : ℕ}
+    (hℓ : ℓ ≤ P.depth) (hu : u < P.numNodes ℓ) :
+    seedBaseOffOf P ℓ + u * P.nodeHashSeedBits ℓ + P.nodeHashSeedBits ℓ ≤
+      altSeedRegionOffOf P ∧
+    altSeedBaseOffOf P ℓ + u * P.nodeHashSeedBits ℓ + P.nodeHashSeedBits ℓ ≤
+      waitRegionOffOf P := by
+  have hslice : u * P.nodeHashSeedBits ℓ + P.nodeHashSeedBits ℓ ≤ levelSeedSliceBits P ℓ :=
+    (Cslib.Tactic.StrideOmega.mul_add_le_of_lt hu).trans_eq (levelSeedSliceBits_eq P hℓ).symm
+  obtain ⟨hA, hB⟩ := seedBaseOffOf_add_levelSeedSliceBits_le P ℓ
+  exact ⟨by omega, by omega⟩
+
 /-- Starting bit offset of level `ℓ`'s waiting-list slice. -/
 @[expose] def waitBaseOffOf (P : TreeSchedule) (ℓ : ℕ) : ℕ :=
   waitRegionOffOf P + ∑ j ∈ Finset.range ℓ, levelWaitSliceBits P j
 
-/-- Starting bit offset of level `ℓ`'s inner-node metadata slice. -/
+/-- Starting bit offset of level `ℓ`'s slice in the level-2 inner-node metadata region (nonzero
+width only at `ℓ = 2 < depth`; levels `3 ≤ ℓ < depth` store metadata inside `sub3NodeOff`). -/
 @[expose] def metaBaseOffOf (P : TreeSchedule) (ℓ : ℕ) : ℕ :=
   metaRegionOffOf P + ∑ j ∈ Finset.range ℓ, levelInnerMetaSliceBits P j
+
+/-- Bit offset of node `(j, v_rel)` in level-3 DFS subtree slice `u₃`, relative to
+`sub3BaseOffOf P`. -/
+@[expose] def sub3RelNodeOff (P : TreeSchedule) (u₃ j v_rel : ℕ) : ℕ :=
+  u₃ * sub3TotalBits P (leafSubBitsOf P) +
+    sub3RelOff P (leafSubBitsOf P) j + v_rel * sub3NodeBits P (leafSubBitsOf P) j
+
+/-- Canonical bitstream offset of node `(j, v_rel)` inside level-3 DFS subtree slice `u₃`. -/
+@[expose] def sub3NodeOff (P : TreeSchedule) (u₃ j v_rel : ℕ) : ℕ :=
+  sub3BaseOffOf P + sub3RelNodeOff P u₃ j v_rel
 
 /-- Bundle of per-level layout offset functions matching `Layout.Schedule` and `Layout.Space`. -/
 @[expose] def canonicalLayoutOffsets (P : TreeSchedule) : LayoutOffsets where
@@ -547,9 +580,10 @@ theorem leafSubBitOffGenProg_framedTriple {w : ℕ} (ls : LeafStageEnv) (u : ℕ
           (ls.idSeedBitsDepth + ls.subBits) +
         ls.idSeedBitsDepth))
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `leafSubBitOffGenProg`. -/
-theorem realizes_leafSubBitOffGen :
-    Realizes .exact leafSubBitOffGenProg
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`leafSubBitOffGenProg`. -/
+theorem realizesBounded_leafSubBitOffGen :
+    RealizesBounded .exact leafSubBitOffGenProg
       (WordEncoding.encode (α := LeafStageEnv × ℕ))
       (WordEncoding.encode (α := ℕ))
       LeafSubBitOffPre (fun _ _ => 0) := by
@@ -740,13 +774,15 @@ theorem commitLeafHdrGenProg_framedTriple {w totalBits : ℕ} {ls : LeafStageEnv
       Fits w totalBits ∧
       ls.mm.streamBase + packedWords totalBits 1 w ≤ s.frontier
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `stageLeafHdrGenProg`. -/
-theorem realizes_stageLeafHdrGen :
-    Realizes .exact stageLeafHdrGenProg
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`stageLeafHdrGenProg`. -/
+theorem realizesBounded_stageLeafHdrGen :
+    RealizesBounded .exact stageLeafHdrGenProg
       (WordEncoding.encode (α := LeafStageEnv × ℕ))
       (WordEncoding.encode (α := Unit))
       StageLeafHdrPre (fun _ _ => 0) := by
-  realize [realizes_leafSubBitOffGen, realizes_readBitsAtGen, realizes_writeBitsAtGen]
+  realize [realizesBounded_leafSubBitOffGen, realizesBounded_readBitsAtGen,
+    realizesBounded_writeBitsAtGen]
   all_goals (
     rcases d with ⟨ls, u⟩
     obtain ⟨totalBits, hw_eq, hsb_w, hsp_w, hhb_w, hl_pre, hsub_bd, hsp_bd,
@@ -794,13 +830,15 @@ theorem realizes_stageLeafHdrGen :
       Fits w totalBits ∧
       ls.mm.streamBase + packedWords totalBits 1 w ≤ s.frontier
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `commitLeafHdrGenProg`. -/
-theorem realizes_commitLeafHdrGen :
-    Realizes .exact commitLeafHdrGenProg
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`commitLeafHdrGenProg`. -/
+theorem realizesBounded_commitLeafHdrGen :
+    RealizesBounded .exact commitLeafHdrGenProg
       (WordEncoding.encode (α := LeafStageEnv × ℕ))
       (WordEncoding.encode (α := Unit))
       CommitLeafHdrPre (fun _ _ => 0) := by
-  realize [realizes_leafSubBitOffGen, realizes_readBitsAtGen, realizes_writeBitsAtGen]
+  realize [realizesBounded_leafSubBitOffGen, realizesBounded_readBitsAtGen,
+    realizesBounded_writeBitsAtGen]
   all_goals (
     rcases d with ⟨ls, u⟩
     obtain ⟨totalBits, hw_eq, hsb_w, hsp_w, hhb_w, hl_pre, hsub_bd, hsp_bd,
@@ -846,7 +884,8 @@ attribute [irreducible] leafSubBitOffGenProg stageLeafHdrGenProg commitLeafHdrGe
   idCurBits := P.idBits ℓ
   idPrevBits := P.idBits (ℓ - 1)
 
-/-- Child `InnerTableEnv` for inner node `(ℓ, u)` (`2 ≤ ℓ < depth`). -/
+/-- Child `InnerTableEnv` for inner node `(ℓ, u)` (`2 ≤ ℓ < depth`), placing `metaBitOff` in
+`metaBaseOffOf` when `ℓ < 3` and inside the node's `sub3NodeOff` entry when `3 ≤ ℓ`. -/
 @[expose] def nodeInnerTableEnv {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max)
     (w streamBase ℓ u : ℕ) : InnerTableEnv :=
@@ -854,9 +893,12 @@ attribute [irreducible] leafSubBitOffGenProg stageLeafHdrGenProg commitLeafHdrGe
   let qb := Nat.clog 2 (P.quotUniv ℓ)
   let vb := Nat.clog 2 P.valBound
   let basePay := payloadBaseOffOf h + cumPayloadQuotBitsOf P ℓ + cumPayloadSlotsOf P ℓ * vb
+  let cb := cumBranchFrom P 3 ℓ
   { w := w
     streamBase := streamBase
-    metaBitOff := metaBaseOffOf P ℓ + u * nodeInnerMetaBits P ℓ
+    metaBitOff :=
+      if ℓ < 3 then metaBaseOffOf P ℓ + u * nodeInnerMetaBits P ℓ
+      else sub3NodeOff P (u / 2 ^ cb) ℓ (u % 2 ^ cb) + P.nodeHashSeedBits ℓ
     payloadBitOff := basePay + u * (P.tableCap ℓ * (qb + vb))
     cap := P.tableCap ℓ
     idBits := P.idBits ℓ
@@ -1009,6 +1051,9 @@ structure TreeMemRep {U V n R p_min q_min p_max q_max : ℕ}
     (st : (canonicalSchedule h).TreeState)
     (padCard : ℕ)
     (mem : ℕ → ℕ) : Prop where
+  /-- Value-universe bound ensuring every value fits in a single `w`-bit word (also implied by
+  `innerRep` when `3 ≤ (canonicalSchedule h).depth`). -/
+  val_le_two_pow : V ≤ 2 ^ w
   /-- Four-Russians carryless-multiplication table invariant at `tl.dfs.sc.clmulBase`. -/
   clmulRep :
     let tl := canonicalTreeLayout h w base
@@ -1131,10 +1176,9 @@ private example :
   have hfit : Fits w (layoutTotalBits h) :=
     (fits_layoutTotalBits_and_space h hU_lt.le hV_lt.le).2.1
   have hls_le : leafSpillHdrBaseOffOf (canonicalSchedule h) ≤ layoutTotalBits h := by
-    dsimp only [layoutTotalBits, leafSlotsBaseOffOf, payloadBaseOffOf, forestBitOffOf,
-      workRKeysOffOf, workRootOverflowSlotsOffOf, workRootOverflowCntOffOf, workBridgeSeedOffOf,
-      workRootPrefOffOf, workBucketCntOffOf, workSubtreeItemsOffOf, workRadixCntOffOf,
-      workRadixTmpOffOf, workRadixArrOffOf, workPathOffOf, workTmpHdrOffOf]
+    have hw := workTmpHdrOffOf_add_leafHdrBits_lt_forestBitOffOf (canonicalSchedule h)
+    have hf := forestBitOff_lt_layoutTotalBits h
+    dsimp only [workTmpHdrOffOf] at hw
     omega
   refine ⟨2 ^ (2 * L), 2, 2 ^ L, 2 ^ L, w, 0, h, hU_lt, hV_lt,
     ⟨by omega, fun _ => ?_, fun hge => ?_⟩⟩
@@ -1175,6 +1219,25 @@ private example :
     rw [ite_eq_left h3, Nat.zero_shiftRight, Nat.zero_and, zero_mul, zero_mul, add_zero, add_zero]
     rw [hnb_eq] at hle3
     omega
+
+/-- The canonical bitstream block end `streamBase + packedWords (layoutTotalBits h) 1 w` equals
+`base + totalSpaceWords h w`. -/
+theorem canonical_streamBase_add_eq {U V n R p_min q_min p_max q_max w base : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) :
+    (canonicalTreeLayout h w base).mm.streamBase + packedWords (layoutTotalBits h) 1 w =
+      base + totalSpaceWords h w := by
+  dsimp only [canonicalTreeLayout, canonicalMinimapEnv, totalSpaceWords]
+  omega
+
+/-- A frontier covering the full canonical layout `base + totalSpaceWords h w` also covers the
+pre-forest bitstream prefix `streamBase + packedWords (forestBitOffOf P) 1 w`. -/
+theorem canonical_forest_frontier {U V n R p_min q_min p_max q_max w base : ℕ}
+    {h : ValidRegime U V n R p_min q_min p_max q_max} {s : Memory.State}
+    (hfr : base + totalSpaceWords h w ≤ s.frontier) :
+    (canonicalTreeLayout h w base).mm.streamBase +
+      packedWords (forestBitOffOf (canonicalSchedule h)) 1 w ≤ s.frontier :=
+  (Nat.add_le_add_left (packedWords_mono (forestBitOff_lt_layoutTotalBits h).le le_rfl) _).trans
+    ((canonical_streamBase_add_eq h).trans_le hfr)
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout
 

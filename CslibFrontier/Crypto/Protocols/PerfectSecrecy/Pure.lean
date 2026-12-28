@@ -10,13 +10,14 @@ module
 public import CslibFrontier.Init
 public import Cslib.Crypto.Protocols.PerfectSecrecy.Basic
 public import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Combination
+import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Symmetry
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.GroupTheory.Index
 public import Mathlib.SetTheory.Cardinal.Finite
-import Mathlib.Tactic.Group
 public import Mathlib.Algebra.Group.Action.End
+public import Mathlib.Algebra.Group.Pointwise.Set.Basic
 public import Mathlib.Algebra.Group.Subgroup.Actions
 public import Mathlib.GroupTheory.GroupAction.Defs
 import Mathlib.Logic.Equiv.Fin.Rotate
@@ -53,11 +54,18 @@ alone (`IsPure`); the second gives the keys their probabilities, as deterministi
   cipher form a group, with as many elements as there are different maps `Tᵢ`.
 * `range_prodSystem_self`: a cipher whose maps form a group is idempotent, as sets of maps (§6,
   p. 672).
-* `isPure_prod_of_commute`: Theorem 2 (p. 674) for the maps, for ciphers whose maps commute one
-  with another.
+* `isPure_prod_iff`: the maps of the product of two pure ciphers are pure exactly when the groups
+  of the maps `Tⱼ Tᵢ⁻¹` and `Rⱼ⁻¹ Rᵢ` satisfy `G H = H G`.
+* `isPure_prod_of_commute_range`: Theorem 2 (p. 674) for the maps, corrected: `T` commutes with
+  `R` and with the inverse of `R`. The second condition holds when the identity is a map of `R`
+  (`isPure_prod_of_commute_range_of_one_mem`), and both hold when the maps commute one with another
+  (`isPure_prod_of_commute`).
+* `uniformOfFintype_map_prodSystem_apply_eq`: the maps of a product of pure systems are equally
+  likely, whether the systems commute or not.
 * `mem_cryptogramClass_of_mem_orbit`, `symm_mem_orbit`, `cryptogramClass_eq_of_mem_orbit`,
-  `card_orbit_eq_card_cryptogramClass`, `card_orbit_dvd`: Theorem 3 (p. 675), parts (2) and (3),
-  and part (1) for the messages. The message residue classes are the orbits of `messageGroup`;
+  `card_orbit_eq_card_cryptogramClass`, `card_orbit_dvd`, `cryptogramClass_eq_or_disjoint`:
+  Theorem 3 (p. 675), parts (1), (2) and (3). The message residue classes are the orbits of
+  `messageGroup`, and two cryptogram classes are equal or disjoint;
   enciphering a class with any key gives the corresponding cryptogram class, and deciphering comes
   back; a class and its cryptogram class are the same size, which divides the number of maps.
 * `card_maps_mul_card_orbit`: Theorem 3 (4) (p. 676). A message goes to each cryptogram of its
@@ -67,23 +75,33 @@ alone (`IsPure`); the second gives the keys their probabilities, as deterministi
   the enciphering map gives back the equal key probabilities as well as the purity of the maps.
 * `EncScheme.posteriorMsgDist_ofEquiv_eq`: Theorem 4 (p. 676), for the messages. In a pure system
   the posterior law of the messages does not depend on the key.
+* `EncScheme.mutualInfo_jointDist_ofEquiv`: a pure system with distinct maps and a uniform key
+  leaks exactly the residue class of the message. For every prior, `I(M; C) = H(class of M)`: the
+  messages of one class have the same cryptogram law
+  (`EncScheme.ciphertextDist_ofEquiv_eq_of_mem_orbit`), and a cryptogram determines the class of
+  its message. So the ciphertext reveals at most `log₂` of the number of classes
+  (`EncScheme.mutualInfo_jointDist_ofEquiv_le`), and the message equivocation is
+  `H(M | C) = H(M) - H(class of M)` (`EncScheme.conditionalEntropy_jointDist_swap_ofEquiv`).
+  [Shannon1949Secrecy] says this informally (§1, p. 659), and it follows from the computation of
+  `H(E)` before Theorem 11 (§12, p. 689), but the identity is not stated there; here it combines
+  Theorem 3 with `mutualInfo_bind_eq_entropy_map`.
 * `not_isPureSystem_prod_self`: Theorem 2 as stated, for pure ciphers that commute as systems, is
   false. A pure cipher on three letters with two keys commutes with itself, but its square is not
   pure.
 
 ## Differences from [Shannon1949Secrecy]
 
-* Theorem 2 is proved for ciphers whose maps commute one with another, a sufficient condition for
-  the second line of its proof, and only for the maps (`IsPure`), not the equal key
-  probabilities. For ciphers that commute as systems it is false (`not_isPureSystem_prod_self`).
+* Theorem 2 is proved for ciphers that commute with each other and with the inverse of one of them,
+  which gives the second line of its proof. For ciphers that commute as systems it is false
+  (`not_isPureSystem_prod_self`). His proof does not mention the equal key probabilities, which
+  are `uniformOfFintype_map_prodSystem_apply_eq`.
 * Idempotence (§6, p. 672) is `T T = T` for weighted systems; `range_prodSystem_self` proves it for
   the sets of maps.
 * Shannon groups keys that give the same map, adding their probabilities (§6, p. 671), and counts
   "different keys" in Theorem 1; his proof of Theorem 5 uses one term for each map. The results
   with key probabilities take distinct keys to distinct maps (`Function.Injective T`), and
   Theorems 1 and 3 count the different maps.
-* Theorem 3 (1) is proved for the message classes, which are orbits; that the cryptogram classes
-  are disjoint is not stated. The decipherment half of Theorem 3 (4) is not formalized.
+* The decipherment half of Theorem 3 (4) is not formalized.
 * Theorem 4's second half, that the posterior probabilities of the keys are the same values in a
   different order, is not formalized.
 * Theorem 5 is for weighted systems in Shannon. `isPure_iff_range` is its statement for the maps
@@ -91,7 +109,8 @@ alone (`IsPure`); the second gives the keys their probabilities, as deterministi
 
 ## References
 
-* [C. E. Shannon, *Communication Theory of Secrecy Systems*][Shannon1949Secrecy], §6 and §7.
+* [C. E. Shannon, *Communication Theory of Secrecy Systems*][Shannon1949Secrecy], §6 and §7, with
+  §1 (p. 659) and §12 (p. 689) for what a pure cipher leaks.
 -/
 
 public section
@@ -253,28 +272,109 @@ theorem range_prodSystem_self {T : K → Equiv.Perm M} (hmul : ∀ i j, ∃ k, T
     change T k * T i = T i
     rw [hk, one_mul]
 
+/-- Deciphering with a pure cipher is pure: the maps `Tₖ⁻¹` of a pure cipher are pure. -/
+theorem IsPure.symm (hT : IsPure T) : IsPure fun k => (T k).symm := by
+  intro i j k
+  obtain ⟨s, hs⟩ := hT k j i
+  exact ⟨s, by simp only [← hs]; rfl⟩
+
+open scoped Pointwise
+
+/-- **When a product is pure.** Let `T` and `R` be pure ciphers, with `R` enciphering the
+cryptograms of `T`. The maps `Tⱼ Tᵢ⁻¹` form a group of permutations of the intermediate messages,
+and so do the maps `Rⱼ⁻¹ Rᵢ`. The maps of the product are pure exactly when these two groups `G` and
+`H` satisfy `G H = H G`, as sets of permutations. -/
+theorem isPure_prod_iff {N : Type*} [Nonempty K] [Nonempty L] {T : K → M ≃ N} {R : L → N ≃ C}
+    (hT : IsPure T) (hR : IsPure R) :
+    IsPure (prodSystem T R) ↔
+      Commute (messageGroup hT.symm : Set (Equiv.Perm N)) (messageGroup hR) := by
+  constructor
+  · intro h
+    have key : (messageGroup hT.symm : Set (Equiv.Perm N)) * (messageGroup hR : Set _) ⊆
+        (messageGroup hR : Set _) * (messageGroup hT.symm : Set _) := by
+      rintro _ ⟨_, ⟨i, j, rfl⟩, _, ⟨k, l, rfl⟩, rfl⟩
+      obtain ⟨⟨s, t⟩, hs⟩ := h (j, l) (i, l) (i, k)
+      refine ⟨encDec R t l, ⟨t, l, rfl⟩, encDec (fun k => (T k).symm) i s, ⟨i, s, rfl⟩, ?_⟩
+      ext x
+      have := congrArg (fun e : M ≃ C => (R l).symm (e ((T i).symm x))) hs
+      simpa [encDec] using this.symm
+    -- the other inclusion is this one for the inverses
+    refine key.antisymm ?_
+    simpa [mul_inv_rev] using Set.inv_subset_inv.2 key
+  · rintro h ⟨a₁, a₂⟩ ⟨b₁, b₂⟩ ⟨c₁, c₂⟩
+    obtain ⟨_, ⟨k, l, rfl⟩, _, ⟨i, j, rfl⟩, he⟩ := h.eq.subset
+      (Set.mul_mem_mul (encDec_mem_messageGroup hT.symm b₁ a₁) (encDec_mem_messageGroup hR c₂ b₂))
+    obtain ⟨s, hs⟩ := hT j i c₁
+    obtain ⟨t, ht⟩ := hR a₂ l k
+    refine ⟨(s, t), ?_⟩
+    ext x
+    have := congrArg (fun e : Equiv.Perm N => R a₂ (e (T c₁ x))) he
+    simpa [encDec, ← hs, ← ht] using this.symm
+
+private theorem coe_messageGroup [Nonempty K] {T : K → Equiv.Perm M} (hT : IsPure T) :
+    (messageGroup hT : Set (Equiv.Perm M)) = (Set.range T)⁻¹ * Set.range T := by
+  ext g
+  simp only [SetLike.mem_coe, mem_messageGroup, Set.mem_mul, Set.mem_inv, Set.mem_range]
+  constructor
+  · rintro ⟨i, j, rfl⟩
+    exact ⟨(T j)⁻¹, ⟨j, by simp⟩, T i, ⟨i, rfl⟩, rfl⟩
+  · rintro ⟨a, ⟨j, hj⟩, _, ⟨i, rfl⟩, rfl⟩
+    exact ⟨i, j, by rw [← inv_inv a, ← hj]; rfl⟩
+
+/-- **Theorem 2, corrected** ([Shannon1949Secrecy], §7, p. 674): if a pure cipher `T` commutes with
+a pure cipher `R` and with the inverse of `R`, as sets of maps, the maps of their product are pure.
+Shannon's `T R = R T`, for weighted systems, implies `h`. Condition `h'` is not in his statement and
+cannot be dropped: `not_isPureSystem_prod_self`. -/
+theorem isPure_prod_of_commute_range {T : K → Equiv.Perm M} {R : L → Equiv.Perm M} (hT : IsPure T)
+    (hR : IsPure R) (h : Commute (Set.range T) (Set.range R))
+    (h' : Commute (Set.range T) (Set.range R)⁻¹) : IsPure (prodSystem T R) := by
+  rcases isEmpty_or_nonempty K with _ | _
+  · exact fun i => isEmptyElim i.1
+  rcases isEmpty_or_nonempty L with _ | _
+  · exact fun i => isEmptyElim i.2
+  have hs : Set.range (fun k => (T k).symm) = (Set.range T)⁻¹ := by
+    ext g
+    simp only [Set.mem_inv, Set.mem_range, ← inv_eq_iff_eq_inv]
+    rfl
+  have h₁ : Commute (Set.range T)⁻¹ (Set.range R) := by simpa using h'.inv_inv
+  rw [isPure_prod_iff hT hR, coe_messageGroup, coe_messageGroup, hs, inv_inv]
+  exact (h'.mul_right h).mul_left (h.inv_inv.mul_right h₁)
+
+/-- **Theorem 2 when some key of `R` does nothing** ([Shannon1949Secrecy], §7, p. 674): the product
+of two pure ciphers which commute, as sets of maps, has pure maps if the identity is one of the maps
+of `R`. This is the case in which the maps of `R` form a group. -/
+theorem isPure_prod_of_commute_range_of_one_mem {T : K → Equiv.Perm M} {R : L → Equiv.Perm M}
+    (hT : IsPure T) (hR : IsPure R) (h : Commute (Set.range T) (Set.range R))
+    (h1 : 1 ∈ Set.range R) : IsPure (prodSystem T R) := by
+  obtain ⟨e, he⟩ := h1
+  have hinv (l : L) : (R l)⁻¹ ∈ Set.range R := by
+    obtain ⟨s, hs⟩ := hR e l e
+    exact ⟨s, by rw [← hs, he]; rfl⟩
+  have hR' : (Set.range R)⁻¹ = Set.range R := by
+    ext g
+    constructor
+    · rintro ⟨l, hl⟩
+      simpa [hl] using hinv l
+    · rintro ⟨l, rfl⟩
+      exact hinv l
+  exact isPure_prod_of_commute_range hT hR h (hR'.symm ▸ h)
+
 /-- **Theorem 2, for maps that commute** ([Shannon1949Secrecy], §7, p. 674): if every map of the
 pure cipher `T` commutes with every map of the pure cipher `R`, the maps of their product are
 pure. -/
 theorem isPure_prod_of_commute {T : K → Equiv.Perm M} {R : L → Equiv.Perm M} (hT : IsPure T)
     (hR : IsPure R) (hc : ∀ k l, Commute (T k) (R l)) : IsPure (prodSystem T R) := by
-  rw [isPure_iff_mul] at *
-  rintro ⟨a₁, a₂⟩ ⟨b₁, b₂⟩ ⟨c₁, c₂⟩
-  obtain ⟨s₁, hs₁⟩ := hT a₁ b₁ c₁
-  obtain ⟨s₂, hs₂⟩ := hR a₂ b₂ c₂
-  refine ⟨(s₁, s₂), ?_⟩
-  have e : ∀ k l, (prodSystem T R (k, l) : Equiv.Perm M) = R l * T k := fun _ _ => rfl
-  rw [e, e, e, e, ← hs₁, ← hs₂]
-  -- `T a₁ (T b₁)⁻¹` commutes with every `R` and its inverse
-  have hX₁ : Commute (T a₁ * (T b₁)⁻¹) (R b₂)⁻¹ :=
-    (hc a₁ b₂).inv_right.mul_left (hc b₁ b₂).inv_inv
-  have hX₂ : Commute (T a₁ * (T b₁)⁻¹) (R c₂) := (hc a₁ c₂).mul_left (hc b₁ c₂).inv_left
-  calc R a₂ * T a₁ * (R b₂ * T b₁)⁻¹ * (R c₂ * T c₁)
-      = R a₂ * (T a₁ * (T b₁)⁻¹ * (R b₂)⁻¹) * R c₂ * T c₁ := by group
-    _ = R a₂ * ((R b₂)⁻¹ * (T a₁ * (T b₁)⁻¹)) * R c₂ * T c₁ := by rw [hX₁.eq]
-    _ = R a₂ * (R b₂)⁻¹ * (T a₁ * (T b₁)⁻¹ * R c₂) * T c₁ := by group
-    _ = R a₂ * (R b₂)⁻¹ * (R c₂ * (T a₁ * (T b₁)⁻¹)) * T c₁ := by rw [hX₂.eq]
-    _ = R a₂ * (R b₂)⁻¹ * R c₂ * (T a₁ * (T b₁)⁻¹ * T c₁) := by group
+  have hset {A B : Set (Equiv.Perm M)} (hAB : ∀ a ∈ A, ∀ b ∈ B, Commute a b) : Commute A B := by
+    refine Set.Subset.antisymm ?_ ?_
+    · rintro _ ⟨a, ha, b, hb, rfl⟩
+      exact ⟨b, hb, a, ha, (hAB a ha b hb).eq.symm⟩
+    · rintro _ ⟨b, hb, a, ha, rfl⟩
+      exact ⟨a, ha, b, hb, (hAB a ha b hb).eq⟩
+  refine isPure_prod_of_commute_range hT hR (hset ?_) (hset ?_)
+  · rintro _ ⟨k, rfl⟩ _ ⟨l, rfl⟩
+    exact hc k l
+  · rintro _ ⟨k, rfl⟩ b ⟨l, hl⟩
+    simpa [hl] using (hc k l).inv_right
 
 /-! ### Theorem 3: residue classes -/
 
@@ -312,6 +412,19 @@ theorem cryptogramClass_eq_of_mem_orbit {m m' : M}
     exact mem_cryptogramClass_of_mem_orbit hT h k
   · rintro _ ⟨k, rfl⟩
     exact mem_cryptogramClass_of_mem_orbit hT (MulAction.mem_orbit_symm.1 h) k
+
+omit [Nonempty K] in
+include hT in
+/-- **Theorem 3 (1), for the cryptograms**: two cryptogram classes are equal or disjoint. -/
+theorem cryptogramClass_eq_or_disjoint (m m' : M) :
+    cryptogramClass T m = cryptogramClass T m' ∨
+      Disjoint (cryptogramClass T m) (cryptogramClass T m') := by
+  refine (Set.disjoint_or_nonempty_inter _ _).symm.imp (fun ⟨c, hc, hc'⟩ => ?_) id
+  obtain ⟨k', hk'⟩ := mem_cryptogramClass.1 hc'
+  have : Nonempty K := ⟨k'⟩
+  have h := symm_mem_orbit hT hc k'
+  rw [← hk', Equiv.symm_apply_apply] at h
+  exact (cryptogramClass_eq_of_mem_orbit hT h).symm
 
 /-- **Theorem 3 (3)**: a residue class has as many messages as its cryptogram class has
 cryptograms. -/
@@ -488,6 +601,101 @@ theorem EncScheme.posteriorMsgDist_ofEquiv_eq [Fintype K] [Nonempty K] {gen : PM
   ext m'
   simp only [EncScheme.posteriorMsgDist_apply, EncScheme.jointDist_eq, hc,
     ← EncScheme.jointDist_tsum_fst]
+
+/-- With distinct maps, `Tₖ ↦ Tₖ Tⱼ⁻¹ Tᵢ` permutes the keys of a pure cipher. -/
+private theorem exists_perm_of_isPure' [Finite K] {T : K → M ≃ C} (hT : IsPure T)
+    (hinj : Function.Injective T) (i j : K) :
+    ∃ σ : Equiv.Perm K, ∀ k, (T i).trans ((T j).symm.trans (T k)) = T (σ k) := by
+  choose s hs using fun k => isPure_iff.1 hT k j i
+  have hs_inj : Function.Injective s := by
+    intro a b hab
+    apply hinj
+    have h := ((hs a).trans (congrArg T hab)).trans (hs b).symm
+    ext x
+    simpa using congrArg (fun e : M ≃ C => e ((T i).symm (T j x))) h
+  exact ⟨Equiv.ofBijective s (Finite.injective_iff_bijective.mp hs_inj), hs⟩
+
+/-- **The maps of a product of pure systems are equally likely**, whether the systems commute or
+not. With distinct maps and uniform keys in each system, every map of the product comes from the
+same number of pairs of keys. So purity of a product in Shannon's sense, where keys with the same
+map are one key with their total probability ([Shannon1949Secrecy], §6, p. 671), is purity of its
+maps (`isPure_prod_iff`). -/
+theorem uniformOfFintype_map_prodSystem_apply_eq {L N : Type u} [Fintype K] [Nonempty K]
+    [Fintype L] [Nonempty L] {T : K → M ≃ N} {R : L → N ≃ C} (hT : IsPure T) (hR : IsPure R)
+    (hTinj : Function.Injective T) (hRinj : Function.Injective R) (a b : K × L) :
+    (uniformOfFintype (K × L)).map (prodSystem T R) (prodSystem T R a) =
+      (uniformOfFintype (K × L)).map (prodSystem T R) (prodSystem T R b) := by
+  obtain ⟨σ, hσ⟩ := exists_perm_of_isPure' hT hTinj b.1 a.1
+  obtain ⟨τ, hτ⟩ := exists_perm_of_isPure hR hRinj b.2 a.2
+  rw [uniformOfFintype_map_apply, uniformOfFintype_map_apply]
+  congr 2
+  refine Nat.card_congr ((σ.prodCongr τ).subtypeEquiv fun p => ?_)
+  -- `Rₗ Tₖ = R_a T_a` exactly when `(R_b R_a⁻¹ Rₗ) (Tₖ T_a⁻¹ T_b) = R_b T_b`
+  simp only [prodSystem_apply, Equiv.prodCongr_apply, Prod.map_fst, Prod.map_snd, ← hσ, ← hτ]
+  constructor
+  · intro h
+    ext x
+    have := congrArg (fun e : M ≃ C => R b.2 ((R a.2).symm (e ((T a.1).symm (T b.1 x))))) h
+    simpa using this
+  · intro h
+    ext x
+    have := congrArg (fun e : M ≃ C => R a.2 ((R b.2).symm (e ((T b.1).symm (T a.1 x))))) h
+    simpa using this
+
+/-- In a pure system with distinct maps, messages of one residue class have the same cryptogram
+law. -/
+theorem EncScheme.ciphertextDist_ofEquiv_eq_of_mem_orbit [Fintype K] [Nonempty K]
+    {T : K → M ≃ C} (hT : IsPure T) (hinj : Function.Injective T) {m m' : M}
+    (h : m' ∈ MulAction.orbit (messageGroup hT) m) :
+    (ofEquiv (uniformOfFintype K) T).ciphertextDist m' =
+      (ofEquiv (uniformOfFintype K) T).ciphertextDist m := by
+  obtain ⟨⟨g, hg⟩, rfl⟩ := h
+  obtain ⟨i, j, rfl⟩ := (mem_messageGroup hT).1 hg
+  obtain ⟨σ, hσ⟩ := exists_perm_of_isPure' hT hinj i j
+  ext c
+  rw [ciphertextDist_ofEquiv, ciphertextDist_ofEquiv, uniformOfFintype_map_apply,
+    uniformOfFintype_map_apply]
+  congr 2
+  exact Nat.card_congr (σ.subtypeEquiv fun k => by
+    change T k (encDec T i j m) = c ↔ T (σ k) m = c
+    rw [encDec_apply, ← hσ k]; rfl)
+
+/-- **A pure cipher leaks exactly the residue class of the message.** -/
+theorem EncScheme.mutualInfo_jointDist_ofEquiv [Fintype K] [Nonempty K] [Finite M] [Finite C]
+    {T : K → M ≃ C} (hT : IsPure T) (hinj : Function.Injective T) (msgDist : PMF M) :
+    mutualInfo ((ofEquiv (uniformOfFintype K) T).jointDist msgDist) =
+      entropy (msgDist.map (Quotient.mk (MulAction.orbitRel (messageGroup hT) M))) := by
+  let i₀ := Classical.arbitrary K
+  refine mutualInfo_bind_eq_entropy_map msgDist _ _
+    (fun c => Quotient.mk (MulAction.orbitRel (messageGroup hT) M) ((T i₀).symm c))
+    (fun m m' h => ?_) (fun m c hc => ?_)
+  · exact ciphertextDist_ofEquiv_eq_of_mem_orbit hT hinj (Quotient.exact h)
+  · rw [ciphertextDist_ofEquiv, PMF.mem_support_map_iff] at hc
+    obtain ⟨k, -, rfl⟩ := hc
+    exact Quotient.sound (symm_mem_orbit hT (mem_cryptogramClass.2 ⟨k, rfl⟩) i₀)
+
+/-- The ciphertext of a pure cipher reveals at most `log₂` of the number of residue classes. -/
+theorem EncScheme.mutualInfo_jointDist_ofEquiv_le [Fintype K] [Nonempty K] [Finite M] [Finite C]
+    {T : K → M ≃ C} (hT : IsPure T) (hinj : Function.Injective T) (msgDist : PMF M) :
+    mutualInfo ((ofEquiv (uniformOfFintype K) T).jointDist msgDist) ≤
+      Real.logb 2 (Nat.card (MulAction.orbitRel.Quotient (messageGroup hT) M)) := by
+  have := Fintype.ofFinite (MulAction.orbitRel.Quotient (messageGroup hT) M)
+  rw [mutualInfo_jointDist_ofEquiv hT hinj, Nat.card_eq_fintype_card]
+  exact entropy_le_log_card _
+
+/-- **Message equivocation of a pure cipher**: `H(M | C) = H(M) - H(class of M)`. -/
+theorem EncScheme.conditionalEntropy_jointDist_swap_ofEquiv [Fintype K] [Nonempty K] [Finite M]
+    [Finite C] {T : K → M ≃ C} (hT : IsPure T) (hinj : Function.Injective T) (msgDist : PMF M) :
+    conditionalEntropy (((ofEquiv (uniformOfFintype K) T).jointDist msgDist).map Prod.swap) =
+      entropy msgDist -
+        entropy (msgDist.map (Quotient.mk (MulAction.orbitRel (messageGroup hT) M))) := by
+  set J := (ofEquiv (uniformOfFintype K) T).jointDist msgDist
+  have h := mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy (J.map Prod.swap)
+  rw [mutualInfo_map_swap, mutualInfo_jointDist_ofEquiv hT hinj, PMF.map_comp,
+    show (Prod.snd ∘ Prod.swap : M × C → M) = Prod.fst from rfl] at h
+  have hfst : J.map Prod.fst = msgDist := map_fst_bind_pair _ _
+  rw [hfst] at h
+  linarith
 
 /-- **Theorem 2 fails for ciphers that commute only as systems** ([Shannon1949Secrecy], §7, p. 674,
 "The product of two pure ciphers which commute is pure"). On three letters, the cipher with the two

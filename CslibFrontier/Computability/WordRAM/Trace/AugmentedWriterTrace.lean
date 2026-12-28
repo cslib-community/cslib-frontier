@@ -51,19 +51,20 @@ private theorem replay_commandWrites {a d : ℕ} (src : Fin d → Fin (2 ^ a)) (
   simpa [commandMemory, List.map_ofFn, Function.comp_def] using replay_writes
     (List.ofFn fun i => ((src i).val, (zs i).toNat)) Prod.fst Prod.snd m
 
-private def commandPins {a w d u n : ℕ} (src : Fin d → Fin (2 ^ a)) :
+/-- Put one write row per command wire, with tag `true` and its source address, before the
+writer's chronological rows, then keep the final read claims. -/
+@[expose] def commandPins {a w d u n : ℕ} (src : Fin d → Fin (2 ^ a)) :
     Fin ((d + u) * ((a + (w + 1)) + 1) + n) →
       Fin (d + (u * ((a + (w + 1)) + 1) + n)) ⊕ Bool :=
   Fin.addCases
     (BitString.blocksEquiv.symm <| Fin.append
-      (fun i => Fin.cons (.inr true) (Fin.append (fun j => .inr (highBits a (src i) j))
-        (fun j => if j = Fin.last w then .inl (Fin.castAdd _ i) else .inr false)))
+      (fun i => claimRowPins true (src i) (Fin.castAdd _ i))
       (fun i j => .inl (Fin.natAdd d (Fin.castAdd n (finProdFinEquiv (i, j))))))
     (fun i => .inl (Fin.natAdd d (Fin.natAdd _ i)))
 
 /-- A single sorter checks all writer memory accesses and final reads after the command
 wires have been written to their prescribed source cells. -/
-def augmentedWriterCheck (a w d u n : ℕ) (advice : List (Fin (2 ^ a) × Fin (2 ^ (w + 1))))
+@[expose] def augmentedWriterCheck (a w d u n : ℕ) (advice : List (Fin (2 ^ a) × Fin (2 ^ (w + 1))))
     (src : Fin d → Fin (2 ^ a)) (dst : Fin n → Fin (2 ^ a)) :
     Circuit signature (d + (u * ((a + (w + 1)) + 1) + n)) 1 :=
   (augmentedReadCheck a w (d + u) n advice dst).comp (substituteCircuit (commandPins src))
@@ -86,7 +87,7 @@ private theorem eval_commandPins {a w d u n : ℕ} (src : Fin d → Fin (2 ^ a))
     obtain ⟨q, k⟩ := qk
     dsimp only
     refine Fin.addCases (fun v => ?_) (fun v => ?_) q
-    · rw [Fin.append_left, Fin.append_left]
+    · rw [Fin.append_left, Fin.append_left, claimRowPins]
       refine Fin.cases ?_ (fun l => ?_) k
       · rfl
       · simp only [Fin.cons_succ]

@@ -20,10 +20,10 @@ register_result "wordram-additive-quasilinear-ntime" where
   topic := "time complexity"
   sources := [
     { paper := GurevichShelah1989,
-      theorem := "Section 3, Theorem 2 (deterministic Basis.additive Word-RAM-to-(NTIME ∩ \
-        coNTIME) simulation direction via trace guessing and (address, time) sorting)",
-      locator := "Author PDF (https://web.eecs.umich.edu/~gurevich/Opera/82.pdf, \
-        SHA-256 28091996), §1 p. 3 and §3 Theorem 2 p. 6" }
+      theorem := "Section 3, Theorem 2 (NQL = NNLT)",
+      locator := "LNCS 363 p. 113 (https://shelah.logic.at/files/130101/277.pdf#page=6) / \
+        Jan 1989 author PDF p. 6 (https://web.eecs.umich.edu/~gurevich/Opera/82.pdf#page=6, \
+        SHA-256 28091996); §1 p. 3" }
   ]
   theorems := [Cslib.WordRAM.mem_NTIME_inter_coNTIME_of_mem_RAMTIME_additive]
   corollaries := [
@@ -32,33 +32,38 @@ register_result "wordram-additive-quasilinear-ntime" where
     Cslib.WordRAM.computableInO_verifyAdditiveExec
   ]
   review := .agentReviewed
-  reviewNote := "Independent agent source and statement audit by reviewer-t1-1c-shard7 on \
-    2026-12-11 at commit 6234d7e3c2 (not human review). Checked verifyAdditiveExec, \
-    mem_NTIME_inter_coNTIME_of_mem_RAMTIME_additive, and all three corollaries against \
-    GurevichShelah1989 author PDF (https://web.eecs.umich.edu/~gurevich/Opera/82.pdf, 11 pp., \
-    SHA-256 28091996), §1 p. 3 and §3 Theorem 2 p. 6. LNCS 363 publisher pagination and \
-    paywalled RAM-model background reference CookReckhow1973 were not inspected (CookReckhow1973 \
-    credited in scope)."
+  reviewNote := "Independent agent source and statement audit on 2026-12-11 at commit 6234d7e3c2 \
+    (not human review), followed by an independent delta source check on 2026-12-27 against both \
+    LNCS 363 p. 113 (https://shelah.logic.at/files/130101/277.pdf#page=6) and the Jan 1989 author \
+    PDF p. 6 (https://web.eecs.umich.edu/~gurevich/Opera/82.pdf#page=6, 11 pp., SHA-256 28091996) \
+    for Section 3, Theorem 2 (NQL = NNLT) and the lifted uniform-degree statements of \
+    computableInO_verifyAdditiveExec, computableInO_verifyAdditiveExecList, and \
+    mem_NTIME_inter_coNTIME_of_mem_RAMTIME_additive. Did not independently audit the cited \
+    Schnorr sorter, paywalled CookReckhow1973, the reverse inclusion, or full RAM/Turing model \
+    correspondence."
   scope := "Fixed deterministic word-RAM programs over Basis.additive (RAMTIME .additive enc T; \
     RAM-model background: CookReckhow1973, paywalled) for arbitrary injective encodings \
-    enc : alpha -> List Bool and time-constructible T : Nat -> Nat. GurevichShelah1989 Theorem 2 \
-    establishes NQL = NNLT for random-access computers; this module formalizes the deterministic \
-    Basis.additive word-RAM-to-(NTIME ∩ coNTIME) simulation on bare multi-tape Turing machines at \
-    time (n + T n + 1) * (Nat.size (n + T n + 1) + 1) ^ d for a constant d via chronological-trace \
-    verification and LSB radix sort on (addr, time), giving an unconditional quasilinear \
-    verifier bound on all certificates (valid or malformed). Restricted to Basis.additive rather \
-    than multiplication or arbitrary word-RAM instruction sets."
+    enc : alpha -> List Bool and time-constructible T : Nat -> Nat. GurevichShelah1989 Section 3, \
+    Theorem 2 establishes NQL = NNLT for random-access computers; this entry formalizes the \
+    deterministic Basis.additive word-RAM-to-(NTIME ∩ coNTIME) simulation analogue on bare \
+    multi-tape Turing machines at time (n + T n + 1) * (Nat.size (n + T n + 1) + 1) ^ d via \
+    chronological-trace verification and LSB radix sort on (addr, time), giving an unconditional \
+    quasilinear verifier bound on all certificates (valid or malformed). Making the \
+    polylogarithmic exponent d explicitly uniform across all languages A, register counts r, and \
+    additive programs p strengthens the preceding Lean quantification (not a strict improvement \
+    over the fixed-sorter construction of GurevichShelah1989, which leaves degree uniformity \
+    implicit). The verifier bounds (computableInO_verifyAdditiveExec, \
+    computableInO_verifyAdditiveExecList) and the class \
+    theorem (mem_NTIME_inter_coNTIME_of_mem_RAMTIME_additive) quantify their uniform degrees \
+    separately, while machine realizations and multiplicative constants may still depend on the \
+    program or language. Restricted to Basis.additive rather than multiplication or arbitrary \
+    word-RAM instruction sets."
 
 register_result "crt-doubling-sign-recovery" where
   title := "Fair-coin word-RAM path counts and CRT dyadic doubling sign recovery"
   topic := "randomized complexity"
-  sources := [
-    { paper := Gill1977, theorem := unverified, locator := unverified },
-    { paper := vanMelkebeekWatson2012,
-      theorem := "Section 2.1 (unbiased fair-coin randomized operation model for corollary \
-        half_lt_randAcceptProb_iff_fairPathCount only; does not cover CRT sign recovery)",
-      locator := "Theory of Computing 8(1):1–51 (v008a001.pdf, SHA-256 2dc98628), §2.1 p. 7" }
-  ]
+  original := true
+  sources := []
   theorems := [
     Cslib.Complexity.crt_doubling_sign_recovery_iff,
     Cslib.Complexity.crt_circle_identity
@@ -67,16 +72,30 @@ register_result "crt-doubling-sign-recovery" where
     Cslib.WordRAM.half_lt_randAcceptProb_iff_fairPathCount,
     Cslib.Complexity.crt_doubling_first_unique
   ]
-  review := .recorded
-  scope := "Elementary Chinese Remainder Theorem circle identity and dyadic doubling sign \
-    recovery for any Y >= 1 and integer X with 8 * |X| < oddPrimorial Y, using odd primes up to \
-    Y and B = crtPrecBits Y dyadic precision bits, together with the exact fair-coin \
-    word-RAM path-count identity 2 ^ T * randAcceptProb = sum fairPathCount for FairPrTISP_RAM \
-    programs whose Instr.rand draws fair coins (regs src = 1). Covers the number-theoretic and \
-    fair-coin path-count engine rather than a full TC0/logspace division circuit construction. \
-    Kept at .recorded: vanMelkebeekWatson2012 (v008a001.pdf) only mentions unbiased coin flips \
-    (§2.1 p. 7) and contains no CRT/primorial sign-recovery proofs, Gill1977 is paywalled, and \
-    the previously listed AllenderBuhrmanKouckyVanMelkebeekRonneburger2006 (\"Power from Random \
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    vanMelkebeekWatson2012 (https://theoryofcomputing.org/articles/v008a001/v008a001.pdf, \
+    Theory of Computing 8(1):1-51, 51 pp., SHA-256 2dc98628cad33678, §2.1 p. 7; Gill1977 \
+    DOI 10.1137/0206049 paywalled and unrelated to CRT sign recovery): reclassified as \
+    original := true with sources := [] because vanMelkebeekWatson2012 only defines unbiased \
+    coin-flip operations (§2.1 p. 7) for corollary half_lt_randAcceptProb_iff_fairPathCount and \
+    contains zero CRT or sign-recovery proofs. Both primary CRT theorems and both corollaries \
+    are sound and non-vacuous (removing stale AllenderBuhrmanKouckyVanMelkebeekRonneburger2006 \
+    citations in CRT.lean:30,43-44 remains a follow-up outside registry files)."
+  scope := "Independent formulation (original := true) of the elementary Chinese Remainder \
+    Theorem circle identity and dyadic doubling sign recovery for any Y >= 1 and integer X with \
+    8 * |X| < oddPrimorial Y, using odd primes up to Y and B = crtPrecBits Y dyadic precision \
+    bits, together with the exact fair-coin word-RAM path-count identity \
+    2 ^ T * randAcceptProb = sum fairPathCount for FairPrTISP_RAM programs whose Instr.rand \
+    draws fair coins (regs src = 1). Covers the number-theoretic and fair-coin path-count engine \
+    rather than a full TC0/logspace division circuit construction. Background credit: \
+    vanMelkebeekWatson2012 (Theory of Computing 8(1):1-51, §2.1 p. 7) motivates unbiased \
+    fair-coin operations for corollary half_lt_randAcceptProb_iff_fairPathCount only (containing \
+    no CRT/primorial sign-recovery proofs), Gill1977 (DOI 10.1137/0206049, paywalled) covers \
+    probabilistic TMs rather than CRT sign recovery, classical CRT sign-recovery sources (e.g., \
+    Chiu-Davida-Litow 2001 / Hesse-Allender-Barrington 2002) are not cited in sources, and the \
+    previously listed AllenderBuhrmanKouckyVanMelkebeekRonneburger2006 (\"Power from Random \
     Strings\", SICOMP 35(6), Kolmogorov complexity) was removed as a misattribution."
 
 register_result "vmw-bqtisp-subset-prtisp-ram" where
