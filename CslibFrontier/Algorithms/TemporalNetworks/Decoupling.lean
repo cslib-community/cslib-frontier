@@ -194,25 +194,27 @@ theorem isDecoupling_iff_merge (hC : ∀ i j, C i j ≠ ⊤ → IsLocalPair z ow
           fun a => ⟨add_neg_cancel _, fun i j _ _ => coe_add_le_iff.mpr (hs i j)⟩) i j)
 
 /-- Across different owners, the gap between two independently chosen times, each measured from
-its own schedule's reference time, satisfies the original bound. If `s` attains a lower time at
-`i`, `t` attains an upper time at `j`, and `D i j` is a finite bound `w`, then the attained upper
-time minus the attained lower time is at most `w`. -/
+its own schedule's reference time, satisfies the original bound. Each schedule need only meet
+its owner's constraints. If `s` attains the lower endpoint at `i`, `t` attains the upper endpoint
+at `j`, and `D i j` is finite with value `w`, then `Uⱼ - Lᵢ ≤ w`. -/
 theorem IsDecoupling.sub_le_of_owner_ne (h : IsDecoupling z owner D C)
     {i j : V} (hne : owner i ≠ owner j) {s t : V → G}
-    (hs : (distanceGraph C).IsFeasiblePotential (fun _ => True) s)
-    (ht : (distanceGraph C).IsFeasiblePotential (fun _ => True) t) :
+    (hs : MeetsOwn z owner C (owner i) s) (ht : MeetsOwn z owner C (owner j) t) :
     (((t j - t z) - (s i - s z) : G) : WithTop G) ≤ D i j := by
   classical
-  have hs' := (isFeasiblePotential_add_const_iff (-s z)).mpr hs
-  have ht' := (isFeasiblePotential_add_const_iff (-t z)).mpr ht
-  have hm := ((isDecoupling_iff_merge h.isLocalPair).mp h).2
-    (fun a v => if a = owner i then s v + -s z else t v + -t z) fun a => by
-      by_cases ha : a = owner i
-      · simp only [ha, ite_true]
-        exact ⟨add_neg_cancel _, fun u v _ _ => isFeasiblePotential_distanceGraph_iff.mp hs' u v⟩
-      · simp only [ha, ite_false]
-        exact ⟨add_neg_cancel _, fun u v _ _ => isFeasiblePotential_distanceGraph_iff.mp ht' u v⟩
-  simpa only [ite_true, hne.symm, ite_false, sub_eq_add_neg] using
+  obtain ⟨hex, hmerge⟩ := (isDecoupling_iff_merge h.isLocalPair).mp h
+  choose r hr using hex
+  let u : ι → V → G := fun a => if a = owner i then s else if a = owner j then t else r a
+  have hu : ∀ a, MeetsOwn z owner C a (u a) := by
+    intro a
+    by_cases hi : a = owner i
+    · simpa only [u, hi, ite_true] using hs
+    by_cases hj : a = owner j
+    · simpa only [u, hi, ite_false, hj, hne.symm, ite_true] using ht
+    simpa only [u, hi, hj, ite_false] using hr a
+  have hm := hmerge (fun a v => u a v + -u a z) fun a =>
+    ⟨add_neg_cancel _, fun x y hx hy => coe_add_le_iff.mpr (hu a x y hx hy)⟩
+  simpa only [u, ite_true, hne.symm, ite_false, sub_eq_add_neg] using
     coe_le_coe_add_iff.mp (isFeasiblePotential_distanceGraph_iff.mp hm i j)
 
 /-- The new distance to the reference time-point: `x`, raised to `w - e₂` if it is below, and then
@@ -280,7 +282,9 @@ theorem isDecoupling_iff_of_close_eq_inr [Nontrivial G] (hD : ∀ i, 0 ≤ D i i
     obtain ⟨t, ht, htj⟩ := exists_isFeasiblePotential_add_le_of_close_eq_inr hks h hjz.symm hb
     have h₁ : a ≤ s z - s i := le_sub_iff_add_le'.mpr hsi
     have h₂ : b ≤ t j - t z := le_sub_iff_add_le'.mpr htj
-    refine le_trans ?_ (hd.sub_le_of_owner_ne hne hs ht)
+    refine le_trans ?_ (hd.sub_le_of_owner_ne (s := s) (t := t) hne
+      (fun x y _ _ => isFeasiblePotential_distanceGraph_iff.mp hs x y)
+      (fun x y _ _ => isFeasiblePotential_distanceGraph_iff.mp ht x y))
     exact WithTop.coe_le_coe.mpr ((add_le_add h₁ h₂).trans_eq (by abel))
   · rintro ⟨h₁, h₂⟩
     refine ⟨hC, (exists_isFeasiblePotential_iff_close_eq_inr hks).mpr ⟨_, h⟩, fun s hs => ?_⟩
@@ -829,16 +833,16 @@ private theorem decouple_pair :
 private example : IsDecoupling 0 pairOwner pair pairDecoupled :=
   isDecoupling_of_decouple_eq_some decouple_pair
 
-/-- The raw gap is `6`, but the gap measured from the two reference times is bounded by `1`. -/
+/-- Each schedule violates the other owner's constraints. The raw gap is `6`, but the gap
+measured from the two reference times is bounded by `1`. -/
 private example :
-    let s : Fin 3 → ℤ := ![0, 2, 2]
-    let t : Fin 3 → ℤ := ![5, 7, 8]
+    let s : Fin 3 → ℤ := ![0, 2, 4]
+    let t : Fin 3 → ℤ := ![5, 5, 8]
     (t 2 - t 0) - (s 1 - s 0) ≤ 1 := by
   dsimp only
   have h := (isDecoupling_of_decouple_eq_some decouple_pair).sub_le_of_owner_ne
-    (i := 1) (j := 2) (s := ![0, 2, 2]) (t := ![5, 7, 8]) (by decide)
-    (isFeasiblePotential_distanceGraph_iff.mpr (by decide))
-    (isFeasiblePotential_distanceGraph_iff.mpr (by decide))
+    (i := 1) (j := 2) (s := ![0, 2, 4]) (t := ![5, 5, 8]) (by decide)
+    (by unfold MeetsOwn; decide) (by unfold MeetsOwn; decide)
   exact WithTop.coe_le_coe.mp h
 
 /-- With one owner, two schedules of `pair` can have a mixed gap of `4` across the bound `1`. -/
