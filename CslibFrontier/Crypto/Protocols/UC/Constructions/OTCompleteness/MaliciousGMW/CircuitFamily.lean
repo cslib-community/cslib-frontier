@@ -257,6 +257,24 @@ without using up party `i`'s input. On `.query`, returns `SFEState.partyOutput`.
     else (none, s)
   | .query => (s.sfe.partyOutput (eval s.secParam) i, s)
 
+/-- `SFEFamilyState.inputWith` on `.input val` delegates to `SFEState.input` when
+`val.length = wIn s.secParam`, and otherwise returns `(none, s)`. -/
+@[simp] theorem SFEFamilyState.inputWith_input {n : ℕ} (wIn : ℕ → ℕ)
+    (eval : ℕ → (Fin n → List Bool) → Fin n → List Bool)
+    (i : Fin n) (val : List Bool) (s : SFEFamilyState n) :
+    SFEFamilyState.inputWith wIn eval i (.input val) s =
+      if val.length = wIn s.secParam then
+        let r := SFEState.input (eval s.secParam) i (.input val) s.sfe
+        (r.1, { s with sfe := r.2 })
+      else (none, s) := rfl
+
+/-- `SFEFamilyState.inputWith` on `.query` returns `SFEState.partyOutput` without changing `s`. -/
+@[simp] theorem SFEFamilyState.inputWith_query {n : ℕ} (wIn : ℕ → ℕ)
+    (eval : ℕ → (Fin n → List Bool) → Fin n → List Bool)
+    (i : Fin n) (s : SFEFamilyState n) :
+    SFEFamilyState.inputWith wIn eval i .query s =
+      (s.sfe.partyOutput (eval s.secParam) i, s) := rfl
+
 /-- Pure party-port step of `fsfeCircuitFamily`, instantiating `SFEFamilyState.inputWith` at
 `circuitFamilyEval`. On `.input val`, accepts `val` via `SFEState.input` only when
 `val.length = wIn s.secParam`; wrong-length inputs are ignored as `(none, s)` without locking party
@@ -1264,8 +1282,7 @@ theorem fsfeCircuitFamily_isReplyBounded_iff (n : ℕ) [NeZero n] (wIn wOut : �
     let out := circuitFamilyEval n (wIn κ) (wOut κ) (C κ)
       (fun _ => List.replicate (wIn κ) false) 0
     have hstep : SFEFamilyState.input wIn wOut C 0 .query s = (some (.output out), s) := by
-      simp [SFEFamilyState.input, SFEFamilyState.inputWith, SFEState.partyOutput, SFEState.eval?,
-        s, out]
+      simp [SFEFamilyState.input, SFEState.partyOutput, SFEState.eval?, s, out]
     have hmem : (some (.output out), s) ∈
         OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
           ((((fsfeCircuitFamily n wIn wOut C).toProtocol p.secParam p.corrupted).handle

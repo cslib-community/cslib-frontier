@@ -1842,7 +1842,7 @@ example : ∃ C : (κ : ℕ) → Circuit Boolean.signature (2 * width κ) (2 * w
 example {n : ℕ} (eval : ℕ → (Fin n → List Bool) → Fin n → List Bool) (i : Fin n)
     (s : SFEFamilyState n) :
     SFEFamilyState.inputWith width eval i (.input []) s = (none, s) := by
-  simp [SFEFamilyState.inputWith, width]
+  simp [width]
 
 /-! ### The two functionalities differ on unreachable states -/
 
@@ -1904,8 +1904,7 @@ example :
       (some (.output [false]), s) := by
   have hC : circuitFamilyEval 1 1 1 notCircuit (fun _ => [true, true]) 0 = [true] := by decide
   have hF : polyTimeSFEEval 1 1 (List.map not) (fun _ => [true, true]) 0 = [false] := by decide
-  simp [SFEFamilyState.input, SFEFamilyState.inputWith, SFEState.partyOutput, SFEState.eval?,
-    hC, hF]
+  simp [SFEFamilyState.input, SFEState.partyOutput, SFEState.eval?, hC, hF]
 
 /-! ### Strict PPT -/
 
