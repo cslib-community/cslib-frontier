@@ -554,7 +554,7 @@ example :
   exact ⟨hseed, by omega, hseed ▸ hpow, hcard.trans_lt hpow, hhit,
     hhit (MvPolynomial.X 0) (MvPolynomial.totalDegree_X 0).le (MvPolynomial.X_ne_zero 0),
     exists_n_largeField_beats_pow (q := 5) (d := 1) (t := 1) (B := 2)
-      (by decide) (by decide) (by decide)⟩
+      (by decide) (by decide)⟩
 
 /-- Positive witness on a nontrivial proper field extension `K ≠ F` (`F = ZMod 3`,
 `K = GaloisField 3 2`, `e = 2`, `|K| = 9`, `n = 2`, `2 * n = 4 > 3 = |F|`, `d = 1`): exercises

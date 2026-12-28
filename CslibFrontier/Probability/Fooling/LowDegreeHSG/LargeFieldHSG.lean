@@ -145,7 +145,7 @@ theorem or section locators are claimed):
 * `Cslib.Circuits.Arithmetic.card_largeFieldLowDegreeHittingSet_le` and
   `Cslib.Circuits.Arithmetic.isHittingSet_largeFieldLowDegreeHittingSet`: cardinality bound and
   direct bridge to `Cslib.Circuits.Arithmetic.IsHittingSet` on `largeFieldLowDegreeHittingSet`.
-* `Cslib.Circuits.Arithmetic.exists_n_largeField_beats_pow`: for every `q ≥ 2`, `d < q`, and base
+* `Cslib.Circuits.Arithmetic.exists_n_largeField_beats_pow`: for fixed `q ≥ 2`, `d, t : ℕ` and base
   `B ≥ 2` (in particular `B = q` and, when `d ≥ 1`, `B = d + 1`), the seed-space cardinality
   `q ^ largeFieldSeedExp q n d t` strictly beats `B ^ n` for all sufficiently large `n`.
 
@@ -857,9 +857,7 @@ private theorem tracePowering_prob_mvDiffDir_ne_zero {F K : Type*} [Field F] [Fi
         Fintype.card (K × K) := by
   classical
   set q := Fintype.card F
-  have hq1_pos : 0 < q - 1 := by
-    have := Fintype.one_lt_card (α := F)
-    omega
+  have hq1_pos : 0 < q - 1 := Nat.sub_pos_of_lt Fintype.one_lt_card
   obtain ⟨b', ⟨i₀, hb'i₀⟩, hscale⟩ := exists_linearForm_for_mvDiffDir hpos hd hDq
   set d := min D (q / 2)
   have hdq : d < q := (min_le_left _ _).trans_lt hDq
@@ -880,9 +878,7 @@ private theorem tracePowering_prob_mvDiffDir_ne_zero {F K : Type*} [Field F] [Fi
     have hlin (v : K) : (∑ j : Fin n, b' j * τ (v * u ^ j.val)) = τ (v * evalSum u) := by
       simp only [evalSum, Finset.mul_sum, map_sum]
       refine sum_congr rfl fun j _ => ?_
-      rw [← smul_eq_mul, ← map_smul, Algebra.smul_def]
-      congr 1
-      ring
+      rw [← smul_eq_mul, ← map_smul, Algebra.smul_def, mul_left_comm]
     have hconst (c : Fˣ) :
         #{v : K | mvDiffDir (fun i : Fin n => (c : F) * τ (v * u ^ i.val)) P ≠ 0} =
           #{v : K | mvDiffDir (fun i : Fin n => τ (v * u ^ i.val)) P ≠ 0} := by
@@ -915,17 +911,9 @@ private theorem tracePowering_prob_mvDiffDir_ne_zero {F K : Type*} [Field F] [Fi
               #{c : Fˣ | mvDiffDir (fun i : Fin n => (c : F) * τ (v * u ^ i.val)) P ≠ 0} :=
             sum_le_sum fun v hv => hscale _ (hlin v ▸ (mem_filter.1 hv).2)
         _ ≤ _ := Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
-    have hlin_card := card_filter_linearForm_mul_ne_zero hτ hu
-    exact Nat.le_of_mul_le_mul_left (calc
-      (q - 1) * ((q - d) * Fintype.card K)
-          = (q - d) * ((q - 1) * Fintype.card K) := by ring
-      _ = (q - d) * (q * #{v : K | τ (v * evalSum u) ≠ 0}) := by
-            rw [← hlin_card, mul_comm _ (Fintype.card F)]
-      _ = q * (#{v : K | τ (v * evalSum u) ≠ 0} * (q - d)) := by ring
-      _ ≤ q * ((q - 1) * #{v : K | mvDiffDir (fun i : Fin n => τ (v * u ^ i.val)) P ≠ 0}) :=
-            Nat.mul_le_mul_left q hsum_ge
-      _ = (q - 1) * (q * #{v : K | mvDiffDir (fun i : Fin n => τ (v * u ^ i.val)) P ≠ 0}) := by
-            ring) hq1_pos
+    refine Nat.le_of_mul_le_mul_left ?_ hq1_pos
+    rw [mul_left_comm (q - 1) (q - d), ← card_filter_linearForm_mul_ne_zero hτ hu]
+    simpa only [q, mul_assoc, mul_left_comm, mul_comm] using Nat.mul_le_mul_left q hsum_ge
   have hpair_card : #{uv : K × K | mvDiffDir (fun i : Fin n => τ (uv.2 * uv.1 ^ i.val)) P ≠ 0} =
       ∑ u : K, #{v : K | mvDiffDir (fun i : Fin n => τ (v * u ^ i.val)) P ≠ 0} := by
     rw [Finset.card_filter, Fintype.sum_prod_type]
@@ -940,16 +928,8 @@ private theorem tracePowering_prob_mvDiffDir_ne_zero {F K : Type*} [Field F] [Fi
             q * #{v : K | mvDiffDir (fun i : Fin n => τ (v * u ^ i.val)) P ≠ 0} :=
           sum_le_sum fun u hu => hgood_v u (mem_filter.1 hu).2
       _ ≤ _ := Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
-  have htotal_nat : (q - d) * (Fintype.card K * Fintype.card K) ≤
-      2 * q * #{uv : K × K | mvDiffDir (fun i : Fin n => τ (uv.2 * uv.1 ^ i.val)) P ≠ 0} :=
-    calc (q - d) * (Fintype.card K * Fintype.card K)
-        = Fintype.card K * ((q - d) * Fintype.card K) := by ring
-      _ ≤ (2 * #{u : K | evalSum u ≠ 0}) * ((q - d) * Fintype.card K) :=
-          Nat.mul_le_mul_right _ hgood_u
-      _ = 2 * (#{u : K | evalSum u ≠ 0} * ((q - d) * Fintype.card K)) := by ring
-      _ ≤ 2 * (q * #{uv : K × K | mvDiffDir (fun i : Fin n => τ (uv.2 * uv.1 ^ i.val)) P ≠ 0}) :=
-          Nat.mul_le_mul_left 2 hsum_u
-      _ = _ := by ring
+  have htotal_nat := (Nat.mul_le_mul_right ((q - d) * Fintype.card K) hgood_u).trans
+    ((mul_assoc 2 _ _).le.trans (Nat.mul_le_mul_left 2 hsum_u))
   have hq_rpos : (0 : ℝ) < q := Nat.cast_pos.2 Fintype.card_pos
   rw [Fintype.card_prod, Nat.cast_mul, div_le_div_iff₀ (by positivity) (by positivity)]
   have h1 : (1 - (d : ℝ) / q) * ((Fintype.card K : ℝ) * Fintype.card K) =
@@ -1378,14 +1358,12 @@ theorem isHittingSet_largeFieldLowDegreeHittingSet (F : Type*) [Field F] [Fintyp
   exact ⟨largeFieldLowDegreeHSG F n d 1 s,
     mem_image_of_mem (largeFieldLowDegreeHSG F n d 1) (mem_univ s), (mem_filter.1 hs).2⟩
 
-/-- Elementary non-triviality of `largeFieldSeedExp`: for every `q ≥ 2`, `d < q`, `t : ℕ`, and
-base `B ≥ 2` (in particular both `B = d + 1` for `d ≥ 1` and `B = q`), the seed-space cardinality
-`q ^ largeFieldSeedExp q n d t` strictly beats `B ^ n` (and `largeFieldSeedExp q n d t < n`) for
-all sufficiently large `n`. -/
-theorem exists_n_largeField_beats_pow {q d t B : ℕ} (hq : 2 ≤ q) (hdq : d < q) (hB : 2 ≤ B) :
+/-- For fixed `q ≥ 2`, `d, t : ℕ` and base `B ≥ 2`, the seed length is eventually less than `n`
+and the seed-space cardinality is eventually less than `B ^ n`. This numerical bound holds for
+all degrees. The hitting-set guarantee still requires `d < q`. -/
+theorem exists_n_largeField_beats_pow {q d t B : ℕ} (hq : 2 ≤ q) (hB : 2 ≤ B) :
     ∃ N : ℕ, ∀ n : ℕ, N ≤ n →
       largeFieldSeedExp q n d t < n ∧ q ^ largeFieldSeedExp q n d t < B ^ n := by
-  have _ := hdq
   set k := largeFieldNumDirs q d t
   set c := Nat.clog 2 q
   have hq_le_2c : q ≤ 2 ^ c := Nat.le_pow_clog one_lt_two q
