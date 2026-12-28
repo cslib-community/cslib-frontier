@@ -83,4 +83,9 @@ theorem ahead_eq_of_sameCycle {r : ℕ} {x y : α} (hx : x ∈ periodicPts f)
     Set.ext fun z => ⟨hxy.trans, hxy.symm.trans⟩
   exact hset ▸ isLeast_ahead hx h
 
+/-- On `Fin N`, `ahead` is doubling on the table of the permutation. -/
+theorem val_ahead {N : ℕ} (f : Perm (Fin N)) {g : ℕ → ℕ} (hg : ∀ x, (f x).val = g x) (r : ℕ)
+    (x : Fin N) : (ahead f r x).val = window min g g r x :=
+  window_map (φ := Fin.val) (ψ := Fin.val) (g := f) (v := f) hg hg Fin.val_min r x
+
 end Cslib.ForMathlib.Equiv.Perm.CycleWindow

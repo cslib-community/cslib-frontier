@@ -210,8 +210,7 @@ private theorem label_cases (hR : 2 * m ≤ 2 ^ R) (hleft : ∀ j : Fin m, left 
       ((∀ d : Fin (2 * m), edgeOf d ∈ T → ptOf lv rv d ≠ v) →
         label m R left right mark v = v) := by
   have hlead (d : Fin (2 * m)) : (CycleWindow.ahead f R d).val = lead m R left right mark d :=
-    Doubling.window_map (φ := Fin.val) (ψ := Fin.val) (g := f) (v := f)
-      (fun x => hf x) (fun x => hf x) Fin.val_min R d
+    CycleWindow.val_ahead f hf R d
   rcases Nat.eq_zero_or_pos (2 * m) with hm0 | hpos
   · refine ⟨fun d => absurd d.isLt (by omega), fun _ => ?_⟩
     unfold label
