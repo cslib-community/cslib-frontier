@@ -31,7 +31,8 @@ in the first coefficients.
 * `Cslib.DiscreteTime.sum_sq_eq_dct`, `Cslib.DiscreteTime.sum_sq_idct`: Parseval's identity, from a
   signal and from its coefficients.
 * `Cslib.DiscreteTime.sum_dctCos_mul_dctCos`: the cosines are orthogonal.
-* `Cslib.DiscreteTime.abs_idct_le`: a bound on the signal from its coefficients.
+* `Cslib.DiscreteTime.abs_idct_le`, `Cslib.DiscreteTime.abs_idct_le_add`: bounds on the signal from
+  its coefficients.
 
 ## References
 

@@ -31,6 +31,15 @@ register_result "imbe-decoder" where
   corollaries := [
     Cslib.IMBE.abs_logs_run_sub_le_of_burst
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked the \
+    definitions, the registered statements and the entry at commit dc50b1c17252, which is \
+    6bcd95b48ccb after a rebase, against the standard, and by simulation from received bits. \
+    Record: https://github.com/cslib-community/cslib-frontier/pull/23720#issuecomment-8139475130 \
+    It then checked at commit 4518f4221633 that the later changes keep the statements and the \
+    definitions. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23720#issuecomment-8139475458"
   scope := "The definitions join the rules of the standard for the error correction, the repeated \
     and muted frames, the quantizers and the prediction. The standard does not state the results. \
     The first theorem says that, from the start of the decoder and for any received frames, also \
