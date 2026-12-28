@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Finset.Card
-public import Mathlib.Data.Nat.Cast.Order.Basic
 public import Mathlib.LinearAlgebra.Matrix.Defs
 
 import CslibFrontier.Algorithms.Lean.MaxFlow.CapacitatedBipartite
