@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComProtocolWord
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComWordOfBC.RelayBounds
 import CslibFrontier.Crypto.Protocols.UC.Functionality.Broadcast.MultiWordSteps
+import CslibFrontier.Crypto.Protocols.UC.HetMultiSession.Execution
 import CslibFrontier.Crypto.Protocols.UC.Machine.Execution
 import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.LinearReplyComposition
@@ -44,15 +45,18 @@ uniform strict-PPT output laws (`#1212`).
   `adversaryRequestCostBounded_multiHComSimWordOfBC` for every fixed `n ≥ 1` and every
   `cap : ℕ → ℕ`, with no computability or growth assumption on `cap`.
 * **Broadcast-slot replies and capacity independence.** Slot `0` initializes `fMultiBCWord` with
-  one-bit payload cap `multiHComBCMsgCap` (`1`), so `fMultiBCWord_repliesFitOn` bounds every
-  reachable reply of slot `0` in `3 * n + 13` bits independently of `cap` and `κ` (and `3 * n + 14`
-  bits after static-corruption routing). The same bound holds for the internal `MultiBCState n`
-  maintained by `multiHComBCRelay n cap`.
+  one-bit payload cap `multiHComBCMsgCap` (`1`), so `MultiBCState.PayloadsBounded` (via
+  `MultiBCState.PayloadsBounded.init`, `MultiBCState.PayloadsBounded.onInput`,
+  `MultiBCState.PayloadsBounded.onBackdoor`, and `MultiBCState.PayloadsBounded.routedPure`) bounds
+  every reachable reply of slot `0` in `3 * n + 13` bits independently of `cap` and `κ` (and
+  `3 * n + 14` bits after static-corruption routing). The same invariant holds for the internal
+  `MultiBCState n` maintained by `multiHComBCRelay n cap`.
 * **Ideal `ExecCap`.** `fMultiHComWord n cap` echoes queried slot indices and index lists, so
   `Computational.ProtocolCap` is discharged via `protocolCap_fMultiHComWord_of_cost` after
   transporting the environment's request-cost bound with `hasPolyRequestCost_absorbAdversary`.
   Combining the reachable slot-`0` bound with `length_multiHComSimWord_reply_le` (for pairwise
-  slots) and `WordInterface.exists_polyBounded_reply_take` (for forwarded party queries) yields
+  slots) and `Computational.ReplyCap.liftAdversary_of_linearReply_inv` (for forwarded party queries
+  and invariant-carrying cost induction) yields
   `execCap_fMultiHComWord_multiHComSimWordOfBC_of_cost` for every `cap : ℕ → ℕ`. For a composed
   simulator `compSim (multiHComSimWordOfBC n cap) A` with `SteadyAdversaryAdmissible` `A` and
   polynomial-time computable `cap`, the re-exported `execCap_fMultiHComWord_of_cost` applies
@@ -60,12 +64,14 @@ uniform strict-PPT output laws (`#1212`).
 * **Real `ExecCap`.** `execCap_multiHComWordProtocolOfBC_of_cost` transports the environment's
   request-cost bound through any strict-PPT `AdversaryRequestCostBounded` adversary `A` (requiring
   neither `SteadyAdversaryAdmissible` nor a call-count bound) and bounds every reachable routed
-  reply of `multiHComWordProtocolOfBC n cap` linearly in the request length using the reachable
-  slot-`0` bound and `multiHComWordProtocol_reply_le`, for every `cap : ℕ → ℕ`.
+  reply of `multiHComWordProtocolOfBC n cap` linearly in the request length using
+  `repliesFitOn_of_cost_inv`, `hetSessionRouter_runFrom_preserves_slot`, the reachable slot-`0`
+  bound, `multiHComPairSubsWord_reply_le`, and `multiHComWordProtocol_party_reply_le`, for every
+  `cap : ℕ → ℕ`.
 * **Environment restriction.** Because a strict-PPT certificate bounds a reply only relative to the
   request and stored state, an environment feeding replies back as requests can double their length
   each round. The simulator-independent source profile `multiHComWordOfBCExecCutSource` therefore
-  restricts environments to those admitting a polynomial-time computable unary bound on their total
+  restricts environments to those with a polynomial-time computable unary bound on their total
   `WordInterface.requestCost` (definitionally equal to `HasPolyRequestCost`, written out directly so
   `CslibFrontier.Crypto.Protocols.UC.PPT.Concrete` stays a private import).
 * **Closed strict-PPT output laws.** `isPPT_ideal_exec_multiHComWordOfBC_of_cost` and
@@ -113,7 +119,7 @@ open):
   `AdversaryRequestCostBounded`.
 * **Environments (`#10521`).** The uniform polynomial-time unary `WordInterface.requestCost` bound
   holds over every sequence of oracle replies, not only reachable ones, excluding some strict-PPT
-  environments admitted by `multiHComOfBCSource` (such as iterated echo-feedback environments).
+  environments accepted by `multiHComOfBCSource` (such as iterated echo-feedback environments).
 * **Party count and capacity schedule.** `n ≥ 1` (`[NeZero n]`) is a fixed constant, not a function
   of `κ` (at `n = 0`, `MultiHComBCCompNetQ 0` is empty so no total `WordPort` exists, while
   `advantage_multiHComWordOfBC_compSim_le` still holds; at `n = 1`, `pairCount 1 = 0` and slot `0`
@@ -239,84 +245,15 @@ private theorem mem_support_lowerWith_map_iff {ι α β : Type} {spec : ι → T
   rw [hp, ProbOracleComp.lowerWith_map]
   exact OracleComp.mem_supportWith_map_iff
 
-private abbrev bcRefMachine (n : ℕ) (C : Finset (Fin n)) :=
-  (fMultiBCWord n (fun _ => 0) (fun _ => 1)).toProtocol 0 C
-
-/-- Continuation-form reachable reply invariant for a `MultiBCState n` initialized with payload cap
-`1`, extracted directly from `fMultiBCWord_repliesFitOn` without re-proving its internal payload
-invariant. -/
-private def BCRepliesFit {n : ℕ} [NeZero n] (C : Finset (Fin n)) (s : MultiBCState n) : Prop :=
-  ∀ prog : ProbOracleComp (protocolSpec n (MultiBCInput n) (BroadcastOutput (List Bool))
-      (MultiBCBackQ n) (BroadcastBackR n (List Bool))) Unit,
-    RepliesFitOn (bcRefMachine n C) WordInterface.empty
-      (WordInterface.protocol (multiBCPartyPort n) (multiBCBackPort n)) 0 (4 * 1 + 3 * n + 9)
-      (fun _ => (pure [] : StateT PUnit PMF (List Bool))) prog s PUnit.unit
-
-private theorem BCRepliesFit.init {n : ℕ} [NeZero n] (c : ℕ) (C : Finset (Fin n)) :
-    BCRepliesFit C (MultiBCState.init c 1 C) := fun prog =>
-  fMultiBCWord_repliesFitOn n (fun _ => 0) (fun _ => 1) 0 0 1 C _ prog _
-    ⟨le_rfl, fun _ h => by simp [MultiBCState.init] at h⟩ PUnit.unit
-
-private theorem BCRepliesFit.step {n : ℕ} [NeZero n] {C : Finset (Fin n)}
-    {s : (bcRefMachine n C).State} (hs : BCRepliesFit C s)
-    (q : (Fin n × MultiBCInput n) ⊕ MultiBCBackQ n)
-    (y : protocolSpec n (MultiBCInput n) (BroadcastOutput (List Bool))
-      (MultiBCBackQ n) (BroadcastBackR n (List Bool)) q × (bcRefMachine n C).State)
-    (hy : ((bcRefMachine n C).handle q).run s = pure y) :
-    ((WordInterface.protocol (multiBCPartyPort n) (multiBCBackPort n)).reply q y.1).length ≤
-        3 * n + 13 ∧ BCRepliesFit C y.2 := by
-  let iBC := WordInterface.protocol (multiBCPartyPort n) (multiBCBackPort n)
-  let orac : WordInterface.empty.Channel × List Bool → StateT PUnit PMF (List Bool) :=
-    fun _ => pure []
-  have hmem : (y, PUnit.unit) ∈ (ProbOracleComp.runWith orac
-      (ProbOracleComp.lowerWith WordInterface.empty 0
-        (((bcRefMachine n C).handle q).run s)) PUnit.unit).support := by
-    rw [hy, ProbOracleComp.lowerWith_pure, ProbOracleComp.runWith_pure]
-    exact (PMF.mem_support_pure_iff _ _).mpr rfl
-  have helim : ∀ {p : ProbOracleComp _ Unit} {s₁ : (bcRefMachine n C).State} {t : PUnit},
-      RepliesFitOn (bcRefMachine n C) WordInterface.empty iBC 0 (4 * 1 + 3 * n + 9) orac p s₁ t →
-      ∀ prog, p = PFunctor.FreeM.liftBind (Sum.inr q : ℕ ⊕ _) (fun _ => prog) →
-        s₁ = s → t = PUnit.unit →
-        (iBC.reply q y.1).length ≤ 3 * n + 13 ∧
-          RepliesFitOn (bcRefMachine n C) WordInterface.empty iBC 0 (4 * 1 + 3 * n + 9)
-            orac prog y.2 PUnit.unit := by
-    intro p s₁ t h
-    cases h with
-    | pure | coin =>
-      intro _ hp
-      cases hp
-    | query fits next =>
-      rintro prog hp rfl rfl
-      cases hp
-      exact ⟨(fits (y, PUnit.unit) hmem).trans (by omega), next (y, PUnit.unit) hmem⟩
-  exact ⟨(helim (hs _) (pure ()) rfl rfl rfl).1, fun prog => (helim (hs _) prog rfl rfl rfl).2⟩
-
-private theorem BCRepliesFit.onInput {n : ℕ} [NeZero n] {C : Finset (Fin n)} {s : MultiBCState n}
-    (hs : BCRepliesFit C s) (i : Fin n) (x : MultiBCInput n) :
-    ((multiBCPartyPort n).reply (s.onInput i x).1).length ≤ 3 * n + 13 ∧
-      BCRepliesFit C (s.onInput i x).2 :=
-  hs.step (.inl (i, x)) (s.onInput i x) (ProbOracleComp.sample_pure _)
-
-private theorem BCRepliesFit.routed {n : ℕ} [NeZero n] {C : Finset (Fin n)} {s : MultiBCState n}
-    (hs : BCRepliesFit C s) (q : RoutedNetQ n (MultiBCInput n) (MultiBCBackQ n)) :
-    let res := routedPure C MultiBCState.onInput MultiBCState.onBackdoor q s
-    ((multiBCNetPort n).reply res.1).length ≤ 3 * n + 14 ∧ BCRepliesFit C res.2 := by
-  rcases q with ⟨i, x⟩ | bq
-  · dsimp only
-    rw [routedPure_inl]
-    split_ifs
-    · obtain ⟨hlen, hs'⟩ := hs.onInput i x
-      exact ⟨Nat.succ_le_succ hlen, hs'⟩
-    · exact ⟨Nat.succ_le_succ (Nat.zero_le _), hs⟩
-  · obtain ⟨hlen, hs'⟩ := hs.step (.inr bq) (s.onBackdoor bq) (ProbOracleComp.sample_pure _)
-    exact ⟨Nat.succ_le_succ hlen, hs'⟩
-
-private abbrev bcReplyConst (n : ℕ) : ℕ := 3 * n + 8 * (pairCount n + 1) + 40
+private abbrev bcReplyConst (n : ℕ) : ℕ := 3 * n + 6 * pairCount n + 28
 
 private theorem length_bcCompNet_outer_reply_le {n : ℕ} [NeZero n] (r : MultiHComNetR) :
-    ((multiHComBCCompNetPort n).reply (.inl r)).length ≤ 6 := by
-  change (false :: encMultiHComNetR r).length ≤ 6
-  rcases r with _ | (_ | (_ | _)) <;> decide
+    ((multiHComBCCompNetPort n).reply (.inl r)).length + 1 ≤ bcReplyConst n := by
+  have h : ((multiHComBCCompNetPort n).reply (.inl r)).length ≤ 6 := by
+    change (false :: encMultiHComNetR r).length ≤ 6
+    rcases r with _ | (_ | (_ | _)) <;> decide
+  dsimp only [bcReplyConst]
+  omega
 
 private theorem length_bcCompNet_sub_reply_le {n : ℕ} [NeZero n] (j : Fin (pairCount n + 1))
     (r : RoutedNetR (MultiHComBCSubOut n j) (MultiHComBCSubBackR n j)) :
@@ -331,7 +268,7 @@ private theorem length_bcCompNet_sub_reply_le {n : ℕ} [NeZero n] (j : Fin (pai
 
 private theorem length_bcCompNet_sub_zero_le {n : ℕ} [NeZero n]
     (r : RoutedNetR (BroadcastOutput (List Bool)) (BroadcastBackR n (List Bool)))
-    (hr : ((multiBCNetPort n).reply r).length ≤ 3 * n + 14) :
+    (hr : ((multiBCNetPort n).reply r).length ≤ 4 * 1 + 3 * n + 10) :
     ((multiHComBCCompNetPort n).reply (.inr ⟨0, r⟩)).length + 1 ≤ bcReplyConst n := by
   have htag : ((multiHComBCCompNetPort n).reply (.inr ⟨0, r⟩)).length ≤
       ((multiBCNetPort n).reply r).length + 2 * (pairCount n + 1) + 2 :=
@@ -342,7 +279,7 @@ private theorem length_bcCompNet_sub_zero_le {n : ℕ} [NeZero n]
 private theorem length_bcCompNet_sub_succ_le {n : ℕ} [NeZero n] (e : Fin (pairCount n))
     (q : RoutedNetQ n HComInput HCom2Backdoor) (r : RoutedNetR HComOutput (Option HComOutput))
     (hr : ((multiHComSubNetPort n).reply r).length ≤
-      2 * ((multiHComSubNetPort n).query q).length + 6 * (pairCount n + 1) + 26) :
+      2 * ((multiHComSubNetPort n).query q).length + 4 * pairCount n + 23) :
     ((multiHComBCCompNetPort n).reply (.inr ⟨e.succ, r⟩)).length + 1 ≤
       2 * ((multiHComBCCompNetPort n).query (.sub e.succ q)).length + bcReplyConst n := by
   have htag : ((multiHComBCCompNetPort n).reply (.inr ⟨e.succ, r⟩)).length ≤
@@ -358,62 +295,22 @@ private theorem length_bcCompNet_sub_succ_le {n : ℕ} [NeZero n] (e : Fin (pair
   dsimp only [bcReplyConst]
   omega
 
-private theorem length_old_sub_query_le {n : ℕ} [NeZero n] (e : Fin (pairCount n))
-    (q : RoutedNetQ n HComInput HCom2Backdoor) :
-    ((multiHComRealNetPort n).query (.inr (.sub e q))).length ≤
-      ((multiHComSubNetPort n).query q).length + 2 * pairCount n + 3 := by
-  have he : e.val < pairCount n := e.isLt
-  change (encMultiHComCompNetQPayload n (.inr (e, q))).length + 1 ≤
-    (encSum (encProd (encFinEnum (Fin n)) encHComInput) encHCom2Backdoor q).length +
-      2 * pairCount n + 3
-  enc_len [encFinEnum_fin_apply]
-
-private theorem repliesFitOn_of_cost_inv {ιI ιE α σ : Type} {I : ιI → Type} {E : ιE → Type}
-    (M : Machine I E) (iI : WordInterface I) (iE : WordInterface E) (b L B : ℕ)
-    (inv : M.State → Prop)
-    (hstep : ∀ q s (y : E q × M.State), inv s → (iE.request q).length ≤ B →
-      y ∈ OracleComp.support (ProbOracleComp.lowerWith iI b ((M.handle q).run s)) →
-      (iE.reply q y.1).length ≤ L ∧ inv y.2)
-    (oracle : iI.Channel × List Bool → StateT σ PMF (List Bool))
-    (prog : ProbOracleComp E α) (s : M.State) (hs : inv s) (sO : σ)
-    (hprog : OracleComp.IsCostBounded iE.requestCost prog B) :
-    RepliesFitOn M iI iE b L oracle prog s sO := by
-  induction prog generalizing s sO with
-  | pure a => exact .pure a s sO
-  | liftBind op cont ih =>
-    obtain ⟨hle, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hprog
-    cases op with
-    | inl _ => exact .coin fun a => ih a s hs sO ((hcont a).mono (Nat.sub_le _ _))
-    | inr q =>
-      have hq : (iE.request q).length ≤ B := Nat.le_of_succ_le hle
-      refine .query (fun x hx => ?_) (fun x hx => ?_)
-      · exact (hstep q s x.1 hs hq (ProbOracleComp.mem_support_of_mem oracle hx)).1
-      · rcases x with ⟨⟨r, s'⟩, sO'⟩
-        have hs' := (hstep q s (r, s') hs hq (ProbOracleComp.mem_support_of_mem oracle hx)).2
-        exact ih r s' hs' sO' ((hcont r).mono (Nat.sub_le _ _))
-
 private theorem relayOuter_preserves_bc {n : ℕ} [NeZero n] {κ c : ℕ} {C : Finset (Fin n)}
-    {q : MultiHComBCNetQ n} {s s' : MultiHComBCRelayState n} (hs : BCRepliesFit C s.bc)
+    {q : MultiHComBCNetQ n} {s s' : MultiHComBCRelayState n} (hs : s.bc.PayloadsBounded 1)
     (hs' : s' ∈ OracleComp.support (MultiHComBCRelay.relayOuter κ c C q s)) :
-    BCRepliesFit C s'.bc := by
+    s'.bc.PayloadsBounded 1 := by
   cases q with
   | step nq =>
-    dsimp only [MultiHComBCRelay.relayOuter] at hs'
     cases hkey : nq.bcKey with
     | none =>
-      simp only [hkey] at hs'
-      split_ifs at hs'
-      · obtain ⟨_, _, hret⟩ := OracleComp.mem_supportWith_bind_iff.mp hs'
-        exact OracleComp.eq_of_mem_supportWith_pure hret ▸ hs
-      · exact OracleComp.eq_of_mem_supportWith_pure hs' ▸ hs
+      simp only [MultiHComBCRelay.relayOuter, hkey] at hs'
+      split_ifs at hs' <;> supp_cases hs' <;> exact hs
     | some key =>
-      simp only [hkey] at hs'
+      simp only [MultiHComBCRelay.relayOuter, hkey] at hs'
       split_ifs at hs'
       · exact OracleComp.eq_of_mem_supportWith_pure hs' ▸ hs
       · obtain ⟨o, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hs'
-        rcases o with _ | b
-        · exact hs
-        · exact (hs.onInput key.sender (key.bcSid κ, .broadcast [b])).2
+        exact o.casesOn hs fun b => (hs.onInput key.sender (key.bcSid κ, .broadcast [b])).2
   | recv i key =>
     obtain rfl := OracleComp.eq_of_mem_supportWith_pure hs'
     split_ifs
@@ -432,73 +329,70 @@ private theorem simWord_relayCall_replySub_le {n : ℕ} [NeZero n] (cap : ℕ �
   rw [Machine.runFrom_map, Machine.runFrom_query] at hr
   obtain ⟨⟨r₀, s₁⟩, hr₀, heq⟩ := OracleComp.mem_supportWith_map_iff.mp hr
   have hsim := length_multiHComSimWord_reply_le n cap κ C (.inr (.sub e q)) sS (r₀, s₁) hr₀
-  have hq := length_old_sub_query_le e q
+  have hq : ((multiHComRealNetPort n).query (.inr (.sub e q))).length ≤
+      ((multiHComSubNetPort n).query q).length + 2 * pairCount n + 3 := by
+    have he : e.val < pairCount n := e.isLt
+    change (encMultiHComCompNetQPayload n (.inr (e, q))).length + 1 ≤
+      (encSum (encProd (encFinEnum (Fin n)) encHComInput) encHCom2Backdoor q).length +
+        2 * pairCount n + 3
+    enc_len [encFinEnum_fin_apply]
   have hsub : ((multiHComSubNetPort n).reply (MultiHComBCRelay.replySub r)).length ≤
       ((multiHComRealNetPort n).reply r₀).length + 1 := by
-    have hfst := (Prod.mk.inj heq).1
-    subst hfst
+    rw [← (Prod.mk.inj heq).1]
     rcases r₀ with _ | (_ | rs)
-    · change 1 ≤ _
-      omega
-    · change 1 ≤ _
-      omega
-    · change ((multiHComSubNetPort n).reply rs).length ≤
-        ((multiHComSubNetPort n).reply rs).length + 2 + 1
-      omega
+    · exact Nat.le_add_left 1 _
+    · exact Nat.le_add_left 1 _
+    · exact Nat.le_add_right ((multiHComSubNetPort n).reply rs).length 3
   dsimp only at hsim
   omega
 
 private theorem simWordOfBC_step_le {n : ℕ} [NeZero n] (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n))
     (q : MultiHComBCRealQ n) (sR : MultiHComBCRelayState n)
-    (sS : (multiHComSimWord n cap κ C).State) (hs : BCRepliesFit C sR.bc)
+    (sS : (multiHComSimWord n cap κ C).State) (hs : sR.bc.PayloadsBounded 1)
     {r : MultiHComBCRealR n} {sR' : MultiHComBCRelayState n}
     {sS' : (multiHComSimWord n cap κ C).State}
     (hy : (r, (sR', sS')) ∈ OracleComp.support
       (((multiHComSimWordOfBC n cap κ C).handle q).run (sR, sS))) :
     ((multiHComBCRealNetPort n).reply r).length ≤
         2 * ((multiHComBCRealNetPort n).query q).length + bcReplyConst n ∧
-      BCRepliesFit C sR'.bc := by
+      sR'.bc.PayloadsBounded 1 := by
   let S := multiHComSimWord n cap κ C
   obtain ⟨⟨⟨r₁, sR₁⟩, sS₁⟩, hz, heq⟩ := OracleComp.mem_supportWith_map_iff.mp hy
   cases heq
   rcases q with _ | (nq | ⟨j, subQ⟩)
   · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Prod.mk.inj (S.mem_support_runFrom_pure.mp hz)).1
-    exact ⟨Nat.le_add_left_of_le (Nat.le_add_left_of_le (by decide : 1 ≤ 40)), hs⟩
-  · have hfst := S.mem_support_runFrom_fst _ sS hz
-    obtain ⟨s₂, hs₂, hmk⟩ := OracleComp.mem_supportWith_map_iff.mp hfst
+    exact ⟨Nat.le_add_left_of_le (Nat.le_add_left_of_le (by decide : 1 ≤ 28)), hs⟩
+  · obtain ⟨s₂, hs₂, hmk⟩ :=
+      OracleComp.mem_supportWith_map_iff.mp (S.mem_support_runFrom_fst _ sS hz)
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj hmk
-    have hl := length_bcCompNet_outer_reply_le (n := n) .ack
-    refine ⟨?_, relayOuter_preserves_bc hs hs₂⟩
-    change ((multiHComBCCompNetPort n).reply (.inl .ack)).length + 1 ≤ _
-    dsimp only [bcReplyConst]
-    omega
+    exact ⟨(length_bcCompNet_outer_reply_le (n := n) .ack).trans (Nat.le_add_left _ _),
+      relayOuter_preserves_bc hs hs₂⟩
   · cases j using Fin.cases with
     | zero =>
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Prod.mk.inj (S.mem_support_runFrom_pure.mp hz)).1
-      obtain ⟨hbc, hs'⟩ := hs.routed subQ
+      obtain ⟨hbc, hs'⟩ := hs.routedPure C subQ
       exact ⟨(length_bcCompNet_sub_zero_le _ hbc).trans (Nat.le_add_left _ _), hs'⟩
     | succ e =>
-      have hmap := S.runFrom_map
-        (fun res : RoutedNetR HComOutput (Option HComOutput) × MultiHComBCRelayState n =>
-          ((Sum.inr (Sum.inr ⟨e.succ, res.1⟩) : MultiHComBCRealR n), res.2))
-        (MultiHComBCRelay.relayPair e subQ sR) sS
-      obtain ⟨⟨⟨rp, sR₂⟩, sS₂⟩, hp, hmk⟩ := mem_support_of_eq_map hmap hz
+      obtain ⟨⟨⟨rp, sR₂⟩, _⟩, hp, hmk⟩ := mem_support_of_eq_map
+        (S.runFrom_map
+          (fun res => ((Sum.inr (Sum.inr ⟨e.succ, res.1⟩) : MultiHComBCRealR n), res.2))
+          (MultiHComBCRelay.relayPair e subQ sR) sS) hz
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Prod.mk.inj hmk).1
       have hpair : ((multiHComSubNetPort n).reply rp).length ≤
           2 * ((multiHComSubNetPort n).query subQ).length + 4 * pairCount n + 23 ∧
           sR₂.bc = sR.bc := by
         rcases subQ with p | bq
-        · have hpm := S.runFrom_map (fun rc => (MultiHComBCRelay.replySub rc, sR))
-            (MultiHComBCRelay.relayCall (.sub e (.inl p))) sS
-          obtain ⟨⟨rc, _⟩, hrc, hpeq⟩ := mem_support_of_eq_map hpm hp
+        · obtain ⟨⟨rc, _⟩, hrc, hpeq⟩ := mem_support_of_eq_map
+            (S.runFrom_map (fun rc => (MultiHComBCRelay.replySub rc, sR))
+              (MultiHComBCRelay.relayCall (.sub e (.inl p))) sS) hp
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Prod.mk.inj hpeq).1
           exact ⟨simWord_relayCall_replySub_le cap κ C e (.inl p) sS hrc, rfl⟩
         · obtain ⟨⟨_, sMid⟩, _, hp₁⟩ := S.mem_support_runFrom_bind.mp hp
           obtain ⟨⟨rc, _⟩, hrc, hp₂⟩ := S.mem_support_runFrom_bind.mp hp₁
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Prod.mk.inj (S.mem_support_runFrom_pure.mp hp₂)).1
           exact ⟨simWord_relayCall_replySub_le cap κ C e (.inr bq) sMid hrc, by split_ifs <;> rfl⟩
-      have hlen := length_bcCompNet_sub_succ_le e subQ rp (hpair.1.trans (by omega))
-      exact ⟨hlen.trans (Nat.add_le_add_right (Nat.mul_le_mul_left 2 (Nat.le_succ _)) _),
+      exact ⟨(length_bcCompNet_sub_succ_le e subQ rp hpair.1).trans
+          (Nat.add_le_add_right (Nat.mul_le_mul_left 2 (Nat.le_succ _)) _),
         hpair.2.symm ▸ hs⟩
 
 /-- Ideal-side `Computational.ExecCap` for `multiHComSimWordOfBC n cap` against
@@ -507,7 +401,8 @@ private theorem simWordOfBC_step_le {n : ℕ} [NeZero n] (cap : ℕ → ℕ) (κ
 growth assumption on `cap` and no strict-PPT assumption on `Z` are required; `#10521`, `#1212`).
 Unlike applying `execCap_fMultiHComWord_of_cost` to `multiHComSimWordOfBC_isPPT`, this avoids
 requiring `ComputableInPolyTime cap encUnary encNat` by bounding reachable simulator replies
-directly via `fMultiBCWord_repliesFitOn` and `length_multiHComSimWord_reply_le`. -/
+directly via `MultiBCState.PayloadsBounded`, `length_multiHComSimWord_reply_le`, and
+`Computational.ReplyCap.liftAdversary_of_linearReply_inv`. -/
 theorem execCap_fMultiHComWord_multiHComSimWordOfBC_of_cost (n : ℕ) [NeZero n] (cap : ℕ → ℕ)
     (C : Finset (Fin n))
     (Z : Environment n (MultiHComInput n) (MultiHComOutput n)
@@ -522,242 +417,74 @@ theorem execCap_fMultiHComWord_multiHComSimWordOfBC_of_cost (n : ℕ) [NeZero n]
     (hasPolyRequestCost_absorbAdversary (multiHComPartyPort n) (multiHComIdealNetPort n)
       (multiHComBCRealNetPort n) (adversaryRequestCostBounded_multiHComSimWordOfBC n cap)
       C Z hcost)⟩
-  let iI := WordInterface.exec (multiHComPartyPort n) (multiHComIdealNetPort n)
-  let iE := WordInterface.exec (multiHComPartyPort n) (multiHComBCRealNetPort n)
   obtain ⟨B, hB, hZ⟩ := hcost
-  obtain ⟨pBound, hpPoly, hpLe⟩ := iI.exists_polyBounded_reply_take (n := n)
-  obtain ⟨cP, dP, hcP⟩ := hpPoly.exists_le
-  let L (e : EnvParam) : ℕ :=
-    cP * ((encPPTParam n ⟨e.secParam, e.replyBound, C⟩).length + 1) ^ dP +
-      (2 * B (e.secParam, e.aux) + bcReplyConst n)
-  have _ : ComputableInPolyTime (fun _ : EnvParam => C) encEnvParam
-      (encFinite (Finset (Fin n))) := .const C
-  have _ : ComputableInPolyTime (fun _ : EnvParam => bcReplyConst n) encEnvParam encUnary :=
-    .const _
-  refine ⟨L, by realize_ppt [L], fun e _ oracle sO ⟨sR₀, sS₀⟩ hs₀ => ?_⟩
-  let sRinit : MultiHComBCRelayState n :=
-    { bc := MultiBCState.init (multiHComBCCap n cap e.secParam) 1 C }
-  have hinit : sR₀ = sRinit := by
-    have hev : ((multiHComSimWord n cap e.secParam C).init >>= fun sS =>
-        (pure sRinit : ProbComp (MultiHComBCRelayState n)) >>= fun sR => pure (sR, sS)).eval =
-        (multiHComSimWord n cap e.secParam C).init.eval.bind
-          (fun sS => PMF.pure (sRinit, sS)) := by
-      simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-    have hmem : ∀ (a : MultiHComBCRelayState n) (b : (multiHComSimWord n cap e.secParam C).State),
-        (a, b) ∈ ((multiHComSimWord n cap e.secParam C).init.eval.bind
-          (fun sS => PMF.pure (sRinit, sS))).support → a = sRinit := by
-      intro a b hm
-      supp_cases hm
-      rfl
-    exact hmem sR₀ sS₀ (Eq.mp (congrArg (fun p => (sR₀, sS₀) ∈ p.support) hev) hs₀)
-  refine repliesFitOn_of_cost_inv (liftAdversary (multiHComSimWordOfBC n cap e.secParam C))
-    iI iE e.replyBound (L e) (B (e.secParam, e.aux)) (fun s => BCRepliesFit C s.1.bc)
-    (fun q ⟨sR, sS⟩ ⟨r, sR', sS'⟩ hs hq hy => ?_) oracle (Z e.secParam e.aux) (sR₀, sS₀)
-    (hinit ▸ BCRepliesFit.init _ C) sO (hZ e.secParam e.aux)
-  rcases q with pq | nq
-  · let q0 := ProbOracleComp.query
-      (spec := execSpec n (MultiHComInput n) (MultiHComOutput n)
-        (RoutedNetQ n (MultiHComInput n) (MultiHComBackdoor n))
-        (RoutedNetR (MultiHComOutput n) (Option (MultiHComOutput n)))) (Sum.inl pq)
-    have hrun : (StateT.lift q0).run (sR, sS) = (fun rp => (rp, (sR, sS))) <$> q0 := by
-      rw [StateT.run_lift, bind_pure_comp]
-    obtain ⟨rp, hrp, hret⟩ := (mem_support_lowerWith_map_iff iI e.replyBound hrun).mp hy
-    obtain ⟨rfl, hseq⟩ := Prod.mk.inj hret
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hseq
-    obtain ⟨u, hu, rfl⟩ := iI.exists_word_of_mem_support_lowerWith_query e.replyBound (.inl pq) hrp
-    have hle := hpLe ⟨e.secParam, e.replyBound, C⟩ (.inl pq) u
-    rw [List.take_of_length_le hu] at hle
-    exact ⟨(hle.trans (hcP _)).trans (Nat.le_add_right _ _), hs⟩
-  · have hy' := (support_lowerWith_liftRightProgram (WordInterface.net (multiHComPartyPort n))
-      (WordInterface.net (multiHComIdealNetPort n)) e.replyBound
-      (((multiHComSimWordOfBC n cap e.secParam C).handle nq).run (sR, sS))).subset hy
-    obtain ⟨hlen, hs'⟩ := simWordOfBC_step_le cap e.secParam C nq sR sS hs
-      (ProbOracleComp.support_lowerWith_subset _ _ _ hy')
-    have hq' : ((multiHComBCRealNetPort n).query nq).length ≤ B (e.secParam, e.aux) := hq
-    refine ⟨?_, hs'⟩
-    dsimp only [L, iE, WordInterface.exec, WordInterface.sum, WordInterface.net]
-    omega
-
-private theorem bcSlot0_mem_inr {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n))
-    (q : RoutedNetQ n (MultiBCInput n) (MultiBCBackQ n)) (s : MultiBCState n)
-    {y : RoutedNetR (BroadcastOutput (List Bool)) (BroadcastBackR n (List Bool)) × MultiBCState n}
-    (hy : y ∈ OracleComp.support
-      (((corruptRouter C ((fMultiBCWord n (multiHComBCCap n cap) multiHComBCMsgCap).toProtocol
-        κ C)).handle (.inr q)).run s)) :
-    y = routedPure C MultiBCState.onInput MultiBCState.onBackdoor q s :=
-  eq_of_mem_support_of_eq_pure
-    ((fMultiBCWord n (multiHComBCCap n cap)
-      multiHComBCMsgCap).corruptRouter_handle_inr_run_pure κ C
-      (onIn := MultiBCState.onInput) (onBack := MultiBCState.onBackdoor)
-      (fun _ _ _ => rfl) (fun _ _ => rfl) q s) hy
-
-private theorem corruptRouter_handle_inr_inr_run {n : ℕ} {In Out NQ NR : Type}
-    (C : Finset (Fin n)) (P : Machine OracleSpec.empty (protocolSpec n In Out NQ NR))
-    (q : NQ) (s : P.State) :
-    ((corruptRouter C P).handle (.inr (.inr q))).run s =
-      (fun y => ((Sum.inr y.1 : RoutedNetR Out NR), y.2)) <$> (P.handle (.inr q)).run s := by
-  rw [corruptRouter_handle_inr_inr]
-  exact (show ((Sum.inr : NR → RoutedNetR Out NR) <$> P.handle (.inr q)).run s = _ by
-    rw [StateT.run_map])
-
-private theorem pkgComposeHetFamily_handle_sub_run {m n : ℕ} {In Out NetQ NetR OuterR : Type}
-    {SubIn SubOut NQ NR : Fin m → Type} (P : MultiReplyPkg m SubOut NR OuterR)
-    (ρ : HetMultiHybridProtocol m n In Out NetQ NetR SubIn SubOut)
-    (σ : (j : Fin m) → Protocol n (SubIn j) (SubOut j) (NQ j) (NR j))
-    (κ : ℕ) (C : Finset (Fin n)) (j : Fin m) (subQ : RoutedNetQ n (SubIn j) (NQ j))
-    (st : (ρ κ C).State) (sl : (SSP.parFinDep fun i => corruptRouter C (σ i κ C)).State) :
-    ((pkgComposeHetFamily P ρ σ κ C).handle (.inr (.sub j subQ))).run (st, sl) =
-      (fun y => ((Sum.inr (P.inj j y.1) : NetR ⊕ OuterR), (st, Function.update sl j y.2))) <$>
-        (((corruptRouter C (σ j κ C)).handle (.inr subQ)).run (sl j)) := by
-  let M := SSP.parFinDep fun i => corruptRouter C (σ i κ C)
-  let q : (i : Fin m) × ((Fin n × SubIn i) ⊕ RoutedNetQ n (SubIn i) (NQ i)) := ⟨j, Sum.inr subQ⟩
-  let g : RoutedNetR (SubOut j) (NR j) → NetR ⊕ OuterR := fun r => Sum.inr (P.inj j r)
-  let dspec := SSP.depSessionSpec fun i => protocolSpec n (SubIn i) (SubOut i)
-    (RoutedNetQ n (SubIn i) (NQ i)) (RoutedNetR (SubOut i) (NR i))
-  have h1 : (StateT.lift (g <$> ProbOracleComp.query (spec := dspec) q)).run st =
-      (fun r => (g r, st)) <$> ProbOracleComp.query (spec := dspec) q := by
-    rw [StateT.run_lift, bind_pure_comp, Functor.map_map]
-  have h2 : (fun x : ((NetR ⊕ OuterR) × (ρ κ C).State) × M.State => (x.1.1, (x.1.2, x.2))) <$>
-        M.runFrom ((fun r => (g r, st)) <$> ProbOracleComp.query (spec := dspec) q) sl =
-      (fun y => (g y.1, (st, Function.update sl j y.2))) <$>
-        (((corruptRouter C (σ j κ C)).handle (.inr subQ)).run (sl j)) := by
-    rw [Machine.runFrom_map, Machine.runFrom_query, Functor.map_map]
-    exact Functor.map_map _ _ _
-  exact (congrArg (fun p => (fun x => (x.1.1, (x.1.2, x.2))) <$> M.runFrom p sl) h1).trans h2
-
-private theorem hetRouter_runFrom_preserves_bc {n : ℕ} [NeZero n] (cap : ℕ → ℕ) (κ : ℕ)
-    (C : Finset (Fin n)) {α : Type}
-    (prog : ProbOracleComp (hetSessionSpec n (MultiHComBCSubIn n) (MultiHComBCSubOut n)
-      (fun j => RoutedNetQ n (MultiHComBCSubIn n j) (MultiHComBCSubBackQ n j))
-      (fun j => RoutedNetR (MultiHComBCSubOut n j) (MultiHComBCSubBackR n j))) α)
-    (sl : (hetSessionRouter C fun j => multiHComBCSubFamily n cap j κ C).State)
-    (hsl : BCRepliesFit C (sl 0))
-    {x : α × (hetSessionRouter C fun j => multiHComBCSubFamily n cap j κ C).State}
-    (hx : x ∈ OracleComp.support
-      ((hetSessionRouter C fun j => multiHComBCSubFamily n cap j κ C).runFrom prog sl)) :
-    BCRepliesFit C (x.2 0) := by
-  let R := hetSessionRouter C fun j => multiHComBCSubFamily n cap j κ C
-  induction prog using ProbOracleComp.induction generalizing sl with
-  | pure _ => exact (Prod.mk.inj (R.mem_support_runFrom_pure.mp hx)).2 ▸ hsl
-  | sample_bind _ _ ih =>
-    obtain ⟨⟨u, sl₁⟩, hu, hrest⟩ := R.mem_support_runFrom_bind.mp hx
-    have hsl₁ : sl₁ = sl := ((R.mem_support_runFrom_sample _ sl).mp hu).2
-    exact ih u sl₁ (hsl₁ ▸ hsl) hrest
-  | query_bind q _ ih =>
-    rcases q with ⟨j, sq⟩
-    obtain ⟨⟨r, sl₁⟩, hq, hrest⟩ := R.mem_support_runFrom_bind.mp hx
-    rw [Machine.runFrom_query] at hq
-    obtain ⟨⟨_, sj'⟩, hsj, hmk⟩ := OracleComp.mem_supportWith_map_iff.mp hq
-    have hsl₁ : sl₁ = Function.update sl j sj' := (Prod.mk.inj hmk).2.symm
-    refine ih r sl₁ ?_ hrest
-    rw [hsl₁]
-    let slf : (i : Fin (pairCount n + 1)) →
-        (corruptRouter C (multiHComBCSubFamily n cap i κ C)).State := sl
-    cases j using Fin.cases with
-    | zero =>
-      refine Eq.mpr (congrArg (BCRepliesFit C) (Function.update_self 0 sj' slf)) ?_
-      rcases sq with ⟨i, inp⟩ | rq
-      · have heq := (fMultiBCWord n (multiHComBCCap n cap)
-          multiHComBCMsgCap).corruptRouter_handle_inl_run_pure κ C
-          (onIn := MultiBCState.onInput) (fun _ _ _ => rfl) i inp (sl 0)
-        have h := eq_of_mem_support_of_eq_pure heq hsj
-        by_cases hi : i ∈ C
-        · exact Eq.mpr (congrArg (fun p => BCRepliesFit C p.2) (h.trans (ite_eq_left hi))) hsl
-        · exact Eq.mpr (congrArg (fun p => BCRepliesFit C p.2) (h.trans (ite_eq_right hi)))
-            (hsl.onInput i inp).2
-      · exact (Prod.mk.inj (bcSlot0_mem_inr cap κ C rq (sl 0) hsj)).2 ▸ (hsl.routed rq).2
-    | succ e =>
-      exact Eq.mpr (congrArg (BCRepliesFit C)
-        (Function.update_of_ne (Fin.succ_ne_zero e).symm sj' slf)) hsl
-
-private theorem pairSub_reply_le {n : ℕ} [NeZero n] (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n))
-    (lim : ℕ) (e : Fin (pairCount n)) (subQ : RoutedNetQ n HComInput HCom2Backdoor)
-    (s : (multiHComPairSubsWord n cap e κ C).State)
-    {r : RoutedNetR HComOutput (Option HComOutput)}
-    {s' : (multiHComPairSubsWord n cap e κ C).State}
-    (hr : (r, s') ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty lim
-      (((corruptRouter C (multiHComPairSubsWord n cap e κ C)).handle (.inr subQ)).run s))) :
-    ((multiHComSubNetPort n).reply r).length ≤
-      2 * ((multiHComSubNetPort n).query subQ).length + 6 * (pairCount n + 1) + 26 := by
-  let st₀ : MultiHComHybridWordState n := {}
-  let hm : (SSP.parFinDep fun j => corruptRouter C (multiHComPairSubsWord n cap j κ C)).State :=
-    fun _ => s
-  have hsub := pkgComposeHetFamily_handle_sub_run
-    (multiReplyPkg (pairCount n) HComOutput (Option HComOutput))
-    (multiHComHybridWord n cap) (multiHComPairSubsWord n cap) κ C e subQ st₀ hm
-  have hmem₁ := (mem_support_lowerWith_map_iff WordInterface.empty lim hsub).mpr ⟨(r, s'), hr, rfl⟩
-  have hmem := (mem_support_lowerWith_map_iff WordInterface.empty lim
-    (corruptRouter_handle_inr_inr_run C (multiHComWordProtocol n cap κ C)
-      (.sub e subQ) (st₀, hm))).mpr ⟨_, hmem₁, rfl⟩
-  have hrep := multiHComWordProtocol_reply_le cap κ C lim (.inr (.inr (.sub e subQ))) (st₀, hm) _
-    hmem
-  have hq := length_old_sub_query_le e subQ
-  change ((multiHComSubNetPort n).reply r).length + 2 ≤
-    2 * ((multiHComRealNetPort n).query (.inr (.sub e subQ))).length +
-      2 * (pairCount n + 1) + 20 at hrep
-  omega
+  refine Computational.ReplyCap.liftAdversary_of_linearReply_inv
+    (multiHComPartyPort n) (multiHComIdealNetPort n) (multiHComBCRealNetPort n)
+    (multiHComSimWordOfBC n cap) C (fun _ s => s.1.bc.PayloadsBounded 1) 2 (bcReplyConst n)
+    (fun κ ⟨sR₀, sS₀⟩ hs₀ => ?_)
+    (fun κ _ q ⟨sR, sS⟩ ⟨r, sR', sS'⟩ hs hy =>
+      simWordOfBC_step_le cap κ C q sR sS hs (ProbOracleComp.support_lowerWith_subset _ _ _ hy))
+    Z hB hZ
+  supp_cases hs₀ [multiHComSimWordOfBC, compSim, Machine.comp, multiHComBCRelay,
+    ProbComp.eval_bind, ProbComp.eval_pure] with ⟨_, _, heq⟩
+  exact (Prod.mk.inj heq).1 ▸ MultiBCState.PayloadsBounded.init le_rfl C
 
 private theorem protocolOfBC_net_step_le {n : ℕ} [NeZero n] (cap : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin n)) (lim : ℕ) (bq : MultiHComBCCompNetQ n)
     (st : (multiHComHybridWordOfBC n cap κ C).State)
     (sl : (hetSessionRouter C fun j => multiHComBCSubFamily n cap j κ C).State)
-    (hsl : BCRepliesFit C (sl 0))
+    (hsl : (sl 0).PayloadsBounded 1)
     {r : MultiHComBCCompNetR n} {st' : MultiHComBCWordState n}
     {sl' : (hetSessionRouter C fun j => multiHComBCSubFamily n cap j κ C).State}
     (hr : (r, (st', sl')) ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty lim
       (((multiHComWordProtocolOfBC n cap κ C).handle (.inr bq)).run (st, sl)))) :
     ((multiHComBCCompNetPort n).reply r).length + 1 ≤
         2 * ((multiHComBCCompNetPort n).query bq).length + bcReplyConst n ∧
-      BCRepliesFit C (sl' 0) := by
-  let R := hetSessionRouter C fun j => multiHComBCSubFamily n cap j κ C
+      (sl' 0).PayloadsBounded 1 := by
+  let pkg := hetReplyPkg (pairCount n + 1) (MultiHComBCSubOut n) (MultiHComBCSubBackR n)
   rcases bq with nq | ⟨j, subQ⟩
-  · have hsub := ProbOracleComp.support_lowerWith_subset _ _ _ hr
-    obtain ⟨⟨⟨r₁, st₁⟩, sl₁⟩, hz, hmk⟩ := OracleComp.mem_supportWith_map_iff.mp hsub
-    cases hmk
-    have hinv := hetRouter_runFrom_preserves_bc cap κ C _ sl hsl hz
-    have hfst := R.mem_support_runFrom_fst _ sl hz
-    have hmap : liftHetMultiParty
-        (NQ := fun j => RoutedNetQ n (MultiHComBCSubIn n j) (MultiHComBCSubBackQ n j))
-        (NR := fun j => RoutedNetR (MultiHComBCSubOut n j) (MultiHComBCSubBackR n j))
-        (((Sum.inl : MultiHComNetR → MultiHComBCCompNetR n) <$>
-          (multiHComHybridWordOfBC n cap κ C).handle (.inr nq)).run st) =
-        (fun y => ((Sum.inl y.1 : MultiHComBCCompNetR n), y.2)) <$>
-          liftHetMultiParty (((multiHComHybridWordOfBC n cap κ C).handle (.inr nq)).run st) := by
-      rw [StateT.run_map, liftHetMultiParty_map]
-    obtain ⟨⟨r₀, _⟩, _, hreq⟩ := mem_support_of_eq_map hmap hfst
-    have hr₁ : r₁ = .inl r₀ := (Prod.mk.inj hreq).1.symm
-    subst hr₁
-    have hl := length_bcCompNet_outer_reply_le (n := n) r₀
-    refine ⟨?_, hinv⟩
-    dsimp only [bcReplyConst]
-    omega
-  · have hrun := pkgComposeHetFamily_handle_sub_run
-      (hetReplyPkg (pairCount n + 1) (MultiHComBCSubOut n) (MultiHComBCSubBackR n))
-      (multiHComHybridWordOfBC n cap) (multiHComBCSubFamily n cap) κ C j subQ st sl
-    obtain ⟨⟨rj, sj'⟩, hrj, hmk⟩ :=
-      (mem_support_lowerWith_map_iff WordInterface.empty lim hrun).mp hr
+  · obtain ⟨⟨⟨r₀, _⟩, sl₁⟩, hz, hmk⟩ := mem_support_of_eq_map
+      (pkgComposeHetFamily_handle_outer_run pkg (multiHComHybridWordOfBC n cap)
+        (multiHComBCSubFamily n cap) κ C nq st sl)
+      (ProbOracleComp.support_lowerWith_subset _ _ _ hr)
+    obtain ⟨rfl, hseq⟩ := Prod.mk.inj hmk
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hseq
+    refine ⟨(length_bcCompNet_outer_reply_le r₀).trans (Nat.le_add_left _ _),
+      hetSessionRouter_runFrom_preserves_slot C (fun i => multiHComBCSubFamily n cap i κ C) 0
+        (MultiBCState.PayloadsBounded 1) (fun sq s y hs hy => ?_) _ sl hsl hz⟩
+    rcases sq with ⟨i, inp⟩ | bq₀
+    · exact (eq_of_mem_support_of_eq_pure (ProbOracleComp.sample_pure _) hy) ▸ (hs.onInput i inp).2
+    · exact (eq_of_mem_support_of_eq_pure (ProbOracleComp.sample_pure _) hy) ▸ (hs.onBackdoor bq₀).2
+  · obtain ⟨⟨rj, sj'⟩, hrj, hmk⟩ := (mem_support_lowerWith_map_iff WordInterface.empty lim
+      (pkgComposeHetFamily_handle_sub_run pkg (multiHComHybridWordOfBC n cap)
+        (multiHComBCSubFamily n cap) κ C j subQ st sl)).mp hr
     obtain ⟨rfl, hseq⟩ := Prod.mk.inj hmk
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj hseq
     let slf : (i : Fin (pairCount n + 1)) →
         (corruptRouter C (multiHComBCSubFamily n cap i κ C)).State := sl
     cases j using Fin.cases with
     | zero =>
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (bcSlot0_mem_inr cap κ C subQ (sl 0)
-        (ProbOracleComp.support_lowerWith_subset _ _ _ hrj))
-      obtain ⟨hbc, hs'⟩ := hsl.routed subQ
+      have h0 := eq_of_mem_support_of_eq_pure
+        ((fMultiBCWord n (multiHComBCCap n cap)
+          multiHComBCMsgCap).corruptRouter_handle_inr_run_pure κ C
+          (onIn := MultiBCState.onInput) (onBack := MultiBCState.onBackdoor)
+          (fun _ _ _ => rfl) (fun _ _ => rfl) subQ (sl 0))
+        (ProbOracleComp.support_lowerWith_subset _ _ _ hrj)
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj h0
+      obtain ⟨hbc, hs'⟩ := hsl.routedPure C subQ
       exact ⟨(length_bcCompNet_sub_zero_le _ hbc).trans (Nat.le_add_left _ _),
-        Eq.mpr (congrArg (BCRepliesFit C) (Function.update_self 0 _ slf)) hs'⟩
+        Eq.mpr (congrArg (MultiBCState.PayloadsBounded 1) (Function.update_self 0 _ slf)) hs'⟩
     | succ e =>
       exact ⟨length_bcCompNet_sub_succ_le e subQ rj
-          (pairSub_reply_le cap κ C lim e subQ (sl e.succ) hrj),
-        Eq.mpr (congrArg (BCRepliesFit C)
+          ((multiHComPairSubsWord_reply_le cap κ C lim e subQ (sl e.succ) hrj).trans (by omega)),
+        Eq.mpr (congrArg (MultiBCState.PayloadsBounded 1)
           (Function.update_of_ne (Fin.succ_ne_zero e).symm sj' slf)) hsl⟩
 
 private theorem protocolOfBC_step_le {n : ℕ} [NeZero n] (cap : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin n)) (lim : ℕ) (q : (Fin n × MultiHComInput n) ⊕ MultiHComBCRealQ n)
     (st : MultiHComBCWordState n)
     (sl : (hetSessionRouter C fun j => multiHComBCSubFamily n cap j κ C).State)
-    (hsl : BCRepliesFit C (sl 0))
+    (hsl : (sl 0).PayloadsBounded 1)
     (y : execSpec n (MultiHComInput n) (MultiHComOutput n)
         (MultiHComBCRealQ n) (MultiHComBCRealR n) q ×
       (multiHComWordProtocolOfBC n cap κ C).State)
@@ -766,61 +493,38 @@ private theorem protocolOfBC_step_le {n : ℕ} [NeZero n] (cap : ℕ → ℕ) (�
     ((WordInterface.exec (multiHComPartyPort n) (multiHComBCRealNetPort n)).reply q y.1).length ≤
         2 * ((WordInterface.exec (multiHComPartyPort n) (multiHComBCRealNetPort n)).request
           q).length + bcReplyConst n ∧
-      BCRepliesFit C (y.2.2 0) := by
+      (y.2.2 0).PayloadsBounded 1 := by
   let P := multiHComWordProtocolOfBC n cap κ C
-  let stepIn (i : Fin n) (x : MultiHComInput n) := (st.party i).stepInput (cap κ) i x
   have hparty (i : Fin n) (x : MultiHComInput n) :
       (P.handle (.inl (i, x))).run (st, sl) =
         pure (if i ∈ C then (none, (st, sl))
-          else ((stepIn i x).1,
-            ({ st with party := Function.update st.party i (stepIn i x).2 }, sl))) := by
+          else (((st.party i).stepInput (cap κ) i x).1,
+            (⟨Function.update st.party i ((st.party i).stepInput (cap κ) i x).2, st.view⟩,
+              sl))) := by
     dsimp only [P, multiHComWordProtocolOfBC, composeHetFamily, pkgComposeHetFamily,
-      pkgMultiHybridWrap, multiHComHybridWordOfBC, Machine.comp, StateT.run, stepIn]
+      pkgMultiHybridWrap, multiHComHybridWordOfBC, Machine.comp, StateT.run]
     split_ifs <;> rfl
   have hySub := ProbOracleComp.support_lowerWith_subset _ _ _ hy
   rcases q with ⟨i, x⟩ | (⟨i, x⟩ | bq)
-  · by_cases hi : i ∈ C
-    · have hrun := congrArg (StateT.run · (st, sl)) (corruptRouter_handle_inl_of_mem C P hi x)
-      obtain rfl := eq_of_mem_support_of_eq_pure hrun hySub
+  · by_cases hi : i ∈ C <;> simp only [corruptRouter, hi, ↓reduceIte] at hySub
+    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hySub
       exact ⟨Nat.zero_le _, hsl⟩
-    · have hrun := (congrArg (StateT.run · (st, sl))
-        (corruptRouter_handle_inl_of_notMem C P hi x)).trans
-        ((hparty i x).trans (congrArg pure (ite_eq_right hi)))
-      obtain rfl := eq_of_mem_support_of_eq_pure hrun hySub
-      let sOld : (multiHComWordProtocol n cap κ ∅).State :=
-        (⟨st.party, {}⟩, fun _ => HCom2WordState.init 0)
-      have hold : ((corruptRouter ∅ (multiHComWordProtocol n cap κ ∅)).handle
-          (.inl (i, x))).run sOld =
-          pure ((stepIn i x).1, (sOld.1.updParty i (stepIn i x).2, sOld.2)) :=
-        congrArg (StateT.run · sOld)
-          (corruptRouter_handle_inl_of_notMem ∅ _ (Finset.notMem_empty i) x)
-      have hlow := (congrArg (ProbOracleComp.lowerWith WordInterface.empty 0) hold).trans
-        (ProbOracleComp.lowerWith_pure _ _ _)
-      have hrep' : ((multiHComPartyPort n).reply (stepIn i x).1).length ≤
-          2 * ((multiHComPartyPort n).query (i, x)).length + 2 * (pairCount n + 1) + 20 :=
-        multiHComWordProtocol_reply_le cap κ ∅ 0 (.inl (i, x)) sOld _
-          (Eq.mpr (congrArg (fun p => _ ∈ OracleComp.support p) hlow) (Set.mem_singleton _))
-      refine ⟨hrep'.trans ?_, hsl⟩
-      dsimp only [bcReplyConst, WordInterface.exec, WordInterface.sum, WordInterface.net,
-        Sum.elim_inl]
-      omega
-  · by_cases hi : i ∈ C
-    · have hm (s : P.State) : ((Sum.inl : Option (MultiHComOutput n) → MultiHComBCRealR n) <$>
-          P.handle (.inl (i, x))).run s =
-          (fun z => (Sum.inl z.1, z.2)) <$> (P.handle (.inl (i, x))).run s := by
-        rw [StateT.run_map]
-      have h1 := (congrArg (StateT.run · (st, sl))
-        (corruptRouter_handle_inr_inl_of_mem C P hi x)).trans (hm (st, sl))
-      obtain ⟨z, hz, rfl⟩ := mem_support_of_eq_map h1 hySub
+    · obtain rfl := eq_of_mem_support_of_eq_pure
+        ((hparty i x).trans (congrArg pure (ite_eq_right hi))) hySub
+      exact ⟨(multiHComWordProtocol_party_reply_le (cap κ) i x (st.party i) (.inr rfl)).trans
+        (Nat.add_le_add_left (Nat.le_add_left_of_le (by decide : 4 ≤ 28)) _), hsl⟩
+  · by_cases hi : i ∈ C <;> simp only [corruptRouter, routeNet, hi, ↓reduceIte] at hySub
+    · obtain ⟨z, hz, rfl⟩ := mem_support_of_eq_map
+        (StateT.run_map (Sum.inl : Option (MultiHComOutput n) → MultiHComBCRealR n)
+          (P.handle (.inl (i, x))) (st, sl)) hySub
       obtain rfl := eq_of_mem_support_of_eq_pure
         ((hparty i x).trans (congrArg pure (ite_eq_left hi))) hz
-      exact ⟨Nat.le_add_left_of_le (Nat.le_add_left_of_le (by decide : 1 ≤ 40)), hsl⟩
-    · have hrun := congrArg (StateT.run · (st, sl))
-        (corruptRouter_handle_inr_inl_of_notMem C P hi x)
-      obtain rfl := eq_of_mem_support_of_eq_pure hrun hySub
-      exact ⟨Nat.le_add_left_of_le (Nat.le_add_left_of_le (by decide : 1 ≤ 40)), hsl⟩
+      exact ⟨Nat.le_add_left_of_le (Nat.le_add_left_of_le (by decide : 1 ≤ 28)), hsl⟩
+    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hySub
+      exact ⟨Nat.le_add_left_of_le (Nat.le_add_left_of_le (by decide : 1 ≤ 28)), hsl⟩
   · obtain ⟨⟨r₀, st', sl'⟩, hr₀, rfl⟩ := (mem_support_lowerWith_map_iff WordInterface.empty lim
-      (corruptRouter_handle_inr_inr_run C P bq (st, sl))).mp hy
+      (StateT.run_map (Sum.inr : MultiHComBCCompNetR n → MultiHComBCRealR n)
+        (P.handle (.inr bq)) (st, sl))).mp hy
     obtain ⟨hlen, hs'⟩ := protocolOfBC_net_step_le cap κ C lim bq st sl hsl hr₀
     exact ⟨hlen.trans (Nat.add_le_add_right (Nat.mul_le_mul_left 2 (Nat.le_succ _)) _), hs'⟩
 
@@ -851,33 +555,23 @@ theorem execCap_multiHComWordProtocolOfBC_of_cost (n : ℕ) [NeZero n] (cap : �
     .const _
   refine ⟨fun e => 2 * B (e.secParam, e.aux) + bcReplyConst n, by realize_ppt,
     fun e _ oracle sO ⟨st₀, sl₀⟩ hs₀ => ?_⟩
-  let slInit : (j : Fin (pairCount n + 1)) →
-      (corruptRouter C (multiHComBCSubFamily n cap j e.secParam C)).State :=
-    Fin.cases (MultiBCState.init (multiHComBCCap n cap e.secParam) 1 C)
-      fun _ => HCom2WordState.init (multiHComPairCap n cap e.secParam)
-  have hsub : (hetSessionRouter C fun j => multiHComBCSubFamily n cap j e.secParam C).init =
-      OracleComp.pi fun j => (pure (slInit j) : ProbComp _) :=
-    congrArg OracleComp.pi (funext (Fin.cases rfl fun _ => rfl))
-  have hsubE : (hetSessionRouter C fun j =>
-      multiHComBCSubFamily n cap j e.secParam C).init.eval = PMF.pure slInit :=
-    (congrArg ProbComp.eval hsub).trans (ProbComp.eval_pi_pure slInit)
-  have heval : ((hetSessionRouter C fun j =>
-      multiHComBCSubFamily n cap j e.secParam C).init >>= fun sP =>
-        pure (({} : MultiHComBCWordState n), sP)).eval = PMF.pure ({}, slInit) := by
-    rw [ProbComp.eval_bind, hsubE]
-    exact (PMF.pure_bind slInit _).trans (ProbComp.eval_pure _)
-  have hsl₀ : sl₀ = slInit :=
-    (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp
-      (Eq.mp (congrArg (fun p => (st₀, sl₀) ∈ p.support) heval) hs₀))).2
-  refine repliesFitOn_of_cost_inv
-    (corruptRouter C (multiHComWordProtocolOfBC n cap e.secParam C)) WordInterface.empty
-    (WordInterface.exec (multiHComPartyPort n) (multiHComBCRealNetPort n)) e.replyBound
-    (2 * B (e.secParam, e.aux) + bcReplyConst n) (B (e.secParam, e.aux))
-    (fun s => BCRepliesFit C (s.2 0)) (fun q ⟨st, sl⟩ y hs hq hy => ?_)
-    oracle (absorbAdversary C A Z e.secParam e.aux) (st₀, sl₀)
-    (hsl₀ ▸ BCRepliesFit.init _ C) sO (hZ' e.secParam e.aux)
+  supp_cases hs₀ [corruptRouter, multiHComWordProtocolOfBC, composeHetFamily, pkgComposeHetFamily,
+    pkgMultiHybridWrap, hetSessionRouter, SSP.parFinDep, Machine.comp, multiHComHybridWordOfBC,
+    ProbComp.eval_bind, ProbComp.eval_pure] with ⟨sl', hsl', heq⟩
+  have h0 : (sl' 0 : MultiBCState n) ∈ (ProbComp.eval (pure (MultiBCState.init
+      (multiHComBCCap n cap e.secParam) 1 C))).support :=
+    (ProbComp.mem_support_pi_iff _ sl').mp hsl' 0
+  rw [ProbComp.eval_pure] at h0
+  have h0eq : (sl' 0 : MultiBCState n) = MultiBCState.init (multiHComBCCap n cap e.secParam) 1 C :=
+    (PMF.mem_support_pure_iff _ (sl' 0 : MultiBCState n)).mp h0
+  obtain ⟨_, rfl⟩ := Prod.mk.inj heq
+  refine repliesFitOn_of_cost_inv (m := corruptRouter C (multiHComWordProtocolOfBC n cap
+      e.secParam C)) (fun s => (s.2 0).PayloadsBounded 1)
+    (fun q ⟨st, sl⟩ y hs hq hy => ?_) oracle (absorbAdversary C A Z e.secParam e.aux)
+    (hZ' e.secParam e.aux) _
+    (Eq.mpr (congrArg (MultiBCState.PayloadsBounded 1) h0eq) (.init le_rfl C)) sO
   obtain ⟨hlen, hs'⟩ := protocolOfBC_step_le cap e.secParam C e.replyBound q st sl hs y hy
-  exact ⟨hlen.trans (Nat.add_le_add_right (Nat.mul_le_mul_left 2 hq) _), hs'⟩
+  exact ⟨hlen.trans (Nat.add_le_add_right (Nat.mul_le_mul_left 2 (Nat.le_of_succ_le hq)) _), hs'⟩
 
 /-! ### 4. Emulation into the execution-capped target -/
 

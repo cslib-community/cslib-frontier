@@ -2943,7 +2943,7 @@ private example :
 over `bitsPort`: the non-dummy `SteadyAdversaryAdmissible` echo-doubling adversary `doublingAdv` is
 eligible for `multiHComWordOfBCExecCutSource` and satisfies the hardened admissible witness and both
 closed `IsPPT` output laws against the bounded interactive `bcSlotPollEnv`. Against the iterated
-`feedbackEnv`, however, the uncapped profiles `multiHComOfBCSource` and `multiHComTarget` admit both
+`feedbackEnv`, however, the uncapped profiles `multiHComOfBCSource` and `multiHComTarget` allow both
 `doublingAdv` and `S := compSim (multiHComSimWordOfBC 3 bcCap) doublingAdv` (with a witness from
 `multiHComOfBCWitness_of_syncAbort`), whereas both `doublingAdv` and `S` violate
 `Computational.AdversaryCap`, `multiHComExecCutTarget` rejects `(S, feedbackEnv)`, `feedbackEnv`
