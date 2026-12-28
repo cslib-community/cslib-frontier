@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingPPT
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingSync
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingSim
 public import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveDummy
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingFlags
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingSync
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Tactic.SuppCases
 
@@ -83,12 +84,6 @@ adaptive corruption trajectories. Chaining with `eval_bhMid_true_eq_plain`,
   `Cslib.Crypto.Protocols.UC.bhOTPChannel_fsmt_indistinguishableWithin_of_nonempty`,
   `Cslib.Crypto.Protocols.UC.bhZeroPadEnv_fsmt_advantage_eq`: unconditional `0`-error agreement on
   nonempty initial corruption sets and exact `(q - 1) / q ^ 2` zero-padding boundary at `C₀ = ∅`.
-* `Cslib.Crypto.Protocols.UC.bhSimBody_spec_party`,
-  `Cslib.Crypto.Protocols.UC.bhSimBody_spec_corrupt`,
-  `Cslib.Crypto.Protocols.UC.bhSimBody_spec_deliverA`,
-  `Cslib.Crypto.Protocols.UC.bhSimBody_spec_deliverB`,
-  `Cslib.Crypto.Protocols.UC.bhSimBody_spec_deliverC`,
-  `Cslib.Crypto.Protocols.UC.bhSimBody_spec_net`: post-sync `bhSimBody` step specifications.
 
 ## References
 
@@ -113,6 +108,43 @@ attribute [local simp] bhEvalFsmtNet_pure bhEvalFsmtNet_bind bhEvalFsmtNet_map
   bhEvalFsmtNet_recvDerive closeEval_bhRecvDerive
 
 /-! ### Post-sync adversary-port (`bhSimBody`) specifications -/
+
+private def BHSimBodySpec (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ)
+    (C₀ : Finset (Fin 2)) (q : AdaptiveNetQ 2 SmtInput BHNetQ)
+    (st : BHSimState) (rs : BHFsmtRS F d κ) : Prop :=
+  let res := bhEvalFsmtNet F d κ C₀ (bhSimBody F (d κ) q st) rs
+  closeEval (bhPlainHandle F (d κ) (.inr q) (bhSimReconstruct F (d κ) st rs.inner.smt.msg)) =
+      res.map (fun x => match x with
+        | ((r, st'), rs') => (r, bhSimReconstruct F (d κ) st' rs'.inner.smt.msg)) ∧
+    ∀ r st' rs', ((r, st'), rs') ∈ res.support → BHIdealSynced F d κ st' rs'
+
+private theorem BHSimBodySpec.of_pure {F : DecodablePrimeOrderGroupFamily} {d : ℕ → F.Desc}
+    {κ : ℕ} {C₀ : Finset (Fin 2)} {q : AdaptiveNetQ 2 SmtInput BHNetQ}
+    {st st' : BHSimState} {rs rs' : BHFsmtRS F d κ} {r : AdaptiveNetR (List Bool) BHNetR BHView}
+    (h2 : bhEvalFsmtNet F d κ C₀ (bhSimBody F (d κ) q st) rs = PMF.pure ((r, st'), rs'))
+    (h1 : closeEval (bhPlainHandle F (d κ) (.inr q)
+        (bhSimReconstruct F (d κ) st rs.inner.smt.msg)) =
+      PMF.pure (r, bhSimReconstruct F (d κ) st' rs'.inner.smt.msg))
+    (h3 : BHIdealSynced F d κ st' rs') : BHSimBodySpec F d κ C₀ q st rs := by
+  refine ⟨by rw [h1, h2, PMF.pure_map], fun _ _ _ hm => ?_⟩
+  simp only [h2, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
+  rcases hm with ⟨⟨rfl, rfl⟩, rfl⟩
+  exact h3
+
+private theorem BHSimBodySpec.of_sample {F : DecodablePrimeOrderGroupFamily} {d : ℕ → F.Desc}
+    {κ : ℕ} {C₀ : Finset (Fin 2)} {q : AdaptiveNetQ 2 SmtInput BHNetQ}
+    {st : BHSimState} {st' : ℕ → BHSimState} {rs : BHFsmtRS F d κ}
+    {r : AdaptiveNetR (List Bool) BHNetR BHView}
+    (h2 : bhEvalFsmtNet F d κ C₀ (bhSimBody F (d κ) q st) rs =
+      (bhUnifExp F (d κ)).map fun n => ((r, st' n), rs))
+    (h1 : closeEval (bhPlainHandle F (d κ) (.inr q)
+        (bhSimReconstruct F (d κ) st rs.inner.smt.msg)) =
+      (bhUnifExp F (d κ)).map fun n => (r, bhSimReconstruct F (d κ) (st' n) rs.inner.smt.msg))
+    (h3 : ∀ n, BHIdealSynced F d κ (st' n) rs) : BHSimBodySpec F d κ C₀ q st rs := by
+  refine ⟨by simp [h1, h2, PMF.map_comp, Function.comp_def], fun _ _ _ hm => ?_⟩
+  simp only [h2, PMF.mem_support_map_iff, Prod.mk.injEq] at hm
+  rcases hm with ⟨n, -, ⟨rfl, rfl⟩, rfl⟩
+  exact h3 n
 
 section Body
 
@@ -328,8 +360,8 @@ private theorem body_deliverC_plain (w : List Bool) {bh : BHState} {rs : BHFsmtR
 
 variable (F d κ C₀)
 
-/-- Post-sync step specification of `bhSimBody` on adversary party queries `.party i x`. -/
-theorem bhSimBody_spec_party (i : Fin 2) (x : SmtInput) (st : BHSimState) (rs : BHFsmtRS F d κ)
+private theorem bhSimBody_spec_party (i : Fin 2) (x : SmtInput) (st : BHSimState)
+    (rs : BHFsmtRS F d κ)
     (hS : BHIdealSynced F d κ st rs) : BHSimBodySpec F d κ C₀ (.party i x) st rs := by
   by_cases hi : i ∈ st.bh.corrupted
   · fin_cases i
@@ -338,9 +370,7 @@ theorem bhSimBody_spec_party (i : Fin 2) (x : SmtInput) (st : BHSimState) (rs : 
   · exact .of_pure (r := .party none) (by simp [bhSimBody, hi])
       (by simp [bhPlainHandle, bhSimReconstruct, hi]) hS
 
-/-- Post-sync step specification of `bhSimBody` on adaptive corruption queries `.corrupt i`
-(including lazy `c - m` receiver-key equivocation and post-delivery disclosure). -/
-theorem bhSimBody_spec_corrupt (i : Fin 2) (st : BHSimState) (rs : BHFsmtRS F d κ)
+private theorem bhSimBody_spec_corrupt (i : Fin 2) (st : BHSimState) (rs : BHFsmtRS F d κ)
     (hS : BHIdealSynced F d κ st rs) : BHSimBodySpec F d κ C₀ (.corrupt i) st rs := by
   have h10 : (1 : Fin 2) ≠ 0 := by decide
   have hi01 : i = 0 ∨ i = 1 := by fin_cases i <;> simp
@@ -372,8 +402,7 @@ theorem bhSimBody_spec_corrupt (i : Fin 2) (st : BHSimState) (rs : BHFsmtRS F d 
             ⟨by simp, fun h1 hra => by simp_all, by simp⟩⟩
     · exact body_corrupt1 hS hi
 
-/-- Post-sync step specification of `bhSimBody` on `.net (.deliverA w)`. -/
-theorem bhSimBody_spec_deliverA (w : List Bool) (st : BHSimState) (rs : BHFsmtRS F d κ)
+private theorem bhSimBody_spec_deliverA (w : List Bool) (st : BHSimState) (rs : BHFsmtRS F d κ)
     (hS : BHIdealSynced F d κ st rs) : BHSimBodySpec F d κ C₀ (.net (.deliverA w)) st rs := by
   by_cases hg : st.bh.deliveredA = none ∧
       (st.bh.pubA = some w ∨ st.bh.pubA = none ∧ (0 : Fin 2) ∈ st.bh.corrupted)
@@ -412,9 +441,7 @@ theorem bhSimBody_spec_deliverA (w : List Bool) (st : BHSimState) (rs : BHFsmtRS
         dsimp only [bhPlainHandle, bhNetStep, bhDeliverA, bhSimReconstruct]
         simp [hg]) hS
 
-/-- Post-sync step specification of `bhSimBody` on `.net (.deliverB w)` (arming
-`fsmtGroupAdaptive` when `B` is first accepted). -/
-theorem bhSimBody_spec_deliverB (w : List Bool) (st : BHSimState) (rs : BHFsmtRS F d κ)
+private theorem bhSimBody_spec_deliverB (w : List Bool) (st : BHSimState) (rs : BHFsmtRS F d κ)
     (hS : BHIdealSynced F d κ st rs) : BHSimBodySpec F d κ C₀ (.net (.deliverB w)) st rs := by
   by_cases hg : (st.bh.deliveredB = none ∧ F.isElem (d κ, w) = true) ∧
       (st.bh.pubB = some w ∨ st.bh.pubB = none ∧ (1 : Fin 2) ∈ st.bh.corrupted)
@@ -440,9 +467,7 @@ theorem bhSimBody_spec_deliverB (w : List Bool) (st : BHSimState) (rs : BHFsmtRS
         dsimp only [bhPlainHandle, bhNetStep, bhDeliverB, bhSimReconstruct]
         simp [hg]) hS
 
-/-- Post-sync step specification of `bhSimBody` on `.net (.deliverC w)` (covering lazy-ciphertext
-release and pre-`live` corrupt-sender message overwrite). -/
-theorem bhSimBody_spec_deliverC (w : List Bool) (st : BHSimState) (rs : BHFsmtRS F d κ)
+private theorem bhSimBody_spec_deliverC (w : List Bool) (st : BHSimState) (rs : BHFsmtRS F d κ)
     (hS : BHIdealSynced F d κ st rs) : BHSimBodySpec F d κ C₀ (.net (.deliverC w)) st rs := by
   rcases st with ⟨bh, lz, sd⟩
   obtain ⟨⟨hcor, hsc, hinv⟩, hsy⟩ := hS
@@ -478,8 +503,7 @@ theorem bhSimBody_spec_deliverC (w : List Bool) (st : BHSimState) (rs : BHFsmtRS
           (by simp [bhPlainHandle, bhNetStep, bhDeliverC, bhSimReconstruct, hdn, hpC, hw'])
           ⟨⟨hcor, hsc, hinv⟩, hsy⟩
 
-/-- Post-sync step specification of `bhSimBody` on all network-slot queries `.net nq`. -/
-theorem bhSimBody_spec_net (nq : BHNetQ) (st : BHSimState) (rs : BHFsmtRS F d κ)
+private theorem bhSimBody_spec_net (nq : BHNetQ) (st : BHSimState) (rs : BHFsmtRS F d κ)
     (hS : BHIdealSynced F d κ st rs) : BHSimBodySpec F d κ C₀ (.net nq) st rs := by
   cases nq with
   | deliverA w => exact bhSimBody_spec_deliverA F d κ C₀ w st rs hS
@@ -524,7 +548,7 @@ private theorem bhSimKernel_step_and_keep (F : DecodablePrimeOrderGroupFamily) (
           simp only [show i ∈ rs.corrupted from hI.1.symm ▸ hi, ↓reduceIte]
           exact closeEval_pure _)) ?_ hI
       exact PMF.bind_congr_on_support _ _ _ fun s₁ hs₁ => by
-        simp [bhPlainHandle, bhSimKernel_mem_corrupted hI hs₁, hi]
+        simp [bhPlainHandle, bhSimKernel_mem_corrupted hI.2.2 hs₁, hi]
     · let r := AdaptiveSmtState.input (fun k w => F.isElem (d k, w)) i x rs.inner
       have hM : m = PMF.pure (r.1, (st,
           (fsmtGroupAdaptive F d).recordSnapshot κ r.2 rs.corrupted rs.trace)) :=
@@ -541,7 +565,7 @@ private theorem bhSimKernel_step_and_keep (F : DecodablePrimeOrderGroupFamily) (
       ((congrArg closeEval (adaptiveExecMachine_handle_inl_status .adaptive
         (fsmtGroupAdaptive F d) (bhOTPSim F d C₀) κ st rs)).trans (closeEval_pure _)) ?_ hI
     exact PMF.bind_congr_on_support _ _ _ fun s₁ hs₁ => by
-      simp [bhPlainHandle, bhSimKernel_mem_corrupted hI hs₁, hI.1]
+      simp [bhPlainHandle, bhSimKernel_mem_corrupted hI.2.2 hs₁, hI.1]
   · let assoc := Equiv.prodAssoc (AdaptiveNetR (List Bool) BHNetR BHView) BHSimState
       (BHFsmtRS F d κ)
     let rhs := (bhEvalFsmtNet F d κ (C₀ κ) (bhSimSync F (d κ) st) rs).bind fun x =>
@@ -568,7 +592,7 @@ private theorem bhSimKernel_step_and_keep (F : DecodablePrimeOrderGroupFamily) (
       dsimp only [Function.comp_def]
       rw [PMF.bind_map]
       refine hbeq.trans (PMF.bind_congr_on_support _ _ _ fun ⟨⟨r, st₂⟩, rs₂⟩ h2 => ?_)
-      simp [assoc, bhSimKernel_eq_pure_of_synced (hbsup r st₂ rs₂ h2)]
+      simp [assoc, bhSimKernel_eq_pure_of_synced (hbsup r st₂ rs₂ h2).2]
     · supp_cases hy [rhs] with ⟨⟨st₁, rs₁⟩, h1, ⟨⟨r, st₂⟩, rs₂⟩, h2, rfl⟩
       exact ((hbody st₁ rs₁ (hsync_sup st₁ rs₁ h1)).2 r st₂ rs₂ h2).1
 

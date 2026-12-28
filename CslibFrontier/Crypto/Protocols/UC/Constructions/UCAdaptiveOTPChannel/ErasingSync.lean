@@ -37,19 +37,17 @@ honest at encryption). Post-sync `bhSimBody` (`.inr`) specs and the realization 
   `Cslib.Crypto.Protocols.UC.bhSimKernel`: state-update primitives, synchronized-state
   reconstruction, and lazy-to-eager state kernel.
 * `Cslib.Crypto.Protocols.UC.BHSimInv`, `Cslib.Crypto.Protocols.UC.BHSimSynced`,
-  `Cslib.Crypto.Protocols.UC.BHIdealInv`, `Cslib.Crypto.Protocols.UC.BHIdealSynced`,
-  `Cslib.Crypto.Protocols.UC.BHSimBodySpec`: ideal-world synchronization invariants and the
-  post-sync step predicate for `bhSimBody` (with `BHSimBodySpec.of_pure` and
-  `BHSimBodySpec.of_sample`).
+  `Cslib.Crypto.Protocols.UC.BHIdealInv`, `Cslib.Crypto.Protocols.UC.BHIdealSynced`:
+  ideal-world synchronization invariants.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.bhEvalFsmtNet_bhSimSync_spec`: `bhSimSync` matches `bhSimKernel` and
   establishes `BHIdealSynced`.
-* `Cslib.Crypto.Protocols.UC.bhSimKernel_step_finish`,
-  `Cslib.Crypto.Protocols.UC.bhSimKernel_step_inl_party0`,
-  `Cslib.Crypto.Protocols.UC.bhSimKernel_step_inl_party1`: honest sender-finish (OTP shift), sender,
-  and receiver kernel commutation.
+* `Cslib.Crypto.Protocols.UC.bhSimKernel_step_inl_party0`,
+  `Cslib.Crypto.Protocols.UC.bhSimKernel_step_inl_party1`: honest sender (using
+  `PrimeOrderGroupFamily.uniform_smul_generator_add` for the one-time-pad shift) and receiver
+  kernel commutation.
 -/
 
 public section
@@ -424,19 +422,16 @@ section Sync
 
 variable {F : DecodablePrimeOrderGroupFamily} {desc : F.Desc} {κ : ℕ}
 
-/-- On a synchronized ideal state, `bhSimKernel` is the point mass at `bhSimReconstruct`. -/
-theorem bhSimKernel_eq_pure_of_synced {d : ℕ → F.Desc} {st : BHSimState} {rs : BHFsmtRS F d κ}
-    (hS : BHIdealSynced F d κ st rs) :
-    bhSimKernel F (d κ) st rs.inner.smt =
-      PMF.pure (bhSimReconstruct F (d κ) st rs.inner.smt.msg) := by
-  obtain ⟨-, hS⟩ := hS
-  set f := rs.inner.smt
-  have h1 : syncSenderPMF F (d κ) f.msg.isSome st.bh = PMF.pure st.bh := by
+/-- On a synchronized state, `bhSimKernel` is the point mass at `bhSimReconstruct`. -/
+theorem bhSimKernel_eq_pure_of_synced {st : BHSimState} {f : SmtState}
+    (hS : BHSimSynced F desc st f) :
+    bhSimKernel F desc st f = PMF.pure (bhSimReconstruct F desc st f.msg) := by
+  have h1 : syncSenderPMF F desc f.msg.isSome st.bh = PMF.pure st.bh := by
     refine ite_eq_right fun hc => ?_
     simp only [Bool.and_eq_true, decide_eq_true_eq, Option.isNone_iff_eq_none] at hc
     obtain ⟨⟨h0, hm⟩, hAn⟩ := hc
     simpa [hAn] using hS.sender h0 hm
-  have h2 : syncRecvPMF F (d κ) f.receiverActive st.bh = PMF.pure st.bh := by
+  have h2 : syncRecvPMF F desc f.receiverActive st.bh = PMF.pure st.bh := by
     dsimp only [syncRecvPMF]
     split_ifs with hc hB
     · obtain ⟨h1c, hra⟩ := Bool.and_eq_true_iff.mp hc
@@ -447,7 +442,7 @@ theorem bhSimKernel_eq_pure_of_synced {d : ℕ → F.Desc} {st : BHSimState} {rs
       have hr := (hS.recv (of_decide_eq_true h1c) hra).1
       exact congrArg PMF.pure (by ext <;> simp [hr])
     · rfl
-  have h3 : syncDeliverPMF F (d κ) f st st.bh = PMF.pure st := by
+  have h3 : syncDeliverPMF F desc f st st.bh = PMF.pure st := by
     refine ite_eq_right fun hc => ?_
     simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hc
     obtain ⟨⟨h0, hl⟩, hs⟩ := hc
@@ -525,13 +520,12 @@ private theorem supp_syncSim {st : BHSimState} {f : SmtState} (hI : BHSimInv F d
       ⟨hsA₂, hsR, fun h0 hlv => by cases hs : bh₂.senderSent <;> simp_all⟩⟩
 
 /-- Every state in the support of `bhSimKernel` preserves `st.bh.corrupted`. -/
-theorem bhSimKernel_mem_corrupted {d : ℕ → F.Desc} {st : BHSimState} {rs : BHFsmtRS F d κ}
-    (hI : BHIdealInv F d κ st rs) {s : BHState}
-    (hs : s ∈ (bhSimKernel F (d κ) st rs.inner.smt).support) :
+theorem bhSimKernel_mem_corrupted {st : BHSimState} {f : SmtState}
+    (hI : BHSimInv F desc κ st f) {s : BHState}
+    (hs : s ∈ (bhSimKernel F desc st f).support) :
     s.corrupted = st.bh.corrupted := by
   supp_cases hs [bhSimKernel] with ⟨st₁, hst₁, rfl⟩
-  obtain ⟨-, -, hinv⟩ := hI
-  exact (supp_syncSim hinv hst₁).1
+  exact (supp_syncSim hI hst₁).1
 
 private theorem evalNet_syncDeliver_spec {d : ℕ → F.Desc} {C₀ : Finset (Fin 2)}
     (st : BHSimState) (rs : BHFsmtRS F d κ) (hI : BHIdealInv F d κ st rs)
@@ -650,11 +644,8 @@ theorem bhEvalFsmtNet_bhSimSync_spec (F : DecodablePrimeOrderGroupFamily) (d : �
 
 /-! ### Honest-party (`.inl`) kernel commutation -/
 
-/-- Honest sender-finish (`bhPlainFinish`) commutes with `bhSimKernel` and preserves `BHSimInv`,
-using `PrimeOrderGroupFamily.uniform_smul_generator_add` for the one-time-pad shift when both
-parties are honest at encryption. -/
-theorem bhSimKernel_step_finish {st : BHSimState} {f : SmtState} (hI : BHSimInv F desc κ st f)
-    (h0 : (0 : Fin 2) ∉ st.bh.corrupted) :
+private theorem bhSimKernel_step_finish {st : BHSimState} {f : SmtState}
+    (hI : BHSimInv F desc κ st f) (h0 : (0 : Fin 2) ∉ st.bh.corrupted) :
     let f' := if f.armed && f.msg.isSome then { f with live := true } else f
     (bhSimKernel F desc st f).bind (fun s =>
         closeEval (bhPlainFinish F desc s >>= fun s₂ => pure ((none : Option (List Bool)), s₂))) =
@@ -831,7 +822,7 @@ theorem bhSimKernel_step_inl_party1 (F : DecodablePrimeOrderGroupFamily) (d : �
       (bhSimKernel F (d κ) st rs.inner.smt).bind (fun s => closeEval (bhRecvStep F (d κ) s)) :=
     PMF.bind_congr_on_support _ _ _ fun s hs => by
       simp only [bhPlainHandle, show (1 : Fin 2) ∉ s.corrupted from
-        (bhSimKernel_mem_corrupted hI hs).symm ▸ h1, h10, ↓reduceIte]
+        (bhSimKernel_mem_corrupted hI.2.2 hs).symm ▸ h1, h10, ↓reduceIte]
       rfl
   dsimp only [BHIdealInv, AdaptiveSmtState.input, AdaptiveProtocol.recordSnapshot] at hI ⊢
   obtain ⟨hcor, hsc0, hinv⟩ := hI
@@ -883,47 +874,5 @@ theorem bhSimKernel_step_inl_party1 (F : DecodablePrimeOrderGroupFamily) (d : �
         rfl
 
 end Sync
-
-/-! ### Post-sync `bhSimBody` step predicate -/
-
-/-- Post-sync single-step correspondence between `bhPlainHandle (.inr q)` and `bhSimBody q`. -/
-@[expose] def BHSimBodySpec (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (κ : ℕ)
-    (C₀ : Finset (Fin 2)) (q : AdaptiveNetQ 2 SmtInput BHNetQ)
-    (st : BHSimState) (rs : BHFsmtRS F d κ) : Prop :=
-  let res := bhEvalFsmtNet F d κ C₀ (bhSimBody F (d κ) q st) rs
-  closeEval (bhPlainHandle F (d κ) (.inr q) (bhSimReconstruct F (d κ) st rs.inner.smt.msg)) =
-      res.map (fun x => match x with
-        | ((r, st'), rs') => (r, bhSimReconstruct F (d κ) st' rs'.inner.smt.msg)) ∧
-    ∀ r st' rs', ((r, st'), rs') ∈ res.support → BHIdealSynced F d κ st' rs'
-
-/-- Deterministic-step introduction rule for `BHSimBodySpec`. -/
-theorem BHSimBodySpec.of_pure {F : DecodablePrimeOrderGroupFamily} {d : ℕ → F.Desc} {κ : ℕ}
-    {C₀ : Finset (Fin 2)} {q : AdaptiveNetQ 2 SmtInput BHNetQ}
-    {st st' : BHSimState} {rs rs' : BHFsmtRS F d κ} {r : AdaptiveNetR (List Bool) BHNetR BHView}
-    (h2 : bhEvalFsmtNet F d κ C₀ (bhSimBody F (d κ) q st) rs = PMF.pure ((r, st'), rs'))
-    (h1 : closeEval (bhPlainHandle F (d κ) (.inr q)
-        (bhSimReconstruct F (d κ) st rs.inner.smt.msg)) =
-      PMF.pure (r, bhSimReconstruct F (d κ) st' rs'.inner.smt.msg))
-    (h3 : BHIdealSynced F d κ st' rs') : BHSimBodySpec F d κ C₀ q st rs := by
-  refine ⟨by rw [h1, h2, PMF.pure_map], fun _ _ _ hm => ?_⟩
-  simp only [h2, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-  rcases hm with ⟨⟨rfl, rfl⟩, rfl⟩
-  exact h3
-
-/-- Single-exponent-sample introduction rule for `BHSimBodySpec`. -/
-theorem BHSimBodySpec.of_sample {F : DecodablePrimeOrderGroupFamily} {d : ℕ → F.Desc} {κ : ℕ}
-    {C₀ : Finset (Fin 2)} {q : AdaptiveNetQ 2 SmtInput BHNetQ}
-    {st : BHSimState} {st' : ℕ → BHSimState} {rs : BHFsmtRS F d κ}
-    {r : AdaptiveNetR (List Bool) BHNetR BHView}
-    (h2 : bhEvalFsmtNet F d κ C₀ (bhSimBody F (d κ) q st) rs =
-      (bhUnifExp F (d κ)).map fun n => ((r, st' n), rs))
-    (h1 : closeEval (bhPlainHandle F (d κ) (.inr q)
-        (bhSimReconstruct F (d κ) st rs.inner.smt.msg)) =
-      (bhUnifExp F (d κ)).map fun n => (r, bhSimReconstruct F (d κ) (st' n) rs.inner.smt.msg))
-    (h3 : ∀ n, BHIdealSynced F d κ (st' n) rs) : BHSimBodySpec F d κ C₀ q st rs := by
-  refine ⟨by simp [h1, h2, PMF.map_comp, Function.comp_def], fun _ _ _ hm => ?_⟩
-  simp only [h2, PMF.mem_support_map_iff, Prod.mk.injEq] at hm
-  rcases hm with ⟨n, -, ⟨rfl, rfl⟩, rfl⟩
-  exact h3 n
 
 end Cslib.Crypto.Protocols.UC

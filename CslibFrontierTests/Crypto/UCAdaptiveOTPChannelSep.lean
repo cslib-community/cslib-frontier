@@ -16,6 +16,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Eras
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingPre
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingRealize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingSim
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingSync
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Separation
 import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSessionConcrete
 import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
@@ -2102,7 +2103,7 @@ example (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (C₀ : ℕ �
     close_bhOTPChannel_fsmt_compAdaptiveSim_of_ddh F hddh hA hZA
       (Computational.ReplyCapOn.of_global _ ∅ hrb)⟩
 
-/-! ### `ErasingSync` primitives, invariants, router laws, and `BHSimBodySpec` on `d23` -/
+/-! ### `ErasingSync` primitives, invariants, and router laws on `d23` -/
 
 -- Reconstruction (lazy wrap-around `2•g - 7•g = 6•g mod 11`), invariants, and negative witnesses.
 example :
@@ -2138,17 +2139,18 @@ example :
   have hfl0 := hI0.2.2.flags_unsent rfl
   have hflB := hI0.2.2.flags_pubB_none rfl
   refine ⟨by simp [bhSimReconstruct, wC, wM, wK, F23.decode_encode, hsub],
-    (bhSimKernel_eq_pure_of_synced hS0).trans (by simp [bhSimReconstruct, st0]),
+    (bhSimKernel_eq_pure_of_synced hS0.2).trans (by simp [bhSimReconstruct, st0]),
     bhSimKernel_init F23 d23 0 {1},
-    fun s hs => bhSimKernel_mem_corrupted hI1 hs,
+    fun s hs => bhSimKernel_mem_corrupted hI1.2.2 hs,
     ((hI01.initSender (by simp) 3).setRecvAct (by simp [bhInitSender])).derive
       rfl (fun _ => rfl) g23 5,
     hI1.2.2.flags_mem1 (by simp [st1]), ⟨hfl0.1, hflB.2⟩,
     fun hbad => by simpa using (hbad.flags_mem1 (by simp)).1,
     fun hbad => by simpa [st0] using hbad.sender (by simp [st0]) rfl⟩
 
--- `bhEvalFsmtNet` step laws, `closeEval_bhRecvDerive`, `closeEval_bhRecvStep_rec`, and
--- `bhSimSync` / honest-party kernel commutation laws on `d23`.
+-- `bhEvalFsmtNet` step laws (`bhEvalFsmtNet_sample_pure`, `bhEvalFsmtNet_recvDerive`),
+-- `closeEval_bhRecvDerive`, `closeEval_bhRecvStep_rec`, and `bhSimSync` / honest-party kernel
+-- commutation laws on `d23`.
 example :
     let wG := F23.encode d23 g23
     let rs0 := initRS ∅ 0
@@ -2159,6 +2161,10 @@ example :
       let r ← queryNet (.net .status)
       pure (match r with | .net sm => sm.submitted | _ => false)
     (bhEvalFsmtNet F23 constD23 0 ∅ (not <$> prog) rs0).map Prod.fst = PMF.pure false ∧
+    bhEvalFsmtNet F23 constD23 0 ∅
+        (ProbOracleComp.sample (Fin.val <$> ProbComp.unifFin (F23.order d23 - 1)) >>=
+          fun a => pure (bhInitSender F23 d23 {} a)) rs0 =
+      (bhUnifExp F23 d23).map (fun a => (bhInitSender F23 d23 {} a, rs0)) ∧
     bhEvalFsmtNet F23 constD23 0 ∅ (bhSimRecvDerive F23 d23 g23 {}) rs0 =
       (bhUnifExp F23 d23).map (fun b => (bhDeriveState F23 d23 g23 {} b, rs0)) ∧
     Machine.closeEval (bhRecvDerive F23 d23 g23 {}) =
@@ -2168,7 +2174,6 @@ example :
     (bhEvalFsmtNet F23 constD23 0 ∅ (bhSimSync F23 d23 st0) rs0).map
         (fun x => bhSimReconstruct F23 d23 x.1 x.2.inner.smt.msg) =
       bhSimKernel F23 d23 st0 rs0.inner.smt ∧
-    BHSimInv F23 d23 0 st0 { secParam := 0 } ∧
     BHIdealInv F23 constD23 0 st0
       ((fsmtGroupAdaptive F23 constD23).recordSnapshot 0
         (AdaptiveSmtState.input (fun k w => F23.isElem (constD23 k, w)) 0 (.send wG) rs0.inner).2
@@ -2179,10 +2184,10 @@ example :
         rs0.corrupted rs0.trace) := by
   intro wG rs0 st0 prog
   have hI0 := bhIdealInv_init F23 constD23 0 ∅ (fun _ => [])
-  refine ⟨?_, bhEvalFsmtNet_recvDerive (F := F23) (d := constD23) (κ := 0) (C₀ := ∅) g23 {} rs0,
+  refine ⟨?_, bhEvalFsmtNet_sample_pure _ _ rs0,
+    bhEvalFsmtNet_recvDerive (F := F23) (d := constD23) (κ := 0) (C₀ := ∅) g23 {} rs0,
     closeEval_bhRecvDerive (F := F23) (desc := d23) g23 {}, ?_,
     (bhEvalFsmtNet_bhSimSync_spec F23 constD23 0 ∅ st0 rs0 hI0).1,
-    (bhSimKernel_step_finish hI0.2.2 (by simp)).2,
     (bhSimKernel_step_inl_party0 F23 constD23 0 (.send wG) st0 rs0 hI0 (by simp [st0])).2,
     (bhSimKernel_step_inl_party1 F23 constD23 0 .recv st0 rs0 hI0 (by simp [st0])).2⟩
   · simp only [prog, bhEvalFsmtNet_map, bhEvalFsmtNet_bind,
@@ -2194,54 +2199,5 @@ example :
       Bool.false_eq_true, Option.isSome_some, PMF.pure_map, Bool.not_true]
   · simpa [st0, bhSimReconstruct] using
       closeEval_bhRecvStep_rec (F := F23) (desc := d23) (st := st0) none rfl
-
--- `BHSimBodySpec` introduction rules (`of_pure`, `of_sample`) and all six `bhSimBody_spec_*` lemmas
--- on concrete synchronized `d23` states (including `bhEvalFsmtNet_sample_pure`).
-example :
-    let wG := F23.encode d23 g23
-    let st0 : BHSimState := { bh := { corrupted := ∅ } }
-    let stC : BHSimState := { bh := { corrupted := {0} } }
-    let rs0 := initRS ∅ 0
-    let rsC := initRS {0} 0
-    BHSimBodySpec F23 constD23 0 ∅ (.net .leakA) st0 rs0 ∧
-    BHSimBodySpec F23 constD23 0 {0} (.party 0 (.send wG)) stC rsC ∧
-    BHSimBodySpec F23 constD23 0 {0} (.party 0 .recv) stC rsC ∧
-    BHSimBodySpec F23 constD23 0 ∅ (.corrupt 1) st0 rs0 ∧
-    BHSimBodySpec F23 constD23 0 {0} (.net (.deliverA wG)) stC rsC ∧
-    BHSimBodySpec F23 constD23 0 ∅ (.net (.deliverB wG)) st0 rs0 ∧
-    BHSimBodySpec F23 constD23 0 {0} (.net (.deliverC wG)) stC rsC ∧
-    BHSimBodySpec F23 constD23 0 ∅ (.net .leakC) st0 rs0 := by
-  intro wG st0 stC rs0 rsC
-  have hS0 : BHIdealSynced F23 constD23 0 st0 rs0 :=
-    ⟨bhIdealInv_init F23 constD23 0 ∅ (fun _ => []), by constructor <;> simp [rs0]⟩
-  have hSC : BHIdealSynced F23 constD23 0 stC rsC :=
-    ⟨bhIdealInv_init F23 constD23 0 {0} (fun _ => []), by constructor <;> simp [rsC]⟩
-  have hpure : BHSimBodySpec F23 constD23 0 ∅ (.net .leakA) st0 rs0 :=
-    BHSimBodySpec.of_pure (r := .net (.leak none))
-      (by simp [bhSimBody, st0, bhEvalFsmtNet_pure])
-      (by simp [bhPlainHandle, bhNetStep, bhSimReconstruct, st0]) hS0
-  have hsamp : BHSimBodySpec F23 constD23 0 {0} (.party 0 (.send wG)) stC rsC := by
-    refine BHSimBodySpec.of_sample (r := .party none)
-      (st' := fun a => { bh := { bhInitSender F23 d23 stC.bh a with pendingMsg := some wG } })
-      ?_ ?_ fun a => ?_
-    · simp only [bhSimBody, stC, wG, Finset.mem_singleton, Option.isNone_none, Bool.not_false,
-        F23.isElem_encode, Bool.and_self, ↓reduceIte, bhFinishSender]
-      exact bhEvalFsmtNet_sample_pure _ _ rsC
-    · simp only [bhPlainHandle, bhSenderStep, bhFinishSender, bhSimReconstruct, stC, wG,
-        Finset.mem_singleton, Option.isNone_none, Bool.not_false, F23.isElem_encode, Bool.and_self,
-        Bool.false_eq_true, not_true_eq_false, false_and, ↓reduceIte, Machine.closeEval_bind,
-        Machine.closeEval_sample, Machine.closeEval_pure, PMF.bind_bind, PMF.pure_bind,
-        bhInitSender]
-      rfl
-    · refine ⟨⟨rfl, rfl, ?_⟩, by constructor <;> simp [bhInitSender, stC, rsC]⟩
-      cases hSC.1.2.2.initSender (by simp [stC]) a
-      constructor <;> simp_all [bhInitSender, stC, rsC]
-  exact ⟨hpure, hsamp,
-    bhSimBody_spec_party F23 constD23 0 {0} 0 .recv stC rsC hSC,
-    bhSimBody_spec_corrupt F23 constD23 0 ∅ 1 st0 rs0 hS0,
-    bhSimBody_spec_deliverA F23 constD23 0 {0} wG stC rsC hSC,
-    bhSimBody_spec_deliverB F23 constD23 0 ∅ wG st0 rs0 hS0,
-    bhSimBody_spec_deliverC F23 constD23 0 {0} wG stC rsC hSC,
-    bhSimBody_spec_net F23 constD23 0 ∅ .leakC st0 rs0 hS0⟩
 
 end CslibFrontierTests.Crypto.UCAdaptiveOTPErasingRealize
