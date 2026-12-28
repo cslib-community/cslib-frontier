@@ -33,13 +33,16 @@ The standard gives the rules. It does not state the results.
   bits.
 * `Cslib.HalfRate.abs_logs_run_sub_le`: two decoders with any received frames before them converge
   if they then receive the same valid voice frames with few errors.
+* `Cslib.HalfRate.abs_logs_run_sub_le_of_burst`: this holds if each of these frames is a sent voice
+  frame with a burst of errors in two consecutive symbols, or without errors.
 
 ## Implementation notes
 
 * By Sections 4.4.1 and 4.4.3 the prediction uses the last voice frame, without tone, silence,
-  erasure and invalid frames. So those frames do not change `VoiceState`. By Section 5.7 the decoder
-  repeats the parameters when it mutes, so a frame for which the estimate of the error rate is above
-  the threshold does not change it either.
+  erasure and invalid frames. So those frames do not change `VoiceState`. Section 5.7 recommends
+  that the decoder repeat the parameters when it mutes, so a frame for which the estimate of the
+  error rate is above the threshold does not change it either. The results do not depend on this
+  choice.
 * `VoiceState` is not the output of the decoder for a silence frame. That frame has amplitudes with
   14 harmonics, which the prediction does not use.
 * The bounds are not sharp.
@@ -52,7 +55,7 @@ The standard gives the rules. It does not state the results.
 
 @[expose] public section
 
-open Finset Real
+open Finset
 
 namespace Cslib.HalfRate
 
@@ -128,7 +131,7 @@ private theorem bounded_foldl {l : List (List Bool)} (hv : ∀ r ∈ l, decodeFr
     p.harmonics ∈ Set.Icc 9 56 ∧ |p.gain| ≤ 13.75 ∧
       ∀ k ∈ Icc 1 p.harmonics, |p.logs k + 0.5 * Real.logb 2 p.harmonics| ≤ 77 := by
   rcases eq_or_ne l [] with rfl | hl
-  · refine ⟨by simp [init], by simp [init]; norm_num, fun k _ => ?_⟩
+  · refine ⟨by simp [init], by norm_num [init], fun k _ => ?_⟩
     have h0 : 0 ≤ Real.logb 2 15 := Real.logb_nonneg (by norm_num) (by norm_num)
     have h1 : Real.logb 2 15 ≤ 4 := by
       rw [Real.logb_le_iff_le_rpow (by norm_num) (by norm_num)]
@@ -191,24 +194,6 @@ theorem abs_logs_run_le {s : DecoderState VoiceState} (hs : s.params = init)
   rw [h, hs]
   exact bounded_foldl fun r hr => (hv r hr).2
 
-/-- If the decoder is not muted and finds at most four errors in each of the valid frames `rs`, it
-uses all of them. -/
-private theorem params_run_of_valid {P : Type*} (decode : P → List Bool → P) (s : DecoderState P)
-    (hs : s.errorRate ≤ 0.096) {rs : List (List Bool)}
-    (h : ∀ r ∈ rs, ¬ IsInvalid (deinterleave r) ∧
-      errors₀ (deinterleave r) + errors₁ (deinterleave r) ≤ 4) :
-    (s.run decode rs).params = rs.foldl decode s.params := by
-  induction rs generalizing s with
-  | nil => rfl
-  | cons r rs ih =>
-    have hr := h r (by simp)
-    have hx : (s.next decode r).errorRate ≤ 0.096 :=
-      errorRate_run_le_of_le_four decode s hs [r] (by simpa using hr.2)
-    refine (ih _ hx fun r' h' => h r' (by simp [h'])).trans ?_
-    rw [List.foldl_cons]
-    congr 1
-    exact ite_eq_right (not_or.2 ⟨hr.1, not_lt.2 hx⟩)
-
 /-- **Two decoders converge, whatever they received before.** Two decoders receive any frames `qs`
 and `qs'` from the start, and after them neither has an estimate of the error rate above 0.096. Then
 both receive the same valid voice frames, with at most four errors found in each. After the first of
@@ -234,8 +219,8 @@ theorem abs_logs_run_sub_le {s s' : DecoderState VoiceState} (hs : s.params = in
   have run_append (s : DecoderState VoiceState) (l l' : List (List Bool)) :
       s.run VoiceState.next (l ++ l') = (s.run VoiceState.next l).run VoiceState.next l' :=
     List.foldl_append
-  simp only [run_append, params_run_of_valid _ _ hq fun r hr => (h r hr).2,
-    params_run_of_valid _ _ hq' fun r hr => (h r hr).2, e, e', hs, hs', List.foldl_cons]
+  simp only [run_append, params_run_of_le_four _ _ hq fun r hr => (h r hr).2,
+    params_run_of_le_four _ _ hq' fun r hr => (h r hr).2, e, e', hs, hs', List.foldl_cons]
   simp only [List.foldl_append, List.foldl_cons, List.foldl_nil] at b b'
   set u := VoiceState.next (l.foldl VoiceState.next init) r with hu
   set u' := VoiceState.next (l'.foldl VoiceState.next init) r with hu'
@@ -269,5 +254,23 @@ theorem abs_logs_run_sub_le {s s' : DecoderState VoiceState} (hs : s.params = in
     have hp : (0.5 : ℝ) ^ rs.length ≤ 0.65 ^ rs.length := by gcongr; norm_num
     have hp0 : (0 : ℝ) < 0.5 ^ rs.length := by positivity
     nlinarith
+
+/-- **The decoders converge although each new frame has a burst of errors.** After any frames, two
+decoders whose estimates of the error rate are at most 0.096 receive the same frames. Each is a sent
+voice frame whose wrong bits, if there are any, are in two consecutive symbols. -/
+theorem abs_logs_run_sub_le_of_burst {s s' : DecoderState VoiceState} (hs : s.params = init)
+    (hs' : s'.params = init) (qs qs' : List (List Bool))
+    (hq : (s.run VoiceState.next qs).errorRate ≤ 0.096)
+    (hq' : (s'.run VoiceState.next qs').errorRate ≤ 0.096) (r : List Bool) (rs : List (List Bool))
+    (h : ∀ r' ∈ r :: rs, ∃ (b : ℕ → ℕ) (t : ℕ), b 0 < 120 ∧
+      ∀ p < 72, r'.getD p false ≠ (encodeFrame b).getD p false → t ≤ p / 2 ∧ p / 2 < t + 2) :
+    let p := (s.run VoiceState.next (qs ++ r :: rs)).params
+    let p' := (s'.run VoiceState.next (qs' ++ r :: rs)).params
+    p.harmonics = p'.harmonics ∧
+      ∀ k ∈ Icc 1 p.harmonics, |p.logs k - p'.logs k| ≤ 336 * 0.65 ^ rs.length := by
+  refine abs_logs_run_sub_le hs hs' qs qs' hq hq' r rs fun r' h' => ?_
+  obtain ⟨b, t, hb, hr⟩ := h r' h'
+  have he := errors_le_two_of_burst (pack b) r' t hr
+  exact ⟨decodeFrame_zero_lt_of_burst hb hr, not_isInvalid_of_burst hb hr, by omega⟩
 
 end Cslib.HalfRate

@@ -15,7 +15,7 @@ import CslibFrontier.Algorithms.Lean.SpeechCoding.HalfRate.Decoder
 -/
 
 register_result "half-rate-decoder" where
-  title := "The Project 25 half-rate decoder is bounded and recovers for all received bits"
+  title := "The Project 25 half-rate decoder is bounded for all bits and recovers from any frames"
   topic := "signal processing"
   original := true
   sources := [
@@ -29,7 +29,8 @@ register_result "half-rate-decoder" where
     Cslib.HalfRate.abs_logs_run_sub_le
   ]
   corollaries := [
-    Cslib.HalfRate.exists_sublist_params_run
+    Cslib.HalfRate.exists_sublist_params_run,
+    Cslib.HalfRate.abs_logs_run_sub_le_of_burst
   ]
   scope := "The definitions join the rules of the standard for the error correction, the invalid \
     frames, the codebooks and the prediction. The standard does not state the results. The first \
@@ -41,9 +42,11 @@ register_result "half-rate-decoder" where
     of the error rate is above 0.096, and then the same valid voice frames, with at most four \
     errors found in each. After the first of these frames the numbers of harmonics are equal, and \
     after n more the binary logarithms of the amplitudes differ by at most 336 times 0.65 to the \
-    power n. The corollary says that the state after any frames is the state after some of them, \
-    which are all valid voice frames. The bounds are not sharp. The state is that of the last \
-    voice frame that the decoder used, on which the prediction depends. The amplitudes of a \
-    silence frame, the voicing decisions, the enhancement of the amplitudes, the tones and the \
-    speech synthesis are not included. Equation (37) is read as in the result \
-    `half-rate-amplitude-coder`. The computations are with real numbers."
+    power n. The first corollary says that the state after any frames is the state after some of \
+    them, which are all valid voice frames. The second says that the decoders also converge if \
+    each of the common frames is a sent voice frame whose wrong bits, if any, are in two \
+    consecutive symbols. The bounds are not sharp. The state is that of the last voice frame that \
+    the decoder used, on which the prediction depends. The amplitudes of a silence frame, the \
+    voicing decisions, the enhancement of the amplitudes, the tones and the speech synthesis are \
+    not included. Equation (37) is read as in the result `half-rate-amplitude-coder`. The \
+    computations are with real numbers."
