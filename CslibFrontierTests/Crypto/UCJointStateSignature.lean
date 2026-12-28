@@ -960,47 +960,57 @@ private theorem replyStoringAdv_isPPT :
     exact Nat.add_le_add_left hbd s'.length
 
 private theorem replyStoringAdv_not_steady :
-    ¬ ∃ growth : List Bool → ℕ,
-      ∀ (p : PPTParam 2) (s : List Bool) (result : List Bool × List Bool),
-        result ∈ OracleComp.support (wordHandle replyStoringAdv
-          (WordInterface.net (jucRealNetPort 2)) (WordInterface.net unitPort)
-          (fun _ _ => ⟨encBits, id, fun _ => rfl⟩)
-          p ((), []) s) →
-        result.2.length ≤ s.length + growth [] := by
-  rintro ⟨growth, hg⟩
-  let r : JucRoutedR := .inl (some (.key (List.replicate (growth [] + 1) true)))
-  let u := (jucRealNetPort 2).reply r
-  let p : PPTParam 2 := ⟨0, u.length, ∅⟩
-  have hmem : ([], u) ∈ OracleComp.support (wordHandle replyStoringAdv
-      (WordInterface.net (jucRealNetPort 2)) (WordInterface.net unitPort)
-      (fun _ _ => ⟨encBits, id, fun _ => rfl⟩)
-      p ((), []) []) := by
-    change ([], u) ∈ OracleComp.support ((fun res : Unit × List Bool => ([], encBits res.2)) <$>
-      ProbOracleComp.lowerWith (WordInterface.net (jucRealNetPort 2)) u.length
-        (ProbOracleComp.query (.inl (0, ⟨0, .pollKey⟩)) >>= fun r =>
-          pure ((), [] ++ (jucRealNetPort 2).reply r)))
-    rw [ProbOracleComp.lowerWith_bind, OracleComp.mem_supportWith_map_iff]
-    refine ⟨((), u), ?_, rfl⟩
-    rw [OracleComp.mem_supportWith_bind_iff]
-    refine ⟨r, ?_, ?_⟩
-    · rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate_query, WordInterface.lowerQuery,
-        OracleComp.mem_supportWith_map_iff]
-      refine ⟨u, ?_, ?_⟩
-      · change u ∈ OracleComp.supportWith (fun _ => Set.univ) _
-        rw [OracleComp.mem_supportWith_map_iff]
-        refine ⟨u, ?_, List.take_of_length_le le_rfl⟩
+    ¬ JucSigAdversaryAdmissible 2 unitPort replyStoringAdv := by
+  rintro ⟨⟨a, hsteady⟩, -⟩
+  let c := a.codec 0 ∅
+  let L := (c.enc ([] : List Bool)).length + a.growth ⟨0, 0, ∅⟩ []
+  let r : ℕ → JucRoutedR := fun k => .inl (some (.key (List.replicate k true)))
+  let u : ℕ → List Bool := fun k => (jucRealNetPort 2).reply (r k)
+  have hlen : ∀ k, (c.enc (u k)).length ≤ L := fun k => by
+    let p : PPTParam 2 := ⟨0, (u k).length, ∅⟩
+    have hmem : ([], c.enc (u k)) ∈ OracleComp.support (wordHandle replyStoringAdv
+        (WordInterface.net (jucRealNetPort 2)) (WordInterface.net unitPort)
+        a.codec p ((), []) (c.enc ([] : List Bool))) := by
+      dsimp only [wordHandle, p]
+      rw [show (a.codec 0 ∅).decode (c.enc ([] : List Bool)) = [] from c.decode_enc []]
+      change ([], c.enc (u k)) ∈ OracleComp.support
+        ((fun res : Unit × List Bool => ([], c.enc res.2)) <$>
+          ProbOracleComp.lowerWith (WordInterface.net (jucRealNetPort 2)) (u k).length
+            (ProbOracleComp.query (.inl (0, ⟨0, .pollKey⟩)) >>= fun r' =>
+              pure ((), [] ++ (jucRealNetPort 2).reply r')))
+      rw [ProbOracleComp.lowerWith_bind, OracleComp.mem_supportWith_map_iff]
+      refine ⟨((), u k), OracleComp.mem_supportWith_bind_iff.mpr ⟨r k, ?_, ?_⟩, rfl⟩
+      · rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate_query, WordInterface.lowerQuery,
+          OracleComp.mem_supportWith_map_iff]
+        refine ⟨u k, OracleComp.mem_supportWith_map_iff.mpr
+          ⟨u k, ?_, List.take_of_length_le le_rfl⟩,
+          (jucRealNetPort 2).replyDecoder.decode_enc (r k)⟩
         rw [ProbOracleComp.supportWith_query]
         trivial
-      · dsimp only [WordInterface.net, p]
-        exact (jucRealNetPort 2).replyDecoder.decode_enc r
-    · rw [ProbOracleComp.lowerWith_pure, List.nil_append]
-      rfl
-  have hlen := hg p [] ([], u) hmem
-  simp only [List.length_nil, Nat.zero_add] at hlen
-  have hu : u.length ≥ growth [] + 1 := by
-    have hu_eq : u = [false, true, false] ++ List.replicate (growth [] + 1) true := rfl
-    rw [hu_eq, List.length_append, List.length_replicate]
+      · rw [ProbOracleComp.lowerWith_pure, List.nil_append]
+        rfl
+    exact (a.preserve p ((), []) ([] : List Bool) _ hmem).trans
+      (Nat.add_le_add_left (hsteady ⟨0, 0, ∅⟩ (u k).length []) _)
+  have : Finite { w : List Bool // w.length ≤ L } :=
+    Finite.of_injective
+      (fun (w : { w : List Bool // w.length ≤ L }) (i : Fin L) => w.val[i.val]?)
+      fun w₁ w₂ h => by
+        apply Subtype.ext
+        apply List.ext_getElem?
+        intro i
+        by_cases hi : i < L
+        · exact congrFun h ⟨i, hi⟩
+        · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
+  obtain ⟨k₁, k₂, hne, heq⟩ :=
+    Finite.exists_ne_map_eq_of_infinite
+      (fun k => (⟨c.enc (u k), hlen k⟩ : { w : List Bool // w.length ≤ L }))
+  have hu : u k₁ = u k₂ := c.enc.injective (congrArg Subtype.val heq)
+  have hlu : ∀ k, (u k).length = k + 3 := fun k => by
+    change ([false, true, false] ++ List.replicate k true).length = k + 3
+    simp only [List.length_append, List.length_cons, List.length_nil, List.length_replicate]
     omega
+  have := congrArg List.length hu
+  rw [hlu, hlu] at this
   omega
 
 private theorem replyStoringAdv_cost :
@@ -1028,6 +1038,7 @@ classical-selector `PolyBounded` bound `scalingSignCostBound P` for an arbitrary
 undecidable) predicate `P : ℕ × List Bool → Prop`, with no `ComputableInPolyTime` hypothesis on the
 bound. -/
 example (P : ℕ × List Bool → Prop) (C : Finset (Fin 2)) :
+    ¬ JucSigAdversaryAdmissible 2 unitPort replyStoringAdv ∧
     scalingSignCostBound (fun _ => True) (0, []) ≠
       scalingSignCostBound (fun _ => False) (0, []) ∧
     Computational.ExecCap (jucPartyPort 2) (jucBackPort 2) unitPort
@@ -1039,7 +1050,8 @@ example (P : ℕ × List Bool → Prop) (C : Finset (Fin 2)) :
       (compSim (jucSigSim 2) replyStoringAdv) C scalingSignEnv κ z) ∧
     IsPPT encBool (fun κ z => exec (jucSigProtocol 2) replyStoringAdv C scalingSignEnv κ z) :=
   let hpoly := scalingSignEnv_polyCost P
-  ⟨by simp [scalingSignCostBound],
+  ⟨replyStoringAdv_not_steady,
+    by simp [scalingSignCostBound],
     execCap_multiSig_compSim_jucSigSim_of_cost 2 replyStoringAdv_isPPT replyStoringAdv_cost C
       scalingSignEnv ⟨scalingSignCostBound P, hpoly.1, hpoly.2⟩,
     execCap_jucSigProtocol_of_cost 2 replyStoringAdv_isPPT replyStoringAdv_cost C
@@ -1329,11 +1341,6 @@ private theorem sigEchoEnv_isPPT : sigEchoEnv.IsPPT (jucPartyPort 1) unitPort :=
       (fun _ => ProbOracleComp.query (.inr ()) >>= fun _ => pure ()) () >>= fun _ => pure true)
   rw [ProbOracleComp.lowerWith_bind, hiter, ProbOracleComp.lowerWith_pure, ← bind_pure_comp]
 
-private theorem sigEcho_in_jucSigTarget :
-    (jucSigTarget 1 Unit Unit).Eligible unitPort sigEchoSim ∧
-    (jucSigTarget 1 Unit Unit).tester sigEchoSim {0} sigEchoEnv :=
-  ⟨⟨sigEchoSim_isPPT, trivial⟩, trivial⟩
-
 private def EchoProtoInv (k : ℕ) (s : MultiSessionState 2 (Fin 1) SigState) : Prop :=
   s.corrupted = {0} ∧ ∃ st : SigState, s.sessions 0 = some st ∧
     st.vk = some [true] ∧ st.pendingSign = none ∧ st.verifyTable = [] ∧
@@ -1600,6 +1607,17 @@ private theorem sigEcho_not_in_jucSigExecCutTarget :
   obtain ⟨_, hfit4⟩ := repliesFitOn_query_bind_step hi4 hfit3
   have hpow := sigEcho_repliesFitOn_pow hs₄ hfit4
   omega
+
+/-- `#10521` separation: `sigEchoSim` is eligible and `sigEchoEnv` is an admitted strict-PPT test
+under uncapped `jucSigTarget` (`Profile.all`), yet rejected by `jucSigExecCutTarget`
+(`Profile.execCut`). -/
+example :
+    (jucSigTarget 1 Unit Unit).Eligible unitPort sigEchoSim ∧
+    (jucSigTarget 1 Unit Unit).Tests (jucPartyPort 1) unitPort sigEchoSim {0} sigEchoEnv ∧
+    ¬ (jucSigExecCutTarget 1 unitPort).Tests (jucPartyPort 1) unitPort sigEchoSim {0}
+      sigEchoEnv :=
+  ⟨⟨sigEchoSim_isPPT, trivial⟩, ⟨sigEchoEnv_isPPT, trivial⟩,
+    fun h => sigEcho_not_in_jucSigExecCutTarget h.2⟩
 
 end Cslib.Crypto.Protocols.UC.JointStateSignaturePPTTests
 
