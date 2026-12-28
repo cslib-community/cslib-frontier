@@ -8,6 +8,7 @@ module
 -- upstream: candidate (Mathlib, `Mathlib/Data/Nat/Basic.lean`)
 
 public import CslibFrontier.Init
+public import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -37,6 +38,7 @@ Elementary inequalities on powers and products of natural numbers: powers of pol
 * `Nat.pow_mul_add_one_le_of_pow_le`: `b ≠ 0 → x ≤ y → y ^ (2 b E a) ≤ v ^ b → x ^ (2 E) ≤ v →
   x ^ (E (a + 1)) ≤ v`.
 * `Nat.mul_pow_le_pow_of_add_le`: `2 ≤ L → k + e ≤ C → k * L ^ e ≤ L ^ C`.
+* `Cslib.ForMathlib.Nat.two_pow_le_factorial`: `4 ≤ k → 2 ^ k ≤ k!`.
 
 ## References
 
@@ -159,3 +161,16 @@ theorem mul_pow_le_pow_of_add_le {L k e C : ℕ} (hL : 2 ≤ L) (h : k + e ≤ C
     (pow_add L k e).symm).trans (Nat.pow_le_pow_right (by omega) h)
 
 end Nat
+
+namespace Cslib.ForMathlib.Nat
+
+/-- For `k ≥ 4`, `2 ^ k ≤ k!`. -/
+theorem two_pow_le_factorial {k : ℕ} (hk : 4 ≤ k) : 2 ^ k ≤ k.factorial := by
+  induction k, hk using Nat.le_induction with
+  | base => decide
+  | succ k _ ih =>
+    rw [pow_succ, Nat.factorial_succ]
+    calc 2 ^ k * 2 ≤ k.factorial * (k + 1) := Nat.mul_le_mul ih (by omega)
+      _ = (k + 1) * k.factorial := Nat.mul_comm _ _
+
+end Cslib.ForMathlib.Nat
