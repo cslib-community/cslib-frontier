@@ -84,8 +84,8 @@ inherited synchronous-barrier and implicit-broadcast stand-ins:
   direct corruption-set branching, implicit relay of the input owner's `mpGMWPairLinIn` check, and
   shared write-once public transcript (`AuthGMWHybridState.pub`), together with
   `multiHComHybridWord`'s implicit non-equivocating authenticated broadcast
-  (`MultiHComHybridWordState.pub`, not an explicit broadcast subroutine) and unconditional
-  synchronous abort (`MultiHComNetQ.abort` / `MultiHComHybridWordState.setAbortAll`, even when
+  (`MultiHComHybridWordState.pub`, not an explicit broadcast subroutine) and `C.Nonempty`-gated
+  synchronous abort (`MultiHComNetQ.abort` / `MultiHComHybridWordState.setAbortAll`, no-op when
   `C = ∅`).
 * **Local hybrid functionalities and inline channels (`#1212`):** `pairCount n` local ideal
   pairwise `fHCom2Word` sessions (inside `multiHComWordProtocol` on session `0`) and, on each of the
@@ -289,27 +289,10 @@ theorem authGMWWordProtocolOfHCom2OT_isPPT (n : ℕ) [NeZero n] {cap : ℕ → �
     (authGMWWordProtocolOfHCom2OT n cap).IsPPT
       (authGMWPartyPort n) (authGMWOfHCom2OTCompNetPort n) := by
   obtain ⟨certMul⟩ := hComMulWordProtocolOfHCom2OT_isPPT (computable_authGMWPairCap hcap)
-  exact composeHetFamily_isPPT_of_steady (subParty := authGMWSubPartyPort n)
+  exact authGMWHybridWord_isPPT_compose n hcap
     (back := singleSlotPort (multiHComCompNetPort n) fun _ => hComMulOfHCom2OTCompNetPort)
-    (fun j => by
-      cases j using Fin.cases with
-      | zero => exact WordPort.computable_partyIndex (multiHComIn n)
-      | succ _ => exact WordPort.computable_partyIndex hcomMulIn)
-    (authGMWHybridWordCert n hcap) (authGMWHybridWordCert_growth_replyBound n hcap)
-    (fun p _ => netCostBound n p.secParam (cap p.secParam))
-    ((computable_netCostBound n hcap).comp (by realize_ppt))
-    (fun p ⟨ch, w⟩ s => by
-      cases ch with
-      | inl _ =>
-        exact (isCostBounded_authGMWHybridWord_party cap p.secParam p.corrupted
-          ((authGMWPartyPort n).queryDecoder.decode w) s).mono (Nat.zero_le _)
-      | inr _ =>
-        exact isCostBounded_netHandleWord p.secParam (cap p.secParam) p.corrupted
-          ((authGMWNetPort n).queryDecoder.decode w) s)
-    (fun j => by
-      cases j using Fin.cases with
-      | zero => exact multiHComWordProtocol_isPPT n (computable_authGMWMultiCap n hcap)
-      | succ e => exact ⟨certMul.embedPair (pair0 e) (pair1 e) (pair0_ne_pair1 e)⟩)
+    (Fin.cases (multiHComWordProtocol_isPPT n (computable_authGMWMultiCap n hcap)) fun e =>
+      ⟨certMul.embedPair (pair0 e) (pair1 e) (pair0_ne_pair1 e)⟩)
 
 /-- `authGMWWordTailSimOfHCom2OT n cap` is `SteadyAdversaryAdmissible` against
 `authGMWOfHCom2RealNetPort n` whenever `cap` is computable in polynomial time from unary `κ` to

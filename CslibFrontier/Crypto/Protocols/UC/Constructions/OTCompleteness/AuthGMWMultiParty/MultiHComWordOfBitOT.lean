@@ -61,9 +61,9 @@ intermediate steps toward #1212 (which remains open), and prove neither
 
 * **Implicit broadcast and synchronous abort (inherited from `multiHComHybridWord`).** The outer
   hybrid stores an implicit non-equivocating authenticated broadcast transcript in
-  `MultiHComHybridWordState.pub` (not an explicit `fbc` hybrid) and applies an unconditional
-  synchronous abort `MultiHComHybridWordState.setAbortAll` on `MultiHComNetQ.abort` (even when
-  `C = ∅`, matching `fMultiHComWord`'s unconditional `MultiHComBackdoor.abort`). Witness and
+  `MultiHComHybridWordState.pub` (not an explicit `fbc` hybrid) and applies a `C.Nonempty`-gated
+  synchronous abort `MultiHComHybridWordState.setAbortAll` on `MultiHComNetQ.abort` (no-op when
+  `C = ∅`, matching `fMultiHComWord`'s `canAbort`-gated `MultiHComBackdoor.abort`). Witness and
   emulation theorem names carry the `_of_implicitBroadcast` suffix to reflect this boundary.
 * **Hybrid functionality and inline channels.** The only remaining ideal subroutine is local
   (non-global) `fot Bool` in dynamic-SID sessions nested beneath each unordered pair
@@ -124,6 +124,10 @@ intermediate steps toward #1212 (which remains open), and prove neither
   `Cslib.Crypto.Protocols.UC.multiHComSimWordOfBitOT_isPPT`,
   `Cslib.Crypto.Protocols.UC.isPPT_compSim_multiHComSimWordOfBitOT`: uniform strict-PPT
   certificates.
+* `Cslib.Crypto.Protocols.UC.advantage_multiHComWordOfBitOT_pairs_le`,
+  `Cslib.Crypto.Protocols.UC.card_mul_sub_le_pairCount`: advantage bound for replacing the pairwise
+  `fHCom2Word` sessions of `multiHComWordProtocol`, and the bound `pairCount n` on the number
+  `C.card * (n - C.card)` of crossing pairs.
 * `Cslib.Crypto.Protocols.UC.advantage_multiHComWordOfBitOT_dummy_le`,
   `Cslib.Crypto.Protocols.UC.advantage_multiHComWordOfBitOT_compSim_le`: sharp unconditional
   pointwise advantage bounds in terms of `multiHComErr` and the `C.card * (n - C.card)` crossing
@@ -214,7 +218,7 @@ embedded onto each unordered pair `(pair0 e, pair1 e)` of distinct parties in `F
 /-- Computable `n`-party word-state globally consistent XOR-homomorphic commitment protocol over
 pairwise bidirectional ideal 1-out-of-2 bit OT (`fot Bool`), plugging `multiHComPairSubsOfBitOT`
 into `multiHComHybridWord n cap`. Inherits `multiHComHybridWord`'s implicit non-equivocating
-authenticated broadcast (`MultiHComHybridWordState.pub`) and unconditional synchronous abort
+authenticated broadcast (`MultiHComHybridWordState.pub`) and `C.Nonempty`-gated synchronous abort
 (`MultiHComHybridWordState.setAbortAll`), plus inline authenticated channels inside
 `hComBitOTWordProtocol` and `stringOTWordProtocol`. -/
 @[expose] def multiHComWordProtocolOfBitOT (n : ℕ) (cap : ℕ → ℕ) :
@@ -366,7 +370,8 @@ private theorem card_filter_cross_eq {n : ℕ} (C : Finset (Fin n)) :
     · simp only [pair0, pair1, pairAt_findPair, orderedPair]
       split_ifs <;> simp_all
 
-private theorem card_mul_sub_le_pairCount {n : ℕ} (C : Finset (Fin n)) :
+/-- At most `pairCount n` unordered pairs have one corrupted and one honest endpoint. -/
+theorem card_mul_sub_le_pairCount {n : ℕ} (C : Finset (Fin n)) :
     C.card * (n - C.card) ≤ pairCount n := by
   rw [← card_filter_cross_eq C]
   exact (Finset.card_filter_le _ _).trans_eq (by simp)
@@ -380,7 +385,7 @@ private theorem pointwiseErr_le_global (n : ℕ) (cap : ℕ → ℕ) (C : Finset
 
 /-- Pairwise hybrid step replacing `multiHComPairSubsOfBitOT` with `multiHComPairSubsWord` inside
 `multiHComHybridWord`: only the `C.card * (n - C.card)` crossing pairs contribute error. -/
-private theorem advantage_multiHComWordOfBitOT_pairs_le {n : ℕ} (cap : ℕ → ℕ)
+theorem advantage_multiHComWordOfBitOT_pairs_le {n : ℕ} (cap : ℕ → ℕ)
     (C : Finset (Fin n))
     (Z : Environment n (MultiHComInput n) (MultiHComOutput n)
       (MultiHComOfBitOTRealQ n) (MultiHComOfBitOTRealR n))
@@ -425,7 +430,7 @@ private theorem advantage_multiHComWordOfBitOT_pairs_le {n : ℕ} (cap : ℕ →
   simp only [ε, Nat.cast_mul, mul_assoc]
 
 /-- Intermediate `#1212` step (retaining `multiHComHybridWord`'s implicit non-equivocating
-authenticated broadcast `MultiHComHybridWordState.pub`, unconditional synchronous abort
+authenticated broadcast `MultiHComHybridWordState.pub`, `C.Nonempty`-gated synchronous abort
 `MultiHComHybridWordState.setAbortAll`, and inline authenticated channels inside the pairwise
 bit-OT commitment sessions): sharp pointwise distinguishing advantage bound between
 `multiHComWordProtocolOfBitOT n cap` (with `dummyAdversary`) and `(fMultiHComWord n cap).toProtocol`
@@ -505,7 +510,7 @@ theorem negligible_multiHComWordOfBitOTErr (n : ℕ) {cap : ℕ → ℕ}
 /-! ### 4. Concrete and asymptotic uniform strict-PPT UC emulation -/
 
 /-- Intermediate step toward `#1212` (retains implicit authenticated broadcast
-`MultiHComHybridWordState.pub`, unconditional synchronous abort
+`MultiHComHybridWordState.pub`, `C.Nonempty`-gated synchronous abort
 `MultiHComHybridWordState.setAbortAll`, and inline authenticated channels over pairwise
 bidirectional `fot Bool`; uncapped `multiHComTarget`, `#10521`; pull-based word-port model, not ITM
 UC [Canetti2020], neither `Computational.Realizes` nor `Computational.BoundedEmulation`):
@@ -528,7 +533,7 @@ theorem multiHComWordOfBitOT_dummyConcreteWitness_of_implicitBroadcast (n : ℕ)
       (pointwiseErr_le_global n cap C κ)
 
 /-- Intermediate step toward `#1212` (retains implicit authenticated broadcast
-`MultiHComHybridWordState.pub`, unconditional synchronous abort
+`MultiHComHybridWordState.pub`, `C.Nonempty`-gated synchronous abort
 `MultiHComHybridWordState.setAbortAll`, and inline authenticated channels over pairwise
 bidirectional `fot Bool`; adversaries restricted to `SteadyAdversaryAdmissible`, `#5293`; uncapped
 `multiHComTarget`, `#10521`; pull-based word-port model, not ITM UC [Canetti2020], neither
