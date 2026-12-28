@@ -61,4 +61,5 @@ register_result "odonnell-enflo-cube-distortion" where
   ]
   scope := "Proves (a) ‖f^odd‖₂² ≤ I[f] and 𝔼[(f(x) − f(−x))²] ≤ ∑_i 𝔼[(f(x) − f(x^{⊕i}))²] for \
     all real f; (b) any non-contracting map F : (ι → Bool) → (κ → ℝ) on a nonempty n-cube with \
-    expansion at most D satisfies √n ≤ D; and (c) an explicit √n-distortion embedding into ℝⁿ."
+    expansion at most D satisfies √n ≤ D; and (c) existence of a √n-distortion embedding \
+    F : (ι → Bool) → Fin |ι| → ℝ (witnessed in the proof by the rescaled coordinate map)."

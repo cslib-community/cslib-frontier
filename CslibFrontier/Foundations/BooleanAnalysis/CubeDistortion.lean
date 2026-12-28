@@ -30,8 +30,9 @@ Euclidean space `ℝᵐ` is `√n` [O'Donnell, Exercise 2.53][ODonnell2014]:
 * **Part (b)** (`BitString.sqrt_card_le_of_cube_l2_embedding`): summing part (a) over coordinates
   of any non-contracting map `F : (ι → Bool) → (κ → ℝ)` with expansion at most `D` on a nonempty
   cube yields `√|ι| ≤ D`.
-* **Part (c)** (`BitString.exists_cube_l2_embedding_sqrt_card`): the rescaled coordinate embedding
-  `x ↦ (√n · bitVal (x i))_{i ∈ [n]}` into `ℝⁿ` has no contraction and expansion at most `√n`.
+* **Part (c)** (`BitString.exists_cube_l2_embedding_sqrt_card`): there exists an embedding into
+  `Fin |ι| → ℝ` (witnessed by the rescaled coordinate map `x ↦ (√n · bitVal (x i))_{i ∈ [n]}`)
+  with no contraction and expansion at most `√n`.
 
 ## Main results
 
@@ -40,8 +41,8 @@ Euclidean space `ℝᵐ` is `√n` [O'Donnell, Exercise 2.53][ODonnell2014]:
   `𝔼[(f(x) - f(-x))²] ≤ ∑_i 𝔼[(f(x) - f(x^{⊕i}))²]`.
 * `Cslib.BitString.sqrt_card_le_of_cube_l2_embedding`: Enflo's `√n` distortion lower bound
   [O'Donnell, Exercise 2.53(b)][ODonnell2014].
-* `Cslib.BitString.exists_cube_l2_embedding_sqrt_card`: explicit `√n`-distortion embedding into
-  `ℝⁿ` [O'Donnell, Exercise 2.53(c)][ODonnell2014].
+* `Cslib.BitString.exists_cube_l2_embedding_sqrt_card`: `√n`-distortion embedding into
+  `Fin |ι| → ℝ` [O'Donnell, Exercise 2.53(c)][ODonnell2014].
 
 ## References
 
@@ -147,11 +148,12 @@ theorem sqrt_card_le_of_cube_l2_embedding {ι : Type*} [Fintype ι] [Nonempty ι
   have hn_le : (Fintype.card ι : ℝ) ≤ D ^ 2 := by nlinarith
   exact Real.sqrt_le_iff.2 ⟨hD_nonneg, hn_le⟩
 
-/-- **Exercise 2.53(c) (explicit `√n`-distortion embedding)**: the rescaled coordinate map
-`x ↦ (√n · bitVal (x i))_{i ∈ [n]}` embeds the `n`-dimensional discrete cube into `ℝⁿ` with no
-contraction and expansion at most `√n` [O'Donnell, Exercise 2.53(c)][ODonnell2014]. -/
+/-- **Exercise 2.53(c) (`√n`-distortion embedding into `ℝⁿ`)**: there exists an embedding
+`F : (ι → Bool) → Fin |ι| → ℝ` (witnessed by the rescaled coordinate map
+`x ↦ (√n · bitVal (x i))_{i ∈ [n]}`) with no contraction and expansion at most `√n`
+[O'Donnell, Exercise 2.53(c)][ODonnell2014]. -/
 theorem exists_cube_l2_embedding_sqrt_card (ι : Type*) [Fintype ι] :
-    ∃ (m : ℕ) (F : (ι → Bool) → Fin m → ℝ),
+    ∃ F : (ι → Bool) → Fin (Fintype.card ι) → ℝ,
       (∀ x y, (hammingDist x y : ℝ) ≤ √(∑ k, (F x k - F y k) ^ 2)) ∧
       (∀ x y, √(∑ k, (F x k - F y k) ^ 2) ≤ √(Fintype.card ι : ℝ) * hammingDist x y) := by
   classical
@@ -169,7 +171,7 @@ theorem exists_cube_l2_embedding_sqrt_card (ι : Type*) [Fintype ι] :
     simp_rw [hpt, ← mul_sum]
     congr 1
     rw [e.sum_comp (fun i => if x i ≠ y i then (1 : ℝ) else 0), sum_boole, hammingDist]
-  refine ⟨Fintype.card ι, F, fun x y => ?_, fun x y => ?_⟩
+  refine ⟨F, fun x y => ?_, fun x y => ?_⟩
   · rw [hsum]
     refine Real.le_sqrt_of_sq_le ?_
     have hle : (hammingDist x y : ℝ) ≤ Fintype.card ι := by
