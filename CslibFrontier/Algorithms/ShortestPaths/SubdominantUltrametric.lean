@@ -11,21 +11,30 @@ public import CslibFrontier.Algorithms.ShortestPaths.Semiring
 public import Mathlib.Order.BoundedOrder.Basic
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Finset.Lattice.Fold
+import Mathlib.Data.Fin.VecNotation
+public import Mathlib.LinearAlgebra.Matrix.Symmetric
 
 /-!
 # The bottleneck semiring and the subdominant ultrametric
 
 For a linear order `α` with a least and a greatest element, `Bottleneck α` is `α` with addition
-`min`, multiplication `max`, zero `⊤` and one `⊥`: the dioid `(ℝ₊, min, max)` of Gondran and
-Minoux ([GondranMinoux2008], Chapter 4, §6.14). A matrix product in it is the min-max product
-`(A B) i j = min_k max (A i k) (B k j)`, and the entries of matrix powers are bottleneck path
-values.
+`min`, multiplication `max`, zero `⊤` and one `⊥`. Gondran and Minoux ([GondranMinoux2008],
+Chapter 4, §6.14) work in `(ℝ₊, min, max)`; a top element is added here so that `min` has a
+neutral element (for instance `ℝ≥0∞`, or any finite linear order). A matrix product in it is
+the min-max product `(A B) i j = min_k max (A i k) (B k j)`, and the entries of matrix powers
+are bottleneck path values.
 
 A dissimilarity matrix `D` with `⊥` on the diagonal is an ultrametric when
 `D i j ≤ max (D i k) (D k j)`; equivalently `D² = D` in the bottleneck semiring
 (Proposition 6.14.1). Among the ultrametrics below `D` there is a largest one, the
-*subdominant ultrametric*, and it is `Dⁿ⁻¹ = Dⁿ = ⋯` (Proposition 6.14.2, Gondran 1976). It is the
-ultrametric of single-linkage hierarchical clustering.
+*subdominant ultrametric*, and it is `Dⁿ⁻¹ = Dⁿ = ⋯` (Proposition 6.14.2).
+
+The book's dissimilarities are symmetric with `d i j = 0` exactly when `i = j`. Here neither is
+assumed: `IsUltrametricMatrix` asks only for `⊥` on the diagonal and the ultrametric inequality,
+so it also covers asymmetric matrices and pseudo-ultrametrics. Symmetry passes to the
+subdominant ultrametric (`Cslib.Algorithms.ShortestPaths.isSymm_subdominant`). The book's
+link with indexed hierarchical classifications (which it cites from Benzécri) is not
+formalized here.
 
 ## Main definitions
 
@@ -44,6 +53,8 @@ ultrametric of single-linkage hierarchical clustering.
   `Cslib.Algorithms.ShortestPaths.subdominant_le`, and
   `Cslib.Algorithms.ShortestPaths.le_subdominant`: `Dⁿ⁻¹` is an ultrametric below `D` and lies
   above every ultrametric below `D` (Proposition 6.14.2).
+* `Cslib.Algorithms.ShortestPaths.isSymm_subdominant`: a symmetric `D` has a symmetric
+  subdominant ultrametric.
 
 ## References
 
@@ -132,10 +143,10 @@ omit [Fintype V] [DecidableEq V] [LinearOrder α] [BoundedOrder α] in
 @[simp] theorem toBottleneck_apply (D : Matrix V V α) (i j : V) :
     toBottleneck D i j = of (D i j) := rfl
 
-/-- A matrix is *ultrametric* if its diagonal is `⊥` and `D i j ≤ max (D i k) (D k j)`. Over
-`ℝ≥0` with a symmetric matrix this is an ultrametric distance ([GondranMinoux2008],
-Chapter 4, §6.14). -/
-def IsUltrametricMatrix (D : Matrix V V α) : Prop :=
+/-- A matrix is *ultrametric* if its diagonal is `⊥` and `D i j ≤ max (D i k) (D k j)`
+([GondranMinoux2008], Chapter 4, §6.14). Symmetry and `D i j = ⊥ → i = j`, which the book also
+asks of a dissimilarity, are not required. -/
+def IsUltrametricMatrix {β : Type*} [LinearOrder β] [OrderBot β] (D : Matrix V V β) : Prop :=
   (∀ i, D i i = ⊥) ∧ ∀ i j k, D i j ≤ max (D i k) (D k j)
 
 omit [DecidableEq V] in
@@ -240,20 +251,58 @@ theorem subdominant_le {D : Matrix V V α} (hD : ∀ i, D i i = ⊥) (i j : V) :
   rw [hm, pow_succ, down_mul_apply]
   exact (inf_le (mem_univ i)).trans (by simp [pow_diag hD m i])
 
+/-- An ultrametric lies below each of its bottleneck powers: `A⁰ = 1` has `⊥` on the diagonal
+and `⊤` elsewhere, and `Aᵏ⁺¹ = A`. -/
+private theorem le_down_pow {A : Matrix V V α} (hA : IsUltrametricMatrix A) (k : ℕ) (i j : V) :
+    A i j ≤ down ((toBottleneck A ^ k) i j) := by
+  cases k with
+  | zero =>
+    by_cases h : i = j
+    · subst h; simp [hA.1]
+    · simp [Matrix.one_apply_ne h]
+  | succ k =>
+    have hsq := (isUltrametricMatrix_iff_sq hA.1).1 hA
+    have hpow : toBottleneck A ^ (k + 1) = toBottleneck A := by
+      induction k with
+      | zero => simp
+      | succ k ih => rw [pow_succ, ih, ← sq, hsq]
+    rw [hpow]
+    rfl
+
 /-- **Every ultrametric below `D` lies below the subdominant ultrametric**
 ([GondranMinoux2008], Chapter 4, Proposition 6.14.2). -/
-theorem le_subdominant {D A : Matrix V V α} (hD : ∀ i, D i i = ⊥) (hA : IsUltrametricMatrix A)
-    (hAD : ∀ i j, A i j ≤ D i j) (i j : V) : A i j ≤ subdominant D i j := by
-  have hsq := (isUltrametricMatrix_iff_sq hA.1).1 hA
-  have hpow : ∀ k, toBottleneck A ^ (k + 1) = toBottleneck A := by
-    intro k
-    induction k with
-    | zero => simp
-    | succ k ih => rw [pow_succ, ih, ← sq, hsq]
-  calc A i j = down ((toBottleneck A ^ (Fintype.card V - 1 + 1)) i j) := by rw [hpow]; rfl
-    _ ≤ down ((toBottleneck D ^ (Fintype.card V - 1 + 1)) i j) :=
-      down_pow_apply_mono (fun i j => hAD i j) _ i j
-    _ = (toBottleneck D ^ (Fintype.card V - 1 + 1)).map down i j := rfl
-    _ = subdominant D i j := by rw [toBottleneck_pow_eq_subdominant hD (Nat.le_succ _)]
+theorem le_subdominant {D A : Matrix V V α} (hA : IsUltrametricMatrix A)
+    (hAD : ∀ i j, A i j ≤ D i j) (i j : V) : A i j ≤ subdominant D i j :=
+  (le_down_pow hA _ i j).trans (down_pow_apply_mono (fun i j => hAD i j) _ i j)
+
+omit [Fintype V] [DecidableEq V] [LinearOrder α] [BoundedOrder α] in
+private theorem transpose_toBottleneck (D : Matrix V V α) :
+    (toBottleneck D).transpose = toBottleneck D.transpose := rfl
+
+/-- A symmetric dissimilarity has a symmetric subdominant ultrametric. -/
+theorem isSymm_subdominant {D : Matrix V V α} (hD : D.IsSymm) : (subdominant D).IsSymm := by
+  have h : (toBottleneck D).IsSymm := by
+    rw [Matrix.IsSymm, transpose_toBottleneck, hD.eq]
+  have hp := (h.pow (Fintype.card V - 1)).eq
+  ext i j
+  exact congrArg down (congrFun (congrFun hp i) j)
+
+/-! ### Witnesses -/
+
+/-- A non-constant ultrametric on three points. -/
+private example :
+    IsUltrametricMatrix (V := Fin 3) (β := Fin 3) ![![0, 1, 2], ![1, 0, 2], ![2, 2, 0]] := by
+  unfold IsUltrametricMatrix; decide
+
+/-- A dissimilarity with `⊥` diagonal that is not ultrametric, so its subdominant ultrametric
+differs from it. -/
+private example :
+    let D : Matrix (Fin 3) (Fin 3) (Fin 3) := ![![0, 2, 1], ![2, 0, 1], ![1, 1, 0]]
+    ¬ IsUltrametricMatrix D ∧ subdominant D ≠ D := by
+  intro D
+  have hD : ¬ IsUltrametricMatrix D := by unfold IsUltrametricMatrix D; decide
+  refine ⟨hD, fun h => hD ?_⟩
+  rw [← h]
+  exact isUltrametricMatrix_subdominant (by unfold D; decide)
 
 end Cslib.Algorithms.ShortestPaths
