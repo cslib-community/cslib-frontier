@@ -10,6 +10,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompactR
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompactShrinkHistoryLeaf
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalDecodeQuantities
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalDecodePairs
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SelectedScalarCoverage
 
 /-!
 # Compact leaf compiler of a selected iteration
@@ -62,6 +63,9 @@ materializes to the recipe of the leaf.
   only appends, at most `blocksMaxRegCount` registers.
 * `SelectedBlocks.compileLeafAt_bounded`: the appended instructions and the operation are bounded
   by `(M, L)`.
+* `SelectedBlocks.compileLeafAt_congr`: two selections of one iteration that follow the fixed port
+  grid compile alike when `scalar` covers the shrinking grid and the port tables, and, without
+  blocks, their input networks have the same widths.
 -/
 
 public section
@@ -464,6 +468,46 @@ theorem compileLeafAt_bounded {M L B_bits : ℕ} (hp : ∀ g ∈ prog, g.Bounded
           hL hM_prog hM_pr hM_p hM_cop (Nat.pos_of_mul_pos_right valid.resolution_mul_power_pos)
 
 end Leaf
+
+/-- **Two selections of one iteration compile every leaf alike**, on any networks and tapes, when
+both follow the fixed port grid, every entry of the shrinking grid and of the port tables occurs
+in `scalar`, and, in an iteration without blocks, the input networks have the same widths. -/
+theorem compileLeafAt_congr (hS : ∀ z i, B.grid.scalar z i ∈ Set.range scalar)
+    (hR : ∀ z i u x y, (B.table z).entry i u x y ∈ Set.range scalar) {t n : ℕ}
+    {A : Level n (2 ^ B.degrees.headD B.port) (B.inputLanes r t)}
+    {F : Level (B.outputBases t n) (2 ^ B.degrees.headD B.port) r}
+    {history : VertexIteration B r t A F} {input input' : A.Network K}
+    {output output' : F.Network K} {tape tape' : B.IterationTape r t n}
+    (sel : SelectedBlocks valid r history input output tape)
+    (sel' : SelectedBlocks valid r history input' output' tape') (hg : sel.AllFollowGrid)
+    (hg' : sel'.AllFollowGrid) (hw : t = 0 → ∀ a, input.width a = input'.width a)
+    (old : RecordFamily (NumberedPosition n (B.inputLanes r t))) (ord : AddrOrder old)
+    (x : NumberedPosition (B.outputBases t n) r) (qMap : B.HaloQuantity r t n → ℕ) (p : List ℕ)
+    (prog : List CompactReg) :
+    sel.compileLeafAt e orders scalar old ord x qMap p prog =
+      sel'.compileLeafAt e orders scalar old ord x qMap p prog := by
+  induction sel generalizing p with
+  | nil => cases sel' with | nil => simp only [compileLeafAt, hw rfl]
+  | @cons k _ _ _ _ _ _ _ _ _ _ _ _ shrinking later ih =>
+    cases sel' with | cons _ _ shrinking' later' =>
+    rcases p with _ | ⟨_ | i, q⟩
+    · exact (compileLeafAt_cons_nil ..).trans (compileLeafAt_cons_nil ..).symm
+    · cases k with
+      | zero => rfl
+      | succ k => exact ih later' hg.2 hg'.2 (fun h => absurd h k.succ_ne_zero) ..
+    · rw [compileLeafAt_cons_succ e orders scalar old ord x qMap prog
+          (ScalarBank.ofCovers (later.scalar_mem_range hS hR _ hg.2 x)),
+        compileLeafAt_cons_succ e orders scalar old ord x qMap prog
+          (ScalarBank.ofCovers (later'.scalar_mem_range hS hR _ hg'.2 x))]
+      have hleaf (u) : compileBlockLeaf e orders scalar shrinking old ord u qMap q prog =
+          compileBlockLeaf e orders scalar shrinking' old ord u qMap q prog := by
+        rcases q with _ | ⟨_ | _, q⟩
+        · rfl
+        · rfl
+        · exact SelectedShrinks.compileLeafAt_congr orders scalar hS shrinking shrinking' ..
+      simp only [hleaf]
+      exact (bundle_match orders later later' _ _ x _ _).dite_owners_eq
+        (fun u => compileBlockLeaf e orders scalar shrinking' old ord u.val qMap q prog) _ i
 
 end NativeOwnerSchedule.SelectedBlocks
 

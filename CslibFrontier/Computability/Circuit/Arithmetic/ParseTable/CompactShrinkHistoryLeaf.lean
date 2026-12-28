@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompactShrinkLeaf
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalDecodeLeaves
 import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SelectedCopyCounts
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SelectedScalarCoverage
 
 /-!
 # Compact leaf compiler of a selected shrinking history
@@ -48,6 +49,8 @@ does not prove that the operation materializes to the recipe of the leaf.
   only appends, at most `shrinksMaxRegCount` registers.
 * `SelectedShrinks.compileLeafAt_bounded`: the appended instructions and the operation are bounded
   by `(M, L)`.
+* `SelectedShrinks.compileLeafAt_congr`: two selections of one history compile alike when `scalar`
+  covers the shrinking grid.
 -/
 
 public section
@@ -333,6 +336,38 @@ theorem compileLeafAt_bounded {M L B_bits : ℕ}
         ((ShrinkVertexStep.compileShrinkLeaf_length ..).symm.trans_le hM_prog) hM_pr hM_p
 
 end Leaf
+
+/-- **Two selections of one shrinking history compile every leaf alike**, on any networks and
+tapes, when every entry of the shrinking grid occurs in `scalar`. -/
+theorem compileLeafAt_congr (orders : StageOrders) (scalar : Fin k → K)
+    (hS : ∀ z i, S.scalar z i ∈ Set.range scalar) {js : List ℕ} {n : ℕ}
+    {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
+    {C : Level (beforeRefresh js n) (2 ^ port) (port + suffix)}
+    {hist : ShrinkVertexHistory port suffix js A C} {N N' : A.Network K} {M M' : C.Network K}
+    {words words' : PayloadTape (guessRows port suffix js n)}
+    (sel : SelectedShrinks S port suffix hist N M words)
+    (sel' : SelectedShrinks S port suffix hist N' M' words')
+    (old : RecordFamily (NumberedPosition n (laneBits port suffix js))) (ord : AddrOrder old)
+    (v : NumberedPosition (beforeRefresh js n) (port + suffix))
+    (reg : StageQuantity port suffix js n → ℕ) (p : List ℕ) (prog : List CompactReg) :
+    compileLeafAt orders scalar sel old ord v reg p prog =
+      compileLeafAt orders scalar sel' old ord v reg p prog := by
+  induction sel generalizing p with
+  | nil => cases sel' with | nil => rfl
+  | @cons _ _ _ _ _ _ step _ _ _ _ _ _ _ _ _ later ih =>
+    cases sel' with | cons _ _ _ _ _ later' =>
+    rcases p with _ | ⟨_ | i, q⟩
+    · rfl
+    · exact ih later' ..
+    · rw [compileLeafAt_cons_succ orders scalar old ord v reg prog
+          (ScalarBank.ofCovers (later.scalar_mem_range hS _ v)),
+        compileLeafAt_cons_succ orders scalar old ord v reg prog
+          (ScalarBank.ofCovers (later'.scalar_mem_range hS _ v))]
+      exact (bundle_match orders later later' _ _ v _ _).dite_owners_eq
+        (fun u => step.compileShrinkLeaf S.resolution S.power u.val (orders.shrink step u.val)
+          (fun a => reg (.inl (0, arcNumber _ _ _ a)))
+          (fun m e => reg (.inr (Fin.castAdd _ (step.motifAt.symm m), supplyOrder.symm e))) prog)
+        _ i
 
 end NativeOwnerSchedule.SelectedShrinks
 
