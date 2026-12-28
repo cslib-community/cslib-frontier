@@ -9,18 +9,19 @@ module
 
 public import Cslib.Computability.Circuit.Boolean.Basic
 public import Cslib.Crypto.Negligible
-public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Foundations.Data.BitString.BitVec
+public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.SuperPolynomial
 public import CslibFrontier.Privacy.DifferentialPrivacy.Basic
+public import CslibFrontier.Probability.PMF.Density
 
 import Cslib.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Boolean.Word
 import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Privacy.DifferentialPrivacy.Hamming
-import Mathlib.Analysis.SpecificLimits.Normed
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -31,12 +32,12 @@ computationally unbounded adversaries by quantifying over all output events `S`.
 differential privacy ([Vadhan2016, §10.1, Definition 10.1, p. 78]) restricts the distinguishing
 tests `T` to feasible Boolean circuits: a sequence of mechanisms `M n : D n → PMF (BitString (m n))`
 is computationally `ε`-differentially private when there exist a superpolynomial circuit-size
-bound `s` (`SuperPolynomial s`, i.e., `∀ d, (· ^ d) ≤ᶠ[atTop] s`) and a negligible function `δ`
-(`Cslib.Crypto.Negligible δ`) such that for every `n`, every pair of `Adj n`-adjacent datasets, and
-every De Morgan Boolean circuit `c` (`Cslib.Circuits.Boolean`) of size at most `s n`,
+bound `s` (`Cslib.SuperPolynomial s`, i.e., `∀ d, (· ^ d) ≤ᶠ[atTop] s`) and a negligible function
+`δ` (`Cslib.Crypto.Negligible δ`) such that for every `n`, every pair of `Adj n`-adjacent datasets,
+and every De Morgan Boolean circuit `c` (`Cslib.Circuits.Boolean`) of size at most `s n`,
 `Pr[c (M n x) = true] ≤ exp ε · Pr[c (M n y) = true] + δ n`.
 
-Note two modeling points relative to [Vadhan2016, §10.1–§10.4, pp. 78–81]:
+Note three modeling points relative to [Vadhan2016, §10.1–§10.4, pp. 78–81]:
 * Definition 10.1 on p. 78 writes `T : 𝒳ⁿ → {0, 1}` in prose while applying `T(ℳ(x))` to outputs;
   the test domain is the output bit-string space `BitString (m n)`.
 * Circuit size is measured in De Morgan gates (`Cslib.Circuits.Boolean.signature`: constants, NOT,
@@ -44,38 +45,41 @@ Note two modeling points relative to [Vadhan2016, §10.1–§10.4, pp. 78–81]:
   families without asserting polynomial-time samplability of `M n` itself; the adjacency relation
   `Adj n` is polymorphic across arbitrary dataset types `D n` (specializing to `HammingAdjacent`
   on `Fin n → X n`).
+* `ComputationallyDifferentiallyPrivate` leaves the output bit-length `m : ℕ → ℕ` unconstrained,
+  requiring `PolynomiallyBounded m` only where polynomial output length is used (the pure-DP
+  collapse and the monotone-encoding Theorem 10.4 specialization). Likewise,
+  `ComputationallyPseudodense` shares a single `(s, δ)` pair across all `n` and `Adj n`-adjacent
+  pairs `(x, y)`, matching Definition 10.1's quantifier order.
 
 ## Main definitions
 
-* `Cslib.Privacy.SuperPolynomial`: a natural-valued size bound eventually exceeding every fixed
-  power `n ^ d` (equivalently, every `Cslib.PolynomiallyBounded` function).
 * `Cslib.Privacy.TestDifferentiallyPrivate`: `(ε, δ)`-differential privacy against a specified
   class `𝒯` of Boolean tests.
-* `Cslib.Privacy.HasDensity`, `Cslib.Privacy.HasTestPseudodensity`: density and test-class
-  pseudodensity between discrete distributions ([Vadhan2016, §10.4, p. 81]).
+* `Cslib.Privacy.HasTestPseudodensity`: test-class pseudodensity between discrete distributions
+  ([Vadhan2016, §10.4, p. 81]).
 * `Cslib.Privacy.circuitTests`: Boolean functions on `k`-bit strings computed by a De Morgan
   Boolean circuit of size at most `s`.
 * `Cslib.Privacy.ComputationallyDifferentiallyPrivate`: computational `ε`-differential privacy
   against superpolynomial-size De Morgan Boolean circuits ([Vadhan2016, Definition 10.1, p. 78]).
 * `Cslib.Privacy.ComputationallyPseudodense`: simultaneous circuit pseudodensity across adjacent
   datasets ([Vadhan2016, §10.4, p. 81]).
-* `Cslib.Privacy.roundToMultiple`, `Cslib.Privacy.roundedGrid`: rounding real numbers to the
-  nearest multiple `⌊r / α + 1 / 2⌋ · α` of `α` (half-integer ties rounded upward) and the finite
-  rounded image of an interval `[a, b]`.
+* `Cslib.Privacy.roundToMultiple`: rounding real numbers to the nearest multiple
+  `⌊r / α + 1 / 2⌋ · α` of `α` (half-integer ties rounded upward).
 
 ## Main results
 
 * `Cslib.Privacy.TestDifferentiallyPrivate.differentiallyPrivate_of_singletons_zero`,
   `Cslib.Privacy.testDifferentiallyPrivate_circuitTests_zero_iff`,
   `Cslib.Privacy.eventually_differentiallyPrivate_zero_of_circuitTests_zero`: setting `δ = 0` in
-  computational differential privacy collapses to information-theoretic `(ε, 0)`-differential
-  privacy because singleton equality tests have linear-size circuits `2 * k + 1`
-  ([Vadhan2016, §10.1, Remark 1, p. 78]).
+  computational differential privacy collapses eventually (`∀ᶠ n`) to information-theoretic
+  `(ε, 0)`-differential privacy because singleton equality tests have linear-size circuits
+  `2 * k + 1` ([Vadhan2016, §10.1, Remark 1, p. 78]).
 * `Cslib.Privacy.differentiallyPrivate_zero_iff_hasDensity`,
   `Cslib.Privacy.testDifferentiallyPrivate_iff_hasTestPseudodensity`,
   `Cslib.Privacy.computationallyDifferentiallyPrivate_iff_pseudodensity`: pure differential privacy
-  is equivalent to density `exp (-ε)`, and computational `ε`-differential privacy is equivalent to
-  simultaneous circuit pseudodensity `exp (-ε)` ([Vadhan2016, §10.4, p. 81]).
+  is equivalent to relative density `exp (-ε)` (`Cslib.Probability.PMF.HasDensity`), and
+  computational `ε`-differential privacy is equivalent to simultaneous circuit pseudodensity
+  `exp (-ε)` ([Vadhan2016, §10.4, p. 81]).
 * `Cslib.Privacy.mem_circuitTests_Ico_of_monotone`: any half-open real interval test under an
   order-preserving `k`-bit representation is computed by a De Morgan circuit of size at most
   `12 * k + 6`.
@@ -105,49 +109,6 @@ open scoped ENNReal NNReal
 public section
 
 namespace Cslib.Privacy
-
-section SuperPolynomial
-
-/-- A natural-valued growth bound `s` is superpolynomial (`s(n) = n^{ω(1)}`) when it eventually
-dominates every fixed monomial `n ^ d`. -/
-@[expose] def SuperPolynomial (s : ℕ → ℕ) : Prop :=
-  ∀ d : ℕ, (· ^ d) ≤ᶠ[Filter.atTop] s
-
-/-- A function is superpolynomial iff it eventually dominates every polynomially bounded
-function. -/
-theorem superPolynomial_iff_forall_polynomiallyBounded {s : ℕ → ℕ} :
-    SuperPolynomial s ↔ ∀ p : ℕ → ℕ, PolynomiallyBounded p → p ≤ᶠ[Filter.atTop] s := by
-  constructor
-  · intro hs p ⟨d, hd⟩
-    exact hd.trans (hs d)
-  · intro h d
-    exact h (· ^ d) ⟨d, Filter.EventuallyLE.rfl⟩
-
-/-- Exponential growth `2 ^ n` is superpolynomial. -/
-theorem superPolynomial_two_pow : SuperPolynomial (fun n => 2 ^ n) := by
-  intro d
-  have hlim :
-      Filter.Tendsto (fun n : ℕ => (n : ℝ) ^ d / (2 : ℝ) ^ n) Filter.atTop (nhds 0) :=
-    tendsto_pow_const_div_const_pow_of_one_lt d one_lt_two
-  filter_upwards [hlim.eventually (gt_mem_nhds zero_lt_one)] with n hn
-  have hpos : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
-  have hR : (n : ℝ) ^ d ≤ (2 : ℝ) ^ n := ((div_lt_one hpos).mp hn).le
-  exact_mod_cast hR
-
-/-- No polynomially bounded function is superpolynomial. -/
-theorem not_superPolynomial_of_polynomiallyBounded {p : ℕ → ℕ} (hp : PolynomiallyBounded p) :
-    ¬ SuperPolynomial p := by
-  intro hs
-  obtain ⟨d, hd⟩ := hp
-  have hlt : ∀ᶠ n : ℕ in Filter.atTop, n ^ (d + 1) ≤ n ^ d := (hs (d + 1)).trans hd
-  obtain ⟨n, hn2, hle⟩ := (hlt.and (Filter.eventually_ge_atTop 2)).exists
-  have hpow : 0 < n ^ d := Nat.pos_of_ne_zero (pow_ne_zero d (by omega))
-  have hstrict : n ^ d < n ^ (d + 1) := by
-    rw [pow_succ]
-    exact lt_mul_of_one_lt_right hpow (by omega)
-  omega
-
-end SuperPolynomial
 
 section TestDP
 
@@ -284,11 +245,6 @@ theorem differentiallyPrivate_map_of_finset_tail {Y : Type*}
 
 end TestDifferentiallyPrivate
 
-/-- **Density** ([Vadhan2016, §10.4, p. 81]): distribution `p` has density at least `ρ` in `q`
-when `ρ · Pr[p ∈ S] ≤ Pr[q ∈ S]` for every event `S`. -/
-@[expose] def HasDensity (p q : PMF R) (ρ : ℝ≥0∞) : Prop :=
-  ∀ S : Set R, ρ * p.toOuterMeasure S ≤ q.toOuterMeasure S
-
 /-- **Test-class pseudodensity** ([Vadhan2016, §10.4, p. 81]): distribution `p` has
 `(ρ, δ)`-pseudodensity in `q` against test class `𝒯` when
 `ρ · Pr[T p = true] ≤ Pr[T q = true] + δ` for every `T ∈ 𝒯`. -/
@@ -327,10 +283,12 @@ private theorem le_exp_mul_add_iff (ε : ℝ) (a b δ : ℝ≥0∞) :
           rw [hmul, one_mul]
 
 /-- **Pure DP as density** ([Vadhan2016, §10.4, p. 81]): a mechanism `M` is `(ε, 0)`-differentially
-private iff for every adjacent pair `x, y`, `M x` has density at least `exp (-ε)` in `M y`. -/
+private iff for every adjacent pair `x, y`, `M x` has relative density at least `exp (-ε)` in
+`M y`. -/
 theorem differentiallyPrivate_zero_iff_hasDensity {Adj : D → D → Prop} {M : D → PMF R} {ε : ℝ} :
     DifferentiallyPrivate Adj M ε 0 ↔
-      ∀ ⦃x y⦄, Adj x y → HasDensity (M x) (M y) (ENNReal.ofReal (Real.exp (-ε))) := by
+      ∀ ⦃x y⦄, Adj x y →
+        Probability.PMF.HasDensity (M x) (M y) (ENNReal.ofReal (Real.exp (-ε))) := by
   refine forall_congr' fun x => forall_congr' fun y => forall_congr' fun _ =>
     forall_congr' fun S => ?_
   simpa only [add_zero, mul_zero] using
@@ -364,8 +322,8 @@ theorem circuitTests_mono {k s s' : ℕ} (h : s ≤ s') : circuitTests k s ⊆ c
 /-- Testing equality with a fixed `k`-bit string is computed by a De Morgan circuit of size at
 most `2 * k + 1`. -/
 theorem mem_circuitTests_eq_const {k : ℕ} (v : BitString k) :
-    (fun x : BitString k => decide (x = v)) ∈ circuitTests k (2 * k + 1) := by
-  exact (Circuits.Boolean.synthesis_minterm (id : Fin k → Fin k) v).exists_circuit
+    (fun x : BitString k => decide (x = v)) ∈ circuitTests k (2 * k + 1) :=
+  (Circuits.Boolean.synthesis_minterm (id : Fin k → Fin k) v).exists_circuit
 
 private theorem synthesis_toNat_lt {k : ℕ} (U : ℕ) :
     Circuits.Synthesis Circuits.Boolean.interpretation (Circuits.inputs k)
@@ -464,8 +422,8 @@ Morgan Boolean circuit `c` of size at most `s n`,
     SuperPolynomial s ∧ Crypto.Negligible δ ∧
       ∀ n, TestDifferentiallyPrivate (Adj n) (M n) (circuitTests (m n) (s n)) ε (δ n : ℝ≥0∞)
 
-/-- **Simultaneous circuit pseudodensity** ([Vadhan2016, §10.4, p. 81]): there exist a
-superpolynomial size bound `s` and a negligible `δ` such that for every `n` and every
+/-- **Simultaneous circuit pseudodensity** ([Vadhan2016, §10.4, p. 81]): there exist a single
+superpolynomial size bound `s` and a single negligible `δ` such that for every `n` and every
 `Adj n`-adjacent pair `x, y`, `M n x` has `(ρ, δ n)`-pseudodensity in `M n y` against De Morgan
 circuits of size at most `s n`. -/
 @[expose] def ComputationallyPseudodense (Adj : ∀ n, D n → D n → Prop)
@@ -517,7 +475,7 @@ theorem testDifferentiallyPrivate_circuitTests_zero_iff {D₀ : Type*} {Adj₀ :
 
 /-- **Asymptotic pure-DP collapse** ([Vadhan2016, §10.1, Remark 1, p. 78]): omitting the nonzero
 negligible `δ(n)` term in Definition 10.1 collapses computational `ε`-differential privacy on
-`poly(n)`-bit outputs to eventual information-theoretic `(ε, 0)`-differential privacy. -/
+`poly(n)`-bit outputs to eventual (`∀ᶠ n`) information-theoretic `(ε, 0)`-differential privacy. -/
 theorem eventually_differentiallyPrivate_zero_of_circuitTests_zero
     {Adj : ∀ n, D n → D n → Prop} {M : ∀ n, D n → PMF (BitString (m n))} {ε : ℝ}
     {s : ℕ → ℕ} (hm : PolynomiallyBounded m) (hs : SuperPolynomial s)
@@ -526,14 +484,6 @@ theorem eventually_differentiallyPrivate_zero_of_circuitTests_zero
   have hpoly : PolynomiallyBounded (fun n => 2 * m n + 1) := by fun_prop
   filter_upwards [superPolynomial_iff_forall_polynomiallyBounded.mp hs _ hpoly] with n hn
   exact (testDifferentiallyPrivate_circuitTests_zero_iff hn).mp (h n)
-
-private theorem negligible_const_mul {δ : ℕ → ℝ≥0} (c : ℝ≥0) (hδ : Crypto.Negligible δ) :
-    Crypto.Negligible (fun n => c * δ n) := by
-  have hceil : PolynomiallyBounded (fun _ : ℕ => ⌈(c : ℝ)⌉₊) := by fun_prop
-  refine Crypto.negligible_of_le (hδ.polynomiallyBounded_mul hceil) fun n => ?_
-  have hc : c ≤ (⌈(c : ℝ)⌉₊ : ℝ≥0) := by
-    exact_mod_cast Nat.le_ceil (c : ℝ)
-  exact mul_le_mul_left hc (δ n)
 
 /-- **Computational DP as simultaneous pseudodensity** ([Vadhan2016, §10.4, p. 81]): a mechanism
 family is computationally `ε`-differentially private iff its adjacent output distributions are
@@ -545,12 +495,12 @@ theorem computationallyDifferentiallyPrivate_iff_pseudodensity
   constructor
   · rintro ⟨s, δ, hs, hδ, hdp⟩
     refine ⟨s, fun n => Real.toNNReal (Real.exp (-ε)) * δ n, hs,
-      negligible_const_mul _ hδ, fun n x y hxy => ?_⟩
+      hδ.const_mul _, fun n x y hxy => ?_⟩
     have h := testDifferentiallyPrivate_iff_hasTestPseudodensity.mp (hdp n) hxy
     simpa only [ENNReal.coe_mul, ENNReal.ofReal] using h
   · rintro ⟨s, δ, hs, hδ, hpseudo⟩
     refine ⟨s, fun n => Real.toNNReal (Real.exp ε) * δ n, hs,
-      negligible_const_mul _ hδ, fun n => ?_⟩
+      hδ.const_mul _, fun n => ?_⟩
     refine testDifferentiallyPrivate_iff_hasTestPseudodensity.mpr fun x y hxy => ?_
     have hmul : ENNReal.ofReal (Real.exp (-ε)) *
         ((Real.toNNReal (Real.exp ε) * δ n : ℝ≥0) : ℝ≥0∞) = (δ n : ℝ≥0∞) := by
@@ -600,20 +550,17 @@ theorem roundToMultiple_eq_mul_iff {α : ℝ} (hα : 0 < α) (r : ℝ) (k : ℤ)
 
 /-- The finite set of grid points obtained by rounding every point in `[a, b]` to the nearest
 multiple of `α`. -/
-@[expose] noncomputable def roundedGrid (α a b : ℝ) : Finset ℝ :=
+private noncomputable def roundedGrid (α a b : ℝ) : Finset ℝ :=
   (Finset.Icc ⌊a / α + 1 / 2⌋ ⌊b / α + 1 / 2⌋).image (fun k : ℤ => (k : ℝ) * α)
 
-/-- Every point in `[a, b]` rounds into `roundedGrid α a b` when `α > 0`. -/
-theorem roundToMultiple_mem_roundedGrid {α a b r : ℝ} (hα : 0 < α) (hr : r ∈ Set.Icc a b) :
+private theorem roundToMultiple_mem_roundedGrid {α a b r : ℝ} (hα : 0 < α) (hr : r ∈ Set.Icc a b) :
     roundToMultiple α r ∈ roundedGrid α a b := by
   refine Finset.mem_image.mpr ⟨⌊r / α + 1 / 2⌋, Finset.mem_Icc.mpr ⟨?_, ?_⟩, rfl⟩
   · exact Int.floor_mono (add_le_add_left (div_le_div_of_nonneg_right hr.1 hα.le) _)
   · exact Int.floor_mono (add_le_add_left (div_le_div_of_nonneg_right hr.2 hα.le) _)
 
-/-- Rounding an interval `[a, b]` of width at most `N · α` (`α > 0`) produces at most `N + 1`
-distinct grid points ([Vadhan2016, §10.3, Theorem 10.4 proof, p. 80]). -/
-theorem card_roundedGrid_le {α a b : ℝ} (hα : 0 < α) {N : ℕ} (hwidth : b - a ≤ (N : ℝ) * α) :
-    (roundedGrid α a b).card ≤ N + 1 := by
+private theorem card_roundedGrid_le {α a b : ℝ} (hα : 0 < α) {N : ℕ}
+    (hwidth : b - a ≤ (N : ℝ) * α) : (roundedGrid α a b).card ≤ N + 1 := by
   refine Finset.card_image_le.trans ?_
   rw [Int.card_Icc]
   have h1 : (⌊b / α + 1 / 2⌋ : ℝ) ≤ b / α + 1 / 2 := Int.floor_le _
@@ -746,7 +693,8 @@ section Witnesses
 -- rationals in `[0, 1]` on `n + 2 ≥ 2` rows (`Pr[all-ones] = 2/3` when `x 0 = true` and `1/3`
 -- when `x 0 = false`) satisfies `ComputationallyDifferentiallyPrivate`,
 -- `ComputationallyPseudodense` at density `exp (-Real.log 2)`, and Theorem 10.4's rounded IT-DP
--- conclusion with rounding error at most `1 / (2 * max 1 (n ^ 2))`.
+-- conclusion with nonzero negligible slack `(2 : ℝ≥0)⁻¹ ^ n` and rounding error at most
+-- `1 / (2 * max 1 (n ^ 2))`.
 private example :
     let decode (n : ℕ) (z : BitString (n + 1)) : ℝ :=
       ((BitString.equivBitVec z).toNat : ℝ) / (2 : ℝ) ^ (n + 1)
@@ -761,19 +709,21 @@ private example :
             (fun z => roundToMultiple (1 / (max 1 (n ^ 2) : ℕ)) (decode n z)))
           (Real.log 2) (δ' n : ℝ≥0∞) := by
   intro decode M
+  have hgeom : Crypto.Negligible (fun n => ((2 : ℝ≥0)⁻¹) ^ n) :=
+    Crypto.negligible_geometric (by norm_num)
   have hdp : ∀ n, DifferentiallyPrivate (HammingAdjacent (ι := Fin (n + 2)) (X := Bool))
-      (M n) (Real.log 2) ((0 : ℝ≥0) : ℝ≥0∞) := by
+      (M n) (Real.log 2) ((((2 : ℝ≥0)⁻¹) ^ n : ℝ≥0) : ℝ≥0∞) := by
     intro n
     have hne : (fun _ : Fin (n + 1) => true) ≠ (fun _ => false) :=
       fun h => Bool.noConfusion (congrFun h 0)
-    refine DifferentiallyPrivate.of_apply_le fun x y _ r => ?_
+    have hle : (3 : ℝ≥0∞)⁻¹ ≤ (3 : ℝ≥0∞)⁻¹ + (3 : ℝ≥0∞)⁻¹ + ((3 : ℝ≥0∞)⁻¹ + (3 : ℝ≥0∞)⁻¹) :=
+      le_self_add.trans le_self_add
+    refine (DifferentiallyPrivate.of_apply_le fun x y _ r => ?_).mono le_rfl zero_le
     rw [Real.exp_log two_pos, ENNReal.ofReal_ofNat]
     dsimp only [M]
     rw [PMF.map_apply, PMF.map_apply, tsum_fintype, tsum_fintype]
     simp only [Fin.sum_univ_three, Probability.PMF.uniformOfFintype_apply, Fintype.card_fin,
       Nat.cast_ofNat]
-    have hle : (3 : ℝ≥0∞)⁻¹ ≤ (3 : ℝ≥0∞)⁻¹ + (3 : ℝ≥0∞)⁻¹ + ((3 : ℝ≥0∞)⁻¹ + (3 : ℝ≥0∞)⁻¹) :=
-      le_self_add.trans le_self_add
     by_cases hr1 : r = fun _ => true
     · subst hr1
       cases hx : x 0 <;> cases hy : y 0 <;>
@@ -786,11 +736,11 @@ private example :
           simp [hr1, hr0]
   have hcdp : ComputationallyDifferentiallyPrivate
       (fun n => HammingAdjacent (ι := Fin (n + 2)) (X := Bool)) M (Real.log 2) :=
-    ComputationallyDifferentiallyPrivate.of_differentiallyPrivate Crypto.negligible_zero hdp
+    ComputationallyDifferentiallyPrivate.of_differentiallyPrivate hgeom hdp
   refine ⟨computationallyDifferentiallyPrivate_iff_pseudodensity.mp hcdp, ?_⟩
   refine hcdp.differentiallyPrivate_round_of_monotone (by fun_prop) decode
     (fun n x y hxy => div_le_div_of_nonneg_right (Nat.cast_le.mpr hxy) (by positivity))
-    (fun _ => zero_lt_one) 2 Crypto.negligible_zero fun n x => ⟨0, 1, by norm_num, ?_⟩
+    (fun _ => zero_lt_one) 2 hgeom fun n x => ⟨0, 1, by norm_num, ?_⟩
   have hempty : {z : BitString (n + 1) | decode n z ∉ Set.Icc (0 : ℝ) 1} = ∅ := by
     ext z
     simp only [Set.mem_ofPred_eq, Set.mem_Icc, not_and_or, Set.mem_empty_iff_false, iff_false,

@@ -41,22 +41,23 @@ register_result "vadhan2016-computational-dp" where
   review := .recorded
   scope := "Models computational ε-differential privacy (Vadhan2016 §10.1 Definition 10.1, \
     originally Beimel–Nissim–Omri 2008) for arbitrary PMF mechanism families \
-    M n : D n → PMF (BitString (m n)) with polymorphic dataset types D n and adjacency relations \
-    Adj n against superpolynomial-size De Morgan Boolean circuits (Cslib.Circuits.Boolean, \
-    counting constants, NOT, AND, and OR gates) with negligible additive slack \
-    Cslib.Crypto.Negligible δ. Discloses the Definition 10.1 prose typo writing T : 𝒳ⁿ → {0, 1} \
-    for the output-domain test T(ℳ(x)); polynomial-time samplability of M n itself is not \
-    modeled. Proves Remark 1's pure-DP collapse when δ = 0 on poly(n)-bit outputs (via \
-    2 * k + 1-gate singleton equality circuits), §10.4's exact equivalences between pure DP and \
-    exp (-ε) density and between computational ε-DP and simultaneous exp (-ε) circuit \
-    pseudodensity, and §10.3 Theorem 10.4 (originally Groce–Katz–Yerukhimovich 2011) both in \
-    non-asymptotic finite-grid form and asymptotically for real-valued outputs rounded via \
-    roundToMultiple (⌊r / α + 1 / 2⌋ · α, error ≤ α / 2) at step w n / max 1 (n ^ c) (equal to \
-    w n / n ^ c for all n ≥ 1, avoiding division by zero at n = 0). Under non-uniform Boolean \
-    circuits and any order-preserving poly(n)-bit decoding decode n : BitString (m n) → ℝ, \
-    half-open real interval tests are hardwired in 12 * m n + 6 De Morgan gates \
-    (mem_circuitTests_Ico_of_monotone), so no rational-endpoint precision assumption on the \
-    concentration intervals I_x is needed; the general poly-size interval-test version \
-    (differentiallyPrivate_round) also covers arbitrary decodings with poly(n)-gate interval \
-    circuits. Multiparty MPC constructions (Theorem 10.2) and cryptographic single-curator \
-    separations (Theorem 10.5) are not formalized here."
+    M n : D n → PMF (BitString (m n)) with polymorphic dataset types D n, polymorphic adjacency \
+    relations Adj n, and unconstrained output bit-lengths m : ℕ → ℕ against superpolynomial-size \
+    De Morgan Boolean circuits (Cslib.Circuits.Boolean, counting constants, NOT, AND, and OR \
+    gates) with negligible additive slack Cslib.Crypto.Negligible δ. Discloses the Definition \
+    10.1 prose typo writing T : 𝒳ⁿ → {0, 1} for the output-domain test T(ℳ(x)); polynomial-time \
+    samplability of M n itself is not modeled. Proves Remark 1's eventual pure-DP collapse (∀ᶠ n) \
+    when δ = 0 on poly(n)-bit outputs (via 2 * k + 1-gate singleton equality circuits), §10.4's \
+    exact equivalences between pure DP and exp (-ε) relative density \
+    (Cslib.Probability.PMF.HasDensity) and between computational ε-DP and simultaneous exp (-ε) \
+    circuit pseudodensity (sharing a single (s, δ) pair across all n and Adj n-adjacent pairs), \
+    and §10.3 Theorem 10.4 (originally Groce–Katz–Yerukhimovich 2011) both in non-asymptotic \
+    finite-grid form and asymptotically for real-valued outputs rounded via roundToMultiple \
+    (⌊r / α + 1 / 2⌋ · α, error ≤ α / 2) at step w n / max 1 (n ^ c) (equal to w n / n ^ c for \
+    all n ≥ 1, avoiding division by zero at n = 0). Under non-uniform Boolean circuits and any \
+    order-preserving poly(n)-bit decoding decode n : BitString (m n) → ℝ, half-open real interval \
+    tests are hardwired in 12 * m n + 6 De Morgan gates (mem_circuitTests_Ico_of_monotone), so no \
+    rational-endpoint precision assumption on the concentration intervals I_x is needed; the \
+    general poly-size interval-test version (differentiallyPrivate_round) also covers arbitrary \
+    decodings with poly(n)-gate interval circuits. Multiparty MPC constructions (Theorem 10.2) \
+    and cryptographic single-curator separations (Theorem 10.5) are not formalized here."
