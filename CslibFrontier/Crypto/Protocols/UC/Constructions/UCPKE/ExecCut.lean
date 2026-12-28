@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Execution-Capped Target Hardening for UC Public-Key Encryption (`Profile.execCut`)
@@ -44,11 +45,13 @@ strict-PPT `WordPKEScheme`s without `WordPKEScheme.OutputBounded`:
 * Minimal-hypothesis `Computational.ExecCap` theorems (no `WordPKEScheme.OutputBounded`,
   `WordPKEScheme.Correct`, `Encryption.INDCCA2On`, or `Environment.IsPPT`):
   - `execCap_fpke_of_cost`, `execCap_fpke_pkeSim_of_cost`, and
-    `execCap_fpke_compSim_pkeSim_of_cost` (requiring only polynomial-time `dummy`, dropping
-    `validMsg` computability and `dummy` validity/idempotence, and reusing `pkeSim_isReplyBounded`
-    via `Computational.ReplyCap.of_global` and `Computational.adversaryCap_compSim`);
-  - `execCap_pkeProtocol_of_cost` (reusing `pkeProtocol_isPPT` and
-    `Machine.IsPPTFamily.replyCapOn_of_cost`, taking polynomial-time `WordPKEScheme.validMsg`).
+    `execCap_fpke_compSim_pkeSim_of_cost` (requiring polynomial-time `dummy` only when `0 ∉ C`,
+    dropping `validMsg` computability and `dummy` validity/idempotence, and reusing
+    `pkeSim_isReplyBounded` via `Computational.ReplyCap.of_global` and
+    `Computational.adversaryCap_compSim`);
+  - `execCap_pkeProtocol_of_cost` (proved via a direct `RealPKEState` length invariant from
+    `WordPKEScheme.IsPPT` alone, dropping `WordPKEScheme.validMsg` and `WordPKEScheme.dummy`
+    computability).
 * Hardened asymptotic `Computational.Witness` and `Computational.EmulatesOn` theorems into
   `pkeExecCutTarget` for general `INDCCA2On` (`witness_pkeProtocol_execCut_dummy`,
   `witness_pkeProtocol_execCut`, `emulatesOn_pkeProtocol_execCut`), bit-word `WordINDCCA2` /
@@ -58,11 +61,12 @@ strict-PPT `WordPKEScheme`s without `WordPKEScheme.OutputBounded`:
   `emulatesOn_cramerShoup_execCut`).
 * Hardened concrete `Computational.ConcreteWitness` and `Computational.ConcreteEmulates` theorems:
   - unconditional `0`-error corrupt-decryptor (`0 ∈ C`) witnesses over
-    `pkeExecCutCorruptConcreteSource` / `pkeExecCutConcreteTarget` (`Computational.RuntimeBudget`);
-  - conditional algebraic 1CCA transfer steps over `pkeExecCutSavedCoinSource` /
-    `pkeExecCutIdealConcreteTarget` (mirroring
-    `CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Concrete`, inheriting
-    `PKESavedCoinWithin`).
+    `pkeExecCutCorruptConcreteSource` / `pkeExecCutConcreteTarget` (`Computational.RuntimeBudget`),
+    requiring only `WordPKEScheme.IsPPT` (no `validMsg` or `dummy` computability);
+  - conditional algebraic 1CCA transfer steps (suffixed `_of_reduction_within`, matching
+    `CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Concrete`) over
+    `pkeExecCutSavedCoinSource` / `pkeExecCutIdealConcreteTarget`, inheriting `PKESavedCoinWithin`
+    and dropping `WordPKEScheme.validMsg` computability on the three general theorems.
 * Uniform closed strict-PPT output-law theorems (`IsPPT encBool`) for untruncated ideal and real
   executions (`isPPT_ideal_exec_pkeProtocol_dummy_execCut`, `isPPT_ideal_exec_pkeProtocol_execCut`,
   `isPPT_real_exec_pkeProtocol_execCut`), without assuming `WordPKEScheme.Correct`,
@@ -77,9 +81,11 @@ secret key `sk` is fed into `WordPKEScheme.decrypt` on `.deliver0`, and (2)
 and `readPending1`, whereas `pkeSim E` forwards `E.decrypt κ sk c` and `E.encrypt κ pk' m'` back
 to `fpke`. Against `corruptRouter C ((fpke validMsg dummy).toProtocol κ C)` driven by a
 `HasPolyRequestCost` environment, however, `pkeSim E`'s key pair comes from `E.keyGen κ`, pending
-ciphertexts and `(pk', m)` pairs come from bounded incoming requests, and `dummy κ m` is
-polynomially bounded in `(κ, m.length)`. The reachable invariant `PKEStateCostInv` therefore caps
-every `fpke` reply in polynomial time without `WordPKEScheme.OutputBounded`.
+ciphertexts and `(pk', m)` pairs come from bounded incoming requests, and `dummy κ m` is only
+consulted when `0 ∉ C`, where it is polynomially bounded in `(κ, m.length)`. The reachable invariant
+`PKEStateCostInv` tracks `PKEState.decryptorCorrupt = decide (0 ∈ C)` and therefore caps every
+`fpke` reply in polynomial time without `WordPKEScheme.OutputBounded` (and with no hypothesis on
+`dummy` when `0 ∈ C`).
 
 ## Scope and model boundary (`#5293`, `#8377`, `#10521`)
 
@@ -101,7 +107,8 @@ schemes.
   black-box through party `1`'s port while `fpke` still masks/records its honest-key encryptions
   (strictly weaker than Canetti–Herzog Byzantine corruption with key and coin exposure).
   Consequently, the `0 ∈ C` concrete `0`-error theorems hold unconditionally for any
-  `WordPKEScheme.IsPPT` scheme with polytime `WordPKEScheme.dummy`.
+  `WordPKEScheme.IsPPT` scheme, with no `WordPKEScheme.validMsg` or `WordPKEScheme.dummy`
+  computability hypothesis.
 * **Adversary and environment restrictions (`#5293`, `#10521`):** `pkeExecCutSource` restricts
   adversaries to `AdversaryRequestCostBounded` (strictly weaker than `SteadyAdversaryAdmissible`;
   `dummyAdversary` satisfies it via `pkeExecCutSource_eligible_dummy`) and environments to
@@ -110,9 +117,11 @@ schemes.
   environments whose outgoing request lengths depend on untruncated oracle replies.
 * **Concrete 1CCA transfer caveat (`#5293`, `#8377`):** when `0 ∉ C`, `pkeExecCutSavedCoinSource`
   embeds `PKESavedCoinWithin`, which assumes the concrete CCA2 resource predicate on the
-  proof-constructed `pkeCCA2Adversary` and `RepliesFitOn` with respect to `pkeSim E`; thus
-  `concreteWitness_pkeProtocol_execCut*` and `concreteEmulates_pkeProtocol_execCut*` are
-  conditional algebraic transfer steps, not standalone concrete security theorems.
+  proof-constructed `pkeCCA2Adversary` and `RepliesFitOn` with respect to `pkeSim E`, while
+  `pkeExecCutIdealConcreteTarget` discards the concrete resource index and auxiliary-input sampler
+  and enforces only `pkeExecCutTarget` test membership; thus the five `_of_reduction_within`
+  concrete theorems are conditional algebraic transfer steps, not standalone concrete security
+  theorems.
 * **Closed execution laws and auxiliary input:** `isPPT_ideal_exec_pkeProtocol_*` and
   `isPPT_real_exec_pkeProtocol_execCut` certify that the untruncated output law (`ProbComp.eval`)
   is realized by one uniform closed strict-PPT machine in `(1^κ, z)` for each fixed tuple of
@@ -128,7 +137,8 @@ schemes.
   concrete profiles for unconditional `0`-error corrupt-decryptor (`0 ∈ C`) emulation.
 * `Cslib.Crypto.Protocols.UC.pkeExecCutSavedCoinSource`,
   `Cslib.Crypto.Protocols.UC.pkeExecCutIdealConcreteTarget`: `PKESavedCoinWithin`-indexed concrete
-  profiles for conditional 1CCA-to-UC `Profile.execCut` transfer steps.
+  profiles for conditional 1CCA-to-UC `Profile.execCut` transfer steps (the target ignores the
+  resource index and sampler, enforcing only `pkeExecCutTarget` test membership).
 
 ## Main results
 
@@ -149,12 +159,13 @@ schemes.
 * `Cslib.Crypto.Protocols.UC.concreteWitness_pkeProtocol_corruptDecryptor_execCut_dummy`,
   `Cslib.Crypto.Protocols.UC.concreteWitness_pkeProtocol_corruptDecryptor_execCut`,
   `Cslib.Crypto.Protocols.UC.concreteEmulates_pkeProtocol_corruptDecryptor_execCut`,
-  `Cslib.Crypto.Protocols.UC.concreteWitness_pkeProtocol_execCut_dummy`,
-  `Cslib.Crypto.Protocols.UC.concreteWitness_pkeProtocol_execCut`,
-  `Cslib.Crypto.Protocols.UC.concreteEmulates_pkeProtocol_execCut`,
-  `Cslib.Crypto.Protocols.UC.concreteWitness_pkeProtocol_wordINDCCA2_execCut`,
-  `Cslib.Crypto.Protocols.UC.concreteEmulates_pkeProtocol_wordINDCCA2_execCut`: concrete
-  `Profile.execCut`-hardened witnesses and `Computational.ConcreteEmulates`.
+  `Cslib.Crypto.Protocols.UC.concreteWitness_pkeProtocol_execCut_dummy_of_reduction_within`,
+  `Cslib.Crypto.Protocols.UC.concreteWitness_pkeProtocol_execCut_of_reduction_within`,
+  `Cslib.Crypto.Protocols.UC.concreteEmulates_pkeProtocol_execCut_of_reduction_within`,
+  `Cslib.Crypto.Protocols.UC.concreteWitness_pkeProtocol_wordINDCCA2_execCut_of_reduction_within`,
+  `Cslib.Crypto.Protocols.UC.concreteEmulates_pkeProtocol_wordINDCCA2_execCut_of_reduction_within`:
+  concrete `Profile.execCut`-hardened witnesses and `Computational.ConcreteEmulates` (unconditional
+  for `0 ∈ C`; conditional on `PKESavedCoinWithin` for the five `_of_reduction_within` theorems).
 * `Cslib.Crypto.Protocols.UC.isPPT_ideal_exec_pkeProtocol_dummy_execCut`,
   `Cslib.Crypto.Protocols.UC.isPPT_ideal_exec_pkeProtocol_execCut`,
   `Cslib.Crypto.Protocols.UC.isPPT_real_exec_pkeProtocol_execCut`: uniform closed strict-PPT
@@ -297,8 +308,9 @@ private def PKEOutBounded (outC : ℕ) : PKEOutput → Prop
   | .plaintext none => True
   | .plaintext (some m) => m.length ≤ outC
 
-private structure PKEStateCostInv (κ inC outC : ℕ) (s : PKEState) : Prop where
+private structure PKEStateCostInv (κ inC outC : ℕ) (C : Finset (Fin 2)) (s : PKEState) : Prop where
   sec : s.secParam = κ
+  decCorrupt : s.decryptorCorrupt = decide ((0 : Fin 2) ∈ C)
   pk_le : ∀ pk, s.pk = some pk → pk.length ≤ outC
   p0_le : ∀ c, s.pending0 = some (.decrypt c) → c.length ≤ inC
   r0_le : ∀ r0, s.ready0 = some r0 → match r0 with
@@ -314,18 +326,19 @@ private theorem pkeStateCostInv_init (validMsg : ℕ → List Bool → Bool)
     (dummy : ℕ → List Bool → List Bool) (κ : ℕ) (C : Finset (Fin 2)) (inC outC : ℕ)
     {s : (corruptRouter C ((fpke validMsg dummy).toProtocol κ C)).State}
     (hs : s ∈ (corruptRouter C ((fpke validMsg dummy).toProtocol κ C)).init.eval.support) :
-    PKEStateCostInv κ inC outC s := by
+    PKEStateCostInv κ inC outC C s := by
   obtain rfl : s = { secParam := κ, decryptorCorrupt := decide ((0 : Fin 2) ∈ C) } :=
     (PMF.mem_support_pure_iff _ _).mp (by
       simpa only [corruptRouter, IdealFunctionality.toProtocol, fpke, ProbComp.eval_pure] using hs)
-  exact ⟨rfl, by rintro _ ⟨⟩, by rintro _ ⟨⟩, by rintro _ ⟨⟩,
+  exact ⟨rfl, rfl, by rintro _ ⟨⟩, by rintro _ ⟨⟩, by rintro _ ⟨⟩,
     by rintro _ _ ⟨⟩, by rintro _ ⟨⟩, by rintro _ ⟨⟩⟩
 
 private theorem pkeInput_costInv (validMsg : ℕ → List Bool → Bool)
-    {κ inC outC : ℕ} (hle : inC ≤ outC) (i : Fin 2) (x : PKEInput) {s : PKEState}
-    (hs : PKEStateCostInv κ inC outC s) (hx : (pkePartyPort.query (i, x)).length ≤ inC) :
+    {κ inC outC : ℕ} {C : Finset (Fin 2)} (hle : inC ≤ outC) (i : Fin 2) (x : PKEInput)
+    {s : PKEState} (hs : PKEStateCostInv κ inC outC C s)
+    (hx : (pkePartyPort.query (i, x)).length ≤ inC) :
     let res := PKEState.input validMsg i x s
-    PKEStateCostInv κ inC outC res.2 ∧ (pkePartyPort.reply res.1).length ≤ outC + 4 := by
+    PKEStateCostInv κ inC outC C res.2 ∧ (pkePartyPort.reply res.1).length ≤ outC + 4 := by
   have hqx := length_pkePartyInput_le hx
   have hnone : (pkePartyPort.reply none).length ≤ outC + 4 :=
     length_pkePartyReply_le fun _ h => nomatch h
@@ -370,9 +383,9 @@ private theorem pkeInput_costInv (validMsg : ℕ → List Bool → Bool)
     | keyGen | decrypt _ => exact ⟨hs, hnone⟩
 
 private theorem pkeBackdoor_read_costInv (dummy : ℕ → List Bool → List Bool)
-    {κ inC outC dumC : ℕ} (hle : inC ≤ outC)
-    (hdm : ∀ m, m.length ≤ inC → (dummy κ m).length ≤ dumC)
-    {s : PKEState} (hs : PKEStateCostInv κ inC outC s) :
+    {κ inC outC dumC : ℕ} {C : Finset (Fin 2)} (hle : inC ≤ outC)
+    (hdm : (0 : Fin 2) ∉ C → ∀ m, m.length ≤ inC → (dummy κ m).length ≤ dumC)
+    {s : PKEState} (hs : PKEStateCostInv κ inC outC C s) :
     ((PKEState.backdoor dummy .readPending0 s).2 = s ∧
       (pkeBackPort.reply (PKEState.backdoor dummy .readPending0 s).1).length ≤
         3 * max outC dumC + 5 ∧
@@ -397,13 +410,14 @@ private theorem pkeBackdoor_read_costInv (dummy : ℕ → List Bool → List Boo
       dsimp only [PKEState.backdoor] <;> rw [hp] <;> dsimp only
     · exact ⟨rfl, length_pkeBackReply_le trivial, fun _ _ h => nomatch h⟩
     · obtain ⟨hpk', hm⟩ := hs.p1_le pk' m hp
-      rw [hs.sec]
-      split_ifs
-      · exact ⟨rfl, length_pkeBackReply_le ⟨(hpk'.trans hle).trans (le_max_left _ _),
-            (hdm m hm).trans (le_max_right _ _)⟩,
+      rw [hs.sec, hs.decCorrupt]
+      split_ifs with hcond
+      · have hdm' := hdm (by simpa using (Bool.and_eq_true_iff.mp hcond).1) m hm
+        exact ⟨rfl, length_pkeBackReply_le ⟨(hpk'.trans hle).trans (le_max_left _ _),
+            hdm'.trans (le_max_right _ _)⟩,
           fun _ _ h => by
             obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (PKEBackR.pending1.inj h))
-            exact ⟨hpk', (hdm m hm).trans (le_max_right _ _)⟩⟩
+            exact ⟨hpk', hdm'.trans (le_max_right _ _)⟩⟩
       · exact ⟨rfl, length_pkeBackReply_le ⟨(hpk'.trans hle).trans (le_max_left _ _),
             (hm.trans hle).trans (le_max_left _ _)⟩,
           fun _ _ h => by
@@ -411,10 +425,10 @@ private theorem pkeBackdoor_read_costInv (dummy : ℕ → List Bool → List Boo
             exact ⟨hpk', hm.trans (le_max_left _ _)⟩⟩
 
 private theorem pkeBackdoor_deliver_costInv (dummy : ℕ → List Bool → List Bool)
-    {κ inC outC dumC : ℕ} (bq : PKEBackQ) {s : PKEState}
-    (hs : PKEStateCostInv κ inC outC s) (hbq : PKEBackQBounded outC bq)
+    {κ inC outC dumC : ℕ} {C : Finset (Fin 2)} (bq : PKEBackQ) {s : PKEState}
+    (hs : PKEStateCostInv κ inC outC C s) (hbq : PKEBackQBounded outC bq)
     (hn0 : bq ≠ .readPending0) (hn1 : bq ≠ .readPending1) :
-    PKEStateCostInv κ inC outC (PKEState.backdoor dummy bq s).2 ∧
+    PKEStateCostInv κ inC outC C (PKEState.backdoor dummy bq s).2 ∧
       (pkeBackPort.reply (PKEState.backdoor dummy bq s).1).length ≤ 3 * max outC dumC + 5 := by
   have hack : (pkeBackPort.reply .ack).length ≤ 3 * max outC dumC + 5 :=
     length_pkeBackReply_le trivial
@@ -471,14 +485,14 @@ private def PKEIdealQueryBounded (inC outC : ℕ) :
   | .inr (.inr bq) => PKEBackQBounded outC bq
 
 private theorem corruptRouter_fpke_handle (validMsg : ℕ → List Bool → Bool)
-    (dummy : ℕ → List Bool → List Bool) {κ inC outC dumC : ℕ} (hle : inC ≤ outC)
-    (hdm : ∀ m, m.length ≤ inC → (dummy κ m).length ≤ dumC)
-    (C : Finset (Fin 2)) (q : (Fin 2 × PKEInput) ⊕ RoutedNetQ 2 PKEInput PKEBackQ)
+    (dummy : ℕ → List Bool → List Bool) {κ inC outC dumC : ℕ} (C : Finset (Fin 2))
+    (hle : inC ≤ outC) (hdm : (0 : Fin 2) ∉ C → ∀ m, m.length ≤ inC → (dummy κ m).length ≤ dumC)
+    (q : (Fin 2 × PKEInput) ⊕ RoutedNetQ 2 PKEInput PKEBackQ)
     {s : (corruptRouter C ((fpke validMsg dummy).toProtocol κ C)).State}
-    (hs : PKEStateCostInv κ inC outC s) (hq : PKEIdealQueryBounded inC outC q) :
+    (hs : PKEStateCostInv κ inC outC C s) (hq : PKEIdealQueryBounded inC outC q) :
     ∃ r s', ((corruptRouter C ((fpke validMsg dummy).toProtocol κ C)).handle q).run s =
         Pure.pure (r, s') ∧
-      PKEStateCostInv κ inC outC s' ∧
+      PKEStateCostInv κ inC outC C s' ∧
       ((WordInterface.exec pkePartyPort pkeIdealNetPort).reply q r).length ≤
         3 * max outC dumC + 6 ∧
       match q, r with
@@ -505,7 +519,7 @@ private theorem corruptRouter_fpke_handle (validMsg : ℕ → List Bool → Bool
     · exact ⟨.inl none, s, by simp [corruptRouter_handle_inr_inl_of_notMem C _ hi], hs, by
         change 1 ≤ _
         omega, trivial⟩
-  · have hb : PKEStateCostInv κ inC outC (PKEState.backdoor dummy bq s).2 ∧
+  · have hb : PKEStateCostInv κ inC outC C (PKEState.backdoor dummy bq s).2 ∧
         (pkeBackPort.reply (PKEState.backdoor dummy bq s).1).length ≤ 3 * max outC dumC + 5 := by
       cases bq with
       | readPending0 =>
@@ -523,20 +537,54 @@ private theorem corruptRouter_fpke_handle (validMsg : ℕ → List Bool → Bool
         change (pkeBackPort.reply _).length + 1 ≤ _
         omega, rfl⟩
 
-private theorem dummy_length_bound {dummy : ℕ → List Bool → List Bool}
-    (hdummy : ComputableInPolyTime (fun p : ℕ × List Bool => dummy p.1 p.2)
+private theorem dummy_length_bound {dummy : ℕ → List Bool → List Bool} {C : Finset (Fin 2)}
+    (hdummy : (0 : Fin 2) ∉ C → ComputableInPolyTime (fun p : ℕ × List Bool => dummy p.1 p.2)
       (encProd encUnary encBits) encBits) :
-    ∃ cd dd : ℕ, ∀ κ m cap, m.length ≤ cap → (dummy κ m).length ≤ cd * (2 * κ + cap + 2) ^ dd := by
-  obtain ⟨cd, dd, hcd⟩ := hdummy.polyBounded_length.exists_le
-  refine ⟨cd, dd, fun κ m cap hm => (hcd (κ, m)).trans
-    (Nat.mul_le_mul_left cd (Nat.pow_le_pow_left ?_ dd))⟩
-  enc_len [encUnary_apply, List.length_replicate]
+    ∃ cd dd : ℕ, (0 : Fin 2) ∉ C →
+      ∀ κ m cap, m.length ≤ cap → (dummy κ m).length ≤ cd * (2 * κ + cap + 2) ^ dd := by
+  by_cases h0 : (0 : Fin 2) ∈ C
+  · exact ⟨0, 0, fun hn => absurd h0 hn⟩
+  · obtain ⟨cd, dd, hcd⟩ := (hdummy h0).polyBounded_length.exists_le
+    refine ⟨cd, dd, fun _ κ m cap hm => (hcd (κ, m)).trans
+      (Nat.mul_le_mul_left cd (Nat.pow_le_pow_left ?_ dd))⟩
+    enc_len [encUnary_apply, List.length_replicate]
+
+private theorem pkeScheme_length_bounds {E : WordPKEScheme} (hE : E.IsPPT) :
+    ∃ (keyB : ℕ → ℕ) (outB : ℕ × ℕ × ℕ → ℕ),
+      ComputableInPolyTime outB (encProd encUnary (encProd encUnary encUnary)) encUnary ∧
+      ∀ κ inC msgC : ℕ,
+        inC ≤ outB (κ, inC, msgC) ∧ keyB κ ≤ outB (κ, inC, msgC) ∧
+        (∀ ks ∈ (E.keyGen κ).eval.support, ks.1.length ≤ keyB κ ∧ ks.2.length ≤ keyB κ) ∧
+        (∀ pk m c, pk.length ≤ inC → m.length ≤ msgC →
+          c ∈ (E.encrypt κ pk m).eval.support → c.length ≤ outB (κ, inC, msgC)) ∧
+        (∀ sk c m, sk.length ≤ keyB κ → c.length ≤ inC →
+          E.decrypt κ sk c = some m → m.length ≤ outB (κ, inC, msgC)) := by
+  obtain ⟨ck, dk, hkey⟩ := hE.keyGen.length_le
+  obtain ⟨ce, de, henc⟩ := hE.encrypt.length_le
+  obtain ⟨cdec, ddec, hdec⟩ := hE.decrypt.polyBounded_length.exists_le
+  let keyB (κ : ℕ) := ck * (κ + 1) ^ dk
+  let outB (p : ℕ × ℕ × ℕ) := p.2.1 + keyB p.1 +
+    ce * (2 * p.1 + 2 * p.2.1 + p.2.2 + 3) ^ de +
+    cdec * (2 * p.1 + 2 * keyB p.1 + p.2.1 + 3) ^ ddec
+  have h1 {a b c d : ℕ} : c ≤ a + b + c + d ∧ d ≤ a + b + c + d := ⟨by omega, by omega⟩
+  have hmp {c d x y z : ℕ} (hz : c * y ^ d ≤ z) (h : x ≤ y) :=
+    (Nat.mul_le_mul_left c (Nat.pow_le_pow_left h d)).trans hz
+  refine ⟨keyB, outB, by realize_ppt [outB, keyB], fun κ inC msgC => ?_⟩
+  dsimp only [outB, keyB]
+  refine ⟨by omega, by omega, fun ks hks => ?_, fun pk m c hpk hm hc => ?_,
+    fun sk c m hsk hc hd => ?_⟩
+  · have hk := hkey κ ks hks
+    enc_len [encUnary_apply, List.length_replicate] at hk ⊢
+  · exact (henc (κ, pk, m) c hc).trans <| hmp h1.1
+      (by enc_len [encKeyedInput, encUnary_apply, List.length_replicate])
+  · exact (Nat.le_of_succ_le (by
+      simpa [hd, encOption] using hdec (κ, sk, c))).trans <| hmp h1.2 (by omega)
 
 /-! ### 3. Minimal-hypothesis `Computational.ExecCap` theorems -/
 
 private theorem repliesFitOn_fpke_of_cost (validMsg : ℕ → List Bool → Bool)
-    (dummy : ℕ → List Bool → List Bool) {κ inC dumC b : ℕ}
-    (hdm : ∀ m, m.length ≤ inC → (dummy κ m).length ≤ dumC) (C : Finset (Fin 2)) {α State : Type}
+    (dummy : ℕ → List Bool → List Bool) {κ inC dumC b : ℕ} (C : Finset (Fin 2))
+    (hdm : (0 : Fin 2) ∉ C → ∀ m, m.length ≤ inC → (dummy κ m).length ≤ dumC) {α State : Type}
     (oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool)) (sO : State)
     {prog : ProbOracleComp (execSpec 2 PKEInput PKEOutput
       (RoutedNetQ 2 PKEInput PKEBackQ) (RoutedNetR PKEOutput PKEBackR)) α}
@@ -544,7 +592,7 @@ private theorem repliesFitOn_fpke_of_cost (validMsg : ℕ → List Bool → Bool
     (hprog : OracleComp.IsCostBounded (WordInterface.exec pkePartyPort pkeIdealNetPort).requestCost
       prog k)
     {s : (corruptRouter C ((fpke validMsg dummy).toProtocol κ C)).State}
-    (hs : PKEStateCostInv κ inC inC s) :
+    (hs : PKEStateCostInv κ inC inC C s) :
     RepliesFitOn (corruptRouter C ((fpke validMsg dummy).toProtocol κ C)) WordInterface.empty
       (WordInterface.exec pkePartyPort pkeIdealNetPort) b (3 * max inC dumC + 6) oracle
       prog s sO := by
@@ -561,23 +609,24 @@ private theorem repliesFitOn_fpke_of_cost (validMsg : ℕ → List Bool → Bool
         · exact hq
         · exact (Nat.le_succ _).trans hq
         · exact pkeBackQBounded_of_len ((Nat.le_succ _).trans hq)
-      obtain ⟨r, s', heq, hs', hr, _⟩ := corruptRouter_fpke_handle validMsg dummy le_rfl hdm C q
+      obtain ⟨r, s', heq, hs', hr, _⟩ := corruptRouter_fpke_handle validMsg dummy C le_rfl hdm q
         hs hqb
       exact RepliesFitOn.query_of_run_eq_pure q s s' heq hr (ih r hm hs')
 
 /-- Minimal-hypothesis `Computational.ExecCap` for `fpke validMsg dummy` paired with any strict-PPT
-simulator `S` satisfying `AdversaryRequestCostBounded` (`#10521`, `#5293`). Requires only
-polynomial-time `dummy` (no `validMsg` computability, `dummy` validity/idempotence, scheme, or
-`Environment.IsPPT` hypotheses). -/
+simulator `S` satisfying `AdversaryRequestCostBounded` (`#10521`, `#5293`). Requires
+polynomial-time `dummy` only when `0 ∉ C` (no `validMsg` computability, `dummy`
+validity/idempotence, scheme, or `Environment.IsPPT` hypotheses; when `0 ∈ C`, `dummy` is never
+called on any reachable `fpke` state). -/
 theorem execCap_fpke_of_cost {validMsg : ℕ → List Bool → Bool}
-    {dummy : ℕ → List Bool → List Bool}
-    (hdummy : ComputableInPolyTime (fun p : ℕ × List Bool => dummy p.1 p.2)
+    {dummy : ℕ → List Bool → List Bool} (C : Finset (Fin 2))
+    (hdummy : (0 : Fin 2) ∉ C → ComputableInPolyTime (fun p : ℕ × List Bool => dummy p.1 p.2)
       (encProd encUnary encBits) encBits)
     {Q R : Type} {control : WordPort Q R}
     {S : ExecAdversary 2 PKEInput PKEOutput PKEBackQ PKEBackR Q R}
     (hS : S.IsPPT pkeIdealNetPort control)
     (hScost : AdversaryRequestCostBounded pkeIdealNetPort control S)
-    (C : Finset (Fin 2)) (Z : Environment 2 PKEInput PKEOutput Q R)
+    (Z : Environment 2 PKEInput PKEOutput Q R)
     (hCost : HasPolyRequestCost pkePartyPort control Z) :
     Computational.ExecCap pkePartyPort pkeBackPort control (fpke validMsg dummy).toProtocol
       S C Z := by
@@ -587,29 +636,29 @@ theorem execCap_fpke_of_cost {validMsg : ℕ → List Bool → Bool}
   obtain ⟨cd, dd, hdm⟩ := dummy_length_bound hdummy
   let dm (e : EnvParam) := cd * (2 * e.secParam + B (e.secParam, e.aux) + 2) ^ dd
   refine ⟨fun e => 3 * max (B (e.secParam, e.aux)) (dm e) + 6, by realize_ppt [dm],
-    fun e _ oracle sO s0 hs0 => repliesFitOn_fpke_of_cost validMsg dummy
-      (fun m hm => hdm e.secParam m _ hm) C oracle sO le_rfl (hAbs e.secParam e.aux)
+    fun e _ oracle sO s0 hs0 => repliesFitOn_fpke_of_cost validMsg dummy C
+      (fun h0 m hm => hdm h0 e.secParam m _ hm) oracle sO le_rfl (hAbs e.secParam e.aux)
       (pkeStateCostInv_init validMsg dummy e.secParam C _ _ hs0)⟩
 
 private theorem pkeSim_deliver_fit (validMsg : ℕ → List Bool → Bool)
     (dummy : ℕ → List Bool → List Bool) {E : WordPKEScheme} {κ inC keyC outC dumC b : ℕ}
-    (hleQ : inC ≤ outC) (hleK : keyC ≤ outC)
-    (hdm : ∀ m, m.length ≤ inC → (dummy κ m).length ≤ dumC)
+    (C : Finset (Fin 2)) (hleQ : inC ≤ outC) (hleK : keyC ≤ outC)
+    (hdm : (0 : Fin 2) ∉ C → ∀ m, m.length ≤ inC → (dummy κ m).length ≤ dumC)
     (hkey : ∀ ks ∈ (E.keyGen κ).eval.support, ks.1.length ≤ keyC ∧ ks.2.length ≤ keyC)
     (henc : ∀ pk m c, pk.length ≤ inC → m.length ≤ max inC dumC →
       c ∈ (E.encrypt κ pk m).eval.support → c.length ≤ outC)
     (hdec : ∀ sk c m, sk.length ≤ keyC → c.length ≤ inC →
       E.decrypt κ sk c = some m → m.length ≤ outC)
-    (C : Finset (Fin 2)) (nq : PKENetQ) {sS : Option (List Bool × List Bool)}
+    (nq : PKENetQ) {sS : Option (List Bool × List Bool)}
     (hsS : ∀ p, sS = some p → p.1.length ≤ keyC ∧ p.2.length ≤ keyC)
     {sP : (corruptRouter C ((fpke validMsg dummy).toProtocol κ C)).State}
-    (hsP : PKEStateCostInv κ inC outC sP) {α State : Type}
+    (hsP : PKEStateCostInv κ inC outC C sP) {α State : Type}
     (oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool)) (sO : State)
     {post : RoutedNetR PKEOutput Unit × Option (List Bool × List Bool) → ProbOracleComp
       (execSpec 2 PKEInput PKEOutput (RoutedNetQ 2 PKEInput PKEBackQ)
         (RoutedNetR PKEOutput PKEBackR)) α}
     (hpost : ∀ sS' sP', (∀ p, sS' = some p → p.1.length ≤ keyC ∧ p.2.length ≤ keyC) →
-      PKEStateCostInv κ inC outC sP' →
+      PKEStateCostInv κ inC outC C sP' →
       RepliesFitOn (corruptRouter C ((fpke validMsg dummy).toProtocol κ C)) WordInterface.empty
         (WordInterface.exec pkePartyPort pkeIdealNetPort) b (3 * max outC dumC + 6) oracle
         (post (.inr (), sS')) sP' sO) :
@@ -617,11 +666,11 @@ private theorem pkeSim_deliver_fit (validMsg : ℕ → List Bool → Bool)
       (WordInterface.exec pkePartyPort pkeIdealNetPort) b (3 * max outC dumC + 6) oracle
       (Machine.liftRightProgram (partySpec 2 PKEInput PKEOutput)
         (((pkeSim E κ C).handle (.inr nq)).run sS) >>= post) sP sO := by
-  let hstep (s : PKEState) (hs : PKEStateCostInv κ inC outC s) (bq : PKEBackQ) hq sS' hsS' :=
+  let hstep (s : PKEState) (hs : PKEStateCostInv κ inC outC C s) (bq : PKEBackQ) hq sS' hsS' :=
     let ⟨_, s', heq, hs', hr, _⟩ :=
-      corruptRouter_fpke_handle validMsg dummy hleQ hdm C (.inr (.inr bq)) hs hq
+      corruptRouter_fpke_handle validMsg dummy C hleQ hdm (.inr (.inr bq)) hs hq
     RepliesFitOn.query_of_run_eq_pure _ _ s' heq hr (hpost sS' s' hsS' hs')
-  let hread bq hq := corruptRouter_fpke_handle validMsg dummy hleQ hdm C (.inr (.inr bq)) hsP hq
+  let hread bq hq := corruptRouter_fpke_handle validMsg dummy C hleQ hdm (.inr (.inr bq)) hsP hq
   cases nq with
   | deliver0 =>
     obtain ⟨_, sP0, heq0, hsP0, hr0, rfl⟩ := hread .readPending0 trivial
@@ -651,14 +700,14 @@ private theorem pkeSim_deliver_fit (validMsg : ℕ → List Bool → Bool)
 
 private theorem pkeSim_runFrom_fit (validMsg : ℕ → List Bool → Bool)
     (dummy : ℕ → List Bool → List Bool) {E : WordPKEScheme} {κ inC keyC outC dumC b : ℕ}
-    (hleQ : inC ≤ outC) (hleK : keyC ≤ outC)
-    (hdm : ∀ m, m.length ≤ inC → (dummy κ m).length ≤ dumC)
+    (C : Finset (Fin 2)) (hleQ : inC ≤ outC) (hleK : keyC ≤ outC)
+    (hdm : (0 : Fin 2) ∉ C → ∀ m, m.length ≤ inC → (dummy κ m).length ≤ dumC)
     (hkey : ∀ ks ∈ (E.keyGen κ).eval.support, ks.1.length ≤ keyC ∧ ks.2.length ≤ keyC)
     (henc : ∀ pk m c, pk.length ≤ inC → m.length ≤ max inC dumC →
       c ∈ (E.encrypt κ pk m).eval.support → c.length ≤ outC)
     (hdec : ∀ sk c m, sk.length ≤ keyC → c.length ≤ inC →
       E.decrypt κ sk c = some m → m.length ≤ outC)
-    (C : Finset (Fin 2)) {α β State : Type}
+    {α β State : Type}
     (oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool)) (sO : State)
     {prog : ProbOracleComp (execSpec 2 PKEInput PKEOutput
       (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit)) α}
@@ -668,11 +717,11 @@ private theorem pkeSim_runFrom_fit (validMsg : ℕ → List Bool → Bool)
     (sS : (liftAdversary (pkeSim E κ C)).State)
     (hsS : ∀ p : List Bool × List Bool, sS = some p → p.1.length ≤ keyC ∧ p.2.length ≤ keyC)
     (sP : (corruptRouter C ((fpke validMsg dummy).toProtocol κ C)).State)
-    (hsP : PKEStateCostInv κ inC outC sP)
+    (hsP : PKEStateCostInv κ inC outC C sP)
     (post : α × (liftAdversary (pkeSim E κ C)).State → ProbOracleComp
       (execSpec 2 PKEInput PKEOutput (RoutedNetQ 2 PKEInput PKEBackQ)
         (RoutedNetR PKEOutput PKEBackR)) β)
-    (hpost : ∀ y sP', PKEStateCostInv κ inC outC sP' →
+    (hpost : ∀ y sP', PKEStateCostInv κ inC outC C sP' →
       RepliesFitOn (corruptRouter C ((fpke validMsg dummy).toProtocol κ C)) WordInterface.empty
         (WordInterface.exec pkePartyPort pkeIdealNetPort) b (3 * max outC dumC + 6) oracle
         (post y) sP' sO) :
@@ -684,7 +733,7 @@ private theorem pkeSim_runFrom_fit (validMsg : ℕ → List Bool → Bool)
   | liftBind op cont m _ ih =>
     have hm : m ≤ inC := le_trans (Nat.le_add_right m _) hk
     have hq : _ ≤ inC := le_trans (Nat.le_add_left _ m) hk
-    let hp q h := corruptRouter_fpke_handle validMsg dummy hleQ hdm C q hsP h
+    let hp q h := corruptRouter_fpke_handle validMsg dummy C hleQ hdm q hsP h
     rcases op with coin | q
     · change RepliesFitOn _ _ _ _ _ _ ((liftAdversary _).runFrom
         (ProbOracleComp.sample (ProbComp.unifFin coin) >>= cont) sS >>= post) sP sO
@@ -709,19 +758,20 @@ private theorem pkeSim_runFrom_fit (validMsg : ℕ → List Bool → Bool)
           exact congrArg (_ >>= ·) (funext fun res => by cases res <;> rfl),
           bind_assoc, pure_bind]
         exact RepliesFitOn.query_of_run_eq_pure _ sP sP' heq hr (ih _ hm sS hsS sP' hsP')
-      · exact pkeSim_deliver_fit validMsg dummy hleQ hleK hdm hkey henc hdec C nq hsS hsP oracle sO
+      · exact pkeSim_deliver_fit validMsg dummy C hleQ hleK hdm hkey henc hdec nq hsS hsP oracle sO
           (post := fun p => (liftAdversary (pkeSim E κ C)).runFrom (cont p.1) p.2 >>= post)
           fun sS' sP' hsS' hsP' => ih (.inr ()) hm sS' hsS' sP' hsP'
 
 /-- Minimal-hypothesis `Computational.ExecCap` for `fpke validMsg dummy` paired with `pkeSim E`
-against any `HasPolyRequestCost` environment `Z` (`#10521`). Requires only polynomial-time `dummy`
-and `E.IsPPT` (no `validMsg` computability, `dummy` validity/idempotence, `WordPKEScheme.Correct`,
-`Encryption.INDCCA2On`, `WordPKEScheme.OutputBounded`, or `Environment.IsPPT`). -/
+against any `HasPolyRequestCost` environment `Z` (`#10521`). Requires `E.IsPPT` and polynomial-time
+`dummy` only when `0 ∉ C` (no `validMsg` computability, `dummy` validity/idempotence,
+`WordPKEScheme.Correct`, `Encryption.INDCCA2On`, `WordPKEScheme.OutputBounded`, or
+`Environment.IsPPT`). -/
 theorem execCap_fpke_pkeSim_of_cost {validMsg : ℕ → List Bool → Bool}
-    {dummy : ℕ → List Bool → List Bool}
-    (hdummy : ComputableInPolyTime (fun p : ℕ × List Bool => dummy p.1 p.2)
+    {dummy : ℕ → List Bool → List Bool} (C : Finset (Fin 2))
+    (hdummy : (0 : Fin 2) ∉ C → ComputableInPolyTime (fun p : ℕ × List Bool => dummy p.1 p.2)
       (encProd encUnary encBits) encBits)
-    {E : WordPKEScheme} (hE : E.IsPPT) (C : Finset (Fin 2))
+    {E : WordPKEScheme} (hE : E.IsPPT)
     (Z : Environment 2 PKEInput PKEOutput
       (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit))
     (hCost : HasPolyRequestCost pkePartyPort pkeRealNetPort Z) :
@@ -731,50 +781,34 @@ theorem execCap_fpke_pkeSim_of_cost {validMsg : ℕ → List Bool → Bool}
       ((pkeSim_isReplyBounded E).liftRight (iL := WordInterface.net pkePartyPort)), ?_⟩
   obtain ⟨B, hB, hZ⟩ := hCost
   obtain ⟨cd, dd, hdm⟩ := dummy_length_bound hdummy
-  obtain ⟨ck, dk, hkey⟩ := hE.keyGen.length_le
-  obtain ⟨ce, de, henc⟩ := hE.encrypt.length_le
-  obtain ⟨cdec, ddec, hdec⟩ := hE.decrypt.polyBounded_length.exists_le
+  obtain ⟨_, outB, houtB, hbd⟩ := pkeScheme_length_bounds hE
   let qm (e : EnvParam) := B (e.secParam, e.aux)
-  let km (e : EnvParam) := ck * (e.secParam + 1) ^ dk
   let dm (e : EnvParam) := cd * (2 * e.secParam + qm e + 2) ^ dd
-  let om (e : EnvParam) := qm e + km e +
-    ce * (2 * e.secParam + 2 * qm e + max (qm e) (dm e) + 3) ^ de +
-    cdec * (2 * e.secParam + 2 * km e + qm e + 3) ^ ddec
-  refine ⟨fun e => 3 * max (om e) (dm e) + 6, by realize_ppt [om, dm, km, qm],
+  let om (e : EnvParam) := outB (e.secParam, qm e, max (qm e) (dm e))
+  refine ⟨fun e => 3 * max (om e) (dm e) + 6, by realize_ppt [om, dm, qm],
     fun e _ oracle sO s0 hs0 => ?_⟩
   dsimp only [absorbAdversary, Machine.link, liftAdversary, Machine.liftRight, pkeSim]
   rw [ProbOracleComp.sample_pure, pure_bind, map_eq_bind_pure_comp]
-  have h1 {a b c d : ℕ} : a ≤ a + b + c + d ∧ b ≤ a + b + c + d ∧ c ≤ a + b + c + d ∧
-      d ≤ a + b + c + d := ⟨by omega, by omega, by omega, by omega⟩
-  have hmp {c d x y z : ℕ} (hz : c * y ^ d ≤ z) (h : x ≤ y) :=
-    (Nat.mul_le_mul_left c (Nat.pow_le_pow_left h d)).trans hz
-  exact pkeSim_runFrom_fit validMsg dummy (inC := qm e) (keyC := km e) (outC := om e) (dumC := dm e)
-    h1.1 h1.2.1 (fun m hm => hdm e.secParam m _ hm)
-    (fun ks hks => by
-      have hk := hkey e.secParam ks hks
-      enc_len [km, encUnary_apply, List.length_replicate] at hk ⊢)
-    (fun pk m c hpk hm hc => (henc (e.secParam, pk, m) c hc).trans <| hmp h1.2.2.1
-      (by enc_len [encKeyedInput, encUnary_apply, List.length_replicate]))
-    (fun sk c m hsk hc hd => (Nat.le_of_succ_le (by
-      simpa [hd, encOption] using hdec (e.secParam, sk, c))).trans <| hmp h1.2.2.2 (by omega))
-    C oracle sO le_rfl (hZ e.secParam e.aux) none (fun _ h => nomatch h) s0
+  obtain ⟨hleQ, hleK, hkey, henc, hdec⟩ := hbd e.secParam (qm e) (max (qm e) (dm e))
+  exact pkeSim_runFrom_fit validMsg dummy C hleQ hleK (fun h0 m hm => hdm h0 e.secParam m _ hm)
+    hkey henc hdec oracle sO le_rfl (hZ e.secParam e.aux) none (fun _ h => nomatch h) s0
     (pkeStateCostInv_init validMsg dummy e.secParam C _ _ hs0) (fun p => pure p.1)
     fun _ _ _ => .pure _ _ _
 
 /-- Minimal-hypothesis `Computational.ExecCap` for `fpke validMsg dummy` paired with
 `compSim (pkeSim E) A` for any strict-PPT `AdversaryRequestCostBounded` adversary `A` and
-`HasPolyRequestCost` environment `Z` (`#10521`, `#5293`). Reuses
-`Computational.adversaryCap_compSim` with `pkeSim_isReplyBounded` and reduces `ProtocolCap` to
-`execCap_fpke_pkeSim_of_cost` via `absorbAdversary_compSim`. -/
+`HasPolyRequestCost` environment `Z` (`#10521`, `#5293`). Requires polynomial-time `dummy` only when
+`0 ∉ C`. Reuses `Computational.adversaryCap_compSim` with `pkeSim_isReplyBounded` and reduces
+`ProtocolCap` to `execCap_fpke_pkeSim_of_cost` via `absorbAdversary_compSim`. -/
 theorem execCap_fpke_compSim_pkeSim_of_cost {validMsg : ℕ → List Bool → Bool}
-    {dummy : ℕ → List Bool → List Bool}
-    (hdummy : ComputableInPolyTime (fun p : ℕ × List Bool => dummy p.1 p.2)
+    {dummy : ℕ → List Bool → List Bool} (C : Finset (Fin 2))
+    (hdummy : (0 : Fin 2) ∉ C → ComputableInPolyTime (fun p : ℕ × List Bool => dummy p.1 p.2)
       (encProd encUnary encBits) encBits)
     {E : WordPKEScheme} (hE : E.IsPPT) {Q R : Type} {control : WordPort Q R}
     {A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R}
     (hA : A.IsPPT pkeRealNetPort control)
     (hAcost : AdversaryRequestCostBounded pkeRealNetPort control A)
-    (C : Finset (Fin 2)) (Z : Environment 2 PKEInput PKEOutput Q R)
+    (Z : Environment 2 PKEInput PKEOutput Q R)
     (hCost : HasPolyRequestCost pkePartyPort control Z) :
     Computational.ExecCap pkePartyPort pkeBackPort control (fpke validMsg dummy).toProtocol
       (compSim (pkeSim E) A) C Z := by
@@ -782,29 +816,161 @@ theorem execCap_fpke_compSim_pkeSim_of_cost {validMsg : ℕ → List Bool → Bo
     ((hA.liftAdversary (party := pkePartyPort)).replyCapOn_of_cost C Z hCost), ?_⟩
   change Computational.ReplyCap _ _ _ _ _ (absorbAdversary C (compSim (pkeSim E) A) Z)
   rw [absorbAdversary_compSim]
-  exact (execCap_fpke_pkeSim_of_cost hdummy hE C (absorbAdversary C A Z)
+  exact (execCap_fpke_pkeSim_of_cost C hdummy hE (absorbAdversary C A Z)
     (hasPolyRequestCost_absorbAdversary pkePartyPort pkeRealNetPort control hAcost C Z hCost)).2
 
-/-- Real-side `Computational.ExecCap` for `pkeProtocol E` paired with any strict-PPT
-`AdversaryRequestCostBounded` adversary `A` and `HasPolyRequestCost` environment `Z` (`#10521`,
-`#5293`). Reuses `pkeProtocol_isPPT` and `Machine.IsPPTFamily.replyCapOn_of_cost` directly (taking
-`hvalid` alongside `hE`, with no `WordPKEScheme.OutputBounded`, `WordPKEScheme.Correct`,
-`Encryption.INDCCA2On`, or `Environment.IsPPT` hypotheses). -/
+private structure RealPKEStateCostInv (inC keyC outC : ℕ) (s : RealPKEState) : Prop where
+  keys_le : ∀ ks, s.keys = some ks → ks.1.length ≤ keyC ∧ ks.2.length ≤ keyC
+  p0_le : ∀ p0, s.pending0 = some p0 → match p0 with
+    | .keyGen ks => ks.1.length ≤ keyC ∧ ks.2.length ≤ keyC
+    | .decrypt c => c.length ≤ inC
+  r0_le : ∀ c, s.ready0 = some (.decrypt c) → c.length ≤ inC
+  p1_le : ∀ c, s.pending1 = some c → c.length ≤ outC
+  r1_le : ∀ o, s.ready1 = some o → PKEOutBounded outC o
+
+private theorem realPKE_party_costInv {E : WordPKEScheme} {κ inC keyC outC : ℕ}
+    (hleK : keyC ≤ outC)
+    (hkey : ∀ ks ∈ (E.keyGen κ).eval.support, ks.1.length ≤ keyC ∧ ks.2.length ≤ keyC)
+    (henc : ∀ pk m c, pk.length ≤ inC → m.length ≤ inC →
+      c ∈ (E.encrypt κ pk m).eval.support → c.length ≤ outC)
+    (hdec : ∀ sk c m, sk.length ≤ keyC → c.length ≤ inC →
+      E.decrypt κ sk c = some m → m.length ≤ outC)
+    (C : Finset (Fin 2)) (i : Fin 2) (x : PKEInput) {s : RealPKEState}
+    (hs : RealPKEStateCostInv inC keyC outC s) (hx : (pkePartyPort.query (i, x)).length ≤ inC)
+    {y : Option PKEOutput × RealPKEState}
+    (hy : y ∈ (Machine.closeEval (((pkeProtocol E κ C).handle (.inl (i, x))).run s)).support) :
+    (pkePartyPort.reply y.1).length ≤ outC + 4 ∧ RealPKEStateCostInv inC keyC outC y.2 := by
+  have hqx := length_pkePartyInput_le hx
+  have hnone : (pkePartyPort.reply none).length ≤ outC + 4 :=
+    length_pkePartyReply_le fun _ h => nomatch h
+  have hnoop (h : y ∈ (Machine.closeEval (pure (none, s))).support) :
+      (pkePartyPort.reply y.1).length ≤ outC + 4 ∧ RealPKEStateCostInv inC keyC outC y.2 :=
+    ((PMF.mem_support_pure_iff _ _).mp h).symm ▸ ⟨hnone, hs⟩
+  by_cases hi : i = 0 <;> rcases x with _ | ⟨pk', m⟩ | c | _ <;>
+    simp only [pkeProtocol, hi, ↓reduceIte, StateT.run] at hy <;> try exact hnoop hy
+  · split_ifs at hy <;> try exact hnoop hy
+    supp_cases hy [Machine.closeEval_bind, Machine.closeEval_sample, Machine.closeEval_pure]
+      with ⟨ks, hks, rfl⟩
+    exact ⟨hnone, { hs with p0_le := fun _ h => Option.some.inj h ▸ hkey ks hks }⟩
+  · split_ifs at hy <;> try exact hnoop hy
+    supp_cases hy [Machine.closeEval_pure]
+    exact ⟨hnone, { hs with p0_le := fun _ h => Option.some.inj h ▸ hqx }⟩
+  · rcases hr0 : s.ready0 with _ | _ | c <;> simp only [hr0] at hy <;> try exact hnoop hy
+    · supp_cases hy [Machine.closeEval_pure]
+      refine ⟨length_pkePartyReply_le fun _ ho => ?_, hs⟩
+      rcases hks : s.keys with _ | ks <;> simp only [hks, Option.map_none, Option.map_some] at ho
+      · cases ho
+      · exact Option.some.inj ho ▸ (hs.keys_le ks hks).1.trans hleK
+    · rcases hks : s.keys with _ | ⟨_, sk⟩ <;> simp only [hks] at hy <;> try exact hnoop hy
+      supp_cases hy [Machine.closeEval_pure]
+      refine ⟨length_pkePartyReply_le fun _ ho => ?_, hs⟩
+      rw [← Option.some.inj ho]
+      rcases hd : E.decrypt κ sk c with _ | m
+      exacts [trivial, hdec sk c m (hs.keys_le _ hks).2 (hs.r0_le c hr0) hd]
+  · split_ifs at hy <;> try exact hnoop hy
+    supp_cases hy [Machine.closeEval_bind, Machine.closeEval_sample, Machine.closeEval_pure]
+      with ⟨c, hc, rfl⟩
+    exact ⟨hnone, { hs with p1_le := fun _ h => Option.some.inj h ▸ henc pk' m c hqx.1 hqx.2 hc }⟩
+  · supp_cases hy [Machine.closeEval_pure]
+    exact ⟨length_pkePartyReply_le fun o ho => by simpa [PKEOutBounded] using hs.r1_le o ho, hs⟩
+
+private theorem repliesFitOn_pkeProtocol_of_cost {E : WordPKEScheme} {κ inC keyC outC b : ℕ}
+    (hleK : keyC ≤ outC)
+    (hkey : ∀ ks ∈ (E.keyGen κ).eval.support, ks.1.length ≤ keyC ∧ ks.2.length ≤ keyC)
+    (henc : ∀ pk m c, pk.length ≤ inC → m.length ≤ inC →
+      c ∈ (E.encrypt κ pk m).eval.support → c.length ≤ outC)
+    (hdec : ∀ sk c m, sk.length ≤ keyC → c.length ≤ inC →
+      E.decrypt κ sk c = some m → m.length ≤ outC)
+    (C : Finset (Fin 2)) {α State : Type}
+    (oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool)) (sO : State)
+    {prog : ProbOracleComp (execSpec 2 PKEInput PKEOutput
+      (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit)) α}
+    {k : ℕ} (hk : k ≤ inC)
+    (hprog : OracleComp.IsCostBounded (WordInterface.exec pkePartyPort pkeRealNetPort).requestCost
+      prog k)
+    {s : (corruptRouter C (pkeProtocol E κ C)).State}
+    (hs : RealPKEStateCostInv inC keyC outC s) :
+    RepliesFitOn (corruptRouter C (pkeProtocol E κ C)) WordInterface.empty
+      (WordInterface.exec pkePartyPort pkeRealNetPort) b (outC + 5) oracle prog s sO := by
+  induction hprog generalizing s with
+  | pure a _ => exact .pure a s sO
+  | liftBind op cont m _ ih =>
+    have hm : m ≤ inC := le_trans (Nat.le_add_right m _) hk
+    rcases op with _ | q
+    · exact .coin fun u => ih u hm hs
+    · have hq : ((WordInterface.exec pkePartyPort pkeRealNetPort).request q).length ≤ inC :=
+        Nat.le_of_succ_le (le_trans (Nat.le_add_left _ m) hk)
+      have hstep (y) (hy : y ∈ (Machine.closeEval
+          (((corruptRouter C (pkeProtocol E κ C)).handle q).run s)).support) :
+          ((WordInterface.exec pkePartyPort pkeRealNetPort).reply q y.1).length ≤ outC + 5 ∧
+            RealPKEStateCostInv inC keyC outC y.2 := by
+        rcases q with ⟨i, req⟩ | ⟨i, req⟩ | nq
+        · by_cases hi : i ∈ C
+          · supp_cases hy [corruptRouter_handle_inl_of_mem C _ hi, StateT.run_pure,
+              Machine.closeEval_pure]
+            exact ⟨Nat.zero_le _, hs⟩
+          · rw [corruptRouter_handle_inl_of_notMem C _ hi] at hy
+            have hp := realPKE_party_costInv hleK hkey henc hdec C i req hs hq hy
+            exact ⟨hp.1.trans (Nat.le_succ _), hp.2⟩
+        · by_cases hi : i ∈ C
+          · rw [corruptRouter_handle_inr_inl_of_mem C _ hi] at hy
+            change y ∈ (Machine.closeEval (((pkeProtocol E κ C).handle (.inl (i, req))).run s >>=
+              fun z => pure (Sum.inl z.1, z.2))).support at hy
+            supp_cases hy [Machine.closeEval_bind, Machine.closeEval_pure] with ⟨z, hz, rfl⟩
+            have hp := realPKE_party_costInv hleK hkey henc hdec C i req hs
+              ((Nat.le_succ _).trans hq) hz
+            exact ⟨Nat.succ_le_succ hp.1, hp.2⟩
+          · supp_cases hy [corruptRouter_handle_inr_inl_of_notMem C _ hi, StateT.run_pure,
+              Machine.closeEval_pure]
+            exact ⟨show 1 ≤ outC + 5 by omega, hs⟩
+        · change y ∈ (Machine.closeEval (((pkeProtocol E κ C).handle (.inr nq)).run s >>=
+            fun z => pure (Sum.inr z.1, z.2))).support at hy
+          supp_cases hy [Machine.closeEval_bind, Machine.closeEval_pure] with ⟨z, hz, rfl⟩
+          refine ⟨show 1 ≤ outC + 5 by omega, ?_⟩
+          cases nq with
+          | deliver0 =>
+            rcases hp : s.pending0 with _ | (ks | c) <;>
+              supp_cases hz [pkeProtocol, StateT.run, hp, Machine.closeEval_pure]
+            · exact hs
+            · exact ⟨fun _ h => Option.some.inj h ▸ hs.p0_le _ hp, by rintro _ ⟨⟩, by rintro _ ⟨⟩,
+                hs.p1_le, hs.r1_le⟩
+            · exact ⟨hs.keys_le, by rintro _ ⟨⟩, fun _ h =>
+                RealReady0.decrypt.inj (Option.some.inj h) ▸ hs.p0_le _ hp, hs.p1_le, hs.r1_le⟩
+          | deliver1 =>
+            rcases hp : s.pending1 with _ | c <;>
+              supp_cases hz [pkeProtocol, StateT.run, hp, Machine.closeEval_pure]
+            · exact hs
+            · exact ⟨hs.keys_le, hs.p0_le, hs.r0_le, by rintro _ ⟨⟩,
+                fun _ h => Option.some.inj h ▸ hs.p1_le c hp⟩
+      refine .query (fun x hx => ?_) (fun x hx => ?_) <;>
+        supp_cases hx [runWith_lowerWith_empty] with ⟨y, hy, rfl⟩
+      exacts [(hstep y hy).1, ih y.1 hm (hstep y hy).2]
+
+/-- Minimal-hypothesis real-side `Computational.ExecCap` for `pkeProtocol E` paired with any
+strict-PPT `AdversaryRequestCostBounded` adversary `A` and `HasPolyRequestCost` environment `Z`
+(`#10521`, `#5293`). Proved via a direct `RealPKEState` length invariant from `hE` alone (no
+`WordPKEScheme.validMsg` or `WordPKEScheme.dummy` computability, `WordPKEScheme.OutputBounded`,
+`WordPKEScheme.Correct`, `Encryption.INDCCA2On`, or `Environment.IsPPT` hypotheses). -/
 theorem execCap_pkeProtocol_of_cost {E : WordPKEScheme} (hE : E.IsPPT)
-    (hvalid : ComputableInPolyTime (fun p : ℕ × List Bool => E.validMsg p.1 p.2)
-      (encProd encUnary encBits) encBool)
     {Q R : Type} {control : WordPort Q R}
     {A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R}
     (hA : A.IsPPT pkeRealNetPort control)
     (hAcost : AdversaryRequestCostBounded pkeRealNetPort control A)
     (C : Finset (Fin 2)) (Z : Environment 2 PKEInput PKEOutput Q R)
     (hCost : HasPolyRequestCost pkePartyPort control Z) :
-    Computational.ExecCap pkePartyPort pkeNetPort control (pkeProtocol E) A C Z :=
-  ⟨(hA.liftAdversary (party := pkePartyPort)).replyCapOn_of_cost C Z hCost,
-    ((pkeProtocol_isPPT hE hvalid).corruptRouter
-      (WordPort.computable_partyIndex pkeInputPort)).replyCapOn_of_cost C
-      (absorbAdversary C A Z)
-      (hasPolyRequestCost_absorbAdversary pkePartyPort pkeRealNetPort control hAcost C Z hCost)⟩
+    Computational.ExecCap pkePartyPort pkeNetPort control (pkeProtocol E) A C Z := by
+  refine ⟨(hA.liftAdversary (party := pkePartyPort)).replyCapOn_of_cost C Z hCost, ?_⟩
+  obtain ⟨B, hB, hAbs⟩ := hasPolyRequestCost_absorbAdversary pkePartyPort pkeRealNetPort control
+    hAcost C Z hCost
+  obtain ⟨_, outB, houtB, hbd⟩ := pkeScheme_length_bounds hE
+  let qm (e : EnvParam) := B (e.secParam, e.aux)
+  refine ⟨fun e => outB (e.secParam, qm e, qm e) + 5, by realize_ppt [qm],
+    fun e _ oracle sO s0 hs0 => ?_⟩
+  supp_cases hs0 [corruptRouter, pkeProtocol, ProbComp.eval_pure]
+  obtain ⟨_, hleK, hkey, henc, hdec⟩ := hbd e.secParam (qm e) (qm e)
+  exact repliesFitOn_pkeProtocol_of_cost hleK hkey henc hdec C oracle sO le_rfl
+    (hAbs e.secParam e.aux)
+    ⟨by rintro _ ⟨⟩, by rintro _ ⟨⟩, by rintro _ ⟨⟩, by rintro _ ⟨⟩, by rintro _ ⟨⟩⟩
 
 /-! ### 4. Hardened asymptotic `Profile.execCut` witnesses and emulation -/
 
@@ -843,9 +1009,9 @@ theorem witness_pkeProtocol_execCut_dummy {E : WordPKEScheme}
   have hD := pkeExecCutSource_eligible_dummy
   have w := witness_pkeProtocol hPPT hLeak hCorr hCCA pkeRealNetPort _ ⟨hD.1, trivial⟩
   refine ⟨⟨pkeSim_isPPT hPPT, trivial⟩,
-    fun C Z hZ => ⟨hZ.1, execCap_fpke_pkeSim_of_cost hLeak.dummy hPPT C Z hZ.2⟩,
+    fun C Z hZ => ⟨hZ.1, execCap_fpke_pkeSim_of_cost C (fun _ => hLeak.dummy) hPPT Z hZ.2⟩,
     fun C Z hZ => (w.close C Z ⟨hZ.1, fun _ =>
-      execCap_pkeProtocol_of_cost hPPT hLeak.validMsg hD.1 hD.2 C Z hZ.2⟩).trans
+      execCap_pkeProtocol_of_cost hPPT hD.1 hD.2 C Z hZ.2⟩).trans
         (Computational.Close.of_eval_eq fun κ z => by rw [exec_compSim_pkeSim_dummy])⟩
 
 /-- Library construction advancing `#10521` (not unrestricted `Computational.Realizes`,
@@ -866,9 +1032,9 @@ theorem witness_pkeProtocol_execCut {E : WordPKEScheme}
   (witness_pkeProtocol hPPT hLeak hCorr hCCA control A ⟨hA.1, trivial⟩).mono
     (fun h => ⟨h.1, trivial⟩)
     (fun C Z hZ => ⟨hZ.1, fun _ =>
-      execCap_pkeProtocol_of_cost hPPT hLeak.validMsg hA.1 hA.2 C Z hZ.2⟩)
+      execCap_pkeProtocol_of_cost hPPT hA.1 hA.2 C Z hZ.2⟩)
     (fun C Z hZ _ => ⟨hZ.1,
-      execCap_fpke_compSim_pkeSim_of_cost hLeak.dummy hPPT hA.1 hA.2 C Z hZ.2⟩)
+      execCap_fpke_compSim_pkeSim_of_cost C (fun _ => hLeak.dummy) hPPT hA.1 hA.2 Z hZ.2⟩)
 
 /-- Library construction advancing `#10521` (same model boundary as `witness_pkeProtocol_execCut`;
 not unrestricted `Computational.Realizes`, `Computational.BoundedEmulation`, or ITM UC
@@ -956,9 +1122,9 @@ theorem witness_cramerShoup_execCut {F : DecodablePrimeOrderGroupFamily}
   (witness_cramerShoup hH hd hkeyLen hDDH hCR control A ⟨hA.1, trivial⟩).mono
     (fun h => ⟨h.1, trivial⟩)
     (fun C Z hZ => ⟨hZ.1, fun _ =>
-      execCap_pkeProtocol_of_cost hPPT hLeak.validMsg hA.1 hA.2 C Z hZ.2⟩)
+      execCap_pkeProtocol_of_cost hPPT hA.1 hA.2 C Z hZ.2⟩)
     (fun C Z hZ _ => ⟨hZ.1,
-      execCap_fpke_compSim_pkeSim_of_cost hLeak.dummy hPPT hA.1 hA.2 C Z hZ.2⟩)
+      execCap_fpke_compSim_pkeSim_of_cost C (fun _ => hLeak.dummy) hPPT hA.1 hA.2 Z hZ.2⟩)
 
 /-- Library construction advancing `#10521` (same model boundary as `witness_cramerShoup_execCut`):
 `Computational.EmulatesOn` for multiplicative Cramer-Shoup over an arbitrary
@@ -1008,12 +1174,11 @@ profile wrapping `pkeExecCutTarget validMsg dummy control`. -/
     (pkeExecCutTarget validMsg dummy control) minCap
 
 /-- Unconditional `0`-error concrete witness pairing `dummyAdversary` directly with `pkeSim E`
-whenever the decryptor is corrupted (`0 ∈ C`), requiring only `E.IsPPT` and polynomial-time
-`E.dummy` (under `pkeProtocol E`'s sealed-key corruption model; `#10521`, `#5293`, `#8377`). -/
+whenever the decryptor is corrupted (`0 ∈ C`), requiring only `E.IsPPT` (no `E.validMsg` or
+`E.dummy` computability, since `0 ∈ C` fixes `PKEState.decryptorCorrupt = true` on every reachable
+`fpke` state; under `pkeProtocol E`'s sealed-key corruption model; `#10521`, `#5293`, `#8377`). -/
 theorem concreteWitness_pkeProtocol_corruptDecryptor_execCut_dummy (E : WordPKEScheme)
     (hPPT : E.IsPPT)
-    (hdum : ComputableInPolyTime (fun p : ℕ × List Bool => E.dummy p.1 p.2)
-      (encProd encUnary encBits) encBits)
     {minCap₁ minCap₂ : ℕ → ℕ} (hmin : ∀ κ, minCap₂ κ ≤ minCap₁ κ) :
     Computational.ConcreteWitness
       (pkeExecCutCorruptConcreteSource pkeRealNetPort minCap₁)
@@ -1022,7 +1187,7 @@ theorem concreteWitness_pkeProtocol_corruptDecryptor_execCut_dummy (E : WordPKES
       (dummyAdversary 2 (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit)) (pkeSim E)
       (fun _ b => b) (fun _ _ => 0) where
   eligible := ⟨pkeSim_isPPT hPPT, trivial⟩
-  carry _ _ C Z _ h := ⟨execCap_fpke_pkeSim_of_cost hdum hPPT C Z h.2.1,
+  carry _ _ C Z _ h := ⟨execCap_fpke_pkeSim_of_cost C (fun h0 => absurd h.1 h0) hPPT Z h.2.1,
     (hmin _).trans h.2.2.1, h.2.2.2⟩
   bound κ b C Z draw h := by
     simpa only [exec_compSim_pkeSim_dummy] using
@@ -1031,12 +1196,10 @@ theorem concreteWitness_pkeProtocol_corruptDecryptor_execCut_dummy (E : WordPKES
         h.1 draw (fun _ (_ : Computational.RuntimeBudget) _ => True) κ b Z trivial
 
 /-- Unconditional `0`-error concrete witness pairing any `pkeExecCutSource`-eligible adversary `A`
-with `compSim (pkeSim E) A` whenever `0 ∈ C`, requiring only `E.IsPPT` and polynomial-time
-`E.dummy` (under `pkeProtocol E`'s sealed-key corruption model; `#10521`, `#5293`, `#8377`). -/
+with `compSim (pkeSim E) A` whenever `0 ∈ C`, requiring only `E.IsPPT` (no `E.validMsg` or `E.dummy`
+computability; under `pkeProtocol E`'s sealed-key corruption model; `#10521`, `#5293`, `#8377`). -/
 theorem concreteWitness_pkeProtocol_corruptDecryptor_execCut (E : WordPKEScheme)
     (hPPT : E.IsPPT)
-    (hdum : ComputableInPolyTime (fun p : ℕ × List Bool => E.dummy p.1 p.2)
-      (encProd encUnary encBits) encBits)
     {Q R : Type} (control : WordPort Q R)
     (A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R)
     (hA : (pkeExecCutSource control).Eligible control A)
@@ -1047,18 +1210,18 @@ theorem concreteWitness_pkeProtocol_corruptDecryptor_execCut (E : WordPKEScheme)
       (pkeProtocol E) (fpke E.validMsg E.dummy).toProtocol A (compSim (pkeSim E) A)
       (fun _ b => b) (fun _ _ => 0) where
   eligible := ⟨compSim_pkeSim_isPPT hPPT hA.1, trivial⟩
-  carry _ _ C Z _ h := ⟨execCap_fpke_compSim_pkeSim_of_cost hdum hPPT hA.1 hA.2 C Z h.2.1,
-    (hmin _).trans h.2.2.1, h.2.2.2⟩
+  carry _ _ C Z _ h :=
+    ⟨execCap_fpke_compSim_pkeSim_of_cost C (fun h0 => absurd h.1 h0) hPPT hA.1 hA.2 Z h.2.1,
+      (hmin _).trans h.2.2.1, h.2.2.2⟩
   bound κ b _ Z draw h :=
     pkeProtocol_corruptDecryptor_indistinguishableWithin E A h.1 draw
       (fun _ (_ : Computational.RuntimeBudget) _ => True) κ b Z trivial
 
-/-- Unconditional `0`-error `Computational.ConcreteEmulates` whenever `0 ∈ C` (under
-`pkeProtocol E`'s sealed-key corruption model; `#10521`, `#5293`, `#8377`). -/
+/-- Unconditional `0`-error `Computational.ConcreteEmulates` whenever `0 ∈ C`, requiring only
+`E.IsPPT` (no `E.validMsg` or `E.dummy` computability; under `pkeProtocol E`'s sealed-key corruption
+model; `#10521`, `#5293`, `#8377`). -/
 theorem concreteEmulates_pkeProtocol_corruptDecryptor_execCut (E : WordPKEScheme)
     (hPPT : E.IsPPT)
-    (hdum : ComputableInPolyTime (fun p : ℕ × List Bool => E.dummy p.1 p.2)
-      (encProd encUnary encBits) encBits)
     {Q R : Type} (control : WordPort Q R)
     {minCap₁ minCap₂ : ℕ → ℕ} (hmin : ∀ κ, minCap₂ κ ≤ minCap₁ κ) :
     Computational.ConcreteEmulates
@@ -1067,7 +1230,7 @@ theorem concreteEmulates_pkeProtocol_corruptDecryptor_execCut (E : WordPKEScheme
       (pkeProtocol E) (fpke E.validMsg E.dummy).toProtocol
       (fun _ b => b) (fun _ _ => 0) :=
   fun A hA => ⟨compSim (pkeSim E) A,
-    concreteWitness_pkeProtocol_corruptDecryptor_execCut E hPPT hdum control A hA hmin⟩
+    concreteWitness_pkeProtocol_corruptDecryptor_execCut E hPPT control A hA hmin⟩
 
 /-- Library construction (`#5293`, `#8377`, `#10521`): conditional saved-coin concrete source
 profile combining `pkeExecCutSource control` with `PKESavedCoinWithin`. For `0 ∉ C`,
@@ -1083,7 +1246,8 @@ profile combining `pkeExecCutSource control` with `PKESavedCoinWithin`. For `0 �
       PKESavedCoinWithin E C A draw WithinCCA mapRes hops κ r Z
 
 /-- Library construction (`#10521`): concrete target profile enforcing `pkeExecCutTarget.Tests`
-(including `Environment.IsPPT` and ideal-side `Computational.ExecCap`) at every `(κ, r)`. -/
+(including `Environment.IsPPT` and ideal-side `Computational.ExecCap`), discarding the security
+parameter `κ`, resource index `r : UCRes`, and auxiliary-input sampler `draw`. -/
 @[expose] def pkeExecCutIdealConcreteTarget (validMsg : ℕ → List Bool → Bool)
     (dummy : ℕ → List Bool → List Bool) {Q R : Type} (control : WordPort Q R)
     (UCRes : Type*) :
@@ -1096,10 +1260,16 @@ profile combining `pkeExecCutSource control` with `PKESavedCoinWithin`. For `0 �
 `#8377`, `#10521`): `ConcreteWitness` pairing `dummyAdversary` directly with `pkeSim E` across all
 static corruption sets `C ⊆ Fin 2` with error `dyadicSize (hops κ r) * εCCA κ (mapRes κ r)`
 (tightened to `0` for `0 ∈ C` by `concreteWitness_pkeProtocol_corruptDecryptor_execCut_dummy`).
-Inherits `PKESavedCoinWithin`'s `pkeSim`-dependent `RepliesFitOn` and `WithinCCA` premises when
-`0 ∉ C`. -/
-theorem concreteWitness_pkeProtocol_execCut_dummy {E : WordPKEScheme}
-    (hPPT : E.IsPPT) (hLeak : E.LeakagePPT) (hCorr : E.Correct)
+Requires no `E.validMsg` computability. Inherits `PKESavedCoinWithin`'s `pkeSim`-dependent
+`RepliesFitOn` and `WithinCCA` premises when `0 ∉ C`, and targets `pkeExecCutIdealConcreteTarget`
+(which drops `UCRes` and `draw`). -/
+theorem concreteWitness_pkeProtocol_execCut_dummy_of_reduction_within {E : WordPKEScheme}
+    (hPPT : E.IsPPT)
+    (hdum : ComputableInPolyTime (fun p : ℕ × List Bool => E.dummy p.1 p.2)
+      (encProd encUnary encBits) encBits)
+    (hdummyValid : ∀ κ m, E.validMsg κ m = true → E.validMsg κ (E.dummy κ m) = true)
+    (hdummyIdem : ∀ κ m, E.validMsg κ m = true → E.dummy κ (E.dummy κ m) = E.dummy κ m)
+    (hCorr : E.Correct)
     {Res UCRes : Type*} {WithinCCA : ℕ → Res → Encryption.WordCCA2Adversary → Prop}
     {εCCA : ℕ → Res → ℝ≥0}
     (hCCA : Game.IndistinguishableWithin
@@ -1116,10 +1286,10 @@ theorem concreteWitness_pkeProtocol_execCut_dummy {E : WordPKEScheme}
       (dummyAdversary 2 (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit)) (pkeSim E)
       (fun _ r => r) (fun κ r => dyadicSize (hops κ r) * εCCA κ (mapRes κ r)) where
   eligible := ⟨pkeSim_isPPT hPPT, trivial⟩
-  carry _ _ C Z _ h := ⟨h.1.1, execCap_fpke_pkeSim_of_cost hLeak.dummy hPPT C Z h.1.2⟩
+  carry _ _ C Z _ h := ⟨h.1.1, execCap_fpke_pkeSim_of_cost C (fun _ => hdum) hPPT Z h.1.2⟩
   bound κ r C Z draw h := by
-    have hle := pkeProtocol_indistinguishableWithin_of_reduction_within hLeak.dummy_valid
-      hLeak.dummy_idem hCorr
+    have hle := pkeProtocol_indistinguishableWithin_of_reduction_within hdummyValid
+      hdummyIdem hCorr
       (dummyAdversary 2 (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit))
       C draw hCCA mapRes hops κ r Z h.2
     simp only [exec_compSim_pkeSim_dummy] at hle
@@ -1131,9 +1301,16 @@ theorem concreteWitness_pkeProtocol_execCut_dummy {E : WordPKEScheme}
 /-- Conditional algebraic transfer step (not a standalone concrete security theorem; `#5293`,
 `#8377`, `#10521`): `ConcreteWitness` pairing any `pkeExecCutSource`-eligible adversary `A` with
 `compSim (pkeSim E) A` across all `C ⊆ Fin 2` with error
-`dyadicSize (hops κ r) * εCCA κ (mapRes κ r)`. Inherits `PKESavedCoinWithin` when `0 ∉ C`. -/
-theorem concreteWitness_pkeProtocol_execCut {E : WordPKEScheme}
-    (hPPT : E.IsPPT) (hLeak : E.LeakagePPT) (hCorr : E.Correct)
+`dyadicSize (hops κ r) * εCCA κ (mapRes κ r)`. Requires no `E.validMsg` computability. Inherits
+`PKESavedCoinWithin` when `0 ∉ C`, and targets `pkeExecCutIdealConcreteTarget` (which drops `UCRes`
+and `draw`). -/
+theorem concreteWitness_pkeProtocol_execCut_of_reduction_within {E : WordPKEScheme}
+    (hPPT : E.IsPPT)
+    (hdum : ComputableInPolyTime (fun p : ℕ × List Bool => E.dummy p.1 p.2)
+      (encProd encUnary encBits) encBits)
+    (hdummyValid : ∀ κ m, E.validMsg κ m = true → E.validMsg κ (E.dummy κ m) = true)
+    (hdummyIdem : ∀ κ m, E.validMsg κ m = true → E.dummy κ (E.dummy κ m) = E.dummy κ m)
+    (hCorr : E.Correct)
     {Q R : Type} (control : WordPort Q R)
     (A : ExecAdversary 2 PKEInput PKEOutput PKENetQ Unit Q R)
     (hA : (pkeExecCutSource control).Eligible control A)
@@ -1153,18 +1330,24 @@ theorem concreteWitness_pkeProtocol_execCut {E : WordPKEScheme}
       (fun _ r => r) (fun κ r => dyadicSize (hops κ r) * εCCA κ (mapRes κ r)) where
   eligible := ⟨compSim_pkeSim_isPPT hPPT hA.1, trivial⟩
   carry _ _ C Z _ h :=
-    ⟨h.1.1, execCap_fpke_compSim_pkeSim_of_cost hLeak.dummy hPPT hA.1 hA.2 C Z h.1.2⟩
+    ⟨h.1.1, execCap_fpke_compSim_pkeSim_of_cost C (fun _ => hdum) hPPT hA.1 hA.2 Z h.1.2⟩
   bound κ r C Z draw h :=
-    (pkeProtocol_indistinguishableWithin_of_reduction_within hLeak.dummy_valid hLeak.dummy_idem
+    (pkeProtocol_indistinguishableWithin_of_reduction_within hdummyValid hdummyIdem
       hCorr A C draw hCCA mapRes hops κ r Z h.2).trans (by
         split_ifs
         · exact zero_le
         · exact le_rfl)
 
-/-- Conditional algebraic transfer step (same caveat as `concreteWitness_pkeProtocol_execCut`):
-`Computational.ConcreteEmulates` into `pkeExecCutIdealConcreteTarget`. -/
-theorem concreteEmulates_pkeProtocol_execCut {E : WordPKEScheme}
-    (hPPT : E.IsPPT) (hLeak : E.LeakagePPT) (hCorr : E.Correct)
+/-- Conditional algebraic transfer step (same caveat as
+`concreteWitness_pkeProtocol_execCut_of_reduction_within`): `Computational.ConcreteEmulates` into
+`pkeExecCutIdealConcreteTarget`, without requiring `E.validMsg` computability. -/
+theorem concreteEmulates_pkeProtocol_execCut_of_reduction_within {E : WordPKEScheme}
+    (hPPT : E.IsPPT)
+    (hdum : ComputableInPolyTime (fun p : ℕ × List Bool => E.dummy p.1 p.2)
+      (encProd encUnary encBits) encBits)
+    (hdummyValid : ∀ κ m, E.validMsg κ m = true → E.validMsg κ (E.dummy κ m) = true)
+    (hdummyIdem : ∀ κ m, E.validMsg κ m = true → E.dummy κ (E.dummy κ m) = E.dummy κ m)
+    (hCorr : E.Correct)
     {Q R : Type} (control : WordPort Q R)
     {Res UCRes : Type*} {WithinCCA : ℕ → Res → Encryption.WordCCA2Adversary → Prop}
     {εCCA : ℕ → Res → ℝ≥0}
@@ -1181,11 +1364,13 @@ theorem concreteEmulates_pkeProtocol_execCut {E : WordPKEScheme}
       (pkeProtocol E) (fpke E.validMsg E.dummy).toProtocol
       (fun _ r => r) (fun κ r => dyadicSize (hops κ r) * εCCA κ (mapRes κ r)) :=
   fun A hA => ⟨compSim (pkeSim E) A,
-    concreteWitness_pkeProtocol_execCut hPPT hLeak hCorr control A hA hCCA mapRes hops⟩
+    concreteWitness_pkeProtocol_execCut_of_reduction_within hPPT hdum hdummyValid hdummyIdem hCorr
+      control A hA hCCA mapRes hops⟩
 
-/-- Conditional algebraic transfer step (same caveat as `concreteWitness_pkeProtocol_execCut`):
-specializes `concreteWitness_pkeProtocol_execCut` to `fpkeWord`. -/
-theorem concreteWitness_pkeProtocol_wordINDCCA2_execCut
+/-- Conditional algebraic transfer step (same caveat as
+`concreteWitness_pkeProtocol_execCut_of_reduction_within`): specializes
+`concreteWitness_pkeProtocol_execCut_of_reduction_within` to `fpkeWord`. -/
+theorem concreteWitness_pkeProtocol_wordINDCCA2_execCut_of_reduction_within
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool)}
     {decrypt : ℕ → List Bool → List Bool → Option (List Bool)}
@@ -1212,14 +1397,16 @@ theorem concreteWitness_pkeProtocol_wordINDCCA2_execCut
       (pkeExecCutIdealConcreteTarget E.validMsg E.dummy control UCRes)
       (pkeProtocol E) fpkeWord.toProtocol A (compSim (pkeSim E) A)
       (fun _ r => r) (fun κ r => dyadicSize (hops κ r) * εCCA κ (mapRes κ r)) :=
-  concreteWitness_pkeProtocol_execCut ⟨hKeyGen, hEncrypt, hDecrypt⟩
-    (wordPKEScheme_default_leakagePPT keyGen encrypt decrypt) hCorr control A hA
+  let hLeak := wordPKEScheme_default_leakagePPT keyGen encrypt decrypt
+  concreteWitness_pkeProtocol_execCut_of_reduction_within ⟨hKeyGen, hEncrypt, hDecrypt⟩
+    hLeak.dummy hLeak.dummy_valid hLeak.dummy_idem hCorr control A hA
     ((wordPKEScheme_validPair (keyGen := keyGen) (encrypt := encrypt) (decrypt := decrypt)) ▸ hCCA)
     mapRes hops
 
-/-- Conditional algebraic transfer step (same caveat as `concreteWitness_pkeProtocol_execCut`):
-specializes `concreteEmulates_pkeProtocol_execCut` to `fpkeWord`. -/
-theorem concreteEmulates_pkeProtocol_wordINDCCA2_execCut
+/-- Conditional algebraic transfer step (same caveat as
+`concreteWitness_pkeProtocol_execCut_of_reduction_within`): specializes
+`concreteEmulates_pkeProtocol_execCut_of_reduction_within` to `fpkeWord`. -/
+theorem concreteEmulates_pkeProtocol_wordINDCCA2_execCut_of_reduction_within
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool)}
     {decrypt : ℕ → List Bool → List Bool → Option (List Bool)}
@@ -1245,8 +1432,8 @@ theorem concreteEmulates_pkeProtocol_wordINDCCA2_execCut
       (pkeProtocol E) fpkeWord.toProtocol
       (fun _ r => r) (fun κ r => dyadicSize (hops κ r) * εCCA κ (mapRes κ r)) :=
   fun A hA => ⟨compSim (pkeSim _) A,
-    concreteWitness_pkeProtocol_wordINDCCA2_execCut hKeyGen hEncrypt hDecrypt hCorr control A hA
-      hCCA mapRes hops⟩
+    concreteWitness_pkeProtocol_wordINDCCA2_execCut_of_reduction_within hKeyGen hEncrypt hDecrypt
+      hCorr control A hA hCCA mapRes hops⟩
 
 /-! ### 6. Uniform closed strict-PPT execution output laws -/
 
@@ -1266,7 +1453,7 @@ theorem isPPT_ideal_exec_pkeProtocol_dummy_execCut {E : WordPKEScheme}
     (hZ : (pkeExecCutSource pkeRealNetPort).Tests pkePartyPort pkeRealNetPort
       (dummyAdversary 2 (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit)) C Z) :
     IsPPT encBool (exec (fpke E.validMsg E.dummy).toProtocol (pkeSim E) C Z) :=
-  have hcap := execCap_fpke_pkeSim_of_cost hdum hPPT C Z hZ.2
+  have hcap := execCap_fpke_pkeSim_of_cost C (fun _ => hdum) hPPT Z hZ.2
   isPPT_exec_of_reachable (WordPort.computable_partyIndex pkeInputPort)
     (fpke_isPPT E.validMsg E.dummy hvalid hdum).toProtocol (pkeSim_isPPT hPPT) hZ.1 C hcap.1 hcap.2
 
@@ -1286,7 +1473,7 @@ theorem isPPT_ideal_exec_pkeProtocol_execCut {E : WordPKEScheme}
     {Z : Environment 2 PKEInput PKEOutput Q R}
     (hZ : (pkeExecCutSource control).Tests pkePartyPort control A C Z) :
     IsPPT encBool (exec (fpke E.validMsg E.dummy).toProtocol (compSim (pkeSim E) A) C Z) :=
-  have hcap := execCap_fpke_compSim_pkeSim_of_cost hdum hPPT hA.1 hA.2 C Z hZ.2
+  have hcap := execCap_fpke_compSim_pkeSim_of_cost C (fun _ => hdum) hPPT hA.1 hA.2 Z hZ.2
   isPPT_exec_of_reachable (WordPort.computable_partyIndex pkeInputPort)
     (fpke_isPPT E.validMsg E.dummy hvalid hdum).toProtocol (compSim_pkeSim_isPPT hPPT hA.1) hZ.1 C
     hcap.1 hcap.2
@@ -1305,7 +1492,7 @@ theorem isPPT_real_exec_pkeProtocol_execCut {E : WordPKEScheme}
     {Z : Environment 2 PKEInput PKEOutput Q R}
     (hZ : (pkeExecCutSource control).Tests pkePartyPort control A C Z) :
     IsPPT encBool (exec (pkeProtocol E) A C Z) :=
-  have hcap := execCap_pkeProtocol_of_cost hPPT hvalid hA.1 hA.2 C Z hZ.2
+  have hcap := execCap_pkeProtocol_of_cost hPPT hA.1 hA.2 C Z hZ.2
   isPPT_exec_of_reachable (WordPort.computable_partyIndex pkeInputPort)
     (pkeProtocol_isPPT hPPT hvalid) hA.1 hZ.1 C hcap.1 hcap.2
 

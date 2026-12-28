@@ -1693,11 +1693,14 @@ private theorem pke_two_pow_le_of_repliesFitOn {M : Machine
       exact h
 
 -- 6a. Positive `ExecCap` & closed `IsPPT` laws on non-`OutputBounded` `idPKEWord` with scaling
---     `(κ, z)`-reading environments (no constant cost bound), arbitrary `validMsg` on
---     `execCap_fpke_of_cost`, and arbitrary static corruption set `C : Finset (Fin 2)`.
-example (validMsg : ℕ → List Bool → Bool) (C : Finset (Fin 2)) :
+--     `(κ, z)`-reading environments (no constant cost bound), arbitrary `validMsg` on both
+--     `execCap_fpke*_of_cost` and `execCap_pkeProtocol_of_cost`, arbitrary `dummy` at `C = {0}` on
+--     `execCap_fpke*_of_cost`, and arbitrary static corruption set `C : Finset (Fin 2)`.
+example (validMsg : ℕ → List Bool → Bool) (dummy : ℕ → List Bool → List Bool)
+    (C : Finset (Fin 2)) :
     let D := dummyAdversary 2 (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit)
     let Di := dummyAdversary 2 (RoutedNetQ 2 PKEInput PKEBackQ) (RoutedNetR PKEOutput PKEBackR)
+    let Ev : WordPKEScheme := { idPKEWord with validMsg := validMsg, dummy := dummy }
     ¬ idPKEWord.OutputBounded ∧
     ¬ AdversaryRequestCostBounded pkeIdealNetPort pkeRealNetPort (pkeSim idPKEWord) ∧
     (pkeExecCutSource pkeRealNetPort).Eligible pkeRealNetPort D ∧
@@ -1708,25 +1711,40 @@ example (validMsg : ℕ → List Bool → Bool) (C : Finset (Fin 2)) :
       (fpke validMsg idPKEWord.dummy).toProtocol (pkeSim idPKEWord) C pkeExecCutEnv ∧
     Computational.ExecCap pkePartyPort pkeBackPort pkeRealNetPort
       (fpke validMsg idPKEWord.dummy).toProtocol (compSim (pkeSim idPKEWord) D) C pkeExecCutEnv ∧
+    Computational.ExecCap pkePartyPort pkeBackPort pkeIdealNetPort
+      (fpke validMsg dummy).toProtocol Di {0} pkeExecCutIdealEnv ∧
+    Computational.ExecCap pkePartyPort pkeBackPort pkeRealNetPort
+      (fpke validMsg dummy).toProtocol (pkeSim Ev) {0} pkeExecCutEnv ∧
+    Computational.ExecCap pkePartyPort pkeBackPort pkeRealNetPort
+      (fpke validMsg dummy).toProtocol (compSim (pkeSim Ev) D) {0} pkeExecCutEnv ∧
     Computational.ExecCap pkePartyPort pkeNetPort pkeRealNetPort
-      (pkeProtocol idPKEWord) D C pkeExecCutEnv ∧
+      (pkeProtocol Ev) D C pkeExecCutEnv ∧
     IsPPT encBool (exec fpkeWord.toProtocol (pkeSim idPKEWord) C pkeExecCutEnv) ∧
     IsPPT encBool (exec fpkeWord.toProtocol (compSim (pkeSim idPKEWord) D) C pkeExecCutEnv) ∧
     IsPPT encBool (exec (pkeProtocol idPKEWord) D C pkeExecCutEnv) := by
   have hD := pkeExecCutSource_eligible_dummy
+  have hEv : ({ idPKEWord with validMsg := validMsg, dummy := dummy } : WordPKEScheme).IsPPT :=
+    ⟨idPKEWord_isPPT.keyGen, idPKEWord_isPPT.encrypt, idPKEWord_isPPT.decrypt⟩
+  have h0 : (0 : Fin 2) ∉ ({0} : Finset (Fin 2)) →
+      ComputableInPolyTime (fun p : ℕ × List Bool => dummy p.1 p.2)
+        (encProd encUnary encBits) encBits := fun h => absurd (Finset.mem_singleton_self 0) h
   have hT : (pkeExecCutSource pkeRealNetPort).Tests pkePartyPort pkeRealNetPort
       (dummyAdversary 2 _ _) C pkeExecCutEnv := ⟨pkeExecCutEnv_isPPT, pkeExecCutEnv_cost.1⟩
   exact ⟨idPKEWord_not_outputBounded, idPKEWord_sim_not_requestCostBounded, hD, hT,
-    execCap_fpke_of_cost idPKEWord_leakagePPT.dummy
+    execCap_fpke_of_cost C (fun _ => idPKEWord_leakagePPT.dummy)
       (Adversary.isPPT_dummyAdversary 2 pkeIdealNetPort)
       (adversaryRequestCostBounded_dummyAdversary 2 pkeIdealNetPort)
-      C pkeExecCutIdealEnv pkeExecCutIdealEnv_cost.1,
-    execCap_fpke_pkeSim_of_cost idPKEWord_leakagePPT.dummy idPKEWord_isPPT C pkeExecCutEnv
-      pkeExecCutEnv_cost.1,
-    execCap_fpke_compSim_pkeSim_of_cost idPKEWord_leakagePPT.dummy idPKEWord_isPPT hD.1 hD.2 C
+      pkeExecCutIdealEnv pkeExecCutIdealEnv_cost.1,
+    execCap_fpke_pkeSim_of_cost C (fun _ => idPKEWord_leakagePPT.dummy) idPKEWord_isPPT
       pkeExecCutEnv pkeExecCutEnv_cost.1,
-    execCap_pkeProtocol_of_cost idPKEWord_isPPT idPKEWord_leakagePPT.validMsg hD.1 hD.2 C
-      pkeExecCutEnv pkeExecCutEnv_cost.1,
+    execCap_fpke_compSim_pkeSim_of_cost C (fun _ => idPKEWord_leakagePPT.dummy) idPKEWord_isPPT
+      hD.1 hD.2 pkeExecCutEnv pkeExecCutEnv_cost.1,
+    execCap_fpke_of_cost {0} h0 (Adversary.isPPT_dummyAdversary 2 pkeIdealNetPort)
+      (adversaryRequestCostBounded_dummyAdversary 2 pkeIdealNetPort)
+      pkeExecCutIdealEnv pkeExecCutIdealEnv_cost.1,
+    execCap_fpke_pkeSim_of_cost {0} h0 hEv pkeExecCutEnv pkeExecCutEnv_cost.1,
+    execCap_fpke_compSim_pkeSim_of_cost {0} h0 hEv hD.1 hD.2 pkeExecCutEnv pkeExecCutEnv_cost.1,
+    execCap_pkeProtocol_of_cost hEv hD.1 hD.2 C pkeExecCutEnv pkeExecCutEnv_cost.1,
     isPPT_ideal_exec_pkeProtocol_dummy_execCut idPKEWord_isPPT idPKEWord_leakagePPT.validMsg
       idPKEWord_leakagePPT.dummy C hT,
     isPPT_ideal_exec_pkeProtocol_execCut idPKEWord_isPPT idPKEWord_leakagePPT.validMsg
@@ -1801,8 +1819,8 @@ example (C : Finset (Fin 2)) :
     simp only [List.length_singleton, mul_one, pow_succ] at h2
     omega
   refine ⟨⟨pkeFeedbackEnv_isPPT, trivial⟩, hrej,
-    fun h => hrej ⟨h.1, execCap_fpke_compSim_pkeSim_of_cost idPKEWord_leakagePPT.dummy
-      idPKEWord_isPPT pkeDoublingAdv_eligible.1 pkeDoublingAdv_eligible.2 C pkeFeedbackEnv h.2⟩,
+    fun h => hrej ⟨h.1, execCap_fpke_compSim_pkeSim_of_cost C (fun _ => idPKEWord_leakagePPT.dummy)
+      idPKEWord_isPPT pkeDoublingAdv_eligible.1 pkeDoublingAdv_eligible.2 pkeFeedbackEnv h.2⟩,
     fun h => not_protocolCap_pkeEchoDoublingSim h.2.2, fun hCCA => ?_⟩
   have hDraw : IsPPTOn encUnary encBits wordDistDraw :=
     (isPPTOn_uniform_bool encUnary).map (ComputableInPolyTime.of_finite _)
@@ -1818,26 +1836,84 @@ example (C : Finset (Fin 2)) :
     (w.close ∅ wordDistEnv ⟨wordDistEnv_isPPT, constEnv_cost.2⟩ wordDistDraw hDraw)
     (idPKEWord_wordDist_advantage_ge_half S))
 
--- 6d. Concrete `Profile.execCut` witnesses & `ConcreteEmulates` (corrupt decryptor `0 ∈ C` on
---     non-`OutputBounded` `idPKEWord`, saved-coin `trivialPKE` `hops = 7`, and `idPKEWord`
---     `1 / 32`-1CCA refutation `hops = 6`).
+-- 6d. Non-vacuity witness for `pkeExecCutCorruptConcreteSource` at `C = {0}` on non-`OutputBounded`
+--     `idPKEWord` (with arbitrary, possibly uncomputable `dummy`), inhabiting `tester` via
+--     `Computational.exists_polyRuntimeSchedule` on `pkeExecCutEnv` / `pkeExecCutDraw` with
+--     nontrivial scaling reply-cap floors `minCap₂ κ = κ + 8 ≤ κ + 16 = minCap₁ κ` and invoking
+--     `.carry` and `.bound` on all three corrupt-decryptor concrete theorems.
+example (dummy : ℕ → List Bool → List Bool) :
+    let D := dummyAdversary 2 (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit)
+    let E : WordPKEScheme := { idPKEWord with dummy := dummy }
+    let F := (fpke E.validMsg E.dummy).toProtocol
+    let minCap₁ : ℕ → ℕ := fun κ => κ + 16
+    let minCap₂ : ℕ → ℕ := fun κ => κ + 8
+    ∃ budget : ℕ → Computational.RuntimeBudget,
+      Computational.RuntimeBudget.IsPolynomial budget ∧
+      (∀ κ,
+        (pkeExecCutCorruptConcreteSource pkeRealNetPort minCap₁).tester κ (budget κ) D {0}
+          pkeExecCutEnv pkeExecCutDraw ∧
+        (pkeExecCutConcreteTarget E.validMsg E.dummy pkeRealNetPort minCap₂).tester κ (budget κ)
+          (pkeSim E) {0} pkeExecCutEnv pkeExecCutDraw ∧
+        Game.advantage
+          (Computational.sampled (exec (pkeProtocol E) D {0} pkeExecCutEnv) pkeExecCutDraw κ)
+          (Computational.sampled (exec F (pkeSim E) {0} pkeExecCutEnv) pkeExecCutDraw κ) = 0 ∧
+        (pkeExecCutConcreteTarget E.validMsg E.dummy pkeRealNetPort minCap₂).tester κ (budget κ)
+          (compSim (pkeSim E) D) {0} pkeExecCutEnv pkeExecCutDraw ∧
+        Game.advantage
+          (Computational.sampled (exec (pkeProtocol E) D {0} pkeExecCutEnv) pkeExecCutDraw κ)
+          (Computational.sampled (exec F (compSim (pkeSim E) D) {0} pkeExecCutEnv)
+            pkeExecCutDraw κ) = 0) ∧
+      ∃ Sim, ∀ κ,
+        (pkeExecCutConcreteTarget E.validMsg E.dummy pkeRealNetPort minCap₂).tester κ (budget κ)
+          Sim {0} pkeExecCutEnv pkeExecCutDraw ∧
+        Game.advantage
+          (Computational.sampled (exec (pkeProtocol E) D {0} pkeExecCutEnv) pkeExecCutDraw κ)
+          (Computational.sampled (exec F Sim {0} pkeExecCutEnv) pkeExecCutDraw κ) = 0 := by
+  let E : WordPKEScheme := { idPKEWord with dummy := dummy }
+  have hE : E.IsPPT := ⟨idPKEWord_isPPT.keyGen, idPKEWord_isPPT.encrypt, idPKEWord_isPPT.decrypt⟩
+  have hmin : ∀ κ, κ + 8 ≤ κ + 16 := fun _ => by omega
+  obtain ⟨budget, hpoly, hcap, hrun⟩ := Computational.exists_polyRuntimeSchedule
+    pkeExecCutEnv_isPPT pkeExecCutDraw_isPPT (fun κ => κ + 16)
+    (PolynomiallyBounded.id.add (.const 16))
+  have hcd := concreteWitness_pkeProtocol_corruptDecryptor_execCut_dummy E hE hmin
+  have hca := concreteWitness_pkeProtocol_corruptDecryptor_execCut E hE pkeRealNetPort _
+    pkeExecCutSource_eligible_dummy hmin
+  obtain ⟨Sim, hce⟩ := concreteEmulates_pkeProtocol_corruptDecryptor_execCut E hE pkeRealNetPort
+    hmin _ pkeExecCutSource_eligible_dummy
+  have htest (κ : ℕ) : (pkeExecCutCorruptConcreteSource pkeRealNetPort (fun n => n + 16)).tester
+      κ (budget κ) (dummyAdversary 2 _ _) {0} pkeExecCutEnv pkeExecCutDraw :=
+    ⟨Finset.mem_singleton_self 0, pkeExecCutEnv_cost.1, hcap κ, hrun κ⟩
+  refine ⟨budget, hpoly, fun κ => ⟨htest κ,
+    hcd.carry κ (budget κ) {0} pkeExecCutEnv pkeExecCutDraw (htest κ),
+    le_antisymm (hcd.bound κ (budget κ) {0} pkeExecCutEnv pkeExecCutDraw (htest κ)) zero_le,
+    hca.carry κ (budget κ) {0} pkeExecCutEnv pkeExecCutDraw (htest κ),
+    le_antisymm (hca.bound κ (budget κ) {0} pkeExecCutEnv pkeExecCutDraw (htest κ)) zero_le⟩,
+    Sim, fun κ => ⟨hce.carry κ (budget κ) {0} pkeExecCutEnv pkeExecCutDraw (htest κ),
+      le_antisymm (hce.bound κ (budget κ) {0} pkeExecCutEnv pkeExecCutDraw (htest κ)) zero_le⟩⟩
+
+-- 6d'. Conditional saved-coin concrete `Profile.execCut` transfer witnesses & `ConcreteEmulates`
+--      (`..._of_reduction_within`, without `validMsg` computability) on `trivialPKE` (`hops = 7`).
 example (κ : ℕ) :
-    Computational.ConcreteEmulates
-      (pkeExecCutCorruptConcreteSource pkeRealNetPort (fun _ => 0))
-      (pkeExecCutConcreteTarget idPKEWord.validMsg idPKEWord.dummy pkeRealNetPort (fun _ => 0))
-      (pkeProtocol idPKEWord) fpkeWord.toProtocol (fun _ b => b) (fun _ _ => 0) ∧
+    let D := dummyAdversary 2 (RoutedNetQ 2 PKEInput PKENetQ) (RoutedNetR PKEOutput Unit)
+    let F := (fpke trivialPKE.validMsg trivialPKE.dummy).toProtocol
+    let T := pkeExecCutTarget trivialPKE.validMsg trivialPKE.dummy pkeRealNetPort
     Game.advantage
-      (Computational.sampled (exec (pkeProtocol trivialPKE) (dummyAdversary 2 _ _) ∅
-        emptyRoundTripEnv) (fun _ => pure []) κ)
-      (Computational.sampled (exec (fpke trivialPKE.validMsg trivialPKE.dummy).toProtocol
-        (pkeSim trivialPKE) ∅ emptyRoundTripEnv) (fun _ => pure []) κ) = 0 ∧
-    (pkeExecCutTarget trivialPKE.validMsg trivialPKE.dummy pkeRealNetPort).Tests pkePartyPort
-      pkeRealNetPort (pkeSim trivialPKE) ∅ emptyRoundTripEnv := by
-  have _ := concreteWitness_pkeProtocol_corruptDecryptor_execCut_dummy idPKEWord idPKEWord_isPPT
-    idPKEWord_leakagePPT.dummy (minCap₁ := fun _ => 0) (minCap₂ := fun _ => 0) (fun _ => le_rfl)
-  have _ := concreteWitness_pkeProtocol_corruptDecryptor_execCut idPKEWord idPKEWord_isPPT
-    idPKEWord_leakagePPT.dummy pkeRealNetPort _ pkeExecCutSource_eligible_dummy
-    (minCap₁ := fun _ => 0) (minCap₂ := fun _ => 0) (fun _ => le_rfl)
+      (Computational.sampled (exec (pkeProtocol trivialPKE) D ∅ emptyRoundTripEnv)
+        (fun _ => pure []) κ)
+      (Computational.sampled (exec F (pkeSim trivialPKE) ∅ emptyRoundTripEnv)
+        (fun _ => pure []) κ) = 0 ∧
+    T.Tests pkePartyPort pkeRealNetPort (pkeSim trivialPKE) ∅ emptyRoundTripEnv ∧
+    Game.advantage
+      (Computational.sampled (exec (pkeProtocol trivialPKE) D ∅ emptyRoundTripEnv)
+        (fun _ => pure []) κ)
+      (Computational.sampled (exec F (compSim (pkeSim trivialPKE) D) ∅ emptyRoundTripEnv)
+        (fun _ => pure []) κ) = 0 ∧
+    T.Tests pkePartyPort pkeRealNetPort (compSim (pkeSim trivialPKE) D) ∅ emptyRoundTripEnv ∧
+    ∃ Sim, T.Tests pkePartyPort pkeRealNetPort Sim ∅ emptyRoundTripEnv ∧
+      Game.advantage
+        (Computational.sampled (exec (pkeProtocol trivialPKE) D ∅ emptyRoundTripEnv)
+          (fun _ => pure []) κ)
+        (Computational.sampled (exec F Sim ∅ emptyRoundTripEnv) (fun _ => pure []) κ) = 0 := by
   have hqb : ∀ L κ' aux, ((absorbAdversary ∅ (dummyAdversary 2 _ _) emptyRoundTripEnv κ'
       aux).lowerWith pkeExecWire L).IsQueryBounded 7 := fun L _ _ => by
     simp only [absorbAdversary_dummy, emptyRoundTripEnv, queryParty, queryAdv]
@@ -1863,27 +1939,34 @@ example (κ : ℕ) :
         trivialPKE.encrypt trivialPKE.decrypt adv true n).eval := rfl
     dsimp only
     rw [heq, Game.advantage_self]
-  have hwd := concreteWitness_pkeProtocol_execCut_dummy trivialPKE_isPPT trivialPKE_leakagePPT
-    trivialPKE_correct hCCA (fun _ (_ : Unit) => ()) (fun _ (_ : Unit) => 7)
+  have hL := trivialPKE_leakagePPT
+  have hwd := concreteWitness_pkeProtocol_execCut_dummy_of_reduction_within trivialPKE_isPPT
+    hL.dummy hL.dummy_valid hL.dummy_idem trivialPKE_correct hCCA
+    (fun _ (_ : Unit) => ()) (fun _ (_ : Unit) => 7)
   have hwa : Computational.ConcreteWitness _
       (pkeExecCutIdealConcreteTarget trivialPKE.validMsg trivialPKE.dummy pkeRealNetPort Unit)
-      _ _ _ _ _ _ := concreteWitness_pkeProtocol_execCut trivialPKE_isPPT trivialPKE_leakagePPT
-    trivialPKE_correct pkeRealNetPort _ pkeExecCutSource_eligible_dummy hCCA
-    (fun _ (_ : Unit) => ()) (fun _ (_ : Unit) => 7)
-  have _ := concreteEmulates_pkeProtocol_execCut trivialPKE_isPPT trivialPKE_leakagePPT
-    trivialPKE_correct pkeRealNetPort hCCA (fun _ (_ : Unit) => ()) (fun _ (_ : Unit) => 7)
+      _ _ _ _ _ _ := concreteWitness_pkeProtocol_execCut_of_reduction_within trivialPKE_isPPT
+    hL.dummy hL.dummy_valid hL.dummy_idem trivialPKE_correct pkeRealNetPort _
+    pkeExecCutSource_eligible_dummy hCCA (fun _ (_ : Unit) => ()) (fun _ (_ : Unit) => 7)
+  obtain ⟨Sim, hwe⟩ := concreteEmulates_pkeProtocol_execCut_of_reduction_within trivialPKE_isPPT
+    hL.dummy hL.dummy_valid hL.dummy_idem trivialPKE_correct pkeRealNetPort hCCA
+    (fun _ (_ : Unit) => ()) (fun _ (_ : Unit) => 7) _ pkeExecCutSource_eligible_dummy
   have hsrc : (pkeExecCutSavedCoinSource trivialPKE pkeRealNetPort (fun _ (_ : Unit) _ => True)
       (fun _ _ => ()) (fun _ _ => 7)).tester κ () (dummyAdversary 2 _ _) ∅ emptyRoundTripEnv
       (fun _ => pure []) := ⟨⟨emptyRoundTripEnv_isPPT, constEnv_cost.1⟩, hW⟩
-  have _ := hwa.carry κ () ∅ emptyRoundTripEnv (fun _ => pure []) hsrc
-  exact ⟨concreteEmulates_pkeProtocol_corruptDecryptor_execCut idPKEWord idPKEWord_isPPT
-      idPKEWord_leakagePPT.dummy pkeRealNetPort (fun _ => le_rfl),
-    le_antisymm (by simpa using hwd.bound κ () ∅ emptyRoundTripEnv (fun _ => pure []) hsrc) zero_le,
-    hwd.carry κ () ∅ emptyRoundTripEnv (fun _ => pure []) hsrc⟩
+  exact ⟨le_antisymm (by simpa using hwd.bound κ () ∅ emptyRoundTripEnv (fun _ => pure []) hsrc)
+      zero_le,
+    hwd.carry κ () ∅ emptyRoundTripEnv (fun _ => pure []) hsrc,
+    le_antisymm (by simpa using hwa.bound κ () ∅ emptyRoundTripEnv (fun _ => pure []) hsrc) zero_le,
+    hwa.carry κ () ∅ emptyRoundTripEnv (fun _ => pure []) hsrc,
+    Sim, hwe.carry κ () ∅ emptyRoundTripEnv (fun _ => pure []) hsrc,
+    le_antisymm (by simpa using hwe.bound κ () ∅ emptyRoundTripEnv (fun _ => pure []) hsrc)
+      zero_le⟩
 
 -- 6e. Unconditional concrete `WordINDCCA2` refutation through
---     `concreteEmulates_pkeProtocol_wordINDCCA2_execCut` and
---     `concreteWitness_pkeProtocol_wordINDCCA2_execCut` (`idPKEWord`, `hops = 6`, `ε = 1 / 32`).
+--     `concreteEmulates_pkeProtocol_wordINDCCA2_execCut_of_reduction_within` and
+--     `concreteWitness_pkeProtocol_wordINDCCA2_execCut_of_reduction_within`
+--     (`idPKEWord`, `hops = 6`, `ε = 1 / 32`).
 example :
     ¬ Game.IndistinguishableWithin
       (fun adv κ => (Encryption.cca2GameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length)
@@ -1910,12 +1993,14 @@ example :
   have hW := pkeSavedCoinWithin_dummy_of_replyFit wordDistEnv_isPPT wordDistEnv_protocolCap
     wordDistEnv_idealReplyCap wordDistDraw hqb
     (fun _ c => (encSilentOption encBits (some c)).length) 0 (fun _ _ _ => le_rfl)
-  obtain ⟨S, w⟩ := concreteEmulates_pkeProtocol_wordINDCCA2_execCut idPKEWord_isPPT.keyGen
-    idPKEWord_isPPT.encrypt idPKEWord_isPPT.decrypt (hE.symm ▸ idPKEWord_correct) pkeRealNetPort
-    hCCA (fun _ _ => ()) (fun _ _ => 6) _ pkeExecCutSource_eligible_dummy
-  have _ := concreteWitness_pkeProtocol_wordINDCCA2_execCut idPKEWord_isPPT.keyGen
-    idPKEWord_isPPT.encrypt idPKEWord_isPPT.decrypt (hE.symm ▸ idPKEWord_correct) pkeRealNetPort
-    _ pkeExecCutSource_eligible_dummy hCCA (fun _ (_ : Unit) => ()) (fun _ (_ : Unit) => 6)
+  obtain ⟨S, w⟩ := concreteEmulates_pkeProtocol_wordINDCCA2_execCut_of_reduction_within
+    idPKEWord_isPPT.keyGen idPKEWord_isPPT.encrypt idPKEWord_isPPT.decrypt
+    (hE.symm ▸ idPKEWord_correct) pkeRealNetPort hCCA (fun _ _ => ()) (fun _ _ => 6) _
+    pkeExecCutSource_eligible_dummy
+  have _ := concreteWitness_pkeProtocol_wordINDCCA2_execCut_of_reduction_within
+    idPKEWord_isPPT.keyGen idPKEWord_isPPT.encrypt idPKEWord_isPPT.decrypt
+    (hE.symm ▸ idPKEWord_correct) pkeRealNetPort _ pkeExecCutSource_eligible_dummy hCCA
+    (fun _ (_ : Unit) => ()) (fun _ (_ : Unit) => 6)
   have hle := w.bound 0 () ∅ wordDistEnv wordDistDraw
     ⟨⟨wordDistEnv_isPPT, constEnv_cost.2⟩, hE.symm ▸ hW⟩
   rw [hE] at hle
