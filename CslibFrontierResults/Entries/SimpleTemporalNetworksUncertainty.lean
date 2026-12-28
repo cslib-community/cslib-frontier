@@ -836,9 +836,11 @@ register_result "stnu-least-possibility-of-failure" where
     Cslib.Algorithms.TemporalNetworks.STNU.failureLevel_eq_eval_and_countQueries_le
   ]
   review := .agentReviewed
-  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human \
-    review: Claude (Fable 5.2), 2026-12-28, recorded on the pull request that adds this \
-    entry."
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Fable 5.2), 2026-12-28, at commit 03a965fa8d8aac17903af9f0df329bae0d2d1996, \
+    recorded on #24111 \
+    (https://github.com/cslib-community/cslib-frontier/pull/24111#issuecomment-8168429480). \
+    After it, a hypothesis that was not needed was removed."
   scope := "Finitely many numbered time-points and links, times in any linearly ordered \
     commutative group, and delayed reaction. The terms are those of \
     stnu-possibility-of-failure: a strategy is dynamic on all positive durations and gives \
