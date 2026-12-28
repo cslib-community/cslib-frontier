@@ -25,7 +25,10 @@ as both margins equals the greatest weighted width of attained windows.
 
 ## Main definitions
 
-* `weightedWidthValue`: computes the optimum value from supplied integer endpoint costs.
+* `weightedWidthValue`: computes the minimum integral transport cost for the supplied integer
+  costs, with the event weights as both margins. This cost is the greatest attained weighted
+  width when the costs are finite lower-to-upper shortest distances in the window network,
+  as specified by `weightedWidthValue_correct`.
 
 ## Main results
 
@@ -125,8 +128,10 @@ theorem exists_transport_isGreatest_weightedWidth {V ι : Type*} [Fintype V] [De
     (fun i => some (.inl i)) (fun i => some (.inr i)) w c hc
   exact ⟨e, c, X, he, hc, hX, hmin, (weightedWidths_eq owner D w).symm ▸ hbest⟩
 
-/-- Evaluate the optimal weighted width from natural event weights and supplied integer
-lower-to-upper endpoint costs. The weights serve as both margins of the transport problem. -/
+/-- Compute the minimum integral transport cost for the supplied integer costs, using the
+natural event weights as both margins. When the costs are finite lower-to-upper shortest
+distances in the window network, this value is the greatest attained weighted width of
+integer decoupling windows, by `weightedWidthValue_correct`. -/
 def weightedWidthValue {n : ℕ} (w : Fin n → ℕ) (c : Fin n → Fin n → ℤ) : ℤ :=
   let out := Lean.MaxFlow.minCostTransport w c
   ∑ i, ∑ j, out.plan i j • c i j
