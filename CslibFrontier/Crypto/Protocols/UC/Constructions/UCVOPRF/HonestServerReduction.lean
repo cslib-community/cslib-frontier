@@ -63,8 +63,8 @@ four static corruption sets `C : Finset (Fin 2)` (`∅`, `{0}`, `{1}`, `{0, 1}`)
 * `Cslib.Crypto.Protocols.UC.VOPRF.advantage_voprf_dummy_all_corruptions`: dummy-adversary
   specialization with core simulator `voprfSim F outBits`.
 * `Cslib.Crypto.Protocols.UC.VOPRF.advantage_voprf_sampled_corruptServer_le`: sampled
-  corrupted-server (`0 ∈ C`) distinguishing advantage bound via `voprfExpectedInvOrder` for lowered
-  query-bounded `VOPRFElemBoundedAt` environments (zero DH assumptions).
+  corrupted-server (`0 ∈ C`) distinguishing advantage bound via the expected inverse group order for
+  lowered query-bounded `VOPRFElemBoundedAt` environments (zero DH assumptions).
 * `VOPRF.negligible_sampled_advantage_voprf_all_corruptions_of_oneMoreGapDH`:
   sampled distinguishing-advantage step across all `C : Finset (Fin 2)` under
   `DecodablePrimeOrderGroupFamily.OneMoreGapDH`.
@@ -78,7 +78,7 @@ namespace Cslib.Crypto.Protocols.UC.VOPRF
 
 open Probability Turing.MultiTapeTM
 open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.OPRF
-open scoped NNReal
+open scoped ENNReal NNReal
 
 /-! ### Concrete all-corruption UC advantage bounds -/
 
@@ -157,10 +157,11 @@ theorem advantage_voprf_dummy_all_corruptions (F : DecodablePrimeOrderGroupFamil
 
 /-! ### Sampled distinguishing-advantage step (all static corruptions) -/
 
-/-- Sampled corrupted-server (`0 ∈ C`) distinguishing advantage bound via `voprfExpectedInvOrder`
-(zero DH hardness assumptions) for lowered `q`-query-bounded `VOPRFElemBoundedAt` absorbed
+/-- Sampled corrupted-server (`0 ∈ C`) distinguishing advantage bound via the expected inverse group
+order (zero DH hardness assumptions) for lowered `q`-query-bounded `VOPRFElemBoundedAt` absorbed
 environments, obtained by applying `voprfBadGame_corruptServer_succWithin` to `voprfWindowProg` on
 each supported group `d`. -/
+-- game-spelling: exempt[ennreal-in-signature] (matches Order.lean expected-inv-order spelling)
 theorem advantage_voprf_sampled_corruptServer_le (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ)
     (elemCap : ℕ → F.Desc → ℕ) {AdvQ AdvR : Type}
@@ -178,7 +179,7 @@ theorem advantage_voprf_sampled_corruptServer_le (F : DecodablePrimeOrderGroupFa
         (Computational.sampled (exec (voprfReal F gen outBits) A C Z) draw κ)
         (Computational.sampled
           (exec (fvoprf gen outBits).toProtocol (compSim (voprfSim F outBits) A) C Z) draw κ) ≤
-      (q : ℝ≥0) * voprfExpectedInvOrder F (gen κ).eval := by
+      (q : ℝ≥0) * (∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
   have h := advantage_voprf_sampled_le_of_slice F descDecoder gen outBits elemCap A C Z draw κ q
     (fun _ _ => PMF.pure false) 0 (q : ℝ≥0) helem hQ fun d _ z _ hqcut => by
       have hcs := voprfBadGame_corruptServer_succWithin F (fun _ => pure d) outBits
@@ -233,8 +234,7 @@ theorem negligible_sampled_advantage_voprf_all_corruptions_of_oneMoreGapDH
       elemCap A Z draw hOM hgen hdraw houtBits helemCap hZ' helem
   · obtain ⟨Q, hQpoly, hQ⟩ := exists_poly_queryBound_voprfLowerWith F descDecoder gen outBits
       elemCap A Z draw C hgen hdraw houtBits helemCap hZ'
-    have hinv : Negligible fun κ => voprfExpectedInvOrder F (gen κ).eval :=
-      hOM.negligible_expected_inv_order
+    have hinv := hOM.negligible_expected_inv_order
     have hle := fun κ => advantage_voprf_sampled_corruptServer_le F descDecoder gen outBits elemCap
       A h0 Z draw κ (Q κ) (helem κ) (fun d hd z hz => hQ κ d z hd hz)
     negligible using hle

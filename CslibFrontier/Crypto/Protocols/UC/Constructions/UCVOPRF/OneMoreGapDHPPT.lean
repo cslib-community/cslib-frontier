@@ -21,11 +21,11 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Strict Oracle-PPT Certificate for the `C = {1}` `UCVOPRF` One-More Gap-DH Reduction
 
-Intermediate step toward `#8377` and `#11047`: canonical state encoding `encVOMRedState`,
-growth invariant `VOMGrowthInv`, word-handler strict oracle-PPT certificate, per-query encoded-state
-growth bounds, unconditional uniform strict oracle-PPT certificate for the reply-windowed reduction
-`voprfOMGapDHRedCut`, and the asymptotic `C = {1}` sampled distinguishing-advantage step under
-`DecodablePrimeOrderGroupFamily.OneMoreGapDH`.
+Intermediate step toward `#8377` and `#11047`: reply-windowed `C = {1}` One-More Gap-DH reduction
+`voprfOMGapDHRedCut`, total and `.dhEval` oracle-call budgets, concrete sampled bound, unconditional
+uniform strict oracle-PPT certificate (via file-private state encoding, step-indexed growth
+invariant, word-handler PPT, and linear encoded-state growth proofs), and the asymptotic `C = {1}`
+sampled distinguishing-advantage step under `DecodablePrimeOrderGroupFamily.OneMoreGapDH`.
 
 ## Model boundary
 
@@ -40,9 +40,6 @@ growth bounds, unconditional uniform strict oracle-PPT certificate for the reply
 
 * `Cslib.Crypto.Protocols.UC.VOPRF.voprfOMGapDHRedCut`: reply-windowed `C = {1}` One-More Gap-DH
   reduction.
-* `Cslib.Crypto.Protocols.UC.VOPRF.encVOMRedState`: canonical binary encoding of `VOMRedState`.
-* `Cslib.Crypto.Protocols.UC.VOPRF.VOMGrowthInv`: step-indexed state-growth invariant for
-  `voprfOMStep` against arbitrary external `OneMoreGapDHOp` oracles.
 
 ## Main results
 
@@ -50,12 +47,7 @@ growth bounds, unconditional uniform strict oracle-PPT certificate for the reply
   `Cslib.Crypto.Protocols.UC.VOPRF.isCostBounded_omDHEval_voprfOMGapDHRed`: `max 1 (2 * q)` total
   oracle-call budget (`2 * q` for `q ≥ 1`) and `q` `.dhEval` call budget.
 * `Cslib.Crypto.Protocols.UC.VOPRF.advantage_voprf_sampled_corruptClient_le_oneMoreGapDH`: concrete
-  sampled `C = {1}` bound against `voprfOMGapDHRedCut` and `voprfExpectedInvOrder`.
-* `Cslib.Crypto.Protocols.UC.VOPRF.isOraclePPTOn_voprfOMWordHandler`: strict oracle-PPT certificate
-  for the guarded `voprfOMStep` word handler.
-* `Cslib.Crypto.Protocols.UC.VOPRF.voprfOMROStep_state_preserve`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.voprfOMStep_state_preserve`: per-query `VOMGrowthInv`
-  preservation and linear encoded-state growth bounds against arbitrary external oracles.
+  sampled `C = {1}` bound against `voprfOMGapDHRedCut` and the expected inverse group order.
 * `Cslib.Crypto.Protocols.UC.VOPRF.isOraclePPTOn_voprfOMGapDHRedCut`: unconditional uniform strict
   oracle-PPT certificate for `voprfOMGapDHRedCut` (no `VOPRFElemBoundedAt` premise).
 * `VOPRF.negligible_sampled_advantage_voprf_corruptClient_of_oneMoreGapDH`: asymptotic `C = {1}`
@@ -70,7 +62,7 @@ namespace Cslib.Crypto.Protocols.UC.VOPRF
 
 open Probability Turing.MultiTapeTM
 open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.OPRF
-open scoped NNReal
+open scoped ENNReal NNReal
 
 /-! ### Reply-windowed wrapper, query budgets, and sampled bound -/
 
@@ -207,6 +199,7 @@ theorem isCostBounded_omDHEval_voprfOMGapDHRed (F : DecodablePrimeOrderGroupFami
 
 /-- Concrete sampled `C = {1}` UC distinguishing advantage bound directly against the
 reply-windowed reduction `voprfOMGapDHRedCut` and expected inverse group order. -/
+-- game-spelling: exempt[ennreal-in-signature] (matches Order.lean expected-inv-order spelling)
 theorem advantage_voprf_sampled_corruptClient_le_oneMoreGapDH (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ)
     (elemCap : ℕ → F.Desc → ℕ) {AdvQ AdvR : Type}
@@ -226,7 +219,8 @@ theorem advantage_voprf_sampled_corruptClient_le_oneMoreGapDH (F : DecodablePrim
       F.oneMoreGapDHAdvantage (fun n => (gen n).eval)
         (voprfOMGapDHRedCut F descDecoder outBits elemCap A Z draw) κ +
         ((2 * q : ℝ≥0) / 2 ^ κ +
-          ((q * (q + 1) / 2 : ℕ) : ℝ≥0) * voprfExpectedInvOrder F (gen κ).eval) := by
+          ((q * (q + 1) / 2 : ℕ) : ℝ≥0) *
+            (∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal) := by
   have hdraw_eq : F.oneMoreGapDHGame (fun n => (gen n).eval)
         (voprfOMGapDHRedCut F descDecoder outBits elemCap A Z draw) κ =
       (draw κ).eval.bind fun z => F.oneMoreGapDHGame (fun n => (gen n).eval)
@@ -258,7 +252,7 @@ theorem advantage_voprf_sampled_corruptClient_le_oneMoreGapDH (F : DecodablePrim
 /-! ### Strict oracle-PPT certificate and asymptotic `C = {1}` step -/
 
 /-- Canonical binary encoding of `VOMRedState` (fields in declaration order). -/
-enc_structure encVOMRedState : VOMRedState where
+private enc_structure encVOMRedState : VOMRedState where
   pkPublished : encBool,
   allowed : encNat,
   used : encNat,
@@ -276,7 +270,7 @@ enc_structure encVOMRedState : VOMRedState where
 
 /-- Step-indexed growth invariant on `VOMRedState` after `k` handled UC queries, bounding allocated
 challenge indices by `k` and cached `fvoprf` digests by `outBits κ` bits. -/
-structure VOMGrowthInv (outBits : ℕ → ℕ) (κ k : ℕ) (st : VOMRedState) : Prop where
+private structure VOMGrowthInv (outBits : ℕ → ℕ) (κ k : ℕ) (st : VOMRedState) : Prop where
   /-- At most one fresh challenge index is allocated per handled query. -/
   nextIdx : st.nextIdx ≤ k
   /-- Every cached `H₁` challenge index is strictly below `st.nextIdx`. -/
@@ -285,7 +279,7 @@ structure VOMGrowthInv (outBits : ℕ → ℕ) (κ k : ℕ) (st : VOMRedState) :
   table : ∀ x y, (x, y) ∈ st.table → (encNat y).length ≤ outBits κ
 
 /-- Uniform strict oracle-PPT certificate for the guarded `voprfOMStep` word handler. -/
-theorem isOraclePPTOn_voprfOMWordHandler (F : DecodablePrimeOrderGroupFamily)
+private theorem isOraclePPTOn_voprfOMWordHandler (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (outBits : ℕ → ℕ)
     (houtBits : ComputableInPolyTime outBits encUnary encUnary) :
     IsOraclePPTOn
@@ -389,7 +383,7 @@ private theorem vOM_runWith_same {R ExtState : Type} {outBits : ℕ → ℕ} {κ
 
 /-- Every supported `voprfOMROStep` transition at step `k < Q` advances `VOMGrowthInv` to `k + 1`
 and grows `encVOMRedState` by at most `64 * voprfROPayloadLen F roQ + voprfRedBaseGrowth ... Q`. -/
-theorem voprfOMROStep_state_preserve (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
+private theorem voprfOMROStep_state_preserve (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (inp : OneMoreGapDHInput F.toPrimeOrderGroupFamily) (k Q : ℕ) (hk : k < Q)
     (roQ : VOPRFROQuery F) (st : VOMRedState) (hst : VOMGrowthInv outBits inp.secParam k st)
     {ExtState : Type} (oracle : OneMoreGapDHOp × List Bool → StateT ExtState PMF (List Bool))
@@ -492,7 +486,7 @@ private theorem voprfOMStep_deliverToServer_preserve (F : DecodablePrimeOrderGro
 /-- Whenever `inp.publicKey` is a valid group element, every supported `voprfOMStep` transition at
 step `k < Q` advances `VOMGrowthInv` to `k + 1` and grows `encVOMRedState` by at most
 `64 * voprfExecPayloadLen F q + voprfRedBaseGrowth ... Q`. -/
-theorem voprfOMStep_state_preserve (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
+private theorem voprfOMStep_state_preserve (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (inp : OneMoreGapDHInput F.toPrimeOrderGroupFamily)
     (hpk : F.isElem (inp.groupParameters, inp.publicKey) = true) (k Q : ℕ) (hk : k < Q)
     (q : (Fin 2 × VOPRFInput) ⊕ RoutedNetQ 2 VOPRFInput (VOPRFRealNetQ F)) (st : VOMRedState)
@@ -541,15 +535,12 @@ theorem voprfOMStep_state_preserve (F : DecodablePrimeOrderGroupFamily) (outBits
       exact voprfOMStep_deliverToServer_preserve F outBits inp hpk k Q a st hwon hst oracle ext
         hstep
     | _ => exact vOM_runWith_same hst (by simpa only [voprfOMStep, ite_eq_right hwon] using hstep)
-  · dsimp only [voprfOMStep] at hstep
+  all_goals
+    dsimp only [voprfOMStep] at hstep
     rw [ite_eq_right hwon] at hstep
-    split_ifs at hstep
-    · supp_cases hstep [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, Prod.mk.injEq]
-        with ⟨⟨⟨_, _⟩, _⟩, hro, ⟨_, rfl⟩, rfl⟩
-      exact voprfOMROStep_state_preserve F outBits inp k Q hk roQ st hst oracle ext hro
-    · exact vOM_runWith_same hst hstep
-  · supp_cases hstep [voprfOMStep, ite_eq_right hwon, ProbOracleComp.runWith_bind,
-      ProbOracleComp.runWith_pure, Prod.mk.injEq] with ⟨⟨⟨_, _⟩, _⟩, hro, ⟨_, rfl⟩, rfl⟩
+    try split_ifs at hstep <;> try exact vOM_runWith_same hst hstep
+    supp_cases hstep [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, Prod.mk.injEq] with
+      ⟨⟨⟨_, _⟩, _⟩, hro, ⟨_, rfl⟩, rfl⟩
     exact voprfOMROStep_state_preserve F outBits inp k Q hk roQ st hst oracle ext hro
 
 /-- Unconditional uniform strict oracle-PPT efficiency certificate for the reply-windowed reduction
@@ -635,7 +626,8 @@ theorem negligible_sampled_advantage_voprf_corruptClient_of_oneMoreGapDH
     houtBits helemCap hZ' hdraw)
   let err : ℕ → ℝ≥0 := fun κ =>
     (2 * Q κ : ℝ≥0) / 2 ^ κ +
-      ((Q κ * (Q κ + 1) / 2 : ℕ) : ℝ≥0) * voprfExpectedInvOrder F (gen κ).eval
+      ((Q κ * (Q κ + 1) / 2 : ℕ) : ℝ≥0) *
+        (∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal
   have hnegErr : Negligible err :=
     negligible_voprf_honest_err hQpoly hOM.negligible_expected_inv_order
   have hle : ∀ κ, _ ≤ _ + err κ := fun κ =>

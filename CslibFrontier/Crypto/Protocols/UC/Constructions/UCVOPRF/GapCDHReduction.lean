@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.GapCDHReduction
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.HonestServerCommon
+import CslibFrontier.Crypto.Computational.DiffieHellman.Order
+import CslibFrontier.Crypto.Computational.UnitSampling
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.RealUnified
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.RealUnifiedRO
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -55,20 +57,9 @@ Given a Gap-CDH challenge `(1^κ, d, u = a • g, v = b • g)` and fixed-base D
   `Cslib.Crypto.Protocols.UC.VOPRF.voprfGapROStep`,
   `Cslib.Crypto.Protocols.UC.VOPRF.voprfGapStep`,
   `Cslib.Crypto.Protocols.UC.VOPRF.voprfGapCDHRed`: explicit `C = ∅` Gap-CDH reduction.
-* `Cslib.Crypto.Protocols.UC.VOPRF.voprfToUnitNZ`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.vGapStateProj`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.VGapInv`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.vGapStepEval`: simulation projection, invariant, and fixed-base
-  DDH-oracle transition kernel for `voprfGapStep`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.VOPRF.voprfGapROStep_inv`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.voprfGapStep_inv`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.closeTo_voprfGapROStep`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.closeTo_voprfGapStep_net`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.closeTo_voprfGapStep`: invariant preservation and per-step
-  statistical closeness against `voprfUnifiedStep`.
 * `Cslib.Crypto.Protocols.UC.VOPRF.succProbability_voprfBadGame_empty_le_gapCDH_expected`,
   `Cslib.Crypto.Protocols.UC.VOPRF.succProbability_voprfBadGame_empty_le_gapCDH`,
   `Cslib.Crypto.Protocols.UC.VOPRF.advantage_voprf_empty_le_gapCDH`: concrete `C = ∅`
@@ -245,7 +236,7 @@ returns `voprfDummyReply` once `st.solution.isSome`. -/
 
 /-- Lift a natural-number exponent `r` into `(ZMod (F.order d))ˣ`, defaulting to `1` when
 `(r : ZMod (F.order d)) = 0`. -/
-@[expose] def voprfToUnitNZ (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (r : ℕ) :
+private def voprfToUnitNZ (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (r : ℕ) :
     (ZMod (F.order d))ˣ :=
   letI : Fact (F.order d).Prime := ⟨F.prime_order d⟩
   if h : (r : ZMod (F.order d)) = 0 then 1 else Units.mk0 (r : ZMod (F.order d)) h
@@ -260,7 +251,7 @@ private theorem voprfToUnitNZ_val_eq (F : DecodablePrimeOrderGroupFamily) (d : F
 
 /-- Project a `C = ∅` Gap-CDH reduction state `VGapRedState` onto a flagged unified VOPRF state
 `VOPRFUnifiedState F d × Bool` for nonzero challenge exponents `(a, b)`. -/
-@[expose] def vGapStateProj (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+private def vGapStateProj (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (a b : (ZMod (F.order d))ˣ) (st : VGapRedState) : VOPRFUnifiedState F d × Bool :=
   ({ committedKey := if st.pkPublished then
        some (F.encode d ((b : ZMod (F.order d)) • F.generator d)) else none
@@ -275,7 +266,7 @@ private theorem voprfToUnitNZ_val_eq (F : DecodablePrimeOrderGroupFamily) (d : F
    st.solution.isSome)
 
 /-- Simulation invariant on `VGapRedState` for nonzero Gap-CDH challenge exponents `(a, b)`. -/
-structure VGapInv (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+private structure VGapInv (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (a b : (ZMod (F.order d))ˣ) (st : VGapRedState) : Prop where
   /-- Every cached `H₁` re-randomization exponent lies in `[1, F.order d)`. -/
   h1 : ∀ x r, (x, r) ∈ st.h1 → 1 ≤ r ∧ r < F.order d
@@ -338,7 +329,7 @@ private theorem closeTo_stepH1Fn_ensureGapH1_bind (F : DecodablePrimeOrderGroupF
 
 /-- One-step `PMF` transition kernel of `voprfGapStep` evaluated against the exact fixed-base DDH
 oracle `F.ddhFunctionOracle d b` on challenge `(a • g, b • g)`. -/
-@[expose] noncomputable def vGapStepEval (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
+private noncomputable def vGapStepEval (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (d : F.Desc) (a b : (ZMod (F.order d))ˣ)
     (q : (Fin 2 × VOPRFInput) ⊕ RoutedNetQ 2 VOPRFInput (VOPRFRealNetQ F)) (st : VGapRedState) :
     PMF (VOPRFExecSpec F q × VGapRedState) :=
@@ -367,9 +358,17 @@ private theorem closeTo_vGap_pure {F : DecodablePrimeOrderGroupFamily} {d : F.De
   simpa only [h, ProbOracleComp.run_pure, pmf_norm, Prod.map, id_eq] using
     (CloseTo.refl _).mono zero_le
 
+private theorem vGap_encode_pending {F : DecodablePrimeOrderGroupFamily} {d : F.Desc}
+    {a b : (ZMod (F.order d))ˣ} {st : VGapRedState} (hinv : VGapInv F d a b st)
+    {x : List Bool} {r : ℕ} (hp : st.pending = some (x, r)) :
+    F.encode d (voprfToUnitNZ F d r • F.generator d) =
+      F.smul (d, r, F.encode d (F.generator d)) := by
+  obtain ⟨hr1, hrlt⟩ := hinv.pending _ _ hp
+  rw [F.smul_encode, Units.smul_def, voprfToUnitNZ_val_eq F d hr1 hrlt]
+
 /-- `voprfGapROStep` preserves `VGapInv` and grows `hChal` by at most one entry against the exact
 fixed-base DDH oracle `F.ddhFunctionOracle d b`. -/
-theorem voprfGapROStep_inv (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
+private theorem voprfGapROStep_inv (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (d : F.Desc) (a b : (ZMod (F.order d))ˣ) (roQ : VOPRFROQuery F) (st : VGapRedState)
     (hinv : VGapInv F d a b st) {v : VOPRFROValue} {st' : VGapRedState}
     (hx : (v, st') ∈ ((voprfGapROStep F outBits
@@ -404,12 +403,12 @@ theorem voprfGapROStep_inv (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ �
       obtain ⟨⟨hr1, hrlt⟩, hh1'⟩ := mem_support_ensureGapH1 hinv.h1 hr
       refine ⟨{ hinv with h1 := hh1', sol := fun w' hw' => ?_ }, Nat.le_succ _⟩
       split_ifs at hw' with hddh
-      rw [F.smul_encode, Units.smul_def, smul_smul, ddhOraclePred_smul_eq_beq, beq_iff_eq] at hddh
+      rw [F.smul_encode, Units.smul_def, smul_smul, F.ddhOraclePred_smul_eq_beq, beq_iff_eq] at hddh
       exact Option.some.inj hw' ▸ hddh ▸ smul_powMod_inv_eq F d hr1 hrlt a b
 
 open ProbOracleComp in
 /-- `vGapStepEval` preserves `VGapInv` and grows `hChal` by at most one entry on every query. -/
-theorem voprfGapStep_inv (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
+private theorem voprfGapStep_inv (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (d : F.Desc) (a b : (ZMod (F.order d))ˣ)
     (q : (Fin 2 × VOPRFInput) ⊕ RoutedNetQ 2 VOPRFInput (VOPRFRealNetQ F)) (st : VGapRedState)
     (hinv : VGapInv F d a b st) {x : VOPRFExecSpec F q × VGapRedState}
@@ -438,43 +437,37 @@ theorem voprfGapStep_inv (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ →
           F.toPrimeOrderGroupFamily.mem_support_sampleNonzeroExp κ d hrSim }, Nat.le_succ _⟩
   · dsimp only at hx
     cases nq <;> dsimp only at hx <;> try exact vGap_run_pure_inv hx { hinv with } (Nat.le_succ _)
-    · by_cases hpk : st.pkPublished = true
-      · rw [ite_eq_left hpk] at hx
-        cases hp : st.pending with
-        | none => exact vGap_run_pure_inv (by simpa only [hp] using hx) hinv (Nat.le_succ _)
-        | some _ =>
-          simp only [hp] at hx
-          split_ifs at hx
-          · supp_cases hx [run_bind, run_sample, run_pure] with ⟨⟨_, _⟩, hsim, rfl⟩
-            obtain ⟨_, _, hhc', hlen⟩ := mem_support_simDLEQProof hinv.hChal hsim
-            exact ⟨{ hinv with hChal := hhc', pending := hp ▸ hinv.pending }, hlen⟩
-          · exact vGap_run_pure_inv hx hinv (Nat.le_succ _)
-      · exact vGap_run_pure_inv (by rwa [ite_eq_right hpk] at hx) hinv (Nat.le_succ _)
-    · by_cases hpk : st.pkPublished = true
-      · rw [ite_eq_left hpk] at hx
-        cases hp : st.pending with
-        | none => exact vGap_run_pure_inv (by simpa only [hp] using hx) hinv (Nat.le_succ _)
-        | some _ =>
-          simp only [hp] at hx
-          split_ifs at hx
-          · simp only [run_bind, run_sample, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hx
-            rcases hx with ⟨⟨_, _⟩, hc, hrest⟩
-            obtain ⟨_, hhc', hlen⟩ := mem_support_stepVHChalList hinv.hChal hc
-            dsimp only at hrest
-            split_ifs at hrest
-            · supp_cases hrest [run_bind, run_sample, run_pure] with ⟨⟨_, _⟩, -, rfl⟩
-              exact ⟨{ hinv with hChal := hhc', pending := fun _ _ => nofun }, hlen⟩
-            · exact vGap_run_pure_inv hrest
-                { hinv with hChal := hhc', pending := hp ▸ hinv.pending } hlen
-          · exact vGap_run_pure_inv hx hinv (Nat.le_succ _)
-      · exact vGap_run_pure_inv (by rwa [ite_eq_right hpk] at hx) hinv (Nat.le_succ _)
+    · cases hpk : st.pkPublished <;> simp only [hpk, Bool.false_eq_true, ↓reduceIte] at hx
+      · exact vGap_run_pure_inv hx hinv (Nat.le_succ _)
+      cases hp : st.pending <;> simp only [hp] at hx
+      · exact vGap_run_pure_inv hx hinv (Nat.le_succ _)
+      split_ifs at hx
+      · supp_cases hx [run_bind, run_sample, run_pure] with ⟨⟨_, _⟩, hsim, rfl⟩
+        obtain ⟨_, _, hhc', hlen⟩ := mem_support_simDLEQProof hinv.hChal hsim
+        exact ⟨{ hinv with hChal := hhc', pending := hp ▸ hinv.pending }, hlen⟩
+      · exact vGap_run_pure_inv hx hinv (Nat.le_succ _)
+    · cases hpk : st.pkPublished <;> simp only [hpk, Bool.false_eq_true, ↓reduceIte] at hx
+      · exact vGap_run_pure_inv hx hinv (Nat.le_succ _)
+      cases hp : st.pending <;> simp only [hp] at hx
+      · exact vGap_run_pure_inv hx hinv (Nat.le_succ _)
+      split_ifs at hx
+      · simp only [run_bind, run_sample, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hx
+        rcases hx with ⟨⟨_, _⟩, hc, hrest⟩
+        obtain ⟨_, hhc', hlen⟩ := mem_support_stepVHChalList hinv.hChal hc
+        dsimp only at hrest
+        split_ifs at hrest
+        · supp_cases hrest [run_bind, run_sample, run_pure] with ⟨⟨_, _⟩, -, rfl⟩
+          exact ⟨{ hinv with hChal := hhc', pending := fun _ _ => nofun }, hlen⟩
+        · exact vGap_run_pure_inv hrest
+            { hinv with hChal := hhc', pending := hp ▸ hinv.pending } hlen
+      · exact vGap_run_pure_inv hx hinv (Nat.le_succ _)
   · supp_cases hx [run_bind, run_pure] with ⟨⟨_, _⟩, hro, rfl⟩
     exact voprfGapROStep_inv F outBits κ d a b roQ st hinv hro
 
 open ProbOracleComp in
 /-- Before a solution is found (`st.solution = none`), `voprfGapROStep` simulates
 `voprfUnifiedROStep F outBits κ ∅ d b false` within statistical distance `1 / 2 ^ κ`. -/
-theorem closeTo_voprfGapROStep (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
+private theorem closeTo_voprfGapROStep (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (d : F.Desc) (a b : (ZMod (F.order d))ˣ) (roQ : VOPRFROQuery F) (st : VGapRedState)
     (hinv : VGapInv F d a b st) (hsol : st.solution = none) :
     CloseTo (voprfUnifiedROStep F outBits κ ∅ d b false roQ (vGapStateProj F d a b st).1)
@@ -519,7 +512,7 @@ theorem closeTo_voprfGapROStep (F : DecodablePrimeOrderGroupFamily) (outBits : �
         ↓reduceIte, run_bind, run_sample, run_pure, F.run_queryDDHWord, pmf_norm]
       rw [← add_zero ((1 / 2 ^ κ : ℝ≥0) : ℝ≥0∞)]
       refine closeTo_stepH1Fn_ensureGapH1_bind F κ d a x st.h1 hinv.h1 fun r _ hr1 hrlt => ?_
-      rw [F.smul_encode, Units.smul_def, smul_smul, ddhOraclePred_smul_eq_beq, Units.val_mul,
+      rw [F.smul_encode, Units.smul_def, smul_smul, F.ddhOraclePred_smul_eq_beq, Units.val_mul,
         voprfToUnitNZ_val_eq F d hr1 hrlt]
       split_ifs <;>
         simpa only [← PMF.bind_pure_comp, Function.comp_def, Prod.map, id_eq, vGapStateProj,
@@ -539,45 +532,38 @@ private theorem closeTo_vGap_deliverToClient (F : DecodablePrimeOrderGroupFamily
     Bool.false_eq_true, ↓reduceIte, Finset.notMem_empty]
   cases hpk : st.pkPublished <;> rcases hp : st.pending with _ | ⟨msg, rSim⟩ <;>
     simp only [vGapStateProj, hpk, hp, Bool.false_eq_true, ↓reduceIte, Option.map_none,
-      Option.map_some]
-  · exact closeTo_vGap_pure (by simp [vGapStateProj, hsol, hpk, hp])
-  · exact closeTo_vGap_pure (by simp [vGapStateProj, hsol, hpk, hp])
-  · exact closeTo_vGap_pure (by simp [vGapStateProj, hsol, hpk, hp])
-  · split_ifs with hall
-    · obtain ⟨hr1, hrlt⟩ := hinv.pending _ _ hp
-      have hbl : F.encode d (voprfToUnitNZ F d rSim • F.generator d) =
-          F.smul (d, rSim, F.encode d (F.generator d)) := by
-        rw [F.smul_encode, Units.smul_def, voprfToUnitNZ_val_eq F d hr1 hrlt]
-      rw [hbl, stepVHChalFlagged_of_notMem F (Finset.notMem_empty 0)]
-      simp only [run_bind, run_sample, pmf_norm]
-      let tr := dleqVerifyTranscript F d (F.encode d ((b : ZMod (F.order d)) • F.generator d))
-        (F.smul (d, rSim, F.encode d (F.generator d))) resp.evalElem resp.proof
-      let ack : RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F) := .inr (.inl .ack)
-      let cont : ℕ × (DLEQTranscript → Option (ZMod (F.order d))) → _ := fun (c, hc') =>
-        if c == resp.proof.chal then
-          (stepTableFn outBits κ (none, msg) (lookupTab st.table)).map fun (y, tab') =>
-            (ack, ({ (vGapStateProj F d a b st).1 with
-              hChal := hc', pending := none, resp := none, ready := some y, table := tab' }, false))
-        else PMF.pure (ack, ({ (vGapStateProj F d a b st).1 with hChal := hc' }, false))
-      have hcl := ((closeTo_stepVHChalList F κ d tr st.hChal hinv.hChal).bind_left cont).mono
-        (ENNReal.coe_le_coe.mpr (one_div_two_pow_le_voprfHonestStepErr F κ d st.hChal.length))
-      simp only [PMF.bind_map, Function.comp_def, Prod.map, id_eq, cont, ack, vGapStateProj, hpk,
-        hp, ↓reduceIte, Option.map_some] at hcl
-      refine (hcl.trans (CloseTo.bind_right (ε := 0) _ fun ⟨_, _⟩ _ => ?_)).mono (add_zero _).le
-      dsimp only
-      split_ifs
-      · rw [← eval_stepTableList_map outBits κ msg st.table, PMF.map_comp]
-        simpa only [run_bind, run_sample, run_pure, pmf_norm, ← PMF.bind_pure_comp,
-          Function.comp_def, Prod.map, id_eq, vGapStateProj, ↓reduceIte, Option.map_none,
-          Option.isSome_none] using CloseTo.refl _
-      · simpa only [run_pure, pmf_norm, Prod.map, id_eq, vGapStateProj, ↓reduceIte,
-          Option.map_some, Option.isSome_none] using CloseTo.refl _
-    · exact closeTo_vGap_pure (by simp [vGapStateProj, hsol, hpk, hp])
+      Option.map_some] <;>
+    try exact closeTo_vGap_pure (by simp [vGapStateProj, hsol, hpk, hp])
+  split_ifs <;> try exact closeTo_vGap_pure (by simp [vGapStateProj, hsol, hpk, hp])
+  rw [vGap_encode_pending hinv hp, stepVHChalFlagged_of_notMem F (Finset.notMem_empty 0)]
+  simp only [run_bind, run_sample, pmf_norm]
+  let tr := dleqVerifyTranscript F d (F.encode d ((b : ZMod (F.order d)) • F.generator d))
+    (F.smul (d, rSim, F.encode d (F.generator d))) resp.evalElem resp.proof
+  let ack : RoutedNetR (VOPRFOutput F.Desc (List Bool)) (VOPRFRealNetR F) := .inr (.inl .ack)
+  let cont : ℕ × (DLEQTranscript → Option (ZMod (F.order d))) → _ := fun (c, hc') =>
+    if c == resp.proof.chal then
+      (stepTableFn outBits κ (none, msg) (lookupTab st.table)).map fun (y, tab') =>
+        (ack, ({ (vGapStateProj F d a b st).1 with
+          hChal := hc', pending := none, resp := none, ready := some y, table := tab' }, false))
+    else PMF.pure (ack, ({ (vGapStateProj F d a b st).1 with hChal := hc' }, false))
+  have hcl := ((closeTo_stepVHChalList F κ d tr st.hChal hinv.hChal).bind_left cont).mono
+    (ENNReal.coe_le_coe.mpr (one_div_two_pow_le_voprfHonestStepErr F κ d st.hChal.length))
+  simp only [PMF.bind_map, Function.comp_def, Prod.map, id_eq, cont, ack, vGapStateProj, hpk,
+    hp, ↓reduceIte, Option.map_some] at hcl
+  refine (hcl.trans (CloseTo.bind_right (ε := 0) _ fun ⟨_, _⟩ _ => ?_)).mono (add_zero _).le
+  dsimp only
+  split_ifs
+  · rw [← eval_stepTableList_map outBits κ msg st.table, PMF.map_comp]
+    simpa only [run_bind, run_sample, run_pure, pmf_norm, ← PMF.bind_pure_comp,
+      Function.comp_def, Prod.map, id_eq, vGapStateProj, ↓reduceIte, Option.map_none,
+      Option.isSome_none] using CloseTo.refl _
+  · simpa only [run_pure, pmf_norm, Prod.map, id_eq, vGapStateProj, ↓reduceIte,
+      Option.map_some, Option.isSome_none] using CloseTo.refl _
 
 open ProbOracleComp in
 /-- Before a solution is found (`st.solution = none`), `vGapStepEval` simulates `voprfUnifiedStep`
 on every own-network query `nq : VOPRFNetQ` within `voprfHonestStepErr F κ d st.hChal.length`. -/
-theorem closeTo_voprfGapStep_net (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
+private theorem closeTo_voprfGapStep_net (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (d : F.Desc) (a b : (ZMod (F.order d))ˣ) (nq : VOPRFNetQ) (st : VGapRedState)
     (hinv : VGapInv F d a b st) (hsol : st.solution = none) :
     CloseTo (voprfUnifiedStep F outBits κ ∅ d b false (.inr (.inr (.inl nq)))
@@ -585,11 +571,6 @@ theorem closeTo_voprfGapStep_net (F : DecodablePrimeOrderGroupFamily) (outBits :
       ((vGapStepEval F outBits κ d a b (.inr (.inr (.inl nq))) st).map
         (Prod.map id (vGapStateProj F d a b)))
       ↑(voprfHonestStepErr F κ d st.hChal.length) := by
-  have hbl {x r} (hp : st.pending = some (x, r)) :
-      F.encode d (voprfToUnitNZ F d r • F.generator d) =
-        F.smul (d, r, F.encode d (F.generator d)) := by
-    obtain ⟨hr1, hrlt⟩ := hinv.pending _ _ hp
-    rw [F.smul_encode, Units.smul_def, voprfToUnitNZ_val_eq F d hr1 hrlt]
   cases nq with
   | deliverToClient resp =>
     exact closeTo_vGap_deliverToClient F outBits κ d a b resp st hinv hsol
@@ -604,44 +585,41 @@ theorem closeTo_voprfGapStep_net (F : DecodablePrimeOrderGroupFamily) (outBits :
         Option.isSome_none, Option.isNone_none, Option.isNone_some] <;>
       exact closeTo_vGap_pure (by simp only [vGapStateProj, Option.isSome_none, ↓reduceIte])
   | readBlinded =>
-    rcases hp : st.pending with _ | _
-    · simp only [vGapStepEval, voprfGapStep, voprfUnifiedStep, hsol, vGapStateProj, hp,
-        Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Option.map_none]
-      exact closeTo_vGap_pure (by simp [vGapStateProj, hsol, hp])
-    · simp only [vGapStepEval, voprfGapStep, voprfUnifiedStep, hsol, vGapStateProj, hp,
-        Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Option.map_some, hbl hp]
+    rcases hp : st.pending with _ | _ <;>
+      simp only [vGapStepEval, voprfGapStep, voprfUnifiedStep, hsol, vGapStateProj, hp,
+        Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Option.map_none, Option.map_some]
+    · exact closeTo_vGap_pure (by simp [vGapStateProj, hsol, hp])
+    · rw [vGap_encode_pending hinv hp]
       exact closeTo_vGap_pure (by simp [vGapStateProj, hsol, hp])
   | deliverToServer msg =>
     cases hpk : st.pkPublished <;> rcases hp : st.pending with _ | ⟨_, rSim⟩ <;>
       simp only [vGapStepEval, voprfGapStep, voprfUnifiedStep, hsol, vGapStateProj, hpk, hp,
-        Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Option.map_none, Option.map_some]
-    · exact closeTo_vGap_pure (by simp [vGapStateProj, hsol, hpk, hp])
-    · exact closeTo_vGap_pure (by simp [vGapStateProj, hsol, hpk, hp])
+        Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Option.map_none, Option.map_some] <;>
+      try exact closeTo_vGap_pure (by simp [vGapStateProj, hsol, hpk, hp])
     · have hno : ((none : Option (List Bool)) == some msg) = false := rfl
       simp only [allowVDeliverToServer, Finset.notMem_empty, ↓reduceIte, hno, Bool.and_false,
         Bool.false_and, Bool.false_eq_true]
       exact closeTo_vGap_pure (by simp [vGapStateProj, hsol, hpk, hp])
-    · rw [hbl hp]
-      split_ifs with hall
-      · have ha := (allowVDeliverToServer_honest hall).2
-        simp only [allowVDeliverToServer, Finset.notMem_empty, ↓reduceIte, Bool.and_eq_true,
-          beq_iff_eq, Option.some.injEq, and_assoc] at hall
-        have hbeq : F.smul (d, rSim, F.encode d ((b : ZMod (F.order d)) • F.generator d)) =
-            F.smul (d, (b : ZMod (F.order d)).val, msg) := by
-          rw [← hall.2.2.2.1, F.smul_encode, F.smul_encode, F.smul_encode, ZMod.natCast_zmod_val,
-            smul_smul, smul_smul, mul_comm]
-        rw [hbeq]
-        simpa only [run_bind, run_sample, run_pure, pmf_norm, Prod.map, id_eq, vGapStateProj, hpk,
-          hp, hsol, ↓reduceIte, Option.map_some, Option.isSome_none] using
-          closeTo_voprfUnified_deliverToServer_sim F κ d (b : ZMod (F.order d)) ha
-            (vGapStateProj F d a b st).1 st.hChal
-      · exact closeTo_vGap_pure (by simp [vGapStateProj, hsol, hpk, hp])
+    · rw [vGap_encode_pending hinv hp]
+      split_ifs with hall <;> try exact closeTo_vGap_pure (by simp [vGapStateProj, hsol, hpk, hp])
+      have ha := (allowVDeliverToServer_honest hall).2
+      simp only [allowVDeliverToServer, Finset.notMem_empty, ↓reduceIte, Bool.and_eq_true,
+        beq_iff_eq, Option.some.injEq, and_assoc] at hall
+      have hbeq : F.smul (d, rSim, F.encode d ((b : ZMod (F.order d)) • F.generator d)) =
+          F.smul (d, (b : ZMod (F.order d)).val, msg) := by
+        rw [← hall.2.2.2.1, F.smul_encode, F.smul_encode, F.smul_encode, ZMod.natCast_zmod_val,
+          smul_smul, smul_smul, mul_comm]
+      rw [hbeq]
+      simpa only [run_bind, run_sample, run_pure, pmf_norm, Prod.map, id_eq, vGapStateProj, hpk,
+        hp, hsol, ↓reduceIte, Option.map_some, Option.isSome_none] using
+        closeTo_voprfUnified_deliverToServer_sim F κ d (b : ZMod (F.order d)) ha
+          (vGapStateProj F d a b st).1 st.hChal
 
 open ProbOracleComp in
 /-- Before the bad flag fires, `vGapStepEval` simulates
 `OracleComp.withBadFlag (voprfUnifiedStep F outBits κ ∅ d b false)` within
 `voprfHonestStepErr F κ d st.hChal.length` on every `VOPRFExecSpec F` query. -/
-theorem closeTo_voprfGapStep (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
+private theorem closeTo_voprfGapStep (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (d : F.Desc) (a b : (ZMod (F.order d))ˣ)
     (q : (Fin 2 × VOPRFInput) ⊕ RoutedNetQ 2 VOPRFInput (VOPRFRealNetQ F)) (st : VGapRedState)
     (hinv : VGapInv F d a b st) (hbad : (vGapStateProj F d a b st).2 = false) :
@@ -728,8 +706,9 @@ private theorem eval_run_voprfGapStep (F : DecodablePrimeOrderGroupFamily) (outB
         rfl) P ({}, ())
 
 open ProbOracleComp in
-/-- Concrete `C = ∅` Gap-CDH bound on `voprfBadGame` in terms of `voprfExpectedInvOrder` of `gen κ`
-(no uniform group-order lower bound required). -/
+/-- Concrete `C = ∅` Gap-CDH bound on `voprfBadGame` in terms of the expected inverse group order of
+`gen κ` (no uniform group-order lower bound required). -/
+-- game-spelling: exempt[ennreal-in-signature] (matches Order.lean expected-inv-order spelling)
 theorem succProbability_voprfBadGame_empty_le_gapCDH_expected (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ) {AdvQ AdvR : Type}
     (A : ExecAdversary 2 VOPRFInput (VOPRFOutput F.Desc (List Bool))
@@ -740,10 +719,12 @@ theorem succProbability_voprfBadGame_empty_le_gapCDH_expected (F : DecodablePrim
       Game.succProbability (F.gapCDHWordGame (fun n => (gen n).eval)
         (voprfGapCDHRed F outBits A Z (fun _ => pure z)) κ) +
         (2 * q : ℝ≥0) / 2 ^ κ +
-        ((q * (q + 1) / 2 : ℕ) : ℝ≥0) * voprfExpectedInvOrder F (gen κ).eval := by
+        ((q * (q + 1) / 2 : ℕ) : ℝ≥0) *
+          (∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
   simp only [voprfBadGame, DecodablePrimeOrderGroupFamily.gapCDHWordGame, Game.withSetup,
     ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-  refine succProbability_bind_le_add_expected_inv_order F (gen κ).eval _ _ _ _ fun d _ => ?_
+  refine F.toPrimeOrderGroupFamily.succProbability_bind_le_add_expected_inv_order
+    (gen κ).eval _ _ _ _ fun d _ => ?_
   let _ : Fact (F.order d).Prime := ⟨F.prime_order d⟩
   rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order d))), add_assoc]
   refine uniform_units_bind_le_uniform_zmod _ _ _ ?_ fun bu => ?_
@@ -808,7 +789,7 @@ theorem succProbability_voprfBadGame_empty_le_gapCDH (F : DecodablePrimeOrderGro
   refine (succProbability_voprfBadGame_empty_le_gapCDH_expected F gen outBits A Z κ z hQ).trans ?_
   rw [div_eq_mul_inv (((q * (q + 1) / 2 : ℕ) : ℝ≥0))]
   exact add_le_add le_rfl (mul_le_mul_of_nonneg_left
-    (expected_inv_order_le_inv_of_le F (gen κ).eval hM hgen) zero_le)
+    (F.toPrimeOrderGroupFamily.expected_inv_order_le_inv_of_le (gen κ).eval hM hgen) zero_le)
 
 /-- Concrete `C = ∅` UC distinguishing advantage bound for `voprfReal` vs
 `(fvoprf, compSim voprfSim A)` in terms of `voprfGapCDHRed`, dyadic sampling drift

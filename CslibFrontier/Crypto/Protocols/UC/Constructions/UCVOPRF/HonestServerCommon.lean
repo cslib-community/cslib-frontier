@@ -7,7 +7,6 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.DiffieHellman.GapCDH.Assumption
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.WordHandler
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
@@ -15,8 +14,8 @@ import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Computational.UnitSampling
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.RealUnified
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -43,15 +42,13 @@ Gap-DH (`C = {1}`) reductions of `voprfReal`:
   extend `r` from `(ZMod q)ˣ` to `ZMod q`, `hc.length / F.order d` for challenge-RO programming
   collisions (via `dleqCommitTranscript_injective`), exact HVZK bijection `r = s + c * k`, and
   `2 / 2 ^ κ` for the two dyadic `sampleExp` draws.
-* **Growing-table absorbing-win coupling (`runWith_bad_le_win_of_closeTo_growing`,
-  `runWith_voprfBad_le_accept_of_closeTo`):** generalizes `OPRF.runWith_bad_le_win_of_closeTo` to a
-  per-step `ℝ≥0` drift `δ + (size s + 1) * η` when `size` grows by at most `1` per query,
-  accumulating `n * δ + (n * size s₀ + n * (n + 1) / 2) * η`.
-* **Zero-loss nonzero-key bridge (`uniform_units_bind_le_uniform_zmod`):** lifts a pointwise
-  `Game.succProbability` bound over `k : (ZMod q)ˣ` to `k : ZMod q` with zero additive loss
-  whenever `Game.succProbability (g 0) = 1`.
-* Setup-averaging, sampled-slice lifting (`advantage_voprf_sampled_le_of_slice`), and negligibility
-  helpers stated in `ℝ≥0` via `voprfExpectedInvOrder`.
+* **Growing-table absorbing-win coupling (`runWith_voprfBad_le_accept_of_closeTo`):** specializes
+  `Cslib.ProbOracleComp.runWith_bad_le_win_of_closeTo_growing` (from an empty `H_chal` table) to
+  `voprfUnifiedStep` with per-step drift `voprfHonestStepErr`, accumulating
+  `(2 * q) / 2 ^ κ + (q * (q + 1) / 2) / F.order d` in `ℝ≥0`.
+* Sampled-slice lifting (`advantage_voprf_sampled_le_of_slice`, via
+  `Cslib.Crypto.PrimeOrderGroupFamily.succProbability_bind_le_add_expected_inv_order`) and
+  negligibility helper `negligible_voprf_honest_err`.
 
 Original library infrastructure for `UCVOPRF` (no cited theorem).
 
@@ -66,9 +63,8 @@ Original library infrastructure for `UCVOPRF` (no cited theorem).
   samplers and function-table views.
 * `Cslib.Crypto.Protocols.UC.VOPRF.simDLEQProof`: straight-line programmable-RO Chaum–Pedersen DLEQ
   proof simulator without the secret key.
-* `Cslib.Crypto.Protocols.UC.VOPRF.voprfHonestStepErr`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.voprfExpectedInvOrder`: `ℝ≥0`-valued per-query statistical-drift
-  budget and expected inverse group order.
+* `Cslib.Crypto.Protocols.UC.VOPRF.voprfHonestStepErr`: `ℝ≥0`-valued per-query statistical-drift
+  budget.
 
 ## Main results
 
@@ -82,14 +78,10 @@ Original library infrastructure for `UCVOPRF` (no cited theorem).
 * `Cslib.Crypto.Protocols.UC.VOPRF.isPPTOn_stepVHChalList`,
   `Cslib.Crypto.Protocols.UC.VOPRF.isPPTOn_stepVHChalOtherList`,
   `Cslib.Crypto.Protocols.UC.VOPRF.isPPTOn_simDLEQProof`: uniform strict-PPT certificates.
-* `Cslib.Crypto.Protocols.UC.VOPRF.runWith_bad_le_win_of_closeTo_growing`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.runWith_voprfBad_le_accept_of_closeTo`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.uniform_units_bind_le_uniform_zmod`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.succProbability_bind_le_add_expected_inv_order`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.expected_inv_order_le_inv_of_le`,
+* `Cslib.Crypto.Protocols.UC.VOPRF.runWith_voprfBad_le_accept_of_closeTo`,
   `Cslib.Crypto.Protocols.UC.VOPRF.advantage_voprf_sampled_le_of_slice`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.negligible_voprf_honest_err`: coupling, nonzero-key, and
-  setup-averaging bounds.
+  `Cslib.Crypto.Protocols.UC.VOPRF.negligible_voprf_honest_err`: coupling, sampled-slice lifting,
+  and negligibility bounds.
 -/
 
 public section
@@ -100,18 +92,7 @@ open Probability Turing.MultiTapeTM
 open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.OPRF
 open scoped ENNReal NNReal
 
-/-! ### Fixed-base DDH and honest-server `H_chal` helpers -/
-
-/-- Fixed-base DDH oracle test on an encoded scalar multiple `u • g` agrees with equality against
-`F.encode d ((k * u) • g)`. -/
-theorem ddhOraclePred_smul_eq_beq (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
-    (k u : ZMod (F.order d)) (w : List Bool) :
-    (F.ddhOraclePred d k (F.encode d (u • F.generator d)) w && F.isElem (d, w)) =
-      (w == F.encode d ((k * u) • F.generator d)) := by
-  rw [Bool.eq_iff_iff, Bool.and_eq_true, F.ddhOraclePred_eq_true_iff, beq_iff_eq]
-  refine ⟨fun ⟨⟨U, hU1, hU2⟩, _⟩ => ?_, fun hw =>
-    ⟨⟨u • F.generator d, rfl, by rw [hw, smul_smul]⟩, hw ▸ F.isElem_encode d _⟩⟩
-  rw [hU2, F.encode_injective d hU1.symm, smul_smul]
+/-! ### Honest-server `H_chal` helper -/
 
 /-- When the server is honest (`0 ∉ C`), `stepVHChalFlagged` never sets its bad flag and agrees
 with `stepVHChalFn`. -/
@@ -681,94 +662,11 @@ theorem closeTo_voprfUnified_deliverToServer_sim (F : DecodablePrimeOrderGroupFa
   rw [hR]
   simpa only [pk, b] using hcl
 
-/-! ### Growing-table absorbing-win coupling and nonzero-key / setup-averaging helpers -/
-
-/-- Expected inverse group order `E_{d ← setup}[1 / F.order d]` as a finite `ℝ≥0` value, matching
-`PrimeOrderGroupFamily.CDH.negligible_expected_inv_order` and
-`DecodablePrimeOrderGroupFamily.OneMoreGapDH.negligible_expected_inv_order`. -/
-@[expose] noncomputable def voprfExpectedInvOrder (F : DecodablePrimeOrderGroupFamily)
-    (setup : PMF F.Desc) : ℝ≥0 :=
-  (∑' d, setup d * (F.order d : ℝ≥0∞)⁻¹).toNNReal
-
-open ProbOracleComp in
-/-- Absorbing-win stateful coupling with linearly growing per-query TV drift (in `ℝ≥0`): if `size`
-grows by at most `1` per query and each pre-bad step of `h₂` simulates `h₁` through `proj` within
-`δ + (size s₂ + 1) * η`, then for every `n`-query-bounded program `P`,
-`Pr[bad] ≤ Pr[win] + n * δ + (n * size s₂ + n * (n + 1) / 2) * η`. -/
-theorem runWith_bad_le_win_of_closeTo_growing {ι : Type} {Spec : ι → Type} {α S₁ S₂ : Type}
-    (h₁ : (q : ι) → StateT S₁ PMF (Spec q)) (h₂ : (q : ι) → StateT S₂ PMF (Spec q))
-    (proj : S₂ → S₁) (Inv : S₂ → Prop) (size : S₂ → ℕ)
-    (bad : S₁ → Bool) (win : S₂ → Bool) (δ η : ℝ≥0)
-    (hwin_of_bad : ∀ s₂, Inv s₂ → bad (proj s₂) = true → win s₂ = true)
-    (hwin_stay : ∀ q s₂, Inv s₂ → win s₂ = true → ∀ x ∈ (h₂ q s₂).support, win x.2 = true)
-    (hstep_inv : ∀ q s₂, Inv s₂ → ∀ x ∈ (h₂ q s₂).support,
-      Inv x.2 ∧ size x.2 ≤ size s₂ + 1)
-    (hstep_close : ∀ q s₂, Inv s₂ → bad (proj s₂) = false →
-      CloseTo (h₁ q (proj s₂)) ((h₂ q s₂).map (Prod.map id proj))
-        ↑(δ + ((size s₂ + 1 : ℕ) : ℝ≥0) * η))
-    {P : ProbOracleComp Spec α} {n : ℕ} (hP : P.IsQueryBounded n)
-    {s₂ : S₂} (hs₂ : Inv s₂) :
-    Game.succProbability ((ProbOracleComp.runWith h₁ P (proj s₂)).map fun x => bad x.2) ≤
-      Game.succProbability ((ProbOracleComp.runWith h₂ P s₂).map fun x => win x.2) +
-        (n : ℝ≥0) * δ + ((n * size s₂ + n * (n + 1) / 2 : ℕ) : ℝ≥0) * η := by
-  rw [← ENNReal.coe_le_coe]
-  simp only [ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_natCast,
-    Game.coe_succProbability_ennreal]
-  induction hP generalizing s₂ with
-  | pure _ _ =>
-    simp only [runWith_pure, PMF.pure_map, PMF.pure_apply, add_assoc]
-    cases hb : bad (proj s₂) with
-    | false => simp only [Bool.true_eq_false, ↓reduceIte, zero_le]
-    | true => simp only [hwin_of_bad s₂ hs₂ hb, ↓reduceIte, le_self_add]
-  | liftBind q cont m _ ih =>
-    rcases q with k | q
-    · change ((runWith h₁ (sample (ProbComp.unifFin k) >>= cont) (proj s₂)).map (bad ·.2)) true ≤
-        ((runWith h₂ (sample (ProbComp.unifFin k) >>= cont) s₂).map (win ·.2)) true +
-          ((m + 0 : ℕ) : ℝ≥0∞) * δ + (((m + 0) * size s₂ + (m + 0) * (m + 0 + 1) / 2 : ℕ) : ℝ≥0∞) *
-            η
-      simp only [Nat.add_zero, runWith_bind, runWith_sample, PMF.map_bind, PMF.bind_map,
-        Function.comp_def, add_assoc]
-      exact Probability.PMF.bind_apply_le_add_const_on_support (ProbComp.unifFin k).eval true
-        fun r _ => by simpa only [add_assoc] using ih r hs₂
-    · cases hb : bad (proj s₂)
-      · change ((runWith h₁ (query q >>= cont) (proj s₂)).map (bad ·.2)) true ≤
-          ((runWith h₂ (query q >>= cont) s₂).map (win ·.2)) true + ((m + 1 : ℕ) : ℝ≥0∞) * δ +
-            (((m + 1) * size s₂ + (m + 1) * (m + 1 + 1) / 2 : ℕ) : ℝ≥0∞) * η
-        rw [runWith_bind, runWith_query, runWith_bind, runWith_query, PMF.map_bind, PMF.map_bind]
-        let f : Spec q × S₁ → PMF Bool := fun x => (runWith h₁ (cont x.1) x.2).map fun y => bad y.2
-        have h1 := ((hstep_close q s₂ hs₂ hb).bind_left f) {true}
-        simp only [PMF.toOuterMeasure_apply_singleton, ENNReal.coe_add, ENNReal.coe_mul,
-          ENNReal.coe_natCast] at h1
-        let c : ℝ≥0∞ := (m : ℝ≥0∞) * δ + ((m * (size s₂ + 1) + m * (m + 1) / 2 : ℕ) : ℝ≥0∞) * η
-        have h2 := Probability.PMF.bind_apply_le_add_const_on_support (h₂ q s₂)
-          (f := f ∘ Prod.map id proj) (g := fun x => (runWith h₂ (cont x.1) x.2).map (win ·.2))
-          true (c := c) fun x hx => by
-            obtain ⟨hi', hsz'⟩ := hstep_inv q s₂ hs₂ x hx
-            refine (ih x.1 hi').trans (by
-              rw [add_assoc]
-              exact add_le_add le_rfl (add_le_add le_rfl (mul_le_mul_of_nonneg_right
-                (Nat.cast_le.mpr (by gcongr)) zero_le)))
-        rw [← PMF.bind_map] at h2
-        have hdiv : (m + 1) * (m + 2) / 2 = m * (m + 1) / 2 + (m + 1) := by
-          rw [show (m + 1) * (m + 2) = m * (m + 1) + 2 * (m + 1) by ring,
-            Nat.add_mul_div_left _ _ (by omega)]
-        have htri : m * (size s₂ + 1) + m * (m + 1) / 2 + (size s₂ + 1) =
-            (m + 1) * size s₂ + (m + 1) * (m + 1 + 1) / 2 := by
-          rw [show m + 1 + 1 = m + 2 from rfl, hdiv]
-          ring
-        refine (h1.trans (add_le_add h2 le_rfl)).trans_eq ?_
-        dsimp only [c]
-        rw [← htri]
-        push_cast
-        ring
-      · rw [runWith_win_eq_one h₂ Inv win
-          (fun r s hi hw x hx => ⟨(hstep_inv r s hi x hx).1, hwin_stay r s hi hw x hx⟩)
-          _ hs₂ (hwin_of_bad s₂ hs₂ hb), add_assoc]
-        exact (PMF.coe_le_one _ _).trans le_self_add
+/-! ### Growing-table absorbing-win coupling and sampled-slice lifting -/
 
 /-- Shared `voprfUnifiedStep` bad-event-to-acceptance bound combining
-`runWith_bad_le_win_of_closeTo_growing` (from an empty `H_chal` table `size s₀ = 0`) with
-invariant-backed monotonicity `win → accept`. -/
+`ProbOracleComp.runWith_bad_le_win_of_closeTo_growing` (from an empty `H_chal` table `size s₀ = 0`)
+with invariant-backed monotonicity `win → accept`. -/
 theorem runWith_voprfBad_le_accept_of_closeTo (F : DecodablePrimeOrderGroupFamily)
     (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : (ZMod (F.order d))ˣ)
     {α S₂ : Type}
@@ -790,128 +688,38 @@ theorem runWith_voprfBad_le_accept_of_closeTo (F : DecodablePrimeOrderGroupFamil
         P (voprfInitUnifiedState F d, false)).map fun (_, _, bad) => bad) ≤
       Game.succProbability ((ProbOracleComp.runWith h₂ P s₀).map fun x => accept x.2) +
         ((2 * q : ℝ≥0) / 2 ^ κ + ((q * (q + 1) / 2 : ℕ) : ℝ≥0) / (F.order d : ℝ≥0)) := by
-  have hrun := runWith_bad_le_win_of_closeTo_growing
+  have hrun := ProbOracleComp.runWith_bad_le_win_of_closeTo_growing
     (OracleComp.withBadFlag (voprfUnifiedStep F outBits κ C d k false)) h₂ proj Inv size
-    Prod.snd win (2 / 2 ^ κ : ℝ≥0) (F.order d : ℝ≥0)⁻¹ hwin_of_bad hwin_stay hstep_inv
+    Prod.snd win ((2 / 2 ^ κ : ℝ≥0) : ℝ≥0∞) (((F.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞)
+    hwin_of_bad hwin_stay hstep_inv
     (fun r s hi hb => by
-      simpa only [voprfHonestStepErr, div_eq_mul_inv ((_ : ℕ) : ℝ≥0)] using hstep_close r s hi hb)
+      simpa only [voprfHonestStepErr, div_eq_mul_inv ((_ : ℕ) : ℝ≥0), ENNReal.coe_add,
+        ENNReal.coe_mul, ENNReal.coe_natCast] using hstep_close r s hi hb)
     hP hs₀
   rw [hproj₀, hsz₀, Nat.mul_zero, Nat.zero_add] at hrun
-  have hmono : Game.succProbability ((ProbOracleComp.runWith h₂ P s₀).map fun x => win x.2) ≤
-      Game.succProbability ((ProbOracleComp.runWith h₂ P s₀).map fun x => accept x.2) := by
-    rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, Game.coe_succProbability_ennreal]
-    exact Probability.PMF.map_true_mono _ fun x hx hw =>
+  have hmono : ((ProbOracleComp.runWith h₂ P s₀).map fun x => win x.2) true ≤
+      ((ProbOracleComp.runWith h₂ P s₀).map fun x => accept x.2) true :=
+    Probability.PMF.map_true_mono _ fun x hx hw =>
       haccept x.2 (ProbOracleComp.runWith_invariant h₂ Inv
         (fun r s hi _ _ hy => (hstep_inv r s hi _ hy).1) P s₀ hs₀ x.1 x.2 hx) hw
-  refine (hrun.trans (add_le_add (add_le_add hmono le_rfl) le_rfl)).trans_eq ?_
+  have hnn : Game.succProbability ((ProbOracleComp.runWith
+        (OracleComp.withBadFlag (voprfUnifiedStep F outBits κ C d k false))
+        P (voprfInitUnifiedState F d, false)).map fun (_, _, bad) => bad) ≤
+      Game.succProbability ((ProbOracleComp.runWith h₂ P s₀).map fun x => accept x.2) +
+        (q : ℝ≥0) * (2 / 2 ^ κ : ℝ≥0) +
+        ((q * (q + 1) / 2 : ℕ) : ℝ≥0) * (F.order d : ℝ≥0)⁻¹ := by
+    rw [← ENNReal.coe_le_coe]
+    simpa only [ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_natCast,
+      Game.coe_succProbability_ennreal] using
+      hrun.trans (add_le_add (add_le_add hmono le_rfl) le_rfl)
+  refine hnn.trans_eq ?_
   rw [add_assoc, ← div_eq_mul_inv (((q * (q + 1) / 2 : ℕ) : ℝ≥0))]
   ring
-
-/-- Zero-loss bridge from uniform nonzero keys `(ZMod q)ˣ` to uniform keys `ZMod q` (prime `q`):
-whenever `Game.succProbability (g 0) = 1` and
-`Game.succProbability (f u) ≤ Game.succProbability (g u) + ε` for every unit `u`, averaging over
-`(ZMod q)ˣ` is at most averaging over `ZMod q` plus `ε`. -/
-theorem uniform_units_bind_le_uniform_zmod {q : ℕ} [Fact q.Prime]
-    (f : (ZMod q)ˣ → Game) (g : ZMod q → Game) (ε : ℝ≥0)
-    (h0 : Game.succProbability (g 0) = 1)
-    (hu : ∀ u : (ZMod q)ˣ, Game.succProbability (f u) ≤ Game.succProbability (g u) + ε) :
-    Game.succProbability ((PMF.uniformOfFintype (ZMod q)ˣ).bind f) ≤
-      Game.succProbability ((PMF.uniformOfFintype (ZMod q)).bind g) + ε := by
-  rw [← ENNReal.coe_le_coe, ENNReal.coe_add, Game.coe_succProbability_ennreal,
-    Game.coe_succProbability_ennreal]
-  have h0' : g 0 true = 1 := by
-    simpa only [Game.coe_succProbability_ennreal, ENNReal.coe_one] using
-      congrArg ENNReal.ofNNReal h0
-  have hu' : ∀ u : (ZMod q)ˣ, f u true ≤ g (u : ZMod q) true + (ε : ℝ≥0∞) := fun u => by
-    simpa only [ENNReal.coe_add, Game.coe_succProbability_ennreal] using
-      ENNReal.coe_le_coe.mpr (hu u)
-  have hqp : q.Prime := Fact.out
-  have hq0 : (q : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hqp.ne_zero
-  have hqtop : (q : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top q
-  have hqm1 : ((q - 1 : ℕ) : ℝ≥0∞) ≠ 0 :=
-    Nat.cast_ne_zero.mpr (Nat.sub_ne_zero_of_lt hqp.one_lt)
-  set p := ((PMF.uniformOfFintype (ZMod q)ˣ).bind f) true
-  have hp_mul : ((q - 1 : ℕ) : ℝ≥0∞) * p = ∑ u : (ZMod q)ˣ, f u true := by
-    simp only [p, PMF.bind_apply, tsum_fintype, PMF.uniformOfFintype_apply,
-      ZMod.card_units_eq_totient, Nat.totient_prime hqp, ← Finset.mul_sum, ← mul_assoc,
-      ENNReal.mul_inv_cancel hqm1 (ENNReal.natCast_ne_top _), one_mul]
-  have hg_sum : ∑ x : ZMod q, g x true = 1 + ∑ u : (ZMod q)ˣ, g (u : ZMod q) true := by
-    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ (0 : ZMod q)), h0']
-    exact congrArg (1 + ·) (Finset.sum_bij (fun (u : (ZMod q)ˣ) _ => (u : ZMod q))
-      (fun u _ => Finset.mem_erase.mpr ⟨u.ne_zero, Finset.mem_univ _⟩)
-      (fun _ _ _ _ h => Units.ext h)
-      (fun x hx => ⟨Units.mk0 x (Finset.mem_erase.mp hx).1, Finset.mem_univ _, rfl⟩)
-      (fun _ _ => rfl)).symm
-  have hg_mul : (q : ℝ≥0∞) * (((PMF.uniformOfFintype (ZMod q)).bind g) true + ε) =
-      (1 + ∑ u : (ZMod q)ˣ, g (u : ZMod q) true) + (q : ℝ≥0∞) * ε := by
-    rw [mul_add, PMF.bind_apply, tsum_fintype]
-    simp only [PMF.uniformOfFintype_apply, ZMod.card, ← Finset.mul_sum, ← mul_assoc,
-      ENNReal.mul_inv_cancel hq0 hqtop, one_mul, hg_sum]
-  have hqsplit : (q : ℝ≥0∞) = ((q - 1 : ℕ) : ℝ≥0∞) + 1 := by
-    exact_mod_cast (Nat.sub_add_cancel hqp.one_le).symm
-  have hsum_le : ∑ u : (ZMod q)ˣ, f u true ≤
-      (∑ u : (ZMod q)ˣ, g (u : ZMod q) true) + ((q - 1 : ℕ) : ℝ≥0∞) * ε :=
-    (Finset.sum_le_sum fun u _ => hu' u).trans_eq (by
-      rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, ZMod.card_units_eq_totient,
-        Nat.totient_prime hqp, nsmul_eq_mul])
-  have hmul : (q : ℝ≥0∞) * p ≤
-      (q : ℝ≥0∞) * (((PMF.uniformOfFintype (ZMod q)).bind g) true + ε) := by
-    rw [hg_mul]
-    calc (q : ℝ≥0∞) * p = ((q - 1 : ℕ) : ℝ≥0∞) * p + p := by rw [hqsplit, add_mul, one_mul]
-      _ ≤ ((∑ u : (ZMod q)ˣ, g (u : ZMod q) true) + ((q - 1 : ℕ) : ℝ≥0∞) * ε) + 1 :=
-          hp_mul ▸ add_le_add hsum_le (PMF.coe_le_one _ _)
-      _ = (1 + ∑ u : (ZMod q)ˣ, g (u : ZMod q) true) + ((q - 1 : ℕ) : ℝ≥0∞) * ε := by ac_rfl
-      _ ≤ (1 + ∑ u : (ZMod q)ˣ, g (u : ZMod q) true) + (q : ℝ≥0∞) * ε :=
-          add_le_add le_rfl (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (Nat.sub_le q 1)) zero_le)
-  simpa only [← mul_assoc, ENNReal.inv_mul_cancel hq0 hqtop, one_mul] using
-    mul_le_mul_of_nonneg_left hmul (zero_le : (0 : ℝ≥0∞) ≤ (q : ℝ≥0∞)⁻¹)
-
-/-- Average a pointwise
-`Game.succProbability (f d) ≤ Game.succProbability (g d) + a + b / F.order d`
-bound over a group setup law `setup : PMF F.Desc`. -/
-theorem succProbability_bind_le_add_expected_inv_order (F : DecodablePrimeOrderGroupFamily)
-    (setup : PMF F.Desc) (f g : F.Desc → Game) (a b : ℝ≥0)
-    (h : ∀ d ∈ setup.support,
-      Game.succProbability (f d) ≤ Game.succProbability (g d) + a + b / (F.order d : ℝ≥0)) :
-    Game.succProbability (setup.bind f) ≤
-      Game.succProbability (setup.bind g) + a + b * voprfExpectedInvOrder F setup := by
-  refine ENNReal.coe_le_coe.mp ?_
-  simp only [voprfExpectedInvOrder, ENNReal.coe_add, ENNReal.coe_mul,
-    Game.coe_succProbability_ennreal,
-    ENNReal.coe_toNNReal (F.toPrimeOrderGroupFamily.expected_inv_order_ne_top setup)]
-  rw [PMF.bind_apply, PMF.bind_apply]
-  calc ∑' d, setup d * f d true
-      ≤ ∑' d, setup d * (g d true + (a : ℝ≥0∞) + (b : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹) :=
-        Probability.PMF.tsum_mul_mono_support setup fun d hd => by
-          have hq0 : (F.order d : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero
-          simpa only [div_eq_mul_inv b, ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_inv hq0,
-            ENNReal.coe_natCast, Game.coe_succProbability_ennreal] using
-            ENNReal.coe_le_coe.mpr (h d hd)
-    _ = (∑' d, setup d * g d true) + (a : ℝ≥0∞) +
-          (b : ℝ≥0∞) * ∑' d, setup d * (F.order d : ℝ≥0∞)⁻¹ := by
-        simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul,
-          ← ENNReal.tsum_mul_left]
-        exact congrArg _ (tsum_congr fun _ => by ring)
-
-/-- When every group in `setup.support` has order at least `M > 0`, `voprfExpectedInvOrder` is at
-most `(M : ℝ≥0)⁻¹`. -/
-theorem expected_inv_order_le_inv_of_le (F : DecodablePrimeOrderGroupFamily)
-    (setup : PMF F.Desc) {M : ℕ} (hM : 0 < M)
-    (hgen : ∀ d ∈ setup.support, M ≤ F.order d) :
-    voprfExpectedInvOrder F setup ≤ (M : ℝ≥0)⁻¹ := by
-  refine ENNReal.coe_le_coe.mp ?_
-  rw [voprfExpectedInvOrder,
-    ENNReal.coe_toNNReal (F.toPrimeOrderGroupFamily.expected_inv_order_ne_top setup),
-    ENNReal.coe_inv (Nat.cast_ne_zero.mpr hM.ne'), ENNReal.coe_natCast]
-  calc ∑' d, setup d * (F.order d : ℝ≥0∞)⁻¹
-      ≤ ∑' d, setup d * (M : ℝ≥0∞)⁻¹ :=
-        Probability.PMF.tsum_mul_mono_support setup fun d hd =>
-          ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hgen d hd))
-    _ = (M : ℝ≥0∞)⁻¹ := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
 
 /-- Lift a per-`(d, z)` concrete `voprfBadGame` bound on the reply-windowed environment `Zcut` to a
 sampled UC distinguishing advantage bound between `voprfReal` and
 `(fvoprf, compSim (voprfSim F outBits) A)` for any static corruption set `C : Finset (Fin 2)`. -/
+-- game-spelling: exempt[ennreal-in-signature] (matches Order.lean expected-inv-order spelling)
 theorem advantage_voprf_sampled_le_of_slice (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ)
     (elemCap : ℕ → F.Desc → ℕ) {AdvQ AdvR : Type}
@@ -941,11 +749,12 @@ theorem advantage_voprf_sampled_le_of_slice (F : DecodablePrimeOrderGroupFamily)
         (Computational.sampled
           (exec (fvoprf gen outBits).toProtocol (compSim (voprfSim F outBits) A) C Z) draw κ) ≤
       Game.succProbability ((draw κ).eval.bind fun z => (gen κ).eval.bind (g z)) +
-        (a + b * voprfExpectedInvOrder F (gen κ).eval) := by
+        (a + b * (∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal) := by
   refine advantage_bind_le_succProbability_bind_add (draw κ).eval _ _ _ _ fun z hz =>
     (advantage_voprf_le_bad F gen outBits A C Z κ z).trans ?_
   rw [← add_assoc]
-  refine succProbability_bind_le_add_expected_inv_order F (gen κ).eval _ (g z) a b fun d hd => ?_
+  refine F.toPrimeOrderGroupFamily.succProbability_bind_le_add_expected_inv_order
+    (gen κ).eval _ (g z) a b fun d hd => ?_
   have hs := hslice d hd z hz (by
     rw [absorbAdversary_dummy]
     exact isQueryBounded_voprfWindowProg_of_lowerWith descDecoder _ (hQ d hd z hz))

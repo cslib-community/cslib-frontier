@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.HonestServerCommon
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.WordPorts
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -37,11 +38,10 @@ Library infrastructure in this library's local pull-based UC word-port model (no
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.VOPRF.isElem_smul_of_isElem`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.computableInPolyTime_dleqVerifyTranscript`,
+* `Cslib.Crypto.Protocols.UC.VOPRF.computableInPolyTime_dleqVerifyTranscript`,
   `Cslib.Crypto.Protocols.UC.VOPRF.length_encDLEQTranscript_dleqVerifyTranscript_le`,
   `Cslib.Crypto.Protocols.UC.VOPRF.isCostBounded_voprfChalCost_of_isQueryBounded`: word-level
-  transcript, scalar-multiplication, and challenge-cost helpers.
+  transcript and challenge-cost helpers.
 * `Cslib.Crypto.Protocols.UC.VOPRF.computableInPolyTime_voprfRedBaseGrowth`: unary polynomial-time
   computability of `voprfRedBaseGrowth`.
 * `Cslib.Crypto.Protocols.UC.VOPRF.exists_poly_queryBound_voprfLowerWith`: uniform polynomial query
@@ -92,15 +92,7 @@ private theorem computableInPolyTime_voprfROQueryEquiv (F : DecodablePrimeOrderG
         (encSum (encProd encBits encBits) (encProd F.encDesc encDLEQTranscript))) :=
   hf.of_enc_eq fun _ => rfl
 
-/-! ### Word-level transcript, element-validity, and challenge-cost helpers -/
-
-/-- Word-level scalar multiplication preserves `F.isElem`. -/
-theorem isElem_smul_of_isElem (F : DecodablePrimeOrderGroupFamily) {d : F.Desc}
-    (a : ℕ) {w : List Bool} (hw : F.isElem (d, w) = true) :
-    F.isElem (d, F.smul (d, a, w)) = true := by
-  obtain ⟨x, -, rfl⟩ := F.exists_decode_eq_some_of_isElem hw
-  rw [F.smul_encode]
-  exact F.isElem_encode d _
+/-! ### Word-level transcript and challenge-cost helpers -/
 
 /-- `dleqVerifyTranscript` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_dleqVerifyTranscript (F : DecodablePrimeOrderGroupFamily)

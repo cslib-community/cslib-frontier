@@ -7,8 +7,10 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.HonestServerCommon
+public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.Security
+public import CslibFrontier.Crypto.Protocols.UC.PortCodec
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.HonestServerCommon
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.RealUnifiedRO
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
@@ -29,10 +31,9 @@ the verifiable `2HashDH` UC VOPRF (`voprfReal` vs `fvoprf` + `voprfSim`), mirror
   off-group cap `B`), dynamic off-group bound `VOPRFElemBoundedAt` (monotone in `B`, bounding both
   `F.elemLenBound d'` on `hashGroup d'` and `(encNat (F.order d')).length` on `hashChal d'`), and
   reply-windowing wrapper `voprfWindowProg`.
-* Query-bound transport `isQueryBounded_voprfWindowProg_of_lowerWith`, unified-state reply-fit
-  invariance (`VOPRFUnifiedFits`, `voprfUnifiedROStep_replyFits`, `voprfUnifiedStep_replyFits`), and
-  exact unified-game windowing equivalence `runWith_voprfUnified_windowProg_eq` across all static
-  corruption sets `C : Finset (Fin 2)`.
+* Query-bound transport `isQueryBounded_voprfWindowProg_of_lowerWith` and exact unified-game
+  windowing equivalence `runWith_voprfUnified_windowProg_eq` across all static corruption sets
+  `C : Finset (Fin 2)` (via a file-private unified-state reply-fit invariant).
 
 Library infrastructure in this library's local pull-based UC word-port model (no cited theorem).
 
@@ -55,19 +56,15 @@ Library infrastructure in this library's local pull-based UC word-port model (no
   `Cslib.Crypto.Protocols.UC.VOPRF.VOPRFReplyFits`,
   `Cslib.Crypto.Protocols.UC.VOPRF.VOPRFQueryElemBound`,
   `Cslib.Crypto.Protocols.UC.VOPRF.VOPRFElemBoundedAt`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.voprfWindowProg`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.VOPRFUnifiedFits`: reply-length cap, dynamic off-group bound,
-  reply-windowing wrapper, and unified-state reply-fit invariant.
+  `Cslib.Crypto.Protocols.UC.VOPRF.voprfWindowProg`: reply-length cap, dynamic off-group bound, and
+  reply-windowing wrapper.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.VOPRF.VOPRFElemBoundedAt.mono`,
   `Cslib.Crypto.Protocols.UC.VOPRF.VOPRFElemBoundedAt.of_queriesSatisfy`: monotonicity and static
   `QueriesSatisfy` constructor.
-* `Cslib.Crypto.Protocols.UC.VOPRF.length_voprfReply_le_of_fits`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.voprfUnifiedROStep_replyFits`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.voprfUnifiedStep_replyFits`: encoded reply-length bound and
-  unified-step reply-fit preservation.
+* `Cslib.Crypto.Protocols.UC.VOPRF.length_voprfReply_le_of_fits`: encoded reply-length bound.
 * `Cslib.Crypto.Protocols.UC.VOPRF.isQueryBounded_voprfWindowProg_of_lowerWith`,
   `Cslib.Crypto.Protocols.UC.VOPRF.runWith_voprfWindowProg_eq_of_elemBounded`,
   `Cslib.Crypto.Protocols.UC.VOPRF.runWith_voprfUnified_windowProg_eq`: query-bound transport and
@@ -630,7 +627,7 @@ theorem runWith_voprfWindowProg_eq_of_elemBounded {F : DecodablePrimeOrderGroupF
 
 /-- Reply-length invariant on `VOPRFUnifiedState F d` ensuring every reply emitted by
 `voprfUnifiedStep F outBits κ C d k false` satisfies `VOPRFReplyFits F d (outBits κ)`. -/
-structure VOPRFUnifiedFits (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ) (κ : ℕ)
+private structure VOPRFUnifiedFits (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ) (κ : ℕ)
     (d : F.Desc) (s : VOPRFUnifiedState F d) : Prop where
   /-- Any committed server public key fits within `F.elemLenBound d`. -/
   pk : ∀ w, s.committedKey = some w → w.length ≤ F.elemLenBound d
@@ -678,31 +675,31 @@ private theorem voprfFits_of_pure {F : DecodablePrimeOrderGroupFamily} {outBits 
 
 /-- Every supported transition of `voprfUnifiedROStep` (at `isReal = false`) emits a
 `VOPRFROReplyFits` value and preserves `VOPRFUnifiedFits`. -/
-theorem voprfUnifiedROStep_replyFits (F : DecodablePrimeOrderGroupFamily)
+private theorem voprfUnifiedROStep_replyFits (F : DecodablePrimeOrderGroupFamily)
     (outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : (ZMod (F.order d))ˣ)
     (roQ : VOPRFROQuery F) (s : VOPRFUnifiedState F d) (hs : VOPRFUnifiedFits F outBits κ d s)
     {v : VOPRFROValue} {s' : VOPRFUnifiedState F d} {b : Bool}
     (hx : (v, (s', b)) ∈ (voprfUnifiedROStep F outBits κ C d k false roQ s).support) :
     VOPRFROReplyFits F (outBits κ) roQ v ∧ VOPRFUnifiedFits F outBits κ d s' := by
+  have hother {q} (h : (v, (s', b)) ∈ ((stepVROOtherFn F outBits κ q s.roOther).map
+      fun p => (p.1, ({ s with roOther := p.2 }, false))).support) :
+      VOPRFROReplyFits F (outBits κ) q v ∧ VOPRFUnifiedFits F outBits κ d s' := by
+    supp_cases h with ⟨⟨_, _⟩, hro, rfl, rfl, rfl⟩
+    obtain ⟨hv, hro'⟩ := stepVROOtherFn_vfits hs.roOther hro
+    exact ⟨hv, { hs with roOther := hro' }⟩
   cases roQ with
   | hashGroup _ _ =>
     simp only [voprfUnifiedROStep] at hx
-    split_ifs at hx with hdd
-    · supp_cases hx with ⟨⟨_, _⟩, -, rfl, rfl, rfl⟩
-      exact ⟨(F.encDesc.injective (beq_iff_eq.mp hdd)).symm ▸
-        F.length_encode_le_elemLenBound d _, { hs with }⟩
-    · supp_cases hx with ⟨⟨_, _⟩, hro, rfl, rfl, rfl⟩
-      obtain ⟨hv, hro'⟩ := stepVROOtherFn_vfits hs.roOther hro
-      exact ⟨hv, { hs with roOther := hro' }⟩
+    split_ifs at hx with hdd <;> try exact hother hx
+    supp_cases hx with ⟨⟨_, _⟩, -, rfl, rfl, rfl⟩
+    exact ⟨(F.encDesc.injective (beq_iff_eq.mp hdd)).symm ▸
+      F.length_encode_le_elemLenBound d _, { hs with }⟩
   | hashChal _ _ =>
     simp only [voprfUnifiedROStep] at hx
-    split_ifs at hx with hdd
-    · supp_cases hx with ⟨⟨⟨cz, _⟩, _⟩, -, rfl, rfl, rfl⟩
-      exact ⟨(F.encDesc.injective (beq_iff_eq.mp hdd)).symm ▸
-        length_encNat_mono cz.val_lt.le, { hs with }⟩
-    · supp_cases hx with ⟨⟨_, _⟩, hro, rfl, rfl, rfl⟩
-      obtain ⟨hv, hro'⟩ := stepVROOtherFn_vfits hs.roOther hro
-      exact ⟨hv, { hs with roOther := hro' }⟩
+    split_ifs at hx with hdd <;> try exact hother hx
+    supp_cases hx with ⟨⟨⟨cz, _⟩, _⟩, -, rfl, rfl, rfl⟩
+    exact ⟨(F.encDesc.injective (beq_iff_eq.mp hdd)).symm ▸
+      length_encNat_mono cz.val_lt.le, { hs with }⟩
   | hashOut msg u =>
     have hupd {y : ℕ} (hy : (encNat y).length ≤ outBits κ) (p : List Bool × List Bool) (y' : ℕ)
         (hp : Function.update s.h2 (msg, u) (some y) p = some y') :
@@ -760,56 +757,47 @@ private theorem voprfUnifiedNetStep_replyFits (F : DecodablePrimeOrderGroupFamil
     · exact Option.some.inj hw ▸ F.length_encode_le_elemLenBound d _
   | publishPK =>
     dsimp only at hx
-    split_ifs at hx
-    · exact voprfFits_of_pure hx trivial { hs with
-        pk := fun _ hw => Option.some.inj hw ▸ F.length_encode_le_elemLenBound d _ }
-    · exact voprfFits_of_pure hx trivial hs
+    split_ifs at hx <;> try exact voprfFits_of_pure hx trivial hs
+    exact voprfFits_of_pure hx trivial { hs with
+      pk := fun _ hw => Option.some.inj hw ▸ F.length_encode_le_elemLenBound d _ }
   | registerPK _ =>
     dsimp only at hx
-    split_ifs at hx with hcond
-    · obtain ⟨P, -, rfl⟩ := F.exists_decode_eq_some_of_isElem hcond.2.2.1
-      exact voprfFits_of_pure hx trivial { hs with
-        pk := fun _ hw => Option.some.inj hw ▸ F.length_encode_le_elemLenBound d P }
-    · exact voprfFits_of_pure hx trivial hs
+    split_ifs at hx with hcond <;> try exact voprfFits_of_pure hx trivial hs
+    obtain ⟨P, -, rfl⟩ := F.exists_decode_eq_some_of_isElem hcond.2.2.1
+    exact voprfFits_of_pure hx trivial { hs with
+      pk := fun _ hw => Option.some.inj hw ▸ F.length_encode_le_elemLenBound d P }
   | deliverToServer _ =>
     dsimp only at hx
-    cases hpk : s.committedKey <;> simp only [hpk] at hx
-    · exact voprfFits_of_pure hx trivial hs
-    · split_ifs at hx with hall
-      · supp_cases hx [Prod.mk.injEq] with ⟨_, ⟨cz, _⟩, -, rfl, rfl, _⟩
-        refine ⟨trivial, { hs with pk := hpk ▸ hs.pk, resp := fun _ hr => ?_ }⟩
-        cases hr
-        exact ⟨length_smul_le_elemLenBound_of_isElem F (allowVDeliverToServer_honest hall).2,
-          length_encNat_mono cz.val_lt.le, length_encNat_mono (ZMod.val_lt _).le⟩
-      · exact voprfFits_of_pure hx trivial hs
+    cases hpk : s.committedKey <;> simp only [hpk] at hx <;>
+      try exact voprfFits_of_pure hx trivial hs
+    split_ifs at hx with hall <;> try exact voprfFits_of_pure hx trivial hs
+    supp_cases hx [Prod.mk.injEq] with ⟨_, ⟨cz, _⟩, -, rfl, rfl, _⟩
+    refine ⟨trivial, { hs with pk := hpk ▸ hs.pk, resp := fun _ hr => ?_ }⟩
+    cases hr
+    exact ⟨length_smul_le_elemLenBound_of_isElem F (allowVDeliverToServer_honest hall).2,
+      length_encNat_mono cz.val_lt.le, length_encNat_mono (ZMod.val_lt _).le⟩
   | deliverToClient resp =>
     dsimp only at hx
-    cases hpk : s.committedKey <;> cases hp : s.pending <;> simp only [hpk, hp] at hx
-    · exact voprfFits_of_pure hx trivial hs
-    · exact voprfFits_of_pure hx trivial hs
-    · exact voprfFits_of_pure hx trivial hs
-    · by_cases hall : allowVDeliverToClient F C d s.resp resp = true
-      · simp only [hall, ↓reduceIte] at hx
-        rcases (PMF.mem_support_bind_iff _ _ _).mp hx with ⟨⟨⟨_, _⟩, _⟩, -, hrest⟩
-        simp only [Bool.false_eq_true, ↓reduceIte] at hrest
-        split_ifs at hrest
-        · rcases (PMF.mem_support_map_iff _ _ _).mp hrest with ⟨⟨_, _⟩, ht, ⟨⟩⟩
-          obtain ⟨hy, ht'⟩ := stepTableFn_fits hs.table ht
-          exact ⟨trivial, { hs with
-            pk := hpk ▸ hs.pk, ready := fun _ h => Option.some.inj h ▸ hy, table := ht' }⟩
-        · exact voprfFits_of_pure hrest trivial { hs with pk := hpk ▸ hs.pk }
-        · rcases (PMF.mem_support_map_iff _ _ _).mp hrest with ⟨⟨_, _⟩, ht, ⟨⟩⟩
-          obtain ⟨hy, ht'⟩ := stepTableFn_fits hs.table ht
-          exact ⟨trivial, { hs with
-            pk := hpk ▸ hs.pk, resp := nofun,
-            ready := fun _ h => Option.some.inj h ▸ hy, table := ht' }⟩
-        · exact voprfFits_of_pure hrest trivial { hs with pk := hpk ▸ hs.pk }
-      · rw [ite_eq_right hall] at hx
-        exact voprfFits_of_pure hx trivial hs
+    cases hpk : s.committedKey <;> cases hp : s.pending <;> simp only [hpk, hp] at hx <;>
+      try exact voprfFits_of_pure hx trivial hs
+    by_cases hall : allowVDeliverToClient F C d s.resp resp = true <;>
+      simp only [hall, ↓reduceIte] at hx <;> try exact voprfFits_of_pure hx trivial hs
+    rcases (PMF.mem_support_bind_iff _ _ _).mp hx with ⟨⟨⟨_, _⟩, _⟩, -, hrest⟩
+    simp only [Bool.false_eq_true, ↓reduceIte] at hrest
+    split_ifs at hrest <;> try exact voprfFits_of_pure hrest trivial { hs with pk := hpk ▸ hs.pk }
+    all_goals
+      rcases (PMF.mem_support_map_iff _ _ _).mp hrest with ⟨⟨_, _⟩, ht, ⟨⟩⟩
+      obtain ⟨hy, ht'⟩ := stepTableFn_fits hs.table ht
+      first
+      | exact ⟨trivial, { hs with
+          pk := hpk ▸ hs.pk, ready := fun _ h => Option.some.inj h ▸ hy, table := ht' }⟩
+      | exact ⟨trivial, { hs with
+          pk := hpk ▸ hs.pk, resp := nofun,
+          ready := fun _ h => Option.some.inj h ▸ hy, table := ht' }⟩
 
 /-- Every supported transition of `voprfUnifiedStep` (at `isReal = false`) emits a
 `VOPRFReplyFits` reply and preserves `VOPRFUnifiedFits`. -/
-theorem voprfUnifiedStep_replyFits (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
+private theorem voprfUnifiedStep_replyFits (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) (k : (ZMod (F.order d))ˣ)
     (q : (Fin 2 × VOPRFInput) ⊕ RoutedNetQ 2 VOPRFInput (VOPRFRealNetQ F))
     (s : VOPRFUnifiedState F d) (hs : VOPRFUnifiedFits F outBits κ d s)

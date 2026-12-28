@@ -7,11 +7,14 @@ Authors: Chris Wood, Samuel Schlesinger
 module
 -- upstream: local-only (test)
 
+import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
+import CslibFrontier.Crypto.Computational.UnitSampling
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.HonestServerReduction
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.RealUnified
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.Security
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontierTests.Crypto.Pairing
@@ -596,20 +599,6 @@ private theorem d23_isElem_nil : schnorrDecodableGroups.isElem (d23, []) = false
   rw [schnorrDecodableGroups_isElem]
   decide
 
-private theorem initUnifiedFits (F : DecodablePrimeOrderGroupFamily) (κ : ℕ) (d : F.Desc) :
-    VOPRFUnifiedFits F out8 κ d (voprfInitUnifiedState F d) :=
-  ⟨nofun, nofun, nofun, (fun _ _ h => nomatch h), (fun _ _ h => nomatch h),
-    (fun _ _ h => nomatch h)⟩
-
-private theorem initVGapInv (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
-    (a b : (ZMod (F.order d))ˣ) : VGapInv F d a b {} :=
-  ⟨(fun _ _ h => nomatch h), (fun _ _ h => nomatch h), (fun _ _ h => nomatch h), nofun⟩
-
-private theorem initVOMInv (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
-    (k : (ZMod (F.order d))ˣ) : VOMInv F d k ({}, {}) :=
-  ⟨rfl, rfl, Nat.zero_le 0, nofun, (fun _ _ _ h => nomatch h), List.nodup_nil,
-    (fun _ _ h => nomatch h), fun _ => ⟨rfl, Nat.zero_le 0⟩, List.nodup_nil, nofun, nofun⟩
-
 /-! #### Reusable 0-query, 2-query, and dynamic-RO environments -/
 
 private def zZero (F : DecodablePrimeOrderGroupFamily) :
@@ -835,7 +824,7 @@ example :
         dsimp only [VOPRFQueryElemBound] at hq
         omega⟩
 
--- Windowing query-bound transport and unified-step reply-fit preservation.
+-- Windowing query-bound transport and exact unified-game windowing equivalence.
 example :
     (voprfWindowProg boolSchnorr Decoder.bool 64 (zTwo boolSchnorr 4 [])).IsQueryBounded 2 ∧
     ProbOracleComp.runWith
@@ -852,16 +841,7 @@ example :
         (voprfInitUnifiedState boolSchnorr false, false) =
       ProbOracleComp.runWith
         (OracleComp.withBadFlag (voprfUnifiedStep boolSchnorr out8 4 ∅ false u3 false))
-        (zTwo boolSchnorr 4 []) (voprfInitUnifiedState boolSchnorr false, false) ∧
-    (∀ v s' b, (v, (s', b)) ∈ (voprfUnifiedROStep schnorrDecodableGroups out8 4 ∅ d23 u3 false
-        (.hashChal d23 dummyTr) (voprfInitUnifiedState schnorrDecodableGroups d23)).support →
-      VOPRFROReplyFits schnorrDecodableGroups 8 (.hashChal d23 dummyTr) v ∧
-        VOPRFUnifiedFits schnorrDecodableGroups out8 4 d23 s') ∧
-    (∀ r s' b, (r, (s', b)) ∈ (voprfUnifiedStep schnorrDecodableGroups out8 4 ∅ d23 u3 false
-        (.inr (.inr (.inl .publishPK)))
-        (voprfInitUnifiedState schnorrDecodableGroups d23)).support →
-      VOPRFReplyFits schnorrDecodableGroups d23 8 (.inr (.inr (.inl .publishPK))) r ∧
-        VOPRFUnifiedFits schnorrDecodableGroups out8 4 d23 s') :=
+        (zTwo boolSchnorr 4 []) (voprfInitUnifiedState boolSchnorr false, false) :=
   ⟨isQueryBounded_voprfWindowProg_of_lowerWith (F := boolSchnorr) Decoder.bool 64
       (zTwo_lower_queryBounded boolSchnorr Decoder.bool 64 4 []),
     runWith_voprfWindowProg_eq_of_elemBounded (F := boolSchnorr) Decoder.bool out8 (fun _ _ => 0)
@@ -875,11 +855,7 @@ example :
         · cases roQ <;> simp [voprfDummyReply, VOPRFReplyFits, VOPRFROReplyFits, encNat])
       (.pure false) () trivial,
     runWith_voprfUnified_windowProg_eq boolSchnorr Decoder.bool out8 (fun _ _ => 0) 4 ∅ false u3
-      (zTwo_elemBounded0 boolSchnorr false 4 8 []),
-    fun _ _ _ hx => voprfUnifiedROStep_replyFits schnorrDecodableGroups out8 4 ∅ d23 u3 _ _
-      (initUnifiedFits _ 4 d23) hx,
-    fun _ _ _ hx => voprfUnifiedStep_replyFits schnorrDecodableGroups out8 4 ∅ d23 u3 _ _
-      (initUnifiedFits _ 4 d23) hx⟩
+      (zTwo_elemBounded0 boolSchnorr false 4 8 [])⟩
 
 /-! #### `WordHandler` tests -/
 
@@ -907,7 +883,7 @@ example :
   intro g
   have hg : schnorrDecodableGroups.isElem (d23, g) = true :=
     schnorrDecodableGroups.isElem_encode _ _
-  refine ⟨isElem_smul_of_isElem schnorrDecodableGroups 5 hg,
+  refine ⟨schnorrDecodableGroups.isElem_smul_of_isElem 5 hg,
     length_encDLEQTranscript_dleqVerifyTranscript_le schnorrDecodableGroups dummyResp.proof
       hg hg hg,
     computableInPolyTime_dleqVerifyTranscript boolSchnorr (.const false) (.const g) (.const g)
@@ -1002,8 +978,8 @@ example :
   intro F g
   have hne : F.encode d23 0 ≠ F.encode d23 ((u3.val * u2.val) • g) :=
     (encode_unit_smul_generator_ne_zero F d23 (u3 * u2)).symm
-  refine ⟨by rw [ddhOraclePred_smul_eq_beq, beq_self_eq_true],
-    by rw [ddhOraclePred_smul_eq_beq, beq_eq_false_iff_ne.mpr hne],
+  refine ⟨by rw [F.ddhOraclePred_smul_eq_beq, beq_self_eq_true],
+    by rw [F.ddhOraclePred_smul_eq_beq, beq_eq_false_iff_ne.mpr hne],
     stepVHChalFlagged_of_notMem F (Finset.notMem_empty 0) d23 dummyTr _,
     lookupVROOther_nil F, lookupTab_nil,
     by rw [lookupVHChal_cons, Function.update_self, Nat.cast_ofNat],
@@ -1054,7 +1030,7 @@ example :
   intro F g pk b
   have hpk : F.isElem (d23, pk) = true := F.isElem_encode _ _
   have hg : F.isElem (d23, g) = true := F.isElem_encode _ _
-  have hb : F.isElem (d23, b) = true := isElem_smul_of_isElem F _ hg
+  have hb : F.isElem (d23, b) = true := F.isElem_smul_of_isElem _ hg
   obtain ⟨c, hc⟩ := (F.toPrimeOrderGroupFamily.sampleExp 4 d23).eval.support_nonempty
   refine ⟨fun π hc' hm => ?_, ⟨⟨c, c⟩, if c = 7 then 0 else 7, by
       dsimp only
@@ -1128,39 +1104,40 @@ example :
     closeTo_voprfUnified_deliverToServer_sim schnorrDecodableGroups 4 d23 u3.val
       (schnorrDecodableGroups.isElem_encode _ _) _ []⟩
 
--- `voprfExpectedInvOrder`, coupling, nonzero-key bridge, averaging, and negligibility helpers.
+-- Relocated expected-inverse-order, nonzero-key bridge, coupling, and negligibility helpers.
 example :
-    voprfExpectedInvOrder schnorrDecodableGroups (PMF.pure d23) = (11 : ℝ≥0)⁻¹ ∧
-    voprfExpectedInvOrder primeDecodableFields (PMF.pure d7) ≤ (7 : ℝ≥0)⁻¹ ∧
+    (∑' d, PMF.pure d23 d * (schnorrDecodableGroups.order d : ℝ≥0∞)⁻¹).toNNReal = (11 : ℝ≥0)⁻¹ ∧
+    (∑' d, PMF.pure d7 d * (primeDecodableFields.order d : ℝ≥0∞)⁻¹).toNNReal ≤ (7 : ℝ≥0)⁻¹ ∧
     Game.succProbability ((PMF.uniformOfFintype (ZMod 11)ˣ).bind fun _ => PMF.pure false) ≤
       Game.succProbability ((PMF.uniformOfFintype (ZMod 11)).bind fun _ => PMF.pure true) + 0 ∧
     Game.succProbability ((PMF.pure d23).bind fun _ => PMF.pure false) ≤
       Game.succProbability ((PMF.pure d23).bind fun _ => PMF.pure false) + 0 +
-        1 * voprfExpectedInvOrder schnorrDecodableGroups (PMF.pure d23) ∧
+        1 * (∑' d, PMF.pure d23 d * (schnorrDecodableGroups.order d : ℝ≥0∞)⁻¹).toNNReal ∧
     Negligible (fun κ => (2 * κ : ℝ≥0) / 2 ^ κ + ((κ * (κ + 1) / 2 : ℕ) : ℝ≥0) * (0 : ℝ≥0)) := by
   let _ : Fact (Nat.Prime 11) := ⟨by norm_num⟩
-  have hex : voprfExpectedInvOrder schnorrDecodableGroups (PMF.pure d23) = (11 : ℝ≥0)⁻¹ := by
-    simp only [voprfExpectedInvOrder, PMF.pure_apply, ite_mul, one_mul, zero_mul, tsum_ite_eq]
+  have hex : (∑' d, PMF.pure d23 d * (schnorrDecodableGroups.order d : ℝ≥0∞)⁻¹).toNNReal =
+      (11 : ℝ≥0)⁻¹ := by
+    simp only [PMF.pure_apply, ite_mul, one_mul, zero_mul, tsum_ite_eq]
     change ((11 : ℝ≥0∞)⁻¹).toNNReal = (11 : ℝ≥0)⁻¹
     rw [ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
   refine ⟨hex,
-    expected_inv_order_le_inv_of_le primeDecodableFields (PMF.pure d7) (by decide)
-      (fun _ hd => by
+    primeDecodableFields.toPrimeOrderGroupFamily.expected_inv_order_le_inv_of_le (PMF.pure d7)
+      (by decide) (fun _ hd => by
         rw [PMF.support_pure, Set.mem_singleton_iff] at hd
         exact hd ▸ le_rfl),
     uniform_units_bind_le_uniform_zmod _ _ 0 (by simp [Game.succProbability])
       (fun _ => by simp [Game.succProbability]),
-    succProbability_bind_le_add_expected_inv_order schnorrDecodableGroups (PMF.pure d23)
-      _ _ 0 1 (fun _ _ => by simp [Game.succProbability]),
+    schnorrDecodableGroups.toPrimeOrderGroupFamily.succProbability_bind_le_add_expected_inv_order
+      (PMF.pure d23) _ _ 0 1 (fun _ _ => by simp [Game.succProbability]),
     negligible_voprf_honest_err (Q := id) (by fun_prop) negligible_zero⟩
 
 example :
     let F := schnorrDecodableGroups
     let h := OracleComp.withBadFlag (voprfUnifiedStep F out8 4 ∅ d23 u3 false)
-    Game.succProbability ((ProbOracleComp.runWith h (zZero F 4 [])
-        (voprfInitUnifiedState F d23, false)).map fun x => x.2.2) ≤
-      Game.succProbability ((ProbOracleComp.runWith h (zZero F 4 [])
-        (voprfInitUnifiedState F d23, false)).map fun x => x.2.2) + 0 * 0 + 0 * 0 ∧
+    ((ProbOracleComp.runWith h (zZero F 4 [])
+        (voprfInitUnifiedState F d23, false)).map fun x => x.2.2) true ≤
+      ((ProbOracleComp.runWith h (zZero F 4 [])
+        (voprfInitUnifiedState F d23, false)).map fun x => x.2.2) true + 0 * 0 + 0 * 0 ∧
     Game.succProbability ((ProbOracleComp.runWith h (zZero F 4 [])
         (voprfInitUnifiedState F d23, false)).map fun x => x.2.2) ≤
       Game.succProbability ((ProbOracleComp.runWith h (zZero F 4 [])
@@ -1174,13 +1151,13 @@ example :
           (zZero boolSchnorr)) nilDraw 4) ≤
       Game.succProbability ((nilDraw 4).eval.bind fun _ =>
         (boolGen 4).eval.bind fun _ => PMF.pure true) +
-        (0 + 0 * voprfExpectedInvOrder boolSchnorr (boolGen 4).eval) := by
+        (0 + 0 * (∑' d, (boolGen 4).eval d * (boolSchnorr.order d : ℝ≥0∞)⁻¹).toNNReal) := by
   intro F h
   have hstay : ∀ q (s : VOPRFUnifiedState F d23 × Bool), True → s.2 = true →
       ∀ x ∈ (h q s).support, x.2.2 = true := fun q s _ hs x hx => by
     rcases (PMF.mem_support_map_iff _ _ _).mp hx with ⟨_, -, rfl⟩
     simp [hs]
-  refine ⟨(runWith_bad_le_win_of_closeTo_growing h h id (fun _ => True) (fun _ => 0)
+  refine ⟨(ProbOracleComp.runWith_bad_le_win_of_closeTo_growing h h id (fun _ => True) (fun _ => 0)
         Prod.snd Prod.snd 0 0 (fun _ _ hb => hb) hstay (fun _ _ _ _ _ => ⟨trivial, by omega⟩)
         (fun _ _ _ _ => by
           rw [Prod.map_id, PMF.map_id]
@@ -1220,8 +1197,6 @@ example :
     let hit := F.encode d23 ((u3.val * ((5 : ZMod (F.order d23)) * u2.val)) • g)
     let st0 : VGapRedState := { h1 := [([true], 5)] }
     let inp : GapCDHInput F.toPrimeOrderGroupFamily := ⟨4, d23, A, B⟩
-    voprfToUnitNZ F d23 0 = 1 ∧
-    voprfToUnitNZ F d23 3 = u3 ∧
     voprfGapCDHRed F out8 (dummyAdversary 2 _ _) (zZero F) nilDraw ⟨4, d23, z0, B⟩ = pure z0 ∧
     voprfGapCDHRed F out8 (dummyAdversary 2 _ _) (zZero F) nilDraw ⟨4, d23, A, z0⟩ = pure z0 ∧
     voprfGapCDHRed F out8 (dummyAdversary 2 _ _) (zZero F) nilDraw ⟨4, d23, [], B⟩ = pure [] ∧
@@ -1232,85 +1207,36 @@ example :
       voprfGapStep F out8 inp (.inl (0, .allow)) st' =
         pure (voprfDummyReply F d23 (.inl (0, .allow)), st')) := by
   intro F g z0 A B target hit st0 inp
-  have hinv0 : VGapInv F d23 u2 u3 st0 :=
-    ⟨fun _ _ hm => by
-      rcases List.mem_singleton.mp hm with ⟨⟩
-      decide,
-     (fun _ _ h => nomatch h), (fun _ _ h => nomatch h), nofun⟩
-  refine ⟨by simp [voprfToUnitNZ],
-    Units.ext (by
-      have hne : (3 : ZMod (F.order d23)) ≠ 0 := by
-        change (3 : ZMod 11) ≠ 0
-        decide
-      simp only [voprfToUnitNZ, Nat.cast_ofNat, hne, ↓reduceDIte, Units.val_mk0, u3]
-      rfl),
-    by simp [voprfGapCDHRed, z0, B],
+  refine ⟨by simp [voprfGapCDHRed, z0, B],
     by simp [voprfGapCDHRed, z0, A],
     by simp only [voprfGapCDHRed, F, d23_isElem_nil, Bool.false_and, Bool.not_false, ↓reduceIte],
     by simp only [voprfGapCDHRed, F, d23_isElem_nil, Bool.and_false, Bool.not_false, ↓reduceIte],
     fun v st' hx => ?_⟩
-  have hinv' := (voprfGapROStep_inv F out8 4 d23 u2 u3 (.hashOut [true] hit) st0 hinv0 hx).1
   supp_cases hx [voprfGapROStep, st0, inp, ensureGapH1, List.lookup, beq_self_eq_true, ↓reduceIte,
     ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbOracleComp.run_pure,
     F.run_queryDDHWord, Prod.mk.injEq] with ⟨_, -, rfl, rfl⟩
   have hddh : (F.ddhOraclePred d23 u3.val (F.smul (d23, 5, A)) hit &&
       F.isElem (d23, hit)) = true := by
     rw [show A = F.encode d23 (u2.val • g) from rfl, F.smul_encode, smul_smul,
-      ddhOraclePred_smul_eq_beq, beq_iff_eq]
+      F.ddhOraclePred_smul_eq_beq, beq_iff_eq]
     simp [hit, g]
   have hsome : (if F.ddhOraclePred d23 u3.val (F.smul (d23, 5, A)) hit &&
       F.isElem (d23, hit) then some (F.smul (d23, powMod (F.order d23) 5 (F.order d23 - 2), hit))
       else none) = some target := by
-    have hsol := hinv'.sol (F.smul (d23, powMod (F.order d23) 5 (F.order d23 - 2), hit))
-      (by simp only [hddh, ↓reduceIte])
-    simp only [hddh, ↓reduceIte, hsol, target, g]
+    have hsol := smul_powMod_inv_eq F d23 (r := 5) (by decide) (by decide) u2 u3
+    simpa only [hddh, ↓reduceIte, hit, target, g, Nat.cast_ofNat] using congrArg some hsol
   exact ⟨hsome, by simp only [voprfGapStep, inp, hsome, Option.isSome_some, ↓reduceIte]⟩
 
--- `GapCDH` invariant, closeness, query-bound, state-growth, concrete, and PPT witnesses.
+-- `GapCDH` query-bound, concrete, and PPT witnesses.
 example :
     let F := schnorrDecodableGroups
-    let qPub : (Fin 2 × VOPRFInput) ⊕ RoutedNetQ 2 VOPRFInput (VOPRFRealNetQ F) :=
-      .inr (.inr (.inl .publishPK))
     let inp : GapCDHInput F.toPrimeOrderGroupFamily :=
       ⟨4, d23, F.encode d23 (u2 • F.generator d23),
         F.encode d23 (u3.val • F.generator d23)⟩
-    let o : Unit × List Bool → StateT Unit PMF (List Bool) := fun _ () => PMF.pure ([], ())
-    (vGapStateProj F d23 u2 u3 {}).2 = false ∧
-    (∀ x ∈ (vGapStepEval F out8 4 d23 u2 u3 qPub {}).support,
-      VGapInv F d23 u2 u3 x.2 ∧ x.2.hChal.length ≤ 1) ∧
-    CloseTo (voprfUnifiedROStep F out8 4 ∅ d23 u3 false (.hashChal d23 dummyTr)
-        (vGapStateProj F d23 u2 u3 {}).1)
-      ((((voprfGapROStep F out8 inp (.hashChal d23 dummyTr) {}).run
-        fun req => pure (F.ddhFunctionOracle d23 u3.val req.2)).eval).map
-          (Prod.map id (vGapStateProj F d23 u2 u3))) ↑(1 / 2 ^ 4 : ℝ≥0) ∧
-    CloseTo (voprfUnifiedStep F out8 4 ∅ d23 u3 false qPub (vGapStateProj F d23 u2 u3 {}).1)
-      ((vGapStepEval F out8 4 d23 u2 u3 qPub {}).map (Prod.map id (vGapStateProj F d23 u2 u3)))
-      ↑(voprfHonestStepErr F 4 d23 0) ∧
-    CloseTo (OracleComp.withBadFlag (voprfUnifiedStep F out8 4 ∅ d23 u3 false) qPub
-        (vGapStateProj F d23 u2 u3 {}))
-      ((vGapStepEval F out8 4 d23 u2 u3 qPub {}).map (Prod.map id (vGapStateProj F d23 u2 u3)))
-      ↑(voprfHonestStepErr F 4 d23 0) ∧
-    (∀ v st' e', ((v, st'), e') ∈ (ProbOracleComp.runWith o
-        (voprfGapROStep F out8 inp (.hashOut [] []) {}) ()).support →
-      st'.table = [] ∧ (encVGapRedState st').length ≤ (encVGapRedState {}).length +
-        (64 * voprfROPayloadLen F (.hashOut [] []) + voprfRedBaseGrowth F out8 4 d23 0)) ∧
-    (∀ r st' e', ((r, st'), e') ∈ (ProbOracleComp.runWith o
-        (voprfGapStep F out8 inp qPub {}) ()).support →
-      (encVGapRedState st').length ≤ (encVGapRedState {}).length +
-        (64 * voprfExecPayloadLen F qPub + voprfRedBaseGrowth F out8 4 d23 0)) ∧
     (voprfGapCDHRed F out8 (dummyAdversary 2 _ _) (zZero F) nilDraw inp).IsQueryBounded 0 ∧
     (voprfGapCDHRed F out8 (dummyAdversary 2 _ _) (zTwo F) nilDraw inp).IsQueryBounded 2 := by
-  intro F qPub inp o
-  exact ⟨rfl,
-    fun _ hx => voprfGapStep_inv F out8 4 d23 u2 u3 qPub {} (initVGapInv F d23 u2 u3) hx,
-    closeTo_voprfGapROStep F out8 4 d23 u2 u3 (.hashChal d23 dummyTr) {}
-      (initVGapInv F d23 u2 u3) rfl,
-    closeTo_voprfGapStep_net F out8 4 d23 u2 u3 .publishPK {} (initVGapInv F d23 u2 u3) rfl,
-    closeTo_voprfGapStep F out8 4 d23 u2 u3 qPub {} (initVGapInv F d23 u2 u3) rfl,
-    fun _ _ _ hx => voprfGapROStep_state_preserve F out8 inp (.hashOut [] []) {} o () hx,
-    fun _ _ _ hx => (voprfGapStep_state_preserve F out8 inp
-      (F.isElem_encode _ _) qPub {} (fun _ _ h => nomatch h) o () hx).2,
-    isQueryBounded_voprfGapCDHRed _ out8 _ _ _ _ 0 fun _ => by
+  intro F inp
+  exact ⟨isQueryBounded_voprfGapCDHRed _ out8 _ _ _ _ 0 fun _ => by
       rw [absorbAdversary_dummy]
       exact OracleComp.IsCostBounded.pure false 0,
     isQueryBounded_voprfGapCDHRed _ out8 _ _ _ _ 2 fun z => by
@@ -1325,7 +1251,7 @@ example :
           (zTwo schnorrDecodableGroups) nilDraw) 4) +
         (2 * (2 : ℕ) : ℝ≥0) / 2 ^ 4 +
         ((2 * (2 + 1) / 2 : ℕ) : ℝ≥0) *
-          voprfExpectedInvOrder schnorrDecodableGroups (d23Gen 4).eval ∧
+          (∑' d, (d23Gen 4).eval d * (schnorrDecodableGroups.order d : ℝ≥0∞)⁻¹).toNNReal ∧
     Game.succProbability (voprfBadGame primeDecodableFields d7Gen out8
         (dummyAdversary 2 _ _) ⟨∅, zTwo primeDecodableFields, []⟩ 4) ≤
       Game.succProbability (primeDecodableFields.gapCDHWordGame (fun n => (d7Gen n).eval)
@@ -1339,14 +1265,6 @@ example :
         (voprfGapCDHRed schnorrDecodableGroups out8 (dummyAdversary 2 _ _)
           (zTwo schnorrDecodableGroups) nilDraw) 4) +
         (2 * (2 : ℕ) : ℝ≥0) / 2 ^ 4 + ((2 * (2 + 1) / 2 : ℕ) : ℝ≥0) / 23 ∧
-    IsOraclePPTOn
-      (encHandlerCall (encGapCDHInput boolSchnorr.toPrimeOrderGroupFamily)
-        (encFinite (voprfExecWire boolSchnorr Decoder.bool).Channel) encVGapRedState)
-      (encProd encBits encVGapRedState)
-      (fun ⟨inp, req, st⟩ => voprfExecWordHandler boolSchnorr Decoder.bool
-        (fun inp => boolSchnorr.isElem (inp.groupParameters, inp.leftPublic) &&
-          boolSchnorr.isElem (inp.groupParameters, inp.rightPublic))
-        (voprfGapStep boolSchnorr out8) inp req st) ∧
     IsOraclePPTOn (encGapCDHInput boolSchnorr.toPrimeOrderGroupFamily) encBits
       (voprfGapCDHRedCut boolSchnorr Decoder.bool out8 (fun _ _ => 0)
         (dummyAdversary 2 _ _) (zTwo boolSchnorr) nilDraw) ∧
@@ -1360,7 +1278,8 @@ example :
         (voprfGapCDHRedCut boolSchnorr Decoder.bool out8 (fun _ _ => 0)
           (dummyAdversary 2 _ _) (zTwo boolSchnorr) nilDraw) 4) +
         ((2 * (2 : ℕ) : ℝ≥0) / 2 ^ 4 +
-          ((2 * (2 + 1) / 2 : ℕ) : ℝ≥0) * voprfExpectedInvOrder boolSchnorr (boolGen 4).eval) :=
+          ((2 * (2 + 1) / 2 : ℕ) : ℝ≥0) *
+            (∑' d, (boolGen 4).eval d * (boolSchnorr.order d : ℝ≥0∞)⁻¹).toNNReal) :=
   ⟨succProbability_voprfBadGame_empty_le_gapCDH_expected _ d23Gen out8 _ _ 4 []
       (by simpa only [absorbAdversary_dummy] using zTwo_queryBounded _ 4 []),
     succProbability_voprfBadGame_empty_le_gapCDH _ d7Gen out8 _ _ 4 [] (by decide)
@@ -1369,7 +1288,6 @@ example :
     advantage_voprf_empty_le_gapCDH _ d47Gen out8 _ _ 4 [] (by decide)
       (pure_gen_le d47 le_rfl)
       (by simpa only [absorbAdversary_dummy] using zTwo_queryBounded _ 4 []),
-    isOraclePPTOn_voprfGapWordHandler boolSchnorr Decoder.bool out8 cpt_out8,
     isOraclePPTOn_voprfGapCDHRedCut boolSchnorr Decoder.bool out8 (fun _ _ => 0)
       (dummyAdversary 2 _ _) (zTwo boolSchnorr) nilDraw cpt_out8 (.const 0)
       (zTwo_absorbed_isPPT boolSchnorr Decoder.bool ∅) isPPTOn_nilDraw,
@@ -1399,8 +1317,6 @@ example :
     let stPub : VOMRedState := { pkPublished := true, allowed := 1 }
     let rogue : OneMoreGapDHOp × List Bool → StateT Unit PMF (List Bool) :=
       fun _ () => PMF.pure ([], ())
-    voprfElemUnit F d23 (u3 • g) = u3 ∧
-    voprfElemUnit F d23 0 = 1 ∧
     voprfOMGapDHRed F out8 (dummyAdversary 2 _ _) (zZero F) nilDraw ⟨4, d23, z0⟩ =
       F.oneMoreGapDHGuessZero ⟨4, d23, z0⟩ ∧
     voprfOMGapDHRed F out8 (dummyAdversary 2 _ _) (zZero F) nilDraw ⟨4, d23, []⟩ = pure [] ∧
@@ -1421,19 +1337,7 @@ example :
   intro F g z0 gw h0 hit inp st0 om0 stPub rogue
   have hgw_ne : (gw != F.encode d23 0) = true :=
     bne_iff_ne.mpr (by simpa [gw, g] using encode_unit_smul_generator_ne_zero F d23 1)
-  have hinv0 : VOMInv F d23 u3 (st0, om0) :=
-    ⟨rfl, rfl, Nat.zero_le 0,
-      fun _ hm => ⟨u2, List.mem_singleton.mp hm⟩,
-      fun _ _ _ hm => by
-        rcases List.mem_singleton.mp hm with ⟨⟩
-        exact ⟨Nat.zero_lt_one, rfl⟩,
-      List.nodup_singleton 0, (fun _ _ h => nomatch h),
-      fun _ => ⟨rfl, Nat.zero_le 0⟩, List.nodup_nil, nofun, nofun⟩
-  refine ⟨Function.Injective.extend_apply
-      (fun _ _ h => Units.ext (F.smul_generator_injective d23 h)) id _ u3,
-    Function.extend_apply' _ _ _ (fun ⟨u, hu⟩ =>
-      encode_unit_smul_generator_ne_zero F d23 u (congrArg (F.encode d23) hu)),
-    by simp [voprfOMGapDHRed, z0],
+  refine ⟨by simp [voprfOMGapDHRed, z0],
     by simp only [voprfOMGapDHRed, F, d23_isElem_nil, Bool.not_false, ↓reduceIte],
     by simp [voprfOMStep],
     by simp [voprfOMStep, inp, DecodablePrimeOrderGroupFamily.oneMoreGapDHPublicInput, stPub, z0],
@@ -1446,63 +1350,30 @@ example :
         pmf_norm, Prod.mk.injEq] with ⟨⟨_, _⟩, -, ⟨_, rfl⟩, rfl⟩
       exact ⟨rfl, rfl⟩,
     fun _ _ _ hx => by
-      have hinv' := (voprfOMROStep_inv F out8 4 d23 u3 (.hashOut [true] hit) st0 om0 hinv0 rfl
-        hx).1
       have hddh : (F.ddhOraclePred d23 u3.val (F.encode d23 h0) hit &&
           F.isElem (d23, hit)) = true := by
-        rw [show h0 = u2.val • g from rfl, ddhOraclePred_smul_eq_beq, beq_self_eq_true]
+        rw [show h0 = u2.val • g from rfl, F.ddhOraclePred_smul_eq_beq, beq_self_eq_true]
       supp_cases hx [voprfOMROStep, inp, DecodablePrimeOrderGroupFamily.oneMoreGapDHPublicInput,
         st0, ensureOMH1, List.lookup, beq_self_eq_true, ProbOracleComp.runWith_bind,
         F.runWith_queryOMDDH, hddh, Nat.lt_irrefl, ↓reduceIte, runWith_norm, pmf_norm,
         Prod.mk.injEq] with ⟨_, -, ⟨_, rfl⟩, rfl⟩
-      exact ⟨rfl, hinv'.won_accept rfl,
+      exact ⟨rfl,
+        by simp [DecodablePrimeOrderGroupFamily.oneMoreGapDHAccept, om0, h0, hit,
+          Units.smul_def, smul_smul],
         by simp [voprfOMStep, inp]⟩⟩
 
--- `OneMoreGapDH` invariant, closeness, query/cost budgets, state-growth, concrete, and PPT tests.
+-- `OneMoreGapDH` query/cost budgets, concrete, and PPT tests.
 example :
     let F := schnorrDecodableGroups
-    let qPub : (Fin 2 × VOPRFInput) ⊕ RoutedNetQ 2 VOPRFInput (VOPRFRealNetQ F) :=
-      .inr (.inr (.inl .publishPK))
     let inp := F.oneMoreGapDHPublicInput 4 d23 u3.val
-    let o : OneMoreGapDHOp × List Bool → StateT Unit PMF (List Bool) :=
-      fun _ () => PMF.pure ([], ())
-    (vOMStateProj F d23 u3 ({}, {})).2 = false ∧
-    (∀ x ∈ (vOMStepEval F out8 4 d23 u3 qPub ({}, {})).support,
-      VOMInv F d23 u3 x.2 ∧ x.2.1.hChal.length ≤ 1) ∧
-    CloseTo (voprfUnifiedROStep F out8 4 {1} d23 u3 false (.hashChal d23 dummyTr)
-        (vOMStateProj F d23 u3 ({}, {})).1)
-      ((ProbOracleComp.runWith (F.oneMoreGapDHOracle d23 u3.val)
-        (voprfOMROStep F out8 inp (.hashChal d23 dummyTr) {}) {}).map
-          fun ((v, st'), om') => (v, vOMStateProj F d23 u3 (st', om'))) ↑(1 / 2 ^ 4 : ℝ≥0) ∧
-    CloseTo (OracleComp.withBadFlag (voprfUnifiedStep F out8 4 {1} d23 u3 false) qPub
-        (vOMStateProj F d23 u3 ({}, {})))
-      ((vOMStepEval F out8 4 d23 u3 qPub ({}, {})).map (Prod.map id (vOMStateProj F d23 u3)))
-      ↑(voprfHonestStepErr F 4 d23 0) ∧
-    (∀ v st' e', ((v, st'), e') ∈ (ProbOracleComp.runWith o
-        (voprfOMROStep F out8 inp (.hashOut [] []) {}) ()).support →
-      VOMGrowthInv out8 4 1 st' ∧ (encVOMRedState st').length ≤ (encVOMRedState {}).length +
-        (64 * voprfROPayloadLen F (.hashOut [] []) + voprfRedBaseGrowth F out8 4 d23 2)) ∧
-    (∀ r st' e', ((r, st'), e') ∈ (ProbOracleComp.runWith o
-        (voprfOMStep F out8 inp qPub {}) ()).support →
-      VOMGrowthInv out8 4 1 st' ∧ (encVOMRedState st').length ≤ (encVOMRedState {}).length +
-        (64 * voprfExecPayloadLen F qPub + voprfRedBaseGrowth F out8 4 d23 2)) ∧
     (voprfOMGapDHRed F out8 (dummyAdversary 2 _ _) (zZero F) nilDraw inp).IsQueryBounded 1 ∧
     (voprfOMGapDHRed F out8 (dummyAdversary 2 _ _) (zTwo F) nilDraw inp).IsQueryBounded 4 ∧
     OracleComp.IsCostBounded (Sum.elim (fun _ => 0) omDHEvalCost)
       (voprfOMGapDHRed F out8 (dummyAdversary 2 _ _) (zZero F) nilDraw inp) 0 ∧
     OracleComp.IsCostBounded (Sum.elim (fun _ => 0) omDHEvalCost)
       (voprfOMGapDHRed F out8 (dummyAdversary 2 _ _) (zTwo F) nilDraw inp) 2 := by
-  intro F qPub inp o
-  exact ⟨rfl,
-    fun _ hx => voprfOMStep_inv F out8 4 d23 u3 qPub ({}, {}) (initVOMInv F d23 u3) hx,
-    closeTo_voprfOMROStep F out8 4 d23 u3 (.hashChal d23 dummyTr) {} {} (initVOMInv F d23 u3) rfl,
-    closeTo_voprfOMStep F out8 4 d23 u3 qPub ({}, {}) (initVOMInv F d23 u3) rfl,
-    fun _ _ _ hx => voprfOMROStep_state_preserve F out8 inp 0 2 (by decide) (.hashOut [] []) {}
-      ⟨Nat.zero_le 0, (fun _ _ _ h => nomatch h), (fun _ _ h => nomatch h)⟩ o () hx,
-    fun _ _ _ hx => voprfOMStep_state_preserve F out8 inp
-      (F.isElem_encode _ _) 0 2 (by decide) qPub {}
-      ⟨Nat.zero_le 0, (fun _ _ _ h => nomatch h), (fun _ _ h => nomatch h)⟩ o () hx,
-    isQueryBounded_voprfOMGapDHRed _ out8 _ _ _ _ 0 fun _ => by
+  intro F inp
+  exact ⟨isQueryBounded_voprfOMGapDHRed _ out8 _ _ _ _ 0 fun _ => by
       rw [absorbAdversary_dummy]
       exact OracleComp.IsCostBounded.pure false 0,
     isQueryBounded_voprfOMGapDHRed _ out8 _ _ _ _ 2 fun z => by
@@ -1523,7 +1394,7 @@ example :
           (zTwo schnorrDecodableGroups) nilDraw) 4 +
         (2 * (2 : ℕ) : ℝ≥0) / 2 ^ 4 +
         ((2 * (2 + 1) / 2 : ℕ) : ℝ≥0) *
-          voprfExpectedInvOrder schnorrDecodableGroups (d23Gen 4).eval ∧
+          (∑' d, (d23Gen 4).eval d * (schnorrDecodableGroups.order d : ℝ≥0∞)⁻¹).toNNReal ∧
     Game.succProbability (voprfBadGame primeDecodableFields d13Gen out8
         (dummyAdversary 2 _ _) ⟨{1}, zTwo primeDecodableFields, []⟩ 4) ≤
       primeDecodableFields.oneMoreGapDHAdvantage (fun n => (d13Gen n).eval)
@@ -1537,13 +1408,6 @@ example :
         (voprfOMGapDHRed primeDecodableFields out8 (dummyAdversary 2 _ _)
           (zTwo primeDecodableFields) nilDraw) 4 +
         (2 * (2 : ℕ) : ℝ≥0) / 2 ^ 4 + ((2 * (2 + 1) / 2 : ℕ) : ℝ≥0) / 13 ∧
-    IsOraclePPTOn
-      (encHandlerCall (encOneMoreGapDHInput boolSchnorr.toPrimeOrderGroupFamily)
-        (encFinite (voprfExecWire boolSchnorr Decoder.bool).Channel) encVOMRedState)
-      (encProd encBits encVOMRedState)
-      (fun ⟨inp, req, st⟩ => voprfExecWordHandler boolSchnorr Decoder.bool
-        (fun inp => boolSchnorr.isElem (inp.groupParameters, inp.publicKey))
-        (voprfOMStep boolSchnorr out8) inp req st) ∧
     IsOraclePPTOn (encOneMoreGapDHInput boolSchnorr.toPrimeOrderGroupFamily)
       (encList encOneMoreGapDHClaim)
       (voprfOMGapDHRedCut boolSchnorr Decoder.bool out8 (fun _ _ => 0)
@@ -1558,7 +1422,8 @@ example :
         (voprfOMGapDHRedCut boolSchnorr Decoder.bool out8 (fun _ _ => 0)
           (dummyAdversary 2 _ _) (zTwo boolSchnorr) nilDraw) 4 +
         ((2 * (2 : ℕ) : ℝ≥0) / 2 ^ 4 +
-          ((2 * (2 + 1) / 2 : ℕ) : ℝ≥0) * voprfExpectedInvOrder boolSchnorr (boolGen 4).eval) :=
+          ((2 * (2 + 1) / 2 : ℕ) : ℝ≥0) *
+            (∑' d, (boolGen 4).eval d * (boolSchnorr.order d : ℝ≥0∞)⁻¹).toNNReal) :=
   ⟨succProbability_voprfBadGame_corruptClient_le_oneMoreGapDH_expected _ d23Gen out8 _ _ 4 []
       (by simpa only [absorbAdversary_dummy] using zTwo_queryBounded _ 4 []),
     succProbability_voprfBadGame_corruptClient_le_oneMoreGapDH _ d13Gen out8 _ _ 4 [] (by decide)
@@ -1567,7 +1432,6 @@ example :
     advantage_voprf_corruptClient_le_oneMoreGapDH _ d13Gen out8 _ _ 4 [] (by decide)
       (pure_gen_le (F := primeDecodableFields) d13 le_rfl)
       (by simpa only [absorbAdversary_dummy] using zTwo_queryBounded _ 4 []),
-    isOraclePPTOn_voprfOMWordHandler boolSchnorr Decoder.bool out8 cpt_out8,
     isOraclePPTOn_voprfOMGapDHRedCut boolSchnorr Decoder.bool out8 (fun _ _ => 0)
       (dummyAdversary 2 _ _) (zTwo boolSchnorr) nilDraw cpt_out8 (.const 0)
       (zTwo_absorbed_isPPT boolSchnorr Decoder.bool {1}) isPPTOn_nilDraw,
@@ -1632,8 +1496,8 @@ example :
     (fun d _ z _ => by
       rw [absorbAdversary_dummy]
       exact zTwo_lower_queryBounded boolSchnorr Decoder.bool _ 4 z)
-  have hinv := expected_inv_order_le_inv_of_le boolSchnorr (boolGen 4).eval (M := 11) (by decide)
-    (pure_gen_le (F := boolSchnorr) false le_rfl)
+  have hinv := boolSchnorr.toPrimeOrderGroupFamily.expected_inv_order_le_inv_of_le
+    (boolGen 4).eval (M := 11) (by decide) (pure_gen_le (F := boolSchnorr) false le_rfl)
   have hnorm : ∀ x : ℝ≥0,
       x + (2 * (2 : ℕ) : ℝ≥0) / 2 ^ 4 + ((2 * (2 + 1) / 2 : ℕ) : ℝ≥0) / (11 : ℕ) =
         x + 4 / 16 + 3 / 11 := fun _ => by norm_num

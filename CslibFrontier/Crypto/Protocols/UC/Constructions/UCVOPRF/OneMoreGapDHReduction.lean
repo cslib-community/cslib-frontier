@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.OneMoreGapDHReduction
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.HonestServerCommon
+import CslibFrontier.Crypto.Computational.DiffieHellman.Order
+import CslibFrontier.Crypto.Computational.UnitSampling
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.RealUnified
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Tactic.SuppCases
@@ -57,19 +59,9 @@ Given a One-More Gap-DH input `(1^κ, d, pk = k • g)` and adaptive access to `
   `Cslib.Crypto.Protocols.UC.VOPRF.voprfOMStep`,
   `Cslib.Crypto.Protocols.UC.VOPRF.voprfOMGapDHRed`: explicit `C = {1}` One-More Gap-DH
   reduction.
-* `Cslib.Crypto.Protocols.UC.VOPRF.voprfElemUnit`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.vOMStateProj`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.VOMInv`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.vOMStepEval`: simulation projection, invariant, and interactive
-  `oneMoreGapDHOracle` transition kernel for `voprfOMStep`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.VOPRF.voprfOMROStep_inv`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.voprfOMStep_inv`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.closeTo_voprfOMROStep`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.closeTo_voprfOMStep`: invariant preservation and per-step
-  statistical closeness against `voprfUnifiedStep`.
 * `VOPRF.succProbability_voprfBadGame_corruptClient_le_oneMoreGapDH_expected`,
   `Cslib.Crypto.Protocols.UC.VOPRF.succProbability_voprfBadGame_corruptClient_le_oneMoreGapDH`,
   `Cslib.Crypto.Protocols.UC.VOPRF.advantage_voprf_corruptClient_le_oneMoreGapDH`: concrete
@@ -230,7 +222,7 @@ structure VOMRedState : Type where
 /-- Noncomputable discrete-logarithm retraction mapping `u • F.generator d ↦ u` for units
 `u : (ZMod (F.order d))ˣ` and defaulting to `1` outside the nonzero orbit (used only in the
 proof-only state projection `vOMStateProj`). -/
-@[expose] noncomputable def voprfElemUnit (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) :
+private noncomputable def voprfElemUnit (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) :
     F.Carrier d → (ZMod (F.order d))ˣ :=
   Function.extend (fun u : (ZMod (F.order d))ˣ => u • F.generator d) id (fun _ => 1)
 
@@ -241,7 +233,7 @@ private theorem voprfElemUnit_smul_gen (F : DecodablePrimeOrderGroupFamily) (d :
 
 /-- Project a joint `C = {1}` reduction and `OneMoreGapDHState` pair onto a flagged unified VOPRF
 state `VOPRFUnifiedState F d × Bool` for nonzero server key `k`. -/
-@[expose] noncomputable def vOMStateProj (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+private noncomputable def vOMStateProj (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (k : (ZMod (F.order d))ˣ) (state : VOMRedState × F.OneMoreGapDHState d) :
     VOPRFUnifiedState F d × Bool :=
   let st := state.1
@@ -259,7 +251,7 @@ state `VOPRFUnifiedState F d × Bool` for nonzero server key `k`. -/
 
 /-- Joint simulation invariant on `VOMRedState × F.OneMoreGapDHState d` for nonzero server key `k`.
 -/
-structure VOMInv (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+private structure VOMInv (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (k : (ZMod (F.order d))ˣ) (state : VOMRedState × F.OneMoreGapDHState d) : Prop where
   /-- `nextIdx` tracks the exact number of issued One-More Gap-DH challenges. -/
   nextIdx_eq : state.1.nextIdx = state.2.challenges.length
@@ -411,7 +403,7 @@ private theorem closeTo_stepH1Fn_ensureOMH1_bind (F : DecodablePrimeOrderGroupFa
 
 /-- One-step joint `PMF` transition kernel of `voprfOMStep` executed against
 `F.oneMoreGapDHOracle d k`. -/
-@[expose] noncomputable def vOMStepEval (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
+private noncomputable def vOMStepEval (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (d : F.Desc) (k : (ZMod (F.order d))ˣ)
     (q : (Fin 2 × VOPRFInput) ⊕ RoutedNetQ 2 VOPRFInput (VOPRFRealNetQ F))
     (state : VOMRedState × F.OneMoreGapDHState d) :
@@ -441,6 +433,18 @@ private theorem closeTo_vOM_pure {F : DecodablePrimeOrderGroupFamily} {d : F.Des
   simpa only [h, ProbOracleComp.runWith_pure, pmf_norm, Prod.map, id_eq] using
     (CloseTo.refl _).mono zero_le
 
+private theorem vOMInv_solved_valid_cons_h2 {F : DecodablePrimeOrderGroupFamily} {d : F.Desc}
+    {k : (ZMod (F.order d))ˣ} {st : VOMRedState} {om : F.OneMoreGapDHState d}
+    (hinv : VOMInv F d k (st, om)) (m u : List Bool) (y : ℕ)
+    {c : OneMoreGapDHClaim} (hc : c ∈ st.solved) :
+    ∃ x w h, st.h1.lookup x = some (c.challengeIndex, w) ∧
+      om.challenges[c.challengeIndex]? = some h ∧
+      c.dhWord = F.encode d ((k : ZMod (F.order d)) • h) ∧
+      ((((m, u), y) :: st.h2).lookup (x, c.dhWord)).isSome = true := by
+  obtain ⟨xc, wc, hc', hlu_c, hget_c, hdh_c, hh2_c⟩ := hinv.solved_valid c hc
+  refine ⟨xc, wc, hc', hlu_c, hget_c, hdh_c, ?_⟩
+  by_cases heq : (xc, c.dhWord) = (m, u) <;> simp [List.lookup, heq, beq_false_of_ne, hh2_c]
+
 private theorem vOMInv_hashOut_hit {F : DecodablePrimeOrderGroupFamily} {d : F.Desc}
     {k : (ZMod (F.order d))ˣ} {st1 : VOMRedState} {om1 : F.OneMoreGapDHState d}
     (hinv1 : VOMInv F d k (st1, om1)) (hwon : st1.won = false)
@@ -456,7 +460,7 @@ private theorem vOMInv_hashOut_hit {F : DecodablePrimeOrderGroupFamily} {d : F.D
       (¬ st1.used < st1.allowed → VOMInv F d k ({ st1 with
         h2 := ((m, u), y) :: st1.h2, solved := ⟨p.1, u⟩ :: st1.solved, won := true }, om1)) := by
   have hu_eq : u = F.encode d ((k : ZMod (F.order d)) • (u0 • F.generator d)) := by
-    rw [hp2, Units.smul_def, ddhOraclePred_smul_eq_beq, beq_iff_eq] at hcond
+    rw [hp2, Units.smul_def, F.ddhOraclePred_smul_eq_beq, beq_iff_eq] at hcond
     simpa only [Units.smul_def, smul_smul] using hcond
   have hnot_solved : p.1 ∉ st1.solved.map OneMoreGapDHClaim.challengeIndex := fun hmem => by
     rcases List.mem_map.mp hmem with ⟨c, hc, hidx⟩
@@ -474,9 +478,7 @@ private theorem vOMInv_hashOut_hit {F : DecodablePrimeOrderGroupFamily} {d : F.D
         ((((m, u), y) :: st1.h2).lookup (x, c.dhWord)).isSome = true := by
     rcases List.mem_cons.mp hc with rfl | hc'
     · exact ⟨m, p.2, _, hlu_m, hget_h, hu_eq, by simp [List.lookup]⟩
-    · obtain ⟨xc, wc, hc'', hlu_c, hget_c, hdh_c, hh2_c⟩ := hinv1.solved_valid c hc'
-      refine ⟨xc, wc, hc'', hlu_c, hget_c, hdh_c, ?_⟩
-      by_cases heq : (xc, c.dhWord) = (m, u) <;> simp [List.lookup, heq, beq_false_of_ne, hh2_c]
+    · exact vOMInv_solved_valid_cons_h2 hinv1 m u y hc'
   refine ⟨fun hlt => { hinv1 with
       used_eq := fun _ => ⟨by simpa using congrArg Nat.succ (hinv1.used_eq hwon).1, hlt⟩
       solved_nodup := hnodup', solved_valid := hvalid'
@@ -496,7 +498,7 @@ private theorem vOMInv_hashOut_hit {F : DecodablePrimeOrderGroupFamily} {d : F.D
 
 /-- Before `won` latches, `voprfOMROStep` preserves `VOMInv` and grows `hChal` by at most one entry
 against `F.oneMoreGapDHOracle d k`. -/
-theorem voprfOMROStep_inv (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
+private theorem voprfOMROStep_inv (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (d : F.Desc) (k : (ZMod (F.order d))ˣ) (roQ : VOPRFROQuery F)
     (st : VOMRedState) (om : F.OneMoreGapDHState d) (hinv : VOMInv F d k (st, om))
     (hwon : st.won = false) {v : VOPRFROValue} {st' : VOMRedState} {om' : F.OneMoreGapDHState d}
@@ -543,14 +545,12 @@ theorem voprfOMROStep_inv (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ �
             Nat.le_succ _⟩
       · simp only [hcond, Bool.false_eq_true, ↓reduceIte] at hrest
         supp_cases hrest [runWith_norm, pmf_norm, Prod.mk.injEq] with ⟨y, -, ⟨_, rfl⟩, rfl⟩
-        refine ⟨{ hinv1 with solved_valid := fun c hc => ?_ }, Nat.le_succ _⟩
-        obtain ⟨xc, wc, hc', hlu_c, hget_c, hdh_c, hh2_c⟩ := hinv1.solved_valid c hc
-        refine ⟨xc, wc, hc', hlu_c, hget_c, hdh_c, ?_⟩
-        by_cases heq : (xc, c.dhWord) = (m, u) <;> simp [List.lookup, heq, beq_false_of_ne, hh2_c]
+        exact ⟨{ hinv1 with solved_valid := fun _ hc =>
+          vOMInv_solved_valid_cons_h2 hinv1 m u y hc }, Nat.le_succ _⟩
 
 open ProbOracleComp in
 /-- `vOMStepEval` preserves `VOMInv` and grows `hChal` by at most one entry on every query. -/
-theorem voprfOMStep_inv (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
+private theorem voprfOMStep_inv (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (d : F.Desc) (k : (ZMod (F.order d))ˣ)
     (q : (Fin 2 × VOPRFInput) ⊕ RoutedNetQ 2 VOPRFInput (VOPRFRealNetQ F))
     (state : VOMRedState × F.OneMoreGapDHState d) (hinv : VOMInv F d k state)
@@ -599,20 +599,17 @@ theorem voprfOMStep_inv (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → 
             won_accept := fun hw => absurd (hwon ▸ hw) Bool.false_ne_true }, hlen⟩
         · exact vOM_runWith_pure_inv hrun hinv (Nat.le_succ _)
       | _ => exact vOM_runWith_pure_inv hrun { hinv with } (Nat.le_succ _)
-    · dsimp only at hrun
-      split_ifs at hrun
-      · supp_cases hrun [runWith_bind, runWith_pure, Prod.mk.injEq] with
-          ⟨⟨⟨_, _⟩, _⟩, hro, ⟨_, rfl⟩, rfl⟩
-        exact voprfOMROStep_inv F outBits κ d k roQ st om hinv hwon hro
-      · exact vOM_runWith_pure_inv hrun hinv (Nat.le_succ _)
-    · supp_cases hrun [runWith_bind, runWith_pure, Prod.mk.injEq] with
+    all_goals
+      dsimp only at hrun
+      try split_ifs at hrun <;> try exact vOM_runWith_pure_inv hrun hinv (Nat.le_succ _)
+      supp_cases hrun [runWith_bind, runWith_pure, Prod.mk.injEq] with
         ⟨⟨⟨_, _⟩, _⟩, hro, ⟨_, rfl⟩, rfl⟩
       exact voprfOMROStep_inv F outBits κ d k roQ st om hinv hwon hro
 
 open ProbOracleComp in
 /-- Before `won` latches, `voprfOMROStep` simulates `voprfUnifiedROStep F outBits κ {1} d k false`
 within statistical distance `1 / 2 ^ κ`. -/
-theorem closeTo_voprfOMROStep (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
+private theorem closeTo_voprfOMROStep (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (d : F.Desc) (k : (ZMod (F.order d))ˣ) (roQ : VOPRFROQuery F)
     (st : VOMRedState) (om : F.OneMoreGapDHState d) (hinv : VOMInv F d k (st, om))
     (hwon : st.won = false) :
@@ -656,7 +653,7 @@ theorem closeTo_voprfOMROStep (F : DecodablePrimeOrderGroupFamily) (outBits : �
         ↓reduceIte, runWith_bind, F.runWith_queryOMDDH, pmf_norm]
       refine closeTo_stepH1Fn_ensureOMH1_bind F d k x st om hinv fun _ _ _ _ u0 hp2 => ?_
       dsimp only [vOMStateProj]
-      rw [hp2, Units.smul_def, ddhOraclePred_smul_eq_beq]
+      rw [hp2, Units.smul_def, F.ddhOraclePred_smul_eq_beq]
       by_cases hdh : (u == F.encode d (((k : ZMod (F.order d)) * (u0 : ZMod (F.order d))) •
           F.generator d)) = true
       · by_cases hlt : st.used < st.allowed
@@ -704,7 +701,7 @@ private theorem closeTo_vOM_net (F : DecodablePrimeOrderGroupFamily) (outBits : 
     · split_ifs with hall
       · have ha : F.isElem (d, a) = true :=
           ((Bool.and_eq_true _ _).mp ((Bool.and_eq_true _ _).mp hall).1).2
-        have hb := isElem_smul_of_isElem F (k : ZMod (F.order d)).val ha
+        have hb := F.isElem_smul_of_isElem (k : ZMod (F.order d)).val ha
         simpa only [runWith_bind,
           F.runWith_queryOMDHEval_of_isElem d (k : ZMod (F.order d)) le_rfl ha, hb, ↓reduceIte,
           runWith_sample, runWith_pure, pmf_norm, Prod.map, id_eq, vOMStateProj, hpk, hwon] using
@@ -716,7 +713,7 @@ open ProbOracleComp in
 /-- Before the bad flag fires, `vOMStepEval` simulates
 `OracleComp.withBadFlag (voprfUnifiedStep F outBits κ {1} d k false)` within
 `voprfHonestStepErr F κ d state.1.hChal.length` on every `VOPRFExecSpec F` query. -/
-theorem closeTo_voprfOMStep (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
+private theorem closeTo_voprfOMStep (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (d : F.Desc) (k : (ZMod (F.order d))ˣ)
     (q : (Fin 2 × VOPRFInput) ⊕ RoutedNetQ 2 VOPRFInput (VOPRFRealNetQ F))
     (state : VOMRedState × F.OneMoreGapDHState d) (hinv : VOMInv F d k state)
@@ -771,8 +768,9 @@ theorem closeTo_voprfOMStep (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ 
       id_eq] using hwrap roQ (fun v => .inr (.inr (.inr v)))
 
 open ProbOracleComp in
-/-- Concrete `C = {1}` One-More Gap-DH bound on `voprfBadGame` in terms of `voprfExpectedInvOrder`
-of `gen κ` (no uniform group-order lower bound required). -/
+/-- Concrete `C = {1}` One-More Gap-DH bound on `voprfBadGame` in terms of the expected inverse
+group order of `gen κ` (no uniform group-order lower bound required). -/
+-- game-spelling: exempt[ennreal-in-signature] (matches Order.lean expected-inv-order spelling)
 theorem succProbability_voprfBadGame_corruptClient_le_oneMoreGapDH_expected
     (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ)
     {AdvQ AdvR : Type}
@@ -784,10 +782,12 @@ theorem succProbability_voprfBadGame_corruptClient_le_oneMoreGapDH_expected
       F.oneMoreGapDHAdvantage (fun n => (gen n).eval)
         (voprfOMGapDHRed F outBits A Z (fun _ => pure z)) κ +
         (2 * q : ℝ≥0) / 2 ^ κ +
-        ((q * (q + 1) / 2 : ℕ) : ℝ≥0) * voprfExpectedInvOrder F (gen κ).eval := by
+        ((q * (q + 1) / 2 : ℕ) : ℝ≥0) *
+          (∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
   simp only [voprfBadGame, DecodablePrimeOrderGroupFamily.oneMoreGapDHAdvantage,
     DecodablePrimeOrderGroupFamily.oneMoreGapDHGame]
-  refine succProbability_bind_le_add_expected_inv_order F (gen κ).eval _ _ _ _ fun d _ => ?_
+  refine F.toPrimeOrderGroupFamily.succProbability_bind_le_add_expected_inv_order
+    (gen κ).eval _ _ _ _ fun d _ => ?_
   let _ : Fact (F.order d).Prime := ⟨F.prime_order d⟩
   rw [DecodablePrimeOrderGroupFamily.oneMoreGapDHExperiment, add_assoc]
   refine uniform_units_bind_le_uniform_zmod _ _ _ ?_ fun ku => ?_
@@ -850,7 +850,7 @@ theorem succProbability_voprfBadGame_corruptClient_le_oneMoreGapDH
     F gen outBits A Z κ z hQ).trans ?_
   rw [div_eq_mul_inv (((q * (q + 1) / 2 : ℕ) : ℝ≥0))]
   exact add_le_add le_rfl (mul_le_mul_of_nonneg_left
-    (expected_inv_order_le_inv_of_le F (gen κ).eval hM hgen) zero_le)
+    (F.toPrimeOrderGroupFamily.expected_inv_order_le_inv_of_le (gen κ).eval hM hgen) zero_le)
 
 /-- Concrete `C = {1}` UC distinguishing advantage bound for `voprfReal` vs
 `(fvoprf, compSim voprfSim A)` in terms of `voprfOMGapDHRed`, dyadic sampling drift

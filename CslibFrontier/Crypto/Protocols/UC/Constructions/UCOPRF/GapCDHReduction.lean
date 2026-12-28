@@ -541,20 +541,6 @@ private theorem gapStepEval_freeze (F : DecodablePrimeOrderGroupFamily) (outBits
   supp_cases hx [gapStepEval, oprfGapStep, hw, ProbOracleComp.run_pure]
   exact hw
 
-private theorem ddhOraclePred_gap_eq_beq (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
-    (a : (ZMod (F.order d))ˣ) (b : ZMod (F.order d)) {r : ℕ} (hr1 : 1 ≤ r) (hrlt : r < F.order d)
-    (w : List Bool) :
-    (F.ddhOraclePred d b (F.smul (d, r, F.encode d (a • F.generator d))) w && F.isElem (d, w)) =
-      (w == F.encode d ((b * ((toUnitNZ F d r * a : (ZMod (F.order d))ˣ) :
-        ZMod (F.order d))) • F.generator d)) := by
-  rw [F.smul_encode, Units.smul_def, smul_smul, Bool.eq_iff_iff, Bool.and_eq_true,
-    F.ddhOraclePred_eq_true_iff, beq_iff_eq]
-  refine ⟨fun ⟨⟨U, hU1, hU2⟩, _⟩ => ?_, fun hw =>
-    ⟨⟨((r : ZMod (F.order d)) * a) • F.generator d, rfl, by
-      rw [hw, smul_smul, Units.val_mul, toUnitNZ_val_eq F d hr1 hrlt]⟩,
-     hw ▸ F.isElem_encode d _⟩⟩
-  rw [hU2, F.encode_injective d hU1.symm, smul_smul, Units.val_mul, toUnitNZ_val_eq F d hr1 hrlt]
-
 private theorem closeTo_stepH1Fn_ensureGapH1_bind (F : DecodablePrimeOrderGroupFamily) (κ : ℕ)
     (d : F.Desc) (a : (ZMod (F.order d))ˣ) (x : List Bool) (h1 : List (List Bool × ℕ))
     (hh1 : ∀ x' r', (x', r') ∈ h1 → 1 ≤ r' ∧ r' < F.order d) {γ : Type*}
@@ -642,8 +628,8 @@ private theorem gapStepEval_inv (F : DecodablePrimeOrderGroupFamily) (outBits : 
           obtain ⟨⟨hr1, hrlt⟩, hh1'⟩ := mem_support_ensureGapH1 hinv.1 hr
           refine ⟨hh1', hinv.2.1, fun w' hw' => ?_⟩
           split_ifs at hw' with hddh
-          rw [ddhOraclePred_gap_eq_beq F d a b hr1 hrlt w, beq_iff_eq, Units.val_mul,
-            toUnitNZ_val_eq F d hr1 hrlt] at hddh
+          rw [F.smul_encode, Units.smul_def, smul_smul, F.ddhOraclePred_smul_eq_beq,
+            beq_iff_eq] at hddh
           exact Option.some.inj hw' ▸ hddh ▸ smul_powMod_inv_eq F d hr1 hrlt a b
 
 private theorem gapStepEval_replyFits (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
@@ -702,7 +688,8 @@ private theorem gapStepEval_close_ro (F : DecodablePrimeOrderGroupFamily) (outBi
         F.run_queryDDHWord, pmf_norm]
       rw [← add_zero ((1 / 2 ^ κ : ℝ≥0) : ℝ≥0∞)]
       refine closeTo_stepH1Fn_ensureGapH1_bind F κ d a x st.h1 hinv.1 fun r h1' _ hr1 hrlt => ?_
-      rw [ddhOraclePred_gap_eq_beq F d a b hr1 hrlt w]
+      rw [F.smul_encode, Units.smul_def, smul_smul, F.ddhOraclePred_smul_eq_beq, Units.val_mul,
+        toUnitNZ_val_eq F d hr1 hrlt]
       split_ifs <;>
         simpa only [← PMF.bind_pure_comp, Function.comp_def, Prod.map, id_eq, gapStateProj,
           Option.isSome_some, Option.isSome_none, lookup_cons_eq_update] using CloseTo.refl _

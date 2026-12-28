@@ -23,10 +23,10 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Strict Oracle-PPT Certificate for the `C = ∅` `UCVOPRF` Gap-CDH Reduction
 
-Intermediate step toward `#8377` and `#11047`: canonical state encoding `encVGapRedState`,
-word-handler strict oracle-PPT certificate, per-query encoded-state growth bounds, unconditional
-uniform strict oracle-PPT certificate for the reply-windowed reduction `voprfGapCDHRedCut`, and the
-asymptotic `C = ∅` sampled distinguishing-advantage step under
+Intermediate step toward `#8377` and `#11047`: reply-windowed `C = ∅` Gap-CDH reduction
+`voprfGapCDHRedCut`, DDH query-budget bound, concrete sampled bound, unconditional uniform strict
+oracle-PPT certificate (via file-private state encoding, word-handler PPT, and linear
+encoded-state growth proofs), and the asymptotic `C = ∅` sampled distinguishing-advantage step under
 `DecodablePrimeOrderGroupFamily.GapCDH`.
 
 ## Model boundary
@@ -41,18 +41,12 @@ asymptotic `C = ∅` sampled distinguishing-advantage step under
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.VOPRF.voprfGapCDHRedCut`: reply-windowed `C = ∅` Gap-CDH reduction.
-* `Cslib.Crypto.Protocols.UC.VOPRF.encVGapRedState`: canonical binary encoding of `VGapRedState`.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.VOPRF.isQueryBounded_voprfGapCDHRed`: `q`-query DDH oracle budget.
 * `Cslib.Crypto.Protocols.UC.VOPRF.advantage_voprf_sampled_empty_le_gapCDH`: concrete sampled
-  `C = ∅` bound against `voprfGapCDHRedCut` and `voprfExpectedInvOrder`.
-* `Cslib.Crypto.Protocols.UC.VOPRF.isOraclePPTOn_voprfGapWordHandler`: strict oracle-PPT
-  certificate for the guarded `voprfGapStep` word handler.
-* `Cslib.Crypto.Protocols.UC.VOPRF.voprfGapROStep_state_preserve`,
-  `Cslib.Crypto.Protocols.UC.VOPRF.voprfGapStep_state_preserve`: per-query table-length invariant
-  and linear encoded-state growth bounds against arbitrary external oracles.
+  `C = ∅` bound against `voprfGapCDHRedCut` and the expected inverse group order.
 * `Cslib.Crypto.Protocols.UC.VOPRF.isOraclePPTOn_voprfGapCDHRedCut`: unconditional uniform strict
   oracle-PPT certificate for `voprfGapCDHRedCut` (no `VOPRFElemBoundedAt` premise).
 * `Cslib.Crypto.Protocols.UC.VOPRF.negligible_sampled_advantage_voprf_empty_of_gapCDH`: asymptotic
@@ -67,7 +61,7 @@ namespace Cslib.Crypto.Protocols.UC.VOPRF
 
 open Probability Turing.MultiTapeTM
 open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.OPRF
-open scoped NNReal
+open scoped ENNReal NNReal
 
 /-! ### Reply-windowed wrapper, query bound, and sampled bound -/
 
@@ -171,6 +165,7 @@ theorem isQueryBounded_voprfGapCDHRed (F : DecodablePrimeOrderGroupFamily) (outB
 
 /-- Concrete sampled `C = ∅` UC distinguishing advantage bound directly against the
 reply-windowed reduction `voprfGapCDHRedCut` and expected inverse group order. -/
+-- game-spelling: exempt[ennreal-in-signature] (matches Order.lean expected-inv-order spelling)
 theorem advantage_voprf_sampled_empty_le_gapCDH (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (gen : ℕ → ProbComp F.Desc) (outBits : ℕ → ℕ)
     (elemCap : ℕ → F.Desc → ℕ) {AdvQ AdvR : Type}
@@ -190,7 +185,8 @@ theorem advantage_voprf_sampled_empty_le_gapCDH (F : DecodablePrimeOrderGroupFam
       Game.succProbability (F.gapCDHWordGame (fun n => (gen n).eval)
         (voprfGapCDHRedCut F descDecoder outBits elemCap A Z draw) κ) +
         ((2 * q : ℝ≥0) / 2 ^ κ +
-          ((q * (q + 1) / 2 : ℕ) : ℝ≥0) * voprfExpectedInvOrder F (gen κ).eval) := by
+          ((q * (q + 1) / 2 : ℕ) : ℝ≥0) *
+            (∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal) := by
   have hdraw_eq : F.gapCDHWordGame (fun n => (gen n).eval)
         (voprfGapCDHRedCut F descDecoder outBits elemCap A Z draw) κ =
       (draw κ).eval.bind fun z => F.gapCDHWordGame (fun n => (gen n).eval)
@@ -219,7 +215,7 @@ theorem advantage_voprf_sampled_empty_le_gapCDH (F : DecodablePrimeOrderGroupFam
 
 /-- Canonical binary encoding of `VGapRedState` (fields in declaration order, with `table` last so
 clearing `pending` on `deliverToClient` pays for inserting the pending input into `table`). -/
-enc_structure encVGapRedState : VGapRedState where
+private enc_structure encVGapRedState : VGapRedState where
   pkPublished : encBool,
   allowed : encNat,
   serverUsed : encNat,
@@ -235,7 +231,7 @@ enc_structure encVGapRedState : VGapRedState where
   table : (encList (encProd encBits encNat))
 
 /-- Uniform strict oracle-PPT certificate for the guarded `voprfGapStep` word handler. -/
-theorem isOraclePPTOn_voprfGapWordHandler (F : DecodablePrimeOrderGroupFamily)
+private theorem isOraclePPTOn_voprfGapWordHandler (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (outBits : ℕ → ℕ)
     (houtBits : ComputableInPolyTime outBits encUnary encUnary) :
     IsOraclePPTOn
@@ -306,7 +302,7 @@ private theorem vGap_runWith_same {R ExtState : Type} {m g : ℕ}
 
 /-- Every supported `voprfGapROStep` transition leaves `table` unchanged and grows
 `encVGapRedState` by at most `64 * voprfROPayloadLen F roQ + voprfRedBaseGrowth ... 0`. -/
-theorem voprfGapROStep_state_preserve (F : DecodablePrimeOrderGroupFamily)
+private theorem voprfGapROStep_state_preserve (F : DecodablePrimeOrderGroupFamily)
     (outBits : ℕ → ℕ) (inp : GapCDHInput F.toPrimeOrderGroupFamily) (roQ : VOPRFROQuery F)
     (st : VGapRedState) {ExtState : Type}
     (oracle : Unit × List Bool → StateT ExtState PMF (List Bool)) (ext : ExtState)
@@ -319,24 +315,22 @@ theorem voprfGapROStep_state_preserve (F : DecodablePrimeOrderGroupFamily)
   cases roQ with
   | hashGroup _ _ =>
     simp only [voprfGapROStep] at hro
-    split_ifs at hro
-    · supp_cases hro [runWith_norm, pmf_norm, Prod.mk.injEq] with ⟨⟨_, _⟩, hr, ⟨_, rfl⟩, rfl⟩
-      have _ := mem_support_ensureGapH1_len F hr
+    split_ifs at hro <;>
+      supp_cases hro [runWith_norm, pmf_norm, Prod.mk.injEq] with ⟨⟨_, _⟩, hm, ⟨_, rfl⟩, rfl⟩
+    · have _ := mem_support_ensureGapH1_len F hm
       exact ⟨rfl, by enc_len [encVGapRedState_apply, voprfROPayloadLen, voprfRedBaseGrowth]⟩
-    · supp_cases hro [runWith_norm, pmf_norm, Prod.mk.injEq] with ⟨⟨_, _⟩, hho, ⟨_, rfl⟩, rfl⟩
-      have hhoL := mem_support_stepH1OtherList_len hho
-      dsimp only at hhoL
+    · have hL := mem_support_stepH1OtherList_len hm
+      dsimp only at hL
       exact ⟨rfl, by enc_len [encVGapRedState_apply, voprfROPayloadLen, voprfRedBaseGrowth]⟩
   | hashChal _ _ =>
     simp only [voprfGapROStep] at hro
-    split_ifs at hro
-    · supp_cases hro [runWith_norm, pmf_norm, Prod.mk.injEq] with ⟨⟨_, _⟩, hc, ⟨_, rfl⟩, rfl⟩
-      have hcL := mem_support_stepVHChalList_len hc
-      dsimp only at hcL
+    split_ifs at hro <;>
+      supp_cases hro [runWith_norm, pmf_norm, Prod.mk.injEq] with ⟨⟨_, _⟩, hm, ⟨_, rfl⟩, rfl⟩
+    · have hL := mem_support_stepVHChalList_len hm
+      dsimp only at hL
       exact ⟨rfl, by enc_len [encVGapRedState_apply, voprfROPayloadLen, voprfRedBaseGrowth]⟩
-    · supp_cases hro [runWith_norm, pmf_norm, Prod.mk.injEq] with ⟨⟨_, _⟩, hco, ⟨_, rfl⟩, rfl⟩
-      have hcoL := mem_support_stepVHChalOtherList_len hco
-      dsimp only at hcoL
+    · have hL := mem_support_stepVHChalOtherList_len hm
+      dsimp only at hL
       exact ⟨rfl, by enc_len [encVGapRedState_apply, voprfROPayloadLen, voprfRedBaseGrowth]⟩
   | hashOut x w =>
     simp only [voprfGapROStep] at hro
@@ -382,59 +376,54 @@ private theorem voprfGapStep_net_state_preserve (F : DecodablePrimeOrderGroupFam
     exact ⟨hst, by enc_len [encVGapRedState_apply, voprfExecPayloadLen, voprfRedBaseGrowth]⟩
   | deliverToServer _ =>
     dsimp only at hstep
-    by_cases hpk : st.pkPublished = true
-    · rw [ite_eq_left hpk] at hstep
-      rcases hp : st.pending with _ | ⟨_, rSim⟩
-      · exact vGap_runWith_same hst (by simpa only [hp] using hstep)
-      · simp only [hp] at hstep
-        split_ifs at hstep with hall
-        · supp_cases hstep [runWith_norm, pmf_norm, Prod.mk.injEq] with
-            ⟨⟨_, _⟩, hsim, ⟨_, rfl⟩, rfl⟩
-          obtain ⟨_, _⟩ := mem_support_simDLEQProof_len hr (allowVDeliverToServer_honest hall).2
-            (isElem_smul_of_isElem F rSim hr) hsim
-          have _ := length_smul_le_elemLenBound_of_isElem F (a := rSim) hr
-          have _ := length_encNat_add_le st.serverUsed 1
-          exact ⟨hst, by enc_len [encVGapRedState_apply, encVOPRFServerResp_apply,
-            voprfExecPayloadLen, voprfRedBaseGrowth, hp]⟩
-        · exact vGap_runWith_same hst hstep
-    · exact vGap_runWith_same hst (by rwa [ite_eq_right hpk] at hstep)
+    cases hpk : st.pkPublished <;> simp only [hpk, Bool.false_eq_true, ↓reduceIte] at hstep
+    · exact vGap_runWith_same hst hstep
+    rcases hp : st.pending with _ | ⟨_, rSim⟩ <;> simp only [hp] at hstep
+    · exact vGap_runWith_same hst hstep
+    split_ifs at hstep with hall
+    · supp_cases hstep [runWith_norm, pmf_norm, Prod.mk.injEq] with ⟨⟨_, _⟩, hsim, ⟨_, rfl⟩, rfl⟩
+      obtain ⟨_, _⟩ := mem_support_simDLEQProof_len hr (allowVDeliverToServer_honest hall).2
+        (F.isElem_smul_of_isElem rSim hr) hsim
+      have _ := length_smul_le_elemLenBound_of_isElem F (a := rSim) hr
+      have _ := length_encNat_add_le st.serverUsed 1
+      exact ⟨hst, by enc_len [encVGapRedState_apply, encVOPRFServerResp_apply,
+        voprfExecPayloadLen, voprfRedBaseGrowth, hp]⟩
+    · exact vGap_runWith_same hst hstep
   | deliverToClient resp =>
     dsimp only at hstep
-    by_cases hpk : st.pkPublished = true
-    · rw [ite_eq_left hpk] at hstep
-      rcases hp : st.pending with _ | ⟨msg, rSim⟩
-      · exact vGap_runWith_same hst (by simpa only [hp] using hstep)
-      · simp only [hp] at hstep
-        split_ifs at hstep with hall
-        · have _ := length_encDLEQTranscript_dleqVerifyTranscript_le F resp.proof hr
-            (isElem_smul_of_isElem F rSim (F.isElem_encode _ (F.generator _)))
-            (allowVDeliverToClient_parts hall).2.2
-          simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, pmf_norm,
-            PMF.mem_support_bind_iff] at hstep
-          rcases hstep with ⟨⟨_, _⟩, hc, hrest⟩
-          have hcL := mem_support_stepVHChalList_len hc
-          dsimp only at hcL hrest
-          split_ifs at hrest
-          · supp_cases hrest [runWith_norm, pmf_norm, Prod.mk.injEq] with
-              ⟨⟨_, _⟩, htab, ⟨_, rfl⟩, rfl⟩
-            obtain ⟨hy, htabInv, htabL⟩ := mem_support_stepTableList_len hst htab
-            dsimp only at hy htabInv htabL
-            have _ : 2 * msg.length ≤ (encOption (encProd encBits encNat) st.pending).length := by
-              rw [hp]
-              enc_len
-            exact ⟨htabInv, by
-              enc_len [encVGapRedState_apply, voprfExecPayloadLen, voprfRedBaseGrowth]⟩
-          · supp_cases hrest [runWith_norm, Prod.mk.injEq]
-            exact ⟨hst, by
-              enc_len [encVGapRedState_apply, voprfExecPayloadLen, voprfRedBaseGrowth, hp]⟩
-        · exact vGap_runWith_same hst hstep
-    · exact vGap_runWith_same hst (by rwa [ite_eq_right hpk] at hstep)
+    cases hpk : st.pkPublished <;> simp only [hpk, Bool.false_eq_true, ↓reduceIte] at hstep
+    · exact vGap_runWith_same hst hstep
+    rcases hp : st.pending with _ | ⟨msg, rSim⟩ <;> simp only [hp] at hstep
+    · exact vGap_runWith_same hst hstep
+    split_ifs at hstep with hall
+    · have _ := length_encDLEQTranscript_dleqVerifyTranscript_le F resp.proof hr
+        (F.isElem_smul_of_isElem rSim (F.isElem_encode _ (F.generator _)))
+        (allowVDeliverToClient_parts hall).2.2
+      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, pmf_norm,
+        PMF.mem_support_bind_iff] at hstep
+      rcases hstep with ⟨⟨_, _⟩, hc, hrest⟩
+      have hcL := mem_support_stepVHChalList_len hc
+      dsimp only at hcL hrest
+      split_ifs at hrest
+      · supp_cases hrest [runWith_norm, pmf_norm, Prod.mk.injEq] with
+          ⟨⟨_, _⟩, htab, ⟨_, rfl⟩, rfl⟩
+        obtain ⟨hy, htabInv, htabL⟩ := mem_support_stepTableList_len hst htab
+        dsimp only at hy htabInv htabL
+        have _ : 2 * msg.length ≤ (encOption (encProd encBits encNat) st.pending).length := by
+          rw [hp]
+          enc_len
+        exact ⟨htabInv, by
+          enc_len [encVGapRedState_apply, voprfExecPayloadLen, voprfRedBaseGrowth]⟩
+      · supp_cases hrest [runWith_norm, Prod.mk.injEq]
+        exact ⟨hst, by
+          enc_len [encVGapRedState_apply, voprfExecPayloadLen, voprfRedBaseGrowth, hp]⟩
+    · exact vGap_runWith_same hst hstep
   | _ => exact vGap_runWith_same hst hstep
 
 /-- Whenever `inp.rightPublic` is a valid group element, every supported `voprfGapStep` transition
 preserves the `outBits inp.secParam` digest-length bound on `table` and grows `encVGapRedState` by
 at most `64 * voprfExecPayloadLen F q + voprfRedBaseGrowth ... 0`. -/
-theorem voprfGapStep_state_preserve (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
+private theorem voprfGapStep_state_preserve (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (inp : GapCDHInput F.toPrimeOrderGroupFamily)
     (hr : F.isElem (inp.groupParameters, inp.rightPublic) = true)
     (q : (Fin 2 × VOPRFInput) ⊕ RoutedNetQ 2 VOPRFInput (VOPRFRealNetQ F)) (st : VGapRedState)
@@ -566,7 +555,8 @@ theorem negligible_sampled_advantage_voprf_empty_of_gapCDH (F : DecodablePrimeOr
     houtBits helemCap hZ' hdraw)
   let err : ℕ → ℝ≥0 := fun κ =>
     (2 * Q κ : ℝ≥0) / 2 ^ κ +
-      ((Q κ * (Q κ + 1) / 2 : ℕ) : ℝ≥0) * voprfExpectedInvOrder F (gen κ).eval
+      ((Q κ * (Q κ + 1) / 2 : ℕ) : ℝ≥0) *
+        (∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal
   have hnegErr : Negligible err :=
     negligible_voprf_honest_err hQpoly hgap.cdh.negligible_expected_inv_order
   have hle : ∀ κ, _ ≤ _ + err κ := fun κ =>
