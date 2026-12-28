@@ -40,9 +40,14 @@ burst of errors.
 ## Implementation notes
 
 * `DecoderState.run` has the rules of Sections 7.6 to 7.8 for the estimate of the error rate, the
-  repeated frames and the muting. A repeated or muted frame does not change `AmplitudeState`.
+  repeated frames and the muting. A repeated frame does not change `AmplitudeState`. Section 7.8
+  recommends that the decoder repeat the parameters when it mutes too, so a muted frame does not
+  change it either. The bounds and the convergence would hold with the other choice too.
 * `AmplitudeState` has the logarithms before the enhancement of the amplitudes in Section 8, because
   the prediction uses these.
+* `AmplitudeState.next` is the step of `logAmplitudes`, equation (77), with the residuals of a
+  received frame. `logAmplitudes` has the frames as a sequence and all of them are decoded. Here
+  they are a list, so that some can be repeated.
 * The bounds are not sharp. They add up the largest values of the quantizers, which no single frame
   has.
 
@@ -104,26 +109,6 @@ private theorem abs_dequantize_le {B b : ℕ} {Δ : ℚ} (hΔ : 0 ≤ Δ) (hb : 
     refine mul_le_mul_of_nonneg_left (abs_le.2 ⟨?_, ?_⟩) hΔ' <;>
       linarith [b.cast_nonneg (α := ℝ)]
 
-private theorem stepFactor_nonneg (B : ℕ) : 0 ≤ stepFactor B := by
-  rw [stepFactor, List.getD_eq_getElem?_getD]
-  rcases lt_or_ge B 11 with h | h
-  · interval_cases B <;> norm_num
-  · rw [List.getElem?_eq_none (by simpa using h)]
-    rfl
-
-private theorem getD_nonneg {l : List ℚ} (h : ∀ x ∈ l, 0 ≤ x) (n : ℕ) : 0 ≤ l.getD n 0 := by
-  rw [List.getD_eq_getElem?_getD]
-  rcases hn : l[n]? with _ | x
-  · rfl
-  · exact h x (List.mem_of_getElem? hn)
-
-private theorem gainStep_nonneg (L : ℕ) (m : Fin 6) : 0 ≤ gainStep L m :=
-  mul_nonneg (stepFactor_nonneg _) (getD_nonneg (by decide +kernel) _)
-
-private theorem higherStep_nonneg (L : ℕ) (i : Fin 6) (k : Fin (blockLength L i)) :
-    0 ≤ higherStep L i k :=
-  mul_nonneg (stepFactor_nonneg _) (getD_nonneg (by decide +kernel) _)
-
 private theorem sum_maxValue_le {L : ℕ} (h9 : 9 ≤ L) (h56 : L ≤ 56) (i : Fin 6) :
     8.695827 + 2 * ∑ m with m ≠ 0, maxValue (gainBit L m) (gainStep L m) +
       2 * ∑ k ∈ higherIndices L i, maxValue (higherBit L i k) (higherStep L i k) ≤ 22.15 := by
@@ -131,7 +116,7 @@ private theorem sum_maxValue_le {L : ℕ} (h9 : 9 ≤ L) (h56 : L ≤ 56) (i : F
       8.695827 + 2 * ∑ m with m ≠ 0, maxValue (gainBit L m) (gainStep L m) +
         2 * ∑ k ∈ higherIndices L i, maxValue (higherBit L i k) (higherStep L i k) ≤ 22.15 := by
     decide +kernel
-  exact this L (by simp; omega) i
+  exact this L (List.mem_range'_1.2 ⟨h9, by omega⟩) i
 
 private theorem abs_gainLevel_le (b : Fin 64) : |gainLevel b| ≤ 8.695827 := by
   have h : ∀ b : Fin 64, |gainLevels.getD b 0| ≤ 8.695827 := by decide +kernel
@@ -139,22 +124,6 @@ private theorem abs_gainLevel_le (b : Fin 64) : |gainLevel b| ≤ 8.695827 := by
   rw [Rat.cast_abs] at h'
   norm_num at h' ⊢
   exact h'
-
-/-- The inverse transform is at most the first coefficient plus twice the sum of the others. -/
-private theorem abs_idct_le_add {n : ℕ} (c : Fin n → ℝ) (j : Fin n) {a : ℝ}
-    (h : ∀ k : Fin n, (k : ℕ) = 0 → |c k| ≤ a) :
-    |idct c j| ≤ a + 2 * ∑ k ∈ univ.filter fun k : Fin n => (k : ℕ) ≠ 0, |c k| := by
-  refine (abs_idct_le c j).trans ?_
-  rw [← sum_filter_add_sum_filter_not univ (fun k : Fin n => (k : ℕ) = 0), mul_sum]
-  refine add_le_add ?_ (sum_le_sum fun k hk => ?_)
-  · have hn : 0 < n := j.pos
-    have : (univ.filter fun k : Fin n => (k : ℕ) = 0) = {⟨0, hn⟩} := by
-      ext k
-      simp [Fin.ext_iff]
-    rw [this, sum_singleton]
-    simpa [dctWeight] using h ⟨0, hn⟩ rfl
-  · have := (mem_filter.1 hk).2
-    simp [dctWeight, this]
 
 /-- The decoded residuals of a frame with 9 to 56 harmonics are at most 22.15 in absolute value, if
 the codes have their numbers of bits. -/
@@ -165,9 +134,8 @@ private theorem abs_decode_le {L : ℕ} (h9 : 9 ≤ L) (h56 : L ≤ 56) (c : Cod
   obtain ⟨⟨i, j⟩, rfl⟩ := (blockEquiv L).surjective l
   have h1 : |idct c.gainValue i| ≤
       8.695827 + 2 * ∑ m with m ≠ 0, (maxValue (gainBit L m) (gainStep L m) : ℝ) := by
-    refine (abs_idct_le_add _ _ (a := 8.695827) fun k hk => ?_).trans ?_
-    · obtain rfl : k = 0 := Fin.ext hk
-      simpa [Code.gainValue] using abs_gainLevel_le c.first
+    refine (abs_idct_le_add _ _).trans (add_le_add ?_ ?_)
+    · exact abs_gainLevel_le c.first
     · have hf : (univ.filter fun m : Fin 6 => (m : ℕ) ≠ 0) = univ.filter (· ≠ 0) := by decide
       rw [hf]
       gcongr with m hm
@@ -177,8 +145,8 @@ private theorem abs_decode_le {L : ℕ} (h9 : 9 ≤ L) (h56 : L ≤ 56) (c : Cod
   have h2 : |decode c (blockEquiv L ⟨i, j⟩)| ≤ |idct c.gainValue i| +
       2 * ∑ k ∈ higherIndices L i, (maxValue (higherBit L i k) (higherStep L i k) : ℝ) := by
     rw [decode, reconstruct_blockEquiv]
-    refine (abs_idct_le_add _ _ (a := |idct c.gainValue i|) fun k hk => by simp [hk]).trans ?_
-    change _ + 2 * ∑ k ∈ higherIndices L i, _ ≤ _
+    refine (abs_idct_le_add _ _).trans ?_
+    change |idct c.gainValue i| + 2 * ∑ k ∈ higherIndices L i, _ ≤ _
     gcongr with k hk
     rw [ite_eq_right (mem_filter.1 hk).2]
     exact abs_dequantize_le (higherStep_nonneg L i k) (hh i k hk)
@@ -200,7 +168,7 @@ private theorem valueBits_gain {L : ℕ} (h9 : 9 ≤ L) (h56 : L ≤ 56) {m : Fi
     valueBits L (m + 2) = gainBit L m := by
   have : ∀ L ∈ List.range' 9 48, ∀ m : Fin 6, m ≠ 0 → valueBits L (m + 2) = gainBit L m := by
     decide +kernel
-  exact this L (by simp; omega) m hm
+  exact this L (List.mem_range'_1.2 ⟨h9, by omega⟩) m hm
 
 private theorem valueBits_higher {L : ℕ} (h9 : 9 ≤ L) (h56 : L ≤ 56) {i : Fin 6}
     {k : Fin (blockLength L i)} (hk : k ∈ higherIndices L i) :
@@ -208,7 +176,7 @@ private theorem valueBits_higher {L : ℕ} (h9 : 9 ≤ L) (h56 : L ≤ 56) {i : 
   have : ∀ L ∈ List.range' 9 48, ∀ i, ∀ k ∈ higherIndices L i,
       valueBits L (8 + (∑ n with n < i, (blockLength L n - 1) + (k - 1))) = higherBit L i k := by
     decide +kernel
-  exact this L (by simp; omega) i k hk
+  exact this L (List.mem_range'_1.2 ⟨h9, by omega⟩) i k hk
 
 /-- The residuals of a received frame with a valid pitch code are at most 22.15 in absolute value,
 whatever its other bits are. -/
@@ -261,6 +229,28 @@ private theorem Bounded.run {s : DecoderState AmplitudeState} (hs : s.params.Bou
     · exact hs
     · exact hs.next (not_lt.1 fun h' => h (.inl (.inl h')))
 
+/-- From two states with equal numbers of harmonics, the difference of the logarithms shrinks by the
+factor 0.7 in every frame that both decoders use. -/
+private theorem spreadLE_foldl_next {rs : List (List Bool)} (h : ∀ r ∈ rs, decodeFrame r 0 ≤ 207)
+    {s s' : AmplitudeState} {w : ℝ} (hw : 0 ≤ w) (h1 : 1 ≤ s.harmonics)
+    (he : s.harmonics = s'.harmonics) (hd : SpreadLE s.harmonics (s.logs - s'.logs) w) :
+    let p := rs.foldl AmplitudeState.next s
+    let p' := rs.foldl AmplitudeState.next s'
+    p.harmonics = p'.harmonics ∧
+      SpreadLE p.harmonics (p.logs - p'.logs) (w * 0.7 ^ rs.length) := by
+  induction rs generalizing s s' w with
+  | nil => exact ⟨he, by simpa using hd⟩
+  | cons r rs ih =>
+    have hL : 1 ≤ receivedCount r := by have := (receivedCount_mem_Icc (h r (by simp))).1; omega
+    rw [List.length_cons, pow_succ', ← mul_assoc, mul_comm w]
+    refine ih (fun r' h' => h r' (by simp [h'])) (by positivity) hL rfl ?_
+    obtain ⟨a, b, ha, hb, hab, hm⟩ := hd.predict_mul h1 hL
+    refine ⟨a, b, ha, hb, hab.trans (mul_le_mul_of_nonneg_right (predictionCoeff_le _) hw),
+      fun l hl => ?_⟩
+    have := hm l hl
+    rw [← predict_sub] at this
+    simpa [AmplitudeState.next, he] using this
+
 end AmplitudeState
 
 open AmplitudeState
@@ -274,23 +264,6 @@ theorem abs_logs_run_le {s : DecoderState AmplitudeState} (hs : s.params = init)
     p.harmonics ∈ Set.Icc 9 56 ∧ ∀ l ∈ Icc 1 p.harmonics, |p.logs l| ≤ 148 := by
   have h := Bounded.run (hs ▸ bounded_init) rs
   exact ⟨h.1, fun l hl => h.2.abs_le hl⟩
-
-/-- The decoder uses a frame with a valid pitch code, at most one error in the first vector and at
-most 11 errors in all, and then it does not mute. -/
-private theorem next_of_le {P : Type*} (decode : P → List Bool → P) {s : DecoderState P}
-    (hs : s.errorRate ≤ 0.0875) {r : List Bool} (h : decodeFrame r 0 ≤ 207 ∧
-      golayErrors (deinterleave r) 0 ≤ 1 ∧ totalErrors (deinterleave r) ≤ 11) :
-    (s.next decode r).params = decode s.params r ∧ (s.next decode r).errorRate ≤ 0.0875 := by
-  have hx : nextErrorRate s.errorRate (totalErrors (deinterleave r)) ≤ 0.0875 := by
-    have : (totalErrors (deinterleave r) : ℝ) ≤ 11 := by exact_mod_cast h.2.2
-    unfold nextErrorRate
-    norm_num at hs ⊢
-    linarith
-  refine ⟨ite_eq_right ?_, hx⟩
-  rintro ((h' | ⟨h', -⟩) | h')
-  · omega
-  · omega
-  · exact absurd h' (not_lt.2 hx)
 
 /-- **Two decoders converge, whatever they received before.** Two decoders receive any frames `qs`
 and `qs'` from the start, and after them neither has an estimate of the error rate above 0.0875.
@@ -308,49 +281,18 @@ theorem abs_logs_run_sub_le {s s' : DecoderState AmplitudeState} (hs : s.params 
     let p' := (s'.run AmplitudeState.next (qs' ++ r :: rs)).params
     p.harmonics = p'.harmonics ∧
       ∀ l ∈ Icc 1 p.harmonics, |p.logs l - p'.logs l| ≤ 207.2 * 0.7 ^ rs.length := by
-  have key (rs : List (List Bool)) (u u' : DecoderState AmplitudeState) (w : ℝ) (hw : 0 ≤ w)
-      (hu : u.errorRate ≤ 0.0875) (hu' : u'.errorRate ≤ 0.0875)
-      (h1 : 1 ≤ u.params.harmonics) (he : u.params.harmonics = u'.params.harmonics)
-      (hd : SpreadLE u.params.harmonics (u.params.logs - u'.params.logs) w)
-      (h : ∀ r' ∈ rs, decodeFrame r' 0 ≤ 207 ∧
-        golayErrors (deinterleave r') 0 ≤ 1 ∧ totalErrors (deinterleave r') ≤ 11) :
-      let p := (u.run AmplitudeState.next rs).params
-      let p' := (u'.run AmplitudeState.next rs).params
-      p.harmonics = p'.harmonics ∧
-        SpreadLE p.harmonics (p.logs - p'.logs) (w * 0.7 ^ rs.length) := by
-    induction rs generalizing u u' w with
-    | nil => exact ⟨he, by simpa using hd⟩
-    | cons r rs ih =>
-      have hr := h r (by simp)
-      obtain ⟨e, hx⟩ := next_of_le AmplitudeState.next hu hr
-      obtain ⟨e', hx'⟩ := next_of_le AmplitudeState.next hu' hr
-      have hL : 1 ≤ receivedCount r := by have := (receivedCount_mem_Icc hr.1).1; omega
-      have := ih (u.next AmplitudeState.next r) (u'.next AmplitudeState.next r) (0.7 * w)
-        (by positivity) hx hx' (by rw [e]; exact hL) (by rw [e, e']; rfl) ?_
-        fun r' h' => h r' (by simp [h'])
-      · rw [List.length_cons, pow_succ', ← mul_assoc, mul_comm w]
-        exact this
-      · obtain ⟨a, b, ha, hb, hab, hm⟩ := hd.predict_mul h1 hL
-        rw [e, e']
-        refine ⟨a, b, ha, hb, hab.trans
-          (mul_le_mul_of_nonneg_right (predictionCoeff_le _) hw), fun l hl => ?_⟩
-        have := hm l hl
-        rw [← predict_sub] at this
-        simpa [AmplitudeState.next, he] using this
-  have run_append (s : DecoderState AmplitudeState) (l l' : List (List Bool)) :
-      s.run AmplitudeState.next (l ++ l') = (s.run AmplitudeState.next l).run _ l' :=
-    List.foldl_append
-  have hr := h r (by simp)
-  have hL : 1 ≤ receivedCount r := by have := (receivedCount_mem_Icc hr.1).1; omega
-  obtain ⟨e, hx⟩ := next_of_le AmplitudeState.next hq hr
-  obtain ⟨e', hx'⟩ := next_of_le AmplitudeState.next hq' hr
+  have hr := (h r (by simp)).1
+  have hL : 1 ≤ receivedCount r := by have := (receivedCount_mem_Icc hr).1; omega
   have hd := (spreadLE_predict (Bounded.run (hs ▸ bounded_init) qs) hL).sub
     (spreadLE_predict (Bounded.run (hs' ▸ bounded_init) qs') hL)
-  have := key rs _ _ 207.2 (by norm_num) hx hx' (by rw [e]; exact hL) (by rw [e, e']; rfl) (by
-    rw [e, e']
-    norm_num at hd ⊢
-    simpa [AmplitudeState.next] using hd) fun r' h' => h r' (by simp [h'])
-  simp only [run_append]
+  simp only [DecoderState.run_append, params_run_of_le_eleven _ _ hq h,
+    params_run_of_le_eleven _ _ hq' h, List.foldl_cons]
+  have := spreadLE_foldl_next (rs := rs) (fun r' h' => (h r' (by simp [h'])).1) (w := 207.2)
+    (by norm_num)
+    (s := (s.run AmplitudeState.next qs).params.next r)
+    (s' := (s'.run AmplitudeState.next qs').params.next r) hL rfl (by
+      norm_num at hd ⊢
+      simpa [AmplitudeState.next] using hd)
   exact ⟨this.1, fun l hl => this.2.abs_le hl⟩
 
 /-- **The decoders converge although each new frame has a burst of errors.** After any frames, two

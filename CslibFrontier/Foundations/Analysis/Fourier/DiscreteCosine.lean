@@ -118,6 +118,19 @@ theorem abs_idct_le (c : Fin n → ℝ) (j : Fin n) : |idct c j| ≤ ∑ k, dctW
   rw [abs_mul, abs_mul, abs_of_pos (dctWeight_pos k)]
   exact mul_le_of_le_one_right (by have := dctWeight_pos k; positivity) (abs_cos_le_one _)
 
+/-- The inverse transform is at most the first coefficient plus twice the sum of the others, in
+absolute value. -/
+theorem abs_idct_le_add (c : Fin n → ℝ) (j : Fin n) :
+    |idct c j| ≤ |c ⟨0, j.pos⟩| + 2 * ∑ k ∈ univ.filter fun k : Fin n => (k : ℕ) ≠ 0, |c k| := by
+  refine (abs_idct_le c j).trans ?_
+  rw [← sum_filter_add_sum_filter_not univ (fun k : Fin n => (k : ℕ) = 0), mul_sum]
+  refine add_le_add (le_of_eq ?_) (sum_le_sum fun k hk => ?_)
+  · have : (univ.filter fun k : Fin n => (k : ℕ) = 0) = {⟨0, j.pos⟩} := by
+      ext k
+      simp [Fin.ext_iff]
+    simp [this, dctWeight]
+  · simp [dctWeight, (mem_filter.1 hk).2]
+
 /-- The transform undoes its inverse. -/
 theorem dct_idct (c : Fin n → ℝ) : dct (idct c) = c := by
   ext k

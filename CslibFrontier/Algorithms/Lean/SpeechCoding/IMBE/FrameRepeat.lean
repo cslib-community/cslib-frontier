@@ -49,6 +49,8 @@ never causes a frame repeat.
 * `Cslib.IMBE.not_isMuted_run_of_length_le`: no muting in the first 31 frames from the initial
   estimate.
 * `Cslib.IMBE.isMuted_run_replicate`: some frame, received 32 times, makes the decoder mute.
+* `Cslib.IMBE.params_run_of_le_eleven`: from an estimate of at most `0.0875`, the decoder uses all
+  frames with few errors.
 * `Cslib.IMBE.not_isMuted_run_of_clean`: five frames without corrected errors end the muting.
 * `Cslib.IMBE.not_isRepeat_of_burst`: a burst of three symbols causes no frame repeat.
 * `Cslib.IMBE.params_next_of_burst`: after such a burst the decoder uses the decoded parameters,
@@ -246,11 +248,39 @@ variable {P : Type*} (decode : P → List Bool → P)
     s.run decode (r :: rs) = (s.next decode r).run decode rs :=
   rfl
 
+theorem run_append (s : DecoderState P) (rs rs' : List (List Bool)) :
+    s.run decode (rs ++ rs') = (s.run decode rs).run decode rs' :=
+  List.foldl_append
+
 end DecoderState
 
 open DecoderState
 
 variable {P : Type*} (decode : P → List Bool → P)
+
+/-- If the estimate is at most `0.0875`, the decoder uses all the frames `rs`. Each of them has a
+valid pitch code, at most one error in the first vector and at most 11 errors in all. -/
+theorem params_run_of_le_eleven (s : DecoderState P) (hs : s.errorRate ≤ 0.0875)
+    {rs : List (List Bool)} (h : ∀ r ∈ rs, decodeFrame r 0 ≤ 207 ∧
+      golayErrors (deinterleave r) 0 ≤ 1 ∧ totalErrors (deinterleave r) ≤ 11) :
+    (s.run decode rs).params = rs.foldl decode s.params := by
+  induction rs generalizing s with
+  | nil => rfl
+  | cons r rs ih =>
+    obtain ⟨h0, h1, h2⟩ := h r (by simp)
+    have hx : (s.next decode r).errorRate ≤ 0.0875 := by
+      have : (totalErrors (deinterleave r) : ℝ) ≤ 11 := by exact_mod_cast h2
+      rw [errorRate_next, nextErrorRate]
+      norm_num at hs ⊢
+      linarith
+    refine (ih _ hx fun r' h' => h r' (by simp [h'])).trans ?_
+    rw [List.foldl_cons]
+    congr 1
+    refine ite_eq_right ?_
+    rintro ((h' | ⟨h', -⟩) | h')
+    · omega
+    · omega
+    · exact absurd h' (not_lt.2 hx)
 
 /-- **The estimate stays below `0.1095`** if it starts between `0` and `0.1095`. -/
 theorem errorRate_run_lt (s : DecoderState P) (h0 : 0 ≤ s.errorRate) (h : s.errorRate < 0.1095)
