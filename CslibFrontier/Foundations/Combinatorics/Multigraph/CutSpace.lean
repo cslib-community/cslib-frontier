@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.Multigraph
 public import CslibFrontier.Foundations.Data.BitString.ZModSpace
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.EndpointIncidence
+import CslibFrontier.Foundations.Data.ZMod.TwoSum
 import Mathlib.Algebra.CharP.Two
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
@@ -39,8 +40,8 @@ multigraph (`Cslib.Multigraph.finrank_cutSpace_add_one`), and has the cycle / ev
 complement (`Cslib.Multigraph.orthogonal_cutSpace`,
 `Cslib.Multigraph.finrank_ker_incidenceMatrix_add_card`).
 
-A set of edge IDs has prescribed odd-degree vertex set `T` exactly when every vertex set with
-empty edge cut meets `T` in an even number of vertices
+There exists a set of edge IDs with prescribed odd-degree vertex set `T` exactly when every
+vertex set with an empty edge cut meets `T` in an even number of vertices
 (`Cslib.Multigraph.exists_incidenceMatrix_mulVec_indicator_iff`).
 
 A set `S` that fewer than `e(G)` edges leave (`Cslib.Multigraph.minBalancedCut`) is not balanced,
@@ -236,12 +237,12 @@ private theorem dotProduct_indicator_eq_zero_iff {V : Type*} [Fintype V] [Decida
     (S T : Finset V) :
     (fun v => if v ∈ S then (1 : ZMod 2) else 0) ⬝ᵥ (fun v => if v ∈ T then 1 else 0) = 0 ↔
       Even (S ∩ T).card := by
-  have hsum : (∑ v : V, (if v ∈ S then (1 : ZMod 2) else 0) * (if v ∈ T then 1 else 0)) =
-      ∑ v : V, if v ∈ S ∩ T then 1 else 0 := by
-    refine Finset.sum_congr rfl fun v _ => ?_
+  have hoverlap : (univ.filter fun v =>
+      (if v ∈ S then (1 : ZMod 2) else 0) ≠ 0 ∧
+        (if v ∈ T then (1 : ZMod 2) else 0) ≠ 0) = S ∩ T := by
+    ext v
     by_cases hs : v ∈ S <;> by_cases ht : v ∈ T <;> simp [hs, ht]
-  rw [dotProduct, hsum, Finset.sum_boole, filter_mem_eq_inter, univ_inter,
-    ZMod.natCast_eq_zero_iff_even]
+  rw [ForMathlib.dotProduct_zmodTwo_eq_zero_iff, hoverlap, even_iff_two_dvd]
 
 /-- A finite set of edge IDs with odd-degree vertex set `T` exists exactly when every vertex set
 with no crossing edge contains an even number of vertices of `T`. The incidence matrix computes
