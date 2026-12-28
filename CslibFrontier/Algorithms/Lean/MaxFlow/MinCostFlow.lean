@@ -308,7 +308,7 @@ private theorem sum_resWalk_net [DecidableEq V] {f : M.Flow} {u v : V} (x : V) :
       (if u = x then 1 else 0) - (if v = x then 1 else 0)
   | [], _, huv => by subst huv; simp
   | a :: rest, hnd, ⟨hsrc, _, hrest⟩ => by
-    change a.src = u at hsrc
+    subst u
     obtain ⟨hnot, hnd'⟩ := List.nodup_cons.mp hnd
     have hsplit (r : ResArc V) :
         (if r ∈ a :: rest then (1 : ℤ) else 0) =
@@ -326,7 +326,7 @@ private theorem sum_resWalk_net [DecidableEq V] {f : M.Flow} {u v : V} (x : V) :
     have hrearr (a₁ b₁ a₂ b₂ c₁ d₁ c₂ d₂ : ℤ) :
         ((a₁ + b₁) + (a₂ + b₂)) - ((c₁ + d₁) + (c₂ + d₂)) =
           ((a₁ + a₂) - (c₁ + c₂)) + ((b₁ + b₂) - (d₁ + d₂)) := by ring
-    simp only [hsplit, hrearr, Finset.sum_add_distrib, ha, sum_resWalk_net x hnd' hrest, hsrc]
+    simp only [hsplit, hrearr, Finset.sum_add_distrib, ha, sum_resWalk_net x hnd' hrest]
     omega
 
 private theorem Flow.cancelCycle_balance_eq [DecidableEq V] (f : M.Flow) {arcs : List (ResArc V)}
