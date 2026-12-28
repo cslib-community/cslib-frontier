@@ -49,7 +49,7 @@ register_result "vadhan2016-fingerprinting-codes" where
     tutorial manuscript PDF (SHA-256 \
     f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692), §5.3 Definitions 5.16–5.17, \
     Claim 5.19, and Theorem 5.20 (printed pp. 46–49 / PDF pp. 47–50); full 6-point audit recorded \
-    in the PR description."
+    in https://github.com/cslib-community/cslib-frontier/pull/23915."
   scope := "Discrete PMF model for fingerprinting codes (FingerprintingCode n d TK) and mechanisms \
     M : (Fin n → Fin d → Bool) → PMF (Fin d → ℝ) under HammingAdjacent, using \
     Cslib.Crypto.Negligible for asymptotic negl(n) error; computational efficiency of Gen, Trace, \

@@ -1238,14 +1238,76 @@ end FingerprintingToDP
 
 section Witnesses
 
-/-- Concrete non-vacuous Boneh–Shaw witness: for `n = 1` user and block size `b = 10` (`d = 20`),
-`bonehShawCode 1 10` is strongly secure with `ξ_comp = 0` and `ξ_sound = exp (-5) < 1 / 100`. -/
+/-- Falsification witness (completeness / Definition 5.17): for `n = 2` users and `d = 1`,
+an always-`none` tracer fails both `IsSecure (1 / 2)` and `IsStronglySecure (1 / 2) 0` against
+the strict nonempty coalition `S = {0}`. -/
 private example :
-    (bonehShawCode 1 10).IsStronglySecure 0 (Real.exp (-5)) ∧ Real.exp (-5) < 1 / 100 := by
-  have hsec := bonehShawCode_isStronglySecure (n := 1) (b := 10) (by decide)
-  have h1 : ((1 : ℕ) : ℝ) * Real.exp (-((10 : ℕ) : ℝ) / (2 * ((1 : ℕ) : ℝ) ^ 2)) =
-      Real.exp (-5) := by norm_num
-  rw [h1] at hsec
+    let fc : FingerprintingCode 2 1 Unit :=
+      ⟨PMF.pure (fun _ _ => false, ()), fun _ _ => PMF.pure none⟩
+    ¬ fc.IsSecure (1 / 2) ∧ ¬ fc.IsStronglySecure (1 / 2) 0 := by
+  intro fc
+  let S : Finset (Fin 2) := {0}
+  let P : (S → Fin 1 → Bool) → PMF (Fin 1 → Bool) := fun _ => PMF.pure (fun _ => false)
+  have hexp : fc.experiment S P =
+      PMF.pure ⟨fun _ _ => false, fun _ => false, none⟩ := by
+    simp only [FingerprintingCode.experiment, fc, P, PMF.pure_bind, PMF.pure_map]
+  have hfeas : IsFeasibleCodeword (fun (_ : Fin 2) (_ : Fin 1) => false) S (fun _ => false) :=
+    fun _ => ⟨0, Finset.mem_singleton_self 0, rfl⟩
+  refine ⟨fun hsec => ?_, fun hstr => ?_⟩
+  · have h := hsec S P
+    have hmem : (⟨fun _ _ => false, fun _ => false, none⟩ : FingerprintingOutcome 2 1) ∈
+        {o | IsFeasibleCodeword o.codebook S o.codeword ∧ ∀ i ∈ S, o.accused ≠ some i} :=
+      ⟨hfeas, fun _ _ h => nomatch h⟩
+    simp only [hexp, PMF.toOuterMeasure_pure_apply, hmem, ↓reduceIte, ENNReal.toReal_one] at h
+    norm_num at h
+  · have h := hstr.completeness S P
+    have hmem : (⟨fun _ _ => false, fun _ => false, none⟩ : FingerprintingOutcome 2 1) ∈
+        {o | IsFeasibleCodeword o.codebook S o.codeword ∧ o.accused = none} :=
+      ⟨hfeas, rfl⟩
+    simp only [hexp, PMF.toOuterMeasure_pure_apply, hmem, ↓reduceIte, ENNReal.toReal_one] at h
+    norm_num at h
+
+/-- Falsification witness (soundness / Definition 5.17): for `n = 2` users and `d = 1`,
+an always-accusing tracer outputting `some 0` fails both `IsSecure (1 / 2)` and
+`IsStronglySecure 0 (1 / 2)` against the strict nonempty coalition `S = {1}` (`0 ∉ S`). -/
+private example :
+    let fc : FingerprintingCode 2 1 Unit :=
+      ⟨PMF.pure (fun _ _ => false, ()), fun _ _ => PMF.pure (some 0)⟩
+    ¬ fc.IsSecure (1 / 2) ∧ ¬ fc.IsStronglySecure 0 (1 / 2) := by
+  intro fc
+  let S : Finset (Fin 2) := {1}
+  let P : (S → Fin 1 → Bool) → PMF (Fin 1 → Bool) := fun _ => PMF.pure (fun _ => false)
+  have hexp : fc.experiment S P =
+      PMF.pure ⟨fun _ _ => false, fun _ => false, some 0⟩ := by
+    simp only [FingerprintingCode.experiment, fc, P, PMF.pure_bind, PMF.pure_map]
+  have hfeas : IsFeasibleCodeword (fun (_ : Fin 2) (_ : Fin 1) => false) S (fun _ => false) :=
+    fun _ => ⟨1, Finset.mem_singleton_self 1, rfl⟩
+  have h0not : (0 : Fin 2) ∉ S := by decide
+  refine ⟨fun hsec => ?_, fun hstr => ?_⟩
+  · have h := hsec S P
+    have hmem : (⟨fun _ _ => false, fun _ => false, some 0⟩ : FingerprintingOutcome 2 1) ∈
+        {o | IsFeasibleCodeword o.codebook S o.codeword ∧ ∀ i ∈ S, o.accused ≠ some i} :=
+      ⟨hfeas, fun _ hi hacc => h0not ((Option.some.inj hacc) ▸ hi)⟩
+    simp only [hexp, PMF.toOuterMeasure_pure_apply, hmem, ↓reduceIte, ENNReal.toReal_one] at h
+    norm_num at h
+  · have h := hstr.soundness S P
+    have hmem : (⟨fun _ _ => false, fun _ => false, some 0⟩ : FingerprintingOutcome 2 1) ∈
+        {o | ∃ i ∉ S, o.accused = some i} :=
+      ⟨0, h0not, rfl⟩
+    simp only [hexp, PMF.toOuterMeasure_pure_apply, hmem, ↓reduceIte, ENNReal.toReal_one] at h
+    norm_num at h
+
+/-- Concrete non-vacuous Boneh–Shaw witness at `n = 2` users (admitting strict nonempty
+coalitions such as `S = {0}` where completeness and false-accusation soundness apply
+simultaneously) and block size `b = 40` (`d = 120`): `bonehShawCode 2 40` is strongly secure
+with `ξ_comp = 0` and `ξ_sound = 2 * exp (-5) < 1 / 50`. -/
+private example :
+    (bonehShawCode 2 40).IsStronglySecure 0 (2 * Real.exp (-5)) ∧
+      2 * Real.exp (-5) < 1 / 50 := by
+  have hsec := bonehShawCode_isStronglySecure (n := 2) (b := 40) (by decide)
+  have h2 : ((2 : ℕ) : ℝ) * Real.exp (-((40 : ℕ) : ℝ) / (2 * ((2 : ℕ) : ℝ) ^ 2)) =
+      2 * Real.exp (-5) := by norm_num
+  rw [h2] at hsec
   refine ⟨hsec, ?_⟩
   have he2 : (2.7 : ℝ) < Real.exp 1 := by linarith [Real.exp_one_gt_d9]
   have h5 : (100 : ℝ) < Real.exp 5 := by
@@ -1256,26 +1318,31 @@ private example :
     have : (2.7 : ℝ) ^ 5 < (Real.exp 1) ^ 5 := by gcongr
     norm_num at this
     linarith
-  rw [Real.exp_neg]
-  refine (inv_lt_comm₀ (Real.exp_pos 5) (by norm_num : (0 : ℝ) < 1 / 100)).mpr ?_
-  norm_num
+  have hexp_lt : Real.exp (-5) < 1 / 100 := by
+    rw [Real.exp_neg]
+    refine (inv_lt_comm₀ (Real.exp_pos 5) (by norm_num : (0 : ℝ) < 1 / 100)).mpr ?_
+    norm_num
+    linarith
   linarith
 
-/-- Concrete non-vacuous DP lower-bound witness: for `n = 1` row and `b = 30` (`d = 90` attributes),
-no `(1, 1 / 10)`-differentially private mechanism answers all `90` attribute means within `< 1 / 2`
-with failure probability at most `1 / 3`. -/
+/-- Concrete non-vacuous DP lower-bound witness at `n = 2` rows (where `HammingAdjacent` on
+`Fin 2 → _ → Bool` is non-universal) and `b = 100` (`d = 400` attributes): no `(1, 1 / 20)`-DP
+mechanism answers all `400` attribute means within `< 1 / 2` with failure probability at most
+`1 / 3`. -/
 private example :
-    ¬ ∃ M : (Fin 1 → Fin ((1 + 2) * 30) → Bool) → PMF (Fin ((1 + 2) * 30) → ℝ),
-      DifferentiallyPrivate HammingAdjacent M 1 (ENNReal.ofReal (1 / (10 * ((1 : ℕ) : ℝ)))) ∧
-        ∀ x : Fin 1 → Fin ((1 + 2) * 30) → Bool,
-          ((M x).toOuterMeasure {a | ∃ j : Fin ((1 + 2) * 30),
-            1 / 2 ≤ |a j - oneWayMarginals x j / ((1 : ℕ) : ℝ)|}).toReal ≤ 1 / 3 := by
-  refine not_dp_attributeMeans_of_bonehShaw (n := 1) (b := 30) le_rfl ?_ le_rfl
-  have h32 : Real.log (8 * ((1 + 1 : ℕ) : ℝ) ^ 2) = 5 * Real.log 2 := by
-    have : (8 * ((1 + 1 : ℕ) : ℝ) ^ 2 : ℝ) = (2 : ℝ) ^ (5 : ℕ) := by norm_num
-    rw [this, Real.log_pow]
-    norm_num
-  rw [h32]
+    ¬ ∃ M : (Fin 2 → Fin ((2 + 2) * 100) → Bool) → PMF (Fin ((2 + 2) * 100) → ℝ),
+      DifferentiallyPrivate HammingAdjacent M 1 (ENNReal.ofReal (1 / (10 * ((2 : ℕ) : ℝ)))) ∧
+        ∀ x : Fin 2 → Fin ((2 + 2) * 100) → Bool,
+          ((M x).toOuterMeasure {a | ∃ j : Fin ((2 + 2) * 100),
+            1 / 2 ≤ |a j - oneWayMarginals x j / ((2 : ℕ) : ℝ)|}).toReal ≤ 1 / 3 := by
+  refine not_dp_attributeMeans_of_bonehShaw (n := 2) (b := 100) (by decide) ?_ le_rfl
+  have hlog72 : Real.log 72 < 7 * Real.log 2 := by
+    have hlt : (72 : ℝ) < (2 : ℝ) ^ (7 : ℕ) := by norm_num
+    calc Real.log 72
+        < Real.log ((2 : ℝ) ^ (7 : ℕ)) := Real.log_lt_log (by positivity) hlt
+      _ = 7 * Real.log 2 := by
+          rw [Real.log_pow]
+          norm_num
   have hlog2 : Real.log 2 < 0.7 := by linarith [Real.log_two_lt_d9]
   norm_num
   linarith
