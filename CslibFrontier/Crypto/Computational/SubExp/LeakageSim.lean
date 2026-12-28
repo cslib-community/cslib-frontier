@@ -23,16 +23,36 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Circuit leakage simulation lemma (Chen-Chung-Liao 2018 / JLS21 Theorem 2.1)
+# Minimax distribution-over-circuits leakage simulation
 
-Formalizes the non-uniform leakage simulation lemma of Chen, Chung, and Liao (EUROCRYPT 2018) as
-used in Jain, Lin, and Sahai (STOC 2021, Theorem 2.1): for any joint distribution
-`μ : PMF (BitString w × BitString ell)` emitting `ell` bits of leakage alongside a `w`-bit string
-`X`, any distinguisher circuit size bound `s`, and any error tolerance `ε > 0`, there exists a
-finitely supported non-uniform randomized De Morgan circuit simulator
-`sim : RandomizedCircuitSim w ell` whose circuits have size `O(2 ^ ell * (ell / ε ^ 2) * (s + 1))`
-(and `O((s + 1) / ε ^ 2)` at `ell = 1`) such that `(X, Z)` and `(X, sim(X))` are
-`CircuitIndistinguishableAt (w + ell) s ε`.
+Provides an independent minimax distribution-over-circuits formulation of non-uniform leakage
+simulation, inspired by the auxiliary-input simulation lemma of Chen, Chung, and Liao
+(EUROCRYPT 2018) and its application in Jain, Lin, and Sahai (STOC 2021, Theorem 2.1): for any
+joint distribution `μ : PMF (BitString w × BitString ell)` emitting `ell` bits of leakage alongside
+a `w`-bit string `X`, any distinguisher circuit size bound `s`, and any error tolerance `ε > 0`,
+there exists a finitely supported distribution over deterministic De Morgan circuits
+`sim : RandomizedCircuitSim w ell` whose circuits each have size
+`O(2 ^ ell * (ell / ε ^ 2) * (s + 1))` (and `O((s + 1) / ε ^ 2)` at `ell = 1`) such that
+`(X, Z)` and `(X, sim(X))` are `CircuitIndistinguishableAt (w + ell) s ε`.
+
+## Scope
+
+This module is an independent minimax formulation and intermediate step, not a verbatim
+formalization of Chen, Chung, and Liao (EUROCRYPT 2018) or Jain, Lin, and Sahai (STOC 2021,
+Theorem 2.1). In particular:
+
+* **Simulator model**: `RandomizedCircuitSim w ell` models a randomized simulator as a finitely
+  supported `PMF` over deterministic De Morgan circuits of size at most `S` (produced directly by
+  von Neumann minimax, with arbitrary real probability weights and no bound on support cardinality
+  or random-tape complexity). This is strictly weaker than a single size-`≤ S` De Morgan circuit
+  `h(x, U)` evaluated on uniform random coins `U`, which would additionally require discretizing or
+  sampling the minimax distribution inside bounded-size circuitry.
+* **Sufficiency for hybrid transfer**: the distribution-over-circuits model already suffices for
+  non-uniform hybrid distinguisher transfer
+  (`RandomizedCircuitSim.circuitIndistinguishableAt_jointWordDist`,
+  `exists_leakageSim_of_indistinguishable`, `exists_leakageSim_bit_of_indistinguishable`), because
+  every circuit distinguisher's advantage against a `PMF` mixture of circuits averages linearly
+  over the support (`CircuitIndistinguishableAt.bind_of_support`).
 
 ## Proof architecture
 
@@ -41,14 +61,14 @@ boosting round counts, or circuit synthesis:
 
 1. **Zero-sum minimax (`Cslib.Probability.PMF.exists_forall_sum_mul_le`)**: over the finite spaces
    of truth tables realized by size-`≤ s + 1` distinguishers (closing under output negation to
-   remove the absolute value) and size-`≤ S` simulators, finding a randomized simulator reduces to
-   finding a single deterministic circuit `C` of size `≤ S` against any distribution `ν` over
-   distinguishers.
+   remove the absolute value) and size-`≤ S` simulators, finding a distribution-over-circuits
+   simulator reduces to finding a single deterministic circuit `C` of size `≤ S` against any
+   distribution `ν` over distinguishers.
 2. **Empirical argmax circuit (`populationCountCircuit` + `tournamentCircuit`)**: given `k`
    distinguishers `E_0, …, E_{k-1}` drawn i.i.d. from `ν`, hard-wire each candidate leakage string
-   `z : BitString ell` via `substituteCircuit`, count disapprovals `!(E_i(x, z))` in linear size
-   via `populationCountCircuit k`, attach `wordConstCircuit w z` as payload, and select a
-   minimum-key (maximum-approval) `z` via `tournamentCircuit`.
+   `z : BitString ell` via `substituteCircuit` and `delimitExactSub`, count disapprovals
+   `!(E_i(x, z))` in linear size via `populationCountCircuit k`, attach `wordConstCircuit w z` as
+   payload, and select a minimum-key (maximum-approval) `z` via `tournamentCircuit`.
 3. **Sub-Gaussian maximum bound (`HasBoundedDifferences.sum_pi_mul_exp_le` +
    `Holenstein.bregmanRounds`)**: using
    `k = leakageSimRounds ell ε` (`bregmanRounds ((2 : ℝ) ^ ell)⁻¹ (2 * ε)`) and the bounded-
@@ -62,9 +82,9 @@ boosting round counts, or circuit synthesis:
 * `Cslib.Crypto.SubExp.jointPairWord`: concatenates `(x, z) : BitString w × BitString ell` as a
   `(w + ell)`-bit list `List.ofFn (Fin.append x z)`.
 * `Cslib.Crypto.SubExp.jointLeakageDist`: word distribution of a joint `(X, Z)` law.
-* `Cslib.Crypto.SubExp.detLeakageJoint`: joint law `(X, f(X))` for deterministic leakage `f`.
-* `Cslib.Crypto.SubExp.RandomizedCircuitSim`: finitely supported distribution over De Morgan
-  circuits of bounded size, with `evalDist`, `jointDist`, and `jointWordDist`.
+* `Cslib.Crypto.SubExp.RandomizedCircuitSim`: finitely supported `PMF` over deterministic De Morgan
+  circuits of bounded size (arbitrary real weights, unbounded support size), with `evalDist`,
+  `jointDist`, and `jointWordDist`.
 * `Cslib.Crypto.SubExp.leakageSimRounds`: sample count `bregmanRounds ((2 : ℝ) ^ ell)⁻¹ (2 * ε)`.
 * `Cslib.Crypto.SubExp.leakageSimSize`: explicit De Morgan gate bound for the simulator circuits.
 
@@ -75,8 +95,8 @@ boosting round counts, or circuit synthesis:
   `Cslib.Crypto.SubExp.leakageSimSize_rounds_le`,
   `Cslib.Crypto.SubExp.leakageSimSize_one_rounds_le`: explicit quantitative round and gate-count
   bounds.
-* `Cslib.Crypto.SubExp.exists_leakageSim`: general leakage simulation lemma for arbitrary joint
-  distributions `μ : PMF (BitString w × BitString ell)`.
+* `Cslib.Crypto.SubExp.exists_leakageSim`: minimax distribution-over-circuits leakage simulation
+  lemma for arbitrary joint distributions `μ : PMF (BitString w × BitString ell)`.
 * `Cslib.Crypto.SubExp.exists_leakageSim_det`: specialization to deterministic `ell`-bit leakage
   `f : BitString w → BitString ell`.
 * `Cslib.Crypto.SubExp.exists_leakageSim_bit`, `Cslib.Crypto.SubExp.exists_leakageSim_bit_det`:
@@ -95,9 +115,10 @@ boosting round counts, or circuit synthesis:
 * [T. Holenstein, *Key Agreement from Weak Bit Agreement*][Holenstein2005], Lemma 2.1
 * [B. Barak, M. Hardt, S. Kale, *The Uniform Hardcore Lemma via Approximate Bregman
   Projections*][BarakHardtKale2009], Theorem 1.1
-* Y.-H. Chen, K.-M. Chung, J.-J. Liao, *On the Complexity of Simulating Auxiliary Input*,
-  EUROCRYPT 2018 (and its presentation as Theorem 2.1 in A. Jain, H. Lin, A. Sahai,
-  *Indistinguishability Obfuscation from Well-Founded Assumptions*, STOC 2021).
+* Inspired by Y.-H. Chen, K.-M. Chung, J.-J. Liao, *On the Complexity of Simulating Auxiliary
+  Input*, EUROCRYPT 2018, and its hybrid-transfer application in A. Jain, H. Lin, A. Sahai,
+  *Indistinguishability Obfuscation from Well-Founded Assumptions*, STOC 2021, Theorem 2.1 (see
+  `## Scope` for the simulator-model difference).
 -/
 
 public section
@@ -160,23 +181,12 @@ theorem length_of_mem_support_jointLeakageDist {w ell : ℕ}
   obtain ⟨p, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hbs
   exact length_jointPairWord p
 
-/-- Joint distribution `(X, f(X))` for deterministic `ell`-bit leakage `f`. -/
-@[expose] noncomputable def detLeakageJoint {w ell : ℕ}
-    (X : PMF (BitString w)) (f : BitString w → BitString ell) :
-    PMF (BitString w × BitString ell) :=
-  X.map fun x => (x, f x)
-
-/-- The first marginal of `detLeakageJoint X f` is `X`. -/
-@[simp, scoped grind =]
-theorem detLeakageJoint_map_fst {w ell : ℕ}
-    (X : PMF (BitString w)) (f : BitString w → BitString ell) :
-    (detLeakageJoint X f).map Prod.fst = X := by
-  simp only [detLeakageJoint, PMF.map_comp]
-  exact PMF.map_id X
-
-/-- A non-uniform randomized De Morgan circuit simulator mapping `w`-bit inputs to `ell`-bit
-leakage strings: a finitely supported distribution `law` over deterministic De Morgan circuits of
-size at most `sizeBound`. -/
+/-- A non-uniform distribution-over-circuits simulator mapping `w`-bit inputs to `ell`-bit
+leakage strings: a finitely supported `PMF` (`law`) over deterministic De Morgan circuits of size
+at most `sizeBound`, with arbitrary real probability weights and no bound on support cardinality.
+This is weaker than a single size-`≤ sizeBound` circuit `h(x, U)` evaluated on uniform random
+coins `U`, while remaining sufficient for non-uniform hybrid distinguisher transfer
+(`circuitIndistinguishableAt_jointWordDist`). -/
 structure RandomizedCircuitSim (w ell : ℕ) where
   /-- Distribution over deterministic De Morgan simulator circuits. -/
   law : PMF (Circuit signature w ell)
@@ -303,30 +313,9 @@ theorem leakageSimSize_one_rounds_le (s : ℕ) {ε : ℝ≥0} (hε : 0 < ε) :
 
 /-! ### Framed-input substitutions and indistinguishability transfer -/
 
-private def frameExactSub (n : ℕ) (j : Fin (2 * n + 1)) : Fin n ⊕ Bool :=
-  if h : j.val < 2 * n then
-    if j.val % 2 = 0 then .inr true else .inl ⟨j.val / 2, by omega⟩
-  else .inr false
-
-private theorem toFixedBitString_ofFn_eq_substitute {n : ℕ} (y : BitString n) :
-    toFixedBitString n (List.ofFn y) = substitute (frameExactSub n) y := by
-  funext j
-  rcases Nat.even_or_odd' j.val with ⟨i, hi | hi⟩
-  · rw [show j = ⟨2 * i, by omega⟩ from Fin.ext hi,
-      toFixedBitString_even (List.ofFn y) (by omega), List.length_ofFn]
-    simp only [substitute, frameExactSub]
-    split_ifs with h1 h2
-    · simp [show i < n by omega]
-    · omega
-    · simp [show ¬i < n by omega]
-  · rw [show j = ⟨2 * i + 1, by omega⟩ from Fin.ext hi,
-      toFixedBitString_odd (List.ofFn y) (by omega)]
-    simp [substitute, frameExactSub, show 2 * i + 1 < 2 * n by omega,
-      show (2 * i + 1) / 2 = i by omega, List.getD_eq_getElem?_getD, show i < n by omega]
-
 private def fixLeakSub {w ell : ℕ} (z : BitString ell)
     (j : Fin (2 * (w + ell) + 1)) : Fin w ⊕ Bool :=
-  (frameExactSub (w + ell) j).elim (appendInputs z) Sum.inr
+  (delimitExactSub (w + ell) j).elim (appendInputs z) Sum.inr
 
 private theorem toFixedBitString_jointPairWord_eq_substitute {w ell : ℕ}
     (x : BitString w) (z : BitString ell) :
@@ -337,7 +326,7 @@ private theorem toFixedBitString_jointPairWord_eq_substitute {w ell : ℕ}
 
 private def frameJointCircuit {w ell : ℕ} (C : Circuit signature w ell) :
     Circuit signature (2 * w + 1) (2 * (w + ell) + 1) :=
-  ((substituteCircuit (frameExactSub (w + ell))).comp ((Circuit.id signature w).append C)).comp
+  ((substituteCircuit (delimitExactSub (w + ell))).comp ((Circuit.id signature w).append C)).comp
     (Circuit.wiring signature fun i : Fin w => ⟨2 * i.val + 1, by omega⟩)
 
 private theorem size_frameJointCircuit {w ell : ℕ} (C : Circuit signature w ell) :
@@ -518,11 +507,9 @@ private theorem sum_pi_emp_eq_mean {α : Type*} [Fintype α] (ν : PMF α) {k : 
     ∑ fvec, (π fvec).toReal * ((∑ i : Fin k, if h (fvec i) then (1 : ℝ) else 0) / k) = mean := by
   intro π mean
   have hkpos : (k : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-  simp_rw [mul_div_assoc', ← Finset.sum_div]
-  rw [Probability.PMF.sum_pi_mul_sum (fun _ : Fin k => ν)
-    (fun _ a => if h a then (1 : ℝ) else 0)]
+  rw [sum_pi_mul_sum_div (fun _ : Fin k => ν) (fun _ a => if h a then (1 : ℝ) else 0) k]
   simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mean]
-  field_simp [hkpos]
+  exact mul_div_cancel_left₀ _ hkpos
 
 private theorem sum_pi_max_sub_le {α : Type*} [Fintype α] (ν : PMF α) (ell : ℕ)
     (h : α → BitString ell → Bool) {ε : ℝ≥0} (hε : 0 < ε) :
@@ -578,7 +565,7 @@ private theorem sum_pi_max_sub_le {α : Type*} [Fintype α] (ν : PMF α) (ell :
     ring
   exact le_of_mul_le_mul_left (by nlinarith) htpos
 
-/-! ### Finite-game minimax reduction and CCL18 leakage simulation -/
+/-! ### Finite-game minimax reduction and distribution-over-circuits leakage simulation -/
 
 private abbrev DistFn (w ell s : ℕ) :=
   { f : BitString (w + ell) → Bool //
@@ -751,13 +738,17 @@ private theorem oneSide_le_of_minimax {w ell s S : ℕ} {ε : ℝ≥0}
   rw [hreal, hsim, ← hdiff]
   exact hσ fE
 
-/-- **Chen-Chung-Liao (2018) / JLS21 Theorem 2.1 Leakage Simulation Lemma**: for every joint
-distribution `μ : PMF (BitString w × BitString ell)` over a `w`-bit string `X` and `ell`-bit
-leakage `Z`, every distinguisher circuit size bound `s`, and every `ε > 0`, there exists a finitely
-supported non-uniform randomized De Morgan circuit simulator `sim : RandomizedCircuitSim w ell` of
-size at most `leakageSimSize ell s (leakageSimRounds ell ε)` (which is
+/-- **Minimax leakage simulation lemma (distribution-over-circuits model)** (inspired by Chen,
+Chung, and Liao 2018 and Jain, Lin, and Sahai 2021, Theorem 2.1): for every joint distribution
+`μ : PMF (BitString w × BitString ell)` over a `w`-bit string `X` and `ell`-bit leakage `Z`, every
+distinguisher circuit size bound `s`, and every `ε > 0`, there exists a finitely supported `PMF`
+over deterministic De Morgan circuits `sim : RandomizedCircuitSim w ell` of per-circuit size at
+most `leakageSimSize ell s (leakageSimRounds ell ε)` (which is
 `O(2 ^ ell * (ell / ε ^ 2) * (s + 1))`) such that `(X, Z)` and `(X, sim(X))` are
-`CircuitIndistinguishableAt (w + ell) s ε`. -/
+`CircuitIndistinguishableAt (w + ell) s ε`. Because `sim` is a distribution over circuits with
+arbitrary real weights and unbounded support size rather than a single coin-fed circuit `h(x, U)`,
+this is an independent minimax formulation rather than a verbatim single-circuit simulator
+bound. -/
 theorem exists_leakageSim {w ell : ℕ} (μ : PMF (BitString w × BitString ell))
     (s : ℕ) {ε : ℝ≥0} (hε : 0 < ε) :
     ∃ sim : RandomizedCircuitSim w ell,
@@ -789,19 +780,23 @@ theorem exists_leakageSim {w ell : ℕ} (μ : PMF (BitString w × BitString ell)
   rw [← NNReal.coe_le_coe, coe_circuitDistinguishingAdvantage]
   exact abs_le.mpr ⟨by linarith, hpos⟩
 
-/-- **Deterministic-leakage specialization (CCL18 / JLS21 Theorem 2.1)**: for any distribution
-`X : PMF (BitString w)` and arbitrary (possibly computationally unbounded) `ell`-bit leakage
-function `f : BitString w → BitString ell`, there exists a randomized simulator circuit family of
-size at most `leakageSimSize ell s (leakageSimRounds ell ε)` whose joint output `(X, sim(X))` is
+/-- **Deterministic-leakage specialization (distribution-over-circuits model)**: for any
+distribution `X : PMF (BitString w)` and arbitrary (possibly computationally unbounded) `ell`-bit
+leakage function `f : BitString w → BitString ell`, there exists a finitely supported
+distribution-over-circuits simulator `sim : RandomizedCircuitSim w ell` of per-circuit size at most
+`leakageSimSize ell s (leakageSimRounds ell ε)` whose joint output `(X, sim(X))` is
 `CircuitIndistinguishableAt (w + ell) s ε`-close to `(X, f(X))`. -/
 theorem exists_leakageSim_det {w ell : ℕ} (X : PMF (BitString w))
     (f : BitString w → BitString ell) (s : ℕ) {ε : ℝ≥0} (hε : 0 < ε) :
     ∃ sim : RandomizedCircuitSim w ell,
       sim.sizeBound = leakageSimSize ell s (leakageSimRounds ell ε) ∧
       CircuitIndistinguishableAt (w + ell) s ε
-        (jointLeakageDist (detLeakageJoint X f)) (sim.jointWordDist X) := by
-  obtain ⟨sim, hsize, hind⟩ := exists_leakageSim (detLeakageJoint X f) s hε
-  rw [detLeakageJoint_map_fst] at hind
+        (X.map fun x => jointPairWord (x, f x)) (sim.jointWordDist X) := by
+  obtain ⟨sim, hsize, hind⟩ := exists_leakageSim (X.map fun x => (x, f x)) s hε
+  have hfst : (X.map fun x => (x, f x)).map Prod.fst = X := by
+    rw [PMF.map_comp]
+    exact PMF.map_id X
+  rw [jointLeakageDist, PMF.map_comp, hfst] at hind
   exact ⟨sim, hsize, hind⟩
 
 private theorem jointWordDist_bit_eq {w : ℕ} (sim : RandomizedCircuitSim w 1)
@@ -818,10 +813,10 @@ private theorem jointWordDist_bit_eq {w : ℕ} (sim : RandomizedCircuitSim w 1)
   exact jointPairWord_bit x _
 
 /-- **1-bit leakage specialization (`ell = 1`, joint distribution)**: for any joint distribution
-`μ : PMF (BitString w × Bool)` (such as `(X, flag)` in the JLS21 sPRG proof), there exists a
-randomized simulator `sim : RandomizedCircuitSim w 1` of size at most
-`leakageSimSize 1 s (leakageSimRounds 1 ε)` (`O((s + 1) / ε ^ 2)`) such that `(X, flag)` and
-`(X, sim(X))` are `CircuitIndistinguishableAt (w + 1) s ε`. -/
+`μ : PMF (BitString w × Bool)` (such as a `(X, flag)` leakage pair), there exists a finitely
+supported distribution-over-circuits simulator `sim : RandomizedCircuitSim w 1` of per-circuit size
+at most `leakageSimSize 1 s (leakageSimRounds 1 ε)` (`O((s + 1) / ε ^ 2)`) such that `(X, flag)`
+and `(X, sim(X))` are `CircuitIndistinguishableAt (w + 1) s ε`. -/
 theorem exists_leakageSim_bit {w : ℕ} (μ : PMF (BitString w × Bool))
     (s : ℕ) {ε : ℝ≥0} (hε : 0 < ε) :
     ∃ sim : RandomizedCircuitSim w 1,
@@ -840,9 +835,10 @@ theorem exists_leakageSim_bit {w : ℕ} (μ : PMF (BitString w × Bool))
   exact ⟨sim, hsize, hind⟩
 
 /-- **1-bit deterministic leakage specialization (`ell = 1`)**: for any `X : PMF (BitString w)` and
-any Boolean predicate `f : BitString w → Bool`, there exists a randomized simulator
-`sim : RandomizedCircuitSim w 1` of size at most `leakageSimSize 1 s (leakageSimRounds 1 ε)` such
-that `(X, f(X))` and `(X, sim(X))` are `CircuitIndistinguishableAt (w + 1) s ε`. -/
+any Boolean predicate `f : BitString w → Bool`, there exists a finitely supported
+distribution-over-circuits simulator `sim : RandomizedCircuitSim w 1` of per-circuit size at most
+`leakageSimSize 1 s (leakageSimRounds 1 ε)` such that `(X, f(X))` and `(X, sim(X))` are
+`CircuitIndistinguishableAt (w + 1) s ε`. -/
 theorem exists_leakageSim_bit_det {w : ℕ} (X : PMF (BitString w)) (f : BitString w → Bool)
     (s : ℕ) {ε : ℝ≥0} (hε : 0 < ε) :
     ∃ sim : RandomizedCircuitSim w 1,
@@ -860,8 +856,8 @@ theorem exists_leakageSim_bit_det {w : ℕ} (X : PMF (BitString w)) (f : BitStri
 /-- **Hybrid replacement corollary (arbitrary `ell`)**: if the main distribution
 `X = μ.map Prod.fst` is `(s + leakageSimSize ell s (leakageSimRounds ell ε) + 2, δ)`-circuit-
 indistinguishable from `Y`, then `(X, Z)` is `(s, ε + δ)`-circuit-indistinguishable from
-`(Y, sim(Y))` for some randomized simulator `sim : RandomizedCircuitSim w ell` of size at most
-`leakageSimSize ell s (leakageSimRounds ell ε)`. -/
+`(Y, sim(Y))` for some distribution-over-circuits simulator `sim : RandomizedCircuitSim w ell` of
+per-circuit size at most `leakageSimSize ell s (leakageSimRounds ell ε)`. -/
 theorem exists_leakageSim_of_indistinguishable {w ell s : ℕ} {ε δ : ℝ≥0} (hε : 0 < ε)
     (μ : PMF (BitString w × BitString ell)) (Y : PMF (BitString w))
     (hXY : CircuitIndistinguishableAt w (s + leakageSimSize ell s (leakageSimRounds ell ε) + 2) δ
