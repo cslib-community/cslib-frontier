@@ -24,15 +24,20 @@ dual to its canonical one, so no such instance is built here.
 Started from `0`, sweep `t + 1` lies above the Jacobi value `b A⁽ᵗ⁾` and below every pre-fixed
 point, so if `A⁽ᴷ⁾ = A⁽ᴷ⁺¹⁾` the sweeps equal `b A*` from sweep `K + 1` on. For the book's data in
 Theorem 5 (i) (a unit row `b = eⱼ`, a sweep starting at `j`, and `A j j = 0`) one sweep already
-reaches `b A⁽¹⁾`, which gives the book's bound of `K` sweeps. The general `K + 1` is sharp: with
-the single arc `1 → 0`, `b = e₁` and order `[0, 1]`, `K = 1` and one sweep gives `e₁`, not
-`e₀ + e₁`.
+reaches `b A⁽¹⁾`, which gives the book's bound of `K` sweeps for `K ≥ 1`. The book's printed
+proof compares with Jacobi started from `0` and only supports `K + 1` sweeps; the first-sweep
+argument is added here. At `K = 0` the book's statement fails (sweep `0` is `0`, not `eⱼ`), hence
+`max K 1`. The general `K + 1` is sharp: with the single arc `1 → 0`, `b = e₁` and order
+`[0, 1]`, `A⁽²⁾ = A⁽¹⁾` and one sweep gives `e₁`, not `e₀ + e₁`.
 
 The book splits `A = L + U` and assumes a zero diagonal; here each update uses the current value
 of every component, including its own, and the sweep order is any list of indices that visits
 every index (repetitions allowed). The second half of Theorem 5 (i) (if the iterates have not
-stabilized after `K` sweeps then `A⁽ᴷ⁾ ≠ A*`), the variant with a quasi-invertible diagonal and
-Theorem 5 (ii) are not treated.
+stabilized after `K` sweeps then `A⁽ᴷ⁾ ≠ A*`) is the contrapositive of the main result for
+`K ≥ 1` and fails at `K = 0` (with `A = 0`, `A* = A⁽⁰⁾` but sweep `1` differs from sweep `0`); it
+is not stated separately. The stopping rule `y^{t+1} = y^t` itself is not modelled: the results
+are about the values of the iterates. The variant with a quasi-invertible diagonal and Theorem 5
+(ii) are not treated.
 
 ## Main definitions
 
@@ -72,9 +77,17 @@ Algorithm 2). -/
   l.foldl (fun w j => Function.update w j (b j + (w ᵥ* A) j)) y
 
 /-- The generalized Gauss–Seidel iterates, started from `0`. -/
-def gaussSeidelIter (A : Matrix V V S) (b : V → S) (l : List V) : ℕ → V → S
+@[expose] def gaussSeidelIter (A : Matrix V V S) (b : V → S) (l : List V) : ℕ → V → S
   | 0 => 0
   | t + 1 => gaussSeidelSweep A b l (gaussSeidelIter A b l t)
+
+omit [PartialOrder S] [CanonicallyOrderedAdd S] in
+@[simp] theorem gaussSeidelIter_zero (A : Matrix V V S) (b : V → S) (l : List V) :
+    gaussSeidelIter A b l 0 = 0 := rfl
+
+omit [PartialOrder S] [CanonicallyOrderedAdd S] in
+theorem gaussSeidelIter_succ (A : Matrix V V S) (b : V → S) (l : List V) (t : ℕ) :
+    gaussSeidelIter A b l (t + 1) = gaussSeidelSweep A b l (gaussSeidelIter A b l t) := rfl
 
 omit [PartialOrder S] [CanonicallyOrderedAdd S] in
 private theorem gaussSeidelSweep_cons (A : Matrix V V S) (b y : V → S) (j : V) (l : List V) :
@@ -153,7 +166,7 @@ theorem vecMul_partialStar_le_gaussSeidelIter (A : Matrix V V S) (b : V → S) {
   | succ t ih => exact vecMul_partialStar_succ_le_sweep hl ih i
 
 /-- The Gauss–Seidel iterates stay below every pre-fixed point `z`, in particular below `b A*`
-(`Cslib.Algorithms.ShortestPaths.mul_partialStar_isLeast`). -/
+(`Cslib.Algorithms.ShortestPaths.vecMul_partialStar_apply_le`). -/
 theorem gaussSeidelIter_le {A : Matrix V V S} {b z : V → S} (hz : ∀ j, (z ᵥ* A) j + b j ≤ z j)
     (l : List V) (t : ℕ) (i : V) : gaussSeidelIter A b l t i ≤ z i := by
   induction t generalizing i with
@@ -219,7 +232,7 @@ theorem gaussSeidelIter_single_eq_of_ge {A : Matrix V V S} {K : ℕ}
 /-! ### A witness
 
 Over `ℕ` with the arc `0 → 1`, one sweep in the order `[0, 1]` already gives `b A* = (1, 1)`,
-while the Jacobi iterate `b A⁽⁰⁾ = b` is `(1, 0)`. -/
+while one Jacobi step from `0` gives `b = (1, 0)`. -/
 
 private example :
     gaussSeidelIter (Matrix.of ![![0, 1], ![0, 0]]) ![1, 0] [0, 1] 1 = ![(1 : ℕ), 1] := by
@@ -229,12 +242,24 @@ private example :
       Function.update]
 
 /-- The bound `K + 1` of `gaussSeidelIter_eq_of_ge` is sharp: with the arc `1 → 0`, `b = e₁` and
-order `[0, 1]`, `A⁽¹⁾ = A⁽²⁾` but one sweep gives `e₁`, not `b A* = e₀ + e₁`. -/
+order `[0, 1]`, `A⁽²⁾ = A⁽¹⁾` (so `K = 1`), but one sweep gives `e₁`, not `b A⁽¹⁾ = e₀ + e₁`. -/
 private example :
-    gaussSeidelIter (Matrix.of ![![0, 0], ![1, 0]]) ![0, 1] [0, 1] 1 = ![(0 : ℕ), 1] := by
-  ext i
-  fin_cases i <;>
-    simp [gaussSeidelIter, gaussSeidelSweep, vecMul, dotProduct, Fin.sum_univ_two,
-      Function.update]
+    let A : Matrix (Fin 2) (Fin 2) ℕ := Matrix.of ![![0, 0], ![1, 0]]
+    partialStar A 2 = partialStar A 1 ∧ gaussSeidelIter A ![0, 1] [0, 1] 1 = ![0, 1] ∧
+      ![0, 1] ᵥ* partialStar A 1 = ![1, 1] := by
+  intro A
+  have hA2 : A ^ 2 = 0 := by
+    ext i j
+    fin_cases i <;> fin_cases j <;> simp [A, sq, Matrix.mul_apply, Fin.sum_univ_two]
+  have h1 : partialStar A 1 = 1 + A := by
+    rw [partialStar_succ_eq_add_pow, partialStar_zero, pow_one]
+  refine ⟨by rw [partialStar_succ_eq_add_pow, hA2, add_zero], ?_, ?_⟩
+  · ext i
+    fin_cases i <;>
+      simp [A, gaussSeidelIter, gaussSeidelSweep, vecMul, dotProduct, Fin.sum_univ_two,
+        Function.update]
+  · rw [h1]
+    ext i
+    fin_cases i <;> simp [A, vecMul, dotProduct, Fin.sum_univ_two, Matrix.one_apply]
 
 end Cslib.Algorithms.ShortestPaths

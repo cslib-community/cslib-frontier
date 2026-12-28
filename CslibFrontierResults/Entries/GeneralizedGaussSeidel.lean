@@ -12,12 +12,12 @@ import CslibFrontier.Algorithms.ShortestPaths.GaussSeidel
 /-! # Collected results: the generalized Gauss–Seidel iteration -/
 
 register_result "generalized-gauss-seidel-finite-convergence" where
-  title := "The generalized Gauss–Seidel iteration computes a row of A* in at most max K 1 \
-    sweeps when A^(K) = A^(K+1)"
+  title := "The generalized Gauss–Seidel iterates equal a row of A* from sweep max K 1 on when \
+    A^(K) = A^(K+1)"
   topic := "graph algorithms"
   sources := [
     { paper := GondranMinoux2008,
-      theorem := "Chapter 4, Theorem 5 (i) and Algorithm 2",
+      theorem := "Chapter 4, Theorem 5 (i), first statement, and Algorithm 2",
       locator := "Ch. 4, §4.2, pp. 130–132" }
   ]
   theorems := [
@@ -36,5 +36,8 @@ register_result "generalized-gauss-seidel-finite-convergence" where
     A^(K+1) = A^(K). The headline is the book's data: b the unit row e_j, an order starting at \
     j, and a_jj = 0; then every sweep from max K 1 on equals e_j A^(K). For general b and order \
     the bound is K + 1 sweeps (gaussSeidelIter_eq_of_ge), and an in-file example shows it is \
-    sharp. The second half of Theorem 5 (i) (non-stabilization after K sweeps certifies \
-    A^(K) ≠ A*), the quasi-invertible-diagonal variant and Theorem 5 (ii) are not covered."
+    sharp. The book's printed proof only supports K + 1 sweeps; the K-sweep bound for K ≥ 1 \
+    uses an added first-sweep argument, and the book's statement fails at K = 0. The second statement \
+    of Theorem 5 (i) is the contrapositive for K ≥ 1 (false at K = 0) and is not stated \
+    separately; the stopping rule itself is not modelled. The quasi-invertible-diagonal \
+    variant and Theorem 5 (ii) are not covered."
