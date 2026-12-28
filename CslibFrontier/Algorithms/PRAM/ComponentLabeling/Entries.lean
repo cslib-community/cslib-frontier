@@ -7,6 +7,7 @@ Authors: Win Wang
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.Nat.PairSwap
 public import CslibFrontier.Foundations.GroupTheory.Perm.CycleOrder
 public import Mathlib.Data.Sym.Sym2
 public import Mathlib.Data.Fin.Basic
@@ -24,8 +25,8 @@ taken with the number of entries as a sentinel for "none".
 
 ## Main definitions
 
-* `Cslib.PRAM.ComponentLabeling.mate`, `Cslib.PRAM.ComponentLabeling.mateFin`: the other
-  entry of the same edge.
+* `Cslib.PRAM.ComponentLabeling.mateFin`: the other entry of the same edge, which is
+  `Cslib.ForMathlib.Nat.pairSwap` on the numbers.
 * `Cslib.PRAM.ComponentLabeling.vert`: the vertex of an entry, as a number.
 * `Cslib.PRAM.ComponentLabeling.edgeOf`, `Cslib.PRAM.ComponentLabeling.ptOf`: the edge and
   the vertex of an entry.
@@ -50,29 +51,7 @@ public section
 
 namespace Cslib.PRAM.ComponentLabeling
 
-/-- The other entry of the same edge. -/
-@[expose] def mate (x : ℕ) : ℕ :=
-  if x % 2 = 0 then x + 1 else x - 1
-
-theorem mate_div (x : ℕ) : mate x / 2 = x / 2 := by
-  unfold mate
-  split_ifs <;> omega
-
-theorem mate_mate (x : ℕ) : mate (mate x) = x := by
-  unfold mate
-  split_ifs <;> omega
-
-theorem mate_ne (x : ℕ) : mate x ≠ x := by
-  unfold mate
-  split_ifs <;> omega
-
-theorem mate_mod (x : ℕ) : mate x % 2 = 0 ↔ ¬x % 2 = 0 := by
-  unfold mate
-  split_ifs <;> omega
-
-theorem mate_lt {m x : ℕ} (h : x < 2 * m) : mate x < 2 * m := by
-  unfold mate
-  split_ifs <;> omega
+open Cslib.ForMathlib.Nat
 
 /-- The vertex of an entry. -/
 @[expose] def vert (left right : ℕ → ℕ) (x : ℕ) : ℕ :=
@@ -86,7 +65,7 @@ variable {m n : ℕ} {left right : ℕ → ℕ} {lv rv : Fin m → Fin n}
 
 /-- The other entry of the same edge. -/
 @[expose] def mateFin (d : Fin (2 * m)) : Fin (2 * m) :=
-  ⟨mate d, mate_lt d.isLt⟩
+  ⟨pairSwap d, pairSwap_lt_two_mul d.isLt⟩
 
 /-- The vertex of an entry. -/
 @[expose] def ptOf (lv rv : Fin m → Fin n) (d : Fin (2 * m)) : Fin n :=
@@ -118,23 +97,24 @@ theorem exists_entry (lv rv : Fin m → Fin n) (e : Fin m) :
 /-- An edge joins the vertices of its two entries. -/
 theorem ends_edgeOf {ends : Fin m → Sym2 (Fin n)} (hends : ∀ j, ends j = s(lv j, rv j))
     (d : Fin (2 * m)) : ends (edgeOf d) = s(ptOf lv rv d, ptOf lv rv (mateFin d)) := by
-  have he : edgeOf (mateFin d) = edgeOf d := Fin.ext (mate_div d)
+  have he : edgeOf (mateFin d) = edgeOf d := Fin.ext (pairSwap_div_two d)
   rw [hends]
   unfold ptOf
   rw [he]
   change s(lv (edgeOf d), rv (edgeOf d)) =
     s(if d.val % 2 = 0 then lv (edgeOf d) else rv (edgeOf d),
-      if mate d.val % 2 = 0 then lv (edgeOf d) else rv (edgeOf d))
+      if pairSwap d.val % 2 = 0 then lv (edgeOf d) else rv (edgeOf d))
   by_cases hpar : d.val % 2 = 0
-  · rw [ite_eq_left hpar, ite_eq_right ((mate_mod d.val).not.2 (not_not.2 hpar))]
-  · rw [ite_eq_right hpar, ite_eq_left ((mate_mod d.val).2 hpar)]
+  · rw [ite_eq_left hpar,
+      ite_eq_right ((pairSwap_mod_two_eq_zero_iff d.val).not.2 (not_not.2 hpar))]
+  · rw [ite_eq_right hpar, ite_eq_left ((pairSwap_mod_two_eq_zero_iff d.val).2 hpar)]
     exact Sym2.eq_swap
 
 /-- Two entries of one edge are equal or mates. -/
 theorem eq_or_eq_mate {d d' : Fin (2 * m)} (he : edgeOf d' = edgeOf d) :
-    d'.val = d.val ∨ d'.val = mate d := by
+    d'.val = d.val ∨ d'.val = pairSwap d := by
   have hdiv : d'.val / 2 = d.val / 2 := congrArg Fin.val he
-  unfold mate
+  unfold pairSwap
   split_ifs <;> omega
 
 /-- **A minimum with a sentinel.** The least of `g x` over the `x ∈ s` with `p x`, with

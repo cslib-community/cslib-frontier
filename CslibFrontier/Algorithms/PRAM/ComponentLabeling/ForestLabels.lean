@@ -24,7 +24,7 @@ the others, for `2 * m ≤ 2 ^ R`. This is the form in which a synchronous paral
 can compute them in `O(R)` rounds; this file gives the functions and no program.
 
 Edge `j` has the two entries `2 * j`, at its left end, and `2 * j + 1`, at its right end
-(`Cslib.PRAM.ComponentLabeling.vert`, `mate`).
+(`Cslib.PRAM.ComponentLabeling.vert`, `Cslib.ForMathlib.Nat.pairSwap`).
 
 * `nxt d` is the next entry of a marked edge at the vertex of `d`, in cyclic order. It is
   the smaller of two minima, `up d` and `wrap d`.
@@ -57,6 +57,8 @@ public section
 namespace Cslib.PRAM.ComponentLabeling.ForestLabels
 
 open Multigraph Equiv Equiv.Perm Function
+open Cslib.ForMathlib.Nat (pairSwap pairSwap_div_two pairSwap_pairSwap pairSwap_ne
+  pairSwap_lt_two_mul)
 open Cslib.ForMathlib.Equiv.Perm
 open Cslib.ForMathlib.Equiv.Perm.CycleOrder (IsCyclicSucc)
 
@@ -82,7 +84,8 @@ variable (m R : ℕ) (left right mark : ℕ → ℕ)
 /-- The successor on the tour of a tree: cross the edge, then go on around the vertex. -/
 @[expose] def ptr (d : ℕ) : ℕ :=
   if mark (d / 2) ≠ 0 then
-    (if nxt m R left right mark (mate d) < 2 * m then nxt m R left right mark (mate d) else d)
+    (if nxt m R left right mark (pairSwap d) < 2 * m then nxt m R left right mark (pairSwap d)
+      else d)
   else d
 
 /-- The least entry on the tour of `d`, by `R` rounds of doubling. -/
@@ -138,10 +141,10 @@ private theorem isCyclicSucc_nxt (hR : 2 * m ≤ 2 ^ R) :
 
 /-- Exchange the two entries of every marked edge. -/
 private def swap (mark : ℕ → ℕ) (d : Fin (2 * m)) : Fin (2 * m) :=
-  if mark (d.val / 2) ≠ 0 then ⟨mate d, mate_lt d.isLt⟩ else d
+  if mark (d.val / 2) ≠ 0 then ⟨pairSwap d, pairSwap_lt_two_mul d.isLt⟩ else d
 
 private theorem swap_of_ne {d : Fin (2 * m)} (h : mark (d.val / 2) ≠ 0) :
-    (swap mark d).val = mate d := by
+    (swap mark d).val = pairSwap d := by
   unfold swap
   simp only [h, ne_eq, not_false_eq_true, ↓reduceIte]
 
@@ -157,8 +160,8 @@ private theorem swap_swap (d : Fin (2 * m)) : swap mark (swap mark d) = d := by
   · rw [swap_of_eq h, swap_of_eq h]
   · have hv := swap_of_ne h
     refine Fin.ext ((swap_of_ne ?_).trans ?_)
-    · rwa [hv, mate_div]
-    · rw [hv, mate_mate]
+    · rwa [hv, pairSwap_div_two]
+    · rw [hv, pairSwap_pairSwap]
 
 private theorem ends_swap (hends : ∀ j, ends j = s(lv j, rv j)) {d : Fin (2 * m)}
     (h : mark (d.val / 2) ≠ 0) :
@@ -199,11 +202,12 @@ private theorem exists_listing (hR : 2 * m ≤ 2 ^ R) (hends : ∀ j, ends j = s
       (fun d d' hd _ hedge => ?_)
       (fun e he => ?_) (by simpa only [Set.empty_union] using isAcyclic_iff.1 forest)
     · rwa [Set.empty_union] at hmul
-    · have hv : (swap mark d).val = mate d := swap_of_ne (ne_of_swap_ne hd)
+    · have hv : (swap mark d).val = pairSwap d := swap_of_ne (ne_of_swap_ne hd)
       exact (eq_or_eq_mate hedge).imp Fin.ext fun h => Fin.ext (h.trans hv.symm)
     · obtain ⟨d, rfl, -⟩ := (exists_entry lv rv e).1
       have hst := (hmark _).2 he
-      exact ⟨d, fun heq => mate_ne d ((swap_of_ne hst).symm.trans (congrArg Fin.val heq)), rfl⟩
+      exact ⟨d, fun heq => pairSwap_ne d ((swap_of_ne hst).symm.trans (congrArg Fin.val heq)),
+        rfl⟩
   · rw [Perm.mul_apply, hp]
     change nxt m R left right mark (swap mark d).val = ptr m R left right mark d
     unfold ptr
@@ -212,7 +216,7 @@ private theorem exists_listing (hR : 2 * m ≤ 2 ^ R) (hends : ∀ j, ends j = s
       unfold nxt
       simp only [h, ne_eq, not_true_eq_false, ↓reduceIte]
     · rw [swap_of_ne h]
-      simp only [h, ne_eq, not_false_eq_true, ↓reduceIte, nxt_lt hR (mate_lt d.isLt)]
+      simp only [h, ne_eq, not_false_eq_true, ↓reduceIte, nxt_lt hR (pairSwap_lt_two_mul d.isLt)]
 
 -- The two cases of a label.
 private theorem label_cases (hR : 2 * m ≤ 2 ^ R) (hleft : ∀ j : Fin m, left j = lv j)

@@ -35,4 +35,12 @@ theorem pairSwap_lt_two_mul {n m : ℕ} (h : n < 2 * m) : pairSwap n < 2 * m := 
   unfold pairSwap
   split_ifs <;> omega
 
+theorem pairSwap_div_two (n : ℕ) : pairSwap n / 2 = n / 2 := by
+  unfold pairSwap
+  split_ifs <;> omega
+
+theorem pairSwap_mod_two_eq_zero_iff (n : ℕ) : pairSwap n % 2 = 0 ↔ ¬n % 2 = 0 := by
+  unfold pairSwap
+  split_ifs <;> omega
+
 end Cslib.ForMathlib.Nat
