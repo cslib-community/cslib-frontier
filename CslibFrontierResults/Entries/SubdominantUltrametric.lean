@@ -41,15 +41,20 @@ register_result "subdominant-ultrametric" where
   theorems := [
     Cslib.Algorithms.ShortestPaths.isUltrametricMatrix_subdominant,
     Cslib.Algorithms.ShortestPaths.subdominant_le,
-    Cslib.Algorithms.ShortestPaths.le_subdominant,
+    Cslib.Algorithms.ShortestPaths.le_subdominant_iff,
     Cslib.Algorithms.ShortestPaths.toBottleneck_pow_eq_subdominant
   ]
   corollaries := [
+    Cslib.Algorithms.ShortestPaths.le_subdominant,
+    Cslib.Algorithms.ShortestPaths.one_add_pow_eq_subdominant,
     Cslib.Algorithms.ShortestPaths.isSymm_subdominant
   ]
   review := .recorded
   scope := "Same setting as Proposition 6.14.1: any bounded linear order, no symmetry and no \
-    d_ij = ⊥ → i = j assumed (symmetry is shown to pass to the subdominant ultrametric). D must \
-    have bottom on the diagonal for stabilization, ultrametricity and D* ≤ D; maximality holds \
-    for any D. The correspondence with indexed hierarchical classifications, which the source \
-    cites from Benzécri, is not formalized."
+    d_ij = ⊥ → i = j assumed (symmetry is shown to pass to the subdominant ultrametric). \
+    subdominant D is defined as (I ⊕ D)^(n−1), the book's quasi-inverse D*, so ultrametricity, \
+    subdominant D ≤ D and maximality hold for every D, its diagonal being ignored; for D with \
+    bottom on the diagonal it equals the book's D^(n−1) = D^n = ⋯ \
+    (toBottleneck_pow_eq_subdominant). The stabilization uses Theorem 1 of Chapter 4, §3.3. The \
+    correspondence with indexed hierarchical classifications, which the source cites from \
+    Benzécri, is not formalized."

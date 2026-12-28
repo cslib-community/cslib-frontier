@@ -7,27 +7,30 @@ Authors: Maya Kaczorowski
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.ShortestPaths.Semiring
-public import Mathlib.Order.BoundedOrder.Basic
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+public import CslibFrontier.Algorithms.ShortestPaths.Bottleneck
+public import Mathlib.LinearAlgebra.Matrix.Symmetric
 import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Data.Fin.VecNotation
-public import Mathlib.LinearAlgebra.Matrix.Symmetric
+import Mathlib.Tactic.FinCases
 
 /-!
-# The bottleneck semiring and the subdominant ultrametric
+# The subdominant ultrametric
 
-For a linear order `α` with a least and a greatest element, `Bottleneck α` is `α` with addition
-`min`, multiplication `max`, zero `⊤` and one `⊥`. Gondran and Minoux ([GondranMinoux2008],
-Chapter 4, §6.14) work in `(ℝ₊, min, max)`; a top element is added here so that `min` has a
-neutral element (for instance `ℝ≥0∞`, or any finite linear order). A matrix product in it is
-the min-max product `(A B) i j = min_k max (A i k) (B k j)`, and the entries of matrix powers
-are bottleneck path values.
+Gondran and Minoux ([GondranMinoux2008], Chapter 4, §6.14) work in the bottleneck semiring
+`(ℝ₊, min, max)`; here it is `Cslib.Algorithms.ShortestPaths.Bottleneck α` for any linear order
+`α` with a least and a greatest element, the top being added so that `min` has a neutral element
+(for instance `ℝ≥0∞`, or any finite linear order).
 
 A dissimilarity matrix `D` with `⊥` on the diagonal is an ultrametric when
 `D i j ≤ max (D i k) (D k j)`; equivalently `D² = D` in the bottleneck semiring
 (Proposition 6.14.1). Among the ultrametrics below `D` there is a largest one, the
 *subdominant ultrametric*, and it is `Dⁿ⁻¹ = Dⁿ = ⋯` (Proposition 6.14.2).
+
+`subdominant D` is defined as `(I ⊕ D)ⁿ⁻¹`, the quasi-inverse `D*` of the book's §3, so that it
+is the subdominant ultrametric of every `D`: the diagonal of `D` is ignored, as no ultrametric
+below `D` can use it. When `D` has `⊥` on the diagonal, `I ⊕ D = D` and this is the book's
+`Dⁿ⁻¹` (`toBottleneck_pow_eq_subdominant`). Mathlib's `IsUltrametricDist` is the analogous
+notion for a metric space, where symmetry and `d i j = 0 → i = j` are built in.
 
 The book's dissimilarities are symmetric with `d i j = 0` exactly when `i = j`. Here the
 diagonal is still `⊥`, but symmetry and the converse (`d i j = ⊥ → i = j`) are not assumed:
@@ -39,21 +42,24 @@ formalized here.
 
 ## Main definitions
 
-* `Cslib.Algorithms.ShortestPaths.Bottleneck`: the semiring `(α, min, max, ⊤, ⊥)`.
-* `Cslib.Algorithms.ShortestPaths.IsUltrametricMatrix`: zero diagonal and the ultrametric
+* `Cslib.Algorithms.ShortestPaths.toBottleneck`: a matrix read in the bottleneck semiring.
+* `Cslib.Algorithms.ShortestPaths.IsUltrametricMatrix`: `⊥` diagonal and the ultrametric
   triangle inequality.
-* `Cslib.Algorithms.ShortestPaths.subdominant`: `Dⁿ⁻¹` computed in the bottleneck semiring.
+* `Cslib.Algorithms.ShortestPaths.subdominant`: `(I ⊕ D)ⁿ⁻¹` computed in the bottleneck semiring.
 
 ## Main results
 
 * `Cslib.Algorithms.ShortestPaths.isUltrametricMatrix_iff_sq`: with `⊥` on the diagonal, `D` is
   ultrametric iff `D² = D` (Proposition 6.14.1).
-* `Cslib.Algorithms.ShortestPaths.toBottleneck_pow_eq_subdominant`: the powers `Dᵏ` are constant
-  from `k = n - 1` on (Proposition 6.14.2, through Theorem 1 of the same chapter).
-* `Cslib.Algorithms.ShortestPaths.isUltrametricMatrix_subdominant`,
-  `Cslib.Algorithms.ShortestPaths.subdominant_le`, and
-  `Cslib.Algorithms.ShortestPaths.le_subdominant`: `Dⁿ⁻¹` is an ultrametric below `D` and lies
-  above every ultrametric below `D` (Proposition 6.14.2).
+* `Cslib.Algorithms.ShortestPaths.le_subdominant_iff`: `subdominant D` is the largest
+  ultrametric below `D` (Proposition 6.14.2), with
+  `Cslib.Algorithms.ShortestPaths.isUltrametricMatrix_subdominant`,
+  `Cslib.Algorithms.ShortestPaths.subdominant_le` and
+  `Cslib.Algorithms.ShortestPaths.le_subdominant`.
+* `Cslib.Algorithms.ShortestPaths.one_add_pow_eq_subdominant` and
+  `Cslib.Algorithms.ShortestPaths.toBottleneck_pow_eq_subdominant`: the powers `(I ⊕ D)ᵏ`, and
+  `Dᵏ` when `D` has `⊥` on the diagonal, are constant from `k = n - 1` on (Proposition 6.14.2,
+  through Theorem 1 of §3.3).
 * `Cslib.Algorithms.ShortestPaths.isSymm_subdominant`: a symmetric `D` has a symmetric
   subdominant ultrametric.
 
@@ -67,71 +73,6 @@ public section
 open Finset
 
 namespace Cslib.Algorithms.ShortestPaths
-
-/-- The bottleneck semiring on `α`: addition `min`, multiplication `max`, zero `⊤`, one `⊥`
-([GondranMinoux2008], Chapter 4, §6.14, there on `ℝ₊`). -/
-@[expose] def Bottleneck (α : Type*) : Type _ := α
-
-namespace Bottleneck
-
-variable {α : Type*}
-
-/-- The identity map from `α` to `Bottleneck α`. -/
-@[expose] def of : α ≃ Bottleneck α := Equiv.refl _
-
-/-- The identity map from `Bottleneck α` to `α`. -/
-@[expose] def down : Bottleneck α ≃ α := Equiv.refl _
-
-@[simp] theorem down_of (a : α) : down (of a) = a := rfl
-
-@[simp] theorem of_down (a : Bottleneck α) : of (down a) = a := rfl
-
-theorem ext {a b : Bottleneck α} (h : down a = down b) : a = b := h
-
-variable [LinearOrder α] [BoundedOrder α]
-
-instance : Add (Bottleneck α) := ⟨fun a b => of (min (down a) (down b))⟩
-instance : Mul (Bottleneck α) := ⟨fun a b => of (max (down a) (down b))⟩
-instance : Zero (Bottleneck α) := ⟨of ⊤⟩
-instance : One (Bottleneck α) := ⟨of ⊥⟩
-
-omit [BoundedOrder α] in
-@[simp] theorem down_add (a b : Bottleneck α) : down (a + b) = min (down a) (down b) := rfl
-omit [BoundedOrder α] in
-@[simp] theorem down_mul (a b : Bottleneck α) : down (a * b) = max (down a) (down b) := rfl
-@[simp] theorem down_zero : down (0 : Bottleneck α) = ⊤ := rfl
-@[simp] theorem down_one : down (1 : Bottleneck α) = ⊥ := rfl
-
-instance : CommSemiring (Bottleneck α) where
-  add_assoc _ _ _ := ext (by simp [min_assoc])
-  zero_add _ := ext (by simp)
-  add_zero _ := ext (by simp)
-  add_comm _ _ := ext (by simp [min_comm])
-  mul_assoc _ _ _ := ext (by simp [max_assoc])
-  one_mul _ := ext (by simp)
-  mul_one _ := ext (by simp)
-  zero_mul _ := ext (by simp)
-  mul_zero _ := ext (by simp)
-  left_distrib _ _ _ := ext (by simp [max_min_distrib_left])
-  right_distrib _ _ _ := ext (by simp [max_min_distrib_right])
-  mul_comm _ _ := ext (by simp [max_comm])
-  nsmul := nsmulRec
-  natCast n := if n = 0 then 0 else 1
-  natCast_zero := rfl
-  natCast_succ n := ext (by cases n <;> simp)
-
-instance : IsAddIdempotent (Bottleneck α) := ⟨fun _ => ext (by simp)⟩
-
-/-- A finite sum in the bottleneck semiring is the infimum of the values. -/
-theorem down_sum {ι : Type*} (s : Finset ι) (f : ι → Bottleneck α) :
-    down (∑ i ∈ s, f i) = s.inf fun i => down (f i) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert a s ha ih =>
-    rw [sum_insert ha, inf_insert, down_add, ih]
-
-end Bottleneck
 
 open Bottleneck
 
@@ -147,8 +88,12 @@ omit [Fintype V] [DecidableEq V] [LinearOrder α] [BoundedOrder α] in
 /-- A matrix is *ultrametric* if its diagonal is `⊥` and `D i j ≤ max (D i k) (D k j)`
 ([GondranMinoux2008], Chapter 4, §6.14). Symmetry and `D i j = ⊥ → i = j`, which the book also
 asks of a dissimilarity, are not required. -/
-def IsUltrametricMatrix {β : Type*} [LinearOrder β] [OrderBot β] (D : Matrix V V β) : Prop :=
-  (∀ i, D i i = ⊥) ∧ ∀ i j k, D i j ≤ max (D i k) (D k j)
+structure IsUltrametricMatrix {β : Type*} [LinearOrder β] [OrderBot β] (D : Matrix V V β) :
+    Prop where
+  /-- The diagonal is `⊥`. -/
+  diag : ∀ i, D i i = ⊥
+  /-- The ultrametric triangle inequality. -/
+  le_max : ∀ i j k, D i j ≤ max (D i k) (D k j)
 
 omit [DecidableEq V] in
 private theorem down_mul_apply (A B : Matrix V V (Bottleneck α)) (i j : V) :
@@ -206,17 +151,46 @@ omit [Fintype V] [DecidableEq V] in
 private theorem cycleAbsorbed_bottleneck (W : Matrix V V (Bottleneck α)) : CycleAbsorbed W :=
   fun _ _ _ => ext (by simp)
 
-/-- The subdominant ultrametric of `D`: `Dⁿ⁻¹` in the bottleneck semiring, where `n = card V`. -/
-@[expose] noncomputable def subdominant (D : Matrix V V α) : Matrix V V α :=
-  (toBottleneck D ^ (Fintype.card V - 1)).map down
+/-- The subdominant ultrametric of `D`: `(I ⊕ D)ⁿ⁻¹` in the bottleneck semiring, where
+`n = card V`. The diagonal of `D` plays no role; for `D` with `⊥` on the diagonal it is `Dⁿ⁻¹`
+(`toBottleneck_pow_eq_subdominant`). -/
+@[expose] def subdominant (D : Matrix V V α) : Matrix V V α :=
+  ((1 + toBottleneck D) ^ (Fintype.card V - 1)).map down
 
-/-- **Stabilization** ([GondranMinoux2008], Chapter 4, Proposition 6.14.2 and Theorem 1): with
-`⊥` on the diagonal, `Dᵏ = Dⁿ⁻¹` for all `k ≥ n - 1`. -/
+/-- **Stabilization** ([GondranMinoux2008], Chapter 4, Proposition 6.14.2 and Theorem 1 of
+§3.3): `(I ⊕ D)ᵏ = (I ⊕ D)ⁿ⁻¹` for all `k ≥ n - 1`. -/
+theorem one_add_pow_eq_subdominant (D : Matrix V V α) {k : ℕ} (hk : Fintype.card V - 1 ≤ k) :
+    ((1 + toBottleneck D) ^ k).map down = subdominant D := by
+  rw [subdominant, one_add_pow_eq_of_cycleAbsorbed (cycleAbsorbed_bottleneck _) hk]
+
+/-- **Stabilization with `⊥` on the diagonal** ([GondranMinoux2008], Chapter 4,
+Proposition 6.14.2): then `Dᵏ = Dⁿ⁻¹` for all `k ≥ n - 1`. -/
 theorem toBottleneck_pow_eq_subdominant {D : Matrix V V α} (hD : ∀ i, D i i = ⊥) {k : ℕ}
     (hk : Fintype.card V - 1 ≤ k) : (toBottleneck D ^ k).map down = subdominant D := by
-  have h := one_add_pow_eq_of_cycleAbsorbed (cycleAbsorbed_bottleneck (toBottleneck D)) hk
-  rw [one_add_toBottleneck hD] at h
-  rw [subdominant, h]
+  rw [← one_add_pow_eq_subdominant D hk, one_add_toBottleneck hD]
+
+omit [Fintype V] in
+/-- `D` with its diagonal replaced by `⊥`. -/
+private theorem toBottleneck_diagBot (D : Matrix V V α) :
+    toBottleneck ((1 + toBottleneck D).map down) = 1 + toBottleneck D := rfl
+
+omit [Fintype V] in
+private theorem diagBot_diag (D : Matrix V V α) (i : V) :
+    (1 + toBottleneck D).map down i i = ⊥ := by
+  simp
+
+omit [Fintype V] in
+private theorem diagBot_le (D : Matrix V V α) (i j : V) :
+    (1 + toBottleneck D).map down i j ≤ D i j := by
+  simp
+
+private theorem subdominant_diagBot (D : Matrix V V α) :
+    subdominant ((1 + toBottleneck D).map down) = subdominant D := by
+  have h : (1 : Matrix V V (Bottleneck α)) + 1 = 1 := by
+    ext i j
+    rw [Matrix.add_apply]
+    exact IsAddIdempotent.add_idem ((1 : Matrix V V (Bottleneck α)) i j)
+  rw [subdominant, subdominant, toBottleneck_diagBot, ← add_assoc, h]
 
 private theorem pow_diag {D : Matrix V V α} (hD : ∀ i, D i i = ⊥) (k : ℕ) (i : V) :
     down ((toBottleneck D ^ k) i i) = ⊥ := by
@@ -226,23 +200,32 @@ private theorem pow_diag {D : Matrix V V α} (hD : ∀ i, D i i = ⊥) (k : ℕ)
     rw [pow_succ, down_mul_apply]
     exact le_bot_iff.mp ((inf_le (mem_univ i)).trans (by simp [ih, hD]))
 
-/-- **The subdominant ultrametric is ultrametric** ([GondranMinoux2008], Chapter 4,
-Proposition 6.14.2). -/
-theorem isUltrametricMatrix_subdominant {D : Matrix V V α} (hD : ∀ i, D i i = ⊥) :
-    IsUltrametricMatrix (subdominant D) := by
-  have hdiag : ∀ i, subdominant D i i = ⊥ := fun i => pow_diag hD _ i
+private theorem subdominant_eq_pow {D : Matrix V V α} (hD : ∀ i, D i i = ⊥) :
+    subdominant D = (toBottleneck D ^ (Fintype.card V - 1)).map down :=
+  (toBottleneck_pow_eq_subdominant hD le_rfl).symm
+
+private theorem isUltrametricMatrix_subdominant_of_diag {D : Matrix V V α}
+    (hD : ∀ i, D i i = ⊥) : IsUltrametricMatrix (subdominant D) := by
+  have hdiag : ∀ i, subdominant D i i = ⊥ := fun i => by
+    rw [subdominant_eq_pow hD]; exact pow_diag hD _ i
   refine (isUltrametricMatrix_iff_sq hdiag).2 ?_
   have hsd : toBottleneck (subdominant D) = toBottleneck D ^ (Fintype.card V - 1) := by
-    ext i j; rfl
+    rw [subdominant_eq_pow hD]; ext i j; rfl
   rw [hsd, ← pow_mul]
   have h1 := toBottleneck_pow_eq_subdominant hD
     (k := (Fintype.card V - 1) * 2) (by omega)
+  rw [subdominant_eq_pow hD] at h1
   ext i j
   exact congrFun (congrFun h1 i) j
 
-/-- **The subdominant ultrametric lies below `D`** ([GondranMinoux2008], Chapter 4,
+/-- **The subdominant ultrametric is ultrametric** ([GondranMinoux2008], Chapter 4,
 Proposition 6.14.2). -/
-theorem subdominant_le {D : Matrix V V α} (hD : ∀ i, D i i = ⊥) (i j : V) :
+theorem isUltrametricMatrix_subdominant (D : Matrix V V α) :
+    IsUltrametricMatrix (subdominant D) := by
+  rw [← subdominant_diagBot]
+  exact isUltrametricMatrix_subdominant_of_diag (diagBot_diag D)
+
+private theorem subdominant_le_of_diag {D : Matrix V V α} (hD : ∀ i, D i i = ⊥) (i j : V) :
     subdominant D i j ≤ D i j := by
   have hcard : Fintype.card V - 1 ≤ Fintype.card V := Nat.sub_le _ _
   have hpos : 0 < Fintype.card V := Fintype.card_pos_iff.mpr ⟨i⟩
@@ -252,6 +235,12 @@ theorem subdominant_le {D : Matrix V V α} (hD : ∀ i, D i i = ⊥) (i j : V) :
   rw [hm, pow_succ, down_mul_apply]
   exact (inf_le (mem_univ i)).trans (by simp [pow_diag hD m i])
 
+/-- **The subdominant ultrametric lies below `D`** ([GondranMinoux2008], Chapter 4,
+Proposition 6.14.2). -/
+theorem subdominant_le (D : Matrix V V α) (i j : V) : subdominant D i j ≤ D i j := by
+  rw [← subdominant_diagBot]
+  exact (subdominant_le_of_diag (diagBot_diag D) i j).trans (diagBot_le D i j)
+
 /-- An ultrametric lies below each of its bottleneck powers: `A⁰ = 1` has `⊥` on the diagonal
 and `⊤` elsewhere, and `Aᵏ⁺¹ = A`. -/
 private theorem le_down_pow {A : Matrix V V α} (hA : IsUltrametricMatrix A) (k : ℕ) (i j : V) :
@@ -259,10 +248,10 @@ private theorem le_down_pow {A : Matrix V V α} (hA : IsUltrametricMatrix A) (k 
   cases k with
   | zero =>
     by_cases h : i = j
-    · subst h; simp [hA.1]
+    · subst h; simp [hA.diag]
     · simp [Matrix.one_apply_ne h]
   | succ k =>
-    have hsq := (isUltrametricMatrix_iff_sq hA.1).1 hA
+    have hsq := (isUltrametricMatrix_iff_sq hA.diag).1 hA
     have hpow : toBottleneck A ^ (k + 1) = toBottleneck A := by
       induction k with
       | zero => simp
@@ -273,8 +262,18 @@ private theorem le_down_pow {A : Matrix V V α} (hA : IsUltrametricMatrix A) (k 
 /-- **Every ultrametric below `D` lies below the subdominant ultrametric**
 ([GondranMinoux2008], Chapter 4, Proposition 6.14.2). -/
 theorem le_subdominant {D A : Matrix V V α} (hA : IsUltrametricMatrix A)
-    (hAD : ∀ i j, A i j ≤ D i j) (i j : V) : A i j ≤ subdominant D i j :=
-  (le_down_pow hA _ i j).trans (down_pow_apply_mono (fun i j => hAD i j) _ i j)
+    (hAD : ∀ i j, A i j ≤ D i j) (i j : V) : A i j ≤ subdominant D i j := by
+  refine (le_down_pow hA _ i j).trans (down_pow_apply_mono (fun i j => ?_) _ i j)
+  by_cases h : i = j
+  · subst h; simp [hA.diag]
+  · simpa [Matrix.one_apply_ne h] using hAD i j
+
+/-- **The subdominant ultrametric is the largest ultrametric below `D`** ([GondranMinoux2008],
+Chapter 4, Proposition 6.14.2): an ultrametric lies below `D` exactly when it lies below
+`subdominant D`, which is itself an ultrametric (`isUltrametricMatrix_subdominant`). -/
+theorem le_subdominant_iff {D A : Matrix V V α} (hA : IsUltrametricMatrix A) :
+    (∀ i j, A i j ≤ subdominant D i j) ↔ ∀ i j, A i j ≤ D i j :=
+  ⟨fun h i j => (h i j).trans (subdominant_le D i j), fun h => le_subdominant hA h⟩
 
 omit [Fintype V] [DecidableEq V] [LinearOrder α] [BoundedOrder α] in
 private theorem transpose_toBottleneck (D : Matrix V V α) :
@@ -282,8 +281,8 @@ private theorem transpose_toBottleneck (D : Matrix V V α) :
 
 /-- A symmetric dissimilarity has a symmetric subdominant ultrametric. -/
 theorem isSymm_subdominant {D : Matrix V V α} (hD : D.IsSymm) : (subdominant D).IsSymm := by
-  have h : (toBottleneck D).IsSymm := by
-    rw [Matrix.IsSymm, transpose_toBottleneck, hD.eq]
+  have h : (1 + toBottleneck D).IsSymm := by
+    rw [Matrix.IsSymm, Matrix.transpose_add, Matrix.transpose_one, transpose_toBottleneck, hD.eq]
   have hp := (h.pow (Fintype.card V - 1)).eq
   ext i j
   exact congrArg down (congrFun (congrFun hp i) j)
@@ -292,18 +291,23 @@ theorem isSymm_subdominant {D : Matrix V V α} (hD : D.IsSymm) : (subdominant D)
 
 /-- A non-constant ultrametric on three points. -/
 private example :
-    IsUltrametricMatrix (V := Fin 3) (β := Fin 3) ![![0, 1, 2], ![1, 0, 2], ![2, 2, 0]] := by
-  unfold IsUltrametricMatrix; decide
+    IsUltrametricMatrix (V := Fin 3) (β := Fin 3) ![![0, 1, 2], ![1, 0, 2], ![2, 2, 0]] :=
+  ⟨by decide, by decide⟩
 
-/-- A dissimilarity with `⊥` diagonal that is not ultrametric, so its subdominant ultrametric
-differs from it. -/
+/-- A dissimilarity that is not ultrametric (`2 > max 1 1` through the third point), its
+subdominant ultrametric computed, and an asymmetric one. -/
 private example :
     let D : Matrix (Fin 3) (Fin 3) (Fin 3) := ![![0, 2, 1], ![2, 0, 1], ![1, 1, 0]]
-    ¬ IsUltrametricMatrix D ∧ subdominant D ≠ D := by
+    ¬ IsUltrametricMatrix D ∧
+      ∀ i j, subdominant D i j = ![![0, 1, 1], ![1, 0, 1], ![1, 1, 0]] i j := by
   intro D
-  have hD : ¬ IsUltrametricMatrix D := by unfold IsUltrametricMatrix D; decide
-  refine ⟨hD, fun h => hD ?_⟩
-  rw [← h]
-  exact isUltrametricMatrix_subdominant (by unfold D; decide)
+  refine ⟨fun h => absurd (h.le_max 0 1 2) (by decide), fun i j => ?_⟩
+  fin_cases i <;> fin_cases j <;> decide
+
+private example :
+    let D : Matrix (Fin 3) (Fin 3) (Fin 3) := ![![2, 2, 1], ![0, 1, 2], ![1, 2, 0]]
+    ∀ i j, subdominant D i j = ![![0, 2, 1], ![0, 0, 1], ![1, 2, 0]] i j := by
+  intro D i j
+  fin_cases i <;> fin_cases j <;> decide
 
 end Cslib.Algorithms.ShortestPaths
