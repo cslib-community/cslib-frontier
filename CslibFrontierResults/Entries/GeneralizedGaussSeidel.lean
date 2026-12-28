@@ -29,8 +29,9 @@ register_result "generalized-gauss-seidel-finite-convergence" where
     Cslib.Algorithms.ShortestPaths.gaussSeidelIter_le
   ]
   review := .recorded
-  scope := "The dioid is a Mathlib Semiring with PartialOrder and CanonicallyOrderedAdd. \
-    The book splits A = L ⊕ U with zero diagonal and updates in index order; here each \
+  scope := "The dioid is a Mathlib Semiring with PartialOrder and CanonicallyOrderedAdd; \
+    the lower and upper bounds on the iterates (corollaries) need only a Preorder. The book \
+    splits A = L ⊕ U with zero diagonal and updates in index order; here each \
     update z_j ↦ b_j ⊕ (z A)_j \
     uses the current value of every component including z_j, and the sweep order is any \
     list visiting every index. Existence of A* is the hypothesis A^(K+1) = A^(K). The headline \

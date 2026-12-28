@@ -67,8 +67,7 @@ open Finset Matrix
 
 namespace Cslib.Algorithms.ShortestPaths
 
-variable {V S : Type*} [Fintype V] [DecidableEq V] [Semiring S] [PartialOrder S]
-  [CanonicallyOrderedAdd S]
+variable {V S : Type*} [Fintype V] [DecidableEq V] [Semiring S]
 
 /-- One generalized Gauss–Seidel sweep for `z = z A + b`: for `j` in the order `l`, replace
 `z j` by `b j + (z A) j`, using the current values ([GondranMinoux2008], Chapter 4,
@@ -77,17 +76,21 @@ Algorithm 2). -/
   l.foldl (fun w j => Function.update w j (b j + (w ᵥ* A) j)) y
 
 /-- The generalized Gauss–Seidel iterates, started from `0`. -/
-@[expose] def gaussSeidelIter (A : Matrix V V S) (b : V → S) (l : List V) : ℕ → V → S
+def gaussSeidelIter (A : Matrix V V S) (b : V → S) (l : List V) : ℕ → V → S
   | 0 => 0
   | t + 1 => gaussSeidelSweep A b l (gaussSeidelIter A b l t)
 
-omit [PartialOrder S] [CanonicallyOrderedAdd S] in
 @[simp] theorem gaussSeidelIter_zero (A : Matrix V V S) (b : V → S) (l : List V) :
-    gaussSeidelIter A b l 0 = 0 := rfl
+    gaussSeidelIter A b l 0 = 0 := by
+  rw [gaussSeidelIter]
 
-omit [PartialOrder S] [CanonicallyOrderedAdd S] in
 theorem gaussSeidelIter_succ (A : Matrix V V S) (b : V → S) (l : List V) (t : ℕ) :
-    gaussSeidelIter A b l (t + 1) = gaussSeidelSweep A b l (gaussSeidelIter A b l t) := rfl
+    gaussSeidelIter A b l (t + 1) = gaussSeidelSweep A b l (gaussSeidelIter A b l t) := by
+  rw [gaussSeidelIter]
+
+section Preorder
+
+variable [Preorder S] [CanonicallyOrderedAdd S]
 
 omit [DecidableEq V] in
 /-- `x ↦ x A` is monotone, entrywise. -/
@@ -98,12 +101,12 @@ private theorem vecMul_apply_mono {x y : V → S} (M : Matrix V V S) (h : ∀ i,
     rw [hd, add_mul]
     exact le_self_add
 
-omit [PartialOrder S] [CanonicallyOrderedAdd S] in
+omit [Preorder S] [CanonicallyOrderedAdd S] in
 private theorem gaussSeidelSweep_cons (A : Matrix V V S) (b y : V → S) (j : V) (l : List V) :
     gaussSeidelSweep A b (j :: l) y =
       gaussSeidelSweep A b l (Function.update y j (b j + (y ᵥ* A) j)) := rfl
 
-omit [PartialOrder S] [CanonicallyOrderedAdd S] in
+omit [Preorder S] [CanonicallyOrderedAdd S] in
 /-- The Jacobi step: `b A⁽ᵗ⁺¹⁾ = (b A⁽ᵗ⁾) A + b`. -/
 private theorem vecMul_partialStar_succ (A : Matrix V V S) (b : V → S) (t : ℕ) :
     b ᵥ* partialStar A (t + 1) = (b ᵥ* partialStar A t) ᵥ* A + b := by
@@ -182,27 +185,6 @@ theorem gaussSeidelIter_le {A : Matrix V V S} {b z : V → S} (hz : ∀ j, (z �
   | zero => exact zero_le
   | succ t ih => exact gaussSeidelSweep_le hz l _ ih i
 
-/-- Under `A⁽ᴷ⁺¹⁾ = A⁽ᴷ⁾`, an iterate that lies above `b A⁽ᵗ⁾` for some `t ≥ K` equals `b A⁽ᴷ⁾`. -/
-private theorem gaussSeidelIter_eq_of_le {A : Matrix V V S} {K : ℕ}
-    (h : partialStar A (K + 1) = partialStar A K) {b : V → S} {l : List V} {s t : ℕ}
-    (ht : K ≤ t) (hle : ∀ i, (b ᵥ* partialStar A t) i ≤ gaussSeidelIter A b l s i) :
-    gaussSeidelIter A b l s = b ᵥ* partialStar A K := by
-  have hfix : b ᵥ* partialStar A K = (b ᵥ* partialStar A K) ᵥ* A + b := by
-    rw [← vecMul_partialStar_succ, h]
-  funext i
-  refine le_antisymm (gaussSeidelIter_le (fun j => (congrFun hfix j).ge) l _ i) ?_
-  rw [← partialStar_eq_of_succ_eq h ht]
-  exact hle i
-
-/-- **Finite convergence of Gauss–Seidel**: if `A⁽ᴷ⁺¹⁾ = A⁽ᴷ⁾` and the sweep order visits every
-index, every Gauss–Seidel iterate from sweep `K + 1` on equals `b A*`. -/
-theorem gaussSeidelIter_eq_of_ge {A : Matrix V V S} {K : ℕ}
-    (h : partialStar A (K + 1) = partialStar A K) (b : V → S) {l : List V} (hl : ∀ j, j ∈ l)
-    {t : ℕ} (ht : K + 1 ≤ t) : gaussSeidelIter A b l t = b ᵥ* partialStar A K := by
-  obtain ⟨s, rfl⟩ := Nat.exists_eq_add_of_le' ht
-  exact gaussSeidelIter_eq_of_le h (t := s + K) (by omega)
-    (vecMul_partialStar_le_gaussSeidelIter A b hl (s + K))
-
 /-- For a unit row `b = eⱼ`, a sweep starting at `j` and `A j j = 0`, the first sweep already
 lies above `b A⁽¹⁾`. -/
 private theorem vecMul_partialStar_one_le_gaussSeidelIter_single {A : Matrix V V S} {j : V}
@@ -224,6 +206,33 @@ private theorem vecMul_partialStar_one_le_gaussSeidelIter_single {A : Matrix V V
     simp [b, vecMul, dotProduct, Pi.single_apply, hjj]
   · exact Or.inl hi
 
+end Preorder
+
+section PartialOrder
+
+variable [PartialOrder S] [CanonicallyOrderedAdd S]
+
+/-- Under `A⁽ᴷ⁺¹⁾ = A⁽ᴷ⁾`, an iterate that lies above `b A⁽ᵗ⁾` for some `t ≥ K` equals `b A⁽ᴷ⁾`. -/
+private theorem gaussSeidelIter_eq_of_le {A : Matrix V V S} {K : ℕ}
+    (h : partialStar A (K + 1) = partialStar A K) {b : V → S} {l : List V} {s t : ℕ}
+    (ht : K ≤ t) (hle : ∀ i, (b ᵥ* partialStar A t) i ≤ gaussSeidelIter A b l s i) :
+    gaussSeidelIter A b l s = b ᵥ* partialStar A K := by
+  have hfix : b ᵥ* partialStar A K = (b ᵥ* partialStar A K) ᵥ* A + b := by
+    rw [← vecMul_partialStar_succ, h]
+  funext i
+  refine le_antisymm (gaussSeidelIter_le (fun j => (congrFun hfix j).ge) l _ i) ?_
+  rw [← partialStar_eq_of_succ_eq h ht]
+  exact hle i
+
+/-- **Finite convergence of Gauss–Seidel**: if `A⁽ᴷ⁺¹⁾ = A⁽ᴷ⁾` and the sweep order visits every
+index, every Gauss–Seidel iterate from sweep `K + 1` on equals `b A*`. -/
+theorem gaussSeidelIter_eq_of_ge {A : Matrix V V S} {K : ℕ}
+    (h : partialStar A (K + 1) = partialStar A K) (b : V → S) {l : List V} (hl : ∀ j, j ∈ l)
+    {t : ℕ} (ht : K + 1 ≤ t) : gaussSeidelIter A b l t = b ᵥ* partialStar A K := by
+  obtain ⟨s, rfl⟩ := Nat.exists_eq_add_of_le' ht
+  exact gaussSeidelIter_eq_of_le h (t := s + K) (by omega)
+    (vecMul_partialStar_le_gaussSeidelIter A b hl (s + K))
+
 /-- **Finite convergence of Gauss–Seidel** ([GondranMinoux2008], Chapter 4, Theorem 5 (i)): for
 the unit row `b = eⱼ`, a sweep order starting at `j` and visiting every index, and `A j j = 0`,
 if `A⁽ᴷ⁺¹⁾ = A⁽ᴷ⁾` then every iterate from sweep `max K 1` on is row `j` of `A⁽ᴷ⁾`. -/
@@ -237,6 +246,8 @@ theorem gaussSeidelIter_single_eq_of_ge {A : Matrix V V S} {K : ℕ}
   induction s with
   | zero => exact vecMul_partialStar_one_le_gaussSeidelIter_single hjj hl
   | succ s ih => exact vecMul_partialStar_succ_le_sweep hl ih
+
+end PartialOrder
 
 /-! ### A witness
 
