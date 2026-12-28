@@ -138,13 +138,13 @@ theorem exists_isShortestDistanceMatrix_windowNetwork [Finite V]
     (hto : ∀ i, d (some i) none ≠ ⊤) (hfrom : ∀ i, d none (some i) ≠ ⊤) :
     ∃ e, IsShortestDistanceMatrix (windowNetwork owner D) e ∧
       ∀ i j, e (some (.inl i)) (some (.inr j)) ≠ ⊤ := by
-  obtain ⟨s, hs⟩ := exists_isShortestDistanceMatrix_iff.mp ⟨d, hd⟩
-  let T (i : Option V) := s i - s none
-  have hT (i j : Option V) : (↑(T j - T i) : WithTop G) ≤ D i j := by
-    rw [show T j - T i = s j - s i from sub_sub_sub_cancel_right _ _ _]
-    exact coe_le_coe_add_iff.mp (isFeasiblePotential_distanceGraph_iff.mp hs i j)
+  -- Extend the reference time zero, then use this schedule for both endpoints.
+  obtain ⟨T, hT, href⟩ := hd.exists_isFeasiblePotential_eqOn (S := {none})
+    (t := fun _ => 0) (by simp [hd.self])
+  have hD := isFeasiblePotential_distanceGraph_iff.mp (hd.isFeasiblePotential_iff.mpr hT)
+  simp only [coe_le_coe_add_iff] at hD
   have hwindows := (exists_isDecoupling_hasTimeWindows_iff none owner D T T).mpr
-    ⟨sub_self _, sub_self _, fun _ => le_rfl, fun i j _ => ⟨hT i j, hT i j⟩, fun i j _ => hT i j⟩
+    ⟨href rfl, href rfl, fun _ => le_rfl, fun i j _ => ⟨hD i j, hD i j⟩, fun i j _ => hD i j⟩
   obtain ⟨h, hh, _, _⟩ :=
     (exists_isDecoupling_hasTimeWindows_iff_windowNetwork owner D T T).mp hwindows
   obtain ⟨e, he⟩ := exists_isShortestDistanceMatrix_iff.mpr ⟨h, hh⟩
