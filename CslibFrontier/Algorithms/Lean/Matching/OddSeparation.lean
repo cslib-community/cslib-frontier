@@ -163,7 +163,7 @@ theorem exists_max_odd_edgeSide [Nonempty V] {x : V → V → ℝ}
 
 /-! ## Boundary witnesses -/
 
-private theorem no_odd_set_of_isEmpty {V : Type*} [IsEmpty V] (S : Finset V) : ¬Odd S.card := by
+private example {V : Type*} [IsEmpty V] (S : Finset V) : ¬Odd S.card := by
   rw [Finset.eq_empty_of_isEmpty S, card_empty]
   decide
 
@@ -179,7 +179,7 @@ private theorem halfTriangle_nonneg {n : ℕ} (u v : Fin n) : 0 ≤ halfTriangle
   split <;> norm_num
 
 /-- On a singleton with zero degree the certificate attains equality. -/
-private theorem singleton_certificate :
+private example :
     ∃ (T : SimpleGraph (Option (Fin 1))) (d : T.Dart),
       IsGomoryHuTree (cutWeight (degreeSlackWeights (fun _ _ : Fin 1 ↦ 0))) T ∧
       none ∉ edgeSide T d.fst d.snd ∧
@@ -194,9 +194,24 @@ private theorem singleton_certificate :
   refine ⟨T, d, hT, hd, hodd, ?_⟩
   simp [hcard]
 
+/-- A negative diagonal contributes to the slack and cut weight while the singleton
+satisfies its odd-set inequality. -/
+private example :
+    let x : Fin 1 → Fin 1 → ℝ := fun _ _ ↦ -1
+    let S : Finset (Fin 1) := {0}
+    degreeSlackWeights x none (some 0) = 2 ∧
+      cutWeight (degreeSlackWeights x) (S.map Function.Embedding.some) = 2 ∧
+      Odd S.card ∧ (∑ u ∈ S, ∑ v ∈ S, x u v) ≤ (S.card : ℝ) - 1 := by
+  dsimp only
+  refine ⟨?_, ?_, by decide, ?_⟩
+  · norm_num [degreeSlackWeights, Fin.sum_univ_one]
+  · rw [cutWeight_degreeSlackWeights_map_some]
+    norm_num
+  · norm_num
+
 /-- The saturated half triangle gives a violated fundamental side both on its own and
 with an isolated fourth vertex. -/
-private theorem halfTriangle_certificate {n : ℕ} (hn : n = 0 ∨ n = 1) :
+private example {n : ℕ} (hn : n = 0 ∨ n = 1) :
     ∃ (T : SimpleGraph (Option (Fin (n + 3)))) (d : T.Dart),
       IsGomoryHuTree (cutWeight (degreeSlackWeights (halfTriangle (n := n + 3)))) T ∧
       none ∉ edgeSide T d.fst d.snd ∧
@@ -229,7 +244,7 @@ private theorem singleEdge_odd_equality (S : Finset (Fin 3)) (hodd : Odd S.card)
     norm_num [singleEdge]
 
 /-- A feasible instance with saturated and zero rows attains equality at the certificate side. -/
-private theorem singleEdge_certificate :
+private example :
     ∃ (T : SimpleGraph (Option (Fin 3))) (d : T.Dart),
       IsGomoryHuTree (cutWeight (degreeSlackWeights singleEdge)) T ∧
       none ∉ edgeSide T d.fst d.snd ∧
