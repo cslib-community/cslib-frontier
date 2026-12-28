@@ -39,12 +39,11 @@ This module introduces:
 * a universal-state `AdversaryRequestCostBounded` certificate for `authChannelSim D` (requiring only
   a polynomial length bound on `AuthChanDomains.msg`), which lifts to `compSim (authChannelSim D) A`
   via `AdversaryRequestCostBounded.compSim`;
-* ideal-side `execCap_fauth_authChannelSim_of_cost` and
-  `execCap_fauth_compSim_authChannelSim_of_cost` (via `Computational.adversaryCap_compSim_of_cost`,
-  with no `SteadyAdversaryAdmissible` premise), specializing the general `fauth` caps of
-  `CslibFrontier/Crypto/Protocols/UC/Functionality/Channel/ExecCut.lean`;
-* real-side `protocolCap_authChannel_of_cost` (requiring only a polynomial domain length bound,
-  `AdversaryRequestCostBounded`, and `HasPolyRequestCost`) and `execCap_authChannel_of_cost` (no
+* ideal-side `fauth` execution caps via `protocolCap_fauth_of_cost` and `execCap_fauth_of_cost`
+  (extended to `compSim (authChannelSim D) A` via `Computational.adversaryCap_compSim_of_cost`,
+  with no `SteadyAdversaryAdmissible` premise);
+* real-side `protocolCap_authChannel_of_cost` (for arbitrary `D : AuthChanDomains`, requiring only
+  `AdversaryRequestCostBounded` and `HasPolyRequestCost`) and `execCap_authChannel_of_cost` (no
   `SteadyAdversaryAdmissible` premise);
 * uniform closed strict-PPT output laws (`IsPPT encBool`) for untruncated ideal and real executions
   (`isPPT_ideal_exec_authChannel_dummy_execCut`, `isPPT_ideal_exec_authChannel_execCut`,
@@ -67,9 +66,9 @@ pull-based, uniform strict-PPT word-port UC model over ideal `fsig` and embedded
   general adversaries `A` because `authChannelSim D` returns words from its internal `SigState`
   copy of `fsig`, so `isPPT_compSim_authChannelSim` certifies `(compSim (authChannelSim D) A).IsPPT`
   via `PPTCertificate.isPPT_comp_of_steady`. By contrast, `execCap_authChannel_of_cost`,
-  `execCap_fauth_compSim_authChannelSim_of_cost`, `isPPT_ideal_exec_authChannel_execCut`, and
-  `isPPT_real_exec_authChannel_execCut` assume only `Adversary.IsPPT` and
-  `AdversaryRequestCostBounded` (strictly weaker than `SteadyAdversaryAdmissible`).
+  `isPPT_ideal_exec_authChannel_execCut`, and `isPPT_real_exec_authChannel_execCut` assume only
+  `Adversary.IsPPT` and `AdversaryRequestCostBounded` (strictly weaker than
+  `SteadyAdversaryAdmissible`).
 * **Environments (`#10521`):** admitted environments satisfy `HasPolyRequestCost`, carrying a
   uniform polynomial-time computable unary bound on total per-run `WordInterface.requestCost` over
   all (possibly untruncated) oracle replies.
@@ -92,12 +91,9 @@ pull-based, uniform strict-PPT word-port UC model over ideal `fsig` and embedded
   under `authChannelExecCutSource authChannelRealNetPort`.
 * `Cslib.Crypto.Protocols.UC.adversaryRequestCostBounded_authChannelSim`: per-activation
   `AdversaryRequestCostBounded` bound for `authChannelSim D`.
-* `Cslib.Crypto.Protocols.UC.execCap_fauth_authChannelSim_of_cost`,
-  `Cslib.Crypto.Protocols.UC.execCap_fauth_compSim_authChannelSim_of_cost`: ideal-side `ExecCap`
-  bounds for `fauth D.msg` against `authChannelSim D` and `compSim (authChannelSim D) A`.
 * `Cslib.Crypto.Protocols.UC.protocolCap_authChannel_of_cost`,
   `Cslib.Crypto.Protocols.UC.execCap_authChannel_of_cost`: real-side `ProtocolCap` and `ExecCap`
-  bounds for `compose (authChannelProtocol D) fsig.toProtocol`.
+  bounds for `compose (authChannelProtocol D) fsig.toProtocol` (arbitrary `D`).
 * `Cslib.Crypto.Protocols.UC.isPPT_ideal_exec_authChannel_dummy_execCut`,
   `Cslib.Crypto.Protocols.UC.isPPT_ideal_exec_authChannel_execCut`,
   `Cslib.Crypto.Protocols.UC.isPPT_real_exec_authChannel_execCut`: uniform closed strict-PPT output
@@ -137,7 +133,7 @@ source profile for `compose (authChannelProtocol D) fsig.toProtocol` over contro
 (`#10521`, `#5293`, `#8377`). Shares `authChannelRealNetPort` and `SteadyAdversaryAdmissible` with
 `authChannelSource`, imposes no restriction on the static corruption set `C : Finset (Fin 2)`, and
 requires `HasPolyRequestCost` on admitted environments (entailing real-side `Computational.ExecCap`
-for polynomially length-bounded `D` via `execCap_authChannel_of_cost`). -/
+for arbitrary `D` via `execCap_authChannel_of_cost`). -/
 @[expose] def authChannelExecCutSource {Q R : Type} (control : WordPort Q R) :
     Computational.Profile 2 AuthInput (List Bool)
       (AuthChanNetQ ⊕ RoutedNetQ 2 SigInput SigBackQ)
@@ -239,22 +235,17 @@ theorem adversaryRequestCostBounded_authChannelSim (D : AuthChanDomains)
 
 /-! ### Ideal-side `ExecCap` for `authChannelSim` against `fauth` -/
 
-/-- Ideal-side `Computational.ExecCap` for `authChannelSim D` against `(fauth D.msg).toProtocol`
-under `D.Efficient` and `HasPolyRequestCost` on `Z` (no `Z.IsPPT` required; `#10521`). -/
-theorem execCap_fauth_authChannelSim_of_cost (D : AuthChanDomains) (hD : D.Efficient)
+private theorem execCap_fauth_authChannelSim_of_cost (D : AuthChanDomains) (hD : D.Efficient)
     (C : Finset (Fin 2)) (Z : Environment 2 AuthInput (List Bool) AuthChanRealQ AuthChanRealR)
     (hZ : HasPolyRequestCost authPartyPort authChannelRealNetPort Z) :
     Computational.ExecCap authPartyPort authBack authChannelRealNetPort
       (fauth D.msg).toProtocol (authChannelSim D) C Z :=
-  execCap_fauth_of_cost hD.msg_poly authChannelRealNetPort (isPPT_authChannelSim D hD)
+  execCap_fauth_of_cost D.msg authChannelRealNetPort (isPPT_authChannelSim D hD)
     (adversaryRequestCostBounded_authChannelSim D
       (hD.dom_length.imp fun _ h κ w hw => h κ w (.inl hw))) C Z hZ
 
-/-- Ideal-side `Computational.ExecCap` for `compSim (authChannelSim D) A` against
-`(fauth D.msg).toProtocol` under `D.Efficient`, `A.IsPPT`, `AdversaryRequestCostBounded`, and
-`HasPolyRequestCost` (no `SteadyAdversaryAdmissible` or `Z.IsPPT` required; `#10521`, `#5293`). -/
-theorem execCap_fauth_compSim_authChannelSim_of_cost (D : AuthChanDomains) (hD : D.Efficient)
-    {Q R : Type} (control : WordPort Q R)
+private theorem execCap_fauth_compSim_authChannelSim_of_cost (D : AuthChanDomains)
+    (hD : D.Efficient) {Q R : Type} (control : WordPort Q R)
     {A : ExecAdversary 2 AuthInput (List Bool)
       (AuthChanNetQ ⊕ RoutedNetQ 2 SigInput SigBackQ)
       (AuthChanNetR ⊕ RoutedNetR SigOutput SigBackR) Q R}
@@ -271,74 +262,168 @@ theorem execCap_fauth_compSim_authChannelSim_of_cost (D : AuthChanDomains) (hD :
 
 /-! ### Real-side `ProtocolCap` and `ExecCap` for `authChannelProtocol` over `fsig` -/
 
-private theorem authRealMachine_step_bounds (D : AuthChanDomains) {L κ : ℕ}
-    (hL : ∀ w, D.msg κ w ∨ D.key κ w ∨ D.sig κ w → w.length ≤ L)
+private def AuthWordInv (L : ℕ) (p : AuthChanState) (e : SigState) : Prop :=
+  (∀ w, p.reg.slot.msg = some w → w.length ≤ L) ∧
+  (∀ w, p.pending = some w → w.length ≤ L) ∧
+  (∀ m σ, p.wire = some (m, σ) → m.length ≤ L ∧ σ.length ≤ L) ∧
+  (∀ w, p.candidate = some w → w.length ≤ L) ∧
+  (∀ w, p.latched = some w → w.length ≤ L) ∧
+  ((∀ w, e.vk = some w → w.length ≤ L) ∧ (∀ w, e.sigOut = some w → w.length ≤ L))
+
+private theorem fsigOnInput_wordInv {L : ℕ} (i : Fin 2) (y : SigInput) {e : SigState}
+    (he : (∀ w, e.vk = some w → w.length ≤ L) ∧ (∀ w, e.sigOut = some w → w.length ≤ L)) :
+    (∀ w, (fsigOnInput i y e).2.vk = some w → w.length ≤ L) ∧
+      (∀ w, (fsigOnInput i y e).2.sigOut = some w → w.length ≤ L) := by
+  have hi : i = 0 ∨ i = 1 := by fin_cases i <;> simp
+  rcases hi with rfl | rfl <;> cases y <;> simp only [fsigOnInput_zero, fsigOnInput_one,
+    SigSlots.onSigner, SigSlots.onVerifier] <;> (try split_ifs) <;>
+    refine ⟨fun _ h => ?_, fun _ h => ?_⟩ <;>
+    first | exact he.1 _ h | exact he.2 _ h | contradiction
+
+private theorem authWireStep_wordInv (D : AuthChanDomains) {L κ : ℕ} (C : Finset (Fin 2))
+    (wq : AuthWireQ) (p : AuthChanState) (e : SigState)
+    (hq : (authChannelRealNetPort.query (.inr (.inl (.inr wq)))).length ≤ L)
+    (hp : AuthWordInv L p e) :
+    AuthWordInv L (authWireStep D κ C wq (p, e)).1 (authWireStep D κ C wq (p, e)).2 := by
+  have hm : ∀ m σ, wq = .deliver m σ → m.length ≤ L := fun m σ h => Nat.le_trans
+    (by enc_len [authChannelRealNetPort, Computational.outerNetPort, WordPort.sum,
+      authChanRawPort, authWirePort, WordPort.ofDecoder, AuthWireQ.equivSum, Equiv.coe_fn_mk,
+      Equiv.coe_toEmbedding, Function.Embedding.trans_apply, encWirePair]) (h ▸ hq)
+  dsimp only [authWireStep]
+  split_ifs
+  · exact hp
+  cases wq
+  · exact hp
+  on_goal 3 =>
+    dsimp only [AuthChanState.onWire, AuthChanState.receiverTick, AuthWireQ.party]
+    rcases hc : p.candidate with _ | m <;> dsimp only <;> (try split_ifs) <;> simp only
+      [SigScript.run, fsigOnInput_one, SigSlots.onVerifier] <;> rcases hvo : e.verifyOut with
+      _ | (_ | _) <;> (try simp only [Option.map_none, Option.map_some, SigScript.run])
+  on_goal 2 =>
+    dsimp only [AuthChanState.onWire, AuthChanState.senderTick, AuthWireQ.party]
+    rcases hpm : p.pending with _ | m <;> dsimp only
+    · exact hp
+    cases hkd : p.keyed <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> (try split_ifs) <;>
+      simp only [SigScript.run, fsigOnInput_zero, SigSlots.onSigner] <;>
+      rcases Option.eq_none_or_eq_some e.vk with hek | ⟨pk, hek⟩ <;>
+      rcases Option.eq_none_or_eq_some e.sigOut with hes | ⟨σ, hes⟩ <;>
+      (try rw [congrArg (Option.map SigOutput.key) hek]) <;>
+      (try rw [congrArg (Option.map SigOutput.signature) hes]) <;>
+      (try simp only [Option.map_none, Option.map_some, SigScript.run,
+        AuthChanState.register, AuthState.input, AuthSlot.submit]) <;> (try split_ifs)
+  on_goal 1 =>
+    dsimp only [AuthChanState.onWire, AuthChanState.onDeliver, AuthWireQ.party]
+    split_ifs <;> rcases hr : p.reg.slot.read with _ | pk <;> simp only [SigScript.run]
+  all_goals
+    refine ⟨fun w h => ?_, fun w h => ?_, fun m σ h => ?_, fun w h => ?_, fun w h => ?_,
+      fun w h => ?_, fun w h => ?_⟩ <;> first
+      | exact hp.1 _ h | exact hp.2.1 _ h | exact hp.2.2.1 _ _ h | exact hp.2.2.2.1 _ h
+      | exact hp.2.2.2.2.1 _ h | exact hp.2.2.2.2.2.1 _ h | exact hp.2.2.2.2.2.2 _ h
+      | exact Option.some.inj h ▸ hm _ _ rfl | exact (fsigOnInput_wordInv _ _ hp.2.2.2.2.2).2 w h
+      | exact Option.some.inj h ▸ hp.2.1 _ ‹p.pending = some _› | contradiction
+      | exact Option.some.inj h ▸ hp.2.2.2.1 _ ‹p.candidate = some _›
+      | exact Option.some.inj h ▸ hp.2.2.2.2.2.1 _ ‹e.vk = some _›
+      | exact ⟨(Prod.mk.inj (Option.some.inj h)).1 ▸ hp.2.1 _ ‹p.pending = some _›,
+          (Prod.mk.inj (Option.some.inj h)).2 ▸ hp.2.2.2.2.2.2 _ ‹e.sigOut = some _›⟩
+
+private theorem sigRoutedNet_wordInv {L : ℕ} (C : Finset (Fin 2))
+    (sq : RoutedNetQ 2 SigInput SigBackQ) (e : SigState)
+    (he : (∀ w, e.vk = some w → w.length ≤ L) ∧ (∀ w, e.sigOut = some w → w.length ≤ L))
+    (hsq : (sigIdealNetPort.query sq).length ≤ L) :
+    (∀ w, (sigRoutedNet C sq e).2.vk = some w → w.length ≤ L) ∧
+      (∀ w, (sigRoutedNet C sq e).2.sigOut = some w → w.length ≤ L) := by
+  rcases sq with ⟨i, inp⟩ | b
+  · rw [sigRoutedNet_inl]
+    split_ifs <;> first | exact fsigOnInput_wordInv i inp he | exact he
+  · rw [sigRoutedNet_inr]
+    have hb : (sigBackPort.query b).length ≤ L :=
+      Nat.le_trans (by enc_len [sigIdealNetPort, WordPort.sum]) hsq
+    cases b <;>
+      (try rcases fsigOnBackdoor_deliverVerify _ e with ⟨-, hv⟩ | ⟨_, _, _, -, hv⟩ <;> rw [hv]) <;>
+      (try rcases fsigOnBackdoor_deliverKeyGen _ e with hk | ⟨-, -, hk⟩ <;> rw [hk]) <;>
+      (try rcases fsigOnBackdoor_deliverSign _ e with hs | ⟨_, _, _, hs⟩ <;> rw [hs]) <;>
+      refine ⟨fun _ hw => ?_, fun _ hw => ?_⟩ <;> first
+      | exact he.1 _ hw | exact Option.some.inj hw ▸ (Nat.le_add_right _ 2).trans hb
+      | exact he.2 _ hw | exact Option.some.inj hw ▸ (Nat.le_add_right _ 4).trans hb
+
+private theorem authRealMachine_step_bounds (D : AuthChanDomains) {L κ rb : ℕ}
     (C : Finset (Fin 2)) (q : (Fin 2 × AuthInput) ⊕ AuthChanRealQ)
-    (p : AuthChanState) (e : SigState)
+    (p : AuthChanState) (e : SigState) (hp : AuthWordInv L p e)
+    (hq : ((WordInterface.exec authPartyPort authChannelRealNetPort).request q).length ≤ L)
     {x : protocolSpec 2 AuthInput (List Bool) AuthChanRealQ AuthChanRealR q ×
       (authRealMachine D κ C).State}
-    (hx : x ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty 0
+    (hx : x ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty rb
       (((authRealMachine D κ C).handle q).run ((p, e) : AuthChanState × SigState)))) :
     let iE := WordInterface.exec authPartyPort authChannelRealNetPort
     (iE.reply q x.1).length ≤ (encSigState e).length + 3 * L + 7 ∧
       (encSigState x.2.2).length ≤
-        (encSigState e).length + 8 * L + 12 * (iE.request q).length + 24 := by
+        (encSigState e).length + 8 * L + 12 * (iE.request q).length + 24 ∧
+      AuthWordInv L x.2.1 x.2.2 := by
   intro iE
-  have hcl := AuthChanState.clean_isClean D κ p
-  have take_pure : ∀ {y}, ((authRealMachine D κ C).handle q).run
-      ((p, e) : AuthChanState × SigState) = pure y → x = y :=
-    fun h => OracleComp.eq_of_mem_supportWith_pure (h ▸ hx)
+  rw [ProbOracleComp.lowerWith_empty_eq_zero] at hx
+  have take_pure {y} (h : ((authRealMachine D κ C).handle q).run (p, e) = pure y) : x = y :=
+    OracleComp.eq_of_mem_supportWith_pure (h ▸ hx)
   have hsame k : (encSigState e).length ≤ (encSigState e).length + 8 * L + 12 * k + 24 := by omega
+  have hql (w : List Bool) : (authIn.query (.send w)).length = w.length + 1 := rfl
+  have hcl : AuthWordInv L (p.clean D κ) e := by
+    dsimp only [AuthWordInv, AuthChanState.clean]
+    split_ifs <;> simp only [Option.filter_eq_some_iff] <;> refine ⟨fun _ h => ?_,
+      fun _ h => hp.2.1 _ h.1, fun _ _ h => hp.2.2.1 _ _ h.1, fun _ h => hp.2.2.2.1 _ h.1,
+      fun _ h => hp.2.2.2.2.1 _ h.1, hp.2.2.2.2.2⟩ <;> first | exact hp.1 _ h | exact h.elim
   rcases q with ⟨i, inp⟩ | ⟨i, inp⟩ | (aq | wq) | sq
+  all_goals dsimp only [iE, WordInterface.exec, WordInterface.sum, WordInterface.net,
+    Sum.elim_inl, Sum.elim_inr] at hq ⊢
   · by_cases hi : i ∈ C
     · obtain rfl := take_pure (authRealMachine_handle_inl_of_mem D κ C hi inp (p, e))
-      exact ⟨Nat.zero_le _, hsame _⟩
-    · rcases eq_or_ne i 0 with rfl | hi0
+      exact ⟨Nat.zero_le _, hsame _, hp⟩
+    · fin_cases i
       · obtain rfl := take_pure (authRealMachine_handle_sender D κ C hi inp p e)
-        refine ⟨Nat.zero_le _, ?_⟩
-        dsimp only [authChanSend, AuthChanState.onSend]
-        cases (p.clean D κ).fresh D κ inp with
-        | none => exact hsame _
-        | some _ =>
-          exact (length_encSigState_fsigOnInput_le 0 .keyGen e).trans
-            (show _ + 8 * 0 + 12 ≤ _ by omega)
-      · obtain rfl : i = 1 := by fin_cases i <;> simp_all
-        obtain rfl := take_pure (authRealMachine_handle_receiver D κ C hi inp p e)
-        refine ⟨?_, hsame _⟩
-        cases inp with
-        | send _ => exact Nat.zero_le _
-        | recv =>
-          change (encOption authIn.reply (p.clean D κ).latched).length ≤ _
-          cases hl : (p.clean D κ).latched with
-          | none => exact Nat.zero_le _
-          | some m =>
-            have hm := hL m (.inl (hcl.latched m hl))
-            enc_len [authIn]
+        cases inp <;> first
+        | exact ⟨Nat.zero_le _, hsame _, hcl⟩
+        | (dsimp only [authChanSend, AuthChanState.onSend, AuthChanState.fresh, SigScript.run]
+           split_ifs <;> first
+           | exact ⟨Nat.zero_le _, hsame _, hcl⟩
+           | exact ⟨Nat.zero_le _, Nat.le_trans (length_encSigState_fsigOnInput_le 0 .keyGen e)
+               (show (encSigState e).length + 8 * 0 + 12 ≤ _ from by omega),
+             hcl.1, fun u hu => Option.some.inj hu ▸ Nat.le_trans
+               (by enc_len [authPartyPort, WordPort.party, hql]) hq,
+             hcl.2.2.1, hcl.2.2.2.1, hcl.2.2.2.2.1, fsigOnInput_wordInv 0 .keyGen hcl.2.2.2.2.2⟩)
+      · obtain rfl := take_pure (authRealMachine_handle_receiver D κ C hi inp p e)
+        refine ⟨?_, hsame _, hcl⟩
+        cases inp <;> first
+        | exact Nat.zero_le _
+        | (rcases hl : (p.clean D κ).latched with _ | m
+           on_goal 2 => have hm : m.length ≤ L := hcl.2.2.2.2.1 m hl
+           all_goals enc_len [AuthChanState.output, authPartyPort, WordPort.party, authIn, hl])
   · obtain rfl := take_pure (authRealMachine_handle_inr_inl D κ C i inp p e)
-    exact ⟨show 1 ≤ _ from by omega, hsame _⟩
+    exact ⟨show 1 ≤ _ from by omega, hsame _, hp⟩
   · obtain rfl := take_pure (authRealMachine_handle_net D κ C (.inl (.inl aq)) p e)
-    have hr := length_authIdealNetPort_reply_authRouted_le D.key C aq (p.clean D κ).reg
-      fun pk hpk => hL pk (.inr (.inl (hcl.key pk hpk)))
-    exact ⟨by enc_len [iE, WordInterface.exec, WordInterface.sum, WordInterface.net, authChanStep,
-      authChannelRealNetPort, Computational.outerNetPort, WordPort.sum, authChanRawPort], hsame _⟩
+    have hr := length_authIdealNetPort_reply_authRouted_le D.key C aq (p.clean D κ).reg hcl.1
+    refine ⟨by enc_len [authChanStep, authChannelRealNetPort, Computational.outerNetPort,
+      WordPort.sum, authChanRawPort], hsame _, fun w h => ?_, hcl.2⟩
+    rcases authRouted_slot_msg_cases D.key C aq _ w h with hrw | ⟨_, rfl, _⟩ <;> first
+    | exact hcl.1 w hrw
+    | exact Nat.le_trans (by enc_len [authChannelRealNetPort, Computational.outerNetPort,
+        WordPort.sum, authChanRawPort, authIdealNetPort, authPartyPort, WordPort.party, hql]) hq
   · obtain rfl := take_pure (authRealMachine_handle_net D κ C (.inl (.inr wq)) p e)
-    exact ⟨(authWireReply_le D hL wq p).trans (by omega),
-      (authWireStep_sig_le D hL C wq p e).trans
-        (Nat.add_le_add_right (Nat.add_le_add_left (Nat.mul_le_mul_right _ (by decide)) _) 24)⟩
+    dsimp only [authChanStep]
+    exact ⟨(authWireReply_le D (L := L) (κ := κ) wq p hp.2.2.1).trans (by omega),
+      (authWireStep_sig_le D (L := L) (κ := κ) C wq p e hp.1 hp.2.1).trans (by omega),
+      authWireStep_wordInv D C wq (p.clean D κ) e hq hcl⟩
   · obtain rfl := take_pure (authRealMachine_handle_net D κ C (.inr sq) p e)
     obtain ⟨hsr, hss⟩ := length_sigIdealNetPort_sigRoutedNet_le C sq e
-    dsimp only [sigIdealNetPort, WordPort.sum] at hsr hss
-    exact ⟨by enc_len [iE, WordInterface.exec, WordInterface.sum, WordInterface.net, authChanStep,
-      authChannelRealNetPort, Computational.outerNetPort, WordPort.sum],
-      by enc_len [iE, WordInterface.exec, WordInterface.sum, WordInterface.net, Sum.elim_inr,
-        authChanStep, authChannelRealNetPort, Computational.outerNetPort, WordPort.sum]⟩
+    have hsq := (by enc_len [authChannelRealNetPort, Computational.outerNetPort, WordPort.sum] :
+      (sigIdealNetPort.query sq).length ≤ (authChannelRealNetPort.query (.inr (.inr sq))).length)
+    dsimp only [authChanStep, sigIdealNetPort, WordPort.sum] at hsr ⊢
+    exact ⟨by enc_len [authChannelRealNetPort, Computational.outerNetPort, WordPort.sum],
+      hss.trans (by omega), hp.1, hp.2.1, hp.2.2.1, hp.2.2.2.1, hp.2.2.2.2.1,
+      sigRoutedNet_wordInv C sq e hp.2.2.2.2.2 (hsq.trans hq)⟩
 
 /-- Real-side `Computational.ProtocolCap` for `compose (authChannelProtocol D) fsig.toProtocol`
-whenever all three domains of `D` are polynomially length-bounded, `A` is
-`AdversaryRequestCostBounded`, and `Z` is `HasPolyRequestCost` (no domain computability,
-`A.IsPPT`, `Z.IsPPT`, or `SteadyAdversaryAdmissible` required; `#10521`). -/
+against arbitrary domains `D`, every `AdversaryRequestCostBounded` adversary `A`, and every
+`HasPolyRequestCost` environment `Z` (no domain computability, domain length bounds, `A.IsPPT`,
+`Z.IsPPT`, or `SteadyAdversaryAdmissible` required; `#10521`). -/
 theorem protocolCap_authChannel_of_cost (D : AuthChanDomains)
-    (hD_len : ∃ ℓ : Polynomial ℕ, ∀ κ w, D.msg κ w ∨ D.key κ w ∨ D.sig κ w → w.length ≤ ℓ.eval κ)
     {Q R : Type} (control : WordPort Q R)
     {A : ExecAdversary 2 AuthInput (List Bool)
       (AuthChanNetQ ⊕ RoutedNetQ 2 SigInput SigBackQ)
@@ -348,60 +433,62 @@ theorem protocolCap_authChannel_of_cost (D : AuthChanDomains)
     (hZ : HasPolyRequestCost authPartyPort control Z) :
     Computational.ProtocolCap authPartyPort authChanSubPort
       (compose (authChannelProtocol D) fsig.toProtocol) A C Z := by
-  obtain ⟨ℓ, hℓ⟩ := hD_len
-  obtain ⟨c, d, -, -, hcd⟩ :=
-    ControlTime.exists_le_gluePoly (Cslib.PolynomiallyBounded.polynomial_eval ℓ)
   obtain ⟨B, hB, hAbs⟩ :=
     hasPolyRequestCost_absorbAdversary authPartyPort authChannelRealNetPort control hACost C Z hZ
-  let L (κ : ℕ) := c * (κ + 1) ^ d
-  let G (κ : ℕ) := 8 * L κ + 24
-  let Smax (e : EnvParam) := 18 + B (e.secParam, e.aux) * G e.secParam
-  let cap (e : EnvParam) := Smax e + 3 * L e.secParam + 7
-  refine ⟨cap, by realize_ppt [cap, Smax, G, L], fun e State oracle sO s0 hs0 => ?_⟩
-  have hrec : ∀ {α : Type} {prog : ProbOracleComp
-      (protocolSpec 2 AuthInput (List Bool) AuthChanRealQ AuthChanRealR) α} {k : ℕ},
-      OracleComp.IsCostBounded
-        (WordInterface.exec authPartyPort authChannelRealNetPort).requestCost prog k →
+  let L (e : EnvParam) := B (e.secParam, e.aux)
+  let G (e : EnvParam) := 8 * L e + 24
+  let cap (e : EnvParam) := 18 + L e * G e + 3 * L e + 7
+  refine ⟨cap, by realize_ppt [cap, G, L], fun e State oracle sO s0 hs0 => ?_⟩
+  let iE := WordInterface.exec authPartyPort authChannelRealNetPort
+  have hrec {α : Type} {prog : ProbOracleComp
+      (protocolSpec 2 AuthInput (List Bool) AuthChanRealQ AuthChanRealR) α} {k : ℕ}
+      (hk : OracleComp.IsCostBounded iE.requestCost prog k) :
       ∀ (s : AuthChanState × SigState) (t : State),
-        (encSigState s.2).length + k * G e.secParam ≤ Smax e →
+        AuthWordInv (L e) s.1 s.2 → (encSigState s.2).length + k * G e ≤ 18 + L e * G e →
         RepliesFitOn (authRealMachine D e.secParam C) WordInterface.empty
-          (WordInterface.exec authPartyPort authChannelRealNetPort) e.replyBound (cap e)
-          oracle prog s t := by
-    intro α prog k hk
+          iE e.replyBound (cap e) oracle prog s t := by
     induction hk with
-    | pure a _ => exact fun _ _ _ => .pure a _ _
+    | pure a _ => exact fun _ _ _ _ => .pure a _ _
     | liftBind op cont m _ ih =>
-      intro s t hs
+      intro s t hinv hs
       cases op with
-      | inl _ => exact .coin fun u => ih u s t hs
+      | inl _ => exact .coin fun u => ih u s t hinv hs
       | inr q =>
-        have hstep {x} (hx : x ∈ OracleComp.support _) := authRealMachine_step_bounds
-          (L := L e.secParam) D (fun w hw => (hℓ e.secParam w hw).trans (hcd e.secParam)) C q
-          s.1 s.2 (x := x) (ProbOracleComp.lowerWith_empty_eq_zero e.replyBound _ ▸ hx)
-        refine .query (fun x hx =>
-          (hstep (ProbOracleComp.mem_support_of_mem oracle hx)).1.trans (by
+        set r := (iE.request q).length
+        change (encSigState s.2).length + (m + (r + 1)) * G e ≤ 18 + L e * G e at hs
+        have h1 : (m + (r + 1)) * G e < (L e + 1) * G e := by
+          rw [Nat.add_mul (L e) 1, Nat.one_mul]
+          have : 18 < G e := Nat.lt_of_lt_of_le (by decide) (Nat.le_add_left 24 _)
+          omega
+        have hr : r ≤ L e := by
+          have := Nat.lt_of_mul_lt_mul_right h1
+          omega
+        refine .query (fun x hx => (authRealMachine_step_bounds D C q s.1 s.2 hinv hr
+          (ProbOracleComp.mem_support_of_mem oracle hx)).1.trans (by
             dsimp only [cap]
-            omega)) fun x hx => ih x.1.1 x.1.2 x.2 ?_
-        have hst := (hstep (ProbOracleComp.mem_support_of_mem oracle hx)).2
-        set r := ((WordInterface.exec authPartyPort authChannelRealNetPort).request q).length
-        have hrG : 12 * r ≤ r * G e.secParam := Nat.mul_comm 12 r ▸
+            omega)) fun x hx => ?_
+        obtain ⟨_, hst, hinv'⟩ := authRealMachine_step_bounds D C q s.1 s.2 hinv hr
+          (ProbOracleComp.mem_support_of_mem oracle hx)
+        refine ih x.1.1 x.1.2 x.2 hinv' ?_
+        change (encSigState x.1.2.2).length ≤ (encSigState s.2).length + 8 * L e + 12 * r + 24
+          at hst
+        have hrG : 12 * r ≤ r * G e := Nat.mul_comm 12 r ▸
           Nat.mul_le_mul_left r (Nat.le_trans (by decide) (Nat.le_add_left 24 _))
-        change (encSigState s.2).length + (m + (r + 1)) * G e.secParam ≤ Smax e at hs
-        rw [Nat.add_mul, Nat.add_mul, Nat.one_mul, ← Nat.add_assoc] at hs
-        dsimp only [G, L] at hs hrG hst ⊢
+        rw [Nat.add_mul, Nat.add_mul, Nat.one_mul] at hs
+        dsimp only [G] at hs hrG hst ⊢
         omega
   have hs0' : s0 = ({ reg := { secParam := e.secParam } },
       { signerCorrupt := decide ((0 : Fin 2) ∈ C) }) :=
     (PMF.mem_support_pure_iff _ _).mp (authRealMachine_init D e.secParam C ▸ hs0)
-  refine hrec (hAbs e.secParam e.aux) s0 sO ?_
+  refine hrec (hAbs e.secParam e.aux) s0 sO (by simp [AuthWordInv, hs0']) ?_
   rw [hs0', length_encSigState]
-  enc_len [Smax]
+  enc_len [L]
 
-/-- Real-side `Computational.ExecCap` for `compose (authChannelProtocol D) fsig.toProtocol` under
-polynomially length-bounded domains `D`, `A.IsPPT`, `AdversaryRequestCostBounded`, and
-`HasPolyRequestCost` (no `SteadyAdversaryAdmissible` or `Z.IsPPT` required; `#10521`, `#5293`). -/
+/-- Real-side `Computational.ExecCap` for `compose (authChannelProtocol D) fsig.toProtocol` against
+arbitrary domains `D`, strict-PPT `AdversaryRequestCostBounded` `A`, and `HasPolyRequestCost` `Z`
+(no domain computability, domain length bounds, `SteadyAdversaryAdmissible`, or `Z.IsPPT`
+required; `#10521`, `#5293`). -/
 theorem execCap_authChannel_of_cost (D : AuthChanDomains)
-    (hD_len : ∃ ℓ : Polynomial ℕ, ∀ κ w, D.msg κ w ∨ D.key κ w ∨ D.sig κ w → w.length ≤ ℓ.eval κ)
     {Q R : Type} (control : WordPort Q R)
     {A : ExecAdversary 2 AuthInput (List Bool)
       (AuthChanNetQ ⊕ RoutedNetQ 2 SigInput SigBackQ)
@@ -413,7 +500,7 @@ theorem execCap_authChannel_of_cost (D : AuthChanDomains)
     Computational.ExecCap authPartyPort authChanSubPort control
       (compose (authChannelProtocol D) fsig.toProtocol) A C Z :=
   ⟨(hA.liftAdversary (party := authPartyPort)).replyCapOn_of_cost C Z hZ,
-    protocolCap_authChannel_of_cost D hD_len control hACost C Z hZ⟩
+    protocolCap_authChannel_of_cost D control hACost C Z hZ⟩
 
 /-! ### Uniform closed strict-PPT execution output laws -/
 

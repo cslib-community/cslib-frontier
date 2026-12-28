@@ -10,6 +10,7 @@ module
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.ExecCut
 import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.ExecCut
+import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
 import CslibFrontier.Crypto.Protocols.UC.PPT.LinearReplyComposition
 import CslibFrontier.Tactic.RealizePPT
 
@@ -1128,7 +1129,7 @@ example {Q R : Type} (control : WordPort Q R) (minCap : ℕ → ℕ) (C : Finset
     (authChannelExecCutDummyWitness D hD).carry C Z₀ hZ₀,
     (authChannelExecCutWitness D hD bitsPort hDbl).carry C onePingEnv
       ⟨onePingEnv_isPPT, onePingEnv_cost⟩,
-    execCap_fauth_authChannelSim_of_cost D hD C Z₀ hZ₀.2,
+    ((authChannelExecCutDummyWitness D hD).carry C Z₀ hZ₀).2,
     isPPT_ideal_exec_authChannel_dummy_execCut D hD C hZ₀,
     authChannelExecCutPPTBudgetDummyWitness D hD minCap,
     authChannelExecCutPPTBudgetWitness D hD bitsPort minCap hDbl,
@@ -1137,10 +1138,12 @@ example {Q R : Type} (control : WordPort Q R) (minCap : ℕ → ℕ) (C : Finset
 
 /-- Minimal-hypothesis exercise: `D.msg`-only `AdversaryRequestCostBounded` (with unbounded `key`
 and `sig`), unconditional `protocolCap_fauth_of_length` (against `iterEchoEnv` lacking
-`HasPolyRequestCost`), unbounded-length `fauth` caps/output law (`fun _ _ => true`), and
-non-steady `saveWireAdv` (rejected by `authChannelExecCutSource` yet accepted by `ExecCap` and
-closed `IsPPT` ideal/real output laws). -/
-example (C : Finset (Fin 2)) :
+`HasPolyRequestCost`), arbitrary-`dom` `protocolCap_fauth_of_cost`/`execCap_fauth_of_cost` (with
+arbitrary `dom : ℕ → List Bool → Bool`), arbitrary-domain `protocolCap_authChannel_of_cost` and
+`execCap_authChannel_of_cost` (with arbitrary `D_arb : AuthChanDomains`), and non-steady
+`saveWireAdv` (rejected by `authChannelExecCutSource` yet accepted by `ExecCap` and closed
+`IsPPT` ideal/real output laws). -/
+example (C : Finset (Fin 2)) (dom : ℕ → List Bool → Bool) (D_arb : AuthChanDomains) :
     let DmsgOnly : AuthChanDomains :=
       { msg := lenDom, key := fun _ _ => true, sig := fun _ _ => true }
     let D := testDomains
@@ -1151,17 +1154,17 @@ example (C : Finset (Fin 2)) :
         (compSim (authChannelSim DmsgOnly) saveWireAdv) ∧
       Computational.ProtocolCap authPartyPort authBack (fauth lenDom).toProtocol
         (doubleAdv authIdealQ authIdealR) C iterEchoEnv ∧
-      Computational.ProtocolCap authPartyPort authBack (fauth allDom).toProtocol
+      Computational.ProtocolCap authPartyPort authBack (fauth dom).toProtocol
         (doubleAdv authIdealQ authIdealR) C onePingEnv ∧
-      Computational.ExecCap authPartyPort authBack bitsPort (fauth allDom).toProtocol
+      Computational.ExecCap authPartyPort authBack bitsPort (fauth dom).toProtocol
         (doubleAdv authIdealQ authIdealR) C onePingEnv ∧
       IsPPT encBool (fun κ z =>
         exec (fauth allDom).toProtocol (doubleAdv authIdealQ authIdealR) C onePingEnv κ z) ∧
       ¬ (authChannelExecCutSource bitsPort).Eligible bitsPort saveWireAdv ∧
       Computational.ProtocolCap authPartyPort authChanSubPort
-        (compose (authChannelProtocol D) fsig.toProtocol) saveWireAdv C onePingEnv ∧
+        (compose (authChannelProtocol D_arb) fsig.toProtocol) saveWireAdv C onePingEnv ∧
       Computational.ExecCap authPartyPort authChanSubPort bitsPort
-        (compose (authChannelProtocol D) fsig.toProtocol) saveWireAdv C onePingEnv ∧
+        (compose (authChannelProtocol D_arb) fsig.toProtocol) saveWireAdv C onePingEnv ∧
       Computational.ExecCap authPartyPort authBack bitsPort (fauth D.msg).toProtocol
         (compSim (authChannelSim D) saveWireAdv) C onePingEnv ∧
       IsPPT encBool (fun κ z => exec (fauth D.msg).toProtocol
@@ -1180,19 +1183,24 @@ example (C : Finset (Fin 2)) :
   exact ⟨adversaryRequestCostBounded_authChannelSim DmsgOnly hmsg,
     (adversaryRequestCostBounded_authChannelSim DmsgOnly hmsg).compSim saveWireAdv_costBounded,
     protocolCap_fauth_of_length hmsg (doubleAdv authIdealQ authIdealR) C iterEchoEnv,
-    protocolCap_fauth_of_cost hall bitsPort (doubleAdv_steady _).requestCostBounded C onePingEnv
+    protocolCap_fauth_of_cost dom bitsPort (doubleAdv_steady _).requestCostBounded C onePingEnv
       onePingEnv_cost,
-    execCap_fauth_of_cost hall bitsPort (doubleAdv_isPPT _) (doubleAdv_steady _).requestCostBounded
+    execCap_fauth_of_cost dom bitsPort (doubleAdv_isPPT _) (doubleAdv_steady _).requestCostBounded
       C onePingEnv onePingEnv_cost,
     isPPT_exec_fauth_of_cost hall bitsPort (doubleAdv_isPPT _)
       (doubleAdv_steady _).requestCostBounded C onePingEnv onePingEnv_isPPT onePingEnv_cost,
     fun h => not_steady_saveWireAdv h.2,
-    protocolCap_authChannel_of_cost D hD.dom_length bitsPort saveWireAdv_costBounded C onePingEnv
+    protocolCap_authChannel_of_cost D_arb bitsPort saveWireAdv_costBounded C onePingEnv
       onePingEnv_cost,
-    execCap_authChannel_of_cost D hD.dom_length bitsPort saveWireAdv_isPPT saveWireAdv_costBounded
+    execCap_authChannel_of_cost D_arb bitsPort saveWireAdv_isPPT saveWireAdv_costBounded
       C onePingEnv onePingEnv_cost,
-    execCap_fauth_compSim_authChannelSim_of_cost D hD bitsPort saveWireAdv_isPPT
-      saveWireAdv_costBounded C onePingEnv onePingEnv_cost,
+    ⟨Computational.adversaryCap_compSim_of_cost authPartyPort authChannelRealNetPort
+        authIdealNetPort bitsPort (isPPT_authChannelSim D hD) saveWireAdv_isPPT
+        saveWireAdv_costBounded C onePingEnv onePingEnv_cost,
+      protocolCap_fauth_of_cost D.msg bitsPort
+        ((adversaryRequestCostBounded_authChannelSim D
+          (hD.dom_length.imp fun _ h κ w hw => h κ w (.inl hw))).compSim saveWireAdv_costBounded)
+        C onePingEnv onePingEnv_cost⟩,
     isPPT_ideal_exec_authChannel_execCut D hD bitsPort saveWireAdv_isPPT saveWireAdv_costBounded
       C hTest,
     isPPT_real_exec_authChannel_execCut D hD bitsPort saveWireAdv_isPPT saveWireAdv_costBounded
@@ -1234,7 +1242,7 @@ example (C : Finset (Fin 2)) :
       ⟨sSim, hsSim, (PMF.mem_support_pure_iff _ _).mpr rfl⟩
   exact ⟨⟨iterEchoEnv_isPPT, trivial⟩, ⟨iterEchoEnv_isPPT, trivial⟩, ⟨iterEchoEnv_isPPT, trivial⟩,
     hNoReal, hNoSim, hNoComp,
-    fun h => hNoReal (execCap_authChannel_of_cost D testDomains_efficient.dom_length bitsPort
+    fun h => hNoReal (execCap_authChannel_of_cost D bitsPort
       (doubleAdv_isPPT _) (doubleAdv_steady _).requestCostBounded C iterEchoEnv h.2).1,
     fun h => hNoSim h.2.1,
     fun h => hNoComp h.2.1⟩
