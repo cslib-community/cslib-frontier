@@ -187,11 +187,12 @@ theorem getD_borderedDets {k : ℕ} : ∀ (n m : ℕ) (rows : List (List ℚ)),
 
 /-- A bordered determinant: if `z` solves the first `n` equations with the last column as right
 side, the determinant is that of the equations times the residual of the last row. -/
-theorem det_bordered {n : ℕ} (B : Matrix (Fin (n + 1)) (Fin (n + 1)) ℚ) (z : Fin n → ℚ)
+theorem det_bordered {R : Type*} [CommRing R] {n : ℕ} (B : Matrix (Fin (n + 1)) (Fin (n + 1)) R)
+    (z : Fin n → R)
     (hz : ∀ r : Fin n, ∑ j : Fin n, B r.castSucc j.castSucc * z j = B r.castSucc (Fin.last n)) :
     B.det = (B.submatrix Fin.castSucc Fin.castSucc).det *
       (B (Fin.last n) (Fin.last n) - ∑ j : Fin n, B (Fin.last n) j.castSucc * z j) := by
-  have h := det_updateCol_sum B (Fin.last n) (Fin.snoc (fun j => -z j) 1 : Fin (n + 1) → ℚ)
+  have h := det_updateCol_sum B (Fin.last n) (Fin.snoc (fun j => -z j) 1 : Fin (n + 1) → R)
   rw [Fin.snoc_last, one_smul] at h
   rw [← h, det_succ_column _ (Fin.last n), Finset.sum_eq_single (Fin.last n)]
   · simp only [updateCol_self, Fin.sum_univ_castSucc, Fin.snoc_castSucc, Fin.snoc_last,
@@ -211,21 +212,25 @@ theorem det_bordered {n : ℕ} (B : Matrix (Fin (n + 1)) (Fin (n + 1)) ℚ) (z :
     simp
   · simp
 
-/-- The determinant of a matrix with at most one row that depends on `x`, affinely, is affine. -/
-theorem det_affine {m : ℕ} (M : ℚ → Matrix (Fin m) (Fin m) ℚ) (r₀ : ℕ)
-    (h₁ : ∀ x (r : Fin m), (r : ℕ) ≠ r₀ → M x r = M 0 r)
-    (h₂ : ∀ x r, M x r = (1 - x) • M 0 r + x • M 1 r) (x : ℚ) :
+/-- The determinant is affine in a parameter that enters one row affinely: if row `r₀` at `x` is
+the affine combination of its values at `0` and `1`, and the other rows are the same at `x`, `0`
+and `1`, then the determinant at `x` is that combination of the determinants at `0` and `1`. -/
+theorem det_affine {R : Type*} [CommRing R] {m : ℕ} (M : R → Matrix (Fin m) (Fin m) R) (r₀ : ℕ)
+    (x : R) (h₁ : ∀ r : Fin m, (r : ℕ) ≠ r₀ → M x r = M 0 r ∧ M 1 r = M 0 r)
+    (h₂ : ∀ r : Fin m, (r : ℕ) = r₀ → M x r = (1 - x) • M 0 r + x • M 1 r) :
     (M x).det = (1 - x) * (M 0).det + x * (M 1).det := by
   by_cases hr : r₀ < m
-  · have hu (x : ℚ) : M x = (M 0).updateRow ⟨r₀, hr⟩ (M x ⟨r₀, hr⟩) := by
+  · have hu (y : R) (hy : ∀ r : Fin m, (r : ℕ) ≠ r₀ → M y r = M 0 r) :
+        M y = (M 0).updateRow ⟨r₀, hr⟩ (M y ⟨r₀, hr⟩) := by
       ext r j
       by_cases h : r = ⟨r₀, hr⟩
       · subst h; simp
-      · rw [updateRow_ne h, h₁ x r fun e => h (Fin.ext e)]
-    rw [hu x, h₂ x, det_updateRow_add, det_updateRow_smul, det_updateRow_smul, ← hu 1,
-      updateRow_eq_self]
-  · have hu (x : ℚ) : M x = M 0 := funext fun r => h₁ x r fun e => hr (e ▸ r.isLt)
-    rw [hu x, hu 1]
+      · rw [updateRow_ne h, hy r fun e => h (Fin.ext e)]
+    rw [hu x fun r h => (h₁ r h).1, h₂ ⟨r₀, hr⟩ rfl, det_updateRow_add, det_updateRow_smul,
+      det_updateRow_smul, ← hu 1 fun r h => (h₁ r h).2, updateRow_eq_self]
+  · have hne (r : Fin m) : (r : ℕ) ≠ r₀ := fun e => hr (e ▸ r.isLt)
+    rw [show M x = M 0 from funext fun r => (h₁ r (hne r)).1,
+      show M 1 = M 0 from funext fun r => (h₁ r (hne r)).2]
     ring
 
 end Cslib.LinearAlgebra

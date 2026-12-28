@@ -175,8 +175,8 @@ theorem substitute_check {θ₀ θ : List ℚ} (hP : P.netlist.check = true)
     generalize P.netlist.branches[i].elem = e at h ⊢
     cases e <;> simp_all [Element.withValue, Element.check]
 
-/-- A name that occurs once occurs at its first index. -/
-private theorem eq_idxOf_of_count {l : List (List Char)} {n : List Char} (h : l.count n = 1)
+/-- A name that occurs at most once occurs at its first index. -/
+private theorem eq_idxOf_of_count {l : List (List Char)} {n : List Char} (h : l.count n ≤ 1)
     {q : ℕ} (hq : l[q]? = some n) : q = l.idxOf n := by
   obtain ⟨hql, hqn⟩ := List.getElem?_eq_some_iff.1 hq
   have hi := List.idxOf_lt_length_of_mem (hqn ▸ List.getElem_mem hql)
@@ -212,7 +212,7 @@ private theorem VariesAffinely.withValue (br : Branch) (k : ℚ) :
 /-- With `x` in one parameter, every branch of an instance varies affinely with `x`, and at most
 one branch depends on `x`. -/
 theorem exists_variesAffinely (hD : ∀ t ∈ D, t.elems.length ≤ 1)
-    (hP : ∀ n ∈ D.names, P.branchNames.count n = 1) {m : ℕ} (ps : Fin m → Port)
+    (hP : ∀ n ∈ D.names, P.branchNames.count n ≤ 1) {m : ℕ} (ps : Fin m → Port)
     (pre post : List ℚ) (B : ℚ → ℕ → Branch)
     (hB : ∀ x, B x = ((D.substitute (pre ++ x :: post) P).netlist.withPorts ps).branch) :
     ∃ b, ∀ q, (q ≠ b → ∀ x, B x q = B 0 q) ∧ VariesAffinely fun x => B x q := by
