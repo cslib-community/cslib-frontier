@@ -275,10 +275,9 @@ theorem GatherSpec.entry_end_le (b : Fin gcfg.outB) :
   have := Nat.mul_le_mul_left 7 b.isLt
   omega
 
-/-- The range frame lies before the records. -/
-theorem GatherSpec.outFrame_le_recsBase (b : Fin gcfg.outB) (s : BitString gcfg.rVal) :
-    gcfg.outFrame ≤ gcfg.recsBase :=
-  spec.outLane.trans ((Nat.le_add_right ..).trans (spec.laneRecs b s))
+/-- In a layout with a base `b`, the range frame lies before the records. -/
+theorem GatherSpec.outFrame_le_recsBase (b : Fin gcfg.outB) : gcfg.outFrame ≤ gcfg.recsBase :=
+  spec.outLane.trans ((Nat.le_add_right ..).trans (spec.laneRecs b fun _ => false))
 
 /-- In memory that agrees below the range frame with `mem0`, word `k` of the entry of base `b`
 is word `k` of `baseEntries b`. -/

@@ -382,7 +382,7 @@ private theorem emitHalo_of_spec {arCur : ℕ} (b : Fin gcfg.outB) (s : BitStrin
         y.mem a = z.mem a := by
   intro sNum cell words
   have hRecAr := (spec.record_bounds b s).2
-  have hOutLe : gcfg.outFrame ≤ arCur := (spec.outFrame_le_recsBase b s).trans (by omega)
+  have hOutLe : gcfg.outFrame ≤ arCur := (spec.outFrame_le_recsBase b).trans (by omega)
   have hFitOut : Fits w gcfg.outFrame := hFitAr.of_le (by omega)
   have hFitHdr := hFitOut.of_le spec.belowHdr
   have hFitEnt := hFitOut.of_le (spec.entry_end_le b)
@@ -433,7 +433,7 @@ private theorem emitRecv_of_spec {arCur : ℕ} (b : Fin gcfg.outB) (s : BitStrin
         y.mem a = z.mem a := by
   intro sNum idx cell outBits ws
   have hRecAr := (spec.record_bounds b s).2
-  have hOutLe : gcfg.outFrame ≤ arCur := (spec.outFrame_le_recsBase b s).trans (by omega)
+  have hOutLe : gcfg.outFrame ≤ arCur := (spec.outFrame_le_recsBase b).trans (by omega)
   have hFitOut : Fits w gcfg.outFrame := hFitAr.of_le (by omega)
   have hFitHdr := hFitOut.of_le spec.belowHdr
   have hFitEnt := hFitOut.of_le (spec.entry_end_le b)
@@ -508,8 +508,7 @@ private theorem mkStoredBounded {arCur : ℕ} {mem : ℕ → ℕ}
   have hRecvLen : seg.recv.length = recvBits.length := rfl
   have hArLen : jobArena seg = preBits.length + (haloEntries b).length + recvBits.length := by
     simp only [jobArena, hPreLen, hAdmLen, hRecvLen]
-  have hRecAr := (spec.record_bounds b s).2
-  have hOutRec := spec.outFrame_le_recsBase b s
+  change Fits w (arCur + jobArena seg) at hFitEnd
   have bitsAt {slot start : ℕ} {bs : List Bool} (h0 : mem (cell + slot) = start)
       (h1 : mem (cell + slot + 1) = start + bs.length) (hFit : Fits w (start + bs.length))
       (hb : Block.HoldsList start (bs.map Bool.toNat) mem) : BitsAt w mem (cell + slot) bs :=
@@ -518,85 +517,28 @@ private theorem mkStoredBounded {arCur : ℕ} {mem : ℕ → ℕ}
     spec.midMem.frame fun a _ ha => hBel a (by have := spec.belowMid; simp at ha; omega)
   have hPost : Block.HoldsList gcfg.postPtr ([true, false, false].map Bool.toNat) mem :=
     spec.postMem.frame fun a _ ha => hBel a (by have := spec.belowPost; simp at ha; omega)
-  refine ⟨⟨bitsAt (slot := 0) hy0 hy1 (hFitEnd.of_le (by rw [hArLen]; omega)) hPre, ?_,
+  refine ⟨⟨bitsAt (slot := 0) hy0 hy1 (hFitEnd.of_le (by omega)) hPre, ?_,
       bitsAt (slot := 4) hy4 hy5 spec.fitMid hMid, ?_,
       bitsAt (slot := 8) hy8 hy9 spec.fitPost hPost,
-      bitsAt (slot := 10) hy10 hy11 (hFitEnd.of_le (by rw [hArLen]; omega)) hRecv⟩,
-    by omega, by omega, hy0 ▸ hArGe, by rw [hy0, hPreLen, hArLen]; omega,
-    fun i => hy2 ▸ spec.belowClaims b s i, by rw [hy4]; exact spec.belowMid,
-    by rw [hy6]; omega, by rw [hy6, hArLen, hAdmLen]; omega, by rw [hy8]; exact spec.belowPost,
-    by rw [hy10]; omega, by rw [hy10, hRecvLen, hArLen]; omega⟩
-  · refine ⟨by rw [hy3, hy2, ← spec.claimsSpan b s]; rfl, ?_,
-      fun i => hy2 ▸ (hBel _ (spec.belowClaims b s i)).trans (spec.claimsMem b s i),
+      bitsAt (slot := 10) hy10 hy11 (hFitEnd.of_le (by omega)) hRecv⟩,
+    by omega, by omega, hy0 ▸ hArGe, by omega, fun i => hy2 ▸ spec.belowClaims b s i,
+    hy4 ▸ spec.belowMid, by omega, by omega, hy8 ▸ spec.belowPost, by omega, by omega⟩
+  · refine ⟨?_, ?_, fun i => hy2 ▸ (hBel _ (spec.belowClaims b s i)).trans (spec.claimsMem b s i),
       spec.claimsFit b s⟩
-    rw [hy2]
-    change Fits w (_ + (claims b s).length * _)
-    rw [spec.claimsSpan b s]
-    exact spec.fitClaimsEnd b s
-  · refine ⟨by rw [hy7, hy6, hAdmLen, Nat.mul_one],
-      by rw [hy6, hAdmLen, Nat.mul_one]; exact hFitEnd.of_le (by rw [hArLen]; omega),
-      fun i => by rw [hy6, Nat.mul_one]; exact hAdm.get i.val (by simpa using hAdmLen ▸ i.isLt),
-      fun i => ?_⟩
-    simpa only [seg, jobSeg, localJobSegments, List.getElem_map] using
-      spec.haloValFit b s _ (List.getElem_mem (hAdmLen ▸ i.isLt))
-
-/-- The halo phase, then the receive phase: the halo words at `arCur`, then the received bits,
-with the record cells `6`, `7`, `10` and `11` of the job naming them. -/
-private theorem haloRecv_exec {arCur : ℕ} (b : Fin gcfg.outB) (s : BitString gcfg.rVal)
-    (z : Data 48) (hH : z.regs hdrBase = hdr0) (hB : z.regs basePtr = baseTbl0 + 7 * b.val)
-    (hCR : z.regs curRec =
-      gcfg.recsBase + 12 * (b.val * gcfg.twoPowR + (BitString.equivFin gcfg.rVal s).val))
-    (hI : z.regs idxCur = b.val * gcfg.twoPowR + (BitString.equivFin gcfg.rVal s).val)
-    (hA : z.regs arenaPtr = arCur) (hO : z.regs one = 1)
-    (hS : z.regs sCur = (BitString.equivFin gcfg.rVal s).val)
-    (hArGe : gcfg.arenaBase ≤ arCur) (hBel : ∀ a, a < gcfg.outFrame → z.mem a = mem0 a)
-    (hFitAr : Fits w (arCur + (haloEntries b).length +
-      (jobRecvBits gcfg (recvEntries b) dirBits payBits s).length)) :
-    let sNum := (BitString.equivFin gcfg.rVal s).val
-    let idx := b.val * gcfg.twoPowR + sNum
-    let cell := gcfg.recsBase + 12 * idx
-    let haloEnd := arCur + (haloEntries b).length
-    let outBits := jobRecvBits gcfg (recvEntries b) dirBits payBits s
-    let ws := (recvEntries b).map fun e => wFn (e.1 + (e.2 ^^^ sNum))
-    ∃ y, ExecWithin w (.seq stepEmitHalo stepEmitRecv) z y
-        (16 * (haloEntries b).length + 21 + ((ws.map fun len => 7 * gcfg.qDir + 7 * len + 36).sum
-          + 37)) ∧
-      y.regs sCur = sNum + 1 ∧ y.regs curRec = gcfg.recsBase + 12 * (idx + 1) ∧
-      y.regs idxCur = idx + 1 ∧ y.regs arenaPtr = haloEnd + outBits.length ∧
-      y.mem (cell + 6) = arCur ∧ y.mem (cell + 7) = haloEnd ∧ y.mem (cell + 10) = haloEnd ∧
-      y.mem (cell + 11) = haloEnd + outBits.length ∧
-      Block.HoldsList arCur ((haloEntries b).map fun e =>
-        mem0 (GatherHalo.address gcfg.cBBase sNum e)) y.mem ∧
-      Block.HoldsList haloEnd (outBits.map Bool.toNat) y.mem ∧
-      ∀ a, a ≠ cell + 6 → a ≠ cell + 7 → a ≠ cell + 10 → a ≠ cell + 11 →
-        (a < arCur ∨ haloEnd + outBits.length ≤ a) → y.mem a = z.mem a := by
-  intro sNum idx cell haloEnd outBits ws
-  have hRecAr := (spec.record_bounds b s).2
-  have hOutRec := spec.outFrame_le_recsBase b s
-  have hFitHalo : Fits w haloEnd := hFitAr.of_le (by omega)
-  have hOutLen : outBits.length = (jobRecvBits gcfg (recvEntries b) dirBits payBits s).length :=
-    rfl
-  have := (stepEmitHalo_preserves_iff (i := hdrBase) (by decide)).mpr (by decide)
-  have := (stepEmitHalo_preserves_iff (i := basePtr) (by decide)).mpr (by decide)
-  have := (stepEmitHalo_preserves_iff (i := curRec) (by decide)).mpr (by decide)
-  have := (stepEmitHalo_preserves_iff (i := idxCur) (by decide)).mpr (by decide)
-  have := (stepEmitHalo_preserves_iff (i := one) (by decide)).mpr (by decide)
-  have := (stepEmitHalo_preserves_iff (i := sCur) (by decide)).mpr (by decide)
-  apply WP.exists_execWithin
-  wram_call (emitHalo_of_spec (arCur := arCur) spec b s ..) framed
-    [hH, hB, hCR, hA, hO, hS, hFitHalo]
-    with v4 m4 ⟨ha4, hm4_6, hm4_7, hAdm, hFr4⟩
-  · wram_call (emitRecv_of_spec (arCur := haloEnd) spec b s ..) framed
-      [hH, hB, hCR, hI, ha4, hO, hS, hFitAr]
-      with v5 m5 ⟨hs5, hcr5, hi5, ha5, hm5_10, hm5_11, hRecv, hFr5⟩
-    · refine ⟨by dsimp only [ws, sNum]; omega, hs5, hcr5, hi5, ha5,
-        (hFr5 _ (by omega) (by omega) (.inl (by omega))).trans hm4_6,
-        (hFr5 _ (by omega) (by omega) (.inl (by omega))).trans hm4_7, hm5_10, hm5_11,
-        hAdm.frame fun a _ h2 => hFr5 a (by omega) (by omega)
-          (.inl (by rw [List.length_map] at h2; omega)),
-        hRecv, fun a h6 h7 h10 h11 ha => (hFr5 a h10 h11 (by omega)).trans
-          (hFr4 a h6 h7 (by omega))⟩
-    · exact fun a ha => (hFr4 a (by omega) (by omega) (.inl (by omega))).trans (hBel a ha)
+    · rw [hy3, hy2, ← spec.claimsSpan b s]
+      rfl
+    · rw [hy2]
+      change Fits w (_ + (claims b s).length * _)
+      rw [spec.claimsSpan b s]
+      exact spec.fitClaimsEnd b s
+  · refine ⟨?_, ?_, fun i => ?_, fun i => ?_⟩
+    · rw [hy7, hy6, hAdmLen, Nat.mul_one]
+    · rw [hy6, hAdmLen, Nat.mul_one]
+      exact hFitEnd.of_le (by omega)
+    · rw [hy6, Nat.mul_one]
+      exact hAdm.get i.val (by simpa using hAdmLen ▸ i.isLt)
+    · simpa only [seg, jobSeg, localJobSegments, List.getElem_map] using
+        spec.haloValFit b s _ (List.getElem_mem (hAdmLen ▸ i.isLt))
 
 end Spec
 
@@ -641,60 +583,64 @@ theorem innerBody_exec
       ∀ a, a < gcfg.outFrame ∨ gcfg.laneBuf + (eLocalJobLane lane).length ≤ a →
         a < cell ∨ cell + 12 ≤ a → a < arCur ∨ arCur + jobArena seg ≤ a → y.mem a = z.mem a := by
   dsimp only
-  set idx := b.val * gcfg.twoPowR + (BitString.equivFin gcfg.rVal s).val
-  set cell := gcfg.recsBase + 12 * idx
+  set cell := gcfg.recsBase + 12 * (b.val * gcfg.twoPowR + (BitString.equivFin gcfg.rVal s).val)
   set preBits := delimit (eLocalJobStatic
     ⟨baseObjs b, ⟨List.replicate gcfg.prefZeros false ++ List.ofFn s, wps b s⟩⟩)
   set recvBits := jobRecvBits gcfg (recvEntries b) dirBits payBits s
   set seg := jobSeg gcfg (baseObjs b) (haloEntries b) (recvEntries b) (wps b s)
     (claims b s) dirBits payBits mem0 s
   have hArLen : jobArena seg = preBits.length + (haloEntries b).length + recvBits.length := by
-    simp only [jobArena, seg, jobSeg, localJobSegments, List.length_map, preBits, recvBits,
-      jobRecvBits]
+    simp only [jobArena, seg, jobSeg, localJobSegments, List.length_map, preBits, recvBits]
   have hRecAr : cell + 12 ≤ gcfg.arenaBase := (spec.record_bounds b s).2
-  have hLR : gcfg.laneBuf + (eLocalJobLane
-      ⟨List.replicate gcfg.prefZeros false ++ List.ofFn s, wps b s⟩).length ≤ gcfg.recsBase :=
-    spec.laneRecs b s
-  have hOutLane := spec.outLane
-  have hFitPre : Fits w (arCur + preBits.length) := hFit.of_le (by rw [hArLen]; omega)
+  have hOutRec := spec.outFrame_le_recsBase b
   have hFitRecv : Fits w (arCur + preBits.length + (haloEntries b).length + recvBits.length) := by
     simpa only [hArLen, ← Nat.add_assoc] using hFit
-  have hPreLen : preBits.length = (delimit (eLocalJobStatic
-      ⟨baseObjs b, ⟨List.replicate gcfg.prefZeros false ++ List.ofFn s, wps b s⟩⟩)).length := rfl
-  have hRecvLen : recvBits.length = (jobRecvBits gcfg (recvEntries b) dirBits payBits s).length :=
-    rfl
-  have := stepEmitPre_preserves (i := hdrBase) (by decide) (by decide)
-  have := stepEmitPre_preserves (i := basePtr) (by decide) (by decide)
-  have := stepEmitPre_preserves (i := sCur) (by decide) (by decide)
-  have := stepEmitPre_preserves (i := curRec) (by decide) (by decide)
-  have := stepEmitPre_preserves (i := idxCur) (by decide) (by decide)
-  have := stepEmitPre_preserves (i := one) (by decide) (by decide)
+  have hFitPre : Fits w (arCur + preBits.length) := hFitRecv.of_le (by omega)
+  have hPreLen : preBits.length = (delimit (eLocalJobStatic ⟨baseObjs b, _⟩)).length := rfl
+  have hRecvLen : recvBits.length = (jobRecvBits gcfg _ dirBits payBits s).length := rfl
+  have keepReg (i : Fin 48) (hi : i.val < 10 := by decide) (hne : i ≠ arenaPtr := by decide) :
+      stepEmitPre.Preserves i ∧ stepEmitHalo.Preserves i :=
+    ⟨stepEmitPre_preserves hi hne, (stepEmitHalo_preserves_iff hi).mpr hne⟩
+  obtain ⟨_, _⟩ := keepReg hdrBase
+  obtain ⟨_, _⟩ := keepReg basePtr
+  obtain ⟨_, _⟩ := keepReg sCur
+  obtain ⟨_, _⟩ := keepReg curRec
+  obtain ⟨_, _⟩ := keepReg idxCur
+  obtain ⟨_, _⟩ := keepReg one
   apply WP.exists_execWithin
   unfold innerBody
   wram_call (stepEmitPre_exec (arCur := arCur) spec.toGatherSpec b s ..) framed
     [hH, hB, hS, hCR, hI, hA, hO, hArGe, hBel, hFitPre]
     with v3 m3 ⟨ha3, hPre, hm3_0, hm3_1, hm3_2, hm3_3, hm3_4, hm3_5, hm3_8, hm3_9, hFr3⟩
-  · have hBel3 (a) (ha : a < gcfg.outFrame) : m3 a = mem0 a :=
-      (hFr3 a (.inl ha) (.inl (by omega)) (.inl (by omega))).trans (hBel a ha)
-    wram_call (haloRecv_exec (arCur := arCur + preBits.length) spec b s ..) framed
-      [preBits, hH, hB, hCR, hI, ha3, hO, hS, hFitRecv]
-      with v5 m5 ⟨hs5, hcr5, hi5, ha5, hm5_6, hm5_7, hm5_10, hm5_11, hAdm, hRecv, hFr5⟩
-    · have hFr (a : ℕ) (h67 : a ≠ cell + 6 ∧ a ≠ cell + 7 ∧ a ≠ cell + 10 ∧ a ≠ cell + 11)
-          (ha : a < arCur + preBits.length ∨ arCur + jobArena seg ≤ a) : m5 a = m3 a :=
-        hFr5 a h67.1 h67.2.1 h67.2.2.1 h67.2.2.2 (by rw [hArLen] at ha; omega)
-      have keep (i : ℕ) (hi : i < 6 ∨ i = 8 ∨ i = 9) : m5 (cell + i) = m3 (cell + i) :=
-        hFr _ (by omega) (.inl (by omega))
-      refine ⟨by dsimp only [jobTicks]; omega, hs5, hcr5, hi5, by rw [ha5, hArLen]; omega,
-        mkStoredBounded spec b s hArGe
-          (fun a ha => (hFr a (by omega) (.inl (by omega))).trans (hBel3 a ha)) hFit
-          ⟨(keep 0 (by decide)).trans hm3_0, (keep 1 (by decide)).trans hm3_1,
-           (keep 2 (by decide)).trans hm3_2, (keep 3 (by decide)).trans hm3_3,
-           (keep 4 (by decide)).trans hm3_4, (keep 5 (by decide)).trans hm3_5, hm5_6, hm5_7,
-           (keep 8 (by decide)).trans hm3_8, (keep 9 (by decide)).trans hm3_9, hm5_10, hm5_11,
-           hPre.frame fun a _ h2 =>
-             hFr a (by omega) (.inl (by rw [List.length_map] at h2; omega)), hAdm, hRecv⟩,
-        fun a ha hc har => ?_⟩
-      rw [hFr a (by omega) (by omega), hFr3 a ha (by omega) (by rw [hArLen] at har; omega)]
+  have hBel3 (a) (ha : a < gcfg.outFrame) : m3 a = mem0 a :=
+    (hFr3 a (.inl ha) (.inl (by omega)) (.inl (by omega))).trans (hBel a ha)
+  wram_call (emitHalo_of_spec (arCur := arCur + preBits.length) spec b s ..) framed
+    [preBits, hH, hB, hCR, ha3, hO, hS, hBel3, hFitRecv.of_le (Nat.le_add_right _ _)]
+    with v4 m4 ⟨ha4, hm4_6, hm4_7, hAdm, hFr4⟩
+  have hBel4 (a) (ha : a < gcfg.outFrame) : m4 a = mem0 a :=
+    (hFr4 a (by omega) (by omega) (.inl (by omega))).trans (hBel3 a ha)
+  wram_call (emitRecv_of_spec (arCur := arCur + preBits.length + (haloEntries b).length) spec b s
+      ..) framed [hH, hB, hCR, hI, ha4, hO, hS, hBel4, hFitRecv]
+    with v5 m5 ⟨hs5, hcr5, hi5, ha5, hm5_10, hm5_11, hRecv, hFr5⟩
+  have hFr (a : ℕ) (h67 : a ≠ cell + 6 ∧ a ≠ cell + 7 ∧ a ≠ cell + 10 ∧ a ≠ cell + 11)
+      (ha : a < arCur + preBits.length ∨ arCur + jobArena seg ≤ a) : m5 a = m3 a :=
+    (hFr5 a h67.2.2.1 h67.2.2.2 (by omega)).trans (hFr4 a h67.1 h67.2.1 (by omega))
+  have keep (i : ℕ) (hi : i < 6 ∨ i = 8 ∨ i = 9) : m5 (cell + i) = m3 (cell + i) :=
+    hFr _ (by omega) (.inl (by omega))
+  refine ⟨by dsimp only [jobTicks]; omega, hs5, hcr5, hi5, by omega,
+    mkStoredBounded spec b s hArGe
+      (fun a ha => (hFr a (by omega) (.inl (by omega))).trans (hBel3 a ha)) hFit
+      ⟨(keep 0 (by decide)).trans hm3_0, (keep 1 (by decide)).trans hm3_1,
+       (keep 2 (by decide)).trans hm3_2, (keep 3 (by decide)).trans hm3_3,
+       (keep 4 (by decide)).trans hm3_4, (keep 5 (by decide)).trans hm3_5,
+       (hFr5 _ (by omega) (by omega) (.inl (by omega))).trans hm4_6,
+       (hFr5 _ (by omega) (by omega) (.inl (by omega))).trans hm4_7,
+       (keep 8 (by decide)).trans hm3_8, (keep 9 (by decide)).trans hm3_9, hm5_10, hm5_11,
+       hPre.frame fun a _ h2 => hFr a (by omega) (.inl (by simpa only [List.length_map] using h2)),
+       hAdm.frame fun a _ h2 => hFr5 a (by omega) (by omega)
+         (.inl (by simpa only [List.length_map] using h2)), hRecv⟩,
+    fun a ha hc har => ?_⟩
+  rw [hFr a (by omega) (by omega), hFr3 a ha (by omega) (by omega)]
 
 end LocalDirectoryGather
 
