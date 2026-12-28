@@ -9,6 +9,7 @@ module
 
 import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LPC10.Excitation
+import CslibFrontier.Algorithms.Lean.SpeechCoding.LPC10.Parameters
 
 /-!
 # The voiced excitation of the speech codec LPC-10

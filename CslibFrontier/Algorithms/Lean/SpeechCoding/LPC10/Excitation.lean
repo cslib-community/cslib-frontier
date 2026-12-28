@@ -7,7 +7,6 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.Lean.SpeechCoding.LPC10.Parameters
 public import CslibFrontier.Foundations.Analysis.Fourier.DiscreteTime
 
 /-!
