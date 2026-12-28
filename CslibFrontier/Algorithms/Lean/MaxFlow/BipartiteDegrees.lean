@@ -15,7 +15,7 @@ public import Mathlib.LinearAlgebra.Matrix.Defs
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.IntegralTransportation
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.Prod -- shake: keep (the complete-graph examples use product Fintypes)
+import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -39,33 +39,29 @@ open scoped BigOperators
 
 variable {L R : Type*} [DecidableEq L] [DecidableEq R]
 
-private theorem sum_row_indicator [Fintype R] {A : Type*} [AddCommMonoidWithOne A]
-    (M : Finset (L × R)) (i : L) :
-    (∑ j : R, if (i, j) ∈ M then 1 else 0 : A) = (M.filter fun p => p.1 = i).card := by
-  let e : R ↪ L × R := ⟨Prod.mk i, Prod.mk_right_injective i⟩
-  have h : (Finset.univ.filter fun j => (i, j) ∈ M).map e =
-      M.filter fun p => p.1 = i := by
-    ext p
-    rcases p with ⟨u, v⟩
-    by_cases h : i = u
-    · subst u
-      simp [e]
-    · simp [e, h, Ne.symm h]
-  rw [Finset.sum_boole, ← h, Finset.card_map]
+private theorem sum_filter_indicator {V A : Type*} [Fintype V] [AddCommMonoidWithOne A]
+    (M : Finset V) [DecidablePred (· ∈ M)] (p : V → Prop) [DecidablePred p] :
+    (∑ v : V, if p v then (if v ∈ M then 1 else 0) else 0 : A) = (M.filter p).card := by
+  simp only [← ite_and, Finset.sum_boole]
+  exact congrArg (fun s : Finset V => (s.card : A)) (by ext v; simp [and_comm])
 
-private theorem sum_col_indicator [Fintype L] {A : Type*} [AddCommMonoidWithOne A]
-    (M : Finset (L × R)) (j : R) :
-    (∑ i : L, if (i, j) ∈ M then 1 else 0 : A) = (M.filter fun p => p.2 = j).card := by
-  let e : L ↪ L × R := ⟨(·, j), Prod.mk_left_injective j⟩
-  have h : (Finset.univ.filter fun i => (i, j) ∈ M).map e =
-      M.filter fun p => p.2 = j := by
-    ext p
-    rcases p with ⟨u, v⟩
-    by_cases h : j = v
-    · subst v
-      simp [e]
-    · simp [e, h, Ne.symm h]
-  rw [Finset.sum_boole, ← h, Finset.card_map]
+private theorem sum_selected_fiber {I J A : Type*} [Fintype I] [Fintype J] [DecidableEq I]
+    [AddCommMonoid A] (i : I) (f : I → J → A) :
+    (∑ u : I, ∑ v : J, if u = i then f u v else 0) = ∑ v : J, f i v := by
+  have h (u : I) := (Finset.ite_sum_zero (u = i) Finset.univ (f u)).symm
+  simp only [h, Fintype.sum_ite_eq']
+
+private theorem sum_degree_indicators [Fintype L] [Fintype R] {A : Type*} [AddCommMonoidWithOne A]
+    (M : Finset (L × R)) :
+    (∀ i : L, (∑ j : R, if (i, j) ∈ M then 1 else 0 : A) = (M.filter fun p => p.1 = i).card) ∧
+    (∀ j : R, (∑ i : L, if (i, j) ∈ M then 1 else 0 : A) = (M.filter fun p => p.2 = j).card) := by
+  constructor
+  · intro i
+    simpa only [Fintype.sum_prod_type, sum_selected_fiber] using
+      sum_filter_indicator (A := A) M (fun p => p.1 = i)
+  · intro j
+    simpa only [Fintype.sum_prod_type_right, sum_selected_fiber] using
+      sum_filter_indicator (A := A) M (fun p => p.2 = j)
 
 /-- A rational matrix supported on the allowed edges `G`, with entries in `[0, 1]` and
 margins `degL` and `degR`, exists exactly when a subgraph of `G` has those degrees on both sides. -/
@@ -94,21 +90,23 @@ theorem exists_fractional_bipartite_degrees_iff
         split_ifs <;> omega
       · simp only [M, Finset.mem_filter, hG, ite_false, false_and] at hupper ⊢
         omega
+    obtain ⟨hrows, hcols⟩ := sum_degree_indicators (A := ℤ) M
     refine ⟨M, Finset.filter_subset _ _, fun i => ?_, fun j => ?_⟩
-    · exact Int.ofNat_inj.mp ((sum_row_indicator (A := ℤ) M i).symm.trans
+    · exact Int.ofNat_inj.mp ((hrows i).symm.trans
         ((Finset.sum_congr rfl fun j _ => hIndicator i j).trans (hyrow i)))
-    · exact Int.ofNat_inj.mp ((sum_col_indicator (A := ℤ) M j).symm.trans
+    · exact Int.ofNat_inj.mp ((hcols j).symm.trans
         ((Finset.sum_congr rfl fun i _ => hIndicator i j).trans (hycol j)))
   · rintro ⟨M, hMG, hrow, hcol⟩
+    obtain ⟨hrows, hcols⟩ := sum_degree_indicators (A := ℚ) M
     refine ⟨fun i j => if (i, j) ∈ M then 1 else 0, fun i j => ?_, ?_, ?_⟩
     · by_cases hM : (i, j) ∈ M
       · simp [hM, hMG hM]
       · simp only [hM, ite_false, le_refl, true_and]
         split <;> norm_num
     · intro i
-      rw [sum_row_indicator, hrow]
+      rw [hrows, hrow]
     · intro j
-      rw [sum_col_indicator, hcol]
+      rw [hcols, hcol]
 
 -- A fully fractional matrix on the complete bipartite graph certifies degree two at every vertex.
 private example :
