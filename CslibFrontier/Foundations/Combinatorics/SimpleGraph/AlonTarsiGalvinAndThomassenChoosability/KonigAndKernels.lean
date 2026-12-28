@@ -11,10 +11,11 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.AlonTarsiGalvi
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IndexedEdgeColoring
 
 /-!
-# Kernel-Perfect Orientations and Kőnig's Bipartite Edge-Coloring Theorem
+# Kernel-Perfect Orientations and Bipartite Pair-Set Edge Coloring
 
-Purely combinatorial formalization (zero `Real` dependency) of digraph kernels and Kőnig's
-line-coloring theorem `[Konig1916]` on finite bipartite edge sets via Kempe-chain color swaps.
+This module develops digraph kernels and shows that finite sets of bipartite endpoint pairs
+admit proper edge colorings with palette size equal to their maximum degree, without a
+`Real` dependency. The coloring uses Kőnig's alternating-path color swaps [Konig1916].
 The one-color list-coloring argument follows the kernel method of Bondy–Boppana–Siegel
 as used by Galvin [Galvin1995].
 This module re-exports the indexed coloring criterion, which allows parallel edges.
@@ -33,7 +34,8 @@ This module re-exports the indexed coloring criterion, which allows parallel edg
   argument specialized to simple-graph orientations.
 * `Cslib.Combinatorics.Choosability.bipartite_indexed_edgeColoring_iff`: the endpoint degree
   criterion for coloring indexed bipartite edges.
-* `Cslib.Combinatorics.Choosability.konig_bipartite_edgeColoring`: Kőnig's line-coloring theorem.
+* `Cslib.Combinatorics.Choosability.konig_bipartite_edgeColoring`: proper edge coloring of a
+  finite bipartite pair set with its maximum degree as the palette size.
 
 ## References
 
@@ -146,7 +148,9 @@ theorem bipMaxDegree_le_iff {A B : Type u} [Fintype A] [Fintype B]
       (∀ b, (E.filter fun e => e.snd = b).card ≤ d) := by
   simp [bipMaxDegree, max_le_iff, Finset.sup_le_iff]
 
-/-- Kőnig's line-coloring theorem (`[Konig1916]`) on a finite bipartite edge set `E`. -/
+/-- A finite set of bipartite endpoint pairs `E : Finset (A × B)` admits a proper edge coloring
+using colors below `bipMaxDegree E`. The indexed coloring criterion uses Kőnig's alternating-path
+argument [Konig1916]. -/
 theorem konig_bipartite_edgeColoring {A B : Type u} [Fintype A] [Fintype B]
     [DecidableEq A] [DecidableEq B] (E : Finset (A × B)) :
     ∃ col : A × B → ℕ, (∀ e ∈ E, col e < bipMaxDegree E) ∧
