@@ -45,13 +45,13 @@ allocated cells fit in `w` bits, preserving every other port verbatim and preser
   `Cslib.DataStructure.WordRAM.AddressSpace.Store.StoreTriple.bind`,
   `Cslib.DataStructure.WordRAM.AddressSpace.Store.StoreTriple.bind_eq_only`: return, consequence,
   existential postcondition extraction, read-continuation, footprint-widening sequential
-  composition, and pinned single-port sequential composition rules.
+  composition, and pinned-footprint sequential composition rules.
 * `Cslib.DataStructure.WordRAM.AddressSpace.Store.StoreTriple.of_framedTriple`,
   `Cslib.DataStructure.WordRAM.AddressSpace.Store.StoreTriple.onPort_step`,
-  `Cslib.DataStructure.WordRAM.AddressSpace.Store.store_eq_of_port`: lifting of a
+  `Cslib.DataStructure.WordRAM.AddressSpace.Store.StoreTriple.onPort_read_step`: lifting of a
   non-allocating flat `Memory.FramedTriple` onto a single writable port via `Store.onPort`,
-  pinned-outcome lifting with width-`0` realization side conditions, and single-port store
-  extensionality.
+  pinned-outcome lifting with width-`0` realization side conditions, and read-only single-port
+  store-preserving lifting.
 -/
 
 public section
@@ -154,12 +154,12 @@ theorem bind {s : AddressSpaceStore ι} {p : Prog σ α} {q : α → Prog σ β}
   · rw [StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientState_bind]
     exact hQ
 
-/-- Sequentially compose a single-port `StoreTriple` with a pinned result `r` and final store `s₁`
-into a continuation scoped to `StoreFootprint.only S` whenever `t ∈ S`. -/
-theorem bind_eq_only {s s₁ : AddressSpaceStore ι} {r : α} {t : ι} {S : Set ι}
+/-- Sequentially compose a `StoreFootprint.only S₁` `StoreTriple` with a pinned result `r` and
+final store `s₁` into a continuation scoped to `StoreFootprint.only S` whenever `S₁ ⊆ S`. -/
+theorem bind_eq_only {s s₁ : AddressSpaceStore ι} {r : α} {S₁ S : Set ι}
     {p : Prog σ α} {q : α → Prog σ β} {c₁ c₂ c : ℕ}
-    {Q : β → AddressSpaceStore ι → Prop} (ht : t ∈ S)
-    (hp : StoreTriple w s p c₁ (StoreFootprint.only {t}) (fun a s' => a = r ∧ s' = s₁))
+    {Q : β → AddressSpaceStore ι → Prop} (hS : S₁ ⊆ S)
+    (hp : StoreTriple w s p c₁ (StoreFootprint.only S₁) (fun a s' => a = r ∧ s' = s₁))
     (hq : StoreTriple w s₁ (q r) c₂ (StoreFootprint.only S) Q)
     (hc : c₁ + c₂ ≤ c) :
     StoreTriple w s (p >>= q) c (StoreFootprint.only S) Q :=
@@ -167,9 +167,7 @@ theorem bind_eq_only {s s₁ : AddressSpaceStore ι} {r : α} {t : ι} {S : Set 
     (fun a s' ⟨ha, hs⟩ => by
       subst a s'
       exact hq)
-    (fun _ _ hm => by
-      simp only [StoreFootprint.only, Set.mem_ofPred_eq, Set.mem_singleton_iff] at hm ⊢
-      rwa [hm])
+    (fun _ _ hm => Set.mem_ofPred_eq.mpr (hS (Set.mem_ofPred_eq.mp hm)))
     Set.Subset.rfl (fun _ => Set.Subset.rfl) Set.Subset.rfl hc
 
 private theorem memFits_step {m : Memory.State} (hm : ∀ a, Fits w (m.mem a))
@@ -230,7 +228,7 @@ theorem of_framedTriple {s : AddressSpaceStore ι} (t : ι)
     · simpa only [Function.update_self, hms'] using hmod
     · simpa only [Function.update_self, hms'] using hQ
 
-/-- Lift a frontier-preserving flat `Memory.FramedTriple` on writable port `t` (equal to `b`) into
+/-- Lift a non-allocating flat `Memory.FramedTriple` on writable port `t` (equal to `b`) into
 the width-`0` `onPort` realization side conditions, a pinned-outcome `StoreTriple`, and the
 post-step width, frontier, untouched-port, `Memory.Modifies`, and `Q` facts. -/
 theorem onPort_step {s : AddressSpaceStore ι} {b : Cslib.WordRAM.AddressSpace}
@@ -240,7 +238,7 @@ theorem onPort_step {s : AddressSpaceStore ι} {b : Cslib.WordRAM.AddressSpace}
     (hwf : Memory.WellFormed w ⟨b.mem, b.frontier⟩)
     (hpre : pre ⟨b.mem, b.frontier⟩)
     (hft : Memory.FramedTriple w ⟨b.mem, b.frontier⟩ p c S Q)
-    (hfr : ∀ a m', Q a m' → m'.frontier = b.frontier) :
+    (hfr : ∀ a m', Q a m' → m'.frontier ≤ b.frontier) :
     let sp := onPort t ht p
     let r := (spec σ 0).clientResult s sp
     let s' := (spec σ 0).clientState s sp
@@ -257,10 +255,9 @@ theorem onPort_step {s : AddressSpaceStore ι} {b : Cslib.WordRAM.AddressSpace}
   have hfr0 : ((Memory.spec 0).clientState ⟨(s t).mem, (s t).frontier⟩ p).frontier ≤
       (s t).frontier := by
     rw [← Cslib.WordRAM.Realization.clientState_width w]
-    exact (hfr _ _ hQm).le
+    exact hfr _ _ hQm
   obtain ⟨hv, hc, hms, hoth, hmod, hQ⟩ := storeTriple_iff.mp
-    (of_framedTriple (σ := σ) t ht hw (fun a _ => hwf.mem_fits a) hft
-      (fun a m' hq => (hfr a m' hq).le))
+    (of_framedTriple (σ := σ) t ht hw (fun a _ => hwf.mem_fits a) hft hfr)
   have hw' : ((spec σ w).clientState s (onPort t ht p) t).width = w :=
     (hms.width_eq t).trans hw
   have hfeq : ((spec σ w).clientState s (onPort t ht p) t).frontier = (s t).frontier :=
@@ -272,20 +269,42 @@ theorem onPort_step {s : AddressSpaceStore ι} {b : Cslib.WordRAM.AddressSpace}
   exact ⟨⟨hw, hwf.frontier_fits, hpre, hfr0⟩,
     storeTriple_iff.mpr ⟨hv, hc, hms, hr, hs'⟩, hw', hfeq, hoth, hmod, hQ⟩
 
-end StoreTriple
-
-omit [DecidableEq ι] in
-/-- Two stores are equal when every port `q ≠ t` agrees and port `t` matches `b = s t` in cell
-width and flat `Memory.State` view. -/
-theorem store_eq_of_port {s s' : AddressSpaceStore ι} {b : Cslib.WordRAM.AddressSpace} {t : ι}
-    (hb : s t = b) (hw : (s' t).width = b.width) (hoth : ∀ q, q ≠ t → s' q = s q)
-    (hm : (⟨(s' t).mem, (s' t).frontier⟩ : Memory.State) = ⟨b.mem, b.frontier⟩) : s' = s := by
+/-- Lift a read-only, store-preserving flat `Memory.FramedTriple` on writable port `t` (equal to
+`b`) into the width-`0` `onPort` realization side conditions, an empty-footprint `StoreTriple`,
+and exact width-`0` `clientResult`/`clientState` equalities. -/
+theorem onPort_read_step {s : AddressSpaceStore ι} {b : Cslib.WordRAM.AddressSpace}
+    (t : ι) (ht : (σ t).canWrite = true) (hb : s t = b)
+    (p : Memory.Prog α) {c : ℕ} {S : Set ℕ} {v : α}
+    (pre : Memory.State → Prop) (hw : b.width = w)
+    (hwf : Memory.WellFormed w ⟨b.mem, b.frontier⟩)
+    (hpre : pre ⟨b.mem, b.frontier⟩)
+    (hft : Memory.FramedTriple w ⟨b.mem, b.frontier⟩ p c S
+      (fun a m' => a = v ∧ m' = ⟨b.mem, b.frontier⟩)) :
+    let sp := onPort t ht p
+    ((s t).width = w ∧ Fits w (s t).frontier ∧ pre ⟨(s t).mem, (s t).frontier⟩ ∧
+      ((Memory.spec 0).clientState ⟨(s t).mem, (s t).frontier⟩ p).frontier ≤ (s t).frontier) ∧
+    StoreTriple w s sp c (StoreFootprint.only ∅) (fun a s₁ => a = v ∧ s₁ = s) ∧
+    (spec σ 0).clientResult s sp = v ∧
+    (spec σ 0).clientState s sp = s := by
   subst b
-  funext q
-  rcases Classical.em (q = t) with rfl | hq
-  · exact Cslib.WordRAM.AddressSpace.ext hw
-      (congrArg Memory.State.frontier hm) (congrArg Memory.State.mem hm)
-  · exact hoth q hq
+  intro sp
+  obtain ⟨hok, htr, hw', -, hoth, -, hr, hm⟩ := onPort_step (σ := σ) (s := s) t ht rfl p pre
+    hw hwf hpre hft (fun _ _ hq => (congrArg Memory.State.frontier hq.2).le)
+  have hs_eq : (spec σ 0).clientState s sp = s := by
+    funext q
+    rcases eq_or_ne q t with rfl | hq
+    · exact Cslib.WordRAM.AddressSpace.ext (hw'.trans hw.symm)
+        (congrArg Memory.State.frontier hm) (congrArg Memory.State.mem hm)
+    · exact hoth q hq
+  obtain ⟨hv, hc, -, -⟩ := storeTriple_iff.mp htr
+  exact ⟨hok, storeTriple_iff.mpr ⟨hv, hc,
+      Eq.mpr (congrArg (ModifiesStore (StoreFootprint.only ∅) s)
+        ((clientState_width w sp s).trans hs_eq))
+        ⟨fun _ => rfl, fun _ _ => rfl, id, fun _ _ _ => rfl⟩,
+      (clientResult_width w sp s).trans hr, (clientState_width w sp s).trans hs_eq⟩,
+    hr, hs_eq⟩
+
+end StoreTriple
 
 /-- Boundary witness at `w = 0` with non-fitting `frontier = 1` (`¬Fits 0 1`):
 `StoreTriple.of_framedTriple` lifts `Memory.write 0 0` onto port `false`, preserving the width-`1`
