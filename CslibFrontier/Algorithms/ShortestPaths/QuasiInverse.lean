@@ -208,7 +208,8 @@ private theorem prod_mul_walkWeight_eq_zero {A : Matrix V V S} {p : ℕ}
 
 /-- **Nilpotent entries** ([GondranMinoux2008], Chapter 4, Theorem 3, Minoux 1976): if every
 product of `p + 1` entries of `A`, taken in any order and with repetition, is `0`, then the
-partial sums are constant from `p` on. Commutativity is not needed. -/
+partial sums are constant from `p` on. Commutativity is not needed, and `p = 0` is allowed
+(the book asks `p > 0`). -/
 theorem partialStar_eq_of_nilpotent {A : Matrix V V S} {p : ℕ}
     (hA : ∀ l : List S, l.length = p + 1 → (∀ x ∈ l, ∃ i j, A i j = x) → l.prod = 0)
     {k : ℕ} (hk : p ≤ k) : partialStar A k = partialStar A p := by

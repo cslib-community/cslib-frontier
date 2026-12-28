@@ -53,7 +53,8 @@ register_result "semiring-partial-star-walk-sums" where
   ]
   review := .recorded
   scope := "Any Mathlib Semiring, not necessarily commutative. Walks are lists of vertices \
-    (walksLe), weighted left to right."
+    (walksLe), weighted left to right. Walks that use an arc of weight 0 \
+    contribute 0, so the sum equals the source's sum over paths of the graph of A."
 
 register_result "idempotent-partial-star-one-add-pow" where
   title := "Over an idempotent semiring the k-th partial sum of the quasi-inverse is (I + A)^k"
@@ -90,11 +91,12 @@ register_result "quasi-inverse-stable-equations" where
     from K on (partialStar_eq_of_succ_eq)."
 
 register_result "quasi-inverse-no-absorbing-circuit" where
-  title := "Without 0-absorbing circuits the quasi-inverse exists and equals A^(n−1)"
+  title := "Over an idempotent semiring, without 0-absorbing circuits the quasi-inverse \
+    exists and equals A^(n−1)"
   topic := "graph algorithms"
   sources := [
     { paper := GondranMinoux2008,
-      theorem := "Chapter 4, Theorem 1 (Carré et al. 1971; Gondran 1973)",
+      theorem := "Chapter 4, Theorem 1 (Carré et al. 1971; Gondran 1973), idempotent case",
       locator := "Ch. 4, §3.3, p. 125" }
   ]
   theorems := [
