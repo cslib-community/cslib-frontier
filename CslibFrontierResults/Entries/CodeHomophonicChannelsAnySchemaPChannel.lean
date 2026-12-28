@@ -28,6 +28,7 @@ register_result "homophonic-channel-p1-p2-all-schemata" where
     Cslib.Language.FullChannel.isContextIndependentOnInputs_generated
   ]
   corollaries := [
+    Cslib.Language.FullChannel.not_hasAdmissibleFactorizations_generated,
     Cslib.Language.FullChannel.HasAdmissibleFactorizations.onInputs,
     Cslib.Language.FullChannel.IsContextIndependent.onInputs,
     Cslib.Language.AnySchema.IsEncoding.append_eq,
@@ -40,10 +41,11 @@ register_result "homophonic-channel-p1-p2-all-schemata" where
     channel and the conditions P1 and P2 with the guards of p. 523: P1 for factorizations over \
     a set Y of nonempty words whose finite word schemata are inputs, P2 for contexts u, w that \
     are inputs and a word schema uvw with an output. The unguarded forms of module \
-    ChannelsAnySchemaPChannel imply the guarded ones; γ_{g,f} fails the unguarded P1 (a \
-    factorization of an input into words that are no inputs). The guarded forms of the model on \
-    finite and right-infinite word schemata (entry homophonic-channel-correcting) are separate \
-    definitions and are not bridged to these. Proposition 5.1 for P1 and P2 on all word \
+    ChannelsAnySchemaPChannel imply the guarded ones; γ_{g,f} can fail the unguarded P1 (a \
+    factorization of an input into words that are no inputs): for X = Unit, g(()) = 00 and \
+    f(()) = {00} it does (not_hasAdmissibleFactorizations_generated). The guarded forms of the \
+    model on finite and right-infinite word schemata (entry homophonic-channel-correcting) are \
+    separate definitions and are not bridged to these. Proposition 5.1 for P1 and P2 on all word \
     schemata: γ_{g,f} satisfies the guarded P1 if g(X) is a ζ-code and f is non-erasing (f ⊆ \
     X × Y⁺), and the guarded P2 if g ⊆ f and f is non-erasing. The source assumes a ζ-code K \
     with a bijection g; injectivity of g is not used. The proofs are original: P1 regroups the \

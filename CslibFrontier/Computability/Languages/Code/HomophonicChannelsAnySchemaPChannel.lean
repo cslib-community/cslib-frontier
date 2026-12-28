@@ -15,16 +15,20 @@ public import CslibFrontier.Computability.Languages.Code.AnySchemaRegroup
 Proposition 5.1 of Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, p. 543] states that
 the channel `γ_{g,f}` satisfies `𝒫₁` and `𝒫₂` for a ζ-code `g(X)` and `f ⊆ X × Y⁺`. Both conditions
 are stated on p. 523 with guards: factorizations over sets of inputs of the channel, and contexts
-that are inputs. Module ChannelsAnySchemaPChannel states them without guards, and `γ_{g,f}` fails
-the unguarded `𝒫₁` (a factorization of an input into words that are no inputs has no admissible
-output factorization). This file states the guarded conditions for channels on all word schemata
-and proves them for `γ_{g,f}`. The unguarded conditions imply the guarded ones. The guarded
-conditions of the model on finite and right-infinite word schemata (module HomophonicChannels)
-are separate definitions and are not bridged to these. The proofs are ours.
+that are inputs. Module ChannelsAnySchemaPChannel states them without guards, and `γ_{g,f}` can
+fail the unguarded `𝒫₁`: a factorization of an input into words that are no inputs has no
+admissible output factorization (for example `g(X) = {00}`,
+`not_hasAdmissibleFactorizations_generated`). This file states the guarded conditions for
+channels on all word schemata and proves them for `γ_{g,f}`. The unguarded conditions imply
+the guarded ones. The guarded conditions of the model on finite and right-infinite word schemata
+(module HomophonicChannels) are separate definitions and are not bridged to these. The proofs
+are ours.
 
 * `FullChannel.inputs`: the inputs `S(π₂(γ))` of a channel.
 * `FullChannel.HasAdmissibleFactorizationsOnInputs`, `FullChannel.IsContextIndependentOnInputs`:
   `𝒫₁` and `𝒫₂` as stated on p. 523.
+* `FullChannel.not_hasAdmissibleFactorizations_generated`: for `g(()) = 00` and `f(()) = {00}`,
+  `γ_{g,f}` fails the unguarded `𝒫₁`.
 * `AnySchema.IsEncoding.append_eq`: for a non-erasing relation, an encoding of a concatenation
   of word schemata comes from the concatenation of the sources.
 
@@ -473,6 +477,34 @@ theorem isContextIndependentOnInputs_generated (hg : ∀ a, g a ∈ f a) (hf : �
   rw [hS, Option.some.injEq] at hS'
   subst hS'
   exact generated_atTime.mpr ⟨S, heS, heS'⟩
+
+/-- The guards of `𝒫₁` are needed: for `g(()) = 00` and `f(()) = {00}`, the channel `γ_{g,f}`
+fails the unguarded `𝒫₁`, since the input `00` factors as `0 · 0` and `0` is no input. -/
+theorem not_hasAdmissibleFactorizations_generated :
+    ¬ (generated (fun _ : Unit => [false, false])
+      (fun _ => {[false, false]})).HasAdmissibleFactorizations := by
+  intro h
+  have he : IsEncoding (fun _ : Unit => ({[false, false]} : Language Bool))
+      (ofSchema (.fin [()])) (ofSchema (.fin [false, false])) := by
+    simpa [groupWord] using isEncoding_fin_groupWord
+      (f := fun _ : Unit => ({[false, false]} : Language Bool)) (fun _ => ())
+      (fun _ => [false, false]) 0 1 (fun _ _ => rfl)
+  obtain ⟨φ', hφ', heq, -⟩ := h _ _ (mem_outputs_generated.mpr ⟨_, he, he⟩) {[false]}
+    (by simp) (ofSchema (.fin [[false], [false]])) (by simp [Forall, WordSchema.Forall])
+    (by simp) ((equiv_iff_eq (by simp [AnySchema.flatten])).mpr rfl)
+  have hnil : φ' = nil := by
+    by_contra hne
+    obtain ⟨k, hk⟩ := exists_inDom_of_ne_nil hne
+    obtain ⟨z, hz, hout⟩ := Set.mem_iUnion₂.mp (hφ'.get_mem hk)
+    obtain ⟨x, hx, -⟩ := mem_outputs_generated.mp hout
+    obtain ⟨l, hl⟩ := exists_eq_flatMap_of_mem_inputs (f := fun _ => {[false, false]})
+      (fun _ => by simp) (mem_inputs_generated.mpr ⟨x, (hz : z = [false]) ▸ hx, _, hx⟩)
+    have := congrArg List.length hl
+    simp at this
+    omega
+  subst hnil
+  change (ofSchema (.fin []) : AnySchema Bool) = ofSchema (.fin [false, false]) at heq
+  cases heq
 
 end FullChannel
 
