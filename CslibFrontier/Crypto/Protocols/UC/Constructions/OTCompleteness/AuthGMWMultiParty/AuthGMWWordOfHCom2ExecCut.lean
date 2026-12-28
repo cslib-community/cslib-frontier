@@ -19,9 +19,9 @@ import CslibFrontier.Tactic.Negligible
 
 `AuthGMWMultiParty.AuthGMWWordOfHCom2` instantiates slot `0` (`fMultiHComWord`) of
 `authGMWHybridWord` with `multiHComWordProtocol` over ideal pairwise `fHCom2Word` sessions while
-keeping the pairwise `fHComMulWord` tail slots, certifying a dummy-adversary step from
-`authGMWWordProtocolOfHCom2 n cap` to `authGMWWordProtocol n cap` into the uncapped target
-`authGMWOfHCom2Target` (`#10521`). This module composes the slot-`0` simulator
+keeping the pairwise `fHComMulWord` tail slots, certifying `SteadyAdversaryAdmissible` emulation of
+`authGMWWordProtocol n cap` by `authGMWWordProtocolOfHCom2 n cap` from `authGMWOfHCom2Source` into
+the uncapped target `authGMWOfHCom2Target` (`#10521`). This module composes the slot-`0` simulator
 `authGMWWordSimOfHCom2 n cap` with `authGMWSimWord n cap` into `authGMWSimWordOfHCom2 n cap`,
 certifies emulation of `(fAuthGMWWord n cap).toProtocol` by `authGMWWordProtocolOfHCom2 n cap` into
 the existing `Computational.Profile.execCut` target `authGMWExecCutTarget` (publicly re-exported
@@ -78,17 +78,17 @@ implicit-broadcast stand-ins:
   input owner's `mpGMWPairLinIn` check) and `Finset.Nonempty`-gated `AuthGMWNetQ.abort` barriers
   plus shared write-once public transcript (`AuthGMWHybridState.pub`), together with
   `multiHComHybridWord`'s implicit non-equivocating authenticated broadcast
-  (`MultiHComHybridWordState.pub`, not an explicit `fbc` subroutine) and unconditional synchronous
-  abort (`MultiHComNetQ.abort` / `MultiHComHybridWordState.setAbortAll`, even when `C = ∅`).
+  (`MultiHComHybridWordState.pub`, not an explicit `fbc` subroutine) and `Finset.Nonempty`-gated
+  synchronous abort (`MultiHComNetQ.abort` / `MultiHComHybridWordState.setAbortAll`, no-op when
+  `C = ∅`).
 * **Local hybrid functionalities (`#1212`).** Slot `0` runs `multiHComWordProtocol` over
   `pairCount n` local ideal pairwise `fHCom2Word` sessions, and the remaining tail slots keep local
   ideal pairwise `fHComMulWord` sessions; realizing those functionalities from bit OT and replacing
   implicit broadcast with explicit `fbc` are separate steps under `#1212`.
-* **Adversaries (`#5293`).** `authGMWWordOfHCom2ExecCutSource` requires `SteadyAdversaryAdmissible`
-  (generalizing the dummy-only `authGMWOfHCom2DummySource`, with `dummyAdversary` eligible via
-  `authGMWWordOfHCom2ExecCutSource_eligible_dummy`) to certify
-  `SteadyAdversaryAdmissible.isPPT_compSim` for target eligibility in the witness and emulation
-  theorems. By contrast,
+* **Adversaries (`#5293`).** `authGMWWordOfHCom2ExecCutSource` inherits `SteadyAdversaryAdmissible`
+  from `authGMWOfHCom2Source` (with `dummyAdversary` eligible definitionally via
+  `authGMWOfHCom2Source_eligible_dummy`) to certify `SteadyAdversaryAdmissible.isPPT_compSim` for
+  target eligibility in the witness and emulation theorems. By contrast,
   `execCap_authGMWWordProtocolOfHCom2_of_cost`, `isPPT_ideal_exec_authGMWWordOfHCom2_execCut`, and
   `isPPT_real_exec_authGMWWordOfHCom2_execCut` require only `Adversary.IsPPT` and
   `AdversaryRequestCostBounded` (not `SteadyAdversaryAdmissible`).
@@ -108,8 +108,8 @@ implicit-broadcast stand-ins:
   additionally require `PolynomiallyBounded cap`.
 * **Auxiliary input and computability.** `Computational.Close` quantifies over uniform strict-PPT
   auxiliary-input samplers rather than non-uniform advice. `authGMWWordOfHCom2ExecCutSource` is
-  `noncomputable` (inheriting from `authGMWOfHCom2RealNetPort`), while `authGMWSimWordOfHCom2`,
-  `authGMWWordProtocolOfHCom2`, and `authGMWWordSimOfHCom2` are computable.
+  `noncomputable` (inheriting from `authGMWOfHCom2Source` and `authGMWOfHCom2RealNetPort`), while
+  `authGMWSimWordOfHCom2`, `authGMWWordProtocolOfHCom2`, and `authGMWWordSimOfHCom2` are computable.
 
 ## Main definitions
 
@@ -118,18 +118,17 @@ All declarations below live in `Cslib.Crypto.Protocols.UC`:
 * `authGMWSimWordOfHCom2`: composed straight-line dummy-adversary simulator
   `compSim (authGMWSimWord n cap) (authGMWWordSimOfHCom2 n cap)` for
   `authGMWWordProtocolOfHCom2 n cap` against `(fAuthGMWWord n cap).toProtocol`.
-* `authGMWWordOfHCom2ExecCutSource`: execution-capped `SteadyAdversaryAdmissible` source profile
-  over `authGMWOfHCom2RealNetPort n` restricting environments to a polynomial-time computable unary
-  `WordInterface.requestCost` bound (pairing with `authGMWExecCutTarget`, re-exported from
-  `AuthGMWMultiParty.AuthGMWExecCut`).
+* `authGMWWordOfHCom2ExecCutSource`: `authGMWOfHCom2Source` restricted to environments with a
+  polynomial-time computable unary `WordInterface.requestCost` bound (pairing with
+  `authGMWExecCutTarget`, re-exported from `AuthGMWMultiParty.AuthGMWExecCut`, with dummy-adversary
+  eligibility inherited definitionally from `authGMWOfHCom2Source_eligible_dummy`).
 
 ## Main results
 
 All declarations below live in `Cslib.Crypto.Protocols.UC`:
 
-* `authGMWWordOfHCom2ExecCutSource_eligible_dummy`,
-  `steadyAdversaryAdmissible_authGMWSimWordOfHCom2`, `authGMWSimWordOfHCom2_isPPT`: dummy-adversary
-  eligibility and simulator steadiness and strict-PPT certificates.
+* `steadyAdversaryAdmissible_authGMWSimWordOfHCom2`, `authGMWSimWordOfHCom2_isPPT`: simulator
+  steadiness and strict-PPT certificates.
 * `advantage_authGMWWordProtocolOfHCom2_fAuthGMWWord_compSim_le`: unconditional pointwise
   statistical distinguishing-advantage bound for `authGMWWordProtocolOfHCom2 n cap` against
   `(fAuthGMWWord n cap).toProtocol` with `compSim (authGMWSimWordOfHCom2 n cap) A`.
@@ -170,32 +169,22 @@ for `authGMWWordProtocolOfHCom2 n cap` against `(fAuthGMWWord n cap).toProtocol`
       (AuthGMWOfHCom2RealQ n) (AuthGMWOfHCom2RealR n) :=
   compSim (authGMWSimWord n cap) (authGMWWordSimOfHCom2 n cap)
 
-/-- Library definition (no cited definition): execution-capped real-world source profile for
-`authGMWWordProtocolOfHCom2` over control port `control` (`#1212`, `#5293`, `#10521`). It uses
-`authGMWOfHCom2RealNetPort n`, admits all `SteadyAdversaryAdmissible` adversaries, and restricts
-environments to those whose total `WordInterface.requestCost` on
+/-- Library definition (no cited definition): `authGMWOfHCom2Source n control` restricted to
+environments whose total `WordInterface.requestCost` on
 `WordInterface.exec (authGMWPartyPort n) control` is at most a polynomial-time computable
-unary-encoded function of `(1^κ, z)`, whatever replies they receive. The `tester` predicate
-mentions neither the adversary, simulator, protocol, capacity schedule, nor corruption set. -/
+unary-encoded function of `(1^κ, z)`, whatever replies they receive (`#1212`, `#5293`, `#10521`).
+The `tester` predicate mentions neither the adversary, simulator, protocol, capacity schedule, nor
+corruption set; `authGMWOfHCom2Source_eligible_dummy` establishes `dummyAdversary` eligibility
+definitionally. -/
 @[expose] noncomputable def authGMWWordOfHCom2ExecCutSource (n : ℕ) [NeZero n] {Q R : Type}
     (control : WordPort Q R) :
     Computational.Profile n (AuthGMWInput n) AuthGMWOutput
-      (AuthGMWOfHCom2CompNetQ n) (AuthGMWOfHCom2CompNetR n) Q R where
-  network := authGMWOfHCom2RealNetPort n
-  adversary := SteadyAdversaryAdmissible (authGMWOfHCom2RealNetPort n) control
-  tester _ _ Z := ∃ B : ℕ × List Bool → ℕ,
-    ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
-      ∀ κ z, OracleComp.IsCostBounded
-        (WordInterface.exec (authGMWPartyPort n) control).requestCost (Z κ z) (B (κ, z))
-
-/-- `dummyAdversary` is eligible for `authGMWWordOfHCom2ExecCutSource` over
-`authGMWOfHCom2RealNetPort n`. -/
-theorem authGMWWordOfHCom2ExecCutSource_eligible_dummy (n : ℕ) [NeZero n] :
-    (authGMWWordOfHCom2ExecCutSource n (authGMWOfHCom2RealNetPort n)).Eligible
-      (authGMWOfHCom2RealNetPort n)
-      (dummyAdversary n (AuthGMWOfHCom2RealQ n) (AuthGMWOfHCom2RealR n)) :=
-  ⟨Adversary.isPPT_dummyAdversary n (authGMWOfHCom2RealNetPort n),
-    steadyAdversaryAdmissible_dummy n (authGMWOfHCom2RealNetPort n)⟩
+      (AuthGMWOfHCom2CompNetQ n) (AuthGMWOfHCom2CompNetR n) Q R :=
+  { authGMWOfHCom2Source n control with
+    tester := fun _ _ Z => ∃ B : ℕ × List Bool → ℕ,
+      ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
+        ∀ κ z, OracleComp.IsCostBounded
+          (WordInterface.exec (authGMWPartyPort n) control).requestCost (Z κ z) (B (κ, z)) }
 
 /-! ### Simulator certificates and pointwise statistical bound -/
 
@@ -325,7 +314,7 @@ theorem authGMWWordOfHCom2_execCut_dummy_witness_of_syncBarrier (n : ℕ) [NeZer
       ⟨hZ.1, execCap_fAuthGMWWord_of_cost n cap (authGMWSimWordOfHCom2_isPPT n hcap) C Z hZ.2⟩,
     fun C Z hZ =>
       ((authGMWWordOfHCom2_execCut_admissible_witness_of_syncBarrier n hcap hpoly _
-        (authGMWWordOfHCom2ExecCutSource_eligible_dummy n)).close C Z hZ).trans
+        (authGMWOfHCom2Source_eligible_dummy n)).close C Z hZ).trans
         (Computational.Close.of_eval_eq fun κ z => by rw [exec_compSim, absorbAdversary_dummy])⟩
 
 /-- Synchronous-barrier, implicit-broadcast hybrid-model step of `#1212` over local ideal pairwise
