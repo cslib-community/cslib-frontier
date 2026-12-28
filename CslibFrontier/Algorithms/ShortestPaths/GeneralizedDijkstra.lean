@@ -21,10 +21,13 @@ import Mathlib.Tactic.Abel
 
 Let `S` be a semiring whose canonical order is a partial order (`CanonicallyOrderedAdd`) and in
 which `1` is the largest element (`∀ a, a ≤ 1`); addition is then idempotent. Gondran and Minoux
-([GondranMinoux2008], Chapter 4, §4.3) show that in such a dioid the least solution `b A*` of
-the row system `z = z A + b` can be computed greedily: a largest component of `b` is already
-final, and removing that index leaves a system of the same kind. For the algorithm the dioid is
-also *selective* (`a + b ∈ {a, b}`), so a largest unsettled label always exists. As the book
+([GondranMinoux2008], Chapter 4, §4.3) show that in a *selective* such dioid (`a + b ∈ {a, b}`)
+the least solution `b A*` of the row system `z = z A + b` can be computed greedily: a largest
+component of `b` is already final, and removing that index leaves a system of the same kind.
+The book assumes selectivity throughout §4.3; that a largest component is final
+(`vecMul_partialStar_apply_eq_of_le`, `vecMul_partialStar_dijkstraRelax`) is proved here from
+`∀ a, a ≤ 1` alone, a generalization. Selectivity is used only so that a largest unsettled
+label always exists. Algorithm 3 starts from the unit row `e_r`; here `b` is any row. As the book
 notes, over `(ℝ≥0 ∪ {+∞}, min, +)`, where `0` is the largest element of the canonical order,
 this is Dijkstra's algorithm; no such instance is constructed here. The ideals of a field give a
 witness (the Boolean semiring of reachability). Given `∀ a, a ≤ 1`, selectivity is equivalent
@@ -173,9 +176,10 @@ private theorem vecMul_star_eq (hone : ∀ a : S, a ≤ 1) (M : Matrix V V S) (b
   conv_lhs => rw [partialStar_eq_one_add_mul_self (partialStar_succ_card_sub_one hone M)]
   rw [vecMul_add, vecMul_one, vecMul_vecMul, add_comm]
 
-/-- **A largest component is final** ([GondranMinoux2008], Chapter 4, Theorem 6). If `1` is the
-largest element and `u` is unsettled with `b i ≤ b u` for every unsettled `i`, then
-`(b A⁽ᵏ⁾) u = b u` for the system with settled set `T`. -/
+/-- **A largest component is final** ([GondranMinoux2008], Chapter 4, Theorem 6, there for
+selective dioids; selectivity is not needed here). If `1` is the largest element and `u` is
+unsettled with `b i ≤ b u` for every unsettled `i`, then `(b A⁽ᵏ⁾) u = b u` for the system with
+settled set `T`. -/
 theorem vecMul_partialStar_apply_eq_of_le (hone : ∀ a : S, a ≤ 1) {T : Finset V}
     (A : Matrix V V S) {b : V → S} {u : V} (hu : u ∉ T) (hb : ∀ i ∉ T, b i ≤ b u)
     (k : ℕ) :
@@ -394,8 +398,8 @@ end Algorithm
 /-! ### A witness
 
 The ideals of a field form a selective dioid with `1 = ⊤` largest: the Boolean semiring
-`({0, 1}, ∨, ∧)` of reachability. It is the lightest semiring in Mathlib that satisfies both
-hypotheses: `Bool` is not a Mathlib semiring, and `MinTropical` has the dual order. -/
+`({0, 1}, ∨, ∧)` of reachability. Mathlib's semiring structure on `Bool` is the Boolean ring
+`(xor, ∧)` instead, and `MinTropical` has the dual order. -/
 
 private theorem ideal_rat_le_one : ∀ I : Ideal ℚ, I ≤ 1 := fun I => by
   rw [Ideal.one_eq_top]
