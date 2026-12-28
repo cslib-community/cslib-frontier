@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Privacy.DifferentialPrivacy.ExponentialMechanism
 public import CslibFrontier.Privacy.DifferentialPrivacy.ZeroConcentrated
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Probability.HoeffdingStep
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Map
@@ -948,13 +949,9 @@ private example :
     exact ⟨peelingExponentialMechanism_length u 1 1 2 true hl,
       peelingExponentialMechanism_nodup u 1 1 (by decide : 2 ≤ Fintype.card (Fin 3)) true hl⟩
   · refine ⟨(2 : Fin 3), by simp, ?_⟩
-    have hlog12 : Real.log (2 * 3 / (1 / 2)) < 4 := by
-      rw [show (2 : ℝ) * 3 / (1 / 2) = 12 by norm_num, Real.log_lt_iff_lt_exp (by norm_num)]
-      have h2 : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
-      have hpow : (2 : ℝ) ^ 4 ≤ Real.exp 4 := by
-        simpa only [← Real.exp_natCast_mul, Nat.cast_ofNat, mul_one] using
-          pow_le_pow_left₀ (by norm_num) h2 4
-      linarith [show (12 : ℝ) < 2 ^ 4 by norm_num]
+    have hlog12 : Real.log (2 * 3 / (1 / 2)) ≤ 4 := by
+      simpa only [Nat.cast_ofNat] using
+        Real.log_le_of_le_two_pow (x := (2 : ℝ) * 3 / (1 / 2)) (k := 4) (by norm_num) (by norm_num)
     norm_num [u]
     linarith
   · have hτ : 2 ≤ (Finset.univ.filter fun r : Fin 3 => (98 : ℝ) ≤ u true r).card := by

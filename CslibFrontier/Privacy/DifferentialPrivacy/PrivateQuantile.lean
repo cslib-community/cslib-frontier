@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Privacy.DifferentialPrivacy.BoundedRange
 public import CslibFrontier.Privacy.DifferentialPrivacy.Hamming
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 
 /-!
 # Differentially private single and joint quantiles via the exponential mechanism
@@ -529,14 +530,6 @@ end JointQuantiles
 
 /-! ### Non-vacuous concrete witnesses -/
 
-private theorem log_lt_of_lt_two_pow {x : ℝ} {n : ℕ} (hx : 0 < x) (hlt : x < (2 : ℝ) ^ n) :
-    Real.log x < n := by
-  rw [Real.log_lt_iff_lt_exp hx]
-  have h2 : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
-  have hpow : (2 : ℝ) ^ n ≤ Real.exp n := by
-    simpa only [← Real.exp_natCast_mul, mul_one] using pow_le_pow_left₀ (by norm_num) h2 n
-  linarith
-
 /-- Concrete single-quantile witness: median (`q = 1 / 2`) on the 4-point dataset `(1, 2, 3, 4)`
 over candidates `{1, 2, 3, 4}` at `ε = 8` satisfies `(8, 0)`-DP, `8`-zCDP, and `γ = 0` rank-error
 tail `≤ 1 / 2` on a genuinely nonempty failure event (witnessed by candidate index `0` of value `1`,
@@ -559,8 +552,9 @@ private example :
         ext i
         fin_cases i <;> simp [x, cand]
       simp [rankCount, hset]
-    have hlog8 : Real.log 8 < 4 := by
-      simpa only [Nat.cast_ofNat] using log_lt_of_lt_two_pow (n := 4) (by norm_num) (by norm_num)
+    have hlog8 : Real.log 8 ≤ 3 := by
+      simpa only [Nat.cast_ofNat] using
+        Real.log_le_of_le_two_pow (x := (8 : ℝ)) (k := 3) (by norm_num) (by norm_num)
     change 2 / 8 * Real.log (4 / (1 / 2)) ≤ |(rankCount x (cand 0) : ℝ) - 1 / 2 * 4|
     rw [hrc0, show (4 : ℝ) / (1 / 2) = 8 by norm_num]
     norm_num
@@ -612,7 +606,7 @@ private example :
       rw [jointQuantileUtility, neg_neg, Fin.sum_univ_three]
       simp only [Fintype.card_fin, binCount, hidx_bad, hmass]
       norm_num
-    have hlog18 : 2 * Real.log 3 + Real.log 2 < 5 := by
+    have hlog18 : 2 * Real.log 3 + Real.log 2 ≤ 5 := by
       have hsq : (2 : ℝ) * Real.log 3 = Real.log (3 ^ 2) := by
         rw [Real.log_pow]
         norm_num
@@ -620,7 +614,8 @@ private example :
         rw [hsq, ← Real.log_mul (by norm_num) (by norm_num)]
         norm_num
       rw [hcomb]
-      simpa only [Nat.cast_ofNat] using log_lt_of_lt_two_pow (n := 5) (by norm_num) (by norm_num)
+      simpa only [Nat.cast_ofNat] using
+        Real.log_le_of_le_two_pow (x := (18 : ℝ)) (k := 5) (by norm_num) (by norm_num)
     change 4 / 10 * (2 * Real.log 3 + Real.log 2) ≤ -jointQuantileUtility cand q x obad
     rw [herr]
     linarith
