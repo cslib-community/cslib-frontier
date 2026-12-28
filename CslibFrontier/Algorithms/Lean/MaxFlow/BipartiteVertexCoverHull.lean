@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatching
 public import Mathlib.Analysis.Convex.Hull
 public import Mathlib.Basic.Real.Basic
-import Mathlib.LinearAlgebra.Pi
 import Mathlib.Tactic.Linarith
 
 /-!
