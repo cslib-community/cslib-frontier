@@ -15,7 +15,18 @@ import Mathlib.Data.Set.Finite.Lemmas
 # Linear optimization over finitely generated convex hulls
 
 A linear objective on the convex hull of a nonempty finite family attains its minimum at a
-generator. The attaining index is retained.
+generator.
+
+## Main results
+
+* `Cslib.ForMathlib.exists_minimizing_index_convexHull` returns an index from the original
+  finite set whose generator minimizes the objective over the whole convex hull.
+
+## References
+
+* Mathlib's `Set.exists_min_image` selects a minimizing index among the generators.
+* Mathlib's `convex_halfSpace_ge` and `convexHull_min` extend the resulting lower bound
+  to the convex hull.
 -/
 
 public section
