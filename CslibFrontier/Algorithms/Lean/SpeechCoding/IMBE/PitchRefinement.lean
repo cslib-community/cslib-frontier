@@ -133,10 +133,9 @@ theorem period_refinementCandidate_mem_Icc (hp : p ∈ periods) (j : Fin 10) :
   constructor <;> linarith
 
 /-- **The refined frequency has a valid code.** -/
-theorem encodePitch_refinedPitch_le (hp : p ∈ periods) :
-    encodePitch (refinedPitch w S p) ≤ 207 := by
-  obtain ⟨j, hj, -⟩ := exists_refinedPitch_eq w S p
-  exact hj ▸ encodePitch_le (period_refinementCandidate_mem_Icc hp j).2
+theorem encodePitch_refinedPitch_le (w : ℤ → ℝ) (S : ℤ → ℂ) (p : ℕ) :
+    encodePitch (refinedPitch w S p) ≤ 207 :=
+  encodePitch_le _
 
 /-- For the periods of the candidates the sum (24) ends between the bins 99 and 117. So it is not
 empty, and it stays inside the 256 point transform. -/
