@@ -128,19 +128,13 @@ section FlowAndCutProperties
 
 variable [Fintype L] [Fintype R] {G : L × R → Bool} {capL : L → ℕ} {capR : R → ℕ}
 
-private theorem flow_eq_zero_of_cap_eq_zero
-    (f : (capacitatedBipartiteNetwork G capL capR).Flow) {x y : BipartiteVertex L R}
-    (h : (capacitatedBipartiteNetwork G capL capR).cap x y = 0) : f.toFun x y = 0 :=
-  Nat.eq_zero_of_le_zero (h ▸ f.le_cap x y)
-
 /-- The net value of any feasible flow on `capacitatedBipartiteNetwork G capL capR` equals the
 total flow leaving `.source` into left vertices. -/
 theorem capacitatedBipartiteFlow_value_eq_sum_left
     (f : (capacitatedBipartiteNetwork G capL capR).Flow) :
     f.value = ∑ u : L, (f .source (.left u) : ℤ) := by
   rw [Network.Flow.value, Network.Flow.netOut_eq_sum_sub]
-  simp [sum_bipartiteVertex, flow_eq_zero_of_cap_eq_zero f,
-    capacitatedBipartiteNetwork.eq_def]
+  simp [sum_bipartiteVertex, f.eq_zero_of_cap_eq_zero, capacitatedBipartiteNetwork.eq_def]
 
 /-- Conservation at a left vertex `.left u`: total flow leaving `.left u` into right vertices
 equals the flow entering `.left u` from `.source`. -/
@@ -149,8 +143,7 @@ theorem capacitatedBipartiteFlow_left_conserve
     (∑ v : R, f (.left u) (.right v)) = f .source (.left u) := by
   have hcons := f.conserve (.left u) (by simp [capacitatedBipartiteNetwork])
     (by simp [capacitatedBipartiteNetwork])
-  simpa [sum_bipartiteVertex, flow_eq_zero_of_cap_eq_zero f,
-    capacitatedBipartiteNetwork.eq_def]
+  simpa [sum_bipartiteVertex, f.eq_zero_of_cap_eq_zero, capacitatedBipartiteNetwork.eq_def]
     using hcons.symm
 
 /-- Conservation at a right vertex `.right v`: total flow entering `.right v` from left vertices
@@ -160,8 +153,7 @@ theorem capacitatedBipartiteFlow_right_conserve
     (∑ u : L, f (.left u) (.right v)) = f (.right v) .sink := by
   have hcons := f.conserve (.right v) (by simp [capacitatedBipartiteNetwork])
     (by simp [capacitatedBipartiteNetwork])
-  simpa [sum_bipartiteVertex, flow_eq_zero_of_cap_eq_zero f,
-    capacitatedBipartiteNetwork.eq_def]
+  simpa [sum_bipartiteVertex, f.eq_zero_of_cap_eq_zero, capacitatedBipartiteNetwork.eq_def]
     using hcons
 
 /-- The net value of any feasible flow on `capacitatedBipartiteNetwork G capL capR` equals the
