@@ -69,7 +69,8 @@ covering both prime moduli `q = p` and power-of-two moduli `q = 2 ^ w`:
 * [D. Micciancio and C. Peikert, *Trapdoors for Lattices: Simpler, Tighter, Faster,
   Smaller*][MicciancioPeikert2012] (customarily Section 4.2, Theorem 4.1, and Definition 5.2,
   EUROCRYPT 2012 / IACR ePrint 2011/501).
-* Builds natively on `CslibFrontier/Crypto/Computational/LWE/Trapdoor/{Basic,Gadget}.lean` and
+* Builds natively on `CslibFrontier/Crypto/Computational/LWE/Trapdoor/Basic.lean`,
+  `CslibFrontier/Crypto/Computational/LWE/Trapdoor/Gadget.lean`, and
   `CslibFrontier/Foundations/Data/Nat/Radix/Digit.lean` (authored by Karn Seth).
 -/
 
