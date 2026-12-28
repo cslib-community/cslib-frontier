@@ -10,6 +10,7 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.Lean.SpeechCoding.HalfRate.Coder
 import CslibFrontier.Algorithms.Lean.SpeechCoding.HalfRate.Prediction
+import CslibFrontier.Algorithms.Lean.SpeechCoding.HalfRate.Quantizer
 
 /-!
 # The half-rate vocoder of Project 25
@@ -52,7 +53,7 @@ register_result "half-rate-amplitude-coder" where
     that, for 9 to 56 amplitudes, the lengths in Annex C add up to the number of amplitudes, are \
     at least two and are at most a quarter of the sum of this number and 13; they bound the \
     error by the longest block; and they give the effect of the element that is not transmitted. \
-    The codebooks of Annexes D to G and the search in them are not included."
+    The codebooks of Annexes D to G are in the result `half-rate-quantizers`."
 
 register_result "half-rate-prediction-recovery" where
   title := "The decoder of the Project 25 half-rate vocoder recovers from errors in the amplitudes"
@@ -88,3 +89,38 @@ register_result "half-rate-prediction-recovery" where
     decoded logarithms is the gain minus half the binary logarithm of the number of harmonics, \
     and that a constant in the residuals has no effect. All frames are voice frames that are \
     decoded; repeated, silence, tone and erasure frames are not included."
+
+register_result "half-rate-quantizers" where
+  title := "The amplitude codes of the Project 25 half-rate vocoder: re-encoding and boundedness"
+  topic := "signal processing"
+  original := true
+  sources := [
+    { paper := TIA102BABA1,
+      theorem := "Quantizers and their inverses, and Annexes D to G (definitions)",
+      locator := "Section 4.3, pp. 7-9; Section 4.4, pp. 9-12; Annexes D to G, pp. 28-40" }
+  ]
+  theorems := [
+    Cslib.HalfRate.encode_decode,
+    Cslib.HalfRate.abs_logAmplitudes_code_le
+  ]
+  corollaries := [
+    Cslib.HalfRate.nodup_head,
+    Cslib.HalfRate.abs_decode_le
+  ]
+  scope := "The definitions and the tables are those of the standard, which does not state the \
+    results. Equation (37) is read as in the result `half-rate-amplitude-coder`: the decoder puts \
+    the vector at the coefficients 3 to 6, where the encoder took it. The first theorem says that \
+    the encoder, applied to the differential gain and the prediction residuals that the decoder \
+    finds from the seven codes of a frame, gives the same codes. The code of a block with two \
+    amplitudes must be zero, as in the encoder. The residuals are for any four blocks with at \
+    least two amplitudes each. The second theorem says that, for any codes in all frames after \
+    frame zero, also wrong ones, the binary logarithms of the decoded amplitudes, plus half the \
+    binary logarithm of the number of harmonics, are at most 77 in absolute value, plus two terms \
+    for the state of frame zero that decrease as 0.65 to the power t and 0.5 to the power t. The \
+    bound is not sharp. Every frame has at least one harmonic. Outside 9 to 56 harmonics, the \
+    residuals are those of a convention for the block lengths and not of the standard. The \
+    corollaries say that the first elements of the vectors in each table are different, and that \
+    no decoded residual is more than 11 in absolute value. The computations are with real \
+    numbers. The standard does not say which entry to take if several are as near, and the \
+    results hold for any choice. All frames are voice frames that are decoded; repeated, silence, \
+    tone and erasure frames are not included."
