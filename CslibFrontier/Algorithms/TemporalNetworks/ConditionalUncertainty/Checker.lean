@@ -18,19 +18,31 @@ import Mathlib.Tactic.FinCases
 /-!
 # A checker for conditional temporal networks with uncertain durations
 
-`CSTNU.isControllable` decides whether a conditional network with uncertain durations, and integers
-as bounds, has a viable dynamic strategy. It turns the durations into observations
-(`CSTNU.toConditional`) and runs the checker for conditional networks (`CSTN.isConsistent`).
+`CSTNU.isControllable` checks whether a conditional network with uncertain durations, and integers
+as bounds, is well-formed (`CSTNU.WellFormed`) and has a viable dynamic strategy. On ill-formed
+networks it returns `none`; on well-formed networks it turns the durations into observations
+(`CSTNU.toConditional`) and runs the checker for conditional networks (`CSTN.isConsistent`),
+returning `some true` or `some false`.
 
 This is Algorithm 1 of [HunsbergerPosenato2018Complete][HunsbergerPosenato2018Complete] (Section 5),
-with the differences described in `ConditionalUncertainty.Reduction` and `Conditional.Checker`. The
-program takes numbered time-points, propositions and links. The source has real numbers as bounds.
-Here the answer also holds for integer multiples of one positive number, and for real times.
+guarded by a decidable well-formedness check, with the differences described
+in `ConditionalUncertainty.Reduction` and `Conditional.Checker`. The program takes numbered
+time-points, propositions and links. The source has real numbers as bounds. Here the answer also
+holds for integer multiples of one positive number, and for real times.
 There is no claim about the running time.
+
+## Main definitions
+
+* `CSTNU.scale`: scales integer bounds by a group element.
+* `CSTNU.isControllable`: decides dynamic controllability on well-formed integer-bounded networks,
+  returning `none` when the network is not well-formed.
 
 ## Main results
 
-* `CSTNU.isControllable_iff_scale`, `CSTNU.isControllable_iff`: the program is correct.
+* `CSTNU.isControllable_eq_none_iff`, `CSTNU.isControllable_eq_some_iff_scale`,
+  `CSTNU.isControllable_eq_some_iff`: full specification of `CSTNU.isControllable`.
+* `CSTNU.isControllable_iff_scale`, `CSTNU.isControllable_iff`: `CSTNU.isControllable` returns
+  `some true` if and only if the network is well-formed and dynamically controllable.
 
 ## References
 
@@ -43,6 +55,8 @@ public section
 namespace Cslib.Algorithms.TemporalNetworks
 
 namespace CSTNU
+
+section Scale
 
 variable {V P K G : Type*} [AddCommGroup G] [LinearOrder G] [IsOrderedAddMonoid G]
 
@@ -77,35 +91,92 @@ private theorem toConditional_scale [DecidableEq V] [DecidableEq K] [Fintype P]
       ← WithTop.coe_zero, WithTop.map_coe, WithTop.map_top, zero_smul] <;>
     congr!
 
+end Scale
+
 variable {n k m : ℕ}
 
-/-- Does a network with whole numbers as bounds have a viable dynamic strategy? -/
-def isControllable (N : CSTNU (Fin n) (Fin k) (Fin m) ℤ) : Bool :=
-  (N.toConditional.relabel finSumFinEquiv finSumFinEquiv).isConsistent
+/-- Decides whether a numbered network satisfies `WellFormed`. -/
+private def isWellFormed (N : CSTNU (Fin n) (Fin k) (Fin m) ℤ) : Bool :=
+  decide ((∀ i : Fin m, 0 < N.lower i ∧ N.lower i ≤ N.upper i) ∧
+    (∀ p q : Fin k, N.obs p = N.obs q → p = q) ∧
+    (∀ i j : Fin m, N.tgt i = N.tgt j → i = j) ∧
+    (∀ p : Fin k, ∀ i : Fin m, N.obs p ≠ N.tgt i))
+
+private theorem isWellFormed_iff {N : CSTNU (Fin n) (Fin k) (Fin m) ℤ} :
+    N.isWellFormed = true ↔ N.WellFormed := by
+  simp only [isWellFormed, decide_eq_true_eq]
+  exact ⟨fun ⟨hlu, ho, ht, hne⟩ => ⟨⟨fun i => (hlu i).1, fun i => (hlu i).2, ht⟩, ho, hne⟩,
+    fun h => ⟨fun i => ⟨h.lower_pos i, h.lower_le_upper i⟩, h.obs_injective, h.tgt_injective,
+      h.obs_ne_tgt⟩⟩
+
+/-- Checks whether a well-formed network with whole numbers as bounds has a viable dynamic strategy
+(`isControllable_iff`), returning `none` if the network is not well-formed
+(`isControllable_eq_none_iff`). -/
+def isControllable (N : CSTNU (Fin n) (Fin k) (Fin m) ℤ) : Option Bool :=
+  if N.isWellFormed then
+    some (N.toConditional.relabel finSumFinEquiv finSumFinEquiv).isConsistent
+  else
+    none
+
+/-- The checker returns `none` if and only if the network is not well-formed. -/
+theorem isControllable_eq_none_iff {N : CSTNU (Fin n) (Fin k) (Fin m) ℤ} :
+    N.isControllable = none ↔ ¬ N.WellFormed := by
+  unfold isControllable
+  split_ifs with hw
+  · simp [isWellFormed_iff.mp hw]
+  · simp [← isWellFormed_iff, hw]
 
 /-- **The program is correct** for times in any linearly ordered commutative group, and bounds that
-are multiples of one positive `g`: it answers `true` exactly when there is a viable dynamic
-strategy. -/
-theorem isControllable_iff_scale {N : CSTNU (Fin n) (Fin k) (Fin m) ℤ} {g : G} (hN : N.WellFormed)
-    (hg : 0 < g) : N.isControllable = true ↔ ∃ h, (N.scale g).IsDynamicallyControllable h := by
-  have ho : Function.Injective (N.toConditional.relabel finSumFinEquiv finSumFinEquiv).obs :=
-    finSumFinEquiv.injective.comp
-      ((hN.obs_injective.sumMap Function.injective_id).comp finSumFinEquiv.symm.injective)
-  rw [isControllable, CSTN.isConsistent_iff_scale ho hg]
-  refine exists_congr fun h => ?_
-  rw [← toConditional_iff (hN.scale hg), toConditional_scale hg]
-  exact CSTN.isDynamicallyConsistent_relabel_iff (N := N.toConditional.scale g)
+are multiples of one positive `g`: it returns `some b` exactly when the network is well-formed and
+`b` records whether the scaled network has a viable dynamic strategy. -/
+theorem isControllable_eq_some_iff_scale {G : Type*} [AddCommGroup G] [LinearOrder G]
+    [IsOrderedAddMonoid G] {N : CSTNU (Fin n) (Fin k) (Fin m) ℤ} {g : G} (hg : 0 < g)
+    {b : Bool} :
+    N.isControllable = some b ↔
+      N.WellFormed ∧ (b = true ↔ ∃ h, (N.scale g).IsDynamicallyControllable h) := by
+  unfold isControllable
+  split_ifs with hw
+  · have hN : N.WellFormed := isWellFormed_iff.mp hw
+    have ho : Function.Injective (N.toConditional.relabel finSumFinEquiv finSumFinEquiv).obs :=
+      finSumFinEquiv.injective.comp
+        ((hN.obs_injective.sumMap Function.injective_id).comp finSumFinEquiv.symm.injective)
+    have hiff : (N.toConditional.relabel finSumFinEquiv finSumFinEquiv).isConsistent = true ↔
+        ∃ h, (N.scale g).IsDynamicallyControllable h := by
+      rw [CSTN.isConsistent_iff_scale ho hg]
+      refine exists_congr fun h => ?_
+      rw [← toConditional_iff (hN.scale hg), toConditional_scale hg]
+      exact CSTN.isDynamicallyConsistent_relabel_iff (N := N.toConditional.scale g)
+    simp only [Option.some.injEq, hN, true_and, ← hiff]
+    exact eq_comm.trans Bool.eq_iff_iff
+  · simp [← isWellFormed_iff, hw]
 
-/-- **The program is correct** for whole numbers. -/
-theorem isControllable_iff {N : CSTNU (Fin n) (Fin k) (Fin m) ℤ} (hN : N.WellFormed) :
-    N.isControllable = true ↔ ∃ h, N.IsDynamicallyControllable h := by
+/-- **The program is correct** for whole numbers: it returns `some b` exactly when the network is
+well-formed and `b` records whether there is a viable dynamic strategy. -/
+theorem isControllable_eq_some_iff {N : CSTNU (Fin n) (Fin k) (Fin m) ℤ} {b : Bool} :
+    N.isControllable = some b ↔
+      N.WellFormed ∧ (b = true ↔ ∃ h, N.IsDynamicallyControllable h) := by
   have h₁ : N.scale (1 : ℤ) = N := by
     obtain ⟨⟨z, o, c⟩, a, t, l, u⟩ := N
     simp only [scale, CSTN.scale, smul_eq_mul, mul_one]
     congr
     funext x y l
     exact congrFun WithTop.map_id _
-  simpa only [h₁] using isControllable_iff_scale (g := (1 : ℤ)) hN one_pos
+  simpa only [h₁] using isControllable_eq_some_iff_scale (N := N) (g := (1 : ℤ)) one_pos (b := b)
+
+/-- For times in any linearly ordered commutative group and bounds that are multiples of one
+positive `g`, the checker returns `some true` exactly when the network is well-formed and the
+scaled network has a viable dynamic strategy. -/
+theorem isControllable_iff_scale {G : Type*} [AddCommGroup G] [LinearOrder G]
+    [IsOrderedAddMonoid G] {N : CSTNU (Fin n) (Fin k) (Fin m) ℤ} {g : G} (hg : 0 < g) :
+    N.isControllable = some true ↔
+      N.WellFormed ∧ ∃ h, (N.scale g).IsDynamicallyControllable h := by
+  simpa using isControllable_eq_some_iff_scale (N := N) hg (b := true)
+
+/-- For whole numbers, the checker returns `some true` exactly when the network is well-formed and
+has a viable dynamic strategy. -/
+theorem isControllable_iff {N : CSTNU (Fin n) (Fin k) (Fin m) ℤ} :
+    N.isControllable = some true ↔ N.WellFormed ∧ ∃ h, N.IsDynamicallyControllable h := by
+  simpa using isControllable_eq_some_iff (N := N) (b := true)
 
 /-! ### Examples -/
 
@@ -127,8 +198,8 @@ private theorem report_wellFormed (d : ℤ) : (report d).WellFormed :=
     fun _ _ _ => Subsingleton.elim _ _, fun _ _ => by simp [report]⟩
 
 /-- The end can be reported when it happens. -/
-private example : (report 0).isControllable = true := by
-  refine (isControllable_iff (report_wellFormed 0)).mpr ⟨3,
+private example : (report 0).isControllable = some true := by
+  refine isControllable_iff.mpr ⟨report_wellFormed 0, 3,
     fun ω => ⟨fun _ => ![0, ω 0, ω 0], fun _ _ => 0⟩, ⟨fun ω hω => ⟨fun _ => rfl, ?_, ?_, ?_⟩, ?_⟩,
     ⟨fun _ _ _ _ _ _ => Subsingleton.elim _ _, ?_, ?_⟩⟩
   · have := (hω 0).1
@@ -153,8 +224,9 @@ private example : (report 0).isControllable = true := by
       exact ⟨by simpa [report] using this, rfl⟩
 
 /-- It cannot be announced: with the durations 1 and 3, nothing is known at the time `0`. -/
-private example : (report (-1)).isControllable = false := by
-  rw [Bool.eq_false_iff, ne_eq, isControllable_iff (report_wellFormed _)]
+private example : (report (-1)).isControllable = some false := by
+  refine isControllable_eq_some_iff.mpr ⟨report_wellFormed _, ?_⟩
+  simp only [Bool.false_eq_true, false_iff]
   rintro ⟨h, σ, hv, hd⟩
   have mem : ∀ d : ℤ, 1 ≤ d → d ≤ 3 → (fun _ => d) ∈ {ω | (report (-1)).links.IsSituation ω} :=
     fun d h₁ h₂ k => by fin_cases k; exact ⟨h₁, h₂⟩
@@ -203,11 +275,11 @@ private def follow : CSTNU (Fin 3) (Fin 1) (Fin 1) ℤ where
   upper := ![3]
 
 /-- The strategy uses the observation and the duration. -/
-private example : follow.isControllable = true := by
+private example : follow.isControllable = some true := by
   have hw : follow.WellFormed := ⟨⟨fun _ => by simp [follow], fun _ => by simp [follow],
     fun _ _ _ => Subsingleton.elim _ _⟩, fun _ _ _ => Subsingleton.elim _ _,
     fun _ _ => by simp [follow]⟩
-  refine (isControllable_iff hw).mpr ⟨3,
+  refine isControllable_iff.mpr ⟨hw, 3,
     fun ω => ⟨fun s => ![0, ω 0, if s 0 then ω 0 else 0], fun _ _ => 0⟩,
     ⟨fun ω hω => ⟨fun _ => rfl, ?_, ?_, ?_⟩, ?_⟩,
     ⟨fun _ _ _ _ _ _ => Subsingleton.elim _ _, ?_, ?_⟩⟩

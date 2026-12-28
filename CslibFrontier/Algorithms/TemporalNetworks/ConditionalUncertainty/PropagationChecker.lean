@@ -45,7 +45,7 @@ The program follows Algorithm 2 of [HunsbergerPosenato2018Complete][HunsbergerPo
 * `CSTNU.propagate_iff`: the program for a given horizon is correct.
 * `CSTNU.isControllableDirect_iff`, `CSTNU.isControllableDirect_iff_scale`: the one without a
   horizon is correct.
-* `CSTNU.isControllableDirect_eq`: both programs give the same answer.
+* `CSTNU.isControllableDirect_eq`: on a well-formed network, both programs give the same answer.
 
 ## References
 
@@ -252,16 +252,17 @@ theorem isControllableDirect_iff (hN : N.WellFormed) :
       (f := fun i => (N.upper i).toNat) (Finset.mem_univ i)).trans le_sup_right))
   · rw [Nat.card_fin, nsmul_eq_mul]
 
-/-- Both programs give the same answer. -/
-theorem isControllableDirect_eq (hN : N.WellFormed) : N.isControllableDirect = N.isControllable :=
-  Bool.eq_iff_iff.mpr ((isControllableDirect_iff hN).trans (isControllable_iff hN).symm)
+/-- On a well-formed network, both programs give the same answer. -/
+theorem isControllableDirect_eq (hN : N.WellFormed) :
+    N.isControllable = some N.isControllableDirect :=
+  isControllable_eq_some_iff.mpr ⟨hN, isControllableDirect_iff hN⟩
 
 /-- **The program is correct** for times in any linearly ordered commutative group, and bounds that
 are multiples of one positive `g`. -/
 theorem isControllableDirect_iff_scale {G : Type*} [AddCommGroup G] [LinearOrder G]
     [IsOrderedAddMonoid G] {g : G} (hN : N.WellFormed) (hg : 0 < g) :
-    N.isControllableDirect = true ↔ ∃ h, (N.scale g).IsDynamicallyControllable h := by
-  rw [isControllableDirect_eq hN, isControllable_iff_scale hN hg]
+    N.isControllableDirect = true ↔ ∃ h, (N.scale g).IsDynamicallyControllable h :=
+  ((isControllable_eq_some_iff_scale hg).mp (isControllableDirect_eq hN)).2
 
 /-! ### Examples -/
 
