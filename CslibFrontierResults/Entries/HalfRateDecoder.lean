@@ -32,6 +32,15 @@ register_result "half-rate-decoder" where
     Cslib.HalfRate.exists_sublist_params_run,
     Cslib.HalfRate.abs_logs_run_sub_le_of_burst
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked the \
+    definitions, the registered statements and the entry at commit 91c8c0c8fc1e against the \
+    standard, and by simulation of decoded values. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23715#issuecomment-8139044017 It then \
+    checked the second corollary and the later changes at commit 9f8e63b05cab, also by simulation \
+    from received bits. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23715#issuecomment-8139044377"
   scope := "The definitions join the rules of the standard for the error correction, the invalid \
     frames, the codebooks and the prediction. The standard does not state the results. The first \
     theorem says that, from the start of the decoder and for any received frames, also wrong \

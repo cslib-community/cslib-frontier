@@ -41,8 +41,8 @@ The standard gives the rules. It does not state the results.
 * By Sections 4.4.1 and 4.4.3 the prediction uses the last voice frame, without tone, silence,
   erasure and invalid frames. So those frames do not change `VoiceState`. Section 5.7 recommends
   that the decoder repeat the parameters when it mutes, so a frame for which the estimate of the
-  error rate is above the threshold does not change it either. The results do not depend on this
-  choice.
+  error rate is above the threshold does not change it either. The bounds and the convergence would
+  hold with the other choice too.
 * `VoiceState` is not the output of the decoder for a silence frame. That frame has amplitudes with
   14 harmonics, which the prediction does not use.
 * The bounds are not sharp.
@@ -257,7 +257,8 @@ theorem abs_logs_run_sub_le {s s' : DecoderState VoiceState} (hs : s.params = in
 
 /-- **The decoders converge although each new frame has a burst of errors.** After any frames, two
 decoders whose estimates of the error rate are at most 0.096 receive the same frames. Each is a sent
-voice frame whose wrong bits, if there are any, are in two consecutive symbols. -/
+voice frame whose wrong bits, if there are any, are in two consecutive symbols. The bound is that of
+`abs_logs_run_sub_le`. -/
 theorem abs_logs_run_sub_le_of_burst {s s' : DecoderState VoiceState} (hs : s.params = init)
     (hs' : s'.params = init) (qs qs' : List (List Bool))
     (hq : (s.run VoiceState.next qs).errorRate ≤ 0.096)
