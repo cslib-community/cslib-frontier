@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.ExecCut
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.OfEUFCMARealize
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.OfEUFCMA
+import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.OfEUFCMARealize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.ExecCut
 import CslibFrontier.Crypto.Protocols.UC.Functionality.Broadcast.WordState
 import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
+import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -201,28 +203,6 @@ private theorem compSim_dropInl_eq (S : WordSignatureScheme) (n : ℕ) (sender :
     exact (congrArg (Equiv.prodAssoc _ _ _ <$> ·) h).symm
   · rfl
 
-private theorem isCostBounded_liftSubNet_ds {n : ℕ} [NeZero n] {α : Type}
-    {prog : ProbOracleComp (netSpec (SyncSigIdealQ n) (SyncSigIdealR n)) α} {B : ℕ}
-    (hp : OracleComp.IsCostBounded (WordInterface.net (syncSigIdealNetPort n)).requestCost prog B) :
-    OracleComp.IsCostBounded (WordInterface.net (dsRoutedNetPort n)).requestCost
-      (liftSubNet (In := BroadcastInput (List Bool)) (Out := BroadcastOutput (List Bool))
-        (NetQ := DSNetQ n) (NetR := DSNetR) prog) (B * 3) := by
-  induction hp with
-  | pure a m => exact .pure a (m * 3)
-  | liftBind q cont m _ ih =>
-    cases q with
-    | inl k => exact OracleComp.IsCostBounded.liftBind (Sum.inl k) _ (m * 3) ih
-    | inr sq =>
-      have hq : ((dsRoutedNetPort n).query (.inr (.inr sq))).length =
-          ((syncSigIdealNetPort n).query sq).length + 2 := rfl
-      refine (OracleComp.IsCostBounded.liftBind
-        (cost := (WordInterface.net (dsRoutedNetPort n)).requestCost)
-        (Sum.inr (.inr (.inr sq))) (fun r => liftSubNet (cont (subReply r))) (m * 3)
-        fun r => ih (subReply r)).mono ?_
-      change m * 3 + (((dsRoutedNetPort n).query (.inr (.inr sq))).length + 1) ≤
-        (m + (((syncSigIdealNetPort n).query sq).length + 1)) * 3
-      omega
-
 private theorem hasPolyRequestCost_absorb_dropInl {n : ℕ} [NeZero n] (S : WordSignatureScheme)
     (sender : Fin n) (t : ℕ) (C : Finset (Fin n))
     {Z : Environment n (BroadcastInput (List Bool)) (BroadcastOutput (List Bool))
@@ -274,8 +254,8 @@ private theorem hasPolyRequestCost_absorb_dropInl {n : ℕ} [NeZero n] (S : Word
       · have hc := (OracleComp.isCostBounded_map_iff
           (fun y : SyncSigRealR n × SyncSigSimState n => ((Sum.inr (Sum.inr y.1) : OutR), y.2))
           _ _).mpr (isCostBounded_syncSigSim S sender (t + 1) κ C sq s)
-        refine (show OracleComp.IsCostBounded _ (liftSubNet _) _ from
-          hsm.symm ▸ isCostBounded_liftSubNet_ds hc).mono ?_
+        have hlift := isCostBounded_liftSubNet (broadcastPartyPort n .bits) (dsNetPort n) _ hc
+        refine (show OracleComp.IsCostBounded _ (liftSubNet _) _ from hsm.symm ▸ hlift).mono ?_
         have hmul := Nat.mul_le_mul hs
           (show s.injectedSize + 2 * n + 5 ≤ 2 * B (κ, z) + 2 * n + 5 by omega)
         dsimp only [mStep]

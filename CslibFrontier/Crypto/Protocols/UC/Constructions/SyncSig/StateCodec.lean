@@ -71,6 +71,10 @@ computable library infrastructure (no cited definition; no security or `Emulates
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.length_syncNetBack_inject_le`,
+  `Cslib.Crypto.Protocols.UC.length_encSyncSigChain_toChain_le`,
+  `Cslib.Crypto.Protocols.UC.syncNetStepsLeft_le`: signed-chain injection, signature-stripping,
+  and step-counter bounds.
 * `Cslib.Crypto.Protocols.UC.length_assembleSignedBatch_le`: prefix-injective batch length bound.
 * `Cslib.Crypto.Protocols.UC.length_syncSigProtocolStep_le`,
   `Cslib.Crypto.Protocols.UC.length_syncSigSim_handle_le`: additive per-step padded-state growth
@@ -79,6 +83,7 @@ computable library infrastructure (no cited definition; no security or `Emulates
   `Cslib.Crypto.Protocols.UC.isPPTOn_sampleMissingOutboxes`,
   `Cslib.Crypto.Protocols.UC.isPPTOn_syncSigSimInit`,
   `Cslib.Crypto.Protocols.UC.computable_syncNet_routed`,
+  `Cslib.Crypto.Protocols.UC.computable_syncNetStepsLeft`,
   `Cslib.Crypto.Protocols.UC.computable_syncSigPadded_pad_unpad`: polynomial-time and strict-PPT
   helpers for the protocol and simulator transitions and padding codec.
 
@@ -220,13 +225,27 @@ private theorem length_netParty_sendRound_le {n : ℕ} [NeZero n] (i : Fin n) (r
     (i, some (.inr (r, pkts)))).length
   enc_len
 
-private theorem length_netBack_inject_le {n : ℕ} [NeZero n] (j : Fin n)
+/-- The encoded signed chain of `.inject j pkt` fits within the encoded `syncNetBackPort` query. -/
+theorem length_syncNetBack_inject_le {n : ℕ} [NeZero n] (j : Fin n)
     (pkt : SyncSignedChain n) :
     (encSyncSignedChain n pkt).length ≤ ((syncNetBackPort n).query (.inject j pkt)).length := by
   change _ ≤ (encSilentOption (encSum (encFinEnum (Fin n))
     (encSum (encFinEnum (Fin n)) (encProd (encFinEnum (Fin n)) (encSyncSignedChain n))))
     (some (.inr (.inr (j, pkt))))).length
   enc_len
+
+/-- Stripping signatures from a `SyncSignedChain` does not increase its encoded length. -/
+theorem length_encSyncSigChain_toChain_le {n : ℕ} (sc : SyncSignedChain n) :
+    (encSyncSigChain n sc.toChain).length ≤ (encSyncSignedChain n sc).length := by
+  rw [length_encSyncSigChain, length_encSyncSignedChain]
+  dsimp only [SyncSignedChain.toChain]
+  have hlist : (encList (encFinEnum (Fin n)) (sc.entries.map SyncSignedEntry.signer)).length ≤
+      (encList (encSyncSignedEntry n) sc.entries).length := by
+    rw [length_encList, length_encList, List.map_map]
+    refine List.sum_le_sum fun e _ => ?_
+    dsimp only [Function.comp_apply]
+    enc_len [encFinEnum_fin_apply, length_encSyncSignedEntry]
+  omega
 
 /-! ### Batch-signing length bound -/
 
@@ -461,7 +480,8 @@ private theorem sum_isNone_update_some {n : ℕ} {pks : Fin n → Option (List B
   simpa only [heq] using
     sum_not_bool_update_true (f := fun j => (pks j).isSome) (i := i) (by simp [hi])
 
-private theorem syncNetStepsLeft_le {n : ℕ} {W : Type} (rounds : ℕ) (s : SyncNetState n W) :
+/-- The step potential `syncNetStepsLeft rounds s` is at most `syncNetMaxSteps n rounds`. -/
+theorem syncNetStepsLeft_le {n : ℕ} {W : Type} (rounds : ℕ) (s : SyncNetState n W) :
     syncNetStepsLeft rounds s ≤ syncNetMaxSteps n rounds := by
   have h1 := Nat.mul_le_mul_right (n + 1) (Nat.sub_le rounds s.currentRound)
   have h2 := sum_not_bool_le s.ready
@@ -702,7 +722,7 @@ theorem length_syncNet_onBackdoor_le {m : ℕ} (rounds : ℕ)
     · have hu := length_encFinFn_update_le (encSignedChainSet (m + 1)) s.injected j
         (insert pkt (s.injected j)) (growth := 2 * (encSyncSignedChain (m + 1) pkt).length + 1)
         (length_encSortedFinset_insert_le _ _ _)
-      have hq := length_netBack_inject_le j pkt
+      have hq := length_syncNetBack_inject_le j pkt
       refine ⟨le_rfl, ?_⟩
       rw [length_encSyncNetState, length_encSyncNetState]
       dsimp only
@@ -1613,17 +1633,8 @@ end StatePolyTime
 
 /-! ### Polynomial-time padding, unpadding, and simulator initialization -/
 
-private theorem cpt_sum_not_bool {n : ℕ} {γ : Type} {eg : γ ↪ List Bool} {f : γ → Fin n → Bool}
-    (hf : ∀ i, ComputableInPolyTime (fun x => f x i) eg encBool) :
-    ComputableInPolyTime (fun x => ∑ i : Fin n, if f x i then 0 else 1) eg encUnary :=
-  (ComputableInPolyTime.unary_sum.comp (ComputableInPolyTime.mapConst (List.finRange n)
-    (f := fun x i => if f x i then 0 else 1) fun i _ => by
-      have _ := hf i
-      realize_ppt)).of_enc_eq fun _ => congrArg encUnary (by
-    rw [← List.sum_ofFn, List.ofFn_eq_map]
-    rfl)
-
-private theorem cpt_netStepsLeft (m rounds : ℕ) :
+/-- `syncNetStepsLeft rounds` is computable in polynomial time in unary from `encSyncNetState`. -/
+theorem computable_syncNetStepsLeft (m rounds : ℕ) :
     ComputableInPolyTime (syncNetStepsLeft rounds) (encSyncNetState m) encUnary := by
   have _ : ComputableInPolyTime
       (fun s : SyncNetState (m + 1) (SyncSignedChain (m + 1)) => rounds - s.currentRound)
@@ -1633,10 +1644,10 @@ private theorem cpt_netStepsLeft (m rounds : ℕ) :
       congrArg encUnary (by
         dsimp only [Function.comp_apply]
         split_ifs <;> omega)
-  have _ := cpt_sum_not_bool (eg := encSyncNetState m) (f := SyncNetState.ready)
-    fun i => by realize_ppt
-  have _ := cpt_sum_not_bool (eg := encSyncNetState m) (f := fun s i => (s.pks i).isSome)
-    fun i => by realize_ppt
+  have _ := ComputableInPolyTime.unary_finSum (eg := encSyncNetState m)
+    (f := fun s i => if s.ready i then 0 else 1) fun _ => by realize_ppt
+  have _ := ComputableInPolyTime.unary_finSum (eg := encSyncNetState m)
+    (f := fun s i => if (s.pks i).isSome then 0 else 1) fun _ => by realize_ppt
   realize_ppt [syncNetStepsLeft]
 
 /-- Padding and unpadding between `encRaw` and `encSyncSigPadded` are both computable in polynomial
@@ -1650,7 +1661,8 @@ theorem computable_syncSigPadded_pad_unpad {α : Type} {m : ℕ} (encRaw : α �
         (encSyncSigPadded encRaw getKeys getNet rounds cS dS) ∧
       ComputableInPolyTime (id : α → α)
         (encSyncSigPadded encRaw getKeys getNet rounds cS dS) encRaw := by
-  have hst := ComputableInPolyTime.unary_to_binary.comp ((cpt_netStepsLeft m rounds).comp hn)
+  have hst := ComputableInPolyTime.unary_to_binary.comp
+    ((computable_syncNetStepsLeft m rounds).comp hn)
   have _ : ComputableInPolyTime
       (fun s => syncSigStepFactor (m + 1) ^ syncNetStepsLeft rounds (getNet s)) encRaw encUnary :=
     ((ComputableInPolyTime.binary_boundedTable (fun t => syncSigStepFactor (m + 1) ^ t)
