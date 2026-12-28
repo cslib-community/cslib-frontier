@@ -248,7 +248,7 @@ private theorem sampled_elem_cap {draw : Computational.Sampler}
 /-- Sampled distinguishing advantage under request cost bounds, without steadiness. A corrupted
 server needs no hardness assumption. Honest-server tests use the certified reductions for the
 empty and client-only corruption sets. -/
-theorem close_oprfSampled_of_cost (hgen : IsPPTOn encUnary F.encDesc gen)
+theorem close_oprfSampled_of_oneMoreGapDH_of_cost (hgen : IsPPTOn encUnary F.encDesc gen)
     (hout : ComputableInPolyTime out encUnary encUnary)
     (hA : A.IsPPT (oprfRealNetPort F dd) control)
     (ha : AdversaryRequestCostBounded (oprfRealNetPort F dd) control A)
@@ -305,7 +305,7 @@ theorem oprfSampled_execCut_witness (hgen : IsPPTOn encUnary F.encDesc gen)
   · rintro C Z ⟨hZ, _, hz⟩
     exact ⟨hZ, execCap_oprfSimSampled F dd hgen hout hA ha.requestCostBounded C hz⟩
   · rintro C Z ⟨hZ, hc, hz⟩
-    exact close_oprfSampled_of_cost F dd hgen hout hA ha.requestCostBounded C
+    exact close_oprfSampled_of_oneMoreGapDH_of_cost F dd hgen hout hA ha.requestCostBounded C
       (fun hn => hOM.resolve_right (fun h => hn (h C hc))) hZ hz
 
 /-- The fair-coin protocol emulates the ticketed ideal OPRF into `Profile.execCut` against

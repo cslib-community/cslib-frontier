@@ -1612,8 +1612,8 @@ private example (C : Finset (Fin 2)) :
       (exec func (compSim sim delay) C tester)) :=
   ⟨fun h => delay_not_steady h.2,
     execCap_oprfSimSampled G twoDescDecoder setup_ppt width_pt delay_ppt delay_cost C tester_cost,
-    fun hc => close_oprfSampled_of_cost G twoDescDecoder setup_ppt width_pt delay_ppt delay_cost C
-      (fun h => (h hc).elim) tester_ppt tester_cost⟩
+    fun hc => close_oprfSampled_of_oneMoreGapDH_of_cost G twoDescDecoder setup_ppt width_pt
+      delay_ppt delay_cost C (fun h => (h hc).elim) tester_ppt tester_cost⟩
 
 -- The echo-doubling interaction separates a strict-PPT feedback tester from the source profile.
 private abbrev bits : WordPort (List Bool) (List Bool) :=
