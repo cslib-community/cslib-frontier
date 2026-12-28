@@ -18,33 +18,39 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Bipartite Split-or-Johnson: Quasipolynomial Cost and Permutation Canonicity
+# Bipartite Split-or-Johnson: Choice-Tree Cost and Ambient Relabeling
 
-Completes the canonical (permutation-equivariant) combinatorial core of **Bipartite
-Split-or-Johnson** (Helfgott-Bajpai-Dona, Proposition 5.7; [Babai2017GraphIsomorphism], Section 7,
-with Babai's January 2017 UPCC fix; executable quasipolynomial-time node expansion and
-certification are deferred to the downstream Babai algorithmic track):
+Establishes the intermediate canonical choice-tree specification for `bsoj` under the integer
+threshold `t` and disjoint nonempty cell interface `(V₁, V₂; A)` (liveness, explicit root-to-leaf
+path-count bound, valid reachable leaves, and ambient `Equiv.Perm` equivariance). The full
+Helfgott-Bajpai-Dona Proposition 5.7 endpoint (chosen-output/subgroup construction with index bound
+and relative canonicity over an abstract bipartite graph, together with executable
+quasipolynomial-time node expansion and certification) remains open in `#23324` for the downstream
+Babai algorithmic track; source registration awaits both that bridge and a separate primary-source
+review.
 
-1. **Quasipolynomial multiplicative cost (`bsoj_count_le`)**: unconditionally under `|V₂| ≤ t` and
-   `|V₁| ≤ 2 * t`, `(bsoj t V₁ V₂ A).count ≤ 2 ^ (128 * (Nat.clog 2 t + 2) ^ 2)`.
-2. **Assembled theorem (`bipartite_split_or_johnson`)**: combines `bsoj_valid` and `bsoj_count_le`.
-3. **Exact `Equiv.Perm` canonicity (`bipartite_split_or_johnson_relabel`)**: relabeling the input
-   by `σ : Equiv.Perm α` relabels the choice tree (`ChoiceTree.act σ`) as a literal tree equality,
-   delegating the coherent branch to `cohSoj_relabel` from `Coherent.lean`, with reachability and
-   automorphism corollaries.
+1. **Quasipolynomial root-to-leaf path count (`bsoj_count_le`)**: unconditionally under `|V₂| ≤ t`
+   and `|V₁| ≤ 2 * t`, `(bsoj t V₁ V₂ A).count ≤ 2 ^ (128 * (Nat.clog 2 t + 2) ^ 2)`.
+2. **Intermediate choice-tree theorem (`bipartite_split_or_johnson_choiceTree`)**: combines
+   `bsoj_valid` and `bsoj_count_le` under the disjoint nonempty cell and integer threshold
+   interface.
+3. **Ambient `Equiv.Perm` equivariance (`bipartite_split_or_johnson_relabel`)**: relabeling the
+   input `(V₁, V₂; A)` by `σ : Equiv.Perm α` relabels the choice tree (`ChoiceTree.act σ`) as a
+   literal tree equality, delegating the coherent branch to `cohSoj_relabel` from `Coherent.lean`,
+   with reachability and ambient-automorphism corollaries.
 4. **Non-vacuity and equivariance witnesses**: concrete instances for `Fin 0`, a twin-rich
    bipartite graph on `Fin 4 ⊕ Fin 3` with a nontrivial permutation equivariance witness, and the
    Johnson graph `J(5, 2)` embedded in `JohnsonVertex 5 2 ⊕ Fin 5`.
 
 ## Main definitions and results
 
-* `bsoj_count_le`, `bipartite_split_or_johnson`: quasipolynomial multiplicative cost bound
-  `2 ^ (128 * (Nat.clog 2 t + 2) ^ 2)` and assembled Bipartite Split-or-Johnson theorem.
+* `bsoj_count_le`, `bipartite_split_or_johnson_choiceTree`: explicit root-to-leaf path-count bound
+  `2 ^ (128 * (Nat.clog 2 t + 2) ^ 2)` and assembled choice-tree specification (liveness, path-count
+  bound, and valid reachable leaves).
 * `twinPart_smul`, `bipartite_split_or_johnson_relabel`,
-  `bipartite_split_or_johnson_reach_relabel`, `bipartite_split_or_johnson_act_of_aut`: exact
-  `Equiv.Perm` relabeling canonicity and reachability/automorphism corollaries.
-* `bsoj_cells_subset`, `bsoj_twinPart_of_no_bigDegs`, `bsoj_johnson_of_full`: Johnson-leaf cell
-  containment in `V₂.biUnion id` and immediate termination corollaries.
+  `bipartite_split_or_johnson_reach_relabel`, `bipartite_split_or_johnson_act_of_aut`: ambient
+  `Equiv.Perm` relabeling equivariance and reachability/automorphism corollaries.
+* `bsoj_cells_subset`: Johnson-leaf cell containment in `V₂.biUnion id`.
 
 ## References
 
@@ -59,12 +65,12 @@ certification are deferred to the downstream Babai algorithmic track):
   Modified per Apache-2.0 Section 4(b): reused `DesignLemma.lean`
   (`ColoredPartition.ofColoring_relabel`, `skel1_comp_equiv`, `skel2_comp_equiv`,
   `cls1_comp_equiv`, `designGood_comp_equiv_iff`), `cohSoj_relabel` from `Coherent.lean`,
-  unified polymorphic `relab2` from `ChoiceTree.lean`, `isTwin_comp_equiv_iff`, `wlNat_natural`,
-  `Nat.pow_clog_lt_mul`, and `Multiset.lists_coe`; dropped the unused `t < V₁.card` hypothesis from
-  `bipartite_split_or_johnson`; privatized internal cost and relabeling steps; and added
-  `bsoj_cells_subset`, `bsoj_twinPart_of_no_bigDegs`, `bsoj_johnson_of_full`,
-  reachability/automorphism corollaries, and concrete non-vacuity, Johnson, and equivariance
-  witnesses.
+  unified polymorphic `relab2` from `ChoiceTree.lean`, `Equiv.imageFinset`,
+  `isTwin_comp_equiv_iff`, `wlNat_natural`, `Nat.pow_clog_lt_mul`, and `Multiset.lists_coe`;
+  dropped the unused `t < V₁.card` hypothesis from `bipartite_split_or_johnson_choiceTree`;
+  privatized internal cost, relabeling, and witness-termination helpers; and added
+  `bsoj_cells_subset`, reachability/automorphism corollaries, and concrete non-vacuity, Johnson,
+  and equivariance witnesses.
 * László Babai, *Graph Isomorphism in Quasipolynomial Time*, `arXiv:1512.03547v2` (2016) and
   [Babai2017GraphIsomorphism], Section 7.
 * Harald Andrés Helfgott, Jitendra Bajpai, and Daniele Dona, *Graph isomorphisms in
@@ -301,14 +307,16 @@ theorem bsoj_count_le {t : ℕ} {V₁ : Finset α} {V₂ : Finset (Finset α)}
     _ = 2 ^ ((13 * L + 19) * (2 * L + 1) + 94 * (L + 1) ^ 2) := by rw [← pow_mul, ← pow_add]
     _ ≤ 2 ^ (128 * (L + 2) ^ 2) := Nat.pow_le_pow_right (by norm_num) (by nlinarith)
 
-/-- **Bipartite Split-or-Johnson** (combinatorial core; Helfgott-Bajpai-Dona, Proposition 5.7;
-Babai, Jan 2017 UPCC fix; executable quasipolynomial-time node expansion is deferred to the
-downstream Babai algorithmic track): for any bipartite graph `(V₁, V₂; A)` on nonempty pairwise
-disjoint cells `V₂` with `|V₂| ≤ t`, `|V₁| ≤ 2 * t`, and every twin class of `V₁` having size at
-most `t`, the choice tree `bsoj t V₁ V₂ A` is live, has at most
-`2 ^ (128 * (Nat.clog 2 t + 2) ^ 2)` paths, and every reachable leaf is either an admissible colored
-`t`-partition of `V₁` or a valid cell-based Johnson embedding in `V₁` on more than `t` points. -/
-theorem bipartite_split_or_johnson {t : ℕ} {V₁ : Finset α} {V₂ : Finset (Finset α)}
+/-- Intermediate canonical choice-tree specification for `bsoj`: under the integer threshold `t`
+and disjoint nonempty cell interface `(V₁, V₂; A)` with `|V₂| ≤ t`, `|V₁| ≤ 2 * t`, and every twin
+class of `V₁` having size at most `t`, the choice tree `bsoj t V₁ V₂ A` is live, has at most
+`2 ^ (128 * (Nat.clog 2 t + 2) ^ 2)` root-to-leaf paths, and every reachable leaf satisfies
+`ValidOut V₁ t` (either an admissible colored `t`-partition of `V₁` or a valid cell-based Johnson
+embedding in `V₁` on more than `t` points). Ambient `Equiv.Perm` equivariance is proved separately
+in `bipartite_split_or_johnson_relabel`. The full Helfgott-Bajpai-Dona Proposition 5.7 endpoint
+(chosen-output/subgroup construction with index bound and relative canonicity over an abstract
+bipartite graph) remains open in `#23324` for the downstream Babai algorithmic track. -/
+theorem bipartite_split_or_johnson_choiceTree {t : ℕ} {V₁ : Finset α} {V₂ : Finset (Finset α)}
     {A : α → Finset α → Bool} (hcells : ∀ s ∈ V₂, s.Nonempty)
     (hdisj : ∀ s ∈ V₂, ∀ s' ∈ V₂, s ≠ s' → Disjoint s s') (hv : V₂.card ≤ t)
     (h₁ : V₁.card ≤ 2 * t) (htw : ∀ x ∈ V₁, (bipTwinClass V₁ V₂ A x).card ≤ t) :
@@ -325,31 +333,22 @@ section GenericRelabel
 
 variable {G X : Type*} [Group G] [MulAction G X] [DecidableEq X]
 
-private def smulSubtypeEquiv (g : G) (S : Finset X) : S ≃ ↥(g • S) where
-  toFun u := ⟨g • u.val, smul_mem_smul_finset u.property⟩
-  invFun u := ⟨g⁻¹ • u.val, inv_smul_mem_iff.mpr u.property⟩
-  left_inv u := Subtype.ext (inv_smul_smul g u.val)
-  right_inv u := Subtype.ext (smul_inv_smul g u.val)
+private def smulImageEquiv (g : G) (S : Finset X) : S ≃ ↥(g • S) :=
+  ((MulAction.toPerm g).imageFinset S).trans
+    (Equiv.subtypeEquivRight fun _ => by rw [smul_finset_def]; rfl)
 
-@[local simp] private theorem smulSubtypeEquiv_val (g : G) (S : Finset X) (u : S) :
-    (smulSubtypeEquiv g S u).val = g • u.val := rfl
-
-private theorem map_smulSubtypeEquiv_subtype (g : G) (S : Finset X) (T : Finset S) :
-    (T.map (smulSubtypeEquiv g S).toEmbedding).map (Function.Embedding.subtype _) =
+private theorem map_smulImageEquiv_subtype (g : G) (S : Finset X) (T : Finset S) :
+    (T.map (smulImageEquiv g S).toEmbedding).map (Function.Embedding.subtype _) =
       g • T.map (Function.Embedding.subtype _) := by
-  ext b
-  simp only [mem_map, Equiv.coe_toEmbedding, Function.Embedding.coe_subtype, mem_smul_finset]
-  exact ⟨fun ⟨_, ⟨u, hu, e1⟩, e2⟩ => ⟨u.val, ⟨u, hu, rfl⟩, by rw [← e2, ← e1]; rfl⟩,
-    fun ⟨_, ⟨u, hu, e1⟩, e2⟩ => ⟨smulSubtypeEquiv g S u, ⟨u, hu, rfl⟩, by rw [← e2, ← e1]; rfl⟩⟩
+  rw [map_map, smul_finset_eq_map_toPerm g (T.map _), map_map]
+  exact congrArg T.map (Function.Embedding.ext fun _ => rfl)
 
-private theorem filter_univ_smulSubtypeEquiv (g : G) (S : Finset X) {p : S → Prop}
-    {p' : ↥(g • S) → Prop} [DecidablePred p] [DecidablePred p']
-    (h : ∀ u, p' (smulSubtypeEquiv g S u) ↔ p u) :
-    univ.filter p' = (univ.filter p).map (smulSubtypeEquiv g S).toEmbedding := by
-  ext u'
-  simp only [mem_filter, mem_univ, true_and, mem_map, Equiv.coe_toEmbedding]
-  exact ⟨fun hu => ⟨(smulSubtypeEquiv g S).symm u', by rw [← h]; simpa using hu, by simp⟩,
-    fun ⟨u, hu, e⟩ => e ▸ (h u).mpr hu⟩
+private theorem filter_univ_equiv {γ δ : Type*} [Fintype γ] [Fintype δ] (e : γ ≃ δ)
+    {p : γ → Prop} {p' : δ → Prop} [DecidablePred p] [DecidablePred p']
+    (h : ∀ u, p' (e u) ↔ p u) :
+    univ.filter p' = (univ.filter p).map e.toEmbedding := by
+  rw [← map_univ_equiv e, filter_map]
+  exact congrArg (map e.toEmbedding) (filter_congr fun u _ => h u)
 
 private theorem ite_eq_app {γ : Sort*} {c c' : Prop} [Decidable c] [Decidable c'] (f : γ → γ)
     {a b a' b' : γ} (h : c ↔ c') (ha : c' → a = f a') (hb : ¬ c' → b = f b') :
@@ -439,29 +438,29 @@ private theorem smul_choice_map_inr (σ : Equiv.Perm α) (l : List (Finset α)) 
 
 private theorem daryCol_smul (σ : Equiv.Perm α) (V₂ : Finset (Finset α))
     (H : Finset (Finset (Finset α))) (d : ℕ) (y : Fin d → V₂) :
-    daryCol (σ • V₂) (σ • H) d (⇑(smulSubtypeEquiv σ V₂) ∘ y) = daryCol V₂ H d y := by
+    daryCol (σ • V₂) (σ • H) d (⇑(smulImageEquiv σ V₂) ∘ y) = daryCol V₂ H d y := by
   rw [daryCol_eq, daryCol_eq,
-    show (univ.image fun i => ((⇑(smulSubtypeEquiv σ V₂) ∘ y) i).val) =
+    show (univ.image fun i => ((⇑(smulImageEquiv σ V₂) ∘ y) i).val) =
       σ • univ.image fun i => (y i).val from image_smul_comp σ univ fun i => (y i).val,
     card_smul_finset, card_filter_smul_finset]
   simp only [smul_finset_subset_smul_finset_iff]
 
 private theorem bigTwins_smul (σ : Equiv.Perm α) (V₂ : Finset (Finset α)) {d : ℕ}
     (cd : (Fin d → V₂) → ℕ) (cd' : (Fin d → ↥(σ • V₂)) → ℕ)
-    (hcd : ∀ y, cd' (⇑(smulSubtypeEquiv σ V₂) ∘ y) = cd y) :
+    (hcd : ∀ y, cd' (⇑(smulImageEquiv σ V₂) ∘ y) = cd y) :
     bigTwins (σ • V₂) cd' = σ • bigTwins V₂ cd := by
+  let e := smulImageEquiv σ V₂
   rw [bigTwins_eq, bigTwins_eq]
-  have htw (u w : V₂) :
-      IsTwin cd' (smulSubtypeEquiv σ V₂ u) (smulSubtypeEquiv σ V₂ w) ↔ IsTwin cd u w := by
-    rw [← isTwin_comp_equiv_iff cd' (smulSubtypeEquiv σ V₂),
-      show (fun x : Fin d → V₂ => cd' (⇑(smulSubtypeEquiv σ V₂) ∘ x)) = cd from funext hcd]
-  have hcnt (u : V₂) : (univ.filter fun w => IsTwin cd' (smulSubtypeEquiv σ V₂ u) w).card =
+  have htw (u w : V₂) : IsTwin cd' (e u) (e w) ↔ IsTwin cd u w := by
+    rw [← isTwin_comp_equiv_iff cd' e,
+      show (fun x : Fin d → V₂ => cd' (⇑e ∘ x)) = cd from funext hcd]
+  have hcnt (u : V₂) : (univ.filter fun w => IsTwin cd' (e u) w).card =
       (univ.filter fun w => IsTwin cd u w).card := by
-    rw [← card_map (smulSubtypeEquiv σ V₂).toEmbedding]
-    exact congrArg card (filter_univ_smulSubtypeEquiv σ V₂ (fun w => htw u w))
-  rw [filter_univ_smulSubtypeEquiv σ V₂ (p := fun u : V₂ =>
+    rw [← card_map e.toEmbedding]
+    exact congrArg card (filter_univ_equiv e (fun w => htw u w))
+  rw [filter_univ_equiv e (p := fun u : V₂ =>
       V₂.card < 2 * (univ.filter fun w => IsTwin cd u w).card)
-    (fun u => by rw [hcnt, card_smul_finset]), map_smulSubtypeEquiv_subtype]
+    (fun u => by rw [hcnt, card_smul_finset]), map_smulImageEquiv_subtype]
 
 @[local simp] private theorem pickSide_smul (σ : Equiv.Perm α) (V₁ : Finset α)
     (V₂ S : Finset (Finset α)) (A : α → Finset α → Bool) :
@@ -476,28 +475,29 @@ private theorem bigTwins_smul (σ : Equiv.Perm α) (V₂ : Finset (Finset α)) {
 
 private theorem nodeSet_smul (σ : Equiv.Perm α) (V₂ : Finset (Finset α)) {d : ℕ}
     (W : (Fin d → V₂) → ℕ) (W' : (Fin d → ↥(σ • V₂)) → ℕ)
-    (hW : ∀ y, W' (⇑(smulSubtypeEquiv σ V₂) ∘ y) = W y) (t₂ : ℕ) :
+    (hW : ∀ y, W' (⇑(smulImageEquiv σ V₂) ∘ y) = W y) (t₂ : ℕ) :
     ((listsLt (univ : Finset ↥(σ • V₂)) d).filter (DesignGood W' t₂)).image
         (fun x => (⟨x.map fun u => (.inr u.val : α ⊕ Finset α)⟩ : Choice α)) =
       σ • ((listsLt (univ : Finset V₂) d).filter (DesignGood W t₂)).image
         (fun x => (⟨x.map fun u => (.inr u.val : α ⊕ Finset α)⟩ : Choice α)) := by
+  let e := smulImageEquiv σ V₂
   have hlists : listsLt (univ : Finset ↥(σ • V₂)) d =
-      (listsLt (univ : Finset V₂) d).image (List.map (smulSubtypeEquiv σ V₂)) :=
+      (listsLt (univ : Finset V₂) d).image (List.map e) :=
     Finset.ext fun x' => by
       simp only [mem_listsLt, mem_univ, implies_true, and_true, mem_image]
-      exact ⟨fun h => ⟨x'.map (smulSubtypeEquiv σ V₂).symm, by simpa using h,
-          by rw [List.map_map]; simp⟩, fun ⟨x, hx, e⟩ => e ▸ by simpa using hx⟩
+      exact ⟨fun h => ⟨x'.map e.symm, by simpa using h, by rw [List.map_map]; simp⟩,
+        fun ⟨x, hx, he⟩ => he ▸ by simpa using hx⟩
   rw [hlists, filter_image, image_image, ← image_smul_comp]
   refine congrArg₂ image (funext fun x => Choice.ext (by
       simp only [Function.comp_apply, Choice.smul_entries, List.map_map]
       exact List.map_congr_left fun _ _ => rfl))
     (filter_congr fun x _ => ?_)
-  rw [← designGood_comp_equiv_iff W' t₂ (smulSubtypeEquiv σ V₂) x,
-    show (fun y => W' (⇑(smulSubtypeEquiv σ V₂) ∘ y)) = W from funext hW]
+  rw [← designGood_comp_equiv_iff W' t₂ e x,
+    show (fun y => W' (⇑e ∘ y)) = W from funext hW]
 
 @[local simp] private theorem decodeV₂_smul (σ : Equiv.Perm α) (V₂ : Finset (Finset α))
     (ch : Choice α) :
-    decodeV₂ (σ • V₂) (σ • ch) = (decodeV₂ V₂ ch).map (smulSubtypeEquiv σ V₂) := by
+    decodeV₂ (σ • V₂) (σ • ch) = (decodeV₂ V₂ ch).map (smulImageEquiv σ V₂) := by
   rw [decodeV₂_eq, decodeV₂_eq, choiceCells_smul, List.filterMap_map, List.map_filterMap]
   refine congrArg (List.filterMap · _) (funext fun s => ?_)
   by_cases hs : s ∈ V₂
@@ -524,7 +524,7 @@ private theorem code_smul (σ : Equiv.Perm α) (A : α → Finset α → Bool)
 
 private theorem extCells_smul (σ : Equiv.Perm α) (V₂ : Finset (Finset α)) {Y : V₂ → V₂ → ℕ}
     {Y' : ↥(σ • V₂) → ↥(σ • V₂) → ℕ}
-    (hY : ∀ u v, Y' (smulSubtypeEquiv σ V₂ u) (smulSubtypeEquiv σ V₂ v) = Y u v)
+    (hY : ∀ u v, Y' (smulImageEquiv σ V₂ u) (smulImageEquiv σ V₂ v) = Y u v)
     (s s' : Finset α) : extCells (σ • V₂) Y' (σ • s) (σ • s') = extCells V₂ Y s s' := by
   rw [extCells_eq, extCells_eq]
   by_cases h : s ∈ V₂ ∧ s' ∈ V₂
@@ -650,12 +650,13 @@ private theorem contB_relabel (σ : Equiv.Perm α) (t : ℕ) (V₁ V₁' : Finse
 
 private theorem dlCont_relabel (σ : Equiv.Perm α) (t : ℕ) (V₁ V₁' : Finset α)
     (V₂ : Finset (Finset α)) (A : α → Finset α → Bool) {d : ℕ} (W : (Fin d → V₂) → ℕ)
-    (W' : (Fin d → ↥(σ • V₂)) → ℕ) (hW : ∀ y, W' (⇑(smulSubtypeEquiv σ V₂) ∘ y) = W y)
+    (W' : (Fin d → ↥(σ • V₂)) → ℕ)
+    (hW : ∀ y, W' (⇑(smulImageEquiv σ V₂) ∘ y) = W y)
     {rec rec' : Finset α → Finset (Finset α) → (α → Finset α → Bool) → SplitJohnsonTree α}
     (hrec : ∀ a b c, rec' (σ • a) (σ • b) (relab2 σ c) = (rec a b c).act σ) (x : List V₂) :
-    dlCont t (σ • V₁) (σ • V₁') (σ • V₂) (relab2 σ A) W' rec' (x.map (smulSubtypeEquiv σ V₂)) =
+    dlCont t (σ • V₁) (σ • V₁') (σ • V₂) (relab2 σ A) W' rec' (x.map (smulImageEquiv σ V₂)) =
       (dlCont t V₁ V₁' V₂ A W rec x).act σ := by
-  let e := smulSubtypeEquiv σ V₂
+  let e := smulImageEquiv σ V₂
   have hrc := shrink_smul σ V₂ hrec
   have hWfun : (fun y => W' (⇑e ∘ y)) = W := funext hW
   have hcls (u : V₂) : (cls1 W' (x.map e) (e u)).card = (cls1 W x u).card := by
@@ -673,7 +674,7 @@ private theorem dlCont_relabel (σ : Equiv.Perm α) (t : ℕ) (V₁ V₁' : Fins
       (selThird univ (skel1 W x)).map e.toEmbedding by
     rw [← selThird_map univ (skel1 W x) (skel1 W' (x.map e)) e.toEmbedding fun u => by
         rw [Equiv.coe_toEmbedding, ← skel1_comp_equiv W' e x u, hWfun], map_univ_equiv],
-    map_smulSubtypeEquiv_subtype, pickSide_smul, ← smul_finset_sdiff, hrc, withPiece_act]
+    map_smulImageEquiv_subtype, pickSide_smul, ← smul_finset_sdiff, hrc, withPiece_act]
 
 private theorem bstep_relabel (σ : Equiv.Perm α) (t : ℕ) (V₁ : Finset α) (V₂ : Finset (Finset α))
     (A : α → Finset α → Bool)
@@ -715,7 +716,7 @@ private theorem bstep_relabel (σ : Equiv.Perm α) (t : ℕ) (V₁ : Finset α) 
         simp only [smul_finset_nonempty]
         split_ifs
         · rw [pickSide_smul, ← smul_finset_sdiff, hrec, withPiece_act]
-        · let e := smulSubtypeEquiv σ V₂
+        · let e := smulImageEquiv σ V₂
           have hW (y : Fin d → V₂) := (wlNat_natural e (daryCol (σ • V₂) (σ • H) d) y).symm.trans
             (congrArg (fun f => wlNat f y) (funext hcd))
           simp only [ChoiceTree.act_node]
@@ -743,7 +744,10 @@ theorem bipartite_split_or_johnson_reach_relabel (σ : Equiv.Perm α) (t : ℕ) 
     (bsoj t (σ • V₁) (σ • V₂) (relab2 σ A)).Reach (σ • o) ↔ (bsoj t V₁ V₂ A).Reach o := by
   rw [bipartite_split_or_johnson_relabel, ChoiceTree.reach_act]
 
-/-- Automorphisms of the bipartite graph `(V₁, V₂; A)` fix the choice tree `bsoj t V₁ V₂ A`. -/
+/-- Ambient permutations fixing `V₁`, `V₂`, and the entire ambient adjacency function
+`A : α → Finset α → Bool` fix the choice tree `bsoj t V₁ V₂ A`. Here `hA : relab2 σ A = A` assumes
+preservation of `A` on all of `α × Finset α`, not merely on `V₁ × V₂`, because `CellJohnson`
+records store `embed` on ambient vertices as well. -/
 theorem bipartite_split_or_johnson_act_of_aut {σ : Equiv.Perm α} {t : ℕ} {V₁ : Finset α}
     {V₂ : Finset (Finset α)} {A : α → Finset α → Bool} (h₁ : σ • V₁ = V₁) (h₂ : σ • V₂ = V₂)
     (hA : relab2 σ A = A) : (bsoj t V₁ V₂ A).act σ = bsoj t V₁ V₂ A := by
@@ -751,7 +755,7 @@ theorem bipartite_split_or_johnson_act_of_aut {σ : Equiv.Perm α} {t : ℕ} {V�
 
 end StepRelabel
 
-/-! ### Cell containment and immediate termination corollaries -/
+/-! ### Cell containment and termination helpers -/
 
 section Corollaries
 
@@ -864,14 +868,14 @@ theorem bsoj_cells_subset (t : ℕ) (V₁ : Finset α) (V₂ : Finset (Finset α
     · rintro _ ⟨⟩
 
 /-- When `bigDegs t V₁ V₂ A = ∅`, `bsoj` terminates immediately with `twinPart V₁ V₂ A`. -/
-theorem bsoj_twinPart_of_no_bigDegs {t : ℕ} {V₁ : Finset α} {V₂ : Finset (Finset α)}
+private theorem bsoj_twinPart_of_no_bigDegs {t : ℕ} {V₁ : Finset α} {V₂ : Finset (Finset α)}
     {A : α → Finset α → Bool} (h : bigDegs t V₁ V₂ A = ∅) :
     bsoj t V₁ V₂ A = .leaf (some (.inl (twinPart V₁ V₂ A))) := by
   rw [bsoj_eq, bstep_eq, dite_eq_right (not_nonempty_iff_eq_empty.mpr h)]
 
 /-- When the least large degree `d₁` hits `|V₂|.choose (sOf |V₂| d₁)`, `bsoj` terminates
-immediately with the embedded Johnson scheme on `tfDeg V₁ V₂ A d₁`. -/
-theorem bsoj_johnson_of_full {t : ℕ} {V₁ : Finset α} {V₂ : Finset (Finset α)}
+immediately with the raw `CellJohnson` branch leaf on `tfDeg V₁ V₂ A d₁`. -/
+private theorem bsoj_johnson_of_full {t : ℕ} {V₁ : Finset α} {V₂ : Finset (Finset α)}
     {A : α → Finset α → Bool} (h : (bigDegs t V₁ V₂ A).Nonempty)
     (hJ : (tfDeg V₁ V₂ A ((bigDegs t V₁ V₂ A).min' h)).card =
       V₂.card.choose (sOf V₂.card ((bigDegs t V₁ V₂ A).min' h))) :
@@ -896,7 +900,7 @@ private example :
     (bsoj 0 V₁ V₂ A).Live ∧ (bsoj 0 V₁ V₂ A).count = 1 ∧
       (bsoj 0 V₁ V₂ A).AllLeaves (ValidOut V₁ 0) := by
   intro V₁ V₂ A
-  have hmain := bipartite_split_or_johnson (t := 0) (V₁ := V₁) (V₂ := V₂) (A := A)
+  have hmain := bipartite_split_or_johnson_choiceTree (t := 0) (V₁ := V₁) (V₂ := V₂) (A := A)
     (by simp [V₂]) (by simp [V₂]) (by simp [V₂]) (by simp [V₁]) (by simp [V₁])
   have hcnt : (bsoj 0 V₁ V₂ A).count = 1 := by
     rw [bsoj_twinPart_of_no_bigDegs (by ext d; simp [V₁])]
@@ -912,7 +916,7 @@ private example :
     (bsoj 1 V₁ V₂ A).Live ∧ (bsoj 1 V₁ V₂ A).count ≤ 2 ^ (128 * (Nat.clog 2 1 + 2) ^ 2) ∧
       (bsoj 1 V₁ V₂ A).AllLeaves (ValidOut V₁ 1) := by
   intro V₁ V₂ A
-  refine bipartite_split_or_johnson (t := 1) (V₁ := V₁) (V₂ := V₂) (A := A)
+  refine bipartite_split_or_johnson_choiceTree (t := 1) (V₁ := V₁) (V₂ := V₂) (A := A)
     (by simp [V₂]) (by simp [V₂]) (by decide) (by decide) fun x hx => ?_
   obtain ⟨i, _, rfl⟩ := mem_map.mp hx
   have htw : bipTwinClass V₁ V₂ A (.inl i) = {.inl i} := by
@@ -963,7 +967,7 @@ private example :
       omega
     rw [hemp, card_empty] at hcard
     omega
-  have hmain := bipartite_split_or_johnson (t := 3) (V₁ := V₁) (V₂ := V₂) (A := A)
+  have hmain := bipartite_split_or_johnson_choiceTree (t := 3) (V₁ := V₁) (V₂ := V₂) (A := A)
     (fun _ ha => by obtain ⟨_, _, rfl⟩ := mem_image.mp ha; exact singleton_nonempty _)
     (fun _ ha _ hb hne => by
       obtain ⟨_, _, rfl⟩ := mem_image.mp ha
@@ -1026,7 +1030,7 @@ private example :
     rw [show (bigDegs 6 V₁ V₂ A).min' hne = 2 by simp [hbig], htf, hcardV₁, hcardV₂, sOf_eq]
     decide
   have heq := bsoj_johnson_of_full hne hJ
-  have hval := (bipartite_split_or_johnson (t := 6) (V₁ := V₁) (V₂ := V₂) (A := A)
+  have hval := (bipartite_split_or_johnson_choiceTree (t := 6) (V₁ := V₁) (V₂ := V₂) (A := A)
     (fun _ ha => let ⟨_, _, e⟩ := mem_image.mp ha
       e ▸ singleton_nonempty _)
     (fun _ ha _ hb hne => by

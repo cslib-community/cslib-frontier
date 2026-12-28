@@ -31,12 +31,13 @@ import Mathlib.Tactic.Ring
 /-!
 # Bipartite Split-or-Johnson: Procedure and Validity
 
-Defines **Bipartite Split-or-Johnson** (`bsoj`, Helfgott-Bajpai-Dona, Proposition 5.7;
-[Babai2017GraphIsomorphism], with Babai's January 2017 UPCC fix via `cohSoj`) and proves liveness
-and leaf validity (`bsoj_valid`). Cell containment (`bsoj_cells_subset`), immediate termination
-corollaries (`bsoj_twinPart_of_no_bigDegs`, `bsoj_johnson_of_full`), the quasipolynomial
-path-count bound, exact `Equiv.Perm` relabeling canonicity, and the assembled
-`bipartite_split_or_johnson` theorem live in `BipartiteRelabel.lean`.
+Defines the canonical choice-tree procedure for **Bipartite Split-or-Johnson** (`bsoj`, following
+the combinatorial core of Helfgott-Bajpai-Dona, Proposition 5.7, and [Babai2017GraphIsomorphism]
+with Babai's January 2017 UPCC fix via `cohSoj`) and proves liveness and leaf validity
+(`bsoj_valid`). Cell containment (`bsoj_cells_subset`), the quasipolynomial root-to-leaf
+path-count bound (`bsoj_count_le`), ambient `Equiv.Perm` relabeling equivariance, and the
+assembled choice-tree theorem `bipartite_split_or_johnson_choiceTree` live in
+`BipartiteRelabel.lean`.
 
 ## Implementation note
 
@@ -469,10 +470,8 @@ noncomputable def cohOn [DecidableEq α] (S : Finset (α ⊕ Finset α))
 theorem cohOn_smul [DecidableEq α] (σ : Equiv.Perm α) (SQ : Finset (α ⊕ Finset α))
     {c₀ c₀' : α ⊕ Finset α → α ⊕ Finset α → ℕ} (hc : ∀ a b, c₀' (σ • a) (σ • b) = c₀ a b)
     (a b : α ⊕ Finset α) : cohOn (σ • SQ) c₀' (σ • a) (σ • b) = cohOn SQ c₀ a b := by
-  let e : SQ ≃ ↥(σ • SQ) :=
-    ⟨fun u => ⟨σ • u.val, smul_mem_smul_finset u.property⟩,
-     fun u => ⟨σ⁻¹ • u.val, inv_smul_mem_iff.mpr u.property⟩,
-     fun u => Subtype.ext (inv_smul_smul σ u.val), fun u => Subtype.ext (smul_inv_smul σ u.val)⟩
+  let e : SQ ≃ ↥(σ • SQ) := ((MulAction.toPerm σ).imageFinset SQ).trans
+    (Equiv.subtypeEquivRight fun _ => by rw [smul_finset_def]; rfl)
   unfold cohOn
   by_cases h : a ∈ SQ ∧ b ∈ SQ
   · rw [dite_eq_left ⟨smul_mem_smul_finset h.1, smul_mem_smul_finset h.2⟩, dite_eq_left h]
