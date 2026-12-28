@@ -797,6 +797,11 @@ register_result "stnu-possibility-of-failure" where
   corollaries := [
     Cslib.Algorithms.TemporalNetworks.STNU.IsDynamic.exists_extension
   ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Fable 5.2), 2026-12-28, at commit a798a7726efedeb033d35ea6e17e6a6e409ad341, recorded \
+    on #24088 \
+    (https://github.com/cslib-community/cslib-frontier/pull/24088#issuecomment-8165283276)."
   scope := "Finitely many time-points, positive least durations, distinct contingent time-points \
     for distinct links, and times in any linearly ordered commutative group, for delayed and for \
     instantaneous reaction. The strategies are dynamic on all positive durations, not only on \
