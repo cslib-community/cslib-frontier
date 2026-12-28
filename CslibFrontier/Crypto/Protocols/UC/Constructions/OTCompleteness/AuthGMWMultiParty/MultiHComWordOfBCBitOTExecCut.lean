@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComWordOfBCBitOT
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
 
 /-!
@@ -75,8 +76,6 @@ All declarations below live in `Cslib.Crypto.Protocols.UC`.
   `multiHComWordOfBCBitOT_execCut_admissible_witness_of_syncAbort`,
   `multiHComWordOfBCBitOT_emulatesOn_execCut_admissible_of_syncAbort`: asymptotic witnesses and
   emulation into the execution-capped target.
-* `isPPT_ideal_exec_fMultiHComWord_compSim_of_cost`: strict-PPT output law of the untruncated ideal
-  execution for an arbitrary simulator, shared with `MultiHComWordOfDolevStrongBitOTExecCut`.
 * `isPPT_ideal_exec_multiHComWordOfBCBitOT_of_cost`,
   `isPPT_real_exec_multiHComWordOfBCBitOT_of_cost`: strict-PPT output laws of the untruncated ideal
   and real executions.
@@ -135,11 +134,9 @@ theorem execCap_multiHComWordProtocolOfBCBitOT_of_cost (n : ℕ) [NeZero n] {cap
     (hcost : HasPolyRequestCost (multiHComPartyPort n) control Z) :
     Computational.ExecCap (multiHComPartyPort n) (multiHComOfBCBitOTCompNetPort n) control
       (multiHComWordProtocolOfBCBitOT n cap) A C Z :=
-  ⟨(hA.liftAdversary (party := multiHComPartyPort n)).replyCapOn_of_cost C Z hcost,
-    ((multiHComWordProtocolOfBCBitOT_isPPT n hcap).corruptRouter
-      (WordPort.computable_partyIndex (multiHComIn n))).replyCapOn_of_cost C _
-      (hasPolyRequestCost_absorbAdversary (multiHComPartyPort n)
-        (multiHComOfBCBitOTRealNetPort n) control hcostA C Z hcost)⟩
+  Computational.execCap_of_cost (multiHComPartyPort n) (multiHComOfBCBitOTCompNetPort n) control
+    (WordPort.computable_partyIndex (multiHComIn n))
+    (multiHComWordProtocolOfBCBitOT_isPPT n hcap) hA hcostA C Z hcost
 
 /-! ### Emulation into the execution-capped target -/
 
@@ -238,36 +235,6 @@ theorem multiHComWordOfBCBitOT_emulatesOn_execCut_admissible_of_syncAbort (n : �
 
 /-! ### Strict-PPT output laws of the untruncated executions -/
 
-/-- One uniform closed strict-PPT machine in `(1^κ, z)` realizes the output law of the untruncated
-ideal execution of `fMultiHComWord n cap` with `compSim S A` (#10521), for every corruption set,
-when the simulator `S` and the adversary `A` are strict PPT and `AdversaryRequestCostBounded` and
-the strict-PPT environment has polynomially bounded request cost. The composed adversary
-`compSim S A` need not be strict PPT: `A` is absorbed into the environment. -/
-theorem isPPT_ideal_exec_fMultiHComWord_compSim_of_cost (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
-    (hcap : ComputableInPolyTime cap encUnary encNat) {NetQ NetR Q R : Type}
-    {net : WordPort (RoutedNetQ n (MultiHComInput n) NetQ) (RoutedNetR (MultiHComOutput n) NetR)}
-    {control : WordPort Q R}
-    {S : ExecAdversary n (MultiHComInput n) (MultiHComOutput n) (MultiHComBackdoor n)
-      (Option (MultiHComOutput n)) (RoutedNetQ n (MultiHComInput n) NetQ)
-      (RoutedNetR (MultiHComOutput n) NetR)}
-    (hS : S.IsPPT (multiHComIdealNetPort n) net)
-    (hcostS : AdversaryRequestCostBounded (multiHComIdealNetPort n) net S)
-    {A : ExecAdversary n (MultiHComInput n) (MultiHComOutput n) NetQ NetR Q R}
-    (hA : A.IsPPT net control) (hcostA : AdversaryRequestCostBounded net control A)
-    (C : Finset (Fin n)) {Z : Environment n (MultiHComInput n) (MultiHComOutput n) Q R}
-    (hZ : Z.IsPPT (multiHComPartyPort n) control)
-    (hcost : HasPolyRequestCost (multiHComPartyPort n) control Z) :
-    IsPPT encBool (fun κ z =>
-      exec (fMultiHComWord n cap).toProtocol (compSim S A) C Z κ z) := by
-  have hcaps := execCap_fMultiHComWord_of_cost n cap hS hcostS C (absorbAdversary C A Z)
-    (hasPolyRequestCost_absorbAdversary (multiHComPartyPort n) net control hcostA C Z hcost)
-  simp only [exec_compSim]
-  exact isPPT_exec_of_reachable (WordPort.computable_partyIndex (multiHComIn n))
-    (fMultiHComWord_isPPT n hcap).toProtocol hS
-    (hZ.absorbAdversary_of_reachable hA C
-      ((hA.liftAdversary (party := multiHComPartyPort n)).replyCapOn_of_cost C Z hcost))
-    C hcaps.1 hcaps.2
-
 /-- For an `AdversaryRequestCostBounded` strict-PPT adversary `A` and a strict-PPT environment of
 polynomially bounded request cost, one uniform closed strict-PPT machine in `(1^κ, z)` realizes the
 output law of the untruncated ideal execution of `fMultiHComWord n cap` with
@@ -303,9 +270,8 @@ theorem isPPT_real_exec_multiHComWordOfBCBitOT_of_cost (n : ℕ) [NeZero n] {cap
     (hZ : Z.IsPPT (multiHComPartyPort n) control)
     (hcost : HasPolyRequestCost (multiHComPartyPort n) control Z) :
     IsPPT encBool (fun κ z => exec (multiHComWordProtocolOfBCBitOT n cap) A C Z κ z) :=
-  have hcaps := execCap_multiHComWordProtocolOfBCBitOT_of_cost n hcap hA hcostA C Z hcost
-  isPPT_exec_of_reachable (WordPort.computable_partyIndex (multiHComIn n))
-    (multiHComWordProtocolOfBCBitOT_isPPT n hcap) hA hZ C hcaps.1 hcaps.2
+  isPPT_exec_of_cost (WordPort.computable_partyIndex (multiHComIn n))
+    (multiHComWordProtocolOfBCBitOT_isPPT n hcap) hA hcostA C hZ hcost
 
 end Cslib.Crypto.Protocols.UC
 
