@@ -509,7 +509,7 @@ private theorem dpStep_foldl_le_of_mem [AddCommMonoid W] [LinearOrder W] (G : Ar
 omit [DecidableEq V] in
 /-- Labels that are nonpositive and relax every arc at each round bound the weights of
 walks with at most as many arcs. This applies to both synchronous and in-place passes. -/
-theorem IsWalk.labels_le_walkWeight [AddCommMonoid W] [LinearOrder W] [IsOrderedAddMonoid W]
+theorem IsWalk.labels_le_walkWeight [AddCommMonoid W] [Preorder W] [IsOrderedAddMonoid W]
     {G : ArcGraph V E W} {p : E → Prop} {u v : V} {l : List E} (hw : G.IsWalk p u v l)
     (d : ℕ → V → W) (h₀ : ∀ k x, d k x ≤ 0)
     (hstep : ∀ k a, p a → d (k + 1) (G.dst a) ≤ d k (G.src a) + G.weight a)

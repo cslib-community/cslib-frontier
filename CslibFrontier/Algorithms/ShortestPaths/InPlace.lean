@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.ShortestPaths.Potential
 public import Mathlib.Algebra.Order.Ring.Int
+import Mathlib.Order.Iterate
 import Mathlib.Tactic.Ring
 
 /-!
@@ -71,10 +72,8 @@ theorem relaxPass_le (A : List (V × V × W)) (h : V → W) (v : V) :
   | cons a A ih => exact (ih _).trans (relaxArc_le h a v)
 
 theorem relaxPass_iterate_nonpos (A : List (V × V × W)) (k : ℕ) (v : V) :
-    (relaxPass A)^[k] 0 v ≤ 0 := by
-  induction k with
-  | zero => simp
-  | succ k ih => rw [Function.iterate_succ_apply']; exact (relaxPass_le A _ v).trans ih
+    (relaxPass A)^[k] 0 v ≤ 0 :=
+  Function.iterate_le_id_of_le_id (relaxPass_le A) k 0 v
 
 private theorem exists_walk (A : List (V × V × W)) (k : ℕ) (v : V) :
     ∃ u l, tripleGraph.IsWalk (· ∈ A) u v l ∧ tripleGraph.walkWeight l = (relaxPass A)^[k] 0 v := by
@@ -137,7 +136,7 @@ section IntegerBounds
 
 variable {A : List (V × V × ℤ)} {h : V → ℤ}
 
-/-- A pass lowers the values by at most `W` for each arc. -/
+/-- A pass decreases a common lower bound on all labels by at most `W` per arc. -/
 theorem sub_le_relaxPass {W : ℕ} (hW : ∀ {p q c}, (p, q, c) ∈ A → -(W : ℤ) ≤ c) {b : ℤ}
     (hb : ∀ p, b ≤ h p) (p : V) : b - A.length * W ≤ relaxPass A h p := by
   induction A generalizing h b with
