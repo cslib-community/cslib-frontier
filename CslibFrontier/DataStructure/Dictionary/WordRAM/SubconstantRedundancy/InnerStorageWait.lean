@@ -17,6 +17,7 @@ public import CslibFrontier.DataStructure.Memory.TripleFrame
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.SwarOnes
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.WramOmega
 
@@ -113,42 +114,6 @@ theorem swarEqMask_eq_sum {fpBits m q word : ℕ}
   · simp only [hgt.ne', ↓reduceIte, zero_mul, not_lt.mpr hgt.le,
       not_lt.mpr (Nat.succ_le_of_lt hgt), add_zero]
 
-private theorem xor_sub_one_shiftRight_one (k r : ℕ) :
-    ((2 ^ k + 2 ^ (k + 1) * r) ^^^ (2 ^ k + 2 ^ (k + 1) * r - 1)) >>> 1 = 2 ^ k - 1 := by
-  have h1 : 2 ^ k < 2 ^ (k + 1) := Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self k)
-  have h2 : 2 ^ k - 1 < 2 ^ (k + 1) := (Nat.sub_le _ _).trans_lt h1
-  refine Nat.eq_of_testBit_eq fun i => ?_
-  rw [Nat.testBit_shiftRight, Nat.testBit_xor, Nat.add_comm (2 ^ k),
-    Nat.add_sub_assoc (Nat.two_pow_pos k), Nat.testBit_two_pow_sub_one,
-    Nat.testBit_two_pow_mul_add _ h1, Nat.testBit_two_pow_mul_add _ h2]
-  by_cases hi : i < k
-  · rw [ite_eq_left (by omega), ite_eq_left (by omega), Nat.testBit_two_pow,
-      Nat.testBit_two_pow_sub_one, decide_eq_true hi]
-    rcases Nat.lt_or_eq_of_le (by omega : 1 + i ≤ k) with hlt' | heq
-    · simp only [hlt', decide_true, hlt'.ne', decide_false, Bool.false_xor]
-    · simp only [heq, decide_true, lt_self_iff_false, decide_false, Bool.true_xor, Bool.not_false]
-  · rw [ite_eq_right (by omega), ite_eq_right (by omega), Bool.xor_self, decide_eq_false hi]
-
-private theorem swarEqMask_decomp_of_min {fpBits m q word j₀ : ℕ}
-    (hq : q < 2 ^ fpBits) (hkw : word < 2 ^ (m * (fpBits + 2)))
-    (hlanes : ∀ j < m, laneGet (fpBits + 2) word j < 2 ^ fpBits)
-    (hj₀ : j₀ < m) (hmatch : laneGet (fpBits + 2) word j₀ = q)
-    (hmin : ∀ j < j₀, laneGet (fpBits + 2) word j ≠ q) :
-    ∃ r, swarEqMask fpBits m q word =
-      2 ^ (j₀ * (fpBits + 2)) + 2 ^ (j₀ * (fpBits + 2) + 1) * r := by
-  set W := fpBits + 2
-  rw [swarEqMask_eq_sum hq hkw hlanes, ← sum_range_add_sum_Ico _ hj₀.le,
-    sum_eq_zero fun j hj => by rw [ite_eq_right (hmin j (mem_range.mp hj)), zero_mul],
-    zero_add, sum_eq_sum_Ico_succ_bot hj₀, ite_eq_left hmatch, one_mul]
-  refine ⟨∑ j ∈ Ico (j₀ + 1) m,
-      (if laneGet W word j = q then 1 else 0) * 2 ^ (j * W - (j₀ * W + 1)), ?_⟩
-  rw [mul_sum]
-  refine congrArg _ (sum_congr rfl fun j hj => ?_)
-  have hge : j₀ * W + 1 ≤ j * W := by
-    have := Nat.add_one_mul j₀ W ▸ Nat.mul_le_mul_right W (mem_Ico.mp hj).1
-    omega
-  rw [← mul_assoc, mul_comm (2 ^ (j₀ * W + 1)), mul_assoc, ← Nat.pow_add, Nat.add_sub_cancel' hge]
-
 /-- **Lowest-match specification of `swarFindEq`**: without requiring lane uniqueness,
 `swarFindEq` returns `(1, j₀)` for the least matching lane `j₀ < m`, and `(0, 0)` when no lane
 `< m` equals `q`. -/
@@ -162,9 +127,9 @@ theorem swarFindEq_min_spec {fpBits m q word : ℕ}
     ((∀ j < m, laneGet (fpBits + 2) word j ≠ q) →
       swarFindEq fpBits m q word = (0, 0)) := by
   set W := fpBits + 2
+  have heqm_sum := swarEqMask_eq_sum hq hkw hlanes
   refine ⟨fun j₀ hj₀ hmatch hmin => ?_, fun hnone => ?_⟩
-  · obtain ⟨r, heqm⟩ := swarEqMask_decomp_of_min hq hkw hlanes hj₀ hmatch hmin
-    have hW : 1 ≤ W := by omega
+  · have hW : 1 ≤ W := by omega
     have h2W : 1 < 2 ^ W := Nat.one_lt_two_pow (by omega)
     have hones_lane (k : ℕ) : laneGet W (swarOnes W j₀) k = if k < j₀ then 1 else 0 := by
       have hf1 : swarOnes W j₀ = ∑ j ∈ range j₀, 1 * 2 ^ (j * W) :=
@@ -178,16 +143,38 @@ theorem swarFindEq_min_spec {fpBits m q word : ℕ}
           omega),
         sum_congr rfl fun k hk => by rw [hones_lane k, ite_eq_left (mem_range.mp hk)]]
       simp only [sum_const, card_range, smul_eq_mul, mul_one]
-    have heqm_pos : 0 < swarEqMask fpBits m q word := heqm ▸ Nat.add_pos_left (Nat.two_pow_pos _) _
+    have heqm_lane (j : ℕ) :
+        laneGet W (swarEqMask fpBits m q word) j =
+          if j < m then (if laneGet W word j = q then 1 else 0) else 0 := by
+      rw [heqm_sum, laneGet_sum_mul_pow fun _ _ => by split_ifs <;> omega]
+    have hbit_j0 : (swarEqMask fpBits m q word).testBit (j₀ * W) = true := by
+      have h : (laneGet W (swarEqMask fpBits m q word) j₀).testBit 0 = true := by
+        rw [heqm_lane j₀, ite_eq_left hj₀, ite_eq_left hmatch]
+        decide
+      simpa only [testBit_laneGet, show 0 < W by omega, decide_true, Bool.true_and,
+        Nat.add_zero] using h
+    have hbit_low : ∀ l < j₀ * W, (swarEqMask fpBits m q word).testBit l = false := fun l hl => by
+      have hq_lt : l / W < j₀ := (Nat.div_lt_iff_lt_mul (by omega)).mpr hl
+      have h0 : laneGet W (swarEqMask fpBits m q word) (l / W) = 0 := by
+        rw [heqm_lane, ite_eq_left (hq_lt.trans hj₀), ite_eq_right (hmin _ hq_lt)]
+      have h := congrArg (·.testBit (l % W)) h0
+      simpa only [testBit_laneGet, Nat.mod_lt l (by omega : 0 < W), decide_true, Bool.true_and,
+        Nat.mul_comm _ W, Nat.div_add_mod, Nat.zero_testBit] using h
+    have heqm_ne : swarEqMask fpBits m q word ≠ 0 := fun h0 => by simp [h0] at hbit_j0
+    have hlowMask : ((swarEqMask fpBits m q word) ^^^ (swarEqMask fpBits m q word - 1)) >>> 1 =
+        2 ^ (j₀ * W) - 1 := by
+      rw [Cslib.ForMathlib.Nat.xor_sub_one_of_lowest_one hbit_j0 hbit_low,
+        Nat.shiftRight_eq_div_pow, Nat.pow_one, Nat.pow_succ]
+      have := Nat.one_le_two_pow (n := j₀ * W)
+      omega
     dsimp only [swarFindEq]
-    rw [ite_eq_right (by omega : m ≠ 0), ite_eq_right heqm_pos.ne', heqm,
-      xor_sub_one_shiftRight_one]
+    rw [ite_eq_right (by omega : m ≠ 0), ite_eq_right heqm_ne, hlowMask]
     exact Prod.ext rfl hrank_j0
   · dsimp only [swarFindEq]
     by_cases hm0 : m = 0
     · rw [ite_eq_left hm0]
     · have hsum0 : swarEqMask fpBits m q word = 0 :=
-        (swarEqMask_eq_sum hq hkw hlanes).trans
+        heqm_sum.trans
           (sum_eq_zero fun j hj => by rw [ite_eq_right (hnone j (mem_range.mp hj)), zero_mul])
       rw [ite_eq_right hm0, hsum0, ite_eq_left rfl]
 
@@ -274,7 +261,7 @@ theorem memoryCost_swarFindEqGenProg (d : SwarFindEqArgs) (s : Memory.State) :
 
 /-- Safety precondition for `swarFindEqGenProg`. -/
 @[expose] def SwarFindEqPre (w : ℕ) (d : SwarFindEqArgs) (_ : Memory.State) : Prop :=
-  d.m ≤ 2 ^ (d.fpBits + 2) ∧ 2 * d.m * (d.fpBits + 2) ≤ w ∧ d.q < 2 ^ d.fpBits ∧
+  2 * d.m * (d.fpBits + 2) ≤ w ∧ d.q < 2 ^ d.fpBits ∧
     d.word < 2 ^ (d.m * (d.fpBits + 2)) ∧
     (∀ j < d.m, laneGet (d.fpBits + 2) d.word j < 2 ^ d.fpBits)
 
@@ -340,7 +327,7 @@ theorem realizesBounded_swarFindEqGen :
   realize
   all_goals
     clear hwords
-    obtain ⟨_, hmW, hq1, hword, hlanes⟩ := h
+    obtain ⟨hmW, hq1, hword, hlanes⟩ := h
     have hm_pos : 0 < d.m := by omega
     obtain ⟨hmW_lt, hW_lt, htop_lt, h1_lt, hmsk_ne, honesM_w, hadd0, hle01, hmul1, hmono,
       hlt1_w, hxor_w, hlow_w, hprod_w, hout_w⟩ := swarFindEq_word_bounds hm_pos hmW hq1 hword hlanes
@@ -854,10 +841,7 @@ private theorem wait_key_swarPre {w k : ℕ} {e : WaitListEnv}
   have h2m_le : 2 * wl.entries.length * (e.idCurBits + 2 + 2) ≤ e.w :=
     (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 2
       (wl.len_le.trans (Nat.le_succ _)))).trans hrep.two_cap_keys_le_w
-  have hm_pow : wl.entries.length ≤ 2 ^ (e.idCurBits + 2 + 2) :=
-    (wl.card_dom.symm.trans_le ((Finset.card_le_univ _).trans_eq (Fintype.card_fin _))).trans
-      (Nat.pow_le_pow_right Nat.two_pos (by omega))
-  exact ⟨⟨hm_pow, h2m_le, hk1_lt, hrep.keys_lt, wait_key_lanes_lt hrep⟩,
+  exact ⟨⟨h2m_le, hk1_lt, hrep.keys_lt, wait_key_lanes_lt hrep⟩,
     hk1_lt.trans_le (Nat.pow_le_pow_right Nat.two_pos (by omega : e.idCurBits + 2 ≤ e.w))⟩
 
 private theorem realizesBounded_waitFindGen :
@@ -1005,9 +989,7 @@ def waitPushGenProg : (WaitListEnv × (ℕ × ℕ)) → Memory.Prog Unit
   | (e, (k, prev)), s =>
     ∃ (totalBits : ℕ) (wl : WaitingList e.idCurBits e.idPrevBits e.cap),
       e.w = w ∧ k < 2 ^ e.idCurBits ∧ prev < 2 ^ e.idPrevBits ∧
-      wl.entries.length + 1 ≤ e.cap ∧
-      (∀ hk : k < 2 ^ e.idCurBits, ⟨k, hk⟩ ∉ wl.dom) ∧
-      WaitingListRep e wl s.mem ∧
+      wl.entries.length + 1 ≤ e.cap ∧ WaitingListRep e wl s.mem ∧
       e.waitBitOff + waitSliceBits e < totalBits ∧ Fits w totalBits ∧
       e.streamBase + packedWords totalBits 1 w ≤ s.frontier
 
@@ -1076,7 +1058,7 @@ theorem realizesBounded_waitPushGen :
     realizesBounded_waitWrite3]
   all_goals
     rcases d with ⟨e, k, prev⟩
-    obtain ⟨totalBits, wl, rfl, hk_lt, hp_lt, hlen1, _, hrep, hbd, hfit_tb, hfr⟩ := h
+    obtain ⟨totalBits, wl, rfl, hk_lt, hp_lt, hlen1, hrep, hbd, hfit_tb, hfr⟩ := h
     obtain ⟨hic4_lt, hww, hbc, hbk, hbv, hko, hvo, hkb_f, hvb_f, _, hic4_f, hk_s_lt, _⟩ :=
       wait_read_bounds rfl hrep hbd hfit_tb hfr
     have hk1_lt : k + 1 < 2 ^ (e.idCurBits + 4) := by
@@ -1366,8 +1348,8 @@ private example :
   have hdom : (1 : Fin 4) ∉ wl0.dom := WaitingList.dom_empty ▸ Finset.notMem_empty _
   have hft := waitPush_framedTriple (w := 64) (totalBits := 32) (e := sampleWaitEnv) (wl := wl0)
     (s := s0) rfl hwf0 sample_rep0 (by decide) (by decide) 1 2 hlen1 hdom
-  refine ⟨sampleWaitEnv, s0, ⟨32, wl0, rfl, by decide, by decide, hlen1, fun _ => hdom, sample_rep0,
-    by decide, by decide, by decide⟩, hwf0, fun hm => ?_, (hft.mem_eq_of_frontier_eq hft.post.1 3
+  refine ⟨sampleWaitEnv, s0, ⟨32, wl0, rfl, by decide, by decide, hlen1, sample_rep0, by decide,
+    by decide, by decide⟩, hwf0, fun hm => ?_, (hft.mem_eq_of_frontier_eq hft.post.1 3
       (by decide)).trans (by decide)⟩
   have hpush_len : (wl0.push 1 2 hlen1 hdom).entries.length = 1 := by
     rw [WaitingList.entries_push, List.length_cons, hnil]
@@ -1382,12 +1364,51 @@ private example :
       swarFindEq 4 2 2 129 = (1, 1) := by
   have hlanes : ∀ j < 2, laneGet 6 129 j < 2 ^ 4 := fun j hj => by
     rcases (by omega : j = 0 ∨ j = 1) with rfl | rfl <;> decide
-  refine ⟨⟨by decide, by decide, by decide, by decide, hlanes⟩,
+  refine ⟨⟨by decide, by decide, by decide, hlanes⟩,
     (swarFindEq_spec (fpBits := 4) (m := 2) (q := 2) (word := 129) (by decide) (by decide)
       (by decide) hlanes fun i hi j hj hli hlj => by
         rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;>
         rcases (by omega : j = 0 ∨ j = 1) with rfl | rfl <;> revert hli hlj <;> decide).1
       1 (by decide) (by decide)⟩
+
+private example {fpBits q : ℕ} (hq_pos : 0 < q) (hq : q < 2 ^ fpBits) :
+    let W := fpBits + 2
+    let word := q * 2 ^ W + q * 2 ^ (2 * W)
+    SwarFindEqPre (6 * W) ⟨fpBits, 3, q, word⟩ ⟨fun _ => 0, 0⟩ ∧
+      laneGet W word 0 = 0 ∧ laneGet W word 1 = q ∧ laneGet W word 2 = q ∧
+      swarFindEq fpBits 3 q word = (1, 1) := by
+  intro W word
+  have hqW : q < 2 ^ W := hq.trans (Nat.pow_lt_pow_right Nat.one_lt_two (by omega))
+  have hsum : word = ∑ j ∈ range 3, (if j = 0 then 0 else q) * 2 ^ (j * W) := by
+    simp [Finset.sum_range_succ, word]
+  have hl : ∀ j, laneGet W word j = if j < 3 then (if j = 0 then 0 else q) else 0 := fun j => by
+    rw [hsum, laneGet_sum_mul_pow fun _ _ => by split_ifs <;> omega]
+  have hword_lt : word < 2 ^ (3 * W) := by
+    have hpow2 : 2 ^ (2 * W) = 2 ^ W * 2 ^ W := by rw [Nat.two_mul, Nat.pow_add]
+    have hpow3 : 2 ^ (3 * W) = 2 ^ W * 2 ^ W * 2 ^ W := by
+      rw [show 3 * W = W + W + W by omega, Nat.pow_add, Nat.pow_add]
+    have h1 : word < 2 ^ W * 2 ^ W + q * (2 ^ W * 2 ^ W) := by
+      rw [show word = q * 2 ^ W + q * (2 ^ W * 2 ^ W) from hpow2 ▸ rfl]
+      exact Nat.add_lt_add_right (Nat.mul_lt_mul_of_pos_right hqW (Nat.two_pow_pos W)) _
+    have h2 : 2 ^ W * 2 ^ W + q * (2 ^ W * 2 ^ W) = (q + 1) * (2 ^ W * 2 ^ W) := by
+      rw [Nat.add_comm, Nat.add_one_mul]
+    rw [hpow3]
+    exact h1.trans_le (h2.symm ▸ (Nat.mul_le_mul_right _ hqW).trans_eq (Nat.mul_assoc _ _ _).symm)
+  have hlanes : ∀ j < 3, laneGet W word j < 2 ^ fpBits := fun j hj => by
+    rw [hl, ite_eq_left hj]
+    split_ifs
+    exacts [Nat.two_pow_pos _, hq]
+  have h3_le : 3 ≤ 2 ^ W := by
+    have := Nat.one_le_two_pow (n := fpBits)
+    rw [show W = fpBits + 2 from rfl, Nat.pow_add]
+    omega
+  refine ⟨⟨show 2 * 3 * W ≤ 6 * W by omega, hq, hword_lt, hlanes⟩,
+    by rw [hl]; rfl, by rw [hl]; rfl, by rw [hl]; rfl,
+    (swarFindEq_min_spec h3_le hq hword_lt hlanes).1 1 (by decide) (by rw [hl]; rfl) fun j hj => by
+      have : j = 0 := by omega
+      subst this
+      rw [hl]
+      exact hq_pos.ne⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.InnerStorageWait
 

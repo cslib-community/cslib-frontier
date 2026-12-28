@@ -384,7 +384,7 @@ private theorem insertWaitStep_spec
   obtain ⟨_, _, _, hsr, hfr1, hw1, hr1, hp1⟩ := framedTriple_iff_realization.mp hsft
   rw [hcn, st.seeds.levelCoordEquiv_node (Nat.succ_pos (k + 1)) hk_lt x] at hsr
   have hfra := hfr2.trans_eq (hfr1.trans hft).symm
-  have hr := canonical_seedEvalReady h hU hrep.val_le_two_pow hfra hr1.clmulRep
+  have hrdy := canonical_seedEvalReady h hU hrep.val_le_two_pow hfra hr1.clmulRep
   obtain ⟨hbp, hbs, hbv, hbm, hbr, hbb⟩ := buildNodeWaitEnv_canonical_spec hU hfra hr1 h2 hk_lt un
   have hbd := (hbb.trans_le (Nat.le_add_right _ _)).trans
     ((canonical_workTmpHdr_bounds h).1.trans (canonical_workTmpHdr_bounds h).2)
@@ -392,7 +392,7 @@ private theorem insertWaitStep_spec
   rw [partialInsertState_nodeWait, ite_eq_right (Nat.not_succ_le_self (k + 1))] at hwr
   have hwc := st.normalInsertFresh_wait_cap hwfp x hx_fresh hgood' (k + 2) h2 hk_lt
   have hwn := st.normalInsertFresh_wait_notMem hwfp x hx_fresh hgood' (k + 2) h2 hk_lt
-  have hwt := (waitPush_framedTriple rfl hw1 hwr hbd hr.hfr_st cn.id cm.id hwc hwn).wellFormed hw1
+  have hwt := (waitPush_framedTriple rfl hw1 hwr hbd hrdy.hfr_st cn.id cm.id hwc hwn).wellFormed hw1
   obtain ⟨_, _, hmod, ⟨hfw, hwr', hfrm⟩, hw2⟩ := framedTriple_iff_realization.mp hwt
   obtain ⟨hr2, hp2⟩ := treeMemRep_of_wait_write hU hr1
     (clmul_of_stream_modifies hU hfra hr1.clmulRep hmod) h2 hk_lt un
@@ -410,7 +410,7 @@ private theorem insertWaitStep_spec
       rw [show (subQueryEnvOf tl).descEnv = descEnvOf (canonicalTreeLayout h w base) from rfl, hsr]
     · exact hbp
     · rw [show waitParamsOfSub (subQueryEnvOf tl).ns = waitParamsOf tl from rfl, hbr]
-      exact ⟨_, _, rfl, cn.id.isLt, cm.id.isLt, hwc, fun _ => hwn, hwr, hbd, hr.hfit_tb, hr.hfr_st⟩
+      exact ⟨_, _, rfl, cn.id.isLt, cm.id.isLt, hwc, hwr, hbd, hrdy.hfit_tb, hrdy.hfr_st⟩
   · rw [hsr]
     refine (FramedTriple.of_readOnly hbv hbs hbr hbm.le).call_eq (c₂ := 18) (Set.empty_subset _) ?_
     refine hwt.seq (c₂ := 0) Set.subset_union_right ?_

@@ -37,8 +37,9 @@ separation) into parameter-free `Memory.Prog` subroutines (`innerLocateGenProg`,
   `4`-word argument records for slot-write and key-replacement subroutines.
 * `innerLocateGenProg`, `innerQueryGenProg`, `innerOverwriteGenProg`, `innerReplaceGenProg`,
   `innerClearMetaGenProg`, `innerWriteSlotGenProg`: parameter-free `O(1)` inner-table operations.
-* `InnerLocatePre`, `InnerQueryPre`, `InnerOverwritePre`, `InnerWriteSlotPre`, `InnerReplacePre`,
-  `InnerClearMetaPre`: Word-RAM realization safety preconditions.
+* `InnerLocatePre`, `InnerQueryPre`, `InnerWriteSlotPre`, `InnerReplacePre`,
+  `InnerClearMetaPre`: Word-RAM realization safety preconditions (`InnerQueryPre` is shared by
+  `innerQueryGenProg` and `innerOverwriteGenProg`).
 
 ## Main results
 
@@ -245,8 +246,8 @@ theorem InnerTableMetaRep.swarFindEqPre {e : InnerTableEnv}
     SwarFindEqPre e.w
       ⟨e.idBits + 2, e.cap, k.val + 1,
         readBitsAt e.streamBase e.metaBitOff (innerMetaBits e) e.w s.mem⟩ s :=
-  ⟨Nat.add_assoc e.idBits 2 2 ▸ hm.cap_le_pow, hm.two_cap_le_w,
-    succ_lt_pow_add k.isLt (Nat.le_succ 1), readBitsAt_lt _ _ _ _ _, inner_meta_lanes_lt hm⟩
+  ⟨hm.two_cap_le_w, succ_lt_pow_add k.isLt (Nat.le_succ 1),
+    readBitsAt_lt _ _ _ _ _, inner_meta_lanes_lt hm⟩
 
 /-- Exact correspondence between `swarFindEq` over `InnerTableMetaRep` and
 `StorageTableMeta.locateSlot`. -/
@@ -590,39 +591,24 @@ theorem innerOverwrite_framedTriple {w totalBits Q V : ℕ} {e : InnerTableEnv}
     (fun _ _ h => StorageTable.tableMeta_overwrite tbl k (q, v) hk ▸ h)
     hq_rd hv_rd (fun _ _ _ _ h => hout_fn _ _ h), hout_pay⟩
 
-/-- Safety precondition for `innerOverwriteGenProg`. -/
-@[expose] def InnerOverwritePre (w : ℕ) :
-    (InnerTableEnv × (ℕ × (ℕ × ℕ))) → Memory.State → Prop
-  | (e, (k, (q, v))), s =>
-    ∃ (totalBits Q V : ℕ) (tbl : StorageTable e.idBits e.cap Q V),
-      e.w = w ∧ k < 2 ^ e.idBits ∧ q < Q ∧ v < V ∧
-      InnerTableRep e Q V tbl s.mem ∧
-      e.metaBitOff < totalBits ∧
-      e.payloadBitOff + innerPayloadBits e < totalBits ∧
-      Fits w totalBits ∧
-      e.streamBase + packedWords totalBits 1 w ≤ s.frontier
-
 /-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
 `innerOverwriteGenProg`. -/
 theorem realizesBounded_innerOverwriteGen :
     RealizesBounded .exact innerOverwriteGenProg
       (WordEncoding.encode (α := InnerTableEnv × (ℕ × (ℕ × ℕ))))
       (WordEncoding.encode (α := Unit))
-      InnerOverwritePre (fun _ _ => 0) := by
+      (fun w (e, (k, _)) s => InnerQueryPre w (e, k) s) (fun _ _ => 0) := by
   realize [realizesBounded_innerLocateGen, realizesBounded_writeBitsAtGen] cases ⟨e, k, q, v⟩
-  · obtain ⟨tb, _, _, tbl, hw, hk, _, _, hrep, hmbd, _, _, hfr⟩ := h
-    exact ⟨tb, tbl.tableMeta, hw, hk, hrep.metaRep, hmbd, hfr⟩
+  · obtain ⟨tb, tm, hw, hk, hm, _, _, hmbd, _, _, hfr⟩ := h
+    exact ⟨tb, tm, hw, hk, hm, hmbd, hfr⟩
   all_goals
-    obtain ⟨tb, _, _, tbl, rfl, hk, _, _, hrep, _, hpbd, hfit, hfr⟩ := h
-    obtain ⟨h1, h2, hf1, hf2, hf3⟩ := inner_slot_bounds (inner_locate_snd_lt hrep.metaRep hk hc)
-      hpbd hfit
+    obtain ⟨tb, tm, rfl, hk, hm, hq_w, hv_w, _, hpbd, hfit, hfr⟩ := h
+    obtain ⟨h1, h2, hf1, hf2, hf3⟩ := inner_slot_bounds (inner_locate_snd_lt hm hk hc) hpbd hfit
     first
     | exact hf1 | exact hf2 | exact hf3
     | (rw [clientState_innerLocateGenProg]
        try rw [clientState_writeBitsAtGenProg]
-       first
-       | exact ⟨tb, rfl, hrep.metaRep.w_pos, hrep.quotBits_le_w, h1, hfr⟩
-       | exact ⟨tb, rfl, hrep.metaRep.w_pos, hrep.valBits_le_w, h2, hfr⟩)
+       first | exact ⟨tb, rfl, hm.w_pos, hq_w, h1, hfr⟩ | exact ⟨tb, rfl, hm.w_pos, hv_w, h2, hfr⟩)
 
 /-- Argument record `(slotIdx, k, q, v)` for `innerWriteSlotGenProg`. -/
 structure InnerWriteSlotArgs where
@@ -659,10 +645,7 @@ def innerWriteSlotGenProg : (InnerTableEnv × InnerWriteSlotArgs) → Memory.Pro
   | (e, a), s =>
     ∃ totalBits,
       e.w = w ∧ a.slotIdx < e.cap ∧ a.k < 2 ^ e.idBits ∧
-      a.q < 2 ^ e.quotBits ∧ a.v < 2 ^ e.valBits ∧
       e.cap * (e.idBits + 4) < w ∧ e.quotBits ≤ w ∧ e.valBits ≤ w ∧
-      (e.metaBitOff + innerMetaBits e ≤ e.payloadBitOff ∨
-        e.payloadBitOff + innerPayloadBits e ≤ e.metaBitOff) ∧
       e.metaBitOff < totalBits ∧
       e.payloadBitOff + innerPayloadBits e < totalBits ∧
       Fits w totalBits ∧
@@ -723,7 +706,7 @@ theorem realizesBounded_innerWriteSlotGen :
   realize [realizesBounded_readBitsAtGen, realizesBounded_wordUpdateAtGen,
     realizesBounded_writeBitsAtGen] cases ⟨e, a⟩
   all_goals
-    obtain ⟨tb, rfl, hs_lt, hk_lt, _, _, hm_lt, hq_w, hv_w, _, hmbd, hpbd, hfit, hfr⟩ := h
+    obtain ⟨tb, rfl, hs_lt, hk_lt, hm_lt, hq_w, hv_w, hmbd, hpbd, hfit, hfr⟩ := h
     have hw_pos : 0 < e.w := lt_of_le_of_lt (Nat.zero_le _) hm_lt
     have hib4_w : e.idBits + 4 ≤ e.w := (Nat.le_mul_of_pos_left _ (by omega)).trans hm_lt.le
     have hk1_lt := succ_lt_pow_add hk_lt (by decide : 1 ≤ 4)
@@ -770,12 +753,9 @@ def innerReplaceGenProg : (InnerTableEnv × InnerReplaceArgs) → Memory.Prog Un
 @[expose] def InnerReplacePre (w : ℕ) :
     (InnerTableEnv × InnerReplaceArgs) → Memory.State → Prop
   | (e, a), s =>
-    ∃ (totalBits Q V : ℕ) (tbl : StorageTable e.idBits e.cap Q V),
-      e.w = w ∧ a.kOld < 2 ^ e.idBits ∧ a.kNew < 2 ^ e.idBits ∧
-      a.qNew < Q ∧ a.vNew < V ∧
-      (∀ (hkOld : a.kOld < 2 ^ e.idBits) (hkNew : a.kNew < 2 ^ e.idBits),
-        ⟨a.kNew, hkNew⟩ ∉ tbl.tableMeta.dom.erase ⟨a.kOld, hkOld⟩) ∧
-      InnerTableRep e Q V tbl s.mem ∧
+    ∃ (totalBits : ℕ) (tm : StorageTableMeta e.idBits e.cap),
+      e.w = w ∧ a.kOld < 2 ^ e.idBits ∧ a.kNew < 2 ^ e.idBits ∧ InnerTableMetaRep e tm s.mem ∧
+      e.quotBits ≤ w ∧ e.valBits ≤ w ∧
       e.metaBitOff < totalBits ∧
       e.payloadBitOff + innerPayloadBits e < totalBits ∧
       Fits w totalBits ∧
@@ -836,13 +816,12 @@ theorem realizesBounded_innerReplaceGen :
       (WordEncoding.encode (α := InnerTableEnv × InnerReplaceArgs))
       (WordEncoding.encode (α := Unit)) InnerReplacePre (fun _ _ => 0) := by
   realize [realizesBounded_innerLocateGen, realizesBounded_innerWriteSlotGen] cases ⟨e, a⟩
-  · obtain ⟨tb, _, _, tbl, hw, hkOld, _, _, _, _, hrep, hmbd, _, _, hfr⟩ := h
-    exact ⟨tb, tbl.tableMeta, hw, hkOld, hrep.metaRep, hmbd, hfr⟩
-  · obtain ⟨tb, _, _, tbl, rfl, hkOld, hkNew, hqNew, hvNew, _, hrep, hmbd, hpbd, hfit, hfr⟩ := h
+  · obtain ⟨tb, tm, hw, hkOld, _, hm, _, _, hmbd, _, _, hfr⟩ := h
+    exact ⟨tb, tm, hw, hkOld, hm, hmbd, hfr⟩
+  · obtain ⟨tb, tm, rfl, hkOld, hkNew, hm, hq_w, hv_w, hmbd, hpbd, hfit, hfr⟩ := h
     rw [clientState_innerLocateGenProg]
-    exact ⟨tb, rfl, inner_locate_snd_lt hrep.metaRep hkOld hc, hkNew,
-      hqNew.trans_le hrep.quot_lt_pow, hvNew.trans_le hrep.val_lt_pow, hrep.metaRep.metaBits_lt_w,
-      hrep.quotBits_le_w, hrep.valBits_le_w, hrep.disjoint_meta_payload, hmbd, hpbd, hfit, hfr⟩
+    exact ⟨tb, rfl, inner_locate_snd_lt hm hkOld hc, hkNew, hm.metaBits_lt_w, hq_w, hv_w,
+      hmbd, hpbd, hfit, hfr⟩
 
 /-- Parameter-free `Memory.Prog` metadata clear `e ↦ ()` (`StorageTableMeta.empty`). -/
 def innerClearMetaGenProg : InnerTableEnv → Memory.Prog Unit
@@ -931,8 +910,8 @@ private example :
     (s := s0) rfl hwf0 0 Nat.zero_lt_two 1 2 3 (by decide) (by decide) hm_lt.le h2_le h2_le
     (Or.inl le_rfl) (Nat.zero_lt_succ 31) hpbd hfr0
   have ⟨hfr, _, hq, _, _⟩ := Memory.FramedTriple.post hws
-  refine ⟨sampleTableEnv, s0, ⟨32, rfl, Nat.zero_lt_two, by decide, by decide, by decide, hm_lt,
-    h2_le, h2_le, Or.inl le_rfl, Nat.zero_lt_succ 31, hpbd, by decide, hfr0⟩, hwf0, fun hm => ?_,
+  refine ⟨sampleTableEnv, s0, ⟨32, rfl, Nat.zero_lt_two, by decide, hm_lt, h2_le, h2_le,
+    Nat.zero_lt_succ 31, hpbd, by decide, hfr0⟩, hwf0, fun hm => ?_,
     (Memory.FramedTriple.mem_eq_of_frontier_eq hws hfr 3
       (fun h => Nat.lt_irrefl 3 h.2)).trans rfl⟩
   have hq' : readBitsAt 0 12 2 64 ((Memory.spec 64).clientState s0

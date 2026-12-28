@@ -244,10 +244,9 @@ private structure NodeOverwriteSubPre (w : ℕ) (a : NodeOverwriteSubArgs)
   level_le : a.level ≤ a.env.ls.depth
   inner_pre : a.level < a.env.ls.depth →
     BuildNodeInnerEnvPre w (((a.env.ip, sub3ParamsOfSub a.env), a.level), a.node) s ∧
-    InnerOverwritePre w
+    InnerQueryPre w
       ((Memory.spec 0).clientResult s
-        (buildNodeInnerEnvGenProg (((a.env.ip, sub3ParamsOfSub a.env), a.level), a.node)),
-        (a.key, (a.quot, a.val))) s
+        (buildNodeInnerEnvGenProg (((a.env.ip, sub3ParamsOfSub a.env), a.level), a.node)), a.key) s
   leaf_pre : ¬ a.level < a.env.ls.depth →
     let slotsOff := leafSlotsBitOff a.env.ls a.env.sp.memBits a.node
     let s₁ := (Memory.spec 0).clientState s (stageLeafHdrGenProg (a.env.ls, a.node))
@@ -300,7 +299,8 @@ private theorem nodeOverwriteSub_inner_spec
         (st.overwriteAtNode scheme ℓ (Nat.one_le_of_lt h2) hlt.le u k (q, v)) s ()) := by
   intro tl arg
   have hrdy := canonical_seedEvalReady h hU hV.le hfr hrep.clmulRep
-  obtain ⟨hbi_pre, hbi_st, hbi_vh, hbi_mc, hbi_res, hmbd, hpbd⟩ :=
+  obtain ⟨⟨_, _, hnq_in, _⟩, _⟩ := nodeQuerySub_spec hU hV hfr hwf hrep h2 hlt.le u k
+  obtain ⟨_, hbi_st, hbi_vh, hbi_mc, hbi_res, hmbd, hpbd⟩ :=
     buildNodeInnerEnv_canonical_spec hU hfr hrep h2 hlt u
   obtain ⟨hwth_fbo, hfbo_tb⟩ := canonical_workTmpHdr_bounds h
   set ie := nodeInnerTableEnv h w tl.mm.streamBase ℓ u.val
@@ -314,9 +314,7 @@ private theorem nodeOverwriteSub_inner_spec
       ⟨hbi_vh, hbi_mc.le, hbi_st.symm ▸ Memory.Modifies.refl ∅ s, ⟨hbi_res, hbi_st⟩⟩
   have hio_ft := (innerOverwrite_framedTriple rfl hwf (hrep.innerRep ℓ h2 hlt u) hmbd_tb hpbd
     hrdy.hfr_st k q v hk_in).wellFormed hwf
-  refine ⟨⟨h2, hlt.le, fun _ => ⟨hbi_pre, hbi_res.symm ▸ ⟨layoutTotalBits h, _, _, _, rfl,
-    k.isLt, q.isLt, v.isLt, hrep.innerRep ℓ h2 hlt u, hmbd_tb, hpbd, hrdy.hfit_tb, hrdy.hfr_st⟩⟩,
-    fun hge => absurd hlt hge⟩, ?_⟩
+  refine ⟨⟨h2, hlt.le, hnq_in, fun hge => absurd hlt hge⟩, ?_⟩
   dsimp only [nodeOverwriteSubGenProg, arg]
   rw [ite_eq_left (show ℓ < (nodeSubEnvOf tl).ls.depth from hlt)]
   refine hbi_ft.call_eq (c₂ := 10) (Set.empty_subset _) ?_
