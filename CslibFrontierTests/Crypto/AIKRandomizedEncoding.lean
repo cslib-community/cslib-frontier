@@ -57,17 +57,17 @@ theorem witness_hessenbergDet_concrete :
   refine ⟨?_, ?_, ?_⟩
   · exact bitEquiv.symm.injective <| by
       rw [bitEquiv_symm_apply, bitEquiv.symm_apply_apply]
-      exact hessenbergDet_eq_det (by decide) !![(1 : ZMod 2)]
+      exact hessenbergDet_eq_det !![(1 : ZMod 2)]
         ⟨fun i j => by fin_cases i; fin_cases j; decide,
           fun i j => by fin_cases i; fin_cases j; decide⟩
   · exact bitEquiv.symm.injective <| by
       rw [bitEquiv_symm_apply, bitEquiv.symm_apply_apply]
-      exact hessenbergDet_eq_det (by decide) !![(0 : ZMod 2), 1; 1, 1]
+      exact hessenbergDet_eq_det !![(0 : ZMod 2), 1; 1, 1]
         ⟨fun i j => by fin_cases i <;> fin_cases j <;> decide,
           fun i j => by fin_cases i <;> fin_cases j <;> decide⟩
   · exact bitEquiv.symm.injective <| by
       rw [bitEquiv_symm_apply, bitEquiv.symm_apply_apply]
-      exact hessenbergDet_eq_det (by decide) !![(1 : ZMod 2), 0, 1; 1, 1, 0; 0, 1, 1]
+      exact hessenbergDet_eq_det !![(1 : ZMod 2), 0, 1; 1, 1, 0; 0, 1, 1]
         ⟨fun i j => by fin_cases i <;> fin_cases j <;> decide,
           fun i j => by fin_cases i <;> fin_cases j <;> decide⟩
 
@@ -146,11 +146,22 @@ theorem witness_aikEncodingOfProgram_xorBP2 :
   have hcomp : xorBP2.Computes (Equiv.swap 0 1) (fun x => xor (x 0) (x 1)) := fun x => by
     cases hx0 : x 0 <;> cases hx1 : x 1 <;>
       simp [xorBP2, MonoidProgram.eval_eq_prod, Instruction.eval, Instruction.cond, hx0, hx1]
-  exact ⟨aikEncodingOfProgram_correct (by decide) (by decide) (by decide) hcomp,
-    aikEncodingOfProgram_private (by decide) (by decide) (by decide) hcomp,
+  exact ⟨aikEncodingOfProgram_correct (by decide) (by decide) hcomp,
+    aikEncodingOfProgram_private (by decide) (by decide) hcomp,
     aikEncodingOfProgram_splitLocality xorBP2 0 1,
     aikEncodingOfProgram_locality xorBP2 0 1,
     aikEncodingOfProgram_f2Degree xorBP2 0 1,
     aikEncodingOfProgram_zDegree xorBP2 0 1⟩
+
+/-- Degenerate `L = 0` empty-program correctness and privacy witness (verifying no `1 ≤ L`
+hypothesis is needed). -/
+theorem witness_aikEncodingOfProgram_empty :
+    let P : MonoidProgram (Fin 1) Bool (Equiv.Perm (Fin 2)) := FreeMonoid.ofList []
+    (aikEncodingOfProgram P 0 1).IsCorrect (fun _ => false) ∧
+      (aikEncodingOfProgram P 0 1).IsPerfectlyPrivate (fun _ => false) := by
+  intro P
+  have hcomp : MonoidProgram.Computes P (Equiv.swap 0 1) (fun _ => false) := fun _ => rfl
+  exact ⟨aikEncodingOfProgram_correct (by decide) (by decide) hcomp,
+    aikEncodingOfProgram_private (by decide) (by decide) hcomp⟩
 
 end CslibFrontierTests.Crypto.AIKRandomizedEncoding

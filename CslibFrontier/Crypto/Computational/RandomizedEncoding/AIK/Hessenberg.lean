@@ -8,14 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Cslib.Foundations.Data.BitString
+public import Cslib.Probability.PMF
 public import CslibFrontier.Computability.BranchingProgram.MonoidProgram
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.ApproxSum.DetRandomization
-public import CslibFrontier.Crypto.Computational.RandomizedEncoding.AIK.Basic
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.GroupTheory.Perm.Basic
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 
+import CslibFrontier.Foundations.Data.BitString.Sign.CharTwo
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.GrenetPermanent
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -28,8 +30,9 @@ reusing `Cslib.Circuits.Boolean.IsHessenberg`, `randActMat`, and `randAct_biject
 `DetRandomization.lean` and `eq_det_submatrix_sub_one_of_eq_single_add_vecMul` from
 `GrenetPermanent.lean`:
 
-1. **Quadratic-time Hessenberg determinant decoder (`hessenbergCoeffs`, `hessenbergDet`,
-   `hessenbergDet_eq_det`)** for any `Cslib.Circuits.Boolean.IsHessenberg` matrix over `ZMod 2`.
+1. **Hessenberg elimination determinant decoder (`hessenbergCoeffs`, `hessenbergDet`,
+   `hessenbergDet_eq_det`)** via an `O(m^2)`-operation elimination recurrence for any
+   `Cslib.Circuits.Boolean.IsHessenberg` matrix over `ZMod 2`.
 2. **Ishai-Kushilevitz matrix randomization (`ikRandPair`, `ikEncodeMatrix`,
    `ikMatrixDist_eq_sim`)**: bridges full `(l, r)` grids directly to `DetRandomization.lean`'s
    `randActMat` and derives exact zero-distance matrix simulation from `randAct_bijective_fiber`.
@@ -39,8 +42,9 @@ reusing `Cslib.Circuits.Boolean.IsHessenberg`, `randActMat`, and `randAct_biject
 
 ## Main definitions
 
-* `Cslib.Crypto.RandomizedEncoding.AIK.hessenbergCoeffs`, `hessenbergDet`: `O(m^2)` elimination
-  determinant decoder for subdiagonal-1 upper-Hessenberg Boolean matrices over `ZMod 2`.
+* `Cslib.Crypto.RandomizedEncoding.AIK.hessenbergCoeffs`, `hessenbergDet`: `O(m^2)`-operation
+  elimination recurrence and determinant decoder for subdiagonal-1 upper-Hessenberg Boolean
+  matrices over `ZMod 2`.
 * `Cslib.Crypto.RandomizedEncoding.AIK.canonHessenbergMatrix`, `ikRandPair`, `ikEncodeMatrix`:
   canonical Hessenberg matrix and Ishai-Kushilevitz randomization via `randActMat`.
 * `Cslib.Crypto.RandomizedEncoding.AIK.bpDim`, `bpVertexLayer`, `bpVertexState`, `bpAdjBit`,
@@ -61,14 +65,13 @@ reusing `Cslib.Circuits.Boolean.IsHessenberg`, `randActMat`, and `randAct_biject
 * B. Applebaum, Y. Ishai, E. Kushilevitz, *Cryptography in NC^0*, FOCS 2004 / SIAM J. Comput.,
   2006.
 * Reuses existing `cslib-frontier` modules (`https://github.com/cslib-community/cslib-frontier`,
-  Apache-2.0, commit `27d0e748b046b616b11ac8f0578c8c6ac88333f4`), authored by Samuel Schlesinger:
-  - [DetRandomization.lean](https://github.com/cslib-community/cslib-frontier/blob/27d0e748b046b616b11ac8f0578c8c6ac88333f4/CslibFrontier/Computability/Circuit/Boolean/HardnessAmplification/ApproxSum/DetRandomization.lean)
+  Apache-2.0, commit `1f3b8cd2505f40b405200935a2c6ad4ab6119073`), authored by Samuel Schlesinger:
+  - [DetRandomization.lean](https://github.com/cslib-community/cslib-frontier/blob/1f3b8cd2505f40b405200935a2c6ad4ab6119073/CslibFrontier/Computability/Circuit/Boolean/HardnessAmplification/ApproxSum/DetRandomization.lean)
     (`IsHessenberg`, `unitUpperMat`, `colShiftMat`, `randActMat`, `randAct`, `det_randActMat`,
     `isHessenberg_randActMat`, `randAct_bijective_fiber`).
   - `CslibFrontier/Foundations/LinearAlgebra/Matrix/GrenetPermanent.lean`
     (`eq_det_submatrix_sub_one_of_eq_single_add_vecMul`).
-  - `CslibFrontier/Foundations/Data/BitString/ZModTwo.lean`,
-    `CslibFrontier/Foundations/Data/ZMod/Two.lean`, and
+  - `CslibFrontier/Foundations/Data/BitString/ZModTwo.lean` and
     `CslibFrontier/Foundations/Data/BitString/Sign/CharTwo.lean`.
 -/
 
@@ -79,120 +82,160 @@ namespace Cslib.Crypto.RandomizedEncoding.AIK
 open Cslib Cslib.BitString Cslib.BranchingPrograms Cslib.Circuits.Boolean Cslib.Probability
 open scoped Matrix
 
-/-! ### 1. Quadratic-Time Hessenberg Determinant Decoder over `ZMod 2` -/
+/-! ### 1. Hessenberg Elimination Determinant Decoder over `ZMod 2` -/
 
-/-- Elimination coefficients `[c₀, ..., c_{m-1}]` for an `m × m` subdiagonal-1 upper-Hessenberg
-Boolean matrix `H`: `c_j = H 0 j ⊕ ⨁_{k < j} (c_k ∧ H (k + 1) j)`. -/
+/-- Elimination coefficients `[c_{m-1}, ..., c₀]` (head-first, in reverse index order) for an
+`m × m` subdiagonal-1 upper-Hessenberg Boolean matrix `H`, satisfying
+`c_j = H 0 j ⊕ ⨁_{k < j} (c_k ∧ H (k + 1) j)`. Accumulates `cj :: acc` and walks `acc` directly
+with `List.foldl` (an `O(m^2)`-operation elimination recurrence with no `List.getD` or snoc). -/
 @[expose] def hessenbergCoeffs (H : ℕ → ℕ → Bool) (m : ℕ) : List Bool :=
   (List.range m).foldl (fun acc j =>
-    let cj := (List.range j).foldl
-      (fun s k => xor s (acc.getD k false && H (k + 1) j)) (H 0 j)
-    acc ++ [cj]) []
+    let cj := (acc.foldl (fun (s, r) ck => (xor s (ck && H r j), r - 1)) (H 0 j, j)).1
+    cj :: acc) []
 
-/-- Quadratic-time determinant decoder for an `m × m` subdiagonal-1 upper-Hessenberg Boolean matrix
-over `ZMod 2`: returns the final elimination coefficient `c_{m-1}`. -/
+/-- Determinant decoder for an `m × m` subdiagonal-1 upper-Hessenberg Boolean matrix over `ZMod 2`,
+returning the head elimination coefficient `c_{m-1}` (and `true`, representing `1`, when `m = 0`)
+via the `O(m^2)`-operation elimination recurrence `hessenbergCoeffs`. -/
 @[expose] def hessenbergDet (H : ℕ → ℕ → Bool) (m : ℕ) : Bool :=
-  (hessenbergCoeffs H m).getD (m - 1) false
+  (hessenbergCoeffs H m).headD true
 
-/-- Length and triangular recurrence specification of `hessenbergCoeffs`. -/
-theorem hessenbergCoeffs_spec (H : ℕ → ℕ → Bool) (m : ℕ) :
-    (hessenbergCoeffs H m).length = m ∧
-    ∀ j, j < m →
-      bitVal (ZMod 2) ((hessenbergCoeffs H m).getD j false) =
-        bitVal (ZMod 2) (H 0 j) +
-          ∑ k : Fin j,
-            bitVal (ZMod 2) ((hessenbergCoeffs H m).getD k.val false) *
-              bitVal (ZMod 2) (H (k.val + 1) j) := by
+private theorem hessenbergCoeffs_succ (H : ℕ → ℕ → Bool) (m : ℕ) :
+    hessenbergCoeffs H (m + 1) =
+      ((hessenbergCoeffs H m).foldl (fun (s, r) ck => (xor s (ck && H r m), r - 1))
+        (H 0 m, m)).1 :: hessenbergCoeffs H m := by
+  simp [hessenbergCoeffs, List.range_succ]
+
+/-- Length of `hessenbergCoeffs H m`. -/
+@[simp, scoped grind =]
+theorem length_hessenbergCoeffs (H : ℕ → ℕ → Bool) (m : ℕ) :
+    (hessenbergCoeffs H m).length = m := by
   induction m with
-  | zero => simp [hessenbergCoeffs]
-  | succ m ih =>
-    obtain ⟨hlen, hrec⟩ := ih
-    have hstep : hessenbergCoeffs H (m + 1) =
-        hessenbergCoeffs H m ++
-          [(List.range m).foldl
-            (fun s k => xor s ((hessenbergCoeffs H m).getD k false && H (k + 1) m)) (H 0 m)] := by
-      simp [hessenbergCoeffs, List.range_succ]
-    have hget_lt : ∀ i < m,
-        (hessenbergCoeffs H (m + 1)).getD i false = (hessenbergCoeffs H m).getD i false :=
-      fun i hi => by
-        rw [hstep, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
-          List.getElem?_append_left (by omega)]
-    refine ⟨by simp [hstep, hlen], fun j hj => ?_⟩
-    rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hlt | hjeq
-    · rw [hget_lt j hlt, hrec j hlt]
-      congr 1
-      exact Finset.sum_congr rfl fun k _ => by rw [hget_lt k.val (k.isLt.trans hlt)]
-    · subst j
-      have hget_m : (hessenbergCoeffs H (m + 1)).getD m false =
-          ((H 0 m) :: (List.range m).map fun k =>
-            (hessenbergCoeffs H m).getD k false && H (k + 1) m).foldl xor false := by
-        rw [hstep, List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega)]
-        simp [hlen, List.foldl_map]
-      rw [hget_m, ← bitEquiv_symm_apply, bitEquiv_symm_foldl_xor, List.map_cons, List.sum_cons,
-        bitEquiv_symm_apply, List.map_map, ← List.sum_ofFn]
-      congr 1
-      · refine congrArg List.sum (List.ext_getElem (by simp) fun i hi _ => ?_)
-        simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn, Function.comp_apply,
-          ← Bool.mul_eq_and, map_mul, bitEquiv_symm_apply, hget_lt i (by simpa using hi)]
+  | zero => rfl
+  | succ m ih => simp [hessenbergCoeffs_succ, ih]
 
-/-- **Exactness of `hessenbergDet`**: for any `1 ≤ m` and `IsHessenberg` matrix `H` over `ZMod 2`,
+private theorem foldl_hessenbergStep_fst (g : ℕ → Bool) :
+    ∀ (l : List Bool) (s : Bool) (r : ℕ), l.length ≤ r →
+      bitVal (ZMod 2)
+        (l.foldl (fun (acc, k) ck => (xor acc (ck && g k), k - 1)) (s, r)).1 =
+        bitVal (ZMod 2) s +
+          ∑ t : Fin l.length, bitVal (ZMod 2) l[t] * bitVal (ZMod 2) (g (r - t.val))
+  | [], s, r, _ => by simp
+  | a :: l, s, r, hr => by
+    simp only [List.foldl_cons, List.length_cons] at hr ⊢
+    rw [foldl_hessenbergStep_fst g l (xor s (a && g r)) (r - 1) (by omega),
+      bitVal_xor_of_char_two, Fin.sum_univ_succ, add_assoc]
+    congr 1
+    refine congrArg₂ (· + ·) ?_
+      (Finset.sum_congr rfl fun t _ => by simp [Nat.sub_sub, Nat.add_comm])
+    by_cases ha : a <;> by_cases hgr : g r <;> simp [ha, hgr, bitVal]
+
+/-- Triangular elimination recurrence specification of `hessenbergCoeffs`: index `m - 1 - j` holds
+coefficient `c_j = H 0 j + ∑_{k < j} c_k * H (k + 1) j` over `ZMod 2`. -/
+theorem hessenbergCoeffs_spec (H : ℕ → ℕ → Bool) (m : ℕ) (j : ℕ) (hj : j < m) :
+    bitVal (ZMod 2)
+      ((hessenbergCoeffs H m)[m - 1 - j]'(by rw [length_hessenbergCoeffs]; omega)) =
+      bitVal (ZMod 2) (H 0 j) +
+        ∑ k : Fin j,
+          bitVal (ZMod 2)
+            ((hessenbergCoeffs H m)[m - 1 - k.val]'(by rw [length_hessenbergCoeffs]; omega)) *
+            bitVal (ZMod 2) (H (k.val + 1) j) := by
+  induction m with
+  | zero => omega
+  | succ m ih =>
+    have hidx : ∀ (i : ℕ) (hi : i < m),
+        (hessenbergCoeffs H (m + 1))[m - i]'(by rw [length_hessenbergCoeffs]; omega) =
+          (hessenbergCoeffs H m)[m - 1 - i]'(by rw [length_hessenbergCoeffs]; omega) :=
+      fun i hi => by
+        simp only [hessenbergCoeffs_succ, show m - i = (m - 1 - i) + 1 by omega,
+          List.getElem_cons_succ]
+    rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hlt | hjeq
+    · simpa only [Nat.add_sub_cancel, hidx j hlt] using (ih hlt).trans <| congrArg _ <|
+        Finset.sum_congr rfl fun k _ => by
+          simp only [hidx k.val (k.isLt.trans hlt)]
+    · subst j
+      simp only [Nat.add_sub_cancel, Nat.sub_self, hessenbergCoeffs_succ, List.getElem_cons_zero]
+      rw [foldl_hessenbergStep_fst (fun r => H r m) (hessenbergCoeffs H m) (H 0 m) m
+        (by rw [length_hessenbergCoeffs])]
+      congr 1
+      have hlen : (hessenbergCoeffs H m).length = m := length_hessenbergCoeffs H m
+      refine Finset.sum_nbij (fun t : Fin (hessenbergCoeffs H m).length =>
+          (⟨m - 1 - t.val, by have := t.isLt; omega⟩ : Fin m))
+        (fun _ _ => Finset.mem_univ _)
+        (fun t₁ _ t₂ _ h => Fin.ext <| by
+          have h1 := t₁.isLt; have h2 := t₂.isLt
+          have hv := congrArg Fin.val h; dsimp at hv; omega)
+        (fun k _ => ⟨⟨m - 1 - k.val, by omega⟩, Finset.mem_univ _,
+          Fin.ext (by dsimp; omega)⟩)
+        (fun t _ => ?_)
+      have ht : t.val < m := by have := t.isLt; omega
+      have hsucc : (m - 1 - t.val) + 1 = m - t.val := by omega
+      simp only [show m - (m - 1 - t.val) = t.val + 1 by omega, List.getElem_cons_succ, hsucc]
+      rfl
+
+/-- **Exactness of `hessenbergDet`**: for any `m` and `IsHessenberg` matrix `H` over `ZMod 2`,
 `hessenbergDet` computes `H.det`. -/
-theorem hessenbergDet_eq_det {m : ℕ} (hm : 1 ≤ m) (H : Matrix (Fin m) (Fin m) (ZMod 2))
+theorem hessenbergDet_eq_det {m : ℕ} (H : Matrix (Fin m) (Fin m) (ZMod 2))
     (hH : IsHessenberg H) :
     bitVal (ZMod 2)
       (hessenbergDet
         (fun i j => if hi : i < m then if hj : j < m then
           bitEquiv (H ⟨i, hi⟩ ⟨j, hj⟩) else false else false) m) = H.det := by
-  obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : m ≠ 0)
-  let Hf : ℕ → ℕ → Bool := fun i j =>
-    if hi : i < k + 1 then if hj : j < k + 1 then bitEquiv (H ⟨i, hi⟩ ⟨j, hj⟩) else false
-    else false
-  let c : Fin (k + 1) → ZMod 2 := fun j =>
-    bitVal (ZMod 2) ((hessenbergCoeffs Hf (k + 1)).getD j.val false)
-  have hHf : ∀ (i j : ℕ) (hi : i < k + 1) (hj : j < k + 1),
-      bitVal (ZMod 2) (Hf i j) = H ⟨i, hi⟩ ⟨j, hj⟩ := fun i j hi hj => by
-    simp only [Hf, hi, hj, ↓reduceDIte, ← bitEquiv_symm_apply, bitEquiv.symm_apply_apply]
-  let v : Fin (k + 1) → ZMod 2 := Fin.cons 1 fun i : Fin k => c i.castSucc
-  have hvH : v ᵥ* H = Pi.single (Fin.last k) (c (Fin.last k)) := funext fun j => by
-    rw [Matrix.vecMul, dotProduct, Fin.sum_univ_succ]
-    simp only [v, Fin.cons_zero, one_mul, Fin.cons_succ]
-    have hcj : c j = H 0 j + ∑ i ∈ Finset.univ.filter (fun i : Fin k => i.val < j.val),
-        c i.castSucc * H i.succ j := by
-      refine ((hessenbergCoeffs_spec Hf (k + 1)).2 j.val j.isLt).trans ?_
-      rw [hHf 0 j.val (Nat.zero_lt_succ k) j.isLt]
-      congr 1
-      refine Finset.sum_nbij (fun t : Fin j.val => (⟨t.val, by omega⟩ : Fin k))
-        (fun _ _ => by simp) (fun _ _ _ _ h => Fin.ext (by simpa using h))
-        (fun i hi => ⟨⟨i.val, by simpa using hi⟩, Finset.mem_univ _, rfl⟩) fun t _ => ?_
-      rw [hHf (t.val + 1) j.val (by omega) j.isLt]
-      rfl
-    rw [← Finset.sum_filter_add_sum_filter_not Finset.univ (fun i : Fin k => i.val < j.val),
-      ← add_assoc, ← hcj]
-    by_cases hj : j = Fin.last k
-    · subst hj
-      rw [Pi.single_eq_same, Finset.sum_eq_zero (fun i hi => by
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.val_last] at hi
-        omega), add_zero]
-    · have hlt : j.val < k := by
-        have := j.isLt
-        have : j.val ≠ k := fun h => hj (Fin.ext h)
-        omega
-      rw [Pi.single_eq_of_ne hj, Finset.sum_eq_single (⟨j.val, hlt⟩ : Fin k) (fun i hi hne => by
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi
-        have hne' : i.val ≠ j.val := fun h => hne (Fin.ext h)
-        simp [hH.1 i.succ j (Nat.succ_lt_succ (by omega))]) (by simp),
-        hH.2 ((⟨j.val, hlt⟩ : Fin k).succ) j rfl, mul_one,
-        show (⟨j.val, hlt⟩ : Fin k).castSucc = j from Fin.ext rfl, CharTwo.add_self_eq_zero]
-  have hsub_det : (H.submatrix Fin.succ Fin.castSucc).det = 1 := by
-    rw [Matrix.det_of_isUpperTriangular fun i j hij => hH.1 i.succ j.castSucc (by grind),
-      Finset.prod_eq_one fun i _ => hH.2 i.succ i.castSucc rfl]
-  have hadj := congrFun (congrArg (· ᵥ* H.adjugate) hvH) 0
-  rw [Matrix.vecMul_vecMul, Matrix.mul_adjugate, Matrix.vecMul_smul, Matrix.vecMul_one,
-    Pi.smul_apply, smul_eq_mul, show v 0 = 1 from rfl, mul_one, Matrix.single_vecMul,
-    Pi.smul_apply, smul_eq_mul, Matrix.row_apply, Matrix.adjugate_fin_succ_eq_det_submatrix,
-    Fin.succAbove_zero, Fin.succAbove_last, CharTwo.neg_one_eq_one, one_pow, one_mul,
-    hsub_det, mul_one] at hadj
-  exact hadj.symm
+  cases m with
+  | zero => simp [hessenbergDet, hessenbergCoeffs, Matrix.det_isEmpty]
+  | succ k =>
+    let Hf : ℕ → ℕ → Bool := fun i j =>
+      if hi : i < k + 1 then if hj : j < k + 1 then bitEquiv (H ⟨i, hi⟩ ⟨j, hj⟩) else false
+      else false
+    let c : Fin (k + 1) → ZMod 2 := fun j =>
+      bitVal (ZMod 2) ((hessenbergCoeffs Hf (k + 1))[k - j.val]'(by
+        rw [length_hessenbergCoeffs]; omega))
+    have hHf : ∀ (i j : ℕ) (hi : i < k + 1) (hj : j < k + 1),
+        bitVal (ZMod 2) (Hf i j) = H ⟨i, hi⟩ ⟨j, hj⟩ := fun i j hi hj => by
+      simp only [Hf, hi, hj, ↓reduceDIte, ← bitEquiv_symm_apply, bitEquiv.symm_apply_apply]
+    let v : Fin (k + 1) → ZMod 2 := Fin.cons 1 fun i : Fin k => c i.castSucc
+    have hvH : v ᵥ* H = Pi.single (Fin.last k) (c (Fin.last k)) := funext fun j => by
+      rw [Matrix.vecMul, dotProduct, Fin.sum_univ_succ]
+      simp only [v, Fin.cons_zero, one_mul, Fin.cons_succ]
+      have hcj : c j = H 0 j + ∑ i ∈ Finset.univ.filter (fun i : Fin k => i.val < j.val),
+          c i.castSucc * H i.succ j := by
+        refine (hessenbergCoeffs_spec Hf (k + 1) j.val j.isLt).trans ?_
+        rw [hHf 0 j.val (Nat.zero_lt_succ k) j.isLt]
+        congr 1
+        refine Finset.sum_nbij (fun t : Fin j.val => (⟨t.val, by omega⟩ : Fin k))
+          (fun _ _ => by simp) (fun _ _ _ _ h => Fin.ext (by simpa using h))
+          (fun i hi => ⟨⟨i.val, by simpa using hi⟩, Finset.mem_univ _, rfl⟩) fun t _ => ?_
+        rw [hHf (t.val + 1) j.val (by omega) j.isLt]
+        rfl
+      rw [← Finset.sum_filter_add_sum_filter_not Finset.univ (fun i : Fin k => i.val < j.val),
+        ← add_assoc, ← hcj]
+      by_cases hj : j = Fin.last k
+      · subst hj
+        rw [Pi.single_eq_same, Finset.sum_eq_zero (fun i hi => by
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.val_last] at hi
+          omega), add_zero]
+      · have hlt : j.val < k := by
+          have := j.isLt
+          have : j.val ≠ k := fun h => hj (Fin.ext h)
+          omega
+        rw [Pi.single_eq_of_ne hj, Finset.sum_eq_single (⟨j.val, hlt⟩ : Fin k) (fun i hi hne => by
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi
+          have hne' : i.val ≠ j.val := fun h => hne (Fin.ext h)
+          simp [hH.1 i.succ j (Nat.succ_lt_succ (by omega))]) (by simp),
+          hH.2 ((⟨j.val, hlt⟩ : Fin k).succ) j rfl, mul_one,
+          show (⟨j.val, hlt⟩ : Fin k).castSucc = j from Fin.ext rfl, CharTwo.add_self_eq_zero]
+    have hsub_det : (H.submatrix Fin.succ Fin.castSucc).det = 1 := by
+      rw [Matrix.det_of_isUpperTriangular fun i j hij => hH.1 i.succ j.castSucc (by grind),
+        Finset.prod_eq_one fun i _ => hH.2 i.succ i.castSucc rfl]
+    have hadj := congrFun (congrArg (· ᵥ* H.adjugate) hvH) 0
+    rw [Matrix.vecMul_vecMul, Matrix.mul_adjugate, Matrix.vecMul_smul, Matrix.vecMul_one,
+      Pi.smul_apply, smul_eq_mul, show v 0 = 1 from rfl, mul_one, Matrix.single_vecMul,
+      Pi.smul_apply, smul_eq_mul, Matrix.row_apply, Matrix.adjugate_fin_succ_eq_det_submatrix,
+      Fin.succAbove_zero, Fin.succAbove_last, CharTwo.neg_one_eq_one, one_pow, one_mul,
+      hsub_det, mul_one] at hadj
+    have hhead : hessenbergDet Hf (k + 1) =
+        (hessenbergCoeffs Hf (k + 1))[0]'(by rw [length_hessenbergCoeffs]; omega) := by
+      simp [hessenbergDet, hessenbergCoeffs_succ]
+    simpa only [c, Fin.val_last, Nat.sub_self, ← hhead] using hadj.symm
 
 /-! ### 2. Ishai-Kushilevitz (`IK00`/`IK02`) Matrix Randomization via `DetRandomization.lean` -/
 
@@ -286,34 +329,36 @@ private theorem ikEncodeMatrix_dist_active {m : ℕ} (N : Matrix (Fin m) (Fin m)
 distribution of `L * M * R` depends only on `M.det`, matching `L * canonHessenbergMatrix m b * R`
 whenever `M.det = bitVal (ZMod 2) b`. Proved directly via `randAct_bijective_fiber` from
 `DetRandomization.lean`. -/
-theorem ikMatrixDist_eq_sim {m : ℕ} (hm : 1 ≤ m) {M : Matrix (Fin m) (Fin m) (ZMod 2)}
+theorem ikMatrixDist_eq_sim {m : ℕ} {M : Matrix (Fin m) (Fin m) (ZMod 2)}
     (hM : IsHessenberg M) (b : Bool) (hdet : M.det = bitVal (ZMod 2) b) :
     (PMF.uniformOfFintype ((Fin m → Fin m → Bool) × (Fin m → Bool))).map
       (fun lr => ikEncodeMatrix M lr.1 lr.2) =
     (PMF.uniformOfFintype ((Fin m → Fin m → Bool) × (Fin m → Bool))).map
       (fun lr => ikEncodeMatrix (canonHessenbergMatrix m b) lr.1 lr.2) := by
-  rw [ikEncodeMatrix_dist_active M, ikEncodeMatrix_dist_active (canonHessenbergMatrix m b)]
-  have hC := isHessenberg_canonHessenbergMatrix m b
-  have hdetU : detHessenberg (upperOfMatrix (canonHessenbergMatrix m b)) =
-      detHessenberg (upperOfMatrix M) := by
-    simp only [detHessenberg, hessenbergOfUpper_upperOfMatrix hC,
-      hessenbergOfUpper_upperOfMatrix hM, det_canonHessenbergMatrix hm b, hdet]
-  let eM := Equiv.ofBijective _ (randAct_bijective_fiber hm (upperOfMatrix M))
-  let eC := Equiv.ofBijective _
-    (randAct_bijective_fiber hm (upperOfMatrix (canonHessenbergMatrix m b)))
-  let e : RandPair m ≃ RandPair m :=
-    eM.trans ((Equiv.subtypeEquivRight fun _ => by rw [hdetU]).trans eC.symm)
-  relabel_uniform e with p
-  have hact : randAct (e p) (upperOfMatrix (canonHessenbergMatrix m b)) =
-      randAct p (upperOfMatrix M) :=
-    congrArg Subtype.val (eC.apply_symm_apply ⟨randAct p (upperOfMatrix M),
-      (detHessenberg_randAct p _).trans hdetU.symm⟩)
-  have h1 := hessenbergOfUpper_upperOfMatrix (isHessenberg_randActMat p hM)
-  have h2 := hessenbergOfUpper_upperOfMatrix (isHessenberg_randActMat (e p) hC)
-  rw [← h1, ← h2]
-  exact congrArg hessenbergOfUpper (by
-    simpa only [randAct, hessenbergOfUpper_upperOfMatrix hM, hessenbergOfUpper_upperOfMatrix hC]
-      using hact.symm)
+  rcases Nat.eq_zero_or_pos m with rfl | hm
+  · rw [Subsingleton.elim M (canonHessenbergMatrix 0 b)]
+  · rw [ikEncodeMatrix_dist_active M, ikEncodeMatrix_dist_active (canonHessenbergMatrix m b)]
+    have hC := isHessenberg_canonHessenbergMatrix m b
+    have hdetU : detHessenberg (upperOfMatrix (canonHessenbergMatrix m b)) =
+        detHessenberg (upperOfMatrix M) := by
+      simp only [detHessenberg, hessenbergOfUpper_upperOfMatrix hC,
+        hessenbergOfUpper_upperOfMatrix hM, det_canonHessenbergMatrix hm b, hdet]
+    let eM := Equiv.ofBijective _ (randAct_bijective_fiber hm (upperOfMatrix M))
+    let eC := Equiv.ofBijective _
+      (randAct_bijective_fiber hm (upperOfMatrix (canonHessenbergMatrix m b)))
+    let e : RandPair m ≃ RandPair m :=
+      eM.trans ((Equiv.subtypeEquivRight fun _ => by rw [hdetU]).trans eC.symm)
+    relabel_uniform e with p
+    have hact : randAct (e p) (upperOfMatrix (canonHessenbergMatrix m b)) =
+        randAct p (upperOfMatrix M) :=
+      congrArg Subtype.val (eC.apply_symm_apply ⟨randAct p (upperOfMatrix M),
+        (detHessenberg_randAct p _).trans hdetU.symm⟩)
+    have h1 := hessenbergOfUpper_upperOfMatrix (isHessenberg_randActMat p hM)
+    have h2 := hessenbergOfUpper_upperOfMatrix (isHessenberg_randActMat (e p) hC)
+    rw [← h1, ← h2]
+    exact congrArg hessenbergOfUpper (by
+      simpa only [randAct, hessenbergOfUpper_upperOfMatrix hM, hessenbergOfUpper_upperOfMatrix hC]
+        using hact.symm)
 
 /-! ### 3. Layered Branching-Program Matrix of a Permutation `MonoidProgram` -/
 

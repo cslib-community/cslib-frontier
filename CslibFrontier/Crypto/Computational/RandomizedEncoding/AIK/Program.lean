@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.RandomizedEncoding.AIK.Hessenbe
 public import Mathlib.Logic.Equiv.Fin.Basic
 
 import CslibFrontier.Foundations.BooleanAnalysis.DegreeProperties
+import CslibFrontier.Foundations.BooleanAnalysis.ZModTwoDegree
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -23,16 +24,16 @@ Combines the Ishai-Kushilevitz (`IK00`/`IK02`) subdiagonal-1 upper-Hessenberg ma
 from `CslibFrontier/Crypto/Computational/RandomizedEncoding/AIK/Hessenberg.lean` with the
 Applebaum-Ishai-Kushilevitz (`AIK04`/`AIK06`) XOR-splitting locality-reduction gadget from
 `CslibFrontier/Crypto/Computational/RandomizedEncoding/AIK/Basic.lean` (built on `PSM.lean`'s
-`kilianStep` and `kilianFiberEquiv`) to construct `aikEncodingOfProgram` for any nonempty
-permutation branching program `P : MonoidProgram (Fin n) Bool (Equiv.Perm (Fin w))`.
+`kilianStep` and `kilianFiberEquiv`) to construct `aikEncodingOfProgram` for any permutation
+branching program `P : MonoidProgram (Fin n) Bool (Equiv.Perm (Fin w))`.
 
 ## Main definitions
 
-* `Cslib.Crypto.RandomizedEncoding.AIK.aikRandLen`, `aikOutLen`, `aikBlockRandOff`,
-  `aikRandL`, `aikRandR`, `aikRandW`, `aikRandZ`, `aikMatrixTerm`, `aikOutIndexEquiv`:
-  flat randomness and output layouts for the AIK matrix encoding.
+* `Cslib.Crypto.RandomizedEncoding.AIK.aikRandLen`, `aikOutLen`, `aikRandL`, `aikRandR`,
+  `aikRandW`, `aikRandZ`, `aikMatrixTerm`, `aikOutIndexEquiv`: flat randomness and output layouts
+  for the AIK matrix encoding.
 * `Cslib.Crypto.RandomizedEncoding.AIK.aikEncodeOfMatrix`, `aikDecodeOfDim`: matrix-level AIK
-  encoder and quadratic-time decoder.
+  encoder and `O(m^2)`-operation Hessenberg elimination decoder.
 * `Cslib.Crypto.RandomizedEncoding.AIK.aikEncodingOfProgram`: full `BitRandomizedEncoding n` of a
   permutation branching program.
 
@@ -54,10 +55,12 @@ permutation branching program `P : MonoidProgram (Fin n) Bool (Equiv.Perm (Fin w
 * [Y. Ishai, E. Kushilevitz, *Perfect constant-round secure computation via perfect randomizing
   polynomials*][IshaiKushilevitz2002].
 * Reuses existing `cslib-frontier` modules (`https://github.com/cslib-community/cslib-frontier`,
-  Apache-2.0, commit `27d0e748b046b616b11ac8f0578c8c6ac88333f4`):
+  Apache-2.0, commit `1f3b8cd2505f40b405200935a2c6ad4ab6119073`):
   - Abdulrahman Diaa (`CslibFrontier/Crypto/Protocols/MPC/PSM.lean`),
-    Vincent Liew (`CslibFrontier/Foundations/BooleanAnalysis/DegreeProperties.lean`), and
-    Samuel Schlesinger (`CslibFrontier/Crypto/Computational/RandomizedEncoding/AIK/Hessenberg.lean`,
+    Vincent Liew (`CslibFrontier/Foundations/BooleanAnalysis/DegreeProperties.lean`),
+    Vincent Liew and Jiahao Zhang (`CslibFrontier/Foundations/BooleanAnalysis/ZModTwoDegree.lean`),
+    and Samuel Schlesinger (`CslibFrontier/Foundations/BooleanAnalysis/Degree.lean`,
+    `CslibFrontier/Crypto/Computational/RandomizedEncoding/AIK/Hessenberg.lean`,
     `CslibFrontier/Foundations/LinearAlgebra/Matrix/GrenetPermanent.lean`).
 -/
 
@@ -78,10 +81,6 @@ open Cslib Cslib.BitString Cslib.BranchingPrograms Cslib.Circuits.Boolean Cslib.
 `2 * (m * m)` bits (`u, v`) per `(i, j)` matrix entry. -/
 @[expose] def aikOutLen (m : ℕ) : ℕ :=
   m * m * (2 * (m * m))
-
-/-- Base offset of the `(i, j)` XOR-split randomness block inside `BitString (aikRandLen m)`. -/
-@[expose] def aikBlockRandOff (m i j : ℕ) : ℕ :=
-  m * m + m + (i * m + j) * (2 * (m * m))
 
 /-- Index decomposition for an output bit `idx : Fin (aikOutLen m)` into block `(i, j)`, half
 (`false` = `u`, `true` = `v`), and term index `t : Fin (m * m)`. -/
@@ -160,7 +159,7 @@ Hessenberg matrix `H` and computing `hessenbergDet H m`. -/
     else false
   hessenbergDet H m
 
-private theorem aikDecodeOfDim_encode {m : ℕ} (hm : 1 ≤ m) {M : Matrix (Fin m) (Fin m) (ZMod 2)}
+private theorem aikDecodeOfDim_encode {m : ℕ} {M : Matrix (Fin m) (Fin m) (ZMod 2)}
     (hM : IsHessenberg M) (rand : BitString (aikRandLen m)) :
     bitVal (ZMod 2) (aikDecodeOfDim m (aikEncodeOfMatrix M rand)) = M.det := by
   let H := ikEncodeMatrix M (aikRandL rand) (aikRandR rand)
@@ -190,7 +189,7 @@ private theorem aikDecodeOfDim_encode {m : ℕ} (hm : 1 ≤ m) {M : Matrix (Fin 
       rw [heq, xorSplitDecode_encode, parity_aikMatrixTerm]
     · rfl
     · rfl
-  rw [aikDecodeOfDim, hHfun, hessenbergDet_eq_det hm H (isHessenberg_ikEncodeMatrix hM _ _),
+  rw [aikDecodeOfDim, hHfun, hessenbergDet_eq_det H (isHessenberg_ikEncodeMatrix hM _ _),
     det_ikEncodeMatrix]
 
 /-! ### 2. Perfect Zero-Distance Matrix-Level Simulation -/
@@ -295,7 +294,7 @@ private theorem aikEncodeOfMatrix_dist_factor {m : ℕ} (hm : 1 ≤ m)
 
 /-! ### 3. AIK Randomized Encoding of a Permutation Branching Program -/
 
-/-- **AIK `NC^0_4` Randomized Encoding of a Permutation Branching Program**: given a nonempty
+/-- **AIK `NC^0_4` Randomized Encoding of a Permutation Branching Program**: given a
 `MonoidProgram` `P` over `Equiv.Perm (Fin w)`, start state `s₀`, and target `t₀`, produces a
 `BitRandomizedEncoding n` using `aikRandLen (bpDim w L)` fair random bits and
 `aikOutLen (bpDim w L)` output bits. -/
@@ -309,23 +308,46 @@ private theorem aikEncodeOfMatrix_dist_factor {m : ℕ} (hm : 1 ≤ m)
   sim b := aikEncodeOfMatrix (canonHessenbergMatrix (bpDim w P.toList.length) b) <$>
     ProbComp.uniform (BitString (aikRandLen (bpDim w P.toList.length)))
 
+private theorem det_bpMatrix_eq_bitVal {n w : ℕ}
+    {P : MonoidProgram (Fin n) Bool (Equiv.Perm (Fin w))}
+    {σ : Equiv.Perm (Fin w)} {s₀ t₀ : Fin w} (hσs : σ s₀ = t₀) (hne : t₀ ≠ s₀)
+    {f : BitString n → Bool} (hcomp : P.Computes σ f) (x : BitString n) :
+    (bpMatrix P s₀ t₀ x).det = bitVal (ZMod 2) (f x) := by
+  rcases Nat.eq_zero_or_pos P.toList.length with hL | hL
+  · have heval : P.eval x = 1 := by
+      rw [MonoidProgram.eval_eq_prod, List.eq_nil_of_length_eq_zero hL]; rfl
+    have hfx : f x = false := by
+      cases h : f x with
+      | false => rfl
+      | true =>
+        have h1 : σ = 1 := by simpa [h, heval] using (hcomp x).symm
+        exact absurd (by simpa [h1] using hσs.symm) hne
+    have hM0 : bpMatrix P s₀ t₀ x = 0 := by
+      ext i j
+      have hi : i.val = 0 := by have := i.isLt; simp [bpDim, hL] at this; omega
+      simp [bpMatrix, bpAdjBit, hi, hL]
+    have : Nonempty (Fin (bpDim w P.toList.length)) := ⟨⟨0, one_le_bpDim w _⟩⟩
+    rw [hfx, hM0, Matrix.det_zero]
+    rfl
+  · rw [bpMatrix_det P hL s₀ t₀ x, hcomp x]
+    cases f x <;> simp [hσs, hne.symm]
+
 /-- Exact correctness of `aikEncodingOfProgram` for any program `σ`-computing `f` with `σ s₀ = t₀`
 and `t₀ ≠ s₀`. -/
 theorem aikEncodingOfProgram_correct {n w : ℕ}
-    {P : MonoidProgram (Fin n) Bool (Equiv.Perm (Fin w))} (hL : 1 ≤ P.toList.length)
+    {P : MonoidProgram (Fin n) Bool (Equiv.Perm (Fin w))}
     {σ : Equiv.Perm (Fin w)} {s₀ t₀ : Fin w} (hσs : σ s₀ = t₀) (hne : t₀ ≠ s₀)
     {f : BitString n → Bool} (hcomp : P.Computes σ f) :
     (aikEncodingOfProgram P s₀ t₀).IsCorrect f := fun x rand => by
   dsimp only [aikEncodingOfProgram] at rand ⊢
   apply bitEquiv.symm.injective
   rw [bitEquiv_symm_apply,
-    aikDecodeOfDim_encode (one_le_bpDim w _) (isHessenberg_bpMatrix P s₀ t₀ x),
-    bpMatrix_det P hL s₀ t₀ x, hcomp x, bitEquiv_symm_apply]
-  cases f x <;> simp [hσs, hne.symm]
+    aikDecodeOfDim_encode (isHessenberg_bpMatrix P s₀ t₀ x),
+    det_bpMatrix_eq_bitVal hσs hne hcomp x, bitEquiv_symm_apply]
 
 /-- Perfect zero-distance simulation privacy of `aikEncodingOfProgram`. -/
 theorem aikEncodingOfProgram_private {n w : ℕ}
-    {P : MonoidProgram (Fin n) Bool (Equiv.Perm (Fin w))} (hL : 1 ≤ P.toList.length)
+    {P : MonoidProgram (Fin n) Bool (Equiv.Perm (Fin w))}
     {σ : Equiv.Perm (Fin w)} {s₀ t₀ : Fin w} (hσs : σ s₀ = t₀) (hne : t₀ ≠ s₀)
     {f : BitString n → Bool} (hcomp : P.Computes σ f) :
     (aikEncodingOfProgram P s₀ t₀).IsPerfectlyPrivate f := fun x => by
@@ -338,8 +360,8 @@ theorem aikEncodingOfProgram_private {n w : ℕ}
       (aikEncodeOfMatrix (canonHessenbergMatrix (bpDim w P.toList.length) (f x)))
   rw [aikEncodeOfMatrix_dist_factor (one_le_bpDim w _) (bpMatrix P s₀ t₀ x),
     aikEncodeOfMatrix_dist_factor (one_le_bpDim w _) (canonHessenbergMatrix _ (f x)),
-    ikMatrixDist_eq_sim (one_le_bpDim w _) (isHessenberg_bpMatrix P s₀ t₀ x) (f x) (by
-      rw [bpMatrix_det P hL s₀ t₀ x, hcomp x]; cases f x <;> simp [hσs, hne.symm])]
+    ikMatrixDist_eq_sim (isHessenberg_bpMatrix P s₀ t₀ x) (f x)
+      (det_bpMatrix_eq_bitVal hσs hne hcomp x)]
 
 private theorem bpMatrix_entry_dependsOn_one {n w : ℕ}
     (P : MonoidProgram (Fin n) Bool (Equiv.Perm (Fin w))) (s₀ t₀ : Fin w)
@@ -464,16 +486,19 @@ theorem aikEncodingOfProgram_f2Degree {n w : ℕ}
     · obtain ⟨SX, hSX, hdepM⟩ := hdep a b
       simp only [aikEncodeOfMatrix, hidx, Bool.false_eq_true, ↓reduceIte, xorSplitEncode,
         aikMatrixTerm, hab]
-      refine totalDegree_bitVal_zmod2_prod3_xor_le
-        (hdep1 {Sum.inr (finSumFinEquiv (.inl (finSumFinEquiv (.inl (finProdFinEquiv (i, a))))))}
+      refine le_trans (b := max (1 + 1 + 1) 1) ?_ (by decide)
+      refine totalDegree_bitVal_xor_le
+        (totalDegree_bitVal_and_le (totalDegree_bitVal_and_le ?_ ?_) ?_) ?_
+      · exact hdep1
+          {Sum.inr (finSumFinEquiv (.inl (finSumFinEquiv (.inl (finProdFinEquiv (i, a))))))}
           (Finset.card_singleton _).le fun u v huv =>
-            congrArg bitEquiv (unitUpperMat_aikRand_congr (huv _ (Finset.mem_singleton_self _))))
-        (hdep1 (SX.map ⟨Sum.inl, Sum.inl_injective⟩) (by simpa using hSX) fun u v huv =>
-          congrArg bitEquiv (hdepM _ _ fun k hk => huv _ (Finset.mem_map.2 ⟨k, hk, rfl⟩)))
-        (hdep1 {Sum.inr (finSumFinEquiv (.inl (finSumFinEquiv (.inr b))))}
+            congrArg bitEquiv (unitUpperMat_aikRand_congr (huv _ (Finset.mem_singleton_self _)))
+      · exact hdep1 (SX.map ⟨Sum.inl, Sum.inl_injective⟩) (by simpa using hSX) fun u v huv =>
+          congrArg bitEquiv (hdepM _ _ fun k hk => huv _ (Finset.mem_map.2 ⟨k, hk, rfl⟩))
+      · exact hdep1 {Sum.inr (finSumFinEquiv (.inl (finSumFinEquiv (.inr b))))}
           (Finset.card_singleton _).le fun u v huv =>
-            congrArg bitEquiv (colShiftMat_aikRand_congr (huv _ (Finset.mem_singleton_self _))))
-        (totalDegree_le_iff_mem_lowDegree.2 (bitVal_mem_lowDegree (Sum.inr _)))
+            congrArg bitEquiv (colShiftMat_aikRand_congr (huv _ (Finset.mem_singleton_self _)))
+      · exact totalDegree_le_iff_mem_lowDegree.2 (bitVal_mem_lowDegree (Sum.inr _))
     · simp only [aikEncodeOfMatrix, hidx, ↓reduceIte, xorSplitEncode_snd_eq, hab]
       have hcoord (k : Fin (aikRandLen m)) :
           totalDegree (fun xr : Fin n ⊕ Fin (aikRandLen m) → Bool =>
@@ -488,8 +513,8 @@ theorem aikEncodingOfProgram_f2Degree {n w : ℕ}
         split_ifs with h
         · exact hcoord (f h)
         · exact hconst
-      exact (totalDegree_bitVal_zmod2_xor_le
-        (totalDegree_bitVal_zmod2_xor_le (hcond _) (hcoord _)) (hcond _)).trans (by omega)
+      exact (totalDegree_bitVal_xor_le
+        (totalDegree_bitVal_xor_le (hcond _) (hcoord _)) (hcond _)).trans (by omega)
   exact hgo (bpMatrix P s₀ t₀) (bpMatrix_entry_dependsOn_one P s₀ t₀)
 
 /-- **Integer multilinear degree `≤ 4`** of `aikEncodingOfProgram`. -/

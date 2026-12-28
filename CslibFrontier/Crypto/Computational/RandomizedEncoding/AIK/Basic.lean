@@ -9,22 +9,15 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Foundations.Data.BitString
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Crypto.Protocols.MPC.PSM
 public import CslibFrontier.Foundations.BooleanAnalysis.Degree
 public import CslibFrontier.Foundations.Data.BitString.EssentialVars
-public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
+public import CslibFrontier.Languages.Probabilistic.Basic
 public import Mathlib.Data.ZMod.Defs
 
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling.BitString
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
-import CslibFrontier.Foundations.Data.BitString.Sign.CharTwo
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -32,10 +25,8 @@ import CslibFrontier.Tactic.UniformRelabel
 
 Defines perfectly private Boolean randomized encodings (`BitRandomizedEncoding`) with uniform
 bit-string randomness, explicit constant-locality (`NC^0`, via `Cslib.BitString.essVars`),
-input/randomness split locality (`HasSplitLocality`), algebraic degree over `ZMod 2`
-(`HasF2Degree`) and over `ℤ` (`HasZDegree`), and uniform word-level polynomial-time / strict-PPT
-interfaces (`EncodeInput`, `DecodeInput`, `SimInput`, `BitRandomizedEncodingFamily`,
-`BitRandomizedEncodingFamily.IsUniformPPT`).
+input/randomness split locality (`HasSplitLocality`), and algebraic degree over `ZMod 2`
+(`HasF2Degree`) and over `ℤ` (`HasZDegree`).
 
 For downstream functional-encryption lifting (Jain-Lin-Sahai STOC 2021),
 `HasSplitLocality.totalDegree_comp_rand_le` proves that substituting any degree-`d` integer
@@ -57,26 +48,14 @@ locality-reduction gadget (`xorSplitEncode`, `xorSplitDecode`, `xorSplitSim`), r
   properties over `ZMod 2` and `ℤ`.
 * `Cslib.Crypto.RandomizedEncoding.AIK.xorSplitEncode`, `xorSplitDecode`, `xorSplitSim`:
   AIK XOR-splitting locality-reduction gadget built directly on `kilianStep` from `PSM.lean`.
-* `Cslib.Crypto.RandomizedEncoding.AIK.EncodeInput`, `DecodeInput`, `SimInput`,
-  `encEncodeInput`, `encDecodeInput`, `encSimInput`, `BitRandomizedEncodingFamily`,
-  `BitRandomizedEncodingFamily.comap`, `BitRandomizedEncodingFamily.IsUniformPPT`: uniform
-  word-level encoding records and strict-PPT efficiency predicates.
 
 ## Main results
 
-* `Cslib.Crypto.RandomizedEncoding.AIK.BitRandomizedEncoding.toPSMScheme_isCorrect`,
-  `BitRandomizedEncoding.toPSMScheme_isPerfectlyPrivate`: interoperability with
-  `Cslib.Crypto.Protocols.MPC.PSMScheme`.
 * `Cslib.Crypto.RandomizedEncoding.AIK.BitRandomizedEncoding.HasSplitLocality.hasLocality`,
   `HasSplitLocality.totalDegree_comp_rand_le`, `HasSplitLocality.hasZDegree`: locality and composed
   integer-polynomial degree bounds under PRG coin substitution.
-* `Cslib.Crypto.RandomizedEncoding.AIK.totalDegree_bitVal_zmod2_prod3_xor_le`: every masked cubic
-  monomial `(a && b && c) ^^ w` has `𝔽₂`-degree at most `3`.
 * `Cslib.Crypto.RandomizedEncoding.AIK.xorSplitDecode_encode`, `xorSplitDist_eq_sim`: exact
   decoding and perfect zero-distance simulation for AIK XOR-splitting.
-* `Cslib.Crypto.RandomizedEncoding.AIK.BitRandomizedEncodingFamily.IsUniformPPT.comp`,
-  `BitRandomizedEncodingFamily.IsUniformPPT.encode_ppt`: pullback and uniform strict-PPT randomized
-  encoding certificates.
 
 ## References
 
@@ -89,21 +68,16 @@ locality-reduction gadget (`xorSplitEncode`, `xorSplitDecode`, `xorSplitSim`), r
   polynomials*][IshaiKushilevitz2002].
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014].
 * Reuses existing `cslib-frontier` modules (`https://github.com/cslib-community/cslib-frontier`,
-  Apache-2.0, commit `27d0e748b046b616b11ac8f0578c8c6ac88333f4`):
+  Apache-2.0, commit `1f3b8cd2505f40b405200935a2c6ad4ab6119073`):
   - Abdulrahman Diaa: `CslibFrontier/Crypto/Protocols/MPC/PSM.lean` (`kilianBoundary`,
-    `kilianStep`, `kilianStep_prod`, `kilianFiberEquiv`, `PSMScheme`).
-  - Bolton Bailey and Samuel Schlesinger:
-    `CslibFrontier/Foundations/Data/BitString/List.lean` (`BitString.ofList`,
-    `BitString.ofList_ofFn`).
-  - Christian Reitwiessner and Samuel Schlesinger:
-    `CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/Structure.lean`.
+    `kilianStep`, `kilianStep_prod`, `kilianFiberEquiv`).
+  - Samuel Schlesinger and Devon Tuma: `CslibFrontier/Languages/Probabilistic/Basic.lean`
+    (`ProbComp`, `ProbComp.uniform`, `ProbComp.eval`).
   - Samuel Schlesinger: `CslibFrontier/Foundations/Data/BitString/ZModTwo.lean`,
     `CslibFrontier/Foundations/Data/BitString/Parity.lean`,
     `CslibFrontier/Foundations/Data/BitString/EssentialVars.lean`,
-    `CslibFrontier/Foundations/Data/BitString/Sign/CharTwo.lean`,
-    `CslibFrontier/Foundations/BooleanAnalysis/Degree.lean`,
-    `CslibFrontier/Foundations/BooleanAnalysis/Symmetrization.lean`, and
-    `CslibFrontier/Computability/Probabilistic/PPT.lean`.
+    `CslibFrontier/Foundations/BooleanAnalysis/Degree.lean`, and
+    `CslibFrontier/Foundations/BooleanAnalysis/Symmetrization.lean`.
 -/
 
 public section
@@ -111,7 +85,6 @@ public section
 namespace Cslib.Crypto.RandomizedEncoding.AIK
 
 open Cslib Cslib.BitString Cslib.Probability Cslib.Crypto.Protocols.MPC
-open Turing.MultiTapeTM
 
 /-! ### 1. Perfectly Private Boolean Randomized Encodings -/
 
@@ -177,30 +150,6 @@ randomness `r`. -/
 @[expose] def IsPerfectlyPrivate (E : BitRandomizedEncoding n) (f : BitString n → Bool) : Prop :=
   ∀ x, E.encDist x = E.simDist (f x)
 
-/-- View a `BitRandomizedEncoding` as a 1-party `PSMScheme` (matching `PSM.lean`). -/
-@[expose] noncomputable def toPSMScheme (E : BitRandomizedEncoding n) :
-    PSMScheme Unit (fun _ => BitString n) (fun _ => BitString E.outLen)
-      (BitString E.randLen) Bool where
-  randDist := PMF.uniformOfFintype (BitString E.randLen)
-  enc _ x r := E.encode x r
-  dec m := E.decode (m ())
-
-/-- Correctness of `E` implies exact correctness of its 1-party `PSMScheme`. -/
-theorem toPSMScheme_isCorrect {E : BitRandomizedEncoding n} {f : BitString n → Bool}
-    (hc : E.IsCorrect f) :
-    E.toPSMScheme.IsCorrect (fun x : Unit → BitString n => f (x ())) :=
-  E.toPSMScheme.isCorrect_of_forall _ fun x r => hc (x ()) r
-
-/-- Perfect privacy of `E` implies perfect PSM privacy of its 1-party `PSMScheme`. -/
-theorem toPSMScheme_isPerfectlyPrivate {E : BitRandomizedEncoding n} {f : BitString n → Bool}
-    (hp : E.IsPerfectlyPrivate f) :
-    E.toPSMScheme.IsPerfectlyPrivate (fun x : Unit → BitString n => f (x ())) := by
-  refine ⟨fun b => (E.simDist b).map (fun y _ => y), fun x => ?_⟩
-  dsimp only
-  rw [← hp (x ())]
-  simp only [PSMScheme.msgDist, toPSMScheme, encDist, PMF.map_comp]
-  rfl
-
 /-! ### 2. Constant Locality (`NC^0`), `𝔽₂`-Degree, and `ℤ`-Degree -/
 
 /-- Every output bit of `E` has at most `c` essential variables (`NC^0_c`). -/
@@ -226,16 +175,6 @@ coordinates. -/
   ∀ j : Fin E.outLen, totalDegree (fun xr => bitVal ℤ (E.outputBit j xr)) ≤ d
 
 end BitRandomizedEncoding
-
-private theorem essVars_subset_of_dependsOn {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {g : (ι → Bool) → Bool} {S : Finset ι}
-    (hdep : ∀ u v : ι → Bool, (∀ i ∈ S, u i = v i) → g u = g v) :
-    essVars g ⊆ S := by
-  intro j hj
-  by_contra hjS
-  obtain ⟨x, hx⟩ := (mem_essVars_iff g j).1 hj
-  exact hx (hdep x (Function.update x j (!x j)) fun i hi => by
-    simp [show i ≠ j from fun h => hjS (h ▸ hi)])
 
 /-- Split locality `(cX, cR)` implies total locality `cX + cR`. -/
 theorem BitRandomizedEncoding.HasSplitLocality.hasLocality {n cX cR : ℕ}
@@ -313,44 +252,6 @@ theorem BitRandomizedEncoding.HasSplitLocality.hasZDegree {n cX cR : ℕ}
   simpa only [mul_one, id_eq, BitRandomizedEncoding.outputBit] using
     h.totalDegree_comp_rand_le (R := ℤ) (G := id) (d := 1)
       (fun k => totalDegree_le_iff_mem_lowDegree.2 (bitVal_mem_lowDegree k)) j
-
-/-- Over `ZMod 2`, XORing two Boolean functions does not exceed the max of their `𝔽₂`-degrees. -/
-theorem totalDegree_bitVal_zmod2_xor_le {ι : Type*} [Finite ι] {f g : (ι → Bool) → Bool}
-    {df dg : ℕ}
-    (hf : totalDegree (fun x => bitVal (ZMod 2) (f x)) ≤ df)
-    (hg : totalDegree (fun x => bitVal (ZMod 2) (g x)) ≤ dg) :
-    totalDegree (fun x => bitVal (ZMod 2) (xor (f x) (g x))) ≤ max df dg := by
-  rw [totalDegree_le_iff_mem_lowDegree] at hf hg ⊢
-  have hsum : (fun x => bitVal (ZMod 2) (xor (f x) (g x))) =
-      (fun x => bitVal (ZMod 2) (f x)) + (fun x => bitVal (ZMod 2) (g x)) :=
-    funext fun x => bitVal_xor_of_char_two (f x) (g x)
-  rw [hsum]
-  exact Submodule.add_mem _ (lowDegree_mono (le_max_left _ _) hf)
-    (lowDegree_mono (le_max_right _ _) hg)
-
-private theorem totalDegree_bitVal_and_le {ι R : Type*} [Finite ι] [CommRing R]
-    {f g : (ι → Bool) → Bool} {df dg : ℕ}
-    (hf : totalDegree (fun x => bitVal R (f x)) ≤ df)
-    (hg : totalDegree (fun x => bitVal R (g x)) ≤ dg) :
-    totalDegree (fun x => bitVal R (f x && g x)) ≤ df + dg := by
-  rw [totalDegree_le_iff_mem_lowDegree] at hf hg ⊢
-  have hmul : (fun x => bitVal R (f x && g x)) =
-      (fun x => bitVal R (f x)) * (fun x => bitVal R (g x)) := funext fun x => by
-    by_cases hfx : f x <;> by_cases hgx : g x <;> simp [hfx, hgx, bitVal]
-  rw [hmul]
-  exact mul_mem_lowDegree hf hg
-
-/-- Over `ZMod 2`, any masked cubic term `(a && b && c) ^^ w` built from degree-`≤ 1` Boolean
-functions has `𝔽₂`-degree at most `3`. -/
-theorem totalDegree_bitVal_zmod2_prod3_xor_le {ι : Type*} [Finite ι]
-    {a b c w : (ι → Bool) → Bool}
-    (ha : totalDegree (fun x => bitVal (ZMod 2) (a x)) ≤ 1)
-    (hb : totalDegree (fun x => bitVal (ZMod 2) (b x)) ≤ 1)
-    (hc : totalDegree (fun x => bitVal (ZMod 2) (c x)) ≤ 1)
-    (hw : totalDegree (fun x => bitVal (ZMod 2) (w x)) ≤ 1) :
-    totalDegree (fun x => bitVal (ZMod 2) (xor ((a x && b x) && c x) (w x))) ≤ 3 :=
-  (totalDegree_bitVal_zmod2_xor_le
-    (totalDegree_bitVal_and_le (totalDegree_bitVal_and_le ha hb) hc) hw).trans (by omega)
 
 /-! ### 3. AIK XOR-Splitting Locality Reduction (Reusing `PSM.lean` `kilianStep`) -/
 
@@ -526,147 +427,22 @@ randomness `(w, z)`. -/
   (fun wz : BitString K × BitString (K - 1) => xorSplitEncode (canonTerms K b) wz.1 wz.2) <$>
     ProbComp.uniform (BitString K × BitString (K - 1))
 
-/-- **Perfect simulation privacy of `xorSplitEncode`**: for `1 ≤ K` and any `T : BitString K`, the
+/-- **Perfect simulation privacy of `xorSplitEncode`**: for any `K` and any `T : BitString K`, the
 distribution of `xorSplitEncode T w z` on uniform `(w, z)` equals `xorSplitSim K (parity K T)`. -/
-theorem xorSplitDist_eq_sim {K : ℕ} (hK : 1 ≤ K) (T : BitString K) :
+theorem xorSplitDist_eq_sim {K : ℕ} (T : BitString K) :
     (PMF.uniformOfFintype (BitString K × BitString (K - 1))).map
       (fun wz => xorSplitEncode T wz.1 wz.2) =
       ProbComp.eval (xorSplitSim K (parity K T)) := by
   rw [xorSplitSim, ProbComp.eval_map, ProbComp.eval_uniform]
-  have hcanon : parity K (canonTerms K (parity K T)) = parity K T := parity_canonTerms hK _
-  let e : (BitString K × BitString (K - 1)) ≃ (BitString K × BitString (K - 1)) :=
-    (xorSplitFiberEquiv T).trans
-      ((Equiv.subtypeEquivRight fun _ => by rw [hcanon]).trans
-        (xorSplitFiberEquiv (canonTerms K (parity K T))).symm)
-  relabel_uniform e with wz
-  exact (congrArg Subtype.val ((xorSplitFiberEquiv (canonTerms K (parity K T))).apply_symm_apply
-    ⟨xorSplitEncode T wz.1 wz.2, by rw [hcanon]; exact xorSplitDecode_encode T wz.1 wz.2⟩)).symm
-
-/-! ### 4. Uniform Word-Level Records and Strict-PPT Interface -/
-
-/-- Input record for uniform deterministic encoding: a scheme description `desc` paired with raw
-input bits `input` and randomness bits `rand`. -/
-structure EncodeInput (Desc : Type) where
-  /-- Encoded scheme or circuit description. -/
-  desc : Desc
-  /-- Raw input bit string. -/
-  input : List Bool
-  /-- Raw randomness bit string. -/
-  rand : List Bool
-
-/-- Input record for uniform deterministic decoding: a scheme description `desc` paired with a raw
-encoded bit string `encoding`. -/
-structure DecodeInput (Desc : Type) where
-  /-- Encoded scheme or circuit description. -/
-  desc : Desc
-  /-- Raw encoded bit string. -/
-  encoding : List Bool
-
-/-- Input record for uniform simulation: a scheme description `desc` paired with the target Boolean
-output `output`. -/
-structure SimInput (Desc : Type) where
-  /-- Encoded scheme or circuit description. -/
-  desc : Desc
-  /-- Target Boolean output bit to simulate. -/
-  output : Bool
-
-/-- Injective bit-list encoding of `EncodeInput Desc`: `desc` followed by `input` and `rand`. -/
-enc_structure encEncodeInput (Desc : Type) (encDesc : Desc ↪ List Bool) : EncodeInput Desc where
-  desc : encDesc,
-  input : encBits,
-  rand : encBits
-
-/-- Injective bit-list encoding of `DecodeInput Desc`: `desc` followed by `encoding`. -/
-enc_structure encDecodeInput (Desc : Type) (encDesc : Desc ↪ List Bool) : DecodeInput Desc where
-  desc : encDesc,
-  encoding : encBits
-
-/-- Injective bit-list encoding of `SimInput Desc`: `desc` followed by `output`. -/
-enc_structure encSimInput (Desc : Type) (encDesc : Desc ↪ List Bool) : SimInput Desc where
-  desc : encDesc,
-  output : encBool
-
-/-- A family of randomized encodings indexed by scheme/circuit descriptions `Desc`. -/
-structure BitRandomizedEncodingFamily (Desc : Type) where
-  /-- Input bit length for each description `d`. -/
-  inputLen : Desc → ℕ
-  /-- Concrete randomized encoding for description `d`. -/
-  encoding : (d : Desc) → BitRandomizedEncoding (inputLen d)
-
-/-- Pull back a `BitRandomizedEncodingFamily` along a description compiler `compile`. -/
-@[expose] def BitRandomizedEncodingFamily.comap {Desc₁ Desc₂ : Type}
-    (F : BitRandomizedEncodingFamily Desc₂) (compile : Desc₁ → Desc₂) :
-    BitRandomizedEncodingFamily Desc₁ where
-  inputLen d := F.inputLen (compile d)
-  encoding d := F.encoding (compile d)
-
-/-- Uniform polynomial-time / strict-PPT efficiency certificate for a family of randomized
-encodings over `encDesc : Desc ↪ List Bool`. -/
-structure BitRandomizedEncodingFamily.IsUniformPPT {Desc : Type} (encDesc : Desc ↪ List Bool)
-    (F : BitRandomizedEncodingFamily Desc) : Prop where
-  /-- Randomness length is computable in polynomial time in unary. -/
-  randLen_poly : ComputableInPolyTime (fun d => (F.encoding d).randLen) encDesc encUnary
-  /-- Output length is computable in polynomial time in unary. -/
-  outLen_poly : ComputableInPolyTime (fun d => (F.encoding d).outLen) encDesc encUnary
-  /-- Deterministic encoding `(d, x, r) ↦ E_d(x; r)` is computable in polynomial time. -/
-  encode_poly : ComputableInPolyTime
-    (fun inp : EncodeInput Desc =>
-      List.ofFn ((F.encoding inp.desc).encode
-        (BitString.ofList (F.inputLen inp.desc) inp.input)
-        (BitString.ofList (F.encoding inp.desc).randLen inp.rand)))
-    (encEncodeInput Desc encDesc) encBits
-  /-- Deterministic decoding `(d, y) ↦ Dec_d(y)` is computable in polynomial time. -/
-  decode_poly : ComputableInPolyTime
-    (fun inp : DecodeInput Desc =>
-      (F.encoding inp.desc).decode (BitString.ofList (F.encoding inp.desc).outLen inp.encoding))
-    (encDecodeInput Desc encDesc) encBool
-  /-- Ideal simulator `(d, b) ↦ Sim_d(b)` is uniform strict PPT. -/
-  sim_ppt : IsPPTOn (encSimInput Desc encDesc) encBits
-    (fun inp : SimInput Desc =>
-      encBitString (F.encoding inp.desc).outLen <$> (F.encoding inp.desc).sim inp.output)
-
-/-- Pulling back a uniformly efficient family along a polynomial-time compiler preserves
-`IsUniformPPT`. -/
-theorem BitRandomizedEncodingFamily.IsUniformPPT.comp {Desc₁ Desc₂ : Type}
-    {encDesc₁ : Desc₁ ↪ List Bool} {encDesc₂ : Desc₂ ↪ List Bool}
-    {F : BitRandomizedEncodingFamily Desc₂} (hF : F.IsUniformPPT encDesc₂)
-    {compile : Desc₁ → Desc₂} (hcomp : ComputableInPolyTime compile encDesc₁ encDesc₂) :
-    (F.comap compile).IsUniformPPT encDesc₁ where
-  randLen_poly := hF.randLen_poly.comp hcomp
-  outLen_poly := hF.outLen_poly.comp hcomp
-  encode_poly :=
-    (hF.encode_poly.comp (by polytime : ComputableInPolyTime
-      (fun inp : EncodeInput Desc₁ => EncodeInput.mk (compile inp.desc) inp.input inp.rand)
-      (encEncodeInput Desc₁ encDesc₁) (encEncodeInput Desc₂ encDesc₂))).of_enc_eq fun _ => rfl
-  decode_poly :=
-    (hF.decode_poly.comp (by polytime : ComputableInPolyTime
-      (fun inp : DecodeInput Desc₁ => DecodeInput.mk (compile inp.desc) inp.encoding)
-      (encDecodeInput Desc₁ encDesc₁) (encDecodeInput Desc₂ encDesc₂))).of_enc_eq fun _ => rfl
-  sim_ppt :=
-    (hF.sim_ppt.preprocess (by polytime : ComputableInPolyTime
-      (fun inp : SimInput Desc₁ => SimInput.mk (compile inp.desc) inp.output)
-      (encSimInput Desc₁ encDesc₁) (encSimInput Desc₂ encDesc₂))).congr fun _ => rfl
-
-/-- Uniform strict-PPT randomized encoder derived from `IsUniformPPT`: samples uniform randomness
-of length `randLen d` and runs `encode_poly`. -/
-theorem BitRandomizedEncodingFamily.IsUniformPPT.encode_ppt {Desc : Type}
-    {encDesc : Desc ↪ List Bool} {F : BitRandomizedEncodingFamily Desc}
-    (h : F.IsUniformPPT encDesc) :
-    IsPPTOn (encProd encDesc encBits) encBits
-      (fun p : Desc × List Bool =>
-        encBitString (F.encoding p.1).outLen <$>
-          (F.encoding p.1).encComp (BitString.ofList (F.inputLen p.1) p.2)) := by
-  have hrand : IsPPTOn (encProd encDesc encBits) encBits
-      (fun p : Desc × List Bool =>
-        encBitString (F.encoding p.1).randLen <$>
-          ProbComp.uniform (BitString (F.encoding p.1).randLen)) :=
-    (h.randLen_poly.comp (by polytime)).uniformBitString
-  have hpack : ComputableInPolyTime
-      (fun q : (Desc × List Bool) × List Bool => EncodeInput.mk q.1.1 q.1.2 q.2)
-      (encProd (encProd encDesc encBits) encBits) (encEncodeInput Desc encDesc) := by
-    polytime
-  refine (hrand.keep_input.map (h.encode_poly.comp hpack)).congr fun p => ?_
-  simp only [BitRandomizedEncoding.encComp, ProbComp.eval_map, PMF.map_comp, Function.comp_def,
-    encBitString_apply, BitString.ofList_ofFn]
+  rcases Nat.eq_zero_or_pos K with rfl | hK
+  · exact congrArg (fun f => (PMF.uniformOfFintype _).map f) (funext fun _ => Subsingleton.elim _ _)
+  · have hcanon : parity K (canonTerms K (parity K T)) = parity K T := parity_canonTerms hK _
+    let e : (BitString K × BitString (K - 1)) ≃ (BitString K × BitString (K - 1)) :=
+      (xorSplitFiberEquiv T).trans
+        ((Equiv.subtypeEquivRight fun _ => by rw [hcanon]).trans
+          (xorSplitFiberEquiv (canonTerms K (parity K T))).symm)
+    relabel_uniform e with wz
+    exact (congrArg Subtype.val ((xorSplitFiberEquiv (canonTerms K (parity K T))).apply_symm_apply
+      ⟨xorSplitEncode T wz.1 wz.2, by rw [hcanon]; exact xorSplitDecode_encode T wz.1 wz.2⟩)).symm
 
 end Cslib.Crypto.RandomizedEncoding.AIK
