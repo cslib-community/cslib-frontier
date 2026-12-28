@@ -121,8 +121,10 @@ theorem ends_edgeOf {ends : Fin m → Sym2 (Fin n)} (hends : ∀ j, ends j = s(l
 
 /-- Two entries of one edge are equal or mates. -/
 theorem eq_or_eq_mate {d d' : Fin (2 * m)} (he : edgeOf d' = edgeOf d) :
-    d'.val = d.val ∨ d'.val = pairSwap d := by
+    d' = d ∨ d' = pairSwapFin d := by
   have hdiv : d'.val / 2 = d.val / 2 := congrArg Fin.val he
+  rw [Fin.ext_iff, Fin.ext_iff]
+  change d'.val = d.val ∨ d'.val = pairSwap d.val
   unfold pairSwap
   split_ifs <;> omega
 
