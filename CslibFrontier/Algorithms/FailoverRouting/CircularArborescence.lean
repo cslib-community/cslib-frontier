@@ -28,14 +28,15 @@ current arborescence. If the next edge has failed, it stays at its vertex and sw
 arborescence in the order. No vertex learns about failures elsewhere.
 
 Two arc-disjoint arborescences can use one edge in opposite directions. The order is **cyclically
-adjacent** if this happens only for neighbours in the cyclic order. This file proves that with
-`k ≥ 3` cyclically adjacent arborescences every packet reaches the root whenever fewer than `k`
-edges have failed. The number `k` is best possible: `k` failures can cut off the root.
+adjacent** if this happens only for neighbours in the cyclic order. This file proves that with `k`
+cyclically adjacent arborescences every packet reaches the root whenever fewer than `k` edges have
+failed. The number `k` is best possible: `k` failures can cut off the root.
 
 The proof looks at a packet that never arrives. It hits failed edges forever. Among `k` hits in a
-row two are on the same edge, and cyclic adjacency forces them to be the first and the last. So the
-hits number `0`, `k - 1` and `2 * k - 2` are on one edge, in three different arborescences, although
-arc-disjoint arborescences can use an edge at most twice.
+row two are on the same edge, and cyclic adjacency forces them to be the first and the last. For
+`k = 2` these are consecutive hits, which are on different edges, since an arborescence has no
+cycle. For `k ≥ 3` the hits number `0`, `k - 1` and `2 * k - 2` are on one edge, in three different
+arborescences, although arc-disjoint arborescences can use an edge at most twice.
 
 The indices are elements of `ZMod k`, and an arborescence is given by its parent function
 (`Digraph.parentDigraph`). The theorem and its proof are original to this development.
@@ -50,11 +51,11 @@ The indices are elements of `ZMod k`, and an arborescence is given by its parent
 ## Main results
 
 * `Cslib.FailoverRouting.CyclicallyAdjacent.exists_iterate_step_vertex_eq`: **every packet reaches
-  the root** if `k ≥ 3` and fewer than `k` edges have failed.
+  the root** if fewer than `k` edges have failed.
 * `Cslib.FailoverRouting.cyclicallyAdjacent_completeFour`: three cyclically adjacent arborescences
   of the complete graph on four vertices.
 * `Cslib.FailoverRouting.iterate_step_completeFour_ne`: for these three arborescences, three failed
-  edges keep a packet away from the root forever.
+  edges keep every packet that starts elsewhere away from the root forever.
 
 ## References
 
@@ -176,8 +177,11 @@ private theorem edge_eq (hx : Hits d par F c x) (h : CyclicallyAdjacent d par) (
     exact he.symm
 
 /-- Fewer than `k` failed edges do not allow an infinite sequence of hits. -/
-private theorem false (hx : Hits d par F c x) (h : CyclicallyAdjacent d par) (hk : 3 ≤ k)
+private theorem false (hx : Hits d par F c x) (h : CyclicallyAdjacent d par)
     (hF : F.card < k) : False := by
+  have hpos : 0 < F.card := Finset.card_pos.mpr ⟨_, hx.mem_failed 0⟩
+  obtain rfl | hk : k = 2 ∨ 3 ≤ k := by omega
+  · exact hx.edge_ne_succ h one_lt_two 0 (hx.edge_eq h one_lt_two hF 0)
   have e1 := hx.edge_eq h (by omega) hF 0
   have e2 := hx.edge_eq h (by omega) hF (0 + (k - 1))
   have n1 := index_ne c 0 (g := k - 1) (by omega) (by omega)
@@ -247,11 +251,11 @@ private theorem exists_hit (h : CyclicallyAdjacent d par) {p : Packet V k}
   exact ⟨Nat.find hex, fun j hj => walk j fun i hi => Nat.find_min hex (by omega),
     Nat.find_spec hex⟩
 
-/-- **Circular arborescence routing** on `k ≥ 3` cyclically adjacent arborescences delivers every
+/-- **Circular arborescence routing** on `k` cyclically adjacent arborescences delivers every
 packet to the root if fewer than `k` edges have failed, from every vertex and with every initial
 arborescence. -/
 theorem CyclicallyAdjacent.exists_iterate_step_vertex_eq (h : CyclicallyAdjacent d par)
-    (hk : 3 ≤ k) (hF : F.card < k) (p : Packet V k) :
+    (hF : F.card < k) (p : Packet V k) :
     ∃ n, ((step d par F)^[n] p).vertex = d := by
   by_contra! hp
   -- the states of the packet that are reached
@@ -282,7 +286,7 @@ theorem CyclicallyAdjacent.exists_iterate_step_vertex_eq (h : CyclicallyAdjacent
       ⟨M ⟨y (t + 1), p.tree + (t + 1 : ℕ)⟩, rfl, fun j hj => ?_⟩⟩
     have := never (hy (t + 1)) j
     rwa [hM _ (hy (t + 1)) j hj] at this
-  exact hits.false h hk hF
+  exact hits.false h hF
 
 /-! ### Three arborescences of the complete graph on four vertices -/
 
@@ -297,10 +301,10 @@ theorem cyclicallyAdjacent_completeFour : CyclicallyAdjacent 0 completeFour wher
   eq_of_parent_eq {i j v} := by revert i j v; decide
   adjacent {i j v} := by revert i j v; decide
 
-/-- The bound on the number of failures is sharp: if the three edges at the root fail, a packet that
-starts at vertex `1` never reaches the root. -/
-theorem iterate_step_completeFour_ne (i : ZMod 3) (n : ℕ) :
-    ((step 0 completeFour {s(1, 0), s(2, 0), s(3, 0)})^[n] ⟨1, i⟩).vertex ≠ 0 := by
+/-- The bound on the number of failures is sharp: if the three edges at the root fail, no packet
+that starts at another vertex reaches the root. -/
+theorem iterate_step_completeFour_ne {p : Packet (Fin 4) 3} (hp : p.vertex ≠ 0) (n : ℕ) :
+    ((step 0 completeFour {s(1, 0), s(2, 0), s(3, 0)})^[n] p).vertex ≠ 0 := by
   have hcut : ∀ v : Fin 4, v ≠ 0 → s(v, 0) ∈ ({s(1, 0), s(2, 0), s(3, 0)} : Finset _) := by decide
   have inv : ∀ p : Packet (Fin 4) 3, p.vertex ≠ 0 →
       (step 0 completeFour {s(1, 0), s(2, 0), s(3, 0)} p).vertex ≠ 0 := by
@@ -314,7 +318,7 @@ theorem iterate_step_completeFour_ne (i : ZMod 3) (n : ℕ) :
       rw [h0] at h
       exact h (hcut _ hp)
   induction n with
-  | zero => exact one_ne_zero
+  | zero => exact hp
   | succ n ih =>
     rw [Function.iterate_succ_apply']
     exact inv _ ih
@@ -322,6 +326,6 @@ theorem iterate_step_completeFour_ne (i : ZMod 3) (n : ℕ) :
 /-- With two failed edges at the root, every packet still arrives. -/
 example (p : Packet (Fin 4) 3) :
     ∃ n, ((step 0 completeFour {s(1, 0), s(2, 0)})^[n] p).vertex = 0 :=
-  cyclicallyAdjacent_completeFour.exists_iterate_step_vertex_eq le_rfl (by decide) p
+  cyclicallyAdjacent_completeFour.exists_iterate_step_vertex_eq (by decide) p
 
 end Cslib.FailoverRouting
