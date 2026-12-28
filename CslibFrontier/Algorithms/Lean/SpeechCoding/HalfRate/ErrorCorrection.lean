@@ -196,8 +196,8 @@ theorem deinterleave_interleave (c : FrameVectors 24 23) : deinterleave (interle
   · exact readVector_map _ (by decide +kernel) fun _ _ => rfl
 
 /-- If all the wrong bits among the 72 places of the received frame are in `k` consecutive symbols,
-from the symbol `s`, where `k` is 2 or 3, then `c 0` has at most `2 * k - 2` errors and `c 1` at
-most `k`. -/
+from the symbol `s`, where `k` is 2 or 3 and `c` is the sent frame, then the received `c.v0` has at
+most `2 * k - 2` errors and the received `c.v1` at most `k`. -/
 theorem weight_xor_le_of_burst {k : ℕ} (hk : k = 2 ∨ k = 3) (c : FrameVectors 24 23) (r : List Bool)
     (s : ℕ) (hr : ∀ p < 72, r.getD p false ≠ (interleave c).getD p false →
       s ≤ p / 2 ∧ p / 2 < s + k) :
