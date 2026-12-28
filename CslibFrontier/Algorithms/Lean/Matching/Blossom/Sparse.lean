@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.VertexCover.Matching
 import CslibFrontier.Algorithms.Lean.Matching.Blossom.Algorithm
+import CslibFrontier.Foundations.Data.List.SumBounds
 
 /-!
 # Minimum-weight perfect matching with forbidden pairs and integer costs
@@ -37,10 +38,14 @@ private theorem natAbs_le_weightBound {allowed : Fin n → Fin n → Bool} (cost
   Finset.le_sup (f := fun e : Fin n × Fin n => (cost e.1 e.2).natAbs)
     (Finset.mem_filter.mpr ⟨Finset.mem_univ (a, b), hab⟩)
 
+private def shiftedCost (allowed : Fin n → Fin n → Bool) (cost : Fin n → Fin n → ℤ)
+    (a b : Fin n) : ℕ :=
+  let W := weightBound allowed cost
+  if allowed a b then (cost a b + W).toNat else n * W + 1
+
 private def sparseCost (allowed : Fin n → Fin n → Bool) (cost : Fin n → Fin n → ℤ) :
     Fin n → Fin n → ℕ :=
-  let W := weightBound allowed cost
-  symmCost fun a b => if allowed a b then (cost a b + W).toNat else n * W + 1
+  symmCost (shiftedCost allowed cost)
 
 /-- Compute a minimum-cost perfect matching on `Fin n` for symmetric Boolean permissions and
 integer costs symmetric on permitted pairs. Return `none` if no permitted perfect matching exists,
@@ -52,38 +57,36 @@ def edmondsMinPerfectMatchingSparse (allowed : Fin n → Fin n → Bool) (cost :
     if M.all (fun e => allowed e.1 e.2) then some M else none
   else none
 
-private theorem twice_length_eq {M : List (Fin n × Fin n)}
-    (hM : (endpoints M).Perm (List.finRange n)) : 2 * M.length = n := by
-  simpa only [length_endpoints, List.length_finRange] using hM.length_eq
-
 variable {allowed : Fin n → Fin n → Bool} {cost : Fin n → Fin n → ℤ}
+
+private theorem sparseCost_of_orientations {a b : Fin n} {P : ℕ → Prop}
+    (hab : P (shiftedCost allowed cost a b)) (hba : P (shiftedCost allowed cost b a)) :
+    P (sparseCost allowed cost a b) := by
+  unfold sparseCost symmCost
+  split
+  · exact hab
+  · exact hba
 
 private theorem sparseCost_le (hallowed : ∀ a b, allowed a b = allowed b a)
     {a b : Fin n} (hab : allowed a b = true) :
     sparseCost allowed cost a b ≤ 2 * weightBound allowed cost := by
   have bound (i j : Fin n) (hij : allowed i j = true) :
-      (cost i j + weightBound allowed cost).toNat ≤ 2 * weightBound allowed cost := by
+      shiftedCost allowed cost i j ≤ 2 * weightBound allowed cost := by
+    simp only [shiftedCost, hij, ↓reduceIte]
     have h := natAbs_le_weightBound cost hij
     have hi : cost i j ≤ (cost i j).natAbs := Int.le_natAbs
     omega
-  unfold sparseCost symmCost
-  dsimp only
-  split
-  · exact bound a b hab
-  · have hba := (hallowed b a).trans hab
-    rw [ite_eq_left hba]
-    exact bound b a hba
+  exact sparseCost_of_orientations (P := fun d => d ≤ 2 * weightBound allowed cost)
+    (bound a b hab) (bound b a ((hallowed b a).trans hab))
 
 private theorem sum_sparseCost_le (hallowed : ∀ a b, allowed a b = allowed b a)
     {M : List (Fin n × Fin n)} (hM : (endpoints M).Perm (List.finRange n))
     (hperm : ∀ e ∈ M, allowed e.1 e.2 = true) :
     (M.map fun e => sparseCost allowed cost e.1 e.2).sum ≤ n * weightBound allowed cost := by
-  have h := List.sum_le_length_nsmul (M.map fun e => sparseCost allowed cost e.1 e.2)
-    (2 * weightBound allowed cost) (fun _ hx => by
-      obtain ⟨e, he, rfl⟩ := List.mem_map.mp hx
-      exact sparseCost_le hallowed (hperm e he))
-  rwa [List.length_map, nsmul_eq_mul, Nat.cast_id, ← Nat.mul_assoc, Nat.mul_comm M.length 2,
-    twice_length_eq hM] at h
+  have h := List.sum_map_le_length_mul fun e he =>
+    sparseCost_le (cost := cost) hallowed (hperm e he)
+  rwa [Nat.cast_id, ← Nat.mul_assoc, Nat.mul_comm M.length 2,
+    two_mul_length_eq_of_endpoints_perm hM, List.length_finRange] at h
 
 private theorem sum_sparseCost_eq (hallowed : ∀ a b, allowed a b = allowed b a)
     (hcost : ∀ a b, allowed a b = true → cost a b = cost b a)
@@ -99,11 +102,10 @@ private theorem sum_sparseCost_eq (hallowed : ∀ a b, allowed a b = allowed b a
       have hneg : -cost e.1 e.2 ≤ (-cost e.1 e.2).natAbs := Int.le_natAbs
       rw [Int.natAbs_neg] at hneg
       omega
-    unfold sparseCost symmCost
-    dsimp only
-    split
-    · exact Int.toNat_of_nonneg hnonneg
-    · rw [← hcost _ _ hab, Int.toNat_of_nonneg hnonneg]
+    apply sparseCost_of_orientations
+      (P := fun d => (d : ℤ) = cost e.1 e.2 + weightBound allowed cost)
+    · simpa only [shiftedCost, hab, ↓reduceIte] using Int.toNat_of_nonneg hnonneg
+    · rw [shiftedCost, ite_eq_left hba, ← hcost _ _ hab, Int.toNat_of_nonneg hnonneg]
   rw [Nat.cast_list_sum, List.map_map, Function.comp_def, List.map_congr_left hedge]
   simp only [List.sum_map_add, List.map_const', List.sum_replicate, nsmul_eq_mul]
 
@@ -131,8 +133,8 @@ theorem edmondsMinPerfectMatchingSparse_some
       have hle := Int.ofNat_le.mpr (sum_edmondsMinPerfectMatching_le
         (δ := sparseCost allowed cost) (symmCost_symm _) hM')
       rw [sum_sparseCost_eq hallowed hcost hperm, sum_sparseCost_eq hallowed hcost hperm'] at hle
-      have hlen₁ := twice_length_eq hM
-      have hlen₂ := twice_length_eq hM'
+      have hlen₁ := two_mul_length_eq_of_endpoints_perm hM
+      have hlen₂ := two_mul_length_eq_of_endpoints_perm hM'
       have hlen : M'.length = (edmondsMinPerfectMatching (sparseCost allowed cost)).length := by
         omega
       rw [hlen] at hle
@@ -162,12 +164,9 @@ theorem edmondsMinPerfectMatchingSparse_none_iff
       obtain ⟨e, he, hbad⟩ := List.all_eq_false.mp (Bool.eq_false_iff.mpr hnot)
       have hbad := Bool.eq_false_iff.mpr hbad
       have hpen : sparseCost allowed cost e.1 e.2 = n * weightBound allowed cost + 1 := by
-        have hrev := (hallowed e.2 e.1).trans hbad
-        unfold sparseCost symmCost
-        dsimp only
-        split
-        · rfl
-        · simp only [hrev, Bool.false_eq_true, ↓reduceIte]
+        apply sparseCost_of_orientations (P := fun d => d = n * weightBound allowed cost + 1)
+        · simp only [shiftedCost, hbad, Bool.false_eq_true, ↓reduceIte]
+        · simp only [shiftedCost, (hallowed e.2 e.1).trans hbad, Bool.false_eq_true, ↓reduceIte]
       have hmem := List.mem_map_of_mem (f := fun e => sparseCost allowed cost e.1 e.2) he
       have hlo := List.le_sum_of_mem hmem
       have hle := sum_edmondsMinPerfectMatching_le
@@ -178,7 +177,8 @@ theorem edmondsMinPerfectMatchingSparse_none_iff
   next hodd =>
     simp only [true_iff]
     rintro ⟨M, hM, _⟩
-    have := twice_length_eq hM
+    have hlen := two_mul_length_eq_of_endpoints_perm hM
+    rw [List.length_finRange] at hlen
     omega
 
 /-! ### Boundary witnesses -/
@@ -193,7 +193,8 @@ private example : edmondsMinPerfectMatchingSparse (n := 0) (fun _ _ => false) (f
       ⟨[], List.Perm.nil, fun _ he => False.elim (List.not_mem_nil he)⟩).elim
   | some M =>
     obtain ⟨hM, _, _⟩ := edmondsMinPerfectMatchingSparse_some (fun _ _ => rfl) (fun _ _ _ => rfl) h
-    have hlen := twice_length_eq hM
+    have hlen := two_mul_length_eq_of_endpoints_perm hM
+    rw [List.length_finRange] at hlen
     rw [List.eq_nil_of_length_eq_zero (by omega : M.length = 0)]
 
 -- The odd-order guard rejects even when all pairs are permitted.
@@ -205,10 +206,28 @@ private example : edmondsMinPerfectMatchingSparse (n := 2) (fun _ _ => false) (f
     none := by
   apply (edmondsMinPerfectMatchingSparse_none_iff (fun _ _ => rfl)).mpr
   rintro ⟨M, hM, hall⟩
-  have hlen := twice_length_eq hM
+  have hlen := two_mul_length_eq_of_endpoints_perm hM
+  rw [List.length_finRange] at hlen
   cases M with
   | nil => simp at hlen
   | cons e M => exact Bool.false_ne_true (hall e List.mem_cons_self)
+
+-- At even order, permitting every diagonal still cannot cover distinct vertices.
+private example : edmondsMinPerfectMatchingSparse (n := 2) (fun a b => decide (a = b))
+    (fun _ _ => -1) = none := by
+  apply (edmondsMinPerfectMatchingSparse_none_iff (by decide)).mpr
+  rintro ⟨M, hM, hall⟩
+  cases M with
+  | nil =>
+    have hlen := two_mul_length_eq_of_endpoints_perm hM
+    rw [List.length_finRange] at hlen
+    simp at hlen
+  | cons e M =>
+    obtain ⟨a, b⟩ := e
+    have hab : a = b := of_decide_eq_true (hall (a, b) List.mem_cons_self)
+    subst b
+    have hnd := hM.nodup_iff.mpr (List.nodup_finRange 2)
+    exact (List.nodup_cons.mp hnd).1 List.mem_cons_self
 
 -- The permitted four-cycle has perfect matchings of costs -6 and 2.
 private def cycleAllowed (a b : Fin 4) : Bool := a.val % 2 != b.val % 2
@@ -231,12 +250,13 @@ private example :
   | some M =>
     obtain ⟨hM, _, hmin⟩ := edmondsMinPerfectMatchingSparse_some hallowed hcost h
     refine ⟨M, rfl, le_antisymm (hmin best hbest hbestAllowed) ?_⟩
-    have hlen := twice_length_eq hM
-    have hlo := List.length_nsmul_le_sum (M.map fun e => cycleCost e.1 e.2) (-3) (fun _ hz => by
-      obtain ⟨e, _, rfl⟩ := List.mem_map.mp hz
+    have hlen := two_mul_length_eq_of_endpoints_perm hM
+    rw [List.length_finRange] at hlen
+    have hlo : (M.length : ℤ) * (-3) ≤ (M.map fun e => cycleCost e.1 e.2).sum := by
+      apply List.length_mul_le_sum_map
+      intro e _
       unfold cycleCost
-      split <;> decide)
-    rw [List.length_map, nsmul_eq_mul] at hlo
+      split <;> decide
     omega
 
 private example :
