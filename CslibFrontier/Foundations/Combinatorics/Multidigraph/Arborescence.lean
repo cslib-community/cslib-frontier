@@ -197,22 +197,11 @@ theorem natCard_isInArborescence_eq [DecidableEq V] [Fintype E]
     rw [← det_laplacian_arcMatrix_submatrix_eq_natCard_isInArborescence src tgt ℤ u,
       ← det_laplacian_arcMatrix_submatrix_eq_natCard_isInArborescence src tgt ℤ v]
     refine Matrix.det_laplacian_submatrix_eq (arcMatrix src tgt ℤ) (fun x => ?_) u v
-    have hrow : ∑ w : V, arcMatrix src tgt ℤ x w =
-        ((Finset.univ.filter fun e => src e = x).card : ℤ) := by
-      change (∑ w : V, ((arcsBetween src tgt x w).card : ℤ)) = _
-      rw [← Nat.cast_sum]
-      exact congrArg (Nat.cast : ℕ → ℤ) (by
-        simpa only [Finset.sum_singleton, Finset.mem_singleton, Finset.mem_univ, and_true,
-          Finset.sum_const, nsmul_eq_mul, mul_one, Nat.cast_id]
-          using sum_arcsBetween src tgt (fun _ => 1) {x} Finset.univ)
-    have hcol : ∑ z : V, arcMatrix src tgt ℤ z x =
-        ((Finset.univ.filter fun e => tgt e = x).card : ℤ) := by
-      change (∑ z : V, ((arcsBetween src tgt z x).card : ℤ)) = _
-      rw [← Nat.cast_sum]
-      exact congrArg (Nat.cast : ℕ → ℤ) (by
-        simpa only [Finset.sum_singleton, Finset.mem_singleton, Finset.mem_univ, true_and,
-          Finset.sum_const, nsmul_eq_mul, mul_one, Nat.cast_id]
-          using sum_arcsBetween src tgt (fun _ => 1) Finset.univ {x})
+    have hrow := sum_arcsBetween_out src tgt (fun _ => (1 : ℤ)) x
+    have hcol := sum_arcsBetween_in src tgt (fun _ => (1 : ℤ)) x
+    simp only [Finset.sum_const, nsmul_eq_mul, mul_one] at hrow hcol
+    change (∑ w : V, ((arcsBetween src tgt x w).card : ℤ)) =
+      ∑ z : V, ((arcsBetween src tgt z x).card : ℤ)
     rw [hrow, hcol, hbal x]
   · obtain ⟨w, hw⟩ := @Infinite.exists_notMem_finset V (not_finite_iff_infinite.1 hfin)
       ({u, v} ∪ Finset.univ.image src)

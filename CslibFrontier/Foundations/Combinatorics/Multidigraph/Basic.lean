@@ -37,6 +37,7 @@ matrix-tree theorems (`Multidigraph.Arborescence`) derive.
 
 ## Main results
 
+* `Cslib.Multidigraph.sum_arcsBetween`: summing ordered fibers groups arc weights by endpoints.
 * `Cslib.Multidigraph.toDigraph_arcSrc_arcTgt`: `toDigraph (arcSrc G) (arcTgt G) = G`.
 * `Cslib.Multidigraph.reflTransGen_of_iterate_eq`,
   `Cslib.Multidigraph.exists_iterate_eq_of_reflTransGen`,
@@ -101,9 +102,12 @@ variable [Fintype E] [DecidableEq V]
 @[expose] def arcsBetween (src tgt : E → V) (u v : V) : Finset E :=
   Finset.univ.filter fun e => src e = u ∧ tgt e = v
 
-open Finset in
+open Finset
+
+variable {A : Type*} [AddCommMonoid A]
+
 /-- Summing arc weights over an endpoint rectangle counts precisely its arcs, with multiplicity. -/
-theorem sum_arcsBetween (src tgt : E → V) (a : E → ℕ) (S T : Finset V) :
+theorem sum_arcsBetween (src tgt : E → V) (a : E → A) (S T : Finset V) :
     (∑ u ∈ S, ∑ v ∈ T, ∑ e ∈ arcsBetween src tgt u v, a e) =
       ∑ e ∈ univ with src e ∈ S ∧ tgt e ∈ T, a e := by
   unfold arcsBetween
@@ -116,6 +120,20 @@ theorem sum_arcsBetween (src tgt : E → V) (a : E → ℕ) (S T : Finset V) :
     _ = _ := by
       rw [sum_fiberwise_eq_sum_filter, filter_filter]
       simp only [and_comm]
+
+variable [Fintype V]
+
+/-- Summing ordered fibers over all sources gives the total weight entering `v`. -/
+theorem sum_arcsBetween_in (src tgt : E → V) (a : E → A) (v : V) :
+    (∑ u, ∑ e ∈ arcsBetween src tgt u v, a e) = ∑ e ∈ univ with tgt e = v, a e := by
+  simpa only [sum_singleton, mem_singleton, mem_univ, true_and]
+    using sum_arcsBetween src tgt a univ {v}
+
+/-- Summing ordered fibers over all targets gives the total weight leaving `v`. -/
+theorem sum_arcsBetween_out (src tgt : E → V) (a : E → A) (v : V) :
+    (∑ w, ∑ e ∈ arcsBetween src tgt v w, a e) = ∑ e ∈ univ with src e = v, a e := by
+  simpa only [sum_singleton, mem_singleton, mem_univ, and_true]
+    using sum_arcsBetween src tgt a {v} univ
 
 end Fibers
 

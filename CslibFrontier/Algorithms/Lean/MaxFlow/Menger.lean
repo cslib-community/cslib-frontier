@@ -34,10 +34,12 @@ notions (`Digraph.IsDipath`, `Digraph.ArcDisjoint`, `Digraph.InternallyDisjoint`
 
 * **Integral-capacity path packing & directed multidigraphs:**
   `exists_arcCap_eq_cutCapacity`, `exists_arcCap_iff_forall_isCut`,
-  `exists_multidigraph_arcDisjoint_eq_outArcs`,
-  `exists_multidigraph_arcDisjoint_iff_forall_isArcCut` (cf. [Schrijver2017], §4.1, Corollary 4.1b
-  for directed multigraphs and Theorem 4.2 remark for integer capacities). The multidigraph proof
-  uses the aggregate network of unit-capacity indexed arcs.
+  `exists_multidigraph_arcDisjoint_eq_outArcs` packs as many arc-disjoint paths as there are
+  arcs leaving a separating vertex set for distinct terminals.
+  `exists_multidigraph_arcDisjoint_iff_forall_isArcCut` characterizes the admissible family sizes
+  by arc cuts. The multidigraph proof aggregates unit-capacity indexed arcs.
+  For background, see [Menger1927] and [Schrijver2017], §4.1, Corollary 4.1b for directed
+  multigraphs and the remark after Theorem 4.2 for integer capacities.
 * **Two-terminal directed forms** (cf. [Schrijver2017], §4.1, Corollaries 4.1b and 4.1a):
   `exists_arcDisjoint_iff_forall_isArcCut`, `exists_arcDisjoint_eq_outArcs`,
   `exists_internallyDisjoint_iff_forall_isVertexCut`, `exists_internallyDisjoint_eq_isVertexCut`.
@@ -200,10 +202,12 @@ section Multidigraph
 
 variable {V E : Type*} (src tgt : E → V)
 
-/-- **Menger's theorem, directed multidigraph arc-disjoint form, with a matching cut**
-([Menger1927]; [Schrijver2017], §4.1, Corollary 4.1b for directed multigraphs): for distinct
-`s`, `t` in a finite multidigraph `src tgt : E → V`, there are `(outArcs src tgt S).card`
-pairwise arc-disjoint simple directed `s`–`t` paths for some `S` with `s ∈ S`, `t ∉ S`. -/
+/-- In a finite directed multidigraph `src tgt : E → V` with distinct terminals `s` and `t`,
+there is a vertex set `S` containing `s` and excluding `t` and a family of
+`(Multidigraph.outArcs src tgt S).card` pairwise arc-disjoint simple directed `s`–`t` paths.
+
+For background, see [Menger1927] and [Schrijver2017], §4.1, Corollary 4.1b for directed
+multigraphs. -/
 theorem exists_multidigraph_arcDisjoint_eq_outArcs [Finite V] [DecidableEq V] [Fintype E]
     {s t : V} (hst : s ≠ t) :
     ∃ S : Finset V, s ∈ S ∧ t ∉ S ∧
@@ -220,7 +224,7 @@ theorem exists_multidigraph_arcDisjoint_eq_outArcs [Finite V] [DecidableEq V] [F
   let I (u v : V) := Finset.univ.filter fun i => (u, v) ∈ (P i).consecutivePairs
   let A := Multidigraph.arcsBetween src tgt
   have hcount (u v : V) : (I u v).card ≤ (A u v).card := by
-    simpa only [I, A, IndexedNetwork.aggregate, IndexedNetwork.arcsBetween, N, Finset.sum_const,
+    simpa only [I, A, IndexedNetwork.aggregate, N, Finset.sum_const,
       nsmul_eq_mul, mul_one, Nat.cast_id] using hcap u v
   let emb (u v : V) : I u v ↪ A u v :=
     (I u v).equivFin.toEmbedding.trans

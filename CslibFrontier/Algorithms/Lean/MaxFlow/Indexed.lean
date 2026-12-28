@@ -66,19 +66,13 @@ namespace IndexedNetwork
 
 variable {V E : Type*} (N : IndexedNetwork V E)
 
-/-- A cut contains the source and excludes the sink. -/
-@[expose] def IsCut (S : Finset V) : Prop :=
-  ({ cap := fun _ _ => 0, s := N.s, t := N.t } : Network V).IsCut S
+open Multidigraph (arcsBetween sum_arcsBetween_in sum_arcsBetween_out)
 
 variable [Fintype E] [DecidableEq V]
 
-/-- The arc identifiers with ordered endpoints `(u, v)`. -/
-@[expose] def arcsBetween (u v : V) : Finset E :=
-  Multidigraph.arcsBetween N.tail N.head u v
-
 /-- The endpoint-indexed network obtained by summing each fiber's capacities. -/
 @[expose] def aggregate : Network V where
-  cap u v := ∑ e ∈ N.arcsBetween u v, N.cap e
+  cap u v := ∑ e ∈ arcsBetween N.tail N.head u v, N.cap e
   s := N.s
   t := N.t
 
@@ -105,19 +99,9 @@ variable {N}
 
 variable [Fintype V]
 
-private theorem sum_arcsBetween_in (a : E → ℕ) (v : V) :
-    (∑ u, ∑ e ∈ N.arcsBetween u v, a e) = ∑ e ∈ univ with N.head e = v, a e := by
-  simpa only [arcsBetween, sum_singleton, mem_singleton, mem_univ, true_and]
-    using Multidigraph.sum_arcsBetween N.tail N.head a univ {v}
-
-private theorem sum_arcsBetween_out (a : E → ℕ) (v : V) :
-    (∑ w, ∑ e ∈ N.arcsBetween v w, a e) = ∑ e ∈ univ with N.tail e = v, a e := by
-  simpa only [arcsBetween, sum_singleton, mem_singleton, mem_univ, and_true]
-    using Multidigraph.sum_arcsBetween N.tail N.head a {v} univ
-
 /-- Project a feasible indexed flow by summing its amounts over each ordered endpoint pair. -/
 def Flow.project (f : N.Flow) : N.aggregate.Flow where
-  toFun u v := ∑ e ∈ N.arcsBetween u v, f.toFun e
+  toFun u v := ∑ e ∈ arcsBetween N.tail N.head u v, f.toFun e
   le_cap u v := sum_le_sum fun e _ => f.le_cap e
   conserve v hs ht := by
     rw [sum_arcsBetween_in, sum_arcsBetween_out]
@@ -125,7 +109,7 @@ def Flow.project (f : N.Flow) : N.aggregate.Flow where
 
 /-- The amount on an aggregate arc is the sum of the original amounts in its fiber. -/
 theorem Flow.project_apply (f : N.Flow) (u v : V) :
-    f.project u v = ∑ e ∈ N.arcsBetween u v, f.toFun e := by
+    f.project u v = ∑ e ∈ arcsBetween N.tail N.head u v, f.toFun e := by
   unfold Flow.project
   rfl
 
@@ -137,7 +121,7 @@ theorem Flow.project_value (f : N.Flow) : f.project.value = f.value := by
 /-- Aggregating parallel arcs preserves the total forward capacity of every vertex set. -/
 theorem aggregate_cutCapacity (S : Finset V) :
     N.aggregate.cutCapacity S = N.cutCapacity S := by
-  simpa only [Network.cutCapacity, aggregate, arcsBetween, cutCapacity, Multidigraph.outArcs,
+  simpa only [Network.cutCapacity, aggregate, cutCapacity, Multidigraph.outArcs,
     mem_sdiff, mem_univ, true_and]
     using Multidigraph.sum_arcsBetween N.tail N.head N.cap S (univ \ S)
 
@@ -146,10 +130,11 @@ each ordered endpoint pair after projection. -/
 theorem exists_project_eq (g : N.aggregate.Flow) : ∃ f : N.Flow, f.project = g := by
   classical
   have hsplit (u v : V) :=
-    Cslib.ForMathlib.Finset.exists_bounded_amounts (N.arcsBetween u v) N.cap (g.le_cap u v)
+    Cslib.ForMathlib.Finset.exists_bounded_amounts
+      (arcsBetween N.tail N.head u v) N.cap (g.le_cap u v)
   choose a hcap hsum using hsplit
   let f (e : E) := a (N.tail e) (N.head e) e
-  have hf (u v : V) : (∑ e ∈ N.arcsBetween u v, f e) = g u v := by
+  have hf (u v : V) : (∑ e ∈ arcsBetween N.tail N.head u v, f e) = g u v := by
     rw [← hsum u v]
     apply sum_congr rfl
     intro e he
@@ -157,7 +142,7 @@ theorem exists_project_eq (g : N.aggregate.Flow) : ∃ f : N.Flow, f.project = g
     simp only [f, hu, hv]
   refine ⟨⟨f, fun e => hcap _ _ e, ?_⟩, ?_⟩
   · intro v hs ht
-    rw [← sum_arcsBetween_in (N := N) f v, ← sum_arcsBetween_out (N := N) f v]
+    rw [← sum_arcsBetween_in N.tail N.head f v, ← sum_arcsBetween_out N.tail N.head f v]
     simpa only [hf] using g.conserve v hs ht
   · ext u v
     exact hf u v
@@ -337,7 +322,8 @@ private example :
     simp [zeroNetwork]
   exact ⟨hzero PEmpty, hzero Unit⟩
 
-private example (S : Finset Bool) : ¬ ({ zeroNetwork Unit with t := false }).IsCut S :=
+private example (S : Finset Bool) :
+    ¬ ({ zeroNetwork Unit with t := false }).aggregate.IsCut S :=
   fun h => h.2 h.1
 
 end IndexedNetwork
