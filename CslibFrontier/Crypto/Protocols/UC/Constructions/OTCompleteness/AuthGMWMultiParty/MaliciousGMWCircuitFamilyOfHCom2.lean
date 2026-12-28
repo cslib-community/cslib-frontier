@@ -193,7 +193,7 @@ theorem maliciousGMWCircuitFamilyOfHCom2Source_eligible_dummy (n : ℕ) [NeZero 
       (maliciousGMWCircuitFamilyOfHCom2RealNetPort n) (dummyAdversary n _ _) :=
   maliciousGMWCircuitFamilySteadySource_eligible_dummy n (authGMWOfHCom2RealNetPort n)
 
-private theorem ofHCom2Spec (n : ℕ) [NeZero n] :
+private def ofHCom2Spec (n : ℕ) [NeZero n] :
     MaliciousGMWCircuitFamilySteadySpec n (authGMWOfHCom2CompNetPort n)
       (authGMWWordProtocolOfHCom2 n)
       (fun cap => UC.compSim (authGMWSimWord n cap) (authGMWWordSimOfHCom2 n cap))

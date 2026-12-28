@@ -361,14 +361,16 @@ end ExecCaps
 /-! ### Call-independent witness and emulation builders -/
 
 /-- Library specification (`#1212`): strict-PPT simulator and call-independent pointwise advantage
-bound for a capacity-indexed `fAuthGMWWord` subroutine `(π, S)` with error `err`. -/
+bound for a capacity-indexed `fAuthGMWWord` subroutine `(π, S)` with error `err`. Kept in `Type`
+as a typed composition interface rather than a propositional security assumption. -/
+@[nolint structureInType]
 structure MaliciousGMWCircuitFamilySteadySpec (n : ℕ) [NeZero n] {NQ NR : Type}
     (subNet : WordPort NQ NR)
     (π : (ℕ → ℕ) → Protocol n (AuthGMWInput n) AuthGMWOutput NQ NR)
     (S : (ℕ → ℕ) → ExecAdversary n (AuthGMWInput n) AuthGMWOutput
       (AuthGMWBackQ n) (AuthGMWBackR n)
       (RoutedNetQ n (AuthGMWInput n) NQ) (RoutedNetR AuthGMWOutput NR))
-    (err : (ℕ → ℕ) → ℕ → ℝ≥0) : Prop where
+    (err : (ℕ → ℕ) → ℕ → ℝ≥0) : Type where
   /-- `S cap` is uniform strict PPT for every unary-to-unary polynomial-time capacity schedule. -/
   sim_isPPT : ∀ {cap : ℕ → ℕ}, ComputableInPolyTime cap encUnary encUnary →
     (S cap).IsPPT (authGMWIdealNetPort n) (WordPort.sum (authGMWPartyPort n) subNet)

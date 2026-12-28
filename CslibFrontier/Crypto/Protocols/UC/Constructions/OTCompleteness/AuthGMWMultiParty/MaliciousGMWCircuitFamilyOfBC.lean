@@ -270,7 +270,7 @@ theorem maliciousGMWCircuitFamilyOfBCSource_eligible_dummy (n : ℕ) [NeZero n] 
       (maliciousGMWCircuitFamilyOfBCRealNetPort n) (dummyAdversary n _ _) :=
   maliciousGMWCircuitFamilySteadySource_eligible_dummy n (authGMWBCRealNetPort n)
 
-private theorem ofBCSpec (n : ℕ) [NeZero n] :
+private def ofBCSpec (n : ℕ) [NeZero n] :
     MaliciousGMWCircuitFamilySteadySpec n (authGMWBCCompNetPort n)
       (authGMWWordProtocolOfBC n) (authGMWSimWordOfBC n) (authGMWWordErr n) where
   sim_isPPT hcap := authGMWSimWordOfBC_isPPT n (ComputableInPolyTime.unary_to_binary.comp hcap)

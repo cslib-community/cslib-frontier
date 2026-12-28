@@ -3817,7 +3817,7 @@ private def cfIdealSim2 :=
     fun _ => dummyAdversary 2 _ _
 
 /-- Barrier-free, zero-error `MaliciousGMWCircuitFamilySteadySpec` for ideal `fAuthGMWWord`. -/
-private theorem cfIdealSteadySpec (n : ℕ) [NeZero n] :
+private def cfIdealSteadySpec (n : ℕ) [NeZero n] :
     MaliciousGMWCircuitFamilySteadySpec n (authGMWBackPort n)
       (fun cap => (fAuthGMWWord n cap).toProtocol) (fun _ => dummyAdversary n _ _)
       (fun _ _ => 0) where
