@@ -268,7 +268,7 @@ private theorem syncQ_update {T : Finset (Fin n)} {dm : Dictionary.State n} {v :
 
 /-- Reaching an unreached vertex `v` at distance `d`: record its distance, insert it into the
 queue, and continue with `k`. -/
-theorem ClientRuns.setDist_insert {T : Finset (Fin n)} {dm : Dictionary.State n}
+private theorem ClientRuns.setDist_insert {T : Finset (Fin n)} {dm : Dictionary.State n}
     {adj : AdjacencyList.State n} {v : Fin n} {d : ℕ} {k : (spec n K V).Client Unit}
     {s' : (spec n K V).State} {b : ℕ} (hvT : v ∉ T) (hdm : dm v = none) (hK : d ≤ K) (hV : d < V)
     (hk : ClientRuns rate pU pQ (syncQ T (Function.update dm v (some d)),

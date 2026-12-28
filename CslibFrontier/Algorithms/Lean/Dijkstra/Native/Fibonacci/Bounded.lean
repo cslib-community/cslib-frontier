@@ -15,7 +15,8 @@ import CslibFrontier.DataStructure.StateTransition.TotalCost
 /-!
 # Memory cost of the bounded search with a Fibonacci heap
 
-One bounded search on a graph with `n` vertices and `m` edges costs `O(m + n log n)` memory units,
+One bounded search on a graph with `n` vertices and `m` edges from a seed list with `d` duplicate
+vertex entries costs `O(d + m + n log n)` memory units (or `O(m + n log n)` from a single source),
 amortized against the potential of the heap. The heap is empty again at the end. So a program can
 run many searches with one heap, and the potential is paid for only once.
 
