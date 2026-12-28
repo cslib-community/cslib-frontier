@@ -43,6 +43,13 @@ complement (`Cslib.Multigraph.orthogonal_cutSpace`,
 There exists a set of edge IDs with prescribed odd-degree vertex set `T` exactly when every
 vertex set with an empty edge cut meets `T` in an even number of vertices
 (`Cslib.Multigraph.exists_incidenceMatrix_mulVec_indicator_iff`).
+This is an independent empty-cut formulation of unweighted parity-join feasibility.
+[Edmonds and Johnson (1973)][EdmondsJohnson1973] give related vertex parity congruences in
+§3, (3.6), and discuss feasibility by connected component on p. 123.
+Reducing each extra edge multiplicity modulo two gives the indicator of the selected edge IDs.
+Vertex sets with empty edge cuts are exactly unions of connected components, so the cut condition
+requires even terminal cardinality in each component. The Lean model admits loops as original
+edges, with zero contribution to degree parity.
 
 A set `S` that fewer than `e(G)` edges leave (`Cslib.Multigraph.minBalancedCut`) is not balanced,
 so it has fewer than a third or more than two thirds of the vertices. If moreover `S` has at most
@@ -81,6 +88,7 @@ degree lower bounds for Tseitin formulas in algebraic proof systems such as poly
 * [E. Ben-Sasson, A. Wigderson, *Short proofs are narrow—resolution made
   simple*][BenSassonWigderson2001]
 * [R. Diestel, *Graph Theory*][Diestel2025], §1.9
+* [J. Edmonds, E. L. Johnson, *Matching, Euler tours and the Chinese postman*][EdmondsJohnson1973]
 -/
 
 public section
