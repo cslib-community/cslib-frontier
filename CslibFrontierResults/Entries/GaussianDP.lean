@@ -43,7 +43,16 @@ register_result "dong-roth-su-tradeoff-functions" where
     Cslib.Probability.tradeOffInv_le_tradeOff_swap,
     Cslib.Probability.isSymmetricTradeOff_approxDPTradeOff
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) by tholop-source-fdp-gaussian-dp at commit \
+    aa44699b91110d1394c3a8b7527b4d1ce2d700e5 (full 6-point audit report embedded in PR body): \
+    SOURCE PASS against Jinshuo Dong, Aaron Roth, and Weijie J. Su, Gaussian Differential \
+    Privacy, arXiv:1905.02383v3 (May 30, 2019; 86 pages; SHA-256 \
+    e14c6e526a925687f31d2c0553a7797d150d842fea651ec8028929c0048f39da; §§2.1, 2.3–2.4 & Apps. A, \
+    D, printed pp. 6–8, 10–11, 33–38, 50), opening tradeOff, IsTradeOffFunction, tradeOffInv, \
+    IsSymmetricTradeOff, approxDPTradeOff, tradeOffConj, and tradeOffComp; published JRSS-B \
+    pagination not inspected."
   scope := "Measure-level trade-off functions T(P, Q)(α) over probability measures on arbitrary \
     measurable spaces (defaulting to sInf ∅ = 0 for α < 0; theorems restrict to 0 ≤ α or \
     α ∈ [0, 1]). Proves convexity, antitonicity, and T(P, Q)(α) ≤ 1 - α from Proposition 2.2 \
@@ -85,7 +94,16 @@ register_result "dong-roth-su-gaussian-tradeoff" where
     Cslib.Probability.gaussianTradeOff_group,
     Cslib.Probability.tradeOff_prod_gaussianTradeOff_ge
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) by tholop-source-fdp-gaussian-dp at commit \
+    aa44699b91110d1394c3a8b7527b4d1ce2d700e5 (full 6-point audit report embedded in PR body): \
+    SOURCE PASS against Jinshuo Dong, Aaron Roth, and Weijie J. Su, Gaussian Differential \
+    Privacy, arXiv:1905.02383v3 (May 30, 2019; 86 pages; SHA-256 \
+    e14c6e526a925687f31d2c0553a7797d150d842fea651ec8028929c0048f39da; §§2.2, 2.4–2.5, 3.1 & \
+    Apps. A, C–D, printed pp. 8–9, 11–12, 15, 35–37, 39, 47–51), opening gaussianTradeOff, \
+    gaussianDelta, tradeOff, IsSymmetricTradeOff, tradeOffConj, tradeOffComp, tradeOffGroup, and \
+    gaussianQuantile; published JRSS-B pagination not inspected."
   scope := "Pure-probability characterization of G_μ(α) = Φ(Φ⁻¹(1 - α) - μ) (extended by 1 at \
     α ≤ 0 and 0 at α ≥ 1). Establishes exact Neyman–Pearson equality T(𝒩(0, 1), 𝒩(μ, 1)) = G_μ \
     for 0 ≤ μ, isSymmetricTradeOff_gaussianTradeOff for 0 ≤ μ, T(𝒩(m₁, v), 𝒩(m₂, v)) = \
@@ -129,7 +147,17 @@ register_result "dong-roth-su-fdp-gaussian-dp" where
     Cslib.Privacy.gaussianDP_toMeasure_iff_forall_differentiallyPrivate,
     Cslib.Privacy.gaussianDP_zero_iff
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) by tholop-source-fdp-gaussian-dp at commit \
+    aa44699b91110d1394c3a8b7527b4d1ce2d700e5 (full 6-point audit report embedded in PR body): \
+    SOURCE PASS against Jinshuo Dong, Aaron Roth, and Weijie J. Su, Gaussian Differential \
+    Privacy, arXiv:1905.02383v3 (May 30, 2019; 86 pages; SHA-256 \
+    e14c6e526a925687f31d2c0553a7797d150d842fea651ec8028929c0048f39da; §§2.1–2.5 & §3.1, \
+    printed pp. 6–15), opening FDP, GaussianDP, gaussianMechanism, AdaptiveTranscript, \
+    adaptiveCompose, Sensitivity, DifferentiallyPrivate, tradeOff, approxDPTradeOff, \
+    tradeOffConj, tradeOffGroup, gaussianTradeOff, and gaussianDelta; published JRSS-B \
+    pagination not inspected."
   scope := "Measure-valued mechanisms M : D → Measure Ω over arbitrary (D, Adj) with explicit \
     bridges to discrete PMF mechanisms via PMF.toMeasure and Cslib.Privacy.DifferentiallyPrivate. \
     FDP leaves IsTradeOffFunction f and symmetry of Adj unbundled; Propositions 2.4, 2.5, 2.11, \
