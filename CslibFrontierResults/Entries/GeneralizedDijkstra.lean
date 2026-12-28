@@ -37,7 +37,7 @@ register_result "generalized-dijkstra-selective-dioid" where
     uses: for the system with settled set T (rows and columns of T masked to 0), an unsettled u \
     with b i ≤ b u for every unsettled i is final, and settling it with the relaxation \
     b_j ↦ b_j ⊕ b_u ⊗ a_uj leaves b A* unchanged. The proof uses least pre-fixed points rather \
-    than the source's reduced system on n − 1 indices. A* is b A^(n−1), which is stable here by \
+    than the source's reduced system on n − 1 indices. b A* is b A^(n−1), which is stable here by \
     Theorem 1. The algorithm is a noncomputable functional specification; no running-time bound \
     (Proposition 4.3.1) is claimed. Mathlib's MinTropical carries the order dual to its canonical \
     order and is not an instance; the ideals of ℚ give an in-file witness."
