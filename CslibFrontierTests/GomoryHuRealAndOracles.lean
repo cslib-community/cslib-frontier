@@ -10,6 +10,7 @@ module
 import CslibFrontier.Init
 import CslibFrontier.Algorithms.Lean.GomoryHu.Real
 import CslibFrontier.Algorithms.Lean.GomoryHu.Oracles
+import CslibFrontier.Algorithms.Lean.GomoryHu.WeightedOddCut
 import CslibFrontier.Algorithms.Lean.MaxFlow.RealFlow
 import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Algebra.BigOperators.Fin
@@ -102,5 +103,72 @@ example : minRealCutBetween (fun _ _ : Fin 2 => (0 : ℝ)) 0 1 = ↑(0 : ℝ) �
 example : min (minRealCutBetween WReal 0 1) (minRealCutBetween WReal 1 0) ≤
     minRealCutBetween WReal 0 0 :=
   min_le_minRealCutBetween WReal 0 1 0
+
+open Cslib.ForMathlib.SimpleGraph (edgeSide)
+
+-- The empty vertex set admits no odd cut.
+example (X : Finset (Fin 0)) : ¬ Odd X.card := by
+  simp [Finset.eq_empty_of_isEmpty X]
+
+private def negativeDiagonalWeights (u v : Fin 2) : ℤ :=
+  if u = v then -1 else 1
+
+-- A negative diagonal leaves the singleton cut saturated at one over integer weights.
+example : (∀ u, negativeDiagonalWeights u u < 0) ∧
+    ∃ (T : SimpleGraph (Fin 2)) (d : T.Dart) (u : Fin 2),
+      edgeSide T d.fst d.snd = {u} ∧
+      cutWeight negativeDiagonalWeights (edgeSide T d.fst d.snd) = 1 ∧
+      ¬ ∃ X : Finset (Fin 2), Odd X.card ∧ cutWeight negativeDiagonalWeights X < 1 := by
+  refine ⟨fun u => by simp [negativeDiagonalWeights], ?_⟩
+  have hsymm (u v : Fin 2) : negativeDiagonalWeights u v = negativeDiagonalWeights v u := by
+    simp only [negativeDiagonalWeights, eq_comm (a := v) (b := u)]
+  have hnonneg (u v : Fin 2) (huv : u ≠ v) : 0 ≤ negativeDiagonalWeights u v := by
+    simp [negativeDiagonalWeights, huv]
+  obtain ⟨T, d, _, hodd, _, hsep⟩ :=
+    exists_min_odd_cutWeight_edgeSide hsymm hnonneg (by decide)
+  have hcard : (edgeSide T d.fst d.snd).card = 1 := by
+    have hle := Finset.card_le_univ (edgeSide T d.fst d.snd)
+    rw [Fintype.card_fin] at hle
+    obtain ⟨k, hk⟩ := hodd
+    omega
+  obtain ⟨u, hu⟩ := Finset.card_eq_one.mp hcard
+  have hweight : cutWeight negativeDiagonalWeights (edgeSide T d.fst d.snd) = 1 := by
+    rw [hu]
+    fin_cases u <;> decide
+  exact ⟨T, d, u, hu, hweight, fun h => (hsep.mpr h).ne hweight⟩
+
+private noncomputable def twoTriangleWeights (u v : Fin 6) : ℝ :=
+  if u.val / 3 = v.val / 3 ∧ u ≠ v then 1 / 2 else 0
+
+-- Two disjoint half-weight triangles have unit weighted degree and a zero-weight odd cut.
+example : (∀ u, ∑ v, twoTriangleWeights u v = 1) ∧
+    ∃ (T : SimpleGraph (Fin 6)) (d : T.Dart),
+      IsGomoryHuTree (cutWeight twoTriangleWeights) T ∧
+      Odd (edgeSide T d.fst d.snd).card ∧
+      cutWeight twoTriangleWeights (edgeSide T d.fst d.snd) < 1 := by
+  constructor
+  · intro u
+    fin_cases u <;> norm_num [Fin.sum_univ_succ, twoTriangleWeights]
+  have hsymm (u v : Fin 6) : twoTriangleWeights u v = twoTriangleWeights v u := by
+    simp only [twoTriangleWeights, eq_comm (a := v.val / 3) (b := u.val / 3),
+      ne_comm (a := v) (b := u)]
+  have hnonneg (u v : Fin 6) : 0 ≤ twoTriangleWeights u v := by
+    unfold twoTriangleWeights
+    split <;> norm_num
+  obtain ⟨T, d, hT, hodd, _, hsep⟩ :=
+    exists_min_odd_cutWeight_edgeSide hsymm (fun u v _ => hnonneg u v) (by decide)
+  let X : Finset (Fin 6) := {0, 1, 2}
+  have hzero : cutWeight twoTriangleWeights X = 0 := by
+    unfold cutWeight
+    apply Finset.sum_eq_zero
+    intro u hu
+    apply Finset.sum_eq_zero
+    intro v hv
+    revert hu hv
+    fin_cases u <;> fin_cases v <;> norm_num [X, Finset.mem_sdiff, twoTriangleWeights]
+  have hlt : cutWeight twoTriangleWeights X < 1 := by
+    rw [hzero]
+    exact zero_lt_one
+  exact ⟨T, d, hT, hodd, hsep.mpr ⟨X, by decide, hlt⟩⟩
 
 end CslibFrontierTests.GomoryHuRealAndOracles

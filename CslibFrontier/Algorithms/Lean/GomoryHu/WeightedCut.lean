@@ -71,7 +71,7 @@ variable {V : Type*} [Fintype V] [DecidableEq V]
 submodular. -/
 theorem isSubmodular_cutWeight_of_nonneg {M : Type*} [AddCommMonoid M] [PartialOrder M]
     [IsOrderedAddMonoid M] (W : V → V → M) (hW : ∀ u v, 0 ≤ W u v) : IsSubmodular (cutWeight W) :=
-  cutWeight_union_add_cutWeight_inter_le_of_nonneg W hW
+  cutWeight_union_add_cutWeight_inter_le_of_nonneg W (fun u v _ => hW u v)
 
 /-- The cut function of a weight matrix is submodular. -/
 theorem isSubmodular_cutWeight (W : V → V → ℕ) : IsSubmodular (cutWeight W) :=
