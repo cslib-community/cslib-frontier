@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.Debate.SAT.PerfectInformation
 public import Mathlib.InformationTheory.Hamming
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.Basic
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
@@ -260,52 +261,44 @@ theorem Switch.raise (s : Switch G)
   simp only [Pi.add_apply, hy'] at ht
   exact hne (add_right_cancel ht)
 
-private def signBit (x : ZMod 2) : ℚ := if x = 0 then 1 else -1
+section
+open Cslib.BooleanAnalysis.DicksonBent
+
+private abbrev signBit (x : ZMod 2) : ℚ := zmod2Sign x
 
 private theorem sign_sum (x : Fin N → ZMod 2) :
     ∑ i, signBit (x i) = (N : ℚ) - 2 * hammingNorm x := by
   have h (a : ZMod 2) : signBit a = 1 - 2 * (if a ≠ 0 then 1 else 0) := by
-    by_cases ha : a = 0 <;> simp [signBit, ha]
-    norm_num
+    by_cases ha : a = 0 <;> norm_num [signBit, zmod2Sign, ha]
   simp_rw [h]
   rw [sum_sub_distrib, ← mul_sum, sum_boole]
   simp [hammingNorm]
 
 private theorem sign_mul (x y : ZMod 2) : signBit x * signBit y = if x = y then 1 else -1 := by
-  revert x y
-  decide +kernel
-
-private theorem sign_flip (a b c d : ZMod 2) (h : c ≠ d) :
-    signBit (a + c) * signBit (b + d) = -(signBit a * signBit b) := by
-  have ht : a + c = b + d ↔ a ≠ b := by revert a b c d; decide
-  rw [sign_mul, sign_mul]
-  simp only [ht]
-  by_cases hab : a = b <;> simp [hab]
+  unfold signBit
+  rw [← Int.cast_mul, ← zmod2Sign_add, zmod2Sign]
+  by_cases h : x = y <;> simp [CharTwo.add_eq_zero, h]
 
 open Classical in
 private theorem sum_pair (U : Submodule (ZMod 2) (Fin N → ZMod 2)) [Fintype U]
     (p : Fin N × Fin N) :
     ∑ x : U, signBit (x.val p.1) * signBit (x.val p.2) =
       if p ∈ tiedPairs U then (Fintype.card U : ℚ) else 0 := by
-  let f (x : U) := signBit (x.val p.1) * signBit (x.val p.2)
-  split
-  · rename_i hp
-    have he := (mem_filter.mp hp).2
-    have h (x : U) : signBit (x.val p.1) * signBit (x.val p.2) = 1 := by
-      rw [he x.val x.property]
-      unfold signBit
-      split <;> norm_num
-    simp_rw [h]
-    simp
-  · rename_i hp
-    simp only [tiedPairs, mem_filter, mem_univ, true_and, not_forall] at hp
-    obtain ⟨w, hw, hn⟩ := hp
-    let e := Equiv.addRight (⟨w, hw⟩ : U)
-    have ht : ∀ x, f (e x) = -f x := fun x => sign_flip _ _ _ _ hn
-    have he := Equiv.sum_comp e f
-    simp_rw [ht, Finset.sum_neg_distrib] at he
-    change ∑ x, f x = 0
-    linarith
+  let χ : AddChar U ℚ := {
+    toFun := fun x => signBit (x.val p.1) * signBit (x.val p.2)
+    map_zero_eq_one' := by simp [signBit, zmod2Sign_zero]
+    map_add_eq_mul' := by
+      intro x y
+      simp only [Submodule.coe_add, Pi.add_apply, signBit, zmod2Sign_add, Int.cast_mul]
+      exact mul_mul_mul_comm .. }
+  have h : χ = 0 ↔ p ∈ tiedPairs U := by
+    rw [DFunLike.ext_iff]
+    change (∀ x : U, signBit (x.val p.1) * signBit (x.val p.2) = 1) ↔ _
+    norm_num [sign_mul, tiedPairs, Subtype.forall, ite_eq_left_iff]
+  change ∑ x, χ x = _
+  simp only [χ.sum_eq_ite, h]
+
+end
 
 open Classical in
 private theorem tied_count (U : Submodule (ZMod 2) (Fin N → ZMod 2)) [Fintype U] :
@@ -374,12 +367,8 @@ private theorem bias {α : Type*} {E : Finset α} {u : α → Fin N}
     (hx : 45 * N ≤ 100 * hammingNorm x ∧ 100 * hammingNorm x ≤ 55 * N) :
     (∑ p ∈ E, signBit (x (u p))) ^ 2 ≤ 9 * (N : ℚ) ^ 2 / 100 := by
   have he : (∑ p ∈ E, signBit (x (u p))) = 3 * ∑ i, signBit (x i) := by
-    rw [← sum_fiberwise E u, mul_sum]
-    refine sum_congr rfl fun i _ => ?_
-    calc
-      _ = ∑ _p ∈ E with u _p = i, signBit (x i) :=
-        sum_congr rfl fun p hp => by rw [(mem_filter.mp hp).2]
-      _ = _ := by simp [hu]
+    rw [← sum_fiberwise' E u (fun i => signBit (x i)), mul_sum]
+    simp [hu]
   rw [he, sign_sum]
   have hl : (45 : ℚ) * N ≤ 100 * hammingNorm x := by exact_mod_cast hx.1
   have hh : (100 : ℚ) * hammingNorm x ≤ 55 * N := by exact_mod_cast hx.2
