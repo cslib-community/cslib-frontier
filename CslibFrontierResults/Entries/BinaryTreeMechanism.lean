@@ -54,8 +54,15 @@ register_result "dp-binary-tree-mechanism" where
     Cslib.Privacy.discreteGaussianBinaryTreeThresholds_accuracy_fin,
     Cslib.Privacy.discreteGaussianBinaryTreeThresholds_range_accuracy_fin
   ]
-  review := .recorded
-  reviewNote := "Initial library-original registration; pending independent 6-point audit."
+  review := .agentReviewed
+  reviewNote := "6-point source and statement audit PASS (6/6) by \
+    tholop-source-dp-binary-tree-mechanism at commit bddbb35ca335dbdca054e9a6275b87f20e760a88 \
+    (meaning hash df402d914e07b970): verified original := true, sources := [] appropriate under \
+    policy/statements.md; unweakened DifferentiallyPrivate, ZeroConcentratedDP, \
+    HistogramAdjacent, and HammingAdjacent hypotheses; exact same mechanism objects proved private \
+    and accurate across all 21 theorems and 10 corollaries; zero sorry/axiom/native_decide; 4 \
+    non-vacuous witnesses matching docstrings; Vadhan (2016) §7.2 Theorem 7.2 explicitly left \
+    open."
   scope := "Self-contained discrete-PMF formalization of the dyadic binary-tree mechanism over \
     Fin (2 ^ h) (and embedded domains Fin d with d ≤ 2 ^ h via Fin.castLE hd). Proves exact \
     dyadic prefix-sum reconstruction from at most max 1 h (and at most h for 0 < h or m < 2 ^ h) \
