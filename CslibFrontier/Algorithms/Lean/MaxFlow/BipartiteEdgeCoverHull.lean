@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxFlow.AugmentingPath
 public import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatchingHull
 import CslibFrontier.Algorithms.Lean.MaxFlow.PerfectMatchingHull
+import CslibFrontier.Foundations.Analysis.Convex.GeneratorOptimum
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Data.Matrix.Block
-import Mathlib.Data.Set.Finite.Lemmas
 
 /-!
 # The unit-box bipartite edge-cover polytope
@@ -308,14 +308,12 @@ theorem exists_edgeCover_isLeast_iff (G : L × R → Bool)
   rw [← exists_edgeCover_iff G]
   refine ⟨fun ⟨M, hM, _⟩ => ⟨M, hM⟩, ?_⟩
   intro h
-  obtain ⟨M, hM, hmin⟩ := Set.exists_min_image {M | IsEdgeCover G M}
-    (fun M => objective (matchingIndicator M)) (Set.toFinite _) h
+  obtain ⟨M, hM, hmin⟩ := Cslib.ForMathlib.exists_minimizing_index_convexHull
+    (Set.toFinite {M | IsEdgeCover G M}) h matchingIndicator objective
   refine ⟨M, hM, ⟨⟨_, (matchingIndicator_mem_edgeCoverPolytope_iff G M).mpr hM, rfl⟩, ?_⟩⟩
   rintro _ ⟨x, hx, rfl⟩
   rw [edgeCoverPolytope_eq_convexHull] at hx
-  refine convexHull_min ?_ (convex_halfSpace_ge objective.isLinear _) hx
-  rintro _ ⟨N, hN, rfl⟩
-  exact hmin N hN
+  exact hmin x hx
 
 -- Both edges are forced by the two leaves of the star, and together share the center.
 private example :
