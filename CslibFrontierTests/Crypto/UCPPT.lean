@@ -7,22 +7,15 @@ Authors: Karn Seth
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 public import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.ProtocolWord.PPT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.SimWord.PPT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.WordExecCut
-import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.WordRealize
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.Set.Finite.List
@@ -62,10 +55,12 @@ Non-degenerate witnesses for `CslibFrontier.Crypto.Protocols.UC.PPT`:
    environment (`hcomScaleEnvOn`) and growing sampler `1 ^ κ`, `RuntimeBudget`-indexed concrete
    emulation (including zero-state rejection and strict `< 1` error at `κ = 3`), capacity-free
    ideal-side and simulator request-cost bounds (arbitrary `sender : Fin 2` and `cap : ℕ → ℕ`,
-   including `2 ^ κ` and `2 ^ (2 ^ κ)`), a concrete non-steady reply-stashing adversary
-   (`hcomStashAdv`, failing `SteadyAdversaryAdmissible`), and `#10521` echo-doubling separation
-   (`hcomDoublingAdv` and `hcomFeedbackEnv`) against uncapped `hComSource` / `hComTarget` /
-   `hComRuntimeSource` / `hComRuntimeTarget`.
+   including `2 ^ κ` and `2 ^ (2 ^ κ)`), real-side `execCap_hComProtocol0Word_of_cost` for
+   arbitrary `Cslib.PolynomiallyBounded cap` (including a non-computable predicate-dependent
+   schedule), a concrete non-steady reply-stashing adversary (`hcomStashAdv`, failing
+   `SteadyAdversaryAdmissible`), and `#10521` echo-doubling separation (`hcomDoublingAdv` and
+   `hcomFeedbackEnv`) against uncapped `hComSource` / `hComTarget` / `hComRuntimeSource` /
+   `hComRuntimeTarget`.
 -/
 
 set_option linter.privateModule false
@@ -1065,7 +1060,8 @@ private example (C : Finset (Fin 2)) :
   exact ⟨hD, hZ, hcarryD, hadm.carry C Z hZ,
     ((Computational.Profile.tests_execCut_iff hcomPartyPort hcomBackPort port
       (fHComWord 0 hCom0Cap).toProtocol (hComSim0Word hCom0Cap) C Z).mp hcarryD).2,
-    execCap_hComProtocol0Word_of_cost computable_hCom0Cap hD.1 hD.2.requestCostBounded C Z hZcost,
+    execCap_hComProtocol0Word_of_cost computable_hCom0Cap.polynomiallyBounded
+      hD.1 hD.2.requestCostBounded C Z hZcost,
     hdummy.isPPT_ideal_exec rfl (fun h => h.2) (WordPort.computable_partyIndex hcomIn)
       (fHComWord_isPPT 0 (ComputableInPolyTime.unary_to_binary.comp computable_hCom0Cap)).toProtocol
       hZ,
@@ -1215,9 +1211,12 @@ private example (sender : Fin 2) (cap : ℕ → ℕ) (C : Finset (Fin 2)) :
     execCap_fHComWord_compSim_of_cost sender _ hDid_ppt hDid_cost hDid_ppt hDid_cost C Z_id hZid,
     hnoExp, hnoRB⟩
 
--- Parametric check: `execCap_hComProtocol0Word_of_cost` and `execCap_fHComWord_compSim_of_cost`
--- require neither `SteadyAdversaryAdmissible` nor `Environment.IsPPT`.
+-- Parametric check: `execCap_hComProtocol0Word_of_cost` requires only `Cslib.PolynomiallyBounded`
+-- on `cap` (including an arbitrary non-computable classical predicate schedule), and neither
+-- `execCap_hComProtocol0Word_of_cost` nor `execCap_fHComWord_compSim_of_cost` requires
+-- `SteadyAdversaryAdmissible` or `Environment.IsPPT`.
 private example {Q R : Type} (control : WordPort Q R)
+    (cap : ℕ → ℕ) (hcap : Cslib.PolynomiallyBounded cap) (P : ℕ → Prop)
     (A : ExecAdversary 2 HComInput HComOutput HComCompNetQ HComCompNetR Q R)
     (hA : A.IsPPT hComRealNetPort control)
     (hAcost : AdversaryRequestCostBounded hComRealNetPort control A)
@@ -1225,13 +1224,26 @@ private example {Q R : Type} (control : WordPort Q R)
     (hcost : ∃ B : ℕ × List Bool → ℕ, ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
       ∀ κ z, OracleComp.IsCostBounded
         (WordInterface.exec hcomPartyPort control).requestCost (Z κ z) (B (κ, z))) :
+    let capP : ℕ → ℕ := by
+      classical
+      exact fun κ => if P κ then κ + 2 else 0
     Computational.ExecCap hcomPartyPort hcomBackPort control
         (fHComWord 0 hCom0Cap).toProtocol (compSim (hComSim0Word hCom0Cap) A) C Z ∧
       Computational.ExecCap hcomPartyPort hComCompNetPort control
-        (hComProtocol0Word hCom0Cap) A C Z :=
-  ⟨execCap_fHComWord_compSim_of_cost 0 hCom0Cap (hComSim0Word_isPPT computable_hCom0Cap)
+        (hComProtocol0Word cap) A C Z ∧
+      Computational.ExecCap hcomPartyPort hComCompNetPort control
+        (hComProtocol0Word capP) A C Z := by
+  classical
+  intro capP
+  have hcapP : Cslib.PolynomiallyBounded capP :=
+    Cslib.polynomiallyBounded_iff_le.mpr ⟨3, 1, fun κ => by
+      dsimp only [capP]
+      rw [pow_one]
+      split_ifs <;> omega⟩
+  exact ⟨execCap_fHComWord_compSim_of_cost 0 hCom0Cap (hComSim0Word_isPPT computable_hCom0Cap)
       (adversaryRequestCostBounded_hComSim0Word hCom0Cap) hA hAcost C Z hcost,
-    execCap_hComProtocol0Word_of_cost computable_hCom0Cap hA hAcost C Z hcost⟩
+    execCap_hComProtocol0Word_of_cost hcap hA hAcost C Z hcost,
+    execCap_hComProtocol0Word_of_cost hcapP hA hAcost C Z hcost⟩
 
 /-! #### Concrete non-steady adversary witness (failing `SteadyAdversaryAdmissible`) -/
 
@@ -1341,7 +1353,7 @@ private example (sender : Fin 2) (cap : ℕ → ℕ) (C : Finset (Fin 2)) :
     execCap_fHComWord_of_cost sender cap hS hSc C Z hZcost,
     execCap_fHComWord_compSim_of_cost 0 hCom0Cap (hComSim0Word_isPPT computable_hCom0Cap)
       (adversaryRequestCostBounded_hComSim0Word hCom0Cap) hA hAc C Z hZcost,
-    execCap_hComProtocol0Word_of_cost computable_hCom0Cap hA hAc C Z hZcost,
+    execCap_hComProtocol0Word_of_cost computable_hCom0Cap.polynomiallyBounded hA hAc C Z hZcost,
     isPPT_ideal_exec_hComWord_execCut computable_hCom0Cap msgPort hA hAc C hZppt hZcost,
     isPPT_real_exec_hComWord_execCut computable_hCom0Cap msgPort hA hAc C hZppt hZcost⟩
 
