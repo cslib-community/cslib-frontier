@@ -128,21 +128,39 @@ theorem CoordAffine.sum {ι : Type*} (s : Finset ι) {g : ι → List ℚ → �
 
 /-- **Corners decide a condition on a quotient.** Let the numerator `n` and the denominator `d` be
 affine in each parameter separately, and let `d₀ d` be positive at the corners. Then `d₀ d` is
-positive on the box, so `d` keeps its sign; and a convex set that is closed under scaling by
-positive numbers contains `n / d` on the box when it contains it at the corners. -/
-theorem div_mem_of_forall_corner {T : Set ℚ} (hT : Convex ℚ T)
-    (hpos : ∀ x y : ℚ, 0 < x → (x * y ∈ T ↔ y ∈ T)) {D : ToleranceDecl} {n d : List ℚ → ℚ}
-    (hn : CoordAffine n) (hd : CoordAffine d) {d₀ : ℚ} (hcd : ∀ θ ∈ D.corners, 0 < d₀ * d θ)
-    (hcn : ∀ θ ∈ D.corners, n θ / d θ ∈ T) {θ : List ℚ} (hθ : D.Admits θ) :
-    0 < d₀ * d θ ∧ n θ / d θ ∈ T := by
+positive on the box, so `d` keeps its sign; and a convex set contains `n / d` on the box when it
+contains it at the corners. The sign condition is needed: `x / x` is `1` at both ends of `[-1, 1]`
+and `0` in the middle. -/
+theorem div_mem_of_forall_corner {T : Set ℚ} (hT : Convex ℚ T) {D : ToleranceDecl}
+    {n d : List ℚ → ℚ} (hn : CoordAffine n) (hd : CoordAffine d) {d₀ : ℚ}
+    (hcd : ∀ θ ∈ D.corners, 0 < d₀ * d θ) (hcn : ∀ θ ∈ D.corners, n θ / d θ ∈ T) {θ : List ℚ}
+    (hθ : D.Admits θ) : 0 < d₀ * d θ ∧ n θ / d θ ∈ T := by
   have hdet : 0 < d₀ * d θ := mem_of_forall_corner (convex_Ioi (0 : ℚ)) (hd.const_mul d₀) hcd hθ
-  have hg (θ : List ℚ) (h : 0 < d₀ * d θ) : d₀ * n θ = d₀ * d θ * (n θ / d θ) := by
-    have hd0 : d θ ≠ 0 := fun h0 => by simp [h0] at h
-    field_simp
   refine ⟨hdet, ?_⟩
-  rw [← hpos _ _ hdet, ← hg θ hdet]
-  exact mem_of_forall_corner hT (hn.const_mul d₀)
-    (fun θ hθ => by rw [hg θ (hcd θ hθ), hpos _ _ (hcd θ hθ)]; exact hcn θ hθ) hθ
+  have hd0 : d θ ≠ 0 := fun h0 => by simp [h0] at hdet
+  -- Some corner has its quotient on each side of the quotient at `θ`: otherwise a signed gap,
+  -- which is affine in each parameter and vanishes at `θ`, would be positive at all corners.
+  have key (s : ℚ) : ∃ θc ∈ D.corners, s * (n θc / d θc - n θ / d θ) ≤ 0 := by
+    by_contra hne
+    push Not at hne
+    have h := mem_of_forall_corner (convex_Ioi (0 : ℚ))
+      (((hn.const_mul s).add (hd.const_mul (-(s * (n θ / d θ))))).const_mul d₀)
+      (fun θc hc => by
+        have hdc : d θc ≠ 0 := fun h0 => by simpa [h0] using hcd θc hc
+        have e : d₀ * (s * n θc + -(s * (n θ / d θ)) * d θc) =
+            d₀ * d θc * (s * (n θc / d θc - n θ / d θ)) := by
+          field_simp
+          ring
+        rw [mem_Ioi, e]
+        exact mul_pos (hcd θc hc) (hne θc hc)) hθ
+    have e : d₀ * (s * n θ + -(s * (n θ / d θ)) * d θ) = 0 := by
+      field_simp
+      ring
+    rw [mem_Ioi, e] at h
+    exact lt_irrefl _ h
+  obtain ⟨c₁, hc₁, h₁⟩ := key 1
+  obtain ⟨c₂, hc₂, h₂⟩ := key (-1)
+  exact hT.ordConnected.out (hcn c₁ hc₁) (hcn c₂ hc₂) ⟨by linarith, by linarith⟩
 
 /-- When each parameter lists at most one element, one parameter value changes the value of at
 most one declared name, linearly. -/

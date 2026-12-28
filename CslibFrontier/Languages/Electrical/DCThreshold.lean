@@ -558,10 +558,10 @@ private theorem form_eq (θ : List ℚ) : S.form P θ =
   Netlist.crossingForm_eq
 
 /-- **Corners decide linear conditions on the crossing form**: if `d ≠ 0` has a fixed sign at the
-corners, a condition `α a + β b + γ c + δ > 0` (or `≥ 0`) on the coefficients `a`, `b`, `c` of the
-form holds on the whole box when it holds at the corners. -/
-private theorem forall_admits {T : Set ℚ} (hT : Convex ℚ T)
-    (hpos : ∀ x y : ℚ, 0 < x → (x * y ∈ T ↔ y ∈ T)) (hw : S.wellPosed P = true) (α β γ δ : ℚ)
+corners, a condition that `α a + β b + γ c + δ` lies in a convex set, on the coefficients `a`, `b`,
+`c` of the form, holds on the whole box when it holds at the corners. -/
+private theorem forall_admits {T : Set ℚ} (hT : Convex ℚ T) (hw : S.wellPosed P = true)
+    (α β γ δ : ℚ)
     (hc : ∀ θ ∈ S.tol.corners, α * (S.form P θ).perRef + β * (S.form P θ).perPin +
       γ * (S.form P θ).offset + δ ∈ T)
     {θ : List ℚ} (hθ : S.tol.Admits θ) :
@@ -585,7 +585,7 @@ private theorem forall_admits {T : Set ℚ} (hT : Convex ℚ T)
     ring
   have hcd (θ : List ℚ) (hθ : θ ∈ S.tol.corners) :
       0 < (S.form P S.nominal).det * detAt S P 0 0 0 1 θ := hfd θ ▸ (hcor θ hθ).1
-  obtain ⟨h₁, h₂⟩ := ToleranceDecl.div_mem_of_forall_corner hT hpos
+  obtain ⟨h₁, h₂⟩ := ToleranceDecl.div_mem_of_forall_corner hT
     (((haff 0 0 0 1).const_mul δ).add (((haff 1 0 0 0).const_mul (-α)).add
       (((haff 0 1 0 0).const_mul (-β)).add ((haff 0 0 1 0).const_mul (-γ)))))
     (haff 0 0 0 1) hcd (fun θ hθ => by rw [← hq θ (hcd θ hθ)]; exact hc θ hθ) hθ
@@ -600,8 +600,8 @@ private theorem behavior_spec (hw : S.wellPosed P = true) {θ : List ℚ} (hθ :
         ![(S.form P θ).perRef * v + (S.form P θ).perPin * i + (S.form P θ).offset, v]
         ![I₀, -i] := by
   obtain ⟨hD, -, hP, hs, hp, -, hcor⟩ := wellPosed_iff.1 hw
-  obtain ⟨hd, ha⟩ := forall_admits (convex_Ioi (0 : ℚ)) (fun x y hx => mul_pos_iff_of_pos_left hx)
-    hw 1 0 0 0 (fun θ hθ => by simpa using (hcor θ hθ).2) hθ
+  obtain ⟨hd, ha⟩ := forall_admits (convex_Ioi (0 : ℚ)) hw 1 0 0 0
+    (fun θ hθ => by simpa using (hcor θ hθ).2) hθ
   exact ⟨by simpa using ha, Netlist.crossingForm_spec (ToleranceDecl.substitute_check hP hD hθ)
     hs hp fun h0 => by
       change (S.form P θ).det = 0 at h0
@@ -648,14 +648,12 @@ private theorem supply_mem_of_violations (hw : S.wellPosed P = true) {e : Switch
     have := List.filter_eq_nil_iff.1 he _ (mem_crossings (P := P) hθ hv hi)
     simpa only [Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true, decide_eq_true_eq]
       using this
-  have hnn : ∀ x y : ℚ, 0 < x → (x * y ∈ Ici (0 : ℚ) ↔ y ∈ Ici (0 : ℚ)) :=
-    fun x y hx => mul_nonneg_iff_of_pos_left hx
   have key {v i : ℚ} (hv : v = e.refLo ∨ v = e.refHi) (hi : i = e.pinLo ∨ i = e.pinHi) :
       e.supplyLo ≤ (S.form P θ).perRef * v + (S.form P θ).perPin * i + (S.form P θ).offset ∧
         (S.form P θ).perRef * v + (S.form P θ).perPin * i + (S.form P θ).offset ≤ e.supplyHi := by
-    have h₁ := (forall_admits (convex_Ici 0) hnn hw v i 1 (-e.supplyLo) (fun θ hθ => by
+    have h₁ := (forall_admits (convex_Ici 0) hw v i 1 (-e.supplyLo) (fun θ hθ => by
       rw [mem_Ici]; linarith [(hc hθ hv hi).1]) hθ).2
-    have h₂ := (forall_admits (convex_Ici 0) hnn hw (-v) (-i) (-1) e.supplyHi (fun θ hθ => by
+    have h₂ := (forall_admits (convex_Ici 0) hw (-v) (-i) (-1) e.supplyHi (fun θ hθ => by
       rw [mem_Ici]; linarith [(hc hθ hv hi).2]) hθ).2
     rw [mem_Ici] at h₁ h₂
     constructor <;> linarith
