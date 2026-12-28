@@ -27,18 +27,22 @@ register_result "semiring-quasi-inverse-least-solution" where
     Cslib.Algorithms.ShortestPaths.partialStar_mul_isLeast
   ]
   corollaries := [
+    Cslib.Algorithms.ShortestPaths.mul_partialStar_apply_le,
+    Cslib.Algorithms.ShortestPaths.partialStar_mul_apply_le,
     Cslib.Algorithms.ShortestPaths.vecMul_partialStar_apply_le
   ]
   review := .recorded
-  scope := "Property 3.4.1 (B A* and A* B solve the equations) is stated over any Mathlib \
-    Semiring. For Property 3.4.2 the book's dioid is a semiring whose canonical preorder is an \
-    order; here it is a Mathlib Semiring with PartialOrder and CanonicallyOrderedAdd, which \
-    forces the given order to be the canonical one. The book says minimal; its proof gives \
-    least, as stated here. Existence of A* = A^(K) = A^(K+1) = ⋯ is the hypothesis \
-    partialStar A (K + 1) = partialStar A K, which implies the whole chain \
-    (partialStar_eq_of_succ_eq). B may be any m × V or V × m matrix, a generalization of the \
-    book's 1 ≤ m ≤ n; minimality is entrywise. Mathlib's MinTropical carries the order dual to \
-    its canonical order, so these minimality statements do not apply to it as instantiated."
+  scope := "Property 3.4.1 (B A* and A* B solve the equations) is stated over any Mathlib Semiring. \
+    For Property 3.4.2 the book's dioid is a semiring whose canonical preorder is an order; \
+    here it is a Mathlib Semiring with a Preorder and CanonicallyOrderedAdd, which forces \
+    the given preorder to be the canonical one, so antisymmetry is not assumed (a \
+    generalization). The book says minimal; its proof gives least, as stated here. The lower \
+    bound holds for every pre-fixed point (Y A + B ≤ Y), not only for solutions. Existence \
+    of A* = A^(K) = A^(K+1) = ⋯ is the hypothesis partialStar A (K + 1) = partialStar A K, \
+    which implies the whole chain (partialStar_eq_of_succ_eq). B may be any m × V or V × m \
+    matrix, a generalization of the book's 1 ≤ m ≤ n; minimality is entrywise. Mathlib's \
+    MinTropical carries the order dual to its canonical order, so these minimality \
+    statements do not apply to it as instantiated."
 
 register_result "semiring-partial-star-walk-sums" where
   title := "The partial sums of the quasi-inverse sum the weights of the walks with at most k arcs"
@@ -91,26 +95,22 @@ register_result "quasi-inverse-stable-equations" where
     from K on (partialStar_eq_of_succ_eq)."
 
 register_result "quasi-inverse-no-absorbing-circuit" where
-  title := "Over an idempotent semiring, without 0-absorbing circuits the quasi-inverse \
-    exists and equals A^(n−1)"
+  title := "Without 0-absorbing circuits the quasi-inverse exists and equals A^(n−1)"
   topic := "graph algorithms"
   sources := [
     { paper := GondranMinoux2008,
-      theorem := "Chapter 4, Theorem 1 (Carré et al. 1971; Gondran 1973), idempotent case",
+      theorem := "Chapter 4, Theorem 1 (Carré et al. 1971; Gondran 1973)",
       locator := "Ch. 4, §3.3, p. 125" }
   ]
   theorems := [
-    Cslib.Algorithms.ShortestPaths.partialStar_eq_of_cycleAbsorbed
-  ]
-  corollaries := [
-    Cslib.Algorithms.ShortestPaths.isAddIdempotent_of_cycleAbsorbed
+    Cslib.Algorithms.ShortestPaths.partialStar_eq_of_absorbs_circuits
   ]
   review := .recorded
-  scope := "The hypothesis is the existing CycleAbsorbed (1 + w(γ) = 1 for every closed walk). \
-    Unlike the book's nonempty circuits it also covers the empty circuit, so it forces \
-    additive idempotence (isAddIdempotent_of_cycleAbsorbed). The book's theorem holds in any \
-    semiring; the non-idempotent case (e.g. path counting over ℕ on a DAG) is not covered. \
-    The equations of (11) follow from quasi-inverse-stable-equations."
+  scope := "Any Mathlib Semiring, not necessarily commutative or idempotent. No 0-absorbing \
+    circuit is the hypothesis 1 + w(c) = 1 for the weight of every nonempty closed walk c, \
+    written out in the statement; the source states the condition for its circuits. The \
+    conclusion is finite stabilization A^(k) = A^(n−1) for k ≥ n − 1; the equations of (11) \
+    follow from quasi-inverse-stable-equations."
 
 register_result "generalized-jacobi-finite-convergence" where
   title := "The generalized Jacobi iteration reaches B A* and stops when A* exists"

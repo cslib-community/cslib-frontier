@@ -12,7 +12,6 @@ public import Mathlib.Algebra.Order.Monoid.Canonical.Defs
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Matrix.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Abel
 import Mathlib.Data.ZMod.Defs
 
 /-!
@@ -35,9 +34,8 @@ Jacobi iteration `Y_{t+1} = Y_t A + B`, which is Bellman's algorithm over `(min,
 `B A⁽ᵗ⁾`.
 
 This module covers part of [GondranMinoux2008], Chapter 4, §3–4.1. Theorem 1 (no 0-absorbing
-circuit) is stated only in the idempotent case (`partialStar_eq_of_cycleAbsorbed`): the
-hypothesis `CycleAbsorbed` also covers the empty circuit, which forces idempotence, so dioids
-such as path counting over `ℕ` are not covered. Property 3.2.3, Theorem 2 (commutative,
+circuit) holds over any semiring (`partialStar_eq_of_absorbs_circuits`), with absorption
+required of every nonempty closed walk. Property 3.2.3, Theorem 2 (commutative,
 p-absorbing circuits), Theorem 4 (ii) (topological dioids) and Proposition 4.1.1 (complexity) are
 not formalized. For ω-continuous semirings, the star of a matrix is
 `Cslib.Automata.Weighted.matrixFullStar`.
@@ -56,8 +54,8 @@ not formalized. For ω-continuous semirings, the star of a matrix is
   `A⁽ᵏ⁾ = (I + A)ᵏ` (Proposition 3.1.1).
 * `Cslib.Algorithms.ShortestPaths.partialStar_eq_of_succ_eq`: once `A⁽ᴷ⁺¹⁾ = A⁽ᴷ⁾`, the sequence
   is constant from `K` on.
-* `Cslib.Algorithms.ShortestPaths.partialStar_eq_of_cycleAbsorbed`: without 0-absorbing circuits
-  the sequence is constant from `n - 1` on, `n = card V` (Theorem 1, idempotent case).
+* `Cslib.Algorithms.ShortestPaths.partialStar_eq_of_absorbs_circuits`: without 0-absorbing
+  circuits the sequence is constant from `n - 1` on, `n = card V` (Theorem 1).
 * `Cslib.Algorithms.ShortestPaths.partialStar_eq_one_add_mul` and
   `Cslib.Algorithms.ShortestPaths.partialStar_eq_one_add_mul_self`: the stable value satisfies
   `A* = I + A A* = I + A* A` (equation (11)).
@@ -70,8 +68,10 @@ not formalized. For ω-continuous semirings, the star of a matrix is
   `Cslib.Algorithms.ShortestPaths.partialStar_mul_isLeast`: in a canonically ordered semiring,
   `B A*` and `A* B` are the least solutions of `Y = Y A + B` and `Z = A Z + B`
   (Properties 3.4.1 and 3.4.2).
-* `Cslib.Algorithms.ShortestPaths.vecMul_partialStar_apply_le`: the row-vector form, `b A⁽ᵏ⁾` lies
-  below every `z` with `z A + b ≤ z`.
+* `Cslib.Algorithms.ShortestPaths.mul_partialStar_apply_le`,
+  `Cslib.Algorithms.ShortestPaths.partialStar_mul_apply_le` and the row-vector form
+  `Cslib.Algorithms.ShortestPaths.vecMul_partialStar_apply_le`: `B A⁽ᵏ⁾` lies below every `Y`
+  with `Y A + B ≤ Y`, and `A⁽ᵏ⁾ B` below every `Z` with `A Z + B ≤ Z`, entrywise.
 * `Cslib.Algorithms.ShortestPaths.jacobiIter_eq` and
   `Cslib.Algorithms.ShortestPaths.jacobiIter_succ_eq_of_ge`: the Jacobi iterates are `B A⁽ᵗ⁾`, and
   they are constant from `K` on when `A⁽ᴷ⁺¹⁾ = A⁽ᴷ⁾` (Theorem 4 (i)).
@@ -151,27 +151,20 @@ theorem partialStar_eq_of_succ_eq {A : Matrix V V S} {K : ℕ}
   | base => rfl
   | succ k hKk ih => rw [partialStar_succ, ih, ← partialStar_succ, h]
 
-omit [Fintype V] [DecidableEq V] in
-/-- Without 0-absorbing circuits addition is idempotent: the empty circuit at any vertex gives
-`1 + 1 = 1`, and then `a + a = a (1 + 1) = a`. -/
-theorem isAddIdempotent_of_cycleAbsorbed {A : Matrix V V S} (hA : CycleAbsorbed A) (i : V) :
-    IsAddIdempotent S where
-  add_idem a := by
-    have h : (1 : S) + 1 = 1 := by simpa using hA i [] rfl
-    calc a + a = a * (1 + 1) := by rw [mul_add, mul_one]
-      _ = a := by rw [h, mul_one]
-
-/-- **Theorem 1, idempotent case** ([GondranMinoux2008], Chapter 4, §3.3): if the graph of `A`
-has no 0-absorbing circuit (`1 + w(γ) = 1` for every circuit `γ`, including the empty one), the
-partial sums are constant from `n - 1` on, `n = card V`, so `A* = A⁽ⁿ⁻¹⁾` exists. -/
-theorem partialStar_eq_of_cycleAbsorbed {A : Matrix V V S} (hA : CycleAbsorbed A) {k : ℕ}
-    (hk : Fintype.card V - 1 ≤ k) : partialStar A k = partialStar A (Fintype.card V - 1) := by
-  cases isEmpty_or_nonempty V with
-  | inl _ => ext i; exact isEmptyElim i
-  | inr hV =>
-    have := isAddIdempotent_of_cycleAbsorbed hA hV.some
-    rw [partialStar_eq_one_add_pow, partialStar_eq_one_add_pow,
-      one_add_pow_eq_of_cycleAbsorbed hA hk]
+/-- **Theorem 1** ([GondranMinoux2008], Chapter 4, §3.3, Carré et al. 1971; Gondran 1973): over
+any semiring, if `1 + w(γ) = 1` for the weight of every nonempty closed walk `γ` (no 0-absorbing
+circuit), the partial sums are constant from `n - 1` on, `n = card V`, so `A* = A⁽ⁿ⁻¹⁾` exists.
+Neither commutativity nor idempotence is needed. -/
+theorem partialStar_eq_of_absorbs_circuits {A : Matrix V V S}
+    (hA : ∀ (u : V) (c : List V), c ≠ [] → c.getLastD u = u → 1 + walkWeight A u c = 1)
+    {k : ℕ} (hk : Fintype.card V - 1 ≤ k) :
+    partialStar A k = partialStar A (Fintype.card V - 1) := by
+  refine partialStar_eq_of_succ_eq ?_ hk
+  ext i j
+  have hpos : 0 < Fintype.card V := Fintype.card_pos_iff.2 ⟨i⟩
+  rw [partialStar_succ_eq_add_pow, Matrix.add_apply, partialStar_apply_eq_sum_walksLe,
+    Nat.sub_add_cancel hpos, pow_apply_eq_sum_walksOfLen]
+  exact sum_walksLe_add_sum_walksOfLen_card hA i j
 
 /-- The stable value satisfies `A* = I + A A*` ([GondranMinoux2008], Chapter 4, (11)). -/
 theorem partialStar_eq_one_add_mul {A : Matrix V V S} {K : ℕ}
@@ -225,30 +218,6 @@ section Solutions
 
 variable {m : Type*}
 
-/-- Every solution of `Y = Y A + B` unfolds to `Y = B A⁽ᵏ⁾ + Y Aᵏ⁺¹`. -/
-theorem eq_mul_partialStar_add_of_eq {A : Matrix V V S} {B Y : Matrix m V S}
-    (hY : Y = Y * A + B) (k : ℕ) : Y = B * partialStar A k + Y * A ^ (k + 1) := by
-  induction k with
-  | zero => simpa [add_comm] using hY
-  | succ k ih =>
-    calc Y = B * partialStar A k + (Y * A + B) * A ^ (k + 1) := by rw [← hY]; exact ih
-      _ = B * partialStar A (k + 1) + Y * A ^ (k + 1 + 1) := by
-        rw [partialStar_succ_eq_add_pow, Matrix.add_mul, Matrix.mul_add, Matrix.mul_assoc,
-          ← pow_succ']
-        abel
-
-/-- Every solution of `Z = A Z + B` unfolds to `Z = A⁽ᵏ⁾ B + Aᵏ⁺¹ Z`. -/
-theorem eq_partialStar_mul_add_of_eq {A : Matrix V V S} {B Z : Matrix V m S}
-    (hZ : Z = A * Z + B) (k : ℕ) : Z = partialStar A k * B + A ^ (k + 1) * Z := by
-  induction k with
-  | zero => simpa [add_comm] using hZ
-  | succ k ih =>
-    calc Z = partialStar A k * B + A ^ (k + 1) * (A * Z + B) := by rw [← hZ]; exact ih
-      _ = partialStar A (k + 1) * B + A ^ (k + 1 + 1) * Z := by
-        rw [partialStar_succ_eq_add_pow, Matrix.add_mul, Matrix.mul_add, ← Matrix.mul_assoc,
-          ← pow_succ]
-        abel
-
 /-- `B A*` solves `Y = Y A + B` ([GondranMinoux2008], Chapter 4, Property 3.4.1 (i)). -/
 theorem mul_partialStar_eq {A : Matrix V V S} {K : ℕ}
     (h : partialStar A (K + 1) = partialStar A K) (B : Matrix m V S) :
@@ -263,21 +232,44 @@ theorem partialStar_mul_eq {A : Matrix V V S} {K : ℕ}
   conv_lhs => rw [partialStar_eq_one_add_mul h]
   rw [Matrix.add_mul, Matrix.one_mul, Matrix.mul_assoc, add_comm]
 
-variable [PartialOrder S] [CanonicallyOrderedAdd S]
+variable [Preorder S] [CanonicallyOrderedAdd S]
 
-/-- In a canonically ordered semiring every solution of `Y = Y A + B` lies above each
+open Matrix in
+/-- In a canonically ordered semiring, every row vector `z` with `z A + b ≤ z` entrywise lies
+above each `b A⁽ᵏ⁾`; with `A*` existing, `b A*` is therefore the least such `z`. -/
+theorem vecMul_partialStar_apply_le {A : Matrix V V S} {b z : V → S}
+    (hz : ∀ j, (z ᵥ* A) j + b j ≤ z j) (k : ℕ) (j : V) : (b ᵥ* partialStar A k) j ≤ z j := by
+  induction k generalizing j with
+  | zero => simpa using le_add_self.trans (hz j)
+  | succ k ih =>
+    rw [partialStar_succ', vecMul_add, vecMul_one, ← vecMul_vecMul, Pi.add_apply, add_comm]
+    refine (add_le_add_left (Finset.sum_le_sum fun i _ => ?_) _).trans (hz j)
+    obtain ⟨d, hd⟩ := exists_add_of_le (ih i)
+    rw [hd, add_mul]
+    exact le_self_add
+
+/-- In a canonically ordered semiring every `Y` with `Y A + B ≤ Y` entrywise lies above each
 `B A⁽ᵏ⁾`, entrywise. -/
 theorem mul_partialStar_apply_le {A : Matrix V V S} {B Y : Matrix m V S}
-    (hY : Y = Y * A + B) (k : ℕ) (i : m) (j : V) : (B * partialStar A k) i j ≤ Y i j := by
-  conv_rhs => rw [eq_mul_partialStar_add_of_eq hY k]
-  exact le_self_add
+    (hY : ∀ i j, (Y * A) i j + B i j ≤ Y i j) (k : ℕ) (i : m) (j : V) :
+    (B * partialStar A k) i j ≤ Y i j :=
+  vecMul_partialStar_apply_le (b := B i) (z := Y i) (hY i) k j
 
-/-- In a canonically ordered semiring every solution of `Z = A Z + B` lies above each
+/-- In a canonically ordered semiring every `Z` with `A Z + B ≤ Z` entrywise lies above each
 `A⁽ᵏ⁾ B`, entrywise. -/
 theorem partialStar_mul_apply_le {A : Matrix V V S} {B Z : Matrix V m S}
-    (hZ : Z = A * Z + B) (k : ℕ) (i : V) (j : m) : (partialStar A k * B) i j ≤ Z i j := by
-  conv_rhs => rw [eq_partialStar_mul_add_of_eq hZ k]
-  exact le_self_add
+    (hZ : ∀ i j, (A * Z) i j + B i j ≤ Z i j) (k : ℕ) (i : V) (j : m) :
+    (partialStar A k * B) i j ≤ Z i j := by
+  induction k generalizing i with
+  | zero => simpa using le_add_self.trans (hZ i j)
+  | succ k ih =>
+    rw [partialStar_succ, Matrix.add_mul, Matrix.one_mul, Matrix.mul_assoc, Matrix.add_apply,
+      add_comm]
+    refine (add_le_add_left (Finset.sum_le_sum fun l _ => ?_) _).trans (hZ i j)
+    obtain ⟨d, hd⟩ := exists_add_of_le (ih l)
+    change A i l * _ ≤ A i l * Z l j
+    rw [hd, mul_add]
+    exact le_self_add
 
 /-- **Least solution** ([GondranMinoux2008], Chapter 4, Properties 3.4.1 (i) and 3.4.2): in a
 canonically ordered semiring, if `A⁽ᴷ⁺¹⁾ = A⁽ᴷ⁾` then `B A⁽ᴷ⁾` solves `Y = Y A + B` and is
@@ -286,7 +278,8 @@ theorem mul_partialStar_isLeast {A : Matrix V V S} {K : ℕ}
     (h : partialStar A (K + 1) = partialStar A K) (B : Matrix m V S) :
     B * partialStar A K = B * partialStar A K * A + B ∧
       ∀ Y : Matrix m V S, Y = Y * A + B → ∀ i j, (B * partialStar A K) i j ≤ Y i j :=
-  ⟨mul_partialStar_eq h B, fun _ hY => mul_partialStar_apply_le hY K⟩
+  ⟨mul_partialStar_eq h B, fun _ hY =>
+    mul_partialStar_apply_le (fun i j => (congrFun (congrFun hY i) j).ge) K⟩
 
 /-- **Least solution** ([GondranMinoux2008], Chapter 4, Properties 3.4.1 (ii) and 3.4.2): in a
 canonically ordered semiring, if `A⁽ᴷ⁺¹⁾ = A⁽ᴷ⁾` then `A⁽ᴷ⁾ B` solves `Z = A Z + B` and is
@@ -295,46 +288,10 @@ theorem partialStar_mul_isLeast {A : Matrix V V S} {K : ℕ}
     (h : partialStar A (K + 1) = partialStar A K) (B : Matrix V m S) :
     partialStar A K * B = A * (partialStar A K * B) + B ∧
       ∀ Z : Matrix V m S, Z = A * Z + B → ∀ i j, (partialStar A K * B) i j ≤ Z i j :=
-  ⟨partialStar_mul_eq h B, fun _ hZ => partialStar_mul_apply_le hZ K⟩
+  ⟨partialStar_mul_eq h B, fun _ hZ =>
+    partialStar_mul_apply_le (fun i j => (congrFun (congrFun hZ i) j).ge) K⟩
 
 end Solutions
-
-section RowVectors
-
-variable [PartialOrder S] [CanonicallyOrderedAdd S]
-
-open Matrix
-
-omit [DecidableEq V] in
-/-- In a canonically ordered semiring, `x ↦ x A` is monotone, entrywise. -/
-theorem vecMul_apply_mono {x y : V → S} (M : Matrix V V S) (h : ∀ i, x i ≤ y i)
-    (j : V) : (x ᵥ* M) j ≤ (y ᵥ* M) j :=
-  Finset.sum_le_sum fun i _ => by
-    obtain ⟨d, hd⟩ := exists_add_of_le (h i)
-    rw [hd, add_mul]
-    exact le_self_add
-
-/-- In a canonically ordered semiring, `b ≤ b A⁽ᵏ⁾` entrywise. -/
-theorem le_vecMul_partialStar_apply (A : Matrix V V S) (b : V → S) (k : ℕ) (j : V) :
-    b j ≤ (b ᵥ* partialStar A k) j := by
-  cases k with
-  | zero => simp
-  | succ k =>
-    rw [partialStar_succ', Matrix.vecMul_add, Matrix.vecMul_one, Pi.add_apply]
-    exact le_self_add
-
-/-- In a canonically ordered semiring, every row vector `z` with `z A + b ≤ z` entrywise lies
-above each `b A⁽ᵏ⁾`; with `A*` existing, `b A*` is therefore the least such `z`. -/
-theorem vecMul_partialStar_apply_le {A : Matrix V V S} {b z : V → S}
-    (hz : ∀ j, (z ᵥ* A) j + b j ≤ z j) (k : ℕ) (j : V) : (b ᵥ* partialStar A k) j ≤ z j := by
-  induction k generalizing j with
-  | zero => simpa using le_add_self.trans (hz j)
-  | succ k ih =>
-    rw [partialStar_succ', Matrix.vecMul_add, Matrix.vecMul_one, ← Matrix.vecMul_vecMul,
-      Pi.add_apply, add_comm]
-    exact (add_le_add_left (vecMul_apply_mono A ih j) _).trans (hz j)
-
-end RowVectors
 
 section Jacobi
 
@@ -346,6 +303,15 @@ Bellman's algorithm. -/
 def jacobiIter (A : Matrix V V S) (B : Matrix m V S) : ℕ → Matrix m V S
   | 0 => B
   | t + 1 => jacobiIter A B t * A + B
+
+omit [DecidableEq V] in
+@[simp] theorem jacobiIter_zero (A : Matrix V V S) (B : Matrix m V S) : jacobiIter A B 0 = B := by
+  rw [jacobiIter]
+
+omit [DecidableEq V] in
+theorem jacobiIter_succ (A : Matrix V V S) (B : Matrix m V S) (t : ℕ) :
+    jacobiIter A B (t + 1) = jacobiIter A B t * A + B := by
+  rw [jacobiIter]
 
 /-- The Jacobi iterates are `Y_t = B A⁽ᵗ⁾` ([GondranMinoux2008], Chapter 4, proof of
 Theorem 4). -/
