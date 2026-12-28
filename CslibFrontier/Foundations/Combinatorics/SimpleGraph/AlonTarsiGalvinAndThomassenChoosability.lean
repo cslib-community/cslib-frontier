@@ -15,14 +15,13 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.AlonTarsiGalvi
 import CslibFrontier.Foundations.Combinatorics.BipartiteStableMatching
 
 /-!
-# Alon–Tarsi List Coloring, ERT Bipartite Separations, Galvin–Dinitz, and Thomassen's Inductive Step
+# Graph List Coloring, Simple Bipartite List Edge Coloring, and Array List Selection
 
-Umbrella module re-exporting the purely algebraic and combinatorial formalization (zero `Real`
-dependency, checked by `assert_not_exists Real`) of list coloring, Alon–Tarsi orientations,
-Erdős–Rubin–Taylor bipartite separations, kernel-perfect orientations, Kőnig's bipartite
-edge-coloring theorem, and the inductive `(1, 1, 3, 5)` list-coloring step after Thomassen,
-together with a bipartite list edge-coloring upper bound and a selection result for Dinitz's
-problem, with one color per cell and distinct colors within each row and column.
+This module proves list edge-coloring upper bounds for bipartite pair sets with finite endpoint
+types and finite simple bipartite graphs. It also proves an independent array list-selection
+theorem with one color per cell and distinct colors within each row and column. Dinitz's problem
+motivates the array result. The module re-exports the algebraic and combinatorial developments
+listed below. The `assert_not_exists Real` guard checks that the module has no `Real` dependency.
 
 * `AlonTarsi`: `IsProperListColoring`, `IsSizeChoosable`, `IsChoosable`, `GraphOrientation`,
   `orientationPoly`, `eulerianSubdigraphs`, `evenEulerianCount`, `oddEulerianCount`,
@@ -37,16 +36,21 @@ problem, with one color per cell and distinct colors within each row and column.
 * `Thomassen`: `IsThomassenReducible`, `thomassen_reducible_list_colorable`,
   `isChoosable_five_and_boundary_three_of_isThomassenReducible`, `wheelGraph`, `octahedronGraph`,
   `icosahedronGraph`, and `wheel_completeBipartite_octahedron_icosahedron_choosable`.
-* This module re-exports all four submodules and uses Galvin's argument [Galvin1995] to prove
-  the list edge-coloring upper bound for bipartite pair sets with finite endpoint types and
-  finite bipartite `SimpleGraph`s. Both results use a nonempty color type for the total maps
-  on ambient pairs.
-  The stable-matching kernel comes from `Cslib.Combinatorics.exists_indexedStableBipartiteMatching`.
-  For Dinitz's problem, one can select one color per cell of an `n × n` array of finite lists
-  of size at least `n`, with distinct selections within each row and column. The color type
-  may be empty.
 
-The extension to bipartite graphs with parallel edges remains open in this formalization.
+The list edge-coloring proofs use the orientation and kernel argument from Galvin's proof
+[Galvin1995]. The stable-matching kernel comes from
+`Cslib.Combinatorics.exists_indexedStableBipartiteMatching`. Both bounds use a nonempty color
+type for the total maps on ambient pairs.
+
+Parallel edge copies are outside these graph models. A pair set contains each ordered endpoint
+pair at most once, and a `SimpleGraph` has at most one edge per unordered vertex pair. The
+line-graph orientation is antisymmetric, allowing at most one arc direction between two edge
+vertices. Two differently colored parallel copies would share both endpoints, so the two
+endpoint rules would give opposite arc directions.
+
+The independent array result selects one color from each finite list in an `n × n` array when
+every list has size at least `n`. Selections are distinct within each row and column. The color
+type may be empty when `n = 0`.
 
 ## Main results
 
@@ -58,9 +62,10 @@ The extension to bipartite graphs with parallel edges remains open in this forma
   `SimpleGraph` `G` on a finite vertex type `V` and a nonempty color type, a list assignment on
   all unordered vertex pairs `Sym2 V` with lists of size at least `G.maxDegree` on the edges
   admits a coloring on all of `Sym2 V` that is proper and respects the lists on the edges.
-* `Cslib.Combinatorics.Choosability.dinitz_list_latin_square`: From an `n × n` array of finite lists
-  of size at least `n`, select one color per cell so that colors are distinct within each row and
-  column. The color type may be empty.
+* `Cslib.Combinatorics.Choosability.dinitz_list_latin_square`: Independent array list selection.
+  From an `n × n` array of finite lists of size at least `n`, select one color from each cell's
+  list so that colors are distinct within each row and column. The color type may be empty when
+  `n = 0`.
 
 ## References
 
@@ -215,9 +220,10 @@ theorem galvin_simpleGraph_edgeChoosable_maxDegree {V : Type u} [Fintype V]
     (fun h => hne (hs₁.symm.trans (h ▸ hs₂)))
     (by grind [part.valid (Finset.mem_filter.1 hp₁).2.1, part.valid (Finset.mem_filter.1 hp₂).2.1])
 
-/-- From an `n × n` array of finite lists of size at least `n`, select one color per cell so
-that the selected colors are distinct within each row and column. The color type may be empty.
-See [Galvin1995] for background on Dinitz's problem. -/
+/-- Independent array list selection motivated by Dinitz's problem. From an `n × n` array of
+finite lists of size at least `n`, select one color from each cell's list so that the selected
+colors are distinct within each row and column. The color type may be empty when `n = 0`.
+See [Galvin1995] for background. -/
 theorem dinitz_list_latin_square {α : Type*} (n : ℕ)
     (L : Fin n → Fin n → Finset α) (hL : ∀ i j : Fin n, n ≤ (L i j).card) :
     ∃ M : Fin n → Fin n → α,
