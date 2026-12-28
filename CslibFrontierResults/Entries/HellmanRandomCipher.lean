@@ -15,15 +15,18 @@ import CslibFrontier.Crypto.Protocols.PerfectSecrecy.RandomCipher
 -/
 
 register_result "hellman-random-cipher" where
-  title := "Hellman's Theorem 1: over random ciphers the expected number of spurious \
-    keys is (|K| − 1) |L| / |M|"
+  title := "Hellman's Theorem 1 and Corollary 1: over random ciphers the number of \
+    spurious keys is binomial with n = |K| − 1 and p = |L| / |M|, so its mean is \
+    (|K| − 1) |L| / |M|"
   topic := "cryptography"
   sources := [
-    { paper := Hellman1977, theorem := "Theorem 1",
-      locator := "§II, random cipher definition p. 290; Theorem 1 with proof (6)–(10), p. 291" }
+    { paper := Hellman1977, theorem := "Theorem 1 and Corollary 1",
+      locator := "§II, random cipher definition p. 290; Theorem 1 with proof (6)–(10) and \
+        Corollary 1, p. 291" }
   ]
   theorems := [
-    Cslib.Crypto.Protocols.PerfectSecrecy.EncScheme.sum_expectedSpuriousKeyCount_perm
+    Cslib.Crypto.Protocols.PerfectSecrecy.EncScheme.sum_expectedSpuriousKeyCount_perm,
+    Cslib.Crypto.Protocols.PerfectSecrecy.EncScheme.map_spuriousKeyCount_perm_eq_poissonBinomial
   ]
   corollaries := [
     Cslib.Crypto.Protocols.PerfectSecrecy.EncScheme.spuriousKeyCount_eq_sum,
@@ -42,8 +45,15 @@ register_result "hellman-random-cipher" where
     given the intercepted cryptogram and the true key, which by the ensemble's symmetry \
     does not depend on them; here the average is also taken over the cryptogram's law \
     under a uniform key and message (EncScheme.expectedSpuriousKeyCount), which gives the \
-    same value. The approximation 2^(H(K) − ND) in (6), Corollary 1 (the binomial law of \
-    nₖ) and the unicity estimate (11) are not stated. \
+    same value. Corollary 1 (map_spuriousKeyCount_perm_eq_poissonBinomial) fixes the true \
+    key k₀ and a meaningful message m₀ and states that, over the ensemble, the number of \
+    spurious keys of the cryptogram has law poissonBinomial of |K| − 1 copies of |L| / \
+    |M|, which is Mathlib's binomial law (poissonBinomial_replicate_apply). Hellman \
+    conditions on the cryptogram; here the true key's permutation fixes the cryptogram, \
+    and the proof shows the law is the same for every cryptogram, but the conditional \
+    statement is not separately stated. The corollary's remarks that the system is secure \
+    or insecure with probability close to one when np is large or small, the approximation \
+    2^(H(K) − ND) in (6) and the unicity estimate (11) are not stated. \
     exists_expectedSpuriousKeyCount_perm_le is the averaging step that some member of the \
     ensemble does as well as its mean. With Theorem 2 (le_expectedSpuriousKeyCount, \
     registered under hellman-spurious-keys-lower-bound), whose bound |K| |L| / |M| − 1 is \
