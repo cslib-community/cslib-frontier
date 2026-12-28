@@ -102,16 +102,16 @@ subtype-restricted copy of `(fotFixedLen len).toProtocol` with identical `exec` 
   `WordPort.ofDecoder Decoder.unit Decoder.unit` rather than `Empty`.
 * **Runtime profile and uniform auxiliary input:** `dynStringOTRuntimeSource` instantiates
   `dynComposeRuntimeSource` with an explicit adversary call schedule `qA`, network-reply cap
-  `netCap`, and reply-cap floor `minCap` (admitting adversaries whose `control` replies fit in
-  `minCap κ` bits whenever network replies fit in `netCap κ` bits, and requiring both `netCap` and
-  `minCap₁` to sit at or above `dynStringOTReplyCap len`). `Computational.Close` quantifies over
+  netCap, and reply-cap floor `minCap` (admitting adversaries whose `control` replies fit in
+  `minCap κ` bits whenever network replies fit in netCap κ bits, and requiring both netCap and
+  `minCap` to sit at or above `dynStringOTReplyCap len`). `Computational.Close` quantifies over
   uniform strict-PPT samplers (`IsPPTOn encUnary encBits`), not non-uniform advice sequences.
 * **Ideal endpoint representations and `fMulOTWord`:** for infinite `SID`,
   `((fotFixedLen len).multiSession SID).toProtocol` stores a function `SID → Option FixedLenOTState`
   and carries no `WordCodec`; `composeDynWord (dynStringOTForward SID) (fotFixedLen len).toProtocol`
   is the strict-PPT word-state ideal endpoint on `dynStringOTIdealNetPort dSID`. Specializing
-  `SID` to `MulOTSID` and transferring across `fMulOTWord` in `AuthGMWFromHComAnd` is outside this
-  module (keeping `StringOT` independent of `AuthGMWFromHComAnd`); unresolved scope is tracked
+  `SID` to `MulOTSID` and transferring across `fMulOTWord` in the AuthGMWFromHComAnd constructions
+  is outside this module (keeping `StringOT` independent of them); unresolved scope is tracked
   under `#1212`.
 
 ## Main definitions
