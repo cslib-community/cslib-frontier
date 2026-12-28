@@ -38,7 +38,8 @@ register_result "ultralimit-constant-proper" where
     `ultralimit-constant-discrete-uncountable`."
 
 register_result "ultralimit-constant-discrete-uncountable" where
-  title := "The ultralimit of an infinite discrete space is uncountable and discrete"
+  title := "The non-principal ultralimit of a constant infinite {0, 1}-discrete space is \
+    uncountable and discrete"
   topic := "metric geometry"
   sources := [
     { paper := BridsonHaefliger1999,

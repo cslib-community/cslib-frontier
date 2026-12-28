@@ -204,11 +204,12 @@ theorem dist_eq_one_of_ne
       (tendsto_const_nhds.congr' (Filter.mem_of_superset (Filter.inter_mem hne hdisc)
         fun k hk => (hk.2 _ _ hk.1).symm))
 
-/-- **Uncountability of the ultralimit of an infinite discrete space.** If `Y` is an infinite
-pseudometric space with the `{0, 1}`-valued discrete metric (`dist x y = 1` for `x ≠ y`), then its
-pointed ultralimit along any non-principal ultrafilter on `ℕ` is uncountable
-[BridsonHaefliger1999, I.5.55, p. 79]. In particular, properness in
-`Cslib.Ultralimit.exists_isometryEquiv_const` cannot be weakened to completeness. -/
+/-- **Uncountability of a non-principal ultralimit of a constant infinite `{0, 1}`-discrete
+space.** If `Y` is an infinite pseudometric space with the `{0, 1}`-valued discrete metric
+(`dist x y = 1` for `x ≠ y`), then the pointed ultralimit of the constant sequence at `Y` along any
+non-principal ultrafilter on `ℕ` is uncountable [BridsonHaefliger1999, I.5.55, p. 79]. In
+particular, properness in `Cslib.Ultralimit.exists_isometryEquiv_const` cannot be weakened to
+completeness. -/
 theorem not_countable_const_of_discrete {Y : Type*} [PseudoMetricSpace Y] [Infinite Y]
     (hdisc : ∀ x y : Y, x ≠ y → dist x y = 1) {ω : Ultrafilter ℕ}
     (hω : (ω : Filter ℕ) ≤ atTop) (p : Y) :
@@ -268,8 +269,6 @@ private example :
         by_contra hne
         simp [hne] at h }
   have hdisc : ∀ x y : List Unit, x ≠ y → dist x y = 1 := fun _ _ h => ite_eq_right h
-  have : Infinite (List Unit) := Infinite.of_injective (fun n => List.replicate n ())
-    fun _ _ h => by simpa using congrArg List.length h
   have hcomp : CompleteSpace (List Unit) := Metric.complete_of_cauchySeq_tendsto fun u hu => by
     obtain ⟨N, hN⟩ := Metric.cauchySeq_iff.1 hu 1 one_pos
     refine ⟨u N, tendsto_atTop_of_eventually_const (i₀ := N) fun n hn => ?_⟩
