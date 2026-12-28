@@ -46,6 +46,8 @@ statements.
   `true` draws in `N` i.i.d. Boolean trials.
 * `Cslib.Probability.PMF.pi_iid_freq_hoeffding_union`: simultaneous two-sided finite Hoeffding
   union bound for empirical frequencies across a finite family of independent i.i.d. trials.
+* `Cslib.Probability.PMF.exists_samples_close`: strict simultaneous approximation for real tests
+  under any finite distribution.
 * `Cslib.Probability.PMF.card_abs_avg_sub_mean_ge_le` and
   `Cslib.Probability.PMF.exists_samples_avg_close`: finite-sample counting form of two-sided
   Hoeffding's inequality (`[Hoeffding1963]`, Section 2, Theorem 2, eq. (2.6)) and the resulting
@@ -211,6 +213,32 @@ theorem pi_abs_sum_div_sub_sum_mul_ge_le {m : ℕ} (hm : 0 < m) {α : Type*} [Fi
   simp only [mul_add, mul_one, sum_add_distrib, PMF.sum_toReal, sum_const, card_univ,
     Fintype.card_fin, nsmul_eq_mul, add_sub_add_left_eq_sub, ← le_abs_div_sub_iff hm] at h
   exact h.trans_eq (congrArg (2 * Real.exp ·) (by field_simp [Nat.cast_ne_zero.mpr hm.ne']))
+
+/-- **Simultaneous empirical approximation** for an arbitrary finite distribution.
+The same tuple approximates all the real tests in a finite family with strict error
+below `δ` when the sum of their two-sided Hoeffding bounds is less than one. -/
+theorem exists_samples_close {X α : Type*} [Fintype X] [Fintype α]
+    {s : ℕ} (hs : 0 < s) (p : PMF α) (v : X → α → ℝ) (hv : ∀ x a, |v x a| ≤ 1)
+    {δ : ℝ} (hd : 0 ≤ δ)
+    (hbound : 2 * (Fintype.card X : ℝ) * Real.exp (-(s * δ ^ 2) / 2) < 1) :
+    ∃ T : Fin s → α, ∀ x,
+      |(∑ i, v x (T i)) / s - ∑ a, (p a).toReal * v x a| < δ := by
+  let P : PMF (Fin s → α) := pi fun _ => p
+  let bad (x : X) : Set (Fin s → α) :=
+    {T | δ ≤ |(∑ i, v x (T i)) / s - ∑ a, (p a).toReal * v x a|}
+  have hb (x : X) (_ : x ∈ univ) :
+      (P.toOuterMeasure (bad x)).toReal ≤ 2 * Real.exp (-(s * δ ^ 2) / 2) :=
+    ENNReal.toReal_le_of_le_ofReal (by positivity)
+      (pi_abs_sum_div_sub_sum_mul_ge_le hs p (v x) (hv x) hd)
+  by_contra! h
+  have hc : ∀ T ∈ (Set.univ : Set (Fin s → α)), ∃ x ∈ univ, T ∈ bad x := by
+    intro T _
+    obtain ⟨x, hx⟩ := h T
+    exact ⟨x, mem_univ _, hx⟩
+  have hu := toOuterMeasure_toReal_le_card_mul P univ bad hc hb
+  rw [(P.toOuterMeasure_apply_eq_one_iff _).mpr (Set.subset_univ _), ENNReal.toReal_one,
+    card_univ, mul_left_comm] at hu
+  exact hbound.not_ge (by simpa only [mul_assoc] using hu)
 
 /-- **Hoeffding's inequality for an empirical average**: the average of a function with values in
 `[-1, 1]` at `m > 0` independent uniform points is off from its mean by at least `γ` with
