@@ -36,10 +36,6 @@ polynomial time from the unary security parameter; `crsCommitSim_isReplyBounded`
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.CRSCommitmentInternal.length_encNat_order_le_elemLenBound`,
-  `Cslib.Crypto.Protocols.UC.CRSCommitmentInternal.polynomiallyBounded_elemLenBound`:
-  compatibility aliases for `Cslib.Crypto.Protocols.UC.length_encNat_order_le_elemLenBound_succ`
-  and `Cslib.Crypto.Protocols.UC.polynomiallyBounded_elemLenBound`.
 * `Cslib.Crypto.Protocols.UC.crsCommitSim_isReplyBounded`: replies of `crsCommitSim F d` are
   polynomially bounded from every state whenever `fun κ => F.elemLenBound (d κ)` is polynomially
   bounded.
@@ -198,20 +194,5 @@ theorem isPPT_compSim_crsCommitSim (F : PrimeOrderGroupFamily) {d : ℕ → F.De
     (crsCommitSim_isReplyBounded F (polynomiallyBounded_elemLenBound F hd))
     (stateBound F d) (polyBounded_stateBound F hd)
     fun p q s y hy => (length_encCRSSimState_handle_le F d p q s y hy).trans (le_max_left _ _)
-
-namespace CRSCommitmentInternal
-
-/-- Compatibility alias for `length_encNat_order_le_elemLenBound_succ`. -/
-theorem length_encNat_order_le_elemLenBound (F : PrimeOrderGroupFamily) (desc : F.Desc) :
-    (encNat (F.order desc)).length ≤ F.elemLenBound desc + 1 :=
-  length_encNat_order_le_elemLenBound_succ F desc
-
-/-- Compatibility alias for `polynomiallyBounded_elemLenBound`. -/
-theorem polynomiallyBounded_elemLenBound (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
-    (hd : ComputableInPolyTime d encUnary F.encDesc) :
-    Cslib.PolynomiallyBounded fun κ => F.elemLenBound (d κ) :=
-  Cslib.Crypto.Protocols.UC.polynomiallyBounded_elemLenBound F hd
-
-end CRSCommitmentInternal
 
 end Cslib.Crypto.Protocols.UC

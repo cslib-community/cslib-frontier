@@ -36,6 +36,9 @@ Shared across `CslibFrontier/Crypto/Protocols/UC/Constructions/CRSCommitment/Exe
 * `Cslib.Crypto.Protocols.UC.protocolCap_fcom`: every encoded reply of `fcom.toProtocol` fits in
   `3` bits (`length_fcomPartyPort_reply_le`), so `Computational.ProtocolCap` holds unconditionally
   for every adversary/simulator, static corruption set, and environment.
+* `Cslib.Crypto.Protocols.UC.tests_fcomExecCutTarget_iff`: characterizes target test acceptance
+  under `fcomExecCutTarget` as `Environment.IsPPT` together with `Computational.AdversaryCap`
+  (discharging `Computational.ProtocolCap` via `protocolCap_fcom`).
 
 ## References
 
@@ -120,6 +123,20 @@ theorem protocolCap_fcom {AdvQ AdvR : Type} (S : FcomAdversary AdvQ AdvR)
     Computational.Profile 2 CommitmentInput CommitmentOutput CommitmentBackdoor
       (Option CommitmentOutput) AdvQ AdvR :=
   Computational.Profile.execCut fcomPartyPort fcomBackPort control fcom.toProtocol
+
+/-- Under `fcomExecCutTarget`, `ProtocolCap` is automatic and test acceptance reduces to
+`Environment.IsPPT` together with `Computational.AdversaryCap`. -/
+@[simp] theorem tests_fcomExecCutTarget_iff {AdvQ AdvR : Type}
+    (control : WordPort AdvQ AdvR)
+    (S : ExecAdversary 2 CommitmentInput CommitmentOutput CommitmentBackdoor
+      (Option CommitmentOutput) AdvQ AdvR)
+    (C : Finset (Fin 2)) (Z : Environment 2 CommitmentInput CommitmentOutput AdvQ AdvR) :
+    (fcomExecCutTarget control).Tests fcomPartyPort control S C Z ↔
+      Z.IsPPT fcomPartyPort control ∧
+        Computational.AdversaryCap fcomPartyPort fcomIdealNetPort control S C Z := by
+  simp only [fcomExecCutTarget, Computational.Profile.tests_execCut_iff,
+    Computational.ExecCap, and_congr_right_iff]
+  exact fun _ => ⟨fun h => h.1, fun h => ⟨h, protocolCap_fcom S C Z⟩⟩
 
 end Cslib.Crypto.Protocols.UC
 
