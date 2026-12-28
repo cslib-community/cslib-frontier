@@ -15,6 +15,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Matching
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.OrthogonalLineGraph
 import Mathlib.LinearAlgebra.Dimension.Constructions
+import Mathlib.LinearAlgebra.SesquilinearForm.Basic
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -177,11 +178,6 @@ private theorem colorable_of_moments {α β : Type*} [Fintype α] [Nonempty α] 
   have res (i j) (hij : i ≠ j) (k) : μ (R i j * C k) = 0 :=
     residual_mul_column hm (fun u => hn _ (hc u)) hij k
   let B := (LinearMap.mul ℝ (α → ℝ)).compr₂ μ
-  have hb : B.IsRefl := by
-    intro x y e
-    change μ (y * x) = 0
-    rw [mul_comm]
-    exact e
   have hres (i j) (e : G.Adj i j) (t) : B (R i j) (w t) = 0 := by
     cases t with
     | none =>
@@ -195,11 +191,14 @@ private theorem colorable_of_moments {α β : Type*} [Fintype α] [Nonempty α] 
       exact residual_mul_prod hm e.ne _ (by simp [ik, il]) (by simp [jk, jl])
     change μ (R i j * residual μ (C k) (C l)) = 0
     simp [residual, mul_sub, mul_add, he, res i j e.ne]
+  have hw : LinearIndependent ℝ w :=
+    LinearMap.linearIndependent_of_isOrthoᵢ (B := B) (LinearMap.isOrthoᵢ_def.mpr wo)
+      (fun i => hn _ (wn i))
   let edge (e : G.edgeSet) := Sym2.lift ⟨R, fun _ _ => residual_comm ..⟩ e.val
   have bound : ∃ n, G.lineGraphᶜ.Colorable n ∧
       Nat.card (Option β) + n ≤ Module.finrank ℝ (α → ℝ) := by
     refine Cslib.ForMathlib.SimpleGraph.exists_colorable_compl_lineGraph_of_orthogonal
-      G B hb hn w wn (LinearMap.isOrthoᵢ_def.mpr wo) edge ?_ ?_ ?_
+      G B hn w hw edge ?_ ?_ ?_
     · rintro ⟨⟨i, j⟩, e⟩
       exact hr i j e
     · rintro ⟨⟨i, j⟩, e⟩
