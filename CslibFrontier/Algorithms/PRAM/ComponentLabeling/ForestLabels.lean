@@ -144,8 +144,7 @@ private theorem isCyclicSucc_nxt (hR : 2 * m ≤ 2 ^ R) :
       (fun d => (⟨nxt m R left right mark d, nxt_lt hR d.isLt⟩ : Fin (2 * m))) :=
   IsCyclicSucc.of_minima (stored := fun d => mark (d / 2) ≠ 0)
     (q := fun d x => mark (x / 2) ≠ 0 ∧ vert left right x = vert left right d)
-    (fun _ _ hst => ⟨hst, rfl⟩) (fun _ hd _ => isLeast_up hR hd)
-    (fun _ hd _ => isLeast_wrap hR hd) fun _ => rfl
+    (fun _ hd _ => isLeast_up hR hd) (fun _ hd _ => isLeast_wrap hR hd) fun _ => rfl
 
 -- Marks are per edge, so the two entries of an edge are marked together.
 private theorem mark_pairSwap (mark : ℕ → ℕ) (d : ℕ) :
@@ -185,8 +184,8 @@ private theorem exists_listing (hR : 2 * m ≤ 2 ^ R) (hends : ∀ j, ends j = s
       (fun d d' hd _ hedge => ?_)
       (fun e he => ?_) (by simpa only [Set.empty_union] using isAcyclic_iff.1 forest)
     · rwa [Set.empty_union] at hmul
-    · exact (eq_or_eq_mate hedge).imp Fin.ext fun h =>
-        (Fin.ext h : d' = pairSwapFin d).trans (cross_of_ne (flag_ne_zero_of_cross_ne hd)).symm
+    · exact (eq_or_eq_mate hedge).imp_right fun h =>
+        h.trans (cross_of_ne (flag_ne_zero_of_cross_ne hd)).symm
     · obtain ⟨d, rfl, -⟩ := (exists_entry lv rv e).1
       have hst := (hmark _).2 he
       exact ⟨d, fun heq => pairSwapFin_ne d ((cross_of_ne hst).symm.trans heq), rfl⟩

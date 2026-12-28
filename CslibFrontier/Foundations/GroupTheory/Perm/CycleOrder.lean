@@ -105,8 +105,8 @@ end IsCyclicSucc
 /-- **A minimum with a sentinel.** The least of `g x` over the `x ∈ s` with `p x`, with
 `N` standing for every other `x`: the minimum is below `N` exactly when some `x` has
 `p x`, and is then attained at one of them. -/
-theorem sentinel_min {γ : Type*} {s : Set γ} {N : ℕ} {p : γ → Prop} [DecidablePred p]
-    {g : γ → ℕ} {m : ℕ} (h : IsLeast ((fun x => if p x then g x else N) '' s) m)
+theorem sentinel_min {γ β : Type*} [Preorder β] {s : Set γ} {N : β} {p : γ → Prop}
+    [DecidablePred p] {g : γ → β} {m : β} (h : IsLeast ((fun x => if p x then g x else N) '' s) m)
     (hg : ∀ x ∈ s, p x → g x < N) :
     ((∃ x ∈ s, p x) → m < N ∧ (∃ x ∈ s, p x ∧ m = g x) ∧ ∀ y ∈ s, p y → m ≤ g y) ∧
       ((¬∃ x ∈ s, p x) → m = N) := by
@@ -167,7 +167,6 @@ to `d`. Taking `up d` if it is below `N` and `wrap d` otherwise, and fixing the 
 that are not stored, is the cyclic successor. -/
 theorem IsCyclicSucc.of_minima {N : ℕ} {stored : ℕ → Prop} {q : ℕ → ℕ → Prop}
     [DecidablePred stored] [DecidableRel q] {up wrap : ℕ → ℕ} {nxt : Fin N → Fin N}
-    (hq : ∀ d < N, stored d → q d d)
     (hup : ∀ d < N, stored d →
       IsLeast ((fun x => if d < x ∧ q d x then x else N) '' Set.Iio N) (up d))
     (hwrap : ∀ d < N, stored d →
@@ -193,17 +192,22 @@ theorem IsCyclicSucc.of_minima {N : ℕ} {stored : ℕ → Prop} {q : ℕ → �
   · by_cases hst : stored x
     · have hup' := (sentinel_min (g := fun z => z) (hup x x.isLt hst) fun z hz _ => hz).2
         fun ⟨z, hz, hxz, hqz⟩ => hex ⟨⟨z, hz⟩, .inr ⟨hst, hqz⟩, hxz⟩
-      obtain ⟨-, ⟨x₀, -, hp₀, hm⟩, hle⟩ := (sentinel_min (g := fun z => z)
-        (hwrap x x.isLt hst) fun z hz _ => hz).1 ⟨x, x.isLt, hq x x.isLt hst⟩
       have hval : (nxt x).val = wrap x := by
         rw [hnxt]
         simp only [hst, hup', lt_irrefl, ↓reduceIte]
+      -- The successor is below `N`, so some entry is related to `x`; none is above `x`.
+      have hwrap' := sentinel_min (g := fun z => z) (hwrap x x.isLt hst) fun z hz _ => hz
+      have hlt : wrap x < N := hval ▸ (nxt x).isLt
+      obtain ⟨-, ⟨x₀, hx₀, hp₀, hm⟩, hle⟩ :=
+        hwrap'.1 (by_contra fun hnone => hlt.ne (hwrap'.2 hnone))
       refine ⟨.inr ⟨hst, ?_⟩, fun z hz => Fin.le_def.2 ?_⟩
       · rw [hval, hm]
         exact hp₀
       · rw [hval]
         rcases hz with rfl | ⟨-, hqz⟩
-        exacts [hle x x.isLt (hq x x.isLt hst), hle z z.isLt hqz]
+        · rw [hm]
+          exact not_lt.1 fun h => hex ⟨⟨x₀, hx₀⟩, .inr ⟨hst, hp₀⟩, h⟩
+        · exact hle z z.isLt hqz
     · have hval : nxt x = x := Fin.ext (by
         rw [hnxt]
         simp only [hst, ↓reduceIte])

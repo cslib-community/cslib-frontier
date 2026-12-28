@@ -231,7 +231,7 @@ theorem isEntries_edgeOf (hends : ∀ j, ends j = s(lv j, rv j)) :
     IsEntries ends edgeOf (ptOf lv rv) (pairSwapFin (m := m)) where
   edge_mate d := Fin.ext (pairSwap_div_two d)
   ends_edge d := ends_edgeOf hends d
-  eq_or_eq_mate hedge := (eq_or_eq_mate hedge).imp Fin.ext Fin.ext
+  eq_or_eq_mate hedge := eq_or_eq_mate hedge
 
 /-- The tables `pres`, `succ` and `thr` hold the lists `σ`: the stored entries, their
 circular lists, and the threshold at every stored entry. The live vertices of `σ` and the
@@ -550,8 +550,7 @@ private theorem isCyclicSucc_succ' (h : Setting a ends lv rv σ I f P) :
     · exact d.isLt
   refine ⟨hlt, ?_⟩
   have hcyc := IsCyclicSucc.of_minima (stored := fun d => a.pres' d ≠ 0) (q := Linked a P)
-    (nxt := fun d : Fin (2 * m) => ⟨a.succ' m d, hlt d⟩)
-    (fun d hd hd' => ⟨hd, hd, hd', SameCycle.refl _ _⟩) hup hwrap fun _ => rfl
+    (nxt := fun d : Fin (2 * m) => ⟨a.succ' m d, hlt d⟩) hup hwrap fun _ => rfl
   have hS : (fun d d' : Fin (2 * m) => d = d' ∨ a.pres' d ≠ 0 ∧ Linked a P d d') =
       fun d d' => d = d' ∨ d ∈ {d : Fin (2 * m) | a.pres' d ≠ 0} ∧
         d' ∈ {d : Fin (2 * m) | a.pres' d ≠ 0} ∧ P.SameCycle d d' := by
