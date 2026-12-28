@@ -11,9 +11,8 @@ module
 public import CslibFrontier.Foundations.Probability.Gaussian.Quantile
 public import Mathlib.Analysis.Asymptotics.AsymptoticEquivalent
 public import Mathlib.Analysis.Convex.Function
+import CslibFrontier.Foundations.Probability.Gaussian.MillsRatio
 import CslibFrontier.Foundations.Probability.Gaussian.Real
-import CslibFrontier.Foundations.Probability.Gaussian.Stein
-import Mathlib.Analysis.Calculus.LHopital
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Tactic.FieldSimp
@@ -32,8 +31,8 @@ distribution function and density. The **Gaussian isoperimetric function** is
 of the halfspace `(-∞, t]` of Gaussian measure `α`, and it is symmetric about `1 / 2`.
 
 The main result is [O'Donnell, Proposition 5.27][ODonnell2014]: `U α ∼ α √(2 ln (1 / α))` as
-`α → 0⁺`. The proof follows the book. Write `α = 1 - Φ t` with `t = -Φ⁻¹ α → ∞`. The Mills ratio
-(`tendsto_one_sub_cdf_gaussianReal_mul_div`) gives `α ∼ φ t / t`, so taking
+`α → 0⁺`. The proof follows the book. Write `α = 1 - Φ t` with `t = -Φ⁻¹ α → ∞`. Two-sided bounds
+on the Mills ratio give `α ∼ φ t / t`, so taking
 logarithms `2 ln (1 / α) ∼ t ^ 2`, and `U α = φ t ∼ α t ∼ α √(2 ln (1 / α))`.
 
 ## Main definitions
@@ -121,7 +120,7 @@ theorem gaussianIsoperimetric_one_sub (α : ℝ) :
   by_cases hα : α ∈ Ioo 0 1
   · rw [← cdf_gaussianQuantile hα, ← cdf_gaussianReal_neg one_ne_zero,
       gaussianIsoperimetric_cdf, gaussianIsoperimetric_cdf]
-    simp only [gaussianPDFReal_def, sub_zero, neg_sq]
+    exact gaussianPDFReal_neg _
   · rw [gaussianIsoperimetric_of_notMem_Ioo hα, gaussianIsoperimetric_of_notMem_Ioo]
     exact fun h => hα ⟨by linarith [h.2], by linarith [h.1]⟩
 
@@ -150,7 +149,7 @@ theorem gaussianIsoperimetric_le (α : ℝ) : gaussianIsoperimetric α ≤ (√(
     positivity
 
 /-- The standard Gaussian quantile tends to `-∞` at the lower endpoint. -/
-theorem tendsto_gaussianQuantile_nhdsGT_zero :
+private theorem tendsto_gaussianQuantile_nhdsGT_zero :
     Tendsto gaussianQuantile (𝓝[>] 0) atBot := by
   refine tendsto_atBot.2 fun x => ?_
   filter_upwards [Ioo_mem_nhdsGT (stdCDF_mem x).1,
@@ -158,45 +157,24 @@ theorem tendsto_gaussianQuantile_nhdsGT_zero :
   exact (strictMonoOn_gaussianQuantile.monotoneOn hα (stdCDF_mem x) hx.2.le).trans_eq
     (gaussianQuantile_cdf x)
 
-/-- The standard Gaussian Mills ratio asymptotic, in the form used in
-[O'Donnell, Proposition 5.27][ODonnell2014]. Apply l'Hôpital to the tail divided by `φ(t)/t`. -/
-theorem tendsto_one_sub_cdf_gaussianReal_mul_div :
-    Tendsto (fun t => (1 - cdf (gaussianReal 0 1) t) * t / gaussianPDFReal 0 1 t) atTop
-      (𝓝 1) := by
-  let φ := gaussianPDFReal 0 1
-  have hφ (t) : 0 < φ t := gaussianPDFReal_pos _ _ _ one_ne_zero
-  have hg : Tendsto (fun t => φ t / t) atTop (𝓝 0) := by
-    have hu : Tendsto (fun t : ℝ => (√(2 * π))⁻¹ / t) atTop (𝓝 0) := by
-      simpa [div_eq_mul_inv] using tendsto_inv_atTop_zero.const_mul (√(2 * π))⁻¹
-    refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hu ?_ ?_
-    · filter_upwards [eventually_gt_atTop 0] with t ht using (div_pos (hφ t) ht).le
-    · filter_upwards [eventually_gt_atTop 0] with t ht
-      exact div_le_div_of_nonneg_right (by simpa using gaussianPDFReal_le 0 1 t) ht.le
-  have hd : ∀ᶠ t in atTop, HasDerivAt (fun x => φ x / x) (-φ t * (1 + (t ^ 2)⁻¹)) t := by
-    filter_upwards [eventually_gt_atTop 0] with t ht
-    refine ((hasDerivAt_gaussianPDFReal 0 1 t).div (hasDerivAt_id t) ht.ne').congr_deriv ?_
-    simp only [φ, id, NNReal.coe_one, sub_zero, div_one]
-    field_simp
-    ring
-  have hlim : Tendsto (fun t : ℝ => (1 + (t ^ 2)⁻¹)⁻¹) atTop (𝓝 1) := by
-    simpa using ((tendsto_inv_atTop_zero.comp
-      (tendsto_pow_atTop (α := ℝ) two_ne_zero)).const_add 1).inv₀ (by norm_num)
-  simp_rw [← div_div_eq_mul_div]
-  refine HasDerivAt.lhopital_zero_atTop (f' := fun t => -φ t) ?_ hd ?_ ?_ hg ?_
-  · exact Eventually.of_forall fun t => by
-      simpa using (hasDerivAt_cdf_gaussianReal 0 one_ne_zero t).const_sub 1
-  · exact Eventually.of_forall fun t =>
-      mul_ne_zero (neg_ne_zero.mpr (hφ t).ne') (by positivity)
-  · simpa using (tendsto_cdf_atTop (gaussianReal 0 1)).const_sub 1
-  · exact hlim.congr fun t => by
-      have := hφ t
-      field_simp
+private theorem tendsto_mul_millsRatio_atTop :
+    Tendsto (fun t => t * millsRatio t) atTop (𝓝 1) := by
+  have ht : Tendsto (fun t : ℝ => t ^ 2 + 1) atTop atTop :=
+    tendsto_atTop_mono (fun _ => le_add_of_nonneg_right zero_le_one) (tendsto_pow_atTop two_ne_zero)
+  have hl := (tendsto_inv_atTop_zero.comp ht).const_sub 1
+  rw [sub_zero] at hl
+  refine tendsto_of_tendsto_of_tendsto_of_le_of_le' hl tendsto_const_nhds ?_
+    (Eventually.of_forall mul_millsRatio_le_one)
+  filter_upwards [eventually_ge_atTop 0] with t ht
+  change 1 - (t ^ 2 + 1)⁻¹ ≤ t * millsRatio t
+  field_simp
+  nlinarith [mul_nonneg ht (millsRatio_curvature_bounds ht).1]
 
 /-- Taking logarithms in the Mills ratio: `2 ln (1 / (1 - Φ t)) / t ^ 2 → 1` as `t → ∞`. -/
 private theorem tendsto_two_mul_log_one_div_one_sub_cdf_div_sq :
     Tendsto (fun t => 2 * log (1 / (1 - cdf (gaussianReal 0 1) t)) / t ^ 2) atTop (𝓝 1) := by
-  set r := fun t => (1 - cdf (gaussianReal 0 1) t) * t / gaussianPDFReal 0 1 t
-  have hr : Tendsto r atTop (𝓝 1) := tendsto_one_sub_cdf_gaussianReal_mul_div
+  set r := fun t => t * millsRatio t
+  have hr : Tendsto r atTop (𝓝 1) := tendsto_mul_millsRatio_atTop
   have hlog : Tendsto (fun t : ℝ => log t / t ^ 2) atTop (𝓝 0) := by
     simpa using (isLittleO_log_rpow_atTop two_pos).tendsto_div_nhds_zero
   have hinv : Tendsto (fun t : ℝ => (t ^ 2)⁻¹) atTop (𝓝 0) :=
@@ -217,8 +195,9 @@ private theorem tendsto_two_mul_log_one_div_one_sub_cdf_div_sq :
     ring
   have hrt : log (r t) =
       log (1 - cdf (gaussianReal 0 1) t) + log t - log (gaussianPDFReal 0 1 t) := by
-    simp only [r]
-    rw [log_div (by positivity) hφ.ne', log_mul hA0.ne' ht.ne']
+    simp only [r, millsRatio]
+    rw [log_mul ht.ne' (by positivity), log_div hA0.ne' hφ.ne']
+    ring
   simp only [one_div, log_inv, hrt, hlogφ]
   field_simp
   ring
@@ -229,7 +208,7 @@ theorem tendsto_gaussianIsoperimetric_div :
     Tendsto (fun α => gaussianIsoperimetric α / (α * √(2 * log (1 / α)))) (𝓝[>] 0) (𝓝 1) := by
   have hF : Tendsto (fun t => gaussianPDFReal 0 1 t / ((1 - cdf (gaussianReal 0 1) t) *
       √(2 * log (1 / (1 - cdf (gaussianReal 0 1) t))))) atTop (𝓝 1) := by
-    have h := (tendsto_one_sub_cdf_gaussianReal_mul_div.inv₀ one_ne_zero).mul
+    have h := (tendsto_mul_millsRatio_atTop.inv₀ one_ne_zero).mul
       (tendsto_two_mul_log_one_div_one_sub_cdf_div_sq.sqrt.inv₀ (by simp))
     rw [inv_one, sqrt_one, inv_one, mul_one] at h
     refine h.congr' ?_
@@ -239,7 +218,7 @@ theorem tendsto_gaussianIsoperimetric_div :
     have hL : 0 < √(2 * log (1 / (1 - cdf (gaussianReal 0 1) t))) :=
       sqrt_pos.2 (mul_pos two_pos (log_pos ((one_lt_div hA0).2 (by linarith [hA.1]))))
     have hφ := gaussianPDFReal_pos 0 1 t one_ne_zero
-    rw [sqrt_div' _ (sq_nonneg t), sqrt_sq ht.le]
+    rw [sqrt_div' _ (sq_nonneg t), sqrt_sq ht.le, millsRatio]
     field_simp
   have ht : Tendsto (fun α => -gaussianQuantile α) (𝓝[>] 0) atTop :=
     tendsto_neg_atBot_atTop.comp tendsto_gaussianQuantile_nhdsGT_zero
@@ -248,7 +227,7 @@ theorem tendsto_gaussianIsoperimetric_div :
   have hcdf : 1 - cdf (gaussianReal 0 1) (-gaussianQuantile α) = α := by
     rw [cdf_gaussianReal_neg one_ne_zero, sub_sub_cancel, cdf_gaussianQuantile hα]
   simp only [Function.comp_apply, hcdf, gaussianIsoperimetric_of_mem_Ioo hα,
-    gaussianPDFReal_def, sub_zero, neg_sq]
+    gaussianPDFReal_neg]
 
 /-- **Gaussian isoperimetric asymptotic** [O'Donnell, Proposition 5.27][ODonnell2014], as an
 asymptotic equivalence: `U α ∼ α √(2 ln (1 / α))` as `α → 0⁺`. -/
@@ -270,9 +249,9 @@ theorem tendsto_gaussianIsoperimetric_nhdsGT_zero :
 /-- The slope of the Gaussian isoperimetric function is the negative quantile. -/
 theorem hasDerivAt_gaussianIsoperimetric {α : ℝ} (hα : α ∈ Ioo 0 1) :
     HasDerivAt gaussianIsoperimetric (-gaussianQuantile α) α := by
-  have h := (hasDerivAt_gaussianPDFReal 0 1 (gaussianQuantile α)).comp α
+  have h := (hasDerivAt_gaussianPDFReal_std (gaussianQuantile α)).comp α
     (hasDerivAt_gaussianQuantile hα)
-  rw [sub_zero, NNReal.coe_one, div_one, mul_assoc,
+  rw [mul_assoc,
     mul_inv_cancel₀ (gaussianPDFReal_pos _ _ _ one_ne_zero).ne', mul_one] at h
   exact h.congr_of_eventuallyEq (eventually_of_mem (Ioo_mem_nhds hα.1 hα.2)
     fun _ hx => gaussianIsoperimetric_of_mem_Ioo hx)

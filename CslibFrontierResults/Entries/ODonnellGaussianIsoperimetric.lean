@@ -45,7 +45,7 @@ register_result "odonnell-gaussian-isoperimetric-asymptotic" where
     Cslib.ForMathlib.ProbabilityTheory.isEquivalent_gaussianIsoperimetric
   ]
   scope := "As α tends to zero from above, U(α) is asymptotic to α√(2 ln(1/α)), with \
-    natural logarithm. The proof derives the normal tail asymptotic by l’Hôpital’s rule."
+    natural logarithm. The tail asymptotic follows from two-sided Mills ratio bounds."
 
 register_result "odonnell-gaussian-isoperimetric-concavity" where
   title := "Differential equation and concavity of the Gaussian isoperimetric function"

@@ -10426,7 +10426,7 @@ Read on 2026-11-12: §2.1, p. 43, Definition 2.1 (`Majₙ(x) = sgn(x₁ + ⋯ + 
 [HammingBallWeight](../CslibFrontier/Foundations/BooleanAnalysis/HammingBallWeight.lean) proves both limits of Proposition 5.25 without rates, through the CLT on the cube in [CentralLimit](../CslibFrontier/Foundations/BooleanAnalysis/CentralLimit.lean), which also proves (5.4) as a limit.
 
 [Isoperimetric](../CslibFrontier/Foundations/Probability/Gaussian/Isoperimetric.lean) defines the Gaussian isoperimetric function `U(α) = φ(Φ⁻¹(α))` on `(0, 1)` and proves its symmetry, range and zero endpoint values (Definition 5.26, §5.4, p. 125).
-For Proposition 5.27 on the same page, l’Hôpital’s rule gives `1 − Φ(t) ∼ φ(t)/t`, hence `U(α) ∼ α√(2 ln(1/α))` as `α → 0⁺`.
+For Proposition 5.27 on the same page, the two [Mills ratio bounds](../CslibFrontier/Foundations/Probability/Gaussian/MillsRatio.lean) give `1 − Φ(t) ∼ φ(t)/t`, hence `U(α) ∼ α√(2 ln(1/α))` as `α → 0⁺`.
 For Exercise 5.43 (§5.6, p. 139), differentiating twice gives `U′ = −Φ⁻¹` and `U″ = −1/U` on the open interval, so the continuous extension is strictly concave on `[0, 1]`.
 The [Gaussian profile entries](../CslibFrontierResults/Entries/ODonnellGaussianIsoperimetric.lean) register these claims.
 For the restatement of Proposition 5.25, the threshold `−Φ⁻¹(α)` gives balls with mean tending to `α` and degree-one weight tending to `U(α)²`.
