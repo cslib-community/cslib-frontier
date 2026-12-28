@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.Huffman.Basic
+public import CslibFrontier.Algorithms.Lean.Huffman.Bits
 public import Mathlib.InformationTheory.Coding.Kraft
 public import Mathlib.InformationTheory.Coding.KraftMcMillan
 
@@ -42,8 +43,6 @@ codes and from real probability weights to arbitrary ordered additive commutativ
 
 ## Main definitions
 
-* `Cslib.Algorithms.Lean.Huffman.bitsOfNat`, `natOfBits`: MSB-first fixed-width binary encoding and
-  decoding on `ℕ`.
 * `Cslib.Algorithms.Lean.Huffman.kraftAssign`: constructive sorted dyadic codeword assignment.
 * `Cslib.Algorithms.Lean.Huffman.treeOfCodebook`: compaction of a binary codebook into a full binary
   `CodeTree α`.
@@ -75,59 +74,7 @@ public section
 
 namespace Cslib.Algorithms.Lean.Huffman
 
-/-! ## Fixed-width binary representation and dyadic prefix intervals -/
-
-/-- Most-significant-bit-first `k`-bit binary representation of `q % 2 ^ k`. -/
-@[expose] def bitsOfNat : ℕ → ℕ → List Bool
-  | 0, _ => []
-  | k + 1, q => bitsOfNat k (q / 2) ++ [decide (q % 2 = 1)]
-
-@[simp] theorem bitsOfNat_zero (q : ℕ) : bitsOfNat 0 q = [] := rfl
-
-theorem bitsOfNat_succ (k q : ℕ) :
-    bitsOfNat (k + 1) q = bitsOfNat k (q / 2) ++ [decide (q % 2 = 1)] := rfl
-
-/-- Natural number represented by a most-significant-bit-first list of bits. -/
-@[expose] def natOfBits (bs : List Bool) : ℕ :=
-  bs.foldl (fun acc b => 2 * acc + cond b 1 0) 0
-
-@[simp] theorem natOfBits_nil : natOfBits [] = 0 := rfl
-
-@[simp] theorem length_bitsOfNat (k q : ℕ) : (bitsOfNat k q).length = k := by
-  fun_induction bitsOfNat k q <;> simp_all
-
-private theorem foldl_bitStep_eq (bs : List Bool) (acc : ℕ) :
-    bs.foldl (fun a b => 2 * a + cond b 1 0) acc = acc * 2 ^ bs.length + natOfBits bs := by
-  induction bs generalizing acc with
-  | nil => simp
-  | cons b bs ih =>
-    have h0 : natOfBits (b :: bs) = cond b 1 0 * 2 ^ bs.length + natOfBits bs := by
-      simpa [natOfBits] using ih (cond b 1 0)
-    rw [List.foldl_cons, ih, h0, List.length_cons, Nat.pow_succ', add_mul, mul_comm 2,
-      mul_assoc, add_assoc]
-
-theorem natOfBits_cons (b : Bool) (bs : List Bool) :
-    natOfBits (b :: bs) = cond b 1 0 * 2 ^ bs.length + natOfBits bs := by
-  simpa [natOfBits] using foldl_bitStep_eq bs (cond b 1 0)
-
-theorem natOfBits_append (u v : List Bool) :
-    natOfBits (u ++ v) = natOfBits u * 2 ^ v.length + natOfBits v := by
-  rw [natOfBits, List.foldl_append, foldl_bitStep_eq, ← natOfBits]
-
-theorem natOfBits_lt_two_pow (bs : List Bool) : natOfBits bs < 2 ^ bs.length := by
-  induction bs with
-  | nil => simp
-  | cons b bs ih =>
-    cases b <;> simp only [natOfBits_cons, List.length_cons, Nat.pow_succ, cond] <;> omega
-
-theorem natOfBits_bitsOfNat {k q : ℕ} (hq : q < 2 ^ k) :
-    natOfBits (bitsOfNat k q) = q := by
-  induction k generalizing q with
-  | zero => simp_all
-  | succ k ih =>
-    rw [bitsOfNat, natOfBits_append,
-      ih (Nat.div_lt_of_lt_mul (by rwa [← Nat.pow_succ']))]
-    grind [natOfBits]
+/-! ## Dyadic prefix intervals -/
 
 /-- Left endpoint of the dyadic subinterval of `[0, 2 ^ L)` associated with codeword `c`. -/
 private def dyadicStart (L : ℕ) (c : List Bool) : ℕ :=

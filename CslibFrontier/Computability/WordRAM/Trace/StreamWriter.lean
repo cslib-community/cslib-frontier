@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.Lean.Huffman.Kraft
+public import CslibFrontier.Algorithms.Lean.Huffman.Bits
 public import CslibFrontier.Computability.WordRAM.Record
 public import CslibFrontier.Computability.WordRAM.Structured
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame

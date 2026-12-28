@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.JobIssuance
-public import CslibFrontier.Algorithms.Lean.Huffman.Kraft
+public import CslibFrontier.Algorithms.Lean.Huffman.Bits
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PrivateBatch
 
 /-!
