@@ -10,15 +10,15 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape
-public import CslibFrontier.Computability.Probabilistic.Time
 public import CslibFrontier.Foundations.Data.BitString.List
 public import Cslib.Computability.Encoding.Delimit
-import Cslib.Computability.Circuit.Boolean.Complexity
+import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
 import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
 import CslibFrontier.Computability.Circuit.Boolean.UniformPTM.WindowStep
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.PrefixLocality
+import CslibFrontier.Foundations.Data.BitString.Append
 import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Tactic.PolyTime
@@ -34,16 +34,12 @@ Compiles any `MultiTapePTM k Bool State` for `T` steps into a De Morgan circuit
 `BitString.ofList (2 * T + 1) (delimit (MultiTapePTM.runClosedCoins machine ...))`, with
 uniform `ComputableInPolyTime` code generation from `(1^T, 1^effLen)`.
 
-Also provides the coin-tape support bridge (`ptm_runClosedCoins_mem_support`).
-
 ## Main definitions
 
 * `Cslib.Circuits.Boolean.ptmCircuit`: uniform `O(T log² T)` multi-output `MultiTapePTM` compiler.
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.ptm_runClosedCoins_mem_support`: coin-tape support membership for
-  halting `RealizesInTimeOn` machines.
 * `Cslib.Circuits.Boolean.exists_size_ptmCircuit_le`: `effLen`-independent `O(T log² T)` gate
   bound for `ptmCircuit`.
 * `Cslib.Circuits.Boolean.eval_ptmCircuit`: exact evaluation of `ptmCircuit` to the framed
@@ -61,25 +57,8 @@ public section
 
 namespace Cslib.Circuits.Boolean
 
-open Cslib Cslib.Circuits Cslib.Encoding Cslib.Probability
+open Cslib Cslib.Circuits Cslib.Encoding
 open Turing Turing.MultiTapeTM
-
-/-! ### Coin-tape support bridge -/
-
-/-- Any coin string of length `T ≥ t a` produces a supported output of a halting `RealizesInTimeOn`
-program on `encBits`. -/
-theorem ptm_runClosedCoins_mem_support {α : Type} {input : α ↪ List Bool} {t : α → ℕ}
-    {prog : α → ProbComp (List Bool)} {k : ℕ} {State : Type}
-    (machine : MultiTapePTM k Bool State)
-    (hreal : RealizesInTimeOn machine input encBits t prog)
-    (a : α) {T : ℕ} (hT : t a ≤ T) (coins : BitString T) :
-    MultiTapePTM.runClosedCoins machine (List.ofFn coins) (input a) ∈
-      (ProbComp.eval (prog a)).support := by
-  obtain ⟨hout, hhalt⟩ := hreal a
-  have hmem := MultiTapePTM.runClosedCoins_mem_support machine (List.ofFn coins) (input a)
-  rw [List.length_ofFn, MultiTapePTM.eval_runClosed_eq_of_halted machine (input a) hT hhalt,
-    ← hout] at hmem
-  simpa only [coe_encBits, PMF.map_id] using hmem
 
 /-! ### Active-step PTM model and frame locality -/
 
@@ -634,10 +613,10 @@ private theorem packSteps_split {P M : ℕ} {steps : List (Bool × Bool)}
       Fin.append (packSteps (steps.take P) ∘ Fin.cast (by rw [hs0]))
         (packSteps (steps.drop P) ∘ Fin.cast (by rw [hs1])) := funext fun i => by
   by_cases hq : i.val < P * 2
-  · rw [append_apply_lt _ _ _ hq]
+  · rw [BitString.append_apply_lt _ _ _ hq]
     simp only [packSteps, Function.comp_apply, Fin.val_cast, List.getD_eq_getElem?_getD,
       List.getElem?_take_of_lt (show i.val / 2 < P by omega)]
-  · rw [append_apply_ge _ _ _ hq]
+  · rw [BitString.append_apply_ge _ _ _ hq]
     simp only [packSteps, Function.comp_apply, Fin.val_cast, List.getD_eq_getElem?_getD,
       List.getElem?_drop, show i.val % 2 = (i.val - P * 2) % 2 by omega,
       show i.val / 2 = P + (i.val - P * 2) / 2 by omega]
@@ -699,7 +678,7 @@ private theorem eval_simRec {k : ℕ} {State : Type} [Fintype State]
     simp only [simRec, Circuit.eval_comp, Circuit.eval_wiring]
     rw [cast_append2 (by rw [hN]) (by ring) _ _ _ _ (packCfg_cast hN _ _ _)
       (packSteps_split (by ring) (by rw [hlen]) hs0 hs1), packCfg,
-      eval_simStepAux hP (simRec machine d) _ _ _ _ _ _ _ _ _ _ hih0 hih1, hfin]
+      eval_simStepAux (simRec machine d) _ _ _ _ _ _ _ _ _ _ hih0 hih1, hfin]
     refine cast_append2 (by rw [hN]) (by ring) _ _ _ _
       (by rw [hcfg2]; exact packCfg_cast hN.symm _ _ _) (funext fun i =>
       congrArg (fun f => (BitString.blocksEquiv (m := k + 2) (k := d + 2 + 1)).symm f _)
@@ -759,47 +738,41 @@ private noncomputable def initStateBits {State : Type} [Fintype State]
 private def ptmSimInWidth (S k T : ℕ) : ℕ :=
   (S + (k + 2) * (2 * (2 * 2 ^ Nat.clog 2 (T + 1) - 1))) + 2 ^ Nat.clog 2 (T + 1) * 2
 
-private def ptmTape0Idx (T effLen P cell b : ℕ) : ℕ :=
-  if P - 1 ≤ cell ∧ cell < P - 1 + min effLen (T + 1) then
-    if b = 0 then T + effLen + 1 else T + (cell - (P - 1))
-  else if cell = P - 1 + min effLen (T + 1) then
-    if b = 1 then T + effLen + 1 else T + effLen
-  else T + effLen
-
-private def ptmInitIdx (S k T effLen : ℕ) (initSt : List Bool) (i : ℕ) : ℕ :=
-  let P := 2 ^ Nat.clog 2 (T + 1)
-  let N := 2 * P - 1
-  if i < S then if initSt.getD i false then T + effLen + 1 else T + effLen
-  else if i < S + (k + 2) * (2 * N) then
-    let rem := i - S
-    if rem / (2 * N) = 0 then ptmTape0Idx T effLen P ((rem % (2 * N)) / 2) ((rem % (2 * N)) % 2)
-    else T + effLen
-  else
-    let q := i - (S + (k + 2) * (2 * N))
-    if q / 2 < T then if q % 2 = 0 then T + effLen + 1 else q / 2 else T + effLen
+private def ptmTape0Sub (T effLen P cell b : ℕ) : Fin (T + effLen) ⊕ Bool :=
+  if h : P - 1 ≤ cell ∧ cell < P - 1 + min effLen (T + 1) then
+    if b = 0 then .inr true
+    else .inl ⟨T + (cell - (P - 1)), by have := Nat.min_le_left effLen (T + 1); omega⟩
+  else if cell = P - 1 + min effLen (T + 1) then .inr (decide (b = 1))
+  else .inr false
 
 private noncomputable def ptmInitWire {k : ℕ} {State : Type} [Fintype State]
     (machine : MultiTapePTM k Bool State) (T effLen : ℕ) :
     Fin ((stateBits State + (k + 2) * (2 * (2 * 2 ^ Nat.clog 2 (T + 1) - 1))) +
-      2 ^ Nat.clog 2 (T + 1) * 2) → Fin (T + effLen + 2) := fun i =>
-  ⟨ptmInitIdx (stateBits State) k T effLen (initStateBits (some machine.initial)) i.val, by
-    unfold ptmInitIdx ptmTape0Idx
-    dsimp only
-    have := Nat.min_le_left effLen (T + 1)
-    split_ifs <;> omega⟩
+      2 ^ Nat.clog 2 (T + 1) * 2) → Fin (T + effLen) ⊕ Bool := fun i =>
+  let P := 2 ^ Nat.clog 2 (T + 1)
+  let N := 2 * P - 1
+  if i.val < stateBits State then .inr ((initStateBits (some machine.initial)).getD i.val false)
+  else if i.val < stateBits State + (k + 2) * (2 * N) then
+    let rem := i.val - stateBits State
+    if rem / (2 * N) = 0 then ptmTape0Sub T effLen P ((rem % (2 * N)) / 2) ((rem % (2 * N)) % 2)
+    else .inr false
+  else
+    let q := i.val - (stateBits State + (k + 2) * (2 * N))
+    if h : q / 2 < T then
+      if q % 2 = 0 then .inr true else .inl ⟨q / 2, Nat.lt_of_lt_of_le h (Nat.le_add_right _ _)⟩
+    else .inr false
 
 private def ptmOutWire (S k T : ℕ) :
     Fin (2 * T + 1) →
-      Fin (((S + (k + 2) * (2 * (2 * 2 ^ Nat.clog 2 (T + 1) - 1))) +
-        (k + 2) * (Nat.clog 2 (T + 1) + 2)) + 2) := fun i =>
+      Fin ((S + (k + 2) * (2 * (2 * 2 ^ Nat.clog 2 (T + 1) - 1))) +
+        (k + 2) * (Nat.clog 2 (T + 1) + 2)) ⊕ Bool := fun i =>
   let P := 2 ^ Nat.clog 2 (T + 1)
   let N := 2 * P - 1
   let W := (S + (k + 2) * (2 * N)) + (k + 2) * (Nat.clog 2 (T + 1) + 2)
-  if h : i.val < 2 * T then
+  if i.val < 2 * T then
     let idx := S + (k + 1) * (2 * N) + (2 * (P - 1 + i.val / 2) + i.val % 2)
-    if h2 : idx < W then ⟨idx, Nat.lt_trans h2 (Nat.lt_add_of_pos_right (by omega))⟩
-    else ⟨W, Nat.lt_add_of_pos_right (by omega)⟩
-  else ⟨W, Nat.lt_add_of_pos_right (by omega)⟩
+    if h2 : idx < W then .inl ⟨idx, h2⟩ else .inr false
+  else .inr false
 
 /-- **Uniform `O(T log² T)` multi-output `MultiTapePTM` compiler**: takes `(coins : BitString T)`
 and `(inp : BitString effLen)` and outputs
@@ -808,8 +781,8 @@ independent of `effLen`. -/
 noncomputable def ptmCircuit {k : ℕ} {State : Type} [Fintype State]
     (machine : MultiTapePTM k Bool State) (T effLen : ℕ) :
     Circuit signature (T + effLen) (2 * T + 1) :=
-  (wireConstCircuit (ptmOutWire (stateBits State) k T)).comp
-    ((simRec machine (Nat.clog 2 (T + 1))).comp (wireConstCircuit (ptmInitWire machine T effLen)))
+  (substituteCircuit (ptmOutWire (stateBits State) k T)).comp
+    ((simRec machine (Nat.clog 2 (T + 1))).comp (substituteCircuit (ptmInitWire machine T effLen)))
 
 /-- **`O(T log² T)` gate-count bound for `ptmCircuit`**, completely independent of `effLen`. -/
 theorem exists_size_ptmCircuit_le {k : ℕ} {State : Type} [Fintype State]
@@ -831,34 +804,27 @@ theorem exists_size_ptmCircuit_le {k : ℕ} {State : Type} [Fintype State]
       _ = 8 * Cs * (T + 1) * (Nat.log 2 (T + 2) + 1) ^ 2 := by ring
       _ ≤ 8 * Cs * (T + 2) * (Nat.log 2 (T + 2) + 1) ^ 2 := by gcongr; omega
   have hpos : 1 ≤ (T + 2) * (Nat.log 2 (T + 2) + 1) ^ 2 := by nlinarith
-  simp only [ptmCircuit, Circuit.size_comp, size_wireConstCircuit]
+  simp only [ptmCircuit, Circuit.size_comp, size_substituteCircuit]
   nlinarith
 
-private theorem eval_wireConst_bool {n : ℕ} (x : BitString n) (b : Bool) :
-    (if h : (if b then n + 1 else n) < n then x ⟨if b then n + 1 else n, h⟩
-      else decide ((if b then n + 1 else n) = n + 1)) = b := by
-  cases b <;> simp
-
-private theorem eval_ptmTape0Idx {k T effLen P : ℕ} (hP : T + 1 ≤ P) (coins : BitString T)
+private theorem eval_ptmTape0Sub {k T effLen P : ℕ} (hP : T + 1 ≤ P) (coins : BitString T)
     (inp : BitString effLen) (cell : ℕ) (b : Fin 2) :
-    let idx := ptmTape0Idx T effLen P cell b.val
-    (if h : idx < T + effLen then Fin.append coins inp ⟨idx, h⟩
-      else decide (idx = T + effLen + 1)) =
+    (ptmTape0Sub T effLen P cell b.val).elim (Fin.append coins inp) id =
       initActiveTapes k ((List.ofFn inp).take (T + 1)) 0
         (1 + (cell : ℤ) - ((P - 1 : ℕ) : ℤ)) b := by
-  simp only [ptmTape0Idx, initActiveTapes, Fin.val_zero, ↓reduceIte, List.length_take,
+  simp only [ptmTape0Sub, initActiveTapes, Fin.val_zero, ↓reduceIte, List.length_take,
     List.length_ofFn, Nat.min_comm (T + 1)]
   by_cases hpos : P - 1 ≤ cell ∧ cell < P - 1 + min effLen (T + 1)
-  · simp only [hpos, and_self, ↓reduceIte, ↓reduceDIte, cellBits, List.getElem_take,
-      List.getElem_ofFn, show ¬ (1 + (cell : ℤ) - ((P - 1 : ℕ) : ℤ) ≤ 0) by omega,
-      show (1 + (cell : ℤ) - ((P - 1 : ℕ) : ℤ)).toNat - 1 < min effLen (T + 1) by omega]
+  · simp only [hpos, and_self, ↓reduceDIte, cellBits, List.getElem_take, List.getElem_ofFn,
+      show ¬ (1 + (cell : ℤ) - ((P - 1 : ℕ) : ℤ) ≤ 0) by omega,
+      show (1 + (cell : ℤ) - ((P - 1 : ℕ) : ℤ)).toNat - 1 < min effLen (T + 1) by omega,
+      ↓reduceIte]
     fin_cases b
-    · simp [show ¬ (T + effLen + 1 < T + effLen) by omega]
-    · simp only [one_ne_zero, ↓reduceIte]
-      rw [dite_eq_left (by have := Nat.min_le_left effLen (T + 1); omega),
-        append_apply_ge _ _ _ (not_lt.mpr (Nat.le_add_right _ _))]
+    · rfl
+    · simp only [one_ne_zero, ↓reduceIte, Sum.elim_inl]
+      rw [BitString.append_apply_ge _ _ _ (not_lt.mpr (Nat.le_add_right _ _))]
       exact congrArg inp (Fin.ext (by dsimp only; omega))
-  · simp only [hpos, ↓reduceIte]
+  · simp only [hpos, ↓reduceDIte]
     fin_cases b <;>
       (dsimp only; split_ifs <;> first | omega | simp_all [cellBits, rightBoundaryCell])
 
@@ -868,44 +834,43 @@ private theorem eval_ptmInit {k : ℕ} {State : Type} [Fintype State]
     let P := 2 ^ Nat.clog 2 (T + 1)
     let xs := (List.ofFn inp).take (T + 1)
     let steps := (List.ofFn coins).map (fun b => (true, b)) ++ List.replicate (P - T) (false, false)
-    (wireConstCircuit (ptmInitWire machine T effLen)).eval interpretation (Fin.append coins inp) =
+    (substituteCircuit (ptmInitWire machine T effLen)).eval interpretation (Fin.append coins inp) =
       Fin.append (packCfg (some machine.initial) (initActiveTapes k xs) (initActiveHeads k)
         (2 * P - 1)) (packSteps steps ∘ Fin.cast (by
           have hP : T + 1 ≤ P := Nat.le_pow_clog (by omega) (T + 1); simp [steps]; omega)) := by
   funext i
-  rw [eval_wireConstCircuit]
-  dsimp only [ptmInitWire, ptmInitIdx, packCfg]
+  rw [eval_substituteCircuit]
+  dsimp only [substitute, ptmInitWire, packCfg]
   have hP : T + 1 ≤ 2 ^ Nat.clog 2 (T + 1) := Nat.le_pow_clog (by omega) (T + 1)
   by_cases h1 : i.val < stateBits State
-  · simp only [h1, ↓reduceIte, initStateBits, List.getD_eq_getElem?_getD, List.getElem?_ofFn,
-      ↓reduceDIte, Option.getD_some, eval_wireConst_bool]
-    rw [append_apply_lt _ _ _ (by omega), append_apply_lt _ _ _ h1]
+  · simp only [h1, ↓reduceIte, Sum.elim_inr, id_eq, initStateBits, List.getD_eq_getElem?_getD,
+      List.getElem?_ofFn, ↓reduceDIte, Option.getD_some]
+    rw [BitString.append_apply_lt _ _ _ (by omega), BitString.append_apply_lt _ _ _ h1]
   · simp only [h1, ↓reduceIte]
     by_cases h2 : i.val < stateBits State + (k + 2) * (2 * (2 * 2 ^ Nat.clog 2 (T + 1) - 1))
     · simp only [h2, ↓reduceIte]
-      rw [append_apply_lt _ _ _ h2, append_apply_ge _ _ _ h1, blocksEquiv_symm_val]
+      rw [BitString.append_apply_lt _ _ _ h2, BitString.append_apply_ge _ _ _ h1,
+        BitString.blocksEquiv_symm_val]
       simp only [winPack, initActiveHeads,
         show (2 * 2 ^ Nat.clog 2 (T + 1) - 1) / 2 = 2 ^ Nat.clog 2 (T + 1) - 1 by omega]
       by_cases ht0 : (i.val - stateBits State) / (2 * (2 * 2 ^ Nat.clog 2 (T + 1) - 1)) = 0
       · simp only [ht0, ↓reduceIte]
-        exact eval_ptmTape0Idx (k := k) hP coins inp _ ⟨_, Nat.mod_lt _ (by omega)⟩
+        exact eval_ptmTape0Sub (k := k) hP coins inp _ ⟨_, Nat.mod_lt _ (by omega)⟩
       · simp [ht0, initActiveTapes, cellBits]
     · simp only [h2, ↓reduceIte]
-      rw [append_apply_ge _ _ _ h2]
+      rw [BitString.append_apply_ge _ _ _ h2]
       simp only [packSteps, Function.comp_apply, Fin.val_cast, List.getD_eq_getElem?_getD]
-      set q := i.val - (stateBits State + (k + 2) * (2 * (2 * 2 ^ Nat.clog 2 (T + 1) - 1)))
-      by_cases hst : q / 2 < T
-      · simp only [hst, ↓reduceIte]
-        rw [List.getElem?_append_left (by simp [hst]), List.getElem?_map, List.getElem?_ofFn,
-          dite_eq_left hst, Option.map_some, Option.getD_some]
-        by_cases hb : q % 2 = 0
-        · simp [hb]
-        · simp only [hb, ↓reduceIte, show q / 2 < T + effLen by omega, ↓reduceDIte]
-          rw [append_apply_lt _ _ _ hst]
-      · simp only [hst, ↓reduceIte]
-        rw [List.getElem?_append_right (by simp; omega), List.getElem?_replicate,
-          dite_eq_right (Nat.lt_irrefl _)]
-        by_cases hltP : q / 2 - T < 2 ^ Nat.clog 2 (T + 1) - T <;> simp [hltP]
+      split_ifs with hst hb
+      · rw [List.getElem?_append_left (by simp [hst]), List.getElem?_map, List.getElem?_ofFn,
+          dite_eq_left hst]
+        rfl
+      · rw [List.getElem?_append_left (by simp [hst]), List.getElem?_map, List.getElem?_ofFn,
+          dite_eq_left hst]
+        exact BitString.append_apply_lt coins inp _ hst
+      · rw [List.getElem?_append_right (by simp; omega), List.getElem?_replicate]
+        split_ifs <;> rfl
+      · rw [List.getElem?_append_right (by simp; omega), List.getElem?_replicate]
+        split_ifs <;> rfl
 
 /-- **Exact functional correctness of `ptmCircuit`**: its `(2 * T + 1)`-bit output equals
 `BitString.ofList (2 * T + 1) (delimit (runClosedCoins ...))`. -/
@@ -930,7 +895,7 @@ theorem eval_ptmCircuit {k : ℕ} {State : Type} [Fintype State]
   funext i
   rw [ptmCircuit, Circuit.eval_comp, Circuit.eval_comp, eval_ptmInit, eval_simRec machine _
     ⟨some machine.initial, initActiveTapes k xs, initActiveHeads k⟩ _ hsteps,
-    eval_wireConstCircuit]
+    eval_substituteCircuit]
   by_cases hi : i.val < 2 * T
   · set N := 2 * P - 1
     set off := 2 * (P - 1 + i.val / 2) + i.val % 2
@@ -942,10 +907,11 @@ theorem eval_ptmCircuit {k : ℕ} {State : Type} [Fintype State]
     have hmod : ((k + 1) * (2 * N) + off) % (2 * N) = off := by
       rw [Nat.mul_comm (k + 1), Nat.mul_add_mod, Nat.mod_eq_of_lt h2N]
     dsimp only [P, N, off] at hlt1 hdiv hmod
-    simp only [ptmOutWire, packCfg, hi, Nat.lt_of_lt_of_le hlt1 (Nat.le_add_right _ _), ↓reduceDIte]
-    rw [append_apply_lt _ _ _ hlt1,
-      append_apply_ge _ _ _ (not_lt.mpr ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))),
-      blocksEquiv_symm_val]
+    simp only [substitute, ptmOutWire, packCfg, hi, ↓reduceIte,
+      Nat.lt_of_lt_of_le hlt1 (Nat.le_add_right _ _), ↓reduceDIte, Sum.elim_inl]
+    rw [BitString.append_apply_lt _ _ _ hlt1,
+      BitString.append_apply_ge _ _ _ (not_lt.mpr ((Nat.le_add_right _ _).trans
+        (Nat.le_add_right _ _))), BitString.blocksEquiv_symm_val]
     simp only [Nat.add_assoc, Nat.add_sub_cancel_left, hdiv, hmod, winPack, initActiveHeads,
       Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
       show (2 * (2 ^ Nat.clog 2 (T + 1) - 1 + i.val / 2) + i.val % 2) / 2 =
@@ -962,7 +928,7 @@ theorem eval_ptmCircuit {k : ℕ} {State : Type} [Fintype State]
       by_cases hj : i.val / 2 < out.length <;> simp [hpar, cellBits, hj]
     · conv_rhs => rw [show i.val = 2 * (i.val / 2) + 1 by omega, getD_delimit_two_mul_add_one]
       by_cases hj : i.val / 2 < out.length <;> simp [hpar, cellBits, List.getD_eq_getElem?_getD, hj]
-  · simp only [ptmOutWire, hi, ↓reduceDIte, Nat.lt_irrefl, BitString.ofList]
+  · simp only [substitute, ptmOutWire, hi, ↓reduceIte, Sum.elim_inr, id_eq, BitString.ofList]
     conv_rhs => rw [show i.val = 2 * T by have := i.isLt; omega, getD_delimit_two_mul]
     simp [houtLen]
 
@@ -1070,14 +1036,16 @@ private theorem computableInPolyTime_simRec_code {k : ℕ} {State : Type} [Finty
     congrArg encCode (congrArg Prod.snd (simRec_foldl_eq machine _)).symm
 
 open Circuit ComputableInPolyTime in
-private theorem computableCircuitCode_ptmInit {k : ℕ} {State : Type} [Fintype State]
+private theorem computableInPolyTime_ptmInit {k : ℕ} {State : Type} [Fintype State]
     (machine : MultiTapePTM k Bool State) :
-    ComputableCircuitCode (fun p : ℕ × ℕ => wireConstCircuit (ptmInitWire machine p.1 p.2))
-      (encProd encUnary encUnary) encOp := by
+    ComputableInPolyTime (fun p : ℕ × ℕ => (substituteCircuit (ptmInitWire machine p.1 p.2)).code)
+      (encProd encUnary encUnary) encCode := by
   let E := encProd encUnary encUnary
   have hP := unary_pow_clog_const (input := E) (size := fun p : ℕ × ℕ => p.1 + 1) (by polytime) 2 2
-  refine computableCircuitCode_wireConstCircuit (by polytime) (by polytime) ?_
-  unfold ptmInitWire ptmInitIdx ptmTape0Idx
+  refine computableInPolyTime_substituteCircuit (by polytime) ?_
+  simp only [toNat_outputs_substituteCircuit, ptmInitWire, ptmTape0Sub]
+  simp only [apply_dite (Sum.elim Fin.val _), apply_ite (Sum.elim Fin.val _),
+    Sum.elim_inl, Sum.elim_inr, decide_eq_true_eq]
   let encI := encWithFinUnary E (ptmSimInWidth (stateBits State) k ·.1)
   have hq := computableInPolyTime_withFinUnary_fst (.id' (encIn := encI))
   have hiU := computableInPolyTime_withFinUnary_val (.id' (encIn := encI))
@@ -1089,14 +1057,16 @@ private theorem computableCircuitCode_ptmInit {k : ℕ} {State : Type} [Fintype 
   polytime
 
 open Circuit ComputableInPolyTime in
-private theorem computableCircuitCode_ptmOut (S k : ℕ) :
-    ComputableCircuitCode (fun T : ℕ => wireConstCircuit (ptmOutWire S k T)) encUnary encOp := by
+private theorem computableInPolyTime_ptmOut (S k : ℕ) :
+    ComputableInPolyTime (fun T : ℕ => (substituteCircuit (ptmOutWire S k T)).code)
+      encUnary encCode := by
   have hP := unary_pow_clog_const (input := encUnary) (size := fun T : ℕ => T + 1) (by polytime) 2 2
   have hclog := (unary_clog_const 2).comp
     (by polytime : ComputableInPolyTime (· + 1) encUnary encUnary)
-  refine computableCircuitCode_wireConstCircuit (by polytime) (by polytime) ?_
-  unfold ptmOutWire
-  simp only [apply_dite Fin.val]
+  refine computableInPolyTime_substituteCircuit (by polytime) ?_
+  simp only [toNat_outputs_substituteCircuit, ptmOutWire]
+  simp only [apply_dite (Sum.elim Fin.val _), apply_ite (Sum.elim Fin.val _),
+    Sum.elim_inl, Sum.elim_inr, Bool.false_eq_true, ↓reduceIte, add_zero]
   let encI := encWithFinUnary encUnary (fun T => 2 * T + 1)
   have hq := computableInPolyTime_withFinUnary_fst (.id' (encIn := encI))
   have hi := computableInPolyTime_withFinUnary_val_binary (.id' (encIn := encI))
@@ -1114,9 +1084,9 @@ theorem computableInPolyTime_code_ptmCircuit {k : ℕ} {State : Type} [Fintype S
   have hInB := ComputableInPolyTime.unary_to_binary.comp (by polytime :
     ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + p.2) (encProd encUnary encUnary) encUnary)
   exact (Circuit.computableInPolyTime_compCode hInB
-    ((computableCircuitCode_ptmOut (stateBits State) k).computableInPolyTime.comp hT)
+    ((computableInPolyTime_ptmOut (stateBits State) k).comp hT)
     (Circuit.computableInPolyTime_compCode hInB ((computableInPolyTime_simRec_code machine).comp hT)
-      (computableCircuitCode_ptmInit machine).computableInPolyTime)).of_enc_eq fun p =>
+      (computableInPolyTime_ptmInit machine))).of_enc_eq fun p =>
     congrArg encCode (by simp [ptmCircuit, Circuit.code_comp])
 
 end Cslib.Circuits.Boolean

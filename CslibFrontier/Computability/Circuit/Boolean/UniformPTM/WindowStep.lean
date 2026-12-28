@@ -9,12 +9,15 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Encoding
-public import CslibFrontier.Computability.Circuit.Encoding.Combinators
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Foundations.Data.BitString.Basic
+public import CslibFrontier.Foundations.Data.BitString.Block
 import CslibFrontier.Computability.Circuit.Boolean.CarryLookahead.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.Comparison.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
+import CslibFrontier.Computability.Circuit.Boolean.ParallelCode
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Foundations.Data.BitString.Append
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Ring
@@ -22,18 +25,17 @@ import Mathlib.Tactic.Ring
 /-!
 # Constructive binary-window step combinator for uniform PTM circuits
 
-Provides reusable uniform De Morgan circuit combinators (`wireConstCircuit`, `composeChain`) and
-the constructive five-stage binary-window doubling step (`simStepAux`, `simStepCode`) used to
-compile a `MultiTapePTM` into an `O(T log² T)`-gate circuit in `UniformPTM`.
+Provides the constructive five-stage binary-window doubling step (`simStepAux`, `simStepCode`)
+used to compile a `MultiTapePTM` into an `O(T log² T)`-gate circuit in `UniformPTM`.
 
-The cyclic barrel shifter reuses `Cslib.Circuits.Boolean.muxCircuit` (`Comparison`), the offset
-adder reuses `Cslib.Circuits.Boolean.carryLookahead` (`CarryLookahead`), and binary shift/offset
-words reuse `Cslib.BitString.equivFin`.
+Disjoint-input parallel composition reuses `Cslib.Circuits.Circuit.parallel` (`Parallel`) and
+`Cslib.Circuits.Boolean.parallelCode` (`ParallelCode`), the cyclic barrel shifter reuses
+`Cslib.Circuits.Boolean.muxCircuit` (`Comparison`), the offset adder reuses
+`Cslib.Circuits.Boolean.carryLookahead` (`CarryLookahead`), and binary shift/offset words reuse
+`Cslib.BitString.equivFin`.
 
 ## Main definitions
 
-* `Cslib.Circuits.Boolean.wireConstCircuit`, `Cslib.Circuits.Boolean.composeChain`: uniform
-  wire-or-constant routing and sequential chain composition combinators.
 * `Cslib.Circuits.Boolean.rotShift`, `Cslib.Circuits.Boolean.rotWin`,
   `Cslib.Circuits.Boolean.midSlice`, `Cslib.Circuits.Boolean.spliceWin`: tape-window rotation and
   center-window splicing operations.
@@ -42,16 +44,6 @@ words reuse `Cslib.BitString.equivFin`.
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.append_apply_lt`, `Cslib.Circuits.Boolean.append_apply_ge`: coordinate
-  lookup helpers for `Fin.append`.
-* `Cslib.Circuits.Boolean.polyBounded_encCode_bound`: quadratic `PolyBounded` wrapper matching
-  `length_encCode_le` for `foldlWith` circuit folds.
-* `Cslib.Circuits.Boolean.size_wireConstCircuit`, `Cslib.Circuits.Boolean.eval_wireConstCircuit`,
-  `Cslib.Circuits.Boolean.computableCircuitCode_wireConstCircuit`: certificates for
-  `wireConstCircuit`.
-* `Cslib.Circuits.Boolean.size_composeChain`, `Cslib.Circuits.Boolean.eval_composeChain`,
-  `Cslib.Circuits.Boolean.code_composeChain`,
-  `Cslib.Circuits.Boolean.computableInPolyTime_code_composeChain`: certificates for `composeChain`.
 * `Cslib.Circuits.Boolean.rotShift_fwd_mod`, `Cslib.Circuits.Boolean.rotShift_fwd_add_bwd`:
   cyclic barrel-shift modular arithmetic identities.
 * `Cslib.Circuits.Boolean.size_simStepAux_le`, `Cslib.Circuits.Boolean.eval_simStepAux`,
@@ -72,53 +64,11 @@ namespace Cslib.Circuits.Boolean
 open Cslib Cslib.Circuits Cslib.Encoding
 open Turing Turing.MultiTapeTM
 
-/-! ### Coordinate helpers and uniform circuit combinators -/
-
-/-- Left-half lookup for `Fin.append` at an index `i < A`. -/
-theorem append_apply_lt {A B : ℕ} (x : BitString A) (y : BitString B) (i : Fin (A + B))
-    (hi : i.val < A) : Fin.append x y i = x ⟨i.val, hi⟩ := by
-  conv_lhs => rw [show i = Fin.castAdd B ⟨i.val, hi⟩ from Fin.ext rfl]
-  exact Fin.append_left x y ⟨i.val, hi⟩
-
-/-- Right-half lookup for `Fin.append` at an index `¬ i < A`. -/
-theorem append_apply_ge {A B : ℕ} (x : BitString A) (y : BitString B) (i : Fin (A + B))
-    (hi : ¬ i.val < A) : Fin.append x y i = y ⟨i.val - A, by have := i.isLt; omega⟩ := by
-  conv_lhs => rw [show i = Fin.natAdd A ⟨i.val - A, by have := i.isLt; omega⟩ from
-    Fin.ext (by dsimp; omega)]
-  exact Fin.append_right x y ⟨i.val - A, by have := i.isLt; omega⟩
-
-private theorem div_lt_of_lt_mul_right {a b c : ℕ} (h : a < b * c) : a / c < b :=
-  Nat.div_lt_of_lt_mul (Nat.mul_comm b c ▸ h)
+/-! ### Private helper combinators -/
 
 private theorem fin_mul_add_le {a b w : ℕ} (ha : a < b) : w * a + w ≤ b * w :=
   calc w * a + w = (a + 1) * w := by ring
     _ ≤ b * w := Nat.mul_le_mul_right w ha
-
-private theorem blocksEquiv_symm_apply {m k : ℕ} (f : Fin m → BitString k) (t : Fin m) (r : Fin k) :
-    BitString.blocksEquiv.symm f (finProdFinEquiv (t, r)) = f t r := by
-  change f (finProdFinEquiv.symm (finProdFinEquiv (t, r))).1
-    (finProdFinEquiv.symm (finProdFinEquiv (t, r))).2 = f t r
-  rw [Equiv.symm_apply_apply]
-
-/-- Coordinate evaluation of `BitString.blocksEquiv.symm` via quotient and remainder. -/
-theorem blocksEquiv_symm_val {m k : ℕ} (f : Fin m → BitString k)
-    (i : Fin (m * k)) :
-    (BitString.blocksEquiv (m := m) (k := k)).symm f i =
-      f ⟨i.val / k, Nat.div_lt_of_lt_mul (mul_comm m k ▸ i.isLt)⟩
-        ⟨i.val % k, Nat.mod_lt _ (Nat.pos_of_ne_zero fun h => by
-          have := i.isLt
-          simp [h] at this)⟩ := by
-  have hk : 0 < k := Nat.pos_of_ne_zero fun h => by
-    have := i.isLt
-    simp [h] at this
-  have hi : i = finProdFinEquiv
-      (⟨i.val / k, Nat.div_lt_of_lt_mul (mul_comm m k ▸ i.isLt)⟩,
-        ⟨i.val % k, Nat.mod_lt _ hk⟩) :=
-    Fin.ext (by
-      simp only [finProdFinEquiv, Equiv.coe_fn_mk, Fin.val_mk]
-      exact (Nat.mod_add_div i.val k).symm)
-  conv_lhs => rw [hi]
-  exact congrFun (congrFun (BitString.block_blocksEquiv_symm f) _) _
 
 private theorem eval_replicate_blocks {A B H : ℕ} (c : Circuit signature A B)
     (f : Fin H → BitString A) :
@@ -142,91 +92,12 @@ private theorem withFinUnary_val_bin {α : Type} {enc : α ↪ List Bool} (B : �
   Circuit.computableInPolyTime_withFinUnary_val_binary
     (ComputableInPolyTime.id' (encIn := Circuit.encWithFinUnary enc B))
 
-/-- Quadratic `PolyBounded` wrapper matching `length_encCode_le` for `foldlWith` circuit folds. -/
-theorem polyBounded_encCode_bound {α : Type} {enc : α ↪ List Bool} {M : α → ℕ}
-    (hM : PolyBounded (fun a => (enc a).length) M) :
-    PolyBounded (fun a => (enc a).length)
-      (fun a => 2 * M a * (23 + 8 * M a) + 1 + M a * (2 * M a + 1)) := by
-  obtain ⟨c, d, hcd⟩ := hM.exists_le
-  refine PolyBounded.of_forall_le (47 * c + 18 * c * c + 1) (2 * d) fun a => ?_
-  have hm := hcd a
-  have h1 : 1 ≤ ((enc a).length + 1) ^ (2 * d) := Nat.one_le_pow _ _ (Nat.succ_pos _)
-  have hle : ((enc a).length + 1) ^ d ≤ ((enc a).length + 1) ^ (2 * d) :=
-    Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)
-  have hsq : ((enc a).length + 1) ^ d * ((enc a).length + 1) ^ d =
-      ((enc a).length + 1) ^ (2 * d) := by rw [← pow_add, two_mul]
-  have hm1 : M a ≤ c * ((enc a).length + 1) ^ (2 * d) := hm.trans (Nat.mul_le_mul_left c hle)
-  have hm2 : M a * M a ≤ (c * c) * ((enc a).length + 1) ^ (2 * d) := by
-    have := Nat.mul_le_mul hm hm
-    nlinarith
-  nlinarith
-
-/-- Route each of `N` output wires either to an input wire `< n` or to a Boolean constant
-(`n` for `false`, `n + 1` for `true`). -/
-@[expose] def wireConstCircuit {n N : ℕ} (f : Fin N → Fin (n + 2)) : Circuit signature n N :=
-  (Circuit.wiring signature f).comp
-    ((Circuit.id signature n).append
-      ((Circuit.oneGate (σ := signature) (Op.const false) Fin.elim0).append
-        (Circuit.oneGate (σ := signature) (Op.const true) Fin.elim0)))
-
-/-- `wireConstCircuit` uses exactly `2` constant gates. -/
-@[simp, scoped grind =]
-theorem size_wireConstCircuit {n N : ℕ} (f : Fin N → Fin (n + 2)) :
-    (wireConstCircuit f).size = 2 := by simp [wireConstCircuit]
-
-/-- Semantic evaluation of `wireConstCircuit`. -/
-@[simp, scoped grind =]
-theorem eval_wireConstCircuit {n N : ℕ} (f : Fin N → Fin (n + 2))
-    (x : BitString n) (i : Fin N) :
-    (wireConstCircuit f).eval interpretation x i =
-      if h : (f i).val < n then x ⟨(f i).val, h⟩ else decide ((f i).val = n + 1) := by
-  simp only [wireConstCircuit, Circuit.eval_comp, Circuit.eval_wiring, Circuit.eval_append,
-    Function.comp_id, Function.comp_apply]
-  by_cases h : (f i).val < n
-  · rw [append_apply_lt x _ (f i) h]
-    simp [h]
-  · rw [append_apply_ge x _ (f i) h]
-    have hlt : (f i).val - n < 2 := by have := (f i).isLt; omega
-    simp only [h, ↓reduceDIte]
-    by_cases h0 : (f i).val - n = 0
-    · rw [append_apply_lt _ _ ⟨(f i).val - n, hlt⟩ (by dsimp; omega)]
-      simp [show (f i).val ≠ n + 1 by omega, interpretation]
-    · rw [append_apply_ge _ _ ⟨(f i).val - n, hlt⟩ (by dsimp; omega)]
-      simp [show (f i).val = n + 1 by omega, interpretation]
-
-/-- `@[fun_prop]` code-generation rule for `wireConstCircuit`. -/
-@[fun_prop]
-theorem computableCircuitCode_wireConstCircuit {α : Type} {enc : α ↪ List Bool}
-    {n N : α → ℕ} {f : (a : α) → Fin (N a) → Fin (n a + 2)}
-    (hn : ComputableInPolyTime n enc encUnary) (hN : ComputableInPolyTime N enc encUnary)
-    (hf : ComputableInPolyTime (fun q : Σ a, Fin (N a) => (f q.1 q.2).val)
-      (Circuit.encWithFinUnary enc N) encNat) :
-    Circuit.ComputableCircuitCode (fun a => wireConstCircuit (f a)) enc encOp := by
-  unfold wireConstCircuit
-  have hnn : ComputableInPolyTime n enc encNat := ComputableInPolyTime.unary_to_binary.comp hn
-  have hnn1 : ComputableInPolyTime (fun a => n a + 1) enc encNat := by polytime
-  have hK : Circuit.ComputableCircuitCode (σ := signature)
-      (fun a => (Circuit.oneGate (σ := signature) (n := n a) (Op.const false) Fin.elim0).append
-        (Circuit.oneGate (σ := signature) (n := n a) (Op.const true) Fin.elim0))
-      enc encOp :=
-    Circuit.computableCircuitCode_of_computableInPolyTime <|
-      ((ComputableInPolyTime.const (encOut := encList encGate)
-        [(Op.const false, []), (Op.const true, [])]).prod
-          (hnn.cons' (hnn1.cons' (ComputableInPolyTime.const [])))).of_enc_eq fun a =>
-        congrArg encCode (by
-          simp [Circuit.code_append, Circuit.appendCode, Circuit.code_oneGate,
-            Circuit.shiftCodeWire, List.ofFn_zero])
-  exact Circuit.computableCircuitCode_comp hnn (Circuit.computableCircuitCode_wiring hN hf)
-    (Circuit.computableCircuitCode_append hnn (Circuit.computableCircuitCode_id hn) hK)
-
-/-- Sequentially compose a list of `W → W` step circuits after an initial `W_in → W` circuit. -/
-@[expose] def composeChain {W_in W : ℕ} (init : Circuit signature W_in W)
+private def composeChain {W_in W : ℕ} (init : Circuit signature W_in W)
     (steps : List (Circuit signature W W)) : Circuit signature W_in W :=
   steps.foldl (fun acc s => s.comp acc) init
 
-/-- Gate count of `composeChain`. -/
-@[simp, scoped grind =]
-theorem size_composeChain {W_in W : ℕ} (init : Circuit signature W_in W)
+@[local simp]
+private theorem size_composeChain {W_in W : ℕ} (init : Circuit signature W_in W)
     (steps : List (Circuit signature W W)) :
     (composeChain init steps).size = init.size + (steps.map Circuit.size).sum := by
   induction steps generalizing init with
@@ -236,9 +107,7 @@ theorem size_composeChain {W_in W : ℕ} (init : Circuit signature W_in W)
     rw [← composeChain, ih, Circuit.size_comp]
     omega
 
-/-- Semantic evaluation of `composeChain`. -/
-@[simp]
-theorem eval_composeChain {W_in W : ℕ} (init : Circuit signature W_in W)
+private theorem eval_composeChain {W_in W : ℕ} (init : Circuit signature W_in W)
     (steps : List (Circuit signature W W)) (x : BitString W_in) :
     (composeChain init steps).eval interpretation x =
       steps.foldl (fun v s => s.eval interpretation v) (init.eval interpretation x) := by
@@ -248,8 +117,7 @@ theorem eval_composeChain {W_in W : ℕ} (init : Circuit signature W_in W)
     simp only [composeChain, List.foldl_cons]
     rw [← composeChain, ih, Circuit.eval_comp]
 
-/-- Serialized code of `composeChain` as a left fold of `Circuit.compCode`. -/
-theorem code_composeChain {W_in W : ℕ} (init : Circuit signature W_in W)
+private theorem code_composeChain {W_in W : ℕ} (init : Circuit signature W_in W)
     (steps : List (Circuit signature W W)) :
     (composeChain init steps).code =
       (steps.map Circuit.code).foldl (fun acc sc => Circuit.compCode W_in sc acc) init.code := by
@@ -259,9 +127,7 @@ theorem code_composeChain {W_in W : ℕ} (init : Circuit signature W_in W)
     simp only [composeChain, List.foldl_cons, List.map_cons]
     rw [← composeChain, ih, Circuit.code_comp]
 
-/-- Uniform polynomial-time code generation for `composeChain` whenever total width and gate count
-are polynomially bounded in the encoded input. -/
-theorem computableInPolyTime_code_composeChain {α : Type} {enc : α ↪ List Bool}
+private theorem computableInPolyTime_code_composeChain {α : Type} {enc : α ↪ List Bool}
     {W_in W : α → ℕ}
     {init : (a : α) → Circuit signature (W_in a) (W a)}
     {steps : (a : α) → List (Circuit signature (W a) (W a))}
@@ -270,70 +136,41 @@ theorem computableInPolyTime_code_composeChain {α : Type} {enc : α ↪ List Bo
     (hsteps : ComputableInPolyTime (fun a => (steps a).map Circuit.code) enc (encList encCode))
     {M : α → ℕ} (hM : PolyBounded (fun a => (enc a).length) M)
     (hbound : ∀ a, W_in a + W a + (init a).size + ((steps a).map Circuit.size).sum ≤ M a) :
-    ComputableInPolyTime (fun a => (composeChain (init a) (steps a)).code) enc encCode := by
-  have hfold := ComputableInPolyTime.foldlWith (encIn := enc) (encP := encNat)
-    (encA := encCode) (encB := encCode) (encL := encList encCode)
-    (par := W_in) (list := fun a => (steps a).map Circuit.code)
-    (init := fun a => (init a).code) (step := fun w acc sc => Circuit.compCode w sc acc)
-    hWin hsteps hinit
-    (Circuit.computableInPolyTime_compCode (by polytime) (by polytime) (by polytime))
-    (B := fun a => 2 * M a * (23 + 8 * M a) + 1 + M a * (2 * M a + 1))
-    (polyBounded_encCode_bound hM)
-    fun a i _ => by
+    ComputableInPolyTime (fun a => (composeChain (init a) (steps a)).code) enc encCode :=
+  (ComputableInPolyTime.foldlWith (step := fun w acc sc => Circuit.compCode w sc acc)
+    hWin hsteps hinit (by polytime) (polyBounded_encCode_bound hM) fun a i _ => by
       rw [← List.map_take, ← code_composeChain]
-      have hsub : (((steps a).take i).map Circuit.size).sum ≤ ((steps a).map Circuit.size).sum := by
-        have h1 := congrArg List.sum (List.take_append_drop i ((steps a).map Circuit.size))
-        rw [List.sum_append, ← List.map_take] at h1
-        omega
-      have hb := hbound a
-      have hsz : (composeChain (init a) ((steps a).take i)).size ≤ M a := by
-        rw [size_composeChain]
-        omega
-      have hwm : W_in a + (composeChain (init a) ((steps a).take i)).size ≤ M a := by
-        rw [size_composeChain]
-        omega
-      have hwo : W a ≤ M a := by omega
-      exact (length_encCode_le _).trans (by gcongr)
-  exact hfold.of_enc_eq fun a => congrArg encCode (code_composeChain (init a) (steps a))
+      have h1 := congrArg List.sum (List.take_append_drop i ((steps a).map Circuit.size))
+      rw [List.sum_append, ← List.map_take] at h1
+      have := hbound a
+      have hlen := length_encCode_le (composeChain (init a) ((steps a).take i))
+      rw [size_composeChain] at hlen
+      exact hlen.trans (by gcongr <;> omega)).of_enc_eq fun a =>
+    congrArg encCode (code_composeChain (init a) (steps a))
 
-/-! ### Private parallel-product and structural-wiring combinators -/
+/-! ### Private structural-wiring combinators -/
 
-private def parCirc {A₁ B₁ A₂ B₂ : ℕ} (c₁ : Circuit signature A₁ B₁)
-    (c₂ : Circuit signature A₂ B₂) : Circuit signature (A₁ + A₂) (B₁ + B₂) :=
-  (c₁.comp (Circuit.wiring signature (Fin.castAdd A₂))).append
-    (c₂.comp (Circuit.wiring signature (Fin.natAdd A₁)))
-
-private theorem size_parCirc {A₁ B₁ A₂ B₂ : ℕ} (c₁ : Circuit signature A₁ B₁)
-    (c₂ : Circuit signature A₂ B₂) : (parCirc c₁ c₂).size = c₁.size + c₂.size := by simp [parCirc]
-
-private theorem eval_parCirc {A₁ B₁ A₂ B₂ : ℕ} (c₁ : Circuit signature A₁ B₁)
+private theorem eval_parallel_append {A₁ B₁ A₂ B₂ : ℕ} (c₁ : Circuit signature A₁ B₁)
     (c₂ : Circuit signature A₂ B₂) (x : BitString A₁) (y : BitString A₂) :
-    (parCirc c₁ c₂).eval interpretation (Fin.append x y) =
+    (c₁.parallel c₂).eval interpretation (Fin.append x y) =
       Fin.append (c₁.eval interpretation x) (c₂.eval interpretation y) := by
-  funext i
-  simp only [parCirc, Circuit.eval_append, Circuit.eval_comp, Circuit.eval_wiring]
-  rw [show Fin.append x y ∘ Fin.castAdd A₂ = x from funext fun j => Fin.append_left x y j,
-    show Fin.append x y ∘ Fin.natAdd A₁ = y from funext fun j => Fin.append_right x y j]
+  rw [Circuit.eval_parallel,
+    show Fin.append x y ∘ Fin.castAdd A₂ = x from funext (Fin.append_left x y),
+    show Fin.append x y ∘ Fin.natAdd A₁ = y from funext (Fin.append_right x y)]
 
-private theorem computableCircuitCode_parCirc {α : Type} {enc : α ↪ List Bool}
+private theorem computableCircuitCode_parallel {α : Type} {enc : α ↪ List Bool}
     {A₁ B₁ A₂ B₂ : α → ℕ} {c₁ : (a : α) → Circuit signature (A₁ a) (B₁ a)}
     {c₂ : (a : α) → Circuit signature (A₂ a) (B₂ a)}
     (hA₁ : ComputableInPolyTime A₁ enc encUnary) (hA₂ : ComputableInPolyTime A₂ enc encUnary)
     (hc₁ : Circuit.ComputableCircuitCode c₁ enc encOp)
     (hc₂ : Circuit.ComputableCircuitCode c₂ enc encOp) :
-    Circuit.ComputableCircuitCode (fun a => parCirc (c₁ a) (c₂ a)) enc encOp := by
-  unfold parCirc
-  have hSum : ComputableInPolyTime (fun a => A₁ a + A₂ a) enc encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by polytime)
-  exact Circuit.computableCircuitCode_append hSum
-    (Circuit.computableCircuitCode_comp hSum hc₁
-      (Circuit.computableCircuitCode_wiring hA₁ (withFinUnary_val_bin (enc := enc) A₁)))
-    (Circuit.computableCircuitCode_comp hSum hc₂
-      (Circuit.computableCircuitCode_wiring hA₂ (by
-        have hq := withFinUnary_fst (enc := enc) A₂
-        have h1 := ComputableInPolyTime.unary_to_binary.comp (hA₁.comp hq)
-        have hi := withFinUnary_val_bin (enc := enc) A₂
-        polytime)))
+    Circuit.ComputableCircuitCode (fun a => (c₁ a).parallel (c₂ a)) enc encOp := by
+  have := hc₁.computableInPolyTime
+  have := hc₂.computableInPolyTime
+  exact Circuit.computableCircuitCode_of_computableInPolyTime <|
+    (by polytime : ComputableInPolyTime
+      (fun a => parallelCode (A₁ a) (A₂ a) (c₁ a).code (c₂ a).code) enc encCode).of_enc_eq
+      fun a => congrArg encCode (parallelCode_code (c₁ a) (c₂ a)).symm
 
 private def swapCirc (A B : ℕ) : Circuit signature (A + B) (B + A) :=
   Circuit.wiring signature fun i =>
@@ -345,8 +182,8 @@ private theorem eval_swapCirc {A B : ℕ} (x : BitString A) (y : BitString B) :
   funext i
   simp only [swapCirc, Circuit.eval_wiring, Function.comp_apply]
   by_cases h : i.val < B
-  · rw [dite_eq_left h, Fin.append_right, append_apply_lt y x i h]
-  · rw [dite_eq_right h, Fin.append_left, append_apply_ge y x i h]
+  · rw [dite_eq_left h, Fin.append_right, BitString.append_apply_lt y x i h]
+  · rw [dite_eq_right h, Fin.append_left, BitString.append_apply_ge y x i h]
 
 private def assocLCirc (A B C : ℕ) : Circuit signature (A + (B + C)) ((A + B) + C) :=
   Circuit.wiring signature (Fin.cast (by omega))
@@ -360,15 +197,16 @@ private theorem eval_assocLCirc {A B C : ℕ} (x : BitString A) (y : BitString B
   funext i
   simp only [assocLCirc, Circuit.eval_wiring, Function.comp_apply]
   by_cases h1 : i.val < A
-  · rw [append_apply_lt x _ _ (by simpa using h1), append_apply_lt _ z i (by omega),
-      append_apply_lt x y _ h1]
+  · rw [BitString.append_apply_lt x _ _ (by simpa using h1),
+      BitString.append_apply_lt _ z i (by omega), BitString.append_apply_lt x y _ h1]
     rfl
-  · rw [append_apply_ge x _ _ (by simpa using h1)]
+  · rw [BitString.append_apply_ge x _ _ (by simpa using h1)]
     by_cases h2 : i.val < A + B
-    · rw [append_apply_lt y z _ (by dsimp; omega), append_apply_lt _ z i h2,
-        append_apply_ge x y _ h1]
+    · rw [BitString.append_apply_lt y z _ (by dsimp; omega),
+        BitString.append_apply_lt _ z i h2, BitString.append_apply_ge x y _ h1]
       rfl
-    · rw [append_apply_ge y z _ (by dsimp; omega), append_apply_ge _ z i h2]
+    · rw [BitString.append_apply_ge y z _ (by dsimp; omega),
+        BitString.append_apply_ge _ z i h2]
       exact congrArg z (Fin.ext (by dsimp; omega))
 
 private theorem eval_assocRCirc {A B C : ℕ} (x : BitString A) (y : BitString B) (z : BitString C) :
@@ -377,15 +215,17 @@ private theorem eval_assocRCirc {A B C : ℕ} (x : BitString A) (y : BitString B
   funext i
   simp only [assocRCirc, Circuit.eval_wiring, Function.comp_apply]
   by_cases h1 : i.val < A
-  · rw [append_apply_lt _ z _ (by dsimp; omega), append_apply_lt x y _ (by dsimp; omega),
-      append_apply_lt x _ i h1]
+  · rw [BitString.append_apply_lt _ z _ (by dsimp; omega),
+      BitString.append_apply_lt x y _ (by dsimp; omega), BitString.append_apply_lt x _ i h1]
     rfl
-  · rw [append_apply_ge x _ i h1]
+  · rw [BitString.append_apply_ge x _ i h1]
     by_cases h2 : i.val < A + B
-    · rw [append_apply_lt _ z _ (by dsimp; omega), append_apply_ge x y _ (by dsimp; omega),
-        append_apply_lt y z _ (by dsimp; omega)]
+    · rw [BitString.append_apply_lt _ z _ (by dsimp; omega),
+        BitString.append_apply_ge x y _ (by dsimp; omega),
+        BitString.append_apply_lt y z _ (by dsimp; omega)]
       rfl
-    · rw [append_apply_ge _ z _ (by dsimp; omega), append_apply_ge y z _ (by dsimp; omega)]
+    · rw [BitString.append_apply_ge _ z _ (by dsimp; omega),
+        BitString.append_apply_ge y z _ (by dsimp; omega)]
       exact congrArg z (Fin.ext (by dsimp; omega))
 
 private def perm4Circ (A B C D : ℕ) : Circuit signature ((A + B) + (C + D)) ((A + C) + (B + D)) :=
@@ -402,28 +242,31 @@ private theorem eval_perm4Circ {A B C D : ℕ} (a : BitString A) (b : BitString 
   funext i
   simp only [perm4Circ, Circuit.eval_wiring, Function.comp_apply]
   by_cases h1 : i.val < A
-  · rw [dite_eq_left h1, append_apply_lt _ _ _ (by dsimp; omega), append_apply_lt a b _ h1,
-      append_apply_lt _ _ i (by omega), append_apply_lt a c _ h1]
+  · rw [dite_eq_left h1, BitString.append_apply_lt _ _ _ (by dsimp; omega),
+      BitString.append_apply_lt a b _ h1, BitString.append_apply_lt _ _ i (by omega),
+      BitString.append_apply_lt a c _ h1]
   · by_cases h2 : i.val < A + C
-    · rw [dite_eq_right h1, dite_eq_left h2, append_apply_ge _ _ _ (by dsimp; omega),
-        append_apply_lt c d _ (by dsimp; omega), append_apply_lt _ _ i h2,
-        append_apply_ge a c _ h1]
+    · rw [dite_eq_right h1, dite_eq_left h2, BitString.append_apply_ge _ _ _ (by dsimp; omega),
+        BitString.append_apply_lt c d _ (by dsimp; omega), BitString.append_apply_lt _ _ i h2,
+        BitString.append_apply_ge a c _ h1]
       exact congrArg c (Fin.ext (by dsimp; omega))
     · by_cases h3 : i.val < A + C + B
       · rw [dite_eq_right h1, dite_eq_right h2, dite_eq_left h3,
-          append_apply_lt _ _ _ (by dsimp; omega), append_apply_ge a b _ (by dsimp; omega),
-          append_apply_ge _ _ i h2, append_apply_lt b d _ (by dsimp; omega)]
+          BitString.append_apply_lt _ _ _ (by dsimp; omega),
+          BitString.append_apply_ge a b _ (by dsimp; omega),
+          BitString.append_apply_ge _ _ i h2, BitString.append_apply_lt b d _ (by dsimp; omega)]
         exact congrArg b (Fin.ext (by dsimp; omega))
       · rw [dite_eq_right h1, dite_eq_right h2, dite_eq_right h3,
-          append_apply_ge _ _ _ (by dsimp; omega), append_apply_ge c d _ (by dsimp; omega),
-          append_apply_ge _ _ i h2, append_apply_ge b d _ (by dsimp; omega)]
+          BitString.append_apply_ge _ _ _ (by dsimp; omega),
+          BitString.append_apply_ge c d _ (by dsimp; omega),
+          BitString.append_apply_ge _ _ i h2, BitString.append_apply_ge b d _ (by dsimp; omega)]
         exact congrArg d (Fin.ext (by dsimp; omega))
 
 private def zipBlocksCirc (H A B : ℕ) : Circuit signature (H * A + H * B) (H * (A + B)) :=
   Circuit.wiring signature fun idx =>
     if hAB : 0 < A + B then
       let t := idx.val / (A + B); let r := idx.val % (A + B)
-      have ht : t < H := div_lt_of_lt_mul_right idx.isLt
+      have ht : t < H := Nat.div_lt_of_lt_mul (Nat.mul_comm H (A + B) ▸ idx.isLt)
       have hr : r < A + B := Nat.mod_lt idx.val hAB
       if hA : r < A then
         Fin.castAdd (H * B) ⟨r + A * t, by have := fin_mul_add_le (w := A) ht; omega⟩
@@ -450,23 +293,25 @@ private theorem eval_zipBlocksCirc {H A B : ℕ} (f : Fin H → BitString A) (g 
     show (finProdFinEquiv (t, r)).val = r.val + (A + B) * t.val from rfl, hAB, ↓reduceDIte,
     hdiv, hmod]
   by_cases hA : r.val < A
-  · rw [dite_eq_left hA, Fin.append_left, append_apply_lt (f t) (g t) r hA]
-    exact blocksEquiv_symm_apply f t ⟨r.val, hA⟩
-  · rw [dite_eq_right hA, Fin.append_right, append_apply_ge (f t) (g t) r hA]
-    exact blocksEquiv_symm_apply g t ⟨r.val - A, by have := r.isLt; omega⟩
+  · rw [dite_eq_left hA, Fin.append_left, BitString.append_apply_lt (f t) (g t) r hA]
+    exact congrFun (congrFun (BitString.block_blocksEquiv_symm f) t) ⟨r.val, hA⟩
+  · rw [dite_eq_right hA, Fin.append_right, BitString.append_apply_ge (f t) (g t) r hA]
+    exact congrFun (congrFun (BitString.block_blocksEquiv_symm g) t)
+      ⟨r.val - A, by have := r.isLt; omega⟩
 
 private def unzipBlocksCirc (H A B : ℕ) : Circuit signature (H * (A + B)) (H * A + H * B) :=
   Circuit.wiring signature fun i =>
     if h1 : i.val < H * A then
       if hA : 0 < A then
-        have ht : i.val / A < H := div_lt_of_lt_mul_right h1
+        have ht : i.val / A < H := Nat.div_lt_of_lt_mul (Nat.mul_comm H A ▸ h1)
         have hr : i.val % A < A := Nat.mod_lt i.val hA
         ⟨i.val % A + (A + B) * (i.val / A), by have := fin_mul_add_le (w := A + B) ht; omega⟩
       else ⟨0, by simp [Nat.eq_zero_of_not_pos hA] at h1⟩
     else
       if hB : 0 < B then
         let q := i.val - H * A
-        have ht : q / B < H := div_lt_of_lt_mul_right (by have := i.isLt; omega)
+        have ht : q / B < H :=
+          Nat.div_lt_of_lt_mul (Nat.mul_comm H B ▸ by have := i.isLt; omega)
         have hr : q % B < B := Nat.mod_lt q hB
         ⟨(A + q % B) + (A + B) * (q / B), by have := fin_mul_add_le (w := A + B) ht; omega⟩
       else ⟨0, by have := i.isLt; simp [Nat.eq_zero_of_not_pos hB] at this; omega⟩
@@ -480,23 +325,33 @@ private theorem eval_unzipBlocksCirc {H A B : ℕ} (f : Fin H → BitString A)
   simp only [unzipBlocksCirc, Circuit.eval_wiring, Function.comp_apply]
   by_cases h1 : i.val < H * A
   · have hA : 0 < A := Nat.pos_of_ne_zero fun h0 => by simp [h0] at h1
-    rw [dite_eq_left h1, dite_eq_left hA, append_apply_lt _ _ i h1, blocksEquiv_symm_val f]
+    have ht : i.val / A < H := Nat.div_lt_of_lt_mul (Nat.mul_comm H A ▸ h1)
+    rw [dite_eq_left h1, dite_eq_left hA, BitString.append_apply_lt _ _ i h1,
+      BitString.blocksEquiv_symm_val f]
     have hidx : (⟨i.val % A + (A + B) * (i.val / A), by
-        have := fin_mul_add_le (w := A + B) (div_lt_of_lt_mul_right h1)
-        have := Nat.mod_lt i.val hA; omega⟩ :
-        Fin (H * (A + B))) = finProdFinEquiv (⟨i.val / A, div_lt_of_lt_mul_right h1⟩,
-          Fin.castAdd B ⟨i.val % A, Nat.mod_lt i.val hA⟩) := Fin.ext rfl
-    rw [hidx, blocksEquiv_symm_apply, Fin.append_left]
+        have := fin_mul_add_le (w := A + B) ht
+        have := Nat.mod_lt i.val hA
+        omega⟩ :
+        Fin (H * (A + B))) =
+        finProdFinEquiv (⟨i.val / A, ht⟩, Fin.castAdd B ⟨i.val % A, Nat.mod_lt i.val hA⟩) :=
+      Fin.ext rfl
+    rw [hidx]
+    exact (congrFun (congrFun (BitString.block_blocksEquiv_symm _) _) _).trans (Fin.append_left ..)
   · have hB : 0 < B := Nat.pos_of_ne_zero fun h0 => by have := i.isLt; simp [h0] at this; omega
     set q := i.val - H * A
-    rw [dite_eq_right h1, dite_eq_left hB, append_apply_ge _ _ i h1, blocksEquiv_symm_val g]
     have hqlt : q < H * B := by have := i.isLt; omega
+    have ht : q / B < H := Nat.div_lt_of_lt_mul (Nat.mul_comm H B ▸ hqlt)
+    rw [dite_eq_right h1, dite_eq_left hB, BitString.append_apply_ge _ _ i h1,
+      BitString.blocksEquiv_symm_val g]
     have hidx : (⟨(A + q % B) + (A + B) * (q / B), by
-        have := fin_mul_add_le (w := A + B) (div_lt_of_lt_mul_right hqlt)
-        have := Nat.mod_lt q hB; omega⟩ :
-        Fin (H * (A + B))) = finProdFinEquiv (⟨q / B, div_lt_of_lt_mul_right hqlt⟩,
-          Fin.natAdd A ⟨q % B, Nat.mod_lt q hB⟩) := Fin.ext rfl
-    rw [hidx, blocksEquiv_symm_apply, Fin.append_right]
+        have := fin_mul_add_le (w := A + B) ht
+        have := Nat.mod_lt q hB
+        omega⟩ :
+        Fin (H * (A + B))) =
+        finProdFinEquiv (⟨q / B, ht⟩, Fin.natAdd A ⟨q % B, Nat.mod_lt q hB⟩) :=
+      Fin.ext rfl
+    rw [hidx]
+    exact (congrFun (congrFun (BitString.block_blocksEquiv_symm _) _) _).trans (Fin.append_right ..)
 
 /-! ### Constructive barrel shifter (`muxCircuit`) and adder (`carryLookahead`) -/
 
@@ -688,9 +543,9 @@ private theorem eval_add1Circ {L : ℕ} (a b : BitString L) :
 @[expose] def midSlice {P : ℕ} (w : BitString (2 * (4 * P - 1))) :
     BitString (2 * (2 * P - 1)) := fun i => w ⟨2 * P + i.val, by have := i.isLt; omega⟩
 
-private def outerSlice {P : ℕ} (hP : 0 < P) (w : BitString (2 * (4 * P - 1))) :
+private def outerSlice {P : ℕ} (w : BitString (2 * (4 * P - 1))) :
     BitString (4 * P) := fun i =>
-  if i.val < 2 * P then w ⟨i.val, by omega⟩
+  if i.val < 2 * P then w ⟨i.val, by have := i.isLt; omega⟩
   else w ⟨2 * (2 * P - 1) + i.val, by have := i.isLt; omega⟩
 
 /-- Splice updated center bits `mid` back into a `2 * (4 * P - 1)`-bit window `w`. -/
@@ -717,31 +572,33 @@ private def join1Win (P : ℕ) :
       else ⟨2 * (2 * P - 1) + 2 * P + (i.val - (2 * P + 2 * (2 * P - 1))), by have := i.isLt; omega⟩
     else ⟨0, by have := i.isLt; simp [Nat.eq_zero_of_not_pos hP] at this⟩
 
-private theorem eval_split1Win {P : ℕ} (hP : 0 < P) (w : BitString (2 * (4 * P - 1))) :
-    (split1Win P).eval interpretation w = Fin.append (midSlice w) (outerSlice hP w) := by
+private theorem eval_split1Win {P : ℕ} (w : BitString (2 * (4 * P - 1))) :
+    (split1Win P).eval interpretation w = Fin.append (midSlice w) (outerSlice w) := by
   funext i
+  have hP : 0 < P := by have := i.isLt; omega
   simp only [split1Win, Circuit.eval_wiring, Function.comp_apply, hP, ↓reduceDIte]
   by_cases h1 : i.val < 2 * (2 * P - 1)
-  · rw [dite_eq_left h1, append_apply_lt _ _ i h1]; rfl
-  · rw [dite_eq_right h1, append_apply_ge _ _ i h1]
+  · rw [dite_eq_left h1, BitString.append_apply_lt _ _ i h1]; rfl
+  · rw [dite_eq_right h1, BitString.append_apply_ge _ _ i h1]
     by_cases h2 : i.val < 2 * (2 * P - 1) + 2 * P
     · simp [h2, outerSlice, show i.val - 2 * (2 * P - 1) < 2 * P by omega]
     · simp only [h2, ↓reduceDIte, outerSlice, show ¬ (i.val - 2 * (2 * P - 1) < 2 * P) by omega,
         ↓reduceIte]
       exact congrArg w (Fin.ext (by dsimp; omega))
 
-private theorem eval_join1Win {P : ℕ} (hP : 0 < P) (mid : BitString (2 * (2 * P - 1)))
+private theorem eval_join1Win {P : ℕ} (mid : BitString (2 * (2 * P - 1)))
     (w : BitString (2 * (4 * P - 1))) :
-    (join1Win P).eval interpretation (Fin.append mid (outerSlice hP w)) = spliceWin mid w := by
+    (join1Win P).eval interpretation (Fin.append mid (outerSlice w)) = spliceWin mid w := by
   funext i
+  have hP : 0 < P := by have := i.isLt; omega
   simp only [join1Win, Circuit.eval_wiring, Function.comp_apply, hP, ↓reduceDIte, spliceWin]
   by_cases h1 : i.val < 2 * P
-  · rw [dite_eq_left h1, append_apply_ge mid _ _ (by dsimp; omega)]
+  · rw [dite_eq_left h1, BitString.append_apply_ge mid _ _ (by dsimp; omega)]
     simp [h1, outerSlice]
   · by_cases h2 : i.val < 2 * P + 2 * (2 * P - 1)
-    · rw [dite_eq_right h1, dite_eq_left h2, append_apply_lt mid _ _ (by dsimp; omega)]
+    · rw [dite_eq_right h1, dite_eq_left h2, BitString.append_apply_lt mid _ _ (by dsimp; omega)]
       simp [show 2 * P ≤ i.val ∧ i.val < 2 * P + 2 * (2 * P - 1) by omega]
-    · rw [dite_eq_right h1, dite_eq_right h2, append_apply_ge mid _ _ (by dsimp; omega)]
+    · rw [dite_eq_right h1, dite_eq_right h2, BitString.append_apply_ge mid _ _ (by dsimp; omega)]
       simp only [show ¬ (2 * P ≤ i.val ∧ i.val < 2 * P + 2 * (2 * P - 1)) by omega, ↓reduceDIte,
         outerSlice, show ¬ (2 * (2 * P - 1) + 2 * P + (i.val - (2 * P + 2 * (2 * P - 1))) -
           2 * (2 * P - 1) < 2 * P) by omega, ↓reduceIte]
@@ -752,18 +609,18 @@ private def epochPre (S H P E : ℕ) :
       (((S + H * (2 * (2 * P - 1))) + P * 2) + (H * (4 * P) + E)) :=
   let Nd := 2 * P - 1
   (perm4Circ (S + H * (2 * Nd)) (H * (4 * P)) (P * 2) E).comp
-    (parCirc ((assocLCirc S (H * (2 * Nd)) (H * (4 * P))).comp
-      (parCirc (Circuit.id signature S)
-        ((unzipBlocksCirc H (2 * Nd) (4 * P)).comp ((split1Win P).replicate H))))
+    (((assocLCirc S (H * (2 * Nd)) (H * (4 * P))).comp
+      ((Circuit.id signature S).parallel
+        ((unzipBlocksCirc H (2 * Nd) (4 * P)).comp ((split1Win P).replicate H)))).parallel
       (Circuit.id signature (P * 2 + E)))
 
 private def epochPost (S H P L E : ℕ) :
     Circuit signature (((S + H * (2 * (2 * P - 1))) + H * L) + (H * (4 * P) + E))
       ((S + H * (2 * (4 * P - 1))) + (H * L + E)) :=
   let Nd := 2 * P - 1
-  (parCirc ((parCirc (Circuit.id signature S)
+  (((((Circuit.id signature S).parallel
     (((join1Win P).replicate H).comp (zipBlocksCirc H (2 * Nd) (4 * P)))).comp
-      (assocRCirc S (H * (2 * Nd)) (H * (4 * P))))
+      (assocRCirc S (H * (2 * Nd)) (H * (4 * P))))).parallel
     (Circuit.id signature (H * L + E))).comp
     (perm4Circ (S + H * (2 * Nd)) (H * L) (H * (4 * P)) E)
 
@@ -773,16 +630,16 @@ private def runEpoch (S H P L E : ℕ)
     Circuit signature ((S + H * (2 * (4 * P - 1))) + (P * 2 + E))
       ((S + H * (2 * (4 * P - 1))) + (H * L + E)) :=
   (epochPost S H P L E).comp
-    ((parCirc prev (Circuit.id signature (H * (4 * P) + E))).comp (epochPre S H P E))
+    ((prev.parallel (Circuit.id signature (H * (4 * P) + E))).comp (epochPre S H P E))
 
 private theorem size_runEpoch (S H P L E : ℕ)
     (prev : Circuit signature ((S + H * (2 * (2 * P - 1))) + P * 2)
       ((S + H * (2 * (2 * P - 1))) + H * L)) :
     (runEpoch S H P L E prev).size = prev.size := by
-  simp [runEpoch, epochPre, epochPost, size_parCirc, perm4Circ, assocLCirc, assocRCirc, split1Win,
+  simp [runEpoch, epochPre, epochPost, perm4Circ, assocLCirc, assocRCirc, split1Win,
     join1Win, zipBlocksCirc, unzipBlocksCirc]
 
-private theorem eval_runEpoch {S H P L E : ℕ} (hP : 0 < P)
+private theorem eval_runEpoch {S H P L E : ℕ}
     (prev : Circuit signature ((S + H * (2 * (2 * P - 1))) + P * 2)
       ((S + H * (2 * (2 * P - 1))) + H * L))
     (st st' : BitString S) (w : Fin H → BitString (2 * (4 * P - 1)))
@@ -795,28 +652,29 @@ private theorem eval_runEpoch {S H P L E : ℕ} (hP : 0 < P)
       (Fin.append (Fin.append st (BitString.blocksEquiv.symm w)) (Fin.append s extra)) =
       Fin.append (Fin.append st' (BitString.blocksEquiv.symm fun t => spliceWin (mid' t) (w t)))
         (Fin.append u extra) := by
-  simp only [runEpoch, epochPre, epochPost, Circuit.eval_comp, eval_parCirc, Circuit.eval_wiring,
-    Function.comp_id, eval_replicate_blocks, eval_split1Win hP, eval_unzipBlocksCirc,
-    eval_assocLCirc, eval_perm4Circ, hprev, eval_assocRCirc, eval_zipBlocksCirc, eval_join1Win hP]
+  simp only [runEpoch, epochPre, epochPost, Circuit.eval_comp, eval_parallel_append,
+    Circuit.eval_wiring, Function.comp_id, eval_replicate_blocks, eval_split1Win,
+    eval_unzipBlocksCirc, eval_assocLCirc, eval_perm4Circ, hprev, eval_assocRCirc,
+    eval_zipBlocksCirc, eval_join1Win]
 
 private def rotWinH (S H N L E cShift : ℕ) (fwd : Bool) :
     Circuit signature ((S + H * (2 * N)) + (H * L + E)) ((S + H * (2 * N)) + (H * L + E)) :=
   let rotCore : Circuit signature (H * (2 * N) + H * L) (H * (2 * N)) :=
     ((rot1Circ N L fwd).replicate H).comp
       ((zipBlocksCirc H (2 * N) L).comp
-        (parCirc ((shift1Win N cShift).replicate H) (Circuit.id signature (H * L))))
+        (((shift1Win N cShift).replicate H).parallel (Circuit.id signature (H * L))))
   let dupU : Circuit signature (H * (2 * N) + H * L) (H * (2 * N) + H * L) :=
     rotCore.append (Circuit.wiring signature (Fin.natAdd (H * (2 * N))))
   (assocLCirc S (H * (2 * N)) (H * L + E)).comp
-    ((parCirc (Circuit.id signature S)
+    (((Circuit.id signature S).parallel
       ((assocRCirc (H * (2 * N)) (H * L) E).comp
-        ((parCirc dupU (Circuit.id signature E)).comp
+        ((dupU.parallel (Circuit.id signature E)).comp
           (assocLCirc (H * (2 * N)) (H * L) E)))).comp
       (assocRCirc S (H * (2 * N)) (H * L + E)))
 
 private theorem size_rotWinH (S H N L E cShift : ℕ) (fwd : Bool) :
     (rotWinH S H N L E cShift fwd).size = H * (L * (3 * (2 * N) + 1)) := by
-  simp [rotWinH, size_parCirc, size_rot1Circ, shift1Win, zipBlocksCirc, assocLCirc, assocRCirc]
+  simp [rotWinH, size_rot1Circ, shift1Win, zipBlocksCirc, assocLCirc, assocRCirc]
 
 private theorem eval_rotWinH {S H N L E cShift : ℕ} (fwd : Bool)
     (st : BitString S) (w : Fin H → BitString (2 * N)) (u : Fin H → Fin (2 ^ L))
@@ -837,7 +695,7 @@ private theorem eval_rotWinH {S H N L E cShift : ℕ} (fwd : Bool)
         omega
       simp [shift1Win, hN, rotWin]
   have hdup : ((((rot1Circ N L fwd).replicate H).comp ((zipBlocksCirc H (2 * N) L).comp
-      (parCirc ((shift1Win N cShift).replicate H) (Circuit.id signature (H * L))))).append
+      (((shift1Win N cShift).replicate H).parallel (Circuit.id signature (H * L))))).append
       (Circuit.wiring signature (Fin.natAdd (H * (2 * N))))).eval interpretation
       (Fin.append (BitString.blocksEquiv.symm w)
         (BitString.blocksEquiv.symm fun t => (BitString.equivFin L).symm (u t))) =
@@ -851,16 +709,16 @@ private theorem eval_rotWinH {S H N L E cShift : ℕ} (fwd : Bool)
         BitString.blocksEquiv.symm fun t => (BitString.equivFin L).symm (u t) :=
       funext fun j => Fin.append_right _ _ j
     rw [hr]
-    simp only [Circuit.eval_comp, eval_parCirc, Circuit.eval_wiring, Function.comp_id,
+    simp only [Circuit.eval_comp, eval_parallel_append, Circuit.eval_wiring, Function.comp_id,
       eval_replicate_blocks, hsh, eval_zipBlocksCirc, eval_rot1Circ fwd,
       Equiv.apply_symm_apply, rotWin_comp]
-  simp only [rotWinH, Circuit.eval_comp, eval_assocRCirc, eval_parCirc, Circuit.eval_wiring,
-    Function.comp_id, eval_assocLCirc, hdup]
+  simp only [rotWinH, Circuit.eval_comp, eval_assocRCirc, eval_parallel_append,
+    Circuit.eval_wiring, Function.comp_id, eval_assocLCirc, hdup]
 
 private def addWinH (S H N L : ℕ) :
     Circuit signature ((S + H * (2 * N)) + (H * L + H * L))
       ((S + H * (2 * N)) + H * (L + 1)) :=
-  parCirc (Circuit.id signature (S + H * (2 * N)))
+  (Circuit.id signature (S + H * (2 * N))).parallel
     (((add1Circ L).replicate H).comp (zipBlocksCirc H L L))
 
 private theorem eval_addWinH {S H N L : ℕ} (p : BitString (S + H * (2 * N)))
@@ -872,8 +730,9 @@ private theorem eval_addWinH {S H N L : ℕ} (p : BitString (S + H * (2 * N)))
       Fin.append p (BitString.blocksEquiv.symm fun t =>
         (BitString.equivFin (L + 1)).symm ⟨(u₀ t).val + (u₁ t).val, by
           linarith [(u₀ t).isLt, (u₁ t).isLt, pow_succ' 2 L]⟩) := by
-  simp only [addWinH, eval_parCirc, Circuit.eval_wiring, Function.comp_id, Circuit.eval_comp,
-    eval_zipBlocksCirc, eval_replicate_blocks, eval_add1Circ, Equiv.apply_symm_apply]
+  simp only [addWinH, eval_parallel_append, Circuit.eval_wiring, Function.comp_id,
+    Circuit.eval_comp, eval_zipBlocksCirc, eval_replicate_blocks, eval_add1Circ,
+    Equiv.apply_symm_apply]
 
 /-- Constructive five-stage binary-window doubling step: lifts a `P`-step simulator on
 `(2 * P - 1)`-cell windows to a `2 * P`-step simulator on `(4 * P - 1)`-cell windows. -/
@@ -885,9 +744,9 @@ def simStepAux (S H P L : ℕ)
   let N := 4 * P - 1
   let s1 := runEpoch S H P L (P * 2) prev
   let s2 := rotWinH S H N L (P * 2) (N - P) true
-  let s2b := parCirc (Circuit.id signature (S + H * (2 * N))) (swapCirc (H * L) (P * 2))
+  let s2b := (Circuit.id signature (S + H * (2 * N))).parallel (swapCirc (H * L) (P * 2))
   let s3 := runEpoch S H P L (H * L) prev
-  let s3b := parCirc (Circuit.id signature (S + H * (2 * N))) (swapCirc (H * L) (H * L))
+  let s3b := (Circuit.id signature (S + H * (2 * N))).parallel (swapCirc (H * L) (H * L))
   let s4 := rotWinH S H N L (H * L) P false
   (addWinH S H N L).comp (s4.comp (s3b.comp (s3.comp (s2b.comp (s2.comp s1)))))
 
@@ -899,7 +758,7 @@ theorem size_simStepAux_le (S H P L : ℕ)
       2 * prev.size + 48 * H * L * P + 23 * H * (L + 1) ^ 2 := by
   have hsz : (simStepAux S H P L prev).size =
       2 * prev.size + 2 * (H * (L * (3 * (2 * (4 * P - 1)) + 1))) + H * (add1Circ L).size := by
-    simp [simStepAux, size_runEpoch, size_rotWinH, addWinH, size_parCirc, zipBlocksCirc, swapCirc]
+    simp [simStepAux, size_runEpoch, size_rotWinH, addWinH, zipBlocksCirc, swapCirc]
     ring
   rw [hsz]
   have hrot : 2 * (H * (L * (3 * (2 * (4 * P - 1)) + 1))) ≤
@@ -917,7 +776,7 @@ theorem size_simStepAux_le (S H P L : ℕ)
   linarith
 
 /-- Exact semantic evaluation of `simStepAux` across all five stages. -/
-theorem eval_simStepAux {S H P L : ℕ} (hP : 0 < P)
+theorem eval_simStepAux {S H P L : ℕ}
     (prev : Circuit signature ((S + H * (2 * (2 * P - 1))) + P * 2)
       ((S + H * (2 * (2 * P - 1))) + H * L))
     (st₀ st₁ st₂ : BitString S) (w₀ : Fin H → BitString (2 * (4 * P - 1)))
@@ -945,9 +804,9 @@ theorem eval_simStepAux {S H P L : ℕ} (hP : 0 < P)
             linarith [(u₀ t).isLt, (u₁ t).isLt, pow_succ' 2 L]⟩) := by
   unfold simStepAux
   simp only [Circuit.eval_comp]
-  rw [eval_runEpoch hP prev st₀ st₁ w₀ mid₁ s₀ _ s₁ hprev₀,
-    eval_rotWinH true st₁ _ u₀ s₁, eval_parCirc, Circuit.eval_wiring, Function.comp_id,
-    eval_swapCirc, eval_runEpoch hP prev st₁ st₂ _ mid₂ s₁ _ _ hprev₁, eval_parCirc,
+  rw [eval_runEpoch prev st₀ st₁ w₀ mid₁ s₀ _ s₁ hprev₀,
+    eval_rotWinH true st₁ _ u₀ s₁, eval_parallel_append, Circuit.eval_wiring, Function.comp_id,
+    eval_swapCirc, eval_runEpoch prev st₁ st₂ _ mid₂ s₁ _ _ hprev₁, eval_parallel_append,
     Circuit.eval_wiring, Function.comp_id, eval_swapCirc, eval_rotWinH false st₂ _ u₀ _,
     eval_addWinH _ u₀ u₁]
 
@@ -1054,10 +913,10 @@ private theorem computableInPolyTime_rot1Layer_code (fwd : Bool) :
   let encQ := encProd (encProd encUnary encUnary) encUnary
   let Q := (ℕ × ℕ) × ℕ
   have hN : ComputableInPolyTime (fun q : Q => q.1.1) encQ encUnary := by polytime
+  have h2N : ComputableInPolyTime (fun q : Q => 2 * q.1.1) encQ encUnary := by polytime
   have hL : ComputableInPolyTime (fun q : Q => q.1.2) encQ encUnary := by polytime
-  have hNb := unary_to_binary.comp hN
   have hb : ComputableInPolyTime (fun q : Q => q.2) encQ encUnary := by polytime
-  have hbb := unary_to_binary.comp hb
+  have hNb := unary_to_binary.comp hN
   have h2b := binary_two_pow.comp hb
   have hWB := unary_to_binary.comp (by polytime :
     ComputableInPolyTime (fun q : Q => 2 * q.1.1 + q.1.2) encQ encUnary)
@@ -1066,18 +925,15 @@ private theorem computableInPolyTime_rot1Layer_code (fwd : Bool) :
     polytime
   have hwinIn : ComputableCircuitCode (σ := signature)
       (fun q : Q => wiring signature (Fin.castAdd q.1.2 : Fin (2 * q.1.1) → _)) encQ encOp :=
-    computableCircuitCode_wiring (by polytime)
-      (withFinUnary_val_bin (enc := encQ) (fun q : Q => 2 * q.1.1))
+    computableCircuitCode_wiring h2N (withFinUnary_val_bin (enc := encQ) (fun q : Q => 2 * q.1.1))
   have hrotIn := computableCircuitCode_comp hWB (computableCircuitCode_shift1Win hN hsh) hwinIn
   have hbody := computableInPolyTime_compCode hWB
-    (computableCircuitCode_muxCircuit (by polytime :
-      ComputableInPolyTime (fun q : Q => 2 * q.1.1) encQ encUnary)).computableInPolyTime
+    (computableCircuitCode_muxCircuit h2N).computableInPolyTime
     (computableInPolyTime_appendCode hWB (by polytime : ComputableInPolyTime
       (fun q : Q => (([], [2 * q.1.1 + q.2]) : List (Op × List ℕ) × List ℕ)) encQ encCode)
       (computableCircuitCode_append hWB hrotIn hwinIn).computableInPolyTime)
   have hthen := computableInPolyTime_appendCode hWB hbody
-    (computableCircuitCode_natAdd (by polytime :
-      ComputableInPolyTime (fun q : Q => 2 * q.1.1) encQ encUnary) hL).computableInPolyTime
+    (computableCircuitCode_natAdd h2N hL).computableInPolyTime
   refine ((by polytime : ComputableInPolyTime (fun q : Q => decide (q.2 < q.1.2)) encQ encBool).ite
     hthen (computableCircuitCode_id (σ := signature) (n := fun q : Q => 2 * q.1.1 + q.1.2)
       (by polytime)).computableInPolyTime).of_enc_eq fun q => congrArg encCode <| by
@@ -1127,32 +983,26 @@ private theorem computableCircuitCode_rotWinH {α : Type} {enc : α ↪ List Boo
   have hAB := unary_to_binary.comp hA
   have hWB := unary_to_binary.comp (by polytime :
     ComputableInPolyTime (fun a => (S + H * (2 * N a)) + (H * L a + E a)) enc encUnary)
-  have hdup : ComputableCircuitCode (fun a =>
-      (((rot1Circ (N a) (L a) fwd).replicate H).comp
-        ((zipBlocksCirc H (2 * N a) (L a)).comp
-          (parCirc ((shift1Win (N a) (cShift a)).replicate H)
-            (Circuit.id signature (H * L a))))).append
-        (wiring signature (Fin.natAdd (H * (2 * N a))))) enc encOp :=
-    computableCircuitCode_append hAB
-      (computableCircuitCode_comp hAB
-        (computableCircuitCode_replicate (by polytime) (.const H)
-          (computableCircuitCode_of_computableInPolyTime
-            ((computableInPolyTime_rot1Circ_code fwd).comp (hN.prod hL))))
-        (computableCircuitCode_comp hAB (computableCircuitCode_zipBlocks H (by polytime) hL)
-          (computableCircuitCode_parCirc (by polytime) (by polytime)
-            (computableCircuitCode_replicate (by polytime) (.const H)
-              (computableCircuitCode_shift1Win hN hc)) (computableCircuitCode_id (by polytime)))))
-      (computableCircuitCode_natAdd (by polytime) (by polytime))
+  have hdup := computableCircuitCode_append hAB
+    (computableCircuitCode_comp hAB
+      (computableCircuitCode_replicate (by polytime) (.const H)
+        (computableCircuitCode_of_computableInPolyTime
+          ((computableInPolyTime_rot1Circ_code fwd).comp (hN.prod hL))))
+      (computableCircuitCode_comp hAB (computableCircuitCode_zipBlocks H (by polytime) hL)
+        (computableCircuitCode_parallel (by polytime) (by polytime)
+          (computableCircuitCode_replicate (by polytime) (.const H)
+            (computableCircuitCode_shift1Win hN hc)) (computableCircuitCode_id (by polytime)))))
+    (computableCircuitCode_natAdd (by polytime) (by polytime))
   have hMidB := unary_to_binary.comp (by polytime :
     ComputableInPolyTime (fun a => H * (2 * N a) + (H * L a + E a)) enc encUnary)
   exact computableCircuitCode_comp hWB
     (computableCircuitCode_assocL (.const S) (by polytime) (by polytime))
-    (computableCircuitCode_comp hWB (computableCircuitCode_parCirc (.const S) (by polytime)
+    (computableCircuitCode_comp hWB (computableCircuitCode_parallel (.const S) (by polytime)
         (computableCircuitCode_id (.const S))
         (computableCircuitCode_comp hMidB
           (computableCircuitCode_assocR (by polytime) (by polytime) hE)
           (computableCircuitCode_comp hMidB
-            (computableCircuitCode_parCirc hA hE hdup (computableCircuitCode_id hE))
+            (computableCircuitCode_parallel hA hE hdup (computableCircuitCode_id hE))
             (computableCircuitCode_assocL (by polytime) (by polytime) hE))))
       (computableCircuitCode_assocR (.const S) (by polytime) (by polytime)))
 
@@ -1175,12 +1025,8 @@ private def runEpochCode (S H P L E : ℕ)
     (prevCode : List (Op × List ℕ) × List ℕ) : List (Op × List ℕ) × List ℕ :=
   let Nd := 2 * P - 1
   let wIn := (S + H * (2 * (4 * P - 1))) + (P * 2 + E)
-  let midIn := ((S + H * (2 * Nd)) + P * 2) + (H * (4 * P) + E)
-  let parMid := Circuit.appendCode midIn
-    (Circuit.compCode midIn prevCode
-      (Circuit.wiring signature (@Fin.castAdd ((S + H * (2 * Nd)) + P * 2) (H * (4 * P) + E))).code)
-    (Circuit.compCode midIn (Circuit.id signature (H * (4 * P) + E)).code
-      (Circuit.wiring signature (@Fin.natAdd (H * (4 * P) + E) ((S + H * (2 * Nd)) + P * 2))).code)
+  let parMid := parallelCode ((S + H * (2 * Nd)) + P * 2) (H * (4 * P) + E)
+    prevCode (Circuit.id signature (H * (4 * P) + E)).code
   Circuit.compCode wIn (epochPost S H P L E).code
     (Circuit.compCode wIn parMid (epochPre S H P E).code)
 
@@ -1213,10 +1059,10 @@ private theorem computableInPolyTime_epochPre {α : Type} {enc : α ↪ List Boo
     ComputableInPolyTime (fun a => (epochPre S H (P a) (E a)).code) enc encCode :=
   (computableCircuitCode_comp (unary_to_binary.comp (by polytime))
     (computableCircuitCode_perm4 (by polytime) (by polytime) (by polytime) hE)
-    (computableCircuitCode_parCirc (by polytime) (by polytime)
+    (computableCircuitCode_parallel (by polytime) (by polytime)
       (computableCircuitCode_comp (unary_to_binary.comp (by polytime))
         (computableCircuitCode_assocL (.const S) (by polytime) (by polytime))
-        (computableCircuitCode_parCirc (.const S) (by polytime)
+        (computableCircuitCode_parallel (.const S) (by polytime)
           (computableCircuitCode_id (.const S))
           (computableCircuitCode_comp (unary_to_binary.comp (by polytime))
             (computableCircuitCode_unzipBlocks H (by polytime) (by polytime))
@@ -1230,9 +1076,9 @@ private theorem computableInPolyTime_epochPost {α : Type} {enc : α ↪ List Bo
     (hL : ComputableInPolyTime L enc encUnary) (hE : ComputableInPolyTime E enc encUnary) :
     ComputableInPolyTime (fun a => (epochPost S H (P a) (L a) (E a)).code) enc encCode :=
   (computableCircuitCode_comp (unary_to_binary.comp (by polytime))
-    (computableCircuitCode_parCirc (by polytime) (by polytime)
+    (computableCircuitCode_parallel (by polytime) (by polytime)
       (computableCircuitCode_comp (unary_to_binary.comp (by polytime))
-        (computableCircuitCode_parCirc (.const S) (by polytime)
+        (computableCircuitCode_parallel (.const S) (by polytime)
           (computableCircuitCode_id (.const S))
           (computableCircuitCode_comp (unary_to_binary.comp (by polytime))
             (computableCircuitCode_replicate (by polytime) (.const H)
@@ -1251,23 +1097,14 @@ private theorem computableInPolyTime_runEpochCode {α : Type} {enc : α ↪ List
   unfold runEpochCode
   have hWinB := unary_to_binary.comp (by polytime :
     ComputableInPolyTime (fun a => (S + H * (2 * (4 * P a - 1))) + (P a * 2 + E a)) enc encUnary)
-  have hMidB := unary_to_binary.comp (by polytime :
-    ComputableInPolyTime (fun a =>
-      ((S + H * (2 * (2 * P a - 1))) + P a * 2) + (H * (4 * P a) + E a)) enc encUnary)
-  have hparMid := computableInPolyTime_appendCode hMidB
-    (computableInPolyTime_compCode hMidB hpc
-      (computableCircuitCode_wiring (σ := signature) (encOp := encOp)
-        (sel := fun a =>
-          @Fin.castAdd ((S + H * (2 * (2 * P a - 1))) + P a * 2) (H * (4 * P a) + E a))
-        (by polytime) (withFinUnary_val_bin (enc := enc)
-          (fun a => (S + H * (2 * (2 * P a - 1))) + P a * 2))).computableInPolyTime)
-    (computableInPolyTime_compCode hMidB
-      (computableCircuitCode_id (σ := signature) (encOp := encOp)
-        (n := fun a => H * (4 * P a) + E a) (by polytime)).computableInPolyTime
-      (computableCircuitCode_natAdd (by polytime :
-        ComputableInPolyTime (fun a => (S + H * (2 * (2 * P a - 1))) + P a * 2) enc encUnary)
-        (by polytime : ComputableInPolyTime (fun a => H * (4 * P a) + E a) enc encUnary)
-        ).computableInPolyTime)
+  have hparMid := computableInPolyTime_parallelCode
+    (unary_to_binary.comp (by polytime :
+      ComputableInPolyTime (fun a => (S + H * (2 * (2 * P a - 1))) + P a * 2) enc encUnary))
+    (unary_to_binary.comp (by polytime :
+      ComputableInPolyTime (fun a => H * (4 * P a) + E a) enc encUnary))
+    hpc
+    (computableCircuitCode_id (σ := signature) (encOp := encOp)
+      (n := fun a => H * (4 * P a) + E a) (by polytime)).computableInPolyTime
   exact computableInPolyTime_compCode hWinB (computableInPolyTime_epochPost S H hP hL hE)
     (computableInPolyTime_compCode hWinB hparMid (computableInPolyTime_epochPre S H hP hE))
 
@@ -1278,9 +1115,9 @@ def simStepCode (S H P L : ℕ) (prevCode : List (Op × List ℕ) × List ℕ) :
   let wIn := (S + H * (2 * N)) + (P * 2 + P * 2)
   let s1 := runEpochCode S H P L (P * 2) prevCode
   let s2 := (rotWinH S H N L (P * 2) (N - P) true).code
-  let s2b := (parCirc (Circuit.id signature (S + H * (2 * N))) (swapCirc (H * L) (P * 2))).code
+  let s2b := ((Circuit.id signature (S + H * (2 * N))).parallel (swapCirc (H * L) (P * 2))).code
   let s3 := runEpochCode S H P L (H * L) prevCode
-  let s3b := (parCirc (Circuit.id signature (S + H * (2 * N))) (swapCirc (H * L) (H * L))).code
+  let s3b := ((Circuit.id signature (S + H * (2 * N))).parallel (swapCirc (H * L) (H * L))).code
   let s4 := (rotWinH S H N L (H * L) P false).code
   Circuit.compCode wIn (addWinH S H N L).code (Circuit.compCode wIn s4 (Circuit.compCode wIn s3b
     (Circuit.compCode wIn s3 (Circuit.compCode wIn s2b (Circuit.compCode wIn s2 s1)))))
@@ -1290,8 +1127,7 @@ theorem code_simStepAux (S H P L : ℕ)
     (prev : Circuit signature ((S + H * (2 * (2 * P - 1))) + P * 2)
       ((S + H * (2 * (2 * P - 1))) + H * L)) :
     (simStepAux S H P L prev).code = simStepCode S H P L prev.code := by
-  simp [simStepAux, simStepCode, runEpoch, runEpochCode, parCirc, Circuit.code_comp,
-    Circuit.code_append]
+  simp only [simStepAux, simStepCode, runEpoch, runEpochCode, Circuit.code_comp, parallelCode_code]
 
 /-- Uniform polynomial-time code generation for `simStepCode`. -/
 theorem computableInPolyTime_simStepCode (S H : ℕ) :
@@ -1315,17 +1151,17 @@ theorem computableInPolyTime_simStepCode (S H : ℕ) :
   let c {f g} := Circuit.computableInPolyTime_compCode (encOp := encOp) (c := f) (d := g) hWinB
   have hs5 : ComputableInPolyTime (fun q : (ℕ × ℕ) × (List (Op × List ℕ) × List ℕ) =>
       (addWinH S H (4 * q.1.1 - 1) q.1.2).code) encQ encCode :=
-    (computableCircuitCode_parCirc hSW (by polytime) (Circuit.computableCircuitCode_id hSW)
+    (computableCircuitCode_parallel hSW (by polytime) (Circuit.computableCircuitCode_id hSW)
       (Circuit.computableCircuitCode_comp (ComputableInPolyTime.unary_to_binary.comp (by polytime))
         (Circuit.computableCircuitCode_replicate (by polytime) (.const H)
           (computableCircuitCode_add1Circ hL))
         (computableCircuitCode_zipBlocks H hL hL))).computableInPolyTime
   exact c hs5 (c (computableCircuitCode_rotWinH S H false hNu hL hHL
       (ComputableInPolyTime.unary_to_binary.comp hP)).computableInPolyTime
-    (c (computableCircuitCode_parCirc hSW (by polytime) (Circuit.computableCircuitCode_id hSW)
+    (c (computableCircuitCode_parallel hSW (by polytime) (Circuit.computableCircuitCode_id hSW)
         (computableCircuitCode_swapCirc hHL hHL)).computableInPolyTime
       (c (computableInPolyTime_runEpochCode S H hP hL hHL hC)
-        (c (computableCircuitCode_parCirc hSW (by polytime) (Circuit.computableCircuitCode_id hSW)
+        (c (computableCircuitCode_parallel hSW (by polytime) (Circuit.computableCircuitCode_id hSW)
             (computableCircuitCode_swapCirc hHL hP2)).computableInPolyTime
           (c (computableCircuitCode_rotWinH S H true hNu hL hP2
               (ComputableInPolyTime.unary_to_binary.comp (by polytime :
