@@ -165,12 +165,10 @@ end Nat
 namespace Cslib.ForMathlib.Nat
 
 /-- For `k ≥ 4`, `2 ^ k ≤ k!`. -/
-theorem two_pow_le_factorial {k : ℕ} (hk : 4 ≤ k) : 2 ^ k ≤ k.factorial := by
-  induction k, hk using Nat.le_induction with
-  | base => decide
-  | succ k _ ih =>
-    rw [pow_succ, Nat.factorial_succ]
-    calc 2 ^ k * 2 ≤ k.factorial * (k + 1) := Nat.mul_le_mul ih (by omega)
-      _ = (k + 1) * k.factorial := Nat.mul_comm _ _
+theorem two_pow_le_factorial {k : ℕ} (hk : 4 ≤ k) : 2 ^ k ≤ k.factorial :=
+  calc 2 ^ k = 2 ^ 4 * 2 ^ (k - 4) := by rw [← Nat.pow_add, Nat.add_sub_of_le hk]
+    _ ≤ Nat.factorial 4 * 4 ^ (k - 4) :=
+      Nat.mul_le_mul (by decide) (Nat.pow_le_pow_left (by decide) _)
+    _ ≤ k.factorial := Nat.factorial_mul_pow_sub_le_factorial hk
 
 end Cslib.ForMathlib.Nat

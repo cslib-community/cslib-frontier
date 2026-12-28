@@ -127,11 +127,8 @@ namespace Cslib.ForMathlib.Nat
 
 /-- Doubling and adding one increases `Nat.log 2` by at most one. -/
 theorem log_two_mul_add_one_le (x : ℕ) : Nat.log 2 (2 * x + 1) ≤ Nat.log 2 x + 1 := by
-  have h1 : x < 2 ^ (Nat.log 2 x + 1) := Nat.lt_pow_succ_log_self one_lt_two x
-  have h2 : 2 * x + 1 < 2 ^ (Nat.log 2 x + 2) := by
-    rw [pow_succ]
-    omega
-  have hlt : Nat.log 2 (2 * x + 1) < Nat.log 2 x + 2 := Nat.log_lt_of_lt_pow (by omega) h2
+  have h := Nat.log_div_base 2 (2 * x + 1)
+  rw [show (2 * x + 1) / 2 = x by omega] at h
   omega
 
 /-- Halving a positive number decreases `Nat.log 2` by at least one. -/
