@@ -13,10 +13,10 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Kind | Total | Not reusable | Not reusable % | Formalizable | Covered | Source corrected | Partial | Source issue | Not located | Covered / Formalizable % | Covered / Total % |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Definition | 150 | 14 | 9.3% | 136 | 93 | 0 | 23 | 0 | 20 | **68.4%** | 62.0% |
-| Theorem | 309 | 9 | 2.9% | 300 | 166 | 5 | 51 | 0 | 78 | **57.0%** | 55.3% |
+| Theorem | 309 | 9 | 2.9% | 300 | 168 | 5 | 51 | 0 | 76 | **57.7%** | 56.0% |
 | Lemma | 142 | 76 | 53.5% | 66 | 40 | 0 | 10 | 0 | 16 | **60.6%** | 28.2% |
-| Exercise | 440 | 115 | 26.1% | 325 | 122 | 4 | 26 | 0 | 173 | **38.8%** | 28.6% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **421** | **9** | **110** | **0** | **287** | **52.0%** | **41.3%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 123 | 4 | 26 | 0 | 172 | **39.1%** | 28.9% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **424** | **9** | **110** | **0** | **284** | **52.4%** | **41.6%** |
 
 ### Rationale for non-reusable items
 
@@ -35,7 +35,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 83 | 0 | 13 | 10 | **78.3%** |
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | **100.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 44 | 2 | 0 | 0 | **100.0%** |
-| Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 36 | 1 | 1 | 29 | **55.2%** |
+| Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 39 | 1 | 1 | 26 | **59.7%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 21 | 1 | 9 | 46 | **28.6%** |
 | Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 19 | 1 | 15 | 29 | **31.2%** |
 | Chapter 8 | Generalized domains | 121 | 31 (25.6%) | 90 | 12 | 0 | 30 | 48 | **13.3%** |
@@ -404,7 +404,7 @@ Audited 57 items (46 formalizable, 11 not reusable): **46 covered** (100.0% of f
 
 ## Chapter 5: Majority and threshold functions
 
-Audited 90 items (67 formalizable, 23 not reusable): **37 covered** (55.2% of formalizable; 36 direct, 1 source corrected), 1 partial, 29 not located.
+Audited 90 items (67 formalizable, 23 not reusable): **40 covered** (59.7% of formalizable; 39 direct, 1 source corrected), 1 partial, 26 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -419,8 +419,8 @@ Audited 90 items (67 formalizable, 23 not reusable): **37 covered** (55.2% of fo
 | 5.9, Theorem 5.9 (Gotsman-Linial: degree-k PTF has W^{≤k}[f] ≥ e^{-2k}) | Theorem | 116 | **Covered.** `Cslib.BitString.IsPTF.exp_neg_two_mul_le_sum_fourierCoeff_sq` in [PolynomialThresholdWeight.lean](../CslibFrontier/Foundations/BooleanAnalysis/PolynomialThresholdWeight.lean). |
 | 5.10, Theorem 5.10 (PTF over family F has ∑_{S ∈ F} abs(f̂(S)) ≥ 1) | Theorem | 116 | **Covered.** `Cslib.BitString.one_le_sum_abs_fourierCoeff_of_nonneg_mul` and `Cslib.BitString.IsPTFOn.one_le_sum_abs_fourierCoeff` in [PolynomialThreshold.lean](../CslibFrontier/Foundations/BooleanAnalysis/PolynomialThreshold.lean). |
 | 5.11, Corollary 5.11 (Inner product PTF sparsity is at least 2^n) | Theorem | 117 | **Covered.** `Cslib.BitString.two_pow_le_card_dotProduct_fstBits_sndBits_of_nonneg_mul` and `Cslib.BitString.IsPTFOn.two_pow_le_card_dotProduct_fstBits_sndBits` in [InnerProductPTF.lean](../CslibFrontier/Foundations/BooleanAnalysis/InnerProductPTF.lean) (registered `odonnell-inner-product-ptf-sparsity`; notes implicit `p ≠ 0` hypothesis for `n = 0`). |
-| 5.12, Theorem 5.12 (Sparse L^∞ polynomial approximation from spectral 1-norm) | Theorem | 117 | **Not located.** Probabilistic sparse polynomial approximation (`s ≥ 4 n ‖f̂‖_1^2 / δ^2`) is not located. |
-| 5.13, Corollary 5.13 (Majority-of-parities PTF representation) | Theorem | 117 | **Not located.** Representation as a majority of `ceil(4 n ‖f̂‖_1^2)` parities is not located. |
+| 5.12, Theorem 5.12 (Sparse L^∞ polynomial approximation from spectral 1-norm) | Theorem | 117 | **Covered.** `Cslib.BitString.exists_sparse_approx_of_sum_abs_fourierCoeff` in [SparseApproximation.lean](../CslibFrontier/Probability/BitString/SparseApproximation.lean) gives strict uniform error below `δ > 0` with at most `s` nonzero coefficients for every real function (including zero) of Fourier one-norm `A` and every `s ≥ 4nA²/δ²`, for positive dimension. |
+| 5.13, Corollary 5.13 (Majority-of-parities PTF representation) | Theorem | 117 | **Covered.** `Cslib.BitString.exists_majority_parityOn` in [SparseApproximation.lean](../CslibFrontier/Probability/BitString/SparseApproximation.lean) represents each Boolean function on `n ≥ 1` bits with sign Fourier one-norm `A` as a majority of exactly `⌈4nA²⌉` signed parities, with a strict PTF on at most that many distinct characters. |
 | 5.14, Notation 5.14 (Standard Gaussian pdf φ, cdf Φ, complementary cdf) | Definition | 118 | **Not reusable.** Standard notation shorthand for Mathlib `gaussianPDFReal 0 1` and `cdf (gaussianReal 0 1)`. |
 | 5 §5.2 (Berry-Esseen preview), Berry–Esseen (Central Limit) Theorem (preview statement) | Theorem | 119 | **Not reusable.** Forward preview of the Berry–Esseen Theorem, which is proved and tracked in Chapter 11 (§11.5, p. 350); excluded here to avoid double-counting. Equation (5.4) is covered separately as `Cslib.BitString.tendsto_expect_abs_inv_sqrt_mul_sum_signVal` in [CentralLimit.lean](../CslibFrontier/Foundations/BooleanAnalysis/CentralLimit.lean) (registered `odonnell-normalized-sign-sum-mean-absolute-limit`). |
 | 5.15, Remark 5.15 (Third-moment simplification for bounded summands) | Lemma | 119 | **Not reusable.** One-line algebraic bound `∑ E[abs(X_i)^3] ≤ ε ∑ E[X_i^2] = ε` when `abs(X_i) ≤ ε` a.s.; expository remark. |
@@ -465,7 +465,7 @@ Audited 90 items (67 formalizable, 23 not reusable): **37 covered** (55.2% of fo
 | Ex. 5.10, Only parity and its negation require PTF degree n | Exercise | 135 | **Covered.** [ParityPTF.lean](../CslibFrontier/Foundations/BooleanAnalysis/ParityPTF.lean) proves (a) via `Cslib.BitString.isPTF_parity_iff` and `le_of_nonneg_mul_parity`. For (b), `isPTF_card_sub_one_of_ne_parity` drops the full-set character when the function differs from both parity and its negation. |
 | Ex. 5.11, Degree-k PTF with W^{≤k}[f] < 2^{1-k} | Exercise | 135 | **Not located.** Upper-bound witness on `W^{≤k}` for Theorem 5.9 is not located. |
 | Ex. 5.12, Threshold-of-parities vs threshold-of-thresholds circuits | Exercise | 135 | **Not located.** Simulation and separation between depth-2 threshold circuits are not located. |
-| Ex. 5.13, PTF sparsity O(n s^3) for size-s DNFs | Exercise | 135 | **Not located.** Sparse PTF construction for DNFs via Theorem 5.12 is not located. |
+| Ex. 5.13, PTF sparsity O(n s^3) for size-s DNFs | Exercise | 135 | **Covered.** `Cslib.BitString.exists_isPTFOn_dnf_card_le` in [SparseThreshold.lean](../CslibFrontier/Logics/Propositional/DNF/SparseThreshold.lean) gives strict PTF sparsity at most `4n(2s + 1)²` for every DNF with `s` terms on `n ≥ 1` variables, hence at most `36ns²` for positive size. This proves the requested cubic bound and the quadratic improvement. |
 | Ex. 5.14, Depth-3 AC^0 function needing n^{log n} threshold-of-parities size | Exercise | 135 | **Not located.** Lower bound for threshold-of-parities circuits on inner-product-based AC^0 function is not located. |
 | Ex. 5.15, PTF sparsity lower bound for random functions | Exercise | 135 | **Not located.** Counting/spectral PTF sparsity lower bound for random Boolean functions is not located. |
 | Ex. 5.16, Strict-inequality and interval versions of Berry–Esseen | Exercise | 136 | **Not located.** Interval extension of Berry–Esseen is not stated separately. |

@@ -1013,6 +1013,15 @@ Kenneth J. Arrow and Gerard Debreu.
 *Econometrica* 22(3), 265–290, 1954. https://doi.org/10.2307/1907353 . Bibliographic metadata only (library key `ArrowDebreu1954`); the journal PDF was not directly inspected, so internal theorem and page locators remain `unverified` in the results registry.
 Cited for the Arrow–Debreu competitive equilibrium and Pareto optimality (First Welfare Theorem) foundations in [Basic.lean](../CslibFrontier/GameTheory/Market/Basic.lean).
 
+<a id="artsemyeu2026coupledflow"></a>
+## artsemyeu2026coupledflow
+
+Uladzislau Artsemyeu.
+*Low-Rank Cutting Planes versus Local Exclusion Sharing on Regular Exact Cover*.
+[Hexagon 2612.02891v1](https://hexagonmath.org/2612.02891v1) (bibliography key `Artsemyeu2026CoupledFlow`).
+Theorem 1.1 and §2 give the original family and exclusion-sharing rules used in [Exchange.lean](../CslibFrontier/Logics/Propositional/Algebraic/CoupledFlow/Exchange.lean).
+The bound on the number of rounds concerns semantic closure.
+
 <a id="asharovjainlopezalttromervaikuntanathanwichs2012"></a>
 ## asharovjainlopezalttromervaikuntanathanwichs2012
 
@@ -1304,6 +1313,7 @@ Scope note for `Cyclic/Smooth.lean`, `Cyclic/Affine.lean`, `Cyclic.lean`, and `W
 Scope note for `FourTypes/Basic.lean`, `FourTypes/Central.lean`, `FourTypes/Simple.lean`, and `FourTypes.lean`: `BartoKozik2012` is cited for the underlying absorption and cyclic-term foundations reused in `exists_specialWNUTerm_of_hasWNUTerm`, `exists_ternary_absorbing_of_isCentralSubalg`, `isCentralSubalg_leftCenter_of_isBinAbsFree`, and `zhuk_four_types_of_specialWNU`, whereas D. Zhuk's *A Proof of the CSP Dichotomy Conjecture* (J. ACM 67(5), Art. 30, 2020, doi:10.1145/3402029, arXiv:1704.01914v11), D. Zhuk's *Strong subalgebras and the Constraint Satisfaction Problem* (arXiv:2005.00593), and Barto–Brady–Bulatov–Kozik–Zhuk's *Unifying the Three Algebraic Approaches to the CSP via Minimal Taylor Algebras* (TheoretiCS 2024, arXiv:2104.11808) were not directly inspected in full text and were not added to `references.bib` (so no exact Zhuk section/theorem/page locator is claimed and the registry entry uses `original := true`).
 The earlier modules `IdemAlg.lean`, `Absorption/Taylor.lean`, and `Absorption.lean` do not prove those results themselves.
 Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean), [SymmetricAbsorption.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAbsorption.lean), [IdemAlg.lean](../CslibFrontier/Logics/Polymorphism/IdemAlg.lean), [Absorption/Taylor.lean](../CslibFrontier/Logics/Polymorphism/Absorption/Taylor.lean), [Absorption.lean](../CslibFrontier/Logics/Polymorphism/Absorption.lean), [Absorption/Binary.lean](../CslibFrontier/Logics/Polymorphism/Absorption/Binary.lean), [Cyclic/Smooth.lean](../CslibFrontier/Logics/Polymorphism/Cyclic/Smooth.lean), [Cyclic/Affine.lean](../CslibFrontier/Logics/Polymorphism/Cyclic/Affine.lean), [Cyclic.lean](../CslibFrontier/Logics/Polymorphism/Cyclic.lean), [FourTypes/Basic.lean](../CslibFrontier/Logics/Polymorphism/FourTypes/Basic.lean), [FourTypes/Central.lean](../CslibFrontier/Logics/Polymorphism/FourTypes/Central.lean), [FourTypes/Simple.lean](../CslibFrontier/Logics/Polymorphism/FourTypes/Simple.lean), [FourTypes.lean](../CslibFrontier/Logics/Polymorphism/FourTypes.lean), and [WNUHardness.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/WNUHardness.lean).
+Also cited as background in [Critical.lean](../CslibFrontier/Logics/Polymorphism/Critical.lean) for subalgebras, congruences, and subdirect products reused in `isCong_conAt_of_isRectangularAt` and `exists_inter_isCriticalRel_of_isSubdirectPi`, whereas D. Zhuk's *A Proof of the CSP Dichotomy Conjecture* (J. ACM 67(5), Art. 30, 2020, doi:10.1145/3402029, arXiv:1704.01914v11) motivates coordinate congruences and critical-relation decomposition and was not directly inspected in full text (so it was not added to `references.bib`, no exact Zhuk section/theorem/page locator is claimed, and `CriticalDecomp.lean` uses `original := true`).
 
 <a id="bartokrokhinwillard2017"></a>
 ## bartokrokhinwillard2017
@@ -3022,6 +3032,7 @@ Stanley Burris and H. P. Sankappanavar.
 Springer, 1981 (bibliography key `BurrisSankappanavar1981`). https://doi.org/10.1007/978-1-4613-8130-3 ; free author-hosted Millennium Edition (2012 update) PDF at https://www.math.uwaterloo.ca/~snburris/htdocs/UALG/univ-algebra2012.pdf . Inspected in `univ-algebra2012.pdf` (SHA-256 `73b9caad7441f372a2f309a498e68271a9b16cabd0caf4973c5f25972aa39549`) on 2026-12-07 UTC: Chapter II §6 Theorem 6.12 (p. 46, Homomorphism Theorem) & Theorem 6.20 (p. 49, Correspondence Theorem for quotient congruences), and Chapter II §8 Definition 8.8 & Theorem 8.9 (p. 59, `A/θ` is simple iff `θ` is a maximal congruence or `∇`).
 Original Springer 1981 print pagination was not inspected locally.
 Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean) and [IdemAlg.lean](../CslibFrontier/Logics/Polymorphism/IdemAlg.lean).
+Also cited as background in [Critical.lean](../CslibFrontier/Logics/Polymorphism/Critical.lean) for universal-algebraic subalgebras, products, and congruences (no new locator beyond the inspected Chapter II entries above is claimed).
 
 <a id="burrowswheeler94"></a>
 ## burrowswheeler94
@@ -8905,6 +8916,15 @@ Zeyong Li.
 Proceedings of the 56th Annual ACM Symposium on Theory of Computing (STOC 2024), 2000–2007, 2024; preprint arXiv:2310.17762 (bibliography key `Li2024`). https://doi.org/10.1145/3618260.3649615 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [Histree.lean](../CslibFrontier/Computability/Complexity/Classes/S2P/Histree.lean), [RangeAvoidance.lean](../CslibFrontier/Computability/Complexity/Classes/S2P/RangeAvoidance.lean), and [HistreeOrder.lean](../CslibFrontier/Computability/Complexity/Classes/L2P/HistreeOrder.lean) for the succinct GGM `Histree` description, deterministic symmetric selector, and single-valued `FS₂P` range avoidance.
 
+<a id="li2026synchronized"></a>
+## li2026synchronized
+
+Yangcheng Li.
+*Synchronized Algebraic Width, Case Rank, and the Power of Clause Exchange*.
+[Hexagon 2612.09224v1](https://hexagonmath.org/2612.09224v1) (bibliography key `Li2026Synchronized`).
+Definition 2.1 and §5 (Lemma 5.1, Theorem 5.2 and Corollary 5.3) motivate [Exchange.lean](../CslibFrontier/Logics/Propositional/Algebraic/CoupledFlow/Exchange.lean).
+The new argument uses surviving probes for exact cover and counts path supports directly, without invoking the full width characterization.
+
 <a id="libkin2004"></a>
 ## libkin2004
 
@@ -10596,6 +10616,19 @@ Deleting this term preserves every sign, so taking `S` to be the full set gives 
 Both results are registered in [ODonnellThresholdApproximation](../CslibFrontierResults/Entries/ODonnellThresholdApproximation.lean).
 §5.1, pp. 116–117, Definition 5.7 (the sparsity of a PTF representation `f = sgn(p)` is the number of terms of `p`), Theorem 5.10 and Corollary 5.11 (any PTF representation of `IP_{2n}` has sparsity at least `2^n`, since by Exercise 1.1 every Fourier coefficient of `IP_{2n}` has absolute value `2^{−n}`); [InnerProductPTF](../CslibFrontier/Foundations/BooleanAnalysis/InnerProductPTF.lean) states it in `Cslib.BitString.two_pow_le_card_dotProduct_fstBits_sndBits_of_nonneg_mul` for every family `T` outside which the coefficients of `p` vanish, under the weaker sign condition `IP_{2n} · p ≥ 0`, which also allows `IP_{2n} = −1` where `p = 0`.
 There the hypothesis `p ≠ 0` is needed for every `n` (`p = 0` and `T` empty meet the others); the book leaves `p ≢ 0` implicit, and for its representations with `sgn(0) = 1` it matters only for `n = 0`, where `IP_0 = 1`.
+§5.1, p. 117, Theorem 5.12 and Corollary 5.13 use the Fourier one-norm `A`.
+[SparseApproximation](../CslibFrontier/Probability/BitString/SparseApproximation.lean) samples signed characters with probabilities proportional to absolute Fourier coefficients.
+[Hoeffding’s inequality](../CslibFrontier/Probability/Concentration.lean) and a union bound give strict uniform error below `δ` for any real target, `δ > 0` and any `s ≥ 4nA²/δ²` samples.
+The zero target, excluded in the book, needs no terms.
+For a Boolean target, `δ = 1` gives a strict PTF and a majority of exactly `⌈4nA²⌉` possibly repeated signed parities.
+Both statements use positive dimension as in the sampling argument.
+At `n = 0` the bound permits zero samples, which cannot approximate the constant one to strict error below one.
+[ODonnellSparseApproximation](../CslibFrontierResults/Entries/ODonnellSparseApproximation.lean) registers both results.
+§5.6, p. 135, Exercise 5.13 asks for a sparse PTF representing a DNF of size `s` (Definitions 4.1 and 4.3, pp. 93–94).
+[SparseThreshold](../CslibFrontier/Logics/Propositional/DNF/SparseThreshold.lean) treats each term as a system of singleton parity constraints, allowing repeated or contradictory literals.
+One minus twice the number of satisfied terms has the desired signs with margin at least one and Fourier one-norm at most `2s + 1`.
+Theorem 5.12 applied once to that function gives strict PTF sparsity at most `4n(2s + 1)²` for `n ≥ 1`, including the empty DNF.
+For `s ≥ 1` this is at most `36ns²`, proving both the cubic bound and the quadratic improvement in [ODonnellDNFSparseThreshold](../CslibFrontierResults/Entries/ODonnellDNFSparseThreshold.lean).
 §2.6, p. 64, Exercise 2.39 (`NS_δ[f] ≤ 2α` for all `δ ∈ [0, 1]`, for `f : {−1, 1}ⁿ → {−1, 1}` with `α = min(Pr[f = 1], Pr[f = −1])`).
 [Noise](../CslibFrontier/Foundations/BooleanAnalysis/Noise.lean) proves it for every `δ ≤ 1`, with `α` written as the relative Hamming distance to the nearer constant, as for Theorem 2.39 in [EdgeIsoperimetry](../CslibFrontier/Foundations/BooleanAnalysis/EdgeIsoperimetry.lean), and also bounds `NS_δ[f]` by twice the distance to either constant.
 §9.6, p. 270, Corollary 9.32: if `Var[f] ≥ 1/2`, some `S` with `0 < |S| ≤ O(I[f])` has squared Fourier coefficient at least exp(−O(I[f]²)), proved by taking `ε = 1/8` in Friedgut's Junta Theorem (p. 269), whose spectral half comes from the proof of Theorem 9.28 (pp. 268–269); and Remark 9.33: if `Var[f] < 1/2`, the squared empty coefficient is at least `1/2`.
