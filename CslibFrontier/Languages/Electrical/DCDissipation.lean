@@ -215,17 +215,17 @@ private theorem wellPosed_iff : S.wellPosed P = true ↔
 Then at every operating point of an instance in `D'`, with input values in their ranges, the power
 of the element is at most the product bound of `D'`. -/
 theorem power_le_boundOn (hw : S.wellPosed P = true) {D' : ToleranceDecl}
-    (hsub : ∀ θ ∈ D'.corners, S.tol.Admits θ) {θ : List ℚ} (hθ : S.tol.Admits θ)
-    (hθ' : D'.Admits θ) {u : Fin (S.circuit P θ).inputs → ℝ}
+    (hsub : ∀ θ ∈ D'.corners, S.tol.Admits θ) {θ : List ℚ} (hθ : D'.Admits θ)
+    {u : Fin (S.circuit P θ).inputs → ℝ}
     (hu : (S.circuit P θ).InputsWithin S.sources u) {φ : Fin (S.circuit P θ).nodes → ℝ}
     {i : Fin (S.circuit P θ).branches.length → ℝ} (hop : (S.circuit P θ).IsOperatingPoint u φ i) :
     S.power P φ i ≤ S.boundOn P D' := by
   obtain ⟨hv, hi⟩ := wellPosed_iff.1 hw
   exact SignalRange.mul_le_mulMax
     (DCRange.eval_mem_Icc_of_readingsOn hv hsub
-      (fun w h => SignalRange.mem_hull (List.mem_map_of_mem h)) hθ hθ' hu hop)
+      (fun w h => SignalRange.mem_hull (List.mem_map_of_mem h)) hθ hu hop)
     (DCRange.eval_mem_Icc_of_readingsOn hi hsub
-      (fun w h => SignalRange.mem_hull (List.mem_map_of_mem h)) hθ hθ' hu hop)
+      (fun w h => SignalRange.mem_hull (List.mem_map_of_mem h)) hθ hu hop)
 
 /-- **An accepted check over pieces that cover the box proves the claim.** -/
 theorem holds_of_checkOn {Ds : List ToleranceDecl} (h : S.checkOn P Ds = true)
@@ -236,7 +236,7 @@ theorem holds_of_checkOn {Ds : List ToleranceDecl} (h : S.checkOn P Ds = true)
   refine ⟨DCRange.existsUnique_isOperatingPoint (wellPosed_iff.1 hw).1 hθ u, fun φ i hop => ?_⟩
   obtain ⟨D', hD', hθ'⟩ := hcover θ hθ
   obtain ⟨hsub, hb⟩ := hDs D' hD'
-  refine (power_le_boundOn hw (fun θc hc => ToleranceDecl.admits_iff.1 (hsub θc hc)) hθ hθ' hu
+  refine (power_le_boundOn hw (fun θc hc => ToleranceDecl.admits_iff.1 (hsub θc hc)) hθ' hu
     hop).trans ?_
   exact_mod_cast hb
 

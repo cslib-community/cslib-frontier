@@ -721,12 +721,12 @@ instance in `D'`, with input values in their ranges, the probe reads a value in 
 theorem eval_mem_Icc_of_readingsOn (hw : S.wellPosed P = true) {D' : ToleranceDecl}
     (hsub : ∀ θ ∈ D'.corners, S.tol.Admits θ) {a b : ℚ}
     (hr : ∀ w ∈ S.readingsOn P D', a ≤ w.value ∧ w.value ≤ b) {θ : List ℚ}
-    (hθ : S.tol.Admits θ) (hθ' : D'.Admits θ) {u : Fin (S.circuit P θ).inputs → ℝ}
+    (hθ : D'.Admits θ) {u : Fin (S.circuit P θ).inputs → ℝ}
     (hu : (S.circuit P θ).InputsWithin S.sources u) {φ : Fin (S.circuit P θ).nodes → ℝ}
     {i : Fin (S.circuit P θ).branches.length → ℝ} (hop : (S.circuit P θ).IsOperatingPoint u φ i) :
     S.reading.eval φ i ∈ Icc (a : ℝ) b := by
-  rw [(operatingPoint_spec hw hθ u).2 φ i hop]
-  obtain ⟨h₁, h₂⟩ := eval_bounds hw hsub hθ' hu
+  rw [(operatingPoint_spec hw (ToleranceDecl.admits_of_forall_corner hsub hθ) u).2 φ i hop]
+  obtain ⟨h₁, h₂⟩ := eval_bounds hw hsub hθ hu
   exact ⟨h₁ a fun w h => (hr w h).1, h₂ b fun w h => (hr w h).2⟩
 
 /-- **A computed reading is attained**, on a part `D'` of the box whose corners are admitted: for
