@@ -141,6 +141,7 @@ fixed-circuit `ComputableInPolyTime.of_finite` / `Decoder.finite` state and circ
 * `Cslib.Crypto.Protocols.UC.computable_bitString_apply`,
   `Cslib.Crypto.Protocols.UC.computable_bitString_update_true`: polynomial-time `encBitString`
   indexing and single-bit `true` update.
+* `Cslib.Crypto.Protocols.UC.computable_sfeFamilyState_backdoor`: polynomial-time backdoor step.
 * `Cslib.Crypto.Protocols.UC.fsfeCircuitFamily_isPPT`: uniform strict-PPT certificate over
   `(sfeFamilyPartyPort n, sfeBackPort n)`.
 * `Cslib.Crypto.Protocols.UC.fsfeCircuitFamily_repliesFitOn`,
@@ -1042,7 +1043,9 @@ private theorem computable_sfeFamilyState_input (n : ℕ) [NeZero n] {wIn wOut :
       SFEFamilyState.input, SFEState.input]
     split_ifs <;> rfl
 
-private theorem computable_sfeFamilyState_backdoor (n : ℕ) [NeZero n] :
+/-- The backdoor step `SFEFamilyState.backdoor` is computable in polynomial time over the word port
+`sfeBackPort n`. It does not depend on the evaluated circuits. -/
+theorem computable_sfeFamilyState_backdoor (n : ℕ) [NeZero n] :
     ComputableInPolyTime
       (fun p : SFEBackdoor n × SFEFamilyState n => SFEFamilyState.backdoor p.1 p.2)
       (encProd (sfeBackPort n).query (encSFEFamilyState n))
