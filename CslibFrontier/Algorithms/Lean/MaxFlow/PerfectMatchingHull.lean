@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatchingHull
 public import CslibFrontier.Algorithms.Lean.MaxFlow.WeightedMatching
+import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.Reduction
 
 /-!
 # Bipartite matching polytopes with prescribed coverage
@@ -30,6 +31,7 @@ description then uses only matching indicators that cover those vertices.
 
 ## References
 
+* `Cslib.ForMathlib.convexHull_inter_linearMap_eq` restricts a hull to its tight generators.
 * `matchingIndicator_mem_matchingPolytope_iff` and `matchingPolytope_eq_convexHull` in
   `BipartiteMatchingHull.lean`.
 * `mem_matchedLeft` and `mem_matchedRight` in `AugmentingPath.lean`, and
@@ -57,6 +59,26 @@ private theorem sum_indicator_eq_one_iff {ι : Type*} [Fintype ι] (p : ι → P
     true_and]
   exact ⟨ExistsUnique.exists, fun ⟨i, hi⟩ => ⟨i, hi, fun j hj => h j i hj hi⟩⟩
 
+/-- The selected row and column sums, indexed by the two sets of prescribed vertices. -/
+private def coverageSums (S : Finset L) (T : Finset R) :
+    Matrix L R ℝ →ₗ[ℝ] (↥S ⊕ ↥T → ℝ) where
+  toFun x := Sum.elim (fun i => ∑ j, x i.val j) (fun j => ∑ i, x i j.val)
+  map_add' x y := by
+    ext (i | j) <;> simp [sum_add_distrib]
+  map_smul' a x := by
+    ext (i | j) <;> simp [mul_sum]
+
+private theorem mem_coverage_iff {G : L × R → Bool} {S : Finset L} {T : Finset R}
+    {x : Matrix L R ℝ} :
+    x ∈ matchingPolytopeWithCoverage G S T ↔ x ∈ matchingPolytope G ∧ coverageSums S T x = 1 := by
+  refine and_congr_right fun _ => ⟨?_, ?_⟩
+  · rintro ⟨hr, hc⟩
+    funext k
+    cases k with
+    | inl i => exact hr i i.property
+    | inr j => exact hc j j.property
+  · exact fun h => ⟨fun i hi => congrFun h (.inl ⟨i, hi⟩), fun j hj => congrFun h (.inr ⟨j, hj⟩)⟩
+
 variable [DecidableEq L] [DecidableEq R]
 
 /-- A matching indicator meets the coverage constraints exactly when the matching covers all
@@ -75,43 +97,6 @@ theorem matchingIndicator_mem_matchingPolytopeWithCoverage_iff
   · exact forall₂_congr fun j _ => (sum_indicator_eq_one_iff _ (fun i k => hM.2.2 i k j)).trans
       mem_matchedRight.symm
 
-private theorem sum_weighted_sum {ι : Type*} [Fintype ι] (a b : ℝ) (f g : ι → ℝ) :
-    (∑ i, (a * f i + b * g i)) = a * (∑ i, f i) + b * (∑ i, g i) := by
-  rw [sum_add_distrib, mul_sum, mul_sum]
-
-omit [Fintype L] [DecidableEq L] [DecidableEq R] in
-private theorem row_sum_combination (a b : ℝ) (x y : Matrix L R ℝ) (i : L) :
-    (∑ j, (a • x + b • y) i j) = a * (∑ j, x i j) + b * (∑ j, y i j) :=
-  sum_weighted_sum a b (x i) (y i)
-
-omit [Fintype R] [DecidableEq L] [DecidableEq R] in
-private theorem column_sum_combination (a b : ℝ) (x y : Matrix L R ℝ) (j : R) :
-    (∑ i, (a • x + b • y) i j) = a * (∑ i, x i j) + b * (∑ i, y i j) :=
-  sum_weighted_sum a b (fun i => x i j) (fun i => y i j)
-
-private theorem eq_one_of_weighted_sum_eq_one {a b u v : ℝ}
-    (ha : 0 < a) (hb : 0 ≤ b) (hab : a + b = 1) (hu : u ≤ 1) (hv : v ≤ 1)
-    (hsum : a * u + b * v = 1) : u = 1 := by
-  refine hu.antisymm (le_of_not_gt fun hlt => ?_)
-  have h := add_lt_add_of_lt_of_le (mul_lt_mul_of_pos_left hlt ha)
-    (mul_le_mul_of_nonneg_left hv hb)
-  rw [hsum, mul_one, mul_one, hab] at h
-  exact (lt_irrefl 1) h
-
-omit [DecidableEq L] [DecidableEq R] in
-private theorem coverage_of_combination_left {G : L × R → Bool} {S : Finset L} {T : Finset R}
-    {x y : Matrix L R ℝ} {a b : ℝ} (hx : x ∈ matchingPolytope G)
-    (hy : y ∈ matchingPolytope G) (ha : 0 < a) (hb : 0 ≤ b) (hab : a + b = 1)
-    (h : a • x + b • y ∈ matchingPolytopeWithCoverage G S T) :
-    x ∈ matchingPolytopeWithCoverage G S T := by
-  refine ⟨hx, fun i hi => ?_, fun j hj => ?_⟩
-  · have hrow := h.2.1 i hi
-    rw [row_sum_combination] at hrow
-    exact eq_one_of_weighted_sum_eq_one ha hb hab (hx.2.2.1 i) (hy.2.2.1 i) hrow
-  · have hcol := h.2.2 j hj
-    rw [column_sum_combination] at hcol
-    exact eq_one_of_weighted_sum_eq_one ha hb hab (hx.2.2.2 j) (hy.2.2.2 j) hcol
-
 /-- Fractional matchings with prescribed coverage form the convex hull of indicators of
 matchings that cover those vertices. -/
 theorem matchingPolytopeWithCoverage_eq_convexHull
@@ -119,33 +104,28 @@ theorem matchingPolytopeWithCoverage_eq_convexHull
     matchingPolytopeWithCoverage G S T =
       convexHull ℝ (matchingIndicator '' {M | IsMatching G M ∧
         S ⊆ matchedLeft M ∧ T ⊆ matchedRight M}) := by
-  let H := convexHull ℝ (matchingIndicator '' {M | IsMatching G M ∧
-    S ⊆ matchedLeft M ∧ T ⊆ matchedRight M})
-  refine Set.Subset.antisymm ?_ (convexHull_min ?_ ?_)
-  -- The implication is preserved by strict convex combinations because a unit sum in
-  -- the combination forces a unit sum in each of its two constituents.
-  · have hrestrict : matchingPolytope G ⊆
-        {x | x ∈ matchingPolytope G ∧ (x ∈ matchingPolytopeWithCoverage G S T → x ∈ H)} := by
-      refine (matchingPolytope_eq_convexHull G).le.trans
-        (convexHull_min ?_ (convex_iff_forall_pos.mpr ?_))
-      · rintro _ ⟨M, hM, rfl⟩
-        refine ⟨(matchingIndicator_mem_matchingPolytope_iff G M).mpr hM, fun hx => ?_⟩
-        exact subset_convexHull ℝ _ ⟨M,
-          (matchingIndicator_mem_matchingPolytopeWithCoverage_iff G S T M).mp hx, rfl⟩
-      · intro x hx y hy a b ha hb hab
-        refine ⟨convex_matchingPolytope G hx.1 hy.1 ha.le hb.le hab, fun hz => ?_⟩
-        have hx' := coverage_of_combination_left hx.1 hy.1 ha hb.le hab hz
-        have hy' := coverage_of_combination_left hy.1 hx.1 hb ha.le
-          (by rwa [add_comm b a]) (by rwa [add_comm (b • y) (a • x)])
-        exact convex_convexHull ℝ _ (hx.2 hx') (hy.2 hy') ha.le hb.le hab
-    intro x hx
-    exact (hrestrict hx.1).2 hx
-  · rintro _ ⟨M, hM, rfl⟩
-    exact (matchingIndicator_mem_matchingPolytopeWithCoverage_iff G S T M).mpr hM
-  · intro x hx y hy a b ha hb hab
-    refine ⟨convex_matchingPolytope G hx.1 hy.1 ha hb hab, fun i hi => ?_, fun j hj => ?_⟩
-    · rw [row_sum_combination, hx.2.1 i hi, hy.2.1 i hi, mul_one, mul_one, hab]
-    · rw [column_sum_combination, hx.2.2 j hj, hy.2.2 j hj, mul_one, mul_one, hab]
+  let V : {M // IsMatching G M} → Matrix L R ℝ := fun M => matchingIndicator M.val
+  have hmem (M) : V M ∈ matchingPolytope G :=
+    (matchingIndicator_mem_matchingPolytope_iff G _).mpr M.property
+  have hle (M) : coverageSums S T (V M) ≤ 1 := by
+    rintro (i | j)
+    · exact (hmem M).2.2.1 i
+    · exact (hmem M).2.2.2 j
+  have hrange : matchingPolytope G = convexHull ℝ (Set.range V) := by
+    rw [matchingPolytope_eq_convexHull, Set.image_eq_range]
+    rfl
+  have hface : matchingPolytopeWithCoverage G S T =
+      matchingPolytope G ∩ {x | coverageSums S T x = 1} := Set.ext fun _ => mem_coverage_iff
+  rw [hface, hrange, Cslib.ForMathlib.convexHull_inter_linearMap_eq hle]
+  congr 1
+  ext x
+  constructor
+  · rintro ⟨M, hm, rfl⟩
+    exact ⟨M.val, (matchingIndicator_mem_matchingPolytopeWithCoverage_iff G S T _).mp
+      (mem_coverage_iff.mpr ⟨hmem M, hm⟩), rfl⟩
+  · rintro ⟨M, hm, rfl⟩
+    exact ⟨⟨M, hm.1⟩, (mem_coverage_iff.mp
+      ((matchingIndicator_mem_matchingPolytopeWithCoverage_iff G S T _).mpr hm)).2, rfl⟩
 
 /-- Fractional matchings saturating every vertex form the convex hull of perfect matching
 indicators. -/

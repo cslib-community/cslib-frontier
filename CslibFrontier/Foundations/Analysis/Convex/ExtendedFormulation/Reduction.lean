@@ -36,6 +36,8 @@ characterizations used in reductions from the correlation polytope
   increase extension complexity.
 * `Cslib.ForMathlib.extensionComplexity_eq_of_linearMaps`: mutual linear projections preserve
   extension complexity.
+* `Cslib.ForMathlib.convexHull_inter_linearMap_eq`: a family of valid linear inequalities cuts
+  out the convex hull of the tight generators when imposed as equalities.
 * `Cslib.ForMathlib.convexHull_inter_mulVec_eq`,
   `Cslib.ForMathlib.convexHull_inter_dotProduct_eq`: a valid inequality family `C *ᵥ V j ≤ d` cuts
   out the convex hull of the tight vertices.
@@ -201,27 +203,27 @@ theorem nontrivial_convexHull_range_iff {V : ν → ι → K} :
   · rintro ⟨j₁, j₂, hj⟩
     exact ⟨V j₁, subset_convexHull K _ ⟨j₁, rfl⟩, V j₂, subset_convexHull K _ ⟨j₂, rfl⟩, hj⟩
 
-/-- If `C *ᵥ V j ≤ d` holds on all generators `V j`, then intersecting `conv (range V)` with
-the equality subspace `C *ᵥ x = d` cuts out the convex hull of the tight generators. -/
-theorem convexHull_inter_mulVec_eq [Fintype ι] {V : ν → ι → K} {C : Matrix ρ ι K} {d : ρ → K}
-    (hV : ∀ j, C *ᵥ V j ≤ d) :
-    convexHull K (Set.range V) ∩ {x | C *ᵥ x = d} = convexHull K (V '' {j | C *ᵥ V j = d}) := by
+/-- Intersecting a convex hull with the equalities of a valid family of linear inequalities
+gives the convex hull of exactly those generators where every inequality is tight. -/
+theorem convexHull_inter_linearMap_eq {E : Type*} [AddCommGroup E] [Module K E]
+    {V : ν → E} {C : E →ₗ[K] (ρ → K)} {d : ρ → K} (hV : ∀ j, C (V j) ≤ d) :
+    convexHull K (Set.range V) ∩ {x | C x = d} = convexHull K (V '' {j | C (V j) = d}) := by
   classical
   refine le_antisymm ?_ ?_
   · rintro x ⟨hx, hCx⟩
     rw [mem_convexHull_iff_exists_fintype] at hx
     obtain ⟨γ, _, w, z, hw0, hw1, hz, rfl⟩ := hx
     choose idx hidx using (hz : ∀ k, ∃ j, V j = z k)
-    have hslack : ∀ i : ρ, ∑ k : γ, w k * (d i - C i ⬝ᵥ V (idx k)) = 0 := fun i => by
+    have hslack : ∀ i : ρ, ∑ k : γ, w k * (d i - C (V (idx k)) i) = 0 := fun i => by
       have hCxi := congrFun hCx i
-      simp only [mulVec, dotProduct_sum, dotProduct_smul, smul_eq_mul] at hCxi
+      simp only [map_sum, map_smul, Finset.sum_apply, Pi.smul_apply, smul_eq_mul] at hCxi
       calc
-        ∑ k : γ, w k * (d i - C i ⬝ᵥ V (idx k))
-            = (∑ k : γ, w k) * d i - ∑ k : γ, w k * (C i ⬝ᵥ z k) := by
+        ∑ k : γ, w k * (d i - C (V (idx k)) i)
+            = (∑ k : γ, w k) * d i - ∑ k : γ, w k * (C (z k) i) := by
           simp only [mul_sub, Finset.sum_sub_distrib, Finset.sum_mul, hidx]
         _ = d i - d i := by rw [hw1, one_mul, hCxi]
         _ = 0 := sub_self _
-    have htight : ∀ k, w k ≠ 0 → C *ᵥ V (idx k) = d := fun k hwk => by
+    have htight : ∀ k, w k ≠ 0 → C (V (idx k)) = d := fun k hwk => by
       ext i
       have hterm := (Finset.sum_eq_zero_iff_of_nonneg fun k' _ =>
         mul_nonneg (hw0 k') (sub_nonneg.2 (hV (idx k') i))).1 (hslack i) k (Finset.mem_univ k)
@@ -238,8 +240,15 @@ theorem convexHull_inter_mulVec_eq [Fintype ι] {V : ν → ι → K} {C : Matri
     · rintro _ ⟨j, hj, rfl⟩
       exact ⟨subset_convexHull K _ ⟨j, rfl⟩, hj⟩
     · intro x hx y hy a b _ _ hab
-      simp only [Set.mem_ofPred_eq, mulVec_add, mulVec_smul] at hx hy ⊢
+      simp only [Set.mem_ofPred_eq, map_add, map_smul] at hx hy ⊢
       rw [hx, hy, ← add_smul, hab, one_smul]
+
+/-- If `C *ᵥ V j ≤ d` holds on all generators `V j`, then intersecting `conv (range V)` with
+the equality subspace `C *ᵥ x = d` cuts out the convex hull of the tight generators. -/
+theorem convexHull_inter_mulVec_eq [Fintype ι] {V : ν → ι → K} {C : Matrix ρ ι K} {d : ρ → K}
+    (hV : ∀ j, C *ᵥ V j ≤ d) :
+    convexHull K (Set.range V) ∩ {x | C *ᵥ x = d} = convexHull K (V '' {j | C *ᵥ V j = d}) :=
+  convexHull_inter_linearMap_eq (C := C.mulVecLin) hV
 
 /-- Single-hyperplane specialization of `convexHull_inter_mulVec_eq`. -/
 theorem convexHull_inter_dotProduct_eq [Fintype ι] {V : ν → ι → K} {c : ι → K} {δ : K}
