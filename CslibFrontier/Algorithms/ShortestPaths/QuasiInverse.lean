@@ -35,11 +35,11 @@ Jacobi iteration `Y_{t+1} = Y_t A + B`, which is Bellman's algorithm over `(min,
 `B A⁽ᵗ⁾`.
 
 This module covers part of [GondranMinoux2008], Chapter 4, §3–4.1. Theorem 1 (no 0-absorbing
-circuit) is available only for idempotent semirings, as
-`Cslib.Algorithms.ShortestPaths.one_add_pow_eq_of_cycleAbsorbed` through
-`partialStar_eq_one_add_pow`. Property 3.2.3, Theorem 2 (commutative, p-absorbing circuits),
-Theorem 4 (ii) (topological dioids) and Proposition 4.1.1 (complexity) are not formalized. For
-ω-continuous semirings, the star of a matrix is
+circuit) is stated only in the idempotent case (`partialStar_eq_of_cycleAbsorbed`): the
+hypothesis `CycleAbsorbed` also covers the empty circuit, which forces idempotence, so dioids
+such as path counting over `ℕ` are not covered. Property 3.2.3, Theorem 2 (commutative,
+p-absorbing circuits), Theorem 4 (ii) (topological dioids) and Proposition 4.1.1 (complexity) are
+not formalized. For ω-continuous semirings, the star of a matrix is
 `Cslib.Automata.Weighted.matrixFullStar`.
 
 ## Main definitions
@@ -56,11 +56,16 @@ Theorem 4 (ii) (topological dioids) and Proposition 4.1.1 (complexity) are not f
   `A⁽ᵏ⁾ = (I + A)ᵏ` (Proposition 3.1.1).
 * `Cslib.Algorithms.ShortestPaths.partialStar_eq_of_succ_eq`: once `A⁽ᴷ⁺¹⁾ = A⁽ᴷ⁾`, the sequence
   is constant from `K` on.
+* `Cslib.Algorithms.ShortestPaths.partialStar_eq_of_cycleAbsorbed`: without 0-absorbing circuits
+  the sequence is constant from `n - 1` on, `n = card V` (Theorem 1, idempotent case).
 * `Cslib.Algorithms.ShortestPaths.partialStar_eq_one_add_mul` and
   `Cslib.Algorithms.ShortestPaths.partialStar_eq_one_add_mul_self`: the stable value satisfies
   `A* = I + A A* = I + A* A` (equation (11)).
 * `Cslib.Algorithms.ShortestPaths.partialStar_eq_of_nilpotent`: if every product of `p + 1`
   entries of `A` vanishes, then `A⁽ᵏ⁾ = A⁽ᵖ⁾` for `k ≥ p` (Theorem 3, Minoux 1976).
+* `Cslib.Algorithms.ShortestPaths.mul_partialStar_eq` and
+  `Cslib.Algorithms.ShortestPaths.partialStar_mul_eq`: in any semiring, `B A*` and `A* B` solve
+  `Y = Y A + B` and `Z = A Z + B` (Property 3.4.1).
 * `Cslib.Algorithms.ShortestPaths.mul_partialStar_isLeast` and
   `Cslib.Algorithms.ShortestPaths.partialStar_mul_isLeast`: in a canonically ordered semiring,
   `B A*` and `A* B` are the least solutions of `Y = Y A + B` and `Z = A Z + B`
@@ -70,6 +75,8 @@ Theorem 4 (ii) (topological dioids) and Proposition 4.1.1 (complexity) are not f
 * `Cslib.Algorithms.ShortestPaths.jacobiIter_eq` and
   `Cslib.Algorithms.ShortestPaths.jacobiIter_succ_eq_of_ge`: the Jacobi iterates are `B A⁽ᵗ⁾`, and
   they are constant from `K` on when `A⁽ᴷ⁺¹⁾ = A⁽ᴷ⁾` (Theorem 4 (i)).
+* `Cslib.Algorithms.ShortestPaths.jacobiIter_eq_mul_partialStar_of_succ_eq`: if `A*` exists, the
+  first iterate with `Y_{t+1} = Y_t`, where Algorithm 1 stops, is already `B A*` (Theorem 4 (i)).
 
 ## References
 
@@ -88,6 +95,10 @@ variable {V S : Type*} [Fintype V] [DecidableEq V] [Semiring S]
 ([GondranMinoux2008], Chapter 4, §3.1). -/
 def partialStar (A : Matrix V V S) (k : ℕ) : Matrix V V S :=
   ∑ i ∈ range (k + 1), A ^ i
+
+theorem partialStar_def (A : Matrix V V S) (k : ℕ) :
+    partialStar A k = ∑ i ∈ range (k + 1), A ^ i := by
+  simp only [partialStar]
 
 @[simp] theorem partialStar_zero (A : Matrix V V S) : partialStar A 0 = 1 := by
   simp [partialStar]
@@ -139,6 +150,28 @@ theorem partialStar_eq_of_succ_eq {A : Matrix V V S} {K : ℕ}
   induction k, hk using Nat.le_induction with
   | base => rfl
   | succ k hKk ih => rw [partialStar_succ, ih, ← partialStar_succ, h]
+
+omit [Fintype V] [DecidableEq V] in
+/-- Without 0-absorbing circuits addition is idempotent: the empty circuit at any vertex gives
+`1 + 1 = 1`, and then `a + a = a (1 + 1) = a`. -/
+theorem isAddIdempotent_of_cycleAbsorbed {A : Matrix V V S} (hA : CycleAbsorbed A) (i : V) :
+    IsAddIdempotent S where
+  add_idem a := by
+    have h : (1 : S) + 1 = 1 := by simpa using hA i [] rfl
+    calc a + a = a * (1 + 1) := by rw [mul_add, mul_one]
+      _ = a := by rw [h, mul_one]
+
+/-- **Theorem 1, idempotent case** ([GondranMinoux2008], Chapter 4, §3.3): if the graph of `A`
+has no 0-absorbing circuit (`1 + w(γ) = 1` for every circuit `γ`, including the empty one), the
+partial sums are constant from `n - 1` on, `n = card V`, so `A* = A⁽ⁿ⁻¹⁾` exists. -/
+theorem partialStar_eq_of_cycleAbsorbed {A : Matrix V V S} (hA : CycleAbsorbed A) {k : ℕ}
+    (hk : Fintype.card V - 1 ≤ k) : partialStar A k = partialStar A (Fintype.card V - 1) := by
+  cases isEmpty_or_nonempty V with
+  | inl _ => ext i; exact isEmptyElim i
+  | inr hV =>
+    have := isAddIdempotent_of_cycleAbsorbed hA hV.some
+    rw [partialStar_eq_one_add_pow, partialStar_eq_one_add_pow,
+      one_add_pow_eq_of_cycleAbsorbed hA hk]
 
 /-- The stable value satisfies `A* = I + A A*` ([GondranMinoux2008], Chapter 4, (11)). -/
 theorem partialStar_eq_one_add_mul {A : Matrix V V S} {K : ℕ}
@@ -289,8 +322,8 @@ theorem le_vecMul_partialStar_apply (A : Matrix V V S) (b : V → S) (k : ℕ) (
     rw [partialStar_succ', Matrix.vecMul_add, Matrix.vecMul_one, Pi.add_apply]
     exact le_self_add
 
-/-- **Least pre-fixed point**: in a canonically ordered semiring, every row vector `z` with
-`z A + b ≤ z` entrywise lies above each `b A⁽ᵏ⁾`. -/
+/-- In a canonically ordered semiring, every row vector `z` with `z A + b ≤ z` entrywise lies
+above each `b A⁽ᵏ⁾`; with `A*` existing, `b A*` is therefore the least such `z`. -/
 theorem vecMul_partialStar_apply_le {A : Matrix V V S} {b z : V → S}
     (hz : ∀ j, (z ᵥ* A) j + b j ≤ z j) (k : ℕ) (j : V) : (b ᵥ* partialStar A k) j ≤ z j := by
   induction k generalizing j with
@@ -324,14 +357,33 @@ theorem jacobiIter_eq (A : Matrix V V S) (B : Matrix m V S) (t : ℕ) :
       add_comm]
 
 /-- **Termination of the Jacobi iteration** ([GondranMinoux2008], Chapter 4, Theorem 4 (i)): if
-`A⁽ᴷ⁺¹⁾ = A⁽ᴷ⁾`, then from iteration `K` on the iterates no longer change and equal `B A*`. This
-is the forward half; the book's converse remark (a change after step `K` shows `A* ≠ A⁽ᴷ⁾`) is not
-stated. -/
+`A⁽ᴷ⁺¹⁾ = A⁽ᴷ⁾`, then from iteration `K` on the iterates no longer change and equal `B A*`. The
+book's remark that a change after step `K` shows `A* ≠ A⁽ᴷ⁾` is the contrapositive of the first
+conjunct at `t = K`. -/
 theorem jacobiIter_succ_eq_of_ge {A : Matrix V V S} {K : ℕ}
     (h : partialStar A (K + 1) = partialStar A K) (B : Matrix m V S) {t : ℕ} (ht : K ≤ t) :
     jacobiIter A B (t + 1) = jacobiIter A B t ∧ jacobiIter A B t = B * partialStar A K := by
   simp only [jacobiIter_eq, partialStar_eq_of_succ_eq h ht,
     partialStar_eq_of_succ_eq h (Nat.le_succ_of_le ht), and_self]
+
+omit [DecidableEq V] in
+/-- Once two consecutive Jacobi iterates agree, all later ones do. -/
+theorem jacobiIter_eq_of_succ_eq {A : Matrix V V S} {B : Matrix m V S} {t : ℕ}
+    (ht : jacobiIter A B (t + 1) = jacobiIter A B t) {s : ℕ} (hs : t ≤ s) :
+    jacobiIter A B s = jacobiIter A B t := by
+  induction s, hs using Nat.le_induction with
+  | base => rfl
+  | succ s _ ih => rw [jacobiIter, ih, ← jacobiIter, ht]
+
+/-- **The stopping rule of Algorithm 1** ([GondranMinoux2008], Chapter 4, Theorem 4 (i)): if
+`A⁽ᴷ⁺¹⁾ = A⁽ᴷ⁾` and two consecutive iterates agree, `Y_{t+1} = Y_t`, then already `Y_t = B A*`,
+even when `t < K`. -/
+theorem jacobiIter_eq_mul_partialStar_of_succ_eq {A : Matrix V V S} {K : ℕ}
+    (h : partialStar A (K + 1) = partialStar A K) {B : Matrix m V S} {t : ℕ}
+    (ht : jacobiIter A B (t + 1) = jacobiIter A B t) :
+    jacobiIter A B t = B * partialStar A K := by
+  rw [← jacobiIter_eq_of_succ_eq ht (le_max_left t K), jacobiIter_eq,
+    partialStar_eq_of_succ_eq h (le_max_right t K)]
 
 end Jacobi
 
