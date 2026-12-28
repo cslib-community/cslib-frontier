@@ -35,7 +35,16 @@ register_result "cks20-discrete-gaussian-exact-dp" where
     Cslib.Privacy.discreteGaussianDelta_le_zcdpDelta,
     Cslib.Privacy.differentiallyPrivateWithValidBudget_addNoise_discreteGaussian_exact
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "6-point primary-source check (SOURCE PASS; separate-context agent check, not \
+    human review) by tholop-source-cks20-thm7-exact-dp at commit \
+    2d02faeb4e6e6e1764dc7f317d8b9066c51a3484 (meaning hash cea5cdb227aefdfe; full 6-point report \
+    in PR description): verified CanonneKamathSteinke2020 §2.2 Theorem 7 eq. (4) (pp. 8, 11) \
+    against arXiv:2004.00010v5 \
+    (SHA-256 c399f9145688dae4333da79f689a215644fada865346a97dbb998d68ec575e0b) and \
+    arXiv:2004.00010v6 \
+    (SHA-256 cee36ece07e84631b48ea60d3341c11c0efd7b9e27e663ee50bf704fde39e127), including the \
+    real-Δ non-monotonicity erratum resolved by positive integer Δ : ℕ."
   scope := "Ideal 1-D discrete Gaussian law discreteGaussian σ hσ 0 (PMF ℤ) over arbitrary \
     (D, Adj) generalizing X^n / single-entry adjacency. Formalizes CKS20 Theorem 7 eq. (4) for \
     positive integer sensitivity Δ : ℕ (0 < Δ) and arbitrary ε : ℝ (dropping the paper's 0 < ε \
@@ -63,7 +72,13 @@ register_result "computable-samplez-approx-zcdp-bridge" where
   corollaries := [
     Cslib.Privacy.renyiMoment_filter_discreteGaussian_le
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "6-point statement and soundness check (SOURCE PASS; separate-context agent check, \
+    not human review) by tholop-source-cks20-thm7-exact-dp at commit \
+    2d02faeb4e6e6e1764dc7f317d8b9066c51a3484 (meaning hash 3c0fcc92adde0ed4; full 6-point report \
+    in PR description): confirmed original := true, sources := [] appropriateness, \
+    non-vacuity (adaptive 2-round witness with δ < 1 / 2), and standard-axiom purity across all \
+    6 registered theorems."
   scope := "Library-original synthesis (original := true, sources := []) proving that \
     midpoint-symmetric conditioning of 1-D discrete Gaussians contracts every finite-order Rényi \
     divergence D_α (1 < α), transferring arbitrary CloseTo approximations of discreteGaussian \
