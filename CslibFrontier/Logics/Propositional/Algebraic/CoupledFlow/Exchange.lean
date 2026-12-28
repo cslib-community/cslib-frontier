@@ -13,7 +13,7 @@ public import Mathlib.Data.Nat.Log
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.BooleanQuotient
-import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
+import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Coordinate
 import CslibFrontier.Foundations.Data.Finset.FrequentMember
 import CslibFrontier.Foundations.Data.Nat.SubPow
 import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Separation
@@ -35,8 +35,9 @@ This is an original application of the simultaneous pruning argument in
 ## Main results
 
 * `exchange_iff_no_cover` proves soundness and completeness.
-* `Survives.exchange_size` converts survival at width `4r` into a lower bound of
-  `exp (r² / (2N))` on hybrid exchange cost for a system with `N` columns.
+* `Survives.exchange_size` converts survival at width `d ≥ 4r` into a lower bound of
+  `exp (r² / (2N))` on hybrid exchange cost for a system with `N` columns whose rows
+  meet at most `d` columns each.
 * `coupled_flow_exchange` gives arbitrarily large regular exact-cover instances
   requiring cost at least `exp (Ω(N / log² N))` in this model.
 
@@ -403,19 +404,6 @@ private def imageLine (H : I → Finset J) (F : Set (Pattern I d)) (a : Pattern 
   eval (Literal.toPolyAssignment K (projectBit H F a x)) f
 
 omit [Fintype I] in
-private theorem local_low {f : (I → Bool) → K} {U : Finset I}
-    (hu : #U ≤ r) (dep : ∀ x y, (∀ i ∈ U, x i = y i) → f x = f y) :
-    f ∈ lowDegree K I r := by
-  classical
-  let g (z : U → Bool) := f fun i => if h : i ∈ U then z ⟨i, h⟩ else false
-  let φ (x : I → Bool) (i : U) := x i
-  have h : (fun x => g (φ x)) = f :=
-    funext fun x => dep _ _ fun i hi => by simp [hi, φ]
-  rw [← h]
-  exact lowDegree_mono (by simpa using hu : Fintype.card U ≤ r)
-    (comp_mem_lowDegree (φ := φ) (fun i => bitVal_mem_lowDegree i.val) (mem_lowDegree_self g))
-
-omit [Fintype I] in
 open scoped Classical in
 private theorem monomial_value (m : Literal I →₀ ℕ) (u : K) (x : I → Bool) :
     eval (Literal.toPolyAssignment K x) (MvPolynomial.monomial m u) =
@@ -461,7 +449,7 @@ private theorem Thin.low (st : Stable H F) (ha : a ∉ F) (size : #a.vars < d)
   rw [he]
   refine sum_mem_lowDegree _ fun m hm => ?_
   obtain ⟨U, hu, dep⟩ := monomial_scope st ha size (p.coeff m) (h m hm)
-  exact local_low hu dep
+  exact mem_lowDegree_of_dependsOn (fun x y h => dep x y h) hu
 
 private theorem Thin.local_input (st : Stable H F) (ha : a ∉ F) (size : #a.vars < d)
     {p : MvPolynomial (Literal I) K} (h : Thin H F a r p)
@@ -480,11 +468,11 @@ private theorem Thin.local_input (st : Stable H F) (ha : a ∉ F) (size : #a.var
 
 private theorem symbol_low (l : Literal I) :
     imageLine H F a (X l : MvPolynomial (Literal I) K) ∈ lowDegree K I 1 := by
-  refine local_low (U := {l.1}) (by simp) fun x y h => ?_
-  have eq := h l.1 (mem_singleton_self _)
+  refine mem_lowDegree_of_dependsOn (S := {l.1}) (fun x y h => ?_) (by simp)
+  have eq := h l.1 (by simp)
   simp [imageLine, Literal.toPolyAssignment, Literal.eval, projectBit, eq]
 
-private theorem premise_zero (st : Stable H F) (hc : Cubic H)
+private theorem premise_zero (st : Stable H F) (hw : ∀ j, #(incidentAt H j) ≤ d)
     (ha : a ∉ F) (size : #a.vars ≤ r) (hd : 4 * r ≤ d) (hr : 0 < r)
     (hs : #b.vars ≤ 3 * r) (e : ExtendsP a b) (p : Sees H F a b P) (c : Sees H F a b C)
     (valid : Respects H F a P Γ) (small : ∀ T ∈ Γ, ¬ heavy H F a r T)
@@ -497,7 +485,7 @@ private theorem premise_zero (st : Stable H F) (hc : Cubic H)
   rcases input with hz | ⟨single, h⟩
   · exact ⟨∅, by simp, fun _ _ _ => (hz _).trans (hz _).symm, fun _ _ => hz _⟩
   obtain ⟨V, hV, hdep⟩ := thin.local_input st ha (by omega) single
-  have lift : ∀ U : Finset I, #U ≤ 4 * r → (∀ x, Allowed H F b U x →
+  have lift : ∀ U : Finset I, #U ≤ d + r → (∀ x, Allowed H F b U x →
       imageLine H F a f x = 0) → ∃ U : Finset I, #U ≤ 2 * d ∧
         (∀ x y, (∀ i ∈ U, x i = y i) → imageLine H F a f x = imageLine H F a f y) ∧
         ∀ x, Allowed H F b U x → imageLine H F a f x = 0 := by
@@ -508,7 +496,7 @@ private theorem premise_zero (st : Stable H F) (hc : Cubic H)
       fun t ht sub => hx.2.2 t ht (sub.trans subset_union_right)⟩
   rcases h with h | ⟨j, hj, h⟩ | ⟨T, hT, h⟩
   · exact lift ∅ (by simp) fun x hx => h _ (p.on_bits hx.1) (c.on_bits hx.1)
-  · have card := hc.2.2 j hj
+  · have card := hw j
     refine lift (a.vars ∪ incidentAt H j) ((card_union_le _ _).trans (by omega))
       fun x hx => h _ (p.on_bits hx.1) (c.on_bits hx.1) ?_
     have eq : tally (incidentAt H j) (projectBit H F a x) = tally (incidentAt H j) x := by
@@ -517,9 +505,9 @@ private theorem premise_zero (st : Stable H F) (hc : Cubic H)
         rw [allowed_project e subset_union_left hx (mem_union_right _ hi)])
     exact eq.trans (hx.2.1 j hj subset_union_right)
   · obtain ⟨U, hu, hz⟩ := earlier st ha size hd hr hs e p valid hT (small T hT)
-    exact lift U hu fun x hx => h _ (p.on_bits hx.1) (c.on_bits hx.1) (hz x hx)
+    exact lift U (by omega) fun x hx => h _ (p.on_bits hx.1) (c.on_bits hx.1) (hz x hx)
 
-private theorem represent (st : Stable H F) (hc : Cubic H)
+private theorem represent (st : Stable H F) (hw : ∀ j, #(incidentAt H j) ≤ d)
     (ha : a ∉ F) (size : #a.vars ≤ r) (hd : 4 * r ≤ d) (hr : 0 < r)
     (hs : #b.vars ≤ 3 * r) (e : ExtendsP a b) (p : Sees H F a b P) (c : Sees H F a b C)
     (valid : Respects H F a P Γ) (small : ∀ T ∈ Γ, ¬ heavy H F a r T)
@@ -532,14 +520,14 @@ private theorem represent (st : Stable H F) (hc : Cubic H)
   obtain ⟨g, hg, he⟩ := low
   have eq : evalCubeHom I K g = imageLine H F a f := he
   refine ⟨g, ?_, (mem_restrictTotalDegree _ _ _).mp hg, eq⟩
-  obtain ⟨U, hu, dep, hz⟩ := premise_zero st hc ha size hd hr hs e p c valid small input thin
+  obtain ⟨U, hu, dep, hz⟩ := premise_zero st hw ha size hd hr hs e p c valid small input thin
   have ev (x : I → Bool) : eval (fieldBit K ∘ x) g = imageLine H F a f x := by
     rw [← eq, evalCubeHom_apply]
     rfl
   exact ⟨U, hu, fun x y h => (ev x).trans ((dep x y h).trans (ev y).symm),
     fun x hx => (ev x).trans (hz x hx)⟩
 
-private theorem certificate (st : Stable H F) (hc : Cubic H)
+private theorem certificate (st : Stable H F) (hw : ∀ j, #(incidentAt H j) ≤ d)
     (ha : a ∉ F) (size : #a.vars ≤ r) (hd : 4 * r ≤ d) (hr : 0 < r)
     (hs : #b.vars ≤ 3 * r) (e : ExtendsP a b) (p : Sees H F a b P) (c : Sees H F a b C)
     (valid : Respects H F a P Γ) (small : ∀ T ∈ Γ, ¬ heavy H F a r T)
@@ -548,7 +536,7 @@ private theorem certificate (st : Stable H F) (hc : Cubic H)
     (thin : ∀ f ∈ ls, Thin H F a r f) : b ∈ F := by
   classical
   let L := ls.filter (· ∈ G)
-  have pick (i : {f // f ∈ L}) := represent st hc ha size hd hr hs e p c valid small
+  have pick (i : {f // f ∈ L}) := represent st hw ha size hd hr hs e p c valid small
     (input i.val (of_decide_eq_true (List.mem_filter.mp i.property).2))
     (thin i.val (List.mem_filter.mp i.property).1)
   choose g h using pick
@@ -620,7 +608,7 @@ private theorem footprint_bound (ls : List (MvPolynomial (Literal I) K)) :
     rw [PC.size_cons, footprint, List.toFinset_cons, biUnion_insert]
     exact (card_union_le _ _).trans (Nat.add_le_add card_image_le ih)
 
-private theorem next_valid (st : Stable H F) (hc : Cubic H)
+private theorem next_valid (st : Stable H F) (hw : ∀ j, #(incidentAt H j) ≤ d)
     (ha : a ∉ F) (size : #a.vars ≤ r) (hd : 4 * r ≤ d) (hr : 0 < r)
     (valid : Respects H F a P Γ) (small : ∀ T ∈ Γ, ¬ heavy H F a r T)
     (hp : ¬ heavy H F a r P) (hq : ¬ heavy H F a r C)
@@ -638,13 +626,13 @@ private theorem next_valid (st : Stable H F) (hc : Cubic H)
       omega)
     have sub : U ⊆ b.vars := union_subset (union_subset e.1 p.1) hit.1
     let t : Pattern I d := ⟨U, hu.trans (by omega), b.bits⟩
-    exact restrict_safe hb U t.small sub st (certificate st hc ha size hd hr
+    exact restrict_safe hb U t.small sub st (certificate st hw ha size hd hr
       (b := t) hu ⟨subset_union_left.trans subset_union_left, e.2⟩
       ⟨subset_union_right.trans subset_union_left, p.2⟩ ⟨subset_union_right, hit.2⟩
       valid small input proof one thin)
   · exact valid b hb e p T old hit
 
-private theorem tree_bound {s : ℕ} (proof : Exchange H P Γ s) (hc : Cubic H)
+private theorem tree_bound {s : ℕ} (proof : Exchange H P Γ s) (hw : ∀ j, #(incidentAt H j) ≤ d)
     (st : Stable H F) (hd : 4 * r ≤ d) (hr : 0 < r) :
     ∃ M : Finset (Finset (Literal I)), #M ≤ s ∧
       ∀ a : Pattern I d, a ∉ F → #a.vars ≤ r → (∀ T ∈ M, ¬ heavy H F a r T) →
@@ -678,7 +666,7 @@ private theorem tree_bound {s : ℕ} (proof : Exchange H P Γ s) (hc : Cubic H)
     · have small (T) (h : T ∈ footprint ls ∪ A) := sm T (mem_insert_of_mem (mem_insert_of_mem h))
       have hC := sm C (mem_insert_of_mem (mem_insert_self _ _))
       refine next a ha sz (fun T ht => small _ (mem_union_right _ ht)) ?_
-        (next_valid st hc ha sz hd hr v hm (sm _ (mem_insert_self _ _)) hC input pr one ?_)
+        (next_valid st hw ha sz hd hr v hm (sm _ (mem_insert_self _ _)) hC input pr one ?_)
       · exact Set.forall_mem_insert.mpr ⟨hC, hm⟩
       · intro f hf m hmem
         exact small _ (mem_union_left _ (mem_biUnion.mpr
@@ -746,19 +734,28 @@ public theorem exchange_iff_no_cover :
     exact cannot_refute tree h (by simp [Holds]) (by simp)
   · exact fun h => refute_path h ∅ univ (by simp)
 
-/-- A direct lower bound for hybrid exchange from survival at width at least
-`4 * r`. The two polarities account for the factor two in the denominator. -/
-public theorem Survives.exchange_size (h : Survives H d) (hc : Cubic H)
-    (hr : 0 < r) (hd : 4 * r ≤ d)
-    {s : ℕ} (tree : Exchange H ∅ ∅ s) :
+/-- Every refutation pays at least one: the empty clause must be published first. -/
+private theorem one_le_cost {s : ℕ} (tree : Exchange H P ∅ s) : 1 ≤ s := by
+  cases tree with
+  | stop h => exact absurd h (Set.notMem_empty _)
+  | query => omega
+  | publish => omega
+
+/-- A direct lower bound for hybrid exchange from survival at width `d ≥ 4 * r`, when every
+row meets at most `d` columns. The two polarities account for the factor two in the
+denominator. -/
+public theorem Survives.exchange_size (h : Survives H d) (hw : ∀ j, #(incidentAt H j) ≤ d)
+    (hd : 4 * r ≤ d) {s : ℕ} (tree : Exchange H ∅ ∅ s) :
     Real.exp ((r : ℝ) ^ 2 / (2 * Fintype.card I)) ≤ s := by
   classical
+  rcases Nat.eq_zero_or_pos r with rfl | hr
+  · simpa using one_le_cost tree
   obtain ⟨F, st, he⟩ := saturated h
   have hn : r ≤ Fintype.card I := by
     by_contra! hsmall
     obtain ⟨x, hx⟩ := realize st he univ (by rw [card_univ]; omega)
     exact exchange_iff_no_cover.mp ⟨s, tree⟩ ⟨x, fun l hl => hx.2.1 l hl (subset_univ _)⟩
-  obtain ⟨M, hM, bad⟩ := tree_bound tree hc st hd hr
+  obtain ⟨M, hM, bad⟩ := tree_bound tree hw st hd hr
   have large : ¬ #M * (Fintype.card (Literal I) - r) ^ r < Fintype.card (Literal I) ^ r := by
     intro small
     obtain ⟨a, ha, _, size, ok⟩ := prune hr he (k := r) (by simp only [empty, card_empty]; omega)
@@ -788,28 +785,34 @@ public theorem Survives.exchange_size (h : Survives H d) (hc : Cubic H)
 admitting hybrid exchange refutations, all of cost at least
 `exp(Ω(N / log² N))` on `N` columns. The conclusion concerns the proof model
 `Exchange`, not a running-time bound or a syntactic cutting-planes upper bound. -/
-public theorem coupled_flow_exchange (r : ℕ) (hr : 0 < r) :
+public theorem coupled_flow_exchange (r : ℕ) :
     ∃ (I J : Type) (_ : Fintype I) (H : I → Finset J),
       r ≤ Fintype.card I ∧ Cubic H ∧ (¬ ∃ x, Cover H x) ∧
       roundCG (roundCG (relaxation H)) = ∅ ∧ (∃ s, Exchange H ∅ ∅ s) ∧
       ∀ s, Exchange H ∅ ∅ s →
         Real.exp ((Fintype.card I : ℝ) /
           (2 * (10 ^ 9 * ((Nat.log 2 (Fintype.card I) : ℝ) + 2)) ^ 2)) ≤ s := by
-  obtain ⟨I, J, fi, H, card, cub, nc, cg, surv, _⟩ := coupled_flow_barrier (4 * r) (by omega)
-  have hn : r ≤ Fintype.card I := by omega
-  refine ⟨I, J, fi, H, hn, cub, nc, cg, exchange_iff_no_cover.mpr nc, fun s tree => ?_⟩
+  obtain ⟨q, hq, hrq⟩ : ∃ q, 0 < q ∧ r ≤ q := ⟨max r 1, by simp, le_max_left _ _⟩
+  obtain ⟨I, J, fi, H, card, cub, nc, cg, surv, _⟩ := coupled_flow_barrier (4 * q) (by omega)
+  have hn : q ≤ Fintype.card I := by omega
+  refine ⟨I, J, fi, H, hrq.trans hn, cub, nc, cg, exchange_iff_no_cover.mpr nc,
+    fun s tree => ?_⟩
   have logle := Nat.log_mono_right (b := 2)
-    (show 2 * (48 * (4 * r) + 1) ≤ Fintype.card I by omega)
-  have hn' : Fintype.card I ≤ r * (10 ^ 9 * (Nat.log 2 (Fintype.card I) + 2)) := by
-    have step := Nat.mul_le_mul_left (6000000 * (4 * r)) (Nat.add_le_add_right logle 2)
+    (show 2 * (48 * (4 * q) + 1) ≤ Fintype.card I by omega)
+  have hn' : Fintype.card I ≤ q * (10 ^ 9 * (Nat.log 2 (Fintype.card I) + 2)) := by
+    have step := Nat.mul_le_mul_left (6000000 * (4 * q)) (Nat.add_le_add_right logle 2)
     simp only [Nat.mul_assoc, Nat.mul_add] at step card ⊢
-    rw [Nat.mul_left_comm r (10 ^ 9)]
+    rw [Nat.mul_left_comm q (10 ^ 9)]
     omega
   have hcast : (Fintype.card I : ℝ) ≤
-      r * (10 ^ 9 * ((Nat.log 2 (Fintype.card I) : ℝ) + 2)) := by exact_mod_cast hn'
-  refine le_trans (Real.exp_le_exp.mpr ?_)
-    (surv.survives.exchange_size cub hr le_rfl tree)
-  have pos : 0 < Fintype.card I := hr.trans_le hn
+      q * (10 ^ 9 * ((Nat.log 2 (Fintype.card I) : ℝ) + 2)) := by exact_mod_cast hn'
+  have row (j : J) : #(incidentAt H j) ≤ 4 * q := by
+    rcases (incidentAt H j).eq_empty_or_nonempty with he | he
+    · simp [he]
+    · have := cub.2.2 j he
+      omega
+  refine le_trans (Real.exp_le_exp.mpr ?_) (surv.survives.exchange_size row le_rfl tree)
+  have pos : 0 < Fintype.card I := hq.trans_le hn
   rw [div_le_div_iff₀ (by positivity) (by positivity)]
   nlinarith only [pow_le_pow_left₀ (by positivity) hcast 2]
 

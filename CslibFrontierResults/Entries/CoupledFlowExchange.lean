@@ -22,8 +22,9 @@ register_result "coupled-flow-hybrid-exchange" where
   ]
   review := .recorded
   scope := "Independent exact-cover application of simultaneous pruning. On N columns, survival at \
-    width 4r gives cost at least exp(r²/(2N)) for 1 ≤ r ≤ N. The coupled-flow family yields \
-    exp(Ω(N/log² N)) at arbitrarily large lengths. Certificates are formal PC proofs on twins, \
+    width d ≥ 4r, with every row meeting at most d columns, gives cost at least exp(r²/(2N)) for \
+    every natural r. The coupled-flow family yields exp(Ω(N/log² N)) at arbitrarily large \
+    lengths. Certificates are formal PC proofs on twins, \
     with one field per publication. Cost counts monomials plus two per publication and one per \
     bit query. No upper bound on the length of a syntactic cutting-planes proof is claimed. \
     This entry does not claim Li's general width characterization."
