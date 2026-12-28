@@ -1791,12 +1791,16 @@ private theorem juc_not_adversaryCap_feedbackEnv {NQ NR : Type} {net : WordPort 
   omega
 
 /-- Classical non-computable selector test: every `PolynomiallyBounded`-only reply/protocol/exec
-cap theorem in `ExecCut.lean` applies directly to `dClassical P` for arbitrary `P : ℕ → Prop`
-without requiring `ComputableInPolyTime (dClassical P) encUnary schnorrGroups.encDesc`. -/
+cap theorem in `Certificates.lean` and `ExecCut.lean` applies directly to `dClassical P` for
+arbitrary `P : ℕ → Prop` without requiring
+`ComputableInPolyTime (dClassical P) encUnary schnorrGroups.encDesc`, alongside the shared
+`DualModeCRS.lean` `PrimeOrderGroupFamily` bounds. -/
 example (P : ℕ → Prop) (C : Finset (Fin 2)) :
     let d := dClassical P
-    Machine.IsReplyBounded (jucCRSSim schnorrGroups d 2)
-        (WordInterface.net (fcomMultiIdealNetPort 2)) (WordInterface.net (jucCRSRealNetPort 2)) ∧
+    (∀ κ, (encNat (schnorrGroups.order (d κ))).length ≤ schnorrGroups.elemLenBound (d κ) + 1) ∧
+      PolynomiallyBounded (fun κ => schnorrGroups.elemLenBound (constD23 κ)) ∧
+      Machine.IsReplyBounded (jucCRSSim schnorrGroups d 2)
+          (WordInterface.net (fcomMultiIdealNetPort 2)) (WordInterface.net (jucCRSRealNetPort 2)) ∧
       AdversaryRequestCostBounded (fcomMultiIdealNetPort 2) (jucCRSRealNetPort 2)
         (jucCRSSim schnorrGroups d 2) ∧
       Computational.ExecCap (fcomMultiPartyPort 2) (fcomMultiBackPort 2) (jucCRSRealNetPort 2)
@@ -1819,7 +1823,9 @@ example (P : ℕ → Prop) (C : Finset (Fin 2)) :
   have hB := polynomiallyBounded_dClassical P
   have hcapS := Computational.ReplyCap.of_global jucConcreteBoolEnv C
     (jucStashAdv_isReplyBounded.liftRight (iL := WordInterface.net (fcomMultiPartyPort 2)))
-  exact ⟨jucCRSSim_isReplyBounded schnorrGroups 2 hB,
+  exact ⟨fun κ => length_encNat_order_le_elemLenBound_succ schnorrGroups (dClassical P κ),
+    polynomiallyBounded_elemLenBound schnorrGroups (d := constD23) (.const d23),
+    jucCRSSim_isReplyBounded schnorrGroups 2 hB,
     adversaryRequestCostBounded_jucCRSSim schnorrGroups (dClassical P) 2,
     execCap_fcomMultiSession_jucCRSSim schnorrGroups 2 hB C jucScalingEnv,
     execCap_fcomMultiSession_compSim_jucCRSSim schnorrGroups 2 hB boolPort C _ hcapS,

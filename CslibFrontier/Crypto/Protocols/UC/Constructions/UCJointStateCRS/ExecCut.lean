@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Realize
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
@@ -32,8 +31,7 @@ replies grow exponentially (such as an echo-doubling adversary paired with a lin
 environment), and does not supply the target-side `ExecCap` premise of
 `Computational.Witness.isPPT_ideal_exec` (`#10521`).
 
-This leaf module adds `Computational.Profile.execCut` target hardening without modifying any
-existing library module:
+This leaf module provides `Computational.Profile.execCut` target hardening for `UCJointStateCRS`:
 
 * `jucCRSProtocolNetPort m`: the unrouted network word port of `jucCRSProtocol F d m`, matching
   `jucCRSRealNetPort m = WordPort.sum (fcomMultiPartyPort m) (jucCRSProtocolNetPort m)`.
@@ -52,7 +50,10 @@ existing library module:
   `fcom.multiSession (Fin m)`.
 * Minimal-hypothesis length-bounded reply and execution caps under
   `PolynomiallyBounded fun κ => F.elemLenBound (d κ)` alone (without requiring
-  `ComputableInPolyTime d encUnary F.encDesc`): `jucCRSSim_isReplyBounded`,
+  `ComputableInPolyTime d encUnary F.encDesc`), reusing `jucCRSSim_isReplyBounded` from
+  `CslibFrontier/Crypto/Protocols/UC/Constructions/UCJointStateCRS/Certificates.lean` and
+  `length_encNat_order_le_elemLenBound_succ` / `polynomiallyBounded_elemLenBound` from
+  `CslibFrontier/Crypto/Protocols/UC/Constructions/DualModeCRS.lean`:
   `execCap_fcomMultiSession_jucCRSSim`, `execCap_fcomMultiSession_compSim_jucCRSSim`,
   `execCap_fcomMultiSession_compSim_jucCRSSim_of_cost`, `protocolCap_jucCRSProtocol`,
   `execCap_jucCRSProtocol`, `execCap_jucCRSProtocol_of_cost`, and
@@ -66,9 +67,9 @@ existing library module:
   `Profile.execCut` profiles.
 * Closed uniform strict-PPT ideal execution output laws (`IsPPT encBool`) without DDH or
   `SteadyAdversaryAdmissible`: `isPPT_ideal_exec_fcomMultiSession`,
-  `isPPT_ideal_exec_jucCRS_dummy`, `isPPT_ideal_exec_jucCRS_compSim` (via `exec_compSim`,
-  `Environment.IsPPT.absorbAdversary_of_reachable`, and `isPPT_exec_of_reachable`), and
-  `isPPT_ideal_exec_jucCRS_of_cost`.
+  `isPPT_ideal_exec_jucCRS_dummy`, `isPPT_ideal_exec_jucCRS_compSim` (delegating to
+  `isPPT_ideal_exec_jucCRS_dummy` via `exec_compSim` and
+  `Environment.IsPPT.absorbAdversary_of_reachable`), and `isPPT_ideal_exec_jucCRS_of_cost`.
 
 ## Model boundary
 
@@ -120,12 +121,11 @@ interactive Turing machine UC [Canetti2020] is claimed.
   `Cslib.Crypto.Protocols.UC.JointStateCRS.fcom_multiSession_isPPT`: global reply bound,
   unconditional `ProtocolCap`, target admission characterization, and uniform strict-PPT
   certificate for `fcom.multiSession (Fin m)`.
-* `Cslib.Crypto.Protocols.UC.JointStateCRS.jucCRSSim_isReplyBounded`,
-  `Cslib.Crypto.Protocols.UC.JointStateCRS.adversaryRequestCostBounded_jucCRSSim`,
+* `Cslib.Crypto.Protocols.UC.JointStateCRS.adversaryRequestCostBounded_jucCRSSim`,
   `Cslib.Crypto.Protocols.UC.JointStateCRS.execCap_fcomMultiSession_jucCRSSim`,
   `Cslib.Crypto.Protocols.UC.JointStateCRS.execCap_fcomMultiSession_compSim_jucCRSSim`,
   `Cslib.Crypto.Protocols.UC.JointStateCRS.execCap_fcomMultiSession_compSim_jucCRSSim_of_cost`:
-  simulator reply bound, request-cost bound, and ideal-side `ExecCap` theorems.
+  simulator request-cost bound and ideal-side `ExecCap` theorems.
 * `Cslib.Crypto.Protocols.UC.JointStateCRS.protocolCap_jucCRSProtocol`,
   `Cslib.Crypto.Protocols.UC.JointStateCRS.execCap_jucCRSProtocol`,
   `Cslib.Crypto.Protocols.UC.JointStateCRS.execCap_jucCRSProtocol_of_cost`,
@@ -390,88 +390,13 @@ theorem fcom_multiSession_isPPT (m : ℕ) [NeZero m] :
 
 /-! ### 3. Minimal-hypothesis length bounds for `jucCRSSim` and `jucCRSProtocol` -/
 
-private theorem length_encNat_order_le_elemLenBound_succ (F : PrimeOrderGroupFamily)
-    (desc : F.Desc) :
-    (encNat (F.order desc)).length ≤ F.elemLenBound desc + 1 := by
-  let B := F.elemLenBound desc
-  let f : F.Carrier desc → Σ k : Fin (B + 1), Fin k.val → Bool := fun x =>
-    ⟨⟨(F.encode desc x).length, Nat.lt_succ_of_le (F.length_encode_le_elemLenBound desc x)⟩,
-      fun i => (F.encode desc x).get i⟩
-  have hf : Function.Injective f := fun x y hxy => by
-    apply F.encode_injective desc
-    simpa [f] using congrArg (fun p : Σ k : Fin (B + 1), Fin k.val → Bool => List.ofFn p.2) hxy
-  have : Finite (F.Carrier desc) := Finite.of_injective f hf
-  have hcard : Nat.card (F.Carrier desc) ≤ Fintype.card (Σ k : Fin (B + 1), Fin k.val → Bool) := by
-    rw [← Nat.card_eq_fintype_card]
-    exact Nat.card_le_card_of_injective f hf
-  rw [F.card_carrier desc] at hcard
-  have hsum : ∀ n : ℕ, ∑ k ∈ Finset.range n, 2 ^ k < 2 ^ n := fun n => by
-    induction n with
-    | zero => simp
-    | succ n ih =>
-      rw [Finset.sum_range_succ, pow_succ]
-      omega
-  refine length_encNat_le_of_lt_two_pow (hcard.trans_lt ?_)
-  simpa [Fintype.card_sigma, Fintype.card_fun, Fin.sum_univ_eq_sum_range] using hsum (B + 1)
-
-private theorem polynomiallyBounded_elemLenBound (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
-    (hd : ComputableInPolyTime d encUnary F.encDesc) :
-    PolynomiallyBounded fun κ => F.elemLenBound (d κ) := by
-  obtain ⟨c, k, hck⟩ := (F.computableInPolyTime_elemLenBound hd).polyBounded_length.exists_le
-  exact polynomiallyBounded_iff_le.mpr ⟨c, k, fun κ => by
-    simpa only [encUnary_apply, List.length_replicate] using hck κ⟩
-
-private theorem jucCRSSim_handle_fits (F : PrimeOrderGroupFamily) (desc : F.Desc) (m : ℕ)
-    (C : Finset (Fin 2)) (sI sR : ProbComp ℕ) (qIn : JucCRSRoutedQ m) (s : JucCRSSimState m) :
-    AllOut (fun y : JucCRSRoutedR × JucCRSSimState m =>
-      CRSCommitReplyFits (F.elemLenBound desc) (encNat (F.order desc)).length y.1)
-      (((jucCRSSimWith F desc m C sI sR).handle qIn).run s) := by
-  have hq := (F.prime_order desc).pos
-  rcases qIn with _ | ⟨_, _ | _ | _ | _⟩ | ⟨_, ⟨⟩⟩ | ⟨⟩ <;>
-    dsimp only [jucCRSSimWith, StateT.run] <;>
-    repeat' first
-      | exact allOut_pure trivial
-      | exact allOut_pure ⟨length_clampWord_le _ _, length_clampWord_le _ _,
-          length_clampWord_le _ _⟩
-      | exact allOut_pure ⟨F.length_smul_encode_le_elemLenBound desc _ _,
-          F.length_smul_encode_le_elemLenBound desc _ _⟩
-      | exact allOut_pure (simCommit_sanitize_fits hq (by assumption)).1
-      | exact allOut_pure (length_encNat_openRand_le _
-          (simCommit_sanitize_fits hq (by assumption)).2 _)
-      | exact allOut_pure (length_encNat_openRand_le _ (Nat.mod_lt _ hq) _)
-      | refine allOut_bind fun _ => ?_
-      | split
-
 private theorem length_jucCRSRealNetPort_reply_of_fits {m : ℕ} [NeZero m]
     (F : PrimeOrderGroupFamily) (desc : F.Desc) {r : JucCRSRoutedR}
     (h : CRSCommitReplyFits (F.elemLenBound desc) (encNat (F.order desc)).length r) :
-    ((jucCRSRealNetPort m).reply r).length ≤ 6 * F.elemLenBound desc + 9 := by
-  have h1 : ((jucCRSRealNetPort m).reply r).length ≤
-      5 * F.elemLenBound desc + (encNat (F.order desc)).length + 8 :=
-    length_crsCommitRealNetPort_reply_le h
-  have h2 := length_encNat_order_le_elemLenBound_succ F desc
-  omega
-
-/-- Every encoded reply exported by `jucCRSSim F d m` is polynomially bounded in the security
-parameter whenever `κ ↦ F.elemLenBound (d κ)` is `PolynomiallyBounded` (no
-`ComputableInPolyTime d encUnary F.encDesc` or DDH assumption required; `#10521`). -/
-theorem jucCRSSim_isReplyBounded (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
-    (m : ℕ) [NeZero m] (hB : PolynomiallyBounded fun κ => F.elemLenBound (d κ)) :
-    Machine.IsReplyBounded (jucCRSSim F d m)
-      (WordInterface.net (fcomMultiIdealNetPort m)) (WordInterface.net (jucCRSRealNetPort m)) := by
-  obtain ⟨c, k, hck⟩ := polynomiallyBounded_iff_le.mp hB
-  refine ⟨fun p => 6 * F.elemLenBound (d p.secParam) + 9,
-    PolyBounded.of_forall_le (6 * c + 9) k fun p => ?_,
-    fun p q s x hx => length_jucCRSRealNetPort_reply_of_fits F (d p.secParam)
-      (jucCRSSim_handle_fits F (d p.secParam) m p.corrupted _ _ q s x
-        (ProbOracleComp.support_lowerWith_subset _ _ _ hx))⟩
-  have hκ : p.secParam ≤ (encPPTParam 2 p).length := by
-    enc_len [encPPTParam_apply, encPPTParamFields]
-  have hpow : (p.secParam + 1) ^ k ≤ ((encPPTParam 2 p).length + 1) ^ k :=
-    Nat.pow_le_pow_left (by omega) k
-  have h1 : 1 ≤ ((encPPTParam 2 p).length + 1) ^ k := Nat.one_le_pow _ _ (Nat.succ_pos _)
-  have hb := hck p.secParam
-  nlinarith
+    ((jucCRSRealNetPort m).reply r).length ≤ 6 * F.elemLenBound desc + 9 :=
+  (length_crsCommitRealNetPort_reply_le h).trans (by
+    have := length_encNat_order_le_elemLenBound_succ F desc
+    omega)
 
 /-- Every activation of `jucCRSSim F d m` makes at most two queries to `fcomMultiIdealNetPort m`,
 each of fixed constant encoded length plus one `≤ 2 * m + 9`, so `jucCRSSim F d m` satisfies
@@ -868,16 +793,15 @@ theorem isPPT_ideal_exec_jucCRS_dummy (F : PrimeOrderGroupFamily) {d : ℕ → F
     (hZ : Z.IsPPT (fcomMultiPartyPort m) (jucCRSRealNetPort m)) :
     IsPPT encBool (fun κ z => exec (fcom.multiSession (Fin m)).toProtocol (jucCRSSim F d m) C Z κ z)
       :=
-  let hcap := execCap_fcomMultiSession_jucCRSSim F m (polynomiallyBounded_elemLenBound F hd) C Z
-  isPPT_exec_of_reachable (WordPort.computable_partyIndex (fcomMultiInputPort m))
-    (fcom_multiSession_isPPT m).toProtocol (jucCRSSim_isPPT F m hd) hZ C hcap.1 hcap.2
+  isPPT_ideal_exec_fcomMultiSession m (jucCRSRealNetPort m) (jucCRSSim_isPPT F m hd) C hZ
+    (execCap_fcomMultiSession_jucCRSSim F m (polynomiallyBounded_elemLenBound F hd) C Z).1
 
 /-- Closed uniform strict-PPT output law for the untruncated ideal execution of
 `(fcom.multiSession (Fin m)).toProtocol` with `compSim (jucCRSSim F d m) A`, for any strict-PPT
 adversary `A` and strict-PPT environment `Z` satisfying `Computational.AdversaryCap` — with no DDH,
 `SteadyAdversaryAdmissible`, or `AdversaryRequestCostBounded` hypothesis (`#10521`). Proved by
 absorbing `A` into `Z` via `exec_compSim` and `Environment.IsPPT.absorbAdversary_of_reachable` and
-applying `isPPT_exec_of_reachable`. -/
+applying `isPPT_ideal_exec_jucCRS_dummy`. -/
 theorem isPPT_ideal_exec_jucCRS_compSim (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
     (m : ℕ) [NeZero m] (hd : ComputableInPolyTime d encUnary F.encDesc)
     {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR)
@@ -890,11 +814,7 @@ theorem isPPT_ideal_exec_jucCRS_compSim (F : PrimeOrderGroupFamily) {d : ℕ →
       A C Z) :
     IsPPT encBool (fun κ z => exec (fcom.multiSession (Fin m)).toProtocol
       (compSim (jucCRSSim F d m) A) C Z κ z) :=
-  have hAZ := hZ.absorbAdversary_of_reachable hA C hcapA
-  have hcapI := execCap_fcomMultiSession_jucCRSSim F m
-    (polynomiallyBounded_elemLenBound F hd) C (absorbAdversary C A Z)
-  (isPPT_exec_of_reachable (WordPort.computable_partyIndex (fcomMultiInputPort m))
-    (fcom_multiSession_isPPT m).toProtocol (jucCRSSim_isPPT F m hd) hAZ C hcapI.1 hcapI.2).congr
+  (isPPT_ideal_exec_jucCRS_dummy F m hd C (hZ.absorbAdversary_of_reachable hA C hcapA)).congr
     fun κ z => by rw [exec_compSim]
 
 /-- Cost-based specialization of `isPPT_ideal_exec_jucCRS_compSim` for any strict-PPT adversary `A`
