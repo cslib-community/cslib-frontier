@@ -1044,6 +1044,7 @@ Sepehr Assadi and Aaron Bernstein.
 "Towards a Unified Theory of Sparsification for Matching Problems."
 *2nd Symposium on Simplicity in Algorithms (SOSA 2019)*, OASIcs Vol. 69, Article No. 11, pp. 11:1–11:20, Schloss Dagstuhl, 2019 (bibliography key `AssadiBernstein2019`). https://doi.org/10.4230/OASIcs.SOSA.2019.11 ; arXiv:1811.02009v2 https://arxiv.org/abs/1811.02009 . Checked firsthand on 2026-12-07 UTC against the open-access DROPS OASIcs PDF (20 pages, printed pp. 11:1–11:20, SHA-256 `6e243b96b911f62999bfe3c06ed6450737f7ec384e25f0fc311bfe165cf35b04`): Definition 1 (p. 11:3) defines an `(G, β, β⁻)`-EDCS (properties P1 and P2), Proposition 7 (pp. 11:6–11:7) gives the Cauchy–Schwarz degree-average bound, and Section 3, Lemma 8 (pp. 11:7–11:8) proves the bipartite EDCS `(3/2 + ε)` matching approximation.
 Cited in [EDCS.lean](../CslibFrontier/Algorithms/Lean/MaxFlow/EDCS.lean) alongside [bernsteinstein2015](#bernsteinstein2015) for `IsEDCS` and `edcs_matching_approx`; non-bipartite graphs (Lemma 9) and communication/stochastic/fault-tolerant applications are not formalized here.
+Also cited in [EDCS/Core/Spec.lean](../CslibFrontier/Algorithms/WordRAM/DynamicMatching/EDCS/Core/Spec.lean) and [EDCS/Core.lean](../CslibFrontier/Algorithms/WordRAM/DynamicMatching/EDCS/Core.lean) for the bipartite EDCS approximation background.
 
 <a id="atiyahmacdonald1969"></a>
 ## atiyahmacdonald1969
@@ -1313,7 +1314,7 @@ Further inspected in that volume PDF on 2026-12-27 UTC: Section 3 (p. 7, log-spa
 Also inspected in that volume PDF on 2026-12-27 UTC: Section 4.4 Definition 39 (p. 17, Taylor operations of arity `k ≥ 2`, without requiring idempotence), Theorem 40 (p. 18, a constraint language does not pp-construct 3-SAT iff it has a Taylor polymorphism), Theorem 41 (p. 18, equivalence of Taylor, WNU, cyclic, and Siggers polymorphisms), and Corollary 42 (p. 18, no-Taylor NP-completeness).
 `IdemAlg.lean`, `Absorption/Taylor.lean`, and `Absorption.lean` cite Section 4.4 Definition 39 and Theorem 40 only as background context; Section 4.4 Theorem 40's pp-constructibility equivalence, Theorem 41's WNU/cyclic/Siggers equivalences, and Corollary 42 (p. 18, the no-Taylor NP-completeness criterion) are distinct and are not proved by `npComplete_of_proj_quotient_on_core` or by `Absorption.lean` (which formalizes only the algebraic Taylor / 2-element projection-quotient equivalence `not_hasTaylorTerm_iff_exists_projQuotient`, and `IdemAlg.IsTaylorTerm` omits the explicit `k ≥ 2` constraint since `k = 1` holds only on subsingletons under idempotency).
 `Cyclic.lean` formalizes the Taylor–cyclic–WNU equivalence of Section 4.4 Theorem 41 (`IdemAlg.exists_cyclicTerm_of_hasTaylorTerm` and `IdemAlg.hasTaylorTerm_iff_hasWNUTerm`, omitting Siggers-term equivalence), and `WNUHardness.lean` proves the native polynomial-time many-one consequence (`NPComplete` / `PolyTimeHard`, registered with `original := true` and Corollary 42 as background) on typed exact-arity `ExactCSPSAT` inputs (`npComplete_of_not_hasTaylorOnCore` and `npComplete_of_not_hasWNUOnCore`), while retaining the full log-space reduction endpoint of Section 4.4 Corollary 42 (Section 3, p. 7; Section 4.4, p. 18) as open (and without proving the tractable `P` arm).
-Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean), [IdemAlg.lean](../CslibFrontier/Logics/Polymorphism/IdemAlg.lean), [Absorption/Taylor.lean](../CslibFrontier/Logics/Polymorphism/Absorption/Taylor.lean), [Absorption.lean](../CslibFrontier/Logics/Polymorphism/Absorption.lean), [Cyclic.lean](../CslibFrontier/Logics/Polymorphism/Cyclic.lean), [Hardness/Core.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness/Core.lean), [Hardness/PPInterp.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness/PPInterp.lean), [Hardness.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness.lean), [WNUHardness.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/WNUHardness.lean), [Affine/MultiPrime.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Affine/MultiPrime.lean), and [Affine.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Affine.lean) (background survey context only in the `Affine` modules; no new theorem or page locator claimed).
+Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean), [IdemAlg.lean](../CslibFrontier/Logics/Polymorphism/IdemAlg.lean), [Absorption/Taylor.lean](../CslibFrontier/Logics/Polymorphism/Absorption/Taylor.lean), [Absorption.lean](../CslibFrontier/Logics/Polymorphism/Absorption.lean), [Cyclic.lean](../CslibFrontier/Logics/Polymorphism/Cyclic.lean), [Hardness/Core.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness/Core.lean), [Hardness/PPInterp.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness/PPInterp.lean), [Hardness.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness.lean), [WNUHardness.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/WNUHardness.lean), [Affine/MultiPrime.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Affine/MultiPrime.lean), [Affine.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Affine.lean), [MultiSorted.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/MultiSorted.lean), [CycleConsistency/PowersetReach.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/CycleConsistency/PowersetReach.lean), and [CycleConsistency.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/CycleConsistency.lean) (background survey context only in the `Affine`, `MultiSorted`, and `CycleConsistency` modules; no new theorem or page locator claimed).
 
 <a id="baryossefjayramkerenidis2004"></a>
 ## baryossefjayramkerenidis2004
@@ -1837,6 +1838,7 @@ Aaron Bernstein and Cliff Stein.
 "Fully Dynamic Matching in Bipartite Graphs."
 *Automata, Languages, and Programming (ICALP 2015), Part I*, LNCS Vol. 9134, pp. 167–179, Springer, 2015 (bibliography key `BernsteinStein2015`). https://doi.org/10.1007/978-3-662-47672-7_14 ; full version arXiv:1506.07076v2 https://arxiv.org/abs/1506.07076 . Checked firsthand on 2026-12-07 UTC against the open-access arXiv:1506.07076v2 PDF (dated 17 Aug 2015, 34 pages, SHA-256 `6f21dae95588a5a160250dd853f7899a05f3bc9e155787c1eab7611b6230349e`): Section 3, Definition 1 (p. 6) defines an unweighted `(G, β, β⁻)`-EDCS (properties P1 and P2), and Section 3.1, Theorem 3 (p. 7; proof on pp. 11–12) proves that an unweighted bipartite EDCS preserves a `(3/2 + ε)`-approximate matching.
 Cited in [EDCS.lean](../CslibFrontier/Algorithms/Lean/MaxFlow/EDCS.lean) for the combinatorial EDCS definition (`IsEDCS`), König sparsity bounds (`card_edgeSet_le_beta_mul_maxMatching`, `edcs_card_le`), matching approximation (`edcs_matching_approx`), and `3/2` tightness (`edcs_extremal_three_half_tight`); dynamic maintenance and small-arboricity weighted EDCS (Theorems 1, 2, 4–6) are not formalized here.
+Also cited in [EDCS/Core/Spec.lean](../CslibFrontier/Algorithms/WordRAM/DynamicMatching/EDCS/Core/Spec.lean) and [EDCS/Core.lean](../CslibFrontier/Algorithms/WordRAM/DynamicMatching/EDCS/Core.lean) for the Word-RAM lazy-scan EDCS layer (explicitly noting its `O(invEps^2 * sqrt(max nL nR))` lazy-scan target vs the `O(m^{1/4} * eps^{-2.5})` update bound here).
 
 <a id="bernsteinstein2016"></a>
 ## bernsteinstein2016
@@ -1845,6 +1847,7 @@ Aaron Bernstein and Cliff Stein.
 "Faster Fully Dynamic Matchings with Small Approximation Ratios."
 *Proceedings of the Twenty-Seventh Annual ACM-SIAM Symposium on Discrete Algorithms (SODA 2016)*, pp. 692–711, SIAM, 2016 (bibliography key `BernsteinStein2016`). https://doi.org/10.1137/1.9781611974331.ch50 . Bibliographic metadata checked via Crossref on 2026-12-07 UTC; the paywalled SIAM proceedings PDF was not inspected firsthand, so no internal theorem or section locators are claimed.
 Cited as background in [EDCS.lean](../CslibFrontier/Algorithms/Lean/MaxFlow/EDCS.lean) alongside [bernsteinstein2015](#bernsteinstein2015) and [assadibernstein2019](#assadibernstein2019) for the EDCS matching-approximation framework.
+Also cited as background in [EDCS/Core/Spec.lean](../CslibFrontier/Algorithms/WordRAM/DynamicMatching/EDCS/Core/Spec.lean) and [EDCS/Core.lean](../CslibFrontier/Algorithms/WordRAM/DynamicMatching/EDCS/Core.lean).
 
 <a id="berry1941"></a>
 ## berry1941
@@ -2214,7 +2217,7 @@ Section 17.2 Corollary 19.2 (`K₃`-source hardness formulation) and Section 42.
 Also inspected in the arXiv v3 HTML version (SHA-256 `1f8f6c05eccc251e2b263c7dee1fe6646637670987eb6a21f7fce69585047043`) on 2026-12-27 UTC: Section 42.3 Corollary 42.16 (for a finite idempotent algebra `B`, equivalence of no clone homomorphism `Clo(B) → Proj`, a non-trivial finite set of identities, no at-least-2-element projection algebra in `HSP(B)`, and none in `HS(B)`), and Section 49.5 Definition 49.14 (Taylor operations/terms of arity `n ≥ 2`, without requiring idempotence), Theorem 49.16 (an idempotent algebra has a Taylor term iff there is no minion homomorphism `Clo(B) → Proj`), and Remark 49.17 (clone-homomorphism formulation).
 In `IdemAlg.lean`, `Absorption/Taylor.lean`, and `Absorption.lean`, `not_hasTaylorTerm_iff_exists_projQuotient` formalizes the finite-subpower projection-quotient characterization concretely via `F_2(A)` rather than eliminating powers to `HS(A)` (Section 42.3 Theorem 42.14 / Corollary 42.16 item 4) or formulating minion homomorphisms (Section 49.5 Theorem 49.16).
 In `WNUHardness.lean`, Section 49.5 is cited as background context for the native polynomial-time NP-hardness consequence (`npComplete_of_not_hasTaylorOnCore` and `npComplete_of_not_hasWNUOnCore`; the log-space reduction endpoint of [Barto, Krokhin, and Willard](#bartokrokhinwillard2017) Section 4.4 Corollary 42, Siggers terms, Zhuk's structure theorem, and the tractable `P` arm are not proved here).
-Cited by [IdemAlg.lean](../CslibFrontier/Logics/Polymorphism/IdemAlg.lean), [Absorption/Taylor.lean](../CslibFrontier/Logics/Polymorphism/Absorption/Taylor.lean), [Absorption.lean](../CslibFrontier/Logics/Polymorphism/Absorption.lean), [InvPol.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/InvPol.lean), [Reduction.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Reduction.lean), [Hardness/Core.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness/Core.lean), [Hardness/PPInterp.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness/PPInterp.lean), [Hardness.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness.lean), [WNUHardness.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/WNUHardness.lean), and [Affine.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Affine.lean) (background paper-level citation only in `Affine.lean`; Section 26.3 was not re-inspected directly when adding `Affine.lean`).
+Cited by [IdemAlg.lean](../CslibFrontier/Logics/Polymorphism/IdemAlg.lean), [Absorption/Taylor.lean](../CslibFrontier/Logics/Polymorphism/Absorption/Taylor.lean), [Absorption.lean](../CslibFrontier/Logics/Polymorphism/Absorption.lean), [InvPol.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/InvPol.lean), [Reduction.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Reduction.lean), [Hardness/Core.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness/Core.lean), [Hardness/PPInterp.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness/PPInterp.lean), [Hardness.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness.lean), [WNUHardness.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/WNUHardness.lean), [Affine.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Affine.lean), [MultiSorted.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/MultiSorted.lean), [CycleConsistency/PowersetReach.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/CycleConsistency/PowersetReach.lean), and [CycleConsistency.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/CycleConsistency.lean) (background paper-level citation only in `Affine.lean`, `MultiSorted.lean`, `CycleConsistency/PowersetReach.lean`, and `CycleConsistency.lean`; Section 26.3 was not re-inspected directly when adding `Affine.lean`, and no new section/theorem locator is claimed).
 
 <a id="bodlaenderdowneyfellowshermelin2009"></a>
 ## bodlaenderdowneyfellowshermelin2009
@@ -3454,8 +3457,9 @@ Cited in [SubspaceRankEntropy.lean](../CslibFrontier/Probability/SubspaceRankEnt
 
 Moses S. Charikar.
 “Similarity Estimation Techniques from Rounding Algorithms.”
-*Proceedings of the 34th Annual ACM Symposium on Theory of Computing* (STOC 2002), 380–388. https://doi.org/10.1145/509907.509965 . DOI and metadata as reported by search indexes; the DOI was not resolved in this pass.
-The locator Lemma 1 (for a similarity admitting a locality-sensitive hashing scheme, `1 − sim` satisfies the triangle inequality) was not checked against the full text in this pass.
+*Proceedings of the 34th Annual ACM Symposium on Theory of Computing* (STOC 2002), 380-388. https://doi.org/10.1145/509907.509965 . Inspected firsthand in the Princeton-hosted STOC 2002 copy (https://www.cs.princeton.edu/courses/archive/spr04/cos598B/bib/CharikarEstim.pdf, SHA-256 `dd3765476e0f14f515d4fd818ec44d38667798b8947c1d5c3a0f795313c8c8ad`).
+Section 2, Lemma 1 (p. 382) proves that `1 - Pr[h(u) = h(v)]` satisfies the triangle inequality.
+Section 3 (pp. 382-383) defines the random-hyperplane sign hash `h_r(u)` for standard Gaussian `r` with collision probability `1 - θ(u, v) / π`.
 
 <a id="charikar04"></a>
 ## charikar04
@@ -3531,7 +3535,8 @@ Preprint arXiv:cs/0611018v1, November 3, 2006, https://arxiv.org/abs/cs/0611018v
 Inspected in arXiv:cs/0611018v1 on 2026-12-27 UTC: Definition 3.7 and Proposition 3.9 (p. 8, primitive-positive definability without primitive falsity `⊥` and reductions via pp-definitions), Theorem 3.13 and Exercise 3.14 (pp. 9–10, finite-domain Inv–Pol Galois correspondence used as the Inv–Pol ingredient in `exists_ppInterp_of_hom_sub_pow`), Theorem 3.15 (p. 11, polymorphism-inclusion polynomial-time reduction), and Lemma 5.2 (p. 18, reduction from a Boolean CSP to its self-dual transform, with the reference-bit construction in its proof).
 In `Hardness.lean`, `npComplete_of_proj_quotient_on_core` specializes that reference-bit construction to ternary clauses via `SelfDualThreeSAT.npComplete` as its base NP-complete source problem.
 In `Affine/NormalForm.lean`, `Affine/MultiPrime.lean`, and `Affine.lean`, `Chen2006CSP` is cited at the previously recorded Theorem 4.3 locator (arXiv v1, pp. 15–16, Boolean `ZMod 2` affine normal form and Gaussian elimination, as already cited in `CSP/Affine.lean` and `Logics/Propositional/CSP/Affine.lean`); the Section 4.1 heading/numbering was not re-inspected directly in the full PDF in this session, and D. Zhuk's *A Proof of the CSP Dichotomy Conjecture* (J. ACM 67(5), Art. 30, 2020, doi:10.1145/3402029, arXiv:1704.01914v11), which motivates the heterogeneous prime-product linear-system solving direction in `ROADMAP.md`, was not directly inspected or added to `references.bib` (so no Zhuk section/theorem/page locator is claimed).
-Cited by [SelfDualThreeSAT.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/SelfDualThreeSAT.lean), [InvPol.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/InvPol.lean), [Reduction.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Reduction.lean), [Hardness.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness.lean), [Affine/NormalForm.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Affine/NormalForm.lean), [Affine/MultiPrime.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Affine/MultiPrime.lean), and [Affine.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Affine.lean).
+In `MultiSorted.lean`, `CycleConsistency/PowersetReach.lean`, and `CycleConsistency.lean`, `Chen2006CSP` is cited only as background context; neither D. Zhuk's *A Proof of the CSP Dichotomy Conjecture* (J. ACM 67(5), Art. 30, 2020, arXiv:1704.01914v11) nor P. Jeavons, D. Cohen, and M. Gyssens (1997) was directly inspected or added to `references.bib`, so no section, theorem, or page locator from either paper is claimed.
+Cited by [SelfDualThreeSAT.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/SelfDualThreeSAT.lean), [InvPol.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/InvPol.lean), [Reduction.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Reduction.lean), [Hardness.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness.lean), [Affine/NormalForm.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Affine/NormalForm.lean), [Affine/MultiPrime.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Affine/MultiPrime.lean), [Affine.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Affine.lean), [MultiSorted.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/MultiSorted.lean), [CycleConsistency/PowersetReach.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/CycleConsistency/PowersetReach.lean), and [CycleConsistency.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/CycleConsistency.lean).
 
 <a id="chenchencuipiresstockwell2025"></a>
 ## chenchencuipiresstockwell2025
@@ -4183,7 +4188,8 @@ Cited as algorithmic background in [ApproxNash.lean](../CslibFrontier/GameTheory
 
 Mayur Datar, Nicole Immorlica, Piotr Indyk and Vahab S. Mirrokni.
 “Locality-sensitive hashing scheme based on p-stable distributions.”
-*Proceedings of the Twentieth Annual Symposium on Computational Geometry (SoCG 2004)*, ACM, 253–262, 2004. https://doi.org/10.1145/997817.997857 . Bibliographic metadata checked against DBLP search results; the full text was not inspected (attempted archive links returned HTTP 404), so section and theorem locators remain unverified.
+*Proceedings of the Twentieth Annual Symposium on Computational Geometry (SoCG 2004)*, ACM, 253-262, 2004. https://doi.org/10.1145/997817.997857 . Inspected firsthand in the Princeton-hosted SoCG 2004 copy (https://www.cs.princeton.edu/courses/archive/spring05/cos598E/bib/p253-datar.pdf, SHA-256 `5de97fbcf2b4168d6ed76dc5b34e60c2ef1e5c78f51cf36a9d70b25e4e1b69bc`).
+Section 3.2 (p. 255) defines `h_{a,b}(v) = floor((a . v + b) / r)` with `b` uniform in `[0, r]` and its collision integral, and Section 4.1 (p. 256) gives the `p = 1` Cauchy and `p = 2` Gaussian collision formulas.
 
 <a id="davenport2000"></a>
 ## davenport2000
@@ -6186,6 +6192,7 @@ Manoj Gupta and Richard Peng.
 "Fully Dynamic `(1 + ε)`-Approximate Matchings."
 *Proceedings of the 54th Annual IEEE Symposium on Foundations of Computer Science (FOCS 2013)*, pp. 548–557, IEEE, 2013 (bibliography key `GuptaPeng2013`). https://doi.org/10.1109/FOCS.2013.65 ; full version arXiv:1304.0378v2 https://arxiv.org/abs/1304.0378 . Checked firsthand on 2026-12-07 UTC against the open-access arXiv:1304.0378v2 PDF (dated 10 Apr 2013, 23 pages, SHA-256 `d21f5ef7e7b627ca8e25a1d59ebce6063a7365030c16f41df95f28f108fec45d`): Section 3.2, Lemma 3.1 (p. 5) proves that an approximate matching computed at the start of an epoch remains approximate after up to `ε' |M(i)|` edge insertions and deletions when deleted edges are removed from the maintained matching.
 Cited in [EDCS.lean](../CslibFrontier/Algorithms/Lean/MaxFlow/EDCS.lean) for `epoch_approx_preserved`; the core-subgraph trimming and dynamic maintenance algorithms (Section 3.2 Definition 3.2 / Lemma 3.3 and Section 3.3) are not formalized here.
+Also cited in [EDCS/Core/Spec.lean](../CslibFrontier/Algorithms/WordRAM/DynamicMatching/EDCS/Core/Spec.lean) and [EDCS/Core.lean](../CslibFrontier/Algorithms/WordRAM/DynamicMatching/EDCS/Core.lean) for lazy periodic epoch rebuilding.
 
 <a id="gurevichshelah1989"></a>
 ## gurevichshelah1989
@@ -6485,10 +6492,10 @@ Cited in [Dragonfly.lean](../CslibFrontier/Crypto/Protocols/PAKE/WPA3SAE/Dragonf
 
 Sariel Har-Peled, Piotr Indyk, Rajeev Motwani.
 “Approximate Nearest Neighbor: Towards Removing the Curse of Dimensionality.”
-*Theory of Computing* 8(14), 321–350, 2012. https://doi.org/10.4086/toc.2012.v008a014 . DOI and metadata as reported by search indexes; the open-access PDF could not be fetched in this pass (no connection).
-Cited for the `(r, cr, p₁, p₂)` form of locality-sensitive families, for the LSH `(c, r)`-near-neighbour structure with exponent `ρ = log (1/p₁) / log (1/p₂)` (locator Theorem 3.4, from secondary summaries; not checked against the text).
-According to those summaries, Theorem 3.4 is stated for a fully dynamic structure with `p₁, p₂ ∈ (0, 1)`, and the library formalizes only the static structure.
-Also cited for `ρ ≤ 1/c` for bit sampling in Hamming space (locator Section 3.2.1, from secondary summaries; not checked against the text).
+*Theory of Computing* 8(14), 321-350, 2012. https://doi.org/10.4086/toc.2012.v008a014 . Inspected firsthand in the open-access journal PDF (https://theoryofcomputing.org/articles/v008a014/v008a014.pdf, SHA-256 `8d2cb89a49a6a1bc69295e313be6335201c6734d0afaf1ab69bbb1a7c0549568`).
+Section 3.2, Definition 3.3 and Theorem 3.4 (pp. 337-338) analyze the `(c, r)`-approximate near-neighbour LSH scheme with `ρ = log (1/p₁) / log (1/p₂)`, `k = ceil(log_{1/p₂} n)`, `L = ceil(n^ρ / p₁)`, the `3L` candidate stopping rule, and failure bound `1/3 + 1/e < 1`.
+Theorem 3.4 is stated for a dynamic bucketed structure with `p₁, p₂ ∈ (0, 1)`, whereas `CslibFrontier/DataStructure/NearNeighbor/LSH.lean` formalizes only the static unbucketed candidate-collision and query-failure step (generalizing to `p₁ ≤ 1`).
+Section 3.2.1, Claim 3.11 (pp. 339-340) proves `ρ ≤ 1/c` for bit sampling in Hamming space.
 
 <a id="harris1992"></a>
 ## harris1992
@@ -6975,6 +6982,14 @@ It also provides an online-randomized client variant (`RandomizedScheme`, not in
 Its coin-oblivious bounds are extended in [Symmetric/Preprocessing/CoinOblivious.lean](../CslibFrontier/Crypto/Protocols/PIR/Symmetric/Preprocessing/CoinOblivious.lean) with additive `(δ, γ)` approximate-privacy leakage bounds against concrete unbounded `Experiment` distinguishers (`RandomizedScheme.correct_le_card_div_two_pow_add_of_isPrivateWith_isDataPrivateWith_of_lt`, `RandomizedScheme.correct_le_card_div_two_pow_add_of_isPrivateWith_isDataPrivateWith`, `Scheme.toRandomized`, `Scheme.correct_le_card_div_two_pow_add_of_isPrivateWith_isDataPrivateWith_of_lt`, `Scheme.correct_le_card_div_two_pow_add_of_isPrivateWith_isDataPrivateWith`) plus sharp tightness and vacuity mixtures (`revealMix_sandwich`, `queryRevealMix_sandwich`).
 Alongside this, `Symmetric/Toy.lean` formalizes the first Section 6.3 toy with an ideal setup (`toyScheme`: `2 ^ n * n!` client states, perfect correctness and data privacy, privacy on injective batches only, and the repeated-query counterexample for `2 ≤ k` and `2 ≤ n`), and a coordinate-wise variant `parallelToyScheme`, not in the source, which shows the hypotheses are jointly satisfiable for every `n` and `k`.
 Not formalized: Theorem 6.2 itself, Lemma 6.3, Theorem 6.4, the PRF inner-product toy and Sections 6.4–6.5 (Theorem 6.5).
+
+<a id="hopcroftkarp1973"></a>
+## hopcroftkarp1973
+
+John E. Hopcroft and Richard M. Karp.
+"An `n^{5/2}` Algorithm for Maximum Matchings in Bipartite Graphs."
+*SIAM Journal on Computing* 2(4), 225-231, 1973 (bibliography key `HopcroftKarp1973`). https://doi.org/10.1137/0202019 . Bibliographic metadata only (`references.bib`); the paywalled SIAM journal PDF was not inspected locally, so no internal theorem or page locators are attributed here.
+Cited in [EDCS.lean](../CslibFrontier/Algorithms/Lean/MaxFlow/EDCS.lean), [EDCS/Core/Spec.lean](../CslibFrontier/Algorithms/WordRAM/DynamicMatching/EDCS/Core/Spec.lean), and [EDCS/Core.lean](../CslibFrontier/Algorithms/WordRAM/DynamicMatching/EDCS/Core.lean) for truncated `K`-phase shortest-augmenting-path bipartite matching.
 
 <a id="hopcroftpaulvaliant1977"></a>
 ## hopcroftpaulvaliant1977
@@ -10552,6 +10567,16 @@ The pointwise OR of two distinct such inputs satisfies Tribes, so the [subcube b
 The matching upper bound uses one clause of positive literals per choice.
 §4.2, p. 97, Proposition 4.14: indexing coefficients by the intersections of `T` with the tribes, `Tribes_{w,s}` (with `−1` as True) has coefficient `2(1 − 2^(−w))^s − 1` on the empty set and `2(−1)^(k+|T|) 2^(−kw) (1 − 2^(−w))^(s−k)` when `T` meets `k > 0` tribes; its proof is Exercise 4.6 (§4.6, p. 108).
 [Tribes](../CslibFrontier/Foundations/BooleanAnalysis/Tribes.lean) proves both cases (`fourierCoeff_signVal_tribes_empty`, `fourierCoeff_signVal_tribes_of_ne_empty`) for `tribes` read as signs, whose `true` is the book's True.
+§4.6, p. 108, Exercise 4.8 asks for the Fourier one-norm of a read-once DNF.
+[DisjointProduct](../CslibFrontier/Foundations/BooleanAnalysis/DisjointProduct.lean) proves that the norm is multiplicative on disjoint sets of variables.
+For a consistent term on `w` distinct variables, the indicator of its failure has mean `q = 1 − 2^(−w)` and norm `2q`.
+[ReadOnce](../CslibFrontier/Logics/Propositional/DNF/ReadOnce.lean) multiplies these indicators for `s` disjoint terms and converts to signs, giving `|2 q^s − 1| + 2 ((2q)^s − q^s)`.
+The general formula permits unequal widths and collapses identical literals within each term.
+Definition 4.1 excludes opposite signs of the same variable in a term.
+[TribesSpectrum](../CslibFrontier/Logics/Propositional/DNF/TribesSpectrum.lean) shows that for the nearly balanced Tribes parameters the norm lies between `2^s / 2` and `2^(s+1)` when `w ≥ 1`.
+Its base-two logarithm is asymptotic to `n/log₂ n`.
+At width at most two, pairing the variables and leaving one unused for odd lengths gives norm at least `(√(3/2))^n / 2` for every `n`.
+For `n = 0` or `1` there are no pairs, so the empty DNF has norm one.
 §2.6, p. 61, Exercise 2.2 (majority, AND, OR, `±χᵢ` and `±1` are linear threshold functions), Exercise 2.5 (`f` is unate in the `i`th direction if it is monotone or antimonotone in that direction, and unate if unate in all directions; (a) `|f̂(i)| ≤ Infᵢ[f]` with equality if and only if `f` is unate in the `i`th direction) and Exercise 2.6 (linear threshold functions are unate); p. 63, Exercise 2.23 (`I[f] ≤ √n` for monotone `f` by Cauchy–Schwarz and Parseval, extended to unate `f`); §5.5, p. 130, Peres's Theorem (`NS_δ[f] ≤ O(√δ)` for every linear threshold function) and Definition 5.34 (a class is uniformly noise-stable if some `ε : [0, 1/2] → [0, 1]` with `ε(δ) → 0` as `δ → 0⁺` bounds `NS_δ[f]` for every member); p. 131, Theorem 5.35 (for `δ ∈ (0, 1/2]`, a class closed under negation and identification of input variables whose members on `n` bits have `I[f] ≤ A(n)` has `NS_δ[f] ≤ A(m)/m` with `m = ⌊1/δ⌋`) and its proof through `g_{z,π}(w) = f(z ∘ w_π)`; p. 132, the proof of Peres's Theorem and Remark 5.36 (its first sentence: the proof gives `1/√⌊1/δ⌋`; its second: this is at most `√(3/2) √δ` on `(0, 1/2]` and `√δ + O(δ^{3/2})` for small `δ`).
 [PolynomialThreshold](../CslibFrontier/Foundations/BooleanAnalysis/PolynomialThreshold.lean) proves Exercise 2.2: threshold functions, which cover majority, AND (`threshold n n`), OR (`threshold n 1`) and the constants, and the literals `±χᵢ` are linear threshold functions.
 [Peres](../CslibFrontier/Foundations/BooleanAnalysis/Peres.lean) proves Peres's Theorem with the `1/√⌊1/δ⌋` and `√(3/2) √δ` bounds of Remark 5.36 for an arbitrary finite coordinate type, not the remark's `√δ + O(δ^{3/2})` (tracked on [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131)), and states Definition 5.34 with a real-valued `ε` that bounds the noise sensitivities for `δ ∈ (0, 1/2]` rather than `ε : [0, 1/2] → [0, 1]`; clamping `ε` to `[0, 1]` (`max 0 (min ε 1)`) keeps the bound since noise sensitivities lie in `[0, 1]`, and at `δ = 0` they vanish; [NoiseSensitivityInfluence](../CslibFrontier/Foundations/BooleanAnalysis/NoiseSensitivityInfluence.lean) proves the exact identity `NS_{1/m}[f] = 𝔼_{z,π} I[g_{z,π}] / m` of its proof and Theorem 5.35 for classes also closed under adding dummy variables, which the book's proof uses implicitly (it takes `π` not onto).
@@ -10673,7 +10698,19 @@ Summing the increments of the exponential moment gives an upper bound of `3/2`, 
 For Theorem 4.25, take `k = 68 w max(4,⌈log₂(4/ε)⌉) - 1`.
 Theorem 4.22 controls the degree tail by half the error, and Exercise 3.16 applied to the low-degree part accounts for the other half.
 The cardinality bound `(9/2) (20 w)^(2k) / ε` is `w^O(w log(1/ε))` for `w ≥ 2` and `0 < ε ≤ 1/2`.
-§4.5, pp. 103–107, Definitions 4.26–4.27, the LMN Theorem, Theorem 4.30 and Corollary 4.32.
+§4.6, p. 109, Exercise 4.17 asks for the sharp bound on total influence in terms of CNF width.
+[CNF/Seed](../CslibFrontier/Logics/Propositional/CNF/Seed.lean) describes the execution in order of increasing permutation rank, using the inverse of the book’s permutation.
+A residual clause demands a value if the other literals have already become false, counting identical copies once.
+Conflicting demands abort the run, and a coordinate with no demand uses its seed bit.
+For (a), the last variable of each nonempty clause ensures its satisfaction on any non-aborting trace.
+An initially empty clause gives a counterexample under the library convention, since it demands nothing and is always false.
+For (b–d), a solution with `m` forced coordinates in a given order has `2^m` seeds out of `2^n`.
+The arithmetic-geometric mean inequality gives the lower bound `2^(E[m]−n)` on its output probability.
+[CNF/Coding](../CslibFrontier/Logics/Propositional/CNF/Coding.lean) counts the orders in which a sensitive variable is last among the variables of a critical clause, a fraction at least `1/w`.
+For (e), [CNF/SharpInfluence](../CslibFrontier/Logics/Propositional/CNF/SharpInfluence.lean) uses `2m ≤ 2^m` for integer `m ≥ 0` and the disjointness of seed sets for different solutions.
+Counting both orientations of each boundary edge gives `I[f] ≤ w`, including width zero and initially empty clauses.
+Complementing the output gives the same bound for DNFs.
+§4.5, pp. 103–107, Definitions 4.26–4.27, the LMN Theorem, Theorems 4.30–4.31 and Corollary 4.32.
 The AND/OR gate count of a layered circuit of size `s` is `M = s + 1` including the output, with negations of input literals free.
 Its AND/OR depth is at most the number of layers above the literals.
 The bounds below hold for general unbounded circuits with these resources, without requiring alternation or layering.
@@ -10688,6 +10725,19 @@ The decoded De Morgan circuit has error at most `ε` with probability at least `
 For Corollary 4.32, agreement at least `1/2 + ε` implies absolute parity correlation at least `2ε`.
 Choosing a natural `r` with `d/2^r < 2ε`, Håstad's correlation bound in MultiSwitchingHastadTal forces `M > 2^k` for every integer `k ≥ 1` with `68 · 340^(d−1) · max(1,r) · k^(d−1) ≤ n`.
 Thus `s ≥ 2^k`, where the largest such `k` grows as `Θ(n^(1/(d−1)))` for fixed depth and advantage.
+Exercise 4.18(a–g), pp. 109–110, on sensitivity of random monotone DNFs.
+[DNF/RandomMonotone](../CslibFrontier/Logics/Propositional/DNF/RandomMonotone.lean) samples a table of indices uniformly with replacement.
+The Boolean value false represents sign +1.
+At true fraction `a`, a row is false with probability `1 − a^w` and all rows are false with probability `(1 − a^w)^(2^w)`.
+For `n = w^2` and normalized sign sum of magnitude at most two, the latter probability is at least `1/10^9` for `w ≥ 8`.
+Conditioning on a false output preserves independence of the rows.
+A row with exactly one false occurrence witnesses sensitivity, and its distinguished index is uniform among false coordinates.
+The events that distinct false coordinates remain unhit are negatively correlated.
+[FiniteOccupancy](../CslibFrontier/Foundations/Probability/FiniteOccupancy.lean) bounds the chance of hitting fewer than half the expected number of coordinates.
+For `w ≥ 2592 · 10^10`, the conditional chance of sensitivity below `w/1296` is at most `1/10^10`.
+[QueryComplexity/RandomMonotoneDNF](../CslibFrontier/Computability/QueryComplexity/RandomMonotoneDNF.lean) averages over the central band, which contains at least three quarters of all inputs.
+One positive DNF has sensitivity at least `√n/1296` on at least a `1/(2 · 10^9)` fraction of the cube.
+Majority has positive sensitivity on at most a `2/√n` fraction, but both average sensitivities are of order `√n`.
 §4.1, p. 93, Definition 4.1 (a DNF is an OR of terms, each an AND of literals, no term contains a variable and its negation, and the width of a term is its number of literals); p. 94, Definitions 4.3 (the size of a DNF is its number of terms and its width the maximum width of a term) and 4.4 (the same for CNFs); pp. 95–96, Proposition 4.9 (a function computed by a DNF or CNF of size `s` is `ε`-close, for `ε ∈ (0, 1]`, to one computed by a DNF of width `log(s/ε)`), proved by deleting the terms with more than `log(s/ε)` literals and a union bound, with "a similar proof" for CNFs.
 In [DNF/Width](../CslibFrontier/Logics/Propositional/DNF/Width.lean) the CNF case is read as giving a CNF, `0 < ε` suffices, and the narrow formula also has at most `s` terms.
 The library's terms may repeat a literal or contain both signs of a variable, so the theorems also state that the narrow formula has no repeated literal in any term or clause, that each term of the narrow DNF is consistent (`Term.consistent`) and that no clause of the narrow CNF is a tautology (`CNF.isTautClause`): Definition 4.1's restriction, carried to clauses by Definition 4.4.
@@ -11516,6 +11566,14 @@ Michael S. Paterson.
 *Theoretical Computer Science* 1(1), 13–20, 1975. https://doi.org/10.1016/0304-3975(75)90009-2 (bibliography key `Paterson1975`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
 Cited in [MatrixMult/LowerBound.lean](../CslibFrontier/Computability/Circuit/Monotone/MatrixMult/LowerBound.lean) for the exact `2 n³ - n²` monotone circuit lower bound for Boolean matrix multiplication.
+
+<a id="patrascudemaine2006"></a>
+## patrascudemaine2006
+
+Mihai Pătraşcu and Erik D. Demaine.
+"Logarithmic Lower Bounds in the Cell-Probe Model."
+*SIAM Journal on Computing* 35(4), 932-963, 2006 (bibliography key `PatrascuDemaine2006`). https://doi.org/10.1137/S0097539705447256 ; preprint arXiv:cs/0502041, https://arxiv.org/abs/cs/0502041 . Bibliographic metadata and abstract checked via `references.bib` and the open-access arXiv listing; the full text was not inspected locally in this pass, so no internal theorem locators are attributed here.
+Cited in [EulerTourAVL.lean](../CslibFrontier/DataStructure/DynamicGraph/WordRAM/HolmConnectivity/EulerTourAVL.lean) and [EulerTourAVL/Spec.lean](../CslibFrontier/DataStructure/DynamicGraph/WordRAM/HolmConnectivity/EulerTourAVL/Spec.lean) for the `Ω(log n)` cell-probe lower-bound context for dynamic connectivity.
 
 <a id="patrascuthorup2010"></a>
 ## patrascuthorup2010
