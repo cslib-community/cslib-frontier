@@ -19,9 +19,9 @@ it gives the signal for the stage below and a new stored value.
 
 This file defines the filter with coefficients that can change at each sample. A rotation keeps the
 energy, so the filter keeps the energy of its input until it leaves at the top. If all coefficients
-stay at a distance from 1 and -1, the output is bounded for each bounded input, and the bound does
-not depend on the coefficients or on how they change. If the coefficients do not change, the filter
-is the all-pole filter that belongs to the step-up procedure, up to a constant gain.
+stay at a distance from 1 and -1, the output is bounded for each bounded input. The bound depends
+on this distance, but not on how the coefficients change. If the coefficients do not change, the
+filter of the step-up procedure turns the output into the input times a constant.
 
 ## Main definitions
 
@@ -76,13 +76,13 @@ noncomputable def next (k g : ℕ → ℝ) : ℕ → ℝ → ℕ → ℝ
     else next k g m (√(1 - k m ^ 2) * f - k m * g m) i
 
 /-- The stored values before the sample `n`, for a filter with `M` stages, the coefficients `k n`
-at the sample `n`, the input `u` and the stored values `g` at the start. Only the values 0 to `M -
-1` are stored; the others have no effect on the filter. -/
+at the sample `n`, the input `u` and the stored values `g` at the start. Only the values with an
+index less than `M` are stored; the others have no effect on the filter. -/
 noncomputable def state (k : ℕ → ℕ → ℝ) (u : ℕ → ℝ) (M : ℕ) (g : ℕ → ℝ) : ℕ → ℕ → ℝ
   | 0 => g
   | n + 1 => next (k n) (state k u M g n) M (u n)
 
-/-- The output at the sample `n`. It is also the first stored value for the next sample. -/
+/-- The output at the sample `n`. If `M` is not 0, it is also a stored value for the next sample. -/
 noncomputable def response (k : ℕ → ℕ → ℝ) (u : ℕ → ℝ) (M : ℕ) (g : ℕ → ℝ) (n : ℕ) : ℝ :=
   state k u M g (n + 1) 0
 

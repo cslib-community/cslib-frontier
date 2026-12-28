@@ -39,8 +39,8 @@ pitch period.
 ## Implementation notes
 
 * In both results the coefficients can change at each sample. The standard does not say when a
-  receiver changes them. Interpolated coefficients are not values of the table, so they are not
-  included here, but they also have magnitude at most 0.9844, and
+  receiver changes them. Coefficients interpolated between decoded values are not values of the
+  table, so they are not included here, but they also have magnitude at most 0.9844, and
   `Cslib.LinearPrediction.Lattice.exists_abs_response_le` applies to them.
 * A coefficient can be zero, so that the filter of order 4 for unvoiced speech is included.
 * The coefficients of LPC-10 have the sign opposite to that of the lattice, as for

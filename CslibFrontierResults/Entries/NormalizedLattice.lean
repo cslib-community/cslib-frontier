@@ -31,6 +31,14 @@ register_result "normalized-lattice" where
     Cslib.LinearPrediction.Lattice.exists_abs_response_le,
     Cslib.LinearPrediction.Lattice.filter_response
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, passed the \
+    registered statements, the definitions and the entry at commit 7310200e3248, in its second \
+    round. It read the two pages of Smith and Sections 4, 4.1 and 4.2 of the report in the first \
+    round, and it tested the statements by simulation. It did not read the paper of Gray and \
+    Markel. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23762#issuecomment-8142498928"
   scope := "The sources give the rotation of one stage, with coefficients that depend on the \
     time. The chain of stages with one delay for each stage is the normalized ladder filter of \
     Gray and Markel, written out here. The first theorem is the energy balance of one sample, for \
@@ -60,6 +68,14 @@ register_result "lpc10-changing-filter" where
     Cslib.LPC10.IsReflection.abs_le,
     Cslib.LPC10.isReflection_alternating
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, passed the \
+    registered statements, the definitions and the entry at commit 7310200e3248, in its second \
+    round. It read the page images of Sections 3.6 and 3.8 of the standard in the first round. It \
+    took the tables of RC(3) to RC(10) from the library, which it had checked for the entry \
+    `lpc10-stable-synthesis`. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23762#issuecomment-8142498928"
   scope := "The tables are those of the standard, which does not say how to build the synthesis \
     filter and does not state the results. The first theorem says that the output of the \
     normalized lattice with 10 stages, started with no stored values, is bounded for each bounded \
@@ -68,6 +84,6 @@ register_result "lpc10-changing-filter" where
     direct form of order 10 has an output that grows at least by the factor 4/3 in every two \
     samples after a single pulse. The coefficients of this example change at each sample, which \
     is faster than in a receiver that changes them once in a frame or pitch period; the standard \
-    does not say when they change. The first theorem allows any times of change. Interpolated \
-    coefficients are not included, but the bound of `normalized-lattice` applies to them. The \
-    de-emphasis, the excitation and the effect of rounding are not included."
+    does not say when they change. The first theorem allows any times of change. Coefficients \
+    interpolated between decoded values are not included, but the bound of `normalized-lattice` \
+    applies to them. The de-emphasis, the excitation and the effect of rounding are not included."
