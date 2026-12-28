@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.TemporalNetworks.Store
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.UpperCaseClosure
 public import CslibFrontier.Algorithms.ShortestPaths.BoundedSearch
-import CslibFrontier.Algorithms.ShortestPaths.Potential
 public import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Data.List.ProdSigma
@@ -19,16 +18,23 @@ import Mathlib.Data.List.ProdSigma
 # Checking dynamic controllability by reducing away upper-case edges
 
 `STNU.reductionCheck` is the algorithm of Cairo, Hunsberger and Rizzi, for a network with numbered
-time-points and links. It generates ordinary edges with the three rules of `UpperCaseReduction`, one
-link at a time, and keeps a potential of the ordinary and the lower-case edges. It answers `false`
-when there is no potential any more, and `true` when all links are finished.
+time-points and links. It validates well-formedness and executable activations up front, generates
+ordinary edges with the three rules of `UpperCaseReduction` one link at a time, and keeps a
+potential of the ordinary and the lower-case edges. It answers `false` when validation fails, when
+there is no potential any more, or if the fail-closed round budget is exhausted, and `true` when
+all links are finished.
 
 ## Main definitions
 
+* `STNU.checkedRounds`: fail-closed round loop that returns `false` on fuel exhaustion.
 * `STNU.reductionCheck`: the program.
 
 ## Main results
 
+* `STNU.reductionCheck_eq_true_iff`: it answers `true` if and only if the network is well-formed,
+  has executable activations, and is dynamically controllable with instantaneous reaction.
+* `STNU.isDynamicallyControllable_of_reductionCheck`: unconditional soundness whenever
+  `STNU.reductionCheck` answers `true`.
 * `STNU.reductionCheck_iff`: on a well-formed network with executable activations, it answers `true`
   exactly when the network is dynamically controllable with instantaneous reaction.
 
@@ -132,7 +138,11 @@ to decrease again, which means that there is a negative loop. -/
 
 /-- The rounds. One round shortens the edges into the end and the activation of the link that was
 reached last. If the activation of another unfinished link blocks it, that link is next. Otherwise
-it is finished. -/
+it is finished.
+
+This variant returns `true` when the counter reaches `0`, matching the fixed-budget word-RAM loop
+on statically validated instances (`rounds_init_iff`). Use `STNU.checkedRounds` for fail-closed
+budget exhaustion. -/
 @[expose] def rounds (N : STNU (Fin n) (Fin m) G) : ℕ → Rounds n m G → Bool
   | 0, _ => true
   | c + 1, s =>
@@ -148,6 +158,23 @@ it is finished. -/
         | some j => N.rounds c ⟨edges, pot, s.todo, j :: k :: s.stack.tail⟩
         | none => N.rounds c ⟨edges, pot, s.todo.erase k, s.stack.tail⟩
 
+/-- Fail-closed rounds: performs the same per-round updates as `STNU.rounds`, returning `false`
+whenever the round budget is exhausted before all links finish. -/
+@[expose] def checkedRounds (N : STNU (Fin n) (Fin m) G) : ℕ → Rounds n m G → Bool
+  | 0, _ => false
+  | c + 1, s =>
+    match s.stack ++ s.todo with
+    | [] => true
+    | k :: _ =>
+      let edges := N.reduce s k
+      match N.repair (fun p q => fetch finProdFinEquiv edges (p, q)) s.pot (N.act k) with
+      | none => false
+      | some pot =>
+        match s.todo.find? fun j => fetch finProdFinEquiv edges (N.act j, N.tgt k) <
+            ((N.upper k - N.lower k : G) : WithTop G) with
+        | some j => N.checkedRounds c ⟨edges, pot, s.todo, j :: k :: s.stack.tail⟩
+        | none => N.checkedRounds c ⟨edges, pot, s.todo.erase k, s.stack.tail⟩
+
 /-- The graph of arcs that are given by their start, their length and their end. -/
 private abbrev arcGraph (n : ℕ) (G : Type*) : ArcGraph (Fin n) (Fin n × G × Fin n) G :=
   ⟨(·.1), (·.2.2), (·.2.1)⟩
@@ -162,14 +189,20 @@ private def initialPotential (N : STNU (Fin n) (Fin m) G) : Option (Vector G n) 
   | .inl _ => none
   | .inr h => some (.ofFn h)
 
-/-- **The checker of Cairo, Hunsberger and Rizzi.** It answers `true` exactly when the network is
-dynamically controllable with instantaneous reaction, provided that it is well-formed and that
-activations are executable (`reductionCheck_iff`). -/
+/-- **The checker of Cairo, Hunsberger and Rizzi.** It checks well-formedness and executable
+activations up front, computes an initial potential, and runs `STNU.checkedRounds` with a
+fail-closed budget. It answers `true` if and only if the network is well-formed, has executable
+activations, and is dynamically controllable with instantaneous reaction
+(`reductionCheck_eq_true_iff`). -/
 def reductionCheck (N : STNU (Fin n) (Fin m) G) : Bool :=
-  match N.initialPotential with
-  | none => false
-  | some h =>
-    N.rounds (2 * m) ⟨store finProdFinEquiv fun p => N.req p.1 p.2, h, List.finRange m, []⟩
+  if (∀ k : Fin m, 0 < N.lower k ∧ N.lower k ≤ N.upper k ∧
+      ∀ j : Fin m, (N.tgt j = N.tgt k → j = k) ∧ N.tgt j ≠ N.act k) then
+    match N.initialPotential with
+    | none => false
+    | some h =>
+      N.checkedRounds (2 * m + 1)
+        ⟨store finProdFinEquiv fun p => N.req p.1 p.2, h, List.finRange m, []⟩
+  else false
 
 /-! ### The potential -/
 
@@ -416,109 +449,101 @@ private theorem reduce_spec (hN : N.WellFormed) (hA : ∀ k, ¬ N.IsContingent (
     rw [e] at hrep
     exact ⟨hrep, hO ▸ hcl.reducedAt_shorten hN (fun e => hA k ⟨k, e.symm⟩) (hO ▸ hrep)⟩
 
-private theorem rounds_iff (hN : N.WellFormed) (hA : ∀ k, ¬ N.IsContingent (N.act k)) (c : ℕ) :
-    ∀ s : Rounds n m G, N.Inv s → 2 * s.todo.length ≤ c + s.stack.length →
-      (N.rounds c s = true ↔ N.IsDynamicallyControllable .instantaneous) := by
-  have hdone (s : Rounds n m G) (hs : N.Inv s) (h : s.todo = []) :
-      N.IsDynamicallyControllable .instantaneous :=
+omit [IsOrderedAddMonoid G] in
+private theorem inv_init {h : Vector G n} (hh : N.IsLowerPotential N.req (h[·])) :
+    N.Inv ⟨store finProdFinEquiv fun p => N.req p.1 p.2, h, List.finRange m, []⟩ := by
+  have hreq (p q : Fin n) :
+      Rounds.edge (m := m) ⟨store finProdFinEquiv fun r : Fin n × Fin n => N.req r.1 r.2,
+        h, List.finRange m, []⟩ p q = N.req p q := by
+    simp only [Rounds.edge, fetch_store]
+  exact ⟨fun hw => .requirement (by rwa [hreq] at hw), fun p q => (hreq p q).le,
+    ⟨fun p q => by simpa only [hreq] using hh.ordinary p q, hh.lower⟩,
+    by simp [Finished], List.nodup_finRange m, List.nil_subset _, fun _ => List.Pairwise.nil⟩
+
+private theorem roundsLoop_iff (hN : N.WellFormed) (hA : ∀ k, ¬ N.IsContingent (N.act k))
+    {f : ℕ → Rounds n m G → Bool} {slack : ℕ}
+    (hf0 : slack = 0 → ∀ s, f 0 s = true)
+    (hf_nil : ∀ c s, s.stack ++ s.todo = [] → f (c + 1) s = true)
+    (hf_step : ∀ c s k l, s.stack ++ s.todo = k :: l →
+      let edges := N.reduce s k
+      f (c + 1) s =
+        match N.repair (fun p q => fetch finProdFinEquiv edges (p, q)) s.pot (N.act k) with
+        | none => false
+        | some pot =>
+          match s.todo.find? fun j => fetch finProdFinEquiv edges (N.act j, N.tgt k) <
+              ((N.upper k - N.lower k : G) : WithTop G) with
+          | some j => f c ⟨edges, pot, s.todo, j :: k :: s.stack.tail⟩
+          | none => f c ⟨edges, pot, s.todo.erase k, s.stack.tail⟩)
+    (c : ℕ) :
+    ∀ s : Rounds n m G, N.Inv s → 2 * s.todo.length + slack ≤ c + s.stack.length →
+      (f c s = true ↔ N.IsDynamicallyControllable .instantaneous) := by
+  have hdone (s) (hs : N.Inv s) (h : s.todo = []) :=
     (IsReduced.of_reducedAt fun k => (hs.finished k (by simp [h])).1).isDynamicallyControllable
       hN hA hs.le hs.pot
   induction c with
   | zero =>
     intro s hs hc
-    have hnd : s.stack.Nodup := (hs.stack hs.pot).imp fun h e => (e ▸ h).false
-    have := (hnd.subperm hs.subset).length_le
-    exact iff_of_true rfl (hdone s hs (List.length_eq_zero_iff.mp (by omega)))
+    have := (List.Nodup.subperm ((hs.stack hs.pot).imp fun h e => (e ▸ h).false)
+      hs.subset).length_le
+    exact iff_of_true (hf0 (by omega) s) (hdone s hs (List.length_eq_zero_iff.mp (by omega)))
   | succ c ih =>
     intro s hs hc
-    rw [rounds]
-    split
-    · rename_i h
-      exact iff_of_true rfl (hdone s hs (List.append_eq_nil_iff.mp h).2)
-    · rename_i k l hk
-      have hkt : k ∈ s.todo := by
-        have : k ∈ s.stack ++ s.todo := hk ▸ List.mem_cons_self
-        exact (List.mem_append.mp this).elim (fun h => hs.subset h) id
-      have hstk : s.stack = [] ∨ s.stack = k :: s.stack.tail := by
+    cases hk : s.stack ++ s.todo with
+    | nil => exact iff_of_true (hf_nil c s hk) (hdone s hs (List.append_eq_nil_iff.mp hk).2)
+    | cons k l =>
+      have hkt : k ∈ s.todo :=
+        (List.mem_append.mp (hk ▸ List.mem_cons_self)).elim (fun h => hs.subset h) id
+      have ⟨hord, hlen⟩ : (∀ {h : Fin n → G}, N.IsLowerPotential s.edge h →
+          (k :: s.stack.tail).Pairwise fun i j => h (N.act j) < h (N.act i)) ∧
+          2 * s.todo.length + slack ≤ c + 1 + (k :: s.stack.tail).length := by
         cases e : s.stack with
-        | nil => exact .inl rfl
-        | cons a t => rw [e] at hk; simp_all
-      have hsub : k :: s.stack.tail ⊆ s.todo := List.cons_subset.mpr
-        ⟨hkt, fun x hx => hs.subset (List.mem_of_mem_tail hx)⟩
-      have hord {h : Fin n → G} (hh : N.IsLowerPotential s.edge h) :
-          (k :: s.stack.tail).Pairwise fun i j => h (N.act j) < h (N.act i) := by
-        rcases hstk with e | e
-        · simp [e]
-        · exact e ▸ hs.stack hh
-      have hlen : 2 * s.todo.length ≤ c + 1 + (k :: s.stack.tail).length := by
-        rcases hstk with e | e
-        · simp only [e, List.length_nil] at hc; omega
-        · exact e ▸ hc
-      extract_lets edges
-      set O : Fin n → Fin n → WithTop G := fun p q => fetch finProdFinEquiv edges (p, q)
+        | nil => exact ⟨fun _ => by simp, hc.trans (by simp [e])⟩
+        | cons a t =>
+          obtain rfl := (List.cons.inj (by simpa [e] using hk)).1
+          exact ⟨fun hh => e ▸ hs.stack hh, e ▸ hc⟩
+      rw [hf_step c s k l hk]
       obtain ⟨hgen, hle, hfin, hr⟩ := reduce_spec hN hA hs hkt
       split
       · rename_i e
-        rw [e] at hr
-        exact iff_of_false (by simp) hr
+        exact iff_of_false Bool.false_ne_true (by simpa only [e] using hr)
       · rename_i pot e
-        rw [e] at hr
-        obtain ⟨hrep, hred⟩ := hr
+        obtain ⟨hrep, hred⟩ : N.IsLowerPotential _ (pot[·]) ∧ N.ReducedAt _ k := by
+          simpa only [e] using hr
         split
         · rename_i j hj
-          have hjt := List.mem_of_find?_eq_some hj
-          have hg : O (N.act j) (N.tgt k) < (N.upper k - N.lower k : G) := by
-            simpa using List.find?_some hj
           refine ih _ ⟨hgen, fun p q => (hle p q).trans (hs.le p q), hrep, hfin, hs.nodup,
-            List.cons_subset.mpr ⟨hjt, hsub⟩, fun {h} hh => ?_⟩ (by simp at hlen ⊢; omega)
-          have hh' : N.IsLowerPotential s.edge h := IsLowerPotential.anti hh hle
-          have hkj : h (N.act k) < h (N.act j) := hred.act_lt hN hh hg
-          have ho := hord hh'
-          refine List.pairwise_cons.mpr ⟨fun i hi => ?_, ho⟩
-          rcases List.mem_cons.mp hi with rfl | hi
-          exacts [hkj, ((List.pairwise_cons.mp ho).1 i hi).trans hkj]
+            List.cons_subset.mpr ⟨List.mem_of_find?_eq_some hj, List.cons_subset.mpr
+              ⟨hkt, fun x hx => hs.subset (List.mem_of_mem_tail hx)⟩⟩, fun {h} hh => ?_⟩ (by grind)
+          have hkj := hred.act_lt hN hh (by simpa using List.find?_some hj)
+          have ho := hord (IsLowerPotential.anti hh hle)
+          exact List.pairwise_cons.mpr ⟨fun i hi => (List.mem_cons.mp hi).elim (· ▸ hkj)
+            fun hi => ((List.pairwise_cons.mp ho).1 i hi).trans hkj, ho⟩
         · rename_i hj
-          have hb (j) (hjt : j ∈ s.todo) :
-              ¬ O (N.act j) (N.tgt k) < (N.upper k - N.lower k : G) := by
-            simpa using List.find?_eq_none.mp hj j hjt
           have hmem (j) : j ∈ s.todo.erase k ↔ j ≠ k ∧ j ∈ s.todo := hs.nodup.mem_erase_iff
           refine ih _ ⟨hgen, fun p q => (hle p q).trans (hs.le p q), hrep, fun i hi => ?_,
-            hs.nodup.erase k, fun i hi => ?_, fun {h} hh =>
-              (List.pairwise_cons.mp (hord (IsLowerPotential.anti hh hle))).2⟩ ?_
-          · have hsubt (j) (hj : j ∉ Finset.univ.filter (· ∉ s.todo.erase k)) : j ∈ s.todo := by
-              simp only [Finset.mem_filter, Finset.mem_univ, true_and, not_not, hmem] at hj
-              exact hj.2
-            by_cases hik : i = k
-            · subst hik
-              exact ⟨hred, fun j hj => hb j (hsubt j hj)⟩
-            · have hi' : i ∈ Finset.univ.filter (· ∉ s.todo) := by
-                simp only [Finset.mem_filter, Finset.mem_univ, true_and, hmem] at hi ⊢
-                tauto
-              exact ⟨(hfin i hi').1, fun j hj => (hfin i hi').2 j (by simpa using hsubt j hj)⟩
-          · have ho := hord hs.pot
-            exact (hmem i).mpr ⟨fun e => ((List.pairwise_cons.mp ho).1 i hi).ne (by rw [e]),
-              hs.subset (List.mem_of_mem_tail hi)⟩
-          · have := List.length_erase_of_mem hkt
-            have := List.length_pos_of_mem hkt
-            simp only [List.length_cons] at hlen
-            dsimp only
-            omega
+            hs.nodup.erase k, fun i hi => (hmem i).mpr
+              ⟨fun e => ((List.pairwise_cons.mp (hord hs.pot)).1 i hi).ne (e ▸ rfl),
+                hs.subset (List.mem_of_mem_tail hi)⟩,
+            fun {h} hh => (List.pairwise_cons.mp (hord (IsLowerPotential.anti hh hle))).2⟩
+            (by grind [List.length_erase_of_mem hkt, List.length_pos_of_mem hkt])
+          have hsubt {j} (hj' : j ∉ Finset.univ.filter (· ∉ s.todo.erase k)) : j ∈ s.todo :=
+            ((hmem j).mp (by simpa using hj')).2
+          by_cases hik : i = k
+          · subst hik
+            exact ⟨hred, fun j hj' => by
+              simpa [Rounds.edge] using List.find?_eq_none.mp hj j (hsubt hj')⟩
+          · have hi' := hfin i (Finset.mem_filter.mpr ⟨Finset.mem_univ i, fun h =>
+              (Finset.mem_filter.mp hi).2 ((hmem i).mpr ⟨hik, h⟩)⟩)
+            exact ⟨hi'.1, fun j hj' => hi'.2 j (by simpa using hsubt hj')⟩
 
 /-- The rounds decide controllability from every potential of the network. -/
 theorem rounds_init_iff (hN : N.WellFormed) (hA : ∀ k, ¬ N.IsContingent (N.act k)) {h : Vector G n}
     (hh : N.IsLowerPotential N.req (h[·])) :
     N.rounds (2 * m) ⟨store finProdFinEquiv fun p => N.req p.1 p.2, h, List.finRange m, []⟩ = true ↔
-      N.IsDynamicallyControllable .instantaneous := by
-  have hreq : Rounds.edge (m := m) ⟨store finProdFinEquiv fun p : Fin n × Fin n => N.req p.1 p.2,
-      h, List.finRange m, []⟩ = N.req := by
-    funext p q
-    simp [Rounds.edge]
-  refine rounds_iff hN hA (2 * m) _ ⟨?_, ?_, ?_, ?_, List.nodup_finRange m, by simp, by simp⟩
-    (by simp)
-  · rw [hreq]; exact .requirement
-  · rw [hreq]; exact fun _ _ => le_rfl
-  · rw [hreq]; exact hh
-  · simp [Finished]
+      N.IsDynamicallyControllable .instantaneous :=
+  roundsLoop_iff hN hA (f := N.rounds) (slack := 0) (fun _ _ => rfl)
+    (fun c s hs => by simp [rounds, hs]) (fun c s k l hs => by simp [rounds, hs])
+    (2 * m) _ (inv_init hh) (by simp)
 
 private theorem initialPotential_spec : match N.initialPotential with
     | none => ∀ s, ¬ N.IsLowerPotential N.req s
@@ -559,22 +584,49 @@ private theorem initialPotential_spec : match N.initialPotential with
     | top => simp
     | coe w => exact_mod_cast this (p, w, q) ((hmem _).mpr e')
 
+/-- **Unconditional characterization of the checker**: `STNU.reductionCheck` answers `true` if
+and only if the network is well-formed, has executable activations, and is dynamically controllable
+with instantaneous reaction. -/
+theorem reductionCheck_eq_true_iff :
+    N.reductionCheck = true ↔
+      N.WellFormed ∧ (∀ k, ¬ N.IsContingent (N.act k)) ∧
+        N.IsDynamicallyControllable .instantaneous := by
+  unfold reductionCheck
+  split_ifs with hpre
+  · have hN : N.WellFormed :=
+      ⟨fun k => (hpre k).1, fun k => (hpre k).2.1, fun j k hjk => ((hpre k).2.2 j).1 hjk⟩
+    have hA : ∀ k, ¬ N.IsContingent (N.act k) := fun k ⟨j, hj⟩ => ((hpre k).2.2 j).2 hj
+    have hi := initialPotential_spec (N := N)
+    cases e : N.initialPotential with
+    | none =>
+      rw [e] at hi
+      refine iff_of_false (by simp) fun ⟨_, _, hdc⟩ => ?_
+      obtain ⟨t, ht⟩ := hdc.exists_isLowerPotential hN .requirement
+      exact hi t ht
+    | some h =>
+      rw [e] at hi
+      have hchk := roundsLoop_iff hN hA (f := N.checkedRounds) (slack := 1)
+        (fun h => absurd h one_ne_zero)
+        (fun c s hs => by simp [checkedRounds, hs])
+        (fun c s k l hs => by simp [checkedRounds, hs])
+        (2 * m + 1) _ (inv_init hi) (by simp)
+      exact hchk.trans ⟨fun hdc => ⟨hN, hA, hdc⟩, fun ⟨_, _, hdc⟩ => hdc⟩
+  · refine iff_of_false (by simp) fun ⟨hN, hA, _⟩ => hpre fun k =>
+      ⟨hN.lower_pos k, hN.lower_le_upper k, fun j =>
+        ⟨fun h => hN.tgt_injective h, fun h => hA k ⟨j, h⟩⟩⟩
+
+/-- **Unconditional soundness of the checker**: whenever `STNU.reductionCheck` answers `true`, the
+network is dynamically controllable with instantaneous reaction. -/
+theorem isDynamicallyControllable_of_reductionCheck (h : N.reductionCheck = true) :
+    N.IsDynamicallyControllable .instantaneous :=
+  (reductionCheck_eq_true_iff.mp h).2.2
+
 /-- **The checker is correct** ([CairoHunsbergerRizzi2018][CairoHunsbergerRizzi2018], Algorithm 1):
 on a well-formed network with executable activations it answers `true` if and only if the network is
 dynamically controllable with instantaneous reaction. -/
 theorem reductionCheck_iff (hN : N.WellFormed) (hA : ∀ k, ¬ N.IsContingent (N.act k)) :
-    N.reductionCheck = true ↔ N.IsDynamicallyControllable .instantaneous := by
-  have hi := initialPotential_spec (N := N)
-  unfold reductionCheck
-  cases e : N.initialPotential with
-  | none =>
-    rw [e] at hi
-    refine iff_of_false (by simp) fun hdc => ?_
-    obtain ⟨t, ht⟩ := hdc.exists_isLowerPotential hN .requirement
-    exact hi t ht
-  | some h =>
-    rw [e] at hi
-    exact rounds_init_iff hN hA hi
+    N.reductionCheck = true ↔ N.IsDynamicallyControllable .instantaneous :=
+  reductionCheck_eq_true_iff.trans ⟨fun h => h.2.2, fun h => ⟨hN, hA, h⟩⟩
 
 end Proof
 
