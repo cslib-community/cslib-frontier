@@ -17,11 +17,14 @@ import Mathlib.Algebra.Order.Archimedean.Basic
 /-!
 # A checker that propagates constraints with uncertain durations
 
-`CSTNU.isControllableDirect` decides whether a conditional network with uncertain durations, and
-integers as bounds, has a viable dynamic strategy. Unlike `CSTNU.isControllable`, it does not turn
-the durations into observations. It applies the rules of `ConditionalUncertainty.Propagation` until
-a bound cannot hold or nothing changes (`Saturation`). `CSTNU.propagate` is the same for a given
-horizon.
+`CSTNU.isControllableDirect` decides whether a well-formed (`CSTNU.WellFormed`) conditional network
+with uncertain durations, and integers as bounds, has a viable dynamic strategy. Unlike
+`CSTNU.isControllable`, it does not validate well-formedness (only the conversion-based
+`CSTNU.isControllable` rejects invalid networks with `none`) and does not turn the durations into
+observations. Its correctness theorems (`CSTNU.propagate_iff`, `CSTNU.isControllableDirect_iff`,
+`CSTNU.isControllableDirect_iff_scale`) require `N.WellFormed`. It applies the rules of
+`ConditionalUncertainty.Propagation` until a bound cannot hold or nothing changes (`Saturation`).
+`CSTNU.propagate` is the same for a given horizon.
 
 ## Relation to the source
 
@@ -42,9 +45,9 @@ The program follows Algorithm 2 of [HunsbergerPosenato2018Complete][HunsbergerPo
 
 ## Main results
 
-* `CSTNU.propagate_iff`: the program for a given horizon is correct.
+* `CSTNU.propagate_iff`: the program for a given horizon is correct on well-formed networks.
 * `CSTNU.isControllableDirect_iff`, `CSTNU.isControllableDirect_iff_scale`: the one without a
-  horizon is correct.
+  horizon is correct on well-formed networks.
 * `CSTNU.isControllableDirect_eq`: on a well-formed network, both programs give the same answer.
 
 ## References
@@ -115,8 +118,10 @@ without `unknown`. -/
 private def goals (N : CSTNU (Fin n) (Fin k) (Fin m) ℤ) : List (Cell n k m) :=
   (listAll (labelEquiv k)).flatMap fun l => (listAll (setEquiv m)).map fun A => (N.zero, toQ l, A)
 
-/-- Decides whether a network with whole numbers as bounds has a viable dynamic strategy that ends
-within the horizon `h` (`propagate_iff`), by the rules for uncertain durations. -/
+/-- Decides whether a well-formed (`CSTNU.WellFormed`) network with whole numbers as bounds has a
+viable dynamic strategy that ends within the horizon `h` (`propagate_iff`), by the rules for
+uncertain durations. Unlike `CSTNU.isControllable`, this Boolean function assumes `N.WellFormed`
+rather than rejecting invalid networks with `none`. -/
 def propagate (N : CSTNU (Fin n) (Fin k) (Fin m) ℤ) (h : ℤ) : Bool :=
   saturate (cellEquiv n k m) (N.conclusions h) N.goals h
 
@@ -125,8 +130,11 @@ longer. -/
 private def maxDelay (N : CSTNU (Fin n) (Fin k) (Fin m) ℤ) : ℕ :=
   N.toCSTN.maxDelay ⊔ Finset.univ.sup fun i => (N.upper i).toNat
 
-/-- Decides whether a network with whole numbers as bounds has a viable dynamic strategy
-(`isControllableDirect_iff`), by the rules for uncertain durations. -/
+/-- Decides whether a well-formed (`CSTNU.WellFormed`) network with whole numbers as bounds has a
+viable dynamic strategy (`isControllableDirect_iff`), by the rules for uncertain durations. Unlike
+the conversion-based `CSTNU.isControllable`, which validates `N.WellFormed` and returns `none` on
+invalid networks, this Boolean checker requires `N.WellFormed` as a precondition for soundness and
+completeness. -/
 def isControllableDirect (N : CSTNU (Fin n) (Fin k) (Fin m) ℤ) : Bool :=
   N.propagate ((n - 1 : ℕ) * N.maxDelay)
 
