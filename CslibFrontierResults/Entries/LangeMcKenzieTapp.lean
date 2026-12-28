@@ -41,19 +41,30 @@ register_result "lange-mckenzie-tapp-revspace-eq-dspace" where
   scope := "Proves CleanRevSPACE enc s = DSPACE enc s for every space bound s : ℕ → ℕ and every \
     injective binary encoding enc : α ↪ List Bool (universe-polymorphic in α), \
     CleanRevPSPACE enc = PSPACE enc (also universe-polymorphic in α, matching PSPACE), and \
-    CleanRevL enc = L enc (for α : Type, matching L), directly on Turing.MultiTapeTM \
-    with IsReversible, zero live non-clamping predecessors of tm.initCfg input (so reverse \
-    computations from halting output configurations halt at initCfg), and garbage-free halting \
+    CleanRevL enc = L enc (for α : Type, matching L), in the Boolean, input-saving, multitape \
+    Turing.MultiTapeTM model (read-only input tape, k read-write Bool work tapes, and write-only \
+    output tape). CleanRevSPACE requires IsReversible, garbage-free halting \
     (ComputesFunTidilyInTimeAndSpace: all work tapes blank, all work heads at 0, and input head \
     restored to its initial position, clearing the iterative-deepening fenceTape S₀ marker tapes \
-    by exact step-by-step uncomputation). Also preserves the uncleaned (dirty-halting) corollaries \
-    RevSPACE_eq_DSPACE, RevL_eq_L, and RevPSPACE_eq_PSPACE (where RevSPACE uses \
-    RevDecidableInTimeAndSpace, permitting work-tape garbage and unreset heads and omitting \
-    reverse-halting from the class predicate). No space-constructibility or log₂ ≤ s hypothesis \
-    is required because the simulator performs reversible iterative deepening on the fence radius \
-    S = 0, 1, 2, … via an in-place Euler tour before uncomputing. Remaining differences from \
-    LangeMcKenzieTapp2000 Theorem 3.3 (pp. 11-12): the formalized theorems cover languages / \
-    Boolean indicators rather than arbitrary multi-bit space-bounded functions f, and \
-    reverse-halting is enforced at initial configurations (halting reverse runs from valid \
-    halting output configurations back to initCfg) rather than from arbitrary unreachable tape \
-    configurations."
+    by exact step-by-step uncomputation), and zero live non-clamping predecessors of \
+    tm.initCfg input; matching LangeMcKenzieTapp2000's reverse-halting Remark (Section 3.2, \
+    pp. 12-13), both the source Remark and Lean start reverse execution from the output of a \
+    forward computation and detect and halt at the initial configuration initCfg in input-saving \
+    mode. Both CleanRevSPACE enc s and DSPACE enc s (as well as RevSPACE enc s) use a \
+    machine-dependent affine visited work-tape space allowance c₁ * s n + c₂ (with \
+    n = (enc a).length), and the constructed reversible simulator changes these constants \
+    (mapping (c₁, c₂) on k work tapes to (4 * (k + 1) * c₁, 4 * (k + 1) * c₂ + 14 * (k + 1)) on \
+    2 * (k + 1) work tapes), so the Lean result is a class equality at that affine allowance \
+    rather than literal same-space accounting. Because the model has a read-only input tape and \
+    the simulator performs reversible iterative deepening on the fence radius S = 0, 1, 2, ... \
+    via an in-place Euler tour before uncomputing, no space-constructibility or log₂ ≤ s \
+    hypothesis is required, matching LangeMcKenzieTapp2000's coverage of nonconstructible bounds \
+    and read-only-input extension to sublinear space (Section 3.2, pp. 11-13). Also preserves the \
+    uncleaned (dirty-halting) corollaries RevSPACE_eq_DSPACE, RevL_eq_L, and \
+    RevPSPACE_eq_PSPACE (where RevSPACE uses RevDecidableInTimeAndSpace, permitting work-tape \
+    garbage and unreset heads and omitting reverse-halting from the class predicate). Remaining \
+    differences from LangeMcKenzieTapp2000 Theorem 3.3 and Remarks (pp. 11-13): the Boolean, \
+    input-saving, multitape model deciding languages / Boolean indicators (rather than general \
+    multi-bit space-bounded functions f), machine-dependent affine space accounting \
+    c₁ * s n + c₂ rather than literal same-space accounting, and the preserved dirty-halting \
+    RevSPACE corollaries."
