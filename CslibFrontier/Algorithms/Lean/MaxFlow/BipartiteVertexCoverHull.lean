@@ -106,27 +106,28 @@ private theorem peel_mem_hull [Finite L] [Finite R] (G : L × R → Bool)
     let C := coverAtPositiveLevel z
     have hC : IsVertexCover G C := by
       intro u v huv
-      by_cases hv : 0 < z (.inr v)
-      · left
-        simpa [C, coverAtPositiveLevel] using hv.trans_le (he u v huv)
-      · right
-        simpa [C, coverAtPositiveLevel] using hv
+      simp only [C, coverAtPositiveLevel, mem_filter, mem_univ, true_and]
+      exact or_iff_not_imp_right.2 fun hv => (not_not.mp hv).trans_le (he u v huv)
     have hCmem : vertexCoverIndicator C ∈
         convexHull ℝ (vertexCoverIndicator '' {D | IsVertexCover G D}) :=
       subset_convexHull ℝ _ (Set.mem_image_of_mem vertexCoverIndicator hC)
+    let level (i : L ⊕ R) : ℝ := if 0 < z i then 1 else 0
+    have hindicator : complementRight level = vertexCoverIndicator C := by
+      funext i
+      cases i with
+      | inl u => simp [complementRight, level, vertexCoverIndicator, C, coverAtPositiveLevel]
+      | inr v =>
+        by_cases h : 0 < z (.inr v) <;>
+          simp [complementRight, level, vertexCoverIndicator, C, coverAtPositiveLevel, h]
+    have hz0 (i) (hi : ¬ 0 < z i) : z i = 0 := le_antisymm (le_of_not_gt hi) (hz i).1
     have hbinary (hw : ∀ i, 0 < z i → z i = 1) :
         complementRight z = vertexCoverIndicator C := by
+      rw [← hindicator]
+      apply congrArg complementRight
       funext i
-      have hz0 (h : ¬ 0 < z i) : z i = 0 := le_antisymm (le_of_not_gt h) (hz i).1
-      cases i with
-      | inl u =>
-        by_cases h : 0 < z (.inl u)
-        · simp [complementRight, vertexCoverIndicator, C, coverAtPositiveLevel, hw _ h]
-        · simp [complementRight, vertexCoverIndicator, C, coverAtPositiveLevel, hz0 h]
-      | inr v =>
-        by_cases h : 0 < z (.inr v)
-        · simp [complementRight, vertexCoverIndicator, C, coverAtPositiveLevel, hw _ h]
-        · simp [complementRight, vertexCoverIndicator, C, coverAtPositiveLevel, hz0 h]
+      by_cases hi : 0 < z i
+      · simpa only [level, ite_eq_left hi] using hw i hi
+      · simpa only [level, ite_eq_right hi] using hz0 i hi
     by_cases hs : (positiveSupport z).Nonempty
     · obtain ⟨j, hj, hmin⟩ := Finset.exists_min_image (positiveSupport z) z hs
       have ha : 0 < z j := (mem_filter.1 hj).2
@@ -144,52 +145,37 @@ private theorem peel_mem_hull [Finite L] [Finite R] (G : L × R → Bool)
         let w := rescale ∘ z
         have hw (i) : w i ∈ Set.Icc 0 1 :=
           ⟨hzero ▸ hmono (hz i).1, hone ▸ hmono (hz i).2⟩
+        have hsupport (i) : i ∈ positiveSupport w ↔ a < z i := by
+          simp [positiveSupport, w, rescale, lt_max_iff, div_pos_iff_of_pos_right hd]
         have hcard : (positiveSupport w).card < n := by
           rw [← hn]
           refine card_lt_card ((ssubset_iff_of_subset ?_).2 ⟨j, hj, ?_⟩)
           · intro i hi
-            refine mem_filter.2 ⟨mem_univ _, ?_⟩
-            by_contra! h
-            have := (mem_filter.1 hi).2
-            change 0 < rescale (z i) at this
-            rw [le_antisymm h (hz i).1, hzero] at this
-            exact (lt_irrefl 0) this
-          · intro hjw
-            have := (mem_filter.1 hjw).2
-            change 0 < max 0 ((a - a) / (1 - a)) at this
-            simp at this
+            exact mem_filter.2 ⟨mem_univ _, ha.trans ((hsupport i).1 hi)⟩
+          · exact fun h => lt_irrefl a ((hsupport j).1 h)
         have hwmem := ih _ hcard w hw (fun u v huv => hmono (he u v huv)) rfl
-        have hmix (i) : z i = a * (if 0 < z i then 1 else 0) + (1 - a) * w i := by
+        have hmix (i) : z i = a * level i + (1 - a) * w i := by
           by_cases hi : 0 < z i
-          · have hnonneg := div_nonneg (sub_nonneg.2 (hmin' i hi)) hd.le
-            change z i = a * (if 0 < z i then 1 else 0) +
-              (1 - a) * max 0 ((z i - a) / (1 - a))
-            rw [ite_eq_left hi, max_eq_right hnonneg, mul_div_cancel₀ _ hd.ne']
+          · have hnonneg : 0 ≤ (z i - a) / (1 - a) :=
+              div_nonneg (sub_nonneg.2 (hmin' i hi)) hd.le
+            simp only [level, ite_eq_left hi, w, Function.comp_apply, rescale, max_eq_right hnonneg,
+              mul_div_cancel₀ _ hd.ne']
             ring
-          · have hi0 : z i = 0 := le_antisymm (le_of_not_gt hi) (hz i).1
-            have hwi : w i = 0 := by simpa only [w, Function.comp_apply, hi0] using hzero
-            simp [hi0, hwi]
+          · simp [level, w, hz0 i hi, hzero]
         have hcomb : complementRight z =
             a • vertexCoverIndicator C + (1 - a) • complementRight w := by
+          rw [← hindicator]
           funext i
-          have hm := hmix i
           cases i with
-          | inl u =>
-            simpa [complementRight, vertexCoverIndicator, C, coverAtPositiveLevel] using hm
+          | inl u => exact hmix (.inl u)
           | inr v =>
-            simp only [complementRight, vertexCoverIndicator, C, coverAtPositiveLevel,
-              Sum.elim_inr, Pi.add_apply, Pi.smul_apply, smul_eq_mul, mem_filter, mem_univ,
-              true_and]
-            by_cases h : 0 < z (.inr v) <;>
-              simp only [h, not_true_eq_false, not_false_eq_true, ite_true, ite_false] at hm ⊢ <;>
-              linarith
+            change 1 - z (.inr v) = a * (1 - level (.inr v)) + (1 - a) * (1 - w (.inr v))
+            linarith [hmix (.inr v)]
         rw [hcomb]
         exact convex_convexHull ℝ _ hCmem hwmem ha.le hd.le (by ring)
       · have hj1 : z j = 1 := le_antisymm (hz j).2 (le_of_not_gt ht)
-        rw [hbinary (fun i hi => le_antisymm (hz i).2 (hj1 ▸ hmin' i hi))]
-        exact hCmem
-    · rw [hbinary (fun i hi => (hs ⟨i, mem_filter.2 ⟨mem_univ _, hi⟩⟩).elim)]
-      exact hCmem
+        simpa only [hbinary (fun i hi => le_antisymm (hz i).2 (hj1 ▸ hmin' i hi))] using hCmem
+    · simpa only [hbinary (fun i hi => (hs ⟨i, mem_filter.2 ⟨mem_univ _, hi⟩⟩).elim)] using hCmem
 
 /-- The unit-box bipartite vertex cover polytope is the convex hull of cover indicators. -/
 theorem vertexCoverPolytope_eq_convexHull [Finite L] [Finite R] (G : L × R → Bool) :
@@ -202,14 +188,12 @@ theorem vertexCoverPolytope_eq_convexHull [Finite L] [Finite R] (G : L × R → 
       | inl u => exact hx (.inl u)
       | inr v => exact ⟨sub_nonneg.2 (hx (.inr v)).2, sub_le_self _ (hx (.inr v)).1⟩
     have hze u v (h : G (u, v) = true) :
-        complementRight x (.inr v) ≤ complementRight x (.inl u) := by
-      change 1 - x (.inr v) ≤ x (.inl u)
-      linarith [he u v h]
+        complementRight x (.inr v) ≤ complementRight x (.inl u) :=
+      (sub_le_iff_le_add).2 (he u v h)
     have hflip : complementRight (complementRight x) = x := by
       funext i
       cases i <;> simp [complementRight]
-    rw [← hflip]
-    exact peel_mem_hull G (complementRight x) hz hze
+    exact hflip ▸ peel_mem_hull G (complementRight x) hz hze
   · rintro _ ⟨C, hC, rfl⟩
     exact indicator_mem hC
 
