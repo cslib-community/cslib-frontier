@@ -235,7 +235,9 @@ private theorem map_uniformOfFintype_perm_symm_mem (L : Finset M) (c : M) {q : I
 random ciphers (the families `E` of permutations of `M` indexed by `K`, each equally likely), the
 number of spurious keys of the cryptogram of a fixed meaningful message `m₀ ∈ L` under a fixed key
 `k₀` has the binomial law with `n = |K| - 1` trials and success probability `p = |L| / |M|`.
-Hellman conditions on the intercepted cryptogram; here the true key and message are fixed instead,
+`E` gives the encipherments, where Hellman's Definition draws the decipherments; inverting each
+permutation preserves the uniform law on families, so the ensembles agree. Hellman conditions on
+the intercepted cryptogram; here the true key and message are fixed instead,
 and the true key's permutation fixes the cryptogram. In Hellman's notation `n = 2^H(K) - 1` and
 `p = 2^(-ND)`, which are these values when the key is uniform, `|L| = 2^(RN)` and
 `|M| = 2^(R₀N)`. Each wrong key `k` gives a spurious key when
