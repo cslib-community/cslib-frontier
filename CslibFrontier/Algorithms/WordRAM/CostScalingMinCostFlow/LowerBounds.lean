@@ -7,7 +7,8 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Solver
+public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Optimality
+import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Solver
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -196,7 +197,7 @@ private example :
     have hcost := hmin full (by decide)
     change (∑ u : Fin 1, ∑ v : Fin 1, f.toFun u v • (-1 : ℤ)) ≤
       ∑ _ : Fin 1, ∑ _ : Fin 1, (2 : ℕ) • (-1 : ℤ) at hcost
-    simp at hcost
+    simp only [Fin.sum_univ_one, Int.nsmul_eq_mul, mul_neg, mul_one] at hcost
     congr 1
     funext u v
     have hcap : f.toFun 0 0 ≤ 2 := f.le_cap 0 0
