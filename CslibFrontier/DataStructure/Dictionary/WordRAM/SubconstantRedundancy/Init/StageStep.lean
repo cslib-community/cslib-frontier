@@ -270,8 +270,7 @@ private theorem stageInitStep_spec {w k acc : ℕ}
   · by_cases hhi : q < (U + n - 1) / B ∨ rem ≤ (U + n - 1) % B
     · rw [ite_eq_left hlo, ite_eq_left (rfl : (1 : ℕ) = 1),
         ite_eq_left hhi, ite_eq_left (rfl : (1 : ℕ) = 1)]
-      exact stageInit_emit_ft hg u₁ hinv₁ (hv.of_frontier hfr₁.symm.le) z rfl hrem_lt
-        (hlex.mpr ⟨hlo, hhi⟩)
+      exact stageInit_emit_ft u₁ hinv₁ (hv.of_frontier hfr₁.symm.le) z rfl (hlex.mpr ⟨hlo, hhi⟩)
     · rw [ite_eq_left hlo, ite_eq_left (rfl : (1 : ℕ) = 1),
         ite_eq_right hhi, ite_eq_right Nat.zero_ne_one]
       exact .pure (hinv₁.skip z rfl fun hr => hhi (hlex.mp hr).2)
@@ -282,7 +281,7 @@ private theorem stageInitStep_spec {w k acc : ℕ}
 `stageInitStepProg` to establish `StageInitPost` for level-`1` root `u₁`. -/
 theorem stageInit_loop_framed {w : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} {s₀ : Memory.State}
-    (hU : U ≤ 2 ^ w) (hg : StageInitGeom h w) (hfr : 0 + totalSpaceWords h w ≤ s₀.frontier)
+    (hU : U ≤ 2 ^ w) (hfr : 0 + totalSpaceWords h w ≤ s₀.frontier)
     (hwf : Memory.WellFormed w s₀)
     (hrdy₀ : SeedEvalReady (canonicalSchedule h) w (forestBitOffOf (canonicalSchedule h))
       (canonicalTreeLayout h w 0).mm.streamBase (canonicalTreeLayout h w 0).dfs.sc.clmulBase
@@ -298,8 +297,8 @@ theorem stageInit_loop_framed {w : ℕ}
       (StageInitPost h w u₁ s₀) :=
   forRangeFoldProg_framed (StageInitInv h w u₁ s₀)
     (StageInitInv.zero u₁ hwf hrdy₀)
-    (fun _ hk _ _ hinv _ => stageInitStep_spec hU hg u₁ hk hinv)
-    (fun _ _ hinv hmod => hinv.to_post hg hfr hmod)
+    (fun _ hk _ _ hinv _ => stageInitStep_spec hU (canonical_stageInitGeom h hU) u₁ hk hinv)
+    (fun _ _ hinv hmod => hinv.to_post hfr hmod)
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Init
 

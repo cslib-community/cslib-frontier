@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Init.StageStep
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Init.StageInv
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Init.StaticTables
 import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Init.StageStep
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Frame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Ready
 import Mathlib.Tactic.Linarith
@@ -22,8 +23,7 @@ import Mathlib.Tactic.Linarith
 Original formalization infrastructure for initializing the subconstant-redundancy dynamic
 dictionary ([LiLiangYuZhou2024], `arXiv:2310.20536v1`, Section 5.5, Algorithm 4) on the two-port
 `coreSig` interface (`CorePort.cfg` read-only, `CorePort.core` anchored at `base = 0`), over
-`Basis.exact` with `¬ReadsWidth`. Re-exports `StageInitPost` from `Init.StageInv` (via
-`Init.StageStep`).
+`Basis.exact` with `¬ReadsWidth`. Re-exports `StageInitPost` from `Init.StageInv`.
 
 ## Main definitions
 
@@ -191,7 +191,7 @@ private theorem stageInitSubtreeItems_spec {w : ℕ}
     rw [paddedSplitZero_sentinel_eq, hu1]
   have hhi_eq : paddedSplitZero (U - 1) (P.branchBits 0) 1 P.cap =
       ((U + n - 1) % B, (U + n - 1) / B) := by rw [paddedSplitZero_sentinel_eq, huc]
-  obtain ⟨hsafe, hloop⟩ := stageInit_loop_framed hU hg hfr hwf hrdy₀ u₁
+  obtain ⟨hsafe, hloop⟩ := stageInit_loop_framed hU hfr hwf hrdy₀ u₁
   obtain ⟨hbp_r, hbp_s⟩ := hbp_ft.post
   have hbp_r0 := (clientResult_width w _ s₀).symm.trans hbp_r
   have hbp_s0 := (clientState_width w _ s₀).symm.trans hbp_s

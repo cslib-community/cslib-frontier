@@ -188,31 +188,20 @@ structure StageInitGeom (h : ValidRegime U V n R p_min q_min p_max q_max) (w : �
   /-- Level-`0` router seed slice ends at or before `forestBitOffOf`. -/
   seed0_fbo : seedBaseOffOf (canonicalSchedule h) 0 + (canonicalSchedule h).routerSeedBits 0 ≤
     forestBitOffOf (canonicalSchedule h)
-  /-- Universe bound `U` fits in `descFieldBits` bits (weakly). -/
-  u_le_fb : U ≤ 2 ^ descFieldBits (canonicalSchedule h)
 
-/-- Canonical `StageInitGeom` certificate under weak `U ≤ 2 ^ w`. -/
-theorem canonical_stageInitGeom {w : ℕ} (h : ValidRegime U V n R p_min q_min p_max q_max)
-    (hU : U ≤ 2 ^ w) : StageInitGeom h w := by
-  let P := canonicalSchedule h
-  have hfg := canonical_coreForestGeom h hU
-  have hw11 := harvest_eleven_le_w h hU
-  have h8 : 8 ≤ 2 ^ w := Nat.pow_le_pow_right Nat.two_pos (by omega : 3 ≤ w)
-  have ⟨hn2, h2n⟩ := And.intro h.two_le_n h.two_mul_n_le_univ
+private theorem stage_block_bounds (h : ValidRegime U V n R p_min q_min p_max q_max) :
+    let P := canonicalSchedule h
+    P.numNodes 1 = 2 ^ P.branchBits 0 ∧
+    U / 2 ^ P.branchBits 0 ≤ (U + n - 1) / 2 ^ P.branchBits 0 ∧
+    P.routerRightUniv 0 < U ∧
+    stageNumBlocks U n P ≤ P.nFloor 1 + 2 ∧
+    stageNumBlocks U n P ≤ workMaxSubtreeItems P := by
+  intro P
+  have hn2 := h.two_le_n
   have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
   have hn1 : P.numNodes 1 = 2 ^ P.branchBits 0 := by
     rw [P.numNodes_succ 0, P.numNodes_zero, Nat.one_mul, TreeSchedule.branchFactor]
   have hB_pos : 0 < 2 ^ P.branchBits 0 := Nat.two_pow_pos _
-  have hB_le_n : 2 ^ P.branchBits 0 ≤ n := hn1.symm.le.trans hfg.n1_le_n
-  have hqle : U / 2 ^ P.branchBits 0 ≤ (U + n - 1) / 2 ^ P.branchBits 0 :=
-    Nat.div_le_div_right (by omega)
-  have hpad : U + n ≤ 2 ^ P.branchBits 0 * P.routerRightUniv 0 :=
-    ((congrArg₂ (· + ·) (canonicalSchedule_univ h) (canonicalSchedule_cap h)).symm.le.trans
-      P.univ_le_padded).trans_eq P.two_pow_branchBits_mul_routerRightUniv_zero.symm
-  have hqhi_lt : (U + n - 1) / 2 ^ P.branchBits 0 < P.routerRightUniv 0 :=
-    (Nat.div_lt_iff_lt_mul hB_pos).mpr ((by omega : U + n - 1 < U + n).trans_le (by nlinarith))
-  have hr0_lt : P.routerRightUniv 0 < U :=
-    (Nat.le_mul_of_pos_left _ Nat.two_pos).trans_lt (two_mul_routerRightUniv_zero_lt_univ h)
   have hnf_eq : P.nFloor 1 = n / 2 ^ P.branchBits 0 :=
     (canonicalSchedule_nFloor_div_eq h h1d).trans (congrArg (n / ·) hn1)
   have hq_span : (U + n - 1) / 2 ^ P.branchBits 0 ≤ U / 2 ^ P.branchBits 0 + P.nFloor 1 + 1 := by
@@ -232,6 +221,29 @@ theorem canonical_stageInitGeom {w : ℕ} (h : ValidRegime U V n R p_min q_min p
     dsimp only [stageNumBlocks]
     omega
   have hd1 : 1 ≤ P.delta 1 := delta_pos_of_le_depth h h1d
+  refine ⟨hn1, Nat.div_le_div_right (by omega),
+    (Nat.le_mul_of_pos_left _ Nat.two_pos).trans_lt (two_mul_routerRightUniv_zero_lt_univ h),
+    hnb_nf, ?_⟩
+  dsimp only [workMaxSubtreeItems, TreeSchedule.nHigh]
+  rw [ite_eq_right Nat.one_ne_zero]
+  omega
+
+/-- Canonical `StageInitGeom` certificate under weak `U ≤ 2 ^ w`. -/
+theorem canonical_stageInitGeom {w : ℕ} (h : ValidRegime U V n R p_min q_min p_max q_max)
+    (hU : U ≤ 2 ^ w) : StageInitGeom h w := by
+  let P := canonicalSchedule h
+  have hfg := canonical_coreForestGeom h hU
+  have hw11 := harvest_eleven_le_w h hU
+  have h8 : 8 ≤ 2 ^ w := Nat.pow_le_pow_right Nat.two_pos (by omega : 3 ≤ w)
+  have ⟨hn2, h2n⟩ := And.intro h.two_le_n h.two_mul_n_le_univ
+  obtain ⟨hn1, hqle, hr0_lt, hnb_nf, hnb_max⟩ := stage_block_bounds h
+  have hB_pos : 0 < 2 ^ P.branchBits 0 := Nat.two_pow_pos _
+  have hB_le_n : 2 ^ P.branchBits 0 ≤ n := hn1.symm.le.trans hfg.n1_le_n
+  have hpad : U + n ≤ 2 ^ P.branchBits 0 * P.routerRightUniv 0 :=
+    ((congrArg₂ (· + ·) (canonicalSchedule_univ h) (canonicalSchedule_cap h)).symm.le.trans
+      P.univ_le_padded).trans_eq P.two_pow_branchBits_mul_routerRightUniv_zero.symm
+  have hqhi_lt : (U + n - 1) / 2 ^ P.branchBits 0 < P.routerRightUniv 0 :=
+    (Nat.div_lt_iff_lt_mul hB_pos).mpr ((by omega : U + n - 1 < U + n).trans_le (by nlinarith))
   have hsch : schemeBitOffOf P ≤ forestBitOffOf P := coreStreamCut_mono h (by decide : 3 ≤ 23)
   have hs0 := seedNodeBitOff_add_le_workSubtreeItemsOffOf P 0 (Nat.zero_le _) (P.numNodes_pos 0)
   simp only [seedNodeBitOff, seedLevelBaseOff, ↓reduceIte, Nat.zero_mul, Nat.add_zero] at hs0
@@ -241,16 +253,11 @@ theorem canonical_stageInitGeom {w : ℕ} (h : ValidRegime U V n R p_min q_min p
     w_pos := by omega, fit_six := (by decide : 6 < 8).trans_le h8, n1_eq := hn1
     two_B_le := (Nat.mul_le_mul_left 2 hB_le_n).trans (h2n.trans hU)
     qLo_le_qHi := hqle, qHi_lt_r0 := hqhi_lt, r0_lt_U := hr0_lt
-    nb_le_nf := hnb_nf
-    nb_le_max := show stageNumBlocks U n P ≤ workMaxSubtreeItems P by
-      dsimp only [workMaxSubtreeItems, TreeSchedule.nHigh]
-      rw [ite_eq_right Nat.one_ne_zero]
-      omega
+    nb_le_nf := hnb_nf, nb_le_max := hnb_max
     fit_nb := (Nat.succ_le_of_lt ((Nat.sub_le _ _).trans_lt hqhi_lt)).trans_lt
       (hr0_lt.trans_le hU)
     fbo_pos := (Nat.succ_pos (sentCountBitsOf P)).trans_le hsch
-    seed0_fbo := hs0.trans hit_fbo
-    u_le_fb := (canonicalSchedule_univ h).symm.trans_le (Nat.le_pow_clog Nat.one_lt_two P.univ) }
+    seed0_fbo := hs0.trans hit_fbo }
 
 /-! ## Section 2: Loop-Prefix Invariant, Postcondition, and Emission Triple -/
 
@@ -339,21 +346,22 @@ theorem StageInitInv.zero {w : ℕ} {h : ValidRegime U V n R p_min q_min p_max q
 theorem StageInitInv.to_post {w len : ℕ} {h : ValidRegime U V n R p_min q_min p_max q_max}
     {u₁ : Fin ((canonicalSchedule h).numNodes 1)} {s₀ t : Memory.State}
     (hinv : StageInitInv h w u₁ s₀ (stageNumBlocks U n (canonicalSchedule h)) len t)
-    (hg : StageInitGeom h w) (hfr : 0 + totalSpaceWords h w ≤ s₀.frontier)
+    (hfr : 0 + totalSpaceWords h w ≤ s₀.frontier)
     (hmod : Memory.Modifies (Ops.queryModSet h w 0) s₀ t) :
     StageInitPost h w u₁ s₀ len t := by
   let P := canonicalSchedule h
   let B := 2 ^ P.branchBits 0
+  obtain ⟨_, hqle₀, _, _, hnb_max⟩ := stage_block_bounds h
   obtain ⟨ok, hinj, hmem, htup⟩ := hinv.items
   refine ⟨hinv.fr_eq, hinv.ready,
-    hinv.win.to_coreModifies hmod hfr (hinv.acc_le.trans hg.nb_le_max),
+    hinv.win.to_coreModifies hmod hfr (hinv.acc_le.trans hnb_max),
     hinv.win.extractAllSeeds_eq, ok, hinj, Finset.ext fun y => ?_, htup⟩
   simp only [Finset.mem_image, Finset.mem_univ, true_and, hmem]
   refine ⟨And.left, fun hya => ⟨hya, ?_⟩⟩
   have hhi : y.val < U + n := ((mem_initDom_iff P y).mp (mem_activeAt_iff.mp hya).1).2.trans_eq
     (congrArg₂ (· + ·) (canonicalSchedule_univ h) (canonicalSchedule_cap h))
   have hq : y.val / B ≤ (U + n - 1) / B := Nat.div_le_div_right (by omega)
-  have hqle : U / B ≤ (U + n - 1) / B := hg.qLo_le_qHi
+  have hqle : U / B ≤ (U + n - 1) / B := hqle₀
   change y.val / B < U / B + ((U + n - 1) / B - U / B + 1)
   omega
 
@@ -459,16 +467,13 @@ private theorem StageItemsPrefix.snoc {w q acc : ℕ}
 /-- Append the in-range inverted sentinel tuple for quotient block `z` at slot `acc` with tag
 `(0, 0)`, advancing `StageInitInv` from `k` to `k + 1` in `24` memory steps. -/
 theorem stageInit_emit_ft {w k acc : ℕ}
-    {h : ValidRegime U V n R p_min q_min p_max q_max} (hg : StageInitGeom h w)
+    {h : ValidRegime U V n R p_min q_min p_max q_max}
     (u₁ : Fin ((canonicalSchedule h).numNodes 1)) {s₀ t₁ : Memory.State}
     (hinv₁ : StageInitInv h w u₁ s₀ k acc t₁)
     (hv₁ : ItemBufValid w (forestBitOffOf (canonicalSchedule h)) (acc + 1)
       (canonicalItemBuf h w 0) t₁)
     (z : Fin ((canonicalSchedule h).routerRightUniv 0))
     (hz : z.val = U / 2 ^ (canonicalSchedule h).branchBits 0 + k)
-    (hrem_lt : stageTopRem (canonicalSchedule h)
-      (extractAllSeeds (canonicalSchedule h) 0 (canonicalTreeLayout h w 0).mm.streamBase
-        (canonicalSchedule h).cap w s₀.mem) u₁ z < 2 ^ (canonicalSchedule h).branchBits 0)
     (hin :
       let P := canonicalSchedule h
       let g := extractAllSeeds P 0 (canonicalTreeLayout h w 0).mm.streamBase P.cap w s₀.mem
@@ -486,6 +491,9 @@ theorem stageInit_emit_ft {w k acc : ℕ}
   let g := extractAllSeeds P 0 sb P.cap w s₀.mem
   let h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
   obtain ⟨hin_lo, hin_hi⟩ := hin
+  obtain ⟨hn1, _, hr0_lt, _, _⟩ := stage_block_bounds h
+  have hrem_lt : stageTopRem P g u₁ z < 2 ^ P.branchBits 0 :=
+    Nat.xor_lt_two_pow (u₁.isLt.trans_eq hn1) (P.routerRound 0 (stageTopSeed P g) z).isLt
   have hsum : P.univ + P.cap = U + n :=
     congrArg₂ (· + ·) (canonicalSchedule_univ h) (canonicalSchedule_cap h)
   let x : Fin P.paddedUniv := ⟨stageTopRem P g u₁ z + z.val * 2 ^ P.branchBits 0,
@@ -499,13 +507,15 @@ theorem stageInit_emit_ft {w k acc : ℕ}
   have hf0 : z.val &&& ((1 <<< P.idBits 1) - 1) = z.val % 2 ^ P.idBits 1 := by
     rw [Nat.one_shiftLeft, Nat.and_two_pow_sub_one_eq_mod]
   have hf1 : z.val >>> P.idBits 1 = z.val / 2 ^ P.idBits 1 := Nat.shiftRight_eq_div_pow _ _
+  have hu_fb : U ≤ 2 ^ descFieldBits P :=
+    (canonicalSchedule_univ h).symm.trans_le (Nat.le_pow_clog Nat.one_lt_two P.univ)
   have hlt : tup.ltPow (descFieldBits P) :=
     ⟨hf0.trans_lt ((Nat.mod_lt _ (Nat.two_pow_pos _)).trans_le
         (Nat.pow_le_pow_right Nat.two_pos (canonical_idBits_le_descFieldBits h le_rfl h1d).2)),
-      hf1.trans_lt (((Nat.div_le_self _ _).trans_lt (z.isLt.trans hg.r0_lt_U)).trans_le hg.u_le_fb),
+      hf1.trans_lt (((Nat.div_le_self _ _).trans_lt (z.isLt.trans hr0_lt)).trans_le hu_fb),
       Nat.two_pow_pos _,
-      ((u₁.isLt.trans_le hg.n1_le_n).trans_le
-        ((Nat.le_mul_of_pos_left n Nat.two_pos).trans h.two_mul_n_le_univ)).trans_le hg.u_le_fb,
+      ((u₁.isLt.trans_le (Ops.canonical_numNodes_le_n h h1d)).trans_le
+        ((Nat.le_mul_of_pos_left n Nat.two_pos).trans h.two_mul_n_le_univ)).trans_le hu_fb,
       Nat.two_pow_pos _, Nat.two_pow_pos _⟩
   obtain ⟨hew, _, hfbw, hst, hbd, _, hfr_t⟩ := hv₁
   have hwr := writeItemTupleGenProg_framedTriple hew hfbw hst hbd hinv₁.wf hfr_t hlt
