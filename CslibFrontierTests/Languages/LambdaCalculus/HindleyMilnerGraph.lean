@@ -339,20 +339,20 @@ private def rsBackward : List Region := [.abs (.bvar 0), .fvar 0]
 #guard (Batch.inspect Kernel.minCrcw 0 1 ⟨[.abs (.bvar 0)], .fvar 0⟩).isSome
 
 example : RoundTable.network 1 rsHijack ⟨1, by decide⟩ = none := by
-  rw [RoundTable.network_eq_none_iff]
-  exact ⟨⟨0, by decide⟩, 99, by simp [rsHijack, Region.reads], by decide⟩
+  rw [← Option.not_isSome_iff_eq_none, RoundTable.network_isSome_iff]
+  exact fun h => absurd (h ⟨0, by decide⟩ 99 (by simp [rsHijack, Region.reads])) (by decide)
 
 example : RoundTable.network 0 rsSelf ⟨0, by decide⟩ = none := by
-  rw [RoundTable.network_eq_none_iff]
-  exact ⟨⟨0, by decide⟩, 99, by simp [rsSelf, Region.reads], by decide⟩
+  rw [← Option.not_isSome_iff_eq_none, RoundTable.network_isSome_iff]
+  exact fun h => absurd (h ⟨0, by decide⟩ 99 (by simp [rsSelf, Region.reads])) (by decide)
 
 example : RoundTable.network 0 rsSelfZero ⟨0, by decide⟩ = none := by
-  rw [RoundTable.network_eq_none_iff]
-  exact ⟨⟨0, by decide⟩, 0, by simp [rsSelfZero, Region.reads], by decide⟩
+  rw [← Option.not_isSome_iff_eq_none, RoundTable.network_isSome_iff]
+  exact fun h => absurd (h ⟨0, by decide⟩ 0 (by simp [rsSelfZero, Region.reads])) (by decide)
 
 example : RoundTable.network 1 rsForward ⟨1, by decide⟩ = none := by
-  rw [RoundTable.network_eq_none_iff]
-  exact ⟨⟨0, by decide⟩, 1, by simp [rsForward, Region.reads], by decide⟩
+  rw [← Option.not_isSome_iff_eq_none, RoundTable.network_isSome_iff]
+  exact fun h => absurd (h ⟨0, by decide⟩ 1 (by simp [rsForward, Region.reads])) (by decide)
 
 private theorem rsBackward_ordered : Plan.Each (Region.Scoped 0) 0 rsBackward := by
   dsimp only [rsBackward]
@@ -364,8 +364,8 @@ private theorem rsBackward_ordered : Plan.Each (Region.Scoped 0) 0 rsBackward :=
 example : ((RoundTable.network 1 rsBackward ⟨1, by decide⟩).get
     (Option.isSome_iff_exists.mpr
       (RoundTable.exists_network ⟨1, by decide⟩ rsBackward_ordered))).last =
-    ⟨1, by decide⟩ := by
-  simp
+    ⟨1, by decide⟩ :=
+  RoundTable.network_last (Option.some_get _).symm
 
 -- Valid backward DAG `[λx. x, .fvar 0]` builds a valid wiring, preserves backward-only
 -- wire sources, refreshes rows accurately, and advances `Wiring.tick` across both levels.
@@ -388,7 +388,7 @@ example :
           (Wiring.tickLimit rsBackward.length (RoundTable.volume 1 rsBackward) M)
           (Wiring.Pending rsBackward (k + 1) flags)) := by
   obtain ⟨net, hn⟩ := RoundTable.exists_network (b := 1) ⟨1, by decide⟩ rsBackward_ordered
-  refine ⟨net, hn, RoundTable.network_last_of_eq_some hn,
+  refine ⟨net, hn, RoundTable.network_last hn,
     RoundTable.realizes rsBackward_ordered hn, fun _ _ hw => RoundTable.source_lt_owner hn hw,
     RoundTable.update_rows hn, ?_⟩
   intro M w P k flags scan work mem lanes width apart old rule

@@ -22,8 +22,8 @@ and rejects any out-of-bounds, self, or forward reference.
 ## Main results
 
 * `RoundTable.network` computes the validated wiring, with the specified output job.
-* `RoundTable.network_isSome_iff` and `RoundTable.network_eq_none_iff` characterize
-  when routing succeeds as strict backward-only references.
+* `RoundTable.network_isSome_iff` characterizes when routing succeeds as strict
+  backward-only references.
 * `RoundTable.source_lt_owner` certifies that every wire in a validated network reads
   from a strictly earlier job than its row owner.
 * `RoundTable.realizes` proves that all snapshots have the correct solver
@@ -182,15 +182,6 @@ theorem network_isSome_iff :
     simp only [Option.map_none, Option.isSome_none, Bool.false_eq_true, false_iff]
     exact h
 
-/-- Routing fails iff some job references an index at or beyond itself. -/
-theorem network_eq_none_iff :
-    network b rs last = none ↔ ∃ j : Fin rs.length, ∃ id ∈ (rs.get j).reads, j.val ≤ id := by
-  have hnone : (network b rs last = none) ↔ ¬ (network b rs last).isSome := by
-    cases network b rs last <;> simp
-  rw [hnone, network_isSome_iff]
-  push Not
-  rfl
-
 /-- The initial table. All reference slots are blank. -/
 def input := join b rs (fun j => template b (rs.get j))
 
@@ -338,20 +329,12 @@ theorem realizes {b : ℕ} {rs : List Region} {last : Fin rs.length}
     · rw [at_term hn] at get
       cases get
 
-/-- Unwrapping a valid network preserves the requested answer job index. -/
-@[simp] theorem network_last (h : (network b rs last).isSome) :
-    ((network b rs last).get h).last = last := by
-  obtain ⟨net, hn⟩ := Option.isSome_iff_exists.mp h
-  rw [Option.get_of_eq_some h hn]
-  obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp hn
-  rfl
-
 /-- Any constructed network records `last` as its distinguished answer job. -/
-theorem network_last_of_eq_some {b : ℕ} {rs : List Region} {last : Fin rs.length}
+theorem network_last {b : ℕ} {rs : List Region} {last : Fin rs.length}
     {net : Wiring rs.length (volume b rs) b} (hn : network b rs last = some net) :
     net.last = last := by
-  have h : (network b rs last).isSome := Option.isSome_iff_exists.mpr ⟨net, hn⟩
-  simpa only [Option.get_of_eq_some h hn] using network_last b rs last h
+  obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp hn
+  rfl
 
 end RoundTable
 

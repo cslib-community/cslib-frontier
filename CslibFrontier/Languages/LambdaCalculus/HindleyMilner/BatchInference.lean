@@ -52,9 +52,10 @@ theorem exists_wiring {p : Plan} {n : ℕ} (b : ℕ) (ord : p.Ordered n 0) :
     ∃ net, p.wiring n b = some net :=
   exists_network (p.lastIndex n) (ordered_jobs ord)
 
-/-- Execute this plan at a fixed slot capacity. Both root inference and
-source readback project from this same final memory and usage.
-Inlining lets the caller reuse the wiring when reading the verdict. -/
+/-- Execute this plan at a fixed slot capacity, returning `none` if static routing
+fails. Root inference and source readback bind `p.wiring n b` directly so they can
+reuse the validated wiring when reading the verdict, and relate back to `invoke`
+in proofs. -/
 @[expose, inline] def invoke {rule : WriteRule} (k : Kernel rule (p.rowCount n b)) :
     Option (Result k.memory k.width) :=
   (p.wiring n b).bind fun net =>
@@ -86,7 +87,7 @@ theorem Kernel.FinalPass.onPlan {rule : WriteRule} {n b : ℕ} {p : Plan}
         (batchRows b (p.jobs n) last.table).get
         last.mid last.waves := by
   constructor
-  · simpa only [network_last_of_eq_some hw] using! last.ready
+  · simpa only [network_last hw] using! last.ready
   · simpa only [update_rows hw] using! last.solved
 
 namespace Batch
@@ -127,7 +128,7 @@ theorem measured {net : Wiring (p.jobs n).length (p.rowCount n b) b}
   have real := realizes ordered hw
   obtain ⟨out, ran, _, cost, done, _⟩ :=
     Kernel.batch_spec ordered real bound X
-  rw [network_last_of_eq_some hw] at cost done
+  rw [network_last hw] at cost done
   exact ⟨_, by simp only [run, hw, ran, Option.bind_some, Option.map_some],
     ⟨net, out, hw, ran, rfl, cost⟩, done⟩
 
@@ -147,7 +148,7 @@ theorem concludes (ord : p.Ordered n 0) (done : run machine n b p = some ans)
     simp only [Plan.invoke, hw, hrun, Option.bind_some]
   obtain ⟨net', hw', fin⟩ := p.finished ord ran Base X
   obtain rfl := Option.some.inj (hw.symm.trans hw')
-  simpa only [network_last_of_eq_some hw] using! fin.1
+  simpa only [network_last hw] using! fin.1
 
 theorem iff (eq : plan Δ.length e = some p) (done : run machine Δ.length b p = some ans)
     (space : ans.verdict ≠ .exhausted) :
