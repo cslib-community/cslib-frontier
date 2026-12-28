@@ -12,8 +12,8 @@ import CslibFrontier.Algorithms.ShortestPaths.GaussSeidel
 /-! # Collected results: the generalized Gauss–Seidel iteration -/
 
 register_result "generalized-gauss-seidel-finite-convergence" where
-  title := "The generalized Gauss–Seidel iteration computes a row of A* in at most K sweeps \
-    when A^(K) = A^(K+1)"
+  title := "The generalized Gauss–Seidel iteration computes a row of A* in at most max K 1 \
+    sweeps when A^(K) = A^(K+1)"
   topic := "graph algorithms"
   sources := [
     { paper := GondranMinoux2008,
