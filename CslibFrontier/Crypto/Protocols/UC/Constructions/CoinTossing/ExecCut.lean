@@ -8,11 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Certificates
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Realize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Finite
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
+import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Realize
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
 import CslibFrontier.Tactic.PolyTime
 
@@ -39,17 +38,13 @@ finite, this module shows:
   globally `Machine.IsReplyBounded`, so `Computational.ProtocolCap` holds unconditionally for
   every control port, adversary/simulator, corruption set `C`, and environment `Z` (no
   `SteadyAdversaryAdmissible` or `AdversaryRequestCostBounded` hypothesis is needed anywhere).
-* **Control-side caps and minimal source profiles:** on arbitrary unbounded control ports `ctl`,
-  `Computational.ExecCap` reduces to `Computational.AdversaryCap`, yielding two strictly minimal,
-  protocol- and simulator-independent source profiles:
-  1. `Cslib.Crypto.Protocols.UC.coinTossExecCutSource`: `(coinTossSource Q R).withAdversaryCap
-     coinTossPartyPort ctl`, whose `Eligible` predicate is `Adversary.IsPPT` and whose
-     `Tests` predicate enforces `Computational.AdversaryCap`;
-  2. `Cslib.Crypto.Protocols.UC.coinTossExecCutCostSource`: restricting environments to a uniform
-     polynomial-time computable bound on total per-run `WordInterface.requestCost` with pure strict
-     PPT on `Eligible`.
-  For any finite-reply control port (such as `coinTossRealNetPort`) or specifically for
-  `dummyAdversary` / `coinTossSim`, `Computational.ExecCap` holds unconditionally across `(C, Z)`.
+* **Control-side caps and minimal source profile:** on arbitrary unbounded control ports `ctl`,
+  `Computational.ExecCap` reduces to `Computational.AdversaryCap`, yielding the protocol- and
+  simulator-independent source profile `Cslib.Crypto.Protocols.UC.coinTossExecCutSource`
+  (`(coinTossSource Q R).withAdversaryCap coinTossPartyPort ctl`), whose `Eligible` predicate is
+  `Adversary.IsPPT` and whose `Tests` predicate enforces `Computational.AdversaryCap`. For any
+  finite-reply control port (`[Finite R]`, including `coinTossRealNetPort`),
+  `Computational.ExecCap` holds unconditionally across all adversaries/simulators, `C`, and `Z`.
 * **Full `Computational.BoundedEmulation`, concrete zero-error witnesses, and closed PPT laws:**
   `coinTossSim_isReplyBounded` transports `Computational.AdversaryCap` through
   `compSim coinTossSim A` with zero extra adversary or environment hypotheses, giving
@@ -64,53 +59,42 @@ Every statement holds in this library's two-party, single-session, static-corrup
 commitment hybrid with selective delivery/abort and zero computational hardness assumptions.
 No equivalence with interactive Turing machine UC [Canetti2020] is claimed, and
 `Computational.Close` quantifies over uniform strict-PPT auxiliary-input samplers rather than
-non-uniform advice. `CslibFrontier.Crypto.Protocols.UC.PPT.Concrete` stays a private import by
-writing the unary `WordInterface.requestCost` predicate directly in public types.
+non-uniform advice.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.coinTossExecCutTarget`: `Computational.Profile.execCut` target
   over `fcoin.toProtocol` at `(coinTossPartyPort, coinTossBackPort)`.
-* `Cslib.Crypto.Protocols.UC.coinTossExecCutSource`,
-  `Cslib.Crypto.Protocols.UC.coinTossExecCutCostSource`: domain- and simulator-independent
-  source profiles dropping `SteadyAdversaryAdmissible` and `AdversaryRequestCostBounded`.
+* `Cslib.Crypto.Protocols.UC.coinTossExecCutSource`: domain- and simulator-independent
+  source profile dropping `SteadyAdversaryAdmissible` and `AdversaryRequestCostBounded`.
 * `Cslib.Crypto.Protocols.UC.coinTossExecCutRuntimeSource`,
-  `Cslib.Crypto.Protocols.UC.coinTossExecCutCostRuntimeSource`,
   `Cslib.Crypto.Protocols.UC.coinTossExecCutRuntimeTarget`: `Computational.RuntimeBudget`
   concrete profile wrappers.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.coinTossExecCutSource_eligible_dummy`,
+  `Cslib.Crypto.Protocols.UC.coinTossExecCutSource_tests_dummy`: dummy-adversary eligibility and
+  unconditional strict-PPT test admission under `coinTossExecCutSource coinTossRealNetPort`.
 * `Cslib.Crypto.Protocols.UC.fcoin_isPPT`: uniform strict-PPT certificate for `fcoin`.
+* `Cslib.Crypto.Protocols.UC.coinTossProtocol_isReplyBounded`,
+  `Cslib.Crypto.Protocols.UC.fcoin_isReplyBounded`: global constant reply bounds for real and
+  ideal coin tossing.
 * `Cslib.Crypto.Protocols.UC.protocolCap_coinTossProtocol`,
   `Cslib.Crypto.Protocols.UC.protocolCap_fcoin`: unconditional `Computational.ProtocolCap` for
   real and ideal coin tossing.
-* `Cslib.Crypto.Protocols.UC.execCap_coinTossProtocol_dummy`,
-  `Cslib.Crypto.Protocols.UC.execCap_coinTossProtocol_of_finiteControl`,
-  `Cslib.Crypto.Protocols.UC.execCap_coinTossProtocol_of_adversaryCap`,
-  `Cslib.Crypto.Protocols.UC.execCap_coinTossProtocol_of_cost`: real-side `ExecCap` theorems.
-* `Cslib.Crypto.Protocols.UC.execCap_fcoin_coinTossSim`,
-  `Cslib.Crypto.Protocols.UC.execCap_fcoin_of_finiteControl`,
-  `Cslib.Crypto.Protocols.UC.execCap_fcoin_of_adversaryCap`,
-  `Cslib.Crypto.Protocols.UC.execCap_fcoin_compSim_of_adversaryCap`,
-  `Cslib.Crypto.Protocols.UC.execCap_fcoin_of_cost`: ideal-side `ExecCap` theorems.
+* `Cslib.Crypto.Protocols.UC.execCap_coinTossProtocol_of_finiteControl`,
+  `Cslib.Crypto.Protocols.UC.execCap_fcoin_of_finiteControl`: unconditional `Computational.ExecCap`
+  over any finite-reply control port.
 * `Cslib.Crypto.Protocols.UC.coinToss_execCut_concreteWitness`,
   `Cslib.Crypto.Protocols.UC.coinToss_execCut_concreteEmulates`,
-  `Cslib.Crypto.Protocols.UC.coinToss_execCut_cost_concreteWitness`,
-  `Cslib.Crypto.Protocols.UC.coinToss_execCut_cost_concreteEmulates`,
   `Cslib.Crypto.Protocols.UC.coinToss_execCut_dummy_witness`,
   `Cslib.Crypto.Protocols.UC.coinToss_execCut_witness`,
   `Cslib.Crypto.Protocols.UC.coinToss_execCut_emulatesOn`,
-  `Cslib.Crypto.Protocols.UC.coinToss_execCut_cost_witness`,
-  `Cslib.Crypto.Protocols.UC.coinToss_execCut_cost_emulatesOn`,
   `Cslib.Crypto.Protocols.UC.coinToss_boundedEmulation`: zero-error concrete and asymptotic
   execution-capped witnesses, emulation, and full `Computational.BoundedEmulation`.
-* `Cslib.Crypto.Protocols.UC.isPPT_ideal_exec_coinToss_dummy`,
-  `Cslib.Crypto.Protocols.UC.isPPT_real_exec_coinToss_dummy`,
-  `Cslib.Crypto.Protocols.UC.isPPT_ideal_exec_coinToss_execCut`,
-  `Cslib.Crypto.Protocols.UC.isPPT_real_exec_coinToss_execCut`,
-  `Cslib.Crypto.Protocols.UC.isPPT_ideal_exec_coinToss_execCut_cost`,
-  `Cslib.Crypto.Protocols.UC.isPPT_real_exec_coinToss_execCut_cost`: closed strict-PPT output laws.
+* `Cslib.Crypto.Protocols.UC.isPPT_ideal_exec_coinToss_execCut`,
+  `Cslib.Crypto.Protocols.UC.isPPT_real_exec_coinToss_execCut`: closed strict-PPT output laws.
 -/
 
 public section
@@ -136,33 +120,12 @@ on every admitted test and supplies the premise of `Computational.Witness.isPPT_
     Computational.Profile 2 CoinTossInput CoinTossOutput CoinTossFullNetQ CoinTossFullNetR Q R :=
   (coinTossSource Q R).withAdversaryCap coinTossPartyPort ctl
 
-/-- Domain-, simulator-, and adversary-independent `WordInterface.requestCost`-bounded source
-profile over `ctl : WordPort Q R` (`#10521`). Drops both `SteadyAdversaryAdmissible` and
-`AdversaryRequestCostBounded` from `Eligible`, requiring only a uniform polynomial-time unary
-bound on `Z`'s total per-run `WordInterface.requestCost`. -/
-@[expose] def coinTossExecCutCostSource {Q R : Type} (ctl : WordPort Q R) :
-    Computational.Profile 2 CoinTossInput CoinTossOutput CoinTossFullNetQ CoinTossFullNetR Q R :=
-  { coinTossSource Q R with
-    tester := fun _ _ Z =>
-      ∃ B : ℕ × List Bool → ℕ,
-        ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
-        ∀ κ z, OracleComp.IsCostBounded
-          (WordInterface.exec coinTossPartyPort ctl).requestCost (Z κ z) (B (κ, z)) }
-
 /-- Concrete `Computational.RuntimeBudget` source profile wrapping `coinTossExecCutSource`. -/
 @[expose] def coinTossExecCutRuntimeSource {Q R : Type} (ctl : WordPort Q R) :
     Computational.ConcreteProfile 2 CoinTossInput CoinTossOutput
       CoinTossFullNetQ CoinTossFullNetR Q R Computational.RuntimeBudget :=
   Computational.ConcreteProfile.ofRuntime coinTossPartyPort ctl
     (coinTossExecCutSource ctl) (fun _ => 0)
-
-/-- Concrete `Computational.RuntimeBudget` source profile wrapping
-`coinTossExecCutCostSource`. -/
-@[expose] def coinTossExecCutCostRuntimeSource {Q R : Type} (ctl : WordPort Q R) :
-    Computational.ConcreteProfile 2 CoinTossInput CoinTossOutput
-      CoinTossFullNetQ CoinTossFullNetR Q R Computational.RuntimeBudget :=
-  Computational.ConcreteProfile.ofRuntime coinTossPartyPort ctl
-    (coinTossExecCutCostSource ctl) (fun _ => 0)
 
 /-- Concrete `Computational.RuntimeBudget` ideal target profile wrapping
 `coinTossExecCutTarget`. -/
@@ -308,13 +271,12 @@ theorem fcoin_isPPT : fcoin.IsPPT coinTossPartyPort coinTossBackPort := by
         (coinTossPartyPort.reply r.1, codec.enc r.2)) hStep).congr fun p => by
       have hev := eval_fcoin_onInput_eq_uniform_map
         (coinTossPartyPort.queryDecoder.decode p.1, codec.decode p.2)
-      dsimp only [IdealFunctionality.wordStep] at hev ⊢
       rw [ProbComp.eval_map] at hev
-      rw [ProbComp.eval_map]
-      conv_rhs => rw [ProbComp.eval_map]
-      erw [hev]
-      conv_rhs => rw [PMF.map_comp]
-      rfl
+      dsimp only [IdealFunctionality.wordStep]
+      rw [ProbComp.eval_map, ProbComp.eval_map]
+      exact (PMF.map_comp ..).symm.trans
+        (congrArg (PMF.map fun r : Option CoinTossOutput × CoinTossState =>
+          (coinTossPartyPort.reply r.1, codec.enc r.2)) hev.symm)
   refine ⟨{
     stateCodec := codec
     init := hInit
@@ -329,7 +291,7 @@ theorem fcoin_isPPT : fcoin.IsPPT coinTossPartyPort coinTossBackPort := by
     preserve_onBackdoor := fun _ _ res _ =>
       (Nat.le_of_lt (@length_encFinite_lt CoinTossState _ res.2)).trans (Nat.le_add_left _ _) }⟩
 
-/-! ### Global reply bounds, unconditional `ProtocolCap`, and `ExecCap` -/
+/-! ### Global reply bounds, unconditional `ProtocolCap`, and finite-control `ExecCap` -/
 
 private theorem machine_isReplyBounded_of_finite {n : ℕ} {ιI : Type} {I : ιI → Type}
     {In Out NQ NR : Type} [Finite Out] [Finite NR]
@@ -390,29 +352,6 @@ theorem protocolCap_fcoin {Q R : Type}
     Computational.ProtocolCap coinTossPartyPort coinTossBackPort fcoin.toProtocol S C Z :=
   Computational.ReplyCap.of_global (absorbAdversary C S Z) C fcoin_isReplyBounded.routeCorrupt
 
-/-- Real-side `Computational.ExecCap` for `coinTossProtocol` from `Computational.AdversaryCap`
-alone (`Computational.ProtocolCap` is unconditional). -/
-theorem execCap_coinTossProtocol_of_adversaryCap {Q R : Type} (ctl : WordPort Q R)
-    {A : ExecAdversary 2 CoinTossInput CoinTossOutput CoinTossFullNetQ CoinTossFullNetR Q R}
-    (C : Finset (Fin 2)) (Z : Environment 2 CoinTossInput CoinTossOutput Q R)
-    (hcap : Computational.AdversaryCap coinTossPartyPort coinTossRealNetPort ctl A C Z) :
-    Computational.ExecCap coinTossPartyPort coinTossProtocolNetPort ctl coinTossProtocol A C Z :=
-  ⟨hcap, protocolCap_coinTossProtocol A C Z⟩
-
-/-- Real-side `Computational.ExecCap` for `coinTossProtocol` with the dummy adversary holds
-unconditionally for every static corruption set `C` and environment `Z`. -/
-theorem execCap_coinTossProtocol_dummy (C : Finset (Fin 2))
-    (Z : Environment 2 CoinTossInput CoinTossOutput
-      (RoutedNetQ 2 CoinTossInput CoinTossFullNetQ)
-      (RoutedNetR CoinTossOutput CoinTossFullNetR)) :
-    Computational.ExecCap coinTossPartyPort coinTossProtocolNetPort coinTossRealNetPort
-      coinTossProtocol (dummyAdversary 2 _ _) C Z :=
-  execCap_coinTossProtocol_of_adversaryCap coinTossRealNetPort C Z <| by
-    apply Computational.ReplyCap.of_global Z C
-    simpa only [dummyAdversary, liftAdversary, Machine.liftRight_id] using
-      Machine.isReplyBounded_id (n := 2)
-        (WordInterface.exec coinTossPartyPort coinTossRealNetPort)
-
 /-- Over any finite-reply control port (`Finite R`, including `coinTossRealNetPort`),
 `coinTossProtocol` satisfies `Computational.ExecCap` unconditionally across all `A`, `C`, `Z`. -/
 theorem execCap_coinTossProtocol_of_finiteControl {Q R : Type} [Finite R] (ctl : WordPort Q R)
@@ -420,45 +359,9 @@ theorem execCap_coinTossProtocol_of_finiteControl {Q R : Type} [Finite R] (ctl :
     (C : Finset (Fin 2)) (Z : Environment 2 CoinTossInput CoinTossOutput Q R) :
     Computational.ExecCap coinTossPartyPort coinTossProtocolNetPort ctl coinTossProtocol A C Z :=
   let _ : Finite CoinTossOutput := finite_coinTossOutput
-  execCap_coinTossProtocol_of_adversaryCap ctl C Z <|
-    Computational.ReplyCap.of_global Z C <|
-      machine_isReplyBounded_of_finite _ _ coinTossPartyPort ctl
-
-/-- Real-side `Computational.ExecCap` for `coinTossProtocol` with any strict-PPT adversary `A`
-(no `SteadyAdversaryAdmissible` or `AdversaryRequestCostBounded` required) and any
-`WordInterface.requestCost`-bounded environment `Z`. -/
-theorem execCap_coinTossProtocol_of_cost {Q R : Type} (ctl : WordPort Q R)
-    {A : ExecAdversary 2 CoinTossInput CoinTossOutput CoinTossFullNetQ CoinTossFullNetR Q R}
-    (hA : A.IsPPT coinTossRealNetPort ctl) (C : Finset (Fin 2))
-    (Z : Environment 2 CoinTossInput CoinTossOutput Q R)
-    (hCost : ∃ B : ℕ × List Bool → ℕ,
-      ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
-      ∀ κ z, OracleComp.IsCostBounded
-        (WordInterface.exec coinTossPartyPort ctl).requestCost (Z κ z) (B (κ, z))) :
-    Computational.ExecCap coinTossPartyPort coinTossProtocolNetPort ctl coinTossProtocol A C Z :=
-  execCap_coinTossProtocol_of_adversaryCap ctl C Z
-    ((hA.liftAdversary (party := coinTossPartyPort)).replyCapOn_of_cost C Z hCost)
-
-/-- Ideal-side `Computational.ExecCap` for `fcoin.toProtocol` from `Computational.AdversaryCap`
-alone (`Computational.ProtocolCap` is unconditional). -/
-theorem execCap_fcoin_of_adversaryCap {Q R : Type} (ctl : WordPort Q R)
-    {S : ExecAdversary 2 CoinTossInput CoinTossOutput CoinTossBackdoor (Option CoinTossStatus) Q R}
-    (C : Finset (Fin 2)) (Z : Environment 2 CoinTossInput CoinTossOutput Q R)
-    (hcap : Computational.AdversaryCap coinTossPartyPort coinTossIdealNetPort ctl S C Z) :
-    Computational.ExecCap coinTossPartyPort coinTossBackPort ctl fcoin.toProtocol S C Z :=
-  ⟨hcap, protocolCap_fcoin S C Z⟩
-
-/-- Ideal-side `Computational.ExecCap` for `fcoin.toProtocol` with the dummy simulator
-`coinTossSim` holds unconditionally for every static corruption set `C` and environment `Z`. -/
-theorem execCap_fcoin_coinTossSim (C : Finset (Fin 2))
-    (Z : Environment 2 CoinTossInput CoinTossOutput
-      (RoutedNetQ 2 CoinTossInput CoinTossFullNetQ)
-      (RoutedNetR CoinTossOutput CoinTossFullNetR)) :
-    Computational.ExecCap coinTossPartyPort coinTossBackPort coinTossRealNetPort
-      fcoin.toProtocol coinTossSim C Z :=
-  execCap_fcoin_of_adversaryCap coinTossRealNetPort C Z <|
-    Computational.ReplyCap.of_global Z C
-      (coinTossSim_isReplyBounded.liftRight (iL := WordInterface.net coinTossPartyPort))
+  ⟨Computational.ReplyCap.of_global Z C <|
+    machine_isReplyBounded_of_finite _ _ coinTossPartyPort ctl,
+    protocolCap_coinTossProtocol A C Z⟩
 
 /-- Over any finite-reply control port (`Finite R`), `fcoin.toProtocol` satisfies
 `Computational.ExecCap` unconditionally across all `S`, `C`, `Z`. -/
@@ -467,35 +370,9 @@ theorem execCap_fcoin_of_finiteControl {Q R : Type} [Finite R] (ctl : WordPort Q
     (C : Finset (Fin 2)) (Z : Environment 2 CoinTossInput CoinTossOutput Q R) :
     Computational.ExecCap coinTossPartyPort coinTossBackPort ctl fcoin.toProtocol S C Z :=
   let _ : Finite CoinTossOutput := finite_coinTossOutput
-  execCap_fcoin_of_adversaryCap ctl C Z <|
-    Computational.ReplyCap.of_global Z C <|
-      machine_isReplyBounded_of_finite _ _ coinTossPartyPort ctl
-
-/-- Composing any real adversary `A` satisfying `Computational.AdversaryCap` with `coinTossSim`
-yields ideal-side `Computational.ExecCap` against `fcoin.toProtocol` with zero extra hypotheses
-on `A` or `Z`. -/
-theorem execCap_fcoin_compSim_of_adversaryCap {Q R : Type} (ctl : WordPort Q R)
-    {A : ExecAdversary 2 CoinTossInput CoinTossOutput CoinTossFullNetQ CoinTossFullNetR Q R}
-    (C : Finset (Fin 2)) (Z : Environment 2 CoinTossInput CoinTossOutput Q R)
-    (hcap : Computational.AdversaryCap coinTossPartyPort coinTossRealNetPort ctl A C Z) :
-    Computational.ExecCap coinTossPartyPort coinTossBackPort ctl
-      fcoin.toProtocol (compSim coinTossSim A) C Z :=
-  execCap_fcoin_of_adversaryCap ctl C Z
-    (Computational.adversaryCap_compSim coinTossSim_isReplyBounded hcap)
-
-/-- Ideal-side `Computational.ExecCap` for `fcoin.toProtocol` with any strict-PPT simulator `S`
-(such as `compSim coinTossSim A`) and any `WordInterface.requestCost`-bounded environment `Z`. -/
-theorem execCap_fcoin_of_cost {Q R : Type} (ctl : WordPort Q R)
-    {S : ExecAdversary 2 CoinTossInput CoinTossOutput CoinTossBackdoor (Option CoinTossStatus) Q R}
-    (hS : S.IsPPT coinTossIdealNetPort ctl) (C : Finset (Fin 2))
-    (Z : Environment 2 CoinTossInput CoinTossOutput Q R)
-    (hCost : ∃ B : ℕ × List Bool → ℕ,
-      ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
-      ∀ κ z, OracleComp.IsCostBounded
-        (WordInterface.exec coinTossPartyPort ctl).requestCost (Z κ z) (B (κ, z))) :
-    Computational.ExecCap coinTossPartyPort coinTossBackPort ctl fcoin.toProtocol S C Z :=
-  execCap_fcoin_of_adversaryCap ctl C Z
-    ((hS.liftAdversary (party := coinTossPartyPort)).replyCapOn_of_cost C Z hCost)
+  ⟨Computational.ReplyCap.of_global Z C <|
+    machine_isReplyBounded_of_finite _ _ coinTossPartyPort ctl,
+    protocolCap_fcoin S C Z⟩
 
 /-! ### `Profile.execCut` concrete witnesses, asymptotic emulation, and `BoundedEmulation` -/
 
@@ -509,7 +386,9 @@ theorem coinToss_execCut_concreteWitness {Q R : Type} (ctl : WordPort Q R)
       (coinTossExecCutRuntimeTarget ctl) coinTossProtocol fcoin.toProtocol
       A (compSim coinTossSim A) (fun _ b => b) (fun _ _ => 0) :=
   Computational.ConcreteWitness.of_eval_eq ⟨isPPT_compSim_coinTossSim ctl hA.1, trivial⟩
-    (fun _ _ _ _ _ h => ⟨execCap_fcoin_compSim_of_adversaryCap ctl _ _ h.1.2, h.2⟩)
+    (fun _ _ _ _ _ h =>
+      ⟨⟨Computational.adversaryCap_compSim coinTossSim_isReplyBounded h.1.2,
+        protocolCap_fcoin _ _ _⟩, h.2⟩)
     (eval_exec_coinToss_compSim_eq A)
 
 /-- Zero-error `Computational.RuntimeBudget` concrete emulation of `fcoin.toProtocol` by
@@ -521,28 +400,6 @@ theorem coinToss_execCut_concreteEmulates {Q R : Type} (ctl : WordPort Q R) :
       (fun _ b => b) (fun _ _ => 0) :=
   fun _ hA => ⟨_, coinToss_execCut_concreteWitness ctl hA⟩
 
-/-- Zero-error `Computational.RuntimeBudget` witness from the request-cost source profile
-`coinTossExecCutCostRuntimeSource` into `coinTossExecCutRuntimeTarget` (`#10521`). -/
-theorem coinToss_execCut_cost_concreteWitness {Q R : Type} (ctl : WordPort Q R)
-    {A : ExecAdversary 2 CoinTossInput CoinTossOutput CoinTossFullNetQ CoinTossFullNetR Q R}
-    (hA : (coinTossExecCutCostSource ctl).Eligible ctl A) :
-    Computational.ConcreteWitness (coinTossExecCutCostRuntimeSource ctl)
-      (coinTossExecCutRuntimeTarget ctl) coinTossProtocol fcoin.toProtocol
-      A (compSim coinTossSim A) (fun _ b => b) (fun _ _ => 0) :=
-  (coinToss_execCut_concreteWitness ctl hA).mono (fun _ b => b) (fun _ b => b) (fun _ _ => 0) id
-    (fun _ _ _ _ _ h =>
-      ⟨⟨trivial, (hA.1.liftAdversary (party := coinTossPartyPort)).replyCapOn_of_cost _ _ h.1⟩,
-        h.2⟩)
-    (fun _ _ _ _ _ _ ht => ht) (fun _ _ => le_rfl)
-
-/-- Zero-error `Computational.RuntimeBudget` concrete emulation from
-`coinTossExecCutCostRuntimeSource` into `coinTossExecCutRuntimeTarget` (`#10521`). -/
-theorem coinToss_execCut_cost_concreteEmulates {Q R : Type} (ctl : WordPort Q R) :
-    Computational.ConcreteEmulates (coinTossExecCutCostRuntimeSource ctl)
-      (coinTossExecCutRuntimeTarget ctl) coinTossProtocol fcoin.toProtocol
-      (fun _ b => b) (fun _ _ => 0) :=
-  fun _ hA => ⟨_, coinToss_execCut_cost_concreteWitness ctl hA⟩
-
 /-- `Computational.Profile.execCut`-hardened dummy-adversary witness pairing `dummyAdversary`
 directly with `coinTossSim` across every static corruption set `C : Finset (Fin 2)` and every
 strict-PPT environment on `coinTossRealNetPort` (`#10521`). -/
@@ -551,7 +408,10 @@ theorem coinToss_execCut_dummy_witness :
       (coinTossExecCutSource coinTossRealNetPort) (coinTossExecCutTarget coinTossRealNetPort)
       coinTossProtocol fcoin.toProtocol (dummyAdversary 2 _ _) coinTossSim where
   eligible := ⟨⟨coinTossSimCertificate⟩, trivial⟩
-  carry C Z hZ := ⟨hZ.1, execCap_fcoin_coinTossSim C Z⟩
+  carry C Z hZ :=
+    let _ : Finite CoinTossOutput := finite_coinTossOutput
+    let _ : Finite CoinTossFullNetR := finite_coinTossFullNetR
+    ⟨hZ.1, execCap_fcoin_of_finiteControl coinTossRealNetPort coinTossSim C Z⟩
   close C Z _ := Computational.Close.of_eval_eq (eval_exec_coinToss_eq C Z)
 
 /-- `Computational.Profile.execCut`-hardened witness pairing any strict-PPT adversary `A` with
@@ -574,26 +434,6 @@ theorem coinToss_execCut_emulatesOn {Q R : Type} (ctl : WordPort Q R) :
   (coinToss_execCut_concreteEmulates ctl).toEmulatesOn_runtime (.const 0) fun _ _ =>
     negligible_zero
 
-/-- `Computational.Profile.execCut`-hardened witness from `coinTossExecCutCostSource ctl` into
-`coinTossExecCutTarget ctl` (`#10521`). -/
-theorem coinToss_execCut_cost_witness {Q R : Type} (ctl : WordPort Q R)
-    {A : ExecAdversary 2 CoinTossInput CoinTossOutput CoinTossFullNetQ CoinTossFullNetR Q R}
-    (hA : (coinTossExecCutCostSource ctl).Eligible ctl A) :
-    Computational.Witness coinTossPartyPort ctl
-      (coinTossExecCutCostSource ctl) (coinTossExecCutTarget ctl)
-      coinTossProtocol fcoin.toProtocol A (compSim coinTossSim A) :=
-  (coinToss_execCut_cost_concreteWitness ctl hA).toWitness_runtime (.const 0) fun _ _ =>
-    negligible_zero
-
-/-- `Computational.Profile.execCut`-hardened asymptotic UC emulation from
-`coinTossExecCutCostSource ctl` into `coinTossExecCutTarget ctl` (`#10521`). -/
-theorem coinToss_execCut_cost_emulatesOn {Q R : Type} (ctl : WordPort Q R) :
-    Computational.EmulatesOn coinTossPartyPort ctl
-      (coinTossExecCutCostSource ctl) (coinTossExecCutTarget ctl)
-      coinTossProtocol fcoin.toProtocol :=
-  (coinToss_execCut_cost_concreteEmulates ctl).toEmulatesOn_runtime (.const 0) fun _ _ =>
-    negligible_zero
-
 /-- Full `Computational.BoundedEmulation` of `fcoin.toProtocol` by `coinTossProtocol` over an
 arbitrary control port `ctl : WordPort Q R` (`#10521`, static corruption `C : Finset (Fin 2)` in
 the pull-based word-port model over ideal `fcom`, zero computational hardness assumptions). -/
@@ -608,35 +448,6 @@ theorem coinToss_boundedEmulation {Q R : Type} (ctl : WordPort Q R) :
     (fun _ _ _ _ h => ⟨h.1, trivial, h.2.1⟩) (fun _ _ _ _ _ _ _ h => h)
 
 /-! ### Closed uniform strict-PPT execution laws (`IsPPT encBool`) -/
-
-/-- Under any strict-PPT environment on `coinTossRealNetPort` and arbitrary static corruption set
-`C : Finset (Fin 2)`, one uniform closed strict-PPT machine realizes the untruncated ideal
-execution output law of `fcoin.toProtocol` with `coinTossSim` (`#10521`). -/
-theorem isPPT_ideal_exec_coinToss_dummy (C : Finset (Fin 2))
-    {Z : Environment 2 CoinTossInput CoinTossOutput
-      (RoutedNetQ 2 CoinTossInput CoinTossFullNetQ)
-      (RoutedNetR CoinTossOutput CoinTossFullNetR)}
-    (hZ : Z.IsPPT coinTossPartyPort coinTossRealNetPort) :
-    IsPPT encBool fun κ z => exec fcoin.toProtocol coinTossSim C Z κ z :=
-  coinToss_execCut_dummy_witness.isPPT_ideal_exec rfl
-    (fun ht =>
-      (Computational.Profile.tests_execCut_iff coinTossPartyPort coinTossBackPort
-        coinTossRealNetPort fcoin.toProtocol _ C Z).mp ht |>.2)
-    (WordPort.computable_partyIndex
-      (.ofEquiv CoinTossInput.equivBool .bool CoinTossOutput.equivOptionBool (.option .bool)))
-    fcoin_isPPT.toProtocol (coinTossExecCutSource_tests_dummy C hZ)
-
-/-- Under any strict-PPT environment on `coinTossRealNetPort` and arbitrary static corruption set
-`C : Finset (Fin 2)`, one uniform closed strict-PPT machine realizes the untruncated real
-execution output law of `coinTossProtocol` with `dummyAdversary` (`#10521`). -/
-theorem isPPT_real_exec_coinToss_dummy (C : Finset (Fin 2))
-    {Z : Environment 2 CoinTossInput CoinTossOutput
-      (RoutedNetQ 2 CoinTossInput CoinTossFullNetQ)
-      (RoutedNetR CoinTossOutput CoinTossFullNetR)}
-    (hZ : Z.IsPPT coinTossPartyPort coinTossRealNetPort) :
-    IsPPT encBool fun κ z => exec coinTossProtocol (dummyAdversary 2 _ _) C Z κ z :=
-  (isPPT_ideal_exec_coinToss_dummy C hZ).congr fun κ z =>
-    (eval_exec_coinToss_eq C Z κ z).symm
 
 /-- Under `coinTossExecCutSource ctl` and arbitrary static corruption set `C : Finset (Fin 2)`,
 one uniform closed strict-PPT machine realizes the untruncated ideal execution output law of
@@ -665,31 +476,6 @@ theorem isPPT_real_exec_coinToss_execCut {Q R : Type} (ctl : WordPort Q R)
     (hZ : (coinTossExecCutSource ctl).Tests coinTossPartyPort ctl A C Z) :
     IsPPT encBool fun κ z => exec coinTossProtocol A C Z κ z :=
   (isPPT_ideal_exec_coinToss_execCut ctl hA C hZ).congr fun κ z =>
-    (eval_exec_coinToss_compSim_eq A C Z κ z).symm
-
-/-- Under `coinTossExecCutCostSource ctl` and arbitrary static corruption set `C : Finset (Fin 2)`,
-one uniform closed strict-PPT machine realizes the untruncated ideal execution output law of
-`fcoin.toProtocol` with `compSim coinTossSim A` (`#10521`). -/
-theorem isPPT_ideal_exec_coinToss_execCut_cost {Q R : Type} (ctl : WordPort Q R)
-    {A : ExecAdversary 2 CoinTossInput CoinTossOutput CoinTossFullNetQ CoinTossFullNetR Q R}
-    (hA : (coinTossExecCutCostSource ctl).Eligible ctl A) (C : Finset (Fin 2))
-    {Z : Environment 2 CoinTossInput CoinTossOutput Q R}
-    (hZ : (coinTossExecCutCostSource ctl).Tests coinTossPartyPort ctl A C Z) :
-    IsPPT encBool fun κ z => exec fcoin.toProtocol (compSim coinTossSim A) C Z κ z :=
-  isPPT_ideal_exec_coinToss_execCut ctl hA C
-    ⟨hZ.1, trivial,
-      (hA.1.liftAdversary (party := coinTossPartyPort)).replyCapOn_of_cost C Z hZ.2⟩
-
-/-- Under `coinTossExecCutCostSource ctl` and arbitrary static corruption set `C : Finset (Fin 2)`,
-one uniform closed strict-PPT machine realizes the untruncated real execution output law of
-`coinTossProtocol` with `A` (`#10521`). -/
-theorem isPPT_real_exec_coinToss_execCut_cost {Q R : Type} (ctl : WordPort Q R)
-    {A : ExecAdversary 2 CoinTossInput CoinTossOutput CoinTossFullNetQ CoinTossFullNetR Q R}
-    (hA : (coinTossExecCutCostSource ctl).Eligible ctl A) (C : Finset (Fin 2))
-    {Z : Environment 2 CoinTossInput CoinTossOutput Q R}
-    (hZ : (coinTossExecCutCostSource ctl).Tests coinTossPartyPort ctl A C Z) :
-    IsPPT encBool fun κ z => exec coinTossProtocol A C Z κ z :=
-  (isPPT_ideal_exec_coinToss_execCut_cost ctl hA C hZ).congr fun κ z =>
     (eval_exec_coinToss_compSim_eq A C Z κ z).symm
 
 end Cslib.Crypto.Protocols.UC

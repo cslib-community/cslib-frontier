@@ -1441,50 +1441,6 @@ private theorem ctScalingEnv_isPPT :
     ProbOracleComp.lowerWith_pure, lowerWith_iterate_ctProbe, iE]
   rfl
 
-private theorem isCostBounded_iterate_ctProbe (n : ℕ) :
-    OracleComp.IsCostBounded
-      (WordInterface.exec coinTossPartyPort coinTossRealNetPort).requestCost
-      (OracleComp.iterate n ctProbeStep ())
-      (n * (((WordInterface.exec coinTossPartyPort coinTossRealNetPort).request
-        (.inr (.inr (.inl .readBit)))).length + 1)) := by
-  induction n with
-  | zero =>
-    rw [OracleComp.iterate_zero, Nat.zero_mul]
-    exact OracleComp.IsCostBounded.pure () 0
-  | succ n ih =>
-    rw [OracleComp.iterate_succ]
-    refine (ih.bind fun _ => (OracleComp.IsCostBounded.query
-      (cost := (WordInterface.exec coinTossPartyPort coinTossRealNetPort).requestCost)
-      (Sum.inr (.inr (.inr (.inl .readBit))))).bind
-      (fun _ => OracleComp.IsCostBounded.pure () 0)).mono ?_
-    rw [Nat.succ_mul]
-    simp only [WordInterface.requestCost, Sum.elim_inr]
-    omega
-
-private theorem ctScalingEnv_cost :
-    ∃ B : ℕ × List Bool → ℕ,
-      ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
-      ∀ κ z, OracleComp.IsCostBounded
-        (WordInterface.exec coinTossPartyPort coinTossRealNetPort).requestCost
-        (ctScalingEnv κ z) (B (κ, z)) := by
-  let iE := WordInterface.exec coinTossPartyPort coinTossRealNetPort
-  let c0 := (iE.request (.inl (0, .toss))).length + 1
-  let c1 := (iE.request (.inl (1, .toss))).length + 1
-  let cA := (iE.request (.inr (.inr (.inl .readBit)))).length + 1
-  let cQ := (iE.request (.inl (0, .query))).length + 1
-  refine ⟨fun p => c0 + c1 + p.2.length * cA + cQ, by realize_ppt [c0, c1, cA, cQ], fun κ z => ?_⟩
-  refine ((OracleComp.IsCostBounded.query (cost := iE.requestCost)
-      (Sum.inr (.inl (0, .toss)))).bind
-    (fun _ => (OracleComp.IsCostBounded.query (cost := iE.requestCost)
-        (Sum.inr (.inl (1, .toss)))).bind
-      (fun _ => (isCostBounded_iterate_ctProbe z.length).bind
-        (fun _ => (OracleComp.IsCostBounded.query (cost := iE.requestCost)
-            (Sum.inr (.inl (0, .query)))).bind
-          (fun _ => OracleComp.IsCostBounded.pure _ 0))))).mono ?_
-  dsimp only [iE, c0, c1, cA, cQ]
-  simp only [WordInterface.requestCost, Sum.elim_inr]
-  omega
-
 private theorem ge_of_isQueryBounded_iterate_ctProbe_bind (n M : ℕ)
     (k : Unit → ProbOracleComp (execSpec 2 CoinTossInput CoinTossOutput CtRealAdvQ CtRealAdvR) Bool)
     (h : OracleComp.IsQueryBounded (OracleComp.iterate n ctProbeStep () >>= k) M) : n ≤ M := by
@@ -1518,84 +1474,53 @@ theorem ctScalingEnv_not_constQueryBounded :
   have hge := ge_of_isQueryBounded_iterate_ctProbe_bind (K + 1) (K - 1 - 1) _ hc2'
   omega
 
-/-- Exercise profile eligibility, cost-source tests, unconditional `ProtocolCap`, `ExecCap`, and
-global reply bounds on `(ctScalingDraw, ctScalingEnv)` for every `C : Finset (Fin 2)`. -/
+/-- Exercise profile eligibility, dummy test admission, unconditional `ProtocolCap`, `fcoin_isPPT`,
+and global reply bounds on `ctScalingEnv` for every `C : Finset (Fin 2)`. -/
 theorem coinTossing_execCut_scaling_caps (C : Finset (Fin 2)) :
     (coinTossExecCutSource coinTossRealNetPort).Eligible coinTossRealNetPort
       (dummyAdversary 2 _ _) ∧
     (coinTossExecCutSource coinTossRealNetPort).Tests coinTossPartyPort coinTossRealNetPort
       (dummyAdversary 2 _ _) C ctScalingEnv ∧
-    (coinTossExecCutCostSource coinTossRealNetPort).Tests coinTossPartyPort coinTossRealNetPort
-      (dummyAdversary 2 _ _) C ctScalingEnv ∧
     Computational.ProtocolCap coinTossPartyPort coinTossProtocolNetPort coinTossProtocol
       (dummyAdversary 2 _ _) C ctScalingEnv ∧
     Computational.ProtocolCap coinTossPartyPort coinTossBackPort fcoin.toProtocol
       coinTossSim C ctScalingEnv ∧
-    Computational.ExecCap coinTossPartyPort coinTossProtocolNetPort coinTossRealNetPort
-      coinTossProtocol (dummyAdversary 2 _ _) C ctScalingEnv ∧
-    Computational.ExecCap coinTossPartyPort coinTossBackPort coinTossRealNetPort
-      fcoin.toProtocol coinTossSim C ctScalingEnv ∧
     fcoin.IsPPT coinTossPartyPort coinTossBackPort ∧
     Machine.IsReplyBounded coinTossProtocol WordInterface.empty
       (WordInterface.protocol coinTossPartyPort coinTossProtocolNetPort) ∧
     Machine.IsReplyBounded fcoin.toProtocol WordInterface.empty
-      (WordInterface.protocol coinTossPartyPort coinTossBackPort) := by
-  exact ⟨coinTossExecCutSource_eligible_dummy,
+      (WordInterface.protocol coinTossPartyPort coinTossBackPort) :=
+  ⟨coinTossExecCutSource_eligible_dummy,
     coinTossExecCutSource_tests_dummy C ctScalingEnv_isPPT,
-    ⟨ctScalingEnv_isPPT, ctScalingEnv_cost⟩,
     protocolCap_coinTossProtocol _ C _,
     protocolCap_fcoin _ C _,
-    execCap_coinTossProtocol_dummy C ctScalingEnv,
-    execCap_fcoin_coinTossSim C ctScalingEnv,
     fcoin_isPPT,
     coinTossProtocol_isReplyBounded,
     fcoin_isReplyBounded⟩
 
-/-- Exercise general `ExecCap` theorems from `AdversaryCap`, `WordInterface.requestCost`, and
-finite control ports across arbitrary `(ctl, A, S, C, Z)`. -/
-theorem coinTossing_execCut_cap_variants {Q R QF RF : Type} [Finite RF]
-    (ctl : WordPort Q R) (ctlFin : WordPort QF RF) (C : Finset (Fin 2))
-    (A : ExecAdversary 2 CoinTossInput CoinTossOutput CoinTossFullNetQ CoinTossFullNetR Q R)
-    (S : ExecAdversary 2 CoinTossInput CoinTossOutput CoinTossBackdoor (Option CoinTossStatus) Q R)
-    (Z : Environment 2 CoinTossInput CoinTossOutput Q R)
+/-- Exercise finite-control `ExecCap` theorems across arbitrary finite-reply control ports
+`[Finite RF] (ctlFin : WordPort QF RF)` and static corruption sets `C : Finset (Fin 2)`. -/
+theorem coinTossing_execCut_finiteControl_caps {QF RF : Type} [Finite RF]
+    (ctlFin : WordPort QF RF) (C : Finset (Fin 2))
     (AFin : ExecAdversary 2 CoinTossInput CoinTossOutput CoinTossFullNetQ CoinTossFullNetR QF RF)
     (SFin : ExecAdversary 2 CoinTossInput CoinTossOutput
       CoinTossBackdoor (Option CoinTossStatus) QF RF)
-    (ZFin : Environment 2 CoinTossInput CoinTossOutput QF RF)
-    (hA : A.IsPPT coinTossRealNetPort ctl) (hS : S.IsPPT coinTossIdealNetPort ctl)
-    (hZ : ∃ B : ℕ × List Bool → ℕ,
-      ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
-      ∀ κ z, OracleComp.IsCostBounded
-        (WordInterface.exec coinTossPartyPort ctl).requestCost (Z κ z) (B (κ, z)))
-    (hAdv : Computational.AdversaryCap coinTossPartyPort coinTossRealNetPort ctl A C Z)
-    (hSim : Computational.AdversaryCap coinTossPartyPort coinTossIdealNetPort ctl S C Z) :
-    Computational.ExecCap coinTossPartyPort coinTossProtocolNetPort ctl coinTossProtocol A C Z ∧
-    Computational.ExecCap coinTossPartyPort coinTossBackPort ctl fcoin.toProtocol S C Z ∧
-    Computational.ExecCap coinTossPartyPort coinTossBackPort ctl
-      fcoin.toProtocol (compSim coinTossSim A) C Z ∧
+    (ZFin : Environment 2 CoinTossInput CoinTossOutput QF RF) :
     Computational.ExecCap coinTossPartyPort coinTossProtocolNetPort ctlFin
       coinTossProtocol AFin C ZFin ∧
     Computational.ExecCap coinTossPartyPort coinTossBackPort ctlFin
-      fcoin.toProtocol SFin C ZFin := by
-  have h1 := execCap_coinTossProtocol_of_adversaryCap ctl C Z hAdv
-  have h2 := execCap_coinTossProtocol_of_cost ctl hA C Z hZ
-  have h3 := execCap_fcoin_of_adversaryCap ctl C Z hSim
-  have h4 := execCap_fcoin_of_cost ctl hS C Z hZ
-  exact ⟨(fun _ => h1) h2, (fun _ => h3) h4,
-    execCap_fcoin_compSim_of_adversaryCap ctl C Z hAdv,
-    execCap_coinTossProtocol_of_finiteControl ctlFin AFin C ZFin,
+      fcoin.toProtocol SFin C ZFin :=
+  ⟨execCap_coinTossProtocol_of_finiteControl ctlFin AFin C ZFin,
     execCap_fcoin_of_finiteControl ctlFin SFin C ZFin⟩
 
-/-- Exercise general `ExecCut` dummy/adversary/cost witnesses, concrete witnesses, and closed
+/-- Exercise general `ExecCut` dummy/adversary witnesses, concrete witnesses, and closed
 strict-PPT execution output laws across arbitrary `(ctl, A, C, Z)`. -/
 theorem coinTossing_execCut_witness_variants {Q R : Type} (ctl : WordPort Q R)
     (C : Finset (Fin 2))
     (A : ExecAdversary 2 CoinTossInput CoinTossOutput CoinTossFullNetQ CoinTossFullNetR Q R)
     (Z : Environment 2 CoinTossInput CoinTossOutput Q R)
     (hA : (coinTossExecCutSource ctl).Eligible ctl A)
-    (hAc : (coinTossExecCutCostSource ctl).Eligible ctl A)
-    (hZ : (coinTossExecCutSource ctl).Tests coinTossPartyPort ctl A C Z)
-    (hZc : (coinTossExecCutCostSource ctl).Tests coinTossPartyPort ctl A C Z) :
+    (hZ : (coinTossExecCutSource ctl).Tests coinTossPartyPort ctl A C Z) :
     Computational.Witness coinTossPartyPort coinTossRealNetPort
       (coinTossExecCutSource coinTossRealNetPort) (coinTossExecCutTarget coinTossRealNetPort)
       coinTossProtocol fcoin.toProtocol (dummyAdversary 2 _ _) coinTossSim ∧
@@ -1605,43 +1530,26 @@ theorem coinTossing_execCut_witness_variants {Q R : Type} (ctl : WordPort Q R)
     Computational.ConcreteWitness (coinTossExecCutRuntimeSource ctl)
       (coinTossExecCutRuntimeTarget ctl) coinTossProtocol fcoin.toProtocol
       A (compSim coinTossSim A) (fun _ b => b) (fun _ _ => 0) ∧
-    Computational.Witness coinTossPartyPort ctl
-      (coinTossExecCutCostSource ctl) (coinTossExecCutTarget ctl)
-      coinTossProtocol fcoin.toProtocol A (compSim coinTossSim A) ∧
-    Computational.ConcreteWitness (coinTossExecCutCostRuntimeSource ctl)
-      (coinTossExecCutRuntimeTarget ctl) coinTossProtocol fcoin.toProtocol
-      A (compSim coinTossSim A) (fun _ b => b) (fun _ _ => 0) ∧
     IsPPT encBool (fun κ z => exec fcoin.toProtocol (compSim coinTossSim A) C Z κ z) ∧
-    IsPPT encBool (fun κ z => exec coinTossProtocol A C Z κ z) := by
-  have hi := isPPT_ideal_exec_coinToss_execCut ctl hA C hZ
-  have hic := isPPT_ideal_exec_coinToss_execCut_cost ctl hAc C hZc
-  have hr := isPPT_real_exec_coinToss_execCut ctl hA C hZ
-  have hrc := isPPT_real_exec_coinToss_execCut_cost ctl hAc C hZc
-  exact ⟨coinToss_execCut_dummy_witness,
+    IsPPT encBool (fun κ z => exec coinTossProtocol A C Z κ z) :=
+  ⟨coinToss_execCut_dummy_witness,
     coinToss_execCut_witness ctl hA,
     coinToss_execCut_concreteWitness ctl hA,
-    coinToss_execCut_cost_witness ctl hAc,
-    coinToss_execCut_cost_concreteWitness ctl hAc,
-    (fun _ => hi) hic,
-    (fun _ => hr) hrc⟩
+    isPPT_ideal_exec_coinToss_execCut ctl hA C hZ,
+    isPPT_real_exec_coinToss_execCut ctl hA C hZ⟩
 
-/-- Exercise all `ExecCut` emulations, `BoundedEmulation`, concrete `RuntimeBudget` emulations,
-and closed strict-PPT dummy execution laws on `(ctScalingDraw, ctScalingEnv)` for every static
+/-- Exercise `ExecCut` emulation, `BoundedEmulation`, concrete `RuntimeBudget` emulation,
+and closed strict-PPT execution laws on `(ctScalingDraw, ctScalingEnv)` for every static
 corruption set `C : Finset (Fin 2)`. -/
 theorem coinTossing_execCut_scaling_emulation (C : Finset (Fin 2)) :
-    IsPPT encBool (fun κ z => exec fcoin.toProtocol coinTossSim C ctScalingEnv κ z) ∧
+    IsPPT encBool (fun κ z =>
+      exec fcoin.toProtocol (compSim coinTossSim (dummyAdversary 2 _ _)) C ctScalingEnv κ z) ∧
     IsPPT encBool (fun κ z =>
       exec coinTossProtocol (dummyAdversary 2 _ _) C ctScalingEnv κ z) ∧
     Computational.EmulatesOn coinTossPartyPort coinTossRealNetPort
       (coinTossExecCutSource coinTossRealNetPort) (coinTossExecCutTarget coinTossRealNetPort)
       coinTossProtocol fcoin.toProtocol ∧
-    Computational.EmulatesOn coinTossPartyPort coinTossRealNetPort
-      (coinTossExecCutCostSource coinTossRealNetPort) (coinTossExecCutTarget coinTossRealNetPort)
-      coinTossProtocol fcoin.toProtocol ∧
     Computational.ConcreteEmulates (coinTossExecCutRuntimeSource coinTossRealNetPort)
-      (coinTossExecCutRuntimeTarget coinTossRealNetPort) coinTossProtocol fcoin.toProtocol
-      (fun _ b => b) (fun _ _ => 0) ∧
-    Computational.ConcreteEmulates (coinTossExecCutCostRuntimeSource coinTossRealNetPort)
       (coinTossExecCutRuntimeTarget coinTossRealNetPort) coinTossProtocol fcoin.toProtocol
       (fun _ b => b) (fun _ _ => 0) ∧
     (∃ S, Computational.Witness coinTossPartyPort coinTossRealNetPort
@@ -1656,8 +1564,6 @@ theorem coinTossing_execCut_scaling_emulation (C : Finset (Fin 2)) :
       Computational.RuntimeBudget.IsPolynomial budget ∧
       ∀ κ, (coinTossExecCutRuntimeSource coinTossRealNetPort).tester
         κ (budget κ) (dummyAdversary 2 _ _) C ctScalingEnv ctScalingDraw ∧
-      (coinTossExecCutCostRuntimeSource coinTossRealNetPort).tester
-        κ (budget κ) (dummyAdversary 2 _ _) C ctScalingEnv ctScalingDraw ∧
       (coinTossExecCutRuntimeTarget coinTossRealNetPort).tester
         κ (budget κ) coinTossSim C ctScalingEnv ctScalingDraw ∧
       (coinTossExecCutRuntimeTarget coinTossRealNetPort).tester
@@ -1669,18 +1575,16 @@ theorem coinTossing_execCut_scaling_emulation (C : Finset (Fin 2)) :
     (dummyAdversary 2 _ _) hElig.1
   obtain ⟨budget, hpoly, _, hWithin⟩ := Computational.exists_polyRuntimeSchedule ctScalingEnv_isPPT
     ctScalingDraw_isPPT (fun _ => 0) (by fun_prop)
-  exact ⟨isPPT_ideal_exec_coinToss_dummy C ctScalingEnv_isPPT,
-    isPPT_real_exec_coinToss_dummy C ctScalingEnv_isPPT,
+  exact ⟨isPPT_ideal_exec_coinToss_execCut coinTossRealNetPort hElig C hTests,
+    isPPT_real_exec_coinToss_execCut coinTossRealNetPort hElig C hTests,
     coinToss_execCut_emulatesOn coinTossRealNetPort,
-    coinToss_execCut_cost_emulatesOn coinTossRealNetPort,
     coinToss_execCut_concreteEmulates coinTossRealNetPort,
-    coinToss_execCut_cost_concreteEmulates coinTossRealNetPort,
     ⟨S, hW, hPPT C ctScalingEnv
-      ⟨ctScalingEnv_isPPT, execCap_coinTossProtocol_dummy C ctScalingEnv⟩⟩,
+      ⟨ctScalingEnv_isPPT, hTests.2.2, protocolCap_coinTossProtocol _ C _⟩⟩,
     budget, hpoly, fun κ => ⟨⟨⟨trivial, hTests.2.2⟩, Nat.zero_le _, hWithin κ⟩,
-      ⟨ctScalingEnv_cost, Nat.zero_le _, hWithin κ⟩,
-      ⟨execCap_fcoin_coinTossSim C ctScalingEnv, Nat.zero_le _, hWithin κ⟩,
-      ⟨execCap_fcoin_compSim_of_adversaryCap coinTossRealNetPort C ctScalingEnv hTests.2.2,
+      ⟨(coinToss_execCut_dummy_witness.carry C ctScalingEnv hTests).2,
+        Nat.zero_le _, hWithin κ⟩,
+      ⟨((coinToss_execCut_witness coinTossRealNetPort hElig).carry C ctScalingEnv hTests).2,
         Nat.zero_le _, hWithin κ⟩⟩⟩
 
 /-! ### `#10521` echo-doubling separation: uncapped `coinTossTarget` accepts, `execCut` rejects -/
