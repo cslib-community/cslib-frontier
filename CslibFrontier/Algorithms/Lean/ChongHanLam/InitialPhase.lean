@@ -52,13 +52,13 @@ include hK
 private theorem mem_mergedList_all {u : V} {d : E × V} :
     d ∈ mergedList ends (initial ends w S K) ∅ u ↔ d.1 ∈ S ∧ d.2 ∈ ends d.1 ∧ u = d.2 := by
   obtain ⟨e, x⟩ := d
-  rw [mem_mergedList, merged_all, joins_empty_iff, mem_darts_initial_of_lt hK]
+  rw [mem_mergedList, merged_all, joins_empty_iff, mem_darts_initial_of_lt (hK _ _)]
   exact and_assoc
 
 private theorem mergedThreshold_all (u : V) :
     mergedThreshold ends (initial ends w S K) ∅ u = ⊤ := by
   classical
-  exact (Finset.inf_eq_top_iff _ _).2 fun d _ => threshold_initial_eq_top hK d.2
+  exact (Finset.inf_eq_top_iff _ _).2 fun d _ => threshold_initial_eq_top (hK d.2)
 
 -- A list of the lists storing every edge has at most as many entries as there are edges.
 private theorem card_mergedList_initial_le (u : V) :
@@ -81,7 +81,7 @@ private theorem mem_cleanedList_all {u : V} {d : E × V} :
   simp only [joins_empty_iff] at hcase
   rcases hcase with hj | ⟨e', x', y', hx', -, hends', hj, hj', hlt⟩
   · exact hloop e hd.1 (by rw [hends]; exact Sym2.mk_isDiag_iff.2 hj)
-  · obtain rfl : e' = e := hpar (Finset.mem_coe.2 ((mem_darts_initial_of_lt hK).1 hx').1)
+  · obtain rfl : e' = e := hpar (Finset.mem_coe.2 ((mem_darts_initial_of_lt (hK _ _)).1 hx').1)
       (Finset.mem_coe.2 hd.1) (by rw [hends', hends, ← hj, ← hj'])
     exact lt_irrefl _ hlt
 
@@ -138,7 +138,7 @@ theorem step_initial (hloop : ∀ e ∈ S, ¬(ends e).IsDiag) (hpar : Set.InjOn 
   classical
   refine ⟨Finset.ext fun d => ?_, merged_all, funext fun u => newThreshold_all hK hloop hpar u⟩
   obtain ⟨e, x⟩ := d
-  rw [mem_darts_step, mem_darts_initial_of_lt hK, mem_darts_initial,
+  rw [mem_darts_step, mem_darts_initial_of_lt (hK _ _), mem_darts_initial,
     mem_truncatedList_all hK hloop hpar, newThreshold_all hK hloop hpar, threshold_initial]
   constructor
   · rintro ⟨⟨hS, hmem⟩, -, ⟨-, -, -, hk⟩, -⟩

@@ -127,13 +127,13 @@ theorem encodes_initial {inS left right : ℕ → ℕ} {R : ℕ} (hR : 2 * m ≤
   refine ⟨⟨p, hp, ⟨?_, fun d => ?_, fun {e x} hx => ?_⟩⟩, fun d _ => ?_, fun d hd heq => ?_⟩
   · rw [group_initial]
     exact hlist
-  · rw [mem_darts_initial_of_lt hK, and_iff_left (hent.ends_edge d ▸ Sym2.mem_mk_left _ _)]
+  · rw [mem_darts_initial_of_lt (hK _ _), and_iff_left (hent.ends_edge d ▸ Sym2.mem_mk_left _ _)]
     exact (hS ⟨d.val / 2, (edgeOf d).isLt⟩).symm
-  · have hxe := ((mem_darts_initial_of_lt hK).1 hx).2
+  · have hxe := ((mem_darts_initial_of_lt (hK _ _)).1 hx).2
     rw [hends, Sym2.mem_iff] at hxe
     rcases hxe with rfl | rfl
     exacts [(exists_entry lv rv e).1, (exists_entry lv rv e).2]
-  · rw [threshold_initial_eq_top hK, decode_of_le le_rfl]
+  · rw [threshold_initial_eq_top (hK _), decode_of_le le_rfl]
   · refine hloop (edgeOf d) ((hS ⟨d.val / 2, (edgeOf d).isLt⟩).1 hd) ?_
     rw [hent.ends_edge d]
     exact Sym2.mk_isDiag_iff.2 heq.symm
@@ -188,7 +188,7 @@ theorem encodes_run {wt pres0 succ0 : ℕ → ℕ} {R0 : ℕ} {inI : ℕ → ℕ
     obtain ⟨next, -, hst⟩ := h0.stores
     obtain ⟨d, rfl, hpt⟩ := (exists_entry lv rv e).1
     rw [ends_edgeOf hends d, Sym2.mk_isDiag_iff] at hdiag
-    refine h0.loopless d ((hst.mem_darts d).1 ((mem_darts_initial_of_lt hK).2 ⟨he, ?_⟩))
+    refine h0.loopless d ((hst.mem_darts d).1 ((mem_darts_initial_of_lt (hK _ _)).2 ⟨he, ?_⟩))
       hdiag.symm
     rw [hpt, hends]
     exact Sym2.mem_mk_left _ _
