@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Mathlib.Algebra.Group.Hom.Defs
 public import Mathlib.Algebra.Order.Monoid.Defs
 public import Mathlib.Data.Fintype.Card
+import Mathlib.Algebra.BigOperators.Group.List.Basic
 
 /-!
 # Arc Graphs, Feasible Potentials, and Certifying Bellman–Ford
@@ -106,6 +108,13 @@ variable {V E W : Type*}
 @[simp] theorem walkWeight_append [AddCommMonoid W] (G : ArcGraph V E W) (as bs : List E) :
     G.walkWeight (as ++ bs) = G.walkWeight as + G.walkWeight bs := by
   simp [walkWeight]
+
+/-- An arc map that transports each weight by an additive homomorphism transports total weights. -/
+theorem walkWeight_map {U F T : Type*} [AddCommMonoid W] [AddCommMonoid T]
+    (G : ArcGraph V E W) (H : ArcGraph U F T) (g : E → F) (f : W →+ T)
+    (hw : ∀ e, H.weight (g e) = f (G.weight e)) (es : List E) :
+    H.walkWeight (es.map g) = f (G.walkWeight es) := by
+  simp only [walkWeight, map_list_sum, List.map_map, Function.comp_def, hw]
 
 /-- A walk from `u` to `v` in `G` whose arcs satisfy `p`. -/
 @[expose] def IsWalk (G : ArcGraph V E W) (p : E → Prop) : V → V → List E → Prop

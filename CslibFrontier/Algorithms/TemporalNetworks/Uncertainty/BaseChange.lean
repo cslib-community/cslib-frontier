@@ -135,16 +135,12 @@ private theorem exists_of_rule_map (hf : StrictMono f) {es : List (Edge V K G)}
     obtain ⟨⟨rfl, rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl, rfl⟩⟩ := hes
     exact ⟨_, .crossCase _ _ _ _ _ _ _ (h0 hw) hj hc, by simp [mapEdge]⟩
 
-omit [LinearOrder G] [LinearOrder H] in
-/-- The length of a path read in another group of times. -/
-theorem walkWeight_map (es : List (Edge V K G)) :
-    (edgeGraph V K H).walkWeight (es.map (mapEdge f)) = f ((edgeGraph V K G).walkWeight es) := by
-  simp [ArcGraph.walkWeight, map_list_sum, Function.comp_def, edgeGraph, mapEdge]
-
 /-- Semi-reducible negative loops do not depend on the group of times. -/
 theorem hasSRNLoop_map_iff (hf : StrictMono f) :
     (N.map f).HasSRNLoop r ↔ N.HasSRNLoop r := by
   have hinj := mapEdge_injective (V := V) (K := K) hf.injective
+  have hweight := ArcGraph.walkWeight_map (edgeGraph V K G) (edgeGraph V K H)
+    (mapEdge f) f (fun _ => rfl)
   constructor
   · rintro ⟨u, es', hw, ⟨fs', ht, hl⟩, hneg⟩
     obtain ⟨es, rfl⟩ : ∃ es : List (Edge V K G), es.map (mapEdge f) = es' := by
@@ -175,7 +171,7 @@ theorem hasSRNLoop_map_iff (hf : StrictMono f) :
       (mapEdge f) (fun _ => rfl) (fun _ => rfl)).mp hw
     refine ⟨u, es, hw'.mono fun e he => ?_,
       ⟨fs, h₁, fun e he => hl (mapEdge f e) (List.mem_map_of_mem he)⟩,
-      hf.lt_iff_lt.mp (by rwa [← walkWeight_map, map_zero])⟩
+      hf.lt_iff_lt.mp (by rwa [← hweight, map_zero])⟩
     obtain ⟨e₀, h₀, h⟩ := exists_of_hasEdge_map (hw'.mem e he)
     exact hinj h ▸ h₀
   · rintro ⟨u, es, hw, ⟨fs, ht, hl⟩, hneg⟩
@@ -185,7 +181,7 @@ theorem hasSRNLoop_map_iff (hf : StrictMono f) :
         (hw.mono fun e he => hasEdge_map (hw.mem e he)),
       ⟨fs.map (mapEdge f), Relation.ReflTransGen.lift _ (fun _ _ h => ?_) _ _ ht,
         by simpa [mapEdge] using hl⟩,
-      by rwa [walkWeight_map, ← map_zero f, hf.lt_iff_lt]⟩
+      by rwa [hweight, ← map_zero f, hf.lt_iff_lt]⟩
     obtain ⟨⟨_, _⟩, ⟨e, rfl, hr⟩, hd⟩ := PostCorrespondence.rewrites_iff_exists_domino.mp h
     exact PostCorrespondence.rewrites_iff_exists_domino.mpr
       ⟨_, ⟨mapEdge f e, rfl, rule_map hf hr⟩, hd.map (mapEdge f)⟩

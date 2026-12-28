@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.ShortestPaths.DistanceMatrix
-import Mathlib.Algebra.BigOperators.Group.List.Basic
 
 /-!
 # Mapping realized walk weights and feasible potentials
@@ -56,7 +55,7 @@ theorem IsRealizedByWalks.map [AddCommMonoid A] [AddCommMonoid B]
     (fun _ => rfl) (fun _ => rfl)).mpr hp, ?_⟩
   change H.walkWeight (p.map g) = w
   rw [← hfa, ← hweight]
-  simp only [ArcGraph.walkWeight, List.map_map, map_list_sum, Function.comp_def, hg]
+  exact ArcGraph.walkWeight_map (distanceGraph D) H g f hg p
 
 variable [AddMonoid A] [AddMonoid B] [Preorder A] [Preorder B]
 
