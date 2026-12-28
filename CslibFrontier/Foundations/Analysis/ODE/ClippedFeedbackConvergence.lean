@@ -291,7 +291,6 @@ theorem tendsto (H : IsMultiplier A B C P ε σ l q h δ) {g : m → ℝ → ℝ
   have hφc k : Continuous (φ k) := by have := hc k; fun_prop
   have hφs k : Function.Surjective (φ k) := by
     have hε := H.ε_pos k
-    have h₀ : φ k 0 = 0 := by simp [φ]
     refine (hφc k).surjective (tendsto_atTop_mono' _ ?_ (tendsto_id.const_mul_atTop hε))
       (tendsto_atBot_mono' _ ?_ (tendsto_id.const_mul_atBot hε))
     · filter_upwards [eventually_ge_atTop 0] with s hs

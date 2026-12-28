@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.LinearAlgebra.ClippedFeedbackCertificate
 public import CslibFrontier.Languages.Electrical.SparseDecoupling
-import CslibFrontier.Languages.Electrical.ClampedNetlist
 
 /-!
 # Circuits with several clamps recover from every start
@@ -203,7 +202,8 @@ private theorem exists_loop (h : cert.check c K = true) (u : Fin c.inputs → �
   · rw [ports_eq_add, mulVec_add, hA, hB]
     abel
   · rw [← neg_neg (Netlist.clampVoltage _ k), ← clampRows_mulVec (c := c) (D.reconstruct x _),
-      ports_eq_add, ClampCert.mulVec_reconstruct, hC, hD, add_zero, Pi.sub_apply, neg_sub]
+      ports_eq_add, DescriptorSystem.IndexOneDecoupling.mulVec_reconstruct, hC, hD, add_zero,
+      Pi.sub_apply, neg_sub]
 
 section
 
@@ -246,8 +246,8 @@ private theorem exists_coordinates (h : cert.check c K = true)
       W x := funext fun k => congrArg (g k) ((hD x (W x)).2 k)
   refine ⟨f, e, fun φ i => D.Q₁' *ᵥ Fin.append φ i, fun x j => Z x (Fin.castAdd _ j),
     fun x b => Z x (Fin.natAdd _ b), by fun_prop, by fun_prop, fun x hx => ?_, fun φ i hφ => ?_,
-    fun φ₀ i₀ => ClampCert.stored_reconstruct D φ₀ i₀ _ rfl⟩
-  · have := ClampCert.isTrajectoryOn_of_isSolutionOn hc (uniqueDiffOn_Ici 0)
+    fun φ₀ i₀ => Netlist.stored_reconstruct D φ₀ i₀ _ rfl⟩
+  · have := Netlist.isTrajectoryOn_of_isSolutionOn hc (uniqueDiffOn_Ici 0)
       (D.isSolutionOn_reconstruct (u := fun t => ports u (W (x t)))
         fun t ht => (hx t ht).congr_deriv (hD (x t) _).1.symm)
     exact (congrArg (fun v => (c.withClamps K).IsTrajectoryOn v _ _ _)

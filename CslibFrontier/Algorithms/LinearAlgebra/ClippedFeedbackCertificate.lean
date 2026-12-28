@@ -69,7 +69,6 @@ structure ClippedFeedbackCert where
 
 namespace ClippedFeedbackCert
 
-open RatLTI (formEval_ofFn_append sum_rowsEntry sum_rowsEntry_mul)
 
 variable {n m : ℕ} (c : ClippedFeedbackCert) (G : RatLTI n m m) (g : List ℚ)
 
