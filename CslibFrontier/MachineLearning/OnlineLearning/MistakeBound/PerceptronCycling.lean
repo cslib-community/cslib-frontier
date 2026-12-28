@@ -21,11 +21,11 @@ separates with a positive margin. Without separation the perceptron can err fore
 still stays bounded when the examples come from a finite set, in any order.
 
 The result is a statement about walks. Let `V` be a finite set of vectors of a real inner product
-space and let `K ≥ 0`. A walk is admissible if each step adds some `v ∈ V` with `⟪v, w⟫ ≤ K`, where
-`w` is the current point. The norm of an admissible walk exceeds its first value by at most a
-constant that depends only on `V` and `K`. The perceptron is the case `K = 0`, with the vectors
-`s(y) • x` and `0` as steps. The bound also holds if steps are shortened by factors in `[0, 1]`,
-as in relaxation methods for linear inequalities [AmaldiHauser2005].
+space and let `K` be a real number. A walk is admissible if each step adds some `v ∈ V` with
+`⟪v, w⟫ ≤ K`, where `w` is the current point. The norm of an admissible walk exceeds its first value
+by at most a constant that depends only on `V` and `K`. The perceptron is the case `K = 0`, with the
+vectors `s(y) • x` and `0` as steps. The bound also holds if steps are shortened by factors in
+`[0, 1]`, as in relaxation methods for linear inequalities [AmaldiHauser2005].
 
 The proof is by induction on `V`. Let `R` be the norm at some time, and suppose that it does not
 drop below `R` afterwards. By the pigeonhole principle there is a gap in the sizes of the numbers
@@ -48,8 +48,6 @@ and the induction hypothesis bounds the walk.
   same for shortened steps.
 * `Cslib.MachineLearning.OnlineLearning.MistakeBound.exists_norm_perceptronWeight_le`: the
   perceptron cycling theorem.
-* `Cslib.MachineLearning.OnlineLearning.MistakeBound.exists_lt_norm_of_forall_step`: without the
-  condition on the inner products a walk can leave every ball.
 
 ## References
 
@@ -217,6 +215,13 @@ private lemma norm_le_of_starProjection_le {U : Finset E} {K M γ c : ℝ} (hM :
     calc _ ≤ ‖S.starProjection (w N)‖ + ‖S.starProjection (w 0)‖ := norm_sub_le _ _
       _ ≤ _ := by linarith
 
+/-- Finitely many nonnegative numbers have a common upper bound that is at least `1`. -/
+private lemma exists_one_le_forall_le {ι : Type*} (s : Finset ι) (f : ι → ℝ) (hf : ∀ i, 0 ≤ f i) :
+    ∃ C, 1 ≤ C ∧ ∀ i ∈ s, f i ≤ C := by
+  refine ⟨1 + ∑ i ∈ s, f i, ?_, fun i hi => ?_⟩
+  · linarith [Finset.sum_nonneg fun i (_ : i ∈ s) => hf i]
+  · linarith [Finset.single_le_sum (fun j _ => hf j) hi]
+
 /-- Bounds may be enlarged. -/
 private lemma SpanBound.mono {V : Finset E} {K M M' : ℝ} (h : SpanBound V K M) (hM : M ≤ M') :
     SpanBound V K M' :=
@@ -265,65 +270,59 @@ private lemma norm_le_of_forall_norm_le {V : Finset E} {K M γ a δ : ℝ} (hK :
       (∀ u ∈ U, |⟪u, x⟫| ≤ c) → ‖(span ℝ (U : Set E)).starProjection x‖ ≤ γ * c)
     (ha1 : 1 ≤ a) (ha : ∀ v ∈ V, ‖v‖ ≤ a) (hδ0 : 0 < δ) (hδ1 : δ < 1) (d1 : γ * δ ≤ 1 / 8)
     (d2 : a * γ * δ ≤ 1 / 8) (d3 : γ * M * δ ≤ 1 / 8) {w : ℕ → E} {N : ℕ}
-    (hw : AdmissibleWalk V K w N) (h0 : w 0 ∈ span ℝ (V : Set E)) (hR1 : 0 < ‖w 0‖)
+    (hw : AdmissibleWalk V K w N) (h0 : w 0 ∈ span ℝ (V : Set E)) (hR0 : 0 < ‖w 0‖)
     (hR : (M + a) ^ 2 + 2 * (K + a * M) < δ ^ (V.card + 1) * ‖w 0‖)
     (hno : ∀ t, 0 < t → t ≤ N → ‖w 0‖ ≤ ‖w t‖) : ‖w N‖ ≤ ‖w 0‖ + M := by
   classical
-  obtain ⟨R, hRd⟩ : ∃ R, R = ‖w 0‖ := ⟨_, rfl⟩
-  have hRpos : 0 < R := hRd ▸ hR1
-  obtain ⟨j, hj, hgap⟩ := exists_gap V (fun v => |⟪v, w 0⟫| / R) hδ0 hδ1
-  obtain ⟨e, he⟩ : ∃ e : ℝ, e = δ ^ (j + 1) := ⟨_, rfl⟩
-  have he0 : 0 < e := by rw [he]; positivity
-  have hee : δ ^ (j + 2) = δ * e := by rw [he]; ring
-  have hce : δ ^ (V.card + 1) ≤ e := by
-    rw [he]; exact pow_le_pow_of_le_one hδ0.le hδ1.le (by omega)
-  have hbig : (M + a) ^ 2 + 2 * (K + a * M) < e * R :=
-    (hRd ▸ hR).trans_le (mul_le_mul_of_nonneg_right hce hRpos.le)
-  let U := V.filter fun v => |⟪v, w 0⟫| ≤ δ * e * R
+  obtain ⟨j, hj, hgap⟩ := exists_gap V (fun v => |⟪v, w 0⟫| / ‖w 0‖) hδ0 hδ1
+  -- all steps lie in the set `U` of the vectors below the gap
+  let U := V.filter fun v => |⟪v, w 0⟫| ≤ δ ^ (j + 2) * ‖w 0‖
   have hUV : U ⊆ V := Finset.filter_subset _ _
-  have hP : ‖(span ℝ (U : Set E)).starProjection (w 0)‖ ≤ γ * (δ * e * R) :=
-    hγ U hUV (w 0) (δ * e * R) (by positivity) fun u hu => (Finset.mem_filter.1 hu).2
-  have heR : 0 < e * R := by positivity
-  have he1 : e ≤ 1 := by rw [he]; exact pow_le_one₀ hδ0.le hδ1.le
+  have hee : δ ^ (j + 2) = δ * δ ^ (j + 1) := pow_succ' δ (j + 1)
+  have he1 : δ ^ (j + 1) ≤ 1 := pow_le_one₀ hδ0.le hδ1.le
+  have heR : 0 < δ ^ (j + 1) * ‖w 0‖ := by positivity
+  have hbig : (M + a) ^ 2 + 2 * (K + a * M) < δ ^ (j + 1) * ‖w 0‖ :=
+    hR.trans_le (mul_le_mul_of_nonneg_right
+      (pow_le_pow_of_le_one hδ0.le hδ1.le (by omega)) hR0.le)
+  have hP : ‖(span ℝ (U : Set E)).starProjection (w 0)‖ ≤ γ * (δ ^ (j + 2) * ‖w 0‖) :=
+    hγ U hUV (w 0) _ (by positivity) fun u hu => (Finset.mem_filter.1 hu).2
   have hU : U ⊂ V := by
     refine Finset.ssubset_iff_subset_ne.2 ⟨hUV, fun hE => ?_⟩
-    rw [hE, Submodule.starProjection_eq_self_iff.2 h0, ← hRd] at hP
-    nlinarith [mul_le_mul_of_nonneg_right d1 heR.le, mul_le_mul_of_nonneg_right he1 hRpos.le]
-  have hout : ∀ v ∈ V, v ∉ U → e * R < |⟪v, w 0⟫| := by
-    intro v hv hvU
-    rcases hgap v hv with h | h
-    · refine absurd (Finset.mem_filter.2 ⟨hv, ?_⟩) hvU
-      rw [hee] at h
-      exact (div_le_iff₀ hRpos).1 h
-    · rw [← he] at h
-      exact (lt_div_iff₀ hRpos).1 h
+    rw [hE, Submodule.starProjection_eq_self_iff.2 h0, hee] at hP
+    nlinarith [mul_le_mul_of_nonneg_right d1 heR.le, mul_le_mul_of_nonneg_right he1 hR0.le]
   have hwU : ∀ n ≤ N, AdmissibleWalk U K w n := by
     intro n
     induction n with
-    | zero => intro _ t ht; omega
+    | zero =>
+      intro _ t ht
+      omega
     | succ n ihn =>
-      intro hn
+      intro hn t ht
       have hw' := ihn (by omega)
-      obtain ⟨v, hv, h1, h2⟩ := hw n (by omega)
-      have hvU : v ∈ U := by
-        by_contra hvU
-        obtain ⟨-, n2, n3⟩ := norm_le_of_starProjection_le (by linarith) (hM U hU) hw' hP
-        rw [← hRd] at n2
-        have := norm_add_lt_of_slab hRd.symm (by linarith) (ha v hv) (e := e) (y := w n)
-          (by nlinarith [mul_le_mul_of_nonneg_right d3 heR.le])
-          (by nlinarith [mul_le_mul_of_nonneg_left n3 (by linarith : (0 : ℝ) ≤ a),
-            mul_le_mul_of_nonneg_right d2 heR.le])
-          (hout v hv hvU) h2 hbig hK
-        have h5 := hno (n + 1) (by omega) hn
-        rw [h1, ← hRd] at h5
-        linarith
-      intro t ht
-      rcases Nat.lt_succ_iff_lt_or_eq.1 ht with h | h
+      rcases Nat.lt_succ_iff_lt_or_eq.1 ht with h | rfl
       · exact hw' t h
-      · subst h; exact ⟨v, hvU, h1, h2⟩
+      obtain ⟨v, hv, h1, h2⟩ := hw t (by omega)
+      refine ⟨v, ?_, h1, h2⟩
+      by_contra hvU
+      have hout : δ ^ (j + 1) * ‖w 0‖ < |⟪v, w 0⟫| := by
+        rcases hgap v hv with h | h
+        · exact absurd (Finset.mem_filter.2 ⟨hv, (div_le_iff₀ hR0).1 h⟩) hvU
+        · exact (lt_div_iff₀ hR0).1 h
+      obtain ⟨-, n2, n3⟩ := norm_le_of_starProjection_le (by linarith) (hM U hU) hw' hP
+      rw [hee] at n2 n3
+      have h3 := norm_add_lt_of_slab rfl (by linarith) (ha v hv) (e := δ ^ (j + 1)) (y := w t)
+        (by nlinarith [mul_le_mul_of_nonneg_right d3 heR.le])
+        (by nlinarith [mul_le_mul_of_nonneg_left n3 (by linarith : (0 : ℝ) ≤ a),
+          mul_le_mul_of_nonneg_right d2 heR.le])
+        hout h2 hbig hK
+      have h4 := hno (t + 1) (by omega) hn
+      rw [h1] at h4
+      linarith
   exact (norm_le_of_starProjection_le (by linarith) (hM U hU) (hwU N le_rfl) hP).1
 
-/-- The induction step over the set `V` of admissible steps. -/
+/-- The induction step over the set `V` of admissible steps. Look at the last time `s` at which the
+norm is at most `‖w 0‖ + R0 + a`. Either `s` is the end of the walk, or the norm at time `s` is
+large and does not drop below its value afterwards, so `norm_le_of_forall_norm_le` applies. -/
 private lemma exists_spanBound_step (V : Finset E) {K : ℝ} (hK : 0 ≤ K)
     (ih : ∀ U ⊂ V, ∃ M, 0 ≤ M ∧ SpanBound U K M) : ∃ M, 0 ≤ M ∧ SpanBound V K M := by
   classical
@@ -335,85 +334,74 @@ private lemma exists_spanBound_step (V : Finset E) {K : ℝ} (hK : 0 ≤ K)
     · exact ⟨0, le_rfl, fun h' => absurd h' h⟩
   choose m hm0 hm using ih'
   choose g hg1 hg using fun U : Finset E => exists_gamma U
-  obtain ⟨M, hM1, hM⟩ : ∃ M, 1 ≤ M ∧ ∀ U ⊂ V, SpanBound U K M := by
-    refine ⟨1 + ∑ U ∈ V.powerset, m U, ?_, fun U hU => (hm U hU).mono ?_⟩
-    · linarith [Finset.sum_nonneg fun U (_ : U ∈ V.powerset) => hm0 U]
-    · linarith [Finset.single_le_sum (fun U _ => hm0 U) (Finset.mem_powerset.2 hU.subset)]
-  obtain ⟨γ, hγ1, hγ⟩ : ∃ γ, 1 ≤ γ ∧ ∀ U ⊆ V, g U ≤ γ := by
-    have hg0 : ∀ U, 0 ≤ g U := fun U => zero_le_one.trans (hg1 U)
-    refine ⟨1 + ∑ U ∈ V.powerset, g U, ?_, fun U hU => ?_⟩
-    · linarith [Finset.sum_nonneg fun U (_ : U ∈ V.powerset) => hg0 U]
-    · linarith [Finset.single_le_sum (fun U _ => hg0 U) (Finset.mem_powerset.2 hU)]
-  have hγ' : ∀ U ⊆ V, ∀ (x : E) (c : ℝ), 0 ≤ c → (∀ u ∈ U, |⟪u, x⟫| ≤ c) →
-      ‖(span ℝ (U : Set E)).starProjection x‖ ≤ γ * c := fun U hU x c hc h =>
-    (hg U x c hc h).trans (mul_le_mul_of_nonneg_right (hγ U hU) hc)
-  obtain ⟨a, ha1, ha⟩ : ∃ a, 1 ≤ a ∧ ∀ v ∈ V, ‖v‖ ≤ a := by
-    refine ⟨1 + ∑ v ∈ V, ‖v‖, ?_, fun v hv => ?_⟩
-    · linarith [Finset.sum_nonneg fun v (_ : v ∈ V) => norm_nonneg v]
-    · linarith [Finset.single_le_sum (fun v _ => norm_nonneg v) hv]
-  have haγ : 1 ≤ a * γ := one_le_mul_of_one_le_of_one_le ha1 hγ1
+  obtain ⟨M, hM1, hM⟩ := exists_one_le_forall_le V.powerset m hm0
+  obtain ⟨γ, hγ1, hγ⟩ :=
+    exists_one_le_forall_le V.powerset g fun U => zero_le_one.trans (hg1 U)
+  obtain ⟨a, ha1, ha⟩ := exists_one_le_forall_le V (fun v => ‖v‖) norm_nonneg
   have haM : 1 ≤ a * M := one_le_mul_of_one_le_of_one_le ha1 hM1
-  have hD : 1 ≤ a * γ * M := one_le_mul_of_one_le_of_one_le haγ hM1
-  obtain ⟨δ, hδ⟩ : ∃ δ : ℝ, δ = 1 / (8 * (a * γ * M)) := ⟨_, rfl⟩
-  have hδ0 : 0 < δ := by rw [hδ]; positivity
-  have hδe : δ * (a * γ * M) = 1 / 8 := by rw [hδ]; field_simp
+  have hD : 1 ≤ a * γ * M :=
+    one_le_mul_of_one_le_of_one_le (one_le_mul_of_one_le_of_one_le ha1 hγ1) hM1
+  -- the ratio `δ` of the scales and the radius `R0` from which on the gap argument works
+  obtain ⟨δ, hδ0, hδ⟩ : ∃ δ : ℝ, 0 < δ ∧ δ * (a * γ * M) = 1 / 8 :=
+    ⟨1 / (8 * (a * γ * M)), by positivity, by field_simp⟩
   have hδ1 : δ < 1 := by nlinarith
-  have d1 : γ * δ ≤ 1 / 8 := by
-    have : γ * δ * 1 ≤ γ * δ * (a * M) := mul_le_mul_of_nonneg_left haM (by positivity)
-    linarith [show γ * δ * (a * M) = δ * (a * γ * M) by ring]
-  have d2 : a * γ * δ ≤ 1 / 8 := by
-    have : a * γ * δ * 1 ≤ a * γ * δ * M := mul_le_mul_of_nonneg_left hM1 (by positivity)
-    linarith [show a * γ * δ * M = δ * (a * γ * M) by ring]
-  have d3 : γ * M * δ ≤ 1 / 8 := by
-    have : γ * M * δ * 1 ≤ γ * M * δ * a := mul_le_mul_of_nonneg_left ha1 (by positivity)
-    linarith [show γ * M * δ * a = δ * (a * γ * M) by ring]
-  obtain ⟨c, hc⟩ : ∃ c : ℝ, c = δ ^ (V.card + 1) := ⟨_, rfl⟩
-  have hc0 : 0 < c := by rw [hc]; positivity
-  obtain ⟨T, hT⟩ : ∃ T : ℝ, T = (M + a) ^ 2 + 2 * (K + a * M) := ⟨_, rfl⟩
-  have hT0 : 0 ≤ T := by rw [hT]; positivity
-  obtain ⟨R0, hR0⟩ : ∃ R0 : ℝ, R0 = 1 + T / c := ⟨_, rfl⟩
-  have hR01 : 1 ≤ R0 := by rw [hR0]; linarith [div_nonneg hT0 hc0.le]
-  have hcR : T < c * R0 := by
-    rw [hR0, mul_add, mul_div_cancel₀ _ hc0.ne']; linarith
-  -- the last time at which the norm is at most `B`
+  have d : ∀ x y, 0 ≤ x → 1 ≤ y → x * y = a * γ * M → x * δ ≤ 1 / 8 := fun x y hx hy h => by
+    rw [← h] at hδ
+    nlinarith [mul_nonneg (mul_nonneg hx hδ0.le) (sub_nonneg.2 hy)]
+  have hc0 : 0 < δ ^ (V.card + 1) := pow_pos hδ0 _
+  obtain ⟨R0, hR01, hcR⟩ :
+      ∃ R0 : ℝ, 1 ≤ R0 ∧ (M + a) ^ 2 + 2 * (K + a * M) < δ ^ (V.card + 1) * R0 := by
+    have hT0 : 0 ≤ (M + a) ^ 2 + 2 * (K + a * M) := by positivity
+    refine ⟨1 + ((M + a) ^ 2 + 2 * (K + a * M)) / δ ^ (V.card + 1), ?_, ?_⟩
+    · linarith [div_nonneg hT0 hc0.le]
+    · rw [mul_one_add, mul_div_cancel₀ _ hc0.ne']
+      linarith
   refine ⟨R0 + a + M, by linarith, fun w N hw h0 => ?_⟩
-  obtain ⟨B, hB⟩ : ∃ B, B = ‖w 0‖ + R0 + a := ⟨_, rfl⟩
   have hw0 := norm_nonneg (w 0)
-  let s := Nat.findGreatest (fun t => ‖w t‖ ≤ B) N
+  let s := Nat.findGreatest (fun t => ‖w t‖ ≤ ‖w 0‖ + R0 + a) N
   have hsN : s ≤ N := Nat.findGreatest_le _
-  have hsB : ‖w s‖ ≤ B :=
-    Nat.findGreatest_spec (P := fun t => ‖w t‖ ≤ B) (Nat.zero_le N) (by linarith)
-  have hs : ∀ t, s < t → t ≤ N → B < ‖w t‖ := fun t h1 h2 =>
+  have hsB : ‖w s‖ ≤ ‖w 0‖ + R0 + a :=
+    Nat.findGreatest_spec (P := fun t => ‖w t‖ ≤ ‖w 0‖ + R0 + a) (Nat.zero_le N) (by linarith)
+  have hs : ∀ t, s < t → t ≤ N → ‖w 0‖ + R0 + a < ‖w t‖ := fun t h1 h2 =>
     not_le.1 (Nat.findGreatest_is_greatest h1 h2)
   rcases hsN.eq_or_lt with h | h
-  · rw [← h]; linarith
-  · have hsR : R0 ≤ ‖w s‖ := by
-      by_contra hlt
-      push Not at hlt
-      obtain ⟨v, hv, h1, -⟩ := hw s h
-      have h2 := hs (s + 1) (by omega) (by omega)
-      rw [h1] at h2
-      linarith [norm_add_le (w s) v, ha v hv]
-    have h3 := norm_le_of_forall_norm_le hK hM1 hM hγ' ha1 ha hδ0 hδ1 d1 d2 d3
-      (w := fun i => w (s + i)) (N := N - s)
-      (fun t ht => by simpa [add_assoc] using hw (s + t) (by omega))
-      (by simpa using hw.mem_span h0 s hsN) (by linarith : 0 < ‖w s‖)
-      (by rw [← hT, ← hc]; exact hcR.trans_le (mul_le_mul_of_nonneg_left hsR hc0.le))
-      (fun t h1 h2 => by
-        have := hs (s + t) (by omega) (by omega)
-        simp only [add_zero]
-        linarith)
-    simp only [add_zero, Nat.add_sub_cancel' hsN] at h3
+  · rw [← h]
     linarith
+  have hsR : R0 ≤ ‖w s‖ := by
+    by_contra hlt
+    push Not at hlt
+    obtain ⟨v, hv, h1, -⟩ := hw s h
+    have h2 := hs (s + 1) (by omega) (by omega)
+    rw [h1] at h2
+    linarith [norm_add_le (w s) v, ha v hv]
+  have h3 := norm_le_of_forall_norm_le hK hM1
+    (fun U hU => (hm U hU).mono (hM U (Finset.mem_powerset.2 hU.subset)))
+    (fun U hU x c hc h => (hg U x c hc h).trans
+      (mul_le_mul_of_nonneg_right (hγ U (Finset.mem_powerset.2 hU)) hc))
+    ha1 ha hδ0 hδ1 (d γ (a * M) (by linarith) haM (by ring))
+    (d (a * γ) M (by positivity) hM1 rfl) (d (γ * M) a (by positivity) ha1 (by ring))
+    (w := fun i => w (s + i)) (N := N - s)
+    (fun t ht => by simpa [add_assoc] using hw (s + t) (by omega))
+    (by simpa using hw.mem_span h0 s hsN) (by linarith : 0 < ‖w s‖)
+    (hcR.trans_le (mul_le_mul_of_nonneg_left hsR hc0.le))
+    (fun t h1 h2 => by
+      have := hs (s + t) (by omega) (by omega)
+      simp only [add_zero]
+      linarith)
+  simp only [add_zero, Nat.add_sub_cancel' hsN] at h3
+  linarith
 
 /-- **Bounded walks, full steps.** The norm of a walk that adds `v ∈ V` only when
 `⟪v, w⟫ ≤ K` exceeds its first value by at most a constant that depends only on `V` and `K`. -/
-theorem exists_norm_le_of_admissibleWalk (V : Finset E) {K : ℝ} (hK : 0 ≤ K) :
+theorem exists_norm_le_of_admissibleWalk (V : Finset E) (K : ℝ) :
     ∃ M, 0 ≤ M ∧ ∀ (w : ℕ → E) (N : ℕ), AdmissibleWalk V K w N → ‖w N‖ ≤ ‖w 0‖ + M := by
-  obtain ⟨M, hM0, hM⟩ : ∃ M, 0 ≤ M ∧ SpanBound V K M := by
+  obtain ⟨M, hM0, hM⟩ : ∃ M, 0 ≤ M ∧ SpanBound V (max K 0) M := by
     induction V using Finset.strongInduction with
-    | H V ih => exact exists_spanBound_step V hK ih
+    | H V ih => exact exists_spanBound_step V (le_max_right K 0) ih
   refine ⟨M, hM0, fun w N hw => ?_⟩
+  replace hw : AdmissibleWalk V (max K 0) w N := fun t ht => by
+    obtain ⟨v, hv, h1, h2⟩ := hw t ht
+    exact ⟨v, hv, h1, h2.trans (le_max_left K 0)⟩
   exact (norm_le_of_starProjection_le (c := ‖(span ℝ (V : Set E)).starProjection (w 0)‖) (γ := 1)
     hM0 hM hw (by simp)).1
 
@@ -423,13 +411,17 @@ theorem exists_norm_le_of_admissibleWalk (V : Finset E) {K : ℝ} (hK : 0 ≤ K)
 
 /-- **Bounded walks, partial steps.** The bound of `exists_norm_le_of_admissibleWalk` also holds,
 with another constant, if each step may be shortened. -/
-theorem exists_norm_le_of_admissiblePartialWalk (V : Finset E) {K : ℝ} (hK : 0 ≤ K) :
+theorem exists_norm_le_of_admissiblePartialWalk (V : Finset E) (K : ℝ) :
     ∃ M, 0 ≤ M ∧ ∀ (w : ℕ → E) (N : ℕ), AdmissiblePartialWalk V K w N → ‖w N‖ ≤ ‖w 0‖ + M := by
   classical
-  obtain ⟨S, hS⟩ : ∃ S : ℝ, S = ∑ v ∈ V, ‖v‖ := ⟨_, rfl⟩
-  have hS0 : 0 ≤ S := hS ▸ Finset.sum_nonneg fun v _ => norm_nonneg v
-  obtain ⟨M, hM0, hM⟩ := exists_norm_le_of_admissibleWalk V (K := K + S * S) (by positivity)
-  refine ⟨M + S, by positivity, fun w N hw => ?_⟩
+  set S : ℝ := ∑ v ∈ V, ‖v‖
+  have hS0 : 0 ≤ S := Finset.sum_nonneg fun v _ => norm_nonneg v
+  have hrem : ∀ r : E → ℝ, (∀ v, 0 ≤ r v ∧ r v < 1) → ‖∑ v ∈ V, r v • v‖ ≤ S := fun r hr => by
+    refine (norm_sum_le _ _).trans (Finset.sum_le_sum fun y _ => ?_)
+    rw [norm_smul, Real.norm_eq_abs, abs_of_nonneg (hr y).1]
+    exact mul_le_of_le_one_left (norm_nonneg _) (hr y).2.le
+  obtain ⟨M, hM0, hM⟩ := exists_norm_le_of_admissibleWalk V (K + S * S)
+  refine ⟨M + S, by linarith, fun w N hw => ?_⟩
   -- a full walk `u` of length `n` and remainders `r v` in `[0, 1)`
   have key : ∀ t ≤ N, ∃ (u : ℕ → E) (n : ℕ) (r : E → ℝ), AdmissibleWalk V (K + S * S) u n ∧
       u 0 = w 0 ∧ (∀ v, 0 ≤ r v ∧ r v < 1) ∧ w t = u n + ∑ v ∈ V, r v • v := by
@@ -455,8 +447,11 @@ theorem exists_norm_le_of_admissiblePartialWalk (V : Finset E) {K : ℝ} (hK : 0
       by_cases hlt : r v + l < 1
       · refine ⟨u, n, Function.update r v (r v + l), hu, hu0, fun y => ?_, ?_⟩
         · by_cases hy : y = v
-          · subst hy; rw [Function.update_self]; exact ⟨by linarith [(hr y).1], hlt⟩
-          · rw [Function.update_of_ne hy]; exact hr y
+          · subst hy
+            rw [Function.update_self]
+            exact ⟨by linarith [(hr y).1], hlt⟩
+          · rw [Function.update_of_ne hy]
+            exact hr y
         · rw [h1, he, hsum, add_sub_cancel_left, add_assoc]
       · refine ⟨fun i => if i ≤ n then u i else u n + v, n + 1,
           Function.update r v (r v + l - 1), ?_, by simpa using hu0, fun y => ?_, ?_⟩
@@ -469,40 +464,31 @@ theorem exists_norm_le_of_admissiblePartialWalk (V : Finset E) {K : ℝ} (hK : 0
           · subst h
             refine ⟨v, hv, by simp, ?_⟩
             simp only [le_refl, ite_true]
-            have h5 : ‖∑ y ∈ V, r y • y‖ ≤ S := by
-              rw [hS]
-              refine (norm_sum_le _ _).trans (Finset.sum_le_sum fun y _ => ?_)
-              rw [norm_smul, Real.norm_eq_abs, abs_of_nonneg (hr y).1]
-              exact mul_le_of_le_one_left (norm_nonneg _) (hr y).2.le
-            have h6 : ‖v‖ ≤ S := by
-              rw [hS]; exact Finset.single_le_sum (fun y _ => norm_nonneg y) hv
+            have h6 : ‖v‖ ≤ S := Finset.single_le_sum (fun y _ => norm_nonneg y) hv
             have h7 : u i = w t - ∑ y ∈ V, r y • y := by rw [he]; abel
             rw [h7, inner_sub_right]
             have h8 := (abs_real_inner_le_norm v (∑ y ∈ V, r y • y)).trans
-              (mul_le_mul h6 h5 (norm_nonneg _) hS0)
+              (mul_le_mul h6 (hrem r hr) (norm_nonneg _) hS0)
             linarith [(abs_le.1 h8).1]
         · by_cases hy : y = v
-          · subst hy; rw [Function.update_self]
+          · subst hy
+            rw [Function.update_self]
             exact ⟨by linarith, by linarith [(hr y).2]⟩
-          · rw [Function.update_of_ne hy]; exact hr y
+          · rw [Function.update_of_ne hy]
+            exact hr y
         · rw [h1, he, hsum]
           simp only [show ¬ (n + 1 ≤ n) by omega, ite_false]
           rw [show r v + l - 1 - r v = l - 1 by ring, sub_smul, one_smul]
           abel
   obtain ⟨u, n, r, hu, hu0, hr, he⟩ := key N le_rfl
   have h1 := hM u n hu
-  have h5 : ‖∑ y ∈ V, r y • y‖ ≤ S := by
-    rw [hS]
-    refine (norm_sum_le _ _).trans (Finset.sum_le_sum fun y _ => ?_)
-    rw [norm_smul, Real.norm_eq_abs, abs_of_nonneg (hr y).1]
-    exact mul_le_of_le_one_left (norm_nonneg _) (hr y).2.le
   rw [he]
   rw [hu0] at h1
-  linarith [norm_add_le (u n) (∑ y ∈ V, r y • y)]
+  linarith [norm_add_le (u n) (∑ y ∈ V, r y • y), hrem r hr]
 
 /-- The condition on the inner products is needed: a walk that repeats one nonzero step leaves
 every ball. -/
-theorem exists_lt_norm_of_forall_step (v : E) (hv : v ≠ 0) (M : ℝ) :
+private example (v : E) (hv : v ≠ 0) (M : ℝ) :
     ∃ (w : ℕ → E) (N : ℕ), (∀ t < N, w (t + 1) = w t + v) ∧ ‖w 0‖ + M < ‖w N‖ := by
   obtain ⟨n, hn⟩ := exists_nat_gt (M / ‖v‖)
   refine ⟨fun t => (t : ℝ) • v, n, fun t _ => by simp [add_smul], ?_⟩
@@ -525,7 +511,7 @@ theorem exists_norm_perceptronWeight_le (P : Finset (E × Bool)) :
     ∃ M, ∀ S : List (E × Bool), (∀ p ∈ S, p ∈ P) → ‖perceptronWeight S‖ ≤ M := by
   classical
   obtain ⟨M, -, hM⟩ := exists_norm_le_of_admissibleWalk
-    (insert 0 (P.image fun p => signedLabel p.2 • p.1)) le_rfl
+    (insert 0 (P.image fun p => signedLabel p.2 • p.1)) 0
   refine ⟨M, fun S hS => ?_⟩
   have hwalk : AdmissibleWalk (insert 0 (P.image fun p => signedLabel p.2 • p.1)) 0
       (fun t => perceptronWeight (S.take t)) S.length := by
