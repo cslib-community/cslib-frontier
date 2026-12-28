@@ -13,10 +13,10 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Kind | Total | Not reusable | Not reusable % | Formalizable | Covered | Source corrected | Partial | Source issue | Not located | Covered / Formalizable % | Covered / Total % |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Definition | 150 | 14 | 9.3% | 136 | 93 | 0 | 23 | 0 | 20 | **68.4%** | 62.0% |
-| Theorem | 309 | 9 | 2.9% | 300 | 164 | 5 | 52 | 0 | 79 | **56.3%** | 54.7% |
+| Theorem | 309 | 9 | 2.9% | 300 | 168 | 5 | 51 | 0 | 76 | **57.7%** | 56.0% |
 | Lemma | 142 | 76 | 53.5% | 66 | 40 | 0 | 10 | 0 | 16 | **60.6%** | 28.2% |
-| Exercise | 440 | 115 | 26.1% | 325 | 122 | 4 | 26 | 0 | 173 | **38.8%** | 28.6% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **419** | **9** | **111** | **0** | **288** | **51.8%** | **41.1%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 123 | 4 | 26 | 0 | 172 | **39.1%** | 28.9% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **424** | **9** | **110** | **0** | **284** | **52.4%** | **41.6%** |
 
 ### Rationale for non-reusable items
 
@@ -35,7 +35,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 83 | 0 | 13 | 10 | **78.3%** |
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 72 | 3 | 0 | 0 | **100.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 44 | 2 | 0 | 0 | **100.0%** |
-| Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 34 | 1 | 2 | 30 | **52.2%** |
+| Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 39 | 1 | 1 | 26 | **59.7%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 21 | 1 | 9 | 46 | **28.6%** |
 | Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 19 | 1 | 15 | 29 | **31.2%** |
 | Chapter 8 | Generalized domains | 121 | 31 (25.6%) | 90 | 12 | 0 | 30 | 48 | **13.3%** |
@@ -404,7 +404,7 @@ Audited 57 items (46 formalizable, 11 not reusable): **46 covered** (100.0% of f
 
 ## Chapter 5: Majority and threshold functions
 
-Audited 90 items (67 formalizable, 23 not reusable): **35 covered** (52.2% of formalizable; 34 direct, 1 source corrected), 2 partial, 30 not located.
+Audited 90 items (67 formalizable, 23 not reusable): **40 covered** (59.7% of formalizable; 39 direct, 1 source corrected), 1 partial, 26 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -419,12 +419,12 @@ Audited 90 items (67 formalizable, 23 not reusable): **35 covered** (52.2% of fo
 | 5.9, Theorem 5.9 (Gotsman-Linial: degree-k PTF has W^{≤k}[f] ≥ e^{-2k}) | Theorem | 116 | **Covered.** `Cslib.BitString.IsPTF.exp_neg_two_mul_le_sum_fourierCoeff_sq` in [PolynomialThresholdWeight.lean](../CslibFrontier/Foundations/BooleanAnalysis/PolynomialThresholdWeight.lean). |
 | 5.10, Theorem 5.10 (PTF over family F has ∑_{S ∈ F} abs(f̂(S)) ≥ 1) | Theorem | 116 | **Covered.** `Cslib.BitString.one_le_sum_abs_fourierCoeff_of_nonneg_mul` and `Cslib.BitString.IsPTFOn.one_le_sum_abs_fourierCoeff` in [PolynomialThreshold.lean](../CslibFrontier/Foundations/BooleanAnalysis/PolynomialThreshold.lean). |
 | 5.11, Corollary 5.11 (Inner product PTF sparsity is at least 2^n) | Theorem | 117 | **Covered.** `Cslib.BitString.two_pow_le_card_dotProduct_fstBits_sndBits_of_nonneg_mul` and `Cslib.BitString.IsPTFOn.two_pow_le_card_dotProduct_fstBits_sndBits` in [InnerProductPTF.lean](../CslibFrontier/Foundations/BooleanAnalysis/InnerProductPTF.lean) (registered `odonnell-inner-product-ptf-sparsity`; notes implicit `p ≠ 0` hypothesis for `n = 0`). |
-| 5.12, Theorem 5.12 (Sparse L^∞ polynomial approximation from spectral 1-norm) | Theorem | 117 | **Not located.** Probabilistic sparse polynomial approximation (`s ≥ 4 n ‖f̂‖_1^2 / δ^2`) is not located. |
-| 5.13, Corollary 5.13 (Majority-of-parities PTF representation) | Theorem | 117 | **Not located.** Representation as a majority of `ceil(4 n ‖f̂‖_1^2)` parities is not located. |
+| 5.12, Theorem 5.12 (Sparse L^∞ polynomial approximation from spectral 1-norm) | Theorem | 117 | **Covered.** `Cslib.BitString.exists_sparse_approx_of_sum_abs_fourierCoeff` in [SparseApproximation.lean](../CslibFrontier/Probability/BitString/SparseApproximation.lean) gives strict uniform error below `δ > 0` with at most `s` nonzero coefficients for every real function (including zero) of Fourier one-norm `A` and every `s ≥ 4nA²/δ²`, for positive dimension. |
+| 5.13, Corollary 5.13 (Majority-of-parities PTF representation) | Theorem | 117 | **Covered.** `Cslib.BitString.exists_majority_parityOn` in [SparseApproximation.lean](../CslibFrontier/Probability/BitString/SparseApproximation.lean) represents each Boolean function on `n ≥ 1` bits with sign Fourier one-norm `A` as a majority of exactly `⌈4nA²⌉` signed parities, with a strict PTF on at most that many distinct characters. |
 | 5.14, Notation 5.14 (Standard Gaussian pdf φ, cdf Φ, complementary cdf) | Definition | 118 | **Not reusable.** Standard notation shorthand for Mathlib `gaussianPDFReal 0 1` and `cdf (gaussianReal 0 1)`. |
 | 5 §5.2 (Berry-Esseen preview), Berry–Esseen (Central Limit) Theorem (preview statement) | Theorem | 119 | **Not reusable.** Forward preview of the Berry–Esseen Theorem, which is proved and tracked in Chapter 11 (§11.5, p. 350); excluded here to avoid double-counting. Equation (5.4) is covered separately as `Cslib.BitString.tendsto_expect_abs_inv_sqrt_mul_sum_signVal` in [CentralLimit.lean](../CslibFrontier/Foundations/BooleanAnalysis/CentralLimit.lean) (registered `odonnell-normalized-sign-sum-mean-absolute-limit`). |
 | 5.15, Remark 5.15 (Third-moment simplification for bounded summands) | Lemma | 119 | **Not reusable.** One-line algebraic bound `∑ E[abs(X_i)^3] ≤ ε ∑ E[X_i^2] = ε` when `abs(X_i) ≤ ε` a.s.; expository remark. |
-| 5.16, Theorem 5.16 (L^1 norm of regular linear form close to √(2/π)) | Theorem | 119 | **Partial.** The equal-weight limiting case `E[abs(∑ x_i / √n)] → √(2/π)` (equation (5.4)) is covered by `Cslib.BitString.tendsto_expect_abs_inv_sqrt_mul_sum_signVal` in [CentralLimit.lean](../CslibFrontier/Foundations/BooleanAnalysis/CentralLimit.lean) (registered `odonnell-normalized-sign-sum-mean-absolute-limit`), and the `O(γ^{1/3})` rate follows from Corollary 11.59 in [InvarianceSums.lean](../CslibFrontier/Foundations/Probability/InvarianceSums.lean); the linear `O(ε)` Berry–Esseen bound for general regular weights is not formalized. |
+| 5.16, Theorem 5.16 (L^1 norm of regular linear form close to √(2/π)) | Theorem | 119 | **Covered.** `Cslib.BitString.abs_expect_abs_sum_signVal_mul_sub_sqrt_two_div_pi_le` in [RegularLinearForm.lean](../CslibFrontier/Foundations/BooleanAnalysis/RegularLinearForm.lean) gives the dimension-independent bound `4ε` for arbitrary real weights of squared norm one with magnitudes at most `ε` (registered `odonnell-regular-linear-form-mean-absolute`). The direct Stein proof leaves the separate method of Exercise 5.31 open. |
 | 5 §5.2 (Sheppard), Sheppard's Formula | Theorem | 120 | **Covered.** `ProbabilityTheory.integral_correlatedGaussian_indicator_Iic_mul` and `ProbabilityTheory.measureReal_correlatedGaussian_zero_mem_uIoc` in [Gaussian/Correlated.lean](../CslibFrontier/Foundations/Probability/Gaussian/Correlated.lean), and `ProbabilityTheory.measureReal_stdGaussian_zero_mem_uIoc_eq_arccos` in [Gaussian/Sheppard.lean](../CslibFrontier/Foundations/Probability/Gaussian/Sheppard.lean). |
 | 5.17, Theorem 5.17 (Noise stability of ε-regular unbiased LTFs) | Theorem | 121 | **Not located.** Quantitative 2D Berry–Esseen stability bound `abs(Stab_ρ[f] - (2/π) arcsin ρ) ≤ O(ε / √(1 - ρ^2))` for general regular LTFs is not located. |
 | 5.18, Theorem 5.18 (Monotonicity and arcsin bounds for Stab_ρ[Maj_n]) | Theorem | 121 | **Covered.** `Cslib.BitString.noiseStability_signVal_majority_succ_lt` in [MajorityFourier.lean](../CslibFrontier/Foundations/BooleanAnalysis/MajorityFourier.lean) (registered `odonnell-majority-noise-stability-decreases`) and `Cslib.BitString.le_noiseStability_signVal_majority` and `Cslib.BitString.noiseStability_signVal_majority_le` in [MajorityStability.lean](../CslibFrontier/Foundations/BooleanAnalysis/MajorityStability.lean) (registered `odonnell-majority-noise-stability-bounds`). |
@@ -441,7 +441,7 @@ Audited 90 items (67 formalizable, 23 not reusable): **35 covered** (52.2% of fo
 | 5 §5.4 (Level-1), Level-1 Inequality | Theorem | 126 | **Covered.** `Cslib.BitString.levelWeight_one_le_of_abs_le_one` in [LevelOneInequality.lean](../CslibFrontier/Foundations/BooleanAnalysis/LevelOneInequality.lean) (registered `odonnell-level-one-inequality`, explicit constant `16` for `[-1, 1]`-valued functions) and sharp `{0, 1}`-valued bound `Cslib.BitString.levelWeight_one_indicator_le` in [LevelK.lean](../CslibFrontier/Foundations/BooleanAnalysis/LevelK.lean). |
 | 5.28, Remark 5.28 (Sharp Level-1 Inequality 2 α^2 ln(1/α) and [-1,1] extension) | Theorem | 126 | **Partial.** `Cslib.BitString.levelWeight_one_indicator_le` in [LevelK.lean](../CslibFrontier/Foundations/BooleanAnalysis/LevelK.lean) proves the sharp bound `2 α^2 ln(1/α)` for `{0, 1}`-valued indicators (registered `odonnell-sharp-level-one-inequality`); the sharp-constant extension to `[-1, 1]`-valued functions is not formalized. |
 | 5.29, Remark 5.29 (Terminology note on Chang's Inequality) | Lemma | 126 | **Not reusable.** Purely terminological and bibliographic note comparing the names Level-1 Inequality and Chang's Inequality. |
-| 5 §5.4 (2/pi Thm), The 2/π Theorem | Theorem | 127 | **Not located.** `W^1[f] ≤ 2/π + O(ε)` for `(ε, 1)`-regular functions and near-LTF stability are not located. |
+| 5 §5.4 (2/pi Thm), The 2/π Theorem | Theorem | 127 | **Covered.** Assume every singleton Fourier coefficient has magnitude at most `ε ≥ 0`. `Cslib.BitString.levelWeight_one_le_two_div_pi_add` and `hammingDist_signRound_levelPart_one_div_le` in [RegularLevelOne.lean](../CslibFrontier/Foundations/BooleanAnalysis/RegularLevelOne.lean) give `W¹[f] ≤ 2/π + 8ε` for functions valued in `[-1,1]` and disagreement at most `23√ε` with the sign of the degree-one part for Boolean functions of weight at least `2/π − ε` (registered `odonnell-two-over-pi`). |
 | 5.30, Remark 5.30 (Connection between 2/π Theorem and MIST as ρ → 0+) | Lemma | 127 | **Not reusable.** Expository heuristic remark relating the `ρ → 0+` limit of Majority Is Stablest to the `2/π` Theorem. |
 | 5.31, Lemma 5.31 (Tail-weighted expectation of normalized linear forms) | Lemma | 128 | **Not located.** Exact tail lemma `E[1_{abs(ℓ) > s} abs(ℓ)] ≤ (2s + 2) exp(-s^2/2)` is not stated separately ([LevelOneInequality.lean](../CslibFrontier/Foundations/BooleanAnalysis/LevelOneInequality.lean) uses Cauchy-Schwarz and Hoeffding instead). |
 | 5.32, Corollary 5.32 (Degree-1 weight of nearly constant Boolean functions) | Theorem | 129 | **Not located.** Explicit `4 δ^2 log(2/δ)` corollary for `abs(E[f]) ≥ 1 - δ` is not stated separately. |
@@ -465,7 +465,7 @@ Audited 90 items (67 formalizable, 23 not reusable): **35 covered** (52.2% of fo
 | Ex. 5.10, Only parity and its negation require PTF degree n | Exercise | 135 | **Covered.** [ParityPTF.lean](../CslibFrontier/Foundations/BooleanAnalysis/ParityPTF.lean) proves (a) via `Cslib.BitString.isPTF_parity_iff` and `le_of_nonneg_mul_parity`. For (b), `isPTF_card_sub_one_of_ne_parity` drops the full-set character when the function differs from both parity and its negation. |
 | Ex. 5.11, Degree-k PTF with W^{≤k}[f] < 2^{1-k} | Exercise | 135 | **Not located.** Upper-bound witness on `W^{≤k}` for Theorem 5.9 is not located. |
 | Ex. 5.12, Threshold-of-parities vs threshold-of-thresholds circuits | Exercise | 135 | **Not located.** Simulation and separation between depth-2 threshold circuits are not located. |
-| Ex. 5.13, PTF sparsity O(n s^3) for size-s DNFs | Exercise | 135 | **Not located.** Sparse PTF construction for DNFs via Theorem 5.12 is not located. |
+| Ex. 5.13, PTF sparsity O(n s^3) for size-s DNFs | Exercise | 135 | **Covered.** `Cslib.BitString.exists_isPTFOn_dnf_card_le` in [SparseThreshold.lean](../CslibFrontier/Logics/Propositional/DNF/SparseThreshold.lean) gives strict PTF sparsity at most `4n(2s + 1)²` for every DNF with `s` terms on `n ≥ 1` variables, hence at most `36ns²` for positive size. This proves the requested cubic bound and the quadratic improvement. |
 | Ex. 5.14, Depth-3 AC^0 function needing n^{log n} threshold-of-parities size | Exercise | 135 | **Not located.** Lower bound for threshold-of-parities circuits on inner-product-based AC^0 function is not located. |
 | Ex. 5.15, PTF sparsity lower bound for random functions | Exercise | 135 | **Not located.** Counting/spectral PTF sparsity lower bound for random Boolean functions is not located. |
 | Ex. 5.16, Strict-inequality and interval versions of Berry–Esseen | Exercise | 136 | **Not located.** Interval extension of Berry–Esseen is not stated separately. |
