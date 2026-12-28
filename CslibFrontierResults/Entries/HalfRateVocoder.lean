@@ -107,6 +107,13 @@ register_result "half-rate-quantizers" where
     Cslib.HalfRate.nodup_head,
     Cslib.HalfRate.abs_decode_le
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and every entry of the seven tables at commit \
+    07c1f7fb8fea against the standard, with its own extraction and by simulation. It asked for a \
+    correction of the section number in the locator, which was made afterwards. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23669#issuecomment-8136436485"
   scope := "The definitions and the tables are those of the standard, which does not state the \
     results. Equation (37) is read as in the result `half-rate-amplitude-coder`: the decoder puts \
     the vector at the coefficients 3 to 6, where the encoder took it. The first theorem says that \
