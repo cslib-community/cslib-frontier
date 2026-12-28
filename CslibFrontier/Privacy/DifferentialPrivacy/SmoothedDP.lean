@@ -93,15 +93,9 @@ private theorem hockeyStick_le_of_mixture {P Q P₀ Q₀ P₁ Q₁ : PMF α} {c 
     (hQ : ∀ a, Q a = (1 - δ) * Q₀ a + δ * Q₁ a)
     (h0 : ∀ a, P₀ a ≤ c * Q₀ a) :
     Probability.PMF.hockeyStick c P Q ≤ δ := by
-  calc Probability.PMF.hockeyStick c P Q
-      = ∑' a, (P a - c * Q a) := rfl
-    _ ≤ ∑' a, δ * P₁ a := tsum_le_tsum fun a => tsub_le_iff_left.mpr <| by
-        calc P a = (1 - δ) * P₀ a + δ * P₁ a := hP a
-          _ ≤ (1 - δ) * (c * Q₀ a) + δ * P₁ a := by gcongr; exact h0 a
-          _ = c * ((1 - δ) * Q₀ a) + δ * P₁ a := by rw [mul_left_comm]
-          _ ≤ c * ((1 - δ) * Q₀ a + δ * Q₁ a) + δ * P₁ a := by gcongr; exact le_self_add
-          _ = c * Q a + δ * P₁ a := by rw [← hQ a]
-    _ = δ := by rw [ENNReal.tsum_mul_left, P₁.tsum_coe, mul_one]
+  have h := Probability.PMF.hockeyStick_le_of_one_sub_mul_le c δ
+    (fun a => (hP a).symm ▸ le_self_add) (fun a => (hQ a).symm ▸ le_self_add)
+  rwa [(Probability.PMF.hockeyStick_eq_zero_iff c P₀ Q₀).mpr h0, mul_zero, add_zero] at h
 
 /-- From a sub-probability weight `p ≤ P` with `∑' p = 1 - δ` (`δ < 1`), build the normalized core
 `P₀` (`P₀ a = (1 - δ)⁻¹ * p a`) and residual `P₁` such that `P = (1 - δ) * P₀ + δ * P₁`. -/
@@ -169,40 +163,15 @@ private theorem hockeyStick_le_of_smoothed {P Q : PMF α} {J₁ J₂ : PMF (Bool
     (hcond : ∀ a, Probability.PMF.conditionalSnd J₁ true a ≤
       c * Probability.PMF.conditionalSnd J₂ true a) :
     Probability.PMF.hockeyStick c P Q ≤ δ := by
-  rcases le_or_gt 1 δ with hδ | hδ
-  · exact (Probability.PMF.hockeyStick_le_one c P Q).trans hδ
-  have hmarg (J : PMF (Bool × α)) (a : α) : (J.map Prod.snd) a = J (true, a) + J (false, a) := by
-    classical
-    rw [PMF.map_apply, tsum_prod', tsum_bool, add_comm]
-    simp
-  set pE := (J₁.map Prod.fst) true
-  set qE := (J₂.map Prod.fst) true
-  have h1δ_top : 1 - δ ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top tsub_le_self
-  have hp_le (a : α) : P a - c * Q a ≤
-      (pE - (1 - δ)) * Probability.PMF.conditionalSnd J₁ true a + J₁ (false, a) := by
-    set tail := (pE - (1 - δ)) * Probability.PMF.conditionalSnd J₁ true a + J₁ (false, a)
-    refine tsub_le_iff_left.mpr ?_
-    calc P a = pE * Probability.PMF.conditionalSnd J₁ true a + J₁ (false, a) := by
-          rw [← hJ₁, hmarg, Probability.PMF.marginal_mul_conditionalSnd]
-      _ = (1 - δ) * Probability.PMF.conditionalSnd J₁ true a + tail := by
-          rw [← add_assoc, ← add_mul, add_tsub_cancel_of_le hE₁]
-      _ ≤ c * ((1 - δ) * Probability.PMF.conditionalSnd J₂ true a) + tail := by
-          rw [← mul_left_comm]; gcongr; exact hcond a
-      _ ≤ c * (qE * Probability.PMF.conditionalSnd J₂ true a) + tail := by gcongr
-      _ ≤ c * Q a + tail := by
-          rw [← hJ₂, hmarg, Probability.PMF.marginal_mul_conditionalSnd]; gcongr; exact le_self_add
-  have hrem : (pE - (1 - δ)) + (J₁.map Prod.fst) false = δ := by
-    have hadd : (1 - δ) + ((pE - (1 - δ)) + (J₁.map Prod.fst) false) = (1 - δ) + δ := by
-      rw [← add_assoc, add_tsub_cancel_of_le hE₁, Probability.PMF.apply_true_add_apply_false,
-        tsub_add_cancel_of_le hδ.le]
-    exact (ENNReal.add_right_inj h1δ_top).mp hadd
-  calc Probability.PMF.hockeyStick c P Q
-      ≤ ∑' a, ((pE - (1 - δ)) * Probability.PMF.conditionalSnd J₁ true a + J₁ (false, a)) :=
-        tsum_le_tsum hp_le
-    _ = (pE - (1 - δ)) + (J₁.map Prod.fst) false := by
-        rw [tsum_add, ENNReal.tsum_mul_left, (Probability.PMF.conditionalSnd J₁ true).tsum_coe,
-          mul_one, ← Probability.PMF.map_fst_apply]
-    _ = δ := hrem
+  have hbound (J : PMF (Bool × α)) (hE : 1 - δ ≤ (J.map Prod.fst) true) (a : α) :
+      (1 - δ) * Probability.PMF.conditionalSnd J true a ≤ (J.map Prod.snd) a :=
+    calc (1 - δ) * Probability.PMF.conditionalSnd J true a
+        ≤ (J.map Prod.fst) true * Probability.PMF.conditionalSnd J true a := mul_le_mul' hE le_rfl
+      _ = J (true, a) := Probability.PMF.marginal_mul_conditionalSnd J true a
+      _ ≤ (J.map Prod.snd) a := Probability.PMF.le_map_apply J Prod.snd (true, a)
+  have h := Probability.PMF.hockeyStick_le_of_one_sub_mul_le c δ
+    (fun a => hJ₁ ▸ hbound J₁ hE₁ a) (fun a => hJ₂ ▸ hbound J₂ hE₂ a)
+  rwa [(Probability.PMF.hockeyStick_eq_zero_iff c _ _).mpr hcond, mul_zero, add_zero] at h
 
 /-! ### Mixture characterization -/
 
