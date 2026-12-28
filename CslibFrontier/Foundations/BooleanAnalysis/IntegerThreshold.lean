@@ -21,6 +21,11 @@ monomials. Rounding down each coefficient changes the value at any input by at m
 number, since each character takes values in {−1, 1}. This preserves the degree bound,
 and in degree one yields integer affine weights.
 
+## Main results
+
+* `IsPTFOn.exists_int_coefficients` preserves the allowed family of monomials.
+* `IsPTF.exists_int_affine_weights` gives integer weights and bias in degree one.
+
 ## References
 
 * [R. O'Donnell, *Analysis of Boolean Functions*, Exercise 5.1][ODonnell2014]

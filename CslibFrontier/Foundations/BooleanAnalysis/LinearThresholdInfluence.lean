@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.BooleanAnalysis.EdgeSlicing
+public import CslibFrontier.Foundations.BooleanAnalysis.AffineForm
 public import CslibFrontier.Foundations.BooleanAnalysis.Influence
 public import CslibFrontier.Foundations.BooleanAnalysis.PolynomialThreshold
 public import Mathlib.Analysis.Real.Sqrt
@@ -32,6 +32,16 @@ implication since the zero form rounds to the constant +1.
 The influence comparison takes place on each two-dimensional face. The lower bound for the
 largest influence follows from the Fourier weight on level one.
 
+## Main results
+
+* `expect_eq_zero_of_linear_threshold` and `IsPTF.exists_linear_threshold_of_expect_eq_zero`
+  relate balance to strict representations with zero constant term.
+* `expect_nonneg_of_affine_threshold` and `exists_negative_constant_balanced_threshold`
+  give the one-sided implication for nonnegative constant terms and a counterexample
+  to its converse.
+* `influence_le_of_abs_weight_le` orders influences by absolute weight.
+* `IsPTF.exists_le_influence_of_expect_eq_zero` bounds the largest influence from below.
+
 ## References
 
 * [R. O'Donnell, *Analysis of Boolean Functions*, Exercises 5.2, 5.3 and 5.6][ODonnell2014]
@@ -41,7 +51,7 @@ public section
 
 namespace Cslib.BitString
 
-open EdgeSlicing Finset Function
+open Finset Function
 open scoped BigOperators
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι] {f : (ι → Bool) → Bool}
