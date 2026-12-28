@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Combinatorics.Digraph.Basic
 public import Mathlib.Logic.Relation
+import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 
 /-!
 # Multidigraphs given by source and target maps
