@@ -497,6 +497,10 @@ theorem mem_lighterAt {x : V} {e f : E} :
     f ∈ lighterAt ends w S x e ↔ f ∈ S ∧ x ∈ ends f ∧ w f < w e := by
   simp [lighterAt]
 
+/-- A vertex has at most as many lighter edges as there are edges. -/
+theorem card_lighterAt_le (x : V) (e : E) : #(lighterAt ends w S x e) ≤ #S :=
+  Finset.card_le_card fun _ hf => (mem_lighterAt.1 hf).1
+
 -- Without loops and parallel edges, the lighter edges at `x` lead to distinct vertices
 -- of the base other than `x`.
 private theorem card_lighterAt_add_one_le_encard_base (hloop : ∀ e ∈ S, ¬(ends e).IsDiag)
@@ -555,6 +559,12 @@ theorem mem_darts_initial {k : ℕ} {e : E} {x : V} :
   classical
   simp [initial, and_assoc]
 
+/-- When `k` cuts nothing, the initial lists store every edge of `S` at both ends. -/
+theorem mem_darts_initial_of_lt {k : ℕ} (hk : ∀ x e, #(lighterAt ends w S x e) < k) {e : E}
+    {x : V} : (e, x) ∈ (initial ends w S k).darts ↔ e ∈ S ∧ x ∈ ends e := by
+  rw [mem_darts_initial]
+  exact ⟨fun h => ⟨h.1, h.2.1⟩, fun h => ⟨h.1, h.2, hk x e⟩⟩
+
 theorem group_initial (k : ℕ) : (initial ends w S k).group = ∅ := by
   simp only [initial]
 
@@ -563,6 +573,13 @@ theorem threshold_initial (k : ℕ) (x : V) :
     (initial ends w S k).threshold x =
       ({f ∈ S | x ∈ ends f ∧ k ≤ #(lighterAt ends w S x f)}).inf fun f => (w f : WithTop W) := by
   simp only [initial]
+
+/-- When `k` cuts nothing, the initial lists have no thresholds. -/
+theorem threshold_initial_eq_top {k : ℕ} (hk : ∀ x e, #(lighterAt ends w S x e) < k) (x : V) :
+    (initial ends w S k).threshold x = ⊤ := by
+  classical
+  rw [threshold_initial,
+    Finset.filter_eq_empty_iff.2 fun f _ h => absurd h.2 (not_le.2 (hk x f)), Finset.inf_empty]
 
 /-- For distinct weights, the initial lists satisfy the requirements for the empty forest,
 on a graph without loops and parallel edges, when the size bound is at most `k + 1`. -/

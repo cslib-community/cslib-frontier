@@ -10,11 +10,12 @@ module
 import CslibFrontier.Algorithms.Lean.ChongHanLam.Stored
 import CslibFrontier.Algorithms.Lean.ChongHanLam.Threads
 import CslibFrontier.Algorithms.PRAM.ComponentLabeling.PhaseTables
+import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ThreadTables
 import CslibFrontier.Foundations.GroupTheory.Perm.SameCycle
 
 /-! Clients of the Chong–Han–Lam threads, of the merging of circular lists, of the lists
-of a thread stored as circular lists, of the cyclic successor, and of a phase on tables,
-under module encapsulation. -/
+of a thread stored as circular lists, of the cyclic successor, of a phase on tables, and
+of the tables of a thread, under module encapsulation. -/
 
 set_option linter.privateModule false
 
@@ -199,5 +200,25 @@ example : Encodes 1 oneInput.pres' (oneInput.succ' 1) oneInput.nthr oneEnds (fun
       rintro rfl
       rcases Sym2.eq_iff.1 hxy with ⟨h0, h1⟩ | ⟨h0, h1⟩ <;>
         exact absurd (h0.trans h1.symm) (by decide)
+
+-- The tables of a thread, from the edge list to its report: `encodes_initial` gives the
+-- start of `encodes_run`, and `Encodes.mem_output` reads the reported edges from the tables.
+example {n m top R0 i j : ℕ} {ends : Fin m → Sym2 (Fin n)} {lv rv : Fin m → Fin n}
+    {S : Finset (Fin m)} {wt inS left right : ℕ → ℕ} {inI : ℕ → ℕ → ℕ}
+    (hends : ∀ j, ends j = s(lv j, rv j)) (hleft : ∀ j : Fin m, left j = lv j)
+    (hright : ∀ j : Fin m, right j = rv j) (hS : ∀ j : Fin m, inS j ≠ 0 ↔ j ∈ S)
+    (hw : Function.Injective fun j : Fin m => wt j) (hwt : ∀ j : Fin m, wt j < top)
+    (hloop : ∀ e ∈ S, ¬(ends e).IsDiag) (hpar : Set.InjOn ends S) (hR0 : 2 * m ≤ 2 ^ R0)
+    (hI : ∀ k < j, ∀ e : Fin m, inI k e ≠ 0 ↔
+      e ∈ between (report ends (fun j : Fin m => wt j) S lengthTest) (reach i k)
+        (reach i (k + 1)))
+    (e : Fin m) :
+    let a := run m top wt (fun d => inS (d / 2)) (ForestLabels.nxt m R0 left right inS) R0 inI i j
+    e ∈ output (fun j : Fin m => wt j) (lists ends (fun j : Fin m => wt j) S lengthTest
+        (report ends (fun j : Fin m => wt j) S lengthTest) i j) ↔
+      (a.pres' (2 * e) ≠ 0 ∧ wt e < a.nthr (2 * e)) ∨
+        (a.pres' (2 * e + 1) ≠ 0 ∧ wt e < a.nthr (2 * e + 1)) :=
+  (encodes_run hends hw hwt hpar hR0 (encodes_initial hR0 hends hleft hright hS hloop)
+    hI).mem_output (hwt e)
 
 end PhaseTables
