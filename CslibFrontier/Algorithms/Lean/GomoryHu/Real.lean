@@ -15,8 +15,9 @@ import CslibFrontier.Algorithms.Lean.GomoryHu.OddCut
 # Gomory–Hu trees of weighted undirected graphs with real capacities
 
 This module specializes the abstract Gomory-Hu theory to graphs with capacities in a linearly
-ordered field, proving cut-equivalence and flow-equivalence. On a nonempty even vertex set,
-a minimum odd fundamental cut also tests the odd-cut inequalities for perfect matching.
+ordered field, proving cut-equivalence and flow-equivalence. The odd-cut result works with
+linearly ordered cancellative additive commutative monoids with one. On a nonempty even vertex
+set, a minimum odd fundamental cut tests the odd-cut inequalities for perfect matching.
 
 ## Main results
 
@@ -73,17 +74,33 @@ theorem exists_isGomoryHuTree_cutWeight_of_symm [Nonempty V] {W : V → V → K}
 
 open Cslib.ForMathlib.SimpleGraph (edgeSide)
 
-/-- On a nonempty even vertex set with symmetric nonnegative weights, there is a Gomory–Hu tree
-with an odd fundamental side of minimum weight among all odd cuts. The odd-cut inequality for
-perfect matching fails on this side exactly when it fails on some odd cut. -/
-theorem exists_min_odd_cutWeight_edgeSide [Nonempty V] {W : V → V → K}
-    (hWs : ∀ u v, W u v = W v u) (hWn : ∀ u v, 0 ≤ W u v) (hV : Even (Fintype.card V)) :
+/-- On a nonempty even vertex set with symmetric weights nonnegative off the diagonal, there
+is a Gomory–Hu tree with an odd fundamental side of minimum weight among all odd cuts.
+The odd-cut inequality for perfect matching fails on this side exactly when it fails on some
+odd cut. -/
+theorem exists_min_odd_cutWeight_edgeSide [Nonempty V] {M : Type*} [AddCommMonoid M]
+    [LinearOrder M] [IsOrderedCancelAddMonoid M] [One M] {W : V → V → M}
+    (hWs : ∀ u v, W u v = W v u) (hWn : ∀ u v, u ≠ v → 0 ≤ W u v)
+    (hV : Even (Fintype.card V)) :
     ∃ (T : SimpleGraph V) (d : T.Dart), IsGomoryHuTree (cutWeight W) T ∧
       Odd (edgeSide T d.fst d.snd).card ∧
       (∀ X : Finset V, Odd X.card → cutWeight W (edgeSide T d.fst d.snd) ≤ cutWeight W X) ∧
       (cutWeight W (edgeSide T d.fst d.snd) < 1 ↔
         ∃ X : Finset V, Odd X.card ∧ cutWeight W X < 1) := by
-  obtain ⟨T, hT⟩ := exists_isGomoryHuTree_cutWeight_of_symm hWs hWn
+  let W₀ (u v : V) : M := if u = v then 0 else W u v
+  have hnonneg (u v : V) : 0 ≤ W₀ u v := by
+    by_cases h : u = v
+    · simp [W₀, h]
+    · simpa only [W₀, ite_eq_right h] using hWn u v h
+  have hcut : cutWeight W₀ = cutWeight W := by
+    funext X
+    unfold cutWeight
+    refine Finset.sum_congr rfl fun u hu => Finset.sum_congr rfl fun v hv => ?_
+    have huv : u ≠ v := fun h => (Finset.mem_sdiff.mp hv).2 (h ▸ hu)
+    simp [W₀, huv]
+  have hsub : Submodular.IsSubmodular (cutWeight W) :=
+    hcut ▸ isSubmodular_cutWeight_of_nonneg W₀ hnonneg
+  obtain ⟨T, hT⟩ := exists_isGomoryHuTree (cutWeight_compl_of_symm hWs) hsub
   obtain ⟨d, hodd, hmin⟩ := hT.exists_min_odd_edgeSide (U := Finset.univ) hV Finset.univ_nonempty
   simp only [Finset.inter_univ] at hodd hmin
   exact ⟨T, d, hT, hodd, hmin, fun h => ⟨_, hodd, h⟩,

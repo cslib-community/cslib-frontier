@@ -109,22 +109,31 @@ open Cslib.ForMathlib.SimpleGraph (edgeSide)
 example (X : Finset (Fin 2)) : ¬ Odd (X ∩ (∅ : Finset (Fin 2))).card := by
   simp
 
--- With two terminals the returned side is a singleton. Weight exactly one passes separation.
-example : ∃ (T : SimpleGraph (Fin 2)) (d : T.Dart) (u : Fin 2),
-    edgeSide T d.fst d.snd = {u} ∧
-    cutWeight (fun _ _ => (1 : ℝ)) (edgeSide T d.fst d.snd) = 1 ∧
-    ¬ ∃ X : Finset (Fin 2), Odd X.card ∧ cutWeight (fun _ _ => (1 : ℝ)) X < 1 := by
-  obtain ⟨T, d, _, hodd, _, hsep⟩ := exists_min_odd_cutWeight_edgeSide
-    (V := Fin 2) (W := fun _ _ => (1 : ℝ)) (fun _ _ => rfl) (fun _ _ => zero_le_one) (by decide)
+private def negativeDiagonalWeights (u v : Fin 2) : ℤ :=
+  if u = v then -1 else 1
+
+-- A negative diagonal leaves the singleton cut saturated at one over integer weights.
+example : (∀ u, negativeDiagonalWeights u u < 0) ∧
+    ∃ (T : SimpleGraph (Fin 2)) (d : T.Dart) (u : Fin 2),
+      edgeSide T d.fst d.snd = {u} ∧
+      cutWeight negativeDiagonalWeights (edgeSide T d.fst d.snd) = 1 ∧
+      ¬ ∃ X : Finset (Fin 2), Odd X.card ∧ cutWeight negativeDiagonalWeights X < 1 := by
+  refine ⟨fun u => by simp [negativeDiagonalWeights], ?_⟩
+  have hsymm (u v : Fin 2) : negativeDiagonalWeights u v = negativeDiagonalWeights v u := by
+    simp only [negativeDiagonalWeights, eq_comm (a := v) (b := u)]
+  have hnonneg (u v : Fin 2) (huv : u ≠ v) : 0 ≤ negativeDiagonalWeights u v := by
+    simp [negativeDiagonalWeights, huv]
+  obtain ⟨T, d, _, hodd, _, hsep⟩ :=
+    exists_min_odd_cutWeight_edgeSide hsymm hnonneg (by decide)
   have hcard : (edgeSide T d.fst d.snd).card = 1 := by
     have hle := Finset.card_le_univ (edgeSide T d.fst d.snd)
     rw [Fintype.card_fin] at hle
     obtain ⟨k, hk⟩ := hodd
     omega
   obtain ⟨u, hu⟩ := Finset.card_eq_one.mp hcard
-  have hweight : cutWeight (fun _ _ => (1 : ℝ)) (edgeSide T d.fst d.snd) = 1 := by
+  have hweight : cutWeight negativeDiagonalWeights (edgeSide T d.fst d.snd) = 1 := by
     rw [hu]
-    norm_num [cutWeight, Finset.card_sdiff, Fintype.card_fin]
+    fin_cases u <;> decide
   exact ⟨T, d, u, hu, hweight, fun h => (hsep.mpr h).ne hweight⟩
 
 private noncomputable def twoTriangleWeights (u v : Fin 6) : ℝ :=
@@ -146,7 +155,7 @@ example : (∀ u, ∑ v, twoTriangleWeights u v = 1) ∧
     unfold twoTriangleWeights
     split <;> norm_num
   obtain ⟨T, d, hT, hodd, _, hsep⟩ :=
-    exists_min_odd_cutWeight_edgeSide hsymm hnonneg (by decide)
+    exists_min_odd_cutWeight_edgeSide hsymm (fun u v _ => hnonneg u v) (by decide)
   let X : Finset (Fin 6) := {0, 1, 2}
   have hzero : cutWeight twoTriangleWeights X = 0 := by
     unfold cutWeight
