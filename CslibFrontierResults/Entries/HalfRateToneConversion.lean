@@ -41,6 +41,12 @@ register_result "half-rate-tone-conversion" where
     Cslib.HalfRate.ncard_hasFrequency,
     Cslib.HalfRate.le_toneHarmonicCount
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked the \
+    tables, the misprint, the registered statements and the entry at commit 30ecaeaeb419 against \
+    the printed pages of both standards, and recomputed the numbers. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23730#issuecomment-8140211447"
   scope := "The tables are Table 9 and Annex J of the half-rate standard, with one correction: \
     for the single tones 65 to 76 the factor of the fundamental frequency is 5.2083 and not the \
     printed 5.2803, which does not fit the tones. The standards do not state the results. The \
