@@ -118,24 +118,13 @@ matchings with exactly `k` edges. -/
 theorem matchingPolytope_cardinality_eq_convexHull (G : L × R → Bool) (k : ℕ) :
     {x | x ∈ matchingPolytope G ∧ (∑ i, ∑ j, x i j) = (k : ℝ)} =
       convexHull ℝ (matchingIndicator '' {M | IsMatching G M ∧ M.card = k}) := by
-  have hconv : Convex ℝ (matchingPolytope G) := by
-    rw [matchingPolytope_eq_convexHull]
-    exact convex_convexHull ℝ _
-  let total : (L → R → ℝ) →ₗ[ℝ] ℝ :=
-    ∑ i : L, ∑ j : R, (LinearMap.proj (φ := fun _ : R => ℝ) j).comp
-      (LinearMap.proj (φ := fun _ : L => R → ℝ) i)
-  have htotal (x : L → R → ℝ) : total x = ∑ i, ∑ j, x i j := by
-    simp only [total, LinearMap.sum_apply, LinearMap.comp_apply, LinearMap.proj_apply]
+  let total : Matrix L R ℝ →ₗ[ℝ] ℝ :=
+    { toFun := fun x => ∑ i, ∑ j, x i j
+      map_add' := fun x y => by simp only [Matrix.add_apply, sum_add_distrib]
+      map_smul' := fun a x => by
+        simp only [Matrix.smul_apply, RingHom.id_apply, smul_eq_mul, mul_sum] }
   have hslice : Convex ℝ {x | x ∈ matchingPolytope G ∧ (∑ i, ∑ j, x i j) = (k : ℝ)} := by
-    have hlevel : ((total : Matrix L R ℝ →ₗ[ℝ] ℝ) ⁻¹' {(k : ℝ)}) =
-        {x : Matrix L R ℝ | (∑ i, ∑ j, x i j) = (k : ℝ)} := by
-      ext x
-      change (total x = (k : ℝ)) ↔ (∑ i, ∑ j, x i j) = (k : ℝ)
-      rw [htotal]
-    change Convex ℝ (matchingPolytope G ∩ {x : Matrix L R ℝ | (∑ i, ∑ j, x i j) = (k : ℝ)})
-    rw [← hlevel]
-    exact hconv.inter ((convex_singleton (𝕜 := ℝ) (k : ℝ)).linear_preimage
-      (total : Matrix L R ℝ →ₗ[ℝ] ℝ))
+    exact (convex_matchingPolytope G).inter (convex_hyperplane total.isLinear (k : ℝ))
   refine Set.Subset.antisymm ?_ (convexHull_min ?_ hslice)
   · rintro x ⟨hx, hk⟩
     have hle : k ≤ Fintype.card L := by
@@ -188,5 +177,12 @@ private example : (Matrix.of fun i j : Fin 2 => if i = j then (1 / 2 : ℝ) else
       IsMatching (fun _ : Fin 2 × Fin 2 => true) M ∧ M.card = 1}) := by
   rw [← matchingPolytope_cardinality_eq_convexHull]
   norm_num [matchingPolytope, Fin.sum_univ_two, Fin.forall_fin_two]
+
+-- Saturated left rows exercise the case with no dummy vertices.
+private example : (Matrix.of fun _ _ => (1 / 2 : ℝ)) ∈
+    convexHull ℝ (matchingIndicator '' {M |
+      IsMatching (fun _ : Fin 2 × Fin 2 => true) M ∧ M.card = 2}) := by
+  rw [← matchingPolytope_cardinality_eq_convexHull]
+  norm_num [matchingPolytope, Fin.sum_univ_two]
 
 end Cslib.Algorithms.Lean.MaxFlow
