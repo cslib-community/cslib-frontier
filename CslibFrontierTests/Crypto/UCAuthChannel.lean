@@ -9,8 +9,8 @@ module
 
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.ExecCut
-import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Invariant
-import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Realize
+import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.ExecCut
+import CslibFrontier.Crypto.Protocols.UC.PPT.LinearReplyComposition
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -44,10 +44,11 @@ Strict `module`-mode client exercising `UCAuthChannel` (`Defs.lean`, `Handlers.l
   `authChannelSource_eligible_dummy`, backed transitively by `isPPT_authChannelSim` and
   `isPPT_compSim_authChannelSim`) across all four static corruption sets `∅`, `{0}`, `{1}`, and
   `{0, 1}`;
-* `Computational.Profile.execCut` target hardening (`ExecCut.lean`, `#10521`): every public profile,
-  request-cost bound, `ProtocolCap`/`ExecCap` theorem (including minimal `D.msg`-only and
-  unbounded-length-domain calls), closed `IsPPT` ideal/real output laws (including on a non-steady
-  stateful `AdversaryRequestCostBounded` adversary `saveWireAdv` separated from
+* `Computational.Profile.execCut` target hardening (`UCAuthChannel/ExecCut.lean` and
+  `Functionality/Channel/ExecCut.lean`, `#10521`): every public profile, request-cost bound,
+  `ProtocolCap`/`ExecCap` theorem (including minimal `D.msg`-only and unbounded-length-domain
+  calls), closed `IsPPT` ideal/real output laws (including on a non-steady stateful
+  `AdversaryRequestCostBounded` adversary `saveWireAdv` separated from
   `SteadyAdversaryAdmissible`), asymptotic and concrete (`PPTEnvBudget` and `RuntimeBudget`) dummy
   and admissible witnesses into `authChannelExecCutTarget`, and the echo-doubling separation between
   uncapped `authChannelSource`/`authChannelTarget` and hardened
@@ -1177,8 +1178,7 @@ example (C : Finset (Fin 2)) :
   have hTest : (authChannelExecCutSource bitsPort).Tests authPartyPort bitsPort
       saveWireAdv C onePingEnv := ⟨onePingEnv_isPPT, onePingEnv_cost⟩
   exact ⟨adversaryRequestCostBounded_authChannelSim DmsgOnly hmsg,
-    adversaryRequestCostBounded_compSim_authChannelSim DmsgOnly hmsg bitsPort
-      saveWireAdv_costBounded,
+    (adversaryRequestCostBounded_authChannelSim DmsgOnly hmsg).compSim saveWireAdv_costBounded,
     protocolCap_fauth_of_length hmsg (doubleAdv authIdealQ authIdealR) C iterEchoEnv,
     protocolCap_fauth_of_cost hall bitsPort (doubleAdv_steady _).requestCostBounded C onePingEnv
       onePingEnv_cost,
