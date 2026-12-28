@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.OT.CorrelatedOT.Basic
-import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Silent-Compatible Transcript-Emitting `F_COT` Realization Interface
@@ -309,7 +310,7 @@ theorem idealCOTRealization_corruptReceiverAdvantage_eq_zero (R : Type) [AddComm
 
 end
 
-/-! ### Non-vacuity and zero-advantage witnesses -/
+/-! ### Non-vacuity, zero-advantage, and negative witnesses -/
 
 -- Ideal realization zero-advantage witness at `R = BitString 4, k = 2` for both corruptions.
 private example (expS : COTSenderOutcome (BitString 4) 2 Unit → ProbComp Bool)
@@ -326,5 +327,51 @@ private example (expR : COTReceiverOutcome (BitString 4) 0 Unit → ProbComp Boo
     fcotCorruptReceiverAdvantage (idealCOTRealization (BitString 4) 0)
       (idealCOTReceiverSim (BitString 4) 0) expR = 0 :=
   idealCOTRealization_corruptReceiverAdvantage_eq_zero (BitString 4) 0 expR
+
+-- Negative witness: leaking `corr.choice 0` in `senderTranscript` incurs exact advantage `1 / 2`
+-- over `R = BitString 1, k = 1` against every corrupted-sender simulator `simS`.
+private example (simS : BitString 1 → ProbComp (COTSenderSimOut (BitString 1) 1 Bool)) :
+    let leaky : COTRealization (BitString 1) 1 Bool Unit :=
+      ⟨do let corr ← cotIdealComp (BitString 1) 1; return ⟨corr, corr.choice 0, ()⟩⟩
+    let dist : COTSenderOutcome (BitString 1) 1 Bool → ProbComp Bool :=
+      fun out => pure (decide (out.senderTranscript = out.corr.choice 0))
+    fcotCorruptSenderAdvantage leaky simS dist = 1 / 2 := by
+  dsimp only [fcotCorruptSenderAdvantage, fcotCorruptSenderIdeal]
+  simp only [cotSample, pmf_norm, decide_true, PMF.bind_const, ProbComp.eval_uniform]
+  rw [Game.advantage_pure_true_left, Game.failProbability_eq]
+  have hsucc : Game.succProbability
+      ((PMF.uniformOfFintype (BitString 1)).bind fun delta =>
+        (ProbComp.eval (simS delta)).bind fun out =>
+          (PMF.uniformOfFintype (Fin 1 → Bool)).bind fun choice =>
+            PMF.pure (decide (out.transcript = choice 0))) = 1 / 2 := by
+    refine Game.succProbability_bind_eq_of_support _ fun _ _ =>
+      Game.succProbability_bind_eq_of_support _ fun out _ => ?_
+    rw [Game.succProbability_eq_iff_apply_true_eq]
+    have heq (c : Fin 1 → Bool) : (out.transcript = c 0) ↔ (fun _ => out.transcript) = c := by
+      simp [funext_iff, Fin.forall_fin_one]
+    simp [heq, one_div]
+  rw [hsucc]
+  exact tsub_eq_of_eq_add (by norm_num)
+
+-- Negative witness: leaking `corr.delta` in `receiverTranscript` incurs exact advantage `1 / 2`
+-- over `R = BitString 1, k = 1` against every corrupted-receiver simulator `simR`.
+private example (simR : ProbComp (COTReceiverSimOut (BitString 1) 1 (BitString 1))) :
+    let leaky : COTRealization (BitString 1) 1 Unit (BitString 1) :=
+      ⟨do let corr ← cotIdealComp (BitString 1) 1; return ⟨corr, (), corr.delta⟩⟩
+    let dist : COTReceiverOutcome (BitString 1) 1 (BitString 1) → ProbComp Bool :=
+      fun out => pure (decide (out.receiverTranscript = out.corr.delta))
+    fcotCorruptReceiverAdvantage leaky simR dist = 1 / 2 := by
+  dsimp only [fcotCorruptReceiverAdvantage, fcotCorruptReceiverIdeal]
+  simp only [pmf_norm, decide_true, PMF.bind_const, ProbComp.eval_uniform]
+  rw [Game.advantage_pure_true_left, Game.failProbability_eq]
+  have hsucc : Game.succProbability
+      ((ProbComp.eval simR).bind fun out =>
+        (PMF.uniformOfFintype (BitString 1)).bind fun delta =>
+          PMF.pure (decide (out.transcript = delta))) = 1 / 2 := by
+    refine Game.succProbability_bind_eq_of_support _ fun out _ => ?_
+    rw [Game.succProbability_eq_iff_apply_true_eq]
+    simp [one_div]
+  rw [hsucc]
+  exact tsub_eq_of_eq_add (by norm_num)
 
 end Cslib.Crypto.Protocols.OT

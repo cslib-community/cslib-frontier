@@ -8,13 +8,19 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.MPC.Basic
 public import CslibFrontier.Crypto.Protocols.MPC.TwoParty
 public import CslibFrontier.Crypto.Protocols.OT.CorrelatedOT.Basic
 public import CslibFrontier.Crypto.Protocols.OT.CorrelatedOT.Realization
+import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
+import CslibFrontier.Computability.Probabilistic.Sampling.BitString
 import CslibFrontier.Crypto.Game.PiHybrid
+import CslibFrontier.Crypto.Protocols.MPC.Advantage
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.DeriveFintype
 
@@ -53,7 +59,7 @@ Over `BitString κ` (characteristic 2), `-x = x`, recovering the standard XOR de
 * `Cslib.Crypto.Protocols.OT.cotDerandomizeSender`,
   `Cslib.Crypto.Protocols.OT.cotDerandomizeReceiver`: involutive choice-bit derandomization maps
   over arbitrary `[AddCommGroup R]`.
-* `Cslib.Crypto.Protocols.OT.TwoBatchCOTOp`, `Cslib.Crypto.Protocols.OT.twoBatchSwapParties`,
+* `Cslib.Crypto.Protocols.OT.TwoBatchCOTOp`,
   `Cslib.Crypto.Protocols.OT.twoBatchReversedCOTSpec`,
   `Cslib.Crypto.Protocols.OT.twoBatchReversedCOTWorld`: two-batch reversed-role `F_COT` oracle
   specification and ideal memoryless world.
@@ -74,6 +80,15 @@ Over `BitString κ` (characteristic 2), `-x = x`, recovering the standard XOR de
   `Cslib.Crypto.Protocols.OT.twoBatchP1LeftDist`,
   `Cslib.Crypto.Protocols.OT.twoBatchP1RightDist`: two-batch realization experiments and explicit
   single-batch reduction distinguishers.
+* `Cslib.Crypto.Protocols.OT.encCOTRealizationOut`,
+  `Cslib.Crypto.Protocols.OT.encCOTSenderOutcome`,
+  `Cslib.Crypto.Protocols.OT.encCOTReceiverOutcome`,
+  `Cslib.Crypto.Protocols.OT.encCOTSenderSimOut`,
+  `Cslib.Crypto.Protocols.OT.encCOTReceiverSimOut`,
+  `Cslib.Crypto.Protocols.OT.encTwoBatchReversedP0View`,
+  `Cslib.Crypto.Protocols.OT.encTwoBatchReversedP1View`: framed `enc_structure` record encodings
+  for COT realization outcomes, simulator outputs, and two-batch views (kept here so
+  `CorrelatedOT.Realization` stays free of Turing-machine encoding imports).
 
 ## Main results
 
@@ -86,6 +101,11 @@ Over `BitString κ` (characteristic 2), `-x = x`, recovering the standard XOR de
 * `Cslib.Crypto.Protocols.OT.twoBatchReversedCOT_realization_corruptP0_le`,
   `Cslib.Crypto.Protocols.OT.twoBatchReversedCOT_realization_corruptP1_le`: concrete additive
   two-batch reversed-role realization hybrid bounds for corrupted P0 and corrupted P1.
+* `Cslib.Crypto.Protocols.OT.isPPTOn_twoBatchP0LeftDist`,
+  `Cslib.Crypto.Protocols.OT.isPPTOn_twoBatchP0RightDist`,
+  `Cslib.Crypto.Protocols.OT.isPPTOn_twoBatchP1LeftDist`,
+  `Cslib.Crypto.Protocols.OT.isPPTOn_twoBatchP1RightDist`: direct strict-PPT efficiency
+  certificates for the four single-batch reduction distinguishers.
 
 ## References
 
@@ -104,10 +124,10 @@ public section
 /-! ### Single-batch choice-bit derandomization over `[AddCommGroup R]` -/
 
 /-- Sender-side choice-bit derandomization: given shared offset `delta`, random `0`-pad vector
-`zeroPad`, and receiver correction bits `corrBit`, produces adjusted `0`-pads preserving the same
-shared offset `delta` over any `[AddCommGroup R]`. Over `BitString κ` (characteristic 2), this
+`zeroPad`, and receiver correction bits `corrBit`, produces adjusted `0`-pads (preserving the same
+shared offset `delta` when `R` is an `AddCommGroup`). Over `BitString κ` (characteristic 2), this
 reduces to `zeroPad j + (if corrBit j then delta else 0)`. -/
-@[expose] def cotDerandomizeSender {R : Type} [AddCommGroup R] {k : ℕ}
+@[expose] def cotDerandomizeSender {R : Type} [Add R] [Neg R] {k : ℕ}
     (delta : R) (zeroPad : Fin k → R) (corrBit : Fin k → Bool) : Fin k → R :=
   fun j => if corrBit j then -(zeroPad j + delta) else zeroPad j
 
@@ -167,13 +187,9 @@ inductive TwoBatchCOTOp where
   | batch1
   deriving DecidableEq, Fintype
 
-/-- Party-role swapping embedding on `Fin 2` (`0 ↦ 1`, `1 ↦ 0`), used to reverse sender/receiver
-roles in Batch 1. -/
-@[expose, reducible] def twoBatchSwapParties : Fin 2 ↪ Fin 2 := ⟨Fin.rev, Fin.rev_injective⟩
-
 /-- Two-batch `F_COT` multi-oracle specification: slot `0` is always COT sender (`COTSenderView`)
 and slot `1` is always COT receiver (`COTReceiverView`); role reversal in Batch 1 is expressed by
-invoking `.oracle .batch1 twoBatchSwapParties`. -/
+invoking `.oracle .batch1 ⟨Fin.rev, Fin.rev_injective⟩`. -/
 @[expose, reducible] def twoBatchReversedCOTSpec (R : Type) (k₀ k₁ : ℕ) : MultiOracleSpec where
   Op := TwoBatchCOTOp
   arity _ := 2
@@ -212,12 +228,12 @@ structure TwoBatchP1Out (R : Type) (k₀ k₁ : ℕ) where
   deriving DecidableEq, Fintype
 
 /-- Communication schedule of `twoBatchReversedCOTClient R k₀ k₁`: Batch-0 `F_COT` (P0 sender,
-P1 receiver), Batch-1 `F_COT` (P1 sender, P0 receiver via `twoBatchSwapParties`), Batch-0 choice
-correction `1 → 0`, and Batch-1 choice correction `0 → 1`. -/
+P1 receiver), Batch-1 `F_COT` (P1 sender, P0 receiver via `⟨Fin.rev, Fin.rev_injective⟩`), Batch-0
+choice correction `1 → 0`, and Batch-1 choice correction `0 → 1`. -/
 @[expose, reducible] def twoBatchReversedCOTSchedule (R : Type) (k₀ k₁ : ℕ) :
     Schedule 2 (twoBatchReversedCOTSpec R k₀ k₁) :=
   [.oracle .batch0 (Function.Embedding.refl (Fin 2)),
-   .oracle .batch1 twoBatchSwapParties,
+   .oracle .batch1 ⟨Fin.rev, Fin.rev_injective⟩,
    .message 1 0 (Fin k₀ → Bool),
    .message 0 1 (Fin k₁ → Bool)]
 
@@ -225,7 +241,7 @@ correction `1 → 0`, and Batch-1 choice correction `0 → 1`. -/
 occupies receiver slot `1`). -/
 private def twoBatchSwapRecv0 {R : Type} {k₀ k₁ : ℕ} (rv₁ : COTReceiverView R k₁) :
     (Round.oracle (m := 2) (spec := twoBatchReversedCOTSpec R k₀ k₁)
-      .batch1 twoBatchSwapParties).Received 0 :=
+      .batch1 ⟨Fin.rev, Fin.rev_injective⟩).Received 0 :=
   fun s hs =>
     match s with
     | ⟨0, _⟩ => by cases hs
@@ -235,7 +251,7 @@ private def twoBatchSwapRecv0 {R : Type} {k₀ k₁ : ℕ} (rv₁ : COTReceiverV
 occupies sender slot `0`). -/
 private def twoBatchSwapRecv1 {R : Type} {k₀ k₁ : ℕ} (sv₁ : COTSenderView R k₁) :
     (Round.oracle (m := 2) (spec := twoBatchReversedCOTSpec R k₀ k₁)
-      .batch1 twoBatchSwapParties).Received 1 :=
+      .batch1 ⟨Fin.rev, Fin.rev_injective⟩).Received 1 :=
   fun s hs =>
     match s with
     | ⟨0, _⟩ => sv₁
@@ -613,15 +629,6 @@ private theorem realJoint_twoBatchReversedCOT_eq {R : Type} [AddCommGroup R] [Fi
   exact congrArg (PMF.bind (cotIdealDist R k₀)) (funext fun c₀ =>
     congrArg (fun f => PMF.map f (cotIdealDist R k₁)) (funext fun c₁ => h c₀ c₁))
 
-/-- Build a singleton-coalition view on `{p}` from party `p`'s view. -/
-private def twoBatchSingletonView {R : Type} {k₀ k₁ : ℕ} (p : Fin 2)
-    (v : PartyView (TwoPartyFamily (Fin k₁ → Bool) (Fin k₀ → Bool)) (fun _ => Unit)
-      (twoBatchReversedCOTSchedule R k₀ k₁) p) :
-    (i : ({p} : Finset (Fin 2))) →
-      PartyView (TwoPartyFamily (Fin k₁ → Bool) (Fin k₀ → Bool)) (fun _ => Unit)
-        (twoBatchReversedCOTSchedule R k₀ k₁) i :=
-  fun ⟨_, hi⟩ => (Finset.mem_singleton.mp hi).symm ▸ v
-
 /-- Empty-coalition perfect semi-honest privacy for `twoBatchReversedCOTClient R k₀ k₁`. -/
 private theorem twoBatchReversedCOT_private_empty (R : Type) [AddCommGroup R] [Fintype R]
     [Nonempty R] (k₀ k₁ : ℕ) :
@@ -656,11 +663,10 @@ private theorem twoBatchReversedCOT_private_p0 (R : Type) [AddCommGroup R] [Fint
   rw [eval_idealJoint,
     realJoint_twoBatchReversedCOT_eq x (singleBatchSenderJoint (x 1))
       (singleBatchReceiverJoint (x 0))
-      (fun s₀ r₁ => (twoBatchSingletonView 0
+      (fun s₀ r₁ => (singletonView
           (twoBatchReversedCOTView0 (x 0) s₀.senderView r₁.receiverView s₀.corrBit),
         twoPartyTuple ⟨s₀.senderOut, r₁.receiverOut⟩ ⟨s₀.receiverOut, r₁.senderOut⟩))
-      (fun _ _ => Prod.ext (funext fun ⟨i, hi⟩ => by
-        obtain rfl := Finset.mem_singleton.mp hi; rfl) rfl),
+      (fun _ _ => Prod.ext (by dsimp only; exact restrict_singleton 0 _) rfl),
     cotDerandomize_senderSim_law (x 1), cotDerandomize_receiverSim_law (x 0)]
   simp only [twoBatchReversedCOTFunctionality, twoBatchReversedCOTSim, hmem0, hmem1,
     dite_true, dite_false, pmf_norm, ProbComp.eval_uniform, Finset.restrict_def,
@@ -683,11 +689,10 @@ private theorem twoBatchReversedCOT_private_p1 (R : Type) [AddCommGroup R] [Fint
   rw [eval_idealJoint,
     realJoint_twoBatchReversedCOT_eq x (singleBatchReceiverJoint (x 1))
       (singleBatchSenderJoint (x 0))
-      (fun r₀ s₁ => (twoBatchSingletonView 1
+      (fun r₀ s₁ => (singletonView
           (twoBatchReversedCOTView1 (x 1) r₀.receiverView s₁.senderView s₁.corrBit),
         twoPartyTuple ⟨r₀.senderOut, s₁.receiverOut⟩ ⟨r₀.receiverOut, s₁.senderOut⟩))
-      (fun _ _ => Prod.ext (funext fun ⟨i, hi⟩ => by
-        obtain rfl := Finset.mem_singleton.mp hi; rfl) rfl),
+      (fun _ _ => Prod.ext (by dsimp only; exact restrict_singleton 1 _) rfl),
     cotDerandomize_receiverSim_law (x 1), cotDerandomize_senderSim_law (x 0)]
   simp only [twoBatchReversedCOTFunctionality, twoBatchReversedCOTSim, hmem0, hmem1,
     dite_true, dite_false, pmf_norm, ProbComp.eval_uniform, Finset.restrict_def,
@@ -886,6 +891,249 @@ theorem twoBatchReversedCOT_realization_corruptP1_le
         out₀.corr out₀.receiverTranscript out₁.corr out₁.senderTranscript)
       D
 
+/-! ### Record encodings and strict-PPT certificates for reduction distinguishers -/
+
+section ReductionEfficiency
+
+open Turing.MultiTapeTM
+
+section RecordEncodings
+
+variable {R TrS TrR TrS₀ TrR₀ TrS₁ TrR₁ : Type} {k k₀ k₁ : ℕ}
+
+/-- Framed tuple encoding `(corr, senderTranscript, receiverTranscript)` of
+`COTRealizationOut R k TrS TrR`. -/
+enc_structure encCOTRealizationOut (encCorr : COTCorrelation R k ↪ List Bool)
+    (encTrS : TrS ↪ List Bool) (encTrR : TrR ↪ List Bool) :
+    COTRealizationOut R k TrS TrR where
+  corr : encCorr,
+  senderTranscript : encTrS,
+  receiverTranscript : encTrR
+
+/-- Framed pair encoding `(corr, senderTranscript)` of `COTSenderOutcome R k TrS`. -/
+enc_structure encCOTSenderOutcome (encCorr : COTCorrelation R k ↪ List Bool)
+    (encTrS : TrS ↪ List Bool) : COTSenderOutcome R k TrS where
+  corr : encCorr,
+  senderTranscript : encTrS
+
+/-- Framed pair encoding `(corr, receiverTranscript)` of `COTReceiverOutcome R k TrR`. -/
+enc_structure encCOTReceiverOutcome (encCorr : COTCorrelation R k ↪ List Bool)
+    (encTrR : TrR ↪ List Bool) : COTReceiverOutcome R k TrR where
+  corr : encCorr,
+  receiverTranscript : encTrR
+
+/-- Framed pair encoding `(zeroPad, transcript)` of `COTSenderSimOut R k TrS`. -/
+enc_structure encCOTSenderSimOut (encZeroPad : (Fin k → R) ↪ List Bool)
+    (encTrS : TrS ↪ List Bool) : COTSenderSimOut R k TrS where
+  zeroPad : encZeroPad,
+  transcript : encTrS
+
+/-- Framed tuple encoding `(choice, chosenPad, transcript)` of `COTReceiverSimOut R k TrR`. -/
+enc_structure encCOTReceiverSimOut (encChoice : (Fin k → Bool) ↪ List Bool)
+    (encChosenPad : (Fin k → R) ↪ List Bool) (encTrR : TrR ↪ List Bool) :
+    COTReceiverSimOut R k TrR where
+  choice : encChoice,
+  chosenPad : encChosenPad,
+  transcript : encTrR
+
+/-- Framed tuple encoding `(corr₀, senderTranscript₀, corr₁, receiverTranscript₁)` of
+`TwoBatchReversedP0View R k₀ k₁ TrS₀ TrR₁`. -/
+enc_structure encTwoBatchReversedP0View (encCorr₀ : COTCorrelation R k₀ ↪ List Bool)
+    (encTrS₀ : TrS₀ ↪ List Bool) (encCorr₁ : COTCorrelation R k₁ ↪ List Bool)
+    (encTrR₁ : TrR₁ ↪ List Bool) : TwoBatchReversedP0View R k₀ k₁ TrS₀ TrR₁ where
+  corr₀ : encCorr₀,
+  senderTranscript₀ : encTrS₀,
+  corr₁ : encCorr₁,
+  receiverTranscript₁ : encTrR₁
+
+/-- Framed tuple encoding `(corr₀, receiverTranscript₀, corr₁, senderTranscript₁)` of
+`TwoBatchReversedP1View R k₀ k₁ TrR₀ TrS₁`. -/
+enc_structure encTwoBatchReversedP1View (encCorr₀ : COTCorrelation R k₀ ↪ List Bool)
+    (encTrR₀ : TrR₀ ↪ List Bool) (encCorr₁ : COTCorrelation R k₁ ↪ List Bool)
+    (encTrS₁ : TrS₁ ↪ List Bool) : TwoBatchReversedP1View R k₀ k₁ TrR₀ TrS₁ where
+  corr₀ : encCorr₀,
+  receiverTranscript₀ : encTrR₀,
+  corr₁ : encCorr₁,
+  senderTranscript₁ : encTrS₁
+
+end RecordEncodings
+
+/-- Strict-PPT certificate for `fcotCorruptSenderIdeal` whenever uniform sampling over `R` and the
+corrupted-sender simulator `simS` are strict PPT. -/
+private theorem isPPTOn_fcotCorruptSenderIdeal {γ R TrS : Type} [Add R] [Fintype R] [Nonempty R]
+    {k : ℕ} {encIn : γ ↪ List Bool} {encR : R ↪ List Bool}
+    {encZeroPad : (Fin k → R) ↪ List Bool} {encCorr : COTCorrelation R k ↪ List Bool}
+    {encTrS : TrS ↪ List Bool}
+    {simS : γ → R → ProbComp (COTSenderSimOut R k TrS)}
+    (hunifR : IsPPTOn encUnit encR (fun _ => ProbComp.uniform R))
+    (hsimS : IsPPTOn (encProd encIn encR) (encCOTSenderSimOut encZeroPad encTrS)
+      (fun p => simS p.1 p.2)) :
+    IsPPTOn encIn (encCOTSenderOutcome encCorr encTrS) fun a =>
+      fcotCorruptSenderIdeal R (simS a) := by
+  have hdelta : IsPPTOn encIn encR (fun _ => ProbComp.uniform R) :=
+    hunifR.preprocess (ComputableInPolyTime.const ())
+  have hchoice : IsPPTOn (encProd (encProd encIn encR) (encCOTSenderSimOut encZeroPad encTrS))
+      (encBitString k) (fun _ => ProbComp.uniform (Fin k → Bool)) :=
+    isPPTOn_iff_encoded.mpr (ComputableInPolyTime.const k).uniformBitString
+  have hsample : ComputableInPolyTime
+      (fun q : (R × (Fin k → R)) × BitString k =>
+        let ((delta, zeroPad), choice) := q; cotSample delta zeroPad choice)
+      (encProd (encProd encR encZeroPad) (encBitString k)) encCorr :=
+    ComputableInPolyTime.of_finite _
+  have harg : ComputableInPolyTime
+      (fun q : ((γ × R) × COTSenderSimOut R k TrS) × BitString k =>
+        let (((_, delta), out), choice) := q; ((delta, out.zeroPad), choice))
+      (encProd (encProd (encProd encIn encR) (encCOTSenderSimOut encZeroPad encTrS))
+        (encBitString k))
+      (encProd (encProd encR encZeroPad) (encBitString k)) := by polytime
+  have hmk : ComputableInPolyTime
+      (fun q : ((γ × R) × COTSenderSimOut R k TrS) × BitString k =>
+        let (((_, delta), out), choice) := q
+        COTSenderOutcome.mk (cotSample delta out.zeroPad choice) out.transcript)
+      (encProd (encProd (encProd encIn encR) (encCOTSenderSimOut encZeroPad encTrS))
+        (encBitString k))
+      (encCOTSenderOutcome encCorr encTrS) :=
+    encCOTSenderOutcome_mk_polyTime encCorr encTrS (hsample.comp harg) (by polytime)
+  exact hdelta.bind_pair (hsimS.bind_pair (hchoice.map_pair hmk))
+
+/-- Strict-PPT certificate for `fcotCorruptReceiverIdeal` whenever the corrupted-receiver simulator
+`simR` and uniform sampling over `R` are strict PPT. -/
+private theorem isPPTOn_fcotCorruptReceiverIdeal {γ R TrR : Type} [AddGroup R] [Fintype R]
+    [Nonempty R] {k : ℕ} {encIn : γ ↪ List Bool} {encR : R ↪ List Bool}
+    {encChoice : (Fin k → Bool) ↪ List Bool} {encChosenPad : (Fin k → R) ↪ List Bool}
+    {encCorr : COTCorrelation R k ↪ List Bool} {encTrR : TrR ↪ List Bool}
+    {simR : γ → ProbComp (COTReceiverSimOut R k TrR)}
+    (hunifR : IsPPTOn encUnit encR (fun _ => ProbComp.uniform R))
+    (hsimR : IsPPTOn encIn (encCOTReceiverSimOut encChoice encChosenPad encTrR) simR) :
+    IsPPTOn encIn (encCOTReceiverOutcome encCorr encTrR) fun a =>
+      fcotCorruptReceiverIdeal R (simR a) := by
+  have hdelta : IsPPTOn
+      (encProd encIn (encCOTReceiverSimOut encChoice encChosenPad encTrR))
+      encR (fun _ => ProbComp.uniform R) :=
+    hunifR.preprocess (ComputableInPolyTime.const ())
+  have hmkCorr : ComputableInPolyTime
+      (fun q : ((Fin k → Bool) × (Fin k → R)) × R =>
+        let ((choice, chosenPad), delta) := q
+        (⟨delta, fun j => chosenPad j - (if choice j then delta else 0), choice, chosenPad⟩ :
+          COTCorrelation R k))
+      (encProd (encProd encChoice encChosenPad) encR) encCorr :=
+    ComputableInPolyTime.of_finite _
+  have harg : ComputableInPolyTime
+      (fun q : (γ × COTReceiverSimOut R k TrR) × R =>
+        let ((_, out), delta) := q; ((out.choice, out.chosenPad), delta))
+      (encProd (encProd encIn (encCOTReceiverSimOut encChoice encChosenPad encTrR)) encR)
+      (encProd (encProd encChoice encChosenPad) encR) := by polytime
+  have hmk : ComputableInPolyTime
+      (fun q : (γ × COTReceiverSimOut R k TrR) × R =>
+        let ((_, out), delta) := q
+        COTReceiverOutcome.mk
+          ⟨delta, fun j => out.chosenPad j - (if out.choice j then delta else 0),
+            out.choice, out.chosenPad⟩
+          out.transcript)
+      (encProd (encProd encIn (encCOTReceiverSimOut encChoice encChosenPad encTrR)) encR)
+      (encCOTReceiverOutcome encCorr encTrR) :=
+    encCOTReceiverOutcome_mk_polyTime encCorr encTrR (hmkCorr.comp harg) (by polytime)
+  exact hsimR.bind_pair (hdelta.map_pair hmk)
+
+/-- Direct strict-PPT efficiency certificate for `twoBatchP0LeftDist`, parameterized over an
+arbitrary encoded context `γ` (matching `Cslib.Crypto.Game.isPPTOn_piSlotDistinguisher`). -/
+theorem isPPTOn_twoBatchP0LeftDist {γ R TrS₀ TrS₁ TrR₁ : Type} {k₀ k₁ : ℕ}
+    {encIn : γ ↪ List Bool}
+    {encCorr₀ : COTCorrelation R k₀ ↪ List Bool} {encCorr₁ : COTCorrelation R k₁ ↪ List Bool}
+    {encTrS₀ : TrS₀ ↪ List Bool} {encTrS₁ : TrS₁ ↪ List Bool} {encTrR₁ : TrR₁ ↪ List Bool}
+    {real₁ : γ → COTRealization R k₁ TrS₁ TrR₁}
+    {D : γ × TwoBatchReversedP0View R k₀ k₁ TrS₀ TrR₁ → ProbComp Bool}
+    {out₀ : γ → COTSenderOutcome R k₀ TrS₀}
+    (hreal₁ : IsPPTOn encIn (encCOTRealizationOut encCorr₁ encTrS₁ encTrR₁)
+      (fun a => (real₁ a).exec))
+    (hD : IsPPTOn
+      (encProd encIn (encTwoBatchReversedP0View encCorr₀ encTrS₀ encCorr₁ encTrR₁)) encBool D)
+    (hout₀ : ComputableInPolyTime out₀ encIn (encCOTSenderOutcome encCorr₀ encTrS₀)) :
+    IsPPTOn encIn encBool fun a =>
+      twoBatchP0LeftDist (real₁ a) (fun v => D (a, v)) (out₀ a) :=
+  hreal₁.bind_pair <| hD.preprocess <| .pair (.fst _ _)
+    (show ComputableInPolyTime (fun p : γ × COTRealizationOut R k₁ TrS₁ TrR₁ =>
+      TwoBatchReversedP0View.mk
+        (out₀ p.1).corr (out₀ p.1).senderTranscript p.2.corr p.2.receiverTranscript) _ _ by
+      polytime)
+
+/-- Direct strict-PPT efficiency certificate for `twoBatchP0RightDist`, parameterized over an
+arbitrary encoded context `γ` (matching `Cslib.Crypto.Game.isPPTOn_piSlotDistinguisher`).
+
+Because fair-coin clocked machines emit dyadic probabilities, `hunifR` holds precisely for finite
+types `R` of power-of-two cardinality (for example `BitString κ`). -/
+theorem isPPTOn_twoBatchP0RightDist {γ R TrS₀ TrR₁ : Type} [Add R] [Fintype R] [Nonempty R]
+    {k₀ k₁ : ℕ} {encIn : γ ↪ List Bool} {encR : R ↪ List Bool}
+    {encZeroPad₀ : (Fin k₀ → R) ↪ List Bool}
+    {encCorr₀ : COTCorrelation R k₀ ↪ List Bool} {encCorr₁ : COTCorrelation R k₁ ↪ List Bool}
+    {encTrS₀ : TrS₀ ↪ List Bool} {encTrR₁ : TrR₁ ↪ List Bool}
+    {simS₀ : γ → R → ProbComp (COTSenderSimOut R k₀ TrS₀)}
+    {D : γ × TwoBatchReversedP0View R k₀ k₁ TrS₀ TrR₁ → ProbComp Bool}
+    {out₁ : γ → COTReceiverOutcome R k₁ TrR₁}
+    (hunifR : IsPPTOn encUnit encR (fun _ => ProbComp.uniform R))
+    (hsimS₀ : IsPPTOn (encProd encIn encR) (encCOTSenderSimOut encZeroPad₀ encTrS₀)
+      (fun p => simS₀ p.1 p.2))
+    (hD : IsPPTOn
+      (encProd encIn (encTwoBatchReversedP0View encCorr₀ encTrS₀ encCorr₁ encTrR₁)) encBool D)
+    (hout₁ : ComputableInPolyTime out₁ encIn (encCOTReceiverOutcome encCorr₁ encTrR₁)) :
+    IsPPTOn encIn encBool fun a =>
+      twoBatchP0RightDist (simS₀ a) (fun v => D (a, v)) (out₁ a) :=
+  (isPPTOn_fcotCorruptSenderIdeal hunifR hsimS₀).bind_pair <| hD.preprocess <| .pair (.fst _ _)
+    (show ComputableInPolyTime (fun p : γ × COTSenderOutcome R k₀ TrS₀ =>
+      TwoBatchReversedP0View.mk
+        p.2.corr p.2.senderTranscript (out₁ p.1).corr (out₁ p.1).receiverTranscript) _ _ by
+      polytime)
+
+/-- Direct strict-PPT efficiency certificate for `twoBatchP1LeftDist`, parameterized over an
+arbitrary encoded context `γ` (matching `Cslib.Crypto.Game.isPPTOn_piSlotDistinguisher`). -/
+theorem isPPTOn_twoBatchP1LeftDist {γ R TrR₀ TrS₁ TrR₁ : Type} {k₀ k₁ : ℕ}
+    {encIn : γ ↪ List Bool}
+    {encCorr₀ : COTCorrelation R k₀ ↪ List Bool} {encCorr₁ : COTCorrelation R k₁ ↪ List Bool}
+    {encTrR₀ : TrR₀ ↪ List Bool} {encTrS₁ : TrS₁ ↪ List Bool} {encTrR₁ : TrR₁ ↪ List Bool}
+    {real₁ : γ → COTRealization R k₁ TrS₁ TrR₁}
+    {D : γ × TwoBatchReversedP1View R k₀ k₁ TrR₀ TrS₁ → ProbComp Bool}
+    {out₀ : γ → COTReceiverOutcome R k₀ TrR₀}
+    (hreal₁ : IsPPTOn encIn (encCOTRealizationOut encCorr₁ encTrS₁ encTrR₁)
+      (fun a => (real₁ a).exec))
+    (hD : IsPPTOn
+      (encProd encIn (encTwoBatchReversedP1View encCorr₀ encTrR₀ encCorr₁ encTrS₁)) encBool D)
+    (hout₀ : ComputableInPolyTime out₀ encIn (encCOTReceiverOutcome encCorr₀ encTrR₀)) :
+    IsPPTOn encIn encBool fun a =>
+      twoBatchP1LeftDist (real₁ a) (fun v => D (a, v)) (out₀ a) :=
+  hreal₁.bind_pair <| hD.preprocess <| .pair (.fst _ _)
+    (show ComputableInPolyTime (fun p : γ × COTRealizationOut R k₁ TrS₁ TrR₁ =>
+      TwoBatchReversedP1View.mk
+        (out₀ p.1).corr (out₀ p.1).receiverTranscript p.2.corr p.2.senderTranscript) _ _ by
+      polytime)
+
+/-- Direct strict-PPT efficiency certificate for `twoBatchP1RightDist`, parameterized over an
+arbitrary encoded context `γ` (matching `Cslib.Crypto.Game.isPPTOn_piSlotDistinguisher`).
+
+Because fair-coin clocked machines emit dyadic probabilities, `hunifR` holds precisely for finite
+types `R` of power-of-two cardinality (for example `BitString κ`). -/
+theorem isPPTOn_twoBatchP1RightDist {γ R TrR₀ TrS₁ : Type} [AddGroup R] [Fintype R] [Nonempty R]
+    {k₀ k₁ : ℕ} {encIn : γ ↪ List Bool} {encR : R ↪ List Bool}
+    {encChoice₀ : (Fin k₀ → Bool) ↪ List Bool} {encChosenPad₀ : (Fin k₀ → R) ↪ List Bool}
+    {encCorr₀ : COTCorrelation R k₀ ↪ List Bool} {encCorr₁ : COTCorrelation R k₁ ↪ List Bool}
+    {encTrR₀ : TrR₀ ↪ List Bool} {encTrS₁ : TrS₁ ↪ List Bool}
+    {simR₀ : γ → ProbComp (COTReceiverSimOut R k₀ TrR₀)}
+    {D : γ × TwoBatchReversedP1View R k₀ k₁ TrR₀ TrS₁ → ProbComp Bool}
+    {out₁ : γ → COTSenderOutcome R k₁ TrS₁}
+    (hunifR : IsPPTOn encUnit encR (fun _ => ProbComp.uniform R))
+    (hsimR₀ : IsPPTOn encIn (encCOTReceiverSimOut encChoice₀ encChosenPad₀ encTrR₀) simR₀)
+    (hD : IsPPTOn
+      (encProd encIn (encTwoBatchReversedP1View encCorr₀ encTrR₀ encCorr₁ encTrS₁)) encBool D)
+    (hout₁ : ComputableInPolyTime out₁ encIn (encCOTSenderOutcome encCorr₁ encTrS₁)) :
+    IsPPTOn encIn encBool fun a =>
+      twoBatchP1RightDist (simR₀ a) (fun v => D (a, v)) (out₁ a) :=
+  (isPPTOn_fcotCorruptReceiverIdeal hunifR hsimR₀).bind_pair <| hD.preprocess <| .pair (.fst _ _)
+    (show ComputableInPolyTime (fun p : γ × COTReceiverOutcome R k₀ TrR₀ =>
+      TwoBatchReversedP1View.mk
+        p.2.corr p.2.receiverTranscript (out₁ p.1).corr (out₁ p.1).senderTranscript) _ _ by
+      polytime)
+
+end ReductionEfficiency
+
 end
 
 /-! ### Non-vacuity and boundary witnesses -/
@@ -935,5 +1183,66 @@ private example :
     let t' := cotDerandomizeReceiver c.chosenPad d
     t' 0 = q' 0 ∧ t' 1 = q' 1 + delta ∧ cotDerandomizeSender delta q' d = zeroPad := by
   decide
+
+-- Non-vacuity witness for all four strict-PPT reduction certificates over the dyadic group
+-- `R = BitString 4` (`k₀ = 2, k₁ = 3`) with a scaling unary context `ℕ` and exact uniform `R`.
+open Turing.MultiTapeTM in
+private example :
+    let eC0 := encFinite (COTCorrelation (BitString 4) 2)
+    let eC1 := encFinite (COTCorrelation (BitString 4) 3)
+    let eU := encUnit
+    let eN := encUnary
+    let real₁ : COTRealization (BitString 4) 3 Unit Unit :=
+      ⟨pure ⟨cotSample 0 0 (fun _ => false), (), ()⟩⟩
+    let simS₀ : BitString 4 → ProbComp (COTSenderSimOut (BitString 4) 2 Unit) :=
+      fun d => pure ⟨fun _ => d, ()⟩
+    let simR₀ : ProbComp (COTReceiverSimOut (BitString 4) 2 Unit) :=
+      pure ⟨fun _ => true, fun _ => 0, ()⟩
+    let D0 : TwoBatchReversedP0View (BitString 4) 2 3 Unit Unit → ProbComp Bool :=
+      fun v => pure (v.corr₀.choice 0)
+    let D1 : TwoBatchReversedP1View (BitString 4) 2 3 Unit Unit → ProbComp Bool :=
+      fun v => pure (v.corr₀.choice 0)
+    IsPPTOn (encProd eN (encCOTSenderOutcome eC0 eU))
+        encBool (fun p => twoBatchP0LeftDist real₁ D0 p.2) ∧
+      IsPPTOn (encProd eN (encCOTReceiverOutcome eC1 eU))
+        encBool (fun p => twoBatchP0RightDist simS₀ D0 p.2) ∧
+      IsPPTOn (encProd eN (encCOTReceiverOutcome eC0 eU))
+        encBool (fun p => twoBatchP1LeftDist real₁ D1 p.2) ∧
+      IsPPTOn (encProd eN (encCOTSenderOutcome eC1 eU))
+        encBool (fun p => twoBatchP1RightDist simR₀ D1 p.2) := by
+  have hunif : IsPPTOn encUnit (encBitString 4) (fun _ => ProbComp.uniform (BitString 4)) :=
+    isPPTOn_iff_encoded.mpr (ComputableInPolyTime.const 4).uniformBitString
+  have hbit : ComputableInPolyTime (fun c : COTCorrelation (BitString 4) 2 => c.choice 0)
+      (encFinite (COTCorrelation (BitString 4) 2)) encBool :=
+    ComputableInPolyTime.of_finite _
+  have hrep : ComputableInPolyTime
+      (fun p : (ℕ × COTReceiverOutcome (BitString 4) 3 Unit) × BitString 4 =>
+        fun _ : Fin 2 => p.2)
+      (encProd (encProd encUnary (encCOTReceiverOutcome (encFinite _) encUnit)) (encBitString 4))
+      (encFinite (Fin 2 → BitString 4)) :=
+    (ComputableInPolyTime.of_finite (fun d : BitString 4 => fun _ : Fin 2 => d)).comp
+      (ComputableInPolyTime.snd _ _)
+  have hD0 {γ : Type} (eγ : γ ↪ List Bool) :
+      IsPPTOn (encProd eγ (encTwoBatchReversedP0View (k₁ := 3)
+          (encFinite _) encUnit (encFinite _) encUnit))
+        encBool (fun p => pure (p.2.corr₀.choice 0)) :=
+    (hbit.comp (encTwoBatchReversedP0View_corr₀_polyTime _ _ _ _
+      (ComputableInPolyTime.snd _ _))).isPPTOn
+  have hD1 {γ : Type} (eγ : γ ↪ List Bool) :
+      IsPPTOn (encProd eγ (encTwoBatchReversedP1View (k₁ := 3)
+          (encFinite _) encUnit (encFinite _) encUnit))
+        encBool (fun p => pure (p.2.corr₀.choice 0)) :=
+    (hbit.comp (encTwoBatchReversedP1View_corr₀_polyTime _ _ _ _
+      (ComputableInPolyTime.snd _ _))).isPPTOn
+  refine ⟨isPPTOn_twoBatchP0LeftDist (encTrS₁ := encUnit)
+      (ComputableInPolyTime.const _).isPPTOn (hD0 _) (ComputableInPolyTime.snd _ _),
+    isPPTOn_twoBatchP0RightDist hunif
+      (encCOTSenderSimOut_mk_polyTime _ _ hrep (ComputableInPolyTime.const ())).isPPTOn
+      (hD0 _) (ComputableInPolyTime.snd _ _),
+    isPPTOn_twoBatchP1LeftDist (encTrR₁ := encUnit)
+      (ComputableInPolyTime.const _).isPPTOn (hD1 _) (ComputableInPolyTime.snd _ _),
+    isPPTOn_twoBatchP1RightDist hunif (encChoice₀ := encBitString 2)
+      (encChosenPad₀ := encFinite (Fin 2 → BitString 4))
+      (ComputableInPolyTime.const _).isPPTOn (hD1 _) (ComputableInPolyTime.snd _ _)⟩
 
 end Cslib.Crypto.Protocols.OT
