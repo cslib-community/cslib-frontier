@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.Nat.PairSwap
 public import Mathlib.Data.Sym.Sym2
 public import Mathlib.Data.Fin.Basic
+public import Mathlib.Logic.Equiv.Defs
 
 /-!
 # The entries of an edge list
@@ -25,6 +26,9 @@ of an entry. The other entry of the same edge is `Cslib.ForMathlib.Nat.pairSwap`
   two columns of the records.
 * `Cslib.PRAM.ComponentLabeling.edgeOf`, `Cslib.PRAM.ComponentLabeling.ptOf`: the edge and
   the vertex of an entry, in the graph.
+
+* `Cslib.PRAM.ComponentLabeling.cross`: the permutation that exchanges the two entries of
+  every flagged edge.
 
 Every edge has an entry at each end (`exists_entry`), it joins the vertices of its two
 entries (`ends_edgeOf`), and two entries of one edge are equal or mates (`eq_or_eq_mate`).
@@ -102,5 +106,30 @@ theorem eq_or_eq_mate {d d' : Fin (2 * m)} (he : edgeOf d' = edgeOf d) :
   have hdiv : d'.val / 2 = d.val / 2 := congrArg Fin.val he
   unfold pairSwap
   split_ifs <;> omega
+
+/-- Exchange the two entries of every flagged edge. The two entries of an edge are flagged
+together (`hflag`), so this is a permutation. -/
+def cross (flag : ℕ → ℕ) (hflag : ∀ d, flag (pairSwap d) ≠ 0 ↔ flag d ≠ 0) :
+    Equiv.Perm (Fin (2 * m)) :=
+  Function.Involutive.toPerm (fun d => if flag d ≠ 0 then pairSwapFin d else d) fun d => by
+    dsimp only
+    by_cases h : flag d ≠ 0
+    · rw [ite_eq_left h, ite_eq_left (show flag (pairSwapFin d).val ≠ 0 from (hflag d).2 h),
+        pairSwapFin_pairSwapFin]
+    · rw [ite_eq_right h, ite_eq_right h]
+
+variable {flag : ℕ → ℕ} {hflag : ∀ d, flag (pairSwap d) ≠ 0 ↔ flag d ≠ 0} {d : Fin (2 * m)}
+
+/-- A flagged entry goes to the other entry of its edge. -/
+theorem cross_of_ne (h : flag d ≠ 0) : cross flag hflag d = pairSwapFin d :=
+  ite_eq_left h
+
+/-- An entry that is not flagged stays. -/
+theorem cross_of_eq (h : flag d = 0) : cross flag hflag d = d :=
+  ite_eq_right (not_not.2 h)
+
+/-- Only flagged entries move. -/
+theorem flag_ne_zero_of_cross_ne (h : cross flag hflag d ≠ d) : flag d ≠ 0 :=
+  fun h0 => h (cross_of_eq h0)
 
 end Cslib.PRAM.ComponentLabeling

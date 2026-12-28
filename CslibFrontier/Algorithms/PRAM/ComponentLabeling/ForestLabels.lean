@@ -147,35 +147,10 @@ private theorem isCyclicSucc_nxt (hR : 2 * m ≤ 2 ^ R) :
     (fun _ _ hst => ⟨hst, rfl⟩) (fun _ hd _ => isLeast_up hR hd)
     (fun _ hd _ => isLeast_wrap hR hd) fun _ => rfl
 
-/-- Exchange the two entries of every marked edge. -/
-private def swap (mark : ℕ → ℕ) (d : Fin (2 * m)) : Fin (2 * m) :=
-  if mark (d.val / 2) ≠ 0 then pairSwapFin d else d
-
-private theorem swap_of_ne {d : Fin (2 * m)} (h : mark (d.val / 2) ≠ 0) :
-    swap mark d = pairSwapFin d := by
-  unfold swap
-  simp only [h, ne_eq, not_false_eq_true, ↓reduceIte]
-
-private theorem swap_of_eq {d : Fin (2 * m)} (h : mark (d.val / 2) = 0) : swap mark d = d := by
-  unfold swap
-  simp only [h, ne_eq, not_true_eq_false, ↓reduceIte]
-
-private theorem ne_of_swap_ne {d : Fin (2 * m)} (h : swap mark d ≠ d) : mark (d.val / 2) ≠ 0 :=
-  fun h0 => h (swap_of_eq h0)
-
-private theorem swap_swap (d : Fin (2 * m)) : swap mark (swap mark d) = d := by
-  by_cases h : mark (d.val / 2) = 0
-  · rw [swap_of_eq h, swap_of_eq h]
-  · have h' : mark ((pairSwapFin d).val / 2) ≠ 0 := by
-      change mark (pairSwap d / 2) ≠ 0
-      rwa [pairSwap_div_two]
-    rw [swap_of_ne h, swap_of_ne h', pairSwapFin_pairSwapFin]
-
-private theorem ends_swap (hends : ∀ j, ends j = s(lv j, rv j)) {d : Fin (2 * m)}
-    (h : mark (d.val / 2) ≠ 0) :
-    ends (edgeOf d) = s(ptOf lv rv d, ptOf lv rv (swap mark d)) := by
-  rw [swap_of_ne h]
-  exact ends_edgeOf hends d
+-- Marks are per edge, so the two entries of an edge are marked together.
+private theorem mark_pairSwap (mark : ℕ → ℕ) (d : ℕ) :
+    mark (pairSwap d / 2) ≠ 0 ↔ mark (d / 2) ≠ 0 := by
+  rw [pairSwap_div_two]
 
 /-- **Lists per vertex.** The cyclic successor among the entries of marked edges at one
 vertex is a permutation, and its cycles on these entries are the vertices. -/
@@ -202,27 +177,26 @@ private theorem exists_listing (hR : 2 * m ≤ 2 ^ R) (hends : ∀ j, ends j = s
   have hD : {d : Fin (2 * m) | mark (d.val / 2) ≠ 0} = {d | edgeOf d ∈ T} :=
     Set.ext fun d => hmark (edgeOf d)
   rw [hD] at hlist
-  refine ⟨p * Function.Involutive.toPerm (swap mark) swap_swap, ?_, fun d => ?_⟩
-  · have hmul := hlist.mul (θ := Function.Involutive.toPerm (swap mark) swap_swap) (T := T)
+  refine ⟨p * cross (fun x => mark (x / 2)) (mark_pairSwap mark), ?_, fun d => ?_⟩
+  · have hmul := hlist.mul (θ := cross (fun x => mark (x / 2)) (mark_pairSwap mark)) (T := T)
       (edge := edgeOf) (Set.toFinite _)
-      (fun d hd => ⟨(hmark _).1 (ne_of_swap_ne hd), (hmark _).1 (ne_of_swap_ne hd),
-        ends_swap hends (ne_of_swap_ne hd)⟩)
+      (fun d hd => have hm := flag_ne_zero_of_cross_ne hd
+        ⟨(hmark _).1 hm, (hmark _).1 hm, by rw [cross_of_ne hm]; exact ends_edgeOf hends d⟩)
       (fun d d' hd _ hedge => ?_)
       (fun e he => ?_) (by simpa only [Set.empty_union] using isAcyclic_iff.1 forest)
     · rwa [Set.empty_union] at hmul
     · exact (eq_or_eq_mate hedge).imp Fin.ext fun h =>
-        (Fin.ext h : d' = pairSwapFin d).trans (swap_of_ne (ne_of_swap_ne hd)).symm
+        (Fin.ext h : d' = pairSwapFin d).trans (cross_of_ne (flag_ne_zero_of_cross_ne hd)).symm
     · obtain ⟨d, rfl, -⟩ := (exists_entry lv rv e).1
       have hst := (hmark _).2 he
-      exact ⟨d, fun heq => pairSwapFin_ne d ((swap_of_ne hst).symm.trans heq), rfl⟩
+      exact ⟨d, fun heq => pairSwapFin_ne d ((cross_of_ne hst).symm.trans heq), rfl⟩
   · rw [Perm.mul_apply, hp]
-    change nxt m R left right mark (swap mark d).val = ptr m R left right mark d
     unfold ptr
     by_cases h : mark (d.val / 2) = 0
-    · rw [swap_of_eq h]
+    · rw [cross_of_eq h]
       unfold nxt
       simp only [h, ne_eq, not_true_eq_false, ↓reduceIte]
-    · rw [swap_of_ne h]
+    · rw [cross_of_ne h]
       change nxt m R left right mark (pairSwap d) = _
       simp only [h, ne_eq, not_false_eq_true, ↓reduceIte, nxt_lt hR (pairSwap_lt_two_mul d.isLt)]
 
