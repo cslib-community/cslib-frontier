@@ -390,7 +390,7 @@ variable {D : ToleranceDecl} {P : ParsedNetlist}
 
 /-- **The crossing determinants of the instances are affine in each parameter separately.** -/
 private theorem coordAffine_crossDet (hD : ∀ t ∈ D, t.elems.length ≤ 1)
-    (hP : ∀ n ∈ D.names, P.branchNames.count n = 1) (supply pin : Port) (v i s k : ℚ) :
+    (hP : ∀ n ∈ D.names, P.branchNames.count n ≤ 1) (supply pin : Port) (v i s k : ℚ) :
     CoordAffine fun θ => (D.substitute θ P).netlist.crossDet supply pin v i s k := by
   intro pre post x
   have hsize (x : ℚ) : ((D.substitute (pre ++ x :: post) P).netlist.withPorts
@@ -404,14 +404,17 @@ private theorem coordAffine_crossDet (hD : ∀ t ∈ D, t.elems.length ≤ 1)
   simp only [Netlist.crossDet_eq_det (hsize _)]
   refine det_affine (fun x => Matrix.of fun r j =>
     (D.substitute (pre ++ x :: post) P).netlist.crossEntry supply pin v i s k r j)
-    ((P.netlist.withPorts ![supply, pin]).nodes + b) ?_ ?_ x
-  · intro x r hr
-    funext j
-    simp only [Matrix.of_apply, Netlist.crossEntry, Netlist.fEntry, Netlist.bEntry, hsize, hnodes,
-      hnodes', Netlist.portNode, Branch.incidence, (hc _).pos x, (hc _).neg x]
-    split_ifs <;> first | rfl | rw [(hb _).1 (by omega) x]
-  · intro x r
-    funext j
+    ((P.netlist.withPorts ![supply, pin]).nodes + b) x (fun r hr => ?_) fun r _ => ?_
+  · have key (y : ℚ) : (Matrix.of fun r j : Fin ((P.netlist.withPorts ![supply, pin]).size + 1) =>
+        (D.substitute (pre ++ y :: post) P).netlist.crossEntry supply pin v i s k r j) r =
+        (Matrix.of fun r j : Fin ((P.netlist.withPorts ![supply, pin]).size + 1) =>
+          (D.substitute (pre ++ 0 :: post) P).netlist.crossEntry supply pin v i s k r j) r := by
+      funext j
+      simp only [Matrix.of_apply, Netlist.crossEntry, Netlist.fEntry, Netlist.bEntry, hsize,
+        hnodes, hnodes', Netlist.portNode, Branch.incidence, (hc _).pos y, (hc _).neg y]
+      split_ifs <;> first | rfl | rw [(hb _).1 (by omega) y]
+    exact ⟨key x, key 1⟩
+  · funext j
     simp only [Matrix.of_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul, Netlist.crossEntry,
       Netlist.fEntry, Netlist.bEntry, hsize, hnodes, hnodes', Netlist.portNode, Branch.incidence,
       (hc _).pos x, (hc _).neg x, (hc _).pos 1, (hc _).neg 1, (hc _).cp x, (hc _).cn x,
@@ -570,7 +573,7 @@ private theorem forall_admits {T : Set ℚ} (hT : Convex ℚ T)
     ToleranceDecl.coordAffine_crossDet h1 (fun n hn => by
       obtain ⟨t, ht, hm⟩ := List.mem_flatMap.1 hn
       obtain ⟨e, he, rfl⟩ := List.mem_map.1 hm
-      exact ((hD.2.2.1 t ht).2.2 _ he).2.1) _ _ v i s k
+      exact ((hD.2.2.1 t ht).2.2 _ he).2.1.le) _ _ v i s k
   set d₀ := (S.form P S.nominal).det
   have hfd (θ : List ℚ) : (S.form P θ).det = detAt S P 0 0 0 1 θ := by rw [form_eq]
   have hdet : 0 < d₀ * (S.form P θ).det := hfd θ ▸
