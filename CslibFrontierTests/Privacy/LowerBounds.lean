@@ -621,7 +621,8 @@ example (M : (Fin 1 → Fin 2) → PMF (ℕ → ℝ))
     (by
       rw [ENNReal.toReal_ofReal (by norm_num)]
       linarith [Real.exp_one_gt_d9, Real.exp_one_lt_d9])
-    hacc (S := Finset.univ) Finset.univ_nonempty (by decide) (by decide) ({0, 1} : Finset ℕ)
+    hacc (S := Finset.univ) Finset.univ_nonempty (by decide) (by decide)
+      (T := ({0, 1} : Finset ℕ)) (Finset.insert_nonempty 0 {1})
   simpa using hbound
 
 end CslibFrontierTests.Privacy.DiscrepancyLowerBound

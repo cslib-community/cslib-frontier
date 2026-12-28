@@ -9,7 +9,7 @@ module
 
 public import Cslib.MachineLearning.PACLearning.VCDimension
 public import CslibFrontier.Foundations.Combinatorics.Discrepancy.Partial
-public import CslibFrontier.Privacy.DifferentialPrivacy.PackingCharacterization
+public import CslibFrontier.Privacy.DifferentialPrivacy.Hamming
 import CslibFrontier.MachineLearning.PACLearning.VCDimension
 import CslibFrontier.Privacy.DifferentialPrivacy.Reconstruction
 import CslibFrontier.Tactic.ENNRealToReal
@@ -155,43 +155,34 @@ theorem sum_sum_toOuterMeasure_apply_eq_le [DecidableEq ι] {G : (ι → X) → 
     Fintype.card X * ∑ x : ι → X, ∑ i : ι, (G x).toOuterMeasure {c | c i = x i} ≤
       (Fintype.card X : ℝ≥0∞) ^ Fintype.card ι * Fintype.card ι *
         (ENNReal.ofReal (Real.exp ε) + Fintype.card X * δ) := by
-  classical
-  rw [Finset.sum_comm, Finset.mul_sum]
-  calc ∑ i : ι, (Fintype.card X : ℝ≥0∞) * ∑ x : ι → X, (G x).toOuterMeasure {c | c i = x i}
-      ≤ ∑ _i : ι, (Fintype.card X : ℝ≥0∞) ^ Fintype.card ι *
-          (ENNReal.ofReal (Real.exp ε) + Fintype.card X * δ) := by
-        refine Finset.sum_le_sum fun i _ => ?_
-        have hstep (x : ι → X) : (Fintype.card X : ℝ≥0∞) * (G x).toOuterMeasure {c | c i = x i} ≤
-            ENNReal.ofReal (Real.exp ε) *
-              ∑ a : X, (G (Function.update x i a)).toOuterMeasure {c | c i = x i} +
-              Fintype.card X * δ := by
-          calc (Fintype.card X : ℝ≥0∞) * (G x).toOuterMeasure {c | c i = x i}
-              = ∑ _a : X, (G x).toOuterMeasure {c | c i = x i} := by
-                rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-            _ ≤ ∑ a : X, (ENNReal.ofReal (Real.exp ε) *
-                  (G (Function.update x i a)).toOuterMeasure {c | c i = x i} + δ) :=
-                Finset.sum_le_sum fun a _ => h (hammingAdjacent_update x i a) _
-            _ = ENNReal.ofReal (Real.exp ε) *
-                  ∑ a : X, (G (Function.update x i a)).toOuterMeasure {c | c i = x i} +
-                  Fintype.card X * δ := by
-                rw [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.card_univ,
-                  nsmul_eq_mul]
-        calc (Fintype.card X : ℝ≥0∞) * ∑ x : ι → X, (G x).toOuterMeasure {c | c i = x i}
-            = ∑ x : ι → X, (Fintype.card X : ℝ≥0∞) * (G x).toOuterMeasure {c | c i = x i} :=
-              Finset.mul_sum _ _ _
-          _ ≤ ∑ x : ι → X, (ENNReal.ofReal (Real.exp ε) *
-                ∑ a : X, (G (Function.update x i a)).toOuterMeasure {c | c i = x i} +
-                Fintype.card X * δ) := Finset.sum_le_sum fun x _ => hstep x
-          _ = (Fintype.card X : ℝ≥0∞) ^ Fintype.card ι *
-                (ENNReal.ofReal (Real.exp ε) + Fintype.card X * δ) := by
-              rw [Finset.sum_add_distrib, ← Finset.mul_sum,
-                sum_sum_update_toOuterMeasure_eq G i, Finset.sum_const, Finset.card_univ,
-                Fintype.card_fun, nsmul_eq_mul, Nat.cast_pow]
-              ring
-    _ = (Fintype.card X : ℝ≥0∞) ^ Fintype.card ι * Fintype.card ι *
-          (ENNReal.ofReal (Real.exp ε) + Fintype.card X * δ) := by
-        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  rcases Nat.eq_zero_or_pos (Fintype.card X) with hX0 | hXpos
+  · simp [hX0]
+  set S : ℝ≥0∞ := ∑ x : ι → X, ∑ i : ι, (G x).toOuterMeasure {c | c i = x i}
+  set e : ℝ≥0∞ := ENNReal.ofReal (Real.exp ε)
+  set N : ℝ≥0∞ := (Fintype.card X : ℝ≥0∞) ^ Fintype.card ι * Fintype.card ι
+  have hS_ne_top : S ≠ ⊤ := ne_of_lt <| lt_of_le_of_lt
+    (Finset.sum_le_sum fun x _ => Finset.sum_le_sum fun i _ =>
+      Probability.PMF.toOuterMeasure_le_one (G x) _)
+    (by simp [ENNReal.mul_lt_top])
+  have heS_ne_top : e * S ≠ ⊤ := ENNReal.mul_ne_top ENNReal.ofReal_ne_top hS_ne_top
+  have hrefl : S ≤ e * S + N * δ := by
+    calc S ≤ ∑ x : ι → X, ∑ i : ι, (e * (G x).toOuterMeasure {c | c i = x i} + δ) :=
+          Finset.sum_le_sum fun x _ => Finset.sum_le_sum fun i _ => h (HammingAdjacent.refl x) _
+      _ = e * S + N * δ := by
+          simp only [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.card_univ,
+            Fintype.card_fun, nsmul_eq_mul, Nat.cast_pow, S, N]
+          ring
+  have hmain := h.mul_sum_sum_toOuterMeasure_le_of_fintype
+  have hK : ((Fintype.card X - 1 : ℕ) : ℝ≥0∞) + 1 = Fintype.card X := by
+    exact_mod_cast Nat.sub_add_cancel hXpos
+  refine (ENNReal.add_le_add_iff_right heS_ne_top).mp ?_
+  calc (Fintype.card X : ℝ≥0∞) * S + e * S
+      = (((Fintype.card X - 1 : ℕ) : ℝ≥0∞) + e) * S + S := by
+        rw [← hK]
         ring
+    _ ≤ N * (e + (Fintype.card X - 1 : ℕ) * δ) + (e * S + N * δ) := add_le_add hmain hrefl
+    _ = N * (e + (((Fintype.card X - 1 : ℕ) : ℝ≥0∞) + 1) * δ) + e * S := by ring
+    _ = N * (e + Fintype.card X * δ) + e * S := by rw [hK]
 
 /-- **Differentially private mechanisms cannot be blatantly non-private** ([Vadhan2016, §5.1.1,
 p. 33]): for nonempty `ι` and nonempty finite `X`, an `(ε, δ)`-DP mechanism (`δ ≠ ⊤`) cannot be
@@ -330,29 +321,24 @@ theorem hammingDist_reconstructByPartialDiscrepancy_le {Q ι : Type*} [Fintype Q
   exact hammingDist_le_div_ten_of_normInnerProd_within hα0 hex.choose_spec hx hα
 
 /-- **Theorem 5.5 (reconstruction via partial discrepancy)** ([Vadhan2016, §5.1.1, printed p. 35 /
-PDF p. 36]): any mechanism `M : (ι → Bool) → PMF (Q → ℝ)` that answers all normalized
-inner-product queries `q : Q → ι → Bool` within additive error `0 ≤ α < PDisc(Q) / (2 |ι|)` with
-probability at least `p` on every dataset is blatantly non-private at probability `p`. -/
+PDF p. 36]): for nonempty `ι`, any mechanism `M : (ι → Bool) → PMF (Q → ℝ)` that answers all
+normalized inner-product queries `q : Q → ι → Bool` within additive error
+`0 ≤ α < PDisc(Q) / (2 |ι|)` with probability at least `p` on every dataset is blatantly
+non-private at probability `p`. -/
 theorem blatantlyNonPrivate_of_normInnerProd_accuracy {Q ι : Type*} [Fintype Q] [Fintype ι]
-    [DecidableEq ι] {q : Q → ι → Bool} {M : (ι → Bool) → PMF (Q → ℝ)} {α : ℝ} {p : ℝ≥0∞}
-    (hα0 : 0 ≤ α) (hα : α < partialDiscrepancy (queryMatrix q) / (2 * Fintype.card ι))
+    [DecidableEq ι] [Nonempty ι] {q : Q → ι → Bool} {M : (ι → Bool) → PMF (Q → ℝ)} {α : ℝ}
+    {p : ℝ≥0∞} (hα0 : 0 ≤ α) (hα : α < partialDiscrepancy (queryMatrix q) / (2 * Fintype.card ι))
     (hacc : ∀ x, p ≤ (M x).toOuterMeasure {y | ∀ j, |y j - normInnerProd q x j| ≤ α}) :
     BlatantlyNonPrivate M p := by
-  rcases isEmpty_or_nonempty ι with _ | _
-  · refine ⟨fun _ => fun i => IsEmpty.elim ‹IsEmpty ι› i, fun x => (hacc x).trans
-      ((M x).toOuterMeasure.mono fun _ _ => ?_)⟩
-    have heq : (fun i => IsEmpty.elim ‹IsEmpty ι› i) = x :=
-      funext fun i => IsEmpty.elim ‹IsEmpty ι› i
-    simp [heq]
-  · have hn_pos : (0 : ℝ) < 2 * Fintype.card ι := by
-      have : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
-      linarith
-    have hα' : 2 * α * Fintype.card ι < partialDiscrepancy (queryMatrix q) := by
-      have := (lt_div_iff₀ hn_pos).mp hα
-      linarith
-    exact ⟨reconstructByPartialDiscrepancy q α, fun x =>
-      (hacc x).trans ((M x).toOuterMeasure.mono fun y hy =>
-        hammingDist_reconstructByPartialDiscrepancy_le hα0 hy hα')⟩
+  have hn_pos : (0 : ℝ) < 2 * Fintype.card ι := by
+    have : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
+    linarith
+  have hα' : 2 * α * Fintype.card ι < partialDiscrepancy (queryMatrix q) := by
+    have := (lt_div_iff₀ hn_pos).mp hα
+    linarith
+  exact ⟨reconstructByPartialDiscrepancy q α, fun x =>
+    (hacc x).trans ((M x).toOuterMeasure.mono fun y hy =>
+      hammingDist_reconstructByPartialDiscrepancy_le hα0 hy hα')⟩
 
 /-- **Corollary 5.3** ([Vadhan2016, §5.1.1, printed pp. 34–35 / PDF pp. 35–36]): any mechanism
 answering all `2 ^ |ι|` normalized inner-product queries within additive error `α ≤ 1 / 40` with
@@ -454,13 +440,13 @@ private theorem countingQueryVec_paired_eq {Q ι X : Type*} [Fintype ι] [Decida
 namespace DifferentiallyPrivate
 
 /-- **Theorem 5.8 (partial discrepancy lower bound, single-subset form over arbitrary `X`)**
-([Vadhan2016, §5.1.2, printed p. 37 / PDF p. 38]): let `q : Q → X → Bool` be a finite family of
-counting queries and `M : (ι → X) → PMF (Q → ℝ)` be an `(ε, δ)`-DP mechanism (`δ ≠ ⊤`) that
-answers every query in `Q` within error `α ≥ 0` with probability at least `p` on every dataset.
-If `exp ε + δ < (1 + exp ε) (9 / 10) p`, then for every even-sized finite subset `S ⊆ X` with
-`S.card ≤ 2 |ι|`, `PDisc(Q_S) / (2 |ι|) ≤ α`. -/
+([Vadhan2016, §5.1.2, printed p. 37 / PDF p. 38]): for nonempty `ι`, let `q : Q → X → Bool` be a
+finite family of counting queries and `M : (ι → X) → PMF (Q → ℝ)` be an `(ε, δ)`-DP mechanism
+(`δ ≠ ⊤`) that answers every query in `Q` within error `α ≥ 0` with probability at least `p` on
+every dataset. If `exp ε + δ < (1 + exp ε) (9 / 10) p`, then for every even-sized finite subset
+`S ⊆ X` with `S.card ≤ 2 |ι|`, `PDisc(Q_S) / (2 |ι|) ≤ α`. -/
 theorem partialDiscrepancy_div_two_mul_card_le {Q ι X : Type*} [Fintype Q] [Fintype ι]
-    [DecidableEq X] {q : Q → X → Bool} {M : (ι → X) → PMF (Q → ℝ)} {ε : ℝ} {δ : ℝ≥0∞}
+    [Nonempty ι] [DecidableEq X] {q : Q → X → Bool} {M : (ι → X) → PMF (Q → ℝ)} {ε : ℝ} {δ : ℝ≥0∞}
     (hM : DifferentiallyPrivate HammingAdjacent M ε δ) (hδ : δ ≠ ⊤)
     {α p : ℝ} (hα0 : 0 ≤ α)
     (hparam : Real.exp ε + δ.toReal < (1 + Real.exp ε) * (9 / 10) * p)
@@ -475,7 +461,7 @@ theorem partialDiscrepancy_div_two_mul_card_le {Q ι X : Type*} [Fintype Q] [Fin
   · have : IsEmpty S := Finset.isEmpty_coe_sort.mpr (Finset.card_eq_zero.mp hm)
     rw [partialDiscrepancy_of_isEmpty_right, zero_div]
     exact hα0
-  have hn_pos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr (by omega)
+  have hn_pos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
   have hS_card : Fintype.card S = 2 * m := by simpa [Fintype.card_coe, two_mul] using hm
   obtain ⟨e⟩ : Nonempty (Fin m ⊕ Fin m ≃ S) := ⟨Fintype.equivOfCardEq (by simp [hS_card, two_mul])⟩
   obtain ⟨pos⟩ : Nonempty (Fin m ↪ ι) :=
@@ -531,11 +517,11 @@ theorem partialDiscrepancy_div_two_mul_card_le {Q ι X : Type*} [Fintype Q] [Fin
     show (m : ℝ) - (m : ℝ) / 10 = (m : ℝ) * (9 / 10) by ring]
 
 /-- **Theorem 5.8 (partial discrepancy lower bound, supremum form)** ([Vadhan2016, §5.1.2,
-printed p. 37 / PDF p. 38]):
+printed p. 37 / PDF p. 38]): for nonempty `ι`,
 `max_{S ⊆ X, |S| ≤ 2 |ι|, |S| even} PDisc(Q_S) / (2 |ι|) ≤ α`. -/
 theorem sup'_partialDiscrepancy_div_two_mul_card_le {Q ι X : Type*} [Fintype Q] [Fintype ι]
-    [Fintype X] [DecidableEq X] {q : Q → X → Bool} {M : (ι → X) → PMF (Q → ℝ)} {ε : ℝ}
-    {δ : ℝ≥0∞} (hM : DifferentiallyPrivate HammingAdjacent M ε δ) (hδ : δ ≠ ⊤)
+    [Nonempty ι] [Fintype X] [DecidableEq X] {q : Q → X → Bool} {M : (ι → X) → PMF (Q → ℝ)}
+    {ε : ℝ} {δ : ℝ≥0∞} (hM : DifferentiallyPrivate HammingAdjacent M ε δ) (hδ : δ ≠ ⊤)
     {α p : ℝ} (hα0 : 0 ≤ α)
     (hparam : Real.exp ε + δ.toReal < (1 + Real.exp ε) * (9 / 10) * p)
     (hacc : ∀ x, ENNReal.ofReal p ≤
@@ -543,18 +529,19 @@ theorem sup'_partialDiscrepancy_div_two_mul_card_le {Q ι X : Type*} [Fintype Q]
     ((evenSubsetsLe (X := X) (2 * Fintype.card ι)).sup' (evenSubsetsLe_nonempty _) fun S =>
       partialDiscrepancy ((queryMatrix q).submatrix id (Subtype.val : S → X))) /
         (2 * Fintype.card ι) ≤ α := by
-  rcases Nat.eq_zero_or_pos (Fintype.card ι) with hn0 | hn_pos
-  · simp [hn0, hα0]
-  · rw [div_le_iff₀ (by positivity : (0 : ℝ) < 2 * Fintype.card ι)]
-    refine Finset.sup'_le (evenSubsetsLe_nonempty _) _ fun S hS => ?_
-    obtain ⟨hSle, hSe⟩ := mem_evenSubsetsLe.mp hS
-    exact (div_le_iff₀ (by positivity : (0 : ℝ) < 2 * Fintype.card ι)).mp
-      (hM.partialDiscrepancy_div_two_mul_card_le hδ hα0 hparam hacc hSe hSle)
+  have hn_pos : (0 : ℝ) < 2 * Fintype.card ι := by
+    have : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
+    linarith
+  rw [div_le_iff₀ hn_pos]
+  refine Finset.sup'_le (evenSubsetsLe_nonempty _) _ fun S hS => ?_
+  obtain ⟨hSle, hSe⟩ := mem_evenSubsetsLe.mp hS
+  exact (div_le_iff₀ hn_pos).mp
+    (hM.partialDiscrepancy_div_two_mul_card_le hδ hα0 hparam hacc hSe hSle)
 
 /-- Concrete `(1, 1 / 10)`-DP specialization of Theorem 5.8 at success probability `9 / 10`
 ([Vadhan2016, §5.1.2, Theorem 5.8, p. 37]). -/
 theorem partialDiscrepancy_lower_bound_one_tenth {Q ι X : Type*} [Fintype Q] [Fintype ι]
-    [Fintype X] [DecidableEq X] {q : Q → X → Bool} {M : (ι → X) → PMF (Q → ℝ)}
+    [Nonempty ι] [Fintype X] [DecidableEq X] {q : Q → X → Bool} {M : (ι → X) → PMF (Q → ℝ)}
     (hM : DifferentiallyPrivate HammingAdjacent M 1 (ENNReal.ofReal (1 / 10)))
     {α : ℝ} (hα0 : 0 ≤ α)
     (hacc : ∀ x, ENNReal.ofReal (9 / 10) ≤
@@ -567,20 +554,18 @@ theorem partialDiscrepancy_lower_bound_one_tenth {Q ι X : Type*} [Fintype Q] [F
   linarith [Real.exp_one_gt_d9, Real.exp_one_lt_d9]
 
 /-- **Theorem 5.9 (hereditary discrepancy lower bound)** ([Vadhan2016, §5.1.2, printed p. 38 /
-PDF p. 39]): for `|X| ≤ 2 |ι|` (i.e. `n ≥ |X| / 2`), any `(ε, δ)`-DP mechanism (`δ ≠ ⊤`)
-answering `q : Q → X → Bool` within error `α ≥ 0` with probability `p` satisfying
+PDF p. 39]): for nonempty `ι` with `|X| ≤ 2 |ι|` (i.e. `n ≥ |X| / 2`), any `(ε, δ)`-DP mechanism
+(`δ ≠ ⊤`) answering `q : Q → X → Bool` within error `α ≥ 0` with probability `p` satisfying
 `exp ε + δ < (1 + exp ε) (9 / 10) p` satisfies `(HerPDisc(Q) - 1) / (2 |ι|) ≤ α`. -/
 theorem hereditaryPartialDiscrepancy_sub_one_div_le {Q ι X : Type*} [Fintype Q] [Fintype ι]
-    [Fintype X] [DecidableEq X] {q : Q → X → Bool} {M : (ι → X) → PMF (Q → ℝ)} {ε : ℝ}
-    {δ : ℝ≥0∞} (hM : DifferentiallyPrivate HammingAdjacent M ε δ) (hδ : δ ≠ ⊤)
+    [Nonempty ι] [Fintype X] [DecidableEq X] {q : Q → X → Bool} {M : (ι → X) → PMF (Q → ℝ)}
+    {ε : ℝ} {δ : ℝ≥0∞} (hM : DifferentiallyPrivate HammingAdjacent M ε δ) (hδ : δ ≠ ⊤)
     (hn : Fintype.card X ≤ 2 * Fintype.card ι)
     {α p : ℝ} (hα0 : 0 ≤ α)
     (hparam : Real.exp ε + δ.toReal < (1 + Real.exp ε) * (9 / 10) * p)
     (hacc : ∀ x, ENNReal.ofReal p ≤
       (M x).toOuterMeasure {a | ∀ j, |a j - countingQueryVec q x j| ≤ α}) :
     (hereditaryPartialDiscrepancy (queryMatrix q) - 1) / (2 * Fintype.card ι) ≤ α := by
-  rcases Nat.eq_zero_or_pos (Fintype.card ι) with hn0 | hn_pos
-  · simp [hn0, hα0]
   have hbound : hereditaryPartialDiscrepancy (queryMatrix q) - 1 ≤
       (evenSubsetsLe (X := X) (2 * Fintype.card ι)).sup' (evenSubsetsLe_nonempty _) fun S =>
         partialDiscrepancy ((queryMatrix q).submatrix id (Subtype.val : S → X)) := by
@@ -617,7 +602,7 @@ theorem hereditaryPartialDiscrepancy_sub_one_div_le {Q ι X : Type*} [Fintype Q]
 /-- Concrete `(1, 1 / 10)`-DP specialization of Theorem 5.9 at success probability `9 / 10`
 ([Vadhan2016, §5.1.2, Theorem 5.9, p. 38]). -/
 theorem hereditaryPartialDiscrepancy_lower_bound_one_tenth {Q ι X : Type*} [Fintype Q] [Fintype ι]
-    [Fintype X] [DecidableEq X] {q : Q → X → Bool} {M : (ι → X) → PMF (Q → ℝ)}
+    [Nonempty ι] [Fintype X] [DecidableEq X] {q : Q → X → Bool} {M : (ι → X) → PMF (Q → ℝ)}
     (hM : DifferentiallyPrivate HammingAdjacent M 1 (ENNReal.ofReal (1 / 10)))
     (hn : Fintype.card X ≤ 2 * Fintype.card ι)
     {α : ℝ} (hα0 : 0 ≤ α)
@@ -725,10 +710,10 @@ theorem min_vcDim_sub_one_div_twenty_le_sup'_partialDiscrepancy {Q X : Type*} [F
 namespace DifferentiallyPrivate
 
 /-- **Spectral DP error lower bound** ([Vadhan2016, §5.1.3, p. 39], combining Theorem 5.8 and
-Proposition 5.11(1); credited to Kasiviswanathan et al.): for any nonempty even `S ⊆ X` with
-`S.card ≤ 2 |ι|` and any finite row subset `T ⊆ Q` (for arbitrary, not necessarily finite, `Q`),
-`(1 / 20) √(|S| / |T|) σ_min(Q_S^T) / |ι| ≤ α`. -/
-theorem singularValues_lower_bound_of_countingQueryVec {Q ι X : Type*} [Fintype ι]
+Proposition 5.11(1); credited to Kasiviswanathan et al.): for nonempty `ι`, any nonempty even
+`S ⊆ X` with `S.card ≤ 2 |ι|`, and any nonempty finite row subset `T ⊆ Q` (for arbitrary, not
+necessarily finite, `Q`), `(1 / 20) √(|S| / |T|) σ_min(Q_S^T) / |ι| ≤ α`. -/
+theorem singularValues_lower_bound_of_countingQueryVec {Q ι X : Type*} [Fintype ι] [Nonempty ι]
     [DecidableEq X] {q : Q → X → Bool} {M : (ι → X) → PMF (Q → ℝ)} {ε : ℝ} {δ : ℝ≥0∞}
     (hM : DifferentiallyPrivate HammingAdjacent M ε δ) (hδ : δ ≠ ⊤)
     {α p : ℝ} (hα0 : 0 ≤ α)
@@ -736,13 +721,14 @@ theorem singularValues_lower_bound_of_countingQueryVec {Q ι X : Type*} [Fintype
     (hacc : ∀ x, ENNReal.ofReal p ≤
       (M x).toOuterMeasure {a | ∀ j, |a j - countingQueryVec q x j| ≤ α})
     {S : Finset X} (hS : S.Nonempty) (hSe : Even S.card) (hSle : S.card ≤ 2 * Fintype.card ι)
-    (T : Finset Q) :
+    {T : Finset Q} (hT : T.Nonempty) :
     (1 / 20 : ℝ) * Real.sqrt ((S.card : ℝ) / T.card) *
         Cslib.ForMathlib.Matrix.singularValues
           ((queryMatrix q).submatrix (Subtype.val : T → Q) (Subtype.val : S → X))
           ⟨Fintype.card S - 1, Nat.sub_lt (Fintype.card_pos_iff.mpr hS.to_subtype) one_pos⟩ /
         Fintype.card ι ≤ α := by
   have : Nonempty S := hS.to_subtype
+  have : Nonempty T := hT.to_subtype
   let qT : T → X → Bool := fun t x => q t.val x
   let res : (Q → ℝ) → (T → ℝ) := fun a t => a t.val
   have hmat : (queryMatrix qT).submatrix id (Subtype.val : S → X) =
@@ -777,10 +763,10 @@ theorem singularValues_lower_bound_of_countingQueryVec {Q ι X : Type*} [Fintype
   exact (heq ▸ hdiv).trans h58
 
 /-- **VC-dimension DP error lower bound** ([Vadhan2016, §5.1.3, p. 39], combining Theorem 5.8 and
-Proposition 5.11(2); credited to Blum et al.): for any query family `q : Q → X → Bool` on a finite
-universe `X` (without assuming `Q` is finite),
+Proposition 5.11(2); credited to Blum et al.): for nonempty `ι` and any query family
+`q : Q → X → Bool` on a finite universe `X` (without assuming `Q` is finite),
 `min (VC(Q) - 1) (2 |ι|) / (40 |ι|) ≤ α`. -/
-theorem vcDim_lower_bound_of_countingQueryVec {Q ι X : Type*} [Fintype ι] [Finite X]
+theorem vcDim_lower_bound_of_countingQueryVec {Q ι X : Type*} [Fintype ι] [Nonempty ι] [Finite X]
     {q : Q → X → Bool} {M : (ι → X) → PMF (Q → ℝ)} {ε : ℝ} {δ : ℝ≥0∞}
     (hM : DifferentiallyPrivate HammingAdjacent M ε δ) (hδ : δ ≠ ⊤)
     {α p : ℝ} (hα0 : 0 ≤ α)

@@ -52,7 +52,7 @@ discrepancy notions and lower bounds from [Vadhan2016, §5.1]:
 * When `n` is empty, no `z : n → SignType` satisfies `‖z‖₁ > 0`, so `partialDiscrepancy A = 0`.
 * In Proposition 5.11(1), [Vadhan2016, p. 39] writes a strict inequality `PDisc(Q_S) > (1 / 10)
   √(|S| / |T|) σ_min(Q_S^T)`. When `σ_min(Q_S^T) = 0` (e.g. `Q = 0` or `|T| < |S|`), both sides can
-  be `0`, so the non-strict inequality holds unconditionally for nonempty `S` while the strict
+  be `0`, so the non-strict inequality holds for all nonempty `S` and nonempty `T` while the strict
   inequality holds whenever `0 < σ_min(Q_S^T)` (which automatically implies `|S| ≤ |T|`, hence `T`
   nonempty).
 
@@ -511,15 +511,16 @@ theorem singularValues_mul_sqrt_lt_partialDiscrepancy [Nonempty n]
     linarith
   exact lt_of_pow_lt_pow_left₀ 2 (partialDiscrepancy_nonneg A) hsq_lt
 
-/-- **Spectral lower bound on partial discrepancy, unconditional non-strict form** ([Vadhan2016,
-§5.1.3, Proposition 5.11(1), p. 39]): for every nonempty `n` and arbitrary `m`,
+/-- **Spectral lower bound on partial discrepancy, non-strict form** ([Vadhan2016,
+§5.1.3, Proposition 5.11(1), p. 39]): for nonempty `m` and `n`,
 `(1 / 10) √(|n| / |m|) · σ_min(A) ≤ PDisc(A)`. -/
-theorem singularValues_mul_sqrt_le_partialDiscrepancy [Nonempty n]
+theorem singularValues_mul_sqrt_le_partialDiscrepancy [Nonempty m] [Nonempty n]
     (A : Matrix m n ℝ) :
     (1 / 10 : ℝ) * Real.sqrt ((Fintype.card n : ℝ) / Fintype.card m) *
         Cslib.ForMathlib.Matrix.singularValues A
           ⟨Fintype.card n - 1, Nat.sub_lt Fintype.card_pos one_pos⟩ ≤
       partialDiscrepancy A := by
+  have _ : 0 < Fintype.card m := Fintype.card_pos
   rcases eq_or_lt_of_le (Cslib.ForMathlib.Matrix.singularValues_nonneg A
       ⟨Fintype.card n - 1, Nat.sub_lt Fintype.card_pos one_pos⟩) with h0 | hpos
   · rw [← h0, mul_zero]
@@ -551,16 +552,17 @@ theorem singularValues_submatrix_lt_partialDiscrepancy
   simpa only [Fintype.card_coe] using h1.trans_le h2
 
 omit [Fintype n] in
-/-- **Submatrix spectral lower bound on partial discrepancy, unconditional non-strict form**
-([Vadhan2016, §5.1.3, Proposition 5.11(1), p. 39]): for nonempty `S : Finset n` and any
+/-- **Submatrix spectral lower bound on partial discrepancy, non-strict form**
+([Vadhan2016, §5.1.3, Proposition 5.11(1), p. 39]): for nonempty `S : Finset n` and nonempty
 `T : Finset m`, `(1 / 10) √(|S| / |T|) · σ_min(A_S^T) ≤ PDisc(A_S)`. -/
 theorem singularValues_submatrix_le_partialDiscrepancy
-    (A : Matrix m n ℝ) {S : Finset n} (hS : S.Nonempty) (T : Finset m) :
+    (A : Matrix m n ℝ) {S : Finset n} (hS : S.Nonempty) {T : Finset m} (hT : T.Nonempty) :
     (1 / 10 : ℝ) * Real.sqrt ((S.card : ℝ) / T.card) *
         Cslib.ForMathlib.Matrix.singularValues
           (A.submatrix (Subtype.val : T → m) (Subtype.val : S → n))
           ⟨Fintype.card S - 1, Nat.sub_lt (Fintype.card_pos_iff.mpr hS.to_subtype) one_pos⟩ ≤
       partialDiscrepancy (A.submatrix id (Subtype.val : S → n)) := by
+  have _ := hT
   rcases eq_or_lt_of_le (Cslib.ForMathlib.Matrix.singularValues_nonneg
       (A.submatrix (Subtype.val : T → m) (Subtype.val : S → n))
       ⟨Fintype.card S - 1, Nat.sub_lt (Fintype.card_pos_iff.mpr hS.to_subtype) one_pos⟩)

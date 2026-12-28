@@ -89,7 +89,6 @@ This module formalizes [Vadhan2016, §5.2, Theorems 5.14 and 5.15]:
 ## Main definitions
 
 * `Cslib.Privacy.vertexVec`: the `{0, 1}` answer vector `(q j w)_{j ∈ Q}` of a single universe item.
-* `Cslib.Privacy.countingQueryVec`: the empirical counting-query answer vector on a dataset `ι → X`.
 * `Cslib.Privacy.queryPolytope`: the convex hull `K = convexHull ℝ {a_w : w ∈ X}`.
 * `Cslib.Privacy.linfQueryUtility`: negative `ℓ∞` error score `-dist a (countingQueryVec q x)`.
 * `Cslib.Privacy.netExponentialMechanism`: exponential mechanism over a finite candidate net `S`.
@@ -140,11 +139,6 @@ variable {X : Type u} {Q : Type v} {ι : Type w}
 `w : X` [Vadhan2016, §5.2, p. 43]. -/
 @[expose] def vertexVec (q : Q → X → Bool) (w : X) : Q → ℝ :=
   fun j => if q j w then 1 else 0
-
-/-- The empirical counting-query answer vector `a_x = (q_j(x))_{j ∈ Q}` on a dataset `x : ι → X`
-[Vadhan2016, §5.2, pp. 43–44]. -/
-@[expose] noncomputable def countingQueryVec [Fintype ι] (q : Q → X → Bool) (x : ι → X) : Q → ℝ :=
-  fun j => ((Finset.univ.filter fun i => q j (x i) = true).card : ℝ) / Fintype.card ι
 
 /-- The query answer polytope `K = convexHull ℝ {a_w : w ∈ X} ⊆ Q → ℝ`
 [Vadhan2016, §5.2, pp. 43–44]. -/

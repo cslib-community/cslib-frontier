@@ -41,6 +41,7 @@ sensitivity at most `1 / n`.
 
 * `Cslib.Privacy.HammingAdjacent`: datasets differing in at most one row.
 * `Cslib.Privacy.padDataset`: embed a dataset `κ → X` into `ι → X` along `κ ↪ ι` with filler `w₀`.
+* `Cslib.Privacy.countingQueryVec`: empirical counting-query answer vector on a dataset `ι → X`.
 
 ## Main results
 
@@ -67,7 +68,7 @@ public section
 
 namespace Cslib.Privacy
 
-universe u v
+universe u v w
 
 section Hamming
 
@@ -304,5 +305,16 @@ theorem hammingDist_padDataset_le [Fintype κ] [Fintype ι] [DecidableEq X]
     _ = Fintype.card κ := by simp
 
 end PadDataset
+
+section CountingQuery
+
+variable {X : Type u} {Q : Type v} {ι : Type w}
+
+/-- The empirical counting-query answer vector `a_x = (q_j(x))_{j ∈ Q}` on a dataset `x : ι → X`
+[Vadhan2016, §5.2, pp. 43–44]. -/
+@[expose] noncomputable def countingQueryVec [Fintype ι] (q : Q → X → Bool) (x : ι → X) : Q → ℝ :=
+  fun j => ((Finset.univ.filter fun i => q j (x i) = true).card : ℝ) / Fintype.card ι
+
+end CountingQuery
 
 end Cslib.Privacy
