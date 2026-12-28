@@ -26,8 +26,8 @@ register_result "ultrametric-matrix-idempotent-bottleneck" where
   review := .recorded
   scope := "Values lie in any linear order with bottom and top (the source uses ℝ₊; a top is \
     added as the neutral element of min). The source's dissimilarities are symmetric with \
-    d_ij = 0 iff i = j; neither is assumed, so the statement also covers asymmetric matrices \
-    and pseudo-ultrametrics."
+    d_ij = 0 iff i = j; the bottom diagonal is kept, but symmetry and d_ij = ⊥ → i = j are not \
+    assumed, so the statement also covers asymmetric matrices and pseudo-ultrametrics."
 
 register_result "subdominant-ultrametric" where
   title := "The subdominant ultrametric of a dissimilarity matrix is its (n−1)-th power in the \
@@ -48,8 +48,8 @@ register_result "subdominant-ultrametric" where
     Cslib.Algorithms.ShortestPaths.isSymm_subdominant
   ]
   review := .recorded
-  scope := "Same setting as Proposition 6.14.1: any bounded linear order, no symmetry or \
-    definiteness assumed (symmetry is shown to pass to the subdominant ultrametric). D must \
+  scope := "Same setting as Proposition 6.14.1: any bounded linear order, no symmetry and no \
+    d_ij = ⊥ → i = j assumed (symmetry is shown to pass to the subdominant ultrametric). D must \
     have bottom on the diagonal for stabilization, ultrametricity and D* ≤ D; maximality holds \
     for any D. The correspondence with indexed hierarchical classifications, which the source \
     cites from Benzécri, is not formalized."

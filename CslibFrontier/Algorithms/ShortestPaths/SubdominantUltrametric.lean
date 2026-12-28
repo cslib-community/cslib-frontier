@@ -29,9 +29,10 @@ A dissimilarity matrix `D` with `⊥` on the diagonal is an ultrametric when
 (Proposition 6.14.1). Among the ultrametrics below `D` there is a largest one, the
 *subdominant ultrametric*, and it is `Dⁿ⁻¹ = Dⁿ = ⋯` (Proposition 6.14.2).
 
-The book's dissimilarities are symmetric with `d i j = 0` exactly when `i = j`. Here neither is
-assumed: `IsUltrametricMatrix` asks only for `⊥` on the diagonal and the ultrametric inequality,
-so it also covers asymmetric matrices and pseudo-ultrametrics. Symmetry passes to the
+The book's dissimilarities are symmetric with `d i j = 0` exactly when `i = j`. Here the
+diagonal is still `⊥`, but symmetry and the converse (`d i j = ⊥ → i = j`) are not assumed:
+`IsUltrametricMatrix` asks only for `⊥` on the diagonal and the ultrametric inequality, so it
+also covers asymmetric matrices and pseudo-ultrametrics. Symmetry passes to the
 subdominant ultrametric (`Cslib.Algorithms.ShortestPaths.isSymm_subdominant`). The book's
 link with indexed hierarchical classifications (which it cites from Benzécri) is not
 formalized here.
