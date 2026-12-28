@@ -114,16 +114,6 @@ private def HCom2SentinelInv (c : ℕ) (s : HCom2WordState) : Prop :=
 private theorem hcom2SentinelInv_stepInput {c : ℕ} {s : HCom2WordState}
     (hs : HCom2SentinelInv c s) (i : Fin 2) (x : HComInput) :
     HCom2SentinelInv c (s.stepInput i x).2 := by
-  have hself : ∀ s₀ : HCom2WordState, HCom2SentinelInv c s₀ →
-      HCom2SentinelInv c (s₀.setBank i (s₀.bank i)) := by
-    intro s₀ hs₀ b
-    rw [HCom2WordState.bank_setBank]
-    by_cases hbi : b = i
-    · subst hbi
-      simp only [↓reduceIte]
-      exact hs₀ b
-    · simp only [hbi, ↓reduceIte]
-      exact hs₀ b
   cases x with
   | commit id val =>
     dsimp only [HCom2WordState.stepInput, HComWordState.stepSender]
@@ -141,7 +131,7 @@ private theorem hcom2SentinelInv_stepInput {c : ℕ} {s : HCom2WordState}
         · exact hbits k htail
       · simp only [hbi, ↓reduceIte]
         exact hs b
-    · exact hself s hs
+    · rwa [HCom2WordState.setBank_self]
   | openLin ids =>
     dsimp only [HCom2WordState.stepInput, HComWordState.stepSender]
     by_cases hcond : (s.bank i).allCommitted ids = true <;>
@@ -154,7 +144,7 @@ private theorem hcom2SentinelInv_stepInput {c : ℕ} {s : HCom2WordState}
         exact hs b
       · simp only [hbi, ↓reduceIte]
         exact hs b
-    · exact hself s hs
+    · rwa [HCom2WordState.setBank_self]
   | queryCommit _ | queryOpen _ => exact hs
 
 private theorem hcom2SentinelInv_stepBackdoor {c : ℕ} {s : HCom2WordState}
