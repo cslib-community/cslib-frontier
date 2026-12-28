@@ -472,8 +472,8 @@ private example :
   have hsym : ∀ a b : Fin D.length, finDist D a b = finDist D b a := by decide
   have hperm := endpoints_edmondsMinPerfectMatching_perm (δ := finDist D) (by decide)
   have hlen : (edmondsMatching D).length = 2 := by
-    have h1 := hperm.length_eq
-    rw [length_endpoints, List.length_finRange] at h1
+    have h1 := two_mul_length_eq_of_endpoints_perm hperm
+    rw [List.length_finRange] at h1
     simp only [edmondsMatching, List.length_map]
     have hDlen : D.length = 4 := rfl
     omega

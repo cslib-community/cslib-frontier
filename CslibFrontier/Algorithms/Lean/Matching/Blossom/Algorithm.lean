@@ -887,8 +887,8 @@ theorem sum_edmondsMinPerfectMatching_le {δ : Fin n → Fin n → ℕ}
     ((edmondsMinPerfectMatching δ).map fun e => δ e.1 e.2).sum ≤
       (M'.map fun e => δ e.1 e.2).sum := by
   have heven : Even n := ⟨M'.length, by
-    have hlen := hM'.length_eq
-    rw [length_endpoints, List.length_finRange] at hlen
+    have hlen := two_mul_length_eq_of_endpoints_perm hM'
+    rw [List.length_finRange] at hlen
     omega⟩
   have hmod : n % 2 = 0 := Nat.even_iff.mp heven
   simp only [edmondsMinPerfectMatching, hmod, ↓reduceIte, symmCost_eq_of_symm hsym]
