@@ -48,12 +48,6 @@ with uniform strict-PPT closed execution output laws for both untruncated execut
   adversary to `SteadyAdversaryAdmissible` or the environment to a global `requestCost` bound
   over arbitrary replies. Combining this with `protocolCap_fsmt_of_efficient` yields
   `Computational.BoundedEmulation` (`padHybridProtocol_boundedEmulation`).
-* **General `fsmt dom` caps.** For an arbitrary domain predicate `dom` (without
-  `PadScheme.Efficient`), `protocolCap_fsmt_of_cost` takes a polynomial `WordInterface.requestCost`
-  bound directly on `absorbAdversary C S Z` (with no `AdversaryRequestCostBounded` or
-  `Adversary.IsPPT` premise), while `execCap_fsmt_of_cost` takes `AdversaryRequestCostBounded`
-  on `S` and a polynomial `WordInterface.requestCost` bound on `Z` via
-  `hasPolyRequestCost_absorbAdversary`.
 
 ## Model boundary
 
@@ -63,23 +57,18 @@ model (#8377, #10521); no equivalence to interactive Turing machine UC [Canetti2
 Generic `P` relies on `PadScheme.secrecy` with no computational hardness assumption; `fsmt_isPPT`
 (polymorphic in `dom`), `padHybridProtocol_isPPT`, `padHybridProtocol_boundedEmulation`,
 `isPPT_ideal_exec_pad_execCut`, and `isPPT_real_exec_pad_execCut` take explicit polynomial-time
-decidability certificates for the message domain (`PadScheme.msgDom`). Likewise, `fke_isPPT`
-(polymorphic in `keyGen` and `dom`) takes an explicit polytime-decidability certificate `hdom`
-for `dom` (instantiated at `PadScheme.keyDom` by callers) together with an explicit uniform
-strict-PPT certificate for `keyGen`, while `padHybridProtocol_isPPT` and
-`padHybridProtocol_boundedEmulation` take an explicit uniform strict-PPT certificate for
-`PadScheme.keyGen` (`isPPT_real_exec_pad_execCut` inherits its certificate from
-`isPPT_ideal_exec_pad_execCut` via `eval_exec_padProtocol_eq_padSimClean` without requiring
-`PadScheme.keyGen` to be PPT). `padExecCutSource` and `padExecCutTarget` enforce
+decidability certificates for the message domain (`PadScheme.msgDom`), and
+`padHybridProtocol_isPPT` and `padHybridProtocol_boundedEmulation` take an explicit uniform
+strict-PPT certificate for `PadScheme.keyGen` (`isPPT_real_exec_pad_execCut` inherits its
+certificate from `isPPT_ideal_exec_pad_execCut` via `eval_exec_padProtocol_eq_padSimClean` without
+requiring `PadScheme.keyGen` to be PPT). `padExecCutSource` and `padExecCutTarget` enforce
 `Computational.ExecCap` (`AdversaryCap ∧ ProtocolCap` along the actual untruncated execution)
 alongside `Environment.IsPPT` via `Profile.execCut` (rejecting echo-doubling pairs where reply
 caps fail rather than imposing a global `HasPolyRequestCost` bound over arbitrary replies); the
 polynomial `WordInterface.requestCost` bound (corresponding to `HasPolyRequestCost`, stated
-inline as an existential in the public signatures so
-`CslibFrontier.Crypto.Protocols.UC.PPT.Concrete` stays a private import, and paired with
-`AdversaryRequestCostBounded` for `execCap_fsmt_of_cost`) enters only as the sufficient condition
-in `execCap_padHybridProtocol_of_cost`, `protocolCap_fsmt_of_cost` (applied to
-`absorbAdversary C S Z`), and `execCap_fsmt_of_cost`.
+inline as an existential in the public signature so
+`CslibFrontier.Crypto.Protocols.UC.PPT.Concrete` stays a private import) enters only as the
+sufficient condition in `execCap_padHybridProtocol_of_cost`.
 
 ## Main definitions
 
@@ -90,16 +79,13 @@ in `execCap_padHybridProtocol_of_cost`, `protocolCap_fsmt_of_cost` (applied to
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.fsmt_isPPT`, `Cslib.Crypto.Protocols.UC.fke_isPPT`,
-  `Cslib.Crypto.Protocols.UC.padHybridProtocol_isPPT`: uniform strict-PPT certificates for `fsmt`,
-  `fke`, and `padHybridProtocol P`.
+* `Cslib.Crypto.Protocols.UC.fsmt_isPPT`, `Cslib.Crypto.Protocols.UC.padHybridProtocol_isPPT`:
+  uniform strict-PPT certificates for `fsmt` and `padHybridProtocol P`.
 * `Cslib.Crypto.Protocols.UC.padScheme_msgDom_length_poly`,
   `Cslib.Crypto.Protocols.UC.protocolCap_fsmt_of_efficient`,
   `Cslib.Crypto.Protocols.UC.protocolCap_padHybridProtocol_of_efficient`,
-  `Cslib.Crypto.Protocols.UC.execCap_padHybridProtocol_of_cost`,
-  `Cslib.Crypto.Protocols.UC.protocolCap_fsmt_of_cost`,
-  `Cslib.Crypto.Protocols.UC.execCap_fsmt_of_cost`: plaintext domain bound, protocol caps, and full
-  execution reply caps.
+  `Cslib.Crypto.Protocols.UC.execCap_padHybridProtocol_of_cost`: plaintext domain bound, protocol
+  caps, and full execution reply cap.
 * `Cslib.Crypto.Protocols.UC.pad_execCut_dummy_witness`,
   `Cslib.Crypto.Protocols.UC.pad_execCut_witness`,
   `Cslib.Crypto.Protocols.UC.pad_emulatesOn_execCut`,
@@ -137,48 +123,25 @@ open Cslib.Probability Turing.MultiTapeTM
     Computational.Profile 2 SmtInput (List Bool) SmtBackdoor SmtStatus Q R :=
   Computational.Profile.execCut smtParty smtBack control (fsmt P.msgDom).toProtocol
 
-/-! ### 2. Uniform strict-PPT certificates for `fsmt`, `fke`, and `padHybridProtocol` -/
+/-! ### 2. Uniform strict-PPT certificates for `fsmt` and `padHybridProtocol` -/
 
 private dec_structure encSmtState smtStateDecoder : SmtState where
   secParam : Decoder.unary, msg : (Decoder.option Decoder.bits),
   armed : Decoder.bool, live : Decoder.bool, receiverActive : Decoder.bool,
   delivered : Decoder.bool
 
-private dec_structure encKeState keStateDecoder : KeState where
-  secParam : Decoder.unary, external : Decoder.bool, key : (Decoder.option Decoder.bits),
-  req0 : Decoder.bool, req1 : Decoder.bool, out0 : Decoder.bool, out1 : Decoder.bool
-
 private dec_structure encPadState padStateDecoder : PadState where
   pending : (Decoder.option Decoder.bits), sent : Decoder.bool
 
-private def optWordLen : Option (List Bool) → ℕ
-  | none => 0
-  | some w => w.length + 1
-
-private theorem length_encOptBits (o : Option (List Bool)) :
-    (encOption encBits o).length = optWordLen o := by
-  cases o <;> rfl
-
-private theorem length_encSilentOptBits (o : Option (List Bool)) :
-    (encSilentOption encBits o).length = optWordLen o := by
-  cases o <;> rfl
-
 private theorem length_encSmtState (s : SmtState) :
-    (encSmtState s).length = 2 * s.secParam + 2 * optWordLen s.msg + 12 := by
-  rcases s with ⟨_, _, _, _, _, _⟩
-  enc_len [encSmtState_apply, encSmtStateFields, length_encOptBits, length_encSilentOptBits]
-
-private theorem length_encKeState (s : KeState) :
-    (encKeState s).length = 2 * s.secParam + 2 * optWordLen s.key + 15 := by
-  rcases s with ⟨_, _, _, _, _, _, _⟩
-  enc_len [encKeState_apply, encKeStateFields, length_encOptBits, length_encSilentOptBits]
+    (encSmtState s).length = 2 * s.secParam + 2 * (encSilentOption encBits s.msg).length + 12 := by
+  enc_len [encSmtState_apply, encSmtStateFields]
 
 private theorem length_encPadState (s : PadState) :
-    (encPadState s).length = 2 * optWordLen s.pending + 2 := by
-  rcases s with ⟨_, _⟩
-  enc_len [encPadState_apply, encPadStateFields, length_encOptBits, length_encSilentOptBits]
+    (encPadState s).length = 2 * (encSilentOption encBits s.pending).length + 2 := by
+  enc_len [encPadState_apply, encPadStateFields]
 
-section SmtAndKePPT
+section SmtPPT
 
 @[local fun_prop]
 private theorem computable_smtIn_equiv :
@@ -296,9 +259,7 @@ theorem fsmt_isPPT {dom : ℕ → List Bool → Bool}
         (encSmtState s).length + 2 * ((smtParty.query (i, x)).length + 1)
       rw [length_encSmtState, length_encSmtState, hsec]
       cases hm : (SmtState.input dom i x s).2.msg with
-      | none =>
-        simp only [optWordLen]
-        omega
+      | none => enc_len
       | some m =>
         rcases hnew m hm with hs | ⟨rfl, rfl, _⟩
         · simp only [hs]
@@ -307,7 +268,7 @@ theorem fsmt_isPPT {dom : ℕ → List Bool → Bool}
           have hlen : m.length + 1 ≤ (smtParty.query (0, .send m)).length := by
             change m.length + 1 ≤ (encProd (encFinEnum (Fin 2)) smtIn.query (0, .send m)).length
             enc_len [hm']
-          cases s.msg <;> simp only [optWordLen] <;> omega
+          cases s.msg <;> enc_len
     preserve_onBackdoor := fun req (s : SmtState) result hres => by
       obtain rfl := (PMF.mem_support_pure_iff (a := _) (a' := result)).mp hres
       obtain ⟨hsec, hmsg⟩ := SmtState.backdoor_facts (smtBack.queryDecoder.decode req) s
@@ -346,90 +307,6 @@ private theorem computable_keState_input :
   unfold keParty WordPort.party
   realize_ppt [KeState.input, KeState.setReq, KeState.out]
 
-private theorem computable_keBack_equiv :
-    ComputableInPolyTime KeBackdoor.equivOptionSum keBack.query
-      (encOption (encSum encBool encBits)) :=
-  .of_eq fun _ => rfl
-
-private theorem computable_keState_backdoor {dom : ℕ → List Bool → Bool}
-    (hdom : ComputableInPolyTime (fun x : ℕ × List Bool => dom x.1 x.2)
-      (encProd encUnary encBits) encBool) :
-    ComputableInPolyTime
-      (fun x : KeBackdoor × KeState => KeState.backdoor dom x.1 x.2)
-      (encProd keBack.query encKeState) (encProd keBack.reply encKeState) := by
-  have _ := computable_keBack_equiv
-  have h : ComputableInPolyTime
-      (fun x : KeBackdoor × KeState =>
-        let s₁ : KeState := (KeBackdoor.equivOptionSum x.1).elim x.2 fun u => match u with
-          | .inl b => if x.2.key.isSome then x.2.setOut (if b then 1 else 0) else x.2
-          | .inr k => if x.2.external && x.2.key.isNone && dom x.2.secParam k then
-              { x.2 with key := some k } else x.2
-        ((s₁.req0, s₁.req1), s₁))
-      (encProd keBack.query encKeState) (encProd keBack.reply encKeState) := by
-    unfold keBack
-    realize_ppt [KeState.setOut]
-  refine h.of_enc_eq fun x => congrArg (encProd keBack.reply encKeState) ?_
-  cases x.1 with
-  | status => rfl
-  | deliver i => fin_cases i <;> rfl
-  | setKey _ => rfl
-
-/-- `fke keyGen dom` is uniform strict PPT on `(keParty, keBack)` whenever `keyGen` is uniform
-strict PPT in unary `κ` and `dom` is decidable in polynomial time. -/
-theorem fke_isPPT {keyGen : ℕ → ProbComp (List Bool)} {dom : ℕ → List Bool → Bool}
-    (hgen : IsPPTOn encUnary encBits keyGen)
-    (hdom : ComputableInPolyTime (fun x : ℕ × List Bool => dom x.1 x.2)
-      (encProd encUnary encBits) encBool) :
-    (fke keyGen dom).IsPPT keParty keBack := by
-  have hdec := keStateDecoder.computableInPolyTime
-  have hinit : IsPPTOn (encProd encUnary (encFinite (Finset (Fin 2)))) encKeState
-      (fun p : ℕ × Finset (Fin 2) =>
-        if p.2 = ∅ then
-          (fun k => ({ secParam := p.1, external := false, key := some k } : KeState)) <$>
-            keyGen p.1
-        else pure { secParam := p.1, external := true, key := none }) :=
-    IsPPTOn.ite (by realize_ppt)
-      ((hgen.preprocess (ComputableInPolyTime.fst _ _)).map_with (by realize_ppt)) (by realize_ppt)
-  refine ⟨{
-    stateCodec := WordCodec.ofDecoder keStateDecoder
-    init := (isPPTOn_iff_encoded.mp hinit).congr fun ⟨κ, C⟩ => by
-      dsimp only [WordCodec.ofDecoder]
-      rw [ProbComp.eval_map]
-      by_cases hC : C = ∅ <;>
-        simp [hC, fke, ProbComp.eval_map, ProbComp.eval_pure, PMF.map_comp] <;> rfl
-    onInput := IdealFunctionality.wordStep_isPPTOn keStateDecoder
-      (fun p : (Fin 2 × Unit) × KeState => KeState.input p.1.1 p.2)
-      (fun q => (fke keyGen dom).onInput q.1 q.2) (fun _ _ => rfl) computable_keState_input
-    onBackdoor := IdealFunctionality.wordStep_isPPTOn keStateDecoder
-      (fun p : KeBackdoor × KeState => KeState.backdoor dom p.1 p.2)
-      (fke keyGen dom).onBackdoor (fun _ _ => rfl) (computable_keState_backdoor hdom)
-    normalize := hdec.encoding_comp
-    growth := fun req => 2 * ((keBack.query (keBack.queryDecoder.decode req)).length + 1)
-    growth_poly := (PolyBounded.const 2).mul
-      (keBack.queryDecoder.computableInPolyTime.polyBounded_length.add (.const 1))
-    preserve_onInput := fun req (s : KeState) result hres => by
-      obtain rfl := (PMF.mem_support_pure_iff (a := _) (a' := result)).mp hres
-      obtain ⟨hsec, hkey, _⟩ := KeState.input_facts (keParty.queryDecoder.decode req).1 s
-      change (encKeState (KeState.input _ s).2).length ≤ (encKeState s).length + _
-      rw [length_encKeState, length_encKeState, hsec, hkey]
-      exact Nat.le_add_right _ _
-    preserve_onBackdoor := fun req (s : KeState) result hres => by
-      obtain rfl := (PMF.mem_support_pure_iff (a := _) (a' := result)).mp hres
-      generalize keBack.queryDecoder.decode req = b
-      obtain ⟨hsec, hkey⟩ := KeState.backdoor_facts dom b s
-      change (encKeState (KeState.backdoor dom b s).2).length ≤
-        (encKeState s).length + 2 * ((keBack.query b).length + 1)
-      rw [length_encKeState, length_encKeState, hsec]
-      rcases hkey with hkey | ⟨k, rfl, _, hkey⟩
-      · rw [hkey]
-        exact Nat.le_add_right _ _
-      · have hk : k.length + 1 ≤ (keBack.query (.setKey k)).length := by
-          change k.length + 1 ≤ (encOption (encSum encBool encBits) (some (.inr k))).length
-          enc_len
-        rw [hkey]
-        dsimp only [optWordLen]
-        omega }⟩
-
 private theorem keRouted_facts (dom : ℕ → List Bool → Bool) (C : Finset (Fin 2))
     (q : RoutedNetQ 2 Unit KeBackdoor) (e : KeState) :
     (keRouted dom C q e).2.secParam = e.secParam ∧
@@ -441,29 +318,20 @@ private theorem keRouted_facts (dom : ℕ → List Bool → Bool) (C : Finset (F
       (KeState.input_facts i e).2.1]
   · simpa [keRouted, routedPure] using KeState.backdoor_facts dom b e
 
-end SmtAndKePPT
+end SmtPPT
 
 /-! ### 3. Domain bounds from `PadScheme.Efficient` and `padHybridProtocol_isPPT` -/
 
 section DomainAndRealPPT
-
-private theorem poly_eval_le_sum_mul (ℓ : Polynomial ℕ) :
-    ∃ B : ℕ → ℕ, ComputableInPolyTime B encUnary encUnary ∧ ∀ κ, ℓ.eval κ ≤ B κ := by
-  let C := ∑ i ∈ ℓ.support, ℓ.coeff i
-  let D := ℓ.natDegree
-  refine ⟨fun κ => C * (κ + 1) ^ D, by realize_ppt, fun κ => ?_⟩
-  simp only [Polynomial.eval_eq_sum, Polynomial.sum_def, C, Finset.sum_mul]
-  refine Finset.sum_le_sum fun i hi => Nat.mul_le_mul_left _ ?_
-  exact (Nat.pow_le_pow_left (Nat.le_succ κ) i).trans
-    (Nat.pow_le_pow_right (Nat.succ_pos κ) (Polynomial.le_natDegree_of_mem_supp i hi))
 
 private theorem padScheme_dom_length_poly {P : PadScheme} {sim : ℕ → ProbComp (List Bool)}
     (h : P.Efficient sim) :
     ∃ B : ℕ → ℕ, ComputableInPolyTime B encUnary encUnary ∧
       ∀ κ w, P.keyDom κ w ∨ P.ctDom κ w → w.length ≤ B κ := by
   obtain ⟨ℓ, hℓ⟩ := h.dom_length
-  obtain ⟨B, hB, hle⟩ := poly_eval_le_sum_mul ℓ
-  exact ⟨B, hB, fun κ w hw => (hℓ κ w hw).trans (hle κ)⟩
+  obtain ⟨c, d, hle⟩ := Cslib.polynomiallyBounded_iff_le.mp
+    (Cslib.PolynomiallyBounded.polynomial_eval ℓ)
+  exact ⟨fun κ => c * (κ + 1) ^ d, by realize_ppt, fun κ w hw => (hℓ κ w hw).trans (hle κ)⟩
 
 private theorem unmask_length_bound {P : PadScheme} {sim : ℕ → ProbComp (List Bool)}
     (h : P.Efficient sim) :
@@ -576,6 +444,12 @@ private def padRealGrowth (req : List Bool) : ℕ :=
   8 * ((smtParty.query (smtParty.queryDecoder.decode req)).length + 1) +
     4 * ((padHetNetPort.query (padHetNetPort.queryDecoder.decode req)).length + 1)
 
+private theorem eq_of_mem_lowerWith_pure {ι α : Type} {E : ι → Type} {I : WordInterface E}
+    {limit : ℕ} {m : ProbOracleComp E α} {a y : α} (hm : m = pure a)
+    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith I limit m)) : y = a := by
+  subst hm
+  exact OracleComp.eq_of_mem_supportWith_pure hy
+
 private theorem padHybridProtocol_handle_eq_padRealStep (P : PadScheme) (κ : ℕ)
     (C : Finset (Fin 2)) (q : (Fin 2 × SmtInput) ⊕ PadHetNetQ)
     (s : PadState × AuthState × KeState) :
@@ -610,33 +484,10 @@ private theorem padHybridProtocol_handle_eq_padRealStep (P : PadScheme) (κ : �
         (.inr (.sub j b)) × (padHybridProtocol P κ C).State => (a.1, a.2)) = id :=
       funext fun ⟨_, _⟩ => rfl
     rw [hid, id_map] at hmap
-    erw [map_pure] at hmap
-    refine hmap.trans ?_
+    refine (hmap.trans (map_pure _ _)).trans ?_
     rcases (by fin_cases j <;> simp : j = 0 ∨ j = 1) with rfl | rfl <;>
       simp [padRealStep, padRealNetStep, PadHetNetQ.equivSum, PadHetNetR.equivSum, padRealNet] <;>
       rfl
-
-private theorem padHybridProtocol_init_eval (P : PadScheme) (κ : ℕ) (C : Finset (Fin 2)) :
-    (padHybridProtocol P κ C).init.eval =
-      if C = ∅ then
-        (P.keyGen κ).eval.map fun k =>
-          padRealPack P κ C ({}, { secParam := κ },
-            { secParam := κ, external := false, key := some k })
-      else
-        PMF.pure (padRealPack P κ C ({}, { secParam := κ },
-          { secParam := κ, external := true, key := none })) := by
-  change ProbComp.eval
-    ((OracleComp.pi fun j : Fin 2 => (padSubProtocols P j κ C).init) >>= fun sP =>
-      (pure ({} : PadState) : ProbComp PadState) >>= fun sA => pure (sA, sP)) = _
-  rw [OracleComp.pi_succ, OracleComp.pi_succ, OracleComp.pi_zero]
-  by_cases hC : C = ∅ <;> simp only [hC, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_map,
-      ProbComp.eval_pure, Fin.succ_zero_eq_one, padSubProtocols, padSubFuncs,
-      IdealFunctionality.toProtocol, fauth, fke, PMF.pure_map, PMF.pure_bind, PMF.bind_bind]
-  · rw [PMF.bind_map]
-    dsimp only [PMF.map]
-    refine congrArg (PMF.bind _) (funext fun k => congrArg PMF.pure ?_)
-    exact Prod.ext rfl (funext fun j => by fin_cases j <;> rfl)
-  · exact congrArg PMF.pure (Prod.ext rfl (funext fun j => by fin_cases j <;> rfl))
 
 private theorem computable_padState_clean (P : PadScheme)
     (hmsg : ComputableInPolyTime (fun x : ℕ × List Bool => P.msgDom x.1 x.2)
@@ -712,8 +563,7 @@ private theorem computable_padRealStep (P : PadScheme) (Bℓ : ℕ → ℕ)
   have _ := smtParty.queryDecoder.computableInPolyTime
   have _ := padHetNetPort.queryDecoder.computableInPolyTime
   have _ := h.ctDom_poly
-  have _ := computable_keState_input
-  have _ := computable_keState_backdoor h.keyDom_poly
+  have _ := computable_keRouted h.keyDom_poly
   have _ := computable_authRouted h.ctDom_poly
   have _ := computable_padRealPartyStep P h hmsg
   have _ : PTime Sum.isLeft (encFinite padCh) encBool := .of_finite Sum.isLeft
@@ -721,20 +571,6 @@ private theorem computable_padRealStep (P : PadScheme) (Bℓ : ℕ → ℕ)
   have _ : PTime PadHetNetR.equivSum.symm encNetR padHetNetPort.reply :=
     .of_enc_eq .id' fun _ => congrArg _ (PadHetNetR.equivSum.apply_symm_apply _)
   have _ := computable_padState_clean P hmsg
-  have _ : PTime (fun x : Finset (Fin 2) × RoutedNetQ 2 Unit KeBackdoor × KeState =>
-      keRouted P.keyDom x.1 x.2.1 x.2.2) (encProd (encFinite (Finset (Fin 2)))
-      (encProd keNet.query encKeState)) (encProd keNet.reply encKeState) :=
-    (by
-      unfold keNet WordPort.sum
-      realize_ppt : PTime
-      (fun x : Finset (Fin 2) × RoutedNetQ 2 Unit KeBackdoor × KeState => Sum.elim (fun q =>
-        if q.1 ∈ x.1 then (Sum.inl (KeState.input q.1 x.2.2).1, (KeState.input q.1 x.2.2).2)
-        else (Sum.inl none, x.2.2)) (fun b => (Sum.inr (KeState.backdoor P.keyDom b x.2.2).1,
-        (KeState.backdoor P.keyDom b x.2.2).2)) x.2.1) _ _).of_enc_eq fun ⟨C, q, e⟩ =>
-      congrArg (encProd keNet.reply encKeState) <| by
-        rcases q with ⟨i, ⟨⟩⟩ | b
-        · by_cases hi : i ∈ C <;> simp [keRouted, routedPure_inl, hi]
-        · simp [keRouted, routedPure_inr]
   have _ : PTime (fun x : PPTParam 2 × PadHetNetQ × (PadState × AuthState × KeState) =>
       padRealNetStep P x.1.corrupted x.1.secParam x.2.1 x.2.2)
       (encProd (encPPTParam 2) (encProd padHetNetPort.query encS))
@@ -767,7 +603,7 @@ private theorem length_encPadState_clean (P : PadScheme) (κ : ℕ) (pd : PadSta
   | none => rfl
   | some w =>
     simp only [Option.filter]
-    split_ifs <;> simp only [optWordLen] <;> omega
+    split_ifs <;> enc_len
 
 private theorem padRealReserve_mono (P : PadScheme) (Bℓ : ℕ → ℕ)
     (hdomLen : ∀ κ w, P.keyDom κ w ∨ P.ctDom κ w → w.length ≤ Bℓ κ)
@@ -776,17 +612,15 @@ private theorem padRealReserve_mono (P : PadScheme) (Bℓ : ℕ → ℕ)
     (hnew : ∀ c, a'.slot.msg = some c → a.slot.msg = some c ∨ P.ctDom a.secParam c = true) :
     2 * padRealReserve Bℓ a' + (encAuthState a').length ≤
       2 * padRealReserve Bℓ a + (encAuthState a).length := by
-  simp only [padRealReserve, length_encAuthState, length_encSilentOptBits, hsec]
+  simp only [padRealReserve, length_encAuthState, hsec]
   cases hm : a.slot.msg with
   | some c => simp [hkeep c hm]
   | none =>
     cases hm' : a'.slot.msg with
-    | none => simp [optWordLen]
+    | none => simp
     | some c =>
       have hlen := hdomLen a.secParam c (.inr ((hnew c hm').resolve_left (by simp [hm])))
-      simp only [Option.isNone_none, Option.isNone_some, Bool.false_eq_true, ↓reduceIte,
-        optWordLen]
-      omega
+      enc_len [Option.isNone_none, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
 
 private theorem padHybridProtocol_preserve (P : PadScheme) (Bℓ : ℕ → ℕ)
     (hdomLen : ∀ κ w, P.keyDom κ w ∨ P.ctDom κ w → w.length ≤ Bℓ κ) (p : PPTParam 2)
@@ -815,7 +649,7 @@ private theorem padHybridProtocol_preserve (P : PadScheme) (Bℓ : ℕ → ℕ)
             change _ ≤ (encProd (encFinEnum (Fin 2)) (encSilentOption encBits) (i, some m)).length
             enc_len
           simp only [PadState.record]
-          split_ifs <;> simp only [length_encPadState, optWordLen] at hclean ⊢ <;> omega
+          split_ifs <;> enc_len [length_encPadState] at hclean ⊢
       rcases (by fin_cases i <;> simp : i = 0 ∨ i = 1) with rfl | rfl
       · simp only [padRealStep, padRealPartyStep, padRealSender, hi, ↓reduceIte, hq, padRealGrowth]
         split_ifs
@@ -851,14 +685,16 @@ private theorem padHybridProtocol_preserve (P : PadScheme) (Bℓ : ℕ → ℕ)
             change _ ≤ (encSum encUnit (encSum (encSum keParty.query (encOption (encSum encBool
               encBits))) authIdealNetPort.query) (.inr (.inl (.inr (some (.inr k)))))).length
             enc_len
-          simp only [length_encKeState, hsec, hkey, optWordLen]
-          omega
+          enc_len [length_encKeState, hsec, hkey]
       · obtain ⟨hsec, hkeep, _, hnew⟩ := authRouted_facts P.ctDom p.corrupted q a
         have := padRealReserve_mono P Bℓ hdomLen hsec hkeep hnew
         omega
 
 /-- `padHybridProtocol P` is uniform strict PPT on `(smtParty, padHetNetPort)` whenever
-`P.Efficient sim`, `P.msgDom` is polytime decidable, and `P.keyGen` is uniform strict PPT. -/
+`P.Efficient sim`, `P.msgDom` is polytime decidable, and `P.keyGen` is uniform strict PPT. The
+certificate is built on the composed state: `composeHetFamily_isPPT_of_steady` needs a request-cost
+bound for `padProtocol P` under every reply of `fke` (its hypothesis `sends`), and the sender passes
+the reply `k` to `P.mask κ k m` without checking `P.keyDom κ k`. -/
 theorem padHybridProtocol_isPPT (P : PadScheme) {sim : ℕ → ProbComp (List Bool)}
     (h : P.Efficient sim)
     (hmsg : ComputableInPolyTime (fun x : ℕ × List Bool => P.msgDom x.1 x.2)
@@ -866,6 +702,21 @@ theorem padHybridProtocol_isPPT (P : PadScheme) {sim : ℕ → ProbComp (List Bo
     (hkey : IsPPTOn encUnary encBits P.keyGen) :
     (padHybridProtocol P).IsPPT smtParty padHetNetPort := by
   obtain ⟨Bℓ, hBℓ, hdomLen⟩ := padScheme_dom_length_poly h
+  let iE := WordInterface.protocol smtParty padHetNetPort
+  have hrun (p : PPTParam 2) (req : iE.Channel × List Bool) (w : List Bool) :
+      wordHandle (padHybridProtocol P) WordInterface.empty iE (padRealCodec P Bℓ) p req w =
+        pure (let raw := decPadRaw.decode w
+          let q := iE.decodeQuery req.1 req.2
+          let res := padRealStep P p.corrupted p.secParam q (raw.1.1, raw.2.2, raw.1.2)
+          (iE.reply q res.1, encPadRaw (padRealRawOf Bℓ res.2))) := by
+    let q := iE.decodeQuery req.1 req.2
+    let raw := decPadRaw.decode w
+    let out (y : protocolSpec 2 SmtInput (List Bool) PadHetNetQ PadHetNetR q ×
+        (padHybridProtocol P p.secParam p.corrupted).State) :=
+      (iE.reply q y.1, (padRealCodec P Bℓ p.secParam p.corrupted).enc y.2)
+    exact congrArg (fun m => out <$> ProbOracleComp.lowerWith WordInterface.empty p.replyBound m)
+      (padHybridProtocol_handle_eq_padRealStep P p.secParam p.corrupted q
+        (raw.1.1, raw.2.2, raw.1.2))
   refine ⟨{
     codec := padRealCodec P Bℓ
     init := (IsPPTOn.ite (by realize_ppt) ((hkey.preprocess (by realize_ppt)).map_with
@@ -874,23 +725,18 @@ theorem padHybridProtocol_isPPT (P : PadScheme) {sim : ℕ → ProbComp (List Bo
       if p.corrupted = ∅ then (fun k => encPadRaw (padRealInitRaw Bℓ p.secParam (some k))) <$>
         P.keyGen p.secParam else pure (encPadRaw (padRealInitRaw Bℓ p.secParam none))).congr
       fun p => by
-      dsimp only [padRealCodec]
-      erw [ProbComp.eval_map, padHybridProtocol_init_eval]
-      split_ifs
-      · erw [ProbComp.eval_map, PMF.map_comp]
-        refine congrArg (fun f => PMF.map f (P.keyGen p.secParam).eval) (funext fun k => ?_)
-        change _ = encPadRaw (padRealRawOf Bℓ ((padRealPackEquiv P p.secParam p.corrupted).symm
-          (padRealPack P p.secParam p.corrupted ({}, { secParam := p.secParam },
-            { secParam := p.secParam, external := false, key := some k }))))
-        erw [(padRealPackEquiv P p.secParam p.corrupted).symm_apply_apply]
+      refine Eq.trans ?_ ((ProbComp.eval_map _ _).trans
+        (congrArg (PMF.map _) (padRealMachine_init (P := P)))).symm
+      by_cases hC : p.corrupted = ∅ <;>
+        simp only [hC, fke, ↓reduceIte, ProbComp.eval_map, ProbComp.eval_pure]
+      · refine Eq.trans ?_
+          ((congrArg (PMF.map _) (PMF.map_comp _ _ _)).trans (PMF.map_comp _ _ _)).symm
         rfl
-      · erw [ProbComp.eval_pure, PMF.pure_map]
+      · refine Eq.trans ?_ ((congrArg (PMF.map _) (PMF.pure_map _ _)).trans (PMF.pure_map _ _)).symm
         rfl
     handle := ((computable_padRealStep P Bℓ h hmsg hBℓ).isOraclePPTOn (Operation := Empty)).congr
-      fun _ _ _ _ => congrArg (fun prog => ProbOracleComp.runWith _ prog _) (by
-        dsimp only [wordHandle, padRealCodec, DFunLike.coe, padRealPackEquiv]
-        erw [padHybridProtocol_handle_eq_padRealStep, ProbOracleComp.lowerWith_pure, map_pure]
-        rfl)
+      fun x _ _ _ =>
+        congrArg (fun prog => ProbOracleComp.runWith _ prog _) (hrun x.1 x.2.1 x.2.2).symm
     normalize := (by
       have _ := decPadRaw.computableInPolyTime
       realize_ppt [padRealRawOf, padRealReserve] : PTime (fun x : PPTParam 2 × List Bool =>
@@ -903,13 +749,12 @@ theorem padHybridProtocol_isPPT (P : PadScheme) {sim : ℕ → ProbComp (List Bo
       (padHetNetPort.queryDecoder.computableInPolyTime.polyBounded_length.add (.const 1)))).comp
       (ComputableInPolyTime.snd (encPPTParam 2) encBits).polyBounded_length
     preserve := fun p req s res hres => by
-      have hdec := decPadRaw.decode_enc (padRealRawOf Bℓ
-        ((padRealPackEquiv P p.secParam p.corrupted).symm s))
-      dsimp only [wordHandle, padRealCodec, DFunLike.coe, padRealPackEquiv] at hres hdec ⊢
-      rw [hdec] at hres
-      erw [padHybridProtocol_handle_eq_padRealStep, ProbOracleComp.lowerWith_pure, map_pure] at hres
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
-      exact padHybridProtocol_preserve P Bℓ hdomLen p req _ }⟩
+      obtain rfl := OracleComp.eq_of_mem_supportWith_pure (hrun p req _ ▸ hres)
+      have hdec : decPadRaw.decode ((padRealCodec P Bℓ p.secParam p.corrupted).enc s) =
+        padRealRawOf Bℓ (s.1, s.2 1, s.2 0) := decPadRaw.decode_enc _
+      dsimp only
+      rw [hdec]
+      exact padHybridProtocol_preserve P Bℓ hdomLen p req (s.1, s.2 1, s.2 0) }⟩
 
 end DomainAndRealPPT
 
@@ -1034,12 +879,12 @@ private theorem padRealInv_ke (P : PadScheme) (Bℓ : ℕ → ℕ)
     Option.some.inj (h.symm.trans hk) ▸ heSec ▸ hd, ?_⟩
   rcases qj with ⟨i, _⟩ | b
   · by_cases hi : i ∈ C <;> simp only [keRouted, routedPure_inl, hi, ↓reduceIte,
-      length_keNet_reply_inl, length_encSilentOptBits]
-    · rcases hres : (KeState.input i e).1 with _ | k <;> simp only [optWordLen]
-      · omega
+      length_keNet_reply_inl]
+    · rcases hres : (KeState.input i e).1 with _ | k
+      · enc_len
       · have hlen := hdomLen κ k (.inl (heDom k ((KeState.input_facts i e).2.2 k hres)))
-        omega
-    · simp [optWordLen]
+        enc_len
+    · enc_len
   · simp only [keRouted, routedPure_inr, length_keNet_reply_inr]
     omega
 
@@ -1074,12 +919,12 @@ private theorem padRealInv_step_party (P : PadScheme) (Bℓ Bu : ℕ → ℕ)
       (∀ c, (y.2.2 1).slot.msg = some c → P.ctDom κ c = true) ∧
       (∀ k, (y.2.2 0).key = some k → P.keyDom κ k = true) := by
   by_cases hi : i ∈ C
-  · erw [corruptRouter_handle_inl_of_mem C _ hi] at hy
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
+  · obtain rfl := eq_of_mem_lowerWith_pure (padRealMachine_handle_inl_of_mem P κ C hi inp _) hy
     exact ⟨by simp [smtParty, WordPort.party], haSec, heSec, haDom, heDom⟩
-  · erw [corruptRouter_handle_inl_of_notMem C _ hi, padHybridProtocol_handle_eq_padRealStep,
-      ProbOracleComp.lowerWith_pure] at hy
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
+  · obtain rfl := eq_of_mem_lowerWith_pure
+      ((congrArg (fun m => StateT.run m (padRealPack P κ C (p, a, e)))
+        (corruptRouter_handle_inl_of_notMem C (padHybridProtocol P κ C) hi inp)).trans
+        (padHybridProtocol_handle_eq_padRealStep P κ C (.inl (i, inp)) (p, a, e))) hy
     rcases (by fin_cases i <;> simp : i = 0 ∨ i = 1) with rfl | rfl
     · simp only [padRealStep, padRealPartyStep, hi, ↓reduceIte, padRealPack, padRealSender]
       split_ifs <;> try exact ⟨by simp [smtParty, WordPort.party], haSec, heSec, haDom, heDom⟩
@@ -1119,14 +964,15 @@ private theorem padRealInv_step (P : PadScheme) (Bℓ Bu : ℕ → ℕ)
   rcases q with ⟨i, inp⟩ | (⟨i, inp⟩ | qN)
   · exact padRealInv_step_party P Bℓ Bu hunmask κ C s.1 (s.2 1) (s.2 0)
       haSec heSec haDom heDom i inp y hy
-  · erw [padRealMachine_handle_inr_inl] at hy
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
+  · obtain rfl := eq_of_mem_lowerWith_pure (padRealMachine_handle_inr_inl P κ C i inp _ _) hy
     exact ⟨(length_padRealPort_reply_inl none).trans_le (by simp), haSec, heSec, haDom, heDom⟩
   · have hst := StateT.run_map (Sum.inr : PadHetNetR → PadRealR)
       ((padHybridProtocol P κ C).handle (.inr qN)) (padRealPack P κ C (s.1, s.2 1, s.2 0))
-    erw [corruptRouter_handle_inr_inr, hst, padHybridProtocol_handle_eq_padRealStep, map_pure,
-      ProbOracleComp.lowerWith_pure] at hy
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
+    obtain rfl := eq_of_mem_lowerWith_pure
+      ((congrArg (fun m => StateT.run m (padRealPack P κ C (s.1, s.2 1, s.2 0)))
+        (corruptRouter_handle_inr_inr C (padHybridProtocol P κ C) qN)).trans
+        (hst.trans ((congrArg (Functor.map _) (padHybridProtocol_handle_eq_padRealStep P κ C
+          (.inr qN) (s.1, s.2 1, s.2 0))).trans (map_pure _ _)))) hy
     rcases qN with ⟨⟩ | ⟨j, qj⟩
     · exact ⟨length_padRealPort_reply_outer.trans_le (by omega), haSec, heSec, haDom, heDom⟩
     · rcases (by fin_cases j <;> simp : j = 0 ∨ j = 1) with rfl | rfl <;>
@@ -1161,14 +1007,16 @@ theorem protocolCap_padHybridProtocol_of_efficient (P : PadScheme) {sim : ℕ �
         (fun q s x hs hx => padRealInv_step P Bℓ Bu hdomLen hunmask e.secParam C s hs q x
           ((ProbOracleComp.lowerWith_empty_eq_zero e.replyBound _) ▸ hx))
         oracle (absorbAdversary C A Z e.secParam e.aux) s0 ?_ sO⟩
-  change s0 ∈ ((padHybridProtocol P e.secParam C).init).eval.support at hs0
-  rw [padHybridProtocol_init_eval] at hs0
-  split_ifs at hs0 with hC
-  · erw [PMF.mem_support_map_iff] at hs0
-    rcases hs0 with ⟨k, hk, rfl⟩
+  change s0 ∈ (padRealMachine P e.secParam C).init.eval.support at hs0
+  rw [padRealMachine_init] at hs0
+  obtain ⟨k0, hk0, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hs0
+  simp only [fke] at hk0
+  split_ifs at hk0
+  · rw [ProbComp.eval_map] at hk0
+    obtain ⟨k, hk, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hk0
     exact ⟨rfl, rfl, (fun _ => nofun), fun _ hc => (Option.some.inj hc) ▸ P.keyGen_dom _ _ hk⟩
-  · erw [PMF.mem_support_pure_iff] at hs0
-    exact hs0 ▸ ⟨rfl, rfl, (fun _ => nofun), (fun _ => nofun)⟩
+  · obtain rfl := (PMF.mem_support_pure_iff _ _).mp hk0
+    exact ⟨rfl, rfl, (fun _ => nofun), (fun _ => nofun)⟩
 
 /-- For any `P.Efficient sim`, every strict-PPT adversary `A` and environment `Z` with
 polynomial `WordInterface.requestCost` carry full `Computational.ExecCap` against
@@ -1185,92 +1033,6 @@ theorem execCap_padHybridProtocol_of_cost (P : PadScheme) {sim : ℕ → ProbCom
   ⟨(hA.liftAdversary (party := smtParty)).replyCapOn_of_cost C Z hcost,
     protocolCap_padHybridProtocol_of_efficient P h A C Z⟩
 
-private theorem smt_exec_send_req_le {b : ℕ}
-    (q : Fin 2 × SmtInput ⊕ RoutedNetQ 2 SmtInput SmtBackdoor) (m : List Bool)
-    (hle : (WordInterface.exec smtParty smtNet).requestCost (.inr q) ≤ b)
-    (hq : q = .inl (0, .send m) ∨ q = .inr (.inl (0, .send m))) : m.length ≤ b := by
-  have hm : (smtIn.query (.send m)).length = m.length + 1 := rfl
-  rcases hq with rfl | rfl
-  · have : m.length + 1 ≤
-        ((WordInterface.exec smtParty smtNet).request (.inl (0, .send m))).length := by
-      change m.length + 1 ≤ (smtParty.query (0, .send m)).length
-      enc_len [smtParty, WordPort.party, hm]
-    have hqle : ((WordInterface.exec smtParty smtNet).request (.inl (0, .send m))).length + 1 ≤ b :=
-      hle
-    omega
-  · have : m.length + 1 ≤
-        ((WordInterface.exec smtParty smtNet).request (.inr (.inl (0, .send m)))).length := by
-      change m.length + 1 ≤ (smtNet.query (.inl (0, .send m))).length
-      enc_len [smtNet, WordPort.sum, smtParty, WordPort.party, hm]
-    have hqle :
-        ((WordInterface.exec smtParty smtNet).request (.inr (.inl (0, .send m)))).length + 1 ≤ b :=
-      hle
-    omega
-
-/-- For an arbitrary domain predicate `dom`, `(fsmt dom).toProtocol` satisfies
-`Computational.ProtocolCap` against `S` and `Z` when `absorbAdversary C S Z` has polynomially
-bounded `WordInterface.requestCost`. -/
-theorem protocolCap_fsmt_of_cost (dom : ℕ → List Bool → Bool) {Q R : Type}
-    {S : ExecAdversary 2 SmtInput (List Bool) SmtBackdoor SmtStatus Q R} (C : Finset (Fin 2))
-    (Z : Environment 2 SmtInput (List Bool) Q R)
-    (hcost : ∃ B : ℕ × List Bool → ℕ, ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
-      ∀ κ z, OracleComp.IsCostBounded
-        (WordInterface.exec smtParty smtNet).requestCost
-        (absorbAdversary C S Z κ z) (B (κ, z))) :
-    Computational.ProtocolCap smtParty smtBack (fsmt dom).toProtocol S C Z := by
-  let iE := WordInterface.exec smtParty smtNet
-  obtain ⟨B, hB, hZ⟩ := hcost
-  refine ⟨fun e => B (e.secParam, e.aux) + 12, by realize_ppt,
-    fun e _ oracle sO s0 hs0 => ?_⟩
-  let inv (s : (corruptRouter C ((fsmt dom).toProtocol e.secParam C)).State) :=
-    s.secParam = e.secParam ∧ ∀ m, s.msg = some m → m.length ≤ B (e.secParam, e.aux)
-  have hrec : ∀ {α : Type} (prog : ProbOracleComp (execSpec 2 SmtInput (List Bool)
-      (RoutedNetQ 2 SmtInput SmtBackdoor) (RoutedNetR (List Bool) SmtStatus)) α)
-      (s : (corruptRouter C ((fsmt dom).toProtocol e.secParam C)).State) (sO : _), inv s →
-      OracleComp.IsCostBounded iE.requestCost prog (B (e.secParam, e.aux)) →
-      RepliesFitOn (corruptRouter C ((fsmt dom).toProtocol e.secParam C)) WordInterface.empty iE
-        e.replyBound (B (e.secParam, e.aux) + 12) oracle prog s sO := by
-    intro α prog
-    induction prog with
-    | pure a => exact fun s sO _ _ => .pure a s sO
-    | liftBind op cont ih =>
-      intro s sO hs hprog
-      obtain ⟨hle, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hprog
-      cases op with
-      | inl _ => exact .coin fun a => ih a s sO hs ((hcont a).mono (Nat.sub_le _ _))
-      | inr q =>
-        have hx' : ∀ x : _ × _, x ∈ (ProbOracleComp.runWith oracle
-            (ProbOracleComp.lowerWith WordInterface.empty e.replyBound
-              (((corruptRouter C ((fsmt dom).toProtocol e.secParam C)).handle q).run s))
-              sO).support →
-            x.1 ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty 0
-              (((corruptRouter C ((fsmt dom).toProtocol e.secParam C)).handle q).run s)) := by
-          intro x hx
-          have hx1 := ProbOracleComp.mem_support_of_mem oracle hx
-          rwa [ProbOracleComp.lowerWith_empty_eq_zero e.replyBound] at hx1
-        have hstep (x) (hx) := smtInv_preserve dom e.secParam (B (e.secParam, e.aux)) C s hs q x.1
-          (hx' x hx) (fun m hq _ => smt_exec_send_req_le q m hle hq)
-        exact .query (fun x hx => (hstep x hx).2.2) fun x hx =>
-          ih x.1.1 x.1.2 x.2 ⟨(hstep x hx).1, (hstep x hx).2.1⟩
-            ((hcont x.1.1).mono (Nat.sub_le _ _))
-  exact hrec (absorbAdversary C S Z e.secParam e.aux) s0 sO
-    (smt_init_inv dom e.secParam (B (e.secParam, e.aux)) C s0 hs0) (hZ e.secParam e.aux)
-
-/-- For an arbitrary domain predicate `dom`, every strict-PPT `AdversaryRequestCostBounded`
-simulator `S` and environment `Z` with polynomial `WordInterface.requestCost` carry full
-`Computational.ExecCap` against `(fsmt dom).toProtocol` (#10521). -/
-theorem execCap_fsmt_of_cost (dom : ℕ → List Bool → Bool) {Q R : Type} {control : WordPort Q R}
-    {S : ExecAdversary 2 SmtInput (List Bool) SmtBackdoor SmtStatus Q R}
-    (hS : S.IsPPT smtNet control) (hcostS : AdversaryRequestCostBounded smtNet control S)
-    (C : Finset (Fin 2)) (Z : Environment 2 SmtInput (List Bool) Q R)
-    (hcost : ∃ B : ℕ × List Bool → ℕ, ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
-      ∀ κ z, OracleComp.IsCostBounded
-        (WordInterface.exec smtParty control).requestCost (Z κ z) (B (κ, z))) :
-    Computational.ExecCap smtParty smtBack control (fsmt dom).toProtocol S C Z :=
-  ⟨(hS.liftAdversary (party := smtParty)).replyCapOn_of_cost C Z hcost,
-    protocolCap_fsmt_of_cost dom C Z
-      (hasPolyRequestCost_absorbAdversary smtParty smtNet control hcostS C Z hcost)⟩
-
 end Caps
 
 /-! ### 5. Execution-capped witnesses, `EmulatesOn`, and `BoundedEmulation` -/
@@ -1279,10 +1041,11 @@ section Emulation
 
 /-- Execution-capped dummy witness: `padSimClean P` simulates `dummyAdversary` with full
 `Computational.ExecCap` against `(fsmt P.msgDom).toProtocol` for every static corruption set and
-every admitted tester (#10521). -/
+every strict-PPT tester, with no cap assumed on the source side (#10521).
+`Computational.Witness.mono` restricts it to the capped source `padExecCutSource P padRealPort`. -/
 theorem pad_execCut_dummy_witness (P : PadScheme) (h : P.Efficient P.ctGen) :
     Computational.Witness smtParty padRealPort
-      (padExecCutSource P padRealPort) (padExecCutTarget P padRealPort)
+      (padSource PadRealQ PadRealR) (padExecCutTarget P padRealPort)
       (padHybridProtocol P) (fsmt P.msgDom).toProtocol
       (dummyAdversary 2 PadRealQ PadRealR) (padSimClean P) where
   eligible := ⟨⟨padSimCleanCertificate P h⟩, trivial⟩

@@ -439,15 +439,15 @@ end CslibFrontierTests.Crypto.UCOTPSecureChannelCertificates
 
 Exercises `CslibFrontier/Crypto/Protocols/UC/Constructions/OTPSecureChannel/ExecCut.lean`:
 1. Positive end-to-end tests across all static corruptions `C ∈ {∅, {0}, {1}, {0, 1}}` for
-   all 18 public declarations of `ExecCut.lean`: `padExecCutSource`, `padExecCutTarget`,
-   `fsmt_isPPT`, `fke_isPPT`, `padScheme_msgDom_length_poly`, `padHybridProtocol_isPPT`,
+   all 15 public declarations of `ExecCut.lean`: `padExecCutSource`, `padExecCutTarget`,
+   `fsmt_isPPT`, `padScheme_msgDom_length_poly`, `padHybridProtocol_isPPT`,
    `protocolCap_fsmt_of_efficient`, `protocolCap_padHybridProtocol_of_efficient`,
-   `execCap_padHybridProtocol_of_cost`, `protocolCap_fsmt_of_cost`, `execCap_fsmt_of_cost`,
-   `pad_execCut_dummy_witness`, `pad_execCut_witness` (with a non-dummy stateful adversary
-   `otpTagAdv`), `pad_emulatesOn_execCut`, `padHybridProtocol_boundedEmulation`,
-   `xorPad_boundedEmulation`, `isPPT_ideal_exec_pad_execCut`, and `isPPT_real_exec_pad_execCut`,
-   plus a `(κ, z)`-reading interactive honest execution (`PMF.pure true` for all `κ, z` at
-   `C = ∅`).
+   `execCap_padHybridProtocol_of_cost`, `pad_execCut_dummy_witness` (restricted from the uncapped
+   source `padSource` to `padExecCutSource` by `Computational.Witness.mono`),
+   `pad_execCut_witness` (with a non-dummy stateful adversary `otpTagAdv`),
+   `pad_emulatesOn_execCut`, `padHybridProtocol_boundedEmulation`, `xorPad_boundedEmulation`,
+   `isPPT_ideal_exec_pad_execCut`, and `isPPT_real_exec_pad_execCut`, plus a `(κ, z)`-reading
+   interactive honest execution (`PMF.pure true` for all `κ, z` at `C = ∅`).
 2. Negative `#10521` separation: uncapped `padSource`/`padTarget` accept the strict-PPT
    echo-doubling adversary `otpEchoDoubleAdv` and `(κ + 1)`-round `otpFeedbackEnv` via
    `Computational.Profile.tests_all_iff` (`Close` via `absorbAdversary_otpEchoDouble_otpFeedback`),
@@ -805,86 +805,12 @@ private theorem otpTagEnv_hasCost :
       (OracleComp.IsCostBounded.query _).bind fun _ =>
         OracleComp.IsCostBounded.pure _ 0
 
-private def otpBackTagSim :
-    ExecAdversary 2 SmtInput (List Bool) SmtBackdoor SmtStatus Bool Bool :=
-  fun _ _ =>
-    { State := PUnit
-      init := pure PUnit.unit
-      handle b s := do
-        let _ ← ProbOracleComp.query (spec := netSpec (RoutedNetQ 2 SmtInput SmtBackdoor)
-          (RoutedNetR (List Bool) SmtStatus)) (.inr .status)
-        pure (b, s) }
-
-private theorem otpBackTagSim_isPPT : otpBackTagSim.IsPPT smtNet otpCtrlPort := by
-  let iI := WordInterface.net (WordPort.sum smtParty smtBack)
-  let iE := WordInterface.net otpCtrlPort
-  have hlim : ComputableInPolyTime
-      (fun x : PPTParam 2 × (iE.Channel × List Bool) × List Bool => x.1.replyBound)
-      (encHandlerCall (encPPTParam 2) (encFinite iE.Channel) encBits) encUnary := by
-    unfold encHandlerCall
-    realize_ppt
-  have hq := IsOraclePPTOn.query_take (Operation := iI.Channel) ()
-    (ComputableInPolyTime.const (smtNet.query (.inr .status)) (encOut := encBits)) hlim
-  have hret : ComputableInPolyTime
-      (fun p : (PPTParam 2 × (iE.Channel × List Bool) × List Bool) × List Bool =>
-        (otpCtrlPort.reply (otpCtrlPort.queryDecoder.decode p.1.2.1.2), ([] : List Bool)))
-      (encProd (encHandlerCall (encPPTParam 2) (encFinite iE.Channel) encBits) encBits)
-      (encProd encBits encBits) := by
-    unfold encHandlerCall otpCtrlPort
-    realize_ppt
-  have hstep : IsOraclePPTOn (Operation := iI.Channel)
-      (encHandlerCall (encPPTParam 2) (encFinite iE.Channel) encBits) (encProd encBits encBits)
-      (fun x => wordHandle otpBackTagSim iI iE (fun _ _ => punitWordCodec) x.1 x.2.1 x.2.2) := by
-    refine ((hq.bind_with
-      (second := fun p _ =>
-        pure (otpCtrlPort.reply (otpCtrlPort.queryDecoder.decode p.2.1.2), ([] : List Bool)))
-      hret.isOraclePPTOn).congr fun x _ o t =>
-      congrArg (fun prog => ProbOracleComp.runWith o prog t) ?_)
-    rcases x with ⟨_, ⟨⟨⟩, _⟩, _⟩
-    simp only [wordHandle, otpBackTagSim, WordInterface.net, StateT.run, ProbOracleComp.lowerWith,
-      iE, iI, smtNet]
-    rfl
-  refine ⟨{
-    codec := fun _ _ => punitWordCodec
-    init := (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
-    handle := hstep
-    normalize := ComputableInPolyTime.const []
-    growth := fun _ _ => 0
-    growth_poly := PolyBounded.const 0
-    preserve := fun _ _ _ _ hx => by
-      obtain ⟨⟨_, ⟨⟩⟩, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hx
-      exact le_rfl }⟩
-
-private theorem otpBackTagSim_costBounded :
-    AdversaryRequestCostBounded smtNet otpCtrlPort otpBackTagSim := by
-  refine ⟨fun _ _ => (smtNet.query (.inr .status)).length + 1, .const _, fun _ _ _ =>
-    (OracleComp.IsCostBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0⟩
-
-private theorem absorbAdversary_otpBackTagSim_otpTagEnv_hasCost (C : Finset (Fin 2)) :
-    ∃ B : ℕ × List Bool → ℕ, ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
-      ∀ κ z, OracleComp.IsCostBounded
-        (WordInterface.exec smtParty smtNet).requestCost
-        (absorbAdversary C otpBackTagSim otpTagEnv κ z) (B (κ, z)) := by
-  have _ := otpSendMsg_isPPT
-    (by realize_ppt : ComputableInPolyTime Prod.fst (encProd encUnary encBits) encUnary)
-    (by realize_ppt : ComputableInPolyTime Prod.snd (encProd encUnary encBits) encBits)
-  let cS := ((WordInterface.exec smtParty smtNet).request (.inr (.inr .status))).length + 1
-  refine ⟨fun p => cS + (((smtParty.query
-      (0, .send (List.replicate p.1 (p.2.headD false)))).length + 1) + cS),
-    by realize_ppt, fun κ z => ?_⟩
-  simp only [absorbAdversary, otpTagEnv, queryAdv, queryParty, Machine.link, otpBackTagSim]
-  exact (OracleComp.IsCostBounded.query _).bind fun _ =>
-    (OracleComp.IsCostBounded.query _).bind fun _ =>
-      (OracleComp.IsCostBounded.query _).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0
-
 -- Positive end-to-end tests across all static corruptions `C ∈ {∅, {0}, {1}, {0, 1}}`:
--- exercises all 18 public declarations of `ExecCut.lean`.
+-- exercises all 15 public declarations of `ExecCut.lean`.
 example (C : Finset (Fin 2)) (draw : Computational.Sampler)
     (hdraw : IsPPTOn encUnary encBits draw) :
     let D := dummyAdversary 2 PadRealQ PadRealR
     let S := compSim (padSimClean .xor) otpTagAdv
-    let arbDom : ℕ → List Bool → Bool := fun κ w => decide (w.length ≤ κ + 1)
     (padExecCutSource .xor padRealPort).Tests smtParty padRealPort D C otpInteractiveEnv ∧
     (padExecCutTarget .xor padRealPort).Tests smtParty padRealPort (padSimClean .xor) C
       otpInteractiveEnv ∧
@@ -917,19 +843,14 @@ example (C : Finset (Fin 2)) (draw : Computational.Sampler)
     (∃ B : ℕ → ℕ, ComputableInPolyTime B encUnary encUnary ∧
       ∀ κ m, PadScheme.xor.msgDom κ m = true → m.length ≤ B κ) ∧
     (fsmt PadScheme.xor.msgDom).IsPPT smtParty smtBack ∧
-    (fke PadScheme.xor.keyGen PadScheme.xor.keyDom).IsPPT keParty keBack ∧
     (padHybridProtocol .xor).IsPPT smtParty padHetNetPort ∧
     Computational.ProtocolCap smtParty smtBack (fsmt PadScheme.xor.msgDom).toProtocol S C
       otpTagEnv ∧
     Computational.ProtocolCap smtParty padHetNetPort (padHybridProtocol .xor) otpTagAdv C
       otpTagEnv ∧
     Computational.ExecCap smtParty padHetNetPort otpCtrlPort (padHybridProtocol .xor)
-      otpTagAdv C otpTagEnv ∧
-    Computational.ProtocolCap smtParty smtBack (fsmt arbDom).toProtocol otpBackTagSim C
-      otpTagEnv ∧
-    Computational.ExecCap smtParty smtBack otpCtrlPort (fsmt arbDom).toProtocol
-      otpBackTagSim C otpTagEnv := by
-  intro D S arbDom
+      otpTagAdv C otpTagEnv := by
+  intro D S
   have hD_elig : (padExecCutSource .xor padRealPort).Eligible padRealPort D :=
     ⟨Adversary.isPPT_dummyAdversary 2 _, trivial⟩
   have hD_test :
@@ -944,7 +865,11 @@ example (C : Finset (Fin 2)) (draw : Computational.Sampler)
     ⟨otpTagEnv_isPPT,
       execCap_padHybridProtocol_of_cost .xor xorPad_efficient htag_elig.1 C otpTagEnv
         otpTagEnv_hasCost⟩
-  have hwD := pad_execCut_dummy_witness .xor xorPad_efficient
+  have hwD : Computational.Witness smtParty padRealPort
+      (padExecCutSource .xor padRealPort) (padExecCutTarget .xor padRealPort)
+      (padHybridProtocol .xor) (fsmt PadScheme.xor.msgDom).toProtocol D (padSimClean .xor) :=
+    (pad_execCut_dummy_witness .xor xorPad_efficient).mono id (fun _ _ ht => ⟨ht.1, trivial⟩)
+      fun _ _ _ ht => ht
   have hwT := pad_execCut_witness .xor xorPad_efficient otpCtrlPort htag_elig
   have hmsg : ComputableInPolyTime (fun x : ℕ × List Bool => PadScheme.xor.msgDom x.1 x.2)
       (encProd encUnary encBits) encBool := by realize_ppt [PadScheme.xor]
@@ -963,15 +888,10 @@ example (C : Finset (Fin 2)) (draw : Computational.Sampler)
     padHybridProtocol_boundedEmulation .xor xorPad_efficient hmsg isPPTOn_sampleList otpCtrlPort,
     padScheme_msgDom_length_poly xorPad_efficient,
     fsmt_isPPT hmsg,
-    fke_isPPT isPPTOn_sampleList (by realize_ppt [PadScheme.xor]),
     padHybridProtocol_isPPT .xor xorPad_efficient hmsg isPPTOn_sampleList,
     protocolCap_fsmt_of_efficient .xor xorPad_efficient S C otpTagEnv,
     protocolCap_padHybridProtocol_of_efficient .xor xorPad_efficient otpTagAdv C otpTagEnv,
-    htag_test.2,
-    protocolCap_fsmt_of_cost arbDom C otpTagEnv
-      (absorbAdversary_otpBackTagSim_otpTagEnv_hasCost C),
-    execCap_fsmt_of_cost arbDom otpBackTagSim_isPPT otpBackTagSim_costBounded C
-      otpTagEnv otpTagEnv_hasCost⟩
+    htag_test.2⟩
 
 /-! ### 2. Negative `#10521` separation: echo-doubling adversary vs `Profile.execCut` -/
 
