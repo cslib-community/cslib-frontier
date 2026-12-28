@@ -1298,7 +1298,8 @@ Module-mode client tests exercising every public declaration of
 3. **Finite-carrier closed real execution**: `boolFinCfg` (`W = X = T = E = Z = Bool`) certified
    via `SigmaZKInternal.closeEval_sigmaZKProtocol_handle`, exercising
    `adversaryRequestCostBounded_sigmaZKSim`, `Computational.execCap_of_cost`,
-   `isPPT_exec_of_cost`, and `isPPT_real_exec_sigmaZK_of_len`.
+   `isPPT_exec_of_cost`, and `isPPT_real_exec_sigmaZK_execCut` (without explicit length-bound
+   hypotheses).
 4. **`[Finite X]` boundary separation**: `sigmaZKSim` fails `AdversaryRequestCostBounded` over
    `X = List Bool`.
 5. **`#10521` echo-doubling separation**: `(doubleAdv, iterEchoEnv)` is admitted by
@@ -1871,9 +1872,9 @@ theorem sigmaZK_execCut_nonsteady_storeReply (C : Finset (Fin 2)) :
     fun h => not_steadyCert_storeReplyAdv h.steady,
     protocolCap_fzkMembership_compSim_sigmaZKSim listRepCfg listRepSim Decoder.bits Decoder.bool
       bitsControlPort hAsends C bitsScaleEnv bitsScaleEnv_cost,
-    execCap_fzkMembership_compSim_sigmaZKSim_of_cost listRepCfg Decoder.bits Decoder.bool
-      decBoolList
-      decBoolList decBoolList bitsControlPort listRep_isPPT storeReplyAdv_isPPT hAcost C
+    execCap_fzkMembership_compSim_sigmaZKSim_of_cost listRepCfg listRepSim Decoder.bits Decoder.bool
+      decBoolList decBoolList decBoolList bitsControlPort (polyBounded_linear 3)
+      (polyBounded_linear 6) listRep_ch_len listRep_sim_len storeReplyAdv_isPPT hAsends C
       bitsScaleEnv bitsScaleEnv_cost,
     execCap_sigmaZKProtocol_of_len listRepCfg Decoder.bits Decoder.bool decBoolList decBoolList
       decBoolList bitsControlPort (polyBounded_linear 3) (polyBounded_linear 3)
@@ -1955,7 +1956,8 @@ private theorem not_requestCostBounded_relayRespAdv :
 `relayRespAdv` satisfies `SigmaZKAdversaryAdmissible` (hence `SigmaZKSendsBounded` via
 `SigmaZKAdversaryAdmissible.sendsBounded`) while failing `AdversaryRequestCostBounded` and
 `SteadyAdversaryAdmissible`, yet is accepted by `sigmaZK_execCut_witness`,
-`execCap_sigmaZKProtocol_of_len`, and `isPPT_ideal_exec_sigmaZK_execCut`. -/
+`execCap_fzkMembership_compSim_sigmaZKSim_of_cost`, `execCap_sigmaZKProtocol_of_len`, and
+`isPPT_ideal_exec_sigmaZK_execCut`. -/
 theorem sigmaZK_execCut_noncost_relayResp (C : Finset (Fin 2)) :
     let src := sigmaZKExecCutSource Decoder.bits Decoder.bool decBoolList decBoolList decBoolList
       bitsControlPort
@@ -1965,6 +1967,9 @@ theorem sigmaZK_execCut_noncost_relayResp (C : Finset (Fin 2)) :
     Computational.Witness listPartyPort bitsControlPort src tgt (sigmaZKProtocol listRepCfg)
       (fzkMembership listRel).toProtocol relayRespAdv
       (compSim (sigmaZKSim listRepCfg listRepSim) relayRespAdv) ∧
+    Computational.ExecCap listPartyPort (zkBackPort Decoder.bits) bitsControlPort
+      (fzkMembership listRel).toProtocol (compSim (sigmaZKSim listRepCfg listRepSim) relayRespAdv)
+      C bitsScaleEnv ∧
     Computational.ExecCap listPartyPort listRawNetPort bitsControlPort (sigmaZKProtocol listRepCfg)
       relayRespAdv C bitsScaleEnv ∧
     IsPPT encBool (fun κ z => exec (fzkMembership listRel).toProtocol
@@ -1981,6 +1986,10 @@ theorem sigmaZK_execCut_noncost_relayResp (C : Finset (Fin 2)) :
     sigmaZK_execCut_witness listRepCfg Decoder.bits Decoder.bool decBoolList decBoolList decBoolList
       bitsControlPort listRep_isPPT listRep_security negligible_zero negligible_half_pow_succ
       relayRespAdv ⟨⟨cert⟩, hadm⟩,
+    execCap_fzkMembership_compSim_sigmaZKSim_of_cost listRepCfg listRepSim Decoder.bits Decoder.bool
+      decBoolList decBoolList decBoolList bitsControlPort (polyBounded_linear 3)
+      (polyBounded_linear 6) listRep_ch_len listRep_sim_len ⟨cert⟩ hadm.sendsBounded C
+      bitsScaleEnv bitsScaleEnv_cost,
     execCap_sigmaZKProtocol_of_len listRepCfg Decoder.bits Decoder.bool decBoolList decBoolList
       decBoolList bitsControlPort (polyBounded_linear 3) (polyBounded_linear 3)
       (polyBounded_linear 3) listRep_ch_len listRep_com_len listRep_resp_len ⟨cert⟩
@@ -2036,6 +2045,8 @@ theorem sigmaZK_execCut_arbitrary_params (R : Bool → List Bool → Prop) [Deci
       (fzkMembership R).toProtocol (sigmaZKSim cfg sim) C scaleEnv ∧
     Computational.ProtocolCap listPartyPort (zkBackPort Decoder.bits)
       (fzkMembership R).toProtocol (compSim (sigmaZKSim cfg sim) arbAdv) C bitsScaleEnv ∧
+    Computational.ExecCap listPartyPort (zkBackPort Decoder.bits) bitsControlPort
+      (fzkMembership R).toProtocol (compSim (sigmaZKSim cfg sim) (doubleAdv _ _)) C bitsScaleEnv ∧
     Computational.ProtocolCap listPartyPort listRawNetPort (sigmaZKProtocol cfg)
       arbAdv C bitsScaleEnv ∧
     Computational.ExecCap listPartyPort listRawNetPort bitsControlPort (sigmaZKProtocol cfg)
@@ -2081,6 +2092,10 @@ theorem sigmaZK_execCut_arbitrary_params (R : Bool → List Bool → Prop) [Deci
       decBoolList decBoolList hb hb hCh hSim C scaleEnv scaleEnv_cost,
     protocolCap_fzkMembership_compSim_sigmaZKSim cfg sim Decoder.bits Decoder.bool bitsControlPort
       hAsends C bitsScaleEnv bitsScaleEnv_cost,
+    execCap_fzkMembership_compSim_sigmaZKSim_of_cost cfg sim Decoder.bits Decoder.bool decBoolList
+      decBoolList decBoolList bitsControlPort hb hb hCh hSim (doubleAdv_isPPT _)
+      (sigmaZKSendsBounded_of_requestCostBounded (doubleAdv_requestCostBounded listRepNetPort))
+      C bitsScaleEnv bitsScaleEnv_cost,
     protocolCap_sigmaZKProtocol_of_len cfg Decoder.bits Decoder.bool decBoolList decBoolList
       decBoolList bitsControlPort hb hb hb hCh hCom hResp hAsends C bitsScaleEnv bitsScaleEnv_cost,
     execCap_sigmaZKProtocol_of_len cfg Decoder.bits Decoder.bool decBoolList decBoolList decBoolList
@@ -2281,8 +2296,8 @@ private def execCutBoolFinEnv :
     return true
 
 /-- Exercises `adversaryRequestCostBounded_sigmaZKSim`, `Computational.execCap_of_cost`,
-`isPPT_exec_of_cost`, `isPPT_real_exec_sigmaZK_of_len`, and
-`SigmaZKInternal.closeEval_sigmaZKProtocol_handle` on the finite-carrier instance `boolFinCfg`
+`isPPT_exec_of_cost`, `isPPT_real_exec_sigmaZK_execCut` (with no explicit length-bound hypotheses),
+and `SigmaZKInternal.closeEval_sigmaZKProtocol_handle` on the finite-carrier instance `boolFinCfg`
 across every static corruption set `C`. -/
 theorem sigmaZK_execCut_finite_real_exec (C : Finset (Fin 2)) (κ : ℕ) :
     let party := zkPartyPort Decoder.bool Decoder.bool
@@ -2324,11 +2339,8 @@ theorem sigmaZK_execCut_finite_real_exec (C : Finset (Fin 2)) (κ : ℕ) :
       (OracleComp.IsCostBounded.query (cost := iE.requestCost) _).bind fun _ =>
         OracleComp.IsCostBounded.pure _ 0).mono (by omega)
   have hAcost := adversaryRequestCostBounded_dummyAdversary 2 net
-  have _ := isPPT_real_exec_sigmaZK_of_len boolFinCfg Decoder.bool Decoder.bool Decoder.bool
-    Decoder.bool Decoder.bool net boolFinProtocol_isPPT (polyBounded_linear 1)
-    (polyBounded_linear 1) (polyBounded_linear 1)
-    (fun _ e _ => by cases e <;> simp) (fun _ _ _ ts _ _ => by cases ts.1 <;> simp)
-    (fun _ _ _ _ _ _ _ => by simp) (Adversary.isPPT_dummyAdversary 2 _)
+  have _ := isPPT_real_exec_sigmaZK_execCut boolFinCfg Decoder.bool Decoder.bool Decoder.bool
+    Decoder.bool Decoder.bool net boolFinProtocol_isPPT (Adversary.isPPT_dummyAdversary 2 _)
     (sigmaZKSendsBounded_of_requestCostBounded hAcost) C hZ hCost
   exact ⟨adversaryRequestCostBounded_sigmaZKSim boolFinCfg boolFinSimComp Decoder.bool
       Decoder.bool Decoder.bool Decoder.bool Decoder.bool,
@@ -2341,8 +2353,9 @@ theorem sigmaZK_execCut_finite_real_exec (C : Finset (Fin 2)) (κ : ℕ) :
       ((.idle, .idle), .idle)⟩
 
 /-- Also exercises `Computational.execCap_of_cost`, `isPPT_exec_of_cost`, and
-`isPPT_real_exec_sigmaZK_of_len` with the non-dummy adversary `doubleAdv` and a `(κ, z)`-scaling
-`bitsControlPort` environment across every static corruption set `C`. -/
+`isPPT_real_exec_sigmaZK_execCut` (without explicit length bounds or `AdversaryRequestCostBounded`)
+with the non-dummy adversary `doubleAdv` and a `(κ, z)`-scaling `bitsControlPort` environment across
+every static corruption set `C`. -/
 theorem sigmaZK_execCut_finite_real_exec_double (C : Finset (Fin 2)) :
     let Zenv : Environment 2 (ZKInput Bool Bool) (ZKOutput Bool) (List Bool) (List Bool) :=
       fun κ z => do
@@ -2379,11 +2392,8 @@ theorem sigmaZK_execCut_finite_real_exec_double (C : Finset (Fin 2)) :
   exact ⟨Computational.execCap_of_cost bfP bfR bitsControlPort
       (WordPort.computable_partyIndex (zkInputPort Decoder.bool Decoder.bool)) boolFinProtocol_isPPT
       (doubleAdv_isPPT _) (doubleAdv_requestCostBounded _) C Zenv hCost,
-    isPPT_real_exec_sigmaZK_of_len boolFinCfg Decoder.bool Decoder.bool Decoder.bool Decoder.bool
-      Decoder.bool bitsControlPort boolFinProtocol_isPPT (polyBounded_linear 1)
-      (polyBounded_linear 1) (polyBounded_linear 1) (fun _ e _ => by cases e <;> simp)
-      (fun _ _ _ ts _ _ => by cases ts.1 <;> simp) (fun _ _ _ _ _ _ _ => by simp)
-      (doubleAdv_isPPT _)
+    isPPT_real_exec_sigmaZK_execCut boolFinCfg Decoder.bool Decoder.bool Decoder.bool Decoder.bool
+      Decoder.bool bitsControlPort boolFinProtocol_isPPT (doubleAdv_isPPT _)
       ⟨fun _ => 0, Cslib.polynomiallyBounded_iff_le.mpr ⟨0, 0, fun _ => le_rfl⟩,
         fun _ _ _ _ => .pure _⟩ C hZ hCost⟩
 
