@@ -45,7 +45,10 @@ register_result "vector-quantization" where
     images of the book. Record: \
     https://github.com/cslib-community/cslib-frontier/pull/23505#issuecomment-8130649342 It then \
     checked the later changes at commit bef03c859d1d. Record: \
-    https://github.com/cslib-community/cslib-frontier/pull/23505#issuecomment-8130649725"
+    https://github.com/cslib-community/cslib-frontier/pull/23505#issuecomment-8130649725 After \
+    the change to real normed spaces it checked all registered statements that this affects, the \
+    definitions and the scope at commit 98a1a1fcc93c. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23505#issuecomment-8134403101"
   scope := "The squared error only; the book also has other distortion measures. The error is \
     the root of the mean squared error. The random vector has values in a real inner product \
     space, complete for the results on centroids, and the measure is finite. The formula for the \
