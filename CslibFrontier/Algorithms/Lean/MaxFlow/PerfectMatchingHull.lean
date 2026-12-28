@@ -121,9 +121,6 @@ theorem matchingPolytopeWithCoverage_eq_convexHull
         S ⊆ matchedLeft M ∧ T ⊆ matchedRight M}) := by
   let H := convexHull ℝ (matchingIndicator '' {M | IsMatching G M ∧
     S ⊆ matchedLeft M ∧ T ⊆ matchedRight M})
-  have hconv : Convex ℝ (matchingPolytope G) := by
-    rw [matchingPolytope_eq_convexHull G]
-    exact convex_convexHull ℝ _
   refine Set.Subset.antisymm ?_ (convexHull_min ?_ ?_)
   -- The implication is preserved by strict convex combinations because a unit sum in
   -- the combination forces a unit sum in each of its two constituents.
@@ -136,7 +133,7 @@ theorem matchingPolytopeWithCoverage_eq_convexHull
         exact subset_convexHull ℝ _ ⟨M,
           (matchingIndicator_mem_matchingPolytopeWithCoverage_iff G S T M).mp hx, rfl⟩
       · intro x hx y hy a b ha hb hab
-        refine ⟨hconv hx.1 hy.1 ha.le hb.le hab, fun hz => ?_⟩
+        refine ⟨convex_matchingPolytope G hx.1 hy.1 ha.le hb.le hab, fun hz => ?_⟩
         have hx' := coverage_of_combination_left hx.1 hy.1 ha hb.le hab hz
         have hy' := coverage_of_combination_left hy.1 hx.1 hb ha.le
           (by rwa [add_comm b a]) (by rwa [add_comm (b • y) (a • x)])
@@ -146,7 +143,7 @@ theorem matchingPolytopeWithCoverage_eq_convexHull
   · rintro _ ⟨M, hM, rfl⟩
     exact (matchingIndicator_mem_matchingPolytopeWithCoverage_iff G S T M).mpr hM
   · intro x hx y hy a b ha hb hab
-    refine ⟨hconv hx.1 hy.1 ha hb hab, fun i hi => ?_, fun j hj => ?_⟩
+    refine ⟨convex_matchingPolytope G hx.1 hy.1 ha hb hab, fun i hi => ?_, fun j hj => ?_⟩
     · rw [row_sum_combination, hx.2.1 i hi, hy.2.1 i hi, mul_one, mul_one, hab]
     · rw [column_sum_combination, hx.2.2 j hj, hy.2.2 j hj, mul_one, mul_one, hab]
 
@@ -160,9 +157,9 @@ theorem perfectMatchingPolytope_eq_convexHull (G : L × R → Bool) :
 
 -- A single edge can cover prescribed vertices on both sides while leaving other vertices free.
 private example :
-    let G : Bool × Bool → Bool := fun _ => true
-    let M : Finset (Bool × Bool) := {(false, true)}
-    matchingIndicator M ∈ matchingPolytopeWithCoverage G {false} {true} ∧
+    let G : Bool × Fin 3 → Bool := fun _ => true
+    let M : Finset (Bool × Fin 3) := {(false, 1)}
+    matchingIndicator M ∈ matchingPolytopeWithCoverage G {false} {1} ∧
       matchingIndicator M ∉ matchingPolytopeWithCoverage G univ univ := by
   intro G M
   rw [matchingIndicator_mem_matchingPolytopeWithCoverage_iff,
