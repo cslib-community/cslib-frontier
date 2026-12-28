@@ -450,14 +450,17 @@ namespace DCRange
 variable (S : DCRange) (P : ParsedNetlist)
 
 /-- **The enclosure of the reading over a part of the box.** The instances are those of `S.tol`
-with every parameter in its range of `D'`; the data are the parameter values `centre` of one
-instance and a certificate for its DC equations (`Netlist.dcEnclosure`, with the ranges
-`ToleranceDecl.valueRanges` of the declared elements over the part). A parameter that sets several
-elements is treated as independent values of these elements, each in its range. -/
+with every parameter in its range of `D'`, which has to give a range to each parameter of `S.tol`;
+the data are the parameter values `centre` of one instance and a certificate for its DC equations
+(`Netlist.dcEnclosure`, with the ranges `ToleranceDecl.valueRanges` of the declared elements over
+the part). A parameter that sets several elements is treated as independent values of these
+elements, each in its range. -/
 @[expose] def enclosureOn (D' : ToleranceDecl) (centre : List ℚ) (cert : RankOneCert) :
     Option SignalRange :=
-  (S.tol.substitute centre P).netlist.dcEnclosure
-    ((S.tol.onBox D'.lowerEnd D'.upperEnd).valueRanges P) S.reading S.sources cert
+  if D'.length = S.tol.length then
+    (S.tol.substitute centre P).netlist.dcEnclosure
+      ((S.tol.onBox D'.lowerEnd D'.upperEnd).valueRanges P) S.reading S.sources cert
+  else none
 
 /-- **The range check over pieces**: the declaration is attached to the netlist, and on each
 piece the enclosure of the reading is within the required bounds. The claim follows when the
@@ -474,20 +477,20 @@ pieces cover the box (`holds_of_checkEnclosureOn`). -/
 
 variable {S P}
 
-/-- **The enclosure over a part of the box contains every reading there**: for every admitted
-instance with its parameters in the ranges of `D'`, and all input values in their ranges, there is
-exactly one operating point, and the probe reads a value in the enclosure there. -/
+/-- **The enclosure over a part of the box contains every reading there**: for every instance
+with its parameters in the ranges of `D'`, and all input values in their ranges, there is exactly
+one operating point, and the probe reads a value in the enclosure there. -/
 theorem mem_of_enclosureOn {D' : ToleranceDecl} {centre : List ℚ} {cert : RankOneCert}
     {R : SignalRange} (h : S.enclosureOn P D' centre cert = some R) {θ : List ℚ}
-    (hθ : S.tol.Admits θ) (hθ' : D'.Admits θ) {u : Fin (S.circuit P θ).inputs → ℝ}
+    (hθ : D'.Admits θ) {u : Fin (S.circuit P θ).inputs → ℝ}
     (hu : (S.circuit P θ).InputsWithin S.sources u) :
     (∃! z : (Fin (S.circuit P θ).nodes → ℝ) × (Fin (S.circuit P θ).branches.length → ℝ),
       (S.circuit P θ).IsOperatingPoint u z.1 z.2) ∧
     ∀ φ i, (S.circuit P θ).IsOperatingPoint u φ i → S.reading.eval φ i ∈ R.toSet := by
+  obtain ⟨hlen, h⟩ := Option.ite_none_right_eq_some.1 h
   have hbox : (S.tol.onBox D'.lowerEnd D'.upperEnd).Admits θ := by
-    obtain ⟨hl, -⟩ := ToleranceDecl.admits_iff_forall_getD.1 hθ
-    obtain ⟨hl', hr⟩ := ToleranceDecl.admits_iff_forall_getD.1 hθ'
-    exact ToleranceDecl.admits_onBox_iff.2 ⟨hl, fun i hi => hr i (by omega)⟩
+    obtain ⟨hl, hr⟩ := ToleranceDecl.admits_iff_forall_getD.1 hθ
+    exact ToleranceDecl.admits_onBox_iff.2 ⟨hlen ▸ hl, fun i hi => hr i (hlen ▸ hi)⟩
   obtain ⟨hv, hmem⟩ := ToleranceDecl.variesTo_substitute (P := P) centre hbox
   rw [ToleranceDecl.substitute_onBox, ToleranceDecl.substitute_onBox] at hv
   exact Netlist.mem_of_dcEnclosure h hv hmem hu
@@ -514,8 +517,8 @@ theorem holds_of_checkEnclosureOn {pieces : List EnclosurePiece}
   split at hp
   · next R hR =>
     simp only [Bool.and_eq_true] at hp
-    exact ⟨(mem_of_enclosureOn hR hθ hθ' hu).1, fun φ i hop =>
-      within_of_mem hp.1 hp.2 ((mem_of_enclosureOn hR hθ hθ' hu).2 φ i hop)⟩
+    exact ⟨(mem_of_enclosureOn hR hθ' hu).1, fun φ i hop =>
+      within_of_mem hp.1 hp.2 ((mem_of_enclosureOn hR hθ' hu).2 φ i hop)⟩
   · exact absurd hp (by simp)
 
 /-- **An accepted enclosure proves the claim.** -/

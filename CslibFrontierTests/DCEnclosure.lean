@@ -33,7 +33,8 @@ rejection is closed by `decide +kernel`.
   a node that does not exist, and a reversed source range.
 * **Pieces.** With `R1` within `20 %` one enclosure for the whole box is too wide for
   `[2.25, 3.9] V` (`wide_rejected`). Two pieces along `R1` pass (`wide_pieces`), so the claim holds
-  (`wide_holds`); a piece with a rejected certificate fails the check (`wide_bad_piece`).
+  (`wide_holds`); a piece with a rejected certificate fails the check, and so do parts with other
+  parameters than the declaration (`wide_bad_piece`).
 -/
 
 set_option linter.privateModule false
@@ -209,9 +210,13 @@ theorem wide_holds : wide.Holds dividerNet :=
   DCRange.holds_of_checkEnclosureOn_cut (k := 0) (cuts := [4 / 5, 1, 6 / 5]) wide_pieces rfl
     (by decide +kernel) (by decide)
 
-/-- A piece whose certificate is rejected fails the whole check. -/
+/-- A piece whose certificate is rejected fails the whole check, and so do parts that do not have
+the parameters of the declaration. -/
 theorem wide_bad_piece : wide.checkEnclosureOn dividerNet
-    (widePieces.set 1 ⟨wide.tol.withRange 0 1 (6 / 5), [11 / 10, 1, 1],
-      ⟨inverse, [1, 1, 1], [1/1000, 1/1000, 0]⟩⟩) = false := by decide +kernel
+      (widePieces.set 1 ⟨wide.tol.withRange 0 1 (6 / 5), [11 / 10, 1, 1],
+        ⟨inverse, [1, 1, 1], [1/1000, 1/1000, 0]⟩⟩) = false ∧
+    wide.checkEnclosureOn dividerNet
+      (widePieces.map fun π => { π with part := π.part ++ π.part }) = false := by
+  decide +kernel
 
 end CslibFrontierTests.DCEnclosure
