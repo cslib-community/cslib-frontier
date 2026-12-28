@@ -12,8 +12,8 @@ public import CslibFrontier.Algorithms.Lean.BurrowsWheeler.Basic
 public import CslibFrontier.Algorithms.Lean.Query.SumQuery
 public import CslibFrontier.Algorithms.Lean.SuffixArray.Search
 public import Cslib.Algorithms.Lean.Query.Bounds
-public import Mathlib.Order.Interval.Finset.Nat
 public import Mathlib.Order.WithBot
+import CslibFrontier.Foundations.Data.List.Lex
 
 /-!
 # FM-Index Backward Search and Suffix-Array Correspondence
@@ -44,10 +44,17 @@ backward search in `FreeM (SumQuery (OccQuery β) (CQuery β))` and proves exact
   `Cslib.Algorithms.Lean.BurrowsWheeler` (sentinel-free) and
   `Cslib.Algorithms.Lean.SuffixArray` (sentinel-free, nonempty suffixes `0 .. |w| - 1`) untouched.
 * **Intervals:** zero-based half-open `[lo, hi)`, matching `SuffixArray.search`, in place of the
-  1-based closed `[sp, ep]` of [FerraginaGonzalezNavarroVenturini2008], Section 3.1, Figure 1.
-  Because `terminate w` appends a unique least sentinel `⊥`, `fmBackwardSearch` agrees with
+  1-based closed `[sp, ep]` of [FerraginaGonzalezNavarroVenturini2008], Section 3.1, Figure 1
+  (p. 1.12:10 in ACM JEA Vol. 13, Art. 1.12; authors' copy uses unprefixed pagination). Because
+  `terminate w` appends a unique least sentinel `⊥`, `fmBackwardSearch` agrees with
   `SuffixArray.search` on both endpoints unconditionally for all patterns (including absent and
   overlong patterns).
+* **No early exit:** Figure 1 (`Algorithm FM-count`) of [FerraginaGonzalezNavarroVenturini2008]
+  stops early as soon as `sp > ep` (making `<= 2 * |p|` `Occ` queries and `<= |p|` `C` queries).
+  By contrast, `backwardSearchWith` and `backwardSearchQuery` always fold over all `|p|`
+  characters so that absent and overlong patterns still return the exact `(lo, lo)` insertion
+  point matching `SuffixArray.search`, making exact `2 * |p|` `Occ` queries and `|p|` `C`
+  queries.
 * **Empty pattern:** `p = []` returns `(0, |w| + 1)` on `terminate w`, matching all `|w| + 1`
   suffix positions `0 .. |w|` (including the terminal sentinel suffix at position `|w|`). For
   nonempty patterns `p ≠ []`, rank `0` never matches and the remaining ranks shift by `1` to match
@@ -55,6 +62,10 @@ backward search in `FreeM (SumQuery (OccQuery β) (CQuery β))` and proves exact
 * **Rank oracle abstraction:** `backwardStepWith` and `backwardSearchWith` are parameterized by
   arbitrary `(C, Occ)` functions so direct prefix counting (`occ`) and compressed rank structures
   (such as wavelet trees) share the same interval-update specification.
+* **Proof structure:** `backwardStepWith_spec` (the one-character prefix-membership invariant for
+  arbitrary words `t` under `lo < hi → |p| < |t|`) and the internal two-sided window induction
+  `fmBackwardSearch_window_spec` (which tracks `<` and `≤` cutpoints on `terminate w` to pin down
+  empty `(lo, lo)` insertion points for `fmBackwardSearch_eq_search`) are proved independently.
 
 ## Main definitions
 
@@ -87,13 +98,10 @@ backward search in `FreeM (SumQuery (OccQuery β) (CQuery β))` and proves exact
   `Cslib.Algorithms.Lean.BurrowsWheeler.fmBackwardSearch_spec_suffixArray`: full backward-search
   specification on sentinel-terminated words.
 * `Cslib.Algorithms.Lean.BurrowsWheeler.fmBackwardSearch_eq_search`,
-  `Cslib.Algorithms.Lean.BurrowsWheeler.fmBackwardSearch_mem_iff_search`,
-  `Cslib.Algorithms.Lean.BurrowsWheeler.Ico_fmBackwardSearch_eq_Ico_search`,
   `Cslib.Algorithms.Lean.BurrowsWheeler.fmBackwardSearch_mem_succ_iff_search`: unconditional
   endpoint agreement with `SuffixArray.search` on `terminate w` and shift-by-1 correspondence on
   unterminated `w`.
-* `Cslib.Algorithms.Lean.BurrowsWheeler.fmCount_eq_search_sub`,
-  `Cslib.Algorithms.Lean.BurrowsWheeler.fmCount_eq_length_occurrences_terminate`,
+* `Cslib.Algorithms.Lean.BurrowsWheeler.fmCount_eq_length_occurrences_terminate`,
   `Cslib.Algorithms.Lean.BurrowsWheeler.fmCount_eq_countP_terminate`,
   `Cslib.Algorithms.Lean.BurrowsWheeler.fmCount_eq_length_occurrences_of_ne_nil`,
   `Cslib.Algorithms.Lean.BurrowsWheeler.fmCount_eq_countP_of_ne_nil`: exact occurrence counts from
@@ -239,20 +247,25 @@ variable {α : Type*} [LinearOrder α]
 private theorem append_lt_append_iff_of_not_prefix {β : Type*} [LinearOrder β]
     {u v u' v' : List β} (huv : ¬ u <+: v) (hvu : ¬ v <+: u) :
     u ++ u' < v ++ v' ↔ u < v := by
-  induction u generalizing v with
-  | nil => exact (huv List.nil_prefix).elim
-  | cons a u ih =>
-    cases v with
-    | nil => exact (hvu List.nil_prefix).elim
-    | cons b v =>
-      rcases lt_trichotomy a b with hab | rfl | hba
-      · exact iff_of_true (List.Lex.rel hab) (List.Lex.rel hab)
-      · simp only [List.cons_append]
-        have hih := ih (fun h => huv (List.cons_prefix_cons.mpr ⟨rfl, h⟩))
-          (fun h => hvu (List.cons_prefix_cons.mpr ⟨rfl, h⟩))
-        exact ⟨fun h => List.lex_cons_iff.mpr (hih.mp (List.lex_cons_iff.mp h)),
-          fun h => List.lex_cons_iff.mpr (hih.mpr (List.lex_cons_iff.mp h))⟩
-      · exact iff_of_false (not_lt_of_gt (List.Lex.rel hba)) (not_lt_of_gt (List.Lex.rel hba))
+  let k := min u.length v.length
+  have hlen : (u.take k).length = (v.take k).length := by simp [k]
+  have hne : u.take k ≠ v.take k := fun h => by
+    rcases le_total u.length v.length with hle | hle
+    · have hv := List.take_prefix k v
+      rw [← h, List.take_of_length_le (Nat.le_min.mpr ⟨le_rfl, hle⟩)] at hv
+      exact huv hv
+    · have hu := List.take_prefix k u
+      rw [h, List.take_of_length_le (Nat.le_min.mpr ⟨hle, le_rfl⟩)] at hu
+      exact hvu hu
+  have aux {x y x' y' : List β} (h : x.take k < y.take k)
+      (hl : (x.take k).length = (y.take k).length) : x ++ x' < y ++ y' := by
+    simpa [← List.append_assoc] using
+      Cslib.ForMathlib.List.append_lt_append_of_lt_of_length_eq h hl
+        (x.drop k ++ x') (y.drop k ++ y')
+  rcases lt_or_gt_of_ne hne with hlt | hgt
+  · exact iff_of_true (aux hlt hlen) (by simpa using aux hlt hlen (x' := []) (y' := []))
+  · exact iff_of_false (not_lt_of_gt (aux hgt hlen.symm))
+      (not_lt_of_gt (by simpa using aux hgt hlen.symm (x' := []) (y' := [])))
 
 /-- Appending the least sentinel preserves lexicographic order on words. -/
 theorem terminate_lt_terminate_iff {u v : List α} :
@@ -938,28 +951,6 @@ theorem fmBackwardSearch_eq_search {w : List α} {sa : List ℕ}
       (p.map ((↑) : α → WithBot α)) (r := r) (by simpa using hr)]
     simpa only [List.length_map, List.toList_toArray, List.getElem_toArray] using (hrotCmp r hr).2
 
-/-- **Rank-membership agreement with `SuffixArray.search`:** for every rank `r`, `r` lies in the
-FM-index backward-search interval iff it lies in the suffix-array search interval on `terminate w`
-(including absent patterns). -/
-theorem fmBackwardSearch_mem_iff_search {w : List α} {sa : List ℕ}
-    (hsa : SuffixArray.IsSuffixArray (terminate w) sa) (p : List α) (r : ℕ) :
-    ((fmBackwardSearch (bwtLast (terminate w)) p).1 ≤ r ∧
-        r < (fmBackwardSearch (bwtLast (terminate w)) p).2) ↔
-      ((SuffixArray.search (terminate w) sa (p.map ((↑) : α → WithBot α))).1 ≤ r ∧
-        r < (SuffixArray.search (terminate w) sa (p.map ((↑) : α → WithBot α))).2) := by
-  rw [fmBackwardSearch_eq_search hsa p]
-
-/-- **Represented-set agreement with `SuffixArray.search`:** the half-open rank intervals returned
-by `fmBackwardSearch` and `SuffixArray.search` represent the exact same `Finset ℕ` of ranks on
-`terminate w`, for every pattern including absent patterns. -/
-theorem Ico_fmBackwardSearch_eq_Ico_search {w : List α} {sa : List ℕ}
-    (hsa : SuffixArray.IsSuffixArray (terminate w) sa) (p : List α) :
-    Finset.Ico (fmBackwardSearch (bwtLast (terminate w)) p).1
-        (fmBackwardSearch (bwtLast (terminate w)) p).2 =
-      Finset.Ico (SuffixArray.search (terminate w) sa (p.map ((↑) : α → WithBot α))).1
-        (SuffixArray.search (terminate w) sa (p.map ((↑) : α → WithBot α))).2 := by
-  rw [fmBackwardSearch_eq_search hsa p]
-
 /-- Rank `0` (the sentinel-only suffix at position `w.length`) never matches a nonempty pattern. -/
 theorem not_fmBackwardSearch_zero_of_ne_nil {w p : List α} (hp : p ≠ []) :
     ¬ ((fmBackwardSearch (bwtLast (terminate w)) p).1 ≤ 0 ∧
@@ -992,14 +983,6 @@ theorem fmBackwardSearch_mem_succ_iff_search {w : List α} {sa : List ℕ}
 
 /-! ## Exact occurrence counts -/
 
-/-- `fmCount` equals the interval length of `SuffixArray.search` on `terminate w`. -/
-theorem fmCount_eq_search_sub {w : List α} {sa : List ℕ}
-    (hsa : SuffixArray.IsSuffixArray (terminate w) sa) (p : List α) :
-    fmCount (bwtLast (terminate w)) p =
-      (SuffixArray.search (terminate w) sa (p.map ((↑) : α → WithBot α))).2 -
-        (SuffixArray.search (terminate w) sa (p.map ((↑) : α → WithBot α))).1 := by
-  rw [fmCount, fmBackwardSearch_eq_search hsa p]
-
 /-- `fmCount` equals the number of matching positions reported by `SuffixArray.occurrences` on
 `terminate w`. -/
 theorem fmCount_eq_length_occurrences_terminate {w : List α} {sa : List ℕ}
@@ -1007,8 +990,8 @@ theorem fmCount_eq_length_occurrences_terminate {w : List α} {sa : List ℕ}
     fmCount (bwtLast (terminate w)) p =
       (SuffixArray.occurrences (terminate w) sa (p.map ((↑) : α → WithBot α))).length := by
   obtain ⟨_, hhi, _⟩ := SuffixArray.search_spec hsa (p.map ((↑) : α → WithBot α))
-  rw [fmCount_eq_search_sub hsa p, SuffixArray.occurrences, List.length_drop, List.length_take,
-    Nat.min_eq_left hhi]
+  rw [fmCount, fmBackwardSearch_eq_search hsa p, SuffixArray.occurrences, List.length_drop,
+    List.length_take, Nat.min_eq_left hhi]
 
 /-- `fmCount` equals the number of suffix positions `0 ≤ i ≤ w.length` where `p <+: w.drop i`. -/
 theorem fmCount_eq_countP_terminate (w p : List α) :
@@ -1058,11 +1041,6 @@ theorem fmCount_eq_countP_of_ne_nil (w : List α) {p : List α} (hp : p ≠ []) 
       (List.range w.length).countP fun i => decide (p <+: w.drop i) := by
   rw [fmCount_eq_countP_terminate]
   simp [List.range_succ, List.countP_append, List.drop_length, hp]
-
-/-- The empty pattern matches all `w.length + 1` positions of `terminate w`. -/
-theorem fmCount_nil_terminate (w : List α) :
-    fmCount (bwtLast (terminate w)) [] = w.length + 1 := by
-  simp
 
 end Agreement
 

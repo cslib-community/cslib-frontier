@@ -177,8 +177,6 @@ example :
 -- No wraparound match for `ab` in `ba`, contrasted with sentinel-free rotations.
 #guard fmBackwardSearch (bwtLast (terminate "ba".toList)) "ab".toList = (2, 2)
 #guard fmCount (bwtLast (terminate "ba".toList)) "ab".toList = 0
-#guard Finset.Ico (fmBackwardSearch (bwtLast (terminate "ba".toList)) "ab".toList).1
-    (fmBackwardSearch (bwtLast (terminate "ba".toList)) "ab".toList).2 = ∅
 #guard "ab".toList ∈ bwtMatrix "ba".toList
 
 -- Empty text `[] : List Char`.
