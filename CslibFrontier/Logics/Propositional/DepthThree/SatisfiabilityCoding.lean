@@ -22,13 +22,15 @@ import CslibFrontier.Tactic.LinarithCast
 
 Summing the PPSZ success probability `PPSZ.round_success_of_isolated` over the `d`-isolated
 satisfying assignments of a width-`k` CNF formula `φ` on `n` variables shows that there are at most
-`2 ^ ((1 - PPSZ.qbar k d) n)` of them. Combining this with `PPSZ.mu_div_sub_qbar_le_eps` from
-`CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Quantitative` yields the `Σ₃^k` lower
+`2 ^ ((1 - PPSZ.qbar k d) n)` of them.
+We combine `PPSZ.mu_div_sub_qbar_le_eps` and `PPSZ.mu_div_sub_qbar_quadratic` from
+`CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Quantitative` to refine the CNF
+bound and recover the `Σ₃^k` lower
 bounds of [Paturi, Pudlák, Saks, and Zane, Section 5][PaturiPudlakSaksZane2005]:
 
 * `CNF.card_isIsolated_le`: for `k ≥ 3` and `d ≥ 1`, a width-`k` CNF formula on `n` variables has
-  at most `2 ^ ((1 - μ_k / (k - 1) + ε_k^(d)) n)` `d`-isolated satisfying assignments, where
-  `ε_k^(d)` is the minimum of `3 / ((d - 1) (k - 2) + 2)` and `2π² / (3(k - 2)d²)`,
+  at most `2 ^ ((1 - μ_k / (k - 1) + δ_k^(d)) n)` `d`-isolated satisfying assignments, where
+  `δ_k^(d)` is the minimum of `3 / ((d - 1) (k - 2) + 2)` and `2π² / (3(k - 2)d²)`,
   strengthening the `L = 0` case of Theorem 4 (pp. 343, 361).
 * `IsSigmaThree.card_isIsolated_mul_two_rpow_neg_le`: for `k ≥ 3` and `d ≥ 1`, any `Σ₃^k` formula
   computing `f` has at least `I_d(f) · 2 ^ (-(1 - μ_k / (k - 1) + ε_k^(d)) n)` CNF formulas

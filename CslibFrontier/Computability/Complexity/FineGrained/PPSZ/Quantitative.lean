@@ -252,8 +252,9 @@ theorem qbar_two (h : ℕ) : qbar 2 h = (h : ℝ) / ((h : ℝ) + 1) := by
 For `b = k - 1` use the mean parameter `a = b * (1 - r)`. Subtract the iterate from its
 least fixed point. The error equals the fixed point times a binomial survival probability,
 evaluated at the slope of the recursion at that point. On both sides of `a = 1`, the integral
-is controlled by the same geometric-sum kernel `Z`. Its moments telescope and the scaled
-integral tends to `π² / 6`. This is an independent strengthening of the preceding estimate.
+is controlled by the same geometric-sum kernel `Z`. Substituting `t = x ^ d` identifies its
+scaled integral exactly with the PPSZ constant `mu (d + 1)`, now indexed by depth instead of
+clause width. This yields the strict finite bound and the limit by comparison with `π² / 6`.
 -/
 
 noncomputable section
@@ -393,11 +394,9 @@ private theorem surv_upper (hb : 2 ≤ b) (h0 : 0 ≤ x) (h1 : x ≤ 1) (d : ℕ
     have i := mul_le_mul_of_nonneg_right j
       (show 0 ≤ 1 + c b * x * G d x by have := cp hb; unfold G; positivity)
     have k := mul_le_mul_of_nonneg_left ih h0
-    have l := mul_le_mul_of_nonneg_left k
-      (show 0 ≤ c b * surv b x (d + 1) by exact mul_nonneg (cp hb).le (surv_mem hb h0 h1 _).1)
     rw [show G (d + 1) x = G d x + x ^ d by simp [G, sum_range_succ], pow_succ']
     -- The induction needs the stronger lower bound on x ^ d on the right via cancellation.
-    rw [surv] at l ⊢
+    rw [surv]
     have u := mul_le_mul_of_nonneg_right
       (show 0 ≤ x * x ^ d - x * surv b x d * (1 + c b * x * G d x) by linarith)
       (show 0 ≤ 1 - c b * F b (x * surv b x d) from sub_nonneg.mpr
@@ -495,21 +494,17 @@ private theorem surv_lower (hb : 2 ≤ b) (h0 : 0 ≤ x) (h1 : x ≤ 1) {M : ℕ
 
 end
 
-/-! ### A telescoping integral for the comparison kernel -/
+/-! ### The kernel integral is a PPSZ constant at width `d + 1` -/
 
 section
 
 variable {d : ℕ} {x : ℝ}
 
-private def J (d n : ℕ) : ℝ := ∫ x in (0 : ℝ)..1, x ^ (d * n) * Z d x
+private def J (d : ℕ) : ℝ := ∫ x in (0 : ℝ)..1, Z d x
 private def ζ₂ : ℝ := Real.pi ^ 2 / 6
 
-private theorem Z_mem (hd : 1 ≤ d) (h : x ∈ Icc (0 : ℝ) 1) :
-    0 ≤ Z d x ∧ Z d x ≤ 1 := by
-  have g := G_pos hd h.1
-  refine ⟨div_nonneg (pow_nonneg h.1 _) g.le, (div_le_one g).mpr ?_⟩
-  exact single_le_sum (f := fun j => x ^ j) (fun _ _ => pow_nonneg h.1 _)
-    (mem_range.mpr (by omega : d - 1 < d))
+private theorem Z_nonneg (hd : 1 ≤ d) (hx : 0 ≤ x) : 0 ≤ Z d x :=
+  div_nonneg (pow_nonneg hx _) (G_pos hd hx).le
 
 private theorem Z_cont (hd : 1 ≤ d) : ContinuousOn (Z d) (Icc 0 1) :=
   (continuousOn_id.pow (d - 1)).div (g := G d) (by unfold G; fun_prop) fun _ hx =>
@@ -520,95 +515,63 @@ private theorem Z_int (hd : 1 ≤ d) : IntervalIntegrable (Z d) volume 0 1 :=
     rw [Set.uIcc_of_le zero_le_one]
     exact Z_cont hd).intervalIntegrable
 
-private theorem J_zero (d : ℕ) : J d 0 = ∫ x in (0 : ℝ)..1, Z d x := by simp [J]
-
-private theorem J_succ (hd : 1 ≤ d) (n : ℕ) :
-    J d n - J d (n + 1) = 1 / ((d : ℝ) * (n + 1) * ((d : ℝ) * (n + 1) + 1)) := by
-  let m := d * (n + 1) - 1
-  have hm : m + 1 = d * (n + 1) := Nat.sub_add_cancel (by nlinarith)
-  have hm' : (m : ℝ) + 1 = (d : ℝ) * ((n : ℝ) + 1) := by exact_mod_cast hm
-  have hint (k : ℕ) : IntervalIntegrable (fun x => x ^ k * Z d x) volume (0 : ℝ) 1 := by
-    apply ContinuousOn.intervalIntegrable
-    rw [Set.uIcc_of_le zero_le_one]
-    exact (continuousOn_id.pow _).mul (Z_cont hd)
-  have hpow (k : ℕ) : IntervalIntegrable (fun x => x ^ k) volume (0 : ℝ) 1 :=
-    (continuous_id.pow _).intervalIntegrable ..
-  unfold J
-  rw [← intervalIntegral.integral_sub (hint _) (hint _)]
-  trans ∫ x in (0 : ℝ)..1, x ^ m - x ^ (m + 1)
-  · apply intervalIntegral.integral_congr
-    intro t ht
-    rw [Set.uIcc_of_le zero_le_one] at ht
-    have gp := G_pos hd ht.1
-    have e : t ^ m = t ^ (d * n) * t ^ (d - 1) := by
-      rw [← pow_add]; congr 1; dsimp [m]; rw [Nat.mul_add, Nat.mul_one]; omega
-    have w : t ^ (d * (n + 1)) = t ^ (d * n) * t ^ d := by rw [Nat.mul_add, Nat.mul_one, pow_add]
-    simp only [Z, w, pow_succ, e]
-    have gg : G d t * (1 - t) = 1 - t ^ d := geom_sum_mul_neg ..
-    field_simp
-    linear_combination -t ^ (d * n) * t ^ (d - 1) * gg
-  · rw [intervalIntegral.integral_sub (hpow _) (hpow _), integral_pow, integral_pow]
-    simp only [one_pow, zero_pow (Nat.succ_ne_zero _), sub_zero, Nat.cast_add, Nat.cast_one]
-    rw [← hm']
-    field_simp
-    ring
-
-private theorem J_vanish (hd : 1 ≤ d) : Tendsto (J d) atTop (𝓝 0) := by
-  apply tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds
-    (tendsto_one_div_add_atTop_nhds_zero_nat (𝕜 := ℝ))
-  · filter_upwards with n
-    exact intervalIntegral.integral_nonneg zero_le_one fun t ht =>
-      mul_nonneg (pow_nonneg ht.1 _) (Z_mem hd ht).1
-  · filter_upwards with n
-    unfold J
-    have a : IntervalIntegrable (fun t => t ^ (d * n) * Z d t) volume (0 : ℝ) 1 := by
-      apply ContinuousOn.intervalIntegrable
-      rw [Set.uIcc_of_le zero_le_one]; exact (continuousOn_id.pow _).mul (Z_cont hd)
-    refine (intervalIntegral.integral_mono_on (g := fun t => t ^ n) zero_le_one a
-      ((continuous_id.pow _).intervalIntegrable ..) fun t ht => ?_).trans_eq ?_
-    · exact (mul_le_of_le_one_right (pow_nonneg ht.1 _) (Z_mem hd ht).2).trans
-        (pow_le_pow_of_le_one ht.1 ht.2 (by nlinarith))
-    · simp [integral_pow]
+/-- Substitution `t = x ^ d` in the inverse fixed-point integral for width `d + 1`.
+The geometric-sum identity cancels `1 - x ^ d` in the interior. -/
+private theorem J_scaled_eq_mu (hd : 1 ≤ d) : (d : ℝ) ^ 2 * J d = mu (d + 1) := by
+  have hd0 : d ≠ 0 := by omega
+  have h := integral_comp_mul_deriv_of_deriv_nonneg (a := 0) (b := 1)
+    (f := fun x : ℝ => x ^ d) (f' := fun x => (d : ℝ) * x ^ (d - 1))
+    (g := fun t => 1 - S (d + 1) t) (by fun_prop) (fun x _ => hasDerivAt_pow d x)
+    (fun x hx => mul_nonneg (Nat.cast_nonneg _) (pow_nonneg (by simpa using hx.1.le) _))
+  rw [zero_pow hd0, one_pow, integral_one_sub_S (by omega), Nat.cast_add, Nat.cast_one,
+    add_sub_cancel_right] at h
+  rw [sq, mul_assoc, mul_comm (d : ℝ) (_ * _), ← eq_div_iff (by positivity : (d : ℝ) ≠ 0), ← h]
+  rw [J, ← intervalIntegral.integral_const_mul]
+  apply integral_congr_uIoo
+  rw [Set.uIoo_of_lt zero_lt_one]
+  intro x hx
+  have hg := G_pos hd hx.1.le
+  have hp : 0 < 1 - x ^ d := sub_pos.mpr (pow_lt_one₀ hx.1.le hx.2 hd0)
+  simp only [Z, Function.comp_apply, S, Nat.cast_add, Nat.cast_one, add_sub_cancel_right,
+    one_div, Real.pow_rpow_inv_natCast hx.1.le hd0]
+  have e : G d x * (1 - x) = 1 - x ^ d := geom_sum_mul_neg ..
+  field_simp
+  linear_combination -x ^ (d - 1) * e
 
 private theorem J_bounds (hd : 1 ≤ d) :
-    (d : ℝ) / (d + 1) * ζ₂ ≤ d ^ 2 * J d 0 ∧ (d : ℝ) ^ 2 * J d 0 ≤ ζ₂ := by
-  let S (n : ℕ) := ∑ i ∈ range n, (1 : ℝ) / ((i : ℝ) + 1) ^ 2
-  have hS : Tendsto S atTop (𝓝 ζ₂) := by
-    have j := ((hasSum_nat_add_iff' 1).mpr hasSum_zeta_two).tendsto_sum_nat
-    simpa [S, ζ₂] using j
-  have U (n : ℕ) :
-      (d : ℝ) / (d + 1) * S n ≤ (d : ℝ) ^ 2 * (J d 0 - J d n) ∧
-      (d : ℝ) ^ 2 * (J d 0 - J d n) ≤ S n := by
-    induction n with
-    | zero => simp [S]
-    | succ n ih =>
-      have hp : (0 : ℝ) < d := by exact_mod_cast hd
-      have e : S (n + 1) = S n + 1 / ((n : ℝ) + 1) ^ 2 := sum_range_succ ..
-      have a : (d : ℝ) / (d + 1) * (1 / ((n : ℝ) + 1) ^ 2) ≤
-          (d : ℝ) ^ 2 * (J d n - J d (n + 1)) := by
-        rw [J_succ hd]; field_simp; nlinarith
-      have b : (d : ℝ) ^ 2 * (J d n - J d (n + 1)) ≤ 1 / ((n : ℝ) + 1) ^ 2 := by
-        rw [J_succ hd]; field_simp; nlinarith
-      rw [e]
-      constructor <;> linarith only [ih.1, ih.2, a, b]
-  have h := (tendsto_const_nhds (x := J d 0) |>.sub (J_vanish hd)).const_mul ((d : ℝ) ^ 2)
-  rw [sub_zero] at h
-  exact ⟨le_of_tendsto_of_tendsto' (hS.const_mul _) h (fun n => (U n).1),
-    le_of_tendsto_of_tendsto' h hS (fun n => (U n).2)⟩
+    (d : ℝ) / (d + 1) * ζ₂ ≤ d ^ 2 * J d ∧ (d : ℝ) ^ 2 * J d < ζ₂ := by
+  rw [J_scaled_eq_mu hd]
+  have hk : 2 ≤ d + 1 := by omega
+  have hd' : 0 < (d : ℝ) := by exact_mod_cast hd
+  constructor
+  · have h := pi_sq_div_six_mul_le_mu_div hk
+    rw [Nat.cast_add, Nat.cast_one, add_sub_cancel_right, le_div_iff₀ hd'] at h
+    unfold ζ₂
+    convert h using 1
+    field_simp
+  · have hz : HasSum (fun j : ℕ => 1 / ((j : ℝ) + 1) ^ 2) ζ₂ := by
+      simpa [ζ₂] using (hasSum_nat_add_iff' 1).mpr hasSum_zeta_two
+    rw [← hz.tsum_eq]
+    have cmp (j : ℕ) : 1 / (((j : ℝ) + 1) * ((j : ℝ) + 1 + 1 / ((↑(d + 1 : ℕ) : ℝ) - 1))) <
+        1 / ((j : ℝ) + 1) ^ 2 := by
+      rw [Nat.cast_add, Nat.cast_one, add_sub_cancel_right, sq]
+      exact one_div_lt_one_div_of_lt (by positivity)
+        (mul_lt_mul_of_pos_left (lt_add_of_pos_right _ (by positivity)) (by positivity))
+    exact (summable_mu hk).tsum_lt_tsum (fun j => (cmp j).le) (cmp 0) hz.summable
 
 private theorem ratio_lim : Tendsto (fun d : ℕ => (d : ℝ) / (d + 1)) atTop (𝓝 1) := by
   have h := (tendsto_one_div_add_atTop_nhds_zero_nat (𝕜 := ℝ)).const_sub 1
   rw [sub_zero] at h
   exact h.congr' (Eventually.of_forall fun n => by field_simp; ring)
 
-private theorem J_lim : Tendsto (fun d : ℕ => (d : ℝ) ^ 2 * J d 0) atTop (𝓝 ζ₂) := by
+private theorem J_lim : Tendsto (fun d : ℕ => (d : ℝ) ^ 2 * J d) atTop (𝓝 ζ₂) := by
   have h := ratio_lim.mul_const ζ₂
   rw [one_mul] at h
   exact tendsto_of_tendsto_of_tendsto_of_le_of_le' h tendsto_const_nhds
     ((eventually_ge_atTop 1).mono fun _ hd => (J_bounds hd).1)
-    ((eventually_ge_atTop 1).mono fun _ hd => (J_bounds hd).2)
+    ((eventually_ge_atTop 1).mono fun _ hd => (J_bounds hd).2.le)
 
-private theorem J_next_lim : Tendsto (fun d : ℕ => (d : ℝ) ^ 2 * J (d + 1) 0) atTop (𝓝 ζ₂) := by
+private theorem J_next_lim : Tendsto (fun d : ℕ => (d : ℝ) ^ 2 * J (d + 1)) atTop (𝓝 ζ₂) := by
   have h := (ratio_lim.pow 2).mul (J_lim.comp (tendsto_add_atTop_nat 1))
   simp only [one_pow, one_mul] at h
   refine h.congr' (Eventually.of_forall fun n => ?_)
@@ -792,13 +755,13 @@ private theorem err_int (hb : 2 ≤ b) (d : ℕ) {x y : ℝ} (hx : 0 ≤ x) (hxy
     (fun a (h : a ∈ Icc x y) => r_mem hb ⟨hx.trans h.1, h.2.trans hy⟩)
 
 private theorem D_le (hb : 2 ≤ b) (hd : 1 ≤ d) :
-    c b * D b d ≤ 2 * J d 0 := by
+    c b * D b d ≤ 2 * J d := by
   have h2 : (2 : ℝ) ≤ b := by exact_mod_cast hb
   have h1 : (1 : ℝ) ≤ b := by linarith
   have hsmall := err_int hb d le_rfl zero_le_one h1
   have hbig := err_int hb d zero_le_one h1 le_rfl
-  have hleft : (∫ a in (0 : ℝ)..1, c b * err b d a) ≤ J d 0 := by
-    rw [J_zero]
+  have hleft : (∫ a in (0 : ℝ)..1, c b * err b d a) ≤ J d := by
+    unfold J
     apply integral_mono_on zero_le_one (hsmall.const_mul _) (Z_int hd)
     intro a ha
     rw [err_small hb ha]
@@ -815,7 +778,7 @@ private theorem D_le (hb : 2 ≤ b) (hd : 1 ≤ d) :
     have h := hp ha
     rw [Set.uIcc_of_le h1] at ha
     exact ⟨(inv_pos.mpr h).le, inv_le_one_of_one_le₀ ha.1⟩
-  have hright : (∫ a in (1 : ℝ)..b, c b * err b d a) ≤ J d 0 := by
+  have hright : (∫ a in (1 : ℝ)..b, c b * err b d a) ≤ J d := by
     calc
       _ ≤ ∫ a in (1 : ℝ)..b, Z d a⁻¹ * (a ^ 2)⁻¹ := by
         apply integral_mono_on h1 (hbig.const_mul _)
@@ -828,22 +791,22 @@ private theorem D_le (hb : 2 ≤ b) (hd : 1 ≤ d) :
         have hm := surv_mono hb hz0 hzu hv d
         rw [e, mul_left_comm, mul_comm ρ]
         exact mul_le_mul ((mul_le_mul_of_nonneg_left hm (cp hb).le).trans
-          (cs_le hb (inv_pos.mpr hp').le hv hd)) hru hr0 (Z_mem hd ⟨(inv_pos.mpr hp').le, hv⟩).1
+          (cs_le hb (inv_pos.mpr hp').le hv hd)) hru hr0 (Z_nonneg hd (inv_pos.mpr hp').le)
       _ = ∫ x in (b : ℝ)⁻¹..1, Z d x := by
         have j := integral_comp_mul_deriv' (a := (1 : ℝ)) (b := (b : ℝ)) (f := fun x => x⁻¹)
           (f' := fun x => -(x ^ 2)⁻¹) (g := Z d) (fun _ ha => hasDerivAt_inv (hp ha).ne') hc'.neg hz
         simp only [Function.comp_apply, mul_neg, intervalIntegral.integral_neg, inv_one] at j
         rw [integral_symm (b := (b : ℝ)⁻¹) (a := 1), ← j, neg_neg]
       _ ≤ _ := by
-        rw [J_zero]
+        unfold J
         apply integral_mono_interval (by positivity) (inv_le_one_of_one_le₀ h1) le_rfl _ (Z_int hd)
         filter_upwards [ae_restrict_mem measurableSet_Ioc] with a ha using
-          (Z_mem hd ⟨ha.1.le, ha.2⟩).1
+          Z_nonneg hd ha.1.le
   rw [intervalIntegral.integral_const_mul] at hleft hright
   rw [D, ← integral_add_adjacent_intervals hsmall hbig]
   linarith only [hleft, hright]
 
-private def lower (b M d : ℕ) := J (d + 1) 0 - ((M : ℝ) + 5) / c b * (J d 0 - J (d + 1) 0)
+private def lower (b M d : ℕ) := J (d + 1) - ((M : ℝ) + 5) / c b * (J d - J (d + 1))
 
 private theorem le_D (hb : 2 ≤ b) (hd : 1 ≤ d) (hm : 1 ≤ M) :
     2 * lower b M d ≤ coeff b M * D b d := by
@@ -856,9 +819,9 @@ private theorem le_D (hb : 2 ≤ b) (hd : 1 ≤ d) (hm : 1 ≤ M) :
   have hi : IntervalIntegrable (corr b M d) volume 0 1 :=
     hc.sub (((Z_int hd).sub hc).const_mul _)
   have he : (∫ a in (0 : ℝ)..1, corr b M d a) = lower b M d := by
-    unfold corr lower
+    unfold corr lower J
     rw [integral_sub hc (((Z_int hd).sub hc).const_mul _), intervalIntegral.integral_const_mul,
-      integral_sub (Z_int hd) hc, J_zero, J_zero d]
+      integral_sub (Z_int hd) hc]
   have left : lower b M d ≤ ∫ a in (0 : ℝ)..1, coeff b M * err b d a := by
     rw [← he]
     apply integral_mono_on zero_le_one hi (hsmall.const_mul _)
@@ -955,30 +918,6 @@ section
 
 variable {d k : ℕ}
 
-private theorem J_scaled_lt (hd : 1 ≤ d) :
-    (d : ℝ) ^ 2 * J d 0 < ((d + 1:ℕ) : ℝ) ^ 2 * J (d + 1) 0 := by
-  have hd' : 1 ≤ d + 1 := by omega
-  have inc (n : ℕ) :
-      (d : ℝ) ^ 2 * (J d n - J d (n + 1)) <
-      ((d + 1:ℕ) : ℝ) ^ 2 * (J (d + 1) n - J (d + 1) (n + 1)) := by
-    rw [J_succ hd, J_succ hd']
-    push_cast
-    have hp : (0 : ℝ) < d := by cast_linarith
-    field_simp
-    linarith
-  have tails (n : ℕ) :
-      (d : ℝ) ^ 2 * (J d 1 - J d (n + 1)) ≤
-      ((d + 1:ℕ) : ℝ) ^ 2 * (J (d + 1) 1 - J (d + 1) (n + 1)) := by
-    induction n with
-    | zero => simp
-    | succ n ih => linarith only [ih, inc (n + 1)]
-  have j (t : ℕ) (ht : 1 ≤ t) :
-      Tendsto (fun n => (t : ℝ) ^ 2 * (J t 1 - J t (n + 1))) atTop (𝓝 ((t : ℝ) ^ 2 * J t 1)) := by
-    simpa only [Function.comp_def, sub_zero] using
-      (((J_vanish ht).comp (tendsto_add_atTop_nat 1)).const_sub (J t 1)).const_mul ((t : ℝ) ^ 2)
-  have t := le_of_tendsto_of_tendsto' (j d hd) (j (d + 1) hd') tails
-  linarith only [inc 0, t]
-
 private theorem ppsz_strict (hk : 3 ≤ k) (hd : 1 ≤ d) :
     mu k / ((k : ℝ) - 1) - qbar k d < 2 * Real.pi ^ 2 / (3 * ((k : ℝ) - 2)) / (d : ℝ) ^ 2 := by
   obtain _|b := k
@@ -987,7 +926,7 @@ private theorem ppsz_strict (hk : 3 ≤ k) (hd : 1 ≤ d) :
   have hp : (0 : ℝ) < b := by cast_linarith
   have hp' : (0 : ℝ) < (b : ℝ) - 1 := by cast_linarith
   have rep := reparam (b := b) hb
-  have s := (J_scaled_lt hd).trans_le (J_bounds (by omega : 1 ≤ d + 1)).2
+  have s := (J_bounds hd).2
   have ht := D_le hb hd
   rw [D_eq hb d] at ht
   rw [← rep, lt_div_iff₀ (sq_pos_of_pos (by cast_linarith : (0 : ℝ) < d)),
@@ -1010,5 +949,13 @@ theorem mu_div_sub_qbar_quadratic (hk : 3 ≤ k) :
   ⟨fun _ hd => ForcingRate.ppsz_strict hk hd, ForcingRate.ppsz_limit hk⟩
 
 end
+
+-- At width three and depth six the old error is 3/7. The new error is below 1/3.
+private example : mu 3 / ((3 : ℝ) - 1) - qbar 3 6 < 1 / 3 ∧ (1 : ℝ) / 3 < 3 / 7 := by
+  have hp := (ForcingRate.J_bounds (d := 1) le_rfl).1
+  norm_num [ForcingRate.J, ForcingRate.Z, ForcingRate.G, ForcingRate.ζ₂] at hp
+  refine ⟨((mu_div_sub_qbar_quadratic (k := 3) (by decide)).1 6 (by decide)).trans ?_, by norm_num⟩
+  norm_num
+  linarith
 
 end Cslib.Complexity.PPSZ
