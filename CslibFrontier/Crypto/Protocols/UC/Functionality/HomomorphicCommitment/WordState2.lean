@@ -39,13 +39,16 @@ encoded-state growth lemmas consumed by `HomomorphicCommitment.AndWordState`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.HCom2WordState.toHCom2State_init`,
+* `Cslib.Crypto.Protocols.UC.HCom2WordState.setBank_self`,
+  `Cslib.Crypto.Protocols.UC.HCom2WordState.bank_setBank`,
+  `Cslib.Crypto.Protocols.UC.HCom2WordState.toHCom2State_init`,
   `Cslib.Crypto.Protocols.UC.toHCom2State_setBank`,
   `Cslib.Crypto.Protocols.UC.toHCom2State_setBankBit`,
   `Cslib.Crypto.Protocols.UC.toHCom2State_setBankOpened`,
   `Cslib.Crypto.Protocols.UC.HCom2WordState.stepInput_toHCom2State`,
   `Cslib.Crypto.Protocols.UC.HCom2WordState.stepBackdoor_toHCom2State`: exact simulation laws.
-* `Cslib.Crypto.Protocols.UC.computable_hcom2Word_stepInput`,
+* `Cslib.Crypto.Protocols.UC.computable_hcom2Word_bank`,
+  `Cslib.Crypto.Protocols.UC.computable_hcom2Word_stepInput`,
   `Cslib.Crypto.Protocols.UC.computable_hcom2Word_stepBackdoor`,
   `Cslib.Crypto.Protocols.UC.computable_hcom2Word_setBankBit`,
   `Cslib.Crypto.Protocols.UC.computable_hcom2Word_setBankOpened`,
@@ -112,6 +115,16 @@ dec_structure encHCom2WordState hcom2WordStateDecoder : HCom2WordState where
 @[expose] def HCom2WordState.setBank (s : HCom2WordState) (i : Fin 2)
     (b : HComWordState) : HCom2WordState :=
   if i = 0 then { s with bank0 := b } else { s with bank1 := b }
+
+/-- Setting directional bank `i` to its current value leaves `s` unchanged. -/
+theorem HCom2WordState.setBank_self (s : HCom2WordState) (i : Fin 2) :
+    s.setBank i (s.bank i) = s := by
+  fin_cases i <;> rfl
+
+/-- Reading directional bank `j` after replacing bank `i` with `bk`. -/
+theorem HCom2WordState.bank_setBank (s : HCom2WordState) (i j : Fin 2) (bk : HComWordState) :
+    (s.setBank i bk).bank j = if j = i then bk else s.bank j := by
+  fin_cases i <;> fin_cases j <;> rfl
 
 /-- Prepend `(id, b)` to directional commitment bank `i` of `HCom2WordState`. -/
 @[expose] def HCom2WordState.setBankBit (s : HCom2WordState) (i : Fin 2) (id : ℕ)
@@ -263,12 +276,13 @@ theorem eval_exec_fHCom2Word_eq (cap : ℕ → ℕ) {AdvQ AdvR : Type}
 
 /-! ### Polynomial-time transitions and strict-PPT certificate for `fHCom2Word` -/
 
-@[local fun_prop]
-private theorem computable_hcom2Word_bank :
-    ComputableInPolyTime (fun p : HCom2WordState × Fin 2 => p.1.bank p.2)
-      (encProd encHCom2WordState (encFinEnum (Fin 2))) encHComWordState := by
-  have hDec0 : ComputableInPolyTime (fun i : Fin 2 => decide (i = 0))
-      (encFinEnum (Fin 2)) encBool := .of_finite _
+/-- `HCom2WordState.bank` is computable in polynomial time. -/
+@[fun_prop]
+theorem computable_hcom2Word_bank {γ : Type} {eg : γ ↪ List Bool}
+    {s : γ → HCom2WordState} {i : γ → Fin 2}
+    (hs : ComputableInPolyTime s eg encHCom2WordState)
+    (hi : ComputableInPolyTime i eg (encFinEnum (Fin 2))) :
+    ComputableInPolyTime (fun x => (s x).bank (i x)) eg encHComWordState := by
   realize_ppt [HCom2WordState.bank]
 
 @[local fun_prop]

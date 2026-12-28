@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.Link
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.LinearHash
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
+import CslibFrontier.Computability.Probabilistic.Sampling.BitString
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -30,7 +31,8 @@ with interactive Turing machine UC [Canetti2020] is claimed.
   `corruptCipher c` grows it by `O(|c|)` without an alternate wrapper protocol.
 * **Non-adaptive `mapM` rewriting:** `sendBitOTLoop`, `chooseBitOTLoop`, and `pollBitOTLoop` factor
   through `(List.range N).mapM` and are certified once via `IsOraclePPTOn.mapMWith`.
-* **Main results:** `stringOTHybrid_isReplyBounded` (under `Cslib.PolynomiallyBounded len`) and
+* **Main results:** `length_stringOTHybrid_reply_le` (explicit per-activation reply-length bound),
+  `stringOTHybrid_isReplyBounded` (under `Cslib.PolynomiallyBounded len`), and
   `stringOTHybrid_isPPT` (under `ComputableInPolyTime len encUnary encUnary`), plugging directly
   into `DynHybridProtocol.IsPPT.absorbDynHybrid`.
 
@@ -71,11 +73,6 @@ private theorem mem_lowerWith_sample_iff {ι α : Type} {I : ι → Type} (iI : 
       a ∈ m.eval.support := by
   rw [ProbOracleComp.lowerWith_sample, ProbOracleComp.support_sample]
 
-private theorem isPPTOn_uniformBits_with {α : Type} {ea : α ↪ List Bool} {n : α → ℕ}
-    (hn : ComputableInPolyTime n ea encUnary) :
-    IsPPTOn ea encBits fun a => uniformBits (n a) :=
-  (isPPTOn_sampleList.preprocess hn).congr fun a => by rw [eval_sampleList, eval_uniformBits]
-
 private theorem polyBounded_secParam_of {α : Type} {f : α → ℕ} {g : α → PPTParam 2}
     (hg : PolyBounded f fun a => (encPPTParam 2 (g a)).length) :
     PolyBounded f fun a => (g a).secParam := hg.mono fun a => by enc_len [encPPTParam_apply]
@@ -90,10 +87,6 @@ private theorem step_bound_bind {α β : Type} {lim : ℕ} {m : ProbOracleComp B
     ∃ a ∈ OracleComp.support (lowerOT lim m),
       b ∈ OracleComp.support (lowerOT lim (f a)) := by
   rw [lowerOT, ProbOracleComp.lowerWith_bind] at h; exact OracleComp.mem_supportWith_bind_iff.mp h
-
-private theorem lowerWith_map {α β : Type} (lim : ℕ) (f : α → β)
-    (m : ProbOracleComp BitOTDynSpec α) : lowerOT lim (f <$> m) = f <$> lowerOT lim m :=
-  ProbOracleComp.simulate_map _ _ _
 
 private structure StringOTRaw : Type where
   msgs : Option (OTMessages (List Bool))
@@ -227,21 +220,22 @@ private theorem netStepOK_of {len : ℕ → ℕ} {p : PPTParam 2} {q : StringOTN
     netStepOK len p q s x := hx ▸ ⟨by dsimp only [netReplyBound]; omega, by dsimp only; omega⟩
 
 private theorem step_bound_send (len : ℕ → ℕ) (p : PPTParam 2) (msgs : OTMessages (List Bool))
+    (hm₀ : msgs.m₀.length = len p.secParam) (hm₁ : msgs.m₁.length = len p.secParam)
     (s : StringOTState) {x : PartyOut}
     (hx : x ∈ OracleComp.support (lowerOT p.replyBound (do
       let r0 ← ProbOracleComp.sample (uniformBits (stringOTCount len p.secParam))
       let r1 ← ProbOracleComp.sample (uniformBits (stringOTCount len p.secParam))
       sendBitOTLoop r0 r1 (stringOTCount len p.secParam)
       return (none, { s with sender := { s.sender with
-        msgs := some (fitOTMessages (len p.secParam) msgs), masks := some (r0, r1) } })))) :
+        msgs := some msgs, masks := some (r0, r1) } })))) :
     partyStepOK len p s x := by
   simp only [lowerOT, ProbOracleComp.lowerWith_bind, OracleComp.mem_supportWith_bind_iff] at hx
   obtain ⟨r0, h0, r1, h1, _, -, hret⟩ := hx
   obtain rfl := step_bound_pure hret
   rw [mem_lowerWith_sample_iff, eval_uniformBits, mem_support_uniformList_iff] at h0 h1
   refine ⟨by rw [length_fotFixedLenPartyPort_reply]; exact Nat.zero_le _, ?_⟩
-  have hf := length_encOTBitsMsgs (fitOTMessages (len p.secParam) msgs)
-  rw [length_fitOTMessages_m₀, length_fitOTMessages_m₁] at hf
+  have hf := length_encOTBitsMsgs msgs
+  rw [hm₀, hm₁] at hf
   rw [length_stringOTCodec, length_stringOTCodec]; dsimp only; enc_len [hf, h0, h1]
 
 private theorem step_bound_query (len : ℕ → ℕ) (p : PPTParam 2) (s : StringOTState) {x : PartyOut}
@@ -293,7 +287,13 @@ private theorem step_bound_party (len : ℕ → ℕ) (p : PPTParam 2)
     · rw [ite_eq_right h0] at hx
       rcases inp with msgs | _ | _ <;> try exact partyStepOK_const (step_bound_pure hx) hn
       rcases s with ⟨⟨_ | _, mk, sc⟩, recv⟩ <;> dsimp only at hx
-      · exact step_bound_send len p msgs ⟨⟨none, mk, sc⟩, recv⟩ hx
+      · by_cases hl : (msgs.m₀.length == len p.secParam && msgs.m₁.length == len p.secParam) = true
+        · rw [ite_eq_left hl] at hx
+          have ⟨h0l, h1l⟩ : msgs.m₀.length = len p.secParam ∧ msgs.m₁.length = len p.secParam := by
+            simpa only [Bool.and_eq_true, beq_iff_eq] using hl
+          exact step_bound_send len p msgs h0l h1l ⟨⟨none, mk, sc⟩, recv⟩ hx
+        · rw [ite_eq_right hl] at hx
+          exact partyStepOK_const (step_bound_pure hx) hn
       · exact partyStepOK_const (step_bound_pure hx) hn
   · simp only [hi, ↓reduceIte] at hx
     by_cases h1 : (1 : Fin 2) ∈ p.corrupted
@@ -356,7 +356,8 @@ private theorem step_bound_net_abort (len : ℕ → ℕ) (p : PPTParam 2) (s : S
       = (stringOTCodec.enc s).length := by rw [length_stringOTCodec, length_stringOTCodec]
   change x ∈ OracleComp.support (lowerOT p.replyBound _) at hx
   dsimp only [stringOTHybrid, StateT.run] at hx
-  by_cases h : (decide ((1 : Fin 2) ∈ p.corrupted) || s.receiver.aborted) = true
+  by_cases h : (decide ((0 : Fin 2) ∉ p.corrupted) || decide ((1 : Fin 2) ∈ p.corrupted) ||
+      s.receiver.aborted) = true
   · rw [ite_eq_left h] at hx; exact netStepOK_of (step_bound_pure hx) hack (by omega)
   · rw [ite_eq_right h] at hx
     by_cases h2 : (s.receiver.choice.isSome && s.receiver.recvCipher.isSome) = true
@@ -408,6 +409,22 @@ private theorem step_bound_net (len : ℕ → ℕ) (p : PPTParam 2) (q : StringO
     · rw [ite_eq_right h] at hx; exact netStepOK_of (step_bound_pure hx) hack (by omega)
   | abort => exact step_bound_net_abort len p s hack hx
 
+/-- Explicit per-activation reply-length bound for `stringOTHybrid len` under lowered execution:
+every exported party or outer network reply encodes to at most
+`4 * (len p.secParam * stringOTHashInput len p.secParam) + 3 * len p.secParam + 5` bits. -/
+theorem length_stringOTHybrid_reply_le (len : ℕ → ℕ) (p : PPTParam 2)
+    (q : (Fin 2 × OTInput (List Bool)) ⊕ StringOTNetQ) (s : StringOTState)
+    {x : protocolSpec 2 (OTInput (List Bool)) (OTOutput (List Bool))
+      StringOTNetQ StringOTNetR q × StringOTState}
+    (hx : x ∈ OracleComp.support (ProbOracleComp.lowerWith
+      (WordInterface.net (WordPort.dynParty Decoder.nat fotBoolPartyPort)) p.replyBound
+      (((stringOTHybrid len p.secParam p.corrupted).handle q).run s))) :
+    ((WordInterface.protocol fotFixedLenPartyPort stringOTNetPort).reply q x.1).length ≤
+      4 * (len p.secParam * stringOTHashInput len p.secParam) + 3 * len p.secParam + 5 := by
+  rcases q with qp | qn
+  · exact (step_bound_party len p qp s hx).1.trans (by omega)
+  · exact (step_bound_net len p qn s hx).1
+
 /-- Global reply-length bound for `stringOTHybrid len` whenever `len` is polynomially bounded:
 every exported party reply has length `≤ len κ + 2` and every exported outer network reply has
 length `≤ 4 * (len κ * stringOTHashInput len κ) + 3 * len κ + 5`. -/
@@ -420,21 +437,22 @@ theorem stringOTHybrid_isReplyBounded {len : ℕ → ℕ} (hlen : Cslib.Polynomi
       (encPPTParam 2) (encPPTParam 2) by realize_ppt).polyBounded_length
   have hlenP : PolyBounded (fun p : PPTParam 2 => (encPPTParam 2 p).length)
       (fun p => len p.secParam) := PolyBounded.of_polynomiallyBounded_comp hlen hsec
-  refine ⟨fun p => netReplyBound len p.secParam, ?_, fun p q s x hx => ?_⟩
-  · dsimp only [netReplyBound, stringOTHashInput]; growth_poly
-  · rcases q with qp | qn
-    · exact (step_bound_party len p qp s hx).1.trans (by dsimp only [netReplyBound]; omega)
-    · exact (step_bound_net len p qn s hx).1
+  refine ⟨fun p => netReplyBound len p.secParam, ?_, fun p q s _ hx =>
+    length_stringOTHybrid_reply_le len p q s hx⟩
+  dsimp only [netReplyBound, stringOTHashInput]
+  growth_poly
 
 /-! ### Polynomial-time helpers for codec, masking, and network queries -/
 
-@[local fun_prop] private theorem computable_stringOTHashInput {α : Type} {ea : α ↪ List Bool}
+/-- `stringOTHashInput len` is unary-to-unary computable in polynomial time whenever `len` is. -/
+@[fun_prop] theorem computable_stringOTHashInput {α : Type} {ea : α ↪ List Bool}
     {len : ℕ → ℕ} (hlen : ComputableInPolyTime len encUnary encUnary)
     {k : α → ℕ} (hk : ComputableInPolyTime k ea encUnary) :
     ComputableInPolyTime (fun a => stringOTHashInput len (k a)) ea encUnary := by
   realize_ppt [stringOTHashInput]
 
-@[local fun_prop] private theorem computable_stringOTCount {α : Type} {ea : α ↪ List Bool}
+/-- `stringOTCount len` is unary-to-unary computable in polynomial time whenever `len` is. -/
+@[fun_prop] theorem computable_stringOTCount {α : Type} {ea : α ↪ List Bool}
     {len : ℕ → ℕ} (hlen : ComputableInPolyTime len encUnary encUnary)
     {k : α → ℕ} (hk : ComputableInPolyTime k ea encUnary) :
     ComputableInPolyTime (fun a => stringOTCount len (k a)) ea encUnary := by
@@ -536,14 +554,16 @@ theorem stringOTHybrid_isReplyBounded {len : ℕ → ℕ} (hlen : Cslib.Polynomi
          aborted := aborted a } : StringOTRaw)) ea encStringOTRaw by realize_ppt).of_enc_eq
     fun _ => rfl
 
-@[local fun_prop] private theorem computable_stringOTCipher_seed {α : Type} {ea : α ↪ List Bool}
+/-- `StringOTCipher.seed` is computable in polynomial time. -/
+@[fun_prop] theorem computable_stringOTCipher_seed {α : Type} {ea : α ↪ List Bool}
     {c : α → StringOTCipher} {b : α → Bool}
     (hc : ComputableInPolyTime c ea encStringOTCipher)
     (hb : ComputableInPolyTime b ea encBool) :
     ComputableInPolyTime (fun a => (c a).seed (b a)) ea encBits := by
   realize_ppt [StringOTCipher.seed]
 
-@[local fun_prop] private theorem computable_stringOTCipher_ct {α : Type} {ea : α ↪ List Bool}
+/-- `StringOTCipher.ct` is computable in polynomial time. -/
+@[fun_prop] theorem computable_stringOTCipher_ct {α : Type} {ea : α ↪ List Bool}
     {c : α → StringOTCipher} {b : α → Bool}
     (hc : ComputableInPolyTime c ea encStringOTCipher)
     (hb : ComputableInPolyTime b ea encBool) :
@@ -557,14 +577,16 @@ theorem stringOTHybrid_isReplyBounded {len : ℕ → ℕ} (hlen : Cslib.Polynomi
   (show ComputableInPolyTime (fun a => (some (some (m a)) : Option (Option (List Bool))))
     ea (encSilentOption (encSilentOption encBits)) by realize_ppt).of_enc_eq fun _ => rfl
 
-@[local fun_prop] private theorem computable_stringOTNetR_cipher {α : Type} {ea : α ↪ List Bool}
+/-- `StringOTNetR.cipher` is computable in polynomial time. -/
+@[fun_prop] theorem computable_stringOTNetR_cipher {α : Type} {ea : α ↪ List Bool}
     {c : α → Option StringOTCipher}
     (hc : ComputableInPolyTime c ea (encSilentOption encStringOTCipher)) :
     ComputableInPolyTime (fun a => StringOTNetR.cipher (c a)) ea stringOTNetPort.reply :=
   (show ComputableInPolyTime (fun a => (some (c a) : Option (Option StringOTCipher))) ea
     (encSilentOption (encSilentOption encStringOTCipher)) by realize_ppt).of_enc_eq fun _ => rfl
 
-@[local fun_prop] private theorem computable_maskMsg {α : Type} {ea : α ↪ List Bool}
+/-- `maskMsg` is computable in polynomial time (unary `l, M`). -/
+@[fun_prop] theorem computable_maskMsg {α : Type} {ea : α ↪ List Bool}
     {b : α → Bool} {l M : α → ℕ} {m seed r : α → List Bool}
     (hb : ComputableInPolyTime b ea encBool) (hl : ComputableInPolyTime l ea encUnary)
     (hM : ComputableInPolyTime M ea encUnary) (hm : ComputableInPolyTime m ea encBits)
@@ -711,7 +733,8 @@ private theorem isOraclePPTOn_lowerWith_unitRange {α : Type} {ea : α ↪ List 
     IsOraclePPTOn (Operation := Unit) ea encUnit fun a => lowerOT (lim a)
         ((fun _ => ()) <$> rangeQueryLoop (q a) (count a)) :=
   ((isOraclePPTOn_lowerWith_rangeQuery hcount hlim hq).map
-    (ComputableInPolyTime.const ())).of_eq fun a => (lowerWith_map (lim a) _ _).symm
+    (ComputableInPolyTime.const ())).of_eq fun a =>
+      (ProbOracleComp.lowerWith_map bitOTDynIface (lim a) _ _).symm
 
 @[local fun_prop] private theorem computable_mkDynCall {α : Type} {ea : α ↪ List Bool}
     {sid : α → ℕ} {pq : α → Fin 2 × OTInput Bool} (hsid : ComputableInPolyTime sid ea encUnary)
@@ -784,14 +807,16 @@ private noncomputable abbrev encNetIn : NetIn ↪ List Bool :=
   encProd (encProd (encPPTParam 2) stringOTCodec.enc) stringOTNetPort.query
 
 private def sendBranchProg (len : ℕ → ℕ) (x : PartyIn) : ProbOracleComp BitOTDynSpec PartyOut :=
+  let l := len x.1.1.secParam
   let N := stringOTCount len x.1.1.secParam
-  if decide ((0 : Fin 2) ∉ x.1.1.corrupted) && x.1.2.sender.msgs.isNone then do
+  let msgs := otBitsInputMsgs x.2.2
+  if decide ((0 : Fin 2) ∉ x.1.1.corrupted) && x.1.2.sender.msgs.isNone &&
+      msgs.m₀.length == l && msgs.m₁.length == l then do
     let r0 ← ProbOracleComp.sample (uniformBits N)
     let r1 ← ProbOracleComp.sample (uniformBits N)
     sendBitOTLoop r0 r1 N
     return (none,
-      { sender := ⟨some (fitOTMessages (len x.1.1.secParam) (otBitsInputMsgs x.2.2)),
-          some (r0, r1), x.1.2.sender.sentCipher⟩,
+      { sender := ⟨some msgs, some (r0, r1), x.1.2.sender.sentCipher⟩,
         receiver := ⟨x.1.2.receiver.choice, x.1.2.receiver.recvCipher, x.1.2.receiver.aborted⟩ })
   else pure (none, x.1.2)
 
@@ -831,9 +856,9 @@ private theorem oppt_sendBranch (len : ℕ → ℕ) (hlen : ComputableInPolyTime
     (by realize_ppt [encPartyIn, fotFixedLenPartyPort, WordPort.party]) ?_
     (bitOTDynIface.isOraclePPTOn_lowerWith_pure (by realize_ppt))
   refine bitOTDynIface.isOraclePPTOn_lowerWith_sampleBind
-    (isPPTOn_uniformBits_with (by realize_ppt)) ?_
+    (ComputableInPolyTime.uniformBits (by realize_ppt)) ?_
   refine bitOTDynIface.isOraclePPTOn_lowerWith_sampleBind
-    (isPPTOn_uniformBits_with (by realize_ppt)) ?_
+    (ComputableInPolyTime.uniformBits (by realize_ppt)) ?_
   have hloop : IsOraclePPTOn (Operation := Unit) (encProd (encProd encPartyIn encBits) encBits)
       encUnit fun z => lowerOT z.1.1.1.1.replyBound
         (sendBitOTLoop z.1.2 z.2 (stringOTCount len z.1.1.1.1.secParam)) := by
@@ -907,7 +932,10 @@ private theorem oppt_stringOT_party (len : ℕ → ℕ)
   · rw [show partyTag ((p, _), 0, .send msgs) = 0 by simp [partyTag, otBitsInputTag, otInputEquiv]]
     dsimp only [branch, sendBranchProg, stringOTHybrid, StateT.run, otBitsInputMsgs, otInputEquiv,
       Equiv.coe_fn_mk, Sum.elim_inl]
-    by_cases h0 : (0 : Fin 2) ∈ p.corrupted <;> cases ms <;> simp [h0] <;> rfl
+    by_cases h0 : (0 : Fin 2) ∈ p.corrupted <;> cases ms <;>
+      by_cases hl : (msgs.m₀.length == len p.secParam &&
+          msgs.m₁.length == len p.secParam) = true <;>
+      simp [h0, hl] <;> rfl
   · simp [branch, partyTag, otBitsInputTag, otInputEquiv, stringOTHybrid, StateT.run]; rfl
   · simp [branch, partyTag, otBitsInputTag, otInputEquiv, stringOTHybrid, StateT.run]; rfl
   · simp [branch, partyTag, otBitsInputTag, otInputEquiv, stringOTHybrid, StateT.run]; rfl
@@ -971,7 +999,8 @@ private def abortPost (x : NetIn) (outs : List (Option (OTOutput Bool))) : NetOu
                 receiver := ⟨x.1.2.receiver.choice, x.1.2.receiver.recvCipher, true⟩ })
 
 private def abortBranchProg (len : ℕ → ℕ) (x : NetIn) : ProbOracleComp BitOTDynSpec NetOut :=
-  if decide ((1 : Fin 2) ∈ x.1.1.corrupted) || x.1.2.receiver.aborted then pure (.ack, x.1.2)
+  if decide ((0 : Fin 2) ∉ x.1.1.corrupted) || decide ((1 : Fin 2) ∈ x.1.1.corrupted) ||
+      x.1.2.receiver.aborted then pure (.ack, x.1.2)
   else if x.1.2.receiver.choice.isSome && x.1.2.receiver.recvCipher.isSome then do
     let outs ← rangeQueryLoop (fun i => ⟨i, 1, .query⟩) (stringOTCount len x.1.1.secParam)
     return abortPost x outs
@@ -984,9 +1013,9 @@ private theorem oppt_readCipher (len : ℕ → ℕ) (hlen : ComputableInPolyTime
   refine bitOTDynIface.isOraclePPTOn_lowerWith_cond (by realize_ppt) ?_
     (bitOTDynIface.isOraclePPTOn_lowerWith_pure (by realize_ppt))
   refine bitOTDynIface.isOraclePPTOn_lowerWith_sampleBind
-    (isPPTOn_uniformBits_with (by realize_ppt)) ?_
+    (ComputableInPolyTime.uniformBits (by realize_ppt)) ?_
   refine bitOTDynIface.isOraclePPTOn_lowerWith_sampleBind
-    (isPPTOn_uniformBits_with (by realize_ppt))
+    (ComputableInPolyTime.uniformBits (by realize_ppt))
     (bitOTDynIface.isOraclePPTOn_lowerWith_pure (by realize_ppt [mkReadCipher]))
 
 private theorem oppt_abortBranch (len : ℕ → ℕ) (hlen : ComputableInPolyTime len encUnary encUnary) :
@@ -1041,20 +1070,23 @@ private theorem oppt_stringOT_net (len : ℕ → ℕ)
     dsimp only [branch, abortBranchProg, stringOTHybrid, StateT.run, stringOTNetQTag,
       stringOTNetQEquiv, Equiv.coe_fn_mk, Sum.elim_inr]
     congr 1
-    by_cases h1 : (1 : Fin 2) ∈ p.corrupted <;> cases s.receiver.aborted
-    · simp [h1]
-    · simp [h1]
-    · simp only [h1, decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
-      split_ifs
-      · rw [pollBitOTLoop_eq, bind_map_left]
-        refine congrArg (Bind.bind _) (funext fun outs => ?_)
-        dsimp only [abortPost, pollOfList]
-        by_cases ha : outs.any (fun o => o == some .aborted) = true <;>
-          by_cases hd : outs.all isDeliveredBit = true <;>
-          simp only [ha, hd, Bool.not_true, Bool.not_false, Bool.true_and, Bool.false_and,
-            Bool.false_eq_true, ↓reduceIte]
-      · rfl
-    · simp [h1]
+    by_cases h0 : (0 : Fin 2) ∈ p.corrupted
+    · by_cases h1 : (1 : Fin 2) ∈ p.corrupted
+      · simp [h0, h1]
+      · cases s.receiver.aborted
+        · simp only [h0, h1, not_true_eq_false, decide_false, Bool.false_or, Bool.false_eq_true,
+            ↓reduceIte]
+          split_ifs
+          · rw [pollBitOTLoop_eq, bind_map_left]
+            refine congrArg (Bind.bind _) (funext fun outs => ?_)
+            dsimp only [abortPost, pollOfList]
+            by_cases ha : outs.any (fun o => o == some .aborted) = true <;>
+              by_cases hd : outs.all isDeliveredBit = true <;>
+              simp only [ha, hd, Bool.not_true, Bool.not_false, Bool.true_and, Bool.false_and,
+                Bool.false_eq_true, ↓reduceIte]
+          · rfl
+        · simp [h0, h1]
+    · simp [h0]
 
 /-! ### Certificate assembly -/
 

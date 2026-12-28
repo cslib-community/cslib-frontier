@@ -71,7 +71,7 @@ theorem liftMH_commit (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
       by_cases hk : k = i
       · subst hk
         simp only [liftMH, Function.update_self]
-        refine MultiHComBank.ext rfl (funext fun id' => ?_) rfl rfl rfl rfl
+        refine MultiHComBank.ext rfl (funext fun id' => ?_) rfl rfl rfl rfl rfl
         by_cases hid : id' = id
         · subst hid
           simp [h0 rfl hlt hbn]
@@ -165,7 +165,7 @@ theorem PivotStable.liftMH_base {κ c : ℕ} {C : Finset (Fin n)}
   by_cases hk : k = pivot C hH
   · subst hk
     simp only [liftMH, mkRealMH, Function.update_self]
-    refine MultiHComBank.ext rfl (funext fun id => ?_) rfl rfl rfl rfl
+    refine MultiHComBank.ext rfl (funext fun id => ?_) rfl rfl rfl rfl rfl
     dsimp only
     cases hb : (s.mh.bank (pivot C hH)).bits id with
     | none => rfl
@@ -454,7 +454,7 @@ private example :
     let C : Finset (Fin 2) := {1}
     let hH : (Finset.univ \ C).Nonempty := ⟨0, by decide⟩
     let s := initState 2 0 1 C
-    let sF : AuthGMWState 2 := { cap := 1 }
+    let sF : AuthGMWState 2 := { cap := 1, canAbort := true }
     let ω : Coins 2 0 1 := fun _ => false
     let e : Fin (pairCount 2) := ⟨0, by decide⟩
     let hs := s.hm e

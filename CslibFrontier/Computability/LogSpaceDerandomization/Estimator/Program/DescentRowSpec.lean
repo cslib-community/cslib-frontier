@@ -23,7 +23,6 @@ what an induction over the nodes provides.
 
 ## Main definitions
 
-* `PositionDescent.heldNode`: the node whose packing the node register holds.
 * `PositionDescent.rowSpec`: the specification of a row procedure from its arguments, its
   postcondition and its budget at a node.
 * `PositionDescent.admitsSpec`: the specification of the start test.
@@ -46,18 +45,6 @@ open Turing.CounterProgram Turing.CounterProgram.WithCalls Turing.CounterProgram
 namespace PositionDescent
 
 variable {ρ σ : Type}
-
-open scoped Classical in
-variable (D : PositionDescent ρ σ) (root : ρ) in
-/-- The node whose packing with base `B` the node register `node` of `g` holds, or `.done []`. -/
-noncomputable def heldNode (B node : ℕ) (g : List ℕ) : Node :=
-  if h : ∃ k, g.getD node 0 = D.pk root B k then h.choose else .done []
-
-theorem heldNode_eq {D : PositionDescent ρ σ} {root : ρ} {B node : ℕ} {g : List ℕ} {k : Node}
-    (hB : 7 ≤ B) (h : g.getD node 0 = D.pk root B k) : D.heldNode root B node g = k := by
-  have hex : ∃ k', g.getD node 0 = D.pk root B k' := ⟨k, h⟩
-  simp only [heldNode, dite_eq_left_of_eq_true (eq_true hex)]
-  exact pk_injective hB (hex.choose_spec.symm.trans h)
 
 variable (D : PositionDescent ρ σ) (root : ρ) in
 /-- **The specification of a row procedure.** At a legal state `(x, k)` in the layout `Rb` with

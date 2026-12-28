@@ -35,6 +35,8 @@ the frequency response of the filter.
 * `Cslib.DiscreteTime.convolution_tone`: complex exponentials are eigenfunctions of every filter,
   and the frequency response is the eigenvalue.
 * `Cslib.DiscreteTime.dtft_convolution`: the convolution theorem.
+* `Cslib.DiscreteTime.sum_add_mul_fourierChar`: adding the second period of a signal to the first
+  samples the spectrum at the harmonics.
 * `Cslib.DiscreteTime.dtft_decimate`: keeping every `M`th sample averages `M` shifted copies of the
   spectrum.
 * `Cslib.DiscreteTime.dtft_decimate_of_bandLimited`: a signal with no spectrum from half the new
@@ -53,7 +55,7 @@ the frequency response of the filter.
 @[expose] public section
 
 open scoped DiscreteConvolution FourierTransform
-open Finset
+open Finset ComplexConjugate
 
 namespace Cslib.DiscreteTime
 
@@ -82,6 +84,26 @@ private theorem norm_term (x : ℤ → ℂ) (f : ℝ) (n : ℤ) : ‖x n * 𝐞 
 private theorem summable_term (hx : Summable x) (f : ℝ) :
     Summable fun n => x n * 𝐞 (-(n * f)) :=
   .of_norm (by simpa only [norm_term] using hx.norm)
+
+/-- The transform of a signal with finite support is a finite sum. -/
+theorem dtft_eq_sum {s : Finset ℤ} (hs : ∀ n ∉ s, x n = 0) (f : ℝ) :
+    dtft x f = ∑ n ∈ s, x n * 𝐞 (-(n * f)) :=
+  tsum_eq_sum fun n hn => by rw [hs n hn, zero_mul]
+
+/-- The real part of the transform of a real signal with finite support. -/
+theorem re_dtft_eq_sum {x : ℤ → ℝ} {s : Finset ℤ} (hs : ∀ n ∉ s, x n = 0) (f : ℝ) :
+    (dtft (fun n => x n) f).re = ∑ n ∈ s, x n * Real.cos (2 * Real.pi * (n * f)) := by
+  rw [dtft_eq_sum fun n hn => by rw [hs n hn, Complex.ofReal_zero], Complex.re_sum]
+  refine sum_congr rfl fun n _ => ?_
+  rw [Complex.re_ofReal_mul, Real.fourierChar_apply, mul_neg, Complex.exp_ofReal_mul_I_re,
+    Real.cos_neg]
+
+/-- The transform of a real signal has conjugate values at opposite frequencies. -/
+theorem conj_dtft (x : ℤ → ℝ) (f : ℝ) :
+    conj (dtft (fun n => x n) f) = dtft (fun n => x n) (-f) := by
+  rw [dtft, Complex.conj_tsum, dtft]
+  refine tsum_congr fun n => ?_
+  rw [map_mul, Complex.conj_ofReal, ← Circle.coe_inv_eq_conj, ← AddChar.map_neg_eq_inv, mul_neg]
 
 /-- The transform of a summable signal is continuous. -/
 theorem continuous_dtft (hx : Summable x) : Continuous (dtft x) := by
@@ -160,6 +182,30 @@ theorem dtft_add_intCast (x : ℤ → ℂ) (f : ℝ) (j : ℤ) : dtft x (f + j) 
   refine tsum_congr fun n => ?_
   rw [show -((n : ℝ) * (f + j)) = -(n * f) + ((-(n * j) : ℤ) : ℝ) by push_cast; ring,
     coe_fourierChar_add, char_intCast, mul_one]
+
+/-- **Overlapping two periods samples the spectrum.** If a signal is zero outside of two periods of
+`P` samples, the sum of the two periods has at each harmonic `k / P` the transform of the whole
+signal. -/
+theorem sum_add_mul_fourierChar {P : ℕ} (hx : ∀ n : ℤ, n < 0 ∨ 2 * P ≤ n → x n = 0) (k : ℤ) :
+    ∑ j ∈ range P, (x j + x (P + j)) * 𝐞 (-(j * (k / P : ℝ))) = dtft x (k / P) := by
+  rcases eq_or_ne P 0 with rfl | hP
+  · simp [dtft, fun n => hx n (by omega)]
+  have hs : ∀ n ∉ (range (P + P)).map Nat.castEmbedding, x n = 0 := by
+    intro n hn
+    refine hx n ?_
+    by_contra! h
+    exact hn (mem_map.2 ⟨n.toNat, mem_range.2 (by omega), by simp [h.1]⟩)
+  have hc (j : ℕ) : (𝐞 (-(((P + j : ℕ) : ℤ) * (k / P : ℝ))) : ℂ) = 𝐞 (-(j * (k / P : ℝ))) := by
+    rw [show (-(((P + j : ℕ) : ℤ) * (k / P : ℝ)) : ℝ) = (-k : ℤ) + -(j * (k / P : ℝ)) by
+      push_cast
+      field_simp
+      ring, coe_fourierChar_add, char_intCast, one_mul]
+  rw [dtft_eq_sum hs, sum_map, sum_range_add, ← sum_add_distrib]
+  refine sum_congr rfl fun j _ => ?_
+  simp only [Nat.castEmbedding_apply]
+  rw [hc]
+  push_cast
+  ring
 
 /-- The `M` characters that agree on the multiples of `M` cancel elsewhere. -/
 private theorem sum_char_div (hM : M ≠ 0) (n : ℤ) :

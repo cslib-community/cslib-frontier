@@ -392,6 +392,19 @@ theorem ncard_need : ∀ {t n : ℕ} {A : Level n (2 ^ B.degrees.headD B.port) (
     rw [← Nat.mul_assoc, Nat.mul_comm _ 2, pow_succ', Nat.mul_assoc B.iterationFactor]
     exact Nat.mul_le_mul_right _ B.two_mul_blockFactor_le
 
+/-- **The halo and the placed positions.** Through `t` blocks, the width halo of `W` and `X` and
+the positions placed in `X`, which a block before these `t` blocks reads, number at most
+`2 * (iterationFactor ^ t * (|W| + |X|))`. -/
+theorem ncard_need_add_le {t n : ℕ}
+    {A : Level n (2 ^ B.degrees.headD B.port) (B.inputLanes r t)}
+    {F : Level (B.outputBases t n) (2 ^ B.degrees.headD B.port) r}
+    (history : VertexIteration B r t A F)
+    (W : Set (Arc (B.outputBases t n) (2 ^ B.degrees.headD B.port) r))
+    (X : Set (Fin (B.outputBases t n) × BitString r)) :
+    (history.need W X).ncard + {y | history.place y ∈ X}.ncard ≤
+        2 * (B.iterationFactor ^ t * (W.ncard + X.ncard)) :=
+  history.ncard_block_inputs_le W X (history.ncard_need W X)
+
 /-- **Words read by a selected iteration.** The descriptor rows and refresh regions of every
 block whose word is read, for the terminal arcs `W` and positions `X`. -/
 noncomputable def readCount : {t n : ℕ} →
@@ -416,7 +429,7 @@ theorem readCount_le : ∀ {t n : ℕ}
       t * blockRowFactor B.port B.degrees * B.iterationFactor ^ t * (W.ncard + X.ncard)
   | _, _, _, _, .nil _, _, _ => Nat.zero_le _
   | t + 1, _, _, _, .cons block rest, W, X => by
-    have inputs := rest.ncard_block_inputs_le W X (rest.ncard_need W X)
+    have inputs := rest.ncard_need_add_le W X
     have growth := B.two_le_iterationFactor
     rw [Nat.succ_mul t, Nat.add_comm (t * _), Nat.add_mul, Nat.add_mul]
     refine Nat.add_le_add ((block.readCount_le (rest.need W X) {y | rest.place y ∈ X}).trans ?_)

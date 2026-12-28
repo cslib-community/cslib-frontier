@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.HPKE.Spec
+import CslibFrontier.Crypto.Primitives.ByteString.Format
 
 /-!
 # Oblivious HTTP (RFC 9458): Byte-Level Specification and Functional Correctness
@@ -84,13 +85,20 @@ in `RelaySecurity`, `Binding`, and `ChunkedSecurity`.
   `Cslib.Crypto.Protocols.OHTTP.ohttpRequestInfo_ne_chunkedRequestInfo`,
   `Cslib.Crypto.Protocols.OHTTP.responseSalt_injective_of_length_eq`:
   header, request-`info`, cross-mode, and `salt = enc || response_nonce` domain separation.
-* `Cslib.Crypto.Protocols.OHTTP.deriveResponseKeys_lengths`: exact key and nonce lengths.
+* `Cslib.Crypto.Protocols.OHTTP.deriveResponseKeys_lengths`,
+  `Cslib.Crypto.Protocols.OHTTP.deriveResponseKeys_eq_none_of_not_supportsAead`: exact key and
+  nonce lengths and Export-only / zero-key rejection.
 * `Cslib.Crypto.Protocols.OHTTP.encapsulateRequest_eq_none_of_mismatch`,
+  `Cslib.Crypto.Protocols.OHTTP.encapsulateRequest_eq_none_of_not_supportsAead`,
   `Cslib.Crypto.Protocols.OHTTP.encapsulateRequest_consistent_of_eq_some`,
   `Cslib.Crypto.Protocols.OHTTP.decapsulateRequest_eq_none_of_mismatch`,
+  `Cslib.Crypto.Protocols.OHTTP.decapsulateRequest_eq_none_of_not_supportsAead`,
   `Cslib.Crypto.Protocols.OHTTP.decapsulateRequest_eq_none_of_header_ne`,
-  `Cslib.Crypto.Protocols.OHTTP.decapsulateRequest_consistent_of_eq_some`:
-  RFC 9458 Section 4.3 header-versus-suite, wire-header, and KEM consistency enforcement.
+  `Cslib.Crypto.Protocols.OHTTP.decapsulateRequest_consistent_of_eq_some`,
+  `Cslib.Crypto.Protocols.OHTTP.encapsulateResponse_eq_none_of_not_supportsAead`,
+  `Cslib.Crypto.Protocols.OHTTP.decapsulateResponse_eq_none_of_not_supportsAead`:
+  RFC 9458 Sections 4.1, 4.3, and 4.4 Export-only rejection, header-versus-suite, wire-header, and
+  KEM consistency enforcement.
 * `Cslib.Crypto.Protocols.OHTTP.ohttp_decapsulateRequest_encapsulateRequest`,
   `Cslib.Crypto.Protocols.OHTTP.ohttp_decapsulateResponse_encapsulateResponse`,
   `Cslib.Crypto.Protocols.OHTTP.ohttp_roundTrip`: exact honest-run functional correctness.
@@ -119,6 +127,7 @@ namespace Cslib.Crypto.Protocols.OHTTP
 
 open Cslib.Crypto
 open Cslib.Crypto.Protocols.HPKE
+open scoped Cslib.Crypto.Format
 
 /-! ### 1. RFC 9458 7-byte header and domain-separation labels -/
 
@@ -178,50 +187,43 @@ returning `none` if any identifier overflows its field width. -/
   let a ← i2osp 2 aeadId
   return kid ++ k ++ d ++ a
 
-private theorem encodeHeader_eq_some_iff {keyId kemId kdfId aeadId : ℕ} {bs : List Byte} :
-    encodeHeader keyId kemId kdfId aeadId = some bs ↔
-      ∃ kid k d a,
-        i2osp 1 keyId = some kid ∧ i2osp 2 kemId = some k ∧
-        i2osp 2 kdfId = some d ∧ i2osp 2 aeadId = some a ∧
-        bs = kid ++ k ++ d ++ a := by
-  simp only [encodeHeader, Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
-    Option.some.injEq]
-  constructor
-  · rintro ⟨kid, hkid, k, hk, d, hd, a, ha, rfl⟩
-    exact ⟨kid, k, d, a, hkid, hk, hd, ha, rfl⟩
-  · rintro ⟨kid, k, d, a, hkid, hk, hd, ha, rfl⟩
-    exact ⟨kid, hkid, k, hk, d, hd, a, ha, rfl⟩
+private def headerFmt : Format OHTTPHeader true :=
+  (Format.uint 1 ⧺ Format.u16 ⧺ Format.u16 ⧺ Format.u16).comap
+    (fun h => (⟨h.keyId, h.keyId_lt⟩, ⟨h.kemId, h.kemId_lt⟩,
+      ⟨h.kdfId, h.kdfId_lt⟩, ⟨h.aeadId, h.aeadId_lt⟩))
+    fun ⟨_, _, _, _, _, _, _, _⟩ ⟨_, _, _, _, _, _, _, _⟩ h => by
+      simp only [Prod.mk.injEq, Fin.mk.injEq] at h
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := h
+      rfl
+
+private theorem encode_headerFmt (h : OHTTPHeader) :
+    headerFmt.encode h = (natToFixedBytesBE 1 h.keyId).toList ++
+      ((natToFixedBytesBE 2 h.kemId).toList ++
+        ((natToFixedBytesBE 2 h.kdfId).toList ++ (natToFixedBytesBE 2 h.aeadId).toList)) := rfl
+
+private theorem encodeHeader_eq_headerFmt (h : OHTTPHeader) :
+    encodeHeader h.keyId h.kemId h.kdfId h.aeadId = some (headerFmt.encode h) := by
+  simp [encodeHeader, encode_headerFmt, i2osp_eq_natToFixedBytesBE (len := 1) h.keyId_lt,
+    i2osp_eq_natToFixedBytesBE (len := 2) h.kemId_lt,
+    i2osp_eq_natToFixedBytesBE (len := 2) h.kdfId_lt,
+    i2osp_eq_natToFixedBytesBE (len := 2) h.aeadId_lt, List.append_assoc]
 
 /-- `encodeHeader` succeeds if and only if `keyId < 256` and `kemId, kdfId, aeadId < 65536`. -/
 @[simp, scoped grind =] theorem encodeHeader_isSome_iff {keyId kemId kdfId aeadId : ℕ} :
     (encodeHeader keyId kemId kdfId aeadId).isSome ↔
       keyId < 256 ∧ kemId < 65536 ∧ kdfId < 65536 ∧ aeadId < 65536 := by
-  rw [Option.isSome_iff_exists]
-  simp only [encodeHeader_eq_some_iff]
-  constructor
-  · rintro ⟨_, kid, k, d, a, hkid, hk, hd, ha, _⟩
-    exact ⟨by simpa using i2osp_isSome_iff.mp (Option.isSome_iff_exists.mpr ⟨kid, hkid⟩),
-      by simpa using i2osp_isSome_iff.mp (Option.isSome_iff_exists.mpr ⟨k, hk⟩),
-      by simpa using i2osp_isSome_iff.mp (Option.isSome_iff_exists.mpr ⟨d, hd⟩),
-      by simpa using i2osp_isSome_iff.mp (Option.isSome_iff_exists.mpr ⟨a, ha⟩)⟩
-  · rintro ⟨hkid, hk, hd, ha⟩
-    obtain ⟨kid, hkid'⟩ := Option.isSome_iff_exists.mp
-      ((i2osp_isSome_iff (len := 1)).mpr (by simpa using hkid))
-    obtain ⟨k, hk'⟩ := Option.isSome_iff_exists.mp
-      ((i2osp_isSome_iff (len := 2)).mpr (by simpa using hk))
-    obtain ⟨d, hd'⟩ := Option.isSome_iff_exists.mp
-      ((i2osp_isSome_iff (len := 2)).mpr (by simpa using hd))
-    obtain ⟨a, ha'⟩ := Option.isSome_iff_exists.mp
-      ((i2osp_isSome_iff (len := 2)).mpr (by simpa using ha))
-    exact ⟨_, kid, k, d, a, hkid', hk', hd', ha', rfl⟩
+  simp [encodeHeader, Option.isSome_iff_exists, Option.bind_eq_some_iff, i2osp_eq_some_iff,
+    and_assoc]
 
 /-- Every successful `encodeHeader` output has exact length `7` bytes. -/
 theorem encodeHeader_length {keyId kemId kdfId aeadId : ℕ} {bs : List Byte}
     (h : encodeHeader keyId kemId kdfId aeadId = some bs) :
     bs.length = 7 := by
-  obtain ⟨kid, k, d, a, hkid, hk, hd, ha, rfl⟩ := encodeHeader_eq_some_iff.mp h
-  simp only [List.length_append, i2osp_length hkid, i2osp_length hk, i2osp_length hd,
-    i2osp_length ha]
+  obtain ⟨hk, hm, hd, ha⟩ := encodeHeader_isSome_iff.mp (Option.isSome_iff_exists.mpr ⟨_, h⟩)
+  rw [Option.some.inj (h.symm.trans (encodeHeader_eq_headerFmt ⟨_, hk, _, hm, _, hd, _, ha⟩)),
+    encode_headerFmt]
+  dsimp only
+  simp
 
 /-- Unwrapped 7-byte wire serialization of an `OHTTPHeader`. -/
 @[expose] def OHTTPHeader.toBytes (h : OHTTPHeader) : List Byte :=
@@ -239,16 +241,15 @@ theorem encodeHeader_append_inj {k₁ m₁ d₁ a₁ k₂ m₂ d₂ a₂ : ℕ} 
     (hh₁ : encodeHeader k₁ m₁ d₁ a₁ = some h₁) (hh₂ : encodeHeader k₂ m₂ d₂ a₂ = some h₂)
     (heq : h₁ ++ t₁ = h₂ ++ t₂) :
     k₁ = k₂ ∧ m₁ = m₂ ∧ d₁ = d₂ ∧ a₁ = a₂ ∧ t₁ = t₂ := by
-  obtain ⟨bk₁, bm₁, bd₁, ba₁, hk₁, hm₁, hd₁, ha₁, rfl⟩ := encodeHeader_eq_some_iff.mp hh₁
-  obtain ⟨bk₂, bm₂, bd₂, ba₂, hk₂, hm₂, hd₂, ha₂, rfl⟩ := encodeHeader_eq_some_iff.mp hh₂
-  have h1 : bk₁ ++ (bm₁ ++ (bd₁ ++ (ba₁ ++ t₁))) = bk₂ ++ (bm₂ ++ (bd₂ ++ (ba₂ ++ t₂))) := by
-    simpa only [List.append_assoc] using heq
-  obtain ⟨rfl, h2⟩ := List.append_inj h1 ((i2osp_length hk₁).trans (i2osp_length hk₂).symm)
-  obtain ⟨rfl, h3⟩ := List.append_inj h2 ((i2osp_length hm₁).trans (i2osp_length hm₂).symm)
-  obtain ⟨rfl, h4⟩ := List.append_inj h3 ((i2osp_length hd₁).trans (i2osp_length hd₂).symm)
-  obtain ⟨rfl, rfl⟩ := List.append_inj h4 ((i2osp_length ha₁).trans (i2osp_length ha₂).symm)
-  exact ⟨i2osp_injective hk₁ hk₂, i2osp_injective hm₁ hm₂, i2osp_injective hd₁ hd₂,
-    i2osp_injective ha₁ ha₂, rfl⟩
+  obtain ⟨hk₁, hm₁, hd₁, ha₁⟩ := encodeHeader_isSome_iff.mp (Option.isSome_iff_exists.mpr ⟨_, hh₁⟩)
+  obtain ⟨hk₂, hm₂, hd₂, ha₂⟩ := encodeHeader_isSome_iff.mp (Option.isSome_iff_exists.mpr ⟨_, hh₂⟩)
+  obtain rfl := Option.some.inj
+    (hh₁.symm.trans (encodeHeader_eq_headerFmt ⟨_, hk₁, _, hm₁, _, hd₁, _, ha₁⟩))
+  obtain rfl := Option.some.inj
+    (hh₂.symm.trans (encodeHeader_eq_headerFmt ⟨_, hk₂, _, hm₂, _, hd₂, _, ha₂⟩))
+  obtain ⟨hh, rfl⟩ := headerFmt.encode_append_inj heq
+  cases hh
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-- `encodeHeader` is injective on its domain. -/
 theorem encodeHeader_injective {k₁ m₁ d₁ a₁ k₂ m₂ d₂ a₂ : ℕ} {bs : List Byte}
@@ -258,18 +259,9 @@ theorem encodeHeader_injective {k₁ m₁ d₁ a₁ k₂ m₂ d₂ a₂ : ℕ} {
   exact ⟨hk, hm, hd, ha⟩
 
 /-- `OHTTPHeader.toBytes` is injective. -/
-theorem OHTTPHeader.toBytes_injective : Function.Injective OHTTPHeader.toBytes := by
-  intro h₁ h₂ heq
-  have h1 : encodeHeader h₁.keyId h₁.kemId h₁.kdfId h₁.aeadId = some h₁.toBytes :=
-    (Option.some_get _).symm
-  have h2 : encodeHeader h₂.keyId h₂.kemId h₂.kdfId h₂.aeadId = some h₂.toBytes :=
-    (Option.some_get _).symm
-  obtain ⟨hk, hm, hd, ha⟩ := encodeHeader_injective h1 (heq ▸ h2)
-  cases h₁
-  cases h₂
-  simp only at hk hm hd ha
-  subst hk hm hd ha
-  rfl
+theorem OHTTPHeader.toBytes_injective : Function.Injective OHTTPHeader.toBytes :=
+  headerFmt.injective_of_eq fun h =>
+    Option.some.inj ((Option.some_get _).trans (encodeHeader_eq_headerFmt h))
 
 /-- RFC 9458 Section 4.3 request media-type label `"message/bhttp request"` (referencing the
 `"message/bhttp"` media type of RFC 9292 Section 7). -/
@@ -317,22 +309,24 @@ theorem OHTTPHeader.toBytes_injective : Function.Injective OHTTPHeader.toBytes :
   chunkedRequestLabel ++ [0x00] ++ hdr
 
 /-- `ohttpRequestInfo` is injective in `hdr`. -/
-theorem ohttpRequestInfo_injective : Function.Injective ohttpRequestInfo := by
-  intro h₁ h₂ heq
-  simpa only [ohttpRequestInfo, List.append_assoc, List.append_cancel_left_eq] using heq
+theorem ohttpRequestInfo_injective : Function.Injective ohttpRequestInfo :=
+  (Format.dstStr "message/bhttp request" ▸⧺ Format.rawTail).injective_of_eq fun _ => by
+    simp [ohttpRequestInfo, ohttpRequestLabel]
 
 /-- `chunkedRequestInfo` is injective in `hdr`. -/
-theorem chunkedRequestInfo_injective : Function.Injective chunkedRequestInfo := by
-  intro h₁ h₂ heq
-  simpa only [chunkedRequestInfo, List.append_assoc, List.append_cancel_left_eq] using heq
+theorem chunkedRequestInfo_injective : Function.Injective chunkedRequestInfo :=
+  (Format.dstStr "message/bhttp chunked request" ▸⧺ Format.rawTail).injective_of_eq fun _ => by
+    simp [chunkedRequestInfo, chunkedRequestLabel]
 
 /-- Standard RFC 9458 request `info` and Chunked OHTTP request `info` never collide for any
 headers `hdr₁`, `hdr₂`. -/
 theorem ohttpRequestInfo_ne_chunkedRequestInfo (hdr₁ hdr₂ : List Byte) :
     ohttpRequestInfo hdr₁ ≠ chunkedRequestInfo hdr₂ := by
-  intro h
-  simp [ohttpRequestInfo, chunkedRequestInfo, ohttpRequestLabel, chunkedRequestLabel,
-    asciiBytes] at h
+  have h := Format.encode_ne_of_prefixesDisjoint
+    (Format.dstStr "message/bhttp request" ▸⧺ Format.rawTail)
+    (Format.dstStr "message/bhttp chunked request" ▸⧺ Format.rawTail)
+    (by decide_prefixes_disjoint) hdr₁ hdr₂
+  simpa [ohttpRequestInfo, chunkedRequestInfo, ohttpRequestLabel, chunkedRequestLabel] using h
 
 /-- Standard and chunked response exporter labels are distinct. -/
 theorem ohttpResponseLabel_ne_chunkedResponseLabel :
@@ -444,14 +438,15 @@ theorem responseSalt_injective_of_length_eq {enc₁ enc₂ rn₁ rn₂ : List By
 /-- RFC 9458 Section 4.4 response key derivation parameterized by exporter label
 (`ohttpResponseLabel` for standard OHTTP, `chunkedResponseLabel` for Chunked OHTTP per
 `draft-ietf-ohai-chunked-ohttp-08` Section 6.2):
-1. Checks `responseNonce.length = max(Nk, Nn)`.
+1. Checks `suite.supportsAead` (rejecting RFC 9458 Section 4.1 / RFC 9180 Section 7.3 Export-only
+   `aead_id = 0xFFFF` and zero-key/zero-nonce suites) and `responseNonce.length = max(Nk, Nn)`.
 2. Exports `secret = ctx.Export(exportLabel, max(Nk, Nn))`.
 3. Computes `salt = enc || responseNonce` and `prk = KDF.Extract(salt, secret)`.
 4. Expands `aead_key = KDF.Expand(prk, "key", Nk)` and
    `aead_nonce = KDF.Expand(prk, "nonce", Nn)`. -/
 @[expose] def deriveResponseKeys (suite : HPKESuiteParams) (ctx : HPKEContext)
     (enc responseNonce exportLabel : List Byte) : Option OHTTPResponseKeys :=
-  if responseNonce.length == responseSecretLen suite then do
+  if suite.supportsAead && (responseNonce.length == responseSecretLen suite) then do
     let secret ← hpkeContextExport suite ctx exportLabel (responseSecretLen suite)
     let prk := suite.kdf.extract (responseSalt enc responseNonce) secret
     let aeadKey ← suite.kdf.expand prk responseKeyLabel suite.nK
@@ -460,6 +455,14 @@ theorem responseSalt_injective_of_length_eq {enc₁ enc₂ rn₁ rn₂ : List By
   else
     none
 
+/-- `deriveResponseKeys` rejects Export-only (`aead_id = 0xFFFF`) or zero-key/zero-nonce suites
+(RFC 9458, Sections 4.1 and 4.4; RFC 9180, Section 7.3). -/
+theorem deriveResponseKeys_eq_none_of_not_supportsAead
+    (suite : HPKESuiteParams) (ctx : HPKEContext) (enc responseNonce exportLabel : List Byte)
+    (h : suite.supportsAead = false) :
+    deriveResponseKeys suite ctx enc responseNonce exportLabel = none := by
+  simp [deriveResponseKeys, h]
+
 /-- `deriveResponseKeys` rejects any `response_nonce` whose length differs from `max(Nk, Nn)`. -/
 @[simp, scoped grind =] theorem deriveResponseKeys_eq_none_of_length_ne
     (suite : HPKESuiteParams) (ctx : HPKEContext) (enc responseNonce exportLabel : List Byte)
@@ -467,25 +470,29 @@ theorem responseSalt_injective_of_length_eq {enc₁ enc₂ rn₁ rn₂ : List By
     deriveResponseKeys suite ctx enc responseNonce exportLabel = none := by
   simp [deriveResponseKeys, beq_eq_false_iff_ne.mpr h]
 
-/-- `deriveResponseKeys` succeeds if and only if `responseNonce.length = max(Nk, Nn)`. -/
+/-- `deriveResponseKeys` succeeds if and only if `suite.supportsAead = true` and
+`responseNonce.length = max(Nk, Nn)`. -/
 @[simp, scoped grind =] theorem deriveResponseKeys_isSome_iff
     (suite : HPKESuiteParams) (ctx : HPKEContext) (enc responseNonce exportLabel : List Byte) :
     (deriveResponseKeys suite ctx enc responseNonce exportLabel).isSome ↔
-      responseNonce.length = responseSecretLen suite := by
+      suite.supportsAead = true ∧ responseNonce.length = responseSecretLen suite := by
   unfold deriveResponseKeys
-  by_cases hlen : responseNonce.length = responseSecretLen suite
-  · simp only [hlen, beq_self_eq_true, ↓reduceIte, Option.bind_eq_bind, Option.pure_def]
-    obtain ⟨sec, hsec⟩ := Option.isSome_iff_exists.mp
-      ((hpkeContextExport_isSome_iff (suite := suite) (ctx := ctx)
-        (exporterContext := exportLabel)).mpr
-        ⟨responseSecretLen_lt suite, responseSecretLen_le suite⟩)
-    let prk := suite.kdf.extract (responseSalt enc responseNonce) sec
-    obtain ⟨ak, hak⟩ := Option.isSome_iff_exists.mp
-      ((suite.kdf.expand_isSome_iff prk responseKeyLabel suite.nK).mpr suite.nK_le)
-    obtain ⟨an, han⟩ := Option.isSome_iff_exists.mp
-      ((suite.kdf.expand_isSome_iff prk responseNonceLabel suite.nN).mpr suite.nN_le)
-    simp [hsec, prk, hak, han]
-  · simp [beq_eq_false_iff_ne.mpr hlen, hlen]
+  by_cases hsup : suite.supportsAead = true
+  · by_cases hlen : responseNonce.length = responseSecretLen suite
+    · simp only [hsup, hlen, beq_self_eq_true, Bool.and_self, ↓reduceIte, Option.bind_eq_bind,
+        Option.pure_def]
+      obtain ⟨sec, hsec⟩ := Option.isSome_iff_exists.mp
+        ((hpkeContextExport_isSome_iff (suite := suite) (ctx := ctx)
+          (exporterContext := exportLabel)).mpr
+          ⟨responseSecretLen_lt suite, responseSecretLen_le suite⟩)
+      let prk := suite.kdf.extract (responseSalt enc responseNonce) sec
+      obtain ⟨ak, hak⟩ := Option.isSome_iff_exists.mp
+        ((suite.kdf.expand_isSome_iff prk responseKeyLabel suite.nK).mpr suite.nK_le)
+      obtain ⟨an, han⟩ := Option.isSome_iff_exists.mp
+        ((suite.kdf.expand_isSome_iff prk responseNonceLabel suite.nN).mpr suite.nN_le)
+      simp [hsec, prk, hak, han]
+    · simp [hsup, beq_eq_false_iff_ne.mpr hlen, hlen]
+  · simp [Bool.eq_false_iff.mpr hsup]
 
 /-- Every successful `deriveResponseKeys` output has `aeadKey.length = Nk` and
 `aeadNonce.length = Nn`. -/
@@ -500,17 +507,17 @@ theorem deriveResponseKeys_lengths {suite : HPKESuiteParams} {ctx : HPKEContext}
     exact ⟨KDF.ByteKDF.length_of_expand_eq_some hak, KDF.ByteKDF.length_of_expand_eq_some han⟩
   · cases h
 
-/-- RFC 9458 Section 4.3 client request encapsulation:
-verifies that `dhkem.kemId = suite.kemId` and `hdr` matches `(suite.kemId, suite.kdfId,
-suite.aeadId)`, constructs `hdr`, sets `info = "message/bhttp request\0" || hdr`, runs HPKE
-`SetupBaseS` (RFC 9180, Section 5.1.1) and `ctx.Seal("", request)` (RFC 9180, Section 5.2), and
-returns the `EncapsulatedRequest` together with the retained HPKE sender context for response
-decapsulation. -/
+/-- RFC 9458 Sections 4.1 and 4.3 client request encapsulation:
+verifies that `suite.supportsAead` (rejecting Export-only `aead_id = 0xFFFF` and zero-key/nonce
+suites), `dhkem.kemId = suite.kemId`, and `hdr` matches `(suite.kemId, suite.kdfId, suite.aeadId)`,
+constructs `hdr`, sets `info = "message/bhttp request\0" || hdr`, runs HPKE `SetupBaseS`
+(RFC 9180, Section 5.1.1) and `ctx.Seal("", request)` (RFC 9180, Section 5.2), and returns the
+`EncapsulatedRequest` together with the retained HPKE sender context for response decapsulation. -/
 @[expose] def encapsulateRequest {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
     [DecidableEq G] (dhkem : DHKEMParams q G) (suite : HPKESuiteParams) (hdr : OHTTPHeader)
     (pkR request : List Byte) (skE : (ZMod q)ˣ) :
     Option (EncapsulatedRequest × HPKEContext) :=
-  if dhkem.kemId == suite.kemId && hdr.matchesSuite suite then do
+  if suite.supportsAead && (dhkem.kemId == suite.kemId) && hdr.matchesSuite suite then do
     let hdrBytes := hdr.toBytes
     let (enc, ctx) ← setupBaseS dhkem suite pkR (ohttpRequestInfo hdrBytes) skE
     let (ct, ctx') ← ctx.seal suite [] request
@@ -518,8 +525,9 @@ decapsulation. -/
   else
     none
 
-/-- RFC 9458 Section 4.3 gateway request decapsulation:
-verifies that `dhkem.kemId = suite.kemId`, `expectedHdr` matches `(suite.kemId, suite.kdfId,
+/-- RFC 9458 Sections 4.1 and 4.3 gateway request decapsulation:
+verifies that `suite.supportsAead` (rejecting Export-only `aead_id = 0xFFFF` and zero-key/nonce
+suites), `dhkem.kemId = suite.kemId`, `expectedHdr` matches `(suite.kemId, suite.kdfId,
 suite.aeadId)`, and `req.header` matches `expectedHdr.toBytes`, sets
 `info = "message/bhttp request\0" || req.header`, runs HPKE `SetupBaseR` (RFC 9180, Section 5.1.1)
 and `ctx.Open("", ct)` (RFC 9180, Section 5.2), and returns the decrypted request together with the
@@ -528,12 +536,21 @@ retained HPKE receiver context. -/
     [DecidableEq G] (dhkem : DHKEMParams q G) (suite : HPKESuiteParams) (expectedHdr : OHTTPHeader)
     (skR : (ZMod q)ˣ) (req : EncapsulatedRequest) :
     Option (List Byte × HPKEContext) :=
-  if dhkem.kemId == suite.kemId && expectedHdr.matchesSuite suite &&
-      req.header == expectedHdr.toBytes then do
+  if suite.supportsAead && (dhkem.kemId == suite.kemId) && expectedHdr.matchesSuite suite &&
+      (req.header == expectedHdr.toBytes) then do
     let ctx ← setupBaseR dhkem suite req.enc skR (ohttpRequestInfo req.header)
     ctx.open suite [] req.ciphertext
   else
     none
+
+/-- `encapsulateRequest` rejects Export-only (`aead_id = 0xFFFF`) or zero-key/zero-nonce suites
+(RFC 9458, Sections 4.1 and 4.3; RFC 9180, Section 7.3). -/
+theorem encapsulateRequest_eq_none_of_not_supportsAead {q : ℕ} {G : Type*} [AddCommGroup G]
+    [Module (ZMod q) G] [DecidableEq G] (dhkem : DHKEMParams q G) (suite : HPKESuiteParams)
+    (hdr : OHTTPHeader) (pkR request : List Byte) (skE : (ZMod q)ˣ)
+    (h : suite.supportsAead = false) :
+    encapsulateRequest dhkem suite hdr pkR request skE = none := by
+  simp [encapsulateRequest, h]
 
 /-- `encapsulateRequest` rejects any call where `dhkem.kemId ≠ suite.kemId` or `hdr` does not match
 `(suite.kemId, suite.kdfId, suite.aeadId)` (RFC 9458, Section 4.3). -/
@@ -561,8 +578,17 @@ theorem encapsulateRequest_consistent_of_eq_some {q : ℕ} {G : Type*} [AddCommG
     simp only [Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
       Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨_, _, _, _, rfl, _⟩ := h
-    exact ⟨hcond.1, hcond.2, rfl⟩
+    exact ⟨hcond.1.2, hcond.2, rfl⟩
   · cases h
+
+/-- `decapsulateRequest` rejects Export-only (`aead_id = 0xFFFF`) or zero-key/zero-nonce suites
+(RFC 9458, Sections 4.1 and 4.3; RFC 9180, Section 7.3). -/
+theorem decapsulateRequest_eq_none_of_not_supportsAead {q : ℕ} {G : Type*} [AddCommGroup G]
+    [Module (ZMod q) G] [DecidableEq G] (dhkem : DHKEMParams q G) (suite : HPKESuiteParams)
+    (expectedHdr : OHTTPHeader) (skR : (ZMod q)ˣ) (req : EncapsulatedRequest)
+    (h : suite.supportsAead = false) :
+    decapsulateRequest dhkem suite expectedHdr skR req = none := by
+  simp [decapsulateRequest, h]
 
 /-- `decapsulateRequest` rejects any call where `dhkem.kemId ≠ suite.kemId` or `expectedHdr` does
 not match `(suite.kemId, suite.kdfId, suite.aeadId)` (RFC 9458, Section 4.3). -/
@@ -599,7 +625,7 @@ theorem decapsulateRequest_consistent_of_eq_some {q : ℕ} {G : Type*} [AddCommG
   split at h
   · rename_i hcond
     simp only [Bool.and_eq_true, beq_iff_eq] at hcond
-    exact ⟨hcond.1.1, hcond.1.2, hcond.2⟩
+    exact ⟨hcond.1.1.2, hcond.1.2, hcond.2⟩
   · cases h
 
 /-- RFC 9458 Section 4.4 gateway response encapsulation:
@@ -619,22 +645,39 @@ opens `resp.ciphertext` with empty AAD. -/
   let keys ← deriveResponseKeys suite ctx enc resp.responseNonce ohttpResponseLabel
   suite.aead.decrypt keys.aeadKey resp.ciphertext [] keys.aeadNonce
 
+/-- `encapsulateResponse` rejects Export-only (`aead_id = 0xFFFF`) or zero-key/zero-nonce suites
+(RFC 9458, Sections 4.1 and 4.4; RFC 9180, Section 7.3). -/
+theorem encapsulateResponse_eq_none_of_not_supportsAead (suite : HPKESuiteParams)
+    (ctx : HPKEContext) (enc responseNonce response : List Byte)
+    (h : suite.supportsAead = false) :
+    encapsulateResponse suite ctx enc responseNonce response = none := by
+  simp [encapsulateResponse, deriveResponseKeys_eq_none_of_not_supportsAead, h]
+
+/-- `decapsulateResponse` rejects Export-only (`aead_id = 0xFFFF`) or zero-key/zero-nonce suites
+(RFC 9458, Sections 4.1 and 4.4; RFC 9180, Section 7.3). -/
+theorem decapsulateResponse_eq_none_of_not_supportsAead (suite : HPKESuiteParams)
+    (ctx : HPKEContext) (enc : List Byte) (resp : EncapsulatedResponse)
+    (h : suite.supportsAead = false) :
+    decapsulateResponse suite ctx enc resp = none := by
+  simp [decapsulateResponse, deriveResponseKeys_eq_none_of_not_supportsAead, h]
+
 /-! ### 4. Honest-run functional correctness (RFC 9458) -/
 
 /-- **RFC 9458 request round-trip correctness (Section 4.3):**
-whenever `dhkem.g ≠ 0`, `suite.aead.Correct`, `0 < suite.nN`, `dhkem.kemId = suite.kemId`, and
-`hdr.matchesSuite suite = true`, `encapsulateRequest` succeeds with `(req, ctx)` and
-`decapsulateRequest` recovers the exact plaintext `request` AND the exact shared HPKE context `ctx`
-(including identical `exporterSecret`). -/
+whenever `dhkem.g ≠ 0`, `suite.aead.Correct`, `suite.supportsAead = true`,
+`dhkem.kemId = suite.kemId`, and `hdr.matchesSuite suite = true`, `encapsulateRequest` succeeds
+with `(req, ctx)` and `decapsulateRequest` recovers the exact plaintext `request` AND the exact
+shared HPKE context `ctx` (including identical `exporterSecret`). -/
 theorem ohttp_decapsulateRequest_encapsulateRequest {q : ℕ} {G : Type*} [AddCommGroup G]
     [Module (ZMod q) G] [DecidableEq G] (dhkem : DHKEMParams q G) (suite : HPKESuiteParams)
-    (hg : dhkem.g ≠ 0) (hAead : suite.aead.Correct) (hnN : 0 < suite.nN)
+    (hg : dhkem.g ≠ 0) (hAead : suite.aead.Correct) (hSupports : suite.supportsAead = true)
     (hdr : OHTTPHeader) (hKem : dhkem.kemId = suite.kemId)
     (hHdr : hdr.matchesSuite suite = true)
     (skR skE : (ZMod q)ˣ) (request : List Byte) :
     ∃ req ctx,
       encapsulateRequest dhkem suite hdr (dhkem.pkOfSk skR) request skE = some (req, ctx) ∧
         decapsulateRequest dhkem suite hdr skR req = some (request, ctx) := by
+  have hnN : 0 < suite.nN := (suite.supportsAead_eq_true_iff.mp hSupports).2.2
   obtain ⟨out, henc, hdec⟩ := dhkem_decap_encap dhkem hg skR skE
   obtain ⟨ks, hks⟩ := Option.isSome_iff_exists.mp
     (show (keySchedule suite .modeBase out.sharedSecret (ohttpRequestInfo hdr.toBytes) [] []).isSome
@@ -643,25 +686,30 @@ theorem ohttp_decapsulateRequest_encapsulateRequest {q : ℕ} {G : Type*} [AddCo
     have hpow : 2 ≤ 2 ^ (8 * suite.nN) :=
       (show 2 = 2 ^ 1 by decide).trans_le (Nat.pow_le_pow_right (by decide) (by omega))
     omega
-  obtain ⟨ct, ctx', hseal, hopen⟩ := hpkeContext_open_seal suite hAead
+  obtain ⟨ct, ctx', hseal, hopen⟩ := hpkeContext_open_seal suite hAead hSupports
     (HPKEContext.ofKeySchedule ks) [] request hseq
   refine ⟨⟨hdr.toBytes, out.enc, ct⟩, ctx', ?_, ?_⟩
-  · simp only [encapsulateRequest, hKem, hHdr, beq_self_eq_true, Bool.and_self, ↓reduceIte,
-      setupBaseS, Option.bind_eq_bind, Option.pure_def, henc, hks, hseal, Option.bind_some]
-  · simp only [decapsulateRequest, hKem, hHdr, beq_self_eq_true, Bool.and_self, ↓reduceIte,
-      setupBaseR, Option.bind_eq_bind, Option.pure_def, hdec, hks, hopen, Option.bind_some]
+  · simp only [encapsulateRequest, hSupports, hKem, hHdr, beq_self_eq_true, Bool.and_self,
+      ↓reduceIte, setupBaseS, Option.bind_eq_bind, Option.pure_def, henc, hks, hseal,
+      Option.bind_some]
+  · simp only [decapsulateRequest, hSupports, hKem, hHdr, beq_self_eq_true, Bool.and_self,
+      ↓reduceIte, setupBaseR, Option.bind_eq_bind, Option.pure_def, hdec, hks, hopen,
+      Option.bind_some]
 
 /-- **RFC 9458 response round-trip correctness (Section 4.4):**
-whenever `suite.aead.Correct` and `responseNonce.length = max(Nk, Nn)`, `encapsulateResponse`
-succeeds with `some resp` and `decapsulateResponse` recovers `some response`. -/
+whenever `suite.aead.Correct`, `suite.supportsAead = true`, and
+`responseNonce.length = max(Nk, Nn)`, `encapsulateResponse` succeeds with `some resp` and
+`decapsulateResponse` recovers `some response`. -/
 theorem ohttp_decapsulateResponse_encapsulateResponse (suite : HPKESuiteParams)
-    (hAead : suite.aead.Correct) (ctx : HPKEContext) (enc responseNonce response : List Byte)
+    (hAead : suite.aead.Correct) (hSupports : suite.supportsAead = true)
+    (ctx : HPKEContext) (enc responseNonce response : List Byte)
     (hrn : responseNonce.length = responseSecretLen suite) :
     ∃ resp,
       encapsulateResponse suite ctx enc responseNonce response = some resp ∧
         decapsulateResponse suite ctx enc resp = some response := by
   obtain ⟨keys, hkeys⟩ := Option.isSome_iff_exists.mp
-    ((deriveResponseKeys_isSome_iff suite ctx enc responseNonce ohttpResponseLabel).mpr hrn)
+    ((deriveResponseKeys_isSome_iff suite ctx enc responseNonce ohttpResponseLabel).mpr
+      ⟨hSupports, hrn⟩)
   refine ⟨⟨responseNonce, suite.aead.encrypt keys.aeadKey response [] keys.aeadNonce⟩, ?_, ?_⟩
   · simp only [encapsulateResponse, Option.bind_eq_bind, Option.pure_def, hkeys, Option.bind_some]
   · simp only [decapsulateResponse, Option.bind_eq_bind, hkeys, Option.bind_some,
@@ -673,7 +721,7 @@ retained HPKE context, and decapsulating the response at the client recovers bot
 `response` verbatim. -/
 theorem ohttp_roundTrip {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
     (dhkem : DHKEMParams q G) (suite : HPKESuiteParams)
-    (hg : dhkem.g ≠ 0) (hAead : suite.aead.Correct) (hnN : 0 < suite.nN)
+    (hg : dhkem.g ≠ 0) (hAead : suite.aead.Correct) (hSupports : suite.supportsAead = true)
     (hdr : OHTTPHeader) (hKem : dhkem.kemId = suite.kemId)
     (hHdr : hdr.matchesSuite suite = true)
     (skR skE : (ZMod q)ˣ) (request responseNonce response : List Byte)
@@ -684,10 +732,11 @@ theorem ohttp_roundTrip {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) 
         encapsulateResponse suite ctx req.enc responseNonce response = some resp ∧
         decapsulateResponse suite ctx req.enc resp = some response := by
   obtain ⟨req, ctx, hEncReq, hDecReq⟩ :=
-    ohttp_decapsulateRequest_encapsulateRequest dhkem suite hg hAead hnN hdr hKem hHdr skR skE
-      request
+    ohttp_decapsulateRequest_encapsulateRequest dhkem suite hg hAead hSupports hdr hKem hHdr skR
+      skE request
   obtain ⟨resp, hEncResp, hDecResp⟩ :=
-    ohttp_decapsulateResponse_encapsulateResponse suite hAead ctx req.enc responseNonce response hrn
+    ohttp_decapsulateResponse_encapsulateResponse suite hAead hSupports ctx req.enc responseNonce
+      response hrn
   exact ⟨req, ctx, resp, hEncReq, hDecReq, hEncResp, hDecResp⟩
 
 /-- Kernel-checked RFC 9458 Section 4.3 wire-header regression test: `decapsulateRequest` accepts a
@@ -730,6 +779,13 @@ private example :
         decode_encode x := by
           have hx : x.val < 3 := x.val_lt
           simp [hx]
+        encode_of_decode bs x h := by
+          match bs with
+          | [b] =>
+            simp only [Option.ite_none_right_eq_some, Option.some.injEq] at h
+            obtain ⟨hb, rfl⟩ := h
+            simp [ZMod.val_natCast_of_lt hb]
+          | [] | _ :: _ :: _ => cases h
         encodeShared x := [⟨x.val, by have := x.val_lt; omega⟩] }
     let expectedHdr : OHTTPHeader := OHTTPHeader.ofSuite 1 (by decide) suite
     let otherKeyHdr : OHTTPHeader := OHTTPHeader.ofSuite 2 (by decide) suite

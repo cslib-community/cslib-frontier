@@ -65,6 +65,8 @@ least `36 * |encNat idOut|` bits to pay for the at most `32 * |encNat idOut| + 4
   certificates for shadow-state updates and `computeMul` eligibility.
 * `Cslib.Crypto.Protocols.UC.eval_exec_fHComMulWord_eq`: exact UC execution equivalence with
   `fHComMul`.
+* `Cslib.Crypto.Protocols.UC.fHComMulWord_polyBounded`: constant per-activation call budget `1`
+  for `fHComMulWord`.
 * `Cslib.Crypto.Protocols.UC.fHComMulWord_isPPT`,
   `Cslib.Crypto.Protocols.UC.fHComMulWord_exists_linear_step_cert`,
   `Cslib.Crypto.Protocols.UC.fHComMulWord_exists_linear_cert`: uniform strict-PPT certificate
@@ -430,6 +432,23 @@ def fHComMulWord (cap : ℕ → ℕ) :
   init κ C := pure (HComMulWordState.init (cap κ) C)
   onInput i x s := pure (s.stepInput i x)
   onBackdoor q s := s.stepBackdoor q
+
+/-- `fHComMulWord cap` makes at most `1` coin call per activation (`unifBool` on honest
+`computeMul`). -/
+theorem fHComMulWord_polyBounded (cap : ℕ → ℕ) :
+    (fHComMulWord cap).toProtocol.PolyBounded 1 := fun _ _ => by
+  rw [Polynomial.eval_one]
+  refine ⟨OracleComp.IsCostBounded.pure _ 1, fun q s => ?_⟩
+  rcases q with ⟨_, _⟩ | bq
+  · exact Machine.isQueryBounded_sample (OracleComp.IsCostBounded.pure _ 1)
+  · refine Machine.isQueryBounded_sample ?_
+    cases bq <;> dsimp only [fHComMulWord, StateT.run, HComMulWordState.stepBackdoor]
+    all_goals first
+      | exact OracleComp.IsCostBounded.pure _ 1
+      | (split_ifs
+         · exact (unifBool_isQueryBounded.bind (m := 0) fun _ =>
+             OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+         · exact OracleComp.IsCostBounded.pure _ 1)
 
 /-! ### Reachable-state credit invariant and exact simulation -/
 
@@ -1132,21 +1151,6 @@ private theorem computable_dropKey_outCredit :
       (encProd encNat (encProd encNat encOutCredit)) encBool := by
     realize_ppt
   exact ComputableInPolyTime.filterWith htest (.fst _ _) (.snd _ _)
-
-@[local fun_prop]
-private theorem computable_mulSpec_inBounds :
-    ComputableInPolyTime (fun p : ℕ × MulSpec => p.2.inBounds p.1)
-      (encProd encNat encMulSpec) encBool := by
-  have h : ComputableInPolyTime
-      (fun p : ℕ × MulSpec =>
-        decide (p.2.idA < p.1) && decide (p.2.idB < p.1) &&
-        decide (p.2.idU < p.1) && decide (p.2.idV < p.1) &&
-        !decide (p.2.idU = p.2.idA) && !decide (p.2.idV = p.2.idB))
-      (encProd encNat encMulSpec) encBool := by
-    realize_ppt
-  refine h.of_enc_eq fun ⟨c, sp⟩ => congrArg encBool ?_
-  apply Bool.eq_iff_iff.mpr
-  simp [MulSpec.inBounds, and_assoc]
 
 /-- Reading the slot capacity is polynomial-time. -/
 @[fun_prop]

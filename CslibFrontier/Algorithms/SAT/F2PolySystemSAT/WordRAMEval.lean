@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Algorithms.SAT.F2PolySystemSAT.WordRAMFMT
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Foundations.Data.Finset.OrderedFilter
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Tactic.UpdateSimp
@@ -272,34 +273,14 @@ theorem LptwyFrame.of_delimit {sys : F2PolySystem n m} {x y : Data 38}
     (hx : LptwyFrame d reps sys x)
     (hregs : ∀ i : Fin 38, i.val < 21 → y.regs i = x.regs i)
     (hmem : ∀ a, a < lptwyValsBase sys → y.mem a = x.mem a) :
-    LptwyFrame d reps sys y where
-  zero_eq := (hregs LptwyReg.zero (by decide)).trans hx.zero_eq
-  one_eq := (hregs LptwyReg.one (by decide)).trans hx.one_eq
-  n_eq := (hregs LptwyReg.nReg (by decide)).trans hx.n_eq
-  d_eq := (hregs LptwyReg.dReg (by decide)).trans hx.d_eq
-  m_eq := (hregs LptwyReg.mReg (by decide)).trans hx.m_eq
-  reps_eq := (hregs LptwyReg.repsReg (by decide)).trans hx.reps_eq
-  n1_eq := (hregs LptwyReg.n1Reg (by decide)).trans hx.n1_eq
-  n2_eq := (hregs LptwyReg.n2Reg (by decide)).trans hx.n2_eq
-  powN1_eq := (hregs LptwyReg.powN1 (by decide)).trans hx.powN1_eq
-  powN2_eq := (hregs LptwyReg.powN2 (by decide)).trans hx.powN2_eq
-  r_eq := (hregs LptwyReg.rReg (by decide)).trans hx.r_eq
-  rm_eq := (hregs LptwyReg.rmReg (by decide)).trans hx.rm_eq
-  t_eq := (hregs LptwyReg.tReg (by decide)).trans hx.t_eq
-  k_eq := (hregs LptwyReg.kReg (by decide)).trans hx.k_eq
-  b_eq := (hregs LptwyReg.bReg (by decide)).trans hx.b_eq
-  sysBase_eq := (hregs LptwyReg.sysBase (by decide)).trans hx.sysBase_eq
-  valsBase_eq := (hregs LptwyReg.valsBase (by decide)).trans hx.valsBase_eq
-  rBase_eq := (hregs LptwyReg.rBase (by decide)).trans hx.rBase_eq
-  gBase_eq := (hregs LptwyReg.gBase (by decide)).trans hx.gBase_eq
-  tblBase_eq := (hregs LptwyReg.tblBase (by decide)).trans hx.tblBase_eq
-  votesBase_eq := (hregs LptwyReg.votesBase (by decide)).trans hx.votesBase_eq
-  sys_mem := fun idx => by
-    have hlt : 5 + idx.val < lptwyValsBase sys := by
-      have hidx := idx.isLt
-      simp only [length_encodePolys] at hidx
-      wram_omega
-    exact (hmem (5 + idx.val) hlt).trans (hx.sys_mem idx)
+    LptwyFrame d reps sys y := by
+  struct_frame hx
+  intro idx
+  have hlt : 5 + idx.val < lptwyValsBase sys := by
+    have hidx := idx.isLt
+    simp only [length_encodePolys] at hidx
+    wram_omega
+  exact (hmem (5 + idx.val) hlt).trans (hx.sys_mem idx)
 
 /-- Transport `LptwyRandMem` across any memory update agreeing on `[rBase, tblBase)`. -/
 theorem LptwyRandMem.of_agree {sys : F2PolySystem n m}
@@ -314,9 +295,6 @@ theorem LptwyRandMem.of_agree {sys : F2PolySystem n m}
   g_mem yIdx := by
     have hlt := yIdx.isLt
     exact (hagree _ (by wram_omega) (by wram_omega)).trans (h.g_mem yIdx)
-
-private theorem m_le_syntaxSize (sys : F2PolySystem n m) : m ≤ sys.syntaxSize := by
-  wram_omega
 
 private theorem zmod2_val_mul_one_add (a b : ZMod 2) :
     (a * (1 + b)).val = a.val &&& (b.val ^^^ 1) := by
@@ -341,7 +319,7 @@ private def encodePolysSuffix {n m : ℕ} (sys : F2PolySystem n m) (idx : ℕ) :
 /-- The end of the vote array fits inside `lptwyWordBound d reps sys`. -/
 theorem votes_end_le_wordBound (d reps : ℕ) (sys : F2PolySystem n m) :
     lptwyVotesBase d sys + 2 ^ (n - lptwyBlock n d) + 1 ≤ lptwyWordBound d reps sys := by
-  have hm := m_le_syntaxSize sys
+  have hm := sys.le_syntaxSize
   have hpow := two_pow_lptwyBlock_le_prefix n d
   wram_omega
 
@@ -763,7 +741,7 @@ private theorem evalPolyBody_spec {xMask yMask idx p₀ : ℕ}
   have hwb : lptwyWordBound d reps sys =
       4 * (sys.syntaxSize + 2 ^ n₁ + (n₂ + 3) * m + (n₂ + 3) * d + 2 * n + 18 * d + reps + 64) :=
     rfl
-  have hm_le := m_le_syntaxSize sys
+  have hm_le := sys.le_syntaxSize
   have hpow := two_pow_lptwyBlock_le_prefix n d
   have hvb_def : lptwyValsBase sys = 5 + sys.syntaxSize := rfl
   have hcons := holdsList_cons_iff.mp (by simpa only [encodePoly, List.cons_append] using hmem)

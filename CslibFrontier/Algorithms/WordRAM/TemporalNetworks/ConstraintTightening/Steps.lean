@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.ConstraintTightening.Memory
+public import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.EntryRemoval.Rows
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.WramOmega
 
@@ -22,9 +23,11 @@ vertices on the list (`compare_triple`), passing distances on (`pass_triple`), a
 @[expose] public section
 namespace Cslib.Algorithms.WordRAM.ConstraintTightening
 open Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
-open Cslib.Algorithms.WordRAM.BellmanFord (encodeDist encodeDist_top encodeDist_coe encode_ne_one)
+open Cslib.WordRAM.Signed (encodeDist)
 open EntryRemoval (HT rd wr cl foldLoop Bd Room cle cadd cadd_eq cle_eq fit_add)
 open Cslib.ForMathlib.Nat (pairSwap_lt_two_mul)
+open Cslib.ForMathlib.Nat renaming pairSwapFin → back, pairSwapFin_pairSwapFin → back_back,
+  pairSwapFin_ne → back_ne
 
 variable {n m : ℕ}
 
@@ -303,7 +306,7 @@ variable (g) (c : WithTop ℤ) (v : Fin n) (p : St n m × ℕ) (k : ℕ)
 end Compare
 
 /-- Passing on along another arc, with another head, keeps the condition. -/
-theorem PassOk.pass {x y : WithTop ℤ} {i j : Fin (2 * m)} {top : ℕ} (h : PassOk M g x y σ j)
+private theorem PassOk.pass {x y : WithTop ℤ} {i j : Fin (2 * m)} {top : ℕ} (h : PassOk M g x y σ j)
     (hij : j ≠ i) (hh : g.head j ≠ g.head i) :
     PassOk M g x y (St.pass g x y (σ, top) i).1 j := by
   unfold St.pass

@@ -79,9 +79,10 @@ costs; the full comparison-addition runtime endpoints for Theorem 1.1 and Coroll
   `HasDistinctThreeSum` into repeated-value and distinct-value zero-sum cases.
 * `Cslib.Algorithms.ThreeSum.RealToInt.hasThreeSetSolution_iff_hasSolution`: exact equivalence
   between `HasThreeSetSolution` and `HasSolution (threeSetsToArray A B C)`.
-* `Cslib.Algorithms.ThreeSum.RealToInt.listing_to_decision_via_hasSolution`: constructive
+* `Cslib.Algorithms.ThreeSum.RealToInt.listing_to_decision_via_hasSolution`,
+  `Cslib.Algorithms.ThreeSum.RealToInt.listing_mem_of_image_preimage_le`: constructive
   Lemma 5.2 (p. 25) listing via `listThreeSumBoxes` / `listThreeSumOut` over a Boolean
-  `HasSolution` oracle.
+  `HasSolution` oracle and hashed-image listing completeness.
 * `Cslib.Algorithms.ThreeSum.RealToInt.modeledConvReduction_full_spec`,
   `Cslib.Algorithms.ThreeSum.RealToInt.modeledDecomp_to_symmRealConv_spec`: supporting Stage-1
   set-based decomposition for concrete `modeledDecomp` from `HasFinsetThreeSum` to
@@ -373,47 +374,51 @@ theorem modeledDecomp_to_symmRealConv_spec {n tLow R L B s K t : ℕ} (M : ℕ)
     · exact Or.inl hdir
     · exact Or.inr ⟨inst, hinst, (modeledConvReduction_full_spec (reds inst hinst)).2 hinst_sum⟩
 
-/-- Helper: if an integer 3SUM instance `(X, Y, Z)` of sizes `≤ N` has at most `T` zero-sum
-triples, then `listThreeSumOut` driven by a `HasSolution` oracle lists every single zero-sum
-triple `(x, y, z) ∈ X × Y × Z`, with explicit query-count and query-size bounds. -/
-private theorem mem_listThreeSumOut_of_card_le
+/-- Shared Lemma 5.2 listing completeness over hashed images `A.image f × B.image f × C.image f`:
+if index-level zero-sum preimages in `A × B × C` number at most `T`, then `listThreeSumOut` driven
+by a correct `HasSolution` oracle lists `(f i, f j, f k)` with explicit output-size and
+oracle-query bounds. -/
+theorem listing_mem_of_image_preimage_le
     (intOracle : ∀ {m : ℕ}, (Fin m → ℤ) → Bool)
     (hintOracle : ∀ {m : ℕ} (x : Fin m → ℤ), intOracle x = true ↔ HasSolution x)
-    {N T : ℕ} {X Y Z : Finset ℤ} (hX : #X ≤ N) (hY : #Y ≤ N) (hZ : #Z ≤ N)
-    (hT : #((X ×ˢ Y ×ˢ Z).filter fun (a, b, c) => a + b + c = 0) ≤ T)
-    {x y z : ℤ} (hx : x ∈ X) (hy : y ∈ Y) (hz : z ∈ Z) (hxyz : x + y + z = 0) :
+    {N T : ℕ} {A B C : Finset ℤ} (f : ℤ → ℤ)
+    (hA : #A ≤ N) (hB : #B ≤ N) (hC : #C ≤ N)
+    (hT : #((A ×ˢ B ×ˢ C).filter fun (u, v, w) => f u + f v + f w = 0) ≤ T)
+    {i j k : ℤ} (hi : i ∈ A) (hj : j ∈ B) (hk : k ∈ C) (hf : f i + f j + f k = 0) :
     let oracle : Finset ℤ → Finset ℤ → Finset ℤ → Bool :=
-      fun A B C => intOracle (threeSetsToArray A B C)
-    let k := Nat.sqrt T + 1
-    let blkSize := (N + k - 1) / k + 1
-    (x, y, z) ∈ listThreeSumOut oracle N T X Y Z ∧
-    #(listThreeSumOut oracle N T X Y Z) ≤ T ∧
-    (listThreeSumBoxes oracle N T X Y Z).2.length ≤ 3 * k ^ 2 + 2 * T * Nat.clog 2 blkSize ∧
-    (∀ q ∈ (listThreeSumBoxes oracle N T X Y Z).2,
+      fun X Y Z => intOracle (threeSetsToArray X Y Z)
+    let k_blk := Nat.sqrt T + 1
+    let blkSize := (N + k_blk - 1) / k_blk + 1
+    (f i, f j, f k) ∈ listThreeSumOut oracle N T (A.image f) (B.image f) (C.image f) ∧
+    #(listThreeSumOut oracle N T (A.image f) (B.image f) (C.image f)) ≤ T ∧
+    (listThreeSumBoxes oracle N T (A.image f) (B.image f) (C.image f)).2.length ≤
+      3 * k_blk ^ 2 + 2 * T * Nat.clog 2 blkSize ∧
+    (∀ q ∈ (listThreeSumBoxes oracle N T (A.image f) (B.image f) (C.image f)).2,
       #q.first + #q.second + #q.third ≤ 3 * blkSize) := by
-  have hspec := listing_to_decision_via_hasSolution intOracle hintOracle (T := T) hX hY hZ
-  have heq : listThreeSumOut (fun A B C => intOracle (threeSetsToArray A B C)) N T X Y Z =
-      (X ×ˢ Y ×ˢ Z).filter fun (a, b, c) => a + b + c = 0 :=
-    Finset.eq_of_subset_of_card_le hspec.2.2.2.1 (min_eq_right hT ▸ hspec.2.2.2.2.1)
-  exact ⟨heq ▸ mem_filter.mpr ⟨mem_product.mpr ⟨hx, mem_product.mpr ⟨hy, hz⟩⟩, hxyz⟩,
-    heq ▸ hT, hspec.2.2.2.2.2.1, hspec.2.2.2.2.2.2⟩
-
-/-- Helper: bounding hashed integer 3-sums on images `f(A) × f(B) × f(C)` by index-level
-solutions on `A × B × C`. -/
-private theorem card_image_zeroSum_le (A B C : Finset ℤ) (f : ℤ → ℤ) :
-    #(((A.image f) ×ˢ (B.image f) ×ˢ (C.image f)).filter fun (x, y, z) => x + y + z = 0) ≤
-      #((A ×ˢ B ×ˢ C).filter fun (u, v, w) => f u + f v + f w = 0) :=
-  (card_le_card (t := ((A ×ˢ B ×ˢ C).filter fun (u, v, w) =>
-      f u + f v + f w = 0).image fun (u, v, w) => (f u, f v, f w)) fun ⟨_, _, _⟩ ht => by
-    obtain ⟨hp, hsum⟩ := mem_filter.mp ht
-    obtain ⟨hx, hyz⟩ := mem_product.mp hp
-    obtain ⟨hy, hz⟩ := mem_product.mp hyz
-    obtain ⟨u, hu, rfl⟩ := mem_image.mp hx
-    obtain ⟨v, hv, rfl⟩ := mem_image.mp hy
-    obtain ⟨w, hw, rfl⟩ := mem_image.mp hz
-    exact mem_image.mpr ⟨(u, v, w),
-      mem_filter.mpr ⟨mem_product.mpr ⟨hu, mem_product.mpr ⟨hv, hw⟩⟩, hsum⟩, rfl⟩).trans
-    card_image_le
+  have hspec := listing_to_decision_via_hasSolution intOracle hintOracle
+    (A := A.image f) (B := B.image f) (C := C.image f) (T := T)
+    (card_image_le.trans hA) (card_image_le.trans hB) (card_image_le.trans hC)
+  have hcard :
+      #(((A.image f) ×ˢ (B.image f) ×ˢ (C.image f)).filter fun (x, y, z) => x + y + z = 0) ≤ T :=
+    ((card_le_card (t := ((A ×ˢ B ×ˢ C).filter fun (u, v, w) =>
+        f u + f v + f w = 0).image fun (u, v, w) => (f u, f v, f w)) fun ⟨_, _, _⟩ ht => by
+      obtain ⟨hp, hsum⟩ := mem_filter.mp ht
+      obtain ⟨hx, hyz⟩ := mem_product.mp hp
+      obtain ⟨hy, hz⟩ := mem_product.mp hyz
+      obtain ⟨u, hu, rfl⟩ := mem_image.mp hx
+      obtain ⟨v, hv, rfl⟩ := mem_image.mp hy
+      obtain ⟨w, hw, rfl⟩ := mem_image.mp hz
+      exact mem_image.mpr ⟨(u, v, w),
+        mem_filter.mpr ⟨mem_product.mpr ⟨hu, mem_product.mpr ⟨hv, hw⟩⟩, hsum⟩, rfl⟩).trans
+      card_image_le).trans hT
+  have heq :
+      listThreeSumOut (fun X Y Z => intOracle (threeSetsToArray X Y Z)) N T
+        (A.image f) (B.image f) (C.image f) =
+      ((A.image f) ×ˢ (B.image f) ×ˢ (C.image f)).filter fun (x, y, z) => x + y + z = 0 :=
+    Finset.eq_of_subset_of_card_le hspec.2.2.2.1 (min_eq_right hcard ▸ hspec.2.2.2.2.1)
+  exact ⟨heq ▸ mem_filter.mpr ⟨mem_product.mpr ⟨mem_image_of_mem f hi,
+      mem_product.mpr ⟨mem_image_of_mem f hj, mem_image_of_mem f hk⟩⟩, hf⟩,
+    heq ▸ hcard, hspec.2.2.2.2.2.1, hspec.2.2.2.2.2.2⟩
 
 /-- **Supporting Single Stage-2 Peeling Round Wired to a Boolean `HasSolution` Oracle**
 (a step of [FischerPolakSchmidt2026], Theorem 5.1 + Lemma 5.2, pp. 24-34; single peeling round with
@@ -509,9 +514,7 @@ theorem conv3Sum_peeling_round_via_hasSolution
   obtain ⟨d, H₁, H₂, hH₁_bound, hH₁_seed, hH₂_bound, hH₂_seed, hlb, hdisj, hsound, hwork, hcov⟩ :=
     conv3Sum_peeling_round hΔ hLM hLK hΔ_lt h2Δ
   have hPQ_sub : d.P ∪ d.Q ⊆ activeDom n a := d.union_eq ▸ subset_union_left
-  have hA_le : #(activeDom n a) ≤ 2 * n + 1 := (card_le_card (filter_subset _ _)).trans <| by
-    rw [idxDom, Int.card_Icc]
-    omega
+  have hA_le : #(activeDom n a) ≤ 2 * n + 1 := card_activeDom_le n a
   have hK2 : 1 ≤ K ^ 2 := Nat.one_le_pow 2 K hK
   refine ⟨d, H₁, H₂, hH₁_bound, hH₁_seed, hH₂_bound, hH₂_seed,
     hlb, hdisj, hsound, hwork, fun hsym => ?_⟩
@@ -522,24 +525,20 @@ theorem conv3Sum_peeling_round_via_hasSolution
       hseeds.trans (Nat.mul_le_mul_left _ (card_le_card fun ω hω => ?_))⟩
     obtain ⟨hzero, hcnt⟩ := (mem_filter.mp hω).2
     exact mem_filter.mpr ⟨mem_univ _, hcnt,
-      mem_listThreeSumOut_of_card_le intOracle hintOracle card_image_le card_image_le card_image_le
-        ((card_image_zeroSum_le d.P d.P d.P _).trans
-          ((Nat.le_div_iff_mul_le hK).mpr (by
-            rw [mul_comm]
-            exact hcnt.le)))
-        (mem_image_of_mem _ hi) (mem_image_of_mem _ hj) (mem_image_of_mem _ hk) hzero⟩
+      listing_mem_of_image_preimage_le intOracle hintOracle (N := #d.P)
+        (T := #(convIdxTriples n) / K) _ le_rfl le_rfl le_rfl
+        ((Nat.le_div_iff_mul_le hK).mpr (by rw [mul_comm]; exact hcnt.le)) hi hj hk hzero⟩
   · refine Or.inr (Or.inl ⟨i, hi, j, hj, k, hk, hijk, h0,
       hseeds.trans (Nat.mul_le_mul_left _ (card_le_card fun ω hω => ?_))⟩)
     obtain ⟨hzero, hcnt⟩ := (mem_filter.mp hω).2
     exact mem_filter.mpr ⟨mem_univ _, hcnt,
-      mem_listThreeSumOut_of_card_le intOracle hintOracle
-        (card_image_le.trans ((card_le_card hPQ_sub).trans hA_le))
-        (card_image_le.trans ((card_le_card (subset_union_right.trans hPQ_sub)).trans hA_le))
-        (card_image_le.trans ((card_le_card hPQ_sub).trans hA_le))
-        ((card_image_zeroSum_le (d.P ∪ d.Q) d.Q (d.P ∪ d.Q) _).trans
-          (Nat.le_sqrt.mpr ((Nat.le_div_iff_mul_le (by omega)).mpr
-            (by simpa only [mul_comm, ← sq] using hcnt))))
-        (mem_image_of_mem _ hi) (mem_image_of_mem _ hj) (mem_image_of_mem _ hk) hzero⟩
+      listing_mem_of_image_preimage_le intOracle hintOracle (N := 2 * n + 1)
+        (T := Nat.sqrt (9 * (2 * n + 1) ^ 4 / L)) _
+        ((card_le_card hPQ_sub).trans hA_le)
+        ((card_le_card (subset_union_right.trans hPQ_sub)).trans hA_le)
+        ((card_le_card hPQ_sub).trans hA_le)
+        (Nat.le_sqrt.mpr ((Nat.le_div_iff_mul_le (by omega)).mpr
+          (by simpa only [mul_comm, ← sq] using hcnt))) hi hj hk hzero⟩
   · exact Or.inr (Or.inr (Or.inl hT3))
   · exact Or.inr (Or.inr (Or.inr hT4))
 
@@ -803,7 +802,7 @@ private example :
 
 -- Boundary check: the all-zero map `f := fun _ => 0` fails the retained Type-1 preimage-count
 -- filter on `P = idxDom 1` (`K * (#P) ^ 3 = 27 ≥ 7 = #(convIdxTriples 1)`), while
--- `mem_listThreeSumOut_of_card_le` certifies both membership and `#out ≤ T`.
+-- `listing_mem_of_image_preimage_le` certifies both membership and `#out ≤ T`.
 private example :
     let P : Finset ℤ := idxDom 1
     let f : ℤ → ℤ := fun _ => 0
@@ -815,9 +814,10 @@ private example :
       (0, 0, 0) ∈ listThreeSumOut oracle 1 1 {0} {0} {0} ∧
       #(listThreeSumOut oracle 1 1 {0} {0} {0}) ≤ 1) := by
   refine ⟨by decide, fun intOracle hintOracle => ?_⟩
-  have h := mem_listThreeSumOut_of_card_le intOracle hintOracle (N := 1) (T := 1)
-    (X := {0}) (Y := {0}) (Z := {0}) (by decide) (by decide) (by decide) (by decide)
+  have h := listing_mem_of_image_preimage_le intOracle hintOracle (N := 1) (T := 1)
+    (A := {0}) (B := {0}) (C := {0}) id (by decide) (by decide) (by decide) (by decide)
     (mem_singleton_self 0) (mem_singleton_self 0) (mem_singleton_self 0) rfl
+  simp only [image_id] at h
   exact ⟨h.1, h.2.1⟩
 
 end Cslib.Algorithms.ThreeSum.RealToInt

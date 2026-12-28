@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
-import CslibFrontier.Tactic.Realize
+import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Tactic.StrideOmega.Facts
 import CslibFrontier.Tactic.WramOmega
 
@@ -26,7 +26,7 @@ invariant (`RootPoolRep`), directory and slot accessors (`readDirFieldGenProg`,
 `writeDirFieldGenProg`, `readPoolSlotGenProg`, `writePoolSlotGenProg`), and `O(1)` worst-case point
 read/write operations (`poolReadValGenProg`, `poolWriteValGenProg`) of the shared opposite-ends
 slab/tail root value pool into parameter-free (`¬ReadsWidth`) `Memory.Prog` subroutines certified
-with `Memory.FramedTriple` (`cost ≤ 8`) and `Realizes .exact`.
+with `Memory.FramedTriple` (`cost ≤ 8`) and `RealizesBounded .exact`.
 
 Full-slab promotion, tail append/remove, and amortized pop-back with slab demotion are deferred to
 subsequent `RootPool` layers.
@@ -50,8 +50,9 @@ subsequent `RootPool` layers.
 
 ## Main results
 
-* `RootPoolRep.congr`, `poolSlotOf_spec`: bitstream-slice congruence and slot-resolution injectivity
-  for `RootPoolRep`.
+* `RootPoolRep.rebound`, `RootPoolRep.of_dir_poolSlot`, `RootPoolRep.congr`, `poolSlotOf_spec`:
+  value-bound relabeling, directory-preserving value-array and bound update, bitstream-slice
+  congruence, and slot-resolution injectivity for `RootPoolRep`.
 * `RootPoolRep.slabCnt_lt_maxRootSlabs`, `RootPoolRep.sUsed_lt_maxPoolSlabs`: derived per-root and
   global active slab-count bounds under `RootPoolRep`.
 * `rootPool_coord_fit`, `dirRootTailPosIdx_inj`, `rootPool_dirFields_lt_pow`, `rootPool_two_lt_pow`,
@@ -60,14 +61,16 @@ subsequent `RootPool` layers.
   `dirRootTailPosIdx_lt_tailOwnerRootOff`, `dirRootTailPosIdx_lt_poolDirFields`,
   `poolLocate_aux_bounds`: word-encoding, tail-directory injectivity, slab-capacity unfolding, and
   directory-field bounds for `RootPoolEnv` / `RootPoolEnvValid`.
-* `readDirField_framedTriple`, `realizes_readDirFieldGen`, `writeDirField_framedTriple`,
-  `realizes_writeDirFieldGen`, `readPoolSlot_framedTriple`, `realizes_readPoolSlotGen`,
-  `clientState_readPoolSlotGenProg`, `clientResult_readPoolSlotGenProg`,
-  `writePoolSlot_framedTriple`, `realizes_writePoolSlotGen`: `Memory.FramedTriple`,
-  `Realizes .exact`, and pure-run certificates for directory and physical-slot primitives.
-* `poolReadVal_framedTriple`, `realizes_poolReadValGen`, `poolWriteVal_framedTriple`,
-  `realizes_poolWriteValGen`: `Memory.FramedTriple` and `Realizes .exact` certificates for `O(1)`
-  worst-case pool point lookups and in-place updates.
+* `readDirField_framedTriple`, `realizesBounded_readDirFieldGen`,
+  `writeDirField_framedTriple`, `realizesBounded_writeDirFieldGen`, `readPoolSlot_framedTriple`,
+  `realizesBounded_readPoolSlotGen`, `clientState_readPoolSlotGenProg`,
+  `clientResult_readPoolSlotGenProg`, `writePoolSlot_framedTriple`,
+  `realizesBounded_writePoolSlotGen`: `Memory.FramedTriple`, `RealizesBounded .exact`, and pure-run
+  certificates for directory and physical-slot primitives.
+* `poolReadVal_framedTriple`, `realizesBounded_poolReadValGen`,
+  `poolWriteVal_framedTriple`, `realizesBounded_poolWriteValGen`: `Memory.FramedTriple` and
+  `RealizesBounded .exact` certificates for `O(1)` worst-case pool point lookups and in-place
+  updates.
 
 ## References
 
@@ -436,10 +439,20 @@ theorem RootPoolRep.sUsed_lt_maxPoolSlabs {V : ℕ} {e : RootPoolEnv} {counts : 
     lt_div_max_succ le_rfl (by omega)
       ((Nat.le_add_right _ _).trans (hrep.st_eq.trans_le hrep.sum_le))
 
-private theorem rootPoolRep_of_dir_congr {V : ℕ} {e : RootPoolEnv} {counts : ℕ → ℕ}
+/-- Change the logical value upper bound of `RootPoolRep` from `V` to `V'` whenever every active
+slot value in every bucket `u < e.numRoots` lies strictly below `V'`. -/
+theorem RootPoolRep.rebound {V V' : ℕ} {e : RootPoolEnv} {counts : ℕ → ℕ}
+    {vals : ℕ → ℕ → ℕ} {mem : ℕ → ℕ} (hrep : RootPoolRep V e counts vals mem)
+    (hbd : ∀ u < e.numRoots, ∀ i < counts u, vals u i < V') :
+    RootPoolRep V' e counts vals mem :=
+  { hrep with root_bounds := fun u hu =>
+      let ⟨h1, h2, h3, _⟩ := hrep.root_bounds u hu
+      ⟨h1, h2, h3, hbd u hu⟩ }
+
+private theorem rootPoolRep_of_dir_congr {V V' : ℕ} {e : RootPoolEnv} {counts : ℕ → ℕ}
     {vals vals' : ℕ → ℕ → ℕ} {mem mem' : ℕ → ℕ} (hrep : RootPoolRep V e counts vals mem)
     (hdir : ∀ idx < poolDirFields e, readDirField e mem' idx = readDirField e mem idx)
-    (hV : ∀ u₁ < e.numRoots, ∀ idx < counts u₁, vals' u₁ idx < V)
+    (hV : ∀ u₁ < e.numRoots, ∀ idx < counts u₁, vals' u₁ idx < V')
     (hslab : ∀ u₁ < e.numRoots, ∀ j < readDirField e mem (dirSlabCntIdx u₁), ∀ off < e.slabSize,
       readPoolSlot e mem' (readDirField e mem (dirRootSlabIdx e u₁ j) * e.slabSize + off) =
         vals' u₁ (j * e.slabSize + off))
@@ -447,7 +460,7 @@ private theorem rootPoolRep_of_dir_congr {V : ℕ} {e : RootPoolEnv} {counts : �
       ∀ ord < counts u₁ - readDirField e mem (dirSlabCntIdx u₁) * e.slabSize,
       readPoolSlot e mem' (e.poolCap - 1 - readDirField e mem (dirRootTailPosIdx e u₁ ord)) =
         vals' u₁ (readDirField e mem (dirSlabCntIdx u₁) * e.slabSize + ord)) :
-    RootPoolRep V e counts vals' mem' := by
+    RootPoolRep V' e counts vals' mem' := by
   have htu := rootPool_tUsed_le hrep
   have hd0 := hdir dirSUsedIdx (by wram_omega)
   have hd1 := hdir dirTUsedIdx (by wram_omega)
@@ -526,11 +539,12 @@ theorem readDirField_framedTriple {w totalBits V : ℕ} {e : RootPoolEnv} {idx :
   exact readBitsAtGenProg_framedTriple rfl (rootPool_w_pos hv)
     (rootPool_dir_bounds hv hidx).1 hfr
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `readDirFieldGenProg`. -/
-theorem realizes_readDirFieldGen :
-    Realizes .exact readDirFieldGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`readDirFieldGenProg`. -/
+theorem realizesBounded_readDirFieldGen :
+    RealizesBounded .exact readDirFieldGenProg WordEncoding.encode WordEncoding.encode
       ReadDirFieldPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen]
+  realize [realizesBounded_readBitsAtGen]
   all_goals
     rcases d with ⟨e, idx⟩
     obtain ⟨totalBits, _, hv, hfr, hidx⟩ := h
@@ -612,11 +626,12 @@ theorem writeDirField_framedTriple {w totalBits V : ℕ} {e : RootPoolEnv} {idx 
       fun _ _ hdis => hdisj _ _ (hdis.symm.imp (hdir_end.trans ·)
         (·.trans (Nat.le_add_right _ _)))⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `writeDirFieldGenProg`. -/
-theorem realizes_writeDirFieldGen :
-    Realizes .exact writeDirFieldGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`writeDirFieldGenProg`. -/
+theorem realizesBounded_writeDirFieldGen :
+    RealizesBounded .exact writeDirFieldGenProg WordEncoding.encode WordEncoding.encode
       WriteDirFieldPre (fun _ _ => 0) := by
-  realize [realizes_writeBitsAtGen]
+  realize [realizesBounded_writeBitsAtGen]
   all_goals
     rcases d with ⟨e, ⟨idx, val⟩⟩
     obtain ⟨totalBits, _, hv, hfr, hidx, _⟩ := h
@@ -654,11 +669,12 @@ theorem readPoolSlot_framedTriple {w totalBits V : ℕ} {e : RootPoolEnv} {p : �
   exact readBitsAtGenProg_framedTriple rfl (rootPool_w_pos hv)
     (rootPool_slot_bounds hv hp).1 hfr
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `readPoolSlotGenProg`. -/
-theorem realizes_readPoolSlotGen :
-    Realizes .exact readPoolSlotGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`readPoolSlotGenProg`. -/
+theorem realizesBounded_readPoolSlotGen :
+    RealizesBounded .exact readPoolSlotGenProg WordEncoding.encode WordEncoding.encode
       ReadPoolSlotPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen]
+  realize [realizesBounded_readBitsAtGen]
   all_goals
     rcases d with ⟨e, p⟩
     obtain ⟨totalBits, _, hv, hfr, hp⟩ := h
@@ -726,11 +742,12 @@ theorem writePoolSlot_framedTriple {w totalBits V : ℕ} {e : RootPoolEnv} {p va
       fun _ _ hdis => hdisj _ _ (hdis.symm.imp (hend_le.trans ·)
         (·.trans (Nat.le_add_right _ _)))⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `writePoolSlotGenProg`. -/
-theorem realizes_writePoolSlotGen :
-    Realizes .exact writePoolSlotGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`writePoolSlotGenProg`. -/
+theorem realizesBounded_writePoolSlotGen :
+    RealizesBounded .exact writePoolSlotGenProg WordEncoding.encode WordEncoding.encode
       WritePoolSlotPre (fun _ _ => 0) := by
-  realize [realizes_writeBitsAtGen]
+  realize [realizesBounded_writeBitsAtGen]
   all_goals
     rcases d with ⟨e, ⟨p, val⟩⟩
     obtain ⟨totalBits, _, hv, hfr, hp, _⟩ := h
@@ -935,10 +952,10 @@ theorem poolLocate_aux_bounds {e : RootPoolEnv} (hu_pos : 0 < e.numRoots)
     wram_omega [Nat.le_mul_of_pos_left (maxRootSlabs e) hu_pos,
       Nat.le_mul_of_pos_left (2 * e.slabSize) hu_pos]
 
-private theorem realizes_poolLocateSlotGen :
-    Realizes .exact poolLocateSlotGenProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_poolLocateSlotGen :
+    RealizesBounded .exact poolLocateSlotGenProg WordEncoding.encode WordEncoding.encode
       PoolPointPre (fun _ _ => 0) := by
-  realize [realizes_readDirFieldGen]
+  realize [realizesBounded_readDirFieldGen]
   all_goals
     rcases d with ⟨e, ⟨u₁, idx⟩⟩
     obtain ⟨totalBits, V, counts, vals, hv, hfr, hrep, hu, hidx⟩ := h
@@ -1018,11 +1035,12 @@ theorem poolReadVal_framedTriple {w totalBits V : ℕ} {e : RootPoolEnv} {counts
   exact (readPoolSlot_framedTriple hv hfr hps_lt).mono le_rfl
     fun _ _ ⟨hr, ht₂⟩ => ⟨hr.trans hps_rd, ht₂⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `poolReadValGenProg`. -/
-theorem realizes_poolReadValGen :
-    Realizes .exact poolReadValGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`poolReadValGenProg`. -/
+theorem realizesBounded_poolReadValGen :
+    RealizesBounded .exact poolReadValGenProg WordEncoding.encode WordEncoding.encode
       PoolPointPre (fun _ _ => 0) := by
-  realize [realizes_poolLocateSlotGen, realizes_readPoolSlotGen]
+  realize [realizesBounded_poolLocateSlotGen, realizesBounded_readPoolSlotGen]
   · exact h
   · rcases d with ⟨e, ⟨u₁, idx⟩⟩
     obtain ⟨totalBits, V, counts, vals, hv, hfr, hrep, hu, hidx⟩ := h
@@ -1043,6 +1061,30 @@ def poolWriteValGenProg : RootPoolEnv × (ℕ × (ℕ × ℕ)) → Memory.Prog U
       e.streamBase + packedWords totalBits 1 w ≤ s.frontier ∧
       RootPoolRep V e counts vals s.mem ∧
       u₁ < e.numRoots ∧ idx < counts u₁ ∧ newVal < V
+
+/-- Transfer `RootPoolRep` from `(V, vals, mem)` to `(V', vals', mem')` when every directory field
+is unchanged, every new active value lies strictly below `V'`, and every active logical slot's
+`poolSlotOf` physical slot reads back `vals'`. -/
+theorem RootPoolRep.of_dir_poolSlot {V V' : ℕ} {e : RootPoolEnv} {counts : ℕ → ℕ}
+    {vals vals' : ℕ → ℕ → ℕ} {mem mem' : ℕ → ℕ} (hrep : RootPoolRep V e counts vals mem)
+    (hdir : ∀ idx < poolDirFields e, readDirField e mem' idx = readDirField e mem idx)
+    (hV : ∀ u₁ < e.numRoots, ∀ idx < counts u₁, vals' u₁ idx < V')
+    (hslot : ∀ u₁ < e.numRoots, ∀ idx < counts u₁,
+      readPoolSlot e mem' (poolSlotOf e mem u₁ idx) = vals' u₁ idx) :
+    RootPoolRep V' e counts vals' mem' := by
+  refine rootPoolRep_of_dir_congr hrep hdir hV
+    (fun u₂ hu₂ j hj off hoff => ?_) (fun u₂ hu₂ ord hord => ?_)
+  · obtain ⟨_, hqK, _, _⟩ := hrep.root_bounds u₂ hu₂
+    have hmul := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := e.slabSize) hj
+    have hs' := hslot u₂ hu₂ (j * e.slabSize + off) (by omega)
+    dsimp only [poolSlotOf] at hs'
+    rwa [ite_eq_left (by omega), Nat.mul_comm j e.slabSize,
+      Nat.mul_add_div (Nat.zero_lt_of_lt hoff), Nat.mul_add_mod,
+      Nat.div_eq_of_lt hoff, Nat.add_zero, Nat.mod_eq_of_lt hoff, Nat.mul_comm e.slabSize j] at hs'
+  · obtain ⟨_, hqK, _, _⟩ := hrep.root_bounds u₂ hu₂
+    simpa only [poolSlotOf, ite_eq_right (Nat.not_lt_of_ge (Nat.le_add_right _ _)),
+      Nat.add_sub_cancel_left]
+      using hslot u₂ hu₂ (readDirField e mem (dirSlabCntIdx u₂) * e.slabSize + ord) (by omega)
 
 private theorem rootPoolRep_update_poolSlot {V : ℕ} {e : RootPoolEnv} {counts : ℕ → ℕ}
     {vals : ℕ → ℕ → ℕ} {u₁ idx newVal : ℕ} {mem mem' : ℕ → ℕ}
@@ -1065,22 +1107,14 @@ private theorem rootPoolRep_update_poolSlot {V : ℕ} {e : RootPoolEnv} {counts 
           (poolSlotOf_spec hrep hu₂ hidx₂).2.1, Function.update_self, Function.update_of_ne hi_ne]
     · rw [hother _ fun h => hu_ne (poolSlotOf_inj hK hrep hu₂ hidx₂ hu hidx h).1,
         (poolSlotOf_spec hrep hu₂ hidx₂).2.1, Function.update_of_ne hu_ne]
-  refine rootPoolRep_of_dir_congr hrep hdir (fun u₂ hu₂ i hi => ?_)
-    (fun u₂ hu₂ j hj off hoff => ?_) (fun u₂ hu₂ ord hord => ?_)
-  · rcases eq_or_ne u₂ u₁ with rfl | hu_ne
-    · rw [Function.update_self, Function.update_apply]
-      split_ifs <;> first | exact hval | exact (hrep.root_bounds u₂ hu₂).2.2.2 i hi
-    · simpa only [Function.update_of_ne hu_ne] using (hrep.root_bounds u₂ hu₂).2.2.2 i hi
-  · have hqK := (hrep.root_bounds u₂ hu₂).2.1
-    have hmul := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := e.slabSize) hj
-    have hs' := hslot_eq u₂ hu₂ (j * e.slabSize + off) (by omega)
-    dsimp only [poolSlotOf] at hs'
-    rwa [ite_eq_left (by omega), Nat.mul_comm j e.slabSize, Nat.mul_add_div hK, Nat.mul_add_mod,
-      Nat.div_eq_of_lt hoff, Nat.add_zero, Nat.mod_eq_of_lt hoff, Nat.mul_comm e.slabSize j] at hs'
-  · have hqK := (hrep.root_bounds u₂ hu₂).2.1
-    simpa only [poolSlotOf, ite_eq_right (Nat.not_lt_of_ge (Nat.le_add_right _ _)),
-      Nat.add_sub_cancel_left]
-      using hslot_eq u₂ hu₂ (readDirField e mem (dirSlabCntIdx u₂) * e.slabSize + ord) (by omega)
+  refine hrep.of_dir_poolSlot hdir (fun u₂ hu₂ i hi => ?_) hslot_eq
+  obtain ⟨_, _, _, hvb⟩ := hrep.root_bounds u₂ hu₂
+  rcases eq_or_ne u₂ u₁ with rfl | hu_ne
+  · rw [Function.update_self, Function.update_apply]
+    split_ifs
+    · exact hval
+    · exact hvb i hi
+  · simpa only [Function.update_of_ne hu_ne] using hvb i hi
 
 /-- `Memory.FramedTriple` specification for `poolWriteValGenProg`. -/
 theorem poolWriteVal_framedTriple {w totalBits V : ℕ} {e : RootPoolEnv} {counts : ℕ → ℕ}
@@ -1106,11 +1140,12 @@ theorem poolWriteVal_framedTriple {w totalBits V : ℕ} {e : RootPoolEnv} {count
     fun _ _ ⟨hfr2, hself, hother, hdir, hdis⟩ =>
       ⟨hfr2, rootPoolRep_update_poolSlot hv.hslab hrep hu hidx hval hdir hself hother, hdis⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `poolWriteValGenProg`. -/
-theorem realizes_poolWriteValGen :
-    Realizes .exact poolWriteValGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`poolWriteValGenProg`. -/
+theorem realizesBounded_poolWriteValGen :
+    RealizesBounded .exact poolWriteValGenProg WordEncoding.encode WordEncoding.encode
       PoolWriteValPre (fun _ _ => 0) := by
-  realize [realizes_poolLocateSlotGen, realizes_writePoolSlotGen]
+  realize [realizesBounded_poolLocateSlotGen, realizesBounded_writePoolSlotGen]
   · rcases d with ⟨e, ⟨u₁, ⟨idx, _⟩⟩⟩
     obtain ⟨totalBits, V, counts, vals, hv, hfr, hrep, hu, hidx, _⟩ := h
     exact ⟨totalBits, V, counts, vals, hv, hfr, hrep, hu, hidx⟩

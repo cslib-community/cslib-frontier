@@ -121,7 +121,8 @@ private theorem card_idxDom (n : ℕ) : #(idxDom n) = 2 * n + 1 := by
   rw [idxDom, Int.card_Icc]
   omega
 
-private theorem card_activeDom_le (n : ℕ) (a : ℤ → Option ℝ) : #(activeDom n a) ≤ 2 * n + 1 :=
+/-- Active indices on `[-n, n]` number at most `2 * n + 1`. -/
+theorem card_activeDom_le (n : ℕ) (a : ℤ → Option ℝ) : #(activeDom n a) ≤ 2 * n + 1 :=
   (card_filter_le _ _).trans_eq (card_idxDom n)
 
 private theorem abs_getD_lt_div20 {n : ℕ} {a : ℤ → Option ℝ} {Δ : ℝ} {i : ℤ}

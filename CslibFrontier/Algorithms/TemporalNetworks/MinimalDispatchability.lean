@@ -198,18 +198,6 @@ section Walks
 
 variable [AddCommGroup G] [IsOrderedAddMonoid G] {D E : V → V → WithTop G}
 
-private theorem walkWeight_nonneg_of_forall {q} (h : ∀ a ∈ q, 0 ≤ (distanceGraph D).weight a) :
-    0 ≤ (distanceGraph D).walkWeight q :=
-  List.sum_nonneg (by simpa using h)
-
-private theorem walkWeight_neg_of_forall : ∀ {p}, p ≠ [] →
-    (∀ a ∈ p, (distanceGraph D).weight a < 0) → (distanceGraph D).walkWeight p < 0
-  | [a], _, h => by simpa using h a
-  | a :: b :: p, _, h => by
-    rw [ArcGraph.walkWeight_cons]
-    exact add_neg (h a (by simp))
-      (walkWeight_neg_of_forall (by simp) fun c hc => h c (List.mem_cons_of_mem _ hc))
-
 /-- Between distinct time-points, no walk of `E` is shorter than an entry of `D`. -/
 private theorem le_walkWeight (tri : ∀ i j k, D i j ≤ D i k + D k j)
     (hE : ∀ i j, i ≠ j → D i j ≤ E i j) {s : V → G}
@@ -980,11 +968,8 @@ private example : IsDispatchable cycle ∧ IsDispatchable star ∧
       (distanceGraph (erase D i j)).IsFeasiblePotential (fun _ => True) (fun k => (s k : ℤ)) ∧
       ¬ (distanceGraph D).IsFeasiblePotential (fun _ => True) (fun k => (s k : ℤ)) := by
   have nonneg : ∀ D ∈ [cycle, star], ∀ i j, 0 ≤ D i j := by decide
-  have dispatchable : ∀ D ∈ [cycle, star], IsDispatchable D := fun D hD =>
-    isDispatchable_iff_hasVeePaths.mpr <| hasVeePaths_of_merge (rank := fun _ => 0)
-      (fun u v h => absurd h (not_lt.mpr (nonneg D hD u v)))
-      (fun _ v x _ e _ he _ h => absurd h (not_lt.mpr (by exact_mod_cast he ▸ nonneg D hD v x)))
-  refine ⟨dispatchable _ (by simp), dispatchable _ (by simp), fun s => ?_, ?_⟩
+  refine ⟨isDispatchable_of_nonneg (nonneg _ (by simp)), isDispatchable_of_nonneg
+    (nonneg _ (by simp)), fun s => ?_, ?_⟩
   · simp only [isFeasiblePotential_distanceGraph_iff, Fin.forall_fin_succ, cycle, star]
     simp
     omega

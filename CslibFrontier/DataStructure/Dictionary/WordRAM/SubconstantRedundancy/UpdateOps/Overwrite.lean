@@ -43,8 +43,8 @@ buffer and the unified bitstream (excluding the `clmul` table).
 
 ## Main results
 
-* `UpdateOps.realizes_overwriteRealGen`: uniform parameter-free `Realizes .exact` (`work = 0`)
-  certificate for `overwriteRealGenProg`.
+* `UpdateOps.realizesBounded_overwriteRealGen`: uniform parameter-free `RealizesBounded .exact`
+  (`work = 0`) certificate for `overwriteRealGenProg`.
 * `UpdateOps.overwriteReal_spec`: canonical `OverwriteRealPre` and `Memory.FramedTriple`
   specification (`CanonicalCoordPost` refining `st.rawOverwrite scheme (P.embedReal u) vNew` over
   `TreeMemRep` and `WellFormedPadded`, confining writes to the trinomial scratch buffer and unified
@@ -229,7 +229,7 @@ private theorem rawOverwrite_eq_self_of_eq_none {P : TreeSchedule}
 
 private def nodeOverwriteSubGenProg (a : NodeOverwriteSubArgs) : Memory.Prog Unit :=
   if a.level < a.env.ls.depth then do
-    let ie ← buildNodeInnerEnvGenProg ((a.env.ip, a.level), a.node)
+    let ie ← buildNodeInnerEnvGenProg (((a.env.ip, sub3ParamsOfSub a.env), a.level), a.node)
     innerOverwriteGenProg (ie, (a.key, (a.quot, a.val)))
   else do
     stageLeafHdrGenProg (a.env.ls, a.node)
@@ -243,10 +243,10 @@ private structure NodeOverwriteSubPre (w : ℕ) (a : NodeOverwriteSubArgs)
   level_ge : 2 ≤ a.level
   level_le : a.level ≤ a.env.ls.depth
   inner_pre : a.level < a.env.ls.depth →
-    BuildNodeInnerEnvPre w ((a.env.ip, a.level), a.node) s ∧
+    BuildNodeInnerEnvPre w (((a.env.ip, sub3ParamsOfSub a.env), a.level), a.node) s ∧
     InnerQueryPre w
       ((Memory.spec 0).clientResult s
-        (buildNodeInnerEnvGenProg ((a.env.ip, a.level), a.node)), a.key) s
+        (buildNodeInnerEnvGenProg (((a.env.ip, sub3ParamsOfSub a.env), a.level), a.node)), a.key) s
   leaf_pre : ¬ a.level < a.env.ls.depth →
     let slotsOff := leafSlotsBitOff a.env.ls a.env.sp.memBits a.node
     let s₁ := (Memory.spec 0).clientState s (stageLeafHdrGenProg (a.env.ls, a.node))
@@ -259,15 +259,16 @@ private structure NodeOverwriteSubPre (w : ℕ) (a : NodeOverwriteSubArgs)
     CommitLeafHdrPre w (a.env.ls, a.node)
       ((Memory.spec 0).clientState s₁ (minimapOverwriteGenProg moArg))
 
-private theorem realizes_nodeOverwriteSubGen :
-    Realizes .exact nodeOverwriteSubGenProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_nodeOverwriteSubGen :
+    RealizesBounded .exact nodeOverwriteSubGenProg WordEncoding.encode WordEncoding.encode
       NodeOverwriteSubPre (fun _ _ => 0) := by
-  realize [realizes_buildNodeInnerEnvGen, realizes_innerOverwriteGen, realizes_stageLeafHdrGen,
-    realizes_minimapOverwriteGen, realizes_commitLeafHdrGen]
+  realize [realizesBounded_buildNodeInnerEnvGen, realizesBounded_innerOverwriteGen,
+    realizesBounded_stageLeafHdrGen, realizesBounded_minimapOverwriteGen,
+    realizesBounded_commitLeafHdrGen]
   all_goals
     first
     | (obtain ⟨hbi, hiq⟩ := h.inner_pre ‹_›
-       try rw [(buildNodeInnerEnv_state_and_cost d.env.ip d.level d.node s).1]
+       try rw [(buildNodeInnerEnv_state_and_cost _ _ _ _ _).1]
        first | exact hbi | exact hiq)
     | (obtain ⟨hst, hfit_sl, hfit_off, hmo, hcl⟩ := h.leaf_pre ‹_›
        dsimp only [leafSlotsBitOff] at hfit_off hmo hcl
@@ -300,13 +301,14 @@ private theorem nodeOverwriteSub_inner_spec
   have hrdy := canonical_seedEvalReady h hU hV.le hfr hrep.clmulRep
   obtain ⟨⟨_, _, hnq_in, _⟩, _⟩ := nodeQuerySub_spec hU hV hfr hwf hrep h2 hlt.le u k
   obtain ⟨_, hbi_st, hbi_vh, hbi_mc, hbi_res, hmbd, hpbd⟩ :=
-    buildNodeInnerEnv_canonical_spec hU hV.le hfr hrep h2 hlt u
+    buildNodeInnerEnv_canonical_spec hU hfr hrep h2 hlt u
   obtain ⟨hwth_fbo, hfbo_tb⟩ := canonical_workTmpHdr_bounds h
   set ie := nodeInnerTableEnv h w tl.mm.streamBase ℓ u.val
   have hk_in : k ∈ (st.inner ℓ h2 hlt u).table.tableMeta.dom :=
     st.nodeDom_inner (Nat.one_le_of_lt h2) h2 hlt hlt.le u ▸ hk
   have hmbd_tb : ie.metaBitOff < layoutTotalBits h := by omega
-  have hbi_ft : Memory.FramedTriple w s (buildNodeInnerEnvGenProg ((innerParamsOf tl, ℓ), u.val))
+  have hbi_ft : Memory.FramedTriple w s
+      (buildNodeInnerEnvGenProg (((innerParamsOf tl, sub3ParamsOf tl), ℓ), u.val))
       48 ∅ fun ie' t => ie' = ie ∧ t = s :=
     framedTriple_iff_realization.mpr
       ⟨hbi_vh, hbi_mc.le, hbi_st.symm ▸ Memory.Modifies.refl ∅ s, ⟨hbi_res, hbi_st⟩⟩
@@ -319,8 +321,9 @@ private theorem nodeOverwriteSub_inner_spec
   refine hio_ft.weaken subset_rfl fun _ _ ⟨⟨hfr', hir', hframe⟩, hwf'⟩ hmod => ?_
   let nd' := { (st.inner ℓ h2 hlt u) with
     table := (st.inner ℓ h2 hlt u).table.overwrite k (q, v) hk_in }
-  obtain ⟨hrep', hpot'⟩ := treeMemRep_of_innerPayload_write hU hrep
-    (clmul_of_stream_modifies hU hfr hrep.clmulRep hmod) h2 hlt u nd' rfl rfl hir' hframe
+  obtain ⟨hrep', hpot'⟩ := treeMemRep_of_inner_write hU hrep
+    (clmul_of_stream_modifies hU hfr hrep.clmulRep hmod) h2 hlt u nd' rfl rfl hir'
+    (fun o wd _ => hframe o wd)
   exact ⟨rfl, hfr', hwf',
     (st.overwriteAtNode_inner_of_mem scheme h2 hlt u k (q, v) hk_in).symm ▸ hrep', hpot'⟩
 
@@ -456,11 +459,11 @@ private structure StepAndOverwriteDfsPre (w : ℕ) (a : SubOverwriteArgs)
       (res.found = 1 ∧ res.quot = r.quot →
         NodeOverwriteSubPre w ⟨a.env.ns, r.level, r.node, r.id, r.quot, a.val⟩ s2)
 
-private theorem realizes_stepAndOverwriteDfsGen :
-    Realizes .exact stepAndOverwriteDfsGenProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_stepAndOverwriteDfsGen :
+    RealizesBounded .exact stepAndOverwriteDfsGenProg WordEncoding.encode WordEncoding.encode
       StepAndOverwriteDfsPre (fun _ _ => 0) := by
-  realize [realizes_stepGlobalCoordFwdGen, realizes_dfsProbeGen, realizes_nodeQuerySubGen,
-    realizes_nodeOverwriteSubGen]
+  realize [realizesBounded_stepGlobalCoordFwdGen, realizesBounded_dfsProbeGen,
+    realizesBounded_nodeQuerySubGen, realizesBounded_nodeOverwriteSubGen]
   all_goals
     obtain ⟨⟨_, _, hw1, _⟩, _⟩ := h.step_pre
     have h2w : 2 < 2 ^ w :=
@@ -591,11 +594,11 @@ private structure OverwriteSub2Pre (w : ℕ) (a : SubOverwriteArgs) (s : Memory.
     ¬(res2.found = 1 ∧ res2.quot = c2.quot) → 3 ≤ a.env.ns.ls.depth →
       StepAndOverwriteDfsPre w ⟨a.env, c2, a.val⟩ s2
 
-private theorem realizes_overwriteSub2Gen :
-    Realizes .exact overwriteSub2GenProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_overwriteSub2Gen :
+    RealizesBounded .exact overwriteSub2GenProg WordEncoding.encode WordEncoding.encode
       OverwriteSub2Pre (fun _ _ => 0) := by
-  realize [realizes_stepGlobalCoordFwdGen, realizes_nodeQuerySubGen, realizes_nodeOverwriteSubGen,
-    realizes_stepAndOverwriteDfsGen]
+  realize [realizesBounded_stepGlobalCoordFwdGen, realizesBounded_nodeQuerySubGen,
+    realizesBounded_nodeOverwriteSubGen, realizesBounded_stepAndOverwriteDfsGen]
   all_goals
     obtain ⟨⟨_, _, hw1, _⟩, _⟩ := h.step_pre
     have h3w : 3 < 2 ^ w :=
@@ -710,10 +713,11 @@ private structure OverwriteCoordOnePre (w : ℕ) (a : OverwriteCoordOneArgs)
     ¬(r1.hitFlag = 1 ∧ r1.quot = a.coord.quot) →
       OverwriteSub2Pre w ⟨a.env.sub, a.coord, a.val⟩ s1
 
-private theorem realizes_overwriteCoordOneGen :
-    Realizes .exact overwriteCoordOneGenProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_overwriteCoordOneGen :
+    RealizesBounded .exact overwriteCoordOneGenProg WordEncoding.encode WordEncoding.encode
       OverwriteCoordOnePre (fun _ _ => 0) := by
-  realize [realizes_rootQueryGen, realizes_rootOverwriteGen, realizes_overwriteSub2Gen]
+  realize [realizesBounded_rootQueryGen, realizesBounded_rootOverwriteGen,
+    realizesBounded_overwriteSub2Gen]
   all_goals
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hv, _, _, _⟩ := h.root_pre
     have hw96 : 96 ≤ w := hv.w_ge
@@ -758,8 +762,7 @@ private theorem overwriteCoordOne_spec
   have hro_pre : RootOverwritePre w
       (tl.fe, ⟨c1.node.val, c1.id.val, c1.quot.val, vNew.val⟩) s :=
     ⟨U, V, n, R, p_min, q_min, p_max, q_max, layoutTotalBits h, vals, h, hv_rf, hcore,
-      hcore.fe_eq ▸ c1.node.isLt, hcore.fe_eq ▸ c1.id.isLt,
-      c1.quot.isLt.trans_le (Nat.le_pow_clog Nat.one_lt_two _),
+      hcore.fe_eq ▸ c1.node.isLt, hcore.fe_eq ▸ c1.id.isLt, c1.quot.isLt,
       lt_of_lt_of_eq vNew.isLt (canonicalSchedule_valBound h)⟩
   refine ⟨⟨hrq_pre, fun _ => hrq_st.symm ▸ hro_pre, fun hnot => hrq_st.symm ▸
       (overwriteSub2_spec hU hV hfr hwf hrep hwfp x (hmiss_lvl hnot) vNew).1⟩, ?_⟩
@@ -810,12 +813,12 @@ coordinate overwrite preconditions. -/
 def OverwriteRealPre (w : ℕ) (a : OverwriteRealArgs) (s : Memory.State) : Prop :=
   OverwriteRealPreBody w a s
 
-/-- Uniform parameter-free `Realizes .exact` certificate (`work = 0`) for
+/-- Uniform parameter-free `RealizesBounded .exact` certificate (`work = 0`) for
 `overwriteRealGenProg`. -/
-theorem realizes_overwriteRealGen :
-    Realizes .exact overwriteRealGenProg WordEncoding.encode WordEncoding.encode
+theorem realizesBounded_overwriteRealGen :
+    RealizesBounded .exact overwriteRealGenProg WordEncoding.encode WordEncoding.encode
       OverwriteRealPre (fun _ _ => 0) := by
-  realize [realizes_routeKeyToCoordOneGen, realizes_overwriteCoordOneGen]
+  realize [realizesBounded_routeKeyToCoordOneGen, realizesBounded_overwriteCoordOneGen]
   all_goals
     obtain ⟨hr, hc⟩ := h
     first | exact hr | exact hc

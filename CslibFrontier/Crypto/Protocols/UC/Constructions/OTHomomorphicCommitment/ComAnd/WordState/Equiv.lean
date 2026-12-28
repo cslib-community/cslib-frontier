@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.WordState.Core
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
+import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitmentConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.LookupUpdate
@@ -633,7 +635,8 @@ private def syncProofWordPure (C : Finset (Fin 2)) (c : ℕ) (sender : Fin 2) (i
     (sW : ComAndSimWordState) (sF : HComAndState) : ComAndSimWordState :=
   if sender ∈ C || sW.prover sender idD ≠ .idle || !(idD < c) then sW
   else match sF.andSlots sender idD with
-    | .pending idA idB | .verified idA idB => sW.setProver sender idD (.committed idA idB)
+    | .pending idA idB | .verified idA idB =>
+      if idA < c && idB < c then sW.setProver sender idD (.committed idA idB) else sW
     | .idle | .aborted => sW
 
 private def syncSlotWordPure (C : Finset (Fin 2)) (c κ : ℕ) (sender : Fin 2) (id : ℕ)
@@ -654,7 +657,7 @@ private theorem valid_syncProofWordPure {C : Finset (Fin 2)} {c : ℕ} {sW : Com
       simp only [Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq, decide_eq_false_iff_not,
         not_or, not_not] at hskip
       exact ⟨hskip.1.1, hskip.2⟩
-    cases sF.andSlots sender idD <;>
+    cases sF.andSlots sender idD <;> dsimp only <;> (try split_ifs) <;>
       first | exact hs | exact valid_setProver_committed hs hfalse.1 hfalse.2
 
 private theorem valid_syncSlotWordPure {C : Finset (Fin 2)} {c κ : ℕ} {sW : ComAndSimWordState}
@@ -672,7 +675,7 @@ private theorem valid_syncUserOpenWordPure {C : Finset (Fin 2)} {c : ℕ} {sW : 
   · cases (sF.hcom.bank sender).opened ids <;> exact hs
 
 private theorem toComAndSimState_syncProofWordPure (C : Finset (Fin 2)) (c κ : ℕ) (sender : Fin 2)
-    (idD : ℕ) (sW : ComAndSimWordState) (sF : HComAndState) :
+    (idD : ℕ) (sW : ComAndSimWordState) {sF : HComAndState} (hF : HComAndInv c sF) :
     (syncProofWordPure C c sender idD sW sF).toComAndSimState C c κ =
       syncProofPure C c κ sender idD (sW.toComAndSimState C c κ) sF := by
   dsimp only [syncProofWordPure, syncProofPure]
@@ -686,9 +689,11 @@ private theorem toComAndSimState_syncProofWordPure (C : Finset (Fin 2)) (c κ : 
       simp only [Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq, decide_eq_false_iff_not,
         not_or, not_not] at hskip
       exact ⟨hskip.1.1, hskip.1.2, hskip.2⟩
-    cases sF.andSlots sender idD with
+    cases hs : sF.andSlots sender idD with
     | idle | aborted => rfl
     | pending idA idB | verified idA idB =>
+      have hlt := hF.and_lt sender (by first | exact Or.inl hs | exact Or.inr hs)
+      simp only [hlt.1, hlt.2, decide_true, Bool.and_self, ↓reduceIte]
       exact toComAndSimState_setProverList C c κ sW sender _ _ idD _
         (toBank_setProver_committed_eq C c κ sW hfalse.1 hfalse.2.1 hfalse.2.2)
         (prover_setProver sW sender idD (.committed idA idB))
@@ -721,7 +726,7 @@ private theorem toComAndSimState_syncUserOpenWordPure (C : Finset (Fin 2)) (c κ
     | some v => exact toComAndSimState_cons_userOpen C c κ sW v hfalse.1 hfalse.2
 
 private theorem toComAndSimState_syncSlotWordPure (C : Finset (Fin 2)) (c κ : ℕ) (sender : Fin 2)
-    (id : ℕ) (sW : ComAndSimWordState) (sF : HComAndState) :
+    (id : ℕ) (sW : ComAndSimWordState) {sF : HComAndState} (hF : HComAndInv c sF) :
     (syncSlotWordPure C c κ sender id sW sF).toComAndSimState C c κ =
       syncSlotPure C c κ sender id (sW.toComAndSimState C c κ) sF := by
   dsimp only [syncSlotWordPure, syncSlotPure]
@@ -743,7 +748,7 @@ private theorem toComAndSimState_syncSlotWordPure (C : Finset (Fin 2)) (c κ : �
       · rfl
     · simp only [hlt, ↓reduceIte]
       split_ifs
-      · exact toComAndSimState_syncProofWordPure C c κ sender _ sW sF
+      · exact toComAndSimState_syncProofWordPure C c κ sender _ sW hF
       · rfl
 
 private theorem runFrom_fHComAnd_backdoor_bindW {α : Type} (cap : ℕ → ℕ) (κ : ℕ)
@@ -937,13 +942,13 @@ private abbrev WordSimStep (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
 
 private theorem sim_readProof (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (sender : Fin 2) (idD : ℕ) (sW : ComAndSimWordState) (sF : HComAndState)
-    (hvalid : ValidState C (cap κ) sW) :
+    (hvalid : ValidState C (cap κ) sW) (hF : HComAndInv (cap κ) sF) :
     WordSimStep cap κ C (.inr (.inr (.inl (.readProof sender idD)))) sW sF := by
   dsimp only [WordSimStep]
   rw [closeEval_word_readProof, closeEval_ideal_readProof]
   by_cases hm : sender ∈ C <;> simp only [hm, ↓reduceIte]
   · exact pure_step_sim hvalid rfl rfl rfl
-  · have hsync := toComAndSimState_syncProofWordPure C (cap κ) κ sender idD sW sF
+  · have hsync := toComAndSimState_syncProofWordPure C (cap κ) κ sender idD sW hF
     exact pure_step_sim (valid_syncProofWordPure hvalid sender idD sF)
       (by
         rw [← hsync]
@@ -987,11 +992,11 @@ private theorem closeEval_word_sendChallenge (cap : ℕ → ℕ) (κ : ℕ) (C :
 
 private theorem sim_sendChallenge (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (sender : Fin 2) (idA idB idD : ℕ) (sW : ComAndSimWordState) (sF : HComAndState)
-    (hvalid : ValidState C (cap κ) sW) :
+    (hvalid : ValidState C (cap κ) sW) (hF : HComAndInv (cap κ) sF) :
     WordSimStep cap κ C (.inr (.inr (.inl (.sendChallenge sender idA idB idD)))) sW sF := by
   dsimp only [WordSimStep]
   have hs1v := valid_syncProofWordPure hvalid sender idD sF
-  have hsync := toComAndSimState_syncProofWordPure C (cap κ) κ sender idD sW sF
+  have hsync := toComAndSimState_syncProofWordPure C (cap κ) κ sender idD sW hF
   rw [closeEval_word_sendChallenge, closeEval_ideal_sendChallenge]
   by_cases hv : (1 - sender) ∈ C <;> simp only [hv, ↓reduceIte]
   · exact pure_step_sim hvalid rfl rfl rfl
@@ -1041,7 +1046,7 @@ private theorem closeEval_word_deliverChallenge (cap : ℕ → ℕ) (κ : ℕ) (
 
 private theorem sim_deliverChallenge (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (sender : Fin 2) (idD : ℕ) (es : List Bool) (sW : ComAndSimWordState) (sF : HComAndState)
-    (hvalid : ValidState C (cap κ) sW) :
+    (hvalid : ValidState C (cap κ) sW) (hF : HComAndInv (cap κ) sF) :
     WordSimStep cap κ C (.inr (.inr (.inl (.deliverChallenge sender idD es)))) sW sF := by
   dsimp only [WordSimStep]
   set c := cap κ
@@ -1049,7 +1054,7 @@ private theorem sim_deliverChallenge (cap : ℕ → ℕ) (κ : ℕ) (C : Finset 
   have hs1v : ValidState C c s1 := valid_syncProofWordPure hvalid sender idD sF
   have hsync : s1.toComAndSimState C c κ =
       syncProofPure C c κ sender idD (sW.toComAndSimState C c κ) sF :=
-    toComAndSimState_syncProofWordPure C c κ sender idD sW sF
+    toComAndSimState_syncProofWordPure C c κ sender idD sW hF
   rw [closeEval_word_deliverChallenge, closeEval_ideal_deliverChallenge]
   by_cases hm : sender ∈ C <;> simp only [hm, ↓reduceIte]
   · exact pure_step_sim hvalid rfl rfl rfl
@@ -1064,8 +1069,19 @@ private theorem sim_deliverChallenge (cap : ℕ → ℕ) (κ : ℕ) (C : Finset 
           fun tBits => toComAndSimState_respondProver C c κ s1 es tBits hm hp1 hD)
         (fun _ => pure_step_sim hs1v rfl rfl rfl)
 
+private theorem stepInput_proveAnd_of_not_lt {c : ℕ} {sF : HComAndState} (hF : HComAndInv c sF)
+    (i : Fin 2) {idA idB : ℕ} (idD : ℕ) (h : ¬(idA < c ∧ idB < c)) :
+    (sF.stepInput i (.proveAnd idA idB idD)).2 = sF := by
+  dsimp only [HComAndState.stepInput]
+  split_ifs with hc
+  · simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+    obtain ⟨a, b, ha, hb, _⟩ := exists_bits_of_bitsAndHolds hc.2
+    exact absurd ⟨hF.bits_lt i ha, hF.bits_lt i hb⟩ h
+  · rfl
+
 private theorem closeEval_word_finishVerify (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
-    (sender : Fin 2) (idD : ℕ) (sW : ComAndSimWordState) (sF : HComAndState) :
+    (sender : Fin 2) (idD : ℕ) (sW : ComAndSimWordState) {sF : HComAndState}
+    (hF : HComAndInv (cap κ) sF) :
     Machine.closeEval
         (((execMachine (fHComAnd cap).toProtocol (comAndSimWord cap) κ C).handle
           (.inr (.inr (.inl (.finishVerify sender idD))))).run (sW, sF)) =
@@ -1105,17 +1121,26 @@ private theorem closeEval_word_finishVerify (cap : ℕ → ℕ) (κ : ℕ) (C : 
         | rejected => uc_norm [runFrom_fHComAnd_backdoor_bindW cap κ C]
         | accepted =>
           rw [runFrom_maybeQueryNetWord_bind cap κ C]
-          by_cases hm : sender ∈ C <;>
-            uc_norm [hm, decide_eq_true_eq, ↓reduceIte, routedPure_inl_of_mem,
+          by_cases hm : sender ∈ C
+          · by_cases hlt : idA < cap κ ∧ idB < cap κ
+            · uc_norm [hm, hlt.1, hlt.2, decide_true, Bool.and_self, ↓reduceIte,
+                routedPure_inl_of_mem, runFrom_fHComAnd_backdoor_bindW cap κ C]
+            · rw [stepInput_proveAnd_of_not_lt hF sender idD hlt]
+              have hg : (decide (sender ∈ C) && decide (idA < cap κ) && decide (idB < cap κ)) =
+                  false := by simpa [hm] using hlt
+              rw [hg]
+              uc_norm [hm, Bool.false_eq_true, ↓reduceIte,
+                runFrom_fHComAnd_backdoor_bindW cap κ C]
+          · uc_norm [hm, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
               runFrom_fHComAnd_backdoor_bindW cap κ C]
 
 private theorem sim_finishVerify (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (sender : Fin 2) (idD : ℕ) (sW : ComAndSimWordState) (sF : HComAndState)
-    (hvalid : ValidState C (cap κ) sW) :
+    (hvalid : ValidState C (cap κ) sW) (hF : HComAndInv (cap κ) sF) :
     WordSimStep cap κ C (.inr (.inr (.inl (.finishVerify sender idD)))) sW sF := by
   dsimp only [WordSimStep]
   set c := cap κ
-  rw [closeEval_word_finishVerify, closeEval_ideal_finishVerify]
+  rw [closeEval_word_finishVerify cap κ C sender idD sW hF, closeEval_ideal_finishVerify]
   by_cases hv : (1 - sender) ∈ C <;> simp only [hv, ↓reduceIte]
   · exact pure_step_sim hvalid rfl rfl rfl
   · rw [show (sW.toComAndSimState C c κ).simVerifier sender idD = sW.verifier sender idD from rfl]
@@ -1245,7 +1270,7 @@ private theorem closeEval_word_hcomBackdoor (cap : ℕ → ℕ) (κ : ℕ) (C : 
 
 private theorem sim_hcomBackdoor (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (sender : Fin 2) (bq : HComBackdoor) (sW : ComAndSimWordState) (sF : HComAndState)
-    (hvalid : ValidState C (cap κ) sW) :
+    (hvalid : ValidState C (cap κ) sW) (hF : HComAndInv (cap κ) sF) :
     WordSimStep cap κ C (.inr (.inr (.inr (.inr ⟨sender, bq⟩)))) sW sF := by
   dsimp only [WordSimStep]
   set c := cap κ
@@ -1272,7 +1297,7 @@ private theorem sim_hcomBackdoor (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin
   cases bq with
   | queryCommit id | deliverCommit id =>
     dsimp only
-    rw [← toComAndSimState_syncSlotWordPure C c κ sender id sW sF]
+    rw [← toComAndSimState_syncSlotWordPure C c κ sender id sW hF]
     exact hstep _ (valid_syncSlotWordPure hvalid sender id sF) _ _
   | queryOpen ids | deliverOpen ids =>
     dsimp only
@@ -1283,7 +1308,7 @@ private theorem sim_hcomBackdoor (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin
 private theorem execMachine_comAndSimWord_step (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (q : (Fin 2 × HComAndInput) ⊕ RoutedNetQ 2 HComAndInput ComAndFullNetQ)
     (st : (execMachine (fHComAnd cap).toProtocol (comAndSimWord cap) κ C).State)
-    (hst : ValidState C (cap κ) st.1) :
+    (hst : ValidState C (cap κ) st.1) (hF : HComAndInv (cap κ) st.2) :
     let repM : (execMachine (fHComAnd cap).toProtocol (comAndSimWord cap) κ C).State →
         (execMachine (fHComAnd cap).toProtocol (comAndSim cap) κ C).State :=
       Prod.map (ComAndSimWordState.toComAndSimState C (cap κ) κ) id
@@ -1322,14 +1347,14 @@ private theorem execMachine_comAndSimWord_step (cap : ℕ → ℕ) (κ : ℕ) (C
           (comAndSim_handle_inl cap κ C qIn _ ▸ rfl)]
       exact pure_step_sim hst rfl rfl rfl
     · cases nq with
-      | readProof sender idD => exact sim_readProof cap κ C sender idD sW sF hst
+      | readProof sender idD => exact sim_readProof cap κ C sender idD sW sF hst hF
       | sendChallenge sender idA idB idD =>
-        exact sim_sendChallenge cap κ C sender idA idB idD sW sF hst
+        exact sim_sendChallenge cap κ C sender idA idB idD sW sF hst hF
       | deliverChallenge sender idD es =>
-        exact sim_deliverChallenge cap κ C sender idD es sW sF hst
-      | finishVerify sender idD => exact sim_finishVerify cap κ C sender idD sW sF hst
+        exact sim_deliverChallenge cap κ C sender idD es sW sF hst hF
+      | finishVerify sender idD => exact sim_finishVerify cap κ C sender idD sW sF hst hF
     · exact sim_corruptHCom cap κ C i cmd sW sF hst
-    · exact sim_hcomBackdoor cap κ C sender bq sW sF hst
+    · exact sim_hcomBackdoor cap κ C sender bq sW sF hst hF
 
 /-- Exact UC execution equivalence between `comAndSimWord cap` and `comAndSim cap` against
 `fHComAnd cap`, for every static corruption set `C`, environment `Z`, security parameter `κ`, and
@@ -1365,10 +1390,16 @@ theorem eval_exec_comAndSimWord_eq (cap : ℕ → ℕ) (C : Finset (Fin 2))
       (((execMachine (fHComAnd cap).toProtocol (comAndSimWord cap) κ C).handle q).run st))
     (fun q st => Machine.closeEval
       (((execMachine (fHComAnd cap).toProtocol (comAndSim cap) κ C).handle q).run st))
-    repM (fun st => ValidState C (cap κ) st.1)
-    (fun q st h => (execMachine_comAndSimWord_step cap κ C q st h).1)
-    (fun q st h => (execMachine_comAndSimWord_step cap κ C q st h).2)
-    (Z κ z) init₁ (valid_init C (cap κ) (extCap cap κ))).trans ?_
+    repM (fun st => ValidState C (cap κ) st.1 ∧ HComAndInv (cap κ) st.2)
+    (fun q st h a st' hx => ⟨(execMachine_comAndSimWord_step cap κ C q st h.1 h.2).1 a st' hx,
+      execMachine_ideal_rel_of_pure (fHComAnd cap) (comAndSimWord cap) κ C (fun _ _ _ => rfl)
+        (fun _ _ => rfl) (fun s s' => HComAndInv (cap κ) s → HComAndInv (cap κ) s')
+        (fun _ hs => hs) (fun h₁ h₂ hs => h₂ (h₁ hs))
+        (fun i x s hs => hcomAndStepInput_inv s i x hs)
+        (fun bq s hs => hcomAndStepBackdoor_inv s bq hs) (ProbOracleComp.query q) st
+        (by rwa [Machine.runFrom_query]) h.2⟩)
+    (fun q st h => (execMachine_comAndSimWord_step cap κ C q st h.1 h.2).2)
+    (Z κ z) init₁ ⟨valid_init C (cap κ) (extCap cap κ), hcomAndInv_init (cap κ)⟩).trans ?_
   rw [show repM init₁ = init₂ from
     Prod.ext (toComAndSimState_init C (cap κ) κ (extCap cap κ)) rfl]
 

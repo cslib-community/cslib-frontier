@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.Ports
+public import CslibFrontier.Crypto.Protocols.UC.PPT.DynamicMultiSessionRealize.WordState
 import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSessionConcrete
-import CslibFrontier.Foundations.Data.List.LookupUpdate
 
 /-!
 # Association-List Word State and UC Equivalence for `hComProtocol0Word`
@@ -36,7 +36,8 @@ The handlers that make no subroutine call are plain functions on the state.
 * `Cslib.Crypto.Protocols.UC.HCom.HComHybridWordState.toAbstract`: projection to
   `HComHybridState`.
 * `Cslib.Crypto.Protocols.UC.hComHybrid0Word`, `hComProtocol0Word`: word-state hybrid protocol and
-  its composition with `fotFixedLen (hComOTLen cap)`.
+  its association-list dynamic-SID composition (`composeDynWord`) with
+  `fotFixedLen (hComOTLen cap)`.
 
 ## Main results
 
@@ -53,8 +54,8 @@ The handlers that make no subroutine call are plain functions on the state.
 
 The equivalences hold in this library's two-party, static-corruption, pull-based UC model for every
 adversary, corruption set, environment, security parameter, and auxiliary input, with no query
-bound. The strict-PPT certificate `hComHybrid0Word_isPPT` (#1212) is in the sibling module
-`HCom.ProtocolWord.PPT`. No equivalence with interactive Turing machine UC
+bound. The strict-PPT certificates `hComHybrid0Word_isPPT` and `hComProtocol0Word_isPPT` (#1212)
+are in the sibling module `HCom.ProtocolWord.PPT`. No equivalence with interactive Turing machine UC
 [Canetti2020] is claimed.
 
 ## References
@@ -361,9 +362,11 @@ protocol on association-list states. -/
         | .inl (i, x) => pure (s.stepParty (cap κ) C i x)
         | .inr nq => s.netHandle (cap κ) κ C nq }
 
-/-- Composed word-state `fotFixedLen`-hybrid protocol, mirroring `hComProtocol0 cap`. -/
+/-- Composed word-state `fotFixedLen`-hybrid protocol, mirroring `hComProtocol0 cap` with lazily
+initialized `ℕ`-indexed `fotFixedLen` sessions stored in a finite association list via
+`composeDynWord` so the joint state admits a `WordCodec`. -/
 abbrev hComProtocol0Word (cap : ℕ → ℕ) :=
-  composeDyn (hComHybrid0Word cap) (fotFixedLen (hComOTLen cap)).toProtocol
+  composeDynWord (hComHybrid0Word cap) (fotFixedLen (hComOTLen cap)).toProtocol
 
 /-! ### Single-step refinement -/
 
@@ -557,8 +560,9 @@ theorem eval_exec_hComProtocol0Word_eq (cap : ℕ → ℕ) {AdvQ AdvR : Type}
       (HComNetR ⊕ RoutedNetR (OTOutput (List Bool)) OTBackdoorReply) AdvQ AdvR)
     (C : Finset (Fin 2)) (Z : Environment 2 HComInput HComOutput AdvQ AdvR) (κ : ℕ)
     (z : List Bool) :
-    (exec (hComProtocol0Word cap) A C Z κ z).eval = (exec (hComProtocol0 cap) A C Z κ z).eval :=
-  eval_exec_composeDyn_hComHybrid0Word_eq cap _ A C Z κ z
+    (exec (hComProtocol0Word cap) A C Z κ z).eval = (exec (hComProtocol0 cap) A C Z κ z).eval := by
+  rw [exec_composeDynWord]
+  exact eval_exec_composeDyn_hComHybrid0Word_eq cap _ A C Z κ z
 
 /-- Every activation of `hComHybrid0Word cap` makes at most `8 * κ + 1` calls, as for
 `hComHybrid0 cap`. -/
@@ -573,7 +577,7 @@ theorem hComHybrid0Word_polyBounded (cap : ℕ → ℕ) :
 `hComProtocol0 cap`. -/
 theorem hComProtocol0Word_polyBounded (cap : ℕ → ℕ) :
     (hComProtocol0Word cap).PolyBounded (8 * Polynomial.X + 2) :=
-  (composeDyn_polyBounded (hComHybrid0Word_polyBounded cap)
+  (composeDynWord_polyBounded (hComHybrid0Word_polyBounded cap)
       (fotFixedLen_polyBounded (hComOTLen cap))).mono fun κ => by
     simp
 

@@ -123,7 +123,7 @@ structure ShrinkOutRegs (out : ℕ) where
   prog : List CompactReg
 
 /-- The number of registers `emitShrinkOutRegs` appends: six batches of `out + out`. -/
-def shrinkOutRegCount (out : ℕ) : ℕ :=
+@[expose] def shrinkOutRegCount (out : ℕ) : ℕ :=
   6 * (out + out)
 
 section OutRegs

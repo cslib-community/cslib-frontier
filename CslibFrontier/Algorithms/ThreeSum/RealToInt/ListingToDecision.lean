@@ -66,10 +66,11 @@ running time is asserted here):
   `Cslib.Algorithms.ThreeSum.RealToInt.halveRound_preserves`,
   `Cslib.Algorithms.ThreeSum.RealToInt.runHalvingRounds_preserves`: round invariant, query count,
   and query-size bounds.
-* `Cslib.Algorithms.ThreeSum.RealToInt.listing_to_decision_spec`,
-  `Cslib.Algorithms.ThreeSum.RealToInt.listing_to_decision_exponent`: constructive Lemma 5.2
-  listing-to-decision correctness, singleton-width guarantee, query-count/size bounds, and
-  real-exponent identity.
+* `Cslib.Algorithms.ThreeSum.RealToInt.listThreeSumBoxes_queries_bounds`,
+  `Cslib.Algorithms.ThreeSum.RealToInt.listing_to_decision_spec`,
+  `Cslib.Algorithms.ThreeSum.RealToInt.listing_to_decision_exponent`: oracle-agnostic query
+  count/size bounds, constructive Lemma 5.2 listing-to-decision correctness, singleton-width
+  guarantee, and real-exponent identity.
 
 ## References
 
@@ -510,6 +511,75 @@ list of oracle subinstances queried. -/
     Finset (ℤ × ℤ × ℤ) :=
   ((listThreeSumBoxes oracle n T A B C).1.map threeSetSols).foldr (· ∪ ·) ∅
 
+/-- Oracle-agnostic query count and per-query set-size bounds for `listThreeSumBoxes`: for any
+Boolean oracle (without assuming correctness) and any integer sets `A, B, C`, `listThreeSumBoxes`
+emits at most `3 * (Nat.sqrt T + 1) ^ 2 + 2 * T * Nat.clog 2 blkSize` queries, each with all three
+sets of cardinality at most `blkSize`. -/
+theorem listThreeSumBoxes_queries_bounds
+    (oracle : Finset ℤ → Finset ℤ → Finset ℤ → Bool) (n T : ℕ) (A B C : Finset ℤ) :
+    let k := Nat.sqrt T + 1
+    let blkSize := (n + k - 1) / k + 1
+    (listThreeSumBoxes oracle n T A B C).2.length ≤ 3 * k ^ 2 + 2 * T * Nat.clog 2 blkSize ∧
+    ∀ q ∈ (listThreeSumBoxes oracle n T A B C).2,
+      #q.first ≤ blkSize ∧ #q.second ≤ blkSize ∧ #q.third ≤ blkSize := by
+  dsimp only [listThreeSumBoxes]
+  set k := Nat.sqrt T + 1
+  set blkSize := (n + k - 1) / k + 1
+  let ok (b : ThreeSets (Finset ℤ)) := #b.first ≤ blkSize ∧ #b.second ≤ blkSize ∧ #b.third ≤ blkSize
+  have hstep (b : ThreeSets (Finset ℤ)) (hb : ok b) :
+      (halveBoxStep oracle b).2.length ≤ 2 ∧
+      (∀ u ∈ (halveBoxStep oracle b).1, ok u) ∧ (∀ q ∈ (halveBoxStep oracle b).2, ok q) := by
+    unfold halveBoxStep
+    split_ifs
+    · exact ⟨Nat.zero_le 2, fun _ hu => List.mem_singleton.mp hu ▸ hb,
+        fun _ h => absurd h List.not_mem_nil⟩
+    · obtain ⟨_, _, hc1, hc2⟩ := halveIntSet_spec b.first
+      set b1 : ThreeSets (Finset ℤ) := ⟨(halveIntSet b.first).1, b.second, b.third⟩
+      set b2 : ThreeSets (Finset ℤ) := ⟨(halveIntSet b.first).2, b.second, b.third⟩
+      have hq : ∀ q, q = b1 ∨ q = b2 → ok q := fun _ h =>
+        h.elim (· ▸ ⟨hc1.trans (by have := hb.1; omega), hb.2⟩)
+          (· ▸ ⟨hc2.trans (by have := hb.1; omega), hb.2⟩)
+      exact ⟨le_rfl,
+        fun u hu => hq u (by rcases List.mem_append.mp hu with h | h <;>
+          split_ifs at h <;> grind),
+        fun q h => hq q (by simpa only [List.mem_cons, List.not_mem_nil, or_false] using h)⟩
+  have hrun (r : ℕ) (boxes : List (ThreeSets (Finset ℤ)))
+      (hlen : boxes.length ≤ T) (hok : ∀ b ∈ boxes, ok b) :
+      (runHalvingRounds oracle T r boxes).2.length ≤ 2 * T * r ∧
+        ∀ q ∈ (runHalvingRounds oracle T r boxes).2, ok q := by
+    induction r generalizing boxes with
+    | zero => exact ⟨Nat.zero_le _, fun _ h => absurd h List.not_mem_nil⟩
+    | succ r ih =>
+      have hflat {f} (hf : ∀ b ∈ boxes, ∀ x ∈ f b, ok x) x (hx : x ∈ boxes.flatMap f) : ok x :=
+        let ⟨b, hb, hxb⟩ := List.mem_flatMap.mp hx
+        hf b hb x hxb
+      have hq1_len : (halveRound oracle T boxes).2.length ≤ 2 * T := by
+        dsimp only [halveRound]
+        rw [List.flatMap_map, List.length_flatMap]
+        refine (List.sum_le_length_nsmul _ 2 fun x hx =>
+          let ⟨b, hb, hbx⟩ := List.mem_map.mp hx
+          hbx ▸ (hstep b (hok b hb)).1).trans ?_
+        simpa only [List.length_map, smul_eq_mul, mul_comm] using Nat.mul_le_mul_left 2 hlen
+      obtain ⟨hrest_len, hrest_ok⟩ := ih _ (List.length_take_le T _)
+        fun u hu => hflat (fun b hb => (hstep b (hok b hb)).2.1) u
+          (List.flatMap_map _ _ _ ▸ List.mem_of_mem_take hu)
+      refine ⟨?_, fun q hq => (List.mem_append.mp hq).elim
+        (fun h => hflat (fun b hb => (hstep b (hok b hb)).2.2) q (List.flatMap_map _ _ _ ▸ h))
+        (hrest_ok q)⟩
+      rw [runHalvingRounds, List.length_append, mul_add, mul_one, Nat.add_comm]
+      exact Nat.add_le_add hrest_len hq1_len
+  have hinit_ok : ∀ q ∈ (feasibleBlockTriples A B C k blkSize).toList.map fun (i, j, ℓ) =>
+      (⟨sortedBlock A blkSize i.val, sortedBlock B blkSize j.val,
+        sortedBlock C blkSize ℓ.val⟩ : ThreeSets (Finset ℤ)), ok q := fun _ hq =>
+    let ⟨⟨i, j, ℓ⟩, _, heq⟩ := List.mem_map.mp hq
+    heq ▸ ⟨card_sortedBlock_le A blkSize i.val, card_sortedBlock_le B blkSize j.val,
+      card_sortedBlock_le C blkSize ℓ.val⟩
+  obtain ⟨hr_len, hr_ok⟩ := hrun (Nat.clog 2 blkSize) _ (List.length_take_le T _)
+    fun b hb => hinit_ok b (List.mem_of_mem_filter (List.mem_of_mem_take hb))
+  refine ⟨?_, fun q hq => (List.mem_append.mp hq).elim (hinit_ok q) (hr_ok q)⟩
+  rw [List.length_append, List.length_map, Finset.length_toList]
+  exact Nat.add_le_add (card_feasibleBlockTriples_le A B C k blkSize) hr_len
+
 /-- Initial feasible-block cover for Lemma 5.2: filtering `feasibleBlockTriples` through the
 decision oracle yields a pairwise-disjoint list of nonempty boxes of size `≤ blkSize` covering all
 zero-sum triples in `A × B × C`. -/
@@ -624,8 +694,9 @@ theorem listing_to_decision_spec (oracle : Finset ℤ → Finset ℤ → Finset 
     ⟨List.length_take.trans_le (min_le_left _ _), hinit_pw.sublist (List.take_sublist _ _),
       fun b hb => hinit_all b (List.mem_of_mem_take hb),
       min_le_sum_take (fun u hu => (hinit_all u hu).2.1) ((min_le_right _ _).trans hinit_sum)⟩
-  obtain ⟨hfin_inv, hcalls_le, hq_rounds⟩ :=
+  obtain ⟨hfin_inv, -, -⟩ :=
     runHalvingRounds_preserves horacle (Nat.clog 2 blkSize) blkSize _ hstart_inv
+  have hq_bounds := listThreeSumBoxes_queries_bounds oracle n T A B C
   have hwidth_le1 : (blkSize + 2 ^ Nat.clog 2 blkSize - 1) / 2 ^ Nat.clog 2 blkSize ≤ 1 := by
     have hpow : blkSize ≤ 2 ^ Nat.clog 2 blkSize := Nat.le_pow_clog (by decide) blkSize
     have hpos : 0 < 2 ^ Nat.clog 2 blkSize := Nat.two_pow_pos _
@@ -634,18 +705,12 @@ theorem listing_to_decision_spec (oracle : Finset ℤ → Finset ℤ → Finset 
     Cslib.ForMathlib.Finset.foldr_union_subset fun s hs => by
       obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hs
       exact (hfin_inv.2.2.1 b hb).1,
-    ?_, ?_, fun q hq => ?_⟩
+    ?_, hq_bounds.1, hq_bounds.2⟩
   · obtain ⟨hsub, hne, h1, h2, h3⟩ := hfin_inv.2.2.1 b hb
     exact ⟨hsub, hne, h1.trans hwidth_le1, h2, h3⟩
   · rw [Cslib.ForMathlib.Finset.card_foldr_union_of_pairwise (List.pairwise_map.mpr hfin_inv.2.1),
       List.map_map]
     exact hfin_inv.2.2.2
-  · rw [List.length_append, List.length_map, Finset.length_toList]
-    exact Nat.add_le_add (card_feasibleBlockTriples_le A B C k blkSize) hcalls_le
-  · rcases List.mem_append.mp hq with hqi | hqr
-    · obtain ⟨⟨i, j, ℓ⟩, _, rfl⟩ := List.mem_map.mp hqi
-      exact ⟨card_sortedBlock_le _ _ _, card_sortedBlock_le _ _ _, card_sortedBlock_le _ _ _⟩
-    · exact hq_rounds q hqr
 
 /-- Exact real-exponent identity for Lemma 5.2:
 `T * (n / √T) ^ (2 - ε) = n ^ (2 - ε) * T ^ (ε / 2)`. -/

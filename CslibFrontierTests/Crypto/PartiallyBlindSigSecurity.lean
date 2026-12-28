@@ -13,6 +13,7 @@ import CslibFrontierTests.Crypto.Pairing
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -38,9 +39,10 @@ concrete forking certificates (`pbsConcreteForkCore`, `isPPTOn_pbsConcreteForkCo
 concrete boundary refutations (`not_partialBlindness_diffTag`,
 `not_eufCma_pbsStaticInfo_const_group`, `not_pbsDiffTag_indistinguishableWithin`,
 `not_wordEufCma_pbsStaticInfo_withinAllQueries_const_group`, constant-group concrete forking
-extraction on `ZMod 17`, exponential-schedule rejection, zero-state finite-control rejection, and
-subgroup, canonical-scalar, and wire-framing rejection in `pbsROMVerify` and
-`pbsStaticInfoNativeROMScheme.verify`).
+extraction on `ZMod 37`, exponential-schedule rejection, zero-state finite-control rejection,
+subgroup, canonical-scalar, wire-framing, and two-branch non-identity commitment rejection in
+`pbsVerifyWord`, `pbsViewValidWord`, `pbsROMVerify`, and `pbsStaticInfoNativeROMScheme.verify`,
+and exact unbiased uniformity of `pbsIdealNonzeroBlindingCoins`).
 -/
 
 namespace CslibFrontierTests.Crypto.PartiallyBlindSigSecurity
@@ -90,6 +92,14 @@ def resp23 : PbsSignerRespWord :=
 /-- Unblinded signature `(7, 2, 1, 4)` on `d23`. -/
 def sig23 : PbsSignatureWord := schnorrGroups.pbsUnblindWord d23 resp23 bc23
 
+/-- Identity element encoding `1` (`[true]`) in the multiplicative Schnorr group `d23`. -/
+private theorem d23_encode_zero : schnorrGroups.encode d23 0 = [true] := by
+  have hg : schnorrGroups.encode d23 (schnorrGroups.generator d23) = Nat.bits 2 :=
+    (SchnorrGroup.encode_generator d23).trans rfl
+  have hsmul := (schnorrGroups.smul_encode d23 0 (schnorrGroups.generator d23)).symm
+  simp only [Nat.cast_zero, zero_smul, hg] at hsmul
+  exact hsmul.trans (by decide)
+
 -- Executable round-trip of signing, blinding, view validation, unblinding, reconstruction,
 -- verification, plus tampered signature / wrong tag rejection and scalar alias acceptance on `d23`.
 theorem d23_word_protocol_decide :
@@ -98,17 +108,17 @@ theorem d23_word_protocol_decide :
     e23 = Nat.bits 3 ∧
     resp23 = ⟨Nat.bits 5, Nat.bits 8, Nat.bits 4, Nat.bits 6⟩ ∧
     sig23 = ⟨Nat.bits 7, Nat.bits 2, Nat.bits 1, Nat.bits 4⟩ ∧
-    schnorrGroups.pbsViewValidWord d23 pk23 z23 cm23 e23 resp23 = true ∧
+    schnorrDecodableGroups.pbsViewValidWord d23 pk23 z23 cm23 e23 resp23 = true ∧
     schnorrGroups.pbsReconCommitWord d23 pk23 z23 sig23 = cm23' ∧
-    schnorrGroups.pbsVerifyWord d23 sig23 eps23 = true ∧
-    schnorrGroups.pbsVerifyWord d23 sig23 (Nat.bits 17) = true ∧
-    schnorrGroups.pbsVerifyWord d23 ⟨Nat.bits 7, Nat.bits 3, Nat.bits 1, Nat.bits 4⟩ eps23 =
-      false ∧
+    schnorrDecodableGroups.pbsVerifyWord d23 pk23 z23 sig23 eps23 = true ∧
+    schnorrDecodableGroups.pbsVerifyWord d23 pk23 z23 sig23 (Nat.bits 17) = true ∧
+    schnorrDecodableGroups.pbsVerifyWord d23 pk23 z23
+      ⟨Nat.bits 7, Nat.bits 3, Nat.bits 1, Nat.bits 4⟩ eps23 = false ∧
     schnorrGroups.pbsReconCommitWord d23 pk23 (Nat.bits 8) sig23 ≠ cm23' ∧
     schnorrGroups.pbsReconCommitWord d23 pk23 z23
       ⟨Nat.bits 8, Nat.bits 2, Nat.bits 1, Nat.bits 4⟩ ≠ cm23' := by
-  simp only [ne_eq, PbsCommitPairWord.ext_iff, PbsSignerRespWord.ext_iff,
-    PbsSignatureWord.ext_iff]
+  simp only [pbsViewValidWord, pbsKeyValid, schnorrDecodableGroups_isElem, pbsVerifyWord, ne_eq,
+    PbsCommitPairWord.ext_iff, PbsSignerRespWord.ext_iff, PbsSignatureWord.ext_iff]
   decide
 
 /-- Alternate `pk`-branch forked signature `(4, 3, 1, 4)` sharing commitment `cm23'`. -/
@@ -212,8 +222,8 @@ example (n : ℕ) (hm : 2 ^ 3 ≤ schnorrGroups.order d23)
 example :
     IsPPTOn (encProd encUnary schnorrGroups.encDesc) encPbsKeyPairWord
       (fun p => schnorrGroups.pbsStaticInfoKeyGen p.1 p.2) ∧
-    IsOraclePPTOn (encPbsSessionInput schnorrGroups) (encSilentOption encPbsSignatureWord)
-      (fun p => schnorrGroups.pbsSignSessionHonest p.secParam p.desc p.width
+    IsOraclePPTOn (encPbsSessionInput schnorrDecodableGroups) (encSilentOption encPbsSignatureWord)
+      (fun p => schnorrDecodableGroups.pbsSignSessionHonest p.secParam p.desc p.width
         p.pk p.sk p.tag p.msg) ∧
     IsOraclePPTOn (encPbsVerifyInput schnorrDecodableGroups) encBool
       (fun p => schnorrDecodableGroups.pbsROMVerify p.desc p.width p.pk p.tag p.msg p.sig) ∧
@@ -222,7 +232,7 @@ example :
     IsPPTOn (encProd encUnary (encProd schnorrGroups.encDesc encBits)) encBits
       (fun p => schnorrGroups.pbsForkingAdversary probeMachine 2 0 0 0 id p.1 p.2) :=
   ⟨schnorrGroups.isPPTOn_pbsStaticInfoKeyGen,
-   schnorrGroups.isOraclePPTOn_pbsSignSessionHonest,
+   schnorrDecodableGroups.isOraclePPTOn_pbsSignSessionHonest,
    schnorrDecodableGroups.isOraclePPTOn_pbsROMVerify,
    (schnorrGroups.isPPTOn_pbsForkPass probeMachine 2 0 0 0).preprocess
      (prepare := fun input => (d23, input)) (by fun_prop),
@@ -236,7 +246,7 @@ example (n : ℕ) (msg : List Bool) (cache : List (List Bool × BitString 3)) :
       (fun (q : Unit × List Bool) st =>
         ((oracle (BitString 3) q.2).run st).map (Prod.map List.ofFn id))
       (do
-        match ← schnorrGroups.pbsSignSessionHonest n d23 3 pk23 (Nat.bits 3) z23 msg with
+        match ← schnorrDecodableGroups.pbsSignSessionHonest n d23 3 pk23 (Nat.bits 3) z23 msg with
         | none => return false
         | some sig => schnorrDecodableGroups.pbsROMVerify d23 3 pk23 z23 msg sig) cache).map
       Prod.fst = PMF.pure true := by
@@ -259,18 +269,13 @@ example (n : ℕ) (msg : List Bool) (cache : List (List Bool × BitString 3)) :
     rw [hsmul, hg]
     decide
   rw [← hpk, ← hz]
-  have hpk0 : ((3 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23) ≠ 0 := by
-    intro h0
-    have := congrArg (schnorrGroups.encode d23) h0
-    rw [hpk] at this
-    exact absurd this (by decide : pk23 ≠ schnorrGroups.encode d23 0)
   have hz0 : ((5 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23) ≠ 0 := by
     intro h0
     have := congrArg (schnorrGroups.encode d23) h0
     rw [hz] at this
     exact absurd this (by decide : z23 ≠ schnorrGroups.encode d23 0)
-  exact schnorrDecodableGroups.pbsSignSessionHonest_complete n d23 3 (Nat.bits 3) _ _ hpk0 hz0 rfl
-    msg cache
+  exact schnorrDecodableGroups.pbsSignSessionHonest_complete n d23 3 (Nat.bits 3) _ _ (by decide)
+    hz0 rfl msg cache
 
 /-- Concrete stateful cheating signer on `d23` echoing challenges in `(cm₁, resp)` state. -/
 noncomputable def concreteWordSigner :
@@ -304,30 +309,35 @@ noncomputable def concurrentWordSigner :
 -- Concurrent positive witness on `d23`: `concurrentWordSigner` opens session `1` first, couples
 -- session `0`'s OR-split `d₀` directly to `e₁` (non-trivially: `[]` vs `[true]`), satisfies
 -- `pbsViewValidWord` on both sessions for all `(e₀, e₁)`, and still has exact `0` ideal advantage
--- and concrete advantage `≤ 16 / 2 ^ n` (`< 1` at `n = 5`).
+-- and concrete advantage `≤ 24 / 2 ^ n` (`< 1` at `n = 5`).
 example (n : ℕ) (D : PbsWordBlindnessView (List Bool × List Bool) → Game)
     (H : List Bool → List Bool) (m₀ m₁ e₀ e₁ : List Bool) :
     let pk := (3 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23
     let z := (5 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23
     (concurrentResp23 1 2 [] []).d ≠ (concurrentResp23 1 2 [] [true]).d ∧
-    schnorrGroups.pbsViewValidWord d23 (schnorrGroups.encode d23 pk) (schnorrGroups.encode d23 z)
+    schnorrDecodableGroups.pbsViewValidWord d23 (schnorrGroups.encode d23 pk)
+      (schnorrGroups.encode d23 z)
       (schnorrGroups.toPbsCommitPairWord d23
         ⟨(1 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23,
          (2 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23⟩)
       e₀ (concurrentResp23 1 2 e₀ e₁) = true ∧
-    schnorrGroups.pbsViewValidWord d23 (schnorrGroups.encode d23 pk) (schnorrGroups.encode d23 z)
+    schnorrDecodableGroups.pbsViewValidWord d23 (schnorrGroups.encode d23 pk)
+      (schnorrGroups.encode d23 z)
       (schnorrGroups.toPbsCommitPairWord d23
         ⟨(3 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23,
          (4 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23⟩)
       e₁ (concurrentResp23 3 4 e₁ e₀) = true ∧
-    schnorrGroups.pbsTwoSessionWordIdealView d23 pk z m₀ m₁ H concurrentWordSigner false =
-      schnorrGroups.pbsTwoSessionWordIdealView d23 pk z m₀ m₁ H concurrentWordSigner true ∧
-    Game.advantage (schnorrGroups.pbsTwoSessionWordGame n d23 pk z m₀ m₁ H
+    schnorrDecodableGroups.pbsTwoSessionWordIdealView d23 pk z m₀ m₁ H concurrentWordSigner false =
+      schnorrDecodableGroups.pbsTwoSessionWordIdealView d23 pk z m₀ m₁ H
+        concurrentWordSigner true ∧
+    Game.advantage (schnorrDecodableGroups.pbsTwoSessionWordGame n d23 pk z m₀ m₁ H
         concurrentWordSigner D false)
-      (schnorrGroups.pbsTwoSessionWordGame n d23 pk z m₀ m₁ H
-        concurrentWordSigner D true) ≤ (16 / 2 ^ n : ℝ≥0) := by
-  have hv (u v : ZMod (schnorrGroups.order d23)) (c o : List Bool) :
-      schnorrGroups.pbsViewValidWord d23
+      (schnorrDecodableGroups.pbsTwoSessionWordGame n d23 pk z m₀ m₁ H
+        concurrentWordSigner D true) ≤ (24 / 2 ^ n : ℝ≥0) := by
+  have hg0 : schnorrGroups.generator d23 ≠ 0 := schnorrGroups.generator_ne_zero d23
+  have hv {u v : ZMod (schnorrGroups.order d23)} (hu : u ≠ 0) (hv0 : v ≠ 0)
+      (c o : List Bool) :
+      schnorrDecodableGroups.pbsViewValidWord d23
         (schnorrGroups.encode d23
           ((3 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23))
         (schnorrGroups.encode d23
@@ -335,41 +345,60 @@ example (n : ℕ) (D : PbsWordBlindnessView (List Bool × List Bool) → Game)
         (schnorrGroups.toPbsCommitPairWord d23
           ⟨u • schnorrGroups.generator d23, v • schnorrGroups.generator d23⟩)
         c (concurrentResp23 u v c o) = true := by
-    rw [schnorrGroups.pbsViewValidWord_eq_true_iff]
-    refine ⟨?_, ?_, ?_⟩ <;> simp only [concurrentResp23, decodePbsSignerResp_toWord]
-    · module
-    · module
-    · ring
-  exact ⟨by decide, hv 1 2 e₀ e₁, hv 3 4 e₁ e₀,
-    schnorrGroups.pbsTwoSessionWordIdealView_false_eq_true d23 _ _ m₀ m₁ H concurrentWordSigner,
-    schnorrGroups.advantage_pbsTwoSessionWordGame_le n d23 _ _ m₀ m₁ H concurrentWordSigner D⟩
+    have h3 : ((3 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23) ≠ 0 :=
+      smul_ne_zero (by decide) hg0
+    have h5 : ((5 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23) ≠ 0 :=
+      smul_ne_zero (by decide) hg0
+    have hu0 : (u • schnorrGroups.generator d23) ≠ 0 := smul_ne_zero hu hg0
+    have hvb : (v • schnorrGroups.generator d23) ≠ 0 := smul_ne_zero hv0 hg0
+    have hcan : schnorrGroups.pbsRespCanonical d23 (concurrentResp23 u v c o) = true :=
+      schnorrGroups.pbsRespCanonical_toWord d23 _
+    have hvv : Protocols.PartiallyBlindSig.ViewValid (schnorrGroups.generator d23)
+        ((3 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23)
+        ((5 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23)
+        ⟨u • schnorrGroups.generator d23, v • schnorrGroups.generator d23⟩
+        (ofBits c) (schnorrGroups.decodePbsSignerResp d23 (concurrentResp23 u v c o)) := by
+      refine ⟨?_, ?_, ?_⟩ <;> simp only [concurrentResp23, decodePbsSignerResp_toWord]
+      · module
+      · module
+      · ring
+    exact (schnorrDecodableGroups.pbsViewValidWord_eq_true_iff d23 _ _ _ _ _).mpr
+      ⟨h3, h5, hcan, hu0, hvb, hvv⟩
+  exact ⟨by decide, hv (by decide) (by decide) e₀ e₁, hv (by decide) (by decide) e₁ e₀,
+    schnorrDecodableGroups.pbsTwoSessionWordIdealView_false_eq_true d23 _ _ m₀ m₁ H
+      concurrentWordSigner,
+    schnorrDecodableGroups.advantage_pbsTwoSessionWordGame_le n d23 _ _ m₀ m₁ H
+      concurrentWordSigner D⟩
 
 -- External `module` transparency check for `@[expose]` partial-blindness views and `< 1`
--- concrete bound on `concurrentWordSigner` at `n = 5` (`16 / 2 ^ 5 = 1 / 2 < 1`).
+-- concrete bound on `concurrentWordSigner` at `n = 5` (`24 / 2 ^ 5 = 3 / 4 < 1`).
 example (D : PbsWordBlindnessView (List Bool × List Bool) → Game)
     (H : List Bool → List Bool) (m₀ m₁ : List Bool) :
     let pk := (3 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23
     let z := (5 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23
-    let adv : PbsWordBlindnessAdversary schnorrGroups (fun _ => d23) :=
+    let adv : PbsWordBlindnessAdversary schnorrDecodableGroups (fun _ => d23) :=
       { pk := fun _ => pk, z₀ := fun _ => z, z₁ := fun _ => z,
         m₀ := fun _ => m₀, m₁ := fun _ => m₁, H := fun _ => H,
         St₀ := fun _ => Unit, St₁ := fun _ => List Bool, St₂ := fun _ => List Bool × List Bool,
         signer := fun _ => concurrentWordSigner, distinguish := fun _ => D }
-    (∀ b, schnorrGroups.pbsTwoSessionWordIdealView d23 pk z m₀ m₁ H concurrentWordSigner b =
-      schnorrGroups.pbsTwoSessionWordIdealView d23 pk z m₀ m₁ H concurrentWordSigner b) ∧
-    (∀ b, schnorrGroups.pbsTwoSessionDiffTagWordView 5 d23 pk z z m₀ m₁ H concurrentWordSigner b =
-      schnorrGroups.pbsTwoSessionDiffTagWordView 5 d23 pk z z m₀ m₁ H concurrentWordSigner b) ∧
-    Game.advantage (pbsTwoSessionWordExperiment schnorrGroups (fun _ => d23) adv false 5)
-      (pbsTwoSessionWordExperiment schnorrGroups (fun _ => d23) adv true 5) < 1 := by
+    (∀ b, schnorrDecodableGroups.pbsTwoSessionWordIdealView d23 pk z m₀ m₁ H
+        concurrentWordSigner b =
+      schnorrDecodableGroups.pbsTwoSessionWordIdealView d23 pk z m₀ m₁ H concurrentWordSigner b) ∧
+    (∀ b, schnorrDecodableGroups.pbsTwoSessionDiffTagWordView 5 d23 pk z z m₀ m₁ H
+        concurrentWordSigner b =
+      schnorrDecodableGroups.pbsTwoSessionDiffTagWordView 5 d23 pk z z m₀ m₁ H
+        concurrentWordSigner b) ∧
+    Game.advantage (pbsTwoSessionWordExperiment schnorrDecodableGroups (fun _ => d23) adv false 5)
+      (pbsTwoSessionWordExperiment schnorrDecodableGroups (fun _ => d23) adv true 5) < 1 := by
   intro pk z adv
   refine ⟨fun b => by dsimp only [pbsTwoSessionWordIdealView],
     fun b => by dsimp only [pbsTwoSessionDiffTagWordView], ?_⟩
-  have hle := pbsTwoSession_indistinguishableWithin schnorrGroups (fun _ => d23)
+  have hle := pbsTwoSession_indistinguishableWithin schnorrDecodableGroups (fun _ => d23)
     (Within := fun n (_ : Unit) a => a.z₀ n = a.z₁ n) (fun _ _ _ h => h) 5 () adv rfl
   exact lt_of_le_of_lt hle (by norm_num)
 
--- Concrete interactive witness indistinguishability (`≤ 6 / 2 ^ n`) and two-session adaptive
--- partial blindness (`≤ 16 / 2 ^ n`) on `d23`.
+-- Concrete interactive witness indistinguishability (`≤ 2 / F.order d23 + 6 / 2 ^ n`) and
+-- two-session adaptive partial blindness (`≤ 24 / 2 ^ n`) on `d23`.
 example (n : ℕ) (D₁ : PbsCommitPairWord → PMF (List Bool × Unit))
     (D₂ : Unit → PbsSignerRespWord → PMF Bool)
     (D : PbsWordBlindnessView (List Bool) → Game) (H : List Bool → List Bool)
@@ -381,17 +410,19 @@ example (n : ℕ) (D₁ : PbsCommitPairWord → PMF (List Bool × Unit))
         (schnorrGroups.pbsWitnessIndistWordGame n d23
           ((3 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23)
           ((5 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23)
-          3 5 D₁ D₂ true) ≤ (6 / 2 ^ n : ℝ≥0) ∧
-      Game.advantage (schnorrGroups.pbsTwoSessionWordGame n d23
+          3 5 D₁ D₂ true) ≤
+        (2 / (schnorrGroups.order d23 : ℝ≥0) + 6 / 2 ^ n : ℝ≥0) ∧
+      Game.advantage (schnorrDecodableGroups.pbsTwoSessionWordGame n d23
           ((3 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23)
           ((5 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23)
           m₀ m₁ H concreteWordSigner D false)
-        (schnorrGroups.pbsTwoSessionWordGame n d23
+        (schnorrDecodableGroups.pbsTwoSessionWordGame n d23
           ((3 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23)
           ((5 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23)
-          m₀ m₁ H concreteWordSigner D true) ≤ (16 / 2 ^ n : ℝ≥0) :=
+          m₀ m₁ H concreteWordSigner D true) ≤ (24 / 2 ^ n : ℝ≥0) :=
   ⟨schnorrGroups.advantage_pbsWitnessIndistWordGame_le n d23 rfl rfl D₁ D₂,
-   schnorrGroups.advantage_pbsTwoSessionWordGame_le n d23 _ _ m₀ m₁ H concreteWordSigner D⟩
+   schnorrDecodableGroups.advantage_pbsTwoSessionWordGame_le n d23 _ _ m₀ m₁ H
+     concreteWordSigner D⟩
 
 /-- Bertrand prime witness `2 ^ n < p ≤ 2 * 2 ^ n` for the additive parameter test. -/
 theorem exists_bertrandPrime (n : ℕ) : ∃ p, p.Prime ∧ 2 ^ n < p ∧ p ≤ 2 * 2 ^ n :=
@@ -434,13 +465,13 @@ example {description : ℕ → schnorrDecodableGroups.Desc}
     ROMSignature.EUFCMA (fun n => encBitString n)
         (fun n => schnorrDecodableGroups.pbsStaticInfoNativeROMScheme n (description n) n) ∧
       Negligible fun n => Game.advantage
-        (schnorrGroups.pbsTwoSessionWordGame n (description n) (pk n) (z n) (m₀ n) (m₁ n) (H n)
-          (signer n) (D n) false)
-        (schnorrGroups.pbsTwoSessionWordGame n (description n) (pk n) (z n) (m₀ n) (m₁ n) (H n)
-          (signer n) (D n) true) :=
+        (schnorrDecodableGroups.pbsTwoSessionWordGame n (description n) (pk n) (z n) (m₀ n) (m₁ n)
+          (H n) (signer n) (D n) false)
+        (schnorrDecodableGroups.pbsTwoSessionWordGame n (description n) (pk n) (z n) (m₀ n) (m₁ n)
+          (H n) (signer n) (D n) true) :=
   ⟨DiscreteLog.eufCma_pbsStaticInfoNativeROMScheme hDL hdesc
       (ComputableInPolyTime.of_eq fun _ => rfl) hwq negligible_inv_two_pow,
-   schnorrGroups.negligible_pbsTwoSessionWordGame description pk z m₀ m₁ H signer D⟩
+   schnorrDecodableGroups.negligible_pbsTwoSessionWordGame description pk z m₀ m₁ H signer D⟩
 
 /-- The additive family meets the size and order conditions but exposes every exponent. -/
 example :
@@ -461,6 +492,19 @@ example (G : DecodablePrimeOrderGroupFamily) (desc : ℕ → G.Desc)
     (ComputableInPolyTime.of_eq fun _ => rfl)
     horder negligible_inv_two_pow
 
+private theorem d23_gen_ne_zero : schnorrGroups.generator d23 ≠ 0 :=
+  schnorrGroups.generator_ne_zero d23
+
+private theorem d23_two_gen_ne_zero :
+    (2 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23 ≠ 0 :=
+  smul_ne_zero (by decide) d23_gen_ne_zero
+
+private theorem d23_gen_ne_two_gen :
+    schnorrGroups.generator d23 ≠
+      (2 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23 :=
+  fun h => absurd (schnorrGroups.smul_generator_injective d23
+    ((one_smul (ZMod (schnorrGroups.order d23)) _).trans h)) (by decide)
+
 -- Boundary refutations:
 -- 1. Dropping the shared tag `z₀ = z₁` breaks partial blindness with exact advantage `1` on `d23`.
 -- 2. Fixing a constant group (`d23` in `schnorrDecodableGroups` or `7` in `primeDecodableFields`)
@@ -470,15 +514,20 @@ example :
       (signer : PbsWordBlindSigner (schnorrGroups.Carrier d23) Unit (List Bool) Unit)
       (D : PbsWordBlindnessView Unit → Game), ∀ n : ℕ,
       Game.advantage
-        ((schnorrGroups.pbsTwoSessionDiffTagWordView n d23 pk 0
-          (schnorrGroups.generator d23) m₀ m₁ H signer false).bind D)
-        ((schnorrGroups.pbsTwoSessionDiffTagWordView n d23 pk 0
-          (schnorrGroups.generator d23) m₀ m₁ H signer true).bind D) = 1) ∧
+        ((schnorrDecodableGroups.pbsTwoSessionDiffTagWordView n d23 pk
+          (schnorrGroups.generator d23)
+          ((2 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23) m₀ m₁ H
+          signer false).bind D)
+        ((schnorrDecodableGroups.pbsTwoSessionDiffTagWordView n d23 pk
+          (schnorrGroups.generator d23)
+          ((2 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23) m₀ m₁ H
+          signer true).bind D) = 1) ∧
     ¬ ROMSignature.EUFCMA (fun n => encBitString n)
         (fun n => schnorrDecodableGroups.pbsStaticInfoNativeROMScheme n d23 n) ∧
     ¬ ROMSignature.EUFCMA (fun _ => encBitString 2)
         (fun n => primeDecodableFields.pbsStaticInfoNativeROMScheme n ⟨7, by norm_num⟩ 2) :=
-  ⟨schnorrGroups.not_partialBlindness_diffTag d23 (by decide),
+  ⟨schnorrDecodableGroups.not_partialBlindness_diffTag d23
+      d23_gen_ne_zero d23_two_gen_ne_zero d23_gen_ne_two_gen,
    schnorrDecodableGroups.not_eufCma_pbsStaticInfo_const_group d23
      (ComputableInPolyTime.of_eq fun _ => rfl),
    primeDecodableFields.not_eufCma_pbsStaticInfo_const_group ⟨7, by norm_num⟩
@@ -486,9 +535,9 @@ example :
 
 -- Concrete bounds, tag-separation equality, asymptotic `WithinDiscreteLogControl` recovery, and
 -- `1`-query constant-group refutations:
-example : pbsSlack 1 6 4 < 1 ∧ pbsConcreteError 1 6 4 (1 / 20) < 1 := by
-  have hslack : pbsSlack 1 6 4 < 1 :=
-    pbsSlack_lt_one (q := 1) (n := 6) (m := 4) (by norm_num) (by norm_num)
+example : pbsSlack 1 6 5 < 1 ∧ pbsConcreteError 1 6 5 (1 / 100) < 1 := by
+  have hslack : pbsSlack 1 6 5 < 1 :=
+    pbsSlack_lt_one (q := 1) (n := 6) (m := 5) (by norm_num) (by norm_num)
   refine ⟨hslack, pbsConcreteError_lt_one hslack ?_⟩
   rw [← NNReal.coe_lt_coe]
   push_cast [NNReal.coe_sub hslack.le]
@@ -496,21 +545,27 @@ example : pbsSlack 1 6 4 < 1 ∧ pbsConcreteError 1 6 4 (1 / 20) < 1 := by
 
 example {ε : ℕ → Unit → ℝ≥0} {n₀ : ℕ} (hlt : ε n₀ () < 1) :
     Game.advantage
-        (schnorrGroups.pbsTwoSessionWordExperiment (fun _ => d23)
-          (schnorrGroups.pbsDiffTagAdversary (fun _ => d23) (fun _ => 0)
-            (fun _ => schnorrGroups.generator d23)) false n₀)
-        (schnorrGroups.pbsTwoSessionWordExperiment (fun _ => d23)
-          (schnorrGroups.pbsDiffTagAdversary (fun _ => d23) (fun _ => 0)
-            (fun _ => schnorrGroups.generator d23)) true n₀) = 1 ∧
+        (schnorrDecodableGroups.pbsTwoSessionWordExperiment (fun _ => d23)
+          (schnorrDecodableGroups.pbsDiffTagAdversary (fun _ => d23)
+            (fun _ => schnorrGroups.generator d23)
+            (fun _ => (2 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23))
+          false n₀)
+        (schnorrDecodableGroups.pbsTwoSessionWordExperiment (fun _ => d23)
+          (schnorrDecodableGroups.pbsDiffTagAdversary (fun _ => d23)
+            (fun _ => schnorrGroups.generator d23)
+            (fun _ => (2 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23))
+          true n₀) = 1 ∧
       ¬ Game.IndistinguishableWithin
-          (fun adv => schnorrGroups.pbsTwoSessionWordExperiment (fun _ => d23) adv false)
-          (fun adv => schnorrGroups.pbsTwoSessionWordExperiment (fun _ => d23) adv true)
+          (fun adv => schnorrDecodableGroups.pbsTwoSessionWordExperiment (fun _ => d23) adv false)
+          (fun adv => schnorrDecodableGroups.pbsTwoSessionWordExperiment (fun _ => d23) adv true)
           (fun _ _ _ => True) ε :=
-  ⟨schnorrGroups.advantage_pbsDiffTagAdversary_eq_one (fun _ => d23)
-      (by decide : (0 : schnorrGroups.Carrier d23) ≠ schnorrGroups.generator d23),
-   schnorrGroups.not_pbsDiffTag_indistinguishableWithin (fun _ => d23)
-     (z₀ := fun _ => 0) (z₁ := fun _ => schnorrGroups.generator d23)
-     (by decide : (0 : schnorrGroups.Carrier d23) ≠ schnorrGroups.generator d23) trivial hlt⟩
+  ⟨schnorrDecodableGroups.advantage_pbsDiffTagAdversary_eq_one (fun _ => d23)
+      d23_gen_ne_zero d23_two_gen_ne_zero d23_gen_ne_two_gen,
+   schnorrDecodableGroups.not_pbsDiffTag_indistinguishableWithin (fun _ => d23)
+     (z₀ := fun _ => schnorrGroups.generator d23)
+     (z₁ := fun _ => (2 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23)
+     d23_gen_ne_zero d23_two_gen_ne_zero d23_gen_ne_two_gen
+     trivial hlt⟩
 
 example (G : DecodablePrimeOrderGroupFamily) (desc : ℕ → G.Desc)
     (hsize : PolynomiallyBounded fun n => (G.encDesc (desc n)).length)
@@ -656,68 +711,72 @@ example (F : DecodablePrimeOrderGroupFamily) (description : ℕ → F.Desc) {pkL
   have hbound : ∀ n,
       (Game.succProbability (wordEufCmaGame (encBitString n)
           (F.pbsStaticInfoNativeROMScheme n (description n) n) (pbsOneQueryProbeForger n)) : ℝ) ≤
-        ((11 : ℝ) / 2 ^ n) + ((4 : ℝ) / 2 ^ n) +
+        ((12 : ℝ) / 2 ^ n) + ((12 : ℝ) / 2 ^ n) +
           √((2 : ℝ) * (2 * (Game.succProbability
             (F.discreteLogGame (fun m => PMF.pure (description m)) dlAdv n) : ℝ) +
             (2 : ℝ) / 2 ^ n)) := fun n => by
     have hleR := NNReal.coe_le_coe.mpr (hred hwq hpk n)
     simp only [pbsConcreteError, pbsSlack, NNReal.coe_add, NNReal.coe_div, NNReal.coe_mul,
       NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_ofNat, Real.coe_sqrt,
-      Nat.cast_one, one_add_one_eq_two, show ((9 * 1 + 2 : ℕ) : ℝ) = 11 by norm_num,
-      show ((2 * 1 ^ 2 + 1 + 1 : ℕ) : ℝ) = 4 by norm_num] at hleR
+      Nat.cast_one, one_add_one_eq_two, show ((10 * 1 + 2 : ℕ) : ℝ) = 12 by norm_num,
+      show ((4 * 1 ^ 2 + 7 * 1 + 1 : ℕ) : ℝ) = 12 by norm_num] at hleR
     exact hleR
   negligible using hbound
 
 -- Negative and boundary witnesses:
 -- 1. Pairing the schedule-uniform concrete forking reduction with the 1-query fixed-group break
---    `pbsConstGroupForger` on `ZMod 17` (`width = 4`, `n = 6`, `pbsConcreteError 1 6 4 0 < 1`)
+--    `pbsConstGroupForger` on `ZMod 37` (`width = 5`, `n = 6`, `pbsConcreteError 1 6 5 0 < 1`)
 --    forces the extracted strict-PPT discrete-logarithm solver `dlAdv` to achieve strictly
 --    positive success probability `0 < Game.succProbability (primeFields.discreteLogGame ...)`.
 -- 2. Exponential schedules (`2 ^ n`) are rejected by `ComputableInPolyTime _ encUnary encUnary`,
 --    and zero control states cannot satisfy `ComputesInControlTimeOn`.
 example {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool) (tapes C D : ℕ) :
-    let d17 : primeDecodableFields.Desc := ⟨17, by norm_num⟩
-    (pbsConcreteError 1 6 4 0 < 1 ∧
+    let d37 : primeDecodableFields.Desc := ⟨37, by norm_num⟩
+    (pbsConcreteError 1 6 5 0 < 1 ∧
       ∃ dlAdv : ℕ → primeFields.Desc × List Bool → ProbComp (List Bool),
         IsPPTOn primeFields.encDiscreteLogInput encBits (fun input => dlAdv input.1 input.2) ∧
         0 < Game.succProbability
-          (primeFields.discreteLogGame (fun _ => PMF.pure d17) dlAdv 6)) ∧
+          (primeFields.discreteLogGame (fun _ => PMF.pure d37) dlAdv 6)) ∧
     ¬ ComputableInPolyTime (fun n : ℕ => 2 ^ n) encUnary encUnary ∧
     ¬ ComputesInControlTimeOn schnorrGroups.encSchnorrConcreteForkInput encBits tapes 0
       (fun ((clock, q, pkLen), (n, d, pk)) =>
         C * (n + (schnorrGroups.encDesc d).length + pk.length + clock + q + pkLen + 1) ^ D)
       (schnorrGroups.pbsConcreteForkCore machine (fun _ => 3)) := by
-  intro d17
-  have herr0 : pbsConcreteError 1 6 4 0 < 1 := by
-    have hslack : pbsSlack 1 6 4 < 1 :=
-      pbsSlack_lt_one (q := 1) (n := 6) (m := 4) (by norm_num) (by norm_num)
+  intro d37
+  have herr0 : pbsConcreteError 1 6 5 0 < 1 := by
+    have hslack : pbsSlack 1 6 5 < 1 :=
+      pbsSlack_lt_one (q := 1) (n := 6) (m := 5) (by norm_num) (by norm_num)
     refine pbsConcreteError_lt_one hslack ?_
     rw [← NNReal.coe_lt_coe]
     push_cast [NNReal.coe_sub hslack.le]
     norm_num [pbsSlack]
-  have hpk17 : ∀ u v : primeDecodableFields.Carrier d17,
+  have hlen37 : ∀ u : ZMod 37, (ZMod.val u).bits.length ≤ 6 := by decide
+  have hpk37 : ∀ u v : primeDecodableFields.Carrier d37,
       (encPbsKeyPairWord
-        (primeDecodableFields.encode d17 u, primeDecodableFields.encode d17 v)).length ≤ 17 := by
-    change ∀ u v : ZMod 17, _
-    decide
+        (primeDecodableFields.encode d37 u, primeDecodableFields.encode d37 v)).length ≤ 20 := by
+    intro u v
+    have hu := hlen37 u
+    have hv := hlen37 v
+    simp only [encPbsKeyPairWord, length_encProd, encBits_apply]
+    omega
   obtain ⟨t, ht, hcomp⟩ := isOraclePPT_iff_exists_polyBounded_computesOracleInTime.mp
-    (primeFields.isOraclePPT_pbsConstGroupForger d17 (width := fun _ => 4) (by fun_prop))
+    (primeFields.isOraclePPT_pbsConstGroupForger d37 (width := fun _ => 5) (by fun_prop))
   obtain ⟨c, d, hle⟩ := ht.exists_le
-  have hcap : ∀ n m, m ≤ 17 → t n m ≤ c * (n + 18) ^ d := fun n m hm =>
+  have hcap : ∀ n m, m ≤ 20 → t n m ≤ c * (n + 21) ^ d := fun n m hm =>
     (hle (n, m)).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by dsimp; omega) d))
-  obtain ⟨_, _, _, mach17, -, -, -, -, -, -, -, -, hppt17, -, hred17⟩ :=
+  obtain ⟨_, _, _, mach37, -, -, -, -, -, -, -, -, hppt37, -, hred37⟩ :=
     primeDecodableFields.exists_uniformPbsConcreteForkingReduction_of_computesOracleInTime
-      (width := fun _ => 4) (clock := fun n => c * (n + 18) ^ d)
-      (q := fun _ => 1) (pkLen := fun _ => 17)
+      (width := fun _ => 5) (clock := fun n => c * (n + 21) ^ d)
+      (q := fun _ => 1) (pkLen := fun _ => 20)
       (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) hcomp hcap
-      (fun n pkz _ => primeFields.withinAllQueries_pbsConstGroupForger d17 (fun _ => 4) n pkz)
-  let dlAdv17 : ℕ → primeFields.Desc × List Bool → ProbComp (List Bool) := fun n input =>
-    primeFields.pbsConcreteForkingAdversary mach17 (fun _ => 4) (c * (n + 18) ^ d) 1 17 n input
-  have hge1 : 1 ≤ pbsConcreteError 1 6 4
-      (Game.succProbability (primeFields.discreteLogGame (fun _ => PMF.pure d17) dlAdv17 6)) := by
-    simpa only [primeDecodableFields.wordEufCmaGame_pbsConstGroupForger_eq_one d17 (fun _ => 4) 6]
-      using hred17 (description := fun _ => d17) (fun _ => by decide) (fun _ => hpk17) 6
-  refine ⟨⟨herr0, dlAdv17, hppt17, pos_iff_ne_zero.mpr fun hzero => ?_⟩,
+      (fun n pkz _ => primeFields.withinAllQueries_pbsConstGroupForger d37 (fun _ => 5) n pkz)
+  let dlAdv37 : ℕ → primeFields.Desc × List Bool → ProbComp (List Bool) := fun n input =>
+    primeFields.pbsConcreteForkingAdversary mach37 (fun _ => 5) (c * (n + 21) ^ d) 1 20 n input
+  have hge1 : 1 ≤ pbsConcreteError 1 6 5
+      (Game.succProbability (primeFields.discreteLogGame (fun _ => PMF.pure d37) dlAdv37 6)) := by
+    simpa only [primeDecodableFields.wordEufCmaGame_pbsConstGroupForger_eq_one d37 (fun _ => 5) 6]
+      using hred37 (description := fun _ => d37) (fun _ => by decide) (fun _ => hpk37) 6
+  refine ⟨⟨herr0, dlAdv37, hppt37, pos_iff_ne_zero.mpr fun hzero => ?_⟩,
     fun hexp => ?_, Cslib.Probability.not_computesInControlTimeOn_zero_states⟩
   · rw [hzero] at hge1
     exact not_lt_of_ge hge1 herr0
@@ -793,25 +852,26 @@ theorem d23_hardening_boundaries_decide :
     schnorrGroups.pbsSigCanonical d23 (decodeCanonicalPbsSignatureWord [true]) = false ∧
     schnorrGroups.pbsSigCanonical d23
       (decodeCanonicalPbsSignatureWord (encPbsSignatureWord sig23 ++ [false])) = false ∧
-    schnorrGroups.pbsVerifyWord d23
+    schnorrDecodableGroups.pbsVerifyWord d23 pk23 z23
       ⟨Nat.bits (7 + 11), sig23.omega, sig23.sigma, sig23.delta⟩ eps23 = false ∧
-    schnorrGroups.pbsVerifyWord d23 (malleatePbsSigShift schnorrGroups d23 sig23) eps23 = false ∧
-    schnorrGroups.pbsVerifyWord d23
+    schnorrDecodableGroups.pbsVerifyWord d23 pk23 z23
+      (malleatePbsSigShift schnorrGroups d23 sig23) eps23 = false ∧
+    schnorrDecodableGroups.pbsVerifyWord d23 pk23 z23
       ⟨sig23.rho, sig23.omega, Nat.bits (1 + 11), sig23.delta⟩ eps23 = false ∧
-    schnorrGroups.pbsVerifyWord d23
+    schnorrDecodableGroups.pbsVerifyWord d23 pk23 z23
       ⟨sig23.rho, sig23.omega, sig23.sigma, Nat.bits (4 + 11)⟩ eps23 = false ∧
-    schnorrGroups.pbsVerifyWord d23
+    schnorrDecodableGroups.pbsVerifyWord d23 pk23 z23
       ⟨sig23.rho ++ [false], sig23.omega, sig23.sigma, sig23.delta⟩ eps23 = false ∧
-    schnorrGroups.pbsVerifyWord d23 (malleatePbsSigPad sig23) eps23 = false ∧
-    schnorrGroups.pbsVerifyWord d23
+    schnorrDecodableGroups.pbsVerifyWord d23 pk23 z23 (malleatePbsSigPad sig23) eps23 = false ∧
+    schnorrDecodableGroups.pbsVerifyWord d23 pk23 z23
       ⟨sig23.rho, sig23.omega, sig23.sigma ++ [false], sig23.delta⟩ eps23 = false ∧
-    schnorrGroups.pbsVerifyWord d23
+    schnorrDecodableGroups.pbsVerifyWord d23 pk23 z23
       ⟨sig23.rho, sig23.omega, sig23.sigma, sig23.delta ++ [false]⟩ eps23 = false ∧
     SchnorrGroup.isElem (d23, pk23) = true ∧
     SchnorrGroup.isElem (d23, z23) = true ∧
     SchnorrGroup.isElem (d23, (22 : ℕ).bits) = false ∧
     SchnorrGroup.isElem (d23, []) = false := by
-  simp only [PbsSignatureWord.ext_iff]
+  simp only [pbsVerifyWord, pbsKeyValid, schnorrDecodableGroups_isElem, PbsSignatureWord.ext_iff]
   decide
 
 /-- Universal rejection of the canonical `< p` order-2 twist tag `z = (p - 1).bits` and the
@@ -883,7 +943,8 @@ trailing-`false` scalar padding, and non-canonical outer wire framing across eve
 `DecodablePrimeOrderGroupFamily`. -/
 theorem pbsROMVerify_rejects_malleated_and_unframed_signatures
     (F : DecodablePrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) (m : ℕ)
-    (pk z sk msg : List Bool) (u zv : F.Carrier d) (hu : u ≠ 0) (hzv : zv ≠ 0)
+    (pk z sk msg : List Bool) (u zv : F.Carrier d)
+    (hskCan : F.pbsSecretKeyValid d sk = true) (hzv : zv ≠ 0)
     (hsk : (ofBits sk : ZMod (F.order d)) • F.generator d = u)
     (sig : PbsSignatureWord) (cache : List (List Bool × BitString m)) :
     let reply := fun (q : Unit × List Bool) (st : List (List Bool × BitString m)) =>
@@ -932,8 +993,8 @@ theorem pbsROMVerify_rejects_malleated_and_unframed_signatures
   refine ⟨decodeCanonicalPbsSignatureWord_enc sig,
     malleatePbsSigShift_ne_self F.toPrimeOrderGroupFamily d sig,
     malleatePbsSigPad_ne_self sig,
-    F.pbsSignSessionHonest_complete n d m sk u zv hu hzv hsk msg cache, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_⟩
+    F.pbsSignSessionHonest_complete n d m sk u zv hskCan hzv hsk msg cache, ?_, ?_, ?_, ?_, ?_, ?_,
+    ?_, ?_⟩
   · simp [DecodablePrimeOrderGroupFamily.pbsROMVerify, hsh sig, ProbOracleComp.runWith_pure]
   · simp [DecodablePrimeOrderGroupFamily.pbsROMVerify, hpd sig, ProbOracleComp.runWith_pure]
   · have hcont : ∀ (r : Unit × List Bool → List (List Bool × BitString m) →
@@ -957,12 +1018,12 @@ theorem pbsROMVerify_rejects_malleated_and_unframed_signatures
   · simp only [pbsStaticInfoNativeROMScheme, pbsStaticInfoEncodedROMScheme, hsigNil,
       Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
   · simp only [pbsStaticInfoNativeROMScheme, pbsStaticInfoEncodedROMScheme, Decoder.decode_enc,
-      hsh sig, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+      hsh sig, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
   · simp only [pbsStaticInfoNativeROMScheme, pbsStaticInfoEncodedROMScheme, Decoder.decode_enc,
-      hpd sig, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+      hpd sig, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
   · rw [encPbsSignatureWord_append_false]
     simp only [pbsStaticInfoNativeROMScheme, pbsStaticInfoEncodedROMScheme, Decoder.decode_enc,
-      hdeltaPad, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+      hdeltaPad, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
 
 /-! ### Identity (`encode d 0`) keygen exclusion, verifier rejection, and support completeness -/
 
@@ -973,13 +1034,7 @@ theorem d23_pbsKeyValid_decide :
     schnorrDecodableGroups.pbsKeyValid d23 (schnorrGroups.encode d23 0) z23 = false ∧
     schnorrDecodableGroups.pbsKeyValid d23 (schnorrGroups.encode d23 0)
       (schnorrGroups.encode d23 0) = false := by
-  have hg : schnorrGroups.encode d23 (schnorrGroups.generator d23) = Nat.bits 2 :=
-    (SchnorrGroup.encode_generator d23).trans rfl
-  have hid : schnorrGroups.encode d23 0 = [true] := by
-    have hsmul := (schnorrGroups.smul_encode d23 0 (schnorrGroups.generator d23)).symm
-    simp only [Nat.cast_zero, zero_smul, hg] at hsmul
-    exact hsmul.trans (by decide)
-  simp only [pbsKeyValid, schnorrDecodableGroups_isElem, hid]
+  simp only [pbsKeyValid, schnorrDecodableGroups_isElem, d23_encode_zero]
   decide
 
 /-- Universal keygen non-identity support guarantees and full honest-support completeness across
@@ -1086,5 +1141,350 @@ theorem pbsROMVerify_and_nativeScheme_reject_zero_tag_and_zero_pk
       PMF.pure_bind, Function.comp_def, PMF.bind_const]
   · simp only [OracleComp.runWith_bind, hschpk, OracleComp.runWith_pure, PMF.map, PMF.bind_bind,
       PMF.pure_bind, Function.comp_def, PMF.bind_const]
+
+/-! ### Nonzero signer nonce, non-identity commitment, view, and secret-key validation checks -/
+
+/-- Executable `d23` positive and negative checks for `pbsSecretKeyValid`,
+`pbsShiftBlindingCoinsWord`, `pbsViewValidWord`, and `pbsVerifyWord` (including zero-`omega`
+honest-commitment acceptance vs identity-commitment rejection, and mismatched `(pk, sk)` session
+rejection). -/
+theorem d23_nonce_view_and_sk_validation_decide :
+    schnorrGroups.pbsSecretKeyValid d23 (Nat.bits 3) = true ∧
+    schnorrGroups.pbsSecretKeyValid d23 [] = false ∧
+    schnorrGroups.pbsSecretKeyValid d23 (Nat.bits 14) = false ∧
+    schnorrGroups.pbsSecretKeyValid d23 (Nat.bits 3 ++ [false]) = false ∧
+    schnorrGroups.pbsShiftBlindingCoinsWord d23 pk23 z23 ⟨Nat.bits 13, Nat.bits 2⟩
+      ⟨Nat.bits 4, [], [], []⟩ [true] [true] = ⟨Nat.bits 5, [], [], []⟩ ∧
+    schnorrGroups.pbsShiftBlindingCoinsWord d23 pk23 z23
+      ⟨Nat.bits 13, schnorrGroups.encode d23 0⟩ ⟨Nat.bits 4, [], [], []⟩
+      (Nat.bits 2) (Nat.bits 7) = ⟨Nat.bits 6, [], Nat.bits 7, []⟩ ∧
+    schnorrDecodableGroups.pbsViewValidWord d23 pk23 z23 cm23 e23 resp23 = true ∧
+    schnorrDecodableGroups.pbsViewValidWord d23 (schnorrGroups.encode d23 0) z23
+      ⟨schnorrGroups.encode d23 0, schnorrGroups.encode d23 0⟩ [] ⟨[], [], [], []⟩ = false ∧
+    schnorrDecodableGroups.pbsViewValidWord d23 pk23 (schnorrGroups.encode d23 0)
+      cm23 e23 resp23 = false ∧
+    schnorrDecodableGroups.pbsViewValidWord d23 ((22 : ℕ).bits) z23 cm23 e23 resp23 = false ∧
+    schnorrDecodableGroups.pbsViewValidWord d23 pk23 z23
+      ⟨schnorrGroups.encode d23 0, cm23.b⟩ e23 ⟨Nat.bits 8, Nat.bits 1, resp23.s, resp23.d⟩ =
+      false ∧
+    schnorrDecodableGroups.pbsViewValidWord d23 pk23 z23
+      ⟨cm23.a, schnorrGroups.encode d23 0⟩ e23 ⟨resp23.r, resp23.c, [], []⟩ = false ∧
+    schnorrDecodableGroups.pbsViewValidWord d23 pk23 z23 cm23 e23
+      ⟨resp23.r ++ [false], resp23.c, resp23.s, resp23.d⟩ = false ∧
+    schnorrDecodableGroups.pbsVerifyWord d23 pk23 z23 ⟨Nat.bits 1, [], Nat.bits 2, eps23⟩ eps23 =
+      true ∧
+    schnorrDecodableGroups.pbsVerifyWord d23 pk23 z23 ⟨[], [], [], eps23⟩ eps23 = false ∧
+    schnorrDecodableGroups.pbsVerifyWord d23 pk23 z23 ⟨Nat.bits 8, Nat.bits 1, [], Nat.bits 5⟩
+      eps23 = false ∧
+    schnorrDecodableGroups.pbsVerifyWord d23 pk23 z23 ⟨[true], eps23, [], []⟩ eps23 = false ∧
+    schnorrDecodableGroups.pbsVerifyWord d23 (schnorrGroups.encode d23 0) z23
+      ⟨[true], eps23, [], []⟩ eps23 = false ∧
+    schnorrDecodableGroups.pbsVerifyWord d23 [] z23 ⟨[true], eps23, [], []⟩ eps23 = false ∧
+    schnorrDecodableGroups.pbsVerifyWord d23 ((22 : ℕ).bits) z23 ⟨[true], eps23, [], []⟩ eps23 =
+      false ∧
+    schnorrDecodableGroups.pbsVerifyWord d23 pk23 (schnorrGroups.encode d23 0) sig23 eps23 =
+      false ∧
+    schnorrDecodableGroups.pbsVerifyWord d23 pk23 ((22 : ℕ).bits) sig23 eps23 = false := by
+  simp only [pbsViewValidWord, pbsKeyValid, schnorrDecodableGroups_isElem, pbsVerifyWord,
+    pbsShiftBlindingCoinsWord, d23_encode_zero, PbsBlindingCoinsWord.ext_iff]
+  decide
+
+/-- Universal regressions across every `DecodablePrimeOrderGroupFamily`:
+1. `pbsSampleSignerCoins` (within `3 / 2 ^ n` of uniform nonzero units via
+   `closeTo_pbsSampleSignerCoins_units`) and `pbsStaticInfoNativeROMScheme.signCoins` exclude zero
+   commitment nonces (`u = 0` / `sc.u = []`).
+2. `pbsVerifyWord` rejects every signature whose reconstructed real-branch commitment is
+   `F.encode d 0`.
+3. `pbsViewValidWord` rejects identity keys, identity `cm.a = F.encode d 0`, and trailing-`false`
+   response scalars.
+4. `pbsSecretKeyValid`, `pbsSignSessionHonest`, and `pbsStaticInfoNativeROMScheme.sign` reject
+   invalid keys, `sk = []`, `sk ++ [false]` aliases, and mismatched `(pkBad, sk)` pairs
+   (`pure none` / `pure []`), and for arbitrary unconstrained `(pk', sk', z')` and any stateful
+   randomized oracle `oracle`, every `(some sigOut, st₁)` in
+   `(ProbOracleComp.runWith oracle (F.pbsSignSessionHonest n d m pk' sk' z' msg) st₀).support`
+   satisfies both `(F.pbsReconCommitWord d pk' z' sigOut).a ≠ F.encode d 0` and
+   `(F.pbsReconCommitWord d pk' z' sigOut).b ≠ F.encode d 0`. -/
+theorem pbs_nonzero_signer_nonce_and_session_validation
+    (F : DecodablePrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) (m : ℕ)
+    (pk pkBad sk z msg eps : List Bool) (sWord dWord : List Bool)
+    (s dv rs : ZMod (F.order d)) (sig : PbsSignatureWord)
+    (ha0 : (F.pbsReconCommitWord d pk z sig).a = F.encode d 0)
+    (hmismatch : F.smul (d, ofBits sk, F.encode d (F.generator d)) ≠ pkBad)
+    {St : Type} (oracle : Unit × List Bool → St → PMF (List Bool × St)) (st₀ : St) :
+    have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+    CloseTo
+      ((PMF.uniformOfFintype ((ZMod (F.order d))ˣ × ZMod (F.order d) × ZMod (F.order d))).map
+        fun (u, s', dv') => F.toPbsSignerCoinsWord d ⟨(u : ZMod (F.order d)), s', dv'⟩)
+      (ProbComp.eval (F.pbsSampleSignerCoins n d)) (3 / 2 ^ n : ℝ≥0) ∧
+    (⟨[], sWord, dWord⟩ : PbsSignerCoinsWord) ∉
+      (ProbComp.eval (F.pbsSampleSignerCoins n d)).support ∧
+    ((0 : ZMod (F.order d)), s, dv, rs) ∉
+      ((F.pbsStaticInfoNativeROMScheme n d m).signCoins sk msg).support ∧
+    F.pbsVerifyWord d pk z sig eps = false ∧
+    F.pbsViewValidWord d (F.encode d 0) z ⟨F.encode d 0, F.encode d 0⟩ eps
+      ⟨[], [], [], []⟩ = false ∧
+    F.pbsViewValidWord d pk z ⟨F.encode d 0, z⟩ eps ⟨[], [], [], []⟩ = false ∧
+    F.pbsViewValidWord d pk z ⟨pk, z⟩ eps ⟨[false], [], [], []⟩ = false ∧
+    F.pbsSecretKeyValid d [] = false ∧
+    F.pbsSecretKeyValid d (sk ++ [false]) = false ∧
+    F.pbsSignSessionHonest n d m (F.encode d 0) sk z msg = pure none ∧
+    F.pbsSignSessionHonest n d m pk [] z msg = pure none ∧
+    F.pbsSignSessionHonest n d m pk (sk ++ [false]) z msg = pure none ∧
+    F.pbsSignSessionHonest n d m pkBad sk z msg = pure none ∧
+    (F.pbsStaticInfoNativeROMScheme n d m).sign (encPbsKeyPairWord ([], z)) msg (1, s, dv, 1) =
+      pure [] ∧
+    (F.pbsStaticInfoNativeROMScheme n d m).sign
+      (encPbsKeyPairWord (sk ++ [false], z)) msg (1, s, dv, 1) = pure [] ∧
+    (∀ pk' sk' z' sigOut st₁,
+      (some sigOut, st₁) ∈
+          (ProbOracleComp.runWith oracle
+            (F.pbsSignSessionHonest n d m pk' sk' z' msg) st₀).support →
+        (F.pbsReconCommitWord d pk' z' sigOut).a ≠ F.encode d 0 ∧
+          (F.pbsReconCommitWord d pk' z' sigOut).b ≠ F.encode d 0) := by
+  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+  have hskPad : F.pbsSecretKeyValid d (sk ++ [false]) = false := by
+    simp only [pbsSecretKeyValid, F.isScalarWord_append_false, Bool.and_false]
+  have hkv0 : F.pbsKeyValid d (F.encode d 0) z = false := by
+    simp only [pbsKeyValid, beq_self_eq_true, Bool.not_true, Bool.and_false, Bool.false_and]
+  refine ⟨F.closeTo_pbsSampleSignerCoins_units n d,
+    fun h => F.ofBits_u_ne_zero_of_mem_pbsSampleSignerCoins n d h
+      (by simp [show ofBits [] = 0 from rfl]),
+    fun h => by
+      have h' : ((0 : ZMod (F.order d)), s, dv, rs) ∈
+          ((ProbComp.eval (F.pbsSampleSignerCoins n d)).bind fun sc =>
+            (ProbComp.eval (F.sampleNonzeroExp n d)).map fun r : ℕ =>
+              ((ofBits sc.u : ZMod (F.order d)), (ofBits sc.s : ZMod (F.order d)),
+                (ofBits sc.d : ZMod (F.order d)), (r : ZMod (F.order d)))).support := h
+      rcases (by simpa only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff] using h') with
+        ⟨sc, hsc, _, _, hEq⟩
+      exact F.ofBits_u_ne_zero_of_mem_pbsSampleSignerCoins n d hsc (congrArg Prod.fst hEq),
+    by simp [pbsVerifyWord, ha0],
+    by simp only [pbsViewValidWord, hkv0, Bool.false_and],
+    by simp only [pbsViewValidWord, beq_self_eq_true, Bool.not_true, Bool.and_false,
+      Bool.false_and],
+    by simp [pbsViewValidWord, pbsRespCanonical, pbsSigCanonical,
+      show ((ofBits [false]).bits == [false]) = false from rfl],
+    by simp only [pbsSecretKeyValid, bne_self_eq_false, Bool.false_and],
+    hskPad,
+    by simp [pbsSignSessionHonest, hkv0],
+    by simp [pbsSignSessionHonest, pbsSecretKeyValid],
+    by simp [pbsSignSessionHonest, hskPad],
+    by simp [pbsSignSessionHonest, beq_eq_false_iff_ne.mpr hmismatch],
+    by simp only [pbsStaticInfoNativeROMScheme, pbsStaticInfoEncodedROMScheme, Decoder.decode_enc,
+      pbsSecretKeyValid, bne_self_eq_false, Bool.false_and, Bool.and_false, Bool.false_eq_true,
+      ↓reduceIte],
+    by simp only [pbsStaticInfoNativeROMScheme, pbsStaticInfoEncodedROMScheme, Decoder.decode_enc,
+      hskPad, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte], ?_⟩
+  intro pk' sk' z' sigOut st₁ hmem
+  rw [pbsSignSessionHonest] at hmem
+  split_ifs at hmem with hguard
+  · obtain ⟨⟨hkv, _⟩, hmatch⟩ : (_ ∧ _) ∧ _ := by simpa only [Bool.and_eq_true] using hguard
+    obtain ⟨u, zv, hu, hzv, rfl, rfl⟩ := (F.pbsKeyValid_eq_true_iff d pk' z').mp hkv
+    have hskEq : (ofBits sk' : ZMod (F.order d)) • F.generator d = u :=
+      F.encode_injective d (by simpa only [beq_iff_eq, F.smul_encode] using hmatch)
+    simp only [runWith_norm, PMF.mem_support_bind_iff] at hmem
+    rcases hmem with ⟨scRaw, -, rsNat, -, bc, hbc, ⟨eps', st'⟩, -, hif⟩
+    split_ifs at hif with hvv
+    · simp only [runWith_norm, PMF.mem_support_pure_iff, Prod.mk.injEq, Option.some.injEq] at hif
+      rcases hif with ⟨rfl, rfl⟩
+      set sc := F.pbsShiftSignerCoinsWord d (F.encode d zv) scRaw (rsNat % F.order d).bits
+      obtain ⟨ha, hb⟩ := F.blindCommit_ne_zero_of_mem_pbsSampleNonzeroBlindingCoins n d u zv
+        (Protocols.PartiallyBlindSig.signerCommit (F.generator d) zv (F.decodePbsSignerCoins d sc))
+        (by rwa [← F.pbsSignerCommitWord_encode])
+      obtain ⟨-, hrecA, hrecB, -⟩ := (F.pbsVerifyWord_eq_true_iff d _ _ _ _).mp
+        (F.pbsVerifyWord_unblind_honest d sk' u zv hu hzv hskEq sc bc eps' ha hb).2
+      exact ⟨hrecA, hrecB⟩
+    · simp [runWith_norm] at hif
+  · simp [runWith_norm] at hmem
+
+/-- Universal partial-blindness view alignment regression across every
+`DecodablePrimeOrderGroupFamily`: every `some (s₀, s₁)` emitted in the support of
+`pbsTwoSessionWordIdealView` or `pbsTwoSessionDiffTagWordView` satisfies non-identity commitment
+reconstruction on BOTH OR branches (`.a ≠ F.encode d 0` and `.b ≠ F.encode d 0`) on both output
+signatures. -/
+theorem pbs_twoSessionViews_nonIdentity_recon_a
+    (F : DecodablePrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
+    (pk z₀ z₁ : F.Carrier d) (m₀ m₁ : List Bool) (H : List Bool → List Bool)
+    {St₀ St₁ St₂ : Type} (signer : PbsWordBlindSigner (F.Carrier d) St₀ St₁ St₂) (b : Bool) :
+    (∀ v ∈ (F.pbsTwoSessionWordIdealView d pk z₀ m₀ m₁ H signer b).support,
+      ∀ s₀ s₁, v.sigs = some (s₀, s₁) →
+        ((F.pbsReconCommitWord d (F.encode d pk) (F.encode d z₀) s₀).a ≠ F.encode d 0 ∧
+          (F.pbsReconCommitWord d (F.encode d pk) (F.encode d z₀) s₀).b ≠ F.encode d 0) ∧
+        ((F.pbsReconCommitWord d (F.encode d pk) (F.encode d z₀) s₁).a ≠ F.encode d 0 ∧
+          (F.pbsReconCommitWord d (F.encode d pk) (F.encode d z₀) s₁).b ≠ F.encode d 0)) ∧
+    (∀ v ∈ (F.pbsTwoSessionDiffTagWordView n d pk z₀ z₁ m₀ m₁ H signer b).support,
+      ∀ s₀ s₁, v.sigs = some (s₀, s₁) →
+        let zA := if b then z₁ else z₀
+        let zB := if b then z₀ else z₁
+        ((F.pbsReconCommitWord d (F.encode d pk) (F.encode d zA) s₀).a ≠ F.encode d 0 ∧
+          (F.pbsReconCommitWord d (F.encode d pk) (F.encode d zA) s₀).b ≠ F.encode d 0) ∧
+        ((F.pbsReconCommitWord d (F.encode d pk) (F.encode d zB) s₁).a ≠ F.encode d 0 ∧
+          (F.pbsReconCommitWord d (F.encode d pk) (F.encode d zB) s₁).b ≠ F.encode d 0)) := by
+  have hrecOf {zv : F.Carrier d} {cm : Protocols.PartiallyBlindSig.CommitPair (F.Carrier d)}
+      {e : List Bool} {resp : PbsSignerRespWord}
+      (hv : F.pbsViewValidWord d (F.encode d pk) (F.encode d zv)
+        (F.toPbsCommitPairWord d cm) e resp = true)
+      {bc : Protocols.PartiallyBlindSig.BlindingCoins (F.order d)}
+      (ha : (Protocols.PartiallyBlindSig.blindCommit (F.generator d) pk zv cm bc).a ≠ 0)
+      (hb : (Protocols.PartiallyBlindSig.blindCommit (F.generator d) pk zv cm bc).b ≠ 0) :
+      (F.pbsReconCommitWord d (F.encode d pk) (F.encode d zv)
+        (F.toPbsSignatureWord d
+          (Protocols.PartiallyBlindSig.unblind (F.decodePbsSignerResp d resp) bc))).a ≠
+          F.encode d 0 ∧
+      (F.pbsReconCommitWord d (F.encode d pk) (F.encode d zv)
+        (F.toPbsSignatureWord d
+          (Protocols.PartiallyBlindSig.unblind (F.decodePbsSignerResp d resp) bc))).b ≠
+          F.encode d 0 := by
+    obtain ⟨-, -, -, -, -, hvv⟩ := (F.pbsViewValidWord_eq_true_iff d pk zv cm e resp).mp hv
+    have hrec : Protocols.PartiallyBlindSig.reconCommit (F.generator d) pk zv
+        (Protocols.PartiallyBlindSig.unblind (F.decodePbsSignerResp d resp) bc) =
+        Protocols.PartiallyBlindSig.blindCommit (F.generator d) pk zv cm bc := by
+      ext <;> simp only [Protocols.PartiallyBlindSig.reconCommit,
+        Protocols.PartiallyBlindSig.unblind, Protocols.PartiallyBlindSig.blindCommit,
+        hvv.commitA_eq, hvv.commitB_eq, add_smul] <;> abel
+    simp only [F.pbsReconCommitWord_encode, F.decodePbsSignature_toWord, hrec, toPbsCommitPairWord,
+      (F.encode_injective d).ne_iff]
+    exact ⟨ha, hb⟩
+  have hideal {zv : F.Carrier d} {cm : Protocols.PartiallyBlindSig.CommitPair (F.Carrier d)}
+      {bc : Protocols.PartiallyBlindSig.BlindingCoins (F.order d)}
+      (hbc : bc ∈ (F.pbsIdealNonzeroBlindingCoins d pk zv cm).support) :
+      (Protocols.PartiallyBlindSig.blindCommit (F.generator d) pk zv cm bc).a ≠ 0 ∧
+        (Protocols.PartiallyBlindSig.blindCommit (F.generator d) pk zv cm bc).b ≠ 0 := by
+    rw [PMF.mem_support_iff, F.pbsIdealNonzeroBlindingCoins_apply] at hbc
+    by_contra h
+    simp [h] at hbc
+  refine ⟨fun v hv s₀ s₁ hsigs => ?_, fun v hv s₀ s₁ hsigs => ?_⟩
+  · simp only [pbsTwoSessionWordIdealView, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hv
+    rcases hv with
+      ⟨⟨first, cmF, st₀⟩, -, bcF, hbcF, ⟨cmS, st₁⟩, -, bcS, hbcS, ⟨r₀, r₁, st₂⟩, -, rfl⟩
+    dsimp only at hsigs
+    obtain ⟨haF, hbF⟩ := hideal hbcF
+    obtain ⟨haS, hbS⟩ := hideal hbcS
+    cases b <;> cases first <;>
+      (simp only [Bool.false_eq_true, ↓reduceIte] at hsigs
+       split_ifs at hsigs with hok
+       obtain ⟨hv0, hv1⟩ := Bool.and_eq_true_iff.mp hok
+       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hsigs.symm))
+    · exact ⟨hrecOf hv0 haF hbF, hrecOf hv1 haS hbS⟩
+    · exact ⟨hrecOf hv0 haS hbS, hrecOf hv1 haF hbF⟩
+    · exact ⟨hrecOf hv1 haS hbS, hrecOf hv0 haF hbF⟩
+    · exact ⟨hrecOf hv1 haF hbF, hrecOf hv0 haS hbS⟩
+  · simp only [pbsTwoSessionDiffTagWordView, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hv
+    rcases hv with
+      ⟨⟨first, cmF, st₀⟩, -, bcF, hbcF, ⟨cmS, st₁⟩, -, bcS, hbcS, ⟨r₀, r₁, st₂⟩, -, rfl⟩
+    dsimp only at hsigs
+    cases b <;> cases first <;>
+      (simp only [Bool.false_eq_true, ↓reduceIte] at hsigs hbcF hbcS ⊢
+       split_ifs at hsigs with hok
+       obtain ⟨hv0, hv1⟩ := Bool.and_eq_true_iff.mp hok
+       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hsigs.symm)
+       obtain ⟨haF, hbF⟩ :=
+         F.blindCommit_ne_zero_of_mem_pbsSampleNonzeroBlindingCoins n d pk _ cmF hbcF
+       obtain ⟨haS, hbS⟩ :=
+         F.blindCommit_ne_zero_of_mem_pbsSampleNonzeroBlindingCoins n d pk _ cmS hbcS
+       simp only [F.pbsUnblindWord_eq])
+    · exact ⟨hrecOf hv0 haF hbF, hrecOf hv1 haS hbS⟩
+    · exact ⟨hrecOf hv0 haS hbS, hrecOf hv1 haF hbF⟩
+    · exact ⟨hrecOf hv1 haS hbS, hrecOf hv0 haF hbF⟩
+    · exact ⟨hrecOf hv1 haF hbF, hrecOf hv0 haS hbS⟩
+
+/-! ### Key-validity, two-branch `recon.b`, and unbiased blinding-shift regressions -/
+
+/-- Universal rejection of zero/non-subgroup keys and identity `recon.b` (including the 0-query
+forgery `⟨[true], (ofBits eps % q).bits, [], []⟩`) across `pbsVerifyWord`, `pbsViewValidWord`,
+`pbsROMVerify`, and `pbsStaticInfoNativeROMScheme.verify`. -/
+theorem pbsVerifyWord_and_romVerify_reject_invalid_keys_and_zero_reconB
+    (F : DecodablePrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) (m : ℕ)
+    (u zv : F.Carrier d) (hu : u ≠ 0) (hzv : zv ≠ 0)
+    (pkBad zBad msg eps : List Bool)
+    (hpkBad : F.isElem (d, pkBad) = false) (hzBad : F.isElem (d, zBad) = false)
+    (sig : PbsSignatureWord) (hb0 : (F.pbsReconCommitWord d (F.encode d u) (F.encode d zv) sig).b =
+      F.encode d 0)
+    (cache : List (List Bool × BitString m)) :
+    let forgeSig : PbsSignatureWord := ⟨[true], (ofBits eps % F.order d).bits, [], []⟩
+    let reply := fun (q : Unit × List Bool) (st : List (List Bool × BitString m)) =>
+      (ROMSignature.oracle (BitString m) q.2 st).map (Prod.map List.ofFn id)
+    F.pbsKeyValid d (F.encode d u) (F.encode d zv) = true ∧
+    F.pbsVerifyWord d (F.encode d 0) (F.encode d zv) forgeSig eps = false ∧
+    F.pbsVerifyWord d pkBad (F.encode d zv) forgeSig eps = false ∧
+    F.pbsVerifyWord d (F.encode d u) (F.encode d 0) sig eps = false ∧
+    F.pbsVerifyWord d (F.encode d u) zBad sig eps = false ∧
+    F.pbsVerifyWord d (F.encode d u) (F.encode d zv) forgeSig eps = false ∧
+    F.pbsVerifyWord d (F.encode d u) (F.encode d zv) sig eps = false ∧
+    F.pbsViewValidWord d (F.encode d u) (F.encode d zv) ⟨F.encode d u, F.encode d 0⟩ eps
+      ⟨[], [], [], []⟩ = false ∧
+    ProbOracleComp.runWith reply
+      (F.pbsROMVerify d m (F.encode d u) (F.encode d zv) msg sig) cache =
+      PMF.pure (false, cache) ∧
+    (F.pbsStaticInfoNativeROMScheme n d m).verify
+      (encPbsKeyPairWord (F.encode d u, F.encode d zv)) msg (encPbsSignatureWord sig) =
+      pure false := by
+  have hforgeB :
+      (F.pbsReconCommitWord d (F.encode d u) (F.encode d zv)
+        ⟨[true], (ofBits eps % F.order d).bits, [], []⟩).b = F.encode d 0 := by
+    simp only [pbsReconCommitWord, show ofBits [] = 0 from rfl, F.smul_encode, F.add_encode,
+      Nat.cast_zero, zero_smul, add_zero]
+  refine ⟨by simp [F.pbsKeyValid_encode, hu, hzv],
+    by simp only [pbsVerifyWord, pbsKeyValid, beq_self_eq_true, Bool.not_true,
+      Bool.and_false, Bool.false_and],
+    by simp only [pbsVerifyWord, pbsKeyValid, hpkBad, Bool.false_and],
+    by simp only [pbsVerifyWord, pbsKeyValid, beq_self_eq_true, Bool.not_true, Bool.and_false,
+      Bool.false_and],
+    by simp only [pbsVerifyWord, pbsKeyValid, hzBad, Bool.and_false, Bool.false_and],
+    by simp only [pbsVerifyWord, hforgeB, beq_self_eq_true, Bool.not_true, Bool.and_false,
+      Bool.false_and],
+    by simp only [pbsVerifyWord, hb0, beq_self_eq_true, Bool.not_true, Bool.and_false,
+      Bool.false_and],
+    by simp only [pbsViewValidWord, beq_self_eq_true, Bool.not_true, Bool.and_false,
+      Bool.false_and],
+    by simp only [DecodablePrimeOrderGroupFamily.pbsROMVerify, hb0, beq_self_eq_true,
+      Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure],
+    by simp only [pbsStaticInfoNativeROMScheme, pbsStaticInfoEncodedROMScheme, Decoder.decode_enc,
+      hb0, beq_self_eq_true, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte]⟩
+
+/-- Unbiased uniformity of `pbsIdealNonzeroBlindingCoins`: over every `PrimeOrderGroupFamily`,
+both blinded commitment coordinates `.a` and `.b` assign exact probability `0` to `0` and exact
+equal probability `(F.order d - 1)⁻¹` to `F.generator d` and every other nonzero `target ≠ 0`
+(eliminating the 2x generator bias), instantiated concretely on `d23` (`(10 : ℝ≥0)⁻¹`). -/
+theorem pbsIdealNonzeroBlindingCoins_unbiased_uniform
+    (F : PrimeOrderGroupFamily) (d : F.Desc) (pk z : F.Carrier d)
+    (cm : Protocols.PartiallyBlindSig.CommitPair (F.Carrier d))
+    (target : F.Carrier d) (ht : target ≠ 0)
+    (cm23g : Protocols.PartiallyBlindSig.CommitPair (schnorrGroups.Carrier d23)) :
+    let lawA := (F.pbsIdealNonzeroBlindingCoins d pk z cm).map fun bc =>
+      (Protocols.PartiallyBlindSig.blindCommit (F.generator d) pk z cm bc).a
+    let lawB := (F.pbsIdealNonzeroBlindingCoins d pk z cm).map fun bc =>
+      (Protocols.PartiallyBlindSig.blindCommit (F.generator d) pk z cm bc).b
+    let law23A := (schnorrGroups.pbsIdealNonzeroBlindingCoins d23
+        (schnorrGroups.generator d23) (schnorrGroups.generator d23) cm23g).map fun bc =>
+      (Protocols.PartiallyBlindSig.blindCommit (schnorrGroups.generator d23)
+        (schnorrGroups.generator d23) (schnorrGroups.generator d23) cm23g bc).a
+    lawA 0 = 0 ∧
+    lawA (F.generator d) = ((((F.order d - 1 : ℕ) : ℝ≥0)⁻¹ : ℝ≥0)) ∧
+    lawA (F.generator d) = lawA target ∧
+    lawB 0 = 0 ∧
+    lawB (F.generator d) = ((((F.order d - 1 : ℕ) : ℝ≥0)⁻¹ : ℝ≥0)) ∧
+    lawB (F.generator d) = lawB target ∧
+    law23A 0 = 0 ∧
+    law23A (schnorrGroups.generator d23) = ((10 : ℝ≥0)⁻¹ : ℝ≥0) ∧
+    law23A ((2 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23) =
+      ((10 : ℝ≥0)⁻¹ : ℝ≥0) := by
+  refine ⟨by simp [F.map_blindCommit_a_pbsIdealNonzeroBlindingCoins_apply],
+    by simp [F.map_blindCommit_a_pbsIdealNonzeroBlindingCoins_apply, F.generator_ne_zero d],
+    by simp [F.map_blindCommit_a_pbsIdealNonzeroBlindingCoins_apply, F.generator_ne_zero d, ht],
+    by simp [F.map_blindCommit_b_pbsIdealNonzeroBlindingCoins_apply],
+    by simp [F.map_blindCommit_b_pbsIdealNonzeroBlindingCoins_apply, F.generator_ne_zero d],
+    by simp [F.map_blindCommit_b_pbsIdealNonzeroBlindingCoins_apply, F.generator_ne_zero d, ht],
+    by simp [schnorrGroups.map_blindCommit_a_pbsIdealNonzeroBlindingCoins_apply],
+    by
+      simp only [schnorrGroups.map_blindCommit_a_pbsIdealNonzeroBlindingCoins_apply,
+        d23_gen_ne_zero, ↓reduceIte]
+      rfl,
+    by
+      simp only [schnorrGroups.map_blindCommit_a_pbsIdealNonzeroBlindingCoins_apply,
+        d23_two_gen_ne_zero, ↓reduceIte]
+      rfl⟩
 
 end CslibFrontierTests.Crypto.PartiallyBlindSigSecurity

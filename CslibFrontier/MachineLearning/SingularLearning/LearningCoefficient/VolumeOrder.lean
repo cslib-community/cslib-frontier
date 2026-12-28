@@ -44,8 +44,9 @@ coordinate with a faster rate multiplies the constant by `(1 - l * aᵢ)⁻¹`.
 
 ## What is not proved
 
-This is a statement about volumes for the given measure. The multiplicity `m` is not identified
-with the order of a pole, and the explicit formula is confined to monomials.
+The explicit formula here is confined to monomials. The comparison of `m` with a pole order
+under a meromorphic continuation hypothesis is in
+`CslibFrontier/MachineLearning/SingularLearning/LearningCoefficient/Zeta.lean`.
 -/
 
 public section

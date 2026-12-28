@@ -7,14 +7,21 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.TFHEVariance
 meta import CslibFrontier.Crypto.Computational.RLWE.TFHE.Automorphic
 meta import CslibFrontier.Crypto.Computational.RLWE.TFHE.WindowedAutomorphic
 import CslibFrontier.Crypto.Computational.RLWE.TFHE.Concrete
+import CslibFrontier.Crypto.Computational.RLWE.TFHE.PBSmanyLUTNoise
+import CslibFrontier.Crypto.Computational.RLWE.TFHE.PublicFuncKSNoise
+import CslibFrontier.Crypto.Computational.RLWE.TFHE.RadixDivNoise
+import CslibFrontier.Crypto.Computational.RLWE.TFHE.RadixMulNoise
 meta import CslibFrontier.Crypto.Computational.RLWE.TFHE.SignedPBS
+import CslibFrontier.Crypto.Computational.RLWE.TFHE.TreePBSNoise
+import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Noise
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.Product.SubGaussian
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -63,6 +70,23 @@ External-module tests and multi-premise non-vacuity witnesses for
    `approxSignedBlindRotate` (`n = 4, 8, 16`) and `approxSignedPBS` (`n = 8, 16`) under both
    approximate (`shift = 2, ℓ = 3`) and exact (`shift = 0, ℓ = 4`) signed gadgets at `q = 16384`,
    plus a wrong-key negative check at `n = 16`.
+9. **Non-degenerate radix-`2 ^ w` division witnesses (`section RadixWitnesses`)**: exercises
+   `tfheRadixDivMod_decode_correct` at `d = 12, q = 2 ^ 28 - 1, w = 2, k = 2` with distinct
+   nonzero masks and non-cancelling errors (`13 / 3 = 4 rem 1`, `5 / 7 = 0 rem 5`,
+   `12 / 4 = 3 rem 0`, and totalized `13 / 0 = 15 rem 13`).
+10. **Shared Rademacher radix-noise decoding-error witnesses (`section RadixNoiseWitnesses`)**:
+    shared `n = 2, d = 8, B = 2, k = 2, q = 2 ^ 31 - 1` Rademacher (`±1`, `B_err = 5, σ = 1`)
+    witnesses giving `< 1` sub-Gaussian bounds (via `Real.exp_le_half_pow 18` from `ExpBounds`)
+    and exact `= 1` shift failure — shifting `witRadixCinErrLaw` (carry-in error by `⌊q / 4⌋`)
+    for `tfheRadixAdd` and unit-limb `a 0` for `tfheRadixSub`, `tfheRadixLt`, `tfheRadixMul`,
+    `tfheRadixMax`, `tfheSignedAdd`, `tfheSignedLt`, and `tfheRadixDivMod` (covering both
+    `b_val ≠ 0` and totalized `b_val = 0`).
+11. **Parameter-guard regression witnesses (`section SoundnessGuardWitnesses`)**: exercises
+    `TreePFKSKey` divisibility (`B ∣ d`) with dead-zone-free `treeBlockPoly` / `treeLeafLUT`,
+    `treePBS_decode_correct`, and `treePBSFailureGame`; `lwePackPubFuncKS` (`p ≤ d`) and
+    `slotBasisPoly` / `lwePackSlotsPubFuncKS` (`IsPrimitiveRoot ζ (2 * 2 ^ m)` excluding
+    `t ∣ 2 ^ m`); and `pbsManyLUTLinCombDecodeErrorGame` (`[NeZero p]`) with `= 0` / `= 1`
+    active separation and `p = 1` / `w = 0` boundaries.
 -/
 
 set_option linter.privateModule false
@@ -1206,3 +1230,815 @@ private meta def runMaterializedSignedPBS (n ℓ shift : ℕ) : ℕ :=
   runMaterializedSignedPBS 8 4 0)
 
 end SignedPBS
+
+section RadixWitnesses
+
+private abbrev witDivQ : ℕ := 268435455
+
+private abbrev witDivBfd : ℕ := fullDomainPBSNoiseBound 1 12 1 28 1 1 1 28 1 1 28 1 1 28
+
+private def witDivS : Negacyclic ℤ 12 :=
+  Negacyclic.ofCoeffs fun i => if i.val ≤ 2 then 1 else 0
+
+private def witDivCBK : CircuitBootKey 1 12 witDivQ 28 28 :=
+  let S : Negacyclic (ZMod witDivQ) 12 := castPoly witDivS
+  let mk (out : Negacyclic (ZMod witDivQ) 12) : PrivFuncKSKey 12 12 witDivQ 28 :=
+    ⟨fun i => kskEncrypt 1 S (S.coeffs i • out) (fun _ => 2) (fun _ => 1),
+      kskEncrypt 1 S out (fun _ => 3) (fun _ => 1)⟩
+  ⟨fun i => rgswEncrypt 1 S (if (![true] : Fin 1 → Bool) i then 1 else 0) 1 3
+      (fun _ => 1) (fun _ => 1), mk (-S), mk 1⟩
+
+private def witDivKSK : LWEKeySwitchKey 12 1 witDivQ 28 :=
+  ⟨fun j r => ⟨![2], ![2] ⬝ᵥ binarySecret witDivQ ![true] +
+    (2 ^ (r.val * 1) : ZMod witDivQ) * (castPoly witDivS).coeffs j + 1⟩⟩
+
+private theorem witDiv_keys :
+    ValidFDPBSKeys (n := 1) (d := 12) (q := witDivQ) (ℓ_br := 28) (ℓ_ks := 28) (ℓ_pf := 28)
+      1 1 1 1 28 1 1 1 1 ![true] witDivCBK witDivKSK where
+  hq_odd := ⟨134217727, by decide⟩
+  hq_br := by decide
+  hq_ks := by decide
+  hq_pf := by decide
+  hq_out := by decide
+  hmargin := by decide
+  valid :=
+    ⟨witDivS, fun _ _ => 1, fun _ _ => 1, fun _ _ => 1, fun _ _ => 1, fun _ => 1, fun _ => 1,
+      fun _ _ => 1, fun r => by
+        simp only [witDivS, Negacyclic.coeffs_ofCoeffs]
+        split_ifs <;> decide,
+      ⟨fun _ => isRGSW_rgswEncrypt _ _ _ _ _ _ _,
+        ⟨fun _ => isKSK_kskEncrypt _ _ _ _ _, isKSK_kskEncrypt _ _ _ _ _⟩,
+        ⟨fun _ => isKSK_kskEncrypt _ _ _ _ _, isKSK_kskEncrypt _ _ _ _ _⟩⟩,
+      fun _ _ r => by simpa using Negacyclic.abs_one_coeffs_le (d := 12) r,
+      fun _ _ r => by simpa using Negacyclic.abs_one_coeffs_le (d := 12) r,
+      fun _ _ r => by simpa using Negacyclic.abs_one_coeffs_le (d := 12) r,
+      fun _ r => by simpa using Negacyclic.abs_one_coeffs_le (d := 12) r,
+      fun _ _ r => by simpa using Negacyclic.abs_one_coeffs_le (d := 12) r,
+      fun _ r => by simpa using Negacyclic.abs_one_coeffs_le (d := 12) r,
+      fun _ _ => by
+        simp only [witDivKSK, LWECiphertext.phase]
+        ring,
+      fun _ _ => by simp⟩
+
+private def witDivCt (a : Fin 1 → ZMod witDivQ) (e : ℤ) (v : ℕ) : LWECiphertext 1 witDivQ :=
+  ⟨a, a ⬝ᵥ binarySecret witDivQ ![true] + (((v * (witDivQ / 8) : ℕ) : ℤ) + e : ZMod witDivQ)⟩
+
+private theorem witDiv_enc (a : Fin 1 → ZMod witDivQ) (e : ℤ) (he : |e| ≤ 2)
+    (v : ℕ) (hv : v < 4) : EncryptsLimb 8 ![true] witDivBfd (witDivCt a e v) v :=
+  ⟨by omega, e, by
+    simp only [witDivCt, LWECiphertext.phase]
+    ring,
+    he.trans (by decide : (2 : ℤ) ≤ witDivBfd)⟩
+
+private theorem witDiv_ofDigits_two (x y : ℕ) :
+    Nat.ofDigits (2 ^ 2) (List.ofFn ![x, y]) = x + y * 4 := by
+  simp [Nat.ofDigits, mul_comm]
+
+-- W1a: `k = 2, w = 2` (`B = 4, 4 ∣ 12, Odd q = 2 ^ 28 - 1`), distinct nonzero masks `![1], ![2]`
+-- and non-cancelling errors `1, 2`: exact `13 / 3 = 4 rem 1` and `5 / 7 = 0 rem 5`.
+example :
+    let mkA (v : Fin 2 → ℕ) : Fin 2 → LWECiphertext 1 witDivQ := fun i => witDivCt ![1] 1 (v i)
+    let mkB (v : Fin 2 → ℕ) : Fin 2 → LWECiphertext 1 witDivQ := fun i => witDivCt ![2] 2 (v i)
+    let d1 := tfheRadixDivMod 2 1 1 1 1 28 witDivCBK witDivKSK (mkA ![1, 3]) (mkB ![3, 0])
+    let d2 := tfheRadixDivMod 2 1 1 1 1 28 witDivCBK witDivKSK (mkA ![1, 1]) (mkB ![3, 1])
+    (∃ q₁ r₁ : Fin 2 → ℕ, (∀ i, q₁ i < 4) ∧ (∀ i, r₁ i < 4) ∧
+      (∀ i, ZMod.modulusSwitch 8 ((d1.1.get i).phase (binarySecret witDivQ ![true])) =
+        (q₁ i : ZMod 8)) ∧
+      (∀ i, ZMod.modulusSwitch 8 ((d1.2.get i).phase (binarySecret witDivQ ![true])) =
+        (r₁ i : ZMod 8)) ∧
+      Nat.ofDigits 4 (List.ofFn q₁) = 4 ∧ Nat.ofDigits 4 (List.ofFn r₁) = 1 ∧
+      q₁ = ![0, 1] ∧ r₁ = ![1, 0]) ∧
+    (∃ q₂ r₂ : Fin 2 → ℕ, (∀ i, q₂ i < 4) ∧ (∀ i, r₂ i < 4) ∧
+      (∀ i, ZMod.modulusSwitch 8 ((d2.1.get i).phase (binarySecret witDivQ ![true])) =
+        (q₂ i : ZMod 8)) ∧
+      (∀ i, ZMod.modulusSwitch 8 ((d2.2.get i).phase (binarySecret witDivQ ![true])) =
+        (r₂ i : ZMod 8)) ∧
+      Nat.ofDigits 4 (List.ofFn q₂) = 0 ∧ Nat.ofDigits 4 (List.ofFn r₂) = 5) := by
+  obtain ⟨q₁, r₁, hq₁, hr₁, hqd₁, hrd₁, hd₁, -⟩ :=
+    tfheRadixDivMod_decode_correct (k := 2) 2 witDivBfd 1 1 1 1 28 1 1 1 1
+      (fun _ _ => by decide) ![true] witDivCBK witDivKSK (fun _ _ => witDiv_keys)
+      (fun _ _ => by decide) _ _ ![1, 3] ![3, 0] (by decide) (by decide)
+      (fun _ _ i => witDiv_enc ![1] 1 (by decide) _ (by fin_cases i <;> decide))
+      (fun _ _ i => witDiv_enc ![2] 2 (by decide) _ (by fin_cases i <;> decide))
+  obtain ⟨q₂, r₂, hq₂, hr₂, hqd₂, hrd₂, hd₂, -⟩ :=
+    tfheRadixDivMod_decode_correct (k := 2) 2 witDivBfd 1 1 1 1 28 1 1 1 1
+      (fun _ _ => by decide) ![true] witDivCBK witDivKSK (fun _ _ => witDiv_keys)
+      (fun _ _ => by decide) _ _ ![1, 1] ![3, 1] (by decide) (by decide)
+      (fun _ _ i => witDiv_enc ![1] 1 (by decide) _ (by fin_cases i <;> decide))
+      (fun _ _ i => witDiv_enc ![2] 2 (by decide) _ (by fin_cases i <;> decide))
+  rw [witDiv_ofDigits_two, witDiv_ofDigits_two] at hd₁ hd₂
+  obtain ⟨hq1_eq, hr1_eq⟩ := hd₁ (by decide)
+  obtain ⟨hq2_eq, hr2_eq⟩ := hd₂ (by decide)
+  exact ⟨⟨q₁, r₁, hq₁, hr₁, hqd₁, hrd₁, hq1_eq, hr1_eq,
+      Nat.ofDigits_ofFn_inj hq₁ (by decide) (hq1_eq.trans (by decide)),
+      Nat.ofDigits_ofFn_inj hr₁ (by decide) (hr1_eq.trans (by decide))⟩,
+    ⟨q₂, r₂, hq₂, hr₂, hqd₂, hrd₂, hq2_eq, hr2_eq⟩⟩
+
+-- W1b: Exact divisibility `12 / 4 = 3 rem 0` and totalized division by zero `13 / 0 = 15 rem 13`.
+example :
+    let mkA (v : Fin 2 → ℕ) : Fin 2 → LWECiphertext 1 witDivQ := fun i => witDivCt ![1] 1 (v i)
+    let mkB (v : Fin 2 → ℕ) : Fin 2 → LWECiphertext 1 witDivQ := fun i => witDivCt ![2] 2 (v i)
+    let d1 := tfheRadixDivMod 2 1 1 1 1 28 witDivCBK witDivKSK (mkA ![0, 3]) (mkB ![0, 1])
+    let d2 := tfheRadixDivMod 2 1 1 1 1 28 witDivCBK witDivKSK (mkA ![1, 3]) (mkB ![0, 0])
+    (∃ q₁ r₁ : Fin 2 → ℕ, (∀ i, q₁ i < 4) ∧ (∀ i, r₁ i < 4) ∧
+      (∀ i, ZMod.modulusSwitch 8 ((d1.1.get i).phase (binarySecret witDivQ ![true])) =
+        (q₁ i : ZMod 8)) ∧
+      (∀ i, ZMod.modulusSwitch 8 ((d1.2.get i).phase (binarySecret witDivQ ![true])) =
+        (r₁ i : ZMod 8)) ∧
+      Nat.ofDigits 4 (List.ofFn q₁) = 3 ∧ Nat.ofDigits 4 (List.ofFn r₁) = 0) ∧
+    (∃ q₂ r₂ : Fin 2 → ℕ, (∀ i, q₂ i < 4) ∧ (∀ i, r₂ i < 4) ∧
+      (∀ i, ZMod.modulusSwitch 8 ((d2.1.get i).phase (binarySecret witDivQ ![true])) =
+        (q₂ i : ZMod 8)) ∧
+      (∀ i, ZMod.modulusSwitch 8 ((d2.2.get i).phase (binarySecret witDivQ ![true])) =
+        (r₂ i : ZMod 8)) ∧
+      Nat.ofDigits 4 (List.ofFn q₂) = 15 ∧ Nat.ofDigits 4 (List.ofFn r₂) = 13) := by
+  obtain ⟨q₁, r₁, hq₁, hr₁, hqd₁, hrd₁, hd₁, -⟩ :=
+    tfheRadixDivMod_decode_correct (k := 2) 2 witDivBfd 1 1 1 1 28 1 1 1 1
+      (fun _ _ => by decide) ![true] witDivCBK witDivKSK (fun _ _ => witDiv_keys)
+      (fun _ _ => by decide) _ _ ![0, 3] ![0, 1] (by decide) (by decide)
+      (fun _ _ i => witDiv_enc ![1] 1 (by decide) _ (by fin_cases i <;> decide))
+      (fun _ _ i => witDiv_enc ![2] 2 (by decide) _ (by fin_cases i <;> decide))
+  obtain ⟨q₂, r₂, hq₂, hr₂, hqd₂, hrd₂, -, hz₂⟩ :=
+    tfheRadixDivMod_decode_correct (k := 2) 2 witDivBfd 1 1 1 1 28 1 1 1 1
+      (fun _ _ => by decide) ![true] witDivCBK witDivKSK (fun _ _ => witDiv_keys)
+      (fun _ _ => by decide) _ _ ![1, 3] ![0, 0] (by decide) (by decide)
+      (fun _ _ i => witDiv_enc ![1] 1 (by decide) _ (by fin_cases i <;> decide))
+      (fun _ _ i => witDiv_enc ![2] 2 (by decide) _ (by fin_cases i <;> decide))
+  rw [witDiv_ofDigits_two, witDiv_ofDigits_two] at hd₁ hz₂
+  obtain ⟨hq1_eq, hr1_eq⟩ := hd₁ (by decide)
+  obtain ⟨hq2_eq, hr2_eq⟩ := hz₂ (by decide)
+  exact ⟨⟨q₁, r₁, hq₁, hr₁, hqd₁, hrd₁, hq1_eq, hr1_eq⟩,
+    ⟨q₂, r₂, hq₂, hr₂, hqd₂, hrd₂, hq2_eq, hr2_eq⟩⟩
+
+end RadixWitnesses
+
+section RadixNoiseWitnesses
+
+open ProbabilityTheory Cslib.Crypto Cslib.Crypto.RLWE.CKKSAndTFHE Cslib.Probability
+open scoped NNReal
+
+private theorem abs_rademacherVal_le (b : Bool) : |rademacherVal b| ≤ (5 : ℤ) := by
+  cases b <;> decide
+
+private noncomputable def witRadixSInLaw : PMF (Fin 2 → Bool) :=
+  (PMF.uniformOfFintype Bool).map fun b => if b then ![true, false] else ![false, true]
+
+private noncomputable def witRadixSRLWELaw : PMF (Negacyclic ℤ 8) :=
+  (PMF.pi fun _ : Fin 8 => PMF.uniformOfFintype Bool).map fun ω =>
+    Negacyclic.ofCoeffs fun r => rademacherVal (ω r)
+
+private noncomputable def witRadixVecErrLaw : PMF (Fin 2 → ℤ) :=
+  (PMF.pi fun _ : Fin 2 => PMF.uniformOfFintype Bool).map fun ω i => rademacherVal (ω i)
+
+private noncomputable def witRadixCinErrLaw : PMF ℤ :=
+  (PMF.uniformOfFintype Bool).map rademacherVal
+
+private noncomputable def witRadixBKLaw :=
+  bkErrLawOfCoeff (n := 2) (d := 8) (ℓ := 31) rademacherVal (fun _ _ => PMF.uniformOfFintype Bool)
+
+private noncomputable def witRadixPFKSLaw :=
+  pfksErrLawOfCoeff (n := 8) (d := 8) (ℓ := 31) rademacherVal (fun _ => PMF.uniformOfFintype Bool)
+
+private noncomputable def witRadixKSKLaw : PMF (Fin 8 → Fin 31 → ℤ) :=
+  (PMF.pi fun _ : Fin 8 × Fin 31 => PMF.uniformOfFintype Bool).map fun ω j r =>
+    rademacherVal (ω (j, r))
+
+private theorem witRadix_supps :
+    (∀ s ∈ witRadixSInLaw.support, BitString.weight s ≤ 1) ∧
+    (∀ S ∈ witRadixSRLWELaw.support, ∀ r, |S.coeffs r| ≤ (1 : ℤ)) ∧
+    (∀ e ∈ witRadixVecErrLaw.support, ∀ i, |e i| ≤ (5 : ℤ)) ∧
+    (∀ e ∈ witRadixCinErrLaw.support, |e| ≤ (5 : ℤ)) ∧
+    (∀ err ∈ witRadixBKLaw.support,
+      ∀ i j r, |(err.1 i j).coeffs r| ≤ (5 : ℤ) ∧ |(err.2 i j).coeffs r| ≤ (5 : ℤ)) ∧
+    (∀ err ∈ witRadixPFKSLaw.support,
+      (∀ i j r, |(err.1 i j).coeffs r| ≤ (5 : ℤ)) ∧ ∀ j r, |(err.2 j).coeffs r| ≤ (5 : ℤ)) ∧
+    (∀ err ∈ witRadixKSKLaw.support, ∀ j r, |err j r| ≤ (5 : ℤ)) :=
+  ⟨fun _ h => by
+      obtain ⟨b, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp h
+      cases b <;> decide,
+   fun _ h r => by
+      obtain ⟨ω, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp h
+      change |rademacherVal (ω r)| ≤ (1 : ℤ)
+      cases ω r <;> decide,
+   fun _ h i => by
+      obtain ⟨ω, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp h
+      exact abs_rademacherVal_le (ω i),
+   fun _ h => by
+      obtain ⟨b, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp h
+      exact abs_rademacherVal_le b,
+   fun _ h _ _ _ => by
+      obtain ⟨ω, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp h
+      exact ⟨abs_rademacherVal_le _, abs_rademacherVal_le _⟩,
+   fun _ h => by
+      obtain ⟨ω, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp h
+      exact ⟨fun _ _ _ => abs_rademacherVal_le _, fun _ _ => abs_rademacherVal_le _⟩,
+   fun _ h _ _ => by
+      obtain ⟨ω, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp h
+      exact abs_rademacherVal_le _⟩
+
+private theorem witRadix_subgaussian_lt_one :
+    let t := Real.exp (-((5 + 1 : ℕ) : ℝ) ^ 2 / (2 * (1 : ℝ) ^ 2))
+    2 * Real.toNNReal ((2 : ℝ) * (2 * t)) +
+      Real.toNNReal ((2 * 2 * 31 * 8 : ℝ) * (2 * t)) +
+      Real.toNNReal (((8 + 1) * 31 * 8 : ℝ) * (2 * t)) +
+      Real.toNNReal (((8 + 1) * 31 * 8 : ℝ) * (2 * t)) +
+      Real.toNNReal ((8 * 31 : ℝ) * (2 * t)) < 1 := by
+  intro t
+  have hexp : t ≤ (1 / 2 : ℝ) ^ 18 := Real.exp_le_half_pow 18 (by norm_num)
+  rw [← NNReal.coe_lt_coe]
+  have ht : (0 : ℝ) ≤ t := (Real.exp_pos _).le
+  simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_one]
+  rw [Real.coe_toNNReal _ (by positivity : (0 : ℝ) ≤ (2 : ℝ) * (2 * t)),
+    Real.coe_toNNReal _ (by positivity : (0 : ℝ) ≤ (2 * 2 * 31 * 8 : ℝ) * (2 * t)),
+    Real.coe_toNNReal _ (by positivity : (0 : ℝ) ≤ ((8 + 1) * 31 * 8 : ℝ) * (2 * t)),
+    Real.coe_toNNReal _ (by positivity : (0 : ℝ) ≤ (8 * 31 : ℝ) * (2 * t))]
+  linarith [show (5708 : ℝ) * (2 * (1 / 2 : ℝ) ^ 18) < 1 by norm_num]
+
+private theorem witRadix_hsub :
+    HasSubgaussianMGF (fun x => (rademacherVal x : ℝ)) ((1 : ℝ≥0) ^ 2)
+      (PMF.uniformOfFintype Bool).toMeasure :=
+  Probability.PMF.hasSubgaussianMGF_fairBoolCoin
+
+private theorem witRadix_odd : Odd 2147483647 := ⟨1073741823, by decide⟩
+
+-- W1 (Add): `k = 2, B = 2, d = 8, n = 2, q = 2 ^ 31 - 1`, `a = 3, b = 3`, `< 1` & `= 1`.
+example :
+    let q := 2147483647
+    (tfheRadixAddDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        witRadixVecErrLaw witRadixVecErrLaw witRadixCinErrLaw witRadixBKLaw witRadixPFKSLaw
+        witRadixPFKSLaw witRadixKSKLaw ![1, 1] ![1, 1] 0).succProbability < 1 ∧
+    (tfheRadixAddDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        witRadixVecErrLaw witRadixVecErrLaw (witRadixCinErrLaw.map (· + ((q / 4 : ℕ) : ℤ)))
+        witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw witRadixKSKLaw
+        ![1, 1] ![1, 1] 0).succProbability = 1 := by
+  obtain ⟨hs, hS, hV, hC, hBK, hPF, hKS⟩ := witRadix_supps
+  have hlt := succProbability_tfheRadixAddDecodeErrorGame_le_of_subgaussian
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    2 5 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw rademacherVal
+    (fun _ => PMF.uniformOfFintype Bool) (fun _ => PMF.uniformOfFintype Bool) 1 witRadixCinErrLaw
+    rademacherVal (fun _ _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ _ => witRadix_hsub)
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub)
+    ![1, 1] ![1, 1] 0 (by decide) (by decide) (fun _ => by decide)
+    (fun _ => by decide) (fun _ => witRadix_odd) (fun _ => by decide) (fun _ => by decide)
+    (fun _ => by decide) (fun _ => by decide) (fun _ => by decide) (fun _ => by decide)
+    (fun h => absurd h (by decide)) 0 0 0
+    (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hs)
+    (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hS)
+    (ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hC)
+  have heq := succProbability_tfheRadixAddDecodeErrorGame_shift_eq_one
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    2 5 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw
+    witRadixVecErrLaw witRadixVecErrLaw witRadixCinErrLaw witRadixBKLaw witRadixPFKSLaw
+    witRadixPFKSLaw witRadixKSKLaw ![1, 1] ![1, 1] (by decide) (by decide)
+    (fun _ => by decide) (fun _ => witRadix_odd) (fun _ => by decide) (fun _ => by decide)
+    (fun _ => by decide) (fun _ => by decide) (fun _ => by decide) (fun _ => by decide)
+    (fun h => absurd h (by decide)) (fun _ => hs) (fun _ => hS) (fun _ => hV) (fun _ => hV)
+    hC (fun _ => hBK) (fun _ => hPF) (fun _ => hPF) (fun _ => hKS)
+  simp only [OfNat.ofNat_ne_zero, ↓reduceIte, zero_add] at hlt
+  exact ⟨hlt.trans_lt witRadix_subgaussian_lt_one, heq⟩
+
+-- W1 (Sub): `k = 2, B = 2, d = 8, n = 2, q = 2 ^ 31 - 1`, `a = 2, b = 1`, `< 1` & `= 1`.
+example :
+    let q := 2147483647
+    (tfheRadixSubDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw
+        witRadixKSKLaw ![0, 1] ![1, 0]).succProbability < 1 ∧
+    (tfheRadixSubDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        (witRadixVecErrLaw.map fun e => Function.update e 0 (e 0 + ((q / 4 : ℕ) : ℤ)))
+        witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw witRadixKSKLaw
+        ![0, 1] ![1, 0]).succProbability = 1 := by
+  obtain ⟨hs, hS, hV, -, hBK, hPF, hKS⟩ := witRadix_supps
+  have hlt := succProbability_tfheRadixSubDecodeErrorGame_le_of_subgaussian
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    2 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw rademacherVal
+    (fun _ => PMF.uniformOfFintype Bool) (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ _ => witRadix_hsub)
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub)
+    ![0, 1] ![1, 0] (fun h => absurd h (by decide)) (by decide) (by decide)
+    (fun _ => by decide) (fun _ => witRadix_odd) (fun _ => by decide) (fun _ => by decide)
+    (fun _ => by decide) (fun _ => by decide) (fun _ => by decide) (fun _ => by decide)
+    (fun h => absurd h (by decide)) 0 0
+    (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hs)
+    (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hS)
+  have heq := succProbability_tfheRadixSubDecodeErrorGame_shift_eq_one
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    (by decide) 2 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw
+    witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw
+    witRadixKSKLaw ![0, 1] ![1, 0] (by decide) (by decide) (by decide) (by decide)
+    witRadix_odd (by decide) (by decide) (by decide) (by decide) (by decide)
+    hs hS hV hV hBK hPF hPF hKS
+  simp only [OfNat.ofNat_ne_zero, ↓reduceIte, zero_add] at hlt
+  exact ⟨hlt.trans_lt witRadix_subgaussian_lt_one, heq⟩
+
+-- W1 (Lt): `k = 2, B = 2, d = 8, n = 2, q = 2 ^ 31 - 1`, `a = 2, b = 3`, `< 1` & `= 1`.
+example :
+    let q := 2147483647
+    (tfheRadixLtDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw
+        witRadixKSKLaw ![0, 1] ![1, 1]).succProbability < 1 ∧
+    (tfheRadixLtDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        (witRadixVecErrLaw.map fun e => Function.update e 0 (e 0 + ((q / 4 : ℕ) : ℤ)))
+        witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw witRadixKSKLaw
+        ![0, 1] ![1, 1]).succProbability = 1 := by
+  obtain ⟨hs, hS, hV, -, hBK, hPF, hKS⟩ := witRadix_supps
+  have hlt := succProbability_tfheRadixLtDecodeErrorGame_le_of_subgaussian
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    2 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw rademacherVal
+    (fun _ => PMF.uniformOfFintype Bool) (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ _ => witRadix_hsub)
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub)
+    ![0, 1] ![1, 1] (by decide) (by decide)
+    (fun _ => by decide) (fun _ => witRadix_odd) (fun _ => by decide) (fun _ => by decide)
+    (fun _ => by decide) (fun _ => by decide) (fun _ => by decide) (fun _ => by decide)
+    0 0 (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hs)
+    (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hS)
+  have heq := succProbability_tfheRadixLtDecodeErrorGame_shift_eq_one
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    (by decide) 2 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw
+    witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw
+    witRadixKSKLaw ![0, 1] ![1, 1] (by decide) (by decide) (by decide)
+    (by simp [Nat.ofDigits]) (by decide) witRadix_odd (by decide) (by decide)
+    (by decide) (by decide) (by decide) hs hS hV hV hBK hPF hPF hKS
+  simp only [OfNat.ofNat_ne_zero, ↓reduceIte, zero_add] at hlt
+  exact ⟨hlt.trans_lt witRadix_subgaussian_lt_one, heq⟩
+
+-- W1a (Mul): `k = 2, B = 2, d = 8, n = 2, q = 2 ^ 31 - 1`, `a = 2, b = 3`, `< 1` & `= 1`.
+example :
+    let q := 2147483647
+    (tfheRadixMulDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw
+        witRadixKSKLaw ![0, 1] ![1, 1]).succProbability < 1 ∧
+    (tfheRadixMulDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        (witRadixVecErrLaw.map fun e => Function.update e 0 (e 0 + ((q / 4 : ℕ) : ℤ)))
+        witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw witRadixKSKLaw
+        ![0, 1] ![1, 1]).succProbability = 1 := by
+  obtain ⟨hs, hS, hV, -, hBK, hPF, hKS⟩ := witRadix_supps
+  have hlt := succProbability_tfheRadixMulDecodeErrorGame_le_of_subgaussian
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    2 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw rademacherVal
+    (fun _ => PMF.uniformOfFintype Bool) (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ _ => witRadix_hsub)
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub)
+    ![0, 1] ![1, 1] (by decide) (by decide) (fun _ => by decide) (fun _ => witRadix_odd)
+    (fun _ => by decide) (fun _ => by decide) (fun _ => by decide) (fun _ => by decide)
+    (fun _ h => absurd h (by decide)) (fun _ => by decide) 0 0
+    (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hs)
+    (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hS)
+  have heq := succProbability_tfheRadixMulDecodeErrorGame_shift_eq_one
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    (by decide) 2 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw
+    witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw witRadixKSKLaw
+    ![0, 1] ![1, 1] (by decide) (by decide) (by decide) ⟨0, by decide⟩ (by decide) witRadix_odd
+    (by decide) (by decide) (by decide) (by decide) (by decide) hs hS hV hV hBK hPF hPF hKS
+  simp only [OfNat.ofNat_ne_zero, ↓reduceIte, zero_add] at hlt
+  exact ⟨hlt.trans_lt witRadix_subgaussian_lt_one, heq⟩
+
+-- W1b (Max): `k = 2, B = 2, d = 8, n = 2, q = 2 ^ 31 - 1`, `a = 2, b = 1`, `< 1` & `= 1`.
+example :
+    let q := 2147483647
+    (tfheRadixMaxDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw
+        witRadixKSKLaw ![0, 1] ![1, 0]).succProbability < 1 ∧
+    (tfheRadixMaxDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        (witRadixVecErrLaw.map fun e => Function.update e 0 (e 0 + ((q / 4 : ℕ) : ℤ)))
+        witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw witRadixKSKLaw
+        ![0, 1] ![1, 0]).succProbability = 1 := by
+  obtain ⟨hs, hS, hV, -, hBK, hPF, hKS⟩ := witRadix_supps
+  have hlt := succProbability_tfheRadixMaxDecodeErrorGame_le_of_subgaussian
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    2 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw rademacherVal
+    (fun _ => PMF.uniformOfFintype Bool) (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ _ => witRadix_hsub)
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub)
+    ![0, 1] ![1, 0] (by decide) (by decide) (fun _ => by decide) (fun _ => witRadix_odd)
+    (fun _ => by decide) (fun _ => by decide) (fun _ => by decide) (fun _ => by decide)
+    (fun _ h => absurd h (by decide)) (fun _ => by decide) 0 0
+    (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hs)
+    (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hS)
+  have heq := succProbability_tfheRadixMaxDecodeErrorGame_shift_eq_one
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    (by decide) 2 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw
+    witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw witRadixKSKLaw
+    ![0, 1] ![1, 0] (by decide) (by decide) (by decide) (by simp [Nat.ofDigits])
+    (by decide) witRadix_odd (by decide) (by decide) (by decide) (by decide) (by decide)
+    hs hS hV hV hBK hPF hPF hKS
+  simp only [OfNat.ofNat_ne_zero, ↓reduceIte, zero_add] at hlt
+  exact ⟨hlt.trans_lt witRadix_subgaussian_lt_one, heq⟩
+
+-- W1c (SignedAdd): `k = 2, B = 2, d = 8, n = 2, q = 2 ^ 31 - 1`, `a = 0, b = 1`, `< 1` & `= 1`.
+example :
+    let q := 2147483647
+    (tfheSignedAddDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw
+        witRadixKSKLaw ![0, 0] ![1, 0]).succProbability < 1 ∧
+    (tfheSignedAddDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        (witRadixVecErrLaw.map fun e => Function.update e 0 (e 0 + ((q / 4 : ℕ) : ℤ)))
+        witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw witRadixKSKLaw
+        ![0, 0] ![1, 0]).succProbability = 1 := by
+  obtain ⟨hs, hS, hV, -, hBK, hPF, hKS⟩ := witRadix_supps
+  have hlt := succProbability_tfheSignedAddDecodeErrorGame_le_of_subgaussian
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    2 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw rademacherVal
+    (fun _ => PMF.uniformOfFintype Bool) (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ _ => witRadix_hsub)
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub)
+    ![0, 0] ![1, 0] (by decide) (by decide) (fun _ => by decide) (fun _ => by decide)
+    (fun _ => witRadix_odd) (fun _ => by decide) (fun _ => by decide) (fun _ => by decide)
+    (fun _ => by decide) (fun _ => by decide) 0 0
+    (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hs)
+    (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hS)
+  have heq := succProbability_tfheSignedAddDecodeErrorGame_shift_eq_one
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    (by decide) 2 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw
+    witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw witRadixKSKLaw
+    ![0, 0] ![1, 0] (by decide) (by decide) (by decide) (by decide) (by decide) witRadix_odd
+    (by decide) (by decide) (by decide) (by decide) (by decide) hs hS hV hV hBK hPF hPF hKS
+  simp only [OfNat.ofNat_ne_zero, ↓reduceIte, zero_add] at hlt
+  exact ⟨hlt.trans_lt witRadix_subgaussian_lt_one, heq⟩
+
+-- W1d (SignedLt): `k = 2, B = 2, d = 8, n = 2, q = 2 ^ 31 - 1`, `a = 0, b = 1`, `< 1` & `= 1`.
+example :
+    let q := 2147483647
+    (tfheSignedLtDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw
+        witRadixKSKLaw ![0, 0] ![1, 0]).succProbability < 1 ∧
+    (tfheSignedLtDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        (witRadixVecErrLaw.map fun e => Function.update e 0 (e 0 + ((q / 4 : ℕ) : ℤ)))
+        witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw witRadixKSKLaw
+        ![0, 0] ![1, 0]).succProbability = 1 := by
+  obtain ⟨hs, hS, hV, -, hBK, hPF, hKS⟩ := witRadix_supps
+  have hlt := succProbability_tfheSignedLtDecodeErrorGame_le_of_subgaussian
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    2 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw rademacherVal
+    (fun _ => PMF.uniformOfFintype Bool) (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ _ => witRadix_hsub)
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub)
+    ![0, 0] ![1, 0] (by decide) (by decide) (fun _ => by decide) (fun _ => by decide)
+    (fun _ => witRadix_odd) (fun _ => by decide) (fun _ => by decide) (fun _ => by decide)
+    (fun _ => by decide) (fun _ => by decide) 0 0
+    (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hs)
+    (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hS)
+  let a0 : Fin 2 → ℕ := ![0, 0]
+  let b0 : Fin 2 → ℕ := ![1, 0]
+  have hup : Function.update a0 ⟨0, Nat.pos_of_ne_zero (by decide : (2 : ℕ) ≠ 0)⟩
+      (a0 ⟨0, Nat.pos_of_ne_zero (by decide : (2 : ℕ) ≠ 0)⟩ + 1) = b0 := by
+    funext i
+    match i with
+    | ⟨0, _⟩ => rfl
+    | ⟨1, _⟩ => rfl
+  have hflip : decide (signedOfDigits 2 a0 < signedOfDigits 2 b0) ≠
+      decide (signedOfDigits 2 (Function.update a0 ⟨0, Nat.pos_of_ne_zero (by decide : (2 : ℕ) ≠ 0)⟩
+          (a0 ⟨0, Nat.pos_of_ne_zero (by decide : (2 : ℕ) ≠ 0)⟩ + 1)) < signedOfDigits 2 b0) := by
+    rw [hup]
+    simp [a0, b0, signedOfDigits, Nat.ofDigits]
+  have heq := succProbability_tfheSignedLtDecodeErrorGame_shift_eq_one
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    (by decide) 2 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw
+    witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw witRadixKSKLaw
+    a0 b0 (by decide) (by decide) (by decide) hflip (by decide) (by decide) witRadix_odd
+    (by decide) (by decide) (by decide) (by decide) (by decide) hs hS hV hV hBK hPF hPF hKS
+  simp only [OfNat.ofNat_ne_zero, ↓reduceIte, zero_add] at hlt
+  exact ⟨hlt.trans_lt witRadix_subgaussian_lt_one, heq⟩
+
+-- W1e (DivMod, `b_val ≠ 0` and totalized `b_val = 0`): `w = 1, k = 2, d = 8, n = 2`,
+-- `q = 2 ^ 31 - 1`, `a = 2`, `b ∈ {1, 0}`, `< 1` sub-Gaussian tail & exact `= 1` shift failure.
+private theorem witRadix_divMod (b : Fin 2 → ℕ) (hb : ∀ i, b i < 2) :
+    let q := 2147483647
+    (tfheRadixDivModDecodeErrorGame q 1 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw
+        witRadixKSKLaw ![0, 1] b).succProbability < 1 ∧
+    (tfheRadixDivModDecodeErrorGame q 1 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        (witRadixVecErrLaw.map fun e => Function.update e 0 (e 0 + ((q / 4 : ℕ) : ℤ)))
+        witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw witRadixKSKLaw
+        ![0, 1] b).succProbability = 1 := by
+  obtain ⟨hs, hS, hV, -, hBK, hPF, hKS⟩ := witRadix_supps
+  have hlt := succProbability_tfheRadixDivModDecodeErrorGame_le_of_subgaussian
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    1 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw rademacherVal
+    (fun _ => PMF.uniformOfFintype Bool) (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    (fun _ _ _ => witRadix_hsub) (fun _ _ _ => witRadix_hsub) (fun _ _ _ _ => witRadix_hsub)
+    (fun _ _ _ => witRadix_hsub) (fun _ _ _ => witRadix_hsub) (fun _ _ _ => witRadix_hsub)
+    ![0, 1] b (fun _ => by decide) (fun _ => hb) (fun _ _ => by decide)
+    (fun _ _ => witRadix_odd) (fun _ _ => by decide) (fun _ _ => by decide)
+    (fun _ _ => by decide) (fun _ _ => by decide) (fun _ _ => by decide) 0 0
+    (fun _ _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hs)
+    (fun _ _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hS)
+  have heq := succProbability_tfheRadixDivModDecodeErrorGame_shift_eq_one
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    (by decide) 1 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw
+    witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw witRadixKSKLaw
+    ![0, 1] b (by decide) hb (by decide) (by decide) witRadix_odd
+    (by decide) (by decide) (by decide) (by decide) (by decide) hs hS hV hV hBK hPF hPF hKS
+  simp only [OfNat.ofNat_ne_zero, one_ne_zero, or_self, ↓reduceIte, zero_add] at hlt
+  exact ⟨hlt.trans_lt witRadix_subgaussian_lt_one, heq⟩
+
+example := witRadix_divMod ![1, 0] (by decide)
+example := witRadix_divMod ![0, 0] (by decide)
+
+end RadixNoiseWitnesses
+
+/-! ### 11. Parameter-Guard Regression Witnesses (`TreePBS`, `PublicFuncKS`, `PBSmanyLUTNoise`) -/
+
+section SoundnessGuardWitnesses
+
+open scoped NNReal
+
+-- TreePBS: dead-zone-free partition of unity at `B = 4 ∣ d = 8`, nonzero `treeLeafLUT` across
+-- `[0, 2 * d)`, and type-level exclusion of `B > d` (`4 ∤ 2`) and non-divisible `B < d` (`5 ∤ 8`).
+example :
+    (∀ r : Fin 8, (∑ j : Fin 4, (treeBlockPoly 4 8 64 (by decide) j).coeffs r) = 1) ∧
+    (∀ x : ZMod (2 * 8),
+      treeLeafLUT 4 8 (by decide) (fun j : Fin 4 => ((j.val + 1 : ℕ) : ZMod 64)) x ≠ 0) ∧
+    IsEmpty (TreePFKSKey 1 2 64 3 4) ∧
+    IsEmpty (TreePFKSKey 1 8 64 3 5) := by
+  refine ⟨fun r => ?_, fun x => ?_, ⟨fun k => absurd k.dvd (by decide)⟩,
+    ⟨fun k => absurd k.dvd (by decide)⟩⟩
+  · fin_cases r <;> decide
+  · fin_cases x <;> decide
+
+-- TreePBS / TreePBSNoise: external `k = 1, B = 2 ∣ d = 8` decoding and PBS count via `TreePFKSKey`,
+-- plus `k = 0, B = 1 ∣ d = 8` boundary witness for `treePBSFailureGame`.
+example (sRLWE₀ : PMF (Negacyclic (ZMod 16) 8)) :
+    let bk1 : Fin 0 → RGSWCiphertext 8 (2 ^ 16) 0 := Fin.elim0
+    let ksk1 : LWEKeySwitchKey 8 0 (2 ^ 16) 0 := ⟨fun _ => Fin.elim0⟩
+    let pfks1 : TreePFKSKey 0 8 (2 ^ 16) 0 2 := ⟨by decide, fun _ => ⟨Fin.elim0, ⟨Fin.elim0⟩⟩⟩
+    let tbl1 : (Fin 1 → Fin 2) → ZMod (2 ^ 16) := fun x =>
+      if x 0 = 0 then ((1 * (2 ^ 16 / 4) : ℕ) : ZMod (2 ^ 16))
+      else ((3 * (2 ^ 16 / 4) : ℕ) : ZMod (2 ^ 16))
+    let dig1 : Fin 1 → LWECiphertext 0 (2 ^ 16) := fun _ =>
+      ⟨Fin.elim0, ((6 * (2 ^ 16 / 16) : ℕ) : ZMod (2 ^ 16))⟩
+    (treePBSWithCount 0 0 0 bk1 ksk1 pfks1 dig1 tbl1).2 = 1 ∧
+    ZMod.modulusSwitch 4
+      ((treePBS 0 0 0 bk1 ksk1 pfks1 dig1 tbl1).phase (binarySecret (2 ^ 16) Fin.elim0)) =
+        (3 : ZMod 4) ∧
+    (treePBSFailureGame (n := 0) (d := 8) (ℓ_br := 0) (ℓ_ks := 0) (ℓ_pf := 0) (B := 1) (k := 0)
+      (p := 4) (by decide) 16 0 0 0 (PMF.pure Fin.elim0) sRLWE₀ Fin.elim0
+      (PMF.pure (Fin.elim0, Fin.elim0)) (PMF.pure fun _ => Fin.elim0)
+      (fun _ => PMF.pure (Fin.elim0, Fin.elim0)) Fin.elim0
+      (fun _ => ((3 * (16 / 4) : ℕ) : ZMod 16)) (3 : ZMod 4)).succProbability = 0 := by
+  intro bk1 ksk1 pfks1 tbl1 dig1
+  have hval6 : (6 : ZMod (2 * 8)).val = 6 := by decide
+  have hval3 : (3 : ZMod 4).val = 3 := by decide
+  have hflat1 : ∀ i : Fin 1, ∀ δ : ℤ,
+      |(δ : ℚ)| ≤ 0 + (1 + (BitString.weight (Fin.elim0 : Fin 0 → Bool) : ℚ)) / 2 →
+      ((![1] : Fin 1 → Fin 2) i).val * (8 / 2) ≤ ((6 : ZMod (2 * 8)) + (δ : ZMod (2 * 8))).val ∧
+        ((6 : ZMod (2 * 8)) + (δ : ZMod (2 * 8))).val <
+          (((![1] : Fin 1 → Fin 2) i).val + 1) * (8 / 2) := by
+    intro i δ hδ
+    have hi : (![1] : Fin 1 → Fin 2) i = 1 := by
+      fin_cases i
+      rfl
+    rw [hi]
+    have hδ0 : δ = 0 := by
+      have habs : |(δ : ℚ)| ≤ 1 / 2 := by
+        simpa [show BitString.weight (Fin.elim0 : Fin 0 → Bool) = 0 by decide] using hδ
+      have ⟨hl, hr⟩ := abs_le.mp habs
+      have h1 : (-1 : ℤ) < δ := by exact_mod_cast (by linarith : (-1 : ℚ) < δ)
+      have h2 : δ < 1 := by exact_mod_cast (by linarith : (δ : ℚ) < 1)
+      omega
+    subst hδ0
+    decide
+  have hdec1 := treePBS_decode_correct (p := 4) 0 0 0 0 0 0
+    (fun _ hn => (hn rfl).elim) (fun _ h => h.elim (fun hn => (hn rfl).elim) (by omega))
+    (fun h2 => by omega) (1 : Negacyclic (ZMod (2 ^ 16)) 8) Fin.elim0 bk1 Fin.elim0 Fin.elim0
+    (fun _ i => Fin.elim0 i) (fun _ i => Fin.elim0 i) (fun _ i => Fin.elim0 i)
+    ksk1 (fun _ r => Fin.elim0 r) (fun _ h => h.elim (fun hn => (hn rfl).elim) (by omega))
+    (fun _ h => h.elim (fun hn => (hn rfl).elim) (by omega))
+    pfks1 (fun _ i => Fin.elim0 i) (fun _ r => Fin.elim0 r)
+    (fun h2 => by omega) (fun h2 => by omega) (fun h2 => by omega)
+    dig1 tbl1 ![1] (fun _ => (6 : ZMod (2 * 8))) (fun _ => (6 * (2 ^ 16 / 16) : ℕ)) (fun _ => 0)
+    (3 : ZMod 4) (fun _ => by simp [dig1, LWECiphertext.phase])
+    (fun _ => by
+      simp only [hval6]
+      norm_num) hflat1 (by simp [tbl1, hval3])
+    (by
+      simp only [treePBSNoiseBound, pbsNoiseBound]
+      norm_num)
+  have hgame0 := succProbability_treePBSFailureGame_le
+    (n := 0) (d := 8) (q := 16) (ℓ_br := 0) (ℓ_ks := 0) (ℓ_pf := 0) (B := 1) (k := 0) (p := 4)
+    (by decide) 0 0 0 0 0 0 0 Fin.elim0 (PMF.pure Fin.elim0) sRLWE₀ Fin.elim0
+    (PMF.pure (Fin.elim0, Fin.elim0)) (PMF.pure fun _ => Fin.elim0)
+    (fun _ => PMF.pure (Fin.elim0, Fin.elim0))
+    (fun h => (h rfl).elim) (fun h => (h rfl).elim) (fun h => by omega)
+    Fin.elim0 (fun _ => ((3 * (16 / 4) : ℕ) : ZMod 16)) Fin.elim0 Fin.elim0 Fin.elim0 (3 : ZMod 4)
+    (fun i => i.elim0) (fun i => i.elim0) (by simp [hval3]) (by simp [treePBSNoiseBound])
+    0 Fin.elim0 0 0 (fun _ => 0)
+    (fun h => (h rfl).elim) (fun i => i.elim0) (fun h => (h rfl).elim)
+    (fun h => (h rfl).elim) (fun _ h => by omega)
+  have hcnt : (treePBSWithCount 0 0 0 bk1 ksk1 pfks1 dig1 tbl1).2 = 1 := by
+    rw [treePBSWithCount_snd]
+    decide
+  exact ⟨hcnt, hdec1, le_antisymm (by simpa using hgame0) zero_le⟩
+
+-- PublicFuncKS / PublicFuncKSNoise: full-capacity `p = d = 4` non-wrapping horizontal packing,
+-- `p = 0` game boundary, non-vanishing `slotBasisPoly` at `m = 2, t = 17, ζ = 2`, active
+-- `lwePackSlotsPubFuncKSFailureGame` at `m = 1, t = 5`, and universal exclusion of `t ∣ 2 ^ m`.
+example :
+    (∀ (m t : ℕ) [Fact t.Prime] (ζ : ZMod t), IsPrimitiveRoot ζ (2 * 2 ^ m) → ¬ (t ∣ 2 ^ m)) ∧
+    (letI : Fact (Nat.Prime 17) := ⟨by decide⟩
+      let hprim : IsPrimitiveRoot (2 : ZMod 17) (2 * 2 ^ 2) :=
+        negacyclicCRT_isPrimitiveRoot_of_pow_eq_neg_one (by decide) rfl
+      ∀ (row : Fin 2) (col : Fin (2 ^ 2 / 2)),
+        slotBasisPoly (m := 2) (t := 17) (by decide) 2 hprim row col ≠ 0) ∧
+    (let s_in : Fin 1 → ZMod 65 := ![3]
+      let S : Negacyclic (ZMod 65) 4 := Negacyclic.ofCoeffs ![1, 2, -1, 0]
+      let pksk : PubFuncKSKey 1 4 65 2 := pubFuncKSKeyEncrypt 4 S s_in (fun _ _ => 0) (fun _ _ => 0)
+      let μ : Fin 4 → ZMod 5 := ![1, 2, 3, 4]
+      let cts : Fin 4 → LWECiphertext 1 65 := fun k =>
+        lweEncrypt s_in ![((k.val + 1 : ℕ) : ZMod 65)]
+          ((((65 / 5 : ℕ) : ℤ) * ((μ k).val : ℤ) : ℤ) : ZMod 65)
+      (∀ r : Fin 4,
+        ZMod.modulusSwitch 5 (((lwePackPubFuncKS le_rfl 4 pksk cts).phase S).coeffs r) = μ r) ∧
+      (lwePackPubFuncKSFailureGame (n := 1) (d := 4) (q := 65) (ℓ := 2) (p := 0) (p_msg := 5)
+        (Nat.zero_le 4) 4 (PMF.pure s_in) (PMF.pure S) (PMF.pure 0) (PMF.pure 0)
+        Fin.elim0).succProbability = 0) ∧
+    (letI : Fact (Nat.Prime 5) := ⟨by decide⟩
+      let hprim : IsPrimitiveRoot (2 : ZMod 5) (2 * 2 ^ 1) :=
+        negacyclicCRT_isPrimitiveRoot_of_pow_eq_neg_one (by decide) rfl
+      (lwePackSlotsPubFuncKSFailureGame (m := 1) (n := 0) (t := 5) (q := 80) (ℓ := 0)
+        (by decide) (2 : ZMod 5) hprim 0 (PMF.pure Fin.elim0) (PMF.pure 1) (PMF.pure 0)
+        (PMF.pure 0) (fun r c => ((r.val + c.val + 1 : ℕ) : ZMod 5))).succProbability = 0) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro m t _ ζ hprim hdvd
+    have h2 : t = 2 := (Nat.prime_dvd_prime_iff_eq (Fact.out (p := t.Prime)) Nat.prime_two).mp
+      (Nat.Prime.dvd_of_dvd_pow (Fact.out (p := t.Prime)) hdvd)
+    subst h2
+    have hpos : 0 < 2 * 2 ^ m := Nat.mul_pos two_pos (pow_pos two_pos m)
+    have hlt : ζ.val < 2 := ZMod.val_lt ζ
+    have hζ : ζ = 0 ∨ ζ = 1 := by
+      rcases (by omega : ζ.val = 0 ∨ ζ.val = 1) with h | h
+      · exact Or.inl (ZMod.val_injective 2 h)
+      · exact Or.inr (ZMod.val_injective 2 h)
+    rcases hζ with rfl | rfl
+    · have h1 := hprim.pow_eq_one
+      rw [zero_pow hpos.ne'] at h1
+      exact zero_ne_one h1
+    · have hd := hprim.dvd_of_pow_eq_one 1 (pow_one 1)
+      have hge : 2 ≤ 2 * 2 ^ m := Nat.le_mul_of_pos_right 2 (pow_pos two_pos m)
+      exact absurd (Nat.le_of_dvd one_pos hd) (by omega)
+  · intro hprim row col h0
+    let : Fact (Nat.Prime 17) := ⟨by decide⟩
+    have h1 := congrArg (SlotBatching.batchEquiv (m := 2) (by decide) (2 : ZMod 17) hprim ∘
+        castPoly (q := 17)) h0
+    simp only [Function.comp_apply, map_zero, slotBasisPoly, materializePoly_eq,
+      castPoly_centerLiftPoly, RingEquiv.apply_symm_apply] at h1
+    have hval := congrFun (congrFun h1 row) col
+    simp at hval
+  · refine ⟨fun r => ?_, ?_⟩
+    · refine (lwePackPubFuncKS_decode_correct (ℓ := 2) (B_ks := 0) (B_in := 0) (t := 5) 4 le_rfl
+        (fun _ _ => by decide) (Negacyclic.ofCoeffs ![1, 2, -1, 0]) ![3]
+        (pubFuncKSKeyEncrypt (ℓ := 2) 4 (Negacyclic.ofCoeffs ![1, 2, -1, 0]) ![3]
+          (fun _ _ => 0) (fun _ _ => 0))
+        (fun _ _ => 0)
+        (fun _ _ => isPubFuncKSK_pubFuncKSKeyEncrypt 4 _ _ _ _)
+        (fun _ _ _ _ _ => by simp)
+        _ ![1, 2, 3, 4] (fun _ => 0)
+        (fun k => by simp [LWECiphertext.phase, lweEncrypt])
+        (fun _ => by simp) (by decide) r).trans ?_
+      simp
+    · have h0 := succProbability_lwePackPubFuncKSFailureGame_le
+        (n := 1) (d := 4) (q := 65) (ℓ := 2) (p := 0) (p_msg := 5) (B_ks := 0) (B_in := 0)
+        4 (Nat.zero_le 4) (fun h => (h rfl).elim) (PMF.pure ![3])
+        (PMF.pure (Negacyclic.ofCoeffs ![1, 2, -1, 0])) (PMF.pure 0) (PMF.pure 0) Fin.elim0
+        (fun h => (h rfl).elim) 0 0 (fun h => (h rfl).elim) (fun h => (h rfl).elim)
+      exact le_antisymm (by simpa using h0) zero_le
+  · let : Fact (Nat.Prime 5) := ⟨by decide⟩
+    have hprim : IsPrimitiveRoot (2 : ZMod 5) (2 * 2 ^ 1) :=
+      negacyclicCRT_isPrimitiveRoot_of_pow_eq_neg_one (by decide) rfl
+    have h0 := succProbability_lwePackSlotsPubFuncKSFailureGame_le
+      (m := 1) (n := 0) (t := 5) (q := 80) (ℓ := 0) (B_ks := 0) (B_in := 0)
+      (by decide) (2 : ZMod 5) hprim (by decide) 0 (fun h => (h rfl).elim)
+      (PMF.pure Fin.elim0) (PMF.pure 1) (PMF.pure 0) (PMF.pure 0)
+      (fun r c => ((r.val + c.val + 1 : ℕ) : ZMod 5)) (by decide) 0 0
+      (fun h => (h rfl).elim) (by simp)
+    exact le_antisymm (by simpa using h0) zero_le
+
+-- PBSmanyLUTNoise: active `p = 4` `= 0` / `= 1` linear-combination separation at
+-- `d = 4, κ = 2, n = 0, q = 2 ^ 16` exercising the `[NeZero p]` guard externally.
+example (sRLWE₀ : PMF (Negacyclic (ZMod (2 ^ 16)) 4)) :
+    let fs : Fin 2 → ZMod (2 * (4 / 2)) → ZMod (2 ^ 16) :=
+      fun _ x => ((if x.val < 2 then (1 : ℤ) else -1) : ZMod (2 ^ 16)) *
+        ((2 ^ 16 / 4 : ℕ) : ZMod (2 ^ 16))
+    let w : Fin 2 → ℤ := ![1, 2]
+    let bk₀ : PMF ((Fin 0 → Fin 0 → Negacyclic ℤ 4) × (Fin 0 → Fin 0 → Negacyclic ℤ 4)) :=
+      PMF.pure (Fin.elim0, Fin.elim0)
+    let ksk₀ : PMF (Fin 4 → Fin 0 → ℤ) := PMF.pure fun _ => Fin.elim0
+    (pbsManyLUTLinCombDecodeErrorGame 0 0 (PMF.pure Fin.elim0) sRLWE₀ (PMF.pure 0) bk₀ ksk₀
+      fs w 3 (1 : ZMod 4)).succProbability = 0 ∧
+    (pbsManyLUTLinCombDecodeErrorGame 0 0 (PMF.pure Fin.elim0) sRLWE₀
+      ((PMF.pure 0).map (· + ((2 ^ 16 / 2 : ℕ) : ℤ))) bk₀ ksk₀
+      fs w 3 (1 : ZMod 4)).succProbability = 1 := by
+  intro fs w bk₀ ksk₀
+  have hneg : ∀ r : Fin 2, IsNegacyclicLUT (4 / 2) (2 ^ 16) (fs r) := fun _ x => by
+    fin_cases x <;> decide
+  have hflat : ∀ r : Fin 2, ∀ δ : ℤ,
+      |(δ : ℚ)| ≤ 2 * ((4 / 2 : ℕ) : ℚ) / (2 ^ 16 : ℕ) * (0 : ℕ) +
+          ((3 : ZMod (2 * (4 / 2))).val : ℚ) * (((2 ^ 16 : ℕ) % (2 * (4 / 2)) : ℕ) : ℚ) /
+            (2 ^ 16 : ℕ) + (1 + (0 : ℕ)) / 2 →
+      fs r ((3 : ZMod (2 * (4 / 2))) + (δ : ZMod (2 * (4 / 2)))) = fs r 3 := by
+    intro _ δ hδ
+    have ⟨hlo, hhi⟩ := abs_le.mp hδ
+    norm_num at hlo hhi
+    have h1 : (-1 : ℤ) < δ := by exact_mod_cast (by linarith : (-1 : ℚ) < δ)
+    have h2 : δ < 1 := by exact_mod_cast (by linarith : (δ : ℚ) < 1)
+    have h0 : δ = 0 := by omega
+    rw [h0]
+    simp
+  have h0 := succProbability_pbsManyLUTLinCombDecodeErrorGame_le
+    (d := 4) (q := 2 ^ 16) (ℓ := 0) (ℓ_ks := 0) (n := 0) (κ := 2) (p := 4)
+    0 0 0 0 0 0 (PMF.pure Fin.elim0) sRLWE₀ (PMF.pure 0) bk₀ ksk₀ fs w ![-1, -1] 3 (1 : ZMod 4)
+    0 0 0 0 (fun _ _ => by decide) (fun _ _ h => (h rfl).elim) (fun _ _ h => (h rfl).elim)
+    (fun _ r _ => hneg r) (fun _ r _ => hflat r)
+    (fun _ => ⟨fun r _ => by fin_cases r <;> decide, by decide, by decide⟩)
+    (fun _ _ => by decide)
+    (fun _ _ => by
+      rw [PMF.toOuterMeasure_pure_apply]
+      simp [show BitString.weight (Fin.elim0 : Fin 0 → Bool) = 0 by decide])
+    (fun _ _ => by simp)
+    (fun _ _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp fun _ _ i => i.elim0)
+    (fun _ _ h => (h rfl).elim)
+  have h1 := succProbability_pbsManyLUTLinCombDecodeErrorGame_shift_eq_one
+    (d := 4) (q := 2 ^ 16) (ℓ := 0) (ℓ_ks := 0) (n := 0) (κ := 2) (p := 4)
+    0 0 0 0 0 0 (PMF.pure Fin.elim0) sRLWE₀ (PMF.pure 0) bk₀ ksk₀
+    (by decide) (by decide) (fun h => (h rfl).elim) (fun h => (h rfl).elim)
+    (fun _ h => by
+      simp only [PMF.mem_support_pure_iff] at h
+      subst h
+      decide)
+    (fun _ h => by
+      simp only [PMF.mem_support_pure_iff] at h
+      subst h
+      simp)
+    (fun _ _ i => i.elim0) (fun h => (h rfl).elim)
+    fs w ![-1, -1] (fun r _ => hneg r) 3 (1 : ZMod 4)
+    (fun r _ => by fin_cases r <;> decide) (by decide) (by decide)
+    (fun r _ δ hδ => hflat r δ (by
+      have hqmod : ((2 ^ 16 : ℕ) % 2 : ℕ) = 0 := by decide
+      simpa [hqmod] using hδ))
+    (by decide)
+  exact ⟨le_antisymm (by simpa using h0) zero_le, h1⟩
+
+-- PBSmanyLUTNoise: `[NeZero p]` excludes `p = 0`, plus `p = 1` and `w = 0` boundary games.
+example (sRLWE₀ : PMF (Negacyclic (ZMod (2 ^ 16)) 4)) :
+    let fs : Fin 2 → ZMod (2 * (4 / 2)) → ZMod (2 ^ 16) := fun _ _ => 7
+    let bk₀ : PMF ((Fin 0 → Fin 0 → Negacyclic ℤ 4) × (Fin 0 → Fin 0 → Negacyclic ℤ 4)) :=
+      PMF.pure (Fin.elim0, Fin.elim0)
+    let ksk₀ : PMF (Fin 4 → Fin 0 → ℤ) := PMF.pure fun _ => Fin.elim0
+    IsEmpty (NeZero 0) ∧
+    (pbsManyLUTLinCombDecodeErrorGame 0 0 (PMF.pure Fin.elim0) sRLWE₀ (PMF.pure 0) bk₀ ksk₀
+      fs ![1, 2] 3 (0 : ZMod 1)).succProbability = 0 ∧
+    (pbsManyLUTLinCombDecodeErrorGame 0 0 (PMF.pure Fin.elim0) sRLWE₀ (PMF.pure 0) bk₀ ksk₀
+      fs 0 3 (0 : ZMod 4)).succProbability = 0 := by
+  intro fs bk₀ ksk₀
+  have hp1 := succProbability_pbsManyLUTLinCombDecodeErrorGame_le
+    (d := 4) (q := 2 ^ 16) (ℓ := 0) (ℓ_ks := 0) (n := 0) (κ := 2) (p := 1)
+    0 0 0 0 0 0 (PMF.pure Fin.elim0) sRLWE₀ (PMF.pure 0) bk₀ ksk₀ fs ![1, 2] 0 3 (0 : ZMod 1)
+    0 0 0 0 (fun h => (h rfl).elim) (fun h => (h rfl).elim) (fun h => (h rfl).elim)
+    (fun h => (h rfl).elim) (fun h => (h rfl).elim) (fun h => (h rfl).elim)
+    (fun h => (h rfl).elim) (fun h => (h rfl).elim) (fun h => (h rfl).elim)
+    (fun h => (h rfl).elim) (fun h => (h rfl).elim)
+  have hw0 := succProbability_pbsManyLUTLinCombDecodeErrorGame_le
+    (d := 4) (q := 2 ^ 16) (ℓ := 0) (ℓ_ks := 0) (n := 0) (κ := 2) (p := 4)
+    0 0 0 0 0 0 (PMF.pure Fin.elim0) sRLWE₀ (PMF.pure 0) bk₀ ksk₀ fs 0 0 3 (0 : ZMod 4)
+    0 0 0 0 (fun _ ⟨_, h⟩ => (h rfl).elim) (fun _ ⟨_, h⟩ => (h rfl).elim)
+    (fun _ ⟨_, h⟩ => (h rfl).elim) (fun _ _ h => (h rfl).elim) (fun _ _ h => (h rfl).elim)
+    (fun _ => ⟨fun _ h => (h rfl).elim, by simp, by simp⟩)
+    (fun _ ⟨_, h⟩ => (h rfl).elim) (fun _ ⟨_, h⟩ => (h rfl).elim)
+    (fun _ ⟨_, h⟩ => (h rfl).elim) (fun _ ⟨_, h⟩ => (h rfl).elim)
+    (fun _ ⟨_, h⟩ => (h rfl).elim)
+  exact ⟨⟨fun h => h.out rfl⟩, le_antisymm (by simpa using hp1) zero_le,
+    le_antisymm (by simpa using hw0) zero_le⟩
+
+end SoundnessGuardWitnesses

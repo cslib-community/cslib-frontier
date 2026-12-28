@@ -23,6 +23,10 @@ stop, if it reaches one. The region holds the later groups of the row and the ro
 them, and it may contain nodes that the run from a given candidate never reaches. The procedures
 of the tour are specified on it.
 
+Until the first stop the run closes no record on top of `rs`, so the first state that the
+test accepts at `rs.length` pops onto `rs`, right after the close
+(`PositionDescent.stopAt_below`).
+
 ## Main definitions
 
 * `PositionDescent.stopAt`: a pop node with `m` records.
@@ -35,6 +39,7 @@ of the tour are specified on it.
   in the region.
 * `PositionDescent.not_entry_of_below_step`: no step from a node of the region reaches an entry
   node, so a visit asks the predecessor step only away from the entry nodes.
+* `PositionDescent.stopAt_below`: a visit stops at a pop onto `rs`.
 -/
 
 @[expose] public section
@@ -100,6 +105,17 @@ private theorem below_pop {rs rs' : List Record} {ℓ ℓ' n : ℕ} {r : Record}
   | cons r₀ e =>
     obtain ⟨-, rfl⟩ := List.cons.inj he
     exact .inr ⟨e, r', rfl, h⟩
+
+/-- The stop test of a visit is false below `rs` except at its stops, the pops onto `rs`. -/
+theorem stopAt_below {rs : List Record} {ℓ : ℕ} {k : Node} (h : Below rs ℓ k)
+    (hs : stopAt rs.length k = true) : ∃ ℓ' n, k = .pop rs ℓ' n ∧ ℓ ≤ ℓ' := by
+  cases k with
+  | pop rs' ℓ' n =>
+    rcases h with ⟨rfl, h⟩ | ⟨e, r, rfl, -⟩
+    · exact ⟨ℓ', n, rfl, h⟩
+    · simp only [stopAt, List.length_append, List.length_cons, beq_iff_eq] at hs
+      omega
+  | _ => simp [stopAt] at hs
 
 /-- **A visit stays below its group**: a step from a node below `rs` that is not a stop is again
 below `rs`. -/

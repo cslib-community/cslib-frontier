@@ -5,8 +5,10 @@ Authors: Samuel Schlesinger
 -/
 import VersoManual
 import CslibFrontierGuide.FirstSteps
+import CslibFrontierGuide.Probability
 import CslibFrontierGuide.NPCompleteness
 import CslibFrontierGuide.ComplexityClasses
+import CslibFrontierGuide.QuantumComputing
 import CslibFrontierGuide.Cryptography
 import CslibFrontierGuide.UniversalComposability
 import CslibFrontierGuide.DifferentialPrivacy
@@ -39,12 +41,15 @@ state an ordinary claim, and how to prove one step by step. Every Lean example i
 against the library when the guide is built, so an example that no longer matches the library fails
 the build.
 
-After *First Steps*, the chapters follow four threads:
+After *First Steps*, *Bit Strings and Probability* introduces tools that many chapters use: strings
+of bits, distributions, independent samples and averages. The other chapters follow four threads:
 
 * *Computational complexity and cryptography:* *NP-Completeness* (encodings, polynomial time,
   Cook–Levin, reductions, Schaefer's dichotomy and a full `Clique` proof), *Complexity Beyond NP*
   (space classes, Savitch, Immerman–Szelepcsényi, Reingold, randomized classes, Shamir's
-  `IP = PSPACE` and Dinur's PCP theorem), *Probabilistic Programs and Cryptography*
+  `IP = PSPACE` and Dinur's PCP theorem), *Quantum Computing* (qubits, circuits, interference,
+  entanglement, the Deutsch–Jozsa algorithm, `BQP` and Shor's algorithm), *Probabilistic Programs
+  and Cryptography*
   (`ProbComp`, `ppt`, security games, explicit reductions and the assumptions inventory),
   *Universal Composability* (interactive machines, ideal functionalities, dummy adversary and
   composition, strict-PPT emulation, global setup and auditing UC theorems), and *Differential
@@ -85,9 +90,13 @@ type, docstring and source. Other entry points:
 
 {include 1 CslibFrontierGuide.FirstSteps}
 
+{include 1 CslibFrontierGuide.Probability}
+
 {include 1 CslibFrontierGuide.NPCompleteness}
 
 {include 1 CslibFrontierGuide.ComplexityClasses}
+
+{include 1 CslibFrontierGuide.QuantumComputing}
 
 {include 1 CslibFrontierGuide.Cryptography}
 

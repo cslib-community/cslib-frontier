@@ -867,12 +867,17 @@ private theorem oppt_syncProofWord {cap : ℕ → ℕ} (hcap : ComputableInPolyT
   have hf : ComputableInPolyTime (fun p : (SimCtx × Fin 2 × ℕ) × Option HComAndOutput =>
       match p.2 with
       | some (.andVerified _ idA idB _) =>
-        p.1.1.state.setProver p.1.2.1 p.1.2.2 (.committed idA idB)
+        if idA < cap p.1.1.param.secParam && idB < cap p.1.1.param.secParam then
+          p.1.1.state.setProver p.1.2.1 p.1.2.2 (.committed idA idB)
+        else p.1.1.state
       | _ => p.1.1.state) (encProd encIn hcomAndBackPort.reply) encComAndSimWordState :=
     (by realize_ppt : ComputableInPolyTime (fun p : (SimCtx × Fin 2 × ℕ) × Option HComAndOutput =>
       match p.2.bind (fun o => match o with
         | .andVerified _ idA idB _ => some (idA, idB) | _ => none) with
-      | some (idA, idB) => p.1.1.state.setProver p.1.2.1 p.1.2.2 (.committed idA idB)
+      | some (idA, idB) =>
+        if idA < cap p.1.1.param.secParam && idB < cap p.1.1.param.secParam then
+          p.1.1.state.setProver p.1.2.1 p.1.2.2 (.committed idA idB)
+        else p.1.1.state
       | none => p.1.1.state) (encProd encIn hcomAndBackPort.reply)
       encComAndSimWordState).of_enc_eq fun ⟨_, o⟩ =>
         congrArg encComAndSimWordState (by rcases o with _ | (_ | _ | _ | _) <;> rfl)
@@ -1105,10 +1110,12 @@ private theorem oppt_deliverChallenge {cap : ℕ → ℕ}
         by_cases h : z.1.2.2.2.length = z.1.1.param.secParam <;>
           simp only [Bool.true_and, h, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte]))
 
-private theorem oppt_finishVerify_accept (C : Finset (Fin 2)) :
+private theorem oppt_finishVerify_accept {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) (C : Finset (Fin 2)) :
     OPPT (encProd (encProd encSimCtx (encProd (encFinEnum (Fin 2)) encNat))
       (encProd (encProd encNat encNat) encBits)) encOut fun w => low w.1.1.param.replyBound (do
-        maybeQueryNetWord (decide (w.1.2.1 ∈ C))
+        maybeQueryNetWord (w.1.2.1 ∈ C && w.2.1.1 < cap w.1.1.param.secParam &&
+            w.2.1.2 < cap w.1.1.param.secParam)
           (.inl (w.1.2.1, .proveAnd w.2.1.1 w.2.1.2 w.1.2.2))
         let _ ← queryNet (.inr (.deliverAnd w.1.2.1 w.1.2.2))
         return (.inr (.inl .ack), w.1.1.state.verifyVerifier w.1.2.1 w.1.2.2)) :=
@@ -1125,7 +1132,8 @@ private theorem oppt_finishVerify_challenged {cap : ℕ → ℕ}
          else match evalVerifyAuxWord C (cap w.1.1.param.secParam) w.1.1.param.secParam
              w.1.1.state w.1.2.1 w.1.2.2 w.2.1.1 w.2.1.2 w.2.2 w.1.1.param.secParam with
            | .accepted => do
-             maybeQueryNetWord (decide (w.1.2.1 ∈ C))
+             maybeQueryNetWord (w.1.2.1 ∈ C && w.2.1.1 < cap w.1.1.param.secParam &&
+                 w.2.1.2 < cap w.1.1.param.secParam)
                (.inl (w.1.2.1, .proveAnd w.2.1.1 w.2.1.2 w.1.2.2))
              let _ ← queryNet (.inr (.deliverAnd w.1.2.1 w.1.2.2))
              return (.inr (.inl .ack), w.1.1.state.verifyVerifier w.1.2.1 w.1.2.2)
@@ -1143,7 +1151,8 @@ private theorem oppt_finishVerify_challenged {cap : ℕ → ℕ}
       (branch := fun st w => match st with
         | .waiting => low w.1.1.param.replyBound (pure (.inr (.inl .ack), w.1.1.state))
         | .accepted => low w.1.1.param.replyBound (do
-            maybeQueryNetWord (decide (w.1.2.1 ∈ C))
+            maybeQueryNetWord (w.1.2.1 ∈ C && w.2.1.1 < cap w.1.1.param.secParam &&
+                w.2.1.2 < cap w.1.1.param.secParam)
               (.inl (w.1.2.1, .proveAnd w.2.1.1 w.2.1.2 w.1.2.2))
             let _ ← queryNet (.inr (.deliverAnd w.1.2.1 w.1.2.2))
             return (.inr (.inl .ack), w.1.1.state.verifyVerifier w.1.2.1 w.1.2.2))
@@ -1156,7 +1165,7 @@ private theorem oppt_finishVerify_challenged {cap : ℕ → ℕ}
             w.1.2.1 w.1.2.2 w.2.1.1 w.2.1.2 w.2.2 w.1.1.param.secParam) encCh encVerifyStatus)
       fun
         | .waiting => hWait
-        | .accepted => oppt_finishVerify_accept C
+        | .accepted => oppt_finishVerify_accept hcap C
         | .rejected => comAndIdealNetPort.lowerWith_queryPure
             (by realize_ppt) (by realize_ppt) (by realize_ppt)).of_eq
       fun w => by

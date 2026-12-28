@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Probability.PMF
+public import CslibFrontier.Probability.IID
 public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Probability.HoeffdingStep
 import CslibFrontier.Probability.PMF.Expect
@@ -57,6 +58,8 @@ outside this finite-horizon `PMF` model.
   (Chernoff) tail bound on arbitrary `PMF`s from an `ENNReal.ofReal (Real.exp _)` moment bound.
 * `Cslib.Probability.PMF.seqProcess_apply`: explicit trajectory mass as the product of conditional
   transition probabilities along prefixes.
+* `Cslib.Probability.PMF.iid_eq_seqProcess`: independent draws are the sequential process with a
+  constant step.
 * `Cslib.Probability.PMF.tsum_toReal_seqProcess_step`: one-step conditional expectation
   decomposition along `seqProcess`.
 * `Cslib.Probability.PMF.seqProcess_mul_exp_le`: supermartingale exponential moment bound along
@@ -164,6 +167,11 @@ theorem seqProcess_apply (step : ∀ t : ℕ, (Fin t → α) → PMF α) :
     conv_lhs => rw [← Fin.snoc_init_self h]
     rw [seqProcess_snoc, seqProcess_apply step n (Fin.init h), Fin.prod_univ_castSucc]
     congr 1
+
+/-- Independent draws from `μ` are the sequential process each of whose steps draws from `μ`. -/
+theorem iid_eq_seqProcess (μ : PMF α) (n : ℕ) : iid μ n = seqProcess (fun _ _ => μ) n := by
+  ext h
+  rw [iid_apply, seqProcess_apply]
 
 /-- One-step expectation decomposition along `seqProcess`: averaging a bounded observable
 `g : (Fin (n + 1) → α) → ℝ` over `n + 1` steps averages over the first `n` steps and then over

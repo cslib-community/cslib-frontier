@@ -25,9 +25,11 @@ in full pay for its memory operations
 namespace Cslib.Algorithms.WordRAM.ConstraintTightening
 open Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 open TemporalNetworks.IncrementalPathConsistency (localRun tightenLocal)
-open Cslib.Algorithms.WordRAM.BellmanFord (encodeDist encodeDist_top encodeDist_coe)
+open Cslib.WordRAM.Signed (encodeDist)
 open EntryRemoval (HT rd wr cl Bd bd_zero Room cle cadd_eq cle_eq)
 open Cslib.ForMathlib.Nat (pairSwap pairSwap_lt_two_mul)
+open Cslib.ForMathlib.Nat renaming pairSwapFin → back, pairSwapFin_pairSwapFin → back_back,
+  pairSwapFin_ne → back_ne
 
 variable {n m w M : ℕ} {g : Arrays n m} {s : Memory.State}
 
@@ -135,9 +137,9 @@ private theorem writeSome_triple {σ : St n m} {t : Memory.State} (ht : Holds w 
     HT w t (Memory.write (Lay.bound ⟨n, m⟩) (2 * m + 1) >>= fun _ =>
       Memory.write (Lay.arc ⟨n, m⟩) 1 >>= fun _ => pure (Lay.bound ⟨n, m⟩)) k fun r t =>
         outputList t.mem r = outWords g (some D') ∧
-          Fits w (r + (outWords g (some D')).length) := by
+          Fits w (r + (outWords g (some D')).length) ∧ t.frontier = Lay.scratch ⟨n, m⟩ + 1 := by
   refine wr ht.lt ht.fits_le <| wr ht.lt (hw.of_le (by omega))
-      (.pure ⟨output_some ht hD', ht.fits_le ?_⟩)
+      (.pure ⟨output_some ht hD', ht.fits_le ?_, ht.fr⟩)
   simp only [outWords, List.length_cons, List.length_map, List.length_finRange]
   wram_omega
 
@@ -150,7 +152,8 @@ theorem tightenProg_triple {c : ℤ} {j : Fin (2 * m)} (h : Input w g D c j s) (
           if tightenLocal Γ vs D (g.tail j) (g.head j) c = none then 0
           else g.degSum (localRun Γ vs D (g.tail j) (g.head j) c).2) fun r t =>
         outputList t.mem r = outWords g (tightenLocal Γ vs D (g.tail j) (g.head j) c) ∧
-          Fits w (r + (outWords g (tightenLocal Γ vs D (g.tail j) (g.head j) c)).length) := by
+          Fits w (r + (outWords g (tightenLocal Γ vs D (g.tail j) (g.head j) c)).length) ∧
+            t.frontier = Lay.scratch ⟨n, m⟩ + 1 := by
   obtain ⟨hh, hb, ha⟩ := h
   have hj := j.isLt
   have hbj := pairSwap_lt_two_mul j.isLt
@@ -215,7 +218,7 @@ theorem tightenProg_triple {c : ℤ} {j : Fin (2 * m)} (h : Input w g D c j s) (
     rw [ite_eq_right (hcle.not.mpr hcon), e]
     refine wr hh.lt (hw.fits.of_le (by omega)) <|
       wr hh.lt (hw.fits.of_le (by omega))
-        (.pure ⟨outputList_eq_iff.mpr ⟨?_, ?_⟩, hh.fits_le ?_⟩)
+        (.pure ⟨outputList_eq_iff.mpr ⟨?_, ?_⟩, hh.fits_le ?_, hh.fr⟩)
     · dsimp only
       rw [Function.update_of_ne (by wram_omega), Function.update_self, outWords,
         List.length_singleton]

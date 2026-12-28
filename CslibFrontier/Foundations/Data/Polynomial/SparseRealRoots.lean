@@ -12,6 +12,7 @@ public import Mathlib.Algebra.Polynomial.Roots
 public import Mathlib.Basic.Real.Basic
 
 import Mathlib.Algebra.Polynomial.Degree.Operations
+import Mathlib.Algebra.Polynomial.Eval.Degree
 
 /-!
 # Real-Root Bounds for Sparse Polynomials and Sums of Products
@@ -94,21 +95,14 @@ theorem signVariations_le_card_support_sub_one (P : Polynomial ℝ) :
 termination_by P.support.card
 decreasing_by omega
 
-/-- Composing a real polynomial with `-X` multiplies the `d`-th coefficient by `(-1)^d`. -/
-private theorem coeff_comp_neg_X (P : Polynomial ℝ) (d : ℕ) :
-    (P.comp (-Polynomial.X)).coeff d = (-1 : ℝ) ^ d * P.coeff d := by
-  induction P using Polynomial.induction_on' with
-  | add p q ihp ihq => simp [Polynomial.add_comp, ihp, ihq, mul_add]
-  | monomial k a =>
-    rw [Polynomial.monomial_comp, neg_pow, ← Polynomial.C_mul_X_pow_eq_monomial,
-      show (-1 : Polynomial ℝ) ^ k = Polynomial.C ((-1 : ℝ) ^ k) by simp,
-      ← mul_assoc, ← map_mul, Polynomial.coeff_C_mul_X_pow, Polynomial.coeff_C_mul_X_pow]
-    by_cases hkd : d = k <;> simp [hkd, mul_comm]
-
 /-- Composing a real polynomial with `-X` preserves the support cardinality. -/
 theorem card_support_comp_neg_X (P : Polynomial ℝ) :
     (P.comp (-Polynomial.X)).support.card = P.support.card :=
-  congrArg Finset.card <| Finset.ext fun d => by simp [coeff_comp_neg_X]
+  congrArg Finset.card <| Finset.ext fun d => by
+    rw [Polynomial.mem_support_iff, Polynomial.mem_support_iff,
+      show (-Polynomial.X : Polynomial ℝ) = Polynomial.C (-1) * Polynomial.X by simp,
+      Polynomial.comp_C_mul_X_coeff]
+    simp
 
 private theorem roots_countP_pos_le (P : Polynomial ℝ) :
     P.roots.countP (fun x : ℝ ↦ decide (0 < x)) ≤ P.support.card - 1 :=

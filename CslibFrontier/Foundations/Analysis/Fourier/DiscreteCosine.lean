@@ -28,8 +28,11 @@ in the first coefficients.
 ## Main results
 
 * `Cslib.DiscreteTime.idct_dct`, `Cslib.DiscreteTime.dct_idct`: each undoes the other.
-* `Cslib.DiscreteTime.sum_sq_eq_dct`: Parseval's identity.
+* `Cslib.DiscreteTime.sum_sq_eq_dct`, `Cslib.DiscreteTime.sum_sq_idct`: Parseval's identity, from a
+  signal and from its coefficients.
 * `Cslib.DiscreteTime.sum_dctCos_mul_dctCos`: the cosines are orthogonal.
+* `Cslib.DiscreteTime.abs_idct_le`, `Cslib.DiscreteTime.abs_idct_le_add`: bounds on the signal from
+  its coefficients.
 
 ## References
 
@@ -60,6 +63,26 @@ cosine. -/
 @[expose] noncomputable def idct (c : Fin n → ℝ) (j : Fin n) : ℝ :=
   ∑ k, dctWeight k * c k * dctCos k j
 
+/-- The inverse transform is additive. -/
+theorem idct_add (a b : Fin n → ℝ) : idct (a + b) = idct a + idct b := by
+  ext j
+  simp [idct, mul_add, add_mul, sum_add_distrib]
+
+/-- The inverse transform commutes with scaling. -/
+theorem idct_smul (r : ℝ) (a : Fin n → ℝ) : idct (r • a) = r • idct a := by
+  ext j
+  simp only [idct, mul_sum, Pi.smul_apply, smul_eq_mul]
+  exact sum_congr rfl fun k _ => by ring
+
+/-- The inverse transform preserves differences. -/
+theorem idct_sub (a b : Fin n → ℝ) : idct (a - b) = idct a - idct b := by
+  rw [sub_eq_add_neg, ← neg_one_smul ℝ b, idct_add, idct_smul, neg_one_smul, ← sub_eq_add_neg]
+
+/-- The inverse transform of a single coefficient at the index zero is constant. -/
+theorem idct_single_zero {hn : 0 < n} (r : ℝ) (j : Fin n) : idct (Pi.single ⟨0, hn⟩ r) j = r := by
+  rw [idct, sum_eq_single ⟨0, hn⟩ (fun k _ hk => by simp [hk]) (by simp)]
+  simp [dctWeight, dctCos]
+
 /-- **Orthogonality of the cosines.** -/
 theorem sum_dctCos_mul_dctCos (k l : Fin n) :
     ∑ j, dctCos k j * dctCos l j = if k = l then n / dctWeight k else 0 := by
@@ -86,8 +109,28 @@ theorem sum_dctCos_mul_dctCos (k l : Fin n) :
     rw [zero (by omega) (by rw [abs_lt]; omega), zero (by omega) (by rw [abs_lt]; omega)]
     simp
 
-private theorem dctWeight_pos (k : Fin n) : 0 < dctWeight k := by
+/-- The weights are positive. -/
+theorem dctWeight_pos (k : Fin n) : 0 < dctWeight k := by
   unfold dctWeight; split <;> norm_num
+
+/-- The inverse transform is at most the weighted sum of the absolute values of the coefficients. -/
+theorem abs_idct_le (c : Fin n → ℝ) (j : Fin n) : |idct c j| ≤ ∑ k, dctWeight k * |c k| := by
+  refine (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun k _ => ?_)
+  rw [abs_mul, abs_mul, abs_of_pos (dctWeight_pos k)]
+  exact mul_le_of_le_one_right (by have := dctWeight_pos k; positivity) (abs_cos_le_one _)
+
+/-- The inverse transform is at most the first coefficient plus twice the sum of the others, in
+absolute value. -/
+theorem abs_idct_le_add (c : Fin n → ℝ) (j : Fin n) :
+    |idct c j| ≤ |c ⟨0, j.pos⟩| + 2 * ∑ k ∈ univ.filter fun k : Fin n => (k : ℕ) ≠ 0, |c k| := by
+  refine (abs_idct_le c j).trans ?_
+  rw [← sum_filter_add_sum_filter_not univ (fun k : Fin n => (k : ℕ) = 0), mul_sum]
+  refine add_le_add (le_of_eq ?_) (sum_le_sum fun k hk => ?_)
+  · have : (univ.filter fun k : Fin n => (k : ℕ) = 0) = {⟨0, j.pos⟩} := by
+      ext k
+      simp [Fin.ext_iff]
+    simp [this, dctWeight]
+  · simp [dctWeight, (mem_filter.1 hk).2]
 
 /-- The transform undoes its inverse. -/
 theorem dct_idct (c : Fin n → ℝ) : dct (idct c) = c := by
@@ -103,11 +146,8 @@ theorem dct_idct (c : Fin n → ℝ) : dct (idct c) = c := by
 theorem idct_dct (x : Fin n → ℝ) : idct (dct x) = x := by
   let F : (Fin n → ℝ) →ₗ[ℝ] (Fin n → ℝ) :=
     { toFun := idct
-      map_add' := fun a b => by ext j; simp [idct, mul_add, add_mul, sum_add_distrib]
-      map_smul' := fun r a => by
-        ext j
-        simp only [idct, mul_sum, RingHom.id_apply, Pi.smul_apply, smul_eq_mul]
-        exact sum_congr rfl fun k _ => by ring }
+      map_add' := idct_add
+      map_smul' := idct_smul }
   have hinj : Function.Injective F := Function.LeftInverse.injective (g := dct) dct_idct
   obtain ⟨c, rfl⟩ := LinearMap.injective_iff_surjective.1 hinj x
   exact congrArg idct (dct_idct c)
@@ -123,5 +163,10 @@ theorem sum_sq_eq_dct (x : Fin n → ℝ) : ∑ j, x j ^ 2 = n * ∑ k, dctWeigh
     _ = ∑ k, dctWeight k * dct x k * ∑ j, x j * dctCos k j := by
       simp_rw [idct, mul_sum]; rw [sum_comm]; congr! 2; ring
     _ = _ := by simp_rw [h, mul_sum]; congr! 1; ring
+
+/-- The energy of an inverse transform, from its coefficients. -/
+theorem sum_sq_idct (c : Fin n → ℝ) :
+    ∑ j, idct c j ^ 2 = n * ∑ k, dctWeight k * c k ^ 2 := by
+  rw [sum_sq_eq_dct, dct_idct]
 
 end Cslib.DiscreteTime

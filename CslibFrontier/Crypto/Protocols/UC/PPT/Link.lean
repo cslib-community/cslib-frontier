@@ -59,10 +59,16 @@ the specified caller reaches only replies covered by an efficiently computable c
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.RepliesFitOn.query_of_run_eq_pure`,
+* `Cslib.Crypto.Protocols.UC.RepliesFitOn.bind_sample_iff`,
+  `Cslib.Crypto.Protocols.UC.RepliesFitOn.query_of_run_eq_pure`,
   `Cslib.Crypto.Protocols.UC.RepliesFitOn.of_inv`,
-  `Cslib.Crypto.Protocols.UC.RepliesFitOn.map_runWith_window_of_frozen`: deterministic step,
-  state-invariant induction, and frozen-observation reply-window invariance for `RepliesFitOn`.
+  `Cslib.Crypto.Protocols.UC.RepliesFitOn.map_runWith_window_of_frozen`: sample-binding equivalence,
+  deterministic step, state-invariant induction, and frozen-observation reply-window invariance for
+  `RepliesFitOn`.
+* `Cslib.Crypto.Protocols.UC.mem_support_lowerWith_empty_of_mem_closeProgram`,
+  `Cslib.Crypto.Protocols.UC.mem_closeEval_of_mem_lowerWith_empty`,
+  `Cslib.Crypto.Protocols.UC.runWith_empty_eq_map_run`: closed-program support and empty-oracle
+  evaluation correspondence with `ProbOracleComp.runWith`.
 * `Cslib.Crypto.Protocols.UC.Machine.comp_handle_of_pure`,
   `Cslib.Crypto.Protocols.UC.Machine.comp_handle_of_query`,
   `Cslib.Crypto.Protocols.UC.wordHandle_canonical`: single-step reduction equations for composed
@@ -76,7 +82,8 @@ the specified caller reaches only replies covered by an efficiently computable c
   `Cslib.Crypto.Protocols.UC.WordInterface.exists_polyBounded_reply_take`,
   `Cslib.Crypto.Protocols.UC.Machine.isReplyBounded_id`: polynomial reply-length bound for
   truncated replies and for the forwarding machine `Machine.id`.
-* `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.routeCorrupt`,
+* `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.of_map_state`,
+  `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.routeCorrupt`,
   `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.liftRight`,
   `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.hybridWrapWith`,
   `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.hybridWrap`,
@@ -117,6 +124,25 @@ imported replies read up to `p.replyBound` bits, has length at most a polynomial
         (iE.reply q x.1).length ≤ bound p
 
 /-! ### Transfer lemmas -/
+
+/-- Pull back `Machine.IsReplyBounded` along a family of state projections `rep` commuting with
+every activation. -/
+theorem Machine.IsReplyBounded.of_map_state {n : ℕ} {ιI ιE : Type} {I : ιI → Type}
+    {E : ιE → Type} {M₁ M₂ : ℕ → Finset (Fin n) → Machine I E}
+    {iI : WordInterface I} {iE : WordInterface E}
+    (h : Machine.IsReplyBounded M₂ iI iE)
+    (rep : ∀ κ C, (M₁ κ C).State → (M₂ κ C).State)
+    (hstep : ∀ κ C q s, ((M₂ κ C).handle q).run (rep κ C s) =
+      Prod.map _root_.id (rep κ C) <$> ((M₁ κ C).handle q).run s) :
+    Machine.IsReplyBounded M₁ iI iE := by
+  obtain ⟨bound, hpoly, hle⟩ := h
+  refine ⟨bound, hpoly, fun p q s x hx => ?_⟩
+  have hx' : (x.1, rep p.secParam p.corrupted x.2) ∈ OracleComp.support
+      (ProbOracleComp.lowerWith iI p.replyBound
+        (((M₂ p.secParam p.corrupted).handle q).run (rep p.secParam p.corrupted s))) := by
+    rw [hstep, ProbOracleComp.lowerWith_map]
+    exact OracleComp.mem_supportWith_map_iff.mpr ⟨x, hx, rfl⟩
+  exact hle p q _ _ hx'
 
 /-- Static-corruption routing preserves `Machine.IsReplyBounded`; every routed reply is either a
 party/network reply from `M` (possibly tagged with one sum bit) or a constant `none` reply. -/
@@ -513,6 +539,74 @@ theorem runWith_lowerWith_empty {α State : Type} (b : ℕ)
         ProbOracleComp.simulate_sample, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample]
       exact congrArg (PMF.bind _) (funext ih)
     | inr e => exact e.elim
+
+/-- Any outcome in the closed-program evaluation support of an empty-oracle computation lies in the
+lowered oracle support. -/
+theorem mem_support_lowerWith_empty_of_mem_closeProgram {α : Type} (rb : ℕ)
+    (p : ProbOracleComp OracleSpec.empty α) {x : α}
+    (hx : x ∈ (Machine.closeProgram p).eval.support) :
+    x ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty rb p) := by
+  have hmem : (x, ()) ∈ (ProbOracleComp.runWith (State := Unit) (fun q => q.1.elim)
+      (ProbOracleComp.lowerWith WordInterface.empty rb p) ()).support := by
+    rw [runWith_lowerWith_empty, PMF.mem_support_map_iff]
+    exact ⟨x, hx, rfl⟩
+  exact ProbOracleComp.mem_support_of_mem _ hmem
+
+/-- Converse to `mem_support_lowerWith_empty_of_mem_closeProgram`: any outcome in the lowered
+oracle support of an empty-oracle computation lies in its `Machine.closeEval` support. -/
+theorem mem_closeEval_of_mem_lowerWith_empty {α : Type} {b : ℕ}
+    {p : ProbOracleComp OracleSpec.empty α} {x : α}
+    (hx : x ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty b p)) :
+    x ∈ (Machine.closeEval p).support := by
+  induction p with
+  | pure a =>
+    change x ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty b (pure a)) at hx
+    change x ∈ (Machine.closeEval (pure a)).support
+    rw [ProbOracleComp.lowerWith_pure] at hx
+    rw [Machine.closeEval_pure, PMF.mem_support_pure_iff]
+    exact OracleComp.eq_of_mem_supportWith_pure hx
+  | liftBind op cont ih =>
+    rcases op with k | e
+    · have heq : PFunctor.FreeM.liftBind (Sum.inl k : ℕ ⊕ Empty) cont =
+          (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) := rfl
+      rw [heq, ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample] at hx
+      obtain ⟨u, _, hu⟩ := OracleComp.mem_supportWith_bind_iff.mp hx
+      rw [heq, Machine.closeEval_bind, Machine.closeEval_sample, PMF.mem_support_bind_iff]
+      exact ⟨u, by simp [ProbComp.eval_unifFin], ih u hu⟩
+    · exact e.elim
+
+/-- Running a closed `FunctionOracleComp WordInterface.empty.Channel` program against any stateful
+function oracle leaves the oracle state untouched and agrees with evaluating
+`p.run (fun _ => pure [])`. -/
+theorem runWith_empty_eq_map_run {α State : Type}
+    (oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool))
+    (p : FunctionOracleComp WordInterface.empty.Channel α) (sO : State) :
+    ProbOracleComp.runWith oracle p sO =
+      (ProbComp.eval (p.run (fun _ => pure []))).map (·, sO) := by
+  have hor : oracle = fun _ state => (PMF.pure ([] : List Bool)).map (·, state) :=
+    funext fun q => q.1.elim
+  rw [hor, ProbOracleComp.runWith_memoryless, OracleComp.evalWith_eq_interpret,
+    ProbOracleComp.interpret_pure_eq_eval_run]
+
+/-- Binding an embedded `ProbComp` sample satisfies `RepliesFitOn` if and only if every supported
+sample outcome satisfies `RepliesFitOn` on the continuation. -/
+theorem RepliesFitOn.bind_sample_iff
+    {ιI ιE α β State : Type} {I : ιI → Type} {E : ιE → Type}
+    {m : Machine I E} {iI : WordInterface I} {iE : WordInterface E} {b L : ℕ}
+    {oracle : iI.Channel × List Bool → StateT State PMF (List Bool)}
+    {p : ProbComp α} {k : α → ProbOracleComp E β} {s0 : m.State} {s : State} :
+    RepliesFitOn m iI iE b L oracle (ProbOracleComp.sample p >>= k) s0 s ↔
+      ∀ a ∈ p.eval.support, RepliesFitOn m iI iE b L oracle (k a) s0 s := by
+  induction p with
+  | pure a => simp [ProbOracleComp.sample_pure, ProbComp.eval_pure]
+  | liftBind n cont ih =>
+    have heval := ProbComp.eval_bind (ProbComp.unifFin n) cont
+    refine ⟨fun | .coin next => fun a ha => ?_,
+      fun h => .coin fun x => (ih x).mpr fun a hxa => h a ?_⟩
+    · rcases (PMF.mem_support_bind_iff _ _ _).mp (heval ▸ ha) with ⟨x, _, hxa⟩
+      exact (ih x).mp (next x) a hxa
+    · exact heval.symm ▸
+        (PMF.mem_support_bind_iff _ _ _).mpr ⟨x, by simp [ProbComp.eval_unifFin], hxa⟩
 
 /-- Deterministic step for `RepliesFitOn` on a closed machine (`OracleSpec.empty`): when
 `(m.handle q).run s0 = pure (r, s')` and `iE.reply q r` fits in `L`, stepping past `query q >>= k`

@@ -13,6 +13,7 @@ public import Mathlib.Data.Int.ModEq
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Tactic.Ring
+import CslibFrontier.Foundations.Algebra.Polynomial.MonomialSums
 
 /-!
 # Staged fixed-denominator jet arithmetic and integer Cramer recovery
@@ -71,6 +72,7 @@ algorithm clears denominators in three fixed stages (`Δ = d_den ^ k`, `Γ = Δ 
 namespace Cslib
 
 open Finset Polynomial
+open Cslib.ForMathlib.Polynomial (coeff_sum_monomial_fin)
 open Cslib.ForMathlib.Polynomial (hermiteMatrix)
 
 /-! ### 1. Truncated bivariate jet tables for `R[V] / (V ^ ℓ)[z] / (z ^ J)` -/
@@ -199,16 +201,6 @@ private theorem sum_fin_filter_add_eq_antidiagonal {M : Type*} [AddCommMonoid M]
     (fun x hx => ?_) fun _ _ => rfl
   have hsum : x.1 + x.2 = (k : ℕ) := mem_antidiagonal.mp hx
   exact ⟨(⟨x.1, by omega⟩, ⟨x.2, by omega⟩), by simp [hsum], rfl⟩
-
-private theorem coeff_sum_monomial_fin {N : ℕ} {M : Type*} [Semiring M] (f : Fin N → M) (a : ℕ) :
-    (∑ i : Fin N, Polynomial.monomial i.val (f i)).coeff a =
-      if ha : a < N then f ⟨a, ha⟩ else 0 := by
-  rw [finsetSum_coeff]
-  simp only [coeff_monomial, Finsupp.single_apply]
-  split_ifs with ha
-  · rw [Fintype.sum_eq_single ⟨a, ha⟩ (fun i hi => ite_eq_right fun h => hi (Fin.ext h.symm)),
-      ite_eq_left rfl]
-  · exact sum_eq_zero fun i _ => ite_eq_right fun (h : a = i.val) => ha (h ▸ i.isLt)
 
 private noncomputable def toBivarPoly {J ℓ : ℕ} {R : Type*} [Semiring R]
     (A : JetTable J ℓ R) : Polynomial (Polynomial R) :=
