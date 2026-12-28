@@ -571,11 +571,10 @@ private theorem coordAffine_numAt (hw : S.wellPosed P = true) (w : List ℚ) :
     (ToleranceDecl.CoordAffine.sum _ fun q _ => (coordAffine_detAt hw (q + 2)).const_mul _)
 
 /-- **Corners decide linear conditions on a reading**: if the determinant has a fixed sign at the
-corners, a condition `α y + δ > 0` (or `≥ 0`) on the reading `y` at the input values `w` holds on
-the whole box when it holds at the corners. -/
-private theorem forall_admits {T : Set ℚ} (hT : Convex ℚ T)
-    (hpos : ∀ x y : ℚ, 0 < x → (x * y ∈ T ↔ y ∈ T)) (hw : S.wellPosed P = true) (w : List ℚ)
-    (α δ : ℚ) (hc : ∀ θ ∈ S.tol.corners, α * (S.form P θ).read w + δ ∈ T)
+corners, a condition that `α y + δ` lies in a convex set, on the reading `y` at the input values
+`w`, holds on the whole box when it holds at the corners. -/
+private theorem forall_admits {T : Set ℚ} (hT : Convex ℚ T) (hw : S.wellPosed P = true)
+    (w : List ℚ) (α δ : ℚ) (hc : ∀ θ ∈ S.tol.corners, α * (S.form P θ).read w + δ ∈ T)
     {θ : List ℚ} (hθ : S.tol.Admits θ) :
     0 < (S.form P S.nominal).det * (S.form P θ).det ∧ α * (S.form P θ).read w + δ ∈ T := by
   obtain ⟨-, -, -, -, -, hcor⟩ := wellPosed_iff.1 hw
@@ -589,7 +588,7 @@ private theorem forall_admits {T : Set ℚ} (hT : Convex ℚ T)
     ring
   have hcd (θ : List ℚ) (hθ : θ ∈ S.tol.corners) :
       0 < (S.form P S.nominal).det * detAt S P 0 θ := form_det (S := S) θ ▸ hcor θ hθ
-  obtain ⟨h₁, h₂⟩ := ToleranceDecl.div_mem_of_forall_corner hT hpos
+  obtain ⟨h₁, h₂⟩ := ToleranceDecl.div_mem_of_forall_corner hT
     (((coordAffine_detAt hw 0).const_mul δ).add ((coordAffine_numAt hw w).const_mul (-α)))
     (coordAffine_detAt hw 0) hcd (fun θ hθ => by rw [← hq θ (hcd θ hθ)]; exact hc θ hθ) hθ
   exact ⟨by rw [form_det θ]; exact h₁, by rw [hq θ h₁]; exact h₂⟩
@@ -601,8 +600,7 @@ private theorem operatingPoint_spec (hw : S.wellPosed P = true) {θ : List ℚ}
       (S.circuit P θ).IsOperatingPoint u z.1 z.2) ∧
     ∀ φ i, (S.circuit P θ).IsOperatingPoint u φ i → S.reading.eval φ i = (S.form P θ).eval u := by
   obtain ⟨hD, -, hP, -⟩ := wellPosed_iff.1 hw
-  have hd := (forall_admits (convex_Ioi (0 : ℚ)) (fun x y hx => mul_pos_iff_of_pos_left hx) hw []
-    0 1 (fun _ _ => by simp) hθ).1
+  have hd := (forall_admits (convex_Ioi (0 : ℚ)) hw [] 0 1 (fun _ _ => by simp) hθ).1
   exact Netlist.readingForm_spec (ToleranceDecl.substitute_check hP hD hθ)
     (fun h0 => by
       change (S.form P θ).det = 0 at h0
@@ -630,11 +628,9 @@ private theorem within_of_violations (hw : S.wellPosed P = true) (hv : S.violati
     rw [ReadingForm.eval_realOfList (hm θ')] at hle
     exact ⟨fun a ha => ((hin false).1 a ha).trans hle.1,
       fun b hb => hle.2.trans ((hin true).2 b hb)⟩
-  have hnn : ∀ x y : ℚ, 0 < x → (x * y ∈ Ici (0 : ℚ) ↔ y ∈ Ici (0 : ℚ)) :=
-    fun x y hx => mul_nonneg_iff_of_pos_left hx
   obtain ⟨h₁, h₂⟩ := ReadingForm.read_extreme_le (hm θ) hu
   refine ⟨fun a ha => le_trans ?_ h₁, fun b hb => h₂.trans ?_⟩
-  · have h := (forall_admits (convex_Ici 0) hnn hw ((S.form P θ).extreme S.sources false) 1 (-a)
+  · have h := (forall_admits (convex_Ici 0) hw ((S.form P θ).extreme S.sources false) 1 (-a)
       (fun θ' hθ' => by
         have := (hc hθ' false).1 a ha
         rw [mem_Ici]
@@ -644,7 +640,7 @@ private theorem within_of_violations (hw : S.wellPosed P = true) (hv : S.violati
     rw [mem_Ici] at h
     have : a ≤ (S.form P θ).read ((S.form P θ).extreme S.sources false) := by linarith
     exact_mod_cast this
-  · have h := (forall_admits (convex_Ici 0) hnn hw ((S.form P θ).extreme S.sources true) (-1) b
+  · have h := (forall_admits (convex_Ici 0) hw ((S.form P θ).extreme S.sources true) (-1) b
       (fun θ' hθ' => by
         have := (hc hθ' true).2 b hb
         rw [mem_Ici]
