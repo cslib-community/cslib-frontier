@@ -67,7 +67,7 @@ one, which covers majority, AND (`threshold n n`), OR (`threshold n 1`) and the 
 `hf.noiseSensitivity_le_inv_sqrt_floor` gives the sharper `1 / √⌊δ⁻¹⌋₊` for `0 < δ ≤ 1 / 2`.
 The small-noise refinements of Remark 5.36 are in `MajorityPeres`: the floor bound is
 `√δ + O(δ^(3/2))`, and the central-binomial estimate gives
-`NS_δ[f] ≤ √(2/π) √δ (1 + 2δ)` for `0 < δ ≤ 1/4`.
+`NS_δ[f] ≤ √(2/π) √δ (1 + 2δ)` for `0 ≤ δ ≤ 1/2`.
 `IsUniformlyNoiseStable` takes a real-valued `ε` that bounds the noise sensitivities for
 `δ ∈ (0, 1 / 2]`, where the book takes `ε : [0, 1 / 2] → [0, 1]`; clamping `ε` to `[0, 1]`
 keeps the bound, since noise sensitivities lie in `[0, 1]`, and at `δ = 0` they vanish. The unate

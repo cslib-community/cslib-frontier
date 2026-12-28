@@ -185,6 +185,6 @@ register_result "odonnell-peres-small-noise" where
     Cslib.BitString.IsUnate.totalInfluence_le_sqrt_two_div_pi_mul,
     Cslib.BitString.IsPTF.noiseSensitivity_le_sqrt_two_div_pi_mul
   ]
-  scope := "For 0 < δ ≤ 1/2 the floor bound 1/√⌊1/δ⌋ lies between √δ and √δ (1 + δ). \
-    For m ≥ 2 each unate function has total influence at most √(2/π) √m (1 + 1/m). \
-    For 0 < δ ≤ 1/4 every LTF has NS_δ[f] ≤ √(2/π) √δ (1 + 2δ), uniformly in the dimension."
+  scope := "For 0 < δ ≤ 1 the floor bound 1/√⌊1/δ⌋ lies between √δ and √δ (1 + δ). \
+    For m ≥ 1 each unate function has total influence at most √(2/π) √m (1 + 1/m). \
+    For 0 ≤ δ ≤ 1/2 every LTF has NS_δ[f] ≤ √(2/π) √δ (1 + 2δ), uniformly in the dimension."
