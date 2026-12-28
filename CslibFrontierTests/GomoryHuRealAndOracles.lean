@@ -103,4 +103,62 @@ example : min (minRealCutBetween WReal 0 1) (minRealCutBetween WReal 1 0) ≤
     minRealCutBetween WReal 0 0 :=
   min_le_minRealCutBetween WReal 0 1 0
 
+open Cslib.ForMathlib.SimpleGraph (edgeSide)
+
+-- Empty terminals admit no odd-terminal cut.
+example (X : Finset (Fin 2)) : ¬ Odd (X ∩ (∅ : Finset (Fin 2))).card := by
+  simp
+
+-- With two terminals the returned side is a singleton. Weight exactly one passes separation.
+example : ∃ (T : SimpleGraph (Fin 2)) (d : T.Dart) (u : Fin 2),
+    edgeSide T d.fst d.snd = {u} ∧
+    cutWeight (fun _ _ => (1 : ℝ)) (edgeSide T d.fst d.snd) = 1 ∧
+    ¬ ∃ X : Finset (Fin 2), Odd X.card ∧ cutWeight (fun _ _ => (1 : ℝ)) X < 1 := by
+  obtain ⟨T, d, _, hodd, _, hsep⟩ := exists_min_odd_cutWeight_edgeSide
+    (V := Fin 2) (W := fun _ _ => (1 : ℝ)) (fun _ _ => rfl) (fun _ _ => zero_le_one) (by decide)
+  have hcard : (edgeSide T d.fst d.snd).card = 1 := by
+    have hle := Finset.card_le_univ (edgeSide T d.fst d.snd)
+    rw [Fintype.card_fin] at hle
+    obtain ⟨k, hk⟩ := hodd
+    omega
+  obtain ⟨u, hu⟩ := Finset.card_eq_one.mp hcard
+  have hweight : cutWeight (fun _ _ => (1 : ℝ)) (edgeSide T d.fst d.snd) = 1 := by
+    rw [hu]
+    norm_num [cutWeight, Finset.card_sdiff, Fintype.card_fin]
+  exact ⟨T, d, u, hu, hweight, fun h => (hsep.mpr h).ne hweight⟩
+
+private noncomputable def twoTriangleWeights (u v : Fin 6) : ℝ :=
+  if u.val / 3 = v.val / 3 ∧ u ≠ v then 1 / 2 else 0
+
+-- Two disjoint half-weight triangles have unit weighted degree and a zero-weight odd cut.
+example : (∀ u, ∑ v, twoTriangleWeights u v = 1) ∧
+    ∃ (T : SimpleGraph (Fin 6)) (d : T.Dart),
+      IsGomoryHuTree (cutWeight twoTriangleWeights) T ∧
+      Odd (edgeSide T d.fst d.snd).card ∧
+      cutWeight twoTriangleWeights (edgeSide T d.fst d.snd) < 1 := by
+  constructor
+  · intro u
+    fin_cases u <;> norm_num [Fin.sum_univ_succ, twoTriangleWeights]
+  have hsymm (u v : Fin 6) : twoTriangleWeights u v = twoTriangleWeights v u := by
+    simp only [twoTriangleWeights, eq_comm (a := v.val / 3) (b := u.val / 3),
+      ne_comm (a := v) (b := u)]
+  have hnonneg (u v : Fin 6) : 0 ≤ twoTriangleWeights u v := by
+    unfold twoTriangleWeights
+    split <;> norm_num
+  obtain ⟨T, d, hT, hodd, _, hsep⟩ :=
+    exists_min_odd_cutWeight_edgeSide hsymm hnonneg (by decide)
+  let X : Finset (Fin 6) := {0, 1, 2}
+  have hzero : cutWeight twoTriangleWeights X = 0 := by
+    unfold cutWeight
+    apply Finset.sum_eq_zero
+    intro u hu
+    apply Finset.sum_eq_zero
+    intro v hv
+    revert hu hv
+    fin_cases u <;> fin_cases v <;> norm_num [X, Finset.mem_sdiff, twoTriangleWeights]
+  have hlt : cutWeight twoTriangleWeights X < 1 := by
+    rw [hzero]
+    exact zero_lt_one
+  exact ⟨T, d, hT, hodd, hsep.mpr ⟨X, by decide, hlt⟩⟩
+
 end CslibFrontierTests.GomoryHuRealAndOracles
