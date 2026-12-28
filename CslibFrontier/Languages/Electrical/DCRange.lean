@@ -55,12 +55,13 @@ are attained at corners; no monotonicity in a parameter has to be assumed. The c
 `2 ^ m` corners of `m` parameters exactly over `ℚ`, so its cost doubles with each parameter.
 
 **Scope of the computed readings.** The computed readings (`DCRange.readings`) and violations
-(`DCRange.violations`) mean what their names say only for well-posed data
-(`DCRange.wellPosed P = true`), and the results below assume it. Outside that scope they are
-default values: where the determinant vanishes, `Netlist.readingForm` divides by zero and returns
-zero coefficients, so a reading of `0` is reported although the circuit may have no operating
-point, or many, or one with another reading. `DCRange.check` requires `wellPosed`, so an accepted
-check never rests on such values.
+(`DCRange.violations`) are certified only for well-posed data (`DCRange.wellPosed P = true`), and
+the results below assume it. For other data they are computed all the same and are not certified:
+nothing is proved about them, whether they happen to be right or not. In particular, where the
+determinant vanishes, `Netlist.readingForm` divides by zero and returns zero coefficients, so a
+reading of `0` is reported although the circuit may have no operating point, or many, or one with
+another reading. `DCRange.check` requires `wellPosed`, so an accepted check never rests on
+uncertified values.
 
 As for `Cslib.Electrical.Text.DCThreshold`, each parameter may set **at most one** element.
 Element values are rational, as in `ToleranceDecl`; input values are real.
@@ -201,11 +202,12 @@ last row, then minus the constant sources, then minus the unit of each input. -/
 @[expose] def readDets : List ℚ :=
   borderedDets c.size (rowsOf (c.size + 1) (c.size + 2 + c.inputs) (c.readEntry p))
 
-/-- The reading form of a netlist, by Cramer's rule. It is meaningful when the netlist is well
+/-- The reading form of a netlist, by Cramer's rule. It is certified when the netlist is well
 formed (`Netlist.check`) and `det ≠ 0`: then each input has exactly one operating point, and the
-probe reads `offset + Σ perInput q * u q` there. Otherwise the fields are default values (zero
-where `det = 0`), and for a netlist that is not well formed, such as one with a capacitor of zero
-capacitance, a nonzero determinant does not make the operating point unique. -/
+probe reads `offset + Σ perInput q * u q` there. Otherwise the fields are computed all the same
+and are not certified. Where `det = 0` the coefficients are zero. For a netlist that is not well
+formed, such as one with a capacitor of zero capacitance, the determinant can be nonzero and the
+fields plausible while the operating point is not unique. -/
 @[expose] def readingForm : ReadingForm :=
   let ds := c.readDets p
   let d := ds.getD 0 0
@@ -456,8 +458,9 @@ structure DCRange where
   hi : Option ℚ := none
 
 /-- **A computed reading**: at the corner `θ` of the tolerance box, with the input values `inputs`,
-the probe reads `value`. This is what `value` means for well-posed data (`DCRange.wellPosed`);
-where the determinant of the instance vanishes it is a default value, not a reading. -/
+the probe reads `value`. This is certified for well-posed data (`DCRange.wellPosed`,
+`DCRange.exists_of_mem_readings`); for other data `value` is not certified, and it is `0` where
+the determinant of the instance vanishes. -/
 structure CornerReading where
   /-- The parameter values of the instance. -/
   θ : List ℚ
@@ -509,16 +512,15 @@ nominal values. -/
 For well-posed data (`wellPosed P = true`), each entry is the reading at an operating point of an
 admitted instance with inputs in their ranges (`exists_of_mem_readings`), and the least and the
 greatest value among them are the exact ends of the range of the reading
-(`holds_iff_violations`). For other data the values carry no meaning: at a corner where the
-determinant vanishes the computed reading is `0`. -/
+(`holds_iff_violations`). For other data the entries are computed all the same and are not
+certified; at a corner where the determinant vanishes the computed reading is `0`. -/
 @[expose] def readings : List CornerReading :=
   S.tol.corners.flatMap fun θ =>
     let f := S.form P θ
     [false, true].map fun up => ⟨θ, f.extreme S.sources up, f.read (f.extreme S.sources up)⟩
 
 /-- The corner readings outside the required bounds. For well-posed data each of them is a
-certified violation (`exists_of_mem_violations`); for other data an entry may come from a default
-value of `readings`. -/
+certified violation (`exists_of_mem_violations`); for other data the entries are not certified. -/
 @[expose] def violations : List CornerReading :=
   (S.readings P).filter fun w => !S.within w.value
 

@@ -31,7 +31,7 @@ Synthetic clients of `CslibFrontier.Languages.Electrical.DCRange`.
   capacitor has no determined voltage, although the required reading has: both claims fail
   (`clash_fails`, `floating_fails`).
 * On the network with the floating node the data are not well posed, and the computed readings are
-  default values (`floating_readings`).
+  not certified: they are `0`, since the determinant vanishes (`floating_readings`).
 * Data outside the scope is rejected: two elements that share one parameter, a probe at a node
   that does not exist, and a reversed source range.
 -/
@@ -200,8 +200,9 @@ theorem floating_fails : ¬ clash.Holds floatingNet :=
     (by decide +kernel) (by decide +kernel) (fun j => j.elim0) (by decide +kernel)
 
 /-- **Outside the scope of the corner check**: the determinant of this instance vanishes, so the
-data are not well posed, and the computed readings are the default value `0`, although the node
-`a` is at `1 V` at every operating point. The check rejects such data before it reads them. -/
+data are not well posed, and the computed readings are uncertified and equal to `0`, although the
+node `a` is at `1 V` at every operating point. The check rejects such data before it reads
+them. -/
 theorem floating_readings : clash.wellPosed floatingNet = false ∧
     (clash.readings floatingNet).all (fun w => w.value == 0) = true ∧
     clash.check floatingNet = false := by
