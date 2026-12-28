@@ -7,11 +7,15 @@ Authors: Erik Demaine
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Complexity.FineGrained.GapMaxTwoSAT
 import CslibFrontier.Computability.Complexity.FineGrained.MaxThreeSATApproximation
+import CslibFrontier.Computability.Complexity.FineGrained.PlanarSAT
 import CslibFrontier.Computability.Complexity.FineGrained.RandomizedSatisfiabilityHypothesis
+import CslibFrontier.Computability.Complexity.FineGrained.SATVariantsSH
 import CslibFrontier.Computability.Complexity.FineGrained.SatisfiabilityHypothesis
 import CslibFrontier.Computability.Complexity.FineGrained.Schaefer
 import CslibFrontier.Computability.Complexity.FineGrained.SharpSatisfiabilityHypothesis
+import CslibFrontier.Computability.Complexity.FineGrained.SharpThreeOccurrenceReduction
 import CslibFrontier.Computability.Complexity.FineGrained.SharpTwoSATPower
 import CslibFrontier.Computability.Complexity.FineGrained.WeakExponentialTimeHypothesis
 
@@ -107,6 +111,23 @@ register_result "sh-implies-sharp-sh" where
     occurring variables plus clauses plus literal occurrences and allow polynomial overhead in \
     the encoded input length. The polynomial bit-length bound for the count lets the positivity \
     test preserve the exponent power."
+
+register_result "rsh-implies-rsharp-sh" where
+  title := "Randomized decision SH implies randomized counting SH"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Deterministic decision-to-counting implication (background)",
+      locator := "arXiv:2611.02650v2, §2, p. 5" }
+  ]
+  theorems := [Cslib.Complexity.rSH.rSharpSH]
+  scope := "For seeded multitape machines on native binary CNF inputs (encCNF), a linear-time \
+    positivity test on the returned binary count (encNat) decides satisfiability whenever the \
+    count is correct. The test preserves the error bound of one third, and the counter's clock \
+    bounds the cost of reading its output even on incorrect seeds. Both hypotheses measure \
+    occurring variables plus clauses plus literal occurrences and allow polynomial overhead in \
+    the encoded input length."
 
 register_result "sh-exponent-transfer" where
   title := "Exponent transfer under the Satisfiability Hypothesis"
@@ -219,6 +240,86 @@ register_result "sh-iff-schaefer-cspsat" where
     length. The exact-arity language permits repeated variables and constraints and rejects \
     malformed scopes."
 
+register_result "rsh-iff-schaefer-cspsat" where
+  title := "Randomized SH and variable-count lower bounds for hard Boolean CSP"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 4.1 and Theorem 7.1 (background)",
+      locator := "arXiv:2611.02650v2, §4, p. 9 and §7, pp. 10–11" }
+  ]
+  theorems := [Cslib.Complexity.rSH_iff_CSPSAT_numVars]
+  scope := "For each fixed finite Boolean constraint language without a common Schaefer \
+    polymorphism, rSH is equivalent to ruling out bounded-error seeded multitape solvers with \
+    any fixed power saving in the exponent measured in occurring variables. The time bound \
+    holds on every seed and allows polynomial overhead in the binary encoding length. Each CSP \
+    reduction uses one solver call with error at most one third. The exact-arity language \
+    rejects malformed scopes."
+
+register_result "rsh-sat-three-occurrences" where
+  title := "Randomized SH gives clause-count and variable-count bounds for 3SAT-3"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Theorem 7.1(b) (randomized transfer framework)",
+      locator := "arXiv:2611.02650v2, §7, p. 11" }
+  ]
+  theorems := [
+    Cslib.Complexity.rSH.not_solvesWithErrorInPowerExpTime_threeSATThree_numVars,
+    Cslib.Complexity.rSH.not_solvesWithErrorInPowerExpTime_threeSATThree_length
+  ]
+  scope := "Under randomized SH, width-three 3SAT with at most three literal occurrences \
+    per variable admits no bounded-error multitape solver at a fixed positive exponent \
+    power below one in the occurring-variable count or the clause count. The binary CNF \
+    encoding and the width and occurrence guards are part of the language. The solver may err \
+    with probability at most one third on either answer. The time bound applies on every seed \
+    and includes seed preparation and polynomial overhead in the input length."
+
+register_result "rsharp-sh-sat-three-occurrences" where
+  title := "Randomized counting SH gives clause-count and variable-count bounds for #3SAT-3"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Proof of Theorem 7.1(a) (parsimonious counting transfer)",
+      locator := "arXiv:2611.02650v2, §7, p. 11" }
+  ]
+  theorems := [
+    Cslib.Complexity.rSharpSH.not_computesWithErrorInPowerExpTime_sharpThreeSATThree_numVars,
+    Cslib.Complexity.rSharpSH.not_computesWithErrorInPowerExpTime_sharpThreeSATThree_length
+  ]
+  scope := "Under randomized counting SH, a multitape counter on native binary CNF inputs \
+    cannot return the exact binary count with probability at least two thirds at any fixed \
+    positive exponent power below one in the occurring-variable count or the clause count. \
+    The counted formulas have width at most three and at most three literal occurrences per \
+    variable. The guarded function returns zero on inputs outside those bounds. The runtime \
+    includes seed preparation and polynomial overhead in the input length on every seed."
+
+register_result "rsh-planar-sat-three-occurrences" where
+  title := "Randomized SH gives variable-count lower bounds for planar SAT"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Theorem 7.1(b) (randomized transfer framework)",
+      locator := "arXiv:2611.02650v2, §7, p. 11" }
+  ]
+  theorems := [
+    Cslib.Complexity.rSH.not_solvesWithErrorInPowerExpTime_planarThreeSATThree,
+    Cslib.Complexity.rSH.not_solvesWithErrorInPowerExpTime_planarPositiveOneInExactThreeSATThree,
+    Cslib.Complexity.rSH.not_solvesWithErrorInPowerExpTime_planarPositiveOneInThreeSATThree
+  ]
+  scope := "A native application of the randomized exponent-transfer framework to quadratic \
+    planarization. Under randomized SH, every fixed power 0 < p < 1/2 is excluded in time \
+    2^O((n+1)^p) times a polynomial in encoded input length, where n counts occurring variables. \
+    The seeded multitape solver has error at most one third and a worst-case time bound over \
+    seeds. The formula-only languages require existence of an orthogonal incidence drawing \
+    and at most three literal occurrences per variable. The range includes ordinary width-three \
+    SAT and positive exact-one SAT with either exactly three distinct variables per clause or \
+    width at most three."
+
 register_result "sh-max-three-sat-search-approximation" where
   title := "Max-3SAT search approximation lower bounds under SH and randomized SH"
   topic := "fine-grained complexity"
@@ -237,6 +338,26 @@ register_result "sh-max-three-sat-search-approximation" where
     most one third. The bound includes seed preparation and holds on every seed. The native \
     3CNF input allows clauses of width at most three and counts repetitions. Output bits use \
     first-occurrence assignment encoding."
+
+register_result "sh-gap-max-two-sat" where
+  title := "Gap Max-2SAT clause-count lower bounds under SH and randomized SH"
+  topic := "fine-grained complexity"
+  original := true
+  sources := [
+    { paper := GareyJohnsonStockmeyer1976,
+      theorem := "Theorem 1.1 (ten-clause gadget)",
+      locator := "p. 240" },
+    { paper := MITHardnessGroup2026SH,
+      theorem := "Corollary 5.1 and Theorem 7.1(b) (background)",
+      locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
+  ]
+  theorems := [Cslib.Complexity.gapMaxTwoSAT_power_lower_bounds]
+  scope := "At width two and any larger allowed width, the promise separates formulas with \
+    value at least 7/10 from formulas with value at most 7/10 − 1/(30 · 2^77). It also allows \
+    lowering the completeness threshold or raising soundness while keeping a positive gap. \
+    Under SH and randomized SH respectively, deterministic and bounded-error seeded multitape \
+    solvers cannot run in time 2^O((m + 1)^p) times a polynomial in the binary encoding length \
+    for 0 < p < 1, where m counts clauses with multiplicity. The clock holds on every seed."
 
 register_result "sharp-sh-three-occurrence-sharp-two-sat" where
   title := "The counting Satisfiability Hypothesis gives a bounded-degree #2SAT lower bound"

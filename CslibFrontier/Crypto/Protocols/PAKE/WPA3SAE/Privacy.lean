@@ -9,12 +9,14 @@ module
 
 public import CslibFrontier.Crypto.Protocols.PAKE.WPA3SAE.SAEPKSecurity
 import CslibFrontier.Computability.Probabilistic.UniformNat
+import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -1259,19 +1261,6 @@ theorem sae_honestSession_vs_prepended_le [Fact q.Prime]
   let _ : DecidableEq G := Classical.decEq G
   let R := saeHonestRealBody (bKck := bKck) (w := w) p encG variant ctxSTA scA scB pwe cache₂ A
   let P := saeHonestPrepBody (bKck := bKck) (w := w) p encG variant ctxSTA scA scB pwe cache₂ A
-  have hswapL :
-      ((PMF.uniformOfFintype (ZMod q)).bind fun rA => (PMF.uniformOfFintype (ZMod q)).bind fun mA =>
-       (PMF.uniformOfFintype (ZMod q)).bind fun rB => (PMF.uniformOfFintype (ZMod q)).bind fun mB =>
-         R rA mA rB mB) =
-      ((PMF.uniformOfFintype (ZMod q)).bind fun rA => (PMF.uniformOfFintype (ZMod q)).bind fun rB =>
-       (PMF.uniformOfFintype (ZMod q)).bind fun mB => (PMF.uniformOfFintype (ZMod q)).bind fun mA =>
-         R rA mA rB mB) := by pmf_swap
-  have hswapR :
-      saeSessionWithTailGame (bKck := bKck) (w := w) p encG variant ctxSTA scA scB pwe cache₂ A =
-      ((PMF.uniformOfFintype (ZMod q)).bind fun rA => (PMF.uniformOfFintype (ZMod q)).bind fun rB =>
-       (PMF.uniformOfFintype (ZMod q)).bind fun mB => (PMF.uniformOfFintype (ZMod q)).bind fun mA =>
-         P rA mA rB mB) := by
-    dsimp only [saeSessionWithTailGame, P, saeHonestPrepBody]; pmf_swap
   have hpt (rA mA rB mB : ZMod q) : CloseTo (R rA mA rB mB) (P rA mA rB mB)
       ((if deriveSharedGroup pwe rA (commitFull pwe rB mB) = kElem₂ ∧
           bytesToBitsBE (saeKdfContext p variant ctxSTA (commitFull pwe rA mA)
@@ -1285,12 +1274,14 @@ theorem sae_honestSession_vs_prepended_le [Fact q.Prime]
     · simp only [hbad, ↓reduceIte, zero_add]
       exact sae_honestSession_of_kdf_miss_le p encG hv ctxSTA scA scB pwe hbKck cache₂ kck₂ hConf
         A rA mA rB mB (by by_contra hne; exact hbad (hKdf _ _ hne))
-  rw [← Game.closeTo_iff_advantage_le, hswapR]
+  rw [← Game.closeTo_iff_advantage_le]
+  dsimp only [saeSessionWithTailGame]
+  rhl_swap left mA after mB
+  rhl_swap right mA after mB
   have hmid := CloseTo.bind_right_tsum (PMF.uniformOfFintype (ZMod q)) fun rA _ =>
     CloseTo.bind_right_tsum (PMF.uniformOfFintype (ZMod q)) fun rB _ =>
     CloseTo.bind_right_tsum (PMF.uniformOfFintype (ZMod q)) fun mB _ =>
     CloseTo.bind_right_tsum (PMF.uniformOfFintype (ZMod q)) fun mA _ => hpt rA mA rB mB
-  rw [← hswapL] at hmid
   refine hmid.mono ?_
   have hadd (g : ZMod q → ℝ≥0∞) (c : ℝ≥0∞) :
       (∑' x : ZMod q, (PMF.uniformOfFintype (ZMod q)) x * (g x + c)) =
@@ -1491,17 +1482,8 @@ theorem saepk_plaintext_kAp_breaks_ap_unlinkability (p : DragonflyParams q G)
           mod₁ kAp₁ sk₁)).map (saePkApKeyDistinguisher kAp₁))
         ((ProbComp.eval (saePkApConfirm p ks cfg variant₂ ctxAP₂ kck₂ kek₂ sc₂ apMsg₂ staMsg₂
           mod₂ kAp₂ sk₂)).map (saePkApKeyDistinguisher kAp₁)) = 1 := by
-  have h1 : (ProbComp.eval (saePkApConfirm p ks cfg variant₁ ctxAP₁ kck₁ kek₁ sc₁ apMsg₁ staMsg₁
-      mod₁ kAp₁ sk₁)).map (saePkApKeyDistinguisher kAp₁) = PMF.pure true := by
-    simp only [saePkApConfirm, saePkApKeyDistinguisher, pmf_norm, PMF.map, Function.comp_def,
-      decide_true, PMF.bind_const]
-  have h2 : (ProbComp.eval (saePkApConfirm p ks cfg variant₂ ctxAP₂ kck₂ kek₂ sc₂ apMsg₂ staMsg₂
-      mod₂ kAp₂ sk₂)).map (saePkApKeyDistinguisher kAp₁) = PMF.pure false := by
-    simp only [saePkApConfirm, saePkApKeyDistinguisher, pmf_norm, PMF.map, Function.comp_def,
-      hne.symm, decide_false, PMF.bind_const]
-  rw [h1, h2]
-  apply NNReal.eq
-  simp [Game.succProbability]
+  refine Game.advantage_eq_one_of_support Bool.false_ne_true.symm ?_ ?_ <;>
+    simp [saePkApConfirm, saePkApKeyDistinguisher, pmf_norm, hne.symm]
 
 /-- Observed passive payload-only `SAE-PK+` session view under MAC randomization:
 `(staMac, transcript)`. Omits plaintext 802.11 frame-header and negotiation fields: `apMac`/BSSID,
@@ -1964,16 +1946,9 @@ private example :
       (saeMacRandRealGame (bKck := 4) (w := 8) privParamsZ7 privEncZ7Bits privMacBytes
         privProf₂ (AMode privProf₂.mode)) = 1 := by
   intro msg ctx inA inB tags AMode
-  have h1 : ProbComp.eval (saeMacRandRealGame (bKck := 4) (w := 8) privParamsZ7 privEncZ7Bits
-      privMacBytes privProf₁ (AMode privProf₁.mode)) = PMF.pure true := by
+  refine ⟨by decide, Game.advantage_eq_one_of_support Bool.false_ne_true.symm ?_ ?_⟩ <;>
     simp [saeMacRandRealGame, saePassiveTranscriptRealGame, saePassiveKeyRealGame, AMode,
-      privProf₁, pmf_norm, PMF.map, Function.comp_def, PMF.bind_const]
-  have h2 : ProbComp.eval (saeMacRandRealGame (bKck := 4) (w := 8) privParamsZ7 privEncZ7Bits
-      privMacBytes privProf₂ (AMode privProf₂.mode)) = PMF.pure false := by
-    simp [saeMacRandRealGame, saePassiveTranscriptRealGame, saePassiveKeyRealGame, AMode,
-      privProf₂, pmf_norm, PMF.map, Function.comp_def, PMF.bind_const]
-  refine ⟨by decide, NNReal.eq ?_⟩
-  simp [Experiment.advantage, h1, h2, Game.succProbability]
+      privProf₁, privProf₂, pmf_norm]
 
 /-- Checked concrete `IsPPTOn` witness on odd prime `ZMod 7` (`sampleWidth = 8`), proving
 non-vacuity of `isPPTOn_saeTailDdhDistinguisher`. -/

@@ -93,13 +93,13 @@ private theorem leastIntoBody_spec {w recs potB i : ℕ} {t : Memory.State} {pot
     (hr : ∀ j : Fin 3, t.mem (recs + 3 * i + j) = recordWords (p, q, c) j)
     (hpot : ∀ p : Fin n, t.mem (potB + p) = Signed.encode (pot p))
     (hrecs : recs + 3 * i + 2 < t.frontier) (hpotf : potB + n ≤ t.frontier)
-    (hsmall : Fits w (Signed.encode (pot p) + BellmanFord.encodeDist c + 2)) :
-    leastIntoBodySafe w (((recs, potB, a), i), BellmanFord.encodeDist acc) t ∧
-      Memory.FramedTriple w t (leastIntoBody (((recs, potB, a), i), BellmanFord.encodeDist acc)) 4 ∅
-        fun r t' => r = BellmanFord.encodeDist (min acc (value pot a (p, q, c))) ∧ t' = t := by
+    (hsmall : Fits w (Signed.encode (pot p) + Signed.encodeDist c + 2)) :
+    leastIntoBodySafe w (((recs, potB, a), i), Signed.encodeDist acc) t ∧
+      Memory.FramedTriple w t (leastIntoBody (((recs, potB, a), i), Signed.encodeDist acc)) 4 ∅
+        fun r t' => r = Signed.encodeDist (min acc (value pot a (p, q, c))) ∧ t' = t := by
   have hp : t.mem (recs + 3 * i) = p := hr 0
   have hq : t.mem (recs + 3 * i + 1) = q := hr 1
-  have hc : t.mem (recs + 3 * i + 2) = BellmanFord.encodeDist c := hr 2
+  have hc : t.mem (recs + 3 * i + 2) = Signed.encodeDist c := hr 2
   have hpl := p.isLt
   refine ⟨⟨hrecs, by rw [hp]; omega, by rw [hp, hc, hpot]; exact hsmall⟩, ?_⟩
   dsimp only [leastIntoBody]
@@ -107,11 +107,11 @@ private theorem leastIntoBody_spec {w recs potB i : ℕ} {t : Memory.State} {pot
   · subst hqa
     cases c with
     | top =>
-      framed_triple [hq, hc, BellmanFord.encodeDist_top]
+      framed_triple [hq, hc, Signed.encodeDist_top]
       simp [value]
     | coe c =>
-      have hc1 := BellmanFord.encode_ne_one c
-      rw [BellmanFord.encodeDist_coe] at hc
+      have hc1 := Signed.encode_ne_one c
+      rw [Signed.encodeDist_coe] at hc
       have hadd := Memory.FramedTriple.of_readOnly (validHistory_signedAddProg w t _)
         (clientState_signedAddProg t _) (clientResult_signedAddProg t (pot p) c)
         (memoryCost_signedAddProg _ t).le
@@ -120,7 +120,7 @@ private theorem leastIntoBody_spec {w recs potB i : ℕ} {t : Memory.State} {pot
       rw [hv]
       framed_triple [hq, hc, hc1, hp, hpot]
       · rename_i h
-        rw [BellmanFord.encodeDist_eq_one_iff] at h
+        rw [Signed.encodeDist_eq_one_iff] at h
         rw [h, min_top_left]
         exact ⟨rfl, rfl⟩
       · rename_i h₁ h₂
@@ -144,11 +144,11 @@ theorem leastIntoProg_spec {w recs potB : ℕ} {T : STNU.Tables n m} {N : STNU (
     (hpot : ∀ p : Fin n, s.mem (potB + p) = Signed.encode (pot p))
     (hrecsf : recs + 3 * (T.records N).length ≤ s.frontier) (hpotf : potB + n ≤ s.frontier)
     (hw : Fits w 1) (hsmall : ∀ p q c, (p, q, c) ∈ T.records N →
-      Fits w (Signed.encode (pot p) + BellmanFord.encodeDist c + 2)) (a : Fin n) :
+      Fits w (Signed.encode (pot p) + Signed.encodeDist c + 2)) (a : Fin n) :
     let x := ((recs, potB, (a : ℕ)), (T.records N).length)
     leastIntoSafe w x s ∧
       Memory.FramedTriple w s (leastIntoProg x) (4 * (T.records N).length) ∅ fun r t =>
-        r = BellmanFord.encodeDist (Finset.univ.inf fun p => (pot p : WithTop ℤ) + O p a) ∧
+        r = Signed.encodeDist (Finset.univ.inf fun p => (pot p : WithTop ℤ) + O p a) ∧
           t = s := by
   intro x
   have hL := STNU.Tables.lists_edgesInto hT a
@@ -174,7 +174,7 @@ theorem leastIntoProg_spec {w recs potB : ℕ} {T : STNU.Tables n m} {N : STNU (
       | top => simp
       | coe c => simpa [value] using h _ (STNU.Tables.mem_edgesInto.mp (hL.mem e))
   rw [hinf]
-  refine (forRangeFoldProg_framed (fun k acc t => t = s ∧ acc = BellmanFord.encodeDist
+  refine (forRangeFoldProg_framed (fun k acc t => t = s ∧ acc = Signed.encodeDist
       ((((T.records N).take k).map (value pot a)).foldl min ⊤))
     ⟨rfl, by simp⟩ (fun k hk acc t ⟨ht, hacc⟩ _ => ?_)
     fun acc t ⟨ht, hacc⟩ _ => ⟨by simpa using hacc, ht⟩).imp_left (⟨hw, ·⟩)

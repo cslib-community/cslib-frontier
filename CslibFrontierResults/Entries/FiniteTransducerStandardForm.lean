@@ -26,7 +26,10 @@ register_result "finite-transducer-standard-form" where
     Cslib.Automata.FiniteTransducer.finite_toStandard_moves,
     Cslib.Automata.RationalTransducer.translates_toFiniteTransducer_iff
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "codex-yu-source-22651 checked Yu, Regular Languages (Springer, 1997), \
+    printed pp. 43 and 66–70, including the diagrams on p. 69. See \
+    https://github.com/cslib-community/cslib-frontier/pull/22651#pullrequestreview-6519924981"
   scope := "A finite transducer (Cslib.Automata.FiniteTransducer, p. 66) has finitely many \
     states and a finite set of moves (p, u, q, v) with words u ∈ Σ*, v ∈ Δ*, i.e. the finite \
     graph of σ; v ∈ T(u) if a run from s to a final state reads u and writes v (p. 67). The \

@@ -131,12 +131,6 @@ section Semiring
 
 variable {F : Type u} [Semiring F]
 
-/-- Coefficient formula for a product of polynomials written as a `Finset.range` sum. -/
-theorem poly_coeff_mul_eq_sum_range (p q : Polynomial F) (m : ℕ) :
-    (p * q).coeff m = ∑ j ∈ Finset.range (m + 1), p.coeff j * q.coeff (m - j) := by
-  rw [Polynomial.coeff_mul,
-    Finset.Nat.sum_antidiagonal_eq_sum_range_succ (fun i j => p.coeff i * q.coeff j)]
-
 /-- Coefficient formula for `wordToPolyF c`. -/
 theorem wordToPolyF_coeff {n : ℕ} (c : Fin n → F) (k : ℕ) :
     (wordToPolyF c).coeff k = if h : k < n then c ⟨k, h⟩ else 0 :=
@@ -566,7 +560,8 @@ private theorem cyclicCodeOfGen_monicReciprocalPoly_le_dual {n : ℕ} (hn : 1 �
   change ∑ i : Fin n, x i * y i = 0
   have hdot : (∑ i : Fin n, x i * y i) =
       (wordToPolyF x * (wordToPolyF y).reflect (n - 1)).coeff (n - 1) := by
-    rw [poly_coeff_mul_eq_sum_range, Nat.sub_add_cancel hn, ← Fin.sum_univ_eq_sum_range]
+    rw [Cslib.ForMathlib.Polynomial.coeff_mul_eq_sum_range, Nat.sub_add_cancel hn,
+      ← Fin.sum_univ_eq_sum_range]
     exact Finset.sum_congr rfl fun i _ => by
       simp [wordToPolyF_coeff, i.isLt, Nat.sub_sub_self (Nat.le_sub_one_of_lt i.isLt)]
   rw [hdot]

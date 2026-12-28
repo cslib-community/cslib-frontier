@@ -14,6 +14,7 @@ import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.VeeProjection
 import CslibFrontier.Foundations.Algebra.Order.WithTop
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Set.Finite.Lemmas
+import Mathlib.Data.Set.Finite.Range
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -174,6 +175,14 @@ they are linked. -/
   ∀ ω, N.IsSituation ω → ∀ i j, ¬ N.IsLinked i j → ∀ a : G,
     ∃ s : V → G, (∀ u v, (s v : WithTop G) ≤ s u + N.projection ω u v) ∧ s j ≠ s i + a
 
+/-- Equivalent networks fix the same distances. -/
+public theorem IsEquivalent.onlyLinksFix {N M : ExtendedSTNU V K G} (h : N.IsEquivalent M)
+    (hN : N.OnlyLinksFix) : M.OnlyLinksFix := fun ω hω i j hij a =>
+  have hω' : N.IsSituation ω := fun k => h.lower ▸ h.upper ▸ hω k
+  have ⟨s, hs, hne⟩ := hN ω hω' i j
+    (fun hl => hij (by unfold STNU.IsLinked at hl ⊢; rwa [h.act, h.tgt])) a
+  ⟨s, (h.schedules ω hω' s).mpr hs, hne⟩
+
 end Definitions
 
 end ExtendedSTNU
@@ -279,23 +288,68 @@ private theorem up_iff_of_isLinked (ht : Function.Injective N.tgt) (hxy : N.IsLi
   | symm _ _ _ ih => exact ih.symm
   | trans _ _ _ _ _ ih₁ ih₂ => exact ih₁.trans ih₂
 
-private theorem Follows.separate (h : Follows N ω d) (hd : IsDistanceMatrix d)
-    (ht : Function.Injective N.tgt)
-    (hxy : N.IsLinked x y) (hne : x ≠ y) : ∃ k, ¬ (Relation.ReflTransGen (Up N) x (N.tgt k) ↔
-      Relation.ReflTransGen (Up N) y (N.tgt k)) := by
-  by_contra! hall
+/-- The top of a time-point: the first one that the links with `S` lead up to and that does not end
+such a link. It leads to the end of a link without `S` if the time-point does. -/
+private theorem Follows.exists_top [Finite K] (h : Follows N ω d) (hd : IsDistanceMatrix d)
+    (ht : Function.Injective N.tgt) (S : K → Prop) (x : V) :
+    ∃ r, Relation.ReflTransGen (fun x y => ∃ k, S k ∧ N.tgt k = x ∧ N.act k = y) x r ∧
+      (∀ k, N.tgt k = r → ¬ S k) ∧ ∀ k, ¬ S k → (Relation.ReflTransGen (Up N) x (N.tgt k) ↔
+        Relation.ReflTransGen (Up N) r (N.tgt k)) := by
+  let R := fun x y => ∃ k, S k ∧ N.tgt k = x ∧ N.act k = y
+  have up {a b} (hab : Relation.ReflTransGen R a b) : Relation.ReflTransGen (Up N) a b :=
+    Relation.ReflTransGen.mono (fun _ _ ⟨k, _, hk⟩ => ⟨k, hk⟩) _ _ hab
+  have hfin : {r | Relation.ReflTransGen R x r}.Finite :=
+    ((Set.finite_range N.act).insert x).subset fun r hr => by
+      rcases hr.cases_tail with h | ⟨_, -, k, -, -, hk⟩
+      · exact .inl h
+      · exact .inr ⟨k, hk⟩
+  have hfin' r (hr : Relation.ReflTransGen R x r) : {q | Relation.ReflTransGen R r q}.Finite :=
+    hfin.subset fun _ hq => hr.trans hq
+  obtain ⟨r, hr, hmin⟩ := Set.exists_min_image {r | Relation.ReflTransGen R x r}
+    (fun r => {q | Relation.ReflTransGen R r q}.ncard) hfin ⟨x, .refl⟩
+  refine ⟨r, hr, ?_, fun k hk => ?_⟩
+  · rintro k rfl hk
+    have hk' : R (N.tgt k) (N.act k) := ⟨k, hk, rfl, rfl⟩
+    refine (hmin _ (hr.tail hk')).not_gt (Set.ncard_lt_ncard ?_ (hfin' _ hr))
+    refine ⟨fun _ hq => .head hk' hq, fun hsub => h.not_up hd k (up (hsub .refl))⟩
+  · clear hmin
+    induction hr with
+    | refl => rfl
+    | tail _ hs ih =>
+      obtain ⟨l, hl, rfl, rfl⟩ := hs
+      exact ih.trans (up_iff ht fun e => hk (ht e ▸ hl))
+
+/-- Linked time-points are joined by links with `S`, or a link without `S` separates them. -/
+private theorem Follows.separate [Finite K] (h : Follows N ω d) (hd : IsDistanceMatrix d)
+    (ht : Function.Injective N.tgt) (S : K → Prop) (hxy : N.IsLinked x y) :
+    Relation.EqvGen (fun x y => ∃ k, S k ∧ N.tgt k = x ∧ N.act k = y) x y ∨
+      ∃ k, ¬ S k ∧ ¬ (Relation.ReflTransGen (Up N) x (N.tgt k) ↔
+        Relation.ReflTransGen (Up N) y (N.tgt k)) := by
+  by_contra! ⟨hne, hall⟩
+  obtain ⟨u, hu, hu', hxu⟩ := h.exists_top hd ht S x
+  obtain ⟨v, hv, hv', hyv⟩ := h.exists_top hd ht S y
+  have linked {a b} (hab : Relation.ReflTransGen
+      (fun x y => ∃ k, S k ∧ N.tgt k = x ∧ N.act k = y) a b) : N.IsLinked a b :=
+    Relation.reflTransGen_le_eqvGen _ _ _
+      (Relation.ReflTransGen.mono (fun _ _ ⟨k, _, hk⟩ => ⟨k, hk⟩) _ _ hab)
+  have huv : N.IsLinked u v := .trans _ _ _ (.symm _ _ (linked hu)) (.trans _ _ _ hxy (linked hv))
+  have huv' : u ≠ v := by
+    rintro rfl
+    exact hne (.trans _ _ _ (Relation.reflTransGen_le_eqvGen _ _ _ hu)
+      (.symm _ _ (Relation.reflTransGen_le_eqvGen _ _ _ hv)))
+  have hall' k (hk : ¬ S k) := (hxu k hk).symm.trans ((hall k hk).trans (hyv k hk))
   have stay {a b} (ha : ∀ k, N.tgt k ≠ a) (hab : Relation.ReflTransGen (Up N) a b) : a = b :=
     hab.cases_head.elim id fun ⟨_, ⟨k, hk, _⟩, _⟩ => absurd hk (ha k)
-  by_cases hx : ∃ k, N.tgt k = x <;> by_cases hy : ∃ k, N.tgt k = y
+  by_cases hx : ∃ k, N.tgt k = u <;> by_cases hy : ∃ k, N.tgt k = v
   · obtain ⟨⟨k, rfl⟩, l, rfl⟩ := hx, hy
-    exact h.not_up hd k (((up_iff ht (y := N.tgt l) hne).mp ((hall l).mpr .refl)).trans
-      ((hall k).mp .refl))
+    exact h.not_up hd k (((up_iff ht (y := N.tgt l) huv').mp
+      ((hall' l (hv' l rfl)).mpr .refl)).trans ((hall' k (hu' k rfl)).mp .refl))
   · obtain ⟨k, rfl⟩ := hx
-    exact hne (stay (not_exists.mp hy) ((hall k).mp .refl)).symm
+    exact huv' (stay (not_exists.mp hy) ((hall' k (hu' k rfl)).mp .refl)).symm
   · obtain ⟨k, rfl⟩ := hy
-    exact hne (stay (not_exists.mp hx) ((hall k).mpr .refl))
-  · exact hne (stay (not_exists.mp hx)
-      ((up_iff_of_isLinked ht hxy (not_exists.mp hy)).mpr .refl))
+    exact huv' (stay (not_exists.mp hx) ((hall' k (hv' k rfl)).mpr .refl))
+  · exact huv' (stay (not_exists.mp hx)
+      ((up_iff_of_isLinked ht huv (not_exists.mp hy)).mpr .refl))
 
 omit [AddCommGroup G] [LinearOrder G] [IsOrderedAddMonoid G] in
 /-- Linked time-points that do not end links are the same. -/
@@ -1039,19 +1093,20 @@ private theorem IsEquivalent.exists_fits [Nontrivial G]
 /-- An entry can be replaced by one that can stand in for it. -/
 private theorem Fits.trade [Finite V] [DecidableEq K] {g : Entry V K} {r t : WithTop G}
     {a b ε γ : G} (hc : Fits N c dd) (S : Setting N dd) (T : Trade N dd e r g t a b ε γ)
-    (he : c e = r) (hg : t ≤ c g) (hlow : ∀ ω, N.IsSituation ω → dd ω (src g) (dst N g) ≤ γ)
+    (he : c e = r) (hg : t ≤ c g)
     (hr : ∀ x k, e = .inr (x, k) → r < ((-N.lower k : G) : WithTop G)) :
     Fits N (Function.update (Function.update c e ⊤) g t) dd := by
   set c' := Function.update (Function.update c e ⊤) g t
   have h₁ : Function.update c' e r = Function.update c g t := by
-    funext f
-    by_cases hf : f = e
-    · subst hf
-      simp [T.ne, he]
-    by_cases hf' : f = g
-    · subst hf'
-      simp [c', hf]
-    · simp [c', hf, hf']
+    rw [Function.update_comm T.ne.symm, Function.update_idem, ← he, Function.update_eq_self]
+  have hlow ω (hω : N.IsSituation ω) : dd ω (src g) (dst N g) ≤ γ := by
+    have hd := S.ref ω hω
+    have he : dd ω (src e) (dst N e) ≤ ε :=
+      (((hc ω hω).1 _ _).trans ((le_net.mp le_rfl).1 e rfl rfl)).trans_eq
+        (he ▸ T.val_left ω hω)
+    have h := hd.le_add (hd.le_add (T.dist_src ω hω).2 he) (T.dist_dst ω hω).2
+    rw [T.sum] at h
+    exact h.trans (by exact_mod_cast (by grind : -a + (a + γ + b) + -b ≤ γ))
   have low ω (hω : N.IsSituation ω) i j :
       dd ω i j ≤ (net N (Function.update c g t)).projection ω i j := by
     by_cases hxy : i = src g ∧ j = dst N g
@@ -1175,11 +1230,7 @@ private theorem Fits.exists_part [Finite V] (hN : Fits N n dd) (hM : Fits N m dd
       by_cases hf : f = e
       · exact .inr (by simpa [hf] using hp f)
       · simpa [hf] using hp f, h₁, h₂⟩
-  have lowe {e : Entry V K} {n : Entry V K → WithTop G} (h : Fits N n dd) ω
-      (hω : N.IsSituation ω) : dd ω (src e) (dst N e) ≤ val ω (n e) e :=
-    ((h ω hω).1 _ _).trans ((le_net.mp le_rfl).1 e rfl rfl)
-  have hN' := hN.trade S T rfl hgn (fun ω hω => (lowe hM ω hω).trans_eq (T.val_right ω hω))
-    fun x k h => h ▸ hn x k (h ▸ hne)
+  have hN' := hN.trade S T rfl hgn fun x k h => h ▸ hn x k (h ▸ hne)
   obtain ⟨p, hp, h₁, h₂⟩ := ih _ (less (by simp [T.ne]) fun f hf hfe => by
       simp [hfe, show f ≠ g from fun h => hg (h ▸ hf)]) hN' (fun x k => by
         by_cases hx : (.inr (x, k) : Entry V K) = g
@@ -1197,8 +1248,7 @@ private theorem Fits.exists_part [Finite V] (hN : Fits N n dd) (hM : Fits N m dd
     simpa [hf, hf'] using hp f
   have hpg' : p g = m g := (hp g).resolve_right hpg |>.trans (by simp)
   refine ⟨Function.update (Function.update p g ⊤) e (n e), fun f => ?_,
-    h₁.trade S T.symm hpg' (hpe ▸ le_top)
-      (fun ω hω => (lowe hN ω hω).trans_eq (T.val_left ω hω)) fun x k h => h ▸ hm x k (h ▸ hg),
+    h₁.trade S T.symm hpg' (hpe ▸ le_top) fun x k h => h ▸ hm x k (h ▸ hg),
     le_trans ?_ h₂⟩
   · by_cases hf : f = e
     · simp [hf]
@@ -1518,24 +1568,28 @@ private theorem eq_of_isLinked [IsEmpty K] {x y : V} (h : N.IsLinked x y) : x = 
   | symm _ _ _ ih => exact ih.symm
   | trans _ _ _ _ _ ih₁ ih₂ => exact ih₁.trans ih₂
 
-/-- **The distance of linked time-points changes with some link.** Two different linked time-points
-have a link `k` such that, if only the duration of `k` may differ between two schedules and the
-time-points are at the same distance in both, then the duration of `k` is the same. -/
+/-- **The distance of linked time-points changes with some link.** Two linked time-points are joined
+by links with `S`, or they have a link `k` without `S` such that, if only the duration of `k` may
+differ between two schedules and the time-points are at the same distance in both, then the duration
+of `k` is the same. -/
 public theorem exists_duration_eq_of_isLinked {x y : V} (ht : Function.Injective N.tgt)
-    (hxy : N.IsLinked x y) (hne : x ≠ y) :
-    ∃ k, ∀ {ω ω' : K → G} {s s' : V → G},
-      (∀ i j, (s j : WithTop G) ≤ s i + N.projection ω i j) →
-      (∀ i j, (s' j : WithTop G) ≤ s' i + N.projection ω' i j) → (∀ k, 0 < ω k) →
-      (∀ k, 0 < ω' k) → (∀ l, l ≠ k → ω' l = ω l) → s y - s x = s' y - s' x → ω' k = ω k := by
+    (S : K → Prop) (hxy : N.IsLinked x y) :
+    Relation.EqvGen (fun x y => ∃ k, S k ∧ N.tgt k = x ∧ N.act k = y) x y ∨
+      ∃ k, ¬ S k ∧ ∀ {ω ω' : K → G} {s s' : V → G},
+        (∀ i j, (s j : WithTop G) ≤ s i + N.projection ω i j) →
+        (∀ i j, (s' j : WithTop G) ≤ s' i + N.projection ω' i j) → (∀ k, 0 < ω k) →
+        (∀ k, 0 < ω' k) → (∀ l, l ≠ k → ω' l = ω l) → s y - s x = s' y - s' x → ω' k = ω k := by
   classical
   by_cases h₀ : ∃ (ω : K → G) (s : V → G),
       (∀ i j, (s j : WithTop G) ≤ s i + N.projection ω i j) ∧ ∀ k, 0 < ω k
   swap
-  · obtain ⟨k⟩ : Nonempty K := not_isEmpty_iff.mp fun _ => hne (eq_of_isLinked hxy)
-    exact ⟨k, fun h _ hω => absurd ⟨_, _, h, hω⟩ h₀⟩
+  · by_cases hS : ∀ k, S k
+    · exact .inl (hxy.mono fun _ _ ⟨k, hk⟩ => ⟨k, hS k, hk⟩)
+    · obtain ⟨k, hk⟩ := not_forall.mp hS
+      exact .inr ⟨k, hk, fun h _ hω => absurd ⟨_, _, h, hω⟩ h₀⟩
   obtain ⟨ω₀, s₀, h₀, hω₀⟩ := h₀
-  obtain ⟨k, hk⟩ := (follows_sub h₀ hω₀).separate (isDistanceMatrix_sub s₀) ht hxy hne
-  refine ⟨k, fun {ω ω' s s'} h h' hω hω' hl hs => ?_⟩
+  refine ((follows_sub h₀ hω₀).separate (isDistanceMatrix_sub s₀) ht S hxy).imp_right
+    fun ⟨k, hkS, hk⟩ => ⟨k, hkS, fun {ω ω' s s'} h h' hω hω' hl hs => ?_⟩
   obtain ⟨a, h₁, h₂, h₃, h₄⟩ := (follows_sub h hω).shift (follows_sub h' hω')
     (isDistanceMatrix_sub s) (isDistanceMatrix_sub s')
     (f := fun x => if Relation.ReflTransGen (Up N.toSTNU) x (N.tgt k) then ω' k - ω k else 0)
@@ -1544,8 +1598,8 @@ public theorem exists_duration_eq_of_isLinked {x y : V} (ht : Function.Injective
   split_ifs at h₃ h₄ <;> grind
 
 omit [IsOrderedAddMonoid G] in
-/-- With only one time, there are no links and at most one time-point if only links fix
-distances. -/
+/-- With only one time and positive least durations, there are no links, and there is at most one
+time-point if only links fix distances. -/
 public theorem OnlyLinksFix.subsingleton [Subsingleton G] (hfix : N.OnlyLinksFix)
     (hl : ∀ k, 0 < N.lower k) : IsEmpty K ∧ Subsingleton V := by
   have hK : IsEmpty K := ⟨fun k => (hl k).ne (Subsingleton.elim _ _)⟩
@@ -1597,14 +1651,11 @@ private theorem exists_isPart_size_add_one (h : N.size ≠ 0) :
 omit [DecidableEq V] in
 /-- If all times are the same, every network is dispatchable. -/
 private theorem isDispatchable_of_subsingleton [Finite V] [Subsingleton G]
-    (D : V → V → WithTop G) : TemporalNetworks.IsDispatchable D := by
-  have h₀ : ∀ i j, ¬ D i j < 0 := fun i j => not_lt.mpr <| by
+    (D : V → V → WithTop G) : TemporalNetworks.IsDispatchable D :=
+  isDispatchable_of_nonneg fun i j => by
     cases D i j with
     | top => exact le_top
     | coe a => exact_mod_cast (Subsingleton.elim 0 a).le
-  exact isDispatchable_iff_hasVeePaths.mpr <| hasVeePaths_of_merge (rank := fun _ => 0)
-    (fun u v h => absurd h (h₀ u v))
-    fun _ v x _ e _ he _ h => absurd (he ▸ (by exact_mod_cast h) : D v x < 0) (h₀ v x)
 
 /-- `IsDispatchable.isIrredundant_iff` in the direction that has content, if there is more than one
 time. -/
@@ -1894,8 +1945,6 @@ private example : (waiting late).IsIrredundant ∧ (waiting late).size = 3 ∧
         simp at a₁ a₂
         omega
 
-end ExtendedSTNU
-
 /-- A link from `0` to `1` that always takes `3`, and requirements `r`. -/
 private def fixedLink (r : Fin 3 → Fin 3 → WithTop ℤ) : ExtendedSTNU (Fin 3) (Fin 1) ℤ where
   req := r
@@ -1954,5 +2003,7 @@ private example :
     exact ⟨step (r₂, r₁) (by simp), step (r₁, r₂) (by simp)⟩
   · have := (h.schedules (fun _ => 3) (fun _ => ⟨le_rfl, le_rfl⟩) ![0, 3, 6]).mp (by decide +kernel)
     exact absurd (this 0 2) (by decide +kernel)
+
+end ExtendedSTNU
 
 end Cslib.Algorithms.TemporalNetworks

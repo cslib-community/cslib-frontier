@@ -10,24 +10,25 @@ module
 public import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.EntryRemoval.Solve
 public import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.Instance
 import CslibFrontier.Computability.WordRAM.InputArray
-import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 
 /-!
-# Removing redundant entries of a dispatchable network in cubic time
+# Removing redundant entries of a dispatchable network with one search for each time-point
 
-`ExtendedSTNU.shrink` tests every requirement and every wait of a dispatchable network with
-uncertain durations once, and removes the redundant ones. This file gives a fixed program for the
-word RAM that computes the same network within `C (n + 1)³` instructions for `n` time-points, if
-every link has a least duration strictly below its greatest and only links fix distances between
-time-points (`ExtendedSTNU.OnlyLinksFix`). The output lists the requirements and the waits that are
-left. The links do not change, and the output does not repeat them.
+This file gives a fixed program for the word RAM that finds a smallest dispatchable network that is
+equivalent to a given one with uncertain durations, within `C (n E + n² (log n + 1) + 1)`
+instructions for `n` time-points and `E` finite requirements and waits (`numEntries`). Only links
+may fix distances between time-points (`ExtendedSTNU.OnlyLinksFix`). Links may have one possible
+duration. The output lists the requirements and the waits that are left. The links do not change,
+and the output does not repeat them.
 
 ## Main definitions
 
 * `Instance`: a network that meets the conditions, with its code and a bound for its words.
 * `Instance.output`: the network that is left.
+* `numEntries`: the number of finite requirements and waits. Unlike `ExtendedSTNU.size`, it also
+  counts requirements from a time-point to itself.
 
 ## Main results
 
@@ -37,28 +38,45 @@ left. The links do not change, and the output does not repeat them.
 
 ## The algorithm
 
-A test of `shrink` computes shortest paths again. The program computes two tables once: the longest
+Links with one possible duration join time-points to groups. The program first finds the earliest
+time-point of every group (`STNU.roots`) and moves the nonnegative requirements there
+(`ExtendedSTNU.flatten`). Then it tests every requirement and every wait once, and removes the
+redundant ones, as `ExtendedSTNU.shrink` does.
+
+A test of `shrink` computes shortest paths again. The program computes its tables once. One run of
+Dijkstra's algorithm with a Fibonacci heap for each time-point gives the distances along nonnegative
+entries, in time `O(E + n log n)` each. Two more tables follow from these: the longest
 that a shortest path between two time-points can get, and the same for the waits. The tables do not
 change when a redundant entry is removed, and with them the first steps of the paths decide a test
-(`ExtendedSTNU.IsDispatchable.quickShrink_eq`). This needs both conditions on the
-network. The examples after that theorem show that the quicker test can remove too much without
-either of them.
+(`ExtendedSTNU.IsDispatchable.quickShrink_eq`).
 
 ## Relation to the source
 
 Hunsberger and Posenato [HunsbergerPosenato2024Minimal] compute the longest shortest paths with
-stand-in entries, in up to `k` rounds for `k` links (Algorithm 2, p. 294). This program adds no
-entries. It finishes one time-point after the other, each time one whose negative entries lead to
-finished ones only. They also remove entries in another way, with the help of the stand-in entries
-(Algorithm 1, p. 294; Algorithm 3, p. 295, for the waits), and state the time `O(k n³)`. Here
-bounds, times and durations are integers, where the source has real numbers. Each bound takes one
-word, every instruction costs one, and the constant `C` is not given. As in the source, least
-durations are strictly below the greatest ones. That only links fix distances is an assumption of
-this file, for the program as well as for `Instance.output_spec`; the source does not have it.
+stand-in entries, in up to `k` rounds for `k` links (Algorithm 2, p. 294). This program uses no
+stand-in entries. It finishes one time-point after the other, each time one whose negative entries
+lead to finished ones only. They also remove entries in another way, with the help of the stand-in
+entries (Algorithm 1, p. 294; Algorithm 3, p. 295, for the waits), and state the time `O(k n³)`.
+Here bounds, times and durations are integers, where the source has real numbers. Each bound takes
+one word, every instruction costs one, and the constant `C` is not given. That only links fix
+distances is an assumption of this file, for the program as well as for `Instance.output_spec`; the
+source does not have it.
+
+The source assumes that least durations are strictly below the greatest ones. Here they may be
+equal, and the first phase of the program is for that case. The source has a related step: it moves
+edges to one representative of each set of time-points at fixed distances (p. 294). Here only links
+with one possible duration form groups, and only nonnegative requirements move. Because of this
+phase the output can have requirements that the input does not have.
+
+For `m` constraints, Hunsberger and Posenato [HunsbergerPosenato2025Better] state the time
+`O(m n + n² k + n² log n)` for a later algorithm, for real numbers and without the assumption on
+fixed distances. That algorithm is not formalized here. There are at most `k n` waits, so with `m`
+requirements the bound here is of the same form.
 
 ## References
 
 * [HunsbergerPosenato2024Minimal]
+* [HunsbergerPosenato2025Better]
 -/
 
 public section
@@ -66,7 +84,7 @@ public section
 namespace Cslib.Algorithms.WordRAM.EntryRemoval
 
 open Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization Cslib.Algorithms.TemporalNetworks
-open Cslib.Algorithms.WordRAM.BellmanFord (encodeDist encodeDist_top encodeDist_coe)
+open Cslib.WordRAM.Signed (encodeDist)
 
 /-- A dispatchable network with numbered time-points and links and integers as bounds, that
 satisfies the conditions of `Good`. -/
@@ -77,8 +95,7 @@ structure Instance where
   m : ℕ
   /-- The network. -/
   net : ExtendedSTNU (Fin n) (Fin m) ℤ
-  /-- The network is dispatchable and well-formed, every link has a least duration strictly below
-  its greatest, and only links fix distances. -/
+  /-- The network is dispatchable and well-formed, and only links fix distances. -/
   good : Good net
 
 namespace Instance
@@ -99,26 +116,31 @@ variable (I : Instance)
   max I.toSTNU.maxAbs
     (Finset.univ.sup fun e : Fin I.n × Fin I.m => ((I.net.wait e.1 e.2).untopD 0).natAbs)
 
-/-- A bound for all words that the program uses. -/
+/-- A bound for all words that the program uses. It is cubic in `n` because each search takes new
+cells, so the addresses get that large. -/
 @[expose] def wordBound : ℕ :=
-  4 * (I.n * I.n) + 3 * (I.n * I.m) + 11 * I.n + 4 * I.m + 16 * (I.n * I.maxAbs) + 8 * I.maxAbs + 8
+  5 * (I.n * (I.n * I.n)) + 14 * (I.n * I.n) + 3 * (I.n * I.m) + 19 * I.n + 4 * I.m +
+    16 * (I.n * (I.n * I.maxAbs)) + 8 * (I.n * I.maxAbs) + 8 * I.maxAbs + 9
 
-/-- The network that is left when every entry has been tested once. -/
+/-- The network that is left when the nonnegative requirements have been moved to the first
+time-points of the groups and every entry has been tested once. -/
 @[expose] def output : ExtendedSTNU (Fin I.n) (Fin I.m) ℤ :=
-  ExtendedSTNU.shrink (List.finRange I.n) (entries I.n I.m) I.net
+  ExtendedSTNU.shrink (List.finRange I.n) (entries I.n I.m) (flat I.net)
 
 /-- The output is irredundant and equivalent to the input, and no equivalent dispatchable network
-has fewer entries. An `Instance` has links with least durations strictly below the greatest ones,
-and only its links fix distances. -/
+has fewer entries. In an `Instance` only links fix distances. -/
 theorem output_spec :
-    I.output.IsPart I.net ∧ I.net.IsEquivalent I.output ∧ I.output.IsIrredundant ∧
+    I.net.IsEquivalent I.output ∧ I.output.IsIrredundant ∧
       ∀ N : ExtendedSTNU (Fin I.n) (Fin I.m) ℤ, I.net.IsEquivalent N → N.IsDispatchable →
         I.output.size ≤ N.size := by
-  obtain ⟨hD, hN, -, hfix⟩ := I.good
-  obtain ⟨h₁, h₂, h₃⟩ := hD.shrink hN (List.mem_finRange ·) (es := entries I.n I.m)
+  obtain ⟨hD, hN, hfix⟩ := I.good
+  have hr := groupRoots_isRooting hD hN
+  have := hD.quickShrink_flatten hN (List.mem_finRange ·) hfix hr (es := entries I.n I.m)
     fun e _ => mem_entries e
-  exact ⟨h₁, h₂, h₃, fun N he hM => hD.size_shrink_le hN (List.mem_finRange ·)
-    (fun e _ => mem_entries e) hfix he hM⟩
+  obtain ⟨he, hF⟩ := hD.flatten hN hr
+  dsimp only at this
+  rwa [hF.quickShrink_eq hN.flatten (List.mem_finRange ·) (he.onlyLinksFix hfix) (hr.isFlat hN)
+    (hr.congr rfl rfl rfl rfl)] at this
 
 theorem length_encode : I.encode.length = I.n * I.n + 4 * I.m + 2 + I.n * I.m := by
   rw [encode, List.length_append, TemporalNetworks.Instance.length_encode, length_grid]
@@ -208,27 +230,30 @@ private theorem input {w : ℕ} (hw : Fits w I.wordBound) :
 
 end Instance
 
-/-- **Removing redundant entries in cubic time.** There is a fixed word-RAM program, with a constant
-`C`, that computes the requirements and waits of `Instance.output` within `C (n + 1)³` instructions
-for `n` time-points, at every word width that fits `Instance.wordBound`. In an `Instance` every link
-has a least duration strictly below its greatest, and only links fix distances. The output words are
-the requirements and the waits, without the links, which stay the same. By `Instance.output_spec`
-the network that is left has the fewest entries among all equivalent dispatchable networks. -/
+/-- **Removing redundant entries, one search for each time-point.** There is a fixed word-RAM
+program, with a constant `C`, that computes the requirements and waits of `Instance.output` within
+`C (n E + n² (log n + 1) + 1)` instructions for `n` time-points and `E` finite requirements and
+waits, at every word width that fits `Instance.wordBound`. In an `Instance` only links fix
+distances. The output words are the requirements and the waits, without the links, which stay the
+same. By `Instance.output_spec` the network that is left has the fewest entries among all equivalent
+dispatchable networks. -/
 theorem exists_shrink_program :
     ∃ r C : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧
-      prog.ComputesListInTime (fun _ (I : Instance) => I.encode) (fun I _ => C * (I.n + 1) ^ 3)
+      prog.ComputesListInTime (fun _ (I : Instance) => I.encode)
+        (fun I _ => C * (I.n * numEntries I.net + I.n ^ 2 * (Nat.log 2 I.n + 1) + 1))
         (fun I w => Fits w I.wordBound) fun I => netWords I.output := by
   obtain ⟨r, C, pc, prog, hnw, frontier, _, run⟩ :=
     realizes_shrinkProg.exists_standard_basis_init_program_state_from_words 0
-  refine ⟨r, 151 * C + 1, prog, hnw, fun I w hw hin => ?_⟩
+  refine ⟨r, 901 * C + 1, prog, hnw, fun I w hw hin => ?_⟩
   have hlen := I.length_encode
   have hI := I.input hw
   have hfr := hI.fr
-  have hf : Fits w ((Memory.State.init I.encode).frontier + wsSize I.n I.m) := by
-    refine hw.of_le ?_
-    rw [hfr]; unfold wsSize Instance.wordBound; omega
-  have hspec := shrinkProg_triple hI (M := I.maxAbs)
-    ⟨hw.of_le (by unfold Instance.wordBound; omega)⟩ hf I.netBd I.good
+  obtain ⟨hsafe, hspec⟩ := shrinkProg_triple hI (M := I.maxAbs)
+    ⟨hw.of_le (by unfold Instance.wordBound; omega)⟩ (hw.of_le (by
+      rw [hfr]
+      unfold allPairsEnd pairsEnd wsSize Instance.wordBound
+      simp only [Nat.mul_add, Nat.mul_left_comm I.n 5, Nat.mul_left_comm I.n 2, Nat.mul_one]
+      omega)) I.netBd I.good
   have hlayout : ∀ j : Fin 2, I.encode.getD j.val 0 = WordEncoding.encode (I.n, I.m) j := by
     rintro ⟨_ | _ | _, h⟩
     · rfl
@@ -236,16 +261,15 @@ theorem exists_shrink_program :
     · omega
   obtain ⟨y, t, hr, hhalt, hm, _, hcost⟩ :=
     run w (I.n, I.m) I.encode hlayout (show 2 ≤ I.encode.length by omega) (hw.of_le (by
-      rw [hlen, Instance.wordBound]; omega)) hin
-      ⟨hw.of_le (by unfold Instance.wordBound; omega), hf, by dsimp only; omega⟩
-      hspec.validHistory
+      rw [hlen, Instance.wordBound]; omega)) hin hsafe hspec.validHistory
   have hymem : y.mem = ((Memory.spec w).clientState (Memory.State.init I.encode)
       (shrinkProg (I.n, I.m))).mem := congrArg Memory.State.mem hm
   refine ⟨t + 1, ⟨⟨pc, y⟩, t, _, hr, hhalt, hymem ▸ hspec.post.1, hspec.post.2, rfl⟩, ?_⟩
   have hmc := (framedTriple_iff_realization.mp hspec).2.1
-  have hpos : 1 ≤ (I.n + 1) ^ 3 := Nat.one_le_pow 3 (I.n + 1) (Nat.succ_pos _)
+  change _ ≤ (901 * C + 1) * shrinkCost I.net
+  have hpos : 1 ≤ shrinkCost I.net := Nat.le_add_left _ _
   have hpoly : memoryCost (shrinkProg (I.n, I.m)) (Memory.State.init I.encode) + 0 + 1 ≤
-      151 * (I.n + 1) ^ 3 := by omega
+      901 * shrinkCost I.net := by omega
   have hmul := Nat.mul_le_mul_left C hpoly
   nlinarith only [hcost, hmul, hpos]
 

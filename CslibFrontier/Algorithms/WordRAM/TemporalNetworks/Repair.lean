@@ -66,7 +66,7 @@ private theorem testProg_spec {w recs potB : ℕ} {T : STNU.Tables n m} {N : STN
     (hpot : ∀ p : Fin n, s.mem (potB + p) = Signed.encode (pot p))
     (hrecsf : recs + 3 * (T.records N).length ≤ s.frontier) (hpotf : potB + n ≤ s.frontier)
     (hw : Fits w 2) (hsmall : ∀ p q c, (p, q, c) ∈ T.records N →
-      Fits w (Signed.encode (pot p) + BellmanFord.encodeDist c + 2)) (a : Fin n) :
+      Fits w (Signed.encode (pot p) + Signed.encodeDist c + 2)) (a : Fin n) :
     let x := ((recs, potB, (a : ℕ)), (T.records N).length)
     testSafe w x s ∧
       Memory.FramedTriple w s (testProg x) (4 * (T.records N).length + 1) ∅ fun r t =>
@@ -84,10 +84,10 @@ private theorem testProg_spec {w recs potB : ℕ} {T : STNU.Tables n m} {N : STN
   have hpa := hpot a
   cases b with
   | top =>
-    framed_triple [hb, hpa, BellmanFord.encodeDist_top]
+    framed_triple [hb, hpa, Signed.encodeDist_top]
   | coe b =>
-    have hb1 := BellmanFord.encode_ne_one b
-    framed_triple [hb, hpa, BellmanFord.encodeDist_coe, hb1]
+    have hb1 := Signed.encode_ne_one b
+    framed_triple [hb, hpa, Signed.encodeDist_coe, hb1]
     all_goals
       rename_i h
       rw [hpa, signedLtWord_iff] at h
@@ -242,10 +242,10 @@ private theorem repairByProg_spec {w B recs lowers potB single out lo : ℕ} {e 
     (hBw.of_le (by omega)) (fun p q c hc => hBw.of_le (by
       have h₁ := Signed.encode_le_two_mul_add_one (hpot' p)
       cases c with
-      | top => rw [BellmanFord.encodeDist_top]; omega
+      | top => rw [Signed.encodeDist_top]; omega
       | coe c =>
         have h₂ := Signed.encode_le_two_mul_add_one (hB.records (List.mem_append_left _ hc))
-        rw [BellmanFord.encodeDist_coe]
+        rw [Signed.encodeDist_coe]
         omega)) a
   obtain ⟨hheap₂, hpotential⟩ := hheap₁.congr (t := s₂) (fun x hx => hsame (by
       simp only [FibonacciHeap.footprint, Finset.mem_Ico] at hx
@@ -364,10 +364,10 @@ theorem repairProg_spec {w B recs lowers potB single out lo : ℕ} {e : HeapLayo
     (by omega) (hBw.of_le (by omega)) (fun p q c hc => hBw.of_le (by
       have h₁ := Signed.encode_le_two_mul_add_one (hB.pot p)
       cases c with
-      | top => rw [BellmanFord.encodeDist_top]; omega
+      | top => rw [Signed.encodeDist_top]; omega
       | coe c =>
         have h₂ := Signed.encode_le_two_mul_add_one (hB.records (List.mem_append_left _ hc))
-        rw [BellmanFord.encodeDist_coe]
+        rw [Signed.encodeDist_coe]
         omega)) a
   obtain ⟨-, -, -, hr₀, hs₀⟩ := framedTriple_iff_realization.mp hleast
   cases hb : Finset.univ.inf fun p => ((h[p] : ℤ) : WithTop ℤ) + O p a with
@@ -382,7 +382,7 @@ theorem repairProg_spec {w B recs lowers potB single out lo : ℕ} {e : HeapLayo
       ((hleast.frame_mono (Set.empty_subset _)).mono le_rfl fun r t ⟨hr, ht⟩ => ?_)) (by omega)
       fun _ _ => id
     subst hr ht
-    rw [BellmanFord.encodeDist_top, ite_eq_left rfl]
+    rw [Signed.encodeDist_top, ite_eq_left rfl]
     framed_triple
     rw [STNU.repair_of_top hO]
     exact ⟨⟨rfl, hpot⟩, hheap, by omega, by omega⟩
@@ -404,10 +404,10 @@ theorem repairProg_spec {w B recs lowers potB single out lo : ℕ} {e : HeapLayo
     obtain ⟨c, hsafe₁, hrun⟩ := repairByProg_spec (C := b - h[a]) hV hD hT hh hB (by omega)
       (by rw [sub_add_cancel]; exact hb) hwf hrecs hlow hpot hsingle he hDlo hrecs_lo hpot_lo
       hrecs_out hlow_out hpot_out hsingle_out hrp hdisj hout hfit hBw hheap
-    have hb1 := BellmanFord.encode_ne_one b
+    have hb1 := Signed.encode_ne_one b
     have h₁ := Signed.encode_le_two_mul_add_one hbound
     have h₂ := Signed.encode_le_two_mul_add_one hba
-    rw [hb, BellmanFord.encodeDist_coe] at hleast hr₀
+    rw [hb, Signed.encodeDist_coe] at hleast hr₀
     have hsub := Memory.FramedTriple.of_readOnly (validHistory_signedSubProg w s _)
       (clientState_signedSubProg s _) (clientResult_signedSubProg s b h[a])
       (memoryCost_signedSubProg _ s).le

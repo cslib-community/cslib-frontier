@@ -472,7 +472,7 @@ private theorem checkProg_spec (I : SparseInstance) {w : ℕ} (hw : Fits w I.wor
   have hno (hA : ¬ STNU.IsPotential A h) :
       ¬ I.net.IsDynamicallyControllable .instantaneous := by
     intro hdc
-    obtain ⟨t, ht⟩ := STNU.exists_isLowerPotential I.wellFormed hdc
+    obtain ⟨t, ht⟩ := hdc.exists_isLowerPotential I.wellFormed .requirement
     exact hA (hpot.mpr (STNU.relaxPass_iterate_spec I.within leastReq_le mem_of_leastReq_eq ht).1)
   have hfits : Fits w (s.frontier + cells I.n I.m M) := hw.of_le (by omega)
   refine ⟨?_, ?_⟩
