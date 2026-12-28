@@ -157,9 +157,11 @@ subtype-restricted copy of `(fotFixedLen len).toProtocol` with identical `exec` 
 * `Cslib.Crypto.Protocols.UC.forwardWrap_comp_inl`,
   `Cslib.Crypto.Protocols.UC.forwardWrap_comp_sub`: reduction lemmas for `dynHybridWrap
   (dynStringOTForward SID)` composed with a dynamic-session router.
-* `Cslib.Crypto.Protocols.UC.protocolCap_composeDynWord_fotFixedLen`,
-  `Cslib.Crypto.Protocols.UC.protocolCap_multiSession_fotFixedLen`: ideal
-  `Computational.ProtocolCap` under `Cslib.PolynomiallyBounded len` alone.
+* `Cslib.Crypto.Protocols.UC.protocolCap_fotFixedLen`,
+  `Cslib.Crypto.Protocols.UC.protocolCap_composeDynWord_fotFixedLen`,
+  `Cslib.Crypto.Protocols.UC.protocolCap_multiSession_fotFixedLen`: single-session,
+  dynamic-session, and multi-session ideal `Computational.ProtocolCap` under
+  `Cslib.PolynomiallyBounded len` alone.
 * `Cslib.Crypto.Protocols.UC.dynStringOTWord_concreteWitness_runtime`,
   `Cslib.Crypto.Protocols.UC.dynStringOTWord_concreteEmulates_runtime`,
   `Cslib.Crypto.Protocols.UC.dynStringOTWord_emulatesOn_admissible`,
@@ -935,6 +937,29 @@ private theorem fotFixedLen_routed_step {len : ℕ → ℕ} (κ : ℕ) (C : Fins
       rfl
   · obtain ⟨hwf, hlen⟩ := fixedLenOTWf_backdoor bq hst
     exact ⟨.inr _, _, rfl, Nat.succ_le_succ (hlen.trans (by omega)), hwf⟩
+
+/-- Single-session `(fotFixedLen len).toProtocol` satisfies `Computational.ProtocolCap` whenever
+`len` is polynomially bounded, via the reachable-state length invariant on `FixedLenOTState` (the
+functionality is not globally reply-bounded on unreachable sender-message states). -/
+theorem protocolCap_fotFixedLen {len : ℕ → ℕ} (hlen : Cslib.PolynomiallyBounded len)
+    {Q R : Type} (S : ExecAdversary 2 (OTInput (List Bool)) (OTOutput (List Bool))
+      OTBackdoor OTBackdoorReply Q R) (C : Finset (Fin 2))
+    (Z : Environment 2 (OTInput (List Bool)) (OTOutput (List Bool)) Q R) :
+    Computational.ProtocolCap fotFixedLenPartyPort fotBoolBackPort (fotFixedLen len).toProtocol
+      S C Z := by
+  obtain ⟨c, d, hcd⟩ := Cslib.polynomiallyBounded_iff_le.mp hlen
+  refine ⟨fun e => c * (e.secParam + 1) ^ d + 12, by realize_ppt,
+    fun e _ oracle sO s0 hs0 => ?_⟩
+  have hinit : s0 = { msgLen := len e.secParam } := (PMF.mem_support_pure_iff _ _).mp (by
+    simpa only [corruptRouter, IdealFunctionality.toProtocol, fotFixedLen, ProbComp.eval_pure]
+      using hs0)
+  refine RepliesFitOn.of_inv (corruptRouter C ((fotFixedLen len).toProtocol e.secParam C)) _ _
+    e.replyBound _ (FixedLenOTWf (len e.secParam)) (fun q s x hs hx => ?_) oracle _ s0
+    (hinit ▸ fixedLenOTWf_init _) sO
+  obtain ⟨r, s', heq, hr, hs'⟩ := fotFixedLen_routed_step e.secParam C q hs
+  obtain rfl := OracleComp.eq_of_mem_supportWith_pure
+    (heq ▸ ProbOracleComp.support_lowerWith_subset _ _ _ hx)
+  exact ⟨hr.trans (Nat.add_le_add_right (hcd e.secParam) 12), hs'⟩
 
 private theorem corruptRouter_run_inr_inl_mem {In Out NQ NR : Type} (C : Finset (Fin 2))
     (P : Machine OracleSpec.empty (protocolSpec 2 In Out NQ NR)) {i : Fin 2} (hi : i ∈ C)

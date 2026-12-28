@@ -7,6 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.DynExecCut
 import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.WordExecCut
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
@@ -471,22 +473,25 @@ example {Q R : Type} (control : WordPort Q R) (P : ℕ → Prop) [DecidablePred 
 def otBitsPort : WordPort (List Bool) (List Bool) :=
   ⟨encBits, Decoder.bits, encBits, Decoder.bits⟩
 
-/-- Stateless echo-doubling adversary making zero network queries and returning `w ++ w`. -/
-def otEchoDoubleAdv :
-    ExecAdversary 2 (SubSessionInput ℕ (OTInput (List Bool))) (OTOutput (List Bool))
-      (DynStringOTCompNetQ ℕ) DynStringOTCompNetR (List Bool) (List Bool) := fun _ _ =>
+/-- Stateless echo-doubling adversary making zero network queries and returning `w ++ w`, over any
+party input type and network query/reply types. -/
+def otEchoDoubleAdv {In NQ NR : Type} :
+    ExecAdversary 2 In (OTOutput (List Bool)) NQ NR (List Bool) (List Bool) := fun _ _ =>
   { State := PUnit
     init := pure PUnit.unit
     handle w _ := pure (w ++ w, PUnit.unit) }
 
-theorem otEchoDoubleAdv_eligible :
-    (dynStringOTExecCutSource Decoder.nat otBitsPort).Eligible otBitsPort otEchoDoubleAdv := by
+/-- Zero-growth strict-PPT certificate for `otEchoDoubleAdv` over any network port. -/
+noncomputable def otEchoDoubleAdvCert {In NQ NR : Type}
+    (net : WordPort (RoutedNetQ 2 In NQ) (RoutedNetR (OTOutput (List Bool)) NR)) :
+    PPTCertificate (otEchoDoubleAdv (In := In)) (WordInterface.net net)
+      (WordInterface.net otBitsPort) := by
   let EArg := encHandlerCall (encPPTParam 2) (encFinite Unit) encBits
   have hreq : ComputableInPolyTime
       (fun x : PPTParam 2 × (Unit × List Bool) × List Bool => x.2.1.2) EArg encBits := by
     unfold EArg encHandlerCall
     fun_prop
-  refine ⟨⟨{
+  exact {
     codec := fun _ _ => punitWordCodec
     init := (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
     handle := (((hreq.bitsAppend hreq).prod
@@ -497,19 +502,29 @@ theorem otEchoDoubleAdv_eligible :
     growth_poly := PolyBounded.const 0
     preserve := fun _ _ _ _ hx => by
       obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hx
-      exact le_rfl }⟩, ⟨fun _ _ => 0, .const 0, fun _ _ _ => OracleComp.IsCostBounded.pure _ 0⟩⟩
+      exact le_rfl }
+
+theorem otEchoDoubleAdv_steady {In NQ NR : Type}
+    (net : WordPort (RoutedNetQ 2 In NQ) (RoutedNetR (OTOutput (List Bool)) NR)) :
+    SteadyAdversaryAdmissible net otBitsPort (otEchoDoubleAdv (In := In)) :=
+  ⟨⟨otEchoDoubleAdvCert net, fun _ _ _ => le_rfl⟩,
+    ⟨fun _ _ => 0, by realize_ppt, fun _ _ _ => OracleComp.IsCostBounded.pure _ 0⟩⟩
+
+theorem otEchoDoubleAdv_eligible :
+    (dynStringOTExecCutSource Decoder.nat otBitsPort).Eligible otBitsPort otEchoDoubleAdv :=
+  ⟨⟨otEchoDoubleAdvCert _⟩, (otEchoDoubleAdv_steady _).requestCostBounded⟩
 
 /-- `(κ + 1)`-round reply-feedback environment starting from `[true]`. -/
-def otFeedbackEnv :
-    Environment 2 (SubSessionInput ℕ (OTInput (List Bool))) (OTOutput (List Bool))
-      (List Bool) (List Bool) := fun κ _ => do
+def otFeedbackEnv {In : Type} :
+    Environment 2 In (OTOutput (List Bool)) (List Bool) (List Bool) := fun κ _ => do
   let _ ← OracleComp.iterate (κ + 1)
     (fun w => ProbOracleComp.query (spec := execSpec 2 _ _ (List Bool) (List Bool)) (.inr w)) [true]
   pure true
 
-theorem otFeedbackEnv_isPPT :
-    otFeedbackEnv.IsPPT (dynStringOTPartyPort Decoder.nat) otBitsPort := by
-  let iE := WordInterface.exec (dynStringOTPartyPort Decoder.nat) otBitsPort
+theorem otFeedbackEnv_isPPT {In : Type}
+    (party : WordPort (Fin 2 × In) (Option (OTOutput (List Bool)))) :
+    otFeedbackEnv.IsPPT party otBitsPort := by
+  let iE := WordInterface.exec party otBitsPort
   let step (e : EnvParam) (w : List Bool) : FunctionOracleComp iE.Channel (List Bool) :=
     List.take e.replyBound <$> ProbOracleComp.query (spec := fun _ : iE.Channel × List Bool =>
       List Bool) (.inr (), w)
@@ -536,7 +551,9 @@ theorem otFeedbackEnv_isPPT :
     ProbOracleComp.simulate_query]
   rfl
 
-theorem otFeedbackEnv_polyBounded : otFeedbackEnv.PolyBounded (Polynomial.X + 1) := fun κ _ => by
+theorem otFeedbackEnv_polyBounded :
+    (otFeedbackEnv (In := SubSessionInput ℕ (OTInput (List Bool)))).PolyBounded
+      (Polynomial.X + 1) := fun κ _ => by
   have hiter : ∀ k w, OracleComp.IsQueryBounded
       (OracleComp.iterate k (fun u => ProbOracleComp.query
         (spec := execSpec 2 (SubSessionInput ℕ (OTInput (List Bool))) (OTOutput (List Bool))
@@ -578,15 +595,14 @@ theorem repliesFitOn_query_bind_pure {ιI ιE : Type} {I : ιI → Type} {E : ι
       exact (PMF.mem_support_pure_iff _ _).mpr rfl
     exact ⟨fits _ hmem, next _ hmem⟩
 
-theorem not_adversaryCap_otFeedbackEnv {NQ NR : Type} {net : WordPort NQ NR}
+theorem not_adversaryCap_otFeedbackEnv {In NQ NR : Type}
+    {party : WordPort (Fin 2 × In) (Option (OTOutput (List Bool)))} {net : WordPort NQ NR}
     {S : Adversary 2 (List Bool) (List Bool) NQ NR} (C : Finset (Fin 2))
     (hS : ∀ κ w s, ∃ s', ((S κ C).handle w).run s = pure (w ++ w, s')) :
-    ¬ Computational.AdversaryCap (dynStringOTPartyPort Decoder.nat) net otBitsPort S C
-      otFeedbackEnv := by
+    ¬ Computational.AdversaryCap party net otBitsPort S C otFeedbackEnv := by
   have hpow : ∀ (κ L k : ℕ), 0 < k → ∀ w s,
-      RepliesFitOn (liftAdversary (S κ C))
-        (WordInterface.exec (dynStringOTPartyPort Decoder.nat) net)
-        (WordInterface.exec (dynStringOTPartyPort Decoder.nat) otBitsPort) 0 L
+      RepliesFitOn (liftAdversary (S κ C)) (WordInterface.exec party net)
+        (WordInterface.exec party otBitsPort) 0 L
         (fun _ => (pure [] : StateT PUnit PMF (List Bool)))
         (OracleComp.iterate k (fun u => ProbOracleComp.query
           (spec := execSpec 2 _ _ (List Bool) (List Bool)) (.inr u)) w >>= fun _ => pure true)
@@ -627,14 +643,16 @@ theorem not_adversaryCap_otFeedbackEnv {NQ NR : Type} {net : WordPort NQ NR}
   simp only [List.length_singleton, mul_one, pow_succ] at h
   omega
 
-theorem absorbAdversary_otEchoDouble_otFeedback (C : Finset (Fin 2)) (κ : ℕ) (z : List Bool) :
-    absorbAdversary C otEchoDoubleAdv otFeedbackEnv κ z = pure true := by
-  let L := liftAdversary (n := 2) (In := SubSessionInput ℕ (OTInput (List Bool)))
-    (Out := OTOutput (List Bool)) (otEchoDoubleAdv κ C)
+theorem absorbAdversary_otEchoDouble_otFeedback {In NQ NR : Type} (C : Finset (Fin 2)) (κ : ℕ)
+    (z : List Bool) :
+    absorbAdversary C (otEchoDoubleAdv (In := In) (NQ := NQ) (NR := NR))
+      (otFeedbackEnv (In := In)) κ z = pure true := by
+  let L := liftAdversary (n := 2) (In := In) (Out := OTOutput (List Bool))
+    (otEchoDoubleAdv (In := In) (NQ := NQ) (NR := NR) κ C)
   have hiter : ∀ k w (s : L.State), L.runFrom
       (OracleComp.iterate k (fun u => ProbOracleComp.query
-        (spec := execSpec 2 (SubSessionInput ℕ (OTInput (List Bool))) (OTOutput (List Bool))
-          (List Bool) (List Bool)) (.inr u)) w >>= fun _ => pure true) s =
+        (spec := execSpec 2 In (OTOutput (List Bool)) (List Bool) (List Bool)) (.inr u)) w >>=
+          fun _ => pure true) s =
       pure (true, s) := by
     intro k
     induction k with
@@ -674,7 +692,9 @@ example (C : Finset (Fin 2)) :
           otBitsPort A
         tester := fun _ _ Z => Z = otFeedbackEnv }
     (dynStringOTExecCutSource Decoder.nat otBitsPort).Eligible otBitsPort otEchoDoubleAdv ∧
-    otFeedbackEnv.IsPPT dP otBitsPort ∧ otFeedbackEnv.PolyBounded (Polynomial.X + 1) ∧
+    otFeedbackEnv.IsPPT dP otBitsPort ∧
+    (otFeedbackEnv (In := SubSessionInput ℕ (OTInput (List Bool)))).PolyBounded
+      (Polynomial.X + 1) ∧
     ¬ Computational.AdversaryCap dP (dynStringOTRoutedNetPort Decoder.nat) otBitsPort
       otEchoDoubleAdv C otFeedbackEnv ∧
     ¬ Computational.AdversaryCap dP (WordPort.sum dP (dynStringOTIdealNetPort Decoder.nat))
@@ -745,10 +765,10 @@ example (C : Finset (Fin 2)) :
         ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
   have w₁ := dynStringOTWord_execCut_admissible_witness Decoder.nat hlen otBitsPort hA
   have w₂ := dynStringOTWord_multiSession_execCut_admissible_witness Decoder.nat hlen otBitsPort hA
-  refine ⟨hA, otFeedbackEnv_isPPT, otFeedbackEnv_polyBounded, hncA, hnc₁, hnc₂,
+  refine ⟨hA, otFeedbackEnv_isPPT dP, otFeedbackEnv_polyBounded, hncA, hnc₁, hnc₂,
     fun h => hrej₁ (w₁.carry C otFeedbackEnv h), hrej₁, hrej₂,
-    fun ⟨w⟩ => hrej₁ (w.carry C otFeedbackEnv ⟨otFeedbackEnv_isPPT, rfl⟩),
-    fun ⟨w⟩ => hrej₂ (w.carry C otFeedbackEnv ⟨otFeedbackEnv_isPPT, rfl⟩),
+    fun ⟨w⟩ => hrej₁ (w.carry C otFeedbackEnv ⟨otFeedbackEnv_isPPT dP, rfl⟩),
+    fun ⟨w⟩ => hrej₂ (w.carry C otFeedbackEnv ⟨otFeedbackEnv_isPPT dP, rfl⟩),
     ⟨⟨⟨w₁.eligible.1, trivial⟩, fun _ _ hZ => ⟨hZ.1, trivial⟩,
       fun C' _ hZ => hZ.2 ▸ hclose _ _ C'⟩⟩,
     ⟨⟨⟨w₂.eligible.1, trivial⟩, fun _ _ hZ => ⟨hZ.1, trivial⟩,
@@ -951,6 +971,8 @@ end CslibFrontierTests.Crypto.UCDynStringOTExecCut
 namespace CslibFrontierTests.Crypto.UCStringOTWordExecCut
 
 open Cslib.Crypto.Protocols.UC Cslib.Encoding Turing.MultiTapeTM
+open CslibFrontierTests.Crypto.UCDynStringOTExecCut (otBitsPort otEchoDoubleAdv otEchoDoubleAdvCert
+  otEchoDoubleAdv_steady otFeedbackEnv otFeedbackEnv_isPPT not_adversaryCap_otFeedbackEnv)
 
 private def scaleLen (κ : ℕ) : ℕ := κ + 1
 
@@ -968,19 +990,6 @@ private theorem polynomiallyBounded_noncompPolyLen (P : ℕ → Prop) [Decidable
   split_ifs
   · nlinarith
   · exact Nat.zero_le _
-
-private noncomputable def wordCtrl : WordPort (List Bool) (List Bool) :=
-  WordPort.ofDecoder Decoder.bits Decoder.bits
-
-private def bitsWordCodec : WordCodec (List Bool) :=
-  { enc := encBits
-    decode := id
-    decode_enc := fun _ => rfl }
-
-private def unitWordCodec : WordCodec Unit :=
-  { enc := encUnit
-    decode := fun _ => ()
-    decode_enc := fun _ => rfl }
 
 private def scaleDraw (κ : ℕ) : Cslib.ProbComp (List Bool) :=
   pure (List.replicate κ true)
@@ -1129,23 +1138,23 @@ private theorem wordScaleEnv_isPPT :
   exact isOraclePPTOn_queryAborted stringOTRoutedNetPort
 
 private theorem wordScaleCtrlEnv_isPPT :
-    wordScaleCtrlEnv.IsPPT fotFixedLenPartyPort wordCtrl := by
+    wordScaleCtrlEnv.IsPPT fotFixedLenPartyPort otBitsPort := by
   unfold Environment.IsPPT wordScaleCtrlEnv
   refine WordInterface.isOraclePPTOn_lowerWith_queryIgnore _ _
     (ComputableInPolyTime.const (Sum.inl () :
-      (WordInterface.exec fotFixedLenPartyPort wordCtrl).Channel)) ?_ (by realize_ppt) ?_
+      (WordInterface.exec fotFixedLenPartyPort otBitsPort).Channel)) ?_ (by realize_ppt) ?_
   · dsimp only [WordInterface.exec, WordInterface.net, WordInterface.sum,
       fotFixedLenPartyPort, WordPort.party, WordPort.query, fotBitsIn, WordPort.ofDecoder]
     simp only [Sum.elim_inl]
     realize_ppt
   refine WordInterface.isOraclePPTOn_lowerWith_queryIgnore _ _
     (ComputableInPolyTime.const (Sum.inr () :
-      (WordInterface.exec fotFixedLenPartyPort wordCtrl).Channel)) ?_ (by realize_ppt) ?_
-  · dsimp only [WordInterface.exec, WordInterface.net, WordInterface.sum, wordCtrl,
-      WordPort.ofDecoder, WordPort.query]
+      (WordInterface.exec fotFixedLenPartyPort otBitsPort).Channel)) ?_ (by realize_ppt) ?_
+  · dsimp only [WordInterface.exec, WordInterface.net, WordInterface.sum, otBitsPort,
+      WordPort.query]
     simp only [Sum.elim_inr]
     realize_ppt
-  exact isOraclePPTOn_queryAborted wordCtrl
+  exact isOraclePPTOn_queryAborted otBitsPort
 
 private theorem length_send_party_le (m₀ m₁ : List Bool) :
     (fotFixedLenPartyPort.query (0, OTInput.send ⟨m₀, m₁⟩)).length ≤
@@ -1199,7 +1208,7 @@ private theorem wordScaleEnv_hasPolyRequestCost :
   omega
 
 private theorem wordScaleCtrlEnv_hasPolyRequestCost :
-    HasPolyRequestCost fotFixedLenPartyPort wordCtrl wordScaleCtrlEnv := by
+    HasPolyRequestCost fotFixedLenPartyPort otBitsPort wordScaleCtrlEnv := by
   let B : ℕ × List Bool → ℕ := fun x => 8 * x.1 + 4 * x.2.length + 128
   refine ⟨B, ?_, fun κ z => ?_⟩
   · dsimp only [B]
@@ -1214,7 +1223,7 @@ private theorem wordScaleCtrlEnv_hasPolyRequestCost :
         omega))
       fun _ => Cslib.OracleComp.IsCostBounded.bind
         (isCostBounded_probQuery_le _ _ _ (n := κ + z.length + 8) (by
-          dsimp only [WordInterface.exec, WordInterface.net, WordInterface.sum, wordCtrl,
+          dsimp only [WordInterface.exec, WordInterface.net, WordInterface.sum, otBitsPort,
             WordPort.ofDecoder, WordPort.query, encBits]
           simp only [Sum.elim_inr, Function.Embedding.coeFn_mk, id_eq, List.length_replicate]
           omega))
@@ -1251,7 +1260,9 @@ private theorem wordScaleEnv_cost_ge (κ : ℕ) (z : List Bool) {B : ℕ}
   simp only [List.length_replicate] at hge
   omega
 
-private theorem not_const_wordScaleEnv :
+-- `HasPolyRequestCost` on `wordScaleEnv` needs a bound depending on both `κ` and `z`: no constant,
+-- `κ`-only, or `z`-only bound works.
+example :
     (∀ B : ℕ, ∃ κ z, ¬ Cslib.OracleComp.IsCostBounded
       (WordInterface.exec fotFixedLenPartyPort stringOTRoutedNetPort).requestCost
       (wordScaleEnv κ z) B) ∧
@@ -1290,15 +1301,13 @@ example (C : Finset (Fin 2)) :
     Cslib.Probability.IsPPT encBool (fun κ z =>
       exec (stringOTProtocol scaleLen) (dummyAdversary 2 _ _) C wordScaleEnv κ z) := by
   refine ⟨stringOTWordExecCutSource_eligible_dummy,
-    (tests_stringOTWordExecCutTarget_iff _ _ C wordScaleEnv).mpr
-      ⟨wordScaleEnv_isPPT, execCap_fotFixedLen_of_cost scaleLen_isPPT.polynomiallyBounded
-        (stringOTSimWord_isPPT scaleLen_isPPT) C wordScaleEnv_hasPolyRequestCost⟩,
-    execCap_fotFixedLen_of_cost scaleLen_isPPT.polynomiallyBounded
-      (stringOTSimWord_isPPT scaleLen_isPPT) C wordScaleEnv_hasPolyRequestCost,
+    (tests_stringOTWordExecCutTarget_iff scaleLen_isPPT.polynomiallyBounded _ _ C wordScaleEnv).mpr
+      ⟨wordScaleEnv_isPPT,
+        (execCap_fotFixedLen_stringOTSimWord scaleLen_isPPT.polynomiallyBounded C wordScaleEnv).1⟩,
+    execCap_fotFixedLen_stringOTSimWord scaleLen_isPPT.polynomiallyBounded C wordScaleEnv,
     execCap_stringOTWordProtocol_of_cost scaleLen_isPPT.polynomiallyBounded
       (Adversary.isPPT_dummyAdversary 2 _) C wordScaleEnv_hasPolyRequestCost,
-    isPPT_ideal_exec_stringOTWord_dummy_execCut scaleLen_isPPT C wordScaleEnv_isPPT
-      wordScaleEnv_hasPolyRequestCost,
+    isPPT_ideal_exec_stringOTWord_dummy_execCut scaleLen_isPPT C wordScaleEnv_isPPT,
     isPPT_real_exec_stringOTWordProtocol_execCut scaleLen_isPPT stringOTRoutedNetPort
       (Adversary.isPPT_dummyAdversary 2 _) C ⟨wordScaleEnv_isPPT, wordScaleEnv_hasPolyRequestCost⟩,
     isPPT_real_exec_stringOTProtocol_execCut scaleLen_isPPT stringOTRoutedNetPort
@@ -1323,9 +1332,9 @@ example (C : Finset (Fin 2)) :
           scaleDraw κ)) := by
   have hw1 := stringOTWordProtocol_execCut_dummy_witness scaleLen_isPPT
   have hw2 := stringOTProtocol_execCut_dummy_witness scaleLen_isPPT
-  have hT : (stringOTWordExecCutSource stringOTRoutedNetPort).Tests fotFixedLenPartyPort
+  have hT : (Computational.Profile.all stringOTRoutedNetPort).Tests fotFixedLenPartyPort
       stringOTRoutedNetPort (dummyAdversary 2 _ _) C wordScaleEnv :=
-    ⟨wordScaleEnv_isPPT, wordScaleEnv_hasPolyRequestCost⟩
+    ⟨wordScaleEnv_isPPT, trivial⟩
   exact ⟨hw1.carry C wordScaleEnv hT, hw1.close C wordScaleEnv hT scaleDraw scaleDraw_isPPT,
     hw2.close C wordScaleEnv hT scaleDraw scaleDraw_isPPT⟩
 
@@ -1395,14 +1404,6 @@ private theorem polyBounded_replyNormalize_length :
 private theorem polyBounded_const_add_pow (M d : ℕ) :
     PolyBounded (fun pair : PPTParam 2 × List Bool =>
       ((encProd (encPPTParam 2) encBits) pair).length) fun pair => M + pair.1.replyBound ^ d := by
-  have hpow : ComputableInPolyTime (fun n : ℕ => n ^ d) encUnary encUnary := by
-    induction d with
-    | zero =>
-      simp only [pow_zero]
-      realize_ppt
-    | succ d ih =>
-      simp only [pow_succ]
-      realize_ppt
   rcases (by realize_ppt : ComputableInPolyTime (fun pair : PPTParam 2 × List Bool =>
       M + pair.1.replyBound ^ d) (encProd (encPPTParam 2) encBits) encUnary).polyBounded with
     ⟨bound, hb, hle⟩
@@ -1410,19 +1411,21 @@ private theorem polyBounded_const_add_pow (M d : ℕ) :
 
 private theorem wordStashAdv_handle_isPPT :
     Cslib.Probability.IsOraclePPTOn (Cslib.Probability.encHandlerCall (encPPTParam 2)
-        (encFinite (WordInterface.net wordCtrl).Channel) encBits) (encProd encBits encBits)
+        (encFinite (WordInterface.net otBitsPort).Channel) encBits) (encProd encBits encBits)
       (fun x => wordHandle wordStashAdv (WordInterface.net stringOTRoutedNetPort)
-        (WordInterface.net wordCtrl) (fun _ _ => bitsWordCodec) x.1 x.2.1 x.2.2) := by
+        (WordInterface.net otBitsPort) (fun _ _ => WordCodec.ofDecoder Decoder.bits)
+        x.1 x.2.1 x.2.2) := by
   let net := WordInterface.net stringOTRoutedNetPort
   let enc := Cslib.Probability.encHandlerCall (encPPTParam 2)
-    (encFinite (WordInterface.net wordCtrl).Channel) encBits
+    (encFinite (WordInterface.net otBitsPort).Channel) encBits
   let reqQ : RoutedNetQ 2 (OTInput (List Bool)) StringOTCompNetQ :=
     Sum.inl ((1 : Fin 2), OTInput.query)
   refine (WordInterface.isOraclePPTOn_lowerWith_queryBind net (lim := fun x => x.1.replyBound)
-    (q := fun _ => reqQ) (k := fun x w => pure (((WordInterface.net wordCtrl).reply
-          ((WordInterface.net wordCtrl).decodeQuery x.2.1.1 x.2.1.2))
-          (net.reply reqQ (net.decodeReply reqQ w)), bitsWordCodec.enc (net.reply reqQ
-          (net.decodeReply reqQ w) ++ bitsWordCodec.decode x.2.2)))
+    (q := fun _ => reqQ) (k := fun x w => pure (((WordInterface.net otBitsPort).reply
+          ((WordInterface.net otBitsPort).decodeQuery x.2.1.1 x.2.1.2))
+          (net.reply reqQ (net.decodeReply reqQ w)),
+        (WordCodec.ofDecoder Decoder.bits).enc (net.reply reqQ
+          (net.decodeReply reqQ w) ++ (WordCodec.ofDecoder Decoder.bits).decode x.2.2)))
     (ComputableInPolyTime.const ()) (ComputableInPolyTime.const (net.request reqQ))
     (by realize_ppt) ?_).of_eq fun x => ?_
   · refine WordInterface.isOraclePPTOn_lowerWith_pure _ ?_
@@ -1434,7 +1437,7 @@ private theorem wordStashAdv_handle_isPPT :
           (ComputableInPolyTime.snd enc encBits)
       dsimp only [net, WordInterface.net]
       exact (WordInterface.net stringOTRoutedNetPort).computable_replyNormalize.comp hp
-    dsimp only [bitsWordCodec, WordInterface.net, wordCtrl, WordPort.ofDecoder, WordPort.reply]
+    dsimp only [WordCodec.ofDecoder, WordInterface.net, otBitsPort, WordPort.reply]
     realize_ppt
   · dsimp only [wordHandle, wordStashAdv, StateT.run, WordInterface.net, net]
     rw [← bind_pure_comp, Cslib.ProbOracleComp.lowerWith_bind, Cslib.ProbOracleComp.lowerWith_bind,
@@ -1448,12 +1451,13 @@ private theorem wordStashAdv_handle_isPPT :
 private theorem wordStashAdv_preserve (M d : ℕ)
     (hnorm : ∀ w : List Bool,
       ((WordInterface.net stringOTRoutedNetPort).replyNormalize () w).length ≤ M + w.length ^ d)
-    (p : PPTParam 2) (req : (WordInterface.net wordCtrl).Channel × List Bool)
+    (p : PPTParam 2) (req : (WordInterface.net otBitsPort).Channel × List Bool)
     (s : (wordStashAdv p.secParam p.corrupted).State) (res : List Bool × List Bool)
     (hres : res ∈ Cslib.OracleComp.support (wordHandle wordStashAdv
-      (WordInterface.net stringOTRoutedNetPort) (WordInterface.net wordCtrl)
-      (fun _ _ => bitsWordCodec) p req (bitsWordCodec.enc s))) :
-    res.2.length ≤ (bitsWordCodec.enc s).length + (M + p.replyBound ^ d) := by
+      (WordInterface.net stringOTRoutedNetPort) (WordInterface.net otBitsPort)
+      (fun _ _ => WordCodec.ofDecoder Decoder.bits) p req
+      ((WordCodec.ofDecoder Decoder.bits).enc s))) :
+    res.2.length ≤ ((WordCodec.ofDecoder Decoder.bits).enc s).length + (M + p.replyBound ^ d) := by
   change List Bool at s
   dsimp only [wordHandle, wordStashAdv, StateT.run, Cslib.OracleComp.support] at hres
   simp only [← bind_pure_comp, Cslib.ProbOracleComp.lowerWith_bind,
@@ -1477,20 +1481,20 @@ private theorem wordStashAdv_preserve (M d : ℕ)
   omega
 
 private theorem wordStashAdv_isPPT :
-    wordStashAdv.IsPPT stringOTRoutedNetPort wordCtrl := by
+    wordStashAdv.IsPPT stringOTRoutedNetPort otBitsPort := by
   obtain ⟨M, d, hnorm⟩ := polyBounded_replyNormalize_length
-  refine ⟨fun _ _ => bitsWordCodec, ?_, wordStashAdv_handle_isPPT, ?_,
+  refine ⟨fun _ _ => (WordCodec.ofDecoder Decoder.bits), ?_, wordStashAdv_handle_isPPT, ?_,
     fun p _ => M + p.replyBound ^ d, polyBounded_const_add_pow M d,
     fun p req s res hres => wordStashAdv_preserve M d hnorm p req s res hres⟩
-  · dsimp only [wordStashAdv, bitsWordCodec]
+  · dsimp only [wordStashAdv, WordCodec.ofDecoder]
     have hconst : ComputableInPolyTime (fun _ : PPTParam 2 => ([] : List Bool))
         (encPPTParam 2) encBits := ComputableInPolyTime.const []
     realize_ppt
-  · dsimp only [bitsWordCodec]
+  · dsimp only [WordCodec.ofDecoder]
     realize_ppt
 
 private theorem wordStashAdv_costBounded :
-    AdversaryRequestCostBounded stringOTRoutedNetPort wordCtrl wordStashAdv := by
+    AdversaryRequestCostBounded stringOTRoutedNetPort otBitsPort wordStashAdv := by
   refine ⟨fun _ _ => 32, PolyBounded.const 32, fun p req s => ?_⟩
   dsimp only [wordStashAdv, StateT.run]
   refine Cslib.OracleComp.IsCostBounded.bind
@@ -1499,57 +1503,30 @@ private theorem wordStashAdv_costBounded :
       (by decide))
     fun _ => Cslib.OracleComp.IsCostBounded.pure _ 0
 
-private def bitsToNat : List Bool → ℕ
-  | [] => 1
-  | b :: bs => 2 * bitsToNat bs + cond b 1 0
-
-private theorem bitsToNat_pos : ∀ w : List Bool, 1 ≤ bitsToNat w
-  | [] => le_rfl
-  | b :: bs => by
-    have := bitsToNat_pos bs
-    cases b <;> simp only [bitsToNat, cond] <;> omega
-
-private theorem bitsToNat_inj : Function.Injective bitsToNat
-  | [], [] => fun _ => rfl
-  | [], b :: bs => fun h => by
-    have := bitsToNat_pos bs
-    cases b <;> simp only [bitsToNat, cond] at h <;> omega
-  | a :: as, [] => fun h => by
-    have := bitsToNat_pos as
-    cases a <;> simp only [bitsToNat, cond] at h <;> omega
-  | a :: as, b :: bs => fun h => by
-    simp only [bitsToNat] at h
-    have hab : a = b := by cases a <;> cases b <;> simp only [cond] at h <;> first | rfl | omega
-    subst hab
-    exact congrArg (a :: ·) (bitsToNat_inj (by cases a <;> simp only [cond] at h <;> omega))
-
-private theorem bitsToNat_lt : ∀ w : List Bool, bitsToNat w < 2 ^ (w.length + 1)
-  | [] => by decide
-  | b :: bs => by
-    have := bitsToNat_lt bs
-    simp only [bitsToNat, List.length_cons, pow_succ]
-    cases b <;> simp only [cond] <;> omega
-
 private theorem exists_long_bitword {L : ℕ} (f : (Fin L → Bool) → List Bool)
     (hfinj : Function.Injective f) (B : ℕ) (hBL : B + 2 ≤ L) :
     ∃ g : Fin L → Bool, B < (f g).length := by
   by_contra hall
   push Not at hall
-  have hsub : Finset.image (fun g => bitsToNat (f g)) Finset.univ ⊆ Finset.range (2 ^ (B + 1)) := by
+  have hcode : Function.Injective fun w : List Bool => ofBits (w ++ [true]) := fun a b h => by
+    simpa only [bits_ofBits_append_true, List.append_cancel_right_eq] using congrArg Nat.bits h
+  have hsub : Finset.image (fun g => ofBits (f g ++ [true])) Finset.univ ⊆
+      Finset.range (2 ^ (B + 1)) := by
     intro y hy
     rw [Finset.mem_image] at hy
     rcases hy with ⟨g, _, rfl⟩
     rw [Finset.mem_range]
-    exact (bitsToNat_lt _).trans_le
-      (Nat.pow_le_pow_right (by decide) (Nat.add_le_add_right (hall g) 1))
+    refine (ofBits_lt_two_pow _).trans_le (Nat.pow_le_pow_right (by decide) ?_)
+    rw [List.length_append, List.length_singleton]
+    exact Nat.add_le_add_right (hall g) 1
   have hcard := (Finset.card_le_card hsub).trans_eq (Finset.card_range _)
-  rw [Finset.card_image_of_injective _ (fun _ _ h => hfinj (bitsToNat_inj h)), Finset.card_univ,
+  rw [Finset.card_image_of_injective _ (fun _ _ h => hfinj (hcode h)), Finset.card_univ,
     Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at hcard
   have hlt : 2 ^ (B + 1) < 2 ^ L := Nat.pow_lt_pow_right (by decide) (by omega)
   omega
 
 private theorem not_steady_wordStashAdv :
-    ¬ SteadyAdversaryAdmissible stringOTRoutedNetPort wordCtrl wordStashAdv := by
+    ¬ SteadyAdversaryAdmissible stringOTRoutedNetPort otBitsPort wordStashAdv := by
   intro ⟨⟨cert, hsteady⟩, _⟩
   let p0 : PPTParam 2 := { secParam := 0, replyBound := 0, corrupted := ∅ }
   let c0 : WordCodec (List Bool) := cert.codec 0 ∅
@@ -1563,10 +1540,11 @@ private theorem not_steady_wordStashAdv :
   obtain ⟨g, hg⟩ := exists_long_bitword f hfinj B le_rfl
   let r := mkR g
   let b : ℕ := (stringOTRoutedNetPort.reply r).length
-  have hmem : ((WordInterface.net wordCtrl).reply ((WordInterface.net wordCtrl).decodeQuery () [])
+  have hmem : ((WordInterface.net otBitsPort).reply
+      ((WordInterface.net otBitsPort).decodeQuery () [])
       (stringOTRoutedNetPort.reply r), c0.enc (stringOTRoutedNetPort.reply r ++ [])) ∈
       Cslib.OracleComp.support (wordHandle wordStashAdv (WordInterface.net stringOTRoutedNetPort)
-        (WordInterface.net wordCtrl) cert.codec { secParam := 0, replyBound := b, corrupted := ∅ }
+        (WordInterface.net otBitsPort) cert.codec { secParam := 0, replyBound := b, corrupted := ∅ }
         ((), []) (c0.enc [])) := by
     dsimp only [wordHandle, wordStashAdv, StateT.run]
     rw [c0.decode_enc [], ← bind_pure_comp, Cslib.OracleComp.mem_supportWith_bind_iff]
@@ -1587,14 +1565,14 @@ private theorem not_steady_wordStashAdv :
     cert.growth { secParam := p0.secParam, replyBound := b, corrupted := p0.corrupted } [] at hpres
   omega
 
-example : ¬ SteadyAdversaryAdmissible stringOTRoutedNetPort wordCtrl wordStashAdv :=
+example : ¬ SteadyAdversaryAdmissible stringOTRoutedNetPort otBitsPort wordStashAdv :=
   not_steady_wordStashAdv
 
 example (C : Finset (Fin 2)) :
-    ¬ (stringOTSource wordCtrl).Eligible wordCtrl wordStashAdv ∧
-    (stringOTWordExecCutSource wordCtrl).Eligible wordCtrl wordStashAdv ∧
-    (compSim (stringOTSimWord scaleLen) wordStashAdv).IsPPT fotFixedLenIdealNetPort wordCtrl ∧
-    Computational.ExecCap fotFixedLenPartyPort fotBoolBackPort wordCtrl
+    ¬ (stringOTSource otBitsPort).Eligible otBitsPort wordStashAdv ∧
+    (stringOTWordExecCutSource otBitsPort).Eligible otBitsPort wordStashAdv ∧
+    (compSim (stringOTSimWord scaleLen) wordStashAdv).IsPPT fotFixedLenIdealNetPort otBitsPort ∧
+    Computational.ExecCap fotFixedLenPartyPort fotBoolBackPort otBitsPort
       (fotFixedLen scaleLen).toProtocol (compSim (stringOTSimWord scaleLen) wordStashAdv)
       C wordScaleCtrlEnv ∧
     Cslib.Probability.IsPPT encBool (fun κ z =>
@@ -1604,9 +1582,9 @@ example (C : Finset (Fin 2)) :
       exec (stringOTWordProtocol scaleLen) wordStashAdv C wordScaleCtrlEnv κ z) ∧
     Cslib.Probability.IsPPT encBool (fun κ z =>
       exec (stringOTProtocol scaleLen) wordStashAdv C wordScaleCtrlEnv κ z) := by
-  have hElig : (stringOTWordExecCutSource wordCtrl).Eligible wordCtrl wordStashAdv :=
+  have hElig : (stringOTWordExecCutSource otBitsPort).Eligible otBitsPort wordStashAdv :=
     ⟨wordStashAdv_isPPT, wordStashAdv_costBounded⟩
-  have hT : (stringOTWordExecCutSource wordCtrl).Tests fotFixedLenPartyPort wordCtrl
+  have hT : (stringOTWordExecCutSource otBitsPort).Tests fotFixedLenPartyPort otBitsPort
       wordStashAdv C wordScaleCtrlEnv :=
     ⟨wordScaleCtrlEnv_isPPT, wordScaleCtrlEnv_hasPolyRequestCost⟩
   exact ⟨fun h => not_steady_wordStashAdv h.2, hElig,
@@ -1614,12 +1592,12 @@ example (C : Finset (Fin 2)) :
       wordStashAdv_costBounded,
     execCap_fotFixedLen_compSim_of_cost scaleLen_isPPT.polynomiallyBounded wordStashAdv_isPPT
       C wordScaleCtrlEnv_hasPolyRequestCost,
-    isPPT_ideal_exec_stringOTWord_execCut scaleLen_isPPT wordCtrl hElig C hT,
-    isPPT_real_exec_stringOTWordProtocol_execCut scaleLen_isPPT wordCtrl wordStashAdv_isPPT C hT,
-    isPPT_real_exec_stringOTProtocol_execCut scaleLen_isPPT wordCtrl wordStashAdv_isPPT C hT⟩
+    isPPT_ideal_exec_stringOTWord_execCut scaleLen_isPPT otBitsPort wordStashAdv_isPPT C hT,
+    isPPT_real_exec_stringOTWordProtocol_execCut scaleLen_isPPT otBitsPort wordStashAdv_isPPT C hT,
+    isPPT_real_exec_stringOTProtocol_execCut scaleLen_isPPT otBitsPort wordStashAdv_isPPT C hT⟩
 
 example (C : Finset (Fin 2)) :
-    (stringOTWordExecCutTarget scaleLen wordCtrl).Tests fotFixedLenPartyPort wordCtrl
+    (stringOTWordExecCutTarget scaleLen otBitsPort).Tests fotFixedLenPartyPort otBitsPort
       (compSim (stringOTSimWord scaleLen) wordStashAdv) C wordScaleCtrlEnv ∧
     Cslib.Crypto.Negligible (fun κ =>
       (Computational.sampled
@@ -1637,18 +1615,18 @@ example (C : Finset (Fin 2)) :
           (exec (fotFixedLen scaleLen).toProtocol
             (compSim (stringOTSimWord scaleLen) wordStashAdv) C wordScaleCtrlEnv)
           scaleDraw κ)) := by
-  have hElig : (stringOTWordExecCutSource wordCtrl).Eligible wordCtrl wordStashAdv :=
+  have hElig : (stringOTWordExecCutSource otBitsPort).Eligible otBitsPort wordStashAdv :=
     ⟨wordStashAdv_isPPT, wordStashAdv_costBounded⟩
-  have hT : (stringOTWordExecCutSource wordCtrl).Tests fotFixedLenPartyPort wordCtrl
+  have hT : (stringOTWordExecCutSource otBitsPort).Tests fotFixedLenPartyPort otBitsPort
       wordStashAdv C wordScaleCtrlEnv :=
     ⟨wordScaleCtrlEnv_isPPT, wordScaleCtrlEnv_hasPolyRequestCost⟩
-  have hw1 := stringOTWordProtocol_execCut_admissible_witness scaleLen_isPPT wordCtrl hElig
-  have hw2 := stringOTProtocol_execCut_admissible_witness scaleLen_isPPT wordCtrl hElig
+  have hw1 := stringOTWordProtocol_execCut_admissible_witness scaleLen_isPPT otBitsPort hElig
+  have hw2 := stringOTProtocol_execCut_admissible_witness scaleLen_isPPT otBitsPort hElig
   exact ⟨hw1.carry C wordScaleCtrlEnv hT, hw1.close C wordScaleCtrlEnv hT scaleDraw scaleDraw_isPPT,
     hw2.close C wordScaleCtrlEnv hT scaleDraw scaleDraw_isPPT⟩
 
 example (C : Finset (Fin 2)) :
-    (∃ S, (stringOTWordExecCutTarget scaleLen wordCtrl).Tests fotFixedLenPartyPort wordCtrl
+    (∃ S, (stringOTWordExecCutTarget scaleLen otBitsPort).Tests fotFixedLenPartyPort otBitsPort
         S C wordScaleCtrlEnv ∧
       Cslib.Crypto.Negligible (fun κ =>
         (Computational.sampled
@@ -1656,7 +1634,7 @@ example (C : Finset (Fin 2)) :
           scaleDraw κ).advantage
           (Computational.sampled
             (exec (fotFixedLen scaleLen).toProtocol S C wordScaleCtrlEnv) scaleDraw κ))) ∧
-    (∃ S, (stringOTWordExecCutTarget scaleLen wordCtrl).Tests fotFixedLenPartyPort wordCtrl
+    (∃ S, (stringOTWordExecCutTarget scaleLen otBitsPort).Tests fotFixedLenPartyPort otBitsPort
         S C wordScaleCtrlEnv ∧
       Cslib.Crypto.Negligible (fun κ =>
         (Computational.sampled
@@ -1664,398 +1642,64 @@ example (C : Finset (Fin 2)) :
           scaleDraw κ).advantage
           (Computational.sampled
             (exec (fotFixedLen scaleLen).toProtocol S C wordScaleCtrlEnv) scaleDraw κ))) := by
-  have hElig : (stringOTWordExecCutSource wordCtrl).Eligible wordCtrl wordStashAdv :=
+  have hElig : (stringOTWordExecCutSource otBitsPort).Eligible otBitsPort wordStashAdv :=
     ⟨wordStashAdv_isPPT, wordStashAdv_costBounded⟩
-  have hT : (stringOTWordExecCutSource wordCtrl).Tests fotFixedLenPartyPort wordCtrl
+  have hT : (stringOTWordExecCutSource otBitsPort).Tests fotFixedLenPartyPort otBitsPort
       wordStashAdv C wordScaleCtrlEnv :=
     ⟨wordScaleCtrlEnv_isPPT, wordScaleCtrlEnv_hasPolyRequestCost⟩
-  have ⟨S1, hS1⟩ := stringOTWordProtocol_emulatesOn_execCut_admissible scaleLen_isPPT wordCtrl
+  have ⟨S1, hS1⟩ := stringOTWordProtocol_emulatesOn_execCut_admissible scaleLen_isPPT otBitsPort
     wordStashAdv hElig
-  have ⟨S2, hS2⟩ := stringOTProtocol_emulatesOn_execCut_admissible scaleLen_isPPT wordCtrl
+  have ⟨S2, hS2⟩ := stringOTProtocol_emulatesOn_execCut_admissible scaleLen_isPPT otBitsPort
     wordStashAdv hElig
   exact ⟨⟨S1, hS1.carry C wordScaleCtrlEnv hT,
       hS1.close C wordScaleCtrlEnv hT scaleDraw scaleDraw_isPPT⟩,
     ⟨S2, hS2.carry C wordScaleCtrlEnv hT,
       hS2.close C wordScaleCtrlEnv hT scaleDraw scaleDraw_isPPT⟩⟩
 
-private noncomputable def wordEchoDoubleAdv :
-    ExecAdversary 2 (OTInput (List Bool)) (OTOutput (List Bool))
-      StringOTCompNetQ StringOTCompNetR (List Bool) (List Bool) :=
-  fun _ _ =>
-    { State := Unit
-      init := pure ()
-      handle := fun req () => pure (req ++ req, ()) }
-
-private noncomputable def wordEchoDoubleAdv_cert :
-    PPTCertificate wordEchoDoubleAdv (WordInterface.net stringOTRoutedNetPort)
-      (WordInterface.net wordCtrl) := by
-  let codec : StateCodec wordEchoDoubleAdv := fun _ _ => unitWordCodec
-  refine ⟨codec, ?_, ?_, ?_, fun _ _ => 0, PolyBounded.const 0, ?_⟩
-  · dsimp only [wordEchoDoubleAdv, codec, unitWordCodec]
-    have hconst : ComputableInPolyTime (fun _ : PPTParam 2 => ()) (encPPTParam 2) encUnit :=
-      ComputableInPolyTime.const ()
-    realize_ppt
-  · dsimp only [wordHandle, wordEchoDoubleAdv, codec, unitWordCodec, WordInterface.net, wordCtrl,
-      WordPort.ofDecoder, WordPort.reply, StateT.run]
-    simp only [Cslib.ProbOracleComp.lowerWith_pure, map_pure]
-    realize_ppt
-  · dsimp only [codec, unitWordCodec]
-    realize_ppt
-  · intro p req _ res hres
-    dsimp only [wordHandle, wordEchoDoubleAdv, StateT.run, Cslib.OracleComp.support] at hres
-    rw [Cslib.ProbOracleComp.lowerWith_pure, map_pure, Cslib.OracleComp.supportWith_pure,
-      Set.mem_singleton_iff] at hres
-    subst hres
-    exact le_rfl
-
-private theorem wordEchoDoubleAdv_isPPT :
-    wordEchoDoubleAdv.IsPPT stringOTRoutedNetPort wordCtrl :=
-  ⟨wordEchoDoubleAdv_cert⟩
-
-private theorem wordEchoDoubleAdv_steady :
-    SteadyAdversaryAdmissible stringOTRoutedNetPort wordCtrl wordEchoDoubleAdv :=
-  ⟨⟨wordEchoDoubleAdv_cert, fun _ _ _ => le_rfl⟩,
-    ⟨fun _ _ => 0, by realize_ppt, fun _ _ _ => Cslib.OracleComp.IsCostBounded.pure _ 0⟩⟩
-
-private noncomputable def wordFeedbackStep (w : List Bool) :
-    Cslib.ProbOracleComp (execSpec 2 (OTInput (List Bool)) (OTOutput (List Bool))
-      (List Bool) (List Bool)) (List Bool) :=
-  Cslib.ProbOracleComp.query (Sum.inr w)
-
-private noncomputable def wordFeedbackEnv :
-    Environment 2 (OTInput (List Bool)) (OTOutput (List Bool)) (List Bool) (List Bool) :=
-  fun κ _ => do
-    let w ← Cslib.OracleComp.iterate (κ + 1) wordFeedbackStep [true]
-    pure w.isEmpty
-
-private theorem lowerWith_iterate {ι α : Type} {E : ι → Type} (I : WordInterface E) (b n : ℕ)
-    (step : α → Cslib.ProbOracleComp E α) (init : α) :
-    Cslib.ProbOracleComp.lowerWith I b (Cslib.OracleComp.iterate n step init) =
-      Cslib.OracleComp.iterate n (fun s => Cslib.ProbOracleComp.lowerWith I b (step s)) init := by
-  induction n with
-  | zero => rw [Cslib.OracleComp.iterate_zero, Cslib.OracleComp.iterate_zero,
-      Cslib.ProbOracleComp.lowerWith_pure]
-  | succ n ih => rw [Cslib.OracleComp.iterate_succ, Cslib.OracleComp.iterate_succ,
-      Cslib.ProbOracleComp.lowerWith_bind, ih]
-
-private theorem wordFeedbackEnv_isPPT :
-    wordFeedbackEnv.IsPPT fotFixedLenPartyPort wordCtrl := by
-  unfold Environment.IsPPT wordFeedbackEnv
-  let step : EnvParam → List Bool → Cslib.Probability.FunctionOracleComp
-      (WordInterface.exec fotFixedLenPartyPort wordCtrl).Channel (List Bool) :=
-    fun e w => Cslib.ProbOracleComp.lowerWith (WordInterface.exec fotFixedLenPartyPort wordCtrl)
-      e.replyBound (wordFeedbackStep w)
-  have hstepMap : Cslib.Probability.IsOraclePPTOn (encProd encEnvParam encBits) encBits
-      fun pair => ⇑((WordInterface.exec fotFixedLenPartyPort wordCtrl).reply (Sum.inr pair.2)) <$>
-        step pair.1 pair.2 := by
-    refine WordInterface.isOraclePPTOn_lowerWith_query
-      (WordInterface.exec fotFixedLenPartyPort wordCtrl)
-      (ComputableInPolyTime.const (Sum.inr () :
-        (WordInterface.exec fotFixedLenPartyPort wordCtrl).Channel)) ?_ (by realize_ppt)
-    dsimp only [WordInterface.exec, WordInterface.net, WordInterface.sum, wordCtrl,
-      WordPort.ofDecoder, WordPort.query]
-    simp only [Sum.elim_inr]
-    realize_ppt
-  have hstep : Cslib.Probability.IsOraclePPTOn (encProd encEnvParam encBits) encBits
-      fun pair => step pair.1 pair.2 :=
-    hstepMap.of_eq fun pair => id_map (step pair.1 pair.2)
-  have hgrowth : PolyBounded (fun e => (encEnvParam e).length) fun e => e.replyBound := by
-    refine ⟨fun n => n, ⟨1, Filter.eventually_atTop.mpr ⟨0, fun _ _ => by simp⟩⟩, fun e => ?_⟩
-    have h1 := encEnvParam_replyBound_length_le e
-    have h2 : e.replyBound ≤ (encUnary e.replyBound).length := by
-      change e.replyBound ≤ (List.replicate e.replyBound true).length
-      rw [List.length_replicate]
-    exact h2.trans h1
-  have hiter : Cslib.Probability.IsOraclePPTOn encEnvParam encBits fun e =>
-      Cslib.OracleComp.iterate (e.secParam + 1) (step e) [true] := by
-    refine Cslib.Probability.IsOraclePPTOn.iterateWith_of_bounded_growth
-      (input := encEnvParam) (stateEncoding := encBits) (step := step)
-      (by realize_ppt) (by realize_ppt) hstep hgrowth fun e st nxt hnxt => ?_
-    dsimp only [step, wordFeedbackStep] at hnxt
-    rw [Cslib.ProbOracleComp.lowerWith, Cslib.ProbOracleComp.simulate_query] at hnxt
-    dsimp only [WordInterface.lowerQuery] at hnxt
-    rw [← bind_pure_comp, ← bind_pure_comp] at hnxt
-    change nxt ∈ Cslib.OracleComp.supportWith (fun _ => Set.univ) _ at hnxt
-    rw [Cslib.OracleComp.mem_supportWith_bind_iff] at hnxt
-    rcases hnxt with ⟨w, hwmem, hnxt⟩
-    rw [Cslib.OracleComp.supportWith_pure, Set.mem_singleton_iff] at hnxt
-    subst hnxt
-    rw [Cslib.OracleComp.mem_supportWith_bind_iff] at hwmem
-    rcases hwmem with ⟨a, _, hw⟩
-    rw [Cslib.OracleComp.supportWith_pure, Set.mem_singleton_iff] at hw
-    subst hw
-    exact (List.length_take_le e.replyBound a).trans (Nat.le_add_left _ _)
-  have hfin : Cslib.Probability.IsOraclePPTOn encEnvParam encBool
-      (fun e => do
-        let w ← Cslib.OracleComp.iterate (e.secParam + 1) (step e) [true]
-        pure w.isEmpty) := hiter.bind (by realize_ppt)
-  refine hfin.of_eq fun e => ?_
-  rw [Cslib.ProbOracleComp.lowerWith_bind, lowerWith_iterate]
-  congr 1
-
-private theorem wordFeedbackEnv_cost_ge (κ : ℕ) (z : List Bool) {B : ℕ}
-    (h : Cslib.OracleComp.IsCostBounded
-      (WordInterface.exec fotFixedLenPartyPort wordCtrl).requestCost
-      (wordFeedbackEnv κ z) B) :
-    2 ^ (κ + 1) - 1 ≤ B := by
-  let resp : (q : ℕ ⊕ (Fin 2 × OTInput (List Bool) ⊕ List Bool)) →
-      Cslib.probOracleSpec
-        (execSpec 2 (OTInput (List Bool)) (OTOutput (List Bool)) (List Bool) (List Bool)) q
-    | .inl k => (0 : Fin (k + 1))
-    | .inr (.inl _) => none
-    | .inr (.inr w) => w ++ w
-  have hle := evalCost_le_of_isCostBounded
-    (WordInterface.exec fotFixedLenPartyPort wordCtrl).requestCost resp h
-  dsimp only [wordFeedbackEnv] at hle
-  rw [evalCost_bind, evalCost_pure] at hle
-  suffices hiter : ∀ m cur,
-      let r := evalCost (WordInterface.exec fotFixedLenPartyPort wordCtrl).requestCost
-        resp (Cslib.OracleComp.iterate m wordFeedbackStep cur)
-      r.1.length = cur.length * 2 ^ m ∧ cur.length * (2 ^ m - 1) ≤ r.2 by
-    have h1 := hiter (κ + 1) [true]
-    simp only [List.length_singleton, one_mul] at h1
-    omega
-  intro m
-  induction m with
-  | zero =>
-    intro cur
-    rw [Cslib.OracleComp.iterate_zero, evalCost_pure]
-    simp only [pow_zero, mul_one, Nat.sub_self, mul_zero, le_refl, and_self]
-  | succ m ih =>
-    intro cur
-    rw [Cslib.OracleComp.iterate_succ, evalCost_bind]
-    have hrec := ih cur
-    dsimp only [wordFeedbackStep]
-    rw [evalCost_probQuery]
-    dsimp only [resp, WordInterface.requestCost, WordInterface.exec, WordInterface.net,
-      WordInterface.sum, wordCtrl, WordPort.ofDecoder, WordPort.query, encBits,
-      Function.Embedding.coeFn_mk, Sum.elim_inr, id_eq] at hrec ⊢
-    have hpos : 1 ≤ 2 ^ m := Nat.one_le_two_pow
-    have hpow : 2 ^ (m + 1) = 2 * 2 ^ m := pow_succ' 2 m
-    have hsub : 2 ^ (m + 1) - 1 = (2 ^ m - 1) + 2 ^ m := by omega
-    rw [List.length_append, hsub, mul_add]
-    exact ⟨by nlinarith, by nlinarith⟩
-
-private theorem iterate_succ_left {ι : Type} {spec : Cslib.OracleSpec ι} {α : Type}
-    (step : α → Cslib.OracleComp spec α) :
-    ∀ (n : ℕ) (cur : α),
-      Cslib.OracleComp.iterate (n + 1) step cur =
-        step cur >>= Cslib.OracleComp.iterate n step
-  | 0, cur => by
-    rw [Cslib.OracleComp.iterate_succ, Cslib.OracleComp.iterate_zero, pure_bind]
-    exact (bind_pure (step cur)).symm
-  | n + 1, cur => by
-    rw [Cslib.OracleComp.iterate_succ, iterate_succ_left step n cur, bind_assoc]
-    rfl
-
-private theorem liftAdversary_echoDouble_handle (κ : ℕ) (C : Finset (Fin 2))
-    (cur : List Bool) (s : Unit) :
-    ((liftAdversary (n := 2) (In := OTInput (List Bool)) (Out := OTOutput (List Bool))
-        (wordEchoDoubleAdv κ C)).handle (Sum.inr cur)).run s =
-      pure (cur ++ cur, s) := by
-  rcases s with ⟨⟩
-  change Machine.liftRightProgram (partySpec 2 (OTInput (List Bool)) (OTOutput (List Bool)))
-    (((wordEchoDoubleAdv κ C).handle cur).run ()) = pure (cur ++ cur, ())
-  dsimp only [wordEchoDoubleAdv, StateT.run]
-  rw [Machine.liftRightProgram_pure]
-
-private theorem liftAdversary_compSim_echoDouble_handle (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
-    (cur : List Bool)
-    (s : (liftAdversary (n := 2) (In := OTInput (List Bool)) (Out := OTOutput (List Bool))
-      (compSim (stringOTSimWord len) wordEchoDoubleAdv κ C)).State) :
-    ((liftAdversary (n := 2) (In := OTInput (List Bool)) (Out := OTOutput (List Bool))
-        (compSim (stringOTSimWord len) wordEchoDoubleAdv κ C)).handle (Sum.inr cur)).run s =
-      pure (cur ++ cur, s) := by
-  rcases s with ⟨⟨⟩, sS⟩
-  change Machine.liftRightProgram (partySpec 2 (OTInput (List Bool)) (OTOutput (List Bool)))
-    (Functor.map (Equiv.prodAssoc _ _ _)
-      ((stringOTSimWord len κ C).runFrom (((wordEchoDoubleAdv κ C).handle cur).run ()) sS)) =
-    pure (cur ++ cur, ((), sS))
-  dsimp only [wordEchoDoubleAdv, StateT.run]
-  rw [Machine.runFrom_pure]
-  change Machine.liftRightProgram _ (pure (cur ++ cur, ((), sS))) = pure (cur ++ cur, ((), sS))
-  rw [Machine.liftRightProgram_pure]
-
-private theorem wordFeedback_echoDouble_repliesFitOn {ιI : Type} {I : ιI → Type}
-    (iI : WordInterface I) {m : Machine I (execSpec 2 (OTInput (List Bool)) (OTOutput (List Bool))
-      (List Bool) (List Bool))}
-    (hm : ∀ (cur : List Bool) (s : m.State), (m.handle (Sum.inr cur)).run s = pure (cur ++ cur, s))
-    {L : ℕ} :
-    ∀ (n : ℕ) (cur : List Bool) (k : List Bool → Cslib.ProbOracleComp
-        (execSpec 2 (OTInput (List Bool)) (OTOutput (List Bool)) (List Bool) (List Bool)) Bool)
-      (s : m.State),
-      RepliesFitOn m iI (WordInterface.exec fotFixedLenPartyPort wordCtrl) 0 L
-        (fun _ _ => PMF.pure ([], ()))
-        (Cslib.OracleComp.iterate n wordFeedbackStep cur >>= k) s () →
-      n = 0 ∨ cur.length * 2 ^ n ≤ L
-  | 0, _, _, _, _ => Or.inl rfl
-  | n + 1, cur, k, s, hfit => by
-    right
-    rw [iterate_succ_left, bind_assoc] at hfit
-    change RepliesFitOn m iI (WordInterface.exec fotFixedLenPartyPort wordCtrl) 0 L
-      (fun _ _ => PMF.pure ([], ())) (PFunctor.FreeM.liftBind (Sum.inr (Sum.inr cur))
-        fun nxt => Cslib.OracleComp.iterate n wordFeedbackStep nxt >>= k) s () at hfit
-    cases hfit with
-    | query hstep hcont =>
-      have hx : ((cur ++ cur, s), ()) ∈
-          (Cslib.ProbOracleComp.runWith (fun _ _ => PMF.pure ([], ()))
-            (Cslib.ProbOracleComp.lowerWith iI 0 ((m.handle (Sum.inr cur)).run s)) ()).support := by
-        rw [hm cur s, Cslib.ProbOracleComp.lowerWith_pure, Cslib.ProbOracleComp.runWith_pure]
-        simp only [PMF.support_pure, Set.mem_singleton_iff]
-      have hlen := hstep _ hx
-      dsimp only [WordInterface.exec, WordInterface.net, WordInterface.sum, wordCtrl,
-        WordPort.ofDecoder, WordPort.reply, encBits] at hlen
-      simp only [Function.Embedding.coeFn_mk, id_eq, List.length_append] at hlen
-      rcases wordFeedback_echoDouble_repliesFitOn iI hm n (cur ++ cur) k s (hcont _ hx) with
-        rfl | hpow
-      · rw [zero_add, pow_one]
-        omega
-      · simp only [List.length_append] at hpow
-        rw [pow_succ']
-        nlinarith
-
-private theorem not_hasPolyRequestCost_wordFeedbackEnv :
-    ¬ HasPolyRequestCost fotFixedLenPartyPort wordCtrl wordFeedbackEnv := by
-  intro ⟨B, hBpoly, hB⟩
-  rcases hBpoly.polyBounded with ⟨bound, ⟨deg, hdeg⟩, hbound⟩
-  obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp hdeg
-  obtain ⟨M, hM⟩ := Filter.eventually_atTop.mp
-    (Cslib.ForMathlib.eventually_mul_add_one_pow_lt_pow
-      ((1 : ℝ) * (2 : ℝ) ^ deg + 1) deg (by norm_num : (1 : ℝ) < 2))
-  let κ : ℕ := max N (max M 1)
-  have hlen : ((encProd encUnary encBits) (κ, [])).length = 2 * κ + 1 := by
-    simp only [encProd, encBits, Function.Embedding.coeFn_mk, length_delimit, List.length_append,
-      List.length_nil, id_eq]
-    change 2 * (List.replicate κ true).length + 1 + 0 = 2 * κ + 1
-    rw [List.length_replicate]
-  have hcost : 2 ^ (κ + 1) - 1 ≤ B (κ, []) := wordFeedbackEnv_cost_ge κ [] (hB κ [])
-  have hB_le : B (κ, []) ≤ (2 * κ + 1) ^ deg := by
-    have h1 := hbound (κ, [])
-    dsimp only [] at h1
-    rw [hlen] at h1
-    exact h1.trans (hN (2 * κ + 1) (by omega))
-  have hmul : ((2 * (κ + 1) : ℕ) : ℝ) ^ deg ≤
-      ((1 : ℝ) * (2 : ℝ) ^ deg + 1) * (↑κ + 1) ^ deg := by
-    push_cast
-    rw [mul_pow]
-    nlinarith [pow_nonneg (by positivity : (0 : ℝ) ≤ ↑κ + 1) deg]
-  have hcast : ((2 ^ (κ + 1) - 1 : ℕ) : ℝ) ≤ ((1 : ℝ) * (2 : ℝ) ^ deg + 1) * (↑κ + 1) ^ deg :=
-    le_trans (by exact_mod_cast hcost.trans (hB_le.trans (Nat.pow_le_pow_left (by omega) deg))) hmul
-  have hpow : ((1 : ℝ) * (2 : ℝ) ^ deg + 1) * (↑κ + 1) ^ deg < (2 : ℝ) ^ κ :=
-    hM κ ((le_max_left _ _).trans (le_max_right _ _))
-  have hge2 : (2 : ℝ) ≤ (2 : ℝ) ^ κ := by
-    exact_mod_cast Nat.le_self_pow (by omega : κ ≠ 0) 2
-  have hsub2 : (2 : ℝ) ^ κ ≤ ((2 ^ (κ + 1) - 1 : ℕ) : ℝ) := by
-    rw [Nat.cast_sub (Nat.one_le_two_pow), Nat.cast_pow, pow_succ']
-    push_cast
-    linarith
-  linarith
-
-private theorem not_replyCap_wordFeedbackEnv_echoDouble {ιI : Type} {I : ιI → Type}
-    (iI : WordInterface I) (M : ℕ → Finset (Fin 2) →
-      Machine I (execSpec 2 (OTInput (List Bool)) (OTOutput (List Bool)) (List Bool) (List Bool)))
-    (hm : ∀ (κ : ℕ) (C : Finset (Fin 2)) (cur : List Bool) (s : (M κ C).State),
-      ((M κ C).handle (Sum.inr cur)).run s = pure (cur ++ cur, s))
-    (hinit : ∀ (κ : ℕ) (C : Finset (Fin 2)), ∃ s0, s0 ∈ (M κ C).init.eval.support)
-    (C : Finset (Fin 2)) :
-    ¬ Computational.ReplyCap M iI fotFixedLenPartyPort wordCtrl C wordFeedbackEnv := by
-  intro ⟨cap, hcap, hfit⟩
-  rcases hcap.polyBounded with ⟨bound, ⟨deg, hdeg⟩, hbound⟩
-  obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp hdeg
-  obtain ⟨M0, hM0⟩ := Filter.eventually_atTop.mp
-    (Cslib.ForMathlib.eventually_mul_add_one_pow_lt_pow
-      ((1 : ℝ) * (4 : ℝ) ^ deg + 1) deg (by norm_num : (1 : ℝ) < 2))
-  let κ : ℕ := max N (max M0 1)
-  let e : EnvParam := { secParam := κ, replyBound := 0, aux := [] }
-  obtain ⟨s0, hs0⟩ := hinit κ C
-  have hlen := wordFeedback_echoDouble_repliesFitOn iI (hm κ C) (κ + 1) [true]
-    (fun w => pure w.isEmpty) s0 (hfit e Unit (fun _ _ => PMF.pure ([], ())) () s0 hs0)
-  have hpowLen : 2 ^ (κ + 1) ≤ cap e := (hlen.resolve_left (Nat.succ_ne_zero κ)).trans'
-    (by simp only [List.length_singleton, one_mul, le_rfl])
-  have henc : (encEnvParam e).length = 2 * κ + 2 := by
-    dsimp only [e, encEnvParam, encEnvParamFields, encProd, encBits]
-    simp only [Function.Embedding.trans_apply, Function.Embedding.coeFn_mk, length_delimit,
-      List.length_append, id_eq]
-    change 2 * (List.replicate κ true).length + 1 + (2 * (List.replicate 0 true).length + 1 + 0) =
-      2 * κ + 2
-    rw [List.length_replicate, List.length_replicate]
-  have hcap_le : cap e ≤ (4 * (κ + 1)) ^ deg := by
-    have h1 := hbound e
-    dsimp only [] at h1
-    rw [henc] at h1
-    exact h1.trans ((hN (2 * κ + 2) (by omega)).trans (Nat.pow_le_pow_left (by omega) deg))
-  have hmul : ((4 * (κ + 1) : ℕ) : ℝ) ^ deg ≤
-      ((1 : ℝ) * (4 : ℝ) ^ deg + 1) * (↑κ + 1) ^ deg := by
-    push_cast
-    rw [mul_pow]
-    nlinarith [pow_nonneg (by positivity : (0 : ℝ) ≤ ↑κ + 1) deg]
-  have hreal1 : (2 : ℝ) ^ (κ + 1) ≤ ((1 : ℝ) * (4 : ℝ) ^ deg + 1) * (↑κ + 1) ^ deg :=
-    le_trans (by exact_mod_cast hpowLen.trans hcap_le) hmul
-  have hreal2 : ((1 : ℝ) * (4 : ℝ) ^ deg + 1) * (↑κ + 1) ^ deg < (2 : ℝ) ^ κ :=
-    hM0 κ ((le_max_left _ _).trans (le_max_right _ _))
-  rw [pow_succ'] at hreal1
-  linarith [show (0 : ℝ) < (2 : ℝ) ^ κ by positivity]
-
-private theorem has_init_support_liftAdversary_echoDouble (κ : ℕ) (C : Finset (Fin 2)) :
-    ∃ s0, s0 ∈ (liftAdversary (n := 2) (In := OTInput (List Bool)) (Out := OTOutput (List Bool))
-      (wordEchoDoubleAdv κ C)).init.eval.support :=
-  ⟨(), by change () ∈ ((pure () : Cslib.ProbComp Unit).eval.support)
-          simp only [Cslib.ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff]⟩
-
-private theorem has_init_support_liftAdversary_compSim_echoDouble (len : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2)) :
-    ∃ s0, s0 ∈ (liftAdversary (n := 2) (In := OTInput (List Bool)) (Out := OTOutput (List Bool))
-      (compSim (stringOTSimWord len) wordEchoDoubleAdv κ C)).init.eval.support := by
-  change ∃ s0, s0 ∈ ((() , ·) <$> (stringOTSimWord len κ C).init).eval.support
-  rcases PMF.support_nonempty (stringOTSimWord len κ C).init.eval with ⟨sS, hsS⟩
-  refine ⟨((), sS), ?_⟩
-  rw [Cslib.ProbComp.eval_map, PMF.support_map]
-  exact Set.mem_image_of_mem _ hsS
-
+-- Single-session `#10521` echo-doubling separation: the steady, cost-bounded `otEchoDoubleAdv` and
+-- the strict-PPT feedback environment `otFeedbackEnv` pass `stringOTSource`, but
+-- `otFeedbackEnv` has no `HasPolyRequestCost` bound (else `AdversaryCap` would hold) and
+-- `stringOTWordExecCutSource` rejects the pair.
 example (C : Finset (Fin 2)) :
-    (stringOTSource wordCtrl).Eligible wordCtrl wordEchoDoubleAdv ∧
-    (stringOTWordExecCutSource wordCtrl).Eligible wordCtrl wordEchoDoubleAdv ∧
-    (stringOTSource wordCtrl).Tests fotFixedLenPartyPort wordCtrl
-      wordEchoDoubleAdv C wordFeedbackEnv ∧
-    ¬ HasPolyRequestCost fotFixedLenPartyPort wordCtrl wordFeedbackEnv ∧
-    ¬ Computational.AdversaryCap fotFixedLenPartyPort stringOTRoutedNetPort wordCtrl
-      wordEchoDoubleAdv C wordFeedbackEnv ∧
-    ¬ (stringOTWordExecCutSource wordCtrl).Tests fotFixedLenPartyPort wordCtrl
-      wordEchoDoubleAdv C wordFeedbackEnv :=
-  ⟨⟨wordEchoDoubleAdv_isPPT, wordEchoDoubleAdv_steady⟩,
-    ⟨wordEchoDoubleAdv_isPPT, wordEchoDoubleAdv_steady.requestCostBounded⟩,
-    ⟨wordFeedbackEnv_isPPT, trivial⟩,
-    not_hasPolyRequestCost_wordFeedbackEnv,
-    not_replyCap_wordFeedbackEnv_echoDouble
-      (WordInterface.protocol fotFixedLenPartyPort stringOTRoutedNetPort)
-      (fun κ C => liftAdversary (wordEchoDoubleAdv κ C))
-      liftAdversary_echoDouble_handle has_init_support_liftAdversary_echoDouble C,
-    fun h => not_hasPolyRequestCost_wordFeedbackEnv h.2⟩
+    (stringOTSource otBitsPort).Eligible otBitsPort otEchoDoubleAdv ∧
+    (stringOTWordExecCutSource otBitsPort).Eligible otBitsPort otEchoDoubleAdv ∧
+    (stringOTSource otBitsPort).Tests fotFixedLenPartyPort otBitsPort
+      otEchoDoubleAdv C otFeedbackEnv ∧
+    ¬ HasPolyRequestCost fotFixedLenPartyPort otBitsPort otFeedbackEnv ∧
+    ¬ Computational.AdversaryCap fotFixedLenPartyPort stringOTRoutedNetPort otBitsPort
+      otEchoDoubleAdv C otFeedbackEnv ∧
+    ¬ (stringOTWordExecCutSource otBitsPort).Tests fotFixedLenPartyPort otBitsPort
+      otEchoDoubleAdv C otFeedbackEnv := by
+  have hA : (otEchoDoubleAdv (In := OTInput (List Bool))).IsPPT stringOTRoutedNetPort otBitsPort :=
+    ⟨otEchoDoubleAdvCert _⟩
+  have hnc : ¬ Computational.AdversaryCap fotFixedLenPartyPort stringOTRoutedNetPort otBitsPort
+      otEchoDoubleAdv C otFeedbackEnv :=
+    not_adversaryCap_otFeedbackEnv C fun _ _ _ => ⟨PUnit.unit, rfl⟩
+  have hncost : ¬ HasPolyRequestCost fotFixedLenPartyPort otBitsPort otFeedbackEnv := fun h =>
+    hnc ((hA.liftAdversary (party := fotFixedLenPartyPort)).replyCapOn_of_cost C _ h)
+  exact ⟨⟨hA, otEchoDoubleAdv_steady _⟩, ⟨hA, (otEchoDoubleAdv_steady _).requestCostBounded⟩,
+    ⟨otFeedbackEnv_isPPT _, trivial⟩, hncost, hnc, fun h => hncost h.2⟩
 
+-- The uncapped `stringOTTarget` admits `compSim (stringOTSimWord len) otEchoDoubleAdv` against
+-- `otFeedbackEnv`, while `stringOTWordExecCutTarget` rejects it (`¬ AdversaryCap`).
 example (len : ℕ → ℕ) (hlen : ComputableInPolyTime len encUnary encUnary) (C : Finset (Fin 2)) :
-    (stringOTTarget (List Bool) (List Bool)).Tests fotFixedLenPartyPort wordCtrl
-      (compSim (stringOTSimWord len) wordEchoDoubleAdv) C wordFeedbackEnv ∧
-    ¬ HasPolyRequestCost fotFixedLenPartyPort wordCtrl wordFeedbackEnv ∧
-    ¬ Computational.AdversaryCap fotFixedLenPartyPort (fotFixedLenPartyPort.sum fotBoolBackPort)
-      wordCtrl (compSim (stringOTSimWord len) wordEchoDoubleAdv) C wordFeedbackEnv ∧
-    ¬ Computational.ExecCap fotFixedLenPartyPort fotBoolBackPort wordCtrl
-      (fotFixedLen len).toProtocol (compSim (stringOTSimWord len) wordEchoDoubleAdv) C
-      wordFeedbackEnv ∧
-    ¬ (stringOTWordExecCutTarget len wordCtrl).Tests fotFixedLenPartyPort wordCtrl
-      (compSim (stringOTSimWord len) wordEchoDoubleAdv) C wordFeedbackEnv := by
-  have hw := stringOTWordWitness hlen wordCtrl ⟨wordEchoDoubleAdv_isPPT, wordEchoDoubleAdv_steady⟩
-  have hnotSimAdv : ¬ Computational.AdversaryCap fotFixedLenPartyPort
-      (fotFixedLenPartyPort.sum fotBoolBackPort) wordCtrl
-      (compSim (stringOTSimWord len) wordEchoDoubleAdv) C wordFeedbackEnv :=
-    not_replyCap_wordFeedbackEnv_echoDouble
-      (WordInterface.protocol fotFixedLenPartyPort (fotFixedLenPartyPort.sum fotBoolBackPort))
-      (fun κ C => liftAdversary (compSim (stringOTSimWord len) wordEchoDoubleAdv κ C))
-      (liftAdversary_compSim_echoDouble_handle len)
-      (has_init_support_liftAdversary_compSim_echoDouble len) C
-  exact ⟨hw.carry C wordFeedbackEnv ⟨wordFeedbackEnv_isPPT, trivial⟩,
-    not_hasPolyRequestCost_wordFeedbackEnv,
-    hnotSimAdv,
-    fun h => hnotSimAdv h.1,
-    fun h => hnotSimAdv ((tests_stringOTWordExecCutTarget_iff _ _ C wordFeedbackEnv).mp h).2.1⟩
+    (stringOTTarget (List Bool) (List Bool)).Tests fotFixedLenPartyPort otBitsPort
+      (compSim (stringOTSimWord len) otEchoDoubleAdv) C otFeedbackEnv ∧
+    ¬ Computational.AdversaryCap fotFixedLenPartyPort fotFixedLenIdealNetPort
+      otBitsPort (compSim (stringOTSimWord len) otEchoDoubleAdv) C otFeedbackEnv ∧
+    ¬ Computational.ExecCap fotFixedLenPartyPort fotBoolBackPort otBitsPort
+      (fotFixedLen len).toProtocol (compSim (stringOTSimWord len) otEchoDoubleAdv) C
+      otFeedbackEnv ∧
+    ¬ (stringOTWordExecCutTarget len otBitsPort).Tests fotFixedLenPartyPort otBitsPort
+      (compSim (stringOTSimWord len) otEchoDoubleAdv) C otFeedbackEnv := by
+  have hw := stringOTWordWitness hlen otBitsPort ⟨⟨otEchoDoubleAdvCert _⟩, otEchoDoubleAdv_steady _⟩
+  have hnc : ¬ Computational.AdversaryCap fotFixedLenPartyPort fotFixedLenIdealNetPort otBitsPort
+      (compSim (stringOTSimWord len) otEchoDoubleAdv) C otFeedbackEnv :=
+    not_adversaryCap_otFeedbackEnv C fun _ _ s => ⟨s, by
+      simp only [compSim, Machine.comp, otEchoDoubleAdv, StateT.run, Machine.runFrom_pure,
+        map_pure]
+      rfl⟩
+  exact ⟨hw.carry C otFeedbackEnv ⟨otFeedbackEnv_isPPT _, trivial⟩, hnc, fun h => hnc h.1,
+    fun h => hnc ((tests_stringOTWordExecCutTarget_iff hlen.polynomiallyBounded _ _ C _).mp h).2⟩
 
 end CslibFrontierTests.Crypto.UCStringOTWordExecCut
