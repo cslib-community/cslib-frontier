@@ -51,8 +51,9 @@ since `C(m, j) ≤ C(2 m, 2 j)`, and up to size `m` the coefficients decrease in
 `BitString.abs_fourierCoeff_signVal_majority_le_singleton`,
 `BitString.abs_fourierCoeff_signVal_majority_le_of_card_le`)
 [O'Donnell, Exercise 5.21][ODonnell2014]. The asymptotic `C(2 m, m) / 4 ^ m ∼ √(2 / (n π))` follows
-in `MajorityPeres` from the level-one limit `W^1[Maj_n] → 2 / π`. The coefficients on sets `S`, `T` with
-`|S| + |T| = n + 1` agree up to the sign `(-1) ^ ((n - 1) / 2)`, so `(n - k + 1) W^{n-k+1} = k W^k`
+in `MajorityPeres` from the level-one limit `W^1[Maj_n] → 2 / π`.
+The coefficients on sets `S`, `T` with `|S| + |T| = n + 1` agree up to the sign
+`(-1) ^ ((n - 1) / 2)`, so `(n - k + 1) W^{n-k+1} = k W^k`
 (`BitString.fourierCoeff_signVal_majority_of_card_add_card`,
 `BitString.card_mul_levelWeight_signVal_majority`)
 [O'Donnell, Corollary 5.20][ODonnell2014]. The weight `W^k` on each odd level `k` strictly
