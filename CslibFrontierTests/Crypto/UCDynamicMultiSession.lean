@@ -3244,7 +3244,7 @@ private theorem ofDS_execCut_closeout (n t : ℕ) [NeZero n] (i : Fin n) (C : Fi
   have hB (κ : ℕ) : (multiHComOfDolevStrongExecCutThresholdRuntimeSource n t port).tester
       κ (budget κ) D C Z scalingDraw := ⟨⟨hC, hcost⟩, Nat.zero_le _, hrun κ⟩
   exact ⟨hD, hT, hdw.carry C Z hT, hgw.carry C Z hT,
-    execCap_multiHComWordProtocolOfDolevStrong_of_cost n t mhCap_polyTime hD.1
+    execCap_multiHComWordProtocolOfDolevStrong_of_cost n t mhCap hD.1
       hD.2.requestCostBounded C Z hcost,
     isPPT_ideal_exec_multiHComWordOfDolevStrong_of_cost n t mhCap_polyTime hD.1
       hD.2.requestCostBounded C hZ hcost,
@@ -3344,13 +3344,60 @@ private example :
     decide
   exact ⟨fun h => hbad h.2.1,
     (steadyAdversaryAdmissible_multiHComWordSimOfDolevStrong 3 1 hcap).requestCostBounded,
-    execCap_fMultiHComWord_multiHComWordSimOfDolevStrong_of_cost 3 1 hcap {0, 1} Z hcost,
-    execCap_multiHComWordProtocolOfDolevStrong_of_cost 3 1 hcap hD.1 hD.2.requestCostBounded
+    execCap_fMultiHComWord_of_cost 3 (fun κ => 2 ^ κ)
+      (multiHComWordSimOfDolevStrong_isPPT 3 1 hcap)
+      (steadyAdversaryAdmissible_multiHComWordSimOfDolevStrong 3 1 hcap).requestCostBounded
       {0, 1} Z hcost,
+    execCap_multiHComWordProtocolOfDolevStrong_of_cost 3 1 (fun κ => 2 ^ κ) hD.1
+      hD.2.requestCostBounded {0, 1} Z hcost,
     isPPT_ideal_exec_multiHComWordOfDolevStrong_of_cost 3 1 hcap hD.1 hD.2.requestCostBounded
       {0, 1} hZ hcost,
     isPPT_real_exec_multiHComWordOfDolevStrong_of_cost 3 1 hcap hD.1 hD.2.requestCostBounded
       {0, 1} hZ hcost⟩
+
+/-- `execCap_multiHComWordProtocolOfDolevStrong_of_cost` needs no computability or growth assumption
+on `cap`: it holds for an arbitrary `cap : ℕ → ℕ` and, in particular, for the doubly exponential
+schedule `fun κ => 2 ^ 2 ^ κ`, which is not `ComputableInPolyTime _ encUnary encNat`. -/
+private example (cap : ℕ → ℕ) (C : Finset (Fin 3)) :
+    let party := multiHComPartyPort 3
+    let port := multiHComOfDolevStrongRealNetPort 3
+    let D := dummyAdversary 3 (MultiHComOfDolevStrongRealQ 3) (MultiHComOfDolevStrongRealR 3)
+    let Z := commitProbeEnv 3 2 (R := MultiHComOfDolevStrongRealR 3) fun _ => dsAdvance 2
+    ¬ ComputableInPolyTime (fun κ => 2 ^ 2 ^ κ) encUnary encNat ∧
+      Computational.ExecCap party (multiHComOfDolevStrongCompNetPort 3) port
+        (multiHComWordProtocolOfDolevStrong 3 1 fun κ => 2 ^ 2 ^ κ) D C Z ∧
+      Computational.ExecCap party (multiHComOfDolevStrongCompNetPort 3) port
+        (multiHComWordProtocolOfDolevStrong 3 1 cap) D C Z := by
+  intro party port D Z
+  have hD := multiHComOfDolevStrongThresholdSource_eligible_dummy 3 1
+  have hcost : HasPolyRequestCost party port Z :=
+    hasPolyRequestCost_commitProbeEnv 3 2 (.const (port.query (dsAdvance 2)))
+  refine ⟨fun hcomp => ?_,
+    execCap_multiHComWordProtocolOfDolevStrong_of_cost 3 1 (fun κ => 2 ^ 2 ^ κ) hD.1
+      hD.2.requestCostBounded C Z hcost,
+    execCap_multiHComWordProtocolOfDolevStrong_of_cost 3 1 cap hD.1
+      hD.2.requestCostBounded C Z hcost⟩
+  obtain ⟨b, ⟨d, hd⟩, hble⟩ := hcomp.polyBounded_length
+  obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp hd
+  obtain ⟨κ, hκN, hκlt⟩ := UCMultiBCDSWordState.exists_pow_lt_two_pow N d
+  have hle : (encNat (2 ^ 2 ^ κ)).length ≤ κ ^ d :=
+    (hble κ).trans (by simpa [encUnary_apply, List.length_replicate] using hN κ hκN)
+  have hsz : 2 ^ κ < (encNat (2 ^ 2 ^ κ)).length := by
+    rw [length_encNat_eq_size, ← Nat.not_le, Nat.size_le]
+    exact Nat.lt_irrefl _
+  omega
+
+/-- `DolevStrong.multiDSWordStep_exists_pot_le` yields a single constant `G ≥ 1` independent of both
+`cap` and `msgCap` bounding every first-step reply from the empty table. -/
+private example :
+    ∃ G ≥ 1, ∀ (cap msgCap : ℕ) (C : Finset (Fin 3))
+      (q : (Fin 3 × MultiBCInput 3) ⊕ DolevStrong.MultiDSFullNetQ 3),
+      let iE := WordInterface.protocol (multiBCPartyPort 3) (DolevStrong.multiDSFullNetPort 3)
+      (iE.reply q (DolevStrong.multiDSWordStep 1 cap msgCap C q []).1).length ≤
+        G * ((iE.request q).length + 1) := by
+  obtain ⟨G, _, hG, h0, hstep⟩ := DolevStrong.multiDSWordStep_exists_pot_le 3 1
+  exact ⟨G, hG, fun cap msgCap C q => by
+    simpa only [h0, Nat.zero_add] using (hstep cap msgCap C q []).1⟩
 
 /-! #### An `AdversaryRequestCostBounded` adversary that is not `SteadyAdversaryAdmissible` -/
 
@@ -3472,7 +3519,7 @@ private example (C : Finset (Fin 3)) :
   have hZ := isPPT_commitProbeEnv 3 2 computable_bitsCtrl_unary
   have hcost := hasPolyRequestCost_commitProbeEnv 3 2 computable_bitsCtrl_unary
   ⟨fun h => not_steady_lastReplyAdv h.2,
-    execCap_multiHComWordProtocolOfDolevStrong_of_cost 3 1 mhCap_polyTime isPPT_lastReplyAdv
+    execCap_multiHComWordProtocolOfDolevStrong_of_cost 3 1 mhCap isPPT_lastReplyAdv
       adversaryRequestCostBounded_lastReplyAdv C _ hcost,
     isPPT_ideal_exec_multiHComWordOfDolevStrong_of_cost 3 1 mhCap_polyTime isPPT_lastReplyAdv
       adversaryRequestCostBounded_lastReplyAdv C hZ hcost,
