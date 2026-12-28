@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.TemporalNetworks.DecouplingWindows
-import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
 import CslibFrontier.Foundations.Algebra.Order.WithTop
 import Mathlib.Algebra.Order.Group.Int -- shake: keep (`IsOrderedAddMonoid ℤ`, by instance search)
 import Mathlib.Basic.Finite.Sum
@@ -28,14 +27,15 @@ constraints bound the gap from a lower endpoint to an upper endpoint.
 
 * `exists_isDecoupling_hasTimeWindows_iff_windowNetwork`: feasible endpoint potentials describe
   exactly the attained windows of decouplings.
-* `exists_isShortestDistanceMatrix_windowNetwork`: on a finite event set, finite distances to
-  and from the reference give finite distances from every lower endpoint to every upper endpoint.
+* `exists_isShortestDistanceMatrix_windowNetwork`: on a finite event set, shortest distances
+  exist when they do in the original network. The original distances through the reference bound
+  each lower-to-upper distance.
 
 ## References
 
 This is an independent formulation using the window characterization in
-`CslibFrontier.Algorithms.TemporalNetworks.DecouplingWindows` and the potential results in
-`CslibFrontier.Algorithms.ShortestPaths.DistancePotential`.
+`CslibFrontier.Algorithms.TemporalNetworks.DecouplingWindows` and the closed-walk criterion in
+`CslibFrontier.Algorithms.ShortestPaths.Closure`.
 -/
 
 public section
@@ -60,11 +60,10 @@ from each upper endpoint to its lower endpoint. -/
     if owner (some i) = owner (some j) then ⊤ else D (some i) (some j)
   | some (.inr i), some (.inl j) => if i = j then 0 else ⊤
 
-variable [AddCommGroup G] [LinearOrder G] [IsOrderedAddMonoid G]
-
 /-- The attained windows of a decoupling are exactly the endpoint potentials of the window
 network after subtracting the reference value. -/
-theorem exists_isDecoupling_hasTimeWindows_iff_windowNetwork (owner : Option V → ι)
+theorem exists_isDecoupling_hasTimeWindows_iff_windowNetwork
+    [AddCommGroup G] [LinearOrder G] [IsOrderedAddMonoid G] (owner : Option V → ι)
     (D : Option V → Option V → WithTop G) (L U : Option V → G) :
     (∃ C, IsDecoupling none owner D C ∧ HasTimeWindows none C L U) ↔
       ∃ h, (distanceGraph (windowNetwork owner D)).IsFeasiblePotential (fun _ => True) h ∧
@@ -129,25 +128,27 @@ theorem exists_isDecoupling_hasTimeWindows_iff_windowNetwork (owner : Option V �
         simpa only [Option.map, windowNetwork, ite_eq_right he] using
           hh (some (.inl i)) (some (.inr j))
 
-/-- If the original shortest distances to and from the reference are finite, the window network
-has a shortest-distance matrix with finite entries from each lower endpoint to each upper
-endpoint. -/
+/-- Shortest distances in the original network give shortest distances in the window network.
+Each lower-to-upper distance is at most the original distance to the reference plus the
+original distance from the reference. -/
 theorem exists_isShortestDistanceMatrix_windowNetwork [Finite V]
-    (owner : Option V → ι)
-    {D d : Option V → Option V → WithTop G} (hd : IsShortestDistanceMatrix D d)
-    (hto : ∀ i, d (some i) none ≠ ⊤) (hfrom : ∀ i, d none (some i) ≠ ⊤) :
+    [AddCommMonoid G] [LinearOrder G] [IsOrderedAddMonoid G] (owner : Option V → ι)
+    {D d : Option V → Option V → WithTop G} (hd : IsShortestDistanceMatrix D d) :
     ∃ e, IsShortestDistanceMatrix (windowNetwork owner D) e ∧
-      ∀ i j, e (some (.inl i)) (some (.inr j)) ≠ ⊤ := by
-  -- Extend the reference time zero, then use this schedule for both endpoints.
-  obtain ⟨T, hT, href⟩ := hd.exists_isFeasiblePotential_eqOn (S := {none})
-    (t := fun _ => 0) (by simp [hd.self])
-  have hD := isFeasiblePotential_distanceGraph_iff.mp (hd.isFeasiblePotential_iff.mpr hT)
-  simp only [coe_le_coe_add_iff] at hD
-  have hwindows := (exists_isDecoupling_hasTimeWindows_iff none owner D T T).mpr
-    ⟨href rfl, href rfl, fun _ => le_rfl, fun i j _ => ⟨hD i j, hD i j⟩, fun i j _ => hD i j⟩
-  obtain ⟨h, hh, _, _⟩ :=
-    (exists_isDecoupling_hasTimeWindows_iff_windowNetwork owner D T T).mp hwindows
-  obtain ⟨e, he⟩ := exists_isShortestDistanceMatrix_iff.mpr ⟨h, hh⟩
+      ∀ i j, e (some (.inl i)) (some (.inr j)) ≤ d (some i) none + d none (some j) := by
+  -- Forgetting the endpoint labels sends every zero step to a diagonal entry.
+  let proj (i : Option (V ⊕ V)) := i.map (Sum.elim id id)
+  have hp : IsDistanceMatrix (fun i j => d (proj i) (proj j)) :=
+    ⟨fun _ => hd.self _, fun _ _ _ => hd.tri _ _ _⟩
+  have hle (i j) : d (proj i) (proj j) ≤ windowNetwork owner D i j := by
+    rcases i with _ | (i | i) <;> rcases j with _ | (j | j) <;>
+      simp only [proj, Option.map, Sum.elim_inl, Sum.elim_inr, id_eq, windowNetwork, hd.le]
+    all_goals split_ifs <;> simp_all only [hd.le, hd.self, le_refl, le_top]
+  obtain ⟨e, he⟩ := (exists_isShortestDistanceMatrix_iff_walkWeight_nonneg
+    (D := windowNetwork owner D)).mpr (fun v _ hw => by
+      have h := hp.le_walkWeight hle hw
+      rw [hd.self] at h
+      exact_mod_cast h)
   -- On either copy, a cross-owner arc can be completed by one zero step.
   let l (i : Option V) : Option (V ⊕ V) := i.map Sum.inl
   let u (i : Option V) : Option (V ⊕ V) := i.map Sum.inr
@@ -172,7 +173,7 @@ theorem exists_isShortestDistanceMatrix_windowNetwork [Finite V]
     ⟨fun i => he.self _, fun i j k => he.tri _ _ _⟩
   have hl := (restrict l).le_of_isRealizedByWalks (fun i j => (hedge i j).1) hd.walk
   have hu := (restrict u).le_of_isRealizedByWalks (fun i j => (hedge i j).2) hd.walk
-  refine ⟨e, he, fun i j => ne_top_of_le_ne_top (WithTop.add_ne_top.mpr ⟨hto i, hfrom j⟩) ?_⟩
+  refine ⟨e, he, fun i j => ?_⟩
   exact (he.tri _ _ none).trans (add_le_add (hl (some i) none) (hu none (some j)))
 
 -- A cross-owner constraint appears only from the lower source to the upper destination.
@@ -192,5 +193,18 @@ private example : ¬ ∃ h, (distanceGraph
   have hloop := coe_le_coe_add_iff.mp (isFeasiblePotential_distanceGraph_iff.mp hh none none)
   exact (by decide : ¬ (↑(0 : ℤ) : WithTop ℤ) ≤ ↑(-1 : ℤ))
     (by simpa only [windowNetwork, sub_self] using hloop)
+
+-- One event has no path to the reference. The other still has a finite width bound.
+private example :
+    let D : Option Bool → Option Bool → WithTop ℕ := fun i j =>
+      if i = some true ∨ j = some true then ⊤ else 2
+    ∃ e, IsShortestDistanceMatrix (windowNetwork (fun _ => ()) D) e ∧
+      e (some (.inl false)) (some (.inr false)) ≤ 4 := by
+  intro D
+  have hd : IsShortestDistanceMatrix D (zeroDiag D) :=
+    isShortestDistanceMatrix_zeroDiag_of_close_eq_inr
+      (ks := [none, some false, some true]) (by decide) (close_eq_inr_self (by decide +kernel) _)
+  obtain ⟨e, he, hb⟩ := exists_isShortestDistanceMatrix_windowNetwork (fun _ => ()) hd
+  exact ⟨e, he, (hb false false).trans (by decide)⟩
 
 end Cslib.Algorithms.TemporalNetworks
