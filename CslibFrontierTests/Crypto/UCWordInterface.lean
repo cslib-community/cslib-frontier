@@ -7,6 +7,7 @@ Authors: Karn Seth
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.WordExecCut
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
+import CslibFrontier.Crypto.Protocols.UC.PPT.LinearReplyComposition
 import CslibFrontier.Crypto.Protocols.UC.WordInterface
 import CslibFrontier.Crypto.Protocols.UC.WordInterfaceConcrete
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
@@ -1189,8 +1190,8 @@ private example (C : Finset (Fin 2)) :
     (ComputableInPolyTime.of_eq fun _ => rfl :
       ComputableInPolyTime (fun κ => encUnary κ) encUnary encBits).isPPTOn
   obtain ⟨S, _, hcarry, hclose⟩ :=
-    authGMW2_execCut_emulatesOn (ComputableInPolyTime.const 0) agmwRealNetPort D hD
-  exact ⟨hD, hZ, fun control => authGMW2_execCut_emulatesOn hcap control,
+    authGMW2_execCut_emulatesOn_of_syncBarrier (ComputableInPolyTime.const 0) agmwRealNetPort D hD
+  exact ⟨hD, hZ, fun control => authGMW2_execCut_emulatesOn_of_syncBarrier hcap control,
     isPPT_ideal_exec_authGMW2_execCut hcap agmwRealNetPort hD C hZ,
     isPPT_real_exec_authGMW2_execCut hcap agmwRealNetPort hD C hZ,
     S, hcarry C Z hZ, hclose C Z hZ draw hdraw⟩
@@ -1263,8 +1264,8 @@ private theorem not_steady_agmwStashAdv (q : AGMWRealQ) :
 
 -- Non-steady `AdversaryRequestCostBounded` witness across all 4 static corruption sets:
 -- `agmwStashAdv` fails `SteadyAdversaryAdmissible` (rejected by `authGMW2Source`), yet is
--- eligible for `authGMW2ExecCutSource` and discharges `authGMW2_execCut_emulatesOn` and both
--- closed `IsPPT encBool` theorems for `(κ, z)`-scaling environments.
+-- eligible for `authGMW2ExecCutSource` and discharges `authGMW2_execCut_emulatesOn_of_syncBarrier`
+-- and both closed `IsPPT encBool` theorems for `(κ, z)`-scaling environments.
 private example (C : Finset (Fin 2)) :
     let q : AGMWRealQ := .inr (.inr (.inr (.hcomAnd (.queryAnd 0 0))))
     let A := agmwStashAdv q
@@ -1288,7 +1289,8 @@ private example (C : Finset (Fin 2)) :
   have hZ : (authGMW2ExecCutSource wordBitsPort).Tests (authGMWPartyPort 2) wordBitsPort A C
       Z :=
     ⟨agmwScalingEnvOn_isPPT wordBitsPort [], agmwScalingEnvOn_cost wordBitsPort []⟩
-  obtain ⟨S, _, hcarry, _⟩ := authGMW2_execCut_emulatesOn hcap wordBitsPort A hA
+  obtain ⟨S, _, hcarry, _⟩ :=
+    authGMW2_execCut_emulatesOn_of_syncBarrier hcap wordBitsPort A hA
   exact ⟨hnot, fun h => hnot h.2, hA, hZ, ⟨S, hcarry C Z hZ⟩,
     isPPT_ideal_exec_authGMW2_execCut hcap wordBitsPort hA C hZ,
     isPPT_real_exec_authGMW2_execCut hcap wordBitsPort hA C hZ⟩
@@ -1483,6 +1485,69 @@ private example (C : Finset (Fin 2)) :
     authGMW2Witness_of_syncBarrier hcap wordBitsPort hA,
     ⟨agmwFeedbackEnv_isPPT, trivial⟩, hrej, hnoSrc,
     fun ⟨w⟩ => hrej (w.carry C agmwFeedbackEnv ⟨agmwFeedbackEnv_isPPT, trivial⟩)⟩
+
+/-- Stateless simulator appending `encUnary κ` to every query word, so its reply length is
+`|w| + κ` (unbounded by any constant additive offset `dR : ℕ`). -/
+private def kappaPadSim : Adversary 2 (List Bool) (List Bool) (List Bool) (List Bool) := fun κ _ =>
+  { State := PUnit
+    init := pure PUnit.unit
+    handle w _ := pure (w ++ encUnary κ, PUnit.unit) }
+
+private theorem kappaPadSim_isPPT : kappaPadSim.IsPPT wordBitsPort wordBitsPort := by
+  let EArg := encHandlerCall (encPPTParam 2) (encFinite Unit) encBits
+  have hreq : ComputableInPolyTime
+      (fun x : PPTParam 2 × (Unit × List Bool) × List Bool => x.2.1.2) EArg encBits := by
+    unfold EArg encHandlerCall
+    fun_prop
+  have hsec : ComputableInPolyTime
+      (fun x : PPTParam 2 × (Unit × List Bool) × List Bool => encUnary x.1.secParam)
+      EArg encBits :=
+    (ComputableInPolyTime.of_eq fun _ => rfl :
+      ComputableInPolyTime (fun κ => encUnary κ) encUnary encBits).comp (by
+        unfold EArg encHandlerCall
+        fun_prop)
+  exact ⟨{
+    codec := fun _ _ => punitWordCodec
+    init := (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
+    handle := (((hreq.bitsAppend hsec).prod
+      (ComputableInPolyTime.const ([] : List Bool))).isOraclePPTOn).congr
+        fun _ _ o t => congrArg (fun prog => ProbOracleComp.runWith o prog t) rfl
+    normalize := ComputableInPolyTime.const []
+    growth := fun _ _ => 0
+    growth_poly := PolyBounded.const 0
+    preserve := fun _ _ _ _ hx => by
+      obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hx
+      exact le_rfl }⟩
+
+-- Exercises both `Machine.IsPPTFamily.comp_of_linearReply_poly_cost` and
+-- `AdversaryRequestCostBounded.isPPT_compSim_of_linearReply_poly` with a genuinely non-constant
+-- `PolynomiallyBounded` offset `dR = id` (rejected by every constant offset `dR : ℕ`).
+private example :
+    let D := dummyAdversary 2 (List Bool) (List Bool)
+    (¬ ∃ dR : ℕ, ∀ κ, (wordBitsPort.reply ([] ++ encUnary κ)).length ≤
+      1 * (wordBitsPort.query []).length + dR) ∧
+    (compSim kappaPadSim D).IsPPT wordBitsPort wordBitsPort ∧
+    Machine.IsPPTFamily (fun κ C => (D κ C).comp (kappaPadSim κ C))
+      (WordInterface.net wordBitsPort) (WordInterface.net wordBitsPort) := by
+  intro D
+  have hD := Adversary.isPPT_dummyAdversary 2 wordBitsPort
+  have hDcost := (steadyAdversaryAdmissible_dummy 2 wordBitsPort).requestCostBounded
+  have hrep : ∀ (p : PPTParam 2) (q : List Bool) (s : (kappaPadSim p.secParam p.corrupted).State)
+      (y : List Bool × (kappaPadSim p.secParam p.corrupted).State),
+      y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net wordBitsPort)
+        p.replyBound (((kappaPadSim p.secParam p.corrupted).handle q).run s)) →
+      (wordBitsPort.reply y.1).length ≤ 1 * (wordBitsPort.query q).length + id p.secParam := by
+    intro p q s y hy
+    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
+    simp [wordBitsPort, encUnary_apply]
+  have ⟨budget, hbudget, hsends⟩ := hDcost
+  refine ⟨?_,
+    hDcost.isPPT_compSim_of_linearReply_poly hD kappaPadSim_isPPT 1 id .id hrep,
+    hD.comp_of_linearReply_poly_cost kappaPadSim_isPPT 1 id .id hrep budget hbudget
+      fun p req s => hsends p req.2 s⟩
+  rintro ⟨dR, hdR⟩
+  have h := hdR (dR + 1)
+  simp [wordBitsPort, encUnary_apply] at h
 
 end WordExecCutTests
 
