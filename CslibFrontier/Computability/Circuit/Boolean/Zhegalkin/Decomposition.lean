@@ -24,6 +24,7 @@ import Mathlib.Tactic.Abel
 Constant synthesis (`constOne`, `constZero`, `synth_consts`) and causal affine program
 decomposition (`linForm`, `PaddedDecomp`, `exists_paddedDecomp`) consumed privately by
 `Complexity`, `StageParts`, `StageStep`, and `UpperBound`; never re-exported through `Zhegalkin`.
+`Derivative` uses the unpadded representation shared by all wires.
 
 ## Main definitions
 

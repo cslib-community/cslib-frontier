@@ -56,12 +56,6 @@ namespace Boolean.Zhegalkin
 
 variable {n m : ℕ}
 
-private theorem sum_selected_add {k : ℕ} (b u v : Fin k → Bool) :
-    (∑ j, if b j then u j + v j else 0) =
-      (∑ j, if b j then u j else 0) + ∑ j, if b j then v j else 0 := by
-  rw [← sum_add_distrib]
-  exact sum_congr rfl fun j _ => by cases b j <;> simp
-
 /-- Each conjunction at most doubles the number of distinct output differences in a fixed
 direction. Addition of bit strings is coordinatewise XOR. -/
 theorem card_image_add_le_two_pow_multiplicativeComplexity
@@ -82,7 +76,7 @@ theorem card_image_add_le_two_pow_multiplicativeComplexity
       c.program.trace interpretation x (c.outputs i)
     rw [he, he]
     simp only [decode, linForm, Pi.add_apply, Bool.false_eq_true, ↓reduceIte, zero_add,
-      sum_selected_add]
+      ite_add_zero, sum_add_distrib]
     abel_nf
     simp [two_smul, BooleanRing.add_self]
   · simp [BitString, hk]
