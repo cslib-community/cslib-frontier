@@ -103,8 +103,8 @@ implicit-broadcast stand-ins:
   direct corruption-set branching, implicit relay of the input owner's `mpGMWPairLinIn` check, and
   shared write-once public transcript (`AuthGMWHybridState.pub`), together with
   `multiHComHybridWord`'s implicit non-equivocating authenticated broadcast
-  (`MultiHComHybridWordState.pub`, not an explicit broadcast subroutine) and unconditional
-  synchronous abort (`MultiHComNetQ.abort` / `MultiHComHybridWordState.setAbortAll`, even when
+  (`MultiHComHybridWordState.pub`, not an explicit broadcast subroutine) and `C.Nonempty`-gated
+  synchronous abort (`MultiHComNetQ.abort` / `MultiHComHybridWordState.setAbortAll`, no-op when
   `C = ∅`).
 * **Local hybrid functionalities and inline channels (`#1212`):** `pairCount n` local ideal
   pairwise `fHCom2Word` sessions (inside `multiHComWordProtocol` on session `0`) and, on each of the
@@ -365,16 +365,9 @@ theorem isPPT_ideal_exec_authGMWWordOfHCom2OT_execCut (n : ℕ) [NeZero n] {cap 
         (WordInterface.exec (authGMWPartyPort n) control).requestCost (Z κ z) (B (κ, z))) :
     IsPPT encBool (fun κ z =>
       exec (fAuthGMWWord n cap).toProtocol
-        (compSim (authGMWWordSimOfHCom2OT n cap) A) C Z κ z) := by
-  have hcapA := (hA.liftAdversary (party := authGMWPartyPort n)).replyCapOn_of_cost C Z hcost
-  have hZA := hZ.absorbAdversary_of_reachable hA C hcapA
-  have hcostZA := hasPolyRequestCost_absorbAdversary (authGMWPartyPort n)
-    (authGMWOfHCom2OTRealNetPort n) control hcostA C Z hcost
-  have hcaps :=
-    execCap_fAuthGMWWord_of_cost n cap (authGMWWordSimOfHCom2OT_isPPT n hcap) C _ hcostZA
-  exact (isPPT_exec_of_reachable (WordPort.computable_partyIndex (authGMWInputPort n))
-    (fAuthGMWWord_isPPT n hcap).toProtocol (authGMWWordSimOfHCom2OT_isPPT n hcap) hZA C
-    hcaps.1 hcaps.2).congr fun κ z => by rw [exec_compSim]
+        (compSim (authGMWWordSimOfHCom2OT n cap) A) C Z κ z) :=
+  isPPT_ideal_exec_fAuthGMWWord_compSim_of_cost n hcap (authGMWWordSimOfHCom2OT_isPPT n hcap) hA
+    hcostA C hZ hcost
 
 /-- For every strict-PPT `AdversaryRequestCostBounded` adversary `A` (without requiring
 `SteadyAdversaryAdmissible` or a call bound) and every strict-PPT environment `Z` of polynomially

@@ -51,7 +51,8 @@ register_result "odonnell-vector-valued-fourier" where
     expectation/Laplacian, total Laplacian, and noise operator T_ρ Fourier formulas and semigroup \
     extend verbatim (agreeing with scalar definitions at V = ℝ); (2) in any real seminormed \
     space V with ‖f‖_p = lpNorm p (fun x => ‖f x‖), ‖f̂(S)‖ ≤ ‖f‖_1, ‖f(x)‖ ≤ ∑ ‖f̂(S)‖, \
-    ‖T_ρ f‖ ≤ T_ρ ‖f‖, and L^p contraction of T_ρ (1 ≤ p, |ρ| ≤ 1) extend, while Parseval fails \
-    in general (witnessed on ℓ^∞(ℝ²) by x ↦ (1, signVal (x 0))); (3) in any real inner-product \
-    space V, Plancherel, Parseval, variance, influences, Laplacian–influence, Poincaré inequality, \
+    ‖T_ρ f‖ ≤ T_ρ ‖f‖, L^p contraction of T_ρ (1 ≤ p, |ρ| ≤ 1), and the general influence \
+    definitions influenceV/totalInfluenceV extend, while Parseval fails in general (witnessed on \
+    ℓ^∞(ℝ²) by x ↦ (1, signVal (x 0))); (3) in any real inner-product space V, Plancherel, \
+    Parseval, variance, spectral influence identities, Laplacian–influence, Poincaré inequality, \
     T_ρ self-adjointness, and noise stability extend verbatim."
