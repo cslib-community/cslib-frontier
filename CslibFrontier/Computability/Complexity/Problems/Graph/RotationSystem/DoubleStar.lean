@@ -91,7 +91,7 @@ private def coordinateVertex {n : ℕ} (d : (Fin n × Bool) × Bool) : ℕ :=
 
 private theorem sameCycle_doubleStarRotor {n : ℕ} (x y : (Fin n × Bool) × Bool) :
     (doubleStarRotor n).SameCycle x y ↔ coordinateVertex x = coordinateVertex y := by
-  refine ⟨ForMathlib.Equiv.Perm.apply_eq_of_sameCycle (f := coordinateVertex)
+  refine ⟨Cslib.ForMathlib.Equiv.Perm.apply_eq_of_sameCycle (f := coordinateVertex)
     fun ⟨⟨_, b⟩, s⟩ => by cases b <;> cases s <;> rfl, ?_⟩
   rcases x, y with ⟨⟨⟨i, b⟩, s⟩, ⟨⟨j, c⟩, t⟩⟩
   cases s <;> cases t <;> intro h

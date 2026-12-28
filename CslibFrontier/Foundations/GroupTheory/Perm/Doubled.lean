@@ -15,8 +15,8 @@ import CslibFrontier.Foundations.GroupTheory.Perm.SameCycle
 # Doubling the points of a permutation
 
 `Equiv.Perm.doubled` replaces every point of a cycle by two successive points. Its orbit
-quotient includes singleton cycles of the original permutation. These finite permutation
-identities are original and do not assert a geometric realization.
+quotient includes singleton cycles of the original permutation. These permutation identities
+are original and do not assert a geometric realization.
 
 ## Main definitions
 
@@ -42,8 +42,8 @@ theorem SameCycle.map_of_semiconj {f : Perm α} {g : Perm β} {u : α → β}
     (h : Function.Semiconj u f g) {x y : α} (hxy : f.SameCycle x y) :
     g.SameCycle (u x) (u y) :=
   Cslib.ForMathlib.Equiv.Perm.SameCycle.rel_of_equivalence hxy
-    (r := fun a b => g.SameCycle (u a) (u b)) ⟨fun _ => .rfl, .symm, .trans⟩
-    fun a => (h.eq a).symm ▸ sameCycle_apply_right.2 .rfl
+    ((SameCycle.equivalence (f := g)).comap u) fun a =>
+    show g.SameCycle (u a) (u (f a)) from (h.eq a).symm ▸ sameCycle_apply_right.2 .rfl
 
 /-- An explicit change of coordinates preserves all permutation orbits. -/
 theorem sameCycle_equiv_iff (e : α ≃ β) (f : Perm α) (g : Perm β)
@@ -72,16 +72,14 @@ theorem sameCycle_equiv_iff (e : α ≃ β) (f : Perm α) (g : Perm β)
 /-- Doubling changes cycle lengths but leaves the full orbit partition unchanged. -/
 theorem sameCycle_doubled (f : Perm α) (x y : α × Bool) :
     (doubled f).SameCycle x y ↔ f.SameCycle x.1 y.1 := by
-  let q : α → Quotient (SameCycle.setoid f) := Quotient.mk _
-  have hq : ∀ z : α × Bool, q (doubled f z).1 = q z.1 := by
-    rintro ⟨a, b⟩
-    cases b
-    · rfl
-    · exact Quotient.sound (sameCycle_apply_left.mpr (SameCycle.rfl (f := f)))
   constructor
   · intro hxy
-    exact Quotient.exact
-      (Cslib.ForMathlib.Equiv.Perm.apply_eq_of_sameCycle (f := fun z => q z.1) hq hxy)
+    refine Cslib.ForMathlib.Equiv.Perm.SameCycle.rel_of_equivalence hxy
+      ((SameCycle.equivalence (f := f)).comap Prod.fst) ?_
+    rintro ⟨a, b⟩
+    cases b
+    · exact SameCycle.rfl (f := f)
+    · exact sameCycle_apply_right.mpr (SameCycle.rfl (f := f))
   · intro hxy
     have hfirst : (doubled f).SameCycle (x.1, false) (y.1, false) := by
       have hs : Function.Semiconj (fun a => (a, false)) f (⇑(doubled f ^ 2)) := by

@@ -59,7 +59,7 @@ theorem exists_faceColors_of_dartColors (x : Fin G.edges.length → Bool)
     have he : r.rotate (r.faceNext d) = d.reverse := r.rotate.apply_symm_apply d.reverse
     exact (he ▸ hP (r.faceNext d)).symm
   exact ⟨Quotient.lift (fun d => P d.reverse) fun _ _ he =>
-    ForMathlib.Equiv.Perm.apply_eq_of_sameCycle (f := fun d => P d.reverse) hQ he,
+    Cslib.ForMathlib.Equiv.Perm.apply_eq_of_sameCycle (f := fun d => P d.reverse) hQ he,
     funext fun i => hx (i, true)⟩
 
 /-- Colors with the same prescribed difference across each edge and each vertex sector

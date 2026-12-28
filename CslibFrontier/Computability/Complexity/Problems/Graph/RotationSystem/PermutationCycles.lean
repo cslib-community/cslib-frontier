@@ -135,7 +135,8 @@ private theorem sameFace_side_eq {n : ℕ} (f : Perm (Fin n)) (i j : Fin n) (b c
     intro d
     obtain ⟨⟨k, s⟩, rfl⟩ := (permutationDartEquiv f).surjective d
     simp only [faceNext_permutationDartEquiv, side, Equiv.symm_apply_apply]
-  simpa only [side, Equiv.symm_apply_apply] using ForMathlib.Equiv.Perm.apply_eq_of_sameCycle hs h
+  simpa only [side, Equiv.symm_apply_apply] using
+    Cslib.ForMathlib.Equiv.Perm.apply_eq_of_sameCycle hs h
 
 /-- Each permutation-cycle component has equally many vertices and indexed edges, and its
 two face directions are distinct. The universal matrix Euler bound supplies equality.
@@ -176,21 +177,16 @@ theorem sameFace_permutationDartEquiv_iff {n : ℕ} (f : Perm (Fin n))
   constructor
   · intro h
     refine ⟨sameFace_side_eq f i j b c h, ?_⟩
-    let qd (d : Dart (permutationGraph f)) : Quotient (Perm.SameCycle.setoid f) :=
-      Quotient.mk _ ((permutationDartEquiv f).symm d).1
-    have hq : ∀ d, qd ((permutationRotation f).faceNext d) = qd d := fun d => by
-      obtain ⟨⟨k, s⟩, rfl⟩ := (permutationDartEquiv f).surjective d
-      simp only [faceNext_permutationDartEquiv, qd, Equiv.symm_apply_apply]
-      apply Quotient.sound
-      change f.SameCycle (if s then f.symm k else f k) k
-      cases s
-      · exact Perm.sameCycle_apply_left.mpr .rfl
-      · simpa only [Equiv.apply_symm_apply, ↓reduceIte] using
-          (Perm.SameCycle.rfl : f.SameCycle (f.symm k) (f.symm k)).apply_right
-    have hh := ForMathlib.Equiv.Perm.apply_eq_of_sameCycle hq h
-    exact Quotient.exact (by
-      simpa only [qd, Equiv.symm_apply_apply] using
-        (hh : qd (permutationDartEquiv f (i, b)) = qd (permutationDartEquiv f (j, c))))
+    have hrel := Cslib.ForMathlib.Equiv.Perm.SameCycle.rel_of_equivalence h
+      ((Perm.SameCycle.equivalence (f := f)).comap fun d => ((permutationDartEquiv f).symm d).1)
+      fun d => by
+        obtain ⟨⟨k, s⟩, rfl⟩ := (permutationDartEquiv f).surjective d
+        cases s <;>
+          simp only [Function.onFun, faceNext_permutationDartEquiv, Equiv.symm_apply_apply,
+            ↓reduceIte, Bool.false_eq_true]
+        · exact Perm.sameCycle_apply_right.mpr .rfl
+        · exact Perm.sameCycle_symm_apply_right.mpr .rfl
+    simpa only [Function.onFun, Equiv.symm_apply_apply] using hrel
   · rintro ⟨rfl, hij⟩
     cases b
     · exact hij.map_of_semiconj (u := fun j => permutationDartEquiv f (j, false))

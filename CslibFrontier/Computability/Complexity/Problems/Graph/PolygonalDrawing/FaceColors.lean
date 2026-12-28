@@ -549,7 +549,7 @@ theorem IsEmbedding.exists_dart_components_sameFace_iff (hD : D.IsEmbedding)
   classical
   obtain ⟨comp, hside, hnext, hcolor⟩ := hD.exists_complement_component_colors hR hG
   have hconst {a b : G.Dart} (hab : r.faceNext.SameCycle a b) : comp a = comp b :=
-    ForMathlib.Equiv.Perm.apply_eq_of_sameCycle hnext hab
+    Cslib.ForMathlib.Equiv.Perm.apply_eq_of_sameCycle hnext hab
   refine ⟨comp, hside, fun d e hde => ⟨fun h => ?_, hconst⟩⟩
   let q (F : r.Face) : Bool := decide (F = Quotient.mk _ d)
   obtain ⟨color, hcolor⟩ := hcolor _ (r.vertexEven_faceBoundary q)
