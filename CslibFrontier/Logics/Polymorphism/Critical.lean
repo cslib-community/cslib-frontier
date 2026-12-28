@@ -16,16 +16,16 @@ import Mathlib.Order.Irreducible
 /-!
 # Coordinate Rectangularity Congruences and Critical-Relation Decomposition
 
-This module develops two foundational constructions for indexed subdirect subalgebras
+This module develops two foundational constructions for indexed subalgebras
 `R ⊆ ∀ i, α i` of products `IdemAlg.pi A` of idempotent algebras over a common positive-arity
 signature `AlgSig`, building on `IdemAlg` and `IdemAlg.IsCong` with background algebraic
 definitions from [Barto and Kozik][BartoKozik2012] and
 [Burris and Sankappanavar][BurrisSankappanavar1981]:
 
 1. **Coordinate rectangularity congruence** (`isCong_conAt_of_isRectangularAt`): for any indexed
-   subdirect subalgebra `R` of `IdemAlg.pi A` that is rectangular at coordinate `i`, the
-   coordinate substitutability relation `conAt R i` is a congruence of `A i` and relates `a` and
-   `b` if and only if they extend a common tuple `t` into `R` at coordinate `i`.
+   subalgebra `R` of `IdemAlg.pi A` that projects surjectively onto `α i` and is rectangular at
+   coordinate `i`, the coordinate substitutability relation `conAt R i` is a congruence of `A i`
+   and relates `a` and `b` if and only if they extend a common tuple `t` into `R` at coordinate `i`.
 2. **Critical-relation decomposition** (`exists_inter_isCriticalRel_of_isSubdirectPi`): every
    finitely indexed subdirect subalgebra `R` of a product of finite idempotent algebras is the
    intersection of pullbacks of finitely many critical relations `Q k` on essential coordinate
@@ -54,8 +54,8 @@ module.
 ## Main results
 
 * `Cslib.Logic.Polymorphism.IdemAlg.isCong_conAt_of_isRectangularAt`: `conAt R i` is a congruence
-  of `A i` with common-extension characterization whenever `R` is subdirect and rectangular at
-  `i`.
+  of `A i` with common-extension characterization whenever `R` projects surjectively onto `α i`
+  and is rectangular at `i`.
 * `Cslib.Logic.Polymorphism.IdemAlg.exists_inter_isCriticalRel_of_isSubdirectPi`: every finitely
   indexed subdirect subalgebra of finite idempotent algebras is a finite intersection of
   pullbacks of critical relations on coordinate subsets.
@@ -112,14 +112,14 @@ relation `conAt R i` (every coordinate is essential). -/
 
 /-! ### Coordinate congruence from rectangularity -/
 
-/-- If `R` is a subdirect subalgebra of `IdemAlg.pi A` that is rectangular at coordinate `i`, then
-`conAt R i` is a congruence of `A i`, and `(a, b) ∈ conAt R i` iff `a` and `b` extend a common
-tuple `t` into `R` at coordinate `i`. -/
+/-- If `R` is a subalgebra of `IdemAlg.pi A` that projects surjectively onto `α i` and is
+rectangular at coordinate `i`, then `conAt R i` is a congruence of `A i`, and `(a, b) ∈ conAt R i`
+iff `a` and `b` extend a common tuple `t` into `R` at coordinate `i`. -/
 theorem isCong_conAt_of_isRectangularAt {sig : AlgSig.{w}}
     {ι : Type u} [DecidableEq ι] {α : ι → Type v}
     (A : ∀ i, IdemAlg sig (α i)) {R : Set (∀ i, α i)}
-    (hR : (IdemAlg.pi A).IsSubalg R) (hsub : IsSubdirectPi R)
-    {i : ι} (hrect : IsRectangularAt R i) :
+    (hR : (IdemAlg.pi A).IsSubalg R) {i : ι}
+    (hsurj : ∀ a : α i, ∃ t ∈ R, t i = a) (hrect : IsRectangularAt R i) :
     (A i).IsCong (conAt R i) ∧
     ∀ a b : α i, (a, b) ∈ conAt R i ↔
       ∃ t : ∀ j, α j, Function.update t i a ∈ R ∧ Function.update t i b ∈ R := by
@@ -127,7 +127,7 @@ theorem isCong_conAt_of_isRectangularAt {sig : AlgSig.{w}}
       ∃ t : ∀ j, α j, Function.update t i a ∈ R ∧ Function.update t i b ∈ R := by
     refine ⟨fun h => ?_, fun ⟨t, hta, htb⟩ u =>
       ⟨hrect t u a b hta htb, hrect t u b a htb hta⟩⟩
-    obtain ⟨t, htR, rfl⟩ := hsub i a
+    obtain ⟨t, htR, rfl⟩ := hsurj a
     have hta : Function.update t i (t i) ∈ R := by rwa [Function.update_eq_self]
     exact ⟨t, hta, (h t).mp hta⟩
   refine ⟨⟨⟨fun _ _ => Iff.rfl, fun h t => (h t).symm, fun hab hbc t => (hab t).trans (hbc t)⟩,
@@ -241,8 +241,6 @@ private theorem isCriticalRel_image_restrict_essential {sig : AlgSig.{w}}
 
 public section
 
--- Preserve `.1` syntax for `Subtype.val` in the fixed statement signature.
-set_option linter.style.numericProjections false in
 /-- Every finitely indexed subdirect subalgebra `R` of a product `IdemAlg.pi A` of finite
 idempotent algebras is the intersection of pullbacks of finitely many critical relations on
 coordinate subsets `S k ⊆ ι`. -/
@@ -251,15 +249,15 @@ theorem exists_inter_isCriticalRel_of_isSubdirectPi {sig : AlgSig.{w}}
     {α : ι → Type v} [∀ i, Finite (α i)]
     (A : ∀ i, IdemAlg sig (α i))
     {R : Set (∀ i, α i)} (hR : (IdemAlg.pi A).IsSubalg R) (hsub : IsSubdirectPi R) :
-    ∃ (n : ℕ) (S : Fin n → Set ι) (Q : ∀ k, Set (∀ i : S k, α i.1)),
-      (∀ k, IsCriticalRel (fun i : S k => A i.1) (Q k)) ∧
-      R = {t | ∀ k, (fun i : S k => t i.1) ∈ Q k} := by
+    ∃ (n : ℕ) (S : Fin n → Set ι) (Q : ∀ k, Set (∀ i : S k, α i.val)),
+      (∀ k, IsCriticalRel (fun i : S k => A i.val) (Q k)) ∧
+      R = {t | ∀ k, (fun i : S k => t i.val) ∈ Q k} := by
   obtain ⟨L, hL_mir, hL_eq⟩ := exists_list_isMeetIrredSubalg (IdemAlg.pi A) hR
   let S : Fin L.length → Set ι := fun k => {i | conAt L[k] i ≠ Set.univ}
-  let Q : ∀ k, Set (∀ i : S k, α i.1) := fun k => (fun t (i : S k) => t i.1) '' L[k]
+  let Q : ∀ k, Set (∀ i : S k, α i.val) := fun k => (fun t (i : S k) => t i.val) '' L[k]
   have hcrit (k : Fin L.length) :
-      IsCriticalRel (fun i : S k => A i.1) (Q k) ∧
-      L[k] = {t | (fun i : S k => t i.1) ∈ Q k} :=
+      IsCriticalRel (fun i : S k => A i.val) (Q k) ∧
+      L[k] = {t | (fun i : S k => t i.val) ∈ Q k} :=
     isCriticalRel_image_restrict_essential A
       (fun i a => let ⟨t, htR, hti⟩ := hsub i a; ⟨t, (hL_eq ▸ htR) L[k] (List.getElem_mem _), hti⟩)
       (hL_mir L[k] (List.getElem_mem _))
@@ -324,7 +322,7 @@ private example :
     simp only [R, Set.mem_ofPred_eq, Function.update_of_ne (by decide : true ≠ false),
       Function.update_self] at hta htb hua ⊢
     exact hua.trans (hta.symm.trans htb)
-  exact ⟨hR, hsub, hrect, (isCong_conAt_of_isRectangularAt A hR hsub hrect).1,
+  exact ⟨hR, hsub, hrect, (isCong_conAt_of_isRectangularAt A hR (hsub false) hrect).1,
     (hchar 1 2).mpr (by decide), fun h => Bool.noConfusion ((hchar 0 1).mp h)⟩
 
 /-- Every subalgebra missing a single element `x₀` is meet-irreducible. -/

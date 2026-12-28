@@ -39,9 +39,9 @@ register_result "idem-alg-critical-decomp" where
     arXiv:1704.01914v11 motivates coordinate congruences and critical-relation decomposition and \
     was not directly inspected in full text, so no Zhuk bibliography key or exact \
     section/theorem/page locator is claimed). \
-    Covers: (1) isCong_conAt_of_isRectangularAt, showing that for any indexed subdirect \
-    subalgebra R of IdemAlg.pi A rectangular at coordinate i, conAt R i is a congruence of A i \
-    with common-extension characterization; and \
+    Covers: (1) isCong_conAt_of_isRectangularAt, showing that for any indexed subalgebra R of \
+    IdemAlg.pi A projecting surjectively onto α i and rectangular at coordinate i, conAt R i is a \
+    congruence of A i with common-extension characterization; and \
     (2) exists_inter_isCriticalRel_of_isSubdirectPi, decomposing any finitely indexed subdirect \
     subalgebra R of a product of finite idempotent algebras ([Finite ι], [DecidableEq ι], \
     [∀ i, Finite (α i)]) into a finite intersection of pullbacks of critical relations on \
