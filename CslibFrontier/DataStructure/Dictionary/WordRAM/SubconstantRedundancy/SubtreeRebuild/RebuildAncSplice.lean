@@ -168,14 +168,14 @@ private theorem rbp_extLvl_eq_canon
         mem_activeAt_iff.mpr ⟨hSp_sub (mem_activeAt_iff.mp hx).1, (mem_activeAt_iff.mp hx).2⟩)
     rw [hje, canonDrainedExtLvl_of_getElem? hget hinj0 hya hid]
     by_cases hop2 : opMode = 2
-    · obtain ⟨_, hwe_d⟩ := b.prefix_del hop2
+    · have hwe_d := hsem.we_pre.trans (ite_eq_left (And.intro hop2 h2₀))
       exact rbp_storeLvl_del b.wf_padded hsem hSp_sub hwe_d hyS hyu hyl (List.getElem_mem hrw) hid
     · obtain ⟨hst, hsl⟩ := b.prefix_keep hop2
       rw [hst, hsl]
       exact storeLvl_eq_of_waitEntries b.wf_padded (hSp_sub hyS)
   · have hnone : (waitEntriesOf P st_pre ℓ₀ u₀.val)[ys.length]? = none :=
       List.getElem?_eq_none (by rw [hwe_u, List.length_map, hlen_w])
-    simp only [canonDrainedExtLvl, hnone, ite_eq_left hop1]
+    rw [canonDrainedExtLvl, hnone, ite_eq_left hop1]
     exact congrArg ExtEntry.jExt (b.fresh_ext hop1)
 
 /-! ## Section 2: Strict-Ancestor Root, Inner-Table, and Waiting-List Semantics -/
@@ -686,8 +686,10 @@ private theorem rbp_ge2_wait_entries {j : ℕ}
     (h2 : 2 ≤ j) (hlt : j < ℓ₀)
     {wl₀ wl' : WaitingList ((canonicalSchedule h).idBits j) ((canonicalSchedule h).idBits (j - 1))
       ((canonicalSchedule h).waitCap j)}
-    (hwl₀ : RebuildAncWaitOk h w ℓ₀ hℓ₀ st_pre.seeds
-      (rebuildPreDom (canonicalSchedule h) d key opMode) sl_pre u₀ j h2 hlt m_pre s₀.mem wl₀)
+    (hwl₀ : AncWaitOk h w 0 ℓ₀ hℓ₀ st_pre.seeds
+      (rebuildPreDom (canonicalSchedule h) d key opMode) sl_pre u₀ j h2 hlt
+      ((st_pre.seeds.activeAt (rebuildPreDom (canonicalSchedule h) d key opMode) ℓ₀ hℓ₀ u₀).filter
+        fun k => sl_pre k < ℓ₀) m_pre s₀.mem wl₀)
     (hent :
       let P := canonicalSchedule h
       let dec := mkCanonicalSlotDecodeCfg h w 0 0 (P.ancestorAt (Nat.one_le_of_lt h2₀) u₀).val 0
@@ -769,8 +771,10 @@ private theorem rbp_ge2_wait_lookup {j : ℕ}
     (h2 : 2 ≤ j) (hlt : j < ℓ₀)
     {wl₀ wl' : WaitingList ((canonicalSchedule h).idBits j) ((canonicalSchedule h).idBits (j - 1))
       ((canonicalSchedule h).waitCap j)}
-    (hwl₀ : RebuildAncWaitOk h w ℓ₀ hℓ₀ st_pre.seeds
-      (rebuildPreDom (canonicalSchedule h) d key opMode) sl_pre u₀ j h2 hlt m_pre s₀.mem wl₀)
+    (hwl₀ : AncWaitOk h w 0 ℓ₀ hℓ₀ st_pre.seeds
+      (rebuildPreDom (canonicalSchedule h) d key opMode) sl_pre u₀ j h2 hlt
+      ((st_pre.seeds.activeAt (rebuildPreDom (canonicalSchedule h) d key opMode) ℓ₀ hℓ₀ u₀).filter
+        fun k => sl_pre k < ℓ₀) m_pre s₀.mem wl₀)
     (hlk_new :
       let P := canonicalSchedule h
       let dec := mkCanonicalSlotDecodeCfg h w 0 0 (P.ancestorAt (Nat.one_le_of_lt h2₀) u₀).val 0
@@ -860,9 +864,10 @@ private theorem rbp_ge2_wait_sem {j : ℕ} {mt : ℕ → ℕ} {s_sub : Memory.St
     {wl₀ : ∀ m, 2 ≤ m → m < ℓ₀ → WaitingList ((canonicalSchedule h).idBits m)
       ((canonicalSchedule h).idBits (m - 1)) ((canonicalSchedule h).waitCap m)}
     (h2 : 2 ≤ j) (hlt : j < ℓ₀)
-    (hwl₀ : RebuildAncWaitOk h w ℓ₀ hℓ₀ st_pre.seeds
-      (rebuildPreDom (canonicalSchedule h) d key opMode) sl_pre u₀ j h2 hlt m_pre s₀.mem
-      (wl₀ j h2 hlt))
+    (hwl₀ : AncWaitOk h w 0 ℓ₀ hℓ₀ st_pre.seeds
+      (rebuildPreDom (canonicalSchedule h) d key opMode) sl_pre u₀ j h2 hlt
+      ((st_pre.seeds.activeAt (rebuildPreDom (canonicalSchedule h) d key opMode) ℓ₀ hℓ₀ u₀).filter
+        fun k => sl_pre k < ℓ₀) m_pre s₀.mem (wl₀ j h2 hlt))
     (hwp : Pass3AncWaitPost h w 0 ((canonicalSchedule h).ancestorAt (Nat.one_le_of_lt h2₀) u₀).val
       hℓ₀ u₀ g_new xk (rebuildUext g_new xk h2₀) wl₀ s_sub j h2 hlt mt) :
     let P := canonicalSchedule h
@@ -1036,9 +1041,10 @@ theorem rebuild_ge2_full_splice (hU : U ≤ 2 ^ w)
     (b : RebuildGe2PreBundle h w padCard ℓ₀ extLen opMode h2₀ hℓ₀ scheme st st_pre g_new d d'
       storeLvl sl_pre u₀ key vals_pre ys m_pre s₀.mem)
     (hwl₀ : ∀ j (h2 : 2 ≤ j) (hlt : j < ℓ₀),
-      RebuildAncWaitOk h w ℓ₀ hℓ₀ st_pre.seeds
-        (rebuildPreDom (canonicalSchedule h) d key opMode) sl_pre u₀ j h2 hlt m_pre s₀.mem
-        (wl₀ j h2 hlt))
+      AncWaitOk h w 0 ℓ₀ hℓ₀ st_pre.seeds
+        (rebuildPreDom (canonicalSchedule h) d key opMode) sl_pre u₀ j h2 hlt
+        ((st_pre.seeds.activeAt (rebuildPreDom (canonicalSchedule h) d key opMode)
+          ℓ₀ hℓ₀ u₀).filter fun k => sl_pre k < ℓ₀) m_pre s₀.mem (wl₀ j h2 hlt))
     (hsd : ∀ j (hj : j ≤ (canonicalSchedule h).depth) (v : Fin ((canonicalSchedule h).numNodes j)),
       ¬ (canonicalSchedule h).InSubtree ℓ₀ u₀ j v → g_new.seed j hj v = st.seeds.seed j hj v)
     (hofFn : List.ofFn xk = canonLeafSortedList (canonicalSchedule h) g_new
@@ -1114,7 +1120,7 @@ theorem rebuild_ge2_full_splice (hU : U ≤ 2 ^ w)
   have hsd_eq := rebuildSpliceState_seeds h1₀ u₀ st_pre p
     ((st_pre.seeds_one h1d u₁).symm.trans
       (hsd_pre 1 h1d u₁ fun ⟨hg, _⟩ => Nat.not_lt.mpr hg h2₀).symm)
-    hin_sd hlf_sd hsd_pre
+    (fun j h2 hlt v _ => hin_sd j h2 hlt v) (fun v _ => hlf_sd v) hsd_pre
   obtain ⟨_, hcore, _⟩ := b.tree_rep.rootRep
   have hcnt_tc := rootCount_le_tc hcore u₁.isLt
   have hr_sem := rbp_ge2_root_sem hev ⟨(hhdr_s2 u₁.val u₁.isLt).1.trans hcnt2,

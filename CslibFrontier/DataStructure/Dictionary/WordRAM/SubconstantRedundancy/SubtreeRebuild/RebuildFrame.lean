@@ -152,7 +152,7 @@ private theorem rb_work_nonRep {rg : CoreRegion}
       (rg = .bucketCnt ∨ rg = .rootOverflowCnt ∨ rg = .rKeys)) :
     rg ∈ nonRepStreamRegions := by
   rcases hr with (rfl | rfl | rfl | rfl | rfl) | (rfl | rfl | rfl) <;>
-    simp only [nonRepStreamRegions, Set.mem_ofPred_eq, CoreRegion.toFin] <;> decide
+    simp only [nonRepStreamRegions, Set.mem_ofPred_eq] <;> decide
 
 private theorem rb_node_nonseed_port (h : ValidRegime U V n R p_min q_min p_max q_max)
     (j u : ℕ) {f : NodeSlot} (hf : f ≠ .seed) :

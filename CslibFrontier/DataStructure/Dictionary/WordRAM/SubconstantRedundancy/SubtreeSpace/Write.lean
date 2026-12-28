@@ -172,7 +172,7 @@ private theorem rootSubtreeWriteFp_hdr_tabs_empty
     i ∉ (rootSubtreeWriteFp h u₁).bits rg := by
   rintro (hnr | hdir | ⟨hpv, _⟩ | ⟨f, hp, _⟩ | ⟨j, _, _, v, f, _, hp, _⟩)
   · rcases hrg with rfl | rfl <;>
-      simp only [nonRepStreamRegions, Set.mem_ofPred_eq, CoreRegion.toFin] at hnr <;>
+      simp only [nonRepStreamRegions, Set.mem_ofPred_eq] at hnr <;>
       exact absurd hnr (by decide)
   · rcases hrg with rfl | rfl <;> cases hdir
   · rcases hrg with rfl | rfl <;> cases hpv
@@ -195,7 +195,7 @@ private theorem topSeedSpan_disj_rootSubtreeWriteFp
     exact hd
   refine Set.disjoint_left.mpr fun i hi hiF => ?_
   rcases hiF with hnr | hdir | ⟨hpv, _⟩ | ⟨f, hp, hb⟩ | ⟨j, h2j, hjd, v, f, _, hp, hb⟩
-  · simp only [nonRepStreamRegions, Set.mem_ofPred_eq, CoreRegion.toFin] at hnr
+  · simp only [nonRepStreamRegions, Set.mem_ofPred_eq] at hnr
     exact absurd hnr (by decide)
   · cases hdir
   · cases hpv

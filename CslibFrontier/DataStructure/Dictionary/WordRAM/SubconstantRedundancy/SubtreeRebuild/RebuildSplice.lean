@@ -17,7 +17,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 Original formalization infrastructure toward `#5349` ([LiLiangYuZhou2024], `arXiv:2310.20536v1`,
 Algorithm 4 (`Rehash`) in Section 5.5 and Section 5.6). Provides the shared single-key update-mode
 definitions, the unified `rebuildSpliceState` constructor and its seed, `WellFormedPadded`, and
-`stepWaitSubtreeRehash` theorems for `1 ≤ ℓ₀ ≤ depth`, the `ℓ₀ = 1` (`opMode ∈ {1, 2, 3}`)
+`stepWaitSubtreeRehash` theorems for `1 ≤ ℓ₀ ≤ depth`, the `ℓ₀ = 1` single-key
 full-tree splice at `base = 0` under `U ≤ 2 ^ w` (deriving `V ≤ 2 ^ w` from
 `TreeMemRep.val_le_two_pow`), and the `2 ≤ ℓ₀ ≤ depth` post-sampling pre-state bundle,
 `ExtTabValid` derivation, and non-external slot-ownership lemmas, without requiring
@@ -32,10 +32,9 @@ full-tree splice at `base = 0` under `U ≤ 2 ^ w` (deriving `V ≤ 2 ^ w` from
   `WellFormedPadded`, and `waitEntriesOf P st' = stepWaitSubtreeRehash ...`).
 * `SubtreeRebuild.RebuildSpliceParts`, `SubtreeRebuild.rebuildSpliceState`: replacement node data
   and unified spliced `TreeState` for `1 ≤ ℓ₀ ≤ depth`.
-* `SubtreeRebuild.RebuildGe2PreBundle`, `SubtreeRebuild.RebuildAncWaitOk`,
-  `SubtreeRebuild.RebuildAncSem`: post-sampling adaptation of `PrePassGe2PreState` at `base = 0`
-  for `2 ≤ ℓ₀ ≤ depth` (including `vals_agree` and omitting `Memory.WellFormed` on `m_pre`), the
-  fixed-witness body of `AncWaitAt`, and the unified strict-ancestor semantic summary.
+* `SubtreeRebuild.RebuildGe2PreBundle`, `SubtreeRebuild.RebuildAncSem`: post-sampling adaptation of
+  `PrePassGe2PreState` at `base = 0` for `2 ≤ ℓ₀ ≤ depth` (including `vals_agree` and omitting
+  `Memory.WellFormed` on `m_pre`), and the unified strict-ancestor semantic summary.
 
 ## Main results
 
@@ -48,10 +47,11 @@ full-tree splice at `base = 0` under `U ≤ 2 ^ w` (deriving `V ≤ 2 ^ w` from
 * `SubtreeRebuild.rebuild_sib_from_pool`, `SubtreeRebuild.rebuild_lvl1_full_splice`: bounded
   sibling root-pool row agreement and the `ℓ₀ = 1` full-tree splice via
   `TreeStoreRep.of_rootSubtree_write`.
-* `SubtreeRebuild.rebuild_anc_sem`, `SubtreeRebuild.rebuild_ge2_ext_valid`,
-  `SubtreeRebuild.rebuild_uext_card`, `SubtreeRebuild.rebuild_kept_owners`: `2 ≤ ℓ₀ ≤ depth`
-  strict-ancestor semantics, `ExtTabValid` and external-count identity, `rebuildUext` cardinality,
-  and non-external slot ownership.
+* `SubtreeRebuild.RebuildGe2PreBundle.seeds_eq`, `SubtreeRebuild.RebuildGe2PreBundle.ys_nodup`,
+  `SubtreeRebuild.rebuild_anc_sem`, `SubtreeRebuild.rebuild_ge2_ext_valid`,
+  `SubtreeRebuild.rebuild_uext_card`, `SubtreeRebuild.rebuild_kept_owners`: derived pre-drain
+  seed equality and duplicate-freeness, `2 ≤ ℓ₀ ≤ depth` strict-ancestor semantics, `ExtTabValid`
+  and external-count identity, `rebuildUext` cardinality, and non-external slot ownership.
 
 ## Implementation notes
 
@@ -61,7 +61,8 @@ full-tree splice at `base = 0` under `U ≤ 2 ^ w` (deriving `V ≤ 2 ^ w` from
   drained index `r < wLen` or the fresh `opMode = 1` index `r = wLen`.
 * `RebuildGe2PreBundle` differs from `PrePassGe2PreState` by carrying the newly sampled `g_new`
   and `good_new`, the post-sampling memory `m₀` framed by `preRebuildFp` from `m_pre`, and
-  `RebuildFullMode` over `d'`, while keeping `seeds_eq` and `ys_nodup` explicit for callers.
+  `RebuildFullMode` over `d'`, while omitting the existential `AncWaitAt` field and deriving
+  `seeds_eq`, `ys_nodup`, and `opMode = 2` `stepWaitDeleteAt` tracking from the remaining fields.
 
 ## References
 
@@ -320,16 +321,16 @@ theorem rebuildSpliceState_inner_anc {P : TreeSchedule} {ℓ₀ j : ℕ} {h1₀ 
       fun ⟨h0j, _⟩ => Nat.not_lt.mpr h0j hlt0),
     dite_eq_left hlt0, ite_eq_left rfl]
 
-/-- The seed assignment of `rebuildSpliceState` equals `g_new` whenever `p`'s root, inner, and leaf
-seeds match `g_new` and `g_new` agrees with `st_pre.seeds` outside `(ℓ₀, u₀)`. -/
+/-- The seed assignment of `rebuildSpliceState` equals `g_new` whenever `p`'s root and in-subtree
+inner and leaf seeds match `g_new` and `g_new` agrees with `st_pre.seeds` outside `(ℓ₀, u₀)`. -/
 theorem rebuildSpliceState_seeds {P : TreeSchedule} {ℓ₀ : ℕ} (h1₀ : 1 ≤ ℓ₀)
     (u₀ : Fin (P.numNodes ℓ₀)) (st_pre : P.TreeState) {g_new : P.SeedAssignment}
     (p : RebuildSpliceParts P ℓ₀)
     (hrt_sd : p.root.seed = g_new.seed 1 (Nat.one_le_of_lt P.two_le_depth) (P.ancestorAt h1₀ u₀))
     (hin_sd : ∀ j (h2 : 2 ≤ j) (hlt : j < P.depth) (v : Fin (P.numNodes j)),
-      (p.inOf j h2 hlt v).seed = g_new.seed j hlt.le v)
+      P.InSubtree ℓ₀ u₀ j v → (p.inOf j h2 hlt v).seed = g_new.seed j hlt.le v)
     (hlf_sd : ∀ v : Fin (P.numNodes P.depth),
-      (p.lfOf v).leafMeta.seed = g_new.seed P.depth le_rfl v)
+      P.InSubtree ℓ₀ u₀ P.depth v → (p.lfOf v).leafMeta.seed = g_new.seed P.depth le_rfl v)
     (hsd_pre : ∀ j (hj : j ≤ P.depth) (v : Fin (P.numNodes j)),
       ¬ P.InSubtree ℓ₀ u₀ j v → g_new.seed j hj v = st_pre.seeds.seed j hj v) :
     (rebuildSpliceState h1₀ u₀ st_pre p).seeds = g_new := by
@@ -352,7 +353,7 @@ theorem rebuildSpliceState_seeds {P : TreeSchedule} {ℓ₀ : ℕ} (h1₀ : 1 �
         dsimp only [rebuildSpliceState]
         by_cases hin : P.InSubtree ℓ₀ u₀ j v
         · rw [ite_eq_left hin]
-          exact hin_sd j (by omega) hlt v
+          exact hin_sd j (by omega) hlt v hin
         · rw [ite_eq_right hin]
           have hs : (if hlt0 : j < ℓ₀ then
               if v = P.ancestorAt hlt0.le u₀ then
@@ -366,7 +367,7 @@ theorem rebuildSpliceState_seeds {P : TreeSchedule} {ℓ₀ : ℕ} (h1₀ : 1 �
       · rw [TreeSchedule.TreeState.seeds_depth]
         dsimp only [rebuildSpliceState]
         split_ifs with hin
-        · exact hlf_sd v
+        · exact hlf_sd v hin
         · exact (st_pre.seeds_depth hj v).symm.trans (hsd_pre P.depth hj v hin).symm
 
 /-- `WellFormedPadded` for `rebuildSpliceState` from `PreSpliceValid` on `st_pre` and semantics on
@@ -671,7 +672,7 @@ theorem rebuild_lvl1_full_splice {w padCard opMode c1 : ℕ}
     {vals' : ℕ → ℕ → ℕ} {m_pre m₀ mt : ℕ → ℕ}
     (hrep : TreeMemRep h w 0 scheme st padCard m_pre)
     (hwf : st.WellFormedPadded scheme d storeLvl)
-    (hmode : RebuildFullMode (canonicalSchedule h) d d' key opMode)
+    (hd_eq : ∀ y, y ≠ key → d' y = d y)
     (hkey : st.seeds.nodeAt 1 (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth) key = u₁)
     (hgood' : g_new.AllGoodSeeds ((canonicalSchedule h).paddedDom d'))
     (hsd : ∀ j (hj : j ≤ (canonicalSchedule h).depth) (v : Fin ((canonicalSchedule h).numNodes j)),
@@ -721,16 +722,15 @@ theorem rebuild_lvl1_full_splice {w padCard opMode c1 : ℕ}
       (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth) scheme st g_new d d' key mt := by
   let P := canonicalSchedule h
   have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
-  obtain ⟨_, _, hd_eq, _⟩ := rebuild_mode_dom hmode
   let sl_mid : Fin P.paddedUniv → ℕ := fun x =>
     if x = key then (if x ∈ P.paddedDom d' then 1 else 0) else storeLvl x
   have hsd_eq := rebuildSpliceState_seeds le_rfl u₁ st (rbpLvl1Parts st_u u₁)
     (by
       rw [P.ancestorAt_refl]
       exact (st_u.seeds_one h1d u₁).symm.trans (congrArg (fun s => s.seed 1 h1d u₁) hstu_sd))
-    (fun j h2 hlt v => (st_u.seeds_inner h2 hlt hlt.le v).symm.trans
+    (fun j h2 hlt v _ => (st_u.seeds_inner h2 hlt hlt.le v).symm.trans
       (congrArg (fun s => s.seed j hlt.le v) hstu_sd))
-    (fun v => (st_u.seeds_depth le_rfl v).symm.trans
+    (fun v _ => (st_u.seeds_depth le_rfl v).symm.trans
       (congrArg (fun s => s.seed P.depth le_rfl v) hstu_sd)) hsd
   have hpre0 : PreSpliceValid scheme st d' sl_mid 1 h1d u₁ :=
     PreSpliceValid.of_singleKey_diff hwf h1d hkey hd_eq (fun _ h => ite_eq_right h)
@@ -810,20 +810,15 @@ structure RebuildGe2PreBundle (h : ValidRegime U V n R p_min q_min p_max q_max)
   tree_rep : TreeMemRep h w 0 scheme st_pre padCard m_pre
   /-- Padded well-formedness of the pre-update state `st` for `(d, storeLvl)`. -/
   wf_padded : st.WellFormedPadded scheme d storeLvl
-  /-- The pre-drain state `st_pre` retains `st`'s seed assignment. -/
-  seeds_eq : st_pre.seeds = st.seeds
   /-- Single-key update mode relating `d`, `d'`, `key`, and `opMode ∈ {1, 2, 3}`. -/
   mode : RebuildFullMode (canonicalSchedule h) d d' key opMode
   /-- The updated `key` routes to `u₀` at level `ℓ₀` under `st.seeds`. -/
   key_node : st.seeds.nodeAt ℓ₀ hℓ₀ key = u₀
   /-- The newly sampled seed assignment `g_new` is good on `P.paddedDom d'`. -/
   good_new : g_new.AllGoodSeeds ((canonicalSchedule h).paddedDom d')
-  /-- At `opMode = 2`, `st_pre` satisfies `DeletePreSplicePost` and `stepWaitDeleteAt` tracking. -/
+  /-- At `opMode = 2`, `st_pre` satisfies `DeletePreSplicePost`. -/
   prefix_del : opMode = 2 →
-    DeletePreSplicePost scheme st st_pre d storeLvl sl_pre key h2₀ hℓ₀ ∧
-    waitEntriesOf (canonicalSchedule h) st_pre =
-      stepWaitDeleteAt (canonicalSchedule h) (waitEntriesOf (canonicalSchedule h) st) ℓ₀ u₀.val
-        (st.seeds.idAt ℓ₀ (Nat.one_le_of_lt h2₀) hℓ₀ key).val
+    DeletePreSplicePost scheme st st_pre d storeLvl sl_pre key h2₀ hℓ₀
   /-- At `opMode ≠ 2`, no delete prefix ran, so `(st_pre, sl_pre) = (st, storeLvl)`. -/
   prefix_keep : opMode ≠ 2 → st_pre = st ∧ sl_pre = storeLvl
   /-- Pre-pass and sampling modify `coreView` from `m_pre` to `m₀` only inside `preRebuildFp`. -/
@@ -835,15 +830,6 @@ structure RebuildGe2PreBundle (h : ValidRegime U V n R p_min q_min p_max q_max)
     ∀ i < readRootCount (canonicalTreeLayout h w 0).fe m_pre u,
       vals_pre u i = readPoolSlot (rootPoolEnv (canonicalTreeLayout h w 0).fe) m_pre
         (poolSlotOf (rootPoolEnv (canonicalTreeLayout h w 0).fe) m_pre u i)
-  /-- Every strict-ancestor waiting list (`2 ≤ m < ℓ₀`) satisfies `AncWaitAt` in `m₀`. -/
-  anc_ok :
-    let P := canonicalSchedule h
-    let S_pre := rebuildPreDom P d key opMode
-    ∀ (m : ℕ) (h2m : 2 ≤ m) (hm_lt : m < ℓ₀),
-      AncWaitAt h w 0 ℓ₀ hℓ₀ st_pre.seeds S_pre sl_pre u₀ m h2m hm_lt
-        ((st_pre.seeds.activeAt S_pre ℓ₀ hℓ₀ u₀).filter fun k => sl_pre k < ℓ₀) m_pre m₀
-  /-- The drained external-key list `ys` has no duplicates. -/
-  ys_nodup : ys.Nodup
   /-- `ys` contains precisely the `rebuildPreDom` keys in `(ℓ₀, u₀)` stored above level `ℓ₀`. -/
   ys_toFinset :
     let P := canonicalSchedule h
@@ -862,27 +848,6 @@ structure RebuildGe2PreBundle (h : ValidRegime U V n R p_min q_min p_max q_max)
     let u₁ := (canonicalSchedule h).ancestorAt (Nat.one_le_of_lt h2₀) u₀
     readExtEntry (mkCanonicalSlotDecodeCfg h w 0 ℓ₀ u₁.val u₀.val) m₀ ys.length =
       ⟨1, readRootCount (canonicalTreeLayout h w 0).fe m_pre u₁.val, 0, 0⟩
-
-/-- Fixed-witness body of `AncWaitAt` at `base = 0` for the drained waiting list `wl` at strict
-ancestor `(m, P.ancestorAt hm_lt.le u₀)` (`2 ≤ m < ℓ₀`). -/
-@[expose] def RebuildAncWaitOk (h : ValidRegime U V n R p_min q_min p_max q_max) (w ℓ₀ : ℕ)
-    (hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth) (seeds : (canonicalSchedule h).SeedAssignment)
-    (S_dom : Finset (Fin (canonicalSchedule h).paddedUniv))
-    (sl : Fin (canonicalSchedule h).paddedUniv → ℕ)
-    (u₀ : Fin ((canonicalSchedule h).numNodes ℓ₀))
-    (m : ℕ) (h2m : 2 ≤ m) (hm_lt : m < ℓ₀) (mem_in mem : ℕ → ℕ)
-    (wl : WaitingList ((canonicalSchedule h).idBits m) ((canonicalSchedule h).idBits (m - 1))
-      ((canonicalSchedule h).waitCap m)) : Prop :=
-  let P := canonicalSchedule h
-  let uM := P.ancestorAt hm_lt.le u₀
-  let D := (seeds.activeAt S_dom ℓ₀ hℓ₀ u₀).filter fun k => sl k < ℓ₀
-  let wem := nodeWaitEnv P w (canonicalTreeLayout h w 0).mm.streamBase m uM.val
-  WaitingListRep wem wl mem ∧
-  WaitListActiveInv seeds S_dom sl m h2m (hm_lt.le.trans hℓ₀) uM D wl ∧
-  ∀ wl_in : WaitingList (P.idBits m) (P.idBits (m - 1)) (P.waitCap m),
-    WaitingListRep wem wl_in mem_in →
-    wl.entries = wl_in.entries.filter fun p =>
-      decide (p.1 ∉ D.image (seeds.idAt m (Nat.one_le_of_lt h2m) (hm_lt.le.trans hℓ₀)))
 
 /-- Unified strict-ancestor semantic summary of `st_pre` and `sl_pre` across `opMode ∈ {1, 2, 3}`
 at `2 ≤ ℓ₀ ≤ depth`. -/
@@ -972,6 +937,23 @@ variable {w padCard ℓ₀ len extLen opMode c1 : ℕ}
   {u₀ : Fin ((canonicalSchedule h).numNodes ℓ₀)} {key : Fin (canonicalSchedule h).paddedUniv}
   {vals_pre : ℕ → ℕ → ℕ} {ys : List (Fin (canonicalSchedule h).paddedUniv)} {m_pre m₀ : ℕ → ℕ}
 
+/-- The pre-drain state `st_pre` retains `st`'s seed assignment. -/
+theorem RebuildGe2PreBundle.seeds_eq
+    (b : RebuildGe2PreBundle h w padCard ℓ₀ extLen opMode h2₀ hℓ₀ scheme st st_pre g_new d d'
+      storeLvl sl_pre u₀ key vals_pre ys m_pre m₀) :
+    st_pre.seeds = st.seeds := by
+  by_cases hop2 : opMode = 2
+  · exact (b.prefix_del hop2).seeds_eq
+  · rw [(b.prefix_keep hop2).1]
+
+/-- The drained external-key list `ys` has no duplicates. -/
+theorem RebuildGe2PreBundle.ys_nodup
+    (b : RebuildGe2PreBundle h w padCard ℓ₀ extLen opMode h2₀ hℓ₀ scheme st st_pre g_new d d'
+      storeLvl sl_pre u₀ key vals_pre ys m_pre m₀) :
+    ys.Nodup :=
+  List.Nodup.of_map _
+    (Eq.mpr (congrArg List.Nodup b.ys_ids) (st_pre.nodeWait ℓ₀ h2₀ hℓ₀ u₀).nodup_fst)
+
 /-- Extract `RebuildAncSem` from `RebuildGe2PreBundle` across `opMode ∈ {1, 2, 3}`. -/
 theorem rebuild_anc_sem
     (b : RebuildGe2PreBundle h w padCard ℓ₀ extLen opMode h2₀ hℓ₀ scheme st st_pre g_new d d'
@@ -979,7 +961,9 @@ theorem rebuild_anc_sem
     RebuildAncSem scheme st st_pre d d' sl_pre ℓ₀ opMode h2₀ hℓ₀ u₀ key := by
   let P := canonicalSchedule h
   by_cases hop2 : opMode = 2
-  · obtain ⟨hdel, hwe⟩ := b.prefix_del hop2
+  · have hdel := b.prefix_del hop2
+    have hwe := waitEntriesOf_deletePrefix_eq b.wf_padded h2₀ hℓ₀
+      hdel.st_post_of_some hdel.st_post_of_none
     have hd' : d' = Function.update d key none := by
       rcases b.mode with ⟨h', _⟩ | ⟨_, _, he⟩ | ⟨h', _⟩
       · omega
@@ -987,23 +971,19 @@ theorem rebuild_anc_sem
       · omega
     have hSp : rebuildPreDom P d key opMode = (P.paddedDom d).erase key := ite_eq_left hop2
     have hps := hdel.preSplice
-    rw [b.key_node] at hps
+    rw [b.key_node] at hps hwe
     refine ⟨hdel.sentCount_eq,
       fun x hx => hps.storeLvl_bounds x (by rwa [P.paddedDom_update_none, ← hSp]),
       fun x hx => hps.storeLvl_outside x (by rwa [P.paddedDom_update_none, ← hSp]),
       by
         have hs := hps.subtree_card h2₀
         rwa [b.seeds_eq, P.paddedDom_update_none, ← hSp] at hs,
-      fun j h1 hlt v => by
-        rw [hSp]
-        exact hdel.below_dom_eq j h1 hlt v,
+      fun j h1 hlt v => (hdel.below_dom_eq j h1 hlt v).trans (by rw [hSp]),
       fun j h1 hlt v x vx hx hdx hnx hsl => hdel.below_query_eq j h1 hlt v x vx
         ((Function.update_of_ne (Finset.ne_of_mem_erase
           (show x ∈ (P.paddedDom d).erase key by rwa [← hSp])) none d).trans hdx) hnx hsl,
       fun j h2 hlt => ?_,
-      fun j h2 hlt v => by
-        rw [hSp]
-        exact hdel.below_wait_dom_eq j h2 hlt v,
+      fun j h2 hlt v => (hdel.below_wait_dom_eq j h2 hlt v).trans (by rw [hSp]),
       hwe.trans (ite_eq_left (And.intro hop2 h2₀)).symm,
       ⟨sl_pre, fun _ _ => rfl, by rwa [hd']⟩⟩
     have hd := hdel.below_dom_eq j (Nat.one_le_of_lt h2) hlt (P.ancestorAt hlt.le u₀)
