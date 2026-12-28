@@ -1330,15 +1330,6 @@ private theorem hasPolyRequestCost_mParams47Env :
     fun _ => OracleComp.IsCostBounded.pure _ 0).mono ?_
   simp [c, q0, WordInterface.requestCost]
 
-private theorem passiveAdv_cost :
-    AdversaryRequestCostBounded UCDHKeyExchangePPT.rPort UCDHKeyExchangePPT.boolPort
-      UCDHKeyExchangePPT.passiveAdv := by
-  refine ⟨fun _ _ => 0,
-    (ComputableInPolyTime.const (encIn := encProd (encPPTParam 2) encBits) 0).polyBounded,
-    fun _ _ _ => ?_⟩
-  change OracleComp.IsCostBounded _ (pure (true, PUnit.unit)) 0
-  exact OracleComp.IsCostBounded.pure _ 0
-
 private def scalePollEnv {PIn POut Q R : Type} (inp : Fin 2 × PIn) :
     Environment 2 PIn POut Q R := fun κ z =>
   OracleComp.iterate (κ + z.length + 1)
@@ -1775,7 +1766,7 @@ private example (C : Finset (Fin 2)) (minCap₁ minCap₂ : ℕ → ℕ)
       (fun _ b => b) (fun _ _ => 0) := by
   intro gen D
   have hgen := UCMultiDHKeyExchange.isPPTOn_sampleTwoGen
-  refine ⟨dhExecCutSource_eligible_dummy twoSchnorrGroups twoDescDecoder,
+  refine ⟨dhSource_eligible_dummy twoSchnorrGroups twoDescDecoder,
     protocolCap_fkeGroup twoSchnorrGroups twoDescDecoder gen hgen _ C _,
     execCap_fkeGroup_of_cost twoSchnorrGroups twoDescDecoder gen hgen
       (isPPT_compSim_dhSim twoSchnorrGroups twoDescDecoder
@@ -1785,7 +1776,7 @@ private example (C : Finset (Fin 2)) (minCap₁ minCap₂ : ℕ → ℕ)
     dh_corrupt_execCut_concreteWitness twoSchnorrGroups twoDescDecoder gen hgen
       UCDHKeyExchangePPT.boolPort hcap UCDHKeyExchangePPT.passiveAdv
       ⟨⟨UCDHKeyExchangePPT.passiveAdv_admissible.steady.choose⟩,
-        ⟨UCDHKeyExchangePPT.passiveAdv_admissible, passiveAdv_cost⟩⟩⟩
+        UCDHKeyExchangePPT.passiveAdv_admissible⟩⟩
 
 private example {Q R : Type} (control : WordPort Q R) (minCap₁ minCap₂ : ℕ → ℕ)
     (hcap : ∀ κ, minCap₂ κ ≤ minCap₁ κ) :
@@ -1839,7 +1830,7 @@ private example (C : Finset (Fin 2)) (minCap₁ minCap₂ : ℕ → ℕ)
       (fun _ b => b) (fun _ _ => 0) := by
   intro gen D
   have hgen := UCMultiDHKeyExchange.isPPTOn_sampleTwoGen
-  refine ⟨dhMultiExecCutSource_eligible_dummy twoSchnorrGroups twoDescDecoder Decoder.bool,
+  refine ⟨dhMultiSource_eligible_dummy twoSchnorrGroups twoDescDecoder Decoder.bool,
     protocolCap_fkeGroupMulti twoSchnorrGroups twoDescDecoder Decoder.bool gen hgen _ C _,
     execCap_fkeGroupMulti_of_cost twoSchnorrGroups twoDescDecoder Decoder.bool gen hgen
       (isPPT_compSim_dhMultiSim twoSchnorrGroups twoDescDecoder Decoder.bool
@@ -1905,9 +1896,10 @@ private example (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.en
       (dhMultiExecCutSource F descDecoder sidDecoder control)
       (dhMultiExecCutTarget F descDecoder sidDecoder gen control)
       (dhMultiReal F gen SID) (fkeGroupMulti F gen SID).toProtocol :=
-  ⟨dhMultiDummyWitness_execCut_of_ddhControlWithin F descDecoder sidDecoder gen hgen hDDH hneg,
-    dhMulti_emulatesOn_execCut_admissible_of_ddhControlWithin F descDecoder sidDecoder gen hgen
-      control hDDH hneg⟩
+  ⟨dhMulti_execCut_dummy_witness_of_ddh F descDecoder sidDecoder gen hgen
+      (PrimeOrderGroupFamily.ddh_of_controlWithin hDDH hneg),
+    dhMulti_emulatesOn_execCut_admissible_of_ddh F descDecoder sidDecoder gen hgen control
+      (PrimeOrderGroupFamily.ddh_of_controlWithin hDDH hneg)⟩
 
 end PositiveCoverage
 
@@ -1935,16 +1927,15 @@ private noncomputable def constGen23 : ℕ → ProbComp twoSchnorrGroups.Desc :=
 
 open Classical in
 private theorem constGen23_inv_sum (κ : ℕ) :
-    (∑' d : twoSchnorrGroups.Desc,
-      (constGen23 κ).eval d * (twoSchnorrGroups.order d : ℝ≥0∞)⁻¹).toNNReal = (11 : ℝ≥0)⁻¹ := by
-  have hsupp : ∀ d, (constGen23 κ).eval d = if d = td23Desc then 1 else 0 := fun d => by
+    ∑' d : twoSchnorrGroups.Desc,
+      ((constGen23 κ).eval d).toNNReal * (twoSchnorrGroups.order d : ℝ≥0)⁻¹ = (11 : ℝ≥0)⁻¹ := by
+  have hsupp : ∀ d, ((constGen23 κ).eval d).toNNReal = if d = td23Desc then 1 else 0 := fun d => by
     dsimp only [constGen23]
     rw [ProbComp.eval_pure, PMF.pure_apply, eq_comm]
+    split_ifs <;> simp
   simp only [hsupp, ite_mul, one_mul, zero_mul]
   rw [tsum_ite_eq]
-  have hord : twoSchnorrGroups.order td23Desc = 11 := rfl
-  rw [hord, ENNReal.toNNReal_inv, show ((11 : ℕ) : ℝ≥0∞) = ((11 : ℝ≥0) : ℝ≥0∞) from rfl,
-    ENNReal.toNNReal_coe]
+  rfl
 
 private example (Φ : ℕ → FullRuntimeBudget → RuntimeBudget)
     (ε : ℕ → FullRuntimeBudget → ℝ≥0)
@@ -2297,7 +2288,7 @@ private example (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.en
   intro A S
   have hw := dh_execCut_witness_of_ddh F descDecoder gen hgen bitsPort hddh A
     ⟨⟨(dhDoublingAdv_dhAdmissible F descDecoder).steady.choose⟩,
-      ⟨dhDoublingAdv_dhAdmissible F descDecoder, dhDoublingAdv_cost _⟩⟩
+      dhDoublingAdv_dhAdmissible F descDecoder⟩
   have hNoSrc : ¬ (dhSource F descDecoder bitsPort).Tests (keGroupPartyPort F descDecoder)
       bitsPort A C dhFeedbackEnv :=
     fun hSrc => not_adversaryCap_dhFeedbackEnv A (fun _ _ q s => ⟨s, rfl⟩) C hSrc.2

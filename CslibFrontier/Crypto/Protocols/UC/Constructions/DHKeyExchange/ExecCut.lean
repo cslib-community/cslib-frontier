@@ -7,13 +7,14 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.ClosedExecPPT
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Realize
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Corrupted
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.SimBounds
+import CslibFrontier.Crypto.Protocols.UC.PPT.LinearReplyComposition
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
@@ -68,14 +69,12 @@ exponentially in `κ`.
 * `Cslib.Crypto.Protocols.UC.dhMulti_execCut_dummy_witness_of_ddh`,
   `Cslib.Crypto.Protocols.UC.dhMulti_execCut_witness_of_ddh`,
   `Cslib.Crypto.Protocols.UC.dhMulti_emulatesOn_execCut_admissible_of_ddh`,
-  `Cslib.Crypto.Protocols.UC.dhMulti_emulatesOn_execCut_admissible_of_ddhControlWithin`,
-  `Cslib.Crypto.Protocols.UC.dhMultiDummyWitness_execCut_of_ddhControlWithin`,
   `Cslib.Crypto.Protocols.UC.dhMulti_corrupt_execCut_dummy_concreteWitness`,
   `Cslib.Crypto.Protocols.UC.dhMulti_corrupt_execCut_concreteWitness`,
   `Cslib.Crypto.Protocols.UC.dhMulti_corrupt_execCut_concreteEmulates_admissible`,
   `Cslib.Crypto.Protocols.UC.not_dhMulti_execCut_concreteEmulates_of_check`: multi-session
-  `Profile.execCut` asymptotic, `WithinDDHControl` recovery, corrupted `RuntimeBudget` concrete
-  emulation, and `7`-query `FullRuntimeBudget` separation.
+  `Profile.execCut` asymptotic, corrupted `RuntimeBudget` concrete emulation, and `7`-query
+  `FullRuntimeBudget` separation.
 * `Cslib.Crypto.Protocols.UC.isPPT_real_exec_dh_execCut`,
   `Cslib.Crypto.Protocols.UC.isPPT_ideal_exec_dh_corrupt_execCut`,
   `Cslib.Crypto.Protocols.UC.isPPT_real_exec_dhMulti_execCut`,
@@ -104,16 +103,13 @@ open scoped ENNReal NNReal
 section Profiles
 
 /-- Single-session execution-capped source profile for `dhReal`. Retains `DhAdversaryAdmissible`
-paired with `AdversaryRequestCostBounded` on adversaries and constrains testers to
-`HasPolyRequestCost` (`#10521`, `#5293`). -/
+from `dhSource` on adversaries and constrains testers to `HasPolyRequestCost` (`#10521`, `#5293`).
+-/
 @[expose] def dhExecCutSource (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc)
     {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR) :
-    Computational.Profile 2 KeGroupInput (F.Desc ⊕ List Bool) DhNetQ (DhNetR F) AdvQ AdvR where
-  network := dhRealNetPort F descDecoder
-  adversary A :=
-    DhAdversaryAdmissible F descDecoder control A ∧
-      AdversaryRequestCostBounded (dhRealNetPort F descDecoder) control A
-  tester _ _ Z := HasPolyRequestCost (keGroupPartyPort F descDecoder) control Z
+    Computational.Profile 2 KeGroupInput (F.Desc ⊕ List Bool) DhNetQ (DhNetR F) AdvQ AdvR :=
+  { dhSource F descDecoder control with
+    tester := fun _ _ Z => HasPolyRequestCost (keGroupPartyPort F descDecoder) control Z }
 
 /-- Single-session `Computational.Profile.execCut` target profile for `(fkeGroup F gen).toProtocol`
 (`#10521`). -/
@@ -143,15 +139,6 @@ paired with `AdversaryRequestCostBounded` on adversaries and constrains testers 
       AdvQ AdvR Computational.RuntimeBudget :=
   Computational.ConcreteProfile.ofRuntime (keGroupPartyPort F descDecoder) control
     (dhExecCutTarget F descDecoder gen control) minCap
-
-/-- `dummyAdversary` is unconditionally eligible under `dhExecCutSource`. -/
-theorem dhExecCutSource_eligible_dummy (F : DecodablePrimeOrderGroupFamily)
-    (descDecoder : Decoder F.encDesc) :
-    (dhExecCutSource F descDecoder (dhRealNetPort F descDecoder)).Eligible
-      (dhRealNetPort F descDecoder) (dummyAdversary 2 DhRealQ (DhRealR F)) :=
-  ⟨Adversary.isPPT_dummyAdversary 2 (dhRealNetPort F descDecoder),
-    dhAdversaryAdmissible_dummy F descDecoder,
-    adversaryRequestCostBounded_dummyAdversary 2 (dhRealNetPort F descDecoder)⟩
 
 /-- Multi-session execution-capped source profile for `dhMultiReal`. Retains
 `DhMultiAdversaryAdmissible` (`SteadyAdversaryAdmissible`) and restricts testers to
@@ -212,16 +199,6 @@ theorem dhExecCutSource_eligible_dummy (F : DecodablePrimeOrderGroupFamily)
       base.tester κ b A C Z draw ∧
         HasPolyRequestCost (keGroupMultiPartyPort F descDecoder sidDecoder) control Z }
 
-/-- `dummyAdversary` is unconditionally eligible under `dhMultiExecCutSource`. -/
-theorem dhMultiExecCutSource_eligible_dummy (F : DecodablePrimeOrderGroupFamily)
-    (descDecoder : Decoder F.encDesc) {SID : Type} {encSID : SID ↪ List Bool}
-    (sidDecoder : Decoder encSID) :
-    (dhMultiExecCutSource F descDecoder sidDecoder
-      (dhMultiRealNetPort F descDecoder sidDecoder)).Eligible
-      (dhMultiRealNetPort F descDecoder sidDecoder)
-      (dummyAdversary 2 (DhMultiRealQ SID) (DhMultiRealR F)) :=
-  dhMultiSource_eligible_dummy F descDecoder sidDecoder
-
 end Profiles
 
 /-! ### 2. Shared generator, key-validity, and duplex-slot invariant helpers -/
@@ -280,30 +257,6 @@ private theorem duplexGood_send {B : ℕ} (i : Fin 2) (m : List Bool) {ax : Dupl
   · rw [DuplexState.get_set_of_ne _ hji] at hm'
     exact hax j m' hm'
 
-private theorem mem_closeEval_of_mem_lowerWith_empty {α : Type} {b : ℕ}
-    {p : ProbOracleComp OracleSpec.empty α} {x : α}
-    (hx : x ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty b p)) :
-    x ∈ (Machine.closeEval p).support := by
-  have hmem : ∀ q : ProbOracleComp OracleSpec.empty α, ∀ y ∈ OracleComp.support q,
-      y ∈ (Machine.closeEval q).support := by
-    intro q
-    induction q using OracleComp.induction with
-    | pure a =>
-      intro y hy
-      rw [Machine.closeEval_pure, PMF.mem_support_pure_iff]
-      exact OracleComp.eq_of_mem_supportWith_pure hy
-    | query_bind q cont ih =>
-      intro y hy
-      rcases q with m | e
-      · obtain ⟨u, _, hu⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
-        change y ∈ (Machine.closeEval (OracleComp.query (Sum.inl m) >>= cont)).support
-        rw [Machine.closeEval_bind, PMF.mem_support_bind_iff]
-        refine ⟨u, ?_, ih u y hu⟩
-        rw [Machine.closeEval, Machine.closeProgram]
-        simp [ProbComp.eval_unifFin]
-      · exact e.elim
-  exact hmem p x (ProbOracleComp.support_lowerWith_subset _ _ _ hx)
-
 private theorem duplexGood_routed {B : ℕ} (C : Finset (Fin 2))
     (a : RoutedNetQ 2 AuthInput DuplexBackdoor) {ax : DuplexState} (hax : DuplexGood B ax)
     (ha : ∀ i m, a = .inl (i, .send m) → m.length ≤ B) :
@@ -322,34 +275,6 @@ private theorem duplexGood_routed {B : ℕ} (C : Finset (Fin 2))
   rcases hro.2.1 j with hc | ⟨m', hm', hmm⟩
   · exact hax j m (hc ▸ hm)
   · exact (Option.some.inj (hm'.symm.trans hm)) ▸ hmm
-
-private theorem repliesFitOn_of_empty_requestCost_inv {ιE α σ : Type} {E : ιE → Type}
-    {m : Machine OracleSpec.empty E} {iE : WordInterface E} {b L B : ℕ}
-    (inv : m.State → Prop)
-    (hstep : ∀ q s (y : E q × m.State), inv s → (iE.request q).length + 1 ≤ B →
-      y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty b ((m.handle q).run s)) →
-      (iE.reply q y.1).length ≤ L ∧ inv y.2)
-    (o : WordInterface.empty.Channel × List Bool → StateT σ PMF (List Bool))
-    (prog : ProbOracleComp E α) (hB : OracleComp.IsCostBounded iE.requestCost prog B)
-    (s : m.State) (hs : inv s) (t : σ) :
-    RepliesFitOn m WordInterface.empty iE b L o prog s t := by
-  revert hB s hs t
-  induction prog with
-  | pure a =>
-    intro _ s _ t
-    exact .pure a s t
-  | liftBind op cont ih =>
-    intro hB s hs t
-    obtain ⟨hle, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hB
-    cases op with
-    | inl _ => exact .coin fun u => ih u (hcont u) s hs t
-    | inr q =>
-      have hsub : ∀ x ∈ (ProbOracleComp.runWith o
-          (ProbOracleComp.lowerWith WordInterface.empty b ((m.handle q).run s)) t).support,
-          (iE.reply q x.1.1).length ≤ L ∧ inv x.1.2 :=
-        fun x hx => hstep q s x.1 hs hle (ProbOracleComp.mem_support_of_mem o hx)
-      exact .query (fun x hx => (hsub x hx).1)
-        (fun x hx => ih x.1.1 ((hcont x.1.1).mono (Nat.sub_le _ _)) x.1.2 (hsub x hx).2 x.2)
 
 /-! ### 3. Premise-minimal ideal and real `Computational.ExecCap` theorems -/
 
@@ -706,7 +631,7 @@ private theorem protocolCap_dhReal_of_cost (F : DecodablePrimeOrderGroupFamily)
   obtain ⟨descCap, elemCap, _, _, _, _, hgenB, helemB, _⟩ := exists_genBounds_of_isPPTOn F hgen
   obtain ⟨B, _, hZ'⟩ := hasPolyRequestCost_absorbAdversary party realNet control hAcost C Z hcost
   refine ⟨fun e => descCap e.secParam + elemCap e.secParam + B (e.secParam, e.aux) + 12,
-    by realize_ppt, fun e _ o sO s₀ hs₀ => repliesFitOn_of_empty_requestCost_inv (B := B
+    by realize_ppt, fun e _ o sO s₀ hs₀ => repliesFitOn_of_cost_inv (B := B
       (e.secParam, e.aux)) (fun s : DhState F × DuplexState =>
         (F.encDesc s.1.desc).length ≤ descCap e.secParam ∧
           DuplexGood (B (e.secParam, e.aux) + elemCap e.secParam) s.2)
@@ -791,30 +716,16 @@ private theorem dhMultiReal_duplex_cap (F : DecodablePrimeOrderGroupFamily)
   have hm := (congrArg (fun p : PMF _ => (r, s') ∈ p.support)
     (dhMultiRealMachine_handle_inr_inr_inr F gen κ C a s1 s2)).mp
     (mem_closeEval_of_mem_lowerWith_empty hy)
-  rcases a with ⟨i, ⟨sid0, x0⟩⟩ | ⟨sid0, b0⟩ <;> dsimp only at hm
-  · by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte] at hm
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hm)
-      obtain ⟨hrep, hax'⟩ := duplexGood_routed C (.inl (i, x0)) (hax sid0) fun j m hm' => by
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Sum.inl.inj hm')
-        exact (length_routed_send_and_sid_le F descDecoder sidDecoder
-          (.inl (i, ⟨sid0, .send m⟩))).2.trans (Nat.le_of_lt hreq)
-      rw [dhMultiRealNetPort, WordPort.sum, encSum_inr, dhMultiRawNetPort_reply, encSum_inr,
-        duplexMultiNetPort_reply, List.length_cons, List.length_cons]
-      refine ⟨(Nat.add_le_add_right (Nat.add_le_add_right hrep 1) 1).trans (by omega), rfl,
-        fun sid => ?_⟩
-      by_cases hsid : sid = sid0
-      · subst hsid
-        simp only [Function.update, ↓reduceDIte]
-        exact hax'
-      · exact (congrArg (fun x => DuplexGood M (x.getD { secParam := κ }))
-          (Function.update_of_ne hsid _ s2)).mpr (hax sid)
-    · simp only [hi, ↓reduceIte] at hm
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hm)
-      exact ⟨by enc_len [dhMultiRealNetPort, WordPort.sum, dhMultiRawNetPort_reply,
-        duplexMultiNetPort_reply, duplexMultiPartyPort_reply, duplexPartyPort_reply], rfl, hax⟩
-  · obtain ⟨rfl, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hm)
-    obtain ⟨hrep, hax'⟩ := duplexGood_routed C (.inr b0) (hax sid0) fun _ _ h => by cases h
+  have htail (sid0 : SID) (a0 : RoutedNetQ 2 AuthInput DuplexBackdoor)
+      (ha0 : ∀ j m, a0 = .inl (j, .send m) → m.length ≤ M)
+      (hp : (r, s') ∈ (PMF.pure (.inr (.inr (DuplexState.routed (fun _ _ => true) C a0
+        ((s2 sid0).getD { secParam := κ })).1), (s1, Function.update s2 sid0
+        (some (DuplexState.routed (fun _ _ => true) C a0
+          ((s2 sid0).getD { secParam := κ })).2)))).support) :
+      ((dhMultiRealNetPort F descDecoder sidDecoder).reply r).length ≤ L ∧
+        s'.1 = s1 ∧ ∀ sid, DuplexGood M ((s'.2 sid).getD { secParam := κ }) := by
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hp)
+    obtain ⟨hrep, hax'⟩ := duplexGood_routed C a0 (hax sid0) ha0
     rw [dhMultiRealNetPort, WordPort.sum, encSum_inr, dhMultiRawNetPort_reply, encSum_inr,
       duplexMultiNetPort_reply, List.length_cons, List.length_cons]
     refine ⟨(Nat.add_le_add_right (Nat.add_le_add_right hrep 1) 1).trans (by omega), rfl,
@@ -825,6 +736,16 @@ private theorem dhMultiReal_duplex_cap (F : DecodablePrimeOrderGroupFamily)
       exact hax'
     · exact (congrArg (fun x => DuplexGood M (x.getD { secParam := κ }))
         (Function.update_of_ne hsid _ s2)).mpr (hax sid)
+  rcases a with ⟨i, ⟨sid0, x0⟩⟩ | ⟨sid0, b0⟩ <;> dsimp only at hm
+  · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte] at hm
+    · exact htail sid0 (.inl (i, x0)) (fun j m hm' => by
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Sum.inl.inj hm')
+        exact (length_routed_send_and_sid_le F descDecoder sidDecoder
+          (.inl (i, ⟨sid0, .send m⟩))).2.trans (Nat.le_of_lt hreq)) hm
+    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hm)
+      exact ⟨by enc_len [dhMultiRealNetPort, WordPort.sum, dhMultiRawNetPort_reply,
+        duplexMultiNetPort_reply, duplexMultiPartyPort_reply, duplexPartyPort_reply], rfl, hax⟩
+  · exact htail sid0 (.inr b0) (fun _ _ h => by cases h) hm
 
 private theorem protocolCap_dhMultiReal_of_cost (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) {SID : Type} [DecidableEq SID] {encSID : SID ↪ List Bool}
@@ -843,7 +764,7 @@ private theorem protocolCap_dhMultiReal_of_cost (F : DecodablePrimeOrderGroupFam
   obtain ⟨descCap, elemCap, _, _, _, _, hgenB, helemB, _⟩ := exists_genBounds_of_isPPTOn F hgen
   obtain ⟨B, _, hZ'⟩ := hasPolyRequestCost_absorbAdversary party realNet control hAcost C Z hcost
   refine ⟨fun e => descCap e.secParam + elemCap e.secParam + B (e.secParam, e.aux) + 12,
-    by realize_ppt, fun e _ o sO s₀ hs₀ => repliesFitOn_of_empty_requestCost_inv (B := B
+    by realize_ppt, fun e _ o sO s₀ hs₀ => repliesFitOn_of_cost_inv (B := B
       (e.secParam, e.aux)) (fun s : DhMultiState F SID × (SID → Option DuplexState) =>
         (F.encDesc s.1.desc).length ≤ descCap e.secParam ∧
           ∀ sid, DuplexGood (B (e.secParam, e.aux) + elemCap e.secParam)
@@ -951,10 +872,10 @@ theorem dh_execCut_witness_of_ddh (F : DecodablePrimeOrderGroupFamily)
     Computational.Witness (keGroupPartyPort F descDecoder) control
       (dhExecCutSource F descDecoder control) (dhExecCutTarget F descDecoder gen control)
       (dhReal F gen) (fkeGroup F gen).toProtocol A (compSim (dhSim F) A) where
-  eligible := ⟨isPPT_compSim_dhSim F descDecoder hA.2.1, trivial⟩
+  eligible := ⟨isPPT_compSim_dhSim F descDecoder hA.2, trivial⟩
   carry C Z hZ := ⟨hZ.1, execCap_fkeGroup_of_cost F descDecoder gen hgen
-    (isPPT_compSim_dhSim F descDecoder hA.2.1) C Z hZ.2⟩
-  close C Z hZ := (dhWitness_of_ddh F descDecoder gen control hddh A ⟨hA.1, hA.2.1⟩).close C Z
+    (isPPT_compSim_dhSim F descDecoder hA.2) C Z hZ.2⟩
+  close C Z hZ := (dhWitness_of_ddh F descDecoder gen control hddh A hA).close C Z
     ⟨hZ.1, (hA.1.liftAdversary (party := keGroupPartyPort F descDecoder)).replyCapOn_of_cost C Z
       hZ.2⟩
 
@@ -1010,9 +931,9 @@ theorem dh_corrupt_execCut_concreteWitness (F : DecodablePrimeOrderGroupFamily)
       (dhExecCutRuntimeTarget F descDecoder gen control minCap₂)
       (dhReal F gen) (fkeGroup F gen).toProtocol A (compSim (dhSim F) A)
       (fun _ b => b) (fun _ _ => 0) where
-  eligible := ⟨isPPT_compSim_dhSim F descDecoder hA.2.1, trivial⟩
+  eligible := ⟨isPPT_compSim_dhSim F descDecoder hA.2, trivial⟩
   carry κ _ C Z _ hT := ⟨execCap_fkeGroup_of_cost F descDecoder gen hgen
-    (isPPT_compSim_dhSim F descDecoder hA.2.1) C Z hT.1.1, (hcap κ).trans hT.2.1, hT.2.2⟩
+    (isPPT_compSim_dhSim F descDecoder hA.2) C Z hT.1.1, (hcap κ).trans hT.2.1, hT.2.2⟩
   bound κ _ C Z draw hT := by
     have heq :
         Computational.sampled (exec (dhReal F gen) A C Z) draw κ =
@@ -1094,50 +1015,6 @@ theorem dhMulti_emulatesOn_execCut_admissible_of_ddh (F : DecodablePrimeOrderGro
       (dhMultiReal F gen SID) (fkeGroupMulti F gen SID).toProtocol :=
   fun A hA => ⟨compSim (dhMultiSim F SID) A,
     dhMulti_execCut_witness_of_ddh F descDecoder sidDecoder gen hgen control hddh A hA⟩
-
-/-- Multi-session `Profile.execCut` asymptotic `EmulatesOn` recovery from concrete
-`WithinDDHControl` bounds. -/
-theorem dhMulti_emulatesOn_execCut_admissible_of_ddhControlWithin
-    (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc)
-    {SID : Type} [DecidableEq SID] {encSID : SID ↪ List Bool} (sidDecoder : Decoder encSID)
-    (gen : ℕ → ProbComp F.Desc) (hgen : IsPPTOn encUnary F.encDesc gen)
-    {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR)
-    {εDDH : ℕ → ControlTime.ControlProfile → ℝ≥0}
-    (hDDH : Game.IndistinguishableWithin
-      (F.toPrimeOrderGroupFamily.ddhRealGame (fun n => (gen n).eval))
-      (F.toPrimeOrderGroupFamily.ddhRandomGame (fun n => (gen n).eval))
-      (PrimeOrderGroupFamily.WithinDDHControl F.toPrimeOrderGroupFamily) εDDH)
-    (hneg : ∀ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile →
-      Negligible fun κ => εDDH κ B) :
-    Computational.EmulatesOn (keGroupMultiPartyPort F descDecoder sidDecoder) control
-      (dhMultiExecCutSource F descDecoder sidDecoder control)
-      (dhMultiExecCutTarget F descDecoder sidDecoder gen control)
-      (dhMultiReal F gen SID) (fkeGroupMulti F gen SID).toProtocol :=
-  dhMulti_emulatesOn_execCut_admissible_of_ddh F descDecoder sidDecoder gen hgen control
-    (PrimeOrderGroupFamily.ddh_of_controlWithin hDDH hneg)
-
-/-- Multi-session `Profile.execCut` dummy-adversary `Witness` recovery from concrete
-`WithinDDHControl` bounds. -/
-theorem dhMultiDummyWitness_execCut_of_ddhControlWithin
-    (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc)
-    {SID : Type} [DecidableEq SID] {encSID : SID ↪ List Bool} (sidDecoder : Decoder encSID)
-    (gen : ℕ → ProbComp F.Desc) (hgen : IsPPTOn encUnary F.encDesc gen)
-    {εDDH : ℕ → ControlTime.ControlProfile → ℝ≥0}
-    (hDDH : Game.IndistinguishableWithin
-      (F.toPrimeOrderGroupFamily.ddhRealGame (fun n => (gen n).eval))
-      (F.toPrimeOrderGroupFamily.ddhRandomGame (fun n => (gen n).eval))
-      (PrimeOrderGroupFamily.WithinDDHControl F.toPrimeOrderGroupFamily) εDDH)
-    (hneg : ∀ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile →
-      Negligible fun κ => εDDH κ B) :
-    Computational.Witness (keGroupMultiPartyPort F descDecoder sidDecoder)
-      (dhMultiRealNetPort F descDecoder sidDecoder)
-      (dhMultiExecCutSource F descDecoder sidDecoder (dhMultiRealNetPort F descDecoder sidDecoder))
-      (dhMultiExecCutTarget F descDecoder sidDecoder gen
-        (dhMultiRealNetPort F descDecoder sidDecoder))
-      (dhMultiReal F gen SID) (fkeGroupMulti F gen SID).toProtocol
-      (dummyAdversary 2 (DhMultiRealQ SID) (DhMultiRealR F)) (dhMultiSim F SID) :=
-  dhMulti_execCut_dummy_witness_of_ddh F descDecoder sidDecoder gen hgen
-    (PrimeOrderGroupFamily.ddh_of_controlWithin hDDH hneg)
 
 /-- Multi-session unconditional `0`-error corrupted (`C.Nonempty`) `RuntimeBudget` concrete witness
 for `dummyAdversary` and `dhMultiSim F SID` into `dhMultiExecCutRuntimeTarget` (`#10521`). -/
@@ -1288,7 +1165,7 @@ theorem not_dhMulti_execCut_concreteEmulates_of_check (F : DecodablePrimeOrderGr
             (F.encode d ((a * b) • F.generator d)) = true) ∧
         (∀ d ∈ (gen κ).eval.support, ∀ u v w₁ w₂,
           check d u v w₁ = true → check d u v w₂ = true → w₁ = w₂) ∧
-        ε κ (budget κ) + (∑' d : F.Desc, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal < 1) :
+        ε κ (budget κ) + ∑' d : F.Desc, ((gen κ).eval d).toNNReal * (F.order d : ℝ≥0)⁻¹ < 1) :
     ¬ Computational.ConcreteEmulates
       (dhMultiExecCutFullConcreteSource F descDecoder sidDecoder
         (dhMultiRealNetPort F descDecoder sidDecoder) descBits elemBits minCap₁)
@@ -1321,18 +1198,30 @@ theorem not_dhMulti_execCut_concreteEmulates_of_check (F : DecodablePrimeOrderGr
     ⟨hct κ, hasPolyRequestCost_dhMultiKeyCheckEnv F descDecoder sidDecoder sid₀ check⟩
   refine Computational.ConcreteWitness.not_of_lt κ (budget κ) ∅
     (dhMultiKeyCheckEnv F SID sid₀ check) draw hct' ?_ hS
+  have hterm (d : F.Desc) : (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹ =
+      ((((gen κ).eval d).toNNReal * (F.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
+    rw [ENNReal.coe_mul, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
+      ENNReal.coe_inv (by exact_mod_cast (F.prime_order d).ne_zero)]
+    rfl
+  have hsm : Summable (fun d : F.Desc => ((gen κ).eval d).toNNReal * (F.order d : ℝ≥0)⁻¹) :=
+    ENNReal.tsum_coe_ne_top_iff_summable.mp (ne_top_of_le_ne_top ENNReal.one_ne_top
+      (by
+        simp only [← hterm]
+        exact (tsum_le_tsum (fun d => mul_le_of_le_one_right (bot_le)
+          (ENNReal.inv_le_one.mpr (by exact_mod_cast (F.prime_order d).one_lt.le)))).trans
+          (le_of_eq (gen κ).eval.tsum_coe)))
   have hs1 : (Computational.sampled (exec (dhMultiReal F gen SID)
       (dummyAdversary 2 (DhMultiRealQ SID) (DhMultiRealR F)) ∅
       (dhMultiKeyCheckEnv F SID sid₀ check)) draw κ).succProbability = 1 := by
-    dsimp only [draw, Computational.sampled, ProbComp.eval_map, ProbComp.eval_pure]
-    rw [PMF.pure_bind]
+    simp only [draw, Computational.sampled, ProbComp.eval_pure, PMF.pure_bind]
     exact succProbability_ucDummyGame_dhMultiReal_keyCheck_eq_one F gen SID sid₀ check [] κ hreal
   have hs2 : (Computational.sampled (exec (fkeGroupMulti F gen SID).toProtocol S ∅
       (dhMultiKeyCheckEnv F SID sid₀ check)) draw κ).succProbability ≤
-      (∑' d : F.Desc, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
-    dsimp only [draw, Computational.sampled, ProbComp.eval_map, ProbComp.eval_pure]
-    rw [PMF.pure_bind]
-    exact succProbability_ucGame_fkeGroupMulti_keyCheck_le F gen SID sid₀ S check [] κ huniq
+      ∑' d : F.Desc, ((gen κ).eval d).toNNReal * (F.order d : ℝ≥0)⁻¹ := by
+    have hle := succProbability_ucGame_fkeGroupMulti_keyCheck_le F gen SID sid₀ S check [] κ huniq
+    simp only [hterm, ← ENNReal.coe_tsum hsm, ENNReal.toNNReal_coe] at hle
+    simp only [draw, Computational.sampled, ProbComp.eval_pure, PMF.pure_bind]
+    exact hle
   rw [← NNReal.coe_lt_coe, Game.coe_advantage]
   cast_linarith [le_abs_self
     (((Computational.sampled (exec (dhMultiReal F gen SID)

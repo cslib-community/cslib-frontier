@@ -7,14 +7,15 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Concrete
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Realize
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Ports
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Corrupted
+import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Corrupted
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.SimBounds
-import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
+import CslibFrontier.Crypto.Protocols.UC.KernelIntertwineConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.StepBounds
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -27,7 +28,8 @@ Certifies uniform closed `IsPPT encBool` output laws for untruncated single-sess
 (`isPPT_real_exec_dh_execCut`, `isPPT_ideal_exec_dh_corrupt_execCut`) and multi-session
 (`isPPT_real_exec_dhMulti_execCut`, `isPPT_ideal_exec_dhMulti_corrupt_execCut`) executions
 under `AdversaryRequestCostBounded` and `HasPolyRequestCost` (`#10521`, `#5293`, `#11047`),
-re-exported by `CslibFrontier/Crypto/Protocols/UC/Constructions/DHKeyExchange/ExecCut.lean`.
+re-exported by `CslibFrontier/Crypto/Protocols/UC/Constructions/DHKeyExchange/ExecCut.lean`,
+together with the shared generator-bound extractor `exists_genBounds_of_isPPTOn`.
 -/
 
 public section
@@ -63,9 +65,9 @@ theorem exists_genBounds_of_isPPTOn (F : DecodablePrimeOrderGroupFamily)
       (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (Nat.succ_le_succ hd) de))
   · exact (holen d).trans (Nat.mul_le_mul_left co (Nat.pow_le_pow_left (Nat.succ_le_succ hd) ko))
 
-/-- Encoding length growth bound for a single routed `DuplexState` step whose `send` payloads
-have length at most `B`. -/
-theorem length_encDuplexState_routed_le {B : ℕ} (C : Finset (Fin 2))
+/-! ### Shared cut-protocol PPT and kernel helpers -/
+
+private theorem length_encDuplexState_routed_le {B : ℕ} (C : Finset (Fin 2))
     (a : RoutedNetQ 2 AuthInput DuplexBackdoor) (ax : DuplexState)
     (ha : ∀ i m, a = .inl (i, .send m) → m.length ≤ B) :
     (encDuplexState (DuplexState.routed (fun _ _ => true) C a ax).2).length ≤
@@ -90,55 +92,6 @@ theorem length_encDuplexState_routed_le {B : ℕ} (C : Finset (Fin 2))
   dsimp only [st'] at hm0 hm1 hs0
   enc_len [encDuplexState_apply, encDuplexStateFields]
 
-/-! ### 5. Closed strict-PPT execution laws (`IsPPT encBool`) -/
-
-section ClosedExecPPT
-
-private enc_structure encDhState (F : DecodablePrimeOrderGroupFamily) : DhState F where
-  desc : F.encDesc, exps : encDhExps, started0 : encBool, started1 : encBool
-
-private def dhStateDecoder {F : DecodablePrimeOrderGroupFamily} (descDecoder : Decoder F.encDesc) :
-    Decoder (encDhState F) :=
-  (descDecoder.pair ((Decoder.nat.pair Decoder.nat).pair (Decoder.bool.pair Decoder.bool))).map
-    (fun (desc, ((exp0, exp1), started0, started1)) =>
-      { desc, exps := { exp0, exp1 }, started0, started1 })
-    (fun s => (s.desc, ((s.exps.exp0, s.exps.exp1), s.started0, s.started1)))
-    (fun _ => rfl) (fun _ => rfl)
-
-private def duplexStateDecoder' : Decoder encDuplexState :=
-  (Decoder.pair Decoder.nat (Decoder.pair authSlotDecoder authSlotDecoder)).map
-    (fun (secParam, slot0, slot1) => { secParam, slot0, slot1 })
-    (fun d => (d.secParam, d.slot0, d.slot1))
-    (fun _ => rfl) (fun _ => rfl)
-
-private def dhRealStep (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
-    (q : (Fin 2 × KeGroupInput) ⊕ DhNetQ) (s : DhState F × DuplexState) :
-    protocolSpec 2 KeGroupInput (F.Desc ⊕ List Bool) DhNetQ (DhNetR F) q ×
-      (DhState F × DuplexState) :=
-  match q with
-  | .inl (i, x) =>
-    if i ∈ C then (none, s)
-    else match x with
-      | .params => (some (.inl s.1.desc), s)
-      | .key => dhRealKeyStep F i s.1 s.2
-  | .inr (.inl ()) => (.inl (some s.1.desc), s)
-  | .inr (.inr a) =>
-    let step := DuplexState.routed (fun _ _ => true) C a s.2
-    (.inr step.1, (s.1, step.2))
-
-@[reducible] private noncomputable def dhRealCut (F : DecodablePrimeOrderGroupFamily)
-    (descCap : ℕ → ℕ) (gen : ℕ → ProbComp F.Desc) :
-    Protocol 2 KeGroupInput (F.Desc ⊕ List Bool) DhNetQ (DhNetR F) := fun κ C =>
-  { State := DhState F × DuplexState
-    init := (dhReal F gen κ C).init
-    handle q s :=
-      if (F.encDesc s.1.desc).length ≤ descCap κ then pure (dhRealStep F C q s)
-      else pure (match q with
-        | .inl _ => (none, s)
-        | .inr (.inl ()) => (.inl none, s)
-        | .inr (.inr (.inl _)) => (.inr (.inl none), s)
-        | .inr (.inr (.inr _)) => (.inr (.inr none), s)) }
-
 private theorem length_encDuplexState_submit_le (F : DecodablePrimeOrderGroupFamily)
     (d : F.Desc) (i : Fin 2) (e E : ℕ) (started : Bool) (ax : DuplexState)
     (he : (F.encode d ((e : ZMod (F.order d)) • F.generator d)).length ≤ E) :
@@ -151,16 +104,65 @@ private theorem length_encDuplexState_submit_le (F : DecodablePrimeOrderGroupFam
       enc_len [encDuplexState_apply, encDuplexStateFields, encAuthSlot_apply, encAuthSlotFields]
   · exact Nat.le_add_right _ _
 
-private noncomputable def twoPortReqCap {Q1 R1 Q2 R2 : Type} (p1 : WordPort Q1 R1)
-    (p2 : WordPort Q2 R2) (w : List Bool) : ℕ :=
-  (p1.query (p1.queryDecoder.decode w)).length + (p2.query (p2.queryDecoder.decode w)).length + 1
+private theorem closeEval_eq_pure {α : Type} {p : ProbOracleComp OracleSpec.empty α} {a : α}
+    (h : p = pure a) : Machine.closeEval p = PMF.pure a :=
+  h ▸ Machine.closeEval_pure a
 
-@[local fun_prop] private theorem twoPortReqCap_pt {Q1 R1 Q2 R2 : Type}
-    (p1 : WordPort Q1 R1) (p2 : WordPort Q2 R2) :
-    ComputableInPolyTime (twoPortReqCap p1 p2) encBits encUnary := by
-  have _ := p1.queryDecoder.computableInPolyTime.encoding_comp
-  have _ := p2.queryDecoder.computableInPolyTime.encoding_comp
-  realize_ppt [twoPortReqCap]
+private theorem closeEval_pure_map_eq {α β γ : Type} (proj : β → γ) {a : α} {s : β}
+    {μ : PMF (α × γ)} (h : μ = PMF.pure (a, proj s)) :
+    (Machine.closeEval (pure (a, s))).map (fun y => (y.1, proj y.2)) = μ :=
+  (congrArg (PMF.map _) (Machine.closeEval_pure _)).trans ((PMF.pure_map _ _).trans h.symm)
+
+private theorem pmf_eq_pure_of_map {α β γ : Type} {μ : PMF (α × γ)} {f : α → β} {g : β → α}
+    (hgf : ∀ a, g (f a) = a) {a : α} {c : γ}
+    (h : μ.map (fun p => (f p.1, p.2)) = PMF.pure (f a, c)) :
+    μ = PMF.pure (a, c) := by
+  have h' := congrArg (PMF.map fun p : β × γ => (g p.1, p.2)) h
+  simp only [PMF.map_comp, PMF.pure_map, Function.comp_def, hgf, Prod.mk.eta] at h'
+  exact (PMF.map_id μ).symm.trans h'
+
+private theorem closeEval_handle_inl_of_router_mem {n : ℕ} {In Out NetQ NetR : Type}
+    (C : Finset (Fin n)) (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
+    {i : Fin n} (hi : i ∈ C) (x : In) (s s' : P.State) {r : Option Out}
+    (h : ((corruptRouter C P).handle (.inr (.inl (i, x)))).run s = pure (.inl r, s')) :
+    Machine.closeEval ((P.handle (.inl (i, x))).run s) = PMF.pure (r, s') :=
+  pmf_eq_pure_of_map (g := Sum.elim id (fun _ => r)) (fun _ => rfl)
+    ((closeEval_corruptRouter_inr_inl_mem C P hi x s).symm.trans (closeEval_eq_pure h))
+
+private theorem closeEval_handle_inr_of_router {n : ℕ} {In Out NetQ NetR : Type}
+    (C : Finset (Fin n)) (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
+    (q : NetQ) (s s' : P.State) {r : NetR}
+    (h : Machine.closeEval (((corruptRouter C P).handle (.inr (.inr q))).run s) =
+      PMF.pure (.inr r, s')) :
+    Machine.closeEval ((P.handle (.inr q)).run s) = PMF.pure (r, s') :=
+  pmf_eq_pure_of_map (g := Sum.elim (fun _ => r) id) (fun _ => rfl)
+    ((closeEval_corruptRouter_inr_inr C P q s).symm.trans h)
+
+private theorem eval_exec_eq_of_proj {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+    {π₁ π₂ : Protocol n In Out NetQ NetR}
+    (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
+    (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool)
+    (Inv : (π₁ κ C).State → Prop) (proj : (π₁ κ C).State → (π₂ κ C).State)
+    (init : (π₁ κ C).init.eval.map proj = (π₂ κ C).init.eval)
+    (hinitInv : ∀ s₁ ∈ (π₁ κ C).init.eval.support, Inv s₁)
+    (step : ∀ q (s₁ : (π₁ κ C).State), Inv s₁ →
+      (Machine.closeEval (((π₁ κ C).handle q).run s₁)).map (fun y => (y.1, proj y.2)) =
+        Machine.closeEval (((π₂ κ C).handle q).run (proj s₁)))
+    (keep : ∀ q (s₁ : (π₁ κ C).State), Inv s₁ →
+      ∀ y ∈ (Machine.closeEval (((π₁ κ C).handle q).run s₁)).support, Inv y.2) :
+    (exec π₁ A C Z κ z).eval = (exec π₂ A C Z κ z).eval :=
+  eval_exec_eq_of_kernel A C Z κ z Inv (fun s => PMF.pure (proj s))
+    ((PMF.bind_pure_comp proj _).trans init) hinitInv
+    (fun q s₁ hs => by
+      have hL : ((Machine.closeEval (((π₁ κ C).handle q).run s₁)).bind fun y =>
+          (PMF.pure (proj y.2)).map (y.1, ·)) =
+          (Machine.closeEval (((π₁ κ C).handle q).run s₁)).map (fun y => (y.1, proj y.2)) := by
+        simpa only [PMF.pure_map, Function.comp_def] using
+          PMF.bind_pure_comp (fun y : _ × (π₁ κ C).State => (y.1, proj y.2))
+            (Machine.closeEval (((π₁ κ C).handle q).run s₁))
+      exact hL.trans ((step q s₁ hs).trans
+        (PMF.pure_bind (proj s₁) (fun s₂ => Machine.closeEval (((π₂ κ C).handle q).run s₂))).symm))
+    keep
 
 private lemma protocol_isPPT_of_two_channels {n : ℕ} {In Out NetQ NetR State : Type}
     {party : WordPort (Fin n × In) (Option Out)} {rawNet : WordPort NetQ NetR}
@@ -170,13 +172,16 @@ private lemma protocol_isPPT_of_two_channels {n : ℕ} {In Out NetQ NetR State :
     {stateEnc : State ↪ List Bool} (stateDec : Decoder stateEnc)
     (hinit : IsPPTOn (encPPTParam n) encBits (fun p =>
       (WordCodec.ofDecoder stateDec).enc <$> init p.secParam p.corrupted))
-    (growth : PPTParam n → List Bool → ℕ)
-    (hgr : ComputableInPolyTime (fun p : PPTParam n × List Bool => growth p.1 p.2)
-      (encProd (encPPTParam n) encBits) encUnary)
-    (hpres : ∀ p req s res, res ∈ OracleComp.support (wordHandle
-      (fun κ C => { State, init := init κ C, handle := handle κ C }) WordInterface.empty
-      (WordInterface.protocol party rawNet) (fun _ _ => WordCodec.ofDecoder stateDec)
-      p req (stateEnc s)) → res.2.length ≤ (stateEnc s).length + growth p req.2)
+    (a : ℕ) (b : PPTParam n → ℕ)
+    (hb : ComputableInPolyTime b (encPPTParam n) encUnary)
+    (hpartyPres : ∀ (p : PPTParam n) (q : Fin n × In) (s : State) (y : Option Out × State),
+      y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+        ((handle p.secParam p.corrupted (.inl q)).run s)) →
+      (stateEnc y.2).length ≤ (stateEnc s).length + (a * (party.query q).length + b p))
+    (hnetPres : ∀ (p : PPTParam n) (q : NetQ) (s : State) (y : NetR × State),
+      y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+        ((handle p.secParam p.corrupted (.inr q)).run s)) →
+      (stateEnc y.2).length ≤ (stateEnc s).length + (a * (rawNet.query q).length + b p))
     (hparty : IsOraclePPTOn (encProd (encProd (encPPTParam n) stateEnc) party.query)
       (encProd party.reply stateEnc)
       (fun x => ProbOracleComp.lowerWith WordInterface.empty x.1.1.replyBound
@@ -187,14 +192,30 @@ private lemma protocol_isPPT_of_two_channels {n : ℕ} {In Out NetQ NetR State :
         ((handle x.1.1.secParam x.1.1.corrupted (.inr x.2)).run x.1.2))) :
     Protocol.IsPPT (fun κ C => { State, init := init κ C, handle := handle κ C }) party rawNet := by
   let iE := WordInterface.protocol party rawNet
+  have _ := party.queryDecoder.computableInPolyTime.encoding_comp
+  have _ := rawNet.queryDecoder.computableInPolyTime.encoding_comp
+  have hgr : ComputableInPolyTime (fun p : PPTParam n × List Bool =>
+      a * ((party.query (party.queryDecoder.decode p.2)).length +
+        (rawNet.query (rawNet.queryDecoder.decode p.2)).length) + b p.1)
+      (encProd (encPPTParam n) encBits) encUnary := by
+    realize_ppt
   refine ⟨{
     codec := fun _ _ => WordCodec.ofDecoder stateDec
     init := hinit
     normalize := stateDec.computableInPolyTime.encoding_comp.comp (.snd (encPPTParam n) encBits)
-    growth := growth
+    growth := fun p w => a * ((party.query (party.queryDecoder.decode w)).length +
+      (rawNet.query (rawNet.queryDecoder.decode w)).length) + b p
     growth_poly := by
       simpa only [encUnary_apply, List.length_replicate] using hgr.polyBounded_length
-    preserve := hpres
+    preserve := fun p req s res hres => by
+      dsimp only [wordHandle, WordCodec.ofDecoder] at hres
+      rw [stateDec.decode_enc s] at hres
+      obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
+      rcases req with ⟨⟨⟨⟩⟩ | ⟨⟨⟩⟩, w⟩
+      · exact (hpartyPres p _ s y hy).trans (Nat.add_le_add_left
+          (Nat.add_le_add_right (Nat.mul_le_mul_left a (Nat.le_add_right _ _)) _) _)
+      · exact (hnetPres p _ s y hy).trans (Nat.add_le_add_left
+          (Nat.add_le_add_right (Nat.mul_le_mul_left a (Nat.le_add_left _ _)) _) _)
     handle := ?_ }⟩
   refine IsOraclePPTOn.finite_cases (tagEncoding := encFinite iE.Channel)
     (tag := fun x : PPTParam n × (iE.Channel × List Bool) × List Bool => x.2.1.1)
@@ -207,110 +228,224 @@ private lemma protocol_isPPT_of_two_channels {n : ℕ} {In Out NetQ NetR State :
   · exact PPTCertificate.ofDecoder_branch stateDec party hparty
   · exact PPTCertificate.ofDecoder_branch stateDec rawNet hnet
 
-private theorem dhRealCut_preserve (F : DecodablePrimeOrderGroupFamily)
-    (descDecoder : Decoder F.encDesc) (descCap elemCap : ℕ → ℕ) (gen : ℕ → ProbComp F.Desc)
-    (helemB : ∀ κ d, (F.encDesc d).length ≤ descCap κ →
-      ∀ x : F.Carrier d, (F.encode d x).length ≤ elemCap κ)
-    (p : PPTParam 2)
-    (req : (WordInterface.protocol (keGroupPartyPort F descDecoder)
-      (dhRawNetPort F descDecoder)).Channel × List Bool)
-    (s : DhState F × DuplexState) (res : List Bool × List Bool)
-    (hres : res ∈ OracleComp.support (wordHandle (dhRealCut F descCap gen) WordInterface.empty
-      (WordInterface.protocol (keGroupPartyPort F descDecoder) (dhRawNetPort F descDecoder))
-      (fun _ _ => WordCodec.ofDecoder ((dhStateDecoder descDecoder).pair duplexStateDecoder'))
-      p req ((encProd (encDhState F) encDuplexState) s))) :
-    res.2.length ≤ (encProd (encDhState F) encDuplexState s).length + (4 * elemCap p.secParam +
-      6 * twoPortReqCap (keGroupPartyPort F descDecoder) (dhRawNetPort F descDecoder) req.2 +
-      24) := by
-  rw [wordHandle, WordCodec.ofDecoder] at hres
-  dsimp only at hres
-  rw [((dhStateDecoder descDecoder).pair duplexStateDecoder').decode_enc s] at hres
-  obtain ⟨⟨r, s'⟩, hrs, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
-  rcases req with ⟨c, w⟩
-  dsimp only [WordInterface.protocol, WordInterface.sum, WordInterface.net] at c r hrs ⊢
-  by_cases hds : (F.encDesc s.1.desc).length ≤ descCap p.secParam
-  · rcases c with ⟨⟨⟩⟩ | ⟨⟨⟩⟩
-    · dsimp only [WordInterface.decodeQuery] at r hrs ⊢
-      generalize (keGroupPartyPort F descDecoder).queryDecoder.decode w = q0 at r hrs
-      dsimp only [dhRealCut, StateT.run, Pure.pure, StateT.pure] at hrs
-      rcases q0 with ⟨i, x⟩
-      simp only [hds, ↓reduceIte] at hrs
-      by_cases hi : i ∈ p.corrupted
-      · simp only [dhRealStep, hi, ↓reduceIte] at hrs
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hrs)
-        exact Nat.le_add_right _ _
-      · rcases x with ⟨⟩ | ⟨⟩ <;> simp only [dhRealStep, hi, ↓reduceIte] at hrs <;>
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hrs)
-        · exact Nat.le_add_right _ _
-        · have hst1 : ((encDhState F) (if !s.1.started i then s.1.setStarted i else s.1)).length =
-              (encDhState F s.1).length := by
-            split_ifs <;> fin_cases i <;>
-              simp [DhState.setStarted, encDhState_apply, encDhStateFields]
-          have hdu1 := length_encDuplexState_submit_le F s.1.desc i (s.1.exps.get i)
-            (elemCap p.secParam) (s.1.started i) s.2 (helemB p.secParam s.1.desc hds
-              ((s.1.exps.get i : ZMod (F.order s.1.desc)) • F.generator s.1.desc))
-          enc_len [dhRealKeyStep]
-    · dsimp only [WordInterface.decodeQuery] at r hrs ⊢
-      generalize hdec : (dhRawNetPort F descDecoder).queryDecoder.decode w = q1 at r hrs
-      dsimp only [dhRealCut, StateT.run, Pure.pure, StateT.pure] at hrs
-      simp only [hds, ↓reduceIte] at hrs
-      rcases q1 with ⟨⟩ | a <;> simp only [dhRealStep] at hrs <;>
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hrs)
-      · exact Nat.le_add_right _ _
-      · have hw : ((dhRawNetPort F descDecoder).query (.inr a)).length ≤ twoPortReqCap
-            (keGroupPartyPort F descDecoder) (dhRawNetPort F descDecoder) w := by
-          simp only [twoPortReqCap, hdec]
-          omega
-        have hro := length_encDuplexState_routed_le p.corrupted a s.2 fun i m hm => (by
-          rw [hm]
-          enc_len [dhRawNetPort_query, duplexNetPort, duplexPartyPort_query, WordPort.sum,
-            WordPort.party, authInputPort_query, length_encAuthInput_send] :
-          m.length ≤ ((dhRawNetPort F descDecoder).query (.inr a)).length).trans hw
-        enc_len
-  · rcases c with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;>
-      dsimp only [WordInterface.decodeQuery, dhRealCut, StateT.run, Pure.pure, StateT.pure]
-        at r hrs ⊢ <;>
-      simp only [hds, ↓reduceIte] at hrs
-    · obtain ⟨_, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hrs)
-      exact Nat.le_add_right _ _
-    · generalize (dhRawNetPort F descDecoder).queryDecoder.decode w = q1 at hrs
-      rcases q1 with ⟨⟩ | (_ | _) <;>
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hrs) <;>
-        exact Nat.le_add_right _ _
+private lemma dhCutParty_isOraclePPTOn {F : DecodablePrimeOrderGroupFamily}
+    {In State : Type} {stateEnc : State ↪ List Bool}
+    (inPort : WordPort In (F.Desc ⊕ List Bool))
+    (hpartyR : (WordPort.party (n := 2) inPort).reply = encSilentOption (encSum F.encDesc encBits))
+    (isParams : In → Bool)
+    (hisParams : ComputableInPolyTime
+      (fun x : (PPTParam 2 × State) × (Fin 2 × In) => isParams x.2.2)
+      (encProd (encProd (encPPTParam 2) stateEnc) (WordPort.party (n := 2) inPort).query) encBool)
+    (guard : PPTParam 2 → State → Bool)
+    (hguard : ComputableInPolyTime (fun p : PPTParam 2 × State => guard p.1 p.2)
+      (encProd (encPPTParam 2) stateEnc) encBool)
+    (getDesc : State → F.Desc)
+    (hdesc : ComputableInPolyTime getDesc stateEnc F.encDesc)
+    (handle : ℕ → Finset (Fin 2) → Fin 2 × In →
+      StateT State (ProbOracleComp OracleSpec.empty) (Option (F.Desc ⊕ List Bool)))
+    (hparams : ∀ (x : (PPTParam 2 × State) × (Fin 2 × In)), isParams x.2.2 = true →
+      (handle x.1.1.secParam x.1.1.corrupted x.2).run x.1.2 =
+        if guard x.1.1 x.1.2 then
+          if x.2.1 ∈ x.1.1.corrupted then pure (none, x.1.2)
+          else pure (some (.inl (getDesc x.1.2)), x.1.2)
+        else pure (none, x.1.2))
+    (keyStep : (PPTParam 2 × State) × (Fin 2 × In) →
+      ProbOracleComp OracleSpec.empty (Option (F.Desc ⊕ List Bool) × State))
+    (hkeyEq : ∀ (x : (PPTParam 2 × State) × (Fin 2 × In)), isParams x.2.2 = false →
+      (handle x.1.1.secParam x.1.1.corrupted x.2).run x.1.2 = keyStep x)
+    (hkey : IsOraclePPTOn
+      (encProd (encProd (encPPTParam 2) stateEnc) (WordPort.party (n := 2) inPort).query)
+      (encProd (encSilentOption (encSum F.encDesc encBits)) stateEnc)
+      (fun x => ProbOracleComp.lowerWith WordInterface.empty x.1.1.replyBound (keyStep x))) :
+    IsOraclePPTOn
+      (encProd (encProd (encPPTParam 2) stateEnc) (WordPort.party (n := 2) inPort).query)
+      (encProd (WordPort.party (n := 2) inPort).reply stateEnc)
+      (fun x => ProbOracleComp.lowerWith WordInterface.empty x.1.1.replyBound
+        ((handle x.1.1.secParam x.1.1.corrupted x.2).run x.1.2)) := by
+  have _ : ComputableInPolyTime
+      (fun x : (PPTParam 2 × State) × (Fin 2 × In) => guard x.1.1 x.1.2)
+      (encProd (encProd (encPPTParam 2) stateEnc) (WordPort.party (n := 2) inPort).query)
+      encBool := hguard.comp (.fst _ _)
+  have _ : ComputableInPolyTime
+      (fun x : (PPTParam 2 × State) × (Fin 2 × In) => getDesc x.1.2)
+      (encProd (encProd (encPPTParam 2) stateEnc) (WordPort.party (n := 2) inPort).query)
+      F.encDesc := hdesc.comp ((ComputableInPolyTime.snd _ _).comp (.fst _ _))
+  refine (IsOraclePPTOn.finite_cases (tagEncoding := encBool)
+    (tag := fun x : (PPTParam 2 × State) × (Fin 2 × In) => isParams x.2.2)
+    (branch := fun b x => ProbOracleComp.lowerWith WordInterface.empty x.1.1.replyBound
+      (if b then
+        if guard x.1.1 x.1.2 then
+          if x.2.1 ∈ x.1.1.corrupted then pure (none, x.1.2)
+          else pure (some (.inl (getDesc x.1.2)), x.1.2)
+        else pure (none, x.1.2)
+      else keyStep x))
+    hisParams fun b => by
+      rw [hpartyR]
+      cases b
+      · simpa only [Bool.false_eq_true, ↓reduceIte] using hkey
+      · simp only [↓reduceIte, ProbOracleComp.lowerWith_ite, ProbOracleComp.lowerWith_pure]
+        realize_ppt).congr fun x _ _ _ => congrArg (fun m => ProbOracleComp.runWith _ m _) (by
+    cases hp : isParams x.2.2
+    · simp only [Bool.false_eq_true, ↓reduceIte, hkeyEq x hp]
+    · simp only [↓reduceIte, hparams x hp])
 
-@[local fun_prop] private theorem dhState_desc_pt {F : DecodablePrimeOrderGroupFamily}
-    {α : Type} {encα : α ↪ List Bool} {f : α → DhState F}
-    (hf : ComputableInPolyTime f encα (encDhState F)) :
-    ComputableInPolyTime (fun x => (f x).desc) encα F.encDesc :=
-  encDhState_desc_polyTime F hf
+private lemma dhCutNet_isOraclePPTOn {F : DecodablePrimeOrderGroupFamily}
+    {SubQ1 SubQ2 State : Type} {stateEnc : State ↪ List Bool}
+    {encSub1 : SubQ1 ↪ List Bool} {encSub2 : SubQ2 ↪ List Bool}
+    {rawNet : WordPort (Unit ⊕ (SubQ1 ⊕ SubQ2)) (DhNetR F)}
+    (hrawQ : rawNet.query = encSum encUnit (encSum encSub1 encSub2))
+    (hrawR : rawNet.reply = encSum (encSilentOption F.encDesc)
+      (encSum (encSilentOption encBits) (encSilentOption encBits)))
+    (guard : PPTParam 2 → State → Bool)
+    (hguard : ComputableInPolyTime (fun p : PPTParam 2 × State => guard p.1 p.2)
+      (encProd (encPPTParam 2) stateEnc) encBool)
+    (getDesc : State → F.Desc)
+    (hdesc : ComputableInPolyTime getDesc stateEnc F.encDesc)
+    (duplexStep : PPTParam 2 → State → SubQ1 ⊕ SubQ2 →
+      RoutedNetR (List Bool) (Option (List Bool)) × State)
+    (hduplex : ComputableInPolyTime
+      (fun x : (PPTParam 2 × State) × (SubQ1 ⊕ SubQ2) => duplexStep x.1.1 x.1.2 x.2)
+      (encProd (encProd (encPPTParam 2) stateEnc) (encSum encSub1 encSub2))
+      (encProd (encSum (encSilentOption encBits) (encSilentOption encBits)) stateEnc))
+    (handle : ℕ → Finset (Fin 2) → Unit ⊕ (SubQ1 ⊕ SubQ2) →
+      StateT State (ProbOracleComp OracleSpec.empty) (DhNetR F))
+    (hEq : ∀ (x : (PPTParam 2 × State) × (Unit ⊕ (SubQ1 ⊕ SubQ2))),
+      (handle x.1.1.secParam x.1.1.corrupted x.2).run x.1.2 =
+        if guard x.1.1 x.1.2 then
+          match x.2 with
+          | .inl () => pure (.inl (some (getDesc x.1.2)), x.1.2)
+          | .inr a =>
+            let st := duplexStep x.1.1 x.1.2 a
+            pure (.inr st.1, st.2)
+        else
+          pure (match x.2 with
+            | .inl () => (.inl none, x.1.2)
+            | .inr (.inl _) => (.inr (.inl none), x.1.2)
+            | .inr (.inr _) => (.inr (.inr none), x.1.2))) :
+    IsOraclePPTOn (encProd (encProd (encPPTParam 2) stateEnc) rawNet.query)
+      (encProd rawNet.reply stateEnc)
+      (fun x => ProbOracleComp.lowerWith WordInterface.empty x.1.1.replyBound
+        ((handle x.1.1.secParam x.1.1.corrupted x.2).run x.1.2)) := by
+  have hfn : ComputableInPolyTime (fun x : (PPTParam 2 × State) × (Unit ⊕ (SubQ1 ⊕ SubQ2)) =>
+      if guard x.1.1 x.1.2 then
+        Sum.elim (fun _ => (.inl (some (getDesc x.1.2)), x.1.2))
+          (fun a => (.inr (duplexStep x.1.1 x.1.2 a).1, (duplexStep x.1.1 x.1.2 a).2)) x.2
+      else
+        Sum.elim (fun _ => (.inl none, x.1.2))
+          (Sum.elim (fun _ => (.inr (.inl none), x.1.2))
+            (fun _ => (.inr (.inr none), x.1.2))) x.2)
+      (encProd (encProd (encPPTParam 2) stateEnc) rawNet.query)
+      (encProd rawNet.reply stateEnc) := by
+    rw [hrawQ, hrawR]
+    have _ : ComputableInPolyTime
+        (fun x : (PPTParam 2 × State) × (Unit ⊕ (SubQ1 ⊕ SubQ2)) => guard x.1.1 x.1.2)
+        (encProd (encProd (encPPTParam 2) stateEnc) (encSum encUnit (encSum encSub1 encSub2)))
+        encBool := hguard.comp (.fst _ _)
+    have _ : ComputableInPolyTime
+        (fun x : (PPTParam 2 × State) × (Unit ⊕ (SubQ1 ⊕ SubQ2)) => getDesc x.1.2)
+        (encProd (encProd (encPPTParam 2) stateEnc) (encSum encUnit (encSum encSub1 encSub2)))
+        F.encDesc := hdesc.comp ((ComputableInPolyTime.snd _ _).comp (.fst _ _))
+    have _ := hduplex
+    realize_ppt
+  refine hfn.isOraclePPTOn.congr fun x _ _ _ =>
+    congrArg (fun m => ProbOracleComp.runWith _ m _) ?_
+  rw [hEq x]
+  rcases x.2 with ⟨⟩ | (_ | _) <;> split_ifs <;> simp [ProbOracleComp.lowerWith_pure]
 
-@[local fun_prop] private theorem dhState_exps_pt {F : DecodablePrimeOrderGroupFamily}
-    {α : Type} {encα : α ↪ List Bool} {f : α → DhState F}
-    (hf : ComputableInPolyTime f encα (encDhState F)) :
-    ComputableInPolyTime (fun x => (f x).exps) encα encDhExps :=
-  encDhState_exps_polyTime F hf
+private lemma dhCut_isPPT {F : DecodablePrimeOrderGroupFamily}
+    {In SubQ1 SubQ2 State : Type} {stateEnc : State ↪ List Bool} (stateDec : Decoder stateEnc)
+    {encSub1 : SubQ1 ↪ List Bool} {encSub2 : SubQ2 ↪ List Bool}
+    (inPort : WordPort In (F.Desc ⊕ List Bool))
+    {rawNet : WordPort (Unit ⊕ (SubQ1 ⊕ SubQ2)) (DhNetR F)}
+    {init : ℕ → Finset (Fin 2) → ProbComp State}
+    {handle : ℕ → Finset (Fin 2) → (q : (Fin 2 × In) ⊕ (Unit ⊕ (SubQ1 ⊕ SubQ2))) →
+      StateT State (ProbOracleComp OracleSpec.empty)
+        (protocolSpec 2 In (F.Desc ⊕ List Bool) (Unit ⊕ (SubQ1 ⊕ SubQ2)) (DhNetR F) q)}
+    (hpartyR : (WordPort.party (n := 2) inPort).reply = encSilentOption (encSum F.encDesc encBits))
+    (hrawQ : rawNet.query = encSum encUnit (encSum encSub1 encSub2))
+    (hrawR : rawNet.reply = encSum (encSilentOption F.encDesc)
+      (encSum (encSilentOption encBits) (encSilentOption encBits)))
+    (hinit : IsPPTOn (encPPTParam 2) encBits (fun p =>
+      (WordCodec.ofDecoder stateDec).enc <$> init p.secParam p.corrupted))
+    (a : ℕ) (b : PPTParam 2 → ℕ) (hb : ComputableInPolyTime b (encPPTParam 2) encUnary)
+    (hpartyPres : ∀ (p : PPTParam 2) (q : Fin 2 × In) (s : State)
+      (y : Option (F.Desc ⊕ List Bool) × State),
+      y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+        ((handle p.secParam p.corrupted (.inl q)).run s)) →
+      (stateEnc y.2).length ≤
+        (stateEnc s).length + (a * ((WordPort.party (n := 2) inPort).query q).length + b p))
+    (hnetPres : ∀ (p : PPTParam 2) (q : Unit ⊕ (SubQ1 ⊕ SubQ2)) (s : State) (y : DhNetR F × State),
+      y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+        ((handle p.secParam p.corrupted (.inr q)).run s)) →
+      (stateEnc y.2).length ≤ (stateEnc s).length + (a * (rawNet.query q).length + b p))
+    (isParams : In → Bool)
+    (hisParams : ComputableInPolyTime
+      (fun x : (PPTParam 2 × State) × (Fin 2 × In) => isParams x.2.2)
+      (encProd (encProd (encPPTParam 2) stateEnc) (WordPort.party (n := 2) inPort).query) encBool)
+    (guard : PPTParam 2 → State → Bool)
+    (hguard : ComputableInPolyTime (fun p : PPTParam 2 × State => guard p.1 p.2)
+      (encProd (encPPTParam 2) stateEnc) encBool)
+    (getDesc : State → F.Desc) (hdesc : ComputableInPolyTime getDesc stateEnc F.encDesc)
+    (hparams : ∀ (x : (PPTParam 2 × State) × (Fin 2 × In)), isParams x.2.2 = true →
+      (handle x.1.1.secParam x.1.1.corrupted (.inl x.2)).run x.1.2 =
+        if guard x.1.1 x.1.2 then
+          if x.2.1 ∈ x.1.1.corrupted then pure (none, x.1.2)
+          else pure (some (.inl (getDesc x.1.2)), x.1.2)
+        else pure (none, x.1.2))
+    (keyStep : (PPTParam 2 × State) × (Fin 2 × In) →
+      ProbOracleComp OracleSpec.empty (Option (F.Desc ⊕ List Bool) × State))
+    (hkeyEq : ∀ (x : (PPTParam 2 × State) × (Fin 2 × In)), isParams x.2.2 = false →
+      (handle x.1.1.secParam x.1.1.corrupted (.inl x.2)).run x.1.2 = keyStep x)
+    (hkey : IsOraclePPTOn
+      (encProd (encProd (encPPTParam 2) stateEnc) (WordPort.party (n := 2) inPort).query)
+      (encProd (encSilentOption (encSum F.encDesc encBits)) stateEnc)
+      (fun x => ProbOracleComp.lowerWith WordInterface.empty x.1.1.replyBound (keyStep x)))
+    (duplexStep : PPTParam 2 → State → SubQ1 ⊕ SubQ2 →
+      RoutedNetR (List Bool) (Option (List Bool)) × State)
+    (hduplex : ComputableInPolyTime
+      (fun x : (PPTParam 2 × State) × (SubQ1 ⊕ SubQ2) => duplexStep x.1.1 x.1.2 x.2)
+      (encProd (encProd (encPPTParam 2) stateEnc) (encSum encSub1 encSub2))
+      (encProd (encSum (encSilentOption encBits) (encSilentOption encBits)) stateEnc))
+    (hnetEq : ∀ (x : (PPTParam 2 × State) × (Unit ⊕ (SubQ1 ⊕ SubQ2))),
+      (handle x.1.1.secParam x.1.1.corrupted (.inr x.2)).run x.1.2 =
+        if guard x.1.1 x.1.2 then
+          match x.2 with
+          | .inl () => pure (.inl (some (getDesc x.1.2)), x.1.2)
+          | .inr a =>
+            let st := duplexStep x.1.1 x.1.2 a
+            pure (.inr st.1, st.2)
+        else
+          pure (match x.2 with
+            | .inl () => (.inl none, x.1.2)
+            | .inr (.inl _) => (.inr (.inl none), x.1.2)
+            | .inr (.inr _) => (.inr (.inr none), x.1.2))) :
+    Protocol.IsPPT (fun κ C => { State, init := init κ C, handle := handle κ C })
+      (WordPort.party (n := 2) inPort) rawNet :=
+  protocol_isPPT_of_two_channels stateDec hinit a b hb hpartyPres hnetPres
+    (dhCutParty_isOraclePPTOn inPort hpartyR isParams hisParams guard hguard getDesc hdesc
+      (fun κ C q => handle κ C (.inl q)) hparams keyStep hkeyEq hkey)
+    (dhCutNet_isOraclePPTOn hrawQ hrawR guard hguard getDesc hdesc duplexStep hduplex
+      (fun κ C q => handle κ C (.inr q)) hnetEq)
 
-@[local fun_prop] private theorem dhState_started0_pt {F : DecodablePrimeOrderGroupFamily}
-    {α : Type} {encα : α ↪ List Bool} {f : α → DhState F}
-    (hf : ComputableInPolyTime f encα (encDhState F)) :
-    ComputableInPolyTime (fun x => (f x).started0) encα encBool :=
-  encDhState_started0_polyTime F hf
-
-@[local fun_prop] private theorem dhState_started1_pt {F : DecodablePrimeOrderGroupFamily}
-    {α : Type} {encα : α ↪ List Bool} {f : α → DhState F}
-    (hf : ComputableInPolyTime f encα (encDhState F)) :
-    ComputableInPolyTime (fun x => (f x).started1) encα encBool :=
-  encDhState_started1_polyTime F hf
-
-@[local fun_prop] private theorem dhState_mk_pt {F : DecodablePrimeOrderGroupFamily}
-    {α : Type} {encα : α ↪ List Bool} {fd : α → F.Desc} {fe : α → DhExps}
-    {f0 f1 : α → Bool} (hfd : ComputableInPolyTime fd encα F.encDesc)
-    (hfe : ComputableInPolyTime fe encα encDhExps)
-    (hf0 : ComputableInPolyTime f0 encα encBool)
-    (hf1 : ComputableInPolyTime f1 encα encBool) :
-    ComputableInPolyTime (fun x => (DhState.mk (fd x) (fe x) (f0 x) (f1 x) : DhState F))
-      encα (encDhState F) :=
-  encDhState_mk_polyTime F hfd hfe hf0 hf1
+private lemma isPPT_exec_of_cutProtocol {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+    {party : WordPort (Fin n × In) (Option Out)} {rawNet : WordPort NetQ NetR}
+    {control : WordPort AdvQ AdvR}
+    (hPartyIdx : ComputableInPolyTime (fun w => (party.queryDecoder.decode w).1)
+      encBits (encFinite (Fin n)))
+    {π πCut : Protocol n In Out NetQ NetR}
+    (hP : πCut.IsPPT party rawNet)
+    {A : ExecAdversary n In Out NetQ NetR AdvQ AdvR}
+    (hA : A.IsPPT (WordPort.sum party rawNet) control)
+    (hAcost : AdversaryRequestCostBounded (WordPort.sum party rawNet) control A)
+    (C : Finset (Fin n)) {Z : Environment n In Out AdvQ AdvR}
+    (hZ : Z.IsPPT party control) (hcost : HasPolyRequestCost party control Z)
+    (heq : ∀ κ z, (exec π A C Z κ z).eval = (exec πCut A C Z κ z).eval) :
+    IsPPT encBool (fun κ z => exec π A C Z κ z) := by
+  have hCapA := (hA.liftAdversary (party := party)).replyCapOn_of_cost C Z hcost
+  have hCapP := (hP.corruptRouter hPartyIdx).replyCapOn_of_cost C (absorbAdversary C A Z)
+    (hasPolyRequestCost_absorbAdversary party (WordPort.sum party rawNet) control hAcost C Z hcost)
+  exact (isPPT_exec_of_reachable hPartyIdx hP hA hZ C hCapA hCapP).congr fun κ z =>
+    (heq κ z).symm
 
 @[local fun_prop] private theorem dhExps_get_pt {α : Type} {encα : α ↪ List Bool}
     {f : α → DhExps} {g : α → Fin 2}
@@ -318,22 +453,6 @@ private theorem dhRealCut_preserve (F : DecodablePrimeOrderGroupFamily)
     (hg : ComputableInPolyTime g encα (encFinEnum (Fin 2))) :
     ComputableInPolyTime (fun x => (f x).get (g x)) encα encNat := by
   dsimp only [DhExps.get]
-  realize_ppt
-
-@[local fun_prop] private theorem dhState_started_pt {F : DecodablePrimeOrderGroupFamily}
-    {α : Type} {encα : α ↪ List Bool} {f : α → DhState F} {g : α → Fin 2}
-    (hf : ComputableInPolyTime f encα (encDhState F))
-    (hg : ComputableInPolyTime g encα (encFinEnum (Fin 2))) :
-    ComputableInPolyTime (fun x => (f x).started (g x)) encα encBool := by
-  dsimp only [DhState.started]
-  realize_ppt
-
-@[local fun_prop] private theorem dhState_setStarted_pt {F : DecodablePrimeOrderGroupFamily}
-    {α : Type} {encα : α ↪ List Bool} {f : α → DhState F} {g : α → Fin 2}
-    (hf : ComputableInPolyTime f encα (encDhState F))
-    (hg : ComputableInPolyTime g encα (encFinEnum (Fin 2))) :
-    ComputableInPolyTime (fun x => (f x).setStarted (g x)) encα (encDhState F) := by
-  dsimp only [DhState.setStarted]
   realize_ppt
 
 @[local fun_prop] private theorem duplexState_get_pt {α : Type} {encα : α ↪ List Bool}
@@ -399,18 +518,6 @@ private theorem dhRealCut_preserve (F : DecodablePrimeOrderGroupFamily)
       encα (encSilentOption encBits) := by
   realize_ppt
 
-private theorem optionMapInr_pt {α β γ : Type}
-    {encα : α ↪ List Bool} {encβ : β ↪ List Bool} {encγ : γ ↪ List Bool}
-    {fo : γ → Option β} (hfo : ComputableInPolyTime fo encγ (encSilentOption encβ)) :
-    ComputableInPolyTime (fun x => Sum.inr <$> fo x : γ → Option (α ⊕ β))
-      encγ (encSilentOption (encSum encα encβ)) := by
-  have helim : (fun x => Sum.inr <$> fo x : γ → Option (α ⊕ β)) = fun x =>
-      Option.elim (fo x) none (fun y => some (.inr y)) := by
-    ext x
-    cases fo x <;> rfl
-  rw [helim]
-  realize_ppt
-
 private theorem dhAuthKeyStep_pt (F : DecodablePrimeOrderGroupFamily)
     {α : Type} {encα : α ↪ List Bool}
     {fd : α → F.Desc} {fi : α → Fin 2} {fe : α → ℕ} {fb : α → Bool} {fax : α → DuplexState}
@@ -437,11 +544,17 @@ private theorem dhAuthKeyStep_pt (F : DecodablePrimeOrderGroupFamily)
     ext x
     cases fb x <;> rfl
   have _ := computable_authSlot_read
-  have hout := optionMapInr_pt (encα := F.encDesc) (optionElim_deriveKey_pt hfd hfe
-    (by realize_ppt : ComputableInPolyTime (fun x =>
+  have hread : ComputableInPolyTime (fun x =>
       ((if !(fb x) then (fax x).set (fi x) (((fax x).get (fi x)).submit (fun _ => true)
         (shareWord F (fd x) (fe x))) else fax x).get (1 - fi x)).read)
-      encα (encSilentOption encBits)))
+      encα (encSilentOption encBits) := by
+    realize_ppt
+  have hout : ComputableInPolyTime (fun x => Option.map (Sum.inr (α := F.Desc))
+      (((if !(fb x) then (fax x).set (fi x) (((fax x).get (fi x)).submit (fun _ => true)
+        (shareWord F (fd x) (fe x))) else fax x).get (1 - fi x)).read.elim none
+        (deriveKey F (fd x) (fe x)))) encα (encSilentOption (encSum F.encDesc encBits)) :=
+    (optionElim_deriveKey_pt hfd hfe hread).optionMapWithInput (f := fun _ y => Sum.inr y)
+      (by realize_ppt)
   exact ⟨hout, hax'⟩
 
 @[local fun_prop] private theorem keGroupInput_eq_params_pt (F : DecodablePrimeOrderGroupFamily)
@@ -453,11 +566,73 @@ private theorem dhAuthKeyStep_pt (F : DecodablePrimeOrderGroupFamily)
       (by rintro (_ | _) (_ | _) h <;> cases h <;> rfl)
   exact (ComputableInPolyTime.of_finite (fun k : KeGroupInput => decide (k = .params))).comp hf
 
+/-! ### Single-session closed strict-PPT execution laws (`IsPPT encBool`) -/
+
+section SingleSessionClosedExecPPT
+
+private enc_structure encDhState (F : DecodablePrimeOrderGroupFamily) : DhState F where
+  desc : F.encDesc, exps : encDhExps, started0 : encBool, started1 : encBool
+
+attribute [local fun_prop] encDhState_desc_polyTime encDhState_exps_polyTime
+  encDhState_started0_polyTime encDhState_started1_polyTime encDhState_mk_polyTime
+
+private def dhStateDecoder {F : DecodablePrimeOrderGroupFamily} (descDecoder : Decoder F.encDesc) :
+    Decoder (encDhState F) :=
+  (descDecoder.pair ((Decoder.nat.pair Decoder.nat).pair (Decoder.bool.pair Decoder.bool))).map
+    (fun (desc, ((exp0, exp1), started0, started1)) =>
+      { desc, exps := { exp0, exp1 }, started0, started1 })
+    (fun s => (s.desc, ((s.exps.exp0, s.exps.exp1), s.started0, s.started1)))
+    (fun _ => rfl) (fun _ => rfl)
+
+private def dhRealStep (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
+    (q : (Fin 2 × KeGroupInput) ⊕ DhNetQ) (s : DhState F × DuplexState) :
+    protocolSpec 2 KeGroupInput (F.Desc ⊕ List Bool) DhNetQ (DhNetR F) q ×
+      (DhState F × DuplexState) :=
+  match q with
+  | .inl (i, x) =>
+    if i ∈ C then (none, s)
+    else match x with
+      | .params => (some (.inl s.1.desc), s)
+      | .key => dhRealKeyStep F i s.1 s.2
+  | .inr (.inl ()) => (.inl (some s.1.desc), s)
+  | .inr (.inr a) =>
+    let step := DuplexState.routed (fun _ _ => true) C a s.2
+    (.inr step.1, (s.1, step.2))
+
+@[reducible] private noncomputable def dhRealCut (F : DecodablePrimeOrderGroupFamily)
+    (descCap : ℕ → ℕ) (gen : ℕ → ProbComp F.Desc) :
+    Protocol 2 KeGroupInput (F.Desc ⊕ List Bool) DhNetQ (DhNetR F) := fun κ C =>
+  { State := DhState F × DuplexState
+    init := (dhReal F gen κ C).init
+    handle q s :=
+      if (F.encDesc s.1.desc).length ≤ descCap κ then pure (dhRealStep F C q s)
+      else pure (match q with
+        | .inl _ => (none, s)
+        | .inr (.inl ()) => (.inl none, s)
+        | .inr (.inr (.inl _)) => (.inr (.inl none), s)
+        | .inr (.inr (.inr _)) => (.inr (.inr none), s)) }
+
+@[local fun_prop] private theorem dhState_started_pt {F : DecodablePrimeOrderGroupFamily}
+    {α : Type} {encα : α ↪ List Bool} {f : α → DhState F} {g : α → Fin 2}
+    (hf : ComputableInPolyTime f encα (encDhState F))
+    (hg : ComputableInPolyTime g encα (encFinEnum (Fin 2))) :
+    ComputableInPolyTime (fun x => (f x).started (g x)) encα encBool := by
+  dsimp only [DhState.started]
+  realize_ppt
+
+@[local fun_prop] private theorem dhState_setStarted_pt {F : DecodablePrimeOrderGroupFamily}
+    {α : Type} {encα : α ↪ List Bool} {f : α → DhState F} {g : α → Fin 2}
+    (hf : ComputableInPolyTime f encα (encDhState F))
+    (hg : ComputableInPolyTime g encα (encFinEnum (Fin 2))) :
+    ComputableInPolyTime (fun x => (f x).setStarted (g x)) encα (encDhState F) := by
+  dsimp only [DhState.setStarted]
+  realize_ppt
+
 private theorem dhRealCut_init_isPPT (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (descCap : ℕ → ℕ) (gen : ℕ → ProbComp F.Desc)
     (hgen : IsPPTOn encUnary F.encDesc gen) :
     IsPPTOn (encPPTParam 2) encBits (fun p =>
-      (WordCodec.ofDecoder ((dhStateDecoder descDecoder).pair duplexStateDecoder')).enc <$>
+      (WordCodec.ofDecoder ((dhStateDecoder descDecoder).pair duplexStateDecoder)).enc <$>
         (dhRealCut F descCap gen p.secParam p.corrupted).init) := by
   have _ := hgen
   have _ := F.computableInPolyTime_order
@@ -473,6 +648,66 @@ private theorem dhRealCut_init_isPPT (F : DecodablePrimeOrderGroupFamily)
     simp only [ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map,
       Function.comp_apply, PMF.bind_bind, PMF.pure_bind]
 
+private theorem dhRealCut_party_pres (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) (descCap elemCap : ℕ → ℕ) (gen : ℕ → ProbComp F.Desc)
+    (helemB : ∀ κ d, (F.encDesc d).length ≤ descCap κ →
+      ∀ x : F.Carrier d, (F.encode d x).length ≤ elemCap κ)
+    (p : PPTParam 2) (q : Fin 2 × KeGroupInput) (s : DhState F × DuplexState)
+    (y : Option (F.Desc ⊕ List Bool) × (DhState F × DuplexState))
+    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+      (((dhRealCut F descCap gen p.secParam p.corrupted).handle (.inl q)).run s))) :
+    (encProd (encDhState F) encDuplexState y.2).length ≤
+      (encProd (encDhState F) encDuplexState s).length +
+        (6 * ((keGroupPartyPort F descDecoder).query q).length +
+          (4 * elemCap p.secParam + 24)) := by
+  rcases y with ⟨r, s'⟩
+  dsimp only [dhRealCut, StateT.run, StateT.pure] at hy
+  split_ifs at hy with hds
+  · rcases q with ⟨i, x⟩
+    by_cases hi : i ∈ p.corrupted
+    · simp only [dhRealStep, hi, ↓reduceIte] at hy
+      obtain ⟨_, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hy)
+      exact Nat.le_add_right _ _
+    · rcases x with ⟨⟩ | ⟨⟩ <;> simp only [dhRealStep, hi, ↓reduceIte] at hy <;>
+        obtain ⟨_, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hy)
+      · exact Nat.le_add_right _ _
+      · have hst1 : ((encDhState F) (if !s.1.started i then s.1.setStarted i else s.1)).length =
+            (encDhState F s.1).length := by
+          split_ifs <;> fin_cases i <;>
+            simp [DhState.setStarted, encDhState_apply, encDhStateFields]
+        have hdu1 := length_encDuplexState_submit_le F s.1.desc i (s.1.exps.get i)
+          (elemCap p.secParam) (s.1.started i) s.2 (helemB p.secParam s.1.desc hds
+            ((s.1.exps.get i : ZMod (F.order s.1.desc)) • F.generator s.1.desc))
+        enc_len [dhRealKeyStep]
+  · obtain ⟨_, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hy)
+    exact Nat.le_add_right _ _
+
+private theorem dhRealCut_net_pres (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) (descCap elemCap : ℕ → ℕ) (gen : ℕ → ProbComp F.Desc)
+    (p : PPTParam 2) (q : DhNetQ) (s : DhState F × DuplexState)
+    (y : DhNetR F × (DhState F × DuplexState))
+    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+      (((dhRealCut F descCap gen p.secParam p.corrupted).handle (.inr q)).run s))) :
+    (encProd (encDhState F) encDuplexState y.2).length ≤
+      (encProd (encDhState F) encDuplexState s).length +
+        (6 * ((dhRawNetPort F descDecoder).query q).length + (4 * elemCap p.secParam + 24)) := by
+  rcases y with ⟨r, s'⟩
+  dsimp only [dhRealCut, StateT.run, StateT.pure] at hy
+  split_ifs at hy with hds
+  · rcases q with ⟨⟩ | a <;> simp only [dhRealStep] at hy <;>
+      obtain ⟨_, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hy)
+    · exact Nat.le_add_right _ _
+    · have hro := length_encDuplexState_routed_le
+        (B := ((dhRawNetPort F descDecoder).query (.inr a)).length) p.corrupted a s.2
+        fun i m hm => by
+          rw [hm]
+          enc_len [dhRawNetPort_query, duplexNetPort, duplexPartyPort_query, WordPort.sum,
+            WordPort.party, authInputPort_query, length_encAuthInput_send]
+      enc_len
+  · rcases q with ⟨⟩ | (_ | _) <;>
+      obtain ⟨_, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hy) <;>
+      exact Nat.le_add_right _ _
+
 private theorem dhRealCut_isPPT (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (gen : ℕ → ProbComp F.Desc)
     (hgen : IsPPTOn encUnary F.encDesc gen) {descCap elemCap : ℕ → ℕ}
@@ -483,98 +718,45 @@ private theorem dhRealCut_isPPT (F : DecodablePrimeOrderGroupFamily)
     (dhRealCut F descCap gen).IsPPT (keGroupPartyPort F descDecoder)
       (dhRawNetPort F descDecoder) := by
   let party := keGroupPartyPort F descDecoder
-  let rawNet := dhRawNetPort F descDecoder
+  let αCtx := (PPTParam 2 × (DhState F × DuplexState)) × (Fin 2 × KeGroupInput)
+  let encCtx : αCtx ↪ List Bool :=
+    encProd (encProd (encPPTParam 2) (encProd (encDhState F) encDuplexState)) party.query
   have _ := computable_authSlot_read
   have _ := computable_duplexRouted
-  have hpartyR : party.reply = encSilentOption (encSum F.encDesc encBits) :=
-    DFunLike.ext _ _ fun r => by cases r <;> rfl
-  have hrawR : rawNet.reply = encSum (encSilentOption F.encDesc) (encSum (encSilentOption encBits)
-      (encSilentOption encBits)) := DFunLike.ext _ _ fun r => by cases r <;> rfl
-  refine protocol_isPPT_of_two_channels ((dhStateDecoder descDecoder).pair duplexStateDecoder')
-    (dhRealCut_init_isPPT F descDecoder descCap gen hgen)
-    (fun p w => 4 * elemCap p.secParam + 6 * twoPortReqCap party rawNet w + 24)
-    (by realize_ppt) (dhRealCut_preserve F descDecoder descCap elemCap gen helemB) ?_ ?_
-  · let αCtx := (PPTParam 2 × (DhState F × DuplexState)) × (Fin 2 × KeGroupInput)
-    let encCtx : αCtx ↪ List Bool := encProd (encProd (encPPTParam 2)
-      (encProd (encDhState F) encDuplexState)) party.query
-    refine (IsOraclePPTOn.finite_cases (tagEncoding := encBool)
-        (tag := fun x : αCtx => decide (x.2.2 = .params)) (branch := fun b x =>
-          ProbOracleComp.lowerWith WordInterface.empty x.1.1.replyBound
-            (((dhRealCut F descCap gen x.1.1.secParam x.1.1.corrupted).handle
-              (.inl (x.2.1, cond b .params .key))).run x.1.2))
-        (by realize_ppt) fun b => by
-          rw [hpartyR]
-          cases b
-          · have hk := dhAuthKeyStep_pt F (encα := encCtx) (fd := fun x : αCtx => x.1.2.1.desc)
-              (fi := fun x : αCtx => x.2.1) (fe := fun x : αCtx => x.1.2.1.exps.get x.2.1)
-              (fb := fun x : αCtx => x.1.2.1.started x.2.1) (fax := fun x : αCtx => x.1.2.2)
-              (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-            have _ := hk.1
-            have _ := hk.2
-            simp only [dhRealStep, dhRealKeyStep, StateT.run, Bool.cond_false,
-              ProbOracleComp.lowerWith_ite, ProbOracleComp.lowerWith_pure]
-            realize_ppt
-          · simp only [dhRealStep, StateT.run, Bool.cond_true,
-              ProbOracleComp.lowerWith_ite, ProbOracleComp.lowerWith_pure]
-            realize_ppt).congr
-      fun ⟨_, _, k⟩ _ _ _ => congrArg (fun m => ProbOracleComp.runWith _ m _) (by cases k <;> rfl)
-  · refine (by
-      rw [hrawR]
-      realize_ppt : ComputableInPolyTime (fun x : (PPTParam 2 × (DhState F × DuplexState)) ×
-          DhNetQ => if (F.encDesc x.1.2.1.desc).length ≤ descCap x.1.1.secParam then
-          Sum.elim (fun _ => (.inl (some x.1.2.1.desc), x.1.2)) (fun a =>
-            ((fun st => (.inr st.1, (x.1.2.1, st.2))) (DuplexState.routed (fun _ _ => true)
-              x.1.1.corrupted a x.1.2.2))) x.2
-        else Sum.elim (fun _ => (.inl none, x.1.2)) (Sum.elim (fun _ => (.inr (.inl none), x.1.2))
-          (fun _ => (.inr (.inr none), x.1.2))) x.2) (encProd (encProd (encPPTParam 2)
-        (encProd (encDhState F) encDuplexState)) rawNet.query) (encProd rawNet.reply (encProd
-        (encDhState F) encDuplexState))).isOraclePPTOn.congr fun x _ _ _ =>
-      congrArg (fun m => ProbOracleComp.runWith _ m _) (by
-        dsimp only [dhRealCut, dhRealStep, StateT.run, StateT.pure]
-        rcases x.2 with ⟨⟩ | (_ | _) <;> split_ifs <;> simp [ProbOracleComp.lowerWith_pure])
-
-private theorem dhRealCut_step_kernel (F : DecodablePrimeOrderGroupFamily)
-    (descCap : ℕ → ℕ) (gen : ℕ → ProbComp F.Desc) (C : Finset (Fin 2)) (κ : ℕ)
-    (s1 : DhState F) (s2 : DuplexState) (hds : (F.encDesc s1.desc).length ≤ descCap κ)
-    (q : (Fin 2 × KeGroupInput) ⊕ RoutedNetQ 2 KeGroupInput DhNetQ) :
-    Machine.closeEval (((dhRealMachine F gen κ C).handle q).run (s1, s2)) =
-      Machine.closeEval (((corruptRouter C (dhRealCut F descCap gen κ C)).handle q).run
-        (s1, s2)) := by
-  dsimp only [dhRealMachine]
-  rcases q with ⟨i, x⟩ | (⟨i, x⟩ | (⟨⟨⟩⟩ | a))
-  · have hL := closeEval_corruptRouter_inl C (dhReal F gen κ C) i x (s1, s2)
-    have hR := closeEval_corruptRouter_inl C (dhRealCut F descCap gen κ C) i x (s1, s2)
-    by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte] at hL hR
-      exact hL.trans hR.symm
-    · simp only [hi, ↓reduceIte] at hR
-      rw [hR]
+  obtain ⟨_, _⟩ := dhAuthKeyStep_pt F (encα := encCtx) (fd := fun x : αCtx => x.1.2.1.desc)
+    (fi := fun x : αCtx => x.2.1) (fe := fun x : αCtx => x.1.2.1.exps.get x.2.1)
+    (fb := fun x : αCtx => x.1.2.1.started x.2.1) (fax := fun x : αCtx => x.1.2.2)
+    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+  refine dhCut_isPPT ((dhStateDecoder descDecoder).pair duplexStateDecoder)
+    (encSub1 := duplexPartyPort.query) (encSub2 := duplexBackdoorPort.query)
+    (keGroupInputPort F descDecoder) (DFunLike.ext _ _ fun r => by cases r <;> rfl)
+    (DFunLike.ext _ _ fun q => by rcases q with ⟨⟩ | (_ | _) <;> rfl)
+    (DFunLike.ext _ _ fun r => by cases r <;> rfl)
+    (dhRealCut_init_isPPT F descDecoder descCap gen hgen) 6 (fun p => 4 * elemCap p.secParam + 24)
+    (by realize_ppt) (dhRealCut_party_pres F descDecoder descCap elemCap gen helemB)
+    (dhRealCut_net_pres F descDecoder descCap elemCap gen) (fun k => decide (k = .params))
+    (by realize_ppt) (fun p s => decide ((F.encDesc s.1.desc).length ≤ descCap p.secParam))
+    (by realize_ppt) (fun s => s.1.desc) (by fun_prop)
+    (fun ⟨⟨p, s⟩, ⟨i, k⟩⟩ hx => by
+      cases k <;> simp at hx
+      by_cases h : (F.encDesc s.1.desc).length ≤ descCap p.secParam <;>
+        by_cases hi : i ∈ p.corrupted <;> simp [dhRealStep, StateT.run, h, hi])
+    (fun x => if decide ((F.encDesc x.1.2.1.desc).length ≤ descCap x.1.1.secParam) then
+      if x.2.1 ∈ x.1.1.corrupted then pure (none, x.1.2)
+      else pure (dhRealKeyStep F x.2.1 x.1.2.1 x.1.2.2) else pure (none, x.1.2))
+    (fun ⟨⟨p, s⟩, ⟨i, k⟩⟩ hx => by
+      cases k <;> simp at hx
+      by_cases h : (F.encDesc s.1.desc).length ≤ descCap p.secParam <;>
+        by_cases hi : i ∈ p.corrupted <;> simp [dhRealStep, StateT.run, h, hi])
+    (by
+      simp only [dhRealKeyStep, ProbOracleComp.lowerWith_ite, ProbOracleComp.lowerWith_pure]
+      realize_ppt)
+    (fun p s a =>
+      let st := DuplexState.routed (fun _ _ => true) p.corrupted a s.2
+      (st.1, (s.1, st.2))) (by realize_ppt)
+    (fun x => by
       dsimp only [dhRealCut, dhRealStep, StateT.run, StateT.pure]
-      simp only [hds, hi, ↓reduceIte, Machine.closeEval_pure]
-      cases x
-      · exact (congrArg Machine.closeEval (dhRealMachine_handle_params F gen κ C hi s1 s2)).trans
-          (Machine.closeEval_pure _)
-      · exact (congrArg Machine.closeEval (dhRealMachine_handle_key F gen κ C hi s1 s2)).trans
-          (Machine.closeEval_pure _)
-  · refine ((congrArg Machine.closeEval (dhRealMachine_handle_inr_inl F gen κ C i x s1 s2)).trans
-      (Machine.closeEval_pure _)).trans (Eq.symm ?_)
-    by_cases hi : i ∈ C
-    · rw [closeEval_corruptRouter_inr_inl_mem C (dhRealCut F descCap gen κ C) hi]
-      dsimp only [dhRealCut, dhRealStep, StateT.run, StateT.pure]
-      simp only [hds, hi, ↓reduceIte, Machine.closeEval_pure, PMF.map, Function.comp_def,
-        PMF.pure_bind]
-      rfl
-    · exact closeEval_corruptRouter_inr_inl_notMem C (dhRealCut F descCap gen κ C) hi _ _
-  · rw [closeEval_corruptRouter_inr_inr C (dhRealCut F descCap gen κ C) (.inl ())]
-    dsimp only [dhRealCut, dhRealStep, StateT.run, StateT.pure]
-    simp only [hds, ↓reduceIte, Machine.closeEval_pure, PMF.map, Function.comp_def, PMF.pure_bind]
-    exact (congrArg Machine.closeEval (dhRealMachine_handle_net_params F gen κ C s1 s2)).trans
-      (Machine.closeEval_pure _)
-  · rw [closeEval_corruptRouter_inr_inr C (dhRealCut F descCap gen κ C) (.inr a)]
-    dsimp only [dhRealCut, dhRealStep, StateT.run, StateT.pure]
-    simp only [hds, ↓reduceIte, Machine.closeEval_pure, PMF.map, Function.comp_def, PMF.pure_bind]
-    exact (congrArg Machine.closeEval (dhRealMachine_handle_net_duplex F gen κ C a s1 s2)).trans
-      (Machine.closeEval_pure _)
+      rcases x.2 with ⟨⟩ | (_ | _) <;> simp)
 
 private theorem eval_exec_dhReal_eq_cut (F : DecodablePrimeOrderGroupFamily)
     (descCap : ℕ → ℕ) (gen : ℕ → ProbComp F.Desc)
@@ -584,54 +766,44 @@ private theorem eval_exec_dhReal_eq_cut (F : DecodablePrimeOrderGroupFamily)
     (C : Finset (Fin 2)) (Z : Environment 2 KeGroupInput (F.Desc ⊕ List Bool) AdvQ AdvR)
     (κ : ℕ) (z : List Bool) :
     (exec (dhReal F gen) A C Z κ z).eval = (exec (dhRealCut F descCap gen) A C Z κ z).eval := by
-  rw [exec_eq_exec_dummy (dhReal F gen), exec_eq_exec_dummy (dhRealCut F descCap gen),
-    exec_dummyAdversary, exec_dummyAdversary]
-  refine Machine.eval_run_eq_of_kernel (dhRealMachine F gen κ C)
-    (corruptRouter C (dhRealCut F descCap gen κ C))
-    (fun s => (F.encDesc s.1.desc).length ≤ descCap κ)
-    PMF.pure (fun q s hds => ?_) (fun q s hds ⟨r', s'⟩ hy => ?_) ?_ (fun s hs => ?_)
-    (absorbAdversary C A Z κ z)
-  · refine (PMF.pure_bind _ _).trans ((dhRealCut_step_kernel F descCap gen C κ s.1 s.2 hds
-      q).trans ?_)
-    exact (PMF.bind_pure _).symm.trans (congrArg (PMF.bind _) (funext fun y =>
-      (PMF.pure_bind y.2 (fun x => PMF.pure (y.1, x))).symm))
-  · change (r', s') ∈ (Machine.closeEval (((corruptRouter C
-      (dhRealCut F descCap gen κ C)).handle q).run s)).support at hy
-    change DhState F × DuplexState at s s'
-    rcases q with ⟨i, x⟩ | (⟨i, x⟩ | q')
-    · rw [closeEval_corruptRouter_inl C (dhRealCut F descCap gen κ C)] at hy
-      split_ifs at hy with hi
-      · exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hy)).2 ▸ hds
-      · dsimp only [dhRealCut, dhRealStep, StateT.run, StateT.pure] at hy
-        simp only [hds, ↓reduceIte, hi, Machine.closeEval_pure] at hy
-        have heq := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hy)
-        cases x
-        · exact heq.2 ▸ hds
-        · have hkeyd : (dhRealKeyStep F i s.1 s.2).2.1.desc = s.1.desc := by
-            dsimp only [dhRealKeyStep, DhState.setStarted]
-            split_ifs <;> rfl
-          exact heq.2 ▸ hkeyd.symm ▸ hds
-    · by_cases hi : i ∈ C
-      · rw [closeEval_corruptRouter_inr_inl_mem C (dhRealCut F descCap gen κ C) hi] at hy
-        dsimp only [dhRealCut, dhRealStep, StateT.run, StateT.pure] at hy
-        simp only [hds, hi, ↓reduceIte, Machine.closeEval_pure, PMF.map, Function.comp_def,
-          PMF.pure_bind] at hy
-        exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hy)).2 ▸ hds
-      · rw [closeEval_corruptRouter_inr_inl_notMem C (dhRealCut F descCap gen κ C) hi] at hy
-        exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hy)).2 ▸ hds
-    · rcases q' with ⟨⟨⟩⟩ | a <;>
-        rw [closeEval_corruptRouter_inr_inr C (dhRealCut F descCap gen κ C)] at hy <;>
-        dsimp only [dhRealCut, dhRealStep, StateT.run, StateT.pure] at hy <;>
-        simp only [hds, ↓reduceIte, Machine.closeEval_pure, PMF.map, Function.comp_def,
-          PMF.pure_bind] at hy <;>
-        exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hy)).2 ▸ hds
-  · dsimp only [dhRealMachine, corruptRouter, dhRealCut]
-    exact (PMF.bind_pure _).symm
+  refine (eval_exec_eq_of_proj (π₁ := dhRealCut F descCap gen) (π₂ := dhReal F gen)
+    A C Z κ z (fun s => (F.encDesc s.1.desc).length ≤ descCap κ) id (PMF.map_id _)
+    (fun s hs => ?_) (fun q s hds => ?_) (fun q s hds y hy => ?_)).symm
   · simp only [corruptRouter, dhRealCut, dhReal, compose, hybridWrap, dhProtocol, fauthDuplex,
       IdealFunctionality.toProtocol, Machine.comp, StateT.run, ProbComp.eval_bind,
       ProbComp.eval_pure, bind_assoc, pure_bind] at hs
     supp_cases hs with ⟨d, hd, _, -, _, -, rfl⟩
     exact hgenB κ d hd
+  · dsimp only [dhRealCut, StateT.run]
+    simp only [hds, ↓reduceIte]
+    refine closeEval_pure_map_eq id ?_
+    rcases q with ⟨i, x⟩ | (⟨⟨⟩⟩ | a)
+    · by_cases hi : i ∈ C
+      · simp only [hi, ↓reduceIte]
+        exact closeEval_handle_inl_of_router_mem C (dhReal F gen κ C) hi x s s
+          (dhRealMachine_handle_inr_inl F gen κ C i x s.1 s.2)
+      · rw [← corruptRouter_handle_inl_of_notMem C (dhReal F gen κ C) hi]
+        cases x
+        · simp only [hi, ↓reduceIte]
+          exact closeEval_eq_pure (dhRealMachine_handle_params F gen κ C hi s.1 s.2)
+        · simp only [hi, ↓reduceIte]
+          exact closeEval_eq_pure (dhRealMachine_handle_key F gen κ C hi s.1 s.2)
+    · exact closeEval_handle_inr_of_router C (dhReal F gen κ C) (.inl ()) s s
+        (closeEval_eq_pure (dhRealMachine_handle_net_params F gen κ C s.1 s.2))
+    · exact closeEval_handle_inr_of_router C (dhReal F gen κ C) (.inr a) s _
+        (closeEval_eq_pure (dhRealMachine_handle_net_duplex F gen κ C a s.1 s.2))
+  · dsimp only [dhRealCut, StateT.run, StateT.pure] at hy
+    simp only [hds, ↓reduceIte, Machine.closeEval_pure, PMF.mem_support_pure_iff] at hy
+    subst hy
+    rcases q with ⟨i, x⟩ | (⟨⟨⟩⟩ | a)
+    · by_cases hi : i ∈ C
+      · simpa [dhRealStep, hi] using hds
+      · cases x
+        · simpa [dhRealStep, hi] using hds
+        · dsimp only [dhRealStep, hi, ↓reduceIte, dhRealKeyStep, DhState.setStarted]
+          split_ifs <;> exact hds
+    · exact hds
+    · exact hds
 
 /-- Under `hgen`, `A.IsPPT`, `AdversaryRequestCostBounded A`, `Z.IsPPT`, and
 `HasPolyRequestCost Z`, one uniform closed strict-PPT machine realizes the output law of
@@ -650,17 +822,9 @@ theorem isPPT_real_exec_dh_execCut (F : DecodablePrimeOrderGroupFamily)
     IsPPT encBool (fun κ z => exec (dhReal F gen) A C Z κ z) := by
   obtain ⟨descCap, elemCap, _, hdesc, helem, _, hgenB, helemB, _⟩ :=
     exists_genBounds_of_isPPTOn F hgen
-  have hP := dhRealCut_isPPT F descDecoder gen hgen hdesc helem helemB
-  have hCapA := (hA.liftAdversary (party := keGroupPartyPort F descDecoder)).replyCapOn_of_cost C Z
-    hcost
-  have hCapP := hP.corruptRouter
-    (WordPort.computable_partyIndex (keGroupInputPort F descDecoder)) |>.replyCapOn_of_cost C
-    (absorbAdversary C A Z)
-    (hasPolyRequestCost_absorbAdversary (keGroupPartyPort F descDecoder)
-      (dhRealNetPort F descDecoder) control hAcost C Z hcost)
-  exact (isPPT_exec_of_reachable (WordPort.computable_partyIndex (keGroupInputPort F descDecoder))
-    hP hA hZ C hCapA hCapP).congr fun κ z =>
-      (eval_exec_dhReal_eq_cut F descCap gen hgenB A C Z κ z).symm
+  exact isPPT_exec_of_cutProtocol (WordPort.computable_partyIndex (keGroupInputPort F descDecoder))
+    (dhRealCut_isPPT F descDecoder gen hgen hdesc helem helemB) hA hAcost C hZ hcost
+    (eval_exec_dhReal_eq_cut F descCap gen hgenB A C Z)
 
 /-- For every nonempty corruption set `C.Nonempty`, the output law of untruncated ideal execution
 `exec (fkeGroup F gen).toProtocol (compSim (dhSim F) A) C Z` is realized by one uniform closed
@@ -680,6 +844,12 @@ theorem isPPT_ideal_exec_dh_corrupt_execCut (F : DecodablePrimeOrderGroupFamily)
   (isPPT_real_exec_dh_execCut F descDecoder gen hgen control hA hAcost C hZ hcost).congr
     fun κ z => eval_exec_dh_eq_of_nonempty F gen A hC Z κ z
 
+end SingleSessionClosedExecPPT
+
+/-! ### Multi-session closed strict-PPT execution laws (`IsPPT encBool`) -/
+
+section MultiSessionClosedExecPPT
+
 private enc_structure encDhSessionState : DhSessionState where
   exps : (encSilentOption encDhExps), started0 : encBool, started1 : encBool
 
@@ -697,6 +867,10 @@ private def dhSessionStateDecoder : Decoder encDhSessionState :=
 private enc_structure encDhMultiState (F : DecodablePrimeOrderGroupFamily)
     (SID : Type) (encSID : SID ↪ List Bool) : DhMultiState F SID where
   secParam : encNat, desc : F.encDesc, sessions : (encAssocList encSID encDhSessionState)
+
+attribute [local fun_prop] encDhMultiState_secParam_polyTime encDhMultiState_desc_polyTime
+  encDhMultiState_sessions_polyTime encDhMultiState_mk_polyTime
+  computable_assocGet computable_assocSet
 
 private def dhMultiStateDecoder {F : DecodablePrimeOrderGroupFamily}
     (descDecoder : Decoder F.encDesc) {SID : Type} {encSID : SID ↪ List Bool}
@@ -768,221 +942,117 @@ private noncomputable def dhMultiRealAssocCutHandle (F : DecodablePrimeOrderGrou
     init := dhMultiRealAssocCutInit F gen SID κ C
     handle := dhMultiRealAssocCutHandle F descCap SID κ C }
 
-attribute [local fun_prop] computable_assocGet computable_assocSet
-
 private theorem length_encDuplexState_default (κ : ℕ) :
     (encDuplexState { secParam := κ }).length ≤ 2 * κ + 12 := by
   have := length_encNat_le_self κ
   enc_len [encDuplexState_apply, encDuplexStateFields, encAuthSlot_apply, encAuthSlotFields]
 
-private theorem dhMultiAssocCut_key_preserve (F : DecodablePrimeOrderGroupFamily)
+private theorem dhMultiRealAssocCut_party_pres (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) {SID : Type} [DecidableEq SID] {encSID : SID ↪ List Bool}
-    (sidDecoder : Decoder encSID) (ordCap elemCap : ℕ → ℕ) (p : PPTParam 2) (w : List Bool)
-    (s : DhMultiState F SID × List (SID × DuplexState)) (i : Fin 2) (sid0 : SID) (e : DhExps)
-    (hord0 : (encNat e.exp0).length ≤ ordCap p.secParam)
-    (hord1 : (encNat e.exp1).length ≤ ordCap p.secParam)
-    (helem : (F.encode s.1.desc ((e.get i : ZMod (F.order s.1.desc)) • F.generator s.1.desc)).length
-      ≤ elemCap p.secParam)
-    (hsid : (encSID sid0).length ≤ twoPortReqCap
-      (keGroupMultiPartyPort F descDecoder sidDecoder)
-      (dhMultiRawNetPort F descDecoder sidDecoder) w) :
-    let sess0 := (assocGet s.1.sessions sid0).getD {}
-    let st0 := (assocGet s.2 sid0).getD { secParam := p.secParam }
-    let step := dhMultiRealKeyStep F s.1.desc i e sess0 st0
-    (encProd (encDhMultiState F SID encSID) (encList (encProd encSID encDuplexState))
-      ({ s.1 with sessions := assocSet s.1.sessions sid0 step.2.1 },
-        assocSet s.2 sid0 step.2.2)).length ≤
-      (encProd (encDhMultiState F SID encSID) (encList (encProd encSID encDuplexState)) s).length +
-        (32 * twoPortReqCap (keGroupMultiPartyPort F descDecoder sidDecoder)
-          (dhMultiRawNetPort F descDecoder sidDecoder) w +
-          24 * ordCap p.secParam + 16 * elemCap p.secParam + 16 * p.secParam + 168) := by
-  intro sess0 st0 step
-  have hsessLen (v : DhSessionState) : (encDhSessionState step.2.1).length ≤
-      (encDhSessionState v).length + (6 * ordCap p.secParam + 8) := by
-    dsimp only [step, dhMultiRealKeyStep, DhSessionState.started, DhSessionState.setStarted]
-    fin_cases i <;> dsimp only <;> split_ifs <;> rcases hve : v.exps with _ | _ <;>
-      enc_len [encDhSessionState_apply, encDhSessionStateFields, encSilentOption_some,
-        encSilentOption_none, encDhExps_apply, encDhExpsFields, encBool_apply]
-  have htbl1 := length_encList_assocSet_le encSID encDhSessionState s.1.sessions sid0
-    {} step.2.1 (6 * ordCap p.secParam + 8) (fun _ => hsessLen _) (fun v _ => hsessLen v)
-  have hstLen := length_encDuplexState_submit_le F s.1.desc i (e.get i) (elemCap p.secParam)
-    (sess0.started i) st0 helem
-  have htbl2 := length_encList_assocSet_le encSID encDuplexState s.2 sid0
-    { secParam := p.secParam } step.2.2 (4 * elemCap p.secParam + 8)
-    (fun hg => by simpa [step, st0, dhMultiRealKeyStep, hg] using hstLen)
-    (fun _ hg => by simpa [step, st0, dhMultiRealKeyStep, hg] using hstLen)
-  have hk0 : (encDhSessionState ({} : DhSessionState)).length ≤ 8 := by
-    enc_len [encDhSessionState_apply, encDhSessionStateFields, encSilentOption_none, encBool_apply]
-  have hve2 := length_encDuplexState_default p.secParam
-  dsimp only [encAssocList] at htbl1 htbl2
-  enc_len [encDhMultiState_apply, encDhMultiStateFields, encAssocList]
-
-private theorem dhMultiAssocCut_net_preserve (F : DecodablePrimeOrderGroupFamily)
-    (descDecoder : Decoder F.encDesc) {SID : Type} [DecidableEq SID] {encSID : SID ↪ List Bool}
-    (sidDecoder : Decoder encSID) (ordCap elemCap : ℕ → ℕ) (p : PPTParam 2) (w : List Bool)
-    (s : DhMultiState F SID × List (SID × DuplexState))
-    (a : RoutedNetQ 2 (SubSessionInput SID AuthInput) (SubSessionBackdoor SID DuplexBackdoor))
-    (hw : ((dhMultiRealNetPort F descDecoder sidDecoder).query (.inr (.inr a))).length ≤
-      twoPortReqCap (keGroupMultiPartyPort F descDecoder sidDecoder)
-        (dhMultiRawNetPort F descDecoder sidDecoder) w) :
-    (encProd (encDhMultiState F SID encSID) (encList (encProd encSID encDuplexState))
-      (s.1, (dhMultiDuplexAssocOut p.secParam p.corrupted a s.2).2)).length ≤
-      (encProd (encDhMultiState F SID encSID) (encList (encProd encSID encDuplexState)) s).length +
-        (32 * twoPortReqCap (keGroupMultiPartyPort F descDecoder sidDecoder)
-          (dhMultiRawNetPort F descDecoder sidDecoder) w +
-          24 * ordCap p.secParam + 16 * elemCap p.secParam + 16 * p.secParam + 168) := by
-  let cap := twoPortReqCap (keGroupMultiPartyPort F descDecoder sidDecoder)
-    (dhMultiRawNetPort F descDecoder sidDecoder) w
-  have hle := length_routed_send_and_sid_le F descDecoder sidDecoder a
-  let st0 := (assocGet s.2 (routedNetSID a)).getD { secParam := p.secParam }
-  have hstLen := length_encDuplexState_routed_le p.corrupted (routedNetToSingle a) st0
-    fun _ _ h => (h ▸ hle.2).trans hw
-  have htbl2 := length_encList_assocSet_le encSID encDuplexState s.2 (routedNetSID a)
-    { secParam := p.secParam } (DuplexState.routed (fun _ _ => true) p.corrupted
-      (routedNetToSingle a) st0).2 (6 * cap + 6)
-    (fun hg => by simpa [st0, hg] using hstLen) (fun _ hg => by simpa [st0, hg] using hstLen)
-  have hsid : (encSID (routedNetSID a)).length ≤ cap := hle.1.trans hw
-  have hve2 := length_encDuplexState_default p.secParam
-  dsimp only [st0, dhMultiDuplexAssocOut, encAssocList] at htbl2 ⊢
-  rcases a with ⟨i, _⟩ | _
-  · by_cases hi : i ∈ p.corrupted <;> simp only [hi, ↓reduceIte] <;>
-      enc_len [encDhMultiState_apply, encDhMultiStateFields, encAssocList]
-  · enc_len [encDhMultiState_apply, encDhMultiStateFields, encAssocList]
-
-private theorem dhMultiRealAssocCut_preserve (F : DecodablePrimeOrderGroupFamily)
-    (descDecoder : Decoder F.encDesc) {SID : Type} [DecidableEq SID] {encSID : SID ↪ List Bool}
-    (sidDecoder : Decoder encSID) (descCap elemCap ordCap : ℕ → ℕ) (gen : ℕ → ProbComp F.Desc)
+    (sidDecoder : Decoder encSID) (descCap elemCap ordCap : ℕ → ℕ) (p : PPTParam 2)
     (helemB : ∀ κ d, (F.encDesc d).length ≤ descCap κ →
       ∀ x : F.Carrier d, (F.encode d x).length ≤ elemCap κ)
     (hordB : ∀ κ d, (F.encDesc d).length ≤ descCap κ → (encNat (F.order d)).length ≤ ordCap κ)
-    (p : PPTParam 2)
-    (req : (WordInterface.protocol (keGroupMultiPartyPort F descDecoder sidDecoder)
-      (dhMultiRawNetPort F descDecoder sidDecoder)).Channel × List Bool)
-    (s : DhMultiState F SID × List (SID × DuplexState)) (res : List Bool × List Bool)
-    (hres : res ∈ OracleComp.support (wordHandle
-      (fun κ C =>
-        { State := DhMultiState F SID × List (SID × DuplexState)
-          init := dhMultiRealAssocCutInit F gen SID κ C
-          handle := dhMultiRealAssocCutHandle F descCap SID κ C })
-      WordInterface.empty
-      (WordInterface.protocol (keGroupMultiPartyPort F descDecoder sidDecoder)
-        (dhMultiRawNetPort F descDecoder sidDecoder))
-      (fun _ _ => WordCodec.ofDecoder ((dhMultiStateDecoder descDecoder sidDecoder).pair
-        (Decoder.list (sidDecoder.pair duplexStateDecoder'))))
-      p req ((encProd (encDhMultiState F SID encSID)
-        (encList (encProd encSID encDuplexState))) s))) :
-    res.2.length ≤
+    (q : Fin 2 × SubSessionInput SID KeGroupInput)
+    (s : DhMultiState F SID × List (SID × DuplexState))
+    (y : Option (F.Desc ⊕ List Bool) × (DhMultiState F SID × List (SID × DuplexState)))
+    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+      ((dhMultiRealAssocCutHandle F descCap SID p.secParam p.corrupted (.inl q)).run s))) :
+    (encProd (encDhMultiState F SID encSID) (encList (encProd encSID encDuplexState)) y.2).length ≤
       (encProd (encDhMultiState F SID encSID) (encList (encProd encSID encDuplexState)) s).length +
-        (32 * twoPortReqCap (keGroupMultiPartyPort F descDecoder sidDecoder)
-          (dhMultiRawNetPort F descDecoder sidDecoder) req.2 +
-          24 * ordCap p.secParam + 16 * elemCap p.secParam + 16 * p.secParam + 168) := by
-  dsimp only [wordHandle, WordCodec.ofDecoder] at hres
-  rw [((dhMultiStateDecoder descDecoder sidDecoder).pair
-    (Decoder.list (sidDecoder.pair duplexStateDecoder'))).decode_enc s] at hres
-  obtain ⟨⟨r, s'⟩, hrs, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
-  rcases req with ⟨⟨⟨⟩⟩ | ⟨⟨⟩⟩, w⟩ <;> dsimp only [WordInterface.protocol, WordInterface.sum,
-    WordInterface.net, WordInterface.decodeQuery] at hrs
-  · generalize hdec0 : (keGroupMultiPartyPort F descDecoder sidDecoder).queryDecoder.decode w = q0
-      at hrs
-    dsimp only [dhMultiRealAssocCutHandle, StateT.run, StateT.bind, StateT.pure] at hrs
-    rcases q0 with ⟨i, inp⟩
-    by_cases hguard : (s.1.secParam == p.secParam &&
-        (F.encDesc s.1.desc).length ≤ descCap p.secParam) = true <;>
-      simp only [hguard, ↓reduceIte] at hrs
-    · by_cases hi : i ∈ p.corrupted <;> simp only [hi, ↓reduceIte] at hrs
-      · obtain ⟨_, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hrs)
-        exact Nat.le_add_right _ _
-      · cases hinp : inp.input <;> simp only [hinp] at hrs
-        · obtain ⟨_, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hrs)
-          exact Nat.le_add_right _ _
-        · simp only [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure] at hrs
-          supp_cases hrs with ⟨e, he, heq⟩
-          obtain ⟨_, rfl⟩ := Prod.mk.inj heq
-          have hds' := of_decide_eq_true (Bool.and_eq_true_iff.mp hguard).2
-          have hlt := mem_support_dhResolveExps
-            (ProbOracleComp.support_sample _ ▸ ProbOracleComp.support_lowerWith_subset _ _ _ he)
-          have hsidw : (encSID inp.ssid).length ≤ twoPortReqCap
-              (keGroupMultiPartyPort F descDecoder sidDecoder)
-              (dhMultiRawNetPort F descDecoder sidDecoder) w := by
-            rw [twoPortReqCap, hdec0]
-            enc_len [keGroupMultiPartyPort, WordPort.party, keGroupMultiInputPort,
-              subSessionInputPort, encSubSessionInput_apply, encSubSessionInputFields]
-          exact dhMultiAssocCut_key_preserve F descDecoder sidDecoder ordCap elemCap p w s i
-            inp.ssid e ((length_encNat_mono hlt.1.le).trans (hordB _ _ hds'))
-            ((length_encNat_mono hlt.2.le).trans (hordB _ _ hds')) (helemB _ _ hds' _) hsidw
-    · obtain ⟨_, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hrs)
+        (32 * ((keGroupMultiPartyPort F descDecoder sidDecoder).query q).length +
+          (24 * ordCap p.secParam + 16 * elemCap p.secParam + 16 * p.secParam + 168)) := by
+  rcases q with ⟨i, inp⟩
+  rcases y with ⟨r, s'⟩
+  dsimp only [dhMultiRealAssocCutHandle, StateT.run, StateT.pure] at hy
+  by_cases hguard : (s.1.secParam == p.secParam &&
+      (F.encDesc s.1.desc).length ≤ descCap p.secParam) = true <;>
+    simp only [hguard, ↓reduceIte] at hy
+  · by_cases hi : i ∈ p.corrupted <;> simp only [hi, ↓reduceIte] at hy
+    · obtain ⟨_, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hy)
       exact Nat.le_add_right _ _
-  · generalize hdec : (dhMultiRawNetPort F descDecoder sidDecoder).queryDecoder.decode w = q1
-      at hrs
-    dsimp only [dhMultiRealAssocCutHandle, StateT.run, StateT.bind, StateT.pure, Pure.pure] at hrs
-    by_cases hguard : (s.1.secParam == p.secParam &&
-        (F.encDesc s.1.desc).length ≤ descCap p.secParam) = true <;>
-      simp only [hguard, ↓reduceIte] at hrs
-    · rcases q1 with ⟨⟩ | a <;>
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hrs)
-      · exact Nat.le_add_right _ _
-      · refine dhMultiAssocCut_net_preserve F descDecoder sidDecoder ordCap elemCap p w s a ?_
-        rw [twoPortReqCap, hdec]
-        enc_len [dhMultiRealNetPort, WordPort.sum]
-    · rcases q1 with ⟨⟩ | (_ | _) <;>
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hrs) <;>
+    · cases hinp : inp.input <;> simp only [hinp] at hy
+      · obtain ⟨_, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hy)
         exact Nat.le_add_right _ _
+      · simp only [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure] at hy
+        supp_cases hy with ⟨e, he, heq⟩
+        obtain ⟨_, rfl⟩ := Prod.mk.inj heq
+        have hds' := of_decide_eq_true (Bool.and_eq_true_iff.mp hguard).2
+        have hlt := mem_support_dhResolveExps
+          (ProbOracleComp.support_sample _ ▸ ProbOracleComp.support_lowerWith_subset _ _ _ he)
+        have hord0 := (length_encNat_mono hlt.1.le).trans (hordB _ _ hds')
+        have hord1 := (length_encNat_mono hlt.2.le).trans (hordB _ _ hds')
+        let sess0 := (assocGet s.1.sessions inp.ssid).getD {}
+        let st0 := (assocGet s.2 inp.ssid).getD { secParam := p.secParam }
+        let step := dhMultiRealKeyStep F s.1.desc i e sess0 st0
+        have hsessLen (v : DhSessionState) : (encDhSessionState step.2.1).length ≤
+            (encDhSessionState v).length + (6 * ordCap p.secParam + 8) := by
+          dsimp only [step, dhMultiRealKeyStep, DhSessionState.started, DhSessionState.setStarted]
+          fin_cases i <;> dsimp only <;> split_ifs <;> rcases hve : v.exps with _ | _ <;>
+            enc_len [encDhSessionState_apply, encDhSessionStateFields, encSilentOption_some,
+              encSilentOption_none, encDhExps_apply, encDhExpsFields, encBool_apply]
+        have htbl1 := length_encList_assocSet_le encSID encDhSessionState s.1.sessions inp.ssid
+          {} step.2.1 (6 * ordCap p.secParam + 8) (fun _ => hsessLen _) (fun v _ => hsessLen v)
+        have hstLen := length_encDuplexState_submit_le F s.1.desc i (e.get i) (elemCap p.secParam)
+          (sess0.started i) st0 (helemB _ _ hds' _)
+        have htbl2 := length_encList_assocSet_le encSID encDuplexState s.2 inp.ssid
+          { secParam := p.secParam } step.2.2 (4 * elemCap p.secParam + 8)
+          (fun hg => by simpa [step, st0, dhMultiRealKeyStep, hg] using hstLen)
+          (fun _ hg => by simpa [step, st0, dhMultiRealKeyStep, hg] using hstLen)
+        have hk0 : (encDhSessionState ({} : DhSessionState)).length ≤ 8 := by
+          enc_len [encDhSessionState_apply, encDhSessionStateFields, encSilentOption_none,
+            encBool_apply]
+        have hsid : (encSID inp.ssid).length ≤
+            ((keGroupMultiPartyPort F descDecoder sidDecoder).query (i, inp)).length := by
+          enc_len [keGroupMultiPartyPort, WordPort.party, keGroupMultiInputPort,
+            subSessionInputPort, encSubSessionInput_apply, encSubSessionInputFields]
+        have hve2 := length_encDuplexState_default p.secParam
+        dsimp only [dhMultiAssocKeyStep, step, sess0, st0, encAssocList] at htbl1 htbl2 ⊢
+        enc_len [encDhMultiState_apply, encDhMultiStateFields, encAssocList]
+  · obtain ⟨_, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hy)
+    exact Nat.le_add_right _ _
 
-@[local fun_prop] private theorem dhMultiState_secParam_pt
-    {F : DecodablePrimeOrderGroupFamily} {SID : Type} {encSID : SID ↪ List Bool}
-    {α : Type} {encα : α ↪ List Bool} {f : α → DhMultiState F SID}
-    (hf : ComputableInPolyTime f encα (encDhMultiState F SID encSID)) :
-    ComputableInPolyTime (fun x => (f x).secParam) encα encNat :=
-  encDhMultiState_secParam_polyTime F SID encSID hf
-
-@[local fun_prop] private theorem dhMultiState_desc_pt
-    {F : DecodablePrimeOrderGroupFamily} {SID : Type} {encSID : SID ↪ List Bool}
-    {α : Type} {encα : α ↪ List Bool} {f : α → DhMultiState F SID}
-    (hf : ComputableInPolyTime f encα (encDhMultiState F SID encSID)) :
-    ComputableInPolyTime (fun x => (f x).desc) encα F.encDesc :=
-  encDhMultiState_desc_polyTime F SID encSID hf
-
-@[local fun_prop] private theorem dhMultiState_sessions_pt
-    {F : DecodablePrimeOrderGroupFamily} {SID : Type} {encSID : SID ↪ List Bool}
-    {α : Type} {encα : α ↪ List Bool} {f : α → DhMultiState F SID}
-    (hf : ComputableInPolyTime f encα (encDhMultiState F SID encSID)) :
-    ComputableInPolyTime (fun x => (f x).sessions) encα (encAssocList encSID encDhSessionState) :=
-  encDhMultiState_sessions_polyTime F SID encSID hf
-
-@[local fun_prop] private theorem dhMultiState_mk_pt
-    {F : DecodablePrimeOrderGroupFamily} {SID : Type} {encSID : SID ↪ List Bool}
-    {α : Type} {encα : α ↪ List Bool} {fs : α → ℕ} {fd : α → F.Desc}
-    {ft : α → List (SID × DhSessionState)}
-    (hfs : ComputableInPolyTime fs encα encNat) (hfd : ComputableInPolyTime fd encα F.encDesc)
-    (hft : ComputableInPolyTime ft encα (encAssocList encSID encDhSessionState)) :
-    ComputableInPolyTime (fun x => (DhMultiState.mk (fs x) (fd x) (ft x) : DhMultiState F SID))
-      encα (encDhMultiState F SID encSID) :=
-  encDhMultiState_mk_polyTime F SID encSID hfs hfd hft
-
-@[local fun_prop] private theorem dhSessionState_exps_pt {α : Type} {encα : α ↪ List Bool}
-    {f : α → DhSessionState} (hf : ComputableInPolyTime f encα encDhSessionState) :
-    ComputableInPolyTime (fun x => (f x).exps) encα (encSilentOption encDhExps) :=
-  encDhSessionState_exps_polyTime hf
-
-@[local fun_prop] private theorem dhSessionState_mk_pt {α : Type} {encα : α ↪ List Bool}
-    {fe : α → Option DhExps} {f0 f1 : α → Bool}
-    (hfe : ComputableInPolyTime fe encα (encSilentOption encDhExps))
-    (hf0 : ComputableInPolyTime f0 encα encBool)
-    (hf1 : ComputableInPolyTime f1 encα encBool) :
-    ComputableInPolyTime (fun x => (DhSessionState.mk (fe x) (f0 x) (f1 x) : DhSessionState))
-      encα encDhSessionState :=
-  encDhSessionState_mk_polyTime hfe hf0 hf1
-
-@[local fun_prop] private theorem optionGetD_pt {V α : Type} {encV : V ↪ List Bool}
-    {encα : α ↪ List Bool} {fo : α → Option V} {fd : α → V}
-    (hfo : ComputableInPolyTime fo encα (encSilentOption encV))
-    (hfd : ComputableInPolyTime fd encα encV) :
-    ComputableInPolyTime (fun x => (fo x).getD (fd x)) encα encV := by
-  have h : (fun x => (fo x).getD (fd x)) = fun x => Option.elim (fo x) (fd x) id := by
-    ext x
-    cases fo x <;> rfl
-  rw [h]
-  realize_ppt
+private theorem dhMultiRealAssocCut_net_pres (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) {SID : Type} [DecidableEq SID] {encSID : SID ↪ List Bool}
+    (sidDecoder : Decoder encSID) (descCap elemCap ordCap : ℕ → ℕ) (p : PPTParam 2)
+    (q : DhMultiNetQ SID) (s : DhMultiState F SID × List (SID × DuplexState))
+    (y : DhNetR F × (DhMultiState F SID × List (SID × DuplexState)))
+    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+      ((dhMultiRealAssocCutHandle F descCap SID p.secParam p.corrupted (.inr q)).run s))) :
+    (encProd (encDhMultiState F SID encSID) (encList (encProd encSID encDuplexState)) y.2).length ≤
+      (encProd (encDhMultiState F SID encSID) (encList (encProd encSID encDuplexState)) s).length +
+        (32 * ((dhMultiRawNetPort F descDecoder sidDecoder).query q).length +
+          (24 * ordCap p.secParam + 16 * elemCap p.secParam + 16 * p.secParam + 168)) := by
+  rcases y with ⟨r, s'⟩
+  dsimp only [dhMultiRealAssocCutHandle, StateT.run, StateT.pure] at hy
+  by_cases hguard : (s.1.secParam == p.secParam &&
+      (F.encDesc s.1.desc).length ≤ descCap p.secParam) = true <;>
+    simp only [hguard, ↓reduceIte] at hy
+  · rcases q with ⟨⟩ | a <;>
+      obtain ⟨_, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hy)
+    · exact Nat.le_add_right _ _
+    · let cap := ((dhMultiRawNetPort F descDecoder sidDecoder).query (.inr a)).length
+      have hle := length_routed_send_and_sid_le F descDecoder sidDecoder a
+      have hw : ((dhMultiRealNetPort F descDecoder sidDecoder).query (.inr (.inr a))).length ≤
+          cap + 1 := by
+        enc_len [cap, dhMultiRealNetPort, WordPort.sum]
+      let st0 := (assocGet s.2 (routedNetSID a)).getD { secParam := p.secParam }
+      have hstLen := length_encDuplexState_routed_le p.corrupted (routedNetToSingle a) st0
+        fun _ _ h => (h ▸ hle.2).trans hw
+      have htbl2 := length_encList_assocSet_le encSID encDuplexState s.2 (routedNetSID a)
+        { secParam := p.secParam } (DuplexState.routed (fun _ _ => true) p.corrupted
+          (routedNetToSingle a) st0).2 (6 * (cap + 1) + 6)
+        (fun hg => by simpa [st0, hg] using hstLen) (fun _ hg => by simpa [st0, hg] using hstLen)
+      have hsid : (encSID (routedNetSID a)).length ≤ cap + 1 := hle.1.trans hw
+      have hve2 := length_encDuplexState_default p.secParam
+      dsimp only [st0, dhMultiDuplexAssocOut, encAssocList] at htbl2 ⊢
+      rcases a with ⟨i, _⟩ | _
+      · by_cases hi : i ∈ p.corrupted <;> simp only [hi, ↓reduceIte] <;>
+          enc_len [encDhMultiState_apply, encDhMultiStateFields, encAssocList]
+      · enc_len [encDhMultiState_apply, encDhMultiStateFields, encAssocList]
+  · rcases q with ⟨⟩ | (_ | _) <;>
+      obtain ⟨_, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hy) <;>
+      exact Nat.le_add_right _ _
 
 @[local fun_prop] private theorem dhSessionState_started_pt
     {α : Type} {encα : α ↪ List Bool} {f : α → DhSessionState} {g : α → Fin 2}
@@ -1000,31 +1070,20 @@ private theorem dhMultiRealAssocCut_preserve (F : DecodablePrimeOrderGroupFamily
   dsimp only [DhSessionState.setStarted]
   realize_ppt
 
-@[local fun_prop] private theorem dhSessionState_withExps_pt
-    {α : Type} {encα : α ↪ List Bool} {f : α → DhSessionState} {fe : α → Option DhExps}
-    (hf : ComputableInPolyTime f encα encDhSessionState)
-    (hfe : ComputableInPolyTime fe encα (encSilentOption encDhExps)) :
-    ComputableInPolyTime (fun x => DhSessionState.mk (fe x) (f x).started0 (f x).started1)
-      encα encDhSessionState :=
-  encDhSessionState_mk_polyTime hfe (encDhSessionState_started0_polyTime hf)
-    (encDhSessionState_started1_polyTime hf)
-
 private theorem dhMultiRealAssocCut_init_isPPT (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) {SID : Type} [DecidableEq SID] {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) (descCap : ℕ → ℕ) (gen : ℕ → ProbComp F.Desc)
     (hgen : IsPPTOn encUnary F.encDesc gen) :
     IsPPTOn (encPPTParam 2) encBits (fun p =>
       (WordCodec.ofDecoder ((dhMultiStateDecoder descDecoder sidDecoder).pair
-        (Decoder.list (sidDecoder.pair duplexStateDecoder')))).enc <$>
+        (Decoder.list (sidDecoder.pair duplexStateDecoder)))).enc <$>
         (dhMultiRealAssocCut F descCap gen SID p.secParam p.corrupted).init) := by
   have _ := hgen
   refine (by realize_ppt : IsPPTOn (encPPTParam 2) encBits (fun p : PPTParam 2 => do
       let d ← gen p.secParam
       return encProd (encDhMultiState F SID encSID) (encAssocList encSID encDuplexState)
         ({ secParam := p.secParam, desc := d, sessions := [] }, []))).congr fun p => by
-    dsimp only [dhMultiRealAssocCut, dhMultiRealAssocCutInit, dhMultiReal, compose, dhMultiProtocol,
-      hybridWrap, IdealFunctionality.multiSessionProtocol, corruptRouter, Machine.comp,
-      WordCodec.ofDecoder]
+    dsimp only [dhMultiRealAssocCut, dhMultiRealAssocCutInit, WordCodec.ofDecoder]
     simp only [ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map,
       Function.comp_apply, PMF.bind_bind, PMF.pure_bind]
 
@@ -1041,134 +1100,60 @@ private theorem dhMultiRealAssocCut_isPPT (F : DecodablePrimeOrderGroupFamily)
     (dhMultiRealAssocCut F descCap gen SID).IsPPT
       (keGroupMultiPartyPort F descDecoder sidDecoder)
       (dhMultiRawNetPort F descDecoder sidDecoder) := by
-  let party := keGroupMultiPartyPort F descDecoder sidDecoder
-  let rawNet := dhMultiRawNetPort F descDecoder sidDecoder
-  let encS := encProd (encDhMultiState F SID encSID) (encAssocList encSID encDuplexState)
   have _ := isPPTOn_dhResolveExps F
   have _ := computable_authSlot_read
   have _ := computable_duplexRouted
   have _ := computable_routedNetSID sidDecoder
   have _ := computable_routedNetToSingle sidDecoder
-  refine protocol_isPPT_of_two_channels ((dhMultiStateDecoder descDecoder sidDecoder).pair
-      (Decoder.list (sidDecoder.pair duplexStateDecoder'))) (dhMultiRealAssocCut_init_isPPT F
-      descDecoder sidDecoder descCap gen hgen) (fun p w => 32 * twoPortReqCap party rawNet w + 24 *
-      ordCap p.secParam + 16 * elemCap p.secParam + 16 * p.secParam + 168) (by realize_ppt)
-    (dhMultiRealAssocCut_preserve F descDecoder sidDecoder descCap elemCap ordCap gen helemB hordB)
-    ?_ ?_
-  · refine (IsOraclePPTOn.finite_cases (tagEncoding := encBool) (tag := fun x :
-        (PPTParam 2 × (DhMultiState F SID × List (SID × DuplexState))) ×
-        (Fin 2 × SubSessionInput SID KeGroupInput) => decide (x.2.2.input = KeGroupInput.params))
-        (branch := fun b x => ProbOracleComp.lowerWith WordInterface.empty x.1.1.replyBound
-          ((dhMultiRealAssocCutHandle F descCap SID x.1.1.secParam x.1.1.corrupted (.inl (x.2.1,
-            ⟨x.2.2.ssid, cond b .params .key⟩))).run x.1.2)) (by realize_ppt) fun b => by
-          rw [show party.reply = encSilentOption (encSum F.encDesc encBits) from
-            DFunLike.ext _ _ fun r => by cases r <;> rfl]
-          cases b
-          · have hk := dhAuthKeyStep_pt F (encα := encProd (encProd (encProd (encPPTParam 2) encS)
-                party.query) encDhExps) (fd := fun x : ((PPTParam 2 × (DhMultiState F SID ×
-                List (SID × DuplexState))) × (Fin 2 × SubSessionInput SID KeGroupInput)) ×
-                DhExps => x.1.1.2.1.desc) (fi := fun x => x.1.2.1) (fe := fun x => x.2.get
-                x.1.2.1) (fb := fun x => ((assocGet x.1.1.2.1.sessions x.1.2.2.ssid).getD
-                {}).started x.1.2.1) (fax := fun x => (assocGet x.1.1.2.2 x.1.2.2.ssid).getD
-                { secParam := x.1.1.1.secParam })
-              (by fun_prop) (by fun_prop) (by fun_prop) (by realize_ppt) (by realize_ppt)
-            have _ := hk.1
-            have _ := hk.2
-            simp only [dhMultiRealAssocCutHandle, dhMultiAssocKeyStep, dhMultiRealKeyStep,
-              StateT.run, Bool.cond_false, ProbOracleComp.lowerWith_ite,
-              ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample,
-              ProbOracleComp.lowerWith_pure]
-            realize_ppt
-          · simp only [dhMultiRealAssocCutHandle, StateT.run, Bool.cond_true,
-              ProbOracleComp.lowerWith_ite, ProbOracleComp.lowerWith_pure]
-            realize_ppt).congr fun ⟨_, _, ⟨_, k⟩⟩ _ _ _ =>
-      congrArg (fun m => ProbOracleComp.runWith _ m _) (by cases k <;> rfl)
-  · refine (by
-      rw [show rawNet.reply = encSum (encSilentOption F.encDesc) (encSum (encSilentOption encBits)
-          (encSilentOption encBits)) from DFunLike.ext _ _ fun r => by rcases r with _ | (_ | _) <;>
-        simp [rawNet, dhMultiRawNetPort_reply, WordPort.sum, duplexMultiPartyPort_reply,
-          duplexPartyPort_reply, duplexBackdoorPort_reply]]
+  obtain ⟨_, _⟩ := dhAuthKeyStep_pt F
+    (encα := encProd (encProd (encProd (encPPTParam 2) (encProd (encDhMultiState F SID encSID)
+      (encAssocList encSID encDuplexState))) (keGroupMultiPartyPort F descDecoder sidDecoder).query)
+      encDhExps)
+    (fd := fun x : ((PPTParam 2 × (DhMultiState F SID × List (SID × DuplexState))) ×
+      (Fin 2 × SubSessionInput SID KeGroupInput)) × DhExps => x.1.1.2.1.desc)
+    (fi := fun x => x.1.2.1) (fe := fun x => x.2.get x.1.2.1)
+    (fb := fun x => ((assocGet x.1.1.2.1.sessions x.1.2.2.ssid).getD {}).started x.1.2.1)
+    (fax := fun x => (assocGet x.1.1.2.2 x.1.2.2.ssid).getD { secParam := x.1.1.1.secParam })
+    (by fun_prop) (by fun_prop) (by fun_prop) (by realize_ppt) (by realize_ppt)
+  refine dhCut_isPPT ((dhMultiStateDecoder descDecoder sidDecoder).pair
+      (Decoder.list (sidDecoder.pair duplexStateDecoder)))
+    (keGroupMultiInputPort F descDecoder sidDecoder) (DFunLike.ext _ _ fun r => by cases r <;> rfl)
+    (DFunLike.ext _ _ fun q => by rcases q with ⟨⟩ | (_ | _) <;> rfl)
+    (DFunLike.ext _ _ fun r => by
+      rcases r with _ | (_ | _) <;> simp [dhMultiRawNetPort_reply, WordPort.sum,
+        duplexMultiPartyPort_reply, duplexPartyPort_reply, duplexBackdoorPort_reply])
+    (dhMultiRealAssocCut_init_isPPT F descDecoder sidDecoder descCap gen hgen) 32
+    (fun p => 24 * ordCap p.secParam + 16 * elemCap p.secParam + 16 * p.secParam + 168)
+    (by realize_ppt)
+    (dhMultiRealAssocCut_party_pres F descDecoder sidDecoder descCap elemCap ordCap · helemB hordB)
+    (dhMultiRealAssocCut_net_pres F descDecoder sidDecoder descCap elemCap ordCap)
+    (fun inp => decide (inp.input = .params)) (by realize_ppt)
+    (fun p s => s.1.secParam == p.secParam &&
+      decide ((F.encDesc s.1.desc).length ≤ descCap p.secParam))
+    (by realize_ppt) (fun s => s.1.desc) (by fun_prop)
+    (fun ⟨⟨_, _⟩, ⟨_, ⟨_, k⟩⟩⟩ hx => match k, hx with | .params, _ => rfl)
+    (fun x => if x.1.2.1.secParam == x.1.1.secParam &&
+        decide ((F.encDesc x.1.2.1.desc).length ≤ descCap x.1.1.secParam) then
+      if x.2.1 ∈ x.1.1.corrupted then pure (none, x.1.2)
+      else do
+        let e ← ProbOracleComp.sample (dhResolveExps F x.1.1.secParam x.1.2.1.desc
+          ((assocGet x.1.2.1.sessions x.2.2.ssid).getD {}).exps)
+        pure (dhMultiAssocKeyStep F x.1.1.secParam x.2.1 x.2.2.ssid e x.1.2)
+      else pure (none, x.1.2))
+    (fun ⟨⟨_, _⟩, ⟨_, ⟨_, k⟩⟩⟩ hx => match k, hx with | .key, _ => rfl)
+    (by
+      simp only [dhMultiAssocKeyStep, dhMultiRealKeyStep, ProbOracleComp.lowerWith_ite,
+        ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample,
+        ProbOracleComp.lowerWith_pure]
+      realize_ppt)
+    (fun p s a => ((dhMultiDuplexAssocOut p.secParam p.corrupted a s.2).1,
+      (s.1, (dhMultiDuplexAssocOut p.secParam p.corrupted a s.2).2)))
+    (by
       dsimp only [dhMultiDuplexAssocOut]
-      realize_ppt : ComputableInPolyTime (fun x : (PPTParam 2 × (DhMultiState F SID ×
-          List (SID × DuplexState))) × DhMultiNetQ SID => if x.1.2.1.secParam == x.1.1.secParam &&
-          (F.encDesc x.1.2.1.desc).length ≤ descCap x.1.1.secParam then Sum.elim (fun _ => (.inl
-          (some x.1.2.1.desc), x.1.2)) (fun a => (fun st => (.inr st.1, (x.1.2.1, st.2)))
-          (dhMultiDuplexAssocOut x.1.1.secParam x.1.1.corrupted a x.1.2.2)) x.2 else Sum.elim
-          (fun _ => (.inl none, x.1.2)) (Sum.elim (fun _ => (.inr (.inl none), x.1.2))
-          (fun _ => (.inr (.inr none), x.1.2))) x.2)
-        (encProd (encProd (encPPTParam 2) encS) rawNet.query) (encProd rawNet.reply encS)
-      ).isOraclePPTOn.congr fun x _ _ _ => congrArg (fun m => ProbOracleComp.runWith _ m _) (by
-        dsimp only [dhMultiRealAssocCutHandle, dhMultiDuplexAssocOut, StateT.run, StateT.pure]
-        rcases x.2 with ⟨⟩ | (_ | _) <;> split_ifs <;> simp [ProbOracleComp.lowerWith_pure])
-
-private theorem dhMultiRealAssocCut_step_kernel (F : DecodablePrimeOrderGroupFamily)
-    (descCap : ℕ → ℕ) (gen : ℕ → ProbComp F.Desc) (SID : Type) [DecidableEq SID]
-    (C : Finset (Fin 2)) (κ : ℕ) (s1 : DhMultiState F SID) (s2 : List (SID × DuplexState))
-    (hsp : s1.secParam = κ) (hds : (F.encDesc s1.desc).length ≤ descCap κ)
-    (q : (Fin 2 × SubSessionInput SID KeGroupInput) ⊕ DhMultiRealQ SID) :
-    Machine.closeEval (((dhMultiRealMachine F gen SID κ C).handle q).run (s1, assocGet s2)) =
-      (Machine.closeEval (((corruptRouter C (dhMultiRealAssocCut F descCap gen SID κ C)).handle
-        q).run (s1, s2))).map (fun p => (p.1, (p.2.1, assocGet p.2.2))) := by
-  have hguard : (s1.secParam == κ && (F.encDesc s1.desc).length ≤ descCap κ) = true :=
-    Bool.and_eq_true_iff.mpr ⟨beq_iff_eq.mpr hsp, decide_eq_true hds⟩
-  have hupd (sid0 : SID) (st' : DuplexState) : assocGet (assocSet s2 sid0 st') = Function.update
-      (assocGet s2) sid0 (some st') := funext fun sid' => by
-    by_cases hsid : sid' = sid0 <;> simp [hsid, assocGet_assocSet_self, assocGet_assocSet_ne]
-  let mapS : ∀ {α : Type}, α × DhMultiState F SID × List (SID × DuplexState) → α ×
-      DhMultiState F SID × (SID → Option DuplexState) := fun p => (p.1, (p.2.1, assocGet p.2.2))
-  let P := dhMultiRealAssocCut F descCap gen SID κ C
-  have hp {α : Type} {a : α} {lhs rhs} (hl : lhs = PMF.pure (mapS (a, s1, s2)))
-      (hr : rhs = PMF.pure (a, s1, s2)) : lhs = rhs.map mapS :=
-    hl.trans ((PMF.pure_map mapS (a, s1, s2)).symm.trans (congrArg (PMF.map _) hr.symm))
-  change _ = (Machine.closeEval (((corruptRouter C P).handle q).run (s1, s2))).map mapS
-  rcases q with ⟨i, ⟨sid, inp⟩⟩ | (⟨i, req⟩ | (⟨⟨⟩⟩ | a))
-  · have hL := closeEval_corruptRouter_inl C (dhMultiReal F gen SID κ C) i ⟨sid, inp⟩
-      (s1, assocGet s2)
-    have hR := closeEval_corruptRouter_inl C P i ⟨sid, inp⟩ (s1, s2)
-    by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte] at hL hR
-      exact hL.trans ((PMF.pure_map mapS _).symm.trans (congrArg (PMF.map _) hR.symm))
-    · simp only [hi, ↓reduceIte] at hR
-      cases inp
-      · exact hp ((congrArg Machine.closeEval (dhMultiRealMachine_handle_inl_params F gen κ C hi sid
-            (s1, assocGet s2))).trans (Machine.closeEval_pure _)) (by
-          rw [hR]
-          simp only [P, dhMultiRealAssocCutHandle, StateT.run, hguard, hi, ↓reduceIte,
-            Machine.closeEval_pure])
-      · refine (dhMultiRealMachine_handle_inl_key F gen κ C hi sid s1 (assocGet s2)).trans
-          (Eq.symm ?_)
-        rw [hR]
-        simp only [P, dhMultiRealAssocCutHandle, StateT.run, hguard, hi, ↓reduceIte]
-        rw [Machine.closeEval_bind, Machine.closeEval_sample, PMF.map_bind]
-        conv_rhs => simp only [hsp]
-        refine (congrArg (PMF.bind _) (funext fun e => ?_)).trans (PMF.bind_pure_comp _ _)
-        simp only [Machine.closeEval_pure, PMF.pure_map, dhMultiAssocKeyStep, mapS, hsp, hupd]
-        rfl
-  · refine hp ((congrArg Machine.closeEval (dhMultiRealMachine_handle_inr_inl F gen κ C i req s1
-        (assocGet s2))).trans (Machine.closeEval_pure _)) ?_
-    by_cases hi : i ∈ C
-    · rw [closeEval_corruptRouter_inr_inl_mem C P hi]
-      simp only [P, dhMultiRealAssocCutHandle, StateT.run, hguard, hi, ↓reduceIte,
-        Machine.closeEval_pure, PMF.pure_map]
-    · exact closeEval_corruptRouter_inr_inl_notMem C P hi req (s1, s2)
-  · exact hp ((congrArg Machine.closeEval (dhMultiRealMachine_handle_inr_inr_inl F gen κ C
-        (s1, assocGet s2))).trans (Machine.closeEval_pure _)) (by
-      rw [closeEval_corruptRouter_inr_inr C P (.inl ())]
-      simp only [P, dhMultiRealAssocCutHandle, StateT.run, hguard, ↓reduceIte,
-        Machine.closeEval_pure, PMF.pure_map])
-  · refine (dhMultiRealMachine_handle_inr_inr_inr F gen κ C a s1 (assocGet s2)).trans (Eq.symm ?_)
-    rw [closeEval_corruptRouter_inr_inr C P (.inr a)]
-    simp only [P, dhMultiRealAssocCutHandle, StateT.run, hguard, ↓reduceIte, Machine.closeEval_pure]
-    rw [PMF.pure_map, PMF.pure_map]
-    rcases a with ⟨i, ⟨sid0, x0⟩⟩ | ⟨sid0, b0⟩
-    · by_cases hi : i ∈ C
-      · simp only [hi, ↓reduceIte, dhMultiDuplexAssocOut, routedNetSID, routedNetToSingle, mapS]
-        rw [hupd]
-        rfl
-      · simp only [hi, ↓reduceIte, dhMultiDuplexAssocOut, mapS]
-        rfl
-    · simp only [dhMultiDuplexAssocOut, routedNetSID, routedNetToSingle, mapS, hupd]
-      rfl
+      realize_ppt)
+    (fun x => by
+      dsimp only [dhMultiRealAssocCutHandle, StateT.run, StateT.pure]
+      rcases x.2 with ⟨⟩ | (_ | _) <;> simp)
 
 private theorem eval_exec_dhMultiReal_eq_assocCut (F : DecodablePrimeOrderGroupFamily)
     (descCap : ℕ → ℕ) (gen : ℕ → ProbComp F.Desc) (SID : Type) [DecidableEq SID]
@@ -1180,62 +1165,66 @@ private theorem eval_exec_dhMultiReal_eq_assocCut (F : DecodablePrimeOrderGroupF
     (κ : ℕ) (z : List Bool) :
     (exec (dhMultiReal F gen SID) A C Z κ z).eval =
       (exec (dhMultiRealAssocCut F descCap gen SID) A C Z κ z).eval := by
-  rw [exec_eq_exec_dummy (dhMultiReal F gen SID), exec_eq_exec_dummy
-    (dhMultiRealAssocCut F descCap gen SID), exec_dummyAdversary, exec_dummyAdversary]
-  refine Machine.eval_run_eq_of_kernel (dhMultiRealMachine F gen SID κ C)
-    (corruptRouter C (dhMultiRealAssocCut F descCap gen SID κ C))
-    (fun s => s.1.secParam = κ ∧ (F.encDesc s.1.desc).length ≤ descCap κ)
-    (fun s => PMF.pure (s.1, assocGet s.2)) (fun q s hs => ?_)
-    (fun q s ⟨hsp, hds⟩ ⟨r', s'⟩ hy => ?_) ?_ (fun s hs => ?_) (absorbAdversary C A Z κ z)
-  · refine (PMF.pure_bind _ _).trans ((dhMultiRealAssocCut_step_kernel F descCap gen SID C κ s.1
-      s.2 hs.1 hs.2 q).trans ?_)
-    simp only [PMF.map, Function.comp_def]
-    exact congrArg (PMF.bind _) (funext fun y =>
-      (PMF.pure_bind (y.2.1, assocGet y.2.2) (fun x => PMF.pure (y.1, x))).symm)
-  · have hguard : (s.1.secParam == κ && (F.encDesc s.1.desc).length ≤ descCap κ) = true :=
-      Bool.and_eq_true_iff.mpr ⟨beq_iff_eq.mpr hsp, decide_eq_true hds⟩
-    let P := dhMultiRealAssocCut F descCap gen SID κ C
-    change (r', s') ∈ (Machine.closeEval (((corruptRouter C P).handle q).run s)).support at hy
-    change DhMultiState F SID × List (SID × DuplexState) at s s'
-    have hp {α : Type} {x : α} {t : List (SID × DuplexState)} {y : α × DhMultiState F SID ×
-        List (SID × DuplexState)} (hm : y ∈ (PMF.pure (x, s.1, t)).support) :
-        y.2.1.secParam = κ ∧ (F.encDesc y.2.1.desc).length ≤ descCap κ :=
-      (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hm)).2 ▸ ⟨hsp, hds⟩
-    rcases q with ⟨i, req⟩ | q'
-    · rw [closeEval_corruptRouter_inl C P] at hy
-      split_ifs at hy with hi
-      · exact hp hy
-      · simp only [P, dhMultiRealAssocCutHandle, StateT.run, hguard, ↓reduceIte, hi] at hy
-        cases hrq : req.input <;> simp only [hrq] at hy
-        · rw [Machine.closeEval_pure] at hy
-          exact hp hy
-        · rw [Machine.closeEval_bind, Machine.closeEval_sample] at hy
-          supp_cases hy with ⟨e, -, heq⟩
-          rw [Machine.closeEval_pure] at heq
-          exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp heq)).2 ▸ ⟨hsp, hds⟩
-    · rcases q' with ⟨i, _⟩ | ⟨⟨⟩ | _⟩
-      · by_cases hi : i ∈ C
-        · rw [closeEval_corruptRouter_inr_inl_mem C P hi] at hy
-          simp only [P, dhMultiRealAssocCutHandle, StateT.run, hguard, hi, ↓reduceIte,
-            Machine.closeEval_pure, PMF.pure_map] at hy
-          exact hp hy
-        · rw [closeEval_corruptRouter_inr_inl_notMem C P hi] at hy
-          exact hp hy
-      all_goals
-        rw [closeEval_corruptRouter_inr_inr C P] at hy
-        simp only [P, dhMultiRealAssocCutHandle, StateT.run, hguard, ↓reduceIte,
-          Machine.closeEval_pure, PMF.pure_map] at hy
-        exact hp hy
-  · simp only [dhMultiRealMachine, corruptRouter, dhMultiRealAssocCut, dhMultiRealAssocCutInit,
-      dhMultiReal, compose, dhMultiProtocol, hybridWrap, IdealFunctionality.multiSessionProtocol,
-      Machine.comp, StateT.run, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
-      PMF.pure_bind]
-    exact congrArg (PMF.bind _) (funext fun d => congrArg PMF.pure (Prod.ext rfl (funext fun sid =>
-      (assocGet_nil sid).symm)))
-  · simp only [corruptRouter, dhMultiRealAssocCut, dhMultiRealAssocCutInit, ProbComp.eval_bind,
-      ProbComp.eval_pure] at hs
-    supp_cases hs with ⟨d, hd, rfl⟩
+  let proj : DhMultiState F SID × List (SID × DuplexState) → (dhMultiReal F gen SID κ C).State :=
+    fun t => (t.1, assocGet t.2)
+  refine (eval_exec_eq_of_proj (π₁ := dhMultiRealAssocCut F descCap gen SID)
+    (π₂ := dhMultiReal F gen SID) A C Z κ z (fun s => s.1.secParam = κ ∧
+      (F.encDesc s.1.desc).length ≤ descCap κ) proj ?_
+    (fun s hs => ?_) (fun q s ⟨hsp, hds⟩ => ?_) (fun q s ⟨hsp, hds⟩ y hy => ?_)).symm
+  · simp only [corruptRouter, dhMultiRealAssocCut, dhMultiRealAssocCutInit, dhMultiReal, compose,
+      dhMultiProtocol, hybridWrap, IdealFunctionality.multiSessionProtocol, Machine.comp,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, PMF.bind_bind,
+      PMF.pure_bind, proj]
+    exact congrArg (PMF.bind _) (funext fun _ =>
+      congrArg PMF.pure (Prod.ext rfl (funext assocGet_nil)))
+  · supp_cases hs [dhMultiRealAssocCut, dhMultiRealAssocCutInit] with ⟨d, hd, rfl⟩
     exact ⟨rfl, hgenB κ d hd⟩
+  · let M := dhMultiReal F gen SID κ C
+    have hupd (sid0 : SID) (st' : DuplexState) : assocGet (assocSet s.2 sid0 st') =
+        Function.update (assocGet s.2) sid0 (some st') := funext fun sid' => by
+      by_cases hsid : sid' = sid0 <;> simp [hsid, assocGet_assocSet_self, assocGet_assocSet_ne]
+    rcases q with ⟨i, ⟨sid, inp⟩⟩ | (⟨⟨⟩⟩ | a) <;>
+      simp only [dhMultiRealAssocCut, dhMultiRealAssocCutHandle, StateT.run,
+        Bool.and_eq_true_iff.mpr ⟨beq_iff_eq.mpr hsp, decide_eq_true hds⟩, ↓reduceIte]
+    · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
+      · exact closeEval_pure_map_eq proj (closeEval_handle_inl_of_router_mem C M hi ⟨sid, inp⟩
+          (proj s) _ (dhMultiRealMachine_handle_inr_inl F gen κ C i ⟨sid, inp⟩ s.1 (assocGet s.2)))
+      · rw [← corruptRouter_handle_inl_of_notMem C M hi]
+        cases inp
+        · exact closeEval_pure_map_eq proj (closeEval_eq_pure
+            (dhMultiRealMachine_handle_inl_params F gen κ C hi sid (proj s)))
+        · simp only [Machine.closeEval_bind, Machine.closeEval_sample, Machine.closeEval_pure,
+            PMF.map_bind, PMF.pure_map, proj]
+          refine Eq.trans ?_
+            (dhMultiRealMachine_handle_inl_key F gen κ C hi sid s.1 (assocGet s.2)).symm
+          rw [hsp, ← PMF.bind_pure_comp]
+          refine congrArg (PMF.bind _) (funext fun e => ?_)
+          dsimp only [dhMultiAssocKeyStep, Function.comp_def]
+          rw [← hsp]
+          exact congrArg PMF.pure (Prod.ext rfl (Prod.ext rfl (hupd sid _)))
+    · exact closeEval_pure_map_eq proj (closeEval_handle_inr_of_router C M (.inl ()) (proj s) _
+        (closeEval_eq_pure (dhMultiRealMachine_handle_inr_inr_inl F gen κ C (proj s))))
+    · refine closeEval_pure_map_eq proj (closeEval_handle_inr_of_router C M (.inr a) (proj s) _
+        ((dhMultiRealMachine_handle_inr_inr_inr F gen κ C a s.1 (assocGet s.2)).trans ?_))
+      rcases a with ⟨i, ⟨sid0, x0⟩⟩ | ⟨sid0, b0⟩
+      · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte, dhMultiDuplexAssocOut, routedNetSID,
+          routedNetToSingle]
+        · exact congrArg PMF.pure (Prod.ext rfl (Prod.ext rfl (hupd sid0 _).symm))
+        · rfl
+      · exact congrArg PMF.pure (Prod.ext rfl (Prod.ext rfl (hupd sid0 _).symm))
+  · have hp {α : Type} {x : α} {t} {z : α × DhMultiState F SID × List (SID × DuplexState)}
+        (h : z ∈ (Machine.closeEval (pure (x, s.1, t))).support) :
+        z.2.1.secParam = κ ∧ (F.encDesc z.2.1.desc).length ≤ descCap κ :=
+      ((PMF.mem_support_pure_iff _ _).mp (Machine.closeEval_pure _ ▸ h)) ▸ ⟨hsp, hds⟩
+    simp only [dhMultiRealAssocCut, dhMultiRealAssocCutHandle, StateT.run,
+      Bool.and_eq_true_iff.mpr ⟨beq_iff_eq.mpr hsp, decide_eq_true hds⟩, ↓reduceIte] at hy
+    rcases q with ⟨i, ⟨sid, ⟨⟩ | ⟨⟩⟩⟩ | (⟨⟨⟩⟩ | a)
+    · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte] at hy <;> exact hp hy
+    · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte] at hy
+      · exact hp hy
+      · supp_cases hy [Machine.closeEval_bind, Machine.closeEval_sample] with ⟨e, -, heq⟩
+        exact ((PMF.mem_support_pure_iff _ _).mp (Machine.closeEval_pure _ ▸ heq)) ▸ ⟨hsp, hds⟩
+    all_goals exact hp hy
 
 /-- Under `hgen`, `A.IsPPT`, `AdversaryRequestCostBounded A`, `Z.IsPPT`, and
 `HasPolyRequestCost Z`, one uniform closed strict-PPT machine realizes the output law of
@@ -1256,21 +1245,10 @@ theorem isPPT_real_exec_dhMulti_execCut (F : DecodablePrimeOrderGroupFamily)
     IsPPT encBool (fun κ z => exec (dhMultiReal F gen SID) A C Z κ z) := by
   obtain ⟨descCap, elemCap, ordCap, hdesc, helem, hord, hgenB, helemB, hordB⟩ :=
     exists_genBounds_of_isPPTOn F hgen
-  have hP := dhMultiRealAssocCut_isPPT F descDecoder sidDecoder gen hgen hdesc helem hord helemB
-    hordB
-  have hCapA :=
-    (hA.liftAdversary (party := keGroupMultiPartyPort F descDecoder sidDecoder)).replyCapOn_of_cost
-      C Z hcost
-  have hCapP := (hP.corruptRouter
-    (WordPort.computable_partyIndex
-      (keGroupMultiInputPort F descDecoder sidDecoder))).replyCapOn_of_cost
-      C (absorbAdversary C A Z)
-      (hasPolyRequestCost_absorbAdversary (keGroupMultiPartyPort F descDecoder sidDecoder)
-        (dhMultiRealNetPort F descDecoder sidDecoder) control hAcost C Z hcost)
-  exact (isPPT_exec_of_reachable
+  exact isPPT_exec_of_cutProtocol
     (WordPort.computable_partyIndex (keGroupMultiInputPort F descDecoder sidDecoder))
-    hP hA hZ C hCapA hCapP).congr fun κ z =>
-      (eval_exec_dhMultiReal_eq_assocCut F descCap gen SID hgenB A C Z κ z).symm
+    (dhMultiRealAssocCut_isPPT F descDecoder sidDecoder gen hgen hdesc helem hord helemB hordB)
+    hA hAcost C hZ hcost (eval_exec_dhMultiReal_eq_assocCut F descCap gen SID hgenB A C Z)
 
 /-- For every nonempty corruption set `C.Nonempty`, the output law of untruncated multi-session
 ideal execution `exec (fkeGroupMulti F gen SID).toProtocol (compSim (dhMultiSim F SID) A) C Z` is
@@ -1293,7 +1271,7 @@ theorem isPPT_ideal_exec_dhMulti_corrupt_execCut (F : DecodablePrimeOrderGroupFa
   (isPPT_real_exec_dhMulti_execCut F descDecoder sidDecoder gen hgen control hA hAcost C hZ
     hcost).congr fun κ z => eval_exec_dhMulti_eq_of_nonempty F gen C hC A Z κ z
 
-end ClosedExecPPT
+end MultiSessionClosedExecPPT
 
 end Cslib.Crypto.Protocols.UC
 
