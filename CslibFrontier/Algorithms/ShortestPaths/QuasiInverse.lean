@@ -64,6 +64,8 @@ Theorem 4 (ii) (topological dioids) and Proposition 4.1.1 (complexity) are not f
   `Cslib.Algorithms.ShortestPaths.partialStar_mul_isLeast`: in a canonically ordered semiring,
   `B A*` and `A* B` are the least solutions of `Y = Y A + B` and `Z = A Z + B`
   (Properties 3.4.1 and 3.4.2).
+* `Cslib.Algorithms.ShortestPaths.vecMul_partialStar_apply_le`: the row-vector form, `b A⁽ᵏ⁾` lies
+  below every `z` with `z A + b ≤ z`.
 * `Cslib.Algorithms.ShortestPaths.jacobiIter_eq` and
   `Cslib.Algorithms.ShortestPaths.jacobiIter_succ_eq_of_ge`: the Jacobi iterates are `B A⁽ᵗ⁾`, and
   they are constant from `K` on when `A⁽ᴷ⁺¹⁾ = A⁽ᴷ⁾` (Theorem 4 (i)).
@@ -261,6 +263,42 @@ theorem partialStar_mul_isLeast {A : Matrix V V S} {K : ℕ}
   ⟨partialStar_mul_eq h B, fun _ hZ => partialStar_mul_apply_le hZ K⟩
 
 end Solutions
+
+section RowVectors
+
+variable [PartialOrder S] [CanonicallyOrderedAdd S]
+
+open Matrix
+
+omit [DecidableEq V] in
+private theorem vecMul_apply_mono {x y : V → S} (M : Matrix V V S) (h : ∀ i, x i ≤ y i)
+    (j : V) : (x ᵥ* M) j ≤ (y ᵥ* M) j :=
+  Finset.sum_le_sum fun i _ => by
+    obtain ⟨d, hd⟩ := exists_add_of_le (h i)
+    rw [hd, add_mul]
+    exact le_self_add
+
+/-- In a canonically ordered semiring, `b ≤ b A⁽ᵏ⁾` entrywise. -/
+theorem le_vecMul_partialStar_apply (A : Matrix V V S) (b : V → S) (k : ℕ) (j : V) :
+    b j ≤ (b ᵥ* partialStar A k) j := by
+  cases k with
+  | zero => simp
+  | succ k =>
+    rw [partialStar_succ', Matrix.vecMul_add, Matrix.vecMul_one, Pi.add_apply]
+    exact le_self_add
+
+/-- **Least pre-fixed point**: in a canonically ordered semiring, every row vector `z` with
+`z A + b ≤ z` entrywise lies above each `b A⁽ᵏ⁾`. -/
+theorem vecMul_partialStar_apply_le {A : Matrix V V S} {b z : V → S}
+    (hz : ∀ j, (z ᵥ* A) j + b j ≤ z j) (k : ℕ) (j : V) : (b ᵥ* partialStar A k) j ≤ z j := by
+  induction k generalizing j with
+  | zero => simpa using le_add_self.trans (hz j)
+  | succ k ih =>
+    rw [partialStar_succ', Matrix.vecMul_add, Matrix.vecMul_one, ← Matrix.vecMul_vecMul,
+      Pi.add_apply, add_comm]
+    exact (add_le_add_left (vecMul_apply_mono A ih j) _).trans (hz j)
+
+end RowVectors
 
 section Jacobi
 
