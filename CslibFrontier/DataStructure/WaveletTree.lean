@@ -10,10 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.PrefixSums.Spec
 public import Cslib.Algorithms.Lean.Query.Bounds
-public import Mathlib.Data.List.Sort
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.Data.List.Extract
 import CslibFrontier.Foundations.Data.List.Filter
 import CslibFrontier.Foundations.Data.List.OrderStatistic
+import Mathlib.Data.Bool.Count
 
 /-!
 # Static balanced wavelet trees for prefix rank and range quantiles
@@ -204,13 +205,6 @@ theorem Valid.tableEntries_eq {r : BitRank} (hr : r.Valid) :
     r.tableEntries = r.routingBits + 1 :=
   hr.size_eq
 
-private theorem count_false_add_count_true (bs : List Bool) :
-    bs.count false + bs.count true = bs.length := by
-  induction bs with
-  | nil => simp
-  | cons b bs ih =>
-    cases b <;> simp <;> omega
-
 /-- On a valid `BitRank`, `rank b i` equals `(r.bits.take i).count b` for all `i : ℕ`, including
 lengths beyond `r.bits.length`. -/
 @[scoped grind =]
@@ -231,7 +225,7 @@ theorem Valid.rank_eq_count_take {r : BitRank} (hr : r.Valid) (b : Bool) (i : �
   dsimp only [rank]
   rw [hget, htake]
   cases b
-  · have hsum := count_false_add_count_true (r.bits.take i)
+  · have hsum := List.count_false_add_count_true (r.bits.take i)
     have hlen : (r.bits.take i).length = min i r.bits.length := List.length_take
     simp only [Bool.false_eq_true, ↓reduceIte]
     omega
@@ -252,7 +246,8 @@ theorem Valid.rank_length {r : BitRank} (hr : r.Valid) (b : Bool) :
 /-- The `false`-rank and `true`-rank at position `i` sum to `min i r.bits.length`. -/
 theorem Valid.rank_false_add_rank_true {r : BitRank} (hr : r.Valid) (i : ℕ) :
     r.rank false i + r.rank true i = min i r.bits.length := by
-  rw [hr.rank_eq_count_take, hr.rank_eq_count_take, count_false_add_count_true, List.length_take]
+  rw [hr.rank_eq_count_take, hr.rank_eq_count_take, List.count_false_add_count_true,
+    List.length_take]
 
 scoped grind_pattern Valid.rank_false_add_rank_true => r.rank false i
 scoped grind_pattern Valid.rank_false_add_rank_true => r.rank true i
@@ -295,16 +290,6 @@ theorem Valid.rank_eq_prefixSums_spec {r : BitRank} (hr : r.Valid) (b : Bool) (i
     ← List.map_take]
   rw [List.sum_map_eq_countP (p := (· == b)) (fun _ _ => rfl), List.count_eq_countP]
 
-private theorem filter_take_eq_take_countP {α : Type*} (xs : List α) (q : α → Bool) (i : ℕ) :
-    (xs.take i).filter q = (xs.filter q).take ((xs.take i).countP q) := by
-  induction xs generalizing i with
-  | nil => simp
-  | cons x xs ih =>
-    cases i with
-    | zero => simp
-    | succ i =>
-      cases hq : q x <;> simp [List.take_succ_cons, hq, ih]
-
 private theorem rank_eq_countP_take {α : Type*} (xs : List α) (p : α → Bool)
     {rt : BitRank} (hrt : rt.Valid) (hbits : rt.bits = xs.map p) (b : Bool) (i : ℕ) :
     rt.rank b i = (xs.take i).countP (fun x => p x == b) := by
@@ -318,7 +303,7 @@ theorem Valid.filter_take_eq {α : Type*} (xs : List α) (p : α → Bool)
     (xs.take i).filter (fun x => p x == b) =
       (xs.filter (fun x => p x == b)).take (rt.rank b i) := by
   rw [rank_eq_countP_take xs p hrt hbits b i]
-  exact filter_take_eq_take_countP xs (fun x => p x == b) i
+  exact Cslib.ForMathlib.List.filter_take_eq_take_countP xs (fun x => p x == b) i
 
 /-- Single-bitmap slice-filtering identity: filtering any half-open slice `(xs.drop l).take (r - l)`
 by routing bit `b` yields the slice `[rt.rank b l, rt.rank b r)` of the filtered list. -/
@@ -946,29 +931,13 @@ theorem rangeFreq_build {σ : ℕ} (hσ : 0 < σ) (xs : List (Fin σ)) (a : Fin 
     (build hσ xs).rangeFreq a l r = ((xs.drop l).take (r - l)).count a :=
   (represents_build hσ xs).rangeFreq_eq a l r
 
-private theorem slice_clamp_eq {α : Type*} (xs : List α) (l r : ℕ) :
-    (xs.drop (min l xs.length)).take (min r xs.length - min l xs.length) =
-      (xs.drop l).take (r - l) := by
-  rcases le_or_gt l r with hlr | hrl
-  · rcases le_total l xs.length with hl | hl
-    · rw [Nat.min_eq_left hl]
-      rcases le_total r xs.length with hr | hr
-      · rw [Nat.min_eq_left hr]
-      · rw [Nat.min_eq_right hr, List.take_of_length_le (by rw [List.length_drop]),
-          List.take_of_length_le (by rw [List.length_drop]; omega)]
-    · rw [Nat.min_eq_right hl, Nat.min_eq_right (le_trans hl hlr), Nat.sub_self, List.take_zero,
-        List.drop_of_length_le hl]
-      simp
-  · rw [Nat.sub_eq_zero_of_le hrl.le,
-      Nat.sub_eq_zero_of_le (min_le_min_right xs.length hrl.le)]
-    simp
-
 /-- Range quantile on a represented wavelet tree matches `((xs.drop l).take (r - l)).mergeSort[k]?`
 for all `l r k : ℕ`. -/
 theorem Represents.quantile_eq {σ : ℕ} {xs : List (Fin σ)} {t : WaveletTree σ}
     (ht : t.Represents xs) (l r k : ℕ) :
     t.quantile l r k = ((xs.drop l).take (r - l)).mergeSort[k]? := by
-  rw [quantile, ht.1, ht.2.quantile_eq (Nat.min_le_right _ _) k, slice_clamp_eq]
+  rw [quantile, ht.1, ht.2.quantile_eq (Nat.min_le_right _ _) k,
+    Cslib.ForMathlib.List.slice_clamp_eq]
 
 /-- Exact zero-based half-open `[l, r)` range quantile on `WaveletTree.build hσ xs`, matching
 `((xs.drop l).take (r - l)).mergeSort[k]?` for all `l r k : ℕ`. -/

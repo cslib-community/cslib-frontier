@@ -8,9 +8,9 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.DataStructure.WaveletTree
-public meta import CslibFrontier.DataStructure.WaveletTree
-public meta import CslibFrontier.DataStructure.PrefixSums.Spec
-public meta import Cslib.Algorithms.Lean.Query.FreeM
+meta import CslibFrontier.DataStructure.WaveletTree
+meta import CslibFrontier.DataStructure.PrefixSums.Spec
+meta import Cslib.Algorithms.Lean.Query.FreeM
 
 /-!
 # Static Balanced Wavelet Tree Tests and Non-Vacuity Witnesses
