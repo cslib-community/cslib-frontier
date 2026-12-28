@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatchingHull
 public import CslibFrontier.Algorithms.Lean.MaxFlow.WeightedMatching
-import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.Reduction
+import CslibFrontier.Foundations.Analysis.Convex.TightGenerators
 
 /-!
 # Bipartite matching polytopes with prescribed coverage
