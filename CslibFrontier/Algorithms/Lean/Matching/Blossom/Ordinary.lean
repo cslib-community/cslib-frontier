@@ -14,10 +14,31 @@ import CslibFrontier.Algorithms.Lean.Matching.Blossom.Algorithm
 /-!
 # Maximum-weight matching with optional unmatched vertices
 
+[Edmonds1965], p. 125 (abstract), describes ordinary maximum-weight matching with real edge
+weights and no shared endpoints. For integer weights on `Fin n`, readers can compute a solution
+with `edmondsMaxWeightMatching` by supplying symmetric pair permissions and weights that are
+symmetric on permitted pairs.
+
+This independent reduction uses the library's `edmondsMinPerfectMatchingOn`, from Bolton Bailey's
+implementation of Edmonds' weighted blossom algorithm for minimum-weight perfect matching.
+
 Pad the vertex list with one dummy vertex when its length is odd. Give positive permitted
 edges their weight as reward and all other pairs zero reward. A common bound minus reward
 turns reward maximization into minimum-cost perfect matching. Every pair is available for
 completion, including pairs of original vertices. Project the result to its rewarded edges.
+
+## Main definitions
+
+* `edmondsMaxWeightMatching`: compute an ordinary maximum-weight matching.
+
+## Main results
+
+* `edmondsMaxWeightMatching_spec`: the output is a matching of positive-weight permitted
+  edges and has maximum total signed weight among all permitted matchings.
+
+## References
+
+* [Edmonds1965], *Maximum Matching and a Polyhedron with 0,1-Vertices*, p. 125 (abstract).
 -/
 
 public section
@@ -121,11 +142,6 @@ private theorem project_spec (P : List (Option (Fin n) × Option (Fin n))) :
       · exact skip (ite_eq_right hpos) (Nat.eq_zero_of_not_pos hpos)
     all_goals exact skip rfl rfl
 
-private theorem endpoints_lift (M : List (Fin n × Fin n)) :
-    endpoints (M.map (Prod.map some some)) = (endpoints M).map some := by
-  simp only [endpoints_eq_flatMap, List.flatMap_map, List.map_flatMap,
-    List.map_cons, List.map_nil, Prod.map_fst, Prod.map_snd]
-
 private theorem exists_perfect_extension (M : List (Fin n × Fin n)) (hM : (endpoints M).Nodup) :
     ∃ tail : List (Option (Fin n) × Option (Fin n)),
       (endpoints (M.map (Prod.map some some) ++ tail)).Perm (paddedVertices n) := by
@@ -133,11 +149,11 @@ private theorem exists_perfect_extension (M : List (Fin n × Fin n)) (hM : (endp
   let rest := (paddedVertices n).diff used
   have hn : used.Nodup := by
     change (endpoints (M.map (Prod.map some some))).Nodup
-    rw [endpoints_lift]
+    rw [endpoints_map]
     exact hM.map (Option.some_injective _)
   have hsub : used ⊆ paddedVertices n := by
     change endpoints (M.map (Prod.map some some)) ⊆ paddedVertices n
-    rw [endpoints_lift]
+    rw [endpoints_map]
     intro v hv
     obtain ⟨a, _, rfl⟩ := List.mem_map.mp hv
     exact List.mem_append_left _ (List.mem_map.mpr ⟨a, List.mem_finRange a, rfl⟩)
@@ -157,13 +173,13 @@ private theorem exists_perfect_extension (M : List (Fin n × Fin n)) (hM : (endp
   rw [endpoints_append]
   exact ((endpoints_edmondsMinPerfectMatchingOn_perm hr).append_left used).trans hp
 
-/-- The computed pairs have distinct endpoints and are permitted. Their total signed weight
-dominates every list of permitted pairs with distinct endpoints. -/
+/-- The computed pairs have distinct endpoints and are permitted with positive weight. Their
+total signed weight dominates every list of permitted pairs with distinct endpoints. -/
 theorem edmondsMaxWeightMatching_spec
     (hallowed : ∀ a b, allowed a b = allowed b a)
     (hweight : ∀ a b, allowed a b = true → weight a b = weight b a) :
     let P := edmondsMaxWeightMatching allowed weight
-    (endpoints P).Nodup ∧ (∀ e ∈ P, allowed e.1 e.2 = true) ∧
+    (endpoints P).Nodup ∧ (∀ e ∈ P, allowed e.1 e.2 = true ∧ 0 < weight e.1 e.2) ∧
       ∀ M : List (Fin n × Fin n), (endpoints M).Nodup →
         (∀ e ∈ M, allowed e.1 e.2 = true) →
         (M.map fun e => weight e.1 e.2).sum ≤ (P.map fun e => weight e.1 e.2).sum := by
@@ -176,7 +192,7 @@ theorem edmondsMaxWeightMatching_spec
   obtain ⟨hsub, hperm, hsum⟩ := project_spec (allowed := allowed) (weight := weight) P
   change (endpoints (P.filterMap (project allowed weight))).Nodup ∧ _
   refine ⟨(hP.nodup_iff.mpr (paddedVertices_nodup n) |>.sublist hsub).of_map _,
-    fun e he => (hperm e he).1, ?_⟩
+    hperm, ?_⟩
   intro M hnd hM
   obtain ⟨tail, hfull⟩ := exists_perfect_extension M hnd
   let full := M.map (Prod.map some some) ++ tail
@@ -201,21 +217,13 @@ theorem edmondsMaxWeightMatching_spec
       Nat.sub_add_cancel (reward_le_bound e.1 e.2)
     rw [← List.sum_map_add, List.map_congr_left (fun e _ => hedge e)]
     simp only [List.map_const', List.sum_replicate_nat]
-  have hlen : full.length = P.length := by
-    have hfullLen := two_mul_length_eq_of_endpoints_perm hfull
-    have hPLen := two_mul_length_eq_of_endpoints_perm hP
-    change 2 * full.length = _ at hfullLen
-    omega
+  have hlen : full.length = P.length := length_eq_of_endpoints_perm (hfull.trans hP.symm)
   change (P.map fun e => cost e.1 e.2).sum ≤ (full.map fun e => cost e.1 e.2).sum at hmin
   have hfullReward : (full.map fun e => r e.1 e.2).sum ≤ (P.map fun e => r e.1 e.2).sum := by
     have h₁ := htotal full
     rw [hlen] at h₁
     have h₂ := htotal P
     omega
-  have hloops : ∀ e ∈ M, e.1 ≠ e.2 := by
-    rw [endpoints_eq_flatMap, List.nodup_flatMap] at hnd
-    intro e he h
-    exact (List.nodup_cons.mp (hnd.1 e he)).1 (h ▸ List.mem_cons_self)
   have hcomp : (M.map fun e => weight e.1 e.2).sum ≤
       ((full.map fun e => r e.1 e.2).sum : ℤ) := by
     dsimp only [full]
@@ -223,7 +231,8 @@ theorem edmondsMaxWeightMatching_spec
       List.map_map]
     refine le_trans (List.sum_le_sum ?_) (le_add_of_nonneg_right (Int.natCast_nonneg _))
     intro e he
-    have h : e.1 ≠ e.2 ∧ allowed e.1 e.2 = true := ⟨hloops e he, hM e he⟩
+    have h : e.1 ≠ e.2 ∧ allowed e.1 e.2 = true :=
+      ⟨ne_of_mem_of_nodup_endpoints hnd he, hM e he⟩
     simpa only [Function.comp_def, Prod.map_fst, Prod.map_snd, r, reward, ite_eq_left h] using
       Int.self_le_toNat (weight e.1 e.2)
   exact hsum ▸ hcomp.trans (Int.ofNat_le.mpr hfullReward)
@@ -254,8 +263,9 @@ private example :
       (fun a b => if a.val + b.val = 1 then 0 else -5) = [] := by
   apply List.eq_nil_iff_forall_not_mem.mpr
   intro e he
-  unfold edmondsMaxWeightMatching at he
-  have h := ((project_spec _).2.1 e he).2
+  have hspec := edmondsMaxWeightMatching_spec (allowed := fun _ _ => true)
+    (weight := fun a b : Fin 4 => if a.val + b.val = 1 then 0 else -5) (by decide) (by decide)
+  have h := (hspec.2.1 e he).2
   have hnonpos : ∀ a b : Fin 4, (if a.val + b.val = 1 then (0 : ℤ) else -5) ≤ 0 := by decide
   exact (not_lt_of_ge (hnonpos e.1 e.2)) h
 
@@ -274,7 +284,7 @@ private theorem small_matching_exact (hn : n ≤ 4)
   have hlower := hval ▸ hmax M hnd hM
   suffices hupper : ∀ P : List (Fin n × Fin n), (endpoints P).Nodup →
       (∀ e ∈ P, allowed e.1 e.2 = true) → (P.map fun e => weight e.1 e.2).sum ≤ bound from
-    le_antisymm (hupper _ hP hperm) hlower
+    le_antisymm (hupper _ hP fun e he => (hperm e he).1) hlower
   clear hP hperm hmax hlower
   intro P hP hperm
   have hlen := twice_length_le hP
