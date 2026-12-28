@@ -11,7 +11,8 @@ public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.Entries
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Doubling
 public import CslibFrontier.Foundations.Combinatorics.Multigraph.CircularLists
 import CslibFrontier.Foundations.GroupTheory.Perm.CycleWindow
-public import Mathlib.Dynamics.PeriodicPts.Lemmas
+import CslibFrontier.Foundations.GroupTheory.Perm.CycleOrder
+import Mathlib.Dynamics.PeriodicPts.Lemmas
 
 /-!
 # Labelling the trees of a forest by doubling
@@ -19,15 +20,17 @@ public import Mathlib.Dynamics.PeriodicPts.Lemmas
 Given `m` edge records with ends `left j` and `right j`, of which the marked ones form a
 forest, the functions below label every vertex so that two vertices get the same label
 exactly when the forest joins them. Each function is a minimum found by `R` rounds of
-doubling (`Cslib.Doubling.rowMin`, `Cslib.Doubling.window`) or a fixed number of lookups of
-the others, for `2 * m ≤ 2 ^ R`. This is the form in which a synchronous parallel program
-can compute them in `O(R)` rounds; this file gives the functions and no program.
+doubling (`Cslib.FunctionalGraph.Doubling.rowMin`, `Cslib.FunctionalGraph.Doubling.window`)
+or a fixed number of lookups of the others, for `2 * m ≤ 2 ^ R`. This is the form in which a
+synchronous parallel program can compute them in `O(R)` rounds, at the cost of a minimum
+over all `2 * m` entries for every entry and every vertex; this file gives the functions
+and no program.
 
 Edge `j` has the two entries `2 * j`, at its left end, and `2 * j + 1`, at its right end
 (`Cslib.PRAM.ComponentLabeling.vert`, `Cslib.ForMathlib.Nat.pairSwap`).
 
-* `nxt d` is the next entry of a marked edge at the vertex of `d`, in cyclic order. It is
-  the smaller of two minima, `up d` and `wrap d`.
+* `nxt d` is the next entry of a marked edge at the vertex of `d`, in cyclic order: the
+  least one above `d` if there is one (`up d`), and the least one otherwise (`wrap d`).
 * `ptr d` is `nxt` of the other entry of the edge of `d`. Following `ptr` walks around
   the tree of `d` (its Euler tour), so the cycles of `ptr` are the trees.
 * `lead d` is the least entry on the cycle of `d`, found by `R` rounds of doubling.
@@ -41,6 +44,8 @@ Edge `j` has the two entries `2 * j`, at its left end, and `2 * j + 1`, at its r
 
 ## Main results
 
+* `Cslib.PRAM.ComponentLabeling.ForestLabels.exists_listing_nxt`: `nxt` is a permutation of
+  the entries whose cycles on the entries of marked edges are the vertices.
 * `Cslib.PRAM.ComponentLabeling.ForestLabels.label_spec`: the labels are a flat labelling
   of the trees of the forest.
 
@@ -57,10 +62,11 @@ public section
 namespace Cslib.PRAM.ComponentLabeling.ForestLabels
 
 open Multigraph Equiv Equiv.Perm Function
-open Cslib.ForMathlib.Nat (pairSwap pairSwap_div_two pairSwap_pairSwap pairSwap_ne
-  pairSwap_lt_two_mul)
+open Cslib.ForMathlib.Nat (pairSwap pairSwap_div_two pairSwap_lt_two_mul pairSwapFin
+  pairSwapFin_pairSwapFin pairSwapFin_ne)
+open Cslib.FunctionalGraph
 open Cslib.ForMathlib.Equiv.Perm
-open Cslib.ForMathlib.Equiv.Perm.CycleOrder (IsCyclicSucc)
+open Cslib.ForMathlib.Equiv.Perm.CycleOrder (IsCyclicSucc sentinel_min)
 
 variable (m R : ℕ) (left right mark : ℕ → ℕ)
 
@@ -81,7 +87,9 @@ variable (m R : ℕ) (left right mark : ℕ → ℕ)
       else wrap m R left right mark d)
   else d
 
-/-- The successor on the tour of a tree: cross the edge, then go on around the vertex. -/
+/-- The successor on the tour of a tree: cross the edge, then go on around the vertex. The
+inner test keeps `ptr d` an entry whatever the number of rounds (`ptr_lt`), which a table
+of pointers needs before `2 * m ≤ 2 ^ R` is known. -/
 @[expose] def ptr (d : ℕ) : ℕ :=
   if mark (d / 2) ≠ 0 then
     (if nxt m R left right mark (pairSwap d) < 2 * m then nxt m R left right mark (pairSwap d)
@@ -107,15 +115,14 @@ variable {m R left right mark} {n : ℕ} {ends : Fin m → Sym2 (Fin n)} {lv rv 
 private theorem isLeast_up (hR : 2 * m ≤ 2 ^ R) {d : ℕ} (hd : d < 2 * m) :
     IsLeast ((fun x => if d < x ∧ (mark (x / 2) ≠ 0 ∧ vert left right x = vert left right d)
       then x else 2 * m) '' Set.Iio (2 * m)) (up m R left right mark d) := by
-  rw [show Set.Iio (2 * m) = Set.Iio (min (2 * m) (2 ^ R)) by rw [min_eq_left hR]]
-  exact Doubling.isLeast_rowMin _ (Nat.zero_lt_of_lt hd) R
+  exact Doubling.isLeast_rowMin _ (Nat.zero_lt_of_lt hd) hR
 
 private theorem isLeast_wrap (hR : 2 * m ≤ 2 ^ R) {d : ℕ} (hd : d < 2 * m) :
     IsLeast ((fun x => if mark (x / 2) ≠ 0 ∧ vert left right x = vert left right d
       then x else 2 * m) '' Set.Iio (2 * m)) (wrap m R left right mark d) := by
-  rw [show Set.Iio (2 * m) = Set.Iio (min (2 * m) (2 ^ R)) by rw [min_eq_left hR]]
-  exact Doubling.isLeast_rowMin _ (Nat.zero_lt_of_lt hd) R
+  exact Doubling.isLeast_rowMin _ (Nat.zero_lt_of_lt hd) hR
 
+/-- With enough rounds, the successor at a vertex is an entry. -/
 theorem nxt_lt (hR : 2 * m ≤ 2 ^ R) {d : ℕ} (hd : d < 2 * m) :
     nxt m R left right mark d < 2 * m := by
   unfold nxt
@@ -125,6 +132,7 @@ theorem nxt_lt (hR : 2 * m ≤ 2 ^ R) {d : ℕ} (hd : d < 2 * m) :
       ⟨d, hd, hst, rfl⟩).1
   · exact hd
 
+/-- The successor on the tour is an entry, whatever the number of rounds. -/
 theorem ptr_lt {d : ℕ} (hd : d < 2 * m) : ptr m R left right mark d < 2 * m := by
   unfold ptr
   split_ifs with hst hlt
@@ -134,17 +142,17 @@ private theorem isCyclicSucc_nxt (hR : 2 * m ≤ 2 ^ R) :
     IsCyclicSucc (fun d d' : Fin (2 * m) => d = d' ∨ mark (d.val / 2) ≠ 0 ∧
         (mark (d'.val / 2) ≠ 0 ∧ vert left right d' = vert left right d))
       (fun d => (⟨nxt m R left right mark d, nxt_lt hR d.isLt⟩ : Fin (2 * m))) :=
-  isCyclicSucc_of_minima (stored := fun d => mark (d / 2) ≠ 0)
+  IsCyclicSucc.of_minima (stored := fun d => mark (d / 2) ≠ 0)
     (q := fun d x => mark (x / 2) ≠ 0 ∧ vert left right x = vert left right d)
     (fun _ _ hst => ⟨hst, rfl⟩) (fun _ hd _ => isLeast_up hR hd)
     (fun _ hd _ => isLeast_wrap hR hd) fun _ => rfl
 
 /-- Exchange the two entries of every marked edge. -/
 private def swap (mark : ℕ → ℕ) (d : Fin (2 * m)) : Fin (2 * m) :=
-  if mark (d.val / 2) ≠ 0 then ⟨pairSwap d, pairSwap_lt_two_mul d.isLt⟩ else d
+  if mark (d.val / 2) ≠ 0 then pairSwapFin d else d
 
 private theorem swap_of_ne {d : Fin (2 * m)} (h : mark (d.val / 2) ≠ 0) :
-    (swap mark d).val = pairSwap d := by
+    swap mark d = pairSwapFin d := by
   unfold swap
   simp only [h, ne_eq, not_false_eq_true, ↓reduceIte]
 
@@ -158,15 +166,15 @@ private theorem ne_of_swap_ne {d : Fin (2 * m)} (h : swap mark d ≠ d) : mark (
 private theorem swap_swap (d : Fin (2 * m)) : swap mark (swap mark d) = d := by
   by_cases h : mark (d.val / 2) = 0
   · rw [swap_of_eq h, swap_of_eq h]
-  · have hv := swap_of_ne h
-    refine Fin.ext ((swap_of_ne ?_).trans ?_)
-    · rwa [hv, pairSwap_div_two]
-    · rw [hv, pairSwap_pairSwap]
+  · have h' : mark ((pairSwapFin d).val / 2) ≠ 0 := by
+      change mark (pairSwap d / 2) ≠ 0
+      rwa [pairSwap_div_two]
+    rw [swap_of_ne h, swap_of_ne h', pairSwapFin_pairSwapFin]
 
 private theorem ends_swap (hends : ∀ j, ends j = s(lv j, rv j)) {d : Fin (2 * m)}
     (h : mark (d.val / 2) ≠ 0) :
     ends (edgeOf d) = s(ptOf lv rv d, ptOf lv rv (swap mark d)) := by
-  rw [show swap mark d = mateFin d from Fin.ext (swap_of_ne h)]
+  rw [swap_of_ne h]
   exact ends_edgeOf hends d
 
 /-- **Lists per vertex.** The cyclic successor among the entries of marked edges at one
@@ -202,12 +210,11 @@ private theorem exists_listing (hR : 2 * m ≤ 2 ^ R) (hends : ∀ j, ends j = s
       (fun d d' hd _ hedge => ?_)
       (fun e he => ?_) (by simpa only [Set.empty_union] using isAcyclic_iff.1 forest)
     · rwa [Set.empty_union] at hmul
-    · have hv : (swap mark d).val = pairSwap d := swap_of_ne (ne_of_swap_ne hd)
-      exact (eq_or_eq_mate hedge).imp Fin.ext fun h => Fin.ext (h.trans hv.symm)
+    · exact (eq_or_eq_mate hedge).imp Fin.ext fun h =>
+        (Fin.ext h : d' = pairSwapFin d).trans (swap_of_ne (ne_of_swap_ne hd)).symm
     · obtain ⟨d, rfl, -⟩ := (exists_entry lv rv e).1
       have hst := (hmark _).2 he
-      exact ⟨d, fun heq => pairSwap_ne d ((swap_of_ne hst).symm.trans (congrArg Fin.val heq)),
-        rfl⟩
+      exact ⟨d, fun heq => pairSwapFin_ne d ((swap_of_ne hst).symm.trans heq), rfl⟩
   · rw [Perm.mul_apply, hp]
     change nxt m R left right mark (swap mark d).val = ptr m R left right mark d
     unfold ptr
@@ -216,6 +223,7 @@ private theorem exists_listing (hR : 2 * m ≤ 2 ^ R) (hends : ∀ j, ends j = s
       unfold nxt
       simp only [h, ne_eq, not_true_eq_false, ↓reduceIte]
     · rw [swap_of_ne h]
+      change nxt m R left right mark (pairSwap d) = _
       simp only [h, ne_eq, not_false_eq_true, ↓reduceIte, nxt_lt hR (pairSwap_lt_two_mul d.isLt)]
 
 -- The two cases of a label.
@@ -234,11 +242,9 @@ private theorem label_cases (hR : 2 * m ≤ 2 ^ R) (hleft : ∀ j : Fin m, left 
   · refine ⟨fun d => absurd d.isLt (by omega), fun _ => ?_⟩
     unfold label
     simp only [hm0, Nat.not_lt_zero, ↓reduceIte]
-  have hrow := Doubling.isLeast_rowMin (fun x => if mark (x / 2) ≠ 0 ∧ vert left right x = v
-    then lead m R left right mark x else 2 * m) hpos R
-  rw [min_eq_left hR] at hrow
   have hsent := sentinel_min (p := fun x => mark (x / 2) ≠ 0 ∧ vert left right x = v)
-    (g := lead m R left right mark) (m := row m R left right mark v) hrow fun x hx _ => by
+    (g := lead m R left right mark) (m := row m R left right mark v)
+    (Doubling.isLeast_rowMin _ hpos hR) fun x hx _ => by
       rw [← hlead ⟨x, hx⟩]
       exact Fin.isLt _
   constructor
@@ -254,7 +260,7 @@ private theorem label_cases (hR : 2 * m ≤ 2 ^ R) (hleft : ∀ j : Fin m, left 
     unfold label
     simp only [hlt, ↓reduceIte]
     rw [hm, ← hlead ⟨x₀, hx₀⟩, vert_eq hleft hright,
-      CycleWindow.ahead_eq_of_sameCycle hper hsame]
+      CycleWindow.ahead_eq_of_sameCycle (f.injective.mem_periodicPts d) hper hsame]
   · intro hnone
     have hrow := hsent.2 fun ⟨x, hx, hst, hv⟩ => hnone ⟨x, hx⟩ ((hmark _).1 hst)
       (Fin.ext ((vert_eq hleft hright ⟨x, hx⟩).symm.trans hv))
@@ -283,7 +289,7 @@ theorem label_spec (hR : 2 * m ≤ 2 ^ R) (hends : ∀ j, ends j = s(lv j, rv j)
   refine hlist.label_spec (lead := CycleWindow.ahead f R)
     (label := fun v => ⟨label m R left right mark v, hlt v⟩)
     (fun d _ => CycleWindow.sameCycle_ahead f R d)
-    (fun d _ d' hc => CycleWindow.ahead_eq_of_sameCycle
+    (fun d _ d' hc => CycleWindow.ahead_eq_of_sameCycle (f.injective.mem_periodicPts d)
       (minimalPeriod_le_card.trans (by rw [Fintype.card_fin]; exact hR)) hc)
     (fun e he v hv => ?_) (fun d hd => Fin.ext ((hcases _).1 d hd rfl))
     fun v hv => Fin.ext ((hcases v).2 hv)

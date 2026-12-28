@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Nat.PairSwap
-public import CslibFrontier.Foundations.GroupTheory.Perm.CycleOrder
 public import Mathlib.Data.Sym.Sym2
 public import Mathlib.Data.Fin.Basic
 
@@ -18,27 +17,17 @@ public import Mathlib.Data.Fin.Basic
 An edge list with `m` records has `2 * m` entries: record `j` has the entry `2 * j` at
 its left end and the entry `2 * j + 1` at its right end. Entries are numbers, so that a
 table can be indexed by them; proofs use the edge `edgeOf d` and the vertex `ptOf lv rv d`
-of an entry.
-
-The cyclic successor of an entry among related entries is read from two minima, each
-taken with the number of entries as a sentinel for "none".
+of an entry. The other entry of the same edge is `Cslib.ForMathlib.Nat.pairSwap`.
 
 ## Main definitions
 
-* `Cslib.PRAM.ComponentLabeling.mateFin`: the other entry of the same edge, which is
-  `Cslib.ForMathlib.Nat.pairSwap` on the numbers.
-* `Cslib.PRAM.ComponentLabeling.vert`: the vertex of an entry, as a number.
+* `Cslib.PRAM.ComponentLabeling.vert`: the vertex of an entry, as a number read from the
+  two columns of the records.
 * `Cslib.PRAM.ComponentLabeling.edgeOf`, `Cslib.PRAM.ComponentLabeling.ptOf`: the edge and
-  the vertex of an entry.
+  the vertex of an entry, in the graph.
 
-## Main results
-
-* `Cslib.PRAM.ComponentLabeling.exists_entry`: every edge has an entry at each end.
-* `Cslib.PRAM.ComponentLabeling.ends_edgeOf`: an edge joins the vertices of its two entries.
-* `Cslib.PRAM.ComponentLabeling.eq_or_eq_mate`: two entries of one edge are equal or mates.
-* `Cslib.PRAM.ComponentLabeling.sentinel_min`: reading a minimum taken with a sentinel.
-* `Cslib.PRAM.ComponentLabeling.isCyclicSucc_of_minima`: two such minima give the cyclic
-  successor.
+Every edge has an entry at each end (`exists_entry`), it joins the vertices of its two
+entries (`ends_edgeOf`), and two entries of one edge are equal or mates (`eq_or_eq_mate`).
 
 ## References
 
@@ -53,7 +42,7 @@ namespace Cslib.PRAM.ComponentLabeling
 
 open Cslib.ForMathlib.Nat
 
-/-- The vertex of an entry. -/
+/-- The vertex of an entry, as a number read from the columns `left` and `right`. -/
 @[expose] def vert (left right : ℕ → ℕ) (x : ℕ) : ℕ :=
   if x % 2 = 0 then left (x / 2) else right (x / 2)
 
@@ -63,14 +52,11 @@ variable {m n : ℕ} {left right : ℕ → ℕ} {lv rv : Fin m → Fin n}
 @[expose] def edgeOf (d : Fin (2 * m)) : Fin m :=
   ⟨d / 2, by have := d.isLt; omega⟩
 
-/-- The other entry of the same edge. -/
-@[expose] def mateFin (d : Fin (2 * m)) : Fin (2 * m) :=
-  ⟨pairSwap d, pairSwap_lt_two_mul d.isLt⟩
-
-/-- The vertex of an entry. -/
+/-- The vertex of an entry, as a vertex of the graph. -/
 @[expose] def ptOf (lv rv : Fin m → Fin n) (d : Fin (2 * m)) : Fin n :=
   if d.val % 2 = 0 then lv (edgeOf d) else rv (edgeOf d)
 
+/-- The two readings of the vertex of an entry agree. -/
 theorem vert_eq (hleft : ∀ j : Fin m, left j = lv j) (hright : ∀ j : Fin m, right j = rv j)
     (d : Fin (2 * m)) : vert left right d = (ptOf lv rv d : Fin n) := by
   unfold vert ptOf
@@ -96,8 +82,8 @@ theorem exists_entry (lv rv : Fin m → Fin n) (e : Fin m) :
 
 /-- An edge joins the vertices of its two entries. -/
 theorem ends_edgeOf {ends : Fin m → Sym2 (Fin n)} (hends : ∀ j, ends j = s(lv j, rv j))
-    (d : Fin (2 * m)) : ends (edgeOf d) = s(ptOf lv rv d, ptOf lv rv (mateFin d)) := by
-  have he : edgeOf (mateFin d) = edgeOf d := Fin.ext (pairSwap_div_two d)
+    (d : Fin (2 * m)) : ends (edgeOf d) = s(ptOf lv rv d, ptOf lv rv (pairSwapFin d)) := by
+  have he : edgeOf (pairSwapFin d) = edgeOf d := Fin.ext (pairSwap_div_two d)
   rw [hends]
   unfold ptOf
   rw [he]
@@ -116,82 +102,5 @@ theorem eq_or_eq_mate {d d' : Fin (2 * m)} (he : edgeOf d' = edgeOf d) :
   have hdiv : d'.val / 2 = d.val / 2 := congrArg Fin.val he
   unfold pairSwap
   split_ifs <;> omega
-
-/-- **A minimum with a sentinel.** The least of `g x` over the `x ∈ s` with `p x`, with
-`N` standing for every other `x`: the minimum is below `N` exactly when some `x` has
-`p x`, and is then attained at one of them. -/
-theorem sentinel_min {γ : Type*} {s : Set γ} {N : ℕ} {p : γ → Prop} [DecidablePred p]
-    {g : γ → ℕ} {m : ℕ} (h : IsLeast ((fun x => if p x then g x else N) '' s) m)
-    (hg : ∀ x ∈ s, p x → g x < N) :
-    ((∃ x ∈ s, p x) → m < N ∧ (∃ x ∈ s, p x ∧ m = g x) ∧ ∀ y ∈ s, p y → m ≤ g y) ∧
-      ((¬∃ x ∈ s, p x) → m = N) := by
-  obtain ⟨x₀, hx₀, hm⟩ := h.1
-  have hle (y : γ) (hy : y ∈ s) (hp : p y) : m ≤ g y := by
-    have := h.2 (Set.mem_image_of_mem _ hy)
-    simp only [hp, ↓reduceIte] at this
-    exact this
-  constructor
-  · rintro ⟨x, hx, hpx⟩
-    have hlt : m < N := (hle x hx hpx).trans_lt (hg x hx hpx)
-    refine ⟨hlt, ⟨x₀, hx₀, ?_⟩, hle⟩
-    by_cases hp₀ : p x₀
-    · simp only [hp₀, ↓reduceIte] at hm
-      exact ⟨hp₀, hm.symm⟩
-    · simp only [hp₀, ↓reduceIte] at hm
-      exact absurd hm hlt.ne'
-  · intro hnone
-    have hp₀ : ¬p x₀ := fun hp => hnone ⟨x₀, hx₀, hp⟩
-    simp only [hp₀, ↓reduceIte] at hm
-    exact hm.symm
-
-open Cslib.ForMathlib.Equiv.Perm.CycleOrder (IsCyclicSucc) in
-/-- **The cyclic successor from two minima.** For a stored `d < N`, let `up d` be the
-least `x > d` related to `d`, or `N` if there is none, and `wrap d` the least `x` related
-to `d`. Taking `up d` if it is below `N` and `wrap d` otherwise, and fixing the entries
-that are not stored, is the cyclic successor. -/
-theorem isCyclicSucc_of_minima {N : ℕ} {stored : ℕ → Prop} {q : ℕ → ℕ → Prop}
-    [DecidablePred stored] [DecidableRel q] {up wrap : ℕ → ℕ} {nxt : Fin N → Fin N}
-    (hq : ∀ d < N, stored d → q d d)
-    (hup : ∀ d < N, stored d →
-      IsLeast ((fun x => if d < x ∧ q d x then x else N) '' Set.Iio N) (up d))
-    (hwrap : ∀ d < N, stored d →
-      IsLeast ((fun x => if q d x then x else N) '' Set.Iio N) (wrap d))
-    (hnxt : ∀ d : Fin N, (nxt d).val =
-      if stored d then (if up d < N then up d else wrap d) else d) :
-    IsCyclicSucc (fun d d' : Fin N => d = d' ∨ stored d ∧ q d d') nxt := by
-  refine ⟨fun x hex => ?_, fun x hex => ?_⟩
-  · obtain ⟨y, hS, hlt⟩ := hex
-    obtain ⟨hst, hqy⟩ := hS.resolve_left hlt.ne
-    obtain ⟨hlt', ⟨x₀, -, hp₀, hm⟩, hle⟩ := (sentinel_min (g := fun z => z)
-      (hup x x.isLt hst) fun z hz _ => hz).1 ⟨y, y.isLt, hlt, hqy⟩
-    have hval : (nxt x).val = up x := by
-      rw [hnxt]
-      simp only [hst, hlt', ↓reduceIte]
-    refine ⟨⟨.inr ⟨hst, ?_⟩, Fin.lt_def.2 ?_⟩, fun z hz => Fin.le_def.2 ?_⟩
-    · rw [hval, hm]
-      exact hp₀.2
-    · rw [hval, hm]
-      exact hp₀.1
-    · rw [hval]
-      exact hle z z.isLt ⟨hz.2, (hz.1.resolve_left hz.2.ne).2⟩
-  · by_cases hst : stored x
-    · have hup' := (sentinel_min (g := fun z => z) (hup x x.isLt hst) fun z hz _ => hz).2
-        fun ⟨z, hz, hxz, hqz⟩ => hex ⟨⟨z, hz⟩, .inr ⟨hst, hqz⟩, hxz⟩
-      obtain ⟨-, ⟨x₀, -, hp₀, hm⟩, hle⟩ := (sentinel_min (g := fun z => z)
-        (hwrap x x.isLt hst) fun z hz _ => hz).1 ⟨x, x.isLt, hq x x.isLt hst⟩
-      have hval : (nxt x).val = wrap x := by
-        rw [hnxt]
-        simp only [hst, hup', lt_irrefl, ↓reduceIte]
-      refine ⟨.inr ⟨hst, ?_⟩, fun z hz => Fin.le_def.2 ?_⟩
-      · rw [hval, hm]
-        exact hp₀
-      · rw [hval]
-        rcases hz with rfl | ⟨-, hqz⟩
-        exacts [hle x x.isLt (hq x x.isLt hst), hle z z.isLt hqz]
-    · have hval : nxt x = x := Fin.ext (by
-        rw [hnxt]
-        simp only [hst, ↓reduceIte])
-      rw [hval]
-      exact ⟨.inl rfl, fun z hz => (hz.resolve_right fun h => hst h.1).le⟩
 
 end Cslib.PRAM.ComponentLabeling

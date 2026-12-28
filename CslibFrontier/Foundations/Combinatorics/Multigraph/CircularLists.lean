@@ -45,6 +45,7 @@ Vishkin), and the Euler tour of a forest is the case `G = ∅`.
 * `Cslib.Multigraph.IsListing.exists_of_isCyclicSucc`: lists from a cyclic successor.
 * `Cslib.Multigraph.IsListing.mul_swap`: joining two lists.
 * `Cslib.Multigraph.IsListing.mul`: merging along a forest.
+* `Cslib.Multigraph.IsListing.label_spec`: one leader per list labels the classes.
 
 ## References
 
