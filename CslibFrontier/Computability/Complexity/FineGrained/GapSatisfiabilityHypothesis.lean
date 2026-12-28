@@ -118,16 +118,11 @@ theorem gapThreeSAT_power_lower_bounds_of_polyTime_linear_reduction
     (hlen : ∀ φ, μ (f φ) ≤ K * (φ.length + 1)) {p : ℝ} (hp : 0 < p) (hp' : p < 1) :
     (SH → ¬SolvesWithErrorInPowerExpTime Q enc ErrorModel.deterministic μ p) ∧
     (rSH → ¬SolvesWithErrorInPowerExpTime Q enc ErrorModel.bounded μ p) := by
-  have hsize (φ : CNF ℕ) :
-      (μ (f φ) + 1 : ℝ) ≤ (K + 1 : ℝ) * (φ.length + 1 : ℝ) ^ (1 : ℝ) := by
-    rw [Real.rpow_one]
-    exact_mod_cast (show μ (f φ) + 1 ≤ (K + 1) * (φ.length + 1) by
-      rw [Nat.add_mul, Nat.one_mul]
-      exact Nat.add_le_add (hlen φ) (Nat.succ_le_succ (Nat.zero_le _)))
   have pullback {E : ErrorModel} (h : SolvesWithErrorInPowerExpTime Q enc E μ p) :
       SolvesWithErrorInPowerExpTime (GapThreeSAT (1 - 1 / (3 * 2 ^ 77)))
         encCNF E List.length p := by
-    simpa only [one_mul] using h.of_polyTime_promiseReduction hf hy hn hsize zero_le_one hp.le
+    exact h.of_polyTime_linear_promiseReduction hf hy hn
+      (fun φ => by simpa only [Nat.mul_add, Nat.mul_one] using hlen φ) hp.le
   obtain ⟨hdet, hrand⟩ := gapThreeSAT_power_lower_bounds hp hp'
   exact ⟨fun h hsolver => hdet h (pullback hsolver), fun h hsolver => hrand h (pullback hsolver)⟩
 
