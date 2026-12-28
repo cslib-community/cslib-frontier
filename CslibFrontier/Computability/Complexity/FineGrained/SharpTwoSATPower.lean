@@ -125,9 +125,10 @@ theorem SharpSH.not_computableInPowerExpTime_sharpTwoSAT_threeOccurrence
       promisedParityQuery odd) encCNF encNat fullCNFSize p
     simpa only [one_mul] using hsolver.comp_polyTime (computableInPolyTime_promisedParityQuery odd)
       (K := 3300) (size_promisedParityQuery odd) zero_le_one hp.le
+  obtain ⟨e, he⟩ := ComputableInExpTime.of_computableInPolyTime (μ := fun _ => 0)
+    ComputableInPolyTime.binary_sub
   have hpost : ComputableInPowerExpTime (fun xy : ℕ × ℕ => xy.1 - xy.2)
-      (encProd encNat encNat) encNat (fun _ => 0) 0 :=
-    ComputableInPowerExpTime.of_computableInPolyTime ComputableInPolyTime.binary_sub
+      (encProd encNat encNat) encNat (fun _ => 0) 0 := ⟨0, e, by simpa using he⟩
   have hsum := hpost.comp ((hcount false).prod (hcount true)) (b := 0) (K := 0)
     (fun _ => by simp) (by norm_num)
   apply hSH p hp hp₁

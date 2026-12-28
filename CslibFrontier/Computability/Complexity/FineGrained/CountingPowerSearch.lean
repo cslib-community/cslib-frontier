@@ -88,11 +88,13 @@ theorem cappedLeafCount_powerExpTime {V : DeclaredCNF × List Bool → ℕ}
     have hcap : ComputableInPolyTime cap encInput encNat := by polytime [cap]
     have hmin : ComputableInPolyTime (fun x : ℕ × ℕ => min x.1 x.2) encOutput encNat :=
       ComputableInPolyTime.binary_min' (by polytime) (by polytime)
+    obtain ⟨e, he⟩ := ComputableInExpTime.of_computableInPolyTime (μ := fun _ => 0) hcap
+    obtain ⟨d, hd⟩ := ComputableInExpTime.of_computableInPolyTime (μ := fun _ => 0) hmin
     have hcap' : ComputableInPowerExpTime cap encInput encNat μ p :=
-      ComputableInPowerExpTime.of_computableInPolyTime hcap
+      ⟨0, e, by simpa only [Nat.cast_zero, zero_mul] using he⟩
     have hmin' : ComputableInPowerExpTime (fun x : ℕ × ℕ => min x.1 x.2)
         encOutput encNat (fun _ => 0) 0 :=
-      ComputableInPowerExpTime.of_computableInPolyTime hmin
+      ⟨0, d, by simpa only [Nat.cast_zero, zero_mul] using hd⟩
     simpa only [W, Function.comp_def, mul_zero, max_eq_left hp] using
       hmin'.comp (hV.prod hcap') (b := 0) (K := 0) (fun _ => by simp) le_rfl
   · intro a n
@@ -1024,8 +1026,10 @@ private theorem decidableInPowerExpTime_declaredSat_of_size {k : ℕ} (hk : 2 �
   let encInput := encProd encUnit (encProd encUnary encCNF)
   obtain ⟨C, e, h⟩ := h
   obtain ⟨answer, hanswer, ha⟩ := decidableInTimeO_iff_exists_computableInTimeO.mp h
+  obtain ⟨f, hf⟩ := ComputableInExpTime.of_computableInPolyTime (μ := fun _ => 0)
+    (ComputableInPolyTime.of_finite Bool.toNat : ComputableInPolyTime Bool.toNat encBool encNat)
   have hnat : ComputableInPowerExpTime Bool.toNat encBool encNat (fun _ => 0) 0 :=
-    ComputableInPowerExpTime.of_computableInPolyTime (ComputableInPolyTime.of_finite Bool.toNat)
+    ⟨0, f, by simpa [ComputableInExpTime] using hf⟩
   let g := Bool.toNat ∘ answer
   have hg : ComputableInPowerExpTime g encCNF encNat (fun φ => φ.numVars + φ.length) p := by
     simpa only [mul_zero, max_eq_left hp.le] using
