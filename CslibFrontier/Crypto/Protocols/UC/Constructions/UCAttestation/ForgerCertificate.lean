@@ -422,7 +422,8 @@ private theorem isOraclePPTOn_attestRoutedForgeWord (S : WordSignatureScheme)
 
 /-! ### Query-budget invariant and state-word growth bounds -/
 
-private theorem length_encList_upsertAssoc_le {α β : Type} [DecidableEq α]
+/-- Upper bound on the framed list encoding length after updating a key with `upsertAssoc`. -/
+theorem length_encList_upsertAssoc_le {α β : Type} [DecidableEq α]
     (enc : (α × β) ↪ List Bool) (k : α) (v : β) (xs : List (α × β)) :
     (encList enc (upsertAssoc k v xs)).length ≤
       (encList enc xs).length + 2 * (enc (k, v)).length + 2 := by
@@ -470,7 +471,8 @@ private theorem attestForgeInv_init (M : ℕ) (pub : List Bool × List Bool) :
     AttestForgeInv M 0 ⟨{}, pub, {}⟩ :=
   ⟨fun _ h => (List.not_mem_nil h).elim, (fun _ h => by cases h), (fun _ h => by cases h)⟩
 
-private theorem length_encQuoteClaim_le {M : ℕ} {stmt : QuoteClaim}
+/-- Upper bound on `(encQuoteClaim stmt).length` from per-field bounds `≤ M`. -/
+theorem length_encQuoteClaim_le {M : ℕ} {stmt : QuoteClaim}
     (h1 : stmt.eid.length ≤ M) (h2 : stmt.prog.length ≤ M)
     (h3 : stmt.inp.length ≤ M) (h4 : stmt.out.length ≤ M) :
     (encQuoteClaim stmt).length ≤ 8 * M + 4 := by
@@ -478,7 +480,8 @@ private theorem length_encQuoteClaim_le {M : ℕ} {stmt : QuoteClaim}
   simp only at h1 h2 h3 h4
   enc_len [encQuoteClaim_apply, encQuoteClaimFields]
 
-private theorem length_install_query_le {M : ℕ} {eid prog : List Bool}
+/-- Extract `eid.length ≤ M` and `prog.length ≤ M` from an `.install` query bounded by `M`. -/
+theorem length_install_query_le {M : ℕ} {eid prog : List Bool}
     (hq : (attestIOPort.query (.install eid prog)).length ≤ M) :
     eid.length ≤ M ∧ prog.length ≤ M := by
   have hq' : (attestIOPort.query (.install eid prog)).length =
@@ -487,7 +490,8 @@ private theorem length_install_query_le {M : ℕ} {eid prog : List Bool}
       encAttestInputPayload]
   omega
 
-private theorem length_sealState_query_le {M : ℕ} {eid payload : List Bool}
+/-- Extract `eid.length ≤ M` and `payload.length ≤ M` from a `.sealState` query bounded by `M`. -/
+theorem length_sealState_query_le {M : ℕ} {eid payload : List Bool}
     (hq : (attestIOPort.query (.sealState eid payload)).length ≤ M) :
     eid.length ≤ M ∧ payload.length ≤ M := by
   have hq' : (attestIOPort.query (.sealState eid payload)).length =
@@ -701,14 +705,16 @@ private theorem attestForgeNetWord_preserves (S : WordSignatureScheme)
             rw [length_encAttestForgeFull, length_encAttestForgeFull]
             enc_len [encVerifyRequest_apply, encVerifyRequestFields] at hreq ⊢⟩
 
-private theorem length_attestIOPort_le_party (q : Fin 2 × AttestInput) :
+/-- `attestIOPort.query q.2` is no longer than `attestPartyPort.query q`. -/
+theorem length_attestIOPort_le_party (q : Fin 2 × AttestInput) :
     (attestIOPort.query q.2).length ≤ (attestPartyPort.query q).length := by
   have h := length_encProd (encFinEnum (Fin 2)) attestIOPort.query q
   change (attestIOPort.query q.2).length ≤
     (encProd (encFinEnum (Fin 2)) attestIOPort.query q).length
   omega
 
-private theorem length_attestIOPort_le_realNet (q : Fin 2 × AttestInput) :
+/-- `attestIOPort.query q.2` is no longer than `attestRealNetPort.query (.inl q)`. -/
+theorem length_attestIOPort_le_realNet (q : Fin 2 × AttestInput) :
     (attestIOPort.query q.2).length ≤ (attestRealNetPort.query (.inl q)).length := by
   have h1 := length_attestIOPort_le_party q
   change (attestIOPort.query q.2).length ≤ (false :: attestPartyPort.query q).length
@@ -805,7 +811,9 @@ private theorem isOraclePPTOn_attestWordHandle (S : WordSignatureScheme)
       realize_ppt [encHandlerCall, param])).of_eq fun ⟨x, req, st⟩ =>
     (wordHandle_attestForgeRouted S H (param x) req st).symm
 
-private theorem exists_attestQuery_poly_bound :
+/-- Uniform polynomial bound on decoded `attestPartyPort` and `attestRealNetPort` request
+lengths. -/
+theorem exists_attestQuery_poly_bound :
     ∃ c d : ℕ, ∀ w : List Bool,
       (attestPartyPort.query (attestPartyPort.queryDecoder.decode w)).length ≤
           c * (w.length + 1) ^ d ∧
