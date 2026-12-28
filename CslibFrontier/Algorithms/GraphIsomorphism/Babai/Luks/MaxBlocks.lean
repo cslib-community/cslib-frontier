@@ -67,9 +67,8 @@ quotient homomorphism and primitivity theorem:
 
 ## Main results
 
-* `Cslib.Algorithms.GraphIsomorphism.Babai.Luks.stable_iff`, `coarser_iff`, `invRel_iff`,
-  `refines_iff`, `closure_spec`: pointwise characterizations of the partition predicates and the
-  exact finest-invariant-partition specification of `partitionClosure`.
+* `Cslib.Algorithms.GraphIsomorphism.Babai.Luks.closure_spec`: exact finest-invariant-partition
+  specification of `partitionClosure`.
 * `Cslib.Algorithms.GraphIsomorphism.Babai.Luks.maxLabels_spec`, `isBlockList_blocksOf`,
   `permutesBlocks_blocksOf`, `two_le_length_blocksOf`, `length_block_mul`, `blockHom_eq_one_iff`,
   `card_range_mul_card_blockKernel`, `isPreprimitive_blocksOf`, `maxBlocks_spec`: block-system
