@@ -11,8 +11,8 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Noise
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import CslibFrontier.Foundations.BooleanAnalysis.CoordinateOperators
 import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity
+import CslibFrontier.Foundations.BooleanAnalysis.NoiseContraction
 import CslibFrontier.Foundations.BooleanAnalysis.Variance
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Holder
@@ -110,20 +110,6 @@ private theorem two_point_one_sub_sq_le {a b p q : ℝ} (hp : 0 ≤ p) (hq : 0 �
       p * q * (a - b) ^ 2 * (p * q * (a - b) ^ 2 + 2 * (p * a + q * b) ^ 2) by
     rw [show q = 1 - p by linarith]
     ring]
-
-/-- Monotonicity of `noiseOp ρ` for `|ρ| ≤ 1`. -/
-private theorem noiseOp_mono {ρ : ℝ} (hρ0 : -1 ≤ ρ) (hρ1 : ρ ≤ 1) {f g : (ι → Bool) → ℝ}
-    (hfg : ∀ x, f x ≤ g x) (x : ι → Bool) : noiseOp ρ f x ≤ noiseOp ρ g x :=
-  bernoulliAverage_mono (by linarith) (by linarith) fun _ => hfg _
-
-/-- Absolute value bound `|T_ρ f x| ≤ T_ρ |f| x` for `|ρ| ≤ 1`. -/
-private theorem abs_noiseOp_le {ρ : ℝ} (hρ0 : -1 ≤ ρ) (hρ1 : ρ ≤ 1) (f : (ι → Bool) → ℝ)
-    (x : ι → Bool) : |noiseOp ρ f x| ≤ noiseOp ρ (fun y => |f y|) x := by
-  refine abs_le.mpr ⟨?_, noiseOp_mono hρ0 hρ1 (fun y => le_abs_self (f y)) x⟩
-  have h := noiseOp_mono hρ0 hρ1 (fun y => neg_abs_le (f y)) x
-  rw [show (fun y => -|f y|) = fun y => (-1 : ℝ) * |f y| from funext fun y => neg_eq_neg_one_mul _,
-    noiseOp_const_mul] at h
-  linarith
 
 /-- Euclidean Minkowski inequality for the probability averaging operator `T_ρ` (`|ρ| ≤ 1`). -/
 private theorem sqrt_sq_add_sq_noiseOp_le {ρ : ℝ} (hρ0 : -1 ≤ ρ) (hρ1 : ρ ≤ 1)
@@ -342,61 +328,37 @@ private theorem lpNorm_two_noiseOp_sq_le {ι : Type*} [Fintype ι] [DecidableEq 
     show (2 - r) * (2 / r) = 2 * ((1 - ρ ^ 2) / (1 + ρ ^ 2)) by ring,
     show (r - 1) * (2 / r) = 2 * ρ ^ 2 / (1 + ρ ^ 2) by ring]
 
-private theorem lpNorm_one_coordExpect_le {n : ℕ} (i : Fin n) (f : (Fin n → Bool) → ℝ) :
-    lpNorm 1 (coordExpect i f) ≤ lpNorm 1 f := by
-  rw [lpNorm_one, lpNorm_one, ← expect_coordExpect i (fun x => |f x|)]
-  refine expect_le_expect fun x _ => ?_
-  rw [coordExpect, coordExpect, abs_div, abs_two]
-  exact div_le_div_of_nonneg_right (abs_add_le _ _) zero_le_two
-
 /-- Fourier projection of `f` onto subsets supported on `{j : Fin n | k ≤ j.val}`. -/
-private noncomputable def suffixProj {n : ℕ} (k : ℕ) (f : (Fin n → Bool) → ℝ)
-    (x : Fin n → Bool) : ℝ :=
-  ∑ S : Finset (Fin n), (if ∀ j ∈ S, k ≤ j.val then fourierCoeff f S else 0) * chi ℝ S x
+private noncomputable def suffixProj {n : ℕ} (k : ℕ) (f : (Fin n → Bool) → ℝ) :
+    (Fin n → Bool) → ℝ :=
+  multiNoiseOp (fun j : Fin n => if k ≤ j.val then 1 else 0) f
 
 private theorem fourierCoeff_suffixProj {n : ℕ} (k : ℕ) (f : (Fin n → Bool) → ℝ)
     (S : Finset (Fin n)) :
-    fourierCoeff (suffixProj k f) S = if ∀ j ∈ S, k ≤ j.val then fourierCoeff f S else 0 :=
-  fourierCoeff_sum_mul_chi _ S
+    fourierCoeff (suffixProj k f) S = if ∀ j ∈ S, k ≤ j.val then fourierCoeff f S else 0 := by
+  simp only [suffixProj, fourierCoeff_multiNoiseOp, prod_boole, ite_mul, one_mul, zero_mul]
 
 private theorem suffixProj_zero {n : ℕ} (f : (Fin n → Bool) → ℝ) : suffixProj 0 f = f := by
-  funext x
-  simp only [suffixProj, Nat.zero_le, implies_true, ↓reduceIte, sum_fourierCoeff_mul_chi]
+  simp only [suffixProj, Nat.zero_le, ite_true, multiNoiseOp_const, noiseOp_one]
 
 private theorem suffixProj_self {n : ℕ} (f : (Fin n → Bool) → ℝ) :
-    suffixProj n f = fun _ => 𝔼 y, f y := funext fun _ => by
-  rw [suffixProj, sum_eq_single ∅]
-  · simp [fourierCoeff_empty]
-  · intro S _ hS
-    obtain ⟨j, hj⟩ := ne_empty_iff_nonempty.mp hS
-    rw [ite_eq_right fun h => not_le_of_gt j.isLt (h j hj), zero_mul]
-  · simp
+    suffixProj n f = fun _ => 𝔼 y, f y := by
+  have h : (fun j : Fin n => if n ≤ j.val then (1 : ℝ) else 0) = fun _ => 0 :=
+    funext fun j => ite_eq_right (not_le_of_gt j.isLt)
+  rw [suffixProj, h, multiNoiseOp_const]
+  exact funext (noiseOp_zero f)
 
-private theorem coordExpect_suffixProj {n k : ℕ} (hk : k < n) (f : (Fin n → Bool) → ℝ) :
-    coordExpect ⟨k, hk⟩ (suffixProj k f) = suffixProj (k + 1) f := by
-  refine fourierCoeff_injective (funext fun S => ?_)
-  rw [fourierCoeff_coordExpect, fourierCoeff_suffixProj, fourierCoeff_suffixProj]
-  by_cases hmem : (⟨k, hk⟩ : Fin n) ∈ S
-  · rw [ite_eq_left hmem, ite_eq_right fun h => Nat.not_succ_le_self k (h ⟨k, hk⟩ hmem)]
-  · have hiff : (∀ j ∈ S, k ≤ j.val) ↔ (∀ j ∈ S, k + 1 ≤ j.val) :=
-      ⟨fun h j hj => lt_of_le_of_ne (h j hj) fun heq =>
-        hmem ((show j = ⟨k, hk⟩ from Fin.ext heq.symm) ▸ hj),
-       fun h j hj => Nat.le_of_succ_le (h j hj)⟩
-    rw [ite_eq_right hmem, if_congr hiff rfl rfl]
-
-private theorem lpNorm_one_suffixProj_le {n : ℕ} :
-    ∀ (k : ℕ), k ≤ n → ∀ (f : (Fin n → Bool) → ℝ), lpNorm 1 (suffixProj k f) ≤ lpNorm 1 f
-  | 0, _, f => by rw [suffixProj_zero]
-  | k + 1, hk, f => by
-    have hk_lt : k < n := Nat.lt_of_succ_le hk
-    rw [← coordExpect_suffixProj hk_lt]
-    exact (lpNorm_one_coordExpect_le ⟨k, hk_lt⟩ _).trans (lpNorm_one_suffixProj_le k hk_lt.le f)
+private theorem lpNorm_one_suffixProj_le {n : ℕ} (k : ℕ) (f : (Fin n → Bool) → ℝ) :
+    lpNorm 1 (suffixProj k f) ≤ lpNorm 1 f :=
+  lpNorm_multiNoiseOp_le le_rfl (fun j => by split_ifs <;> norm_num) f
 
 private theorem noiseOp_suffixProj {n : ℕ} (ρ : ℝ) (k : ℕ) (f : (Fin n → Bool) → ℝ) :
     noiseOp ρ (suffixProj k f) = suffixProj k (noiseOp ρ f) := by
-  refine fourierCoeff_injective (funext fun S => ?_)
-  simp only [fourierCoeff_noiseOp, fourierCoeff_suffixProj]
-  split_ifs <;> ring
+  rw [suffixProj, suffixProj, ← multiNoiseOp_const ρ, ← multiNoiseOp_const ρ,
+    multiNoiseOp_comp, multiNoiseOp_comp]
+  congr 1
+  funext j
+  ring
 
 private theorem suffixProj_diff_eq {n : ℕ} (j : Fin n) (f : (Fin n → Bool) → ℝ) :
     (fun x => suffixProj j.val f x - suffixProj (j.val + 1) f x) =
@@ -454,7 +416,7 @@ private theorem expect_sub_expect_sq_noiseOp_le_sum_influence_sq_rpow_fin {n : �
       exact expect_congr rfl fun x _ => by simp only [d, noiseOp_sub, noiseOp_suffixProj]
   have hd_l1 (j : Fin n) : lpNorm 1 (d j) ≤ influence j F := by
     rw [show d j = suffixProj j.val (coordLaplacian j F) from suffixProj_diff_eq j F]
-    refine (lpNorm_one_suffixProj_le j.val j.isLt.le _).trans_eq ?_
+    refine (lpNorm_one_suffixProj_le j.val _).trans_eq ?_
     rw [lpNorm_one, influence]
     exact expect_congr rfl fun x _ => by
       rw [coordLaplacian_eq_chi_mul_derivative, abs_mul, chi_singleton, abs_signVal, one_mul,

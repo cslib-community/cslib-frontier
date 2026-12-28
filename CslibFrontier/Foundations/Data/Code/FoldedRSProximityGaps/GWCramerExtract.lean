@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Defs
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.SymbolicGW
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.GWLinearSystem
 
+import CslibFrontier.Foundations.Algebra.Polynomial.MonomialSums
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.GridInjection
 import Mathlib.Algebra.MvPolynomial.CommRing
 
@@ -42,6 +43,7 @@ namespace Cslib.Code.FoldedRSProximityGaps
 
 open scoped BigOperators
 open Polynomial MvPolynomial Finset Matrix
+open Cslib.ForMathlib.Polynomial
 
 /-- A finset `S` whose scaled cardinality strictly exceeds a nonnegative real number is nonempty. -/
 private theorem nonempty_of_nonneg_lt_mul_card {α : Type*} (S : Finset α) {a : ℝ} {q : ℕ}

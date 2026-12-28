@@ -79,10 +79,11 @@ UC realizations in this library's call-bounded static-corruption port model:
   `(fHCom 0 cap).embedPair 1 0 _ = fHCom 1 cap`.
 * `Cslib.Crypto.Protocols.UC.realizes_hCom_of_fotFixedLen`: unconditional
   `Realizes (hComProtocolOfFotFixedLen sender cap) (fHCom sender cap)`.
-* `Cslib.Crypto.Protocols.UC.exists_dummy_hCom2_of_fHCom`,
+* `Cslib.Crypto.Protocols.UC.hCom2Sim_isBounded`,
+  `Cslib.Crypto.Protocols.UC.exists_dummy_hCom2_of_fHCom`,
   `Cslib.Crypto.Protocols.UC.realizesWithin_hCom2_of_fHCom`,
-  `Cslib.Crypto.Protocols.UC.realizes_hCom2_of_fHCom`: exact `0`-error realization of `fHCom2 cap`
-  from two directional `fHCom` sessions.
+  `Cslib.Crypto.Protocols.UC.realizes_hCom2_of_fHCom`: `1`-call bound for `hCom2Sim` and exact
+  `0`-error realization of `fHCom2 cap` from two directional `fHCom` sessions.
 * `Cslib.Crypto.Protocols.UC.realizes_hCom2_of_fotFixedLen`: unconditional
   `Realizes (hCom2ProtocolOfFotFixedLen cap) (fHCom2 cap)`.
 * `Cslib.Crypto.Protocols.UC.realizes_hCom_of_fot`: unconditional
@@ -177,13 +178,14 @@ theorem hCom2Hybrid_polyBounded : hCom2Hybrid.PolyBounded 1 := by
       exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
   · exact Empty.elim e
 
-private def hComInputIsSender : HComInput → Bool
+/-- Returns `true` iff `x : HComInput` arrives on the sender party port (`commit` or `openLin`). -/
+@[expose] def hComInputIsSender : HComInput → Bool
   | .commit _ _ | .openLin _ => true
   | .queryCommit _ | .queryOpen _ => false
 
 /-- Exact `0`-error stateless simulator reducing `composeFamily hCom2Hybrid (fHCom · cap)` to
 `fHCom2 cap`. -/
-private def hCom2Sim :
+@[expose] def hCom2Sim :
     Adversary 2
       (RoutedNetQ 2 HComInput (MultiNetQ 2 Empty (RoutedNetQ 2 HComInput HComBackdoor)))
       (RoutedNetR HComOutput (Empty ⊕ RoutedNetR HComOutput (Option HComOutput)))
@@ -215,7 +217,8 @@ private def hCom2Sim :
           | .inr out => return (.inr (.inr (.inr out)), ())
           | .inl _ => return (.inr (.inr (.inr none)), ()) }
 
-private theorem hCom2Sim_isBounded : ∀ κ C, (hCom2Sim κ C).IsBounded 1 := fun _ _ =>
+/-- `hCom2Sim` makes at most `1` ideal-network call per activation. -/
+theorem hCom2Sim_isBounded : ∀ κ C, (hCom2Sim κ C).IsBounded 1 := fun _ _ =>
   ⟨.pure _ _, fun q _ => by
     rcases q with _ | e | ⟨_, ⟨_, _⟩ | _⟩
     · exact .pure _ _
@@ -265,7 +268,9 @@ private theorem closeEval_hCom2_subNet (cap : ℕ → ℕ) (κ : ℕ) (C : Finse
   uc_norm! [closeEval_corruptRouter_inr_inr, Machine.closeEval_comp_handle,
     multiHybridWrap_handle_inr_sub, SSP.parFinDep_handle, hs]
 
-private theorem eval_exec_hCom2_dummy_eq (cap : ℕ → ℕ) (C : Finset (Fin 2))
+/-- Exact `0`-error dummy-adversary execution equivalence equating `composeFamily hCom2Hybrid`
+over `(fHCom · cap).toProtocol` with `(fHCom2 cap).toProtocol` under `hCom2Sim`. -/
+theorem eval_exec_hCom2_dummy_eq (cap : ℕ → ℕ) (C : Finset (Fin 2))
     (Z : Environment 2 HComInput HComOutput
       (RoutedNetQ 2 HComInput (MultiNetQ 2 Empty (RoutedNetQ 2 HComInput HComBackdoor)))
       (RoutedNetR HComOutput (Empty ⊕ RoutedNetR HComOutput (Option HComOutput))))

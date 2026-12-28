@@ -156,6 +156,21 @@ def checkerBoundary (n : ℕ) (hn : 24 ≤ n)
       · exact absurd (congrArg Prod.snd he) (by simp)⟩
   vertex.trans (packedIncidenceSlot checker n _ hn hh)
 
+/-- Every word of the canonical pair tape is the third port of a vertex, a port of a junction
+vertex (beyond the original vertices), or the receiving port of a consumer. -/
+theorem pairWords_cases (base : ℕ) (rest : ℕ → ℕ) (i : Fin (consumerLayout C base).count)
+    (j : Fin 4) :
+    let w := pairWords (consumerLayout C base)
+      (circuitConsumerMemory C (consumerLayout C base) (consumerOrder C) rest) i.val j
+    w % 3 = 2 ∨ 3 * (a + C.size + o) ≤ w ∨ ∃ c : CircuitConsumer C, w = circuitOwner C c := by
+  have ht := circuitConsumerMemory_valid C (consumerLayout C base) (consumerOrder C) rest le_rfl
+  fin_cases j
+  · exact .inl (upstream_bound _ _ _ i.val (ht.wire i.val i.isLt) i.isLt.le).2
+  · exact .inr (.inl (Nat.mul_le_mul_left 3 (Nat.le_add_right _ _)))
+  · exact .inr (.inl ((Nat.mul_le_mul_left 3 (Nat.le_add_right _ _)).trans (Nat.le_succ _)))
+  · exact .inr (.inr ⟨_, (circuitConsumerMemory_pair C (consumerLayout C base)
+      (consumerOrder C) rest i).2⟩)
+
 /-- No word of the pair tape names an exterior port: an input's port `0` or an output's
 port `1`. -/
 private theorem pairWords_ne_boundary (base : ℕ) (rest : ℕ → ℕ)
@@ -163,30 +178,16 @@ private theorem pairWords_ne_boundary (base : ℕ) (rest : ℕ → ℕ)
     (hq : q = 0 ∧ v < a ∨ q = 1 ∧ a + C.size ≤ v ∧ v < a + C.size + o)
     (he : pairWords (consumerLayout C base) (circuitConsumerMemory C (consumerLayout C base)
       (consumerOrder C) rest) i.val j = 3 * v + q) : False := by
-  let G := consumerLayout C base
-  let m := circuitConsumerMemory C G (consumerOrder C) rest
-  have ht := circuitConsumerMemory_valid C G (consumerOrder C) rest le_rfl
-  have hu := (upstream_bound G m _ i.val (ht.wire i.val i.isLt) i.isLt.le).2
-  have ho := (circuitConsumerMemory_pair C G (consumerOrder C) rest i).2
-  change upstream G m (m (G.useBase + 2 * i.val)) i.val % 3 = 2 at hu
-  change m (G.useBase + 2 * i.val + 1) = circuitOwner C (consumerOrder C i) at ho
-  have hW : G.wireCount = a + C.size + o := rfl
-  revert he
-  fin_cases j
-  · change upstream G m (m (G.useBase + 2 * i.val)) i.val ≠ 3 * v + q
+  rcases pairWords_cases C base rest i j with h | h | ⟨c, hc⟩
+  · omega
+  · omega
+  rw [hc] at he
+  obtain ⟨g, k⟩ | z := c
+  · have := k.isLt.trans_le (arity_le_two (C.program.lines g).op)
+    change 3 * (a + g.val) + k.val = _ at he
     omega
-  · change 3 * (G.wireCount + i.val) ≠ 3 * v + q
+  · change 3 * (a + C.size + z.val) = _ at he
     omega
-  · change 3 * (G.wireCount + i.val) + 1 ≠ 3 * v + q
-    omega
-  · change m (G.useBase + 2 * i.val + 1) ≠ 3 * v + q
-    rw [ho]
-    obtain ⟨g, k⟩ | z := consumerOrder C i
-    · have := k.isLt.trans_le (arity_le_two (C.program.lines g).op)
-      change 3 * (a + g.val) + k.val ≠ _
-      omega
-    · change 3 * (a + C.size + z.val) ≠ _
-      omega
 
 /-- No exterior port is an endpoint of an internal link. -/
 theorem checkerBoundary_not_linked (src n : ℕ) (hn : 24 ≤ n)
@@ -276,6 +277,45 @@ def rectangleDiagram (src n R count : ℕ) (hn : 4096 ≤ n)
           congrArg (fun s : LinkerWords.Slot R n => s.1.val) he
         omega)
   literal := rectangleLiteral C checker processor (checkerWordCount C n)
+
+section StreamEnds
+
+variable {C checker processor} {src n R count : ℕ} (hn : 4096 ≤ n)
+  (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
+  (hp : 16 * (eDesc processor).length + 64 ≤ n)
+  (pins : Fin (count * (n / 8)) → Fin o) (hpin : Function.Injective pins)
+  (hcap : checkerWordCount C n + count ≤ R)
+
+/-- The checker end of stream link `i` is the copy port of its output vertex. -/
+theorem rectangleDiagram_endpoint_natAdd_zero (i : Fin (count * (n / 8))) :
+    (rectangleDiagram C checker processor src n R count hn hh hp pins hpin hcap).endpoint
+        (Fin.natAdd _ i, 0) =
+      liftSlots ((Nat.le_add_right ..).trans hcap)
+        (packedIncidenceSlot checker n (checkerVertexCount C) (by omega) hh
+          (outputVertex C (pins i), 1)) := by
+  dsimp only [rectangleDiagram]
+  rw [appendEndpoints_right]
+  exact Prod.ext (Fin.ext rfl) (Fin.ext rfl)
+
+/-- The private end of stream link `i` sits in the private row of its chunk. -/
+theorem rectangleDiagram_endpoint_natAdd_one_fst_val (i : Fin (count * (n / 8))) :
+    ((rectangleDiagram C checker processor src n R count hn hh hp pins hpin hcap).endpoint
+        (Fin.natAdd _ i, 1)).1.val =
+      checkerWordCount C n + (finProdFinEquiv.symm i).1.val := by
+  dsimp only [rectangleDiagram]
+  rw [appendEndpoints_right]
+  rfl
+
+/-- The private end of stream link `i` sits at the slot address of its bit. -/
+theorem rectangleDiagram_endpoint_natAdd_one_snd_val (i : Fin (count * (n / 8))) :
+    ((rectangleDiagram C checker processor src n R count hn hh hp pins hpin hcap).endpoint
+        (Fin.natAdd _ i, 1)).2.val =
+      processorSlotAddress processor n (finProdFinEquiv.symm i).2 := by
+  dsimp only [rectangleDiagram]
+  rw [appendEndpoints_right]
+  rfl
+
+end StreamEnds
 
 /-- The terminal port of every original wire after the fan-out sweep on the canonical consumer
 rows of `C`, in the full rectangle. -/

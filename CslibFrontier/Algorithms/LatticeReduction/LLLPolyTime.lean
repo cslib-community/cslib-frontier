@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.Int.DotProduct
 import CslibFrontier.Computability.PolyTime.Rat.DotProduct
+import CslibFrontier.Foundations.Analysis.InnerProductSpace.LeastSquares
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatLog
@@ -445,16 +446,11 @@ private theorem gramSchmidt_exists_common_den {n m : ℕ} (b : Fin n → Fin m �
   obtain ⟨c, hc⟩ := (Submodule.mem_span_range_iff_exists_fun ℝ).1 hdiff
   let rZ : S → ℤ := fun u => dotProduct (b u.val) (b i)
   have hsys : MR *ᵥ c = fun u => (rZ u : ℝ) := by
-    funext u
-    have horth : inner ℝ (bE u.val) (gramSchmidt ℝ bE i) = 0 := by
-      rw [real_inner_comm]
+    refine (Cslib.ForMathlib.Matrix.gram_mulVec_eq_iff (y := bE i)).2 (fun u => ?_) |>.trans
+      (funext fun u => ?_)
+    · rw [hc, sub_sub_cancel, real_inner_comm]
       exact gramSchmidt_inv_triangular ℝ bE (Finset.mem_Iio.1 (Finset.mem_filter.1 u.property).1)
-    have h1 : ∑ w : S, inner ℝ (bE u.val) (c w • bE w.val) = inner ℝ (bE u.val) (bE i) := by
-      rw [← inner_sum, hc, inner_sub_right, horth, sub_zero]
-    have hmul : (MR *ᵥ c) u = ∑ w : S, inner ℝ (bE u.val) (c w • bE w.val) := by
-      simp [Matrix.mulVec, dotProduct, MR, Matrix.gram_apply, inner_smul_right, mul_comm]
-    rw [hmul, h1]
-    simp [bE, rZ, intToEuclidean_eq_ratToEuclidean, inner_ratToEuclidean, dotProduct]
+    · simp [bE, rZ, intToEuclidean_eq_ratToEuclidean, inner_ratToEuclidean, dotProduct]
   let wZ : S → ℤ := (Matrix.adjugate MZ) *ᵥ rZ
   have hwc : ∀ u : S, (d : ℝ) * c u = (wZ u : ℝ) := by
     have hadj := congrArg (fun x => (Matrix.adjugate MR) *ᵥ x) hsys

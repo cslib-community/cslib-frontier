@@ -17,8 +17,8 @@ import CslibFrontier.Foundations.Data.List.GetD
 
 The formula of a layout (`Cslib.Complexity.CookLevin.Quasilinear.Layout.formula`) consists of its
 first `2 ^ addressBits` clauses (`Layout.clauseAt`). Every clause has three literals, every
-variable is below `2 ^ variableBits`, and the formula is satisfiable exactly when all constraints
-can be met (`Layout.satisfiable_formula_iff`).
+variable is below `2 ^ variableBits`, and an assignment satisfies the formula exactly when it
+meets every constraint (`Layout.eval_formula_iff`).
 
 ## Main definitions
 
@@ -26,6 +26,7 @@ can be met (`Layout.satisfiable_formula_iff`).
 
 ## Main results
 
+* `Cslib.Complexity.CookLevin.Quasilinear.Layout.eval_formula_iff`.
 * `Cslib.Complexity.CookLevin.Quasilinear.Layout.satisfiable_formula_iff`.
 * `Cslib.Complexity.CookLevin.Quasilinear.Layout.length_of_mem_formula`,
   `Layout.lt_of_mem_formula`, `Layout.length_formula`.
@@ -145,13 +146,13 @@ private theorem eval_blockClause {σ : ℕ → Bool} (hσ : Λ.Sat D X σ) (i : 
     exact (Gate.forall_clause_iff σ _).2 hg _ (Nat.mod_lt _ (by omega))
   · exact eval_tautClause σ
 
-/-- **The formula is satisfiable exactly when all constraints can be met.** -/
-theorem satisfiable_formula_iff (hD : D.Fits Λ) :
-    (Λ.formula D X).Satisfiable ↔ ∃ σ : ℕ → Bool, Λ.Sat D X σ := by
+/-- An assignment satisfies the formula exactly when that same assignment meets
+every gate constraint of the layout. -/
+theorem eval_formula_iff (hD : D.Fits Λ) (σ : ℕ → Bool) :
+    CNF.eval σ (Λ.formula D X) = true ↔ Λ.Sat D X σ := by
+  rw [formula, CNF.eval_map_eq_true_iff]
   constructor
-  · rintro ⟨σ, hσ⟩
-    rw [formula, CNF.eval_map_eq_true_iff] at hσ
-    refine ⟨σ, fun fam inst hinst g hg => ?_⟩
+  · intro hσ fam inst hinst g hg
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hg
     rw [← Gate.forall_clause_iff]
     intro s hs
@@ -171,10 +172,7 @@ theorem satisfiable_formula_iff (hD : D.Fits Λ) :
     · rw [← Λ.clauseAt_index D X hD hfam hinst hj hs]
       exact hσ _ (List.mem_range.2 (Λ.index_lt D hfam hinst
         (lt_of_lt_of_le hj (Λ.length_famGates_le D X hD _ _)) hs))
-  · rintro ⟨σ, hσ⟩
-    refine ⟨σ, ?_⟩
-    rw [formula, CNF.eval_map_eq_true_iff]
-    intro i _
+  · intro hσ i _
     unfold clauseAt
     split_ifs with hc
     · rw [countAt_index] at hc
@@ -184,6 +182,11 @@ theorem satisfiable_formula_iff (hD : D.Fits Λ) :
       exact (Gate.forall_clause_iff σ _).2 (hσ _ _ hi _ (List.getD_mem default h0)) _
         (Nat.mod_lt _ (by omega))
     · exact Λ.eval_blockClause D X hσ _
+
+/-- **The formula is satisfiable exactly when all constraints can be met.** -/
+theorem satisfiable_formula_iff (hD : D.Fits Λ) :
+    (Λ.formula D X).Satisfiable ↔ ∃ σ : ℕ → Bool, Λ.Sat D X σ :=
+  exists_congr (Λ.eval_formula_iff D X hD)
 
 /-- The variables of the clauses of a gate are among its output and arguments. -/
 private theorem fst_mem_clause {g : Gate} {s : ℕ} {l : ℕ × Bool} (hl : l ∈ g.clause s) :

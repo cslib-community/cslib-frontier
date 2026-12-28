@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Realization.Basic
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.Computability.WordRAM.Signed.Encoding
+import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -34,6 +35,8 @@ order comparison over `Cslib.WordRAM.Signed.encode` (`2 * |z| + signBit`), toget
 * `Cslib.WordRAM.Realization.Signed.signedAddProg_realizes`,
   `Cslib.WordRAM.Realization.Signed.clientResult_signedAddProg`: realization and correctness of
   signed addition.
+* `Cslib.WordRAM.Realization.Signed.signedAddProg_realizesBounded`: this realization stays below the
+  allocation frontier.
 * `Cslib.WordRAM.Realization.Signed.signedSubProg_realizes`,
   `Cslib.WordRAM.Realization.Signed.clientResult_signedSubProg`: realization and correctness of
   signed subtraction.
@@ -132,13 +135,20 @@ theorem clientResult_signedAddProg (s : Memory.State) (a b : ℤ) :
   dsimp only
   split_ifs <;> simp only [client_simps] <;> grind
 
-theorem signedAddProg_realizes :
-    Realizes .exact signedAddProg (appendWords wordWords wordWords) wordWords
+/-- Signed addition, with a certificate that also bounds the memory accesses. -/
+theorem signedAddProg_realizesBounded :
+    RealizesBounded .exact signedAddProg (appendWords wordWords wordWords) wordWords
       (fun w d _ => Fits w 2 ∧ Fits w (2 * (Prod.fst d / 2 + Prod.snd d / 2) + 1))
       (fun _ _ => 0) := by
   unfold signedAddProg
   realize
   all_goals first | omega | exact h.1 | exact h.2.of_le (by omega)
+
+theorem signedAddProg_realizes :
+    Realizes .exact signedAddProg (appendWords wordWords wordWords) wordWords
+      (fun w d _ => Fits w 2 ∧ Fits w (2 * (Prod.fst d / 2 + Prod.snd d / 2) + 1))
+      (fun _ _ => 0) :=
+  signedAddProg_realizesBounded.toRealizes
 
 theorem clientState_signedSubProg {w : ℕ} (s : Memory.State) (d : ℕ × ℕ) :
     (Memory.spec w).clientState s (signedSubProg d) = s := by
@@ -180,6 +190,20 @@ theorem validHistory_signedSubProg (w : ℕ) (s : Memory.State) (d : ℕ × ℕ)
   unfold signedSubProg
   rw [memoryCost_bind', memoryCost_signedNegProg, clientState_signedNegProg,
     memoryCost_signedAddProg]
+
+theorem clientResult_signedAddProg_le (s : Memory.State) (u v : ℕ) :
+    (Memory.spec 0).clientResult s (signedAddProg (u, v)) ≤ u + v + 1 := by
+  unfold signedAddProg
+  dsimp only
+  split_ifs <;> simp only [client_simps] <;> omega
+
+theorem clientResult_signedSubProg_le (s : Memory.State) (u v : ℕ) :
+    (Memory.spec 0).clientResult s (signedSubProg (u, v)) ≤ u + v + 2 := by
+  unfold signedSubProg
+  rw [StateTransitionSpec.clientResult_bind, clientState_signedNegProg]
+  refine (clientResult_signedAddProg_le s _ _).trans ?_
+  unfold signedNegProg
+  split_ifs <;> simp only [client_simps] <;> omega
 
 theorem signedSubProg_realizes :
     Realizes .exact signedSubProg (appendWords wordWords wordWords) wordWords

@@ -31,8 +31,13 @@ toward positive infinity, as in Mathlib's `round`.
 * `ZMod.modulusSwitch_scale_add_eq`: switching `⌊Q / q⌋ * M + e` from modulus `Q` to `q`
   recovers `M` modulo `q` whenever `2 * (q * B_e + (Q % q) * B_M) < Q`, for `|M| ≤ B_M` and
   `|e| ≤ B_e`.
+* `Cslib.ForMathlib.ZMod.modulusSwitch_scale_add_val_eq`: specialization of
+  `ZMod.modulusSwitch_scale_add_eq` to a canonical residue `m : ZMod q` (`M = m.val`,
+  `B_M = q - 1`) under `2 * q * B_e + 2 * (q - 1) * (Q % q) < Q`.
 * `ZMod.modulusSwitch_halfStep_eq_one`, `ZMod.modulusSwitch_halfStep_ne_zero`: exact half-step
   `B ↦ 1 ≠ 0` rounding at the `Q = 2 * p * B` threshold (`1 < p`, `0 < B`).
+* `Cslib.ForMathlib.ZMod.intCast_mul_div_eq_of_dvd`: for `p ∣ q`, integer representatives equal
+  modulo `p` yield equal multiples of `q / p` modulo `q`.
 
 This is a numerical conversion, not a ring homomorphism. The intended source and target moduli
 are positive; the definition is total, and representative independence is stated for nonzero
@@ -142,3 +147,38 @@ theorem modulusSwitch_halfStep_ne_zero {p B : ℕ} (hp : 1 < p) (hB : 0 < B) :
   exact hp.ne'
 
 end ZMod
+
+namespace Cslib.ForMathlib.ZMod
+
+/-- Switching `⌊Q / q⌋ * m.val + e` from modulus `Q` to modulus `q` recovers `m : ZMod q`
+whenever `|e| ≤ B_e` and `2 * q * B_e + 2 * (q - 1) * (Q % q) < Q`. -/
+theorem modulusSwitch_scale_add_val_eq {Q q B_e : ℕ} [NeZero q] {m : ZMod q} {e : ℤ}
+    (he : |e| ≤ B_e) (hnoise : 2 * q * B_e + 2 * (q - 1) * (Q % q) < Q) :
+    _root_.ZMod.modulusSwitch q ((((Q / q : ℕ) : ℤ) * (m.val : ℤ) + e : ℤ) : ZMod Q) = m := by
+  have hM : |(m.val : ℤ)| ≤ (q - 1 : ℕ) :=
+    (abs_of_nonneg (Int.natCast_nonneg _)).symm ▸
+      Int.ofNat_le.mpr (Nat.le_sub_one_of_lt (_root_.ZMod.val_lt m))
+  have hnoise' : 2 * (q * B_e + (Q % q) * (q - 1)) < Q := by
+    rwa [Nat.mul_add, ← Nat.mul_assoc, Nat.mul_comm (Q % q), ← Nat.mul_assoc]
+  rw [_root_.ZMod.modulusSwitch_scale_add_eq hM he hnoise', Int.cast_natCast,
+    _root_.ZMod.natCast_zmod_val]
+
+/-- For `p ∣ q`, integer representatives that agree modulo `p` yield equal multiples of `q / p`
+modulo `q`. -/
+theorem intCast_mul_div_eq_of_dvd {q p : ℕ} (hpq : p ∣ q) {a b : ℤ}
+    (h : (a : ZMod p) = (b : ZMod p)) :
+    ((a * (q / p : ℕ) : ℤ) : ZMod q) = ((b * (q / p : ℕ) : ℤ) : ZMod q) := by
+  by_cases hp : p = 0
+  · subst hp
+    obtain rfl := zero_dvd_iff.mp hpq
+    simp
+  · obtain ⟨t, rfl⟩ := hpq
+    rw [Nat.mul_div_cancel_left _ (Nat.pos_of_ne_zero hp)]
+    obtain ⟨u, hu⟩ := (_root_.ZMod.intCast_zmod_eq_zero_iff_dvd _ p).mp
+      (show ((a - b : ℤ) : ZMod p) = 0 by simp [h])
+    have hdiff : ((a * (t : ℤ) - b * (t : ℤ) : ℤ) : ZMod (p * t)) = 0 :=
+      (_root_.ZMod.intCast_zmod_eq_zero_iff_dvd _ (p * t)).mpr
+        ⟨u, by rw [← sub_mul, hu, Nat.cast_mul, mul_right_comm]⟩
+    rwa [Int.cast_sub, sub_eq_zero] at hdiff
+
+end Cslib.ForMathlib.ZMod

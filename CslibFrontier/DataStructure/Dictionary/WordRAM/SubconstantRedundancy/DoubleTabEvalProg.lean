@@ -18,6 +18,7 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.HashFamily.WordRAM.DoubleTabulation
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.ValidProg
 
 /-!
@@ -35,9 +36,9 @@ Thorup's double-tabulation hash `doubleTabHash` ([Thorup2013]):
 2. **Zero-scratch Word-RAM evaluator (`evalDoubleTabGenProg`)**: evaluates `doubleTabHash` directly
    from `(streamBase, seedBitOff)` via `Bitstream.readBitsAtGenProg` using zero scratch memory words
    and at most `(2 * c + 2) * d` memory reads, certified with a read-only `Memory.FramedTriple`
-   (`evalDoubleTabGenProg_framedTriple`) and a parameter-free (`¬ReadsWidth`) `Realizes .exact`
-   certificate (`realizes_evalDoubleTabGen`) across all boundary cases (`c = 0`, `d = 0`, `b = 0`,
-   `M = 0`, and full word-width `M = w`).
+   (`evalDoubleTabGenProg_framedTriple`) and a parameter-free (`¬ReadsWidth`)
+   `RealizesBounded .exact` certificate (`realizesBounded_evalDoubleTabGen`) across all boundary
+   cases (`c = 0`, `d = 0`, `b = 0`, `M = 0`, and full word-width `M = w`).
 
 Both the bitstream-backed seed equivalence and the arbitrary-offset `Memory.Prog` evaluator are
 original formalization infrastructure over `Bitstream`, `BitstreamSample`, and `DoubleTabulation`.
@@ -51,12 +52,13 @@ original formalization infrastructure over `Bitstream`, `BitstreamSample`, and `
 
 ## Main results
 
-* `extractDoubleTabSeed_eq_doubleTabBitsEquiv`, `extractDoubleTabSeed_congr`: exact agreement with
-  `doubleTabBitsEquiv ∘ extractBits` and word-range congruence.
+* `extractDoubleTabSeed_eq_doubleTabBitsEquiv`, `extractDoubleTabSeed_congr_reads`,
+  `extractDoubleTabSeed_congr`: exact agreement with `doubleTabBitsEquiv ∘ extractBits`,
+  bitstream-read congruence, and word-range congruence.
 * `evalDoubleTabGenProg_framedTriple`: read-only `Memory.FramedTriple` specification with cost
   `≤ (2 * dp.c + 2) * dp.d` and exact `doubleTabHash` refinement.
-* `realizes_evalDoubleTabGen`: uniform parameter-free `Realizes .exact` certificate with zero
-  residual local work.
+* `realizesBounded_evalDoubleTabGen`: uniform parameter-free `RealizesBounded .exact` certificate
+  with zero residual local work.
 
 ## References
 
@@ -170,6 +172,22 @@ theorem extractDoubleTabSeed_eq_doubleTabBitsEquiv {streamBase seedBitOff c d b 
       Equiv.arrowCongr_apply, Equiv.symm_symm, Function.comp_apply, Equiv.refl_apply]
     simpa only [hidx] using (chunkBitsEquiv_extractBits hM mem (finProdFinEquiv (j, y))).symm
 
+/-- `extractDoubleTabSeed` depends only on bitstream reads inside
+`[seedBitOff, seedBitOff + c * d * 2 ^ b * b + d * 2 ^ b * M)` at any word width. -/
+theorem extractDoubleTabSeed_congr_reads {streamBase seedBitOff c d b M w : ℕ}
+    {mem mem' : ℕ → ℕ}
+    (heq : ∀ off width, seedBitOff ≤ off →
+      off + width ≤ seedBitOff + c * d * 2 ^ b * b + d * 2 ^ b * M →
+      readBitsAt streamBase off width w mem' = readBitsAt streamBase off width w mem) :
+    extractDoubleTabSeed streamBase seedBitOff c d b M w mem' =
+      extractDoubleTabSeed streamBase seedBitOff c d b M w mem := by
+  refine Prod.ext (funext fun i => funext fun j => funext fun ch => Fin.ext ?_)
+    (funext fun j => funext fun y => Fin.ext ?_)
+  · have hidx := topEntry_lt i.isLt j.isLt ch.isLt
+    exact heq _ _ (Nat.le_add_right _ _) (by stride_omega)
+  · have hidx := botEntry_lt j.isLt y.isLt
+    exact heq _ _ (by omega) (by stride_omega)
+
 /-- `extractDoubleTabSeed` depends only on words in
 `[streamBase, streamBase + packedWords totalBits 1 w)`. -/
 theorem extractDoubleTabSeed_congr {streamBase seedBitOff c d b M w totalBits : ℕ}
@@ -177,20 +195,9 @@ theorem extractDoubleTabSeed_congr {streamBase seedBitOff c d b M w totalBits : 
     (hbd : seedBitOff + c * d * 2 ^ b * b + d * 2 ^ b * M ≤ totalBits)
     (heq : ∀ a, streamBase ≤ a → a < streamBase + packedWords totalBits 1 w → mem' a = mem a) :
     extractDoubleTabSeed streamBase seedBitOff c d b M w mem' =
-      extractDoubleTabSeed streamBase seedBitOff c d b M w mem := by
-  refine Prod.ext (funext fun i => funext fun j => funext fun ch => Fin.ext ?_)
-    (funext fun j => funext fun y => Fin.ext ?_)
-  · rcases Nat.eq_zero_or_pos b with rfl | hb_pos
-    · simp [extractDoubleTabSeed, readBitsAt, readBitSlice]
-    · have hidx := topEntry_lt i.isLt j.isLt ch.isLt
-      have hpos : seedBitOff + ((j.val * c + i.val) * 2 ^ b + ch.val) * b < totalBits :=
-        (Nat.add_lt_add_left (Nat.mul_lt_mul_of_pos_right hidx hb_pos) _).trans_le (by omega)
-      exact readBitsAt_congr hw hpos heq
-  · rcases Nat.eq_zero_or_pos M with rfl | hM_pos
-    · simp [extractDoubleTabSeed, readBitsAt, readBitSlice]
-    · have hpos := (botBitPos_lt (off := seedBitOff) (topBits := c * d * 2 ^ b * b) hM_pos
-        (botEntry_lt j.isLt y.isLt)).trans_le hbd
-      exact readBitsAt_congr hw hpos heq
+      extractDoubleTabSeed streamBase seedBitOff c d b M w mem :=
+  extractDoubleTabSeed_congr_reads fun _ _ _ hhi =>
+    readBitsAt_congr_of_add_le hw (hhi.trans hbd) heq
 
 /-! ## Section 2: Bitstream-backed `doubleTabHash` evaluator -/
 
@@ -249,10 +256,10 @@ private def DtInnerPre (w : ℕ) : (DtInnerEnv × ℕ) × (ℕ × ℕ) → Memor
     0 < dp.outBits ∧ twoPowB = 2 ^ dp.b ∧ maskB = 2 ^ dp.b - 1 ∧
     j < dp.d ∧ i < dp.c ∧ accY < 2 ^ dp.b
 
-private theorem realizes_dtInnerBody :
-    Realizes .exact dtInnerBodyProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_dtInnerBody :
+    RealizesBounded .exact dtInnerBodyProg WordEncoding.encode WordEncoding.encode
       DtInnerPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen]
+  realize [realizesBounded_readBitsAtGen]
   all_goals (
     rcases d with ⟨⟨⟨⟨dp, j⟩, ⟨twoPowB, maskB⟩⟩, i⟩, ⟨curZ, accY⟩⟩
     obtain ⟨⟨totalBits, hw_eq, hb_lt, hM_le, hfit_top, hfit_end, hbd, hfr⟩,
@@ -331,13 +338,13 @@ private def DtOuterPre (w : ℕ) : (DtOuterEnv × ℕ) × ℕ → Memory.State �
     botBitOff = dp.seedBitOff + dp.c * dp.d * 2 ^ dp.b * dp.b ∧
     j < dp.d ∧ accOut < 2 ^ dp.outBits
 
-private theorem realizes_dtOuterBody :
-    Realizes .exact dtOuterBodyProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_dtOuterBody :
+    RealizesBounded .exact dtOuterBodyProg WordEncoding.encode WordEncoding.encode
       DtOuterPre (fun _ _ => 0) := by
-  have hInner := realizes_forRangeFoldProg realizes_dtInnerBody fun _ _ => by
+  have hInner := realizesBounded_forRangeFoldProg realizesBounded_dtInnerBody fun _ _ => by
     prog_cost [dtInnerBodyProg, memoryCost_readBitsAtGenProg]
   unfold dtOuterBodyProg
-  realize [hInner, realizes_readBitsAtGen]
+  realize [hInner, realizesBounded_readBitsAtGen]
   all_goals (
     rcases d with ⟨⟨⟨⟨dp, zVal⟩, ⟨⟨twoPowB, maskB⟩, botBitOff⟩⟩, j⟩, accOut⟩
     obtain ⟨hpre, hM_pos, htp_eq, hmb_eq, hbo_eq, hj, hacc⟩ := h
@@ -458,14 +465,14 @@ theorem evalDoubleTabGenProg_framedTriple {w totalBits U : ℕ} {dp : DoubleTabE
     have h1 : 2 ^ dp.outBits = 1 := by rw [hM0, pow_zero]
     omega
 
-/-- Uniform parameter-free (`¬ReadsWidth`) `Realizes .exact` certificate for
+/-- Uniform parameter-free (`¬ReadsWidth`) frontier-bounded `RealizesBounded .exact` certificate for
 `evalDoubleTabGenProg`. -/
-theorem realizes_evalDoubleTabGen :
-    Realizes .exact evalDoubleTabGenProg
+theorem realizesBounded_evalDoubleTabGen :
+    RealizesBounded .exact evalDoubleTabGenProg
       (WordEncoding.encode (α := DoubleTabEvalParams × ℕ))
       (WordEncoding.encode (α := ℕ))
       EvalDoubleTabPre (fun _ _ => 0) := by
-  have hOuter := realizes_forRangeFoldProg realizes_dtOuterBody fun _ _ => by
+  have hOuter := realizesBounded_forRangeFoldProg realizesBounded_dtOuterBody fun _ _ => by
     prog_cost [dtOuterBodyProg, memoryCost_readBitsAtGenProg]
   unfold evalDoubleTabGenProg
   realize [hOuter]

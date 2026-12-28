@@ -428,12 +428,12 @@ example (F : DecodablePrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
       Negligible fun n =>
         Game.advantage (F.equalPlaintextsReencryptRealGame setup A n)
           (F.equalPlaintextsReencryptSimGame setup A n) := by
-  obtain ⟨kGlue, sGlue, c, d, hctrl⟩ := equalPlaintextsReencrypt_controlWithin_of_ddh hDDH
+  obtain ⟨kGlue, sGlue, c, d, B₀, hB₀, hctrl⟩ := equalPlaintextsReencrypt_controlWithin_of_ddh hDDH
   refine ddh_equalPlaintextsReencrypt_of_controlWithin hctrl fun B hBc hBg => ?_
   have hpoly : PolynomiallyBounded
       (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B).profile :=
     Encryption.polynomiallyBounded_twoStageWrapperSteps hBc hBg
-  exact (hneg _ hpoly).add (negligible_const_div_two_pow 7)
+  exact ((hneg _ hpoly).add ((hneg B₀ hB₀).const_mul 10)).add (negligible_const_div_two_pow 7)
 
 example :
     ∃ B : Encryption.StageControlProfile,
@@ -447,8 +447,7 @@ example :
   refine ⟨B, hBc, hBg,
     not_equalPlaintextsReencrypt_controlWithin_lt schnorrDecodableGroups (fun _ => d23) (n₀ := 8)
       (hw 8) ?_⟩
-  change (1 / 20 : ℝ≥0) + 3 / 2 ^ 8 < (11 : ℝ≥0)⁻¹ - (11 : ℝ≥0)⁻¹ ^ 2
-  rw [lt_tsub_iff_right]
+  change (1 / 20 : ℝ≥0) + 1 / 2 ^ 8 < (11 : ℝ≥0)⁻¹
   norm_num
 
 example :
@@ -477,8 +476,8 @@ example (F : DecodablePrimeOrderGroupFamily) (i : ℕ × F.Desc) (y stmtW cW : L
             F.wordSub i.2 (dropDelimited ct₀W) (dropDelimited ct₁W))) ∧
       (F.equalPlaintextsCommitWord (i, y) =
         F.chaumPedersenCommitWord (i, F.equalPlaintextsTripleWord (i, y))) ∧
-      (F.equalPlaintextsVerifyWord (i, stmtW, rest) =
-        F.chaumPedersenVerifyWord (i, F.equalPlaintextsTripleWord (i, stmtW), rest)) ∧
+      (F.equalPlaintextsVerifyWordUnchecked (i, stmtW, rest) =
+        F.chaumPedersenVerifyWordUnchecked (i, F.equalPlaintextsTripleWord (i, stmtW), rest)) ∧
       (F.equalPlaintextsSimulator i stmt c =
         F.chaumPedersenSimulator i (Protocols.SigmaProtocol.equalPlaintextsTriple stmt) c) ∧
       (F.equalPlaintextsSimulateWord (i, stmtW, cW) =
@@ -495,6 +494,150 @@ example (F : DecodablePrimeOrderGroupFamily) (i : ℕ × F.Desc) (y stmtW cW : L
           else
             return false)) :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- Positive and negative raw-word verification witnesses for `equalPlaintextsVerifyWord` on `d23`:
+accepts a canonical accepting transcript `(g, (g, g), (0, 0))` with commitment `(g, g)`, challenge
+`1`, and response `2`, rejects malformed framing `[true]`, and rejects non-subgroup elements
+(`Nat.bits 5`) via `equalPlaintextsVerifyWord_eq_true_iff`. -/
+example :
+    let F := schnorrDecodableGroups.toPrimeOrderGroupFamily
+    let cm := schnorrDecodableGroups.toCanonicalElemMembership
+    let g := schnorrDecodableGroups.generator d23
+    let y : F.Carrier d23 × (F.Carrier d23 × F.Carrier d23) × (F.Carrier d23 × F.Carrier d23) :=
+      (g, (g, g), (0, 0))
+    let stmtOk := F.equalPlaintextsEncoding.statement (0, d23) y
+    let tOk := F.equalPlaintextsEncoding.commitment (0, d23) (g, g)
+    let cOk := F.equalPlaintextsEncoding.challenge (0, d23) 1
+    let zOk := F.equalPlaintextsEncoding.response (0, d23) 2
+    F.equalPlaintextsVerifyWord cm ((0, d23), stmtOk, tOk, cOk, zOk) = true ∧
+      F.equalPlaintextsVerifyWord cm ((0, d23), [true], tOk, cOk, zOk) = false ∧
+      F.equalPlaintextsVerifyWord cm
+        ((0, d23),
+          encWordEqualPlaintextsStatement ⟨Nat.bits 5, ⟨Nat.bits 2, Nat.bits 2⟩,
+            ⟨Nat.bits 1, Nat.bits 1⟩⟩,
+          tOk, cOk, zOk) = false := by
+  let F := schnorrDecodableGroups.toPrimeOrderGroupFamily
+  let cm := schnorrDecodableGroups.toCanonicalElemMembership
+  let g := schnorrDecodableGroups.generator d23
+  let y : F.Carrier d23 × (F.Carrier d23 × F.Carrier d23) × (F.Carrier d23 × F.Carrier d23) :=
+    (g, (g, g), (0, 0))
+  have _ := F.computableInPolyTime_equalPlaintextsVerifyWord cm
+  refine ⟨?_, ?_, ?_⟩
+  · rw [F.verifierRealizedBy_equalPlaintextsVerifyWord cm (0, d23) y (g, g) 1 2]
+    change decide ((F.equalPlaintextsProbFamily (0, d23)).Accepts y (g, g) 1 2) = true
+    rw [decide_eq_true_eq]
+    change (F.chaumPedersenFamily (0, d23)).Accepts (g, g - 0, g - 0) (g, g) 1 2
+    rw [PrimeOrderGroupFamily.chaumPedersenFamily,
+      Protocols.SigmaProtocol.chaumPedersen_accepts_iff]
+    simp only [sub_zero, Function.Embedding.refl_apply, one_smul]
+    refine ⟨?_, ?_⟩ <;> module
+  · rw [Bool.eq_false_iff, ne_eq,
+      schnorrDecodableGroups.toPrimeOrderGroupFamily.equalPlaintextsVerifyWord_eq_true_iff
+        schnorrDecodableGroups.toCanonicalElemMembership]
+    rintro ⟨⟨pk, ⟨v₀, e₀⟩, ⟨v₁, e₁⟩⟩, -, -, -, hstmt, -⟩
+    have hlen : 2 ≤ ([true] : List Bool).length := by
+      rw [hstmt]
+      simp only [PrimeOrderGroupFamily.equalPlaintextsEncoding,
+        Protocols.SigmaProtocol.Encoding.withStatement,
+        PrimeOrderGroupFamily.encEqualPlaintextsStatement, Function.Embedding.coeFn_mk,
+        encWordEqualPlaintextsStatement_apply, encWordElGamalCiphertext_apply,
+        encProd_apply, encBits_apply, List.length_append, Turing.MultiTapeTM.length_delimit]
+      omega
+    exact absurd hlen (by decide)
+  · have h5 : schnorrDecodableGroups.toCanonicalElemMembership.isElem d23 (Nat.bits 5) = false := by
+      simp only [DecodablePrimeOrderGroupFamily.toCanonicalElemMembership,
+        schnorrDecodableGroups_isElem]
+      decide
+    simp [PrimeOrderGroupFamily.equalPlaintextsVerifyWord, encWordEqualPlaintextsStatement_apply,
+      encWordElGamalCiphertext_apply, h5]
+
+/-- Negative witnesses for `reencryptHonestProof`, `reencryptSimProof`, and
+`equalPlaintextsReencryptRealGame`: across every `DecodablePrimeOrderGroupFamily`, zero-commitment
+transcripts and zero challenges lie outside both honest and simulated support, and any adversary
+triggering only on identity `pk`, un-rerandomized `ct₁ = ct₀`, zero commitments, or zero challenge
+outputs `false` identically in `equalPlaintextsReencryptRealGame`. -/
+example (F : DecodablePrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (n : ℕ) (d : F.Desc)
+    (stmt : WordEqualPlaintextsStatement) (βNat : ℕ) (t₂W cW zW : List Bool) :
+    (⟨F.encode d 0, t₂W, cW, zW⟩ : WordEqualPlaintextsProof) ∉
+        (ProbComp.eval (F.reencryptHonestProof n d stmt βNat)).support ∧
+      (⟨F.encode d 0, t₂W, cW, zW⟩ : WordEqualPlaintextsProof) ∉
+        (ProbComp.eval (F.reencryptSimProof n d stmt)).support ∧
+      (⟨F.encode d (F.generator d), t₂W, [], zW⟩ : WordEqualPlaintextsProof) ∉
+        (ProbComp.eval (F.reencryptHonestProof n d stmt βNat)).support ∧
+      F.equalPlaintextsReencryptRealGame setup
+        { choose := fun _ x => pure (⟨F.encode x.1 0, F.encode x.1 0⟩, [])
+          guess := fun _ inp => pure
+            (decide (inp.pk = F.encode inp.desc 0) || decide (inp.ct₁.v = inp.ct₀.v) ||
+              decide (inp.ct₁.e = inp.ct₀.e) || decide (inp.proof.t₁ = F.encode inp.desc 0) ||
+              decide (inp.proof.t₂ = F.encode inp.desc 0) || decide (inp.proof.challenge = [])) }
+        n = PMF.pure false := by
+  refine ⟨fun hp => (F.mem_support_reencryptHonestProof n d stmt βNat hp).1 rfl,
+    fun hp => (F.mem_support_reencryptSimProof n d stmt hp).1 rfl,
+    fun hp => (F.mem_support_reencryptHonestProof n d stmt βNat hp).2.1 (by simp [ofBits]),
+    F.reencryptRealGame_eq_pure_false_of_guess setup _ n
+      fun inp hpk hv he ht1 ht2 hc _ => ?_⟩
+  have hc' : inp.proof.challenge ≠ [] := fun h => hc (by simp [h, ofBits])
+  simp [hpk, hv, he, ht1, ht2, hc']
+
+/-- Positive and boundary witnesses on `schnorrDecodableGroups` `d23`: `reencryptHonestProof`
+emits an accepting non-identity transcript in support, and `reencryptSimProof` emits an accepting
+non-identity transcript exercising the `t₁ == encode 0` shift branch (`z = 1` shifted to `z = 2`
+with `t₁' = encode g`). -/
+example :
+    let F := schnorrDecodableGroups
+    let g := F.generator d23
+    let stmt : WordEqualPlaintextsStatement :=
+      ⟨F.encode d23 g, ⟨F.encode d23 g, F.encode d23 g⟩, ⟨F.encode d23 0, F.encode d23 0⟩⟩
+    let p : WordEqualPlaintextsProof :=
+      ⟨F.encode d23 g, F.encode d23 g, (1 : ℕ).bits, (2 : ℕ).bits⟩
+    p ∈ (ProbComp.eval (F.reencryptHonestProof 0 d23 stmt 1)).support ∧
+      p ∈ (ProbComp.eval (F.reencryptSimProof 0 d23 stmt)).support ∧
+      F.toPrimeOrderGroupFamily.equalPlaintextsVerifyWord F.toCanonicalElemMembership
+        ((0, d23), encWordEqualPlaintextsStatement stmt,
+          encProd encBits encBits (p.t₁, p.t₂), p.challenge, p.response) = true := by
+  intro F g stmt p
+  have h1 : 1 ∈ (ProbComp.eval (F.sampleNonzeroExp 0 d23)).support :=
+    (F.toPrimeOrderGroupFamily.mem_support_sampleNonzeroExp_iff 0 d23).mpr (by decide)
+  have hhon : p ∈ (ProbComp.eval (F.reencryptHonestProof 0 d23 stmt 1)).support := by
+    simp only [DecodablePrimeOrderGroupFamily.reencryptHonestProof, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+    refine ⟨1, h1, 1, h1, ?_⟩
+    simp only [p, stmt, F.smul_encode, PrimeOrderGroupFamily.schnorrRespondBits]
+    congr 1 <;> decide
+  have hsim : p ∈ (ProbComp.eval (F.reencryptSimProof 0 d23 stmt)).support := by
+    simp only [DecodablePrimeOrderGroupFamily.reencryptSimProof, ProbComp.eval_bind,
+      apply_ite ProbComp.eval, ProbComp.eval_pure, PMF.mem_support_bind_iff]
+    refine ⟨1, h1, (encProd encBits encBits (F.encode d23 0, F.encode d23 0), (1 : ℕ).bits), ?_, ?_⟩
+    · have hc : (1 % F.order d23).bits = F.equalPlaintextsEncoding.challenge (0, d23) 1 := by
+        simp only [PrimeOrderGroupFamily.equalPlaintextsEncoding,
+          Protocols.SigmaProtocol.Encoding.withStatement,
+          PrimeOrderGroupFamily.chaumPedersenEncoding, PrimeOrderGroupFamily.encScalar,
+          Function.Embedding.coeFn_mk, encNat_apply]
+        decide
+      rw [show encWordEqualPlaintextsStatement stmt =
+          F.equalPlaintextsEncoding.statement (0, d23) (g, (g, g), (0, 0)) from rfl, hc,
+        F.eval_equalPlaintextsSimulateWord, PMF.mem_support_map_iff]
+      refine ⟨((0, 0), 1), ?_, ?_⟩
+      · simp only [PrimeOrderGroupFamily.equalPlaintextsSimulator,
+          PrimeOrderGroupFamily.chaumPedersenSimulator,
+          Protocols.SigmaProtocol.equalPlaintextsTriple,
+          ProbComp.eval_map, PMF.mem_support_map_iff]
+        exact ⟨1,
+          ⟨1, F.toPrimeOrderGroupFamily.mem_support_sampleExp_of_lt 0 d23 (by decide), rfl⟩,
+          by simp [g]⟩
+      · simp only [Prod.map_apply, PrimeOrderGroupFamily.equalPlaintextsEncoding,
+          Protocols.SigmaProtocol.Encoding.withStatement,
+          PrimeOrderGroupFamily.chaumPedersenEncoding, PrimeOrderGroupFamily.encodeEmbedding,
+          PrimeOrderGroupFamily.encScalar, encProd_apply, encBits_apply,
+          Function.Embedding.coeFn_mk, encNat_apply, Prod.mk.injEq]
+        exact ⟨trivial, by decide⟩
+    · simp only [undelimit_encProd, dropDelimited_encProd, encBits_apply, beq_self_eq_true,
+        ↓reduceIte, PMF.mem_support_pure_iff, p, stmt, F.add_encode, zero_add]
+      congr 1
+  have hrel : Protocols.SigmaProtocol.equalPlaintextsRelation g ((1 : ℕ) : ZMod (F.order d23))
+      (g, (g, g), (0, 0)) := by simp [Protocols.SigmaProtocol.equalPlaintextsRelation]
+  have _ := F.verify_of_mem_support_reencryptHonestProof 0 d23 g (g, g) (0, 0) 1 hrel hhon
+  exact ⟨hhon, hsim, F.verify_of_mem_support_reencryptSimProof 0 d23 g (g, g) (0, 0) hsim⟩
 
 end CslibFrontierTests.Crypto.EqualPlaintextsSecurity
 

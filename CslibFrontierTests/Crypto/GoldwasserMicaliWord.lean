@@ -11,7 +11,6 @@ import CslibFrontier.Crypto.Computational.CocksIBE.Security
 import Mathlib.Tactic.NormNum.Prime
 import CslibFrontier.Crypto.Computational.Encryption.PublicKeyCPA
 import CslibFrontier.Crypto.Computational.GoldwasserMicali.Concrete
-import CslibFrontier.Crypto.Computational.GoldwasserMicali.TextbookKeyGen
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Event
@@ -223,15 +222,14 @@ example : IsPPTOn encQRInput encBool
     (fun input => blumQRDistinguisher constBitAdversary input.1 input.2) :=
   isPPTOn_blumQRDistinguisher constBitAdversary_isPPT
 
-/-- The headline theorem: quadratic residuosity relative to a Blum-modulus generator with `n`-bit
-primes is the only assumption. -/
+/-- The headline theorem: quadratic residuosity relative to a Blum-modulus generator is the only
+assumption (with no separate prime bit-length lower bound). -/
 example {gen : ℕ → ProbComp ModulusDesc}
     (hblum : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (gen n)) :
     Negligible fun n =>
       Encryption.advantage (Encryption.game (blumKeyGen gen) encrypt constBitAdversary) n :=
-  indcpa_blumGoldwasserMicali hblum hsize hQR constBitAdversary constBitAdversary_isPPT
+  indcpa_blumGoldwasserMicali hblum hQR constBitAdversary constBitAdversary_isPPT
 
 noncomputable def constWordAdversary : Encryption.WordAdversary where
   choose _ _ := pure { msg₀ := [false, false], msg₁ := [true, false], state := [] }
@@ -296,7 +294,7 @@ theorem size_blumWitnessGen (n : ℕ) :
 /-- At `blumWitnessGen`, quadratic residuosity is the headline's only premise. -/
 example (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (blumWitnessGen n)) :
     Encryption.INDCPA (blumKeyGen blumWitnessGen) encrypt :=
-  indcpa_blumGoldwasserMicali isBlum_blumWitnessGen size_blumWitnessGen hQR
+  indcpa_blumGoldwasserMicali isBlum_blumWitnessGen hQR
 
 /-- At `blumWitnessGen`, quadratic residuosity is also the only remaining premise for
 single-identity public-key Cocks IND-CPA security (`CocksIBE.indcpa_cocksPKE`). -/
@@ -427,31 +425,29 @@ theorem ofNonresidues_and_bound_checks_65 (n : ℕ) (z_p z_q : ℕ) {r : ℕ} (h
 
 /-- `indcpa_textbookGoldwasserMicali` and `wordINDCPA_textbookGoldwasserMicali` yield single-bit
 `INDCPA`, multi-bit `WordINDCPA`, and oracle-CPA security `WordINDCPAOracle` without any
-Blum-modulus or ideal-key hypothesis. -/
+Blum-modulus, prime-size lower bound, or ideal-key hypothesis. -/
 theorem textbookINDCPA_and_wordINDCPA_and_oracle {gen : ℕ → ProbComp ModulusDesc}
     {sizeBound : ℕ → ℕ} (hbound : PolynomiallyBounded sizeBound)
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hupper : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support,
       d.p.size ≤ sizeBound n ∧ d.q.size ≤ sizeBound n)
     (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (gen n)) :
     INDCPA (textbookKeyGen gen) encrypt ∧
       WordINDCPA (textbookKeyGen gen) encryptWord ∧
       WordINDCPAOracle (textbookKeyGen gen) encryptWord := by
-  have h1 := indcpa_textbookGoldwasserMicali hsize hQR
-  have hw := wordINDCPA_textbookGoldwasserMicali hbound hsize hupper hQR
+  have h1 := indcpa_textbookGoldwasserMicali hQR
+  have hw := wordINDCPA_textbookGoldwasserMicali hbound hupper hQR
   exact ⟨h1, hw, hw.wordINDCPAOracle isPPTOn_encryptWord⟩
 
 /-- Direct client of `isPPTOn_textbookKeyGen` and `INDCPA.wordINDCPA_bitwiseEncrypt`: when `gen` is
-uniform strict PPT, `textbookKeyGen gen` is uniform strict PPT and `WordINDCPA` follows without an
+uniform strict PPT, `textbookKeyGen gen` is uniform strict PPT and `WordINDCPA` follows without a
 separate `sizeBound` / `hupper` hypothesis. -/
 theorem textbookWordINDCPA_of_isPPTOn {gen : ℕ → ProbComp ModulusDesc}
     (hgen : IsPPTOn encUnary encModulusDesc gen)
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (gen n)) :
     IsPPTOn encUnary (encProd encBits encBits) (textbookKeyGen gen) ∧
       WordINDCPA (textbookKeyGen gen) encryptWord :=
   ⟨isPPTOn_textbookKeyGen hgen,
-   (indcpa_textbookGoldwasserMicali hsize hQR).wordINDCPA_bitwiseEncrypt
+   (indcpa_textbookGoldwasserMicali hQR).wordINDCPA_bitwiseEncrypt
      (isPPTOn_textbookKeyGen hgen) isPPTOn_encrypt⟩
 
 /- ### Unconditional joint satisfiability of `hbound`, `hsize`, and `hupper` via Bertrand -/
@@ -490,7 +486,7 @@ private theorem exists_bounded_modulusDesc (n : ℕ) :
 private noncomputable def textbookBoundedWitnessGen (n : ℕ) : ProbComp ModulusDesc :=
   pure (exists_bounded_modulusDesc n).choose
 
-/-- All modulus hypotheses (`hbound`, `hsize`, `hupper` with `sizeBound n = n + 4`) of
+/-- All modulus hypotheses (`hbound`, `hupper` with `sizeBound n = n + 4`) of
 `indcpa_textbookGoldwasserMicali` and `wordINDCPA_textbookGoldwasserMicali` hold simultaneously on
 `textbookBoundedWitnessGen`, leaving `QuadraticResiduosityHard` as the sole hypothesis. -/
 theorem indcpa_and_wordINDCPA_textbookBoundedWitnessGen
@@ -498,20 +494,14 @@ theorem indcpa_and_wordINDCPA_textbookBoundedWitnessGen
     INDCPA (textbookKeyGen textbookBoundedWitnessGen) encrypt ∧
       WordINDCPA (textbookKeyGen textbookBoundedWitnessGen) encryptWord := by
   have hbound : PolynomiallyBounded (fun n => n + 4) := by fun_prop
-  have hsize : ∀ n, ∀ d ∈ (ProbComp.eval (textbookBoundedWitnessGen n)).support,
-      n ≤ d.p.size ∧ n ≤ d.q.size := by
-    intro n d hd
-    simp only [textbookBoundedWitnessGen, ProbComp.eval_pure, PMF.support_pure,
-      Set.mem_singleton_iff] at hd
-    exact hd ▸ (exists_bounded_modulusDesc n).choose_spec.1
   have hupper : ∀ n, ∀ d ∈ (ProbComp.eval (textbookBoundedWitnessGen n)).support,
       d.p.size ≤ n + 4 ∧ d.q.size ≤ n + 4 := by
     intro n d hd
     simp only [textbookBoundedWitnessGen, ProbComp.eval_pure, PMF.support_pure,
       Set.mem_singleton_iff] at hd
     exact hd ▸ (exists_bounded_modulusDesc n).choose_spec.2
-  exact ⟨indcpa_textbookGoldwasserMicali hsize hQR,
-    wordINDCPA_textbookGoldwasserMicali hbound hsize hupper hQR⟩
+  exact ⟨indcpa_textbookGoldwasserMicali hQR,
+    wordINDCPA_textbookGoldwasserMicali hbound hupper hQR⟩
 
 end CslibFrontierTests.Crypto.GoldwasserMicaliTextbook
 
@@ -928,13 +918,12 @@ theorem indcpa_and_not_wordINDCPA_expKeyGen :
 theorem blumWordINDCPA_and_oracle {gen : ℕ → ProbComp ModulusDesc}
     {sizeBound : ℕ → ℕ} (hbound : PolynomiallyBounded sizeBound)
     (hblum : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hupper : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support,
       d.p.size ≤ sizeBound n ∧ d.q.size ≤ sizeBound n)
     (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (gen n)) :
     WordINDCPA (blumKeyGen gen) encryptWord ∧
       WordINDCPAOracle (blumKeyGen gen) encryptWord := by
-  have hcpa := wordINDCPA_blumGoldwasserMicali hbound hblum hsize hupper hQR
+  have hcpa := wordINDCPA_blumGoldwasserMicali hbound hblum hupper hQR
   exact ⟨hcpa, hcpa.wordINDCPAOracle isPPTOn_encryptWord⟩
 
 /-- Direct client of `INDCPA.wordINDCPA_bitwiseEncrypt` when `gen` is uniform strict PPT:
@@ -942,10 +931,9 @@ theorem blumWordINDCPA_and_oracle {gen : ℕ → ProbComp ModulusDesc}
 theorem blumWordINDCPA_of_isPPTOn {gen : ℕ → ProbComp ModulusDesc}
     (hgen : IsPPTOn encUnary encModulusDesc gen)
     (hblum : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (gen n)) :
     WordINDCPA (blumKeyGen gen) encryptWord :=
-  (indcpa_blumGoldwasserMicali hblum hsize hQR).wordINDCPA_bitwiseEncrypt
+  (indcpa_blumGoldwasserMicali hblum hQR).wordINDCPA_bitwiseEncrypt
     (isPPTOn_blumKeyGen hgen) isPPTOn_encrypt
 
 /- ### Joint satisfiability of `hblum`, `hsize`, `hbound`, and `hupper` via `WeakPNT` -/
@@ -1054,7 +1042,7 @@ private theorem blumBoundedWitnessGen_spec (n : ℕ) :
     Set.mem_singleton_iff] at hd
   exact hd ▸ (exists_bounded_blumModulusDesc n).choose_spec
 
-/-- All modulus hypotheses (`hbound`, `hblum`, `hsize`, `hupper`) of
+/-- All modulus hypotheses (`hbound`, `hblum`, `hupper`) of
 `wordINDCPA_blumGoldwasserMicali` hold simultaneously on `blumBoundedWitnessGen`, leaving
 `QuadraticResiduosityHard` as the sole hypothesis. -/
 theorem wordINDCPA_blumBoundedWitnessGen
@@ -1062,7 +1050,6 @@ theorem wordINDCPA_blumBoundedWitnessGen
     WordINDCPA (blumKeyGen blumBoundedWitnessGen) encryptWord :=
   wordINDCPA_blumGoldwasserMicali (by fun_prop : PolynomiallyBounded (fun n => n + (M₀ + 3)))
     (fun n d hd => (blumBoundedWitnessGen_spec n d hd).1)
-    (fun n d hd => (blumBoundedWitnessGen_spec n d hd).2.1)
     (fun n d hd => (blumBoundedWitnessGen_spec n d hd).2.2) hQR
 
 /-- All modulus hypotheses (`hbound`, `hblum`, `hsize`, `hupper`) of
@@ -1175,6 +1162,310 @@ private theorem nonBlum_boundary_checks :
     not_indcpa_blumGoldwasserMicali_fixedModulus d65,
     advantage_blumGame_jacobiAttackAdversary_eq_one (hne 0),
     not_indcpa_blumGoldwasserMicali_of_mod_four_ne hne⟩
+
+/- ### Hoisted finite-control overheads for textbook Goldwasser-Micali -/
+
+private def d17_19 : ModulusDesc :=
+  ⟨17, 19, by norm_num, by norm_num, by decide, by decide, by decide⟩
+
+private noncomputable def textbookShiftedGen (n : ℕ) : ProbComp ModulusDesc :=
+  blumBoundedWitnessGen (n + (M₀ + 4))
+
+private theorem size_textbookShiftedGen (n : ℕ) :
+    ∀ d ∈ (ProbComp.eval (textbookShiftedGen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size := by
+  intro d hd
+  have h := (blumBoundedWitnessGen_spec (n + (M₀ + 4)) d hd).2.1
+  omega
+
+private theorem blumBoundedWitnessGen_ne_shifted :
+    blumBoundedWitnessGen ≠ textbookShiftedGen := by
+  intro h
+  have h0 := congrArg (fun g => ProbComp.eval (g 0)) h
+  have hmem : (exists_bounded_blumModulusDesc (M₀ + 4)).choose ∈
+      (ProbComp.eval (blumBoundedWitnessGen 0)).support := by
+    rw [h0]
+    simp only [textbookShiftedGen, blumBoundedWitnessGen, zero_add, ProbComp.eval_pure,
+      PMF.support_pure, Set.mem_singleton_iff]
+  have hlo := (exists_bounded_blumModulusDesc (M₀ + 4)).choose_spec.2.1.1
+  have hhi := (blumBoundedWitnessGen_spec 0 _ hmem).2.2.1
+  omega
+
+private noncomputable def textbookHybridFixedGen (n : ℕ) : ProbComp ModulusDesc :=
+  if n ≤ 5 then pure d17_19 else blumBoundedWitnessGen n
+
+private theorem size_textbookHybridFixedGen (n : ℕ) :
+    ∀ d ∈ (ProbComp.eval (textbookHybridFixedGen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size := by
+  intro d hd
+  by_cases h5 : n ≤ 5
+  · simp only [textbookHybridFixedGen, h5, ↓reduceIte, ProbComp.eval_pure, PMF.support_pure,
+      Set.mem_singleton_iff] at hd
+    subst hd
+    have hp : d17_19.p.size = 5 := by decide
+    have hq : d17_19.q.size = 5 := by decide
+    omega
+  · simp only [textbookHybridFixedGen, h5, ↓reduceIte] at hd
+    exact (blumBoundedWitnessGen_spec n d hd).2.1
+
+private theorem advantage_fixedModulusAdv_textbookHybridFixedGen_five :
+    (1 : ℝ≥0) - 2 / 2 ^ 5 ≤
+      Encryption.advantage
+        (Encryption.game (textbookKeyGen textbookHybridFixedGen) encrypt
+          (fixedModulusAdv d17_19)) 5 := by
+  have hclose (bit : Bool) :
+      Game.advantage
+        (ProbComp.eval (Encryption.game (textbookKeyGen textbookHybridFixedGen) encrypt
+          (fixedModulusAdv d17_19) bit 5))
+        (PMF.pure bit) ≤ 1 / 2 ^ 5 := by
+    rw [← Game.closeTo_iff_advantage_le]
+    have heq : ProbComp.eval (Encryption.game (textbookKeyGen textbookHybridFixedGen) encrypt
+          (fixedModulusAdv d17_19) bit 5) =
+        ProbComp.eval (do
+          let keys ← textbookKeyGen textbookHybridFixedGen 5
+          let ct ← encrypt 5 keys.1 bit
+          return decrypt keys.2 ct) := by
+      simp only [Encryption.game, Encryption.gameOn, fixedModulusAdv, pmf_norm, ↓reduceIte]
+      refine PMF.ext fun b => ?_
+      simp only [PMF.bind_apply]
+      refine tsum_congr fun keys => ?_
+      by_cases h0 : (ProbComp.eval (textbookKeyGen textbookHybridFixedGen 5)) keys = 0
+      · simp only [h0, zero_mul]
+      · obtain ⟨d', hd', _, _, rfl⟩ := exists_of_mem_support_textbookKeyGen h0
+        simp only [textbookHybridFixedGen, Nat.le_refl, ↓reduceIte, ProbComp.eval_pure,
+          PMF.support_pure, Set.mem_singleton_iff] at hd'
+        subst hd'
+        refine congrArg (_ * ·) ?_
+        cases bit <;> simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [heq]
+    exact closeTo_decrypt_encrypt_textbookKeyGen textbookHybridFixedGen 5 bit
+  have h1 : (1 : ℝ≥0) ≤
+      1 / 2 ^ 5 + (Encryption.advantage
+        (Encryption.game (textbookKeyGen textbookHybridFixedGen) encrypt
+          (fixedModulusAdv d17_19)) 5 + 1 / 2 ^ 5) := by
+    calc (1 : ℝ≥0)
+      _ = Game.advantage (PMF.pure false) (PMF.pure true) := by
+            simp [Game.advantage, Game.succProbability]
+      _ ≤ Game.advantage (PMF.pure false) _ + Game.advantage _ (PMF.pure true) :=
+            Game.advantage_triangle _ _ _
+      _ ≤ 1 / 2 ^ 5 + (Encryption.advantage
+            (Encryption.game (textbookKeyGen textbookHybridFixedGen) encrypt
+              (fixedModulusAdv d17_19)) 5 + 1 / 2 ^ 5) :=
+            add_le_add (by rw [Game.advantage_comm]; exact hclose false)
+              ((Game.advantage_triangle _ _ _).trans (add_le_add le_rfl (hclose true)))
+  exact tsub_le_iff_right.mpr (h1.trans_eq (by ring))
+
+/-- Positive and unconditional negative/boundary witness for hoisted
+`indcpaControlWithin_textbookGoldwasserMicali`: extracts one `(kGlue, sGlue, c, d)` with
+`1 ≤ c ∧ 1 ≤ d` ahead of `gen` and `ε`, reuses it across distinct generators
+(`blumBoundedWitnessGen ≠ textbookShiftedGen`) and distinct `ε` (including a state-cutoff `εS`
+at `S > sGlue` staying `< 1` at `n = 5`), and unconditionally refutes the same `S > sGlue` cutoff
+on `textbookHybridFixedGen` via `fixedModulusAdv d17_19`. -/
+example :
+    blumBoundedWitnessGen ≠ textbookShiftedGen ∧
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      (∀ (B : Encryption.StageControlProfile)
+          {ε₁ ε₂ : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0},
+        let S := B.choose.states + B.guess.states + sGlue + 1
+        let εS₁ : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0 :=
+          fun n b => if b.states < S then ε₁ n b else 1
+        let εS₂ : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0 :=
+          fun n b => if b.states < S then ε₂ n b else 1
+        sGlue < S ∧
+        (Game.IndistinguishableWithin
+          (fun D n => qrRealGame (fun k => ProbComp.eval (blumBoundedWitnessGen k)) D n)
+          (fun D n => qrIdealGame (fun k => ProbComp.eval (blumBoundedWitnessGen k)) D n)
+          WithinQRControl ε₁ →
+          Game.IndistinguishableWithin
+            (fun adv n => ProbComp.eval
+              (Encryption.game (textbookKeyGen blumBoundedWitnessGen) encrypt adv false n))
+            (fun adv n => ProbComp.eval
+              (Encryption.game (textbookKeyGen blumBoundedWitnessGen) encrypt adv true n))
+            (Encryption.WithinStageControl encBool)
+            (fun n B' =>
+              2 * εS₁ n (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B') +
+                12 / 2 ^ n)) ∧
+        (Game.IndistinguishableWithin
+          (fun D n => qrRealGame (fun k => ProbComp.eval (textbookShiftedGen k)) D n)
+          (fun D n => qrIdealGame (fun k => ProbComp.eval (textbookShiftedGen k)) D n)
+          WithinQRControl ε₂ →
+          Game.IndistinguishableWithin
+            (fun adv n => ProbComp.eval
+              (Encryption.game (textbookKeyGen textbookShiftedGen) encrypt adv false n))
+            (fun adv n => ProbComp.eval
+              (Encryption.game (textbookKeyGen textbookShiftedGen) encrypt adv true n))
+            (Encryption.WithinStageControl encBool)
+            (fun n B' =>
+              2 * εS₂ n (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B') +
+                12 / 2 ^ n)) ∧
+        (ε₁ 5 (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B) ≤ 1 / 4 →
+          2 * εS₁ 5 (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B) +
+            12 / 2 ^ 5 < 1)) ∧
+      (∃ B : Encryption.StageControlProfile,
+        let S := B.choose.states + B.guess.states + sGlue + 1
+        let εS : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0 :=
+          fun _ b => if b.states < S then 1 / 8 else 1
+        sGlue < S ∧
+        2 * εS 5 (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B) + 12 / 2 ^ 5 < 1 ∧
+        ¬ Game.IndistinguishableWithin
+          (fun D n => qrRealGame (fun k => ProbComp.eval (textbookHybridFixedGen k)) D n)
+          (fun D n => qrIdealGame (fun k => ProbComp.eval (textbookHybridFixedGen k)) D n)
+          WithinQRControl εS) := by
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hconc⟩ := indcpaControlWithin_textbookGoldwasserMicali
+  obtain ⟨Bf, _, _, hwB⟩ := (isPPT_fixedModulusAdv d17_19).exists_withinStageControl
+  refine ⟨blumBoundedWitnessGen_ne_shifted, kGlue, sGlue, c, d, hc, hd, fun B ε₁ ε₂ => ?_,
+    Bf, by omega, ?_, fun hQR => ?_⟩
+  · intro S εS₁ εS₂
+    refine ⟨by omega, fun hQR₁ => ?_, fun hQR₂ => ?_, fun hle => ?_⟩
+    · refine hconc (ε := εS₁) (fun n d hd => (blumBoundedWitnessGen_spec n d hd).2.1)
+        fun n b D hw => ?_
+      dsimp only [εS₁]
+      split_ifs
+      · exact hQR₁ n b D hw
+      · exact Game.advantage_le_one _ _
+    · refine hconc (ε := εS₂) size_textbookShiftedGen fun n b D hw => ?_
+      dsimp only [εS₂]
+      split_ifs
+      · exact hQR₂ n b D hw
+      · exact Game.advantage_le_one _ _
+    · have hst : (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B).states < S :=
+        Nat.lt_succ_self _
+      dsimp only [εS₁]
+      simp only [hst, ↓reduceIte]
+      calc
+        2 * ε₁ 5 (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B) + 12 / 2 ^ 5
+          ≤ 2 * (1 / 4 : ℝ≥0) + 12 / 2 ^ 5 :=
+            add_le_add (mul_le_mul_of_nonneg_left hle zero_le) le_rfl
+        _ < 1 := by norm_num
+  · have hst : (Encryption.twoStageWrapperControlProfile kGlue sGlue c d Bf).states <
+        Bf.choose.states + Bf.guess.states + sGlue + 1 := Nat.lt_succ_self _
+    simp only [hst, ↓reduceIte]
+    norm_num
+  · have hup := hconc size_textbookHybridFixedGen hQR 5 Bf (fixedModulusAdv d17_19) (hwB 5)
+    have hst : (Encryption.twoStageWrapperControlProfile kGlue sGlue c d Bf).states <
+        Bf.choose.states + Bf.guess.states + sGlue + 1 := Nat.lt_succ_self _
+    simp only [hst, ↓reduceIte] at hup
+    exact absurd (advantage_fixedModulusAdv_textbookHybridFixedGen_five.trans hup) (by norm_num)
+
+/-- Positive and unconditional negative/boundary witness for hoisted
+`indcpaControlWithin_upTo_textbookGoldwasserMicali`: extracts one `(kGlue, sGlue, c, d)` with
+`1 ≤ c ∧ 1 ≤ d` ahead of `gen`, `maxLen`, and `ε`, reuses it across distinct `gen`, distinct
+`maxLen`, and distinct `ε` (including a state-cutoff `εS` at `S > sGlue` staying `< 1` at
+`n = 5`), and unconditionally refutes the same `S > sGlue` cutoff on `textbookHybridFixedGen` for
+every `maxLen`. -/
+example :
+    blumBoundedWitnessGen ≠ textbookShiftedGen ∧
+    ((fun n : ℕ => n + 1) ≠ fun n => 2 * n + 3) ∧
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      (∀ (B : Encryption.StageControlBudgets)
+          {ε₁ ε₂ : ℕ → Probability.StageControlBudget → ℝ≥0},
+        let maxLen₁ : ℕ → ℕ := fun n => n + 1
+        let maxLen₂ : ℕ → ℕ := fun n => 2 * n + 3
+        let S := B.choose.states + B.guess.states + sGlue + 1
+        let εS₁ : ℕ → Probability.StageControlBudget → ℝ≥0 :=
+          fun n b => if b.states < S then ε₁ n b else 1
+        let εS₂ : ℕ → Probability.StageControlBudget → ℝ≥0 :=
+          fun n b => if b.states < S then ε₂ n b else 1
+        sGlue < S ∧
+        (Game.IndistinguishableWithin
+          (fun D n => qrRealGame (fun k => ProbComp.eval (blumBoundedWitnessGen k)) D n)
+          (fun D n => qrIdealGame (fun k => ProbComp.eval (blumBoundedWitnessGen k)) D n)
+          (fun n b D => Probability.ControlTime.WithinControlProfileUpTo encQRInput encBool maxLen₁
+            n b fun x => D x.1 x.2) ε₁ →
+          Game.IndistinguishableWithin
+            (fun adv n => ProbComp.eval
+              (Encryption.game (textbookKeyGen blumBoundedWitnessGen) encrypt adv false n))
+            (fun adv n => ProbComp.eval
+              (Encryption.game (textbookKeyGen blumBoundedWitnessGen) encrypt adv true n))
+            (Encryption.WithinStageControlUpTo encBool
+              (fun n => Probability.ControlTime.gluePoly c d (maxLen₁ n))
+              (fun n tC => Encryption.stageGuessControlLen c d tC (maxLen₁ n)))
+            (fun n B' =>
+              2 * εS₁ n (Encryption.twoStageWrapperControlBudget kGlue sGlue c d B' (maxLen₁ n)) +
+                12 / 2 ^ n)) ∧
+        (Game.IndistinguishableWithin
+          (fun D n => qrRealGame (fun k => ProbComp.eval (textbookShiftedGen k)) D n)
+          (fun D n => qrIdealGame (fun k => ProbComp.eval (textbookShiftedGen k)) D n)
+          (fun n b D => Probability.ControlTime.WithinControlProfileUpTo encQRInput encBool maxLen₂
+            n b fun x => D x.1 x.2) ε₂ →
+          Game.IndistinguishableWithin
+            (fun adv n => ProbComp.eval
+              (Encryption.game (textbookKeyGen textbookShiftedGen) encrypt adv false n))
+            (fun adv n => ProbComp.eval
+              (Encryption.game (textbookKeyGen textbookShiftedGen) encrypt adv true n))
+            (Encryption.WithinStageControlUpTo encBool
+              (fun n => Probability.ControlTime.gluePoly c d (maxLen₂ n))
+              (fun n tC => Encryption.stageGuessControlLen c d tC (maxLen₂ n)))
+            (fun n B' =>
+              2 * εS₂ n (Encryption.twoStageWrapperControlBudget kGlue sGlue c d B' (maxLen₂ n)) +
+                12 / 2 ^ n)) ∧
+        (ε₁ 5 (Encryption.twoStageWrapperControlBudget kGlue sGlue c d B (maxLen₁ 5)) ≤ 1 / 4 →
+          2 * εS₁ 5 (Encryption.twoStageWrapperControlBudget kGlue sGlue c d B (maxLen₁ 5)) +
+            12 / 2 ^ 5 < 1)) ∧
+      (∀ maxLen : ℕ → ℕ, ∃ B : Encryption.StageControlBudgets,
+        let S := B.choose.states + B.guess.states + sGlue + 1
+        let εS : ℕ → Probability.StageControlBudget → ℝ≥0 :=
+          fun _ b => if b.states < S then 1 / 8 else 1
+        sGlue < S ∧
+        2 * εS 5 (Encryption.twoStageWrapperControlBudget kGlue sGlue c d B (maxLen 5)) +
+          12 / 2 ^ 5 < 1 ∧
+        ¬ Game.IndistinguishableWithin
+          (fun D n => qrRealGame (fun k => ProbComp.eval (textbookHybridFixedGen k)) D n)
+          (fun D n => qrIdealGame (fun k => ProbComp.eval (textbookHybridFixedGen k)) D n)
+          (fun n b D => Probability.ControlTime.WithinControlProfileUpTo encQRInput encBool maxLen
+            n b fun x => D x.1 x.2) εS) := by
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hup⟩ := indcpaControlWithin_upTo_textbookGoldwasserMicali
+  obtain ⟨Bf, _, _, hwB⟩ := (isPPT_fixedModulusAdv d17_19).exists_withinStageControl
+  have hml : (fun n : ℕ => n + 1) ≠ fun n => 2 * n + 3 := fun h => by
+    have := congrFun h 0
+    omega
+  refine ⟨blumBoundedWitnessGen_ne_shifted, hml, kGlue, sGlue, c, d, hc, hd,
+    fun B ε₁ ε₂ => ?_, fun maxLen => ?_⟩
+  · intro maxLen₁ maxLen₂ S εS₁ εS₂
+    refine ⟨by omega, fun hQR₁ => ?_, fun hQR₂ => ?_, fun hle => ?_⟩
+    · refine hup (maxLen := maxLen₁) (ε := εS₁)
+        (fun n d hd => (blumBoundedWitnessGen_spec n d hd).2.1) fun n b D hw => ?_
+      dsimp only [εS₁]
+      split_ifs
+      · exact hQR₁ n b D hw
+      · exact Game.advantage_le_one _ _
+    · refine hup (maxLen := maxLen₂) (ε := εS₂) size_textbookShiftedGen fun n b D hw => ?_
+      dsimp only [εS₂]
+      split_ifs
+      · exact hQR₂ n b D hw
+      · exact Game.advantage_le_one _ _
+    · have hst : (Encryption.twoStageWrapperControlBudget kGlue sGlue c d B (maxLen₁ 5)).states <
+          S := Nat.lt_succ_self _
+      dsimp only [εS₁]
+      simp only [hst, ↓reduceIte]
+      calc
+        2 * ε₁ 5 (Encryption.twoStageWrapperControlBudget kGlue sGlue c d B (maxLen₁ 5)) +
+            12 / 2 ^ 5
+          ≤ 2 * (1 / 4 : ℝ≥0) + 12 / 2 ^ 5 :=
+            add_le_add (mul_le_mul_of_nonneg_left hle zero_le) le_rfl
+        _ < 1 := by norm_num
+  · let tC := (Finset.range (Probability.ControlTime.gluePoly c d (maxLen 5) + 1)).sup
+      Bf.choose.profile
+    let tG := (Finset.range (Encryption.stageGuessControlLen c d tC (maxLen 5) + 1)).sup
+      Bf.guess.profile
+    let Bup : Encryption.StageControlBudgets :=
+      ⟨⟨Bf.choose.tapes, Bf.choose.states, tC⟩, ⟨Bf.guess.tapes, Bf.guess.states, tG⟩⟩
+    have hAup : Encryption.WithinStageControlUpTo encBool
+        (fun n => Probability.ControlTime.gluePoly c d (maxLen n))
+        (fun n tc => Encryption.stageGuessControlLen c d tc (maxLen n))
+        5 Bup (fixedModulusAdv d17_19) :=
+      ⟨⟨Bf.choose.profile, fun m hm => Finset.le_sup (Finset.mem_range.mpr (Nat.lt_succ_of_le hm)),
+          (hwB 5).1⟩,
+       ⟨Bf.guess.profile, fun m hm => Finset.le_sup (Finset.mem_range.mpr (Nat.lt_succ_of_le hm)),
+          (hwB 5).2⟩⟩
+    refine ⟨Bup, by omega, ?_, fun hQR => ?_⟩
+    · have hst : (Encryption.twoStageWrapperControlBudget kGlue sGlue c d Bup (maxLen 5)).states <
+          Bup.choose.states + Bup.guess.states + sGlue + 1 := Nat.lt_succ_self _
+      simp only [hst, ↓reduceIte]
+      norm_num
+    · have hbd := hup size_textbookHybridFixedGen hQR 5 Bup (fixedModulusAdv d17_19) hAup
+      have hst : (Encryption.twoStageWrapperControlBudget kGlue sGlue c d Bup (maxLen 5)).states <
+          Bup.choose.states + Bup.guess.states + sGlue + 1 := Nat.lt_succ_self _
+      simp only [hst, ↓reduceIte] at hbd
+      exact absurd (advantage_fixedModulusAdv_textbookHybridFixedGen_five.trans hbd) (by norm_num)
 
 end CslibFrontierTests.Crypto.GoldwasserMicaliWord
 

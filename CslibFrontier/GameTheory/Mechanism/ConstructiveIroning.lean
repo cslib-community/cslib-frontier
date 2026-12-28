@@ -20,11 +20,24 @@ import Mathlib.MeasureTheory.Integral.Pi
 /-!
 # Constructive Myerson ironing and unconditional irregular and BIC optimal auctions
 
-This module completes the constructive half of Myerson's ironing theory ([Myerson1981];
-[HartlineKarlin2007], §13.2.2, p. 337; Exercise 13.1 & Exercise 13.3, p. 360) and extends
-Myerson's revenue optimality from dominant-strategy (`IsDSIC`) mechanisms to arbitrary
-Bayes–Nash equilibria (`InterimOptimal`, including Bayesian incentive-compatible direct mechanisms
-`InterimOptimal μ h (fun _ v => v)`) satisfying interim individual rationality (`IsInterimIR`).
+This module completes the constructive half of Myerson's irregular ironing theory ([Myerson1981],
+§6, with §3 eq. (3.3) giving the single-item probability-simplex allocation constraint;
+[HartlineKarlin2007], §13.2.2, p. 337 notes the technical ironing extension while explicitly
+omitting the irregular construction; Exercise 13.1 & Exercise 13.3, p. 360) and extends Myerson's
+revenue optimality from dominant-strategy (`IsDSIC`) mechanisms to comparator pairs `(M, β)`
+satisfying the unguarded interim-optimality inequalities (`InterimOptimal`), interim individual
+rationality (`IsInterimIR`), allocation feasibility (`M.allocation b ∈ X` or
+`Vickrey.singleItemSimplex` on nonnegative bids `0 ≤ b`), measurability of the composed allocations
+`v ↦ M.allocation (fun j => β j (v j)) i`, and joint integrability of the composed payments
+`v ↦ M.payment (fun j => β j (v j)) i` under `Measure.pi μ`. Keeping `InterimOptimal` in hypothesis
+position makes the revenue upper bounds strictly more general; any full Bayes-Nash equilibrium
+(`IsBayesNash`, including a Bayesian incentive-compatible direct mechanism `β = fun _ v => v`)
+applies via `IsBayesNash.optimal` under those same extra conditions. Positive equilibrium
+certificates for Myerson's mechanisms are stated with the full integrability-guarded `IsBayesNash`
+predicate (`myerson_isBayesNash_id` in `CslibFrontier.GameTheory.Mechanism.Bayesian` for general
+independent probability laws on `[0, h i]`, and `Vickrey.myerson_ironedSellerReserve_isBayesNash_id`
+below for density-backed ironed single-item auctions); both are consequences in this library's
+model.
 
 1. **Quantile-space upper concave envelope and right slope** (`upperConcaveEnvelope`, `rightSlope`):
    for a continuous nonnegative curve `R` on `[0, M]` with `R 0 = R M = 0`, the pointwise infimum
@@ -33,7 +46,7 @@ Bayes–Nash equilibria (`InterimOptimal`, including Bayesian incentive-compatib
    Lebesgue integral of its antitone right slope `rightSlope R̂ M`.
 2. **Constructive continuous Myerson ironing** (`quantileValue`, `revenueCurve`, `revenueEnvelope`,
    `ironedVirtualValue`, `HasValueDensity.isIronedVirtualValue_ironedVirtualValue`):
-   for an arbitrary `HasValueDensity μ f h` (`[IsFiniteMeasure μ]`, `0 < h`), with no regularity or
+   for an arbitrary `HasValueDensity μ f h` (`0 < h`), with no regularity or
    bounded-density hypotheses, the survival-quantile map `v ↦ μ.real (Ioi v)` pushes `μ` forward to
    `volume.restrict (Icc 0 (μ.real univ))` (`HasValueDensity.measurePreserving_measureReal_Ioi`).
    Pulling back the right slope of the upper concave envelope of the Bulow–Roberts revenue curve
@@ -44,8 +57,10 @@ Bayes–Nash equilibria (`InterimOptimal`, including Bayesian incentive-compatib
    `DiscretePrior.isDiscreteIronedVirtualValue_ironedVirtualValue` from
    `CslibFrontier.GameTheory.Mechanism.Ironing`, together with
    `expectedDiscreteSumPayment_le_ironed`): unconditional multi-bidder discrete revenue optimality.
-4. **Interim IR, Bayes–Nash / BIC optimality, and unconditional irregular auctions**
-   (`Mechanism.IsInterimIR`, `Mechanism.InterimOptimal.integral_sum_payment_le_ironed`,
+4. **Interim IR, Bayes-Nash / BIC optimality, and unconditional irregular auctions**
+   (`Mechanism.IsInterimIR`, `Vickrey.myerson_ironedSellerReserve_isBayesNash_id`,
+   `Vickrey.myerson_ironedSellerReserve_isInterimIR_id`,
+   `Mechanism.InterimOptimal.integral_sum_payment_le_ironed`,
    `integral_sum_payment_le_ironed_myerson`,
    `Mechanism.InterimOptimal.integral_sum_payment_le_ironed_myerson`,
    `Vickrey.ironedOptimalAllocation`, `Vickrey.integral_sum_payment_le_ironed`,
@@ -54,10 +69,11 @@ Bayes–Nash equilibria (`InterimOptimal`, including Bayesian incentive-compatib
    `Vickrey.InterimOptimal.integral_profit_le_ironed_sellerReserve`):
    unconditional irregular Myerson optimal auctions for general feasible sets, single-item
    auctions, and arbitrary real seller reservation values `v₀`, with deterministic optimal
-   allocations (`Vickrey.singleItemFeasible`) optimal across all single-item mechanisms (which may
-   randomize their allocations in the probability simplex `Vickrey.singleItemSimplex`,
-   `{y | (∀ i, 0 ≤ y i) ∧ ∑ i, y i ≤ 1}`), both for pure-strategy Bayes–Nash equilibria
-   `β : ι → ℝ → ℝ` (in particular all BIC direct mechanisms) and for DSIC mechanisms.
+   allocations (`Vickrey.singleItemFeasible`) optimal against single-item DSIC/IR comparators and
+   against interim-optimal, interim-IR comparators `(M, β)` (in particular Bayes-Nash equilibria
+   via `IsBayesNash.optimal` and BIC direct mechanisms `β = fun _ v => v`) whose allocations lie in
+   the probability simplex `Vickrey.singleItemSimplex` (`{y | (∀ i, 0 ≤ y i) ∧ ∑ i, y i ≤ 1}`)
+   with measurable composed allocations and jointly integrable composed payments.
 
 ## References
 
@@ -380,10 +396,11 @@ noncomputable def revenueCurve (μ : Measure ℝ) (h q : ℝ) : ℝ :=
 noncomputable def revenueEnvelope (μ : Measure ℝ) (h q : ℝ) : ℝ :=
   upperConcaveEnvelope (revenueCurve μ h) (μ.real univ) q
 
-/-- **Constructive continuous Myerson ironed virtual valuation** `φ̄(v)` ([Myerson1981];
-[HartlineKarlin2007], §13.2.2, p. 337): on `(0, h)`, `φ̄(v)` is the right slope of the upper
-concave envelope `revenueEnvelope μ h` evaluated at the survival quantile `μ((v, ∞))`; at and above
-`h`, `φ̄(v) = v`; for `v ≤ 0`, `φ̄(v) = 0`. -/
+/-- **Constructive continuous Myerson ironed virtual valuation** `φ̄(v)` ([Myerson1981], §6;
+[HartlineKarlin2007], §13.2.2, p. 337 notes the ironing extension while leaving out the irregular
+construction): on `(0, h)`, `φ̄(v)` is the right slope of the upper concave envelope
+`revenueEnvelope μ h` evaluated at the survival quantile `μ((v, ∞))`; at and above `h`,
+`φ̄(v) = v`; for `v ≤ 0`, `φ̄(v) = 0`. -/
 @[expose] noncomputable def ironedVirtualValue (μ : Measure ℝ) (h v : ℝ) : ℝ :=
   if v ≤ 0 then 0
   else if v < h then rightSlope (revenueEnvelope μ h) (μ.real univ) (μ.real (Ioi v))
@@ -413,15 +430,17 @@ private theorem measure_Ioo_pos (hμ : HasValueDensity μ f h) {a b : ℝ}
 
 /-- If `μ` has a value density on `[0, h]` with `0 < h`, then `μ` has strictly positive total
 mass `0 < μ.real univ`. -/
-theorem measureReal_univ_pos [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h) (hh : 0 < h) :
+theorem measureReal_univ_pos (hμ : HasValueDensity μ f h) (hh : 0 < h) :
     0 < μ.real univ :=
+  have := hμ.isFiniteMeasure
   ENNReal.toReal_pos
     ((hμ.measure_Ioo_pos le_rfl le_rfl hh).trans_le (measure_mono (subset_univ _))).ne'
     (measure_ne_top μ univ)
 
 /-- The survival tail `v ↦ μ.real (Ioi v)` is strictly decreasing on `[0, h]`. -/
-theorem strictAntiOn_measureReal_Ioi [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h) :
+theorem strictAntiOn_measureReal_Ioi (hμ : HasValueDensity μ f h) :
     StrictAntiOn (fun v => μ.real (Ioi v)) (Icc 0 h) := fun v₁ hv₁ v₂ hv₂ h12 => by
+  have := hμ.isFiniteMeasure
   have hpos : 0 < μ.real (Ioc v₁ v₂) := ENNReal.toReal_pos
     ((hμ.measure_Ioo_pos hv₁.1 hv₂.2 h12).trans_le (measure_mono Ioo_subset_Ioc_self)).ne'
     (measure_ne_top μ _)
@@ -430,8 +449,9 @@ theorem strictAntiOn_measureReal_Ioi [IsFiniteMeasure μ] (hμ : HasValueDensity
   linarith
 
 /-- The survival tail `v ↦ μ.real (Ioi v)` is continuous everywhere on `ℝ`. -/
-theorem continuous_measureReal_Ioi [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h) :
+theorem continuous_measureReal_Ioi (hμ : HasValueDensity μ f h) :
     Continuous fun v => μ.real (Ioi v) := by
+  have := hμ.isFiniteMeasure
   have := hμ.nullSingletonClass
   refine continuous_iff_continuousAt.2 fun v => ?_
   simpa only [setIntegral_const, smul_eq_mul, mul_one] using
@@ -446,7 +466,7 @@ theorem measureReal_Ioi_of_ge (hμ : HasValueDensity μ f h) {v : ℝ}
     (hv : h ≤ v) : μ.real (Ioi v) = 0 := by
   rw [measureReal_def, hμ.measure_Ioi_eq_zero hv, ENNReal.toReal_zero]
 
-private theorem quantileValue_spec [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h) (hh : 0 ≤ h)
+private theorem quantileValue_spec (hμ : HasValueDensity μ f h) (hh : 0 ≤ h)
     {q : ℝ} (hq : q ∈ Icc 0 (μ.real univ)) :
     quantileValue μ h q ∈ Icc 0 h ∧ μ.real (Ioi (quantileValue μ h q)) = q := by
   obtain ⟨v₀, hv₀, hv₀_eq⟩ := intermediate_value_Icc' hh hμ.continuous_measureReal_Ioi.continuousOn
@@ -460,35 +480,36 @@ private theorem quantileValue_spec [IsFiniteMeasure μ] (hμ : HasValueDensity �
   rw [quantileValue, hset, csInf_Icc hv₀.2]
   exact ⟨hv₀, hv₀_eq⟩
 
-theorem quantileValue_mem_Icc [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h) (hh : 0 ≤ h)
+theorem quantileValue_mem_Icc (hμ : HasValueDensity μ f h) (hh : 0 ≤ h)
     {q : ℝ} (hq : q ∈ Icc 0 (μ.real univ)) : quantileValue μ h q ∈ Icc 0 h :=
   (hμ.quantileValue_spec hh hq).1
 
-theorem measureReal_Ioi_quantileValue [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h) (hh : 0 ≤ h)
+theorem measureReal_Ioi_quantileValue (hμ : HasValueDensity μ f h) (hh : 0 ≤ h)
     {q : ℝ} (hq : q ∈ Icc 0 (μ.real univ)) : μ.real (Ioi (quantileValue μ h q)) = q :=
   (hμ.quantileValue_spec hh hq).2
 
-theorem quantileValue_measureReal_Ioi [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h)
+theorem quantileValue_measureReal_Ioi (hμ : HasValueDensity μ f h)
     {v : ℝ} (hv : v ∈ Icc 0 h) : quantileValue μ h (μ.real (Ioi v)) = v :=
+  have := hμ.isFiniteMeasure
   have hq : μ.real (Ioi v) ∈ Icc 0 (μ.real univ) :=
     ⟨measureReal_nonneg, measureReal_mono (subset_univ _)⟩
   hμ.strictAntiOn_measureReal_Ioi.injOn (hμ.quantileValue_mem_Icc (hv.1.trans hv.2) hq) hv
     (hμ.measureReal_Ioi_quantileValue (hv.1.trans hv.2) hq)
 
-private theorem revenueCurve_measureReal_Ioi [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h)
+private theorem revenueCurve_measureReal_Ioi (hμ : HasValueDensity μ f h)
     {v : ℝ} (hv : v ∈ Icc 0 h) : v * μ.real (Ioi v) = revenueCurve μ h (μ.real (Ioi v)) := by
   rw [revenueCurve, hμ.quantileValue_measureReal_Ioi hv, mul_comm]
 
-theorem quantileValue_zero [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h) (hh : 0 ≤ h) :
+theorem quantileValue_zero (hμ : HasValueDensity μ f h) (hh : 0 ≤ h) :
     quantileValue μ h 0 = h := by
   simpa only [hμ.measureReal_Ioi_of_ge le_rfl] using
     hμ.quantileValue_measureReal_Ioi ⟨hh, le_rfl⟩
 
-theorem quantileValue_total [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h) (hh : 0 ≤ h) :
+theorem quantileValue_total (hμ : HasValueDensity μ f h) (hh : 0 ≤ h) :
     quantileValue μ h (μ.real univ) = 0 := by
   simpa only [hμ.measureReal_Ioi_zero] using hμ.quantileValue_measureReal_Ioi ⟨le_rfl, hh⟩
 
-theorem strictAntiOn_quantileValue [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h) (hh : 0 ≤ h) :
+theorem strictAntiOn_quantileValue (hμ : HasValueDensity μ f h) (hh : 0 ≤ h) :
     StrictAntiOn (quantileValue μ h) (Icc 0 (μ.real univ)) := fun q₁ hq₁ q₂ hq₂ h12 =>
   lt_of_not_ge fun hge => h12.not_ge <| by
     simpa only [hμ.measureReal_Ioi_quantileValue hh hq₁,
@@ -496,15 +517,16 @@ theorem strictAntiOn_quantileValue [IsFiniteMeasure μ] (hμ : HasValueDensity �
       hμ.strictAntiOn_measureReal_Ioi.antitoneOn (hμ.quantileValue_mem_Icc hh hq₁)
         (hμ.quantileValue_mem_Icc hh hq₂) hge
 
-private theorem quantileValue_mem_Ioo [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h)
+private theorem quantileValue_mem_Ioo (hμ : HasValueDensity μ f h)
     (hh : 0 ≤ h) {q : ℝ} (hq : q ∈ Ioo 0 (μ.real univ)) : quantileValue μ h q ∈ Ioo 0 h :=
   ⟨hμ.quantileValue_total hh ▸
       hμ.strictAntiOn_quantileValue hh (Ioo_subset_Icc_self hq) ⟨(hq.1.trans hq.2).le, le_rfl⟩ hq.2,
     (hμ.strictAntiOn_quantileValue hh ⟨le_rfl, (hq.1.trans hq.2).le⟩ (Ioo_subset_Icc_self hq)
       hq.1).trans_eq (hμ.quantileValue_zero hh)⟩
 
-theorem continuousOn_quantileValue [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h) (hh : 0 ≤ h) :
+theorem continuousOn_quantileValue (hμ : HasValueDensity μ f h) (hh : 0 ≤ h) :
     ContinuousOn (quantileValue μ h) (Icc 0 (μ.real univ)) := by
+  have := hμ.isFiniteMeasure
   let e : Icc 0 h ≃ Icc 0 (μ.real univ) :=
     { toFun := fun v => ⟨μ.real (Ioi v.val), measureReal_nonneg, measureReal_mono (subset_univ _)⟩
       invFun := fun q => ⟨quantileValue μ h q.val, hμ.quantileValue_mem_Icc hh q.property⟩
@@ -518,9 +540,10 @@ theorem continuousOn_quantileValue [IsFiniteMeasure μ] (hμ : HasValueDensity �
 
 /-- **Quantile pushforward identity:** the survival-quantile map `v ↦ μ.real (Ioi v)` pushes `μ`
 forward to Lebesgue measure restricted to `[0, μ(ℝ)]`. -/
-theorem measurePreserving_measureReal_Ioi [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h)
+theorem measurePreserving_measureReal_Ioi (hμ : HasValueDensity μ f h)
     (hh : 0 ≤ h) :
     MeasurePreserving (fun v => μ.real (Ioi v)) μ (volume.restrict (Icc 0 (μ.real univ))) := by
+  have := hμ.isFiniteMeasure
   have hmeas : Measurable fun v => μ.real (Ioi v) := hμ.continuous_measureReal_Ioi.measurable
   refine ⟨hmeas, Measure.ext_of_Iic _ _ fun q => ?_⟩
   have hnull := hμ.nullSingletonClass
@@ -544,7 +567,7 @@ theorem measurePreserving_measureReal_Ioi [IsFiniteMeasure μ] (hμ : HasValueDe
           eq_univ_of_forall fun _ => (measureReal_mono (subset_univ _)).trans hqM.le,
         inf_eq_right.2 hqM.le, measureReal_def, ENNReal.ofReal_toReal (measure_ne_top μ _)]
 
-private theorem revenueCurve_props [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h) (hh : 0 ≤ h) :
+private theorem revenueCurve_props (hμ : HasValueDensity μ f h) (hh : 0 ≤ h) :
     ContinuousOn (revenueCurve μ h) (Icc 0 (μ.real univ)) ∧
       revenueCurve μ h 0 = 0 ∧ revenueCurve μ h (μ.real univ) = 0 ∧
       (∀ q ∈ Icc 0 (μ.real univ), 0 ≤ revenueCurve μ h q) ∧
@@ -559,14 +582,14 @@ private theorem revenueCurve_props [IsFiniteMeasure μ] (hμ : HasValueDensity �
     fun q hq => mul_le_mul hq.2 (hμ.quantileValue_mem_Icc hh hq).2
       (hμ.quantileValue_mem_Icc hh hq).1 measureReal_nonneg⟩
 
-private theorem measureReal_Ioi_mem_Ioo [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h)
+private theorem measureReal_Ioi_mem_Ioo (hμ : HasValueDensity μ f h)
     {v : ℝ} (hv : v ∈ Ioo 0 h) : μ.real (Ioi v) ∈ Ioo 0 (μ.real univ) :=
   ⟨hμ.measureReal_Ioi_of_ge le_rfl ▸
       hμ.strictAntiOn_measureReal_Ioi (Ioo_subset_Icc_self hv) ⟨(hv.1.trans hv.2).le, le_rfl⟩ hv.2,
     hμ.measureReal_Ioi_zero ▸
       hμ.strictAntiOn_measureReal_Ioi ⟨le_rfl, (hv.1.trans hv.2).le⟩ (Ioo_subset_Icc_self hv) hv.1⟩
 
-private theorem revenueEnvelope_props [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h)
+private theorem revenueEnvelope_props (hμ : HasValueDensity μ f h)
     (hh : 0 < h) :
     0 < μ.real univ ∧ ConcaveOn ℝ (Icc 0 (μ.real univ)) (revenueEnvelope μ h) ∧
       ContinuousOn (revenueEnvelope μ h) (Icc 0 (μ.real univ)) ∧
@@ -589,7 +612,7 @@ private theorem revenueEnvelope_props [IsFiniteMeasure μ] (hμ : HasValueDensit
     (upperConcaveEnvelope_right_of_continuous hM hcont hRM hRnn hRB).1, hEnv_le, hr_int, hr_set⟩
 
 /-- The constructed `ironedVirtualValue μ h` is nondecreasing on `(0, ∞)`. -/
-theorem monotoneOn_ironedVirtualValue_Ioi [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h)
+theorem monotoneOn_ironedVirtualValue_Ioi (hμ : HasValueDensity μ f h)
     (hh : 0 < h) : MonotoneOn (ironedVirtualValue μ h) (Ioi 0) := by
   obtain ⟨_, hconc, _, hEnv0, _, hEnv_le, _, _⟩ := hμ.revenueEnvelope_props hh
   intro v₁ hv₁ v₂ hv₂ h12
@@ -603,10 +626,11 @@ theorem monotoneOn_ironedVirtualValue_Ioi [IsFiniteMeasure μ] (hμ : HasValueDe
   · linarith
   · exact h12
 
-private theorem setIntegral_Ioi_eq_setIntegral_Ioo_quantile [IsFiniteMeasure μ]
+private theorem setIntegral_Ioi_eq_setIntegral_Ioo_quantile
     (hμ : HasValueDensity μ f h) (hh : 0 ≤ h) {g ψ : ℝ → ℝ} (hψ_meas : Measurable ψ)
     (hmatch : ∀ z ∈ Ioo 0 h, g z = ψ (μ.real (Ioi z))) {w : ℝ} (hw : w ∈ Icc 0 h) :
     ∫ z in Ioi w, g z ∂μ = ∫ t in Ioo 0 (μ.real (Ioi w)), ψ t := by
+  have := hμ.isFiniteMeasure
   have hmp := hμ.measurePreserving_measureReal_Ioi hh
   have hnull := hμ.nullSingletonClass
   have hae : (Ioi w).indicator g =ᵐ[μ] fun z =>
@@ -627,9 +651,10 @@ private theorem setIntegral_Ioi_eq_setIntegral_Ioo_quantile [IsFiniteMeasure μ]
 
 /-- Tail integral of `ironedVirtualValue μ h` over `(v, ∞)` equals the upper concave envelope
 `revenueEnvelope μ h (μ.real (Ioi v))`. -/
-theorem setIntegral_Ioi_ironedVirtualValue_eq [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h)
+theorem setIntegral_Ioi_ironedVirtualValue_eq (hμ : HasValueDensity μ f h)
     (hh : 0 < h) {v : ℝ} (hv : v ∈ Icc 0 h) :
     ∫ z in Ioi v, ironedVirtualValue μ h z ∂μ = revenueEnvelope μ h (μ.real (Ioi v)) := by
+  have := hμ.isFiniteMeasure
   obtain ⟨_, hconc, _, _, _, _, _, hr_set⟩ := hμ.revenueEnvelope_props hh
   rw [hμ.setIntegral_Ioi_eq_setIntegral_Ioo_quantile hh.le (measurable_rightSlope_Ioo hconc)
     (fun z hz => by simp only [ironedVirtualValue, not_le.2 hz.1, hz.2, ↓reduceIte,
@@ -643,12 +668,14 @@ private theorem setIntegral_Ioi_zero (hμ : HasValueDensity μ f h) (g : ℝ →
     ∫ z in Ioi 0, g z ∂μ = ∫ z, g z ∂μ := by
   rw [Measure.restrict_eq_self_of_ae_mem (s := Ioi 0) hμ.ae_pos]
 
-/-- **Constructive continuous Myerson ironing theorem** ([Myerson1981]; [HartlineKarlin2007],
-§13.2.2, p. 337): for **every** finite measure `μ` with density `f` on `[0, h]` (`0 < h`),
-with no regularity or bounded-density assumptions, `ironedVirtualValue μ h` satisfies
+/-- **Constructive continuous Myerson ironing theorem** ([Myerson1981], §6; [HartlineKarlin2007],
+§13.2.2, p. 337 notes the ironing extension while leaving out the irregular construction): for
+**every** finite measure `μ` with density `f` on `[0, h]` (`0 < h`), with no regularity or
+bounded-density assumptions, `ironedVirtualValue μ h` satisfies
 `IsIronedVirtualValue μ f h (ironedVirtualValue μ h)`. -/
-theorem isIronedVirtualValue_ironedVirtualValue [IsFiniteMeasure μ] (hμ : HasValueDensity μ f h)
+theorem isIronedVirtualValue_ironedVirtualValue (hμ : HasValueDensity μ f h)
     (hh : 0 < h) : IsIronedVirtualValue μ f h (ironedVirtualValue μ h) := by
+  have := hμ.isFiniteMeasure
   obtain ⟨hcont, hR0, hRM, _, _, hRB⟩ := hμ.revenueCurve_props hh.le
   obtain ⟨_, hconc, hcontEnv, hEnv0, hEnvM, _, hr_int, _⟩ := hμ.revenueEnvelope_props hh
   set ψ : ℝ → ℝ := (Ioo 0 (μ.real univ)).indicator (rightSlope (revenueEnvelope μ h) (μ.real univ))
@@ -671,8 +698,8 @@ theorem isIronedVirtualValue_ironedVirtualValue [IsFiniteMeasure μ] (hμ : HasV
       hψ_int).congr <| hμ.ae_mem_Ioo.mono fun v hv => by
       simp only [Function.comp_apply, ironedVirtualValue, not_le.2 hv.1, hv.2, ↓reduceIte, ψ,
         indicator_of_mem (hμ.measureReal_Ioi_mem_Ioo hv)]
-  refine ⟨hmeas, hint, (hμ.monotoneOn_ironedVirtualValue_Ioi hh).mono Ioc_subset_Ioi_self,
-    ?_, ?_, ?_⟩
+  refine ⟨inferInstance, hμ.integrable_virtualValue, hmeas, hint,
+    (hμ.monotoneOn_ironedVirtualValue_Ioi hh).mono Ioc_subset_Ioi_self, ?_, ?_, ?_⟩
   · intro v hv
     rw [hμ.setIntegral_Ioi_virtualValue_eq hv.1, hμ.setIntegral_Ioi_ironedVirtualValue_eq hh hv,
       hμ.revenueCurve_measureReal_Ioi hv]
@@ -701,12 +728,13 @@ end HasValueDensity
 
 /-- Shared quantile pullback of an arbitrary `IsIronedVirtualValue μ f h φBar`: measurability,
 integrability on `ℝ`, and the tail-integral representation via `∫ t in 0..μ.real (Ioi w), ψ t`. -/
-private theorem IsIronedVirtualValue.quantilePullback_props {μ : Measure ℝ} [IsFiniteMeasure μ]
+private theorem IsIronedVirtualValue.quantilePullback_props {μ : Measure ℝ}
     {f : ℝ → NNReal} {h : ℝ} {φBar : ℝ → ℝ} (hμ : HasValueDensity μ f h) (hh : 0 ≤ h)
     (hφ : IsIronedVirtualValue μ f h φBar) :
     let ψ : ℝ → ℝ := (Ioo 0 (μ.real univ)).indicator fun q => φBar (quantileValue μ h q)
     Measurable ψ ∧ Integrable ψ volume ∧
       ∀ w ∈ Icc 0 h, ∫ z in Ioi w, φBar z ∂μ = ∫ t in (0 : ℝ)..(μ.real (Ioi w)), ψ t := by
+  have := hφ.isFiniteMeasure
   intro ψ
   have hmp := hμ.measurePreserving_measureReal_Ioi hh
   have hmatch : ∀ z ∈ Ioo 0 h, φBar z = ψ (μ.real (Ioi z)) := fun z hz => by
@@ -732,10 +760,11 @@ private theorem IsIronedVirtualValue.quantilePullback_props {μ : Measure ℝ} [
 /-- **Uniqueness of cumulative tail integrals for any continuous `IsIronedVirtualValue`:** every
 `φBar` satisfying `IsIronedVirtualValue μ f h φBar` has tail integral
 `∫ z in Ioi v, φBar z ∂μ = revenueEnvelope μ h (μ.real (Ioi v))` for all `v ∈ [0, h]`. -/
-theorem IsIronedVirtualValue.setIntegral_Ioi_eq_revenueEnvelope {μ : Measure ℝ} [IsFiniteMeasure μ]
+theorem IsIronedVirtualValue.setIntegral_Ioi_eq_revenueEnvelope {μ : Measure ℝ}
     {f : ℝ → NNReal} {h : ℝ} {φBar : ℝ → ℝ} (hμ : HasValueDensity μ f h) (hh : 0 < h)
     (hφ : IsIronedVirtualValue μ f h φBar) {v : ℝ} (hv : v ∈ Icc 0 h) :
     ∫ z in Ioi v, φBar z ∂μ = revenueEnvelope μ h (μ.real (Ioi v)) := by
+  have := hφ.isFiniteMeasure
   obtain ⟨_, _, _, _, _, hRB⟩ := hμ.revenueCurve_props hh.le
   obtain ⟨_, hconcEnv, hcontEnv, hEnv0, hEnvM, _, _, _⟩ := hμ.revenueEnvelope_props hh
   obtain ⟨_, hψ_int, hG_eq⟩ := hφ.quantilePullback_props hμ hh.le
@@ -821,9 +850,10 @@ theorem IsIronedVirtualValue.setIntegral_Ioi_eq_revenueEnvelope {μ : Measure �
 `IsIronedVirtualValue μ f h φBar` and is continuous at `v ∈ (0, h)`, then
 `ironedVirtualValue μ h v = φBar v`. -/
 theorem IsIronedVirtualValue.eq_ironedVirtualValue_of_continuousAt {μ : Measure ℝ}
-    [IsFiniteMeasure μ] {f : ℝ → NNReal} {h : ℝ} {φBar : ℝ → ℝ} (hμ : HasValueDensity μ f h)
-    (hh : 0 < h) (hφ : IsIronedVirtualValue μ f h φBar) {v : ℝ} (hv : v ∈ Ioo 0 h)
+    {f : ℝ → NNReal} {h : ℝ} {φBar : ℝ → ℝ} (hμ : HasValueDensity μ f h) (hh : 0 < h)
+    (hφ : IsIronedVirtualValue μ f h φBar) {v : ℝ} (hv : v ∈ Ioo 0 h)
     (hcont : ContinuousAt φBar v) : ironedVirtualValue μ h v = φBar v := by
+  have := hφ.isFiniteMeasure
   obtain ⟨hψ_meas, hψ_int, htail_pull⟩ := hφ.quantilePullback_props hμ hh.le
   set ψ : ℝ → ℝ := (Ioo 0 (μ.real univ)).indicator fun q => φBar (quantileValue μ h q)
   set q₀ : ℝ := μ.real (Ioi v)
@@ -987,46 +1017,6 @@ theorem Mechanism.IsIR.isInterimIR_id {M : Mechanism ι} (hIR : M.IsIR)
     simpa only [Pi.zero_apply, Mechanism.utility, Function.update_self] using
       hIR i (Function.update w i v) (update_nonneg hw i hv.1)
 
-private theorem myerson_integrable_update (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
-    {x : (ι → ℝ) → ι → ℝ} (hmono : IsMonotone x)
-    (hxm : ∀ i, Measurable fun v => x v i) (hx01 : ∀ v, 0 ≤ v → ∀ i, 0 ≤ x v i ∧ x v i ≤ 1)
-    (i : ι) {z : ℝ} (hz : 0 ≤ z) :
-    Integrable (fun w => x (Function.update w i z) i) (Measure.pi μ) ∧
-      Integrable (fun w => myersonPayment x (Function.update w i z) i) (Measure.pi μ) := by
-  refine ⟨Integrable.of_bound ((hxm i).comp measurable_update_left).aestronglyMeasurable 1
-      ((ae_nonneg hμ).mono fun w hw => by
-        have h01 := hx01 _ (update_nonneg hw i hz) i
-        exact (Real.norm_of_nonneg h01.1).trans_le h01.2),
-    Integrable.of_bound
-      ((measurable_myersonPayment i (hxm i)).comp measurable_update_left).aestronglyMeasurable z
-      ((ae_nonneg hμ).mono fun w hw => by
-        have hwz := update_nonneg hw i hz
-        have h1 := myersonPayment_le hmono hwz i (hx01 _ (update_nonneg hwz i le_rfl) i).1
-        rw [Function.update_self] at h1
-        exact (Real.norm_of_nonneg (myersonPayment_nonneg hmono hwz i)).trans_le <|
-          h1.trans (mul_le_of_le_one_right hz (hx01 _ hwz i).2))⟩
-
-/-- For any measurable, bounded, monotone allocation rule `x` with `0 ≤ x ≤ 1`, Myerson's mechanism
-`myerson x` satisfies the interim inequalities `InterimOptimal μ h (fun _ v => v)`. -/
-theorem myerson_interimOptimal_id (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
-    {x : (ι → ℝ) → ι → ℝ} (hmono : IsMonotone x)
-    (hxm : ∀ i, Measurable fun v => x v i) (hx01 : ∀ v, 0 ≤ v → ∀ i, 0 ≤ x v i ∧ x v i ≤ 1) :
-    (myerson x).InterimOptimal μ h (fun _ v => v) :=
-  (myerson_isDSIC hmono).interimOptimal_id (fun i => (hμ i).ae_mem.mono fun _ hv => hv.1)
-    (fun i _ hz => (myerson_integrable_update hμ hmono hxm hx01 i hz).1)
-    (fun i _ hz => (myerson_integrable_update hμ hmono hxm hx01 i hz).2)
-
-/-- For any measurable, bounded, monotone allocation rule `x` with `0 ≤ x ≤ 1`, Myerson's mechanism
-`myerson x` is interim individually rational under truthful bidding. -/
-theorem myerson_isInterimIR_id (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
-    {x : (ι → ℝ) → ι → ℝ} (hmono : IsMonotone x)
-    (hxm : ∀ i, Measurable fun v => x v i) (hx01 : ∀ v, 0 ≤ v → ∀ i, 0 ≤ x v i ∧ x v i ≤ 1) :
-    (myerson x).IsInterimIR μ h (fun _ v => v) :=
-  (myerson_isIR fun b hb i => (hx01 b hb i).1).isInterimIR_id
-    (fun i => (hμ i).ae_mem.mono fun _ hv => hv.1)
-    (fun i _ hv => (myerson_integrable_update hμ hmono hxm hx01 i hv.1).1)
-    (fun i _ hv => (myerson_integrable_update hμ hmono hxm hx01 i hv.1).2)
-
 omit [DecidableEq ι] in
 private theorem ae_pos_pi (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i)) :
     ∀ᵐ v ∂Measure.pi μ, ∀ i, 0 < v i :=
@@ -1044,8 +1034,15 @@ private theorem integrable_ironed_mul_ae (hμ : ∀ i, HasValueDensity (μ i) (f
   rw [norm_mul, Real.norm_eq_abs (y v i)]
   gcongr
 
-/-- **Expected revenue of any Bayes–Nash equilibrium (in particular any BIC direct mechanism) with
-interim IR is at most its expected ironed virtual welfare** ([Myerson1981]). -/
+/-- **Ironed virtual-welfare upper bound under interim optimality and interim IR**
+([Myerson1981], §6): for independent priors with densities `(μᵢ, fᵢ, hᵢ)`, if `(M, β)` satisfies
+`InterimOptimal μ h β`, `IsInterimIR μ h β`, uniform allocation bounds `|M.allocation b i| ≤ B`
+on nonnegative bids `0 ≤ b`, measurability of the composed allocations
+`v ↦ M.allocation (fun j => β j (v j)) i`, and joint integrability of the composed payments
+`v ↦ M.payment (fun j => β j (v j)) i` under `Measure.pi μ`, then expected revenue is at most
+expected ironed virtual welfare. A full Bayes-Nash equilibrium (`IsBayesNash`, including a BIC
+direct mechanism `β = fun _ v => v`) applies via `IsBayesNash.optimal` under those same extra
+conditions. -/
 theorem Mechanism.InterimOptimal.integral_sum_payment_le_ironed {M : Mechanism ι} {β : ι → ℝ → ℝ}
     (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i)) (hM : M.InterimOptimal μ h β)
     (hIR : M.IsInterimIR μ h β)
@@ -1105,16 +1102,20 @@ private theorem integral_sum_ironed_mul_le_myerson
   filter_upwards [hy_ae, ae_pos_pi hμ] with v hv hvpos
   exact hx_max v hvpos _ hv
 
-/-- **Unconditional Myerson (1981) optimal irregular auction theorem over all Bayes–Nash equilibria
-and BIC mechanisms** ([Myerson1981]; [HartlineKarlin2007], §13.2.2, p. 337).
+/-- **Unconditional Myerson (1981) optimal irregular auction theorem under interim optimality and
+interim IR** ([Myerson1981], §6; [HartlineKarlin2007], §13.2.2, p. 337 notes the ironing extension
+while leaving out the irregular construction).
 
 For independent (possibly irregular and asymmetric) valuation distributions `(μᵢ, fᵢ, hᵢ)` and
 feasible set `X ⊆ [0, 1]^ι`, if `x` is a monotone, measurable, pooling-invariant allocation rule
 maximizing constructed ironed virtual welfare `∑ᵢ ironedVirtualValue (μ i) (h i) (v i) * y i` over
-`X` at every strictly positive profile `v`, then `myerson x` (which is DSIC, IR, BIC, and interim
-IR) achieves at least the expected revenue of **every** Bayes–Nash equilibrium `(M, β)` (in
-particular every BIC direct mechanism `β = fun _ v => v`) satisfying interim IR with allocations
-in `X`. -/
+`X` at every strictly positive profile `v`, then `myerson x` achieves at least the expected revenue
+of a comparator `(M, β)` satisfying `InterimOptimal μ h β`, `IsInterimIR μ h β`, allocation
+feasibility `∀ b, 0 ≤ b → M.allocation b ∈ X`, measurability of the composed allocations
+`v ↦ M.allocation (fun j => β j (v j)) i`, and joint integrability of the composed payments
+`v ↦ M.payment (fun j => β j (v j)) i` under `Measure.pi μ`. A full Bayes-Nash equilibrium
+(`IsBayesNash`, including a BIC direct mechanism `β = fun _ v => v`) applies via
+`IsBayesNash.optimal` under those same extra conditions. -/
 theorem Mechanism.InterimOptimal.integral_sum_payment_le_ironed_myerson
     (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
     {X : Set (ι → ℝ)} (hX : ∀ y ∈ X, ∀ i, 0 ≤ y i ∧ y i ≤ 1) {x : (ι → ℝ) → ι → ℝ}
@@ -1138,7 +1139,8 @@ theorem Mechanism.InterimOptimal.integral_sum_payment_le_ironed_myerson
       ((ae_mem_box hμ).mono fun _ hv => hMX _ fun j => hM.nonneg (hv j)) hMm)
 
 /-- **Unconditional Myerson (1981) optimal irregular auction theorem over DSIC, IR mechanisms**
-([Myerson1981]; [HartlineKarlin2007], §13.2.2, p. 337), superseding the conditional
+([Myerson1981], §6; [HartlineKarlin2007], §13.2.2, p. 337 notes the ironing extension while leaving
+out the irregular construction), superseding the conditional
 `integral_sum_payment_le_ironed_myerson_of_isIronedVirtualValue`. -/
 theorem integral_sum_payment_le_ironed_myerson
     (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
@@ -1193,9 +1195,10 @@ variable {ι : Type*} [LinearOrder ι] {μ : ι → Measure ℝ}
   [∀ i, IsProbabilityMeasure (μ i)] {f : ι → ℝ → NNReal} {h : ι → ℝ}
 
 /-- **Unconditional single-item ironed allocation rule with seller reservation value `v₀`**
-([Myerson1981]; [HartlineKarlin2007], §13.2.2 & Exercise 13.1, pp. 337, 360): awards the item to
-the highest positive-bid bidder whose constructed ironed virtual valuation meets `v₀` (breaking
-ties by bidder index). -/
+([Myerson1981], §6; [HartlineKarlin2007], Exercise 13.1, p. 360, with §13.2.2, p. 337 noting the
+ironing extension while leaving out the irregular construction): awards the item to the highest
+positive-bid bidder whose constructed ironed virtual valuation meets `v₀` (breaking ties by bidder
+index). -/
 @[expose] noncomputable def ironedSellerReserveAllocation (μ : ι → Measure ℝ) (h : ι → ℝ)
     (v₀ : ℝ) : (ι → ℝ) → ι → ℝ :=
   ironedAllocation fun i => clampPosThreshold (ironedVirtualValue (μ i) (h i)) v₀
@@ -1246,19 +1249,28 @@ theorem myerson_ironedSellerReserve_isNormalized (μ : ι → Measure ℝ) (h : 
     (myerson (ironedSellerReserveAllocation μ h v₀)).IsNormalized :=
   myerson_isNormalized _
 
-theorem myerson_ironedSellerReserve_interimOptimal_id [Fintype ι]
+/-- The unconditional single-item ironed Myerson mechanism with seller reserve `v₀` is a
+Bayes-Nash equilibrium (`IsBayesNash`, with off-path integrability for all `z ≥ 0`) under truthful
+bidding (a consequence of `myerson_isBayesNash_id` in this library's model). -/
+theorem myerson_ironedSellerReserve_isBayesNash_id [Fintype ι]
     (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i)) (v₀ : ℝ) :
-    (myerson (ironedSellerReserveAllocation μ h v₀)).InterimOptimal μ h (fun _ v => v) :=
-  myerson_interimOptimal_id hμ (isMonotone_ironedSellerReserveAllocation hμ v₀)
-    (measurable_ironedSellerReserveAllocation hμ v₀)
-    fun b _ i => ironedSellerReserveAllocation_nonneg_le_one μ h v₀ b i
+    (myerson (ironedSellerReserveAllocation μ h v₀)).IsBayesNash μ h (fun _ v => v) :=
+  myerson_isBayesNash_id (fun i => (hμ i).ae_mem) (isMonotone_ironedSellerReserveAllocation hμ v₀)
+    (measurable_ironedSellerReserveAllocation hμ v₀) fun b _ i =>
+      let h01 := ironedSellerReserveAllocation_nonneg_le_one μ h v₀ b i
+      (abs_of_nonneg h01.1).trans_le h01.2
 
 theorem myerson_ironedSellerReserve_isInterimIR_id [Fintype ι]
     (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i)) (v₀ : ℝ) :
     (myerson (ironedSellerReserveAllocation μ h v₀)).IsInterimIR μ h (fun _ v => v) :=
-  myerson_isInterimIR_id hμ (isMonotone_ironedSellerReserveAllocation hμ v₀)
-    (measurable_ironedSellerReserveAllocation hμ v₀)
-    fun b _ i => ironedSellerReserveAllocation_nonneg_le_one μ h v₀ b i
+  let hnn := fun i => (hμ i).ae_mem.mono fun _ hv => hv.1
+  let hxm := measurable_ironedSellerReserveAllocation hμ v₀
+  let hB := fun i b _ =>
+    (abs_of_nonneg (ironedSellerReserveAllocation_nonneg_le_one μ h v₀ b i).1).trans_le
+      (ironedSellerReserveAllocation_nonneg_le_one μ h v₀ b i).2
+  (myerson_ironedSellerReserve_isIR μ h v₀).isInterimIR_id hnn
+    (fun i _ hv => (integrable_myerson_update i (fun j _ => hnn j) (hxm i) (hB i) hv.1).1)
+    (fun i _ hv => (integrable_myerson_update i (fun j _ => hnn j) (hxm i) (hB i) hv.1).2)
 
 private theorem clampPosThreshold_max_singleItem [Fintype ι] {φ : ι → ℝ → ℝ} (t : ℝ) {v : ι → ℝ}
     (hv : ∀ i, 0 < v i) {y : ι → ℝ} (hy : y ∈ singleItemSimplex) :
@@ -1317,18 +1329,19 @@ private theorem integral_profit_ironed_mul_le_sellerReserve [Fintype ι]
   exact clampPosThreshold_max_singleItem (φ := fun i => ironedVirtualValue (μ i) (h i)) v₀ hvpos hv
 
 /-- **Unconditional single-item irregular optimal auction with seller reservation value `v₀`
-over pure-strategy Bayes–Nash equilibria and BIC mechanisms with randomized allocations**
-([Myerson1981], §3 eq. (3.3); [HartlineKarlin2007], §13.1.2 p. 334 and Exercise 13.1 p. 360).
+under interim optimality and interim IR with randomized allocations**
+([Myerson1981], §6, with §3 eq. (3.3) giving the single-item allocation constraint;
+[HartlineKarlin2007], §13.1.2 p. 334 and Exercise 13.1 p. 360).
 
 With NO caller-supplied ironed virtual valuations and NO regularity or symmetry assumptions, the
-deterministic auction `myerson (Vickrey.ironedSellerReserveAllocation μ h v₀)` is DSIC, IR,
-normalized, BIC, and interim IR, and achieves expected seller profit `E[∑ᵢ pᵢ − v₀ ∑ᵢ xᵢ]` at least
-that of **every** pure-strategy Bayes–Nash equilibrium `(M, β)` (`β : ι → ℝ → ℝ` assigning one bid
-to each type; in particular every BIC direct mechanism `β = fun _ v => v`) satisfying interim IR
-where the competing mechanism `M` may randomize its allocation in the probability simplex
-`Vickrey.singleItemSimplex` (`0 ≤ xᵢ`, `∑ᵢ xᵢ ≤ 1`), under measurable composed allocations
-`v ↦ M.allocation (fun j => β j (v j)) i` and jointly integrable payments
-`Integrable (fun v => M.payment (fun j => β j (v j)) i) (Measure.pi μ)`. -/
+deterministic auction `myerson (Vickrey.ironedSellerReserveAllocation μ h v₀)` achieves expected
+seller profit `E[∑ᵢ pᵢ - v₀ ∑ᵢ xᵢ]` at least that of a comparator `(M, β)` satisfying
+`InterimOptimal μ h β`, `IsInterimIR μ h β`, allocation feasibility in `Vickrey.singleItemSimplex`
+(`0 ≤ xᵢ`, `∑ᵢ xᵢ ≤ 1`) on nonnegative bids `0 ≤ b`, measurability of the composed allocations
+`v ↦ M.allocation (fun j => β j (v j)) i`, and joint integrability of the composed payments
+`Integrable (fun v => M.payment (fun j => β j (v j)) i) (Measure.pi μ)`. A full Bayes-Nash
+equilibrium (`IsBayesNash`, including a BIC direct mechanism `β = fun _ v => v`) applies via
+`IsBayesNash.optimal` under those same extra conditions. -/
 theorem InterimOptimal.integral_profit_le_ironed_sellerReserve [Fintype ι]
     (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i)) (v₀ : ℝ)
     {M : Mechanism ι} {β : ι → ℝ → ℝ} (hM : M.InterimOptimal μ h β) (hIR : M.IsInterimIR μ h β)
@@ -1347,8 +1360,9 @@ theorem InterimOptimal.integral_profit_le_ironed_sellerReserve [Fintype ι]
     (integral_profit_ironed_mul_le_sellerReserve hμ v₀ hy_ae hMm)
 
 /-- **Unconditional single-item irregular optimal auction with seller reservation value `v₀`
-over all (possibly randomized) DSIC, IR mechanisms in `Vickrey.singleItemSimplex`** ([Myerson1981];
-[HartlineKarlin2007], §13.1.2 p. 334 and Exercise 13.1 p. 360), superseding
+over (possibly randomized) DSIC, IR mechanisms in `Vickrey.singleItemSimplex`** ([Myerson1981], §6,
+with §3 eq. (3.3) giving the single-item allocation constraint; [HartlineKarlin2007], §13.1.2
+p. 334 and Exercise 13.1 p. 360), superseding
 `Vickrey.integral_profit_le_ironed_sellerReserve_of_isIronedVirtualValue`. -/
 theorem integral_profit_le_ironed_sellerReserve [Fintype ι]
     (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
@@ -1373,17 +1387,19 @@ theorem integral_profit_le_ironed_sellerReserve [Fintype ι]
       integral_profit_ironed_mul_le_sellerReserve hμ v₀ (y := 0)
         (Eventually.of_forall fun _ => ⟨fun _ => le_rfl, by simp⟩) fun _ => measurable_const
 
-/-- **Unconditional Myerson (1981) optimal irregular single-item auction over pure-strategy
-Bayes–Nash equilibria and BIC mechanisms with randomized allocations** ([Myerson1981], §3
-eq. (3.3); [HartlineKarlin2007], §13.1.2 p. 334 and §13.2.2 p. 337).
+/-- **Unconditional Myerson (1981) optimal irregular single-item auction under interim optimality
+and interim IR with randomized allocations** ([Myerson1981], §6, with §3 eq. (3.3) giving the
+single-item allocation constraint; [HartlineKarlin2007], §13.1.2 p. 334, with §13.2.2 p. 337 noting
+the ironing extension while leaving out the irregular construction).
 
 The deterministic auction `myerson (Vickrey.ironedOptimalAllocation μ h)` achieves expected revenue
-at least that of every pure-strategy Bayes–Nash equilibrium `(M, β)` (`β : ι → ℝ → ℝ` assigning one
-bid to each type; in particular every BIC direct mechanism `β = fun _ v => v`) satisfying interim
-IR where the competing mechanism `M` may randomize its allocation in `Vickrey.singleItemSimplex`
-(`0 ≤ xᵢ`, `∑ᵢ xᵢ ≤ 1`), under measurable composed allocations
-`v ↦ M.allocation (fun j => β j (v j)) i` and jointly integrable payments
-`Integrable (fun v => M.payment (fun j => β j (v j)) i) (Measure.pi μ)`. -/
+at least that of a comparator `(M, β)` satisfying `InterimOptimal μ h β`, `IsInterimIR μ h β`,
+allocation feasibility in `Vickrey.singleItemSimplex` (`0 ≤ xᵢ`, `∑ᵢ xᵢ ≤ 1`) on nonnegative bids
+`0 ≤ b`, measurability of the composed allocations `v ↦ M.allocation (fun j => β j (v j)) i`, and
+joint integrability of the composed payments
+`Integrable (fun v => M.payment (fun j => β j (v j)) i) (Measure.pi μ)`. A full Bayes-Nash
+equilibrium (`IsBayesNash`, including a BIC direct mechanism `β = fun _ v => v`) applies via
+`IsBayesNash.optimal` under those same extra conditions. -/
 theorem InterimOptimal.integral_sum_payment_le_ironed [Fintype ι]
     (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
     {M : Mechanism ι} {β : ι → ℝ → ℝ} (hM : M.InterimOptimal μ h β) (hIR : M.IsInterimIR μ h β)
@@ -1395,10 +1411,11 @@ theorem InterimOptimal.integral_sum_payment_le_ironed [Fintype ι]
   simpa only [zero_mul, sub_zero] using
     InterimOptimal.integral_profit_le_ironed_sellerReserve hμ 0 hM hIR hMX hp hMm
 
-/-- **Unconditional Myerson (1981) optimal irregular single-item auction over all (possibly
-randomized) DSIC, IR mechanisms in `Vickrey.singleItemSimplex`** ([Myerson1981], §3 eq. (3.3);
-[HartlineKarlin2007], §13.1.2 p. 334 and §13.2.2 p. 337), superseding the conditional
-`Vickrey.integral_sum_payment_le_ironed_of_isIronedVirtualValue`. -/
+/-- **Unconditional Myerson (1981) optimal irregular single-item auction over (possibly randomized)
+DSIC, IR mechanisms in `Vickrey.singleItemSimplex`** ([Myerson1981], §6, with §3 eq. (3.3) giving
+the single-item allocation constraint; [HartlineKarlin2007], §13.1.2 p. 334, with §13.2.2 p. 337
+noting the ironing extension while leaving out the irregular construction), superseding the
+conditional `Vickrey.integral_sum_payment_le_ironed_of_isIronedVirtualValue`. -/
 theorem integral_sum_payment_le_ironed [Fintype ι] (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
     {M : Mechanism ι} (hM : M.IsDSIC) (hIR : M.IsIR)
     (hMX : ∀ v, 0 ≤ v → M.allocation v ∈ singleItemSimplex)
