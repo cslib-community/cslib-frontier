@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Equivocation
+import CslibFrontier.Foundations.GroupTheory.Perm.Counting
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
 
@@ -30,8 +31,6 @@ and 3).
 
 ## Main results
 
-* `card_filter_pi_perm_apply_eq_apply_mul`: two different keys of a random cipher act
-  independently, and `E k m = E k₀ m₀` holds for a share `1 / |M|` of the families.
 * `EncScheme.expectedSpuriousKeyCount_eq_sum`: the expected number of spurious keys, as an average
   over keys and meaningful messages.
 * `EncScheme.spuriousKeyCount_eq_sum`: for injective encryption, the spurious keys of `enc k₀ m₀`
@@ -54,55 +53,6 @@ open Cslib.Probability.PMF
 universe u
 
 variable {K M : Type u}
-
-section Count
-
-variable [Fintype K] [DecidableEq K] [Fintype M] [DecidableEq M]
-
-/-- **Two keys of a random cipher act independently**: among all families `E` of permutations of
-`M` indexed by `K`, for two different keys `k ≠ k₀` the share with `E k m = E k₀ m₀` is `1 / |M|`.
-Conjugating `E k` by `E k₀` and a transposition moves any one value of `(E k₀)⁻¹ (E k m)` to any
-other, so the `|M|` values are equally common. -/
-theorem card_filter_pi_perm_apply_eq_apply_mul {k k₀ : K} (hk : k ≠ k₀) (m m₀ : M) :
-    (Finset.univ.filter fun E : K → Equiv.Perm M => E k m = E k₀ m₀).card * Fintype.card M =
-      Fintype.card (K → Equiv.Perm M) := by
-  set Ψ : (K → Equiv.Perm M) → M := fun E => (E k₀).symm (E k m) with hΨdef
-  have hfib (x y : M) : (Finset.univ.filter fun E => Ψ E = x).card =
-      (Finset.univ.filter fun E => Ψ E = y).card := by
-    let φ : (K → Equiv.Perm M) → (K → Equiv.Perm M) := fun E =>
-      Function.update E k (E k₀ * Equiv.swap x y * (E k₀)⁻¹ * E k)
-    have hφk₀ (E : K → Equiv.Perm M) : φ E k₀ = E k₀ := Function.update_of_ne hk.symm _ _
-    have hφk (E : K → Equiv.Perm M) : φ E k = E k₀ * Equiv.swap x y * (E k₀)⁻¹ * E k :=
-      Function.update_self _ _ _
-    have hΨ (E : K → Equiv.Perm M) : Ψ (φ E) = Equiv.swap x y (Ψ E) := by
-      simp only [hΨdef, hφk₀, hφk, Equiv.Perm.mul_apply, Equiv.Perm.inv_def,
-        Equiv.symm_apply_apply]
-    have hinv : Function.Involutive φ := by
-      intro E
-      funext j
-      by_cases hj : j = k
-      · subst hj
-        rw [hφk, hφk₀, hφk]
-        simp only [mul_assoc, inv_mul_cancel_left, Equiv.swap_mul_self_mul, mul_inv_cancel_left]
-      · exact (Function.update_of_ne hj _ _).trans (Function.update_of_ne hj _ _)
-    refine Finset.card_bij (fun E _ => φ E) (fun E hE => ?_) (fun E _ E' _ h => hinv.injective h)
-      fun E hE => ⟨φ E, ?_, hinv E⟩
-    · rw [Finset.mem_filter] at hE ⊢
-      exact ⟨Finset.mem_univ _, by rw [hΨ, hE.2, Equiv.swap_apply_left]⟩
-    · rw [Finset.mem_filter] at hE ⊢
-      exact ⟨Finset.mem_univ _, by rw [hΨ, hE.2, Equiv.swap_apply_right]⟩
-  have hset : (Finset.univ.filter fun E : K → Equiv.Perm M => E k m = E k₀ m₀) =
-      Finset.univ.filter fun E => Ψ E = m₀ := by
-    ext E
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, hΨdef, Equiv.symm_apply_eq]
-  have htot : Fintype.card (K → Equiv.Perm M) =
-      ∑ x : M, (Finset.univ.filter fun E => Ψ E = x).card := by
-    rw [← Finset.card_univ]
-    exact Finset.card_eq_sum_card_fiberwise fun _ _ => Finset.mem_univ _
-  rw [hset, htot, Finset.sum_congr rfl fun x _ => hfib x m₀, Finset.sum_const, Finset.card_univ,
-    smul_eq_mul, mul_comm]
-
-end Count
 
 namespace EncScheme
 
@@ -143,11 +93,12 @@ variable [Nonempty K] [Fintype C] (dec : K → C → M) (h : ∀ k, Function.Lef
 
 /-- **The expected number of spurious keys, key by key**: for a uniform key and a message uniform on
 `L`, it is the average over keys `k₀` and messages `m₀ ∈ L` of the spurious keys of `enc k₀ m₀`. -/
-theorem expectedSpuriousKeyCount_eq_sum [Finite M] :
+theorem expectedSpuriousKeyCount_eq_sum :
     expectedSpuriousKeyCount enc L dec h hL =
       (∑ k₀, ∑ m₀ ∈ L, (spuriousKeyCount enc L (enc k₀ m₀) : ℝ)) /
         (Fintype.card K * L.card) := by
   classical
+  have : Finite M := Finite.of_injective _ (h (Classical.arbitrary K)).injective
   have := Fintype.ofFinite M
   have hlaw : (ofPure (uniformOfFintype K) enc dec h).marginalCiphertextDist
       (uniformOfFinset L hL) = (uniformOfFinset L hL).bind fun m =>
@@ -172,7 +123,7 @@ equally likely, the expected number of spurious keys for a uniform key and a mes
 averages to `(|K| - 1) |L| / |M|`. In Hellman's notation, with `|K| = 2^H(K)`, `|L| = 2^(RN)` and
 `|M| = 2^(R₀N)`, this is `n̄ₖ = (2^H(K) - 1) 2^(-ND)` for `D = R₀ - R`. Each wrong key `k`
 deciphers the cryptogram into one of the `|L|` meaningful messages for a share `|L| / |M|` of the
-families (`card_filter_pi_perm_apply_eq_apply_mul`). -/
+families (`Cslib.ForMathlib.Equiv.Perm.card_filter_pi_apply_eq_apply_mul`). -/
 theorem sum_expectedSpuriousKeyCount_perm (L : Finset M) (hL : L.Nonempty) :
     ∑ E : K → Equiv.Perm M, expectedSpuriousKeyCount (fun k => ⇑(E k)) L
         (fun k => ⇑(E k).symm) (fun k => (E k).left_inv) hL =
@@ -203,7 +154,9 @@ theorem sum_expectedSpuriousKeyCount_perm (L : Finset M) (hL : L.Nonempty) :
           Finset.sum_congr rfl fun k hk => Finset.sum_congr rfl fun m _ => ?_
         have hM : (0 : ℝ) < Fintype.card M := by exact_mod_cast Fintype.card_pos_iff.2 ⟨m⟩
         rw [Finset.sum_boole, eq_div_iff hM.ne']
-        exact_mod_cast card_filter_pi_perm_apply_eq_apply_mul (Finset.ne_of_mem_erase hk) m m₀
+        exact_mod_cast
+          Cslib.ForMathlib.Equiv.Perm.card_filter_pi_apply_eq_apply_mul
+            (Finset.ne_of_mem_erase hk) m m₀
     _ = _ := by
         simp only [Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ _),
           Finset.card_univ, nsmul_eq_mul, Nat.cast_sub Fintype.card_pos, Nat.cast_one]

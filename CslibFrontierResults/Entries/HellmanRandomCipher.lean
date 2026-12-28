@@ -26,7 +26,6 @@ register_result "hellman-random-cipher" where
     Cslib.Crypto.Protocols.PerfectSecrecy.EncScheme.sum_expectedSpuriousKeyCount_perm
   ]
   corollaries := [
-    Cslib.Crypto.Protocols.PerfectSecrecy.card_filter_pi_perm_apply_eq_apply_mul,
     Cslib.Crypto.Protocols.PerfectSecrecy.EncScheme.spuriousKeyCount_eq_sum,
     Cslib.Crypto.Protocols.PerfectSecrecy.EncScheme.expectedSpuriousKeyCount_eq_sum,
     Cslib.Crypto.Protocols.PerfectSecrecy.EncScheme.exists_expectedSpuriousKeyCount_perm_le
@@ -47,9 +46,9 @@ register_result "hellman-random-cipher" where
     nₖ) and the unicity estimate (11) are not stated. \
     exists_expectedSpuriousKeyCount_perm_le is the averaging step that some member of the \
     ensemble does as well as its mean. With Theorem 2 (le_expectedSpuriousKeyCount, \
-    registered under perfect-secrecy), whose bound |K| |L| / |M| − 1 is the ensemble \
-    average minus 1 − |L| / |M|, this gives the Theorem 2 half of Hellman's claim (p. 292) \
-    that random ciphers are essentially the worst possible in the sense of Theorems 2 and \
-    3; the module docstring records this, and no separate theorem restates it. Hellman \
-    notes on p. 293 that counting spurious keys rather than spurious messages weakens the \
-    claim."
+    registered under hellman-spurious-keys-lower-bound), whose bound |K| |L| / |M| − 1 is \
+    the ensemble average minus 1 − |L| / |M|, this gives the Theorem 2 half of Hellman's \
+    claim (p. 292) that random ciphers are essentially the worst possible in the sense of \
+    Theorems 2 and 3; the module docstring records this, and no separate theorem restates \
+    it. Hellman notes on p. 293 that counting spurious keys rather than spurious messages \
+    weakens the claim."
