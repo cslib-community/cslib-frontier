@@ -23,6 +23,8 @@ disjoint on the right, they form a stable matching; otherwise some right vertex 
 top-choice proposals, and deleting the less preferred edge preserves stability of any stable
 matching of the smaller edge set.
 
+The indexed formulation also allows distinct edge IDs with the same two endpoints.
+
 ## Main definitions
 
 * `Cslib.Combinatorics.IsBipartiteMatching`: a subset `M ⊆ E` of pairwise vertex-disjoint edges.
@@ -31,6 +33,8 @@ matching of the smaller edge set.
 
 ## Main results
 
+* `Cslib.Combinatorics.exists_indexedStableBipartiteMatching`: stable matching existence for
+  finite bipartite edge sets given by edge IDs and two endpoint maps.
 * `Cslib.Combinatorics.exists_isStableBipartiteMatching`: every finite bipartite edge set with
   strict total vertex preferences admits a stable bipartite matching.
 
@@ -82,6 +86,78 @@ private lemma exists_maximal_of_strictTotal {α : Type*} {r : α → α → Prop
           (Finset.mem_cons.1 hx).elim (absurd · hxa) fun hxt =>
             (eq_or_ne x m).elim (· ▸ hgt) fun hxm => htrans x m a (hmax x hxt hxm) hgt⟩
 
+/-- A finite set of bipartite edge IDs admits a stable matching for the given vertex preferences.
+Here `ltA a e f` means that the left vertex `a` prefers `f` to `e`, and likewise for `ltB` on the
+right. Each endpoint map is injective on the chosen IDs. Every unchosen ID has a preferred
+chosen ID sharing one of its endpoints. Parallel edges may carry different preferences. -/
+theorem exists_indexedStableBipartiteMatching {ι A B : Type*}
+    (E : Finset ι) (left : ι → A) (right : ι → B)
+    {ltA : A → ι → ι → Prop} {ltB : B → ι → ι → Prop}
+    (hA_irrefl : ∀ e ∈ E, ¬ ltA (left e) e e)
+    (hA_trans : ∀ a e f g, ltA a e f → ltA a f g → ltA a e g)
+    (hA_total : ∀ e ∈ E, ∀ f ∈ E, left e = left f → e ≠ f →
+      ltA (left e) e f ∨ ltA (left e) f e)
+    (hB_trans : ∀ b e f g, ltB b e f → ltB b f g → ltB b e g)
+    (hB_total : ∀ e ∈ E, ∀ f ∈ E, right e = right f → e ≠ f →
+      ltB (right e) e f ∨ ltB (right e) f e) :
+    ∃ M : Finset ι, M ⊆ E ∧ Set.InjOn left (M : Set ι) ∧ Set.InjOn right (M : Set ι) ∧
+      ∀ e ∈ E, e ∉ M → ∃ f ∈ M,
+        (left e = left f ∧ ltA (left e) e f) ∨ (right e = right f ∧ ltB (right e) e f) := by
+  classical
+  let StableOn (S : Finset ι) : Prop := S ⊆ E →
+    ∃ M : Finset ι, M ⊆ S ∧ Set.InjOn left (M : Set ι) ∧
+      Set.InjOn right (M : Set ι) ∧ ∀ e ∈ S, e ∉ M → ∃ f ∈ M,
+        (left e = left f ∧ ltA (left e) e f) ∨ (right e = right f ∧ ltB (right e) e f)
+  refine Finset.eraseInduction (p := StableOn) ?_ E (Finset.Subset.refl E)
+  intro S ih hSE
+  -- Each left vertex proposes its most preferred remaining edge.
+  let P := S.filter fun e => ∀ f ∈ S, left f = left e → f ≠ e → ltA (left e) f e
+  have hPS : P ⊆ S := Finset.filter_subset _ _
+  have hPL : Set.InjOn left (P : Set ι) := by
+    intro e he f hf hleft
+    by_contra hne
+    have hfe := (Finset.mem_filter.1 he).2 f (hPS hf) hleft.symm (Ne.symm hne)
+    have hef := (Finset.mem_filter.1 hf).2 e (hPS he) hleft hne
+    exact hA_irrefl e (hSE (hPS he)) (hA_trans _ _ _ _ (hleft.symm ▸ hef) hfe)
+  by_cases hPR : Set.InjOn right (P : Set ι)
+  · refine ⟨P, hPS, hPL, hPR, fun e heS heP => ?_⟩
+    let fiber := S.filter fun f => left f = left e
+    obtain ⟨m, hm, hmax⟩ := exists_maximal_of_strictTotal
+      (s := fiber) ⟨e, Finset.mem_filter.2 ⟨heS, rfl⟩⟩ (hA_trans (left e)) (by
+        intro f hf g hg hne
+        obtain ⟨hfS, hfL⟩ := Finset.mem_filter.1 hf
+        obtain ⟨hgS, hgL⟩ := Finset.mem_filter.1 hg
+        rw [← hfL]
+        exact hA_total f (hSE hfS) g (hSE hgS) (hfL.trans hgL.symm) hne)
+    obtain ⟨hmS, hmL⟩ := Finset.mem_filter.1 hm
+    have hmP : m ∈ P := Finset.mem_filter.2 ⟨hmS, fun f hf hfL hne =>
+      hmL.symm ▸ hmax f (Finset.mem_filter.2 ⟨hf, hfL.trans hmL⟩) hne⟩
+    exact ⟨m, hmP, Or.inl ⟨hmL.symm, hmax e (Finset.mem_filter.2 ⟨heS, rfl⟩)
+      (fun h => heP (h ▸ hmP))⟩⟩
+  · -- Delete the less preferred of two proposals to the same right vertex.
+    simp only [Set.InjOn, Finset.mem_coe] at hPR
+    push Not at hPR
+    obtain ⟨e, heP, f, hfP, hright, hne⟩ := hPR
+    obtain ⟨u, v, huP, hvP, huv, hne, hlt⟩ :
+        ∃ u v, u ∈ P ∧ v ∈ P ∧ right u = right v ∧ u ≠ v ∧ ltB (right u) u v :=
+      (hB_total e (hSE (hPS heP)) f (hSE (hPS hfP)) hright hne).elim
+        (fun h => ⟨e, f, heP, hfP, hright, hne, h⟩)
+        (fun h => ⟨f, e, hfP, heP, hright.symm, hne.symm, hright ▸ h⟩)
+    have hsub := Finset.erase_subset u S
+    obtain ⟨M, hM, hML, hMR, hstab⟩ := ih u (hPS huP) (hsub.trans hSE)
+    refine ⟨M, hM.trans hsub, hML, hMR, fun e heS heM => ?_⟩
+    rcases eq_or_ne e u with rfl | heu
+    · by_cases hvM : v ∈ M
+      · exact ⟨v, hvM, Or.inr ⟨huv, hlt⟩⟩
+      obtain ⟨f, hfM, ⟨hfL, hfLt⟩ | ⟨hfR, hfLt⟩⟩ :=
+        hstab v (Finset.mem_erase.2 ⟨hne.symm, hPS hvP⟩) hvM
+      · have hvIrrefl := hA_irrefl v (hSE (hPS hvP))
+        have hvf : v ≠ f := fun h => hvIrrefl (h.symm ▸ hfLt)
+        exact (hvIrrefl (hA_trans _ _ _ _ hfLt
+          ((Finset.mem_filter.1 hvP).2 f (hsub (hM hfM)) hfL.symm hvf.symm))).elim
+      · exact ⟨f, hfM, Or.inr ⟨huv.trans hfR, hB_trans _ _ _ _ hlt (huv.symm ▸ hfLt)⟩⟩
+    · exact hstab e (Finset.mem_erase.2 ⟨heu, heS⟩) heM
+
 /-- **Gale–Shapley / Galvin stable bipartite matching existence** (`[GaleShapley1962]`,
 `[Galvin1995]`): every finite bipartite edge set `E : Finset (A × B)` equipped with strict total
 preferences on the incident edges of each vertex admits a stable bipartite matching. -/
@@ -93,59 +169,51 @@ theorem exists_isStableBipartiteMatching {A B : Type*}
     (hB_trans : ∀ b a₁ a₂ a₃, ltB b a₁ a₂ → ltB b a₂ a₃ → ltB b a₁ a₃)
     (hB_total : ∀ b a₁ a₂, (a₁, b) ∈ E → (a₂, b) ∈ E → a₁ ≠ a₂ → ltB b a₁ a₂ ∨ ltB b a₂ a₁) :
     ∃ M : Finset (A × B), IsStableBipartiteMatching E ltA ltB M := by
-  classical
-  suffices ∀ n (E : Finset (A × B)), E.card = n →
-      (∀ a b₁ b₂, (a, b₁) ∈ E → (a, b₂) ∈ E → b₁ ≠ b₂ → ltA a b₁ b₂ ∨ ltA a b₂ b₁) →
-      (∀ b a₁ a₂, (a₁, b) ∈ E → (a₂, b) ∈ E → a₁ ≠ a₂ → ltB b a₁ a₂ ∨ ltB b a₂ a₁) →
-      ∃ M : Finset (A × B), IsStableBipartiteMatching E ltA ltB M from
-    this E.card E rfl hA_total hB_total
-  intro n
-  induction n using Nat.strongRecOn with
-  | ind n ih =>
-    intro E hcard hAt hBt
-    let P : Finset (A × B) := E.filter fun e => ∀ b, (e.1, b) ∈ E → b ≠ e.2 → ltA e.1 b e.2
-    have hPE : P ⊆ E := Finset.filter_subset _ E
-    have hP1 : ∀ e₁ ∈ P, ∀ e₂ ∈ P, e₁.1 = e₂.1 → e₁.2 = e₂.2 := fun e₁ he₁ e₂ he₂ h1 => by
-      by_contra h2
-      exact hA_irrefl e₁.1 e₂.2 (hA_trans e₁.1 e₂.2 e₁.2 e₂.2
-        ((Finset.mem_filter.1 he₁).2 e₂.2 (h1 ▸ hPE he₂) (Ne.symm h2))
-        (h1 ▸ (Finset.mem_filter.1 he₂).2 e₁.2 (h1.symm ▸ hPE he₁) h2))
-    by_cases hP2 : ∀ e₁ ∈ P, ∀ e₂ ∈ P, e₁.2 = e₂.2 → e₁.1 = e₂.1
-    · refine ⟨P, ⟨hPE, hP1, hP2⟩, fun e heE heP => Or.inl ?_⟩
-      let s : Finset B := (E.filter fun x => x.1 = e.1).image Prod.snd
-      have hs_iff (b : B) : b ∈ s ↔ (e.1, b) ∈ E := by
-        simp only [s, Finset.mem_image, Finset.mem_filter]
-        exact ⟨fun ⟨x, ⟨hxE, hx1⟩, hx2⟩ => by rwa [← hx1, ← hx2],
-          fun hb => ⟨(e.1, b), ⟨hb, rfl⟩, rfl⟩⟩
-      obtain ⟨m, hm, hmax⟩ := exists_maximal_of_strictTotal ⟨e.2, (hs_iff e.2).2 heE⟩ (hA_trans e.1)
-        fun b₁ hb₁ b₂ hb₂ => hAt e.1 b₁ b₂ ((hs_iff b₁).1 hb₁) ((hs_iff b₂).1 hb₂)
-      have hmP : (e.1, m) ∈ P := Finset.mem_filter.2
-        ⟨(hs_iff m).1 hm, fun b hb hbm => hmax b ((hs_iff b).2 hb) hbm⟩
-      exact ⟨m, hmP, hmax e.2 ((hs_iff e.2).2 heE) fun h =>
-        heP (by simpa only [← h, Prod.mk.eta] using hmP)⟩
-    · push Not at hP2
-      obtain ⟨e₁, he₁P, e₂, he₂P, h2eq, h1ne⟩ := hP2
-      obtain ⟨u, v, huP, hvP, huv2, huv1, hltuv⟩ :
-          ∃ u v : A × B, u ∈ P ∧ v ∈ P ∧ u.2 = v.2 ∧ u.1 ≠ v.1 ∧ ltB u.2 u.1 v.1 :=
-        (hBt e₁.2 e₁.1 e₂.1 (hPE he₁P) (h2eq ▸ hPE he₂P) h1ne).elim
-          (fun h => ⟨e₁, e₂, he₁P, he₂P, h2eq, h1ne, h⟩)
-          (fun h => ⟨e₂, e₁, he₂P, he₁P, h2eq.symm, h1ne.symm, h2eq ▸ h⟩)
-      obtain ⟨M, ⟨hME', hM1, hM2⟩, hstab'⟩ := ih (E.erase u).card
-        (hcard ▸ Finset.card_erase_lt_of_mem (hPE huP)) (E.erase u) rfl
-        (fun a b₁ b₂ h1 h2 => hAt a b₁ b₂ (Finset.erase_subset u E h1) (Finset.erase_subset u E h2))
-        (fun b a₁ a₂ h1 h2 => hBt b a₁ a₂ (Finset.erase_subset u E h1) (Finset.erase_subset u E h2))
-      refine ⟨M, ⟨hME'.trans (Finset.erase_subset u E), hM1, hM2⟩, fun e heE heM => ?_⟩
-      rcases eq_or_ne e u with rfl | heu
-      · have hvE' : v ∈ E.erase e :=
-          Finset.mem_erase.2 ⟨fun h => huv1 (congrArg Prod.fst h).symm, hPE hvP⟩
-        by_cases hvM : v ∈ M
-        · exact Or.inr ⟨v.1, by rw [huv2]; exact hvM, hltuv⟩
-        · rcases hstab' v hvE' hvM with ⟨b', hb'M, hltb'⟩ | ⟨a', ha'M, hlta'⟩
-          · exact absurd (hA_trans v.1 v.2 b' v.2 hltb' <|
-              (Finset.mem_filter.1 hvP).2 b' (Finset.erase_subset e E (hME' hb'M))
-                fun h => hA_irrefl v.1 v.2 (h ▸ hltb')) (hA_irrefl v.1 v.2)
-          · exact Or.inr ⟨a', by rw [huv2]; exact ha'M,
-              hB_trans e.2 e.1 v.1 a' hltuv (by rw [huv2]; exact hlta')⟩
-      · exact hstab' e (Finset.mem_erase.2 ⟨heu, heE⟩) heM
+  obtain ⟨M, hME, hML, hMR, hstab⟩ := exists_indexedStableBipartiteMatching E Prod.fst Prod.snd
+    (ltA := fun a e f => ltA a e.2 f.2) (ltB := fun b e f => ltB b e.1 f.1)
+    (fun e _ => hA_irrefl e.1 e.2) (fun a e f g => hA_trans a e.2 f.2 g.2)
+    (fun e he f hf hleft hne =>
+      hA_total e.1 e.2 f.2 he (hleft ▸ hf) (fun h => hne (Prod.ext hleft h)))
+    (fun b e f g => hB_trans b e.1 f.1 g.1)
+    (fun e he f hf hright hne =>
+      hB_total e.2 e.1 f.1 he (hright ▸ hf) (fun h => hne (Prod.ext h hright)))
+  refine ⟨M, ⟨hME, fun e he f hf h => congrArg Prod.snd (hML he hf h),
+    fun e he f hf h => congrArg Prod.fst (hMR he hf h)⟩, fun e he heM => ?_⟩
+  obtain ⟨f, hf, ⟨hleft, hpref⟩ | ⟨hright, hpref⟩⟩ := hstab e he heM
+  · exact Or.inl ⟨f.2, hleft ▸ hf, hpref⟩
+  · exact Or.inr ⟨f.1, hright ▸ hf, hpref⟩
+
+-- Two parallel IDs with opposing preferences admit a singleton stable matching.
+private example :
+    ∃ M ⊆ ({0, 1} : Finset ℕ), M.card = 1 ∧
+      ∀ e ∈ ({0, 1} : Finset ℕ), e ∉ M → ∃ f ∈ M, e < f ∨ f < e := by
+  obtain ⟨M, hsub, hleft, _, hstab⟩ :=
+    exists_indexedStableBipartiteMatching ({0, 1} : Finset ℕ)
+      (fun _ => ()) (fun _ => ())
+      (ltA := fun _ e f => e < f) (ltB := fun _ e f => f < e)
+      (fun e _ => Nat.lt_irrefl e) (fun _ _ _ _ => Nat.lt_trans)
+      (fun _ _ _ _ _ hne => Nat.lt_or_gt_of_ne hne)
+      (fun _ _ _ _ h₁ h₂ => Nat.lt_trans h₂ h₁)
+      (fun _ _ _ _ _ hne => (Nat.lt_or_gt_of_ne hne).symm)
+  have hnonempty : M.Nonempty := by
+    by_cases h : 0 ∈ M
+    · exact ⟨0, h⟩
+    · obtain ⟨f, hf, _⟩ := hstab 0 (Finset.mem_insert_self 0 _) h
+      exact ⟨f, hf⟩
+  have hcard := Finset.card_le_one.2 fun _ he _ hf => hleft he hf rfl
+  exact ⟨M, hsub, le_antisymm hcard hnonempty.card_pos, fun e he heM => by
+    obtain ⟨f, hf, ⟨_, h⟩ | ⟨_, h⟩⟩ := hstab e he heM
+    · exact ⟨f, hf, Or.inl h⟩
+    · exact ⟨f, hf, Or.inr h⟩⟩
+
+-- An empty input needs no preferences and forces an empty matching.
+private example : ∃ M : Finset ℕ, M = ∅ ∧ Set.InjOn id (M : Set ℕ) := by
+  obtain ⟨M, hsub, hleft, _, _⟩ :=
+    exists_indexedStableBipartiteMatching (∅ : Finset ℕ) id id
+      (ltA := fun _ _ _ => False) (ltB := fun _ _ _ => False)
+      (fun e he => (Finset.notMem_empty e he).elim) (fun _ _ _ _ h _ => h)
+      (fun e he => (Finset.notMem_empty e he).elim) (fun _ _ _ _ h _ => h)
+      (fun e he => (Finset.notMem_empty e he).elim)
+  exact ⟨M, Finset.subset_empty.1 hsub, hleft⟩
 
 end Cslib.Combinatorics
