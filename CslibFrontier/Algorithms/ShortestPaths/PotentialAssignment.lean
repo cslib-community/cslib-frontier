@@ -295,14 +295,22 @@ private example : IsGreatest ((fun h : Fin 3 → ℤ => h 1 - h 0 + (h 1 - h 0))
   have hcost : (-1 : ℤ) + -1 = -2 := by decide
   simpa only [Fin.sum_univ_two, hcost] using h
 
--- Positive transport mass still attains its bound when the source cannot reach vertex 2.
-private example : IsGreatest ((fun h : Fin 3 → ℤ => (2 : ℕ) • (h 1 - h 0)) ''
-    {h | (distanceGraph oneWay).IsFeasiblePotential (fun _ => True) h}) (-2) := by
+-- Both indices use the same endpoints, and the source cannot reach vertex 2.
+private example : zeroDiag oneWay 0 2 = ⊤ ∧
+    IsGreatest ((fun h : Fin 3 → ℤ => (2 : ℕ) • (h 1 - h 0) + (h 1 - h 0)) ''
+      {h | (distanceGraph oneWay).IsFeasiblePotential (fun _ => True) h}) (-3) := by
+  let w (i : Fin 2) : ℕ := if i = 0 then 2 else 1
+  have hw₀ : w 0 = 2 := rfl
+  have hw₁ : w 1 = 1 := rfl
   obtain ⟨X, hX, _, hbest⟩ := oneWay_shortest.exists_transport_isGreatest_sum_nsmul_sub
-    (fun _ : Fin 1 => 0) (fun _ => 1) (fun _ => 2) (fun _ _ => -1) (fun _ _ => rfl)
-  have hentry : X 0 0 = 2 := by simpa only [Fin.sum_univ_one] using hX.row_sum 0
-  have hcost : (2 : ℕ) • (-1 : ℤ) = -2 := by decide
-  simpa only [Fin.sum_univ_one, hentry, hcost] using hbest
+    (fun _ : Fin 2 => 0) (fun _ => 1) w (fun _ _ => -1) (fun _ _ => rfl)
+  have hrow (i : Fin 2) : (∑ j, X i j • (-1 : ℤ)) = w i • (-1 : ℤ) := by
+    rw [Fin.sum_univ_two, ← add_nsmul, ← Fin.sum_univ_two (f := X i), hX.row_sum]
+  have hcost : (∑ i, ∑ j, X i j • (-1 : ℤ)) = -3 := by
+    simp only [hrow]
+    decide
+  rw [hcost] at hbest
+  exact ⟨rfl, by simpa only [Fin.sum_univ_two, hw₀, hw₁, one_nsmul] using hbest⟩
 
 -- Vertex 2 cannot reach 0. The swapped pairs 0 → 0 and 2 → 1 still bound the sum,
 -- even with the loose bound -2 on the second walk of weight -3.
