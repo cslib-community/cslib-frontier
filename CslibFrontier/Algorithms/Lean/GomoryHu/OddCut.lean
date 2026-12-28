@@ -26,8 +26,9 @@ certificate bounds the value of that side by the value of the original cut.
 
 ## Main results
 
-* `Cslib.Algorithms.Lean.GomoryHu.IsGomoryHuTree.exists_min_odd_edgeSide`: a fundamental side
-  minimizes the cut function over all odd-terminal cuts.
+* `Cslib.Algorithms.Lean.GomoryHu.IsGomoryHuTree.exists_min_odd_edgeSide`: given a Gomory–Hu tree
+  certified for the cut function and an even, nonempty terminal set, some oriented fundamental
+  side contains an odd number of terminals and minimizes the function over all odd-terminal cuts.
 -/
 
 public section

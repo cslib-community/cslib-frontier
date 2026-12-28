@@ -22,8 +22,9 @@ this constant and counts the terminals in the cut and each of the sides modulo t
 
 ## Main results
 
-* `Cslib.ForMathlib.SimpleGraph.exists_crossing_odd_edgeSide`: a cut containing an odd number
-  of terminals has an outgoing tree edge whose side also contains an odd number of terminals.
+* `Cslib.ForMathlib.SimpleGraph.exists_crossing_odd_edgeSide`: in a tree with an even number
+  of terminals, any cut containing an odd number of terminals has an outgoing tree edge whose
+  fundamental side contains an odd number of terminals.
 -/
 
 public section
