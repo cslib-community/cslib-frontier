@@ -358,10 +358,10 @@ theorem linkedRel_isPolymorphism {d : ℕ} {I : MultiSortedCSP}
   classical
   intro a ha
   let S : Finset (Fin d × Fin d) := Finset.univ.filter fun q => ∃ j, (a j 0, a j 1) = q
-  obtain ⟨p, hp, hSp⟩ := I.exists_sync_path_of_isCycleConsistent hcc hx hx (p₀ := []) rfl S
+  obtain ⟨p, hp, hSp⟩ := I.exists_sync_path_of_isCycleConsistent hcc hx (p₀ := []) rfl S
     fun q hq => by
       obtain ⟨j, rfl⟩ := (Finset.mem_filter.mp hq).2
-      exact ha j
+      exact ⟨(ha j).1, (ha j).2.2⟩
   exact ⟨hpoly.1 x hx (fun j => a j 0) (fun j => (ha j).1),
     hpoly.1 x hx (fun j => a j 1) (fun j => (ha j).2.1),
     p, hp,
@@ -415,7 +415,6 @@ theorem computableInPolyTime_arcConsistentAt (d : ℕ) :
 
 theorem computableInPolyTime_closureRound (d : ℕ) :
     ComputableInPolyTime (closureRound d) encMultiSortedCSP encMultiSortedCSP := by
-  have := computableInPolyTime_filterConstraint d
   have := computableInPolyTime_arcConsistentAt d
   polytime [closureRound]
 

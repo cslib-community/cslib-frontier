@@ -394,28 +394,55 @@ namespace Cslib.Complexity.FinCSP
 
 /-! ### Internal proof-decomposition lemmas for two-endpoint path synchronization -/
 
+private theorem mem_domSet_snd_of_mem_pathRel {d : ℕ} {I : MultiSortedCSP}
+    (h1c : I.Is1Consistent d) {x y : ℕ} {p : List PathStep}
+    (hp : I.IsPath x y p) {a b : Fin d} (ha : a ∈ I.domSet d x)
+    (hab : (a, b) ∈ pathRel d p) : b ∈ I.domSet d y := by
+  induction p generalizing x a with
+  | nil =>
+    cases hp
+    exact (show a = b from hab) ▸ ha
+  | cons s ps ih =>
+    obtain ⟨z, ⟨hc, _, ⟨hj, hdst⟩⟩, hps⟩ := hp
+    obtain ⟨c, ⟨_, _, t, ht, _, h1⟩, hcb⟩ := hab
+    dsimp only at h1
+    exact ih hps (hdst ▸ h1 ▸ (h1c.1 s.constraint hc t ht).1 ⟨s.dstPos, hj⟩) hcb
+
+private theorem exists_mem_pathRel_of_is1Consistent {d : ℕ} {I : MultiSortedCSP}
+    (h1c : I.Is1Consistent d) {x y : ℕ} {p : List PathStep}
+    (hp : I.IsPath x y p) {a : Fin d} (ha : a ∈ I.domSet d x) :
+    ∃ b, (a, b) ∈ pathRel d p := by
+  induction p generalizing x a with
+  | nil =>
+    cases hp
+    exact ⟨a, rfl⟩
+  | cons s ps ih =>
+    obtain ⟨z, ⟨hc, ⟨hi, hsrc⟩, ⟨hj, hdst⟩⟩, hps⟩ := hp
+    obtain ⟨t, ht, hti⟩ := h1c.2 s.constraint hc ⟨s.srcPos, hi⟩ a (hsrc.symm ▸ ha)
+    obtain ⟨b, hb⟩ := ih hps (hdst ▸ (h1c.1 s.constraint hc t ht).1 ⟨s.dstPos, hj⟩)
+    exact ⟨b, t ⟨s.dstPos, hj⟩, ⟨hi, hj, t, ht, hti, rfl⟩, hb⟩
+
 /-- Merging two valid constraint paths `p₁, p₂` from `x` to `y` in a cycle-consistent instance
-yields a single valid path `x → y` (explicitly `p₁ ++ reversePath p₁ ++ p₂`) whose induced binary
-relation captures every pair from `p₁` with target in `I.domSet d y` and every pair from `p₂` with
-source in `I.domSet d x`. -/
+with `x < I.numVars` yields a single valid path `x → y` (explicitly
+`(p₂ ++ reversePath p₁) ++ p₁`) whose induced binary relation captures every pair from `p₁` or
+`p₂` whose source lies in `I.domSet d x`. -/
 theorem sync_two_paths_of_isCycleConsistent {d : ℕ} {I : MultiSortedCSP}
-    (hcc : I.IsCycleConsistent d) {x y : ℕ} (hx : x < I.numVars) (hy : y < I.numVars)
+    (hcc : I.IsCycleConsistent d) {x y : ℕ} (hx : x < I.numVars)
     {p₁ p₂ : List PathStep} (hp₁ : I.IsPath x y p₁) (hp₂ : I.IsPath x y p₂) :
     ∃ p : List PathStep, I.IsPath x y p ∧
-      (∀ q : Fin d × Fin d, q.2 ∈ I.domSet d y → q ∈ pathRel d p₁ → q ∈ pathRel d p) ∧
+      (∀ q : Fin d × Fin d, q.1 ∈ I.domSet d x → q ∈ pathRel d p₁ → q ∈ pathRel d p) ∧
       (∀ q : Fin d × Fin d, q.1 ∈ I.domSet d x → q ∈ pathRel d p₂ → q ∈ pathRel d p) := by
-  have hloop₁ : I.IsPath x x (p₁ ++ reversePath p₁) :=
-    MultiSortedCSP.isPath_append_iff.mpr ⟨y, hp₁, hp₁.reverse⟩
-  have hloop₂ : I.IsPath y y (reversePath p₁ ++ p₂) :=
-    MultiSortedCSP.isPath_append_iff.mpr ⟨x, hp₁.reverse, hp₂⟩
-  refine ⟨(p₁ ++ reversePath p₁) ++ p₂,
-    MultiSortedCSP.isPath_append_iff.mpr ⟨x, hloop₁, hp₂⟩, ?_, ?_⟩
-  · rintro ⟨a, b⟩ hb hab
-    rw [List.append_assoc, mem_pathRel_append_iff]
-    exact ⟨b, hab, hcc.2 y hy b hb (reversePath p₁ ++ p₂) hloop₂⟩
+  have hloop : I.IsPath x x (p₂ ++ reversePath p₁) :=
+    MultiSortedCSP.isPath_append_iff.mpr ⟨y, hp₂, hp₁.reverse⟩
+  refine ⟨(p₂ ++ reversePath p₁) ++ p₁,
+    MultiSortedCSP.isPath_append_iff.mpr ⟨x, hloop, hp₁⟩, ?_, ?_⟩
   · rintro ⟨a, b⟩ ha hab
-    rw [mem_pathRel_append_iff]
-    exact ⟨a, hcc.2 x hx a ha (p₁ ++ reversePath p₁) hloop₁, hab⟩
+    exact mem_pathRel_append_iff.mpr ⟨a, hcc.2 x hx a ha (p₂ ++ reversePath p₁) hloop, hab⟩
+  · rintro ⟨a, b⟩ ha hab
+    have hb : b ∈ I.domSet d y := mem_domSet_snd_of_mem_pathRel hcc.1 hp₂ ha hab
+    obtain ⟨c, hbc⟩ := exists_mem_pathRel_of_is1Consistent hcc.1 hp₁.reverse hb
+    rw [List.append_assoc, mem_pathRel_append_iff]
+    exact ⟨b, hab, mem_pathRel_append_iff.mpr ⟨c, hbc, mem_pathRel_reverse_iff.mp hbc⟩⟩
 
 end Cslib.Complexity.FinCSP
 
@@ -475,6 +502,8 @@ theorem computableInPolyTime_filterConstraint (d : ℕ) :
       encMultiConstraint := by
   polytime [filterConstraint]
 
+attribute [fun_prop] computableInPolyTime_filterConstraint
+
 /-- Closed-path linkedness `I.linkedRel d x` is an equivalence relation on `I.domSet d x`. -/
 theorem linkedRel_equivalence (d : ℕ) (I : MultiSortedCSP) (x : ℕ) :
     Equivalence
@@ -486,15 +515,16 @@ theorem linkedRel_equivalence (d : ℕ) (I : MultiSortedCSP) (x : ℕ) :
       ⟨ha, hc, p₁ ++ p₂, MultiSortedCSP.isPath_append_iff.mpr ⟨x, hp₁, hp₂⟩,
         mem_pathRel_append_iff.mpr ⟨_, hab, hbc⟩⟩⟩
 
-/-- Two-endpoint finite-set path synchronization on cycle-consistent instances: given any base
-valid path `p₀` from `x` to `y` and any finite set `S` of domain-valid pairs each realized by some
-valid path from `x` to `y`, there exists a single valid path `p` from `x` to `y` simultaneously
-realizing every pair in `S`. -/
+/-- Two-endpoint finite-set path synchronization on cycle-consistent instances: given a valid
+source endpoint `x < I.numVars`, a base valid path `p₀` from `x` to `y`, and any finite set `S`
+of pairs `(a, b)` with `a ∈ I.domSet d x` each realized by some valid path from `x` to `y`,
+there exists a single valid path `p` from `x` to `y` simultaneously realizing every pair in
+`S`. -/
 theorem MultiSortedCSP.exists_sync_path_of_isCycleConsistent {d : ℕ} {I : MultiSortedCSP}
-    (hcc : I.IsCycleConsistent d) {x y : ℕ} (hx : x < I.numVars) (hy : y < I.numVars)
+    (hcc : I.IsCycleConsistent d) {x y : ℕ} (hx : x < I.numVars)
     {p₀ : List PathStep} (hp₀ : I.IsPath x y p₀)
     (S : Finset (Fin d × Fin d))
-    (hS : ∀ q ∈ S, q.1 ∈ I.domSet d x ∧ q.2 ∈ I.domSet d y ∧
+    (hS : ∀ q ∈ S, q.1 ∈ I.domSet d x ∧
       ∃ p, I.IsPath x y p ∧ q ∈ pathRel d p) :
     ∃ p : List PathStep, I.IsPath x y p ∧ ∀ q ∈ S, q ∈ pathRel d p := by
   induction S using Finset.induction_on with
@@ -502,12 +532,12 @@ theorem MultiSortedCSP.exists_sync_path_of_isCycleConsistent {d : ℕ} {I : Mult
     exact ⟨p₀, hp₀, fun _ h => (Finset.notMem_empty _ h).elim⟩
   | insert a S _ ih =>
     obtain ⟨p₁, hp₁, hp₁S⟩ := ih (fun q hq => hS q (Finset.mem_insert_of_mem hq))
-    obtain ⟨ha₁, _, p₂, hp₂, hap₂⟩ := hS a (Finset.mem_insert_self a S)
-    obtain ⟨p, hp, hsub₁, hsub₂⟩ := sync_two_paths_of_isCycleConsistent hcc hx hy hp₁ hp₂
+    obtain ⟨ha₁, p₂, hp₂, hap₂⟩ := hS a (Finset.mem_insert_self a S)
+    obtain ⟨p, hp, hsub₁, hsub₂⟩ := sync_two_paths_of_isCycleConsistent hcc hx hp₁ hp₂
     refine ⟨p, hp, fun q hq => ?_⟩
     rcases Finset.mem_insert.mp hq with rfl | hqS
     · exact hsub₂ q ha₁ hap₂
-    · exact hsub₁ q (hS q (Finset.mem_insert_of_mem hqS)).2.1 (hp₁S q hqS)
+    · exact hsub₁ q (hS q (Finset.mem_insert_of_mem hqS)).1 (hp₁S q hqS)
 
 end Cslib.Complexity.FinCSP
 
