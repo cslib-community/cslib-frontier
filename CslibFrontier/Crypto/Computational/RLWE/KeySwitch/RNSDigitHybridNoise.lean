@@ -1071,15 +1071,14 @@ private theorem succProbability_bgv_eq_one_of_not_coprime {k dnum d : ℕ} [NeZe
       1 := by
   refine ⟨Game.succProbability_eq_one_of_toOuterMeasure_false_zero ?_,
     Game.succProbability_eq_one_of_toOuterMeasure_false_zero ?_⟩
-  · simp only [rnsBlockHybridKsBgvDecodeErrorGame,
-      rnsBlockHybridKeySwitch_of_not_coprime _ _ _ _ hnc]
+  · simp only [rnsBlockHybridKsBgvDecodeErrorGame, rnsBlockHybridKeySwitch, ite_eq_right hnc]
     exact PMF.toOuterMeasure_bind_le _ _ _ fun _ =>
       PMF.toOuterMeasure_bind_le _ _ _ fun s₂ =>
       PMF.toOuterMeasure_bind_le _ _ _ fun _ =>
       PMF.toOuterMeasure_bind_le _ _ _ fun _ =>
       PMF.toOuterMeasure_bind_le _ _ _ fun _ => by simp [bgv_decrypt_zero_ne_one ht s₂]
-  · simp only [rnsBlockHybridAutBgvDecodeErrorGame,
-      rnsBlockHybridAutomorphKeySwitch_of_not_coprime _ _ _ _ _ hnc, map_one]
+  · simp only [rnsBlockHybridAutBgvDecodeErrorGame, rnsBlockHybridAutomorphKeySwitch,
+      ite_eq_right hnc, map_one]
     exact PMF.toOuterMeasure_bind_le _ _ _ fun s =>
       PMF.toOuterMeasure_bind_le _ _ _ fun _ =>
       PMF.toOuterMeasure_bind_le _ _ _ fun _ =>
@@ -1089,7 +1088,7 @@ private theorem succProbability_bgv_eq_one_of_not_coprime {k dnum d : ℕ} [NeZe
 -- theorems:
 -- (a) at `B = ![5, 13, 19]` (`Q = 1235`), `π₃ = witBlkPart3to2` (`k = 3, dnum = 2`), `t = 5 ∣ B.Q`,
 --     `P = 11`, `d = 2`, `m = 1`, `Nat.Coprime 5 11` and the noise budget
---     `2 * (5 / 2 + 5 * (3 + 30)) = 334 < 1235` hold with `±1` Rademacher laws, yet
+--     `2 * (5 / 2 + 5 * (3 + 25)) = 284 < 1235` hold with `±1` Rademacher laws, yet
 --     `succProbability = 1` for both `KsBgv` and `AutBgv`;
 -- (b) at `B = ![5, 7]` (`Q = 35`), `t = 15`, `P = 2`, `d = 2`, `m = 0`, `Nat.Coprime 15 2`,
 --     `¬ 15 ∣ B.Q`, and the shifted noise budget `24 < 35` all hold, yet `gcd(15, 35) = 5 ≠ 1`
@@ -1140,8 +1139,7 @@ private example :
     simp [BGV.decrypt, Ciphertext.phase, centerLiftPoly]
   refine ⟨by decide, by decide, hnc5, hbd5, h1.1, h1.2, by decide, by decide, hnc35, hbd35, ?_, ?_⟩
   · refine le_antisymm (Game.succProbability_le_of_toOuterMeasure_true_le ?_) zero_le
-    simp only [rnsBlockHybridKsBgvDecodeErrorGame,
-      rnsBlockHybridKeySwitch_of_not_coprime _ _ _ _ hnc35,
+    simp only [rnsBlockHybridKsBgvDecodeErrorGame, rnsBlockHybridKeySwitch, ite_eq_right hnc35,
       ENNReal.coe_zero]
     exact PMF.toOuterMeasure_bind_le _ _ _ fun _ =>
       PMF.toOuterMeasure_bind_le _ _ _ fun s₂ =>
@@ -1149,9 +1147,8 @@ private example :
       PMF.toOuterMeasure_bind_le _ _ _ fun _ =>
       PMF.toOuterMeasure_bind_le _ _ _ fun _ => by simp [hdec0 s₂]
   · refine le_antisymm (Game.succProbability_le_of_toOuterMeasure_true_le ?_) zero_le
-    simp only [rnsBlockHybridAutBgvDecodeErrorGame,
-      rnsBlockHybridAutomorphKeySwitch_of_not_coprime _ _ _ _ _ hnc35,
-      map_zero, ENNReal.coe_zero]
+    simp only [rnsBlockHybridAutBgvDecodeErrorGame, rnsBlockHybridAutomorphKeySwitch,
+      ite_eq_right hnc35, map_zero, ENNReal.coe_zero]
     exact PMF.toOuterMeasure_bind_le _ _ _ fun s =>
       PMF.toOuterMeasure_bind_le _ _ _ fun _ =>
       PMF.toOuterMeasure_bind_le _ _ _ fun _ =>

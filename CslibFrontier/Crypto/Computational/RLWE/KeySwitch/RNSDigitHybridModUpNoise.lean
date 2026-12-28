@@ -1351,7 +1351,7 @@ private example :
     ((PMF.pure 0).map fun e => e + ((B65.Q / 15 : ℕ) : ℤ) • (1 : Negacyclic ℤ 2))
     (PMF.pure fun _ => 0)).2
   exact ⟨by rw [hQ5, witFm_P]; decide, by rw [witFm_P]; decide, hQ5.symm ▸ (by decide : 5 ∣ 1955),
-    hnc5, (not_iff_not.mpr B5.coprime_Q_iff).mp hnc5, hbd5, h1.1, h1.2,
+    hnc5, fun h => hnc5 (Nat.coprime_prod_right_iff.mpr fun i _ => h i), hbd5, h1.1, h1.2,
     by rw [hQ65, witFm_P]; decide, by rw [witFm_P]; decide, hQ65.symm ▸ (by decide : ¬ 15 ∣ 65),
     hnc65, hbd65, h0.1, h0.2⟩
 

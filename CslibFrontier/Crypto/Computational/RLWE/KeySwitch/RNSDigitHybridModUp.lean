@@ -1267,8 +1267,15 @@ private example :
               (5 : ZMod (B.q i)) • castPoly q_err) := by
   intro B B_aux π hg ksk0 toB toA ct1 qct1 ctB qctB
   have hnc : ¬ Nat.Coprime 5 B.Q := by decide
-  have hksk0 : IsRNSBlockHybridKSK π B 5 B_aux.Q 0 0 ksk0 0 :=
-    isRNSBlockHybridKSK_zero π B 5 B_aux.Q
+  have hksk0 : ∀ (π' : RNSBlockPartition 3 3) (B' : RNSBasis 3) (t P : ℕ),
+      IsRNSBlockHybridKSK π' B' t P 0 0 ⟨fun _ => 0⟩ 0 := fun π' B' t P =>
+    (π'.toBlockBasis_Q B').rec
+      (motive := fun q h =>
+        IsRNSHybridKSK (π'.toBlockBasis B') t P 0 0
+          (congrArg (· * P) h.symm ▸ (⟨fun _ => 0⟩ : KeySwitchKey 2 (q * P) 3)) 0)
+      fun _ => by
+        simp only [Ciphertext.phase, Ciphertext.body_zero, Ciphertext.mask_zero, zero_mul,
+          sub_zero, Pi.zero_apply, map_zero, smul_zero, add_zero]
   have hrlk1_ex : ∀ (π' : RNSBlockPartition 3 3) (B' : RNSBasis 3) (t P : ℕ)
       (s₁ s₂ : Negacyclic ℤ 2) (e : Fin 3 → Negacyclic ℤ 2),
       ∃ rlk1 : KeySwitchKey 2 (B'.Q * P) 3,
@@ -1293,7 +1300,7 @@ private example :
       Negacyclic.coeffs_one, Fin.val_zero, ↓reduceIte, Negacyclic.coeffs_smul, Pi.smul_apply,
       smul_eq_mul, h5, zero_mul, sub_zero] at h0
     exact zero_ne_one h0
-  refine ⟨by decide, by decide, by decide, hnc, hksk0, ?_, ?_, ?_⟩
+  refine ⟨by decide, by decide, by decide, hnc, hksk0 π B 5 B_aux.Q, ?_, ?_, ?_⟩
   · rintro ⟨q_err, h⟩
     exact hno ⟨q_err, by
       simpa [rnsBlockHybridModUpFastKeySwitch, rnsBlockHybridModUpKeySwitchWith, ite_eq_right hnc,
