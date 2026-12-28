@@ -74,7 +74,8 @@ session-identifier type `SID` equipped with a total polynomial-time decoder `dSI
 unreachable state may hold arbitrarily long `senderMsgs` and `(fotFixedLen len).toProtocol` is
 neither globally `Machine.IsReplyBounded` nor globally `Machine.RepliesWithin` (witnessed by a
 checked boundary example below). Every reachable state created by `fotFixedLen.init κ C` satisfies
-`msgLen = len κ` and stores only `len κ`-bit sender messages via `fitOTMessages`. Internally, the
+`msgLen = len κ` and stores only `len κ`-bit sender messages (rejecting off-length `OTInput.send`
+pairs as no-ops). Internally, the
 `RuntimeBudget` theorems apply `composeDyn_concreteWitness_runtime_of_uniform` to a private
 subtype-restricted copy of `(fotFixedLen len).toProtocol` with identical `exec` programs, and the
 `Profile.execCut` theorems discharge `Computational.ProtocolCap` via `RepliesFitOn.of_inv`.
@@ -153,12 +154,22 @@ subtype-restricted copy of `(fotFixedLen len).toProtocol` with identical `exec` 
   call-budget certificates for the dynamic multi-session real and word-state ideal endpoints.
 * `Cslib.Crypto.Protocols.UC.dynStringOTReplyCap_polynomiallyBounded`: polynomial growth of
   `dynStringOTReplyCap len`.
+* `Cslib.Crypto.Protocols.UC.forwardWrap_comp_inl`,
+  `Cslib.Crypto.Protocols.UC.forwardWrap_comp_sub`: reduction lemmas for `dynHybridWrap
+  (dynStringOTForward SID)` composed with a dynamic-session router.
+* `Cslib.Crypto.Protocols.UC.protocolCap_composeDynWord_fotFixedLen`,
+  `Cslib.Crypto.Protocols.UC.protocolCap_multiSession_fotFixedLen`: ideal
+  `Computational.ProtocolCap` under `Cslib.PolynomiallyBounded len` alone.
 * `Cslib.Crypto.Protocols.UC.dynStringOTWord_concreteWitness_runtime`,
   `Cslib.Crypto.Protocols.UC.dynStringOTWord_concreteEmulates_runtime`,
   `Cslib.Crypto.Protocols.UC.dynStringOTWord_emulatesOn_admissible`,
   `Cslib.Crypto.Protocols.UC.dynStringOTWord_emulatesOn_execCut`: concrete `RuntimeBudget` and
   asymptotic `EmulatesOn` (including `Profile.execCut`) emulation of
   `composeDynWord (dynStringOTForward SID) (fotFixedLen len).toProtocol`.
+* `Cslib.Crypto.Protocols.UC.eval_exec_dynStringOTWordSim_eq`: exact `0`-error execution equality
+  between `((fotFixedLen len).multiSession SID).toProtocol` with `dynStringOTWordSim SID len`
+  and `composeDyn (dynStringOTForward SID) (fotFixedLen len).toProtocol` with
+  `dynHybridSimWord (stringOTSimWord len)` across all `C : Finset (Fin 2)`.
 * `Cslib.Crypto.Protocols.UC.dynStringOTWordSim_isPPT`,
   `Cslib.Crypto.Protocols.UC.dynStringOTWordSim_isReplyBounded`,
   `Cslib.Crypto.Protocols.UC.dynStringOTWordSim_polyBounded`,
@@ -277,9 +288,12 @@ private theorem isCostBounded_stringOTHybrid (len : ℕ → ℕ) (κ : ℕ) (C :
     | exact hpoll.bind_zero_right fun r => by
         cases r <;> cases s.receiver.choice <;> cases s.receiver.recvCipher <;> exact .pure _ 0
     | (cases s.sender.msgs
-       · exact ProbOracleComp.isCostBounded_sample_bind fun r0 =>
-           ProbOracleComp.isCostBounded_sample_bind fun r1 =>
-             (isCostBounded_sendBitOTLoop r0 r1 N N le_rfl).bind_pure
+       · dsimp only
+         split_ifs
+         · exact ProbOracleComp.isCostBounded_sample_bind fun r0 =>
+             ProbOracleComp.isCostBounded_sample_bind fun r1 =>
+               (isCostBounded_sendBitOTLoop r0 r1 N N le_rfl).bind_pure
+         · exact .pure _ _
        · exact .pure _ _)
     | (rcases s.sender.msgs with _ | _ <;> rcases s.sender.masks with _ | ⟨_, _⟩ <;>
         first
@@ -691,10 +705,15 @@ private theorem fixedLenOTWf_input {l : ℕ} (i : Fin 2) (x : OTInput (List Bool
     | send msgs =>
       cases hm : s.ot.senderMsgs with
       | none =>
-        refine ⟨⟨hs.1, fun m hmem => ?_⟩, hnone⟩
-        simp only [Option.isNone_none, ↓reduceIte, Option.mem_def, Option.some.injEq] at hmem
-        subst hmem
-        simp [hs.1]
+        by_cases hl : (msgs.m₀.length == s.msgLen && msgs.m₁.length == s.msgLen) = true
+        · have hlen : msgs.m₀.length = l ∧ msgs.m₁.length = l := by
+            simpa only [Bool.and_eq_true, beq_iff_eq, hs.1] using hl
+          simp only [Option.isNone_none, Bool.true_and, hl, ↓reduceIte]
+          refine ⟨⟨hs.1, fun m hmem => ?_⟩, hnone⟩
+          simp only [Option.mem_def, Option.some.injEq] at hmem
+          exact hmem ▸ hlen
+        · simp only [Option.isNone_none, Bool.true_and, hl, Bool.false_eq_true, ↓reduceIte]
+          exact ⟨hs, hnone⟩
       | some _ => exact ⟨hs, hnone⟩
     | choose _ | query => exact ⟨hs, hnone⟩
   · rw [ite_eq_right hi]
@@ -941,7 +960,9 @@ private theorem corruptRouter_run_inr_inr {In Out NQ NR : Type} (C : Finset (Fin
         (P.handle (.inr q)).run s :=
   StateT.run_map (Sum.inr (α := Option Out)) (P.handle (.inr q)) s
 
-private theorem forwardWrap_comp_inl {SID NQ NR : Type} (κ : ℕ) (C : Finset (Fin 2))
+/-- Unfolds one party-port step of `dynHybridWrap (dynStringOTForward SID κ C)` composed with a
+dynamic-session router `R` into a direct query on `(req.ssid, .inl (i, req.input))`. -/
+theorem forwardWrap_comp_inl {SID NQ NR : Type} (κ : ℕ) (C : Finset (Fin 2))
     (R : Machine OracleSpec.empty (SSP.dynSessionSpec SID
       (protocolSpec 2 (OTInput (List Bool)) (OTOutput (List Bool)) NQ NR)))
     (i : Fin 2) (req : SubSessionInput SID (OTInput (List Bool))) (tbl : R.State) :
@@ -958,7 +979,9 @@ private theorem forwardWrap_comp_inl {SID NQ NR : Type} (κ : ℕ) (C : Finset (
   rw [Machine.runFrom_bind, Machine.runFrom_query, map_bind, map_eq_bind_pure_comp]
   exact bind_congr fun ⟨_, _⟩ => (congrArg _ (Machine.runFrom_pure _ _ _)).trans (map_pure _ _)
 
-private theorem forwardWrap_comp_sub {SID NQ NR : Type} (κ : ℕ) (C : Finset (Fin 2))
+/-- Unfolds one sub-session network step of `dynHybridWrap (dynStringOTForward SID κ C)` composed
+with a dynamic-session router `R` into a direct query on `(sid, .inr rq)`. -/
+theorem forwardWrap_comp_sub {SID NQ NR : Type} (κ : ℕ) (C : Finset (Fin 2))
     (R : Machine OracleSpec.empty (SSP.dynSessionSpec SID
       (protocolSpec 2 (OTInput (List Bool)) (OTOutput (List Bool)) NQ NR)))
     (sid : SID) (rq : NQ) (tbl : R.State) :
@@ -974,7 +997,7 @@ private theorem forwardWrap_comp_sub {SID NQ NR : Type} (κ : ℕ) (C : Finset (
 
 private theorem protocolCap_of_pure_inv {SID NQ NR AdvQ AdvR : Type}
     {encSID : SID ↪ List Bool} (dSID : Decoder encSID) (net : WordPort NQ NR)
-    {len : ℕ → ℕ} (hlen : ComputableInPolyTime len encUnary encUnary) (slack : ℕ)
+    {len : ℕ → ℕ} (hlen : Cslib.PolynomiallyBounded len) (slack : ℕ)
     (F : Protocol 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool)) NQ NR)
     (S : ExecAdversary 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool))
       NQ NR AdvQ AdvR) (C : Finset (Fin 2))
@@ -986,11 +1009,14 @@ private theorem protocolCap_of_pure_inv {SID NQ NR AdvQ AdvR : Type}
     Computational.ProtocolCap (dynStringOTPartyPort dSID) net F S C Z := by
   have hnone : ((dynStringOTPartyPort dSID).reply none).length = 0 :=
     length_fotFixedLenPartyPort_reply none
-  refine ⟨fun e => len e.secParam + slack + 1, by realize_ppt, fun e _ oracle sO s0 hs0 => ?_⟩
+  obtain ⟨c, d, hcd⟩ := Cslib.polynomiallyBounded_iff_le.mp hlen
+  refine ⟨fun e => c * (e.secParam + 1) ^ d + slack + 1, by realize_ppt,
+    fun e _ oracle sO s0 hs0 => ?_⟩
   refine RepliesFitOn.of_inv (corruptRouter C (F e.secParam C)) _ _ e.replyBound
-    (len e.secParam + slack + 1) (inv e.secParam) (fun q s x hs hx => ?_) oracle _ s0
+    (c * (e.secParam + 1) ^ d + slack + 1) (inv e.secParam) (fun q s x hs hx => ?_) oracle _ s0
     (hinit e.secParam s0 hs0) sO
   have hx' := ProbOracleComp.support_lowerWith_subset _ _ _ hx
+  have hle := hcd e.secParam
   rcases q with ⟨i, req⟩ | ⟨i, req⟩ | nq
   · by_cases hi : i ∈ C
     · rw [corruptRouter_handle_inl_of_mem _ _ hi] at hx'
@@ -999,14 +1025,14 @@ private theorem protocolCap_of_pure_inv {SID NQ NR AdvQ AdvR : Type}
     · obtain ⟨r, s', heq, hr, hs'⟩ := hstep e.secParam (.inl (i, req)) s hs
       rw [corruptRouter_handle_inl_of_notMem _ _ hi] at hx'
       obtain rfl := OracleComp.eq_of_mem_supportWith_pure (heq ▸ hx')
-      exact ⟨hr.trans (Nat.le_succ _), hs'⟩
+      exact ⟨hr.trans (by omega), hs'⟩
   · by_cases hi : i ∈ C
     · obtain ⟨r, s', heq, hr, hs'⟩ := hstep e.secParam (.inl (i, req)) s hs
       have h : ((corruptRouter C (F e.secParam C)).handle (.inr (.inl (i, req)))).run s =
           pure (.inl r, s') :=
         (corruptRouter_run_inr_inl_mem C (F e.secParam C) hi req s).trans (heq ▸ map_pure _ _)
       obtain rfl := OracleComp.eq_of_mem_supportWith_pure (h ▸ hx')
-      exact ⟨Nat.succ_le_succ hr, hs'⟩
+      exact ⟨Nat.succ_le_succ (hr.trans (by omega)), hs'⟩
     · rw [corruptRouter_handle_inr_inl_of_notMem _ _ hi] at hx'
       obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
       exact ⟨Nat.succ_le_succ (show ((dynStringOTPartyPort dSID).reply none).length ≤ _ by omega),
@@ -1016,11 +1042,14 @@ private theorem protocolCap_of_pure_inv {SID NQ NR AdvQ AdvR : Type}
         pure (.inr r, s') :=
       (corruptRouter_run_inr_inr C (F e.secParam C) nq s).trans (heq ▸ map_pure _ _)
     obtain rfl := OracleComp.eq_of_mem_supportWith_pure (h ▸ hx')
-    exact ⟨Nat.succ_le_succ hr, hs'⟩
+    exact ⟨Nat.succ_le_succ (hr.trans (by omega)), hs'⟩
 
-private theorem protocolCap_composeDynWord_fotFixedLen {SID : Type} [DecidableEq SID]
+/-- `composeDynWord (dynStringOTForward SID) (fotFixedLen len).toProtocol` satisfies
+`Computational.ProtocolCap` whenever `len` is polynomially bounded (no `ComputableInPolyTime len`,
+adversary cost bound, or environment cost bound is needed). -/
+theorem protocolCap_composeDynWord_fotFixedLen {SID : Type} [DecidableEq SID]
     {encSID : SID ↪ List Bool} (dSID : Decoder encSID) {len : ℕ → ℕ}
-    (hlen : ComputableInPolyTime len encUnary encUnary) {AdvQ AdvR : Type}
+    (hlen : Cslib.PolynomiallyBounded len) {AdvQ AdvR : Type}
     (S : ExecAdversary 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool))
       (DynNetQ SID Unit (RoutedNetQ 2 (OTInput (List Bool)) OTBackdoor))
       (Unit ⊕ RoutedNetR (OTOutput (List Bool)) OTBackdoorReply) AdvQ AdvR) (C : Finset (Fin 2))
@@ -1156,7 +1185,7 @@ theorem dynStringOTWord_emulatesOn_execCut (dSID : Decoder encSID) {len : ℕ �
   (dynStringOTWord_emulatesOn_admissible dSID hlen control).mono
     (fun _ hA => hA) (fun _ hS => ⟨hS.1, trivial⟩) (fun _ _ _ _ hz => hz)
     (fun _ S _ _ C Z _ ⟨hZ, ⟨_, hcapS⟩, _⟩ =>
-      ⟨hZ, hcapS, protocolCap_composeDynWord_fotFixedLen dSID hlen S C Z⟩)
+      ⟨hZ, hcapS, protocolCap_composeDynWord_fotFixedLen dSID hlen.polynomiallyBounded S C Z⟩)
 
 end WordIdealRealize
 
@@ -1495,9 +1524,12 @@ private theorem eval_exec_composeDyn_fotFixedLen_eq_multiSession {SID : Type} [D
     rw [forwardWrap_comp_sub κ C E sid (.inr bq) g, hEsub, routedPure_inr]
     exact pure_update_getD st0 tbl _ sid _
 
-private theorem protocolCap_multiSession_fotFixedLen {SID : Type} [DecidableEq SID]
+/-- `((fotFixedLen len).multiSession SID).toProtocol` satisfies `Computational.ProtocolCap`
+whenever `len` is polynomially bounded (no `ComputableInPolyTime len`, adversary cost bound, or
+environment cost bound is needed). -/
+theorem protocolCap_multiSession_fotFixedLen {SID : Type} [DecidableEq SID]
     {encSID : SID ↪ List Bool} (dSID : Decoder encSID) {len : ℕ → ℕ}
-    (hlen : ComputableInPolyTime len encUnary encUnary) {AdvQ AdvR : Type}
+    (hlen : Cslib.PolynomiallyBounded len) {AdvQ AdvR : Type}
     (S : ExecAdversary 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool))
       (SubSessionBackdoor SID OTBackdoor) OTBackdoorReply AdvQ AdvR)
     (C : Finset (Fin 2))
@@ -1554,7 +1586,11 @@ def dynStringOTWordSim (SID : Type) [DecidableEq SID] (len : ℕ → ℕ) :
 
 variable {SID : Type} [DecidableEq SID] {encSID : SID ↪ List Bool}
 
-private theorem eval_exec_dynStringOTWordSim_eq (len : ℕ → ℕ) (C : Finset (Fin 2))
+/-- Exact `0`-error execution equality between `((fotFixedLen len).multiSession SID).toProtocol`
+with `dynStringOTWordSim SID len` and `composeDyn (dynStringOTForward SID)
+(fotFixedLen len).toProtocol` with `dynHybridSimWord (stringOTSimWord len)` across all four static
+corruption sets `C : Finset (Fin 2)`. -/
+theorem eval_exec_dynStringOTWordSim_eq (len : ℕ → ℕ) (C : Finset (Fin 2))
     (Z : Environment 2 (SubSessionInput SID (OTInput (List Bool))) (OTOutput (List Bool))
       (RoutedNetQ 2 (SubSessionInput SID (OTInput (List Bool))) (DynStringOTCompNetQ SID))
       (RoutedNetR (OTOutput (List Bool)) DynStringOTCompNetR)) (κ : ℕ) (z : List Bool) :
@@ -1792,7 +1828,7 @@ theorem dynStringOTWord_multiSession_emulatesOn_execCut (dSID : Decoder encSID) 
       trivial⟩,
     fun C Z ⟨hZ, ⟨_, hcapB⟩, _⟩ => ⟨hZ, Computational.adversaryCap_compSim
       (dynStringOTAdapterSim_isReplyBounded dSID) hcapB,
-      protocolCap_multiSession_fotFixedLen dSID hlen _ C Z⟩,
+      protocolCap_multiSession_fotFixedLen dSID hlen.polynomiallyBounded _ C Z⟩,
     fun C Z _ => Computational.Close.of_eval_eq fun κ z => by
       rw [exec_eq_exec_dummy, exec_compSim, eval_exec_composeDyn_fotFixedLen_eq_multiSession]⟩
 
@@ -1953,6 +1989,76 @@ private example (C : Finset (Fin 2)) :
     change (fotFixedLenPartyPort.reply (some (.delivered r))).length ≤ subCap 0 at hle
     simp only [length_fotFixedLenPartyPort_reply, r, List.length_replicate] at hle
     omega
+
+-- Negative and positive boundary witnesses for off-length `OTInput.send` rejection on
+-- `composeDynWord (dynStringOTForward ℕ) (fotFixedLen _).toProtocol`: overlong inputs
+-- (`[true, false]` vs `[true, true]` at `len = 1`) and short/empty inputs (`[]` at `len = 2`) are
+-- rejected without truncating, colliding, or zero-padding, while a subsequent exact-length `send`
+-- on the same sub-session succeeds.
+private example :
+    let Z_over : Environment 2 (SubSessionInput ℕ (OTInput (List Bool))) (OTOutput (List Bool))
+        (DynOTIdealRoutedQ ℕ) DynOTIdealRoutedR := fun _ _ => do
+      let _ ← ProbOracleComp.query (.inl (0, ⟨0, .send ⟨[true, false], [true, true]⟩⟩))
+      let _ ← ProbOracleComp.query (.inl (1, ⟨0, .choose false⟩))
+      let _ ← ProbOracleComp.query (.inr (.inr (.sub 0 (.inr .deliver))))
+      let oRej ← ProbOracleComp.query (.inl (1, ⟨0, .query⟩))
+      let _ ← ProbOracleComp.query (.inl (0, ⟨0, .send ⟨[false], [true]⟩⟩))
+      let _ ← ProbOracleComp.query (.inr (.inr (.sub 0 (.inr .deliver))))
+      let oOk ← ProbOracleComp.query (.inl (1, ⟨0, .query⟩))
+      return decide (oRej = none ∧ oOk = some (.delivered [false]))
+    let Z_short : Environment 2 (SubSessionInput ℕ (OTInput (List Bool))) (OTOutput (List Bool))
+        (DynOTIdealRoutedQ ℕ) DynOTIdealRoutedR := fun _ _ => do
+      let _ ← ProbOracleComp.query (.inl (0, ⟨0, .send ⟨[], []⟩⟩))
+      let _ ← ProbOracleComp.query (.inl (1, ⟨0, .choose false⟩))
+      let _ ← ProbOracleComp.query (.inr (.inr (.sub 0 (.inr .deliver))))
+      let oRej ← ProbOracleComp.query (.inl (1, ⟨0, .query⟩))
+      return decide (oRej = none)
+    exec (composeDynWord (dynStringOTForward ℕ) (fotFixedLen fun _ => 1).toProtocol)
+        (dummyAdversary 2 _ _) ∅ Z_over 0 [] = pure true ∧
+      exec (composeDynWord (dynStringOTForward ℕ) (fotFixedLen fun _ => 2).toProtocol)
+        (dummyAdversary 2 _ _) ∅ Z_short 0 [] = pure true := by
+  intro Z_over Z_short
+  refine ⟨?_, ?_⟩
+  · rw [exec_dummyAdversary]
+    dsimp only [Machine.run, Machine.link, Z_over]
+    simp only [Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure]
+    exact congrArg (pure : Bool → ProbComp Bool) (decide_eq_true ⟨rfl, rfl⟩)
+  · rw [exec_dummyAdversary]
+    dsimp only [Machine.run, Machine.link, Z_short]
+    simp only [Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure]
+    exact congrArg (pure : Bool → ProbComp Bool) (decide_eq_true rfl)
+
+-- Positive (`C = {0}`) vs negative (`C = ∅`) outer-abort boundary witnesses on
+-- `dynStringOTWordProtocol ℕ (fun _ => 1)`: when `C = ∅`, pre-choice
+-- `.sub 0 (.inr (.outer .abort))` is a no-op leaving party `1`'s `.query` equal to `none`,
+-- whereas when `C = {0}`, it aborts sub-session `0` so party `1` observes `some .aborted`.
+private example :
+    let Z : Environment 2 (SubSessionInput ℕ (OTInput (List Bool))) (OTOutput (List Bool))
+        (RoutedNetQ 2 (SubSessionInput ℕ (OTInput (List Bool))) (DynStringOTCompNetQ ℕ))
+        (RoutedNetR (OTOutput (List Bool)) DynStringOTCompNetR) := fun _ _ => do
+      let _ ← ProbOracleComp.query (.inr (.inr (.sub 0 (.inr (.outer .abort)))))
+      let out ← ProbOracleComp.query (.inl (1, ⟨0, .query⟩))
+      return decide (out = some .aborted)
+    (exec (dynStringOTWordProtocol ℕ fun _ => 1) (dummyAdversary 2 _ _) ∅ Z 0 []).eval =
+        PMF.pure false ∧
+      (exec (dynStringOTWordProtocol ℕ fun _ => 1) (dummyAdversary 2 _ _) {0} Z 0 []).eval =
+        PMF.pure true := by
+  intro Z
+  refine ⟨?_, ?_⟩
+  · rw [eval_exec_dynStringOTWord_multiSession_dummy_eq_of_not_corruptReceiver _
+        (Or.inr (Finset.notMem_empty 1))]
+    rw [show exec ((fotFixedLen fun _ => 1).multiSession ℕ).toProtocol
+        (dynStringOTWordSim ℕ fun _ => 1) ∅ Z 0 [] = pure false by
+      dsimp only [exec, Machine.run, Machine.link, Z]
+      simp only [Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure]
+      exact congrArg (pure : Bool → ProbComp Bool) (by decide), ProbComp.eval_pure]
+  · rw [eval_exec_dynStringOTWord_multiSession_dummy_eq_of_not_corruptReceiver _
+        (Or.inl (by decide))]
+    rw [show exec ((fotFixedLen fun _ => 1).multiSession ℕ).toProtocol
+        (dynStringOTWordSim ℕ fun _ => 1) {0} Z 0 [] = pure true by
+      dsimp only [exec, Machine.run, Machine.link, Z]
+      simp only [Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure]
+      exact congrArg (pure : Bool → ProbComp Bool) (decide_eq_true rfl), ProbComp.eval_pure]
 
 end Cslib.Crypto.Protocols.UC
 

@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Ports
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild.Pass2Prep
-public import CslibFrontier.DataStructure.WordRAM.AddressSpace.Realize
-public import CslibFrontier.DataStructure.WordRAM.AddressSpace.StoreTriple
 import CslibFrontier.Computability.WordRAM.AddressSpace.MapPort
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Ready
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild.Base
@@ -29,8 +27,8 @@ running `pass2RelocateProg` on `CorePort.core` via `Store.onPort`:
 
 1. **Multi-port program and realization**: `pass2Relocate` is a `Store.Prog coreSig Unit`
    certified uniformly with zero local work by `realizes_pass2Relocate` (`Store.Realizes` on
-   `Basis.exact`), using `realize` (`CslibFrontier.Tactic.RealizeStore`) to compose a
-   `31`-word constant-offset `cfg` loader (`2` instructions per word, `0` extra scratch) with
+   `Basis.exact`), using `realize` (`CslibFrontier.Tactic.RealizeStore`) to compose
+   `Layout.loadCfgSlice` (`31` words, `2` instructions per word, `0` extra scratch) with
    `realizesBounded_pass2Relocate`.
 2. **Framed store triple**: `pass2Relocate_storeTriple` discharges `Pass2RelocateStorePre` and
    proves `Store.StoreTriple` within `79 + 80 * 2 ^ (P.idBits a.lvl0 / 4) + 886 * a.len` store
@@ -121,102 +119,6 @@ word_enc_structure encPass2Args : Pass2Args where
   len : wordWords, freshValLow : wordWords
 
 instance : WordEncoding Pass2Args := ⟨5, encPass2Args⟩
-
-private def loadCfgSlice : (m : ℕ) → ℕ → Store.Prog coreSig (Fin m → ℕ)
-  | 0, _ => pure Fin.elim0
-  | m + 1, off => do
-    let v ← Store.read .cfg off
-    let rest ← loadCfgSlice m (off + 1)
-    pure (Fin.cons v rest)
-
-private theorem cons_cfg_eq (f : ℕ → ℕ) (m off : ℕ) :
-    Fin.cons (f off) (fun i : Fin m => f (off + 1 + i.val)) =
-      fun i : Fin (m + 1) => f (off + i.val) :=
-  funext (Fin.cases (by simp only [Fin.cons_zero, Fin.val_zero, Nat.add_zero]) fun i => by
-    simp only [Fin.cons_succ, Fin.val_succ, Nat.add_assoc, Nat.add_comm 1 i.val])
-
-private theorem loadCfgSlice_run (m off : ℕ) (s : AddressSpaceStore CorePort) :
-    (Store.spec coreSig 0).clientResult s (loadCfgSlice m off) =
-      (fun i : Fin m => (s .cfg).mem (off + i.val)) ∧
-    (Store.spec coreSig 0).clientState s (loadCfgSlice m off) = s ∧
-    Store.cost (loadCfgSlice m off) s = m ∧
-    ∀ t, Store.peak (loadCfgSlice m off) s t = (s t).frontier := by
-  induction m generalizing off with
-  | zero => exact ⟨funext fun i => i.elim0, rfl, rfl, fun _ => rfl⟩
-  | succ m ih =>
-    obtain ⟨hr, hs, hc, hp⟩ := ih (off + 1)
-    let k : (Fin m → ℕ) → Store.Prog coreSig (Fin (m + 1) → ℕ) :=
-      fun rest => pure (Fin.cons ((s .cfg).mem off) rest)
-    refine ⟨?_, ?_, ?_, fun t => ?_⟩
-    · change (Store.spec coreSig 0).clientResult s (loadCfgSlice m (off + 1) >>= k) = _
-      rw [StateTransitionSpec.clientResult_bind, hr]
-      exact cons_cfg_eq (s .cfg).mem m off
-    · change (Store.spec coreSig 0).clientState s (loadCfgSlice m (off + 1) >>= k) = s
-      rw [StateTransitionSpec.clientState_bind, hs]
-      rfl
-    · change 1 + Store.cost ((loadCfgSlice m (off + 1)).bind k) s = m + 1
-      rw [Store.cost_bind, hc]
-      change 1 + (m + 0) = m + 1
-      omega
-    · change max (s t).frontier (Store.peak ((loadCfgSlice m (off + 1)).bind k) s t) =
-        (s t).frontier
-      rw [Store.peak_bind, hp t, hs]
-      change max (s t).frontier (max (s t).frontier (s t).frontier) = (s t).frontier
-      omega
-
-private theorem loadCfgSlice_triple {w : ℕ} (m off : ℕ) (s : AddressSpaceStore CorePort)
-    (hfr : off + m ≤ (s .cfg).frontier)
-    (hfit : ∀ i < m, Fits w ((s .cfg).mem (off + i))) :
-    Store.StoreTriple w s (loadCfgSlice m off) m (StoreFootprint.only ∅)
-      fun c s' => c = (fun i : Fin m => (s .cfg).mem (off + i.val)) ∧ s' = s := by
-  induction m generalizing off with
-  | zero => exact Store.StoreTriple.pure ⟨funext fun i => i.elim0, rfl⟩
-  | succ m ih =>
-    refine Store.StoreTriple.read_bind (by omega)
-      (by simpa only [Nat.add_zero] using hfit 0 (Nat.succ_pos m)) ?_
-    exact Store.StoreTriple.bind
-      (ih (off + 1) (by omega) fun i hi => by
-        simpa only [Nat.add_assoc, Nat.add_comm 1 i] using hfit (i + 1) (by omega))
-      (fun rest s' ⟨hrest, hs'⟩ =>
-        Store.StoreTriple.pure ⟨hrest ▸ cons_cfg_eq (s .cfg).mem m off, hs'⟩)
-      (fun _ => Set.Subset.rfl) Set.Subset.rfl
-      (fun _ => Set.Subset.rfl) Set.Subset.rfl (Nat.add_zero m).le
-
-private theorem loadCfgSlice_valid_of_history {w : ℕ} :
-    ∀ (m off : ℕ) (s : AddressSpaceStore CorePort),
-      (Store.spec coreSig w).ValidHistory s
-        ((Store.spec coreSig w).clientHistory s (loadCfgSlice m off)) →
-      ∀ i : Fin m, off + i.val < (s .cfg).frontier ∧ Fits w ((s .cfg).mem (off + i.val))
-  | 0, _, _, _, i => i.elim0
-  | m + 1, off, s, hv, i => by
-    obtain ⟨⟨ha, hfv⟩, hv_tail⟩ := hv
-    have hrec := loadCfgSlice_valid_of_history m (off + 1) s
-      ((Store.validHistory_bind w (loadCfgSlice m (off + 1)) _ s).mp hv_tail).1
-    refine Fin.cases ⟨ha, hfv⟩ (fun j => ?_) i
-    simpa only [Fin.val_succ, Nat.add_assoc, Nat.add_comm 1 j.val] using hrec j
-
-attribute [local irreducible] loadCfgSlice
-
-private theorem realizes_loadCfgSlice (m off : ℕ) :
-    Store.Realizes coreSig .exact (fun _ : Unit => loadCfgSlice (m + 1) off)
-      (WordEncoding.encode (α := Unit)) (Function.Embedding.refl (Fin (m + 1) → ℕ))
-      (fun w _ _ => Fits w (off + m)) (fun _ _ => 0) := by
-  refine ⟨0, 2, fun _ tmp =>
-      emitCfgWords (m + 1) (fun i => off + i.val) (tmp ∘ Fin.castAdd (0 + 1)),
-    fun _ tmp hi _ => ⟨emitCfgWords_not_readsWidth _ _ _,
-      fun w _ x _ _ (hfit : Fits w (off + m)) hv => ?_⟩⟩
-  obtain ⟨hr, hs, hc, hp⟩ := loadCfgSlice_run (m + 1) off x.addressSpaces
-  obtain ⟨y, hy, hys, hyout, hyfr⟩ := emitCfgWords_exec (w := w) (m + 1) (fun i => off + i.val)
-    (tmp ∘ Fin.castAdd (0 + 1)) x (hi.comp (Fin.castAdd_injective _ _))
-    (fun i => (show off + i.val ≤ off + m by omega).trans_lt hfit)
-    (loadCfgSlice_valid_of_history (m + 1) off x.addressSpaces hv)
-  exact ⟨y, CodeExecPeak.mono hy
-      (fun _ _ ⟨hz, hpk⟩ => And.intro hz fun t => ((hpk t).trans (hp t).symm).le)
-      (Nat.mul_le_mul_left 2 (hc.symm.le.trans (Nat.le_succ _))),
-    hys.trans (hs.symm.trans (Store.clientState_width w (loadCfgSlice (m + 1) off) _).symm),
-    fun i => (hyout i).trans (congrFun (hr.symm.trans
-      (Store.clientResult_width w (loadCfgSlice (m + 1) off) _).symm) i),
-    fun j hj => hyfr j fun i => hj (Fin.castAdd (0 + 1) i)⟩
 
 private def loadPass2Cfg (_ : Unit) : Store.Prog coreSig (Fin 31 → ℕ) :=
   loadCfgSlice 31 2
@@ -369,24 +271,14 @@ theorem pass2Relocate_storeTriple {U V n R p_min q_min p_max q_max w : ℕ}
         a.lvl0 a.rootU1 a.subRoot a.len a.freshValLow := by
     rw [hceq]
     rfl
-  have hfs := (fits_fullSpaceWords (w := w) h hU hV).2
-  have h42 : 42 ≤ fullSpaceWords h w := (forty_two_le_packOffset h w).trans (Nat.le_add_right _ _)
-  obtain ⟨-, -, -, hpost₀⟩ := Memory.framedTriple_iff.mp hft
-  have hfr0 : ((Memory.spec 0).clientState ⟨(s .core).mem, (s .core).frontier⟩
-      (pass2RelocateProg (Pass2RelocateInput.ofLayout (canonicalTreeLayout h w 0)
-        a.lvl0 a.rootU1 a.subRoot a.len a.freshValLow))).frontier ≤ (s .core).frontier := by
-    rw [← Cslib.WordRAM.Realization.clientState_width w]
-    exact hpost₀.frontier_eq.le
-  refine ⟨⟨by fits, hw, hwf.frontier_fits, by rwa [← hinp] at hpre, by rwa [← hinp] at hfr0⟩, ?_⟩
-  have hld := loadCfgSlice_triple (w := w) 31 2 s
-    ((by decide : 2 + 31 ≤ cfgWords).trans hcfg.1)
-    (fun i hi => (hcfg.2 (2 + i) (show 2 + i < 95 by omega)).le.trans_lt
-      (canonicalCfgWord_fits h hU hV (2 + i)))
-  have hof := Store.StoreTriple.of_framedTriple (σ := coreSig) CorePort.core rfl hw
-    (fun idx _ => hwf.mem_fits idx) hft (fun _ _ hp => hp.frontier_eq.le)
-  rw [← hinp] at hof
-  obtain ⟨hv, hcost, hms, hoth, hmod, hpost⟩ := Store.storeTriple_iff.mp hof
+  obtain ⟨hf95, hld⟩ := loadCfgSlice_of_cfgRep h hU hV 31 2 (by decide) hcfg
   have hst_eq := (canonical_streamBase_add_eq (w := w) (base := 0) h).trans (Nat.zero_add _)
+  obtain ⟨hfr0, -, hof⟩ := onPort_core_step (M := Set.Ico _ _) h hw hwf
+    (fun _ hm => hm.2.trans_eq hst_eq) hft (fun _ _ hp => hp.frontier_eq)
+  refine ⟨⟨(by decide : 32 ≤ cfgWords).trans_lt hf95, hw, hwf.frontier_fits,
+    by rwa [← hinp] at hpre, by rwa [← hinp] at hfr0⟩, ?_⟩
+  rw [← hinp] at hof
+  obtain ⟨hv, hcost, hms, hcfg', -, -, htail, hpost⟩ := Store.storeTriple_iff.mp hof
   let q : (Fin 31 → ℕ) → Store.Prog coreSig Unit :=
     fun c => Store.onPort (σ := coreSig) CorePort.core rfl (pass2RelocateProg (mkPass2Input c a))
   rw [show pass2Relocate a = loadCfgSlice 31 2 >>= q from rfl]
@@ -399,9 +291,7 @@ theorem pass2Relocate_storeTriple {U V n R p_min q_min p_max q_max w : ℕ}
       79 + 80 * 2 ^ ((canonicalSchedule h).idBits a.lvl0 / 4) + 886 * a.len by omega)
   rintro c s' ⟨hc, hs'⟩
   subst hc hs'
-  exact Store.storeTriple_iff.mpr ⟨hv, hcost, hms, hoth .cfg (by decide),
-    fun idx hlo hhi => hmod.mem_eq_of_not_mem hhi (fun hm =>
-      Nat.not_lt_of_ge hlo (hm.2.trans_eq hst_eq)), hpost⟩
+  exact Store.storeTriple_iff.mpr ⟨hv, hcost, hms, hcfg', htail, hpost⟩
 
 attribute [local irreducible] pass2Relocate
 
