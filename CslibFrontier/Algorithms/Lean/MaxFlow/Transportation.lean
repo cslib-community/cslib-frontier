@@ -17,6 +17,7 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Group.Int
 import Mathlib.Algebra.Order.Monoid.Unbundled.Pow
 import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Data.Matrix.Block
 
 /-!
 # Integral transportation duality
@@ -97,33 +98,30 @@ theorem IsIntegralTransportPlan.dualValue_le_cost [AddCommMonoid W] [Preorder W]
   rw [← sum_transportPrice hM]
   exact sum_le_sum fun i _ => sum_le_sum fun j _ => nsmul_le_nsmul_right (hprice i j) _
 
-/-- Extend a rectangular matrix to the forward arcs of the bipartite network. -/
-private def forwardOnly {X : Type*} [Zero X] (M : A → B → X) : A ⊕ B → A ⊕ B → X
-  | .inl i, .inr j => M i j
-  | _, _ => 0
+private theorem IsIntegralTransportPlan.entry_le_supply {M : A → B → ℕ}
+    (hM : IsIntegralTransportPlan p q M) (i : A) (j : B) : M i j ≤ p i :=
+  (single_le_sum (f := M i) (fun _ _ => Nat.zero_le _) (mem_univ j)).trans_eq (hM.row_sum i)
 
 /-- Every forward arc has one more unit of capacity than its supplier's total supply. -/
 private def transportationNetwork [Zero W] (p : A → ℕ) (q : B → ℕ) (c : A → B → W) :
     CostNetwork (A ⊕ B) W where
-  cap := forwardOnly fun i _ => p i + 1
-  cost := forwardOnly c
+  cap := Matrix.fromBlocks 0 (Matrix.of fun i _ => p i + 1) 0 0
+  cost := Matrix.fromBlocks 0 (Matrix.of c) 0 0
   balance := Sum.elim (fun i => p i) fun j => -(q j : ℤ)
 
 private def transportationFlow [Zero W] (c : A → B → W) {M : A → B → ℕ}
     (hM : IsIntegralTransportPlan p q M) : (transportationNetwork p q c).Flow where
-  toFun := forwardOnly M
+  toFun := Matrix.fromBlocks 0 (Matrix.of M) 0 0
   le_cap u v := by
     cases u with
     | inl i =>
       cases v with
       | inl => exact Nat.le_refl _
-      | inr j =>
-        exact ((single_le_sum (f := M i) (fun _ _ => Nat.zero_le _) (mem_univ j)).trans_eq
-          (hM.row_sum i)).step
+      | inr j => exact (hM.entry_le_supply i j).step
     | inr j => cases v <;> exact Nat.le_refl _
   balance_eq v := by
     cases v <;>
-      simp [Fintype.sum_sum_type, forwardOnly, transportationNetwork, ← Nat.cast_sum,
+      simp [Fintype.sum_sum_type, transportationNetwork, ← Nat.cast_sum,
         hM.row_sum, hM.col_sum]
 
 private theorem integralTransportPlan_of_flow [Zero W] {c : A → B → W}
@@ -162,8 +160,7 @@ theorem exists_minCost_integralTransportPlan [AddCommGroup W] [LinearOrder W] [I
   have hM := integralTransportPlan_of_flow f
   have hprice i j : -π (.inl i) + π (.inr j) ≤ c i j := by
     have hlt : f (.inl i) (.inr j) < (transportationNetwork p q c).cap (.inl i) (.inr j) :=
-      Nat.lt_succ_of_le ((single_le_sum (fun _ _ => Nat.zero_le _) (mem_univ j)).trans_eq
-        (hM.row_sum i))
+      Nat.lt_succ_of_le (hM.entry_le_supply i j)
     have hf : 0 ≤ c i j + π (.inl i) - π (.inr j) := hslack.1 _ _ hlt
     rw [sub_nonneg] at hf
     rw [neg_add_eq_sub]
@@ -191,5 +188,21 @@ private example :
       (fun _ j => if j = 0 then (-3 : ℤ) else 2) (by decide)
   have hcol j : M 0 j = 1 := by simpa using hM.col_sum j
   exact ⟨M, hM, by simp [Fin.sum_univ_two, hcol]⟩
+
+-- With no suppliers, the zero-demand instance has an empty plan of cost zero.
+private example (c : Fin 0 → Fin 2 → ℤ) :
+    ∃ M : Fin 0 → Fin 2 → ℕ, IsIntegralTransportPlan (fun _ => 0) (fun _ => 0) M ∧
+      (∑ i, ∑ j, M i j • c i j) = 0 := by
+  obtain ⟨M, -, -, hM, -, -, -⟩ :=
+    exists_minCost_integralTransportPlan (p := fun _ => 0) (q := fun _ => 0) c (by decide)
+  exact ⟨M, hM, by simp⟩
+
+-- With both sides present, zero margins give cost zero for arbitrary arc costs.
+private example (c : Fin 1 → Fin 2 → ℤ) :
+    ∃ M : Fin 1 → Fin 2 → ℕ, IsIntegralTransportPlan (fun _ => 0) (fun _ => 0) M ∧
+      (∑ i, ∑ j, M i j • c i j) = 0 := by
+  obtain ⟨M, y, z, hM, -, -, heq⟩ :=
+    exists_minCost_integralTransportPlan (p := fun _ => 0) (q := fun _ => 0) c (by decide)
+  exact ⟨M, hM, by simpa using heq⟩
 
 end Cslib.Algorithms.Lean.MaxFlow
