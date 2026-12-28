@@ -40,8 +40,8 @@ This module defines the single canonical specifications for:
      `hash`, instantiated with SHA-256 / HKDF-SHA-256 in
      `CslibFrontier.Crypto.Protocols.IoT.SHA256Suite`).
 2. **Part B — Typed RFC 9528 EDHOC SIGMA-I 3-message handshake (`EDHOCSigmaScheme`):**
-   * Ephemeral Diffie-Hellman over an additive `ZMod q`-module `G` with RFC 9528 §§3.3.2, 4.1.1,
-     5.3.2 and RFC 7748 §6.1 zero-share and zero-DH shared-secret rejection (`init1`,
+   * Ephemeral Diffie-Hellman over an additive `ZMod q`-module `G` with RFC 9528 (locator not
+     verified) and RFC 7748 §6.1 zero-share and zero-DH shared-secret rejection (`init1`,
      `resp1WithSig`, `resp1`, `init2WithSig`, `init2` fail closed with `none` on identity shares or
      identity `G_XY`), XOR-masked `message_2` (`KEYSTREAM_2`), AEAD-protected `message_3`
      (`Cslib.Crypto.NonceCipher`), signature-based authentication (`Cslib.Crypto.Signature.Scheme`)
@@ -96,6 +96,8 @@ This module defines the single canonical specifications for:
   draft (locator not verified).
 * [H. Krawczyk and P. Eronen, *HMAC-based Extract-and-Expand Key Derivation Function (HKDF)*,
   RFC 5869, May 2010][RFC5869].
+* [A. Langley, M. Hamburg, and S. Turner, *Elliptic Curves for Security*, RFC 7748,
+  January 2016][LangleyHamburgTurner2016], Section 6.1.
 -/
 
 public section
@@ -678,7 +680,7 @@ variable {G K D CID Cred EAD PK SK Sig CT3 : Type} {q : ℕ}
   (S : EDHOCSigmaScheme G q K D CID Cred EAD PK SK Sig CT3)
 
 /-- Initiator step 1: emit `message_1` with ephemeral share `x • g`, failing closed to `none` if
-`x • g = 0` (RFC 9528 §3.3.2). -/
+`x • g = 0` per RFC 9528 (locator not verified). -/
 @[expose] def init1 [DecidableEq G] (method suite : ℕ) (x : ZMod q) (cI : CID) (ead1 : EAD) :
     Option (EDHOCMsg1 G CID EAD) :=
   let gX := x • S.g
@@ -705,7 +707,7 @@ structure RespState (G K D CID Cred EAD : Type) where
 
 /-- Responder step 1: given `msg1` and a chosen responder signature `sig2` (or sampled via
 `resp1`), validate that `msg1.gX ≠ 0`, `y • g ≠ 0`, and the ECDH shared secret `y • msg1.gX ≠ 0`
-(RFC 9528 §§3.3.2, 4.1.1, 5.3.2 and RFC 7748 §6.1), and construct `message_2` and intermediate
+per RFC 9528 (locator not verified) and RFC 7748 §6.1, and construct `message_2` and intermediate
 responder state (`none` on zero-share or zero-DH validation failure). -/
 @[expose] def resp1WithSig [DecidableEq G] (y : ZMod q) (cR : CID) (idCredR : Cred) (ead2 : EAD)
     (msg1 : EDHOCMsg1 G CID EAD) (sig2 : Sig) :
@@ -752,9 +754,9 @@ zero-share or zero-DH validation failure. -/
       return S.resp1WithSig y cR idCredR ead2 msg1 sig2
 
 /-- Initiator step 2 (given `sig3`): validate `msg1.gX ≠ 0`, `msg2.gY ≠ 0`, and the ECDH shared
-secret `x • msg2.gY ≠ 0` (RFC 9528 §§3.3.2, 4.1.1, 5.3.2 and RFC 7748 §6.1), verify `message_2`,
-emit `message_3`, and output the completed `EDHOCSession` (`none` if share/DH validation or
-responder signature verification fails). -/
+secret `x • msg2.gY ≠ 0` per RFC 9528 (locator not verified) and RFC 7748 §6.1, verify
+`message_2`, emit `message_3`, and output the completed `EDHOCSession` (`none` if share/DH
+validation or responder signature verification fails). -/
 @[expose] def init2WithSig [DecidableEq G] (pkR : PK) (x : ZMod q) (idCredI : Cred) (ead3 : EAD)
     (msg1 : EDHOCMsg1 G CID EAD) (msg2 : EDHOCMsg2 G (EDHOCPlaintext2 CID Cred Sig EAD))
     (sig3 : Sig) : Option (EDHOCMsg3 CT3 × EDHOCSession Cred EAD K D) :=
