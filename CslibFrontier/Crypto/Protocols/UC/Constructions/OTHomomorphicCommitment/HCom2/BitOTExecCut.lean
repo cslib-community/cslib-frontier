@@ -37,7 +37,7 @@ without duplicating simulator cost or ideal-side reply bounds.
   keeping the steady adversary class of `Cslib.Crypto.Protocols.UC.hCom2BitOTSource` and adding
   the unary `Cslib.Crypto.Protocols.UC.WordInterface.requestCost` polynomial bound on environments.
 - `Cslib.Crypto.Protocols.UC.hCom2BitOTExecCutTarget` (publicly re-exported from
-  `HCom2WordExecCut`): `Cslib.Crypto.Protocols.UC.Computational.Profile.execCut` target for
+  HCom2WordExecCut): `Cslib.Crypto.Protocols.UC.Computational.Profile.execCut` target for
   `Cslib.Crypto.Protocols.UC.fHCom2Word`.
 
 ## Main results
