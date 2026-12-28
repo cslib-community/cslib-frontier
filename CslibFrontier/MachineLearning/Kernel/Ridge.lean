@@ -49,12 +49,17 @@ Gram linear system [ShalevShwartzBenDavid2014, Section 16.2 and Exercise 16.3]:
    enforces the pointwise residual relation `α i = (y i - f (x i)) / (2 * m * r)`, uniquely fixing
    the `ker G` component of `α` (so repeated points with distinct labels receive distinct dual
    coefficients even though `f` assigns them a common prediction).
-4. **Scaling and empty-sample conventions.** The library's `squaredLoss` carries a factor of `1/2`,
-   corresponding to `λ = 2 * r` in [ShalevShwartzBenDavid2014, Exercise 16.3]. At `r = lam / 2`,
-   `kernelRidgeMatrix K x (lam / 2) = G + (lam * m) • 1` (`kernelRidgeMatrix_half`) and
-   `isRLM_kernelRidge_sq` packages the unhalved squared-loss RLM rule. For `m = 0`, `Fin 0` is
-   empty, the `0 × 0` shifted Gram matrix is vacuously positive definite, `empiricalRisk` is `0`,
-   and `kernelRidge H x y r = 0` is the unique minimizer of `r * ‖f‖²`.
+4. **Scaling and empty-sample conventions.** Both the library's `squaredLoss` and
+   [ShalevShwartzBenDavid2014, Exercise 16.3, eqs. (16.8)-(16.9)] use the halved squared loss
+   `(1 / (2 * m)) * ∑ i, (f (x i) - y i)²` with penalty weight `r = λ` on `‖f‖²`, so
+   `isRLM_kernelRidge` and the shifted Gram system `(G + (2 * m * λ) • 1) *ᵥ α = y` match
+   Exercise 16.3 directly (at `m = 1`, `G = [1]`, `y = [1]`, `r = λ = 1`, this gives `α = 1 / 3`).
+   For callers using the equivalent doubled-objective unhalved squared-loss convention
+   `(1 / m) * ∑ i, (f (x i) - y i)² + lam * ‖f‖²` with `lam = 2 * λ` (i.e., `r = lam / 2`),
+   `kernelRidgeMatrix_half` gives `kernelRidgeMatrix K x (lam / 2) = G + (lam * m) • 1` and
+   `isRLM_kernelRidge_sq` packages the corresponding unhalved-loss RLM rule. For `m = 0`, `Fin 0`
+   is empty, the `0 × 0` shifted Gram matrix is vacuously positive definite, `empiricalRisk` is
+   `0`, and `kernelRidge H x y r = 0` is the unique minimizer of `r * ‖f‖²`.
 
 ## Main definitions
 
@@ -79,12 +84,14 @@ Gram linear system [ShalevShwartzBenDavid2014, Section 16.2 and Exercise 16.3]:
 * `Cslib.MachineLearning.Kernel.isMinOn_kernelRidge_iff`,
   `Cslib.MachineLearning.Kernel.isRLM_kernelRidge`,
   `Cslib.MachineLearning.IsRLM.eq_kernelRidge`: global optimality, `IsRLM` packaging, and
-  uniqueness of the RKHS minimizer.
+  uniqueness of the RKHS minimizer (directly matching [ShalevShwartzBenDavid2014,
+  Exercise 16.3, eqs. (16.8)-(16.9)] at `r = λ`).
 * `Cslib.MachineLearning.Kernel.sum_smul_feature_eq_iff`,
   `Cslib.MachineLearning.Kernel.isMinOn_gramObjective_squaredLoss_iff`: exact characterization of
   equal kernel expansions and `gramObjective` minimizers under singular Gram matrices.
-* `Cslib.MachineLearning.Kernel.isRLM_kernelRidge_sq`: unhalved squared-loss bridge at `λ = 2 * r`
-  [ShalevShwartzBenDavid2014, Exercise 16.3].
+* `Cslib.MachineLearning.Kernel.isRLM_kernelRidge_sq`: equivalent doubled-objective unhalved
+  squared-loss corollary (`1 / m` loss with penalty `lam = 2 * λ`, shifted Gram matrix
+  `G + (lam * m) • 1`).
 
 ## References
 
@@ -106,7 +113,8 @@ section ShiftedGram
 variable {X : Type*}
 
 /-- The shifted sample Gram matrix `G + (2 * m * r) • 1` for kernel ridge regression with the
-halved squared loss `squaredLoss` (`λ = 2 * r` in [ShalevShwartzBenDavid2014, Exercise 16.3]). -/
+halved squared loss `squaredLoss`, directly matching [ShalevShwartzBenDavid2014, Exercise 16.3,
+eqs. (16.8)-(16.9)] at `r = λ`. -/
 def kernelRidgeMatrix (K : Matrix X X ℝ) {m : ℕ} (x : Fin m → X) (r : ℝ) :
     Matrix (Fin m) (Fin m) ℝ :=
   K.submatrix x x + (2 * (m : ℝ) * r) • 1
@@ -125,8 +133,9 @@ theorem kernelRidgeMatrix_apply (K : Matrix X X ℝ) {m : ℕ} (x : Fin m → X)
     Matrix.one_apply, smul_eq_mul]
   split_ifs <;> ring
 
-/-- At `r = lam / 2`, the shifted Gram matrix equals `G + (lam * m) • 1`, matching the unhalved
-squared-loss convention of [ShalevShwartzBenDavid2014, Exercise 16.3]. -/
+/-- At `r = lam / 2`, the shifted Gram matrix equals `G + (lam * m) • 1`, corresponding to the
+doubled-objective unhalved squared-loss convention (`1 / m` residual average with penalty weight
+`lam = 2 * λ` relative to [ShalevShwartzBenDavid2014, Exercise 16.3]). -/
 theorem kernelRidgeMatrix_half (K : Matrix X X ℝ) {m : ℕ} (x : Fin m → X) (lam : ℝ) :
     kernelRidgeMatrix K x (lam / 2) = K.submatrix x x + (lam * (m : ℝ)) • 1 := by
   rw [kernelRidgeMatrix_def]
@@ -310,8 +319,10 @@ theorem isMinOn_kernelRidge_iff {Z : Type*} (x : Z → X) (y : Z → ℝ) {r : �
       positivity
     linarith
 
-/-- The closed-form predictor `kernelRidge` is an unconstrained Tikhonov RLM rule for `squaredLoss`
-over any real RKHS `H`. -/
+/-- The closed-form predictor `kernelRidge` is an unconstrained Tikhonov RLM rule for
+`squaredLoss` over any real RKHS `H`, directly matching [ShalevShwartzBenDavid2014,
+Exercise 16.3, eqs. (16.8)-(16.9)] at `r = λ` (halved `1 / (2 * m)` squared loss and shifted
+Gram system `(G + (2 * m * λ) • 1) *ᵥ α = y`). -/
 theorem isRLM_kernelRidge {Z : Type*} (x : Z → X) (y : Z → ℝ) {r : ℝ} (hr : 0 < r) (m : ℕ) :
     IsRLM (fun f : H => fun z : Z => squaredLoss f (feature H (x z)) (y z))
       (fun f : H => r * ‖f‖ ^ 2) Set.univ
@@ -367,12 +378,15 @@ theorem isMinOn_gramObjective_squaredLoss_iff {Z : Type*} (x : Z → X) (y : Z �
   rw [hloss, isMinOn_kernelRidge_iff H x y hr S, kernelRidge_def]
   exact sum_smul_feature_eq_iff (x ∘ S) _ β
 
-/-! ### Unhalved squared-loss bridge ([ShalevShwartzBenDavid2014, Exercise 16.3]) -/
+/-! ### Unhalved squared-loss convention (doubled objective) -/
 
-/-- Closed-form kernel ridge regression for the unhalved squared loss `(f (x z) - y z)²` with
-regularization `lam > 0` [ShalevShwartzBenDavid2014, Exercise 16.3]: the unique global minimizer
-is `kernelRidge H (x ∘ S) (y ∘ S) (lam / 2)`, whose dual coefficients solve
-`(G + (lam * m) • 1) *ᵥ α = y ∘ S` (by `kernelRidgeMatrix_half`). -/
+/-- Closed-form kernel ridge regression for the alternative doubled-objective unhalved squared
+loss `(f (x z) - y z)²` (`1 / m` residual average) with regularization `lam > 0` (corresponding to
+`lam = 2 * λ` relative to the halved-loss objective of [ShalevShwartzBenDavid2014,
+Exercise 16.3]): `kernelRidge H (x ∘ S) (y ∘ S) (lam / 2)` is an unconstrained Tikhonov `IsRLM`
+rule whose dual coefficients solve `(G + (lam * m) • 1) *ᵥ α = y ∘ S` (by
+`kernelRidgeMatrix_half`). Uniqueness of the minimizer follows from `isMinOn_kernelRidge_iff` via
+factor-2 scaling of the objective. -/
 theorem isRLM_kernelRidge_sq {Z : Type*} (x : Z → X) (y : Z → ℝ) {lam : ℝ} (hlam : 0 < lam)
     (m : ℕ) :
     IsRLM (fun f : H => fun z : Z => (f (x z) - y z) ^ 2)

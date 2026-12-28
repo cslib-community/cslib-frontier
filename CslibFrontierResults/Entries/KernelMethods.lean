@@ -145,7 +145,7 @@ register_result "kernel-ridge-regression-shifted-gram" where
   topic := "statistical learning"
   sources := [
     { paper := ShalevShwartzBenDavid2014,
-      theorem := "Exercise 16.3 (closed-form kernel ridge regression)",
+      theorem := "Exercise 16.3, eqs. (16.8)-(16.9) (closed-form kernel ridge regression)",
       locator := "Ch. 16 Exercises, p. 225 (HUJI author PDF)" }
   ]
   theorems := [
@@ -171,8 +171,13 @@ register_result "kernel-ridge-regression-shifted-gram" where
     identity valid for every perturbation h : H (including directions outside sampleSpan H x), \
     global optimality and uniqueness of the RKHS minimizer and RLM rule, and the exact \
     characterization of all gramObjective minimizers as α + ker G under singular Gram matrices \
-    (such as repeated inputs with distinct labels). The library's halved squaredLoss corresponds \
-    to λ = 2 * r in Shalev-Shwartz and Ben-David Exercise 16.3; isRLM_kernelRidge_sq and \
-    kernelRidgeMatrix_half give the unhalved squared-loss form with (G + (lam * m) • 1)⁻¹ *ᵥ y. \
-    For m = 0, Fin 0 is empty, the 0 × 0 shifted Gram matrix is vacuously positive definite, \
-    empiricalRisk is 0, and kernelRidge = 0 uniquely minimizes r * ‖f‖²."
+    (such as repeated inputs with distinct labels). Shalev-Shwartz and Ben-David (2014), \
+    Exercise 16.3, eqs. (16.8)-(16.9), already uses the halved squared loss (1 / (2 * m)) * \
+    ∑ (f (x i) - y i)² + λ * ‖f‖², so isRLM_kernelRidge (with r = λ and shifted Gram system \
+    (G + (2 * m * λ) • 1) *ᵥ α = y) directly matches Exercise 16.3. As an alternative corollary \
+    for the doubled-objective unhalved squared-loss convention (1 / m) * ∑ (f (x i) - y i)² + \
+    lam * ‖f‖² (with lam = 2 * λ), isRLM_kernelRidge_sq and kernelRidgeMatrix_half give the \
+    equivalent RLM rule with shifted Gram system (G + (lam * m) • 1) *ᵥ α = y. Lean also extends \
+    the textbook's nonempty-sample setting to m = 0: Fin 0 is empty, the 0 × 0 shifted Gram \
+    matrix is vacuously positive definite, empiricalRisk is 0, and kernelRidge = 0 uniquely \
+    minimizes r * ‖f‖²."

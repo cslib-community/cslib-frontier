@@ -32,8 +32,9 @@ Boundary and client witnesses exercising `CslibFrontier.MachineLearning.Kernel`:
 * Closed-form kernel ridge regression witnesses: exact real-arithmetic constant-1 kernel solution
   on repeated inputs with distinct labels (exhibiting unique shifted-system coefficients with
   `α 0 ≠ α 1` alongside a distinct `gramObjective` minimizer representing the same predictor),
-  a non-span perturbation witness for `kernelRidge_objective_sub`, an `r = 0` sharpness witness,
-  and `IsRLM` chaining across `isRLM_kernelRidge`, `IsRLM.eq_kernelRidge`, and
+  a unit-sample `α = ![1 / 3]` (`r = 1`) and non-span perturbation witness for
+  `kernelRidge_objective_sub`, an `r = 0` sharpness witness, and `IsRLM` chaining across the
+  halved-loss `isRLM_kernelRidge`, `IsRLM.eq_kernelRidge`, and the doubled-objective unhalved-loss
   `isRLM_kernelRidge_sq`.
 -/
 
@@ -342,9 +343,11 @@ theorem kernelRidge_repeated_point_distinct_coeffs {r : ℝ} (hr : 0 < r) :
     rw [kernelRidge_def]
     exact (sum_smul_feature_eq_iff (Prod.fst ∘ S) _ β).2 hGeq
 
-/-- Non-span perturbation witness for `kernelRidge_objective_sub`: on the two-point identity-kernel
-RKHS with single sample point `x₀ = 0`, perturbing `kernelRidge` by `h = feature H 1 ∉ sampleSpan`
-increases the objective by exactly `r`. -/
+/-- Non-span perturbation and unit-sample scaling witness: on the two-point identity-kernel
+RKHS with single sample point `x₀ = 0` and label `y₀ = 1` (`m = 1`, `G = [1]`), at `r = 1` the
+halved-loss shifted Gram system gives `α = ![1 / 3]` (contrast `1 / 2` for unhalved loss in
+`tikhonov_gram_minimizer_witness`), and perturbing `kernelRidge` by
+`h = feature H 1 ∉ sampleSpan` increases the objective by exactly `r`. -/
 theorem kernelRidge_objective_sub_nonspan {r : ℝ} (hr : 0 < r) :
     have : Fact (1 : Matrix (Fin 2) (Fin 2) ℝ).PosSemidef := ⟨Matrix.PosSemidef.one⟩
     let H := ScalarRKHS (1 : Matrix (Fin 2) (Fin 2) ℝ)
@@ -352,14 +355,23 @@ theorem kernelRidge_objective_sub_nonspan {r : ℝ} (hr : 0 < r) :
     let y : Fin 1 → ℝ := ![1]
     let f := kernelRidge H x y r
     let h := feature H 1
-    h ∉ sampleSpan H x ∧
+    kernelRidgeCoeffs (scalarKernel H) x y 1 = ![1 / 3] ∧
+      h ∉ sampleSpan H x ∧
       ((∑ i, ((f + h) (x i) - y i) ^ 2) / (2 * (1 : ℕ)) + r * ‖f + h‖ ^ 2) -
         ((∑ i, (f (x i) - y i) ^ 2) / (2 * (1 : ℕ)) + r * ‖f‖ ^ 2) = r := by
   have : Fact (1 : Matrix (Fin 2) (Fin 2) ℝ).PosSemidef := ⟨Matrix.PosSemidef.one⟩
   let H := ScalarRKHS (1 : Matrix (Fin 2) (Fin 2) ℝ)
   let x : Fin 1 → Fin 2 := fun _ => 0
   let y : Fin 1 → ℝ := ![1]
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
+  · symm
+    refine (kernelRidgeMatrix_mulVec_eq_iff ((posSemidef_scalarKernel H).submatrix x) y
+      zero_lt_one ![1 / 3]).1 ?_
+    ext i
+    fin_cases i
+    simp only [Matrix.mulVec, dotProduct, Fin.sum_univ_one, kernelRidgeMatrix_apply, x, y, H,
+      scalarKernel_scalarRKHS, Matrix.one_apply_eq, Matrix.cons_val_zero, Fin.isValue, Nat.cast_one]
+    norm_num
   · intro hmem
     obtain ⟨α, hα⟩ := (mem_sampleSpan_iff H).1 hmem
     have h1 := congrArg (fun g : H => g (1 : Fin 2)) hα
@@ -397,8 +409,9 @@ theorem kernelRidgeMatrix_not_posDef_at_zero :
       (Matrix.mulVec_mulVec _ _ _).symm
     _ = 0 := by rw [hMv, Matrix.mulVec_zero]
 
-/-- Chaining witness linking `isRLM_kernelRidge`, `exists_isRLM_kernelRidge`,
-`IsRLM.eq_kernelRidge`, `kernelRidgeMatrix_half`, and `isRLM_kernelRidge_sq`. -/
+/-- Chaining witness linking the halved-loss `isRLM_kernelRidge` (`r = λ`),
+`exists_isRLM_kernelRidge`, and `IsRLM.eq_kernelRidge` with the doubled-objective unhalved-loss
+corollary `isRLM_kernelRidge_sq` and `kernelRidgeMatrix_half` (`lam = 2 * r`). -/
 theorem kernelRidge_rlm_chaining {r : ℝ} (hr : 0 < r) (m : ℕ) :
     have : Fact (gaussianKernel (E := EuclideanSpace ℝ (Fin 2)) 1).PosSemidef :=
       ⟨posSemidef_gaussianKernel one_ne_zero⟩
