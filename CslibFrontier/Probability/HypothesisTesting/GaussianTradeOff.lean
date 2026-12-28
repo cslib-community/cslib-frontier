@@ -241,10 +241,7 @@ theorem tradeOff_gaussianReal_std {μ : ℝ} (hμ : 0 ≤ μ) {α : ℝ} (hα : 
     intro φ hφm hφ0 hφ1 hP
     have hP0 : ∫ ω, φ ω ∂(gaussianReal 0 1) = 0 := le_antisymm hP (integral_nonneg hφ0)
     have hint : Integrable φ (gaussianReal 0 1) :=
-      Integrable.of_bound hφm.aestronglyMeasurable 1 <|
-        Eventually.of_forall fun ω => by
-          rw [Real.norm_of_nonneg (hφ0 ω)]
-          exact hφ1 ω
+      Integrable.of_mem_Icc 0 1 hφm.aemeasurable (Eventually.of_forall fun ω => ⟨hφ0 ω, hφ1 ω⟩)
     have hae0 : φ =ᵐ[gaussianReal 0 1] 0 :=
       (integral_eq_zero_iff_of_nonneg_ae (Eventually.of_forall hφ0) hint).mp hP0
     have hac : gaussianReal μ 1 ≪ gaussianReal 0 1 := by
@@ -389,7 +386,8 @@ theorem continuousOn_gaussianTradeOff (μ : ℝ) :
   intro α hα
   have hsub_cont : Continuous fun x : ℝ => 1 - x := continuous_const.sub continuous_id
   rcases hα.1.eq_or_lt with rfl | hα0
-  · rw [ContinuousWithinAt, gaussianTradeOff_zero]
+  · rw [continuousWithinAt_Icc_iff_Ici zero_lt_one, ← continuousWithinAt_Ioi_iff_Ici,
+      ContinuousWithinAt, gaussianTradeOff_zero, ← nhdsWithin_Ioo_eq_nhdsGT zero_lt_one]
     have hsub : Tendsto (fun x : ℝ => 1 - x) (nhdsWithin 0 (Ioo 0 1)) (nhdsWithin 1 (Iio 1)) := by
       refine tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _ ?_
         (eventually_nhdsWithin_of_forall fun x hx => by
@@ -398,32 +396,12 @@ theorem continuousOn_gaussianTradeOff (μ : ℝ) :
       simpa only [sub_zero] using
         (hsub_cont.continuousAt (x := (0 : ℝ))).tendsto.mono_left
           (nhdsWithin_le_nhds (s := Ioo 0 1))
-    have hcongr : Tendsto (gaussianTradeOff μ) (nhdsWithin 0 (Ioo 0 1)) (nhds 1) :=
-      ((tendsto_cdf_atTop (gaussianReal 0 1)).comp
-        (tendsto_atTop_add_const_right _ (-μ) (tendsto_gaussianQuantile_one.comp hsub))).congr'
-        (eventually_nhdsWithin_of_forall fun x hx => (gaussianTradeOff_apply_of_mem_Ioo μ hx).symm)
-    have hIco : nhdsWithin (0 : ℝ) (Icc 0 1) = nhdsWithin 0 {0} ⊔ nhdsWithin 0 (Ioo 0 1) := by
-      have hset : ({0} : Set ℝ) ∪ Ioo 0 1 = Ico 0 1 := by
-        ext x
-        simp only [mem_union, mem_singleton_iff, mem_Ioo, mem_Ico]
-        constructor
-        · rintro (rfl | ⟨h0, h1⟩)
-          · exact ⟨le_rfl, zero_lt_one⟩
-          · exact ⟨h0.le, h1⟩
-        · rintro ⟨h0, h1⟩
-          rcases h0.eq_or_lt with rfl | hlt
-          · exact Or.inl rfl
-          · exact Or.inr ⟨hlt, h1⟩
-      rw [← nhdsWithin_union, hset]
-      refine le_antisymm ?_ (nhdsWithin_mono 0 Ico_subset_Icc_self)
-      rw [← nhdsWithin_inter_of_mem (nhdsWithin_le_nhds (Iio_mem_nhds zero_lt_one))]
-      exact nhdsWithin_mono 0 fun x hx => ⟨hx.2.1, hx.1⟩
-    rw [hIco, tendsto_sup, nhdsWithin_singleton, tendsto_pure_left]
-    exact ⟨fun s hs => by
-      rw [gaussianTradeOff_zero]
-      exact mem_of_mem_nhds hs, hcongr⟩
+    exact ((tendsto_cdf_atTop (gaussianReal 0 1)).comp
+      (tendsto_atTop_add_const_right _ (-μ) (tendsto_gaussianQuantile_one.comp hsub))).congr'
+      (eventually_nhdsWithin_of_forall fun x hx => (gaussianTradeOff_apply_of_mem_Ioo μ hx).symm)
   rcases hα.2.eq_or_lt with rfl | hα1
-  · rw [ContinuousWithinAt, gaussianTradeOff_one]
+  · rw [continuousWithinAt_Icc_iff_Iic zero_lt_one, ← continuousWithinAt_Iio_iff_Iic,
+      ContinuousWithinAt, gaussianTradeOff_one, ← nhdsWithin_Ioo_eq_nhdsLT zero_lt_one]
     have hsub : Tendsto (fun x : ℝ => 1 - x) (nhdsWithin 1 (Ioo 0 1)) (nhdsWithin 0 (Ioi 0)) := by
       refine tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _ ?_
         (eventually_nhdsWithin_of_forall fun x hx => by
@@ -432,30 +410,9 @@ theorem continuousOn_gaussianTradeOff (μ : ℝ) :
       simpa only [sub_self] using
         (hsub_cont.continuousAt (x := (1 : ℝ))).tendsto.mono_left
           (nhdsWithin_le_nhds (s := Ioo 0 1))
-    have hcongr : Tendsto (gaussianTradeOff μ) (nhdsWithin 1 (Ioo 0 1)) (nhds 0) :=
-      ((tendsto_cdf_atBot (gaussianReal 0 1)).comp
-        (tendsto_atBot_add_const_right _ (-μ) (tendsto_gaussianQuantile_zero.comp hsub))).congr'
-        (eventually_nhdsWithin_of_forall fun x hx => (gaussianTradeOff_apply_of_mem_Ioo μ hx).symm)
-    have hIoc : nhdsWithin (1 : ℝ) (Icc 0 1) = nhdsWithin 1 {1} ⊔ nhdsWithin 1 (Ioo 0 1) := by
-      have hset : ({1} : Set ℝ) ∪ Ioo 0 1 = Ioc 0 1 := by
-        ext x
-        simp only [mem_union, mem_singleton_iff, mem_Ioo, mem_Ioc]
-        constructor
-        · rintro (rfl | ⟨h0, h1⟩)
-          · exact ⟨zero_lt_one, le_rfl⟩
-          · exact ⟨h0, h1.le⟩
-        · rintro ⟨h0, h1⟩
-          rcases h1.eq_or_lt with rfl | hlt
-          · exact Or.inl rfl
-          · exact Or.inr ⟨h0, hlt⟩
-      rw [← nhdsWithin_union, hset]
-      refine le_antisymm ?_ (nhdsWithin_mono 1 Ioc_subset_Icc_self)
-      rw [← nhdsWithin_inter_of_mem (nhdsWithin_le_nhds (Ioi_mem_nhds zero_lt_one))]
-      exact nhdsWithin_mono 1 fun x hx => ⟨hx.1, hx.2.2⟩
-    rw [hIoc, tendsto_sup, nhdsWithin_singleton, tendsto_pure_left]
-    exact ⟨fun s hs => by
-      rw [gaussianTradeOff_one]
-      exact mem_of_mem_nhds hs, hcongr⟩
+    exact ((tendsto_cdf_atBot (gaussianReal 0 1)).comp
+      (tendsto_atBot_add_const_right _ (-μ) (tendsto_gaussianQuantile_zero.comp hsub))).congr'
+      (eventually_nhdsWithin_of_forall fun x hx => (gaussianTradeOff_apply_of_mem_Ioo μ hx).symm)
   · have hq : ContinuousAt (fun x : ℝ => gaussianQuantile (1 - x)) α :=
       (continuousAt_gaussianQuantile ⟨by linarith, by linarith⟩).comp hsub_cont.continuousAt
     have hcomp : ContinuousAt (fun x => Φ (gaussianQuantile (1 - x) - μ)) α :=
@@ -631,21 +588,8 @@ theorem gaussianReal_prod_map_rot {c s : ℝ} (hcs : c ^ 2 + s ^ 2 = 1) (a b : �
     rw [hu, hv] at hinner
     let e : (Fin 2 → ℝ) ≃ᵐ ℝ × ℝ := MeasurableEquiv.finTwoArrow
     have hprod_pi : (Measure.pi fun _ : Fin 2 => gaussianReal 0 1).map e =
-        (gaussianReal 0 1).prod (gaussianReal 0 1) := by
-      have h1 := (measurePreserving_piFinSuccAbove (fun _ : Fin 2 => gaussianReal 0 1) 0).map_eq
-      have h2 : (Measure.pi fun _ : Fin 1 => gaussianReal 0 1).map (fun f => f 0) =
-          gaussianReal 0 1 :=
-        (measurePreserving_eval (fun _ : Fin 1 => gaussianReal 0 1) 0).map_eq
-      have hcomp : (e : (Fin 2 → ℝ) → ℝ × ℝ) =
-          (Prod.map id fun f : Fin 1 → ℝ => f 0) ∘
-            (MeasurableEquiv.piFinSuccAbove (fun _ : Fin 2 => ℝ) 0) := by
-        funext x
-        rfl
-      have hmp : Measurable (Prod.map (id : ℝ → ℝ) fun f : Fin 1 → ℝ => f 0) :=
-        measurable_id.prodMap (measurable_pi_apply 0)
-      rw [hcomp,
-        ← Measure.map_map hmp (MeasurableEquiv.piFinSuccAbove (fun _ : Fin 2 => ℝ) 0).measurable,
-        h1, ← Measure.map_prod_map _ _ measurable_id (measurable_pi_apply 0), Measure.map_id, h2]
+        (gaussianReal 0 1).prod (gaussianReal 0 1) :=
+      (measurePreserving_finTwoArrow (gaussianReal 0 1)).map_eq
     conv_lhs => rw [← hprod_pi]
     rw [Measure.map_map (by fun_prop) e.measurable]
     have hfn : ((fun p : ℝ × ℝ => (c * p.1 + s * p.2, -s * p.1 + c * p.2)) ∘ e) =
@@ -787,14 +731,6 @@ private theorem integral_ite_cdf_lt (m : ℝ) {g : ℝ} (hg : g ∈ Icc (0 : ℝ
     rw [hset, integral_indicator_const _ measurableSet_Ioi, smul_eq_mul, mul_one,
       gaussianReal_real_Ioi, gaussianTradeOff_apply_of_mem_Ioo m ⟨hg0, hg1⟩]
 
-private theorem integrable_unit_bounds {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
-    [IsProbabilityMeasure μ] {φ : Ω → ℝ} (hφm : Measurable φ) (hφ0 : ∀ ω, 0 ≤ φ ω)
-    (hφ1 : ∀ ω, φ ω ≤ 1) : Integrable φ μ :=
-  Integrable.of_bound hφm.aestronglyMeasurable 1 <|
-    Eventually.of_forall fun ω => by
-      rw [Real.norm_of_nonneg (hφ0 ω)]
-      exact hφ1 ω
-
 /-- One-step kernel comparison against a constant Gaussian pair
 ([DongRothSu2022, Lemma C.1 & Lemma C.3, pp. 47–50] specialized to `G_μ`): if every fiber
 `(K x, L x)` has trade-off at least `G_μ`, then `T(P ⊗ₘ K, Q ⊗ₘ L) ≥ T(P × 𝒩(0,1), Q × 𝒩(μ,1))`. -/
@@ -817,9 +753,8 @@ theorem tradeOff_prod_gaussianReal_le_compProd {Ω₁ Ω₂ : Type*} [Measurable
     exact h₁m.ennreal_ofReal.lintegral_kernel_prod_right'.ennreal_toReal
   have hsec_le : ∀ (M : Kernel Ω₁ Ω₂) [IsMarkovKernel M] (x : Ω₁),
       ∫ y, φ₁ (x, y) ∂(M x) ≤ 1 := fun M _ x =>
-    (integral_mono (integrable_unit_bounds (h₁m.comp measurable_prodMk_left)
-      (fun y => h₁0 (x, y)) (fun y => h₁1 (x, y))) (integrable_const 1)
-      fun y => h₁1 (x, y)).trans_eq (by simp)
+    integral_le_one_of_bounds (h₁m.comp measurable_prodMk_left)
+      (fun y => h₁0 (x, y)) (fun y => h₁1 (x, y))
   let g : Ω₁ → ℝ := fun x => ∫ y, φ₁ (x, y) ∂(K x)
   have hg0 : ∀ x, 0 ≤ g x := fun x => integral_nonneg fun y => h₁0 (x, y)
   have hg1 : ∀ x, g x ≤ 1 := hsec_le K
@@ -835,18 +770,22 @@ theorem tradeOff_prod_gaussianReal_le_compProd {Ω₁ Ω₂ : Type*} [Measurable
     dsimp only [φ₂]
     split_ifs <;> norm_num
   have hP₂ : ∫ p, φ₂ p ∂(P.prod (gaussianReal 0 1)) = ∫ p, φ₁ p ∂(P.compProd K) := by
-    rw [integral_prod _ (integrable_unit_bounds h₂m h₂0 h₂1),
-      Measure.integral_compProd (integrable_unit_bounds h₁m h₁0 h₁1)]
+    rw [integral_prod _ (Integrable.of_mem_Icc 0 1 h₂m.aemeasurable
+          (Eventually.of_forall fun p => ⟨h₂0 p, h₂1 p⟩)),
+      Measure.integral_compProd (Integrable.of_mem_Icc 0 1 h₁m.aemeasurable
+          (Eventually.of_forall fun p => ⟨h₁0 p, h₁1 p⟩))]
     refine integral_congr_ae (Eventually.of_forall fun x => ?_)
     dsimp only [φ₂]
     rw [integral_ite_cdf_lt 0 ⟨hg0 x, hg1 x⟩, gaussianTradeOff_zero_left ⟨hg0 x, hg1 x⟩]
     ring
-  have hint₂Q : Integrable φ₂ (Q.prod (gaussianReal μ 1)) := integrable_unit_bounds h₂m h₂0 h₂1
+  have hint₂Q : Integrable φ₂ (Q.prod (gaussianReal μ 1)) :=
+    Integrable.of_mem_Icc 0 1 h₂m.aemeasurable (Eventually.of_forall fun p => ⟨h₂0 p, h₂1 p⟩)
   have hQ₂ : 1 - ∫ p, φ₂ p ∂(Q.prod (gaussianReal μ 1)) ≤ 1 - ∫ p, φ₁ p ∂(Q.compProd L) := by
-    rw [integral_prod _ hint₂Q, Measure.integral_compProd (integrable_unit_bounds h₁m h₁0 h₁1)]
+    rw [integral_prod _ hint₂Q, Measure.integral_compProd (Integrable.of_mem_Icc 0 1
+      h₁m.aemeasurable (Eventually.of_forall fun p => ⟨h₁0 p, h₁1 p⟩))]
     have hintL : Integrable (fun x => ∫ y, φ₁ (x, y) ∂(L x)) Q :=
-      integrable_unit_bounds (hmeas_sec L) (fun x => integral_nonneg fun y => h₁0 (x, y))
-        (hsec_le L)
+      Integrable.of_mem_Icc 0 1 (hmeas_sec L).aemeasurable
+        (Eventually.of_forall fun x => ⟨integral_nonneg fun y => h₁0 (x, y), hsec_le L x⟩)
     have hle : ∫ x, (∫ y, φ₁ (x, y) ∂(L x)) ∂Q ≤ ∫ x, (∫ z, φ₂ (x, z) ∂(gaussianReal μ 1)) ∂Q := by
       refine integral_mono hintL hint₂Q.integral_prod_left fun x => ?_
       dsimp only [φ₂]

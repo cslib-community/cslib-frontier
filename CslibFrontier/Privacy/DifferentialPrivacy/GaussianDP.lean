@@ -516,6 +516,32 @@ end Composition
 
 /-! ### Non-vacuous positive and falsification witnesses -/
 
+private theorem boolCount2_sensitivity :
+    Sensitivity (HammingAdjacent (ι := Fin 2) (X := Bool))
+      (fun x => ∑ i : Fin 2, if x i then (1 : ℝ) else 0) 1 := by
+  intro x y hxy
+  by_cases heq : x = y
+  · subst heq
+    simp
+  · obtain ⟨i, hi⟩ := Function.ne_iff.mp heq
+    have hsub : (∑ j : Fin 2, if x j then (1 : ℝ) else 0) -
+        (∑ j : Fin 2, if y j then (1 : ℝ) else 0) =
+        (if x i then (1 : ℝ) else 0) - (if y i then 1 else 0) := by
+      rw [← Finset.sum_sub_distrib, Finset.sum_eq_single i]
+      · intro j _ hji
+        rw [hxy.eq_of_ne hi hji, sub_self]
+      · intro hmem
+        exact absurd (Finset.mem_univ i) hmem
+    rw [hsub]
+    cases hx : x i <;> cases hy : y i <;> simp [hx, hy] at hi ⊢
+
+private theorem boolCount2_dist_zero_one :
+    |(∑ i : Fin 2, if (![false, false] : Fin 2 → Bool) i then (1 : ℝ) else 0) -
+      (∑ i : Fin 2, if (![true, false] : Fin 2 → Bool) i then (1 : ℝ) else 0)| = 1 := by
+  simp only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one, Bool.false_eq_true,
+    ↓reduceIte, add_zero]
+  norm_num
+
 /-- Non-degenerate positive witness on `Fin 2 → Bool` with `HammingAdjacent`: the counting query
 has sensitivity `1`, `gaussianMechanism q 1` is `1`-GDP with exact tightness on adjacent datasets
 `![false, false]` and `![true, false]`, satisfies exact `(1, gaussianDelta 1 1)`-DP with
@@ -528,35 +554,10 @@ private example :
       0 ≤ gaussianDelta 1 1 ∧ gaussianDelta 1 1 < 1 ∧
       GaussianDP (fun x y => hammingDist x y ≤ 2) (gaussianMechanism q 1) 2 := by
   intro q
-  have hsens : Sensitivity (HammingAdjacent (ι := Fin 2) (X := Bool)) q 1 := by
-    intro x y hxy
-    by_cases heq : x = y
-    · subst heq
-      simp
-    · have hne : ∃ i : Fin 2, x i ≠ y i := Function.ne_iff.mp heq
-      obtain ⟨i, hi⟩ := hne
-      have hsub : q x - q y = (if x i then (1 : ℝ) else 0) - (if y i then 1 else 0) := by
-        simp only [q, ← Finset.sum_sub_distrib]
-        rw [Finset.sum_eq_single i]
-        · intro j _ hji
-          rw [hxy.eq_of_ne hi hji, sub_self]
-        · intro hmem
-          exact absurd (Finset.mem_univ i) hmem
-      rw [hsub]
-      cases hx : x i <;> cases hy : y i <;> simp [hx, hy] at hi ⊢
   have hgdp : GaussianDP (HammingAdjacent (ι := Fin 2) (X := Bool)) (gaussianMechanism q 1) 1 := by
-    have h := gaussianDP_gaussianMechanism hsens one_pos
+    have h := gaussianDP_gaussianMechanism boolCount2_sensitivity one_pos
     simpa only [div_one] using h
-  have hdist : |q ![false, false] - q ![true, false]| = 1 := by
-    have h0 : q ![false, false] = 0 := by
-      simp only [q, Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one, Bool.false_eq_true,
-        ↓reduceIte, add_zero]
-    have h1 : q ![true, false] = 1 := by
-      simp only [q, Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one, ↓reduceIte,
-        Bool.false_eq_true, add_zero]
-    rw [h0, h1]
-    norm_num
-  have htight := tradeOff_gaussianMechanism_eq_of_dist_eq (q := q) one_pos hdist
+  have htight := tradeOff_gaussianMechanism_eq_of_dist_eq (q := q) one_pos boolCount2_dist_zero_one
     (α := 1 / 2) (by norm_num)
   rw [div_one] at htight
   have h0 : ∀ ⦃x y : Fin 2 → Bool⦄, hammingDist x y = 0 → x = y := fun _ _ h =>
@@ -580,17 +581,8 @@ private example :
   have hmem : (1 / 2 : ℝ) ∈ Icc (0 : ℝ) 1 := by norm_num
   have hioo : (1 / 2 : ℝ) ∈ Ioo (0 : ℝ) 1 := by norm_num
   have hle := hbad hadj (1 / 2) hmem
-  have hdist : |q ![false, false] - q ![true, false]| = 1 := by
-    have h0 : q ![false, false] = 0 := by
-      simp only [q, Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one, Bool.false_eq_true,
-        ↓reduceIte, add_zero]
-    have h1 : q ![true, false] = 1 := by
-      simp only [q, Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one, ↓reduceIte,
-        Bool.false_eq_true, add_zero]
-    rw [h0, h1]
-    norm_num
-  rw [tradeOff_gaussianMechanism_eq_of_dist_eq (q := q) one_pos hdist hmem, div_one,
-    gaussianTradeOff_apply_of_mem_Ioo 1 hioo,
+  rw [tradeOff_gaussianMechanism_eq_of_dist_eq (q := q) one_pos boolCount2_dist_zero_one hmem,
+    div_one, gaussianTradeOff_apply_of_mem_Ioo 1 hioo,
     gaussianTradeOff_apply_of_mem_Ioo (1 / 2) hioo] at hle
   have hlt : cdf (gaussianReal 0 1) (gaussianQuantile (1 - 1 / 2) - 1) <
       cdf (gaussianReal 0 1) (gaussianQuantile (1 - 1 / 2) - 1 / 2) :=
@@ -613,27 +605,12 @@ private example :
         | _ + 2 => Kernel.const _ (Measure.dirac (q x))
     GaussianDP (HammingAdjacent (ι := Fin 2) (X := Bool)) (adaptiveCompose K 2) 5 := by
   intro q K
-  have hsens : Sensitivity (HammingAdjacent (ι := Fin 2) (X := Bool)) q 1 := by
-    intro x y hxy
-    by_cases heq : x = y
-    · subst heq
-      simp
-    · obtain ⟨i, hi⟩ := Function.ne_iff.mp heq
-      have hsub : q x - q y = (if x i then (1 : ℝ) else 0) - (if y i then 1 else 0) := by
-        simp only [q, ← Finset.sum_sub_distrib]
-        rw [Finset.sum_eq_single i]
-        · intro j _ hji
-          rw [hxy.eq_of_ne hi hji, sub_self]
-        · intro hmem
-          exact absurd (Finset.mem_univ i) hmem
-      rw [hsub]
-      cases hx : x i <;> cases hy : y i <;> simp [hx, hy] at hi ⊢
   have hsens_neg : Sensitivity (HammingAdjacent (ι := Fin 2) (X := Bool)) (fun d => -q d) 1 := by
     intro x y hxy
     have : |-q x - -q y| = |q x - q y| := by
       rw [show -q x - -q y = -(q x - q y) by ring, abs_neg]
     rw [this]
-    exact hsens hxy
+    exact boolCount2_sensitivity hxy
   have : ∀ k x, IsMarkovKernel (K k x) := fun k x => by
     match k with
     | 0 => exact inferInstanceAs (IsMarkovKernel (Kernel.const _ _))
@@ -646,13 +623,13 @@ private example :
     match k with
     | 0 =>
       simpa only [K, μ, Kernel.const_apply, ↓reduceIte, one_div_div, div_one] using
-        gaussianDP_gaussianMechanism hsens (by norm_num : (0 : ℝ) < 1 / 3)
+        gaussianDP_gaussianMechanism boolCount2_sensitivity (by norm_num : (0 : ℝ) < 1 / 3)
     | 1 =>
       change GaussianDP _ (fun x => if (0 : ℝ) < t.2 then gaussianMechanism q (1 / 4) x
         else gaussianMechanism (fun d => -q d) (1 / 4) x) 4
       split_ifs
       · simpa only [one_div_div, div_one] using
-          gaussianDP_gaussianMechanism hsens (by norm_num : (0 : ℝ) < 1 / 4)
+          gaussianDP_gaussianMechanism boolCount2_sensitivity (by norm_num : (0 : ℝ) < 1 / 4)
       · simpa only [one_div_div, div_one] using
           gaussianDP_gaussianMechanism hsens_neg (by norm_num : (0 : ℝ) < 1 / 4)
     | _ + 2 => omega

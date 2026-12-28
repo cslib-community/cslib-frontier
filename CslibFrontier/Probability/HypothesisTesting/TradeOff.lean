@@ -49,8 +49,10 @@ share one interface:
 ## Main definitions
 
 * `Cslib.Probability.tradeOff`: optimal type II error at type I level `α`.
-* `Cslib.Probability.IsTradeOffFunction`: convex, continuous, antitone `f : [0, 1] → [0, 1]` with
-  `f α ≤ 1 - α` ([DongRothSu2022, Proposition 2.2, p. 6]).
+* `Cslib.Probability.IsTradeOffFunction`: takes the Proposition 2.2 characterization (convex,
+  continuous, antitone `f : [0, 1] → [0, 1]` with `f α ≤ 1 - α`, [DongRothSu2022, p. 6]) as its
+  definition (continuity at `0` of general `tradeOff P Q` and the `[0, 1]` realization construction
+  are not formalized).
 * `Cslib.Probability.tradeOffInv`: left-continuous inverse `f⁻¹(α) = inf {t ∈ [0, 1] | f t ≤ α}`
   ([DongRothSu2022, eq. (4), p. 7]).
 * `Cslib.Probability.IsSymmetricTradeOff`: symmetric trade-off function (`f⁻¹ = f` on `[0, 1]`).
@@ -86,12 +88,11 @@ with type I error `∫ φ ∂P ≤ α` ([DongRothSu2022, Definition 2.1, p. 6]).
 private theorem integrable_of_bounds {μ : Measure Ω} [IsProbabilityMeasure μ] {φ : Ω → ℝ}
     (hφm : Measurable φ) (hφ0 : ∀ ω, 0 ≤ φ ω) (hφ1 : ∀ ω, φ ω ≤ 1) :
     Integrable φ μ :=
-  Integrable.of_bound hφm.aestronglyMeasurable 1 <|
-    Filter.Eventually.of_forall fun ω => by
-      rw [Real.norm_of_nonneg (hφ0 ω)]
-      exact hφ1 ω
+  Integrable.of_mem_Icc 0 1 hφm.aemeasurable (Filter.Eventually.of_forall fun ω => ⟨hφ0 ω, hφ1 ω⟩)
 
-private theorem integral_le_one_of_bounds {μ : Measure Ω} [IsProbabilityMeasure μ] {φ : Ω → ℝ}
+/-- A measurable randomized test `φ : Ω → [0, 1]` has expectation at most `1` under any
+probability measure. -/
+theorem integral_le_one_of_bounds {μ : Measure Ω} [IsProbabilityMeasure μ] {φ : Ω → ℝ}
     (hφm : Measurable φ) (hφ0 : ∀ ω, 0 ≤ φ ω) (hφ1 : ∀ ω, φ ω ≤ 1) :
     ∫ ω, φ ω ∂μ ≤ 1 := by
   calc ∫ ω, φ ω ∂μ ≤ ∫ _ω, (1 : ℝ) ∂μ :=
@@ -366,7 +367,10 @@ theorem tradeOff_prod_self_right (P Q : Measure Ω) [IsProbabilityMeasure Q]
 /-- **Neyman–Pearson sufficiency** (sufficiency direction of [DongRothSu2022, Theorem A.1, p. 33]):
 if `P` and `Q` have densities `p` and `q` with respect to a common measure `ν` and a measurable
 test `ψ : Ω → [0, 1]` rejects whenever `q > c · p` and accepts whenever `q < c · p` for some
-`c ≥ 0`, then `ψ` attains the trade-off function at its type I error `∫ ψ ∂P`. -/
+finite `c ≥ 0`, then `ψ` attains the trade-off function at its type I error `∫ ψ ∂P`.
+Note that the manuscript's statement of Theorem A.1 on p. 33 has `p` and `q` swapped (`p > h · q`);
+this theorem uses the standard orientation for `H₀ : P` versus `H₁ : Q` and formalizes only the
+sufficiency direction for finite thresholds `c ≥ 0`. -/
 theorem tradeOff_eq_of_neymanPearson {ν : Measure Ω} {P Q : Measure Ω}
     [IsProbabilityMeasure P] [IsProbabilityMeasure Q]
     {p q : Ω → ℝ} (hpm : Measurable p) (hqm : Measurable q)
@@ -442,9 +446,12 @@ end Basic
 
 section Abstract
 
-/-- A function `f : ℝ → ℝ` is a **trade-off function** on `[0, 1]` if it is convex, continuous,
-non-increasing, nonnegative, and satisfies `f α ≤ 1 - α` on `[0, 1]`
-([DongRothSu2022, Proposition 2.2, p. 6]). -/
+/-- Abstract trade-off function predicate taking the characterization of
+[DongRothSu2022, Proposition 2.2, p. 6] as its definition: `f : ℝ → ℝ` is convex, continuous,
+non-increasing, nonnegative, and satisfies `f α ≤ 1 - α` on `[0, 1]`.
+Unlike the paper's realizability definition ("equals `T(P, Q)` for some `P, Q`"), general
+`tradeOff P Q` is not shown to satisfy `IsTradeOffFunction` here (continuity at `0` of general
+`tradeOff P Q` and the `[0, 1]` realization construction of Proposition 2.2 are not formalized). -/
 @[expose] def IsTradeOffFunction (f : ℝ → ℝ) : Prop :=
   ConvexOn ℝ (Icc (0 : ℝ) 1) f ∧ ContinuousOn f (Icc (0 : ℝ) 1) ∧
     AntitoneOn f (Icc (0 : ℝ) 1) ∧ ∀ α ∈ Icc (0 : ℝ) 1, 0 ≤ f α ∧ f α ≤ 1 - α
@@ -458,16 +465,6 @@ theorem IsTradeOffFunction.apply_one {f : ℝ → ℝ} (hf : IsTradeOffFunction 
 theorem IsTradeOffFunction.mapsTo_Icc {f : ℝ → ℝ} (hf : IsTradeOffFunction f) :
     MapsTo f (Icc (0 : ℝ) 1) (Icc (0 : ℝ) 1) := fun α hα =>
   ⟨(hf.2.2.2 α hα).1, (hf.2.2.2 α hα).2.trans (by linarith [hα.1])⟩
-
-/-- The pointwise maximum of two trade-off functions is a trade-off function
-([DongRothSu2022, §2.1, p. 6]). -/
-theorem IsTradeOffFunction.max {f g : ℝ → ℝ} (hf : IsTradeOffFunction f)
-    (hg : IsTradeOffFunction g) : IsTradeOffFunction (fun α => max (f α) (g α)) := by
-  refine ⟨hf.1.sup hg.1, hf.2.1.sup hg.2.1, ?_, fun α hα => ?_⟩
-  · intro x hx y hy hxy
-    exact max_le_max (hf.2.2.1 hx hy hxy) (hg.2.2.1 hx hy hxy)
-  · exact ⟨le_max_of_le_left (hf.2.2.2 α hα).1,
-      max_le (hf.2.2.2 α hα).2 (hg.2.2.2 α hα).2⟩
 
 /-- The **left-continuous inverse** of a trade-off function `f` ([DongRothSu2022, eq. (4), p. 7]):
 `f⁻¹(α) = inf {t ∈ [0, 1] | f t ≤ α}`. -/
@@ -491,16 +488,6 @@ theorem tradeOffInv_le_iff {f : ℝ → ℝ} (hf : IsTradeOffFunction f) {α t :
     exact (hf.2.2.1 hmem.1 ht hle).trans hmem.2
   · intro hft
     exact csInf_le hbdd ⟨ht, hft⟩
-
-/-- `tradeOffInv` is monotone in `f`: if `f ≤ g` on `[0, 1]`, then `f⁻¹ ≤ g⁻¹` on `[0, 1]`
-([DongRothSu2022, Proof of Proposition 2.4, p. 35]). -/
-theorem tradeOffInv_mono {f g : ℝ → ℝ} (hg : IsTradeOffFunction g)
-    (hfg : ∀ α ∈ Icc (0 : ℝ) 1, f α ≤ g α) {α : ℝ} (hα : α ∈ Icc (0 : ℝ) 1) :
-    tradeOffInv f α ≤ tradeOffInv g α := by
-  have hne : {u ∈ Icc (0 : ℝ) 1 | g u ≤ α}.Nonempty :=
-    ⟨1, ⟨zero_le_one, le_rfl⟩, hg.apply_one.symm ▸ hα.1⟩
-  have hbdd : BddBelow {u ∈ Icc (0 : ℝ) 1 | f u ≤ α} := ⟨0, fun u hu => hu.1.1⟩
-  exact le_csInf hne fun t ht => csInf_le hbdd ⟨ht.1, (hfg t ht.1).trans ht.2⟩
 
 /-- A trade-off function `f` is **symmetric** if `f⁻¹ = f` on `[0, 1]`
 ([DongRothSu2022, §2.1, p. 7]). -/
