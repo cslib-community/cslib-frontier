@@ -7,7 +7,7 @@ Authors: Win Wang
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.PRAM.TableStage
+import CslibFrontier.Computability.PRAM.TableDoubling
 
 /-!
 # Tables in shared memory: stages of fills
@@ -18,6 +18,9 @@ back, and `Cslib.PRAM.Tables.stages_spec` gives the memory afterwards. The terms
 every constructor. Two boundaries of `TableTerm.Safe` are checked: an unsafe arm that is
 not selected, and an equality test on words of no bits.
 
+The last example runs `R` rounds of pointer doubling with the minimum: every entry then
+holds the least value among the `2 ^ R` entries its pointers reach.
+
 This is a client of the table stages until a library module uses them.
 -/
 
@@ -25,7 +28,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.PRAM.Tables
 
-open Cslib.PRAM Cslib.WordRAM
+open Cslib.PRAM Cslib.WordRAM Cslib.FunctionalGraph
 
 /-- Table `a` in words `2 * a` and `2 * a + 1`. -/
 def threeTables : Tables (fun _ : Fin 3 => 2) 6 where
@@ -90,5 +93,21 @@ example {w : ℕ} {ρ : Fin 3 → ℕ → ℕ} :
 example {ρ : Fin 3 → ℕ → ℕ} :
     ¬(TableTerm.eq (.lit 0) (.lit 0)).Safe (fun _ : Fin 3 => 2) 0 ρ :=
   fun h => Nat.lt_irrefl 1 h.2.2
+
+-- Doubling the values of table 0 along the pointers of table 1.
+example {w P : ℕ} {memory : Memory 6 w} (width : 6 ≤ 2 ^ w) (lanes : 4 ≤ P)
+    {ρ : Fin 3 → ℕ → ℕ} (holds : threeTables.Holds ρ memory) (hρ : ∀ x < 2, ρ 1 x < 2)
+    (R : ℕ) (rule : WriteRule) :
+    ∃ out, (threeTables.stages (List.replicate R (doubleStage _ TableTerm.min 0 1)) :
+        Program P).run rule memory = some out ∧
+      ∀ x : Fin 2, IsLeast ((fun k => ρ 0 ((ρ 1)^[k] x)) '' Set.Iio (2 ^ R))
+        (out.memory (threeTables.block 0 |>.cell x)).val := by
+  have hne : (0 : Fin 3) ≠ 1 := by decide
+  obtain ⟨out, run, -, -, final⟩ := threeTables.stages_spec (P := P) _ lanes width holds
+    (stagesSafe_doubleStage_min (N := 2) hne rfl rfl le_rfl
+      (le_trans (by decide) width) le_rfl le_rfl hρ R) rule
+  refine ⟨out, run, fun x => ?_⟩
+  rw [final 0 x, stagesView_doubleStage TableTerm.den_min hne le_rfl le_rfl hρ R x.isLt]
+  exact Doubling.isLeast_window_min _ _ R _
 
 end CslibFrontierTests.PRAM.Tables

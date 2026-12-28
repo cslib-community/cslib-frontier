@@ -191,6 +191,23 @@ structure StageSafe (w L steps registers : ℕ) (ρ : ι → ℕ → ℕ) (fs : 
   | fs :: l => StageSafe w L steps registers ρ fs ∧
       StagesSafe w L steps registers (stageView ρ fs) l
 
+/-- The view after two sequences of stages run one after the other. -/
+theorem stagesView_append (ρ : ι → ℕ → ℕ) (l₁ l₂ : List (List (Fill len))) :
+    stagesView ρ (l₁ ++ l₂) = stagesView (stagesView ρ l₁) l₂ := by
+  induction l₁ generalizing ρ with
+  | nil => rfl
+  | cons fs l ih => exact ih _
+
+/-- Two sequences of stages can be run one after the other when the first can be run and
+the second can be run in the view the first leaves. -/
+theorem stagesSafe_append {L steps registers : ℕ} {ρ : ι → ℕ → ℕ}
+    {l₁ l₂ : List (List (Fill len))} :
+    StagesSafe w L steps registers ρ (l₁ ++ l₂) ↔ StagesSafe w L steps registers ρ l₁ ∧
+      StagesSafe w L steps registers (stagesView ρ l₁) l₂ := by
+  induction l₁ generalizing ρ with
+  | nil => exact ⟨fun h => ⟨trivial, h⟩, fun h => h.2⟩
+  | cons fs l ih => exact (and_congr_right fun _ => ih).trans and_assoc.symm
+
 namespace Tables
 
 variable {T : Tables len M}
