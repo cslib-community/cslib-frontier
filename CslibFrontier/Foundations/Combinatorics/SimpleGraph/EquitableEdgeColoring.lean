@@ -24,6 +24,12 @@ every color, and each block contains each color at most once.
 The formulation uses edge IDs to allow parallel edges. De Werra studied equitable edge
 colorings, in which the incident counts of any two colors at a vertex differ by at most one.
 
+To test a proposed palette of `k` colors for a bipartite `f`-coloring without computing a
+coloring, take `f` as the per-color vertex capacity on each side and check that every degree
+is at most `k` times its capacity. For positive capacities, this is equivalent to checking
+that every ceiling of degree divided by capacity is at most `k`. The degree bounds also
+handle zero capacities, which are feasible only at isolated vertices.
+
 ## Main results
 
 * `Cslib.Combinatorics.exists_equitable_bipartite_indexed_edgeColoring`: all per-color endpoint
@@ -35,6 +41,8 @@ colorings, in which the incident counts of any two colors at a vertex differ by 
 
 * [DeWerra1971], abstract on p. 3, gives background on equitable edge coloring.
 * [Konig1916] gives background on bipartite edge coloring.
+* [ZhouNishizeki1999], §2, p. 272, defines `f`-coloring and records the known bipartite
+  optimum for positive capacities. The capacity criterion here is an independent formulation.
 -/
 
 assert_not_exists Real
@@ -175,9 +183,15 @@ private theorem endpoint_degree_le_mul_of_color_capacity {ι A : Type*} [Decidab
       exact sum_le_sum fun c hc => by simpa only [filter_filter] using hcap v c (mem_range.mp hc)
     _ = k * cap v := by simp
 
-/-- A partition of the edge IDs into `k` color classes, each respecting both vertex capacity
-functions, exists exactly when the degree at each vertex is at most `k` times its capacity.
-A palette of size zero is possible precisely when the edge set is empty. -/
+/-- An assignment of the edge IDs to a palette of `k` colors, allowing unused colors and
+respecting both vertex capacity functions in each color, exists exactly when every vertex
+degree is at most `k` times its capacity.
+
+For positive capacities, test a proposed palette for bipartite `f`-coloring without computing
+the coloring by checking that the ceiling of degree divided by capacity at every vertex is
+at most `k`. See [ZhouNishizeki1999], §2, p. 272, for background on the known bipartite optimum.
+The degree bounds permit zero capacity only at isolated vertices. A palette of size zero is
+feasible precisely when the edge set is empty. -/
 theorem bipartite_indexed_edgeColoring_capacity_iff {ι A B : Type*}
     [DecidableEq A] [DecidableEq B] (E : Finset ι) (left : ι → A) (right : ι → B)
     (k : ℕ) (leftCap : A → ℕ) (rightCap : B → ℕ) :
