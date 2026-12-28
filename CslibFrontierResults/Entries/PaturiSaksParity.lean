@@ -54,11 +54,17 @@ register_result "paturi-saks-golden-ratio-parity" where
     ≤ 58 * m ^ (1 + 1 / (F_{D+1} - 1)), and size ≤ 4 * m + 1; for all D ≥ 1 and m : ℕ with \
     m ≤ 2 ^ (F_{D+1} - 1), WeightedThreshold.exists_linear_wire_parity_circuit yields \
     totalFanIn ≤ 116 * m, wireCount ≤ 116 * m, and size ≤ 4 * m + 1. \
-    Model conventions relative to Paturi-Saks Theorem 1: holds for all D ≥ 2 (and down to D ≥ 0 / \
-    D ≥ 1 on the linear-wire specializations) without requiring a D = O(log log m) upper cutoff; \
-    uses unweighted gates with Layer-0 negations or ±1 per-slot weights with integer thresholds \
-    under ≥ threshold (note that duplicated parallel wire slots merge to aggregated \
-    lineWeight = 2 in wireCount) rather than O(log m)-bit integer weights under strict > 0 with \
-    a constant-1 source. \
-    Matching superlinear wire lower bounds are due to Impagliazzo, Paturi, and Saks \
-    (ImpagliazzoPaturiSaks1997)."
+    Model conventions relative to Paturi-Saks Theorem 1: certifies general bounded-depth threshold \
+    DAGs (where a higher-level gate may consume original input wires directly alongside \
+    intermediate wires, e.g., at m = 2, D = 2 via BlockBundle.linPos1 / BlockBundle.topLines), \
+    whereas Paturi-Saks's layered presentation assumes adjacent-level edges (leaving an explicit \
+    layered-only wire bound separate); holds for all D ≥ 2 (and down to D ≥ 0 / D ≥ 1 on the \
+    linear-wire specializations) without requiring a D = O(log log m) upper cutoff; uses \
+    unweighted gates with Layer-0 negations or ±1 per-slot weights with integer thresholds under \
+    ≥ threshold (note that duplicated parallel wire slots merge to aggregated lineWeight = 2 in \
+    wireCount) rather than O(log m)-bit integer weights under strict > 0 with a constant-1 source. \
+    For lower-bound comparison, Impagliazzo, Paturi, and Saks (ImpagliazzoPaturiSaks1997, Section \
+    1, p. 694; Corollaries 2 and 4) match the O(log log m) depth threshold for linear wire count \
+    while using a different exponential base in the superlinear wire-count exponent \
+    (1 + 1 / (F_{D+1} - 1) with Fibonacci base φ = Real.goldenRatio here, versus lower-bound \
+    bases 3 and 1 + √2 in ImpagliazzoPaturiSaks1997)."

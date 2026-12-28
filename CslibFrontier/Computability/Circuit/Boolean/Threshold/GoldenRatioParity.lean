@@ -38,8 +38,11 @@ at threshold depth `D ≥ 2`, where `F_k = Nat.fib k` is the `k`-th Fibonacci nu
 (`1 / (F_{D+1} - 1) ≤ 4 * φ ^ (-D)` with `φ = Real.goldenRatio`). Whenever
 `m ≤ 2 ^ (F_{D+1} - 1)` (attained at `D = O(log log m)`), the wire bound specializes to `O(m)`
 wires and `O(m)` gates simultaneously ([PaturiSaks1994], Remark, p. 261).
-The matching superlinear wire lower bound `n ^ (1 + c * θ ^ (-d))` for bounded-depth threshold
-circuits computing parity is proved by Impagliazzo, Paturi, and Saks ([ImpagliazzoPaturiSaks1997]);
+The superlinear wire lower bound `n ^ (1 + c * θ ^ (-d))` of Impagliazzo, Paturi, and Saks
+([ImpagliazzoPaturiSaks1997], Section 1, p. 694; Corollaries 2 and 4) matches the `O(log log m)`
+depth threshold for linear wire count, while using a different exponential base in the superlinear
+wire-count exponent (`1 + 1 / (F_{D+1} - 1)` with Fibonacci base `φ = Real.goldenRatio` here,
+versus the lower-bound bases `3` and `1 + √2` in [ImpagliazzoPaturiSaks1997]);
 the companion Fibonacci schedule linear program achieving the same excess exponent
 `1 / (F_{D+1} - 1)` is analyzed in
 `CslibFrontier/Computability/Circuit/Boolean/Threshold/ToeplitzScheduleLP.lean`.
@@ -48,7 +51,7 @@ the companion Fibonacci schedule linear program achieving the same excess expone
 
 For every `D ≥ 2` and `m ≥ 1`, we build a single shared **zero-internal-`NOT`** positive-threshold
 network on `2 * m` dual-rail input wires `(x, !x)` (`AltFormula.literals x`) via bottom-up
-layered block grouping in at most `D - 1` stages:
+staged block grouping in at most `D - 1` stages (producing a general bounded-depth threshold DAG):
 
 * Stage `0` exposes the `m` individual dual-rail input bits `(x_i, !x_i)` at depth `0`.
 * Given `R` blocks at stage `k` (each carrying a depth-`≤ k` dual linear representation and a
@@ -76,6 +79,12 @@ Section 2, Theorem 1, p. 399), which states that for `d ≥ 2` and `d = O(log lo
 depth-`d` threshold circuit with `O(n ^ (1 + c / φ ^ d))` edges, `O(n)` nodes, and `O(log n)`-bit
 integer weights computing parity (giving `O(n)` edges and `O(n)` nodes at `d = O(log log n)`):
 
+* **Bounded-depth DAG vs. adjacent-level layering:** this formalization certifies general
+  bounded-depth threshold DAGs (`Circuit`), where a higher-level gate may consume original input
+  wires directly alongside intermediate gate wires (for example, at `m = 2, D = 2`, the top gate
+  reads original inputs together with a level-1 gate wire via `BlockBundle.linPos1` and
+  `BlockBundle.topLines`). Both [PaturiSaks1994] and [PaturiSaks1990] assume adjacent-level edges
+  in their layered presentation, leaving an explicit layered-only wire bound separate.
 * **Depth and input range:** both `exists_goldenRatio_parity_circuit` theorems hold for all `D ≥ 2`
   (and `m ≥ 1` for unweighted `Threshold`, or all `m : ℕ` for `WeightedThreshold`), without a
   `D = O(log log m)` upper cutoff. The linear-wire specializations hold for all `D : ℕ` with
@@ -128,7 +137,8 @@ integer weights computing parity (giving `O(n)` edges and `O(n)` nodes at `d = O
 * [R. Paturi, M. E. Saks, *On Threshold Circuits for Parity*, Section 2, Theorem 1,
   p. 399][PaturiSaks1990]
 * [R. Impagliazzo, R. Paturi, M. E. Saks, *Size--Depth Tradeoffs for Threshold
-  Circuits*][ImpagliazzoPaturiSaks1997] (matching lower bound context)
+  Circuits*][ImpagliazzoPaturiSaks1997] (lower-bound comparison: matches the `O(log log m)`
+  linear-wire depth threshold with a different superlinear exponent base)
 -/
 
 public section
@@ -1444,11 +1454,15 @@ p. 399): for every `D ≥ 2` and `m ≥ 1`, there is a `Threshold.signature` cir
 `D + 1`, total incoming wire count (`Circuit.totalFanIn`) at most
 `59 * m ^ (1 + 1 / (F_{D+1} - 1))`, and gate count at most `5 * m`.
 
-Compared with Paturi-Saks Theorem 1, this formalization holds for all `D ≥ 2` (without a
-`D = O(log log m)` cutoff), uses unweighted positive threshold gates with Layer-0 negations
-(instead of `O(log m)`-bit integer weights), gives exact Fibonacci excess `1 / (F_{D+1} - 1)`
-(bounded by `4 * Real.goldenRatio ^ (-D)` in `inv_fib_sub_one_le_goldenRatio_pow`) with constant
-prefactor `59` independent of `D`, and certifies linear gate count `C.size ≤ 5 * m`. -/
+Compared with Paturi-Saks Theorem 1, this formalization certifies general bounded-depth threshold
+DAGs (where higher-level gates may consume original input wires directly alongside intermediate
+wires, e.g., at `m = 2, D = 2` via `BlockBundle.linPos1` and `BlockBundle.topLines`, whereas
+Paturi-Saks's layered presentation assumes adjacent-level edges, leaving an explicit layered-only
+wire bound separate), holds for all `D ≥ 2` (without a `D = O(log log m)` cutoff), uses unweighted
+positive threshold gates with Layer-0 negations (instead of `O(log m)`-bit integer weights), gives
+exact Fibonacci excess `1 / (F_{D+1} - 1)` (bounded by `4 * Real.goldenRatio ^ (-D)` in
+`inv_fib_sub_one_le_goldenRatio_pow`) with constant prefactor `59` independent of `D`, and
+certifies linear gate count `C.size ≤ 5 * m`. -/
 theorem exists_goldenRatio_parity_circuit {D m : ℕ} (hD : 2 ≤ D) (hm : 1 ≤ m) :
     ∃ C : Circuit signature m 1,
       C.Computes interpretation (single (parity m)) ∧
@@ -1484,7 +1498,8 @@ theorem exists_goldenRatio_parity_circuit {D m : ℕ} (hD : 2 ≤ D) (hm : 1 ≤
 Theorem 1, p. 399): for every `D : ℕ` and `m ≥ 1` with `m ≤ 2 ^ (F_{D+1} - 1)` (attained at
 `D = O(log log m)` by `le_two_pow_fib_sub_one_log_log`), there is a `Threshold.signature` circuit
 computing `parity m` with threshold depth at most `D`, unweighted depth at most `D + 1`,
-`totalFanIn ≤ 118 * m`, and `size ≤ 5 * m`. -/
+`totalFanIn ≤ 118 * m`, and `size ≤ 5 * m`. This holds in the general bounded-depth threshold DAG
+model (leaving an explicit adjacent-level layered wire bound separate). -/
 theorem exists_linear_wire_parity_circuit {D m : ℕ} (hm : 1 ≤ m)
     (hlog : m ≤ 2 ^ (Nat.fib (D + 1) - 1)) :
     ∃ C : Circuit signature m 1,
@@ -1689,11 +1704,15 @@ p. 399): for every `D ≥ 2` and `m : ℕ`, there is a `WeightedThreshold.signat
 at most `58 * m ^ (1 + 1 / (F_{D+1} - 1))`, gate count at most `4 * m + 1`, syntactic per-slot
 weights in `{-1, 1}`, and integer thresholds `t` with `|t| ≤ arity + 1`.
 
-Compared with Paturi-Saks Theorem 1, this formalization holds for all `D ≥ 2` and `m : ℕ` (without
-a `D = O(log log m)` cutoff), uses `±1` per-slot weights and integer thresholds under the
-`≥ threshold` convention (parallel wires on duplicated `nbWire`/`bWire` slots merge to aggregated
-`lineWeight = 2` in `wireCount`, instead of `O(log m)`-bit integer weights under strict `> 0`),
-gives exact Fibonacci excess `1 / (F_{D+1} - 1)` (bounded by `4 * Real.goldenRatio ^ (-D)` in
+Compared with Paturi-Saks Theorem 1, this formalization certifies general bounded-depth threshold
+DAGs (where higher-level gates may consume original input wires directly alongside intermediate
+wires, e.g., at `m = 2, D = 2` via `BlockBundle.linPos1` and `BlockBundle.topLines`, whereas
+Paturi-Saks's layered presentation assumes adjacent-level edges, leaving an explicit layered-only
+wire bound separate), holds for all `D ≥ 2` and `m : ℕ` (without a `D = O(log log m)` cutoff),
+uses `±1` per-slot weights and integer thresholds under the `≥ threshold` convention (parallel
+wires on duplicated `nbWire`/`bWire` slots merge to aggregated `lineWeight = 2` in `wireCount`,
+instead of `O(log m)`-bit integer weights under strict `> 0`), gives exact Fibonacci excess
+`1 / (F_{D+1} - 1)` (bounded by `4 * Real.goldenRatio ^ (-D)` in
 `inv_fib_sub_one_le_goldenRatio_pow`) with constant prefactor `58` independent of `D`, and
 certifies linear gate count `C.size ≤ 4 * m + 1`. -/
 theorem exists_goldenRatio_parity_circuit {D m : ℕ} (hD : 2 ≤ D) :
@@ -1754,7 +1773,9 @@ theorem exists_goldenRatio_parity_circuit {D m : ℕ} (hD : 2 ≤ D) :
 Theorem 1, p. 399): whenever `D ≥ 1` and `m ≤ 2 ^ (F_{D+1} - 1)` (attained at `D = O(log log m)`
 by `le_two_pow_fib_sub_one_log_log`), there is a `WeightedThreshold.signature` circuit computing
 `parity m` with exact depth at most `D`, `totalFanIn ≤ 116 * m`, `wireCount ≤ 116 * m`,
-`size ≤ 4 * m + 1`, `±1` per-slot weights, and integer thresholds bounded by `arity + 1`. -/
+`size ≤ 4 * m + 1`, `±1` per-slot weights, and integer thresholds bounded by `arity + 1`. This
+holds in the general bounded-depth threshold DAG model (leaving an explicit adjacent-level layered
+wire bound separate). -/
 theorem exists_linear_wire_parity_circuit {D m : ℕ} (hD : 1 ≤ D)
     (hlog : m ≤ 2 ^ (Nat.fib (D + 1) - 1)) :
     ∃ C : Circuit signature m 1,
