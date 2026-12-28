@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.LinearAlgebra.DescriptorCertificate
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Linear systems whose matrix moves by rank-one terms: an enclosure of the solutions
@@ -386,10 +386,7 @@ theorem sound {r h : List ℚ} {lo hi : ℚ} (hc : c.check n m B r h lo hi = tru
     rw [cast_rowDot_take, realOfList_columns]
     simp only [realOfList, ofList_apply]
   rw [hs, realOfRows_mulVec, ← cast_rowDot_take, abs_le] at hb
-  have hlo' := (Rat.cast_le (K := ℝ)).2 hlo
-  have hhi' := (Rat.cast_le (K := ℝ)).2 hhi
-  push_cast at hlo' hhi'
-  constructor <;> linarith [hb.1, hb.2]
+  constructor <;> cast_linarith only [hlo, hhi, hb.1, hb.2]
 
 end RankOneCert
 
