@@ -13,6 +13,7 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Matrix.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Abel
+import Mathlib.Data.ZMod.Defs
 
 /-!
 # The quasi-inverse of a matrix over a semiring
@@ -333,5 +334,23 @@ theorem jacobiIter_succ_eq_of_ge {A : Matrix V V S} {K : ℕ}
     partialStar_eq_of_succ_eq h (Nat.le_succ_of_le ht), and_self]
 
 end Jacobi
+
+/-! ### A witness
+
+Theorem 3 applies to a nonzero matrix: over `ZMod 4` every entry of the all-`2` matrix is `2`,
+and a product of two entries is `4 = 0`, so its quasi-inverse is `I + A`. -/
+
+private example :
+    (Matrix.of fun _ _ => (2 : ZMod 4) : Matrix (Fin 2) (Fin 2) (ZMod 4)) ≠ 0 ∧
+      ∀ k, 1 ≤ k → partialStar (Matrix.of fun _ _ => (2 : ZMod 4) : Matrix (Fin 2) (Fin 2) _) k =
+        partialStar (Matrix.of fun _ _ => (2 : ZMod 4)) 1 := by
+  refine ⟨fun h => absurd (by simpa using congrFun (congrFun h 0) 0) (by decide), fun k hk => ?_⟩
+  refine partialStar_eq_of_nilpotent (fun l hl hmem => ?_) hk
+  obtain ⟨x, y, rfl⟩ := List.length_eq_two.mp hl
+  obtain ⟨_, _, hx⟩ := hmem x (by simp)
+  obtain ⟨_, _, hy⟩ := hmem y (by simp)
+  simp only [Matrix.of_apply] at hx hy
+  subst hx hy
+  decide
 
 end Cslib.Algorithms.ShortestPaths
