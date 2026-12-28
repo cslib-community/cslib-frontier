@@ -4202,7 +4202,7 @@ private example (Cset : Finset (Fin 2)) {Q R : Type} (control : WordPort Q R) :
         (maliciousGMW2CircuitFamilyOfBitOTSource control) (maliciousGMWCircuitFamilyTarget 2 Q R)
         proto andOrSFE ∧
       Computational.ConcreteEmulates (maliciousGMW2CircuitFamilyOfBitOTCallSource control)
-        (maliciousGMW2CircuitFamilyCallTarget control) proto andOrSFE (fun _ q => q)
+        (maliciousGMWCircuitFamilyCallTarget 2 control) proto andOrSFE (fun _ q => q)
         (maliciousGMW2CircuitFamilyOfBitOTErr width width andOrFamily) ∧
       Negligible (fun κ => Game.advantage
         (Computational.sampled (exec proto dummy Cset (relayEnv realMsgs)) unaryDraw κ)
@@ -4235,7 +4235,7 @@ private example (Cset : Finset (Fin 2)) {Q R : Type} (control : WordPort Q R) :
         (maliciousGMWCircuitFamilyExecCutTarget 2 width width andOrFamily control)
         proto andOrSFE ∧
       Computational.ConcreteEmulates (maliciousGMW2CircuitFamilyOfBitOTExecCutCallSource control)
-        (maliciousGMW2CircuitFamilyExecCutCallTarget width width andOrFamily control)
+        (maliciousGMWCircuitFamilyExecCutCallTarget 2 width width andOrFamily control)
         proto andOrSFE (fun _ q => q)
         (maliciousGMW2CircuitFamilyOfBitOTErr width width andOrFamily) ∧
       Computational.Close (exec proto dummy Cset Z) (exec andOrSFE sim Cset Z) :=

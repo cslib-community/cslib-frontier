@@ -94,13 +94,11 @@ equivalence with interactive Turing machine UC [Canetti2020] is claimed.
 * `Cslib.Crypto.Protocols.UC.maliciousGMW2CircuitFamilyOfBitOTErr`: statistical error indexed by the
   number of external calls.
 * `Cslib.Crypto.Protocols.UC.maliciousGMW2CircuitFamilyOfBitOTSource`,
-  `Cslib.Crypto.Protocols.UC.maliciousGMW2CircuitFamilyOfBitOTCallSource`,
-  `Cslib.Crypto.Protocols.UC.maliciousGMW2CircuitFamilyCallTarget`: uncapped asymptotic and
-  call-indexed profiles.
+  `Cslib.Crypto.Protocols.UC.maliciousGMW2CircuitFamilyOfBitOTCallSource`: uncapped asymptotic and
+  call-indexed source profiles.
 * `Cslib.Crypto.Protocols.UC.maliciousGMW2CircuitFamilyOfBitOTExecCutSource`,
-  `Cslib.Crypto.Protocols.UC.maliciousGMW2CircuitFamilyOfBitOTExecCutCallSource`,
-  `Cslib.Crypto.Protocols.UC.maliciousGMW2CircuitFamilyExecCutCallTarget`: execution-capped
-  asymptotic and call-indexed profiles.
+  `Cslib.Crypto.Protocols.UC.maliciousGMW2CircuitFamilyOfBitOTExecCutCallSource`: execution-capped
+  asymptotic and call-indexed source profiles.
 
 ## Main results
 
@@ -119,8 +117,9 @@ equivalence with interactive Turing machine UC [Canetti2020] is claimed.
   and asymptotic emulation into the uncapped target, for all four static corruption sets.
 * `Cslib.Crypto.Protocols.UC.execCap_maliciousGMW2CircuitFamilyProtocolOfBitOT_of_cost`,
   `UC.maliciousGMW2CircuitFamilyOfBitOT_execCut_concreteEmulates_of_syncBarrier`,
-  `UC.maliciousGMW2CircuitFamilyOfBitOT_emulatesOn_execCut_of_syncBarrier`: the real-side execution
-  cap, and concrete and asymptotic emulation into the execution-capped target.
+  `Cslib.Crypto.Protocols.UC.maliciousGMW2CircuitFamilyOfBitOT_emulatesOn_execCut_of_syncBarrier`:
+  the real-side execution cap, and concrete and asymptotic emulation into the execution-capped
+  target.
 * `Cslib.Crypto.Protocols.UC.isPPT_ideal_exec_maliciousGMW2CircuitFamilyOfBitOT_execCut`,
   `Cslib.Crypto.Protocols.UC.isPPT_real_exec_maliciousGMW2CircuitFamilyOfBitOT_execCut`: strict-PPT
   output laws of the untruncated ideal and real executions.
@@ -197,7 +196,7 @@ calls enter the composition: the error of `authGMW2WordProtocolOfBitOT` at capac
   authGMW2OfBitOTTotalErr (gmwCircuitFamilyCap 2 wIn wOut C) κ
     (ucAbsorbBound q (2 * gmwCircuitFamilyCap 2 wIn wOut C κ + 2))
 
-/-! ### Source and target profiles -/
+/-! ### Source profiles -/
 
 /-- Real-world profile for `maliciousGMW2CircuitFamilyProtocolOfBitOT` over control port `control`:
 adversaries are `SteadyAdversaryAdmissible` (`#5293`), and environments are unrestricted beyond
@@ -219,14 +218,6 @@ by the environment and adversary together at `Cset = {1}`. -/
   adversary := (maliciousGMW2CircuitFamilyOfBitOTSource control).Eligible control
   tester κ q A Cset Z draw := ((0 : Fin 2) ∈ Cset ∨ (1 : Fin 2) ∉ Cset) ∨
     ∀ z ∈ (draw κ).eval.support, ProbOracleComp.IsQueryBounded (absorbAdversary Cset A Z κ z) q
-
-/-- `maliciousGMWCircuitFamilyTarget 2 Q R` over control port `control`, with a trivial call index
-and no `Computational.ExecCap` bound (`#10521`). -/
-@[expose] def maliciousGMW2CircuitFamilyCallTarget {Q R : Type} (control : WordPort Q R) :
-    Computational.ConcreteProfile 2 (SFEInput (List Bool)) (SFEOutput (List Bool))
-      (SFEBackdoor 2) (SFEBackdoorReply 2) Q R ℕ where
-  adversary := (maliciousGMWCircuitFamilyTarget 2 Q R).Eligible control
-  tester _ _ _ _ _ _ := True
 
 /-- `maliciousGMW2CircuitFamilyOfBitOTSource control` with its tester condition replaced by
 `HasPolyRequestCost` (`#10521`): the environment's total `WordInterface.requestCost` is at most a
@@ -250,18 +241,6 @@ mentions neither the adversary, simulator, circuit family, nor corruption set. -
       (maliciousGMW2CircuitFamilyOfBitOTExecCutSource control).Tests (sfeFamilyPartyPort 2) control
           A Cset Z ∧
         (maliciousGMW2CircuitFamilyOfBitOTCallSource control).tester κ q A Cset Z draw }
-
-/-- The execution-capped target `maliciousGMWCircuitFamilyExecCutTarget 2 wIn wOut C control` with a
-trivial call index: every admitted test is strict PPT and carries `Computational.ExecCap` on the
-untruncated ideal execution (`#10521`). -/
-@[expose] def maliciousGMW2CircuitFamilyExecCutCallTarget (wIn wOut : ℕ → ℕ)
-    (C : (κ : ℕ) → Circuit Boolean.signature (2 * wIn κ) (2 * wOut κ)) {Q R : Type}
-    (control : WordPort Q R) :
-    Computational.ConcreteProfile 2 (SFEInput (List Bool)) (SFEOutput (List Bool))
-      (SFEBackdoor 2) (SFEBackdoorReply 2) Q R ℕ where
-  adversary := (maliciousGMWCircuitFamilyExecCutTarget 2 wIn wOut C control).Eligible control
-  tester _ _ S Cset Z _ := (maliciousGMWCircuitFamilyExecCutTarget 2 wIn wOut C control).Tests
-    (sfeFamilyPartyPort 2) control S Cset Z
 
 /-- `dummyAdversary` is eligible for `maliciousGMW2CircuitFamilyOfBitOTSource` at the routed
 real-network port. -/
@@ -456,7 +435,7 @@ theorem maliciousGMW2CircuitFamilyOfBitOT_concreteWitness_of_syncBarrier {wIn wO
       MaliciousGMW2CircuitFamilyOfBitOTNetQ MaliciousGMW2CircuitFamilyOfBitOTNetR Q R}
     (hA : (maliciousGMW2CircuitFamilyOfBitOTSource control).Eligible control A) :
     Computational.ConcreteWitness (maliciousGMW2CircuitFamilyOfBitOTCallSource control)
-      (maliciousGMW2CircuitFamilyCallTarget control)
+      (maliciousGMWCircuitFamilyCallTarget 2 control)
       (maliciousGMW2CircuitFamilyProtocolOfBitOT wIn wOut C)
       (fsfeCircuitFamily 2 wIn wOut C).toProtocol A
       (compSim (maliciousGMW2CircuitFamilyDummySimOfBitOT wIn wOut C) A) (fun _ q => q)
@@ -483,7 +462,7 @@ theorem maliciousGMW2CircuitFamilyOfBitOT_concreteEmulates_of_syncBarrier {wIn w
     (hC : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode)
     {Q R : Type} (control : WordPort Q R) :
     Computational.ConcreteEmulates (maliciousGMW2CircuitFamilyOfBitOTCallSource control)
-      (maliciousGMW2CircuitFamilyCallTarget control)
+      (maliciousGMWCircuitFamilyCallTarget 2 control)
       (maliciousGMW2CircuitFamilyProtocolOfBitOT wIn wOut C)
       (fsfeCircuitFamily 2 wIn wOut C).toProtocol (fun _ q => q)
       (maliciousGMW2CircuitFamilyOfBitOTErr wIn wOut C) :=
@@ -604,7 +583,7 @@ theorem maliciousGMW2CircuitFamilyOfBitOT_execCut_concreteWitness_of_syncBarrier
       MaliciousGMW2CircuitFamilyOfBitOTNetQ MaliciousGMW2CircuitFamilyOfBitOTNetR Q R}
     (hA : (maliciousGMW2CircuitFamilyOfBitOTExecCutSource control).Eligible control A) :
     Computational.ConcreteWitness (maliciousGMW2CircuitFamilyOfBitOTExecCutCallSource control)
-      (maliciousGMW2CircuitFamilyExecCutCallTarget wIn wOut C control)
+      (maliciousGMWCircuitFamilyExecCutCallTarget 2 wIn wOut C control)
       (maliciousGMW2CircuitFamilyProtocolOfBitOT wIn wOut C)
       (fsfeCircuitFamily 2 wIn wOut C).toProtocol A
       (compSim (maliciousGMW2CircuitFamilyDummySimOfBitOT wIn wOut C) A) (fun _ q => q)
@@ -631,7 +610,7 @@ theorem maliciousGMW2CircuitFamilyOfBitOT_execCut_concreteEmulates_of_syncBarrie
     (hC : ComputableInPolyTime (fun κ => (C κ).code) encUnary Boolean.encCode)
     {Q R : Type} (control : WordPort Q R) :
     Computational.ConcreteEmulates (maliciousGMW2CircuitFamilyOfBitOTExecCutCallSource control)
-      (maliciousGMW2CircuitFamilyExecCutCallTarget wIn wOut C control)
+      (maliciousGMWCircuitFamilyExecCutCallTarget 2 wIn wOut C control)
       (maliciousGMW2CircuitFamilyProtocolOfBitOT wIn wOut C)
       (fsfeCircuitFamily 2 wIn wOut C).toProtocol (fun _ q => q)
       (maliciousGMW2CircuitFamilyOfBitOTErr wIn wOut C) :=
