@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.LocalOwnerPlan
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftOrbitOwners
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalDecodeLayoutTable
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedScalarBank
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SelectedScalarCoverage
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 
 /-!
@@ -49,7 +47,7 @@ base, indexed by the value of the layout bits (`BlockTables.layoutTable`), with 
 * `BlockTables.getD_orbitSeedTable`: the row of the seed table at the value of the layout bits of a
   summand is the owner row of these layout bits, as seeds.
 * `BlockTables.orbitSeedTable_congr`: the seed table reads neither the networks nor the guess
-  tapes, when `scalar` covers the shrinking grid and the port tables.
+  tapes, when both selections have scalar banks at the base for the layout bits of every summand.
 * `BlockTables.length_getD_orbitSeedTable_le`, `BlockTables.cursor_lt_of_mem_getD_orbitSeedTable`,
   `BlockTables.length_laneBase_of_mem_getD_orbitSeedTable`: bounds on every row of the table.
 -/
@@ -87,22 +85,25 @@ theorem getD_orbitSeedTable (j : I) (b : Fin (B.outputBases t n)) :
 
 /-- **The seed table reads neither the networks nor the guess tapes.** Let `fixed'` select the
 summands `paths` on the fixed grid from any input network `N'`, with any output networks and guess
-tapes. If every entry of the shrinking grid and of the port tables occurs in `scalar`, then the
-seed table of every base `b` is the same for `fixed` and `fixed'`. -/
-theorem orbitSeedTable_congr (hS : ∀ z i, B.grid.scalar z i ∈ Set.range scalar)
-    (hR : ∀ z i u x y, (B.table z).entry i u x y ∈ Set.range scalar) {N' : L.Network K}
-    {M' : (i : I) → (F i).Network K} {dec' : SelectionDecoder (B.IterationTape r t n) I}
+tapes. If for the layout bits of every summand some summand with these layout bits has a scalar bank
+at `(b, 0)` in `fixed` (`hb`) and some in `fixed'` (`hb'`), then the seed table of the base `b` is
+the same for `fixed` and `fixed'`. -/
+theorem orbitSeedTable_congr {N' : L.Network K} {M' : (i : I) → (F i).Network K}
+    {dec' : SelectionDecoder (B.IterationTape r t n) I}
     (fixed' : ∀ i, (paths i).MatchesGridWords B valid N' (M' i) (dec'.write i))
-    (b : Fin (B.outputBases t n)) :
+    (b : Fin (B.outputBases t n))
+    (hb : ∀ j, ∃ i, (paths i).layouts = (paths j).layouts ∧
+      Nonempty (((sel i).prepared (RecordFamily.original _)).ScalarBank (b, 0) scalar))
+    (hb' : ∀ j, ∃ i, (paths i).layouts = (paths j).layouts ∧
+      Nonempty (((SelectedBlocks.ofMatchesGridWords (fixed' i)).prepared
+        (RecordFamily.original _)).ScalarBank (b, 0) scalar)) :
     orbitSeedTable orders scalar fixed b = orbitSeedTable orders scalar fixed' b := by
   refine layoutTable_congr fun j => ?_
-  have hb := ScalarBank.nonempty_iff.mpr ((sel j).scalar_mem_range hS hR
-    (RecordFamily.original _) (SelectedBlocks.ofMatchesGridWords_allFollowGrid _) (b, 0))
-  have hb' := ScalarBank.nonempty_iff.mpr
-    ((SelectedBlocks.ofMatchesGridWords (fixed' j)).scalar_mem_range hS hR
-      (RecordFamily.original _) (SelectedBlocks.ofMatchesGridWords_allFollowGrid _) (b, 0))
-  rw [orbitOwnerRow_eq orders scalar fixed j b hb, orbitOwnerRow_eq orders scalar fixed' j b hb',
-    ownerList_eq_of_layouts orders scalar rfl _ _ _ hb hb']
+  obtain ⟨i, hi, hbi⟩ := hb j
+  obtain ⟨i', hi', hbi'⟩ := hb' j
+  rw [← hi, orbitOwnerRow_eq orders scalar fixed i b hbi, hi, ← hi',
+    orbitOwnerRow_eq orders scalar fixed' i' b hbi',
+    ownerList_eq_of_layouts orders scalar (hi.trans hi'.symm) _ _ _ hbi hbi']
 
 /-- A row of the seed table is the empty row or the owner row of the layout bits of a summand,
 as seeds. -/

@@ -56,7 +56,7 @@ have bundles of the same shape (`NativeOwnerSchedule.SelectedBlocks.bundle_match
 * `BlockTables.runCompactRegs_summandCompactHead_departure`: the last registers of the head hold
   the departure widths of the decoded summand at the terminal position.
 * `BlockTables.summandCompactHead_eq_of_width_eq`: the head reads the input network only through
-  its widths, when `scalar` covers the shrinking grid and the port tables.
+  its widths, when both selections of the summand have a scalar bank at the base or neither does.
 -/
 
 public section
@@ -360,35 +360,35 @@ private theorem appendDepartureWidths_eq_of_width_eq
 
 /-- **The head of a summand reads the input network only through its widths.** Let `fixed'` select
 the summands `paths` on the fixed grid from an input network `N'` with the widths of `N`, with any
-output networks and guess tapes. If every entry of the shrinking grid and of the port tables occurs
-in `scalar`, then the head of every summand `j` at every base `b`, at public widths from `Wd`, is
-the same for `fixed` and `fixed'`. -/
-theorem summandCompactHead_eq_of_width_eq (hS : ∀ z i, B.grid.scalar z i ∈ Set.range scalar)
-    (hR : ∀ z i u x y, (B.table z).entry i u x y ∈ Set.range scalar) {N' : L.Network K}
-    {M' : (i : I) → (F i).Network K} {dec' : SelectionDecoder (B.IterationTape r t n) I}
+output networks and guess tapes. If the selection of a summand `j` by `fixed` has a scalar bank at
+`(b, 0)` exactly when its selection by `fixed'` has one, then the head of `j` at the base `b`, at
+public widths from `Wd`, is the same for `fixed` and `fixed'`. -/
+theorem summandCompactHead_eq_of_width_eq {N' : L.Network K} {M' : (i : I) → (F i).Network K}
+    {dec' : SelectionDecoder (B.IterationTape r t n) I}
     (fixed' : ∀ i, (paths i).MatchesGridWords B valid N' (M' i) (dec'.write i))
-    (hw : ∀ a, N.width a = N'.width a) (Wd : ℕ) (j : I) (b : Fin (B.outputBases t n)) :
+    (hw : ∀ a, N.width a = N'.width a) (Wd : ℕ) (j : I) (b : Fin (B.outputBases t n))
+    (hb : Nonempty (((sel j).prepared (RecordFamily.original _)).ScalarBank (b, 0) scalar) ↔
+      Nonempty (((SelectedBlocks.ofMatchesGridWords (fixed' j)).prepared
+        (RecordFamily.original _)).ScalarBank (b, 0) scalar)) :
     summandCompactHead e orders scalar fixed Wd j b =
       summandCompactHead e orders scalar fixed' Wd j b := by
   let sel' := SelectedBlocks.ofMatchesGridWords (fixed' j)
-  have hg := SelectedBlocks.ofMatchesGridWords_allFollowGrid (fixed j)
-  have hg' := SelectedBlocks.ofMatchesGridWords_allFollowGrid (fixed' j)
   dsimp only [summandCompactHead]
   rw [compileQuantities_eq_of_width_eq e (paths j) hw]
   set qty := (paths j).compileQuantities e N' Wd (b, 0)
-  have hleaf : (sel j).compileLeafAt e orders scalar (RecordFamily.original _)
-      (AddrOrder.original _) (b, 0) qty.2 = sel'.compileLeafAt e orders scalar
-        (RecordFamily.original _) (AddrOrder.original _) (b, 0) qty.2 :=
-    funext₂ fun p prog => SelectedBlocks.compileLeafAt_congr e orders scalar hS hR (sel j) sel' hg
-      hg' (fun _ => hw) _ _ _ _ p prog
   unfold ScalarBank.withBank
-  rw [dite_eq_left (ScalarBank.nonempty_iff.mpr
-      ((sel j).scalar_mem_range hS hR (RecordFamily.original _) hg (b, 0))),
-    dite_eq_left (ScalarBank.nonempty_iff.mpr
-      (sel'.scalar_mem_range hS hR (RecordFamily.original _) hg' (b, 0))), hleaf]
-  dsimp only [SelectedBlocks.extract]
-  rw [LocalData.compileWith_congr_skel _ _ _ _
-      (SelectedBlocks.bundle_match orders (sel j) sel' _ _ (b, 0) _ _).skel,
-    appendDepartureWidths_eq_of_width_eq e (paths j) hw]
+  by_cases h : Nonempty (((sel j).prepared (RecordFamily.original _)).ScalarBank (b, 0) scalar)
+  · have hleaf : (sel j).compileLeafAt e orders scalar (RecordFamily.original _)
+        (AddrOrder.original _) (b, 0) qty.2 = sel'.compileLeafAt e orders scalar
+          (RecordFamily.original _) (AddrOrder.original _) (b, 0) qty.2 :=
+      funext₂ fun p prog => SelectedBlocks.compileLeafAt_congr e orders scalar (sel j) sel'
+        (fun _ => hw) _ _ _ (Classical.choice h) (Classical.choice (hb.mp h)) _ p prog
+    rw [dite_eq_left h, dite_eq_left (hb.mp h), hleaf]
+    dsimp only [SelectedBlocks.extract]
+    rw [LocalData.compileWith_congr_skel _ _ _ _
+        (SelectedBlocks.bundle_match orders (sel j) sel' _ _ (b, 0) _ _).skel,
+      appendDepartureWidths_eq_of_width_eq e (paths j) hw]
+  · rw [dite_eq_right h, dite_eq_right (mt hb.mpr h),
+      appendDepartureWidths_eq_of_width_eq e (paths j) hw]
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.BlockTables
