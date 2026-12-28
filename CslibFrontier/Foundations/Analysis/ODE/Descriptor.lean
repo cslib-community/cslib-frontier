@@ -293,13 +293,6 @@ theorem Q₁'_mulVec_reconstruct (x : κ → ℝ) (v : m → ℝ) : D.Q₁' *ᵥ
   rw [reconstruct, mulVec_sub, mulVec_mulVec, mulVec_mulVec, D.Q₁'_Q₁, D.Q₁'_Q₂, one_mulVec,
     zero_mulVec, sub_zero]
 
-/-- An output of a reconstructed vector, for an input in two parts. -/
-theorem mulVec_reconstruct {o : Type*} (H : Matrix o ι ℝ) (x : κ → ℝ) (v v' : m → ℝ) :
-    H *ᵥ D.reconstruct x (v + v') = (H * D.Q₁) *ᵥ x -
-      H *ᵥ (D.Q₂ *ᵥ (D.P₂ *ᵥ (S.G *ᵥ v + S.b))) + -(H * D.Q₂ * D.P₂ * S.G) *ᵥ v' := by
-  simp only [reconstruct, mulVec_sub, mulVec_add, mulVec_mulVec, neg_mulVec, Matrix.mul_assoc]
-  abel
-
 /-- The backward direction of `isSolutionOn_iff`, which needs no `UniqueDiffOn`. -/
 private theorem isSolutionOn_of_reduced {u : ℝ → m → ℝ} {z : ℝ → ι → ℝ} {s : Set ℝ}
     (hrec : ∀ t ∈ s, z t = D.reconstruct (D.Q₁' *ᵥ z t) (u t))
@@ -711,3 +704,17 @@ private example :
     simp [S] at h1
 
 end DescriptorSystem
+
+namespace Cslib.ForMathlib.DescriptorSystem.IndexOneDecoupling
+
+/-- An output of a reconstructed vector, for an input in two parts. -/
+theorem mulVec_reconstruct {ι m κ ρ o : Type*} [Fintype ι] [Fintype m] [Fintype κ] [Fintype ρ]
+    [DecidableEq ι] [DecidableEq κ] [DecidableEq ρ] {S : _root_.DescriptorSystem ι m}
+    (D : S.IndexOneDecoupling κ ρ) (H : Matrix o ι ℝ) (x : κ → ℝ) (v v' : m → ℝ) :
+    H *ᵥ D.reconstruct x (v + v') = (H * D.Q₁) *ᵥ x -
+      H *ᵥ (D.Q₂ *ᵥ (D.P₂ *ᵥ (S.G *ᵥ v + S.b))) + -(H * D.Q₂ * D.P₂ * S.G) *ᵥ v' := by
+  simp only [_root_.DescriptorSystem.IndexOneDecoupling.reconstruct, mulVec_sub, mulVec_add,
+    mulVec_mulVec, neg_mulVec, Matrix.mul_assoc]
+  abel
+
+end Cslib.ForMathlib.DescriptorSystem.IndexOneDecoupling

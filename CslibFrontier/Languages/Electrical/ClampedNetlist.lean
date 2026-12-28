@@ -453,7 +453,7 @@ private theorem exists_loop
       add_comm (D.B *ᵥ _), ← add_assoc, add_assoc]
   · have hy := probe_mulVec (p := p) (q := q) (D.reconstruct x (clampInput c p q v w))
     rw [← neg_sub, ← hy, clampInput_eq_add,
-      DescriptorSystem.IndexOneDecoupling.mulVec_reconstruct, hC,
+      Cslib.ForMathlib.DescriptorSystem.IndexOneDecoupling.mulVec_reconstruct, hC,
       show -(H * D.Q₂ * D.P₂ * (c.withClamp p q).mna.G) *ᵥ clampCurrent c p q w = _ from hD w]
     simp only [Pi.sub_apply, Pi.add_apply]
     ring

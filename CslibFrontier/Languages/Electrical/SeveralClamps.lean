@@ -202,8 +202,8 @@ private theorem exists_loop (h : cert.check c K = true) (u : Fin c.inputs → �
   · rw [ports_eq_add, mulVec_add, hA, hB]
     abel
   · rw [← neg_neg (Netlist.clampVoltage _ k), ← clampRows_mulVec (c := c) (D.reconstruct x _),
-      ports_eq_add, DescriptorSystem.IndexOneDecoupling.mulVec_reconstruct, hC, hD, add_zero,
-      Pi.sub_apply, neg_sub]
+      ports_eq_add, Cslib.ForMathlib.DescriptorSystem.IndexOneDecoupling.mulVec_reconstruct, hC,
+      hD, add_zero, Pi.sub_apply, neg_sub]
 
 section
 
