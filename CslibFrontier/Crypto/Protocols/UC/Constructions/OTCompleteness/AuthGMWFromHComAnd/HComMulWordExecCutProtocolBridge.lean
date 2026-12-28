@@ -1526,7 +1526,7 @@ private theorem ot_sub1_reply_bound :
   obtain ⟨c₁, d₁, hcd⟩ := hpoly.exists_le
   refine ⟨c₁, d₁, fun {κ C} nq {s s' r} hr => ?_⟩
   have h1 := hle ⟨κ, 0, C⟩ (.inr nq) s (r, s')
-    (SSP.mem_support_lowerWith_empty_of_mem_closeProgram 0 _ hr)
+    (mem_support_lowerWith_empty_of_mem_closeProgram 0 _ hr)
   have hlen : (encPPTParam 2 ⟨κ, 0, C⟩).length + 1 ≤ 4 * κ + 26 := by
     have hcor := length_encFinite_lt C
     have hcard : Nat.card (Finset (Fin 2)) = 4 := by simp
