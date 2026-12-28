@@ -26,6 +26,8 @@ This module re-exports the indexed coloring criterion, which allows parallel edg
 
 ## Main results
 
+* `Cslib.Combinatorics.Choosability.exists_listColoring_of_kernelPerfect`: the kernel
+  list-coloring argument for a relation on a finite set.
 * `Cslib.Combinatorics.Choosability.isSizeChoosable_of_isKernelPerfect`: Bondy–Boppana–Siegel
   kernel-perfect list-coloring lemma.
 * `Cslib.Combinatorics.Choosability.bipartite_indexed_edgeColoring_iff`: the endpoint degree
@@ -57,30 +59,34 @@ universe u
     (D : GraphOrientation G) : Prop :=
   ∀ S : Finset V, ∃ K : Finset V, D.IsKernel S K
 
-/-- Bondy–Boppana–Siegel kernel-perfect list-coloring lemma (`[Galvin1995]`): every
-kernel-perfect orientation `D` of `G` witnesses `(D.arcOutdeg + 1)`-choosability. -/
-theorem isSizeChoosable_of_isKernelPerfect {V : Type u} [Fintype V]
-    {G : SimpleGraph V} (D : GraphOrientation G) (hkp : D.IsKernelPerfect) :
-    IsSizeChoosable G fun v => D.arcOutdeg v + 1 := by
+open scoped Classical in
+/-- The kernel argument of Bondy–Boppana–Siegel, as used in [Galvin1995], Corollary 2.2.
+If every subset of `S` has an independent, out-absorbing kernel, lists larger than the
+outdegree in `S` admit a coloring that separates the endpoints of each arc in `S`.
+The kernel condition on singletons rules out loops in `S`. Both arc directions may occur
+between distinct vertices. The nonempty color type allows a total coloring outside `S`. -/
+theorem exists_listColoring_of_kernelPerfect {V α : Type*} [Nonempty α]
+    (S : Finset V) (arc : V → V → Prop)
+    (hkp : ∀ T ⊆ S, ∃ K : Finset V, K ⊆ T ∧
+      (∀ u ∈ K, ∀ v ∈ K, ¬ arc u v) ∧ (∀ u ∈ T, u ∉ K → ∃ v ∈ K, arc u v))
+    (L : V → Finset α) (hL : ∀ v ∈ S, (S.filter (arc v)).card + 1 ≤ (L v).card) :
+    ∃ c : V → α, (∀ v ∈ S, c v ∈ L v) ∧ ∀ u ∈ S, ∀ v ∈ S, arc u v → c u ≠ c v := by
   classical
-  suffices ∀ S : Finset V, ∀ L : V → Finset ℕ,
-      (∀ v ∈ S, (S.filter fun w => D.arc v w = true).card + 1 ≤ (L v).card) →
-      ∃ c : V → ℕ, (∀ v ∈ S, c v ∈ L v) ∧ ∀ u ∈ S, ∀ v ∈ S, G.Adj u v → c u ≠ c v from
-    fun L hL => by
-      simpa [IsProperListColoring, GraphOrientation.arcOutdeg] using
-        this Finset.univ L (by simpa [GraphOrientation.arcOutdeg] using hL)
-  refine Finset.strongInduction fun S ih L hL => ?_
+  revert hkp L
+  refine Finset.strongInductionOn S ?_
+  intro S ih hkp L hL
   rcases S.eq_empty_or_nonempty with rfl | ⟨v₀, hv₀⟩
-  · exact ⟨0, by simp⟩
+  · exact ⟨fun _ => ‹Nonempty α›.some, by simp⟩
   · obtain ⟨a, ha⟩ := Finset.card_pos.1 (Nat.lt_of_lt_of_le (Nat.succ_pos _) (hL v₀ hv₀))
-    obtain ⟨K, hKSa, hKind, hKabs⟩ := hkp (S.filter fun v => a ∈ L v)
+    obtain ⟨K, hKSa, hKind, hKabs⟩ := hkp (S.filter fun v => a ∈ L v) (Finset.filter_subset _ _)
     have hKS : K ⊆ S := hKSa.trans (Finset.filter_subset _ _)
     have hKne : K.Nonempty := if h : v₀ ∈ K then ⟨v₀, h⟩ else
       (hKabs v₀ (Finset.mem_filter.2 ⟨hv₀, ha⟩) h).imp fun _ => And.left
     obtain ⟨c', hc'm, hc'a⟩ := ih (S \ K) (Finset.sdiff_ssubset hKS hKne)
+      (fun T hT => hkp T (hT.trans Finset.sdiff_subset))
       (fun v => (L v).erase a) fun v hv => by
         have ⟨hvS, hvK⟩ := Finset.mem_sdiff.1 hv
-        have hsub := Finset.filter_subset_filter (D.arc v · = true)
+        have hsub := Finset.filter_subset_filter (arc v)
           (Finset.sdiff_subset (s := S) (t := K))
         have := hL v hvS
         by_cases hav : a ∈ L v
@@ -98,10 +104,30 @@ theorem isSizeChoosable_of_isKernelPerfect {V : Type u} [Fintype V]
       fun u hu v hv huv => ?_⟩
     dsimp only
     split_ifs with huK hvK hvK
-    · rcases (D.adj_iff_arc u v).1 huv with h | h <;> grind
+    · exact (hKind u huK v hvK huv).elim
     · exact Ne.symm (Finset.ne_of_mem_erase (hc'm v (Finset.mem_sdiff.2 ⟨hv, hvK⟩)))
     · exact Finset.ne_of_mem_erase (hc'm u (Finset.mem_sdiff.2 ⟨hu, huK⟩))
     · exact hc'a u (Finset.mem_sdiff.2 ⟨hu, huK⟩) v (Finset.mem_sdiff.2 ⟨hv, hvK⟩) huv
+
+/-- Bondy–Boppana–Siegel kernel-perfect list-coloring lemma (`[Galvin1995]`): every
+kernel-perfect orientation `D` of `G` witnesses `(D.arcOutdeg + 1)`-choosability. -/
+theorem isSizeChoosable_of_isKernelPerfect {V : Type u} [Fintype V]
+    {G : SimpleGraph V} (D : GraphOrientation G) (hkp : D.IsKernelPerfect) :
+    IsSizeChoosable G fun v => D.arcOutdeg v + 1 := by
+  classical
+  intro L hL
+  obtain ⟨c, hc_mem, hc_arc⟩ :=
+    exists_listColoring_of_kernelPerfect Finset.univ (fun u v => D.arc u v = true)
+      (fun T _ => by
+        obtain ⟨K, hKT, hKind, hKabs⟩ := hkp T
+        exact ⟨K, hKT, fun u hu v hv => by simp [hKind u hu v hv], hKabs⟩) L
+      (fun v _ => by
+        rw [Finset.filter_congr_decidable _ _ (fun _ => Classical.propDecidable _)]
+        exact hL v)
+  refine ⟨c, fun v => hc_mem v (Finset.mem_univ _), fun u v huv => ?_⟩
+  rcases (D.adj_iff_arc u v).1 huv with h | h
+  · exact hc_arc u (Finset.mem_univ _) v (Finset.mem_univ _) h
+  · exact (hc_arc v (Finset.mem_univ _) u (Finset.mem_univ _) h).symm
 
 /-- Maximum degree of a finite bipartite edge set `E : Finset (A × B)`. -/
 @[expose] def bipMaxDegree {A B : Type u} [Fintype A] [Fintype B] [DecidableEq A] [DecidableEq B]
