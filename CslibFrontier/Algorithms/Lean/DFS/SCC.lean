@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.DFS.TopologicalSort
+public import CslibFrontier.Foundations.Data.KeyedVector
 import Cslib.Foundations.Relation.Preserves
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.Data.List.Finset
@@ -34,10 +35,11 @@ condensation DAG: every edge `u → v` goes from a component of index `i` to a c
 `j` with `i ≤ j`.
 
 For compiled execution, `Cslib.Algorithms.Lean.DFS.transposeAdjImpl` computes reversed adjacency
-lists in an association table instead of chaining `Function.update` closures across every arc, and
-the `@[csimp]` theorem `Cslib.Algorithms.Lean.DFS.transposeAdj_eq_transposeAdjImpl` replaces
-`transposeAdj` with it in compiled code. Because Lean's compiler eta-expands top-level functions
-returning `V → List V`, separate queries to `transposeAdj` rebuild that table; `sccsImpl` and
+lists in a `Cslib.lookupKeyVec` flat `Vector` table instead of chaining `Function.update` closures
+across every arc, and the `@[csimp]` theorem
+`Cslib.Algorithms.Lean.DFS.transposeAdj_eq_transposeAdjImpl` replaces `transposeAdj` with it in
+compiled code. Because Lean's compiler eta-expands top-level functions returning `V → List V`,
+separate queries to `transposeAdj` rebuild that table; `sccsImpl` and
 `@[csimp] Cslib.Algorithms.Lean.DFS.sccs_eq_sccsImpl` materialize the table once before passing its
 lookup closure to `peelSCCs`. The logical definitions, their lemmas, and kernel reduction are
 unchanged.
@@ -47,7 +49,7 @@ unchanged.
 * `Cslib.Algorithms.Lean.DFS.IsSCCCondensation`: specification of a duplicate-free partition of `V`
   into nonempty `StronglyConnected` classes ordered topologically.
 * `Cslib.Algorithms.Lean.DFS.transposeAdj`, `Cslib.Algorithms.Lean.DFS.transposeAdjImpl`: transpose
-  adjacency lists and their association-table compiler implementation.
+  adjacency lists and their `Cslib.lookupKeyVec`-backed compiler implementation.
 * `Cslib.Algorithms.Lean.DFS.peelSCCs`, `Cslib.Algorithms.Lean.DFS.sccs`,
   `Cslib.Algorithms.Lean.DFS.sccsImpl`: Kosaraju's second pass, two-pass SCC decomposition, and
   single-table compiler implementation.
@@ -168,61 +170,42 @@ theorem sum_length_transposeAdj [Fintype V] (adj : V → List V) (vs : List V) :
 
 end Transpose
 
-private def insertTranspose [DecidableEq V] (u v : V) :
-    List (V × List V) → List (V × List V)
-  | [] => [(v, [u])]
-  | (k, us) :: rest =>
-    if v = k then (k, u :: us) :: rest
-    else (k, us) :: insertTranspose u v rest
+private def transposeVec [DecidableEq V] (keys : List V) (adj : V → List V) (vs : List V) :
+    Vector (List V) keys.length :=
+  vs.foldl (fun vec u => (adj u).foldl (fun vec v => consBucket keys vec v u) vec)
+    (Vector.replicate keys.length [])
 
-private def lookupTranspose [DecidableEq V] : List (V × List V) → V → List V
-  | [], _ => []
-  | (k, us) :: rest, w => if w = k then us else lookupTranspose rest w
-
-private def transposeTable [DecidableEq V] (adj : V → List V) (vs : List V) :
-    List (V × List V) :=
-  vs.foldl (fun tbl u => (adj u).foldl (fun tbl v => insertTranspose u v tbl) tbl) []
-
-/-- Association-table compiler implementation of `transposeAdj` that precomputes all reversed
-adjacency lists once instead of chaining `Function.update` closures. -/
+/-- `Cslib.lookupKeyVec`-backed compiler implementation of `transposeAdj` that tabulates reversed
+adjacency lists in a flat `Vector` instead of chaining `Function.update` closures. Because Lean's
+compiler eta-expands top-level functions returning `V → List V`, separate queries to `transposeAdj`
+rebuild the table; `sccsImpl` materializes the table once and reuses it across `peelSCCs`. -/
 @[no_expose] def transposeAdjImpl [DecidableEq V] (adj : V → List V) (vs : List V) :
     V → List V :=
-  lookupTranspose (transposeTable adj vs)
-
-private theorem lookupTranspose_insertTranspose [DecidableEq V] (u v : V) :
-    ∀ tbl : List (V × List V),
-      lookupTranspose (insertTranspose u v tbl) =
-        Function.update (lookupTranspose tbl) v (u :: lookupTranspose tbl v)
-  | [] => by
-    funext w
-    by_cases hw : w = v <;> simp [insertTranspose, lookupTranspose, hw]
-  | (k, us) :: rest => by
-    funext w
-    by_cases hv : v = k
-    · subst hv
-      by_cases hw : w = v <;> simp [insertTranspose, lookupTranspose, hw]
-    · simp only [insertTranspose, hv, ↓reduceIte, lookupTranspose,
-        lookupTranspose_insertTranspose u v rest]
-      by_cases hw : w = k
-      · subst hw
-        simp [Function.update_of_ne (Ne.symm hv)]
-      · by_cases hwv : w = v
-        · subst hwv
-          simp [hv]
-        · simp [Function.update_of_ne hwv, hw]
+  let keys := (vs.flatMap adj).eraseDups
+  lookupKeyVec keys (transposeVec keys adj vs) (fun _ => [])
 
 /-- Proved compiler replacement of `transposeAdj` by `transposeAdjImpl`. -/
 @[csimp] theorem transposeAdj_eq_transposeAdjImpl : @transposeAdj = @transposeAdjImpl := by
   funext V _ adj vs
-  rw [transposeAdj, transposeAdjImpl, transposeTable]
-  change List.foldl _ (lookupTranspose []) vs = _
-  exact List.foldl_hom lookupTranspose
-    (g₁ := fun tbl u => (adj u).foldl (fun tbl v => insertTranspose u v tbl) tbl)
-    (g₂ := fun rev u => (adj u).foldl (fun rev v => Function.update rev v (u :: rev v)) rev)
-    fun tbl u => List.foldl_hom lookupTranspose
-      (g₁ := fun tbl v => insertTranspose u v tbl)
-      (g₂ := fun rev v => Function.update rev v (u :: rev v))
-      fun tbl v => (lookupTranspose_insertTranspose u v tbl).symm
+  dsimp only [transposeAdj, transposeAdjImpl, transposeVec]
+  set keys := (vs.flatMap adj).eraseDups
+  have hinit : lookupKeyVec keys (Vector.replicate keys.length ([] : List V)) (fun _ => []) =
+      fun _ => [] := lookupKeyVec_replicate keys []
+  rw [← hinit]
+  nth_rw 2 [hinit]
+  rw [← List.attach_map_subtype_val vs, List.foldl_map, List.foldl_map]
+  refine List.foldl_hom (fun vec => lookupKeyVec keys vec (fun _ => []))
+    (g₁ := fun vec (u : {u // u ∈ vs}) =>
+      (adj u.val).foldl (fun vec v => consBucket keys vec v u.val) vec)
+    (g₂ := fun rev (u : {u // u ∈ vs}) =>
+      (adj u.val).foldl (fun rev v => Function.update rev v (u.val :: rev v)) rev)
+    fun vec ⟨u, hu⟩ => ?_
+  rw [← List.attach_map_subtype_val (adj u), List.foldl_map, List.foldl_map]
+  exact List.foldl_hom (fun vec => lookupKeyVec keys vec (fun _ => []))
+    (g₁ := fun vec (v : {v // v ∈ adj u}) => consBucket keys vec v.val u)
+    (g₂ := fun rev (v : {v // v ∈ adj u}) => Function.update rev v.val (u :: rev v.val))
+    fun vec ⟨v, hv⟩ => (lookupKeyVec_consBucket keys vec (fun _ => [])
+      (List.mem_eraseDups.2 (List.mem_flatMap.2 ⟨u, hu, hv⟩)) u).symm
 
 /-- `outDegreeSum` is additive over list concatenation. -/
 theorem outDegreeSum_append (g : V → List V) (a b : List V) :
@@ -245,11 +228,12 @@ order from a vertex list `vs`. -/
 def sccs [DecidableEq V] (adj : V → List V) (vs : List V) : List (List V) :=
   peelSCCs (transposeAdj adj vs) vs.length ∅ (topologicalSort adj vs)
 
-/-- Association-table compiler implementation of `sccs` that builds the transposed adjacency table
-once before running Kosaraju's second pass. -/
+/-- `Cslib.lookupKeyVec`-backed compiler implementation of `sccs` that builds the transposed
+adjacency table once before running Kosaraju's second pass. -/
 @[no_expose] def sccsImpl [DecidableEq V] (adj : V → List V) (vs : List V) : List (List V) :=
-  let tbl := transposeTable adj vs
-  peelSCCs (lookupTranspose tbl) vs.length ∅ (topologicalSort adj vs)
+  let keys := (vs.flatMap adj).eraseDups
+  let revVec := transposeVec keys adj vs
+  peelSCCs (lookupKeyVec keys revVec (fun _ => [])) vs.length ∅ (topologicalSort adj vs)
 
 /-- Proved compiler replacement of `sccs` by `sccsImpl`. -/
 @[csimp] theorem sccs_eq_sccsImpl : @sccs = @sccsImpl := by

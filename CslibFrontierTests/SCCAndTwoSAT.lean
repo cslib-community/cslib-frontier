@@ -22,10 +22,10 @@ public import CslibFrontier.Computability.Complexity.Problems.HornSAT
 # Strongly connected components, linear-time 2-SAT, and polynomial-time 2-SAT/HornSAT tests
 
 Kernel-checked examples (zero `native_decide`) and `#guard_msgs` compiled evaluations exercising:
-1. Kosaraju's strongly connected components (`Cslib.Algorithms.Lean.DFS.sccs`,
-   `sccsImpl`, `transposeAdj`, `transposeAdjImpl`, `indexComponents`, `IsSCCCondensation`) on DAGs,
-   cycles, multigraphs, and dense complete digraphs (`K_7`, `K_25`, and bridged `K_8` cliques via
-   `@[csimp]`), and the standard-basis word-RAM component indexing
+1. Kosaraju's strongly connected components (`Cslib.Algorithms.Lean.DFS.sccs`, `transposeAdj`,
+   `indexComponents`, `IsSCCCondensation`, with compiled `@[csimp]` execution via `sccsImpl` and
+   `transposeAdjImpl`) on DAGs, cycles, multigraphs, and dense complete digraphs (`K_7`, `K_25`, and
+   bridged `K_8` cliques), and the standard-basis word-RAM component indexing
    `Cslib.Algorithms.WordRAM.DFS.sccProgram`;
 2. Aspvall–Plass–Tarjan linear-time 2-SAT (`Cslib.Algorithms.Lean.TwoSAT` and standard-basis
    Word-RAM `Cslib.Algorithms.WordRAM.TwoSAT`);
@@ -86,22 +86,14 @@ example :
 example : IsSCCCondensation twoCycles (sccs twoCycles (List.finRange 4)) :=
   isSCCCondensation_sccs List.mem_finRange
 
-/-- Pointwise agreement of the `@[csimp]` association-table implementations with the mathematical
-specifications `transposeAdj` and `sccs`, including parallel arcs, self-loops, duplicate entries in
-`vs`, and queries outside `vs`. -/
+/-- Multigraph with parallel arcs, self-loops, duplicate entries in `vs`, and queries outside `vs`,
+used to verify exact reversed-arc ordering and multiplicity under both kernel reduction and compiled
+`@[csimp]` execution. -/
 def multigraphTranspose : Nat → List Nat
   | 0 => [1, 1, 0, 2]
   | 1 => [2, 0]
   | 2 => [2, 1]
   | _ => [0]
-
-example (vs : List Nat) (w : Nat) :
-    transposeAdjImpl multigraphTranspose vs w = transposeAdj multigraphTranspose vs w := by
-  rw [← transposeAdj_eq_transposeAdjImpl]
-
-example (vs : List Nat) :
-    sccsImpl multigraphTranspose vs = sccs multigraphTranspose vs := by
-  rw [← sccs_eq_sccsImpl]
 
 example :
     (List.range 4).map (transposeAdj multigraphTranspose [2, 0, 2]) =
@@ -110,7 +102,7 @@ example :
   decide +kernel
 
 /-- Complete directed graph `K_n` without self-loops (`n * (n - 1)` arcs), plus a three-clique
-condensation chain `K_8 → K_8 → K_8` (`24` vertices, `184` arcs), exercised through compiled
+condensation chain `K_8 → K_8 → K_8` (`24` vertices, `170` arcs), exercised through compiled
 `@[csimp]` execution (`transposeAdj_eq_transposeAdjImpl` and `sccs_eq_sccsImpl`). -/
 def completeDigraphAdj (n u : Nat) : List Nat :=
   (List.range n).filter (· != u)
