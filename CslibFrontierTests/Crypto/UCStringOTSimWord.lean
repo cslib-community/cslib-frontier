@@ -838,7 +838,7 @@ private theorem testStateT_map_app {σ α β : Type} {m : Type → Type} [Monad 
 
 -- Sharpness: at super-exponential `len κ = 2 ^ 2 ^ κ`, `Computational.ProtocolCap` FAILS on
 -- `composeDynWord (dynStringOTForward ℕ) (fotFixedLen superExp).toProtocol`, confirming that
--- `Cslib.PolynomiallyBounded len` in `execCap_dynStringOTIdeal_of_cost` cannot be dropped.
+-- `Cslib.PolynomiallyBounded len` in `protocolCap_composeDynWord_fotFixedLen` cannot be dropped.
 example :
     let superExp : ℕ → ℕ := fun κ => 2 ^ 2 ^ κ
     ¬ Computational.ProtocolCap (dynStringOTPartyPort Decoder.nat)
@@ -895,7 +895,7 @@ example :
 
 -- Sharpness: at super-exponential `len κ = 2 ^ 2 ^ κ`, `Computational.ProtocolCap` FAILS on
 -- `((fotFixedLen superExp).multiSession ℕ).toProtocol`, confirming that
--- `Cslib.PolynomiallyBounded len` in `execCap_dynStringOTMultiIdeal_of_cost` cannot be dropped.
+-- `Cslib.PolynomiallyBounded len` in `protocolCap_multiSession_fotFixedLen` cannot be dropped.
 example :
     let superExp : ℕ → ℕ := fun κ => 2 ^ 2 ^ κ
     ¬ Computational.ProtocolCap (dynStringOTPartyPort Decoder.nat)

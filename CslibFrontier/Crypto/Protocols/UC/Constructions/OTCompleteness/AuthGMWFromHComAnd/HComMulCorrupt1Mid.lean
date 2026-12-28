@@ -416,12 +416,9 @@ theorem c1_step_startOT0 {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
       have hreqF := hs.reqSim sp hreqS
       let K := mulCheckReps κ
       let sS' := c1StartOT0State (cap κ) κ mId j sp sS
-      have hsim : Machine.closeEval
-          (((execMachine (fHComMul cap).toProtocol (hComMulSim cap) κ C).handle
-            (.inr (.inr (.outer (.startOT0 mId j))))).run (sS, sF)) =
-          PMF.pure (.inr (.inl .ack), (sS', sF)) :=
-        closeEval_sim_outer_pure rfl
-          (by simp [hComMulSimNetP0, h0, hg, hreqS, hrb, sS', c1StartOT0State])
+      have hsim := closeEval_sim_outer_pure (cap := cap) (κ := κ) (C := C)
+        (q := .startOT0 mId j) (sS := sS) (sS' := sS') (sF := sF) (r := .ack) rfl
+        (by simp [hComMulSimNetP0, h0, hg, hreqS, hrb, sS', c1StartOT0State])
       have hcd1N : sS.chal1Data mId j = none :=
         Option.eq_none_iff_forall_ne_some.mpr fun d h => by
           simpa [hodN] using (hs.chal1Imp j d.1 d.2.1 d.2.2 h).1

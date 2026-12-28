@@ -40,10 +40,12 @@ checked boundary witnesses.
   `stringOTSim len` (constant call budget `8`); no PPT ITM claim is made.
 * **Inline authenticated `0 → 1` channel:** `stringOTHybrid` models sender `0`'s wire ciphertext
   as an inline authenticated `0 → 1` channel on `StringOTNetQ` with separated `readCipher` (leak)
-  and `deliverCipher` (deliver) activations (allowing a rushing adversary to inspect `c` before
-  deciding to delay or abort even after all `N` bit-OT sessions have been delivered). Because this
-  channel is inlined rather than factored over a `Channel.fauth` hybrid subroutine, `UC.compose`
-  with an `fauth` realization does not apply directly.
+  and `deliverCipher` (deliver) activations (allowing a rushing adversary to inspect `c` and delay
+  `deliverCipher` even after all `N` bit-OT sessions have been delivered; since outer `.abort` is
+  gated on `0 ∈ C`, whenever `readCipher` leaks `c` (`0 ∉ C`) and all `N` bit-OT sessions are
+  delivered, both sub-OT `.abort` and outer `.abort` are no-ops). Because this channel is inlined
+  rather than factored over a `Channel.fauth` hybrid subroutine, `UC.compose` with an `fauth`
+  realization does not apply directly.
 * **Completeness:** `eval_exec_stringOTHonestEnv` proves that an honest execution delivering all
   `N(κ)` bit-OT sessions, `readCipher`, and `deliverCipher` delivers `msgs.select b` with
   probability `1` for exact-width `len κ`-bit messages.

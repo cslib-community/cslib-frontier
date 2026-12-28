@@ -39,9 +39,11 @@ The `N` dynamic `fot Bool` sessions `0, …, N - 1` carry independent random bit
    `(H₀, H₁, c₀, c₁)` where `c₀ = m₀ ⊕ r₀[0..l) ⊕ wordHash l H₀ r₀[l..l+M)` and
    `c₁ = m₁ ⊕ r₁[l+M..2l+M) ⊕ wordHash l H₁ r₁[l..l+M)` without touching `receiver`; a separate
    `deliverCipher` activation copies `sentCipher` into `receiver.recvCipher` (matching `fauth`'s
-   separate leak and release, so a rushing adversary may inspect `c` before deciding to delay or
-   abort even after all `N` bit-OT sessions are delivered). Note that this authenticated `0 → 1`
-   channel is modeled inline on `StringOTNetQ` rather than factored over a `Channel.fauth` hybrid
+   separate leak and release, so a rushing adversary may inspect `c` and delay `deliverCipher`
+   even after all `N` bit-OT sessions are delivered; since outer `.abort` is gated on `0 ∈ C`,
+   whenever `readCipher` leaks `c` (`0 ∉ C`) and all `N` bit-OT sessions are delivered, both
+   sub-OT `.abort` and outer `.abort` are no-ops). Note that this authenticated `0 → 1` channel
+   is modeled inline on `StringOTNetQ` rather than factored over a `Channel.fauth` hybrid
    subroutine (so `UC.compose` with an `fauth` realization does not apply directly).
    In matrix form, branches `0` and `1` apply `[I_l | H₀ | 0]` and `[0 | H₁ | I_l]` to `r₀` and
    `r₁`, guaranteeing full row rank on `C = ∅` (exact `0`-error simulation) and disjoint-support
