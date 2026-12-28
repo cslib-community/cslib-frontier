@@ -912,4 +912,76 @@ theorem idealPerturbationSamplePre_closeTo_modCosetGaussian {n mbar w q : ℕ}
 
 end ConvolutionTheorem
 
+/-! ### 4. Checked concrete quantitative `< 1` non-vacuity witness -/
+
+/-- Concrete quantitative `< 1` non-vacuity witness for
+`idealPerturbationSamplePre_closeTo_modCosetGaussian` via `invertSyndromeMod` at prime modulus
+`q = 5`, width `w = 3`, `n = 1`, `mbar = 1`, nonzero `Abar`, nonzero trapdoor `R`, non-identity
+invertible tag `H`, nonzero syndrome `u = 3`, and `ε_G = ε_z = 1 / 100`. -/
+private example :
+    let Abar : _root_.Matrix (Fin 1) (Fin 1) (ZMod 5) := fun _ _ => 2
+    let R : _root_.Matrix (Fin 1) (Fin 1 × Fin 3) ℤ := fun _ _ => 1
+    let H : _root_.Matrix (Fin 1) (Fin 1) (ZMod 5) := fun _ _ => 2
+    let Hinv : _root_.Matrix (Fin 1) (Fin 1) (ZMod 5) := fun _ _ => 3
+    let A := taggedMatrixMod 5 3 Abar R H
+    let u : Fin 1 → ZMod 5 := fun _ => 3
+    let t := invertSyndromeMod 5 Hinv R u
+    ∃ (s sG : ℝ) (hs : 0 < s) (hsG : 0 < sG)
+      (hgap : sG ^ 2 * (1 + trapdoorSpectralNorm (flattenTrapdoor R) ^ 2) < s ^ 2),
+      CloseTo (idealPerturbationSamplePre A R Hinv s sG hsG hgap u)
+        (modCosetGaussian (mpToModMatrix A) s hs t)
+        (Real.toNNReal (mp12ConvError 1 3 (1 / 100) (1 / 100)) : ℝ≥0) ∧
+        mpToModMatrix A *ᵥ (Int.cast ∘ t) = u ∧
+        mp12ConvError 1 3 (1 / 100) (1 / 100) < 1 := by
+  intro Abar R H Hinv A u t
+  have hH : H * Hinv = 1 := by decide
+  have hH_unit : IsUnit H := ⟨⟨H, Hinv, hH, by decide⟩, rfl⟩
+  have hTrap : IsHTagTrapdoorMod 5 3 A R H := isHTagTrapdoorMod_taggedMatrixMod 5 3 Abar R hH_unit
+  have ht : mpToModMatrix A *ᵥ (Int.cast ∘ t) = u :=
+    mpToModMatrix_mulVec_invertSyndromeMod (by decide) (by decide) hTrap hH u
+  let η := ZLattice.smoothingParameter ZLattice.intLatticeReal (1 / 100 : ℝ)
+  have hη0 : 0 ≤ η := ZLattice.smoothingParameter_nonneg _ _
+  let M : ℝ := 1 + trapdoorSpectralNorm (flattenTrapdoor R) ^ 2
+  have hM : 1 ≤ M := by
+    dsimp only [M]
+    nlinarith [sq_nonneg (trapdoorSpectralNorm (flattenTrapdoor R))]
+  let sG : ℝ := Real.sqrt 5 * η + 1
+  have hsG : 0 < sG := by
+    dsimp only [sG]
+    positivity
+  let s : ℝ := Real.sqrt 2 * sG * Real.sqrt M
+  have hs : 0 < s := by
+    dsimp only [s]
+    positivity
+  have hs2 : s ^ 2 = 2 * sG ^ 2 * M := by
+    dsimp only [s]
+    rw [mul_pow, mul_pow, Real.sq_sqrt (by norm_num), Real.sq_sqrt (by linarith)]
+  have hgap : sG ^ 2 * M < s ^ 2 := by
+    rw [hs2]
+    nlinarith [sq_pos_of_pos hsG]
+  have hdiff : s ^ 2 - sG ^ 2 * M = (sG * Real.sqrt M) ^ 2 := by
+    rw [hs2, mul_pow, Real.sq_sqrt (by linarith)]
+    ring
+  have hηG : Real.sqrt 5 * η ≤ sG := by
+    dsimp only [sG]
+    linarith
+  have hηz : s * η ≤ sG * Real.sqrt (s ^ 2 - sG ^ 2 * M) := by
+    rw [hdiff, Real.sqrt_sq (by positivity)]
+    have h25 : Real.sqrt 2 * η ≤ sG := by
+      have : Real.sqrt 2 ≤ Real.sqrt 5 := Real.sqrt_le_sqrt (by norm_num)
+      dsimp only [sG]
+      nlinarith
+    calc s * η = (Real.sqrt 2 * η) * (sG * Real.sqrt M) := by
+          dsimp only [s]
+          ring
+      _ ≤ sG * (sG * Real.sqrt M) := mul_le_mul_of_nonneg_right h25 (by positivity)
+  have hclose := idealPerturbationSamplePre_closeTo_modCosetGaussian
+    (hq := by decide) (hqw := by decide) hTrap hH hs hsG hgap
+    (εG := 1 / 100) (εz := 1 / 100) (by norm_num) (by norm_num) (by norm_num)
+    hηG hηz ht
+  have herr : mp12ConvError 1 3 (1 / 100) (1 / 100) < 1 := by
+    unfold mp12ConvError
+    norm_num
+  exact ⟨s, sG, hs, hsG, hgap, hclose, ht, herr⟩
+
 end Cslib.Crypto.LWE.Trapdoor

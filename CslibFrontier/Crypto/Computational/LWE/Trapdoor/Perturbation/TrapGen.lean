@@ -680,4 +680,76 @@ theorem closeTo_pptTrapGen_two_pow_publicMatrix_uniform {n mbar w uniformPrec tr
 
 end PPTTrapGen
 
+/-! ### Checked concrete quantitative `< 1` non-vacuity witnesses -/
+
+/-- Concrete quantitative `< 1` non-vacuity witness for `mem_support_pptTrapGen` and
+`closeTo_pptTrapGen_baseMatrix_uniform` at prime modulus `q = 5`, `n = 1`, `mbar = 2`, `w = 3`,
+`uniformPrec = 3`, `trapdoorBound = 1`, and non-identity invertible tag `H = 2`: exhibits an
+explicit nonzero supported output, instantiates `mem_support_pptTrapGen` on all supported outputs,
+and proves the base-matrix `CloseTo` error `2 * (5 / 2 ^ 6) < 1`. -/
+private example :
+    let H : _root_.Matrix (Fin 1) (Fin 1) (ZMod 5) := fun _ _ => 2
+    let inp : MPTrapGenInput := ⟨1, 2, 3, 5, 3, 1, encodeModMatrix H⟩
+    ∃ out : MPTrapGenOutput,
+      out ∈ (ProbComp.eval (pptTrapGen inp)).support ∧
+      (∀ out' ∈ (ProbComp.eval (pptTrapGen inp)).support,
+        let Abar : _root_.Matrix (Fin 1) (Fin 2) (ZMod 5) := decodeModMatrix 5 out'.baseMatrix
+        let R : _root_.Matrix (Fin 2) (Fin 1 × Fin 3) ℤ := decodeTrapdoorMatrix out'.trapdoor
+        (∀ j p, (R j p).natAbs ≤ 1) ∧
+          decodeModMatrix 5 out'.publicMatrix = mpToModMatrix (taggedMatrixMod 5 3 Abar R H) ∧
+          IsHTagTrapdoorMod 5 3 (taggedMatrixMod 5 3 Abar R H) R H) ∧
+      CloseTo
+        ((ProbComp.eval (pptTrapGen inp)).map
+          fun o => decodeModMatrix (r := 1) (c := 2) 5 o.baseMatrix)
+        (PMF.uniformOfFintype (_root_.Matrix (Fin 1) (Fin 2) (ZMod 5)))
+        ((((1 * 2 : ℕ) : ℝ≥0) * ((5 : ℝ≥0) / (2 : ℝ≥0) ^ (3 + 3)) : ℝ≥0)) ∧
+      (((1 * 2 : ℕ) : ℝ≥0) * ((5 : ℝ≥0) / (2 : ℝ≥0) ^ (3 + 3)) : ℝ≥0) < 1 := by
+  intro H inp
+  have hH : IsUnit H := ⟨⟨H, fun _ _ => 3, by decide, by decide⟩, rfl⟩
+  let abarList : List ℕ := List.replicate (1 * 2) 2
+  let rList : List ℤ := List.replicate (2 * (1 * 3)) 1
+  have habar : abarList ∈ (ProbComp.eval (OracleComp.replicate (1 * 2)
+      (ProbComp.sampleModNat (3 + 3) 5))).support :=
+    (ProbComp.mem_support_replicate_iff _ _ _).mpr ⟨by simp [abarList], fun x hx => by
+      rw [List.eq_of_mem_replicate hx, ProbComp.eval_sampleModNat, PMF.mem_support_map_iff]
+      exact ⟨⟨2, by decide⟩, by simp, rfl⟩⟩
+  have hr : rList ∈ (ProbComp.eval (OracleComp.replicate (2 * (1 * 3))
+      (ProbComp.sampleCenteredBinomial 1))).support :=
+    (ProbComp.mem_support_replicate_iff _ _ _).mpr ⟨by simp [rList], fun x hx =>
+      (ProbComp.mem_support_sampleCenteredBinomial_iff 1 _).mpr (by
+        rw [List.eq_of_mem_replicate hx]
+        decide)⟩
+  have hout :
+      assembleTrapGenOutput inp abarList rList ∈ (ProbComp.eval (pptTrapGen inp)).support := by
+    simp only [pptTrapGen, inp, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+    exact ⟨abarList, habar, rList, hr, rfl⟩
+  refine ⟨assembleTrapGenOutput inp abarList rList, hout,
+    fun _ hout' => mem_support_pptTrapGen (by decide) hH 3 1 hout',
+    closeTo_pptTrapGen_baseMatrix_uniform H 3 1, ?_⟩
+  rw [← NNReal.coe_lt_coe]
+  norm_num
+
+/-- Concrete quantitative `< 1` non-vacuity witness for
+`closeTo_pptTrapGen_two_pow_publicMatrix_uniform` at `q = 2 ^ 2 = 4`, `n = 1`, `mbar = 8`, `w = 2`,
+`uniformPrec = 0`, `trapdoorBound = 1`, and non-identity invertible tag `H = 3`: proves
+public-matrix regularity in transposed (`DualRegev`) orientation with
+`lhlBound 1 8 2 = 1 / 8 < 1`. -/
+private example :
+    let H : _root_.Matrix (Fin 1) (Fin 1) (ZMod (2 ^ 2)) := fun _ _ => 3
+    let inp : MPTrapGenInput := ⟨1, 8, 2, 2 ^ 2, 0, 1, encodeModMatrix H⟩
+    CloseTo
+      ((ProbComp.eval (pptTrapGen inp)).map
+        fun out => (decodeModMatrix (r := 1) (c := 8 + 1 * 2) (2 ^ 2) out.publicMatrix)ᵀ)
+      (PMF.uniformOfFintype (_root_.Matrix (Fin (8 + 1 * 2)) (Fin 1) (ZMod (2 ^ 2))))
+      (lhlBound 1 8 2) ∧
+      lhlBound 1 8 2 < 1 := by
+  intro H inp
+  refine ⟨closeTo_pptTrapGen_two_pow_publicMatrix_uniform (by decide) H, ?_⟩
+  rw [← NNReal.coe_lt_coe]
+  simp only [lhlBound, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_ofNat,
+    NNReal.coe_one, Real.coe_sqrt, NNReal.coe_pow]
+  rw [show (2 : ℝ) ^ (2 * 1) / (2 : ℝ) ^ 8 = (1 / 8) ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
+  norm_num
+
 end Cslib.Crypto.LWE.Trapdoor
