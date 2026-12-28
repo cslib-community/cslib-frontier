@@ -7,8 +7,10 @@ Authors: Mayank Rathee
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat -- shake: keep
 import CslibFrontier.Computability.Probabilistic.DiscreteGaussian1D
 import CslibFrontier.Privacy.DifferentialPrivacy.ComputableDiscreteGaussian
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
 
@@ -152,7 +154,11 @@ example :
     (∀ ρ : ℝ, ¬ ZeroConcentratedDP Adj (fun x => ProbComp.eval (M x)) ρ) := by
   intro Adj M
   have hppt : IsPPTOn Turing.MultiTapeTM.encIntBin Turing.MultiTapeTM.encIntBin M :=
-    isPPTOn_computableDiscreteGaussian Turing.MultiTapeTM.ComputableInPolyTime.id' 100 2 12 640
+    isPPTOn_computableDiscreteGaussian Turing.MultiTapeTM.ComputableInPolyTime.id'
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 100)
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 2)
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 12)
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 640)
   have hsens : Sensitivity Adj (fun x : ℤ => ((id x : ℤ) : ℝ)) 1 := fun _ _ h => h
   have hdp_raw := differentiallyPrivate_computableDiscreteGaussian
     (Adj := Adj) (q := id) (Δ := 1) (sSq := 100) (tail := 2) (prec := 12) 640
@@ -223,5 +229,43 @@ example :
       rw [Rat.cast_ofNat, show (100 : ℝ) = 10 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
     rw [hsqrt] at h
     simpa only [id_eq, Nat.cast_ofNat] using h.trans_eq (by norm_num)
+
+/-- Parameter-varying uniform strict-PPT witness on `(κ, x) : ℕ × ℤ` (encoded by
+`encProd encUnary encIntBin`) where every sampler parameter (`sSq`, `tail`, `prec`, `maxTrials`)
+scales unboundedly with `κ`, paired with the explicit approximate-DP guarantee for every `κ : ℕ`.
+-/
+example :
+    let encIn := Cslib.Encoding.encProd Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encIntBin
+    let sSq : ℕ → ℚ := fun κ => ((100 * (κ + 1) : ℕ) : ℚ)
+    let tail : ℕ → ℕ := fun κ => κ + 2
+    let prec : ℕ → ℕ := fun κ => κ + 12
+    let maxTrials : ℕ → ℕ := fun κ => 640 * (κ + 1)
+    let Adj : ℤ → ℤ → Prop := fun x y => |(x : ℝ) - y| ≤ 1
+    IsPPTOn encIn Turing.MultiTapeTM.encIntBin
+      (fun p : ℕ × ℤ =>
+        computableDiscreteGaussian Prod.snd (sSq p.1) (tail p.1) (prec p.1) (maxTrials p.1) p) ∧
+    ∀ κ : ℕ, DifferentiallyPrivate Adj
+      (fun x => ProbComp.eval
+        (computableDiscreteGaussian id (sSq κ) (tail κ) (prec κ) (maxTrials κ) x))
+      1
+      (zcdpDelta (Real.pi * 1 ^ 2 / (sSq κ : ℝ)) 1 +
+        (1 + ENNReal.ofReal (Real.exp 1)) *
+          ENNReal.ofReal (sampleZTVSlack (tail κ) (prec κ) (maxTrials κ))) := by
+  intro encIn sSq tail prec maxTrials Adj
+  refine ⟨?_, fun κ => ?_⟩
+  · exact isPPTOn_computableDiscreteGaussian (by polytime) (by polytime) (by polytime)
+      (by polytime) (by polytime)
+  · have hsSq : (1 : ℚ) ≤ sSq κ := by
+      dsimp only [sSq]
+      exact_mod_cast (show 1 ≤ 100 * (κ + 1) by omega)
+    have hprec : 8 * (2 * tail κ + 6) ≤ 2 ^ prec κ := by
+      dsimp only [tail, prec]
+      have hpow : κ + 1 ≤ 2 ^ κ := Nat.lt_two_pow_self
+      rw [pow_add]
+      have h212 : 2 ^ 12 = 4096 := by decide
+      rw [h212]
+      omega
+    exact differentiallyPrivate_computableDiscreteGaussian (maxTrials κ) hsSq hprec
+      (fun _ _ h => h) 1
 
 end CslibFrontierTests.ComputableDiscreteGaussianDP

@@ -36,8 +36,11 @@ mechanism `computableDiscreteGaussian q sSq tail prec maxTrials` draws centered 
 distribution semantics), all three operational properties are proved on this exact named `ProbComp`
 mechanism:
 
-1. **Strict-PPT computability** (`isPPTOn_computableDiscreteGaussian`): whenever `q` is
-   polynomial-time computable, `computableDiscreteGaussian` is uniformly strict-PPT (`IsPPTOn`).
+1. **Uniform strict-PPT computability** (`isPPTOn_computableDiscreteGaussian`): whenever the query
+   value `q` (`encIntBin`), squared width `sSq` (`encRat`), and unary parameters `tail`, `prec`,
+   `maxTrials` (`encUnary`) are polynomial-time computable functions of the encoded input,
+   `fun a => computableDiscreteGaussian q (sSq a) (tail a) (prec a) (maxTrials a) a` is uniformly
+   strict-PPT (`IsPPTOn`). Fixed-parameter instances specialize via `ComputableInPolyTime.const`.
 2. **Explicit approximate DP via TV-slack transfer**
    (`differentiallyPrivate_computableDiscreteGaussian`): for `1 ≤ sSq`,
    `8 * (2 * tail + 6) ≤ 2 ^ prec`, sensitivity `Δ`, and any `ε : ℝ`, combining
@@ -73,8 +76,8 @@ pure DP requires unbounded-support (e.g., Las Vegas) sampling.
 
 ## Main results
 
-* `Cslib.Privacy.isPPTOn_computableDiscreteGaussian`: strict-PPT certificate (`IsPPTOn`) for
-  `computableDiscreteGaussian`.
+* `Cslib.Privacy.isPPTOn_computableDiscreteGaussian`: uniform strict-PPT certificate (`IsPPTOn`)
+  for `computableDiscreteGaussian` across polynomial-time scaling query and sampler parameters.
 * `Cslib.Privacy.closeTo_eval_computableDiscreteGaussian`: explicit `CloseTo` bound against
   `ZLattice.discreteGaussianInt (√sSq) _ (q x)`.
 * `Cslib.Privacy.differentiallyPrivate_computableDiscreteGaussian`: explicit
@@ -115,7 +118,8 @@ at squared width `sSq`, center `0`, tail-cutoff multiplier `tail`, dyadic coin p
 and trial cap `maxTrials`.
 
 Like `ProbComp` and `sampleZ`, this definition is `noncomputable` in Lean's logic; its uniform
-strict-PPT computability is certified by `isPPTOn_computableDiscreteGaussian`. -/
+strict-PPT computability across polynomial-time scaling query and sampler parameters is certified
+by `isPPTOn_computableDiscreteGaussian`. -/
 @[expose] noncomputable def computableDiscreteGaussian {D : Type*} (q : D → ℤ) (sSq : ℚ)
     (tail prec maxTrials : ℕ) (x : D) : ProbComp ℤ :=
   (q x + ·) <$> Probability.sampleZ ⟨sSq, 0, tail, prec, maxTrials⟩
@@ -144,18 +148,29 @@ theorem sampleZTVSlack_nonneg (tail prec maxTrials : ℕ) :
   unfold sampleZTVSlack
   positivity
 
-/-- **Strict-PPT certificate** for `computableDiscreteGaussian`: whenever `q : D → ℤ` is
-polynomial-time computable from encoding `encD` to `encIntBin`, the mechanism
-`computableDiscreteGaussian q sSq tail prec maxTrials` is uniformly strict-PPT (`IsPPTOn`). -/
-theorem isPPTOn_computableDiscreteGaussian {D : Type} {encD : D ↪ List Bool} {q : D → ℤ}
-    (hq : Turing.MultiTapeTM.ComputableInPolyTime q encD Turing.MultiTapeTM.encIntBin)
-    (sSq : ℚ) (tail prec maxTrials : ℕ) :
-    Probability.IsPPTOn encD Turing.MultiTapeTM.encIntBin
-      (computableDiscreteGaussian q sSq tail prec maxTrials) := by
-  have hnoise : Probability.IsPPTOn encD Turing.MultiTapeTM.encIntBin
-      (fun _ : D => Probability.sampleZ ⟨sSq, 0, tail, prec, maxTrials⟩) :=
-    Probability.isPPTOn_sampleZ.preprocess (Turing.MultiTapeTM.ComputableInPolyTime.const _)
-  exact hnoise.map_with (by polytime)
+/-- **Uniform strict-PPT certificate** for `computableDiscreteGaussian`: whenever the query value
+`q` (`encIntBin`), squared width `sSq` (`encRat`), and unary parameters `tail`, `prec`, and
+`maxTrials` (`encUnary`) are polynomial-time computable functions of an encoded input `a : α`, the
+parameterized mechanism
+`fun a => computableDiscreteGaussian q (sSq a) (tail a) (prec a) (maxTrials a) a` is uniformly
+strict-PPT (`IsPPTOn`). Fixed-parameter instances specialize via `ComputableInPolyTime.const`. -/
+theorem isPPTOn_computableDiscreteGaussian {α : Type} {encIn : α ↪ List Bool}
+    {q : α → ℤ} {sSq : α → ℚ} {tail prec maxTrials : α → ℕ}
+    (hq : Turing.MultiTapeTM.ComputableInPolyTime q encIn Turing.MultiTapeTM.encIntBin)
+    (hsSq : Turing.MultiTapeTM.ComputableInPolyTime sSq encIn Turing.MultiTapeTM.encRat)
+    (htail : Turing.MultiTapeTM.ComputableInPolyTime tail encIn Turing.MultiTapeTM.encUnary)
+    (hprec : Turing.MultiTapeTM.ComputableInPolyTime prec encIn Turing.MultiTapeTM.encUnary)
+    (hmaxTrials :
+      Turing.MultiTapeTM.ComputableInPolyTime maxTrials encIn Turing.MultiTapeTM.encUnary) :
+    Probability.IsPPTOn encIn Turing.MultiTapeTM.encIntBin
+      (fun a => computableDiscreteGaussian q (sSq a) (tail a) (prec a) (maxTrials a) a) := by
+  have hprep : Turing.MultiTapeTM.ComputableInPolyTime
+      (fun a : α => ({ sSq := sSq a, center := 0, tail := tail a,
+                       prec := prec a, maxTrials := maxTrials a } : Probability.SampleZInput))
+      encIn Probability.SampleZInput.enc :=
+    Probability.SampleZInput.enc_mk_polyTime hsSq
+      (Turing.MultiTapeTM.ComputableInPolyTime.const 0) htail hprec hmaxTrials
+  exact (Probability.isPPTOn_sampleZ.preprocess hprep).map_with (by polytime)
 
 /-- **Deterministic support bound** for `computableDiscreteGaussian`: for `0 < sSq`, every
 supported output `y` lies within `tail * √sSq + 3` of `q x`. -/

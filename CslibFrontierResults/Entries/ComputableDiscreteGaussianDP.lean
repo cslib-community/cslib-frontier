@@ -51,8 +51,11 @@ register_result "computable-samplez-discrete-gaussian-dp" where
     with the ideal 1-D discrete Gaussian zCDP and sub-Gaussian tail bounds \
     (CslibFrontier.Privacy.DifferentialPrivacy.DiscreteGaussian, after CKS20 Thm 4 / Cor 17) \
     via pointwise statistical-distance transfer DifferentiallyPrivate.of_closeTo. All three \
-    positive guarantees—uniform strict-PPT computability (IsPPTOn for any poly-time integer query \
-    q : D → ℤ), explicit (ε, zcdpDelta (π Δ² / sSq) ε + (1 + exp ε) · sampleZTVSlack)-DP over \
+    positive guarantees—uniform strict-PPT computability (IsPPTOn uniformly across polynomial-time \
+    scaling query q : α → ℤ in encIntBin, squared width sSq : α → ℚ in encRat, and unary \
+    tail/prec/maxTrials : α → ℕ in encUnary, specializing fixed parameters via \
+    ComputableInPolyTime.const), explicit (ε, zcdpDelta (π Δ² / sSq) ε + (1 + exp ε) · \
+    sampleZTVSlack)-DP over \
     arbitrary (D, Adj), and two-sided accuracy 2 exp (-π r² / sSq) + sampleZTVSlack plus \
     deterministic support radius tail * √sSq + 3—are proved on the exact same named ProbComp \
     mechanism computableDiscreteGaussian (for 1 ≤ sSq and 8 * (2 * tail + 6) ≤ 2 ^ prec, covering \
