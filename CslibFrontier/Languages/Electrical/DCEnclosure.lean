@@ -96,8 +96,7 @@ namespace SignalRange
 theorem abs_sub_mid_le {r : SignalRange} {x : ℝ} (h : x ∈ r.toSet) : |x - r.mid| ≤ r.rad := by
   rw [toSet, mem_Icc] at h
   rw [abs_le, mid, rad]
-  push_cast
-  constructor <;> linarith [h.1, h.2]
+  constructor <;> cast_linarith only [h.1, h.2]
 
 /-- The value of `a₀ + Σ_k a_k u_k` with every input `u_k` at the middle of its range in `U`. -/
 @[expose] def affineMid (U : List SignalRange) (a₀ : ℚ) (a : List ℚ) : ℚ :=
@@ -397,9 +396,7 @@ theorem mem_of_dcEnclosure {p : Probe} {U : List SignalRange} {cert : RankOneCer
         ((rowDot ((cert.gain c'.size rs.length (c.dcBox rs c'.size)).getD k []) cert.t : ℚ) : ℝ) ≤
       (cert.t.getD k 0 : ℚ) := by
     have h₁ := abs_dotProduct_rhs_sub_le hG hb cert.inv ((c.dcBox rs c'.size).b.getD k []) hu
-    have h₂ := (Rat.cast_le (K := ℝ)).2 (ht k k.isLt)
-    push_cast at h₂
-    linarith [abs_sub_abs_le_abs_sub
+    cast_linarith only [h₁, ht k k.isLt, abs_sub_abs_le_abs_sub
       ((c.dcBox rs c'.size).bVec c'.size k ⬝ᵥ
         realOfRows c'.size c'.size cert.inv *ᵥ (-(c'.mna.G *ᵥ u + c'.mna.b)))
       (affineMid U (rowDotNZ (((c.dcBox rs c'.size).b.getD k []).take c'.size)
@@ -416,8 +413,7 @@ theorem mem_of_dcEnclosure {p : Probe} {U : List SignalRange} {cert : RankOneCer
   rw [dotProduct_probe p φ i hv.nodes, abs_le] at h₁
   rw [abs_le] at h₂
   rw [SignalRange.toSet, mem_Icc]
-  push_cast
-  constructor <;> linarith [h₁.1, h₁.2, h₂.1, h₂.2]
+  constructor <;> cast_linarith only [h₁.1, h₁.2, h₂.1, h₂.2]
 
 end Netlist
 

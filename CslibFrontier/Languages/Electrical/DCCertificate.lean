@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Languages.Electrical.LinearCircuit
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Prod
-import Mathlib.Data.List.GetD
 import Mathlib.LinearAlgebra.Dual.Lemmas
 
 /-!
