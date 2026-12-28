@@ -36,6 +36,8 @@ time from the unary security parameter.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.pvwOTSim_isReplyBounded`: replies of `pvwOTSim F d` are polynomially
+  bounded from every state.
 * `Cslib.Crypto.Protocols.UC.pvwOTSim_isPPT`: `pvwOTSim F d` is uniform strict PPT.
 * `Cslib.Crypto.Protocols.UC.isPPT_compSim_pvwOTSim`: the composition of `pvwOTSim F d` with every
   strict-PPT adversary is strict PPT.
@@ -168,7 +170,7 @@ private theorem pvwOTSimAt_handle_post (F : DecodablePrimeOrderGroupFamily) (des
 
 /-- Every encoded reply that `pvwOTSim F d` exports on `pvwOTRealNetPort`, in any activation from
 any state, has length at most `9 * F.elemLenBound (d κ) + 12` bits (#8377, #5293). -/
-private theorem pvwOTSim_isReplyBounded (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc}
+theorem pvwOTSim_isReplyBounded (F : DecodablePrimeOrderGroupFamily) {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     Machine.IsReplyBounded (pvwOTSim F d)
       (WordInterface.net fotBoolIdealNetPort) (WordInterface.net pvwOTRealNetPort) :=
