@@ -64,11 +64,10 @@ theorem isLeast_window_min [LinearOrder β] (g : α → α) (v : α → β) (r :
     IsLeast ((fun k => v (g^[k] x)) '' Set.Iio (2 ^ r)) (window min g v r x) := by
   induction r generalizing x with
   | zero =>
-    have : (fun k => v (g^[k] x)) '' Set.Iio (2 ^ 0) = {v x} := by
-      ext b
-      simp [eq_comm]
-    rw [this]
-    exact isLeast_singleton
+    refine ⟨⟨0, by simp, rfl⟩, ?_⟩
+    rintro _ ⟨k, hk, rfl⟩
+    obtain rfl : k = 0 := Nat.lt_one_iff.1 (by simpa using hk)
+    exact le_rfl
   | succ r ih =>
     have h2 : 2 ^ (r + 1) = 2 ^ r + 2 ^ r := by rw [Nat.pow_succ, Nat.mul_two]
     have : (fun k => v (g^[k] x)) '' Set.Iio (2 ^ (r + 1)) =
