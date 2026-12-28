@@ -66,8 +66,8 @@ Element values are rational, as in `ToleranceDecl`; input values are real.
 * `DCRange.exists_of_mem_violations`: a reported violation is an operating point of an admitted
   instance, with inputs in their ranges, whose reading is outside the bounds.
 * `DCRange.not_holds_of_checkDCContradiction`, `DCRange.not_holds_of_checkDCAmbiguity`: the claim
-  fails if an admitted instance has no operating point, or operating points with different
-  readings (`CslibFrontier.Languages.Electrical.DCCertificate`).
+  fails if an admitted instance has no operating point, or more than one
+  (`CslibFrontier.Languages.Electrical.DCCertificate`).
 
 The proofs do not follow a source.
 -/
@@ -261,15 +261,9 @@ private theorem readDet_zero : c.readDet p 0 = (dcMatrix c).det := by
 /-- The probe row applied to the unknowns is the reading. -/
 private theorem sum_entry (φ : Fin c.nodes → ℝ) (i : Fin c.branches.length → ℝ) :
     ∑ j : Fin c.size, (p.entry c.nodes j : ℝ) * Fin.append φ i j = p.eval φ i := by
-  cases p with
-  | voltage a b => exact sum_vrow φ i a b
-  | current b =>
-    simp only [Probe.entry, Probe.eval]
-    split_ifs with hb
-    · exact sum_crow φ i ⟨b, hb⟩
-    · refine Finset.sum_eq_zero fun j _ => ?_
-      have hj : j.val < c.nodes + c.branches.length := j.is_lt
-      simp [crow, show j.val ≠ c.nodes + b by omega]
+  have h := congrFun (probeRows_mulVec (c := c) [p] φ i) ⟨0, Nat.zero_lt_one⟩
+  simpa [mulVec, dotProduct, probeRows, rowsOf, ofLists_apply, ofList_apply,
+    List.getD_eq_getElem?_getD] using h
 
 private theorem dcRhs_one (r : Fin c.size) : dcRhs c 1 r = -c.bEntry r := by simp [dcRhs]
 
@@ -698,28 +692,27 @@ theorem holds_of_check (h : S.check P = true) : S.Holds P := by
   simp only [check, Bool.and_eq_true, List.isEmpty_iff] at h
   exact (holds_iff_violations h.1).2 h.2
 
-/-- **No operating point**: the claim fails if an admitted instance of a well-formed netlist, at
-input values in their ranges, has an accepted contradiction of its DC equations
+/-- **No operating point**: the claim fails if an admitted instance that is well formed has, at
+input values in their ranges, an accepted contradiction of its DC equations
 (`Netlist.checkDCContradiction`). -/
-theorem not_holds_of_checkDCContradiction (hD : S.tol.Declared P S.nominal)
-    (hP : P.netlist.check = true) {θ : List ℚ} (hθ : S.tol.Admits θ) {u₀ w : List ℚ}
+theorem not_holds_of_checkDCContradiction {θ : List ℚ} (hθ : S.tol.Admits θ)
+    (hc : (S.circuit P θ).check = true) {u₀ w : List ℚ}
     (hu : (S.circuit P θ).InputsWithin S.sources (realOfList (S.circuit P θ).inputs u₀))
     (hw : (S.circuit P θ).checkDCContradiction u₀ w = true) : ¬ S.Holds P := by
   intro h
   obtain ⟨⟨z, hz, -⟩, -⟩ := h θ hθ _ hu
-  exact Netlist.not_isTrajectoryOn_const_of_checkDCContradiction
-    (ToleranceDecl.substitute_check hP hD hθ) hw uniqueDiffOn_univ univ_nonempty z.1 z.2 hz
+  exact Netlist.not_isTrajectoryOn_const_of_checkDCContradiction hc hw uniqueDiffOn_univ
+    univ_nonempty z.1 z.2 hz
 
-/-- **The reading is not determined**: the claim fails if an admitted instance of a well-formed
-netlist, at input values in their ranges, has an accepted ambiguity certificate for the probe
-(`Netlist.checkDCAmbiguity`). -/
-theorem not_holds_of_checkDCAmbiguity (hD : S.tol.Declared P S.nominal)
-    (hP : P.netlist.check = true) {θ : List ℚ} (hθ : S.tol.Admits θ) {u₀ : List ℚ}
-    {a : DCAmbiguityCert}
+/-- **The operating point is not unique**: the claim fails if an admitted instance that is well
+formed has, at input values in their ranges, an accepted ambiguity certificate for some probe `p`
+(`Netlist.checkDCAmbiguity`). The probe need not be the one of the requirement: a node behind a
+capacitor refutes the claim also when the required reading is determined. -/
+theorem not_holds_of_checkDCAmbiguity {θ : List ℚ} (hθ : S.tol.Admits θ)
+    (hc : (S.circuit P θ).check = true) {u₀ : List ℚ} {p : Probe} {a : DCAmbiguityCert}
     (hu : (S.circuit P θ).InputsWithin S.sources (realOfList (S.circuit P θ).inputs u₀))
-    (ha : (S.circuit P θ).checkDCAmbiguity u₀ S.reading a = true) : ¬ S.Holds P := by
+    (ha : (S.circuit P θ).checkDCAmbiguity u₀ p a = true) : ¬ S.Holds P := by
   intro h
-  have hc := ToleranceDecl.substitute_check hP hD hθ
   obtain ⟨φ₀, i₀, h₀, e₀⟩ := Netlist.exists_isTrajectoryOn_const_eval_eq_of_checkDCAmbiguity hc ha
     uniqueDiffOn_univ 0
   obtain ⟨φ₁, i₁, h₁, e₁⟩ := Netlist.exists_isTrajectoryOn_const_eval_eq_of_checkDCAmbiguity hc ha

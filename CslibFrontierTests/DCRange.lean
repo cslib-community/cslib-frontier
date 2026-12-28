@@ -27,7 +27,8 @@ Synthetic clients of `CslibFrontier.Languages.Electrical.DCRange`.
   the bias current at opposite ends (`divider_readings`).
 * `lowerCurrent` bounds the current of the lower resistor from above only.
 * Two supplies of different values in parallel have no operating point, and a node behind a
-  capacitor has no determined voltage: both claims fail (`clash_fails`, `floating_fails`).
+  capacitor has no determined voltage, although the required reading has: both claims fail
+  (`clash_fails`, `floating_fails`).
 * Data outside the scope is rejected: two elements that share one parameter, a probe at a node
   that does not exist, and a reversed source range.
 -/
@@ -168,10 +169,9 @@ def clash : DCRange where
 fails although the bound is generous. -/
 theorem clash_fails : ¬ clash.Holds clashNet :=
   DCRange.not_holds_of_checkDCContradiction (θ := [1]) (u₀ := []) (w := [0, 0, 1, -1, 0, 0])
-    (by decide +kernel) (by decide +kernel) (by decide +kernel) (fun j => j.elim0)
-    (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (fun j => j.elim0) (by decide +kernel)
 
-/-- The same network with one supply, read at the node `b` behind the capacitor. -/
+/-- The same network with one supply. The node `b` is connected only through the capacitor. -/
 def floatingNet : ParsedNetlist where
   netlist := { nodes := 2, inputs := 0, branches := [⟨1, 0, .voltageSource 1 none⟩,
     ⟨1, 0, .resistor 1000⟩, ⟨1, 2, .capacitor (1 / 10 ^ 9)⟩] }
@@ -179,16 +179,13 @@ def floatingNet : ParsedNetlist where
   nodeNames := ["a".toList, "b".toList]
   branchNames := ["V1".toList, "R1".toList, "C1".toList]
 
-/-- A requirement on the voltage of the node `b`. -/
-def floating : DCRange := { clash with reading := .voltage 2 0 }
-
-/-- **The reading is not determined**: the potential of `b` is arbitrary at DC, so the claim
-fails. -/
-theorem floating_fails : ¬ floating.Holds floatingNet :=
-  DCRange.not_holds_of_checkDCAmbiguity (θ := [1]) (u₀ := [])
+/-- **The operating point is not unique**: the required reading, at the node `a`, is `1 V` at
+every operating point, but the potential of `b` is arbitrary at DC. So the claim fails, by an
+ambiguity certificate for a probe at `b`. -/
+theorem floating_fails : ¬ clash.Holds floatingNet :=
+  DCRange.not_holds_of_checkDCAmbiguity (θ := [1]) (u₀ := []) (p := .voltage 2 0)
     (a := ⟨[1, 0, -1 / 1000, 1 / 1000, 0], [0, 1, 0, 0, 0]⟩)
-    (by decide +kernel) (by decide +kernel) (by decide +kernel) (fun j => j.elim0)
-    (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (fun j => j.elim0) (by decide +kernel)
 
 /-! ### Data outside the scope -/
 

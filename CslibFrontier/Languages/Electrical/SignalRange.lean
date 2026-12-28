@@ -7,7 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Languages.Electrical.LinearCircuit
+public import CslibFrontier.Languages.Electrical.LinearCircuit.Semantics
 
 /-!
 # Ranges of the input signals of a netlist
