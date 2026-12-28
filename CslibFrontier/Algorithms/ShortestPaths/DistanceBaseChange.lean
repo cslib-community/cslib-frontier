@@ -11,15 +11,14 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.ShortestPaths.DistanceMatrix
 
 /-!
-# Mapping shortest distances and potentials
+# Mapping realized walk weights and feasible potentials
 
-A monotone additive map preserves shortest distances and feasible potentials when applied to
-the finite weights of a graph. Missing arcs stay missing, and distinct finite weights can
-become equal.
+An additive map preserves walk realizations when applied to the finite weights of a graph.
+Missing arcs stay missing. Monotonicity also preserves feasible potentials.
 
 ## Main results
 
-* `IsShortestDistanceMatrix.map` transports shortest distances.
+* `IsRealizedByWalks.map` transports realizations of finite entries.
 * `isFeasiblePotential_distanceGraph_map` transports feasible potentials.
 
 ## References
@@ -51,24 +50,17 @@ private theorem exists_walk_map (f : A →+ B) {i j : V} {p}
     rw [ArcGraph.walkWeight_cons, ArcGraph.walkWeight_cons, WithTop.coe_add, WithTop.coe_add,
       WithTop.map_add f, coe_distanceGraph_weight, coe_distanceGraph_weight, hw]
 
-variable [LinearOrder A] [LinearOrder B]
+/-- An additive map sends the walks realizing finite entries to walks realizing their images. -/
+theorem IsRealizedByWalks.map (hd : IsRealizedByWalks D d) (f : A →+ B) :
+    IsRealizedByWalks (fun i j => (D i j).map f) fun i j => (d i j).map f := by
+  intro i j w hw
+  obtain ⟨a, ha, hfa⟩ := WithTop.map_eq_some_iff.mp hw
+  obtain ⟨p, hp, hweight⟩ := hd i j a ha
+  obtain ⟨q, hq, hqweight⟩ := exists_walk_map f hp
+  rw [hweight, WithTop.map_coe, hfa] at hqweight
+  exact ⟨q, hq, WithTop.coe_injective hqweight⟩
 
-/-- Applying a monotone additive map to all finite entries preserves shortest distances.
-The same walks realize the mapped distances, including when the map ties distinct weights. -/
-theorem IsShortestDistanceMatrix.map (hd : IsShortestDistanceMatrix D d) (f : A →+ B)
-    (hf : Monotone f) :
-    IsShortestDistanceMatrix (fun i j => (D i j).map f) fun i j => (d i j).map f where
-  self i := by simp only [hd.self, ← WithTop.coe_zero, WithTop.map_coe, map_zero]
-  tri i j k := by
-    rw [← WithTop.map_add f]
-    exact (WithTop.monotone_map_iff.mpr hf) (hd.tri i j k)
-  le i j := (WithTop.monotone_map_iff.mpr hf) (hd.le i j)
-  walk i j w hw := by
-    obtain ⟨a, ha, hfa⟩ := WithTop.map_eq_some_iff.mp hw
-    obtain ⟨p, hp, hweight⟩ := hd.walk i j a ha
-    obtain ⟨q, hq, hqweight⟩ := exists_walk_map f hp
-    rw [hweight, WithTop.map_coe, hfa] at hqweight
-    exact ⟨q, hq, WithTop.coe_injective hqweight⟩
+variable [Preorder A] [Preorder B]
 
 /-- A monotone additive map takes a feasible potential to a feasible potential for the graph
 with mapped finite weights. -/
@@ -77,10 +69,14 @@ theorem isFeasiblePotential_distanceGraph_map {h : V → A}
     (hf : Monotone f) :
     (distanceGraph (fun i j => (D i j).map f)).IsFeasiblePotential (fun _ => True)
       (fun v => f (h v)) := by
-  apply isFeasiblePotential_distanceGraph_iff.mpr
-  intro i j
-  have hle := (WithTop.monotone_map_iff.mpr hf)
-    (isFeasiblePotential_distanceGraph_iff.mp hh i j)
-  simpa only [WithTop.map_coe, WithTop.map_add f] using hle
+  intro e _
+  let a : {a : V × V // D a.1 a.2 ≠ ⊤} :=
+    ⟨e.val, fun he => e.property (by rw [he, WithTop.map_top])⟩
+  have hw : (distanceGraph (fun i j => (D i j).map f)).weight e =
+      f ((distanceGraph D).weight a) := by
+    apply WithTop.coe_injective
+    rw [coe_distanceGraph_weight, ← WithTop.map_coe, coe_distanceGraph_weight]
+  rw [hw, ← map_add]
+  exact hf (hh a trivial)
 
 end Cslib.Algorithms.ShortestPaths

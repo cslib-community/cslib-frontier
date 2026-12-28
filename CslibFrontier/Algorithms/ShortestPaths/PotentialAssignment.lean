@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
+import CslibFrontier.Algorithms.Lean.Assignment.Basic
 import CslibFrontier.Algorithms.Lean.MaxFlow.Hungarian
 import CslibFrontier.Algorithms.ShortestPaths.Closure
 import CslibFrontier.Algorithms.ShortestPaths.DistanceBaseChange
@@ -30,7 +31,7 @@ to the whole graph, even when no source reaches some vertices.
 
 ## Main results
 
-* `IsShortestDistanceMatrix.sum_sub_le_sum_perm` bounds the total potential difference by
+* `IsRealizedByWalks.sum_sub_le_sum_perm` bounds the total potential difference by
   the cost of a permutation.
 * `IsShortestDistanceMatrix.exists_perm_isGreatest_sum_sub` gives a minimum-cost permutation
   and identifies its cost as the greatest total difference of a feasible potential.
@@ -50,20 +51,22 @@ namespace Cslib.Algorithms.ShortestPaths
 
 open scoped BigOperators
 
-/-- Bounds on the distances along a permutation bound the total potential difference.
+/-- Bounds on walk weights along a permutation bound the total potential difference.
 Unmatched pairs may be unreachable. -/
-theorem IsShortestDistanceMatrix.sum_sub_le_sum_perm
-    {V ι G : Type*} [Fintype ι] [AddCommGroup G] [LinearOrder G] [IsOrderedAddMonoid G]
-    {D d : V → V → WithTop G} (hd : IsShortestDistanceMatrix D d)
+theorem IsRealizedByWalks.sum_sub_le_sum_perm
+    {V ι G : Type*} [Fintype ι] [AddCommGroup G] [PartialOrder G] [IsOrderedAddMonoid G]
+    {D d : V → V → WithTop G} (hd : IsRealizedByWalks D d)
     (s t : ι → V) (σ : Equiv.Perm ι) (b : ι → G) (hb : ∀ i, d (s i) (t (σ i)) ≤ ↑(b i))
     {h : V → G} (hh : (distanceGraph D).IsFeasiblePotential (fun _ => True) h) :
     (∑ i, (h (t i) - h (s i))) ≤ ∑ i, b i := by
-  rw [Finset.sum_sub_distrib, ← Equiv.sum_comp σ (fun i => h (t i)), ← Finset.sum_sub_distrib]
-  refine Finset.sum_le_sum fun i _ => ?_
-  have hle := isFeasiblePotential_distanceGraph_iff.mp (hd.isFeasiblePotential_iff.mp hh)
-    (s i) (t (σ i))
-  rw [sub_le_iff_le_add, add_comm, ← WithTop.coe_le_coe, WithTop.coe_add]
-  exact hle.trans (add_le_add_right (hb i) _)
+  rw [Finset.sum_sub_distrib, sub_eq_add_neg, add_comm, ← Finset.sum_neg_distrib]
+  apply Lean.Assignment.sum_add_sum_le_sum_of_perm σ
+  intro i
+  obtain ⟨w, hw⟩ := WithTop.ne_top_iff_exists.mp (ne_top_of_le_ne_top WithTop.coe_ne_top (hb i))
+  obtain ⟨p, hp, hweight⟩ := hd _ _ _ hw.symm
+  have hle : w ≤ b i := WithTop.coe_le_coe.mp (hw.le.trans (hb i))
+  rw [add_comm, ← sub_eq_add_neg, sub_le_iff_le_add, add_comm (b i)]
+  exact (hh.le_add_walkWeight hp).trans (add_le_add_right (hweight.le.trans hle) _)
 
 /-- A feasible assignment dual gives upper bounds at the sources and lower bounds at the targets
 that a single graph potential can meet. -/
@@ -129,7 +132,7 @@ theorem IsShortestDistanceMatrix.exists_perm_isGreatest_sum_sub
       have hti := ht i
       omega
   have hub {p : V → ℤ} (hp : (distanceGraph D).IsFeasiblePotential (fun _ => True) p) :=
-    hd.sum_sub_le_sum_perm s t σ (fun i => c (i, σ i)) (fun i => (hc i (σ i)).le) hp
+    hd.walk.sum_sub_le_sum_perm s t σ (fun i => c (i, σ i)) (fun i => (hc i (σ i)).le) hp
   refine ⟨σ, hmin, ⟨h, hhD, le_antisymm (hub hhD) hlo⟩, ?_⟩
   rintro _ ⟨f, hf, rfl⟩
   exact hub hf
@@ -137,7 +140,7 @@ theorem IsShortestDistanceMatrix.exists_perm_isGreatest_sum_sub
 /-- A single integer potential attains the greatest total difference in the original graph
 and, after mapping its values, in the graph whose finite weights are mapped by `f`. -/
 theorem IsShortestDistanceMatrix.exists_isGreatest_sum_sub_map
-    {V G : Type*} [Finite V] [AddCommGroup G] [LinearOrder G] [IsOrderedAddMonoid G]
+    {V G : Type*} [Finite V] [AddCommGroup G] [PartialOrder G] [IsOrderedAddMonoid G]
     {n : ℕ} {D d : V → V → WithTop ℤ} (hd : IsShortestDistanceMatrix D d)
     (s t : Fin n → V) (c : Fin n × Fin n → ℤ) (hc : ∀ i j, d (s i) (t j) = ↑(c (i, j)))
     (f : ℤ →+ G) (hf : Monotone f) :
@@ -156,7 +159,7 @@ theorem IsShortestDistanceMatrix.exists_isGreatest_sum_sub_map
     ?_⟩
   · rintro _ ⟨p, hp, rfl⟩
     rw [hcost']
-    exact (hd.map f hf).sum_sub_le_sum_perm s t σ (fun i => f (c (i, σ i)))
+    exact (hd.walk.map f).sum_sub_le_sum_perm s t σ (fun i => f (c (i, σ i)))
       (fun i => by rw [hc, WithTop.map_coe]) hp
   · rw [hcost]
     exact ⟨⟨h, hh, hcost⟩, hmax⟩
@@ -177,6 +180,17 @@ private example : IsGreatest ((fun h : Fin 3 → ℤ => h 1 - h 0 + (h 1 - h 0))
     (fun _ => 0) (fun _ => 1) (fun _ => -1) (fun _ _ => rfl)
   have hcost : (-1 : ℤ) + -1 = -2 := by decide
   simpa only [Fin.sum_univ_two, hcost] using h
+
+-- Vertex 2 cannot reach 0. The swapped pairs 0 → 0 and 2 → 1 still bound the sum,
+-- even with the loose bound -2 on the second walk of weight -3.
+private example (h : Fin 3 → ℤ)
+    (hh : (distanceGraph oneWay).IsFeasiblePotential (fun _ => True) h) :
+    h 1 - h 0 + (h 0 - h 2) ≤ -2 := by
+  have hub := oneWay_shortest.walk.sum_sub_le_sum_perm
+    (fun i : Fin 2 => if i = 0 then 0 else 2) (fun i => if i = 0 then 1 else 0)
+    (Equiv.swap 0 1) (fun i => if i = 0 then 0 else -2) (by decide) hh
+  rw [Fin.sum_univ_two, Fin.sum_univ_two] at hub
+  exact hub
 
 -- The zero homomorphism ties the negative weights with zero while preserving the missing arc.
 private example :
