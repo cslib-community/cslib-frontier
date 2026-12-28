@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.Huffman.Basic
-public import CslibFrontier.Algorithms.Lean.Huffman.Bits
+public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import Mathlib.InformationTheory.Coding.Kraft
 public import Mathlib.InformationTheory.Coding.KraftMcMillan
 
+import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
+import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import Mathlib.Algebra.Order.BigOperators.Group.List
 
 /-!
@@ -74,11 +76,13 @@ public section
 
 namespace Cslib.Algorithms.Lean.Huffman
 
+open BitString
+
 /-! ## Dyadic prefix intervals -/
 
 /-- Left endpoint of the dyadic subinterval of `[0, 2 ^ L)` associated with codeword `c`. -/
 private def dyadicStart (L : ℕ) (c : List Bool) : ℕ :=
-  natOfBits c * 2 ^ (L - c.length)
+  binaryValue c * 2 ^ (L - c.length)
 
 private theorem not_prefix_of_dyadicStart_le {L : ℕ} {c₁ c₂ : List Bool}
     (hc₁ : c₁.length ≤ L) (hc₂ : c₂.length ≤ L)
@@ -90,9 +94,9 @@ private theorem not_prefix_of_dyadicStart_le {L : ℕ} {c₁ c₂ : List Bool}
     rcases hp with ⟨t, rfl⟩
     have hpow : 2 ^ (L - u.length) = 2 ^ t.length * 2 ^ (L - (u ++ t).length) := by
       rw [← Nat.pow_add, show t.length + (L - (u ++ t).length) = L - u.length by grind]
-    have hlt := Nat.mul_lt_mul_of_pos_right (natOfBits_lt_two_pow t)
+    have hlt := Nat.mul_lt_mul_of_pos_right (binaryValue_lt_two_pow t)
       (Nat.two_pow_pos (L - (u ++ t).length))
-    simp only [dyadicStart, natOfBits_append, hpow, add_mul, mul_assoc] at hlt ⊢
+    simp only [dyadicStart, binaryValue_append, hpow, add_mul, mul_assoc] at hlt ⊢
     omega
   exact ⟨fun h => Nat.not_lt_of_ge hsep (hb h hc₂).2,
     fun h => Nat.not_le_of_lt (Nat.lt_add_of_pos_right (Nat.two_pow_pos _))
@@ -107,7 +111,7 @@ sorted in nondecreasing order of `ℓ`. -/
   | _, [] => []
   | offset, a :: xs =>
     let step := 2 ^ (L - ℓ a)
-    (a, bitsOfNat (ℓ a) (offset / step)) :: kraftAssign L ℓ (offset + step) xs
+    (a, (lowBits (ℓ a) (offset / step)).reverse) :: kraftAssign L ℓ (offset + step) xs
 
 @[simp] theorem kraftAssign_nil {α : Type*} (L : ℕ) (ℓ : α → ℕ) (offset : ℕ) :
     kraftAssign L ℓ offset [] = [] := rfl
@@ -115,7 +119,7 @@ sorted in nondecreasing order of `ℓ`. -/
 @[simp] theorem kraftAssign_cons {α : Type*} (L : ℕ) (ℓ : α → ℕ) (offset : ℕ)
     (a : α) (xs : List α) :
     kraftAssign L ℓ offset (a :: xs) =
-      (a, bitsOfNat (ℓ a) (offset / 2 ^ (L - ℓ a))) ::
+      (a, (lowBits (ℓ a) (offset / 2 ^ (L - ℓ a))).reverse) ::
         kraftAssign L ℓ (offset + 2 ^ (L - ℓ a)) xs := rfl
 
 @[simp] theorem map_fst_kraftAssign {α : Type*} (L : ℕ) (ℓ : α → ℕ) (offset : ℕ) (xs : List α) :
@@ -139,8 +143,8 @@ theorem kraftAssign_spec {α : Type*} {L : ℕ} {ℓ : α → ℕ} (xs : List α
     (hdvd : ∀ x ∈ xs, 2 ^ (L - ℓ x) ∣ offset)
     (hsum : offset + (xs.map fun x => 2 ^ (L - ℓ x)).sum ≤ 2 ^ L) :
     (∀ p ∈ kraftAssign L ℓ offset xs,
-      offset ≤ natOfBits p.2 * 2 ^ (L - p.2.length) ∧
-        natOfBits p.2 * 2 ^ (L - p.2.length) + 2 ^ (L - ℓ p.1) ≤
+      offset ≤ binaryValue p.2 * 2 ^ (L - p.2.length) ∧
+        binaryValue p.2 * 2 ^ (L - p.2.length) + 2 ^ (L - ℓ p.1) ≤
           offset + (xs.map fun x => 2 ^ (L - ℓ x)).sum) ∧
       ((kraftAssign L ℓ offset xs).map Prod.snd).Pairwise
         (fun c₁ c₂ => ¬ c₁ <+: c₂ ∧ ¬ c₂ <+: c₁) := by
@@ -156,9 +160,9 @@ theorem kraftAssign_spec {α : Type*} {L : ℕ} {ℓ : α → ℕ} (xs : List α
     have hq : offset / 2 ^ (L - ℓ a) < 2 ^ ℓ a := Nat.div_lt_of_lt_mul <| by
       rw [← Nat.pow_add, Nat.sub_add_cancel haL]
       omega
-    have hca : dyadicStart L (bitsOfNat (ℓ a) (offset / 2 ^ (L - ℓ a))) = offset := by
-      rw [dyadicStart, length_bitsOfNat, natOfBits_bitsOfNat hq,
-        Nat.div_mul_cancel (hdvd a List.mem_cons_self)]
+    have hca : dyadicStart L (lowBits (ℓ a) (offset / 2 ^ (L - ℓ a))).reverse = offset := by
+      rw [dyadicStart, List.length_reverse, length_lowBits, binaryValue_reverse_lowBits,
+        Nat.mod_eq_of_lt hq, Nat.div_mul_cancel (hdvd a List.mem_cons_self)]
     have hL' : ∀ x ∈ xs, ℓ x ≤ L := fun x hx => hL x (.tail a hx)
     obtain ⟨hbds, hpw_tail⟩ := ih (offset + 2 ^ (L - ℓ a)) hL' hpw.2
       (fun x hx => Nat.dvd_add (hdvd x (.tail a hx)) (Nat.pow_dvd_pow 2 (by grind))) (by omega)
