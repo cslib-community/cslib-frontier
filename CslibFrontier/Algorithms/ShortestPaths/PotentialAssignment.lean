@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
-public import Mathlib.Algebra.Order.Group.Int
 import CslibFrontier.Algorithms.Lean.Assignment.Basic
 import CslibFrontier.Algorithms.Lean.MaxFlow.Hungarian
 import CslibFrontier.Algorithms.ShortestPaths.Closure
