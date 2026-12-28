@@ -1044,6 +1044,7 @@ Sepehr Assadi and Aaron Bernstein.
 "Towards a Unified Theory of Sparsification for Matching Problems."
 *2nd Symposium on Simplicity in Algorithms (SOSA 2019)*, OASIcs Vol. 69, Article No. 11, pp. 11:1–11:20, Schloss Dagstuhl, 2019 (bibliography key `AssadiBernstein2019`). https://doi.org/10.4230/OASIcs.SOSA.2019.11 ; arXiv:1811.02009v2 https://arxiv.org/abs/1811.02009 . Checked firsthand on 2026-12-07 UTC against the open-access DROPS OASIcs PDF (20 pages, printed pp. 11:1–11:20, SHA-256 `6e243b96b911f62999bfe3c06ed6450737f7ec384e25f0fc311bfe165cf35b04`): Definition 1 (p. 11:3) defines an `(G, β, β⁻)`-EDCS (properties P1 and P2), Proposition 7 (pp. 11:6–11:7) gives the Cauchy–Schwarz degree-average bound, and Section 3, Lemma 8 (pp. 11:7–11:8) proves the bipartite EDCS `(3/2 + ε)` matching approximation.
 Cited in [EDCS.lean](../CslibFrontier/Algorithms/Lean/MaxFlow/EDCS.lean) alongside [bernsteinstein2015](#bernsteinstein2015) for `IsEDCS` and `edcs_matching_approx`; non-bipartite graphs (Lemma 9) and communication/stochastic/fault-tolerant applications are not formalized here.
+Also cited in [EDCS/Core/Spec.lean](../CslibFrontier/Algorithms/WordRAM/DynamicMatching/EDCS/Core/Spec.lean) and [EDCS/Core.lean](../CslibFrontier/Algorithms/WordRAM/DynamicMatching/EDCS/Core.lean) for the bipartite EDCS approximation background.
 
 <a id="atiyahmacdonald1969"></a>
 ## atiyahmacdonald1969
@@ -1837,6 +1838,7 @@ Aaron Bernstein and Cliff Stein.
 "Fully Dynamic Matching in Bipartite Graphs."
 *Automata, Languages, and Programming (ICALP 2015), Part I*, LNCS Vol. 9134, pp. 167–179, Springer, 2015 (bibliography key `BernsteinStein2015`). https://doi.org/10.1007/978-3-662-47672-7_14 ; full version arXiv:1506.07076v2 https://arxiv.org/abs/1506.07076 . Checked firsthand on 2026-12-07 UTC against the open-access arXiv:1506.07076v2 PDF (dated 17 Aug 2015, 34 pages, SHA-256 `6f21dae95588a5a160250dd853f7899a05f3bc9e155787c1eab7611b6230349e`): Section 3, Definition 1 (p. 6) defines an unweighted `(G, β, β⁻)`-EDCS (properties P1 and P2), and Section 3.1, Theorem 3 (p. 7; proof on pp. 11–12) proves that an unweighted bipartite EDCS preserves a `(3/2 + ε)`-approximate matching.
 Cited in [EDCS.lean](../CslibFrontier/Algorithms/Lean/MaxFlow/EDCS.lean) for the combinatorial EDCS definition (`IsEDCS`), König sparsity bounds (`card_edgeSet_le_beta_mul_maxMatching`, `edcs_card_le`), matching approximation (`edcs_matching_approx`), and `3/2` tightness (`edcs_extremal_three_half_tight`); dynamic maintenance and small-arboricity weighted EDCS (Theorems 1, 2, 4–6) are not formalized here.
+Also cited in [EDCS/Core/Spec.lean](../CslibFrontier/Algorithms/WordRAM/DynamicMatching/EDCS/Core/Spec.lean) and [EDCS/Core.lean](../CslibFrontier/Algorithms/WordRAM/DynamicMatching/EDCS/Core.lean) for the Word-RAM lazy-scan EDCS layer (explicitly noting its `O(invEps^2 * sqrt(max nL nR))` lazy-scan target vs the `O(m^{1/4} * eps^{-2.5})` update bound here).
 
 <a id="bernsteinstein2016"></a>
 ## bernsteinstein2016
@@ -1845,6 +1847,7 @@ Aaron Bernstein and Cliff Stein.
 "Faster Fully Dynamic Matchings with Small Approximation Ratios."
 *Proceedings of the Twenty-Seventh Annual ACM-SIAM Symposium on Discrete Algorithms (SODA 2016)*, pp. 692–711, SIAM, 2016 (bibliography key `BernsteinStein2016`). https://doi.org/10.1137/1.9781611974331.ch50 . Bibliographic metadata checked via Crossref on 2026-12-07 UTC; the paywalled SIAM proceedings PDF was not inspected firsthand, so no internal theorem or section locators are claimed.
 Cited as background in [EDCS.lean](../CslibFrontier/Algorithms/Lean/MaxFlow/EDCS.lean) alongside [bernsteinstein2015](#bernsteinstein2015) and [assadibernstein2019](#assadibernstein2019) for the EDCS matching-approximation framework.
+Also cited as background in [EDCS/Core/Spec.lean](../CslibFrontier/Algorithms/WordRAM/DynamicMatching/EDCS/Core/Spec.lean) and [EDCS/Core.lean](../CslibFrontier/Algorithms/WordRAM/DynamicMatching/EDCS/Core.lean).
 
 <a id="berry1941"></a>
 ## berry1941
@@ -6188,6 +6191,7 @@ Manoj Gupta and Richard Peng.
 "Fully Dynamic `(1 + ε)`-Approximate Matchings."
 *Proceedings of the 54th Annual IEEE Symposium on Foundations of Computer Science (FOCS 2013)*, pp. 548–557, IEEE, 2013 (bibliography key `GuptaPeng2013`). https://doi.org/10.1109/FOCS.2013.65 ; full version arXiv:1304.0378v2 https://arxiv.org/abs/1304.0378 . Checked firsthand on 2026-12-07 UTC against the open-access arXiv:1304.0378v2 PDF (dated 10 Apr 2013, 23 pages, SHA-256 `d21f5ef7e7b627ca8e25a1d59ebce6063a7365030c16f41df95f28f108fec45d`): Section 3.2, Lemma 3.1 (p. 5) proves that an approximate matching computed at the start of an epoch remains approximate after up to `ε' |M(i)|` edge insertions and deletions when deleted edges are removed from the maintained matching.
 Cited in [EDCS.lean](../CslibFrontier/Algorithms/Lean/MaxFlow/EDCS.lean) for `epoch_approx_preserved`; the core-subgraph trimming and dynamic maintenance algorithms (Section 3.2 Definition 3.2 / Lemma 3.3 and Section 3.3) are not formalized here.
+Also cited in [EDCS/Core/Spec.lean](../CslibFrontier/Algorithms/WordRAM/DynamicMatching/EDCS/Core/Spec.lean) and [EDCS/Core.lean](../CslibFrontier/Algorithms/WordRAM/DynamicMatching/EDCS/Core.lean) for lazy periodic epoch rebuilding.
 
 <a id="gurevichshelah1989"></a>
 ## gurevichshelah1989
@@ -6977,6 +6981,14 @@ It also provides an online-randomized client variant (`RandomizedScheme`, not in
 Its coin-oblivious bounds are extended in [Symmetric/Preprocessing/CoinOblivious.lean](../CslibFrontier/Crypto/Protocols/PIR/Symmetric/Preprocessing/CoinOblivious.lean) with additive `(δ, γ)` approximate-privacy leakage bounds against concrete unbounded `Experiment` distinguishers (`RandomizedScheme.correct_le_card_div_two_pow_add_of_isPrivateWith_isDataPrivateWith_of_lt`, `RandomizedScheme.correct_le_card_div_two_pow_add_of_isPrivateWith_isDataPrivateWith`, `Scheme.toRandomized`, `Scheme.correct_le_card_div_two_pow_add_of_isPrivateWith_isDataPrivateWith_of_lt`, `Scheme.correct_le_card_div_two_pow_add_of_isPrivateWith_isDataPrivateWith`) plus sharp tightness and vacuity mixtures (`revealMix_sandwich`, `queryRevealMix_sandwich`).
 Alongside this, `Symmetric/Toy.lean` formalizes the first Section 6.3 toy with an ideal setup (`toyScheme`: `2 ^ n * n!` client states, perfect correctness and data privacy, privacy on injective batches only, and the repeated-query counterexample for `2 ≤ k` and `2 ≤ n`), and a coordinate-wise variant `parallelToyScheme`, not in the source, which shows the hypotheses are jointly satisfiable for every `n` and `k`.
 Not formalized: Theorem 6.2 itself, Lemma 6.3, Theorem 6.4, the PRF inner-product toy and Sections 6.4–6.5 (Theorem 6.5).
+
+<a id="hopcroftkarp1973"></a>
+## hopcroftkarp1973
+
+John E. Hopcroft and Richard M. Karp.
+"An `n^{5/2}` Algorithm for Maximum Matchings in Bipartite Graphs."
+*SIAM Journal on Computing* 2(4), 225-231, 1973 (bibliography key `HopcroftKarp1973`). https://doi.org/10.1137/0202019 . Bibliographic metadata only (`references.bib`); the paywalled SIAM journal PDF was not inspected locally, so no internal theorem or page locators are attributed here.
+Cited in [EDCS.lean](../CslibFrontier/Algorithms/Lean/MaxFlow/EDCS.lean), [EDCS/Core/Spec.lean](../CslibFrontier/Algorithms/WordRAM/DynamicMatching/EDCS/Core/Spec.lean), and [EDCS/Core.lean](../CslibFrontier/Algorithms/WordRAM/DynamicMatching/EDCS/Core.lean) for truncated `K`-phase shortest-augmenting-path bipartite matching.
 
 <a id="hopcroftpaulvaliant1977"></a>
 ## hopcroftpaulvaliant1977
@@ -10713,6 +10725,19 @@ The decoded De Morgan circuit has error at most `ε` with probability at least `
 For Corollary 4.32, agreement at least `1/2 + ε` implies absolute parity correlation at least `2ε`.
 Choosing a natural `r` with `d/2^r < 2ε`, Håstad's correlation bound in MultiSwitchingHastadTal forces `M > 2^k` for every integer `k ≥ 1` with `68 · 340^(d−1) · max(1,r) · k^(d−1) ≤ n`.
 Thus `s ≥ 2^k`, where the largest such `k` grows as `Θ(n^(1/(d−1)))` for fixed depth and advantage.
+Exercise 4.18(a–g), pp. 109–110, on sensitivity of random monotone DNFs.
+[DNF/RandomMonotone](../CslibFrontier/Logics/Propositional/DNF/RandomMonotone.lean) samples a table of indices uniformly with replacement.
+The Boolean value false represents sign +1.
+At true fraction `a`, a row is false with probability `1 − a^w` and all rows are false with probability `(1 − a^w)^(2^w)`.
+For `n = w^2` and normalized sign sum of magnitude at most two, the latter probability is at least `1/10^9` for `w ≥ 8`.
+Conditioning on a false output preserves independence of the rows.
+A row with exactly one false occurrence witnesses sensitivity, and its distinguished index is uniform among false coordinates.
+The events that distinct false coordinates remain unhit are negatively correlated.
+[FiniteOccupancy](../CslibFrontier/Foundations/Probability/FiniteOccupancy.lean) bounds the chance of hitting fewer than half the expected number of coordinates.
+For `w ≥ 2592 · 10^10`, the conditional chance of sensitivity below `w/1296` is at most `1/10^10`.
+[QueryComplexity/RandomMonotoneDNF](../CslibFrontier/Computability/QueryComplexity/RandomMonotoneDNF.lean) averages over the central band, which contains at least three quarters of all inputs.
+One positive DNF has sensitivity at least `√n/1296` on at least a `1/(2 · 10^9)` fraction of the cube.
+Majority has positive sensitivity on at most a `2/√n` fraction, but both average sensitivities are of order `√n`.
 §4.1, p. 93, Definition 4.1 (a DNF is an OR of terms, each an AND of literals, no term contains a variable and its negation, and the width of a term is its number of literals); p. 94, Definitions 4.3 (the size of a DNF is its number of terms and its width the maximum width of a term) and 4.4 (the same for CNFs); pp. 95–96, Proposition 4.9 (a function computed by a DNF or CNF of size `s` is `ε`-close, for `ε ∈ (0, 1]`, to one computed by a DNF of width `log(s/ε)`), proved by deleting the terms with more than `log(s/ε)` literals and a union bound, with "a similar proof" for CNFs.
 In [DNF/Width](../CslibFrontier/Logics/Propositional/DNF/Width.lean) the CNF case is read as giving a CNF, `0 < ε` suffices, and the narrow formula also has at most `s` terms.
 The library's terms may repeat a literal or contain both signs of a variable, so the theorems also state that the narrow formula has no repeated literal in any term or clause, that each term of the narrow DNF is consistent (`Term.consistent`) and that no clause of the narrow CNF is a tautology (`CNF.isTautClause`): Definition 4.1's restriction, carried to clauses by Definition 4.4.
@@ -11541,6 +11566,14 @@ Michael S. Paterson.
 *Theoretical Computer Science* 1(1), 13–20, 1975. https://doi.org/10.1016/0304-3975(75)90009-2 (bibliography key `Paterson1975`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem numbers are attributed here.
 Cited in [MatrixMult/LowerBound.lean](../CslibFrontier/Computability/Circuit/Monotone/MatrixMult/LowerBound.lean) for the exact `2 n³ - n²` monotone circuit lower bound for Boolean matrix multiplication.
+
+<a id="patrascudemaine2006"></a>
+## patrascudemaine2006
+
+Mihai Pătraşcu and Erik D. Demaine.
+"Logarithmic Lower Bounds in the Cell-Probe Model."
+*SIAM Journal on Computing* 35(4), 932-963, 2006 (bibliography key `PatrascuDemaine2006`). https://doi.org/10.1137/S0097539705447256 ; preprint arXiv:cs/0502041, https://arxiv.org/abs/cs/0502041 . Bibliographic metadata and abstract checked via `references.bib` and the open-access arXiv listing; the full text was not inspected locally in this pass, so no internal theorem locators are attributed here.
+Cited in [EulerTourAVL.lean](../CslibFrontier/DataStructure/DynamicGraph/WordRAM/HolmConnectivity/EulerTourAVL.lean) and [EulerTourAVL/Spec.lean](../CslibFrontier/DataStructure/DynamicGraph/WordRAM/HolmConnectivity/EulerTourAVL/Spec.lean) for the `Ω(log n)` cell-probe lower-bound context for dynamic connectivity.
 
 <a id="patrascuthorup2010"></a>
 ## patrascuthorup2010
