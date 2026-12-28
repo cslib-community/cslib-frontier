@@ -35,4 +35,15 @@ theorem pairSwap_lt_two_mul {n m : ℕ} (h : n < 2 * m) : pairSwap n < 2 * m := 
   unfold pairSwap
   split_ifs <;> omega
 
+/-- The other number of the pair, among the numbers below `2 * m`. -/
+@[expose] def pairSwapFin {m : ℕ} (j : Fin (2 * m)) : Fin (2 * m) :=
+  ⟨pairSwap j, pairSwap_lt_two_mul j.isLt⟩
+
+@[simp] theorem pairSwapFin_pairSwapFin {m : ℕ} (j : Fin (2 * m)) :
+    pairSwapFin (pairSwapFin j) = j :=
+  Fin.ext (pairSwap_pairSwap _)
+
+theorem pairSwapFin_ne {m : ℕ} (j : Fin (2 * m)) : pairSwapFin j ≠ j :=
+  fun h => pairSwap_ne _ (congrArg Fin.val h)
+
 end Cslib.ForMathlib.Nat
