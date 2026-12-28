@@ -65,23 +65,25 @@ register_result "lazy-epoch-matching-stability" where
   ]
   review := .recorded
   reviewNote := "Generalizes lazy epoch matching approximation stability from bipartite graphs to \
-    arbitrary finite undirected simple graphs (SimpleGraph V, Finset (Sym2 V) matchings via \
-    IsGraphMatching) in graph_epoch_approx_preserved_of_subset and graph_epoch_approx_preserved, \
-    deriving the bipartite theorems epoch_approx_preserved_of_subset and epoch_approx_preserved \
-    as corollaries. Targets GuptaPeng2013 arXiv:1304.0378v2 Section 3.2 Lemma 3.1 (p. 5, \
+    arbitrary undirected simple graphs (SimpleGraph V, using Mathlib's \
+    SimpleGraph.Subgraph.IsMatching and Set.ncard with finite edge sets) in \
+    graph_epoch_approx_preserved_of_subset and graph_epoch_approx_preserved, deriving the \
+    bipartite theorems epoch_approx_preserved_of_subset and epoch_approx_preserved as corollaries. \
+    Targets GuptaPeng2013 arXiv:1304.0378v2 Section 3.2 Lemma 3.1 (p. 5, \
     https://arxiv.org/pdf/1304.0378v2.pdf, SHA-256 d21f5ef7e7b627ca). Status remains .recorded \
     awaiting a separate-context delta primary-source check after the statement generalization."
-  scope := "Pure combinatorial matching-approximation stability bound over arbitrary finite \
-    undirected simple graphs G₀, G_curr : SimpleGraph V with no bipartiteness restriction: \
-    starting from a matching M₀ : Finset (Sym2 V) (IsGraphMatching G₀ M₀) with \
-    A * |M'| ≤ B * |M₀| for every matching M' of G₀, any lazily pruned subset \
-    M_curr ⊆ M₀ ∩ G_curr.edgeFinset satisfying the combined update budget \
-    |M₀| + |E(G_curr) \\ E(G₀)| ≤ |M_curr| + d with d * q ≤ p * |M₀| (p < q, representing \
-    arbitrary rational ε' = p / q ∈ [0, 1)) is a valid matching IsGraphMatching G_curr M_curr \
-    preserving the tight (1 + ε) / (1 - ε') bound A * (q - p) * |M'| ≤ q * B * |M_curr| for \
-    every matching M' of G_curr (graph_epoch_approx_preserved_of_subset; implying the Gupta-Peng \
-    1 + 2ε + 2ε' bound for 2 * p ≤ q), with the two-graph snapshot \
-    M_curr := M₀ ∩ G_curr.edgeFinset under |E(G₀) \\ E(G_curr)| + |E(G_curr) \\ E(G₀)| ≤ d \
+  scope := "Pure combinatorial matching-approximation stability bound over arbitrary undirected \
+    simple graphs G₀, G_curr : SimpleGraph V with no bipartiteness restriction using Mathlib's \
+    SimpleGraph.Subgraph.IsMatching and Set.ncard: starting from a matching M₀ : G₀.Subgraph \
+    (M₀.IsMatching) with A * |M'| ≤ B * |M₀| for every matching M' of G₀, when G_curr.edgeSet is \
+    finite, any lazily pruned edge subset E_curr ⊆ M₀.edgeSet ∩ G_curr.edgeSet satisfying the \
+    combined update budget |M₀| + |E(G_curr) \\ E(G₀)| ≤ |E_curr| + d with d * q ≤ p * |M₀| \
+    (p < q, representing arbitrary rational ε' = p / q ∈ [0, 1)) forms a matching \
+    M_curr : G_curr.Subgraph (M_curr.IsMatching, M_curr.edgeSet = E_curr) preserving the tight \
+    (1 + ε) / (1 - ε') bound A * (q - p) * |M'| ≤ q * B * |M_curr| for every matching M' of \
+    G_curr (graph_epoch_approx_preserved_of_subset; implying the Gupta-Peng 1 + 2ε + 2ε' bound \
+    for 2 * p ≤ q), with the two-graph snapshot E_curr := M₀.edgeSet ∩ G_curr.edgeSet under \
+    G₀.edgeSet.Finite, G_curr.edgeSet.Finite, and |E(G₀) \\ E(G_curr)| + |E(G_curr) \\ E(G₀)| ≤ d \
     derived as a corollary (graph_epoch_approx_preserved), and the corresponding bipartite \
     L × R → Bool versions (epoch_approx_preserved_of_subset, epoch_approx_preserved) derived as \
     corollaries via the L ⊕ R simple-graph embedding. Does not formalize core-subgraph trimming \
