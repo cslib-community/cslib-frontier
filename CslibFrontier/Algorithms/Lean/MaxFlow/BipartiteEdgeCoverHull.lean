@@ -59,28 +59,68 @@ variable {L R : Type*}
 @[expose] def IsEdgeCover (G : L × R → Bool) (M : Finset (L × R)) : Prop :=
   (∀ e ∈ M, G e = true) ∧ (∀ i, ∃ j, (i, j) ∈ M) ∧ ∀ j, ∃ i, (i, j) ∈ M
 
+/-- A degree cover uses only graph edges and meets each vertex's lower degree demand. -/
+@[expose] def IsDegreeCover [DecidableEq L] [DecidableEq R]
+    (G : L × R → Bool) (dL : L → ℕ) (dR : R → ℕ)
+    (M : Finset (L × R)) : Prop :=
+  (∀ e ∈ M, G e = true) ∧
+    (∀ i, dL i ≤ #(M.filter fun e => e.1 = i)) ∧
+    ∀ j, dR j ≤ #(M.filter fun e => e.2 = j)
+
+/-- Fractional degree covers with unit entry bounds, zero entries off the graph, and natural
+lower bounds on the row and column sums. -/
+@[expose] def degreeCoverPolytope [Fintype L] [Fintype R]
+    (G : L × R → Bool) (dL : L → ℕ) (dR : R → ℕ) : Set (Matrix L R ℝ) :=
+  {x | (∀ i j, 0 ≤ x i j ∧ x i j ≤ 1) ∧ (∀ i j, G (i, j) = false → x i j = 0) ∧
+    (∀ i, (dL i : ℝ) ≤ ∑ j, x i j) ∧ ∀ j, (dR j : ℝ) ≤ ∑ i, x i j}
+
 /-- The fractional bipartite edge covers with every entry in the unit interval. -/
 @[expose] def edgeCoverPolytope [Fintype L] [Fintype R]
     (G : L × R → Bool) : Set (Matrix L R ℝ) :=
-  {x | (∀ i j, 0 ≤ x i j ∧ x i j ≤ 1) ∧ (∀ i j, G (i, j) = false → x i j = 0) ∧
-    (∀ i, 1 ≤ ∑ j, x i j) ∧ ∀ j, 1 ≤ ∑ i, x i j}
+  degreeCoverPolytope G (fun _ => 1) (fun _ => 1)
+
+private theorem isDegreeCover_one_iff [DecidableEq L] [DecidableEq R]
+    (G : L × R → Bool) (M : Finset (L × R)) :
+    IsDegreeCover G (fun _ => 1) (fun _ => 1) M ↔ IsEdgeCover G M := by
+  simp only [IsDegreeCover, IsEdgeCover, one_le_card, filter_nonempty_iff]
+  constructor
+  · rintro ⟨hs, hl, hr⟩
+    refine ⟨hs, fun i => ?_, fun j => ?_⟩
+    · obtain ⟨⟨i', j⟩, he, rfl⟩ := hl i
+      exact ⟨j, he⟩
+    · obtain ⟨⟨i, j'⟩, he, rfl⟩ := hr j
+      exact ⟨i, he⟩
+  · rintro ⟨hs, hl, hr⟩
+    refine ⟨hs, fun i => ?_, fun j => ?_⟩
+    · obtain ⟨j, he⟩ := hl i
+      exact ⟨(i, j), he, rfl⟩
+    · obtain ⟨i, he⟩ := hr j
+      exact ⟨(i, j), he, rfl⟩
+
+private theorem card_filter_incident {T E : Type*} [Fintype T] [DecidableEq E]
+    (M : Finset E) (edge : T ↪ E) (p : E → Prop) [DecidablePred p]
+    (h : ∀ e, e ∈ Set.range edge ↔ p e) :
+    #(univ.filter fun t => edge t ∈ M) = #(M.filter p) := by
+  refine card_nbij edge (fun t ht => ?_) edge.injective.injOn (fun e he => ?_)
+  · exact mem_filter.mpr ⟨(mem_filter.mp ht).2, (h _).mp ⟨t, rfl⟩⟩
+  · obtain ⟨t, rfl⟩ := (h e).mpr (mem_filter.mp he).2
+    exact ⟨t, mem_filter.mpr ⟨mem_univ _, (mem_filter.mp he).1⟩, rfl⟩
+
+private theorem card_filter_left [Fintype R] [DecidableEq L] [DecidableEq R]
+    (M : Finset (L × R)) (i : L) :
+    #(univ.filter fun j => (i, j) ∈ M) = #(M.filter fun e => e.1 = i) := by
+  apply card_filter_incident M ⟨Prod.mk i, Prod.mk_right_injective i⟩ (fun e => e.1 = i)
+  rintro ⟨i', j⟩
+  simp [eq_comm]
+
+private theorem card_filter_right [Fintype L] [DecidableEq L] [DecidableEq R]
+    (M : Finset (L × R)) (j : R) :
+    #(univ.filter fun i => (i, j) ∈ M) = #(M.filter fun e => e.2 = j) := by
+  apply card_filter_incident M ⟨fun i => (i, j), Prod.mk_left_injective j⟩ (fun e => e.2 = j)
+  rintro ⟨i, j'⟩
+  simp [eq_comm]
 
 variable [Fintype L] [Fintype R] [DecidableEq L] [DecidableEq R]
-
-/-- A degree cover uses only graph edges and meets each vertex's lower degree demand. -/
-@[expose] def IsDegreeCover (G : L × R → Bool) (dL : L → ℕ) (dR : R → ℕ)
-    (M : Finset (L × R)) : Prop :=
-  (∀ e ∈ M, G e = true) ∧
-    (∀ i, dL i ≤ #(univ.filter fun j => (i, j) ∈ M)) ∧
-    ∀ j, dR j ≤ #(univ.filter fun i => (i, j) ∈ M)
-
-omit [DecidableEq L] [DecidableEq R] in
-/-- Fractional degree covers with unit entry bounds, zero entries off the graph, and natural
-lower bounds on the row and column sums. -/
-@[expose] def degreeCoverPolytope (G : L × R → Bool) (dL : L → ℕ) (dR : R → ℕ) :
-    Set (Matrix L R ℝ) :=
-  {x | (∀ i j, 0 ≤ x i j ∧ x i j ≤ 1) ∧ (∀ i j, G (i, j) = false → x i j = 0) ∧
-    (∀ i, (dL i : ℝ) ≤ ∑ j, x i j) ∧ ∀ j, (dR j : ℝ) ≤ ∑ i, x i j}
 
 private theorem matchingIndicator_mem_degreeCoverPolytope_iff
     (G : L × R → Bool) (dL : L → ℕ) (dR : R → ℕ) (M : Finset (L × R)) :
@@ -89,15 +129,14 @@ private theorem matchingIndicator_mem_degreeCoverPolytope_iff
     by_cases he : (i, j) ∈ M <;> simp [matchingIndicator, he, zero_le_one]
   simp only [degreeCoverPolytope, Set.mem_ofPred_eq, IsDegreeCover, hb, implies_true, true_and,
     matchingIndicator_support_iff]
-  simp only [matchingIndicator, of_apply, sum_boole, Nat.cast_le]
+  simp only [matchingIndicator, of_apply, sum_boole, Nat.cast_le, card_filter_left,
+    card_filter_right]
 
 /-- An indicator satisfies the unit-box edge-cover constraints exactly when its edge set
 covers the graph. -/
 theorem matchingIndicator_mem_edgeCoverPolytope_iff (G : L × R → Bool) (M : Finset (L × R)) :
     matchingIndicator M ∈ edgeCoverPolytope G ↔ IsEdgeCover G M := by
-  simpa only [degreeCoverPolytope, edgeCoverPolytope, Nat.cast_one, IsDegreeCover, IsEdgeCover,
-    one_le_card, filter_nonempty_iff, mem_univ, true_and] using
-    matchingIndicator_mem_degreeCoverPolytope_iff G (fun _ => 1) (fun _ => 1) M
+  rw [edgeCoverPolytope, matchingIndicator_mem_degreeCoverPolytope_iff, isDegreeCover_one_iff]
 
 omit [DecidableEq L] [DecidableEq R] in
 private theorem convex_degreeCoverPolytope (G : L × R → Bool)
@@ -253,7 +292,9 @@ private theorem demand_le_projected_degree {V W E T : Type*} {d : V → ℕ} {v 
     exact eq_of_heq (Sigma.mk.inj_iff.mp (Sum.inl_injective heq)).2
   simpa only [Fintype.card_fin, Fintype.card_coe] using Fintype.card_le_of_injective mate hinj
 
-private theorem coverProjection_matchingIndicator {G : L × R → Bool} {dL : L → ℕ} {dR : R → ℕ}
+omit [Fintype L] [Fintype R] in
+private theorem coverProjection_matchingIndicator [Finite L] [Finite R]
+    {G : L × R → Bool} {dL : L → ℕ} {dR : R → ℕ}
     {M : Finset ((CoverSlot dL ⊕ (L × R)) × (CoverSlot dR ⊕ (L × R)))}
     (hM : IsMatching (coverGadget G dL dR) M)
     (hl : ∀ i : CoverSlot dL, Sum.inl i ∈ matchedLeft M)
@@ -261,12 +302,15 @@ private theorem coverProjection_matchingIndicator {G : L × R → Bool} {dL : L 
     coverProjection G dL dR (matchingIndicator M) ∈
       matchingIndicator '' {N | IsDegreeCover G dL dR N} := by
   classical
+  let _ := Fintype.ofFinite L
+  let _ := Fintype.ofFinite R
   let N : Finset (L × R) :=
     (bipartiteEdges G).filter fun e => (Sum.inr e, Sum.inr e) ∉ M
   have mem_N e : e ∈ N ↔ G e = true ∧ (Sum.inr e, Sum.inr e) ∉ M := by
     rw [mem_filter, mem_bipartiteEdges]
   refine ⟨N, ⟨fun e he => ((mem_N e).mp he).1, ?_, ?_⟩, ?_⟩
   · intro i
+    rw [← card_filter_left]
     refine demand_le_projected_degree (edge := Prod.mk i) (valid := fun j => G (i, j) = true)
       (fun k => mem_matchedLeft.mp (hl ⟨i, k⟩)) ?_ ?_ hM.2.2
     · rintro k (j | ⟨i', j⟩) he
@@ -276,6 +320,7 @@ private theorem coverProjection_matchingIndicator {G : L × R → Bool} {dL : L 
         exact ⟨j, by rw [hi], hi ▸ hg⟩
     · exact fun j hg hn => mem_filter.mpr ⟨mem_univ _, (mem_N _).mpr ⟨hg, hn⟩⟩
   · intro j
+    rw [← card_filter_right]
     refine demand_le_projected_degree (P := fun t u => (u, t) ∈ M)
       (edge := fun i => (i, j)) (valid := fun i => G (i, j) = true)
       (fun k => mem_matchedRight.mp (hr ⟨j, k⟩)) ?_ ?_ (fun a b u => hM.2.1 u a b)
@@ -319,12 +364,7 @@ theorem degreeCoverPolytope_eq_convexHull (G : L × R → Bool) (dL : L → ℕ)
 /-- The unit-box bipartite edge-cover polytope is the convex hull of edge-cover indicators. -/
 theorem edgeCoverPolytope_eq_convexHull (G : L × R → Bool) :
     edgeCoverPolytope G = convexHull ℝ (matchingIndicator '' {M | IsEdgeCover G M}) := by
-  have h (M : Finset (L × R)) : IsDegreeCover G (fun _ => 1) (fun _ => 1) M ↔
-      IsEdgeCover G M := by
-    rw [← matchingIndicator_mem_degreeCoverPolytope_iff,
-      ← matchingIndicator_mem_edgeCoverPolytope_iff]
-    simp only [degreeCoverPolytope, edgeCoverPolytope, Nat.cast_one]
-  simpa only [degreeCoverPolytope, edgeCoverPolytope, Nat.cast_one, h] using
+  simpa only [edgeCoverPolytope, isDegreeCover_one_iff] using
     degreeCoverPolytope_eq_convexHull G (fun _ => 1) (fun _ => 1)
 
 omit [Fintype L] [Fintype R] [DecidableEq L] [DecidableEq R] in
@@ -370,6 +410,15 @@ theorem exists_edgeCover_isLeast_iff (G : L × R → Bool)
   rw [edgeCoverPolytope_eq_convexHull] at hx
   exact hmin x hx
 
+-- A finite edge set can meet demands on infinite vertex types.
+private theorem infinite_degreeCover_singleton :
+    IsDegreeCover (fun _ : ℕ × ℕ => true) (fun i => if i = 0 then 1 else 0)
+      (fun j => if j = 0 then 1 else 0) {(0, 0)} := by
+  refine ⟨by simp, ?_, ?_⟩
+  all_goals
+    intro v
+    by_cases hv : v = 0 <;> simp [hv, Finset.filter_nonempty_iff]
+
 -- The demand-two vertex uses both distinct edges, while the isolated vertex has zero demand.
 private example :
     let G : Bool × Bool → Bool := fun e => !e.1
@@ -403,7 +452,7 @@ private example :
   · intro x hx
     ext i j
     cases i
-    have hlow : 1 ≤ x () j := by simpa using hx.2.2.2 j
+    have hlow : 1 ≤ x () j := by simpa only [Fintype.sum_unique, Nat.cast_one] using hx.2.2.2 j
     have hone := le_antisymm (hx.1 () j).2 hlow
     cases j <;> simpa [matchingIndicator, M] using hone
   · rw [← edgeCoverPolytope_eq_convexHull, matchingIndicator_mem_edgeCoverPolytope_iff]
