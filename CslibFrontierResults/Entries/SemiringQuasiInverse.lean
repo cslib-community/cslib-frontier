@@ -32,7 +32,8 @@ register_result "semiring-quasi-inverse-least-solution" where
     Cslib.Algorithms.ShortestPaths.vecMul_partialStar_apply_le
   ]
   review := .recorded
-  scope := "Property 3.4.1 (B A* and A* B solve the equations) is stated over any Mathlib Semiring. \
+  scope := "Property 3.4.1 (B A* and A* B solve the equations) is stated over any \
+    Mathlib Semiring. \
     For Property 3.4.2 the book's dioid is a semiring whose canonical preorder is an order; \
     here it is a Mathlib Semiring with a Preorder and CanonicallyOrderedAdd, which forces \
     the given preorder to be the canonical one, so antisymmetry is not assumed (a \
