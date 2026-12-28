@@ -259,28 +259,9 @@ private theorem ofReal_exp_neg_mul_ofReal_exp (ε : ℝ) :
 private theorem le_exp_mul_add_iff (ε : ℝ) (a b δ : ℝ≥0∞) :
     a ≤ ENNReal.ofReal (Real.exp ε) * b + δ ↔
       ENNReal.ofReal (Real.exp (-ε)) * a ≤ b + ENNReal.ofReal (Real.exp (-ε)) * δ := by
-  constructor
-  · intro h
-    calc ENNReal.ofReal (Real.exp (-ε)) * a
-        ≤ ENNReal.ofReal (Real.exp (-ε)) * (ENNReal.ofReal (Real.exp ε) * b + δ) :=
-          mul_le_mul_right h _
-      _ = ENNReal.ofReal (Real.exp (-ε)) * ENNReal.ofReal (Real.exp ε) * b +
-            ENNReal.ofReal (Real.exp (-ε)) * δ := by
-          rw [mul_add, mul_assoc]
-      _ = b + ENNReal.ofReal (Real.exp (-ε)) * δ := by
-          rw [ofReal_exp_neg_mul_ofReal_exp, one_mul]
-  · intro h
-    have hmul : ENNReal.ofReal (Real.exp ε) * ENNReal.ofReal (Real.exp (-ε)) = 1 := by
-      rw [mul_comm, ofReal_exp_neg_mul_ofReal_exp]
-    calc a = ENNReal.ofReal (Real.exp ε) * (ENNReal.ofReal (Real.exp (-ε)) * a) := by
-          rw [← mul_assoc, hmul, one_mul]
-      _ ≤ ENNReal.ofReal (Real.exp ε) * (b + ENNReal.ofReal (Real.exp (-ε)) * δ) :=
-          mul_le_mul_right h _
-      _ = ENNReal.ofReal (Real.exp ε) * b +
-            ENNReal.ofReal (Real.exp ε) * ENNReal.ofReal (Real.exp (-ε)) * δ := by
-          rw [mul_add, mul_assoc]
-      _ = ENNReal.ofReal (Real.exp ε) * b + δ := by
-          rw [hmul, one_mul]
+  have hc0 : ENNReal.ofReal (Real.exp (-ε)) ≠ 0 := (ENNReal.ofReal_pos.mpr (Real.exp_pos _)).ne'
+  rw [← ENNReal.mul_le_mul_iff_right hc0 ENNReal.ofReal_ne_top, mul_add, ← mul_assoc,
+    ofReal_exp_neg_mul_ofReal_exp, one_mul]
 
 /-- **Pure DP as density** ([Vadhan2016, §10.4, p. 81]): a mechanism `M` is `(ε, 0)`-differentially
 private iff for every adjacent pair `x, y`, `M x` has relative density at least `exp (-ε)` in
@@ -344,13 +325,6 @@ private theorem synthesis_toNat_lt {k : ℕ} (U : ℕ) :
     have hlt : (BitString.equivBitVec x).toNat < 2 ^ k := (BitString.equivBitVec x).isLt
     simp only [decide_eq_true_eq]
     omega
-
-/-- Testing unsigned strict inequality `(equivBitVec x).toNat < U` on a `k`-bit string is computed
-by a De Morgan circuit of size at most `6 * k + 2`. -/
-theorem mem_circuitTests_toNat_lt {k : ℕ} (U : ℕ) :
-    (fun x : BitString k => decide ((BitString.equivBitVec x).toNat < U)) ∈
-      circuitTests k (6 * k + 2) :=
-  (synthesis_toNat_lt U).exists_circuit
 
 /-- Testing membership in an unsigned integer interval `L ≤ (equivBitVec x).toNat < U` on a
 `k`-bit string is computed by a De Morgan circuit of size at most `12 * k + 6`. -/
@@ -520,33 +494,17 @@ section Rounding
 /-- Rounding to the nearest multiple of `α > 0` incurs additive error at most `α / 2`. -/
 theorem abs_roundToMultiple_sub_le {α : ℝ} (hα : 0 < α) (r : ℝ) :
     |roundToMultiple α r - r| ≤ α / 2 := by
-  have h1 : (⌊r / α + 1 / 2⌋ : ℝ) ≤ r / α + 1 / 2 := Int.floor_le _
-  have h2 : r / α + 1 / 2 - 1 < (⌊r / α + 1 / 2⌋ : ℝ) := Int.sub_one_lt_floor _
-  have h1' : (⌊r / α + 1 / 2⌋ : ℝ) * α ≤ (r / α + 1 / 2) * α :=
-    mul_le_mul_of_nonneg_right h1 hα.le
-  have h2' : (r / α - 1 / 2) * α ≤ (⌊r / α + 1 / 2⌋ : ℝ) * α :=
-    mul_le_mul_of_nonneg_right (by linarith) hα.le
-  have hdiv : r / α * α = r := div_mul_cancel₀ r hα.ne'
-  rw [roundToMultiple, abs_le]
-  constructor <;> linarith
+  have h := mul_le_mul_of_nonneg_right (abs_sub_round (r / α)) hα.le
+  rw [← abs_of_pos hα, ← abs_mul, abs_of_pos hα, sub_mul, div_mul_cancel₀ r hα.ne'] at h
+  rw [roundToMultiple, ← round_eq, abs_sub_comm]
+  linarith
 
 /-- For `α > 0`, `roundToMultiple α r` equals `k · α` iff `r ∈ [(k - 1/2) α, (k + 1/2) α)`. -/
 theorem roundToMultiple_eq_mul_iff {α : ℝ} (hα : 0 < α) (r : ℝ) (k : ℤ) :
     roundToMultiple α r = (k : ℝ) * α ↔
       ((k : ℝ) - 1 / 2) * α ≤ r ∧ r < ((k : ℝ) + 1 / 2) * α := by
-  have hmul : (⌊r / α + 1 / 2⌋ : ℝ) * α = (k : ℝ) * α ↔ ⌊r / α + 1 / 2⌋ = k := by
-    rw [mul_left_inj' hα.ne', Int.cast_inj]
-  rw [roundToMultiple, hmul, Int.floor_eq_iff]
-  constructor
-  · rintro ⟨hlo, hhi⟩
-    have h1 := mul_le_mul_of_nonneg_right hlo hα.le
-    have h2 := mul_lt_mul_of_pos_right hhi hα
-    have hdiv : r / α * α = r := div_mul_cancel₀ r hα.ne'
-    constructor <;> linarith
-  · rintro ⟨hlo, hhi⟩
-    have h1 : (k : ℝ) - 1 / 2 ≤ r / α := (le_div_iff₀ hα).mpr hlo
-    have h2 : r / α < (k : ℝ) + 1 / 2 := (div_lt_iff₀ hα).mpr hhi
-    constructor <;> linarith
+  rw [roundToMultiple, ← round_eq, mul_left_inj' hα.ne', Int.cast_inj, round_eq_iff, Set.mem_Ico,
+    le_div_iff₀ hα, div_lt_iff₀ hα]
 
 /-- The finite set of grid points obtained by rounding every point in `[a, b]` to the nearest
 multiple of `α`. -/
@@ -751,6 +709,16 @@ private example :
     exact ⟨div_nonneg (Nat.cast_nonneg _) hpow.le, (div_le_one hpow).mpr hlt⟩
   rw [hempty]
   simp
+
+-- Positive witness for Remark 1 (asymptotic pure-DP collapse): any `(ε, 0)`-test-DP mechanism
+-- family on `(n + 1)`-bit strings against size-`2 ^ n` Boolean circuits collapses eventually to
+-- information-theoretic `(ε, 0)`-DP.
+private example (ε : ℝ) (M : ∀ n, (Fin (n + 2) → Bool) → PMF (BitString (n + 1)))
+    (h : ∀ n, TestDifferentiallyPrivate
+      (HammingAdjacent (ι := Fin (n + 2)) (X := Bool)) (M n) (circuitTests (n + 1) (2 ^ n)) ε 0) :
+    ∀ᶠ n in Filter.atTop,
+      DifferentiallyPrivate (HammingAdjacent (ι := Fin (n + 2)) (X := Bool)) (M n) ε 0 :=
+  eventually_differentiallyPrivate_zero_of_circuitTests_zero (by fun_prop) superPolynomial_two_pow h
 
 -- Falsification witness 1: releasing the dataset directly (`PMF.pure x`) fails
 -- `ComputationallyDifferentiallyPrivate` for every `ε : ℝ` on `Fin (n + 2) → Bool` under

@@ -62,10 +62,7 @@ theorem not_superPolynomial_of_polynomiallyBounded {p : ℕ → ℕ} (hp : Polyn
   obtain ⟨d, hd⟩ := hp
   have hlt : ∀ᶠ n : ℕ in Filter.atTop, n ^ (d + 1) ≤ n ^ d := (hs (d + 1)).trans hd
   obtain ⟨n, hn2, hle⟩ := (hlt.and (Filter.eventually_ge_atTop 2)).exists
-  have hpow : 0 < n ^ d := Nat.pos_of_ne_zero (pow_ne_zero d (by omega))
-  have hstrict : n ^ d < n ^ (d + 1) := by
-    rw [pow_succ]
-    exact lt_mul_of_one_lt_right hpow (by omega)
+  have hstrict : n ^ d < n ^ (d + 1) := Nat.pow_lt_pow_right (by omega) (by omega)
   omega
 
 end Cslib
