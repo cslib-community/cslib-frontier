@@ -148,7 +148,7 @@ budget while remaining independent of both `roCommitProtocol` and `roCommitSim`.
     (control : WordPort AdvQ AdvR) :
     Computational.Profile 2 CommitmentInput CommitmentOutput CommitmentBackdoor
       (Option CommitmentOutput) AdvQ AdvR :=
-  Computational.Profile.execCut fcomPartyPort fcomBackPort control fcom.toProtocol
+  fcomExecCutTarget control
 
 /-- Concrete `Computational.RuntimeBudget` source profile wrapping `roCommitExecCutSource`. -/
 @[expose] public noncomputable def roCommitExecCutRuntimeSource (saltBits outBits : ℕ → ℕ)
@@ -200,7 +200,7 @@ public theorem adversaryRequestCostBounded_roCommitSim (saltBits outBits : ℕ �
     (roCommitExecCutTarget control).Tests fcomPartyPort control S C Z ↔
       Z.IsPPT fcomPartyPort control ∧
         Computational.AdversaryCap fcomPartyPort fcomIdealNetPort control S C Z := by
-  simp only [roCommitExecCutTarget, Computational.Profile.tests_execCut_iff,
+  simp only [roCommitExecCutTarget, fcomExecCutTarget, Computational.Profile.tests_execCut_iff,
     Computational.ExecCap, and_congr_right_iff]
   exact fun _ => ⟨fun h => h.1, fun h => ⟨h, protocolCap_fcom S C Z⟩⟩
 

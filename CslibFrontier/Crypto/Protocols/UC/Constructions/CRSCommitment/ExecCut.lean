@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteSecurity
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Realize
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment.PPT
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Concrete
-import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment.PPT
 import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
 import CslibFrontier.Tactic.EncLen
@@ -47,7 +47,7 @@ this library).
   `CRSCommitmentInternal.fixedCRS_step_party_notMem` and
   `CRSCommitmentInternal.fixedCRS_step_channel`) keep every reply within
   `5 * F.elemLenBound (d κ) + (encNat (F.order (d κ))).length + 8 ≤ 6 * F.elemLenBound (d κ) + 9`
-  bits (using `CRSCommitmentInternal.length_encNat_order_le_elemLenBound`), even when a corrupt
+  bits (using `length_encNat_order_le_elemLenBound_succ`), even when a corrupt
   committer delivers an arbitrarily long commitment (stored only in the receiver state and never
   echoed). Thus `protocolCap_crsCommitProtocol` holds for every adversary, environment, and
   corruption set assuming only `Cslib.PolynomiallyBounded fun κ => F.elemLenBound (d κ)` (no
@@ -85,7 +85,7 @@ Turing machine UC [Canetti2020] is claimed.
   `Cslib.PolynomiallyBounded fun κ => F.elemLenBound (d κ)` (not computability of `d`, and no
   separate order-length bound); the PPT, emulation, output-law, and concrete theorems assume
   `ComputableInPolyTime d encUnary F.encDesc` and derive the bound via
-  `CRSCommitmentInternal.polynomiallyBounded_elemLenBound`.
+  `polynomiallyBounded_elemLenBound`.
   `crsCommit_execCut_concreteEmulates_corruptCommitter` is unconditional
   and statistical (`q⁻¹ + 1 / 2 ^ κ`, where `q = F.order (d κ)`).
   `crsCommit_execCut_concreteWitness_of_ddhAdvantage_le` is a concrete reduction step, not a
@@ -683,7 +683,7 @@ theorem protocolCap_crsCommitProtocol (F : PrimeOrderGroupFamily) {d : ℕ → F
   refine ⟨fun e => 6 * (c * (e.secParam + 1) ^ k) + 9, by realize_ppt,
     fun e _ oracle sO s0 hs0 => ?_⟩
   have hBe := hck e.secParam
-  have hord := length_encNat_order_le_elemLenBound F (d e.secParam)
+  have hord := length_encNat_order_le_elemLenBound_succ F (d e.secParam)
   have hcap : 5 * F.elemLenBound (d e.secParam) + (encNat (F.order (d e.secParam))).length + 8 ≤
       6 * (c * (e.secParam + 1) ^ k) + 9 := by omega
   supp_cases hs0 [corruptRouter, crsCommitProtocol, compose, Machine.comp, hybridWrap,
@@ -763,7 +763,7 @@ satisfy `Computational.ExecCap` on the untruncated ideal execution. -/
 @[expose] def crsCommitExecCutTarget {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR) :
     Computational.Profile 2 CommitmentInput CommitmentOutput CommitmentBackdoor
       (Option CommitmentOutput) AdvQ AdvR :=
-  Computational.Profile.execCut fcomPartyPort fcomBackPort control fcom.toProtocol
+  fcomExecCutTarget control
 
 /-- The dummy adversary is eligible under `crsCommitExecCutSource`. -/
 theorem crsCommitExecCutSource_eligible_dummy :
@@ -857,7 +857,7 @@ theorem crsCommit_execCut_dummy_witness_of_ddh (F : PrimeOrderGroupFamily) {d : 
         (RoutedNetR CommitmentOutput CRSCommitFullNetR)) (crsCommitSim F d) :=
   (crsCommitDummyWitness_of_ddh F hd hddh).mono id (fun _ _ hZ => hZ)
     fun C Z hZ _ => ⟨hZ.1, execCap_fcom_crsCommitSim C F
-      (polynomiallyBounded_elemLenBound F hd) Z⟩
+      (Cslib.Crypto.Protocols.UC.polynomiallyBounded_elemLenBound F hd) Z⟩
 
 /-- Under DDH, `compSim (crsCommitSim F d) A` simulates every strict-PPT adversary `A` from
 `crsCommitSource` into `crsCommitExecCutTarget`, for every static corruption set and every control
@@ -875,7 +875,7 @@ theorem crsCommit_execCut_witness_of_ddh (F : PrimeOrderGroupFamily) {d : ℕ �
       (crsCommitProtocol F d) fcom.toProtocol A (compSim (crsCommitSim F d) A) :=
   (crsCommitWitness_of_ddh F hd control hddh A ⟨hA, trivial⟩).mono id (fun _ _ hZ => hZ)
     fun C _ hZ _ => ⟨hZ.1, execCap_fcom_compSim_crsCommitSim control C F
-      (polynomiallyBounded_elemLenBound F hd) hZ.2.2⟩
+      (Cslib.Crypto.Protocols.UC.polynomiallyBounded_elemLenBound F hd) hZ.2.2⟩
 
 /-- Under DDH, `crsCommitProtocol F d` emulates `fcom` from the adversary-independent
 request-cost-bounded source `crsCommitExecCutSource` into `crsCommitExecCutTarget`, for every
@@ -926,7 +926,8 @@ theorem isPPT_real_exec_crsCommit_execCut (F : PrimeOrderGroupFamily) {d : ℕ �
     IsPPT encBool (exec (crsCommitProtocol F d) A C Z) :=
   isPPT_exec_of_reachable (WordPort.computable_partyIndex (valComInputPort Decoder.bool))
     (crsCommitProtocol_isPPT F hd) hA hZ.1 C hZ.2.2
-    (protocolCap_crsCommitProtocol F (polynomiallyBounded_elemLenBound F hd) A C Z)
+    (protocolCap_crsCommitProtocol F
+      (Cslib.Crypto.Protocols.UC.polynomiallyBounded_elemLenBound F hd) A C Z)
 
 /-- The output law of the untruncated ideal execution of `fcom` with `compSim (crsCommitSim F d) A`
 is realized by one uniform strict-PPT machine in `(1^κ, z)`, for every strict-PPT adversary and
@@ -936,7 +937,7 @@ theorem isPPT_ideal_exec_crsCommit_execCut (F : PrimeOrderGroupFamily) {d : ℕ 
     (hZ : (crsCommitSource control).Tests fcomPartyPort control A C Z) :
     IsPPT encBool (exec fcom.toProtocol (compSim (crsCommitSim F d) A) C Z) :=
   have hcap := execCap_fcom_compSim_crsCommitSim control C F
-    (polynomiallyBounded_elemLenBound F hd) hZ.2.2
+    (Cslib.Crypto.Protocols.UC.polynomiallyBounded_elemLenBound F hd) hZ.2.2
   isPPT_exec_of_reachable (WordPort.computable_partyIndex (valComInputPort Decoder.bool))
     fcom_isPPT.toProtocol (isPPT_compSim_crsCommitSim F hd control hA) hZ.1 C hcap.1 hcap.2
 
@@ -1003,7 +1004,7 @@ theorem crsCommit_execCut_concreteWitness_of_ddhAdvantage_le (F : PrimeOrderGrou
     (fun κ r C Z draw h h0 => hddh κ r C Z draw h0 h.1 h.2)
     fun _ _ C _ _ ⟨⟨hZ, _, hcap⟩, hw⟩ _ =>
       ⟨⟨hZ, execCap_fcom_compSim_crsCommitSim control C F
-        (polynomiallyBounded_elemLenBound F hd) hcap⟩, hw⟩
+        (Cslib.Crypto.Protocols.UC.polynomiallyBounded_elemLenBound F hd) hcap⟩, hw⟩
 
 /-- For a corrupt committer (`0 ∈ C`), unconditional concrete emulation into
 `crsCommitExecCutTarget` with statistical error `q⁻¹ + 1 / 2 ^ κ`, where `q = F.order (d κ)`, and
@@ -1025,7 +1026,7 @@ theorem crsCommit_execCut_concreteEmulates_corruptCommitter (F : PrimeOrderGroup
   refine ⟨compSim (crsCommitSim F d) A, ⟨isPPT_compSim_crsCommitSim F hd control hA.1, trivial⟩,
     fun _ _ C _ _ ⟨_, ⟨hZ, _, hcap⟩, hw⟩ =>
       ⟨⟨hZ, execCap_fcom_compSim_crsCommitSim control C F
-        (polynomiallyBounded_elemLenBound F hd) hcap⟩, hw⟩,
+        (Cslib.Crypto.Protocols.UC.polynomiallyBounded_elemLenBound F hd) hcap⟩, hw⟩,
     fun κ _ C Z draw h => ?_⟩
   refine (crsCommit_corrupt_indistinguishableWithin d A h.1 (Res := Unit)
     (fun _ _ _ => True) κ () (Z, draw) trivial).trans ?_

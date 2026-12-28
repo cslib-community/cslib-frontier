@@ -24,6 +24,11 @@ equivalence with interactive Turing machine UC [Canetti2020] is claimed).
 Shared across `CslibFrontier/Crypto/Protocols/UC/Constructions/CRSCommitment/ExecCut.lean` and
 `CslibFrontier/Crypto/Protocols/UC/Constructions/ROCommitment/ExecCut.lean`.
 
+## Main definitions
+
+* `Cslib.Crypto.Protocols.UC.fcomExecCutTarget`: shared `Computational.Profile.execCut` ideal
+  target profile for `fcom`.
+
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.fcom_isPPT`: `fcom` is uniform strict PPT over
@@ -109,6 +114,12 @@ theorem protocolCap_fcom {AdvQ AdvR : Type} (S : FcomAdversary AdvQ AdvR)
     ⟨fun _ => 3, .const 3, fun _ q _ x _ => by
       rcases q with _ | _ <;> exact length_fcomPartyPort_reply_le x.1⟩
   Computational.ReplyCap.of_global _ C hrb.routeCorrupt
+
+/-- Shared `Computational.Profile.execCut` ideal-world target profile for `fcom` (`#10521`). -/
+@[expose] def fcomExecCutTarget {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR) :
+    Computational.Profile 2 CommitmentInput CommitmentOutput CommitmentBackdoor
+      (Option CommitmentOutput) AdvQ AdvR :=
+  Computational.Profile.execCut fcomPartyPort fcomBackPort control fcom.toProtocol
 
 end Cslib.Crypto.Protocols.UC
 
