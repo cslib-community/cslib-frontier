@@ -194,7 +194,7 @@ theorem totalErrors_deinterleave_interleave (u : Payload) :
 
 /-- **A burst of three symbols.** If all the wrong bits among the 144 places of the received frame
 are in three consecutive symbols, the decoder corrects at most one error in each vector. -/
-private theorem errors_le_one_of_burst (u : Payload) (r : List Bool) (s : ℕ)
+theorem errors_le_one_of_burst (u : Payload) (r : List Bool) (s : ℕ)
     (hr : ∀ p < 144, r.getD p false ≠ (interleave (encodeVectors u)).getD p false →
       s ≤ p / 2 ∧ p / 2 < s + 3) :
     (∀ j, golayErrors (deinterleave r) j ≤ 1) ∧ ∀ j, hammingErrors (deinterleave r) j ≤ 1 := by
@@ -343,7 +343,7 @@ private theorem idxOf_bitOrder_zero (L : ℕ) {j : ℕ} (hj : j < 6) :
 
 /-- The six most significant bits of the decoded pitch code are those of the decoded `u 0`, whatever
 the number of harmonics that the decoder finds. -/
-private theorem decodeFrame_zero_div_four (r : List Bool) :
+theorem decodeFrame_zero_div_four (r : List Bool) :
     decodeFrame r 0 / 4 = ((decodeVectors (deinterleave r)).golay 0).toNat / 64 := by
   have h8 : valueBits (receivedCount r) 0 = 8 := rfl
   refine Nat.eq_of_testBit_eq fun j => ?_
