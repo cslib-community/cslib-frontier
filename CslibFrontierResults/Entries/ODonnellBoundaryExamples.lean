@@ -28,10 +28,13 @@ register_result "odonnell-recursive-majority" where
     Cslib.recursiveMajority_not,
     Cslib.recursiveMajority_three_eq_majTree
   ]
-  scope := "Defines the depth-d recursive majority Maj_n^{⊗d} on n^d bits for arbitrary arity n \
-    (with depth-0 projection and depth-1 equal to majority n up to finCongr), proves monotonicity \
-    for all n, unanimity for n ≥ 1, and oddness for odd n (Example 2.9), and proves exact \
-    equality recursiveMajority 3 d = Cslib.majTree d."
+  scope := "Covers O'Donnell's Definition 2.6 and Example 2.9 for odd arity n and positive depth d \
+    (recursiveMajority n d on n^d bits via shared iterCompose (majority n), with depth-1 equal to \
+    majority n up to finCongr, monotonicity, unanimity, oddness, and ternary equality \
+    recursiveMajority 3 d = Cslib.majTree d). Lean extensions beyond the printed odd-arity \
+    positive-depth definition: depth 0 projects the unique bit x ⟨0, _⟩, positive even arities \
+    break ties toward true (giving monotonicity and unanimity for all n ≥ 1, while oddness fails \
+    at ties), and arity 0 gives constant true at positive depth."
 
 register_result "odonnell-hypercube-boundary-influence" where
   title := "Influence and total influence as Hamming cube boundary-edge fractions"
@@ -77,10 +80,13 @@ register_result "odonnell-canonical-influence-examples" where
     Cslib.BitString.totalInfluence_signVal_eq_zero_iff,
     Cslib.BitString.totalInfluence_signVal_eq_card_iff
   ]
-  scope := "Covers the exact coordinate and total influence computations of Examples 2.15 and 2.30 \
-    for constants, negated functions (pairing with influence_chi/totalInfluence_chi for dictators \
-    and parities), general thresholds Th^n_j (specializing to OR_n = threshold n 1, AND_n = \
-    threshold n n, Maj_{2m+1}, and Maj_3), plus I[f] ≤ |ι| (pairing with totalInfluence_nonneg \
-    in Influence.lean for 0 ≤ I[f] ≤ |ι|) with exact constant and full-parity extremizer \
-    characterizations. Leading asymptotics Inf_i[Maj_n] ~ √(2/(πn)) and I[Maj_n] ~ √(2/π) √n are \
-    in MajorityPeres.lean and MajorityInfluence.lean."
+  scope := "Covers the printed coordinate and total influence examples of Examples 2.15 \
+    (pp. 46–47) and 2.30 (p. 50): constants (pairing with influence_chi/totalInfluence_chi for \
+    dictators and parities), OR_n = threshold n 1, AND_n = threshold n n, Maj_{2m+1}, Maj_3, and \
+    the 0 ≤ I[f] ≤ |ι| upper bound (pairing with totalInfluence_nonneg in Influence.lean). Lean \
+    extensions beyond the printed examples: general threshold formulas Th^n_j (1 ≤ j), real-valued \
+    constant and sign-negation identities (influence_const/totalInfluence_const/influence_neg/\
+    totalInfluence_neg), and exact converse characterizations of constant minimizers (I[f] = 0) \
+    and full-parity maximizers (I[f] = |ι|). Leading asymptotics Inf_i[Maj_{2m+1}] ~ √(2/(πn)) \
+    and I[Maj_n] ~ √(2/π) √n live in MajorityPeres.lean (via influence_eq_fourierCoeff_singleton_\
+    of_monotone in Monotone.lean) and MajorityInfluence.lean."

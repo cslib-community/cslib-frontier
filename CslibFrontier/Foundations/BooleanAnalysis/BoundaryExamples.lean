@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import Mathlib.Combinatorics.SimpleGraph.Finite
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.BooleanAnalysis.Decomposition
+import CslibFrontier.Foundations.BooleanAnalysis.MajorityFourier
 import CslibFrontier.Foundations.BooleanAnalysis.Monotone
 import CslibFrontier.Foundations.Data.BitString.AgreeExpect
 import Mathlib.Algebra.BigOperators.Field
@@ -359,16 +360,8 @@ theorem influence_signVal_threshold {n j : ℕ} (hj1 : 1 ≤ j) (i : Fin n) :
       ((n - 1).choose (j - 1) : ℝ) / 2 ^ (n - 1) := by
   rw [influence_eq_fourierCoeff_singleton_of_monotone (monotone_threshold j),
     fourierCoeff_singleton_eq_expect_derivative]
-  have hderiv (x : BitString n) :
-      derivative i (fun y => signVal (threshold n j y)) x =
-        if #{l ∈ univ.erase i | x l = true} = j - 1 then 1 else 0 := by
-    have ht : weight (update x i true) = weight (update x i false) + 1 := by
-      rw [← weight_update_true (x := update x i false) (i := i) (by simp), update_idem]
-    rw [derivative, card_filter_erase_eq_weight_update_false, threshold_apply, threshold_apply, ht]
-    simp only [signVal, decide_eq_true_eq]
-    split_ifs <;> first | omega | norm_num
-  simp only [hderiv, expect_ite_card_filter_eq, card_erase_of_mem (mem_univ _), card_univ,
-    Fintype.card_fin]
+  simp only [derivative_signVal_threshold hj1, expect_ite_card_filter_eq,
+    card_erase_of_mem (mem_univ _), card_univ, Fintype.card_fin]
 
 /-- **Total influence of any threshold function `Th^n_j`**: for `1 ≤ j`,
 `I[Th^n_j] = n * C(n - 1, j - 1) / 2 ^ (n - 1)`. -/
@@ -409,13 +402,8 @@ theorem totalInfluence_signVal_threshold_self (n : ℕ) :
 theorem influence_signVal_majority_odd {m : ℕ} (i : Fin (2 * m + 1)) :
     influence i (fun x => signVal (majority (2 * m + 1) x)) =
       ((2 * m).choose m : ℝ) / 4 ^ m := by
-  have h := influence_signVal_threshold (n := 2 * m + 1) (j := m + 1) (by omega) i
-  have hmaj : majority (2 * m + 1) = threshold (2 * m + 1) (m + 1) := by
-    unfold majority; congr 1; omega
-  rw [hmaj, h]
-  have hpow : (2 : ℝ) ^ (2 * m) = 4 ^ m := by
-    rw [pow_mul]; norm_num
-  simp [hpow]
+  rw [influence_eq_fourierCoeff_singleton_of_monotone monotone_majority,
+    fourierCoeff_signVal_majority_singleton]
 
 /-- **Coordinate influence of `Maj_3`** [O'Donnell, Example 2.15][ODonnell2014]:
 `Inf_i[Maj_3] = 1 / 2` for every `i : Fin 3`. -/
