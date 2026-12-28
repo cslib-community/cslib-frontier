@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Protocols.OPRF.RFC9497.WordPPT
 import CslibFrontier.Crypto.Protocols.OPRF.Security
+import CslibFrontier.Crypto.Computational.DiffieHellman.WordControlConcrete
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Primitives.Curves.BLS12381
@@ -37,9 +38,8 @@ Exercises `CslibFrontier.Crypto.Protocols.OPRF.Scheme`,
   - `not_oprfWordPRF_const_d23` (`oprfD23Breaker` on `d23`) and
     `not_oprf_asymptotic_all_concrete_curves` (`oprfIdentityHashDistinguisher` refuting asymptotic
     `WordCDH` and `OPRFWordPRF` on P-256, P-384, Ristretto255, and BLS12-381 G1);
-  - concrete `< 1` regime instantiations of `advantage_oprfPRFWord_le`,
-    `exists_cdhControlBound_oprfPRFWord`, and `oprfPRFConcreteError_lt_one` on fixed-curve P-256
-    with constant RFC 9497 output length `256`.
+  - concrete `< 1` regime instantiation of `advantage_oprfPRFWord_le` and
+    `oprfPRFConcreteError_lt_one` on fixed-curve P-256 with constant RFC 9497 output length `256`.
 * Concrete `d23` executable checks and uniform `IsPPTOn` / `ComputableInPolyTime` client pipelines
   for `CslibFrontier.Crypto.Protocols.OPRF.RFC9497.WordPPT` (`wordCheckNonzero`,
   `wordCheckKeyPair`, `wordBlind`, `wordBlindEvaluate`, `wordUnblind`, `wordPoprfTweakedKey`,
@@ -645,42 +645,6 @@ example (includePK : Bool) :
   rw [p256_expected_inv_order] at hconc
   exact hconc.trans_lt ((oprfPRFConcreteError_mono (by norm_num : 2 ≤ 2 ^ 30) le_rfl hword).trans_lt
     p256_concrete_error_lt_one)
-
--- Finite-control CDH transfer witness on fixed-curve NIST P-256 with constant RFC 9497 output
--- length `256`: `exists_cdhControlBound_oprfPRFWord` hoists a polynomially bounded `ControlProfile`
--- `B` and query schedule `Q` independent of `setup` and `εCDH`.
-example (includePK : Bool) :
-    ∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
-      ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧
-        ∀ {εCDH : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0},
-          Game.SuccWithin (P256.p256GroupFamily.cdhGame fun _ => PMF.pure ())
-            P256.p256GroupFamily.WithinCDHControl εCDH →
-          ∀ n, Game.advantage
-              (oprfPRFWordRealGame P256.p256GroupFamily (fun _ => PMF.pure ()) includePK
-                (fun _ => 256) (oprfIdentityHashDistinguisher P256.p256GroupFamily (fun _ => 256))
-                n)
-              (oprfPRFWordIdealGame P256.p256GroupFamily (fun _ => PMF.pure ()) includePK
-                (fun _ => 256) (oprfIdentityHashDistinguisher P256.p256GroupFamily (fun _ => 256))
-                n) ≤
-            oprfPRFConcreteError (Q n) n (P256.p256GroupFamily.order () : ℝ≥0)⁻¹ (εCDH n B) := by
-  have hout : ComputableInPolyTime (fun _ : ℕ => (256 : ℕ)) encUnary encUnary := .const 256
-  obtain ⟨B, hB, hbound⟩ := exists_cdhControlBound_oprfPRFWord
-    (F := P256.p256DecodableGroupFamily) (includePK := includePK) hout
-    (isOraclePPTOn_oprfIdentityHashDistinguisher P256.p256GroupFamily hout)
-  obtain ⟨Q, hQ, htransfer⟩ :=
-    hbound (PolynomiallyBounded.const (P256.p256GroupFamily.encDesc ()).length)
-  refine ⟨B, hB, Q, hQ, fun {εCDH} hCDH n => ?_⟩
-  have hstep : Game.advantage
-        (oprfPRFWordRealGame P256.p256GroupFamily (fun _ => PMF.pure ()) includePK
-          (fun _ => 256) (oprfIdentityHashDistinguisher P256.p256GroupFamily (fun _ => 256)) n)
-        (oprfPRFWordIdealGame P256.p256GroupFamily (fun _ => PMF.pure ()) includePK
-          (fun _ => 256) (oprfIdentityHashDistinguisher P256.p256GroupFamily (fun _ => 256)) n) ≤
-      oprfPRFConcreteError (Q n) n
-        (∑' d : Unit, (PMF.pure () : PMF Unit) d *
-          (P256.p256GroupFamily.order d : ℝ≥0∞)⁻¹).toNNReal (εCDH n B) :=
-    htransfer hCDH (fun _ _ _ => le_rfl) n
-  rw [p256_expected_inv_order] at hstep
-  exact hstep
 
 /-! ### RFC 9497 word-level operations on `d23` and uniform PPT client pipelines -/
 

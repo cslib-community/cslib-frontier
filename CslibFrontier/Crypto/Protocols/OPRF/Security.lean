@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Probabilistic.Memoize
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 public import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
-public import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable.ControlConcrete
+public import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
 public import CslibFrontier.Crypto.Protocols.OPRF.Scheme
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
@@ -51,18 +51,17 @@ deviating-sender wrong-output randomness bound for `OPRF2` (p. 456).
   `includePK = true` for `OPRF2`, and `pk = []` when `includePK = false` for `OPRF1`) and oracle
   access `OPRFOp` to `.hashIn` (`H`), `.hashOut` (`H'`), and `.eval` (`F'(k, ·)` in real vs. an
   independent random function `R(·)` in ideal).
-* **Concrete single-parameter and finite-control CDH reductions (`oprfPRFConcreteError`,
-  `oprfPRFConcreteError_lt_one`, `advantage_oprfPRFWord_le`,
-  `exists_withinWordCDHControl_oprfToCDHWord`, `exists_wordCDHControlBound_oprfPRFWord`,
-  `exists_cdhControlBound_oprfPRFWord`):** using eager-versus-lazy random-oracle presampling
-  (`RandomOracle.eval_link_roEagerPkg_eq_roLazyPkg`) for `H`-queries, `CloseTo`
-  uniform-exponent hops, and `ProbOracleComp.closeTo_runWith_of_untilBad_inv`, every `Q`-query
-  distinguisher (and every uniform strict oracle-PPT distinguisher against `WithinWordCDHControl`
-  or `WithinCDHControl` concrete bounds) admits a quantitative advantage bound over EVERY setup,
-  including fixed single-curve suites such as P-256, P-384, Ristretto255, and BLS12-381 G1 with
-  constant RFC 9497 output lengths.
+* **Concrete single-parameter CDH reduction (`oprfPRFConcreteError`,
+  `oprfPRFConcreteError_mono`, `oprfPRFConcreteError_lt_one`, `advantage_oprfPRFWord_le`):** using
+  eager-versus-lazy random-oracle presampling (`RandomOracle.eval_link_roEagerPkg_eq_roLazyPkg`)
+  for `H`-queries, `CloseTo` uniform-exponent hops, and
+  `ProbOracleComp.closeTo_runWith_of_untilBad_inv`, every `Q`-query distinguisher admits an
+  explicit quantitative advantage bound over EVERY setup, including fixed single-curve suites such
+  as P-256, P-384, Ristretto255, and BLS12-381 G1 with constant RFC 9497 output lengths.
+  Fixed-curve callers should combine `advantage_oprfPRFWord_le` with
+  `DecodablePrimeOrderGroupFamily.succProbability_cdhWordGame_le_cdhGame` and
+  `oprfPRFConcreteError_lt_one`.
 * **Asymptotic recovery and fixed-curve sharpness (`WordCDH.oprfWordPRF`, `CDH.oprfWordPRF`,
-  `oprfWordPRF_of_wordCDHControlWithin`, `oprfWordPRF_of_cdhControlWithin`,
   `oprfIdentityHashDistinguisher`, `expected_inv_order_le_two_mul_advantage_oprfPRFWord`,
   `not_oprfWordPRF_of_order_le`):** on growing-order families where expected inverse group order
   and CDH advantage are negligible, asymptotic `OPRFWordPRF` follows with zero novel hardness
@@ -95,21 +94,16 @@ deviating-sender wrong-output randomness bound for `OPRF2` (p. 456).
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.OPRF.isPPTOn_oprfToCDHWord`,
-  `Cslib.Crypto.Protocols.OPRF.exists_withinWordCDHControl_oprfToCDHWord`: uniform strict-PPT and
-  finite-control `WithinWordCDHControl` certificates for `oprfToCDHWord`.
+* `Cslib.Crypto.Protocols.OPRF.isPPTOn_oprfToCDHWord`: uniform strict-PPT certificate for
+  `oprfToCDHWord`.
 * `Cslib.Crypto.Protocols.OPRF.oprfPRFConcreteError_mono`,
   `Cslib.Crypto.Protocols.OPRF.oprfPRFConcreteError_lt_one`,
-  `Cslib.Crypto.Protocols.OPRF.advantage_oprfPRFWord_le`,
-  `Cslib.Crypto.Protocols.OPRF.exists_wordCDHControlBound_oprfPRFWord`,
-  `Cslib.Crypto.Protocols.OPRF.exists_cdhControlBound_oprfPRFWord`: concrete single-parameter
-  bounds, `< 1` regime threshold, and finite-control CDH transfers applying to every setup
-  including fixed concrete curves.
+  `Cslib.Crypto.Protocols.OPRF.advantage_oprfPRFWord_le`: concrete single-parameter bounds and
+  `< 1` regime threshold applying to every setup including fixed concrete curves (combine with
+  `DecodablePrimeOrderGroupFamily.succProbability_cdhWordGame_le_cdhGame` for typed CDH).
 * `Cslib.Crypto.Protocols.OPRF.WordCDH.oprfWordPRF`,
-  `Cslib.Crypto.Protocols.OPRF.CDH.oprfWordPRF`,
-  `Cslib.Crypto.Protocols.OPRF.oprfWordPRF_of_wordCDHControlWithin`,
-  `Cslib.Crypto.Protocols.OPRF.oprfWordPRF_of_cdhControlWithin`: asymptotic `OPRFWordPRF` on
-  growing-order families from `WordCDH`, `CDH`, and finite-control CDH bounds.
+  `Cslib.Crypto.Protocols.OPRF.CDH.oprfWordPRF`: asymptotic `OPRFWordPRF` on growing-order
+  families from `WordCDH` and typed `CDH`.
 * `Cslib.Crypto.Protocols.OPRF.isOraclePPTOn_oprfIdentityHashDistinguisher`,
   `Cslib.Crypto.Protocols.OPRF.expected_inv_order_le_two_mul_advantage_oprfPRFWord`,
   `Cslib.Crypto.Protocols.OPRF.inv_two_mul_order_le_advantage_oprfPRFWord`,
@@ -1532,7 +1526,7 @@ private theorem oprfWordPRF_query_bound {F : PrimeOrderGroupFamily} {Bdesc : ℕ
 
 end Hybrid
 
-/-! ### Concrete single-parameter bounds, finite-control CDH transfers, and asymptotic recovery -/
+/-! ### Concrete single-parameter bounds and asymptotic recovery -/
 
 /-- Concrete single-parameter OPRF ROM pseudorandomness error surface:
 `(4 * Q + 2) / 2 ^ n + (Q + 3) * invOrder + Q * cdhProb`. -/
@@ -1618,92 +1612,6 @@ theorem advantage_oprfPRFWord_le (F : PrimeOrderGroupFamily) (setup : ℕ → PM
     push_cast [ENNReal.coe_div (pow_ne_zero n two_ne_zero)]
     rfl
 
-/-- Finite-control `WithinWordCDHControl` certificate for `oprfToCDHWord` derived from
-`isPPTOn_oprfToCDHWord` (independent of `setup` and any concrete CDH error surface). -/
-theorem exists_withinWordCDHControl_oprfToCDHWord {F : PrimeOrderGroupFamily}
-    {includePK : Bool} {outLen : ℕ → ℕ}
-    (hout : ComputableInPolyTime outLen encUnary encUnary)
-    {adversary : ℕ × F.Desc × List Bool → FunctionOracleComp OPRFOp Bool}
-    (hA : IsOraclePPTOn (encOPRFPRFInput F) encBool adversary) :
-    ∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n, F.WithinWordCDHControl n B (oprfToCDHWord F includePK outLen adversary) :=
-  Probability.ControlTime.exists_withinControlProfile_of_isPPTOn
-    (isPPTOn_oprfToCDHWord hout hA)
-
-/-- **Concrete finite-control `WithinWordCDHControl`-to-OPRF transfer:** applies to EVERY
-`PrimeOrderGroupFamily` and EVERY `setup` (including fixed single-curve families such as P-256,
-P-384, Ristretto255, and BLS12-381 G1 with constant RFC 9497 output lengths). Given unary polytime
-`outLen` and uniform strict oracle-PPT `adversary`, `oprfToCDHWord` admits a fixed
-`setup`/`εCDH`-independent polynomially bounded `ControlProfile` `B`, and every polynomial
-description-length envelope `Bdesc` admits a `setup`/`εCDH`-independent polynomial query schedule
-`Q` transferring any concrete `Game.SuccWithin (F.cdhWordGame setup) F.WithinWordCDHControl εCDH`
-bound directly to `oprfPRFConcreteError`. -/
-theorem exists_wordCDHControlBound_oprfPRFWord {F : PrimeOrderGroupFamily}
-    {includePK : Bool} {outLen : ℕ → ℕ}
-    (hout : ComputableInPolyTime outLen encUnary encUnary)
-    {adversary : ℕ × F.Desc × List Bool → FunctionOracleComp OPRFOp Bool}
-    (hA : IsOraclePPTOn (encOPRFPRFInput F) encBool adversary) :
-    ∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ {Bdesc : ℕ → ℕ}, PolynomiallyBounded Bdesc →
-        ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧
-          ∀ {setup : ℕ → PMF F.Desc}
-            {εCDH : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0},
-            Game.SuccWithin (F.cdhWordGame setup) F.WithinWordCDHControl εCDH →
-            (∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ Bdesc n) →
-            ∀ n, Game.advantage
-                (oprfPRFWordRealGame F setup includePK outLen adversary n)
-                (oprfPRFWordIdealGame F setup includePK outLen adversary n) ≤
-              oprfPRFConcreteError (Q n) n
-                (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal (εCDH n B) := by
-  obtain ⟨B, hB, hw⟩ := exists_withinWordCDHControl_oprfToCDHWord (includePK := includePK) hout hA
-  refine ⟨B, hB, fun {Bdesc} hBdesc => ?_⟩
-  obtain ⟨Q, hQpoly, hQbound⟩ := oprfWordPRF_query_bound hBdesc hA
-  refine ⟨Q, hQpoly, fun {setup} {εCDH} hCDH hdesc n => ?_⟩
-  have hconc := advantage_oprfPRFWord_le F setup includePK outLen adversary n (Q n)
-    (fun d hd pk hpk => hQbound n d (hdesc n d hd) pk hpk)
-  exact hconc.trans (oprfPRFConcreteError_mono le_rfl le_rfl (hCDH n B _ (hw n)))
-
-/-- **Concrete finite-control typed `WithinCDHControl`-to-OPRF transfer:** over any
-`DecodablePrimeOrderGroupFamily`, hoists both the `oprfToCDHWord` and `wordToTypedCDHAdversary`
-finite-control profiles outside `setup` and `εCDH`, transferring any concrete
-`Game.SuccWithin (F.toPrimeOrderGroupFamily.cdhGame setup)` bound under
-`F.toPrimeOrderGroupFamily.WithinCDHControl` (including on fixed concrete curves P-256, P-384,
-Ristretto255) directly to `oprfPRFConcreteError`. -/
-theorem exists_cdhControlBound_oprfPRFWord {F : DecodablePrimeOrderGroupFamily}
-    {includePK : Bool} {outLen : ℕ → ℕ}
-    (hout : ComputableInPolyTime outLen encUnary encUnary)
-    {adversary : ℕ × F.Desc × List Bool → FunctionOracleComp OPRFOp Bool}
-    (hA : IsOraclePPTOn (encOPRFPRFInput F.toPrimeOrderGroupFamily) encBool adversary) :
-    ∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ {Bdesc : ℕ → ℕ}, PolynomiallyBounded Bdesc →
-        ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧
-          ∀ {setup : ℕ → PMF F.Desc}
-            {εCDH : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0},
-            Game.SuccWithin (F.toPrimeOrderGroupFamily.cdhGame setup)
-              F.toPrimeOrderGroupFamily.WithinCDHControl εCDH →
-            (∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ Bdesc n) →
-            ∀ n, Game.advantage
-                (oprfPRFWordRealGame F.toPrimeOrderGroupFamily setup includePK outLen
-                  adversary n)
-                (oprfPRFWordIdealGame F.toPrimeOrderGroupFamily setup includePK outLen
-                  adversary n) ≤
-              oprfPRFConcreteError (Q n) n
-                (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal (εCDH n B) := by
-  obtain ⟨kGlue, sGlue, c, d, -, -, hlift⟩ := F.exists_withinCDHControl_wordToTypedCDHAdversary
-  obtain ⟨B, hB, hw⟩ := exists_withinWordCDHControl_oprfToCDHWord (includePK := includePK) hout hA
-  refine ⟨Probability.ControlTime.keepPrepPostControlProfile kGlue sGlue c d B,
-    Probability.ControlTime.polynomiallyBounded_keepPrepPostSteps hB, fun {Bdesc} hBdesc => ?_⟩
-  obtain ⟨Q, hQpoly, hQbound⟩ := oprfWordPRF_query_bound hBdesc hA
-  refine ⟨Q, hQpoly, fun {setup} {εCDH} hCDH hdesc n => ?_⟩
-  have hconc := advantage_oprfPRFWord_le F.toPrimeOrderGroupFamily setup includePK outLen
-    adversary n (Q n) (fun d hd pk hpk => hQbound n d (hdesc n d hd) pk hpk)
-  have hword : Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup
-      (oprfToCDHWord F.toPrimeOrderGroupFamily includePK outLen adversary) n) ≤
-      εCDH n (Probability.ControlTime.keepPrepPostControlProfile kGlue sGlue c d B) :=
-    (F.succProbability_cdhWordGame_le_cdhGame setup _ n).trans
-      (hCDH n _ _ (hlift n B _ (hw n)))
-  exact hconc.trans (oprfPRFConcreteError_mono le_rfl le_rfl hword)
-
 /-- **Word-level CDH implies Diffie–Hellman OPRF pseudorandomness** ([BonehShoup2023], §11.6.3,
 eq. (11.21) and Exercise 11.3, p. 458): every uniform strict oracle-PPT distinguisher against
 `OPRF2` (`includePK = true`) or `OPRF1` (`includePK = false`) has negligible advantage under
@@ -1713,9 +1621,9 @@ descriptions of polynomially bounded length.
 **Asymptotic scope:** Both `F.WordCDH setup` and `OPRFWordPRF F setup includePK outLen` require
 negligible expected inverse group order (and are provably `False` on fixed single-curve families
 such as P-256, P-384, Ristretto255, and BLS12-381 G1; see `not_oprfWordPRF_of_order_le`). On fixed
-concrete curves, use the concrete bounds `advantage_oprfPRFWord_le`,
-`exists_wordCDHControlBound_oprfPRFWord`, `exists_cdhControlBound_oprfPRFWord`, and
-`oprfPRFConcreteError_lt_one`. -/
+concrete curves, use the explicit concrete bound `advantage_oprfPRFWord_le` together with
+`oprfPRFConcreteError_lt_one` (and
+`DecodablePrimeOrderGroupFamily.succProbability_cdhWordGame_le_cdhGame` for typed CDH). -/
 theorem WordCDH.oprfWordPRF {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
     {includePK : Bool} {outLen : ℕ → ℕ}
     (hCDH : F.WordCDH setup)
@@ -1745,8 +1653,8 @@ theorem WordCDH.oprfWordPRF {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.D
 p. 458): derived directly from `WordCDH.oprfWordPRF` via `cdh_iff_encoded`.
 
 **Asymptotic scope:** Applies to growing-order families satisfying `F.toPrimeOrderGroupFamily.CDH
-setup`; on fixed concrete curves, use `exists_cdhControlBound_oprfPRFWord` and
-`oprfPRFConcreteError_lt_one`. -/
+setup`; on fixed concrete curves, use the explicit concrete bound `advantage_oprfPRFWord_le`
+together with `F.succProbability_cdhWordGame_le_cdhGame` and `oprfPRFConcreteError_lt_one`. -/
 theorem CDH.oprfWordPRF {F : DecodablePrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
     {includePK : Bool} {outLen : ℕ → ℕ}
     (hCDH : F.toPrimeOrderGroupFamily.CDH setup)
@@ -1755,35 +1663,6 @@ theorem CDH.oprfWordPRF {F : DecodablePrimeOrderGroupFamily} {setup : ℕ → PM
       (F.encDesc d).length ≤ c * (n + 1) ^ k) :
     OPRFWordPRF F.toPrimeOrderGroupFamily setup includePK outLen :=
   WordCDH.oprfWordPRF ((F.cdh_iff_encoded setup).mp hCDH) hout hdesc
-
-/-- Asymptotic recovery of `OPRFWordPRF` from finite-control `WithinWordCDHControl` bounds that
-are negligible along every polynomially bounded step profile. -/
-theorem oprfWordPRF_of_wordCDHControlWithin {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
-    {includePK : Bool} {outLen : ℕ → ℕ}
-    {εCDH : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
-    (hCDH : Game.SuccWithin (F.cdhWordGame setup) F.WithinWordCDHControl εCDH)
-    (hneg : ∀ B : Probability.ControlTime.ControlProfile,
-      PolynomiallyBounded B.profile → Negligible fun n => εCDH n B)
-    (hout : ComputableInPolyTime outLen encUnary encUnary)
-    (hdesc : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support,
-      (F.encDesc d).length ≤ c * (n + 1) ^ k) :
-    OPRFWordPRF F setup includePK outLen :=
-  WordCDH.oprfWordPRF (PrimeOrderGroupFamily.wordCDH_of_controlWithin hCDH hneg) hout hdesc
-
-/-- Asymptotic recovery of `OPRFWordPRF` from finite-control typed `WithinCDHControl` bounds that
-are negligible along every polynomially bounded step profile. -/
-theorem oprfWordPRF_of_cdhControlWithin {F : DecodablePrimeOrderGroupFamily}
-    {setup : ℕ → PMF F.Desc} {includePK : Bool} {outLen : ℕ → ℕ}
-    {εCDH : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
-    (hCDH : Game.SuccWithin (F.toPrimeOrderGroupFamily.cdhGame setup)
-      F.toPrimeOrderGroupFamily.WithinCDHControl εCDH)
-    (hneg : ∀ B : Probability.ControlTime.ControlProfile,
-      PolynomiallyBounded B.profile → Negligible fun n => εCDH n B)
-    (hout : ComputableInPolyTime outLen encUnary encUnary)
-    (hdesc : ∃ c k : ℕ, ∀ n, ∀ d ∈ (setup n).support,
-      (F.encDesc d).length ≤ c * (n + 1) ^ k) :
-    OPRFWordPRF F.toPrimeOrderGroupFamily setup includePK outLen :=
-  CDH.oprfWordPRF (PrimeOrderGroupFamily.cdh_of_controlWithin hCDH hneg) hout hdesc
 
 /-! ### Inverse-order sharpness and fixed-curve asymptotic impossibility -/
 
