@@ -61,14 +61,14 @@ strict-ancestor writeback) at `base = 0`.
   is omitted from the `1..92` slice, while `LeafSpillParams.valBound = c 0 + 1 = V` must fit in a
   word), preserve `CorePort.cfg` and every word in `[totalSpaceWords h w, (s .core).frontier)`, and
   omit `Memory.WellFormed` on the pre-rebuild state `m_pre`.
-* `SubtreeRebuild.coreSig_peak_eq` and `SubtreeRebuild.subtreeRebuild_peak_eq` specialize
-  `Store.peak_eq_of_not_canGrow` to `coreSig` and `subtreeRebuild`, showing pointwise `Store.peak`
-  equals (and never exceeds) the initial port frontier.
+* `Layout.coreSig_peak_eq` specializes `Store.peak_eq_of_not_canGrow` to `coreSig`, showing
+  pointwise `Store.peak` equals (and never exceeds) the initial port frontier (used for
+  `subtreeRebuild` in Section 4).
 * Section 4 includes a closed `private example` (without unfolding `thresholdLogN`) checking
   `realizes_subtreeRebuild`, plus (at `U = 2 ^ w - 1`, `Fits w U ∧ 2 ^ w ≤ U + n`,
   `V ∈ {1, 2 ^ w - 1}`) `CfgRep`, `loadCfgSlice_of_cfgRep` for `92` words at offset `1`,
-  `mkStage1Input`/`mkStage3Input` equality, `rebuildFp_port_empty` on all `11` preserved regions,
-  `subtreeRebuild_peak_eq`, and the `opMode = 0` amortized cost, and (at
+  `mkStage1Input`/`mkStage3Input` equality, `coreSig_peak_eq`, `rebuildFp_port_empty` on all
+  `11` preserved regions, and the `opMode = 0` amortized cost, and (at
   `U = 2 ^ (2 * L'), w = 2 * L', V = 2`) `3 ≤ depth` and `Fits (2 * L')` for every
   `canonicalCfgWord` slot below `cfgWords`; plus a conditional `private example` (not a closed
   non-vacuity witness) invoking all three `StoreTriple`s (extracting `RebuildFullPost.splice` at
@@ -217,19 +217,6 @@ theorem realizes_subtreeRebuild :
     obtain ⟨-, -, -, _, _, _, _, _, _, _, _, _, _⟩ := h
     simp only [loadRebuildCfg_res, loadRebuildCfg_state]
     assumption
-
-/-- Because `coreSig` marks `.cfg` read-only and `.core` fixed-size read-write, every
-`Store.Prog coreSig` keeps pointwise `Store.peak` equal to the initial port frontier. -/
-theorem coreSig_peak_eq {α : Type} (p : Store.Prog coreSig α)
-    (s : AddressSpaceStore CorePort) (t : CorePort) :
-    Store.peak p s t = (s t).frontier :=
-  Store.peak_eq_of_not_canGrow p s (by cases t <;> rfl)
-
-/-- `subtreeRebuild`'s `Store.peak` equals (and never exceeds) the initial frontier on either
-`CorePort`. -/
-theorem subtreeRebuild_peak_eq (a : RebuildArgs) (s : AddressSpaceStore CorePort) (t : CorePort) :
-    Store.peak (subtreeRebuild a) s t = (s t).frontier :=
-  coreSig_peak_eq (subtreeRebuild a) s t
 
 /-! ## Section 2: Configuration-Slice Decoding and Shared Store Composer -/
 
@@ -1530,8 +1517,7 @@ private theorem rb_ge2_s3_step {r : ℕ} {m₁ m₂ : Memory.State}
         (fun j h2 hlt => (ctx.anc_ok j h2 hlt).choose_spec) hinp.xk_inj hinp.xk_img
         hp1 hrep₁ hm1 hpp2 hraw_sib (hraw_keep h2₀) hext_low hext1
         (fun j hj => (hext_s j hj).trans (hext2 j hj))
-        ((Nat.zero_add _).le.trans (ctx.frontier_le.trans_eq
-          (hfr_s.trans (hp2.frontier_eq.trans hp1s.frontier_eq)).symm))
+        (ctx.frontier_le.trans_eq (hfr_s.trans (hp2.frontier_eq.trans hp1s.frontier_eq)).symm)
         hwf_s hmi hms hrdy_s hpool_s hit_s)
   dsimp only
   rw [ctx.lvl_eq, ctx.root_eq, ctx.subRoot_eq]
@@ -1617,7 +1603,7 @@ end Specs
 /-- Closed boundary witness (without unfolding `thresholdLogN`) verifying
 `realizes_subtreeRebuild`, plus (at `U = 2 ^ w - 1`, `Fits w U ∧ 2 ^ w ≤ U + n`,
 `V ∈ {1, 2 ^ w - 1}`) `CfgRep`, `loadCfgSlice_of_cfgRep` for `92` words at offset `1`,
-`mkStage1Input`/`mkStage3Input` equality, `subtreeRebuild_peak_eq`, `rebuildFp_port_empty` on all
+`mkStage1Input`/`mkStage3Input` equality, `coreSig_peak_eq`, `rebuildFp_port_empty` on all
 `11` preserved `CoreRegion`s, and the `opMode = 0` amortized cost formula, and (at
 `U = 2 ^ (2 * L'), w = 2 * L', V = 2`) `3 ≤ depth` and `Fits (2 * L')` for every
 `canonicalCfgWord` slot below `cfgWords`. -/
@@ -1681,7 +1667,7 @@ private example :
     have hcfg : CfgRep hreg w (s .cfg) := ⟨le_rfl, fun _ hi => ite_eq_left hi⟩
     obtain ⟨_, hld⟩ := loadCfgSlice_of_cfgRep hreg (Nat.sub_le _ _) hVbd.2.le 92 1 (by decide) hcfg
     exact ⟨hreg, s, hcfg, hld, mkStageInputs_eq hreg hcfg,
-      fun a t => subtreeRebuild_peak_eq a s t,
+      fun a t => coreSig_peak_eq (subtreeRebuild a) s t,
       fun _ _ hrg => rebuildFp_port_empty hreg ⟨0, (canonicalSchedule hreg).numNodes_pos 1⟩ hrg,
       fun len => by
         let P := canonicalSchedule hreg

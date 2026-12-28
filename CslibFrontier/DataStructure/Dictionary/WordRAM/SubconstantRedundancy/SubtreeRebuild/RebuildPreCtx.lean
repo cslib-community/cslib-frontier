@@ -910,7 +910,7 @@ theorem rebuild_ge2_mk_anc_ctx (hU : U ≤ 2 ^ w)
         ((canonicalSchedule h).ancestorAt (Nat.one_le_of_lt h2₀) u₀).val 0) s_sub.mem r =
       readExtEntry (mkCanonicalSlotDecodeCfg h w 0 0
         ((canonicalSchedule h).ancestorAt (Nat.one_le_of_lt h2₀) u₀).val 0) s₀.mem r)
-    (hfr_s : 0 + totalSpaceWords h w ≤ s_sub.frontier) (hwf_s : Memory.WellFormed w s_sub)
+    (hfr_s : totalSpaceWords h w ≤ s_sub.frontier) (hwf_s : Memory.WellFormed w s_sub)
     (hmi : ModifiesStore (pass3InitSubFp h ℓ₀ u₀) (coreView h w 0 s₂.mem) (coreView h w 0 s_i.mem))
     (hms : ModifiesStore (pass3SubFp h ℓ₀ u₀
         ((canonicalSchedule h).ancestorAt (Nat.one_le_of_lt h2₀) u₀).val)
@@ -952,7 +952,7 @@ theorem rebuild_ge2_mk_anc_ctx (hU : U ≤ 2 ^ w)
   have hin_at (j : ℕ) (h2 : 2 ≤ j) (hlt : j < ℓ₀) :=
     hinf j h2 hlt _ (b.tree_rep.innerRep j h2 (hlt.trans_le hℓ₀) (P.ancestorAt hlt.le u₀))
   exact
-    { univ_le := hU, val_le := b.tree_rep.val_le_two_pow, frontier_le := hfr_s, wf := hwf_s
+    { univ_le := hU, frontier_le := (Nat.zero_add _).le.trans hfr_s, wf := hwf_s
       ready := hrdy_s, root_lt := u₁.isLt, uext_card := hU_card, item_ext_iff := hi_iff
       item_ext := hi_ext, ext_range := he_rg, ext_inj := he_inj, ext_root := he_rt
       ext_root_fresh := he_rf, pool_rep := hpool_s, cnt_u := hcnt_u.trans (by rw [hcnt_old])
@@ -969,7 +969,7 @@ theorem rebuild_ge2_mk_anc_ctx (hU : U ≤ 2 ^ w)
           (g_new.activeAt_subset_ancestor hlt.le hℓ₀ u₀ (hxk_act i₁))
           (g_new.activeAt_subset_ancestor hlt.le hℓ₀ u₀ (hxk_act i₂)) he)
       root_fresh := fun i _ _ => hr_fr (xk i) (hxk_act i), ext_inner := he_in
-      inner_meta := fun j h2 hlt => (hin_at j h2 hlt).2
+      val_le := b.tree_rep.val_le_two_pow, inner_meta := fun j h2 hlt => (hin_at j h2 hlt).2
       inner_keep := fun j h2 hlt sl hnr hsome => by
         have hir1 := (hin_at j h2 hlt).1
         obtain ⟨hq2, hv2⟩ := hp2.anc_inner_keep j h2 hlt sl (ae.not_ext_1 hnr)
