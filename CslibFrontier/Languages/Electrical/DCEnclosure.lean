@@ -9,13 +9,71 @@ module
 
 public import CslibFrontier.Algorithms.LinearAlgebra.RankOneEnclosure
 public import CslibFrontier.Languages.Electrical.DCRange
-public import CslibFrontier.Languages.Electrical.NetlistBoxStability
+public import CslibFrontier.Languages.Electrical.NetlistParameterBox
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # DC ranges of a netlist by an enclosure around one instance
 
-TODO
+`CslibFrontier.Languages.Electrical.DCRange` decides a range requirement on a DC reading of a
+netlist over a tolerance box by evaluating the corners of the box, which doubles in cost with each
+parameter. This module proves the same claim (`Cslib.Electrical.Text.DCRange.Holds`) from one
+instance of the netlist, the *centre*, and an untrusted certificate for it; the cost grows
+polynomially with the number of toleranced elements. The price is slack: the enclosure is wider
+than the exact range, so a requirement that holds can be rejected.
+
+## The method
+
+At DC a resistance `R` enters the equation `v - R i = 0` of its branch, and nothing else. So the DC
+equations `F z + G u + b = 0` of a netlist that differs from the centre in some resistances are
+those of the centre with one changed entry per resistor, a rank-one change of `F`
+(`Netlist.dcBox`); capacitances and inductances do not enter at all. For such families
+`CslibFrontier.Algorithms.LinearAlgebra.RankOneEnclosure` shows, from an inverse `Y` of the matrix
+of the centre and two vectors `v` and `t`, that every matrix of the box is invertible, and bounds a
+reading of the solution around the reading of `Y r`, the solution of the centre for the same right
+side `r = -(G u + b)`.
+
+Sources with a range make `r` a family. The solution of the centre is affine in the input values
+`u`, so its reading and the numbers `b_kᵀ Y r` are affine forms of `u`
+(`Netlist.dcOffset`, `Netlist.dcPerInput`), and over the input ranges they stay within
+`SignalRange.affineRad` of their value `SignalRange.affineMid` at the middle of the ranges. The
+condition on `t` is checked with the greatest `|b_kᵀ Y r|` over the family, so one `t` serves
+every right side.
+
+A parameter of a tolerance declaration that sets several elements is treated as independent
+values of these elements, each in its range (`ToleranceDecl.valueRanges`): sound, and pessimistic
+when the requirement depends on their ratio.
+
+## Main definitions
+
+* `Cslib.Electrical.SignalRange.mid`, `SignalRange.rad`, `SignalRange.affineMid`,
+  `SignalRange.affineRad`: an affine form of inputs in ranges.
+* `Cslib.Electrical.Netlist.dcBox`: the DC equations over ranges of element values as rank-one
+  changes of the centre.
+* `Cslib.Electrical.Netlist.dcEnclosure`: the enclosure of a reading, or `none` if the structural
+  conditions (`Netlist.dcGuard`) fail or the certificate is rejected.
+* `Cslib.Electrical.Text.DCRange.enclosure`, `DCRange.checkEnclosure`: the same for a range
+  requirement on a netlist read from text.
+
+## Main results
+
+* `Cslib.Electrical.SignalRange.abs_affine_sub_le`: the range of an affine form.
+* `Cslib.Electrical.Netlist.mem_of_dcEnclosure`: every netlist that varies from the centre within
+  the ranges has, for all inputs in their ranges, exactly one operating point, and the probe reads
+  a value in the enclosure there.
+* `Cslib.Electrical.Text.DCRange.mem_of_enclosure`: the same for the instances of a tolerance
+  declaration.
+* `Cslib.Electrical.Text.DCRange.holds_of_checkEnclosure`: an accepted check proves the claim of
+  `DCRange.Holds`.
+
+## Limits
+
+* The enclosure has slack, of second order in the tolerances. A rejection says nothing about the
+  circuit; the corner check, where it applies, is exact.
+* Element values are rational, as in `ToleranceDecl`; input values are real.
+* Sources and controlled sources cannot be toleranced elements (`Netlist.dcGuard`).
+
+The proofs do not follow a source.
 -/
 
 public section
@@ -105,12 +163,12 @@ and are nonempty with positive lower ends; the input ranges are ordered. -/
 /-- The solution `Y (-b)` of the DC equations of `c` at zero inputs, for a candidate inverse `Y`
 of their matrix. -/
 @[expose] def dcOffset (n : ℕ) (inv : List (List ℚ)) : List ℚ :=
-  rowsMulVec n n inv ((List.range n).map fun i => -c.bEntry i)
+  rowsMulVecNZ n n inv ((List.range n).map fun i => -c.bEntry i)
 
 /-- The change `Y (-G e_k)` of the solution of the DC equations of `c` per unit of each of its
 `q` inputs. -/
 @[expose] def dcPerInput (n q : ℕ) (inv : List (List ℚ)) : List (List ℚ) :=
-  (List.range q).map fun k => rowsMulVec n n inv ((List.range n).map fun i => -c.gEntry i k)
+  (List.range q).map fun k => rowsMulVecNZ n n inv ((List.range n).map fun i => -c.gEntry i k)
 
 /-- `dcEnclosure` with the numbers `n` of unknowns and `q` of inputs as arguments. -/
 @[expose] def dcEnclosureOn (n q : ℕ) (p : Probe) (U : List SignalRange) (cert : RankOneCert) :
@@ -153,6 +211,17 @@ variable {c rs}
 
 /-! ### The instances are in the box -/
 
+/-- The entries of the vectors of `dcBox`. -/
+private theorem dcBox_getD (n : ℕ) {r j : ℕ} (hr : r < n) (hj : j < n) (k : Fin rs.length) :
+    ((c.dcBox rs n).a.getD k []).getD r 0 =
+        (if r = c.nodes + rs[k].branch ∧ (c.branch rs[k].branch).elem.isReactive = false
+          then 1 else 0) ∧
+      ((c.dcBox rs n).b.getD k []).getD j 0 = if j = c.nodes + rs[k].branch then -1 else 0 := by
+  constructor <;>
+    simp only [dcBox, List.getD_eq_getElem?_getD, List.getElem?_map,
+      List.getElem?_eq_getElem k.isLt, List.getElem?_range hr, List.getElem?_range hj,
+      Option.map_some, Option.getD_some, Fin.getElem_fin]
+
 /-- The DC matrix of a netlist that varies from `c` in the values of `rs` is the matrix of `c`
 plus one rank-one term per range, with the difference of the values as its parameter. -/
 private theorem VariesTo.F_eq_matrix {v : ℕ → ℚ} {c' : Netlist} (h : c.VariesTo rs v c')
@@ -165,22 +234,12 @@ private theorem VariesTo.F_eq_matrix {v : ℕ → ℚ} {c' : Netlist} (h : c.Var
   have hr : (r : ℕ) < c.size := hsize ▸ r.isLt
   have hj : (j : ℕ) < c.size := hsize ▸ j.isLt
   rw [F_apply, (h.entries hrs hr).2.1 j hj, RankOneBox.matrix_apply]
-  have hcen : rowsEntry (c.dcBox rs c'.size).center r j = c.fEntry r j := by
-    simp [dcBox, rowsEntry, rowsOf, List.getD_eq_getElem?_getD]
-  have ha (k : Fin rs.length) : ((c.dcBox rs c'.size).a.getD k []).getD r 0 =
-      if (r : ℕ) = c.nodes + rs[k].branch ∧ (c.branch rs[k].branch).elem.isReactive = false
-        then 1 else 0 := by
-    simp only [dcBox, List.getD_eq_getElem?_getD, List.getElem?_map,
-      List.getElem?_eq_getElem k.isLt, List.getElem?_range r.isLt, Option.map_some,
-      Option.getD_some, Fin.getElem_fin]
-  have hb (k : Fin rs.length) : ((c.dcBox rs c'.size).b.getD k []).getD j 0 =
-      if (j : ℕ) = c.nodes + rs[k].branch then -1 else 0 := by
-    simp only [dcBox, List.getD_eq_getElem?_getD, List.getElem?_map,
-      List.getElem?_eq_getElem k.isLt, List.getElem?_range j.isLt, Option.map_some,
-      Option.getD_some, Fin.getElem_fin]
   have hmem (k : Fin rs.length) : rs[k].branch ∈ rs.map (·.branch) :=
     List.mem_map.2 ⟨rs[k], List.getElem_mem _, rfl⟩
-  simp only [hcen, ha, hb]
+  have hcen : rowsEntry (c.dcBox rs c'.size).center r j = c.fEntry r j := by
+    simp [dcBox, rowsEntry, rowsOf, List.getD_eq_getElem?_getD]
+  have hab (k : Fin rs.length) := dcBox_getD (c := c) c'.size r.isLt j.isLt k
+  simp only [hcen, fun k => (hab k).1, fun k => (hab k).2]
   rw [fEntryWithValues]
   split_ifs with hcond
   · obtain ⟨hn, hm, hres⟩ := hcond
@@ -288,7 +347,7 @@ private theorem dotProduct_inv_mulVec_rhs {c' : Netlist}
     rw [neg_add, add_comm, ← Finset.sum_neg_distrib]
     exact congrArg _ (Finset.sum_congr rfl fun _ _ => by ring)
   rw [hr, mulVec_add, mulVec_sum, dotProduct_add, dotProduct_sum]
-  simp only [mulVec_smul, dotProduct_smul, smul_eq_mul, realOfRows_mulVec, ← cast_rowDot_take,
+  simp only [mulVec_smul, dotProduct_smul, smul_eq_mul, realOfRows_mulVecNZ, ← cast_rowDot_take,
     rowDotNZ_eq]
   refine congrArg₂ _ rfl (Finset.sum_congr rfl fun k _ => ?_)
   simp [dcPerInput, List.getD_eq_getElem?_getD, mul_comm, rowDotNZ_eq]
@@ -364,38 +423,63 @@ end Netlist
 
 namespace Text
 
+/-- **A part of the tolerance box with untrusted data for its enclosure**: a declaration `part`
+whose ranges give the part (as the pieces of `ToleranceDecl.cut`), the parameter values `centre`
+of one instance, and the certificate for the DC equations of that instance. -/
+structure EnclosurePiece where
+  /-- The ranges of the parameters on this part of the box. -/
+  part : ToleranceDecl
+  /-- The parameter values of the instance around which the readings are enclosed. It need not
+  lie in the part. -/
+  centre : List ℚ
+  /-- The certificate for the DC equations of that instance. -/
+  cert : RankOneCert
+
 namespace DCRange
 
 variable (S : DCRange) (P : ParsedNetlist)
 
-/-- **The enclosure of the reading of a range requirement**, from untrusted data: the parameter
-values `centre` of one instance and a certificate for the DC equations of that instance
-(`Netlist.dcEnclosure`, with the ranges `ToleranceDecl.valueRanges` of the declared elements).
-A parameter that sets several elements is treated as independent values of these elements, each in
-its range. The centre need not be admitted. -/
-@[expose] def enclosure (centre : List ℚ) (cert : RankOneCert) : Option SignalRange :=
-  (S.tol.substitute centre P).netlist.dcEnclosure (S.tol.valueRanges P) S.reading S.sources cert
+/-- **The enclosure of the reading over a part of the box.** The instances are those of `S.tol`
+with every parameter in its range of `D'`; the data are the parameter values `centre` of one
+instance and a certificate for its DC equations (`Netlist.dcEnclosure`, with the ranges
+`ToleranceDecl.valueRanges` of the declared elements over the part). A parameter that sets several
+elements is treated as independent values of these elements, each in its range. -/
+@[expose] def enclosureOn (D' : ToleranceDecl) (centre : List ℚ) (cert : RankOneCert) :
+    Option SignalRange :=
+  (S.tol.substitute centre P).netlist.dcEnclosure
+    ((S.tol.onBox D'.lowerEnd D'.upperEnd).valueRanges P) S.reading S.sources cert
 
-/-- **The range check by an enclosure**: the declaration is attached to the netlist, and the
-enclosure of the reading is within the required bounds. -/
-@[expose] def checkEnclosure (centre : List ℚ) (cert : RankOneCert) : Bool :=
-  decide (S.tol.Declared P S.nominal) &&
-    match S.enclosure P centre cert with
+/-- **The range check over pieces**: the declaration is attached to the netlist, and on each
+piece the enclosure of the reading is within the required bounds. The claim follows when the
+pieces cover the box (`holds_of_checkEnclosureOn`). -/
+@[expose] def checkEnclosureOn (pieces : List EnclosurePiece) : Bool :=
+  decide (S.tol.Declared P S.nominal) && pieces.all fun π =>
+    match S.enclosureOn P π.part π.centre π.cert with
     | some R => S.within R.lo && S.within R.hi
     | none => false
 
+/-- **The range check by one enclosure**, around the instance at `centre`, for the whole box. -/
+@[expose] def checkEnclosure (centre : List ℚ) (cert : RankOneCert) : Bool :=
+  S.checkEnclosureOn P [⟨S.tol, centre, cert⟩]
+
 variable {S P}
 
-/-- **The enclosure contains every reading**: for every admitted instance and all input values in
-their ranges there is exactly one operating point, and the probe reads a value in the enclosure
-there. -/
-theorem mem_of_enclosure {centre : List ℚ} {cert : RankOneCert} {R : SignalRange}
-    (h : S.enclosure P centre cert = some R) {θ : List ℚ} (hθ : S.tol.Admits θ)
-    {u : Fin (S.circuit P θ).inputs → ℝ} (hu : (S.circuit P θ).InputsWithin S.sources u) :
+/-- **The enclosure over a part of the box contains every reading there**: for every admitted
+instance with its parameters in the ranges of `D'`, and all input values in their ranges, there is
+exactly one operating point, and the probe reads a value in the enclosure there. -/
+theorem mem_of_enclosureOn {D' : ToleranceDecl} {centre : List ℚ} {cert : RankOneCert}
+    {R : SignalRange} (h : S.enclosureOn P D' centre cert = some R) {θ : List ℚ}
+    (hθ : S.tol.Admits θ) (hθ' : D'.Admits θ) {u : Fin (S.circuit P θ).inputs → ℝ}
+    (hu : (S.circuit P θ).InputsWithin S.sources u) :
     (∃! z : (Fin (S.circuit P θ).nodes → ℝ) × (Fin (S.circuit P θ).branches.length → ℝ),
       (S.circuit P θ).IsOperatingPoint u z.1 z.2) ∧
     ∀ φ i, (S.circuit P θ).IsOperatingPoint u φ i → S.reading.eval φ i ∈ R.toSet := by
-  obtain ⟨hv, hmem⟩ := ToleranceDecl.variesTo_substitute (P := P) centre hθ
+  have hbox : (S.tol.onBox D'.lowerEnd D'.upperEnd).Admits θ := by
+    obtain ⟨hl, -⟩ := ToleranceDecl.admits_iff_forall_getD.1 hθ
+    obtain ⟨hl', hr⟩ := ToleranceDecl.admits_iff_forall_getD.1 hθ'
+    exact ToleranceDecl.admits_onBox_iff.2 ⟨hl, fun i hi => hr i (by omega)⟩
+  obtain ⟨hv, hmem⟩ := ToleranceDecl.variesTo_substitute (P := P) centre hbox
+  rw [ToleranceDecl.substitute_onBox, ToleranceDecl.substitute_onBox] at hv
   exact Netlist.mem_of_dcEnclosure h hv hmem hu
 
 /-- Bounds that hold at both ends of an interval hold on it. -/
@@ -407,19 +491,47 @@ private theorem within_of_mem {R : SignalRange} (hlo : S.within R.lo = true)
   · simp only [within, Option.mem_def.1 hb, Bool.and_eq_true, decide_eq_true_eq] at hhi
     exact hy.2.trans (Rat.cast_le.2 hhi.2)
 
-/-- **An accepted enclosure proves the claim**: for every admitted instance of the netlist and
-all input values in their ranges there is exactly one operating point, and the probe reads a value
-within the bounds there. -/
-theorem holds_of_checkEnclosure {centre : List ℚ} {cert : RankOneCert}
-    (h : S.checkEnclosure P centre cert = true) : S.Holds P := by
-  simp only [checkEnclosure, Bool.and_eq_true] at h
-  obtain ⟨-, h⟩ := h
-  split at h
+/-- **An accepted check over pieces that cover the box proves the claim**: for every admitted
+instance of the netlist and all input values in their ranges there is exactly one operating point,
+and the probe reads a value within the bounds there. -/
+theorem holds_of_checkEnclosureOn {pieces : List EnclosurePiece}
+    (h : S.checkEnclosureOn P pieces = true)
+    (hcover : ∀ θ, S.tol.Admits θ → ∃ π ∈ pieces, π.part.Admits θ) : S.Holds P := by
+  simp only [checkEnclosureOn, Bool.and_eq_true, List.all_eq_true] at h
+  intro θ hθ u hu
+  obtain ⟨π, hπ, hθ'⟩ := hcover θ hθ
+  have hp := h.2 π hπ
+  split at hp
   · next R hR =>
-    simp only [Bool.and_eq_true] at h
-    exact fun θ hθ u hu => ⟨(mem_of_enclosure hR hθ hu).1, fun φ i hop =>
-      within_of_mem h.1 h.2 ((mem_of_enclosure hR hθ hu).2 φ i hop)⟩
-  · exact absurd h (by simp)
+    simp only [Bool.and_eq_true] at hp
+    exact ⟨(mem_of_enclosureOn hR hθ hθ' hu).1, fun φ i hop =>
+      within_of_mem hp.1 hp.2 ((mem_of_enclosureOn hR hθ hθ' hu).2 φ i hop)⟩
+  · exact absurd hp (by simp)
+
+/-- **An accepted enclosure proves the claim.** -/
+theorem holds_of_checkEnclosure {centre : List ℚ} {cert : RankOneCert}
+    (h : S.checkEnclosure P centre cert = true) : S.Holds P :=
+  holds_of_checkEnclosureOn h fun _ hθ => ⟨_, List.mem_singleton_self _, hθ⟩
+
+/-- **An accepted check over the pieces along one parameter proves the claim**, when the parts
+are the pieces of `ToleranceDecl.cut` and the cuts start at the lower end of the range of that
+parameter and finish at its upper end. -/
+theorem holds_of_checkEnclosureOn_cut {pieces : List EnclosurePiece} {k : ℕ} {cuts : List ℚ}
+    (h : S.checkEnclosureOn P pieces = true) (hp : pieces.map (·.part) = S.tol.cut k cuts)
+    (hc : ∀ t ∈ S.tol[k]?, cuts.head? = some t.lo ∧ cuts.getLast? = some t.hi)
+    (hl : 2 ≤ cuts.length) : S.Holds P := by
+  refine holds_of_checkEnclosureOn h fun θ hθ => ?_
+  have hx : ∀ x ∈ θ[k]?, (∀ a ∈ cuts.head?, a ≤ x) ∧ ∀ b ∈ cuts.getLast?, x ≤ b := fun x hx => by
+    obtain ⟨hkθ, rfl⟩ := List.getElem?_eq_some_iff.1 hx
+    have hkD : k < S.tol.length := hθ.length_eq ▸ hkθ
+    obtain ⟨h₁, h₂⟩ := hc _ (List.getElem?_eq_getElem hkD)
+    have hr := hθ.get hkD hkθ
+    exact ⟨fun a ha => by obtain rfl := Option.some.inj (h₁.symm.trans ha); exact hr.1,
+      fun b hb => by obtain rfl := Option.some.inj (h₂.symm.trans hb); exact hr.2⟩
+  obtain ⟨D', hD', hθ'⟩ := ToleranceDecl.exists_admits_cut hθ hx hl
+  rw [← hp] at hD'
+  obtain ⟨π, hπ, rfl⟩ := List.mem_map.1 hD'
+  exact ⟨π, hπ, hθ'⟩
 
 end DCRange
 

@@ -31,6 +31,9 @@ rejection is closed by `decide +kernel`.
   (`corner_centre`).
 * **Rejected data**: a wrong inverse, a `t` that is too small, a tolerance on a source, a probe at
   a node that does not exist, and a reversed source range.
+* **Pieces.** With `R1` within `20 %` one enclosure for the whole box is too wide for
+  `[2.25, 3.9] V` (`wide_rejected`). Two pieces along `R1` pass (`wide_pieces`), so the claim holds
+  (`wide_holds`); a piece with a rejected certificate fails the check (`wide_bad_piece`).
 -/
 
 set_option linter.privateModule false
@@ -77,7 +80,7 @@ def cert : RankOneCert :=
   ⟨inverse, [1, 1, 1], [2629899/8000000000, 13147493/40000000000, 0]⟩
 
 /-- The enclosure of the pin voltage. -/
-theorem divider_enclosure : divider.enclosure dividerNet [1, 1, 1] cert =
+theorem divider_enclosure : divider.enclosureOn dividerNet divider.tol [1, 1, 1] cert =
     some ⟨1078777259/400000000, 1320022741/400000000⟩ := by decide +kernel
 
 theorem divider_check : divider.checkEnclosure dividerNet [1, 1, 1] cert = true := by
@@ -129,7 +132,7 @@ theorem shared_check : shared.wellPosed dividerNet = false ∧
 
 /-- **Another centre.** Around the instance with `R1` at its lower end the enclosure is
 `[2.6916, 3.3508] V`: valid, and wider than around the nominal instance. -/
-theorem corner_centre : divider.enclosure dividerNet [99 / 100, 1, 1]
+theorem corner_centre : divider.enclosureOn dividerNet divider.tol [99 / 100, 1, 1]
     ⟨[[0, 0, -1, 0, 0, 0, 0],
       [0, -2970000/397, -100/397, -100/397, 297/397, 2970000/397, -2970000/397],
       [-1, -100/397, 1/39700, 1/39700, 1/39700, 100/397, -100/397],
@@ -143,21 +146,72 @@ theorem corner_centre : divider.enclosure dividerNet [99 / 100, 1, 1]
 
 /-- A wrong entry of the inverse, and a `t` that is too small for the currents. -/
 theorem wrong_certificate :
-    divider.enclosure dividerNet [1, 1, 1]
+    divider.enclosureOn dividerNet divider.tol [1, 1, 1]
       ⟨inverse.set 1 [0, -7500, -1/4, -1/4, 3/4, 7500, 7500], cert.v, cert.t⟩ = none ∧
-    divider.enclosure dividerNet [1, 1, 1] ⟨inverse, [1, 1, 1], [3/10000, 3/10000, 0]⟩ =
-      none := by
+    divider.enclosureOn dividerNet divider.tol [1, 1, 1]
+      ⟨inverse, [1, 1, 1], [3/10000, 3/10000, 0]⟩ = none := by
   decide +kernel
 
 /-- A tolerance on the supply, a probe at a node that does not exist, and a source range with its
 ends reversed. -/
 theorem outOfScope :
-    ({ divider with tol := [within "V1" 1 (1 / 100)], nominal := [1] } : DCRange).enclosure
-      dividerNet [1] ⟨inverse, [1], [1]⟩ = none ∧
-    ({ divider with reading := .voltage 3 0 } : DCRange).enclosure dividerNet [1, 1, 1] cert =
-      none ∧
-    ({ divider with sources := [⟨13, 11⟩] } : DCRange).enclosure dividerNet [1, 1, 1] cert =
-      none := by
+    ({ divider with tol := [within "V1" 1 (1 / 100)], nominal := [1] } : DCRange).checkEnclosure
+      dividerNet [1] ⟨inverse, [1], [1]⟩ = false ∧
+    ({ divider with reading := .voltage 3 0 } : DCRange).checkEnclosure dividerNet [1, 1, 1]
+      cert = false ∧
+    ({ divider with sources := [⟨13, 11⟩] } : DCRange).checkEnclosure dividerNet [1, 1, 1]
+      cert = false := by
   decide +kernel
+
+/-! ### Pieces of the box -/
+
+/-- The divider with `R1` within `20 %`: the pin voltage is required within `[2.25, 3.9] V`. -/
+def wide : DCRange :=
+  { divider with
+    tol := [within "R1" 30000 (1 / 5), within "R2" 10000 (1 / 100),
+      within "C1" (1 / 10 ^ 7) (1 / 10)]
+    lo := some (225 / 100)
+    hi := some (39 / 10) }
+
+/-- **One enclosure for the whole box fails.** Around the nominal instance the enclosure is
+`[2.1414, 3.8556] V`; the exact range is `[2.3687, 3.8512] V`. -/
+theorem wide_rejected : wide.enclosureOn dividerNet wide.tol [1, 1, 1]
+      ⟨inverse, [1, 1, 1], [384011801/1000000000000, 383961751/1000000000000, 0]⟩ =
+      some ⟨85657406687/40000000000, 154222593313/40000000000⟩ ∧
+    wide.checkEnclosure dividerNet [1, 1, 1]
+      ⟨inverse, [1, 1, 1], [384011801/1000000000000, 383961751/1000000000000, 0]⟩ = false := by
+  decide +kernel
+
+/-- The two pieces of the box along `R1`, cut at its nominal value, each with the instance at the
+middle of its range of `R1` and the certificate for it. -/
+def widePieces : List EnclosurePiece :=
+  [⟨wide.tol.withRange 0 (4 / 5) 1, [9 / 10, 1, 1],
+    ⟨[[0, 0, -1, 0, 0, 0, 0], [0, -270000/37, -10/37, -10/37, 27/37, 270000/37, -270000/37],
+      [-1, -10/37, 1/37000, 1/37000, 1/37000, 10/37, -10/37],
+      [0, 10/37, -1/37000, -1/37000, -1/37000, -10/37, 10/37],
+      [0, -27/37, -1/37000, -1/37000, -1/37000, 27/37, -27/37], [0, 0, 0, 0, 0, -1, 0],
+      [0, 0, 0, 0, 0, 0, 1]], [1, 1, 1],
+      [76802353/200000000000, 383949541/1000000000000, 0]⟩⟩,
+   ⟨wide.tol.withRange 0 1 (6 / 5), [11 / 10, 1, 1],
+    ⟨[[0, 0, -1, 0, 0, 0, 0], [0, -330000/43, -10/43, -10/43, 33/43, 330000/43, -330000/43],
+      [-1, -10/43, 1/43000, 1/43000, 1/43000, 10/43, -10/43],
+      [0, 10/43, -1/43000, -1/43000, -1/43000, -10/43, 10/43],
+      [0, -33/43, -1/43000, -1/43000, -1/43000, 33/43, -33/43], [0, 0, 0, 0, 0, -1, 0],
+      [0, 0, 0, 0, 0, 0, 1]], [1, 1, 1],
+      [81566423/250000000000, 326226117/1000000000000, 0]⟩⟩]
+
+/-- **The two pieces pass**: the enclosures are `[2.6299, 3.8537] V` and `[2.3016, 3.2767] V`. -/
+theorem wide_pieces : wide.checkEnclosureOn dividerNet widePieces = true := by decide +kernel
+
+/-- So the claim holds on the whole box: the pieces are those of `ToleranceDecl.cut` along `R1`,
+and the cuts start and finish at the ends of its range. -/
+theorem wide_holds : wide.Holds dividerNet :=
+  DCRange.holds_of_checkEnclosureOn_cut (k := 0) (cuts := [4 / 5, 1, 6 / 5]) wide_pieces rfl
+    (by decide +kernel) (by decide)
+
+/-- A piece whose certificate is rejected fails the whole check. -/
+theorem wide_bad_piece : wide.checkEnclosureOn dividerNet
+    (widePieces.set 1 ⟨wide.tol.withRange 0 1 (6 / 5), [11 / 10, 1, 1],
+      ⟨inverse, [1, 1, 1], [1/1000, 1/1000, 0]⟩⟩) = false := by decide +kernel
 
 end CslibFrontierTests.DCEnclosure
