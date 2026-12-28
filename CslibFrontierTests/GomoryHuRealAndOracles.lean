@@ -113,8 +113,12 @@ example (X : Finset (Fin 0)) : ¬ Odd X.card := by
 private def negativeDiagonalWeights (u v : Fin 2) : ℤ :=
   if u = v then -1 else 1
 
--- A negative diagonal leaves the singleton cut saturated at one over integer weights.
+-- A negative diagonal permits posimodularity and leaves the singleton cut saturated at one.
 example : (∀ u, negativeDiagonalWeights u u < 0) ∧
+    (let A : Finset (Fin 2) := {0}
+     let B : Finset (Fin 2) := {0}
+     cutWeight negativeDiagonalWeights (A \ B) + cutWeight negativeDiagonalWeights (B \ A) ≤
+       cutWeight negativeDiagonalWeights A + cutWeight negativeDiagonalWeights B) ∧
     ∃ (T : SimpleGraph (Fin 2)) (d : T.Dart) (u : Fin 2),
       edgeSide T d.fst d.snd = {u} ∧
       cutWeight negativeDiagonalWeights (edgeSide T d.fst d.snd) = 1 ∧
@@ -124,6 +128,7 @@ example : (∀ u, negativeDiagonalWeights u u < 0) ∧
     simp only [negativeDiagonalWeights, eq_comm (a := v) (b := u)]
   have hnonneg (u v : Fin 2) (huv : u ≠ v) : 0 ≤ negativeDiagonalWeights u v := by
     simp [negativeDiagonalWeights, huv]
+  refine ⟨cutWeight_sdiff_add_cutWeight_sdiff_le_of_symm hsymm hnonneg {0} {0}, ?_⟩
   obtain ⟨T, d, _, hodd, _, hsep⟩ :=
     exists_min_odd_cutWeight_edgeSide hsymm hnonneg (U := Finset.univ) (by decide) (by decide)
   simp only [Finset.inter_univ] at hodd hsep
