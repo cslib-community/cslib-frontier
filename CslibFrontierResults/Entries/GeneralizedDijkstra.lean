@@ -17,7 +17,7 @@ register_result "generalized-dijkstra-selective-dioid" where
   topic := "graph algorithms"
   sources := [
     { paper := GondranMinoux2008,
-      theorem := "Chapter 4, Theorem 6 (Gondran 1975) and Algorithm 3",
+      theorem := "Chapter 4, Theorem 6 (Gondran 1975b) and Algorithm 3",
       locator := "Ch. 4, §4.3, pp. 133–136" }
   ]
   theorems := [
@@ -26,8 +26,7 @@ register_result "generalized-dijkstra-selective-dioid" where
   ]
   corollaries := [
     Cslib.Algorithms.ShortestPaths.vecMul_partialStar_apply_eq_of_le,
-    Cslib.Algorithms.ShortestPaths.vecMul_partialStar_dijkstraRelax,
-    Cslib.Algorithms.ShortestPaths.partialStar_succ_card_sub_one
+    Cslib.Algorithms.ShortestPaths.vecMul_partialStar_dijkstraRelax
   ]
   review := .recorded
   scope := "The selective dioid with e largest is a Mathlib Semiring with PartialOrder and \

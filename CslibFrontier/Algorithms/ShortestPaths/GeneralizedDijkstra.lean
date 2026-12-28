@@ -27,13 +27,19 @@ final, and removing that index leaves a system of the same kind. For the algorit
 also *selective* (`a + b ∈ {a, b}`), so a largest unsettled label always exists. As the book
 notes, over `(ℝ≥0 ∪ {+∞}, min, +)`, where `0` is the largest element of the canonical order,
 this is Dijkstra's algorithm; no such instance is constructed here. The ideals of a field give a
-witness (the Boolean semiring of reachability).
+witness (the Boolean semiring of reachability). Given `∀ a, a ≤ 1`, selectivity is equivalent
+to the canonical order being total; it is stated as the book's `a + b ∈ {a, b}`.
+
+The book's `T` is the set of unsettled indices; here `T` is the set of settled ones. The book
+lets step (b1) settle any index with a largest label. `dijkstraFrom` fixes one such index by
+choice, so its correctness theorems are about that run; the step it relies on,
+`vecMul_partialStar_dijkstraRelax`, holds for every largest index.
 
 Indices that have been settled are handled by masking: `dijkstraMask T A` zeroes the rows and
 columns of `A` indexed by `T`, so those components of the system are fixed to their right-hand
 side. In such a dioid every matrix is stable at `card V - 1` (Theorem 1 of the same chapter,
-through `Cslib.Algorithms.ShortestPaths.one_add_pow_eq_of_cycleAbsorbed`), so no existence
-hypothesis is needed. Mathlib's `MinTropical R` carries the order dual to its canonical one and is
+`Cslib.Algorithms.ShortestPaths.partialStar_eq_of_cycleAbsorbed`), so no existence hypothesis
+is needed. Mathlib's `MinTropical R` carries the order dual to its canonical one and is
 not an instance of the hypotheses here. The algorithm is a noncomputable functional
 specification; its running time (Proposition 4.3.1) is not treated.
 
@@ -130,20 +136,17 @@ theorem cycleAbsorbed_of_le_one {V : Type*} (hone : ∀ a : S, a ≤ 1) (M : Mat
 
 variable [Fintype V] [DecidableEq V]
 
-/-- When `1` is the largest element, every matrix is stable at `card V - 1`
-([GondranMinoux2008], Chapter 4, Theorem 1). -/
-theorem partialStar_succ_card_sub_one (hone : ∀ a : S, a ≤ 1) (M : Matrix V V S) :
-    partialStar M (Fintype.card V - 1 + 1) = partialStar M (Fintype.card V - 1) := by
-  have := isAddIdempotent_of_le_one hone
-  rw [partialStar_eq_one_add_pow, partialStar_eq_one_add_pow,
-    one_add_pow_eq_of_cycleAbsorbed (cycleAbsorbed_of_le_one hone M) (Nat.le_succ _)]
+/-- When `1` is the largest element, every matrix is stable at `card V - 1`. -/
+private theorem partialStar_succ_card_sub_one (hone : ∀ a : S, a ≤ 1) (M : Matrix V V S) :
+    partialStar M (Fintype.card V - 1 + 1) = partialStar M (Fintype.card V - 1) :=
+  partialStar_eq_of_cycleAbsorbed (cycleAbsorbed_of_le_one hone M) (Nat.le_succ _)
 
 /-- `A` with the rows and columns indexed by the settled set `T` replaced by `0`. -/
 @[expose] def dijkstraMask (T : Finset V) (A : Matrix V V S) : Matrix V V S :=
   Matrix.of fun i j => if i ∈ T ∨ j ∈ T then 0 else A i j
 
 omit [Fintype V] [PartialOrder S] [CanonicallyOrderedAdd S] in
-theorem dijkstraMask_apply (T : Finset V) (A : Matrix V V S) (i j : V) :
+@[simp] theorem dijkstraMask_apply (T : Finset V) (A : Matrix V V S) (i j : V) :
     dijkstraMask T A i j = if i ∈ T ∨ j ∈ T then 0 else A i j := rfl
 
 omit [PartialOrder S] [CanonicallyOrderedAdd S] in
@@ -313,9 +316,25 @@ decreasing_by
     (sdiff_subset_sdiff le_rfl (subset_insert _ _))).2 ⟨h.choose, h.choose_spec.1, ?_⟩)
   simp
 
+omit [CanonicallyOrderedAdd S] in
+open scoped Classical in
+/-- The unfolding equation of `dijkstraFrom`: one step of Algorithm 3. -/
+theorem dijkstraFrom_def (A : Matrix V V S) (T : Finset V) (b : V → S) :
+    dijkstraFrom A T b =
+      if h : ∃ u ∈ univ \ T, ∀ i ∈ univ \ T, b i ≤ b u then
+        dijkstraFrom A (insert h.choose T) (dijkstraRelax T A b h.choose)
+      else b := by
+  rw [dijkstraFrom]
+
 /-- The generalized Dijkstra algorithm, started with nothing settled. -/
 noncomputable def generalizedDijkstra (A : Matrix V V S) (b : V → S) : V → S :=
   dijkstraFrom A ∅ b
+
+omit [CanonicallyOrderedAdd S] in
+/-- The defining equation of `generalizedDijkstra`. -/
+theorem generalizedDijkstra_def (A : Matrix V V S) (b : V → S) :
+    generalizedDijkstra A b = dijkstraFrom A ∅ b := by
+  rw [generalizedDijkstra]
 
 omit [PartialOrder S] [CanonicallyOrderedAdd S] in
 private theorem partialStar_zero_matrix (k : ℕ) : partialStar (0 : Matrix V V S) k = 1 := by
@@ -375,7 +394,8 @@ end Algorithm
 /-! ### A witness
 
 The ideals of a field form a selective dioid with `1 = ⊤` largest: the Boolean semiring
-`({0, 1}, ∨, ∧)` of reachability. -/
+`({0, 1}, ∨, ∧)` of reachability. It is the lightest semiring in Mathlib that satisfies both
+hypotheses: `Bool` is not a Mathlib semiring, and `MinTropical` has the dual order. -/
 
 private theorem ideal_rat_le_one : ∀ I : Ideal ℚ, I ≤ 1 := fun I => by
   rw [Ideal.one_eq_top]
