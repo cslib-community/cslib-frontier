@@ -113,7 +113,9 @@ register_result "half-rate-quantizers" where
     registered statements, the definitions and every entry of the seven tables at commit \
     07c1f7fb8fea against the standard, with its own extraction and by simulation. It asked for a \
     correction of the section number in the locator, which was made afterwards. Record: \
-    https://github.com/cslib-community/cslib-frontier/pull/23669#issuecomment-8136436485"
+    https://github.com/cslib-community/cslib-frontier/pull/23669#issuecomment-8136436485 It then \
+    checked the corrections and the later changes at commit 38f86f9a9919. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23669#issuecomment-8136491078"
   scope := "The definitions and the tables are those of the standard, which does not state the \
     results. Equation (37) is read as in the result `half-rate-amplitude-coder`: the decoder puts \
     the vector at the coefficients 3 to 6, where the encoder took it. The first theorem says that \

@@ -225,8 +225,9 @@ private theorem abs_gainLevel_le (b : Fin 32) : |gainLevel b| ≤ 6.874496 := by
   linarith
 
 /-- The residuals of a frame with `L` harmonics, numbered from one. The four blocks follow each
-other. The value is zero outside the frame, and also after the last block if `L` is not from `9` to
-`56`, where the table of the block lengths ends. -/
+other. The value is zero at zero and after the last block. For `L` from `9` to `56` the blocks end
+at the harmonic `L`. For other `L` the block lengths are those of a convention in `blockLength`, and
+the blocks can end at another place. -/
 noncomputable def Code.residual (c : Code) (L : ℕ) : ℕ → ℝ :=
   extendByZero fun l : Fin (∑ i, blockLength L i) =>
     c.decode (J := blockLength L) (finSigmaFinEquiv.symm l).1 (finSigmaFinEquiv.symm l).2
