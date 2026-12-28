@@ -613,7 +613,7 @@ theorem trans {d₁ d₂ : ℕ} {width : ℕ → ℕ} {X Y Z : ℕ → PMF (List
   obtain ⟨-, hX, -, hsec1⟩ := hXY.mono_exp (le_max_left d₁ d₂)
   obtain ⟨-, -, hZ, hsec2⟩ := hYZ.mono_exp (le_max_right d₁ d₂)
   refine ⟨Nat.succ_pos d, hX, hZ, ?_⟩
-  filter_upwards [hsec1, hsec2, Nat.eventually_mul_add_pow_le d 1 1]
+  filter_upwards [hsec1, hsec2, Cslib.ForMathlib.Nat.eventually_mul_add_pow_le d 1 1]
     with κ h1 h2 hshift m hm
   have hm1 : (m + 1) ^ d ≤ κ := by simpa only [one_mul] using hshift m hm
   have htri := (h1 (m + 1) hm1).trans (h2 (m + 1) hm1)
@@ -872,7 +872,7 @@ theorem SubExpCircuitIndistinguishableWithExp.of_isSubexponentiallySecure
     simp
   · intro k bs hbs
     exact (BitString.length_of_mem_support_uniformList hbs).le
-  · filter_upwards [h, Nat.eventually_mul_add_pow_le d 1 2] with k hk hshift m hm
+  · filter_upwards [h, Cslib.ForMathlib.Nat.eventually_mul_add_pow_le d 1 2] with k hk hshift m hm
     have hm2 : (m + 2) ^ d ≤ k := by simpa only [one_mul] using hshift m hm
     have hsec := hk (m + 2) hm2
     have hsz : 2 ^ m + 2 ≤ 2 ^ (m + 2) := by

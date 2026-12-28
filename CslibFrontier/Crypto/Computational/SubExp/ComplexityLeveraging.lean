@@ -117,7 +117,7 @@ theorem SubExpCircuitIndistinguishableWithExp.of_complexityLeveraging
   have hκ₂_top : Tendsto κ₂ atTop atTop :=
     tendsto_atTop_mono' atTop hκ₂ ((tendsto_pow_atTop hepos.ne').comp hu_top)
   have hinner_at := hκ₂_top.eventually hsecInner
-  have hshift := hκ₂_top.eventually (Nat.eventually_mul_add_pow_le d 3 0)
+  have hshift := hκ₂_top.eventually (Cslib.ForMathlib.Nat.eventually_mul_add_pow_le d 3 0)
   have hpoly2 := hu_top.eventually (by
     simpa only [Nat.div_one] using hpoly.subexponentiallyBounded.eventually_le_two_pow_div 1
       Nat.one_pos)
@@ -181,7 +181,7 @@ theorem SubExpCircuitIndistinguishableWithExp.of_pow_two_hybrid
     tendsto_atTop_mono (fun l => Nat.le_add_left l (n l)) tendsto_id
   have hκ₂_top : Tendsto κ₂ atTop atTop :=
     tendsto_atTop_mono' atTop hκ₂ ((tendsto_pow_atTop hepos.ne').comp hu_top)
-  have hshift := hκ₂_top.eventually (Nat.eventually_mul_add_pow_le d 3 0)
+  have hshift := hκ₂_top.eventually (Cslib.ForMathlib.Nat.eventually_mul_add_pow_le d 3 0)
   have hpoly2 := hu_top.eventually (by
     simpa only [Nat.div_one] using hpoly.subexponentiallyBounded.eventually_le_two_pow_div 1
       Nat.one_pos)
