@@ -151,10 +151,6 @@ private theorem getSession_updateSession {n : ℕ} (s : MultiSyncSigForgeState n
 
 /-! ### Relating `multiSyncSigForgeMachine` to `multiSyncSigFrozenStep` and real steps -/
 
-private noncomputable abbrev signStep (S : WordSignatureScheme) (sk : List Bool)
-    (req : Unit × List Bool) : StateT (List (List Bool)) PMF (List Bool) :=
-  fun queried => (S.signingOracle sk req queried).eval
-
 private theorem signStep_eq (S : WordSignatureScheme) (sk : List Bool)
     (req : Unit × List Bool) (qd : List (List Bool)) :
     signStep S sk req qd = (S.sign sk req.2).eval.map fun sig => (sig, req.2 :: qd) := by
@@ -571,14 +567,6 @@ private noncomputable abbrev mForgeWin {n : ℕ} (S : WordSignatureScheme) (roun
     let o := multiForgeOut target x.2.1.latch
     !x.2.2.contains o.1 && S.verify (keys target).pk o.1 o.2
 
-private theorem eval_eufCmaGame_eq (S : WordSignatureScheme) (adv : Forger) (κ : ℕ) :
-    (S.eufCmaGame adv κ).eval = (S.keyGen κ).eval.bind fun kp =>
-      (ProbOracleComp.runWith (signStep S kp.2) (adv κ kp.1) []).map fun out =>
-        !out.2.contains out.1.1 && S.verify kp.1 out.1.1 out.1.2 := by
-  simp only [WordSignatureScheme.eufCmaGame, ProbComp.eval_bind,
-    ProbOracleComp.eval_run_interpret_eq_runWith]
-  rfl
-
 private theorem runWith_mForgeMachine_eq {n : ℕ} (S : WordSignatureScheme) (rounds cap msgCap : ℕ)
     (C : Finset (Fin n)) (target : Fin n) (sk : List Bool)
     (s0 : MultiSyncSigForgeState n) (P : ProbOracleComp (MultiSyncSigExecSpec n) Bool) :
@@ -644,15 +632,15 @@ private theorem eval_eufCmaGame_forgerAt {n : ℕ} (S : WordSignatureScheme) (ro
   have hL : ∀ kp : List Bool × List Bool,
       (ProbOracleComp.runWith (signStep S kp.2)
         (multiSyncSigForgerAt S n rounds cap msgCap C Z draw target κ kp.1) []).map
-        (fun out => !out.2.contains out.1.1 && S.verify kp.1 out.1.1 out.1.2) =
+        (fun ⟨⟨msg, sig⟩, queried⟩ => !queried.contains msg && S.verify kp.1 msg sig) =
       (draw κ).eval.bind fun z => (sampleHonestKeys S n κ C).eval.bind fun keys =>
         mForgeWin S rounds (cap κ) (msgCap κ) C (Function.update keys target ⟨kp.1, kp.2⟩)
           (Z κ z) target := fun kp => by
     simp only [multiSyncSigForgerAt, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
       ProbOracleComp.runWith_pure, PMF.map_bind, PMF.bind_map, Function.comp_def]
     refine congrArg (PMF.bind _) (funext fun z => congrArg (PMF.bind _) (funext fun keys => ?_))
-    have hr := congrArg (PMF.map fun out : (List Bool × List Bool) × List (List Bool) =>
-      !out.2.contains out.1.1 && S.verify kp.1 out.1.1 out.1.2)
+    have hr := congrArg (PMF.map fun ⟨⟨msg, sig⟩, queried⟩ =>
+        !queried.contains msg && S.verify kp.1 msg sig)
       (runWith_mForgeMachine_eq S rounds (cap κ) (msgCap κ) C target kp.2
         { keys := Function.update keys target ⟨kp.1, []⟩ } (Z κ z))
     simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, mForgeWin,

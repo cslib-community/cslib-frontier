@@ -160,7 +160,8 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Probability Cslib.Probability.ControlTime Turing.MultiTapeTM
-open Cslib.ForMathlib.List (upsertAssoc)
+open Cslib.ForMathlib.List
+  (upsertAssoc assocWeightSum assocWeightSum_getD_le assocWeightSum_upsertAssoc_le)
 open DolevStrong
   (MultiSyncSigIn MultiSyncSigBackQ MultiSyncSigWordState multiSyncSigInPort multiSyncSigPartyPort
     multiSyncSigBackPort multiSyncSigIdealNetPort fMultiSyncSigWord fMultiSyncSigWord_isPPT
@@ -201,45 +202,7 @@ theorem multiSyncSigExecCutSource_eligible_dummy (n : ℕ) [NeZero n] :
   ⟨Adversary.isPPT_dummyAdversary n (multiSyncSigRealNetPort n),
     steadyAdversaryAdmissible_dummy n (multiSyncSigRealNetPort n)⟩
 
-/-! ### Shared association-list potential and reachable-reply helpers -/
-
-private def sessPot {n : ℕ} {α : Type} (w : MultiBCSid n → α → ℕ)
-    (tbl : List (MultiBCSid n × α)) : ℕ :=
-  (tbl.map fun e => w e.1 e.2).sum
-
-private theorem sessPot_getD_le {n : ℕ} {α : Type} (w : MultiBCSid n → α → ℕ)
-    (tbl : List (MultiBCSid n × α)) (k : MultiBCSid n) (dflt : α) :
-    w k ((tbl.lookup k).getD dflt) ≤ sessPot w tbl + w k dflt := by
-  induction tbl with
-  | nil => exact Nat.le_add_left _ _
-  | cons e rest ih =>
-    rcases e with ⟨k', v'⟩
-    by_cases hk : k = k'
-    · subst hk
-      simp only [List.lookup_cons_self, Option.getD_some, sessPot, List.map_cons, List.sum_cons]
-      omega
-    · simp only [List.lookup_cons, beq_false_of_ne hk, sessPot, List.map_cons,
-        List.sum_cons] at ih ⊢
-      omega
-
-private theorem sessPot_upsertAssoc_le {n : ℕ} {α : Type} (w : MultiBCSid n → α → ℕ)
-    (tbl : List (MultiBCSid n × α)) (k : MultiBCSid n) (dflt v : α) {g : ℕ}
-    (hv : w k v ≤ w k ((tbl.lookup k).getD dflt) + g) :
-    sessPot w (upsertAssoc k v tbl) ≤ sessPot w tbl + w k dflt + g := by
-  induction tbl with
-  | nil =>
-    simpa [sessPot, upsertAssoc, Nat.zero_add] using hv
-  | cons e rest ih =>
-    rcases e with ⟨k', v'⟩
-    by_cases hk : k' = k
-    · subst hk
-      simp only [sessPot, upsertAssoc, ↓reduceIte, List.map_cons, List.sum_cons,
-        List.lookup_cons_self, Option.getD_some] at hv ⊢
-      omega
-    · simp only [List.lookup_cons, beq_false_of_ne (Ne.symm hk)] at hv
-      have hih := ih hv
-      simp only [sessPot, upsertAssoc, hk, ↓reduceIte, List.map_cons, List.sum_cons] at hih ⊢
-      omega
+/-! ### Shared reachable-reply helpers -/
 
 private theorem repliesFitOn_of_pot {ιI ιE α σ : Type} {I : ιI → Type} {E : ιE → Type}
     (M : Machine I E) (iI : WordInterface I) (iE : WordInterface E)
@@ -315,7 +278,7 @@ theorem isCostBounded_multiSyncSigSim {n : ℕ} [NeZero n] (S : WordSignatureSch
         simp only [w, encSignedChainSet, length_encSortedFinset_empty, Finset.sum_const_zero]
       have hsk : (⟨st.keys.keys, st.getSession C p.1⟩ : SyncSigSimState n).injectedSize ≤
           st.injectedSize :=
-        (sessPot_getD_le w st.sessions p.1 { corrupt := C }).trans_eq (by
+        (assocWeightSum_getD_le w st.sessions p.1 { corrupt := C }).trans_eq (by
           rw [hw0, Nat.add_zero]
           rfl)
       have hqlen := length_multiSyncSigFullNetQEquiv_le nq
@@ -365,7 +328,7 @@ theorem injectedSize_multiSyncSigSim_step_le {n : ℕ} [NeZero n] (S : WordSigna
       have hstep := injectedSize_syncSigSim_step_le (taggedWordSig S p.1) p.1.sender rounds κ C
         (.inr p.2) ⟨st.keys.keys, st.getSession C p.1⟩ r
         (ProbOracleComp.support_simulate_subset _ _ hr)
-      have hup := sessPot_upsertAssoc_le w st.sessions p.1 { corrupt := C } r.2.net hstep
+      have hup := assocWeightSum_upsertAssoc_le w st.sessions p.1 { corrupt := C } r.2.net hstep
       have hqlen := length_multiSyncSigFullNetQEquiv_le nq
       change w p.1 { corrupt := C } = 0 at hw0
       rw [hw0, Nat.add_zero] at hup
@@ -585,7 +548,7 @@ private noncomputable abbrev simCtxBound (m κ b stB qB : ℕ) : ℕ :=
 
 private def tagSimPot {m : ℕ} (rounds cS dS : ℕ) (keys : Fin (m + 1) → SyncSigKeyPair)
     (tbl : List (MultiBCSid (m + 1) × SyncNetState (m + 1) (SyncSignedChain (m + 1)))) : ℕ :=
-  sessPot (fun k net =>
+  assocWeightSum (fun k net =>
     (encSyncSigSimPadded m rounds cS dS ⟨tagSyncSigKeys k keys, tagSyncSigNet k net⟩).length) tbl
 
 private theorem tagSim_step_le {m rounds cS dS cH dH cI dI κ b Qmax Smax g G0 : ℕ}
@@ -617,7 +580,7 @@ private theorem tagSim_step_le {m rounds cS dS cH dH cI dI κ b Qmax Smax g G0 :
   have hIk : w k { corrupt := C } ≤ I0 :=
     hinit.trans (Nat.mul_le_mul_left cI (Nat.pow_le_pow_left (by omega) dI))
   have hget : w k ((tbl.lookup k).getD { corrupt := C }) ≤ Smax + I0 :=
-    (sessPot_getD_le w tbl k { corrupt := C }).trans (Nat.add_le_add hps hIk)
+    (assocWeightSum_getD_le w tbl k { corrupt := C }).trans (Nat.add_le_add hps hIk)
   have hcor := length_encFinite_lt C
   let st : SyncSigSimState (m + 1) :=
     ⟨tagSyncSigKeys k bk.keys, tagSyncSigNet k ((tbl.lookup k).getD { corrupt := C })⟩
@@ -629,7 +592,7 @@ private theorem tagSim_step_le {m rounds cS dS cH dH cI dI κ b Qmax Smax g G0 :
     have hget' : (encSyncSigSimPadded m rounds cS dS st).length ≤ Smax + I0 := hget
     dsimp only [simCtxBound]
     enc_len [encSyncSigSimCtx, encPPTParam_apply, encPPTParamFields]
-  have hup := sessPot_upsertAssoc_le w tbl k { corrupt := C } net₁ hst
+  have hup := assocWeightSum_upsertAssoc_le w tbl k { corrupt := C } net₁ hst
   exact ⟨hrep.trans (Nat.mul_le_mul_left cH (Nat.pow_le_pow_left hctx dH)), by
     dsimp only [tagSimPot, w] at hup hIk ⊢
     omega⟩
@@ -647,22 +610,24 @@ private theorem fSyncSigWord_sess_step_le {n rounds B I0 Smax : ℕ} [NeZero n]
     (hres : res ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty 0
       ((((fSyncSigWord n k.sender rounds).toProtocol 0 C).handle sq).run (s.getSession k))))
     (hcor : s.corrupt = C)
-    (hps : sessPot (fun k' st => (((cert k'.sender).codec 0 C).enc st).length) s.sessions ≤ Smax)
+    (hps : assocWeightSum
+      (fun k' st => (((cert k'.sender).codec 0 C).enc st).length) s.sessions ≤ Smax)
     (hqB : ((WordInterface.protocol (syncSigPartyPort n) (syncSigBackPort n)).request sq).length +
       1 ≤ B) :
     let w (k' : MultiBCSid n) (st : SyncSigWordState n) :=
       (((cert k'.sender).codec 0 C).enc st).length
     ((WordInterface.protocol (syncSigPartyPort n) (syncSigBackPort n)).reply sq res.1).length ≤
         Smax + (I0 + (n + 8) * B) ∧
-      sessPot w (upsertAssoc k res.2 s.sessions) ≤ sessPot w s.sessions + (I0 + (n + 8) * B) := by
+      assocWeightSum w (upsertAssoc k res.2 s.sessions) ≤
+        assocWeightSum w s.sessions + (I0 + (n + 8) * B) := by
   intro w
   obtain ⟨hr, hg⟩ := hstep k.sender ⟨0, 0, C⟩ sq (s.getSession k) res hres
   simp only [pow_one] at hr hg
   have hI : w k { corrupt := C } ≤ I0 := hI0 k.sender
-  have hget : w k (s.getSession k) ≤ sessPot w s.sessions + I0 := by
+  have hget : w k (s.getSession k) ≤ assocWeightSum w s.sessions + I0 := by
     simpa only [MultiSyncSigWordState.getSession, hcor] using
-      (sessPot_getD_le w s.sessions k { corrupt := C }).trans (Nat.add_le_add_left hI _)
-  have hup := sessPot_upsertAssoc_le w s.sessions k { corrupt := C } res.2
+      (assocWeightSum_getD_le w s.sessions k { corrupt := C }).trans (Nat.add_le_add_left hI _)
+  have hup := assocWeightSum_upsertAssoc_le w s.sessions k { corrupt := C } res.2
     (by simpa only [MultiSyncSigWordState.getSession, hcor] using hg)
   have hmul := Nat.mul_le_mul_left (n + 8) hqB
   dsimp only [w] at hget hup hI ⊢
@@ -675,7 +640,8 @@ private theorem fSyncSigWord_onInput_le {n rounds B I0 Smax : ℕ} [NeZero n]
     (hstep : ∀ sd, StepPolyBounded (cert sd) (n + 8) 1)
     (hI0 : ∀ sd, (((cert sd).codec 0 C).enc { corrupt := C }).length ≤ I0)
     (s : MultiSyncSigWordState n) (hcor : s.corrupt = C)
-    (hps : sessPot (fun k' st => (((cert k'.sender).codec 0 C).enc st).length) s.sessions ≤ Smax)
+    (hps : assocWeightSum
+      (fun k' st => (((cert k'.sender).codec 0 C).enc st).length) s.sessions ≤ Smax)
     (i : Fin n) (k : MultiBCSid n) (x : SyncSigIn n (List Bool))
     (hq : ((multiSyncSigPartyPort n).query (i, (k, x))).length + 1 ≤ B) :
     let w (k' : MultiBCSid n) (st : SyncSigWordState n) :=
@@ -683,7 +649,8 @@ private theorem fSyncSigWord_onInput_le {n rounds B I0 Smax : ℕ} [NeZero n]
     let G := I0 + (n + 8) * B
     (s.onInput rounds i (k, x)).2.corrupt = C ∧
       ((multiSyncSigPartyPort n).reply (s.onInput rounds i (k, x)).1).length ≤ Smax + G ∧
-      sessPot w (s.onInput rounds i (k, x)).2.sessions ≤ sessPot w s.sessions + G := by
+      assocWeightSum w (s.onInput rounds i (k, x)).2.sessions ≤
+        assocWeightSum w s.sessions + G := by
   dsimp only [MultiSyncSigWordState.onInput]
   split_ifs
   · have hl : 2 * (encMultiBCSid n k).length + ((syncSigPartyPort n).query (i, x)).length ≤
@@ -730,9 +697,9 @@ theorem protocolCap_fMultiSyncSigWord_of_cost (n : ℕ) [NeZero n] (rounds : ℕ
     (corruptRouter C ((fMultiSyncSigWord n rounds cap msgCap).toProtocol e.secParam C))
     WordInterface.empty (WordInterface.exec (multiSyncSigPartyPort n) (multiSyncSigIdealNetPort n))
     (B := B (e.secParam, e.aux)) (G := G e) (Smax := Smax e) (L := L e)
-    (fun s => s.corrupt = C) (fun s => sessPot w s.sessions)
+    (fun s => s.corrupt = C) (fun s => assocWeightSum w s.sessions)
     (fun q s y hcor hps hqB hy => ?_) oracle (hZB e.secParam e.aux) _ sO le_rfl rfl
-    (by simp [sessPot, MultiSyncSigWordState.init, Smax])
+    (by simp [assocWeightSum, MultiSyncSigWordState.init, Smax])
   rcases q with ⟨i, k, x⟩ | ⟨i, k, x⟩ | ⟨k, bq⟩ <;>
     simp only [corruptRouter, routeNet, IdealFunctionality.toProtocol, fMultiSyncSigWord,
       StateT.run, ProbOracleComp.sample_pure] at hy
@@ -974,7 +941,7 @@ theorem protocolCap_multiSyncSigProtocol_of_cost (S : WordSignatureScheme) (n : 
     (fun s => s.2.corrupt = C) (fun s => tagSimPot rounds cS dS s.1.keys s.2.sessions)
     (fun q s y hcor hps hqB hy => multiSyncSigProtocol_step_le hsign (hinit e.secParam) hP hN hU
       q s y hcor hps hqB hy) oracle (hZB e.secParam e.aux) _ sO le_rfl rfl
-    (by simp [tagSimPot, sessPot, MultiSyncNetState.init, Smax])
+    (by simp [tagSimPot, assocWeightSum, MultiSyncNetState.init, Smax])
 
 private theorem multiSyncSigSim_exists_pot_bounds (S : WordSignatureScheme) (n : ℕ) [NeZero n]
     (rounds : ℕ) (cap : ℕ → ℕ) (C : Finset (Fin n)) :
@@ -1145,41 +1112,6 @@ theorem execCap_fMultiSyncSigWord_multiSyncSigSim_of_cost (S : WordSignatureSche
       hps hqB hm
     exact ⟨trivial, hr.trans (le_max_right _ _), hg⟩
 
-private theorem cert_net_step_bounds {n : ℕ} {NQ NR Q R : Type}
-    {netIn : WordPort NQ NR} {netOut : WordPort Q R} {M : Adversary n Q R NQ NR}
-    (cert : PPTCertificate M (WordInterface.net netIn) (WordInterface.net netOut)) :
-    ∃ cI dI cH dH cG dG : ℕ,
-      (∀ κ C s, s ∈ (M κ C).init.eval.support →
-        ((cert.codec κ C).enc s).length ≤
-          gluePoly cI dI (2 * κ + Nat.card (Finset (Fin n)) + 2)) ∧
-      ∀ (κ b Qmax Smax : ℕ) (C : Finset (Fin n)) (q : Q) (s : (M κ C).State)
-        (y : R × (M κ C).State),
-        ((cert.codec κ C).enc s).length ≤ Smax → (netOut.query q).length + 1 ≤ Qmax →
-        y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net netIn) b
-          (((M κ C).handle q).run s)) →
-        (netOut.reply y.1).length ≤ gluePoly cH dH
-            (4 * κ + 4 * b + 2 * Nat.card (Finset (Fin n)) + 2 * Qmax + Smax + 12) ∧
-          ((cert.codec κ C).enc y.2).length ≤ ((cert.codec κ C).enc s).length +
-            gluePoly cG dG (4 * κ + 4 * b + 2 * Nat.card (Finset (Fin n)) + Qmax + 6) := by
-  obtain ⟨cI, dI, _, _, hinit⟩ := cert.init_length_le
-  obtain ⟨cH, dH, cG, dG, _, _, _, _, hact⟩ := cert.exists_handle_activation_bounds
-  refine ⟨cI, dI, cH, dH, cG, dG, hinit, fun κ b Qmax Smax C q s y hs hq hy => ?_⟩
-  let iC := WordInterface.net netOut
-  have hm : (iC.reply q y.1, (cert.codec κ C).enc y.2) ∈
-      OracleComp.support (wordHandle M (WordInterface.net netIn) iC cert.codec ⟨κ, b, C⟩
-        (iC.channel q, iC.request q) ((cert.codec κ C).enc s)) :=
-    (wordHandle_canonical M (WordInterface.net netIn) iC cert.codec ⟨κ, b, C⟩ q s).symm ▸
-      OracleComp.mem_supportWith_map_iff.mpr ⟨y, hy, rfl⟩
-  obtain ⟨-, -, hrep, hgr⟩ := hact ⟨κ, b, C⟩ (iC.channel q) (iC.request q)
-    ((cert.codec κ C).enc s)
-  dsimp only at hrep hgr
-  have hch : Nat.card (WordInterface.net netOut).Channel = 1 :=
-    show Nat.card Unit = 1 from Nat.card_unique
-  have hreq : (iC.request q).length + 1 ≤ Qmax := hq
-  exact ⟨(hrep _ hm).1.trans (gluePoly_mono_right cH dH (by omega)),
-    (cert.preserve ⟨κ, b, C⟩ (iC.channel q, iC.request q) s _ hm).trans
-      (Nat.add_le_add_left (hgr.trans (gluePoly_mono_right cG dG (by omega))) _)⟩
-
 /-- Library theorem: ideal-side `Computational.ExecCap` for `DolevStrong.fMultiSyncSigWord n rounds
 cap msgCap` paired with `compSim (multiSyncSigSim S n rounds cap) A` against any strict-PPT
 adversary `A` satisfying `AdversaryRequestCostBounded` (no `SteadyAdversaryAdmissible` or
@@ -1202,7 +1134,7 @@ theorem execCap_fMultiSyncSigWord_compSim_multiSyncSigSim_of_cost (S : WordSigna
   · obtain ⟨potD, gFn, lFn, hgP, hlP, hinitD, hstepD⟩ :=
       multiSyncSigSim_exists_pot_bounds S n rounds cap C
     obtain ⟨certA⟩ := hA
-    obtain ⟨cAI, dAI, cAH, dAH, cAG, dAG, hinitA, hstepA⟩ := cert_net_step_bounds certA
+    obtain ⟨cAI, dAI, cAH, dAH, cAG, dAG, hinitA, hstepA⟩ := exists_net_step_bounds certA
     obtain ⟨cP, dP, hparty⟩ := exists_party_take_bound n
     obtain ⟨budget, hpoly, hsends⟩ := hA_cost
     obtain ⟨cM, dM, hcdM⟩ := hpoly.exists_le

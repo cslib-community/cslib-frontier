@@ -72,6 +72,8 @@ certificate `isOraclePPT_syncSigCutForger` (`#1212`).
 * `Cslib.Crypto.Protocols.UC.syncSigCutTargetSign`,
   `Cslib.Crypto.Protocols.UC.syncSigForgeCutStep`: reply-truncated signing-oracle call and
   single-activation forger step (reused by the multi-session forger certificate).
+* `Cslib.Crypto.Protocols.UC.signStep`: single-query PMF step of
+  `WordSignatureScheme.signingOracle`.
 
 ## Main results
 
@@ -93,6 +95,8 @@ certificate `isOraclePPT_syncSigCutForger` (`#1212`).
   `syncSigForgeCutStep` (reused by the multi-session forger certificate).
 * `Cslib.Crypto.Protocols.UC.isOraclePPT_syncSigCutForger`: uniform strict oracle-PPT
   certificate for `syncSigCutForger`.
+* `Cslib.Crypto.Protocols.UC.eval_eufCmaGame_eq`: unfolding `WordSignatureScheme.eufCmaGame`
+  into `ProbOracleComp.runWith` against `signStep`.
 
 ## References
 
@@ -250,6 +254,21 @@ defined and certified below. -/
   else do
     let idx ← ProbOracleComp.sample (ProbComp.unifFin (hs.length - 1))
     syncSigForgerAt S n sender rounds C Z draw (hs.getD idx.val sender) κ pk
+
+/-- Single-query PMF transition of `WordSignatureScheme.signingOracle`. -/
+noncomputable abbrev signStep (S : WordSignatureScheme) (sk : List Bool)
+    (req : Unit × List Bool) : StateT (List (List Bool)) PMF (List Bool) :=
+  fun queried => (S.signingOracle sk req queried).eval
+
+/-- Evaluating `S.eufCmaGame adv κ` unfolds to sampling a key pair and running `adv κ kp.1` against
+`signStep S kp.2` from an empty query log. -/
+theorem eval_eufCmaGame_eq (S : WordSignatureScheme) (adv : Forger) (κ : ℕ) :
+    (S.eufCmaGame adv κ).eval = (S.keyGen κ).eval.bind fun kp =>
+      (ProbOracleComp.runWith (signStep S kp.2) (adv κ kp.1) []).map
+        fun ⟨⟨msg, sig⟩, queried⟩ => !queried.contains msg && S.verify kp.1 msg sig := by
+  simp only [WordSignatureScheme.eufCmaGame, ProbComp.eval_bind,
+    ProbOracleComp.eval_run_interpret_eq_runWith]
+  rfl
 
 /-! ### Pure verification, batch-assembly, and forgery-detector lemmas -/
 

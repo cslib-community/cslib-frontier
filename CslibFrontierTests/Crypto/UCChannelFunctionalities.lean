@@ -3721,7 +3721,7 @@ private theorem test_multiSyncSig_not_emulatesOn_tagWordSig :
       ⟨hZ.1, execCap_multiSyncSigProtocol_of_cost tagS 2 1 one one p2 hD.1
         hD.2.requestCostBounded {1} multiForgeEnv hZ.2⟩⟩
 
-/-- Direct module-mode coverage of all 9 promoted `ForgerCertificate` declarations and all 14
+/-- Direct module-mode coverage of all 11 promoted `ForgerCertificate` declarations and all 14
 promoted `MultiWordCertificates` declarations (no privileged imports). -/
 private theorem test_multiSyncSig_promoted_api :
     let k0 : MultiBCSid 2 := ⟨0, 0⟩
@@ -3761,6 +3761,8 @@ private theorem test_multiSyncSig_promoted_api :
   have _ := computable_tagSyncSigFullNetQ 2
   have _ := computable_untagSyncSigFullNetR 1
   have _ : SyncSigFullNetR 2 := untagSyncSigFullNetR 2 (.inl .ack)
+  have _ : PMF (List Bool × List (List Bool)) := signStep tagS pk0 ((), [true]) []
+  have _ := eval_eufCmaGame_eq tagS (fun _ _ => pure ([], [])) 0
   have _ := @exists_mem_support_syncSigSim_keyTagged 2 _ tagS k0 1 0 0 C (.inl (.publishKey 0))
     ⟨ks, net⟩
   obtain ⟨hk, hql⟩ := length_tagSyncSigFullNetQ_equiv_le nq
