@@ -10454,6 +10454,11 @@ The constant `C` in the convex-set hypothesis includes the dimensional factor `2
 A coordinate consists of a fair sign and an independent flip with probability `(1−ρ)/2`.
 The reduction checks centering, the full covariance, the weighted third moment and the product law.
 For homogeneous thresholds, even with ties, the resulting stability error is at most `16Cε/√(1−ρ²)`.
+For the comparison in Exercise 5.33, Theorem 5.38 (p. 138), [ProductBerryEsseen](../CslibFrontier/Foundations/Probability/ProductBerryEsseen.lean) treats independent coordinate sums in arbitrary finite dimension.
+Changing one marginal at a time costs at most twice its uniform cdf error, since every axis-parallel section of a convex set is an interval.
+For independent vectors with finite third moments, take orthonormal directions in which each summand is centered, the total variance is one per direction and the projected sums are independent.
+Bessel's inequality gives a comparison error at most `60 ∑ⱼ 𝔼‖Xⱼ‖³` on all measurable convex events in the projected coordinates, including slabs in any one such direction.
+The [registry](../CslibFrontierResults/Entries/ODonnellProductBerryEsseen.lean) records this independent formulation separately.
 The general third-moment estimate in Theorem 5.38 remains open.
 For the 2/π Theorem (§5.4, pp. 127–129), [RegularLevelOne](../CslibFrontier/Foundations/BooleanAnalysis/RegularLevelOne.lean) gives (5.16) with error `8ε` for functions valued in `[-1,1]` whose singleton coefficients have magnitude at most `ε`.
 When a Boolean function satisfies the same singleton bound and has degree-one weight at least `2/π − ε`, it disagrees with the sign of its degree-one part on at most a `23√ε` fraction of inputs, taking the sign of zero to be `+1` as on p. 113.
