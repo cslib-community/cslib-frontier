@@ -22,6 +22,13 @@ target zero is always a yes-instance.
 
 * `Cslib.Complexity.GapIndependentSet`: the independent set promise.
 * `Cslib.Complexity.GapClique`: the clique promise.
+
+## Main results
+
+* `Cslib.Complexity.mapsTo_independentSetToClique_gap`:
+  graph complementation preserves both sides of the promise.
+* `Cslib.Complexity.polyTimeReducible_GapIndependentSet_GapClique`:
+  the polynomial-time gap reduction.
 -/
 
 public section
@@ -39,5 +46,22 @@ yes-instances have a clique of `x.m` declared vertices, and the no-instances hav
 than `s * x.m` declared vertices and require `s * x.m < x.m`. -/
 @[expose] noncomputable def GapClique (s : ℝ) : PromiseProblem CliqueInstance :=
   PromiseProblem.gapMax (fun x => x.graph.cliqueNum) (fun x => x.m) (fun x => s * x.m)
+
+variable {s : ℝ}
+
+/-- Complementing the graph preserves both promised sides and the target size. -/
+theorem mapsTo_independentSetToClique_gap :
+    Set.MapsTo independentSetToClique (GapIndependentSet s).yes (GapClique s).yes ∧
+      Set.MapsTo independentSetToClique (GapIndependentSet s).no (GapClique s).no :=
+  ⟨fun _ => by simp [GapIndependentSet, GapClique, independentSetToClique, Graph.cliqueNum_compl],
+    fun _ => by simp [GapIndependentSet, GapClique, independentSetToClique, Graph.cliqueNum_compl]⟩
+
+/-- **Maximum independent set reduces to maximum clique with the same gap**, by complementing the
+graph on its declared vertices. -/
+theorem polyTimeReducible_GapIndependentSet_GapClique :
+    PromiseProblem.PolyTimeReducible encIndependentSetInstance encCliqueInstance
+      (GapIndependentSet s) (GapClique s) :=
+  ⟨independentSetToClique, computableInPolyTime_independentSetToClique,
+    mapsTo_independentSetToClique_gap⟩
 
 end Cslib.Complexity

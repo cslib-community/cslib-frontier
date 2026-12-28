@@ -91,7 +91,6 @@ for `s = 2 / 3` and `L = 2 / 3 + 1 / (18 * 2 ^ 77)` [Goldreich2007DraftR5], Exer
   `Cslib.Complexity.polyTimeReducible_GapIndependentSet_of_mem_PCPWith`: the FGLSS gap-preserving
   reduction from `PCP_{1, s}(log n, q)` to `GapIndependentSet s`.
 * `Cslib.Complexity.polyTimeReducible_GapThreeSAT_GapIndependentSet`,
-  `Cslib.Complexity.polyTimeReducible_GapIndependentSet_GapClique`,
   `Cslib.Complexity.polyTimeReducible_GapExactThreeSAT_GapVertexCover`,
   `Cslib.Complexity.polyTimeReducible_GapExactThreeSAT_GapVertexCoverFraction`: the formula-graph
   and complement gap-preserving reductions.
@@ -287,21 +286,6 @@ theorem polyTimeReducible_GapThreeSAT_GapIndependentSet (hs : s < 1) :
       (GapIndependentSet s) :=
   ⟨SAT.toIndependentSet, SAT.computableInPolyTime_toIndependentSet,
     SAT.mapsTo_toIndependentSet_gap hs⟩
-
-/-- Complementing the graph preserves both promised sides and the target size. -/
-theorem mapsTo_independentSetToClique_gap :
-    Set.MapsTo independentSetToClique (GapIndependentSet s).yes (GapClique s).yes ∧
-      Set.MapsTo independentSetToClique (GapIndependentSet s).no (GapClique s).no :=
-  ⟨fun _ => by simp [GapIndependentSet, GapClique, independentSetToClique, Graph.cliqueNum_compl],
-    fun _ => by simp [GapIndependentSet, GapClique, independentSetToClique, Graph.cliqueNum_compl]⟩
-
-/-- **Maximum independent set reduces to maximum clique with the same gap**, by complementing the
-graph on its declared vertices. -/
-theorem polyTimeReducible_GapIndependentSet_GapClique :
-    PromiseProblem.PolyTimeReducible encIndependentSetInstance encCliqueInstance
-      (GapIndependentSet s) (GapClique s) :=
-  ⟨independentSetToClique, computableInPolyTime_independentSetToClique,
-    mapsTo_independentSetToClique_gap⟩
 
 /-- **MAX-E3SAT reduces to minimum vertex cover**: Karp's graph of a formula with `m` clauses of
 three, not necessarily distinct, literals has `3 m` vertices, so the target `m` of an independent

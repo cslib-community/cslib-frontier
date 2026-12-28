@@ -26,6 +26,12 @@ nonpromised wide formulas to the empty graph so the compiler's size bound holds 
 * `Cslib.Complexity.gapIndependentSet_power_lower_bounds` and
   `Cslib.Complexity.gapClique_power_lower_bounds`: deterministic and bounded-error lower bounds
   in the number of declared vertex entries under SH and randomized SH, respectively.
+
+## References
+
+* [R. M. Karp, *Reducibility among combinatorial problems*][Karp1972], p. 97, for the formula graph.
+* [MIT Hardness Group, *ETH is Dead, Long Live SH*][MITHardnessGroup2026SH], v2, Corollary 5.1
+  and Theorem 7.1(b), for the Max-3SAT gap and its randomized transfer framework.
 -/
 
 public section
