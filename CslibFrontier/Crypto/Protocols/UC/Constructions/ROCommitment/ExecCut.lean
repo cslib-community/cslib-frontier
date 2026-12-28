@@ -9,15 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Realize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.ClampedReal
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.SimStep
-import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 
 /-!
 # Target Hardening (`Profile.execCut`) for UC Random-Oracle Commitment
@@ -37,7 +33,7 @@ existing library module.
   profile for `Cslib.Crypto.Protocols.UC.roCommitProtocol` over
   `Cslib.Crypto.Protocols.UC.ROCommitFullNetQ`, keeping the
   `Cslib.Crypto.Protocols.UC.SteadyAdversaryAdmissible` adversary class of
-  `Cslib.Crypto.Protocols.UC.roCommitSource` and adding the unary
+  `Cslib.Crypto.Protocols.UC.roCommitSource` and replacing its `tester` with the unary
   `Cslib.Crypto.Protocols.UC.WordInterface.requestCost` polynomial bound on environments.
 * `Cslib.Crypto.Protocols.UC.roCommitExecCutTarget`:
   `Cslib.Crypto.Protocols.UC.Computational.Profile.execCut` target profile for
@@ -92,17 +88,19 @@ standard Lean axioms only: propext, Classical.choice, and Quot.sound.
   `Cslib.Crypto.Protocols.UC.roCommitExecCutSource` restricts environments to a polynomial-time
   computable unary `Cslib.Crypto.Protocols.UC.WordInterface.requestCost` bound over all reply
   sequences, rejecting feedback environments with exponentially growing control replies that the
-  uncapped target `Cslib.Crypto.Protocols.UC.roCommitTarget` accepts (and pairing
-  `Cslib.Crypto.Protocols.UC.roCommitSource`'s `AdversaryCap` with explicit unary-polytime
-  `WordInterface.requestCost` bounds on environments).
+  uncapped target `Cslib.Crypto.Protocols.UC.roCommitTarget` accepts (replacing
+  `Cslib.Crypto.Protocols.UC.roCommitSource`'s `tester` predicate with the explicit unary-polytime
+  `WordInterface.requestCost` bound on environments, which implies
+  `Cslib.Crypto.Protocols.UC.Computational.AdversaryCap` for every strict-PPT adversary via
+  `Cslib.Crypto.Protocols.UC.Machine.IsPPTFamily.replyCapOn_of_cost`).
 * **Clamped reachable proxy for `roCommitProtocol`:** `Cslib.Crypto.Protocols.UC.RandomOracleState`
   stores `secParam` inside its state rather than receiving `κ` in `onBackdoor`, so
   `dyadicSample outBits s.secParam` can depend on `s.secParam` rather than the machine parameter
   `κ` on unreachable off-invariant states. We therefore certify a clamped proxy protocol
-  that replaces `s.secParam` with `κ` and clamps off-invariant cache entries above `2 ^ outBits κ`
-  to `0`, then transfer `RepliesFitOn` (`ProtocolCap`) and `exec` distributions via the invariant
-  `s.secParam = κ` (`Cslib.Crypto.Protocols.UC.roCommitProtocol_preserves_secParam`) and
-  `< 2 ^ outBits κ`.
+  that replaces `s.secParam` with `κ` and clamps off-invariant cache entries at or above
+  `2 ^ outBits κ` to `0`, then transfer `RepliesFitOn` (`ProtocolCap`) and `exec` distributions via
+  the invariant `s.secParam = κ` (`Cslib.Crypto.Protocols.UC.roCommitProtocol_preserves_secParam`)
+  and `< 2 ^ outBits κ`.
 * **Adversary assumption (#5293):** `Cslib.Crypto.Protocols.UC.roCommitExecCutSource` retains
   `Cslib.Crypto.Protocols.UC.SteadyAdversaryAdmissible` from
   `Cslib.Crypto.Protocols.UC.roCommitSource` because `Cslib.Crypto.Protocols.UC.roCommitSim` is
@@ -177,190 +175,21 @@ public theorem roCommitExecCutSource_eligible_dummy :
 
 /-! ### Ideal-side `fcom` PPT, unconditional `ProtocolCap`, and `roCommitSim` request cost -/
 
-private abbrev IdNetSpec :=
-  netSpec (RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
-    (RoutedNetR CommitmentOutput (Option CommitmentOutput))
-
-private theorem isCostBounded_roCommitSim_sample {β : Type} (s : ProbComp β) {α : Type} {n : ℕ}
-    (k : β → ProbOracleComp IdNetSpec α)
-    (hk : ∀ v, IsCostBounded (WordInterface.net fcomIdealNetPort).requestCost (k v) n) :
-    IsCostBounded (WordInterface.net fcomIdealNetPort).requestCost
-      (ProbOracleComp.sample s >>= k) n :=
-  ProbOracleComp.isCostBounded_sample_bind hk
-
-private theorem isCostBounded_simROEval_bind {saltBits outBits : ℕ → ℕ} {κ : ℕ}
-    {C : Finset (Fin 2)} {α : Type} {n : ℕ} (q : ROCommitQuery)
-    (s : (roCommitSim saltBits outBits κ C).State)
-    (k : ℕ × (roCommitSim saltBits outBits κ C).State → ProbOracleComp IdNetSpec α)
-    (hk : ∀ x, IsCostBounded (WordInterface.net fcomIdealNetPort).requestCost (k x) n) :
-    IsCostBounded (WordInterface.net fcomIdealNetPort).requestCost
-      (simROEval outBits κ q s >>= k) n := by
-  dsimp only [simROEval]
-  erw [bind_assoc]
-  refine isCostBounded_roCommitSim_sample ((Cslib.memoize (fun _ => dyadicSample outBits κ) q).run
-    s.cache) _ fun _ => ?_
-  erw [pure_bind]
-  exact hk _
-
-private abbrev fcomAllowed : List (RoutedNetQ 2 CommitmentInput CommitmentBackdoor) :=
-  [.inr .query, .inr .deliverCommit, .inr .deliverOpen,
-    .inl (0, .commit false), .inl (0, .commit true), .inl (0, .openCom)]
-
-private theorem isCostBounded_fcom_queryNet
-    (q : RoutedNetQ 2 CommitmentInput CommitmentBackdoor) (hq : q ∈ fcomAllowed) :
-    IsCostBounded (WordInterface.net fcomIdealNetPort).requestCost
-      (queryNet q : ProbOracleComp IdNetSpec _) 5 := by
-  refine (OracleComp.IsCostBounded.query
-    (cost := (WordInterface.net fcomIdealNetPort).requestCost) _).mono ?_
-  simp only [fcomAllowed, List.mem_cons, List.not_mem_nil, or_false] at hq
-  rcases hq with rfl | rfl | rfl | rfl | rfl | rfl <;> decide
-
-private theorem isCostBounded_fcom_queryBind
-    {q : RoutedNetQ 2 CommitmentInput CommitmentBackdoor} (hq : q ∈ fcomAllowed)
-    {α : Type} {n : ℕ}
-    {k : RoutedNetR CommitmentOutput (Option CommitmentOutput) → ProbOracleComp IdNetSpec α}
-    (hk : ∀ r, IsCostBounded (WordInterface.net fcomIdealNetPort).requestCost (k r) n) :
-    IsCostBounded (WordInterface.net fcomIdealNetPort).requestCost
-      ((queryNet q : ProbOracleComp IdNetSpec _) >>= k) (5 + n) :=
-  (isCostBounded_fcom_queryNet q hq).bind hk
-
-private theorem isCostBounded_fcom_query2
-    (q₁ q₂ : RoutedNetQ 2 CommitmentInput CommitmentBackdoor)
-    (h₁ : q₁ ∈ fcomAllowed) (h₂ : q₂ ∈ fcomAllowed) {α : Type} (a : α) :
-    IsCostBounded (WordInterface.net fcomIdealNetPort).requestCost
-      ((queryNet q₁ : ProbOracleComp IdNetSpec _) >>= fun _ =>
-        (queryNet q₂ : ProbOracleComp IdNetSpec _) >>= fun _ => pure a) 10 :=
-  ((isCostBounded_fcom_queryBind h₁ fun _ =>
-    isCostBounded_fcom_queryBind h₂ fun _ => OracleComp.IsCostBounded.pure a 0).mono (by omega))
-
-private theorem isCostBounded_fcom_ifQuery (P : Prop) [Decidable P]
-    (q : RoutedNetQ 2 CommitmentInput CommitmentBackdoor) (hq : q ∈ fcomAllowed)
-    {α : Type} (a₁ a₂ : α) :
-    IsCostBounded (WordInterface.net fcomIdealNetPort).requestCost
-      (if P then (queryNet q : ProbOracleComp IdNetSpec _) >>= fun _ => pure a₁ else pure a₂)
-      5 := by
-  split_ifs
-  · exact ((isCostBounded_fcom_queryNet q hq).bind fun _ =>
-      OracleComp.IsCostBounded.pure a₁ 0).mono (by omega)
-  · exact OracleComp.IsCostBounded.pure a₂ 5
-
-private theorem isCostBounded_roCommitSim_deliverCommit (saltBits outBits : ℕ → ℕ) (p : PPTParam 2)
-    (c : ℕ) (s : (roCommitSim saltBits outBits p.secParam p.corrupted).State) :
-    IsCostBounded (WordInterface.net fcomIdealNetPort).requestCost
-      (((roCommitSim saltBits outBits p.secParam p.corrupted).handle
-        (.inr (.inl (.deliverCommit c)))).run s) 10 := by
-  dsimp only [roCommitSim, StateT.run]
-  by_cases h1 : (1 : Fin 2) ∈ p.corrupted
-  · simp only [h1, ↓reduceIte]
-    exact OracleComp.IsCostBounded.pure _ 10
-  · simp only [h1, ↓reduceIte]
-    cases s.recState <;> try exact OracleComp.IsCostBounded.pure _ 10
-    by_cases h0 : (0 : Fin 2) ∈ p.corrupted
-    · simp only [h0, ↓reduceIte]
-      exact isCostBounded_fcom_query2 _ _ (by simp [fcomAllowed]) (by simp [fcomAllowed]) _
-    · simp only [h0, ↓reduceIte]
-      cases s.simCommit with
-      | none =>
-        refine (isCostBounded_fcom_queryBind (n := 5) (by simp [fcomAllowed]) fun r => ?_).mono
-          (by omega)
-        rcases r with _ | (_ | _) <;> try exact OracleComp.IsCostBounded.pure _ 5
-        exact isCostBounded_roCommitSim_sample (dyadicSample outBits p.secParam) _ fun h =>
-          isCostBounded_fcom_ifQuery (c = h) _ (by simp [fcomAllowed]) _ _
-      | some h =>
-        exact (isCostBounded_fcom_ifQuery (c = h) _ (by simp [fcomAllowed]) _ _).mono (by omega)
-
-private theorem isCostBounded_roCommitSim_deliverOpen (saltBits outBits : ℕ → ℕ) (p : PPTParam 2)
-    (o : ROCommitQuery) (s : (roCommitSim saltBits outBits p.secParam p.corrupted).State) :
-    IsCostBounded (WordInterface.net fcomIdealNetPort).requestCost
-      (((roCommitSim saltBits outBits p.secParam p.corrupted).handle
-        (.inr (.inl (.deliverOpen o)))).run s) 10 := by
-  dsimp only [roCommitSim, StateT.run]
-  by_cases h1 : (1 : Fin 2) ∈ p.corrupted
-  · simp only [h1, ↓reduceIte]
-    exact OracleComp.IsCostBounded.pure _ 10
-  · simp only [h1, ↓reduceIte]
-    cases s.recState with
-    | waiting | opened => exact OracleComp.IsCostBounded.pure _ 10
-    | committed h =>
-      by_cases h0 : (0 : Fin 2) ∈ p.corrupted
-      · simp only [h0, ↓reduceIte]
-        refine isCostBounded_simROEval_bind o s _ fun x => ?_
-        split_ifs
-        · exact isCostBounded_fcom_query2 _ _ (by simp [fcomAllowed]) (by simp [fcomAllowed]) _
-        · exact OracleComp.IsCostBounded.pure _ 10
-      · simp only [h0, ↓reduceIte]
-        cases s.simOpen with
-        | some o' =>
-          exact (isCostBounded_fcom_ifQuery (o = o') _ (by simp [fcomAllowed]) _ _).mono
-            (by omega)
-        | none =>
-          refine (isCostBounded_fcom_queryBind (n := 5) (by simp [fcomAllowed]) fun r => ?_).mono
-            (by omega)
-          rcases r with _ | (_ | (_ | b)) <;> try exact OracleComp.IsCostBounded.pure _ 5
-          exact isCostBounded_roCommitSim_sample (dyadicSample saltBits p.secParam) _ fun rv =>
-            isCostBounded_fcom_ifQuery (o = (b, rv)) _ (by simp [fcomAllowed]) _ _
-
-private theorem isCostBounded_roCommitSim_raw (saltBits outBits : ℕ → ℕ) (p : PPTParam 2)
-    (q : ROCommitNetQ) (s : (roCommitSim saltBits outBits p.secParam p.corrupted).State) :
-    IsCostBounded (WordInterface.net fcomIdealNetPort).requestCost
-      (((roCommitSim saltBits outBits p.secParam p.corrupted).handle (.inr (.inl q))).run s)
-      10 := by
-  cases q with
-  | deliverCommit c => exact isCostBounded_roCommitSim_deliverCommit saltBits outBits p c s
-  | deliverOpen o => exact isCostBounded_roCommitSim_deliverOpen saltBits outBits p o s
-  | readCommit =>
-    dsimp only [roCommitSim, StateT.run]
-    by_cases h0 : (0 : Fin 2) ∈ p.corrupted
-    · simp only [h0, ↓reduceIte]
-      exact OracleComp.IsCostBounded.pure _ 10
-    · simp only [h0, ↓reduceIte]
-      cases s.simCommit with
-      | some _ => exact OracleComp.IsCostBounded.pure _ 10
-      | none =>
-        refine (isCostBounded_fcom_queryBind (n := 5) (by simp [fcomAllowed]) fun r => ?_).mono
-          (by omega)
-        rcases r with _ | (_ | _) <;> try exact OracleComp.IsCostBounded.pure _ 5
-        exact isCostBounded_roCommitSim_sample (dyadicSample outBits p.secParam) _ fun _ =>
-          OracleComp.IsCostBounded.pure _ 5
-  | readOpen =>
-    dsimp only [roCommitSim, StateT.run]
-    by_cases h0 : (0 : Fin 2) ∈ p.corrupted
-    · simp only [h0, ↓reduceIte]
-      exact OracleComp.IsCostBounded.pure _ 10
-    · simp only [h0, ↓reduceIte]
-      cases s.simOpen with
-      | some _ => exact OracleComp.IsCostBounded.pure _ 10
-      | none =>
-        refine (isCostBounded_fcom_queryBind (n := 5) (by simp [fcomAllowed]) fun r => ?_).mono
-          (by omega)
-        rcases r with _ | (_ | (_ | b)) <;> try exact OracleComp.IsCostBounded.pure _ 5
-        have hcont : ∀ h : ℕ, IsCostBounded (WordInterface.net fcomIdealNetPort).requestCost (do
-            let r ← ProbOracleComp.sample (dyadicSample saltBits p.secParam)
-            pure ((.inr (.inl (.openMsg (some (b, r)))) : ROCommitRoutedR),
-              ROCommitSimState.mk (((b, r), h) :: s.cache) (some h) (some (b, r))
-                s.recState s.extracted)) 5 := fun _ =>
-          isCostBounded_roCommitSim_sample (dyadicSample saltBits p.secParam) _ fun _ =>
-            OracleComp.IsCostBounded.pure _ 5
-        cases s.simCommit with
-        | none => exact isCostBounded_roCommitSim_sample (dyadicSample outBits p.secParam) _ hcont
-        | some h => exact (OracleComp.IsCostBounded.pure h 0).bind hcont
-
-/-- `roCommitSim` issues at most `2` constant-length requests to `fcomIdealNetPort` per
-activation, so it satisfies `AdversaryRequestCostBounded` unconditionally for any `saltBits` and
-`outBits`. -/
+/-- `roCommitSim` makes at most `3` calls per activation (`roCommitSim_polyBounded`), and every
+operation on `fcomIdealNetPort` has `WordInterface.requestCost` at most `7`, yielding an
+unconditional `AdversaryRequestCostBounded` budget of `21` for any `saltBits` and `outBits`. -/
 public theorem adversaryRequestCostBounded_roCommitSim (saltBits outBits : ℕ → ℕ) :
     AdversaryRequestCostBounded fcomIdealNetPort roCommitRealNetPort
       (roCommitSim saltBits outBits) := by
-  refine ⟨fun _ _ => 10, PolyBounded.const 10, fun p req s => ?_⟩
-  rcases roCommitRealNetPort.queryDecoder.decode req with _ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩
-  · exact OracleComp.IsCostBounded.pure _ 10
-  · exact isCostBounded_roCommitSim_raw saltBits outBits p q s
-  · dsimp only [roCommitSim, StateT.run]
-    split_ifs
-    · exact isCostBounded_simROEval_bind q s _ fun _ => OracleComp.IsCostBounded.pure _ 10
-    · exact OracleComp.IsCostBounded.pure _ 10
-  · dsimp only [roCommitSim, StateT.run]
-    exact isCostBounded_simROEval_bind q s _ fun _ => OracleComp.IsCostBounded.pure _ 10
+  refine ⟨fun _ _ => 21, PolyBounded.const 21, fun p req s => ?_⟩
+  have hq := (roCommitSim_polyBounded saltBits outBits p.secParam p.corrupted).2
+    (roCommitRealNetPort.queryDecoder.decode req) s
+  rw [Polynomial.eval_ofNat] at hq
+  refine hq.isCostBounded_mul_of_forall_le (c := 7) fun op => ?_
+  rcases op with _ | (⟨i, x⟩ | bq)
+  · exact Nat.zero_le 7
+  · fin_cases i <;> rcases x with (_ | _) | _ | _ <;> decide
+  · cases bq <;> decide
 
 private def commitmentStateEquiv : CommitmentState ≃ Option (Bool × CommitmentPhase) where
   toFun
@@ -403,35 +232,13 @@ public theorem fcom_isPPT : fcom.IsPPT fcomPartyPort fcomBackPort := by
       have : Finite fcom.State := finite_commitmentState
       exact (length_encFinite_lt x.2).le.trans (Nat.le_add_left _ _) }⟩
 
-private theorem length_fcomBackPort_reply_le (r : Option CommitmentOutput) :
-    (fcomBackPort.reply r).length ≤ 3 :=
-  length_fcomPartyPort_reply_le r
-
 private theorem fcom_corruptRouter_isReplyBounded :
     Machine.IsReplyBounded (fun κ C => corruptRouter C (fcom.toProtocol κ C))
       WordInterface.empty (WordInterface.exec fcomPartyPort fcomIdealNetPort) := by
-  refine ⟨fun _ => 4, PolyBounded.const 4, fun p q s ⟨r, s'⟩ _ => ?_⟩
-  dsimp only
-  rcases q with ⟨i, x⟩ | (⟨i, x⟩ | q)
-  · exact (length_fcomPartyPort_reply_le r).trans (by decide)
-  · rcases r with r | r
-    · change (false :: fcomPartyPort.reply r).length ≤ 4
-      have h := length_fcomPartyPort_reply_le r
-      simp only [List.length_cons]
-      omega
-    · change (true :: fcomBackPort.reply r).length ≤ 4
-      have h := length_fcomBackPort_reply_le r
-      simp only [List.length_cons]
-      omega
-  · rcases r with r | r
-    · change (false :: fcomPartyPort.reply r).length ≤ 4
-      have h := length_fcomPartyPort_reply_le r
-      simp only [List.length_cons]
-      omega
-    · change (true :: fcomBackPort.reply r).length ≤ 4
-      have h := length_fcomBackPort_reply_le r
-      simp only [List.length_cons]
-      omega
+  refine ⟨fun _ => 4, PolyBounded.const 4, fun _ q _ ⟨r, _⟩ _ => ?_⟩
+  rcases q with _ | _
+  · exact (length_fcomPartyPort_reply_le r).trans (Nat.le_succ 3)
+  · rcases r with r | r <;> exact Nat.succ_le_succ (length_fcomPartyPort_reply_le r)
 
 /-- Every routed reply of `fcom.toProtocol` has at most `4` bits, so `ProtocolCap` holds
 unconditionally for `fcom` against every simulator and every environment. -/
@@ -515,84 +322,74 @@ private theorem roCacheInv_evalClampedRO {outBits : ℕ → ℕ} {κ : ℕ}
     · exact ROCommitmentInternal.lt_two_pow_dyadic hw
     · exact hinv.2 e he'
 
-private theorem closeEval_corruptRouter_roFixed_inv {outBits : ℕ → ℕ} {κ : ℕ}
-    (C : Finset (Fin 2)) (rq : Fin 2 × ROCommitQuery ⊕ RoutedNetQ 2 ROCommitQuery ROCommitQuery)
-    {ro : RandomOracleState ROCommitQuery ℕ} (hinv : ROCacheInv outBits κ ro) {r}
-    {ro₁ : RandomOracleState ROCommitQuery ℕ}
-    (hr : (r, ro₁) ∈ (Machine.closeEval
-      (((corruptRouter C (roFixedDyadic outBits κ C)).handle rq).run ro)).support) :
-    ROCacheInv outBits κ ro₁ := by
-  have hsup : ∀ q {R : Type} (r' : R) (f : ℕ → R),
-      (r', ro₁) ∈ (PMF.map (fun x : ℕ × RandomOracleState ROCommitQuery ℕ => (f x.1, x.2))
-        (evalClampedRO outBits κ q ro).eval).support →
-      ROCacheInv outBits κ ro₁ := fun q _ _ _ hpmf => by
-    rw [PMF.mem_support_map_iff] at hpmf
-    obtain ⟨⟨_, ro₁'⟩, hv, hmk⟩ := hpmf
-    exact (Prod.mk.inj hmk).2 ▸ roCacheInv_evalClampedRO hinv q hv
-  rcases rq with ⟨i, q⟩ | (⟨i, q⟩ | q)
+private theorem closeEval_corruptRouter_eq_inv {In Out NetQ NetR S : Type}
+    (C : Finset (Fin 2)) (init₁ init₂ : ProbComp S)
+    (h₁ h₂ : (q : (Fin 2 × In) ⊕ NetQ) →
+      StateT S (ProbOracleComp OracleSpec.empty) (protocolSpec 2 In Out NetQ NetR q))
+    (inv : S → Prop) {s : S} (hs : inv s)
+    (hstep : ∀ q, Machine.closeEval ((h₁ q).run s) = Machine.closeEval ((h₂ q).run s) ∧
+      ∀ r s', (r, s') ∈ (Machine.closeEval ((h₁ q).run s)).support → inv s')
+    (q : (Fin 2 × In) ⊕ RoutedNetQ 2 In NetQ) :
+    Machine.closeEval (((corruptRouter C ⟨S, init₁, h₁⟩).handle q).run s) =
+      Machine.closeEval (((corruptRouter C ⟨S, init₂, h₂⟩).handle q).run s) ∧
+    ∀ r s', (r, s') ∈ (Machine.closeEval
+      (((corruptRouter C ⟨S, init₁, h₁⟩).handle q).run s)).support → inv s' := by
+  have hmap : ∀ {α β : Type} (f : α → β) {d₁ d₂ : PMF (α × S)},
+      d₁ = d₂ ∧ (∀ r s', (r, s') ∈ d₁.support → inv s') →
+      d₁.map (fun p => (f p.1, p.2)) = d₂.map (fun p => (f p.1, p.2)) ∧
+        ∀ r s', (r, s') ∈ (d₁.map (fun p => (f p.1, p.2))).support → inv s' := by
+    rintro _ _ f _ _ ⟨he, hi⟩
+    refine ⟨congrArg (PMF.map _) he, fun _ _ hm => ?_⟩
+    obtain ⟨⟨r₁, s₁⟩, hr₁, hmk⟩ := (PMF.mem_support_map_iff _ _ _).mp hm
+    exact (Prod.mk.inj hmk).2 ▸ hi r₁ s₁ hr₁
+  have hpure : ∀ {α : Type} (a : α),
+      PMF.pure (a, s) = PMF.pure (a, s) ∧
+        ∀ r s', (r, s') ∈ (PMF.pure (a, s)).support → inv s' :=
+    fun _ => ⟨rfl, fun _ _ hm => (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hm)).2 ▸ hs⟩
+  rcases q with ⟨i, x⟩ | (⟨i, x⟩ | bq)
+  · rw [closeEval_corruptRouter_inl, closeEval_corruptRouter_inl]
+    split_ifs
+    · exact hpure none
+    · exact hstep (.inl (i, x))
   · by_cases hi : i ∈ C
-    · rw [corruptRouter_handle_inl_of_mem _ _ hi] at hr
-      erw [Machine.closeEval_pure, PMF.mem_support_pure_iff] at hr
-      exact (Prod.mk.inj hr).2 ▸ hinv
-    · rw [corruptRouter_handle_inl_of_notMem _ _ hi] at hr
-      dsimp only [roFixedDyadic, StateT.run] at hr
-      erw [Machine.closeEval_sample, ProbComp.eval_map] at hr
-      exact hsup q _ _ hr
-  · by_cases hi : i ∈ C
-    · rw [corruptRouter_handle_inr_inl_of_mem _ _ hi] at hr
-      erw [StateT.run_map, Machine.closeEval_map] at hr
-      dsimp only [roFixedDyadic, StateT.run] at hr
-      erw [Machine.closeEval_sample, ProbComp.eval_map, PMF.map_comp, Function.comp_def] at hr
-      exact hsup q r (fun v => Sum.inl (some v)) hr
-    · rw [corruptRouter_handle_inr_inl_of_notMem _ _ hi] at hr
-      erw [Machine.closeEval_pure, PMF.mem_support_pure_iff] at hr
-      exact (Prod.mk.inj hr).2 ▸ hinv
-  · rw [corruptRouter_handle_inr_inr] at hr
-    erw [StateT.run_map, Machine.closeEval_map] at hr
-    dsimp only [roFixedDyadic, StateT.run] at hr
-    erw [Machine.closeEval_sample] at hr
-    exact hsup q _ _ hr
+    · rw [closeEval_corruptRouter_inr_inl_mem C _ hi, closeEval_corruptRouter_inr_inl_mem C _ hi]
+      exact hmap Sum.inl (hstep (.inl (i, x)))
+    · rw [closeEval_corruptRouter_inr_inl_notMem C _ hi,
+        closeEval_corruptRouter_inr_inl_notMem C _ hi]
+      exact hpure (Sum.inl none)
+  · rw [closeEval_corruptRouter_inr_inr, closeEval_corruptRouter_inr_inr]
+    exact hmap Sum.inr (hstep (.inr bq))
 
-private theorem closeEval_corruptRouter_fro_handle {outBits : ℕ → ℕ} {κ : ℕ}
-    (C : Finset (Fin 2)) (rq : Fin 2 × ROCommitQuery ⊕ RoutedNetQ 2 ROCommitQuery ROCommitQuery)
-    {ro : RandomOracleState ROCommitQuery ℕ} (hinv : ROCacheInv outBits κ ro) :
-    Machine.closeEval
-        (((corruptRouter C ((froDyadic 2 ROCommitQuery outBits).toProtocol κ C)).handle rq).run
-          ro) =
-      Machine.closeEval (((corruptRouter C (roFixedDyadic outBits κ C)).handle rq).run ro) := by
-  have hinl : ∀ (i' : Fin 2) (q' : ROCommitQuery),
-      Machine.closeEval ((((froDyadic 2 ROCommitQuery outBits).toProtocol κ C).handle
-        (.inl (i', q'))).run ro) =
-      Machine.closeEval (((roFixedDyadic outBits κ C).handle (.inl (i', q'))).run ro) := by
-    intro i' q'
-    dsimp only [IdealFunctionality.toProtocol, froDyadic, fro, roFixedDyadic]
-    erw [Machine.closeEval_sample, Machine.closeEval_sample, StateT.run_bind, ProbComp.eval_bind,
-      ProbComp.eval_map, evalRandomOracle_eq_clamped hinv q']
-    simp only [StateT.run_pure]
-    erw [← PMF.bind_pure_comp]
-    rfl
-  rcases rq with ⟨i, q⟩ | (⟨i, q⟩ | q)
-  · by_cases hi : i ∈ C
-    · rw [corruptRouter_handle_inl_of_mem _ _ hi, corruptRouter_handle_inl_of_mem _ _ hi]
-      rfl
-    · rw [corruptRouter_handle_inl_of_notMem _ _ hi, corruptRouter_handle_inl_of_notMem _ _ hi]
-      exact hinl i q
-  · by_cases hi : i ∈ C
-    · rw [corruptRouter_handle_inr_inl_of_mem _ _ hi,
-        corruptRouter_handle_inr_inl_of_mem _ _ hi]
-      erw [StateT.run_map, StateT.run_map, Machine.closeEval_map, Machine.closeEval_map, hinl i q]
-      rfl
-    · rw [corruptRouter_handle_inr_inl_of_notMem _ _ hi,
-        corruptRouter_handle_inr_inl_of_notMem _ _ hi]
-      rfl
-  · rw [corruptRouter_handle_inr_inr, corruptRouter_handle_inr_inr]
-    erw [StateT.run_map, StateT.run_map, Machine.closeEval_map, Machine.closeEval_map]
-    dsimp only [IdealFunctionality.toProtocol, froDyadic, fro, roFixedDyadic, StateT.run]
-    erw [Machine.closeEval_sample, Machine.closeEval_sample]
-    change PMF.map _ ((evalRandomOracle (fun κ' _ => dyadicSample outBits κ') q).run ro).eval =
-      PMF.map _ (evalClampedRO outBits κ q ro).eval
-    rw [evalRandomOracle_eq_clamped hinv q]
-    rfl
+private theorem closeEval_fro_eq_clamped {outBits : ℕ → ℕ} {κ : ℕ} (C : Finset (Fin 2))
+    {ro : RandomOracleState ROCommitQuery ℕ} (hinv : ROCacheInv outBits κ ro)
+    (q : (Fin 2 × ROCommitQuery) ⊕ ROCommitQuery) :
+    Machine.closeEval ((((froDyadic 2 ROCommitQuery outBits).toProtocol κ C).handle q).run ro) =
+      Machine.closeEval (((roFixedDyadic outBits κ C).handle q).run ro) ∧
+    ∀ r ro', (r, ro') ∈ (Machine.closeEval
+      ((((froDyadic 2 ROCommitQuery outBits).toProtocol κ C).handle q).run ro)).support →
+      ROCacheInv outBits κ ro' := by
+  rcases q with ⟨i, x⟩ | x
+  · have h1 : Machine.closeEval
+        ((((froDyadic 2 ROCommitQuery outBits).toProtocol κ C).handle (.inl (i, x))).run ro) =
+        (evalClampedRO outBits κ x ro).eval.map (fun p => (some p.1, p.2)) := by
+      refine (Machine.closeEval_sample _).trans ?_
+      dsimp only [froDyadic, fro]
+      rw [StateT.run_bind, evalRandomOracle_eq_clamped hinv x]
+      exact (ProbComp.eval_bind (evalClampedRO outBits κ x ro)
+        (fun p => pure (some p.1, p.2))).trans rfl
+    have h2 : Machine.closeEval (((roFixedDyadic outBits κ C).handle (.inl (i, x))).run ro) =
+        (evalClampedRO outBits κ x ro).eval.map (fun p => (some p.1, p.2)) :=
+      (Machine.closeEval_sample _).trans (ProbComp.eval_map _ _)
+    refine ⟨h1.trans h2.symm, fun _ _ hm => ?_⟩
+    obtain ⟨⟨_, _⟩, hv, hmk⟩ := (PMF.mem_support_map_iff _ _ _).mp (h1 ▸ hm)
+    exact (Prod.mk.inj hmk).2 ▸ roCacheInv_evalClampedRO hinv x hv
+  · have h1 : Machine.closeEval
+        ((((froDyadic 2 ROCommitQuery outBits).toProtocol κ C).handle (.inr x)).run ro) =
+        (evalClampedRO outBits κ x ro).eval :=
+      (Machine.closeEval_sample _).trans
+        (congrArg ProbComp.eval (evalRandomOracle_eq_clamped hinv x))
+    exact ⟨h1.trans (Machine.closeEval_sample _).symm, fun _ _ hm =>
+      roCacheInv_evalClampedRO hinv x (h1 ▸ hm)⟩
 
 private theorem closeEval_runFrom_fro_eq_clamped {outBits : ℕ → ℕ} {κ : ℕ} (C : Finset (Fin 2))
     {α : Type} (prog : ProbOracleComp (protocolSpec 2 ROCommitQuery ℕ
@@ -606,39 +403,26 @@ private theorem closeEval_runFrom_fro_eq_clamped {outBits : ℕ → ℕ} {κ : �
       (a, ro') ∈ (Machine.closeEval
         ((corruptRouter C ((froDyadic 2 ROCommitQuery outBits).toProtocol κ C)).runFrom
           prog ro)).support → ROCacheInv outBits κ ro' := by
+  have hstep := fun q s (hs : ROCacheInv outBits κ s) =>
+    closeEval_corruptRouter_eq_inv C
+      ((froDyadic 2 ROCommitQuery outBits).toProtocol κ C).init
+      (roFixedDyadic outBits κ C).init
+      ((froDyadic 2 ROCommitQuery outBits).toProtocol κ C).handle
+      (roFixedDyadic outBits κ C).handle
+      (ROCacheInv outBits κ) hs (closeEval_fro_eq_clamped C hs) q
   let M₁ := corruptRouter C ((froDyadic 2 ROCommitQuery outBits).toProtocol κ C)
   let M₂ := corruptRouter C (roFixedDyadic outBits κ C)
-  induction prog generalizing ro with
-  | pure a =>
-    exact ⟨rfl, fun _ _ h => (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp h)).2 ▸ hinv⟩
-  | liftBind op cont ih =>
-    cases op with
-    | inl m =>
-      change Machine.closeEval (M₁.runFrom (ProbOracleComp.sample (ProbComp.unifFin m) >>= cont)
-          ro) = Machine.closeEval (M₂.runFrom (ProbOracleComp.sample (ProbComp.unifFin m) >>=
-          cont) ro) ∧ _
-      erw [Machine.closeEval_runFrom_sample_bind M₁, Machine.closeEval_runFrom_sample_bind M₂]
-      refine ⟨Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun x _ => (ih x hinv).1,
-        fun a ro' ha => ?_⟩
-      obtain ⟨x, _, hcont⟩ := (PMF.mem_support_bind_iff _ _ _).mp ha
-      exact (ih x hinv).2 a ro' hcont
-    | inr rq =>
-      change Machine.closeEval (M₁.runFrom (ProbOracleComp.query rq >>= cont) ro) =
-        Machine.closeEval (M₂.runFrom (ProbOracleComp.query rq >>= cont) ro) ∧ _
-      erw [Machine.closeEval_runFrom_query_bind M₁, Machine.closeEval_runFrom_query_bind M₂]
-      have hstep := closeEval_corruptRouter_fro_handle C rq hinv
-      refine ⟨?_, fun a ro' ha => ?_⟩
-      · rw [hstep]
-        exact Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ⟨r, ro₁⟩ hr =>
-          (ih r (closeEval_corruptRouter_roFixed_inv C rq hinv hr)).1
-      · obtain ⟨⟨r, ro₁⟩, hr, hcont⟩ := (PMF.mem_support_bind_iff _ _ _).mp ha
-        exact (ih r (closeEval_corruptRouter_roFixed_inv C rq hinv (hstep ▸ hr))).2 a ro' hcont
-
-private theorem closeEval_run_map {α β State : Type}
-    (f : α → β) (x : StateT State (ProbOracleComp OracleSpec.empty) α) (s : State) :
-    Machine.closeEval ((f <$> x).run s) =
-      PMF.map (fun p : α × State => (f p.1, p.2)) (Machine.closeEval (x.run s)) := by
-  rw [StateT.run_map, Machine.closeEval_map]
+  have hr1 := Machine.closeEval_runFrom M₁ prog ro
+  have hr2 := Machine.closeEval_runFrom M₂ prog ro
+  have hsim := ProbOracleComp.runWith_map_state_of_invariant
+    (fun q (t : RandomOracleState ROCommitQuery ℕ) => Machine.closeEval ((M₁.handle q).run t))
+    (fun q (t : RandomOracleState ROCommitQuery ℕ) => Machine.closeEval ((M₂.handle q).run t))
+    id (ROCacheInv outBits κ) (fun q s hs => (hstep q s hs).2)
+    (fun q s hs => (PMF.map_id _).trans (hstep q s hs).1) prog ro hinv
+  exact ⟨hr1.trans (((PMF.map_id _).symm.trans hsim).trans hr2.symm), fun a ro' hm =>
+    ProbOracleComp.runWith_invariant
+      (fun q (t : RandomOracleState ROCommitQuery ℕ) => Machine.closeEval ((M₁.handle q).run t))
+      (ROCacheInv outBits κ) (fun q s hs => (hstep q s hs).2) prog ro hinv a ro' (hr1 ▸ hm)⟩
 
 private theorem roCommitProtocol_closeEval_eq_clamped (saltBits outBits : ℕ → ℕ) (κ : ℕ)
     (C : Finset (Fin 2))
@@ -655,45 +439,19 @@ private theorem roCommitProtocol_closeEval_eq_clamped (saltBits outBits : ℕ �
       (s' : RealSt), (r, s') ∈ (Machine.closeEval (((corruptRouter C
         (roCommitProtocol saltBits outBits κ C)).handle q).run (st, ro))).support →
       ROCacheInv outBits κ s'.2 := by
-  let P : ∀ {α : Type}, ProbOracleComp OracleSpec.empty (α × RealSt) →
-      ProbOracleComp OracleSpec.empty (α × RealSt) → Prop := fun p₁ p₂ =>
-    Machine.closeEval p₁ = Machine.closeEval p₂ ∧
-      ∀ r s', (r, s') ∈ (Machine.closeEval p₁).support → ROCacheInv outBits κ s'.2
-  have heq : ∀ q', P (((roCommitProtocol saltBits outBits κ C).handle q').run (st, ro))
-      (((roCommitClamped saltBits outBits κ C).handle q').run (st, ro)) := by
-    intro q'
-    dsimp only [P, roCommitProtocol, roCommitClamped, compose, Machine.comp, StateT.run]
-    erw [Machine.closeEval_map, Machine.closeEval_map]
-    obtain ⟨hc, hs⟩ := closeEval_runFrom_fro_eq_clamped C
-      (((hybridWrap (roCommitHybrid saltBits κ C)).handle q').run st) hinv
-    exact ⟨congrArg (PMF.map _) hc, fun r s' hrs' =>
-      let ⟨⟨⟨r₁, st₁⟩, ro₁⟩, hm₁, hm₂⟩ := (PMF.mem_support_map_iff _ _ _).mp hrs'
-      (congrArg Prod.snd (Prod.mk.inj hm₂).2.symm) ▸ hs (r₁, st₁) ro₁ hm₁⟩
-  have hmap : ∀ {α β : Type} (inj : α → β) {x₁ x₂ : StateT RealSt _ α},
-      P (x₁.run (st, ro)) (x₂.run (st, ro)) →
-        P ((inj <$> x₁).run (st, ro)) ((inj <$> x₂).run (st, ro)) := by
-    intro _ _ inj _ _ ⟨hc, hs⟩
-    dsimp only [P] at hc hs ⊢
-    erw [closeEval_run_map inj, closeEval_run_map inj]
-    exact ⟨congrArg (PMF.map _) hc, fun r s' hrs' =>
-      let ⟨⟨r₁, s₁⟩, hr₁, hm⟩ := (PMF.mem_support_map_iff _ _ _).mp hrs'
-      (Prod.mk.inj hm).2 ▸ hs r₁ s₁ hr₁⟩
-  rcases q with ⟨i, x⟩ | (⟨i, x⟩ | bq)
-  · by_cases hi : i ∈ C
-    · rw [corruptRouter_handle_inl_of_mem _ _ hi, corruptRouter_handle_inl_of_mem _ _ hi]
-      exact ⟨rfl, fun _ _ h => (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp
-        (Machine.closeEval_pure (none, (st, ro)) ▸ h))).2 ▸ hinv⟩
-    · rw [corruptRouter_handle_inl_of_notMem _ _ hi, corruptRouter_handle_inl_of_notMem _ _ hi]
-      exact heq (.inl (i, x))
-  · by_cases hi : i ∈ C
-    · rw [corruptRouter_handle_inr_inl_of_mem _ _ hi, corruptRouter_handle_inr_inl_of_mem _ _ hi]
-      exact hmap Sum.inl (heq (.inl (i, x)))
-    · rw [corruptRouter_handle_inr_inl_of_notMem _ _ hi,
-        corruptRouter_handle_inr_inl_of_notMem _ _ hi]
-      exact ⟨rfl, fun _ _ h => (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp
-        (Machine.closeEval_pure (Sum.inl none, (st, ro)) ▸ h))).2 ▸ hinv⟩
-  · rw [corruptRouter_handle_inr_inr, corruptRouter_handle_inr_inr]
-    exact hmap Sum.inr (heq (.inr bq))
+  refine closeEval_corruptRouter_eq_inv C
+    (roCommitProtocol saltBits outBits κ C).init (roCommitClamped saltBits outBits κ C).init
+    (roCommitProtocol saltBits outBits κ C).handle (roCommitClamped saltBits outBits κ C).handle
+    (fun s : RealSt => ROCacheInv outBits κ s.2) hinv (fun q' => ?_) q
+  have h1 := Machine.closeEval_comp_handle (hybridWrap (roCommitHybrid saltBits κ C))
+    (corruptRouter C ((froDyadic 2 ROCommitQuery outBits).toProtocol κ C)) q' st ro
+  have h2 := Machine.closeEval_comp_handle (hybridWrap (roCommitHybrid saltBits κ C))
+    (corruptRouter C (roFixedDyadic outBits κ C)) q' st ro
+  obtain ⟨hc, hs⟩ := closeEval_runFrom_fro_eq_clamped C
+    (((hybridWrap (roCommitHybrid saltBits κ C)).handle q').run st) hinv
+  refine ⟨h1.trans ((congrArg (PMF.map _) hc).trans h2.symm), fun _ _ hrs' => ?_⟩
+  obtain ⟨⟨⟨r₁, st₁⟩, ro₁⟩, hm₁, hm₂⟩ := (PMF.mem_support_map_iff _ _ _).mp (h1 ▸ hrs')
+  exact (congrArg Prod.snd (Prod.mk.inj hm₂).2.symm) ▸ hs (r₁, st₁) ro₁ hm₁
 
 private theorem repliesFitOn_of_sameState_closeEval_inv
     {ιE α State : Type} {E : ιE → Type}
@@ -725,29 +483,12 @@ private theorem repliesFitOn_of_sameState_closeEval_inv
       rw [runWith_lowerWith_empty, hclose, ← runWith_lowerWith_empty] at hx
       exact ih x hx hinv'
 
-private theorem runWith_congr_of_inv
-    {ιE α S : Type} {E : ιE → Type}
-    (o₁ o₂ : (q : ιE) → S → PMF (E q × S)) (inv : S → Prop)
-    (hinvStep : ∀ q s r s', inv s → (r, s') ∈ (o₁ q s).support → inv s')
-    (heq : ∀ q s, inv s → o₁ q s = o₂ q s)
-    (prog : ProbOracleComp E α) (s : S) (hs : inv s) :
-    ProbOracleComp.runWith o₁ prog s = ProbOracleComp.runWith o₂ prog s := by
-  induction prog generalizing s with
-  | pure a => simp [ProbOracleComp.runWith_pure]
-  | liftBind op cont ih =>
-    cases op with
-    | inl k =>
-      change ProbOracleComp.runWith o₁ (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) s =
-        ProbOracleComp.runWith o₂ (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) s
-      rw [ProbOracleComp.runWith_sample_bind, ProbOracleComp.runWith_sample_bind]
-      exact Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun a _ => ih a s hs
-    | inr q =>
-      change ProbOracleComp.runWith o₁ (ProbOracleComp.query q >>= cont) s =
-        ProbOracleComp.runWith o₂ (ProbOracleComp.query q >>= cont) s
-      rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, heq q s hs]
-      exact Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ⟨r, s'⟩ hrs =>
-        ih r s' (hinvStep q s r s' hs ((heq q s hs).symm ▸ hrs))
+private theorem closeEval_clamped_init (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) :
+    (corruptRouter C (roCommitClamped saltBits outBits κ C)).init.eval =
+      PMF.pure ((.idle, .waiting), { secParam := κ, cache := [] }) := by
+  simp only [corruptRouter, roCommitClamped, compose, Machine.comp, hybridWrap,
+    hybridWrapWith, roCommitHybrid, roFixedDyadic, ProbComp.eval_bind, ProbComp.eval_pure,
+    PMF.pure_bind]
 
 private theorem exec_roCommitProtocol_eval_eq_clamped
     (saltBits outBits : ℕ → ℕ) {AdvQ AdvR : Type}
@@ -758,33 +499,16 @@ private theorem exec_roCommitProtocol_eval_eq_clamped
     (exec (roCommitProtocol saltBits outBits) A C Z κ z).eval =
       (exec (roCommitClamped saltBits outBits) A C Z κ z).eval := by
   rw [exec_eq_exec_dummy (roCommitProtocol saltBits outBits), exec_dummyAdversary,
-    exec_eq_exec_dummy (roCommitClamped saltBits outBits), exec_dummyAdversary]
-  have hinit1 : (corruptRouter C (roCommitProtocol saltBits outBits κ C)).init.eval =
-      PMF.pure ((.idle, .waiting), { secParam := κ, cache := [] }) :=
-    closeEval_real_init saltBits outBits κ C
-  have hinit2 : (corruptRouter C (roCommitClamped saltBits outBits κ C)).init.eval =
-      PMF.pure ((.idle, .waiting), { secParam := κ, cache := [] }) := by
-    simp only [corruptRouter, roCommitClamped, compose, Machine.comp, hybridWrap,
-      hybridWrapWith, roCommitHybrid, roFixedDyadic, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.pure_bind]
-  rw [SSP.eval_run_eq_runWith_of_pure_init _ _ hinit1,
-    SSP.eval_run_eq_runWith_of_pure_init _ _ hinit2]
-  exact congrArg (PMF.map Prod.fst)
-    (runWith_congr_of_inv _ _
-      (fun s : RealSt => ROCacheInv outBits κ s.2)
-      (fun q s r s' hs hrs => (roCommitProtocol_closeEval_eq_clamped saltBits outBits κ C q s.1
-        hs).2 r s' hrs)
-      (fun q s hs => (roCommitProtocol_closeEval_eq_clamped saltBits outBits κ C q s.1 hs).1)
-      (absorbAdversary C A Z κ z) ((.idle, .waiting), { secParam := κ, cache := [] })
-      ⟨rfl, fun _ h => False.elim (by cases h)⟩)
-
-private theorem computable_fcomPartyIndex :
-    ComputableInPolyTime (fun w => (fcomPartyPort.queryDecoder.decode w).1)
-      encBits (encFinite (Fin 2)) := by
-  have : Finite CommitmentInput := finite_commitmentInput
-  have : Finite (Fin 2 × CommitmentInput) := inferInstance
-  exact (ComputableInPolyTime.of_finite (encIn := fcomPartyPort.query)
-    (encOut := encFinite (Fin 2)) Prod.fst).comp fcomPartyPort.queryDecoder.computableInPolyTime
+    exec_eq_exec_dummy (roCommitClamped saltBits outBits), exec_dummyAdversary,
+    SSP.eval_run_eq_runWith_of_pure_init _ _ (closeEval_real_init saltBits outBits κ C),
+    SSP.eval_run_eq_runWith_of_pure_init _ _ (closeEval_clamped_init saltBits outBits κ C)]
+  exact ProbOracleComp.runWith_map_fst_of_invariant _ _ id
+    (fun s : RealSt => ROCacheInv outBits κ s.2)
+    (fun q s hs => (roCommitProtocol_closeEval_eq_clamped saltBits outBits κ C q s.1 hs).2)
+    (fun q s hs =>
+      (PMF.map_id _).trans (roCommitProtocol_closeEval_eq_clamped saltBits outBits κ C q s.1 hs).1)
+    (absorbAdversary C A Z κ z) ((.idle, .waiting), { secParam := κ, cache := [] })
+    ⟨rfl, fun _ h => False.elim (by cases h)⟩
 
 private theorem protocolCap_roCommitProtocol_of_cost {saltBits outBits : ℕ → ℕ}
     (hp : ROCommitParamsEfficient saltBits outBits)
@@ -799,28 +523,18 @@ private theorem protocolCap_roCommitProtocol_of_cost {saltBits outBits : ℕ →
           (B (κ, z))) :
     Computational.ProtocolCap fcomPartyPort roCommitFullNetPort (roCommitProtocol saltBits outBits)
       A C Z := by
-  have hclamped := ((roCommitClamped_isPPT hp).corruptRouter
-    computable_fcomPartyIndex).replyCapOn_of_cost
+  obtain ⟨cap, hcap, hfit⟩ := ((roCommitClamped_isPPT hp).corruptRouter
+    (WordPort.computable_partyIndex (valComInputPort Decoder.bool))).replyCapOn_of_cost
     C (absorbAdversary C A Z)
     (hasPolyRequestCost_absorbAdversary fcomPartyPort roCommitRealNetPort control hAcost C Z hcost)
-  obtain ⟨cap, hcap, hfit⟩ := hclamped
   refine ⟨cap, hcap, fun e State oracle sO s0 hs0 => ?_⟩
-  have hinit1 : (corruptRouter C (roCommitProtocol saltBits outBits e.secParam C)).init.eval =
-      PMF.pure ((.idle, .waiting), { secParam := e.secParam, cache := [] }) :=
-    closeEval_real_init saltBits outBits e.secParam C
-  have hinit2 : (corruptRouter C (roCommitClamped saltBits outBits e.secParam C)).init.eval =
-      PMF.pure ((.idle, .waiting), { secParam := e.secParam, cache := [] }) := by
-    simp only [corruptRouter, roCommitClamped, compose, Machine.comp, hybridWrap,
-      hybridWrapWith, roCommitHybrid, roFixedDyadic, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.pure_bind]
-  have hs0' : s0 = ((.idle, .waiting), { secParam := e.secParam, cache := [] }) := by
-    erw [hinit1, PMF.mem_support_pure_iff] at hs0
-    exact hs0
+  have hs0' : s0 = ((.idle, .waiting), { secParam := e.secParam, cache := [] }) :=
+    (PMF.mem_support_pure_iff _ _).mp (closeEval_real_init saltBits outBits e.secParam C ▸ hs0)
   subst hs0'
   have hs0'' : (((.idle, .waiting), { secParam := e.secParam, cache := [] }) : RealSt) ∈
-      (corruptRouter C (roCommitClamped saltBits outBits e.secParam C)).init.eval.support := by
-    erw [hinit2, PMF.mem_support_pure_iff]
-    rfl
+      (corruptRouter C (roCommitClamped saltBits outBits e.secParam C)).init.eval.support :=
+    (closeEval_clamped_init saltBits outBits e.secParam C).symm ▸
+      (PMF.mem_support_pure_iff _ _).mpr rfl
   exact repliesFitOn_of_sameState_closeEval_inv
     (corruptRouter C (roCommitClamped saltBits outBits e.secParam C))
     (corruptRouter C (roCommitProtocol saltBits outBits e.secParam C)).init
@@ -952,8 +666,8 @@ public theorem isPPT_ideal_exec_roCommit_of_cost {saltBits outBits : ℕ → ℕ
   have hcostAZ := hasPolyRequestCost_absorbAdversary fcomPartyPort roCommitRealNetPort control
     hAcost C Z hcost
   have hcaps := execCap_fcom_of_cost (isPPT_roCommitSim hp) C (absorbAdversary C A Z) hcostAZ
-  refine (isPPT_exec_of_reachable computable_fcomPartyIndex fcom_isPPT.toProtocol
-    (isPPT_roCommitSim hp) hAZ C hcaps.1 hcaps.2).congr fun κ z => ?_
+  refine (isPPT_exec_of_reachable (WordPort.computable_partyIndex (valComInputPort Decoder.bool))
+    fcom_isPPT.toProtocol (isPPT_roCommitSim hp) hAZ C hcaps.1 hcaps.2).congr fun κ z => ?_
   rw [exec_compSim]
 
 /-- Closed untruncated ideal-world execution output PPT law under `roCommitExecCutSource`. -/
@@ -990,11 +704,11 @@ public theorem isPPT_real_exec_roCommit_of_cost {saltBits outBits : ℕ → ℕ}
     Machine.IsPPTFamily.replyCapOn_of_cost hA.liftAdversary C Z hcost
   have hcostAZ := hasPolyRequestCost_absorbAdversary fcomPartyPort roCommitRealNetPort control
     hAcost C Z hcost
-  have hcapC := ((roCommitClamped_isPPT hp).corruptRouter
-    computable_fcomPartyIndex).replyCapOn_of_cost C (absorbAdversary C A Z) hcostAZ
+  have hrouted := (roCommitClamped_isPPT hp).corruptRouter
+    (WordPort.computable_partyIndex (valComInputPort Decoder.bool))
+  have hcapC := hrouted.replyCapOn_of_cost C (absorbAdversary C A Z) hcostAZ
   refine ((hZ.absorbAdversary_of_reachable hA C hcapA).isPPT_run_of_reachable
-    ((roCommitClamped_isPPT hp).corruptRouter computable_fcomPartyIndex) C hcapC).congr
-    fun κ z => ?_
+    hrouted C hcapC).congr fun κ z => ?_
   symm
   rw [exec_roCommitProtocol_eval_eq_clamped saltBits outBits A C Z κ z,
     exec_eq_exec_dummy (roCommitClamped saltBits outBits) A C Z κ z, exec_dummyAdversary]

@@ -1343,7 +1343,8 @@ theorem roExecCut_positive_nonvacuity (C : Finset (Fin 2)) :
         roExecCutEnv := fun h =>
     ⟨((tests_roCommitExecCutTarget_iff roCommitRealNetPort Sim C roExecCutEnv).mp h).2,
       protocolCap_fcom Sim C roExecCutEnv⟩
-  exact w.isPPT_ideal_exec rfl hSimCap (WordPort.computable_partyIndex fcomPartyPort)
+  exact w.isPPT_ideal_exec rfl hSimCap
+    (WordPort.computable_partyIndex (valComInputPort Decoder.bool))
     fcom_isPPT.toProtocol htest
 
 /-- Concrete `RuntimeBudget` non-vacuity and strict `< 1` distinguishing bound for
@@ -1715,15 +1716,17 @@ private theorem forgedProbeEnv_cost {AdvQ AdvR : Type} (control : WordPort AdvQ 
 private theorem eval_exec_forgedRoCommitProtocol (κ : ℕ) (z : List Bool) :
     (exec forgedRoCommitProtocol (dummyAdversary 2 ROCommitRoutedQ ROCommitRoutedR)
       ∅ forgedProbeEnv κ z).eval = PMF.pure true := by
+  let s₀ : (corruptRouter ∅ (forgedRoCommitProtocol κ ∅)).State := PUnit.unit
   rw [exec_dummyAdversary,
-    Cslib.Crypto.Protocols.SSP.eval_run_eq_runWith_of_pure_init _ PUnit.unit rfl]
-  rw [forgedProbeEnv]
-  erw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
-  rw [corruptRouter_handle_inl_of_notMem ∅ (forgedRoCommitProtocol κ ∅)
-    (Finset.notMem_empty 1)]
-  dsimp only [forgedRoCommitProtocol, StateT.run]
-  erw [Machine.closeEval_pure, PMF.pure_bind, ProbOracleComp.runWith_pure]
-  simp only [PMF.pure_map, decide_true]
+    Cslib.Crypto.Protocols.SSP.eval_run_eq_runWith_of_pure_init _ s₀ rfl, forgedProbeEnv]
+  have hstep : Machine.closeEval
+      (((corruptRouter ∅ (forgedRoCommitProtocol κ ∅)).handle (.inl (1, .query))).run s₀) =
+      PMF.pure (some (.opened true), s₀) :=
+    (closeEval_corruptRouter_inl ∅ (forgedRoCommitProtocol κ ∅) 1 .query PUnit.unit).trans
+      ((ite_eq_right (Finset.notMem_empty 1)).trans (Machine.closeEval_pure _))
+  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hstep, PMF.pure_bind,
+    ProbOracleComp.runWith_pure, PMF.pure_map]
+  rfl
 
 private theorem eval_exec_fcom_forgedProbeEnv
     (Sim : ExecAdversary 2 CommitmentInput CommitmentOutput CommitmentBackdoor
@@ -1743,15 +1746,17 @@ private theorem eval_exec_fcom_forgedProbeEnv
     rcases st with ⟨sA, sP⟩
     dsimp only at hs2
     subst hs2
+    let s₀ : (execMachine fcom.toProtocol Sim κ ∅).State := (sA, ValComState.idle)
+    have hstep : Machine.closeEval
+        (((execMachine fcom.toProtocol Sim κ ∅).handle (.inl (1, .query))).run s₀) =
+        PMF.pure (none, s₀) :=
+      (closeEval_execMachine_ideal_inl_of_notMem fcom Sim κ (Finset.notMem_empty 1) .query
+        (sA, .idle)).trans (PMF.pure_map _ (none, ValComState.idle))
     rw [forgedProbeEnv]
-    erw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-      execMachine_handle_inl_of_notMem fcom.toProtocol Sim κ ∅ (Finset.notMem_empty 1) .query]
-    dsimp only [fcom, fcomVal, IdealFunctionality.toProtocol, ValComState.stepInput,
-      ValComState.receiverView, StateT.run]
-    erw [Machine.closeEval_map, Machine.closeEval_sample, ProbComp.eval_pure, PMF.pure_map,
-      PMF.pure_bind, ProbOracleComp.runWith_pure]
-    simp only [PMF.pure_map, ite_self]
-    exact congrArg PMF.pure (decide_eq_false_iff_not.mpr (Option.some_ne_none _).symm)
+    change PMF.map Prod.fst (ProbOracleComp.runWith _ _ s₀) = PMF.pure false
+    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hstep, PMF.pure_bind,
+      ProbOracleComp.runWith_pure, PMF.pure_map]
+    rfl
   exact (Cslib.Probability.PMF.bind_congr_on_support _ _ _ hconst).trans (PMF.bind_const _ _)
 
 /-- Forged-protocol refutation (`#10521`): `forgedRoCommitProtocol` fails `Computational.EmulatesOn`
