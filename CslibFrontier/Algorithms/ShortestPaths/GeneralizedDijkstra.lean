@@ -41,7 +41,7 @@ choice, so its correctness theorems are about that run; the step it relies on,
 Indices that have been settled are handled by masking: `dijkstraMask T A` zeroes the rows and
 columns of `A` indexed by `T`, so those components of the system are fixed to their right-hand
 side. In such a dioid every matrix is stable at `card V - 1` (Theorem 1 of the same chapter,
-`Cslib.Algorithms.ShortestPaths.partialStar_eq_of_cycleAbsorbed`), so no existence hypothesis
+`Cslib.Algorithms.ShortestPaths.partialStar_eq_of_absorbs_circuits`), so no existence hypothesis
 is needed. Mathlib's `MinTropical R` carries the order dual to its canonical one and is
 not an instance of the hypotheses here. The algorithm is a noncomputable functional
 specification; its running time (Proposition 4.3.1) is not treated.
@@ -132,17 +132,24 @@ variable [Semiring S] [PartialOrder S] [CanonicallyOrderedAdd S]
 
 /-- When `1` is the largest element, every matrix absorbs its circuits. -/
 theorem cycleAbsorbed_of_le_one {V : Type*} (hone : ∀ a : S, a ≤ 1) (M : Matrix V V S) :
-    CycleAbsorbed M := fun _ _ _ => by
-  have := isAddIdempotent_of_le_one hone
-  rw [add_comm]
-  exact add_eq_right_of_le (hone _)
+    CycleAbsorbed M := fun _ _ _ => le_antisymm (hone _) le_self_add
 
 variable [Fintype V] [DecidableEq V]
 
 /-- When `1` is the largest element, every matrix is stable at `card V - 1`. -/
 private theorem partialStar_succ_card_sub_one (hone : ∀ a : S, a ≤ 1) (M : Matrix V V S) :
     partialStar M (Fintype.card V - 1 + 1) = partialStar M (Fintype.card V - 1) :=
-  partialStar_eq_of_cycleAbsorbed (cycleAbsorbed_of_le_one hone M) (Nat.le_succ _)
+  partialStar_eq_of_absorbs_circuits (fun u c _ hcu => cycleAbsorbed_of_le_one hone M u c hcu)
+    (Nat.le_succ _)
+
+/-- In a canonically ordered semiring, `b ≤ b A⁽ᵏ⁾` entrywise. -/
+private theorem le_vecMul_partialStar_apply (A : Matrix V V S)
+    (b : V → S) (k : ℕ) (j : V) : b j ≤ (b ᵥ* partialStar A k) j := by
+  cases k with
+  | zero => simp
+  | succ k =>
+    rw [partialStar_succ', Matrix.vecMul_add, Matrix.vecMul_one, Pi.add_apply]
+    exact le_self_add
 
 /-- `A` with the rows and columns indexed by the settled set `T` replaced by `0`. -/
 @[expose] def dijkstraMask (T : Finset V) (A : Matrix V V S) : Matrix V V S :=
@@ -177,13 +184,19 @@ private theorem vecMul_star_eq (hone : ∀ a : S, a ≤ 1) (M : Matrix V V S) (b
   rw [vecMul_add, vecMul_one, vecMul_vecMul, add_comm]
 
 /-- **A largest component is final** ([GondranMinoux2008], Chapter 4, Theorem 6, there for
-selective dioids; selectivity is not needed here). If `1` is the largest element and `u` is
-unsettled with `b i ≤ b u` for every unsettled `i`, then `(b A⁽ᵏ⁾) u = b u` for the system with
-settled set `T`. -/
+selective dioids; selectivity is not needed here). If `1` is the largest element and
+`b i ≤ b u` for every unsettled `i`, then `(b A⁽ᵏ⁾) u = b u` for the system with settled set `T`.
+The case of interest is an unsettled `u`; for a settled `u` the column is masked and it is
+immediate. -/
 theorem vecMul_partialStar_apply_eq_of_le (hone : ∀ a : S, a ≤ 1) {T : Finset V}
-    (A : Matrix V V S) {b : V → S} {u : V} (hu : u ∉ T) (hb : ∀ i ∉ T, b i ≤ b u)
-    (k : ℕ) :
+    (A : Matrix V V S) {b : V → S} {u : V} (hb : ∀ i ∉ T, b i ≤ b u) (k : ℕ) :
     (b ᵥ* partialStar (dijkstraMask T A) k) u = b u := by
+  by_cases hu : u ∈ T
+  · cases k with
+    | zero => simp
+    | succ k =>
+      rw [partialStar_succ', vecMul_add, vecMul_one, Pi.add_apply, ← vecMul_vecMul,
+        vecMul_dijkstraMask_apply_of_mem A _ hu, add_zero]
   have := isAddIdempotent_of_le_one hone
   refine le_antisymm ?_ (le_vecMul_partialStar_apply _ b k u)
   simp only [vecMul, dotProduct]
@@ -221,13 +234,12 @@ private theorem dijkstra_reduction_le (hone : ∀ a : S, a ≤ 1) {T : Finset V}
   set z := b ᵥ* partialStar (dijkstraMask T A) (Fintype.card V - 1) with hzdef
   have hz : ∀ j, z j = (z ᵥ* dijkstraMask T A) j + b j := fun j =>
     congrFun (vecMul_star_eq hone (dijkstraMask T A) b) j
-  have hzu : z u = b u := vecMul_partialStar_apply_eq_of_le hone A hu hb _
+  have hzu : z u = b u := vecMul_partialStar_apply_eq_of_le hone A hb _
   refine vecMul_partialStar_apply_le (fun j => ?_) _ j
   by_cases hj : j ∈ insert u T
   · rw [vecMul_dijkstraMask_apply_of_mem A z hj, zero_add]
     simpa [dijkstraRelax, hj] using le_vecMul_partialStar_apply (dijkstraMask T A) b _ j
-  · have hjT : j ∉ T := fun h => hj (mem_insert_of_mem h)
-    have hsum : (z ᵥ* dijkstraMask T A) j ≤ z j := by
+  · have hsum : (z ᵥ* dijkstraMask T A) j ≤ z j := by
       rw [hz j]
       exact le_self_add
     rw [vecMul_dijkstraMask_insert_add A z hu hj] at hsum
