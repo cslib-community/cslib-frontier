@@ -17,8 +17,7 @@ import Mathlib.SetTheory.Cardinal.Order
 
 Stable matching existence for finite bipartite edge IDs with preferences that are transitive
 and compare distinct incident edges (zero `Real` dependency, checked by `assert_not_exists Real`).
-The indexed formulation allows parallel edges and mutual preferences. The pair specialization
-uses strict preferences on `E : Finset (A × B)`.
+Both formulations allow mutual preferences. The indexed formulation also allows parallel edges.
 
 The proof proceeds by strong induction on `E.card` following the proposal-elimination argument of
 `[GaleShapley1962]` and `[Galvin1995]`: if every left vertex's top-choice edges are already
@@ -36,8 +35,8 @@ matching of the smaller edge set.
 
 * `Cslib.Combinatorics.exists_indexedStableBipartiteMatching`: stable matching existence for
   finite bipartite edge sets given by edge IDs and two endpoint maps.
-* `Cslib.Combinatorics.exists_isStableBipartiteMatching`: every finite bipartite edge set with
-  strict total vertex preferences admits a stable bipartite matching.
+* `Cslib.Combinatorics.exists_isStableBipartiteMatching`: the pair specialization for
+  `E : Finset (A × B)`.
 
 ## References
 
@@ -58,9 +57,9 @@ neither a left endpoint nor a right endpoint. -/
     (∀ e₁ ∈ M, ∀ e₂ ∈ M, e₁.1 = e₂.1 → e₁.2 = e₂.2) ∧
     (∀ e₁ ∈ M, ∀ e₂ ∈ M, e₁.2 = e₂.2 → e₁.1 = e₂.1)
 
-/-- A bipartite matching `M ⊆ E` is **stable** for strict preference relations `ltA` (where
-`ltA a b₁ b₂` means `a` strictly prefers `b₂` to `b₁`) and `ltB` (where `ltB b a₁ a₂` means `b`
-strictly prefers `a₂` to `a₁`) if every unmatched edge `(a, b) ∈ E \ M` is dominated by a matched
+/-- A bipartite matching `M ⊆ E` is **stable** for preference relations `ltA` (where
+`ltA a b₁ b₂` means `a` prefers `b₂` to `b₁`) and `ltB` (where `ltB b a₁ a₂` means `b`
+prefers `a₂` to `a₁`) if every unmatched edge `(a, b) ∈ E \ M` is dominated by a matched
 edge sharing either `a` or `b`. -/
 @[expose] def IsStableBipartiteMatching {A B : Type*} (E : Finset (A × B))
     (ltA : A → B → B → Prop) (ltB : B → A → A → Prop) (M : Finset (A × B)) : Prop :=
@@ -176,26 +175,25 @@ theorem exists_indexedStableBipartiteMatching {ι A B : Type*}
           huv (huv.trans hfR) hlt (huv.symm ▸ hfLt)⟩⟩
     · exact hstab e (Finset.mem_erase.2 ⟨heu, heS⟩) heM
 
--- Keep the named irreflexivity premise in the pair API.
-set_option linter.unusedVariables false in
-/-- The pair specialization of stable bipartite matching existence. Every finite bipartite edge
-set `E : Finset (A × B)` equipped with strict total preferences on the incident edges of each
-vertex admits a stable bipartite matching. The proof follows the proposal-elimination argument
-of Gale–Shapley (`[GaleShapley1962]`) and Galvin (`[Galvin1995]`). -/
+/-- The pair specialization of stable bipartite matching existence. The preferences at each
+vertex are transitive on incident edges of `E` and compare every two distinct incident edges.
+Mutual preferences are allowed. The proof follows the proposal-elimination argument of
+Gale–Shapley (`[GaleShapley1962]`) and Galvin (`[Galvin1995]`). -/
 theorem exists_isStableBipartiteMatching {A B : Type*}
     (E : Finset (A × B)) {ltA : A → B → B → Prop} {ltB : B → A → A → Prop}
-    (hA_irrefl : ∀ a b, ¬ ltA a b b)
-    (hA_trans : ∀ a b₁ b₂ b₃, ltA a b₁ b₂ → ltA a b₂ b₃ → ltA a b₁ b₃)
+    (hA_trans : ∀ a b₁ b₂ b₃, (a, b₁) ∈ E → (a, b₂) ∈ E → (a, b₃) ∈ E →
+      ltA a b₁ b₂ → ltA a b₂ b₃ → ltA a b₁ b₃)
     (hA_total : ∀ a b₁ b₂, (a, b₁) ∈ E → (a, b₂) ∈ E → b₁ ≠ b₂ → ltA a b₁ b₂ ∨ ltA a b₂ b₁)
-    (hB_trans : ∀ b a₁ a₂ a₃, ltB b a₁ a₂ → ltB b a₂ a₃ → ltB b a₁ a₃)
+    (hB_trans : ∀ b a₁ a₂ a₃, (a₁, b) ∈ E → (a₂, b) ∈ E → (a₃, b) ∈ E →
+      ltB b a₁ a₂ → ltB b a₂ a₃ → ltB b a₁ a₃)
     (hB_total : ∀ b a₁ a₂, (a₁, b) ∈ E → (a₂, b) ∈ E → a₁ ≠ a₂ → ltB b a₁ a₂ ∨ ltB b a₂ a₁) :
     ∃ M : Finset (A × B), IsStableBipartiteMatching E ltA ltB M := by
   obtain ⟨M, hME, hML, hMR, hstab⟩ := exists_indexedStableBipartiteMatching E Prod.fst Prod.snd
     (ltA := fun a e f => ltA a e.2 f.2) (ltB := fun b e f => ltB b e.1 f.1)
-    (fun e _ f _ g _ _ _ => hA_trans e.1 e.2 f.2 g.2)
+    (fun e he f hf g hg hef heg => hA_trans e.1 e.2 f.2 g.2 he (hef ▸ hf) (heg ▸ hg))
     (fun e he f hf hleft hne =>
       hA_total e.1 e.2 f.2 he (hleft ▸ hf) (fun h => hne (Prod.ext hleft h)))
-    (fun e _ f _ g _ _ _ => hB_trans e.2 e.1 f.1 g.1)
+    (fun e he f hf g hg hef heg => hB_trans e.2 e.1 f.1 g.1 he (hef ▸ hf) (heg ▸ hg))
     (fun e he f hf hright hne =>
       hB_total e.2 e.1 f.1 he (hright ▸ hf) (fun h => hne (Prod.ext h hright)))
   refine ⟨M, ⟨hME, fun e he f hf h => congrArg Prod.snd (hML he hf h),
@@ -203,6 +201,14 @@ theorem exists_isStableBipartiteMatching {A B : Type*}
   obtain ⟨f, hf, ⟨hleft, hpref⟩ | ⟨hright, hpref⟩⟩ := hstab e he heM
   · exact Or.inl ⟨f.2, hleft ▸ hf, hpref⟩
   · exact Or.inr ⟨f.1, hright ▸ hf, hpref⟩
+
+-- Two distinct pair edges at a left vertex can be mutually preferred.
+private example :
+    ∃ M, IsStableBipartiteMatching ({((), 0), ((), 1)} : Finset (Unit × ℕ))
+      (fun _ _ _ => True) (fun _ _ _ => False) M :=
+  exists_isStableBipartiteMatching _
+    (fun _ _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ => Or.inl trivial)
+    (fun _ _ _ _ _ _ _ h _ => h) (fun _ _ _ _ _ h => (h (Subsingleton.elim _ _)).elim)
 
 -- Two parallel IDs with opposing preferences admit a singleton stable matching.
 private example :
