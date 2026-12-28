@@ -21,7 +21,7 @@ Umbrella module re-exporting the purely algebraic and combinatorial formalizatio
 dependency, checked by `assert_not_exists Real`) of list coloring, Alon–Tarsi orientations,
 Erdős–Rubin–Taylor bipartite separations, kernel-perfect orientations, Kőnig's bipartite
 edge-coloring theorem, and the inductive `(1, 1, 3, 5)` list-coloring step after Thomassen,
-together with Galvin's bipartite list edge-coloring theorem and Dinitz's list Latin square theorem:
+together with a bipartite list edge-coloring upper bound and Dinitz's list Latin square theorem:
 
 * `AlonTarsi`: `IsProperListColoring`, `IsSizeChoosable`, `IsChoosable`, `GraphOrientation`,
   `orientationPoly`, `eulerianSubdigraphs`, `evenEulerianCount`, `oddEulerianCount`,
@@ -36,18 +36,21 @@ together with Galvin's bipartite list edge-coloring theorem and Dinitz's list La
 * `Thomassen`: `IsThomassenReducible`, `thomassen_reducible_list_colorable`,
   `isChoosable_five_and_boundary_three_of_isThomassenReducible`, `wheelGraph`, `octahedronGraph`,
   `icosahedronGraph`, and `wheel_completeBipartite_octahedron_icosahedron_choosable`.
-* This module re-exports all four submodules and proves Galvin's `ch'(G) = Δ(G)` theorem on both
-  bipartite edge sets and bipartite `SimpleGraph`s (`galvin_bipartite_list_edgeColoring`,
-  `galvin_simpleGraph_edgeChoosable_maxDegree`, deriving the stable-matching kernel from
-  `Cslib.Combinatorics.exists_indexedStableBipartiteMatching`) and Dinitz's
-  `n × n` list Latin square theorem (`dinitz_list_latin_square`).
+* This module re-exports all four submodules and uses Galvin's argument [Galvin1995] to prove
+  the list edge-coloring upper bound for bipartite pair sets and bipartite `SimpleGraph`s
+  (`galvin_bipartite_list_edgeColoring`, `galvin_simpleGraph_edgeChoosable_maxDegree`).
+  The stable-matching kernel comes from `Cslib.Combinatorics.exists_indexedStableBipartiteMatching`.
+  This module also proves Dinitz's `n × n` list Latin square theorem (`dinitz_list_latin_square`).
+
+The extension to bipartite graphs with parallel edges remains open in this formalization.
 
 ## Main results
 
-* `Cslib.Combinatorics.Choosability.galvin_bipartite_list_edgeColoring`: Galvin's bipartite list
-  edge-coloring theorem on `E : Finset (A × B)`.
-* `Cslib.Combinatorics.Choosability.galvin_simpleGraph_edgeChoosable_maxDegree`: Galvin's
-  `ch'(G) = Δ(G)` theorem on every finite bipartite `SimpleGraph V`.
+* `Cslib.Combinatorics.Choosability.galvin_bipartite_list_edgeColoring` gives a proper list edge
+  coloring of `E : Finset (A × B)` whenever each edge list has size at least `bipMaxDegree E`.
+* `Cslib.Combinatorics.Choosability.galvin_simpleGraph_edgeChoosable_maxDegree` gives a proper list
+  edge coloring of a finite bipartite `SimpleGraph` `G` whenever each edge list has size at least
+  `G.maxDegree`.
 * `Cslib.Combinatorics.Choosability.dinitz_list_latin_square`: Dinitz's `n × n` list Latin
   square theorem.
 
@@ -98,7 +101,9 @@ private def galvinOrientation {A B : Type u} [DecidableEq A] [DecidableEq B]
     have hcne := hcol_prop _ e₁.property _ e₂.property (fun h => hne (Subtype.ext h)) hsh
     grind
 
-/-- Galvin's bipartite list edge-coloring theorem (`[Galvin1995]`) on `E : Finset (A × B)`. -/
+/-- Using Galvin's argument [Galvin1995], a bipartite pair set `E : Finset (A × B)` admits a
+proper list edge coloring whenever each edge list has size at least the maximum degree
+`bipMaxDegree E`. -/
 theorem galvin_bipartite_list_edgeColoring {A B : Type u} [Fintype A] [Fintype B]
     [DecidableEq A] [DecidableEq B] {α : Type*} [Nonempty α]
     (E : Finset (A × B)) (L : A × B → Finset α)
@@ -162,7 +167,8 @@ private lemma bipMaxDegree_le_of_mapsTo {A B : Type u} [Fintype A] [Fintype B]
       (Finset.card_le_card_of_injOn Prod.fst (fun p hp => by grind)
         fun _ _ _ _ _ => by grind).trans hTd)
 
-/-- Galvin's theorem (`ch'(G) = Δ(G)`, `[Galvin1995]`) on every finite bipartite `SimpleGraph V`. -/
+/-- Using Galvin's argument [Galvin1995], a finite bipartite simple graph `G` admits a proper list
+edge coloring whenever each edge list has size at least the maximum degree `G.maxDegree`. -/
 theorem galvin_simpleGraph_edgeChoosable_maxDegree {V : Type u} [Fintype V]
     {α : Type*} [Nonempty α] (G : SimpleGraph V) [DecidableRel G.Adj]
     (hbip : G.IsBipartite) (L : Sym2 V → Finset α)
