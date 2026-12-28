@@ -37,6 +37,8 @@ certificate checkers share and the facts that carry them to the real matrices.
 * `Cslib.LinearAlgebra.realOfRows_mul`: `rowsMul` computes the product of the real matrices.
 * `Cslib.LinearAlgebra.realOfRows_mulVec`: `rowsMulVec` computes the product of the real matrix
   with the real vector.
+* `Cslib.LinearAlgebra.rowDot_take`, `Cslib.LinearAlgebra.cast_rowDot_take`: `rowDot` of the first
+  `n` entries is the dot product of the vectors read with `ofList`, also after the cast to `ℝ`.
 * `Cslib.LinearAlgebra.rowComb_eq_sum`: `rowComb` is the sum `Σ_r w_r M_{r j}`.
 * `Cslib.LinearAlgebra.isZeroRows_iff`: `isZeroRows` accepts exactly the rows of the zero
   matrix.
@@ -125,6 +127,20 @@ theorem realOfRows_mulVec (m n : ℕ) (A : List (List ℚ)) (v : List ℚ) :
   ext i
   rw [realOfList, ofList_rowsMulVec]
   exact (RingHom.map_mulVec (Rat.castHom ℝ) (ofLists m n A) (ofList n v) i).symm
+
+/-- `rowDot` of the first `n` entries of `w` with `v` is the dot product of the vectors read with
+`ofList`. -/
+theorem rowDot_take {α : Type*} [NonUnitalNonAssocSemiring α] (n : ℕ) (w v : List α) :
+    rowDot (w.take n) v = ofList n w ⬝ᵥ ofList n v := by
+  rw [rowDot_eq_sum _ (List.length_take_le _ _)]
+  exact Finset.sum_congr rfl fun k _ => by simp [ofList_apply, List.getD_eq_getElem?_getD, k.is_lt]
+
+/-- `rowDot` of the first `n` entries of `r` with `s`, cast, is the dot product of the real
+vectors. -/
+theorem cast_rowDot_take (n : ℕ) (r s : List ℚ) :
+    ((rowDot (r.take n) s : ℚ) : ℝ) = realOfList n r ⬝ᵥ realOfList n s := by
+  rw [rowDot_take]
+  simp [dotProduct, realOfList]
 
 /-- An entry of `rowsMulVec`, read with `List.getD`, is the entry of the real product. -/
 theorem cast_getD_rowsMulVec (m n : ℕ) (A : List (List ℚ)) (v : List ℚ) (i : Fin m) :
