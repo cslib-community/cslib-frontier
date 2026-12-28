@@ -136,15 +136,6 @@ private theorem exists_of_rule_map (hf : StrictMono f) {es : List (Edge V K G)}
     exact ⟨_, .crossCase _ _ _ _ _ _ _ (h0 hw) hj hc, by simp [mapEdge]⟩
 
 omit [LinearOrder G] [LinearOrder H] in
-/-- A path is a path in another group of times. -/
-theorem isWalk_map_iff {p : Edge V K H → Prop} {v : V} :
-    ∀ {es : List (Edge V K G)} {u : V},
-      (edgeGraph V K H).IsWalk p u v (es.map (mapEdge f)) ↔
-      (edgeGraph V K G).IsWalk (fun e => p (mapEdge f e)) u v es :=
-  fun {_ _} => ArcGraph.isWalk_map_iff (edgeGraph V K G) (edgeGraph V K H)
-    (mapEdge f) (fun _ => rfl) (fun _ => rfl)
-
-omit [LinearOrder G] [LinearOrder H] in
 /-- The length of a path read in another group of times. -/
 theorem walkWeight_map (es : List (Edge V K G)) :
     (edgeGraph V K H).walkWeight (es.map (mapEdge f)) = f ((edgeGraph V K G).walkWeight es) := by
@@ -180,14 +171,18 @@ theorem hasSRNLoop_map_iff (hf : StrictMono f) :
           (PostCorrespondence.Domino.rewrites_map_iff hinj (d := ⟨xs, [e]⟩)).mp hd
         exact ⟨gs, h₁.tail (PostCorrespondence.rewrites_iff_exists_domino.mpr
           ⟨_, ⟨e, rfl, hr'⟩, hg⟩), rfl⟩
-    refine ⟨u, es, (isWalk_map_iff.mp hw).mono fun e he => ?_,
+    have hw' := (ArcGraph.isWalk_map_iff (edgeGraph V K G) (edgeGraph V K H)
+      (mapEdge f) (fun _ => rfl) (fun _ => rfl)).mp hw
+    refine ⟨u, es, hw'.mono fun e he => ?_,
       ⟨fs, h₁, fun e he => hl (mapEdge f e) (List.mem_map_of_mem he)⟩,
       hf.lt_iff_lt.mp (by rwa [← walkWeight_map, map_zero])⟩
-    obtain ⟨e₀, h₀, h⟩ := exists_of_hasEdge_map ((isWalk_map_iff.mp hw).mem e he)
+    obtain ⟨e₀, h₀, h⟩ := exists_of_hasEdge_map (hw'.mem e he)
     exact hinj h ▸ h₀
   · rintro ⟨u, es, hw, ⟨fs, ht, hl⟩, hneg⟩
     refine ⟨u, es.map (mapEdge f),
-      isWalk_map_iff.mpr (hw.mono fun e he => hasEdge_map (hw.mem e he)),
+      (ArcGraph.isWalk_map_iff (edgeGraph V K G) (edgeGraph V K H)
+        (mapEdge f) (fun _ => rfl) (fun _ => rfl)).mpr
+        (hw.mono fun e he => hasEdge_map (hw.mem e he)),
       ⟨fs.map (mapEdge f), Relation.ReflTransGen.lift _ (fun _ _ h => ?_) _ _ ht,
         by simpa [mapEdge] using hl⟩,
       by rwa [walkWeight_map, ← map_zero f, hf.lt_iff_lt]⟩

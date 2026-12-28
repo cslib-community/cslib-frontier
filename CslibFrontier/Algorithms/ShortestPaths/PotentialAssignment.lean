@@ -142,12 +142,13 @@ theorem IsShortestDistanceMatrix.exists_perm_isGreatest_sum_sub
   rintro _ ⟨f, hf, rfl⟩
   exact hub hf
 
-/-- A single integer potential attains the greatest total difference in the original graph
-and, after mapping its values, in the graph whose finite weights are mapped by `f`. -/
+/-- When every source-to-target distance is finite, a single integer potential attains the
+greatest total difference in the original graph and, after mapping its values, in the graph
+whose finite weights are mapped by `f`. -/
 theorem IsShortestDistanceMatrix.exists_isGreatest_sum_sub_map
     {V G : Type*} [Finite V] [AddCommGroup G] [Preorder G] [IsOrderedAddMonoid G]
     {n : ℕ} {D d : V → V → WithTop ℤ} (hd : IsShortestDistanceMatrix D d)
-    (s t : Fin n → V) (c : Fin n × Fin n → ℤ) (hc : ∀ i j, d (s i) (t j) = ↑(c (i, j)))
+    (s t : Fin n → V) (hfin : ∀ i j, d (s i) (t j) ≠ ⊤)
     (f : ℤ →+ G) (hf : Monotone f) :
     ∃ h : V → ℤ, (distanceGraph D).IsFeasiblePotential (fun _ => True) h ∧
       IsGreatest ((fun p : V → G => ∑ i, (p (t i) - p (s i))) ''
@@ -156,6 +157,8 @@ theorem IsShortestDistanceMatrix.exists_isGreatest_sum_sub_map
       IsGreatest ((fun p : V → ℤ => ∑ i, (p (t i) - p (s i))) ''
         {p | (distanceGraph D).IsFeasiblePotential (fun _ => True) p})
         (∑ i, (h (t i) - h (s i))) := by
+  let c : Fin n × Fin n → ℤ := fun (i, j) => (d (s i) (t j)).untop (hfin i j)
+  have hc (i j : Fin n) : d (s i) (t j) = ↑(c (i, j)) := (WithTop.coe_untop _ (hfin i j)).symm
   obtain ⟨σ, _, ⟨h, hh, hcost⟩, hmax⟩ := hd.exists_perm_isGreatest_sum_sub s t c hc
   change (∑ i, (h (t i) - h (s i))) = _ at hcost
   have hcost' : (∑ i, (f (h (t i)) - f (h (s i)))) = ∑ i, f (c (i, σ i)) := by
@@ -204,7 +207,7 @@ private example :
       {h | (distanceGraph (fun i j => (oneWay i j).map (0 : ℤ →+ ℤ))).IsFeasiblePotential
         (fun _ => True) h}) 0 := by
   obtain ⟨_, _, hmax, _⟩ := oneWay_shortest.exists_isGreatest_sum_sub_map (n := 2)
-    (fun _ => 0) (fun _ => 1) (fun _ => -1) (fun _ _ => rfl)
+    (fun _ => 0) (fun _ => 1) (fun _ _ => WithTop.coe_ne_top)
     (0 : ℤ →+ ℤ) (fun _ _ _ => le_rfl)
   refine ⟨rfl, ?_⟩
   simpa only [Fin.sum_univ_two, zero_apply, sub_self, add_zero] using hmax
