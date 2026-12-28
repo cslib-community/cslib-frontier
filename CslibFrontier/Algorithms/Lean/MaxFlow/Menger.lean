@@ -21,7 +21,7 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 /-!
 # Menger's Theorem via Integral Max-Flow/Min-Cut
 
-Derives finite forms of **Menger's theorem** ([Menger1927]) from the integral max-flow/min-cut
+Derives finite forms of **Menger's theorem** from the integral max-flow/min-cut
 theorem `Cslib.Algorithms.Lean.MaxFlow.Network.exists_maxFlow_eq_minCut` and flow path
 decomposition (`Cslib.Algorithms.Lean.MaxFlow.Network.Flow.exists_flowPaths`). Pure graph
 notions (`Digraph.IsDipath`, `Digraph.ArcDisjoint`, `Digraph.InternallyDisjoint`,
@@ -38,8 +38,10 @@ notions (`Digraph.IsDipath`, `Digraph.ArcDisjoint`, `Digraph.InternallyDisjoint`
   arcs leaving a separating vertex set for distinct terminals.
   `exists_multidigraph_arcDisjoint_iff_forall_isArcCut` characterizes the admissible family sizes
   by arc cuts. The multidigraph proof aggregates unit-capacity indexed arcs.
-  For background, see [Menger1927] and [Schrijver2017], §4.1, Corollary 4.1b for directed
-  multigraphs and the remark after Theorem 4.2 for integer capacities.
+  The arc-cut characterization permits coincident terminals, using repeated trivial paths.
+  See [Menger1927] for historical attribution and [Schrijver2017], §4.1, Corollary 4.1b
+  for the distinct-terminal multigraph result and the remark after Theorem 4.2 for integer
+  capacities.
 * **Two-terminal directed forms** (cf. [Schrijver2017], §4.1, Corollaries 4.1b and 4.1a):
   `exists_arcDisjoint_iff_forall_isArcCut`, `exists_arcDisjoint_eq_outArcs`,
   `exists_internallyDisjoint_iff_forall_isVertexCut`, `exists_internallyDisjoint_eq_isVertexCut`.
@@ -206,8 +208,8 @@ variable {V E : Type*} (src tgt : E → V)
 there is a vertex set `S` containing `s` and excluding `t` and a family of
 `(Multidigraph.outArcs src tgt S).card` pairwise arc-disjoint simple directed `s`–`t` paths.
 
-For background, see [Menger1927] and [Schrijver2017], §4.1, Corollary 4.1b for directed
-multigraphs. -/
+See [Menger1927] for historical attribution and [Schrijver2017], §4.1, Corollary 4.1b
+for the distinct-terminal directed multigraph result. -/
 theorem exists_multidigraph_arcDisjoint_eq_outArcs [Finite V] [DecidableEq V] [Fintype E]
     {s t : V} (hst : s ≠ t) :
     ∃ S : Finset V, s ∈ S ∧ t ∉ S ∧
@@ -252,11 +254,10 @@ theorem exists_multidigraph_arcDisjoint_eq_outArcs [Finite V] [DecidableEq V] [F
 `src tgt : E → V`, there exists a `Fin k`-indexed family of pairwise arc-disjoint simple directed
 `s`–`t` paths if and only if every `s`–`t` arc cut has at least `k` arcs.
 
-For context, [Menger1927] and [Schrijver2017], §4.1, Corollary 4.1b (for directed multigraphs)
-assume distinct terminals (`s ≠ t`), where each `s`–`t` dipath uses at least one arc so the
-path family is automatically injective. Here `s = t` is also permitted: no `s`–`t` arc cut exists
-so the right-hand side holds vacuously, while the left-hand side holds for every `k` via `k`
-repeated copies of the trivial `0`-arc path `[]`. -/
+See [Menger1927] for historical attribution. [Schrijver2017], §4.1, Corollary 4.1b
+for directed multigraphs assumes distinct terminals (`s ≠ t`). In that case each path uses an arc,
+so the path family is automatically injective. When `s = t`, there is no arc cut, and `k`
+repetitions of the trivial `0`-arc path `[]` give a family for every `k`. -/
 theorem exists_multidigraph_arcDisjoint_iff_forall_isArcCut [Finite V] [Finite E]
     (s t : V) (k : ℕ) :
     (∃ Q : Fin k → List E, (∀ i, Multidigraph.IsDipath src tgt s t (Q i)) ∧
@@ -367,8 +368,9 @@ omit [Fintype V] [DecidableEq V] in
 `Fin k`-indexed family of simple directed `s`–`t` paths satisfying `Digraph.ArcDisjoint` if and
 only if every `s`–`t` arc cut has at least `k` arcs.
 
-For context, [Menger1927] and [Schrijver2017], §4.1, Corollary 4.1b assume distinct terminals
-(`s ≠ t`), where each `s`–`t` dipath uses at least one arc so `P` is automatically injective.
+See [Menger1927] for historical attribution. [Schrijver2017], §4.1, Corollary 4.1b
+assumes distinct terminals (`s ≠ t`). In that case each path uses an arc, so the family is
+automatically injective.
 Here `s = t` is also permitted: no `s`–`t` arc cut exists so the right-hand side holds vacuously,
 while the left-hand side holds for every `k` via `k` repeated copies of the trivial `0`-arc path
 `[s]`. -/

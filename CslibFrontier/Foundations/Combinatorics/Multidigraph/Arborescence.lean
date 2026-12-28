@@ -26,13 +26,13 @@ spanning in-arborescence subdigraphs `T ≤ G` (`Cslib.Multidigraph.arborescence
 `arcMatrix` specializes to `Cslib.ForMathlib.Digraph.adjMatrix`
 (`Cslib.Multidigraph.arcMatrix_arcSrc_arcTgt`).
 
-Their number is the determinant of the reduced Laplacian of the *arc-count matrix*, whose entry
-`(u, w)` is the number of arcs from `u` to `w` (`Cslib.Multidigraph.arcMatrix`). This is the
-directed matrix-tree theorem [Tutte1948] for multidigraphs
-(`Cslib.Multidigraph.det_laplacian_arcMatrix_submatrix_eq_natCard_isInArborescence`), derived from
-the parent-function form `Cslib.ForMathlib.Digraph.det_laplacian_submatrix_eq_finsum_reachable` by
-sorting the
-arborescences by the vertices `tgt (f v)` that their arcs reach.
+For finite vertex and arc types, their number is the determinant of the reduced Laplacian of the
+*arc-count matrix*, whose entry `(u, w)` is the number of arcs from `u` to `w`
+(`Cslib.Multidigraph.arcMatrix`). The proof groups arborescences by the target vertices
+`tgt (f v)` of their chosen arcs and applies the parent-function formula
+`Cslib.ForMathlib.Digraph.det_laplacian_submatrix_eq_finsum_reachable`. For background on the
+directed matrix-tree theorem and root independence, see [Stanley2013], Theorem 10.4 and
+Corollary 10.3.
 
 ## Main definitions
 
@@ -45,17 +45,19 @@ arborescences by the vertices `tgt (f v)` that their arcs reach.
 * `Cslib.Multidigraph.arcMatrix_arcSrc_arcTgt`:
   `arcMatrix (arcSrc G) (arcTgt G) R = Cslib.ForMathlib.Digraph.adjMatrix R G`.
 * `Cslib.Multidigraph.det_laplacian_arcMatrix_submatrix_eq_natCard_isInArborescence`: the
-  directed matrix-tree theorem for multidigraphs.
+  reduced Laplacian determinant counts spanning in-arborescences of finite multidigraphs,
+  including disconnected ones.
 * `Cslib.Multidigraph.natCard_isInArborescence_eq`: root independence of the spanning
-  in-arborescence count on balanced multidigraphs ([Stanley2013], Corollary 10.3).
+  in-arborescence count on balanced multidigraphs with finitely many arcs.
 
 ## References
 
 * [W. T. Tutte, *The dissection of equilateral triangles into equilateral triangles*][Tutte1948]
   (Theorem 3.6, according to [Stanley2013], Chapter 10 notes; the primary source was not
   inspected)
-* [R. P. Stanley, *Topics in Algebraic Combinatorics*][Stanley2013], Theorem 10.4 (the directed
-  matrix-tree theorem for digraphs with parallel arcs and loops)
+* [R. P. Stanley, *Topics in Algebraic Combinatorics*][Stanley2013], Theorem 10.4 (directed
+  matrix-tree theorem for connected digraphs with parallel arcs and loops) and Corollary 10.3
+  (root independence)
 -/
 
 public section
@@ -140,11 +142,11 @@ noncomputable def arborescenceEquivSubdigraph (G : Digraph V) (r : V) :
         exact hw.symm
       right_inv := fun ⟨T, _, hT⟩ => Subtype.ext (Digraph.ext (hrel T hT).symm) }
 
-/-- **The directed matrix-tree theorem** for multidigraphs [Tutte1948] ([Stanley2013],
-Theorem 10.4). The determinant of the reduced Laplacian of the arc-count matrix, the out-degree
-matrix minus the arc-count matrix with the row and column of `r` deleted, is the number of spanning
-in-arborescences rooted at `r` (arcs directed towards `r`). Loops do not contribute. The source
-assumes a connected digraph; connectivity is not needed. -/
+/-- For a multidigraph with finite vertex and arc types, the determinant of the out-degree
+Laplacian with the row and column of `r` deleted counts spanning in-arborescences rooted at `r`.
+Loops cancel, and the formula also applies to disconnected multidigraphs. For background, see
+[Stanley2013], Theorem 10.4. Stanley’s Chapter 10 notes attribute it to [Tutte1948],
+Theorem 3.6. -/
 theorem det_laplacian_arcMatrix_submatrix_eq_natCard_isInArborescence (R : Type*) [CommRing R]
     [Fintype V] [DecidableEq V] [Fintype E] (r : V) :
     ((arcMatrix src tgt R).laplacian.submatrix (Subtype.val : {v // v ≠ r} → V)
@@ -183,9 +185,10 @@ theorem det_laplacian_arcMatrix_submatrix_eq_natCard_isInArborescence (R : Type*
   rw [Nat.cast_prod]
   exact Finset.prod_congr rfl fun i _ => arcMatrix_apply src tgt _ _
 
-/-- **Root independence of the arborescence count** ([Stanley2013], Corollary 10.3). In any finite
-balanced multidigraph (`∀ v, outdeg v = indeg v`), the number of spanning in-arborescences rooted
-at `u` equals that rooted at `v`. Connectivity and positive out-degree are not required. -/
+/-- In a balanced multidigraph with finitely many arcs, the spanning in-arborescence count is
+independent of the root. This includes disconnected graphs, vertices of degree zero, and infinite
+vertex types. In the infinite case both counts are zero. For background, see [Stanley2013],
+Corollary 10.3. -/
 theorem natCard_isInArborescence_eq [DecidableEq V] [Fintype E]
     (hbal : ∀ v, (Finset.univ.filter fun e => src e = v).card =
       (Finset.univ.filter fun e => tgt e = v).card) (u v : V) :
