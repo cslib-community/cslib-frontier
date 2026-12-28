@@ -23,7 +23,7 @@ import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -414,13 +414,12 @@ theorem run_pmac0DigestReduction_take_reply (p ℓ width digestWidth outWidth : 
         (fun q => pure ((table q.2).take (digestWidth n))) =
       (pmac0DigestReduction p ℓ width digestWidth outWidth outer A n aux).run
         (fun q => pure (table q.2)) := by
-  simp only [pmac0DigestReduction, pmac0DigestReductionAt, ProbOracleComp.run_bind,
-    ProbOracleComp.run_sample, ProbOracleComp.run_simulate]
+  simp only [pmac0DigestReduction, pmac0DigestReductionAt, rhl_inline]
   congr 1 with key
   congr 1 with request
   unfold pmac0DigestHandler
   split_ifs
-  · simp only [ProbOracleComp.run_map, pmac0DigestQueries, UHF.run_xorHashWordQueries_take_reply]
+  · simp only [rhl_inline, pmac0DigestQueries, UHF.run_xorHashWordQueries_take_reply]
   · rfl
 
 /-- Against a fixed tagged table, the reduction gives the adversary the exact table
@@ -434,13 +433,13 @@ theorem run_pmac0DigestReduction_randomFunctionOracle (p ℓ width digestWidth o
       (A n aux).run fun q => pure (if pmac0MessageWordValid (p n) (ℓ n) (width n) q.2 then
         (outer key (List.ofFn (pmac0DigestFromTable (ℓ n) (width n) table q.2))).take (outWidth n)
         else [])) := by
-  simp only [pmac0DigestReduction, pmac0DigestReductionAt, ProbOracleComp.run_bind,
-    ProbOracleComp.run_sample, ProbOracleComp.run_simulate]
+  simp only [pmac0DigestReduction, pmac0DigestReductionAt, rhl_inline]
   congr 1 with key
   congr 1 with request
   unfold pmac0DigestHandler
   split_ifs
-  · simp [run_pmac0DigestQueries_randomFunctionOracle table, prfOracle]
+  · simp only [rhl_inline, run_pmac0DigestQueries_randomFunctionOracle table, prfOracle,
+      List.length_ofFn, ↓reduceIte]
   · exact ProbOracleComp.run_pure _ _
 
 /-- The inner oracle shares its state across all valid message queries. -/
@@ -552,9 +551,7 @@ theorem run_pmac0OuterReduction (p ℓ width digestWidth outWidth : ℕ → ℕ)
     · change _ = (do
           let digest ← pmac0SampledDigest (ℓ n) (width n) (digestWidth n) request.2
           StateT.lift (List.take (outWidth n) <$> outer digest)).run cache
-      simp [pmac0SampledDigest, oracle, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-        ProbOracleComp.run_map, ProbOracleComp.run_query, StateT.run_bind, StateT.run_lift,
-        bind_pure_comp]
+      simp only [pmac0SampledDigest, oracle, rhl_inline, bind_pure_comp, Functor.map_map]
     · rfl
 
 /-- The outer reduction is strict oracle PPT in the explicit input encoding. Each
@@ -928,8 +925,7 @@ theorem eval_prfRealGame_pmac0OuterReduction (p ℓ width digestWidth outWidth :
         []).mono fun _ h => h.1.symm))
   rw [← hguard, ← ProbComp.eval_map]
   congr 1
-  simp only [prfRealGame, runState_pmac0DigestReduction, StateT.run_bind, StateT.run_lift,
-    map_bind, bind_assoc, pure_bind]
+  simp only [prfRealGame, runState_pmac0DigestReduction, map_bind, rhl_inline]
   congr 1 with key
   rw [run_pmac0OuterReduction p ℓ width digestWidth outWidth A n []
     (fun digest => pure (prfOracle outer (digestWidth n) key digest))]
@@ -973,26 +969,25 @@ theorem eval_prfIdealGame_pmac0OuterReduction (p ℓ width digestWidth outWidth 
               pure (if pmac0MessageWordValid (p n) (ℓ n) (width n) q.2 then
                 List.ofFn (outerTable (pmac0DigestFromTable (ℓ n) (width n) innerTable q.2))
                 else [])) := by
-  let reply (table : BitString (digestWidth n) → BitString (outWidth n)) :=
-    randomFunctionOracle (digestWidth n) table
   have hlaw (table : BitString (digestWidth n) → BitString (outWidth n)) :
       ProbComp.eval ((pmac0OuterReduction p ℓ width digestWidth outWidth A n []).run
-        fun q => pure (reply table q.2)) =
+        fun q => pure (randomFunctionOracle (digestWidth n) table q.2)) =
       ProbComp.eval (prfIdealGame (fun k => ℓ k + width k) digestWidth
-        (pmac0DigestReduction p ℓ width digestWidth outWidth (fun _ => reply table) A) n) := by
+        (pmac0DigestReduction p ℓ width digestWidth outWidth
+          (fun _ => randomFunctionOracle (digestWidth n) table) A) n) := by
     have hreal := eval_prfRealGame_pmac0OuterReduction p ℓ width digestWidth outWidth
-      (fun _ => reply table) A n
+      (fun _ => randomFunctionOracle (digestWidth n) table) A n
     rw [eval_pmac0DigestReduction_idealRun, prfRealGame, ProbComp.eval_bind] at hreal
     have hreply (key query : List Bool) :
-        prfOracle (fun _ => reply table) (digestWidth n) key query = reply table query := by
+        prfOracle (fun _ => randomFunctionOracle (digestWidth n) table) (digestWidth n) key query =
+          randomFunctionOracle (digestWidth n) table query := by
       by_cases h : query.length = digestWidth n <;>
-        simp [prfOracle, reply, randomFunctionOracle, h]
+        simp only [prfOracle, randomFunctionOracle, h, ↓reduceIte]
     simpa only [hreply, PMF.bind_const] using hreal
-  simp only [prfIdealGame, ProbComp.eval_uniform, pmf_norm]
-  pmf_swap with table
-  rw [hlaw table, prfIdealGame]
-  simp only [ProbComp.eval_uniform, run_pmac0DigestReduction_randomFunctionOracle, reply,
-    take_randomFunctionOracle_ofFn, PMF.bind_const, pmf_norm]
+  simp only [prfIdealGame, ProbComp.eval_uniform, hlaw,
+    run_pmac0DigestReduction_randomFunctionOracle, take_randomFunctionOracle_ofFn, PMF.bind_const,
+    rhl_inline]
+  rhl_swap right outerTable to_front
 
 /-- Replacing the ideal outer experiment by a uniform function on the valid messages
 costs at most one digest-collision probability per unordered pair of queries. The bound
@@ -1397,11 +1392,11 @@ theorem pmac0Word_indistinguishable_withSetup_of_componentPRF {α : Type}
       fun i hs => (hqueries (n, i) (hlen n i hs)).1
     have hreal i : (prfRealGameOn (fun _ => v (n, i)) (inner' i) (fun _ _ => B (n, i)) n).eval =
         (prfRealGameOn (fun _ => v (n, i)) (inner (n, i)) (fun _ _ => B' (n, i)) n).eval := by
-      simp only [prfRealGameOn, B', ProbComp.eval_bind, ProbOracleComp.run_simulate]
+      simp only [prfRealGameOn, B', rhl_inline]
       congr 1 with key
       congr 3 with req
-      by_cases h : v (n, i) req.2 = true <;> simp [v, precomposeFunctionOracleQuery, prfOracleOn,
-        inner', read, h, hpad, BitString.ofList_take]
+      cases h : v (n, i) req.2 <;> simp only [precomposeFunctionOracleQuery, prfOracleOn, inner',
+        read, h, Bool.false_eq_true, ↓reduceIte, id_eq, rhl_inline, hpad, BitString.ofList_take]
     have hideal i := eval_prfIdealGameOn_injective_precomposition (n := n)
       (valid := fun _ => v (n, i)) (targetValid := fun _ => v (n, i)) (encode := fun _ => id)
       (outLen := fun _ => digestWidth (n, i)) (read := fun _ => read (n, i)) (Set.injOn_id _)
