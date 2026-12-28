@@ -7,10 +7,13 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.MeanSquareEstimation
+public import CslibFrontier.Init
+public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.MeasureTheory.Function.SimpleFuncDense
+public import Mathlib.MeasureTheory.Integral.Average
 
-import Mathlib.MeasureTheory.Function.FactorsThrough
+import CslibFrontier.Foundations.MeasureTheory.Function.ConditionalExpectation
+import CslibFrontier.Probability.MeanSquareEstimation
 
 /-!
 # Vector quantization
@@ -67,7 +70,7 @@ open scoped ENNReal InnerProductSpace
 namespace Cslib.Probability
 
 variable {Ω ι E : Type*} {m₀ : MeasurableSpace Ω} {μ : Measure Ω}
-  [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+  [NormedAddCommGroup E]
 
 /-- The root of the mean squared error of a vector quantizer for the random vector `X`, with the
 index `I` that the encoder sends and the codebook `y`. It is infinite if the error is not almost
@@ -76,10 +79,33 @@ everywhere strongly measurable. -/
     (I : Ω → ι) : ℝ≥0∞ :=
   eLpNorm (fun ω => X ω - y (I ω)) 2 μ
 
+/-- The error does not change if the vector and the index change on a null set. -/
+private theorem quantizationError_congr {X X' : Ω → E} {I J : Ω → ι} (h : X =ᵐ[μ] X')
+    (hJ : I =ᵐ[μ] J) (y : ι → E) : quantizationError μ X y I = quantizationError μ X' y J :=
+  eLpNorm_congr_ae (by filter_upwards [h, hJ] with ω h₁ h₂; rw [h₁, h₂])
+
+section NormedSpace
+
+variable [NormedSpace ℝ E]
+
 /-- The codebook of the centroids: the mean of `X` over each cell of the encoder `I`. It is zero for
 a cell of probability zero. -/
 @[expose] noncomputable def centroid (μ : Measure Ω) (X : Ω → E) (I : Ω → ι) (i : ι) : E :=
   ⨍ ω in I ⁻¹' {i}, X ω ∂μ
+
+/-- The centroid of the cell of the index is the conditional expectation. -/
+private theorem condExp_ae_eq_centroid [MeasurableSpace ι] [MeasurableSingletonClass ι]
+    [Countable ι] [CompleteSpace E] [IsFiniteMeasure μ] {X : Ω → E} {I : Ω → ι}
+    (hX : Integrable X μ) (hI : Measurable I) :
+    μ[X | MeasurableSpace.comap I inferInstance] =ᵐ[μ] fun ω => centroid μ X I (I ω) :=
+  condExp_comap_ae_eq hX hI
+
+/-- The output for the codebook of the centroids has the mean of `X`. -/
+theorem integral_centroid [MeasurableSpace ι] [MeasurableSingletonClass ι]
+    [Countable ι] [CompleteSpace E] [IsFiniteMeasure μ] {X : Ω → E} {I : Ω → ι}
+    (hX : Integrable X μ) (hI : Measurable I) :
+    ∫ ω, centroid μ X I (I ω) ∂μ = ∫ ω, X ω ∂μ := by
+  rw [← integral_congr_ae (condExp_ae_eq_centroid hX hI), integral_condExp hI.comap_le]
 
 variable [MeasurableSpace E] [BorelSpace E]
 
@@ -88,7 +114,20 @@ cells. -/
 @[expose] noncomputable def lloyd (μ : Measure Ω) (X : Ω → E) (N : ℕ) (y : ℕ → E) : ℕ → E :=
   centroid μ X fun ω => SimpleFunc.nearestPtInd y N (X ω)
 
-omit [InnerProductSpace ℝ E] in
+/-- The Lloyd iteration does not change if the vector changes on a null set. -/
+private theorem lloyd_congr {X X' : Ω → E} (h : X =ᵐ[μ] X') (N : ℕ) (y : ℕ → E) :
+    lloyd μ X N y = lloyd μ X' N y := by
+  ext1 i
+  have hs : (fun ω => SimpleFunc.nearestPtInd y N (X ω)) ⁻¹' {i} =ᵐ[μ]
+      (fun ω => SimpleFunc.nearestPtInd y N (X' ω)) ⁻¹' {i} :=
+    (h.fun_comp fun x => SimpleFunc.nearestPtInd y N x = i).mono fun _ h => Iff.of_eq h
+  rw [lloyd, lloyd, centroid, centroid, Measure.restrict_congr_set hs]
+  exact average_congr (ae_restrict_of_ae h)
+
+end NormedSpace
+
+variable [MeasurableSpace E] [BorelSpace E]
+
 /-- **The nearest neighbor condition.** For the codebook `y 0, …, y N` no encoder has a smaller
 error than the one that sends the least index of a nearest code vector. -/
 theorem quantizationError_nearestPtInd_le {X : Ω → E} (hX : AEStronglyMeasurable X μ) (y : ℕ → E)
@@ -102,32 +141,8 @@ theorem quantizationError_nearestPtInd_le {X : Ω → E} (hX : AEStronglyMeasura
     dist_comm (y _), dist_eq_norm, dist_eq_norm] at h
   exact h
 
-variable [MeasurableSpace ι] [MeasurableSingletonClass ι] [Countable ι] [CompleteSpace E]
-  [IsFiniteMeasure μ] {X : Ω → E} {I : Ω → ι}
-
-omit [MeasurableSpace E] [BorelSpace E] in
-/-- The centroid of the cell of the index is the conditional expectation. -/
-theorem condExp_comap_ae_eq_centroid (hX : Integrable X μ) (hI : Measurable I) :
-    μ[X | MeasurableSpace.comap I inferInstance] =ᵐ[μ] fun ω => centroid μ X I (I ω) := by
-  rcases isEmpty_or_nonempty Ω with _ | ⟨⟨ω₀⟩⟩
-  · exact .of_forall fun ω => isEmptyElim ω
-  obtain ⟨g, -, hg⟩ := StronglyMeasurable.exists_eq_measurable_comp (f := I)
-    (stronglyMeasurable_condExp (f := X) (μ := μ) (m := MeasurableSpace.comap I inferInstance))
-  have key : ∀ i, μ (I ⁻¹' {i}) ≠ 0 → g i = centroid μ X I i := fun i hi => by
-    have h := setIntegral_condExp hI.comap_le hX (s := I ⁻¹' {i}) ⟨{i}, .singleton i, rfl⟩
-    rw [hg, setIntegral_congr_fun (g := fun _ => g i) (hI (.singleton i))
-      (fun ω hω => by simp_all), setIntegral_const] at h
-    rw [centroid, setAverage_eq, ← h, smul_smul, inv_mul_cancel₀, one_smul]
-    exact (measureReal_ne_zero_iff).2 hi
-  have : ∀ᵐ ω ∂μ, μ (I ⁻¹' {I ω}) ≠ 0 := by
-    rw [ae_iff]
-    simp only [not_not]
-    refine measure_mono_null (t := ⋃ i ∈ {i | μ (I ⁻¹' {i}) = 0}, I ⁻¹' {i})
-      (fun ω hω => by simpa using hω) ?_
-    exact (measure_biUnion_null_iff (Set.to_countable _)).2 fun i hi => hi
-  filter_upwards [this] with ω hω
-  rw [hg]
-  exact key _ hω
+variable [InnerProductSpace ℝ E] [CompleteSpace E] [IsFiniteMeasure μ]
+  [MeasurableSpace ι] [MeasurableSingletonClass ι] [Countable ι] {X : Ω → E} {I : Ω → ι}
 
 omit [MeasurableSpace E] [BorelSpace E] in
 /-- **The centroid condition.** For the encoder `I` no codebook has a smaller error than that of the
@@ -136,22 +151,16 @@ theorem quantizationError_centroid_le (hX : Integrable X μ) (hI : Measurable I)
     quantizationError μ X (centroid μ X I) I ≤ quantizationError μ X y I := by
   refine (eLpNorm_congr_ae ?_).trans_le (eLpNorm_sub_condExp_le hI.comap_le hX
     (Z := fun ω => y (I ω)) ?_)
-  · filter_upwards [condExp_comap_ae_eq_centroid hX hI] with ω h
+  · filter_upwards [condExp_ae_eq_centroid hX hI] with ω h
     simp [h]
   · exact ((StronglyMeasurable.of_discrete (f := y)).comp_measurable
       (comap_measurable I)).aestronglyMeasurable
 
 omit [MeasurableSpace E] [BorelSpace E] in
-/-- The output for the codebook of the centroids has the mean of `X`. -/
-theorem integral_centroid (hX : Integrable X μ) (hI : Measurable I) :
-    ∫ ω, centroid μ X I (I ω) ∂μ = ∫ ω, X ω ∂μ := by
-  rw [← integral_congr_ae (condExp_comap_ae_eq_centroid hX hI), integral_condExp hI.comap_le]
-
-omit [MeasurableSpace E] [BorelSpace E] in
 /-- The error is orthogonal to the output for the codebook of the centroids. -/
 theorem integral_inner_centroid (hX : MemLp X 2 μ) (hI : Measurable I) :
     ∫ ω, ⟪X ω, centroid μ X I (I ω)⟫_ℝ ∂μ = ∫ ω, ‖centroid μ X I (I ω)‖ ^ 2 ∂μ := by
-  have h := condExp_comap_ae_eq_centroid (hX.integrable one_le_two) hI
+  have h := condExp_ae_eq_centroid (hX.integrable one_le_two) hI
   refine (integral_congr_ae ?_).trans ((integral_inner_condExp hI.comap_le hX).trans
     (integral_congr_ae ?_))
   all_goals filter_upwards [h] with ω hω; rw [hω]
@@ -162,28 +171,10 @@ centroids. -/
 theorem integral_norm_sq_eq_add_centroid (hX : MemLp X 2 μ) (hI : Measurable I) :
     ∫ ω, ‖X ω‖ ^ 2 ∂μ = ∫ ω, ‖X ω - centroid μ X I (I ω)‖ ^ 2 ∂μ +
       ∫ ω, ‖centroid μ X I (I ω)‖ ^ 2 ∂μ := by
-  have h := condExp_comap_ae_eq_centroid (hX.integrable one_le_two) hI
+  have h := condExp_ae_eq_centroid (hX.integrable one_le_two) hI
   rw [integral_norm_sq_eq_add_condExp hI.comap_le hX]
   congr 1
   all_goals refine integral_congr_ae ?_; filter_upwards [h] with ω hω; rw [hω]
-
-omit [InnerProductSpace ℝ E] [CompleteSpace E] [IsFiniteMeasure μ] [MeasurableSpace E]
-  [BorelSpace E] [MeasurableSpace ι] [MeasurableSingletonClass ι] [Countable ι] in
-/-- The error does not change if the vector and the index change on a null set. -/
-private theorem quantizationError_congr {X' : Ω → E} {J : Ω → ι} (h : X =ᵐ[μ] X')
-    (hJ : I =ᵐ[μ] J) (y : ι → E) : quantizationError μ X y I = quantizationError μ X' y J :=
-  eLpNorm_congr_ae (by filter_upwards [h, hJ] with ω h₁ h₂; rw [h₁, h₂])
-
-omit [CompleteSpace E] [IsFiniteMeasure μ] in
-/-- The Lloyd iteration does not change if the vector changes on a null set. -/
-private theorem lloyd_congr {X' : Ω → E} (h : X =ᵐ[μ] X') (N : ℕ) (y : ℕ → E) :
-    lloyd μ X N y = lloyd μ X' N y := by
-  ext1 i
-  have hs : (fun ω => SimpleFunc.nearestPtInd y N (X ω)) ⁻¹' {i} =ᵐ[μ]
-      (fun ω => SimpleFunc.nearestPtInd y N (X' ω)) ⁻¹' {i} :=
-    (h.fun_comp fun x => SimpleFunc.nearestPtInd y N x = i).mono fun _ h => Iff.of_eq h
-  rw [lloyd, lloyd, centroid, centroid, Measure.restrict_congr_set hs]
-  exact average_congr (ae_restrict_of_ae h)
 
 /-- **The Lloyd iteration does not increase the error.** -/
 theorem quantizationError_lloyd_le (hX : Integrable X μ) (N : ℕ) (y : ℕ → E) :
@@ -229,7 +220,7 @@ private theorem setIntegral_sub_eq_zero_of_le (hX : MemLp X 2 μ) (hI : Measurab
     (h : quantizationError μ X y I ≤ quantizationError μ X (centroid μ X I) I) (i : ι) :
     ∫ ω in I ⁻¹' {i}, (X ω - y i) ∂μ = 0 := by
   have hXi := hX.integrable one_le_two
-  have hc := condExp_comap_ae_eq_centroid hXi hI
+  have hc := condExp_ae_eq_centroid hXi hI
   have hy := ae_eq_condExp_of_eLpNorm_sub_le hI.comap_le hX (Z := fun ω => y (I ω))
     ((StronglyMeasurable.of_discrete (f := y)).comp_measurable
       (comap_measurable I)).aestronglyMeasurable

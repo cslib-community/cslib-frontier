@@ -8,6 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 
 import CslibFrontierResults.Registry
+import CslibFrontier.Foundations.MeasureTheory.Function.ConditionalExpectation
 import CslibFrontier.Probability.VectorQuantization
 
 /-!
@@ -32,7 +33,7 @@ register_result "vector-quantization" where
     Cslib.Probability.norm_sub_toLp_le
   ]
   corollaries := [
-    Cslib.Probability.condExp_comap_ae_eq_centroid,
+    Cslib.Probability.condExp_comap_ae_eq,
     Cslib.Probability.integral_centroid,
     Cslib.Probability.integral_inner_centroid,
     Cslib.Probability.integral_norm_sq_eq_add_centroid
@@ -47,17 +48,18 @@ register_result "vector-quantization" where
     https://github.com/cslib-community/cslib-frontier/pull/23505#issuecomment-8130649725"
   scope := "The squared error only; the book also has other distortion measures. The error is \
     the root of the mean squared error. The random vector has values in a real inner product \
-    space, complete for the results on centroids, and the measure is finite. For a given finite \
-    codebook, the encoder that takes a nearest code vector, with the least index if there are \
-    several, has the least error. For a given encoder with countably many cells, the means over \
-    the cells are the best codebook, for an integrable vector; the output then has the same mean \
-    as the vector, and for finite second moments its error is orthogonal to it and the second \
-    moments of the output and of the error add up to that of the vector. One Lloyd iteration \
-    does not increase the error. On a finite probability space, such as a training set, the \
-    error is constant after finitely many iterations; this does not say that the codebook is \
-    then optimal. Cells of probability zero are allowed, with the code vector zero. Correction: \
-    the zero probability boundary condition is stated for ties of the code vector that is sent \
-    with a different one. Without this restriction it fails, for equal code vectors and for an \
-    input that has the same distance to two code vectors that are not nearest; the module has an \
-    example of each. The last theorem says that the parts of a vector can be coded one by one, \
-    each with its own codebook."
+    space, complete for the results on centroids, and the measure is finite. The formula for the \
+    conditional expectation given a variable with countably many values and the mean of the \
+    output hold in any real Banach space. For a given finite codebook, the encoder that takes a \
+    nearest code vector, with the least index if there are several, has the least error. For a \
+    given encoder with countably many cells, the means over the cells are the best codebook, for \
+    an integrable vector; the output then has the same mean as the vector, and for finite second \
+    moments its error is orthogonal to it and the second moments of the output and of the error \
+    add up to that of the vector. One Lloyd iteration does not increase the error. On a finite \
+    probability space, such as a training set, the error is constant after finitely many \
+    iterations; this does not say that the codebook is then optimal. Cells of probability zero \
+    are allowed, with the code vector zero. Correction: the zero probability boundary condition \
+    is stated for ties of the code vector that is sent with a different one. Without this \
+    restriction it fails, for equal code vectors and for an input that has the same distance to \
+    two code vectors that are not nearest; the module has an example of each. The last theorem \
+    says that the parts of a vector can be coded one by one, each with its own codebook."
