@@ -45,21 +45,30 @@ register_result "dong-roth-su-tradeoff-functions" where
   ]
   review := .recorded
   scope := "Measure-level trade-off functions T(P, Q)(α) over probability measures on arbitrary \
-    measurable spaces. Proves convexity, antitonicity, and T(P, Q)(α) ≤ 1 - α from Proposition 2.2 \
+    measurable spaces (defaulting to sInf ∅ = 0 for α < 0; theorems restrict to 0 ≤ α or \
+    α ∈ [0, 1]). Proves convexity, antitonicity, and T(P, Q)(α) ≤ 1 - α from Proposition 2.2 \
     (without continuity at 0 of general T(P, Q) or the sufficiency construction on [0, 1]), \
-    deterministic and Markov-kernel data processing (Lemma 2.9), Neyman–Pearson sufficiency for \
-    density pairs (sufficiency direction of Theorem A.1), symmetric (ε, δ)-event equivalence \
-    (Proposition 2.5 core), primal–dual convex-conjugate equivalence for symmetric trade-off \
-    functions (Proposition 2.12 core), and group-composition triangle step (Lemma A.5)."
+    deterministic and Markov-kernel data processing (Lemma 2.9, omitting unused \
+    IsProbabilityMeasure P), tensoring invariance generalized from a point mass to any \
+    probability measure R (Proposition D.1(3)), Neyman–Pearson sufficiency for density pairs and \
+    finite threshold c ≥ 0 (sufficiency direction of Theorem A.1, correcting the manuscript's \
+    p/q swap on p. 33 and omitting c = +∞ and necessity), the lower-bound half of Lemma A.2 \
+    (tradeOffInv_le_tradeOff_swap), symmetric (ε, δ)-event equivalence (Proposition 2.5 core; \
+    isSymmetricTradeOff_approxDPTradeOff assumes 0 ≤ ε and 0 ≤ δ without requiring δ ≤ 1), \
+    primal–dual convex-conjugate equivalence for symmetric trade-off functions (Proposition 2.12 \
+    core), and the group-composition triangle step (Lemma A.5, taking 0 ≤ f and AntitoneOn g \
+    directly)."
 
 register_result "dong-roth-su-gaussian-tradeoff" where
   title := "Exact Gaussian trade-off function, convex conjugate, and tensor-product composition"
   topic := "probability"
   sources := [
     { paper := DongRothSu2022,
-      theorem := "Section 2.2 eq. (6), Proof of Corollary 2.13, Proof of Theorem 2.14, \
-        Appendix C Lemmas C.1 & C.3 (Gaussian specialization), and Proposition D.1(5)",
-      locator := "arXiv:1905.02383v3, §§2.2, 2.4–2.5 & Apps. A, C–D, pp. 8, 35–37, 39, 47–51" }
+      theorem := "Section 2.2 eq. (6), Proof of Theorem 2.7, Corollary 2.13 & Proof of \
+        Corollary 2.13, Theorem 2.14 & Proof of Theorem 2.14, Corollary 3.3 & Appendix C \
+        Lemmas C.1 & C.3 (Gaussian specialization), and Proposition D.1(5)",
+      locator := "arXiv:1905.02383v3, §§2.2, 2.4–2.5, 3.1 & Apps. A, C–D, pp. 8–9, 11–12, 15, \
+        35–37, 39, 47–51" }
   ]
   theorems := [
     Cslib.Probability.tradeOff_gaussianReal_std,
@@ -68,7 +77,8 @@ register_result "dong-roth-su-gaussian-tradeoff" where
     Cslib.Probability.one_add_tradeOffConj_gaussianTradeOff,
     Cslib.Probability.tradeOff_prod_gaussianReal,
     Cslib.Probability.tradeOff_pi_gaussianReal,
-    Cslib.Probability.tradeOff_compProd_gaussianTradeOff_ge
+    Cslib.Probability.tradeOff_compProd_gaussianTradeOff_ge,
+    Cslib.Probability.tradeOff_pi_gaussianTradeOff_ge
   ]
   corollaries := [
     Cslib.Probability.gaussianTradeOff_comp,
@@ -78,10 +88,13 @@ register_result "dong-roth-su-gaussian-tradeoff" where
   review := .recorded
   scope := "Pure-probability characterization of G_μ(α) = Φ(Φ⁻¹(1 - α) - μ) (extended by 1 at \
     α ≤ 0 and 0 at α ≥ 1). Establishes exact Neyman–Pearson equality T(𝒩(0, 1), 𝒩(μ, 1)) = G_μ \
-    for 0 ≤ μ and T(𝒩(m₁, v), 𝒩(m₂, v)) = G_{|m₁ - m₂|/√v} for v ≠ 0, exact convex conjugate \
-    1 + G_μ*(-e^ε) = Φ(-ε/μ + μ/2) - e^ε Φ(-ε/μ - μ/2) for 0 < μ and all ε : ℝ, exact finite \
-    product identity T(𝒩(0, I_ι), 𝒩(μ, I_ι)) = G_{√(∑ μ_i²)} for any Fintype ι, and adaptive \
-    two-step Measure.compProd lower bound for arbitrary Markov kernels."
+    for 0 ≤ μ, isSymmetricTradeOff_gaussianTradeOff for 0 ≤ μ, T(𝒩(m₁, v), 𝒩(m₂, v)) = \
+    G_{|m₁ - m₂|/√v} for v ≠ 0, exact convex conjugate 1 + G_μ*(-e^ε) = \
+    Φ(-ε/μ + μ/2) - e^ε Φ(-ε/μ - μ/2) for 0 < μ and all ε : ℝ (guarding division by zero at \
+    μ = 0), exact finite product identity T(𝒩(0, I_ι), 𝒩(μ, I_ι)) = G_{√(∑ μ_i²)} for any \
+    Fintype ι and unrestricted μ_i : ℝ (including negative entries and empty ι), and both \
+    adaptive two-step Measure.compProd and finite Measure.pi lower bounds for arbitrary Markov \
+    kernels / product measures (vacuous when any μ_i < 0)."
 
 register_result "dong-roth-su-fdp-gaussian-dp" where
   title := "f-differential privacy and Gaussian differential privacy: post-processing, duality, \
@@ -119,12 +132,20 @@ register_result "dong-roth-su-fdp-gaussian-dp" where
   review := .recorded
   scope := "Measure-valued mechanisms M : D → Measure Ω over arbitrary (D, Adj) with explicit \
     bridges to discrete PMF mechanisms via PMF.toMeasure and Cslib.Privacy.DifferentiallyPrivate. \
-    Proposition 2.5, 2.11, 2.12, and Corollary 2.13 assume symmetric Adj; Proposition 2.11 \
-    additionally requires Nonempty ι and 0 ≤ ε i, 0 ≤ δ i (guarding ciSup against empty-set \
-    junk); Corollary 2.13 requires 0 < μ (with μ = 0 characterized separately by \
-    gaussianDP_zero_iff). Theorem 2.14 generalizes k-neighbors to any ℕ-valued distance with \
-    zero-distance equality and exact-distance one-step adjacency interpolation. Corollary 3.3 \
-    covers both n-step adaptive Measure.compProd composition (GaussianDP.adaptiveCompose) and \
-    finite non-adaptive Measure.pi composition (GaussianDP.pi). Blackwell's converse (Theorem \
-    2.10), general f ⊗ g composition (Theorem 3.2), central limit theorems (Theorems 3.4–3.7), \
-    and subsampling (Section 4) are not formalized."
+    FDP leaves IsTradeOffFunction f and symmetry of Adj unbundled; Propositions 2.4, 2.5, 2.11, \
+    2.12, and Corollary 2.13 assume symmetric Adj explicitly; \
+    differentiallyPrivate_iff_fdp_approxDPTradeOff requires 0 ≤ δ (guarding ENNReal.ofReal δ); \
+    Proposition 2.11 additionally requires Nonempty ι and 0 ≤ ε i, 0 ≤ δ i (guarding ciSup \
+    against empty-set junk, without requiring δ i ≤ 1). Theorem 2.7 requires 0 < σ in \
+    gaussianDP_gaussianMechanism and tradeOff_gaussianMechanism_eq_of_dist_eq (which proves \
+    pointwise equality for a pair attaining |q x - q y| = Δ rather than an inf over neighbors) \
+    and 0 < μ in gaussianDP_gaussianMechanism_of_mu (allowing Δ ≤ 0 directly). Corollary 2.13 \
+    requires 0 < μ (with μ = 0 characterized separately by gaussianDP_zero_iff). Theorem 2.14 \
+    generalizes k-neighbors (k ≥ 2) to all k : ℕ and any ℕ-valued distance with zero-distance \
+    equality and exact-distance one-step adjacency interpolation (with 0 ≤ μ in \
+    GaussianDP.group_dist_le). Corollary 3.3 covers finite-horizon n : ℕ adaptive \
+    Measure.compProd composition with static per-step parameters μ : ℕ → ℝ over \
+    AdaptiveTranscript Y n (base PUnit at 0, requiring GDP only for rounds k < n) and finite \
+    non-adaptive Measure.pi composition (GaussianDP.pi). Blackwell's converse (Theorem 2.10), \
+    general f ⊗ g composition (Theorem 3.2), central limit theorems (Theorems 3.4–3.7), \
+    subsampling (Section 4), and noisy SGD (Section 5) are not formalized."

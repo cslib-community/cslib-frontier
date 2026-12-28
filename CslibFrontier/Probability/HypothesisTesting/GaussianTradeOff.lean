@@ -41,9 +41,9 @@ This module develops the pure-probability theory of `gaussianTradeOff`:
 * **Gaussian tensor product & adaptive composition:** by rotational invariance of `𝒩(0, I₂)`,
   `T(𝒩(0, 1) × 𝒩(0, 1), 𝒩(μ₁, 1) × 𝒩(μ₂, 1)) = G_{√(μ₁² + μ₂²)}` (`tradeOff_prod_gaussianReal`,
   [DongRothSu2022, Proposition D.1(5), pp. 50–51]), extending to finite products
-  (`tradeOff_pi_gaussianReal`) and adaptive Markov-kernel composition
-  (`tradeOff_bind_pair_gaussianTradeOff_ge`,
-  [DongRothSu2022, Appendix C & Corollary 3.3, pp. 47–51]).
+  (`tradeOff_pi_gaussianTradeOff_ge`, `tradeOff_pi_gaussianReal`) and adaptive Markov-kernel
+  composition (`tradeOff_compProd_gaussianTradeOff_ge`,
+  [DongRothSu2022, Appendix C & Corollary 3.3, pp. 15 & 47–51]).
 
 ## Main definitions
 
@@ -236,7 +236,7 @@ theorem tradeOff_gaussianReal_std {μ : ℝ} (hμ : 0 ≤ μ) {α : ℝ} (hα : 
   · rw [tradeOff_one, gaussianTradeOff_one]
   rcases hα.1.eq_or_lt with rfl | hα0
   · rw [gaussianTradeOff_zero]
-    refine le_antisymm (tradeOff_le_one _ _ le_rfl) ?_
+    refine le_antisymm (tradeOff_le_one _ _ _) ?_
     rw [le_tradeOff_iff _ _ le_rfl]
     intro φ hφm hφ0 hφ1 hP
     have hP0 : ∫ ω, φ ω ∂(gaussianReal 0 1) = 0 := le_antisymm hP (integral_nonneg hφ0)
@@ -319,55 +319,43 @@ theorem tradeOff_gaussianReal (m₁ m₂ : ℝ) {v : ℝ≥0} (hv : v ≠ 0) {α
     · ext
       simp only [NNReal.coe_mul, NNReal.coe_mk, NNReal.coe_one]
       rw [div_pow, hs, Real.sq_sqrt hvpos.le, one_div_mul_cancel hvpos.ne']
-  rcases le_total m₁ m₂ with hle | hle
-  · let e : ℝ ≃ᵐ ℝ :=
-      { toFun := fun x => 1 * (x - m₁) / √(v : ℝ)
-        invFun := fun y => m₁ + √(v : ℝ) * y
+  have hsign : ∀ (s : ℝ), s ^ 2 = 1 → 0 ≤ s * (m₂ - m₁) →
+      tradeOff (gaussianReal m₁ v) (gaussianReal m₂ v) α =
+        gaussianTradeOff (s * (m₂ - m₁) / √(v : ℝ)) α := by
+    intro s hs hnn
+    let e : ℝ ≃ᵐ ℝ :=
+      { toFun := fun x => s * (x - m₁) / √(v : ℝ)
+        invFun := fun y => m₁ + s * √(v : ℝ) * y
         left_inv := fun x => by
-          field_simp
+          dsimp only
+          have h : m₁ + s * √(v : ℝ) * (s * (x - m₁) / √(v : ℝ)) = m₁ + s ^ 2 * (x - m₁) := by
+            field_simp
+          rw [h, hs]
           ring
         right_inv := fun y => by
-          field_simp
+          dsimp only
+          have h : s * (m₁ + s * √(v : ℝ) * y - m₁) / √(v : ℝ) = s ^ 2 * y := by
+            field_simp
+            ring
+          rw [h, hs]
           ring
         measurable_toFun := by
-          change Measurable fun x : ℝ => 1 * (x - m₁) / √(v : ℝ)
+          change Measurable fun x : ℝ => s * (x - m₁) / √(v : ℝ)
           fun_prop
         measurable_invFun := by
-          change Measurable fun y : ℝ => m₁ + √(v : ℝ) * y
+          change Measurable fun y : ℝ => m₁ + s * √(v : ℝ) * y
           fun_prop }
     rw [← tradeOff_map_equiv (gaussianReal m₁ v) (gaussianReal m₂ v) e hα.1]
-    have h1 := hmap_affine 1 (by norm_num) m₁
-    have h2 := hmap_affine 1 (by norm_num) m₂
+    have h1 := hmap_affine s hs m₁
     rw [sub_self, mul_zero, zero_div] at h1
-    rw [one_mul] at h2
-    change tradeOff ((gaussianReal m₁ v).map fun x => 1 * (x - m₁) / √(v : ℝ))
-      ((gaussianReal m₂ v).map fun x => 1 * (x - m₁) / √(v : ℝ)) α = _
-    rw [h1, h2, tradeOff_gaussianReal_std (div_nonneg (sub_nonneg.mpr hle) hσ.le) hα,
-      abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr hle)]
-  · let e : ℝ ≃ᵐ ℝ :=
-      { toFun := fun x => (-1) * (x - m₁) / √(v : ℝ)
-        invFun := fun y => m₁ - √(v : ℝ) * y
-        left_inv := fun x => by
-          field_simp
-          ring
-        right_inv := fun y => by
-          field_simp
-          ring
-        measurable_toFun := by
-          change Measurable fun x : ℝ => (-1) * (x - m₁) / √(v : ℝ)
-          fun_prop
-        measurable_invFun := by
-          change Measurable fun y : ℝ => m₁ - √(v : ℝ) * y
-          fun_prop }
-    rw [← tradeOff_map_equiv (gaussianReal m₁ v) (gaussianReal m₂ v) e hα.1]
-    have h1 := hmap_affine (-1) (by norm_num) m₁
-    have h2 := hmap_affine (-1) (by norm_num) m₂
-    simp only [sub_self, mul_zero, zero_div] at h1
-    rw [show (-1) * (m₂ - m₁) / √(v : ℝ) = (m₁ - m₂) / √(v : ℝ) by ring] at h2
-    change tradeOff ((gaussianReal m₁ v).map fun x => (-1) * (x - m₁) / √(v : ℝ))
-      ((gaussianReal m₂ v).map fun x => (-1) * (x - m₁) / √(v : ℝ)) α = _
-    rw [h1, h2, tradeOff_gaussianReal_std (div_nonneg (sub_nonneg.mpr hle) hσ.le) hα,
+    change tradeOff ((gaussianReal m₁ v).map fun x => s * (x - m₁) / √(v : ℝ))
+      ((gaussianReal m₂ v).map fun x => s * (x - m₁) / √(v : ℝ)) α = _
+    rw [h1, hmap_affine s hs m₂, tradeOff_gaussianReal_std (div_nonneg hnn hσ.le) hα]
+  rcases le_total m₁ m₂ with hle | hle
+  · rw [hsign 1 (by norm_num) (by linarith), one_mul, abs_sub_comm,
       abs_of_nonneg (sub_nonneg.mpr hle)]
+  · rw [hsign (-1) (by norm_num) (by linarith),
+      show (-1) * (m₂ - m₁) = m₁ - m₂ by ring, abs_of_nonneg (sub_nonneg.mpr hle)]
 
 /-! ### Continuity and symmetric trade-off structure of `gaussianTradeOff` -/
 
@@ -494,9 +482,11 @@ theorem isSymmetricTradeOff_gaussianTradeOff {μ : ℝ} (hμ : 0 ≤ μ) :
 
 /-! ### Exact convex conjugate and `gaussianDelta` -/
 
-/-- The exact `(ε, δ)`-DP privacy profile of `μ`-GDP
+/-- The exact `(ε, δ)`-DP privacy profile of `μ`-GDP for `0 < μ`
 ([DongRothSu2022, Corollary 2.13, p. 11]):
-`δ(ε) = Φ(-ε / μ + μ / 2) - e^ε · Φ(-ε / μ - μ / 2)`. -/
+`δ(ε) = Φ(-ε / μ + μ / 2) - e^ε · Φ(-ε / μ - μ / 2)`.
+Intended for `0 < μ` (at `μ = 0`, division by zero gives `(1 - e^ε) / 2`, whereas `0`-GDP has
+`δ = 0`; see `one_add_tradeOffConj_gaussianTradeOff`). -/
 @[expose] noncomputable def gaussianDelta (μ ε : ℝ) : ℝ :=
   Φ (-ε / μ + μ / 2) - Real.exp ε * Φ (-ε / μ - μ / 2)
 
@@ -914,35 +904,55 @@ theorem tradeOff_prod_gaussianTradeOff_ge {Ω₁ Ω₂ : Type*} [MeasurableSpace
     h1 (fun _ => h2) hα
   simpa only [Measure.compProd_const] using h
 
-private theorem tradeOff_pi_fin_gaussianReal_ge : ∀ {n : ℕ} (μ : Fin n → ℝ) {α : ℝ}
-    (_hα : α ∈ Icc (0 : ℝ) 1),
-    gaussianTradeOff √(∑ i : Fin n, μ i ^ 2) α ≤
-      tradeOff (Measure.pi fun _ : Fin n => gaussianReal 0 1)
-        (Measure.pi fun i : Fin n => gaussianReal (μ i) 1) α
-  | 0, μ, α, hα => by
-    have heq : (fun i : Fin 0 => gaussianReal (μ i) 1) = fun _ => gaussianReal 0 1 :=
-      funext fun i => Fin.elim0 i
+private theorem tradeOff_pi_fin_gaussianTradeOff_ge :
+    ∀ {n : ℕ} {Y : Fin n → Type*} [∀ i, MeasurableSpace (Y i)]
+      {P Q : ∀ i, Measure (Y i)} [∀ i, IsProbabilityMeasure (P i)] [∀ i, IsProbabilityMeasure (Q i)]
+      {μ : Fin n → ℝ},
+      (∀ i, ∀ α ∈ Icc (0 : ℝ) 1, gaussianTradeOff (μ i) α ≤ tradeOff (P i) (Q i) α) →
+      ∀ {α : ℝ}, α ∈ Icc (0 : ℝ) 1 →
+        gaussianTradeOff √(∑ i : Fin n, μ i ^ 2) α ≤ tradeOff (Measure.pi P) (Measure.pi Q) α
+  | 0, _, _, P, Q, _, _, _, _, α, hα => by
+    have heq : Q = P := funext fun i => Fin.elim0 i
     rw [heq, tradeOff_self _ hα]
     simp [gaussianTradeOff_zero_left hα]
-  | n + 1, μ, α, hα => by
-    let e := MeasurableEquiv.piFinSuccAbove (fun _ : Fin (n + 1) => ℝ) 0
+  | n + 1, Y, _, P, Q, _, _, μ, hPQ, α, hα => by
+    let e := MeasurableEquiv.piFinSuccAbove Y 0
     rw [← tradeOff_map_equiv _ _ e hα.1]
-    change _ ≤ tradeOff ((Measure.pi fun _ : Fin (n + 1) => gaussianReal 0 1).map e)
-      ((Measure.pi fun i : Fin (n + 1) => gaussianReal (μ i) 1).map e) α
-    rw [(measurePreserving_piFinSuccAbove (fun _ : Fin (n + 1) => gaussianReal 0 1) 0).map_eq,
-      (measurePreserving_piFinSuccAbove (fun i : Fin (n + 1) => gaussianReal (μ i) 1) 0).map_eq]
-    have hhead : ∀ β ∈ Icc (0 : ℝ) 1,
-        gaussianTradeOff |μ 0| β ≤ tradeOff (gaussianReal 0 1) (gaussianReal (μ 0) 1) β := by
-      intro β hβ
-      simpa using (tradeOff_gaussianReal 0 (μ 0) one_ne_zero hβ).ge
-    have hprod := tradeOff_prod_gaussianTradeOff_ge
-      (gaussianReal 0 1) (gaussianReal (μ 0) 1)
-      (Measure.pi fun _ : Fin n => gaussianReal 0 1)
-      (Measure.pi fun i : Fin n => gaussianReal (μ i.succ) 1)
-      hhead (fun β hβ => tradeOff_pi_fin_gaussianReal_ge (fun i => μ i.succ) hβ) hα
-    have hsq : |μ 0| ^ 2 + √(∑ i : Fin n, μ i.succ ^ 2) ^ 2 = ∑ i : Fin (n + 1), μ i ^ 2 := by
-      rw [sq_abs, Real.sq_sqrt (Finset.sum_nonneg fun i _ => sq_nonneg _), Fin.sum_univ_succ]
+    change _ ≤ tradeOff ((Measure.pi P).map e) ((Measure.pi Q).map e) α
+    rw [(measurePreserving_piFinSuccAbove P 0).map_eq,
+      (measurePreserving_piFinSuccAbove Q 0).map_eq]
+    have htail : ∀ β ∈ Icc (0 : ℝ) 1,
+        gaussianTradeOff √(∑ i : Fin n, μ (Fin.succAbove 0 i) ^ 2) β ≤
+          tradeOff (Measure.pi fun i : Fin n => P (Fin.succAbove 0 i))
+            (Measure.pi fun i : Fin n => Q (Fin.succAbove 0 i)) β := fun β hβ =>
+      tradeOff_pi_fin_gaussianTradeOff_ge (fun i : Fin n => hPQ (Fin.succAbove 0 i)) hβ
+    have hprod := tradeOff_prod_gaussianTradeOff_ge (P 0) (Q 0)
+      (Measure.pi fun i : Fin n => P (Fin.succAbove 0 i))
+      (Measure.pi fun i : Fin n => Q (Fin.succAbove 0 i)) (hPQ 0) htail hα
+    have hsq : μ 0 ^ 2 + √(∑ i : Fin n, μ (Fin.succAbove 0 i) ^ 2) ^ 2 =
+        ∑ i : Fin (n + 1), μ i ^ 2 := by
+      simp only [Fin.succAbove_zero]
+      rw [Real.sq_sqrt (Finset.sum_nonneg fun i _ => sq_nonneg _), Fin.sum_univ_succ]
     rwa [hsq] at hprod
+
+/-- **Finite product lower bound for Gaussian trade-off functions**
+([DongRothSu2022, Corollary 3.3 & Appendix C, pp. 15, 47–51]): if `T(P i, Q i) ≥ G_{μ i}` for each
+coordinate `i` of a finite type `ι`, then `T(Measure.pi P, Measure.pi Q) ≥ G_{√(∑ i, (μ i)²)}`. -/
+theorem tradeOff_pi_gaussianTradeOff_ge {ι : Type*} [Fintype ι] {Y : ι → Type*}
+    [∀ i, MeasurableSpace (Y i)] {P Q : ∀ i, Measure (Y i)} [∀ i, IsProbabilityMeasure (P i)]
+    [∀ i, IsProbabilityMeasure (Q i)] {μ : ι → ℝ}
+    (hPQ : ∀ i, ∀ α ∈ Icc (0 : ℝ) 1, gaussianTradeOff (μ i) α ≤ tradeOff (P i) (Q i) α)
+    {α : ℝ} (hα : α ∈ Icc (0 : ℝ) 1) :
+    gaussianTradeOff √(∑ i : ι, μ i ^ 2) α ≤ tradeOff (Measure.pi P) (Measure.pi Q) α := by
+  let e := Fintype.equivFin ι
+  let me : ((i : ι) → Y i) ≃ᵐ ((j : Fin (Fintype.card ι)) → Y (e.symm j)) :=
+    (MeasurableEquiv.piCongrLeft Y e.symm).symm
+  rw [← tradeOff_map_equiv _ _ me hα.1]
+  change _ ≤ tradeOff ((Measure.pi P).map me) ((Measure.pi Q).map me) α
+  rw [(measurePreserving_piCongrLeft P e.symm).symm.map_eq,
+    (measurePreserving_piCongrLeft Q e.symm).symm.map_eq,
+    ← Fintype.sum_equiv e.symm _ _ fun _ => rfl]
+  exact tradeOff_pi_fin_gaussianTradeOff_ge (fun j => hPQ (e.symm j)) hα
 
 /-- **Finite-product Gaussian tensor-product identity**
 ([DongRothSu2022, Proposition D.1(5), p. 50]): for any finite index type `ι`,
@@ -999,18 +1009,11 @@ theorem tradeOff_pi_gaussianReal {ι : Type*} [Fintype ι] (μ : ι → ℝ) {α
       have hdpi := tradeOff_map_ge (Measure.pi fun _ : ι => gaussianReal 0 1)
         (Measure.pi fun i : ι => gaussianReal (μ i) 1) hg hα.1
       rwa [hmap0, hmapμ, tradeOff_gaussianReal_std hrpos.le hα] at hdpi
-  · let e := Fintype.equivFin ι
-    let me := MeasurableEquiv.piCongrLeft (fun _ => ℝ) e
-    rw [← tradeOff_map_equiv _ _ me hα.1]
-    change _ ≤ tradeOff ((Measure.pi fun _ : ι => gaussianReal 0 1).map me)
-      ((Measure.pi fun i : ι => gaussianReal (μ i) 1).map me) α
-    rw [(measurePreserving_piCongrLeft (fun _ : Fin (Fintype.card ι) => gaussianReal 0 1) e).map_eq]
-    have hμ : (Measure.pi fun i : ι => gaussianReal (μ i) 1).map me =
-        Measure.pi fun j : Fin (Fintype.card ι) => gaussianReal (μ (e.symm j)) 1 := by
-      simpa using (measurePreserving_piCongrLeft
-        (fun j : Fin (Fintype.card ι) => gaussianReal (μ (e.symm j)) 1) e).map_eq
-    rw [hμ, ← Fintype.sum_equiv e.symm _ _ fun _ => rfl]
-    exact tradeOff_pi_fin_gaussianReal_ge (fun j => μ (e.symm j)) hα
+  · have hge := tradeOff_pi_gaussianTradeOff_ge
+      (P := fun _ : ι => gaussianReal 0 1) (Q := fun i : ι => gaussianReal (μ i) 1)
+      (μ := fun i => |μ i|)
+      (fun i β hβ => by simpa using (tradeOff_gaussianReal 0 (μ i) one_ne_zero hβ).ge) hα
+    simpa only [sq_abs] using hge
 
 /-! ### Non-vacuous concrete witnesses -/
 
@@ -1038,5 +1041,20 @@ private example {α : ℝ} (hα : α ∈ Icc (0 : ℝ) 1) :
   congr 1
   have h : (3 : ℝ) ^ 2 + 4 ^ 2 = 5 ^ 2 := by norm_num
   rw [h, Real.sqrt_sq (by norm_num)]
+
+/-- Empty-product (`Fin 0`) boundary contract and `μ = 0` boundary check on `gaussianDelta`:
+`T(𝒩(0, I₀), 𝒩(μ, I₀))(α) = 1 - α`, and `gaussianDelta 0 1 < 0` (witnessing why `0 < μ` is
+required for `gaussianDelta_nonneg` and `one_add_tradeOffConj_gaussianTradeOff`). -/
+private example (μ : Fin 0 → ℝ) {α : ℝ} (hα : α ∈ Icc (0 : ℝ) 1) :
+    tradeOff (Measure.pi fun _ : Fin 0 => gaussianReal 0 1)
+      (Measure.pi fun i : Fin 0 => gaussianReal (μ i) 1) α = 1 - α ∧
+      gaussianDelta 0 1 < 0 := by
+  refine ⟨?_, ?_⟩
+  · rw [tradeOff_pi_gaussianReal μ hα]
+    simp [gaussianTradeOff_zero_left hα]
+  · simp only [gaussianDelta, div_zero, zero_div, add_zero, sub_zero,
+      cdf_gaussianReal_zero_zero one_ne_zero]
+    have hexp : (1 : ℝ) < Real.exp 1 := Real.one_lt_exp_iff.mpr zero_lt_one
+    linarith
 
 end Cslib.Probability

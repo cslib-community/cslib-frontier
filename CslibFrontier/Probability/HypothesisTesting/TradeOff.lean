@@ -91,16 +91,22 @@ private theorem integrable_of_bounds {μ : Measure Ω} [IsProbabilityMeasure μ]
       rw [Real.norm_of_nonneg (hφ0 ω)]
       exact hφ1 ω
 
-private theorem integral_nonneg_of_bounds {μ : Measure Ω} {φ : Ω → ℝ}
-    (hφ0 : ∀ ω, 0 ≤ φ ω) : 0 ≤ ∫ ω, φ ω ∂μ :=
-  integral_nonneg hφ0
-
 private theorem integral_le_one_of_bounds {μ : Measure Ω} [IsProbabilityMeasure μ] {φ : Ω → ℝ}
     (hφm : Measurable φ) (hφ0 : ∀ ω, 0 ≤ φ ω) (hφ1 : ∀ ω, φ ω ≤ 1) :
     ∫ ω, φ ω ∂μ ≤ 1 := by
   calc ∫ ω, φ ω ∂μ ≤ ∫ _ω, (1 : ℝ) ∂μ :=
         integral_mono (integrable_of_bounds hφm hφ0 hφ1) (integrable_const 1) hφ1
     _ = 1 := by simp
+
+private theorem tradeOff_eq_zero_of_neg (P Q : Measure Ω) {α : ℝ} (hα : ¬ 0 ≤ α) :
+    tradeOff P Q α = 0 := by
+  have hemp : {β : ℝ | ∃ φ : Ω → ℝ, Measurable φ ∧ (∀ ω, 0 ≤ φ ω) ∧ (∀ ω, φ ω ≤ 1) ∧
+      (∫ ω, φ ω ∂P) ≤ α ∧ β = 1 - ∫ ω, φ ω ∂Q} = ∅ := by
+    ext β
+    simp only [mem_ofPred_eq, mem_empty_iff_false, iff_false, not_exists, not_and]
+    intro φ _ hφ0 _ hP _
+    exact hα ((integral_nonneg hφ0).trans hP)
+  simp [tradeOff, hemp]
 
 private theorem tradeOffSet_bddBelow (P Q : Measure Ω) [IsProbabilityMeasure Q] (α : ℝ) :
     BddBelow {β : ℝ | ∃ φ : Ω → ℝ, Measurable φ ∧ (∀ ω, 0 ≤ φ ω) ∧ (∀ ω, φ ω ≤ 1) ∧
@@ -155,19 +161,17 @@ theorem tradeOff_nonneg (P Q : Measure Ω) [IsProbabilityMeasure Q] (α : ℝ) :
   by_cases hα : 0 ≤ α
   · exact (le_tradeOff_iff P Q hα).mpr fun φ hφm hφ0 hφ1 _ =>
       sub_nonneg.mpr (integral_le_one_of_bounds hφm hφ0 hφ1)
-  · have hemp : {β : ℝ | ∃ φ : Ω → ℝ, Measurable φ ∧ (∀ ω, 0 ≤ φ ω) ∧ (∀ ω, φ ω ≤ 1) ∧
-        (∫ ω, φ ω ∂P) ≤ α ∧ β = 1 - ∫ ω, φ ω ∂Q} = ∅ := by
-      ext β
-      simp only [mem_ofPred_eq, mem_empty_iff_false, iff_false, not_exists, not_and]
-      intro φ _ hφ0 _ hP _
-      exact hα ((integral_nonneg_of_bounds hφ0).trans hP)
-    simp [tradeOff, hemp]
+  · rw [tradeOff_eq_zero_of_neg P Q hα]
 
-/-- For `0 ≤ α`, `tradeOff P Q α ≤ 1` (witnessed by the never-reject test `φ = 0`). -/
-theorem tradeOff_le_one (P Q : Measure Ω) [IsProbabilityMeasure Q] {α : ℝ} (hα : 0 ≤ α) :
+/-- `tradeOff P Q α ≤ 1` for every `α : ℝ` (witnessed by `φ = 0` for `0 ≤ α`, and `sInf ∅ = 0`
+for `α < 0`). -/
+theorem tradeOff_le_one (P Q : Measure Ω) [IsProbabilityMeasure Q] (α : ℝ) :
     tradeOff P Q α ≤ 1 := by
-  simpa using tradeOff_le_of_test P Q (φ := fun _ => 0) measurable_const (fun _ => le_rfl)
-    (fun _ => zero_le_one) (by simpa using hα)
+  by_cases hα : 0 ≤ α
+  · simpa using tradeOff_le_of_test P Q (φ := fun _ => 0) measurable_const (fun _ => le_rfl)
+      (fun _ => zero_le_one) (by simpa using hα)
+  · rw [tradeOff_eq_zero_of_neg P Q hα]
+    exact zero_le_one
 
 /-- Blindly rejecting with probability `α ∈ [0, 1]` yields `tradeOff P Q α ≤ 1 - α`
 ([DongRothSu2022, Proposition 2.2, p. 6]). -/
@@ -262,12 +266,9 @@ theorem tradeOff_convexOn (P Q : Measure Ω) [IsProbabilityMeasure P] [IsProbabi
 
 /-- **Deterministic data processing**: applying a measurable map `g` cannot make distinguishing
 `P` and `Q` easier ([DongRothSu2022, Lemma 2.9, p. 10 & p. 35]). -/
-theorem tradeOff_map_ge (P Q : Measure Ω) [IsProbabilityMeasure P] [IsProbabilityMeasure Q]
+theorem tradeOff_map_ge (P Q : Measure Ω) [IsProbabilityMeasure Q]
     {g : Ω → Ω'} (hg : Measurable g) {α : ℝ} (hα : 0 ≤ α) :
     tradeOff P Q α ≤ tradeOff (P.map g) (Q.map g) α := by
-  have : IsProbabilityMeasure (P.map g) := ⟨by
-    rw [Measure.map_apply hg MeasurableSet.univ]
-    simp⟩
   have : IsProbabilityMeasure (Q.map g) := ⟨by
     rw [Measure.map_apply hg MeasurableSet.univ]
     simp⟩
@@ -277,12 +278,9 @@ theorem tradeOff_map_ge (P Q : Measure Ω) [IsProbabilityMeasure P] [IsProbabili
   exact tradeOff_le_of_test P Q (hφm.comp hg) (fun ω => hφ0 (g ω)) (fun ω => hφ1 (g ω)) hP
 
 /-- Measurable equivalences preserve `tradeOff` exactly. -/
-theorem tradeOff_map_equiv (P Q : Measure Ω) [IsProbabilityMeasure P] [IsProbabilityMeasure Q]
+theorem tradeOff_map_equiv (P Q : Measure Ω) [IsProbabilityMeasure Q]
     (e : Ω ≃ᵐ Ω') {α : ℝ} (hα : 0 ≤ α) :
     tradeOff (P.map e) (Q.map e) α = tradeOff P Q α := by
-  have : IsProbabilityMeasure (P.map e) := ⟨by
-    rw [Measure.map_apply e.measurable MeasurableSet.univ]
-    simp⟩
   have : IsProbabilityMeasure (Q.map e) := ⟨by
     rw [Measure.map_apply e.measurable MeasurableSet.univ]
     simp⟩
@@ -306,7 +304,7 @@ private theorem integral_bind_of_bounds (P : Measure Ω)
     {φ : Ω' → ℝ} (hφm : Measurable φ) (hφ0 : ∀ y, 0 ≤ φ y) (hφ1 : ∀ y, φ y ≤ 1) :
     ∫ y, φ y ∂(P.bind K) = ∫ ω, (∫ y, φ y ∂(K ω)) ∂P := by
   have hψm := measurable_integral_bind hK hφm hφ0
-  have hψ0 : ∀ ω, 0 ≤ ∫ y, φ y ∂(K ω) := fun ω => integral_nonneg_of_bounds hφ0
+  have hψ0 : ∀ ω, 0 ≤ ∫ y, φ y ∂(K ω) := fun ω => integral_nonneg hφ0
   have hψ_ae : ∀ᵐ ω ∂P, ENNReal.ofReal (∫ y, φ y ∂(K ω)) =
       ∫⁻ y, ENNReal.ofReal (φ y) ∂(K ω) :=
     Filter.Eventually.of_forall fun ω =>
@@ -321,13 +319,10 @@ private theorem integral_bind_of_bounds (P : Measure Ω)
 /-- **Data processing inequality for Markov kernels** ([DongRothSu2022, Lemma 2.9, p. 10 & p. 35]):
 post-processing `P` and `Q` through a measurable probability kernel `K` cannot decrease their
 trade-off function. -/
-theorem tradeOff_bind_ge (P Q : Measure Ω) [IsProbabilityMeasure P] [IsProbabilityMeasure Q]
+theorem tradeOff_bind_ge (P Q : Measure Ω) [IsProbabilityMeasure Q]
     {K : Ω → Measure Ω'} (hK : Measurable K) [∀ ω, IsProbabilityMeasure (K ω)]
     {α : ℝ} (hα : 0 ≤ α) :
     tradeOff P Q α ≤ tradeOff (P.bind K) (Q.bind K) α := by
-  have : IsProbabilityMeasure (P.bind K) := ⟨by
-    rw [Measure.bind_apply MeasurableSet.univ hK.aemeasurable]
-    simp⟩
   have : IsProbabilityMeasure (Q.bind K) := ⟨by
     rw [Measure.bind_apply MeasurableSet.univ hK.aemeasurable]
     simp⟩
@@ -336,12 +331,12 @@ theorem tradeOff_bind_ge (P Q : Measure Ω) [IsProbabilityMeasure P] [IsProbabil
   rw [integral_bind_of_bounds P hK hφm hφ0 hφ1] at hP
   rw [integral_bind_of_bounds Q hK hφm hφ0 hφ1]
   exact tradeOff_le_of_test P Q (measurable_integral_bind hK hφm hφ0)
-    (fun _ => integral_nonneg_of_bounds hφ0) (fun _ => integral_le_one_of_bounds hφm hφ0 hφ1) hP
+    (fun _ => integral_nonneg hφ0) (fun _ => integral_le_one_of_bounds hφm hφ0 hφ1) hP
 
 /-- Tensoring both distributions with the same independent probability measure `R` leaves the
 trade-off function unchanged ([DongRothSu2022, Proposition D.1(3), p. 50]). -/
-theorem tradeOff_prod_self_right (P Q : Measure Ω) [IsProbabilityMeasure P]
-    [IsProbabilityMeasure Q] (R : Measure Ω') [IsProbabilityMeasure R]
+theorem tradeOff_prod_self_right (P Q : Measure Ω) [IsProbabilityMeasure Q]
+    (R : Measure Ω') [IsProbabilityMeasure R]
     {α : ℝ} (hα : 0 ≤ α) :
     tradeOff (P.prod R) (Q.prod R) α = tradeOff P Q α := by
   refine le_antisymm ?_ ?_
@@ -356,8 +351,8 @@ theorem tradeOff_prod_self_right (P Q : Measure Ω) [IsProbabilityMeasure P]
         exact lintegral_dirac' _ (measurable_measure_prodMk_left hs)
       rw [heq]
       exact measurable_measure_prodMk_left hs
-    have hbind : ∀ μ : Measure Ω, [IsProbabilityMeasure μ] → μ.bind K = μ.prod R := by
-      intro μ _
+    have hbind : ∀ μ : Measure Ω, μ.bind K = μ.prod R := by
+      intro μ
       ext s hs
       rw [Measure.bind_apply hs hK.aemeasurable, Measure.prod_apply hs]
       refine lintegral_congr fun ω => ?_
@@ -400,7 +395,7 @@ theorem tradeOff_eq_of_neymanPearson {ν : Measure Ω} {P Q : Measure Ω}
     rw [hμ, integral_withDensity_eq_integral_toReal_smul hdm.ennreal_ofReal
       (Filter.Eventually.of_forall fun _ => ENNReal.ofReal_lt_top), heq]
   refine le_antisymm (tradeOff_le_of_test P Q hψm hψ0 hψ1 le_rfl) ?_
-  rw [le_tradeOff_iff P Q (integral_nonneg_of_bounds hψ0)]
+  rw [le_tradeOff_iff P Q (integral_nonneg hψ0)]
   intro φ hφm hφ0 hφ1 hφP
   obtain ⟨hφp, hφPeq⟩ := hint P p hpm hp0 hP φ hφm hφ0 hφ1
   obtain ⟨hψp, hψPeq⟩ := hint P p hpm hp0 hP ψ hψm hψ0 hψ1
@@ -546,7 +541,9 @@ theorem tradeOffInv_le_tradeOff_swap {Ω : Type*} [MeasurableSpace Ω]
   rw [le_tradeOff_iff P Q hα.1]
   intro φ hφm hφ0 hφ1 hP
   have hQ0 : 0 ≤ 1 - ∫ ω, φ ω ∂Q := sub_nonneg.mpr (integral_le_one_of_bounds hφm hφ0 hφ1)
-  have hQ1 : 1 - ∫ ω, φ ω ∂Q ≤ 1 := by linarith [integral_nonneg_of_bounds (μ := Q) hφ0]
+  have hQ1 : 1 - ∫ ω, φ ω ∂Q ≤ 1 := by
+    have hQ0 : 0 ≤ ∫ ω, φ ω ∂Q := integral_nonneg hφ0
+    linarith
   rw [tradeOffInv_le_iff hf hα ⟨hQ0, hQ1⟩]
   have hψm : Measurable fun ω => 1 - φ ω := measurable_const.sub hφm
   have hψ0 : ∀ ω, 0 ≤ 1 - φ ω := fun ω => sub_nonneg.mpr (hφ1 ω)
@@ -665,8 +662,8 @@ private theorem integral_le_exp_mul_add_of_measureReal_le {P Q : Measure Ω}
             lintegral_const_mul' _ _ ENNReal.ofReal_ne_top, setLIntegral_const]
           simp [Real.volume_Ioc]
   rw [← ENNReal.ofReal_le_ofReal_iff
-    (add_nonneg (mul_nonneg (Real.exp_pos ε).le (integral_nonneg_of_bounds hφ0)) hδ),
-    ENNReal.ofReal_add (mul_nonneg (Real.exp_pos ε).le (integral_nonneg_of_bounds hφ0)) hδ,
+    (add_nonneg (mul_nonneg (Real.exp_pos ε).le (integral_nonneg hφ0)) hδ),
+    ENNReal.ofReal_add (mul_nonneg (Real.exp_pos ε).le (integral_nonneg hφ0)) hδ,
     ENNReal.ofReal_mul (Real.exp_pos ε).le,
     ofReal_integral_eq_lintegral_ofReal (integrable_of_bounds hφm hφ0 hφ1)
       (Filter.Eventually.of_forall hφ0),
@@ -917,7 +914,7 @@ theorem tradeOff_ge_comp_of_ge {Ω : Type*} [MeasurableSpace Ω]
     tradeOffComp g f α ≤ tradeOff P R α := by
   rw [le_tradeOff_iff P R hα.1]
   intro φ hφm hφ0 hφ1 hP
-  have hQ0 : 0 ≤ ∫ ω, φ ω ∂Q := integral_nonneg_of_bounds hφ0
+  have hQ0 : 0 ≤ ∫ ω, φ ω ∂Q := integral_nonneg hφ0
   have hQ1 : ∫ ω, φ ω ∂Q ≤ 1 := integral_le_one_of_bounds hφm hφ0 hφ1
   have hf_le : f α ≤ 1 - ∫ ω, φ ω ∂Q := (hf α hα).trans (tradeOff_le_of_test P Q hφm hφ0 hφ1 hP)
   have hf_nonneg : 0 ≤ 1 - f α := by linarith [hQ0]

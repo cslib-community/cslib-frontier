@@ -11,7 +11,6 @@ public import CslibFrontier.Privacy.DifferentialPrivacy.Basic
 public import CslibFrontier.Privacy.DifferentialPrivacy.Sensitivity
 public import CslibFrontier.Probability.HypothesisTesting.GaussianTradeOff
 import CslibFrontier.Foundations.Probability.Gaussian.CDF
-import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Privacy.DifferentialPrivacy.Hamming
 
 /-!
@@ -298,12 +297,19 @@ theorem gaussianDP_gaussianMechanism {Adj : D → D → Prop} {q : D → ℝ} {�
   exact gaussianTradeOff_anti_left (div_le_div_of_nonneg_right (hq hxy) hσ.le) α
 
 /-- **Gaussian mechanism calibrated to `μ`-GDP** ([DongRothSu2022, Theorem 2.7, p. 9]): with noise
-scale `σ = Δ / μ` (`0 < Δ`, `0 < μ`), `q(x) + 𝒩(0, (Δ / μ)²)` is `μ`-GDP. -/
+scale `σ = Δ / μ` (`0 < μ`), `q(x) + 𝒩(0, (Δ / μ)²)` is `μ`-GDP. -/
 theorem gaussianDP_gaussianMechanism_of_mu {Adj : D → D → Prop} {q : D → ℝ} {Δ μ : ℝ}
-    (hq : Sensitivity Adj q Δ) (hΔ : 0 < Δ) (hμ : 0 < μ) :
+    (hq : Sensitivity Adj q Δ) (hμ : 0 < μ) :
     GaussianDP Adj (gaussianMechanism q (Δ / μ)) μ := by
-  have h := gaussianDP_gaussianMechanism hq (div_pos hΔ hμ)
-  rwa [div_div_cancel₀ hΔ.ne'] at h
+  rcases lt_trichotomy Δ 0 with hΔ | rfl | hΔ
+  · intro x y hxy
+    exact absurd (hq hxy) (not_le_of_gt (hΔ.trans_le (abs_nonneg _)))
+  · intro x y hxy α hα
+    have hqeq : q x = q y := sub_eq_zero.mp (abs_nonpos_iff.mp (hq hxy))
+    rw [gaussianMechanism, gaussianMechanism, hqeq, tradeOff_self _ hα]
+    exact gaussianTradeOff_le_one_sub hμ.le hα
+  · have h := gaussianDP_gaussianMechanism hq (div_pos hΔ hμ)
+    rwa [div_div_cancel₀ hΔ.ne'] at h
 
 /-- **Pointwise tightness of the Gaussian mechanism** ([DongRothSu2022, eq. (7), p. 9]): any pair
 `x, y` attaining `|q x - q y| = Δ` satisfies `T(M x, M y)(α) = G_{Δ / σ}(α)` on `[0, 1]`. -/
@@ -474,13 +480,13 @@ instance isProbabilityMeasure_adaptiveCompose {Y : ℕ → Type*} [∀ k, Measur
     infer_instance
 
 /-- **`n`-step adaptive composition of `μ_k`-GDP mechanisms**
-([DongRothSu2022, Corollary 3.3, p. 15]): if step `k` is `μ k`-GDP for every prior transcript, then
-the `n`-fold adaptive composition is `√(∑ k ∈ Finset.range n, (μ k)²)`-GDP. -/
+([DongRothSu2022, Corollary 3.3, p. 15]): if every round `k < n` is `μ k`-GDP for every prior
+transcript, then the `n`-fold adaptive composition is `√(∑ k ∈ Finset.range n, (μ k)²)`-GDP. -/
 theorem GaussianDP.adaptiveCompose {Y : ℕ → Type*} [∀ k, MeasurableSpace (Y k)]
     {Adj : D → D → Prop}
     {K : (k : ℕ) → D → Kernel (AdaptiveTranscript Y k) (Y k)} [∀ k x, IsMarkovKernel (K k x)]
-    {μ : ℕ → ℝ} (h : ∀ k, ∀ t : AdaptiveTranscript Y k, GaussianDP Adj (fun x => K k x t) (μ k))
-    (n : ℕ) :
+    {μ : ℕ → ℝ} (n : ℕ)
+    (h : ∀ k < n, ∀ t : AdaptiveTranscript Y k, GaussianDP Adj (fun x => K k x t) (μ k)) :
     GaussianDP Adj (Cslib.Privacy.adaptiveCompose K n) √(∑ k ∈ Finset.range n, μ k ^ 2) := by
   induction n with
   | zero =>
@@ -490,47 +496,12 @@ theorem GaussianDP.adaptiveCompose {Y : ℕ → Type*} [∀ k, MeasurableSpace (
     rw [Finset.range_zero, Finset.sum_empty, Real.sqrt_zero, gaussianTradeOff_zero_left hα,
       tradeOff_self _ hα]
   | succ n ih =>
-    have hcomp := GaussianDP.compProd ih (h n)
+    have hcomp := GaussianDP.compProd (ih fun k hk => h k (Nat.lt_succ_of_lt hk))
+      (h n (Nat.lt_succ_self n))
     have hsq : √(∑ k ∈ Finset.range n, μ k ^ 2) ^ 2 + μ n ^ 2 =
         ∑ k ∈ Finset.range (n + 1), μ k ^ 2 := by
       rw [Real.sq_sqrt (Finset.sum_nonneg fun k _ => sq_nonneg _), Finset.sum_range_succ]
     rwa [hsq] at hcomp
-
-private theorem gaussianDP_pi_fin {Adj : D → D → Prop} :
-    ∀ {n : ℕ} {Y : Fin n → Type*} [∀ i, MeasurableSpace (Y i)]
-      {M : (i : Fin n) → D → Measure (Y i)} [∀ i x, IsProbabilityMeasure (M i x)]
-      {μ : Fin n → ℝ},
-      (∀ i, GaussianDP Adj (M i) (μ i)) →
-      GaussianDP Adj (fun x => Measure.pi fun i => M i x) √(∑ i : Fin n, μ i ^ 2)
-  | 0, _, _, M, _, μ, _ => by
-    intro x y _ α hα
-    dsimp only
-    have heq : (Measure.pi fun i : Fin 0 => M i y) = Measure.pi fun i : Fin 0 => M i x := by
-      congr 1
-      funext i
-      exact Fin.elim0 i
-    rw [heq, tradeOff_self _ hα]
-    simp [gaussianTradeOff_zero_left hα]
-  | n + 1, Y, _, M, _, μ, hM => by
-    intro x y hxy α hα
-    let e := MeasurableEquiv.piFinSuccAbove Y 0
-    have hx := (measurePreserving_piFinSuccAbove (fun i => M i x) 0).map_eq
-    have hy := (measurePreserving_piFinSuccAbove (fun i => M i y) 0).map_eq
-    rw [← tradeOff_map_equiv _ _ e hα.1]
-    change _ ≤ tradeOff ((Measure.pi fun i => M i x).map e)
-      ((Measure.pi fun i => M i y).map e) α
-    dsimp only [e]
-    rw [hx, hy]
-    have htail := gaussianDP_pi_fin (fun i : Fin n => hM (Fin.succAbove 0 i)) hxy
-    have hprod := tradeOff_prod_gaussianTradeOff_ge (M 0 x) (M 0 y)
-      (Measure.pi fun i : Fin n => M (Fin.succAbove 0 i) x)
-      (Measure.pi fun i : Fin n => M (Fin.succAbove 0 i) y)
-      (hM 0 hxy) htail hα
-    have hsq : μ 0 ^ 2 + √(∑ i : Fin n, μ (Fin.succAbove 0 i) ^ 2) ^ 2 =
-        ∑ i : Fin (n + 1), μ i ^ 2 := by
-      simp only [Fin.succAbove_zero]
-      rw [Real.sq_sqrt (Finset.sum_nonneg fun i _ => sq_nonneg _), Fin.sum_univ_succ]
-    rwa [hsq] at hprod
 
 /-- **Finite non-adaptive product composition of `μ_i`-GDP mechanisms**
 ([DongRothSu2022, Corollary 3.3, p. 15]): independent mechanisms `M i` satisfying `μ i`-GDP
@@ -538,24 +509,8 @@ jointly satisfy `√(∑ i, (μ i)²)`-GDP. -/
 theorem GaussianDP.pi {ι : Type*} [Fintype ι] {Y : ι → Type*} [∀ i, MeasurableSpace (Y i)]
     {Adj : D → D → Prop} {M : (i : ι) → D → Measure (Y i)} [∀ i x, IsProbabilityMeasure (M i x)]
     {μ : ι → ℝ} (hM : ∀ i, GaussianDP Adj (M i) (μ i)) :
-    GaussianDP Adj (fun x => Measure.pi fun i => M i x) √(∑ i : ι, μ i ^ 2) := by
-  let e := Fintype.equivFin ι
-  let me : ((i : ι) → Y i) ≃ᵐ ((j : Fin (Fintype.card ι)) → Y (e.symm j)) :=
-    (MeasurableEquiv.piCongrLeft Y e.symm).symm
-  intro x y hxy α hα
-  have hmap : ∀ d : D, (Measure.pi fun i : ι => M i d).map me =
-      Measure.pi fun j : Fin (Fintype.card ι) => M (e.symm j) d := by
-    intro d
-    have hmp := (measurePreserving_piCongrLeft (fun i => M i d) e.symm).symm
-    exact hmp.map_eq
-  rw [← tradeOff_map_equiv _ _ me hα.1]
-  change _ ≤ tradeOff ((Measure.pi fun i => M i x).map me)
-    ((Measure.pi fun i => M i y).map me) α
-  rw [hmap x, hmap y]
-  have hsum : ∑ i : ι, μ i ^ 2 = ∑ j : Fin (Fintype.card ι), μ (e.symm j) ^ 2 :=
-    (Fintype.sum_equiv e.symm _ _ fun _ => rfl).symm
-  rw [hsum]
-  exact gaussianDP_pi_fin (fun j => hM (e.symm j)) hxy α hα
+    GaussianDP Adj (fun x => Measure.pi fun i => M i x) √(∑ i : ι, μ i ^ 2) :=
+  fun _ _ hxy _ hα => tradeOff_pi_gaussianTradeOff_ge (fun i => hM i hxy) hα
 
 end Composition
 
@@ -641,5 +596,91 @@ private example :
       cdf (gaussianReal 0 1) (gaussianQuantile (1 - 1 / 2) - 1 / 2) :=
     strictMono_cdf_gaussianReal 0 one_ne_zero (by linarith)
   linarith
+
+/-- Genuinely adaptive 2-round composition witness on `Fin 2 → Bool` (`HammingAdjacent`):
+round 0 releases `q₀(x) + 𝒩(0, (1/3)²)` (`3`-GDP), and round 1 adaptively flips the query sign
+based on whether round 0's output is positive before adding `𝒩(0, (1/4)²)` (`4`-GDP); the 2-round
+`adaptiveCompose` transcript is `5`-GDP (`√(3² + 4²) = 5`), while rounds `k ≥ 2` are unguarded. -/
+private example :
+    let q : (Fin 2 → Bool) → ℝ := fun x => ∑ i : Fin 2, if x i then 1 else 0
+    let K : (k : ℕ) → (Fin 2 → Bool) → Kernel (AdaptiveTranscript (fun _ => ℝ) k) ℝ :=
+      fun k x => match k with
+        | 0 => Kernel.const _ (gaussianMechanism q (1 / 3) x)
+        | 1 => Kernel.piecewise
+            (measurableSet_lt (measurable_const (a := (0 : ℝ))) measurable_snd)
+            (Kernel.const _ (gaussianMechanism q (1 / 4) x))
+            (Kernel.const _ (gaussianMechanism (fun d => -q d) (1 / 4) x))
+        | _ + 2 => Kernel.const _ (Measure.dirac (q x))
+    GaussianDP (HammingAdjacent (ι := Fin 2) (X := Bool)) (adaptiveCompose K 2) 5 := by
+  intro q K
+  have hsens : Sensitivity (HammingAdjacent (ι := Fin 2) (X := Bool)) q 1 := by
+    intro x y hxy
+    by_cases heq : x = y
+    · subst heq
+      simp
+    · obtain ⟨i, hi⟩ := Function.ne_iff.mp heq
+      have hsub : q x - q y = (if x i then (1 : ℝ) else 0) - (if y i then 1 else 0) := by
+        simp only [q, ← Finset.sum_sub_distrib]
+        rw [Finset.sum_eq_single i]
+        · intro j _ hji
+          rw [hxy.eq_of_ne hi hji, sub_self]
+        · intro hmem
+          exact absurd (Finset.mem_univ i) hmem
+      rw [hsub]
+      cases hx : x i <;> cases hy : y i <;> simp [hx, hy] at hi ⊢
+  have hsens_neg : Sensitivity (HammingAdjacent (ι := Fin 2) (X := Bool)) (fun d => -q d) 1 := by
+    intro x y hxy
+    have : |-q x - -q y| = |q x - q y| := by
+      rw [show -q x - -q y = -(q x - q y) by ring, abs_neg]
+    rw [this]
+    exact hsens hxy
+  have : ∀ k x, IsMarkovKernel (K k x) := fun k x => by
+    match k with
+    | 0 => exact inferInstanceAs (IsMarkovKernel (Kernel.const _ _))
+    | 1 => exact inferInstanceAs (IsMarkovKernel (Kernel.piecewise _ _ _))
+    | _ + 2 => exact inferInstanceAs (IsMarkovKernel (Kernel.const _ _))
+  let μ : ℕ → ℝ := fun k => if k = 0 then 3 else 4
+  have hrounds : ∀ k < 2, ∀ t : AdaptiveTranscript (fun _ => ℝ) k,
+      GaussianDP (HammingAdjacent (ι := Fin 2) (X := Bool)) (fun x => K k x t) (μ k) := by
+    intro k hk t
+    match k with
+    | 0 =>
+      simpa only [K, μ, Kernel.const_apply, ↓reduceIte, one_div_div, div_one] using
+        gaussianDP_gaussianMechanism hsens (by norm_num : (0 : ℝ) < 1 / 3)
+    | 1 =>
+      change GaussianDP _ (fun x => if (0 : ℝ) < t.2 then gaussianMechanism q (1 / 4) x
+        else gaussianMechanism (fun d => -q d) (1 / 4) x) 4
+      split_ifs
+      · simpa only [one_div_div, div_one] using
+          gaussianDP_gaussianMechanism hsens (by norm_num : (0 : ℝ) < 1 / 4)
+      · simpa only [one_div_div, div_one] using
+          gaussianDP_gaussianMechanism hsens_neg (by norm_num : (0 : ℝ) < 1 / 4)
+    | _ + 2 => omega
+  have hcomp := GaussianDP.adaptiveCompose (K := K) (μ := μ) 2 hrounds
+  have h5 : √(∑ k ∈ Finset.range 2, μ k ^ 2) = 5 := by
+    simp only [Finset.sum_range_succ, Finset.range_zero, Finset.sum_empty, zero_add, μ,
+      ↓reduceIte, one_ne_zero]
+    rw [show (3 : ℝ) ^ 2 + 4 ^ 2 = 5 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
+  rwa [h5] at hcomp
+
+/-- `μ = 0` boundary witness (`gaussianDP_zero_iff`): a constant mechanism is `0`-GDP, whereas a
+non-constant query with Gaussian noise is strictly not `0`-GDP. -/
+private example :
+    let q : (Fin 2 → Bool) → ℝ := fun x => ∑ i : Fin 2, if x i then 1 else 0
+    GaussianDP (HammingAdjacent (ι := Fin 2) (X := Bool))
+        (fun _ => gaussianReal (0 : ℝ) 1) 0 ∧
+      ¬ GaussianDP (HammingAdjacent (ι := Fin 2) (X := Bool)) (gaussianMechanism q 1) 0 := by
+  intro q
+  refine ⟨gaussianDP_zero_iff.mpr fun _ _ _ => rfl, fun h0 => ?_⟩
+  have hadj : HammingAdjacent (ι := Fin 2) (X := Bool) ![false, false] ![true, false] := by
+    rw [hammingAdjacent_iff_hammingDist_le_one]
+    decide
+  have hmeq : gaussianReal (q ![false, false]) 1 = gaussianReal (q ![true, false]) 1 := by
+    simpa [gaussianMechanism] using gaussianDP_zero_iff.mp h0 hadj
+  have hmean := congrArg (fun ν : Measure ℝ => ∫ x, x ∂ν) hmeq
+  rw [integral_id_gaussianReal, integral_id_gaussianReal] at hmean
+  simp only [q, Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one, Bool.false_eq_true,
+    ↓reduceIte, add_zero] at hmean
+  norm_num at hmean
 
 end Cslib.Privacy
