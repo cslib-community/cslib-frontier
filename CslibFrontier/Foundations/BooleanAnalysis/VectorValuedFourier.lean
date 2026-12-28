@@ -76,9 +76,9 @@ real vector spaces, general normed spaces, and inner-product spaces:
   `Cslib.BitString.coordLaplacianV`, `Cslib.BitString.laplacianV`: coordinate operators on
   `(ι → Bool) → V`.
 * `Cslib.BitString.noiseOpV`: noise operator `T_ρ` on `(ι → Bool) → V`.
-* `Cslib.BitString.influenceV`, `Cslib.BitString.totalInfluenceV`,
-  `Cslib.BitString.noiseStabilityV`: influences and noise stability for inner-product-valued
-  functions.
+* `Cslib.BitString.influenceV`, `Cslib.BitString.totalInfluenceV`: coordinate and total influences
+  for seminormed-space-valued functions.
+* `Cslib.BitString.noiseStabilityV`: noise stability for inner-product-valued functions.
 
 ## Main results
 
@@ -465,21 +465,32 @@ theorem exists_expect_norm_sq_ne_sum_norm_fourierCoeffV_sq :
   rw [hlhs, hrhs]
   norm_num
 
+/-- Vector-valued coordinate influence `Inf_i[f] = 𝔼_x ‖D_i f(x)‖_V²` in any seminormed real
+vector space [O'Donnell, Exercise 2.58][ODonnell2014]. -/
+@[expose] noncomputable def influenceV (i : ι) (f : (ι → Bool) → V) : ℝ :=
+  𝔼 x : ι → Bool, ‖derivativeV i f x‖ ^ 2
+
+/-- Vector-valued total influence `I[f] = ∑_i Inf_i[f]` in any seminormed real vector space
+[O'Donnell, Exercise 2.58][ODonnell2014]. -/
+@[expose] noncomputable def totalInfluenceV (f : (ι → Bool) → V) : ℝ :=
+  ∑ i : ι, influenceV i f
+
+/-- When `V = ℝ`, `influenceV` agrees with `influence`. -/
+theorem influenceV_eq_influence (i : ι) (f : (ι → Bool) → ℝ) :
+    influenceV i f = influence i f := by
+  simp [influenceV, influence, derivativeV_eq_derivative, Real.norm_eq_abs, sq_abs]
+
+/-- When `V = ℝ`, `totalInfluenceV` agrees with `totalInfluence`. -/
+theorem totalInfluenceV_eq_totalInfluence (f : (ι → Bool) → ℝ) :
+    totalInfluenceV f = totalInfluence f := by
+  simp [totalInfluenceV, totalInfluence, influenceV_eq_influence]
+
 end NormedSpace
 
 section InnerProductSpace
 
 variable {ι V : Type*} [Fintype ι] [DecidableEq ι] [SeminormedAddCommGroup V]
   [InnerProductSpace ℝ V]
-
-/-- Vector-valued coordinate influence `Inf_i[f] = 𝔼_x ‖D_i f(x)‖_V²`
-[O'Donnell, Exercise 2.58][ODonnell2014]. -/
-@[expose] noncomputable def influenceV (i : ι) (f : (ι → Bool) → V) : ℝ :=
-  𝔼 x : ι → Bool, ‖derivativeV i f x‖ ^ 2
-
-/-- Vector-valued total influence `I[f] = ∑_i Inf_i[f]` [O'Donnell, Exercise 2.58][ODonnell2014]. -/
-@[expose] noncomputable def totalInfluenceV (f : (ι → Bool) → V) : ℝ :=
-  ∑ i : ι, influenceV i f
 
 /-- Vector-valued noise stability `Stab_ρ[f] = 𝔼_x ⟨f(x), T_ρ f(x)⟩_V`
 [O'Donnell, Exercise 2.58][ODonnell2014]. -/
@@ -577,16 +588,6 @@ theorem noiseStabilityV_eq_sum (ρ : ℝ) (f : (ι → Bool) → V) :
   rw [noiseStabilityV, expect_inner_eq_sum_inner_fourierCoeffV]
   refine sum_congr rfl fun S _ => ?_
   rw [fourierCoeffV_noiseOpV, real_inner_smul_right, real_inner_self_eq_norm_sq]
-
-/-- When `V = ℝ`, `influenceV` agrees with `influence`. -/
-theorem influenceV_eq_influence (i : ι) (f : (ι → Bool) → ℝ) :
-    influenceV i f = influence i f := by
-  simp [influenceV, influence, derivativeV_eq_derivative, Real.norm_eq_abs, sq_abs]
-
-/-- When `V = ℝ`, `totalInfluenceV` agrees with `totalInfluence`. -/
-theorem totalInfluenceV_eq_totalInfluence (f : (ι → Bool) → ℝ) :
-    totalInfluenceV f = totalInfluence f := by
-  simp [totalInfluenceV, totalInfluence, influenceV_eq_influence]
 
 /-- When `V = ℝ`, `noiseStabilityV` agrees with `noiseStability`. -/
 theorem noiseStabilityV_eq_noiseStability (ρ : ℝ) (f : (ι → Bool) → ℝ) :
