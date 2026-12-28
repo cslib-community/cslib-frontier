@@ -11,6 +11,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFro
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MaliciousGMWWordOfHCom2ExecCut
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Tactic.RealizePPT
+import Mathlib.Data.Set.Finite.List
 
 /-!
 # Tests for computational UC execution hardening and profile cuts
@@ -47,12 +48,15 @@ Strict private `module` client (0 public declarations) exercising:
    and exact/call-free bounds across all four static corruption sets `∅`, `{0}`, `{1}`, `{0, 1}`.
 6. **Execution-capped two-party authenticated GMW over bit OT alone
    (`AuthGMW2WordOfBitOTExecCut`):** positive non-vacuity across all four static corruption sets
-   `C ∈ {∅, {0}, {1}, {0, 1}}` at both `cap κ = κ + 2` and `cap = fun _ => 0` with an interactive
-   poly-cost environment, unconstrained super-polynomial `cap κ = 2 ^ (2 ^ κ)` checks for the
-   re-exported cap-independent ideal bounds, minimal-hypothesis real-side `ExecCap` / `IsPPT` checks
-   without `SteadyAdversaryAdmissible`, closed `IsPPT encBool` laws, and negative echo-doubling
-   separation reusing `doublingAdv` and `feedbackEnv` (`¬ AdversaryCap`, `¬ ExecCap`, and
-   `¬ Nonempty (Witness ...)` into `authGMWExecCutTarget` vs. uncapped `authGMW2Target`).
+   `C ∈ {∅, {0}, {1}, {0, 1}}` at `cap κ = κ + 2` with an interactive poly-cost environment,
+   polymorphic control-port `EmulatesOn` at both `cap κ = κ + 2` and `cap = fun _ => 0` (plus
+   explicit `C = {1}` closure at `cap = fun _ => 0`), unconstrained super-polynomial
+   `cap κ = 2 ^ (2 ^ κ)` checks for the re-exported cap-independent ideal bounds, minimal-hypothesis
+   real-side `ExecCap` and ideal/real closed `IsPPT encBool` checks without
+   `SteadyAdversaryAdmissible` (both parametric and on a concrete reply-stashing non-steady
+   adversary `stashAdv`), and negative echo-doubling separation reusing `doublingAdv` and
+   `feedbackEnv` (`¬ AdversaryCap`, `¬ ExecCap`, and `¬ Nonempty (Witness ...)` into
+   `authGMWExecCutTarget` vs. uncapped `authGMW2Target`).
 -/
 
 set_option linter.privateModule false
@@ -1448,18 +1452,23 @@ section AuthGMW2WordOfBitOTExecCut
 open Cslib.Crypto
 
 /-- Interactive environment for two-party `fAuthGMWWord 2` over bit OT that commits its auxiliary
-input bit on wire `0`, forwards a wire-start activation through the adversary, and polls opening
+input bit on wire `0`, sends a fixed control query `q` through the adversary, and polls opening
 wire `0`, returning `o.isSome || z.headD false`. -/
-private def bitOTAGMWExecCutEnv :
-    Environment 2 (AuthGMWInput 2) AuthGMWOutput
-      (RoutedNetQ 2 (AuthGMWInput 2) AuthGMW2OfBitOTNetQ)
-      (RoutedNetR AuthGMWOutput AuthGMW2OfBitOTNetR) := fun _ z => do
+private def bitOTAGMWExecCutEnvOn {Q R : Type} (q : Q) :
+    Environment 2 (AuthGMWInput 2) AuthGMWOutput Q R := fun _ z => do
   let _ ← ProbOracleComp.query (spec := execSpec 2 _ _ _ _)
     (.inl ((0 : Fin 2), .commitInput 0 0 (z.headD false)))
-  let _ ← ProbOracleComp.query (spec := execSpec 2 _ _ _ _)
-    (.inr (.inr (.inl (.startWire 0 0 (.input 0)))))
+  let _ ← ProbOracleComp.query (spec := execSpec 2 _ _ _ _) (.inr q)
   let o ← ProbOracleComp.query (spec := execSpec 2 _ _ _ _) (.inl ((0 : Fin 2), .queryOpen 0))
   pure (o.isSome || z.headD false)
+
+/-- `bitOTAGMWExecCutEnvOn` instantiated at a wire-start activation on
+`authGMW2OfBitOTRealNetPort`. -/
+private abbrev bitOTAGMWExecCutEnv :
+    Environment 2 (AuthGMWInput 2) AuthGMWOutput
+      (RoutedNetQ 2 (AuthGMWInput 2) AuthGMW2OfBitOTNetQ)
+      (RoutedNetR AuthGMWOutput AuthGMW2OfBitOTNetR) :=
+  bitOTAGMWExecCutEnvOn (.inr (.inl (.startWire 0 0 (.input 0))))
 
 private theorem computable_authGMW2Commit_query {α : Type} {enc : α ↪ List Bool} {b : α → Bool}
     (hb : ComputableInPolyTime b enc encBool) :
@@ -1470,10 +1479,9 @@ private theorem computable_authGMW2Commit_query {α : Type} {enc : α ↪ List B
     (.const ((authGMWPartyPort 2).query ((0 : Fin 2), .commitInput 0 0 false))) using 2 with a
   cases b a <;> rfl
 
-private theorem bitOTAGMWExecCutEnv_isPPT :
-    bitOTAGMWExecCutEnv.IsPPT (authGMWPartyPort 2) authGMW2OfBitOTRealNetPort := by
-  let port := authGMW2OfBitOTRealNetPort
-  let iE := WordInterface.exec (authGMWPartyPort 2) port
+private theorem bitOTAGMWExecCutEnvOn_isPPT {Q R : Type} (control : WordPort Q R) (q : Q) :
+    (bitOTAGMWExecCutEnvOn (R := R) q).IsPPT (authGMWPartyPort 2) control := by
+  let iE := WordInterface.exec (authGMWPartyPort 2) control
   have hlim : ComputableInPolyTime (fun e : EnvParam => e.replyBound) encEnvParam encUnary := by
     fun_prop
   have hb : ComputableInPolyTime (fun e : EnvParam => e.aux.headD false) encEnvParam encBool := by
@@ -1481,7 +1489,7 @@ private theorem bitOTAGMWExecCutEnv_isPPT :
   have hq₁ := IsOraclePPTOn.query_take (Operation := iE.Channel) (.inl ())
     (computable_authGMW2Commit_query hb) hlim
   have hq₂ := IsOraclePPTOn.query_take (Operation := iE.Channel) (.inr ())
-    (.const (port.query (.inr (.inl (.startWire 0 0 (.input 0)))))) hlim
+    (.const (control.query q)) hlim
   have hq₃ := IsOraclePPTOn.query_take (Operation := iE.Channel) (.inl ())
     (.const ((authGMWPartyPort 2).query ((0 : Fin 2), .queryOpen 0))) hlim
   have _ := (authGMWPartyPort 2).replyDecoder.computableInPolyTime
@@ -1493,28 +1501,38 @@ private theorem bitOTAGMWExecCutEnv_isPPT :
     (second := fun e u => pure (((authGMWPartyPort 2).replyDecoder.decode u).isSome ||
       e.aux.headD false)) hfin.isOraclePPTOn))).congr fun e _ o t => by
     apply congrArg (fun prog => ProbOracleComp.runWith o prog t)
-    simp only [bitOTAGMWExecCutEnv, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+    simp only [bitOTAGMWExecCutEnvOn, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
       ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, WordInterface.lowerQuery,
       bind_map_left, iE, WordInterface.exec, WordInterface.sum, WordInterface.net,
       Sum.map_inl, Sum.map_inr, Sum.elim_inl, Sum.elim_inr]
     rfl
 
-private theorem bitOTAGMWExecCutEnv_cost :
+private theorem bitOTAGMWExecCutEnvOn_cost {Q R : Type} (control : WordPort Q R) (q : Q) :
     ∃ B : ℕ × List Bool → ℕ, ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
       ∀ κ z, OracleComp.IsCostBounded
-        (WordInterface.exec (authGMWPartyPort 2) authGMW2OfBitOTRealNetPort).requestCost
-        (bitOTAGMWExecCutEnv κ z) (B (κ, z)) := by
-  let port := authGMW2OfBitOTRealNetPort
+        (WordInterface.exec (authGMWPartyPort 2) control).requestCost
+        (bitOTAGMWExecCutEnvOn (R := R) q κ z) (B (κ, z)) := by
   have _ := computable_authGMW2Commit_query (enc := encProd encUnary encBits)
     (b := fun p : ℕ × List Bool => p.2.headD false) (by realize_ppt)
   exact ⟨fun p =>
       ((authGMWPartyPort 2).query ((0 : Fin 2), .commitInput 0 0 (p.2.headD false))).length + 1 +
-      (((port.query (.inr (.inl (.startWire 0 0 (.input 0))))).length + 1) +
+      (((control.query q).length + 1) +
       ((((authGMWPartyPort 2).query ((0 : Fin 2), .queryOpen 0)).length + 1) + 0)),
     by realize_ppt, fun κ z =>
       (OracleComp.IsCostBounded.query _).bind fun _ =>
         (OracleComp.IsCostBounded.query _).bind fun _ =>
           (OracleComp.IsCostBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0⟩
+
+private theorem bitOTAGMWExecCutEnv_isPPT :
+    bitOTAGMWExecCutEnv.IsPPT (authGMWPartyPort 2) authGMW2OfBitOTRealNetPort :=
+  bitOTAGMWExecCutEnvOn_isPPT authGMW2OfBitOTRealNetPort _
+
+private theorem bitOTAGMWExecCutEnv_cost :
+    ∃ B : ℕ × List Bool → ℕ, ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
+      ∀ κ z, OracleComp.IsCostBounded
+        (WordInterface.exec (authGMWPartyPort 2) authGMW2OfBitOTRealNetPort).requestCost
+        (bitOTAGMWExecCutEnv κ z) (B (κ, z)) :=
+  bitOTAGMWExecCutEnvOn_cost authGMW2OfBitOTRealNetPort _
 
 -- Positive non-vacuity across all four static corruption sets `C ∈ {∅, {0}, {1}, {0, 1}}` at
 -- `bitOTLinCap κ = κ + 2`: interactive poly-cost environment admission, `authGMWExecCutTarget`
@@ -1567,7 +1585,7 @@ private example (C : Finset (Fin 2)) :
       (fAuthGMWWord_isPPT 2 (ComputableInPolyTime.unary_to_binary.comp
         computable_bitOTLinCap)).toProtocol hZ,
     isPPT_ideal_exec_authGMW2WordOfBitOT_execCut computable_bitOTLinCap authGMW2OfBitOTRealNetPort
-      hD C hZ,
+      hD.1 hD.2.requestCostBounded C hZ.1 hZ.2,
     isPPT_real_exec_authGMW2WordOfBitOT_execCut computable_bitOTLinCap authGMW2OfBitOTRealNetPort
       hD.1 hD.2.requestCostBounded C hZ.1 hZ.2,
     hdummy.close C bitOTAGMWExecCutEnv hZ bitOTUnaryDraw bitOTUnaryDraw_isPPT,
@@ -1617,9 +1635,9 @@ private example (C : Finset (Fin 2)) :
       bitOTAGMWExecCutEnv bitOTAGMWExecCutEnv_cost,
     tests_authGMWExecCutTarget_iff 2 _ _ _ C _⟩
 
--- Minimal-hypothesis check: `execCap_authGMW2WordProtocolOfBitOT_of_cost` and
--- `isPPT_real_exec_authGMW2WordOfBitOT_execCut` require only `A.IsPPT` and
--- `AdversaryRequestCostBounded` (not `SteadyAdversaryAdmissible`).
+-- Minimal-hypothesis check: `execCap_authGMW2WordProtocolOfBitOT_of_cost`,
+-- `isPPT_ideal_exec_authGMW2WordOfBitOT_execCut`, and `isPPT_real_exec_authGMW2WordOfBitOT_execCut`
+-- require only `A.IsPPT` and `AdversaryRequestCostBounded` (not `SteadyAdversaryAdmissible`).
 private example {Q R : Type} (control : WordPort Q R)
     (A : ExecAdversary 2 (AuthGMWInput 2) AuthGMWOutput
       AuthGMW2OfBitOTNetQ AuthGMW2OfBitOTNetR Q R)
@@ -1632,9 +1650,109 @@ private example {Q R : Type} (control : WordPort Q R)
         (WordInterface.exec (authGMWPartyPort 2) control).requestCost (Z κ z) (B (κ, z))) :
     ExecCap (authGMWPartyPort 2) authGMW2OfBitOTCompNetPort control
         (authGMW2WordProtocolOfBitOT bitOTLinCap) A C Z ∧
+      IsPPT encBool (fun κ z => exec (fAuthGMWWord 2 bitOTLinCap).toProtocol
+        (compSim (authGMW2WordSimOfBitOT bitOTLinCap) A) C Z κ z) ∧
       IsPPT encBool (fun κ z => exec (authGMW2WordProtocolOfBitOT bitOTLinCap) A C Z κ z) :=
   ⟨execCap_authGMW2WordProtocolOfBitOT_of_cost computable_bitOTLinCap hA hAcost C Z hcost,
+    isPPT_ideal_exec_authGMW2WordOfBitOT_execCut computable_bitOTLinCap control hA hAcost C hZ
+      hcost,
     isPPT_real_exec_authGMW2WordOfBitOT_execCut computable_bitOTLinCap control hA hAcost C hZ hcost⟩
+
+/-- Stateful adversary that returns its previously stored word and retains the encoded network reply
+to a fixed query `q` across activations. -/
+private def stashAdv {n : ℕ} {Q R : Type} (net : WordPort Q R) (q : Q) :
+    Adversary n (List Bool) (List Bool) Q R := fun _ _ =>
+  { State := List Bool
+    init := pure []
+    handle := fun _ s => (fun r => (s, net.reply r)) <$> queryNet q }
+
+private theorem stashAdv_isPPT {n : ℕ} {Q R : Type} (net : WordPort Q R) (q : Q) :
+    (stashAdv (n := n) net q).IsPPT net msgPort := by
+  let iN := WordInterface.net net
+  let EArg := encHandlerCall (encPPTParam n) (encFinite (WordInterface.net msgPort).Channel) encBits
+  obtain ⟨bound, hbound, hle⟩ := iN.exists_polyBounded_reply_take (n := n)
+  have hq := iN.isOraclePPTOn_lowerWith_query (input := EArg) (query := fun _ => q)
+    (limit := fun x => x.1.replyBound) (.const _) (.const _) (by
+      unfold EArg encHandlerCall
+      fun_prop)
+  refine ⟨{ codec := fun _ _ => WordCodec.ofDecoder Decoder.bits
+            init := (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
+            handle := (hq.map_with (f := fun x w => (x.2.2, w)) (by realize_ppt)).of_eq fun x => ?_
+            normalize := WordCodec.computable_normalize_ofDecoder Decoder.bits
+            growth := fun p _ => bound p
+            growth_poly := hbound.comp
+              (ComputableInPolyTime.fst (encPPTParam n) encBits).polyBounded_length
+            preserve := fun p req s y hy => ?_ }⟩
+  · dsimp only [wordHandle, stashAdv, StateT.run]
+    rw [ProbOracleComp.lowerWith_map, Functor.map_map, Functor.map_map]
+    rfl
+  · dsimp only [wordHandle, stashAdv, StateT.run] at hy
+    rw [ProbOracleComp.lowerWith_map, Functor.map_map] at hy
+    obtain ⟨r, hr, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
+    obtain ⟨u, hu, rfl⟩ := iN.exists_word_of_mem_support_lowerWith_query p.replyBound q hr
+    have hb := hle p q u
+    rw [List.take_of_length_le hu] at hb
+    exact hb.trans (Nat.le_add_left _ _)
+
+private theorem stashAdv_cost {n : ℕ} {Q R : Type} (net : WordPort Q R) (q : Q) :
+    AdversaryRequestCostBounded net msgPort (stashAdv (n := n) net q) :=
+  ⟨fun _ _ => (net.query q).length + 1, .const _, fun _ _ _ =>
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)⟩
+
+private theorem not_steady_stashAdv {n : ℕ} {Q R : Type} (net : WordPort Q R) (q : Q) {r : ℕ → R}
+    (hr : Function.Injective r) :
+    ¬ SteadyAdversaryAdmissible net msgPort (stashAdv (n := n) net q) := by
+  rintro ⟨⟨cert, hsteady⟩, _⟩
+  let s₀ : (stashAdv (n := n) net q 0 ∅).State := ([] : List Bool)
+  let st (k : ℕ) : (stashAdv (n := n) net q 0 ∅).State := net.reply (r k)
+  let req : (WordInterface.net msgPort).Channel × List Bool := ((), [])
+  refine Set.infinite_of_injective_forall_mem (f := fun k => (cert.codec 0 ∅).enc (st k))
+    (fun a b h => hr (net.reply.injective ((cert.codec 0 ∅).enc.injective h))) (fun k => ?_)
+    (List.finite_length_le Bool (((cert.codec 0 ∅).enc s₀).length + cert.growth ⟨0, 0, ∅⟩ []))
+  let cap := (net.reply (r k)).length
+  have hmem : (encBits [], (cert.codec 0 ∅).enc (st k)) ∈ OracleComp.support
+      (wordHandle (stashAdv (n := n) net q) (WordInterface.net net) (WordInterface.net msgPort)
+        cert.codec ⟨0, cap, ∅⟩ req ((cert.codec 0 ∅).enc s₀)) := by
+    rw [wordHandle, WordCodec.decode_enc]
+    dsimp only [stashAdv, StateT.run]
+    rw [ProbOracleComp.lowerWith_map, Functor.map_map]
+    exact OracleComp.mem_supportWith_map_iff.mpr ⟨r k,
+      (WordInterface.net net).mem_support_lowerWith_query q (r k) cap le_rfl, rfl⟩
+  exact (cert.preserve ⟨0, cap, ∅⟩ req s₀ _ hmem).trans
+    (Nat.add_le_add_left (hsteady ⟨0, 0, ∅⟩ cap []) _)
+
+-- Concrete non-steady adversary witness across every static corruption set: `stashAdv` polling the
+-- inner `fHComMul` commitment-receipt port fails `SteadyAdversaryAdmissible` (hence is ineligible
+-- for `authGMW2WordOfBitOTExecCutSource`), yet is accepted by the real-side `ExecCap` and both
+-- untruncated ideal and real closed `IsPPT encBool` theorems.
+private example (C : Finset (Fin 2)) :
+    let port := authGMW2OfBitOTRealNetPort
+    let A : ExecAdversary 2 (AuthGMWInput 2) AuthGMWOutput
+        AuthGMW2OfBitOTNetQ AuthGMW2OfBitOTNetR (List Bool) (List Bool) :=
+      stashAdv port (.inr (.inr (.inl ((0 : Fin 2), .queryCommit 0))))
+    let Z : Environment 2 (AuthGMWInput 2) AuthGMWOutput (List Bool) (List Bool) :=
+      bitOTAGMWExecCutEnvOn [true]
+    ¬ SteadyAdversaryAdmissible port msgPort A ∧
+      ¬ (authGMW2WordOfBitOTExecCutSource msgPort).Eligible msgPort A ∧
+      ExecCap (authGMWPartyPort 2) authGMW2OfBitOTCompNetPort msgPort
+        (authGMW2WordProtocolOfBitOT bitOTLinCap) A C Z ∧
+      IsPPT encBool (fun κ z => exec (fAuthGMWWord 2 bitOTLinCap).toProtocol
+        (compSim (authGMW2WordSimOfBitOT bitOTLinCap) A) C Z κ z) ∧
+      IsPPT encBool (fun κ z => exec (authGMW2WordProtocolOfBitOT bitOTLinCap) A C Z κ z) := by
+  intro port A Z
+  have hnot : ¬ SteadyAdversaryAdmissible port msgPort A :=
+    not_steady_stashAdv port _
+      (r := fun k => .inr (.inr (.inl (some (.committed k))))) fun _ _ h =>
+        HComMulOutput.committed.inj (Option.some.inj (Sum.inl.inj (Sum.inr.inj (Sum.inr.inj h))))
+  have hA : A.IsPPT port msgPort := stashAdv_isPPT port _
+  have hAcost : AdversaryRequestCostBounded port msgPort A := stashAdv_cost port _
+  have hZ := bitOTAGMWExecCutEnvOn_isPPT msgPort [true]
+  have hcost := bitOTAGMWExecCutEnvOn_cost msgPort [true]
+  exact ⟨hnot, fun h => hnot h.2,
+    execCap_authGMW2WordProtocolOfBitOT_of_cost computable_bitOTLinCap hA hAcost C Z hcost,
+    isPPT_ideal_exec_authGMW2WordOfBitOT_execCut computable_bitOTLinCap msgPort hA hAcost C hZ
+      hcost,
+    isPPT_real_exec_authGMW2WordOfBitOT_execCut computable_bitOTLinCap msgPort hA hAcost C hZ hcost⟩
 
 /-! #### Negative echo-doubling separation from uncapped `authGMW2Target` -/
 

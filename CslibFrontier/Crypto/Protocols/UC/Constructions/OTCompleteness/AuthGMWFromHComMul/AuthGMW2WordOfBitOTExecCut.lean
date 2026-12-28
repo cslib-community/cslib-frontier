@@ -47,12 +47,17 @@ executions have uniform strict-PPT output laws (`#1212`).
   private coins to an `OracleComp.IsQueryBounded` distinguisher without lowering `advantage`. This
   discharges the call-budget premise of `advantage_authGMW2WordProtocolOfBitOT_dummy_le` (including
   at `C = {1}`) without any extra `C`- or `A`-dependent condition in the source profile.
-* **Real `ExecCap` and closed output PPT.** On the real side,
-  `execCap_authGMW2WordProtocolOfBitOT_of_cost` and `isPPT_real_exec_authGMW2WordOfBitOT_execCut`
-  require only `Adversary.IsPPT` and `AdversaryRequestCostBounded` (not
+* **Real `ExecCap` and closed output PPT.** `execCap_authGMW2WordProtocolOfBitOT_of_cost`,
+  `isPPT_ideal_exec_authGMW2WordOfBitOT_execCut`, and `isPPT_real_exec_authGMW2WordOfBitOT_execCut`
+  require only `Adversary.IsPPT` and `AdversaryRequestCostBounded` on the adversary (not
   `SteadyAdversaryAdmissible`), transporting the environment's request-cost bound via
-  `hasPolyRequestCost_absorbAdversary` and applying `Machine.IsPPTFamily.replyCapOn_of_cost` to
-  `authGMW2WordProtocolOfBitOT_isPPT`.
+  `hasPolyRequestCost_absorbAdversary`. On the real side, `Machine.IsPPTFamily.replyCapOn_of_cost`
+  applies to `authGMW2WordProtocolOfBitOT_isPPT` and `isPPT_exec_of_reachable` closes the output
+  law. On the ideal side, `isPPT_ideal_exec_authGMW2WordOfBitOT_execCut` absorbs `A` into `Z` along
+  `exec_compSim` via `Environment.IsPPT.absorbAdversary_of_reachable` and applies
+  `execCap_fAuthGMWWord_of_cost` and `isPPT_exec_of_reachable` to `authGMW2WordSimOfBitOT cap`, so
+  `compSim (authGMW2WordSimOfBitOT cap) A` itself need not be strict PPT (matching the re-exported
+  `execCap_fAuthGMWWord_compSim_of_cost`).
 
 The protocol and simulators are unchanged from `AuthGMWFromHComMul.AuthGMW2WordOfBitOT`, so the
 pointwise distinguishing advantage remains bounded by `authGMW2OfBitOTTotalErr cap κ q` (and by
@@ -78,11 +83,14 @@ The remaining restrictions are:
   channels in `hComHybrid0Word`, `stringOTHybrid`, and `comAndHybridWord` are modelled inline, and
   challenge deliveries in the committed-AND and committed-multiplication layers accept
   adversary-supplied bit lists.
-* **Adversaries (`#5293`).** `authGMW2WordOfBitOTExecCutSource` retains
-  `SteadyAdversaryAdmissible` from `authGMW2OfBitOTSource` (`dummyAdversary` is covered directly
-  by `authGMW2OfBitOTSource_eligible_dummy` and the dummy witness, while
-  `execCap_authGMW2WordProtocolOfBitOT_of_cost` and `isPPT_real_exec_authGMW2WordOfBitOT_execCut`
-  require only `Adversary.IsPPT` and `AdversaryRequestCostBounded`).
+* **Adversaries (`#5293`).** `authGMW2WordOfBitOTExecCutSource` (and hence the admissible witness
+  and `Computational.EmulatesOn`, which certify strict PPT of
+  `compSim (authGMW2WordSimOfBitOT cap) A`) retains `SteadyAdversaryAdmissible` from
+  `authGMW2OfBitOTSource` (`dummyAdversary` is covered directly by
+  `authGMW2OfBitOTSource_eligible_dummy` and the dummy witness). By contrast,
+  `execCap_authGMW2WordProtocolOfBitOT_of_cost`, `isPPT_ideal_exec_authGMW2WordOfBitOT_execCut`, and
+  `isPPT_real_exec_authGMW2WordOfBitOT_execCut` require only `Adversary.IsPPT` and
+  `AdversaryRequestCostBounded` on the adversary (not `SteadyAdversaryAdmissible`).
 * **Environments (`#10521`).** The uniform polynomial-time unary `WordInterface.requestCost` bound
   holds over every sequence of oracle replies, not only reachable ones, excluding environments with
   unbounded reply feedback that `authGMW2OfBitOTSource` admits.
@@ -118,7 +126,8 @@ All declarations below live in `Cslib.Crypto.Protocols.UC`:
   and `Computational.EmulatesOn` for `(fAuthGMWWord 2 cap).toProtocol` directly over `fot Bool`.
 * `isPPT_ideal_exec_authGMW2WordOfBitOT_execCut`,
   `isPPT_real_exec_authGMW2WordOfBitOT_execCut`: uniform closed strict-PPT output laws for the
-  untruncated ideal and real executions.
+  untruncated ideal and real executions, requiring only `Adversary.IsPPT` and
+  `AdversaryRequestCostBounded` on the adversary (not `SteadyAdversaryAdmissible`).
 
 ## References
 
@@ -272,22 +281,36 @@ theorem authGMW2WordOfBitOT_emulatesOn_execCut_admissible_of_syncBarrier {cap : 
 
 /-! ### 4. Strict-PPT output laws of the untruncated executions -/
 
-/-- Under `authGMW2WordOfBitOTExecCutSource` (synchronous-barrier / `fot Bool` model boundary of
-`#1212`, `#10521`, `#5293`), one uniform closed strict-PPT machine in `(1^κ, z)` realizes the
-output law of the untruncated ideal execution of `(fAuthGMWWord 2 cap).toProtocol` with
-`compSim (authGMW2WordSimOfBitOT cap) A`. -/
+/-- For any strict-PPT `AdversaryRequestCostBounded` adversary `A` (not requiring
+`SteadyAdversaryAdmissible`) and any strict-PPT environment `Z` with a uniform polynomial-time
+computable unary `WordInterface.requestCost` bound (synchronous-barrier / `fot Bool` model boundary
+of `#1212`, `#10521`), one uniform closed strict-PPT machine in `(1^κ, z)` realizes the output law
+of the untruncated ideal execution of `(fAuthGMWWord 2 cap).toProtocol` with
+`compSim (authGMW2WordSimOfBitOT cap) A`. Absorbs `A` into `Z` along `exec_compSim` so
+`compSim (authGMW2WordSimOfBitOT cap) A` itself need not be strict PPT. -/
 theorem isPPT_ideal_exec_authGMW2WordOfBitOT_execCut {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encUnary) {Q R : Type} (control : WordPort Q R)
     {A : ExecAdversary 2 (AuthGMWInput 2) AuthGMWOutput
       AuthGMW2OfBitOTNetQ AuthGMW2OfBitOTNetR Q R}
-    (hA : (authGMW2WordOfBitOTExecCutSource control).Eligible control A) (C : Finset (Fin 2))
-    {Z : Environment 2 (AuthGMWInput 2) AuthGMWOutput Q R}
-    (hZ : (authGMW2WordOfBitOTExecCutSource control).Tests (authGMWPartyPort 2) control A C Z) :
+    (hA : A.IsPPT authGMW2OfBitOTRealNetPort control)
+    (hAcost : AdversaryRequestCostBounded authGMW2OfBitOTRealNetPort control A)
+    (C : Finset (Fin 2)) {Z : Environment 2 (AuthGMWInput 2) AuthGMWOutput Q R}
+    (hZ : Z.IsPPT (authGMWPartyPort 2) control)
+    (hcost : ∃ B : ℕ × List Bool → ℕ, ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
+      ∀ κ z, OracleComp.IsCostBounded
+        (WordInterface.exec (authGMWPartyPort 2) control).requestCost (Z κ z) (B (κ, z))) :
     IsPPT encBool (fun κ z => exec (fAuthGMWWord 2 cap).toProtocol
-      (compSim (authGMW2WordSimOfBitOT cap) A) C Z κ z) :=
-  (authGMW2WordOfBitOT_execCut_admissible_witness_of_syncBarrier hcap control hA).isPPT_ideal_exec
-    rfl (fun h => h.2) (WordPort.computable_partyIndex (authGMWInputPort 2))
-    (fAuthGMWWord_isPPT 2 (ComputableInPolyTime.unary_to_binary.comp hcap)).toProtocol hZ
+      (compSim (authGMW2WordSimOfBitOT cap) A) C Z κ z) := by
+  have hS := authGMW2WordSimOfBitOT_isPPT hcap
+  have hcaps := execCap_fAuthGMWWord_of_cost 2 cap hS C (absorbAdversary C A Z)
+    (hasPolyRequestCost_absorbAdversary (authGMWPartyPort 2) authGMW2OfBitOTRealNetPort
+      control hAcost C Z hcost)
+  simp only [exec_compSim]
+  exact isPPT_exec_of_reachable (WordPort.computable_partyIndex (authGMWInputPort 2))
+    (fAuthGMWWord_isPPT 2 (ComputableInPolyTime.unary_to_binary.comp hcap)).toProtocol hS
+    (hZ.absorbAdversary_of_reachable hA C
+      ((hA.liftAdversary (party := authGMWPartyPort 2)).replyCapOn_of_cost C Z hcost))
+    C hcaps.1 hcaps.2
 
 /-- For any strict-PPT `AdversaryRequestCostBounded` adversary `A` (not requiring
 `SteadyAdversaryAdmissible`) and any strict-PPT environment `Z` with a uniform polynomial-time
