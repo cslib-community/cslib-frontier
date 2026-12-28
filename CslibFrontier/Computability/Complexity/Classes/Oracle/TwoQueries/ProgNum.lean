@@ -75,10 +75,7 @@ private theorem certLen_le {h ℓ n : ℕ} (hℓ : ℓ < h) (hn : h ≤ n) :
   have hr : I.rr ℓ ≤ I.K.S + 5 + n := by
     unfold PIngr.rr
     omega
-  calc I.certLen h ℓ ≤ certLength (I.K.S + 5 + n) (h + 2) := certLength_mono_left hr _
-    _ ≤ certLength (I.K.S + 5 + n) (n + 2) := by
-        unfold certLength
-        gcongr
+  exact certLength_mono hr (by omega)
 
 /-- **The numeric facts about the data of the checking program** [Fortnow2026, Section 5.3]: the
 free part has `h ^ μ` bits for an exponent `μ` that does not depend on `d`, and for `d` large, `h`
@@ -119,7 +116,7 @@ theorem exists_pnum (P : ProgCode I) :
   have hmono : 2 ^ (ℓ / 16) ≤ 2 ^ (ℓ / 4) := Nat.pow_le_pow_right (by norm_num) (by omega)
   have hnh : h ≤ (μ + 1) * h := Nat.le_mul_of_pos_left _ (by omega)
   have hcert := certLen_le I hℓ hnh
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨⟨?_, ?_, ?_⟩, ?_, ?_⟩
   · intro s ib c π hs hib hc hπ
     have hl := length_pinEnc s ⟨P.e, x, h, ℓ, ib, c⟩ π
     rw [length_vOf] at hl

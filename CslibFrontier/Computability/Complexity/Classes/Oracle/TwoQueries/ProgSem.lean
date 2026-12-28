@@ -7,8 +7,7 @@ Authors: Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.ProgData
-import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.ProgRun
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.ProgRun
 
 /-!
 # The semantics of the checking program
@@ -16,15 +15,16 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.ProgRun
 [Fortnow2026, Section 5.3, Claim 11]. The checking program
 `Cslib.Complexity.TwoQueries.Pfun` accepts exactly the data that make a step of the computation
 follow from the previous one by a proof of the proof system. This file shows what that means for
-the proof system `E` and the problem `A`, given the numeric facts about the sizes of the data
-(`Cslib.Complexity.TwoQueries.PNum`):
+the proof system `E` and the problem `A`, given the bounds of the run of the checking program
+(`Cslib.Complexity.TwoQueries.PRun`), and, for the steps of the search, the further numeric facts
+about the sizes of the data (`Cslib.Complexity.TwoQueries.PNum`):
 
 * `Cslib.Complexity.TwoQueries.rep_of_Pfun` (**Claim 11**): if `E` is sound, accepted data
   with the number `i` of a step have a code `c` of the `i`th configuration.
 * `Cslib.Complexity.TwoQueries.exists_table_of_Pfun`: accepted data have an accepting tableau for
   the same fixed data and a free part of the same length, with the free part existentially
   quantified (it is not the free part of the accepted data): a table, the values of the wires of
-  the tableau.
+  the tableau. It needs the bounds of the run and that the labels fit the table.
 * `Cslib.Complexity.TwoQueries.Pfun_of_start`, `Cslib.Complexity.TwoQueries.Pfun_of_step`: the data
   of the first step are accepted, and so are the data of a step that follows an accepted step by a
   proof in `E` of the request of a certificate.
@@ -50,45 +50,38 @@ open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.Computabl
 
 local notation "𝒮" => (encCNF '' SAT : Set Str)
 
-variable {E A : Set Str}
+variable {E A : Set Str} (I : PIngr E A)
 
-/-- **The description of a machine for the checking program** with its time bound
-(`Cslib.Complexity.TwoQueries.exists_progCode`). -/
-structure ProgCode (I : PIngr E A) where
-  /-- The description of the machine. -/
-  e : Str
-  /-- The time bound. -/
-  T : ℕ → ℕ
-  T_poly : PolynomiallyBounded T
-  spec : ∀ (s : Str) (d : PDat) (π : Str), T (pinEnc ⟨s, d, π⟩).length ≤ 2 ^ s.length →
-    (lazyAccepts qClock e s (vOf d ++ π) = true ↔ Pfun I ⟨s, d, π⟩ = true)
-
-theorem nonempty_progCode (I : PIngr E A) : Nonempty (ProgCode I) := by
-  obtain ⟨e, T, hT, hspec⟩ := exists_progCode I
-  exact ⟨⟨e, T, hT, hspec⟩⟩
-
-variable (I : PIngr E A)
-
-/-- **The numeric facts about the sizes of the data of the checking program**: the machine of the
-program finishes within the clock; the tableau is as long as the data and the time of the tableau
-is large enough; the labels fit the table; and the free part of length `m` has room for the code of
-the previous configuration, its number, a certificate, and a witness of the proof system. -/
-structure PNum (P : ProgCode I) (m : ℕ) (x : Str) (h ℓ : ℕ) : Prop where
+/-- **The bounds of the run of the checking program** for free parts of length `m`: the machine of
+the program finishes within the clock, and the tableau is as long as the data and has enough time
+for the simulation. -/
+structure PRun (P : ProgCode I) (m : ℕ) (x : Str) (h ℓ : ℕ) : Prop where
+  /-- The machine of the program finishes within the clock. -/
   clock : ∀ s ib c π : Str, s.length = ℓ / 16 → ib.length = I.C.width x + 1 →
     c.length = I.C.width x → π.length = m →
     P.T (pinEnc ⟨s, ⟨P.e, x, h, ℓ, ib, c⟩, π⟩).length ≤ 2 ^ s.length
+  /-- The tableau is as long as the data. -/
   tabN : ∀ s ib c : Str, s.length = ℓ / 16 → ib.length = I.C.width x + 1 →
     c.length = I.C.width x →
     tabN (PDat.tabArg ⟨P.e, x, h, ℓ, ib, c⟩ s m) < 2 * tabT (PDat.tabArg ⟨P.e, x, h, ℓ, ib, c⟩ s m)
+  /-- The tableau has enough time for the simulation. -/
   tabT : ∀ s ib c : Str, s.length = ℓ / 16 → ib.length = I.C.width x + 1 →
     c.length = I.C.width x →
     I.K.C * (((P.e.length + 1) ^ I.K.D + s.length +
       ((vOf ⟨P.e, x, h, ℓ, ib, c⟩).length + m) + 1) ^ 4 * (2 ^ s.length) ^ 2 + 1) ≤
       tabT (PDat.tabArg ⟨P.e, x, h, ℓ, ib, c⟩ s m)
+
+/-- **The numeric facts about the sizes of the data of the checking program**: the bounds of the
+run; the free part of length `m` has room for the code of the previous configuration, its number, a
+certificate, and a witness of the proof system; and the labels fit the table. The successor step of
+the search needs all of them. -/
+structure PNum (P : ProgCode I) (m : ℕ) (x : Str) (h ℓ : ℕ) : Prop extends PRun I P m x h ℓ where
+  /-- The free part has room for a whole successor proof. -/
   room : ∀ s ibp cm cert : Str, s.length = ℓ / 16 → ibp.length = I.C.width x + 1 →
     cm.length = I.C.width x → cert.length = I.certLen h ℓ →
     I.C.width x + (I.C.width x + 1) + I.certLen h ℓ +
       I.pE.eval (I.req ⟨PDat.tabArg ⟨P.e, x, h, ℓ, ibp, cm⟩ s m, cert, h + 2, h⟩).length ≤ m
+  /-- The labels of the decoder fit the table. -/
   rr : I.rr ℓ ≤ ℓ
 
 variable {I}
@@ -137,9 +130,10 @@ private theorem length_pCm {w : ℕ} {π : Str} (h : (pIbp w π).length = w + 1)
   omega
 
 /-- **Claim 11** [Fortnow2026, Section 5.3]: if `E` is sound, the data accepted by the checking
-program with the number `i` of a step have a code of the `i`th configuration. -/
+program with the number `i` of a step have a code of the `i`th configuration. It needs only the
+bounds of the run. -/
 theorem rep_of_Pfun (hE : ∀ u ∈ E, u ∉ 𝒮) (P : ProgCode I) {m : ℕ} {x : Str} {h ℓ : ℕ}
-    (hn : PNum I P m x h ℓ) :
+    (hn : PRun I P m x h ℓ) :
     ∀ i : ℕ, ∀ s ib c π : Str, π.length = m → binaryValue ib = i →
       Pfun I ⟨s, ⟨P.e, x, h, ℓ, ib, c⟩, π⟩ = true → I.C.rep x i c := by
   intro i
@@ -235,9 +229,9 @@ private theorem r_tabArg (e s x : Str) (h ℓ : ℕ) (ib c : Str) (m : ℕ) :
 has a table of the values of its wires that satisfies the clauses of the tableau. The free part that
 the table encodes is some free part of length `m` that the machine accepts, not necessarily the
 free part `π` of the accepted data: the proof goes through the satisfiability of the tableau, which
-forgets `π`. -/
+forgets `π`. It needs the bounds of the run and that the labels fit the table. -/
 theorem exists_table_of_Pfun (P : ProgCode I) {m : ℕ} {x : Str} {h ℓ : ℕ}
-    (hn : PNum I P m x h ℓ) {s ib c π : Str} (hπ : π.length = m)
+    (hn : PRun I P m x h ℓ) (hrr : I.rr ℓ ≤ ℓ) {s ib c π : Str} (hπ : π.length = m)
     (hP : Pfun I ⟨s, ⟨P.e, x, h, ℓ, ib, c⟩, π⟩ = true) :
     ∃ z : Str, z.length = 2 ^ ℓ ∧
       tabZOk I.K ⟨PDat.tabArg ⟨P.e, x, h, ℓ, ib, c⟩ s m, ℓ, z⟩ = true := by
@@ -247,7 +241,7 @@ theorem exists_table_of_Pfun (P : ProgCode I) {m : ℕ} {x : Str} {h ℓ : ℕ}
   have hS := (I.K.sat_iff _ (hn.tabN s ib c hs hib hc) (hn.tabT s ib c hs hib hc)).2 hsat
   have hr : I.K.r (PDat.tabArg ⟨P.e, x, h, ℓ, ib, c⟩ s m) ≤ ℓ := by
     rw [r_tabArg]
-    exact hn.rr
+    exact hrr
   obtain ⟨z, hzl, hz⟩ := exists_table I.K hr hS
   exact ⟨z, hzl, (tabZOk_iff I.K _ ℓ z hr hzl).2 hz⟩
 
