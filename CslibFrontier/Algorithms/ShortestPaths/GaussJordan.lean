@@ -9,11 +9,10 @@ module
 
 public import CslibFrontier.Algorithms.ShortestPaths.QuasiInverse
 import Mathlib.Tactic.Abel
-import Mathlib.Algebra.Field.Rat
 import Mathlib.RingTheory.Ideal.Operations
 
 /-!
-# The generalized Gauss–Jordan method without 0-absorbing circuits
+# The generalized Gauss–Jordan method in the idempotent case
 
 [GondranMinoux2008], Chapter 4, §5.2, computes the quasi-inverse `A*` of a square matrix by
 pivoting on each vertex in turn. When the graph of `A` has no 0-absorbing circuit, every pivot's
@@ -46,8 +45,9 @@ not formalized.
 * `Cslib.Algorithms.ShortestPaths.fwStep_one_add` and
   `Cslib.Algorithms.ShortestPaths.foldl_fwStep_one_add`: over an idempotent semiring,
   `fwStep (1 + D) k = 1 + fwStep D k`, and so for a whole run of pivot steps.
-* `Cslib.Algorithms.ShortestPaths.one_add_foldl_fwStep_eq_partialStar`: Algorithm 4′ computes
-  `A*`: `I + A[n] = A⁽ᴷ⁾` for `K ≥ n - 1`.
+* `Cslib.Algorithms.ShortestPaths.one_add_foldl_fwStep_eq_partialStar`: when `CycleAbsorbed A`
+  holds (no 0-absorbing circuit, and `1 + 1 = 1`), Algorithm 4′ with any pivot list covering
+  every vertex computes `A*`: `I + A[n] = A⁽ᴷ⁾` for `K ≥ n - 1`.
 
 ## References
 
@@ -105,9 +105,11 @@ private theorem isAddIdempotent_of_cycleAbsorbed {A : Matrix V V S} (hA : CycleA
     calc a + a = a * (1 + 1) := by rw [mul_add, mul_one]
       _ = a := by rw [h, mul_one]
 
-/-- **Algorithm 4′ computes `A*`** ([GondranMinoux2008], Chapter 4, §5.2): if the graph of `A` has
-no 0-absorbing circuit and the pivot list `ks` contains every vertex, then
-`I + ks.foldl fwStep A = A⁽ᴷ⁾` for every `K ≥ card V - 1`. -/
+/-- **Algorithm 4′ computes `A*`, idempotent case** ([GondranMinoux2008], Chapter 4, §5.2): if
+`CycleAbsorbed A` holds, that is, the graph of `A` has no 0-absorbing circuit and also `1 + 1 = 1`
+(the empty circuit, which makes addition idempotent), and the pivot list `ks` contains every
+vertex, possibly with repeats, then `I + ks.foldl fwStep A = A⁽ᴷ⁾` for every `K ≥ card V - 1`.
+The non-idempotent case with each vertex pivoted once is not covered. -/
 theorem one_add_foldl_fwStep_eq_partialStar {A : Matrix V V S} (hA : CycleAbsorbed A)
     {ks : List V} (hks : ∀ v, v ∈ ks) {K : ℕ} (hK : Fintype.card V - 1 ≤ K) :
     1 + ks.foldl fwStep A = partialStar A K := by

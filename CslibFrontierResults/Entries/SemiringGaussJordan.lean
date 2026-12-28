@@ -12,8 +12,8 @@ import CslibFrontier.Algorithms.ShortestPaths.GaussJordan
 /-! # Collected results: the generalized Gauss–Jordan method -/
 
 register_result "semiring-gauss-jordan-floyd" where
-  title := "Without 0-absorbing circuits, the generalized Gauss–Jordan method (Algorithm 4′) \
-    computes A*"
+  title := "In the idempotent case without 0-absorbing circuits, the generalized Gauss–Jordan \
+    method (Algorithm 4′) with any covering pivot list computes A*"
   topic := "graph algorithms"
   sources := [
     { paper := GondranMinoux2008,
