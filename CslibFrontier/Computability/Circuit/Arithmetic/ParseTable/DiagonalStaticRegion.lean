@@ -34,8 +34,23 @@ arena, which the memory map `DiagonalLayout` gives.
 * a table with one pointer per layout, followed by the base entries and the tables of each layout
   (`packOneLayout`).
 
-Every address that a header stores of another header or of a table is the address at which that
-header or table is packed.
+`packStaticRegion` sets the following pointers to the addresses at which it packs what they point
+to: the addresses of headers and bit lists in `TailCfg`, `GatherCfg` and `CartierCfg` (fixed offsets
+from `topPtr`), the table addresses `AdmCfg.initTab`, `AdmCfg.stageTab`, `WindowConfig.argTblPtr`,
+`WindowConfig.gateTblPtr`, `WindowConfig.winConstPtr`, `CartierCfg.bitTbl`, `CartierCfg.guessTbl`
+and `GatherCfg.layoutTblPtr`, the layout pointers, and the table addresses in the base entries,
+which `packOneLayout` sets. The scalars and the field table of the tally are packed at
+`TallyCfg.scalarsPtr` and `TallyCfg.powPtr`, which `scanBase` computes from the lengths of the first
+two tables, and they lie in the region (`table_end`). The tally also reads at `TallyCfg.mulPtr` and
+`TallyCfg.phiPtr`, `q * q` and `2 * (q * q)` words after `powPtr`. These addresses are computed from
+`q`, not packed: the `q` words at `phiPtr` lie in the field table, and so in the region, if the
+field table has at least `2 * (q * q) + q` words (`field_end`).
+
+The memory map reserves the `pad` words from `topPtr` for the region, and the seed index starts at
+`DiagonalLayout.seedBase`, that is `topPtr + pad`. `packStaticRegion` does not check that the
+region fits: it lies in the reserved words only if its length, given by `packStaticRegion_length`,
+is at most `pad`. Since the header alone has 95 words, a `pad` below 95 always overlaps the seed
+index.
 
 ## Main definitions
 
@@ -191,9 +206,32 @@ structure StaticRegionInput extends DiagonalLayout where
   uN : ℕ
   /-- Number of scratch words of the evaluator of the entry. -/
   seU : ℕ
-  /-- The window header; the packer replaces the addresses of its two tables and of its constant
-  prefix, and the length of the prefix. -/
-  wcfgTemplate : WindowConfig
+  /-- Number of literals of the window; windows are clipped to `[0, winMLit)`. -/
+  winMLit : ℕ
+  /-- Lane `ℓ` of the window starts at literal `ℓ * winTwoLow - winPad`. -/
+  winPad : ℕ
+  /-- Number of literals in a lane of the window. -/
+  winTwoLow : ℕ
+  /-- Address of the first literal row that the window reads. -/
+  winLitBase : ℕ
+  /-- Length of a literal row that the window reads. -/
+  winNVal : ℕ
+  /-- Header length of a literal row that the window reads. -/
+  winHeadLen : ℕ
+  /-- Number subtracted from vertex indices to get gate indices in the window. -/
+  winInputs : ℕ
+  /-- Number subtracted from gate indices before the leaf search in the gate table. -/
+  winGOff : ℕ
+  /-- Number subtracted from octet indices before the leaf search in the link table. -/
+  winKOff : ℕ
+  /-- Number subtracted from twice a leaf offset to get an advice position. -/
+  winZPad : ℕ
+  /-- Number of rows of each table of subtree widths of the window. -/
+  winDSub1 : ℕ
+  /-- First literal of the query slice of the window. -/
+  winQBase : ℕ
+  /-- Number of literals of the query slice of the window. -/
+  winQSpan : ℕ
   /-- Initial registers of the decision root. -/
   initTab : List ℕ
   /-- Stage table of the admission. -/
@@ -257,8 +295,12 @@ private def leafBlocks : List (List ℕ) :=
    BitFrame.Loop.tableWords inp.pinsBit, GuessFrame.Loop.tableWords inp.pinsGuess]
 
 /-- The addresses and the words of the nine tables, packed from `topPtr + 95`. -/
-def leafPacked : List ℕ × List ℕ :=
+private def leafPacked : List ℕ × List ℕ :=
   packBlocks (inp.topPtr + 95) inp.leafBlocks
+
+/-- Address of table `i` of the nine tables, in memory order. -/
+def tablePtr (i : Fin 9) : ℕ :=
+  inp.leafPacked.1[i.val]?.getD 0
 
 /-- Address of the table of layout pointers, after the nine tables. -/
 def layoutTblPtr : ℕ :=
@@ -298,8 +340,8 @@ and the Cartier entry, at `topPtr + 12`, `+ 25`, `+ 68` and `+ 77`. -/
   { cBBase := inp.cBBase
     srcAddr := inp.srcAddr
     gLen := inp.G
-    initTab := inp.leafPacked.1[0]?.getD 0
-    stageTab := inp.leafPacked.1[1]?.getD 0
+    initTab := inp.tablePtr 0
+    stageTab := inp.tablePtr 1
     stageCnt := inp.stages.length
     dirBase := inp.dirBase
     payBase := inp.payBase
@@ -337,14 +379,30 @@ frame is at `tier3Base`, and a job receives `2 * deg` blocks. -/
     recvCount := 2 * inp.deg
     claimsSpan := inp.Kcard * inp.J }
 
-/-- The header of the window: `wcfgTemplate` with the addresses of the two tables of subtree
-widths and of the constant prefix, and the length of the prefix. -/
+/-- The header of the window: the addresses of the two tables of subtree widths and of the
+constant prefix, the length of the prefix, the advice length `adviceLen` and the address `mBase`
+of the query words from the memory map, the power `2 ^ winDSub1`, and the `win` fields. -/
 @[expose] def wcfg : WindowConfig :=
-  { inp.wcfgTemplate with
-    argTblPtr := inp.leafPacked.1[4]?.getD 0
-    gateTblPtr := inp.leafPacked.1[5]?.getD 0
-    winConstPtr := inp.leafPacked.1[6]?.getD 0
-    winConstLen := inp.prefBits.length }
+  { winConstPtr := inp.tablePtr 6
+    winConstLen := inp.prefBits.length
+    mLit := inp.winMLit
+    pad := inp.winPad
+    twoLow := inp.winTwoLow
+    adviceLen := inp.adviceLen
+    litBase := inp.winLitBase
+    nVal := inp.winNVal
+    headLen := inp.winHeadLen
+    inputs := inp.winInputs
+    gOff := inp.winGOff
+    kOff := inp.winKOff
+    zPad := inp.winZPad
+    dSub1 := inp.winDSub1
+    twoPowDSub1 := 2 ^ inp.winDSub1
+    gateTblPtr := inp.tablePtr 5
+    argTblPtr := inp.tablePtr 4
+    qBase := inp.winQBase
+    qSpan := inp.winQSpan
+    mBase := inp.mBase }
 
 end StaticRegionInput
 
@@ -362,7 +420,9 @@ variable (inp : StaticRegionInput)
   scalarBlockStart inp.topPtr inp.initTab.length inp.stages.length
 
 /-- The header of the tally. The field table follows the scalars, and the tally reads its power,
-multiplication and output tables at offsets `0`, `q * q` and `2 * (q * q)` in it. -/
+multiplication and output tables at offsets `0`, `q * q` and `2 * (q * q)` from its start; the
+output table lies in the region if the field table has at least `2 * (q * q) + q` words
+(`field_end`). -/
 @[expose] def tallyCfg : FixedClaimFieldTally.TallyCfg :=
   let fieldTblPtr := inp.scanBase + inp.scalars.length
   { cABase := inp.cABase
@@ -379,10 +439,10 @@ multiplication and output tables at offsets `0`, `q * q` and `2 * (q * q)` in it
 and the evaluator words follow the header at `topPtr + 84`. -/
 @[expose] def cartierCfg : CartierCfg :=
   { bitBase := inp.tier3Base
-    bitTbl := inp.leafPacked.1[7]?.getD 0
+    bitTbl := inp.tablePtr 7
     bitLen := inp.pinsBit.length
     guessBase := inp.tier3Base + inp.pinsBit.length
-    guessTbl := inp.leafPacked.1[8]?.getD 0
+    guessTbl := inp.tablePtr 8
     guessLen := inp.pinsGuess.length
     pipeCfg := inp.topPtr + 84 }
 
@@ -421,7 +481,8 @@ def rawWords : List ℕ :=
 end StaticRegionInput
 
 /-- The static region from `inp.topPtr`: the 95 header words, the nine tables, the layout
-pointers and the layouts, one after the other. -/
+pointers and the layouts, one after the other. The region lies in the `pad` words that the memory
+map reserves for it only if its length (`packStaticRegion_length`) is at most `pad`. -/
 @[expose] def packStaticRegion (inp : StaticRegionInput) : StaticRegionOutput inp :=
   ⟨inp.tcfg, inp.acfg, inp.gcfg, inp.wcfg, inp.tallyCfg, inp.cartierCfg, inp.pipeWords,
    inp.layoutPtrs, inp.baseEntries, inp.rawWords⟩
@@ -448,7 +509,7 @@ private theorem end_eq :
     allLayoutsPtr, layoutTblPtr, Nat.add_assoc]
 
 private theorem leaf_end (i : Fin 9) :
-    inp.leafPacked.1[i.val]?.getD 0 + (inp.leafBlocks[i.val]'i.isLt).length ≤
+    inp.tablePtr i + (inp.leafBlocks[i.val]'i.isLt).length ≤
       inp.topPtr + inp.rawWords.length :=
   inp.end_eq ▸
     (packBlocks_getD_add_le (inp.topPtr + 95) inp.leafBlocks (i := i.val) i.isLt).trans
@@ -456,9 +517,8 @@ private theorem leaf_end (i : Fin 9) :
 
 /-- The scalars and the field table start where `tallyCfg` reads them. -/
 private theorem leaf_ptrs :
-    inp.leafPacked.1[(2 : Fin 9).val]?.getD 0 = inp.scanBase ∧
-      inp.leafPacked.1[(3 : Fin 9).val]?.getD 0 = inp.scanBase + inp.scalars.length := by
-  simp [leafPacked, packBlocks_ptrs_length, packBlocks_ptr_eq, leafBlocks, Nat.add_assoc,
+    inp.tablePtr 2 = inp.scanBase ∧ inp.tablePtr 3 = inp.scanBase + inp.scalars.length := by
+  simp [tablePtr, leafPacked, packBlocks_ptrs_length, packBlocks_ptr_eq, leafBlocks, Nat.add_assoc,
     scanBase, scalarBlockStart, pairWords_length]
 
 /-- The scalars and the field table, which follows them, lie in the static region. -/
