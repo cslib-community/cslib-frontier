@@ -60,7 +60,14 @@ register_result "schnorr-signature-rom-euf-cma" where
     succProbability_eufCmaGame_schnorrWordROMScheme_sampled_le,
     DiscreteLog.eufCma_schnorrNativeROMScheme
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    BonehShoup2023 v0.6 (https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf, Jan. \
+    2023, SHA-256 67bc4507f755, Section 19.2.2, Theorem 19.7, Lemma 19.8, eq. (19.10), printed \
+    pp. 764 and 768-769): verified schnorrNativeROMScheme against uniform strict oracle-PPT \
+    forgers via certified forking reduction schnorrForkingAdversary, with deterministic setup \
+    scope disclosed."
   scope := "Proves adaptive EUF-CMA security (ROMSignature.EUFCMA) of the native word-level \
     Schnorr signature scheme (using actual schnorrSigKeyGen and sampleExp nonces) against \
     uniform strict oracle-PPT forgers in the random-oracle model under \
@@ -91,7 +98,14 @@ register_result "rabin-inversion-factoring-equivalence" where
     Cslib.Crypto.factoringHard_of_rabinOneWay,
     Cslib.Crypto.rabinOneWay_iff_factoringHard
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    GoldwasserBellare2008 (https://cseweb.ucsd.edu/~mihir/papers/gb.pdf, July 2008, SHA-256 \
+    51f3fa54d874, Section 2.3.4 Theorem 2.38, Lemma 2.43, Prop. 2.44, Def. 2.45, pp. 29-32) and \
+    Rabin1979 (https://publications.csail.mit.edu/lcs/pubs/pdf/MIT-LCS-TR-212.pdf, Jan. 1979, \
+    SHA-256 e8b37a44d25a, Section 4 Theorems 1-2, printed pp. 11-14): verified all 3 theorems \
+    with dyadic preimage sampling and BlumGen parameterization disclosed in scope."
   scope := "For any arbitrary Blum modulus generator gen : BlumGen (N = p * q with distinct \
     primes p ≡ q ≡ 3 mod 4; generator-parameterized Blum factoring follows \
     Hofheinz–Kiltz–Shoup 2013 Definition 3 and Section 6), constructs certified uniform \
@@ -120,15 +134,19 @@ register_result "elgamal-multi-user-adaptive-ind-cpa" where
   scope := "Over any DecodablePrimeOrderGroupFamily with deterministic group-description \
     schedule d : ℕ → F.Desc, proves tight adaptive left-or-right oracle multi-user, \
     multi-challenge IND-CPA security for executable ProbComp multiplicative group-element \
-    ElGamal (messages validated by F.isElem; keys and ciphertexts via F.sampleExp and \
-    F.elGamalEncryptProb) under F.DDH (PMF.pure ∘ d) against uniform IsOraclePPT adversaries \
-    (motivated by Bellare–Boldyreva–Micali 2000 via Boneh–Shoup Exercises 10.8, 10.9, and \
-    10.11). DDH.multiUserAdaptiveProb_indcpa assumes unary polytime users and challenges; \
-    DDH.multiUserAdaptiveUncappedProb_indcpa assumes unary polytime users and \
-    PolynomiallyBounded (fun n => (F.encDesc (d n)).length). Concrete bound \
-    advantage_multiUserAdaptiveProbGame_le_ddh achieves factor-2 two-world advantage without \
-    users * challenges hybrid loss plus additive 2 * (1 / q + 2 * users * (1 + 2 * challenges) \
-    / 2 ^ n) + 2 * (users + challenges) / 2 ^ n sampling slack."
+    ElGamal (messages validated by F.isElem; user keys generated via F.sampleNonzeroExp and \
+    ciphertexts via F.elGamalEncryptProb) under F.DDH (PMF.pure ∘ d) against uniform \
+    IsOraclePPT adversaries (motivated by Bellare-Boldyreva-Micali 2000 via Boneh-Shoup \
+    Exercises 10.8, 10.9, and 10.11). The oracle adaptiveElGamalProbReply looks up \
+    pks[qry.userIdx]? and fails closed with pure [] whenever pks.length ≤ qry.userIdx or \
+    pk = 0 (pk ≠ 0 guard, with non-empty ciphertext decryption verified by \
+    elGamalDecryptDet_adaptiveElGamalProbReply). DDH.multiUserAdaptiveProb_indcpa assumes \
+    unary polytime users and challenges; DDH.multiUserAdaptiveUncappedProb_indcpa assumes \
+    unary polytime users and PolynomiallyBounded (fun n => (F.encDesc (d n)).length). \
+    Concrete bound advantage_multiUserAdaptiveProbGame_le_ddh achieves factor-2 two-world \
+    advantage without users * challenges hybrid loss plus additive \
+    2 * (1 / q + 2 * users * (1 + 2 * challenges) / 2 ^ n) + \
+    2 * (users / q + (users + challenges) / 2 ^ n) sampling slack (q = F.order (d n))."
 
 register_result "bbs-linear-encryption-dlin-ind-cpa" where
   title := "Boneh–Boyen–Shacham Linear Encryption achieves IND-CPA security under DLIN"
@@ -145,7 +163,14 @@ register_result "bbs-linear-encryption-dlin-ind-cpa" where
     Cslib.Crypto.LinearEncryption.DLIN.wordINDCPA_linearWordEncryptProb,
     Cslib.Crypto.LinearEncryption.DLIN.wordINDCPAOracle_linearWordEncryptProb
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    BonehBoyenShacham2004 (https://crypto.stanford.edu/~dabo/pubs/papers/groupsigs.pdf, CRYPTO \
+    2004 authors' copy, SHA-256 c31369e7785a, Sections 3.2 and 3.2.1, pp. 3-4): verified concrete \
+    and asymptotic IND-CPA security under DLIN for the exact support-correct strict-PPT Linear \
+    Encryption scheme via certified uniform strict-PPT reductions, with schedule and \
+    sampling-slack hypotheses disclosed in scope."
   scope := "Proves concrete and asymptotic chosen-plaintext security (group-element INDCPAOn, \
     single-bit INDCPA, multi-bit WordINDCPA, and oracle WordINDCPAOracle) for \
     Boneh–Boyen–Shacham Linear Encryption over a deterministic PrimeOrderGroupFamily schedule \
@@ -170,7 +195,13 @@ register_result "interleaved-multi-challenge-cca-equivalence" where
     Cslib.Crypto.Encryption.INDCCA2.indcca2Interleaved,
     Cslib.Crypto.Encryption.WordINDCCA2.wordINDCCA2Interleaved
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
+    BonehShoup2023 v0.6 (https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf, Jan. \
+    2023, SHA-256 67bc4507f755, Section 12.1, Attack Game 12.1, Defs. 12.1-12.2, Theorem 12.1, \
+    printed pp. 467-469): verified InterleavedCCA2AdversaryOf, interleavedCca2GameOn, \
+    INDCCA2On.indcca2InterleavedOn, indcca2InterleavedOn_iff_indcca2On, and Bool/Word corollaries."
   scope := "Proves that single-challenge adaptive chosen-ciphertext security (INDCCA2On, \
     INDCCA2, WordINDCCA2; Boneh–Shoup Attack Game 12.1 and Definition 12.2, printed pp. \
     467–468) is equivalent to fully adaptive interleaved-query multi-challenge CCA security \
@@ -191,7 +222,14 @@ register_result "nontrivial-sqrt-one-factors-modulus" where
     Cslib.Crypto.gcd_sub_one_proper_of_sq_modEq_one,
     Cslib.Crypto.gcd_add_one_proper_of_sq_modEq_one
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review) against AroraBarak07 \
+    (https://theory.cs.princeton.edu/complexity/book.pdf, web draft 2007-01-08, SHA-256 \
+    da0881782a35, Lemma 20.24, printed p. 428) and BonehShoup2023 v0.6 \
+    (https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf, SHA-256 67bc4507f755, \
+    Section 16.4.1, printed p. 697): verified gcd_sub_one_proper_of_sq_modEq_one and \
+    gcd_add_one_proper_of_sq_modEq_one match the nontrivial square-root factoring congruences."
   scope := "For any natural numbers N and y satisfying y ^ 2 ≡ 1 [MOD N], y ≢ 1 [MOD N], and \
     y + 1 ≢ 0 [MOD N], proves 1 < Nat.gcd (y - 1) N < N and 1 < Nat.gcd (y + 1) N < N, derived \
     from the general square-congruence factoring lemmas gcd_sub_proper_of_sq_modEq and \

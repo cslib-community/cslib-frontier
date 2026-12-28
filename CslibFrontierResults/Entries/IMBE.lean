@@ -8,6 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 
 import CslibFrontierResults.Registry
+import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.AdaptiveSmoothing
 import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.BitOrder
 import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.ClosedLoop
 import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.Coder
@@ -55,9 +56,11 @@ register_result "imbe-bit-allocation" where
 register_result "imbe-pitch-tracking" where
   title := "Pitch tracking in the Project 25 IMBE encoder"
   topic := "signal processing"
+  original := true
   sources := [
     { paper := TIA102BABA,
-      theorem := "The initial pitch estimate, equations (10) to (23) and Flow Charts 2 to 4",
+      theorem := "The initial pitch estimate, equations (10) to (23) and Flow Charts 2 to 4 \
+        (definitions)",
       locator := "Sections 5.1.2 to 5.1.4, pp. 12-16; Annex K, pp. 99-103" }
   ]
   theorems := [
@@ -99,7 +102,8 @@ register_result "imbe-pitch-refinement" where
   original := true
   sources := [
     { paper := TIA102BABA,
-      theorem := "The pitch refinement, equations (24) to (30) and Flow Chart 12",
+      theorem := "The pitch refinement, equations (24) to (30) and Flow Chart 12 \
+        (definitions)",
       locator := "Section 5.1.5, pp. 16-17; Annex K, pp. 117-118" }
   ]
   theorems := [
@@ -390,16 +394,58 @@ register_result "imbe-frame-repeat" where
     formalized."
   review := .recorded
 
+register_result "imbe-adaptive-smoothing" where
+  title := "The adaptive smoothing of the Project 25 IMBE decoder"
+  topic := "signal processing"
+  original := true
+  sources := [
+    { paper := TIA102BABA,
+      theorem := "Equations (111) to (116) (definitions)",
+      locator := "Section 8, p. 48; Section 9, pp. 48-50" }
+  ]
+  theorems := [
+    Cslib.IMBE.sum_smoothAmplitude,
+    Cslib.IMBE.smoothAmplitude_eq_self,
+    Cslib.IMBE.smoothVoicing_eq_self
+  ]
+  corollaries := [
+    Cslib.IMBE.amplitudeLimit_eq_or_le,
+    Cslib.IMBE.le_amplitudeLimit,
+    Cslib.IMBE.lt_voicingThreshold
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked the \
+    definitions, the statements and the entry at commit 8922ec157748 against the page images of \
+    the standard, and by a simulation of 100000 frames. Later changes are to the wording only. \
+    Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23472#issuecomment-8129589314"
+  scope := "The definitions follow the text of the standard. None of the theorems is in it. \
+    The sum of the smoothed amplitudes is the smaller of the sum of the amplitudes and the limit \
+    (115), if the limit is not negative. The limit is 20480 for a good frame, and otherwise it \
+    is that of the previous frame plus 6000 minus 300 for each corrected error. The decoder \
+    corrects at most 15 errors in a frame, so in this case the limit grows by at least 1500, and \
+    it never falls below 20480 once it has reached it. So a frame whose amplitudes have a sum \
+    below 20480 is not scaled, whatever the number of errors, if the limit of the previous frame \
+    is at least 20480. The threshold (112) for the voicing is above 44.7, because the local \
+    energy (111) is at least 10000, so the decoded voicing of a harmonic with an amplitude of at \
+    most 44.7 is kept. Annex A has no initial value for the limit, which a first frame with more \
+    than six corrected errors needs if it is not repeated. The theorems on the limit assume that \
+    the previous one is at least 20480, as it is after every good frame. They are about one \
+    frame, and do not say whether the limit is updated in a repeated or muted frame; Flow Chart \
+    9 computes it only in the other frames. Nothing is claimed about the quality of the speech."
+
 register_result "imbe-closed-loop" where
   title := "The errors of the Project 25 IMBE amplitude coder do not build up over the frames"
   topic := "signal processing"
+  original := true
   sources := [
     { paper := TIA102BABA,
       theorem := "The coder of the spectral amplitudes with prediction from the decoded frame \
-        before, equations (52) to (57) and (75) to (79)",
+        before, equations (52) to (57) and (75) to (79) (definitions)",
       locator := "Sections 6.3 and 6.4, pp. 26-35" },
     { paper := GershoGray1992,
-      theorem := "Theorem 7.3.1, applied to this coder",
+      theorem := "Theorem 7.3.1 (background; the first corollary is its case for this coder)",
       locator := "Section 7.3, p. 209" }
   ]
   theorems := [
@@ -419,15 +465,17 @@ register_result "imbe-closed-loop" where
     https://github.com/cslib-community/cslib-frontier/pull/23376#issuecomment-8126339414 \
     It then checked the changed statements and the scope at commit 35302b7f1273. Record: \
     https://github.com/cslib-community/cslib-frontier/pull/23376#issuecomment-8126356916"
-  scope := "The standard describes the coder; the error bounds are not in it. The theorem bounds \
-    the energy of the error of the decoded logarithms of the amplitudes, in every frame whose \
-    prediction residuals are within the ranges of the quantizers. The bound depends on the step \
-    sizes and on the coefficients without bits in this frame, and there is no condition on the \
-    other frames. The number of harmonics is at least six and may change in every frame. Frame \
-    zero is the state before the first coded frame. The standard starts it with all amplitudes one \
-    and 30 harmonics; here it is arbitrary. The last corollary adds an error that dies out if the \
-    decoder starts with other amplitudes than the encoder. All values are real numbers. Channel \
-    errors, the repetition of frames and the coding of the number of harmonics are not included."
+  scope := "The standard describes the coder; the error bounds are not in it. The first \
+    corollary is the case of Theorem 7.3.1 of Gersho and Gray for this coder; the theorem itself \
+    has the entry predictive-quantization. The theorem bounds the energy of the error of the \
+    decoded logarithms of the amplitudes, in every frame whose prediction residuals are within \
+    the ranges of the quantizers. The bound depends on the step sizes and on the coefficients \
+    without bits in this frame, and there is no condition on the other frames. The number of \
+    harmonics is at least six and may change in every frame. Frame zero is the state before the \
+    first coded frame. The standard starts it with all amplitudes one and 30 harmonics; here it \
+    is arbitrary. The last corollary adds an error that dies out if the decoder starts with \
+    other amplitudes than the encoder. All values are real numbers. Channel errors, the \
+    repetition of frames and the coding of the number of harmonics are not included."
 
 register_result "imbe-amplitude-enhancement" where
   title := "The amplitude enhancement of the Project 25 IMBE decoder keeps the energy"

@@ -572,6 +572,16 @@ def HasDecipheringDelay (K : Set (List α)) (d : ℕ) : Prop :=
     (∀ z ∈ w, z ∈ K) → u ++ v.flatten <+: u' ++ w.flatten → u = u'
 
 omit [Inhabited α] in
+/-- A deciphering delay `d` is also a deciphering delay for every `d' ≥ d`: the first `d` of the
+following codewords already decide. -/
+theorem HasDecipheringDelay.mono {K : Set (List α)} {d d' : ℕ} (h : HasDecipheringDelay K d)
+    (hd : d ≤ d') : HasDecipheringDelay K d' := by
+  intro u hu u' hu' v w hv hvK hwK hp
+  refine h u hu u' hu' (v.take d) w (by simp [hv, hd])
+    (fun z hz => hvK z (List.mem_of_mem_take hz)) hwK (List.IsPrefix.trans ?_ hp)
+  exact (List.prefix_append_right_inj u).mpr (List.take_prefix d v).flatten
+
+omit [Inhabited α] in
 /-- The languages with deciphering delay `0` are exactly the prefix codes. -/
 theorem hasDecipheringDelay_zero_iff {K : Set (List α)} :
     HasDecipheringDelay K 0 ↔ IsPrefixFree K := by
@@ -1038,16 +1048,21 @@ private theorem zetaFlatten_reverse (φ : ℤ → List α) (i : ℤ) :
       change φ (-1 - Int.negSucc k) = φ (k : ℤ)
       rw [show -1 - Int.negSucc k = (k : ℤ) by omega]
 
+/-- Duality for ζ-factorizations: reading a ζ-factorization over `Kᴿ` of `y` backwards, word by
+word, gives a ζ-factorization over `K` of `y` read backwards. -/
+theorem mem_zetaFactorizations_reverse {K : Set (List α)} {y : ℤ → α} {ψ : ℤ → List α}
+    (hψ : ψ ∈ zetaFactorizations (Language.reverse K) y) :
+    (fun i => (ψ (-1 - i)).reverse) ∈ zetaFactorizations K (fun i => y (-i)) := by
+  obtain ⟨hψ, j, hj⟩ := hψ
+  exact ⟨fun i => hψ _, 1 - j, fun i => by
+    rw [zetaFlatten_reverse, hj]; congr 1; omega⟩
+
 /-- Duality: the reversal of a ζ-code is a ζ-code. -/
 theorem IsZetaCode.reverse {K : Set (List α)} (h : IsZetaCode K) :
     IsZetaCode (Language.reverse K) := by
   refine ⟨fun h0 => h.1 h0, fun y φ hφ φ' hφ' => ?_⟩
-  have hrev : ∀ ψ ∈ zetaFactorizations (Language.reverse K) y,
-      (fun i => (ψ (-1 - i)).reverse) ∈ zetaFactorizations K (fun i => y (-i)) := by
-    rintro ψ ⟨hψ, j, hj⟩
-    exact ⟨fun i => hψ _, 1 - j, fun i => by
-      rw [zetaFlatten_reverse, hj]; congr 1; omega⟩
-  obtain ⟨n, hn⟩ := h.2 _ _ (hrev φ hφ) _ (hrev φ' hφ')
+  obtain ⟨n, hn⟩ := h.2 _ _ (mem_zetaFactorizations_reverse hφ) _
+    (mem_zetaFactorizations_reverse hφ')
   refine ⟨-n, fun i => ?_⟩
   have := congrArg List.reverse (hn (-1 - i))
   simp only [List.reverse_reverse] at this
