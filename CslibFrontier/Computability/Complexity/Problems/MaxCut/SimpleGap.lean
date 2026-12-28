@@ -50,8 +50,9 @@ theorem le_maxCut_iff {G : Graph} {K : ℕ} :
 end SimpleMaxCut
 
 /-- The gap problem of **unweighted MAX CUT** with completeness `c` and soundness `s`: the
-yes-instances are the graphs with a cut of at least the proportion `c` of their edges, and the
-no-instances those all of whose cuts have at most the proportion `s` of the edges. -/
+yes-instances have a cut of size at least `c * m`, where `m` is the number of simple edges.
+The no-instances have optimum at most `s * m` and satisfy the strict guard `s * m < c * m`.
+Edgeless graphs meet the yes threshold and fail the strict guard. -/
 @[expose] noncomputable def GapSimpleMaxCut (c s : ℝ) : PromiseProblem Graph :=
   .gapMax (fun G => (SimpleMaxCut.maxCut G : ℝ)) (fun G => c * G.induced.edgeFinset.card)
     fun G => s * G.induced.edgeFinset.card

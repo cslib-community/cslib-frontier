@@ -482,7 +482,7 @@ register_result "sh-gap-simple-max-cut" where
   sources := [
     { paper := GareyJohnsonStockmeyer1976,
       theorem := "Theorem 1.2 (Max-2SAT to simple Max-Cut background)",
-      locator := "pp. 240–241" },
+      locator := "pp. 240–242" },
     { paper := MITHardnessGroup2026SH,
       theorem := "Corollary 5.1 and Theorem 7.1(b) (Max-3SAT gap and transfer background)",
       locator := "arXiv:2611.02650v2, §5, p. 9 and §7, p. 11" }
@@ -493,8 +493,8 @@ register_result "sh-gap-simple-max-cut" where
     positive gap. Under SH and randomized SH respectively, zero-error and bounded-error seeded \
     multitape solvers cannot run in time 2^O((m + 1)^p) times a polynomial in the graph encoding \
     length for 0 < p < 1, where m counts the distinct edges of the induced simple graph. The \
-    bound includes seed preparation and holds on every seed. Edgeless graphs meet the \
-    completeness threshold."
+    bound includes seed preparation and holds on every seed. A no-instance must have a strictly \
+    lower soundness threshold after scaling by m, so edgeless graphs belong to the yes side."
 
 register_result "sharp-sh-three-occurrence-sharp-two-sat" where
   title := "The counting Satisfiability Hypothesis gives a bounded-degree #2SAT lower bound"

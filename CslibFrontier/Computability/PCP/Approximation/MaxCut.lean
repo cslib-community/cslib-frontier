@@ -19,9 +19,9 @@ import CslibFrontier.Tactic.PolyTime
 /-!
 # Unweighted MAX CUT is NP-hard to approximate beyond `775 / 776`
 
-`GapSimpleMaxCut c s` asks to distinguish graphs with a cut of at least the proportion `c` of the
-edges from graphs all of whose cuts have at most the proportion `s`. Graphs are the encoded graphs
-of `Cslib.Complexity.SimpleMaxCut`, read as simple graphs on their declared vertices.
+`GapSimpleMaxCut c s` uses the number `m` of edges in the simple graph on the declared vertices.
+The yes threshold is a cut of size at least `c * m`. On the no side the maximum cut is at most
+`s * m`, with the strict guard `s * m < c * m`. Edgeless graphs lie on the yes side.
 
 ## The reduction from MAX 2-SAT
 
