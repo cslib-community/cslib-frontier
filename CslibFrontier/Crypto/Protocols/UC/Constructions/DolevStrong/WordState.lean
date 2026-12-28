@@ -119,9 +119,8 @@ fixed finite corruption-set type `Finset (Fin n)` (alongside `computable_finset_
   word-state simulator under `#1212`).
 * `Cslib.Crypto.Protocols.UC.DolevStrong.encDSHybridState`,
   `Cslib.Crypto.Protocols.UC.DolevStrong.dsHybridStateDecoder`,
-  `Cslib.Crypto.Protocols.UC.DolevStrong.encDSHybridPadded`,
-  `Cslib.Crypto.Protocols.UC.DolevStrong.dsStepsLeft`: unpadded and potential-padded encodings of
-  the local hybrid state, and the number of remaining active round steps.
+  `Cslib.Crypto.Protocols.UC.DolevStrong.dsStepsLeft`: unpadded encoding and decoder of the local
+  hybrid state, and the number of remaining active round steps.
 
 ## Main results
 
@@ -153,7 +152,6 @@ fixed finite corruption-set type `Finset (Fin n)` (alongside `computable_finset_
   subroutine other than `fSyncSigWord`.
 * `Cslib.Crypto.Protocols.UC.DolevStrong.dsHybrid_handle_party`,
   `Cslib.Crypto.Protocols.UC.DolevStrong.length_dsRoundCompute_le`,
-  `Cslib.Crypto.Protocols.UC.DolevStrong.length_dsHybrid_stepParty_le`,
   `Cslib.Crypto.Protocols.UC.DolevStrong.dsStepsLeft_le`: per-activation length bounds and the bound
   on active round steps for `dsHybrid`.
 * `Cslib.Crypto.Protocols.UC.DolevStrong.isEmpty_wordCodec_dsProtocolState`,
@@ -1625,7 +1623,7 @@ theorem length_dsRoundCompute_le {n t : ℕ} (sender i : Fin n) (r : ℕ)
 
 /-- Potential-padded encoding of the local hybrid state: `encDSWordState` with the initial
 `SyncSigWordState` as a fixed second component. -/
-noncomputable def encDSHybridPadded (n t : ℕ) (sender : Fin n) :
+private noncomputable def encDSHybridPadded (n t : ℕ) (sender : Fin n) :
     DSHybridState n (List Bool) ↪ List Bool where
   toFun stH := encDSWordState n t sender (stH, { corrupt := ∅ })
   inj' _ _ h := congrArg Prod.fst ((encDSWordState n t sender).injective h)
@@ -1636,11 +1634,11 @@ private theorem computable_dsHybrid_pad (n t : ℕ) (sender : Fin n) :
       ComputableInPolyTime (id : DSHybridState n (List Bool) → _)
         (encDSHybridPadded n t sender) (encDSHybridState n) := by
   let s₀ : SyncSigWordState n := { corrupt := ∅ }
-  refine ⟨((computable_dsWordState_pad n t sender).comp
-    (ComputableInPolyTime.id'.prod (.const s₀))).of_enc_eq fun _ => rfl, ?_⟩
-  exact (computable_dsWordState_unpad n t sender).fst'.comp
-    (g := fun stH : DSHybridState n (List Bool) => ((stH, s₀) : DSWordState n))
-    (.of_eq fun _ => rfl)
+  have hpair : ComputableInPolyTime (fun stH => ((stH, s₀) : DSWordState n))
+      (encDSHybridState n) (encDSRaw n t sender) := by realize_ppt [encDSRaw]
+  exact ⟨((computable_dsWordState_pad n t sender).comp hpair).of_enc_eq fun _ => rfl,
+    (computable_dsWordState_unpad n t sender).fst'.comp
+      (g := fun stH => ((stH, s₀) : DSWordState n)) (.of_eq fun _ => rfl)⟩
 
 private noncomputable def dsHybridPaddedDecoder (n t : ℕ) (sender : Fin n) :
     Decoder (encDSHybridPadded n t sender) where
@@ -1650,121 +1648,61 @@ private noncomputable def dsHybridPaddedDecoder (n t : ℕ) (sender : Fin n) :
     ((computable_dsWordState_unpad n t sender).fst'.comp
       (dsWordStateDecoder n t sender).computableInPolyTime)).exists_degree
 
-private theorem computable_syncSigParty_sendRound {n : ℕ} [NeZero n] :
-    ComputableInPolyTime
-      (fun x : Fin n × (ℕ × Finset (SyncSigChain n (List Bool))) =>
-        ((x.1, .sendRound x.2.1 x.2.2) : Fin n × SyncSigIn n (List Bool)))
-      (encProd (encFinEnum (Fin n)) (encProd encNat (encChainSet n))) (syncSigPartyPort n).query :=
-  ((ComputableInPolyTime.fst (encFinEnum (Fin n)) _).prod ((show ComputableInPolyTime Option.some
-    (encProd encNat (encChainSet n)) (encSilentOption (encProd encNat (encChainSet n))) by
-      realize_ppt).comp (.snd _ _))).of_enc_eq fun _ => rfl
-
-private theorem computable_syncSigParty_inbox {n : ℕ} [NeZero n] :
-    ComputableInPolyTime (fun r : Option (SyncSigOut n (List Bool)) => r.bind (syncSigOutEquiv n))
-      (syncSigPartyPort n).reply (encSilentOption (encProd encNat (encChainSet n))) := by
-  let ePair := encProd encNat (encChainSet n)
-  have hopt : ComputableInPolyTime
-      (fun r : Option (SyncSigOut n (List Bool)) => r.map (syncSigOutEquiv n))
-      (syncSigPartyPort n).reply (encSilentOption (encSilentOption ePair)) :=
-    .of_eq fun r => by cases r <;> rfl
-  have hget : ComputableInPolyTime
-      (fun o : Option (Option (ℕ × Finset (SyncSigChain n (List Bool)))) => o.getD none)
-      (encSilentOption (encSilentOption ePair)) (encSilentOption ePair) := by realize_ppt
-  exact (hget.comp hopt).of_enc_eq fun r => by cases r <;> rfl
-
-/-- One party-round activation of `dsHybrid`, with imported replies cut to `replyBound`, is oracle
-PPT in the activation parameters, the padded state, and the party index. -/
-theorem isOraclePPTOn_dsHybrid_stepParty {n t : ℕ} [NeZero n] (sender : Fin n) :
+private theorem isOraclePPTOn_dsHybrid_stepParty {n t : ℕ} [NeZero n] (sender : Fin n) :
     IsOraclePPTOn (encProd (encProd (encPPTParam n) (encDSHybridPadded n t sender))
-        (encFinEnum (Fin n)))
+        (dsNetPort n).query)
       (encProd (dsNetPort n).reply (encDSHybridPadded n t sender)) fun x =>
         ProbOracleComp.lowerWith (WordInterface.net (syncSigPartyPort n)) x.1.1.replyBound
           (((dsHybrid n sender t (List Bool) x.1.1.secParam x.1.1.corrupted).handle
-            (.inr (.stepParty x.2))).run x.1.2) := by
+            (.inr x.2)).run x.1.2) := by
   let port := syncSigPartyPort n
-  let eS := encProd (encPPTParam n) (encDSHybridPadded n t sender)
-  let E := encProd eS (encFinEnum (Fin n))
   let ePair := encProd encNat (encChainSet n)
-  let E₂ := encProd (encProd E port.reply) ePair
-  let S := DSHybridState n (List Bool)
-  let A := (PPTParam n × S) × Fin n
+  let E := encProd (encProd (encPPTParam n) (encDSHybridState n)) (encFinEnum (Fin n))
   obtain ⟨hpad, hunpad⟩ := computable_dsHybrid_pad n t sender
-  have hf := ComputableInPolyTime.fst eS (encFinEnum (Fin n))
-  have hi := ComputableInPolyTime.snd eS (encFinEnum (Fin n))
-  have hlim : ComputableInPolyTime (fun x : A => x.1.1.replyBound) E encUnary := by realize_ppt
-  have hC : ComputableInPolyTime (fun x : A => x.1.1.corrupted) E (encFinite (Finset (Fin n))) := by
-    realize_ppt
-  have hack {X : Type} {eX : X ↪ List Bool} {g : X → S} {lim : X → ℕ}
-      (hg : ComputableInPolyTime g eX (encDSHybridState n)) :
-      IsOraclePPTOn eX (encProd (dsNetPort n).reply (encDSHybridPadded n t sender)) fun x =>
-        ProbOracleComp.lowerWith (WordInterface.net port) (lim x) (pure (DSNetR.ack, g x)) :=
-    port.lowerWith_pure ((ComputableInPolyTime.const DSNetR.ack).prod (hpad.comp hg))
-  have hst : ComputableInPolyTime (fun x : A => x.1.2) E (encDSHybridState n) := hunpad.comp hf.snd'
-  let rc (q : (A × Option (SyncSigOut n (List Bool))) × (ℕ × Finset _)) :=
-    dsRoundCompute sender t q.1.1.2 q.2.1 q.2.2 q.1.1.1.2
-  have hx := (ComputableInPolyTime.fst E port.reply).comp (.fst (encProd E port.reply) ePair)
-  have hrc : ComputableInPolyTime rc E₂
-      (encProd (encDSHybridState n) (encSilentOption (encChainSet n))) :=
-    (computable_dsRoundCompute sender t).comp (((hi.comp hx).prod (.snd _ _)).prod (hst.comp hx))
-  have hsend := computable_syncSigParty_sendRound.comp
-    (((hi.comp hx).comp (.fst E₂ (encChainSet n))).prod
-      (((ComputableInPolyTime.snd (encProd E port.reply) ePair).fst'.comp (.fst _ _)).prod
-        (.snd _ _)))
-  let relay (q : (A × Option (SyncSigOut n (List Bool))) × (ℕ × Finset _)) :=
-    (rc q).2.elim (pure (DSNetR.ack, (rc q).1)) fun ch =>
-      queryNet (NetR := Option (SyncSigOut n (List Bool)))
-        (q.1.1.2, SyncSigIn.sendRound q.2.1 ch) >>= fun _ => pure (DSNetR.ack, (rc q).1)
-  have hrelay : IsOraclePPTOn E₂ (encProd (dsNetPort n).reply (encDSHybridPadded n t sender))
-      fun q => ProbOracleComp.lowerWith (WordInterface.net port) q.1.1.1.1.replyBound (relay q) :=
-    (WordInterface.net port).isOraclePPTOn_lowerWith_optionCases (encChainSet n) hrc.snd'
-      (port.lowerWith_bind (port.isOraclePPTOn_netCall hsend ((hlim.comp hx).comp (.fst _ _)))
-        (hack ((hrc.fst'.comp (.fst _ _)).comp (.fst _ _)))) (hack hrc.fst')
-  let onRead (x : A) (r : Option (SyncSigOut n (List Bool))) :=
-    (r.bind (syncSigOutEquiv n)).elim (pure (DSNetR.ack, x.1.2)) fun p => relay ((x, r), p)
-  have hbody : IsOraclePPTOn (encProd E port.reply)
-      (encProd (dsNetPort n).reply (encDSHybridPadded n t sender)) fun z =>
-        ProbOracleComp.lowerWith (WordInterface.net port) z.1.1.1.replyBound (onRead z.1 z.2) :=
-    (WordInterface.net port).isOraclePPTOn_lowerWith_optionCases ePair
-      (computable_syncSigParty_inbox.comp (ComputableInPolyTime.snd E port.reply)) hrelay
-      (hack (hst.comp (.fst _ _)))
-  refine (port.lowerWith_ite (computable_finset_mem hC hi) (hack hst)
-    (port.lowerWith_bind (port.isOraclePPTOn_netCall
-      (hi.prod (ComputableInPolyTime.const (encOut := (syncSigInPort n).query) .readInbox)) hlim)
-      hbody)).of_eq fun ⟨⟨p, stH⟩, i⟩ => congrArg _ ?_
-  dsimp only [dsHybrid, StateT.run]
-  refine if_congr Iff.rfl rfl (bind_congr fun r => ?_)
-  rcases r with _ | (⟨r, inbox⟩ | _)
-  · rfl
-  · dsimp only [onRead, relay, rc, Option.bind_some, syncSigOutEquiv, Equiv.coe_fn_mk,
-      Option.elim_some]
-    cases (dsRoundCompute sender t i r inbox stH).2 <;> rfl
-  · rfl
-
-private theorem length_encDSHybridPadded_roundCompute_le {n t : ℕ} (sender i : Fin n) (r : ℕ)
-    (inbox : Finset (SyncSigChain n (List Bool))) (stH : DSHybridState n (List Bool)) :
-    (encDSHybridPadded n t sender (dsRoundCompute sender t i r inbox stH).1).length ≤
-      (encDSHybridPadded n t sender stH).length +
-        dsStepFactor n t ^ (n * (t + 2)) * (8 * (encChainSet n inbox).length + 16) := by
-  rcases length_dsRoundCompute_le (t := t) sender i r inbox stH with h | ⟨hs, -, hlen, -⟩
-  · rw [h]
-    exact Nat.le_add_right _ _
-  change (encDSWordState n t sender _).length ≤ (encDSWordState n t sender _).length + _
-  rw [length_encDSWordState_eq, length_encDSWordState_eq]
-  dsimp only
-  have hK : 20 ≤ dsStepFactor n t := Nat.le_add_left _ _
-  set T := dsStepsLeft n t (dsRoundCompute sender t i r inbox stH).1
-  set lS := (encSyncSigSub n t sender { corrupt := ∅ }).length
-  set lH := (encDSHybridState n stH).length
-  set δ := 8 * (encChainSet n inbox).length + 16
-  have hbase : 4 * (encDSHybridState n (dsRoundCompute sender t i r inbox stH).1).length +
-      2 * lS + 3 ≤ dsStepFactor n t * (4 * lH + 2 * lS + 3) + δ := by
-    refine le_trans ?_ (Nat.add_le_add_right (Nat.mul_le_mul_right (4 * lH + 2 * lS + 3) hK) δ)
-    dsimp only [δ, lH]
-    omega
-  refine (Nat.mul_le_mul_left _ hbase).trans ?_
-  rw [Nat.mul_add, ← Nat.mul_assoc, ← pow_succ, ← hs]
-  exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (dsStepFactor_pos n t)
-    ((Nat.le_succ T).trans (hs.symm.le.trans (dsStepsLeft_le n t stH))))) _
+  have hinb : ComputableInPolyTime (fun r : Option (SyncSigOut n (List Bool)) =>
+      r.bind (syncSigOutEquiv n)) port.reply (encSilentOption ePair) :=
+    ((show ComputableInPolyTime (fun o => o.getD none) (encSilentOption (encSilentOption ePair))
+        (encSilentOption ePair) by realize_ppt).comp (g := Option.map (syncSigOutEquiv n))
+      (.of_eq fun r => by cases r <;> rfl)).of_enc_eq fun r => by cases r <;> rfl
+  have hsend : ComputableInPolyTime (fun p => SyncSigIn.sendRound p.1 p.2)
+      ePair (syncSigInPort n).query :=
+    (show ComputableInPolyTime Option.some ePair (encSilentOption ePair) by
+      realize_ppt).of_enc_eq fun _ => rfl
+  have hrc := (computable_dsRoundCompute sender t).comp
+    (encIn := encProd (encProd E port.reply) ePair)
+    (g := fun q => ((q.1.1.2, q.2), q.1.1.1.2)) (by realize_ppt [encRoundArg])
+  have hraw : IsOraclePPTOn E (encDSHybridState n) fun x =>
+      ProbOracleComp.lowerWith (WordInterface.net port) x.1.1.replyBound
+        (if x.2 ∈ x.1.1.corrupted then pure x.1.2 else queryNet (x.2, .readInbox) >>= fun r =>
+          (r.bind (syncSigOutEquiv n)).elim (pure x.1.2) fun p =>
+            (dsRoundCompute sender t x.2 p.1 p.2 x.1.2).2.elim
+              (pure (dsRoundCompute sender t x.2 p.1 p.2 x.1.2).1) fun ch =>
+                queryNet (x.2, .sendRound p.1 ch) >>= fun _ =>
+                  pure (dsRoundCompute sender t x.2 p.1 p.2 x.1.2).1) :=
+    port.lowerWith_ite (computable_finset_mem (by realize_ppt) (by realize_ppt))
+      (port.lowerWith_pure (by realize_ppt)) (port.lowerWith_bind
+        (port.isOraclePPTOn_netCall (by realize_ppt [port, syncSigPartyPort, WordPort.party])
+          (by realize_ppt))
+        ((WordInterface.net port).isOraclePPTOn_lowerWith_optionCases ePair (hinb.comp (.snd _ _))
+          ((WordInterface.net port).isOraclePPTOn_lowerWith_optionCases (encChainSet n) hrc.snd'
+            (port.lowerWith_queryPure (by realize_ppt)
+              (by realize_ppt [port, syncSigPartyPort, WordPort.party]) (hrc.fst'.comp (.fst _ _)))
+            (port.lowerWith_pure hrc.fst'))
+          (port.lowerWith_pure (by realize_ppt))))
+  refine ((hraw.preprocess (prepare := fun x => ((x.1.1, x.1.2), DSNetQ.equivFin n x.2)) (by
+      have hf := ComputableInPolyTime.fst (encProd (encPPTParam n) (encDSHybridPadded n t sender))
+        (dsNetPort n).query
+      exact ((hf.fst'.prod (hunpad.comp hf.snd')).prod
+        (ComputableInPolyTime.snd _ _)).of_enc_eq fun _ => rfl)).map
+    ((ComputableInPolyTime.const DSNetR.ack).prod hpad)).of_eq fun ⟨⟨p, stH⟩, ⟨i⟩⟩ => ?_
+  rw [← ProbOracleComp.lowerWith_map]
+  refine congrArg _ ?_
+  dsimp only [dsHybrid, StateT.run, DSNetQ.equivFin, Equiv.coe_fn_mk]
+  by_cases hi : i ∈ p.corrupted <;> simp only [hi, ↓reduceIte, map_pure, map_bind, queryNet, id_eq]
+  refine bind_congr fun r => ?_
+  rcases r with _ | (⟨rd, inbox⟩ | _) <;> simp only [Option.bind_none, Option.bind_some,
+    syncSigOutEquiv, Equiv.coe_fn_mk, Option.elim_none, Option.elim_some, map_pure]
+  cases (dsRoundCompute sender t i rd inbox stH).2 <;> simp
 
 /-- A party activation of `dsHybrid` makes no calls or coin flips and keeps `dsStepsLeft`. Its reply
 fits in the encoded state, and the state grows by at most twice the request cost. -/
@@ -1799,49 +1737,45 @@ theorem dsHybrid_handle_party {n t κ : ℕ} [NeZero n] (sender i : Fin n)
       rw [hdec] at hd
       exact Nat.succ_le_succ hd
 
-/-- A party-round activation of `dsHybrid` grows `encDSHybridPadded` by a bound that depends only on
-the longest inbox `replyBound` lets through. -/
-theorem length_dsHybrid_stepParty_le {n t cR dR : ℕ} [NeZero n]
-    (hrep : ∀ (lim : ℕ) (u : List Bool), u.length ≤ lim →
-      ((syncSigPartyPort n).reply ((syncSigPartyPort n).replyDecoder.decode u)).length ≤
-        cR * (lim + 1) ^ dR)
-    (sender : Fin n) (p : PPTParam n) (s : DSHybridState n (List Bool)) (q : DSNetQ n)
+private theorem length_dsHybrid_stepParty_le {n t B : ℕ} [NeZero n]
+    (sender : Fin n) (p : PPTParam n)
+    (hrep : ∀ w : List Bool, ((syncSigPartyPort n).reply
+      ((syncSigPartyPort n).replyDecoder.decode (List.take p.replyBound w))).length ≤ B)
+    (s : DSHybridState n (List Bool)) (i : Fin n)
     {y : DSNetR × DSHybridState n (List Bool)}
     (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith
       (WordInterface.net (syncSigPartyPort n)) p.replyBound
-      (((dsHybrid n sender t (List Bool) p.secParam p.corrupted).handle (.inr q)).run s))) :
+      (((dsHybrid n sender t (List Bool) p.secParam p.corrupted).handle
+        (.inr (.stepParty i))).run s))) :
     (encDSHybridPadded n t sender y.2).length ≤ (encDSHybridPadded n t sender s).length +
-      dsStepFactor n t ^ (n * (t + 2)) * (8 * (cR * (p.replyBound + 1) ^ dR) + 16) := by
-  rcases q with ⟨i⟩
+      dsStepFactor n t ^ (n * (t + 2)) * (8 * B + 16) := by
   dsimp only [dsHybrid, StateT.run] at hy
   split_ifs at hy
-  · rw [WordInterface.eq_of_mem_lowerWith_pure hy]
-    exact Nat.le_add_right _ _
+  · exact WordInterface.eq_of_mem_lowerWith_pure hy ▸ Nat.le_add_right _ _
   obtain ⟨r, hr, hcont⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
-  rcases r with _ | (⟨rd, inbox⟩ | _)
-  on_goal 1 => exact (WordInterface.eq_of_mem_lowerWith_pure hcont) ▸ Nat.le_add_right _ _
-  on_goal 2 => exact (WordInterface.eq_of_mem_lowerWith_pure hcont) ▸ Nat.le_add_right _ _
-  have hinb : (encChainSet n inbox).length ≤ cR * (p.replyBound + 1) ^ dR := by
-    simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_query,
-      WordInterface.lowerQuery, WordInterface.net, Functor.map_map] at hr
-    obtain ⟨w, -, hw⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-    have h := hrep p.replyBound _ (List.length_take_le _ w)
-    rw [hw, length_syncSigPartyPort_reply] at h
-    dsimp only at h
-    omega
+  rcases r with _ | (⟨rd, inbox⟩ | _) <;>
+    try exact WordInterface.eq_of_mem_lowerWith_pure hcont ▸ Nat.le_add_right _ _
+  obtain ⟨u, hu, hdec⟩ := WordInterface.exists_word_of_mem_support_lowerWith_query _ _ _ hr
+  have hinb := hrep u
+  rw [List.take_of_length_le hu, show (syncSigPartyPort n).replyDecoder.decode u =
+    some (.inbox rd inbox) from hdec, length_syncSigPartyPort_reply] at hinb
+  dsimp only at hinb hcont
   have hout : y.2 = (dsRoundCompute sender t i rd inbox s).1 := by
-    dsimp only at hcont
-    cases hres : (dsRoundCompute sender t i rd inbox s).2 with
-    | none =>
-      rw [hres] at hcont
-      rw [WordInterface.eq_of_mem_lowerWith_pure hcont]
-    | some chains =>
-      rw [hres] at hcont
-      obtain ⟨_, -, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp hcont
-      rw [WordInterface.eq_of_mem_lowerWith_pure hret]
+    cases hres : (dsRoundCompute sender t i rd inbox s).2 <;> rw [hres] at hcont
+    · exact congrArg Prod.snd (WordInterface.eq_of_mem_lowerWith_pure hcont)
+    · obtain ⟨_, -, hret⟩ := WordInterface.mem_lowerWith_bind_iff.mp hcont
+      exact congrArg Prod.snd (WordInterface.eq_of_mem_lowerWith_pure hret)
   rw [hout]
-  exact (length_encDSHybridPadded_roundCompute_le sender i rd inbox s).trans
-    (Nat.add_le_add_left (Nat.mul_le_mul_left _ (by omega)) _)
+  rcases length_dsRoundCompute_le (t := t) sender i rd inbox s with h | ⟨hs, -, hlen, -⟩
+  · exact h ▸ Nat.le_add_right _ _
+  change (encDSWordState n t sender _).length ≤ (encDSWordState n t sender _).length + _
+  simp only [length_encDSWordState_eq, hs, pow_succ, Nat.mul_assoc]
+  have hK : 20 ≤ dsStepFactor n t := Nat.le_add_left _ _
+  have hpow := Nat.pow_le_pow_right (dsStepFactor_pos n t)
+    ((Nat.le_succ _).trans (hs.symm.le.trans (dsStepsLeft_le n t s)))
+  refine le_trans (Nat.mul_le_mul_left _ ?_)
+    ((Nat.mul_add _ _ _).le.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ hpow) _))
+  nlinarith
 
 /-- For every fixed `n ≥ 1`, `sender : Fin n`, and `t : ℕ`, the hybrid protocol `dsHybrid` is
 uniform strict PPT over the broadcast party port, `dsNetPort n`, and the subroutine party port
@@ -1850,43 +1784,27 @@ the messages of the inbox it receives. -/
 theorem dsHybrid_isPPT (n : ℕ) [NeZero n] (sender : Fin n) (t : ℕ) :
     (dsHybrid n sender t (List Bool)).IsPPT (broadcastPartyPort n .bits) (dsNetPort n)
       (syncSigPartyPort n) := by
-  let party := broadcastPartyPort n .bits
-  let eP := encProd (encPPTParam n) (encDSHybridPadded n t sender)
   let s₀ : SyncSigWordState n := { corrupt := ∅ }
   let step (q : Fin n × BroadcastInput (List Bool)) (stH : DSHybridState n (List Bool)) :=
     ((dsWordStep sender t ∅ (.inl q) (stH, s₀)).1, (dsWordStep sender t ∅ (.inl q) (stH, s₀)).2.1)
-  obtain ⟨cR, dR, hrep⟩ := (syncSigPartyPort n).exists_decodeReply_length_bound
-  have hbP : PolyBounded (fun p : PPTParam n => (encPPTParam n p).length) PPTParam.replyBound :=
-    (ComputableInPolyTime.id' (encIn := encPPTParam n)).polyBounded_length.mono fun p => by
-      enc_len [encPPTParam_apply, encPPTParamFields]
-  have hctx := ComputableInPolyTime.fst eP party.query
-  have hemb : ComputableInPolyTime (fun stH => ((stH, s₀) : DSWordState n))
-      (encDSHybridPadded n t sender) (encDSWordState n t sender) := .of_eq fun _ => rfl
-  have hrun := (computable_dsWordPartyStep (t := t) sender).comp
-    ((hctx.fst'.prod (hemb.comp hctx.snd')).prod (.snd eP party.query))
-  refine ⟨PPTCertificate.ofDecoder (dsHybridPaddedDecoder n t sender) party (dsNetPort n) {}
-    (fun κ C => (dsHybrid n sender t (List Bool) κ C).handle) (fun _ => step) (dsGrowthConst n t)
-    (fun p => dsGrowthConst n t +
-      dsStepFactor n t ^ (n * (t + 2)) * (8 * (cR * (p.replyBound + 1) ^ dR) + 16))
-    (by growth_poly [hbP]) (fun κ C ⟨i, x⟩ s => ?_) ?_ ?_ (fun p ⟨i, x⟩ s => ?_)
-    fun p q s y hy => (length_dsHybrid_stepParty_le hrep sender p s q hy).trans (by omega)⟩
-  · by_cases hi : i ∈ C
-    · simp [dsHybrid, hi, StateT.run]
-    · cases x <;> simp [dsHybrid, dsWordStep, step, hi, StateT.run]
-  · refine (hrun.fst'.prod (((computable_dsHybrid_pad n t sender).1.comp
-      (computable_dsWordState_unpad n t sender).fst').comp hrun.snd')).of_enc_eq
-        fun ⟨⟨p, s⟩, i, x⟩ => congrArg _ ?_
-    by_cases hi : i ∈ p.corrupted
-    · simp [dsWordStep, hi]
-    · cases x <;> simp [dsWordStep, step, hi]
-  · exact IsOraclePPTOn.transport_snd (DSNetQ.equivFin n) (.of_eq fun _ => rfl)
-      (isOraclePPTOn_dsHybrid_stepParty sender)
+  obtain ⟨B, hB, hrep⟩ := (WordInterface.net (syncSigPartyPort n)).exists_polyBounded_reply_take
+  refine ⟨PPTCertificate.ofDecoder (dsHybridPaddedDecoder n t sender) (broadcastPartyPort n .bits)
+    (dsNetPort n) {} (fun κ C => (dsHybrid n sender t (List Bool) κ C).handle) (fun _ => step)
+    (dsGrowthConst n t)
+    (fun p => dsGrowthConst n t + dsStepFactor n t ^ (n * (t + 2)) * (8 * B p + 16))
+    (by growth_poly [hB]) (fun κ C ⟨i, x⟩ s => ?_) ?_ (isOraclePPTOn_dsHybrid_stepParty sender)
+    (fun p ⟨i, x⟩ s => ?_) fun p ⟨i⟩ s y hy =>
+      (length_dsHybrid_stepParty_le sender p (hrep p (i, .readInbox)) s i hy).trans (by omega)⟩
+  · cases x <;> by_cases hi : i ∈ C <;> simp [dsHybrid, dsWordStep, step, hi, StateT.run]
+  · refine ((computable_dsWordPartyStep (t := t) sender).comp
+      (g := fun x : (PPTParam n × DSHybridState n (List Bool)) × _ => ((x.1.1, (x.1.2, s₀)), x.2))
+      (.of_eq fun _ => rfl)).of_enc_eq fun ⟨⟨p, s⟩, i, x⟩ => ?_
+    cases x <;> by_cases hi : i ∈ p.corrupted <;>
+      simp only [Function.comp_apply, dsWordStep, step, hi, Finset.notMem_empty, ↓reduceIte] <;> rfl
   · have hb := (length_dsWordStep_le (t := t) sender ∅ (.inl (i, x)) (s, s₀)).2
-    rw [show dsWordStep sender t ∅ (.inl (i, x)) (s, s₀) =
-        ((step (i, x) s).1, (step (i, x) s).2, s₀)
-      by cases x <;> simp [dsWordStep, step]] at hb
-    exact hb.trans (Nat.add_le_add_left ((Nat.mul_succ _ _).le.trans
-      (Nat.add_le_add_left (Nat.le_add_right _ _) _)) _)
+    rw [show (dsWordStep sender t ∅ (.inl (i, x)) (s, s₀)).2 = ((step (i, x) s).2, s₀) by
+      cases x <;> simp [dsWordStep, step], Nat.mul_succ] at hb
+    exact hb.trans (Nat.add_le_add_left (Nat.add_le_add_left (Nat.le_add_right _ _) _) _)
 
 /-! ### Impossibility and reply-bound boundary witnesses -/
 

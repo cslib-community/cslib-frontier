@@ -854,4 +854,42 @@ example : ¬ HasPolyRequestCost (syncSigPartyPort 2) (syncSigRealNetPort 2)
   dsimp only at hq
   omega
 
+-- Support-scoped premise of `RepliesFitPost.sample_bind`: sampling uniformly from `{[], [true]}`
+-- and querying `sigDoublingAdv` fits in cap `2` with postcondition `r.length ≤ 2`, even though the
+-- continuation fails the cap outside the sample's support (at `[true, true]`, echoed as 4 bits).
+example :
+    let p : ProbComp (List Bool) := (fun b : Fin 2 => List.replicate b.val true) <$>
+      ProbComp.unifFin 1
+    let m := sigDoublingAdv 0 ∅
+    let iI := WordInterface.net sigRealNetPort
+    let iE := WordInterface.net sigBitsPort
+    RepliesFitPost m iI iE 0 2 (ProbOracleComp.sample p >>= ProbOracleComp.query) PUnit.unit
+        (fun r _ => r.length ≤ 2) ∧
+      ¬ RepliesFitPost m iI iE 0 2 (ProbOracleComp.query [true, true]) PUnit.unit
+        (fun _ _ => True) := by
+  intro p m iI iE
+  refine ⟨RepliesFitPost.sample_bind fun a ha => .query fun y hy => ?_, fun hbad => ?_⟩
+  · simp only [p, ProbComp.eval_map, PMF.mem_support_map_iff] at ha
+    obtain ⟨b, -, rfl⟩ := ha
+    change y ∈ OracleComp.support (ProbOracleComp.lowerWith iI 0
+      (pure (List.replicate b.val true ++ List.replicate b.val true, PUnit.unit))) at hy
+    rw [ProbOracleComp.lowerWith_pure] at hy
+    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
+    have hlen : (List.replicate b.val true ++ List.replicate b.val true).length ≤ 2 := by
+      rw [List.length_append, List.length_replicate]
+      omega
+    exact ⟨hlen, hlen⟩
+  · have hno : ∀ (prog : ProbOracleComp (netSpec (List Bool) (List Bool)) (List Bool))
+        (s₀ : m.State) (sO : Bool),
+        RepliesFitOn m iI iE 0 2 (fun _ => pure []) prog s₀ sO →
+        prog = ProbOracleComp.query [true, true] → False := by
+      intro prog s₀ sO hfit hp
+      cases hfit with
+      | pure _ _ _ | coin _ => cases hp
+      | query fits _ =>
+        cases hp
+        exact (by decide : ¬ (4 ≤ 2)) (fits (([true, true, true, true], PUnit.unit), sO)
+          ((PMF.mem_support_pure_iff _ _).mpr rfl))
+    exact hno _ PUnit.unit false (hbad.1 Bool (fun _ => pure []) false) rfl
+
 end Cslib.Crypto.Protocols.UC.SignatureRealizeTests

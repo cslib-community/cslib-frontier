@@ -122,15 +122,17 @@ theorem bind {prog : ProbOracleComp E α} {k : α → ProbOracleComp E β} {s₀
   obtain ⟨x, hx, hy⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
   exact (hk _ _ (hprog.2 x hx)).2 y hy
 
-/-- Sampling: the continuation is checked from every sampled value. -/
+/-- Sampling: the continuation is checked from every value in the support of `p`. -/
 theorem sample_bind {p : ProbComp α} {k : α → ProbOracleComp E β} {s₀ : m.State}
-    {post : β → m.State → Prop} (h : ∀ a, RepliesFitPost m iI iE b L (k a) s₀ post) :
+    {post : β → m.State → Prop}
+    (h : ∀ a ∈ p.eval.support, RepliesFitPost m iI iE b L (k a) s₀ post) :
     RepliesFitPost m iI iE b L (ProbOracleComp.sample p >>= k) s₀ post := by
-  refine ⟨fun State oracle s => RepliesFitOn.bind_sample_iff.mpr fun a _ => (h a).1 State oracle s,
-    fun y hy => ?_⟩
+  refine ⟨fun State oracle s => RepliesFitOn.bind_sample_iff.mpr fun a ha =>
+    (h a ha).1 State oracle s, fun y hy => ?_⟩
   rw [Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left] at hy
-  obtain ⟨a, -, hy⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
-  exact (h a).2 y hy
+  obtain ⟨a, ha, hy⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
+  rw [ProbOracleComp.lowerWith_sample, ProbOracleComp.support_sample] at ha
+  exact (h a ha).2 y hy
 
 /-- Weakening the postcondition. -/
 theorem mono {prog : ProbOracleComp E α} {s₀ : m.State} {post post' : α → m.State → Prop}
@@ -204,7 +206,7 @@ theorem RepliesFitPost.runFrom_comp_of_inv {ιI ιJ ιE α : Type} {I : ιI → 
         (Machine.runFrom_bind W (ProbOracleComp.sample (ProbComp.unifFin j)) cont sW).trans
           ((congrArg (· >>= _) (Machine.runFrom_sample W _ sW)).trans (bind_map_left _ _ _))
       exact ⟨(congrArg (fun p => RepliesFitPost P _ _ b L p sP _) hrun).mpr
-        (.sample_bind fun a => (ih a sW sP hinv).1),
+        (.sample_bind fun a _ => (ih a sW sP hinv).1),
         fun State oracle s => .coin fun a => (ih a sW sP hinv).2 State oracle s⟩
     | inr q =>
       have hstep := step k q sW sP hinv

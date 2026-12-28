@@ -41,7 +41,7 @@ does not prove that this simulator is strict PPT.
   and a cap on the replies of `syncSigProtocol` to it. In general the absorbed environment does not
   satisfy `HasPolyRequestCost`, because an honest party forwards the chains that it receives. The
   proof uses a different bound. Every execution has at most `n * (t + 2)` active round steps, and
-  each one enlarges the joint state by a fixed polynomial (`dsHybrid_stepParty_fits`). All other
+  each one enlarges the joint state by a fixed polynomial. All other
   activations add a number of bits that depends only on the request length. This bounds every reply
   by a polynomial-time computable cap (`replyCaps_compose_dsHybrid`).
 
@@ -76,11 +76,8 @@ does not prove that this simulator is strict PPT.
   `Cslib.Crypto.Protocols.UC.DolevStrong.dsSigRoutedNetPort`.
 * `Cslib.Crypto.Protocols.UC.DolevStrong.dsWordSimOfEUFCMA`: the straight-line simulator against
   `fbc`, composed from `dsWordSim` and `syncSigSim`.
-* `Cslib.Crypto.Protocols.UC.DolevStrong.dsRelayLen`,
-  `Cslib.Crypto.Protocols.UC.DolevStrong.dsActiveSize`: length bounds for one active round step.
-* `Cslib.Crypto.Protocols.UC.DolevStrong.dsRoutedHybrid`,
-  `Cslib.Crypto.Protocols.UC.DolevStrong.dsHybridIface`: `dsHybrid` prepared for composition with a
-  subroutine, and its environment-facing word interface.
+* `Cslib.Crypto.Protocols.UC.DolevStrong.dsRoutedHybrid`: `dsHybrid` prepared for composition with
+  a subroutine.
 
 ## Main results
 
@@ -94,9 +91,7 @@ does not prove that this simulator is strict PPT.
 * `Cslib.Crypto.Protocols.UC.DolevStrong.dsWordOfEUFCMA_close_of_card_le`,
   `Cslib.Crypto.Protocols.UC.DolevStrong.dsWordOfEUFCMA_close`: asymptotic `Computational.Close`
   under `S.EUFCMA`, for threshold `t` and for a dishonest majority.
-* `Cslib.Crypto.Protocols.UC.DolevStrong.dsHybrid_stepParty_fits`,
-  `Cslib.Crypto.Protocols.UC.DolevStrong.dsHybrid_routed_fits`,
-  `Cslib.Crypto.Protocols.UC.DolevStrong.replyCaps_dsHybrid_of_activationBounds`,
+* `Cslib.Crypto.Protocols.UC.DolevStrong.replyCaps_dsHybrid_of_activationBounds`,
   `Cslib.Crypto.Protocols.UC.DolevStrong.replyCaps_compose_dsHybrid`: reply bounds for `dsHybrid`
   over an arbitrary subroutine with `ActivationBounds`, in particular over every strict-PPT
   subroutine.
@@ -241,123 +236,74 @@ variable {t : ℕ} [NeZero n] {SQ SR : Type} {subNet : WordPort SQ SR}
   {P : Machine I (protocolSpec n (SyncSigIn n (List Bool)) (SyncSigOut n (List Bool)) SQ SR)}
   {size : P.State → ℕ} {rep : ℕ → ℕ}
 
-/-- Length bound for the `sendRound` request of one active round step from a joint state of size at
-most `x`, over a subroutine with `ActivationBounds` function `rep`. -/
-@[expose] def dsRelayLen (n t : ℕ) (rep : ℕ → ℕ) (x : ℕ) : ℕ :=
+private def dsRelayLen (n t : ℕ) (rep : ℕ → ℕ) (x : ℕ) : ℕ :=
   4 * x + (2 * n + 2) * rep (2 * n + 1 + x) + 6 * n + 2 * t + 10
 
-/-- Bound for the joint state size after one active round step from a joint state of size at most
-`x`. The last summand also bounds the replies to forwarded requests of length at most `u`. -/
-@[expose] def dsActiveSize (n t : ℕ) (rep : ℕ → ℕ) (u x : ℕ) : ℕ :=
-  7 * x + 3 * rep (2 * n + 1 + x) + 4 +
-    rep (dsRelayLen n t rep x + (x + rep (2 * n + 1 + x))) + rep (u + x)
+private def dsActiveSize (n t : ℕ) (rep : ℕ → ℕ) (x : ℕ) : ℕ :=
+  x + (5 * x + 3 * rep (2 * n + 1 + x) + 4 +
+    rep (dsRelayLen n t rep x + (x + rep (2 * n + 1 + x))))
 
-private theorem length_sendRound_query_le {rd : ℕ} (i : Fin n) (hrd : rd ≤ t + 1)
-    (chains : Finset (SyncSigChain n (List Bool))) :
-    ((syncSigPartyPort n).query (i, .sendRound rd chains)).length ≤
-      (encChainSet n chains).length + 2 * n + 2 * t + 5 := by
-  have hi : i.val < n := i.isLt
-  have hlen : (encNat rd).length ≤ t + 1 := (length_encNat_le_self rd).trans hrd
-  change (encProd (encFinEnum (Fin n)) (encSilentOption (encProd encNat (encChainSet n)))
-    (i, some (rd, chains))).length ≤ _
-  enc_len [encFinEnum_fin_apply]
-
-/-- One `stepParty` activation of `dsHybrid` over a subroutine with `ActivationBounds`. Either the
-hybrid state is unchanged and the subroutine state grows by a constant, or one of the at most
-`n * (t + 2)` active round steps is consumed and the joint state size is at most `dsActiveSize`. -/
-theorem dsHybrid_stepParty_fits {b L κ : ℕ}
+private theorem dsHybrid_stepParty_fits {b L κ : ℕ}
     (hP : ActivationBounds P iI (WordInterface.protocol (syncSigPartyPort n) subNet) b size rep)
     (sender i : Fin n) (C : Finset (Fin n)) (sH : DSHybridState n (List Bool)) (sP : P.State)
-    {x u : ℕ} (hx : (encDSHybridState n sH).length + size sP ≤ x)
-    (hL : dsActiveSize n t rep u x ≤ L) :
+    {x : ℕ} (hx : (encDSHybridState n sH).length + size sP ≤ x)
+    (hL : dsActiveSize n t rep x ≤ L) :
     RepliesFitPost P iI (WordInterface.protocol (syncSigPartyPort n) subNet) b L
       (liftParty (((dsHybrid n sender t (List Bool) κ C).handle (.inr (.stepParty i))).run sH)) sP
       fun y s =>
         (y.2 = sH ∧ size s ≤ size sP + rep (2 * n + 1)) ∨
         (dsStepsLeft n t y.2 + 1 ≤ dsStepsLeft n t sH ∧
-          (encDSHybridState n y.2).length + size s ≤ dsActiveSize n t rep u x) := by
+          (encDSHybridState n y.2).length + size s ≤ dsActiveSize n t rep x) := by
   have hn : i.val < n := i.isLt
-  dsimp only [dsActiveSize] at hL ⊢
+  dsimp only [dsActiveSize, dsHybrid, StateT.run] at hL ⊢
   set J := rep (2 * n + 1 + x)
+  let eQ := encProd (encFinEnum (Fin n)) (encSilentOption (encProd encNat (encChainSet n)))
   have hread : ((syncSigPartyPort n).query (i, .readInbox)).length ≤ 2 * n + 1 := by
-    change (encProd (encFinEnum (Fin n)) (encSilentOption (encProd encNat (encChainSet n)))
-      (i, none)).length ≤ _
-    enc_len [encFinEnum_fin_apply]
+    change (eQ (i, none)).length ≤ _
+    enc_len [eQ, encFinEnum_fin_apply]
   have hJ₁ : rep (2 * n + 1) ≤ J := hP.mono (Nat.le_add_right _ _)
   have hJ₂ : rep (2 * n + 1 + size sP) ≤ J := hP.mono (by omega)
-  dsimp only [dsHybrid, StateT.run]
   split_ifs
   · exact .pure (.inl ⟨rfl, Nat.le_add_right _ _⟩)
   rw [liftParty_bind, liftParty_query]
-  refine (hP.query_fits (q := .inl (i, .readInbox)) hread le_rfl
-    (hJ₂.trans (by omega))).bind fun r s ⟨hr, hs⟩ => ?_
-  rcases r with _ | (⟨rd, inbox⟩ | _)
-  · exact .pure (.inl ⟨rfl, hs⟩)
-  · have hinb : (encChainSet n inbox).length ≤ J := by
-      change ((syncSigPartyPort n).reply _).length ≤ _ at hr
-      rw [length_syncSigPartyPort_reply] at hr
-      dsimp only at hr
-      omega
-    dsimp only
-    rcases length_dsRoundCompute_le (t := t) sender i rd inbox sH with h | ⟨hdrop, hrd, hH, hch⟩
-    · rw [h]
-      exact .pure (.inl ⟨rfl, hs⟩)
-    cases hres : (dsRoundCompute sender t i rd inbox sH).2 with
-    | none => exact .pure (.inr (by constructor <;> dsimp only <;> omega))
-    | some chains =>
-      have hmul := Nat.mul_le_mul_left (2 * n + 2) hinb
-      have hc := hch chains hres
-      have hz : ((syncSigPartyPort n).query (i, .sendRound rd chains)).length ≤
-          dsRelayLen n t rep x := by
-        have hz := length_sendRound_query_le i hrd chains
-        change _ ≤ 4 * x + (2 * n + 2) * J + 6 * n + 2 * t + 10
-        omega
-      have hm : rep (dsRelayLen n t rep x) ≤ rep (dsRelayLen n t rep x + (x + J)) :=
-        hP.mono (Nat.le_add_right _ _)
-      dsimp only
-      rw [liftParty_bind, liftParty_query]
-      exact (hP.query_fits (q := .inl (i, .sendRound rd chains)) hz (by omega : size s ≤ x + J)
-        (by omega)).bind fun _ s' ⟨_, hs'⟩ => .pure
-          (.inr (by constructor <;> dsimp only <;> omega))
-  · exact .pure (.inl ⟨rfl, hs⟩)
+  refine (hP.query_fits (q := .inl (i, .readInbox)) hread le_rfl (by omega)).bind
+    fun r s ⟨hr, hs⟩ => ?_
+  rcases r with _ | (⟨rd, inbox⟩ | _) <;> try exact .pure (.inl ⟨rfl, hs⟩)
+  change ((syncSigPartyPort n).reply _).length ≤ _ at hr
+  simp only [length_syncSigPartyPort_reply] at hr
+  dsimp only
+  rcases length_dsRoundCompute_le (t := t) sender i rd inbox sH with h | ⟨hdrop, hrd, hH, hch⟩
+  · exact h ▸ .pure (.inl ⟨rfl, hs⟩)
+  cases hres : (dsRoundCompute sender t i rd inbox sH).2 with
+  | none => exact .pure (.inr (by constructor <;> dsimp only <;> omega))
+  | some chains =>
+    have hlen := (length_encNat_le_self rd).trans hrd
+    have hc := hch chains hres
+    have hmul := Nat.mul_le_mul_left (2 * n + 2) (show (encChainSet n inbox).length ≤ J by omega)
+    have hz : ((syncSigPartyPort n).query (i, .sendRound rd chains)).length ≤
+        dsRelayLen n t rep x := by
+      change (eQ (i, some (rd, chains))).length ≤ 4 * x + (2 * n + 2) * J + 6 * n + 2 * t + 10
+      enc_len [eQ, encFinEnum_fin_apply]
+    have hm := hP.mono (Nat.le_add_right (dsRelayLen n t rep x) (x + J))
+    rw [liftParty_bind, liftParty_query]
+    exact (hP.query_fits (q := .inl (i, .sendRound rd chains)) hz (by omega : size s ≤ x + J)
+      (by omega)).bind fun _ s' ⟨_, hs'⟩ => .pure (.inr (by constructor <;> dsimp only <;> omega))
 
 /-- `dsHybrid` wrapped for composition with a subroutine whose network port has queries `SQ` and
 replies `SR`, behind static-corruption routing. -/
 abbrev dsRoutedHybrid (sender : Fin n) (t κ : ℕ) (C : Finset (Fin n)) (SQ SR : Type) :=
   routeCorrupt C (hybridWrap (NQ := SQ) (NR := SR) (dsHybrid n sender t (List Bool) κ C))
 
-/-- Environment-facing word interface of `dsHybrid` composed with a subroutine network port. -/
-abbrev dsHybridIface (subNet : WordPort SQ SR) :=
+private abbrev dsHybridIface (subNet : WordPort SQ SR) :=
   WordInterface.exec (broadcastPartyPort n .bits)
     (WordPort.sum (broadcastPartyPort n .bits) (WordPort.sum (dsNetPort n) subNet))
 
-private theorem forward_fits {b L κ : ℕ}
-    (hP : ActivationBounds P iI (WordInterface.protocol (syncSigPartyPort n) subNet) b size rep)
-    (sender : Fin n) (C : Finset (Fin n)) (sq : SQ) (sH : DSHybridState n (List Bool))
-    (sP : P.State) (hL : rep (((WordInterface.protocol (syncSigPartyPort n) subNet).request
-      (.inr sq)).length + size sP) + 2 ≤ L) :
-    RepliesFitPost P iI (WordInterface.protocol (syncSigPartyPort n) subNet) b L
-      (((dsRoutedHybrid sender t κ C SQ SR).handle (.inr (.inr (.inr sq)))).run sH) sP fun y s =>
-        ((dsHybridIface (n := n) subNet).reply (.inr (.inr (.inr sq))) y.1).length ≤ L ∧ y.2 = sH ∧
-          size s ≤ size sP + rep ((WordInterface.protocol (syncSigPartyPort n) subNet).request
-            (.inr sq)).length := by
-  have hrun : ((dsRoutedHybrid sender t κ C SQ SR).handle (.inr (.inr (.inr sq)))).run sH =
-      (fun a => (Sum.inr (Sum.inr a), sH)) <$> ProbOracleComp.query (Sum.inr sq) :=
-    (StateT.run_map _ _ _).trans
-      ((congrArg _ (hybridWrap_handle_inr_inr _ _ _)).trans (Functor.map_map _ _ _))
-  rw [hrun]
-  exact .map ((hP.query_fits le_rfl le_rfl (by omega)).mono fun r s ⟨hr, hs⟩ =>
-    ⟨(Nat.add_le_add_right hr 2).trans hL, rfl, hs⟩)
-
-/-- One routed activation of `dsHybrid` over a subroutine with `ActivationBounds`. Its reply fits.
-Moreover, either the joint state grows by a bound that depends only on the request length, or one
-active round step is consumed and the joint state size is at most `dsActiveSize`. -/
-theorem dsHybrid_routed_fits {b L κ : ℕ}
+private theorem dsHybrid_routed_fits {b L κ : ℕ}
     (hP : ActivationBounds P iI (WordInterface.protocol (syncSigPartyPort n) subNet) b size rep)
     (sender : Fin n) (C : Finset (Fin n)) (q) (sH : DSHybridState n (List Bool)) (sP : P.State)
     {x u : ℕ} (hx : (encDSHybridState n sH).length + size sP ≤ x)
     (hu : (dsHybridIface subNet).requestCost (.inr q) ≤ u)
-    (hL : dsActiveSize n t rep u x + 3 ≤ L) :
+    (hL : dsActiveSize n t rep x + rep (u + x) + 3 ≤ L) :
     RepliesFitPost P iI (WordInterface.protocol (syncSigPartyPort n) subNet) b L
       (((dsRoutedHybrid sender t κ C SQ SR).handle q).run sH) sP fun y s =>
         ((dsHybridIface subNet).reply q y.1).length ≤ L ∧
@@ -365,104 +311,58 @@ theorem dsHybrid_routed_fits {b L κ : ℕ}
             (encDSHybridState n y.2).length + size s ≤ (encDSHybridState n sH).length + size sP +
               (dsHybridIface subNet).requestCost (.inr q) * (rep (u + 2 * n + 1) + 2)) ∨
           (dsStepsLeft n t y.2 + 1 ≤ dsStepsLeft n t sH ∧
-            (encDSHybridState n y.2).length + size s ≤ dsActiveSize n t rep u x)) := by
-  have hxL : x + rep (u + x) + 3 ≤ L := by
-    dsimp only [dsActiveSize] at hL
-    omega
+            (encDSHybridState n y.2).length + size s ≤ dsActiveSize n t rep x)) := by
+  let M := dsHybrid n sender t (List Bool) κ C
+  let W := hybridWrap (NQ := SQ) (NR := SR) M
+  have hxL : x ≤ dsActiveSize n t rep x := Nat.le_add_right x _
   have hcost : rep (u + 2 * n + 1) + 2 ≤
       (dsHybridIface subNet).requestCost (.inr q) * (rep (u + 2 * n + 1) + 2) :=
     Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
   rcases q with ⟨i, y⟩ | (⟨i, y⟩ | (⟨⟨i⟩⟩ | sq))
-  · by_cases hi : i ∈ C
-    · simp only [dsRoutedHybrid, routeCorrupt, hi, ↓reduceIte]
-      exact .pure ⟨Nat.zero_le _, .inl ⟨le_rfl, Nat.le_add_right _ _⟩⟩
-    · simp only [dsRoutedHybrid, routeCorrupt, hi, ↓reduceIte]
-      obtain ⟨r, hr, hst, hrep, hlen⟩ := dsHybrid_handle_party (t := t) (κ := κ) sender i y C sH
-      refine (congrArg (fun p => RepliesFitPost P iI _ b L (liftParty p) sP _) hr).mpr
-        (.pure ⟨hrep.trans (by omega), .inl ⟨hst.le, ?_⟩⟩)
-      have hc := Nat.mul_le_mul_left (((broadcastPartyPort n .bits).query (i, y)).length + 1)
-        (Nat.le_add_left 2 (rep (u + 2 * n + 1)))
-      change _ ≤ _ + (((broadcastPartyPort n .bits).query (i, y)).length + 1) * _
-      omega
+  · refine (congrArg (RepliesFitPost P iI _ b L · sP _)
+      (routeCorrupt_handle_inl C W i y sH)).mpr ?_
+    split_ifs
+    · exact .pure ⟨Nat.zero_le _, .inl ⟨le_rfl, Nat.le_add_right _ _⟩⟩
+    obtain ⟨r, hr, hst, hrep, hlen⟩ := dsHybrid_handle_party (t := t) (κ := κ) sender i y C sH
+    have hc : (((broadcastPartyPort n .bits).query (i, y)).length + 1) * 2 ≤
+        (dsHybridIface subNet).requestCost (.inr (.inl (i, y))) * (rep (u + 2 * n + 1) + 2) :=
+      Nat.mul_le_mul_left _ (Nat.le_add_left 2 _)
+    exact (congrArg (fun p => RepliesFitPost P iI _ b L (liftParty p) sP _) hr).mpr
+      (.pure ⟨hrep.trans (by omega), .inl ⟨hst.le, by omega⟩⟩)
   · have hrun : ((dsRoutedHybrid sender t κ C SQ SR).handle (.inr (.inl (i, y)))).run sH =
-        pure (.inl none, sH) := by
-      change StateT.run (if i ∈ C then Sum.inl <$> (hybridWrap (NQ := SQ) (NR := SR)
-        (dsHybrid n sender t (List Bool) κ C)).handle (.inl (i, y)) else pure (.inl none)) sH = _
-      split_ifs with hi
-      · have hidle : ((dsHybrid n sender t (List Bool) κ C).handle (.inl (i, y))).run sH =
-            pure (none, sH) := by
-          simp only [dsHybrid, hi, ↓reduceIte]
-          rfl
-        exact (StateT.run_map _ _ _).trans (congrArg (fun p => _ <$> liftParty p) hidle)
-      · rfl
-    rw [hrun]
-    exact .pure ⟨(show _ ≤ 1 from le_rfl).trans (by omega), .inl ⟨le_rfl, Nat.le_add_right _ _⟩⟩
-  · have hrun : ((dsRoutedHybrid sender t κ C SQ SR).handle (.inr (.inr (.inl (.stepParty i))))).run
-        sH = (fun p => (Sum.inr (Sum.inl p.1), p.2)) <$>
-          liftParty (((dsHybrid n sender t (List Bool) κ C).handle (.inr (.stepParty i))).run sH) :=
-      (StateT.run_map _ _ _).trans
-        ((congrArg _ (hybridWrap_handle_inr_inl _ _ _)).trans (Functor.map_map _ _ _))
-    rw [hrun]
-    have h1 : rep (2 * n + 1) ≤ rep (u + 2 * n + 1) := hP.mono (by omega)
-    refine .map ((dsHybrid_stepParty_fits hP sender i C sH sP hx (u := u)
-      ((Nat.le_add_right _ 3).trans hL)).mono
-      fun r s hr => ⟨(show _ ≤ 2 from le_rfl).trans (by omega), hr.imp_left fun ⟨h, hs⟩ =>
-        ⟨(congrArg _ h).le, ?_⟩⟩)
-    dsimp only
-    rw [h]
-    omega
-  · have hq : ((WordInterface.protocol (syncSigPartyPort n) subNet).request (.inr sq)).length + 3 ≤
-        u := hu
-    have h1 := hP.mono (Nat.add_le_add ((Nat.le_add_right _ 3).trans hq)
-      ((Nat.le_add_left _ _).trans hx))
-    have h2 := hP.mono (((Nat.le_add_right _ 3).trans hq).trans (Nat.le_add_right u (2 * n + 1)))
-    refine (forward_fits hP sender C sq sH sP (by omega)).mono fun y s ⟨hr, hy, hs⟩ =>
-      ⟨hr, .inl ⟨(congrArg _ hy).le, ?_⟩⟩
-    rw [hy]
-    simp only [← Nat.add_assoc] at h2
-    omega
+        pure (.inl none, sH) := (routeCorrupt_handle_inr_inl C W i y sH).trans <| by
+      by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte] <;> try rfl
+      exact congrArg (fun p => (fun z => (Sum.inl z.1, z.2)) <$> liftParty p)
+        (show (M.handle (.inl (i, y))).run sH = pure (none, sH) by
+          simp [M, dsHybrid, hi, StateT.run])
+    exact (congrArg (RepliesFitPost P iI _ b L · sP _) hrun).mpr
+      (.pure ⟨(show _ ≤ 1 from le_rfl).trans (by omega), .inl ⟨le_rfl, Nat.le_add_right _ _⟩⟩)
+  · have h1 : rep (2 * n + 1) ≤ rep (u + 2 * n + 1) := hP.mono (by omega)
+    refine (congrArg (RepliesFitPost P iI _ b L · sP _) (routeCorrupt_handle_inr_inr C W _ sH
+      |>.trans (congrArg _ (hybridWrap_handle_inr_inl M _ sH)))).mpr (.map (.map ?_))
+    exact (dsHybrid_stepParty_fits hP sender i C sH sP hx (by omega)).mono fun r s hr =>
+      ⟨(show _ ≤ 2 from le_rfl).trans (by omega), hr.imp_left fun ⟨h, hs⟩ =>
+        ⟨(congrArg _ h).le,
+          (Nat.add_le_add (congrArg (fun z => (encDSHybridState n z).length) h).le hs).trans
+            (by omega)⟩⟩
+  · have hq : (subNet.query sq).length + 3 ≤ u := hu
+    have h1 := hP.mono (show (subNet.query sq).length + size sP ≤ u + x by omega)
+    have h2 := hP.mono (show (subNet.query sq).length ≤ u + 2 * n + 1 by omega)
+    refine (congrArg (RepliesFitPost P iI _ b L · sP _) (routeCorrupt_handle_inr_inr C W _ sH
+      |>.trans (congrArg _ (hybridWrap_handle_inr_inr M sq sH)))).mpr (.map (.map ?_))
+    exact (hP.query_fits (q := .inr sq) (z := (subNet.query sq).length) le_rfl le_rfl
+      (by omega)).mono fun r s ⟨hr, hs⟩ => ⟨(Nat.add_le_add_right hr 2).trans (by omega),
+        .inl ⟨le_rfl, (Nat.add_le_add_left hs (encDSHybridState n sH).length).trans (by omega)⟩⟩
 
-omit [NeZero n] in
-/-- One activation preserves the invariant `size + remaining cost * G ≤ X (N - steps left)`. -/
-private theorem next_potential {X : ℕ → ℕ} {N B l l' p p' k c G : ℕ}
-    (hXm : Monotone X) (hX : ∀ j, dsActiveSize n t rep B (X j) + X j ≤ X (j + 1)) (hl : l ≤ N)
-    (hp : p + (k + c) * G ≤ X (N - l))
-    (h : (l' ≤ l ∧ p' ≤ p + c * G) ∨ (l' + 1 ≤ l ∧ p' ≤ dsActiveSize n t rep B (X (N - l)))) :
-    p' + k * G ≤ X (N - l') := by
-  rw [Nat.add_mul] at hp
-  rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩
-  · have := hXm (show N - l ≤ N - l' by omega)
-    omega
-  · have h3 := hXm (show N - l + 1 ≤ N - l' by omega)
-    have h4 := hX (N - l)
-    omega
-
-/-- `dsActiveSize` is polynomial-time computable in the activation parameters whenever its arguments
-and the bound function `rep` are. -/
-theorem computable_dsActiveSize (n t : ℕ) {rep : EnvParam → ℕ → ℕ}
+private theorem computable_dsActiveSize (n t : ℕ) {rep : EnvParam → ℕ → ℕ}
     (hrep : ∀ z : EnvParam → ℕ, ComputableInPolyTime z encEnvParam encUnary →
       ComputableInPolyTime (fun e => rep e (z e)) encEnvParam encUnary)
-    {u x : EnvParam → ℕ} (hu : ComputableInPolyTime u encEnvParam encUnary)
-    (hx : ComputableInPolyTime x encEnvParam encUnary) :
-    ComputableInPolyTime (fun e => dsActiveSize n t (rep e) (u e) (x e)) encEnvParam encUnary := by
-  have hadd {J K : EnvParam → ℕ} (hJ : ComputableInPolyTime J encEnvParam encUnary)
-      (hK : ComputableInPolyTime K encEnvParam encUnary) :
-      ComputableInPolyTime (fun e => J e + K e) encEnvParam encUnary := by
-    clear hrep
-    fun_prop
-  have hrelay {J : EnvParam → ℕ} (hJ : ComputableInPolyTime J encEnvParam encUnary) :
-      ComputableInPolyTime (fun e => 4 * x e + (2 * n + 2) * J e + 6 * n + 2 * t + 10)
-        encEnvParam encUnary := by
-    clear hrep
-    fun_prop
-  have hactive {J K U : EnvParam → ℕ} (hJ : ComputableInPolyTime J encEnvParam encUnary)
-      (hK : ComputableInPolyTime K encEnvParam encUnary)
-      (hU : ComputableInPolyTime U encEnvParam encUnary) :
-      ComputableInPolyTime (fun e => 7 * x e + 3 * J e + 4 + K e + U e) encEnvParam encUnary := by
-    clear hrep
-    fun_prop
-  have h₁ := hrep (fun e => 2 * n + 1 + x e) (hadd (.const _) hx)
-  exact hactive h₁ (hrep _ (hadd (hrelay h₁) (hadd hx h₁))) (hrep _ (hadd hu hx))
+    {x : EnvParam → ℕ} (hx : ComputableInPolyTime x encEnvParam encUnary) :
+    ComputableInPolyTime (fun e => dsActiveSize n t (rep e) (x e)) encEnvParam encUnary := by
+  have _ := hrep (fun e => 2 * n + 1 + x e) (by realize_ppt)
+  have _ := hrep (fun e => dsRelayLen n t (rep e) (x e) + (x e + rep e (2 * n + 1 + x e)))
+    (by realize_ppt [dsRelayLen])
+  realize_ppt [dsActiveSize]
 
 /-- Reachable reply caps for `dsHybrid` over any family of subroutine machines `P` with
 `ActivationBounds`, for an environment `Z` with `HasPolyRequestCost`: on the replies of `P` to
@@ -492,56 +392,53 @@ theorem replyCaps_dsHybrid_of_activationBounds {P : ℕ → Finset (Fin n) → M
   obtain ⟨B, hB, hZB⟩ := hZ
   let b (e : EnvParam) := B (e.secParam, e.aux)
   let N := n * (t + 2)
-  let x₀ (e : EnvParam) := (encDSHybridState n {}).length + i₀ e +
-    b e * (rep e (b e + 2 * n + 1) + 2)
-  let X (e : EnvParam) (j : ℕ) := (fun x => dsActiveSize n t (rep e) (b e) x + x)^[j] (x₀ e)
-  let cap (e : EnvParam) := X e (N + 1) + 3
+  let x₀ (e : EnvParam) :=
+    (encDSHybridState n {}).length + i₀ e + b e * (rep e (b e + 2 * n + 1) + 2)
+  let X (e : EnvParam) (j : ℕ) := (fun x => dsActiveSize n t (rep e) x + x)^[j] (x₀ e)
+  let cap (e : EnvParam) := X e (N + 1) + rep e (b e + X e (N + 1)) + 3
   have hb : ComputableInPolyTime b encEnvParam encUnary := by realize_ppt [b]
-  have hcap : ComputableInPolyTime cap encEnvParam encUnary := by
-    have _ := hrep (fun e => b e + 2 * n + 1) (by fun_prop)
-    have hx₀ : ComputableInPolyTime x₀ encEnvParam encUnary := by realize_ppt [x₀]
-    have hX (j : ℕ) : ComputableInPolyTime (fun e => X e j) encEnvParam encUnary := by
-      induction j with
-      | zero => exact hx₀
-      | succ j ih =>
-        simp only [X, Function.iterate_succ_apply'] at ih ⊢
-        have _ := computable_dsActiveSize n t hrep hb ih
-        clear hrep
-        fun_prop
-    have _ := hX (N + 1)
-    realize_ppt [cap]
+  have hX (j : ℕ) : ComputableInPolyTime (fun e => X e j) encEnvParam encUnary :=
+    Nat.rec (((ComputableInPolyTime.const _).unary_add' hi₀).unary_add'
+      (hb.unary_mul' ((hrep _ (by realize_ppt)).unary_add' (.const 2))))
+      (fun _ ih => by
+        simpa only [X, Function.iterate_succ_apply'] using
+          (computable_dsActiveSize n t hrep ih).unary_add' ih) j
+  have hcap : ComputableInPolyTime cap encEnvParam encUnary :=
+    ((hX (N + 1)).unary_add' (hrep _ (hb.unary_add' (hX (N + 1))))).unary_add' (.const 3)
   have hXm (e) : Monotone (X e) := fun _ _ h => Function.monotone_iterate_of_id_le
-    (f := fun x => dsActiveSize n t (rep e) (b e) x + x) (fun x => Nat.le_add_left x _) h (x₀ e)
-  have hXs (e j) : dsActiveSize n t (rep e) (b e) (X e j) + X e j ≤ X e (j + 1) :=
-    (Function.iterate_succ_apply' (fun x => dsActiveSize n t (rep e) (b e) x + x) j (x₀ e)).ge
-  let inv (e : EnvParam) (k : ℕ) (sH : DSHybridState n (List Bool)) (sP : (P e.secParam C).State) :=
-    k ≤ b e ∧ (encDSHybridState n sH).length + size e.secParam sP +
-      k * (rep e (b e + 2 * n + 1) + 2) ≤ X e (N - dsStepsLeft n t sH)
+    (f := fun x => dsActiveSize n t (rep e) x + x) (fun x => Nat.le_add_left x _) h (x₀ e)
   have hfit (e : EnvParam) (sP) (hs : sP ∈ (P e.secParam C).init.eval.support) :=
-    RepliesFitPost.runFrom_comp_of_inv (L := cap e)
-      (W := dsRoutedHybrid sender t e.secParam C SQ SR) (inv e) (fun k q sH sP ⟨hk, hpot⟩ =>
-        (dsHybrid_routed_fits (hP e) sender C q sH sP ((Nat.le_add_right _ _).trans hpot) (u := b e)
-          ((Nat.le_add_left _ _).trans hk) (by
-            have h1 := hXs e (N - dsStepsLeft n t sH)
-            have h2 := hXm e (Nat.add_le_add_right (Nat.sub_le N (dsStepsLeft n t sH)) 1)
-            change dsActiveSize n t (rep e) (b e) _ + 3 ≤ X e (N + 1) + 3
-            omega)).mono fun y s ⟨hr, hy⟩ =>
-              ⟨hr, (Nat.le_add_right _ _).trans hk, next_potential (hXm e) (hXs e)
-                (dsStepsLeft_le n t sH) hpot hy⟩)
-      (hZB e.secParam e.aux) ({} : DSHybridState n (List Bool)) sP
-      ⟨le_rfl, le_trans (Nat.add_le_add_right (Nat.add_le_add_left (hinit e sP hs) _) _)
+    RepliesFitPost.runFrom_comp_of_inv (iE := dsHybridIface subNet) (L := cap e)
+      (W := dsRoutedHybrid sender t e.secParam C SQ SR)
+      (fun k sH sP => k ≤ b e ∧ (encDSHybridState n sH).length + size e.secParam sP +
+        k * (rep e (b e + 2 * n + 1) + 2) ≤ X e (N - dsStepsLeft n t sH))
+      (fun k q sH sP ⟨hk, hpot⟩ => by
+        set j := N - dsStepsLeft n t sH
+        have h1 : X e (j + 1) = dsActiveSize n t (rep e) (X e j) + X e j :=
+          Function.iterate_succ_apply' _ _ _
+        have h2 := hXm e (show j + 1 ≤ N + 1 by omega)
+        have h3 := (hP e).mono (show b e + X e j ≤ b e + X e (N + 1) by omega)
+        refine (dsHybrid_routed_fits (hP e) sender C q sH sP (x := X e j) (u := b e)
+          ((Nat.le_add_right _ _).trans hpot) ((Nat.le_add_left _ _).trans hk)
+          (show _ ≤ X e (N + 1) + rep e (b e + X e (N + 1)) + 3 by omega)).mono
+          fun y s ⟨hr, hy⟩ => ⟨hr, (Nat.le_add_right _ _).trans hk, ?_⟩
+        have hl := dsStepsLeft_le n t sH
+        rw [Nat.add_mul] at hpot
+        rcases hy with ⟨ha, hb'⟩ | ⟨ha, hb'⟩
+        · exact le_trans (by omega) (hXm e (show j ≤ _ by omega))
+        · exact le_trans (by omega) (hXm e (show j + 1 ≤ _ by omega)))
+      (hZB e.secParam e.aux) {} sP
+      ⟨le_rfl, (Nat.add_le_add_right (Nat.add_le_add_left (hinit e sP hs) _) _).trans
         (hXm e (Nat.zero_le _))⟩
   refine ⟨⟨cap, hcap, fun e State oracle sO s0 hs0 => ?_⟩,
-    ⟨cap, hcap, fun e State oracle sO s0 hs0 => ?_⟩⟩
+    ⟨cap, hcap, fun e State oracle sO ⟨sH, sP⟩ hs0 => ?_⟩⟩
   · dsimp only
     rw [show (dsRoutedHybrid sender t e.secParam C SQ SR).link (Z e.secParam e.aux) = _ from
       pure_bind _ _]
     exact (RepliesFitPost.map (post := fun _ _ => True) (hfit e s0 hs0).1).1 State oracle sO
-  · obtain ⟨sH, sP⟩ := s0
-    supp_cases hs0 [Machine.comp, ProbComp.eval_bind, ProbComp.eval_pure] with ⟨_, hsP, _, hsH, hEq⟩
+  · supp_cases hs0 [Machine.comp, ProbComp.eval_bind, ProbComp.eval_pure] with ⟨_, hsP, _, hsH, hEq⟩
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj hEq
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hsH
-    exact (hfit e sP hsP).2 State oracle sO
+    exact (PMF.mem_support_pure_iff _ _).mp hsH ▸ (hfit e sP hsP).2 State oracle sO
 
 /-- Reply-length and state-growth bound read off a closed strict-PPT certificate, with the
 parameter-dependent offset `a`. -/
