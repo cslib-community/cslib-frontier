@@ -12,8 +12,8 @@ import CslibFrontier.Algorithms.ShortestPaths.GaussSeidel
 /-! # Collected results: the generalized Gauss–Seidel iteration -/
 
 register_result "generalized-gauss-seidel-finite-convergence" where
-  title := "The generalized Gauss–Seidel iteration reaches b A* no later than the Jacobi \
-    iteration from zero"
+  title := "The generalized Gauss–Seidel iteration computes a row of A* in at most K sweeps \
+    when A^(K) = A^(K+1)"
   topic := "graph algorithms"
   sources := [
     { paper := GondranMinoux2008,
@@ -21,19 +21,20 @@ register_result "generalized-gauss-seidel-finite-convergence" where
       locator := "Ch. 4, §4.2, pp. 130–132" }
   ]
   theorems := [
-    Cslib.Algorithms.ShortestPaths.gaussSeidelIter_eq_of_ge
+    Cslib.Algorithms.ShortestPaths.gaussSeidelIter_single_eq_of_ge
   ]
   corollaries := [
-    Cslib.Algorithms.ShortestPaths.jacobiFromZero_le_gaussSeidelIter,
-    Cslib.Algorithms.ShortestPaths.gaussSeidelIter_le,
-    Cslib.Algorithms.ShortestPaths.jacobiFromZero_succ
+    Cslib.Algorithms.ShortestPaths.gaussSeidelIter_eq_of_ge,
+    Cslib.Algorithms.ShortestPaths.vecMul_partialStar_le_gaussSeidelIter,
+    Cslib.Algorithms.ShortestPaths.gaussSeidelIter_le
   ]
   review := .recorded
   scope := "The dioid is a Mathlib Semiring with PartialOrder and CanonicallyOrderedAdd. The \
     book splits A = L ⊕ U with zero diagonal and updates in index order; here each update \
-    z_j ↦ b_j ⊕ (z A)_j uses the current value of every component including z_j, so no diagonal \
-    hypothesis is needed, and the sweep order is any list visiting every index. The book's \
-    variant with quasi-invertible diagonal and Theorem 5 (ii) (topological dioids) are not \
-    covered. Existence of A* = A^(K) = A^(K+1) = ⋯ is the hypothesis \
-    partialStar A (K + 1) = partialStar A K; the conclusion is that every sweep from K + 1 on \
-    equals b A^(K), the step at which the Jacobi iterates from 0 reach it."
+    z_j ↦ b_j ⊕ (z A)_j uses the current value of every component including z_j, and the sweep \
+    order is any list visiting every index. Existence of A* is the hypothesis \
+    A^(K+1) = A^(K). The headline is the book's data: b the unit row e_j, an order starting at \
+    j, and a_jj = 0; then every sweep from max K 1 on equals e_j A^(K). For general b and order \
+    the bound is K + 1 sweeps (gaussSeidelIter_eq_of_ge), and an in-file example shows it is \
+    sharp. The second half of Theorem 5 (i) (non-stabilization after K sweeps certifies \
+    A^(K) ≠ A*), the quasi-invertible-diagonal variant and Theorem 5 (ii) are not covered."
