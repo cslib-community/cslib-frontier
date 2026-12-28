@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.ShortestPaths.GeneralizedDijkstra
-public import CslibFrontier.Algorithms.ShortestPaths.SubdominantUltrametric
+public import CslibFrontier.Algorithms.ShortestPaths.Bottleneck
 import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Matrix.Mul
@@ -28,8 +28,9 @@ with the smallest label, as Dijkstra's algorithm does.
 
 Started from the `i`-th unit row, the algorithm returns at `j` the least sup-section over the
 walks from `i` to `j` with at most `card V - 1` arcs, and this is below the sup-section of every
-walk from `i` to `j`, of any length. An absent arc is an entry `⊤`, the semiring's zero, so the
-value is `⊤` exactly when every walk from `i` to `j` uses an absent arc.
+walk from `i` to `j`, of any length. An absent arc is an entry `⊤`, the semiring's zero. When
+`⊥ ≠ ⊤`, the value is `⊤` exactly when every walk from `i` to `j` uses an absent arc; in the
+one-element order the empty walk from a vertex to itself already has sup-section `⊥ = ⊤`.
 
 ## Main definitions
 

@@ -27,6 +27,7 @@ bottleneck (minimax) path values. Mathlib's `Tropical` is the analogous synonym 
 
 * `Cslib.Algorithms.ShortestPaths.Bottleneck`: the semiring `(α, min, max, ⊤, ⊥)`, with the
   identity maps `Bottleneck.of` and `Bottleneck.down`.
+* `Cslib.Algorithms.ShortestPaths.toBottleneck`: a matrix read in the bottleneck semiring.
 * The instances `LinearOrder (Bottleneck α)`, the order dual of `α` (`Bottleneck.le_def`), and
   `CanonicallyOrderedAdd (Bottleneck α)`: this order is the canonical one.
 
@@ -139,5 +140,12 @@ theorem add_eq_or_eq (a b : Bottleneck α) : a + b = a ∨ a + b = b := by
 theorem le_one (a : Bottleneck α) : a ≤ 1 := le_def.2 (by rw [down_one]; exact bot_le)
 
 end Bottleneck
+
+/-- `D` read in the bottleneck semiring. -/
+@[expose] def toBottleneck {V α : Type*} (D : Matrix V V α) : Matrix V V (Bottleneck α) :=
+  D.map Bottleneck.of
+
+@[simp] theorem toBottleneck_apply {V α : Type*} (D : Matrix V V α) (i j : V) :
+    toBottleneck D i j = Bottleneck.of (D i j) := rfl
 
 end Cslib.Algorithms.ShortestPaths

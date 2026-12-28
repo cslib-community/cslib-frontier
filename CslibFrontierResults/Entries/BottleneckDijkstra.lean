@@ -17,8 +17,9 @@ register_result "bottleneck-paths-generalized-dijkstra" where
   topic := "graph algorithms"
   sources := [
     { paper := GondranMinoux2008,
-      theorem := "Chapter 4, §6.3 (paths of minimal sup-section), with Theorems 1 and 6",
-      locator := "Ch. 4, §6.3, p. 159" }
+      theorem := "Chapter 4, §6.3 (paths of minimal sup-section), with Theorem 1 (§3.3, \
+        p. 125) and Theorem 6 with Algorithm 3 (§4.3, pp. 133–136)",
+      locator := "Ch. 4, §6.3, p. 159; §3.3, p. 125; §4.3, pp. 133–136" }
   ]
   theorems := [
     Cslib.Algorithms.ShortestPaths.down_generalizedDijkstra_toBottleneck,
@@ -39,7 +40,9 @@ register_result "bottleneck-paths-generalized-dijkstra" where
     the least sup-section of a walk from i to j with at most n − 1 arcs, and it lies \
     below the sup-section of every walk from i to j of any length; walks may repeat \
     vertices. The empty walk has sup- section ⊥. An absent arc is an entry ⊤ (the \
-    semiring's zero), so the value is ⊤ exactly when every walk from i to j uses one. \
-    With α the order dual, the same result covers the maximum capacity dioid (max, min) \
-    of the same section. The source's remark on minimum spanning trees (Hu 1961) is not \
-    formalized."
+    semiring's zero); when ⊥ ≠ ⊤, the value is ⊤ exactly when every walk from i to j \
+    uses one (in the one-element order the empty walk already has sup-section ⊥ = ⊤). \
+    The minimax equalities hold for every bounded linear order, the trivial one \
+    included. With α the order dual, the same result covers the maximum capacity dioid \
+    (max, min) of the same section. The source's remark on minimum spanning trees (Hu \
+    1961) is not formalized."
