@@ -533,14 +533,14 @@ private theorem isCyclicSucc_succ' (h : Setting a ends lv rv σ I f P) :
     isLeast_Iio_of_fin (p := fun x => d < x ∧ a.pres' x ≠ 0)
       (h.isLeast_fold (fun x => if d < x ∧ a.pres' x ≠ 0 then x else 2 * m)
         (hper ⟨d, hd⟩ hd'))
-      fun x => ⟨fun ⟨hlt, _, hx, hpx, hc⟩ => ⟨hx, hc, hlt, hpx⟩,
-        fun ⟨hx, hc, hlt, hpx⟩ => ⟨hlt, hd, hx, hpx, hc⟩⟩
+      fun x => ⟨fun ⟨hlt, _, _, hpx, hc⟩ => ⟨hc, hlt, hpx⟩,
+        fun ⟨hc, hlt, hpx⟩ => ⟨hlt, hd, x.isLt, hpx, hc⟩⟩
   have hwrap (d : ℕ) (hd : d < 2 * m) (hd' : a.pres' d ≠ 0) :
       IsLeast ((fun x => if Linked a P d x then x else 2 * m) '' Set.Iio (2 * m))
         (a.wrap m d) :=
     isLeast_Iio_of_fin (p := fun x => a.pres' x ≠ 0)
       (h.isLeast_fold (fun x => if a.pres' x ≠ 0 then x else 2 * m) (hper ⟨d, hd⟩ hd'))
-      fun x => ⟨fun ⟨_, hx, hpx, hc⟩ => ⟨hx, hc, hpx⟩, fun ⟨hx, hc, hpx⟩ => ⟨hd, hx, hpx, hc⟩⟩
+      fun x => ⟨fun ⟨_, _, hpx, hc⟩ => ⟨hc, hpx⟩, fun ⟨hc, hpx⟩ => ⟨hd, x.isLt, hpx, hc⟩⟩
   have hlt (d : Fin (2 * m)) : a.succ' m d < 2 * m := by
     unfold Input.succ'
     split_ifs with hd' hu
