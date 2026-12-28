@@ -19,6 +19,8 @@ import CslibFrontier.Foundations.Combinatorics.SimpleGraph.AlonTarsiGalvinAndTho
 This independent application characterizes when column lists admit a Latin rectangle with `k`
 rows. Each row is a system of distinct representatives, and each column uses each symbol at most
 once. Different rows may use the same symbol in different columns.
+The column type is arbitrary. Zero rows are always possible, and for a positive row count
+either side of the criterion implies that the columns are finite.
 
 ## Main results
 
@@ -32,10 +34,7 @@ namespace Cslib.Algorithms.Lean.MaxFlow
 
 open Finset Function
 
-/-- There are `k` rows of distinct representatives of `A` with no repeated symbol in a column
-if and only if, for every column subset `U`, the sum of the available incidences in `U` capped at
-`k` per symbol is at least `U.card * k`. -/
-theorem exists_representative_packing_iff {I X : Type*} [Finite I] [Fintype X]
+private theorem exists_representative_packing_iff_of_finite {I X : Type*} [Finite I] [Fintype X]
     [DecidableEq X] (A : I → Finset X) (k : ℕ) :
     (∃ f : Fin k → I → X, (∀ c, Injective (f c)) ∧
       (∀ i, Injective (fun c => f c i)) ∧ (∀ c i, f c i ∈ A i)) ↔
@@ -113,11 +112,52 @@ theorem exists_representative_packing_iff {I X : Type*} [Finite I] [Fintype X]
       have he := (hG (edge c i).1 (edge c i).2).mp (hMG (hmem c i))
       simpa only [hcolumn c i] using he
 
+/-- There are `k` rows of distinct representatives of `A` with no repeated symbol in a column
+if and only if, for every finite column subset `U`, the sum of the available incidences in `U`
+capped at `k` per symbol is at least `U.card * k`. The column type may be infinite. -/
+theorem exists_representative_packing_iff {I X : Type*} [Fintype X]
+    [DecidableEq X] (A : I → Finset X) (k : ℕ) :
+    (∃ f : Fin k → I → X, (∀ c, Injective (f c)) ∧
+      (∀ i, Injective (fun c => f c i)) ∧ (∀ c i, f c i ∈ A i)) ↔
+    ∀ U : Finset I, U.card * k ≤ ∑ x : X, min k (U.filter fun i => x ∈ A i).card := by
+  by_cases hk : k = 0
+  · subst k
+    exact ⟨fun _ _ => by simp,
+      fun _ => ⟨Fin.elim0, fun c => c.elim0, fun _ c => c.elim0, fun c => c.elim0⟩⟩
+  have hkpos := Nat.pos_of_ne_zero hk
+  constructor
+  · rintro ⟨f, hrow, hcol, hallowed⟩
+    let c : Fin k := ⟨0, hkpos⟩
+    let := Finite.of_injective (f c) (hrow c)
+    exact (exists_representative_packing_iff_of_finite A k).mp ⟨f, hrow, hcol, hallowed⟩
+  · intro h
+    let : Fintype I := fintypeOfFinsetCardLe (Fintype.card X) fun U =>
+      Nat.le_of_mul_le_mul_right (calc
+        U.card * k ≤ ∑ x : X, min k (U.filter fun i => x ∈ A i).card := h U
+        _ ≤ ∑ _ : X, k := sum_le_sum fun _ _ => min_le_left _ _
+        _ = Fintype.card X * k := by rw [sum_const, card_univ, smul_eq_mul]) hkpos
+    exact (exists_representative_packing_iff_of_finite A k).mpr h
+
 -- Zero rows are possible even with no available symbols.
 private example :
     ∃ f : Fin 0 → Unit → Fin 0, (∀ c, Injective (f c)) ∧
       (∀ i, Injective (fun c => f c i)) ∧ (∀ c i, f c i ∈ (∅ : Finset (Fin 0))) :=
   (exists_representative_packing_iff (fun _ : Unit => ∅) 0).mpr (by decide)
+
+-- Infinitely many columns still admit zero rows, even with no available symbols.
+private example :
+    ∃ f : Fin 0 → ℕ → Fin 0, (∀ c, Injective (f c)) ∧
+      (∀ i, Injective (fun c => f c i)) ∧ (∀ c i, f c i ∈ (∅ : Finset (Fin 0))) :=
+  (exists_representative_packing_iff (fun _ : ℕ => ∅) 0).mpr (by simp)
+
+-- With one symbol and infinitely many columns, two columns obstruct even one row.
+private example :
+    ¬ ∃ f : Fin 1 → ℕ → Fin 1, (∀ c, Injective (f c)) ∧
+      (∀ i, Injective (fun c => f c i)) ∧ (∀ c i, f c i ∈ (univ : Finset (Fin 1))) := by
+  intro h
+  exact (by decide : ¬ (range 2).card * 1 ≤
+    ∑ x : Fin 1, min 1 ((range 2).filter fun _ => x ∈ (univ : Finset (Fin 1))).card)
+    ((exists_representative_packing_iff (fun _ : ℕ => univ) 1).mp h (range 2))
 
 -- Two identical lists can be packed with both symbols used in both rows.
 private example :
