@@ -243,6 +243,7 @@ private theorem sum_resReducedCost_isResWalk {M : CostNetwork V ℤ}
     subst huv
     simp [CostNetwork.walkCost]
   | u, v, a :: rest, ⟨hsrc, _, hrest⟩ => by
+    change a.src = u at hsrc
     have ih := sum_resReducedCost_isResWalk M' π hrest
     simp only [List.map_cons, List.sum_cons, CostNetwork.walkCost_cons, resReducedCost, hsrc]
     rw [ih, ← add_sub_assoc, add_comm (M'.walkCost rest), ← add_assoc, sub_add_cancel,
