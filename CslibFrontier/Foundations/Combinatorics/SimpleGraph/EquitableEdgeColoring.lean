@@ -254,6 +254,31 @@ private example :
   simp only [true_and, filter_true, card_range] at h
   exact ⟨col, hlt, le_antisymm h.2 h.1⟩
 
+-- Two parallel IDs fit in one color with capacity two at both endpoints.
+private example :
+    let left : ℕ → Fin 2 := fun _ => 0
+    let right : ℕ → Fin 2 := fun _ => 1
+    ∃ col : ℕ → ℕ, (∀ e ∈ range 2, col e < 1) ∧
+      ((range 2).filter fun e => left e = 0 ∧ col e = 0).card ≤ 2 ∧
+      ((range 2).filter fun e => right e = 1 ∧ col e = 0).card ≤ 2 := by
+  intro left right
+  obtain ⟨col, hlt, hl, hr⟩ :=
+    (bipartite_indexed_edgeColoring_capacity_iff (range 2) left right 1
+      (fun _ => 2) (fun _ => 2)).2 (by decide)
+  exact ⟨col, hlt, hl 0 0 Nat.zero_lt_one, hr 1 0 Nat.zero_lt_one⟩
+
+-- The same palette is infeasible when the right incident capacity is zero.
+private example :
+    let left : ℕ → Fin 2 := fun _ => 0
+    let right : ℕ → Fin 2 := fun _ => 1
+    ¬ (∃ col : ℕ → ℕ, (∀ e ∈ range 2, col e < 1) ∧
+      (∀ a c, c < 1 → ((range 2).filter fun e => left e = a ∧ col e = c).card ≤ 2) ∧
+      (∀ b c, c < 1 → ((range 2).filter fun e => right e = b ∧ col e = c).card ≤ 0)) := by
+  intro left right
+  rw [bipartite_indexed_edgeColoring_capacity_iff (leftCap := fun _ => 2)
+    (rightCap := fun _ => 0)]
+  decide
+
 -- The empty edge set admits zero colors, even with zero vertex capacity.
 private example :
     ∃ col : ℕ → ℕ, ∀ e ∈ (∅ : Finset ℕ), col e < 0 := by
