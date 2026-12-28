@@ -28,8 +28,8 @@ and time-invariant deterministic schemes (`Cslib.CellProbe.Scheme`), remaining f
   `Cslib.CellProbe.Scheme.probedCellsFrom`, `Cslib.CellProbe.Scheme.runSeq`,
   `Cslib.CellProbe.Scheme.seqProbes`, `Cslib.CellProbe.Scheme.probedCellsSeq`,
   `Cslib.CellProbe.Scheme.padCells`: execution, probe accounting, and cell padding on `Scheme`.
-* `Cslib.CellProbe.IndexedScheme.comap`, `Cslib.CellProbe.Scheme.comap`: answer another operation
-  signature by translating each operation and post-processing its result at no probe cost.
+* `Cslib.CellProbe.IndexedScheme.comap`: answer another operation signature by translating each
+  operation and post-processing its result at no probe cost.
 
 ## Main results
 
@@ -43,11 +43,8 @@ and time-invariant deterministic schemes (`Cslib.CellProbe.Scheme`), remaining f
 * `Cslib.CellProbe.IndexedScheme.runInterval_eq_of_eq_on_cells`: generic read/write cell-set
   multi-step interval locality and replay.
 * `Cslib.CellProbe.IndexedScheme.runInterval_comap_snd`,
-  `Cslib.CellProbe.IndexedScheme.probesInterval_comap`,
-  `Cslib.CellProbe.IndexedScheme.forall₂_runInterval_comap_fst`,
-  `Cslib.CellProbe.Scheme.runFrom_comap_snd`, `Cslib.CellProbe.Scheme.probesFrom_comap`: a
-  translated scheme reaches the same memory, makes the same probes, and returns the post-processed
-  transcript of the original scheme on the translated operations.
+  `Cslib.CellProbe.IndexedScheme.probesInterval_comap`: a translated scheme reaches the same memory
+  and makes the same probes as the original scheme on the translated operations.
 
 ## References
 
@@ -413,21 +410,6 @@ theorem probesInterval_comap (f : Op' → Op) (g : (o' : Op') → Result (f o') 
     rw [List.map_cons, probesInterval_cons, probesInterval_cons, comap_step, ProbeTree.probes_map,
       ProbeTree.run_map, ih]
 
-/-- The transcript of `D.comap f g` on `ops` is the transcript of `D` on `ops.map f` with each
-result post-processed by `g`. -/
-theorem forall₂_runInterval_comap_fst (f : Op' → Op)
-    (g : (o' : Op') → Result (f o') → Result' o') (D : IndexedScheme Op Result cells w)
-    (t₀ : ℕ) (m : Mem cells w) (ops : List Op') :
-    List.Forall₂
-      (fun (a : Sigma Result') (b : Sigma Result) =>
-        ∃ r : Result (f a.1), b = ⟨f a.1, r⟩ ∧ a = ⟨a.1, g a.1 r⟩)
-      ((D.comap f g).runInterval t₀ m ops).1 (D.runInterval t₀ m (ops.map f)).1 := by
-  induction ops generalizing t₀ m with
-  | nil => exact List.Forall₂.nil
-  | cons o ops ih =>
-    rw [List.map_cons, runInterval_cons, runInterval_cons, comap_step, ProbeTree.run_map]
-    exact List.Forall₂.cons ⟨_, rfl, rfl⟩ (ih _ _)
-
 /-- `D.comap f g` and `D` reach the same memory on `ops` and `ops.map f`. -/
 theorem runSeq_comap_snd (f : Op' → Op) (g : (o' : Op') → Result (f o') → Result' o')
     (D : IndexedScheme Op Result cells w) (ops : List Op') :
@@ -592,71 +574,6 @@ theorem runSeq_padCells (h : cells ≤ cells') (P : Scheme Op Result cells w) (o
 theorem seqProbes_padCells (h : cells ≤ cells') (P : Scheme Op Result cells w) (ops : List Op) :
     (P.padCells h).seqProbes ops = P.seqProbes ops :=
   P.toIndexed.seqProbes_padCells h ops
-
-/-! ### Operation translation -/
-
-section Comap
-
-variable {Op' : Type*} {Result' : Op' → Type}
-
-/-- Time-invariant version of `IndexedScheme.comap`: answer `o' : Op'` by running `P` on `f o'`
-and post-processing its result with `g o'` at no probe cost. -/
-@[expose] def comap (f : Op' → Op) (g : (o' : Op') → Result (f o') → Result' o')
-    (P : Scheme Op Result cells w) : Scheme Op' Result' cells w where
-  init := P.init
-  step o' := g o' <$> P.step (f o')
-
-@[simp, scoped grind =]
-theorem comap_init (f : Op' → Op) (g : (o' : Op') → Result (f o') → Result' o')
-    (P : Scheme Op Result cells w) : (P.comap f g).init = P.init :=
-  rfl
-
-@[simp, scoped grind =]
-theorem comap_step (f : Op' → Op) (g : (o' : Op') → Result (f o') → Result' o')
-    (P : Scheme Op Result cells w) (o' : Op') :
-    (P.comap f g).step o' = g o' <$> P.step (f o') :=
-  rfl
-
-@[simp, scoped grind =]
-theorem toIndexed_comap (f : Op' → Op) (g : (o' : Op') → Result (f o') → Result' o')
-    (P : Scheme Op Result cells w) : (P.comap f g).toIndexed = P.toIndexed.comap f g :=
-  rfl
-
-/-- Running `P.comap f g` on `ops` from `m` reaches the same memory as running `P` on
-`ops.map f` from `m`. -/
-theorem runFrom_comap_snd (f : Op' → Op) (g : (o' : Op') → Result (f o') → Result' o')
-    (P : Scheme Op Result cells w) (m : Mem cells w) (ops : List Op') :
-    ((P.comap f g).runFrom m ops).2 = (P.runFrom m (ops.map f)).2 := by
-  induction ops generalizing m with
-  | nil => rfl
-  | cons o ops ih =>
-    rw [List.map_cons, runFrom_cons, runFrom_cons, comap_step, ProbeTree.run_map]
-    exact ih _
-
-/-- Running `P.comap f g` on `ops` from `m` costs the same probes as running `P` on `ops.map f`
-from `m`. -/
-theorem probesFrom_comap (f : Op' → Op) (g : (o' : Op') → Result (f o') → Result' o')
-    (P : Scheme Op Result cells w) (m : Mem cells w) (ops : List Op') :
-    (P.comap f g).probesFrom m ops = P.probesFrom m (ops.map f) := by
-  induction ops generalizing m with
-  | nil => rfl
-  | cons o ops ih =>
-    rw [List.map_cons, probesFrom_cons, probesFrom_cons, comap_step, ProbeTree.probes_map,
-      ProbeTree.run_map, ih]
-
-/-- `P.comap f g` and `P` reach the same memory on `ops` and `ops.map f`. -/
-theorem runSeq_comap_snd (f : Op' → Op) (g : (o' : Op') → Result (f o') → Result' o')
-    (P : Scheme Op Result cells w) (ops : List Op') :
-    ((P.comap f g).runSeq ops).2 = (P.runSeq (ops.map f)).2 :=
-  P.toIndexed.runSeq_comap_snd f g ops
-
-/-- `P.comap f g` and `P` make the same number of probes on `ops` and `ops.map f`. -/
-theorem seqProbes_comap (f : Op' → Op) (g : (o' : Op') → Result (f o') → Result' o')
-    (P : Scheme Op Result cells w) (ops : List Op') :
-    (P.comap f g).seqProbes ops = P.seqProbes (ops.map f) :=
-  P.toIndexed.seqProbes_comap f g ops
-
-end Comap
 
 end Scheme
 

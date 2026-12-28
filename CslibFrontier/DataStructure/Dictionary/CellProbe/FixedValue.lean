@@ -128,7 +128,7 @@ theorem seqProbes_take_fixValue (v₀ : ℕ)
   rw [seqProbes_fixValue, List.map_take]
 
 /-- One abstract step commutes with the translation. -/
-theorem fixValueState_step (v₀ : ℕ) (s : State U) (o : Dynamic.Op U) :
+private theorem fixValueState_step (v₀ : ℕ) (s : State U) (o : Dynamic.Op U) :
     fixValueState v₀ ((Dynamic.spec U 1 n).stepFn s o).1 =
       ((Dynamic.spec U V n).stepFn (fixValueState v₀ s) (o.fixValue v₀)).1 := by
   cases o with
@@ -175,7 +175,7 @@ theorem validHistory_map_fixValue {v₀ : ℕ} (hv₀ : v₀ < V) {s : State U}
 /-- If the key-value scheme `D` is exact on the translated history, started at step `t₀` from
 memory `m` and abstract state `fixValueState v₀ s`, then `fixValue v₀ D` is exact on the membership
 history from the same memory and abstract state `s`. -/
-theorem runInterval_fixValue_fst_eq (v₀ : ℕ)
+private theorem runInterval_fixValue_fst_eq (v₀ : ℕ)
     (D : IndexedScheme (Dynamic.Op U) Dynamic.Op.Result cells w) (t₀ : ℕ) (m : Mem cells w)
     {s : State U} (hs : ValuesBounded 1 s) {ops : List (Dynamic.Op U)}
     (hvh : (Dynamic.spec U 1 n).ValidHistory s ops)
@@ -288,6 +288,55 @@ theorem validHistory_empty_of_forall_insert_mem {K : Finset (Fin U)} (hK : K.car
     (hops : ∀ u v, Dynamic.Op.insert u v ∈ ops → u ∈ K ∧ v < V) :
     (Dynamic.spec U V n).ValidHistory (empty U) ops :=
   validHistory_of_forall_insert_mem hK (by simp) hops
+
+/-! ### Concrete witnesses -/
+
+/-- A one-cell scheme in which every operation probes cell `0`. It is not a correct dictionary; it
+only exercises the memory and probe accounting. -/
+private def oneCell : IndexedScheme (Dynamic.Op 2) Dynamic.Op.Result 1 8 where
+  init := zeroMem 1 8
+  step _ o :=
+    match o with
+    | .query _ => do
+        let b ← ProbeTree.read 0
+        pure (if b = 0 then none else some (b.toNat - 1))
+    | .insert _ v => do
+        let _ ← ProbeTree.read 0
+        ProbeTree.write 0 (BitVec.ofNat 8 (v + 1))
+    | .delete _ => ProbeTree.write 0 0
+
+/-- On a six-operation membership history, `fixValue 5 oneCell` makes `8` probes and ends with
+cell `0` holding `v₀ + 1 = 6`, whereas `oneCell` on the untranslated history ends with `1`. -/
+private example :
+    (fixValue 5 oneCell).seqProbes
+        [.insert 0 0, .query 0, .delete 0, .query 0, .insert 1 0, .query 1] = 8 ∧
+      ((fixValue 5 oneCell).runSeq
+        [.insert 0 0, .query 0, .delete 0, .query 0, .insert 1 0, .query 1]).2 0 = 6#8 ∧
+      (oneCell.runSeq
+        [.insert 0 0, .query 0, .delete 0, .query 0, .insert 1 0, .query 1]).2 0 = 1#8 := by
+  decide
+
+/-- Boundary for `validHistory_map_fixValue`: `v₀ < V` is needed, as `v₀ = V` is not admissible. -/
+private example :
+    ¬ (Dynamic.spec 2 3 2).ValidHistory (empty 2)
+      (([.insert 0 0] : List (Dynamic.Op 2)).map (Dynamic.Op.fixValue 3)) := by
+  rintro ⟨⟨-, h⟩, -⟩
+  exact absurd h (by decide)
+
+/-- Boundary for `validHistory_empty_of_forall_insert_mem`: with capacity `1`, inserting two
+distinct keys is not admissible. -/
+private example :
+    ¬ (Dynamic.spec 2 8 1).ValidHistory (empty 2) [.insert 0 3, .insert 1 5] := by
+  rintro ⟨-, ⟨h | h, -⟩, -⟩
+  · revert h; decide
+  · revert h; decide
+
+/-- The converse of `validHistory_empty_of_forall_insert_mem` fails: capacity freed by a deletion
+can be reused by another key, so two distinct keys are inserted under capacity `1`. -/
+private example :
+    (Dynamic.spec 2 8 1).ValidHistory (empty 2) [.insert 0 3, .delete 0, .insert 1 3] := by
+  refine ⟨⟨Or.inl (by decide), by decide⟩, trivial, ⟨Or.inl ?_, by decide⟩, trivial⟩
+  decide
 
 end CellProbe
 
