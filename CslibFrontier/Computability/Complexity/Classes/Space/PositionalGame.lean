@@ -42,7 +42,7 @@ namespace PositionalGame
 
 open GameTheory GameTheory.Positional Turing.MultiTapeTM
 
-variable {α P : Type}
+variable {α : Type} {P : Type*}
 
 /-- **A family of positional games as a family of games given by computable rules**: the
 positional game on the cells `cells x` in which `first x` moves first against `second x` and
@@ -59,12 +59,10 @@ def family (cells : α → List ℕ) (first second : α → P) (firstWins : α �
   length_le x h hh := (length_le_card hh).trans (List.toFinset_card_le _)
 
 /-- **Positional games with a polynomial-time winning rule are decided in polynomial space**: the
-instances on which the player `b x` has a winning strategy form a problem in `PSPACE`, when an
-instance has no more cells than its encoded length, and the cells, the winning rule on the boards of
-plays and the player `b` are polynomial-time. -/
+instances on which the player `b x` has a winning strategy form a problem in `PSPACE`, when the
+cells, the winning rule on the boards of plays and the player `b` are polynomial-time. -/
 theorem exists_isWinning_mem_PSPACE {enc : α ↪ List Bool} {cells : α → List ℕ}
     {first second : α → P} {firstWins : α → Board P ℕ → Bool} {b : α → Bool}
-    (hlen : ∀ x, (cells x).length ≤ (enc x).length)
     (hcells : ComputableInPolyTime cells enc (encList encNat))
     (hwins : ComputableInPolyTime
       (fun p : α × List ℕ => firstWins p.1 (Board.ofHistory (first p.1) (second p.1) p.2))
@@ -86,8 +84,8 @@ theorem exists_isWinning_mem_PSPACE {enc : α ↪ List Bool} {cells : α → Lis
       (encProd (encProd enc (encList encNat)) encNat) encBool := by
     simp only [family, List.decide_mem_eq_any]
     polytime
-  exact (family cells first second firstWins).exists_isWinning_mem_PSPACE b hlen hcells hlegal
-    hturn hwins hb
+  exact (family cells first second firstWins).exists_isWinning_mem_PSPACE b hcells hlegal hturn
+    hwins hb
 
 end PositionalGame
 

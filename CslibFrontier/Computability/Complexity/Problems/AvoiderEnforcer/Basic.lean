@@ -19,11 +19,14 @@ first. `Cslib.Complexity.AvoiderEnforcer` is the set of instances on which the a
 strategy [Gledel and Oijid, Problem 1][GledelOijid2023], stated by the backward induction
 `Cslib.GameTheory.Positional.AvoiderWins` on the set of the listed cells.
 `Cslib.Complexity.mem_AvoiderEnforcer_iff_exists_isWinning` restates it as the existence of a
-winning strategy in the avoider-enforcer game as a game of perfect information.
+winning strategy in the avoider-enforcer game as a game of perfect information. Gledel and Oijid's
+Problem 1 has the avoider move first; the instance says which player moves first, and Problem 1 is
+the case `avoiderFirst = true`.
 
 Boundary cases: repeated cells are one cell, and entries of avoider sets that are not cells are
 ignored; an empty avoider set, or one all of whose entries are not cells, makes the avoider lose
-every play; on a board without cells the avoider wins unless such a set is given.
+every play; on a board without cells the avoider wins unless such a set is given. The `private`
+examples at the end check these cases.
 
 ## Main definitions
 
@@ -112,5 +115,25 @@ private example :
     fun ⟨j, _⟩ => absurd j.isLt (by simp)), fun h => (avoiderWins_iff_of_full
       (by simp [AvoiderEnforcerInstance.board])).1 (mem_AvoiderEnforcer.1 h)
       ⟨⟨0, by simp⟩, by simp [AvoiderEnforcerInstance.avoiderSets]⟩⟩
+
+/-- On the board of the one cell `1`, with the avoider set `{1, 2}` whose entry `2` is not a cell,
+the avoider loses when they move first, as they must claim `1`, and wins when the enforcer does. -/
+private example :
+    (⟨[1], [[1, 2]], true⟩ : AvoiderEnforcerInstance) ∉ AvoiderEnforcer ∧
+      (⟨[1], [[1, 2]], false⟩ : AvoiderEnforcerInstance) ∈ AvoiderEnforcer := by
+  simp only [mem_AvoiderEnforcer, AvoiderEnforcerInstance.first, AvoiderEnforcerInstance.board,
+    ite_true, Bool.false_eq_true, ite_false]
+  constructor
+  · intro h
+    obtain ⟨c, hc, -, h⟩ := (avoiderWins_avoider_iff ⟨1, by simp, rfl⟩).1 h
+    obtain rfl : c = 1 := by simpa using hc
+    exact (avoiderWins_iff_of_full (by simp [Board.claim])).1 h
+      ⟨⟨0, by simp⟩, by simp [AvoiderEnforcerInstance.avoiderSets, AvoiderEnforcerInstance.board,
+        Board.claim]⟩
+  · refine (avoiderWins_enforcer_iff ⟨1, by simp, rfl⟩).2 fun c hc _ => ?_
+    obtain rfl : c = 1 := by simpa using hc
+    refine .done (by simp [Board.claim]) fun ⟨j, hj⟩ => ?_
+    have := hj 1 (by simp [AvoiderEnforcerInstance.avoiderSets, AvoiderEnforcerInstance.board])
+    simp [Board.claim] at this
 
 end Cslib.Complexity

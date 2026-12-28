@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.AvoiderEnforcer.Basic
-public import CslibFrontier.Computability.Complexity.Classes.Space.PositionalGame
+public import CslibFrontier.Computability.Complexity.Classes.Space
+import CslibFrontier.Computability.Complexity.Classes.Space.PositionalGame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Foundations.Data.List.Counting
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -80,12 +80,6 @@ private theorem first_beq_avoider (x : AvoiderEnforcerInstance) :
     (x.first == .avoider) = x.avoiderFirst := by
   cases h : x.avoiderFirst <;> simp [AvoiderEnforcerInstance.first, h]
 
-private theorem length_cells_le (x : AvoiderEnforcerInstance) :
-    x.cells.length ≤ (encAvoiderEnforcer x).length := by
-  have := length_le_length_encList encNat x.cells
-  rw [encAvoiderEnforcer_apply]
-  enc_len
-
 end AvoiderEnforcer
 
 open AvoiderEnforcer GameTheory.Positional Turing.MultiTapeTM ComputableInPolyTime
@@ -110,7 +104,7 @@ theorem AvoiderEnforcer_mem_PSPACE : AvoiderEnforcer ∈ PSPACE encAvoiderEnforc
   have hb : (fun x : AvoiderEnforcerInstance => x.first == .avoider) = fun x => x.avoiderFirst :=
     funext first_beq_avoider
   rw [hset]
-  refine PositionalGame.exists_isWinning_mem_PSPACE length_cells_le (by polytime) ?_ ?_
+  refine PositionalGame.exists_isWinning_mem_PSPACE (by polytime) ?_ ?_
   · rw [hwins]
     simp only [lost, List.decide_mem_eq_any]
     polytime

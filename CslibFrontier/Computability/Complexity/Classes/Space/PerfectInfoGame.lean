@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.PerfectInformation
-public import CslibFrontier.Computability.Complexity.Classes.Alternation.MoveBlocks
-public import CslibFrontier.Computability.Complexity.Classes.Alternation.TQBF
+public import CslibFrontier.Computability.Complexity.Classes.Space
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
+import CslibFrontier.Computability.Complexity.Classes.Alternation.MoveBlocks
 import CslibFrontier.Computability.Complexity.Classes.Alternation.Savitch
+import CslibFrontier.Computability.Complexity.Classes.Alternation.TQBF
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -30,26 +32,20 @@ The proof plays the game as a game of single-bit moves
 (`Cslib.Complexity.IsGameVerifier.mem_PSPACE`): with `B` candidate moves, a move is a block of
 `2 * B` single-bit moves (`Cslib.Complexity.moverBits`), whose bits of the player to move name the
 index of a candidate. The existential player of the game of single-bit moves plays for the given
-player. A play is replayed (`Cslib.Complexity.GameFamily.step`) from the sequence of moves; naming a
-candidate that is not legal loses, and a finished play is decided by its winner. The replay of
-`B + 1` blocks (`Cslib.Complexity.GameFamily.verifier`) is won by the existential player exactly
-when backward induction (`Cslib.GameTheory.PerfectInfoGame.CanWin`) says that the given player can
-force a win (`Cslib.Complexity.GameFamily.alternation_foldl_step`), that is, when they have a
-winning strategy.
+player. A play is replayed from the sequence of moves; naming a candidate that is not legal loses,
+and a finished play is decided by its winner. The replay of `B + 1` blocks is won by the existential
+player exactly when backward induction (`Cslib.GameTheory.PerfectInfoGame.CanWin`) says that the
+given player can force a win, that is, when they have a winning strategy. Since the candidate moves
+are polynomial-time, there are polynomially many of them, and so polynomially many single-bit
+moves.
 
 ## Main definitions
 
 * `Cslib.Complexity.GameFamily`: a family of games of perfect information given by computable
   rules.
-* `Cslib.Complexity.GameFamily.step`, `Cslib.Complexity.GameFamily.verifier`: the replay of a play.
 
 ## Main results
 
-* `Cslib.Complexity.GameFamily.alternation_foldl_step`: the game of single-bit moves is backward
-  induction over the game.
-* `Cslib.Complexity.GameFamily.isGameVerifier_verifier`: the replay is a game verifier of the
-  instances on which the given player has a winning strategy.
-* `Cslib.Complexity.GameFamily.computableInPolyTime_verifier`: the replay is polynomial-time.
 * `Cslib.Complexity.GameFamily.exists_isWinning_mem_PSPACE`: the instances on which the given player
   has a winning strategy form a problem in `PSPACE`.
 
@@ -58,7 +54,7 @@ winning strategy.
 * [A. K. Chandra, D. C. Kozen, L. J. Stockmeyer, *Alternation*][ChandraKozenStockmeyer1981]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity
 
@@ -90,26 +86,26 @@ open Turing.MultiTapeTM
 variable {α : Type} (F : GameFamily α) (b : α → Bool)
 
 /-- The candidate named by the bits `bits`. -/
-def move (x : α) (bits : List Bool) : ℕ := (F.moves x).getD (choice bits) 0
+private def move (x : α) (bits : List Bool) : ℕ := (F.moves x).getD (choice bits) 0
 
 /-- The bits `bits` name a candidate that is legal after the moves `h`. -/
-def legalBits (x : α) (h : List ℕ) (bits : List Bool) : Bool :=
+private def legalBits (x : α) (h : List ℕ) (bits : List Bool) : Bool :=
   decide (choice bits < (F.moves x).length) && F.legal x h (F.move x bits)
 
 /-- The play after the moves `h` is over: no candidate is legal. -/
-def isOver (x : α) (h : List ℕ) : Bool := (F.moves x).all fun a => !F.legal x h a
+private def isOver (x : α) (h : List ℕ) : Bool := (F.moves x).all fun a => !F.legal x h a
 
 /-- The player `b x` is to move after the moves `h`. -/
-def mover (x : α) (h : List ℕ) : Bool := (F.game x).turn h == b x
+private def mover (x : α) (h : List ℕ) : Bool := (F.game x).turn h == b x
 
 variable {F}
 
-theorem isOver_eq_true_iff {x : α} {h : List ℕ} (hh : h ∈ (F.game x).tree) :
+private theorem isOver_eq_true_iff {x : α} {h : List ℕ} (hh : h ∈ (F.game x).tree) :
     F.isOver x h = true ↔ (F.game x).IsOver h := by
   simp only [isOver, List.all_eq_true, Bool.not_eq_true', PerfectInfoGame.IsOver,
     F.append_mem_tree_iff x h hh, not_and, Bool.not_eq_true]
 
-theorem legalBits_eq_true_iff {x : α} {h : List ℕ} {bits : List Bool} :
+private theorem legalBits_eq_true_iff {x : α} {h : List ℕ} {bits : List Bool} :
     F.legalBits x h bits = true ↔
       ∃ hi : choice bits < (F.moves x).length, F.legal x h (F.moves x)[choice bits] = true := by
   simp only [legalBits, Bool.and_eq_true, decide_eq_true_eq]
@@ -120,7 +116,7 @@ theorem legalBits_eq_true_iff {x : α} {h : List ℕ} {bits : List Bool} :
     exact ⟨hi, by rwa [move, List.getD_eq_getElem _ _ hi]⟩
 
 /-- **The legal bits of the player to move are their moves.** -/
-theorem exists_legalBits_iff {x : α} {h : List ℕ} {R : ℕ → Prop} :
+private theorem exists_legalBits_iff {x : α} {h : List ℕ} {R : ℕ → Prop} :
     (∃ bits : List Bool, bits.length = (F.moves x).length ∧ F.legalBits x h bits = true ∧
         R (F.move x bits)) ↔ ∃ a ∈ F.moves x, F.legal x h a = true ∧ R a := by
   constructor
@@ -135,7 +131,7 @@ theorem exists_legalBits_iff {x : α} {h : List ℕ} {R : ℕ → Prop} :
     · rwa [move, choice_choiceBits, List.getD_eq_getElem _ _ hi]
 
 /-- **The legal bits of the other player are their moves.** -/
-theorem forall_legalBits_iff {x : α} {h : List ℕ} {R : ℕ → Prop} :
+private theorem forall_legalBits_iff {x : α} {h : List ℕ} {R : ℕ → Prop} :
     (∀ bits : List Bool, bits.length = (F.moves x).length → F.legalBits x h bits = true →
         R (F.move x bits)) ↔ ∀ a ∈ F.moves x, F.legal x h a = true → R a := by
   have := not_iff_not.mpr (exists_legalBits_iff (F := F) (x := x) (h := h) (R := fun v => ¬R v))
@@ -145,13 +141,13 @@ theorem forall_legalBits_iff {x : α} {h : List ℕ} {R : ℕ → Prop} :
 
 /-- A play: its outcome once it is over (`some true` when the player `b x` has won), and its
 moves. -/
-abbrev Play : Type := Option Bool × List ℕ
+private abbrev Play : Type := Option Bool × List ℕ
 
 variable (F) in
 /-- The play after a move by the bits `bits` of the player to move after the moves `h`: a finished
 play is decided by its winner; otherwise the candidate the bits name is played if it is legal, and
 otherwise the player to move loses. -/
-def next (x : α) (h : List ℕ) (bits : List Bool) : Play :=
+private def next (x : α) (h : List ℕ) (bits : List Bool) : Play :=
   if F.isOver x h then (some ((F.game x).winner h == b x), h)
   else if F.legalBits x h bits then (none, h ++ [F.move x bits])
   else (some !F.mover b x h, h)
@@ -159,7 +155,7 @@ def next (x : α) (h : List ℕ) (bits : List Bool) : Play :=
 variable (F) in
 /-- **One block of single-bit moves**: a play that is over stays over, and otherwise the player to
 move moves by their bits in the block. The existential player plays for `b x`. -/
-def step (x : α) (st : Play) (block : List Bool) : Play :=
+private def step (x : α) (st : Play) (block : List Bool) : Play :=
   if st.1.isSome then st
   else F.next b x st.2 (moverBits (F.moves x).length (F.mover b x st.2) block)
 
@@ -202,7 +198,7 @@ private theorem alternation_next {x : α} {r : ℕ} {h : List ℕ} (hh : h ∈ (
 play, with fewer than `r` moves left, the existential player wins the game of `r` blocks of `2 * B`
 single-bit moves, `B` the number of candidate moves, exactly when the player `b x` can force a win
 in `r` moves. -/
-theorem alternation_foldl_step (x : α) :
+private theorem alternation_foldl_step (x : α) :
     ∀ (r : ℕ) (h : List ℕ), h ∈ (F.game x).tree → (F.moves x).length < h.length + r →
       (Alternation true (List.replicate (2 * (F.moves x).length * r) 1) (fun z =>
           ((blocks (F.moves x).length r z).foldl (F.step b x) (none, h)).1.getD false = true) ↔
@@ -271,24 +267,23 @@ theorem alternation_foldl_step (x : α) :
 variable (F) in
 /-- **The winning condition of the game as a game of single-bit moves**: the replay of one more
 block than there are candidate moves, from the empty play. -/
-def verifier (q : α × List Bool) : Bool :=
+private def verifier (q : α × List Bool) : Bool :=
   ((blocks (F.moves q.1).length ((F.moves q.1).length + 1) q.2).foldl (F.step b q.1)
     (none, [])).1.getD false
 
 /-- **The replay is a game verifier** of the instances on which the player `b x` has a winning
 strategy, with `2 * (n + 1) ^ 2` single-bit moves on instances of encoded length `n`, when an
 instance has no more candidate moves than its encoded length. -/
-theorem isGameVerifier_verifier {enc : α ↪ List Bool}
-    (hlen : ∀ x, (F.moves x).length ≤ (enc x).length) :
-    IsGameVerifier enc ((Polynomial.X + 1) ^ 2) (F.verifier b)
+private theorem isGameVerifier_verifier {enc : α ↪ List Bool} {q : Polynomial ℕ}
+    (hlen : ∀ x, (F.moves x).length ≤ q.eval (enc x).length) :
+    IsGameVerifier enc (q * (q + 1)) (F.verifier b)
       {x | ∃ σ : (F.game x).Strategy (b x), σ.IsWinning} := by
   intro x
   set N := (enc x).length
   set n := (F.moves x).length
-  have hle : 2 * n * (n + 1) ≤ 2 * ((Polynomial.X + 1) ^ 2 : Polynomial ℕ).eval N := by
-    simp only [Polynomial.eval_pow, Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_one]
-    have := hlen x
-    nlinarith
+  have hle : 2 * n * (n + 1) ≤ 2 * (q * (q + 1)).eval N := by
+    simp only [Polynomial.eval_mul, Polynomial.eval_add, Polynomial.eval_one, Nat.mul_assoc]
+    exact Nat.mul_le_mul_left 2 (Nat.mul_le_mul (hlen x) (Nat.add_le_add_right (hlen x) 1))
   rw [← Nat.add_sub_cancel' hle, List.replicate_add,
     alternation_append_iff fun z => by rw [sum_replicate_one, verifier, verifier, blocks_take]]
   rw [Set.mem_ofPred_eq, PerfectInfoGame.exists_isWinning_iff_canWin (n := n + 1)
@@ -303,10 +298,10 @@ section PolyTime
 open ComputableInPolyTime
 
 /-- Plays encoded as framed pairs `(outcome, moves)`. -/
-abbrev encPlay : Play ↪ List Bool := encProd (encSilentOption encBool) (encList encNat)
+private abbrev encPlay : Play ↪ List Bool := encProd (encSilentOption encBool) (encList encNat)
 
 /-- **A block adds at most one candidate move to a play.** -/
-theorem length_encPlay_step_le (x : α) (st : Play) (block : List Bool) :
+private theorem length_encPlay_step_le (x : α) (st : Play) (block : List Bool) :
     (encPlay (F.step b x st block)).length ≤
       (encPlay st).length + 2 * (encList encNat (F.moves x)).length + 4 := by
   obtain ⟨o, h⟩ := st
@@ -331,7 +326,7 @@ variable {enc : α ↪ List Bool}
 
 /-- **The replay is polynomial-time** when the candidate moves, the legality test, the player to
 move, the winner and the player `b` are. -/
-theorem computableInPolyTime_verifier
+private theorem computableInPolyTime_verifier
     (hmoves : ComputableInPolyTime F.moves enc (encList encNat))
     (hlegal : ComputableInPolyTime (fun p : (α × List ℕ) × ℕ => F.legal p.1.1 p.1.2 p.2)
       (encProd (encProd enc (encList encNat)) encNat) encBool)
@@ -405,11 +400,10 @@ theorem computableInPolyTime_verifier
 end PolyTime
 
 /-- **Games of perfect information with polynomial-time rules are decided in polynomial space**:
-the instances on which the player `b x` has a winning strategy form a problem in `PSPACE`, when an
-instance has no more candidate moves than its encoded length, and the candidate moves, the legality
-test, the player to move, the winner and the player `b` are polynomial-time. -/
+the instances on which the player `b x` has a winning strategy form a problem in `PSPACE`, when the
+candidate moves, the legality test, the player to move, the winner and the player `b` are
+polynomial-time. -/
 theorem exists_isWinning_mem_PSPACE {enc : α ↪ List Bool}
-    (hlen : ∀ x, (F.moves x).length ≤ (enc x).length)
     (hmoves : ComputableInPolyTime F.moves enc (encList encNat))
     (hlegal : ComputableInPolyTime (fun p : (α × List ℕ) × ℕ => F.legal p.1.1 p.1.2 p.2)
       (encProd (encProd enc (encList encNat)) encNat) encBool)
@@ -418,9 +412,11 @@ theorem exists_isWinning_mem_PSPACE {enc : α ↪ List Bool}
     (hwinner : ComputableInPolyTime (fun p : α × List ℕ => (F.game p.1).winner p.2)
       (encProd enc (encList encNat)) encBool)
     (hb : ComputableInPolyTime b enc encBool) :
-    {x | ∃ σ : (F.game x).Strategy (b x), σ.IsWinning} ∈ PSPACE enc :=
-  (isGameVerifier_verifier b hlen).mem_PSPACE
-    (computableInPolyTime_verifier b hmoves hlegal hturn hwinner hb)
+    {x | ∃ σ : (F.game x).Strategy (b x), σ.IsWinning} ∈ PSPACE enc := by
+  obtain ⟨q, hq⟩ := hmoves.polyBounded_length.exists_polynomial
+  exact (isGameVerifier_verifier b (q := q) fun x =>
+    (length_le_length_encList encNat (F.moves x)).trans (hq x)).mem_PSPACE
+      (computableInPolyTime_verifier b hmoves hlegal hturn hwinner hb)
 
 end GameFamily
 
