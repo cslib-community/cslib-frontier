@@ -260,7 +260,7 @@ private theorem weighted_lower_bound {G : L × R → Bool} (p : L ⊕ R → ℝ)
 
 /-- Every nonnegative price vector admits an actual cover whose indicator minimizes the
 weighted sum over the entire fractional cover dominant. -/
-theorem exists_weightedVertexCover_optimal (G : L × R → Bool) (p : L ⊕ R → ℝ)
+private theorem exists_weightedVertexCover_optimal (G : L × R → Bool) (p : L ⊕ R → ℝ)
     (hp : ∀ i, 0 ≤ p i) :
     ∃ C, IsVertexCover G C ∧
       ∀ x ∈ vertexCoverDominant G, (∑ i, p i * vertexCoverIndicator C i) ≤ ∑ i, p i * x i := by
@@ -379,5 +379,14 @@ private example :
   rw [hcost]
   simp only [Fintype.sum_sum_type, Sum.elim_inl, Sum.elim_inr, Fintype.sum_unique, one_mul]
   linarith [hx.1 (.inr ()), hx.2 () () rfl]
+
+-- Zero prices admit an optimal cover even when the graph has an edge.
+private example :
+    let G : Unit × Unit → Bool := fun _ => true
+    ∃ C, IsVertexCover G C ∧
+      ∀ x ∈ vertexCoverDominant G,
+        (∑ i, (0 : ℝ) * vertexCoverIndicator C i) ≤ ∑ i, (0 : ℝ) * x i :=
+  (exists_weightedVertexCover_optimal_iff (fun _ : Unit × Unit => true) (fun _ => 0)).2
+    (fun _ => le_rfl)
 
 end Cslib.Algorithms.Lean.MaxFlow
