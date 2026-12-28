@@ -40,13 +40,12 @@ register_result "aep-compression" where
     card_typicalSet_le, or encodeFintype into all words, of ⌈log₂ |𝒳|ⁿ⌉ ≤ n log₂ |𝒳| + 1 \
     bits. The corollary gives the bound (3.21), E l(Xⁿ) ≤ n (H + δ) + δ n log₂ |𝒳| + 2, \
     bounding each atypical codeword directly rather than through (3.19)–(3.20); it assumes \
-    Pr(A_δ^(n)) > 1 − δ (strict), where (3.17) assumes ≥ 1 − ε, and \
-    eventually_lt_iid_typicalSet supplies the strict form, as (3.13) does. Here δ is the \
-    book's typical-set parameter ε, and ε is the final slack (the book's ε′): taking δ = ε \
-    / (2 (1 + log₂ |𝒳|)) and n ≥ 4 / ε makes the book's ε′ = δ + δ log₂ |𝒳| + 2/n of \
-    (3.22) at most ε explicitly. The code is one-to-one, as the theorem states; that it is \
-    also prefix-free (the book notes it is one-to-one and easily decodable, the flag bit \
-    giving the length of the codeword that follows) is not stated. This is the AEP route \
-    of §3.2; the sharper prefix-free bound E l(Xⁿ) < n H + 1 for full-support p would \
-    follow from huffman_expected_length_bounds (Theorems 5.4.1 and 5.8.1) applied to the \
-    block law, which is not stated here."
+    Pr(A_δ^(n)) ≥ 1 − δ, as (3.17) does, and eventually_lt_iid_typicalSet supplies this \
+    for large n, as (3.13) does. Here δ is the book's typical-set parameter ε, and ε is \
+    the final slack (the book's ε′): taking δ = ε / (2 (1 + log₂ |𝒳|)) and n ≥ 4 / ε makes \
+    the book's ε′ = δ + δ log₂ |𝒳| + 2/n of (3.22) at most ε explicitly. The code is \
+    one-to-one, as the theorem states; that it is also prefix-free (the book notes it is \
+    one-to-one and easily decodable, the flag bit giving the length of the codeword that \
+    follows) is not stated. This is the AEP route of §3.2; the sharper prefix-free bound E \
+    l(Xⁿ) < n H + 1 for full-support p would follow from huffman_expected_length_bounds \
+    (Theorems 5.4.1 and 5.8.1) applied to the block law, which is not stated here."

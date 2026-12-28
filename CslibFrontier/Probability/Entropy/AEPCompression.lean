@@ -24,7 +24,8 @@ and since the typical set carries almost all the probability, its expected lengt
 ## Main results
 
 * `PMF.exists_injective_iid_expected_length_le`: the typical-set code, one-to-one with expected
-  length at most `n (H + ε) + 2 + ε n log₂ |𝒳|` once the typical set has probability above `1 - ε`.
+  length at most `n (H + ε) + 2 + ε n log₂ |𝒳|` once the typical set has probability at least
+  `1 - ε`.
 * `PMF.eventually_exists_injective_iid_expected_length_le`: [CoverThomas2006], Theorem 3.2.1, for
   every `ε > 0` and large `n` there is a one-to-one binary code for words of `n` independent letters
   with expected length per letter at most `H(p) + ε`.
@@ -44,12 +45,11 @@ open Filter Cslib.BitString
 variable {α : Type*}
 
 /-- **The typical-set code** ([CoverThomas2006], §3.2, (3.17)–(3.21)): if the typical set
-`A_ε^(n)` of independent letters has probability above `1 - ε`, the code that writes a flag bit and
-then a fixed-width index into `A_ε^(n)` or into all words is one-to-one, with expected length at
+`A_ε^(n)` of independent letters has probability at least `1 - ε`, the code that writes a flag bit
+and then a fixed-width index into `A_ε^(n)` or into all words is one-to-one, with expected length at
 most `n (H + ε) + 2 + n log₂ |𝒳| ε`. -/
 theorem exists_injective_iid_expected_length_le [Fintype α] (p : PMF α) (n : ℕ) {ε : ℝ}
-    (hε : 0 < ε) (hA : 1 - ε <
-      ((iid p n).toOuterMeasure ((StationarySource.iid p).typicalSet n ε)).toReal) :
+    (hA : 1 - ε ≤ ((iid p n).toOuterMeasure ((StationarySource.iid p).typicalSet n ε)).toReal) :
     ∃ enc : (Fin n → α) → List Bool, Function.Injective enc ∧
       ∑ x, (iid p n x).toReal * (enc x).length ≤
         (n * (entropy p + ε) + 2) + n * Real.logb 2 (Fintype.card α) * ε := by
@@ -66,8 +66,13 @@ theorem exists_injective_iid_expected_length_le [Fintype α] (p : PMF α) (n : �
         Bool.true_eq_false, false_and, true_and] at hxy
     · exact encodeMemFinset_inj hx hy le_rfl hxy
     · exact encodeFintype_injective hxy
+  -- the typical set misses probability at most `ε`, so `0 ≤ ε`
+  have hPA : ((iid p n).toOuterMeasure (A : Set (Fin n → α))ᶜ).toReal ≤ ε := by
+    have h1 := toOuterMeasure_toReal_add_compl (iid p n) (A : Set (Fin n → α))
+    linarith
+  have hε : 0 ≤ ε := ENNReal.toReal_nonneg.trans hPA
   -- each codeword is at most `n (H + ε) + 2` bits, plus `n L` off the typical set
-  have hn : (0 : ℝ) ≤ n * (H + ε) := mul_nonneg n.cast_nonneg (add_nonneg (entropy_nonneg p) hε.le)
+  have hn : (0 : ℝ) ≤ n * (H + ε) := mul_nonneg n.cast_nonneg (add_nonneg (entropy_nonneg p) hε)
   have htyp : (Nat.clog 2 A.card : ℝ) ≤ n * (H + ε) + 1 := by
     rcases Nat.eq_zero_or_pos A.card with h0 | h0
     · rw [h0, Nat.clog_zero_right, Nat.cast_zero]
@@ -91,7 +96,7 @@ theorem exists_injective_iid_expected_length_le [Fintype α] (p : PMF α) (n : �
       rw [Fintype.card_fun, Fintype.card_fin, Nat.cast_pow, Real.logb_pow] at hc
       rw [Fintype.card_fun, Fintype.card_fin]
       linarith
-  -- the expected length: the typical set misses probability less than `ε`
+  -- the expected length
   have hcompl : ∑ x, (iid p n x).toReal * (if x ∈ A then (0 : ℝ) else n * L) =
       n * L * ((iid p n).toOuterMeasure (A : Set (Fin n → α))ᶜ).toReal := by
     rw [toOuterMeasure_apply_toReal, Finset.mul_sum]
@@ -100,9 +105,6 @@ theorem exists_injective_iid_expected_length_le [Fintype α] (p : PMF α) (n : �
     · simp [hx]
     · simp only [hx, ↓reduceIte, Set.mem_compl_iff, Finset.mem_coe, not_false_eq_true]
       ring
-  have hPA : ((iid p n).toOuterMeasure (A : Set (Fin n → α))ᶜ).toReal < ε := by
-    have h1 := toOuterMeasure_toReal_add_compl (iid p n) (A : Set (Fin n → α))
-    linarith
   have hL : 0 ≤ L := Real.logb_nonneg one_lt_two (by exact_mod_cast Fintype.card_pos)
   calc ∑ x, (iid p n x).toReal * (enc x).length
       ≤ ∑ x, (iid p n x).toReal * ((n * (H + ε) + 2) + (if x ∈ A then 0 else n * L)) :=
@@ -134,7 +136,7 @@ theorem eventually_exists_injective_iid_expected_length_le [Fintype α] (p : PMF
     field_simp
   filter_upwards [StationarySource.eventually_lt_iid_typicalSet p hε₀,
     eventually_ge_atTop ⌈4 / ε⌉₊, eventually_gt_atTop 0] with n hA hn4 hn
-  obtain ⟨enc, henc, hsum⟩ := exists_injective_iid_expected_length_le p n hε₀ hA
+  obtain ⟨enc, henc, hsum⟩ := exists_injective_iid_expected_length_le p n hA.le
   refine ⟨enc, henc, ?_⟩
   have hn' : (0 : ℝ) < n := by exact_mod_cast hn
   have h4 : 4 / ε ≤ n := (Nat.le_ceil _).trans (by exact_mod_cast hn4)
