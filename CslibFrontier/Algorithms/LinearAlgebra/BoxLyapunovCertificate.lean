@@ -54,6 +54,7 @@ box may have no certificate although every gain vector in it gives a stable syst
 
 ## Main definitions
 
+* `Cslib.LinearAlgebra.formEval`: the value of a linear form given by its coefficients.
 * `Cslib.LinearAlgebra.FormProduct`, `Cslib.LinearAlgebra.FormProduct.checkNeg`: a step of the
   checker, public because the kernel has to unfold it.
 * `Cslib.LinearAlgebra.GainRange`, `Cslib.LinearAlgebra.BoxLyapunovCert.boxRanges`,
@@ -62,6 +63,7 @@ box may have no certificate although every gain vector in it gives a stable syst
 
 ## Main results
 
+* `Cslib.LinearAlgebra.FormProduct.sum_neg_of_checkNeg`: soundness of `checkNeg`.
 * `Cslib.LinearAlgebra.BoxLyapunovCert.isLyapunov_of_check`: soundness. With
   `ParametricLoop.IsLyapunov.isUnit` and `ParametricLoop.IsLyapunov.exists_norm_le_exp` it gives
   well-posedness and uniform exponential decay on the box.
@@ -85,8 +87,18 @@ structure FormProduct where
   right : List ℚ
 
 /-- The value at `ξ` of the linear form with coefficients `r`, padded with zeros. -/
-private noncomputable def formEval {N : ℕ} (r : List ℚ) (ξ : Fin N → ℝ) : ℝ :=
+@[expose] noncomputable def formEval {N : ℕ} (r : List ℚ) (ξ : Fin N → ℝ) : ℝ :=
   ∑ j : Fin N, ((r.getD j 0 : ℚ) : ℝ) * ξ j
+
+theorem formEval_ofFn {N : ℕ} (f : Fin N → ℚ) (ξ : Fin N → ℝ) :
+    formEval (List.ofFn f) ξ = ∑ j, (f j : ℝ) * ξ j := by
+  simp [formEval, List.getD_eq_getElem?_getD]
+
+/-- A linear form of the first variables only. -/
+theorem formEval_ofFn_append {n m : ℕ} (f : Fin n → ℚ) (x : Fin n → ℝ) (w : Fin m → ℝ) :
+    formEval (List.ofFn f) (Fin.append x w) = ∑ j, (f j : ℝ) * x j := by
+  rw [formEval, Fin.sum_univ_add]
+  simp [List.getD_eq_getElem?_getD]
 
 namespace FormProduct
 
@@ -182,7 +194,7 @@ private theorem quad_negRows (ξ : Fin N → ℝ) :
   simp [mulVec_ofLists_apply, List.getD_eq_getElem?_getD]
 
 /-- An accepted check proves the form negative off the origin. -/
-private theorem sum_neg_of_checkNeg {c : LDLCert} {R : List (List ℚ)} (h : checkNeg N L c R = true)
+theorem sum_neg_of_checkNeg {c : LDLCert} {R : List (List ℚ)} (h : checkNeg N L c R = true)
     {ξ : Fin N → ℝ} (hξ : ξ ≠ 0) :
     (L.map fun p => formEval p.left ξ * formEval p.right ξ).sum < 0 := by
   rw [checkNeg_eq, Bool.and_eq_true] at h
@@ -265,6 +277,8 @@ structure BoxLyapunovCert where
   /-- The remainder of the decay witness, `[]` for an exact factorization. -/
   decayRem : List (List ℚ)
 
+instance : Inhabited BoxLyapunovCert := ⟨⟨[], [], [], ⟨[], []⟩, [], ⟨[], []⟩, []⟩⟩
+
 namespace RatLTI
 
 open FormProduct (pairRow channelRow)
@@ -333,10 +347,6 @@ open FormProduct (pairRow channelRow)
 
 variable {n m : ℕ} {G : RatLTI n m m} {R : List GainRange}
 
-private theorem formEval_ofFn (f : Fin n → ℚ) (x : Fin n → ℝ) :
-    formEval (List.ofFn f) x = ∑ j, (f j : ℝ) * x j := by
-  simp [formEval, List.getD_eq_getElem?_getD]
-
 private theorem formEval_pairRow (f : Fin n → ℚ) (g : Fin m → ℚ) (x : Fin n → ℝ)
     (w : Fin m → ℝ) :
     formEval (pairRow f g) (Fin.append x w) = ∑ j, (f j : ℝ) * x j + ∑ j, (g j : ℝ) * w j := by
@@ -356,21 +366,7 @@ private theorem formEval_channelRow (u : Fin n → ℚ) (v : Fin m → ℚ) (k :
     ← Finset.mul_sum, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
   ring
 
-private theorem formEval_ofFn_append (f : Fin n → ℚ) (x : Fin n → ℝ) (w : Fin m → ℝ) :
-    formEval (List.ofFn f) (Fin.append x w) = ∑ j, (f j : ℝ) * x j := by
-  rw [formEval, Fin.sum_univ_add]
-  simp [List.getD_eq_getElem?_getD]
-
 private theorem formEval_nil (ξ : Fin n → ℝ) : formEval [] ξ = 0 := by simp [formEval]
-
-private theorem sum_rowsEntry {p q : ℕ} (M : List (List ℚ)) (i : Fin p) (x : Fin q → ℝ) :
-    ∑ j : Fin q, (rowsEntry M i j : ℝ) * x j = ((ofLists p q M).map ((↑) : ℚ → ℝ) *ᵥ x) i := by
-  simp [rowsEntry, mulVec, dotProduct, ofLists_apply, ofList_apply]
-
-private theorem sum_rowsEntry_mul (M N : List (List ℚ)) {q : ℕ} (k : Fin m) (x : Fin q → ℝ) :
-    ∑ j : Fin q, (rowsEntry (rowsMul m n q M N) k j : ℝ) * x j =
-      ((ofLists m n M).map ((↑) : ℚ → ℝ) *ᵥ ((ofLists n q N).map ((↑) : ℚ → ℝ) *ᵥ x)) k := by
-  rw [sum_rowsEntry, ofLists_rowsMul, Matrix.map_mul_ratCast, mulVec_mulVec]
 
 /-- The value of the energy form is given by its products. -/
 private theorem sum_energyProducts (P : List (List ℚ)) (l : List ℚ) (x : Fin n → ℝ) :

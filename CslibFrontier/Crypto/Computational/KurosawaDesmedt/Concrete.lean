@@ -11,7 +11,8 @@ public import CslibFrontier.Crypto.Computational.Control
 public import CslibFrontier.Crypto.Computational.DiffieHellman.WithKey.ControlConcrete
 public import CslibFrontier.Crypto.Computational.ElGamal.KDFControl
 public import CslibFrontier.Crypto.Computational.KurosawaDesmedt
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
@@ -26,8 +27,8 @@ refutation witnesses:
 1. **Concrete predicates and statistical slack:**
    Defines `WithinChallengeControl` alongside `PrimeOrderGroupFamily.WithinDDHControl`,
    `PrimeOrderGroupFamily.WithinKDFControl`, and `WithinDistinguisherControl`, plus the statistical
-   slack terms `kdRawSlack` (`(F.order (d n))⁻¹ + 13 / 2 ^ n`) and `kdKemSlack`
-   (`(F.order (d n))⁻¹ + 16 / 2 ^ n`).
+   slack terms `kdRawSlack` (`9 * (F.order (d n))⁻¹ + 29 / 2 ^ n`) and `kdKemSlack`
+   (`9 * (F.order (d n))⁻¹ + 32 / 2 ^ n`).
 2. **Finite-control reduction overheads (`prepareControlProfile`, `samplePrepareControlProfile`):**
    Derives explicit fixed work-tape, control-state, and polynomial step-schedule overheads via
    `ControlTime.exists_withinControlProfile_prepare` (`wordToChallengeAdv`) and
@@ -105,17 +106,17 @@ abbrev WithinChallengeControl (F : PrimeOrderGroupFamily) (n : ℕ) (B : Control
   WithinControlProfile (encChallengeInput F) encBool n B fun x =>
     adversary x.secParam x.groupParameters ⟨x.pk, x.ct, x.key⟩
 
-/-- Concrete statistical error `(F.order (d n))⁻¹ + 13 / 2 ^ n` of
+/-- Concrete statistical error `9 * (F.order (d n))⁻¹ + 29 / 2 ^ n` of
 `advantage_kdRawEncapsProb_le`. -/
 @[expose] noncomputable def kdRawSlack (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (n : ℕ) :
     ℝ≥0 :=
-  (F.order (d n) : ℝ≥0)⁻¹ + 13 / 2 ^ n
+  9 * (F.order (d n) : ℝ≥0)⁻¹ + 29 / 2 ^ n
 
-/-- Concrete statistical error `(F.order (d n))⁻¹ + 16 / 2 ^ n` of
+/-- Concrete statistical error `9 * (F.order (d n))⁻¹ + 32 / 2 ^ n` of
 `advantage_kemGame_kdEncapsProb_le`. -/
 @[expose] noncomputable def kdKemSlack (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc) (n : ℕ) :
     ℝ≥0 :=
-  (F.order (d n) : ℝ≥0)⁻¹ + 16 / 2 ^ n
+  9 * (F.order (d n) : ℝ≥0)⁻¹ + 32 / 2 ^ n
 
 /-! ### Finite-control reduction runtime bounds -/
 
@@ -165,21 +166,11 @@ theorem exists_withinControlProfile_kdCPAToDDH
         (p.2.toSecretKey p.1.groupParameters) ⟨p.1.rightPublic, p.1.candidateShared⟩ }
   have hx := ComputableInPolyTime.fst F.encDDHInput encSecretKeyNat
   have hsk := ComputableInPolyTime.snd F.encDDHInput encSecretKeyNat
-  have hkey : ComputableInPolyTime
-      (fun p : F.DDHInput × SecretKeyNat =>
-        F.encode p.1.groupParameters (prep p).key)
-      (encProd F.encDDHInput encSecretKeyNat) encBits :=
-    (by realize_ppt [encodeDecaps] : ComputableInPolyTime
-      (fun p : F.DDHInput × SecretKeyNat =>
-        encodeDecaps F tagNat p.1.groupParameters p.2
-          (F.encode p.1.groupParameters p.1.rightPublic)
-          (F.encode p.1.groupParameters p.1.candidateShared))
-      (encProd F.encDDHInput encSecretKeyNat) encBits).of_enc_eq fun p =>
-        (encodeDecaps_eq_encode F tagNat _ _ _ _).symm
   have hprep : ComputableInPolyTime prep
       (encProd F.encDDHInput encSecretKeyNat) (encChallengeInput F) :=
     encChallengeInput_mk_polyTime F (by fun_prop) (by fun_prop)
-      (computableInPolyTime_pk_of_ddh F hx hsk) (computableInPolyTime_ct_of_ddh F hx) hkey
+      (computableInPolyTime_pk_of_ddh F hx hsk) (computableInPolyTime_ct_of_ddh F hx)
+      (computableInPolyTime_key_of_ddh F htag hx hsk)
   obtain ⟨kGlue, sGlue, c, d, hc, hd, h⟩ :=
     exists_withinControlProfile_samplePrepare (isPPTOn_sampleSecretKeyNatProb_ddh F) hprep
   exact ⟨kGlue, sGlue, c, d, hc, hd, fun n B A hA =>
@@ -298,7 +289,7 @@ theorem kdRaw_indistinguishableWithin_of_control {F : PrimeOrderGroupFamily}
     _ ≤ εDDH n (samplePrepareControlProfile k₁ s₁ c₁ d₁ (prepareControlProfile kW sW cW dW B)) +
           εDDH n (samplePrepareControlProfile k₂ s₂ c₂ d₂ (prepareControlProfile kW sW cW dW B)) +
           kdRawSlack F d n := by
-        rw [add_assoc _ (F.order (d n) : ℝ≥0)⁻¹]
+        rw [add_assoc _ (9 * (F.order (d n) : ℝ≥0)⁻¹)]
         exact add_le_add (add_le_add hddh₁ hddh₂) le_rfl
 
 /-- **Concrete finite-control `KEMINDCPA` transfer**: lifts concrete `WithinDDHControl F` (`εDDH`)
@@ -345,7 +336,7 @@ theorem kdEncapsProb_indistinguishableWithin_of_control {F : PrimeOrderGroupFami
           εDDH n (samplePrepareControlProfile k₂ s₂ c₂ d₂ (prepareControlProfile kW sW cW dW B)) +
           εKDF n (samplePrepareControlProfile k₃ s₃ c₃ d₃ B) +
           kdKemSlack F d n := by
-        rw [add_assoc _ (F.order (d n) : ℝ≥0)⁻¹]
+        rw [add_assoc _ (9 * (F.order (d n) : ℝ≥0)⁻¹)]
         exact add_le_add (add_le_add (add_le_add hddh₁ hddh₂) hkdf) le_rfl
 
 /-- Recover asymptotic raw-key Kurosawa–Desmedt IND-CPA security directly from concrete
@@ -404,10 +395,15 @@ theorem advantage_kemGame_constExtract_eq (F : PrimeOrderGroupFamily) (k : ℕ)
       ProbComp.eval (Encryption.kemRealGame (kdKeyGenProb F d)
         (kdEncapsProb F tagNat (fun _ => List.replicate k false) d)
         (constKdfKEMDistinguisher k) n) = PMF.pure true := by
-    simp only [Encryption.kemRealGame, Encryption.kemRealGameWith, constKdfKEMDistinguisher,
-      kdEncapsProb, Encryption.encKEMChallenge, encProd_apply, encBits_apply,
-      dropDelimited_delimit_append, undelimit_delimit_append, decide_true, pmf_norm,
-      PMF.bind_const]
+    simp only [Encryption.kemRealGame, Encryption.kemRealGameWith, ProbComp.eval_bind]
+    trans (ProbComp.eval (kdKeyGenProb F d n)).bind fun _ => PMF.pure true
+    · refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
+      have hwf := (isWellFormedPublicKey_of_mem_support_kdKeyGenProb F d n hkeys).1
+      simp only [kdEncapsProb, hwf, ↓reduceIte, constKdfKEMDistinguisher,
+        Encryption.encKEMChallenge, encProd_apply, encBits_apply,
+        dropDelimited_delimit_append, undelimit_delimit_append, decide_true, pmf_norm,
+        PMF.bind_const]
+    · exact PMF.bind_const _ _
   have hideal :
       ProbComp.eval (Encryption.kemIdealGame (fun _ => k) (kdKeyGenProb F d)
         (kdEncapsProb F tagNat (fun _ => List.replicate k false) d)

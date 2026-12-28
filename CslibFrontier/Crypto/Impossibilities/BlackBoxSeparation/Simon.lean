@@ -16,6 +16,8 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Languages.Probabilistic.QueriesWith
 public import Mathlib.Data.Fintype.BigOperators
 import CslibFrontier.Crypto.Game.UniformGuess
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedBy
+import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.ENNRealToReal
@@ -105,8 +107,9 @@ open scoped NNReal ENNReal
 
 /-! ### Deterministic `f`-Oracle Circuits -/
 
-/-- A deterministic `f`-oracle circuit mapping `Fin domSize` to `Fin codSize` while making at most
-`depth` queries to `f : Fin N → Fin M_out` on every input. -/
+/-- A deterministic `f`-only oracle circuit (query-bounded decision tree with no gate-size or
+computability restriction, querying `f` only and not `Coll`) mapping `Fin domSize` to
+`Fin codSize` while making at most `depth` queries to `f : Fin N → Fin M_out` on every input. -/
 structure OracleCircuit (N M_out : ℕ) where
   /-- Input domain cardinality `D > 0`. -/
   domSize : ℕ
@@ -240,57 +243,23 @@ theorem IsSimonQueryBounded.weight_bounded {N M_out q_f q_C d : ℕ} {α : Type}
     {prog : ProbOracleComp (SimonSpec N M_out) α}
     (h : IsSimonQueryBounded q_f q_C d prog) :
     OracleComp.IsCostBounded (Sum.elim (fun _ => 0) simonWeight) prog (q_f + 3 * q_C * d) := by
-  have haux : ∀ {p : ProbOracleComp (SimonSpec N M_out) α} {qf qc : ℕ},
-      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) evalFCost) p qf →
-      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) collCost) p qc →
-      p.QueriesSatisfy (fun op => match op with | .evalF _ => True | .coll C => C.depth ≤ d) →
-      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) simonWeight) p (qf + 3 * qc * d) := by
-    intro p
-    induction p with
-    | pure a =>
-      intro qf qc _ _ _
-      exact .pure a _
-    | liftBind q cont ih =>
-      intro qf qc hqf hqc hdep
-      obtain ⟨h1f, hcf⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hqf
-      obtain ⟨h1c, hcc⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hqc
-      obtain ⟨h1d, hcd⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hdep
-      refine OracleComp.IsCostBounded.liftBind_iff.mpr ?_
-      cases q with
-      | inl m =>
-        simp only [Sum.elim_inl, Nat.sub_zero] at hcf hcc ⊢
-        have hcd' : ∀ a, ProbOracleComp.QueriesSatisfy
-            (fun op => match op with | .evalF _ => True | .coll C => C.depth ≤ d) (cont a) :=
-          fun a => by simpa [ProbOracleComp.QueriesSatisfy, OracleComp.QueriesSatisfy] using hcd a
-        exact ⟨Nat.zero_le _, fun a => ih a (hcf a) (hcc a) (hcd' a)⟩
-      | inr op =>
-        cases op with
-        | evalF x =>
-          simp only [Sum.elim_inr, evalFCost, collCost, simonWeight, Nat.sub_zero] at h1f hcf hcc ⊢
-          have hcd' : ∀ a, ProbOracleComp.QueriesSatisfy
-              (fun op => match op with | .evalF _ => True | .coll C => C.depth ≤ d) (cont a) :=
-            fun a => by simpa [ProbOracleComp.QueriesSatisfy, OracleComp.QueriesSatisfy] using hcd a
-          refine ⟨by omega, fun a => (ih a (hcf a) (hcc a) (hcd' a)).mono (by omega)⟩
-        | coll C =>
-          have hCd : C.depth ≤ d := by
-            by_contra hlt
-            simp [hlt] at h1d
-          simp only [Sum.elim_inr, evalFCost, collCost, simonWeight, Nat.sub_zero] at h1c hcf hcc ⊢
-          have hcd' : ∀ a, ProbOracleComp.QueriesSatisfy
-              (fun op => match op with | .evalF _ => True | .coll C => C.depth ≤ d) (cont a) :=
-            fun a => by
-              simpa [ProbOracleComp.QueriesSatisfy, OracleComp.QueriesSatisfy, hCd] using hcd a
-          have hsub : 3 * C.depth ≤ qf + 3 * qc * d := by nlinarith
-          refine ⟨hsub, fun a => (ih a (hcf a) (hcc a) (hcd' a)).mono ?_⟩
-          have hmul : 3 * (qc - 1) * d + 3 * d = 3 * qc * d := by
-            cases qc with
-            | zero => omega
-            | succ k => simp [Nat.mul_add, Nat.add_mul]
-          omega
-  exact haux h.evalF_bounded h.coll_bounded h.depth_bounded
+  let tag : SimonOp N M_out → Bool := fun | .evalF _ => false | .coll _ => true
+  have hvec : ProbOracleComp.IsQueryBoundedBy tag (fun b => if b then q_C else q_f) prog := by
+    rintro (_ | _)
+    · exact h.evalF_bounded.of_le fun | .inl _ | .inr (.evalF _) | .inr (.coll _) => le_rfl
+    · exact h.coll_bounded.of_le fun | .inl _ | .inr (.evalF _) | .inr (.coll _) => le_rfl
+  refine ((hvec.to_isCostBounded (fun b => if b then 3 * d else 1)).mul_of_le_of_queriesSatisfy
+    (c := 1) h.depth_bounded ?_).mono ?_
+  · rintro (_ | _ | C) hC
+    · simp
+    · simp [tag, simonWeight]
+    · simpa [tag, simonWeight] using Nat.mul_le_mul_left 3 hC
+  · simp [Nat.mul_left_comm, Nat.mul_assoc, Nat.add_comm]
 
-/-- Simon's randomized collision oracle `Coll^f(C)`: sample a uniform input `x ← $ᵗ Fin C.domSize`,
-then sample `x'` uniformly from the fiber `(C^f)⁻¹(C^f(x))`, and return `(x, x')`. -/
+/-- Simon's stateless freshly randomized collision channel `Coll^f(C)`: on every call, sample a
+fresh uniform input `x ← $ᵗ Fin C.domSize`, then sample `x'` uniformly from the fiber
+`(C^f)⁻¹(C^f(x))`, and return `(x, x')` (resampling independent randomness on repeated queries
+rather than fixing a deterministic oracle). -/
 @[expose] noncomputable def simonCollComp {N M_out : ℕ} (f : Fin N → Fin M_out)
     (C : OracleCircuit N M_out) : ProbComp (Fin C.domSize × Fin C.domSize) :=
   letI : Nonempty (Fin C.domSize) := ⟨⟨0, C.domPos⟩⟩
@@ -299,7 +268,8 @@ then sample `x'` uniformly from the fiber `(C^f)⁻¹(C^f(x))`, and return `(x, 
     let x' ← @ProbComp.uniform {z : Fin C.domSize // C.evalAt f z = C.evalAt f x} _ ⟨⟨x, rfl⟩⟩
     return (x, x'.val)
 
-/-- Combined handler for Simon's oracle `(f, Coll)`. -/
+/-- Combined handler pairing deterministic `f` with Simon's stateless freshly randomized
+collision channel `Coll`. -/
 @[expose] noncomputable def simonOracle {N M_out : ℕ} (f : Fin N → Fin M_out) :
     (op : SimonOp N M_out) → ProbComp (SimonSpec N M_out op)
   | .evalF x => pure (f x)
@@ -383,7 +353,7 @@ private theorem eval_simonCollComp_sum_snd {N M_out : ℕ} (f : Fin N → Fin M_
 
 /-! ### Half 1: 1-Query Collision Attack Against Every Shrinking Hash Circuit -/
 
-/-- Collision-finding game for circuit `C` relative to a fixed oracle `(f, Coll)`. -/
+/-- Collision-finding game for circuit `C` relative to fixed `f` and freshly randomized `Coll`. -/
 @[expose] noncomputable def simonCollisionGame {N M_out : ℕ}
     (f : Fin N → Fin M_out) (C : OracleCircuit N M_out)
     (A : ProbOracleComp (SimonSpec N M_out) (Fin C.domSize × Fin C.domSize)) : Game :=
@@ -732,8 +702,8 @@ theorem simon_reprogram_advantage_le {N M_out W : ℕ} [NeZero N] {α : Type}
 /-! ### One-Way Function Games and Security Bounds Relative to `(f, Coll)` -/
 
 /-- Exact-preimage inversion game for a fixed function `f : Fin N → Fin M_out` relative to
-`(f, Coll)`: sample `xStar ← $ᵗ Fin N`, run `A (f xStar)` against `simonOracle f`, and accept iff
-`x' = xStar`. -/
+fixed `f` and freshly randomized `Coll`: sample `xStar ← $ᵗ Fin N`, run `A (f xStar)` against
+`simonOracle f`, and accept iff `x' = xStar`. -/
 @[expose] noncomputable def simonExactInversionGameFor {N M_out : ℕ} [NeZero N]
     (f : Fin N → Fin M_out)
     (A : Fin M_out → ProbOracleComp (SimonSpec N M_out) (Fin N)) : Game :=
@@ -749,7 +719,7 @@ theorem simon_reprogram_advantage_le {N M_out W : ℕ} [NeZero N] {α : Type}
   (PMF.uniformOfFintype (Fin N → Fin M_out)).bind fun f => simonExactInversionGameFor f A
 
 /-- Standard any-preimage OWF inversion game for a fixed function `f : Fin N → Fin M_out` relative
-to `(f, Coll)`: accept iff `f x' = f xStar`. -/
+to fixed `f` and freshly randomized `Coll`: accept iff `f x' = f xStar`. -/
 @[expose] noncomputable def simonInversionGameFor {N M_out : ℕ} [NeZero N]
     (f : Fin N → Fin M_out)
     (A : Fin M_out → ProbOracleComp (SimonSpec N M_out) (Fin N)) : Game :=

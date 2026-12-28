@@ -8,7 +8,10 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Problems.CSP.Unique
+import CslibFrontier.Computability.Complexity.Problems.CircleOneTwoDomination.NPComplete
 import CslibFrontier.Computability.Complexity.Problems.CircleOneTwoDomination.Proofs
+import CslibFrontier.Computability.Complexity.Problems.Graph.Decoder
+import CslibFrontier.Computability.Complexity.Problems.SuccinctCircuitValue
 import CslibFrontier.Computability.Complexity.Problems.SuccinctGraph
 import CslibFrontier.Computability.Complexity.Problems.ThreeDimensionalMatching
 import CslibFrontier.Computability.Complexity.Problems.ThreePartition
@@ -17,10 +20,11 @@ import CslibFrontier.Foundations.Combinatorics.SimpleGraph.DominatingSet
 import CslibFrontier.Init
 
 /-!
-# Graph, CSP, 3DM, 3-Partition, Succinct Graph, and USTCON Concrete Witnesses
+# Graph, CSP, 3DM, 3-Partition, Succinct Circuit/Graph, and USTCON Concrete Witnesses
 
-Consolidated concrete witnesses for Unique CSP, Circle 1-2 Domination, 3DM, 3-Partition,
-Succinct Graph Connectivity / `st`-Connectivity, and USTCON UTS.
+Consolidated concrete witnesses for Unique CSP, Circle 1-2 Domination, `Graph.decoder`, 3DM,
+3-Partition, Succinct Circuit Value, Succinct Graph Connectivity / `st`-Connectivity, and
+USTCON UTS.
 -/
 
 set_option linter.privateModule false
@@ -125,6 +129,40 @@ example : IsOneTwoDominatingSet claw {0, 1, 2, 3} := by decide
 -- Selecting an undeclared vertex is rejected.
 example : ¬ IsOneTwoDominatingSet claw {0, 99} := by decide
 
+/-- Explicit circle-chord placement of `K_{1,3}` in `[0, 8)`: chord `0 ↦ (0, 4)` crosses the
+three pairwise-nested chords `1 ↦ (1, 7)`, `2 ↦ (2, 6)`, `3 ↦ (3, 5)`. -/
+private theorem claw_isCircleChordGraph : IsCircleChordGraph claw.induced := by
+  refine ⟨8, fun v => v.val, fun v => if v.val = 0 then 4 else 8 - v.val,
+    fun ⟨v, hv⟩ => ?_, fun ⟨u, hu⟩ ⟨v, hv⟩ huv => ?_, fun ⟨u, hu⟩ ⟨v, hv⟩ huv => ?_⟩
+  · have : v = 0 ∨ v = 1 ∨ v = 2 ∨ v = 3 := by simpa [claw] using hv
+    rcases this with rfl | rfl | rfl | rfl <;> simp
+  · have hu' : u = 0 ∨ u = 1 ∨ u = 2 ∨ u = 3 := by simpa [claw] using hu
+    have hv' : v = 0 ∨ v = 1 ∨ v = 2 ∨ v = 3 := by simpa [claw] using hv
+    have hne : u ≠ v := fun h => huv (Subtype.ext h)
+    rcases hu' with rfl | rfl | rfl | rfl <;> rcases hv' with rfl | rfl | rfl | rfl <;>
+      first | exact absurd rfl hne | simp
+  · have hu' : u = 0 ∨ u = 1 ∨ u = 2 ∨ u = 3 := by simpa [claw] using hu
+    have hv' : v = 0 ∨ v = 1 ∨ v = 2 ∨ v = 3 := by simpa [claw] using hv
+    have hne : u ≠ v := fun h => huv (Subtype.ext h)
+    rw [Graph.induced_adj, ← Graph.adjBool_eq_true_iff]
+    rcases hu' with rfl | rfl | rfl | rfl <;> rcases hv' with rfl | rfl | rfl | rfl <;>
+      first | exact absurd rfl hne | simp [claw, Graph.adjBool, ChordsAlternate]
+
+/-- Positive decision-problem instance: `K_{1,3}` is a circle graph with `[1, 2]`-dominating set
+`{0}` of size `1`. -/
+theorem witness_claw_mem :
+    (⟨claw, 1⟩ : CircleOneTwoDominationInstance) ∈ CircleOneTwoDomination :=
+  ⟨claw_isCircleChordGraph, {0}, by decide, by decide⟩
+
+/-- Negative decision-problem instance: `K_{1,3}` has no `[1, 2]`-dominating set of size `0`. -/
+theorem witness_claw_zero_notMem :
+    (⟨claw, 0⟩ : CircleOneTwoDominationInstance) ∉ CircleOneTwoDomination := by
+  rintro ⟨-, D, hD, hcard⟩
+  have hD0 : D = ∅ := Finset.card_eq_zero.mp (Nat.le_zero.mp hcard)
+  subst hD0
+  have h1 := (hD.2 0 (by simp [claw]) (by simp)).1
+  simp at h1
+
 /-! ### Encoding boundary witness: self-loops, duplicate/reversed edges, undeclared endpoints -/
 
 /-- `K_{1,2}` on `{0, 1, 2}` polluted with a self-loop `(0, 0)`, a duplicate reversed edge `(1, 0)`,
@@ -163,6 +201,50 @@ example : ∃ D : Finset ℕ, IsOneTwoDominatingSet (reductionGraph sampleFormul
 example : sampleFormula.Satisfiable :=
   let ⟨_, hD, hcard⟩ := sat_imp_dom sampleFormula_exact sampleFormula_sat
   dom_imp_sat sampleFormula_exact hD hcard.le
+
+/-- Positive reduction witness: `toInstance sampleFormula` lies in `CircleOneTwoDomination` with
+target bound `16`. -/
+theorem witness_toInstance_sat_mem : toInstance sampleFormula ∈ CircleOneTwoDomination :=
+  (toInstance_mem_iff sampleFormula).mpr ⟨sampleFormula_exact, sampleFormula_sat⟩
+
+example : (toInstance sampleFormula).bound = 16 := by decide
+
+/-- Unsatisfiable exact-three distinct-variable formula: all 8 clauses over `{x₀, x₁, x₂}`. -/
+private def unsatFormula : CNF ℕ :=
+  [[(0, true), (1, true), (2, true)], [(0, true), (1, true), (2, false)],
+   [(0, true), (1, false), (2, true)], [(0, true), (1, false), (2, false)],
+   [(0, false), (1, true), (2, true)], [(0, false), (1, true), (2, false)],
+   [(0, false), (1, false), (2, true)], [(0, false), (1, false), (2, false)]]
+
+private theorem unsatFormula_notMem_EUThreeSAT : unsatFormula ∉ EUThreeSAT := by
+  rintro ⟨_, τ, hτ⟩
+  cases h0 : τ 0 <;> cases h1 : τ 1 <;> cases h2 : τ 2 <;>
+    simp [unsatFormula, CNF.eval, Clause.eval, Literal.eval, h0, h1, h2] at hτ
+
+/-- Negative reduction witness: an unsatisfiable `EUThreeSAT` formula maps outside
+`CircleOneTwoDomination`. -/
+theorem witness_toInstance_unsat_notMem :
+    toInstance unsatFormula ∉ CircleOneTwoDomination := by
+  rw [toInstance_mem_iff]
+  exact unsatFormula_notMem_EUThreeSAT
+
+/-- Malformed CNF input: satisfiable as raw CNF, but violates distinct variables inside a
+clause. -/
+private def malformedFormula : CNF ℕ :=
+  [[(0, true), (0, false), (1, true)]]
+
+/-- Syntax-guard witness: `toInstance` maps malformed formulas to the rejection instance
+`⟨⟨[0], []⟩, 0⟩ ∉ CircleOneTwoDomination`. -/
+theorem witness_toInstance_malformed_notMem :
+    toInstance malformedFormula ∉ CircleOneTwoDomination := by
+  rw [toInstance_mem_iff]
+  rintro ⟨hexact, -⟩
+  have h := hexact [(0, true), (0, false), (1, true)] (by simp [malformedFormula])
+  exact absurd h (by decide)
+
+example : toInstance malformedFormula = ⟨⟨[0], []⟩, 0⟩ := by
+  have h : EUThreeSAT.syntaxCheck malformedFormula = false := by decide
+  simp [toInstance, h]
 
 end Cslib.Complexity.CircleOneTwoDominationTests
 
@@ -484,3 +566,94 @@ example :
   rw [huv]
 
 end CslibFrontierTests.Computability.Complexity.Problems.SuccinctGraph
+
+namespace CslibFrontierTests.Computability.Complexity.Problems.SuccinctCVP
+
+open Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity
+
+private def inst0True : SuccinctCVPInstance :=
+  ⟨0, ([(.const false, []), (.const true, [])], [1, 0, 0])⟩
+
+private def inst0False : SuccinctCVPInstance :=
+  ⟨0, ([(.const false, [])], [0, 0, 0])⟩
+
+private def inst0NotCycle : SuccinctCVPInstance :=
+  ⟨0, ([(.const false, []), (.const true, [])], [0, 1, 0])⟩
+
+private def inst0BadTag : SuccinctCVPInstance :=
+  ⟨0, ([(.const false, []), (.const true, [])], [1, 0, 1])⟩
+
+private def inst1Not : SuccinctCVPInstance :=
+  ⟨1, ([(.const false, [])], [1, 0, 1, 1, 1])⟩
+
+private def inst1SelfLoop : SuccinctCVPInstance :=
+  ⟨1, ([(.const false, [])], [1, 0, 1, 0, 1])⟩
+
+private def inst2Accept : SuccinctCVPInstance :=
+  ⟨2, ([(.const false, []), (.not, [0]), (.and, [0, 1]), (.and, [3, 1])],
+    [0, 4, 5, 4, 2, 5, 4])⟩
+
+private def inst2Reject : SuccinctCVPInstance :=
+  ⟨2, ([(.const false, []), (.not, [0]), (.and, [0, 1]), (.and, [3, 1])],
+    [0, 4, 5, 2, 2, 5, 4])⟩
+
+private def instBadOutLen : SuccinctCVPInstance :=
+  ⟨0, ([(.const true, [])], [0, 0])⟩
+
+private def instBadOutWire : SuccinctCVPInstance :=
+  ⟨0, ([(.const true, [])], [0, 0, 2])⟩
+
+/-- Executable accept witnesses for `SuccinctCVP` (`numBits = 0`, `numBits = 1`, and
+`numBits = 2`). -/
+example : inst0True ∈ SuccinctCVP ∧ inst1Not ∈ SuccinctCVP ∧ inst2Accept ∈ SuccinctCVP := by
+  decide
+
+/-- Executable reject witnesses for `SuccinctCVP` (`numBits = 0` and `numBits = 2`). -/
+example : inst0False ∉ SuccinctCVP ∧ inst2Reject ∉ SuccinctCVP := by
+  decide
+
+/-- Malformed-input rejection examples (acyclic self-loops, bad operation tags, invalid code
+arity/wire indices). -/
+example :
+    inst0NotCycle ∉ SuccinctCVP ∧
+    inst0BadTag ∉ SuccinctCVP ∧
+    inst1SelfLoop ∉ SuccinctCVP ∧
+    instBadOutLen ∉ SuccinctCVP ∧
+    instBadOutWire ∉ SuccinctCVP := by
+  decide
+
+/-- Expanded typed-circuit agreement for `inst2Accept` via `SuccinctCVPInstance.toCircuit_eval`. -/
+example : ∃ h : inst2Accept.WellFormed,
+    (inst2Accept.toCircuit h).eval Boolean.interpretation Fin.elim0 0 = true := by
+  refine ⟨by decide, ?_⟩
+  rw [SuccinctCVPInstance.toCircuit_eval]
+  decide
+
+end CslibFrontierTests.Computability.Complexity.Problems.SuccinctCVP
+
+namespace CslibFrontierTests.Computability.Complexity.Problems.Graph.Decoder
+
+open Cslib.Complexity Turing.MultiTapeTM
+
+/-- Canonical round-trip decoding on empty, simple, and noisy (duplicate vertices, self-loop,
+undeclared endpoint) encoded graphs. -/
+example :
+    let gEmpty : Graph := ⟨[], []⟩
+    let gEdge : Graph := ⟨[0, 1], [(0, 1)]⟩
+    let gNoisy : Graph := ⟨[0, 0, 1], [(0, 1), (0, 0), (1, 99)]⟩
+    Graph.decoder.decode (encGraph gEmpty) = gEmpty ∧
+      Graph.decoder.decode (encGraph gEdge) = gEdge ∧
+      Graph.decoder.decode (encGraph gNoisy) = gNoisy :=
+  ⟨Graph.decoder.decode_enc _, Graph.decoder.decode_enc _, Graph.decoder.decode_enc _⟩
+
+/-- `Graph.decoder` integrates with `fun_prop` for direct decoding and downstream graph
+operations. -/
+example :
+    ComputableInPolyTime Graph.decoder.decode encBits encGraph ∧
+      ComputableInPolyTime (fun w : List Bool => (Graph.decoder.decode w).vertices)
+        encBits (encList encNat) ∧
+      ComputableInPolyTime (fun p : List Bool × ℕ => (Graph.decoder.decode p.1).adjBool p.2 0)
+        (encProd encBits encNat) encBool := by
+  refine ⟨?_, ?_, ?_⟩ <;> fun_prop
+
+end CslibFrontierTests.Computability.Complexity.Problems.Graph.Decoder

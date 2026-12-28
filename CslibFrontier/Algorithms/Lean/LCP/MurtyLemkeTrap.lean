@@ -37,15 +37,17 @@ Organized into three submodules re-exported here:
   `Cslib.Algorithms.Lean.LCP.IsPMatrix`, `Cslib.Algorithms.Lean.LCP.murtyUpperMatrix`,
   `Cslib.Algorithms.Lean.LCP.murtyScaledRhs`, `Cslib.Algorithms.Lean.LCP.murtyLCP`,
   `Cslib.Algorithms.Lean.LCP.murtyUniqueSolution`, `Cslib.Algorithms.Lean.LCP.compW`,
-  `Cslib.Algorithms.Lean.LCP.compZ`, `Cslib.Algorithms.Lean.LCP.upperBasicVal`,
+  `Cslib.Algorithms.Lean.LCP.compZ`, `Cslib.Algorithms.Lean.LCP.upperBasicValOfVec`,
+  `Cslib.Algorithms.Lean.LCP.upperBasicVal`,
   `Cslib.Algorithms.Lean.LCP.upperBasicSolution`, `Cslib.Algorithms.Lean.LCP.grayBasis`,
   `Cslib.Algorithms.Lean.LCP.PrincipalOutcome`, `Cslib.Algorithms.Lean.LCP.upperPrincipalRun`,
   `Cslib.Algorithms.Lean.LCP.bardRule`, `Cslib.Algorithms.Lean.LCP.mostNegativeRule`,
   `Cslib.Algorithms.Lean.LCP.upperKostrevaBlockRun`, `Cslib.Algorithms.Lean.LCP.lemkeZVar`,
   `Cslib.Algorithms.Lean.LCP.lemkeWVar`, `Cslib.Algorithms.Lean.LCP.lemkeZ0Var`,
   `Cslib.Algorithms.Lean.LCP.lemkeComp`, `Cslib.Algorithms.Lean.LCP.lemkeInitDict`,
-  `Cslib.Algorithms.Lean.LCP.lemkeBasis`, `Cslib.Algorithms.Lean.LCP.lemkeLoop`,
-  `Cslib.Algorithms.Lean.LCP.lemkeRun`, `Cslib.Algorithms.Lean.LCP.LemkeOutcome`.
+  `Cslib.Algorithms.Lean.LCP.lemkeBasis`, `Cslib.Algorithms.Lean.LCP.lemkeLeaving`,
+  `Cslib.Algorithms.Lean.LCP.lemkeLoop`, `Cslib.Algorithms.Lean.LCP.lemkeRun`,
+  `Cslib.Algorithms.Lean.LCP.LemkeOutcome`.
 
 ## Main results
 
@@ -74,9 +76,12 @@ Organized into three submodules re-exported here:
 The principal-pivoting runners `upperPrincipalRun` and `upperKostrevaBlockRun` evaluate
 complementary basic values via backward substitution (`upperBasicVal`) and are therefore sound for
 unit upper-triangular matrices `M` (`M i i = 1`, `M i j = 0` for `j < i`); general P-matrix
-pivoting is executed via `Simplex.Dictionary.pivot` in `lemkeRun`. All bounds count exact algebraic
-pivots over a linearly ordered field `K`; no bit-length or Turing-machine time complexity is
-certified.
+pivoting is executed via `Simplex.Dictionary.pivot` in `lemkeRun`. In `lemkeLeaving`,
+minimum-ratio ties are broken in favor of the artificial covering variable `lemkeZ0Var n`, while
+ties among non-`z_0` basic variables are broken by smallest index via
+`Simplex.Dictionary.blandLeaving` (not lexicographic anti-cycling). All bounds count exact
+algebraic pivots over a linearly ordered field `K`; no bit-length or Turing-machine time
+complexity is certified.
 
 ## References
 
@@ -221,15 +226,18 @@ private theorem upperPrincipalRun_gray_step {α : K} (hα : 0 < α) {n : ℕ}
   · subst htop
     have hall :=
       (murtyBasicVal_nonneg_iff_top hα (Nat.sub_lt (Nat.two_pow_pos n) Nat.one_pos)).mpr rfl
-    cases f <;> simp [upperPrincipalRun, hall, show ∀ k, ¬(2 ^ n - 1 + k < 2 ^ n - 1) by omega]
+    cases f with
+    | zero => simp [upperPrincipalRun_zero, hall]
+    | succ f =>
+      simp [upperPrincipalRun_succ, hall, show ¬(2 ^ n - 1 + (f + 1) < 2 ^ n - 1) by omega]
   · have hNlt : N < 2 ^ n := lt_of_le_of_lt hN (Nat.sub_lt (Nat.two_pow_pos n) Nat.one_pos)
     have hnot : ¬∀ i : Fin n, 0 ≤ upperBasicVal (murtyUpperMatrix α n) (murtyScaledRhs α n)
         (grayBasis n N) i := fun h => htop ((murtyBasicVal_nonneg_iff_top hα hNlt).mp h)
     cases f with
-    | zero => simp [upperPrincipalRun, hnot, show N < 2 ^ n - 1 by omega]
+    | zero => simp [upperPrincipalRun_zero, hnot, show N < 2 ^ n - 1 by omega]
     | succ f =>
       obtain ⟨j, hj0, hlow, hsel⟩ := hrule N (by omega)
-      simp only [upperPrincipalRun, hnot, ↓reduceIte, hsel, grayBasis_flip_eq_toggle,
+      simp only [upperPrincipalRun_succ, hnot, ↓reduceIte, hsel, grayBasis_flip_eq_toggle,
         Simplex.AvisChvatal.toggle_of_lowest_zero hj0 hlow]
       rw [upperPrincipalRun_gray_step hα hrule (by omega) f, show N + 1 + f = N + (f + 1) by omega]
 

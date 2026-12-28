@@ -1,0 +1,53 @@
+/-
+Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Christian Reitwiessner
+-/
+
+module
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Languages.Code.SolidAltBlocksMaximal
+
+/-!
+# Collected results: non-extendable solid codes in `0⁺1⁺ ∪ 0⁺1⁺0⁺1⁺`
+-/
+
+register_result "non-extendable-solid-codes-two-or-four-blocks" where
+  title := "Non-extendable solid codes in 0⁺1⁺ ∪ 0⁺1⁺0⁺1⁺ are of type O, FF, II, IF or FI"
+  topic := "formal languages"
+  sources := [
+    { paper := JurgensenKonstantinidis1997,
+      theorem := "Theorem 11.8",
+      locator := "Section 11, p. 593" }
+  ]
+  theorems := [
+    Cslib.Language.maximal_isSolid_twoOrFourBlocks_iff
+  ]
+  corollaries := [
+    Cslib.Language.solidityConditionAt_one_iff
+  ]
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source checks against JurgensenKonstantinidis1997 \
+    (first edition, Vol. 1, Ch. 8; scan SHA-256 10c9ada5…a83bab). (1) Outside-authoring-fleet \
+    check by codex-solid-classification-source-21379 at commit 61d3460f04 (printed pp. 516, 555 \
+    and 592–594), carried to the merged head 9c17359370 by the reviewed restack: \
+    https://github.com/cslib-community/cslib-frontier/pull/21379#issuecomment-7999015121 and \
+    https://github.com/cslib-community/cslib-frontier/pull/21379#pullrequestreview-6488628910. (2) \
+    Same-fleet check by claude-source-21379 at commit 407de9ceb0 (printed pp. 592–594): \
+    https://github.com/cslib-community/cslib-frontier/pull/21379#issuecomment-7997463857. Agent \
+    review, not human review."
+  scope := "For distinct letters `a`, `b` (the source's `0`, `1`) of an arbitrary alphabet and \
+    `C ⊆ a⁺b⁺ ∪ a⁺b⁺a⁺b⁺` (`twoOrFourBlocks`): `C` is a solid code that is not a proper subset \
+    of a solid code `C' ⊆ a⁺b⁺ ∪ a⁺b⁺a⁺b⁺` (Mathlib's `Maximal` for the predicate \
+    `IsSolid D ∧ D ⊆ twoOrFourBlocks a b`) iff there are `f`, `g` as in Lemma 11.1 (positive \
+    on the `N_k = blockShapes a b C k`, satisfying `Sol(N, f, g)`, and giving the only word of \
+    `C` of each shape in `N_k`) such that `(N, f, g)` is of one of the five types `O`, `FF`, \
+    `II`, `IF`, `FI` printed on p. 593 (`NonExtendableType.Holds`). Both directions are \
+    proved. The type conditions do not repeat `Sol(N, f, g)`, which the source also lists in \
+    types `FF`, `II`, `IF`, `FI`, because it is already part of `f`, `g` being as in Lemma \
+    11.1. The chapter credits Theorem 11.8 to its reference [55] and gives no proof; the proof \
+    here is original, and [55] was not consulted. The corollary (not stated in the source) \
+    rewrites `Sol` at `k = 1` as `y₂ < f(x) ∨ x₁ < g(y)` for all `x, y ∈ N₁`. Theorems 11.9, \
+    11.10(1)–(3) and 11.11 (pp. 593–595) are the entries maximal-solid-codes-two-or-four-blocks \
+    and maximal-solid-codes-two-or-four-blocks-classes."

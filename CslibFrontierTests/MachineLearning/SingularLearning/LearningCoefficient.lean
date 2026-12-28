@@ -7,23 +7,34 @@ Authors: Richard Dodson
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Integrability
+import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Comparison
+import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.ExactPowerZeta
+import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.MonomialZeta
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.PartitionLimit
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Regular
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Rules
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Submersion
-import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.VolumeOrder
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Weighted
+import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Zeta
 import CslibFrontier.MachineLearning.SingularLearning.ModularAddition.Problem
+import Mathlib.Analysis.Complex.CauchyIntegral
 import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
 
 /-!
 # Tests for the local learning coefficient and regular minima
 
 Boundary witnesses for `LearningCoefficient`, `LearningCoefficient.Regular`,
-`LearningCoefficient.Submersion`, `LearningCoefficient.VolumeOrder` and
-`LearningCoefficient.PartitionLimit`:
-* tied and distinct monomial exponents give different multiplicities and partition constants;
+`LearningCoefficient.Submersion`, `LearningCoefficient.VolumeOrder`,
+`LearningCoefficient.MonomialZeta` and `LearningCoefficient.PartitionLimit`:
+* `simple_part` checks the simple pole of the continuation for `x² + y⁴` and the example
+  applies `HasVolumeOrder.zeta_rightmost` to the same function;
+* the squared norm includes dimension zero for volume order and positive dimension for convergence;
+* `distance_zeta` checks the general formula for powers of distance under Haar volume,
+  including squared distance and absolute powers on the real line;
+* tied and distinct monomial exponents give different multiplicities, pole orders and
+  partition constants;
+* on sufficiently small balls, volume bounds recover the monomial pole order and analyticity
+  to its right.
 * a function bounded below by a positive constant has coefficient `⊤`;
 * the zero function on `ℝ` has volume exponent at most `0` in the unit ball;
 * `x ^ 2 + x ^ 3` has coefficient `1 / 2` at its zero critical point `0`;
@@ -36,6 +47,25 @@ namespace CslibFrontierTests.LearningCoefficient
 
 open Cslib.MachineLearning Filter MeasureTheory Module
 open scoped Topology
+
+example {ι : Type*} [Fintype ι] {n : ι → ℕ} {l : ℝ}
+    {u : (ι → ℝ) → ℝ} (hn : ∀ i, 0 < n i)
+    (hl : IsLeast (Set.range fun i => (n i : ℝ)⁻¹) l) (hu : ContinuousAt u 0)
+    (hp : 0 < u 0) :
+    learningCoeff (fun x => u x * ∏ i, |x i| ^ n i) 0 = l := by
+  refine (hasVolumeOrder_unit_mul_absMonomial (a := fun i => (n i : ℝ))
+    (fun i => by exact_mod_cast hn i) hl hu hp ?_).learningCoeff_eq
+  simp only [Real.rpow_natCast]
+  exact EventuallyEq.rfl
+
+example {K g : ℝ → ℝ} {w : ℝ} {n : ℕ} (hn : 0 < n)
+    (hg : ContinuousAt g w) (hp : g w ≠ 0)
+    (he : K =ᶠ[𝓝 w] fun x => (x - w) ^ n * g x) :
+    HasVolumeOrder (fun x => |K x|) w (n : ℝ)⁻¹ 1 := by
+  refine hasVolumeOrder_unit_mul_abs_sub_rpow (by exact_mod_cast hn)
+    hg.abs (abs_pos.mpr hp) ?_
+  filter_upwards [he] with x hx
+  rw [hx, abs_mul, abs_pow, Real.rpow_natCast, mul_comm]
 
 example {E : Type*} [PseudoMetricSpace E] [MeasureSpace E] (K : E → ℝ) {δ : ℝ} (hδ : 0 < δ)
     (hK : ∀ x, δ ≤ K x) (w : E) : learningCoeff K w = ⊤ := by
@@ -162,20 +192,24 @@ example :
     · have hp := hi.2
       norm_num [h] at hp
 
+private theorem mixed_pos (x : Fin 2 → ℝ) (hx : x ≠ 0) : 0 < x 0 ^ 2 + x 1 ^ 4 := by
+  by_cases h : x 0 = 0
+  · have h1 : x 1 ≠ 0 := fun he => hx (by ext i; fin_cases i <;> assumption)
+    positivity
+  · positivity
+
+private theorem mixed_dilation (t : ℝ) (_ : 0 < t) (x : Fin 2 → ℝ) :
+    (t ^ (![2, 1] 0 : ℝ) * x 0) ^ 2 + (t ^ (![2, 1] 1 : ℝ) * x 1) ^ 4 =
+      t ^ (4 : ℝ) * (x 0 ^ 2 + x 1 ^ 4) := by
+  norm_num [Real.rpow_ofNat]
+  ring
+
 -- Unequal weights are essential here. Equal quadratic weights would give 1.
 example : learningCoeff (fun x : Fin 2 → ℝ => x 0 ^ 2 + x 1 ^ 4) 0 =
     ((3 / 4 : ℝ) : EReal) := by
-  have hp (x : Fin 2 → ℝ) (hx : x ≠ 0) : 0 < x 0 ^ 2 + x 1 ^ 4 := by
-    by_cases h : x 0 = 0
-    · have h1 : x 1 ≠ 0 := fun he => hx (by ext i; fin_cases i <;> assumption)
-      positivity
-    · positivity
   rw [learningCoeff_of_weightedHomogeneous (wt := ![2, 1]) (D := 4)
-    (by norm_num) (by fun_prop) hp]
-  · norm_num [Fin.sum_univ_two]
-  · intro t ht x
-    norm_num [Real.rpow_ofNat]
-    ring
+    (by norm_num) (by fun_prop) mixed_pos mixed_dilation]
+  norm_num [Fin.sum_univ_two]
 
 private theorem norm_sq_dilation {ι : Type*} [Fintype ι] (t : ℝ) (ht : 0 < t) (x : ι → ℝ) :
     ‖fun i => t ^ (1 : ℝ) * x i‖ ^ 2 = t ^ (2 : ℝ) * ‖x‖ ^ 2 := by
@@ -248,6 +282,177 @@ example : HasVolumeOrder (absMonomial ![(2 : ℝ), 1]) 0 (2⁻¹) 1 := by
 example {l : ℝ} {m : ℕ} (h : HasVolumeOrder (absMonomial (fun _ : Fin 2 => 2)) 0 l m) :
     l = 2⁻¹ ∧ m = 2 :=
   h.unique tied_order
+
+/-! ### Poles of the zeta integral on the same cubes -/
+
+example {ι : Type*} [Fintype ι] {a : ι → ℝ} {r : ℝ} {z : ℂ} (hr : 0 < r)
+    (hz : ∀ i, -1 < a i * z.re) :
+    (∫ x in Metric.ball (0 : ι → ℝ) r, (absMonomial a x : ℂ) ^ z) =
+      ∏ i, (2 * (r : ℂ) ^ (1 + (a i : ℂ) * z)) / (1 + (a i : ℂ) * z) := by
+  rw [(integral_absMonomial_cpow hr hz).2, absMonomialZeta_eq]
+
+example : meromorphicOrderAt (absMonomialZeta (fun _ : Fin 2 => 2) 1)
+    (-(2 : ℂ)⁻¹) = -2 := by
+  rw [meromorphicOrderAt_absMonomialZeta _ one_ne_zero]
+  norm_num
+
+example : meromorphicOrderAt (absMonomialZeta ![(2 : ℝ), 1] 1)
+    (-(2 : ℂ)⁻¹) = -1 := by
+  rw [meromorphicOrderAt_absMonomialZeta _ one_ne_zero]
+  have he : ({i : Fin 2 | 1 + ((![(2 : ℝ), 1] i : ℝ) : ℂ) * (-(2 : ℂ)⁻¹) = 0} :
+      Finset (Fin 2)) = {0} := by
+    ext i
+    fin_cases i <;> norm_num
+  rw [he]
+  norm_num
+
+open Finset in
+example {ι : Type*} [Fintype ι] {a : ι → ℝ} {r l : ℝ}
+    (ha : ∀ i, 0 < a i) (hl : IsLeast (Set.range fun i => (a i)⁻¹) l) (hr : 0 < r) :
+    learningCoeff (absMonomial a) 0 = l ∧
+    meromorphicOrderAt (absMonomialZeta a r) (-(l : ℂ)) < 0 := by
+  have hv := hasVolumeOrder_absMonomial ha hl
+  refine ⟨hv.learningCoeff_eq, ?_⟩
+  rw [(absMonomialZeta_rightmost ha hl hr).2.1]
+  have hpos := hv.2.1
+  exact_mod_cast neg_lt_zero.mpr (show (0 : ℤ) < ↑(#{i | (a i)⁻¹ = l}) by exact_mod_cast hpos)
+
+open Metric Finset in
+-- Recover the monomial pole order from volume bounds without the monomial order formula.
+example {ι : Type} [Fintype ι] {a : ι → ℝ} {l : ℝ} (ha : ∀ i, 0 < a i)
+    (hl : IsLeast (Set.range fun i => (a i)⁻¹) l) :
+    ∀ᶠ r : ℝ in 𝓝[>] 0, meromorphicOrderAt (absMonomialZeta a r) (-(l : ℂ)) =
+      ↑(-((#{i | (a i)⁻¹ = l} : ℕ) : ℤ)) ∧
+        ∀ z : ℂ, -l < z.re → AnalyticAt ℂ (absMonomialZeta a r) z := by
+  obtain ⟨i, hi⟩ := hl.1
+  have hl' := (inv_pos.mpr (ha i)).trans_eq hi
+  have hv := (hasVolumeOrder_absMonomial ha hl).zeta_rightmost hl'
+  filter_upwards [self_mem_nhdsWithin, hv] with r (hr : 0 < r) h
+  have hm : AEMeasurable (absMonomial a) (volume.restrict (ball (0 : ι → ℝ) r)) := by
+    rw [funext (absMonomial_eq a)]
+    exact (Finset.measurable_prod Finset.univ fun j _ =>
+      (continuous_abs.measurable.comp (measurable_pi_apply j)).pow_const (a j)).aemeasurable
+  have hb : ∀ᵐ x ∂volume.restrict (ball (0 : ι → ℝ) r), absMonomial a x ≤ ∏ j, r ^ a j := by
+    filter_upwards [ae_restrict_mem measurableSet_ball] with x hx
+    have h : ∀ j, |x j| < r := by simpa [ball_pi _ hr, Set.mem_pi] using hx
+    rw [absMonomial_eq]
+    exact Finset.prod_le_prod₀ (fun j _ => Real.rpow_nonneg (abs_nonneg _) _)
+      fun j _ => Real.rpow_le_rpow (abs_nonneg _) (h j).le (ha j).le
+  refine h measure_ball_lt_top.ne hm ⟨_, hb⟩ _ (meromorphic_absMonomialZeta a r _) ?_
+  intro z hz
+  symm
+  apply (integral_absMonomial_cpow hr ?_).2
+  intro j
+  have hlt := lt_of_le_of_lt (neg_le_neg (hl.2 (Set.mem_range_self j))) hz
+  rw [mul_comm, ← div_lt_iff₀ (ha j), neg_div, one_div]
+  exact hlt
+
+section
+open Metric
+
+private theorem simple_part {G : ℂ → ℂ} (hG : Differentiable ℂ G) (p : ℂ) {c : ℂ} (hc : c ≠ 0) :
+    MeromorphicAt (fun z => G z + c / (z - p)) p ∧
+    meromorphicOrderAt (fun z => G z + c / (z - p)) p = -1 := by
+  have hs : AnalyticAt ℂ (fun z => z - p) p := analyticAt_id.sub analyticAt_const
+  have hg := hG.analyticAt p
+  let L := (fun _ : ℂ => c) / (fun z => z - p)
+  have ho : meromorphicOrderAt L p = -1 := by
+    rw [meromorphicOrderAt_div analyticAt_const.meromorphicAt hs.meromorphicAt,
+      meromorphicOrderAt_const, ite_eq_right hc, meromorphicOrderAt_id_sub_const]
+    simp
+  have hl : meromorphicOrderAt L p < meromorphicOrderAt G p :=
+    ho.trans_lt ((by decide : (-1 : WithTop ℤ) < 0).trans_le hg.meromorphicOrderAt_nonneg)
+  exact ⟨hg.meromorphicAt.add (analyticAt_const.meromorphicAt.fun_div hs.meromorphicAt),
+    (meromorphicOrderAt_add_eq_right_of_lt hg.meromorphicAt hl).trans ho⟩
+
+local notation "P" => (fun x : Fin 2 → ℝ => x 0 ^ 2 + x 1 ^ 4)
+local notation "R" =>
+  (((3/4 : ℝ) * ENNReal.toReal (volume (Set.ofPred (fun x => P x ≤ 1))) : ℝ) : ℂ)
+
+example : ∀ᶠ r : ℝ in 𝓝[>] 0, ∃ G : ℂ → ℂ, Differentiable ℂ G ∧
+    (∀ z : ℂ, -(3/4 : ℝ) < z.re → (∫ x in ball 0 r, (P x : ℂ) ^ z) = G z + R / (z + 3/4)) ∧
+    meromorphicOrderAt (fun z => G z + R / (z + 3/4)) (-(3/4 : ℂ)) = -1 ∧
+    ∀ z : ℂ, -(3/4 : ℝ) < z.re → AnalyticAt ℂ (fun w => G w + R / (w + 3/4)) z := by
+  have hc : Continuous P := by fun_prop
+  have hw : (∑ i : Fin 2, (![2, 1] i : ℝ)) = 3 := by norm_num [Fin.sum_univ_two]
+  have hv := volume_unit_sublevel_pos_of_weightedHomogeneous (wt := ![2, 1]) (D := 4)
+    (by norm_num) hc mixed_pos mixed_dilation
+  have ho := hasVolumeOrder_of_weightedHomogeneous (wt := ![2, 1]) (D := 4)
+    (by norm_num) hc mixed_pos mixed_dilation
+  rw [hw] at ho
+  filter_upwards [ho.zeta_rightmost (by norm_num), self_mem_nhdsWithin] with r h (hr : 0 < r)
+  obtain ⟨G, hG, he⟩ := zeta_of_weightedHomogeneous
+    (wt := ![2, 1]) (D := 4) (by norm_num) hc mixed_pos mixed_dilation hr
+  rw [hw] at he
+  simp only [Complex.ofReal_div, Complex.ofReal_ofNat] at he h
+  obtain ⟨hm, hs⟩ := simple_part hG (-(3/4 : ℂ)) (c := R)
+    (Complex.ofReal_ne_zero.mpr (mul_pos (by norm_num) hv).ne')
+  simp only [sub_neg_eq_add] at hm hs
+  obtain ⟨M, hM⟩ := (isCompact_closedBall (0 : Fin 2 → ℝ) r).bddAbove_image hc.continuousOn
+  have hb : ∀ᵐ x ∂volume.restrict (ball (0 : Fin 2 → ℝ) r), P x ≤ M :=
+    (ae_restrict_mem measurableSet_ball).mono fun x hx => hM ⟨x, ball_subset_closedBall hx, rfl⟩
+  exact ⟨G, hG, fun z => (he z).2, hs, (h measure_ball_lt_top.ne hc.aemeasurable
+    ⟨M, hb⟩ _ hm (fun z hz => ((he z).2 hz).symm)).2⟩
+
+example (ι : Type*) [Fintype ι] :
+    HasVolumeOrder (fun x : ι → ℝ => ‖x‖ ^ 2) 0 (Fintype.card ι / 2) 1 ∧
+      (Nonempty ι → ∀ r : ℝ, 0 < r → ∀ z : ℂ,
+        IntegrableOn (fun x : ι → ℝ => ((‖x‖ ^ 2 : ℝ) : ℂ) ^ z) (ball 0 r) ↔
+          -(Fintype.card ι / 2 : ℝ) < z.re) := by
+  have hp (x : ι → ℝ) (hx : x ≠ 0) : 0 < ‖x‖ ^ 2 := by positivity
+  constructor
+  · simpa using hasVolumeOrder_of_weightedHomogeneous (f := fun x : ι → ℝ => ‖x‖ ^ 2)
+      (wt := fun _ => 1) zero_lt_two (by fun_prop) hp norm_sq_dilation
+  intro _ r hr z
+  obtain ⟨_, _, h⟩ := zeta_of_weightedHomogeneous (f := fun x : ι → ℝ => ‖x‖ ^ 2)
+    (wt := fun _ => 1) zero_lt_two (by fun_prop) hp norm_sq_dilation hr
+  simpa only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one] using (h z).1
+
+variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [FiniteDimensional ℝ E]
+  [MeasureSpace E] [BorelSpace E] [(volume : Measure E).IsAddHaarMeasure]
+
+private theorem distance_zeta (w : E) (hn : 0 < finrank ℝ E) {a r : ℝ} (ha : 0 < a) (hr : 0 < r) :
+    ∃ G : ℂ → ℂ, Differentiable ℂ G ∧ ∀ z : ℂ,
+      (IntegrableOn (fun x : E => ((‖x - w‖ ^ a : ℝ) : ℂ) ^ z) (ball w r) ↔
+        -(finrank ℝ E / a : ℝ) < z.re) ∧
+      (-(finrank ℝ E / a : ℝ) < z.re →
+        (∫ x in ball w r, ((‖x - w‖ ^ a : ℝ) : ℂ) ^ z) =
+          G z + (((finrank ℝ E / a) * (volume (closedBall (0 : E) 1)).toReal : ℝ) : ℂ) /
+            (z + ((finrank ℝ E / a : ℝ) : ℂ))) := by
+  have : IsFiniteMeasure (volume.restrict (ball w r)) :=
+    isFiniteMeasure_restrict.mpr measure_ball_lt_top.ne
+  have hv := ENNReal.toReal_pos (measure_closedBall_pos volume (0 : E) one_pos).ne'
+    measure_closedBall_lt_top.ne
+  have hc : Continuous (fun x => ‖x - w‖ ^ a) := by fun_prop (disch := positivity)
+  have hB := (ae_restrict_mem (μ := volume) (measurableSet_ball (x := w) (ε := r))).mono
+    (fun x hx => Real.rpow_le_rpow (norm_nonneg (x - w))
+      (show ‖x - w‖ ≤ r by simpa only [dist_eq_norm] using (mem_ball.mp hx).le) ha.le)
+  apply zeta_of_exact_power_sublevels _ (div_pos (by exact_mod_cast hn) ha) hv
+    hc.aemeasurable ⟨r ^ a, hB⟩
+  filter_upwards [self_mem_nhdsWithin, mem_nhdsWithin_of_mem_nhds (gt_mem_nhds
+    (Real.rpow_pos_of_pos hr a))] with ε (he : 0 < ε) (her : ε < r ^ a)
+  have ht := (Real.rpow_inv_lt_iff_of_pos he.le hr.le ha).mpr her
+  have hs : {x | ‖x - w‖ ^ a ≤ ε} = closedBall w (ε ^ a⁻¹) := by
+    ext x
+    rw [Set.mem_ofPred_eq, mem_closedBall, dist_eq_norm,
+      Real.le_rpow_inv_iff_of_pos (norm_nonneg _) he.le ha]
+  rw [Measure.restrict_apply' measurableSet_ball, hs, Set.inter_eq_left.mpr
+      (closedBall_subset_ball ht),
+    Measure.addHaar_closedBall' volume w (Real.rpow_pos_of_pos he _).le,
+    ← Real.rpow_natCast, ← Real.rpow_mul he.le, ← div_eq_inv_mul,
+    ENNReal.ofReal_mul (Real.rpow_pos_of_pos he _).le,
+    ENNReal.ofReal_toReal measure_closedBall_lt_top.ne]
+
+example (w : E) (hn : 0 < finrank ℝ E) {r : ℝ} (hr : 0 < r) (z : ℂ) :
+    IntegrableOn (fun x => ((‖x - w‖ ^ 2 : ℝ) : ℂ) ^ z) (ball w r) ↔
+      -(finrank ℝ E / 2 : ℝ) < z.re := by
+  simpa only [Real.rpow_ofNat] using ((distance_zeta w hn zero_lt_two hr).choose_spec.2 z).1
+
+example (w : ℝ) {a r : ℝ} (ha : 0 < a) (hr : 0 < r) (z : ℂ) :
+    IntegrableOn (fun x => ((|x - w| ^ a : ℝ) : ℂ) ^ z) (ball w r) ↔ -a⁻¹ < z.re := by
+  simpa [Real.norm_eq_abs] using ((distance_zeta w (by simp) ha hr).choose_spec.2 z).1
+
+end
 
 open scoped Real
 

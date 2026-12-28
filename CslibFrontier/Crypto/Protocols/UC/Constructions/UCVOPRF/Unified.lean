@@ -78,7 +78,10 @@ corrupted-server Fiat–Shamir DLEQ soundness, and honest-server ZK collision) a
 * [D. Chaum, T. P. Pedersen, *Wallet Databases with Observers*][ChaumPedersen1992] (locator not
   verified): DLEQ proof of equality of discrete logarithms.
 * [R. Canetti, *Universally Composable Security*][Canetti2020]: static-corruption UC execution.
-* IETF RFC 9497 (2023), mode `0x01` (VOPRF; locator not verified): protocol background.
+* [A. Davidson, A. Faz-Hernandez, N. Sullivan, C. A. Wood, *Oblivious Pseudorandom Functions
+  (OPRFs) Using Prime-Order Groups*][DavidsonFazHernandezSullivanWood2023], IRTF RFC 9497, December
+  2023, Sections 2.2.1-2.2.2 (DLEQ `GenerateProof` and `VerifyProof`), Section 3.1
+  (`modeVOPRF = 0x01`), and Section 3.3.2 (VOPRF Protocol): protocol background.
 -/
 
 public section
@@ -328,11 +331,12 @@ open Classical in
         if allowVDeliverToServer F C d s.serverUsed s.allowed s.resp
             (s.pending.map fun p => F.encode d (p.2 • F.generator d)) a then
           let b := F.smul (d, (k : ZMod (F.order d)).val, a)
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun r =>
-            let tr := dleqCommitTranscript F d pk a b r
+          (PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun r =>
+            let tr := dleqCommitTranscript F d pk a b (r : ZMod (F.order d))
             (stepVHChalFn F d tr s.hChal).map fun (cz, hChal') =>
               let π : DLEQProof :=
-                { chal := cz.val, resp := dleqRespond F d r cz (k : ZMod (F.order d)) }
+                { chal := cz.val
+                  resp := dleqRespond F d (r : ZMod (F.order d)) cz (k : ZMod (F.order d)) }
               (.inr (.inl .ack), ({ s with
                 hChal := hChal'
                 resp := some { evalElem := b, proof := π }
@@ -946,7 +950,9 @@ private theorem vIdealU_step_net_deliverServer (F : DecodablePrimeOrderGroupFami
           committedKey := some pk, hChal := p.2, serverUsed := g.st.serverUsed + 1,
           simResp := some {
             evalElem := F.smul (d, (k : ZMod (F.order d)).val, a)
-            proof := { chal := p.1.val, resp := dleqRespond F d r p.1 (k : ZMod (F.order d)) } } })
+            proof := {
+              chal := p.1.val
+              resp := dleqRespond F d (r : ZMod (F.order d)) p.1 (k : ZMod (F.order d)) } } })
         g.evalXs g.st.h1 (fun _ => rfl) (fun _ => hsb)
         (fun _ => if (1 : Fin 2) ∈ C then g.st.used else 0) (fun _ => rfl)
     · rw [ite_eq_right hallow]

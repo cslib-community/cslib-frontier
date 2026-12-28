@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.BitString.List -- shake: keep
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -128,11 +129,14 @@ message-pair sampler `gen`, and malicious oracle receiver `R`. -/
       (F.coRealHandler (msgLen n) d keys msgs.1 msgs.2)).run ⟨[], false⟩
     return res.1
 
-/-- **Computational ROM sender privacy** for Chou–Orlandi OT: for every uniform oracle-PPT
-malicious receiver `R`, there exists a uniform oracle-PPT simulator `sim` making only
+/-- **Single-instance, `Bool`-output, PPT-sampled-input ROM sender privacy** for Chou–Orlandi OT:
+for every uniform oracle-PPT malicious receiver `R` outputting a single `Bool` (with no auxiliary
+input `z` and no separate post-simulator distinguisher `D`, so any distinguisher must be folded into
+`R`, placing `∃ sim` after `D`), there exists a uniform oracle-PPT simulator `sim` making only
 `Unit`-indexed ideal OT queries such that for every uniform strict-PPT message-pair sampler `gen`
-returning `msgLen n`-bit pairs, the ideal game is computationally indistinguishable from
-`coSenderRealGame`. -/
+(`IsPPTOn`, used by `isPPTOn_coToSqDH` for the uniform `CDH` reduction) returning `msgLen n`-bit
+pairs, `coSenderIdealGame` is computationally indistinguishable from `coSenderRealGame` (whose
+`coSenderEncOracle` hashes `k_i` alone rather than `(A, B, k_i)`). -/
 @[expose] def COSenderPrivacy (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ) : Prop :=
   ∀ (R : ℕ → List Bool → FunctionOracleComp Bool Bool),
     IsOraclePPT encBool R →
@@ -378,7 +382,7 @@ private noncomputable def coSimOTStep (msgLen : ℕ) (d : F.Desc) (keys : COKeyP
     FunctionOracleComp Unit (List Bool × COSimState) :=
   if state.otUsed then
     pure ([], state)
-  else if F.isElem (d, msgWord) then
+  else if F.coValidReceiverMsg d keys.publicKey msgWord then
     let a := ofBits keys.secretKey
     let k0 := F.smul (d, a, msgWord)
     let k1 := F.smul (d, a, F.wordSub d msgWord keys.publicKey)
@@ -632,24 +636,6 @@ theorem coSenderKey_ne_of_ne_zero (d : F.Desc) {a : ZMod (F.order d)} (ha : a �
       F.smul (d, a.val, F.wordSub d w (F.encode d (a • F.generator d))) :=
   (F.wordSub_coSenderKey_eq ha hw).1
 
-private theorem coSimStep_eq_coKeysOfExp (msgLen : ℕ) (d : F.Desc) (a : ℕ) :
-    F.coSimStep msgLen d ⟨F.smul (d, a, F.encode d (F.generator d)), encNat a⟩ =
-      F.coSimStep msgLen d (F.coKeysOfExp d (a : ZMod (F.order d))) := by
-  funext ⟨b, w⟩ st
-  cases b
-  · simp only [coSimStep, coSimOTStep, Bool.false_eq_true, ↓reduceIte]
-    by_cases hu : st.otUsed
-    · simp [hu]
-    · by_cases his : F.isElem (d, w)
-      · have hk0 := F.smul_ofBits_encNat_eq d
-          (ZMod.natCast_zmod_val (a : ZMod (F.order d))).symm his
-        have hk1 := F.smul_ofBits_encNat_eq d
-          (ZMod.natCast_zmod_val (a : ZMod (F.order d))).symm
-          (F.wordSub_of_isElem d ((a : ZMod (F.order d)) • F.generator d) his)
-        simp only [hu, Bool.false_eq_true, ↓reduceIte, his, coKeysOfExp, F.smul_encode, hk0, hk1]
-      · simp [hu, his]
-  · simp [coSimStep]
-
 /-- Composed stateful handler obtained by running `coSimStep` against `coIdealOTHandler`. -/
 noncomputable def coSimJointHandler (msgLen : ℕ) (d : F.Desc) (keys : COKeyPair)
     (m0 m1 : List Bool) (req : Bool × List Bool) (st : COSimState × Bool) :
@@ -665,7 +651,7 @@ theorem eval_runState_coSim (msgLen : ℕ → ℕ)
     (m0 m1 : List Bool) (n : ℕ) (d : F.Desc) :
     (ProbComp.eval ((ProbOracleComp.runState (F.coSim msgLen R n d)
         (coIdealOTHandler m0 m1)).run false)).map Prod.fst =
-      (ProbComp.eval (F.sampleExp n d)).bind fun a =>
+      (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun a =>
         (ProbOracleComp.runWith
           (F.coSimJointHandler (msgLen n) d (F.coKeysOfExp d (a : ZMod (F.order d))) m0 m1)
           (R n (encProd F.encDesc encBits
@@ -674,8 +660,12 @@ theorem eval_runState_coSim (msgLen : ℕ → ℕ)
   unfold coSim coSetupProb coSimJointHandler
   simp only [ProbOracleComp.eval_runState, runWith_norm, pmf_norm]
   dsimp only [StateT.run]
-  refine congrArg ((ProbComp.eval (F.sampleExp n d)).bind) (funext fun a => ?_)
-  rw [F.coSimStep_eq_coKeysOfExp (msgLen n) d a, F.smul_encode, PMF.map]
+  refine PMF.bind_congr_on_support _ _ _ fun a ha => ?_
+  have hlt := (F.mem_support_sampleNonzeroExp n d ha).2
+  have hkeys : (⟨F.smul (d, a, F.encode d (F.generator d)), encNat a⟩ : COKeyPair) =
+      F.coKeysOfExp d (a : ZMod (F.order d)) := by
+    simp [coKeysOfExp, F.smul_encode, ZMod.val_natCast_of_lt hlt]
+  rw [hkeys, F.smul_encode, PMF.map]
   rfl
 
 @[local simp]
@@ -746,16 +736,18 @@ theorem coSimJointHandler_ot_used (hu : s.otUsed = true) :
     F.coSimJointHandler msgLen d keys m0 m1 (false, w) (s, b) = PMF.pure ([], (s, b)) := by
   simp [coSimJointHandler, coSimStep, coSimOTStep, hu, runWith_norm, pmf_norm]
 
-/-- On an invalid group word during the first OT query, `coSimJointHandler` returns `[]` and marks
-`otUsed := true` with empty pending slots. -/
-theorem coSimJointHandler_ot_invalid (huf : s.otUsed = false) (hisf : F.isElem (d, w) = false) :
+/-- On an invalid, identity, or public-key word during the first OT query, `coSimJointHandler`
+returns `[]` and marks `otUsed := true` with empty pending slots. -/
+theorem coSimJointHandler_ot_invalid (huf : s.otUsed = false)
+    (hisf : F.coValidReceiverMsg d keys.publicKey w = false) :
     F.coSimJointHandler msgLen d keys m0 m1 (false, w) (s, b) =
       PMF.pure ([], (⟨s.roCache, true, none, none, s.otQueried⟩, b)) := by
   simp [coSimJointHandler, coSimStep, coSimOTStep, huf, hisf, runWith_norm, pmf_norm]
 
 /-- Active OT query when neither sender key `k₀, k₁` is cached: samples two random ciphertexts and
 records both pending slots. -/
-theorem coSimJointHandler_ot_none_none (huf : s.otUsed = false) (his : F.isElem (d, w) = true)
+theorem coSimJointHandler_ot_none_none (huf : s.otUsed = false)
+    (his : F.coValidReceiverMsg d keys.publicKey w = true)
     (hl0 : coLookup s.roCache (F.smul (d, ofBits keys.secretKey, w)) = none)
     (hl1 : coLookup s.roCache
       (F.smul (d, ofBits keys.secretKey, F.wordSub d w keys.publicKey)) = none) :
@@ -772,7 +764,7 @@ theorem coSimJointHandler_ot_none_none (huf : s.otUsed = false) (his : F.isElem 
 /-- Active OT query when only `k₁` is cached (`e1`): queries `m₁`, encrypts `ct₁`, and samples
 random `ct₀` for pending slot `0`. -/
 theorem coSimJointHandler_ot_none_some {e1 : List Bool}
-    (huf : s.otUsed = false) (his : F.isElem (d, w) = true)
+    (huf : s.otUsed = false) (his : F.coValidReceiverMsg d keys.publicKey w = true)
     (hl0 : coLookup s.roCache (F.smul (d, ofBits keys.secretKey, w)) = none)
     (hl1 : coLookup s.roCache
       (F.smul (d, ofBits keys.secretKey, F.wordSub d w keys.publicKey)) = some e1) :
@@ -788,7 +780,7 @@ theorem coSimJointHandler_ot_none_some {e1 : List Bool}
 /-- Active OT query when only `k₀` is cached (`e0`): queries `m₀`, encrypts `ct₀`, and samples
 random `ct₁` for pending slot `1`. -/
 theorem coSimJointHandler_ot_some_none {e0 : List Bool}
-    (huf : s.otUsed = false) (his : F.isElem (d, w) = true)
+    (huf : s.otUsed = false) (his : F.coValidReceiverMsg d keys.publicKey w = true)
     (hl0 : coLookup s.roCache (F.smul (d, ofBits keys.secretKey, w)) = some e0)
     (hl1 : coLookup s.roCache
       (F.smul (d, ofBits keys.secretKey, F.wordSub d w keys.publicKey)) = none) :
@@ -805,7 +797,7 @@ theorem coSimJointHandler_ot_some_none {e0 : List Bool}
 /-- Active OT query when both `k₀, k₁` are cached (`e0, e1`): queries `m₀` and encrypts
 deterministically (entering a `coBad` state). -/
 theorem coSimJointHandler_ot_some_some {e0 e1 : List Bool}
-    (huf : s.otUsed = false) (his : F.isElem (d, w) = true)
+    (huf : s.otUsed = false) (his : F.coValidReceiverMsg d keys.publicKey w = true)
     (hl0 : coLookup s.roCache (F.smul (d, ofBits keys.secretKey, w)) = some e0)
     (hl1 : coLookup s.roCache
       (F.smul (d, ofBits keys.secretKey, F.wordSub d w keys.publicKey)) = some e1) :

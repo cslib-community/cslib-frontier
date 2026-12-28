@@ -29,14 +29,19 @@ register_result "solid-codes-in-zero-plus-x-star-one-plus" where
     Cslib.Language.isSolid_iff_exists_solidityConditionAt,
     Cslib.Language.IsSolid.subsingleton_inter_posPowWrap
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context agent primary-source check by claude-source-21368 at commit \
-    84fab20333 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. 516, \
-    592 and 593 from rendered page images; scan SHA-256 10c9ada5…a83bab): \
-    https://github.com/cslib-community/cslib-frontier/pull/21368#issuecomment-7996337495; delta \
-    re-check by claude-source-21368-delta at commit a585c2cb74 after review changes (a ≠ b \
-    dropped from the forward direction): \
-    https://github.com/cslib-community/cslib-frontier/pull/21368#issuecomment-7997832862; agent \
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source checks against JurgensenKonstantinidis1997 \
+    (first edition, Vol. 1, Ch. 8; scan SHA-256 10c9ada5…a83bab). (1) Outside-authoring-fleet \
+    check by codex-solid-code-source-21368 at commit fd95355a0c (printed pp. 516, 555 and \
+    592–593): \
+    https://github.com/cslib-community/cslib-frontier/pull/21368#issuecomment-7998889308; the \
+    merged head 31eddde54e only renamed blockWord to altBlockWord, approved as a delta by the same \
+    reviewer. (2) Same-fleet check by claude-source-21368 at commit 84fab20333 (printed pp. 516, \
+    592 and 593): \
+    https://github.com/cslib-community/cslib-frontier/pull/21368#issuecomment-7996337495, with a \
+    delta re-check by claude-source-21368-delta at commit a585c2cb74 after a ≠ b was dropped from \
+    the forward direction: \
+    https://github.com/cslib-community/cslib-frontier/pull/21368#issuecomment-7997832862. Agent \
     review, not human review."
   scope := "For letters `a`, `b` (the source's `0`, `1`) of an arbitrary alphabet, defines the \
     sets `N_k` of `2k`-tuples of positive integers whose block shape `0⁺1^x₁0^x₂⋯0^x₂ₖ1⁺` meets a \
@@ -53,5 +58,5 @@ register_result "solid-codes-in-zero-plus-x-star-one-plus" where
     whose words have the shape of a positive `2k`-tuple for one fixed `k` is solid iff such `f`, \
     `g` exist (combining both parts), and a solid code has at most one word of `a⁺ w b⁺` for any \
     word `w` (the uniqueness step). As the source remarks, Sol does not control different `k`, so \
-    no characterization of all solid codes in `0⁺X*1⁺` is claimed. Not formalized: Theorems \
-    11.8–11.11 (non-extendable and maximal solid codes in `0⁺1⁺ ∪ 0⁺1⁺0⁺1⁺`)."
+    no characterization of all solid codes in `0⁺X*1⁺` is claimed. Theorem 11.8 is the entry \
+    `non-extendable-solid-codes-two-or-four-blocks`. Not formalized: Theorems 11.9–11.11."

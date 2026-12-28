@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Foundations.Analysis.Fourier.NyquistCriterion
 public import Mathlib.Analysis.Fourier.LpSpace
-import Mathlib.MeasureTheory.Function.Holder
+import CslibFrontier.Foundations.Analysis.Fourier.InverseIntegral
+import CslibFrontier.Foundations.MeasureTheory.Function.L2Space
 
 /-!
 # Matched filters and orthonormal pulses
@@ -80,6 +81,19 @@ signal at `t`, over the noise power `N₀ / 2 * ∫ ‖H f‖ ^ 2`. It is `0` wh
 as for the zero filter. -/
 noncomputable def outputSNR (N₀ : ℝ) (S H : ℝ → ℂ) (t : ℝ) : ℝ :=
   ‖𝓕⁻ (fun f => H f * S f) t‖ ^ 2 / (N₀ / 2 * ∫ f, ‖H f‖ ^ 2)
+
+/-- The matched filter of `S` at time `t` is the spectrum of `s ↦ conj (x (t - s))`, where `x` is
+the signal with spectrum `S`. -/
+theorem conj_fourierInv_matchedFilter (S : ℝ → ℂ) (t s : ℝ) :
+    conj (𝓕⁻ (matchedFilter S t) s) = 𝓕⁻ S (t - s) := by
+  rw [ForMathlib.Analysis.Fourier.fourierInv_apply, ForMathlib.Analysis.Fourier.fourierInv_apply,
+    ← integral_conj]
+  refine integral_congr_ae (ae_of_all _ fun f => ?_)
+  simp only [matchedFilter, Circle.smul_def, smul_eq_mul, map_mul, Complex.conj_conj,
+    ← Circle.coe_inv_eq_conj, ← AddChar.map_neg_eq_inv, ← mul_assoc, ← Circle.coe_mul,
+    ← AddChar.map_add_eq_mul]
+  congr 3
+  ring
 
 private theorem fourierInv_matchedFilter_mul (S : ℝ → ℂ) (t s : ℝ) :
     𝓕⁻ (fun f => matchedFilter S t f * S f) (t + s) = 𝓕⁻ (fun f => ((‖S f‖ ^ 2 : ℝ) : ℂ)) s := by
@@ -175,10 +189,8 @@ theorem memLp_matchedFilter (hS : MemLp S 2) (t : ℝ) : MemLp (matchedFilter S 
 
 private theorem integral_norm_sq_eq {G : ℝ → ℂ} (hG : MemLp G 2) :
     ∫ f, ‖G f‖ ^ 2 = ‖hG.toLp G‖ ^ 2 := by
-  rw [← inner_self_eq_norm_sq (𝕜 := ℂ), L2.inner_def, ← integral_re (L2.integrable_inner _ _)]
-  refine integral_congr_ae ?_
-  filter_upwards [hG.coeFn_toLp] with f h
-  rw [h, inner_self_eq_norm_sq]
+  rw [ForMathlib.MeasureTheory.L2.norm_sq_eq_integral]
+  exact integral_congr_ae (hG.coeFn_toLp.symm.fun_comp (‖·‖ ^ 2))
 
 private theorem fourierInv_eq_inner (hS : MemLp S 2) (hH : MemLp H 2) (t : ℝ) :
     𝓕⁻ (fun f => H f * S f) t =

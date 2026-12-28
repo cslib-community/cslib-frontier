@@ -10,12 +10,11 @@ module
 public import CslibFrontier.GameTheory.Cooperative.MulticastCostSharing.Basic
 public import CslibFrontier.GameTheory.Cooperative.MulticastCostSharing.TwoPass
 public import CslibFrontier.GameTheory.Cooperative.MulticastCostSharing.SingleLink
-public import CslibFrontier.GameTheory.Cooperative.MulticastCostSharing.PathLowerBound
 
 /-!
-# Multicast Cost Sharing: Shapley (`SH`) vs. Marginal Cost (`MC`), Welfare Loss, and Communication
+# Multicast Cost Sharing: Shapley (`SH`) vs. Marginal Cost (`MC`), Two-Pass, and Welfare Loss
 
-Re-exports the four focused submodules formalizing the multicast cost-sharing problem
+Re-exports the three focused submodules formalizing the multicast cost-sharing problem
 ([MoulinShenker2001]; [FeigenbaumPapadimitriouShenker2001]; [FeigenbaumSchapiraShenker2007];
 [JainMahdian2007]):
 
@@ -38,16 +37,20 @@ Re-exports the four focused submodules formalizing the multicast cost-sharing pr
   `Cslib.GameTheory.MulticastInstance.twoPassReceivers_eq_mcReceivers`,
   `Cslib.GameTheory.MulticastInstance.twoPassPayment_eq_mcMechanism_payment`).
 * `MulticastCostSharing.SingleLink`: canonical single-link public good
-  (`Cslib.GameTheory.singleLinkMulticast`), failure of group-strategyproofness for `MC`
+  (`Cslib.GameTheory.singleLinkMulticast`), constructed nonnegative-domain beneficial coalition
+  deviation for `MC` solving the `MC` half of NRTV 2007 Exercise 14.4
+  (`Cslib.GameTheory.exists_beneficial_deviation_mcMechanism_singleLink`) and its all-real
+  group-strategyproofness negation corollary
   (`Cslib.GameTheory.not_mcMechanism_isGroupStrategyproof_singleLink`), impossibility of combining
   DSIC, voluntary participation, no positive transfers, exact budget balance, and efficiency
   (`Cslib.GameTheory.not_exists_dsic_budgetBalanced_welfareMaximizing_singleLink`), and the tight
   Moulin–Shenker `(H_n - 1) C` minimax welfare-loss bound
   (`Cslib.GameTheory.netWelfare_sub_shMechanism_le_harmonic_sub_one`,
   `Cslib.GameTheory.exists_welfareLoss_gt_harmonic_sub_one`).
-* `MulticastCostSharing.PathLowerBound`: `(k + 2)`-node path instance
-  (`Cslib.GameTheory.pathMulticast`) and `(k + 1)`-bit deterministic cut communication lower bound
-  for `SH` (`Cslib.GameTheory.le_ecomplexityFun_pathMulticast_shServiced`).
+
+For the randomized and deterministic `Ω(|P|)` communication lower bounds for `SH` (Theorem 14.1)
+and the cut-link bid-dependence and synchronous `Ω(diam(T))` round lower bounds for `MC`
+(Theorem 14.2), see `CslibFrontier/GameTheory/Cooperative/MulticastLowerBounds.lean`.
 
 ## References
 

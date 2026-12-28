@@ -33,10 +33,11 @@ import CslibFrontier.Crypto.Quantum.QROM.PreimageQrom
 # Collected results: QROM, quantum cryptography, and Universal Composability atlas
 
 Result registry entries covering Zhandry's compressed standard oracle, QROM collision, preimage,
-Fiat–Shamir, and BCS soundness bounds, library-original QROM Merkle-binding and adaptive
-reprogramming bounds, quantum one-time pad and private-quantum-channel key-entropy lower bounds,
-and library-original Universal Composability snapshot-model composition, adaptive/static relations,
-and protocol realizations.
+Fiat–Shamir, and BCS soundness bounds, library-original QROM Merkle-binding and online
+non-query-adaptive two-stage / proof-reply-adaptive multi-proof reprogramming bounds, quantum
+one-time pad and private-quantum-channel key-entropy lower bounds, and library-original Universal
+Composability call-bounded snapshot-model composition, adaptive/static relations, and static
+protocol realizations and emulations.
 -/
 
 section
@@ -250,6 +251,10 @@ register_result "qrom-fiat-shamir-rbr-multi-round-soundness" where
     than `CMS2019` Lemma 4.9's square-root sum; and `PublicCoinIP` carries only `decide` (no \
     separate honest prover / completeness theorem)."
   review := .recorded
+  reviewNote := "Source unavailable: CMS2019 could not be retrieved (tried ePrint 2019/834 and \
+    IACR archive, which returned HTTP 403 automated challenge; TCC 2019 LNCS 11892 \
+    doi:10.1007/978-3-030-36033-7_1 is paywalled; not hosted on EPFL Infoscience). Not yet \
+    verified."
 
 register_result "qrom-bcs-transform-soundness" where
   title := "Adaptive two-channel QROM soundness of the BCS transform from RBR soundness"
@@ -266,7 +271,8 @@ register_result "qrom-bcs-transform-soundness" where
   ]
   scope := "Lifts standard `IOPRoundByRoundSoundness` (with uniform per-round escape rate `ε`, \
     matching `CMS2019` Definitions 8.3–8.4, pp. 39–40) of an `r`-round, depth-`d` \
-    `PublicCoinIOP` to adaptive two-channel QROM soundness of `bcsVerify` (classical BCS \
+    `PublicCoinIOP` to adaptive two-channel QROM soundness of `bcsVerifyFixedLen` (enforcing \
+    `σ`-bit Merkle roots across all rounds; classical BCS \
     background: Ben-Sasson–Chiesa–Spooner 2016; underlying compressed-oracle technique: Zhandry \
     2019, ePrint 2018/276, Lemma 4 pp. 15–16 and Lemma 5 p. 16), where `chainedFS` hashes \
     `(x, rootPrefix, prefixChallenges)` including prior challenges (matching `CMS2019` §8.2 and \
@@ -293,10 +299,14 @@ register_result "qrom-bcs-transform-soundness" where
     state-restoration QROM knowledge soundness of BCS remain open in #6042 and #5293, so \
     `bcs_qrom_deterministic_rbr_knowledge_soundness[_expanded]` are excluded here)."
   review := .recorded
+  reviewNote := "Source unavailable: CMS2019 could not be retrieved (tried ePrint 2019/834 and \
+    IACR archive, which returned HTTP 403 automated challenge; TCC 2019 LNCS 11892 \
+    doi:10.1007/978-3-030-36033-7_1 is paywalled; not hosted on EPFL Infoscience). Not yet \
+    verified."
 
 register_result "qrom-adaptive-two-stage-and-multi-proof-reprogramming" where
-  title := "q₂-independent online, reply-only-adaptive two-stage and multi-proof QROM \
-    reprogramming bounds"
+  title := "q₂-independent online non-query-adaptive two-stage and proof-reply-adaptive \
+    multi-proof QROM reprogramming bounds"
   topic := "cryptography"
   original := true
   sources := []
@@ -307,12 +317,12 @@ register_result "qrom-adaptive-two-stage-and-multi-proof-reprogramming" where
     qrom_multiProof_fs_reprog_le
   ]
   scope := "Library-original `q₂`-independent online, non-query-adaptive two-stage and \
-    reply-only-adaptive multi-proof QROM reprogramming bounds (background motivation: \
+    proof-reply-adaptive multi-proof QROM reprogramming bounds (background motivation: \
     Grilo-Hövelmanns-Hülsing-Majenz ASIACRYPT 2021, Ambainis-Hamburg-Unruh 2019, and \
     Don-Fehr-Majenz-Schaffner 2019). Proves `2 * q₁ * √δ` online, non-query-adaptive two-stage \
     reprogramming (linear in `q₁` via standard O2H rather than Grilo et al.'s `√q₁` uniform-fresh \
     bound), `2 * q₁ / √|Salt|` salted two-stage reprogramming, and the sequential `Qp`-proof \
-    online, reply-only-adaptive Fiat-Shamir reprogramming bound `Qp * (Qp - 1) / |Salt| + \
+    online, proof-reply-adaptive Fiat-Shamir reprogramming bound `Qp * (Qp - 1) / |Salt| + \
     2 * Qp * Qro / √|Salt|` (independent of `m`, for total superposition query budget `Qro`). \
     Inherits the sequential unitary single-query `QuantumOracleAlg` model (`runStage`, which \
     ignores `A.init` and starts from the incoming coherent state; no parallel queries, \
@@ -415,7 +425,8 @@ section
 open Cslib.Crypto.Protocols.UC
 
 register_result "uc-single-session-adaptive-snapshot-composition" where
-  title := "Single-session adaptive UC composition infrastructure in the snapshot corruption model"
+  title := "Single-session call-bounded adaptive UC composition infrastructure in the snapshot \
+    corruption model"
   topic := "cryptography"
   original := true
   sources := []
@@ -441,7 +452,8 @@ register_result "uc-single-session-adaptive-snapshot-composition" where
   review := .recorded
 
 register_result "uc-static-emulation-from-adaptive-snapshot-emulation" where
-  title := "Static UC emulation from adaptive emulation in the snapshot corruption router"
+  title := "Static call-bounded UC emulation from adaptive emulation in the snapshot corruption \
+    router"
   topic := "cryptography"
   original := true
   sources := []
@@ -460,7 +472,7 @@ register_result "uc-static-emulation-from-adaptive-snapshot-emulation" where
   review := .recorded
 
 register_result "uc-static-vs-adaptive-erasing-separation" where
-  title := "Static-vs-adaptive UC emulation separation for erasing protocols"
+  title := "Static-vs-adaptive call-bounded UC emulation separation for erasing protocols"
   topic := "cryptography"
   original := true
   sources := []
@@ -480,8 +492,8 @@ register_result "uc-static-vs-adaptive-erasing-separation" where
   review := .recorded
 
 register_result "uc-crs-dual-mode-ddh-commitment-realization" where
-  title := "Admissible-tester word-port UC emulation of dual-mode DDH commitment in F_crs under \
-    deterministic setup"
+  title := "Static admissible-tester word-port UC emulation of dual-mode DDH commitment in F_crs \
+    under deterministic setup"
   topic := "cryptography"
   original := true
   sources := []
@@ -508,7 +520,7 @@ register_result "uc-crs-dual-mode-ddh-commitment-realization" where
   review := .recorded
 
 register_result "uc-local-ro-bit-commitment-realization" where
-  title := "Statistical call-bounded UC realization of bit commitment in the local RO hybrid"
+  title := "Static call-bounded statistical UC realization of bit commitment in the local RO hybrid"
   topic := "cryptography"
   original := true
   sources := []
@@ -541,8 +553,8 @@ register_result "uc-local-ro-bit-commitment-realization" where
     state call-bounded statistical model and local subroutine froDyadic."
 
 register_result "uc-pvw-dual-mode-ddh-ot-realization" where
-  title := "Admissible-tester word-port UC emulation of dual-mode DDH 1-out-of-2 OT in F_crs \
-    under deterministic setup"
+  title := "Static admissible-tester word-port UC emulation of dual-mode DDH 1-out-of-2 bit OT in \
+    F_crs under deterministic setup"
   topic := "cryptography"
   original := true
   sources := []
@@ -560,17 +572,20 @@ register_result "uc-pvw-dual-mode-ddh-ot-realization" where
     corruption sets in this library's pull-based, uniform strict-PPT word-port UC model (no ITM UC \
     equivalence claimed). Runs over a `DecodablePrimeOrderGroupFamily` `F` with deterministic \
     polytime setup `fun n => PMF.pure (d n)` (`ComputableInPolyTime d encUnary F.encDesc`), DDH \
-    for that setup, an authenticated `0 ↔ 1` channel, `F.isElem` validation on corrupt receiver \
-    keys, total decryption (`pvwDecrypt`), explicit abort (`OTOutput.aborted`), and approximate \
-    exponent sampling (`sampleExp`). For arbitrary strict-PPT adversaries `pvwOTSource` restricts \
+    for that setup, an authenticated `0 ↔ 1` channel, `pvwValidRecvMsg` (`F.isElem`) validation \
+    on corrupt receiver keys, `pvwValidSendMsg` (`F.isElem` and non-identity `c != encode 0`) \
+    validation on corrupt sender ciphertexts, `pvwDecrypt`, explicit abort (`OTOutput.aborted`), \
+    and approximate nonzero party exponent sampling (`sampleNonzeroExp`) with fair-coin CRS \
+    sampling (`sampleExp`). For arbitrary strict-PPT adversaries `pvwOTSource` restricts \
     testers via `Computational.AdversaryCap` (unrestricted—every strict-PPT environment—only for \
-    `dummyAdversary` via `pvwOTSource_tests_dummy`). No `Protocol.IsPPT` certificate is proved for \
-    `pvwOTProtocol` (strict-PPT certificates cover `pvwOTSim`, `compSim`, and \
-    `pvwDDHDistinguisherSampled`)."
+    `dummyAdversary` via `pvwOTSource_tests_dummy`). The target profile `pvwOTTarget` imposes no \
+    execution cap; strict PPT of `pvwOTProtocol` and execution-capped emulation are proved in \
+    `UCObliviousTransfer/ExecCut.lean`."
   review := .recorded
 
 register_result "uc-unconditional-string-ot-from-bit-ot" where
-  title := "Unconditional statistical UC realization of fixed-length string OT from bit OT"
+  title := "Static call-bounded statistical UC realization of fixed-length string OT from bit OT \
+    (unbounded-computation simulator)"
   topic := "cryptography"
   original := true
   sources := []
@@ -583,41 +598,76 @@ register_result "uc-unconditional-string-ot-from-bit-ot" where
   ]
   scope := "Library-original unconditional statistical UC realization (background motivation: \
     Brassard–Crépeau–Robert 1987, Crépeau 1988, and Canetti 2020) of `fotFixedLen len` by \
-    `stringOTProtocol len` in the dynamic-SID `fot Bool` hybrid (`composeDyn`). Proves exact \
-    `0`-error simulation for `C ≠ {1}`, `2^{-(κ + 1)}` statistical simulation for corrupted \
-    receiver `C = {1}`, honest-run completeness (`eval_exec_stringOTHonestEnv`), concrete \
-    realization (`compSimPoly 8`), and unconditional asymptotic realization in this library's \
-    call-bounded static-corruption pull-port UC model, with unbounded local computation and \
-    `noncomputable` simulator `stringOTSim len` (constant call budget `8`; no PPT ITM claim)."
+    `stringOTProtocol len` in the dynamic-SID `fot Bool` hybrid (`composeDyn`), with sender `0`'s \
+    authenticated `0 → 1` ciphertext channel modeled inline on `StringOTNetQ` via separate \
+    `readCipher` (leak) and `deliverCipher` (deliver) activations (not factored over \
+    `Channel.fauth`). Proves exact `0`-error simulation for `C ≠ {1}`, `2^{-(κ + 1)}` statistical \
+    simulation for corrupted receiver `C = {1}`, honest-run completeness \
+    (`eval_exec_stringOTHonestEnv`), concrete realization (`compSimPoly 8`), and unconditional \
+    asymptotic realization in this library's call-bounded static-corruption pull-port UC model, \
+    with unbounded local computation and `noncomputable` simulator `stringOTSim len` (constant \
+    call budget `8`; no PPT ITM claim)."
   review := .recorded
 
 register_result "uc-pke-realization-from-ind-cca2-and-cramer-shoup" where
-  title := "Admissible-tester word-port UC realization of F_pke from IND-CCA2 and Cramer–Shoup"
+  title := "Static, sealed-coin two-party word-port UC emulation and BoundedEmulation of fpke \
+    from IND-CCA2 and deterministic-setup Cramer-Shoup"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
     witness_pkeProtocol,
+    witness_pkeProtocol_wordINDCCA2,
+    witness_cramerShoup,
     emulatesOn_pkeProtocol_admissibleTesters,
     emulatesOn_pkeProtocol_wordINDCCA2_admissibleTesters,
-    emulatesOn_cramerShoup_admissibleTesters
+    emulatesOn_cramerShoup_admissibleTesters,
+    boundedEmulation_pkeProtocol_of_outputBounded,
+    boundedEmulation_cramerShoup
   ]
-  scope := "Library-original computational UC realization in this library's pull-based, \
-    static-corruption, uniform strict-PPT word-port model (#5293, #8377; no unrestricted ITM UC \
-    theorem is claimed; background context: Canetti 2020 Section 7.2, Canetti–Herzog 2011 \
-    Appendix B.2 Figure 14, Boneh–Shoup 2023 Sections 12.1 and 12.5, and Cramer–Shoup 1998/2003; \
-    non-UC Cramer–Shoup IND-CCA2 is separately registered as `cramer-shoup-ddh-cca`). Proves \
-    admissible-tester `Computational.EmulatesOn` of single-session pull-port `fpke` from a \
-    perfectly correct strict-PPT IND-CCA2 `WordPKEScheme` with PPT leakage (`INDCCA2On` / \
-    `WordINDCCA2`), and instantiates it with multiplicative Cramer–Shoup (assuming full collision \
-    resistance on well-formed inputs plus DDH on a deterministic poly-time group selector `d`). \
-    Uses sealed-key corruption for `0 ∈ C` (corrupted decryptor neither learns `sk`/coins nor \
-    chooses `pk`) and `Computational.AdversaryCap` plus simulator-dependent tester class \
-    `PKEReplyFit` for `0 ∉ C` (tracked in #5293 and #8377)."
+  scope := "Library-original computational UC emulation and `Computational.BoundedEmulation` \
+    result (not a Byzantine key/coin-exposing UC realization of `F_pke`; tracked in #5293, #8377, \
+    and #10521) in this library's fixed two-party (`Fin 2`: decryptor `0`, encryptor `1`), \
+    pull-based, static-corruption, uniform strict-PPT word-port model (no unrestricted ITM UC \
+    theorem is claimed; background context: Canetti 2020 Section 7.2, Canetti-Herzog 2011 \
+    Appendix B.2 Figure 14, Boneh-Shoup 2023 Sections 12.1 and 12.5 and Exercise 12.27, and \
+    Cramer-Shoup 1998/2003; non-UC Cramer-Shoup IND-CCA2 is separately registered as \
+    `cramer-shoup-ddh-cca`). Observable deviations of single-session pull-port `fpke` from \
+    Canetti-Herzog 2011 Appendix B.2 Figure 14 include (1) first-write-wins ciphertext collisions \
+    (`insertTableIfAbsent`), (2) recording only honest-owner encryptions under the registered \
+    key, (3) per-request backdoor delivery where `pkeSim E` serves unrecorded decryption misses \
+    with its saved secret key `sk`, (4) corrupt-encryptor (`C = {1}`) masking via `dummy` and \
+    recording under the registered key, plus a single pending slot per role, non-consuming `poll` \
+    with overwriting deliveries, and silently ignored invalid messages (`validMsg κ m = false`). \
+    Proves uniform strict-PPT certificates `pkeProtocol_isPPT` and `fpke_isPPT`, simulator-\
+    independent source-profile `Computational.EmulatesOn` (and designated `Witness` theorems) \
+    from a perfectly correct strict-PPT IND-CCA2 `WordPKEScheme` with `LeakagePPT` (`INDCCA2On` / \
+    `WordINDCCA2`), and full matched-`Profile.execCut` `Computational.BoundedEmulation` for \
+    `WordPKEScheme.OutputBounded` schemes (including multiplicative Cramer-Shoup over \
+    `schnorrDecodableGroups` with deterministic poly-time group selector `d`, unary-poly-time \
+    `keyLen`, `isElem` message validity, generator-encoding leakage `dummy`, DDH for \
+    `fun n => PMF.pure (d n)`, and collision resistance `hCR` on well-formed inputs of the \
+    mod-`order` reduced hash). Uses sealed-coin black-box port corruption for both `0 ∈ C` and \
+    `C = {1}`: `pkeProtocol E` ignores `C`, seals `(pk, sk)` inside `RealPKEState`, and discards \
+    key-generation and encryption coins without exposing them on any port (giving `0` advantage \
+    for `0 ∈ C` via `eval_exec_pkeProtocol_of_mem` without `E.Correct` or `INDCCA2On`). For \
+    `0 ∉ C`, `pkeSourceProfile` depends only on source-side `Computational.ExecCap` on \
+    `pkeProtocol E` (no dependency on `pkeSim E`; ideal-side reply truncation is bounded via an \
+    IND-CCA2 overflow-event reduction). Generic `emulatesOn_*` targets uncapped \
+    `pkeTargetProfile := Profile.all` (which does not enforce ideal-side `ExecCap`, does not \
+    exclude `#10521` self-echo simulators on `C = {1}`/`{0}`, and does not by itself supply \
+    `Witness.isPPT_ideal_exec`); `boundedEmulation_pkeProtocol_of_outputBounded` and \
+    `boundedEmulation_cramerShoup` target matched `Profile.execCut` profiles (excluding self-echo \
+    simulators and certifying `BoundedEmulation.exists_efficient_exec`), and \
+    `pkeSourceProfile_tests_dummy_cramerShoup` admits every strict-PPT environment paired with \
+    `dummyAdversary` across all `C ⊆ Fin 2` (witnessed with positive, `C = {1}` sealed-coin, \
+    `idPKEWord` separation, and `C = {1}` echo-doubling negative tests in \
+    `CslibFrontierTests/Crypto/UCPKEHybrid.lean` and `UCPKERealize.lean`)."
   review := .recorded
 
 register_result "uc-unconditional-homomorphic-commitment-and-and-from-bit-ot" where
-  title := "Unconditional statistical UC realizations of fHCom, fHCom2, and fHComAnd from bit OT"
+  title := "Static call-bounded statistical UC realizations of fHCom, fHCom2, and fHComAnd from \
+    bit OT (unbounded-computation simulator)"
   topic := "cryptography"
   original := true
   sources := []
@@ -639,8 +689,8 @@ register_result "uc-unconditional-homomorphic-commitment-and-and-from-bit-ot" wh
   review := .recorded
 
 register_result "uc-joint-state-signatures-computational-emulation" where
-  title := "Fixed-session admissible-adversary word-port UC emulation of multi-session signatures \
-    via joint state"
+  title := "Static fixed-session admissible-adversary word-port UC emulation of multi-session \
+    signatures via joint state"
   topic := "cryptography"
   original := true
   sources := []
@@ -648,33 +698,49 @@ register_result "uc-joint-state-signatures-computational-emulation" where
     isPPT_compSim_jucSigSim,
     jucSig_dummy_witness,
     jucSig_admissible_witness,
-    jucSig_emulatesOn_admissible
+    jucSig_emulatesOn_admissible,
+    fsig_multiSession_isPPT,
+    jucSig_execCut_dummy_witness,
+    jucSig_execCut_admissible_witness,
+    jucSig_emulatesOn_execCut_admissible,
+    isPPT_ideal_exec_jucSig_execCut,
+    isPPT_real_exec_jucSig_execCut
   ]
   scope := "Library-original construction in this library's static-corruption, pull-based, \
-    untagged-output, uniform strict-PPT word-port UC model (#8377, #5293; motivated by \
-    Canetti–Rabin 2003 and Canetti 2020, not the cited ITM UC theorem). For a fixed session count \
+    untagged-output, uniform strict-PPT word-port UC model (#8377, #5293, #10521; motivated by \
+    Canetti-Rabin 2003 and Canetti 2020, not the cited ITM UC theorem). For a fixed session count \
     `m ≥ 1` (`[NeZero m]`), certifies strict polynomial-time composition of `jucSigSim m` with \
     adversaries satisfying `JucSigAdversaryAdmissible` and proves zero-assumption, identical-\
     distribution `Computational.EmulatesOn` emulation of `fsig.multiSession (Fin m)` by \
-    `jucSigProtocol m` for every strict-PPT environment. `JucSigAdversaryAdmissible` (satisfied by \
-    `dummyAdversary`) restricts adversaries to those admitting a strict-PPT certificate whose \
-    state-growth bound does not depend on the reply bound and whose per-activation sent network \
-    request length is polynomially bounded in `(κ, req)` (excluding unbounded state-doubling \
-    adversaries against uncut simulator replies; removing this admissibility restriction is \
-    tracked in #5293)."
-  review := .agentReviewed
-  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
-    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
-    reviews, not human review; audit record on \
-    https://github.com/cslib-community/cslib-frontier/pull/21495) of library-original \
-    (original := true; no external source locators claimed) joint-state multi-session signature \
-    emulation theorems (isPPT_compSim_jucSigSim, jucSig_dummy_witness, \
-    jucSig_admissible_witness, jucSig_emulatesOn_admissible) in \
-    CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Realize. Title and scope \
-    explicitly state fixed session count m ≥ 1 and JucSigAdversaryAdmissible."
+    `jucSigProtocol m`. `JucSigAdversaryAdmissible` (satisfied by `dummyAdversary`) restricts \
+    adversaries to those admitting a strict-PPT certificate whose state-growth bound does not \
+    depend on the reply bound and whose per-activation sent network request length is polynomially \
+    bounded in `(κ, req)` (excluding unbounded state-doubling adversaries against uncut simulator \
+    replies; removing this admissibility restriction is tracked in #5293). Because the uncapped \
+    target profile `jucSigTarget := Computational.Profile.all (jucIdealNetPort m)` enforces no \
+    `Computational.ExecCap` on untruncated `exec` against echoing `fsig.multiSession (Fin m)`, \
+    `jucSig_dummy_witness`, `jucSig_admissible_witness`, and `jucSig_emulatesOn_admissible` do \
+    not exclude `#10521` self-echoing simulators and do not supply `Witness.isPPT_ideal_exec` or \
+    `Computational.BoundedEmulation` (matching \
+    `CslibFrontier/Crypto/Protocols/UC/Constructions/JointStateSignature/Composed/Realize.lean`). \
+    To harden the ideal target side, `fsig_multiSession_isPPT` certifies uniform strict PPT for \
+    `fsig.multiSession (Fin m)`, and `jucSig_execCut_dummy_witness`, \
+    `jucSig_execCut_admissible_witness`, and `jucSig_emulatesOn_execCut_admissible` target \
+    `jucSigExecCutTarget := Computational.Profile.execCut (jucPartyPort m) (jucBackPort m) \
+    control (fsig.multiSession (Fin m)).toProtocol` from the simulator-independent source profile \
+    `jucSigExecCutSource` (requiring `JucSigAdversaryAdmissible` and a polynomial-time bound on \
+    the environment's total `WordInterface.requestCost`), supplying \
+    uniform strict-PPT untruncated ideal and real execution laws `isPPT_ideal_exec_jucSig_execCut` \
+    (via `Witness.isPPT_ideal_exec`) and `isPPT_real_exec_jucSig_execCut` (witnessed with positive \
+    multi-session and `C = {0, 1}` self-echoing negative tests in \
+    `CslibFrontierTests/Crypto/UCJointStateComposed.lean`). Full `Computational.BoundedEmulation` \
+    without `JucSigAdversaryAdmissible` or the environment request-cost bound remains open under \
+    #5293 and #10521."
+  review := .recorded
 
 register_result "uc-dolev-strong-exact-zero-error-broadcast-realization" where
-  title := "Exact 0-error call-bounded UC realization of broadcast by fsyncSig-hybrid Dolev–Strong"
+  title := "Exact 0-error static-corruption call-bounded UC realization of broadcast by \
+    fsyncSig-hybrid Dolev–Strong"
   topic := "cryptography"
   original := true
   sources := []
@@ -685,12 +751,15 @@ register_result "uc-dolev-strong-exact-zero-error-broadcast-realization" where
     DolevStrong.realizesWithin_dolevStrong,
     DolevStrong.realizes_dolevStrong
   ]
-  scope := "Library-original call-bounded statistical UC realization (#8377, #6043; background \
-    motivation: Dolev–Strong 1983 Section 4 Theorem 3, printed pp. 662–663, and Canetti 2020; \
-    faithful non-UC Theorem 3 with its two-value relay cap and `O(n²)` communication bound is \
-    separately registered as `dolev-strong-authenticated-broadcast`). Proves exact `0`-error \
-    execution equality (`C.card ≤ t ∨ C = Finset.univ`) and unrestricted dishonest-majority \
-    (`t = n - 1`, simulator call budget `2`) call-bounded statistical UC realization of \
+  scope := "Library-original fixed-`n`-party, static-corruption, pull-port, call-bounded \
+    statistical UC realization (#8377, #6043; background motivation: Dolev–Strong 1983 Section 4 \
+    Theorem 3, printed pp. 662–663, and Canetti 2020; faithful non-UC Theorem 3 with its \
+    two-value relay cap and `O(n²)` communication bound is separately registered as \
+    `dolev-strong-authenticated-broadcast`). For any fixed static corruption set \
+    `C : Finset (Fin n)`, proves exact `0`-error execution equality \
+    (`C.card ≤ t ∨ C = Finset.univ`) and unrestricted dishonest-majority (`t = n - 1`, \
+    dummy-adversary simulator call budget `2`, concrete simulator overhead `compSimPoly 2` in \
+    `realizesWithin_dolevStrong`) static-corruption call-bounded statistical UC realization of \
     `fbc n sender M` by the uncapped `dsProtocol` over the library-novel `fsyncSig` hybrid, \
     omitting Theorem 3's two-value relay cap, message deduplication, and `O(n²)` communication \
     bound, and leaving local computation unbounded (no PPT ITM claim)."

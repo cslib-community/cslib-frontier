@@ -6,7 +6,6 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Foundations.Data.Code.BCHCode
 import CslibFrontier.Foundations.Data.Code.BinaryBCH
-import CslibFrontier.Foundations.Data.Code.BerlekampWelch.Shortening
 import CslibFrontier.Foundations.Data.Code.BinaryCyclicSyndrome
 import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.RoosBCHBounds
 import CslibFrontier.Foundations.Data.Code.CRC
@@ -14,7 +13,6 @@ import CslibFrontier.Foundations.Data.Code.CyclicDecodingDistance
 import CslibFrontier.Foundations.Data.Code.CyclicHamming
 import CslibFrontier.Foundations.Data.Code.CyclicReedSolomon
 import CslibFrontier.Foundations.Data.Code.ErasureDistance
-import CslibFrontier.Foundations.Data.Code.GeneralizedMinimumDistance
 import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Code.HammingCode
@@ -24,13 +22,12 @@ import CslibFrontier.Foundations.Data.Code.ReedMuller
 import CslibFrontier.Foundations.Data.Code.ReedSolomonLayout.Transmission
 import CslibFrontier.Foundations.Data.Code.ShortenedReedSolomon
 import CslibFrontier.Foundations.Data.Code.Singleton
-import CslibFrontier.Foundations.Data.Code.SystematicCyclic
-import CslibFrontier.Foundations.Data.Code.SystematicReedSolomon
+import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.BinaryGolay
+import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.TernaryGolay
+import CslibFrontier.Foundations.Data.Code.Trellis.ForwardBackward
 import CslibFrontier.Foundations.Data.Code.Trellis.Scoring
 import CslibFrontier.Foundations.Data.Code.WeightedChecks
 import CslibFrontier.Foundations.Data.Code.Wozencraft
-import Mathlib.Data.ZMod.Basic
-import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.FieldTheory.Finite.GaloisField
 
 /-!
@@ -938,5 +935,97 @@ example : viterbi (!·) [encoderLayer [false, true] [true] delay (fun _ _ => (0 
     false = none := by decide +kernel
 
 end Viterbi
+
+section ForwardBackward
+
+open Cslib.Code.Trellis
+
+-- The state is the previous tag.
+private def lastTag : Encoder Bool Bool Unit := ⟨⟨fun _ a => a⟩, fun _ _ => ()⟩
+
+-- Weights at two times. Starting with `false` allows the single heaviest path, of weight `6`.
+-- Starting with `true` allows two paths of weight `4`.
+private def layers : List (Bool → Bool → ℕ) :=
+  [fun _ a => if a then 4 else 3, fun s a => if s then 1 else if a then 0 else 2]
+
+example : lastTag.pathWeight false layers [false, false] = 6 ∧
+    ∀ a b, lastTag.pathWeight false layers [a, b] ≤ 6 := by decide +kernel
+
+-- The heaviest first tag is not the first tag of the heaviest path.
+example : (fun a => layers[0] false a * lastTag.backward 1 (layers.drop 1) a) true = 8 ∧
+    (fun a => layers[0] false a * lastTag.backward 1 (layers.drop 1) a) false = 6 := by
+  decide +kernel
+
+-- The forward recursion ends with the same total.
+example : ∑ s, lastTag.forward (Pi.single false 1) layers s = 14 ∧
+    lastTag.backward 1 layers false = 14 := by decide +kernel
+
+-- Symbolic step equations reduce empty and single-layer recursions on arbitrary weights.
+example (g f : Bool → ℤ) (w : Bool → Bool → ℤ) :
+    lastTag.forward g [] = g ∧
+    lastTag.backward f [] false = f false ∧
+    lastTag.forward g [w] true = (g true * w true true + g false * w false true) ∧
+    lastTag.backward f [w] false = (w false true * f true + w false false * f false) := by
+  simp [lastTag]
+
+-- Reachable-layer tabulation in `backward` works on infinite state types without `[Fintype σ]`
+-- and shares suffixes across `2 ^ 32` paths in 32 layers.
+private def parityNat : Encoder ℕ Bool Bool where
+  tr s a := if a then (s + 1) % 2 else s % 2
+  label _ a := a
+
+run_cmd do
+  let ws : List (ℕ → Bool → ℤ) := List.replicate 32 (fun _ a => if a then 2 else 1)
+  unless parityNat.backward (fun _ => 1) ws 0 = 3 ^ 32 do
+    throwError "expected 3 ^ 32 total weight across 32 binary trellis layers on Nat states"
+
+-- Asymmetric state-dependent 32-layer trellis (`2 ^ 32` paths): tabulated `forward` and `backward`
+-- agree on the full partition sum and on interior BCJR tag marginals at step 15.
+private def parityFin : Encoder (Fin 2) Bool Bool where
+  tr s a := if a then s + 1 else s
+  label _ a := a
+
+private def asymLayer : Fin 2 → Bool → ℤ
+  | 0, false => 1
+  | 0, true => 3
+  | 1, false => 5
+  | 1, true => 2
+
+run_cmd do
+  let ws := List.replicate 32 asymLayer
+  let fwdAll := parityFin.forward (fun s => if s = 0 then 1 else 0) ws
+  let totalFwd := fwdAll 0 + fwdAll 1
+  let totalBwd := parityFin.backward (fun _ => 1) ws 0
+  let fwd15 := parityFin.forward (fun s => if s = 0 then 1 else 0) (ws.take 15)
+  let bwd16 := parityFin.backward (fun _ => 1) (ws.drop 16)
+  let margFalse :=
+    fwd15 0 * asymLayer 0 false * bwd16 (parityFin.tr 0 false) +
+      fwd15 1 * asymLayer 1 false * bwd16 (parityFin.tr 1 false)
+  let margTrue :=
+    fwd15 0 * asymLayer 0 true * bwd16 (parityFin.tr 0 true) +
+      fwd15 1 * asymLayer 1 true * bwd16 (parityFin.tr 1 true)
+  unless totalFwd = totalBwd ∧ margFalse + margTrue = totalBwd ∧ margFalse ≠ margTrue do
+    throwError "expected 32-layer tabulated forward and backward marginals to agree"
+
+end ForwardBackward
+
+section SteinerSystem
+
+open Cslib.Code.TietavainenGolay
+
+-- Positive nontrivial Steiner-system witnesses from the extended binary and ternary Golay codes,
+-- together with negative witnesses rejecting degenerate or out-of-range parameters.
+example :
+    (∃ ℬ : Finset (Finset (Fin 24)), ℬ.card = 759 ∧ IsSteinerSystem 5 8 24 ℬ) ∧
+    (∃ ℬ : Finset (Finset (Fin 12)), ℬ.card = 132 ∧ IsSteinerSystem 5 6 12 ℬ) ∧
+    (¬ ∃ ℬ, IsSteinerSystem 5 100 3 ℬ) ∧
+    (¬ ∃ ℬ, IsSteinerSystem 0 2 5 ℬ) ∧
+    (¬ ∃ ℬ, IsSteinerSystem 5 5 12 ℬ) := by
+  refine ⟨exists_steinerSystem_5_8_24, exists_steinerSystem_5_6_12, ?_, ?_, ?_⟩
+  · rintro ⟨_, _, _, hkv, _⟩; omega
+  · rintro ⟨_, ht, _⟩; omega
+  · rintro ⟨_, _, htk, _⟩; omega
+
+end SteinerSystem
 
 end CslibFrontierTests.Code

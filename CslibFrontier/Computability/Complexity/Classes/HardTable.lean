@@ -12,33 +12,26 @@ public import CslibFrontier.Computability.Circuit.Boolean.Encoding.Certificate
 public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Computability.Languages.Slice
 public import CslibFrontier.Computability.MCSP.NP
+public import CslibFrontier.Foundations.Data.BitString.List.LeastBinary
 
 import Cslib.Computability.Circuit.Boolean.Shannon
 import CslibFrontier.Computability.Circuit.Boolean.Substitution
 import CslibFrontier.Computability.Complexity.Classes.HardTable.Sigma3
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
-import CslibFrontier.Computability.Complexity.Classes.PH
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.TwoPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Lexicographically-First Hard Truth Tables and Padded `Σ₃^P ⊆ PSPACE` Kit
 
 This module provides the shared infrastructure for diagonalizing over lexicographically least
-hard Boolean truth tables (minimizing MSB-first `BitString.binaryValue`):
+hard Boolean truth tables (minimizing MSB-first `BitString.binaryValue` via
+`Cslib.BitString.IsLeastBinary`):
 
-* `Cslib.Complexity.IsFirstHardTable`, `Cslib.Complexity.IsFirstHardTable.unique`,
-  `Cslib.Complexity.exists_isFirstHardTable`, `Cslib.Complexity.slice_firstHardTableLanguage`,
-  `Cslib.Complexity.complexity_tableFunction_le_slice_firstHardTable`: generic
-  lexicographically-least witness predicate, uniqueness, existence, slice evaluation, and
-  prefix-restriction circuit complexity transfer.
+* `Cslib.Complexity.slice_firstHardTableLanguage`,
+  `Cslib.Complexity.complexity_tableFunction_le_slice_firstHardTable`: slice evaluation and
+  prefix-restriction circuit complexity transfer for `Cslib.BitString.IsLeastBinary` truth tables.
 * `Cslib.Complexity.exists_shannonHard_div_of_ge`: Shannon counting witness producing `2 ^ m`-bit
   truth tables exceeding `2 ^ m / (c * (m + 1))` De Morgan gates for any `c ≥ 1` and all
   sufficiently large `m`.
@@ -57,37 +50,15 @@ open Circuits Circuits.Boolean _root_.Turing.MultiTapeTM
 
 /-! ### Lexicographically-first hard truth table predicate -/
 
-/-- `T` is the lexicographically least truth table (by `BitString.binaryValue`) satisfying
-`Hard`. -/
-@[expose] def IsFirstHardTable (Hard : List Bool → Prop) (T : List Bool) : Prop :=
-  Hard T ∧ ∀ T', Hard T' → BitString.binaryValue T ≤ BitString.binaryValue T'
-
-/-- Uniqueness of the lexicographically least truth table satisfying a fixed-length predicate. -/
-theorem IsFirstHardTable.unique {Hard : List Bool → Prop} {N : ℕ}
-    (hlen : ∀ T, Hard T → T.length = N) {T₁ T₂ : List Bool}
-    (h₁ : IsFirstHardTable Hard T₁) (h₂ : IsFirstHardTable Hard T₂) : T₁ = T₂ :=
-  BitString.binaryValue_injective_of_length_eq ((hlen T₁ h₁.1).trans (hlen T₂ h₂.1).symm)
-    ((h₁.2 _ h₂.1).antisymm (h₂.2 _ h₁.1))
-
-/-- Every inhabited predicate on bit-strings has a lexicographically least witness. -/
-theorem exists_isFirstHardTable {Hard : List Bool → Prop} (h : ∃ T, Hard T) :
-    ∃ T, IsFirstHardTable Hard T := by
-  classical
-  have hex : ∃ v, ∃ T, Hard T ∧ BitString.binaryValue T = v :=
-    let ⟨T, hT⟩ := h
-    ⟨_, T, hT, rfl⟩
-  obtain ⟨T, hT, hv⟩ := Nat.find_spec hex
-  exact ⟨T, hT, fun T' hT' => hv ▸ Nat.find_min' hex ⟨T', hT', rfl⟩⟩
-
 /-- On length `n`, if `L` is characterized by evaluating the lexicographically first `Hard`-table
 on `proj w` and `T` is the unique lexicographically first `Hard n`-table (of fixed length), then
 `L.slice n x = MCSP.tableValue T (proj (List.ofFn x))`. -/
 theorem slice_firstHardTableLanguage {proj : List Bool → List Bool}
     {Hard : ℕ → List Bool → Prop} {L : Language Bool} {n N : ℕ} {T : List Bool}
-    (hL : ∀ w, w ∈ L ↔ ∃ T', IsFirstHardTable (Hard w.length) T' ∧
+    (hL : ∀ w, w ∈ L ↔ ∃ T', BitString.IsLeastBinary (Hard w.length) T' ∧
       MCSP.tableValue T' (proj w) = true)
     (hlen : ∀ T', Hard n T' → T'.length = N)
-    (hT : IsFirstHardTable (Hard n) T) (x : BitString n) :
+    (hT : BitString.IsLeastBinary (Hard n) T) (x : BitString n) :
     L.slice n x = MCSP.tableValue T (proj (List.ofFn x)) := by
   rw [Bool.eq_iff_iff, Language.slice_eq_true_iff, hL]
   simp only [List.length_ofFn]
@@ -97,10 +68,10 @@ theorem slice_firstHardTableLanguage {proj : List Bool → List Bool}
 from `L.slice n`, transferring its De Morgan circuit complexity up to `+ 2` constant gates. -/
 theorem complexity_tableFunction_le_slice_firstHardTable
     {m : ℕ → ℕ} {Hard : ℕ → List Bool → Prop} {L : Language Bool} {n N : ℕ} {T : List Bool}
-    (hL : ∀ w, w ∈ L ↔ ∃ T', IsFirstHardTable (Hard w.length) T' ∧
+    (hL : ∀ w, w ∈ L ↔ ∃ T', BitString.IsLeastBinary (Hard w.length) T' ∧
       MCSP.tableValue T' (w.take (m w.length)) = true)
     (hlen : ∀ T', Hard n T' → T'.length = N)
-    (hT : IsFirstHardTable (Hard n) T) (hm : m n ≤ n) :
+    (hT : BitString.IsLeastBinary (Hard n) T) (hm : m n ≤ n) :
     complexity interpretation (single (MCSP.tableFunction (m n) T)) ≤
       complexity interpretation (single (L.slice n)) + 2 := by
   let ρ : Fin n → Fin (m n) ⊕ Bool := fun j =>
@@ -199,7 +170,7 @@ theorem paddedFirstHardLanguage_mem_PSPACE
           (qPadInEnc (x, 2 ^ arity x.length)).length ∧
         ∀ extra, ver ((T, thresh x.length (2 ^ arity x.length)), u ++ extra) = true) :
     ({p : List Bool × ℕ | p.2 = 2 ^ arity p.1.length ∧
-      ∃ T, IsFirstHardTable (Hard p.1.length p.2) T ∧
+      ∃ T, BitString.IsLeastBinary (Hard p.1.length p.2) T ∧
         MCSP.tableValue T (p.1.take (arity p.1.length)) = true} : Set (List Bool × ℕ)) ∈
       PSPACE qPadInEnc := by
   open ComputableInPolyTime in
@@ -210,7 +181,7 @@ theorem paddedFirstHardLanguage_mem_PSPACE
     (proj := fun p => p.1.take (arity p.1.length))
     (refuter := fun p T c => ver ((T, thresh p.1.length p.2), c))
     (Hard := fun p T => Hard p.1.length p.2 T)
-    (fun p => by simp only [Set.mem_ofPred_eq, decide_eq_true_eq, IsFirstHardTable])
+    (fun p => by simp only [Set.mem_ofPred_eq, decide_eq_true_eq])
     ((unary_to_binary.comp (snd encBits encUnary)).decide_eq'
       (binary_two_pow.comp (harity_pt.comp (fst encBits encUnary))))
     (snd encBits encUnary)
@@ -243,58 +214,13 @@ theorem exists_decidableInTimeAndSpace_of_mem_PSPACE_pad
     ∃ (K E : ℕ) (t : List Bool → ℕ),
       DecidableInTimeAndSpace {x : List Bool | (x, 2 ^ ν x) ∈ B} encBits t
         (fun x => K * ((x.length + 1) ^ E * 2 ^ (E * ν x))) := by
-  classical
   obtain ⟨f, hfPS, hfB⟩ := mem_PSPACE.mp hB
-  obtain ⟨Sf, hSf, hfS⟩ := hfPS.exists_inSpace
-  obtain ⟨cf, df, hcf⟩ := hSf.exists_le
-  obtain ⟨C, D, hpadO⟩ :=
-    ComputableInPolyTime.exists_computableInO_pad (f := id)
-      (ComputableInPolyTime.id' (encIn := qPadInEnc)) hν
-  obtain ⟨t, c, hc, -⟩ := hfS.comp (ComputableInSpaceWithOutput.of_inO hpadO)
-  set E := max D df
-  set K := c * (C + cf * 4 ^ df + 1)
-  have hfx : (fun x : List Bool => f (x, 2 ^ ν x)) =
-      indicator {x : List Bool | (x, 2 ^ ν x) ∈ B} := by
-    funext x
-    rw [Bool.eq_iff_iff, ← hfB (x, 2 ^ ν x)]
-    simp [indicator]
-  dsimp only [id_eq] at hc
-  rw [hfx] at hc
-  have hc' : ComputableInTimeAndSpace
-      (indicator {x : List Bool | (x, 2 ^ ν x) ∈ B}) encBits encBool t
-      (fun x => K * ((x.length + 1) ^ E * 2 ^ (E * ν x))) :=
-    hc.mono (fun _ => le_rfl) fun x => by
-      set n := x.length
-      have hpos_n : 1 ≤ n + 1 := Nat.succ_pos n
-      have hpos_pow : 1 ≤ 2 ^ ν x := Nat.one_le_two_pow
-      have hE_base : 1 ≤ (n + 1) ^ E * 2 ^ (E * ν x) :=
-        Nat.mul_pos (Nat.pow_pos hpos_n) (Nat.two_pow_pos _)
-      have h1 : 2 ^ (D * ν x) * (n + 1) ^ D ≤ (n + 1) ^ E * 2 ^ (E * ν x) := by
-        rw [Nat.mul_comm (2 ^ (D * ν x))]
-        exact Nat.mul_le_mul (Nat.pow_le_pow_right hpos_n (le_max_left D df))
-          (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right _ (le_max_left D df)))
-      have hlen : (qPadInEnc (x, 2 ^ ν x)).length = 2 * n + 1 + 2 ^ ν x := qPadLen_eq _
-      have hbase : 2 * n + 1 + 2 ^ ν x + 1 ≤ 4 * ((n + 1) * 2 ^ ν x) := by
-        have hn_mul : n + 1 ≤ (n + 1) * 2 ^ ν x := Nat.le_mul_of_pos_right _ hpos_pow
-        have hp_mul : 2 ^ ν x ≤ (n + 1) * 2 ^ ν x := Nat.le_mul_of_pos_left _ hpos_n
-        omega
-      have hpow : (2 * n + 1 + 2 ^ ν x + 1) ^ df ≤ 4 ^ df * ((n + 1) ^ E * 2 ^ (E * ν x)) := by
-        calc (2 * n + 1 + 2 ^ ν x + 1) ^ df
-            ≤ (4 * ((n + 1) * 2 ^ ν x)) ^ df := Nat.pow_le_pow_left hbase df
-          _ = 4 ^ df * ((n + 1) ^ df * (2 ^ ν x) ^ df) := by rw [Nat.mul_pow, Nat.mul_pow]
-          _ = 4 ^ df * ((n + 1) ^ df * 2 ^ (df * ν x)) := by rw [← pow_mul, Nat.mul_comm (ν x)]
-          _ ≤ 4 ^ df * ((n + 1) ^ E * 2 ^ (E * ν x)) :=
-              Nat.mul_le_mul_left _ (Nat.mul_le_mul
-                (Nat.pow_le_pow_right hpos_n (le_max_right D df))
-                (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right _ (le_max_right D df))))
-      have hSf_le : Sf (x, 2 ^ ν x) ≤ cf * 4 ^ df * ((n + 1) ^ E * 2 ^ (E * ν x)) :=
-        (hlen ▸ hcf (x, 2 ^ ν x)).trans (by rw [Nat.mul_assoc]; exact Nat.mul_le_mul_left cf hpow)
-      have hC : C * 2 ^ (D * ν x) * (n + 1) ^ D ≤ C * ((n + 1) ^ E * 2 ^ (E * ν x)) := by
-        rw [Nat.mul_assoc]; exact Nat.mul_le_mul_left C h1
-      have hinner : C * 2 ^ (D * ν x) * (n + 1) ^ D + Sf (x, 2 ^ ν x) + 1 ≤
-          (C + cf * 4 ^ df + 1) * ((n + 1) ^ E * 2 ^ (E * ν x)) := by nlinarith
-      exact (Nat.mul_le_mul_left c hinner).trans_eq (by dsimp only [K]; ring)
-  obtain ⟨kM, State, hfin, tm, htm⟩ := hc'
-  exact ⟨K, E, t, kM, State, hfin, tm, htm⟩
+  obtain ⟨E, t, c, hc, -⟩ := hfPS.exists_inSpace_pad hν
+  refine ⟨2 * c, E, t, decidableInTimeAndSpace_iff.mpr
+    ⟨fun x => f (x, 2 ^ ν x), hc.mono (fun _ => le_rfl) fun x => ?_, fun x => hfB (x, 2 ^ ν x)⟩⟩
+  have hpos : 1 ≤ (x.length + 1) ^ E * 2 ^ (E * ν x) :=
+    Nat.mul_pos (Nat.pow_pos (Nat.succ_pos x.length)) Nat.one_le_two_pow
+  simp only [encBits_apply]
+  nlinarith
 
 end Cslib.Complexity

@@ -59,17 +59,18 @@ validity bundle, and Word-RAM realizations here are original formalization infra
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.scanCircleStepPure_nextZ_spec`,
   `scanCircleStepPure_spec`, `round_act_mem_iff`: pure circle-scan correctness matching
   `DynamicMatching.roundMatchOpt`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_scanCircleNext`,
-  `scanCircleNextProg_ft`, `clientState_scanCircleNextProg`: uniform `Realizes .exact`,
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizesBounded_scanCircleNext`,
+  `scanCircleNextProg_ft`, `clientState_scanCircleNextProg`: uniform `RealizesBounded .exact`,
   `Memory.FramedTriple`, and read-only state certificates for `scanCircleNextProg`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_clearSubAct`,
-  `clearSubActProg_ft`: realization and framed triple for clearing `subTab[subIdx]` and
-  `act[0..U')`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_setActBins`,
-  `setActBinsProg_ft`: realization and framed triple for setting active bins `act[U'..U'+n')`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_setActBalls`,
-  `setActBallsProg_ft`: realization and framed triple for setting active balls `act[0..U')` from
-  `ElemTabRep`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizesBounded_clearSubAct`,
+  `clearSubActProg_ft`: frontier-bounded realization and framed triple for clearing
+  `subTab[subIdx]` and `act[0..U')`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizesBounded_setActBins`,
+  `setActBinsProg_ft`: frontier-bounded realization and framed triple for setting active
+  bins `act[U'..U'+n')`.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizesBounded_setActBalls`,
+  `setActBallsProg_ft`: frontier-bounded realization and framed triple for setting active
+  balls `act[0..U')` from `ElemTabRep`.
 
 ## References
 
@@ -283,11 +284,11 @@ private abbrev wScanId : Wire (fun e : MinimapScanEnv => e.elem.idBits) :=
 private abbrev wScanAct : Wire MinimapScanEnv.actOff :=
   ⟨_, fun e j => (encMinimapScanEnv_actOff e j).symm⟩
 
-private theorem realizes_bitAccess {ε α : Type} [WordEncoding ε] [WordEncoding α]
+private theorem realizesBounded_bitAccess {ε α : Type} [WordEncoding ε] [WordEncoding α]
     {base pos width wb : ε → ℕ} (wB : Wire base) (wP : Wire pos) (wK : Wire width) (wW : Wire wb)
     {p : BitAccess → Memory.Prog α} {safe : ℕ → BitAccess → Memory.State → Prop}
-    (hp : Realizes .exact p WordEncoding.encode WordEncoding.encode safe (fun _ _ => 0)) :
-    Realizes .exact (fun e => p ⟨base e, pos e, width e, wb e⟩)
+    (hp : RealizesBounded .exact p WordEncoding.encode WordEncoding.encode safe (fun _ _ => 0)) :
+    RealizesBounded .exact (fun e => p ⟨base e, pos e, width e, wb e⟩)
       WordEncoding.encode WordEncoding.encode
       (fun w e s => safe w ⟨base e, pos e, width e, wb e⟩ s) (fun _ _ => 0) :=
   hp.reindex _ WordEncoding.encode
@@ -298,44 +299,46 @@ private theorem realizes_bitAccess {ε α : Type} [WordEncoding ε] [WordEncodin
 
 private theorem bindPure {ε β α : Type} [WordEncoding ε] [WordEncoding β] [WordEncoding α]
     {f : ε → β} {safeP : ℕ → ε → Memory.State → Prop}
-    (hP : Realizes .exact (fun e => (pure (f e) : Memory.Prog β))
+    (hP : RealizesBounded .exact (fun e => (pure (f e) : Memory.Prog β))
       WordEncoding.encode WordEncoding.encode safeP (fun _ _ => 0))
     {q : ε × β → Memory.Prog α} {safeQ : ℕ → ε × β → Memory.State → Prop}
-    (hQ : Realizes .exact q WordEncoding.encode WordEncoding.encode safeQ (fun _ _ => 0)) :
-    Realizes .exact (fun e => q (e, f e)) WordEncoding.encode WordEncoding.encode
+    (hQ : RealizesBounded .exact q WordEncoding.encode WordEncoding.encode safeQ (fun _ _ => 0)) :
+    RealizesBounded .exact (fun e => q (e, f e)) WordEncoding.encode WordEncoding.encode
       (fun w e s => safeP w e s ∧ safeQ w (e, f e) s) (fun _ _ => 0) :=
   (hP.bind₀_of_run hQ (fun e _ => f e) (fun _ s => s) (fun _ _ => rfl) (fun _ _ => rfl)).congr
     fun _ => rfl
 
-private theorem realizes_bit1Access {ε α : Type} [WordEncoding ε] [WordEncoding α]
+private theorem realizesBounded_bit1Access {ε α : Type} [WordEncoding ε] [WordEncoding α]
     {base off idx wb : ε → ℕ} (wB : Wire base) (wO : Wire off) (wI : Wire idx) (wW : Wire wb)
     {p : BitAccess → Memory.Prog α} {safe : ℕ → BitAccess → Memory.State → Prop}
-    (hp : Realizes .exact p WordEncoding.encode WordEncoding.encode safe (fun _ _ => 0)) :
-    Realizes .exact (fun e => p ⟨base e, off e + idx e, 1, wb e⟩)
+    (hp : RealizesBounded .exact p WordEncoding.encode WordEncoding.encode safe (fun _ _ => 0)) :
+    RealizesBounded .exact (fun e => p ⟨base e, off e + idx e, 1, wb e⟩)
       WordEncoding.encode WordEncoding.encode
       (fun w e s => Fits w (off e + idx e) ∧ Fits w 1 ∧ safe w ⟨base e, off e + idx e, 1, wb e⟩ s)
       (fun _ _ => 0) :=
-  bindPure (Wire.pureAdd wO wI) (bindPure (Wire.pureConst 1)
-    (realizes_bitAccess wB.liftFst.liftFst Wire.fst.projSnd Wire.snd wW.liftFst.liftFst hp))
+  bindPure (Wire.pureAddBounded wO wI) (Wire.bindConstBounded 1
+    (realizesBounded_bitAccess wB.liftFst.liftFst Wire.fst.projSnd Wire.snd wW.liftFst.liftFst hp))
 
-private theorem realizes_stridedAccess {ε α : Type} [WordEncoding ε] [WordEncoding α]
+private theorem realizesBounded_stridedAccess {ε α : Type} [WordEncoding ε] [WordEncoding α]
     {base off i stride j width wb : ε → ℕ}
     (wB : Wire base) (wO : Wire off) (wI : Wire i) (wS : Wire stride) (wJ : Wire j)
     (wK : Wire width) (wW : Wire wb)
     {p : BitAccess → Memory.Prog α} {safe : ℕ → BitAccess → Memory.State → Prop}
-    (hp : Realizes .exact p WordEncoding.encode WordEncoding.encode safe (fun _ _ => 0)) :
-    Realizes .exact (fun e => p ⟨base e, off e + (i e * stride e + j e) * width e, width e, wb e⟩)
+    (hp : RealizesBounded .exact p WordEncoding.encode WordEncoding.encode safe (fun _ _ => 0)) :
+    RealizesBounded .exact
+      (fun e => p ⟨base e, off e + (i e * stride e + j e) * width e, width e, wb e⟩)
       WordEncoding.encode WordEncoding.encode
       (fun w e s => Fits w (i e) ∧ Fits w (stride e) ∧ Fits w (i e * stride e + j e) ∧
         Fits w (width e) ∧ Fits w (off e + (i e * stride e + j e) * width e) ∧
         safe w ⟨base e, off e + (i e * stride e + j e) * width e, width e, wb e⟩ s)
       (fun _ _ => 0) :=
-  ((bindPure (Wire.pureMulAdd wI wS wJ)
-      (bindPure (Wire.pureMulAdd Wire.snd wK.liftFst wO.liftFst)
-        (realizes_bitAccess wB.liftFst.liftFst Wire.snd wK.liftFst.liftFst wW.liftFst.liftFst
-          hp))).congr fun _ => congrArg p (congrArg (BitAccess.mk _ · _ _) (Nat.add_comm _ _)))
-    |>.consequence_valid fun _ e _ _ _ _ ⟨h1, h2, h3, h4, h5, h6⟩ =>
-      ⟨⟨h1, h2, h3⟩, ⟨h3, h4, Nat.add_comm (off e) _ ▸ h5⟩, Nat.add_comm (off e) _ ▸ h6⟩
+  ((bindPure (Wire.pureMulAddBounded wI wS wJ)
+      (bindPure (Wire.pureMulAddBounded Wire.snd wK.liftFst wO.liftFst)
+        (realizesBounded_bitAccess wB.liftFst.liftFst Wire.snd wK.liftFst.liftFst
+          wW.liftFst.liftFst hp))).congr fun _ =>
+      congrArg p (congrArg (BitAccess.mk _ · _ _) (Nat.add_comm _ _)))
+    |>.consequence_valid fun _ e _ _ _ _ ⟨_, _, h3, _, h5, h6⟩ =>
+      ⟨h3, Nat.add_comm (off e) _ ▸ h5, Nat.add_comm (off e) _ ▸ h6⟩
 
 /-! ### 2. Pure and Word-RAM circular successor scan (`scanCircleNextProg`) -/
 
@@ -375,11 +378,11 @@ private abbrev wFromSS : Wire ScanCircleState.toTuple := ⟨id, fun _ _ => rfl�
 private theorem pureScanState {ε : Type} [WordEncoding ε] {z fg mgp mgz map_ maz : ε → ℕ}
     (w0 : Wire z) (w1 : Wire fg) (w2 : Wire mgp) (w3 : Wire mgz) (w4 : Wire map_)
     (w5 : Wire maz) :
-    Realizes .exact
+    RealizesBounded .exact
       (fun e => (pure (ScanCircleState.mk (z e) (fg e) (mgp e) (mgz e) (map_ e) (maz e)) :
         Memory.Prog ScanCircleState))
       WordEncoding.encode WordEncoding.encode (fun _ _ _ => True) (fun _ _ => 0) :=
-  (wToSS.comp (((w0.prod w1).prod (w2.prod w3)).prod (w4.prod w5))).pureWire
+  (wToSS.comp (((w0.prod w1).prod (w2.prod w3)).prod (w4.prod w5))).pureBounded
 
 /-- Extracts the next clockwise item index `mgz` (when `fg = 1`) or `maz` from
 `ScanCircleState`. -/
@@ -642,8 +645,8 @@ private theorem scanCircleLoop_step_bd {roundIdx k : ℕ} {env : MinimapScanEnv}
 
 private abbrev ScanBodyArg := ((ScanCircleEnv × (ℕ × ℕ)) × ℕ) × ScanCircleState
 
-private theorem realizes_scanCircleBody :
-    Realizes .exact scanCircleBodyProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_scanCircleBody :
+    RealizesBounded .exact scanCircleBodyProg WordEncoding.encode WordEncoding.encode
       ScanCircleBodyPre (fun _ _ => 0) := by
   let wArg : Wire (fun x : ScanBodyArg => x.1) := Wire.fst
   let wSE := wArg.projFst.projFst
@@ -652,32 +655,33 @@ private theorem realizes_scanCircleBody :
   let pArg : Wire (fun x : ((ScanBodyArg × ℕ) × ℕ) × ℕ => x.1.1.1) := Wire.fst.liftFst.liftFst
   let pPz : Wire (fun x : ((ScanBodyArg × ℕ) × ℕ) × ℕ => x.1.1.2) := Wire.fst.projFst.projSnd
   let pSt := wSt.comp pArg
-  let hAll := Wire.branchLt pPz pSt.projSnd.projFst
+  let hAll := Wire.branchLtBounded pPz pSt.projSnd.projFst
     (pureScanState Wire.fst.projSnd pSt.projFst.projFst.projSnd pSt.projFst.projSnd.projFst
       pSt.projFst.projSnd.projSnd pPz (wZ.comp pArg))
     (pureScanState Wire.fst.projSnd pSt.projFst.projFst.projSnd pSt.projFst.projSnd.projFst
       pSt.projFst.projSnd.projSnd pSt.projSnd.projFst pSt.projSnd.projSnd)
-  let hBoth := Wire.branchLt pPz pSt.projSnd.projFst
+  let hBoth := Wire.branchLtBounded pPz pSt.projSnd.projFst
     (pureScanState Wire.fst.projSnd Wire.snd pPz (wZ.comp pArg) pPz (wZ.comp pArg))
     (pureScanState Wire.fst.projSnd Wire.snd pPz (wZ.comp pArg) pSt.projSnd.projFst
       pSt.projSnd.projSnd)
-  have hUpd := bindPure (Wire.addConst wZ.liftFst 1) (bindPure (Wire.pureConst 1)
-    ((Wire.branchLt (wArg.projFst.projSnd.projSnd.comp pArg) pPz
-      (Wire.branchLt pPz pSt.projFst.projSnd.projFst hBoth hAll) hAll).consequence_valid
+  have hUpd := bindPure (Wire.addConstBounded wZ.liftFst 1) (Wire.bindConstBounded 1
+    ((Wire.branchLtBounded (wArg.projFst.projSnd.projSnd.comp pArg) pPz
+      (Wire.branchLtBounded pPz pSt.projFst.projSnd.projFst hBoth hAll) hAll).consequence_valid
       (safe' := fun _ _ _ => True) fun _ _ _ _ _ _ _ => by split_ifs))
-  have hReadPz := bindPure (Wire.pureAdd wSE.projFst.projSnd.projFst wSE.projFst.projSnd.projSnd)
-    (bindPure (Wire.addConst wSE.projSnd.projFst.projFst.liftFst 1)
-      (realizes_stridedAccess wSE.projFst.projFst.projSnd.liftFst.liftFst
+  have hReadPz := bindPure
+    (Wire.pureAddBounded wSE.projFst.projSnd.projFst wSE.projFst.projSnd.projSnd)
+    (bindPure (Wire.addConstBounded wSE.projSnd.projFst.projFst.liftFst 1)
+      (realizesBounded_stridedAccess wSE.projFst.projFst.projSnd.liftFst.liftFst
         wSE.projSnd.projFst.projSnd.liftFst.liftFst wArg.projFst.projSnd.projFst.liftFst.liftFst
         Wire.fst.projSnd wZ.liftFst.liftFst Wire.snd wSE.projFst.projFst.projFst.liftFst.liftFst
-        realizes_readBitsAtGen))
-  have hElse := bindPure (Wire.addConst wZ 1) (pureScanState Wire.snd
+        realizesBounded_readBitsAtGen))
+  have hElse := bindPure (Wire.addConstBounded wZ 1) (pureScanState Wire.snd
     wSt.projFst.projFst.projSnd.liftFst wSt.projFst.projSnd.projFst.liftFst
     wSt.projFst.projSnd.projSnd.liftFst wSt.projSnd.projFst.liftFst wSt.projSnd.projSnd.liftFst)
-  refine (((realizes_bit1Access wSE.projFst.projFst.projSnd wSE.projSnd.projSnd wZ
-    wSE.projFst.projFst.projFst realizes_readBitsAtGen).bind₀
-    (Wire.branchEqConst Wire.snd 1
-      (Wire.fst.realizes (hReadPz.bind₀ hUpd)) (Wire.fst.realizes hElse))).congr
+  refine (((realizesBounded_bit1Access wSE.projFst.projFst.projSnd wSE.projSnd.projSnd wZ
+    wSE.projFst.projFst.projFst realizesBounded_readBitsAtGen).bind₀
+    (Wire.branchEqConstBounded Wire.snd 1
+      (Wire.fst.realizesBounded (hReadPz.bind₀ hUpd)) (Wire.fst.realizesBounded hElse))).congr
     fun ⟨⟨⟨⟨⟨⟨_, _⟩, ⟨_, _⟩⟩, ⟨⟨_, _⟩, _⟩⟩, ⟨_, _⟩⟩, _⟩, ⟨_, _, _, _, _, _⟩⟩ => by
       dsimp only [scanCircleBodyProg]
       refine congrArg (PFunctor.FreeM.bind _) (funext fun actZ => ?_)
@@ -770,25 +774,25 @@ def scanCircleNextProg : MinimapScanEnv × (ℕ × ℕ) → Memory.Prog ℕ
       roundIdx < env.elem.base.ctx.env.uLeaf ∧
       pa < env.elem.base.ctx.env.uLeaf + env.elem.base.ctx.env.nLeaf
 
-/-- Uniform `Realizes .exact` certificate for `scanCircleNextProg`. -/
-theorem realizes_scanCircleNext :
-    Realizes .exact scanCircleNextProg WordEncoding.encode WordEncoding.encode
+/-- Uniform frontier-bounded `RealizesBounded .exact` certificate for `scanCircleNextProg`. -/
+theorem realizesBounded_scanCircleNext :
+    RealizesBounded .exact scanCircleNextProg WordEncoding.encode WordEncoding.encode
       ScanCircleNextPre (fun _ _ => 0) := by
-  let hloop := realizes_forRangeFoldProg realizes_scanCircleBody fun
+  let hloop := realizesBounded_forRangeFoldProg realizesBounded_scanCircleBody fun
     | ⟨⟨⟨⟨⟨⟨_, _⟩, ⟨_, _⟩⟩, ⟨⟨_, _⟩, _⟩⟩, ⟨_, _⟩⟩, _⟩, ⟨_, _, _, _, _, _⟩⟩, _ => by
       rw [scanCircleBodyProg, memoryCost_bind', memoryCost_readBitsAtGenProg]
       omega
   let wN : Wire (fun x : ((MinimapScanEnv × (ℕ × ℕ)) × ℕ) × ℕ => x.1.2) := Wire.fst.projSnd
   let wOut := wFromSS.comp
     (Wire.snd : Wire (fun x : ((MinimapScanEnv × (ℕ × ℕ)) × ℕ) × ScanCircleState => x.2))
-  refine ((bindPure (Wire.pureAdd (mmW 2 encMinimapEnv_coord_2).liftFst
+  refine ((bindPure (Wire.pureAddBounded (mmW 2 encMinimapEnv_coord_2).liftFst
       (mmW 3 encMinimapEnv_coord_3).liftFst)
-    ((bindPure (Wire.pureConst 0)
+    ((Wire.bindConstBounded 0
         ((((wScanToSE.comp Wire.fst.liftFst.projFst).prod Wire.fst.liftFst.projSnd).prod wN).prod
           (wToSS.comp (((Wire.snd.prod Wire.snd).prod (wN.prod Wire.snd)).prod
-            (wN.prod Wire.snd))) |>.realizes hloop)).bind₀
-      (Wire.branchEqConst wOut.projFst.projFst.projSnd 1
-        wOut.projFst.projSnd.projSnd.pureWire wOut.projSnd.projSnd.pureWire))).congr
+            (wN.prod Wire.snd))) |>.realizesBounded hloop)).bind₀
+      (Wire.branchEqConstBounded wOut.projFst.projFst.projSnd 1
+        wOut.projFst.projSnd.projSnd.pureBounded wOut.projSnd.projSnd.pureBounded))).congr
     fun ⟨_, _, _⟩ => rfl).consequence_valid fun _ ⟨_, _, _⟩ _ _ _ _ ⟨_, hew, hv, hrnd, hpa⟩ => ?_
   subst hew
   exact ⟨hv.uLeaf_add_nLeaf_lt_pow, ⟨fits_zero _, (scanCircleLoopProg_ft hv hrnd hpa).1⟩,
@@ -843,17 +847,17 @@ private def ClearSubActStepPre (w : ℕ) : (MinimapScanEnv × ℕ) × ℕ → Me
     ∃ X, env.elem.base.ctx.env.w = w ∧ env.Valid X s.frontier ∧
       subIdx < env.elem.base.chooseUn ∧ u < env.elem.base.ctx.env.uLeaf
 
-private theorem realizes_clearSubActBody :
-    Realizes .exact clearSubActBodyProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_clearSubActBody :
+    RealizesBounded .exact clearSubActBodyProg WordEncoding.encode WordEncoding.encode
       ClearSubActStepPre (fun _ _ => 0) := by
   let wE : Wire (fun x : (MinimapScanEnv × ℕ) × ℕ => x.1.1) := Wire.fst.projFst
   let wB := (mmW 1 encMinimapEnv_coord_1).comp wE
   let wW := (mmW 0 encMinimapEnv_coord_0).comp wE
-  let hWr0 := Wire.appConst Wire.id 0 realizes_writeBitsAtGen
-  refine (((realizes_stridedAccess wB ((mmW 8 encMinimapEnv_coord_8).comp wE)
+  let hWr0 := Wire.bindConstBounded 0 realizesBounded_writeBitsAtGen
+  refine (((realizesBounded_stridedAccess wB ((mmW 8 encMinimapEnv_coord_8).comp wE)
       Wire.fst.projSnd ((mmW 2 encMinimapEnv_coord_2).comp wE) Wire.snd
       ((mmW 6 encMinimapEnv_coord_6).comp wE) wW hWr0).bind₀
-    (realizes_bit1Access wB.liftFst (wScanAct.comp wE).liftFst
+    (realizesBounded_bit1Access wB.liftFst (wScanAct.comp wE).liftFst
       (Wire.snd : Wire (fun x : (MinimapScanEnv × ℕ) × ℕ => x.2)).liftFst
       wW.liftFst hWr0)).congr fun ⟨⟨_, _⟩, _⟩ => rfl).consequence_valid
     fun _ ⟨⟨env, subIdx⟩, u⟩ _ _ _ _ ⟨_, hew, hv, hsub, hu⟩ => ?_
@@ -976,14 +980,15 @@ def clearSubActProg : MinimapScanEnv × ℕ → Memory.Prog Unit
     ∃ X, env.elem.base.ctx.env.w = w ∧ env.Valid X s.frontier ∧ Memory.WellFormed w s ∧
       subIdx < env.elem.base.chooseUn
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `clearSubActProg`. -/
-theorem realizes_clearSubAct :
-    Realizes .exact clearSubActProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`clearSubActProg`. -/
+theorem realizesBounded_clearSubAct :
+    RealizesBounded .exact clearSubActProg WordEncoding.encode WordEncoding.encode
       ClearSubActPre (fun _ _ => 0) := by
-  let hloop := realizes_forRangeProg realizes_clearSubActBody fun ⟨⟨_, _⟩, _⟩ _ => by
+  let hloop := realizesBounded_forRangeProg realizesBounded_clearSubActBody fun ⟨⟨_, _⟩, _⟩ _ => by
     rw [clearSubActBodyProg, memoryCost_bind', memoryCost_writeBitsAtGenProg]
     omega
-  exact (((Wire.id.prod (mmW 2 encMinimapEnv_coord_2).liftFst).realizes hloop).congr
+  exact (((Wire.id.prod (mmW 2 encMinimapEnv_coord_2).liftFst).realizesBounded hloop).congr
     fun ⟨_, _⟩ => rfl).consequence_valid fun _ ⟨_, _⟩ _ _ _ _ ⟨_, hew, hv, hwf, hsub⟩ =>
       hew ▸ (clearSubActLoopProg_ft hv (hew ▸ hwf) hsub).1
 
@@ -1026,13 +1031,13 @@ private def SetActBinsStepPre (w : ℕ) : MinimapScanEnv × ℕ → Memory.State
   | (env, b), s => ∃ X, env.elem.base.ctx.env.w = w ∧ env.Valid X s.frontier ∧
       b < env.elem.base.ctx.env.nLeaf
 
-private theorem realizes_setActBinsBody :
-    Realizes .exact setActBinsBodyProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_setActBinsBody :
+    RealizesBounded .exact setActBinsBodyProg WordEncoding.encode WordEncoding.encode
       SetActBinsStepPre (fun _ _ => 0) := by
-  refine ((bindPure (Wire.pureAdd wScanAct.liftFst (mmW 2 encMinimapEnv_coord_2).liftFst)
-    (realizes_bit1Access (mmW 1 encMinimapEnv_coord_1).liftFst.liftFst Wire.snd Wire.fst.projSnd
-      (mmW 0 encMinimapEnv_coord_0).liftFst.liftFst
-      (Wire.appConst Wire.id 1 realizes_writeBitsAtGen))).congr
+  refine ((bindPure (Wire.pureAddBounded wScanAct.liftFst (mmW 2 encMinimapEnv_coord_2).liftFst)
+    (realizesBounded_bit1Access (mmW 1 encMinimapEnv_coord_1).liftFst.liftFst Wire.snd
+      Wire.fst.projSnd (mmW 0 encMinimapEnv_coord_0).liftFst.liftFst
+      (Wire.bindConstBounded 1 realizesBounded_writeBitsAtGen))).congr
     fun ⟨_, _⟩ => rfl).consequence_valid fun _ ⟨env, b⟩ _ _ _ _ ⟨_, hew, hv, hb⟩ => ?_
   subst hew
   obtain ⟨h1, h2, h3⟩ := hv.bit1Access_ok ((Nat.add_assoc env.actOff _ _ ▸
@@ -1085,14 +1090,15 @@ def setActBinsProg (env : MinimapScanEnv) : Memory.Prog Unit :=
 @[expose] def SetActBinsPre (w : ℕ) (env : MinimapScanEnv) (s : Memory.State) : Prop :=
   ∃ X, env.elem.base.ctx.env.w = w ∧ env.Valid X s.frontier ∧ Memory.WellFormed w s
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `setActBinsProg`. -/
-theorem realizes_setActBins :
-    Realizes .exact setActBinsProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`setActBinsProg`. -/
+theorem realizesBounded_setActBins :
+    RealizesBounded .exact setActBinsProg WordEncoding.encode WordEncoding.encode
       SetActBinsPre (fun _ _ => 0) := by
-  let hloop := realizes_forRangeProg realizes_setActBinsBody fun ⟨_, _⟩ _ => by
+  let hloop := realizesBounded_forRangeProg realizesBounded_setActBinsBody fun ⟨_, _⟩ _ => by
     rw [setActBinsBodyProg, memoryCost_writeBitsAtGenProg]
     decide
-  exact (((Wire.id.prod (mmW 3 encMinimapEnv_coord_3)).realizes hloop).congr
+  exact (((Wire.id.prod (mmW 3 encMinimapEnv_coord_3)).realizesBounded hloop).congr
     fun _ => rfl).consequence_valid fun _ _ _ _ _ _ ⟨_, hew, hv, hwf⟩ =>
       hew ▸ (setActBinsLoopProg_ft hv (hew ▸ hwf)).1
 
@@ -1135,8 +1141,8 @@ private theorem elemTab_bit_lt_endBit {X fr subIdx r : ℕ} {env : MinimapScanEn
   ((Nat.lt_add_of_pos_right hv.idBits_pos).trans_le (hhi.trans hend)).trans_le
     (((Nat.le_max_right _ _).trans (Nat.le_max_left _ _)).trans (Nat.le_max_right _ _))
 
-private theorem realizes_setActBallsBody :
-    Realizes .exact setActBallsBodyProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_setActBallsBody :
+    RealizesBounded .exact setActBallsBodyProg WordEncoding.encode WordEncoding.encode
       SetActBallsStepPre (fun _ _ => 0) := by
   let wE : Wire (fun x : (MinimapScanEnv × ℕ) × ℕ => x.1.1) := Wire.fst.projFst
   let wB := (mmW 1 encMinimapEnv_coord_1).comp wE
@@ -1144,11 +1150,11 @@ private theorem realizes_setActBallsBody :
   let wEl : Wire (fun e : MinimapScanEnv => e.elem.elemOff) :=
     ⟨fun _ => Fin.castAdd 1 (Fin.castAdd 1 (Fin.natAdd (16 + 1) (0 : Fin 1))), fun e _ =>
       ((encMinimapScanEnv_elem e _).trans (encMinimapElemEnv_elemOff e.elem 0)).symm⟩
-  refine (((realizes_stridedAccess wB (wEl.comp wE) Wire.fst.projSnd
+  refine (((realizesBounded_stridedAccess wB (wEl.comp wE) Wire.fst.projSnd
       ((mmW 3 encMinimapEnv_coord_3).comp wE) Wire.snd (wScanId.comp wE) wW
-      realizes_readBitsAtGen).bind₀
-    (realizes_bit1Access wB.liftFst (wScanAct.comp wE).liftFst Wire.snd wW.liftFst
-      (Wire.appConst Wire.id 1 realizes_writeBitsAtGen))).congr
+      realizesBounded_readBitsAtGen).bind₀
+    (realizesBounded_bit1Access wB.liftFst (wScanAct.comp wE).liftFst Wire.snd wW.liftFst
+      (Wire.bindConstBounded 1 realizesBounded_writeBitsAtGen))).congr
     fun ⟨⟨_, _⟩, _⟩ => rfl).consequence_valid fun _ ⟨⟨env, subIdx⟩, r⟩ s _ _ _
     ⟨_, hew, hv, hsub, hr⟩ => ?_
   subst hew
@@ -1245,14 +1251,15 @@ def setActBallsProg : MinimapScanEnv × ℕ → Memory.Prog Unit
       ∀ u < env.elem.base.ctx.env.uLeaf,
         readBitsAt env.elem.base.ctx.env.streamBase (env.actOff + u) 1 w s.mem = 0
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `setActBallsProg`. -/
-theorem realizes_setActBalls :
-    Realizes .exact setActBallsProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`setActBallsProg`. -/
+theorem realizesBounded_setActBalls :
+    RealizesBounded .exact setActBallsProg WordEncoding.encode WordEncoding.encode
       SetActBallsPre (fun _ _ => 0) := by
-  let hloop := realizes_forRangeProg realizes_setActBallsBody fun ⟨⟨_, _⟩, _⟩ _ => by
+  let hloop := realizesBounded_forRangeProg realizesBounded_setActBallsBody fun ⟨⟨_, _⟩, _⟩ _ => by
     rw [setActBallsBodyProg, memoryCost_bind', memoryCost_readBitsAtGenProg]
     omega
-  refine (((Wire.id.prod (mmW 3 encMinimapEnv_coord_3).liftFst).realizes hloop).congr
+  refine (((Wire.id.prod (mmW 3 encMinimapEnv_coord_3).liftFst).realizesBounded hloop).congr
     fun ⟨_, _⟩ => rfl).consequence_valid fun _ ⟨_, _⟩ _ _ _ _
     ⟨_, hew, hv, hwf, hsub, helem, hz⟩ => ?_
   subst hew
