@@ -31,7 +31,7 @@ open scoped BigOperators
 variable {ι : Type*} [Fintype ι]
 
 /-- The center of mass of `A` in sign coordinates, with the empty average taken to be zero. -/
-noncomputable def signCentroid (A : Finset (ι → Bool)) : EuclideanSpace ℝ ι :=
+@[expose] noncomputable def signCentroid (A : Finset (ι → Bool)) : EuclideanSpace ℝ ι :=
   WithLp.toLp 2 fun i => 𝔼 x ∈ A, signVal (x i)
 
 /-- A set of density `α` and centroid `μ` has degree-one weight `α² ‖μ‖²`. -/
