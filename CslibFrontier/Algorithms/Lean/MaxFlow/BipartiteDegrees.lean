@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
-public import Mathlib.Algebra.Order.Ring.Defs
 public import Mathlib.Data.Finset.Card
+public import Mathlib.Data.Nat.Cast.Order.Basic
 public import Mathlib.LinearAlgebra.Matrix.Defs
 
 import CslibFrontier.Algorithms.Lean.MaxFlow.CapacitatedBipartite
@@ -22,10 +22,11 @@ import Mathlib.Tactic.NormNum
 /-!
 # Exact degrees in bipartite subgraphs
 
-A matrix over a strictly ordered semiring, bounded by the indicator of the allowed edges and
-with natural row and column margins, certifies a subgraph with those exact degrees. The matrix
-implies the capacitated Hall inequalities and equality of the degree totals. Hall gives exact
-right degrees, and equality of the totals forces every left degree to attain its bound.
+A matrix over a partially ordered additive commutative monoid with one, bounded by the indicator
+of the allowed edges and with natural row and column margins, certifies a subgraph with those
+exact degrees when addition is monotone, zero is at most one, and natural casts are injective.
+The matrix implies the capacitated Hall inequalities and equality of the degree totals.
+Hall gives exact right degrees. Equal totals force each left degree to reach its bound.
 Conversely, a subgraph supplies its indicator matrix.
 
 ## Main results
@@ -58,11 +59,13 @@ private theorem sum_degree_indicators [Fintype L] [Fintype R] {A : Type*} [AddCo
       and_comm (a := _ ∈ M), ite_and, Finset.sum_ite_irrel, Finset.sum_const_zero,
       Fintype.sum_ite_eq']
 
-/-- Over a strictly ordered semiring `K`, a matrix supported on the allowed edges `G`,
-with entries in `[0, 1]` and margins `degL` and `degR`, exists exactly when a subgraph of `G`
-has those degrees on both sides. -/
+/-- A matrix over `K` supported on the allowed edges `G`, with entries in `[0, 1]` and
+margins `degL` and `degR`, exists exactly when a subgraph of `G` has those degrees on both sides.
+The scalar type is a partially ordered additive commutative monoid with monotone addition,
+`0 ≤ 1`, and injective natural casts. -/
 theorem exists_fractional_bipartite_degrees_iff
-    {K : Type*} [Semiring K] [PartialOrder K] [IsStrictOrderedRing K]
+    {K : Type*} [AddCommMonoidWithOne K] [PartialOrder K]
+    [AddLeftMono K] [ZeroLEOneClass K] [CharZero K]
     [Fintype L] [Fintype R] (G : Finset (L × R)) (degL : L → ℕ) (degR : R → ℕ) :
     (∃ x : Matrix L R K, (∀ i j, 0 ≤ x i j ∧ x i j ≤ if (i, j) ∈ G then 1 else 0) ∧
       (∀ i, ∑ j, x i j = (degL i : K)) ∧ (∀ j, ∑ i, x i j = (degR j : K))) ↔
