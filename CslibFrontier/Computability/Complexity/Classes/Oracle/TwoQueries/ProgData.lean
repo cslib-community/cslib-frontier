@@ -30,11 +30,17 @@ has an edge to `c` and that the verifier of the proof system accepts the request
 circuit of the certificate has no satisfying assignment, for the tableau of `P` itself on the
 previous data.
 
-This is the checker of this development, adapted from the one of the paper in four ways.
+This is the checker of this development, adapted from the one of the paper in six ways.
+The paper fixes the length of the free part `π` from `h` and `n` and rejects malformed data before
+it branches. Here `Pfun` takes typed data `PIn`: for `i = 0` it accepts every free part when the
+other fields describe the first configuration, and for `i > 0` it builds the tableau of the previous
+step for a free part of the length of the supplied one. The fixed length of the free part is
+imposed by the later layer, whose statements are about free parts of one given length.
 The clock guard `|s| = ℓ / 16` checks the encoding of the chosen clock marker; it does not enforce
 the paper's `log₂ L ≤ h` (with `ℓ = log₂ L`), which holds on the intended inputs of the later layer
-(there `ℓ < h`). The certificate is that of a circuit with the gate budget `h + 2`, where the paper
-bounds the number of gates by `g = ⌊h ^ (1 / 4)⌋`. The verifier of the proof system takes
+(there `ℓ < h`). The tableau of `PDat.tabArg` has `2 ^ (ℓ / 4)` steps, where Section 5.2 takes
+`T = 2 ^ ⌊ℓ / 3⌋`. The certificate is that of a circuit with the gate budget `h + 2`, where the
+paper bounds the number of gates by `g = ⌊h ^ (1 / 4)⌋`. The verifier of the proof system takes
 `p_E(|request|)` bits from the slot of the witness, since the requests are padded to at least `h`
 bits. And the program checks that the request is accepted by the verifier of the supplied `E`,
 that is, that it lies in `E`; that it is unsatisfiable is the soundness premise on `E` of the later
