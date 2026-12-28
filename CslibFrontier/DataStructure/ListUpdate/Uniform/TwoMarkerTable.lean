@@ -7,6 +7,7 @@ Authors: Sebastian Senge
 module
 -- upstream: candidate
 
+public import Cslib.Init
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.Linarith
