@@ -10,11 +10,10 @@ module
 public import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Algebra.Order.Group.Int
+import CslibFrontier.Algorithms.Lean.Assignment.Basic
 import CslibFrontier.Algorithms.Lean.MaxFlow.Hungarian
 import CslibFrontier.Algorithms.ShortestPaths.Closure
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Finset.Lattice.Fold
 
 /-!
 # Assignment costs and feasible potentials
@@ -103,11 +102,11 @@ theorem IsShortestDistanceMatrix.exists_perm_isGreatest_sum_sub
   obtain ⟨σ, y, z, hmin, hyz, hcost⟩ := Lean.MaxFlow.exists_perm_assignment c
   have hub (h : V → ℤ) (hh : (distanceGraph D).IsFeasiblePotential (fun _ => True) h) :
       (∑ i, (h (t i) - h (s i))) ≤ ∑ i, c (i, σ i) := by
-    calc
-      (∑ i, (h (t i) - h (s i))) = ∑ i, (h (t (σ i)) - h (s i)) := by
-        rw [Finset.sum_sub_distrib, Finset.sum_sub_distrib, Equiv.sum_comp σ (fun i => h (t i))]
-      _ ≤ ∑ i, c (i, σ i) := Finset.sum_le_sum fun i _ =>
-        (hd.isGreatest_sub (hc i (σ i))).2 ⟨h, hh, rfl⟩
+    have hdual (i j : Fin n) : -h (s i) + h (t j) ≤ c (i, j) := by
+      rw [add_comm, ← sub_eq_add_neg]
+      exact (hd.isGreatest_sub (hc i j)).2 ⟨h, hh, rfl⟩
+    rw [Finset.sum_sub_distrib, sub_eq_add_neg, add_comm, ← Finset.sum_neg_distrib]
+    exact Lean.Assignment.sum_add_sum_le_sum_perm hdual σ
   obtain ⟨h, hh, hs, ht⟩ := exists_potential_of_assignment_dual hd.toIsDistanceMatrix s t c hc hyz
   have hhD := hd.isFeasiblePotential_iff.mpr hh
   have hlo : (∑ i, c (i, σ i)) ≤ ∑ i, (h (t i) - h (s i)) := by
@@ -120,19 +119,19 @@ theorem IsShortestDistanceMatrix.exists_perm_isGreatest_sum_sub
   rintro _ ⟨f, hf, rfl⟩
   exact hub f hf
 
-/-- Two vertices with a one-way arc of weight `-1` from `false` to `true`. -/
-private def oneWay (i j : Bool) : WithTop ℤ :=
-  if i = j then 0 else if i then ⊤ else ((-1 : ℤ) : WithTop ℤ)
+/-- The source 0 cannot reach 2, but both constrain the target 1. -/
+private def oneWay (i j : Fin 3) : WithTop ℤ :=
+  if i = j then 0 else if j = 1 then ↑(if i = 0 then (-1 : ℤ) else -3) else ⊤
 
-/-- Two copies of the same source and target give the attainable total `-2`, with the reverse
-distance infinite. -/
-private example : IsGreatest ((fun h : Bool → ℤ => h true - h false + (h true - h false)) ''
+-- The two copies of 0 → 1 attain a total of -2. The potential must also
+-- satisfy the incoming edge of weight -3 from the unreachable vertex 2.
+private example : IsGreatest ((fun h : Fin 3 → ℤ => h 1 - h 0 + (h 1 - h 0)) ''
     {h | (distanceGraph oneWay).IsFeasiblePotential (fun _ => True) h}) (-2) := by
   have hd : IsShortestDistanceMatrix oneWay (zeroDiag oneWay) :=
-    isShortestDistanceMatrix_zeroDiag_of_close_eq_inr (ks := [false, true]) (by decide)
+    isShortestDistanceMatrix_zeroDiag_of_close_eq_inr (ks := [0, 1, 2]) (by decide)
       (close_eq_inr_self (by decide) _)
   obtain ⟨_, _, h⟩ := hd.exists_perm_isGreatest_sum_sub (n := 2)
-    (fun _ => false) (fun _ => true) (fun _ => -1) (fun _ _ => rfl)
+    (fun _ => 0) (fun _ => 1) (fun _ => -1) (fun _ _ => rfl)
   have hcost : (-1 : ℤ) + -1 = -2 := by decide
   simpa only [Fin.sum_univ_two, hcost] using h
 
