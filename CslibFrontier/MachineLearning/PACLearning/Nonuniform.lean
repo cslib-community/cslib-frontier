@@ -21,33 +21,31 @@ import CslibFrontier.Tactic.LinarithCast
 
 A class `C` is *nonuniformly learnable* if the sample size needed to compete with a hypothesis
 `h ∈ C` may depend on `h` [ShalevShwartzBenDavid2014, Definition 7.1]: a single learning rule
-`A : (m : ℕ) → Learner α β m` (independent of `ε` and `δ`, formalized by `IsNonuniformLearnerFor`)
-achieves, for every accuracy `ε`, confidence `δ`, and `h ∈ C`, a sample threshold `m₀(ε, δ, h)`
-from which on, for every distribution `D` of the family, the error of `A m` exceeds `L_D(h) + ε`
-with probability at most `δ`. The weaker predicate `IsNonuniformLearnable` lets the learner depend
-on `(ε, δ)` (matching upstream `IsPACLearnable` conventions). PAC learnability asks for one sample
-size that works for every `h` simultaneously, measured against `optimalError D C`.
+`A : (m : ℕ) → Learner α β m` (independent of `ε` and `δ`, formalized by `IsNonuniformLearnerFor`,
+with `IsNonuniformLearnable C 𝒟 := ∃ A, IsNonuniformLearnerFor A C 𝒟`) achieves, for every
+accuracy `ε`, confidence `δ`, and `h ∈ C`, a sample threshold `m₀(ε, δ, h)` from which on, for
+every distribution `D` of the family, the error of `A m` exceeds `L_D(h) + ε` with probability at
+most `δ`. PAC learnability asks for one sample size that works for every `h` simultaneously,
+measured against `optimalError D C`.
 
-A countable union `⋃ i, H i` of classes with uniform convergence rates `ε i m δ → 0` admits a
-single fixed `(ε, δ)`-independent SRM learner (`exists_isNonuniformLearnerFor_iUnion`) using a
-diagonalized confidence schedule `δ_m → 0` [ShalevShwartzBenDavid2014, Theorem 7.3], and for a
-fixed confidence `δ` the SRM rule with minimal uniform-convergence penalties `ucRate` achieves
-the explicit Theorem 7.5 sample-complexity bound `m^{UC}_{H n}(ε / 2, 6 δ / (π (n + 1))²)` under
-the 0-indexed Basel weighting `Weighting.basel` [ShalevShwartzBenDavid2014, Theorem 7.5, pp. 87-88]
+A countable union `⋃ i, H i` of classes with uniform convergence rates `ε i m δ → 0` is
+nonuniformly learnable by a single `(ε, δ)`-independent SRM rule (`isNonuniformLearnable_iUnion`)
+using a diagonalized confidence schedule `δ_m → 0` [ShalevShwartzBenDavid2014, Theorem 7.3], and
+for a fixed confidence `δ` the SRM rule with pointwise minimal uniform-convergence penalties
+`ucRate` achieves the explicit Theorem 7.5 sample-complexity bound
+`m^{UC}_{H n}(ε / 2, 6 δ / (π (n + 1))²) ≤ m` under the 0-indexed Basel weighting `Weighting.basel`
+[ShalevShwartzBenDavid2014, Theorem 7.5, pp. 87-88]
 (`IsSRM.measure_pi_lt_error_le_of_ucSampleComplexity_le`, `IsSRM.measure_pi_lt_error_le_basel`,
 `exists_srm_nonuniform_rate_basel`). In particular every countable class whose hypotheses have
-measurable misclassification sets admits a fixed nonuniform learner over all distributions
-(`exists_isNonuniformLearnerFor_of_countable`), even when it has infinite VC dimension and is not
-PAC learnable. Every PAC learnable class likewise admits a single fixed nonuniform learner
-(`IsPACLearnable.exists_isNonuniformLearnerFor`). Conversely, on any domain with measurable
-singletons, nonuniform learnability over a family containing the realizable distributions forces
-the class to be a countable union of finite-VC classes
-(`IsNonuniformLearnable.exists_hasFiniteVCDim_iUnion`), yielding the full characterization
-[ShalevShwartzBenDavid2014, Theorem 7.2] on countable domains in both fixed-learner and
-parameter-dependent forms (`exists_isNonuniformLearnerFor_univ_iff`,
-`exists_isNonuniformLearnerFor_univ_iff_iUnion_isPACLearnable`, `isNonuniformLearnable_univ_iff`,
-`isNonuniformLearnable_univ_iff_iUnion_isPACLearnable`).
-Any class shattering an infinite set fails to be a countable union of finite-VC classes and is
+measurable misclassification sets is nonuniformly learnable over all distributions
+(`isNonuniformLearnable_of_countable`), even when it has infinite VC dimension and is not PAC
+learnable. Every PAC learnable class is likewise nonuniformly learnable
+(`IsPACLearnable.isNonuniformLearnable`). Conversely, on any domain with measurable singletons,
+nonuniform learnability over a family containing the realizable distributions forces the class to
+be a countable union of finite-VC classes (`IsNonuniformLearnable.exists_hasFiniteVCDim_iUnion`),
+yielding the full characterization [ShalevShwartzBenDavid2014, Theorem 7.2] on countable domains
+(`isNonuniformLearnable_univ_iff`, `isNonuniformLearnable_univ_iff_iUnion_isPACLearnable`). Any
+class shattering an infinite set fails to be a countable union of finite-VC classes and is
 therefore not nonuniformly learnable [ShalevShwartzBenDavid2014, Exercise 7.5.3]
 (`not_isNonuniformLearnable_of_setShatters_infinite`, `not_isNonuniformLearnable_univ`).
 
@@ -60,9 +58,8 @@ functions and all distributions [ShalevShwartzBenDavid2014, Example 7.4, Exercis
 (`isConsistentRule_memorize`).
 
 The parameter conventions follow upstream `IsPACLearnable`: accuracy and confidence range over
-`Set.Ioo (0 : ℝ≥0) 1` and the distribution family `𝒟` is explicit. `IsNonuniformLearnerFor`
-matches Definition 7.1's fixed-learner quantifier order (`∃ A, ∀ ε δ, ...`), while
-`IsNonuniformLearnable` preserves the `(ε, δ)`-dependent quantifier order (`∀ ε δ, ∃ A, ...`).
+`Set.Ioo (0 : ℝ≥0) 1` and the distribution family `𝒟` is explicit, while `IsNonuniformLearnable`
+uses Definition 7.1's fixed-learner quantifier order (`∃ A, IsNonuniformLearnerFor A C 𝒟`).
 For Theorem 7.5's exact sample-complexity bound `m^{UC}_{H n}(ε / 2, 6 δ / (π (n + 1))²)`, the
 SRM rule takes `δ` as input as in [ShalevShwartzBenDavid2014, Section 7.2, p. 87], with 0-indexed
 classes `H : ℕ → ConceptClass α β` (corresponding to 1-indexed `H_{n+1}`). `IsConsistentRule` is
@@ -71,10 +68,10 @@ named to distinguish statistical consistency of a learning rule from `IsConsiste
 
 ## Main definitions
 
-- `IsNonuniformLearnable C 𝒟`: `C` is nonuniformly learnable over `𝒟` (learner may depend on
-  `(ε, δ)`).
 - `IsNonuniformLearnerFor A C 𝒟`: the single learning rule `A` nonuniformly learns `C` over `𝒟`
   [ShalevShwartzBenDavid2014, Definition 7.1].
+- `IsNonuniformLearnable C 𝒟`: `C` is nonuniformly learnable over `𝒟`
+  (`∃ A, IsNonuniformLearnerFor A C 𝒟`).
 - `IsConsistentRule A C 𝒟`: the learning rule `A` is statistically consistent for `C` over `𝒟`
   [ShalevShwartzBenDavid2014, Definition 7.8].
 - `memorize`: the Memorize learning rule returning an empirically most frequent label at each
@@ -83,28 +80,22 @@ named to distinguish statistical consistency of a learning rule from `IsConsiste
 ## Main results
 
 - `IsNonuniformLearnerFor.isNonuniformLearnable`, `IsNonuniformLearnable.antitone_family`,
-  `IsNonuniformLearnable.antitone_C`: fixed-learner implication and monotonicity.
-- `exists_isNonuniformLearnerFor_iUnion`, `isNonuniformLearnable_iUnion`,
-  `exists_isNonuniformLearnerFor_iUnion_of_hasUniformConvergence`,
-  `isNonuniformLearnable_iUnion_of_hasUniformConvergence`: a countable union of uniformly
-  convergent classes admits a single fixed nonuniform SRM learner.
-- `exists_isNonuniformLearnerFor_of_countable`, `isNonuniformLearnable_of_countable`: every
-  countable class with measurable misclassification sets admits a fixed nonuniform learner over
-  all distributions.
-- `IsPACLearnable.exists_isNonuniformLearnerFor`, `IsPACLearnable.isNonuniformLearnable`: every
-  PAC learnable class admits a single fixed nonuniform learner.
-- `HasUniformConvergence.ucRate_le_of_ucSampleComplexity_le`,
-  `HasUniformConvergence.exists_hasUniformConvergenceRate`: `ucRate` satisfies the Equation (7.1)
-  bound from `ucSampleComplexity` and vanishes as `m → ∞`.
+  `IsNonuniformLearnable.antitone_C`: fixed-learner packaging and monotonicity.
+- `isNonuniformLearnable_iUnion`, `isNonuniformLearnable_iUnion_of_hasUniformConvergence`: a
+  countable union of uniformly convergent classes is nonuniformly learnable by SRM.
+- `isNonuniformLearnable_of_countable`: every countable class with measurable misclassification
+  sets is nonuniformly learnable over all distributions.
+- `IsPACLearnable.isNonuniformLearnable`: every PAC learnable class is nonuniformly learnable.
+- `HasUniformConvergence.ucSampleComplexity_lt_top`,
+  `HasUniformConvergence.exists_hasUniformConvergenceRate`: uniform convergence yields finite
+  `ucSampleComplexity` for positive `(ε, δ)` and a vanishing rate `ucRate`.
 - `IsSRM.measure_pi_lt_error_le_of_ucSampleComplexity_le`, `IsSRM.measure_pi_lt_error_le_basel`,
   `exists_srm_nonuniform_rate_basel`: **explicit Theorem 7.5 SRM sample complexity**
-  `m^{UC}_{H n}(ε / 2, 6 δ / (π (n + 1))²)` under `Weighting.basel`
+  `m^{UC}_{H n}(ε / 2, 6 δ / (π (n + 1))²) ≤ m` under `Weighting.basel`
   [ShalevShwartzBenDavid2014, Theorem 7.5, pp. 87-88].
 - `IsNonuniformLearnable.exists_hasFiniteVCDim_iUnion`: nonuniform learnability over a family
   containing the realizable distributions forces a countable union of finite-VC classes.
-- `exists_isNonuniformLearnerFor_univ_iff`,
-  `exists_isNonuniformLearnerFor_univ_iff_iUnion_isPACLearnable`,
-  `isNonuniformLearnable_univ_iff`, `isNonuniformLearnable_univ_iff_iUnion_isPACLearnable`:
+- `isNonuniformLearnable_univ_iff`, `isNonuniformLearnable_univ_iff_iUnion_isPACLearnable`:
   **characterization of nonuniform learnability** on countable domains
   [ShalevShwartzBenDavid2014, Theorem 7.2].
 - `not_exists_hasFiniteVCDim_iUnion_of_setShatters_infinite`,
@@ -132,16 +123,6 @@ namespace Cslib.MachineLearning.PACLearning
 
 variable {α β : Type*} [MeasurableSpace α] [MeasurableSpace β]
 
-/-- The class `C` is *nonuniformly learnable* over the family `𝒟` [ShalevShwartzBenDavid2014,
-Definition 7.1]: for every accuracy `ε` and confidence `δ` there are learners `A m`, one for each
-sample size, such that for every `h ∈ C` there is a sample size `m₀` from which on, for every
-probability measure `D ∈ 𝒟`, the error of `A m` exceeds `error D h + ε` with probability at most
-`δ`. Unlike `IsNonuniformLearnerFor`, this predicate allows `A` to depend on `(ε, δ)`. -/
-@[expose] def IsNonuniformLearnable (C : ConceptClass α β) (𝒟 : Set (Measure (α × β))) : Prop :=
-  ∀ ε δ : Set.Ioo (0 : ℝ≥0) 1, ∃ A : (m : ℕ) → Learner α β m, ∀ h ∈ C, ∃ m₀, ∀ m ≥ m₀,
-    ∀ (D : Measure (α × β)) [IsProbabilityMeasure D], D ∈ 𝒟 →
-      Measure.pi (fun _ : Fin m => D) {S | error D h + ↑ε.val < error D (A m S)} ≤ ↑δ.val
-
 /-- The learning rule `A` *nonuniformly learns* `C` over `𝒟` [ShalevShwartzBenDavid2014,
 Definition 7.1, p. 84]: a single rule `(m : ℕ) → Learner α β m`, independent of `(ε, δ)`,
 achieves the nonuniform sample-size guarantee for every `ε, δ ∈ (0, 1)` and `h ∈ C`. -/
@@ -151,27 +132,35 @@ achieves the nonuniform sample-size guarantee for every `ε, δ ∈ (0, 1)` and 
     ∀ (D : Measure (α × β)) [IsProbabilityMeasure D], D ∈ 𝒟 →
       Measure.pi (fun _ : Fin m => D) {S | error D h + ↑ε.val < error D (A m S)} ≤ ↑δ.val
 
+/-- The class `C` is *nonuniformly learnable* over the family `𝒟` [ShalevShwartzBenDavid2014,
+Definition 7.1, p. 84]: there exists a single learning rule `A : (m : ℕ) → Learner α β m`,
+independent of `(ε, δ)`, such that for every accuracy `ε`, confidence `δ`, and `h ∈ C` there is a
+sample size `m₀` from which on, for every probability measure `D ∈ 𝒟`, the error of `A m` exceeds
+`error D h + ε` with probability at most `δ`. -/
+@[expose] def IsNonuniformLearnable (C : ConceptClass α β) (𝒟 : Set (Measure (α × β))) : Prop :=
+  ∃ A, IsNonuniformLearnerFor A C 𝒟
+
 /-- A class with a rule-level nonuniform learner is nonuniformly learnable. -/
 theorem IsNonuniformLearnerFor.isNonuniformLearnable {A : (m : ℕ) → Learner α β m}
     {C : ConceptClass α β} {𝒟 : Set (Measure (α × β))} (h : IsNonuniformLearnerFor A C 𝒟) :
     IsNonuniformLearnable C 𝒟 :=
-  fun ε δ => ⟨A, h ε δ⟩
+  ⟨A, h⟩
 
 /-- Nonuniform learnability is antitone in the distribution family. -/
 theorem IsNonuniformLearnable.antitone_family {C : ConceptClass α β}
     {𝒟 𝒟' : Set (Measure (α × β))} (h𝒟 : 𝒟 ⊆ 𝒟') (hC : IsNonuniformLearnable C 𝒟') :
-    IsNonuniformLearnable C 𝒟 := fun ε δ =>
-  let ⟨A, hA⟩ := hC ε δ
-  ⟨A, fun h hh =>
-    let ⟨m₀, hm₀⟩ := hA h hh
+    IsNonuniformLearnable C 𝒟 :=
+  let ⟨A, hA⟩ := hC
+  ⟨A, fun ε δ h hh =>
+    let ⟨m₀, hm₀⟩ := hA ε δ h hh
     ⟨m₀, fun m hm D _ hD => hm₀ m hm D (h𝒟 hD)⟩⟩
 
 /-- Nonuniform learnability is antitone in the class. -/
 theorem IsNonuniformLearnable.antitone_C {C C' : ConceptClass α β}
     {𝒟 : Set (Measure (α × β))} (hCC' : C ⊆ C') (hC : IsNonuniformLearnable C' 𝒟) :
-    IsNonuniformLearnable C 𝒟 := fun ε δ =>
-  let ⟨A, hA⟩ := hC ε δ
-  ⟨A, fun h hh => hA h (hCC' hh)⟩
+    IsNonuniformLearnable C 𝒟 :=
+  let ⟨A, hA⟩ := hC
+  ⟨A, fun ε δ h hh => hA ε δ h (hCC' hh)⟩
 
 /-- Strictly increasing threshold schedule built from `M`: `schedule M 0 = 0` and
 `schedule M (k + 1) = max (schedule M k + 1) (M k)`. -/
@@ -198,19 +187,20 @@ private theorem le_stage_of_schedule_le (M : ℕ → ℕ) {k m : ℕ} (h : sched
     k ≤ stage M m :=
   le_csSup ⟨m, fun j hj => ((schedule_strictMono M).id_le j).trans hj⟩ h
 
-/-- **Fixed-learner nonuniform learnability of countable unions** [ShalevShwartzBenDavid2014,
-Definition 7.1 and Theorem 7.3, pp. 84-85]: if each class `H i` of a countable family has uniform
-convergence rate `ε i` over `𝒟` with `ε i m δ → 0` as `m → ∞` for every `δ > 0`, then there is a
-single `(ε, δ)`-independent SRM learning rule `A : (m : ℕ) → Learner α β m` that nonuniformly
-learns `⋃ i, H i` over `𝒟`. Using a diagonalized confidence schedule `δ_m = 1 / (stage M m + 1)`
-that decays slowly enough for `ε i m (w i · δ_m) → 0` on every index `i` simultaneously, `A m`
-minimizes the SRM objective with penalty `max (ε i m (w i · δ_m)) 0 + e i / m`. -/
-theorem exists_isNonuniformLearnerFor_iUnion [DecidableEq β] [Nonempty (α → β)] {ι : Type*}
+/-- **Countable unions of uniformly convergent classes are nonuniformly learnable**
+[ShalevShwartzBenDavid2014, Definition 7.1 and Theorem 7.3, pp. 84-85]: if each class `H i` of a
+countable family has uniform convergence rate `ε i` over `𝒟` with `ε i m δ → 0` as `m → ∞` for
+every `δ > 0`, then `⋃ i, H i` is nonuniformly learnable over `𝒟` by a single `(ε, δ)`-independent
+SRM learning rule using a diagonalized confidence schedule `δ_m = 1 / (stage M m + 1)` and penalty
+`max (ε i m (w i · δ_m)) 0 + e i / m`. For the explicit Theorem 7.5 sample-complexity rate under
+`w(n) = 6 / (π (n + 1))²`, see `IsSRM.measure_pi_lt_error_le_basel` and
+`exists_srm_nonuniform_rate_basel`. -/
+theorem isNonuniformLearnable_iUnion [DecidableEq β] [Nonempty (α → β)] {ι : Type*}
     [Countable ι] {H : ι → ConceptClass α β} {𝒟 : Set (Measure (α × β))}
     {ε : ι → ℕ → ℝ → ℝ}
     (hH : ∀ i, HasUniformConvergenceRate (H i) 𝒟 (ε i))
     (hε : ∀ i, ∀ δ : ℝ, 0 < δ → Tendsto (fun m => ε i m δ) atTop (𝓝 0)) :
-    ∃ A : (m : ℕ) → Learner α β m, IsNonuniformLearnerFor A (⋃ i, H i) 𝒟 := by
+    IsNonuniformLearnable (⋃ i, H i) 𝒟 := by
   classical
   obtain ⟨e, he⟩ := exists_injective_nat ι
   obtain ⟨w⟩ := Weighting.nonempty (ι := ι)
@@ -271,46 +261,22 @@ theorem exists_isNonuniformLearnerFor_iUnion [DecidableEq β] [Nonempty (α → 
   · rw [← ENNReal.ofReal_coe_nnreal]
     exact ENNReal.ofReal_le_ofReal (hδle.trans (hk₀.le.trans (min_le_right _ _)))
 
-/-- **Countable unions of uniformly convergent classes are nonuniformly learnable**
-[ShalevShwartzBenDavid2014, Theorem 7.3]: if each class `H i` of a countable family has uniform
-convergence rate `ε i` over `𝒟` with `ε i m δ → 0` as `m → ∞` for every `δ > 0`, then
-`⋃ i, H i` is nonuniformly learnable over `𝒟`, witnessed by the single fixed SRM learner from
-`exists_isNonuniformLearnerFor_iUnion`. For the explicit Theorem 7.5 sample-complexity rate under
-`w(n) = 6 / (π (n + 1))²`, see `IsSRM.measure_pi_lt_error_le_basel` and
-`exists_srm_nonuniform_rate_basel`. -/
-theorem isNonuniformLearnable_iUnion [DecidableEq β] [Nonempty (α → β)] {ι : Type*}
-    [Countable ι] {H : ι → ConceptClass α β} {𝒟 : Set (Measure (α × β))}
-    {ε : ι → ℕ → ℝ → ℝ}
-    (hH : ∀ i, HasUniformConvergenceRate (H i) 𝒟 (ε i))
-    (hε : ∀ i, ∀ δ : ℝ, 0 < δ → Tendsto (fun m => ε i m δ) atTop (𝓝 0)) :
-    IsNonuniformLearnable (⋃ i, H i) 𝒟 :=
-  let ⟨_, hA⟩ := exists_isNonuniformLearnerFor_iUnion hH hε
-  hA.isNonuniformLearnable
-
-/-- **Countable classes admit a fixed nonuniform learner** [ShalevShwartzBenDavid2014, Definition
-7.1 and Section 7.3]: every countable class whose hypotheses have measurable misclassification sets
-admits a single `(ε, δ)`-independent SRM learner over all distributions. -/
-theorem exists_isNonuniformLearnerFor_of_countable [Nonempty (α → β)] {C : ConceptClass α β}
+/-- **Countable classes are nonuniformly learnable** [ShalevShwartzBenDavid2014, Definition 7.1
+and Section 7.3]: every countable class whose hypotheses have measurable misclassification sets is
+nonuniformly learnable over all distributions by a single `(ε, δ)`-independent SRM learner over
+its singletons with Hoeffding rates. -/
+theorem isNonuniformLearnable_of_countable [Nonempty (α → β)] {C : ConceptClass α β}
     (hC : C.Countable) (hmeas : ∀ h ∈ C, MeasurableSet {p : α × β | h p.1 ≠ p.2}) :
-    ∃ A : (m : ℕ) → Learner α β m, IsNonuniformLearnerFor A C Set.univ := by
+    IsNonuniformLearnable C Set.univ := by
   classical
   have : Countable C := hC.to_subtype
   have hU : C = ⋃ h : C, ({(h : α → β)} : ConceptClass α β) := by
     ext g
     simp
   rw [hU]
-  exact exists_isNonuniformLearnerFor_iUnion
+  exact isNonuniformLearnable_iUnion
     (fun h => hasUniformConvergenceRate_singleton (hmeas h h.property))
     fun _ δ _ => tendsto_sqrt_log_div_two_mul_atTop (2 / δ)
-
-/-- **Countable classes are nonuniformly learnable** [ShalevShwartzBenDavid2014, Section 7.3]:
-every countable class whose hypotheses have measurable misclassification sets is nonuniformly
-learnable over all distributions, by SRM over its singletons with Hoeffding rates. -/
-theorem isNonuniformLearnable_of_countable [Nonempty (α → β)] {C : ConceptClass α β}
-    (hC : C.Countable) (hmeas : ∀ h ∈ C, MeasurableSet {p : α × β | h p.1 ≠ p.2}) :
-    IsNonuniformLearnable C Set.univ :=
-  let ⟨_, hA⟩ := exists_isNonuniformLearnerFor_of_countable hC hmeas
-  hA.isNonuniformLearnable
 
 /-! ### PAC learnability implies nonuniform learnability -/
 
@@ -329,13 +295,13 @@ private theorem measurePreserving_samplePrefix {Z : Type*} [MeasurableSpace Z]
     (measurePreserving_fst.comp
       (measurePreserving_piEquivPiSubtypeProd (fun _ : Fin m => D) (·.val < m₀)))
 
-/-- **PAC learnability implies fixed-learner nonuniform learnability** [ShalevShwartzBenDavid2014,
-Definition 7.1 and Section 7.1, p. 84]: a PAC learnable class admits a single `(ε, δ)`-independent
-learning rule `A : (m : ℕ) → Learner α β m` that nonuniformly learns `C` over `𝒟`, scheduled over
-a sequence of `(1 / (k + 2), 1 / (k + 2))`-PAC learners by projecting onto sample prefixes. -/
-theorem IsPACLearnable.exists_isNonuniformLearnerFor [Nonempty (α → β)] {C : ConceptClass α β}
+/-- **PAC learnability implies nonuniform learnability** [ShalevShwartzBenDavid2014, Definition
+7.1 and Section 7.1, p. 84]: a PAC learnable class is nonuniformly learnable by a single
+`(ε, δ)`-independent learning rule `A : (m : ℕ) → Learner α β m`, scheduled over a sequence of
+`(1 / (k + 2), 1 / (k + 2))`-PAC learners by projecting onto sample prefixes. -/
+theorem IsPACLearnable.isNonuniformLearnable [Nonempty (α → β)] {C : ConceptClass α β}
     {𝒟 : Set (Measure (α × β))} (h : IsPACLearnable C 𝒟) :
-    ∃ A : (m : ℕ) → Learner α β m, IsNonuniformLearnerFor A C 𝒟 := by
+    IsNonuniformLearnable C 𝒟 := by
   let η (k : ℕ) : Set.Ioo (0 : ℝ≥0) 1 :=
     ⟨1 / ((k : ℝ≥0) + 2), by positivity, by
       rw [div_lt_one (by positivity)]
@@ -375,59 +341,26 @@ theorem IsPACLearnable.exists_isNonuniformLearnerFor [Nonempty (α → β)] {C :
     rw [hmp.map_eq]
     exact (hA₀ j D hD).trans (by exact_mod_cast hδj))
 
-/-- **PAC learnability implies nonuniform learnability** [ShalevShwartzBenDavid2014, Section 7.1]:
-a PAC learnable class is nonuniformly learnable, witnessed by the single fixed learner from
-`IsPACLearnable.exists_isNonuniformLearnerFor`. -/
-theorem IsPACLearnable.isNonuniformLearnable [Nonempty (α → β)] {C : ConceptClass α β}
-    {𝒟 : Set (Measure (α × β))} (h : IsPACLearnable C 𝒟) :
-    IsNonuniformLearnable C 𝒟 :=
-  let ⟨_, hA⟩ := h.exists_isNonuniformLearnerFor
-  hA.isNonuniformLearnable
-
 /-! ### Characterization of nonuniform learnability (Theorem 7.2) and SRM rate (Theorem 7.5) -/
 
-/-- Every `HasUniformConvergence` class satisfies the defining set of `ucSampleComplexity` for all
-positive `ε` and `δ` (trivializing to `m₀ = 1` when `1 ≤ ε` or `1 ≤ δ`). -/
-private theorem HasUniformConvergence.ucSampleComplexity_mem [DecidableEq β]
+/-- Every class with `HasUniformConvergence H 𝒟` has finite uniform-convergence sample complexity
+for every `ε > 0` and `δ > 0` (trivializing to `m₀ = 1` when `1 ≤ ε` or `1 ≤ δ`). -/
+theorem HasUniformConvergence.ucSampleComplexity_lt_top [DecidableEq β]
     {H : ConceptClass α β} {𝒟 : Set (Measure (α × β))} (hH : HasUniformConvergence H 𝒟)
     {ε δ : ℝ} (hε0 : 0 < ε) (hδ0 : 0 < δ) :
-    0 < ucSampleComplexity H 𝒟 ε δ ∧
-      HasUniformConvergenceRate H 𝒟
-        (fun m δ' => if ucSampleComplexity H 𝒟 ε δ ≤ m ∧ δ ≤ δ' then ε else 1) := by
-  refine Nat.sInf_mem (s := {m₀ : ℕ | 0 < m₀ ∧
-    HasUniformConvergenceRate H 𝒟 (fun m δ' => if m₀ ≤ m ∧ δ ≤ δ' then ε else 1)}) ?_
+    ucSampleComplexity H 𝒟 ε δ < ⊤ := by
   by_cases hε1 : 1 ≤ ε
-  · refine ⟨1, one_pos, (hasUniformConvergenceRate_one H 𝒟).mono fun m δ' => ?_⟩
-    split_ifs <;> linarith
+  · refine lt_of_le_of_lt (iInf₂_le 1 ⟨one_pos, fun m _ D _ _ => ?_⟩) (ENat.natCast_lt_top 1)
+    have hemp : {S : LabeledSample α β m | ¬ IsRepresentative D H ε S} = ∅ :=
+      Set.eq_empty_of_forall_notMem fun S hS => hS ((isRepresentative_one D H S).mono hε1)
+    simp only [hemp, measure_empty, zero_le]
   · by_cases hδ1 : 1 ≤ δ
-    · refine ⟨1, one_pos, fun D _ hD m hm δ' hδ' => ?_⟩
-      dsimp only
-      split_ifs with hc
-      · exact prob_le_one.trans (ENNReal.ofReal_one ▸ ENNReal.ofReal_le_ofReal (hδ1.trans hc.2))
-      · exact hasUniformConvergenceRate_one H 𝒟 D hD m hm δ' hδ'
+    · refine lt_of_le_of_lt (iInf₂_le 1 ⟨one_pos, fun m _ D _ _ => ?_⟩) (ENat.natCast_lt_top 1)
+      exact prob_le_one.trans (ENNReal.ofReal_one ▸ ENNReal.ofReal_le_ofReal hδ1)
     · obtain ⟨m₀, hm₀⟩ := hH ε δ hε0 (not_le.1 hε1) hδ0 (not_le.1 hδ1)
-      refine ⟨max m₀ 1, lt_of_lt_of_le one_pos (le_max_right _ _), fun D _ hD m hm δ' hδ' => ?_⟩
-      dsimp only
-      split_ifs with hc
-      · exact (hm₀ m ((le_max_left _ _).trans hc.1) D hD).trans (ENNReal.ofReal_le_ofReal hc.2)
-      · exact hasUniformConvergenceRate_one H 𝒟 D hD m hm δ' hδ'
-
-/-- **Equation (7.1) monotonicity bridge** [ShalevShwartzBenDavid2014, Equation (7.1), p. 86]: if
-`H` has the uniform convergence property over `𝒟` and `m ≥ ucSampleComplexity H 𝒟 ε δ` for
-positive `ε`, then `ucRate H 𝒟 m δ ≤ ε`. -/
-theorem HasUniformConvergence.ucRate_le_of_ucSampleComplexity_le [DecidableEq β]
-    {H : ConceptClass α β} {𝒟 : Set (Measure (α × β))} (hH : HasUniformConvergence H 𝒟)
-    {ε δ : ℝ} (hε0 : 0 < ε) {m : ℕ} (hm : ucSampleComplexity H 𝒟 ε δ ≤ m) :
-    ucRate H 𝒟 m δ ≤ ε := by
-  by_cases hδ0 : 0 < δ
-  · exact csInf_le ⟨0, fun _ h => h.1⟩
-      ⟨hε0.le, _, (hH.ucSampleComplexity_mem hε0 hδ0).2, ite_eq_left ⟨hm, le_rfl⟩⟩
-  · refine le_trans (b := 0) (csInf_le ⟨0, fun _ h => h.1⟩
-      ⟨le_rfl, fun _ δ' => if δ' = δ then 0 else 1,
-        fun D _ hD m' hm' δ' hδ' => ?_, ite_eq_left rfl⟩) hε0.le
-    dsimp only
-    rw [ite_eq_right fun h : δ' = δ => hδ0 (h ▸ hδ')]
-    exact hasUniformConvergenceRate_one H 𝒟 D hD m' hm' δ' hδ'
+      refine lt_of_le_of_lt (iInf₂_le (max m₀ 1)
+        ⟨lt_of_lt_of_le one_pos (le_max_right _ _), fun m hm D _ hD =>
+          hm₀ m ((le_max_left _ _).trans hm) D hD⟩) (ENat.natCast_lt_top _)
 
 /-- **Uniform convergence property gives a vanishing rate**: every class with
 `HasUniformConvergence H 𝒟` [ShalevShwartzBenDavid2014, Definition 4.3] admits a rate
@@ -437,53 +370,45 @@ theorem HasUniformConvergence.exists_hasUniformConvergenceRate [DecidableEq β]
     {H : ConceptClass α β} {𝒟 : Set (Measure (α × β))} (hH : HasUniformConvergence H 𝒟) :
     ∃ ε : ℕ → ℝ → ℝ, HasUniformConvergenceRate H 𝒟 ε ∧
       ∀ δ : ℝ, 0 < δ → Tendsto (fun m => ε m δ) atTop (𝓝 0) := by
-  refine ⟨ucRate H 𝒟, hasUniformConvergenceRate_ucRate H 𝒟, fun δ _ => ?_⟩
+  refine ⟨ucRate H 𝒟, hasUniformConvergenceRate_ucRate H 𝒟, fun δ hδ => ?_⟩
   rw [Metric.tendsto_atTop]
   intro η hη
-  refine ⟨ucSampleComplexity H 𝒟 (η / 2) δ, fun m hm => ?_⟩
+  obtain ⟨m₀, hm₀⟩ := ENat.ne_top_iff_exists.mp
+    (hH.ucSampleComplexity_lt_top (half_pos hη) hδ).ne
+  refine ⟨m₀, fun m hm => ?_⟩
   have hnonneg : 0 ≤ ucRate H 𝒟 m δ := Real.sInf_nonneg fun _ h => h.1
   rw [Real.dist_eq, sub_zero, abs_of_nonneg hnonneg]
-  exact (hH.ucRate_le_of_ucSampleComplexity_le (half_pos hη) hm).trans_lt (half_lt_self hη)
-
-/-- A countable union of classes with the uniform convergence property over `𝒟` admits a single
-fixed nonuniform SRM learner over `𝒟`. -/
-theorem exists_isNonuniformLearnerFor_iUnion_of_hasUniformConvergence [DecidableEq β]
-    [Nonempty (α → β)] {ι : Type*} [Countable ι] {H : ι → ConceptClass α β}
-    {𝒟 : Set (Measure (α × β))} (hH : ∀ i, HasUniformConvergence (H i) 𝒟) :
-    ∃ A : (m : ℕ) → Learner α β m, IsNonuniformLearnerFor A (⋃ i, H i) 𝒟 := by
-  choose ε hrate hlim using fun i => (hH i).exists_hasUniformConvergenceRate
-  exact exists_isNonuniformLearnerFor_iUnion hrate hlim
+  refine (ucRate_le_of_ucSampleComplexity_le (half_pos hη).le ?_).trans_lt (half_lt_self hη)
+  exact hm₀ ▸ Nat.cast_le.mpr hm
 
 /-- A countable union of classes with the uniform convergence property over `𝒟` is nonuniformly
 learnable over `𝒟`. -/
 theorem isNonuniformLearnable_iUnion_of_hasUniformConvergence [DecidableEq β] [Nonempty (α → β)]
     {ι : Type*} [Countable ι] {H : ι → ConceptClass α β} {𝒟 : Set (Measure (α × β))}
     (hH : ∀ i, HasUniformConvergence (H i) 𝒟) :
-    IsNonuniformLearnable (⋃ i, H i) 𝒟 :=
-  let ⟨_, hA⟩ := exists_isNonuniformLearnerFor_iUnion_of_hasUniformConvergence hH
-  hA.isNonuniformLearnable
+    IsNonuniformLearnable (⋃ i, H i) 𝒟 := by
+  choose ε hrate hlim using fun i => (hH i).exists_hasUniformConvergenceRate
+  exact isNonuniformLearnable_iUnion hrate hlim
 
 /-- **Explicit SRM sample-complexity bound for any weighting** [ShalevShwartzBenDavid2014,
 Theorem 7.5, pp. 87-88]: if `A` is an SRM learner for `H` with minimal uniform-convergence
-penalties `ucRate (H j) 𝒟 m (w j · δ)`, then for any class `H i` having uniform convergence over
-`𝒟` and any `h ∈ H i`, once `m ≥ ucSampleComplexity (H i) 𝒟 (ε / 2) (w i · δ)`, the excess risk of
-`A` over `h` exceeds `ε` with probability at most `δ` under every `D ∈ 𝒟`. -/
+penalties `ucRate (H j) 𝒟 m (w j · δ)`, then for any `h ∈ H i`, once
+`ucSampleComplexity (H i) 𝒟 (ε / 2) (w i · δ) ≤ m`, the excess risk of `A` over `h` exceeds `ε`
+with probability at most `δ` under every `D ∈ 𝒟`. -/
 theorem IsSRM.measure_pi_lt_error_le_of_ucSampleComplexity_le [DecidableEq β] {ι : Type*}
     {H : ι → ConceptClass α β} {𝒟 : Set (Measure (α × β))} (w : Weighting ι)
-    {ε δ : Set.Ioo (0 : ℝ≥0) 1} {i : ι} (hHi : HasUniformConvergence (H i) 𝒟) {h : α → β}
-    (hh : h ∈ H i) {m : ℕ}
-    (hm : ucSampleComplexity (H i) 𝒟 ((ε.val : ℝ) / 2) (w i * δ.val) ≤ m)
+    {ε δ : Set.Ioo (0 : ℝ≥0) 1} {i : ι} {h : α → β} (hh : h ∈ H i) {m : ℕ}
+    (hm : ucSampleComplexity (H i) 𝒟 ((ε.val : ℝ) / 2) (w i * δ.val) ≤ (m : ℕ∞))
     {A : Learner α β m} (hA : IsSRM A H (fun j => ucRate (H j) 𝒟 m (w j * δ.val)))
     (D : Measure (α × β)) [IsProbabilityMeasure D] (hD : D ∈ 𝒟) :
     Measure.pi (fun _ : Fin m => D) {S | error D h + ↑ε.val < error D (A S)} ≤ ↑δ.val := by
   have hsupp : Function.support w = Set.univ :=
     Set.eq_univ_of_forall fun j => (w.pos j).ne'
   have : Countable ι := Set.countable_univ_iff.mp (hsupp ▸ w.summable.countable_support)
-  have hε0 : (0 : ℝ) < (ε.val : ℝ) / 2 := half_pos (NNReal.coe_pos.2 ε.property.1)
-  have hδ0 : (0 : ℝ) < w i * δ.val := mul_pos (w.pos i) (NNReal.coe_pos.2 δ.property.1)
   have hrate : ucRate (H i) 𝒟 m (w i * δ.val) ≤ (ε.val : ℝ) / 2 :=
-    hHi.ucRate_le_of_ucSampleComplexity_le hε0 hm
-  have hm_pos : 0 < m := lt_of_lt_of_le (hHi.ucSampleComplexity_mem hε0 hδ0).1 hm
+    ucRate_le_of_ucSampleComplexity_le (half_pos (NNReal.coe_pos.2 ε.property.1)).le hm
+  have hm_pos : 0 < m :=
+    Nat.cast_pos.mp ((ucSampleComplexity_pos (H i) 𝒟 ((ε.val : ℝ) / 2) (w i * δ.val)).trans_le hm)
   refine (measure_mono fun S hS => ?_).trans
     ((hA.measure_pi_exists_lt_error_le (fun j => hasUniformConvergenceRate_ucRate (H j) 𝒟)
       w hm_pos (NNReal.coe_pos.2 δ.property.1) (fun _ => le_rfl) D hD).trans_eq
@@ -499,44 +424,42 @@ theorem IsSRM.measure_pi_lt_error_le_of_ucSampleComplexity_le [DecidableEq β] {
 `Weighting.basel n = 6 / (π · (n + 1))²`, any SRM learner with penalties
 `ucRate (H j) 𝒟 m (Weighting.basel j · δ)` achieves excess risk at most `ε` over every `h ∈ H n`
 with probability at least `1 - δ` once
-`m ≥ ucSampleComplexity (H n) 𝒟 (ε / 2) (6 δ / (π · (n + 1))²)`. -/
+`ucSampleComplexity (H n) 𝒟 (ε / 2) (6 δ / (π · (n + 1))²) ≤ m`. -/
 theorem IsSRM.measure_pi_lt_error_le_basel [DecidableEq β] {H : ℕ → ConceptClass α β}
-    {𝒟 : Set (Measure (α × β))} {ε δ : Set.Ioo (0 : ℝ≥0) 1} {n : ℕ}
-    (hHn : HasUniformConvergence (H n) 𝒟) {h : α → β} (hh : h ∈ H n) {m : ℕ}
+    {𝒟 : Set (Measure (α × β))} {ε δ : Set.Ioo (0 : ℝ≥0) 1} {n : ℕ} {h : α → β}
+    (hh : h ∈ H n) {m : ℕ}
     (hm : ucSampleComplexity (H n) 𝒟 ((ε.val : ℝ) / 2)
-      (6 * (δ.val : ℝ) / (Real.pi * (n + 1)) ^ 2) ≤ m)
+      (6 * (δ.val : ℝ) / (Real.pi * (n + 1)) ^ 2) ≤ (m : ℕ∞))
     {A : Learner α β m}
     (hA : IsSRM A H (fun j => ucRate (H j) 𝒟 m (Weighting.basel j * δ.val)))
     (D : Measure (α × β)) [IsProbabilityMeasure D] (hD : D ∈ 𝒟) :
     Measure.pi (fun _ : Fin m => D) {S | error D h + ↑ε.val < error D (A S)} ≤ ↑δ.val := by
   have hbm : Weighting.basel n * (δ.val : ℝ) = 6 * (δ.val : ℝ) / (Real.pi * (n + 1)) ^ 2 := by
     rw [Weighting.basel_apply, div_mul_eq_mul_div]
-  exact hA.measure_pi_lt_error_le_of_ucSampleComplexity_le Weighting.basel hHn hh (hbm ▸ hm) D hD
+  exact hA.measure_pi_lt_error_le_of_ucSampleComplexity_le Weighting.basel hh (hbm ▸ hm) D hD
 
 /-- **Theorem 7.5 constructive SRM rule for nested hierarchies** [ShalevShwartzBenDavid2014,
-Theorem 7.5, pp. 87-88]: for a monotone hierarchy `H 0 ⊆ H 1 ⊆ ...` of uniformly convergent classes
-and confidence `δ ∈ (0, 1)`, there exists an SRM learning rule `A : (m : ℕ) → Learner α β m`
-(independent of `ε` and `h`) using penalties `ucRate (H j) 𝒟 m (Weighting.basel j · δ)` that
-achieves excess risk at most `ε` over every `h ∈ H n` with probability at least `1 - δ` for every
-`m ≥ ucSampleComplexity (H n) 𝒟 (ε / 2) (6 δ / (π · (n + 1))²)`. -/
+Theorem 7.5, pp. 87-88]: for a monotone hierarchy `H 0 ⊆ H 1 ⊆ ...` and confidence `δ ∈ (0, 1)`,
+there exists an SRM learning rule `A : (m : ℕ) → Learner α β m` (independent of `ε` and `h`) using
+penalties `ucRate (H j) 𝒟 m (Weighting.basel j · δ)` that achieves excess risk at most `ε` over
+every `h ∈ H n` with probability at least `1 - δ` for every `m : ℕ` with
+`ucSampleComplexity (H n) 𝒟 (ε / 2) (6 δ / (π · (n + 1))²) ≤ m`. -/
 theorem exists_srm_nonuniform_rate_basel [DecidableEq β] [Nonempty (α → β)]
     {H : ℕ → ConceptClass α β} {𝒟 : Set (Measure (α × β))}
-    (hmono : Monotone H) (hH : ∀ n, HasUniformConvergence (H n) 𝒟)
-    (δ : Set.Ioo (0 : ℝ≥0) 1) :
+    (hmono : Monotone H) (δ : Set.Ioo (0 : ℝ≥0) 1) :
     ∃ A : (m : ℕ) → Learner α β m,
       (∀ m, (∃ n, (H n).Nonempty) →
         IsSRM (A m) H (fun j => ucRate (H j) 𝒟 m (Weighting.basel j * δ.val))) ∧
       ∀ ε : Set.Ioo (0 : ℝ≥0) 1, ∀ n, ∀ h ∈ H n,
-        ∀ m ≥ ucSampleComplexity (H n) 𝒟 ((ε.val : ℝ) / 2)
-          (6 * (δ.val : ℝ) / (Real.pi * (n + 1)) ^ 2),
+        ∀ m : ℕ, ucSampleComplexity (H n) 𝒟 ((ε.val : ℝ) / 2)
+          (6 * (δ.val : ℝ) / (Real.pi * (n + 1)) ^ 2) ≤ (m : ℕ∞) →
           ∀ (D : Measure (α × β)) [IsProbabilityMeasure D], D ∈ 𝒟 →
             Measure.pi (fun _ : Fin m => D) {S | error D h + ↑ε.val < error D (A m S)} ≤
               ↑δ.val := by
   classical
   have hpen_mono (m : ℕ) : Monotone fun j => ucRate (H j) 𝒟 m (Weighting.basel j * δ.val) := by
     intro a b hab
-    refine ucRate_mono (hmono hab)
-      (mul_pos (Weighting.basel.pos b) (NNReal.coe_pos.2 δ.property.1)) ?_
+    refine ucRate_mono (hmono hab) ?_
     refine mul_le_mul_of_nonneg_right ?_ (NNReal.coe_nonneg δ.val)
     simp only [Weighting.basel_apply]
     gcongr
@@ -552,7 +475,7 @@ theorem exists_srm_nonuniform_rate_basel [DecidableEq β] [Nonempty (α → β)]
   have hne : ∃ k, (H k).Nonempty := ⟨n, h, hh⟩
   have hAm : IsSRM (A m) H (fun j => ucRate (H j) 𝒟 m (Weighting.basel j * δ.val)) := by
     simpa only [A, dite_eq_left hne] using Classical.choose_spec (hSRM m hne)
-  exact hAm.measure_pi_lt_error_le_basel (hH n) hh hm D hD
+  exact hAm.measure_pi_lt_error_le_basel hh hm D hD
 
 private noncomputable def nonuniformEighth : Set.Ioo (0 : ℝ≥0) 1 :=
   ⟨1 / 8, by norm_num, by norm_num⟩
@@ -560,7 +483,7 @@ private noncomputable def nonuniformEighth : Set.Ioo (0 : ℝ≥0) 1 :=
 private noncomputable def nonuniformFifteenth : Set.Ioo (0 : ℝ≥0) 1 :=
   ⟨1 / 15, by norm_num, by norm_num⟩
 
-/-- **Converse of Theorem 7.2** [ShalevShwartzBenDavid2014, Theorem 7.2, pp. 84–85]: on any domain
+/-- **Converse of Theorem 7.2** [ShalevShwartzBenDavid2014, Theorem 7.2, pp. 84-85]: on any domain
 with measurable singletons, if a binary concept class `C` is nonuniformly learnable over a family
 containing its realizable distributions, then `C` is a countable union of classes of finite VC
 dimension. Following SSBD p. 85 (with `δ = 1 / 15 < 1 / 14` to match `card_le_of_isPACLearnerFor`),
@@ -569,7 +492,7 @@ theorem IsNonuniformLearnable.exists_hasFiniteVCDim_iUnion [MeasurableSingletonC
     {C : ConceptClass α Bool} {𝒟 : Set (Measure (α × Bool))}
     (hC : IsNonuniformLearnable C 𝒟) (h𝒟 : realizableDistributions C ⊆ 𝒟) :
     ∃ H : ℕ → ConceptClass α Bool, C = ⋃ n, H n ∧ ∀ n, HasFiniteVCDim (H n) := by
-  obtain ⟨A, hA⟩ := hC nonuniformEighth nonuniformFifteenth
+  obtain ⟨A, hA⟩ := hC
   let H : ℕ → ConceptClass α Bool := fun n =>
     {h ∈ C | ∀ (D : Measure (α × Bool)) [IsProbabilityMeasure D], D ∈ 𝒟 →
       Measure.pi (fun _ : Fin n => D)
@@ -577,7 +500,7 @@ theorem IsNonuniformLearnable.exists_hasFiniteVCDim_iUnion [MeasurableSingletonC
   refine ⟨H, Set.ext fun h => ?_, fun n => hasFiniteVCDim_iff.mpr ⟨4 * n + 1, fun W hW => ?_⟩⟩
   · simp only [Set.mem_iUnion, H, Set.mem_ofPred_eq]
     refine ⟨fun hh => ?_, fun ⟨_, hh, _⟩ => hh⟩
-    obtain ⟨m₀, hm₀⟩ := hA h hh
+    obtain ⟨m₀, hm₀⟩ := hA nonuniformEighth nonuniformFifteenth h hh
     exact ⟨m₀, hh, fun D _ hD => hm₀ m₀ le_rfl D hD⟩
   · have hPAC : IsPACLearnerFor n nonuniformEighth nonuniformFifteenth (H n)
         (realizableDistributions (H n)) := ⟨A n, fun D _ ⟨h, hh, herr0⟩ => by
@@ -592,32 +515,8 @@ theorem IsNonuniformLearnable.exists_hasFiniteVCDim_iUnion [MeasurableSingletonC
       ring
     exact_mod_cast hnum ▸ hle
 
-/-- **Fixed-learner characterization of nonuniform learnability** [ShalevShwartzBenDavid2014,
-Definition 7.1 and Theorem 7.2, pp. 84-85]: on a countable domain with measurable singletons, a
-binary concept class admits a single `(ε, δ)`-independent nonuniform learner over all distributions
-iff it is a countable union of classes of finite VC dimension. -/
-theorem exists_isNonuniformLearnerFor_univ_iff [Countable α] [MeasurableSingletonClass α]
-    {C : ConceptClass α Bool} :
-    (∃ A, IsNonuniformLearnerFor A C Set.univ) ↔
-      ∃ H : ℕ → ConceptClass α Bool, C = ⋃ n, H n ∧ ∀ n, HasFiniteVCDim (H n) :=
-  ⟨fun ⟨_, hA⟩ => hA.isNonuniformLearnable.exists_hasFiniteVCDim_iUnion (Set.subset_univ _),
-    fun ⟨_, hC, hH⟩ => hC ▸ exists_isNonuniformLearnerFor_iUnion_of_hasUniformConvergence fun n =>
-      hasUniformConvergence_univ_of_hasFiniteVCDim (hH n)⟩
-
-/-- **Fixed-learner characterization of nonuniform learnability via PAC learnability**
-[ShalevShwartzBenDavid2014, Definition 7.1 and Theorem 7.2, pp. 84-85]: on a countable domain with
-measurable singletons, a binary concept class admits a single `(ε, δ)`-independent nonuniform
-learner over all distributions iff it is a countable union of agnostically PAC learnable
-classes. -/
-theorem exists_isNonuniformLearnerFor_univ_iff_iUnion_isPACLearnable [Countable α]
-    [MeasurableSingletonClass α] {C : ConceptClass α Bool} :
-    (∃ A, IsNonuniformLearnerFor A C Set.univ) ↔
-      ∃ H : ℕ → ConceptClass α Bool, C = ⋃ n, H n ∧ ∀ n, IsPACLearnable (H n) Set.univ := by
-  rw [exists_isNonuniformLearnerFor_univ_iff]
-  simp only [isPACLearnable_univ_iff_hasFiniteVCDim]
-
 /-- **Characterization of nonuniform learnability** [ShalevShwartzBenDavid2014, Theorem 7.2,
-pp. 84–85]: on a countable domain with measurable singletons, a binary concept class is
+pp. 84-85]: on a countable domain with measurable singletons, a binary concept class is
 nonuniformly learnable over all distributions iff it is a countable union of classes of finite VC
 dimension. -/
 theorem isNonuniformLearnable_univ_iff [Countable α] [MeasurableSingletonClass α]
@@ -629,7 +528,7 @@ theorem isNonuniformLearnable_univ_iff [Countable α] [MeasurableSingletonClass 
       hasUniformConvergence_univ_of_hasFiniteVCDim (hH n)⟩
 
 /-- **Characterization of nonuniform learnability via PAC learnability**
-[ShalevShwartzBenDavid2014, Theorem 7.2, pp. 84–85]: on a countable domain with measurable
+[ShalevShwartzBenDavid2014, Theorem 7.2, pp. 84-85]: on a countable domain with measurable
 singletons, a binary concept class is nonuniformly learnable over all distributions iff it is a
 countable union of agnostically PAC learnable classes. -/
 theorem isNonuniformLearnable_univ_iff_iUnion_isPACLearnable [Countable α]
