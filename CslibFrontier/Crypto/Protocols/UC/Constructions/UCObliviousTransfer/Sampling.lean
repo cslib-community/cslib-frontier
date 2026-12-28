@@ -30,13 +30,14 @@ computational emulation theorem is proved in this module.
 * `Sampling.Simulator`: corrupt-both exact execution identity (`eval_exec_pvwOT_corruptBoth`) and
   one-pass simulator closeness (`closeTo_eval_exec_pvwOTSim_ideal`).
 
-Internal `sampleExp`-to-uniform bind combinators shared across the two submodules live in
-`Sampling.Internal`, which is imported privately and never re-exported here.
+Internal `sampleExp` / `sampleNonzeroExp`-to-uniform bind combinators shared across the two
+submodules live in `Sampling.Internal`, which is imported privately and never re-exported here.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.eval_exec_pvwOTProtocol_eq_fixedCRS`: fixed-CRS reduction for the
-  fair-coin (`sampleExp`) sanitized protocol `pvwOTProtocol` over any client program type `α`.
+  fair-coin (`sampleNonzeroExp` / `sampleExp`) sanitized protocol `pvwOTProtocol` over any client
+  program type `α`.
 * `Cslib.Crypto.Protocols.UC.closeTo_eval_run_pvwFixedCRSMachineSampled`: arbitrary-type
   `CloseTo` distance bound between `pvwFixedCRSMachineSampled` and `pvwFixedCRSMachine`.
 * `Cslib.Crypto.Protocols.UC.closeTo_eval_exec_pvwOTProtocol_ideal`: arbitrary-type `CloseTo`

@@ -23,7 +23,7 @@ Concrete boundary checks exercising
 (`q = 2`) and `cofactor2Subgroup` (`2 < q`) fixtures through public exports alone:
 
 * `(0, 0)` public-key boundary in Messy Mode: `pvwExtractChoice` selects `false` and shifted branch
-  `true` remains messy (`pvwEncryptBranch_messy_eq`, `closeTo_pvwEncryptBranchNonzero_messy`).
+  `true` remains messy (`closeTo_pvwEncryptBranchNonzero_messy`).
 * Membership-test boundaries (`C = {1}`): `pvwFixedCRSMachine` rejects both `[]` and the
   non-canonical encoding `[true, false]` of group element `1`.
 * Delivery/abort boundaries (`C = {0}`): `pvwValidSendMsg` rejects malformed, non-subgroup, or
@@ -50,18 +50,24 @@ private def d23 : schnorrDecodableGroups.Desc :=
 /-! ### `(0, 0)` messy-branch and membership-validation boundaries -/
 
 -- Boundary check: even on `pk = (0, 0)` in Messy Mode `(3, 5, 9)` (`9 ≠ 3 * 5 mod 11`),
--- `pvwExtractChoice` picks `false` and branch `true` `(0 - 5•g, 0 - 9•g)` is messy.
+-- `pvwExtractChoice` picks `false` and branch `true` `(0 - 5•g, 0 - 9•g)` is messy under
+-- `pvwEncryptBranchNonzero` (`closeTo_pvwEncryptBranchNonzero_messy`).
+open scoped ENNReal NNReal in
 example (m : Bool) :
     let crs := crsOfExponents sg d23 3 5 9
     let pk : PVWRecvMsg := { a := sg.encode d23 0, b := sg.encode d23 0 }
-    let uQ := PMF.uniformOfFintype (ZMod (sg.order d23))
+    let uU := PMF.uniformOfFintype (ZMod (sg.order d23))ˣ
     pvwExtractChoice sg d23 3 pk = false ∧
-      (uQ.bind fun s => uQ.bind fun t =>
-        PMF.pure (pvwEncryptBranch sg d23 crs true pk s.val t.val m)) =
-      (uQ.bind fun s => uQ.bind fun t =>
-        PMF.pure (pvwEncryptBranch sg d23 crs true pk s.val t.val false)) := by
+      CloseTo
+        (uU.bind fun s => uU.bind fun t =>
+          PMF.pure (pvwEncryptBranchNonzero sg d23 crs true pk
+            (s : ZMod (sg.order d23)).val (t : ZMod (sg.order d23)).val m))
+        (uU.bind fun s => uU.bind fun t =>
+          PMF.pure (pvwEncryptBranchNonzero sg d23 crs true pk
+            (s : ZMod (sg.order d23)).val (t : ZMod (sg.order d23)).val false))
+        (((2 * (11 : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞)) := by
   refine ⟨by simp [pvwExtractChoice, sg.smul_encode], ?_⟩
-  refine pvwEncryptBranch_messy_eq sg d23 3 5 9 true ?_ m
+  refine closeTo_pvwEncryptBranchNonzero_messy sg d23 3 5 9 true ?_ m
   intro h
   simp only [↓reduceIte, zero_sub, smul_neg, neg_inj, smul_smul] at h
   have hs := sg.smul_generator_injective d23 h
@@ -681,12 +687,10 @@ example (F : DecodablePrimeOrderGroupFamily) (desc : F.Desc) (κ : ℕ)
   simp only [pvwValidSendMsg, pvwValidCiphertext, Bool.and_eq_true, bne_iff_ne] at hv'
   exact ⟨_, rfl, hval, hv'.1.2, hv'.2.2⟩
 
-/-- Messy-mode `CloseTo` bounds (`closeTo_pvwEncryptBranchNonzero_messy`,
-`closeTo_pvwSampleEncPairNonzero_messy_match`, `closeTo_pvwSampleEncPairNonzero_messy_both`,
-`eval_pvwSampleEncPairNonzero`), ideal corrupted-sender bound
-(`advantage_pvwOT_corruptSender_ideal_le`), and corruption-specific honest-sender bounds
-(`advantage_pvwOT_corruptReceiver_sampled_le`, `advantage_pvwOT_bothHonest_sampled_le`) over
-`d23`. -/
+/-- Messy-mode `CloseTo` bounds (`closeTo_pvwSampleEncPairNonzero_messy_match`,
+`closeTo_pvwSampleEncPairNonzero_messy_both`, `eval_pvwSampleEncPairNonzero`), ideal
+corrupted-sender bound (`advantage_pvwOT_corruptSender_ideal_le`), and honest-sender bounds
+(`advantage_pvwOT_honestSender_sampled_le` on `C = {1}` and `C = ∅`) over `d23`. -/
 example (msgs : OTMessages Bool) (κ : ℕ) (z : List Bool) :
     let crs := crsOfExponents sg d23 3 5 9
     let decCRS := crsOfExponents sg d23 3 5 (3 * 5)
@@ -727,7 +731,7 @@ example (msgs : OTMessages Bool) (κ : ℕ) (z : List Bool) :
           (pvwDDHDistinguisherSampled schnorrDecodableGroups {1} pvwAckEnv draw) κ)
         (sg.ddhRandomGame (fun n => PMF.pure (dConst n))
           (pvwDDHDistinguisherSampled schnorrDecodableGroups {1} pvwAckEnv draw) κ) +
-      3 * (11 : ℝ≥0)⁻¹ + (21 : ℝ≥0) / 2 ^ κ ∧
+      6 * (11 : ℝ≥0)⁻¹ + (25 : ℝ≥0) / 2 ^ κ ∧
     Game.advantage
       ((draw κ).eval.bind fun w =>
         (exec (pvwOTProtocol schnorrDecodableGroups dConst) (dummyAdversary 2 _ _) ∅
@@ -753,10 +757,10 @@ example (msgs : OTMessages Bool) (κ : ℕ) (z : List Bool) :
   have hcs := advantage_pvwOT_corruptSender_ideal_le schnorrDecodableGroups dConst
     (C := {0}) (by decide) pvwAckEnv κ z
   simp only [show ¬(1 : Fin 2) ∈ ({0} : Finset (Fin 2)) from by decide, ↓reduceIte] at hcs
-  have hcr := advantage_pvwOT_corruptReceiver_sampled_le schnorrDecodableGroups dConst
-    pvwAckEnv (fun _ => pure []) κ
-  have hbh := advantage_pvwOT_bothHonest_sampled_le schnorrDecodableGroups dConst
-    pvwAckEnv (fun _ => pure []) κ
+  have hcr := advantage_pvwOT_honestSender_sampled_le schnorrDecodableGroups dConst
+    (C := {1}) (by decide) pvwAckEnv (fun _ => pure []) κ
+  have hbh := advantage_pvwOT_honestSender_sampled_le schnorrDecodableGroups dConst
+    (C := ∅) (Finset.notMem_empty 0) pvwAckEnv (fun _ => pure []) κ
   exact ⟨eval_pvwSampleEncPairNonzero sg d23 _ _ msgs, hcm, hcb, hcs, hcr, hbh⟩
 
 private abbrev d2 : PrimeDesc := ⟨2, by norm_num⟩
@@ -794,13 +798,17 @@ example (crs : CRSTriple) (msgs : OTMessages Bool) (rc : PVWRecvChoice) (κ : �
     let tor := cofactor2TorsionWord d7Cofactor
     let sh := cofactor2ShiftedWord d7Cofactor 1
     let badPK : PVWRecvMsg := { a := tor, b := gWord }
-    let badCT : PVWSendMsg := { ct₀ := ⟨sh, gWord⟩, ct₁ := ⟨gWord, tor⟩ }
+    let badCTSh : PVWSendMsg := { ct₀ := ⟨sh, gWord⟩, ct₁ := ⟨gWord, gWord⟩ }
+    let badCTTor : PVWSendMsg := { ct₀ := ⟨gWord, gWord⟩, ct₁ := ⟨gWord, tor⟩ }
     2 < cofactor2Subgroup.order d7Cofactor ∧
     tor ≠ cofactor2Subgroup.encode d7Cofactor 0 ∧
     ProbComp.eval (pvwStep cofactor2Subgroup d7Cofactor κ {1} (some crs) (.inr (.deliverPK badPK))
       { senderMsgs := some msgs }) = PMF.pure (.ack, { senderMsgs := some msgs }) ∧
     (((pvwFixedCRSMachine cofactor2Subgroup d7Cofactor crs {0}).handle
-      (.inr (.inr (.inl (.deliverCT badCT))))).run { recvChoice := some rc }) =
+      (.inr (.inr (.inl (.deliverCT badCTSh))))).run { recvChoice := some rc }) =
+      pure (.inr (.inl .ack), { recvChoice := some rc }) ∧
+    (((pvwFixedCRSMachine cofactor2Subgroup d7Cofactor crs {0}).handle
+      (.inr (.inr (.inl (.deliverCT badCTTor))))).run { recvChoice := some rc }) =
       pure (.inr (.inl .ack), { recvChoice := some rc }) := by
   obtain ⟨htorNe, htorElem⟩ := cofactor2TorsionWord_spec d7Cofactor
   obtain ⟨_, hshElem⟩ := cofactor2ShiftedWord_spec d7Cofactor 1
@@ -808,13 +816,18 @@ example (crs : CRSTriple) (msgs : OTMessages Bool) (rc : PVWRecvChoice) (κ : �
     htorElem
   have hshF : cofactor2Subgroup.isElem (d7Cofactor, cofactor2ShiftedWord d7Cofactor 1) = false :=
     hshElem
+  have hg : cofactor2Subgroup.isElem
+      (d7Cofactor, cofactor2Subgroup.encode d7Cofactor (cofactor2Subgroup.generator d7Cofactor)) =
+      true :=
+    cofactor2Subgroup.isElem_encode d7Cofactor (cofactor2Subgroup.generator d7Cofactor)
   have h01 : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
   have h11 : (1 : Fin 2) ∈ ({1} : Finset (Fin 2)) := by decide
   have h00 : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by decide
   have h10 : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
-  refine ⟨d7Cofactor.property.2, htorNe, ?_, ?_⟩
+  refine ⟨d7Cofactor.property.2, htorNe, ?_, ?_, ?_⟩
   · simp [pvwStep, sanitizePVWState, pvwValidRecvMsg, h01, h11, htorF]
   · simp [pvwFixedCRSMachine, pvwValidSendMsg, pvwValidCiphertext, StateT.run, h00, h10, hshF]
+  · simp [pvwFixedCRSMachine, pvwValidSendMsg, pvwValidCiphertext, StateT.run, h00, h10, hg, htorF]
 
 end NonzeroRandomnessAndOrderBoundaries
 

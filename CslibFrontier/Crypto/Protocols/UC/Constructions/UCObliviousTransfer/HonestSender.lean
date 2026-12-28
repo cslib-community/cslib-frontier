@@ -65,11 +65,6 @@ asymptotic `UC.Computational.EmulatesOn` composition are proved in `Certificates
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.advantage_pvwOT_corruptReceiver_sampled_le`,
-  `Cslib.Crypto.Protocols.UC.advantage_pvwOT_bothHonest_sampled_le`: corruption-specific concrete
-  bounds `DDHAdv + 3 * (F.order (d κ))⁻¹ + 21 / 2 ^ κ` (`C = {1}`) and
-  `DDHAdv + 6 * (F.order (d κ))⁻¹ + 25 / 2 ^ κ` (`C = ∅`) for `pvwOTProtocol` vs. `fot Bool` with
-  `pvwOTSim`.
 * `Cslib.Crypto.Protocols.UC.advantage_pvwOT_honestSender_sampled_le`: unified concrete
   `DDHAdv + 6 * (F.order (d κ))⁻¹ + 25 / 2 ^ κ` bound for `pvwOTProtocol` vs. `fot Bool` with
   `pvwOTSim` for every `C` with `0 ∉ C`.
@@ -1366,7 +1361,7 @@ private theorem advantage_pvwOT_sampled_of_ideal (F : DecodablePrimeOrderGroupFa
 /-- Tight corrupted-receiver (`C = {1}`) DDH distinguishing advantage bound
 `DDHAdv + 3 * (F.order (d κ))⁻¹ + 21 / 2 ^ κ` for `pvwOTProtocol` against `fot Bool` with
 `pvwOTSim` for the dummy adversary under any auxiliary-input sampler `draw`. -/
-theorem advantage_pvwOT_corruptReceiver_sampled_le (F : DecodablePrimeOrderGroupFamily)
+private theorem advantage_pvwOT_corruptReceiver_sampled_le (F : DecodablePrimeOrderGroupFamily)
     (d : ℕ → F.Desc) (Z : PVWEnvironment) (draw : ℕ → ProbComp (List Bool)) (κ : ℕ) :
     Game.advantage
       ((draw κ).eval.bind fun z =>
@@ -1386,7 +1381,7 @@ theorem advantage_pvwOT_corruptReceiver_sampled_le (F : DecodablePrimeOrderGroup
 /-- Both-honest (`C = ∅`) DDH distinguishing advantage bound
 `DDHAdv + 6 * (F.order (d κ))⁻¹ + 25 / 2 ^ κ` for `pvwOTProtocol` against `fot Bool` with
 `pvwOTSim` for the dummy adversary under any auxiliary-input sampler `draw`. -/
-theorem advantage_pvwOT_bothHonest_sampled_le (F : DecodablePrimeOrderGroupFamily)
+private theorem advantage_pvwOT_bothHonest_sampled_le (F : DecodablePrimeOrderGroupFamily)
     (d : ℕ → F.Desc) (Z : PVWEnvironment) (draw : ℕ → ProbComp (List Bool)) (κ : ℕ) :
     Game.advantage
       ((draw κ).eval.bind fun z =>

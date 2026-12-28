@@ -111,7 +111,8 @@ private def otNetParty : RoutedNetQ 2 (OTInput Bool) PVWFullNetQ → Fin 2 :=
     ComputableInPolyTime (fun a => otNetParty (nq a)) enc (encFinite (Fin 2)) :=
   (computableInPolyTime_pvwOTNetQElim (0 : Fin 2) 0 0 0 id 0 (.const 0) (.const 0)).comp hnq
 
-/-- Four exponents drawn independently from `F.sampleExp` and reduced modulo `F.order desc`. -/
+/-- Four exponents drawn independently from `F.sampleNonzeroExp` and reduced modulo
+`F.order desc`. -/
 private structure ExpQuad : Type where
   s₀ : ℕ
   t₀ : ℕ
