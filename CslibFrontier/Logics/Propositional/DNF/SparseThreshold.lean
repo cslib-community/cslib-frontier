@@ -19,7 +19,16 @@ import Mathlib.Tactic.Linarith
 A DNF with `s` terms is the sign of one minus twice the number of satisfied terms.
 The Fourier one-norm of this real function is at most `2s + 1`. Applying uniform
 approximation once to the whole function gives sparsity quadratic in the number
-of terms [O'Donnell, Exercise 5.13][ODonnell2014].
+of terms.
+
+## Main results
+
+* `exists_isPTFOn_dnf_card_le` gives a strict polynomial threshold representation
+  on at most `4n(2s + 1)²` characters when `n ≥ 1`.
+
+## References
+
+* [R. O'Donnell, *Analysis of Boolean Functions*, Exercise 5.13, p. 135][ODonnell2014]
 -/
 
 public section
@@ -32,7 +41,7 @@ variable {n : ℕ}
 
 /-- A conjunction of literals is the indicator of an affine system of singleton
 parity constraints. Its Fourier one-norm is at most one, even for inconsistent terms. -/
-theorem sum_abs_fourierCoeff_bitVal_term_le_one (t : Term (Fin n)) :
+private theorem sum_abs_fourierCoeff_bitVal_term_le_one (t : Term (Fin n)) :
     ∑ S, |fourierCoeff (fun x => bitVal ℝ (t.eval x)) S| ≤ 1 := by
   let A (i : Fin t.length) : Finset (Fin n) := {t[i].1}
   let b (i : Fin t.length) := t[i].2
