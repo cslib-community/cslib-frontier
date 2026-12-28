@@ -469,7 +469,9 @@ private def GapInv (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
   (∀ x r, st.pending = some (x, r) → 1 ≤ r ∧ r < F.order d) ∧
   (∀ w, st.solution = some w → w = F.encode d (((a : ZMod (F.order d)) * b) • F.generator d))
 
-private theorem mem_support_ensureGapH1 {F : DecodablePrimeOrderGroupFamily} {κ : ℕ} {d : F.Desc}
+/-- Every supported `ensureGapH1` step returns a nonzero exponent below `F.order d` and preserves
+that bound across all entries of the returned table. -/
+theorem mem_support_ensureGapH1 {F : DecodablePrimeOrderGroupFamily} {κ : ℕ} {d : F.Desc}
     {x : List Bool} {h1 : List (List Bool × ℕ)}
     (hh1 : ∀ x' r', (x', r') ∈ h1 → 1 ≤ r' ∧ r' < F.order d)
     {r : ℕ} {h1' : List (List Bool × ℕ)} (hm : (r, h1') ∈ (ensureGapH1 F κ d x h1).eval.support) :

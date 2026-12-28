@@ -1210,7 +1210,9 @@ theorem unifiedFits_empty (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ �
     (d : F.Desc) : UnifiedFits F outBits κ d {} :=
   ⟨nofun, nofun, (fun _ _ _ h => nomatch h), nofun, nofun⟩
 
-private theorem mem_support_answer_pred {K V : Type} [DecidableEq K]
+/-- Every supported `RandomOracle.answer` step yields a value and updated table satisfying a
+pointwise predicate `P` preserved by the existing table and fresh sampler. -/
+theorem mem_support_answer_pred {K V : Type} [DecidableEq K]
     {sample : K → PMF V} {P : K → V → Prop} {tbl : K → Option V} {k : K} {x : V × (K → Option V)}
     (htbl : ∀ k' v', tbl k' = some v' → P k' v') (hsamp : ∀ v ∈ (sample k).support, P k v)
     (hx : x ∈ (RandomOracle.answer sample k tbl).support) :
@@ -1229,7 +1231,9 @@ private theorem mem_support_answer_pred {K V : Type} [DecidableEq K]
       exact Option.some.inj (by simpa only [Function.update_self] using hk') ▸ hsamp v₀ hv₀
     · exact htbl k' v' (by rwa [Function.update_of_ne hke] at hk')
 
-private theorem stepTableFn_fits {outBits : ℕ → ℕ} {κ : ℕ}
+/-- Every supported `stepTableFn` step returns a digest and updated table whose `encNat`
+encodings fit within `outBits κ` bits. -/
+theorem stepTableFn_fits {outBits : ℕ → ℕ} {κ : ℕ}
     {key : Option (List Bool) × List Bool} {tab : Option (List Bool) × List Bool → Option ℕ}
     (htab : ∀ p y, tab p = some y → (encNat y).length ≤ outBits κ)
     {x : ℕ × (Option (List Bool) × List Bool → Option ℕ)}
