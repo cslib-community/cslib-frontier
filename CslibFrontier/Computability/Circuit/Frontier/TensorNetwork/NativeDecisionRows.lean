@@ -320,6 +320,15 @@ structure TapeLayout (i t : Params) (s : Visit.State) (W cfg src : ℕ) : Prop w
   /-- The guess words end below the raw refresh indices. -/
   guesses : s.cursor.guesses + guessSize T s.suffix s.remaining s.n ≤ s.raw
 
+/-- A one-row visit has a `TapeLayout`: the packing configurations at `0`, the bit string at `28`,
+then the row, the guess words and the raw refresh indices, each where the previous one ends. -/
+private example (i t : Params) (n suffix shapes W : ℕ) :
+    let address := 28 + guessBitCharge T T.fieldGrowth suffix 1 n W
+    let guesses := address + rowSize T i t
+    TapeLayout T i t ⟨n, suffix, 1, ⟨⟨0, 0, 0, 0⟩, 0, 0, guesses, 0⟩,
+      guesses + guessSize T suffix 1 n, shapes, address⟩ W 0 28 :=
+  ⟨by norm_num, le_rfl, by norm_num, le_rfl⟩
+
 /-- The program `p` prepares every charged decision in `prepareClock` steps: from
 `prepareState`, under `TapeLayout` and fitting words, it writes the packing configurations at
 `cfg` and the rows `decisionRows` at `s.address`, and changes no other memory. -/
