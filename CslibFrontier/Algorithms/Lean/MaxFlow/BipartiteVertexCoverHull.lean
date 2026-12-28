@@ -247,4 +247,12 @@ private example :
   · intro u v he
     exact (add_halves (1 : ℝ)).ge
 
+private example :
+    (fun _ : Unit ⊕ Fin 0 => (2 : ℝ)) ∉
+      convexHull ℝ (vertexCoverIndicator '' {C | IsVertexCover (fun _ => false) C}) := by
+  rw [← vertexCoverPolytope_eq_convexHull]
+  intro hx
+  have hupper : (2 : ℝ) ≤ 1 := (hx.1 (.inl ())).2
+  exact (not_le_of_gt one_lt_two) hupper
+
 end Cslib.Algorithms.Lean.MaxFlow
