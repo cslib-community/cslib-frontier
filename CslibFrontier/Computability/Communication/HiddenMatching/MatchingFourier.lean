@@ -54,11 +54,11 @@ as well as the degree-2 Fourier bias bound for Hidden Matching (`HM_n`):
    * the full expected squared `L₁` total variation distance `𝔼_M[‖p_M - U‖₁²]` to the uniform
      distribution `U` on `BitString m` (retaining all nonempty Fourier modes, both even and odd
      `|T|`, and full `m`-scaling) unconditionally by `6 * m * (12 * L ^ 2 + 1) / n ^ 2`, and
-   * **Gavinsky-Kempe-Kerenidis-Raz-de Wolf Theorem 1**
-     [GavinskyKempeKerenidisRazDeWolf2007, Section 1.1 p. 3 and Section 3.2 p. 12]: there exists
-     a universal constant `γ > 0` such that whenever `1 ≤ m`, `2 * m ≤ n`, `1 ≤ c`,
-     `|A| ≥ 2 ^ (2 * n - c)`, and `c ≤ γ * ε * √(2 * n / α)` (with `α = m / (2 * n)`), we have
-     `𝔼_M[‖p_M - U‖_tvd] ≤ ε` in the paper's Eq. (2) `L₁` TVD convention.
+   * **Gavinsky-Kempe-Kerenidis-Raz-de Wolf Theorem 1** (even-input-length `N = 2 * n`
+     specialization) [GavinskyKempeKerenidisRazDeWolf2007, Section 1.1 p. 3 and Section 3.2
+     p. 12]: there exists a universal constant `γ > 0` such that whenever `1 ≤ m`, `2 * m ≤ n`,
+     `1 ≤ c`, `|A| ≥ 2 ^ (2 * n - c)`, and `c ≤ γ * ε * √(2 * n / α)` (with `α = m / (2 * n)`),
+     we have `𝔼_M[‖p_M - U‖_tvd] ≤ ε` in the paper's Eq. (2) `L₁` TVD convention.
 
 ## Main results
 
@@ -73,10 +73,11 @@ as well as the degree-2 Fourier bias bound for Hidden Matching (`HM_n`):
 * `Cslib.Communication.bhm_set_l1_bias_sq_le`: complement-distinguishing `L₁` bias bound for
   `BHM_{n, m}`.
 * `Cslib.Communication.partialMatching_expect_tvd_uniform_sq_le`: unconditional expected squared
-  `L₁` TVD-to-uniform bound retaining all nonempty Fourier levels and `α`-scaling.
-* `Cslib.Communication.exists_gamma_partialMatching_expect_tvd_uniform_le`: Theorem 1 of
-  [GavinskyKempeKerenidisRazDeWolf2007], bounding `𝔼_M[‖p_M - U‖_tvd] ≤ ε` whenever
-  `c ≤ γ * ε * √(2 * n / α)`.
+  `L₁` TVD-to-uniform bound on even input length `N = 2 * n`, retaining all nonempty Fourier levels
+  and `α`-scaling.
+* `Cslib.Communication.exists_gamma_partialMatching_expect_tvd_uniform_le`: even-input-length
+  `N = 2 * n` specialization of Theorem 1 of [GavinskyKempeKerenidisRazDeWolf2007], bounding
+  `𝔼_M[‖p_M - U‖_tvd] ≤ ε` whenever `c ≤ γ * ε * √(2 * n / α)`.
 
 ## References
 
@@ -901,13 +902,14 @@ private theorem single_matching_tvd_uniform_sq_le {n m : ℕ}
   simp_rw [hfc, apply_ite (· ^ 2), zero_pow two_ne_zero, div_pow, div_eq_inv_mul]
   rw [← sum_filter, ← Finset.mul_sum]
 
-/-- **Quantitative expected squared `L₁` TVD-to-uniform bound**
-[GavinskyKempeKerenidisRazDeWolf2007, Section 3.2]: for `2 * m ≤ n` and any nonempty
-`A : Finset (BitString (2 * n))` of density `μ = 𝔼 x, 1_A x` and `L = log μ⁻¹`, the average over
-`M : PartialMatching n m` of the squared `L₁` total variation distance
-`(∑ w, |p_M w - 2⁻ᵐ|) ^ 2` between the pushforward `p_M` of uniform `x ∈ A` under `M.parityVec`
-and the uniform distribution `U` on `BitString m` is at most `6 * m * (12 * L ^ 2 + 1) / n ^ 2`.
-Retains all nonempty Fourier levels (even and odd `|T|`) and full `α = m / (2 * n)` scaling. -/
+/-- **Quantitative expected squared `L₁` TVD-to-uniform bound** (even-input-length `N = 2 * n`
+specialization of [GavinskyKempeKerenidisRazDeWolf2007, Section 3.2]): for even input length
+`N = 2 * n`, `2 * m ≤ n`, and any nonempty `A : Finset (BitString (2 * n))` of density
+`μ = 𝔼 x, 1_A x` and `L = log μ⁻¹`, the average over `M : PartialMatching n m` of the squared
+`L₁` total variation distance `(∑ w, |p_M w - 2⁻ᵐ|) ^ 2` between the pushforward `p_M` of uniform
+`x ∈ A` under `M.parityVec` and the uniform distribution `U` on `BitString m` is at most
+`6 * m * (12 * L ^ 2 + 1) / n ^ 2`. Retains all nonempty Fourier levels (even and odd `|T|`) and
+full `α = m / (2 * n)` scaling. -/
 theorem partialMatching_expect_tvd_uniform_sq_le {n m : ℕ} (hmn : 2 * m ≤ n)
     (A : Finset (BitString (2 * n))) (hA : A.Nonempty) :
     (Fintype.card (PartialMatching n m) : ℝ)⁻¹ *
@@ -973,14 +975,15 @@ theorem partialMatching_expect_tvd_uniform_sq_le {n m : ℕ} (hmn : 2 * m ≤ n)
         72 * ((m : ℝ) / (n : ℝ) ^ 2) * L ^ 2 + 6 * (m : ℝ) / (n : ℝ) ^ 2 by ring]
       linarith [not_le.mp hr, show (0 : ℝ) ≤ 6 * (m : ℝ) / (n : ℝ) ^ 2 by positivity]
 
-/-- **Gavinsky-Kempe-Kerenidis-Raz-de Wolf Theorem 1**
-[GavinskyKempeKerenidisRazDeWolf2007, Section 1.1 p. 3 and Section 3.2 p. 12]:
-there exists a universal constant `γ > 0` (independent of `n`, `m`, `A`, `c`, and `ε`) such that
-for every `1 ≤ m` with `2 * m ≤ n` (matching density `α = m / (2 * n) ∈ (0, 1 / 4]`), every
-`c ≥ 1`, every `A : Finset (BitString (2 * n))` with `|A| ≥ 2 ^ (2 * n - c)`, and every `ε : ℝ`
-satisfying `c ≤ γ * ε * √(2 * n / α)`, the expected `L₁` total variation distance (Eq. (2))
-between the pushforward `p_M` of uniform `x ∈ A` under `M.parityVec` and the uniform distribution
-`U` on `BitString m` is at most `ε`. -/
+/-- **Gavinsky-Kempe-Kerenidis-Raz-de Wolf Theorem 1 (even-input-length `N = 2 * n`
+specialization)** [GavinskyKempeKerenidisRazDeWolf2007, Section 1.1 p. 3 and Section 3.2 p. 12]:
+specializing the paper's ambient input length to even `N = 2 * n`, there exists a universal
+constant `γ > 0` (independent of `n`, `m`, `A`, `c`, and `ε`) such that for every `1 ≤ m` with
+`2 * m ≤ n` (matching density `α = m / (2 * n) ∈ (0, 1 / 4]`), every `c ≥ 1`, every
+`A : Finset (BitString (2 * n))` with `|A| ≥ 2 ^ (2 * n - c)`, and every `ε : ℝ` satisfying
+`c ≤ γ * ε * √(2 * n / α)`, the expected `L₁` total variation distance (Eq. (2)) between the
+pushforward `p_M` of uniform `x ∈ A` under `M.parityVec` and the uniform distribution `U` on
+`BitString m` is at most `ε`. -/
 theorem exists_gamma_partialMatching_expect_tvd_uniform_le :
     ∃ γ : ℝ, 0 < γ ∧
       ∀ (n m : ℕ), 1 ≤ m → 2 * m ≤ n →

@@ -39,17 +39,20 @@ register_result "hidden-matching-fourier-bias-bounds" where
     separate-context delta primary-source check; not human review."
   scope := "Proves the exact cardinality of ordered partial matchings PartialMatching n m, the \
     exact matching-inclusion probability choose m k / choose (2 * n) (2 * k) for even subsets of \
-    size 2 * k (matching Gavinsky et al. Lemma 5, §3.1 p. 9), the binomial ratio decay bound \
-    choose_div_choose_two_mul_le (via an internal alpha-retaining ratio bound \
-    (m * k / n ^ 2) ^ k = (2 * α * k / n) ^ k for 1 ≤ k ≤ m and 2 * m ≤ n), the \
-    unconditional expected squared L₁ TVD-to-uniform bound \
-    (partialMatching_expect_tvd_uniform_sq_le) retaining all nonempty Fourier modes (both even \
-    and odd |T|) and full m-scaling, and Gavinsky et al. Theorem 1 \
+    size 2 * k with k ≤ m ≤ n (prob_exists_edgeVertices_eq formalizes the k ≤ m case of Gavinsky \
+    et al. Lemma 5, §3.1 p. 9, whereas the source also notes the zero-probability case for \
+    oversized endpoint sets k > m), the binomial ratio decay bound choose_div_choose_two_mul_le \
+    (via an internal alpha-retaining ratio bound (m * k / n ^ 2) ^ k = (2 * α * k / n) ^ k for \
+    1 ≤ k ≤ m and 2 * m ≤ n), the unconditional expected squared L₁ TVD-to-uniform bound on even \
+    input length N = 2 * n (partialMatching_expect_tvd_uniform_sq_le) retaining all nonempty \
+    Fourier modes (both even and odd |T|) and full m-scaling, and the even-input-length \
+    N = 2 * n specialization of Gavinsky et al. Theorem 1 \
     (exists_gamma_partialMatching_expect_tvd_uniform_le, §1.1 p. 3 and §3.2 p. 12): there exists \
     a universal constant γ > 0 (witnessed by γ = 1 / 18) such that for all 1 ≤ m with 2 * m ≤ n \
     (matching density α = m / (2 * n) ∈ (0, 1 / 4]), c ≥ 1, |A| ≥ 2 ^ (2 * n - c), and \
     c ≤ γ * ε * √(2 * n / α), the expected L₁ total variation distance E_M[‖p_M - U‖_tvd] \
     (Eq. (2), §3.1 p. 10) is at most ε. Also preserves the degree-2 matching Fourier weight bound \
     hm_set_expect_edge_sq_le and the strictly weaker complement-distinguishing L₁ bias bound \
-    bhm_set_l1_bias_sq_le. Formalizes the combinatorial and Fourier-analytic bias core, not the \
-    end-to-end Yao/quantum one-way protocol separation (Theorem 2) or BJK04 Theorem 5.1."
+    bhm_set_l1_bias_sq_le. Formalizes the combinatorial and Fourier-analytic bias core for even \
+    input lengths N = 2 * n, not the end-to-end Yao/quantum one-way protocol separation \
+    (Theorem 2) or BJK04 Theorem 5.1."
