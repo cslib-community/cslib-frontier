@@ -13,12 +13,12 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Order.Filter.AtTopBot.Defs
 public import Mathlib.Topology.Defs.Filter
 import CslibFrontier.Foundations.BooleanAnalysis.Monotone
-import CslibFrontier.Foundations.BooleanAnalysis.Noise
 import CslibFrontier.Foundations.BooleanAnalysis.Polarization
-import Mathlib.Algebra.BigOperators.Field
+import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
+import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -38,16 +38,18 @@ noise operator `T_ρ`, and deducing a degree-2 weight bound and the `I[f] ≥ 3 
 * **Part (b)** (`BitString.abs_levelPart_le_sqrt_expect_mul_choose`,
   `BitString.sup'_abs_levelPart_le_sqrt_expect_mul_choose`,
   `BitString.mul_sum_abs_fourierCoeff_singleton_le_expect_add_two_mul`): for `{0, 1}`-valued `g`,
-  `‖g^{=k}‖_∞ ≤ √(𝔼[g] · C(|ι|, k))`, and for `0 ≤ ρ ≤ 1 / (2 √|ι|)`,
+  `‖g^{=k}‖_∞ ≤ √(𝔼[g] · C(|ι|, k))`, and for `|ι| ≥ 1` and `0 ≤ ρ ≤ 1 / (2 √|ι|)`,
   `ρ ∑_j |ĝ(j)| ≤ 𝔼[g] + 2 ρ^2 √(𝔼[g]) |ι|`.
-* **Part (c)** (`BitString.abs_fourierCoeff_singleton_le_expect`,
+* **Part (c)** (`BitString.abs_fourierCoeff_le_expect`,
   `BitString.sum_abs_fourierCoeff_singleton_le_of_zero_one`,
-  `BitString.levelWeight_one_le_of_zero_one`): for `{0, 1}`-valued `g` with `𝔼[g] ≤ 1/4`,
-  `∑_j |ĝ(j)| ≤ 2 √2 · 𝔼[g]^{3/4} √|ι|` and `W^1[g] ≤ 2 √2 · 𝔼[g]^{7/4} √|ι|` (the latter also
-  holds unconditionally for all `{0, 1}`-valued `g`,
-  `BitString.levelWeight_one_le_of_zero_one_unconditional`).
+  `BitString.levelWeight_one_le_of_zero_one`): for nonnegative `g`, `|ĝ(S)| ≤ 𝔼[g]` for every
+  `S : Finset ι`; for `{0, 1}`-valued `g`, `∑_j |ĝ(j)| ≤ 2 √2 · 𝔼[g]^{3/4} √|ι|` and
+  `W^1[g] ≤ 2 √2 · 𝔼[g]^{7/4} √|ι|` (O'Donnell states `𝔼[g] ≤ 1/4`, while Cauchy–Schwarz and
+  Parseval extend both bounds unconditionally to `𝔼[g] > 1/4`).
 * **Part (d)** (`BitString.levelWeight_two_signVal_le_of_monotone`): for monotone Boolean `f` with
-  `∀ i, Inf_i[f] ≤ δ`, `W^2[f] ≤ √2 · δ^{3/4} · I[f] · √|ι|`.
+  `∀ i, Inf_i[f] ≤ δ`, `W^2[f] ≤ √2 · δ^{3/4} · I[f] · √|ι|`, using the general identity
+  `(k + 1) W^{k+1}[f] = ∑_i W^k[D_i f]`
+  (`BitString.mul_levelWeight_succ_eq_sum_levelWeight_derivative`).
 * **Part (e)** (`BitString.three_div_le_totalInfluence_of_monotone_of_expect_eq_zero`,
   `BitString.three_div_le_totalInfluence_of_expect_eq_zero`,
   `BitString.eventually_three_sub_le_totalInfluence_of_expect_eq_zero`,
@@ -60,11 +62,14 @@ noise operator `T_ρ`, and deducing a degree-2 weight bound and the `I[f] ≥ 3 
 
 ## Main results
 
+* `Cslib.BitString.noiseOp_eq_sum_levelPart`, `Cslib.BitString.levelPart_zero`,
+  `Cslib.BitString.mul_levelWeight_succ_eq_sum_levelWeight_derivative`: level-part and derivative
+  weight identities.
 * `Cslib.BitString.mul_sum_abs_fourierCoeff_singleton_le_expect_add_sum`: Exercise 2.57(a).
 * `Cslib.BitString.abs_levelPart_le_sqrt_expect_mul_choose`,
   `Cslib.BitString.sup'_abs_levelPart_le_sqrt_expect_mul_choose`,
   `Cslib.BitString.mul_sum_abs_fourierCoeff_singleton_le_expect_add_two_mul`: Exercise 2.57(b).
-* `Cslib.BitString.abs_fourierCoeff_singleton_le_expect`,
+* `Cslib.BitString.abs_fourierCoeff_le_expect`,
   `Cslib.BitString.sum_abs_fourierCoeff_singleton_le_of_zero_one`,
   `Cslib.BitString.levelWeight_one_le_of_zero_one`: Exercise 2.57(c).
 * `Cslib.BitString.levelWeight_two_signVal_le_of_monotone`: Exercise 2.57(d).
@@ -91,7 +96,9 @@ section PartsABC
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-private theorem noiseOp_eq_sum_levelPart (ρ : ℝ) (g : (ι → Bool) → ℝ) (x : ι → Bool) :
+/-- Decomposition of the noise operator `T_ρ g` by Fourier degree:
+`T_ρ g(x) = ∑_{k=0}^{|ι|} ρ^k g^{=k}(x)`. -/
+theorem noiseOp_eq_sum_levelPart (ρ : ℝ) (g : (ι → Bool) → ℝ) (x : ι → Bool) :
     noiseOp ρ g x = ∑ k ∈ range (Fintype.card ι + 1), ρ ^ k * levelPart k g x := by
   rw [noiseOp_eq_sum]
   have hmaps : ∀ S ∈ (univ : Finset (Finset ι)), #S ∈ range (Fintype.card ι + 1) :=
@@ -102,7 +109,8 @@ private theorem noiseOp_eq_sum_levelPart (ρ : ℝ) (g : (ι → Bool) → ℝ) 
   refine sum_congr rfl fun S hS => ?_
   rw [(mem_filter.1 hS).2, mul_assoc]
 
-private theorem levelPart_zero (g : (ι → Bool) → ℝ) (x : ι → Bool) :
+/-- The degree-`0` part of `g` is the constant function `𝔼[g]`. -/
+theorem levelPart_zero (g : (ι → Bool) → ℝ) (x : ι → Bool) :
     levelPart 0 g x = 𝔼 y, g y := by
   rw [levelPart, sum_eq_single ∅]
   · simp [fourierCoeff_empty]
@@ -110,6 +118,16 @@ private theorem levelPart_zero (g : (ι → Bool) → ℝ) (x : ι → Bool) :
     exfalso
     exact hne (card_eq_zero.1 (mem_filter.1 hS).2)
   · simp
+
+private theorem levelWeight_le_expect_of_zero_one {g : (ι → Bool) → ℝ}
+    (hg : ∀ x, g x = 0 ∨ g x = 1) (k : ℕ) :
+    levelWeight k g ≤ 𝔼 y, g y := by
+  have hg_sq (y : ι → Bool) : g y ^ 2 = g y := by rcases hg y with h | h <;> simp [h]
+  calc levelWeight k g
+      ≤ ∑ S : Finset ι, fourierCoeff g S ^ 2 :=
+        sum_le_univ_sum_of_nonneg fun S => sq_nonneg _
+    _ = 𝔼 y, g y ^ 2 := (expect_sq_eq_sum_fourierCoeff_sq g).symm
+    _ = 𝔼 y, g y := expect_congr rfl fun y _ => hg_sq y
 
 /-- **Exercise 2.57(a)**: for any nonnegative `g : (ι → Bool) → ℝ` and `ρ ∈ [0, 1]`,
 `ρ ∑_j |ĝ(j)| ≤ 𝔼[g] + ∑_{k=2}^{|ι|} ρ^k ‖g^{=k}‖_∞` [O'Donnell, Exercise 2.57(a)][ODonnell2014].
@@ -151,25 +169,13 @@ theorem mul_sum_abs_fourierCoeff_singleton_le_expect_add_sum {g : (ι → Bool) 
 theorem abs_levelPart_le_sqrt_expect_mul_choose {g : (ι → Bool) → ℝ}
     (hg : ∀ x, g x = 0 ∨ g x = 1) (k : ℕ) (x : ι → Bool) :
     |levelPart k g x| ≤ √((𝔼 y, g y) * (Fintype.card ι).choose k) := by
-  have hg_sq (y : ι → Bool) : g y ^ 2 = g y := by rcases hg y with h | h <;> simp [h]
-  have hWk : levelWeight k g ≤ 𝔼 y, g y := by
-    calc levelWeight k g
-        ≤ ∑ j ∈ range (Fintype.card ι + 1), levelWeight j g := by
-          by_cases hk : k ≤ Fintype.card ι
-          · exact single_le_sum (fun j _ => levelWeight_nonneg j g) (mem_range.2 (by omega))
-          · rw [levelWeight_eq_zero_of_card_lt (by omega)]
-            exact sum_nonneg fun j _ => levelWeight_nonneg j g
-      _ = 𝔼 y, g y ^ 2 := sum_levelWeight g
-      _ = 𝔼 y, g y := expect_congr rfl fun y _ => hg_sq y
+  have hWk : levelWeight k g ≤ 𝔼 y, g y := levelWeight_le_expect_of_zero_one hg k
   have hcs : levelPart k g x ^ 2 ≤ ((Fintype.card ι).choose k : ℝ) * levelWeight k g := by
     rw [levelPart, levelWeight]
     have hsq := sq_sum_le_card_mul_sum_sq (s := univ.filter fun S : Finset ι => #S = k)
       (f := fun S => fourierCoeff g S * chi ℝ S x)
     have hcard : #(univ.filter fun S : Finset ι => #S = k) = (Fintype.card ι).choose k := by
-      have heq : (univ.filter fun S : Finset ι => #S = k) = powersetCard k (univ : Finset ι) := by
-        ext S
-        simp [mem_powersetCard]
-      rw [heq, card_powersetCard, card_univ]
+      rw [univ_filter_card_eq, card_powersetCard, card_univ]
     rw [hcard] at hsq
     refine hsq.trans_eq ?_
     congr 1
@@ -191,13 +197,6 @@ theorem sup'_abs_levelPart_le_sqrt_expect_mul_choose {g : (ι → Bool) → ℝ}
     (univ.sup' univ_nonempty fun x => |levelPart k g x|) ≤
       √((𝔼 y, g y) * (Fintype.card ι).choose k) :=
   sup'_le _ _ fun x _ => abs_levelPart_le_sqrt_expect_mul_choose hg k x
-
-private theorem choose_le_pow (n k : ℕ) : n.choose k ≤ n ^ k := by
-  have hdesc : n.choose k * k.factorial = n.descFactorial k := by
-    rw [mul_comm, Nat.descFactorial_eq_factorial_mul_choose]
-  have hle : n.choose k ≤ n.descFactorial k :=
-    (Nat.le_mul_of_pos_right _ (Nat.factorial_pos k)).trans_eq hdesc
-  exact hle.trans (Nat.descFactorial_le_pow n k)
 
 private theorem sum_Icc_two_pow_le_two_mul_sq {r : ℝ} (hr0 : 0 ≤ r) (hr : r ≤ 1 / 2) (n : ℕ) :
     ∑ k ∈ Icc 2 n, r ^ k ≤ 2 * r ^ 2 := by
@@ -251,7 +250,7 @@ theorem mul_sum_abs_fourierCoeff_singleton_le_expect_add_two_mul {g : (ι → Bo
             (pow_nonneg hρ0 k)
       _ ≤ ρ ^ k * √((𝔼 x, g x) * (Fintype.card ι : ℝ) ^ k) := by
           gcongr
-          exact_mod_cast choose_le_pow (Fintype.card ι) k
+          exact_mod_cast Nat.choose_le_pow (Fintype.card ι) k
       _ = √(𝔼 x, g x) * r ^ k := by
           rw [sqrt_mul hδ0, hsqrt_pow, mul_pow]
           ring
@@ -269,44 +268,28 @@ theorem mul_sum_abs_fourierCoeff_singleton_le_expect_add_two_mul {g : (ι → Bo
           ring
   linarith
 
-/-- **Exercise 2.57(c) hint**: for any nonnegative `g : (ι → Bool) → ℝ`, `|ĝ(j)| ≤ 𝔼[g]`
-[O'Donnell, Exercise 2.57(c)][ODonnell2014]. -/
-theorem abs_fourierCoeff_singleton_le_expect {g : (ι → Bool) → ℝ} (hg : ∀ x, 0 ≤ g x) (j : ι) :
-    |fourierCoeff g {j}| ≤ 𝔼 x, g x := by
-  rw [fourierCoeff]
-  refine (abs_expect_le _ _).trans ?_
-  refine expect_le_expect fun x _ => ?_
-  rw [abs_mul, abs_chi, mul_one, abs_of_nonneg (hg x)]
+/-- **Exercise 2.57(c) hint**: for any nonnegative `g : (ι → Bool) → ℝ` and any `S : Finset ι`,
+`|ĝ(S)| ≤ 𝔼[g]` [O'Donnell, Exercise 2.57(c)][ODonnell2014]. -/
+theorem abs_fourierCoeff_le_expect {g : (ι → Bool) → ℝ} (hg : ∀ x, 0 ≤ g x) (S : Finset ι) :
+    |fourierCoeff g S| ≤ 𝔼 x, g x :=
+  (abs_fourierCoeff_le_expect_abs g S).trans_eq (expect_congr rfl fun x _ => abs_of_nonneg (hg x))
 
-/-- **Exercise 2.57(c), degree-1 `ℓ^1` bound**: for `{0, 1}`-valued `g` with `𝔼[g] ≤ 1/4`,
-`∑_j |ĝ(j)| ≤ 2 √2 · (𝔼[g])^{3/4} √|ι|` [O'Donnell, Exercise 2.57(c)][ODonnell2014]. -/
-theorem sum_abs_fourierCoeff_singleton_le_of_zero_one {g : (ι → Bool) → ℝ}
-    (hg : ∀ x, g x = 0 ∨ g x = 1) (hδ : (𝔼 x, g x) ≤ 1 / 4) :
+private theorem quarter_rpow_quarter : (1 / 4 : ℝ) ^ (1 / 4 : ℝ) = 1 / √2 := by
+  have h4 : (1 / 4 : ℝ) = (2 : ℝ) ^ (-2 : ℝ) := by norm_num
+  conv_lhs => arg 1; rw [h4]
+  rw [← rpow_mul (by norm_num : (0 : ℝ) ≤ 2), show (-2 : ℝ) * (1 / 4 : ℝ) = -(1 / 2 : ℝ) by
+    norm_num, rpow_neg (by norm_num), ← sqrt_eq_rpow, one_div]
+
+private theorem sum_abs_fourierCoeff_singleton_le_of_zero_one_le {g : (ι → Bool) → ℝ}
+    (hg : ∀ x, g x = 0 ∨ g x = 1) (hn : 1 ≤ Fintype.card ι) (hδpos : 0 < 𝔼 x, g x)
+    (hδ : (𝔼 x, g x) ≤ 1 / 4) :
     ∑ j : ι, |fourierCoeff g {j}| ≤
       2 * √2 * (𝔼 x, g x) ^ (3 / 4 : ℝ) * √(Fintype.card ι : ℝ) := by
-  have hg0 : ∀ x, 0 ≤ g x := fun x => by rcases hg x with h | h <;> linarith
   set δ : ℝ := 𝔼 x, g x
-  have hδ0 : 0 ≤ δ := expect_nonneg fun x _ => hg0 x
-  rcases Nat.eq_zero_or_pos (Fintype.card ι) with hcard | hn
-  · have : IsEmpty ι := Fintype.card_eq_zero_iff.1 hcard
-    simp
-  rcases hδ0.eq_or_lt with hδz | hδpos
-  · have hzero : ∀ j : ι, fourierCoeff g {j} = 0 := fun j => by
-      have h : |fourierCoeff g {j}| ≤ δ := abs_fourierCoeff_singleton_le_expect hg0 j
-      rw [← hδz] at h
-      exact abs_eq_zero.1 (le_antisymm h (abs_nonneg _))
-    simp only [hzero, abs_zero, sum_const_zero]
-    positivity
   let ρ : ℝ := δ ^ (1 / 4 : ℝ) / (√2 * √(Fintype.card ι : ℝ))
   have hρ0 : 0 < ρ := by positivity
-  have hδ14 : δ ^ (1 / 4 : ℝ) ≤ 1 / √2 := by
-    have h1 : δ ^ (1 / 4 : ℝ) ≤ (1 / 4 : ℝ) ^ (1 / 4 : ℝ) :=
-      rpow_le_rpow hδ0 hδ (by norm_num)
-    refine h1.trans_eq ?_
-    have h4 : (1 / 4 : ℝ) = (2 : ℝ) ^ (-2 : ℝ) := by norm_num
-    conv_lhs => arg 1; rw [h4]
-    rw [← rpow_mul (by norm_num : (0 : ℝ) ≤ 2), show (-2 : ℝ) * (1 / 4 : ℝ) = -(1 / 2 : ℝ) by
-      norm_num, rpow_neg (by norm_num), ← sqrt_eq_rpow, one_div]
+  have hδ14 : δ ^ (1 / 4 : ℝ) ≤ 1 / √2 :=
+    (rpow_le_rpow hδpos.le hδ (by norm_num)).trans_eq quarter_rpow_quarter
   have hρ_le : ρ ≤ 1 / (2 * √(Fintype.card ι : ℝ)) := by
     have hpos : 0 < √2 * √(Fintype.card ι : ℝ) := by positivity
     calc ρ = δ ^ (1 / 4 : ℝ) / (√2 * √(Fintype.card ι : ℝ)) := rfl
@@ -318,30 +301,82 @@ theorem sum_abs_fourierCoeff_singleton_le_of_zero_one {g : (ι → Bool) → ℝ
     have hn_pos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.2 hn
     have hρ2 : ρ ^ 2 = √δ / (2 * Fintype.card ι) := by
       simp only [ρ, div_pow, mul_pow, sq_sqrt (by norm_num : (0 : ℝ) ≤ 2), sq_sqrt hn_pos.le]
-      rw [← rpow_natCast (δ ^ (1 / 4 : ℝ)) 2, ← rpow_mul hδ0, sqrt_eq_rpow]
+      rw [← rpow_natCast (δ ^ (1 / 4 : ℝ)) 2, ← rpow_mul hδpos.le, sqrt_eq_rpow]
       norm_num
     rw [hρ2]
-    have hmul : √δ * √δ = δ := mul_self_sqrt hδ0
+    have hmul : √δ * √δ = δ := mul_self_sqrt hδpos.le
     field_simp
     linarith
   have hbound : ρ * ∑ j : ι, |fourierCoeff g {j}| ≤ 2 * δ := by linarith
-  have hdiv : 2 * δ / ρ = 2 * √2 * δ ^ (3 / 4 : ℝ) * √(Fintype.card ι : ℝ) := by
-    simp only [ρ, div_div_eq_mul_div]
-    have hpow : δ / δ ^ (1 / 4 : ℝ) = δ ^ (3 / 4 : ℝ) := by
-      rw [show δ / δ ^ (1 / 4 : ℝ) = δ ^ (1 : ℝ) / δ ^ (1 / 4 : ℝ) by rw [rpow_one],
-        ← rpow_sub hδpos]
-      norm_num
-    calc 2 * δ * (√2 * √(Fintype.card ι : ℝ)) / δ ^ (1 / 4 : ℝ)
-        = 2 * √2 * (δ / δ ^ (1 / 4 : ℝ)) * √(Fintype.card ι : ℝ) := by ring
-      _ = 2 * √2 * δ ^ (3 / 4 : ℝ) * √(Fintype.card ι : ℝ) := by rw [hpow]
+  have hpow : δ / δ ^ (1 / 4 : ℝ) = δ ^ (3 / 4 : ℝ) := by
+    rw [show δ / δ ^ (1 / 4 : ℝ) = δ ^ (1 : ℝ) / δ ^ (1 / 4 : ℝ) by rw [rpow_one],
+      ← rpow_sub hδpos]
+    norm_num
   calc ∑ j : ι, |fourierCoeff g {j}|
       ≤ 2 * δ / ρ := (le_div_iff₀' hρ0).2 hbound
-    _ = 2 * √2 * δ ^ (3 / 4 : ℝ) * √(Fintype.card ι : ℝ) := hdiv
+    _ = 2 * √2 * (δ / δ ^ (1 / 4 : ℝ)) * √(Fintype.card ι : ℝ) := by
+        simp only [ρ, div_div_eq_mul_div]; ring
+    _ = 2 * √2 * δ ^ (3 / 4 : ℝ) * √(Fintype.card ι : ℝ) := by rw [hpow]
 
-/-- **Exercise 2.57(c), degree-1 Fourier weight bound**: for `{0, 1}`-valued `g` with `𝔼[g] ≤ 1/4`,
-`W^1[g] ≤ 2 √2 · (𝔼[g])^{7/4} √|ι|` [O'Donnell, Exercise 2.57(c)][ODonnell2014]. -/
-theorem levelWeight_one_le_of_zero_one {g : (ι → Bool) → ℝ} (hg : ∀ x, g x = 0 ∨ g x = 1)
-    (hδ : (𝔼 x, g x) ≤ 1 / 4) :
+/-- **Exercise 2.57(c), degree-1 `ℓ^1` bound**: for `{0, 1}`-valued `g`,
+`∑_j |ĝ(j)| ≤ 2 √2 · (𝔼[g])^{3/4} √|ι|` [O'Donnell, Exercise 2.57(c)][ODonnell2014].
+O'Donnell assumes `𝔼[g] ≤ 1/4` (proved via Part (b)); for `𝔼[g] > 1/4`, Cauchy–Schwarz and
+Parseval give `∑_j |ĝ(j)| ≤ √(𝔼[g]) √|ι| ≤ 2 √2 · (𝔼[g])^{3/4} √|ι|` unconditionally. -/
+theorem sum_abs_fourierCoeff_singleton_le_of_zero_one {g : (ι → Bool) → ℝ}
+    (hg : ∀ x, g x = 0 ∨ g x = 1) :
+    ∑ j : ι, |fourierCoeff g {j}| ≤
+      2 * √2 * (𝔼 x, g x) ^ (3 / 4 : ℝ) * √(Fintype.card ι : ℝ) := by
+  have hg0 : ∀ x, 0 ≤ g x := fun x => by rcases hg x with h | h <;> linarith
+  set δ : ℝ := 𝔼 x, g x
+  have hδ0 : 0 ≤ δ := expect_nonneg fun x _ => hg0 x
+  rcases Nat.eq_zero_or_pos (Fintype.card ι) with hcard | hn
+  · have : IsEmpty ι := Fintype.card_eq_zero_iff.1 hcard
+    simp
+  rcases hδ0.eq_or_lt with hδz | hδpos
+  · have hzero : ∀ j : ι, fourierCoeff g {j} = 0 := fun j => by
+      have h : |fourierCoeff g {j}| ≤ δ := abs_fourierCoeff_le_expect hg0 {j}
+      rw [← hδz] at h
+      exact abs_eq_zero.1 (le_antisymm h (abs_nonneg _))
+    simp only [hzero, abs_zero, sum_const_zero]
+    positivity
+  rcases le_or_gt δ (1 / 4) with hδ | hgt
+  · exact sum_abs_fourierCoeff_singleton_le_of_zero_one_le hg hn hδpos hδ
+  · have hsq := sq_sum_le_card_mul_sum_sq (s := (univ : Finset ι))
+      (f := fun j => |fourierCoeff g {j}|)
+    have hW1 : levelWeight 1 g ≤ δ := levelWeight_le_expect_of_zero_one hg 1
+    have hsum_sq : (∑ j : ι, |fourierCoeff g {j}|) ^ 2 ≤ δ * Fintype.card ι := by
+      have h1 : (∑ j : ι, |fourierCoeff g {j}|) ^ 2 ≤ (Fintype.card ι : ℝ) * levelWeight 1 g := by
+        simpa only [card_univ, sq_abs, ← levelWeight_one] using hsq
+      calc (∑ j : ι, |fourierCoeff g {j}|) ^ 2
+          ≤ (Fintype.card ι : ℝ) * levelWeight 1 g := h1
+        _ ≤ (Fintype.card ι : ℝ) * δ := mul_le_mul_of_nonneg_left hW1 (Nat.cast_nonneg _)
+        _ = δ * Fintype.card ι := mul_comm _ _
+    have hcs : ∑ j : ι, |fourierCoeff g {j}| ≤ √δ * √(Fintype.card ι : ℝ) := by
+      rw [← sqrt_mul hδ0]
+      exact le_sqrt_of_sq_le hsum_sq
+    have hfac : 1 ≤ 2 * √2 * δ ^ (1 / 4 : ℝ) := by
+      have hq : 1 / √2 ≤ δ ^ (1 / 4 : ℝ) :=
+        quarter_rpow_quarter.symm.trans_le (rpow_le_rpow (by norm_num) hgt.le (by norm_num))
+      have h2 : 2 ≤ 2 * √2 * δ ^ (1 / 4 : ℝ) := by
+        calc (2 : ℝ) = 2 * √2 * (1 / √2) := by
+              rw [mul_one_div, mul_div_cancel_right₀ _ (sqrt_ne_zero'.2 (by norm_num))]
+          _ ≤ 2 * √2 * δ ^ (1 / 4 : ℝ) := by gcongr
+      linarith
+    have hpow : δ ^ (1 / 4 : ℝ) * √δ = δ ^ (3 / 4 : ℝ) := by
+      rw [sqrt_eq_rpow, ← rpow_add hδpos]
+      norm_num
+    calc ∑ j : ι, |fourierCoeff g {j}|
+        ≤ 1 * (√δ * √(Fintype.card ι : ℝ)) := by simpa using hcs
+      _ ≤ (2 * √2 * δ ^ (1 / 4 : ℝ)) * (√δ * √(Fintype.card ι : ℝ)) :=
+          mul_le_mul_of_nonneg_right hfac (by positivity)
+      _ = 2 * √2 * (δ ^ (1 / 4 : ℝ) * √δ) * √(Fintype.card ι : ℝ) := by ring
+      _ = 2 * √2 * δ ^ (3 / 4 : ℝ) * √(Fintype.card ι : ℝ) := by rw [hpow]
+
+/-- **Exercise 2.57(c), degree-1 Fourier weight bound**: for `{0, 1}`-valued `g`,
+`W^1[g] ≤ 2 √2 · (𝔼[g])^{7/4} √|ι|` [O'Donnell, Exercise 2.57(c)][ODonnell2014].
+O'Donnell states this under `𝔼[g] ≤ 1/4`; since `sum_abs_fourierCoeff_singleton_le_of_zero_one`
+holds unconditionally, so does this bound. -/
+theorem levelWeight_one_le_of_zero_one {g : (ι → Bool) → ℝ} (hg : ∀ x, g x = 0 ∨ g x = 1) :
     levelWeight 1 g ≤ 2 * √2 * (𝔼 x, g x) ^ (7 / 4 : ℝ) * √(Fintype.card ι : ℝ) := by
   have hg0 : ∀ x, 0 ≤ g x := fun x => by rcases hg x with h | h <;> linarith
   set δ : ℝ := 𝔼 x, g x
@@ -350,8 +385,8 @@ theorem levelWeight_one_le_of_zero_one {g : (ι → Bool) → ℝ} (hg : ∀ x, 
     rw [levelWeight_one, mul_sum]
     refine sum_le_sum fun j _ => ?_
     rw [← sq_abs, sq]
-    exact mul_le_mul_of_nonneg_right (abs_fourierCoeff_singleton_le_expect hg0 j) (abs_nonneg _)
-  have h2 := mul_le_mul_of_nonneg_left (sum_abs_fourierCoeff_singleton_le_of_zero_one hg hδ) hδ0
+    exact mul_le_mul_of_nonneg_right (abs_fourierCoeff_le_expect hg0 {j}) (abs_nonneg _)
+  have h2 := mul_le_mul_of_nonneg_left (sum_abs_fourierCoeff_singleton_le_of_zero_one hg) hδ0
   refine (h1.trans h2).trans_eq ?_
   rcases hδ0.eq_or_lt with hδz | hδpos
   · simp [← hδz, zero_rpow (by norm_num : (7 / 4 : ℝ) ≠ 0)]
@@ -363,97 +398,33 @@ theorem levelWeight_one_le_of_zero_one {g : (ι → Bool) → ℝ} (hg : ∀ x, 
         = 2 * √2 * (δ * δ ^ (3 / 4 : ℝ)) * √(Fintype.card ι : ℝ) := by ring
       _ = 2 * √2 * δ ^ (7 / 4 : ℝ) * √(Fintype.card ι : ℝ) := by rw [hmul]
 
-/-- Unconditional version of Exercise 2.57(c)'s `W^1` bound for `{0, 1}`-valued functions:
-when `𝔼[g] > 1/4` and `|ι| ≥ 1`, `2 √2 · (𝔼[g])^{3/4} √|ι| > 1`, so Parseval `W^1[g] ≤ 𝔼[g]`
-already implies `W^1[g] ≤ 2 √2 · (𝔼[g])^{7/4} √|ι|`. -/
-theorem levelWeight_one_le_of_zero_one_unconditional {g : (ι → Bool) → ℝ}
-    (hg : ∀ x, g x = 0 ∨ g x = 1) :
-    levelWeight 1 g ≤ 2 * √2 * (𝔼 x, g x) ^ (7 / 4 : ℝ) * √(Fintype.card ι : ℝ) := by
-  rcases le_or_gt (𝔼 x, g x) (1 / 4) with hle | hgt
-  · exact levelWeight_one_le_of_zero_one hg hle
-  rcases Nat.eq_zero_or_pos (Fintype.card ι) with hcard | hn
-  · have : IsEmpty ι := Fintype.card_eq_zero_iff.1 hcard
-    simp [levelWeight_one]
-  have hδ0 : 0 < 𝔼 x, g x := by linarith
-  have hsqrt1 : 1 ≤ √(Fintype.card ι : ℝ) := by
-    simpa using sqrt_le_sqrt (Nat.one_le_cast (α := ℝ).2 hn)
-  have hW1 : levelWeight 1 g ≤ 𝔼 x, g x := by
-    have hg_sq (y : ι → Bool) : g y ^ 2 = g y := by rcases hg y with h | h <;> simp [h]
-    calc levelWeight 1 g
-        ≤ ∑ k ∈ range (Fintype.card ι + 1), levelWeight k g :=
-          single_le_sum (fun k _ => levelWeight_nonneg k g) (mem_range.2 (by omega))
-      _ = 𝔼 y, g y ^ 2 := sum_levelWeight g
-      _ = 𝔼 y, g y := expect_congr rfl fun y _ => hg_sq y
-  have hfac : 1 ≤ 2 * √2 * (𝔼 x, g x) ^ (3 / 4 : ℝ) * √(Fintype.card ι : ℝ) := by
-    have h4 : (1 / 4 : ℝ) ^ (3 / 4 : ℝ) ≤ (𝔼 x, g x) ^ (3 / 4 : ℝ) :=
-      rpow_le_rpow (by norm_num) hgt.le (by norm_num)
-    have hconst : 2 * √2 * (1 / 4 : ℝ) ^ (3 / 4 : ℝ) = 1 := by
-      have h23 : 2 * √2 = (2 : ℝ) ^ (3 / 2 : ℝ) := by
-        rw [sqrt_eq_rpow, show (3 / 2 : ℝ) = 1 + 1 / 2 by norm_num, rpow_add (by norm_num),
-          rpow_one]
-      have h14 : (1 / 4 : ℝ) ^ (3 / 4 : ℝ) = (2 : ℝ) ^ (-(3 / 2 : ℝ)) := by
-        rw [show (1 / 4 : ℝ) = (2 : ℝ) ^ (-2 : ℝ) by norm_num, ← rpow_mul (by norm_num)]
-        norm_num
-      rw [h23, h14, ← rpow_add (by norm_num)]
-      norm_num
-    calc (1 : ℝ) = (2 * √2 * (1 / 4 : ℝ) ^ (3 / 4 : ℝ)) * 1 := by rw [hconst, one_mul]
-      _ ≤ (2 * √2 * (𝔼 x, g x) ^ (3 / 4 : ℝ)) * √(Fintype.card ι : ℝ) := by gcongr
-  have hmul : (𝔼 x, g x) * (𝔼 x, g x) ^ (3 / 4 : ℝ) = (𝔼 x, g x) ^ (7 / 4 : ℝ) := by
-    rw [show (𝔼 x, g x) * (𝔼 x, g x) ^ (3 / 4 : ℝ) =
-        (𝔼 x, g x) ^ (1 : ℝ) * (𝔼 x, g x) ^ (3 / 4 : ℝ) by rw [rpow_one], ← rpow_add hδ0]
-    norm_num
-  calc levelWeight 1 g
-      ≤ 𝔼 x, g x := hW1
-    _ ≤ (𝔼 x, g x) * (2 * √2 * (𝔼 x, g x) ^ (3 / 4 : ℝ) * √(Fintype.card ι : ℝ)) :=
-        le_mul_of_one_le_right hδ0.le hfac
-    _ = 2 * √2 * ((𝔼 x, g x) * (𝔼 x, g x) ^ (3 / 4 : ℝ)) * √(Fintype.card ι : ℝ) := by ring
-    _ = 2 * √2 * (𝔼 x, g x) ^ (7 / 4 : ℝ) * √(Fintype.card ι : ℝ) := by rw [hmul]
-
 end PartsABC
 
 section PartsDE
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-private theorem two_mul_levelWeight_two_eq_sum_levelWeight_one_derivative
-    (f : (ι → Bool) → ℝ) :
-    2 * levelWeight 2 f = ∑ i : ι, levelWeight 1 (derivative i f) := by
+/-- **Degree-level derivative identity**: for every `k : ℕ` and `f : (ι → Bool) → ℝ`,
+`(k + 1) * W^{k+1}[f] = ∑ i, W^k[D_i f]`. -/
+theorem mul_levelWeight_succ_eq_sum_levelWeight_derivative (k : ℕ) (f : (ι → Bool) → ℝ) :
+    ((k + 1 : ℕ) : ℝ) * levelWeight (k + 1) f = ∑ i : ι, levelWeight k (derivative i f) := by
   have hside (i : ι) :
-      levelWeight 1 (derivative i f) = ∑ S with #S = 2 ∧ i ∈ S, fourierCoeff f S ^ 2 := by
-    rw [levelWeight_one]
-    have hsplit : ∑ j : ι, fourierCoeff (derivative i f) {j} ^ 2 =
-        ∑ j ∈ univ.erase i, fourierCoeff f {i, j} ^ 2 := by
-      rw [← add_sum_erase _ _ (mem_univ i), fourierCoeff_derivative,
-        ite_eq_left (mem_singleton_self i), zero_pow two_ne_zero, zero_add]
-      refine sum_congr rfl fun j hj => ?_
-      rw [fourierCoeff_derivative,
-        ite_eq_right (by simpa [ne_comm] using ne_of_mem_erase hj)]
-    rw [hsplit]
-    refine Finset.sum_bij (fun j _ => ({i, j} : Finset ι)) ?_ ?_ ?_ ?_
-    · intro j hj
-      have hne : j ≠ i := ne_of_mem_erase hj
-      simp [mem_filter, card_pair hne.symm]
-    · intro j₁ hj₁ j₂ hj₂ heq
-      have h1 : j₁ ≠ i := ne_of_mem_erase hj₁
-      have h2 : j₂ ≠ i := ne_of_mem_erase hj₂
-      have hm : j₁ ∈ ({i, j₂} : Finset ι) := heq ▸ mem_insert_of_mem (mem_singleton_self j₁)
-      simpa [h1] using hm
-    · intro S hS
-      obtain ⟨hcard, hiS⟩ := (mem_filter.1 hS).2
-      have herase : #(S.erase i) = 1 := by rw [card_erase_of_mem hiS, hcard]
-      obtain ⟨j, hj⟩ := card_eq_one.1 herase
-      have hji : j ≠ i := by
-        intro h
-        subst h
-        have : j ∈ S.erase j := hj ▸ mem_singleton_self j
-        exact (mem_erase.1 this).1 rfl
-      refine ⟨j, mem_erase.2 ⟨hji, mem_univ j⟩, ?_⟩
-      rw [← insert_erase hiS, hj]
-    · intro _ _; rfl
+      levelWeight k (derivative i f) = ∑ S with #S = k + 1 ∧ i ∈ S, fourierCoeff f S ^ 2 := by
+    have hrhs : ∑ S with #S = k + 1 ∧ i ∈ S, fourierCoeff f S ^ 2 =
+        ∑ S with i ∈ S, if #S = k + 1 then fourierCoeff f S ^ 2 else 0 := by
+      rw [sum_filter, sum_filter]
+      refine sum_congr rfl fun S _ => ?_
+      by_cases h1 : #S = k + 1 <;> by_cases h2 : i ∈ S <;> simp [h1, h2]
+    rw [hrhs, sum_filter_mem_eq_sum_filter_notMem i, levelWeight, sum_filter, sum_filter]
+    refine sum_congr rfl fun T _ => ?_
+    rw [fourierCoeff_derivative]
+    by_cases hi : i ∈ T
+    · simp [hi]
+    · simp [hi, card_insert_of_notMem hi]
   simp_rw [hside, sum_filter]
   rw [sum_comm, levelWeight, mul_sum, sum_filter]
   refine sum_congr rfl fun S _ => ?_
-  by_cases hS : #S = 2
+  by_cases hS : #S = k + 1
   · simp [hS, sum_ite_mem]
   · simp [hS]
 
@@ -461,17 +432,16 @@ omit [Fintype ι] in
 private theorem derivative_signVal_zero_or_one {f : (ι → Bool) → Bool} (hf : Monotone f)
     (i : ι) (x : ι → Bool) :
     derivative i (fun y => signVal (f y)) x = 0 ∨ derivative i (fun y => signVal (f y)) x = 1 := by
-  have hmono : f (Function.update x i false) ≤ f (Function.update x i true) :=
-    hf fun j => by
-      by_cases hji : j = i
-      · subst hji; simp
-      · simp [Function.update_of_ne hji]
-  rw [derivative]
-  cases h0 : f (Function.update x i false) <;> cases h1 : f (Function.update x i true)
-  · left; norm_num [signVal]
-  · right; norm_num [signVal]
-  · rw [h0, h1] at hmono; exact absurd hmono (by decide)
-  · left; norm_num [signVal]
+  have h0 : 0 ≤ derivative i (fun y => signVal (f y)) x :=
+    derivative_signVal_nonneg_of_monotone hf i x
+  have hsq : derivative i (fun y => signVal (f y)) x ^ 2 =
+      derivative i (fun y => signVal (f y)) x := by
+    rw [sq_derivative_signVal, abs_of_nonneg h0]
+  have hmul : derivative i (fun y => signVal (f y)) x *
+      (derivative i (fun y => signVal (f y)) x - 1) = 0 := by linarith
+  rcases mul_eq_zero.1 hmul with h | h
+  · exact Or.inl h
+  · exact Or.inr (sub_eq_zero.1 h)
 
 /-- **Exercise 2.57(d)**: if `f : (ι → Bool) → Bool` is monotone and every coordinate has influence
 at most `δ`, then `W^2[f] ≤ √2 · δ^{3/4} · I[f] · √|ι|` [O'Donnell, Exercise 2.57(d)][ODonnell2014].
@@ -481,7 +451,9 @@ theorem levelWeight_two_signVal_le_of_monotone {f : (ι → Bool) → Bool} (hf 
     levelWeight 2 (fun x => signVal (f x)) ≤
       √2 * δ ^ (3 / 4 : ℝ) * totalInfluence (fun x => signVal (f x)) *
         √(Fintype.card ι : ℝ) := by
-  have htwo := two_mul_levelWeight_two_eq_sum_levelWeight_one_derivative (fun x => signVal (f x))
+  have htwo : 2 * levelWeight 2 (fun x => signVal (f x)) =
+      ∑ i : ι, levelWeight 1 (derivative i (fun x => signVal (f x))) := by
+    simpa using mul_levelWeight_succ_eq_sum_levelWeight_derivative 1 (fun x => signVal (f x))
   have hsum : ∑ i : ι, levelWeight 1 (derivative i (fun x => signVal (f x))) ≤
       2 * (√2 * δ ^ (3 / 4 : ℝ) * totalInfluence (fun x => signVal (f x)) *
         √(Fintype.card ι : ℝ)) := by
@@ -495,7 +467,7 @@ theorem levelWeight_two_signVal_le_of_monotone {f : (ι → Bool) → Bool} (hf 
       change g x = g x ^ 2
       rcases hg01 x with h | h <;> simp [h]
     have hinf0 : 0 ≤ influence i (fun x => signVal (f x)) := influence_nonneg i _
-    have hW1 := levelWeight_one_le_of_zero_one_unconditional hg01
+    have hW1 := levelWeight_one_le_of_zero_one hg01
     rw [hexp] at hW1
     have hpow : influence i (fun x => signVal (f x)) ^ (7 / 4 : ℝ) ≤
         δ ^ (3 / 4 : ℝ) * influence i (fun x => signVal (f x)) := by
@@ -520,6 +492,15 @@ theorem levelWeight_two_signVal_le_of_monotone {f : (ι → Bool) → Bool} (hf 
       _ = 2 * (√2 * δ ^ (3 / 4 : ℝ) * influence i (fun x => signVal (f x)) *
             √(Fintype.card ι : ℝ)) := by ring
   linarith
+
+private theorem nonempty_of_expect_signVal_eq_zero {f : (ι → Bool) → Bool}
+    (hbal : 𝔼 x, signVal (f x) = 0) : Nonempty ι := by
+  rcases isEmpty_or_nonempty ι with _ | hι
+  · have hpars := sum_fourierCoeff_sq_signVal f
+    have h0 : fourierCoeff (fun x => signVal (f x)) ∅ = 0 := by rw [fourierCoeff_empty, hbal]
+    have hsub : ∀ S : Finset ι, S = ∅ := eq_empty_of_isEmpty
+    simp [hsub, h0] at hpars
+  · exact hι
 
 private theorem three_sub_levelWeights_le_totalInfluence {f : (ι → Bool) → Bool}
     (hbal : 𝔼 x, signVal (f x) = 0) :
@@ -566,10 +547,12 @@ private theorem three_sub_levelWeights_le_totalInfluence {f : (ι → Bool) → 
 if `f` is monotone, unbiased (`𝔼[f] = 0`), and `∀ i, Inf_i[f] ≤ δ`, then
 `3 / (1 + 2 δ + √2 δ^{3/4} √|ι|) ≤ I[f]` [O'Donnell, Exercise 2.57(e)][ODonnell2014]. -/
 theorem three_div_le_totalInfluence_of_monotone_of_expect_eq_zero {f : (ι → Bool) → Bool}
-    (hf : Monotone f) (hbal : 𝔼 x, signVal (f x) = 0) {δ : ℝ} (hδ0 : 0 ≤ δ)
+    (hf : Monotone f) (hbal : 𝔼 x, signVal (f x) = 0) {δ : ℝ}
     (hδ : ∀ i : ι, influence i (fun x => signVal (f x)) ≤ δ) :
     3 / (1 + 2 * δ + √2 * δ ^ (3 / 4 : ℝ) * √(Fintype.card ι : ℝ)) ≤
       totalInfluence (fun x => signVal (f x)) := by
+  obtain ⟨i₀⟩ := nonempty_of_expect_signVal_eq_zero hbal
+  have hδ0 : 0 ≤ δ := (influence_nonneg i₀ _).trans (hδ i₀)
   have hden : 0 < 1 + 2 * δ + √2 * δ ^ (3 / 4 : ℝ) * √(Fintype.card ι : ℝ) := by positivity
   rw [div_le_iff₀ hden]
   have hI3 := three_sub_levelWeights_le_totalInfluence hbal
@@ -587,7 +570,7 @@ using monotonization (`Polarization.monotonizeBool`, Exercise 2.52) to drop the 
 assumption, every unbiased `f : (ι → Bool) → Bool` with `∀ i, Inf_i[f] ≤ δ` satisfies
 `3 / (1 + 2 δ + √2 δ^{3/4} √|ι|) ≤ I[f]` [O'Donnell, Exercise 2.57(e)][ODonnell2014]. -/
 theorem three_div_le_totalInfluence_of_expect_eq_zero {f : (ι → Bool) → Bool}
-    (hbal : 𝔼 x, signVal (f x) = 0) {δ : ℝ} (hδ0 : 0 ≤ δ)
+    (hbal : 𝔼 x, signVal (f x) = 0) {δ : ℝ}
     (hδ : ∀ i : ι, influence i (fun x => signVal (f x)) ≤ δ) :
     3 / (1 + 2 * δ + √2 * δ ^ (3 / 4 : ℝ) * √(Fintype.card ι : ℝ)) ≤
       totalInfluence (fun x => signVal (f x)) := by
@@ -604,14 +587,13 @@ theorem three_div_le_totalInfluence_of_expect_eq_zero {f : (ι → Bool) → Boo
     rw [hg_sign]
     exact totalInfluence_monotonize_le (fun x => signVal (f x))
   exact (three_div_le_totalInfluence_of_monotone_of_expect_eq_zero
-    (monotone_monotonizeBool f) hg_bal hδ0 hg_inf).trans htot
+    (monotone_monotonizeBool f) hg_bal hg_inf).trans htot
 
 /-- **Exercise 2.57(e), asymptotic total-influence lower bound (without monotonicity)**:
 if `δ n = o(n^{-2/3})`, then for every `ε > 0`, eventually in `n`, every unbiased
 `f : BooleanFunction n` with `∀ i, Inf_i[f] ≤ δ n` satisfies `3 - ε ≤ I[f]`
 [O'Donnell, Exercise 2.57(e)][ODonnell2014]. -/
 theorem eventually_three_sub_le_totalInfluence_of_expect_eq_zero {δ : ℕ → ℝ}
-    (hδ0 : ∀ᶠ n in atTop, 0 ≤ δ n)
     (hδ : Tendsto (fun n : ℕ => δ n * (n : ℝ) ^ (2 / 3 : ℝ)) atTop (𝓝 0))
     {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n : ℕ in atTop, ∀ f : BooleanFunction n,
@@ -628,39 +610,44 @@ theorem eventually_three_sub_le_totalInfluence_of_expect_eq_zero {δ : ℕ → �
     have hn0 : (0 : ℝ) < n := Nat.cast_pos.2 hn
     simp only [mul_assoc, ← rpow_add hn0, add_neg_cancel, rpow_zero, mul_one]
   have hrpow : Tendsto (fun n : ℕ => (δ n * (n : ℝ) ^ (2 / 3 : ℝ)) ^ (3 / 4 : ℝ)) atTop (𝓝 0) := by
+    have h34 : (0 : ℝ) ≤ 3 / 4 := by norm_num
     simpa [Function.comp_def, zero_rpow (by norm_num : (3 / 4 : ℝ) ≠ 0)] using
-      (continuous_rpow_const (by norm_num : (0 : ℝ) ≤ 3 / 4)).tendsto 0 |>.comp hδ
+      (continuous_rpow_const h34).tendsto 0 |>.comp hδ
   have herr : Tendsto (fun n : ℕ => 2 * δ n + √2 * (δ n * (n : ℝ) ^ (2 / 3 : ℝ)) ^ (3 / 4 : ℝ))
       atTop (𝓝 0) := by
     simpa using (hδ_zero.const_mul 2).add (hrpow.const_mul √2)
-  filter_upwards [hδ0, eventually_ge_atTop 1,
-      herr.eventually (Iio_mem_nhds (by positivity : (0 : ℝ) < ε / 3))] with n hnδ hn1 hsmall
+  filter_upwards [eventually_ge_atTop 1,
+      herr.eventually (Iio_mem_nhds (by positivity : (0 : ℝ) < ε / 3))] with n hn1 hsmall
     f hbal hinf
   have hn0 : (0 : ℝ) < n := Nat.cast_pos.2 hn1
+  have hnδ : 0 ≤ δ n :=
+    (influence_nonneg (⟨0, hn1⟩ : Fin n) (fun x => signVal (f x))).trans (hinf ⟨0, hn1⟩)
   have hrewrite : δ n ^ (3 / 4 : ℝ) * √(n : ℝ) =
       (δ n * (n : ℝ) ^ (2 / 3 : ℝ)) ^ (3 / 4 : ℝ) := by
     rw [mul_rpow hnδ (rpow_nonneg hn0.le _), ← rpow_mul hn0.le, sqrt_eq_rpow]
     norm_num
-  have hmain := three_div_le_totalInfluence_of_expect_eq_zero hbal hnδ hinf
+  have hmain := three_div_le_totalInfluence_of_expect_eq_zero hbal hinf
   rw [Fintype.card_fin, mul_assoc √2, hrewrite] at hmain
   refine le_trans ?_ hmain
-  rw [le_div_iff₀ (by positivity)]
-  have hsmall' : 2 * δ n + √2 * (δ n * (n : ℝ) ^ (2 / 3 : ℝ)) ^ (3 / 4 : ℝ) < ε / 3 := hsmall
   have herr0 : 0 ≤ 2 * δ n + √2 * (δ n * (n : ℝ) ^ (2 / 3 : ℝ)) ^ (3 / 4 : ℝ) := by positivity
+  have hden0 : 0 < 1 + 2 * δ n + √2 * (δ n * (n : ℝ) ^ (2 / 3 : ℝ)) ^ (3 / 4 : ℝ) := by linarith
+  rw [le_div_iff₀ hden0]
+  have hsmall' : 2 * δ n + √2 * (δ n * (n : ℝ) ^ (2 / 3 : ℝ)) ^ (3 / 4 : ℝ) < ε / 3 := hsmall
   nlinarith
 
 /-- **Exercise 2.57(e), explicit finite `MaxInf` lower bound (without monotonicity)**:
-for every nonempty finite coordinate type `ι` and every unbiased `f : (ι → Bool) → Bool`, some
+for every unbiased `f : (ι → Bool) → Bool` (which automatically forces `Nonempty ι`), some
 coordinate has influence at least
 `3 / (|ι| * (1 + 6 / |ι| + √2 (3 / |ι|)^{3/4} √|ι|))` [O'Donnell, Exercise 2.57(e)][ODonnell2014].
 -/
-theorem exists_three_div_le_influence_of_expect_eq_zero [Nonempty ι] {f : (ι → Bool) → Bool}
+theorem exists_three_div_le_influence_of_expect_eq_zero {f : (ι → Bool) → Bool}
     (hbal : 𝔼 x, signVal (f x) = 0) :
     ∃ i : ι,
       3 / ((Fintype.card ι : ℝ) *
           (1 + 6 / Fintype.card ι +
             √2 * (3 / Fintype.card ι) ^ (3 / 4 : ℝ) * √(Fintype.card ι : ℝ))) ≤
         influence i (fun x => signVal (f x)) := by
+  have : Nonempty ι := nonempty_of_expect_signVal_eq_zero hbal
   have hn0 : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.2 Fintype.card_pos
   set D : ℝ := 1 + 6 / Fintype.card ι +
     √2 * (3 / Fintype.card ι) ^ (3 / 4 : ℝ) * √(Fintype.card ι : ℝ)
@@ -677,7 +664,7 @@ theorem exists_three_div_le_influence_of_expect_eq_zero [Nonempty ι] {f : (ι �
   · push Not at hbig
     have hinf : ∀ i : ι, influence i (fun x => signVal (f x)) ≤ 3 / (Fintype.card ι : ℝ) :=
       fun i => (hbig i).le
-    have htot := three_div_le_totalInfluence_of_expect_eq_zero hbal (by positivity) hinf
+    have htot := three_div_le_totalInfluence_of_expect_eq_zero hbal hinf
     rw [show 2 * (3 / (Fintype.card ι : ℝ)) = 6 / Fintype.card ι by ring] at htot
     by_contra hall
     push Not at hall
@@ -709,7 +696,6 @@ theorem eventually_exists_three_sub_div_le_influence_of_expect_eq_zero {ε : ℝ
   rw [add_zero] at herr
   filter_upwards [eventually_ge_atTop 1,
       herr.eventually (Iio_mem_nhds (by positivity : (0 : ℝ) < ε / 3))] with n hn1 hsmall f hbal
-  have : Nonempty (Fin n) := ⟨⟨0, hn1⟩⟩
   obtain ⟨i, hi⟩ := exists_three_div_le_influence_of_expect_eq_zero hbal
   refine ⟨i, le_trans ?_ hi⟩
   have hn0 : (0 : ℝ) < n := Nat.cast_pos.2 hn1
