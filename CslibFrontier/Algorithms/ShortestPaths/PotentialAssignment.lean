@@ -23,7 +23,11 @@ assignment costs. Every permutation gives an upper bound on the total potential 
 and a single integer potential attains the minimum assignment cost for integer weights.
 For attainment, only distances from the first family to the second must be finite.
 Mapping the weights by a monotone additive homomorphism sends this potential to an optimizer
-even among all potentials valued in the target ordered group.
+even among all potentials valued in the target preordered group.
+
+For example, on a graph of lower and upper time endpoints, the sum is total window width.
+An integer optimizer remains optimal for real schedules. To certify an upper bound, one
+walk from each lower endpoint to its assigned upper endpoint suffices.
 
 For each vertex, take the least distance from a source minus that source's assignment price.
 Where these values are finite, the triangle inequality gives a partial potential. It extends

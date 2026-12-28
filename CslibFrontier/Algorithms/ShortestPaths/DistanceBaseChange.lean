@@ -32,10 +32,9 @@ public section
 
 namespace Cslib.Algorithms.ShortestPaths
 
-variable {V A B : Type*} [AddCommMonoid A] [AddCommMonoid B]
-  {D d : V → V → WithTop A}
+variable {V A B : Type*} {D d : V → V → WithTop A}
 
-private theorem weight_map (f : A →+ B)
+private theorem weight_map (f : A → B)
     (e : {a : V × V // D a.1 a.2 ≠ ⊤}) (e' : {a : V × V // (D a.1 a.2).map f ≠ ⊤})
     (he : e'.val = e.val) :
     (distanceGraph (fun i j => (D i j).map f)).weight e' = f ((distanceGraph D).weight e) := by
@@ -43,7 +42,8 @@ private theorem weight_map (f : A →+ B)
   rw [coe_distanceGraph_weight, he, ← WithTop.map_coe, coe_distanceGraph_weight]
 
 /-- An additive map sends the walks realizing finite entries to walks realizing their images. -/
-theorem IsRealizedByWalks.map (hd : IsRealizedByWalks D d) (f : A →+ B) :
+theorem IsRealizedByWalks.map [AddCommMonoid A] [AddCommMonoid B]
+    (hd : IsRealizedByWalks D d) (f : A →+ B) :
     IsRealizedByWalks (fun i j => (D i j).map f) fun i j => (d i j).map f := by
   intro i j w hw
   obtain ⟨a, ha, hfa⟩ := WithTop.map_eq_some_iff.mp hw
@@ -58,7 +58,7 @@ theorem IsRealizedByWalks.map (hd : IsRealizedByWalks D d) (f : A →+ B) :
   rw [← hfa, ← hweight]
   simp only [ArcGraph.walkWeight, List.map_map, map_list_sum, Function.comp_def, hg]
 
-variable [Preorder A] [Preorder B]
+variable [AddMonoid A] [AddMonoid B] [Preorder A] [Preorder B]
 
 /-- A monotone additive map takes a feasible potential to a feasible potential for the graph
 with mapped finite weights. -/
