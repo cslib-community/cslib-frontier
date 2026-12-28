@@ -39,7 +39,8 @@ register_result "cks20-discrete-gaussian-exact-dp" where
   reviewNote := "6-point primary-source check (SOURCE PASS; separate-context agent check, not \
     human review) by tholop-source-cks20-thm7-exact-dp at commit \
     2d02faeb4e6e6e1764dc7f317d8b9066c51a3484 (meaning hash cea5cdb227aefdfe; full 6-point report \
-    in PR description): verified CanonneKamathSteinke2020 §2.2 Theorem 7 eq. (4) (pp. 8, 11) \
+    in https://github.com/cslib-community/cslib-frontier/pull/24062): verified \
+    CanonneKamathSteinke2020 §2.2 Theorem 7 eq. (4) (pp. 8, 11) \
     against arXiv:2004.00010v5 \
     (SHA-256 c399f9145688dae4333da79f689a215644fada865346a97dbb998d68ec575e0b) and \
     arXiv:2004.00010v6 \
@@ -76,7 +77,8 @@ register_result "computable-samplez-approx-zcdp-bridge" where
   reviewNote := "6-point statement and soundness check (SOURCE PASS; separate-context agent check, \
     not human review) by tholop-source-cks20-thm7-exact-dp at commit \
     2d02faeb4e6e6e1764dc7f317d8b9066c51a3484 (meaning hash 3c0fcc92adde0ed4; full 6-point report \
-    in PR description): confirmed original := true, sources := [] appropriateness, \
+    in https://github.com/cslib-community/cslib-frontier/pull/24062): confirmed original := true, \
+    sources := [] appropriateness, \
     non-vacuity (adaptive 2-round witness with δ < 1 / 2), and standard-axiom purity across all \
     6 registered theorems."
   scope := "Library-original synthesis (original := true, sources := []) proving that \

@@ -211,30 +211,6 @@ private theorem discreteGaussian_apply_lt_iff {σ : ℝ} (hσ : 0 < σ) {d : ℕ
   · rw [sub_lt_iff_lt_add, div_lt_iff₀ hdR] at h
     nlinarith
 
-private theorem hockeyStick_eq_toOuterMeasure_sub {α : Type*} {c : ℝ≥0∞} (hc : c ≠ ⊤)
-    (p q : PMF α) :
-    Probability.PMF.hockeyStick c p q =
-      p.toOuterMeasure {a | c * q a < p a} - c * q.toOuterMeasure {a | c * q a < p a} := by
-  classical
-  set T : Set α := {a | c * q a < p a}
-  have hsplit :
-      Probability.PMF.hockeyStick c p q + c * q.toOuterMeasure T = p.toOuterMeasure T := by
-    rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply, Probability.PMF.hockeyStick,
-      ← ENNReal.tsum_mul_left, ← tsum_add]
-    refine tsum_congr fun a => ?_
-    by_cases ha : a ∈ T
-    · simpa only [Set.indicator_of_mem ha] using tsub_add_cancel_of_le ha.le
-    · simpa only [Set.indicator_of_notMem ha, mul_zero, add_zero] using
-        tsub_eq_zero_of_le (not_lt.mp ha)
-  exact ENNReal.eq_sub_of_add_eq
-    (ENNReal.mul_ne_top hc (Probability.PMF.toOuterMeasure_ne_top q T)) hsplit
-
-private theorem hockeyStick_map_equiv {α β : Type*} (c : ℝ≥0∞) (p q : PMF α) (e : α ≃ β) :
-    Probability.PMF.hockeyStick c (p.map e) (q.map e) = Probability.PMF.hockeyStick c p q := by
-  refine le_antisymm (Probability.PMF.hockeyStick_map_le c p q e) ?_
-  have h := Probability.PMF.hockeyStick_map_le c (p.map e) (q.map e) e.symm
-  simpa only [PMF.map_comp, Equiv.symm_comp_self, PMF.map_id] using h
-
 private theorem discreteGaussian_toOuterMeasure_neg_set {σ : ℝ} (hσ : 0 < σ) (S : Set ℤ) :
     (discreteGaussian σ hσ 0).toOuterMeasure (Neg.neg ⁻¹' S) =
       (discreteGaussian σ hσ 0).toOuterMeasure S := by
@@ -253,7 +229,7 @@ theorem discreteGaussianDelta_eq_hockeyStick {σ : ℝ} (hσ : 0 < σ) {Δ : ℕ
     discreteGaussianDelta σ hσ Δ hΔ ε =
       Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε))
         (discreteGaussian σ hσ 0) (discreteGaussian σ hσ (Δ : ℝ)) := by
-  rw [hockeyStick_eq_toOuterMeasure_sub ENNReal.ofReal_ne_top]
+  rw [Probability.PMF.hockeyStick_eq_toOuterMeasure_sub ENNReal.ofReal_ne_top]
   have hT : {y : ℤ | ENNReal.ofReal (Real.exp ε) * discreteGaussian σ hσ (Δ : ℝ) y <
         discreteGaussian σ hσ 0 y} =
       {y : ℤ | ε * σ ^ 2 / (Δ : ℝ) - (Δ : ℝ) / 2 < -(y : ℝ)} := by
@@ -306,7 +282,7 @@ theorem hockeyStick_discreteGaussian_eq {σ : ℝ} (hσ : 0 < σ) {μ ν : ℤ} 
       push_cast
       ring
     rw [← hm, ← hn]
-    exact hockeyStick_map_equiv _ _ _ (Equiv.addLeft μ)
+    exact Probability.PMF.hockeyStick_map_equiv _ _ _ (Equiv.addLeft μ)
   rw [hshift, discreteGaussianDelta_eq_hockeyStick]
   rcases lt_or_gt_of_ne hne with hlt | hgt
   · have habs : ((μ - ν).natAbs : ℤ) = ν - μ := by omega
@@ -335,7 +311,7 @@ theorem hockeyStick_discreteGaussian_eq {σ : ℝ} (hσ : 0 < σ) {μ ν : ℤ} 
         = Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε))
             ((discreteGaussian σ hσ 0).map (Equiv.neg ℤ))
             ((discreteGaussian σ hσ ((ν - μ : ℤ) : ℝ)).map (Equiv.neg ℤ)) :=
-          (hockeyStick_map_equiv _ _ _ (Equiv.neg ℤ)).symm
+          (Probability.PMF.hockeyStick_map_equiv _ _ _ (Equiv.neg ℤ)).symm
       _ = Probability.PMF.hockeyStick (ENNReal.ofReal (Real.exp ε))
             (discreteGaussian σ hσ 0) (discreteGaussian σ hσ (((μ - ν).natAbs : ℕ) : ℝ)) := by
           rw [hneg0, hnegd]
@@ -424,7 +400,8 @@ private theorem discreteGaussianDelta_step_le {σ : ℝ} (hσ : 0 < σ) {d : ℕ
   have hvar := Probability.PMF.toOuterMeasure_le_mul_add_hockeyStick c P Qd1 T
   have hsplit :
       P.toOuterMeasure T = c * Qd.toOuterMeasure T + Probability.PMF.hockeyStick c P Qd := by
-    have hsub := hockeyStick_eq_toOuterMeasure_sub (c := c) ENNReal.ofReal_ne_top P Qd
+    have hsub := Probability.PMF.hockeyStick_eq_toOuterMeasure_sub (c := c)
+      ENNReal.ofReal_ne_top P Qd
     have hle : c * Qd.toOuterMeasure T ≤ P.toOuterMeasure T := by
       rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply, ← ENNReal.tsum_mul_left]
       refine tsum_le_tsum fun y => ?_
@@ -634,14 +611,17 @@ private theorem discreteGaussian_symm_moment_pointwise {σ α R : ℝ} (hσ : 0 
   have ht_abs : |t| = |(μ : ℝ) - ν| * |(z : ℝ) - ((μ : ℝ) + ν) / 2| / σ ^ 2 := by
     dsimp only [t]
     rw [abs_div, abs_mul, abs_of_pos (sq_pos_of_pos hσ)]
+  have hba : |(1 / 2 : ℝ)| ≤ |α - 1 / 2| := by
+    rw [abs_of_nonneg (by norm_num), abs_of_nonneg (by linarith)]
+    linarith
   refine ⟨fun hz => ?_, fun hz => ?_⟩
   · refine mul_le_mul_left (ENNReal.ofReal_le_ofReal
-      (Cslib.ForMathlib.Real.cosh_mul_div_cosh_le (by norm_num) (by linarith) ?_)) _
+      (Cslib.ForMathlib.Real.cosh_mul_div_cosh_le hba ?_)) _
     rw [abs_of_nonneg (show 0 ≤ tR by positivity), ht_abs]
     dsimp only [tR]
     gcongr
   · refine mul_le_mul_left (ENNReal.ofReal_le_ofReal
-      (Cslib.ForMathlib.Real.cosh_mul_div_cosh_le (by norm_num) (by linarith) ?_)) _
+      (Cslib.ForMathlib.Real.cosh_mul_div_cosh_le hba ?_)) _
     rw [abs_of_nonneg (show 0 ≤ tR by positivity), ht_abs]
     dsimp only [tR]
     have hz' : R ≤ |(z : ℝ) - ((μ : ℝ) + ν) / 2| := hz.le
@@ -720,44 +700,6 @@ end TruncationRenyi
 
 section ApproxZCDPBridge
 
-private theorem one_sub_add_mul_filter_le_of_closeTo {α : Type*} {M P : PMF α}
-    {I : Set α} (hI : ∃ a ∈ I, a ∈ P.support) {t pMin η : ℝ≥0∞}
-    (ht : P.toOuterMeasure Iᶜ ≤ t) (hpMin0 : pMin ≠ 0) (hpMin_top : pMin ≠ ⊤)
-    (hpMin : ∀ a ∈ I, pMin ≤ P a) (hclose : Probability.CloseTo M P η) (a : α) :
-    (1 - (t + pMin⁻¹ * η)) * (P.filter I hI) a ≤ M a := by
-  by_cases ha : a ∈ I
-  · set m := P.toOuterMeasure I
-    have hm_le : m ≤ 1 := Probability.PMF.toOuterMeasure_le_one P I
-    have hm_top : m ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top hm_le
-    have hm_pos : 0 < m := pos_iff_ne_zero.mpr (by
-      obtain ⟨b, hbI, hbs⟩ := hI
-      rw [Ne, PMF.toOuterMeasure_apply_eq_zero_iff, Set.not_disjoint_iff]
-      exact ⟨b, hbs, hbI⟩)
-    have h1t_le_m : 1 - t ≤ m := tsub_le_iff_left.mpr (by
-      rw [add_comm]
-      exact (Probability.PMF.toOuterMeasure_add_compl_ennreal P I).symm.trans_le (by gcongr))
-    set d := pMin⁻¹ * η
-    have hcoeff : (1 - (t + d)) * m⁻¹ ≤ 1 - d := calc
-      (1 - (t + d)) * m⁻¹ = (1 - t - d) * m⁻¹ := by rw [tsub_add_eq_tsub_tsub]
-      _ ≤ (m - d) * m⁻¹ := by gcongr
-      _ ≤ 1 - d := by
-          rw [← div_eq_mul_inv, ENNReal.div_le_iff hm_pos.ne' hm_top,
-            ENNReal.sub_mul fun _ _ => hm_top, one_mul]
-          exact tsub_le_tsub_left (mul_le_of_le_one_right' hm_le) m
-    have hη_le : η ≤ d * P a := calc
-      η = d * pMin := by rw [show d * pMin = pMin⁻¹ * pMin * η by ring,
-          ENNReal.inv_mul_cancel hpMin0 hpMin_top, one_mul]
-      _ ≤ d * P a := mul_le_mul_right (hpMin a ha) d
-    rw [PMF.filter_apply, ← PMF.toOuterMeasure_apply, Set.indicator_of_mem ha]
-    calc (1 - (t + d)) * (P a * m⁻¹) = ((1 - (t + d)) * m⁻¹) * P a := by ring
-      _ ≤ (1 - d) * P a := by gcongr
-      _ = P a - d * P a := by rw [ENNReal.sub_mul fun _ _ => P.apply_ne_top a, one_mul]
-      _ ≤ P a - η := tsub_le_tsub_left hη_le (P a)
-      _ ≤ M a := tsub_le_iff_right.mpr
-          (by simpa only [PMF.toOuterMeasure_apply_singleton] using hclose.symm {a})
-  · rw [PMF.filter_apply, Set.indicator_of_notMem ha, zero_mul, mul_zero]
-    exact zero_le
-
 /-- **TV-slack transfer from ideal discrete Gaussian to `ApproxZeroConcentratedDP`:**
 if an arbitrary mechanism `M : D → PMF ℤ` is within statistical distance `η` of
 `discreteGaussian σ hσ (q x)` for every `x` (`σ > 0`), where `q : D → ℤ` has sensitivity `Δ`
@@ -799,7 +741,7 @@ theorem approxZeroConcentratedDP_of_closeTo_discreteGaussian {D : Type*} {Adj : 
     have hJ : ∃ z ∈ J, z ∈ (discreteGaussian σ hσ (q u)).support :=
       ⟨q u, by simpa only [J, Set.mem_ofPred_eq, hmid, sub_self, zero_add] using hhalf.trans hR,
         discreteGaussian_mem_support hσ (q u) (q u)⟩
-    refine ⟨hJ, one_sub_add_mul_filter_le_of_closeTo hJ ?_
+    refine ⟨hJ, ApproxZeroConcentratedDP.one_sub_add_mul_filter_le_of_closeTo hJ ?_
       (ENNReal.ofReal_pos.mpr (div_pos (Real.exp_pos _) hZ)).ne' ENNReal.ofReal_ne_top ?_
       (hclose u)⟩
     · rw [← addNoise_discreteGaussian q hσ u]
@@ -1228,107 +1170,64 @@ private example :
             ProbComp.eval (computableDiscreteGaussian (q history) 4 3 30 3840 x)) 2)
         (Real.pi / 2) δ := by
   intro q
-  have hgen (m : ℕ) (hm : m = 3840) :
-      ∃ δ : ℝ≥0∞, δ < 1 / 2 ∧
-        ApproxZeroConcentratedDP (fun a b : Bool => a ≠ b)
-          (adaptiveComposition
-            (fun history x =>
-              ProbComp.eval (computableDiscreteGaussian (q history) 4 3 30 m x)) 2)
-          (Real.pi / 2) δ := by
-    have hcomp := approxZeroConcentratedDP_adaptiveComposition_computableDiscreteGaussian
-      (Adj := fun a b : Bool => a ≠ b) (q := q)
-      (sSq := fun _ => 4) (Δ := fun _ => 1) (R := fun _ => 5 / 2)
-      (tail := fun _ => 3) (prec := fun _ => 30) (maxTrials := fun _ => m) 2
-      (fun _ _ => by norm_num) (fun _ _ => by norm_num)
-      (fun _ history a b hab => by
-        dsimp only [q]
-        split_ifs <;> cases a <;> cases b <;> simp at hab ⊢)
-      (fun _ _ => by norm_num)
-    rw [show (∑ _i ∈ Finset.range 2, Real.pi * (1 : ℝ) ^ 2 / ((4 : ℚ) : ℝ)) = Real.pi / 2 by
-      simp only [Finset.sum_const, Finset.card_range, nsmul_eq_mul, Rat.cast_ofNat]
-      ring] at hcomp
-    refine ⟨_, ?_, hcomp⟩
-    have hδ1_lt : sampleZApproxZCDPDelta 4 1 (5 / 2) 3 30 m < ENNReal.ofReal (1 / 4) := by
-      unfold sampleZApproxZCDPDelta
-      have hsqrt4 : Real.sqrt ((4 : ℚ) : ℝ) = 2 := by
-        rw [Rat.cast_ofNat, show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
-      have hexp_neg1_lt : Real.exp (-1) ≤ 2 / 5 := by linarith [Real.exp_neg_one_lt_d9]
-      have hexp_neg1_half : Real.exp (-1) ≤ 1 / 2 := by linarith [Real.exp_neg_one_lt_d9]
-      have hexp1_lt : Real.exp 1 ≤ 3 := by linarith [Real.exp_one_lt_d9]
-      have ht1 : 2 * Real.exp (-Real.pi * (5 / 2 - 1 / 2) ^ 2 / ((4 : ℚ) : ℝ)) ≤
-          2 * (2 / 5 : ℝ) ^ 3 := by
-        have h1 : Real.exp (-Real.pi * (5 / 2 - 1 / 2) ^ 2 / ((4 : ℚ) : ℝ)) ≤
-            Real.exp (-1) ^ 3 := by
-          rw [← Real.exp_natCast_mul]
-          refine Real.exp_le_exp.mpr ?_
-          have := Real.pi_gt_three
-          norm_num
-          linarith
-        linarith [h1.trans (pow_le_pow_left₀ (Real.exp_pos _).le hexp_neg1_lt 3)]
-      have htv_le : sampleZTVSlack 3 30 m ≤ 2 / (2 : ℝ) ^ 20 := by
-        unfold sampleZTVSlack
-        have hrej : (1 - 1 / (16 * (2 * ((3 : ℕ) : ℝ) + 6))) ^ m ≤ (1 / 2 : ℝ) ^ 20 := by
-          have hbase : 1 - 1 / (16 * (2 * ((3 : ℕ) : ℝ) + 6)) ≤ Real.exp (-(1 / 192)) := by
-            have h := Real.add_one_le_exp (-(1 / 192 : ℝ))
-            norm_num at h ⊢
-            linarith
-          have hstep : (1 - 1 / (16 * (2 * ((3 : ℕ) : ℝ) + 6))) ^ m ≤ Real.exp (-1) ^ 20 := by
-            refine (pow_le_pow_left₀ (by norm_num) hbase m).trans_eq ?_
-            rw [← Real.exp_natCast_mul, ← Real.exp_natCast_mul, hm]
-            congr 1
-            norm_num
-          exact hstep.trans (pow_le_pow_left₀ (Real.exp_pos _).le hexp_neg1_half 20)
-        have htail3 : 6 * Real.exp (-Real.pi * ((3 : ℕ) : ℝ) ^ 2) ≤ 6 * (1 / 2 : ℝ) ^ 27 := by
-          have h1 : Real.exp (-Real.pi * ((3 : ℕ) : ℝ) ^ 2) ≤ Real.exp (-1) ^ 27 := by
-            rw [← Real.exp_natCast_mul]
-            refine Real.exp_le_exp.mpr ?_
-            have := Real.pi_gt_three
-            norm_num
-            linarith
-          linarith [h1.trans (pow_le_pow_left₀ (Real.exp_pos _).le hexp_neg1_half 27)]
-        exact (add_le_add (add_le_add hrej (by norm_num : (8 * ((3 : ℕ) : ℝ) + 24) / (2 : ℝ) ^ 30 ≤
-            1 / (2 : ℝ) ^ 24)) htail3).trans (by norm_num)
-      have hcoeff : Real.exp (Real.pi * (5 / 2 + 1 / 2) ^ 2 / ((4 : ℚ) : ℝ)) ≤ (3 : ℝ) ^ 9 := by
-        have h1 : Real.exp (Real.pi * (5 / 2 + 1 / 2) ^ 2 / ((4 : ℚ) : ℝ)) ≤ Real.exp 1 ^ 9 := by
-          rw [← Real.exp_natCast_mul]
-          refine Real.exp_le_exp.mpr ?_
-          have := Real.pi_lt_four
-          norm_num
-          linarith
-        exact h1.trans (pow_le_pow_left₀ (Real.exp_pos _).le hexp1_lt 9)
-      have htv0 := sampleZTVSlack_nonneg 3 30 m
-      have ht2 : (3 / 2) * Real.sqrt ((4 : ℚ) : ℝ) *
-          Real.exp (Real.pi * (5 / 2 + 1 / 2) ^ 2 / ((4 : ℚ) : ℝ)) *
-          sampleZTVSlack 3 30 m ≤ 3 * (3 : ℝ) ^ 9 * (2 / (2 : ℝ) ^ 20) := by
-        rw [hsqrt4, show (3 / 2 : ℝ) * 2 = 3 by norm_num]
-        gcongr
-      rw [← ENNReal.ofReal_add (by positivity)
-        (mul_nonneg (mul_nonneg (mul_nonneg (by norm_num) (Real.sqrt_nonneg _)) (Real.exp_pos _).le)
-          htv0)]
-      refine (ENNReal.ofReal_lt_ofReal_iff (by norm_num)).mpr ?_
-      have : 2 * (2 / 5 : ℝ) ^ 3 + 3 * (3 : ℝ) ^ 9 * (2 / (2 : ℝ) ^ 20) < 1 / 4 := by norm_num
+  generalize hm : (3840 : ℕ) = m
+  have hcomp := approxZeroConcentratedDP_adaptiveComposition_computableDiscreteGaussian
+    (Adj := fun a b : Bool => a ≠ b) (q := q) (sSq := fun _ => 4) (Δ := fun _ => 1)
+    (R := fun _ => 5 / 2) (tail := fun _ => 3) (prec := fun _ => 30) (maxTrials := fun _ => m) 2
+    (fun _ _ => by norm_num) (fun _ _ => by norm_num)
+    (fun _ history a b hab => by
+      dsimp only [q]
+      split_ifs <;> cases a <;> cases b <;> simp at hab ⊢)
+    (fun _ _ => by norm_num)
+  rw [show (∑ _i ∈ Finset.range 2, Real.pi * (1 : ℝ) ^ 2 / ((4 : ℚ) : ℝ)) = Real.pi / 2 by
+    simp only [Finset.sum_const, Finset.card_range, nsmul_eq_mul, Rat.cast_ofNat]
+    ring] at hcomp
+  refine ⟨_, ?_, hcomp⟩
+  have hexp_pow (x c b : ℝ) (n : ℕ) (hb : Real.exp c ≤ b) (hx : x ≤ (n : ℝ) * c) :
+      Real.exp x ≤ b ^ n :=
+    ((Real.exp_le_exp.mpr hx).trans_eq (Real.exp_natCast_mul n c)).trans
+      (pow_le_pow_left₀ (Real.exp_pos _).le hb n)
+  have hδ1_lt : sampleZApproxZCDPDelta 4 1 (5 / 2) 3 30 m < ENNReal.ofReal (1 / 4) := by
+    unfold sampleZApproxZCDPDelta
+    rw [show ((4 : ℚ) : ℝ) = 4 by norm_num]
+    have ht1 : Real.exp (-Real.pi * (5 / 2 - 1 / 2) ^ 2 / 4) ≤ (2 / 5 : ℝ) ^ 3 :=
+      hexp_pow _ (-1) (2 / 5) 3 (by linarith [Real.exp_neg_one_lt_d9])
+        (by linarith [Real.pi_gt_three, (Nat.cast_ofNat : ((3 : ℕ) : ℝ) = 3)])
+    have htv_le : sampleZTVSlack 3 30 m ≤ 2 / (2 : ℝ) ^ 20 := by
+      unfold sampleZTVSlack
+      rw [show ((3 : ℕ) : ℝ) = 3 by norm_num]
+      have hrej : (1 - 1 / (16 * (2 * (3 : ℝ) + 6))) ^ m ≤ (1 / 2 : ℝ) ^ 20 := by
+        refine (pow_le_pow_left₀ (b := Real.exp (-(1 / 192))) (by norm_num)
+          (by linarith [Real.add_one_le_exp (-(1 / 192 : ℝ))]) m).trans ?_
+        rw [← Real.exp_natCast_mul]
+        exact hexp_pow _ (-1) (1 / 2) 20 (by linarith [Real.exp_neg_one_lt_d9]) (hm ▸ by norm_num)
+      have htail3 : Real.exp (-Real.pi * (3 : ℝ) ^ 2) ≤ (1 / 2 : ℝ) ^ 27 :=
+        hexp_pow _ (-1) (1 / 2) 27 (by linarith [Real.exp_neg_one_lt_d9])
+          (by linarith [Real.pi_gt_three, (Nat.cast_ofNat : ((27 : ℕ) : ℝ) = 27)])
       linarith
-    have hprod_gt : (1 / 2 : ℝ≥0∞) <
-        ∏ _i ∈ Finset.range 2, (1 - sampleZApproxZCDPDelta 4 1 (5 / 2) 3 30 m) := by
-      simp only [Finset.prod_const, Finset.card_range]
-      have h1sub : ENNReal.ofReal (3 / 4) < 1 - sampleZApproxZCDPDelta 4 1 (5 / 2) 3 30 m :=
-        lt_tsub_iff_right.mpr ((ENNReal.add_lt_add_left (a := ENNReal.ofReal (3 / 4))
-          ENNReal.ofReal_ne_top hδ1_lt).trans_eq (by
-            rw [← ENNReal.ofReal_add (by norm_num) (by norm_num)]
-            norm_num))
-      have hhalf : (1 / 2 : ℝ≥0∞) < ENNReal.ofReal (3 / 4) ^ 2 := by
-        rw [← ENNReal.ofReal_pow (by norm_num), show (1 / 2 : ℝ≥0∞) = ENNReal.ofReal (1 / 2) by
-          rw [ENNReal.ofReal_div_of_pos (by norm_num : (0 : ℝ) < 2), ENNReal.ofReal_one,
-            ENNReal.ofReal_ofNat]]
-        exact (ENNReal.ofReal_lt_ofReal_iff (by norm_num)).mpr (by norm_num)
-      refine hhalf.trans ?_
-      rw [sq, sq]
-      exact ENNReal.mul_lt_mul h1sub h1sub
-    refine ENNReal.sub_lt_of_lt_add (Finset.prod_le_one fun _ _ => tsub_le_self) ?_
-    calc (1 : ℝ≥0∞) = 1 / 2 + 1 / 2 := (ENNReal.add_halves 1).symm
-      _ < 1 / 2 + ∏ _i ∈ Finset.range 2, (1 - sampleZApproxZCDPDelta 4 1 (5 / 2) 3 30 m) :=
-        ENNReal.add_lt_add_left (ENNReal.div_ne_top ENNReal.one_ne_top two_ne_zero) hprod_gt
-  exact hgen 3840 rfl
+    have hcoeff : Real.exp (Real.pi * (5 / 2 + 1 / 2) ^ 2 / 4) ≤ (3 : ℝ) ^ 9 :=
+      hexp_pow _ 1 3 9 (by linarith [Real.exp_one_lt_d9])
+        (by linarith [Real.pi_lt_four, (Nat.cast_ofNat : ((9 : ℕ) : ℝ) = 9)])
+    have htv0 := sampleZTVSlack_nonneg 3 30 m
+    have ht2 : (3 / 2) * Real.sqrt 4 * Real.exp (Real.pi * (5 / 2 + 1 / 2) ^ 2 / 4) *
+        sampleZTVSlack 3 30 m ≤ 3 * (3 : ℝ) ^ 9 * (2 / (2 : ℝ) ^ 20) := by
+      rw [show Real.sqrt 4 = 2 by
+          rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)],
+        show (3 / 2 : ℝ) * 2 = 3 by norm_num]
+      gcongr
+    rw [← ENNReal.ofReal_add (by positivity) (by positivity)]
+    exact (ENNReal.ofReal_lt_ofReal_iff (by norm_num)).mpr (by linarith)
+  set d := sampleZApproxZCDPDelta 4 1 (5 / 2) 3 30 m
+  have h2le : 1 - ∏ _i ∈ Finset.range 2, (1 - d) ≤ d + d := by
+    simp only [Finset.prod_const, Finset.card_range, sq]
+    refine tsub_le_iff_left.mpr ((le_tsub_add (a := d) (b := 1)).trans ?_)
+    simpa only [add_assoc] using add_le_add
+      (((le_mul_of_one_le_left' (a := 1 - d) (le_tsub_add (a := d) (b := 1))).trans_eq
+        (add_mul ..)).trans (add_le_add le_rfl (mul_le_of_le_one_right' tsub_le_self))) (le_refl d)
+  refine h2le.trans_lt ((ENNReal.add_lt_add hδ1_lt hδ1_lt).trans_eq ?_)
+  rw [← ENNReal.ofReal_add (by norm_num) (by norm_num),
+    show (1 / 4 : ℝ) + 1 / 4 = 1 / 2 by norm_num,
+    ENNReal.ofReal_div_of_pos (by norm_num : (0 : ℝ) < 2), ENNReal.ofReal_one, ENNReal.ofReal_ofNat]
 
 end Witnesses
 
