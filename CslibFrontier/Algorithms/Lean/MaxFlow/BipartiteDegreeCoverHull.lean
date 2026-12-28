@@ -68,10 +68,12 @@ private theorem card_filter_incident {T E : Type*} [Fintype T] [DecidableEq E]
     (M : Finset E) (edge : T ↪ E) (p : E → Prop) [DecidablePred p]
     (h : ∀ e, e ∈ Set.range edge ↔ p e) :
     #(univ.filter fun t => edge t ∈ M) = #(M.filter p) := by
-  refine card_nbij edge (fun t ht => ?_) edge.injective.injOn (fun e he => ?_)
-  · exact mem_filter.mpr ⟨(mem_filter.mp ht).2, (h _).mp ⟨t, rfl⟩⟩
-  · obtain ⟨t, rfl⟩ := (h e).mpr (mem_filter.mp he).2
-    exact ⟨t, mem_filter.mpr ⟨mem_univ _, (mem_filter.mp he).1⟩, rfl⟩
+  classical
+  have hpre : (univ.filter fun t => edge t ∈ M) = M.preimage edge edge.injective.injOn := by
+    ext t
+    simp only [mem_filter, mem_univ, true_and, mem_preimage]
+  rw [hpre, Finset.card_preimage]
+  exact congrArg Finset.card (filter_congr fun e _ => h e)
 
 private theorem card_filter_left [Fintype R] [DecidableEq L] [DecidableEq R]
     (M : Finset (L × R)) (i : L) :
