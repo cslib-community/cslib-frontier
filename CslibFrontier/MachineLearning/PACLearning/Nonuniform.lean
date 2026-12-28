@@ -31,10 +31,10 @@ measured against `optimalError D C`.
 A countable union `⋃ i, H i` of classes with uniform convergence rates `ε i m δ → 0` is
 nonuniformly learnable by a single `(ε, δ)`-independent SRM rule (`isNonuniformLearnable_iUnion`)
 using a diagonalized confidence schedule `δ_m → 0` [ShalevShwartzBenDavid2014, Theorem 7.3], and
-for a fixed confidence `δ` the SRM rule with pointwise minimal uniform-convergence penalties
-`ucRate` achieves the explicit Theorem 7.5 sample-complexity bound
-`m^{UC}_{H n}(ε / 2, 6 δ / (π (n + 1))²) ≤ m` under the 0-indexed Basel weighting `Weighting.basel`
-[ShalevShwartzBenDavid2014, Theorem 7.5, pp. 87-88]
+for a fixed confidence `δ` any SRM rule with pointwise minimal uniform-convergence penalties
+`ucRate` achieves excess risk at most `ε` over every `h ∈ H n` with probability at least `1 - δ`
+whenever `m^{UC}_{H n}(ε / 2, 6 δ / (π (n + 1))²) ≤ m` under the 0-indexed Basel weighting
+`Weighting.basel` [ShalevShwartzBenDavid2014, Theorem 7.5, pp. 87-88]
 (`IsSRM.measure_pi_lt_error_le_of_ucSampleComplexity_le`, `IsSRM.measure_pi_lt_error_le_basel`,
 `exists_srm_nonuniform_rate_basel`). In particular every countable class whose hypotheses have
 measurable misclassification sets is nonuniformly learnable over all distributions
@@ -90,8 +90,9 @@ named to distinguish statistical consistency of a learning rule from `IsConsiste
   `HasUniformConvergence.exists_hasUniformConvergenceRate`: uniform convergence yields finite
   `ucSampleComplexity` for positive `(ε, δ)` and a vanishing rate `ucRate`.
 - `IsSRM.measure_pi_lt_error_le_of_ucSampleComplexity_le`, `IsSRM.measure_pi_lt_error_le_basel`,
-  `exists_srm_nonuniform_rate_basel`: **explicit Theorem 7.5 SRM sample complexity**
-  `m^{UC}_{H n}(ε / 2, 6 δ / (π (n + 1))²) ≤ m` under `Weighting.basel`
+  `exists_srm_nonuniform_rate_basel`: **Theorem 7.5 SRM excess-risk bound** whenever
+  `m^{UC}_{H n}(ε / 2, 6 δ / (π (n + 1))²) ≤ m` under `Weighting.basel`, and existence of such an
+  SRM rule for monotone hierarchies via `Classical.choose`
   [ShalevShwartzBenDavid2014, Theorem 7.5, pp. 87-88].
 - `IsNonuniformLearnable.exists_hasFiniteVCDim_iUnion`: nonuniform learnability over a family
   containing the realizable distributions forces a countable union of finite-VC classes.
@@ -438,11 +439,12 @@ theorem IsSRM.measure_pi_lt_error_le_basel [DecidableEq β] {H : ℕ → Concept
     rw [Weighting.basel_apply, div_mul_eq_mul_div]
   exact hA.measure_pi_lt_error_le_of_ucSampleComplexity_le Weighting.basel hh (hbm ▸ hm) D hD
 
-/-- **Theorem 7.5 constructive SRM rule for nested hierarchies** [ShalevShwartzBenDavid2014,
-Theorem 7.5, pp. 87-88]: for a monotone hierarchy `H 0 ⊆ H 1 ⊆ ...` and confidence `δ ∈ (0, 1)`,
-there exists an SRM learning rule `A : (m : ℕ) → Learner α β m` (independent of `ε` and `h`) using
+/-- **Existence of a Theorem 7.5 SRM rule for nested hierarchies** [ShalevShwartzBenDavid2014,
+Theorem 7.5, pp. 87-88]: for a monotone hierarchy `H 0 ⊆ H 1 ⊆ ...` and fixed confidence
+`δ ∈ (0, 1)`, there exists an SRM learning rule `A : (m : ℕ) → Learner α β m` (independent of `ε`
+and `h`, selected via `Classical.choose` rather than an executable training algorithm) using
 penalties `ucRate (H j) 𝒟 m (Weighting.basel j · δ)` that achieves excess risk at most `ε` over
-every `h ∈ H n` with probability at least `1 - δ` for every `m : ℕ` with
+every `h ∈ H n` with probability at least `1 - δ` for every `m : ℕ` satisfying
 `ucSampleComplexity (H n) 𝒟 (ε / 2) (6 δ / (π · (n + 1))²) ≤ m`. -/
 theorem exists_srm_nonuniform_rate_basel [DecidableEq β] [Nonempty (α → β)]
     {H : ℕ → ConceptClass α β} {𝒟 : Set (Measure (α × β))}

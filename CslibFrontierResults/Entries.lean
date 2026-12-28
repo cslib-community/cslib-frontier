@@ -4441,11 +4441,14 @@ register_result "srm-nonuniform-learnability" where
     D ∈ 𝒟 (bounded above by Equation (7.1)'s inf {ε : m^{UC}(ε, δ) ≤ m} via \
     ucRate_le_of_ucSampleComplexity_le). Bridged through SRM.lean's \
     IsSRM.measure_pi_exists_lt_error_le, IsSRM.measure_pi_lt_error_le_of_ucSampleComplexity_le \
-    and IsSRM.measure_pi_lt_error_le_basel establish the explicit sample-complexity bound \
-    m^{UC}_{H n}(ε / 2, 6 δ / (π (n + 1))²) ≤ m for any SRM rule with ucRate penalties without \
-    needing HasUniformConvergence as a guard, and exists_srm_nonuniform_rate_basel constructs \
-    such a δ-dependent SRM rule (matching Section 7.2's p. 87 pseudocode) for any monotone \
-    hierarchy H 0 ⊆ H 1 ⊆ .... On any domain with measurable singletons, nonuniform learnability \
+    and IsSRM.measure_pi_lt_error_le_basel prove that Pr[error(A(S)) > error(h) + ε] ≤ δ for \
+    every h ∈ H n and any given SRM rule A with ucRate penalties whenever the sample-size premise \
+    m^{UC}_{H n}(ε / 2, 6 δ / (π (n + 1))²) ≤ m holds (and correspondingly with w i · δ for any \
+    weighting w, without needing HasUniformConvergence as a guard), and \
+    exists_srm_nonuniform_rate_basel proves the existence of such a δ-dependent SRM rule (at \
+    fixed confidence δ, via Classical.choose rather than an executable training algorithm) for \
+    any monotone hierarchy H 0 ⊆ H 1 ⊆ .... \
+    On any domain with measurable singletons, nonuniform learnability \
     over a family containing realizable distributions forces a countable union of finite-VC \
     classes (with δ = 1/15 < 1/14 matching EHKV), ruling out any class shattering an infinite set \
     (Exercise 7.5.3); on countable domains with measurable singletons, this gives the full \
