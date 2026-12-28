@@ -11,7 +11,12 @@ import CslibFrontier.Computability.PolyTime.FieldOps.ListDecoding
 meta import CslibFrontier.Computability.PolyTime.FieldOps.ListDecoding
 import CslibFrontier.Computability.PolyTime.FieldOps.WeightedListDecoding
 meta import CslibFrontier.Computability.PolyTime.FieldOps.WeightedListDecoding
+import CslibFrontier.Computability.PolyTime.FieldOps.ListDecodingBinary
+meta import CslibFrontier.Computability.PolyTime.FieldOps.ListDecodingBinary
+import CslibFrontier.Computability.PolyTime.FieldOps.BinaryExtListDecoding
+meta import CslibFrontier.Computability.PolyTime.FieldOps.BinaryExtListDecoding
 import CslibFrontier.Foundations.Algebra.Polynomial.Bivariate
+import CslibFrontier.Foundations.FieldTheory.Finite.RabinCertificate
 import CslibFrontier.Foundations.Data.Code.GuruswamiSudan
 import CslibFrontier.Foundations.Data.Code.ListDecoding
 import CslibFrontier.Foundations.Data.Code.ListDecoding.ListRecovery
@@ -21,6 +26,7 @@ import Mathlib.Data.Rat.Defs
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.Tactic.ComputeDegree
+import Mathlib.Tactic.NormNum.Prime
 
 set_option linter.privateModule false
 
@@ -943,5 +949,365 @@ example :
     (FieldOps.zmodBinOps 5).gsSoftDecode 5 1 3 [⟨0, 1, 2⟩, ⟨0, 2, 1⟩, ⟨1, 6, 2⟩] = [[1]] ∧
     (FieldOps.zmodBinOps 5).gsSoftDecode 5 1 0 [⟨0, 1, 2⟩] = [[1]] := by
   decide
+
+/-! ### 10. Binary-prime strict PPT decoders (`FieldOps.ListDecodingBinary`) -/
+
+section ListDecodingBinaryTests
+
+open scoped ENNReal
+
+private theorem prime_65537 : Nat.Prime 65537 := by norm_num
+
+local instance : Fact (Nat.Prime 65537) := ⟨prime_65537⟩
+
+-- Large prime `p = 65537`: executable Sudan (`m = 1`, `n = 5`, `k = 2`, `e = 1`) recovers the
+-- line `12345 * X + 6789` despite a non-canonical residue (`72326 = 6789 mod 65537`) and an error
+-- at `x = 4`. Unary field enumeration over `65537` elements is never invoked.
+/-- info: some [[6789, 12345]] -/
+#guard_msgs in
+#eval (FieldOps.zmodBinOps 65537).rsDecodeOfSamples 65537 2 1 1 [0, 1]
+  [(0, 72326), (1, 19134), (2, 31479), (3, 43824), (4, 0)]
+
+-- Large prime `p = 65537`: executable Guruswami-Sudan (`n = 5`, `k = 2`, `e = 2`, strictly beyond
+-- Sudan's `2 * 5 * 1 < 9` threshold) recovers both `0` and `1000 * X`.
+/-- info: some true -/
+#guard_msgs in
+#eval
+  ((FieldOps.zmodBinOps 65537).gsDecodeOfSamples 65537 2 2 [1, 2, 3, 5]
+    [(0, 0), (1, 0), (2, 0), (3, 3000), (4, 4000)]).map fun rows =>
+      rows.length == 2 && rows.contains [0, 0] && rows.contains [0, 1000]
+
+-- Large prime `p = 65537`: splitting-failure witness on the same `k = 2, e = 2` two-root
+-- instance with `samples = []`, exercising the `none` propagation branch of `gsDecodeOfSamples`.
+/-- info: none -/
+#guard_msgs in
+#eval (FieldOps.zmodBinOps 65537).gsDecodeOfSamples 65537 2 2 []
+  [(0, 0), (1, 0), (2, 0), (3, 3000), (4, 4000)]
+
+-- Large prime `p = 65537`: executable multi-symbol weighted soft-decision decoding recovers
+-- `42 * X + 7` across multiple symbols at the same evaluation points.
+/-- info: some [[7, 42]] -/
+#guard_msgs in
+#eval (FieldOps.zmodBinOps 65537).gsSoftDecodeOfSamples 65537 2 8 [1, 2]
+  [⟨0, 7, 3⟩, ⟨0, 100, 1⟩, ⟨1, 65586, 3⟩, ⟨1, 200, 1⟩, ⟨2, 91, 2⟩, ⟨3, 133, 2⟩, ⟨4, 0, 1⟩]
+
+-- Large prime `p = 65537`: executable RS list recovery (`n = 5`, `k = 2`, `l = 2`, `e = 1`)
+-- recovers both `X` and `X + 1000`, deduplicating the non-canonical residue `65538 = 1 mod 65537`.
+/-- info: some true -/
+#guard_msgs in
+#eval
+  let rpts : List (FieldOps.RecoveryPoint ℕ) :=
+    [⟨0, [0, 1000]⟩, ⟨1, [1, 1001, 65538]⟩, ⟨2, [2, 1002]⟩, ⟨3, [3, 1003]⟩, ⟨4, [4, 5000]⟩]
+  ((FieldOps.zmodBinOps 65537).rsListRecoverOfSamples 65537 2 1 [1, 2, 3, 5] rpts).map fun rows =>
+    rows.length == 2 && rows.contains [0, 1] && rows.contains [1000, 1]
+
+-- Kernel-verified `k = 1` support-only checks at large prime `p = 65537` (including non-canonical
+-- residue `105537 = 40000 mod 65537`, the degenerate `k = 1, T = 0` boundary that omits the other
+-- `65536` absent constants, and the impossible-threshold guard `T = 10 ^ 20`), plus a `ZMod 2`,
+-- `k = 1` support-only check.
+example :
+    (FieldOps.zmodBinOps 65537).rsDecodeOfSamples 65537 1 1 1 []
+      [(0, 40000), (1, 105537), (2, 999)] = some [[40000]] ∧
+    (FieldOps.zmodBinOps 65537).gsDecodeOfSamples 65537 1 1 []
+      [(0, 40000), (1, 105537), (2, 999)] = some [[40000]] ∧
+    (FieldOps.zmodBinOps 65537).gsSoftDecodeOfSamples 65537 1 3 []
+      [⟨0, 40000, 2⟩, ⟨0, 999, 1⟩, ⟨1, 105537, 2⟩, ⟨2, 5, 0⟩] = some [[40000]] ∧
+    (FieldOps.zmodBinOps 65537).rsListRecoverOfSamples 65537 1 1 []
+      [⟨0, [40000, 9]⟩, ⟨1, [105537, 8]⟩, ⟨2, [7, 40000]⟩] = some [[40000]] ∧
+    (FieldOps.zmodBinOps 65537).rsDecodeOfSamples 65537 1 2 1 [] [(0, 42)] = some [[42]] ∧
+    (FieldOps.zmodBinOps 65537).gsSoftDecodeOfSamples 65537 2 (10 ^ 20) []
+      [⟨0, 1, 2⟩, ⟨1, 2, 3⟩] = some [] ∧
+    (FieldOps.zmodBinOps 2).rsDecodeOfSamples 2 1 0 1 [] [(0, 1), (1, 1)] = some [[1]] := by
+  decide
+
+private def pts65537 : List (ℕ × ℕ) :=
+  [(0, 6789), (1, 19134), (2, 31479), (3, 43824), (4, 0)]
+
+-- Non-vacuous large-prime (`p = 65537`) and `p = 2` failure-probability witnesses (`< 1 / 2 < 1`)
+-- for all four binary-prime PPT decoders, plus a concrete `k = 1` support witness in `.support`.
+example :
+    let wpts65537 : List (FieldOps.WeightedPoint ℕ) :=
+      [⟨0, 7, 3⟩, ⟨1, 49, 3⟩, ⟨2, 91, 2⟩, ⟨3, 133, 2⟩]
+    let rpts65537 : List (FieldOps.RecoveryPoint ℕ) :=
+      [⟨0, [0, 1]⟩, ⟨1, [1, 2]⟩, ⟨2, [2, 3]⟩, ⟨3, [3, 4]⟩, ⟨4, [4, 5]⟩]
+    (Cslib.ProbComp.eval (FieldOps.sudanDecodeBin 65537 2 1 1 pts65537)).toOuterMeasure {none} <
+      ((1 : ℝ≥0∞) / 2) ^ 1 ∧
+    ((1 : ℝ≥0∞) / 2) ^ 1 < 1 ∧
+    (Cslib.ProbComp.eval (FieldOps.gsDecodeBin 65537 2 1 2 pts65537)).toOuterMeasure {none} <
+      ((1 : ℝ≥0∞) / 2) ^ 2 ∧
+    (Cslib.ProbComp.eval (FieldOps.gsSoftDecodeBin 65537 2 8 1 wpts65537)).toOuterMeasure {none} <
+      ((1 : ℝ≥0∞) / 2) ^ 1 ∧
+    (Cslib.ProbComp.eval (FieldOps.rsListRecoverBin 65537 2 1 1 rpts65537)).toOuterMeasure {none} <
+      ((1 : ℝ≥0∞) / 2) ^ 1 ∧
+    (Cslib.ProbComp.eval (FieldOps.gsDecodeBin 2 2 0 1 [(0, 0), (1, 1)])).toOuterMeasure {none} <
+      ((1 : ℝ≥0∞) / 2) ^ 1 ∧
+    (some [[40000]] ∈ (Cslib.ProbComp.eval
+        (FieldOps.gsDecodeBin 65537 1 1 1 [(0, 40000), (1, 105537), (2, 999)])).support) := by
+  intro wpts65537 rpts65537
+  have hhalf : ((1 : ℝ≥0∞) / 2) ^ 1 < 1 := by
+    rw [pow_one]
+    exact ENNReal.div_lt_of_lt_mul (by norm_num)
+  have hk1_mem : some [[40000]] ∈ (Cslib.ProbComp.eval
+      (FieldOps.gsDecodeBin 65537 1 1 1 [(0, 40000), (1, 105537), (2, 999)])).support := by
+    have heq : FieldOps.gsDecodeBin 65537 1 1 1 [(0, 40000), (1, 105537), (2, 999)] =
+        pure (some [[40000]]) := by
+      unfold FieldOps.gsDecodeBin FieldOps.gsSoftDecodeBin
+      have hcond : ¬ FieldOps.softWeightSum
+          (FieldOps.unitWeightedPoints [(0, 40000), (1, 105537), (2, 999)]) <
+          [(0, 40000), (1, 105537), (2, 999)].length - 1 := by decide
+      rw [ite_eq_right hcond, ite_eq_left rfl]
+      congr 2
+    rw [heq, Cslib.ProbComp.eval_pure, PMF.support_pure]
+    exact Set.mem_singleton _
+  exact ⟨FieldOps.sudanDecodeBin_none_lt (p := 65537) 2 1 1 pts65537, hhalf,
+    FieldOps.gsDecodeBin_none_lt (p := 65537) 2 1 2 pts65537,
+    FieldOps.gsSoftDecodeBin_none_lt (p := 65537) 2 8 1 wpts65537,
+    FieldOps.rsListRecoverBin_none_lt (p := 65537) 2 1 1 rpts65537,
+    FieldOps.gsDecodeBin_none_lt (p := 2) 2 0 1 [(0, 0), (1, 1)], hk1_mem⟩
+
+-- Non-vacuous large-prime (`p = 65537`, `k = 2`) support and exactness witness: from
+-- `sudanDecodeBin_none_lt` (`< 1 / 2 < 1`), some output `some rows` lies in `.support`, satisfies
+-- `rows.length ≤ 3`, contains `12345 * X + 6789`, and rejects `0`.
+example :
+    ∃ rows, some rows ∈ (Cslib.ProbComp.eval
+        (FieldOps.sudanDecodeBin 65537 2 1 1 pts65537)).support ∧
+      rows.length ≤ 3 ∧
+      (C (6789 : ZMod 65537) + C 12345 * X) ∈
+        rows.map (fun cs => ofCoeffList (cs.map (Nat.cast : ℕ → ZMod 65537))) ∧
+      (0 : (ZMod 65537)[X]) ∉
+        rows.map (fun cs => ofCoeffList (cs.map (Nat.cast : ℕ → ZMod 65537))) := by
+  have hhalf : ((1 : ℝ≥0∞) / 2) ^ 1 < 1 := by
+    rw [pow_one]
+    exact ENNReal.div_lt_of_lt_mul (by norm_num)
+  have hsu := FieldOps.sudanDecodeBin_none_lt (p := 65537) 2 1 1 pts65537
+  have hex : ∃ rows, some rows ∈ (Cslib.ProbComp.eval
+      (FieldOps.sudanDecodeBin 65537 2 1 1 pts65537)).support := by
+    by_contra! hall
+    set μ := Cslib.ProbComp.eval (FieldOps.sudanDecodeBin 65537 2 1 1 pts65537)
+    have hsum : ∑' o, μ o = μ none := tsum_eq_single none fun o ho => by
+      cases o with
+      | none => exact (ho rfl).elim
+      | some rs => simpa [PMF.mem_support_iff] using hall rs
+    have h1 : (1 : ℝ≥0∞) = μ.toOuterMeasure {none} := by
+      rw [PMF.toOuterMeasure_apply_singleton, ← hsum, μ.tsum_coe]
+    exact not_lt_of_ge h1.le (hsu.trans hhalf)
+  obtain ⟨rows, hrows⟩ := hex
+  have hinj : Function.Injective fun i : Fin pts65537.length => (pts65537[i].1 : ZMod 65537) := by
+    decide
+  have hiff := FieldOps.mem_sudanDecodeBin_iff (p := 65537) hinj (by omega) (by decide) hrows
+  have hlen := FieldOps.length_sudanDecodeBin_mul_le (p := 65537) hrows
+  have hP_deg : (C (6789 : ZMod 65537) + C 12345 * X).degree < ((2 : ℕ) : WithBot ℕ) := by
+    compute_degree!
+  have hpts_snd : (fun i : Fin pts65537.length => (pts65537[i].2 : ZMod 65537)) =
+      ![6789, 19134, 31479, 43824, 0] := by
+    funext i
+    fin_cases i <;> rfl
+  have hP_dist : hammingDist
+      (fun i : Fin pts65537.length =>
+        (C (6789 : ZMod 65537) + C 12345 * X).eval (pts65537[i].1 : ZMod 65537))
+      (fun i => (pts65537[i].2 : ZMod 65537)) ≤ 1 := by
+    have hfun : (fun i : Fin pts65537.length =>
+        (C (6789 : ZMod 65537) + C 12345 * X).eval (pts65537[i].1 : ZMod 65537)) =
+        ![6789, 19134, 31479, 43824, 56169] := by
+      funext i
+      fin_cases i <;>
+        simp only [Fin.getElem_fin, eval_add, eval_C, eval_mul, eval_X, pts65537,
+          List.getElem_cons_zero, List.getElem_cons_succ] <;>
+        norm_num <;> rfl
+    rw [hfun, hpts_snd]
+    exact show hammingDist (![6789, 19134, 31479, 43824, 56169] : Fin 5 → ZMod 65537)
+        ![6789, 19134, 31479, 43824, 0] ≤ 1 by decide
+  have h0_dist : hammingDist
+      (fun i : Fin pts65537.length => (0 : (ZMod 65537)[X]).eval (pts65537[i].1 : ZMod 65537))
+      (fun i => (pts65537[i].2 : ZMod 65537)) = 4 := by
+    have hfun : (fun i : Fin pts65537.length =>
+        (0 : (ZMod 65537)[X]).eval (pts65537[i].1 : ZMod 65537)) = fun _ => 0 := by
+      funext i
+      simp
+    rw [hfun, hpts_snd]
+    exact show hammingDist (fun _ : Fin 5 => (0 : ZMod 65537))
+        ![6789, 19134, 31479, 43824, 0] = 4 by decide
+  exact ⟨rows, hrows, by simpa [pts65537] using hlen, (hiff _).mpr ⟨hP_deg, hP_dist⟩, fun h0 => by
+    have := ((hiff 0).mp h0).2
+    omega⟩
+
+end ListDecodingBinaryTests
+
+/-! ### 11. Deterministic `F_{2^r}` Reed-Solomon list decoders (`FieldOps.BinaryExtListDecoding`) -/
+
+section BinaryExtListDecodingTests
+
+/-- Lower coefficients of the irreducible `GF(16)` modulus `x^4 + x + 1` (code `19`). -/
+private def tail16 : List Bool := [true, true, false, false]
+
+/-- Lower coefficients of the irreducible AES `GF(256)` modulus `x^8 + x^4 + x^3 + x + 1`
+(code `283`). -/
+private def tail256 : List Bool := [true, true, false, true, true, false, false, false]
+
+private theorem irred_tail16 : Irreducible (polyOfBits (tail16 ++ [true])) := by
+  have hbits : polyOfBits (tail16 ++ [true]) = polyOfCode 19 := by
+    rw [← polyOfBits_bits]
+    rfl
+  rw [hbits]
+  exact (isIrreducibleCode_iff 19).mp (by decide)
+
+private theorem irred_tail256 : Irreducible (polyOfBits (tail256 ++ [true])) := by
+  have hbits : polyOfBits (tail256 ++ [true]) = polyOfCode 283 := by
+    rw [← polyOfBits_bits]
+    rfl
+  rw [hbits]
+  exact irreducible_polyOfCode_of_rabin_pow2 (e := 3) (m := 283) (rHalf := 94) (u := 19) (v := 81)
+    (by decide) (by rw [natDegree_polyOfCode (by decide)]; decide)
+    (by decide) (by decide) (by decide)
+
+local instance : Fact (Irreducible (polyOfBits (tail16 ++ [true]))) := ⟨irred_tail16⟩
+local instance : Fact (Irreducible (polyOfBits (tail256 ++ [true]))) := ⟨irred_tail256⟩
+
+-- `GF(16)` (`x^4 + x + 1`): deterministic Sudan (`m = 1`, `n = 5`, `k = 2`, `e = 1`) recovers
+-- `α * X + (α^2 + 1)` despite a non-canonical coordinate `[3, 2, 5, 0] ≡ [1, 0, 1, 0]` and an error
+-- at `x = α^3`.
+/-- info: [[[1, 0, 1, 0], [0, 1, 0, 0]]] -/
+#guard_msgs in
+#eval FieldOps.sudanDecodeGF2 tail16 2 1
+  [([0, 0, 0, 0], [3, 2, 5, 0]),
+   ([1, 0, 0, 0], [1, 1, 1, 0]),
+   ([0, 1, 0, 0], [1, 0, 0, 0]),
+   ([0, 0, 1, 0], [1, 0, 1, 1]),
+   ([0, 0, 0, 1], [0, 0, 0, 0])]
+
+-- `GF(16)`: deterministic Guruswami-Sudan (`n = 5`, `k = 2`, `e = 2`, strictly beyond Sudan's
+-- `2 * 5 * 1 < 9` threshold) recovers both `0` and `α * X` without randomness.
+/-- info: true -/
+#guard_msgs in
+#eval
+  let rows := FieldOps.gsDecodeGF2 tail16 2 2
+    [([0, 0, 0, 0], [0, 0, 0, 0]),
+     ([1, 0, 0, 0], [0, 0, 0, 0]),
+     ([0, 1, 0, 0], [0, 0, 0, 0]),
+     ([0, 0, 1, 0], [0, 0, 0, 1]),
+     ([0, 0, 0, 1], [1, 1, 0, 0])]
+  rows.length == 2 &&
+    rows.contains [[0, 0, 0, 0], [0, 0, 0, 0]] &&
+    rows.contains [[0, 0, 0, 0], [0, 1, 0, 0]]
+
+-- `GF(16)`: deterministic multi-symbol weighted soft-decision decoding (`k = 2`, `T = 8`) recovers
+-- `X + α` across multiple symbols at `x = 0` and `x = 1`, including non-canonical `[3, 1, 0, 0]`.
+/-- info: [[[0, 1, 0, 0], [1, 0, 0, 0]]] -/
+#guard_msgs in
+#eval FieldOps.gsSoftDecodeGF2 tail16 2 8
+  [⟨[0, 0, 0, 0], [0, 1, 0, 0], 3⟩,
+   ⟨[0, 0, 0, 0], [0, 0, 0, 0], 1⟩,
+   ⟨[1, 0, 0, 0], [3, 1, 0, 0], 3⟩,
+   ⟨[1, 0, 0, 0], [1, 0, 0, 0], 1⟩,
+   ⟨[0, 1, 0, 0], [0, 0, 0, 0], 2⟩,
+   ⟨[0, 0, 1, 0], [0, 1, 1, 0], 2⟩,
+   ⟨[0, 0, 0, 1], [1, 1, 1, 1], 1⟩]
+
+-- `GF(16)`: deterministic Reed-Solomon list recovery (`n = 5`, `k = 2`, `l = 2`, `e = 1`) recovers
+-- both `X` and `X + 1`, deduplicating non-canonical `[2, 1, 0, 0] ≡ α` at `x = α`.
+/-- info: true -/
+#guard_msgs in
+#eval
+  let rpts : List (FieldOps.RecoveryPoint (List ℕ)) :=
+    [⟨[0, 0, 0, 0], [[0, 0, 0, 0], [1, 0, 0, 0]]⟩,
+     ⟨[1, 0, 0, 0], [[1, 0, 0, 0], [0, 0, 0, 0]]⟩,
+     ⟨[0, 1, 0, 0], [[0, 1, 0, 0], [1, 1, 0, 0], [2, 1, 0, 0]]⟩,
+     ⟨[0, 0, 1, 0], [[0, 0, 1, 0], [1, 0, 1, 0]]⟩,
+     ⟨[0, 0, 0, 1], [[0, 0, 0, 1], [1, 1, 1, 1]]⟩]
+  let rows := FieldOps.rsListRecoverGF2 tail16 2 1 rpts
+  rows.length == 2 &&
+    rows.contains [[0, 0, 0, 0], [1, 0, 0, 0]] &&
+    rows.contains [[1, 0, 0, 0], [1, 0, 0, 0]]
+
+-- `GF(256)` (AES polynomial `x^8 + x^4 + x^3 + x + 1`): deterministic Sudan (`n = 5`, `k = 2`,
+-- `e = 1`) recovers `α * X + 1` using only the 8 power-basis Frobenius-trace samples, exercising
+-- modular reduction `α * α^7 = α^4 + α^3 + α + 1`.
+/-- info: [[[1, 0, 0, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0, 0, 0]]] -/
+#guard_msgs in
+#eval FieldOps.sudanDecodeGF2 tail256 2 1
+  [([0, 0, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0, 0]),
+   ([1, 0, 0, 0, 0, 0, 0, 0], [1, 1, 0, 0, 0, 0, 0, 0]),
+   ([0, 1, 0, 0, 0, 0, 0, 0], [1, 0, 1, 0, 0, 0, 0, 0]),
+   ([0, 0, 0, 0, 0, 0, 0, 1], [0, 1, 0, 1, 1, 0, 0, 0]),
+   ([0, 0, 1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0])]
+
+-- `GF(256)` (AES polynomial): deterministic Guruswami-Sudan (`n = 5`, `k = 2`, `e = 2`) recovers
+-- both `0` and `α * X` without enumerating `256` field elements.
+/-- info: true -/
+#guard_msgs in
+#eval
+  let rows := FieldOps.gsDecodeGF2 tail256 2 2
+    [([0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0]),
+     ([1, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0]),
+     ([0, 1, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0]),
+     ([0, 0, 0, 0, 0, 0, 1, 0], [0, 0, 0, 0, 0, 0, 0, 1]),
+     ([0, 0, 0, 0, 0, 0, 0, 1], [1, 1, 0, 1, 1, 0, 0, 0])]
+  rows.length == 2 &&
+    rows.contains
+      [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0]] &&
+    rows.contains
+      [[0, 0, 0, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0, 0, 0]]
+
+-- Kernel-verified `decide` witnesses over `GF(16)` and `GF(256)`: `k = 1` support-only decoding
+-- (including non-canonical coordinates and `k = 1, T = 0`), list recovery at `k = 1`, and the
+-- impossible-threshold guard `T = 10 ^ 20`.
+example :
+    FieldOps.sudanDecodeGF2 tail16 1 1
+      [([0, 0, 0, 0], [0, 1, 0, 0]), ([1, 0, 0, 0], [2, 3, 0, 0]), ([0, 1, 0, 0], [1, 0, 0, 0])] =
+      [[[0, 1, 0, 0]]] ∧
+    FieldOps.gsDecodeGF2 tail16 1 1
+      [([0, 0, 0, 0], [0, 1, 0, 0]), ([1, 0, 0, 0], [2, 3, 0, 0]), ([0, 1, 0, 0], [1, 0, 0, 0])] =
+      [[[0, 1, 0, 0]]] ∧
+    FieldOps.gsSoftDecodeGF2 tail16 1 3
+      [⟨[0, 0, 0, 0], [0, 1, 0, 0], 2⟩, ⟨[0, 0, 0, 0], [1, 0, 0, 0], 1⟩,
+       ⟨[1, 0, 0, 0], [2, 3, 0, 0], 2⟩, ⟨[0, 1, 0, 0], [0, 0, 1, 0], 0⟩] =
+      [[[0, 1, 0, 0]]] ∧
+    FieldOps.rsListRecoverGF2 tail16 1 1
+      [⟨[0, 0, 0, 0], [[0, 1, 0, 0], [1, 0, 0, 0]]⟩,
+       ⟨[1, 0, 0, 0], [[2, 3, 0, 0], [0, 0, 1, 0]]⟩,
+       ⟨[0, 1, 0, 0], [[0, 0, 0, 1], [0, 1, 0, 0]]⟩] =
+      [[[0, 1, 0, 0]]] ∧
+    FieldOps.sudanDecodeGF2 tail16 1 2 [([0, 0, 0, 0], [0, 1, 0, 0])] = [[[0, 1, 0, 0]]] ∧
+    FieldOps.gsSoftDecodeGF2 tail16 2 (10 ^ 20) [⟨[0, 0, 0, 0], [1, 0, 0, 0], 2⟩] = [] ∧
+    FieldOps.sudanDecodeGF2 tail256 1 1
+      [([0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 1, 1, 0, 0, 0]),
+       ([1, 0, 0, 0, 0, 0, 0, 0], [2, 0, 0, 3, 5, 0, 0, 0]),
+       ([0, 1, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0, 0])] =
+      [[[0, 0, 0, 1, 1, 0, 0, 0]]] := by
+  decide
+
+-- Non-vacuous theorem-level witnesses over `GF(16)` and `GF(256)`: deterministic `≠ none`
+-- bivariate root finding and list-size bounds instantiate cleanly under `irred_tail16` and
+-- `irred_tail256`.
+example :
+    (FieldOps.gf2Ops tail16).rrRootsOfSamples (2 ^ tail16.length)
+        (FieldOps.gf2BasisSamples tail16.length) [] 2 ≠ none ∧
+    (FieldOps.gf2Ops tail256).rrRootsOfSamples (2 ^ tail256.length)
+        (FieldOps.gf2BasisSamples tail256.length) [] 2 ≠ none ∧
+    (FieldOps.sudanDecodeGF2 tail16 2 1
+      [([0, 0, 0, 0], [1, 0, 1, 0]), ([1, 0, 0, 0], [1, 1, 1, 0]),
+       ([0, 1, 0, 0], [1, 0, 0, 0]), ([0, 0, 1, 0], [1, 0, 1, 1]),
+       ([0, 0, 0, 1], [0, 0, 0, 0])]).length ≤ 3 ∧
+    (FieldOps.sudanDecodeGF2 tail256 2 1
+      [([0, 0, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0, 0]),
+       ([1, 0, 0, 0, 0, 0, 0, 0], [1, 1, 0, 0, 0, 0, 0, 0]),
+       ([0, 1, 0, 0, 0, 0, 0, 0], [1, 0, 1, 0, 0, 0, 0, 0]),
+       ([0, 0, 0, 0, 0, 0, 0, 1], [0, 1, 0, 1, 1, 0, 0, 0]),
+       ([0, 0, 1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0])]).length ≤ 3 := by
+  have h16 := FieldOps.length_sudanDecodeGF2_mul_le (tail := tail16) 2 1
+    [([0, 0, 0, 0], [1, 0, 1, 0]), ([1, 0, 0, 0], [1, 1, 1, 0]),
+     ([0, 1, 0, 0], [1, 0, 0, 0]), ([0, 0, 1, 0], [1, 0, 1, 1]),
+     ([0, 0, 0, 1], [0, 0, 0, 0])]
+  have h256 := FieldOps.length_sudanDecodeGF2_mul_le (tail := tail256) 2 1
+    [([0, 0, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0, 0]),
+     ([1, 0, 0, 0, 0, 0, 0, 0], [1, 1, 0, 0, 0, 0, 0, 0]),
+     ([0, 1, 0, 0, 0, 0, 0, 0], [1, 0, 1, 0, 0, 0, 0, 0]),
+     ([0, 0, 0, 0, 0, 0, 0, 1], [0, 1, 0, 1, 1, 0, 0, 0]),
+     ([0, 0, 1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0])]
+  simp only [List.length_cons, List.length_nil] at h16 h256
+  exact ⟨FieldOps.gf2Ops_rrRootsOfSamples_ne_none tail16 [] 2,
+    FieldOps.gf2Ops_rrRootsOfSamples_ne_none tail256 [] 2, by omega, by omega⟩
+
+end BinaryExtListDecodingTests
 
 end CslibFrontierTests.Code
