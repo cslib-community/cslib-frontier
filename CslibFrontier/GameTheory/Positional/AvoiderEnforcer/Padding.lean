@@ -15,9 +15,11 @@ import CslibFrontier.GameTheory.Positional.AvoiderEnforcer.Strategies
 
 Adding two new cells `a₁` and `a₂` to an avoider-enforcer game, and replacing each of some chosen
 avoider sets `A j` by the two sets `A j ∪ {a₁}` and `A j ∪ {a₂}`, does not change the winner
-(`Cslib.GameTheory.Positional.avoiderWinsAt_pad_iff`). This is [Gledel and Oijid, Lemma
-15][GledelOijid2023], where the chosen sets are those of the smallest size; repeating it makes all
-avoider sets equally large.
+(`Cslib.GameTheory.Positional.avoiderWinsAt_pad_iff`). This is the argument that padding
+preserves the winner in the proof of [Gledel and Oijid, Lemma 15][GledelOijid2023], generalized from
+the sets of the smallest size and the empty board to any chosen sets, any position in which the new
+cells are free, and either player to move. The bounds of that lemma on the sizes of the sets and on
+the numbers of sets and cells belong with the uniformity construction that uses it.
 
 The proof is a pairing strategy on `{a₁, a₂}`. After the pair is played, the avoider holding `a₁`
 loses exactly when they hold a set of the original game, and so does the avoider holding `a₂`. So
@@ -58,15 +60,12 @@ exactly when they hold an original set. -/
 private theorem exists_padSets_subset_iff (h₁ : ∀ j, a₁ ∉ A j) (h₂ : ∀ j, a₂ ∉ A j)
     {N : Finset C} {a : C} (ha : a = a₁ ∨ a = a₂) :
     (∃ j, padSets A pad a₁ a₂ j ⊆ insert a N) ↔ ∃ j, A j ⊆ N := by
-  have hsub {j} (hj : a ∉ A j) : A j ⊆ insert a N ↔ A j ⊆ N :=
-    ⟨fun h x hx => (Finset.mem_insert.1 (h hx)).resolve_left (by rintro rfl; exact hj hx),
-      fun h => h.trans (Finset.subset_insert _ _)⟩
   have ha' {j} : a ∉ A j := by rcases ha with rfl | rfl <;> simp [h₁, h₂]
   constructor
   · rintro ⟨j | j, hj⟩ <;> refine ⟨j, ?_⟩ <;> simp only [padSets] at hj <;> split_ifs at hj
     all_goals first
-      | exact (hsub ha').1 ((Finset.subset_insert _ _).trans hj)
-      | exact (hsub ha').1 hj
+      | exact (Finset.subset_insert_iff_of_notMem ha').1 ((Finset.subset_insert _ _).trans hj)
+      | exact (Finset.subset_insert_iff_of_notMem ha').1 hj
   · rintro ⟨j, hj⟩
     rcases ha with rfl | rfl
     · refine ⟨.inl j, ?_⟩

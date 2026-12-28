@@ -270,8 +270,8 @@ private def verifier (q : α × List Bool) : Bool :=
     (none, [])).1.getD false
 
 /-- **The replay is a game verifier** of the instances on which the player `b x` has a winning
-strategy, with `q * (q + 1)` single-bit moves, when an instance has no more than `q` candidate
-moves, evaluated at its encoded length. -/
+strategy, with `q * (q + 1)` rounds of two single-bit moves, when an instance has no more than `q`
+candidate moves, evaluated at its encoded length. -/
 private theorem isGameVerifier_verifier {enc : α ↪ List Bool} {q : Polynomial ℕ}
     (hlen : ∀ x, (F.moves x).length ≤ q.eval (enc x).length) :
     IsGameVerifier enc (q * (q + 1)) (F.verifier b)

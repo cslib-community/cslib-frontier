@@ -296,10 +296,7 @@ theorem EnforcerWinsAt.of_lost {j : J} {p : Role} {F M : Finset C} (hj : A j ⊆
   | _ k ih =>
     rcases F.eq_empty_or_nonempty with rfl | hne
     · exact .done rfl ⟨j, hj⟩
-    have hlt : ∀ y ∈ F, (F.erase y).card < k := fun y hy => by
-      rw [Finset.card_erase_of_mem hy]
-      have := Finset.card_pos.2 hne
-      omega
+    have hlt : ∀ y ∈ F, (F.erase y).card < k := fun y hy => h ▸ Finset.card_erase_lt_of_mem hy
     cases p with
     | enforcer =>
       obtain ⟨x, hx⟩ := hne
