@@ -134,7 +134,7 @@ below `N`: the shape `IsCyclicSucc.of_minima` asks for. -/
 theorem isLeast_Iio_of_fin {N : ℕ} {C : Set (Fin N)} {p p' : ℕ → Prop} [DecidablePred p]
     [DecidablePred p'] {k : ℕ}
     (hmin : IsLeast ((fun y : Fin N => if p y then (y : ℕ) else N) '' C) k)
-    (hp : ∀ x, p' x ↔ ∃ hx : x < N, (⟨x, hx⟩ : Fin N) ∈ C ∧ p x) :
+    (hp : ∀ x : Fin N, p' x ↔ x ∈ C ∧ p x) :
     IsLeast ((fun x => if p' x then x else N) '' Set.Iio N) k := by
   have hkN : k ≤ N := by
     obtain ⟨y, -, rfl⟩ := hmin.1
@@ -146,14 +146,12 @@ theorem isLeast_Iio_of_fin {N : ℕ} {C : Set (Fin N)} {p p' : ℕ → Prop} [De
     refine ⟨y, y.isLt, ?_⟩
     dsimp only
     by_cases hpy : p y
-    · rw [ite_eq_left hpy, ite_eq_left ((hp y).2 ⟨y.isLt, hy, hpy⟩)]
-    · rw [ite_eq_right hpy, ite_eq_right fun h' => hpy (by
-        obtain ⟨_, _, h3⟩ := (hp y).1 h'
-        exact h3)]
-  · rintro _ ⟨x, -, rfl⟩
+    · rw [ite_eq_left hpy, ite_eq_left ((hp y).2 ⟨hy, hpy⟩)]
+    · rw [ite_eq_right hpy, ite_eq_right fun h' => hpy ((hp y).1 h').2]
+  · rintro _ ⟨x, hx, rfl⟩
     dsimp only
     by_cases hpx : p' x
-    · obtain ⟨hx, hC, hpx'⟩ := (hp x).1 hpx
+    · obtain ⟨hC, hpx'⟩ := (hp ⟨x, hx⟩).1 hpx
       rw [ite_eq_left hpx]
       have hle := hmin.2 ⟨⟨x, hx⟩, hC, rfl⟩
       dsimp only at hle
