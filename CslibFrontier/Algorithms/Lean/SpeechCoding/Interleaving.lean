@@ -28,6 +28,7 @@ frame are packed in the same way: the pair `(i, j)` is then bit `j` of the value
 
 * `Cslib.readVector_map`: the receiver reads the vector that was sent, if the order has all bits of
   the vector.
+* `Cslib.getD_ne_getD_of_readVector_xor`: a wrong bit of a vector is a wrong bit of the list.
 * `Cslib.weight_readVector_xor_le`: if the order has all bits of a vector, the number of its wrong
   bits is at most the number of its bits at the places where errors can occur.
 * `Cslib.unpackValue_packValues`: a value that fits in its number of bits comes back, if the order
@@ -60,6 +61,13 @@ theorem readVector_map (f : ℕ × ℕ → Bool) {v : BitVec n} (hm : ∀ i < n,
   rw [← BitVec.getLsbD_eq_getElem, ← BitVec.getLsbD_eq_getElem, getLsbD_readVector hi,
     ForMathlib.List.getD_map_idxOf f (hm i hi), hv i hi]
 
+/-- If the vectors that are read from two lists differ in the bit `i`, the lists differ at the place
+of this bit. -/
+theorem getD_ne_getD_of_readVector_xor {i : Fin n}
+    (h : equivBitVec.symm (readVector l r j n ^^^ readVector l r' j n) i) :
+    r.getD (l.idxOf (j, i.val)) false ≠ r'.getD (l.idxOf (j, i.val)) false := by
+  simpa [readVector] using h
+
 /-- Let `l` have all bits of the vector `j`, and let two lists differ, among the first `l.length`
 places, only at places with the property `P`. The vectors that are read from the two lists then
 differ in at most as many bits as the vector has at these places. -/
@@ -69,12 +77,8 @@ theorem weight_readVector_xor_le (P : ℕ → Prop) [DecidablePred P] (hm : ∀ 
       (Finset.univ.filter fun i : Fin n => P (l.idxOf (j, i.val))).card := by
   rw [weight_eq_hammingNorm, hammingNorm]
   refine Finset.card_le_card fun i hi => Finset.mem_filter.2 ⟨Finset.mem_univ _, ?_⟩
-  refine hr _ (List.idxOf_lt_length_of_mem (hm i i.isLt)) fun h => (Finset.mem_filter.1 hi).2 ?_
-  have : equivBitVec.symm (readVector l r j n ^^^ readVector l r' j n) i =
-      (r.getD (l.idxOf (j, i.val)) false ^^ r'.getD (l.idxOf (j, i.val)) false) := by
-    simp [readVector]
-  rw [this, h, Bool.xor_self]
-  rfl
+  exact hr _ (List.idxOf_lt_length_of_mem (hm i i.isLt))
+    (getD_ne_getD_of_readVector_xor (Bool.eq_true_of_not_eq_false (Finset.mem_filter.1 hi).2))
 
 /-- The bits of the values `b` in the order `l`. The pair `(i, j)` is bit `j` of `b i`. -/
 def packValues (l : List (ℕ × ℕ)) (b : ℕ → ℕ) : List Bool := l.map fun p => (b p.1).testBit p.2

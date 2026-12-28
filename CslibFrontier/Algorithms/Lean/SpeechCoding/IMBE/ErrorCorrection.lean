@@ -369,18 +369,15 @@ theorem decodeVectors_deinterleave_interleave (u : Payload) :
 
 /-- If all the wrong bits of the received frame are in three consecutive symbols, each vector has at
 most one error. -/
-private theorem weight_le_one_of_burst {r r' : List Bool} {s j n : ℕ}
+private theorem weight_readVector_xor_le_one {r r' : List Bool} {s j n : ℕ}
     (hr : ∀ p < 144, r.getD p false ≠ r'.getD p false → s ≤ p / 2 ∧ p / 2 < s + 3)
     (hj : ∀ i < n, (j, i) ∈ channelOrder) :
     weight (equivBitVec.symm (readVector channelOrder r j n ^^^ readVector channelOrder r' j n)) ≤
-      1 := by
-  refine (weight_readVector_xor_le (fun p => s ≤ p / 2 ∧ p / 2 < s + 3) hj
-    (length_channelOrder ▸ hr)).trans (Finset.card_le_one.2 fun a ha b hb => ?_)
-  by_contra hne
-  have h₁ := (Finset.mem_filter.1 ha).2
-  have h₂ := (Finset.mem_filter.1 hb).2
-  have := three_le_symbol_dist (hj a a.isLt) (hj b b.isLt) (Fin.val_ne_of_ne hne)
-  omega
+      1 :=
+  weight_le_one_of_burst (s := s) (p := fun i => channelOrder.idxOf (j, i.val) / 2)
+    (fun i h => hr _ (length_channelOrder ▸ List.idxOf_lt_length_of_mem (hj i i.isLt))
+      (getD_ne_getD_of_readVector_xor h))
+    fun a b hne => three_le_symbol_dist (hj a a.isLt) (hj b b.isLt) (Fin.val_ne_of_ne hne)
 
 /-- **A burst of three symbols changes at most one bit of each protected vector.** If all the wrong
 bits among the 144 places of the received frame are in three consecutive symbols, from the symbol
@@ -392,9 +389,9 @@ theorem weight_xor_le_one_of_burst (c : CodeVectors) (r : List Bool) (s : ℕ)
   have hc := deinterleave_interleave c
   refine ⟨fun j => ?_, fun j => ?_⟩
   · rw [← congrFun (congrArg FrameVectors.golay hc) j]
-    exact weight_le_one_of_burst hr fun i hi => mem_channelOrder.2 (.inl ⟨j.isLt, hi⟩)
+    exact weight_readVector_xor_le_one hr fun i hi => mem_channelOrder.2 (.inl ⟨j.isLt, hi⟩)
   · rw [← congrFun (congrArg FrameVectors.hamming hc) j]
-    exact weight_le_one_of_burst hr fun i hi =>
+    exact weight_readVector_xor_le_one hr fun i hi =>
       mem_channelOrder.2 (.inr (.inl ⟨by omega, by omega, hi⟩))
 
 /-- **The decoder corrects a burst of three symbols.** If all the wrong bits among the 144 places of
