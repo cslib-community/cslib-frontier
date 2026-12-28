@@ -236,12 +236,6 @@ theorem Holds.setStkNext (h : Holds w g σ s) (x : Fin (2 * m)) {v : ℕ} (hv : 
   write_frame
   exact Links.update_next h.stk x (fun y => by wram_omega) (fun y => hf y) k
 
-/-- Writing a word to either output header preserves the graph and workspace representation. -/
-theorem Holds.setHeader (h : Holds w g σ s) {a v : ℕ} (hlo : Lay.bound ⟨n, m⟩ ≤ a)
-    (hhi : a ≤ Lay.arc ⟨n, m⟩) (hv : Fits w v) :
-    Holds w g σ ⟨Function.update s.mem a v, s.frontier⟩ := by
-  write_frame
-
 theorem Holds.setScratch (h : Holds w g σ s) {v : ℕ} (hv : Fits w v) :
     Holds w g σ
       ⟨Function.update s.mem (Lay.scratch ⟨n, m⟩) v, s.frontier⟩ := by

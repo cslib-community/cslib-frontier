@@ -109,50 +109,49 @@ structure Input (w : ℕ) (g : Arrays n m) (D : Fin n → Fin n → WithTop ℤ)
   bound : s.mem (Lay.bound ⟨n, m⟩) = encodeDist (c : WithTop ℤ)
   arc : s.mem (Lay.arc ⟨n, m⟩) = j
 
-/-- The returned address, length and status, and the graph and workspace after one update. -/
-private structure TightenOutput (w : ℕ) (g : Arrays n m) (D : Fin n → Fin n → WithTop ℤ)
-    (result : Option (Fin n → Fin n → WithTop ℤ)) (r : ℕ) (t : Memory.State) : Prop where
-  state : ∃ σ, Holds w g σ t ∧
-    match result with
-    | none => σ = St.blank g D
-    | some D' => ∀ j, σ.weight j = D' (g.tail j) (g.head j)
-  addr : r = Lay.bound ⟨n, m⟩
-  length : t.mem (Lay.bound ⟨n, m⟩) = if result.isSome then 2 * m + 1 else 1
-  status : t.mem (Lay.arc ⟨n, m⟩) = result.isSome.toNat
-
-/-- The output header writes preserve the representation from either branch. -/
+-- Both branches write a length and a status; only success includes the existing weight block.
 private theorem writeOutput_triple {σ : St n m} {t : Memory.State} (ht : Holds w g σ t)
     {result : Option (Fin n → Fin n → WithTop ℤ)}
     (hσ : match result with
-      | none => σ = St.blank g D
+      | none => True
       | some D' => ∀ j, σ.weight j = D' (g.tail j) (g.head j))
     {k : ℕ} (hk : 2 ≤ k) :
     HT w t (Memory.write (Lay.bound ⟨n, m⟩) (if result.isSome then 2 * m + 1 else 1) >>= fun _ =>
       Memory.write (Lay.arc ⟨n, m⟩) result.isSome.toNat >>= fun _ => pure (Lay.bound ⟨n, m⟩))
-      k (TightenOutput w g D result) := by
-  have hlen : Fits w (if result.isSome then 2 * m + 1 else 1) := by
-    cases result with
-    | none => exact ht.fits_le (a := 1) (by wram_omega)
-    | some _ => exact ht.fits_le (a := 2 * m + 1) (by wram_omega)
-  have hstatus : Fits w result.isSome.toNat := by
-    cases result with
-    | none => exact ht.fits_le (a := 0) (by wram_omega)
-    | some _ => exact ht.fits_le (a := 1) (by wram_omega)
-  refine wr ht.lt hlen <| wr ht.lt hstatus <| .pure ⟨?_, rfl, ?_, Function.update_self ..⟩
-  · exact ⟨σ, (ht.setHeader (a := Lay.bound ⟨n, m⟩) le_rfl (by wram_omega) hlen).setHeader
-      (a := Lay.arc ⟨n, m⟩) (by wram_omega) le_rfl hstatus, hσ⟩
+      k fun r t => outputList t.mem r = outWords g result ∧
+        Fits w (r + (outWords g result).length) ∧ t.frontier = Lay.scratch ⟨n, m⟩ + 1 := by
+  have hlen : (outWords g result).length = if result.isSome then 2 * m + 1 else 1 := by
+    cases result <;> simp [outWords]
+  have hsize : (outWords g result).length ≤ 2 * m + 1 := by
+    cases result <;> simp [outWords]
+  refine wr ht.lt (hlen ▸ ht.fits_le (by wram_omega)) <|
+    wr ht.lt (ht.fits_le ((Bool.toNat_le _).trans (by wram_omega))) <|
+      .pure ⟨outputList_eq_iff.mpr ⟨?_, ?_⟩, ht.fits_le (by wram_omega), ht.fr⟩
   · dsimp only
-    rw [Function.update_of_ne (by wram_omega), Function.update_self]
+    rw [Function.update_of_ne (by wram_omega), Function.update_self, hlen]
+  · cases result with
+    | none => exact Block.holdsList_cons_iff.mpr ⟨Function.update_self .., Block.holdsList_nil _ _⟩
+    | some D' =>
+      refine Block.holdsList_cons_iff.mpr ⟨Function.update_self .., fun i => ?_⟩
+      change (Function.update (Function.update t.mem _ _) _ _ : ℕ → ℕ) _ =
+        ((List.finRange (2 * m)).map _)[i.val]
+      simp only [List.getElem_map, List.getElem_finRange]
+      rw [Function.update_of_ne (by wram_omega), Function.update_of_ne (by wram_omega),
+        show Lay.bound ⟨n, m⟩ + 1 + 1 + i.val = Lay.wt ⟨n, m⟩ + i.val by wram_omega]
+      let j : Fin (2 * m) := ⟨i.val, by simpa using i.isLt⟩
+      exact (ht.weight j).trans (congrArg encodeDist (hσ j))
 
-/-- One update preserves the graph and describes the actual final workspace. -/
-private theorem tightenProg_output_triple {c : ℤ} {j : Fin (2 * m)} (h : Input w g D c j s)
-    (hg : g.Rep Γ) (hw : Room w ((2 * n + 1) * M)) (hf : Fits w (s.frontier + Lay.size ⟨n, m⟩))
+/-- **Correctness and cost of the program.** -/
+theorem tightenProg_triple {c : ℤ} {j : Fin (2 * m)} (h : Input w g D c j s) (hg : g.Rep Γ)
+    (hw : Room w ((2 * n + 1) * M)) (hf : Fits w (s.frontier + Lay.size ⟨n, m⟩))
     (hc : Bd M (c : WithTop ℤ)) (hD : ∀ i j, Bd M (D i j)) :
     TightenSafe w (n, m) s ∧ ∃ vs : List (Fin n), (∀ v, v ∈ vs) ∧
       HT w s (tightenProg (n, m)) (24 + 45 *
           if tightenLocal Γ vs D (g.tail j) (g.head j) c = none then 0
-          else g.degSum (localRun Γ vs D (g.tail j) (g.head j) c).2)
-        (TightenOutput w g D (tightenLocal Γ vs D (g.tail j) (g.head j) c)) := by
+          else g.degSum (localRun Γ vs D (g.tail j) (g.head j) c).2) fun r t =>
+        outputList t.mem r = outWords g (tightenLocal Γ vs D (g.tail j) (g.head j) c) ∧
+          Fits w (r + (outWords g (tightenLocal Γ vs D (g.tail j) (g.head j) c)).length) ∧
+            t.frontier = Lay.scratch ⟨n, m⟩ + 1 := by
   obtain ⟨hh, hb, ha⟩ := h
   have hj := j.isLt
   have hbj := pairSwap_lt_two_mul j.isLt
@@ -215,55 +214,7 @@ private theorem tightenProg_output_triple {c : ℤ} {j : Fin (2 * m)} (h : Input
   · have e : tightenLocal Γ vs D (g.tail j) (g.head j) c = none :=
       ite_eq_left (not_le.mp hcon)
     rw [ite_eq_right (hcle.not.mpr hcon), e]
-    exact writeOutput_triple (result := none) h₁ rfl (by omega)
-
-/-- Project the length-prefixed list from the final representation. -/
-private theorem TightenOutput.outputList {result : Option (Fin n → Fin n → WithTop ℤ)}
-    {r : ℕ} {t : Memory.State} (h : TightenOutput w g D result r t) :
-    outputList t.mem r = outWords g result ∧
-      Fits w (r + (outWords g result).length) ∧ t.frontier = Lay.scratch ⟨n, m⟩ + 1 := by
-  obtain ⟨⟨σ, ht, hσ⟩, rfl, hlen, hstatus⟩ := h
-  have hlength : (outWords g result).length = if result.isSome then 2 * m + 1 else 1 := by
-    cases result <;> simp [outWords]
-  refine ⟨outputList_eq_iff.mpr ⟨hlen.trans hlength.symm, ?_⟩, ht.fits_le ?_, ht.fr⟩
-  · rintro ⟨i, hi⟩
-    cases result with
-    | none =>
-      obtain rfl : i = 0 := by simpa [outWords] using hi
-      exact hstatus
-    | some D' =>
-      have hi' : i < 2 * m + 1 := by simpa [outWords] using hi
-      cases i with
-      | zero => exact hstatus
-      | succ i =>
-        have hweight := ht.weight ⟨i, by omega⟩
-        change t.mem (Lay.bound ⟨n, m⟩ + 1 + (i + 1)) = (outWords g (some D'))[i + 1]
-        dsimp only at hweight
-        rw [show Lay.bound ⟨n, m⟩ + 1 + (i + 1) = Lay.wt ⟨n, m⟩ + i by wram_omega,
-          hweight, hσ]
-        simp [outWords]
-  · rw [hlength]
-    cases result with
-    | none =>
-      change Lay.bound ⟨n, m⟩ + 1 ≤ _
-      wram_omega
-    | some _ =>
-      change Lay.bound ⟨n, m⟩ + (2 * m + 1) ≤ _
-      wram_omega
-
-/-- **Correctness and cost of the program.** -/
-theorem tightenProg_triple {c : ℤ} {j : Fin (2 * m)} (h : Input w g D c j s) (hg : g.Rep Γ)
-    (hw : Room w ((2 * n + 1) * M)) (hf : Fits w (s.frontier + Lay.size ⟨n, m⟩))
-    (hc : Bd M (c : WithTop ℤ)) (hD : ∀ i j, Bd M (D i j)) :
-    TightenSafe w (n, m) s ∧ ∃ vs : List (Fin n), (∀ v, v ∈ vs) ∧
-      HT w s (tightenProg (n, m)) (24 + 45 *
-          if tightenLocal Γ vs D (g.tail j) (g.head j) c = none then 0
-          else g.degSum (localRun Γ vs D (g.tail j) (g.head j) c).2) fun r t =>
-        outputList t.mem r = outWords g (tightenLocal Γ vs D (g.tail j) (g.head j) c) ∧
-          Fits w (r + (outWords g (tightenLocal Γ vs D (g.tail j) (g.head j) c)).length) ∧
-            t.frontier = Lay.scratch ⟨n, m⟩ + 1 := by
-  obtain ⟨hsafe, vs, hvs, ht⟩ := tightenProg_output_triple h hg hw hf hc hD
-  exact ⟨hsafe, vs, hvs, ht.mono le_rfl fun _ _ h => h.outputList⟩
+    exact writeOutput_triple (result := none) h₁ trivial (by omega)
 
 -- The edge is between vertices 0 and 1, with vertex 2 isolated.
 -- The existing zero bound is stricter than the proposed +1. The reverse entry is infinite.
