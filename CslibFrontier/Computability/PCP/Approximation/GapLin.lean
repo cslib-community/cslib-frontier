@@ -257,28 +257,29 @@ theorem GapLin.computableInPolyTime_reduce :
     fun_prop
   polytime [reduce, nonempty, XORSAT.encoding]
 
-/-- The seven-equation gadget preserves completeness and maps the source soundness below any
-target threshold strictly above `4 / 7 * s₀`. -/
-theorem GapLin.mapsTo_reduce {s₀ : ℝ} (hs₀ : s₀ < 1) (hs : 4 / 7 * s₀ < s)
+/-- The seven-equation gadget preserves both promise sides at a target soundness strictly above
+`4 / 7 * s₀` and at most `4 / 7`. -/
+theorem GapLin.mapsTo_reduce {s₀ : ℝ} (hs : 4 / 7 * s₀ < s)
     (hsL : s ≤ 4 / 7) :
     Set.MapsTo reduce (GapExactThreeSAT s₀).yes (GapLin (4 / 7) s).yes ∧
     Set.MapsTo reduce (GapExactThreeSAT s₀).no (GapLin (4 / 7) s).no := by
   refine ⟨fun φ hφ => ?_, fun φ hφ => ?_⟩
   · obtain ⟨σ, hσ⟩ := exists_countSat_reduce (by rwa [yes_GapExactThreeSAT] at hφ)
     exact ⟨σ, hσ.ge⟩
-  · obtain ⟨h3, hunsat⟩ := (mem_no_GapExactThreeSAT hs₀).1 hφ
+  · have hs₀ : s₀ < 1 := by linarith
+    obtain ⟨h3, hunsat⟩ := (mem_no_GapExactThreeSAT hs₀).1 hφ
     exact ⟨hsL, fun σ => (countSat_reduce_le h3 hs₀ hunsat σ).trans_lt hs⟩
 
-/-- **MAX-E3SAT reduces to `gapLin`** [Goldreich2007DraftR5], Exercise 10.5: for soundness
-`s₀ < 1` of MAX-E3SAT and every `4 / 7 · s₀ < s ≤ 4 / 7`, `GapLin.reduce` maps satisfiable
+/-- **MAX-E3SAT reduces to `gapLin`** [Goldreich2007DraftR5], Exercise 10.5: for source soundness
+`s₀` and every `4 / 7 · s₀ < s ≤ 4 / 7`, `GapLin.reduce` maps satisfiable
 formulas to systems in which some assignment satisfies `4 / 7` of the equations, and formulas in
 which every assignment falsifies at least `1 - s₀` of the clauses to systems in which no
 assignment satisfies `s` of the equations. -/
-theorem polyTimeReducible_GapExactThreeSAT_GapLin {s₀ : ℝ} (hs₀ : s₀ < 1) (hs : 4 / 7 * s₀ < s)
+theorem polyTimeReducible_GapExactThreeSAT_GapLin {s₀ : ℝ} (hs : 4 / 7 * s₀ < s)
     (hsL : s ≤ 4 / 7) :
     PromiseProblem.PolyTimeReducible encCNF XORSAT.encoding (GapExactThreeSAT s₀)
       (GapLin (4 / 7) s) :=
-  ⟨reduce, computableInPolyTime_reduce, GapLin.mapsTo_reduce hs₀ hs hsL⟩
+  ⟨reduce, computableInPolyTime_reduce, GapLin.mapsTo_reduce hs hsL⟩
 
 /-- **`gapLin` is NP-hard** [Goldreich2007DraftR5], Exercise 10.5: distinguishing systems of
 linear equations over GF(2) in which some assignment satisfies `4 / 7` of the equations from those
@@ -287,7 +288,7 @@ NP-hard. -/
 theorem GapLin_npHard :
     PromiseProblem.NPHard XORSAT.encoding (GapLin (4 / 7) (4 / 7 * (1 - 1 / (6 * 2 ^ 77)))) :=
   GapExactThreeSAT_npHard.trans
-    (polyTimeReducible_GapExactThreeSAT_GapLin (by norm_num) (by norm_num) (by norm_num))
+    (polyTimeReducible_GapExactThreeSAT_GapLin (by norm_num) (by norm_num))
 
 /-- **Goldreich, Exercise 10.5** (a weak version of Theorem 10.9) [Goldreich2007DraftR5]: for some
 constants `1 / 2 < s < L < 1`, the problem `gapLin_{L,s}` is NP-hard. -/

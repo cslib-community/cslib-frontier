@@ -92,7 +92,7 @@ example :
     (∃ x, x ∈ (GapLin (4 / 7) (4 / 7 * (1 - 1 / (6 * 2 ^ 77)))).no) ∧
     (GapLin.reduce []).length = 7 := by
   obtain ⟨hyes, hno⟩ := GapLin.mapsTo_reduce (s₀ := s₀)
-    (s := 4 / 7 * (1 - 1 / (6 * 2 ^ 77))) (by norm_num [s₀]) (by norm_num [s₀]) (by norm_num)
+    (s := 4 / 7 * (1 - 1 / (6 * 2 ^ 77))) (by norm_num [s₀]) (by norm_num)
   refine ⟨⟨_, hyes satFormula_mem_yes⟩, ⟨_, hno contradiction_mem_no⟩, ?_⟩
   rw [GapLin.length_reduce]
   decide

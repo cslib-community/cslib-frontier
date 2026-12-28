@@ -42,7 +42,7 @@ theorem gapLin_power_lower_bounds {p : ℝ} (hp : 0 < p) (hp' : p < 1) :
     exists_linear_clause_reduction_GapThreeSAT_GapExactThreeSAT (s := s)
       (by norm_num [s]) (by norm_num [s])
   obtain ⟨hgy, hgn⟩ := GapLin.mapsTo_reduce (s₀ := s)
-    (s := 4 / 7 * (1 - 1 / (6 * 2 ^ 77))) (by norm_num [s]) (by norm_num [s]) (by norm_num)
+    (s := 4 / 7 * (1 - 1 / (6 * 2 ^ 77))) (by norm_num [s]) (by norm_num)
   refine gapThreeSAT_power_lower_bounds_of_polyTime_linear_reduction (K := 14)
     (GapLin.computableInPolyTime_reduce.comp hf) (hgy.comp hfy) (hgn.comp hfn) ?_ hp hp'
   intro φ
