@@ -117,6 +117,11 @@ example :
 example : (⟨[7, 7, 8], [[7], [8], [7]]⟩ : SetSystem).incidenceDual =
     ⟨[0, 1, 2], [[0, 2], [0, 2], [1]]⟩ := rfl
 
+-- The binary-index checker permits duplicate valid indices but rejects an out-of-range
+-- index even if the rest of the list already covers the ground.
+example : (⟨[7], [[7]]⟩ : SetSystem).isCoverList [0, 0] = true ∧
+    (⟨[7], [[7]]⟩ : SetSystem).isCoverList [0, 2 ^ 128] = false := by decide
+
 -- An empty subset makes every budget infeasible, but a zero budget gives no separation.
 example : (⟨⟨[], [[]]⟩, 1⟩ : HittingSetInstance) ∈ (GapHittingSet 2).no ∧
     (⟨⟨[], [[]]⟩, 0⟩ : HittingSetInstance) ∉ (GapHittingSet 2).no := by
@@ -126,6 +131,23 @@ example : (⟨⟨[], [[]]⟩, 1⟩ : HittingSetInstance) ∈ (GapHittingSet 2).n
     obtain ⟨u, _, hu⟩ := hhit [] List.mem_cons_self
     exact (List.not_mem_nil hu).elim
   · norm_num [GapHittingSet]
+
+-- Repeated ground entries and subsets do not change the minimum hitting-list length.
+example :
+    let S : SetSystem := ⟨[7, 7, 8], [[7, 8], [7, 8]]⟩
+    IsLeast {k | (⟨S, k⟩ : HittingSetInstance) ∈ HittingSet} 1 ∧
+      HittingSet.isHitting S.sets [7] = true := by
+  let S : SetSystem := ⟨[7, 7, 8], [[7, 8], [7, 8]]⟩
+  change IsLeast {k | (⟨S, k⟩ : HittingSetInstance) ∈ HittingSet} 1 ∧
+    HittingSet.isHitting S.sets [7] = true
+  refine ⟨⟨?_, ?_⟩, by decide⟩
+  · exact (mem_HittingSet_iff _).2 ⟨{7}, by simp [S], by simp, by simp [S]⟩
+  · intro k hk
+    by_contra! hzero
+    obtain ⟨H, _, hcard, hhit⟩ := (mem_HittingSet_iff _).1 hk
+    change H.card ≤ k at hcard
+    have hempty : H = ∅ := Finset.card_eq_zero.1 (by omega)
+    simpa [hempty] using hhit [7, 8] (by simp [S])
 
 -- A budget exceeding the vertex count is legal for the gap yes-case.
 example : (⟨⟨[], []⟩, 1⟩ : VertexCoverInstance) ∈ (GapVertexCover 2).yes ∧
