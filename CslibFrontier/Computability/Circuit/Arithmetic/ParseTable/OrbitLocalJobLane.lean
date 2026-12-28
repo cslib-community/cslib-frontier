@@ -33,10 +33,11 @@ the tables, the shared prefix, the advice values and the query words. `seedSpec_
 then relates every seed of the row to its window by `WriteLocalJobLane.SeedSpec`, in the form of
 the premise of `WriteLocalJobLane.exec`.
 
-On the padded butterfly level, every position `(c, ℓ)` of the level is an owner at exactly one
-terminal position, and the positions with cursor zero have each lane `ℓ < 2 ^ h` exactly once.
-So a cost summed over the windows of all terminal positions is the cost of the window of every
-lane plus `(h - 1) * 2 ^ h` times the cost of no window (`sum_orbitLocalJobLane_windowParams`).
+On a level with `k` cursors and `h` lane bits, every position `(c, ℓ)` of the level is an owner
+at exactly one terminal position, and the positions with cursor zero have each lane `ℓ < 2 ^ h`
+exactly once. So a cost summed over the windows of all terminal positions is the cost of the
+window of every lane plus `(k - 1) * 2 ^ h` times the cost of no window
+(`sum_orbitLocalJobLane_windowParams`).
 
 ## Main definitions
 
@@ -48,7 +49,7 @@ lane plus `(h - 1) * 2 ^ h` times the cost of no window (`sum_orbitLocalJobLane_
 * `seedSpec_orbitLocalJobLane`: every seed of the row of a base and its window satisfy
   `WriteLocalJobLane.SeedSpec`.
 * `sum_orbitLocalJobLane_windowParams`: the sum of a cost over the windows of all terminal
-  positions of the padded butterfly level.
+  positions.
 -/
 
 public section
@@ -57,7 +58,7 @@ namespace Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob
 
 open Cslib.WordRAM Cslib.WordRAM.RegisterTrace.Compiler Cslib.WordRAM.RegisterTrace.Jobs
 open Cslib.WordRAM.Probe.NativeTraceCheck Cslib.WordRAM.RegisterTrace.Compiler.Butterfly
-open Cslib.Circuits.Arithmetic.ParseTable.RecordWords Turing.MultiTapeTM.Universal
+open Cslib.Circuits.Arithmetic.ParseTable.RecordWords
 open Cslib.Circuits.Frontier.ShrinkPacking Cslib.Circuits.Frontier.ShrinkPacking.Recipe
 open Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane
 open Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.BlockTables
@@ -258,7 +259,7 @@ end Window
 section Orbit
 
 variable {K D : Type} [CommSemiring K] [Fintype D] [DecidableEq D]
-  {T : BlockTables K D} (v : T.Valid) {card : ℕ} (scalar : Fin card → K)
+  {T : BlockTables K D} {v : T.Valid} {card : ℕ} (scalar : Fin card → K)
   {r depth k : ℕ} {L : Level k (2 ^ T.degrees.headD T.port) (T.inputLanes r depth)}
   {N : L.Network K} {I : Type}
   {F : I → Level (T.outputBases depth k) (2 ^ T.degrees.headD T.port) r}
@@ -269,8 +270,8 @@ variable {K D : Type} [CommSemiring K] [Fintype D] [DecidableEq D]
 `lam`. The shift is the input lane of `s`, as raw bits. The seeds are the row of the seed table of
 the base `b` at the value of `lam`, in the stage orders `laneOrders canonicalOrders`. A seed with
 cursor zero gets the window record `freeWindowForLane` of its lane, the value of the bitwise
-exclusive or of its lane base with the shift, with header length that of the delimited encoding
-of `checker`; a seed with a positive cursor gets none. -/
+exclusive or of its lane base with the shift, with header length `headLen`; a seed with a positive
+cursor gets none. -/
 @[expose] noncomputable def orbitLocalJobLane
     (fixed : ∀ i, (paths i).MatchesGridWords T v N (M i) (dec.write i))
     (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
@@ -278,7 +279,7 @@ of `checker`; a seed with a positive cursor gets none. -/
     (family : PublicControl.Family) (alu : ExactArithmetic.Family)
     {rV : ℕ} (w n t : ℕ) (p : List (Instruction .exact rV)) (pc : ℕ)
     (origStartRow : List ℕ) (adviceV : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
-    (dst : Fin 23) (checker : Desc) (R wc sz low clock mLit : ℕ)
+    (dst : Fin 23) (headLen R wc sz low clock mLit : ℕ)
     (ν : Param (n * 2) sz n →₀ ℕ) (lam : List (List Bool))
     (x : NumberedPosition (T.outputBases depth k) r) : LocalJobLane :=
   let shift := List.ofFn (T.iterationLaneEmbed r depth x.2)
@@ -288,8 +289,8 @@ of `checker`; a seed with a positive cursor gets none. -/
     windowParams := seeds.map fun seed =>
       if seed.cursor = 0 then
         some (freeWindowForLane emit addr sel cmp family alu w n t p pc dst origStartRow adviceV
-          (Cslib.Encoding.delimit (eDesc checker)).length R wc sz (T.inputLanes r depth) low
-          clock mLit ν (BitString.lsbValue (List.zipWith xor seed.laneBase shift)))
+          headLen R wc sz (T.inputLanes r depth) low clock mLit ν
+          (BitString.lsbValue (List.zipWith xor seed.laneBase shift)))
       else none }
 
 /-- **What the lane writer reads for each seed of an orbit.** For layout bits `lam`, let the lane
@@ -306,24 +307,23 @@ theorem seedSpec_orbitLocalJobLane
     (family : PublicControl.Family) (alu : ExactArithmetic.Family)
     {rV : ℕ} (w n t : ℕ) (p : List (Instruction .exact rV)) (pc : ℕ)
     (origStartRow : List ℕ) (adviceV : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
-    (dst : Fin 23) (checker : Desc) (R wc sz low clock mLit : ℕ)
+    (dst : Fin 23) (headLen R wc sz low clock mLit : ℕ)
     (ν : Param (n * 2) sz n →₀ ℕ) (lam : List (List Bool))
     (b : Fin (T.outputBases depth k)) (s : BitString r)
     {wMem cfg0 out0 inp0 top : ℕ} {cfg : WindowConfig} {argTbl gateTbl : List (ℕ × ℕ)}
     {prefBits : List Bool} {mem : ℕ → ℕ} (hLow : 0 < cfg.twoLow)
     (hWin : ∀ ℓ < 2 ^ T.inputLanes r depth, WriteLocalJobLane.WindowSpec wMem cfg0 out0 inp0 top
       ℓ cfg argTbl gateTbl prefBits
-      (freeWindowForLane emit addr sel cmp family alu w n t p pc dst origStartRow adviceV
-        (Cslib.Encoding.delimit (eDesc checker)).length R wc sz (T.inputLanes r depth) low clock
-        mLit ν ℓ) mem) :
+      (freeWindowForLane emit addr sel cmp family alu w n t p pc dst origStartRow adviceV headLen R
+        wc sz (T.inputLanes r depth) low clock mLit ν ℓ) mem) :
     List.Forall₂ (fun q ow => WriteLocalJobLane.SeedSpec wMem cfg0 out0 inp0 top
         ((BitString.equivFin r s).val <<< (T.inputLanes r depth - r)) cfg argTbl gateTbl
         prefBits mem q.1 q.2 ow)
       (((orbitSeedTable (laneOrders canonicalOrders) scalar fixed b).getD
         (BitString.lsbValue lam.flatten) []).map fun q =>
           (q.cursor, BitString.lsbValue q.laneBase))
-      (orbitLocalJobLane v scalar fixed emit addr sel cmp family alu w n t p pc origStartRow
-        adviceV dst checker R wc sz low clock mLit ν lam (b, s)).windowParams := by
+      (orbitLocalJobLane scalar fixed emit addr sel cmp family alu w n t p pc origStartRow
+        adviceV dst headLen R wc sz low clock mLit ν lam (b, s)).windowParams := by
   have hFit {ℓ : ℕ} (hℓ : ℓ < 2 ^ T.inputLanes r depth) : Fits wMem ℓ :=
     (hWin ℓ hℓ).fitRanges.fitBase.of_le
       ((Nat.le_mul_of_pos_right ℓ hLow).trans (Nat.le_add_right _ _))
@@ -350,58 +350,42 @@ theorem seedSpec_orbitLocalJobLane
   · simp only [hCur, ↓reduceIte]
     exact .mkNone (Nat.pos_of_ne_zero hCur)
 
-end Orbit
-
-/-! ### The windows of all terminal positions -/
-
-/-- **The windows of all terminal positions of the padded butterfly level.** Let every entry of
-the shrinking grid and of the port tables occur in `scalar`, and let `j` be a summand. Summing a
-cost `f` over the windows of `orbitLocalJobLane` at all terminal positions, for the layout bits of
-`j`, gives the cost of the window record of every lane `ℓ < 2 ^ h` plus `(h - 1) * 2 ^ h` times
-the cost of no window, where `h = T.inputLanes r depth` is the number of cursors and of lane bits
-of the level. -/
+/-- **The windows of all terminal positions.** Let every entry of the shrinking grid and of the
+port tables occur in `scalar`, let the level have `k > 0` cursors, and let `j` be a summand.
+Summing a cost `f` over the windows of `orbitLocalJobLane` at all terminal positions, for the
+layout bits of `j`, gives the cost of the window record of every lane `ℓ < 2 ^ h` plus
+`(k - 1) * 2 ^ h` times the cost of no window, where `h = T.inputLanes r depth` is the number of
+lane bits of the level. -/
 theorem sum_orbitLocalJobLane_windowParams
-    {K D : Type} [CommSemiring K] [Fintype D] [DecidableEq D]
-    {T : BlockTables K D} (v : T.Valid) {card : ℕ} (scalar : Fin card → K)
     (hS : ∀ z i, T.grid.scalar z i ∈ Set.range scalar)
-    (hR : ∀ z i u x y, (T.table z).entry i u x y ∈ Set.range scalar) {r depth : ℕ}
-    {hhigh : 2 ≤ T.inputLanes r depth}
-    {N : (paddedButterflyLevel (h := T.inputLanes r depth) hhigh
-      (2 ^ T.degrees.headD T.port)).Network K}
-    {I : Type}
-    {F : I → Level (T.outputBases depth (T.inputLanes r depth)) (2 ^ T.degrees.headD T.port) r}
-    {M : (i : I) → (F i).Network K}
-    {paths : (i : I) → VertexIteration T r depth
-      (paddedButterflyLevel hhigh (2 ^ T.degrees.headD T.port)) (F i)}
-    {dec : SelectionDecoder (T.IterationTape r depth (T.inputLanes r depth)) I}
+    (hR : ∀ z i u x y, (T.table z).entry i u x y ∈ Set.range scalar) (hk : 0 < k)
     (fixed : ∀ i, (paths i).MatchesGridWords T v N (M i) (dec.write i))
     (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
     (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
     (family : PublicControl.Family) (alu : ExactArithmetic.Family)
     {rV : ℕ} (w n t : ℕ) (p : List (Instruction .exact rV)) (pc : ℕ)
     (origStartRow : List ℕ) (adviceV : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
-    (dst : Fin 23) (checker : Desc) (R wc sz low clock mLit : ℕ)
+    (dst : Fin 23) (headLen R wc sz low clock mLit : ℕ)
     (ν : Param (n * 2) sz n →₀ ℕ) (j : I) (f : Option FreeWindowParams → ℕ) :
     let h := T.inputLanes r depth
     let win (ℓ : ℕ) := freeWindowForLane emit addr sel cmp family alu w n t p pc dst
-      origStartRow adviceV (Cslib.Encoding.delimit (eDesc checker)).length R wc sz h low clock
-        mLit ν ℓ
-    (∑ x : NumberedPosition (T.outputBases depth h) r,
-      ((orbitLocalJobLane v scalar fixed emit addr sel cmp family alu w n t p pc origStartRow
-        adviceV dst checker R wc sz low clock mLit ν (paths j).layouts x).windowParams.map
+      origStartRow adviceV headLen R wc sz h low clock mLit ν ℓ
+    (∑ x : NumberedPosition (T.outputBases depth k) r,
+      ((orbitLocalJobLane scalar fixed emit addr sel cmp family alu w n t p pc origStartRow
+        adviceV dst headLen R wc sz low clock mLit ν (paths j).layouts x).windowParams.map
           f).sum) =
-      (∑ ℓ : Fin (2 ^ h), f (some (win ℓ.val))) + (h - 1) * 2 ^ h * f none := by
+      (∑ ℓ : Fin (2 ^ h), f (some (win ℓ.val))) + (k - 1) * 2 ^ h * f none := by
   intro h win
-  have hFiber (x : NumberedPosition (T.outputBases depth h) r) :
-      ((orbitLocalJobLane v scalar fixed emit addr sel cmp family alu w n t p pc origStartRow
-        adviceV dst checker R wc sz low clock mLit ν (paths j).layouts x).windowParams.map
+  have hFiber (x : NumberedPosition (T.outputBases depth k) r) :
+      ((orbitLocalJobLane scalar fixed emit addr sel cmp family alu w n t p pc origStartRow
+        adviceV dst headLen R wc sz low clock mLit ν (paths j).layouts x).windowParams.map
           f).sum =
-      ∑ u : {u : NumberedPosition h h // (paths j).place u = x},
+      ∑ u : {u : NumberedPosition k h // (paths j).place u = x},
         f (if u.val.1.val = 0 then some (win (BitString.equivFin h u.val.2).val) else none) := by
     set seeds := (orbitSeedTable (laneOrders canonicalOrders) scalar fixed x.1).getD
       (BitString.lsbValue (paths j).layouts.flatten) []
     let sb (i : I) := NativeOwnerSchedule.SelectedBlocks.ofMatchesGridWords (fixed i)
-    let bank (y : NumberedPosition (T.outputBases depth h) r) :=
+    let bank (y : NumberedPosition (T.outputBases depth k) r) :=
       PreparedContraction.ScalarBank.ofCovers
         ((sb j).scalar_mem_range hS hR (RecordFamily.original _)
           (NativeOwnerSchedule.SelectedBlocks.ofMatchesGridWords_allFollowGrid (fixed j)) y)
@@ -415,7 +399,7 @@ theorem sum_orbitLocalJobLane_windowParams
         (ofFn_owners_eq_orbitOwnerRow _ _ fixed hown j x hb (bank x))
       rw [List.length_ofFn, List.length_map] at hl
       rw [hl, show seeds = _ from getD_orbitSeedTable _ _ fixed j x.1, List.length_map]
-    let eOwn : {u : NumberedPosition h h // (paths j).place u = x} ≃ Fin seeds.length :=
+    let eOwn : {u : NumberedPosition k h // (paths j).place u = x} ≃ Fin seeds.length :=
       bund.owners.trans (finCongr hLen.symm)
     rw [orbitLocalJobLane, List.map_map, ← Fin.sum_univ_fun_getElem, ← Equiv.sum_comp eOwn]
     refine Finset.sum_congr rfl fun u _ => ?_
@@ -426,16 +410,18 @@ theorem sum_orbitLocalJobLane_windowParams
       Fin.val_cast, hCur, hXor, BitString.lsbValue_ofFn, win, h]
   simp_rw [hFiber]
   rw [Fintype.sum_fiberwise (g := (paths j).place)
-    (f := fun u : NumberedPosition h h =>
+    (f := fun u : NumberedPosition k h =>
       f (if u.1.val = 0 then some (win (BitString.equivFin h u.2).val) else none)),
     Fintype.sum_prod_type]
-  let c0 : Fin h := ⟨0, by omega⟩
+  let c0 : Fin k := ⟨0, hk⟩
   rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ c0)]
   congr 1
   · simp only [c0, ↓reduceIte]
     exact Fintype.sum_equiv (BitString.equivFin h) _ _ fun _ => rfl
-  · rw [Nat.mul_assoc, ← (by simp : (Finset.univ.erase c0).card = h - 1)]
+  · rw [Nat.mul_assoc, ← (by simp : (Finset.univ.erase c0).card = k - 1)]
     refine Finset.sum_const_nat fun c hc => ?_
     simp [show c.val ≠ 0 from fun he => (Finset.mem_erase.mp hc).1 (Fin.ext he), h]
+
+end Orbit
 
 end Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob
