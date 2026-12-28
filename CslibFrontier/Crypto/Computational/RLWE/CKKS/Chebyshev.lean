@@ -106,9 +106,9 @@ rescale are out of scope. No `CslibFrontierResults/` entry is claimed.
   `Cslib.Crypto.RLWE.CKKS.ckksDropLevel_phase_and_error_le`,
   `Cslib.Crypto.RLWE.CKKS.ckksDropLevels_phase_and_error_le`: phase identity and canonical-embedding
   error bounds for `ckksScalar`, `ckksLinCombRescale`, `ckksDropLevel`, and `ckksDropLevels`.
-* `Cslib.Crypto.RLWE.CKKS.ckksChebBSGS_congr_rlk_window`,
-  `Cslib.Crypto.RLWE.CKKS.ckksChebBSGS_congr_rlk`: key-locality lemmas showing `ckksChebBSGS`
-  depends only on relinearization keys at active levels `ℓ + 1 ≤ k ≤ ℓ + b + s + 1`.
+* `Cslib.Crypto.RLWE.CKKS.ckksChebBSGS_congr_rlk`: key-locality lemma showing `ckksChebBSGS`
+  depends only on relinearization keys at active levels `ℓ + 1 ≤ k ≤ ℓ + b + s + 1` with
+  `k ≠ ℓ + s + 1`.
 
 ## References
 
@@ -266,12 +266,13 @@ private theorem ckksChebBSGSRec_congr_rlk {m : ℕ} (P : LeveledParams m)
       simp only [ckksChebBSGSRec, ckksChebBSGSRec_congr_rlk P b h' tl _ _,
         mulRescale, h (ℓ + 1) le_rfl (by omega)]
 
-/-- `ckksChebBSGS` depends on `rlk` only at active levels `[ℓ + 1, ℓ + b + s + 1]`. -/
-theorem ckksChebBSGS_congr_rlk_window {m : ℕ} (P : LeveledParams m)
+/-- `ckksChebBSGS` depends on `rlk` only at active levels `ℓ + 1 ≤ k ≤ ℓ + b + s + 1` with
+`k ≠ ℓ + s + 1`. -/
+theorem ckksChebBSGS_congr_rlk {m : ℕ} (P : LeveledParams m)
     {rlk₁ rlk₂ : (k : ℕ) → KeySwitchKey (2 ^ m) (P.q k) (P.ksLen k)}
     (b s ℓ : ℕ) (c : Fin (2 ^ (b + s)) → ℝ)
     (ct_x : Ciphertext (2 ^ m) (P.q (ℓ + b + s + 1)))
-    (h : ∀ k, ℓ + 1 ≤ k → k ≤ ℓ + b + s + 1 → rlk₁ k = rlk₂ k) :
+    (h : ∀ k, ℓ + 1 ≤ k → k ≤ ℓ + b + s + 1 → k ≠ ℓ + s + 1 → rlk₁ k = rlk₂ k) :
     ckksChebBSGS P rlk₁ b s ℓ c ct_x = ckksChebBSGS P rlk₂ b s ℓ c ct_x := by
   have htbl : ∀ n (hn : n ≤ 2 ^ b),
       ckksBabyTable P rlk₁ b (ℓ + s + 1)
@@ -279,19 +280,11 @@ theorem ckksChebBSGS_congr_rlk_window {m : ℕ} (P : LeveledParams m)
       ckksBabyTable P rlk₂ b (ℓ + s + 1)
         (congrArg P.q (show ℓ + b + s + 1 = (ℓ + s + 1) + b by omega) ▸ ct_x) n hn :=
     fun n hn => ckksBabyTable_congr_rlk P b (ℓ + s + 1)
-      (fun k hlo hhi => h k (by omega) (by omega)) _ n hn
+      (fun k hlo hhi => h k (by omega) (by omega) (by omega)) _ n hn
   simp only [ckksChebBSGS, htbl,
-    buildGiantChain_congr_rlk P s ℓ (fun k hlo hhi => h k (by omega) (by omega))]
-  exact ckksChebBSGSRec_congr_rlk P b (fun k hlo hhi => h k (by omega) (by omega)) _ _ _
-
-/-- `ckksChebBSGS` depends only on relinearization keys at levels `k ≤ ℓ + b + s + 1`. -/
-theorem ckksChebBSGS_congr_rlk {m : ℕ} (P : LeveledParams m)
-    {rlk₁ rlk₂ : (k : ℕ) → KeySwitchKey (2 ^ m) (P.q k) (P.ksLen k)}
-    (b s ℓ : ℕ) (h : ∀ k, k ≤ ℓ + b + s + 1 → rlk₁ k = rlk₂ k)
-    (c : Fin (2 ^ (b + s)) → ℝ)
-    (ct_x : Ciphertext (2 ^ m) (P.q (ℓ + b + s + 1))) :
-    ckksChebBSGS P rlk₁ b s ℓ c ct_x = ckksChebBSGS P rlk₂ b s ℓ c ct_x :=
-  ckksChebBSGS_congr_rlk_window P b s ℓ c ct_x fun k _ hk => h k hk
+    buildGiantChain_congr_rlk P s ℓ (fun k hlo hhi => h k (by omega) (by omega) (by omega))]
+  exact ckksChebBSGSRec_congr_rlk P b
+    (fun k hlo hhi => h k (by omega) (by omega) (by omega)) _ _ _
 
 /-- Canonical-embedding error bound for a real-scalar linear combination and rescale from level
 `ℓ + 1` to level `ℓ`. -/

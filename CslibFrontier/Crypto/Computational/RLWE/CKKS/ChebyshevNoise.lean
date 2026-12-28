@@ -239,7 +239,7 @@ theorem succProbability_ckksChebBSGSErrorGame_le {m b s ℓ : ℕ} (hm : 1 ≤ m
   refine toOuterMeasure_ckksChebGame_bind_le P b s ℓ secretLaw inErrLaw rlkErrLaw _ {true} _
     δ_s δ_in δ_rlk hs hin hrlk
     (fun _ _ _ _ _ h => by
-      simp only [ckksChebBSGS_congr_rlk_window P b s ℓ c _ fun k hlo hhi => h k hlo (by omega)])
+      simp only [ckksChebBSGS_congr_rlk P b s ℓ c _ fun k hlo hhi _ => h k hlo (by omega)])
     fun s_key rlk a e_in hkeys he_ok => ?_
   have hE := embedInt_encode_shift_sub_le hm (P.Δ_pos (ℓ + b + s + 1)).ne'
     (fun j => (x j : ℂ)) e_in 0 (not_not.mp he_ok)
@@ -351,7 +351,7 @@ theorem succProbability_ckksChebBSGSErrorGame_noiseShift_eq_one {m b s ℓ : ℕ
     (inErrLaw.map (· + k • (1 : Negacyclic ℤ (2 ^ m)))) rlkErrLaw badIn {false} _
     0 0 (fun _ => 0) hs hin' hrlk
     (fun _ _ _ _ _ h => by
-      simp only [ckksChebBSGS_congr_rlk_window P b s ℓ c _ fun j hlo hhi => h j hlo (by omega)])
+      simp only [ckksChebBSGS_congr_rlk P b s ℓ c _ fun j hlo hhi _ => h j hlo (by omega)])
     fun s_key rlk a e_in hkeys he_ok => ?_).trans_eq (by simp)
   obtain ⟨e₀, he₀, rfl⟩ := not_not.mp he_ok
   have hE (r : Fin (2 ^ m / 2)) :

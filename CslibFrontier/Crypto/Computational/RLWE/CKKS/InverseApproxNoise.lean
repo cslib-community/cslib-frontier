@@ -385,13 +385,9 @@ theorem succProbability_ckksDivErrorGame_le {m r ℓ : ℕ} (hm : 1 ≤ m) (P : 
   refine (toOuterMeasure_relinWindow_bind_le P secretLaw rlkErrLaw {true} _
     δ_s (δ_a + if r = 0 then 0 else δ_b) δ_rlk hs hrlk
     (fun _ _ _ h => by
-      cases r with
-      | zero =>
-        simp only [fun ct_a ct_b => ckksDiv_congr_rlk P 0 ℓ ct_a ct_b fun k hlo hhi =>
-          h k hlo (by omega)]
-      | succ s =>
-        simp only [fun ct_a ct_b => ckksDiv_congr_rlk P (s + 1) ℓ ct_a ct_b fun k hlo hhi =>
-          h k hlo (by omega)])
+      have hdiv := fun ct_a ct_b => ckksDiv_congr_rlk P r ℓ ct_a ct_b fun k hlo hhi =>
+        h k hlo (by omega)
+      cases r <;> simp only [hdiv])
     fun s_key rlk hkeys => ?_).trans_eq (by
       push_cast
       ac_rfl)
@@ -539,13 +535,9 @@ theorem succProbability_ckksDivErrorGame_shift_eq_one {m r ℓ : ℕ}
     (ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hs)
     (fun k => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp (hrlk k))
     (fun _ _ _ h => by
-      cases r with
-      | zero =>
-        simp only [fun ct_a ct_b => ckksDiv_congr_rlk P 0 ℓ ct_a ct_b fun k hlo hhi =>
-          h k hlo (by omega)]
-      | succ s =>
-        simp only [fun ct_a ct_b => ckksDiv_congr_rlk P (s + 1) ℓ ct_a ct_b fun k hlo hhi =>
-          h k hlo (by omega)])
+      have hdiv := fun ct_a ct_b => ckksDiv_congr_rlk P r ℓ ct_a ct_b fun k hlo hhi =>
+        h k hlo (by omega)
+      cases r <;> simp only [hdiv])
     fun s_key rlk hkeys => ?_).trans_eq (by simp)
   refine PMF.toOuterMeasure_bind_le _ _ _ fun a_a =>
     toOuterMeasure_shift_embed_bind_le hm (P.Δ_pos (ℓ + 1)).ne' aErrLaw shift a ha_supp _

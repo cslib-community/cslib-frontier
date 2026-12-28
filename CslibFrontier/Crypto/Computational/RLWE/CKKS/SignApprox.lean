@@ -182,7 +182,7 @@ theorem ckksIterSign_congr_rlk {m : ℕ} (P : LeveledParams m)
   | zero => rfl
   | succ k ih =>
     simp only [ckksIterSign,
-      ckksChebBSGS_congr_rlk_window P 1 1 (ℓ + 3 * k) signStepCoeffs ct fun j hlo hhi =>
+      ckksChebBSGS_congr_rlk P 1 1 (ℓ + 3 * k) signStepCoeffs ct fun j hlo hhi _ =>
         h j (by omega) (by omega)]
     exact ih _ fun j hlo hhi => h j hlo (by omega)
 
@@ -265,7 +265,7 @@ theorem ckksCompare_congr_rlk {m : ℕ} (P : LeveledParams m)
     ckksCompare P rlk₁ k ℓ ct_a ct_b = ckksCompare P rlk₂ k ℓ ct_a ct_b := by
   simp only [ckksCompare,
     ckksIterSign_congr_rlk P k (ℓ + 3) _ fun j hlo hhi => h j (by omega) (by omega)]
-  exact ckksChebBSGS_congr_rlk_window P 1 1 ℓ compStepCoeffs _ fun j hlo hhi => h j hlo (by omega)
+  exact ckksChebBSGS_congr_rlk P 1 1 ℓ compStepCoeffs _ fun j hlo hhi _ => h j hlo (by omega)
 
 /-- Canonical-embedding error bound tracked along `ckksCompare` from input error `E`. -/
 @[expose] noncomputable def ckksCompareErr {m : ℕ} (P : LeveledParams m) (k ℓ : ℕ) (E : ℝ) : ℝ :=
