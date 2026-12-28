@@ -109,6 +109,9 @@ No `CslibFrontierResults/` entry is claimed.
 
 ## Main results
 
+* `Cslib.Crypto.RLWE.TFHE.exists_isCircuitBootKey_lweKsk_of_mem_support`: extracts
+  `IsCircuitBootKey` and `IsLWEKeySwitchKey` witnesses together with raw error-law support
+  memberships from the supports of `circuitBootKeyLaw` and `lweKskLaw`.
 * `Cslib.Crypto.RLWE.TFHE.toOuterMeasure_pfksKeyLaw_bind_le`: tail union bound for continuations
   sampling a `PrivFuncKSKey` from `pfksKeyLaw`.
 * `Cslib.Crypto.RLWE.TFHE.toOuterMeasure_circuitBootKeyLaw_bind_le`: three-tail key union bound
@@ -265,6 +268,47 @@ theorem toOuterMeasure_circuitBootKeyLaw_bind_le {n d q ℓ_br ℓ_pf : ℕ} [Ne
       ⟨hbk_ek, hpm_ek, hpb_ek⟩, he_br0, he_br1, hem0, heb0, hem1, heb1⟩).trans_eq ?_
   congr 1
   ring
+
+/-- Support extraction for `circuitBootKeyLaw` and `lweKskLaw`: yields `IsCircuitBootKey` and
+`IsLWEKeySwitchKey` witnesses together with exact error-law support memberships (no pre-applied
+`ℓ_∞` bound assumptions). -/
+theorem exists_isCircuitBootKey_lweKsk_of_mem_support {n d q ℓ_br ℓ_ks ℓ_pf : ℕ} [NeZero q]
+    {b_br b_ks b_pf : ℕ} (s_in : Fin n → Bool) (S : Negacyclic ℤ d)
+    {bkErrLaw : PMF ((Fin n → Fin ℓ_br → Negacyclic ℤ d) × (Fin n → Fin ℓ_br → Negacyclic ℤ d))}
+    {pfksMaskErrLaw pfksBodyErrLaw :
+      PMF ((Fin d → Fin ℓ_pf → Negacyclic ℤ d) × (Fin ℓ_pf → Negacyclic ℤ d))}
+    {kskErrLaw : PMF (Fin d → Fin ℓ_ks → ℤ)}
+    {cbk : CircuitBootKey n d q ℓ_br ℓ_pf} {ksk : LWEKeySwitchKey d n q ℓ_ks}
+    (hcbkm : cbk ∈ (circuitBootKeyLaw b_br b_pf (castPoly S) s_in bkErrLaw
+      pfksMaskErrLaw pfksBodyErrLaw).support)
+    (hkskm : ksk ∈ (lweKskLaw b_ks (binarySecret q s_in) (castPoly S).coeffs kskErrLaw).support) :
+    ∃ (e_br0 e_br1 : Fin n → Fin ℓ_br → Negacyclic ℤ d)
+      (em0 em1 : Fin d → Fin ℓ_pf → Negacyclic ℤ d)
+      (eb0 eb1 : Fin ℓ_pf → Negacyclic ℤ d)
+      (e_ksk : Fin d → Fin ℓ_ks → ℤ),
+      IsCircuitBootKey b_br b_pf s_in (castPoly S) cbk e_br0 e_br1 em0 em1 eb0 eb1 ∧
+      (e_br0, e_br1) ∈ bkErrLaw.support ∧
+      (em0, eb0) ∈ pfksMaskErrLaw.support ∧
+      (em1, eb1) ∈ pfksBodyErrLaw.support ∧
+      IsLWEKeySwitchKey b_ks (binarySecret q s_in) (castPoly S).coeffs ksk e_ksk ∧
+      e_ksk ∈ kskErrLaw.support := by
+  simp only [circuitBootKeyLaw, bkLaw, rgswVecLaw, pfksKeyLaw, lweKskLaw, Bind.bind, Pure.pure,
+    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hcbkm hkskm
+  obtain ⟨_, ⟨a_br0, _, a_br1, _, err_br, hbr, rfl⟩,
+    _, ⟨a_m0, _, a_b0, _, err_m, hpmm, rfl⟩,
+    _, ⟨a_m1, _, a_b1, _, err_b, hpbm, rfl⟩, rfl⟩ := hcbkm
+  obtain ⟨a_ks, _, err_ks, hksm, rfl⟩ := hkskm
+  exact ⟨err_br.1, err_br.2, err_m.1, err_b.1, err_m.2, err_b.2, err_ks,
+    ⟨fun i => isRGSW_rgswEncrypt b_br (castPoly S) (if s_in i then 1 else 0)
+        (a_br0 i) (a_br1 i) (err_br.1 i) (err_br.2 i),
+      ⟨fun i => isKSK_kskEncrypt _ _ _ (a_m0 i) (err_m.1 i), isKSK_kskEncrypt _ _ _ a_b0 err_m.2⟩,
+      ⟨fun i => isKSK_kskEncrypt _ _ _ (a_m1 i) (err_b.1 i), isKSK_kskEncrypt _ _ _ a_b1 err_b.2⟩⟩,
+    hbr, hpmm, hpbm,
+    fun j r => by
+      simpa only [lweEncrypt, LWECiphertext.phase] using
+        (phase_lweEncrypt (binarySecret q s_in) (a_ks j r)
+          (2 ^ (r.val * b_ks) * (castPoly S).coeffs j + (err_ks j r : ZMod q))),
+    hksm⟩
 
 /-- Sub-Gaussian `ℓ_∞` union bound for `pfksErrLawOfCoeff`: under independent coordinate error laws
 with variance proxy `σ ^ 2`, any coefficient exceeds `B_pf` with probability at most

@@ -27,9 +27,9 @@ every recursive majority is monotone (`Cslib.monotone_recursiveMajority`), unani
 
 ## Main definitions
 
-* `Cslib.blockSplit`: equivalence `Fin n × Fin (n ^ d) ≃ Fin (n ^ (d + 1))` splitting `n ^ (d + 1)`
-  coordinates into `n` blocks of size `n ^ d`.
-* `Cslib.recursiveMajority`: depth-`d` recursive majority `Maj_n^{⊗d}` of arity `n`.
+* `Cslib.recursiveMajority`: depth-`d` recursive majority `Maj_n^{⊗d}` of arity `n`, using the
+  shared block-splitting equivalence `Cslib.blockSplit` from
+  `Foundations.Combinatorics.MajorityTree`.
 
 ## Main results
 
@@ -51,14 +51,6 @@ public section
 namespace Cslib
 
 open BitString
-
-/-- Splitting `n ^ (d + 1)` coordinates into `n` contiguous blocks of size `n ^ d`. -/
-@[expose] def blockSplit (n d : ℕ) : Fin n × Fin (n ^ d) ≃ Fin (n ^ (d + 1)) :=
-  finProdFinEquiv.trans (finCongr (pow_succ' n d).symm)
-
-/-- At arity `3`, `blockSplit 3 d` is identically `Cslib.tripleEquiv d`. -/
-theorem blockSplit_three_eq_tripleEquiv (d : ℕ) : blockSplit 3 d = tripleEquiv d :=
-  rfl
 
 /-- **Depth-`d` recursive majority of arity `n`**, denoted `Maj_n^{⊗d}`
 [O'Donnell, Definition 2.6][ODonnell2014]: `Maj_n^{⊗0}` is the single-bit dictator, and
@@ -145,6 +137,6 @@ theorem recursiveMajority_three_eq_majTree (d : ℕ) (x : BitString (3 ^ d)) :
   | zero => rfl
   | succ d ih =>
     rw [recursiveMajority_succ, hmaj3, majTree]
-    simp only [blockSplit_three_eq_tripleEquiv, ih]
+    simp only [ih]
 
 end Cslib
