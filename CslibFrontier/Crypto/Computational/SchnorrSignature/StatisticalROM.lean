@@ -34,7 +34,10 @@ certify the forking reduction.
 
 ## Main results
 
-* `closeTo_runWith_schnorrEncodedROMScheme`: adaptive joint-state nonce replacement.
+* `closeTo_runWith_schnorrEncodedROMScheme`: adaptive joint-state nonce replacement between
+  arbitrary nonce laws.
+* `closeTo_eufCmaGame_schnorrEncodedROMScheme_of_closeTo`: adaptive EUF-CMA transport for arbitrary
+  key and nonce laws close to the ideal uniform laws.
 * `closeTo_eufCmaGame_schnorrNativeROMScheme`: actual key and nonce sampling versus the ideal game.
 * `exists_closeTo_wordEufCmaGame_schnorrNativeROMScheme`: native forgers with a derived polynomial
   query budget, for deterministic descriptions of polynomial encoded length.
@@ -53,19 +56,19 @@ open scoped ENNReal NNReal
 
 variable (F : PrimeOrderGroupFamily) (d : F.Desc) (n m : ℕ)
 
-/-- Adaptive signing pays one sampler error per signing request, retaining all output and state.
+/-- Adaptive signing pays one nonce error per signing request, retaining all output and state.
 The secret key is an arbitrary word, and the cache and log may already contain entries. -/
 theorem closeTo_runWith_schnorrEncodedROMScheme
-    (keyLaw : PMF (List Bool × List Bool)) (sk : List Bool) {α : Type}
+    (keyLaw : PMF (List Bool × List Bool))
+    {nonce₁ nonce₂ : PMF (ZMod (F.order d))} {δ : ℝ≥0∞} (hnonce : CloseTo nonce₁ nonce₂ δ)
+    (sk : List Bool) {α : Type}
     (program : OracleComp (ForgerSpec (List Bool) (List Bool) (List Bool) (BitString m)) α)
     {Qs : ℕ} (h : IsCostBounded signingCost program Qs)
     (state : List (List Bool × BitString m) × List (List Bool)) :
     CloseTo
-      (runWith (handler (F.schnorrEncodedROMScheme d m keyLaw
-        ((ProbComp.eval (F.sampleExp n d)).map Nat.cast)) sk) program state)
-      (runWith (handler (F.schnorrEncodedROMScheme d m keyLaw
-        (PMF.uniformOfFintype (ZMod (F.order d)))) sk) program state)
-      (Qs * (1 / 2 ^ n : ℝ≥0)) := by
+      (runWith (handler (F.schnorrEncodedROMScheme d m keyLaw nonce₁) sk) program state)
+      (runWith (handler (F.schnorrEncodedROMScheme d m keyLaw nonce₂) sk) program state)
+      (Qs * δ) := by
   apply h.closeTo_runWith
   intro q state
   cases q with
@@ -73,15 +76,51 @@ theorem closeTo_runWith_schnorrEncodedROMScheme
     simpa only [signingCost, Nat.cast_one, one_mul, handler, schnorrEncodedROMScheme,
       PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
       OracleComp.runWith_eq_run_interpret] using
-      (F.closeTo_uniform_sampleExp n d).symm.bind_left (fun r => do
+      hnonce.bind_left (fun r => do
         let signed ← runWith (oracle (BitString m))
-          ((F.schnorrEncodedROMScheme d m keyLaw
-            (PMF.uniformOfFintype (ZMod (F.order d)))).sign sk msg r) state.1
+          ((F.schnorrEncodedROMScheme d m keyLaw nonce₂).sign sk msg r) state.1
         return (signed.1, (signed.2, msg :: state.2)))
   | inr word =>
     simpa only [signingCost, Nat.cast_zero, zero_mul, handler] using
-      CloseTo.refl (handler (F.schnorrEncodedROMScheme d m keyLaw
-        (PMF.uniformOfFintype (ZMod (F.order d)))) sk (Sum.inr word) state)
+      CloseTo.refl (handler (F.schnorrEncodedROMScheme d m keyLaw nonce₂) sk (Sum.inr word) state)
+
+/-- Replacing any key law `keyLaw` within statistical distance `δkey` of `F.schnorrIdealKeyGen d`
+and any nonce law `nonceLaw` within statistical distance `δnonce` of uniform `ZMod (F.order d)` in
+`schnorrEncodedROMScheme` costs at most `δkey + Qs * δnonce` in the adaptive EUF-CMA game,
+targeting `F.schnorrWordROMScheme d m`. -/
+theorem closeTo_eufCmaGame_schnorrEncodedROMScheme_of_closeTo
+    {keyLaw : PMF (List Bool × List Bool)} {δkey : ℝ≥0}
+    (hkey : CloseTo keyLaw (F.schnorrIdealKeyGen d) ↑δkey)
+    {nonceLaw : PMF (ZMod (F.order d))} {δnonce : ℝ≥0}
+    (hnonce : CloseTo nonceLaw (PMF.uniformOfFintype (ZMod (F.order d))) ↑δnonce)
+    (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (BitString m))
+    {Qs Qro : ℕ} (hA : A.CallBounded Qs Qro) :
+    CloseTo
+      (eufCmaGame (F.schnorrEncodedROMScheme d m keyLaw nonceLaw) A)
+      (eufCmaGame (F.schnorrWordROMScheme d m) (F.schnorrDecodedForger d A))
+      ↑(δkey + Qs * δnonce) := by
+  rw [← F.eufCmaGame_schnorrEncodedROMScheme_eq d A]
+  have hhandler (sk : List Bool) :
+      handler (F.schnorrEncodedROMScheme d m keyLaw nonceLaw) sk =
+      handler (F.schnorrEncodedROMScheme d m (F.schnorrIdealKeyGen d) nonceLaw) sk :=
+    funext fun q => funext fun _ => by cases q <;> rfl
+  have hcontains (log : List (List Bool)) (msg : List Bool) :
+      @List.contains (List Bool) instBEqOfDecidableEq log msg = log.contains msg :=
+    Bool.eq_iff_iff.mpr (by simp)
+  unfold eufCmaGame
+  simp only [PMF.monad_bind_eq_bind, hhandler, hcontains]
+  simpa only [schnorrEncodedROMScheme, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+    ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_natCast,
+    OracleComp.runWith_eq_run_interpret] using
+    hkey.bind (δ := (Qs : ℝ≥0∞) * ↑δnonce) fun keys _ =>
+      CloseTo.bind_right A.coins fun coins _ =>
+        (F.closeTo_runWith_schnorrEncodedROMScheme d m (F.schnorrIdealKeyGen d) hnonce keys.2
+          (A.forge keys.1 coins) (hA keys.1 coins).1 ([], [])).bind_left fun forged => do
+            let verified ← runWith (oracle (BitString m))
+              ((F.schnorrEncodedROMScheme d m (F.schnorrIdealKeyGen d)
+                (PMF.uniformOfFintype (ZMod (F.order d)))).verify
+                  keys.1 forged.1.1 forged.1.2) forged.2.1
+            return verified.1 && !(forged.2.2.contains forged.1.1)
 
 /-- The actual key and nonce distributions of the native scheme cost at most one key error plus
 one error per signing call. The final verification uses the same cache; repeated signing requests
@@ -93,31 +132,11 @@ theorem closeTo_eufCmaGame_schnorrNativeROMScheme
     CloseTo (eufCmaGame (F.schnorrNativeROMScheme n d m) A)
       (eufCmaGame (F.schnorrWordROMScheme d m) (F.schnorrDecodedForger d A))
       ((Qs + 1 : ℕ) * (1 / 2 ^ n : ℝ≥0)) := by
+  have h := F.closeTo_eufCmaGame_schnorrEncodedROMScheme_of_closeTo d m
+    (F.closeTo_schnorrSigKeyGen n d).symm (F.closeTo_uniform_sampleExp n d).symm A hA
   unfold schnorrNativeROMScheme
-  rw [← F.eufCmaGame_schnorrEncodedROMScheme_eq d A]
-  have hhandler (sk : List Bool) :
-      handler (F.schnorrEncodedROMScheme d m (ProbComp.eval (F.schnorrSigKeyGen n d))
-        ((ProbComp.eval (F.sampleExp n d)).map Nat.cast)) sk =
-      handler (F.schnorrEncodedROMScheme d m (F.schnorrIdealKeyGen d)
-        ((ProbComp.eval (F.sampleExp n d)).map Nat.cast)) sk :=
-    funext fun q => funext fun _ => by cases q <;> rfl
-  have hcontains (log : List (List Bool)) (msg : List Bool) :
-      @List.contains (List Bool) instBEqOfDecidableEq log msg = log.contains msg :=
-    Bool.eq_iff_iff.mpr (by simp)
-  unfold eufCmaGame
-  simp only [PMF.monad_bind_eq_bind, hhandler, hcontains]
-  simpa only [schnorrEncodedROMScheme, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_comm,
-    OracleComp.runWith_eq_run_interpret] using
-    (F.closeTo_schnorrSigKeyGen n d).symm.bind (δ := Qs * (1 / 2 ^ n : ℝ≥0)) fun keys _ =>
-      CloseTo.bind_right A.coins fun coins _ =>
-        (F.closeTo_runWith_schnorrEncodedROMScheme d n m (F.schnorrIdealKeyGen d) keys.2
-          (A.forge keys.1 coins) (hA keys.1 coins).1 ([], [])).bind_left fun forged => do
-            let verified ← runWith (oracle (BitString m))
-              ((F.schnorrEncodedROMScheme d m (F.schnorrIdealKeyGen d)
-                (PMF.uniformOfFintype (ZMod (F.order d)))).verify
-                  keys.1 forged.1.1 forged.1.2) forged.2.1
-            return verified.1 && !(forged.2.2.contains forged.1.1)
+  simpa only [ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_natCast, Nat.cast_add, Nat.cast_one,
+    add_mul, one_mul, add_comm] using h
 
 /-- An actual native forger gets one efficient replay and one parameter-only polynomial query
 budget from actual key-generation support. Descriptions here are a fixed deterministic family whose

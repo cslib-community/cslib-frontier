@@ -28,7 +28,8 @@ register_result "macwilliams-all-alphabet-duality" where
   review := .agentReviewed
   reviewNote := "Independent non-author agent audit by reviewer-t1-1c-shard5 on 2026-12-11 at \
     commit 6234d7e3c2 (not human review). Checked macwilliams_homWeightEnum, \
-    macwilliams_weightCount_krawtchouk, and opened orthoDualCode, weightCount, homWeightEnum, \
+    macwilliams_weightCount_krawtchouk, and opened the dot-product dual, \
+    weightCount, homWeightEnum, \
     and krawtchoukInt against Gleason1971 Actes ICM 1970 Vol. 3 (\
     https://www.mathunion.org/fileadmin/ICM/Proceedings/ICM1970.3/ICM1970.3.ocr.pdf, \
     SHA-256 b83cbdf5): Section 1 Equation (1), p. 211."
@@ -51,6 +52,13 @@ register_result "pless-binomial-and-power-moments" where
     Cslib.Code.MacWilliamsGleason.pless_power_moment
   ]
   review := .recorded
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review): source unavailable; \
+    inspected both theorems and definitions in PlessAndDelsarte.lean and MacWilliams.lean with no \
+    internal Lean defects found, but neither cited source (Pless1963, ScienceDirect HTTP 403; \
+    MacWilliamsSloane1977, paywalled) could be retrieved. Metadata bug spotted: references.bib and \
+    manual/sources.md give nonexistent DOI 10.1016/S0019-9958(63)90312-3 (Crossref 404); Crossref \
+    confirms real DOI is 10.1016/S0019-9958(63)90189-X. Not yet verified."
   scope := "Proves the r-th Pless binomial moment identity (unconditionally for all r : ℕ) and \
     Stirling-number power moment identity relating the weight distribution of a linear code \
     C ≤ Fin n → F over any finite field F to the weight distribution of its orthogonal dual C⊥."
@@ -67,6 +75,11 @@ register_result "delsarte-krawtchouk-lp-bound" where
     Cslib.Code.MacWilliamsGleason.card_code_le_delsarte_rat
   ]
   review := .recorded
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review): source unavailable; \
+    inspected Lean definitions and both theorems in PlessAndDelsarte.lean with no internal Lean \
+    defects found, but neither cited source (Delsarte1973, UCLouvain HTTP 401; \
+    MacWilliamsSloane1977, paywalled) could be retrieved for direct verification. Not yet verified."
   scope := "For any nonempty finite alphabet α of size q and any (not necessarily linear) \
     code C : Finset (Fin n → α), proves nonnegativity of the distance-distribution Krawtchouk \
     transform and the rational Delsarte LP upper bound |C| ≤ β(0) / β₀."
@@ -79,13 +92,18 @@ register_result "mds-duality-and-weight-distribution" where
     { paper := MacWilliamsSloane1977, theorem := unverified, locator := unverified }
   ]
   theorems := [
-    Cslib.Code.MacWilliamsGleason.isMDSCode_orthoDualCode_iff,
+    Cslib.Code.MacWilliamsGleason.isMDSCode_orthogonal_iff,
     Cslib.Code.MacWilliamsGleason.weightCount_of_isMDSCode,
     Cslib.Code.MacWilliamsGleason.finrank_and_isMDSCode_reedSolomonSubmodule
   ]
   review := .recorded
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review): source unavailable; \
+    inspected definitions and all 3 theorems in MDS.lean with no internal Lean defects found, but \
+    neither cited source (Singleton1964, IEEE paywalled; MacWilliamsSloane1977, paywalled) could \
+    be retrieved for direct verification. Not yet verified."
   scope := "Proves that a linear code over a finite field F is MDS iff its orthogonal dual is \
-    MDS (isMDSCode_orthoDualCode_iff), derives the exact MDS weight distribution formula \
+    MDS (isMDSCode_orthogonal_iff), derives the exact MDS weight distribution formula \
     (weightCount_of_isMDSCode), and proves that evaluation Reed–Solomon codes are MDS \
     (finrank_and_isMDSCode_reedSolomonSubmodule)."
 
@@ -133,6 +151,12 @@ register_result "mallows-sloane-self-dual-min-weight-bounds" where
     Cslib.Code.MacWilliamsGleason.mallows_sloane_typeIII_minWeight_le
   ]
   review := .recorded
+  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
+    f8f729208858, #23185 / results/source-check-audit.md; not human review): source unavailable; \
+    inspected Lean definitions in SelfDual.lean and all 3 theorems in MallowsSloane.lean with no \
+    internal Lean defects found, but neither cited source (MallowsSloane1973, ScienceDirect HTTP \
+    403; MacWilliamsSloane1977, paywalled) could be retrieved for direct verification. Not yet \
+    verified."
   scope := "Derives the Mallows–Sloane upper bounds on minimum nonzero weight for binary Type II \
     (d ≤ 4 ⌊n / 24⌋ + 4), binary Type I (d ≤ 2 ⌊n / 8⌋ + 2), and ternary Type III \
     (d ≤ 3 ⌊n / 12⌋ + 3) self-dual linear codes from Gleason's theorems."

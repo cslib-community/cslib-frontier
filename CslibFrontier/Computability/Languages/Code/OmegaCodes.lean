@@ -83,11 +83,6 @@ def IsOmegaCode (K : Set (List α)) : Prop :=
     ls.flatten = ls'.flatten → ls = ls'
 
 omit [Inhabited α] in
-private theorem take_const (v : List α) (m : ℕ) :
-    (ωSequence.const v).take m = List.replicate m v :=
-  List.ext_getElem (by simp) fun i _ _ => by simp [get_const]
-
-omit [Inhabited α] in
 private theorem mem_of_mem_take {K : Set (List α)} {ls : ωSequence (List α)}
     (hls : ∀ k, ls k ∈ K) (n : ℕ) : ∀ w ∈ ls.take n, w ∈ K := by
   intro w hw
@@ -577,6 +572,16 @@ def HasDecipheringDelay (K : Set (List α)) (d : ℕ) : Prop :=
     (∀ z ∈ w, z ∈ K) → u ++ v.flatten <+: u' ++ w.flatten → u = u'
 
 omit [Inhabited α] in
+/-- A deciphering delay `d` is also a deciphering delay for every `d' ≥ d`: the first `d` of the
+following codewords already decide. -/
+theorem HasDecipheringDelay.mono {K : Set (List α)} {d d' : ℕ} (h : HasDecipheringDelay K d)
+    (hd : d ≤ d') : HasDecipheringDelay K d' := by
+  intro u hu u' hu' v w hv hvK hwK hp
+  refine h u hu u' hu' (v.take d) w (by simp [hv, hd])
+    (fun z hz => hvK z (List.mem_of_mem_take hz)) hwK (List.IsPrefix.trans ?_ hp)
+  exact (List.prefix_append_right_inj u).mpr (List.take_prefix d v).flatten
+
+omit [Inhabited α] in
 /-- The languages with deciphering delay `0` are exactly the prefix codes. -/
 theorem hasDecipheringDelay_zero_iff {K : Set (List α)} :
     HasDecipheringDelay K 0 ↔ IsPrefixFree K := by
@@ -1043,16 +1048,21 @@ private theorem zetaFlatten_reverse (φ : ℤ → List α) (i : ℤ) :
       change φ (-1 - Int.negSucc k) = φ (k : ℤ)
       rw [show -1 - Int.negSucc k = (k : ℤ) by omega]
 
+/-- Duality for ζ-factorizations: reading a ζ-factorization over `Kᴿ` of `y` backwards, word by
+word, gives a ζ-factorization over `K` of `y` read backwards. -/
+theorem mem_zetaFactorizations_reverse {K : Set (List α)} {y : ℤ → α} {ψ : ℤ → List α}
+    (hψ : ψ ∈ zetaFactorizations (Language.reverse K) y) :
+    (fun i => (ψ (-1 - i)).reverse) ∈ zetaFactorizations K (fun i => y (-i)) := by
+  obtain ⟨hψ, j, hj⟩ := hψ
+  exact ⟨fun i => hψ _, 1 - j, fun i => by
+    rw [zetaFlatten_reverse, hj]; congr 1; omega⟩
+
 /-- Duality: the reversal of a ζ-code is a ζ-code. -/
 theorem IsZetaCode.reverse {K : Set (List α)} (h : IsZetaCode K) :
     IsZetaCode (Language.reverse K) := by
   refine ⟨fun h0 => h.1 h0, fun y φ hφ φ' hφ' => ?_⟩
-  have hrev : ∀ ψ ∈ zetaFactorizations (Language.reverse K) y,
-      (fun i => (ψ (-1 - i)).reverse) ∈ zetaFactorizations K (fun i => y (-i)) := by
-    rintro ψ ⟨hψ, j, hj⟩
-    exact ⟨fun i => hψ _, 1 - j, fun i => by
-      rw [zetaFlatten_reverse, hj]; congr 1; omega⟩
-  obtain ⟨n, hn⟩ := h.2 _ _ (hrev φ hφ) _ (hrev φ' hφ')
+  obtain ⟨n, hn⟩ := h.2 _ _ (mem_zetaFactorizations_reverse hφ) _
+    (mem_zetaFactorizations_reverse hφ')
   refine ⟨-n, fun i => ?_⟩
   have := congrArg List.reverse (hn (-1 - i))
   simp only [List.reverse_reverse] at this
@@ -1212,31 +1222,57 @@ theorem exists_shift_of_position {φ : ℤ → List α} (hφ : ∀ i, φ i ≠ [
         omega
 
 
-/-- Moving the origin of a bi-infinite concatenation of nonempty words to the start of any word
-`φ p` moves it to some position `c`. -/
-theorem exists_position_of_shift {φ : ℤ → List α} (hφ : ∀ i, φ i ≠ []) (p : ℤ) :
-    ∃ c : ℤ, ∀ m, zetaFlatten (fun i => φ (p + i)) m = zetaFlatten φ (c + m) := by
+/-- Partial sums on `ℤ`: a map `s` with `s 0 = 0` and `s (p + 1) = s p + f p`. -/
+private theorem exists_partialSum (f : ℤ → ℤ) :
+    ∃ s : ℤ → ℤ, s 0 = 0 ∧ ∀ p, s (p + 1) = s p + f p := by
+  let a : ℕ → ℤ := fun n => Nat.rec 0 (fun k r => r + f k) n
+  let b : ℕ → ℤ := fun n => Nat.rec 0 (fun k r => r + f (-(k + 1 : ℕ))) n
+  have ha : ∀ n, a (n + 1) = a n + f n := fun _ => rfl
+  have hb : ∀ n, b (n + 1) = b n + f (-(n + 1 : ℕ)) := fun _ => rfl
+  refine ⟨fun p => a p.toNat - b (-p).toNat, rfl, fun p => ?_⟩
+  rcases le_or_gt 0 p with hp | hp
+  · simp only [show (p + 1).toNat = p.toNat + 1 by omega, show (-(p + 1)).toNat = 0 by omega,
+      show (-p).toNat = 0 by omega, ha, Int.toNat_of_nonneg hp]
+    omega
+  · simp only [show (p + 1).toNat = 0 by omega, show p.toNat = 0 by omega,
+      show (-p).toNat = (-(p + 1)).toNat + 1 by omega, hb,
+      show (((-(p + 1)).toNat + 1 : ℕ) : ℤ) = -p by omega, neg_neg]
+    omega
+
+/-- The start positions `s p` of the words `φ p` in a bi-infinite concatenation `[φ]` of
+nonempty words: `φ 0` starts at `0`, `φ (p + 1)` starts right after `φ p`, and moving the origin
+to the start of `φ p` moves it to the position `s p`. -/
+theorem exists_zetaFlatten_blockStart {φ : ℤ → List α} (hφ : ∀ i, φ i ≠ []) :
+    ∃ s : ℤ → ℤ, s 0 = 0 ∧ (∀ p, s (p + 1) = s p + (φ p).length) ∧
+      ∀ p m, zetaFlatten (fun i => φ (p + i)) m = zetaFlatten φ (s p + m) := by
+  obtain ⟨s, h0, hs⟩ := exists_partialSum fun p => (φ p).length
+  refine ⟨s, h0, hs, fun p => ?_⟩
   induction p using Int.induction_on with
-  | zero => exact ⟨0, fun m => by simp only [zero_add]⟩
+  | zero => simp [h0]
   | succ p ih =>
-    obtain ⟨c, hc⟩ := ih
-    refine ⟨c + (φ p).length, fun m => ?_⟩
+    intro m
     have := zetaFlatten_one_add (φ := fun i => φ (p + i)) (fun i => hφ _) m
     simp only [add_zero] at this
     rw [show (fun i => φ (p + 1 + i)) = fun i => φ (p + (1 + i)) from
-      funext fun i => by rw [add_assoc], this, hc, add_assoc]
+      funext fun i => by rw [add_assoc], this, ih, hs, add_assoc]
   | pred p ih =>
-    obtain ⟨c, hc⟩ := ih
-    refine ⟨c - (φ (-(p : ℤ) - 1)).length, fun m => ?_⟩
+    intro m
     have := zetaFlatten_one_add (φ := fun i => φ (-(p : ℤ) - 1 + i)) (fun i => hφ _)
       (m - (φ (-(p : ℤ) - 1)).length)
     simp only [add_zero] at this
     rw [show (fun i => φ (-(p : ℤ) - 1 + (1 + i))) = fun i => φ (-(p : ℤ) + i) from
-      funext fun i => by congr 1; omega, hc,
-      show ((φ (-(p : ℤ) - 1)).length : ℤ) + (m - (φ (-(p : ℤ) - 1)).length) = m by omega] at this
-    rw [← this]
+      funext fun i => by congr 1; omega, ih, add_sub_cancel] at this
+    rw [← this, show -(p : ℤ) = -(p : ℤ) - 1 + 1 by omega, hs]
     congr 1
+    simp only [add_sub_cancel_right]
     omega
+
+/-- Moving the origin of a bi-infinite concatenation of nonempty words to the start of any word
+`φ p` moves it to some position `c`. -/
+theorem exists_position_of_shift {φ : ℤ → List α} (hφ : ∀ i, φ i ≠ []) (p : ℤ) :
+    ∃ c : ℤ, ∀ m, zetaFlatten (fun i => φ (p + i)) m = zetaFlatten φ (c + m) :=
+  let ⟨s, _, _, hs⟩ := exists_zetaFlatten_blockStart hφ
+  ⟨s p, hs p⟩
 
 /-- The symbols of a bi-infinite concatenation at the positions `0, 1, …` start with the word at
 index `0`. -/

@@ -1,8 +1,9 @@
 # Game Theory & Mechanism Design Guide (`CslibFrontier/GameTheory/`)
 
 Supplement to [AGENTS.md](../../AGENTS.md), [policy/statements.md](../../policy/statements.md),
-[policy/taste.md](../../policy/taste.md), and
-[manual/canonical-spines.md](../../manual/canonical-spines.md#communication-query-automata-game-theory-and-foundations).
+[policy/taste.md](../../policy/taste.md),
+[manual/canonical-spines.md](../../manual/canonical-spines.md#communication-query-automata-game-theory-and-foundations),
+and [specs-junk-and-parsers.md](../../review/rubrics/traps/specs-junk-and-parsers.md).
 
 ## Canonical Spines
 

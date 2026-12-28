@@ -7,14 +7,23 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 import CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.TFHEVariance
+meta import CslibFrontier.Crypto.Computational.RLWE.TFHE.Automorphic
+meta import CslibFrontier.Crypto.Computational.RLWE.TFHE.WindowedAutomorphic
 import CslibFrontier.Crypto.Computational.RLWE.TFHE.Concrete
-import CslibFrontier.Crypto.Computational.RLWE.TFHE.Noise
+import CslibFrontier.Crypto.Computational.RLWE.TFHE.RadixDiv
+import CslibFrontier.Crypto.Computational.RLWE.TFHE.RadixDivNoise
+import CslibFrontier.Crypto.Computational.RLWE.TFHE.RadixMulNoise
+meta import CslibFrontier.Crypto.Computational.RLWE.TFHE.SignedPBS
+import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Noise
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.Product.SubGaussian
 import CslibFrontier.Tactic.PolyTime
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Ring
 
 /-!
 # Concrete Witnesses for TFHE Blind Rotation and Programmable Bootstrapping
@@ -38,14 +47,41 @@ External-module tests and multi-premise non-vacuity witnesses for
 4. **Concrete noise-margin, boundary, and circular-security nonvacuity (`section Concrete`)**:
    exercises iterated `pbs_iter_correct`, `< 1` and `= 1` `pbsDecodeErrorGame` bounds,
    `ZMod.modulusSwitch_halfStep_ne_zero`, concrete odd-modulus `n = 0` (`adv = 1`) and
-   zero-noise refutations `not_lweCircularSecure_zeroNoise` / `not_rlweCircularSecure_zeroNoise`
-   without `import all`.
+   zero-noise refutations `not_lweCircularSecure_zeroNoise` / `not_rlweCircularSecure_zeroNoise`,
+   and hoisted-overhead finite-control transfers (`lweCt_controlWithin_of_moduleLWE`,
+   `rlweTestPoly_controlWithin_of_moduleLWE`) sharing one overhead tuple across distinct secret
+   laws alongside zero-dimension and zero-noise refutations without `import all`.
 5. **Blind-rotation additive variance and Chebyshev PBS decoding bounds (`section
    BlindRotateVariance`)**: exercises `variance_rgswExtNoise_le`, `variance_blindRotateNoise_le`,
    `blindRotateNoise_chebyshev_coeff_le`,
    `succProbability_pbsDecodeErrorGame_le_of_blindRotateVariance` (`< 1 / 50` at `q = 2048`), and
    `succProbability_pbsDecodeErrorGame_le_of_variance` (`< 1` at `q = 65536`) under Rademacher
    (`±1`, variance `1`) RGSW errors.
+6. **Materialized automorphic blind-rotation regression and boundary witnesses (`section
+   Automorphic`)**: verifies compiled polynomial-time execution of `autBlindRotate` at
+   `m = 2, 3, 4` (`d = 4, 8, 16`) and `autPBS` at `m = 3` (`d = 8`), plus a negative witness
+   showing an even nonzero mask entry breaks the phase identity.
+7. **Encrypted-accumulator `blindRotateAcc` / `blindRotateAccImpl` witnesses and compiled `#eval`
+   regression checks (`n = 4, 8, 16`)**: verifies `blindRotateAcc_eq_blindRotateAccImpl`,
+   encrypted-accumulator `phase_blindRotateAcc` with nonzero initial mask and noise, wrong-key and
+   half-step initial-noise boundary refutations at `n = 16`, and linear-time compiled evaluation of
+   `blindRotateAcc`, `blindRotate`, and `pbs` across `n = 4, 8, 16`.
+8. **Materialized approximate-signed blind-rotation and PBS compiled `#eval` regression checks
+   (`section SignedPBS`)**: verifies polynomial-time compiled evaluation of
+   `approxSignedBlindRotate` (`n = 4, 8, 16`) and `approxSignedPBS` (`n = 8, 16`) under both
+   approximate (`shift = 2, ℓ = 3`) and exact (`shift = 0, ℓ = 4`) signed gadgets at `q = 16384`,
+   plus a wrong-key negative check at `n = 16`.
+9. **Non-degenerate radix-`2 ^ w` division witnesses (`section RadixWitnesses`)**: exercises
+   `tfheRadixDivMod_decode_correct` at `d = 12, q = 2 ^ 28 - 1, w = 2, k = 2` with distinct
+   nonzero masks and non-cancelling errors (`13 / 3 = 4 rem 1`, `5 / 7 = 0 rem 5`,
+   `12 / 4 = 3 rem 0`, and totalized `13 / 0 = 15 rem 13`).
+10. **Shared Rademacher radix-noise decoding-error witnesses (`section RadixNoiseWitnesses`)**:
+    shared `n = 2, d = 8, B = 2, k = 2, q = 2 ^ 31 - 1` Rademacher (`±1`, `B_err = 5, σ = 1`)
+    witnesses giving `< 1` sub-Gaussian bounds (via `Real.exp_le_half_pow 18` from `ExpBounds`)
+    and exact `= 1` shift failure — shifting `witRadixCinErrLaw` (carry-in error by `⌊q / 4⌋`)
+    for `tfheRadixAdd` and unit-limb `a 0` for `tfheRadixSub`, `tfheRadixLt`, `tfheRadixMul`,
+    `tfheRadixMax`, `tfheSignedAdd`, `tfheSignedLt`, and `tfheRadixDivMod` (covering both
+    `b_val ≠ 0` and totalized `b_val = 0`).
 -/
 
 set_option linter.privateModule false
@@ -231,6 +267,112 @@ example {d q ℓ ℓ_ks n : ℕ} [NeZero d] (b_g b_ks : ℕ)
   exact ⟨blindRotate_eq .., sampleExtract_body ct, sampleExtract_mask ct j,
     lweKeySwitch_body .., lweKeySwitch_mask .., lweModSwitch_mask .., lweModSwitch_body ..,
     pbs_eq ..⟩
+
+private def signLUT16 : ZMod (2 * 4) → ZMod 16 :=
+  fun k => if k.val < 4 then (4 : ZMod 16) else (12 : ZMod 16)
+
+private theorem signLUT16_negacyclic : IsNegacyclicLUT 4 16 signLUT16 := by
+  intro k
+  fin_cases k <;> decide
+
+/-- Encrypted-accumulator positive witness for `blindRotateAcc`, `blindRotateAccImpl`,
+`blindRotateAcc_eq`, `blindRotateAcc_eq_blindRotateAccImpl`, and `phase_blindRotateAcc` at
+`d = 4`, `n = 2`, `q = 257`, `b_g = 3`, `ℓ = 3`, `B_init = 2`, `B_rgsw = 1` (`‖e_br‖_∞ ≤ 338`). -/
+example
+    (bkA₀ bkA₁ : Fin 2 → Fin 3 → Negacyclic (ZMod 257) 4)
+    (a_init : Negacyclic (ZMod 257) 4) (a_br : Fin 2 → ZMod 8) (b_br : ZMod 8) :
+    let S : Negacyclic (ZMod 257) 4 := Negacyclic.ofCoeffs ![1, 0, -1, 1]
+    let s_in : Fin 2 → Bool := ![true, false]
+    let e₀ : Fin 2 → Fin 3 → Negacyclic ℤ 4 := fun _ _ => Negacyclic.ofCoeffs ![1, 0, -1, 0]
+    let e₁ : Fin 2 → Fin 3 → Negacyclic ℤ 4 := fun _ _ => Negacyclic.ofCoeffs ![0, 1, 0, -1]
+    let bk : Fin 2 → RGSWCiphertext 4 257 3 := fun i =>
+      rgswEncrypt 3 S (if s_in i then 1 else 0) (bkA₀ i) (bkA₁ i) (e₀ i) (e₁ i)
+    let e_init : Negacyclic ℤ 4 := Negacyclic.ofCoeffs ![2, -1, 0, 2]
+    let acc₀ : Ciphertext 4 257 := ⟨a_init, a_init * S + testPoly signLUT257 + castPoly e_init⟩
+    blindRotateAccImpl 3 bk a_br b_br acc₀ =
+      Fin.foldl 2
+        (fun acc r => rgswCMux 3 3 (bk r) acc (acc.mulConst (negacyclicMonomial (a_br r).val)))
+        (acc₀.mulConst (negacyclicMonomial (2 * 4 - b_br.val))) ∧
+    ∃ e_br : Negacyclic ℤ 4,
+      (blindRotateAccImpl 3 bk a_br b_br acc₀).phase S =
+        negacyclicMonomial (2 * 4 - (b_br - a_br ⬝ᵥ binarySecret 8 s_in).val) *
+          testPoly signLUT257 + castPoly e_br ∧
+      ∀ i : Fin 4, |e_br.coeffs i| ≤ 338 := by
+  intro S s_in e₀ e₁ bk e_init acc₀
+  have himpl : blindRotateAccImpl 3 bk a_br b_br acc₀ = blindRotateAcc 3 bk a_br b_br acc₀ := by
+    rw [← blindRotateAcc_eq_blindRotateAccImpl]
+  have hbk : IsBootstrappingKey 3 S s_in bk e₀ e₁ := fun i =>
+    isRGSW_rgswEncrypt 3 S (if s_in i then 1 else 0) (bkA₀ i) (bkA₁ i) (e₀ i) (e₁ i)
+  have he₀ : ∀ k j i, |(e₀ k j).coeffs i| ≤ (1 : ℕ) := fun _ _ i => by fin_cases i <;> decide
+  have he₁ : ∀ k j i, |(e₁ k j).coeffs i| ≤ (1 : ℕ) := fun _ _ i => by fin_cases i <;> decide
+  have hacc₀ : acc₀.phase S = testPoly signLUT257 + castPoly e_init := by
+    simp only [acc₀, Ciphertext.phase]; ring
+  have he_init : ∀ i : Fin 4, |e_init.coeffs i| ≤ (2 : ℕ) := fun i => by fin_cases i <;> decide
+  obtain ⟨e_br, hph, hbd⟩ := phase_blindRotateAcc 3 1 2 (by decide) S s_in bk e₀ e₁ hbk he₀ he₁
+    a_br b_br acc₀ (testPoly signLUT257) e_init hacc₀ he_init
+  exact ⟨himpl.trans (blindRotateAcc_eq 3 bk a_br b_br acc₀), e_br, himpl ▸ hph,
+    fun i => (hbd i).trans (by decide)⟩
+
+/-- Positive vs boundary/negative witnesses for 16-step `blindRotateAccImpl` at `d = 4`, `q = 16`,
+`p = 4`, `b_g = 2`, `ℓ = 2` (`n = 16`): within-margin initial noise (`e = -1`, `2 * 4 * 1 < 16`)
+decodes to `3 : ZMod 4`, whereas wrong bootstrapping-key secret bits (`s_wrong = false`) and
+half-step initial noise (`e = -2`, `2 * 4 * 2 = 16`) both fail to decode to `3 : ZMod 4`. -/
+example
+    (S : Negacyclic (ZMod 16) 4)
+    (bkA₀ bkA₁ : Fin 16 → Fin 2 → Negacyclic (ZMod 16) 4)
+    (a_init : Negacyclic (ZMod 16) 4) :
+    let s_true : Fin 16 → Bool := fun i => decide (i.val = 0)
+    let s_wrong : Fin 16 → Bool := fun _ => false
+    let a_br : Fin 16 → ZMod 8 := fun i => if i.val = 0 then 4 else 0
+    let bk_true : Fin 16 → RGSWCiphertext 4 16 2 := fun i =>
+      rgswEncrypt 2 S (if s_true i then 1 else 0) (bkA₀ i) (bkA₁ i) 0 0
+    let bk_wrong : Fin 16 → RGSWCiphertext 4 16 2 := fun i =>
+      rgswEncrypt 2 S (if s_wrong i then 1 else 0) (bkA₀ i) (bkA₁ i) 0 0
+    let mkAcc (c : ZMod 16) : Ciphertext 4 16 :=
+      ⟨a_init, a_init * S + (testPoly signLUT16 + c • (1 : Negacyclic (ZMod 16) 4))⟩
+    ZMod.modulusSwitch 4 (((blindRotateAccImpl 2 bk_true a_br 0 (mkAcc (-1))).phase S).coeffs 0) =
+      (3 : ZMod 4) ∧
+    ZMod.modulusSwitch 4 (((blindRotateAccImpl 2 bk_wrong a_br 0 (mkAcc 0)).phase S).coeffs 0) ≠
+      (3 : ZMod 4) ∧
+    ZMod.modulusSwitch 4 (((blindRotateAccImpl 2 bk_true a_br 0 (mkAcc (-2))).phase S).coeffs 0) ≠
+      (3 : ZMod 4) := by
+  intro s_true s_wrong a_br bk_true bk_wrong mkAcc
+  have heval (s : Fin 16 → Bool) (bk : Fin 16 → RGSWCiphertext 4 16 2)
+      (hbk : IsBootstrappingKey 2 S s bk 0 0) (c : ZMod 16) :
+      ((blindRotateAccImpl 2 bk a_br 0 (mkAcc c)).phase S).coeffs 0 =
+        (negacyclicMonomial (2 * 4 - (0 - a_br ⬝ᵥ binarySecret 8 s).val) *
+          (testPoly signLUT16 + c • (1 : Negacyclic (ZMod 16) 4))).coeffs 0 := by
+    rw [← blindRotateAcc_eq_blindRotateAccImpl]
+    obtain ⟨e_br, hph, hbd⟩ := phase_blindRotateAcc 2 0 0 (by decide) S s bk 0 0 hbk
+      (fun _ _ _ => by simp) (fun _ _ _ => by simp) a_br 0 (mkAcc c)
+      (testPoly signLUT16 + c • (1 : Negacyclic (ZMod 16) 4)) 0
+      (by simp only [mkAcc, Ciphertext.phase, map_zero, add_zero]; ring) (fun _ => by simp)
+    have he0 : e_br = 0 := Negacyclic.ext (funext fun i => abs_nonpos_iff.mp (by simpa using hbd i))
+    simp only [hph, he0, map_zero, add_zero]
+  have hbt : IsBootstrappingKey 2 S s_true bk_true 0 0 := fun i =>
+    isRGSW_rgswEncrypt 2 S (if s_true i then 1 else 0) (bkA₀ i) (bkA₁ i) 0 0
+  have hbw : IsBootstrappingKey 2 S s_wrong bk_wrong 0 0 := fun i =>
+    isRGSW_rgswEncrypt 2 S (if s_wrong i then 1 else 0) (bkA₀ i) (bkA₁ i) 0 0
+  have hdt : (0 - a_br ⬝ᵥ binarySecret 8 s_true : ZMod 8).val = 4 := by decide
+  have hdw : (0 - a_br ⬝ᵥ binarySecret 8 s_wrong : ZMod 8).val = 0 := by decide
+  rw [heval s_true bk_true hbt (-1), heval s_wrong bk_wrong hbw 0, heval s_true bk_true hbt (-2),
+    hdt, hdw]
+  simp only [mul_add, mul_smul_comm, mul_one, Negacyclic.coeffs_add, Pi.add_apply,
+    Negacyclic.coeffs_smul, Pi.smul_apply, coeffs_negacyclicMonomial, Fin.val_zero, smul_eq_mul,
+    ↓reduceIte]
+  have hlut4 := coeffs_zero_negacyclicMonomial_mul_testPoly signLUT16 signLUT16_negacyclic 4
+  have hlut0 := coeffs_zero_negacyclicMonomial_mul_testPoly signLUT16 signLUT16_negacyclic 0
+  simp only [show (4 : ZMod 8).val = 4 from rfl, show (0 : ZMod 8).val = 0 from rfl] at hlut4 hlut0
+  rw [hlut4, hlut0,
+    show signLUT16 4 + -1 * (-1 : ZMod 16) ^ ((2 * 4 - 4) / 4) = ((13 : ℤ) : ZMod 16) by decide,
+    show signLUT16 0 + 0 * (-1 : ZMod 16) ^ ((2 * 4 - 0) / 4) = ((4 : ℤ) : ZMod 16) by decide,
+    show signLUT16 4 + -2 * (-1 : ZMod 16) ^ ((2 * 4 - 4) / 4) = ((14 : ℤ) : ZMod 16) by decide]
+  have h13 := ZMod.modulusSwitchResidue_eq_val (q := 16) (p := 4) (by decide) (by decide) 13
+  have h4 := ZMod.modulusSwitchResidue_eq_val (q := 16) (p := 4) (by decide) (by decide) 4
+  have h14 := ZMod.modulusSwitchResidue_eq_val (q := 16) (p := 4) (by decide) (by decide) 14
+  refine ⟨ZMod.val_injective 4 (h13.symm.trans (by decide)),
+    fun h => absurd (h4.trans (congrArg ZMod.val h)) (by decide),
+    fun h => absurd (h14.trans (congrArg ZMod.val h)) (by decide)⟩
 
 section Concrete
 
@@ -568,6 +710,149 @@ example :
         (fun _ => PMF.pure 0) (fun κ => (((2 * κ + 3) / 2 : ℕ) : ZMod (2 * κ + 3)))) :=
   not_lweCt_indistinguishable_zeroDim (fun _ => PMF.pure Fin.elim0) (fun κ => by omega)
 
+private theorem moduleLWE_uniformError_controlWithin {m d n q : ℕ → ℕ} [∀ κ, NeZero (q κ)]
+    (sLaw : (κ : ℕ) → PMF (Fin (d κ) → Fin (n κ) → ZMod (q κ)))
+    (ε : ℕ → ControlTime.ControlProfile → ℝ≥0) :
+    Game.IndistinguishableWithin
+      (fun D κ => ModuleLWE.realGame (sLaw κ)
+        (PMF.uniformOfFintype (Fin (m κ) → Fin (n κ) → ZMod (q κ))) (D κ))
+      (fun D κ => ModuleLWE.randomGame (D κ))
+      (WithinModuleLWEControl m d n q) ε := by
+  intro κ _ D _
+  have hreal :
+      ModuleLWE.realGame (sLaw κ)
+          (PMF.uniformOfFintype (Fin (m κ) → Fin (n κ) → ZMod (q κ))) (D κ) =
+        ModuleLWE.randomGame (D κ) := by
+    rw [ModuleLWE.realGame_eq_uniform_bind, ModuleLWE.randomGame, ModuleLWE.eval_randomExperiment]
+    refine congrArg (PMF.uniformOfFintype _).bind (funext fun A => ?_)
+    have hshift (s : Fin (d κ) → Fin (n κ) → ZMod (q κ)) :
+        ((PMF.uniformOfFintype (Fin (m κ) → Fin (n κ) → ZMod (q κ))).bind fun e =>
+          ProbComp.eval (D κ A (ModuleLWE.sample A s e))) =
+        (PMF.uniformOfFintype (Fin (m κ) → Fin (n κ) → ZMod (q κ))).bind fun b =>
+          ProbComp.eval (D κ A b) := by
+      have hmap := Probability.PMF.uniformOfFintype_map_equiv (Equiv.addLeft (moduleSISMap A s))
+      conv_rhs => rw [← hmap, PMF.bind_map]
+      rfl
+    simp_rw [hshift, PMF.bind_const]
+  dsimp only
+  rw [hreal, Game.advantage_self]
+  exact zero_le
+
+private theorem lweErrorLaw_uniform {q : ℕ} [NeZero q] :
+    lweErrorLaw (PMF.uniformOfFintype (ZMod q)) =
+      PMF.uniformOfFintype (Fin 1 → Fin 1 → ZMod q) := by
+  let eEquiv : ZMod q ≃ (Fin 1 → Fin 1 → ZMod q) :=
+    { toFun := fun e _ _ => e
+      invFun := fun f => f 0 0
+      left_inv := fun _ => rfl
+      right_inv := fun f => funext fun i => funext fun j => by
+        simp only [Fin.eq_zero i, Fin.eq_zero j] }
+  exact Probability.PMF.uniformOfFintype_map_equiv eEquiv
+
+/-- Positive + negative hoisted-overhead witness for `lweCt_controlWithin_of_moduleLWE`:
+one existentially obtained overhead tuple instantiates across two distinct secret laws and two
+dimensions (`n = 1` vs `n = 2`) under uniform noise with a nontrivial profile-dependent `< 1`
+bound, while zero-dimension and zero-noise binary instances refute `< 1` and `< 1 / 2` bounds. -/
+example :
+    let ε : ℕ → ControlTime.ControlProfile → ℝ≥0 :=
+      fun _ B => ((B.tapes + B.states + B.profile 0 + 3 : ℕ) : ℝ≥0)⁻¹
+    (∃ k₀ s₀ c₀ d₀ k₁ s₁ c₁ d₁ : ℕ,
+      1 ≤ c₀ ∧ 1 ≤ d₀ ∧ 1 ≤ c₁ ∧ 1 ≤ d₁ ∧
+      Game.IndistinguishableWithin
+        (fun W κ => distinguishingGame
+          (lweCtEnsemble (fun _ => 1) (fun _ => 2) (fun _ => PMF.pure (fun _ => 0))
+            (fun _ => PMF.uniformOfFintype (ZMod 2)) (fun _ => 0) κ) (W κ))
+        (fun W κ => distinguishingGame
+          (lweCtEnsemble (fun _ => 1) (fun _ => 2) (fun _ => PMF.pure (fun _ => 0))
+            (fun _ => PMF.uniformOfFintype (ZMod 2)) (fun _ => 1) κ) (W κ))
+        WithinDistinguisherControl
+        (fun κ B =>
+          ε κ (ControlTime.prepareControlProfile k₀ s₀ c₀ d₀ B) +
+          ε κ (ControlTime.prepareControlProfile k₁ s₁ c₁ d₁ B)) ∧
+      Game.IndistinguishableWithin
+        (fun W κ => distinguishingGame
+          (lweCtEnsemble (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure (fun _ => 1))
+            (fun _ => PMF.uniformOfFintype (ZMod 2)) (fun _ => 0) κ) (W κ))
+        (fun W κ => distinguishingGame
+          (lweCtEnsemble (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure (fun _ => 1))
+            (fun _ => PMF.uniformOfFintype (ZMod 2)) (fun _ => 1) κ) (W κ))
+        WithinDistinguisherControl
+        (fun κ B =>
+          ε κ (ControlTime.prepareControlProfile k₀ s₀ c₀ d₀ B) +
+          ε κ (ControlTime.prepareControlProfile k₁ s₁ c₁ d₁ B))) ∧
+    (¬ Game.IndistinguishableWithin
+      (fun W κ => distinguishingGame
+        (lweCtEnsemble (fun _ => 0) (fun _ => 2) (fun _ => PMF.pure Fin.elim0)
+          (fun _ => PMF.pure 0) (fun _ => 0) κ) (W κ))
+      (fun W κ => distinguishingGame
+        (lweCtEnsemble (fun _ => 0) (fun _ => 2) (fun _ => PMF.pure Fin.elim0)
+          (fun _ => PMF.pure 0) (fun _ => ((2 / 2 : ℕ) : ZMod 2)) κ) (W κ))
+      WithinDistinguisherControl (fun _ _ => (1 / 2 : ℝ≥0))) ∧
+    (¬ Game.IndistinguishableWithin
+      (fun W κ => distinguishingGame
+        (lweCtEnsemble (fun _ => 1) (fun _ => 2) (fun _ => uniformBinarySecretLaw 1 2)
+          (fun _ => PMF.pure 0) (fun _ => 0) κ) (W κ))
+      (fun W κ => distinguishingGame
+        (lweCtEnsemble (fun _ => 1) (fun _ => 2) (fun _ => uniformBinarySecretLaw 1 2)
+          (fun _ => PMF.pure 0) (fun _ => 1) κ) (W κ))
+      WithinDistinguisherControl (fun _ _ => (1 / 4 : ℝ≥0))) := by
+  intro ε
+  refine ⟨?_, ?_, ?_⟩
+  · obtain ⟨k₀, s₀, c₀, d₀, k₁, s₁, c₁, d₁, hc₀, hd₀, hc₁, hd₁, htr⟩ :=
+      lweCt_controlWithin_of_moduleLWE (q := fun _ => 2) (m₀ := fun _ => 0) (m₁ := fun _ => 1)
+        (ComputableInPolyTime.const 2) (ComputableInPolyTime.const [0])
+        (ComputableInPolyTime.const [1])
+    have hLWE₁ := moduleLWE_uniformError_controlWithin (m := fun _ => 1) (d := fun _ => 1)
+      (n := fun _ => 1) (q := fun _ => 2) (fun _ => lweSecretLaw (PMF.pure (fun _ => 0))) ε
+    have hLWE₂ := moduleLWE_uniformError_controlWithin (m := fun _ => 1) (d := fun _ => 2)
+      (n := fun _ => 1) (q := fun _ => 2) (fun _ => lweSecretLaw (PMF.pure (fun _ => 1))) ε
+    simp only [← lweErrorLaw_uniform] at hLWE₁ hLWE₂
+    exact ⟨k₀, s₀, c₀, d₀, k₁, s₁, c₁, d₁, hc₀, hd₀, hc₁, hd₁, htr hLWE₁, htr hLWE₂⟩
+  · exact not_lweCt_controlWithin_zeroDim (q := fun _ => 2) (fun _ => PMF.pure Fin.elim0)
+      (κ := 0) le_rfl (fun _ _ => by norm_num)
+  · exact not_lweCt_controlWithin_zeroNoiseBinary (κ := 0) (fun _ _ => by norm_num)
+
+/-- Positive hoisted-overhead witness for `rlweTestPoly_controlWithin_of_moduleLWE`: one
+existentially obtained overhead tuple instantiates across two distinct RLWE secret laws under
+uniform noise with a nontrivial profile-dependent `< 1` bound. -/
+example :
+    let ε : ℕ → ControlTime.ControlProfile → ℝ≥0 :=
+      fun _ B => ((B.tapes + B.states + B.profile 0 + 3 : ℕ) : ℝ≥0)⁻¹
+    ∃ k₀ s₀ c₀ d₀ k₁ s₁ c₁ d₁ : ℕ,
+      1 ≤ c₀ ∧ 1 ≤ d₀ ∧ 1 ≤ c₁ ∧ 1 ≤ d₁ ∧
+      Game.IndistinguishableWithin
+        (fun W κ => distinguishingGame
+          (rlweTestPolyEnsemble (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure 0)
+            (fun _ => PMF.uniformOfFintype _) (fun _ _ => 0) κ) (W κ))
+        (fun W κ => distinguishingGame
+          (rlweTestPolyEnsemble (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure 0)
+            (fun _ => PMF.uniformOfFintype _) (fun _ _ => 1) κ) (W κ))
+        WithinDistinguisherControl
+        (fun κ B =>
+          ε κ (ControlTime.prepareControlProfile k₀ s₀ c₀ d₀ B) +
+          ε κ (ControlTime.prepareControlProfile k₁ s₁ c₁ d₁ B)) ∧
+      Game.IndistinguishableWithin
+        (fun W κ => distinguishingGame
+          (rlweTestPolyEnsemble (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure (fun _ _ => 1))
+            (fun _ => PMF.uniformOfFintype _) (fun _ _ => 0) κ) (W κ))
+        (fun W κ => distinguishingGame
+          (rlweTestPolyEnsemble (fun _ => 2) (fun _ => 2) (fun _ => PMF.pure (fun _ _ => 1))
+            (fun _ => PMF.uniformOfFintype _) (fun _ _ => 1) κ) (W κ))
+        WithinDistinguisherControl
+        (fun κ B =>
+          ε κ (ControlTime.prepareControlProfile k₀ s₀ c₀ d₀ B) +
+          ε κ (ControlTime.prepareControlProfile k₁ s₁ c₁ d₁ B)) := by
+  intro ε
+  obtain ⟨k₀, s₀, c₀, d₀, k₁, s₁, c₁, d₁, hc₀, hd₀, hc₁, hd₁, htr⟩ :=
+    rlweTestPoly_controlWithin_of_moduleLWE (d := fun _ => 2) (q := fun _ => 2)
+      (f₀ := fun _ _ => 0) (f₁ := fun _ _ => 1) (ComputableInPolyTime.const 2)
+      (ComputableInPolyTime.const [0, 0]) (ComputableInPolyTime.const [1, 1])
+  have hLWE₁ := moduleLWE_uniformError_controlWithin (m := fun _ => 1) (d := fun _ => 1)
+    (n := fun _ => 2) (q := fun _ => 2) (fun _ => PMF.pure 0) ε
+  have hLWE₂ := moduleLWE_uniformError_controlWithin (m := fun _ => 1) (d := fun _ => 1)
+    (n := fun _ => 2) (q := fun _ => 2) (fun _ => PMF.pure (fun _ _ => 1)) ε
+  exact ⟨k₀, s₀, c₀, d₀, k₁, s₁, c₁, d₁, hc₀, hd₀, hc₁, hd₁, htr hLWE₁, htr hLWE₂⟩
+
 section BlindRotateVariance
 
 open Cslib.Crypto.RLWE.CKKSAndTFHE
@@ -706,4 +991,775 @@ example
 
 end BlindRotateVariance
 
+section Automorphic
+
+private meta def mkTestKSK (d q ℓ b : ℕ) (S S_in : Negacyclic (ZMod q) d) : KeySwitchKey d q ℓ where
+  entries j :=
+    ⟨1 + negacyclicX, (1 + negacyclicX) * S + (2 ^ (j.val * b) : ZMod q) • S_in⟩
+
+private meta def mkTestABK (m q ℓ_g ℓ_ak n b_g b_ak : ℕ)
+    (S : Negacyclic (ZMod q) (2 ^ m)) (s_in : Fin n → ℤ) : AutBootKey m q ℓ_g ℓ_ak n where
+  bk i := rgswEncrypt b_g S (negacyclicMonomial (s_in i : ZMod (2 * 2 ^ m)).val)
+    (fun _ => 1 + negacyclicX) (fun _ => 1) (fun _ => 0) (fun _ => 0)
+  ak5 := mkTestKSK (2 ^ m) q ℓ_ak b_ak S (galoisAutomorph 5 odd_five S)
+  akNeg := mkTestKSK (2 ^ m) q ℓ_ak b_ak S
+    (galoisAutomorph (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m) S)
+
+private meta def checkAutBlindRotate (m q ℓ n b : ℕ) : Bool :=
+  let S : Negacyclic (ZMod q) (2 ^ m) := 1 + negacyclicX
+  let s_in : Fin n → ℤ := fun i => if i.val % 2 = 0 then 1 else -1
+  let a : Fin n → ZMod (2 * 2 ^ m) := fun i => ((2 * i.val + 1 : ℕ) : ZMod (2 * 2 ^ m))
+  let body : ZMod (2 * 2 ^ m) := 3
+  let tv : Negacyclic (ZMod q) (2 ^ m) := Negacyclic.ofCoeffs fun i => ((i.val + 1 : ℕ) : ZMod q)
+  let abk := mkTestABK m q ℓ ℓ n b b S s_in
+  let ct := autBlindRotate b b abk a body tv
+  let rot := body - ∑ i : Fin n, a i * (s_in i : ZMod (2 * 2 ^ m))
+  let expected := negacyclicMonomial (2 * 2 ^ m - rot.val) * tv
+  decide (ct.phase S = expected)
+
+private meta def checkAutPBS_m3 : ZMod 3 :=
+  let q := 16383
+  let S : Negacyclic (ZMod q) (2 ^ 3) := 1 + negacyclicX
+  let s_in : Fin 3 → ℤ := ![1, -1, 0]
+  let abk := mkTestABK 3 q 14 14 3 1 1 S s_in
+  let ksk : LWEKeySwitchKey (2 ^ 3) 3 q 14 :=
+    ⟨fun j r => ⟨![1, 1, 1], (![1, 1, 1] : Fin 3 → ZMod q) ⬝ᵥ (fun i => (s_in i : ZMod q)) +
+      (2 ^ (r.val * 1) : ZMod q) * S.coeffs j⟩⟩
+  let f : ZMod (2 * 2 ^ 3) → ZMod q := fun k => if k.val < 8 then 5461 else -5461
+  let ct_in : LWECiphertext 3 q :=
+    ⟨![1, 1, 1], (![1, 1, 1] : Fin 3 → ZMod q) ⬝ᵥ (fun i => (s_in i : ZMod q)) +
+      ((4093 : ℤ) : ZMod q)⟩
+  ZMod.modulusSwitch 3 ((autPBS 1 1 1 abk ksk f ct_in).phase (fun i => (s_in i : ZMod q)))
+
+private meta def checkAutBlindRotateEvenSkip : Bool :=
+  let S : Negacyclic (ZMod 17) (2 ^ 2) := 1 + negacyclicX
+  let s_in : Fin 1 → ℤ := ![1]
+  let a : Fin 1 → ZMod (2 * 2 ^ 2) := ![2]
+  let tv : Negacyclic (ZMod 17) (2 ^ 2) := Negacyclic.ofCoeffs fun i => ((i.val + 1 : ℕ) : ZMod 17)
+  let abk := mkTestABK 2 17 2 2 1 3 3 S s_in
+  let ct := autBlindRotate 3 3 abk a 0 tv
+  let expected := negacyclicMonomial (2 * 2 ^ 2 - (0 - a 0 * (s_in 0 : ZMod _)).val) * tv
+  decide (ct.phase S ≠ expected)
+
+/-- info: (true, true, true, 1, true) -/
+#guard_msgs in
+#eval (checkAutBlindRotate 2 17 2 2 3,
+  checkAutBlindRotate 3 17 3 3 2,
+  checkAutBlindRotate 4 17 4 4 2,
+  checkAutPBS_m3,
+  checkAutBlindRotateEvenSkip)
+
+private meta def mkTestWBK (w m q ℓ_g ℓ_ak n b_g b_ak : ℕ)
+    (S : Negacyclic (ZMod q) (2 ^ m)) (s_in : Fin n → ℤ) :
+    WindowedAutBootKey w m q ℓ_g ℓ_ak n where
+  bk i := rgswEncrypt b_g S (negacyclicMonomial (s_in i : ZMod (2 * 2 ^ m)).val)
+    (fun _ => 1 + negacyclicX) (fun _ => 1) (fun _ => 0) (fun _ => 0)
+  ak r := mkTestKSK (2 ^ m) q ℓ_ak b_ak S (galoisAutomorph (5 ^ (r.val + 1)) odd_five.pow S)
+  akNeg := mkTestKSK (2 ^ m) q ℓ_ak b_ak S
+    (galoisAutomorph (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m) S)
+
+private meta def checkWindowedAutMask {n : ℕ} (w m q ℓ b : ℕ) (a : Fin n → ZMod (2 * 2 ^ m)) :
+    Bool :=
+  let S : Negacyclic (ZMod q) (2 ^ m) := 1 + negacyclicX
+  let s_in : Fin n → ℤ := fun i => if i.val % 2 = 0 then 1 else -1
+  let body : ZMod (2 * 2 ^ m) := 4
+  let tv : Negacyclic (ZMod q) (2 ^ m) := Negacyclic.ofCoeffs fun i => ((i.val + 1 : ℕ) : ZMod q)
+  let wbk := mkTestWBK w m q ℓ ℓ n b b S s_in
+  let ct := windowedAutBlindRotate b b wbk a body tv
+  let rot := body - ∑ i : Fin n, a i * (s_in i : ZMod (2 * 2 ^ m))
+  let expected := negacyclicMonomial (2 * 2 ^ m - rot.val) * tv
+  decide (ct.phase S = expected)
+
+private meta def checkWindowedAutPBS_m3 : ZMod 3 :=
+  let q := 16383
+  let S : Negacyclic (ZMod q) (2 ^ 3) := 1 + negacyclicX
+  let s_in : Fin 2 → ℤ := ![1, -1]
+  let wbk := mkTestWBK 2 3 q 14 14 2 1 1 S s_in
+  let ksk : LWEKeySwitchKey (2 ^ 3) 2 q 14 :=
+    ⟨fun j r => ⟨![1, 1], (![1, 1] : Fin 2 → ZMod q) ⬝ᵥ (fun i => (s_in i : ZMod q)) +
+      (2 ^ (r.val * 1) : ZMod q) * S.coeffs j + (1 : ℤ)⟩⟩
+  let f : ZMod (2 * 2 ^ 3) → ZMod q := fun k => if k.val < 8 then 5461 else -5461
+  let ct_in : LWECiphertext 2 q :=
+    ⟨![1, 1], (![1, 1] : Fin 2 → ZMod q) ⬝ᵥ (fun i => (s_in i : ZMod q)) +
+      ((4093 : ℤ) : ZMod q)⟩
+  ZMod.modulusSwitch 3
+    ((windowedAutPBS 1 1 1 wbk ksk f ct_in).phase (fun i => (s_in i : ZMod q)))
+
+private meta def checkWindowedAutBoundary : Bool :=
+  let S : Negacyclic (ZMod 17) (2 ^ 2) := 1 + negacyclicX
+  let s_in : Fin 1 → ℤ := ![1]
+  let tv : Negacyclic (ZMod 17) (2 ^ 2) := Negacyclic.ofCoeffs fun i => ((i.val + 1 : ℕ) : ZMod 17)
+  let wbk2 := mkTestWBK 2 2 17 2 2 1 3 3 S s_in
+  let ctEven := windowedAutBlindRotate 3 3 wbk2 ![2] 0 tv
+  let expEven := negacyclicMonomial (2 * 2 ^ 2 - (0 - (2 : ZMod (2 * 2 ^ 2)) * (1 : ℤ)).val) * tv
+  let wbk0 := mkTestWBK 0 2 17 2 2 1 3 3 S s_in
+  let ct0 := windowedAutBlindRotate 3 3 wbk0 ![5] 0 tv
+  let exp0 := negacyclicMonomial (2 * 2 ^ 2 - (0 - (5 : ZMod (2 * 2 ^ 2)) * (1 : ℤ)).val) * tv
+  decide (ctEven.phase S ≠ expEven ∧ ct0.phase S ≠ exp0)
+
+/-- info: (true, true, true, true, true, true, true, 1, true) -/
+#guard_msgs in
+#eval (checkWindowedAutMask 2 3 17 3 2 (![5, 3] : Fin 2 → ZMod (2 * 2 ^ 3)),
+  checkWindowedAutMask 2 3 17 3 2 (![15, 1] : Fin 2 → ZMod (2 * 2 ^ 3)),
+  checkWindowedAutMask 2 3 17 3 2 (![13] : Fin 1 → ZMod (2 * 2 ^ 3)),
+  checkWindowedAutMask 2 3 17 3 2 (![15] : Fin 1 → ZMod (2 * 2 ^ 3)),
+  checkWindowedAutMask 2 3 17 3 2 (![0] : Fin 1 → ZMod (2 * 2 ^ 3)),
+  checkWindowedAutMask 2 4 17 4 2 (fun i : Fin 4 => ((2 * i.val + 1 : ℕ) : ZMod (2 * 2 ^ 4))),
+  checkWindowedAutMask 3 4 17 4 2 (![1, 31] : Fin 2 → ZMod (2 * 2 ^ 4)),
+  checkWindowedAutPBS_m3,
+  checkWindowedAutBoundary)
+
+end Automorphic
+
 end Concrete
+
+/-! ### Executable materialized `blindRotateAcc`, `blindRotate`, and `pbs` regression checks -/
+
+private meta def runMaterializedBlindRotate16 (n : ℕ) (useWrongKey : Bool) (initNoise : ZMod 16) :
+    ℕ × ℕ :=
+  let S : Negacyclic (ZMod 16) 4 := Negacyclic.ofCoeffs ![1, 3, 15, 2]
+  let s_in : Fin n → Bool := fun i => if useWrongKey then false else decide (i.val = 0)
+  let a₀ : Fin n → Fin 2 → Negacyclic (ZMod 16) 4 :=
+    fun i j => Negacyclic.ofCoeffs fun r => ((i.val + 2 * j.val + 3 * r.val + 1 : ℕ) : ZMod 16)
+  let a₁ : Fin n → Fin 2 → Negacyclic (ZMod 16) 4 :=
+    fun i j => Negacyclic.ofCoeffs fun r => ((3 * i.val + j.val + 5 * r.val + 2 : ℕ) : ZMod 16)
+  let bk : Fin n → RGSWCiphertext 4 16 2 := fun i =>
+    rgswEncrypt 2 S (if s_in i then 1 else 0) (a₀ i) (a₁ i) 0 0
+  let a_br : Fin n → ZMod 8 := fun i => if i.val = 0 then 4 else 0
+  let tv : Negacyclic (ZMod 16) 4 :=
+    Negacyclic.ofCoeffs fun j => if j.val < 4 then (4 : ZMod 16) else (12 : ZMod 16)
+  let a_init : Negacyclic (ZMod 16) 4 := Negacyclic.ofCoeffs ![5, 2, 11, 7]
+  let acc₀ : Ciphertext 4 16 :=
+    ⟨a_init, a_init * S + (tv + initNoise • (1 : Negacyclic (ZMod 16) 4))⟩
+  let ctAcc := blindRotateAcc 2 bk a_br 0 acc₀
+  let ctTriv := blindRotate 2 bk a_br 0 tv
+  ((ZMod.modulusSwitch 4 ((ctAcc.phase S).coeffs 0)).val,
+    (ZMod.modulusSwitch 4 ((ctTriv.phase S).coeffs 0)).val)
+
+private meta def runMaterializedPBS2048 (n : ℕ) (eIn : ℤ) : ℕ :=
+  let S : Negacyclic (ZMod 2048) 4 := Negacyclic.ofCoeffs ![1, 0, -1, 1]
+  let s_in : Fin n → Bool := fun i => decide (i.val % 3 = 0)
+  let e₀ : Fin n → Fin 11 → Negacyclic ℤ 4 := fun _ _ => Negacyclic.ofCoeffs ![1, 0, -1, 0]
+  let e₁ : Fin n → Fin 11 → Negacyclic ℤ 4 := fun _ _ => Negacyclic.ofCoeffs ![0, 1, 0, -1]
+  let a₀ : Fin n → Fin 11 → Negacyclic (ZMod 2048) 4 := fun i j =>
+    Negacyclic.ofCoeffs fun r => ((17 * i.val + 5 * j.val + r.val + 3 : ℕ) : ZMod 2048)
+  let a₁ : Fin n → Fin 11 → Negacyclic (ZMod 2048) 4 := fun i j =>
+    Negacyclic.ofCoeffs fun r => ((9 * i.val + 13 * j.val + 7 * r.val + 1 : ℕ) : ZMod 2048)
+  let bk : Fin n → RGSWCiphertext 4 2048 11 := fun i =>
+    rgswEncrypt 1 S (if s_in i then 1 else 0) (a₀ i) (a₁ i) (e₀ i) (e₁ i)
+  let ksk : LWEKeySwitchKey 4 n 2048 11 := ⟨fun j r =>
+    let mask : Fin n → ZMod 2048 :=
+      fun i => ((11 * j.val + 3 * r.val + 5 * i.val + 7 : ℕ) : ZMod 2048)
+    ⟨mask, mask ⬝ᵥ binarySecret 2048 s_in +
+      (2 ^ (r.val * 1) : ZMod 2048) * S.coeffs j + (1 : ZMod 2048)⟩⟩
+  let a_in : Fin n → ZMod 2048 := fun i => ((257 * i.val + 19 : ℕ) : ZMod 2048)
+  let ct_in : LWECiphertext n 2048 :=
+    ⟨a_in, a_in ⬝ᵥ binarySecret 2048 s_in + (((6 : ℤ) * (2048 / 8 : ℕ) + eIn : ℤ) : ZMod 2048)⟩
+  let lut : ZMod (2 * 4) → ZMod 2048 :=
+    fun k => if k.val < 4 then (512 : ZMod 2048) else (-512 : ZMod 2048)
+  let ct_out := pbs 1 1 bk ksk lut ct_in
+  (ZMod.modulusSwitch 4 (ct_out.phase (binarySecret 2048 s_in))).val
+
+/-- info: ((3, 3), (3, 3), (3, 3), (1, 1), (0, 3), 3, 1) -/
+#guard_msgs in
+#eval (runMaterializedBlindRotate16 4 false (-1),
+  runMaterializedBlindRotate16 8 false (-1),
+  runMaterializedBlindRotate16 16 false (-1),
+  runMaterializedBlindRotate16 16 true 0,
+  runMaterializedBlindRotate16 16 false (-2),
+  runMaterializedPBS2048 8 10,
+  runMaterializedPBS2048 8 1024)
+
+section SignedPBS
+
+private meta def runMaterializedSignedBR (n ℓ shift : ℕ) (useWrongKey : Bool) : ℕ :=
+  let q := 16384
+  let S : Negacyclic ℤ 4 := Negacyclic.ofCoeffs ![1, -1, 0, 1]
+  let s_in : Fin n → Bool := fun i => if useWrongKey then false else decide (i.val = 0)
+  let e : Negacyclic ℤ 4 := Negacyclic.ofCoeffs ![1, -1, 1, 0]
+  let a₀ : Fin n → Fin ℓ → Negacyclic (ZMod q) 4 := fun i j =>
+    Negacyclic.ofCoeffs fun r => ((3 * i.val + 5 * j.val + 7 * r.val + 3 : ℕ) : ZMod q)
+  let a₁ : Fin n → Fin ℓ → Negacyclic (ZMod q) 4 := fun i j =>
+    Negacyclic.ofCoeffs fun r => ((5 * i.val + 3 * j.val + 11 * r.val + 2 : ℕ) : ZMod q)
+  let bk : Fin n → RGSWCiphertext 4 q ℓ := fun i =>
+    rgswEncrypt 4 (castPoly S) ((2 ^ shift : ZMod q) • (if s_in i then 1 else 0))
+      (a₀ i) (a₁ i) (fun _ => e) (fun _ => e)
+  let f : ZMod 8 → ZMod q := fun x =>
+    if x.val < 4 then -((2 * (q / 3) : ℕ) : ZMod q) else ((2 * (q / 3) : ℕ) : ZMod q)
+  let a_br : Fin n → ZMod 8 := fun i => if i.val = 0 then 4 else 0
+  let ct := approxSignedBlindRotate 4 shift bk a_br 3 (testPoly f)
+  (ZMod.modulusSwitch 3 ((ct.phase (castPoly S)).coeffs 0)).val
+
+private meta def runMaterializedSignedPBS (n ℓ shift : ℕ) : ℕ :=
+  let q := 16384
+  let S : Negacyclic ℤ 4 := Negacyclic.ofCoeffs ![1, -1, 0, 1]
+  let s_in : Fin n → Bool := fun i => decide (i.val = 0)
+  let e : Negacyclic ℤ 4 := Negacyclic.ofCoeffs ![1, -1, 1, 0]
+  let a₀ : Fin n → Fin ℓ → Negacyclic (ZMod q) 4 := fun i j =>
+    Negacyclic.ofCoeffs fun r => ((3 * i.val + 5 * j.val + 7 * r.val + 3 : ℕ) : ZMod q)
+  let a₁ : Fin n → Fin ℓ → Negacyclic (ZMod q) 4 := fun i j =>
+    Negacyclic.ofCoeffs fun r => ((5 * i.val + 3 * j.val + 11 * r.val + 2 : ℕ) : ZMod q)
+  let bk : Fin n → RGSWCiphertext 4 q ℓ := fun i =>
+    rgswEncrypt 4 (castPoly S) ((2 ^ shift : ZMod q) • (if s_in i then 1 else 0))
+      (a₀ i) (a₁ i) (fun _ => e) (fun _ => e)
+  let ksk : LWEKeySwitchKey 4 n q 4 := ⟨fun j r =>
+    let mask : Fin n → ZMod q :=
+      fun i => ((7 * j.val + 3 * r.val + 5 * i.val + 7 : ℕ) : ZMod q)
+    ⟨mask, mask ⬝ᵥ binarySecret q s_in +
+      ((2 ^ (r.val * 4) : ZMod q) * (castPoly (q := q) S).coeffs j + 1)⟩⟩
+  let f : ZMod 8 → ZMod q := fun x =>
+    if x.val < 4 then -((2 * (q / 3) : ℕ) : ZMod q) else ((2 * (q / 3) : ℕ) : ZMod q)
+  let a_in : Fin n → ZMod q := fun i => if i.val = 0 then (2048 : ZMod q) else 0
+  let ct_in : LWECiphertext n q := ⟨a_in, ((-2047 : ℤ) : ZMod q)⟩
+  let ct_out := approxSignedPBS 4 shift 4 bk ksk f ct_in
+  (ZMod.modulusSwitch 3 (ct_out.phase (binarySecret q s_in))).val
+
+/-- info: (2, 2, 2, 1, 2, 2, 2) -/
+#guard_msgs in
+#eval (runMaterializedSignedBR 4 3 2 false,
+  runMaterializedSignedBR 8 3 2 false,
+  runMaterializedSignedBR 16 3 2 false,
+  runMaterializedSignedBR 16 3 2 true,
+  runMaterializedSignedPBS 8 3 2,
+  runMaterializedSignedPBS 16 3 2,
+  runMaterializedSignedPBS 8 4 0)
+
+end SignedPBS
+
+section RadixWitnesses
+
+private abbrev witDivQ : ℕ := 268435455
+
+private abbrev witDivBfd : ℕ := fullDomainPBSNoiseBound 1 12 1 28 1 1 1 28 1 1 28 1 1 28
+
+private def witDivS : Negacyclic ℤ 12 :=
+  Negacyclic.ofCoeffs fun i => if i.val ≤ 2 then 1 else 0
+
+private def witDivCBK : CircuitBootKey 1 12 witDivQ 28 28 :=
+  let S : Negacyclic (ZMod witDivQ) 12 := castPoly witDivS
+  let mk (out : Negacyclic (ZMod witDivQ) 12) : PrivFuncKSKey 12 12 witDivQ 28 :=
+    ⟨fun i => kskEncrypt 1 S (S.coeffs i • out) (fun _ => 2) (fun _ => 1),
+      kskEncrypt 1 S out (fun _ => 3) (fun _ => 1)⟩
+  ⟨fun i => rgswEncrypt 1 S (if (![true] : Fin 1 → Bool) i then 1 else 0) 1 3
+      (fun _ => 1) (fun _ => 1), mk (-S), mk 1⟩
+
+private def witDivKSK : LWEKeySwitchKey 12 1 witDivQ 28 :=
+  ⟨fun j r => ⟨![2], ![2] ⬝ᵥ binarySecret witDivQ ![true] +
+    (2 ^ (r.val * 1) : ZMod witDivQ) * (castPoly witDivS).coeffs j + 1⟩⟩
+
+private theorem witDiv_keys :
+    ValidFDPBSKeys (n := 1) (d := 12) (q := witDivQ) (ℓ_br := 28) (ℓ_ks := 28) (ℓ_pf := 28)
+      1 1 1 1 28 1 1 1 1 ![true] witDivCBK witDivKSK where
+  hq_odd := ⟨134217727, by decide⟩
+  hq_br := by decide
+  hq_ks := by decide
+  hq_pf := by decide
+  hq_out := by decide
+  hmargin := by decide
+  valid :=
+    ⟨witDivS, fun _ _ => 1, fun _ _ => 1, fun _ _ => 1, fun _ _ => 1, fun _ => 1, fun _ => 1,
+      fun _ _ => 1, fun r => by
+        simp only [witDivS, Negacyclic.coeffs_ofCoeffs]
+        split_ifs <;> decide,
+      ⟨fun _ => isRGSW_rgswEncrypt _ _ _ _ _ _ _,
+        ⟨fun _ => isKSK_kskEncrypt _ _ _ _ _, isKSK_kskEncrypt _ _ _ _ _⟩,
+        ⟨fun _ => isKSK_kskEncrypt _ _ _ _ _, isKSK_kskEncrypt _ _ _ _ _⟩⟩,
+      fun _ _ r => by simpa using Negacyclic.abs_one_coeffs_le (d := 12) r,
+      fun _ _ r => by simpa using Negacyclic.abs_one_coeffs_le (d := 12) r,
+      fun _ _ r => by simpa using Negacyclic.abs_one_coeffs_le (d := 12) r,
+      fun _ r => by simpa using Negacyclic.abs_one_coeffs_le (d := 12) r,
+      fun _ _ r => by simpa using Negacyclic.abs_one_coeffs_le (d := 12) r,
+      fun _ r => by simpa using Negacyclic.abs_one_coeffs_le (d := 12) r,
+      fun _ _ => by
+        simp only [witDivKSK, LWECiphertext.phase]
+        ring,
+      fun _ _ => by simp⟩
+
+private def witDivCt (a : Fin 1 → ZMod witDivQ) (e : ℤ) (v : ℕ) : LWECiphertext 1 witDivQ :=
+  ⟨a, a ⬝ᵥ binarySecret witDivQ ![true] + (((v * (witDivQ / 8) : ℕ) : ℤ) + e : ZMod witDivQ)⟩
+
+private theorem witDiv_enc (a : Fin 1 → ZMod witDivQ) (e : ℤ) (he : |e| ≤ 2)
+    (v : ℕ) (hv : v < 4) : EncryptsLimb 8 ![true] witDivBfd (witDivCt a e v) v :=
+  ⟨by omega, e, by
+    simp only [witDivCt, LWECiphertext.phase]
+    ring,
+    he.trans (by decide : (2 : ℤ) ≤ witDivBfd)⟩
+
+private theorem witDiv_ofDigits_two (x y : ℕ) :
+    Nat.ofDigits (2 ^ 2) (List.ofFn ![x, y]) = x + y * 4 := by
+  simp [Nat.ofDigits, mul_comm]
+
+-- W1a: `k = 2, w = 2` (`B = 4, 4 ∣ 12, Odd q = 2 ^ 28 - 1`), distinct nonzero masks `![1], ![2]`
+-- and non-cancelling errors `1, 2`: exact `13 / 3 = 4 rem 1` and `5 / 7 = 0 rem 5`.
+example :
+    let mkA (v : Fin 2 → ℕ) : Fin 2 → LWECiphertext 1 witDivQ := fun i => witDivCt ![1] 1 (v i)
+    let mkB (v : Fin 2 → ℕ) : Fin 2 → LWECiphertext 1 witDivQ := fun i => witDivCt ![2] 2 (v i)
+    let d1 := tfheRadixDivMod 2 1 1 1 1 28 witDivCBK witDivKSK (mkA ![1, 3]) (mkB ![3, 0])
+    let d2 := tfheRadixDivMod 2 1 1 1 1 28 witDivCBK witDivKSK (mkA ![1, 1]) (mkB ![3, 1])
+    (∃ q₁ r₁ : Fin 2 → ℕ, (∀ i, q₁ i < 4) ∧ (∀ i, r₁ i < 4) ∧
+      (∀ i, ZMod.modulusSwitch 8 ((d1.1.get i).phase (binarySecret witDivQ ![true])) =
+        (q₁ i : ZMod 8)) ∧
+      (∀ i, ZMod.modulusSwitch 8 ((d1.2.get i).phase (binarySecret witDivQ ![true])) =
+        (r₁ i : ZMod 8)) ∧
+      Nat.ofDigits 4 (List.ofFn q₁) = 4 ∧ Nat.ofDigits 4 (List.ofFn r₁) = 1 ∧
+      q₁ = ![0, 1] ∧ r₁ = ![1, 0]) ∧
+    (∃ q₂ r₂ : Fin 2 → ℕ, (∀ i, q₂ i < 4) ∧ (∀ i, r₂ i < 4) ∧
+      (∀ i, ZMod.modulusSwitch 8 ((d2.1.get i).phase (binarySecret witDivQ ![true])) =
+        (q₂ i : ZMod 8)) ∧
+      (∀ i, ZMod.modulusSwitch 8 ((d2.2.get i).phase (binarySecret witDivQ ![true])) =
+        (r₂ i : ZMod 8)) ∧
+      Nat.ofDigits 4 (List.ofFn q₂) = 0 ∧ Nat.ofDigits 4 (List.ofFn r₂) = 5) := by
+  obtain ⟨q₁, r₁, hq₁, hr₁, hqd₁, hrd₁, hd₁, -⟩ :=
+    tfheRadixDivMod_decode_correct (k := 2) 2 witDivBfd 1 1 1 1 28 1 1 1 1
+      (fun _ _ => by decide) ![true] witDivCBK witDivKSK (fun _ _ => witDiv_keys)
+      (fun _ _ => by decide) _ _ ![1, 3] ![3, 0] (by decide) (by decide)
+      (fun _ _ i => witDiv_enc ![1] 1 (by decide) _ (by fin_cases i <;> decide))
+      (fun _ _ i => witDiv_enc ![2] 2 (by decide) _ (by fin_cases i <;> decide))
+  obtain ⟨q₂, r₂, hq₂, hr₂, hqd₂, hrd₂, hd₂, -⟩ :=
+    tfheRadixDivMod_decode_correct (k := 2) 2 witDivBfd 1 1 1 1 28 1 1 1 1
+      (fun _ _ => by decide) ![true] witDivCBK witDivKSK (fun _ _ => witDiv_keys)
+      (fun _ _ => by decide) _ _ ![1, 1] ![3, 1] (by decide) (by decide)
+      (fun _ _ i => witDiv_enc ![1] 1 (by decide) _ (by fin_cases i <;> decide))
+      (fun _ _ i => witDiv_enc ![2] 2 (by decide) _ (by fin_cases i <;> decide))
+  rw [witDiv_ofDigits_two, witDiv_ofDigits_two] at hd₁ hd₂
+  obtain ⟨hq1_eq, hr1_eq⟩ := hd₁ (by decide)
+  obtain ⟨hq2_eq, hr2_eq⟩ := hd₂ (by decide)
+  exact ⟨⟨q₁, r₁, hq₁, hr₁, hqd₁, hrd₁, hq1_eq, hr1_eq,
+      Nat.ofDigits_ofFn_inj hq₁ (by decide) (hq1_eq.trans (by decide)),
+      Nat.ofDigits_ofFn_inj hr₁ (by decide) (hr1_eq.trans (by decide))⟩,
+    ⟨q₂, r₂, hq₂, hr₂, hqd₂, hrd₂, hq2_eq, hr2_eq⟩⟩
+
+-- W1b: Exact divisibility `12 / 4 = 3 rem 0` and totalized division by zero `13 / 0 = 15 rem 13`.
+example :
+    let mkA (v : Fin 2 → ℕ) : Fin 2 → LWECiphertext 1 witDivQ := fun i => witDivCt ![1] 1 (v i)
+    let mkB (v : Fin 2 → ℕ) : Fin 2 → LWECiphertext 1 witDivQ := fun i => witDivCt ![2] 2 (v i)
+    let d1 := tfheRadixDivMod 2 1 1 1 1 28 witDivCBK witDivKSK (mkA ![0, 3]) (mkB ![0, 1])
+    let d2 := tfheRadixDivMod 2 1 1 1 1 28 witDivCBK witDivKSK (mkA ![1, 3]) (mkB ![0, 0])
+    (∃ q₁ r₁ : Fin 2 → ℕ, (∀ i, q₁ i < 4) ∧ (∀ i, r₁ i < 4) ∧
+      (∀ i, ZMod.modulusSwitch 8 ((d1.1.get i).phase (binarySecret witDivQ ![true])) =
+        (q₁ i : ZMod 8)) ∧
+      (∀ i, ZMod.modulusSwitch 8 ((d1.2.get i).phase (binarySecret witDivQ ![true])) =
+        (r₁ i : ZMod 8)) ∧
+      Nat.ofDigits 4 (List.ofFn q₁) = 3 ∧ Nat.ofDigits 4 (List.ofFn r₁) = 0) ∧
+    (∃ q₂ r₂ : Fin 2 → ℕ, (∀ i, q₂ i < 4) ∧ (∀ i, r₂ i < 4) ∧
+      (∀ i, ZMod.modulusSwitch 8 ((d2.1.get i).phase (binarySecret witDivQ ![true])) =
+        (q₂ i : ZMod 8)) ∧
+      (∀ i, ZMod.modulusSwitch 8 ((d2.2.get i).phase (binarySecret witDivQ ![true])) =
+        (r₂ i : ZMod 8)) ∧
+      Nat.ofDigits 4 (List.ofFn q₂) = 15 ∧ Nat.ofDigits 4 (List.ofFn r₂) = 13) := by
+  obtain ⟨q₁, r₁, hq₁, hr₁, hqd₁, hrd₁, hd₁, -⟩ :=
+    tfheRadixDivMod_decode_correct (k := 2) 2 witDivBfd 1 1 1 1 28 1 1 1 1
+      (fun _ _ => by decide) ![true] witDivCBK witDivKSK (fun _ _ => witDiv_keys)
+      (fun _ _ => by decide) _ _ ![0, 3] ![0, 1] (by decide) (by decide)
+      (fun _ _ i => witDiv_enc ![1] 1 (by decide) _ (by fin_cases i <;> decide))
+      (fun _ _ i => witDiv_enc ![2] 2 (by decide) _ (by fin_cases i <;> decide))
+  obtain ⟨q₂, r₂, hq₂, hr₂, hqd₂, hrd₂, -, hz₂⟩ :=
+    tfheRadixDivMod_decode_correct (k := 2) 2 witDivBfd 1 1 1 1 28 1 1 1 1
+      (fun _ _ => by decide) ![true] witDivCBK witDivKSK (fun _ _ => witDiv_keys)
+      (fun _ _ => by decide) _ _ ![1, 3] ![0, 0] (by decide) (by decide)
+      (fun _ _ i => witDiv_enc ![1] 1 (by decide) _ (by fin_cases i <;> decide))
+      (fun _ _ i => witDiv_enc ![2] 2 (by decide) _ (by fin_cases i <;> decide))
+  rw [witDiv_ofDigits_two, witDiv_ofDigits_two] at hd₁ hz₂
+  obtain ⟨hq1_eq, hr1_eq⟩ := hd₁ (by decide)
+  obtain ⟨hq2_eq, hr2_eq⟩ := hz₂ (by decide)
+  exact ⟨⟨q₁, r₁, hq₁, hr₁, hqd₁, hrd₁, hq1_eq, hr1_eq⟩,
+    ⟨q₂, r₂, hq₂, hr₂, hqd₂, hrd₂, hq2_eq, hr2_eq⟩⟩
+
+end RadixWitnesses
+
+section RadixNoiseWitnesses
+
+open ProbabilityTheory Cslib.Crypto Cslib.Crypto.RLWE.CKKSAndTFHE Cslib.Probability
+open scoped NNReal
+
+private theorem abs_rademacherVal_le (b : Bool) : |rademacherVal b| ≤ (5 : ℤ) := by
+  cases b <;> decide
+
+private noncomputable def witRadixSInLaw : PMF (Fin 2 → Bool) :=
+  (PMF.uniformOfFintype Bool).map fun b => if b then ![true, false] else ![false, true]
+
+private noncomputable def witRadixSRLWELaw : PMF (Negacyclic ℤ 8) :=
+  (PMF.pi fun _ : Fin 8 => PMF.uniformOfFintype Bool).map fun ω =>
+    Negacyclic.ofCoeffs fun r => rademacherVal (ω r)
+
+private noncomputable def witRadixVecErrLaw : PMF (Fin 2 → ℤ) :=
+  (PMF.pi fun _ : Fin 2 => PMF.uniformOfFintype Bool).map fun ω i => rademacherVal (ω i)
+
+private noncomputable def witRadixCinErrLaw : PMF ℤ :=
+  (PMF.uniformOfFintype Bool).map rademacherVal
+
+private noncomputable def witRadixBKLaw :=
+  bkErrLawOfCoeff (n := 2) (d := 8) (ℓ := 31) rademacherVal (fun _ _ => PMF.uniformOfFintype Bool)
+
+private noncomputable def witRadixPFKSLaw :=
+  pfksErrLawOfCoeff (n := 8) (d := 8) (ℓ := 31) rademacherVal (fun _ => PMF.uniformOfFintype Bool)
+
+private noncomputable def witRadixKSKLaw : PMF (Fin 8 → Fin 31 → ℤ) :=
+  (PMF.pi fun _ : Fin 8 × Fin 31 => PMF.uniformOfFintype Bool).map fun ω j r =>
+    rademacherVal (ω (j, r))
+
+private theorem witRadix_supps :
+    (∀ s ∈ witRadixSInLaw.support, BitString.weight s ≤ 1) ∧
+    (∀ S ∈ witRadixSRLWELaw.support, ∀ r, |S.coeffs r| ≤ (1 : ℤ)) ∧
+    (∀ e ∈ witRadixVecErrLaw.support, ∀ i, |e i| ≤ (5 : ℤ)) ∧
+    (∀ e ∈ witRadixCinErrLaw.support, |e| ≤ (5 : ℤ)) ∧
+    (∀ err ∈ witRadixBKLaw.support,
+      ∀ i j r, |(err.1 i j).coeffs r| ≤ (5 : ℤ) ∧ |(err.2 i j).coeffs r| ≤ (5 : ℤ)) ∧
+    (∀ err ∈ witRadixPFKSLaw.support,
+      (∀ i j r, |(err.1 i j).coeffs r| ≤ (5 : ℤ)) ∧ ∀ j r, |(err.2 j).coeffs r| ≤ (5 : ℤ)) ∧
+    (∀ err ∈ witRadixKSKLaw.support, ∀ j r, |err j r| ≤ (5 : ℤ)) :=
+  ⟨fun _ h => by
+      obtain ⟨b, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp h
+      cases b <;> decide,
+   fun _ h r => by
+      obtain ⟨ω, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp h
+      change |rademacherVal (ω r)| ≤ (1 : ℤ)
+      cases ω r <;> decide,
+   fun _ h i => by
+      obtain ⟨ω, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp h
+      exact abs_rademacherVal_le (ω i),
+   fun _ h => by
+      obtain ⟨b, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp h
+      exact abs_rademacherVal_le b,
+   fun _ h _ _ _ => by
+      obtain ⟨ω, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp h
+      exact ⟨abs_rademacherVal_le _, abs_rademacherVal_le _⟩,
+   fun _ h => by
+      obtain ⟨ω, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp h
+      exact ⟨fun _ _ _ => abs_rademacherVal_le _, fun _ _ => abs_rademacherVal_le _⟩,
+   fun _ h _ _ => by
+      obtain ⟨ω, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp h
+      exact abs_rademacherVal_le _⟩
+
+private theorem witRadix_subgaussian_lt_one :
+    let t := Real.exp (-((5 + 1 : ℕ) : ℝ) ^ 2 / (2 * (1 : ℝ) ^ 2))
+    2 * Real.toNNReal ((2 : ℝ) * (2 * t)) +
+      Real.toNNReal ((2 * 2 * 31 * 8 : ℝ) * (2 * t)) +
+      Real.toNNReal (((8 + 1) * 31 * 8 : ℝ) * (2 * t)) +
+      Real.toNNReal (((8 + 1) * 31 * 8 : ℝ) * (2 * t)) +
+      Real.toNNReal ((8 * 31 : ℝ) * (2 * t)) < 1 := by
+  intro t
+  have hexp : t ≤ (1 / 2 : ℝ) ^ 18 := Real.exp_le_half_pow 18 (by norm_num)
+  rw [← NNReal.coe_lt_coe]
+  have ht : (0 : ℝ) ≤ t := (Real.exp_pos _).le
+  simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_one]
+  rw [Real.coe_toNNReal _ (by positivity : (0 : ℝ) ≤ (2 : ℝ) * (2 * t)),
+    Real.coe_toNNReal _ (by positivity : (0 : ℝ) ≤ (2 * 2 * 31 * 8 : ℝ) * (2 * t)),
+    Real.coe_toNNReal _ (by positivity : (0 : ℝ) ≤ ((8 + 1) * 31 * 8 : ℝ) * (2 * t)),
+    Real.coe_toNNReal _ (by positivity : (0 : ℝ) ≤ (8 * 31 : ℝ) * (2 * t))]
+  linarith [show (5708 : ℝ) * (2 * (1 / 2 : ℝ) ^ 18) < 1 by norm_num]
+
+private theorem witRadix_hsub :
+    HasSubgaussianMGF (fun x => (rademacherVal x : ℝ)) ((1 : ℝ≥0) ^ 2)
+      (PMF.uniformOfFintype Bool).toMeasure :=
+  Probability.PMF.hasSubgaussianMGF_fairBoolCoin
+
+private theorem witRadix_odd : Odd 2147483647 := ⟨1073741823, by decide⟩
+
+-- W1 (Add): `k = 2, B = 2, d = 8, n = 2, q = 2 ^ 31 - 1`, `a = 3, b = 3`, `< 1` & `= 1`.
+example :
+    let q := 2147483647
+    (tfheRadixAddDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        witRadixVecErrLaw witRadixVecErrLaw witRadixCinErrLaw witRadixBKLaw witRadixPFKSLaw
+        witRadixPFKSLaw witRadixKSKLaw ![1, 1] ![1, 1] 0).succProbability < 1 ∧
+    (tfheRadixAddDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        witRadixVecErrLaw witRadixVecErrLaw (witRadixCinErrLaw.map (· + ((q / 4 : ℕ) : ℤ)))
+        witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw witRadixKSKLaw
+        ![1, 1] ![1, 1] 0).succProbability = 1 := by
+  obtain ⟨hs, hS, hV, hC, hBK, hPF, hKS⟩ := witRadix_supps
+  have hlt := succProbability_tfheRadixAddDecodeErrorGame_le_of_subgaussian
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    2 5 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw rademacherVal
+    (fun _ => PMF.uniformOfFintype Bool) (fun _ => PMF.uniformOfFintype Bool) 1 witRadixCinErrLaw
+    rademacherVal (fun _ _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ _ => witRadix_hsub)
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub)
+    ![1, 1] ![1, 1] 0 (by decide) (by decide) (fun _ => by decide)
+    (fun _ => by decide) (fun _ => witRadix_odd) (fun _ => by decide) (fun _ => by decide)
+    (fun _ => by decide) (fun _ => by decide) (fun _ => by decide) (fun _ => by decide)
+    (fun h => absurd h (by decide)) 0 0 0
+    (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hs)
+    (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hS)
+    (ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hC)
+  have heq := succProbability_tfheRadixAddDecodeErrorGame_shift_eq_one
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    2 5 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw
+    witRadixVecErrLaw witRadixVecErrLaw witRadixCinErrLaw witRadixBKLaw witRadixPFKSLaw
+    witRadixPFKSLaw witRadixKSKLaw ![1, 1] ![1, 1] (by decide) (by decide)
+    (fun _ => by decide) (fun _ => witRadix_odd) (fun _ => by decide) (fun _ => by decide)
+    (fun _ => by decide) (fun _ => by decide) (fun _ => by decide) (fun _ => by decide)
+    (fun h => absurd h (by decide)) (fun _ => hs) (fun _ => hS) (fun _ => hV) (fun _ => hV)
+    hC (fun _ => hBK) (fun _ => hPF) (fun _ => hPF) (fun _ => hKS)
+  simp only [OfNat.ofNat_ne_zero, ↓reduceIte, zero_add] at hlt
+  exact ⟨hlt.trans_lt witRadix_subgaussian_lt_one, heq⟩
+
+-- W1 (Sub): `k = 2, B = 2, d = 8, n = 2, q = 2 ^ 31 - 1`, `a = 2, b = 1`, `< 1` & `= 1`.
+example :
+    let q := 2147483647
+    (tfheRadixSubDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw
+        witRadixKSKLaw ![0, 1] ![1, 0]).succProbability < 1 ∧
+    (tfheRadixSubDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        (witRadixVecErrLaw.map fun e => Function.update e 0 (e 0 + ((q / 4 : ℕ) : ℤ)))
+        witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw witRadixKSKLaw
+        ![0, 1] ![1, 0]).succProbability = 1 := by
+  obtain ⟨hs, hS, hV, -, hBK, hPF, hKS⟩ := witRadix_supps
+  have hlt := succProbability_tfheRadixSubDecodeErrorGame_le_of_subgaussian
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    2 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw rademacherVal
+    (fun _ => PMF.uniformOfFintype Bool) (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ _ => witRadix_hsub)
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub)
+    ![0, 1] ![1, 0] (fun h => absurd h (by decide)) (by decide) (by decide)
+    (fun _ => by decide) (fun _ => witRadix_odd) (fun _ => by decide) (fun _ => by decide)
+    (fun _ => by decide) (fun _ => by decide) (fun _ => by decide) (fun _ => by decide)
+    (fun h => absurd h (by decide)) 0 0
+    (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hs)
+    (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hS)
+  have heq := succProbability_tfheRadixSubDecodeErrorGame_shift_eq_one
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    (by decide) 2 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw
+    witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw
+    witRadixKSKLaw ![0, 1] ![1, 0] (by decide) (by decide) (by decide) (by decide)
+    witRadix_odd (by decide) (by decide) (by decide) (by decide) (by decide)
+    hs hS hV hV hBK hPF hPF hKS
+  simp only [OfNat.ofNat_ne_zero, ↓reduceIte, zero_add] at hlt
+  exact ⟨hlt.trans_lt witRadix_subgaussian_lt_one, heq⟩
+
+-- W1 (Lt): `k = 2, B = 2, d = 8, n = 2, q = 2 ^ 31 - 1`, `a = 2, b = 3`, `< 1` & `= 1`.
+example :
+    let q := 2147483647
+    (tfheRadixLtDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw
+        witRadixKSKLaw ![0, 1] ![1, 1]).succProbability < 1 ∧
+    (tfheRadixLtDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        (witRadixVecErrLaw.map fun e => Function.update e 0 (e 0 + ((q / 4 : ℕ) : ℤ)))
+        witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw witRadixKSKLaw
+        ![0, 1] ![1, 1]).succProbability = 1 := by
+  obtain ⟨hs, hS, hV, -, hBK, hPF, hKS⟩ := witRadix_supps
+  have hlt := succProbability_tfheRadixLtDecodeErrorGame_le_of_subgaussian
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    2 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw rademacherVal
+    (fun _ => PMF.uniformOfFintype Bool) (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ _ => witRadix_hsub)
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub)
+    ![0, 1] ![1, 1] (by decide) (by decide)
+    (fun _ => by decide) (fun _ => witRadix_odd) (fun _ => by decide) (fun _ => by decide)
+    (fun _ => by decide) (fun _ => by decide) (fun _ => by decide) (fun _ => by decide)
+    0 0 (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hs)
+    (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hS)
+  have heq := succProbability_tfheRadixLtDecodeErrorGame_shift_eq_one
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    (by decide) 2 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw
+    witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw
+    witRadixKSKLaw ![0, 1] ![1, 1] (by decide) (by decide) (by decide)
+    (by simp [Nat.ofDigits]) (by decide) witRadix_odd (by decide) (by decide)
+    (by decide) (by decide) (by decide) hs hS hV hV hBK hPF hPF hKS
+  simp only [OfNat.ofNat_ne_zero, ↓reduceIte, zero_add] at hlt
+  exact ⟨hlt.trans_lt witRadix_subgaussian_lt_one, heq⟩
+
+-- W1a (Mul): `k = 2, B = 2, d = 8, n = 2, q = 2 ^ 31 - 1`, `a = 2, b = 3`, `< 1` & `= 1`.
+example :
+    let q := 2147483647
+    (tfheRadixMulDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw
+        witRadixKSKLaw ![0, 1] ![1, 1]).succProbability < 1 ∧
+    (tfheRadixMulDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        (witRadixVecErrLaw.map fun e => Function.update e 0 (e 0 + ((q / 4 : ℕ) : ℤ)))
+        witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw witRadixKSKLaw
+        ![0, 1] ![1, 1]).succProbability = 1 := by
+  obtain ⟨hs, hS, hV, -, hBK, hPF, hKS⟩ := witRadix_supps
+  have hlt := succProbability_tfheRadixMulDecodeErrorGame_le_of_subgaussian
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    2 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw rademacherVal
+    (fun _ => PMF.uniformOfFintype Bool) (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ _ => witRadix_hsub)
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub)
+    ![0, 1] ![1, 1] (by decide) (by decide) (fun _ => by decide) (fun _ => witRadix_odd)
+    (fun _ => by decide) (fun _ => by decide) (fun _ => by decide) (fun _ => by decide)
+    (fun _ h => absurd h (by decide)) (fun _ => by decide) 0 0
+    (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hs)
+    (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hS)
+  have heq := succProbability_tfheRadixMulDecodeErrorGame_shift_eq_one
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    (by decide) 2 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw
+    witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw witRadixKSKLaw
+    ![0, 1] ![1, 1] (by decide) (by decide) (by decide) ⟨0, by decide⟩ (by decide) witRadix_odd
+    (by decide) (by decide) (by decide) (by decide) (by decide) hs hS hV hV hBK hPF hPF hKS
+  simp only [OfNat.ofNat_ne_zero, ↓reduceIte, zero_add] at hlt
+  exact ⟨hlt.trans_lt witRadix_subgaussian_lt_one, heq⟩
+
+-- W1b (Max): `k = 2, B = 2, d = 8, n = 2, q = 2 ^ 31 - 1`, `a = 2, b = 1`, `< 1` & `= 1`.
+example :
+    let q := 2147483647
+    (tfheRadixMaxDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw
+        witRadixKSKLaw ![0, 1] ![1, 0]).succProbability < 1 ∧
+    (tfheRadixMaxDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        (witRadixVecErrLaw.map fun e => Function.update e 0 (e 0 + ((q / 4 : ℕ) : ℤ)))
+        witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw witRadixKSKLaw
+        ![0, 1] ![1, 0]).succProbability = 1 := by
+  obtain ⟨hs, hS, hV, -, hBK, hPF, hKS⟩ := witRadix_supps
+  have hlt := succProbability_tfheRadixMaxDecodeErrorGame_le_of_subgaussian
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    2 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw rademacherVal
+    (fun _ => PMF.uniformOfFintype Bool) (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ _ => witRadix_hsub)
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub)
+    ![0, 1] ![1, 0] (by decide) (by decide) (fun _ => by decide) (fun _ => witRadix_odd)
+    (fun _ => by decide) (fun _ => by decide) (fun _ => by decide) (fun _ => by decide)
+    (fun _ h => absurd h (by decide)) (fun _ => by decide) 0 0
+    (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hs)
+    (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hS)
+  have heq := succProbability_tfheRadixMaxDecodeErrorGame_shift_eq_one
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    (by decide) 2 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw
+    witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw witRadixKSKLaw
+    ![0, 1] ![1, 0] (by decide) (by decide) (by decide) (by simp [Nat.ofDigits])
+    (by decide) witRadix_odd (by decide) (by decide) (by decide) (by decide) (by decide)
+    hs hS hV hV hBK hPF hPF hKS
+  simp only [OfNat.ofNat_ne_zero, ↓reduceIte, zero_add] at hlt
+  exact ⟨hlt.trans_lt witRadix_subgaussian_lt_one, heq⟩
+
+-- W1c (SignedAdd): `k = 2, B = 2, d = 8, n = 2, q = 2 ^ 31 - 1`, `a = 0, b = 1`, `< 1` & `= 1`.
+example :
+    let q := 2147483647
+    (tfheSignedAddDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw
+        witRadixKSKLaw ![0, 0] ![1, 0]).succProbability < 1 ∧
+    (tfheSignedAddDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        (witRadixVecErrLaw.map fun e => Function.update e 0 (e 0 + ((q / 4 : ℕ) : ℤ)))
+        witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw witRadixKSKLaw
+        ![0, 0] ![1, 0]).succProbability = 1 := by
+  obtain ⟨hs, hS, hV, -, hBK, hPF, hKS⟩ := witRadix_supps
+  have hlt := succProbability_tfheSignedAddDecodeErrorGame_le_of_subgaussian
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    2 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw rademacherVal
+    (fun _ => PMF.uniformOfFintype Bool) (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ _ => witRadix_hsub)
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub)
+    ![0, 0] ![1, 0] (by decide) (by decide) (fun _ => by decide) (fun _ => by decide)
+    (fun _ => witRadix_odd) (fun _ => by decide) (fun _ => by decide) (fun _ => by decide)
+    (fun _ => by decide) (fun _ => by decide) 0 0
+    (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hs)
+    (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hS)
+  have heq := succProbability_tfheSignedAddDecodeErrorGame_shift_eq_one
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    (by decide) 2 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw
+    witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw witRadixKSKLaw
+    ![0, 0] ![1, 0] (by decide) (by decide) (by decide) (by decide) (by decide) witRadix_odd
+    (by decide) (by decide) (by decide) (by decide) (by decide) hs hS hV hV hBK hPF hPF hKS
+  simp only [OfNat.ofNat_ne_zero, ↓reduceIte, zero_add] at hlt
+  exact ⟨hlt.trans_lt witRadix_subgaussian_lt_one, heq⟩
+
+-- W1d (SignedLt): `k = 2, B = 2, d = 8, n = 2, q = 2 ^ 31 - 1`, `a = 0, b = 1`, `< 1` & `= 1`.
+example :
+    let q := 2147483647
+    (tfheSignedLtDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw
+        witRadixKSKLaw ![0, 0] ![1, 0]).succProbability < 1 ∧
+    (tfheSignedLtDecodeErrorGame q 2 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        (witRadixVecErrLaw.map fun e => Function.update e 0 (e 0 + ((q / 4 : ℕ) : ℤ)))
+        witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw witRadixKSKLaw
+        ![0, 0] ![1, 0]).succProbability = 1 := by
+  obtain ⟨hs, hS, hV, -, hBK, hPF, hKS⟩ := witRadix_supps
+  have hlt := succProbability_tfheSignedLtDecodeErrorGame_le_of_subgaussian
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    2 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw rademacherVal
+    (fun _ => PMF.uniformOfFintype Bool) (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ _ => witRadix_hsub)
+    (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub) (fun _ _ => witRadix_hsub)
+    ![0, 0] ![1, 0] (by decide) (by decide) (fun _ => by decide) (fun _ => by decide)
+    (fun _ => witRadix_odd) (fun _ => by decide) (fun _ => by decide) (fun _ => by decide)
+    (fun _ => by decide) (fun _ => by decide) 0 0
+    (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hs)
+    (fun _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hS)
+  let a0 : Fin 2 → ℕ := ![0, 0]
+  let b0 : Fin 2 → ℕ := ![1, 0]
+  have hup : Function.update a0 ⟨0, Nat.pos_of_ne_zero (by decide : (2 : ℕ) ≠ 0)⟩
+      (a0 ⟨0, Nat.pos_of_ne_zero (by decide : (2 : ℕ) ≠ 0)⟩ + 1) = b0 := by
+    funext i
+    match i with
+    | ⟨0, _⟩ => rfl
+    | ⟨1, _⟩ => rfl
+  have hflip : decide (signedOfDigits 2 a0 < signedOfDigits 2 b0) ≠
+      decide (signedOfDigits 2 (Function.update a0 ⟨0, Nat.pos_of_ne_zero (by decide : (2 : ℕ) ≠ 0)⟩
+          (a0 ⟨0, Nat.pos_of_ne_zero (by decide : (2 : ℕ) ≠ 0)⟩ + 1)) < signedOfDigits 2 b0) := by
+    rw [hup]
+    simp [a0, b0, signedOfDigits, Nat.ofDigits]
+  have heq := succProbability_tfheSignedLtDecodeErrorGame_shift_eq_one
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    (by decide) 2 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw
+    witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw witRadixKSKLaw
+    a0 b0 (by decide) (by decide) (by decide) hflip (by decide) (by decide) witRadix_odd
+    (by decide) (by decide) (by decide) (by decide) (by decide) hs hS hV hV hBK hPF hPF hKS
+  simp only [OfNat.ofNat_ne_zero, ↓reduceIte, zero_add] at hlt
+  exact ⟨hlt.trans_lt witRadix_subgaussian_lt_one, heq⟩
+
+-- W1e (DivMod, `b_val ≠ 0` and totalized `b_val = 0`): `w = 1, k = 2, d = 8, n = 2`,
+-- `q = 2 ^ 31 - 1`, `a = 2`, `b ∈ {1, 0}`, `< 1` sub-Gaussian tail & exact `= 1` shift failure.
+private theorem witRadix_divMod (b : Fin 2 → ℕ) (hb : ∀ i, b i < 2) :
+    let q := 2147483647
+    (tfheRadixDivModDecodeErrorGame q 1 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw
+        witRadixKSKLaw ![0, 1] b).succProbability < 1 ∧
+    (tfheRadixDivModDecodeErrorGame q 1 1 1 1 1 31 witRadixSInLaw witRadixSRLWELaw
+        (witRadixVecErrLaw.map fun e => Function.update e 0 (e 0 + ((q / 4 : ℕ) : ℤ)))
+        witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw witRadixKSKLaw
+        ![0, 1] b).succProbability = 1 := by
+  obtain ⟨hs, hS, hV, -, hBK, hPF, hKS⟩ := witRadix_supps
+  have hlt := succProbability_tfheRadixDivModDecodeErrorGame_le_of_subgaussian
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    1 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw rademacherVal
+    (fun _ => PMF.uniformOfFintype Bool) (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    rademacherVal (fun _ => PMF.uniformOfFintype Bool) 1
+    (fun _ _ _ => witRadix_hsub) (fun _ _ _ => witRadix_hsub) (fun _ _ _ _ => witRadix_hsub)
+    (fun _ _ _ => witRadix_hsub) (fun _ _ _ => witRadix_hsub) (fun _ _ _ => witRadix_hsub)
+    ![0, 1] b (fun _ => by decide) (fun _ => hb) (fun _ _ => by decide)
+    (fun _ _ => witRadix_odd) (fun _ _ => by decide) (fun _ _ => by decide)
+    (fun _ _ => by decide) (fun _ _ => by decide) (fun _ _ => by decide) 0 0
+    (fun _ _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hs)
+    (fun _ _ => ThresholdFHE.toOuterMeasure_bad_le_zero_of_supp hS)
+  have heq := succProbability_tfheRadixDivModDecodeErrorGame_shift_eq_one
+    (n := 2) (d := 8) (q := 2147483647) (ℓ_br := 31) (ℓ_ks := 31) (ℓ_pf := 31) (k := 2)
+    (by decide) 1 5 1 1 1 1 31 1 1 5 5 5 witRadixSInLaw witRadixSRLWELaw
+    witRadixVecErrLaw witRadixVecErrLaw witRadixBKLaw witRadixPFKSLaw witRadixPFKSLaw witRadixKSKLaw
+    ![0, 1] b (by decide) hb (by decide) (by decide) witRadix_odd
+    (by decide) (by decide) (by decide) (by decide) (by decide) hs hS hV hV hBK hPF hPF hKS
+  simp only [OfNat.ofNat_ne_zero, one_ne_zero, or_self, ↓reduceIte, zero_add] at hlt
+  exact ⟨hlt.trans_lt witRadix_subgaussian_lt_one, heq⟩
+
+example := witRadix_divMod ![1, 0] (by decide)
+example := witRadix_divMod ![0, 0] (by decide)
+
+end RadixNoiseWitnesses

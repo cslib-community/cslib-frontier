@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Distributed.Transactions.Anomalies
 public import CslibFrontier.Computability.Distributed.Transactions.Protocols
 
 /-!
-# Distributed Transactions, Adya Isolation Hierarchy, SSI, and 2PC + S2PL
+# Distributed Transactions, Adya Isolation Hierarchy, Dangerous-Structure Corollary, and 2PC + S2PL
 
 This barrel module re-exports the intermediate transactional isolation and concurrency-control
 formalization under `Cslib.Distributed.Transactions` ([Adya1999], Ch. 3-4: §3.1.2 pp. 35-36,
@@ -42,11 +42,15 @@ formalization under `Cslib.Distributed.Transactions` ([Adya1999], Ch. 3-4: §3.1
   (`exists_serializable_not_strictSerializable`).
 * `Transactions.Protocols`: dangerous-structure theorem (`HasDangerousStructure`,
   `si_cycle_has_consecutive_rw`, `SnapshotIsolationWitness.dangerousStructure_concurrent`),
-  Serializable Snapshot Isolation correctness (`ssi_implies_serializable`), Strong Strict /
-  Rigorous Two-Phase Locking (`IsS2PL`, `s2pl_implies_strictSerializable`), and the abstract
-  fail-stop distributed `2PC` + per-shard `S2PL` composition (`LocalShardS2PL`,
-  `DistributedTwoPCS2PL`, `distributed_2pc_s2pl_strictSerializable_failStop`, tracking #7289)
-  reusing `Cslib.Distributed.AtomicCommit.TwoPhaseCommit`.
+  the dangerous-structure-freedom corollary
+  (`IsSnapshotIsolation.isSerializable_of_not_hasDangerousStructure`, not full SSI protocol
+  correctness), Strong Strict /
+  Rigorous Two-Phase Locking (`IsS2PL`, `s2pl_implies_strictSerializable`), and the
+  global-commit-coupled `2PC` + per-shard `SS2PL` interface step (`LocalShardS2PL`,
+  `DistributedTwoPCS2PL`, `nonempty_distributedTwoPCS2PL_iff_isS2PL`,
+  `isStrictSerializable_of_globalCommitCoupledShardSS2PL`, tracking #7289; static per-transaction
+  `2PC` snapshots logically equivalent to `IsS2PL` for nonempty `Shard`, not interleaved
+  multi-shard composition) reusing `Cslib.Distributed.AtomicCommit.TwoPhaseCommit`.
 
 ## References
 

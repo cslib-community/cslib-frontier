@@ -134,14 +134,37 @@ private def edgeTableFactors : List (FactorTable ℕ ℕ) :=
     { scope := [0, 0], entries := #[2, 99, 99, 5] },
     { scope := [0, 1], entries := #[1, 4, 2, 7] } ]
 
+private def edgeState : ElimState ℕ ℕ := ElimState.ofFactors edgeTableFactors [0, 1, 2]
+
+-- The repeated port uses only diagonal entries. With site 1 fixed to zero, summing site 0
+-- gives 3 * (2 * 1 + 5 * 4). Unused binary site 2 doubles that, but its repetition does not.
+example : Cslib.BitString.ScopedTensor.marginal (fun _ => Fin 2)
+    (show ({1} : Finset ℕ) ⊆ edgeState.remaining.toFinset by decide)
+    (edgeState.weightOn 2 edgeState.remaining.toFinset) (fun _ => 0) = 132 := by
+  rw [← weightOn_eliminateOrder 2 [2, 2, 0] edgeState (U := {1}) (by decide)]
+  decide
+
+-- The same boundary, in either order, gives the same function, not just the same total.
+example : (eliminateOrder 2 [0, 2] edgeState).weightOn 2 {1} =
+    (eliminateOrder 2 [2, 0, 0, 9] edgeState).weightOn 2 {1} := by
+  rw [weightOn_eliminateOrder 2 [0, 2] edgeState (U := {1}) (by decide),
+    weightOn_eliminateOrder 2 [2, 0, 0, 9] edgeState (U := {1}) (by decide)]
+
+example : (eliminateOrder 2 [] edgeState).weightOn 2 {0, 1, 2} (fun _ => 1) = 105 ∧
+    (eliminateOrder 2 [0, 2, 1] edgeState).result = 366 := by decide
+
+-- Run the executable algorithm to check the reference sum without enumerating functions.
+private theorem contractionOn_range (fs : List (FactorTable ℕ ℕ)) (m : ℕ) :
+    FactorTable.contractionOn 2 fs (Finset.range m) =
+      (eliminateOrder 2 (List.range m) (ElimState.ofFactors fs (List.range m))).result := by
+  have h : (List.range m).toFinset = Finset.range m := Finset.ext fun _ => by simp
+  rw [result_eliminateOrder_of_subset 2 (order := List.range m)
+    (s := ElimState.ofFactors fs (List.range m)) Finset.Subset.rfl]
+  simp only [ElimState.eval, ElimState.ofFactors, one_mul, h]
+
 theorem contraction_edgeTableFactors_exact :
     FactorTable.contractionOn 2 edgeTableFactors ({0, 1, 2} : Finset ℕ) = 366 := by
-  have h2 := result_eliminateOrder_of_subset (R := ℕ) 2
-    (s := ElimState.ofFactors edgeTableFactors [0, 1, 2]) (order := [0, 1, 2]) (by decide)
-  have hdec : ([0, 1, 2] : List ℕ).toFinset = ({0, 1, 2} : Finset ℕ) := by decide
-  simp only [ElimState.eval, ElimState.ofFactors, one_mul] at h2
-  rw [hdec] at h2
-  rw [← h2]
+  rw [show ({0, 1, 2} : Finset ℕ) = Finset.range 3 by decide, contractionOn_range]
   decide
 
 private def sampleExpNet : ExplicitTensorNetwork ℕ :=
@@ -150,15 +173,7 @@ private def sampleExpNet : ExplicitTensorNetwork ℕ :=
 
 theorem contraction_sampleExpNet_exact :
     sampleExpNet.contraction = 61 := by
-  rw [← FactorTable.contractionOn_ofExplicitTensorNetwork]
-  have h2 := result_eliminateOrder_of_subset (R := ℕ) 2
-    (s := ElimState.ofFactors (FactorTable.ofExplicitTensorNetwork sampleExpNet) [0, 1])
-    (order := [0, 1]) (by decide)
-  have hdec : ([0, 1] : List ℕ).toFinset = Finset.range sampleExpNet.numEdges := by
-    decide
-  simp only [ElimState.eval, ElimState.ofFactors, one_mul] at h2
-  rw [hdec] at h2
-  rw [← h2]
+  rw [← FactorTable.contractionOn_ofExplicitTensorNetwork, contractionOn_range]
   decide
 
 private def sampleDescNet : DescribedNetwork (List ℕ) :=
@@ -168,32 +183,13 @@ private def sampleDescNet : DescribedNetwork (List ℕ) :=
 private def tblEval (tbl : List ℕ) (bs : List Bool) : ℕ :=
   tbl.getD (Cslib.BitString.lsbValue bs) 0
 
+-- A scalar and a repeated port retain their full ordered tables, including off-diagonal entries.
+example : FactorTable.ofDescribedNetwork tblEval ⟨1, [([], [2]), ([0, 0], [1, 7, 8, 3])]⟩ =
+    [⟨[], #[2]⟩, ⟨[0, 0], #[1, 7, 8, 3]⟩] := rfl
+
 theorem contraction_sampleDescNet_exact :
     DescribedNetwork.contraction tblEval sampleDescNet = 60 := by
-  have heval : ∀ v ∈ sampleDescNet.vertices, ∀ bs : List Bool, bs.length = v.1.length →
-      tblEval v.2 bs = (Array.ofFn fun i : Fin (2 ^ v.1.length) =>
-        tblEval v.2 ((lsbDecode 2 v.1.length i.val).map fun k => decide (k ≠ 0))).getD
-          (Cslib.BitString.lsbValue bs) 0 := by
-    intro v hv bs hlen
-    simp only [sampleDescNet, List.mem_cons, List.not_mem_nil, or_false] at hv
-    rcases hv with rfl | rfl
-    · rcases bs with _ | ⟨b0, _ | ⟨b1, _ | ⟨_, _⟩⟩⟩ <;> simp at hlen
-      cases b0 <;> cases b1 <;> decide
-    · rcases bs with _ | ⟨b0, _ | ⟨_, _⟩⟩ <;> simp at hlen
-      cases b0 <;> decide
-  rw [← FactorTable.contractionOn_ofDescribedNetwork tblEval sampleDescNet heval]
-  let fs : List (FactorTable ℕ ℕ) := sampleDescNet.vertices.map fun v =>
-    { scope := v.1
-      entries := Array.ofFn fun i : Fin (2 ^ v.1.length) =>
-        tblEval v.2 ((lsbDecode 2 v.1.length i.val).map fun k => decide (k ≠ 0)) }
-  have h2 := result_eliminateOrder_of_subset (R := ℕ) 2
-    (s := ElimState.ofFactors fs [0, 1]) (order := [0, 1]) (by decide)
-  have hdec : ([0, 1] : List ℕ).toFinset = Finset.range sampleDescNet.numEdges := by
-    decide
-  simp only [ElimState.eval, ElimState.ofFactors, one_mul] at h2
-  rw [hdec] at h2
-  change FactorTable.contractionOn 2 fs (Finset.range sampleDescNet.numEdges) = 60
-  rw [← h2]
+  rw [← FactorTable.contractionOn_ofDescribedNetwork, contractionOn_range]
   decide
 
 example :

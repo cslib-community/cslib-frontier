@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.HPKE.Spec
 public import CslibFrontier.Crypto.Protocols.VDAF.Basic
 public import CslibFrontier.Init
+import CslibFrontier.Crypto.Primitives.ByteString.Format
 import CslibFrontier.Languages.Probabilistic.Norm
 
 /-!
@@ -17,8 +18,9 @@ import CslibFrontier.Languages.Probabilistic.Norm
 
 Formalization of the core byte-level report framing, HPKE input-share encryption, Leader/Helper
 aggregation flow, batch-selection predicates, and anti-replay / disjoint-batch enforcement for the
-IETF Distributed Aggregation Protocol (DAP, `draft-ietf-ppm-dap`, background context; locator not
-verified; tracking issue `#18410`):
+IETF Distributed Aggregation Protocol (DAP, `draft-ietf-ppm-dap-15`, Sections 2.1, 2.3, 4.1-4.2,
+4.5.2-4.5.3, and 5.1-5.2; cf. `draft-ietf-ppm-dap-21`, Sections 2.1, 2.3, 4.1-4.2, 4.4.2-4.4.3, and
+5.1-5.2; tracking issue `#18410`):
 
 1. **DAP roles and domain-separated HPKE context (`Role`, `dapInputShareInfo`, `InputShareAad`):**
    - `Role` encodes the four DAP protocol roles (`collector = 0x00`, `client = 0x01`,
@@ -53,9 +55,9 @@ verified; tracking issue `#18410`):
 
 This module formalizes deterministic byte-level DAP report framing, RFC 9180 Base-mode HPKE
 share encryption/decryption, batch-selection and anti-replay state transitions, and functional
-correctness when composed with a 2-aggregator `VDAF`; `draft-ietf-ppm-dap` is cited as background
-context (locator not verified) and no HTTP/TLS transport layer, taskprov negotiation, or
-`CslibFrontierResults/` entries are claimed here.
+correctness when composed with a 2-aggregator `VDAF`; `draft-ietf-ppm-dap-15` (Sections 2.1, 2.3,
+4.1-4.2, 4.5.2-4.5.3, and 5.1-5.2) is cited as background context and no HTTP/TLS transport layer,
+taskprov negotiation, or `CslibFrontierResults/` entries are claimed here.
 
 ## Main definitions
 
@@ -93,10 +95,18 @@ context (locator not verified) and no HTTP/TLS transport layer, taskprov negotia
 ## References
 
 * T. Geoghegan, C. Patton, B. Pitman, E. Rescorla, C. Wood,
-  *Distributed Aggregation Protocol for Privacy Preserving Measurement* (`draft-ietf-ppm-dap`,
-  background context; locator not verified).
-* R. Barnes, K. Bhargavan, B. Lipp, C. Wood, *Hybrid Public Key Encryption*, IETF RFC 9180,
-  February 2022 (background context; locator not verified).
+  *Distributed Aggregation Protocol for Privacy Preserving Measurement*, IETF Internet-Draft
+  `draft-ietf-ppm-dap-15` (April 29, 2025), Section 2.1 (System Architecture, pp. 14-15),
+  Section 2.3 (Replay Protection and Double Collection, p. 16), Section 4.1 (`ReportID`, `Role`,
+  `HpkeCiphertext`, pp. 25-26), Section 4.2 (`TaskID`, `min_batch_size`, pp. 27-28), Section 4.5.2
+  (`ReportMetadata`, `Report`, `PlaintextInputShare`, `"dap-15 input share" || 0x01 || server_role`,
+  `InputShareAad`, pp. 32-36), Section 4.5.3 (`Extension`, pp. 36-37), and Sections 5.1-5.2 (Time
+  Interval and Leader-selected Batch Mode, pp. 74-77); cf. `draft-ietf-ppm-dap-21` (December 3,
+  2026), Sections 2.1, 2.3, 4.1-4.2, 4.4.2-4.4.3, and 5.1-5.2 (which adds `TaskConfiguration` to
+  `InputShareAad`, p. 44).
+* R. Barnes, K. Bhargavan, B. Lipp, C. Wood, *Hybrid Public Key Encryption*, IRTF RFC 9180,
+  February 2022, Section 5.1.1 (`SetupBaseS` and `SetupBaseR`) and Section 6.1 (single-shot
+  `Seal<MODE>` and `Open<MODE>` templates for `Base` mode).
 -/
 
 public section
@@ -104,10 +114,12 @@ public section
 namespace Cslib.Crypto.Protocols.DAP
 
 open Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.HPKE Cslib.Probability
+open scoped Cslib.Crypto.Format
 
 /-! ### 1. DAP Roles and HPKE Input-Share Domain Separation -/
 
-/-- DAP protocol roles (`draft-ietf-ppm-dap`, locator not verified). -/
+/-- DAP protocol roles (`draft-ietf-ppm-dap-15`, Section 4.1, p. 25; `draft-ietf-ppm-dap-21`,
+Section 4.1, p. 32). -/
 inductive Role where
   /-- Collector querying aggregated outputs (`0x00`). -/
   | collector
@@ -250,27 +262,15 @@ structure ReportExtension where
   let len ← i2osp 2 ext.payload.length
   return ty ++ len ++ ext.payload
 
-private theorem ReportExtension.encode_eq_some_iff {ext : ReportExtension} {bs : List Byte} :
-    ext.encode = some bs ↔
-      ∃ ty len, i2osp 2 ext.extType = some ty ∧ i2osp 2 ext.payload.length = some len ∧
-        bs = ty ++ len ++ ext.payload := by
-  simp only [ReportExtension.encode, Option.bind_eq_bind, Option.pure_def,
-    Option.bind_eq_some_iff, Option.some.injEq]
-  constructor
-  · rintro ⟨ty, hty, len, hlen, rfl⟩
-    exact ⟨ty, len, hty, hlen, rfl⟩
-  · rintro ⟨ty, len, hty, hlen, rfl⟩
-    exact ⟨ty, hty, len, hlen, rfl⟩
-
 private theorem ReportExtension.encode_append_inj
     {e₁ e₂ : ReportExtension} {b₁ b₂ r₁ r₂ : List Byte}
     (h₁ : e₁.encode = some b₁) (h₂ : e₂.encode = some b₂)
     (heq : b₁ ++ r₁ = b₂ ++ r₂) : e₁ = e₂ ∧ r₁ = r₂ := by
-  obtain ⟨ty₁, len₁, hty₁, hlen₁, rfl⟩ := ReportExtension.encode_eq_some_iff.mp h₁
-  obtain ⟨ty₂, len₂, hty₂, hlen₂, rfl⟩ := ReportExtension.encode_eq_some_iff.mp h₂
-  have hcat : ty₁ ++ (len₁ ++ (e₁.payload ++ r₁)) = ty₂ ++ (len₂ ++ (e₂.payload ++ r₂)) := by
-    simpa only [List.append_assoc] using heq
-  obtain ⟨htEq, hrest₁⟩ := i2osp_append_inj hty₁ hty₂ hcat
+  simp only [ReportExtension.encode, Option.bind_eq_bind, Option.pure_def,
+    Option.bind_eq_some_iff, Option.some.injEq] at h₁ h₂
+  obtain ⟨ty₁, hty₁, len₁, hlen₁, rfl⟩ := h₁
+  obtain ⟨ty₂, hty₂, len₂, hlen₂, rfl⟩ := h₂
+  obtain ⟨htEq, hrest₁⟩ := i2osp_append_inj hty₁ hty₂ (by simpa only [List.append_assoc] using heq)
   obtain ⟨hlEq, hrest₂⟩ := i2osp_append_inj hlen₁ hlen₂ hrest₁
   obtain ⟨hpEq, hrEq⟩ := List.append_inj hrest₂ hlEq
   exact ⟨ReportExtension.ext htEq hpEq, hrEq⟩
@@ -315,7 +315,9 @@ private theorem encodeExtensions_append_inj :
       exact ⟨by rw [heEq, hesEq], hrEq⟩
 
 /-- DAP `ReportMetadata` containing the per-report `reportId` (16 octets in DAP), 64-bit upload
-timestamp `time`, and public report extensions (`draft-ietf-ppm-dap`, locator not verified). -/
+timestamp `time`, and public report extensions (`draft-ietf-ppm-dap-15`, Section 4.5.2, p. 32, and
+Section 4.5.3, pp. 36-37; `draft-ietf-ppm-dap-21`, Section 4.4.2, p. 41, and Section 4.4.3, p. 48).
+-/
 @[ext]
 structure ReportMetadata where
   /-- Unique per-report identifier (`ReportID`, 16 bytes in DAP). -/
@@ -336,35 +338,22 @@ returning `none` if `256^8 ≤ time`, `65536 ≤ extensions.length`, or any exte
   let extBytes ← encodeExtensions m.extensions
   return m.reportId ++ tBytes ++ extCount ++ extBytes
 
-private theorem ReportMetadata.encode_eq_some_iff {m : ReportMetadata} {bs : List Byte} :
-    m.encode = some bs ↔
-      ∃ tBytes extCount extBytes,
-        i2osp 8 m.time = some tBytes ∧
-        i2osp 2 m.extensions.length = some extCount ∧
-        encodeExtensions m.extensions = some extBytes ∧
-        bs = m.reportId ++ tBytes ++ extCount ++ extBytes := by
-  simp only [ReportMetadata.encode, Option.bind_eq_bind, Option.pure_def,
-    Option.bind_eq_some_iff, Option.some.injEq]
-  constructor
-  · rintro ⟨t, ht, c, hc, e, he, rfl⟩
-    exact ⟨t, c, e, ht, hc, he, rfl⟩
-  · rintro ⟨t, c, e, ht, hc, he, rfl⟩
-    exact ⟨t, ht, c, hc, e, he, rfl⟩
-
 private theorem ReportMetadata.encode_append_inj {m₁ m₂ : ReportMetadata} {b₁ b₂ r₁ r₂ : List Byte}
     (hidLen : m₁.reportId.length = m₂.reportId.length)
     (h₁ : m₁.encode = some b₁) (h₂ : m₂.encode = some b₂)
     (heq : b₁ ++ r₁ = b₂ ++ r₂) : m₁ = m₂ ∧ r₁ = r₂ := by
-  obtain ⟨t₁, c₁, e₁, ht₁, hc₁, he₁, rfl⟩ := ReportMetadata.encode_eq_some_iff.mp h₁
-  obtain ⟨t₂, c₂, e₂, ht₂, hc₂, he₂, rfl⟩ := ReportMetadata.encode_eq_some_iff.mp h₂
-  have hcat : m₁.reportId ++ (t₁ ++ (c₁ ++ (e₁ ++ r₁))) =
-      m₂.reportId ++ (t₂ ++ (c₂ ++ (e₂ ++ r₂))) := by
-    simpa only [List.append_assoc] using heq
-  obtain ⟨hidEq, hrest₁⟩ := List.append_inj hcat hidLen
-  obtain ⟨htEq, hrest₂⟩ := i2osp_append_inj ht₁ ht₂ hrest₁
-  obtain ⟨hcEq, hrest₃⟩ := i2osp_append_inj hc₁ hc₂ hrest₂
-  obtain ⟨heEq, hrEq⟩ := encodeExtensions_append_inj hcEq he₁ he₂ hrest₃
-  exact ⟨ReportMetadata.ext hidEq htEq heEq, hrEq⟩
+  simp only [ReportMetadata.encode, Option.bind_eq_bind, Option.pure_def,
+    Option.bind_eq_some_iff, i2osp_eq_some_iff, Option.some.injEq] at h₁ h₂
+  rcases h₁ with ⟨_, ⟨ht₁, rfl⟩, _, ⟨hc₁, rfl⟩, e₁, he₁, rfl⟩
+  rcases h₂ with ⟨_, ⟨ht₂, rfl⟩, _, ⟨hc₂, rfl⟩, e₂, he₂, rfl⟩
+  obtain ⟨hidEq, hrest₁⟩ := List.append_inj (by simpa only [List.append_assoc] using heq) hidLen
+  obtain ⟨htc, hrest₂⟩ := (Format.u64 ⧺ Format.u16).encode_append_inj
+    (x := (⟨m₁.time, ht₁⟩, ⟨m₁.extensions.length, hc₁⟩))
+    (y := (⟨m₂.time, ht₂⟩, ⟨m₂.extensions.length, hc₂⟩))
+    (by simpa [List.append_assoc] using hrest₁)
+  obtain ⟨heEq, hrEq⟩ :=
+    encodeExtensions_append_inj (congrArg (Fin.val ∘ Prod.snd) htc) he₁ he₂ hrest₂
+  exact ⟨ReportMetadata.ext hidEq (congrArg (Fin.val ∘ Prod.fst) htc) heEq, hrEq⟩
 
 /-- `ReportMetadata.encode` is injective on equal-length `reportId`s. -/
 theorem ReportMetadata.encode_injective {m₁ m₂ : ReportMetadata} {bs : List Byte}
@@ -372,9 +361,10 @@ theorem ReportMetadata.encode_injective {m₁ m₂ : ReportMetadata} {bs : List 
     (h₁ : m₁.encode = some bs) (h₂ : m₂.encode = some bs) : m₁ = m₂ :=
   (ReportMetadata.encode_append_inj hidLen h₁ h₂ (r₁ := []) (r₂ := []) rfl).1
 
-/-- DAP `InputShareAad` structure bound as HPKE associated data (`draft-ietf-ppm-dap`, locator not
-verified): binds `taskId`, `metadata`, and `publicShare` to each aggregator's encrypted input share.
--/
+/-- DAP `InputShareAad` structure bound as HPKE associated data (`draft-ietf-ppm-dap-15`,
+Section 4.5.2, p. 34; cf. `draft-ietf-ppm-dap-21`, Section 4.4.2, p. 44, which adds
+`TaskConfiguration`): binds `taskId`, `metadata`, and `publicShare` to each aggregator's encrypted
+input share. -/
 @[ext]
 structure InputShareAad where
   /-- Task identifier (`TaskID`, 32 bytes in DAP). -/
@@ -400,21 +390,21 @@ theorem InputShareAad.encode_injective {a₁ a₂ : InputShareAad} {bs : List By
     (hidLen : a₁.metadata.reportId.length = a₂.metadata.reportId.length)
     (h₁ : a₁.encode = some bs) (h₂ : a₂.encode = some bs) : a₁ = a₂ := by
   simp only [InputShareAad.encode, Option.bind_eq_bind, Option.pure_def,
-    Option.bind_eq_some_iff, Option.some.injEq] at h₁ h₂
-  obtain ⟨m₁, hm₁, p₁, hp₁, rfl⟩ := h₁
-  obtain ⟨m₂, hm₂, p₂, hp₂, heq⟩ := h₂
-  have hcat : a₁.taskId ++ (m₁ ++ (p₁ ++ a₁.publicShare)) =
-      a₂.taskId ++ (m₂ ++ (p₂ ++ a₂.publicShare)) := by
-    simpa only [List.append_assoc] using heq.symm
-  obtain ⟨htaskEq, hrest₁⟩ := List.append_inj hcat htaskLen
+    Option.bind_eq_some_iff, i2osp_eq_some_iff, Option.some.injEq] at h₁ h₂
+  rcases h₁ with ⟨m₁, hm₁, _, ⟨hp₁, rfl⟩, rfl⟩
+  rcases h₂ with ⟨m₂, hm₂, _, ⟨hp₂, rfl⟩, heq⟩
+  obtain ⟨htaskEq, hrest₁⟩ :=
+    List.append_inj (by simpa only [List.append_assoc] using heq.symm) htaskLen
   obtain ⟨hmetaEq, hrest₂⟩ := ReportMetadata.encode_append_inj hidLen hm₁ hm₂ hrest₁
-  obtain ⟨_, hpubEq⟩ := i2osp_append_inj hp₁ hp₂ hrest₂
-  exact InputShareAad.ext htaskEq hmetaEq hpubEq
+  have hpub := (Format.lp 4).encode_injective
+    (a₁ := ⟨a₁.publicShare, hp₁⟩) (a₂ := ⟨a₂.publicShare, hp₂⟩) hrest₂
+  exact InputShareAad.ext htaskEq hmetaEq (congrArg Subtype.val hpub)
 
 /-! ### 3. HPKE-Encrypted DAP Reports (`uploadReport`, `openLeaderShare`, `openHelperShare`) -/
 
 /-- DAP `HpkeCiphertext` wire structure pairing a 1-byte HPKE config ID, encapsulated KEM key `enc`,
-and AEAD ciphertext `payload` (`draft-ietf-ppm-dap`, locator not verified). -/
+and AEAD ciphertext `payload` (`draft-ietf-ppm-dap-15`, Section 4.1, pp. 25-26;
+`draft-ietf-ppm-dap-21`, Section 4.1, p. 32). -/
 @[ext]
 structure HpkeCiphertext where
   /-- 1-byte identifier of the recipient aggregator's HPKE configuration. -/
@@ -425,7 +415,8 @@ structure HpkeCiphertext where
   payload : List Byte
   deriving DecidableEq
 
-/-- Full DAP client `Report` uploaded to the Leader (`draft-ietf-ppm-dap`, locator not verified). -/
+/-- Full DAP client `Report` uploaded to the Leader (`draft-ietf-ppm-dap-15`, Section 4.5.2, p. 32;
+`draft-ietf-ppm-dap-21`, Section 4.4.2, p. 41). -/
 @[ext]
 structure DAPReport where
   /-- Public report metadata (`reportId`, `time`, extensions). -/
@@ -438,9 +429,9 @@ structure DAPReport where
   helperShare : HpkeCiphertext
   deriving DecidableEq
 
-/-- Client report upload encryption (`draft-ietf-ppm-dap`, locator not verified): seals Leader and
-Helper plaintext input shares using RFC 9180 Base-mode `HPKE.sealBase` with role-separated
-`dapInputShareInfo` and `InputShareAad.encode`. -/
+/-- Client report upload encryption (`draft-ietf-ppm-dap-15`, Section 4.5.2, pp. 33-34; IRTF
+RFC 9180, Sections 5.1.1 and 6.1): seals Leader and Helper plaintext input shares using RFC 9180
+Base-mode `HPKE.sealBase` with role-separated `dapInputShareInfo` and `InputShareAad.encode`. -/
 @[expose] def uploadReport {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
     (dhkem : DHKEMParams q G) (suite : HPKESuiteParams)
     (label taskId : List Byte) (leaderCfgId helperCfgId : Byte)
@@ -480,12 +471,12 @@ binding `taskId`, `report.metadata`, `report.publicShare`, and the Helper role i
     (dapInputShareInfo label .client .helper) aad report.helperShare.payload
 
 /-- **End-to-end DAP HPKE report encryption/decryption correctness:** whenever `dhkem.g ≠ 0`,
-`suite.aead.Correct`, `0 < suite.nN`, and `InputShareAad.encode` succeeds, `uploadReport` succeeds
-with some `report`, `openLeaderShare` recovers `leaderPlaintext`, and `openHelperShare` recovers
-`helperPlaintext`. -/
+`suite.aead.Correct`, `suite.supportsAead = true`, and `InputShareAad.encode` succeeds,
+`uploadReport` succeeds with some `report`, `openLeaderShare` recovers `leaderPlaintext`, and
+`openHelperShare` recovers `helperPlaintext`. -/
 theorem dap_open_upload_correct {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
     [DecidableEq G] (dhkem : DHKEMParams q G) (suite : HPKESuiteParams)
-    (hg : dhkem.g ≠ 0) (hAead : suite.aead.Correct) (hnN : 0 < suite.nN)
+    (hg : dhkem.g ≠ 0) (hAead : suite.aead.Correct) (hSupports : suite.supportsAead = true)
     (label taskId : List Byte) (leaderCfgId helperCfgId : Byte)
     (skLeader skHelper skELeader skEHelper : (ZMod q)ˣ)
     (metadata : ReportMetadata) (publicShare leaderPlaintext helperPlaintext : List Byte)
@@ -497,10 +488,10 @@ theorem dap_open_upload_correct {q : ℕ} {G : Type*} [AddCommGroup G] [Module (
           leaderPlaintext helperPlaintext skELeader skEHelper = some report ∧
         openLeaderShare dhkem suite label taskId skLeader report = some leaderPlaintext ∧
         openHelperShare dhkem suite label taskId skHelper report = some helperPlaintext := by
-  obtain ⟨encL, ctL, hsealL, hopenL⟩ := hpke_openBase_sealBase dhkem suite hg hAead hnN skLeader
-    skELeader (dapInputShareInfo label .client .leader) aadBytes leaderPlaintext
-  obtain ⟨encH, ctH, hsealH, hopenH⟩ := hpke_openBase_sealBase dhkem suite hg hAead hnN skHelper
-    skEHelper (dapInputShareInfo label .client .helper) aadBytes helperPlaintext
+  obtain ⟨encL, ctL, hsealL, hopenL⟩ := hpke_openBase_sealBase dhkem suite hg hAead hSupports
+    skLeader skELeader (dapInputShareInfo label .client .leader) aadBytes leaderPlaintext
+  obtain ⟨encH, ctH, hsealH, hopenH⟩ := hpke_openBase_sealBase dhkem suite hg hAead hSupports
+    skHelper skEHelper (dapInputShareInfo label .client .helper) aadBytes helperPlaintext
   refine ⟨⟨metadata, publicShare, ⟨leaderCfgId, encL, ctL⟩, ⟨helperCfgId, encH, ctH⟩⟩,
     ?_, ?_, ?_⟩
   · simp only [uploadReport, Option.bind_eq_bind, Option.pure_def, haad, hsealL, hsealH,
@@ -510,9 +501,9 @@ theorem dap_open_upload_correct {q : ℕ} {G : Type*} [AddCommGroup G] [Module (
 
 /-! ### 4. Batch Selection, Anti-Replay Tracking, and 2-Aggregator VDAF Collection -/
 
-/-- DAP batch-selection predicate (`draft-ietf-ppm-dap`, locator not verified): supports both
-half-open `TimeInterval` queries `[start, start + duration)` and `LeaderSelected` report-ID lists.
--/
+/-- DAP batch-selection predicate (`draft-ietf-ppm-dap-15`, Sections 5.1-5.2, pp. 74-77;
+`draft-ietf-ppm-dap-21`, Sections 5.1-5.2, pp. 91-95): supports both half-open `TimeInterval`
+queries `[start, start + duration)` and `LeaderSelected` report-ID lists. -/
 inductive BatchSelector where
   /-- Select reports whose timestamp `t` satisfies `start ≤ t < start + duration`. -/
   | timeInterval (start duration : ℕ)
@@ -543,8 +534,9 @@ theorem BatchSelector.timeInterval_disjoint {s₁ d₁ s₂ d₂ : ℕ} (hdisj :
   simp only [matches_timeInterval, decide_eq_true_eq, decide_eq_false_iff_not] at h₁ ⊢
   omega
 
-/-- Aggregator privacy and anti-replay policy parameters (`draft-ietf-ppm-dap`, locator not
-verified). -/
+/-- Aggregator privacy and anti-replay policy parameters (`draft-ietf-ppm-dap-15`, Section 2.3,
+p. 16, and Section 4.2, p. 28; `draft-ietf-ppm-dap-21`, Section 2.3, p. 19, and Section 4.2,
+p. 36). -/
 @[ext]
 structure BatchPolicy where
   /-- Minimum number of distinct reports required before releasing a collected batch aggregate. -/

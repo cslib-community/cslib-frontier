@@ -8,12 +8,15 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.RLWE.BFV.Concrete
+import CslibFrontier.Crypto.Computational.RLWE.MultiKey.Basic
+import CslibFrontier.Crypto.Computational.RLWE.SlotBatching.BitonicSort
 import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PPT
 import CslibFrontierTests.Crypto.RLWEZeroSecret
+meta import CslibFrontier.Crypto.Computational.RLWE.MultiKey.Basic
 
 /-!
 # Concrete Witnesses and Non-Vacuity Tests for BFV Scale-Invariant RLWE FHE
@@ -33,9 +36,13 @@ External-module witnesses for `CslibFrontier.Crypto.Computational.RLWE.BFV`:
 4. **Failing-instance nonvacuity for `RLWE.BFV.CircularSecure`** (`not_circularSecure_zeroNoise`):
    refutes `CircularSecure` at `d = 1, q = 2, b = 1, ℓ = 1` with zero secret and zero noise via an
    explicit strict-PPT distinguisher achieving constant advantage `1 / 2`.
+5. **Packed SIMD BFV bitonic sorting** (`section SlotBatchingBitonicSortWitnesses`): closed
+   `m = 2, t = 17, ζ = 9, q = 2 ^ 249, b = 1, ℓ = 249` witness (`q % 17 = 2 ≠ 0`) sorting reversed
+   pairs `![5, 2]` and `![7, 1]` simultaneously in one ciphertext.
 -/
 
 set_option linter.privateModule false
+set_option linter.hashCommand false
 
 namespace CslibFrontierTests.Crypto.BFV
 
@@ -163,7 +170,8 @@ example :
           castPoly ((delta 2048 2 : ℤ) • plainLift (witnessM₁ * witnessM₂) + v_mul) ∧
         ∀ i : Fin 4, |(v_mul.coeffs i : ℚ)| < 139) :=
   witness_eval_ok witnessM₁ witnessM₂ (by decide) (by decide) (by decide)
-    (by norm_num [tensorNoiseBound]) (by norm_num [tensorNoiseBound])
+    (by norm_num [tensorNoiseBound, scaledProdNoiseBound])
+    (by norm_num [tensorNoiseBound, scaledProdNoiseBound])
 
 /-- Nonzero-remainder non-vacuity witness at `d = 4, t = 3, q = 2048` (`Δ = 682, r_t = 2 ≠ 0`),
 reusing the exact same unscaled relinearization key `witnessRlk`, with `‖v_add‖_∞ ≤ 4` and
@@ -185,7 +193,8 @@ example :
           castPoly ((delta 2048 3 : ℤ) • plainLift (witnessM₁Mod3 * witnessM₂Mod3) + v_mul) ∧
         ∀ i : Fin 4, |(v_mul.coeffs i : ℚ)| < 299) :=
   witness_eval_ok witnessM₁Mod3 witnessM₂Mod3 (by decide) (by decide) (by decide)
-    (by norm_num [tensorNoiseBound]) (by norm_num [tensorNoiseBound])
+    (by norm_num [tensorNoiseBound, scaledProdNoiseBound])
+    (by norm_num [tensorNoiseBound, scaledProdNoiseBound])
 
 /-! ### Failing-Instance Nonvacuity for `RLWE.BFV.CircularSecure` -/
 
@@ -276,7 +285,7 @@ example :
   · rw [bfvDecryptRatio_dvd (by decide : 2 ∣ 2048)]
     norm_num
   · exact bfvDecryptRatio_lt_one_of_delta_lt (by norm_num) (by decide) (by norm_num [delta])
-  · norm_num [bfvDecryptRatio, tensorNoiseBound, delta]
+  · norm_num [bfvDecryptRatio, tensorNoiseBound, scaledProdNoiseBound, delta]
   · norm_num [bfvDecryptRatio]
 
 /-- Fresh decryption guard strictness at `(d, t, q, B_v) = (1, 2, 4, 1)`: `bfvDecryptRatio = 1`
@@ -579,14 +588,58 @@ example :
   exact ⟨fun κ _ => 2 * (0 : ℝ≥0) + 2 * (1 / 2 : ℝ≥0) ^ (κ + 2),
     fun _ => by norm_num, htrans secret error (fun _ _ => 0) hLWE⟩
 
-/-- Concrete PPT word-level zero-smudging break refuting `WithinDistinguisherControl` bounds. -/
+/-- Concrete positive witness: statistical and computational indistinguishability on full-transcript
+ensembles (including public `(q κ, cts κ, targets κ)`) with nonzero mask `ct.mask = 1` and
+super-polynomial smudging `B_sm κ = 2 ^ κ`. -/
+example :
+    let q : ℕ → ℕ := fun κ => 2 ^ (κ + 4)
+    let s : (κ : ℕ) → Negacyclic (ZMod (q κ)) 1 := fun _ => Negacyclic.ofCoeffs ![3]
+    let cts : (κ : ℕ) → Fin 1 → Ciphertext 1 (q κ) := fun κ _ =>
+      ⟨Negacyclic.ofCoeffs ![1],
+        Negacyclic.ofCoeffs ![1] * s κ + castPoly ((1 : ℤ) • Negacyclic.ofCoeffs ![1])⟩
+    let targets : (κ : ℕ) → Fin 1 → Negacyclic (ZMod (q κ)) 1 := fun _ _ => 0
+    StatisticallyIndistinguishable
+        (multiAdditiveRealEnsemble (fun _ => 1) q (fun _ => 2) (fun _ => 1)
+          (fun κ => 2 ^ κ) (fun _ => 1) s cts targets (fun _ => {0}))
+        (multiAdditiveSimEnsemble (fun _ => 1) q (fun _ => 2) (fun _ => 1)
+          (fun κ => 2 ^ κ) (fun _ => 1) cts targets (fun _ => {0}) (fun _ => by decide)) ∧
+      ComputationallyIndistinguishable
+        (multiAdditiveRealEnsemble (fun _ => 1) q (fun _ => 2) (fun _ => 1)
+          (fun κ => 2 ^ κ) (fun _ => 1) s cts targets (fun _ => {0}))
+        (multiAdditiveSimEnsemble (fun _ => 1) q (fun _ => 2) (fun _ => 1)
+          (fun κ => 2 ^ κ) (fun _ => 1) cts targets (fun _ => {0}) (fun _ => by decide)) := by
+  intro q s cts targets
+  have hneg : Negligible fun κ => smudgingError 1 1 (2 ^ κ) := by
+    refine negligible_of_le
+      (negligible_geometric (ratio := (1 / 2 : ℝ≥0)) (by norm_num)) fun κ => ?_
+    have hpow : (2 : ℝ≥0) ^ κ ≤ (2 * 2 ^ κ + 1 : ℕ) := by
+      exact_mod_cast (show 2 ^ κ ≤ 2 * 2 ^ κ + 1 by omega)
+    rw [smudgingError, one_div, inv_pow, one_mul, Nat.cast_one, one_div]
+    exact inv_anti₀ (by positivity) hpow
+  have hphase : ∀ κ (k : Fin 1),
+      (cts κ k).phase (s κ) = targets κ k + castPoly ((1 : ℤ) • Negacyclic.ofCoeffs ![1]) :=
+    fun κ _ => by dsimp only [cts, targets, Ciphertext.phase]; rw [add_sub_cancel_left, zero_add]
+  have he : ∀ (_ : ℕ) (_ : Fin 1) (r : Fin 1),
+      |(Negacyclic.ofCoeffs ![(1 : ℤ)]).coeffs r| ≤ (1 : ℤ) :=
+    fun _ _ r => by rw [Fin.eq_zero r]; simp
+  exact ⟨multiAdditive_statisticallyIndistinguishable (fun _ => 1) q (fun _ => 2)
+      (fun _ => 1) (fun _ => 1) (fun κ => 2 ^ κ) (fun _ => 1) s cts targets
+      (fun _ _ => Negacyclic.ofCoeffs ![1]) hphase he
+      (fun _ => {0}) (fun _ => by decide) (PolynomiallyBounded.const 1) hneg,
+    multiAdditive_indistinguishable_of_negligible_smudging (fun _ => 1) q (fun _ => 2)
+      (fun _ => 1) (fun _ => 1) (fun κ => 2 ^ κ) (fun _ => 1) s cts targets
+      (fun _ _ => Negacyclic.ofCoeffs ![1]) hphase he
+      (fun _ => {0}) (fun _ => by decide) (PolynomiallyBounded.const 1) hneg⟩
+
+/-- Concrete PPT word-level zero-smudging break refuting `WithinDistinguisherControl` bounds
+at `ct.mask = 0`. -/
 example :
     ¬ Game.IndistinguishableWithin
       (fun W κ => distinguishingGame
         (multiAdditiveRealEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 2) (fun _ => 1)
           (fun _ => 0) (fun _ => 1) (fun _ => 0)
           (fun _ _ => ⟨0, 0 + castPoly ((1 : ℤ) • Negacyclic.ofCoeffs fun _ => 1)⟩)
-          (fun _ => {0}) κ) (W κ))
+          (fun _ _ => 0) (fun _ => {0}) κ) (W κ))
       (fun W κ => distinguishingGame
         (multiAdditiveSimEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 2) (fun _ => 1)
           (fun _ => 0) (fun _ => 1)
@@ -600,6 +653,53 @@ example :
       simp only [Negacyclic.coeffs_zero, Pi.zero_apply, castPoly] at h0
       exact absurd h0 (by decide))
     (fun _ => {0}) (fun _ => by decide) (fun _ _ => ⟨0, by norm_num⟩)
+
+/-- Concrete PPT word-level zero-smudging break with nonzero mask (`ct.mask = 1`, `q κ = 2^(κ+1)`,
+`e = 2^κ`, `n = 2`, `C = {0}`) refuting both `ComputationallyIndistinguishable` and
+`WithinDistinguisherControl` bounds on the full-transcript ensembles. -/
+example :
+    let q : ℕ → ℕ := fun κ => 2 ^ (κ + 1)
+    let s : (κ : ℕ) → Negacyclic (ZMod (q κ)) 1 := fun _ => Negacyclic.ofCoeffs ![1]
+    let cts : (κ : ℕ) → Fin 1 → Ciphertext 1 (q κ) := fun κ _ =>
+      ⟨Negacyclic.ofCoeffs ![1], Negacyclic.ofCoeffs ![1 + (2 ^ κ : ZMod (q κ))]⟩
+    let targets : (κ : ℕ) → Fin 1 → Negacyclic (ZMod (q κ)) 1 := fun _ _ => 0
+    ¬ ComputationallyIndistinguishable
+        (multiAdditiveRealEnsemble (fun _ => 1) q (fun _ => 2) (fun _ => 1)
+          (fun _ => 0) (fun _ => 1) s cts targets (fun _ => {0}))
+        (multiAdditiveSimEnsemble (fun _ => 1) q (fun _ => 2) (fun _ => 1)
+          (fun _ => 0) (fun _ => 1) cts targets (fun _ => {0}) (fun _ => by decide)) ∧
+      ¬ Game.IndistinguishableWithin
+        (fun W κ => distinguishingGame
+          (multiAdditiveRealEnsemble (fun _ => 1) q (fun _ => 2) (fun _ => 1)
+            (fun _ => 0) (fun _ => 1) s cts targets (fun _ => {0}) κ) (W κ))
+        (fun W κ => distinguishingGame
+          (multiAdditiveSimEnsemble (fun _ => 1) q (fun _ => 2) (fun _ => 1)
+            (fun _ => 0) (fun _ => 1) cts targets (fun _ => {0}) (fun _ => by decide) κ) (W κ))
+        WithinDistinguisherControl (fun _ _ => (2⁻¹ : ℝ≥0)) := by
+  intro q s cts targets
+  have hne : ∀ κ, (cts κ ⟨0, Nat.zero_lt_one⟩).phase (s κ) ≠ targets κ ⟨0, Nat.zero_lt_one⟩ := by
+    intro κ h
+    have h0 := congrArg (fun p : Negacyclic (ZMod (q κ)) 1 => p.coeffs 0) h
+    have hmul : (Negacyclic.ofCoeffs ![1] * s κ).coeffs 0 = (1 : ZMod (q κ)) := by
+      rw [Negacyclic.coeffs_mul, negacyclicMul]
+      simp [s, rotMatrix, Matrix.mulVec, dotProduct]
+    simp only [cts, targets, Ciphertext.phase, Negacyclic.coeffs_sub, Pi.sub_apply, hmul,
+      Matrix.cons_val_zero, add_sub_cancel_left, Negacyclic.coeffs_zero, Pi.zero_apply] at h0
+    have hval : ((2 ^ κ : ℕ) : ZMod (q κ)).val = 2 ^ κ :=
+      ZMod.val_natCast_of_lt (by
+        dsimp only [q]
+        rw [pow_succ]
+        have := Nat.two_pow_pos κ
+        omega)
+    have hpow0 : (2 : ℕ) ^ κ = 0 := by
+      rw [← hval, Nat.cast_pow, Nat.cast_ofNat, h0, ZMod.val_zero]
+    exact pow_ne_zero κ two_ne_zero hpow0
+  exact ⟨not_multiAdditive_indistinguishable_zeroSmudging_of_phase_ne q (fun _ => 2) (fun _ => 1)
+      (fun _ => 1) s cts targets (fun _ => {0}) (fun _ => by decide) (fun _ => Nat.zero_lt_one)
+      (Filter.Frequently.of_forall hne),
+    not_multiAdditive_controlWithin_zeroSmudging_of_phase_ne q (fun _ => 2) (fun _ => 1)
+      (fun _ => 1) s cts targets (fun _ => {0}) (fun _ => by decide) (fun _ => Nat.zero_lt_one)
+      hne (fun _ _ => ⟨0, by norm_num⟩)⟩
 
 /-- Concrete PPT word-level non-degenerate uniform-secret full-corruption break. -/
 example :
@@ -622,5 +722,207 @@ example :
     (fun _ _ => ⟨0, by norm_num⟩)
 
 end ThresholdFHEConcrete
+
+/-! ### Multi-Key RLWE Relinearization Compiled `@[csimp]` Scaling and Boundary Checks -/
+
+section MultiKeyRelinScaling
+
+open Cslib.Crypto.RLWE.MultiKey
+
+-- Compiled `@[csimp]` evaluation of `MultiKey.bgvMul` at `n = 3, d = 16, q = 67108859, t = 3,
+-- b = 9`, multiplying `m₁ = 1 + X^9` (party `0`) by `m₂ = 2 + X^8` (party `2`) across degree-16
+-- negacyclic wrap-around `(1 + X^9) * (2 + X^8) = 2 + 2 X + X^8 + 2 X^9` in
+-- `(ZMod 3)[X]/(X^16 + 1)`. Succeeds at `ℓ = 3` (`q ≤ 2 ^ 27`, within the worst-case
+-- `mkRelinNoiseBound` decryption margin) and fails when under-decomposed at `ℓ = 1` (`q > 2 ^ 9`).
+private def checkScaledMultiKeyBGVMul (ℓ : ℕ) : Bool :=
+  let q := 67108859
+  let t : ℕ := 3
+  let b := 9
+  let s : Fin 3 → Negacyclic (ZMod q) 16 := fun i =>
+    Negacyclic.ofCoeffs fun p => if p.val = i.val then 1 else if p.val = i.val + 1 then -1 else 0
+  let r : Fin 3 → Negacyclic (ZMod q) 16 := fun i =>
+    Negacyclic.ofCoeffs fun p => if p.val = i.val + 2 then 1 else 0
+  let a : Fin ℓ → Negacyclic (ZMod q) 16 := fun k =>
+    Negacyclic.ofCoeffs fun p => ((1024 * (k.val + 1) + 17 * p.val + 3 : ℕ) : ZMod q)
+  let a' : Fin ℓ → Negacyclic (ZMod q) 16 := fun k =>
+    Negacyclic.ofCoeffs fun p => ((2048 * (k.val + 1) + 29 * p.val + 5 : ℕ) : ZMod q)
+  let e : Negacyclic ℤ 16 := Negacyclic.ofCoeffs fun p => if p.val = 0 then 1 else 0
+  let rks : Fin 3 → MKRelinKey 16 q ℓ := fun i =>
+    { bVec := fun k => a k * s i + castPoly ((t : ℤ) • e)
+      dVec := fun k => a k * r i + (2 ^ (k.val * b) : ZMod q) • s i + castPoly ((t : ℤ) • e)
+      fVec := fun k => a' k * s i + (2 ^ (k.val * b) : ZMod q) • r i + castPoly ((t : ℤ) • e) }
+  let m₁ : Negacyclic (ZMod t) 16 :=
+    Negacyclic.ofCoeffs fun p => if p.val = 0 then 1 else if p.val = 9 then 1 else 0
+  let m₂ : Negacyclic (ZMod t) 16 :=
+    Negacyclic.ofCoeffs fun p => if p.val = 0 then 2 else if p.val = 8 then 1 else 0
+  let ct₁ : MKCiphertext 3 16 q :=
+    MKCiphertext.ofSingle 0 (BGV.encrypt t (s 0)
+      (Negacyclic.ofCoeffs fun p => ((5000 * (p.val + 1) + 11 : ℕ) : ZMod q)) e m₁)
+  let ct₂ : MKCiphertext 3 16 q :=
+    MKCiphertext.ofSingle 2 (BGV.encrypt t (s 2)
+      (Negacyclic.ofCoeffs fun p => ((7000 * (p.val + 1) + 13 : ℕ) : ZMod q)) e m₂)
+  let v₁ : Negacyclic ℤ 16 := centerLiftPoly m₁ + (t : ℤ) • e
+  let v₂ : Negacyclic ℤ 16 := centerLiftPoly m₂ + (t : ℤ) • e
+  let prod := bgvMul b a' rks ct₁ ct₂
+  decide (∀ p, |v₁.coeffs p| ≤ 4) &&
+    decide (∀ p, |v₂.coeffs p| ≤ 2) &&
+    (2 * (16 * 4 * 2 + t * mkRelinNoiseBound 3 16 b ℓ 1 1 1 1 1 + t * 3 * 1) < q) &&
+    decide (bgvDecrypt t prod (fun i => mkPartial t prod i (s i) e) = m₁ * m₂)
+
+#guard checkScaledMultiKeyBGVMul 3
+#guard !checkScaledMultiKeyBGVMul 1
+
+end MultiKeyRelinScaling
+
+section SlotBatchingBitonicSortWitnesses
+
+open Cslib.Crypto.RLWE.SlotBatching Cslib.BitonicSort ForMathlib.Polynomial.FiniteFieldCompare
+
+private theorem bfvWit_mod : 2 ^ 249 % 17 = 2 := by
+  rw [show (249 : ℕ) = 4 * 62 + 1 by norm_num, pow_add, pow_mul]
+  norm_num [Nat.mul_mod, Nat.pow_mod]
+
+private theorem bfvMulNoise17_le {B₁ B₂ C₁ C₂ : ℕ} (h1 : B₁ ≤ C₁) (h2 : B₂ ≤ C₂)
+    (hC₁ : C₁ ≤ 2 ^ 120) (hC₂ : C₂ ≤ 2 ^ 120) :
+    mulNoise (2 ^ 2) 17 (2 ^ 249) 1 249 1 1 B₁ B₂ ≤ 268 * (C₁ + C₂) + 2040 := by
+  have hprod : ((17 : ℚ) / ((2 ^ 249 : ℕ) : ℚ)) * ((2 ^ 2 : ℚ) * B₁ * B₂) ≤ 1 := by
+    rw [div_mul_eq_mul_div, div_le_one (by positivity)]
+    have h249 : (2 ^ 249 : ℕ) = 512 * (2 ^ 120 * 2 ^ 120) := by
+      rw [show (512 : ℕ) = 2 ^ 9 by norm_num, ← Nat.pow_add, ← Nat.pow_add]
+    exact_mod_cast (Nat.mul_le_mul_left 17 (Nat.mul_le_mul (Nat.mul_le_mul_left 4 (h1.trans hC₁))
+      (h2.trans hC₂))).trans (by nlinarith)
+  have hq : tensorNoiseBound (2 ^ 2) 17 (2 ^ 249) 1 B₁ B₂ ≤
+      ((268 * (C₁ + C₂) + 1040 : ℕ) : ℚ) := by
+    dsimp only [tensorNoiseBound, scaledProdNoiseBound]
+    rw [bfvWit_mod]
+    push_cast
+    nlinarith [show (B₁ : ℚ) + B₂ ≤ C₁ + C₂ by exact_mod_cast Nat.add_le_add h1 h2]
+  exact (Nat.add_le_add (Nat.floor_le_of_le hq) le_rfl).trans (by norm_num)
+
+private theorem bfvPowNoise17_le {Bd : ℕ} (hBd : Bd ≤ 2 ^ 16) :
+    ∀ n : ℕ, n ≤ 16 → bfvPowNoise (2 ^ 2) 17 (2 ^ 249) 1 249 1 1 Bd n ≤
+      2 ^ (16 + 20 * Nat.log2 n)
+  | 0, _ => by
+    conv_lhs => rw [bfvPowNoise.eq_1, WellFounded.Nat.fix_eq]
+    norm_num
+  | 1, _ => by
+    conv_lhs => rw [bfvPowNoise.eq_1, WellFounded.Nat.fix_eq]
+    exact hBd.trans (Nat.pow_le_pow_right two_pos (by omega))
+  | n + 2, hn => by
+    have hstep {a b : ℕ} (hab : b ≤ a) (ha : 11 ≤ a) :
+        268 * (2 ^ a + 2 ^ b) + 2040 ≤ 2 ^ (a + 10) := by
+      nlinarith [Nat.pow_le_pow_right two_pos hab,
+        le_trans (by norm_num : 2040 ≤ 2 ^ 11) (Nat.pow_le_pow_right two_pos ha),
+        show 2 ^ (a + 10) = 1024 * 2 ^ a by rw [Nat.pow_add, mul_comm]]
+    have hlg : Nat.log2 (n + 2) = Nat.log2 ((n + 2) / 2) + 1 := by
+      conv_lhs => rw [Nat.log2_def]
+      simp
+    have hlg_le := Nat.lt_succ_iff.mp ((Nat.log2_lt (by omega : (n + 2) / 2 ≠ 0)).mpr
+      (by omega : (n + 2) / 2 < 2 ^ 4))
+    have hih := bfvPowNoise17_le hBd ((n + 2) / 2) (by omega)
+    have hsq := (bfvMulNoise17_le hih hih (Nat.pow_le_pow_right two_pos (by omega))
+      (Nat.pow_le_pow_right two_pos (by omega))).trans (hstep le_rfl (by omega))
+    conv_lhs => rw [bfvPowNoise.eq_1, WellFounded.Nat.fix_eq]
+    dsimp only
+    simp only [← bfvPowNoise.eq_1]
+    split_ifs
+    · exact hsq.trans (Nat.pow_le_pow_right two_pos (by omega))
+    · exact ((bfvMulNoise17_le hsq hBd (Nat.pow_le_pow_right two_pos (by omega))
+        (by norm_num)).trans (hstep (by omega) (by omega))).trans_eq (congrArg (2 ^ ·) (by omega))
+
+private theorem bfvOddSum17_le {Bd M : ℕ}
+    (hpow : ∀ n, n ≤ 16 → bfvPowNoise (2 ^ 2) 17 (2 ^ 249) 1 249 1 1 Bd n ≤ M) :
+    ∀ n, n ≤ 8 → bfvOddSumNoise (2 ^ 2) 17 (2 ^ 249) 1 249 1 1 Bd (signPolyCoeff 17) n ≤
+      n * (16 * M + 34)
+  | 0, _ => by simp [bfvOddSumNoise]
+  | n + 1, hn => by
+    rw [bfvOddSumNoise]
+    split_ifs
+    · exact (bfvOddSum17_le hpow n (by omega)).trans (Nat.mul_le_mul_right _ (by omega))
+    · dsimp only [bfvScalarMulNoise]
+      rw [bfvWit_mod, add_assoc]
+      have hcv := Nat.le_of_lt_succ (ZMod.val_lt (signPolyCoeff 17 n))
+      have := Nat.mul_le_mul hcv (hpow (2 * n + 1) (by omega))
+      exact (Nat.add_le_add (bfvOddSum17_le hpow n (by omega))
+        (by omega : _ ≤ 16 * M + 34)).trans_eq (Nat.succ_mul n (16 * M + 34)).symm
+
+private theorem bfvStage17_lt :
+    2 * (17 * slotBitonicSortBFVNoise 2 17 (2 ^ 249) 1 249 1 1 1 + (2 ^ 249 % 17) * (17 - 1)) <
+      2 ^ 249 := by
+  set Bd := partnerCtBFVNoise 2 17 (2 ^ 249) 1 249 1 1 + 1 + 2
+  have hBd : Bd ≤ 2 ^ 16 := by simp [Bd, partnerCtBFVNoise]
+  have hpow (n : ℕ) (hn16 : n ≤ 16) : bfvPowNoise (2 ^ 2) 17 (2 ^ 249) 1 249 1 1 Bd n ≤ 2 ^ 96 :=
+    (bfvPowNoise17_le hBd n hn16).trans (Nat.pow_le_pow_right two_pos (by
+      rcases Nat.eq_zero_or_pos n with rfl | hpos
+      · simp
+      · linarith [Nat.lt_succ_iff.mp ((Nat.log2_lt hpos.ne').mpr (by omega : n < 2 ^ 5))]))
+  have hlt : bfvLtNoise (2 ^ 2) 17 (2 ^ 249) 1 249 1 1 1
+      (partnerCtBFVNoise 2 17 (2 ^ 249) 1 249 1 1) ≤ 2 ^ 109 := by
+    dsimp only [bfvLtNoise, bfvSignNoise, bfvScalarMulNoise]
+    rw [bfvWit_mod, show (17 - 1) / 2 = 8 from rfl, show 17 - 1 = 16 from rfl]
+    have hv := Nat.le_of_lt_succ (ZMod.val_lt (2 : ZMod 17)⁻¹)
+    nlinarith [show ((2 : ZMod 17)⁻¹.val - 1) * 2 ≤ 30 by omega, bfvOddSum17_le hpow 8 le_rfl,
+      hpow 16 le_rfl, le_trans (by norm_num : 274 ≤ 2 ^ 9)
+        (Nat.pow_le_pow_right two_pos (by omega : 9 ≤ 96)),
+      show (2 ^ 109 : ℕ) = 2 ^ 13 * 2 ^ 96 by rw [← Nat.pow_add]]
+  have hsel : 2 ^ 2 * (17 / 2) * (bfvLtNoise (2 ^ 2) 17 (2 ^ 249) 1 249 1 1 1
+      (partnerCtBFVNoise 2 17 (2 ^ 249) 1 249 1 1) + 2) + 2 ≤ 2 ^ 115 := by
+    nlinarith [show (2 ^ 115 : ℕ) = 64 * 2 ^ 109 by ring,
+      Nat.pow_le_pow_right two_pos (by omega : 7 ≤ 109)]
+  rw [slotBitonicSortBFVNoise, show numBitonicLayers (2 - 1) = 1 by decide]
+  dsimp only [slotBitonicRunBFVNoise, slotBitonicStageBFVNoise, bfvSelectNoise]
+  rw [bfvWit_mod]
+  have hout := bfvMulNoise17_le hsel hBd (Nat.pow_le_pow_right two_pos (by omega))
+    (Nat.pow_le_pow_right two_pos (by omega))
+  exact lt_of_le_of_lt (by nlinarith [Nat.pow_le_pow_right two_pos (by omega : 16 ≤ 115),
+    show (2 ^ 129 : ℕ) = 2 ^ 14 * 2 ^ 115 by rw [← Nat.pow_add]] : _ ≤ 2 ^ 129)
+    (Nat.pow_lt_pow_right one_lt_two (by norm_num))
+
+-- W1b: Closed packed BFV bitonic sort at `m = 2, t = 17, ζ = 9, q = 2 ^ 249, b = 1, ℓ = 249`
+-- (`q % 17 = 2 ≠ 0`), sorting reversed pairs `![5, 2]` and `![7, 1]` simultaneously.
+private example :
+    letI : Fact (Nat.Prime 17) := ⟨by decide⟩
+    let q := 2 ^ 249
+    let hprim : IsPrimitiveRoot (9 : ZMod 17) (2 * 2 ^ 2) :=
+      negacyclicCRT_isPrimitiveRoot_of_pow_eq_neg_one (by decide) (by decide)
+    let s : Negacyclic ℤ (2 ^ 2) := Negacyclic.negacyclicX
+    let a : Negacyclic (ZMod q) (2 ^ 2) := Negacyclic.ofCoeffs ![3, 5, 7, 11]
+    let e : Negacyclic ℤ (2 ^ 2) := Negacyclic.ofCoeffs ![1, 0, -1, 1]
+    let rlk : KeySwitchKey (2 ^ 2) q 249 := kskEncrypt 1 (castPoly s) (castPoly s ^ 2)
+      (fun _ => a) (fun _ => e)
+    let rotF (r : Fin (2 - 1)) : KeySwitchKey (2 ^ 2) q 249 :=
+      kskEncrypt 1 (castPoly s)
+        (galoisAutomorph (5 ^ (2 ^ r.val)) (Odd.pow odd_five) (castPoly s))
+        (fun _ => a) (fun _ => e)
+    let rotB (r : Fin (2 - 1)) : KeySwitchKey (2 ^ 2) q 249 :=
+      kskEncrypt 1 (castPoly s)
+        (galoisAutomorph (5 ^ (2 ^ 1 - 2 ^ r.val)) (Odd.pow odd_five) (castPoly s))
+        (fun _ => a) (fun _ => e)
+    let u : Fin 2 → Fin (2 ^ 2 / 2) → ZMod 17 := fun row col =>
+      if row.val = 0 then (![5, 2] : Fin 2 → ZMod 17) col
+      else (![7, 1] : Fin 2 → ZMod 17) col
+    let ct := BFV.encrypt 17 (castPoly s) a e ((batchEquiv (m := 2) (by decide) 9 hprim).symm u)
+    let dec := batchEquiv (m := 2) (by decide) 9 hprim
+      (BFV.decrypt 17 (castPoly s)
+        (slotBitonicSortBFV (by decide) 9 hprim 1 249 rlk rotF rotB true ct))
+    q % 17 ≠ 0 ∧ ∀ col : Fin 2, dec 0 col = (![2, 5] : Fin 2 → ZMod 17) col ∧
+      dec 1 col = (![1, 7] : Fin 2 → ZMod 17) col := by
+  have : Fact (Nat.Prime 17) := ⟨by decide⟩
+  intro q hprim s a e rlk rotF rotB u ct dec
+  have he : ∀ i : Fin (2 ^ 2), |e.coeffs i| ≤ (1 : ℕ) := fun i => by fin_cases i <;> decide
+  have hs : ∀ i : Fin (2 ^ 2), |s.coeffs i| ≤ (1 : ℕ) := fun i => by
+    fin_cases i <;> simp [s, Negacyclic.negacyclicX]
+  have hsort (row : Fin 2) (col : Fin (2 ^ 2 / 2)) :=
+    bfv_batchEquiv_decrypt_slotBitonicSort (m := 2) (t := 17) (q := q) (by decide) 9 hprim
+      1 249 1 1 1 true s rlk (fun _ => e) rotF rotB (fun _ _ => e) (fun _ _ => e)
+      (fun _ => le_rfl) (fun _ => hs) (fun _ => isKSK_kskEncrypt _ _ _ _ _) (fun _ _ => he)
+      (fun _ _ => isKSK_kskEncrypt _ _ _ _ _) (fun _ _ => isKSK_kskEncrypt _ _ _ _ _)
+      (fun _ _ _ => he) (fun _ _ _ => he) ct u e (phase_encrypt 17 _ a e _) he
+      bfvStage17_lt row (fun _ c => by fin_cases row <;> fin_cases c <;> decide) col
+  exact ⟨(bfvWit_mod : q % 17 = 2).symm ▸ (by decide : 2 ≠ 0), fun col =>
+    ⟨(hsort 0 col).trans (by fin_cases col <;> decide),
+     (hsort 1 col).trans (by fin_cases col <;> decide)⟩⟩
+
+end SlotBatchingBitonicSortWitnesses
 
 end CslibFrontierTests.Crypto.BFV

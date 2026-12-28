@@ -17,7 +17,7 @@ public import CslibFrontier.Probability.StatisticalDistance.BoxSmudging
 import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -49,9 +49,11 @@ error distributions are bounded on integer intervals; no Gaussians are used.
 * **Selective-tag weak CCA security (`mp12_selTagAdvantage_le`):** Concrete three-hop bound
   `2 * lhl + smudge + LWE.advantage ... (mp12Reduction P A)`, via real key → punctured key
   (leftover-hash closeness of `(Abar, Abar R)` to uniform, twice), `e₁ + e_bar R` → fresh `e₁`
-  (interval smudging of `P.e1S`), and LWE sample → uniform. The word-level PPT realization,
-  proved leftover-hash and dyadic-box smudging bounds, and asymptotic `SelTagCCA` theorem under
-  standard `DecisionLWE` live in `CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Word`.
+  (interval smudging of `MP12Params.e1S`), and LWE sample → uniform. The word-level PPT
+  realization, proved leftover-hash and dyadic-box smudging bounds, and asymptotic
+  `WordTagPKE.SelTagCCA` theorem under the library's `DecisionLWE` predicate in the
+  superpolynomial modulus-to-noise regime live in
+  `CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Word`.
 * **IND-CCA2 (`mp12_cca2Advantage_le`):** Applying `TagPKE.cca2Advantage_le` with a
   `Signature.Scheme` and injective `encodeVK : VK → {u : Fin n → ZMod 2 // u ≠ 0}` adds
   `(OTS.oneTimeSufCmaExperiment ((mp12Scheme P).cca2ToForger encodeVK A)).succProbability` to the
@@ -103,15 +105,25 @@ error distributions are bounded on integer intervals; no Gaussians are used.
   2. Formalizes a caller-supplied `TagPKE` with two-phase selective-tag weak CCA ([Kiltz2006],
      Section 3.2) over nonzero tags `{u : Fin n → ZMod 2 // u ≠ 0}`, rather than MP12 Theorem
      6.3's standalone randomized-tag (`u ← U \ {0}`) CCA1 PKE.
-  3. Uses bounded interval smudging on `P.e1S` (e.g. `sampleBox` / `smudging_closeTo` or
+  3. Uses bounded interval smudging on `MP12Params.e1S` (e.g. `sampleBox` / `smudging_closeTo` or
      `sampleDyadicBox` / `dyadicSmudging_closeTo`) to drown `e_bar R` directly, rather than MP12's
-     discrete Gaussian `e₁` plus LHL hiding of `-b̄ᵀ R`.
-  4. Leftover-hash regularity `CloseTo (lhlReal P) uniform lhl` and interval smudging of `P.e1S`
-     are taken as concrete hypotheses here; the word-level instantiation in
+     discrete Gaussian `e₁` plus LHL hiding of `-b̄ᵀ R`. Whenever `mbar * BR * P.Be ≥ 1`,
+     `MP12Params.Valid` (`e1_le` and `margin : 4 * (P.B1 + mbar * BR * P.Be) < 2 ^ w`) together
+     with `hsmudge` forces `2 * mbar * BR * P.Be < smudge * 2 ^ w`, i.e.
+     `2 ^ w / P.Be > 2 * mbar * BR / smudge`. Negligible `smudge` therefore forces a
+     superpolynomial modulus-to-noise ratio `2 ^ w / P.Be`, strictly stronger than
+     [MicciancioPeikert2012], Section 6.3, Theorem 6.3's polynomial-modulus LWE regime.
+  4. Leftover-hash regularity `CloseTo (lhlReal P) uniform lhl` and interval smudging of
+     `MP12Params.e1S` are taken as concrete hypotheses here; the word-level instantiation in
      `CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Word` discharges both, certifies
      the word-level decision-LWE reduction as uniform strict PPT, and proves asymptotic
-     `WordTagPKE.SelTagCCA` under standard `DecisionLWE` (and `Encryption.INDCCA2` via
-     `TagPKE.word_indcca2`).
+     `WordTagPKE.SelTagCCA` under the library's `DecisionLWE` predicate in the superpolynomial
+     modulus-to-noise regime (and `Encryption.INDCCA2` via `TagPKE.word_indcca2`):
+     `Negligible (fun κ => (1 : ℝ≥0) / 2 ^ b1 κ)`, `hmargin`, and unary polynomial-time `η` force
+     superpolynomial `2 ^ w κ / η κ` (quasipolynomial for `b1 κ = Θ((log κ) ^ 2)`, or exponential
+     `2 ^ Ω(κ)` with `2 ^ w κ ≥ 2 ^ (κ + 3)` under linear `b1 κ = Ω(κ)`, which requires
+     `n κ = ω(κ)` for subexponential-in-`n` LWE since `n κ = O(κ)` falls to polynomial-time
+     lattice reduction such as LLL/BKZ).
 
 ## References
 
@@ -738,27 +750,6 @@ private theorem mp12Reduction_eq (P : MP12Params n mbar w)
       let μ ← ProbComp.uniform Bool
       redGuess P A st O R b μ) := rfl
 
-private noncomputable def lweBind (P : MP12Params n mbar w)
-    (A : TagPKE.SelTagAdversary (PublicKey n mbar w) {u : Fin n → ZMod 2 // u ≠ 0}
-      (CtBody n mbar w))
-    (tail : A.St → ({u : Fin n → ZMod 2 // u ≠ 0} × CtBody n mbar w → Option Bool) →
-      Matrix (Fin mbar) (Fin n × Fin w) ℤ → (Fin (mbar + 1) → ZMod (2 ^ w)) → Bool →
-      (Fin mbar → ℤ) → Game) : Game :=
-  (ProbComp.eval A.commit).bind fun c =>
-  (Cslib.Probability.PMF.uniformOfFintype (Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)))).bind
-    fun Abar =>
-  (ProbComp.eval P.trapS).bind fun R =>
-  (Cslib.Probability.PMF.uniformOfFintype (Fin n → ZMod (2 ^ w))).bind fun uvec =>
-  let pk : PublicKey n mbar w := ⟨taggedMatrix w Abar R (-frdMatrix w P.f c.1.val), uvec⟩
-  let O := restrictTo c.1 fun u => mp12DecryptWith P (-frdMatrix w P.f c.1.val) R pk u.val
-  (ProbComp.eval ((A.phase1 c.2 pk).run fun q => pure (O q))).bind fun st =>
-  (Cslib.Probability.PMF.uniformOfFintype Bool).bind fun μ =>
-  (Cslib.Probability.PMF.uniformOfFintype (Fin n → ZMod (2 ^ w))).bind fun s =>
-  (ProbComp.eval P.ebarS).bind fun ebar =>
-  (ProbComp.eval P.e0S).bind fun e0 =>
-  tail st O R (lweMatrix Abar uvec *ᵥ s + Fin.cons (e0 : ZMod (2 ^ w))
-    fun j => (ebar j : ZMod (2 ^ w))) μ ebar
-
 private theorem advantage_punctured_lwe_le (P : MP12Params n mbar w) {BR : ℕ} (hP : P.Valid BR)
     (A : TagPKE.SelTagAdversary (PublicKey n mbar w) {u : Fin n → ZMod 2 // u ≠ 0}
       (CtBody n mbar w))
@@ -769,23 +760,16 @@ private theorem advantage_punctured_lwe_le (P : MP12Params n mbar w) {BR : ℕ} 
       (LWE.realGame (Cslib.Probability.PMF.uniformOfFintype (Fin n → ZMod (2 ^ w)))
         (ProbComp.eval (mp12ErrS P)) (mp12Reduction P A)) ≤
       smudge := by
-  have hpunc : ProbComp.eval (puncturedGame P A) = lweBind P A fun st O R b μ ebar =>
-      ProbComp.eval (redGuessShift P A st O R b μ (ebar ᵥ* R)) := by
-    simp only [puncturedGame, selTail, mp12Encrypt, lweBind, ProbComp.eval_bind, ProbComp.eval_pure,
-      ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind, encryptCore_punctured]
-    pmf_swap
-    exact (eval_redGuessShift ..).symm
-  have hreal : LWE.realGame (Cslib.Probability.PMF.uniformOfFintype (Fin n → ZMod (2 ^ w)))
-        (ProbComp.eval (mp12ErrS P)) (mp12Reduction P A) =
-      lweBind P A fun st O R b μ _ => ProbComp.eval (redGuess P A st O R b μ) := by
-    simp only [LWE.realGame, LWE.eval_realExperiment, mp12Reduction_eq, mp12ErrS, lweBind,
-      ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
-      Cslib.Probability.PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.pure_bind,
-      bind_uniform_lweMatrix, lweAbar_lweMatrix, lweMatrix_zero]
-    pmf_swap
-  rw [hpunc, hreal]
-  unfold lweBind
+  simp only [puncturedGame, selTail, mp12Encrypt, LWE.realGame, LWE.eval_realExperiment,
+    mp12Reduction_eq, mp12ErrS, rhl_inline, ProbComp.eval_uniform, encryptCore_punctured,
+    bind_uniform_lweMatrix, lweAbar_lweMatrix, lweMatrix_zero]
+  rhl_swap left e0 to_front
+  rhl_swap left ebar to_front
+  rhl_swap left s to_front
+  rhl_swap right c before Abar
+  rhl_swap right R before uvec
   peel_binds
+  rw [← eval_redGuessShift]
   exact advantage_redGuessShift_le P A st _ R _ _ hsmudge
     (natAbs_vecMul_le (hP.ebar_le _ ebar_mem) (hP.trap_le _ R_mem))
 
@@ -832,8 +816,12 @@ private theorem randomGame_mp12Reduction (P : MP12Params n mbar w)
 of [MicciancioPeikert2012], Section 6.3, Theorem 6.3 (p. 36, proof pp. 36–37 in IACR ePrint
 2011/501; using a Dual-Regev single-bit `uvec` payload and bounded interval smudging in place of
 coset encoding and Gaussians); this is a per-instance concrete bound whose word-level PPT
-realization and asymptotic `SelTagCCA` security under standard `DecisionLWE` are proved in
-`CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Word` (#5293, #13172). The two-phase
+realization and asymptotic `WordTagPKE.SelTagCCA` security under the library's `DecisionLWE`
+predicate in the superpolynomial modulus-to-noise regime are proved in
+`CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Word` (#5293, #13172). Whenever
+`mbar * BR * P.Be ≥ 1`, `MP12Params.Valid` (`e1_le` and `margin`) together with `hsmudge` forces
+`2 ^ w / P.Be > 2 * mbar * BR / smudge`, so negligible `smudge` requires a superpolynomial
+modulus-to-noise ratio rather than Theorem 6.3's polynomial-modulus LWE. The two-phase
 selective-tag weak CCA advantage of `A` is at most
 `2 * lhl + smudge + LWE.advantage (mp12Reduction P A)`. -/
 theorem mp12_selTagAdvantage_le (P : MP12Params n mbar w) {BR : ℕ} (hP : P.Valid BR)
@@ -859,9 +847,13 @@ theorem mp12_selTagAdvantage_le (P : MP12Params n mbar w) {BR : ℕ} (hP : P.Val
 
 /-- Concrete intermediate step toward [MicciancioPeikert2012], Section 6.3, p. 34 (full CCA2
 remark) and Theorem 6.3 (p. 36, IACR ePrint 2011/501; Dual-Regev single-bit `uvec` payload with
-bounded interval smudging) combined with the CHK / Kiltz transform ([CanettiHaleviKatz2004],
-Section 3, Theorem 1, IACR ePrint 2003/182; [Kiltz2006], Section 4.1, Theorem 4.1, p. 9 in the TCC
-2006 full version); its word-level PPT realization and asymptotic `INDCCA2` security are proved via
+bounded interval smudging, forcing `2 ^ w / P.Be > 2 * mbar * BR / smudge` when
+`mbar * BR * P.Be ≥ 1` and thus a superpolynomial modulus-to-noise ratio for negligible `smudge`,
+rather than Theorem 6.3's polynomial-modulus LWE) combined with the CHK / Kiltz transform
+([CanettiHaleviKatz2004], Section 3, Theorem 1, IACR ePrint 2003/182; [Kiltz2006], Section 4.1,
+Theorem 4.1, p. 9 in the TCC 2006 full version); its word-level PPT realization and asymptotic
+`Encryption.INDCCA2` security under the library's `DecisionLWE` predicate in the superpolynomial
+modulus-to-noise regime are proved via
 `CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Word` and `TagPKE.word_indcca2` (#5293,
 #13172). For any full two-phase `BitCCA2Adversary` and injective `encodeVK` into nonzero tags, the
 CHK IND-CCA2 advantage is at most the selective-tag bound of `mp12_selTagAdvantage_le` plus the

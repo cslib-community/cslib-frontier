@@ -71,8 +71,10 @@ per external query and `1` per private sample) and `EmulatesDummyWithin`.
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.Machine.closeTo_closeEval_runFrom_kernel`,
-  `Cslib.Crypto.Protocols.UC.Machine.closeTo_eval_run_kernel`: invariant-guarded approximate
-  `δ`-kernel intertwining bounds `N * δ` and `ε₀ + N * δ`.
+  `Cslib.Crypto.Protocols.UC.Machine.closeTo_eval_run_kernel`,
+  `Cslib.Crypto.Protocols.UC.Machine.mem_runFrom_map_fst`,
+  `Cslib.Crypto.Protocols.UC.Machine.comp_step_map`: invariant-guarded approximate `δ`-kernel
+  intertwining bounds (`N * δ`, `ε₀ + N * δ`) and `runFrom` output/state mapping lemmas.
 * `Cslib.Crypto.Protocols.UC.kernel_exact_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.UC.kernel_indistinguishableWithin`: exact (`0`-error, arbitrary `Within`)
   and approximate (`ε₀ κ + q * δ κ`) machine `Game.IndistinguishableWithin` transfers.
@@ -178,6 +180,34 @@ theorem closeTo_eval_run_kernel (M₁ M₂ : Machine OracleSpec.empty E)
   have h₂ := hinit.bind_left fun s₂ => (closeEval (M₂.runFrom prog s₂)).map Prod.fst
   exact h₁.trans h₂
 
+/-- Mapping the first component of a `ProbOracleComp` result preserves state trajectories in the
+closed support of `Machine.runFrom`. -/
+theorem mem_runFrom_map_fst {ι R1 R2 S : Type} {E : ι → Type}
+    (M : Machine OracleSpec.empty E) (g : R1 → R2) (p : ProbOracleComp E (R1 × S))
+    (sub : M.State) {r2 : R2} {s' : S} {sub' : M.State}
+    (h : ((r2, s'), sub') ∈
+      (closeEval (M.runFrom ((fun a => (g a.1, a.2)) <$> p) sub)).support) :
+    ∃ r1, ((r1, s'), sub') ∈ (closeEval (M.runFrom p sub)).support := by
+  rw [runFrom_map, closeEval_map, PMF.mem_support_map_iff] at h
+  obtain ⟨⟨⟨r1, s0⟩, sub0⟩, hm, heq⟩ := h
+  cases heq
+  exact ⟨r1, hm⟩
+
+/-- Post-composing a program's second output component with `f` commutes through `closeEval` and
+`Equiv.prodAssoc` via a single-state deterministic pushforward. -/
+theorem comp_step_map {ι R S1 S2 : Type} {E : ι → Type}
+    (M : Machine OracleSpec.empty E) (f : S1 → S2)
+    {p1 : ProbOracleComp E (R × S1)} {p2 : ProbOracleComp E (R × S2)}
+    (hp : p2 = Prod.map _root_.id f <$> p1) (sub : M.State) :
+    (closeEval (Equiv.prodAssoc R S1 M.State <$> M.runFrom p1 sub)).bind
+        (fun (r, s₁, sub') => (PMF.pure (f s₁, sub')).map (r, ·)) =
+      closeEval (Equiv.prodAssoc R S2 M.State <$> M.runFrom p2 sub) := by
+  rw [hp, runFrom_map, closeEval_map, closeEval_map, closeEval_map]
+  simp only [PMF.pure_map, PMF.map_comp]
+  change PMF.map _ (PMF.map _ _) = _
+  rw [PMF.map_comp]
+  rfl
+
 end Machine
 
 /-! ### Concrete `Game.IndistinguishableWithin` and UC emulation transfers -/
@@ -235,13 +265,6 @@ section Protocols
 
 variable {n : ℕ} {In Out NetQ NetR : Type}
 
-private theorem closeEval_corruptRouter_inl_mem (C : Finset (Fin n))
-    (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
-    {i : Fin n} (hi : i ∈ C) (x : In) (s : P.State) :
-    Machine.closeEval (((corruptRouter C P).handle (.inl (i, x))).run s) =
-      PMF.pure (none, s) := by
-  uc_norm [corruptRouter_handle_inl_of_mem C P hi]
-
 private theorem keep_corruptRouter_of_keep (C : Finset (Fin n))
     (P₁ : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
     (Inv : P₁.State → Prop)
@@ -253,7 +276,7 @@ private theorem keep_corruptRouter_of_keep (C : Finset (Fin n))
     Inv y.2 := by
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | q⟩
   · by_cases hi : i ∈ C
-    · uc_norm [closeEval_corruptRouter_inl_mem C P₁ hi] at hy
+    · rw [closeEval_corruptRouter_inl, ite_eq_left hi] at hy
       exact (PMF.mem_support_pure_iff _ _).mp hy ▸ hs
     · uc_norm [corruptRouter_handle_inl_of_notMem C P₁ hi] at hy
       exact keep (.inl (i, x)) s₁ hs ⟨y.1, y.2⟩ hy
@@ -314,8 +337,8 @@ theorem closeTo_closeEval_corruptRouter_kernel (C : Finset (Fin n))
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | q⟩
   · by_cases hi : i ∈ C
     · rw [corruptRouter_kernel_pure C P₁ P₂ K s₁ (.inl (i, x)) none
-        (closeEval_corruptRouter_inl_mem C P₁ hi x s₁)
-        (fun s₂ => closeEval_corruptRouter_inl_mem C P₂ hi x s₂)]
+        ((closeEval_corruptRouter_inl C P₁ i x s₁).trans (ite_eq_left hi))
+        (fun s₂ => (closeEval_corruptRouter_inl C P₂ i x s₂).trans (ite_eq_left hi))]
       exact (CloseTo.refl _).mono zero_le
     · uc_norm [corruptRouter_handle_inl_of_notMem C _ hi]
       exact step _ s₁ hs

@@ -17,34 +17,53 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Concrete Security Bounds and Refutations for Word-Level LSAG
+# Concrete Fixed-Machine Security Bounds and Refutations for Word-Level LSAG
 
 This module lifts the unregistered intermediate non-asymptotic word-level LSAG reductions of
 `CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability` (`lsagEufCmaGame_succProb_le`
-and `lsagLinkabilityGame_succProb_le`, tracked in `#4088`, `#5285`, `#5293`, `#640`) to uniform
-`PrimeOrderGroupFamily.WithinDiscreteLogControl` bounds, asymptotic security recovery from
-finite-control bounds, and explicit concrete and asymptotic counterexamples showing the necessity of
-unbounded group order (for `DiscreteLog`-based security) and superlogarithmic challenge length.
+and `lsagLinkabilityGame_succProb_le`, tracked in `#4088`, `#5285`, `#5293`, `#640`) to
+fixed-machine `Game.SuccWithin` concrete security bounds under `WithinDiscreteLogControl` (with
+explicit step, query, and ring-size schedules and `< 1` parameter-regime criteria), asymptotic
+security recovery on growing-order group families, and explicit concrete and asymptotic refutations
+showing the necessity of growing group order (for asymptotic `DiscreteLog`-based security) and
+superlogarithmic challenge length.
 
 ## Scope and limitations
 
 * **Inherited intermediate security model (tracked in `#5293`, `#640`):** `lsagEufCmaGame` and
   `lsagLinkabilityGame` inherit `Unforgeability.lean`'s fixed-setup-tag-base (`h ← lsagTagBaseGen`),
   honest-ring EUF-CMA (no `Corrupt` oracle), and witnessed-corruption `t`-linkability model rather
-  than Liu–Wei–Wong's (ACISP 2004) full ad-hoc `Corrupt` model with per-ring `H₂(ring)`.
-* **Existential `ControlProfile` and realization boundary (`#4088`, `#5285`):**
-  `lsagEufCmaGame_succProb_le_of_controlWithin` and
-  `lsagLinkabilityGame_succProb_le_of_controlWithin` existentially quantify a
-  `WithinDiscreteLogControl` `ControlProfile` `B` (independent of `n`, depending on the fixed
-  scheme/setup parameters and adversary program) and polynomial schedules
-  `(Q_real, ringMaxReal, Q_adv, ringMax)` rather than explicit `(t, q, εDL)` adversary bounds. For
-  explicit `MultiTapePTM` machine parameters `(machine, c, dm)`, call `lsagEufCmaGame_succProb_le`
-  and `lsagLinkabilityGame_succProb_le` in `Unforgeability.lean`.
+  than Liu-Wei-Wong's (ACISP 2004) full ad-hoc `Corrupt` model with per-ring `H₂(ring)`.
+* **Fixed-machine finite-control concrete bounds (`#4088`, `#5285`):**
+  `LSAGWithinMachineBudget` fixes one finite-control `MultiTapePTM` `machine` and explicit
+  polynomial step/input-length constants `(c, dm, pubC, pubD)` outside `Game.SuccWithin`, and
+  exposes explicit query and signing-ring budgets `(Q_real, ringMaxReal)` as the resource argument
+  of `Game.SuccWithin` alongside explicit reduction schedules
+  `Q_adv n = c * (pubC * (n + 1) ^ pubD + 1) ^ dm` and `ringMax n = Q_adv n + 1` (via
+  `length_decoderWordLSAGSignReq_ring_le_self`, no post-adversary `∃` over query or step schedules).
+  `exists_withinDiscreteLogControl_lsagGenericDLAdversary` certifies a single polynomially bounded
+  `ControlProfile` `B` depending only on `(F, isLink, ringSize, chalBits, machine, c, dm, pubC,
+  pubD)` (hoisted outside `setup`, `εDL`, `n`, `budget`, and `program`), while computing `(B.tapes,
+  B.states, B.profile)` explicitly as a closed formula of `(k, |Control|, c, dm)` remains tracked
+  under `#5285`.
+* **Growing-order families vs. fixed-order curves:**
+  Both asymptotic recovery (`lsagFixedBaseHonestRingEufCmaSecure_of_controlWithin`,
+  `lsagFixedBaseWitnessedLinkableSecure_of_controlWithin`) and the hoisted existential-profile
+  reductions (`exists_lsagEufCma_succWithin_of_machine`,
+  `exists_lsagLinkability_succWithin_of_machine`) are meaningful only on growing-order group
+  families (such as `schnorrDecodableGroups`, where `setup` ranges over unbounded group orders
+  inside `∃ B`). On any fixed-order curve (`F.Desc = Unit`, including `ristretto255`, `P-256`,
+  and `P-384`), asymptotic security fails, and an existential `B : ControlProfile` constrained only
+  by `PolynomiallyBounded B.profile` cannot exclude brute-force discrete-log profiles of cost
+  exceeding `F.order ()` (which force `εDL n B ≥ 1` and `lsagConcreteError ≥ 4 * √2 > 1`).
+  Non-vacuous concrete security on fixed-order curves requires supplying an explicit quantitative
+  `ControlProfile` `B` (with bounds strictly below `F.order ()`, tracked under `#5285`) directly to
+  the zero-existential transfers `lsagEufCma_succWithin_of_withinDiscreteLogControl` and
+  `lsagLinkability_succWithin_of_withinDiscreteLogControl`, or a bounded-width concrete model.
 * **Refutation witnesses:** `lsagSmallOrderForge` / `lsagSmallOrderLinkAdv` (`1`-`Hash`-query) and
   `lsagZeroQueryChallengeForge` / `lsagZeroQueryChallengeLinkAdv` (`0`-query) attack singleton
   sub-rings drawn from `lsagKeysGen`.
@@ -53,24 +72,37 @@ unbounded group order (for `DiscreteLog`-based security) and superlogarithmic ch
 
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.lsagConcreteError`: concrete error surface
   parameterized by `(n, ringSize, chalBits, Q_real, ringMaxReal, Q_adv, ringMax, εDL)`.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.LSAGWithinMachineBudget`: fixed-machine concrete
+  admissibility predicate parameterized by `(n, (Q_real, ringMaxReal))`.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.lsagSmallOrderForge`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.lsagSmallOrderLinkAdv`: `1`-`Hash`-query small-order
+  `lsagSmallOrderLinkAdv`: `1`-`Hash`-query small-order
   EUF-CMA and `t`-linkability adversaries via shared `PrimeOrderGroupFamily.findExpAux`.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.lsagZeroQueryChallengeForge`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.lsagZeroQueryChallengeLinkAdv`: `0`-query
+  `lsagZeroQueryChallengeLinkAdv`: `0`-query
   adversaries guessing a zero challenge string of length `chalBits n`.
 
 ## Main results
 
-* `DecodablePrimeOrderGroupFamily.lsagEufCmaGame_succProb_le_of_controlWithin`,
-  `DecodablePrimeOrderGroupFamily.lsagLinkabilityGame_succProb_le_of_controlWithin`:
-  intermediate uniform `WithinDiscreteLogControl` transfer bounds across all `n` (with one
-  `n`-independent `ControlProfile` `B` and polynomial schedules `(Q_real, ringMaxReal, Q_adv,
-  ringMax)`).
+* `DecodablePrimeOrderGroupFamily.lsagConcreteError_nonneg`,
+  `DecodablePrimeOrderGroupFamily.lsagConcreteError_lt_one`: nonnegativity and explicit `< 1`
+  concrete parameter-regime criterion without square roots in hypotheses.
+* `DecodablePrimeOrderGroupFamily.length_decoderWordLSAGSignReq_ring_le_self`: explicit linear
+  bound `(decoderWordLSAGSignReq.decode w).ring.length ≤ w.length`.
+* `DecodablePrimeOrderGroupFamily.exists_withinDiscreteLogControl_lsagGenericDLAdversary`:
+  finite-control `WithinDiscreteLogControl` certificate for `lsagGenericDLAdversary` with explicit
+  `(Q_adv, ringMax)` schedules.
+* `DecodablePrimeOrderGroupFamily.lsagEufCma_succWithin_of_withinDiscreteLogControl`,
+  `DecodablePrimeOrderGroupFamily.lsagLinkability_succWithin_of_withinDiscreteLogControl`:
+  zero-existential fixed-machine `Game.SuccWithin` reductions for an explicit `ControlProfile` `B`.
+* `DecodablePrimeOrderGroupFamily.exists_lsagEufCma_succWithin_of_machine`,
+  `DecodablePrimeOrderGroupFamily.exists_lsagLinkability_succWithin_of_machine`:
+  hoisted growing-family `Game.SuccWithin` reductions under `WithinDiscreteLogControl` with `∃ B`
+  hoisted before `∀ setup`, `∀ εDL`, `n`, `budget`, and `program`.
 * `DecodablePrimeOrderGroupFamily.lsagFixedBaseHonestRingEufCmaSecure_of_controlWithin`,
   `DecodablePrimeOrderGroupFamily.lsagFixedBaseWitnessedLinkableSecure_of_controlWithin`:
   asymptotic recovery of `LSAGFixedBaseHonestRingEufCmaSecure` and
-  `LSAGFixedBaseWitnessedLinkableSecure` from `WithinDiscreteLogControl` bounds.
+  `LSAGFixedBaseWitnessedLinkableSecure` from `WithinDiscreteLogControl` bounds on growing-order
+  group families.
 * `DecodablePrimeOrderGroupFamily.succProbability_lsagEufCmaGame_smallOrder_eq_one`,
   `DecodablePrimeOrderGroupFamily.succProbability_lsagLinkabilityGame_smallOrder_eq_one`,
   `DecodablePrimeOrderGroupFamily.not_lsagEufCma_succWithin_of_smallOrder`,
@@ -109,8 +141,9 @@ two-pass forking discrete-logarithm extraction. -/
     (n ringSize chalBits Q_real ringMaxReal Q_adv ringMax : ℕ) (εDL : ℝ) : ℝ :=
   let Q_fork := Q_adv + Q_adv + 1
   ((1 + ringSize : ℕ) : ℝ) / 2 ^ n +
+    ((1 + ringSize : ℕ) : ℝ) / 2 ^ chalBits +
     (Q_real : ℝ) * (((ringMaxReal + 1 : ℕ) : ℝ) / 2 ^ n +
-      ((ringMaxReal * (Q_real * max 1 ringMaxReal + ringMaxReal) : ℕ) : ℝ) / 2 ^ chalBits) +
+      ((1 + ringMaxReal * (Q_real * max 1 ringMaxReal + ringMaxReal) : ℕ) : ℝ) / 2 ^ chalBits) +
     (dyadicSize Q_adv * dyadicSize Q_fork : ℝ) *
       ((Q_fork : ℝ) / 2 ^ chalBits +
         √((Q_fork : ℝ) * (dyadicSize ringSize : ℝ) *
@@ -123,51 +156,168 @@ private theorem lsagConcreteError_mono_dl {n ringSize chalBits Q_real ringMaxRea
   dsimp only [lsagConcreteError]
   gcongr
 
-/-! ### Uniform `WithinDiscreteLogControl` bounds and asymptotic recovery -/
+/-- `lsagConcreteError` is always nonnegative. -/
+theorem lsagConcreteError_nonneg (n ringSize chalBits Q_real ringMaxReal Q_adv ringMax : ℕ)
+    (εDL : ℝ) :
+    0 ≤ lsagConcreteError n ringSize chalBits Q_real ringMaxReal Q_adv ringMax εDL := by
+  dsimp only [lsagConcreteError]
+  positivity
 
-private theorem lsagProgram_query_bounds_of_isOraclePPTOn
-    {Out : Type} {encOut : Out ↪ List Bool}
-    {program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool Out}
-    (hprog : IsOraclePPTOn (encProd encUnary (encWordLSAGPublicInput F)) encOut program)
-    (pubC pubD dc dd : ℕ)
-    (hreqLen : ∀ w : List Bool,
-      (decoderWordLSAGSignReq.decode w).ring.length ≤ dc * (w.length + 1) ^ dd) :
-    let Q_real : ℕ → ℕ := fun n =>
-      hprog.query_bounds.choose *
-        (pubC * (n + 1) ^ pubD + 1) ^ hprog.query_bounds.choose_spec.choose
-    let ringMaxReal : ℕ → ℕ := fun n => dc * (Q_real n + 1) ^ dd
-    ∀ (n : ℕ) (d : F.Desc) (hWord : List Bool) (pkList : List (List Bool)),
-      (encProd encUnary (encWordLSAGPublicInput F)
-        (n, ⟨d, hWord, pkList⟩)).length ≤ pubC * (n + 1) ^ pubD →
-      (program (n, ⟨d, hWord, pkList⟩)).IsQueryBounded (Q_real n) ∧
-      (program (n, ⟨d, hWord, pkList⟩)).QueriesSatisfy
-        (fun q => q.1 = false →
-          (decoderWordLSAGSignReq.decode q.2).ring.length ≤ ringMaxReal n) := by
-  intro Q_real ringMaxReal n d hWord pkList hlen
-  obtain ⟨h1, h2⟩ := hprog.query_bounds.choose_spec.choose_spec (n, ⟨d, hWord, pkList⟩)
-  have hpow : hprog.query_bounds.choose * ((encProd encUnary (encWordLSAGPublicInput F)
-      (n, ⟨d, hWord, pkList⟩)).length + 1) ^ hprog.query_bounds.choose_spec.choose ≤ Q_real n :=
-    Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
-  refine ⟨h1.mono hpow, h2.mono fun req hreq _ => ?_⟩
-  exact (hreqLen req.2).trans (Nat.mul_le_mul_left dc (Nat.pow_le_pow_left
-    (by omega : req.2.length + 1 ≤ Q_real n + 1) dd))
+/-- Elementary `< 1` regime criterion for `lsagConcreteError` without square roots in the
+hypotheses: splits the `2 ^ (-n)` statistical slack (`< 1 / 4`), the `2 ^ (-chalBits)` hash-query
+slack (`≤ 1 / 4`), and the forking square-root term (`≤ 1 / 2`). -/
+theorem lsagConcreteError_lt_one {n ringSize chalBits Q_real ringMaxReal Q_adv ringMax : ℕ}
+    {εDL : ℝ}
+    (hn : 4 * (1 + ringSize + Q_real * (ringMaxReal + 1)) < 2 ^ n)
+    (hchal : 4 * ((1 + ringSize) +
+        Q_real * (1 + ringMaxReal * (Q_real * max 1 ringMaxReal + ringMaxReal)) +
+        dyadicSize Q_adv * dyadicSize (Q_adv + Q_adv + 1) * (Q_adv + Q_adv + 1)) ≤ 2 ^ chalBits)
+    (hfork : 4 * ((dyadicSize Q_adv * dyadicSize (Q_adv + Q_adv + 1) : ℕ) : ℝ) ^ 2 *
+        (((Q_adv + Q_adv + 1 : ℕ) : ℝ) * (dyadicSize ringSize : ℝ) *
+          (εDL + ((1 + ringSize + Q_adv * ringMax : ℕ) : ℝ) / 2 ^ n)) ≤ 1) :
+    lsagConcreteError n ringSize chalBits Q_real ringMaxReal Q_adv ringMax εDL < 1 := by
+  set Q_fork := Q_adv + Q_adv + 1
+  set K : ℕ := dyadicSize Q_adv * dyadicSize Q_fork
+  have hKpos : (0 : ℝ) < (K : ℝ) := by
+    exact_mod_cast Nat.mul_pos (dyadicSize_pos Q_adv) (dyadicSize_pos Q_fork)
+  have h1 : (((1 + ringSize + Q_real * (ringMaxReal + 1) : ℕ) : ℝ) / 2 ^ n) < 1 / 4 := by
+    rw [div_lt_div_iff₀ (by positivity) (by norm_num)]
+    have hnat : ((4 * (1 + ringSize + Q_real * (ringMaxReal + 1)) : ℕ) : ℝ) <
+        ((2 ^ n : ℕ) : ℝ) := Nat.cast_lt.mpr hn
+    push_cast at hnat ⊢
+    linarith
+  have h2 : ((((1 + ringSize) +
+      Q_real * (1 + ringMaxReal * (Q_real * max 1 ringMaxReal + ringMaxReal)) +
+      K * Q_fork : ℕ) : ℝ) / 2 ^ chalBits) ≤ 1 / 4 := by
+    rw [div_le_div_iff₀ (by positivity) (by norm_num)]
+    have hnat : ((4 * ((1 + ringSize) +
+        Q_real * (1 + ringMaxReal * (Q_real * max 1 ringMaxReal + ringMaxReal)) +
+        K * Q_fork) : ℕ) : ℝ) ≤ ((2 ^ chalBits : ℕ) : ℝ) := Nat.cast_le.mpr hchal
+    push_cast at hnat ⊢
+    linarith
+  have h3 : (K : ℝ) * √((Q_fork : ℝ) * (dyadicSize ringSize : ℝ) *
+      (εDL + ((1 + ringSize + Q_adv * ringMax : ℕ) : ℝ) / 2 ^ n)) ≤ 1 / 2 := by
+    have hsq : √((Q_fork : ℝ) * (dyadicSize ringSize : ℝ) *
+        (εDL + ((1 + ringSize + Q_adv * ringMax : ℕ) : ℝ) / 2 ^ n)) ≤ 1 / (2 * (K : ℝ)) := by
+      rw [Real.sqrt_le_iff]
+      refine ⟨by positivity, ?_⟩
+      rw [div_pow, one_pow, le_div_iff₀ (by positivity)]
+      linarith
+    calc (K : ℝ) * √((Q_fork : ℝ) * (dyadicSize ringSize : ℝ) *
+            (εDL + ((1 + ringSize + Q_adv * ringMax : ℕ) : ℝ) / 2 ^ n))
+        ≤ (K : ℝ) * (1 / (2 * (K : ℝ))) := mul_le_mul_of_nonneg_left hsq hKpos.le
+      _ = 1 / 2 := by field_simp [hKpos.ne']
+  have hsplit : lsagConcreteError n ringSize chalBits Q_real ringMaxReal Q_adv ringMax εDL =
+      (((1 + ringSize + Q_real * (ringMaxReal + 1) : ℕ) : ℝ) / 2 ^ n) +
+      ((((1 + ringSize) +
+        Q_real * (1 + ringMaxReal * (Q_real * max 1 ringMaxReal + ringMaxReal)) +
+        K * Q_fork : ℕ) : ℝ) / 2 ^ chalBits) +
+      (K : ℝ) * √((Q_fork : ℝ) * (dyadicSize ringSize : ℝ) *
+        (εDL + ((1 + ringSize + Q_adv * ringMax : ℕ) : ℝ) / 2 ^ n)) := by
+    dsimp only [lsagConcreteError, Q_fork, K]
+    push_cast
+    ring
+  rw [hsplit]
+  linarith
 
-private theorem lsagGame_succProb_le_of_controlWithin
-    {Out : Type} {encOut : Out ↪ List Bool} (isLink : Bool)
-    (game : (ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool Out) → ℕ → Game)
-    {setup : ℕ → PMF F.Desc} {εDL : ℕ → ControlProfile → ℝ≥0}
-    (hdlog : Game.SuccWithin (F.discreteLogGame setup)
-      (PrimeOrderGroupFamily.WithinDiscreteLogControl F.toPrimeOrderGroupFamily) εDL)
-    {ringSize chalBits : ℕ → ℕ}
+/-! ### Fixed-machine concrete `WithinDiscreteLogControl` bounds and asymptotic recovery -/
+
+/-- Every decoded LSAG signing request has ring length at most the raw query word length. -/
+theorem length_decoderWordLSAGSignReq_ring_le_self (w : List Bool) :
+    (decoderWordLSAGSignReq.decode w).ring.length ≤ w.length := by
+  have hframes : ∀ u : List Bool, (frames u).length ≤ u.length := fun u => by
+    induction u using frames.induct with
+    | case1 => simp
+    | case2 u hu ih =>
+      rw [frames_of_ne_nil hu, List.length_cons]
+      have hlt := length_dropDelimited_lt hu
+      omega
+  change ((frames (Cslib.Encoding.undelimit w)).map id).length ≤ w.length
+  rw [List.length_map]
+  exact (hframes _).trans (Cslib.Encoding.length_undelimit_le w)
+
+/-- Concrete fixed-machine admissibility for an LSAG oracle adversary at security parameter `n`
+and explicit `(Q_real, ringMaxReal)` query/signing-ring budget: `program` agrees with
+`machine.runOracle (c * (len + 1) ^ dm)` on all parameter-`n` inputs of encoded length at most
+`pubC * (n + 1) ^ pubD`, makes at most `budget.1` external oracle queries, and issues `Sign`
+queries of ring length at most `budget.2`. -/
+@[expose] def LSAGWithinMachineBudget {Out : Type} (encOut : Out ↪ List Bool)
+    (setup : ℕ → PMF F.Desc) {k : ℕ} {Control : Type}
+    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool)
+    (c dm pubC pubD : ℕ) (n : ℕ) (budget : ℕ × ℕ)
+    (program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool Out) : Prop :=
+  (∀ a : ℕ × WordLSAGPublicInput F,
+    a.1 = n → (encProd encUnary (encWordLSAGPublicInput F) a).length ≤ pubC * (a.1 + 1) ^ pubD →
+    ∀ (Store : Type) (oracle : Bool × List Bool → StateT Store PMF (List Bool)) s,
+      ProbOracleComp.runWith oracle (encOut <$> program a) s =
+        ProbOracleComp.runWith oracle
+          (_root_.Turing.MultiTapePTM.runOracle machine
+            (c * ((encProd encUnary (encWordLSAGPublicInput F) a).length + 1) ^ dm)
+            (encProd encUnary (encWordLSAGPublicInput F) a)) s) ∧
+  (∀ d ∈ (setup n).support, ∀ (hWord : List Bool) (pkList : List (List Bool)),
+    (encProd encUnary (encWordLSAGPublicInput F) (n, ⟨d, hWord, pkList⟩)).length ≤
+      pubC * (n + 1) ^ pubD →
+    (program (n, ⟨d, hWord, pkList⟩)).IsQueryBounded budget.1 ∧
+    (program (n, ⟨d, hWord, pkList⟩)).QueriesSatisfy
+      (fun q => q.1 = false → (decoderWordLSAGSignReq.decode q.2).ring.length ≤ budget.2))
+
+/-- **Schedule-uniform finite-control certificate for `lsagGenericDLAdversary`**: for any fixed
+finite-control oracle machine `machine` and explicit constants `(c, dm, pubC, pubD)` over unary
+polynomial-time `(ringSize, chalBits)`, one fixed polynomially bounded `ControlProfile` `B`
+certifies `WithinDiscreteLogControl n B` across all `n` for the explicit two-pass discrete-log
+extractor with `Q_adv m = c * (pubC * (m + 1) ^ pubD + 1) ^ dm` and `ringMax m = Q_adv m + 1`. -/
+theorem exists_withinDiscreteLogControl_lsagGenericDLAdversary
+    (isLink : Bool) {ringSize chalBits : ℕ → ℕ}
     (hring : ComputableInPolyTime ringSize encUnary encUnary)
     (hchal : ComputableInPolyTime chalBits encUnary encUnary)
-    (hchal_ord : ∀ n, ∀ d ∈ (setup n).support, 2 ^ chalBits n ≤ F.order d)
-    (hdesc : ∃ c k, ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ c * (n + 1) ^ k)
-    {program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool Out}
-    (hprog : IsOraclePPTOn (encProd encUnary (encWordLSAGPublicInput F)) encOut program)
-    (hgame : ∀ {k : ℕ} {Control : Type} [Finite Control]
-      (machine : _root_.Turing.MultiTapePTM k Bool Control Bool)
-      (c dm pubC pubD dc dd n : ℕ),
+    {k : ℕ} {Control : Type} [Finite Control]
+    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool)
+    (c dm pubC pubD : ℕ) :
+    let Q_adv : ℕ → ℕ := fun m => c * (pubC * (m + 1) ^ pubD + 1) ^ dm
+    let ringMax : ℕ → ℕ := fun m => Q_adv m + 1
+    let dlAdv := F.lsagGenericDLAdversary isLink ringSize chalBits Q_adv ringMax Q_adv
+      (fun m => Q_adv m + Q_adv m + 1) Q_adv machine c dm pubC pubD
+    ∃ B : ControlProfile,
+      PolynomiallyBounded B.profile ∧
+      ∀ n : ℕ, F.toPrimeOrderGroupFamily.WithinDiscreteLogControl n B dlAdv := by
+  intro Q_adv ringMax dlAdv
+  have hQadv : ComputableInPolyTime Q_adv encUnary encUnary := by
+    dsimp only [Q_adv]
+    fun_prop
+  have hrm : ComputableInPolyTime ringMax encUnary encUnary := by
+    dsimp only [ringMax]
+    fun_prop
+  have hQfork : ComputableInPolyTime (fun m => Q_adv m + Q_adv m + 1) encUnary encUnary := by
+    fun_prop
+  exact exists_withinControlProfile_of_isPPTOn
+    (F.isPPTOn_lsagGenericDLAdversary isLink hring hchal hQadv hrm hQadv hQfork hQadv
+      machine c dm pubC pubD)
+
+private theorem lsagGame_succWithin_of_withinDiscreteLogControl
+    {Out : Type} {encOut : Out ↪ List Bool} (isLink : Bool)
+    (game : (ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool Out) → ℕ → Game)
+    {setup : ℕ → PMF F.Desc} {ringSize chalBits : ℕ → ℕ}
+    {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool Control Bool)
+    (c dm pubC pubD : ℕ) {B : ControlProfile} {εDL : ℕ → ControlProfile → ℝ≥0}
+    (hdlog : Game.SuccWithin (F.discreteLogGame setup)
+      (PrimeOrderGroupFamily.WithinDiscreteLogControl F.toPrimeOrderGroupFamily) εDL)
+    (hB : ∀ n : ℕ, F.toPrimeOrderGroupFamily.WithinDiscreteLogControl n B
+      (F.lsagGenericDLAdversary isLink ringSize chalBits
+        (fun m => c * (pubC * (m + 1) ^ pubD + 1) ^ dm)
+        (fun m => c * (pubC * (m + 1) ^ pubD + 1) ^ dm + 1)
+        (fun m => c * (pubC * (m + 1) ^ pubD + 1) ^ dm)
+        (fun m => c * (pubC * (m + 1) ^ pubD + 1) ^ dm +
+          c * (pubC * (m + 1) ^ pubD + 1) ^ dm + 1)
+        (fun m => c * (pubC * (m + 1) ^ pubD + 1) ^ dm)
+        machine c dm pubC pubD))
+    (hord : ∀ n, ∀ d ∈ (setup n).support, 2 ^ chalBits n ≤ F.order d)
+    (hlenIdeal : ∀ n, ∀ d ∈ (setup n).support,
+      ∀ (beta : ZMod (F.order d)) (sks : Fin (ringSize n) → ZMod (F.order d)),
+        (encProd encUnary (encWordLSAGPublicInput F) (n, ⟨d, F.encode d (beta • F.generator d),
+          List.ofFn fun i => F.encode d (sks i • F.generator d)⟩)).length ≤
+          pubC * (n + 1) ^ pubD)
+    (hgame : ∀ (program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool Out)
+      (n : ℕ) (Q_real ringMaxReal : ℕ → ℕ),
       (∀ a : ℕ × WordLSAGPublicInput F,
         a.1 = n → (encProd encUnary (encWordLSAGPublicInput F) a).length ≤ pubC * (a.1 + 1) ^ pubD →
         ∀ (Store : Type) (oracle : Bool × List Bool → StateT Store PMF (List Bool)) s,
@@ -176,9 +326,7 @@ private theorem lsagGame_succProb_le_of_controlWithin
             (_root_.Turing.MultiTapePTM.runOracle machine
               (c * ((encProd encUnary (encWordLSAGPublicInput F) a).length + 1) ^ dm)
               (encProd encUnary (encWordLSAGPublicInput F) a)) s) →
-      (∀ w : List Bool,
-        (decoderWordLSAGSignReq.decode w).ring.length ≤ dc * (w.length + 1) ^ dd) →
-      ∀ (Q_real ringMaxReal : ℕ → ℕ),
+      (∀ w : List Bool, (decoderWordLSAGSignReq.decode w).ring.length ≤ 1 * (w.length + 1) ^ 1) →
       (∀ d ∈ (setup n).support, ∀ hWord pkList,
         (encProd encUnary (encWordLSAGPublicInput F) (n, ⟨d, hWord, pkList⟩)).length ≤
           pubC * (n + 1) ^ pubD →
@@ -195,134 +343,228 @@ private theorem lsagGame_succProb_le_of_controlWithin
       (Game.succProbability (game program n) : ℝ) ≤
         lsagConcreteError n (ringSize n) (chalBits n) (Q_real n) (ringMaxReal n)
           (c * (pubC * (n + 1) ^ pubD + 1) ^ dm)
-          (dc * (c * (pubC * (n + 1) ^ pubD + 1) ^ dm + 1) ^ dd)
+          (1 * (c * (pubC * (n + 1) ^ pubD + 1) ^ dm + 1) ^ 1)
           (Game.succProbability (F.toPrimeOrderGroupFamily.discreteLogGame setup
             (F.lsagGenericDLAdversary isLink ringSize chalBits
-              (fun n => c * (pubC * (n + 1) ^ pubD + 1) ^ dm)
-              (fun n => dc * (c * (pubC * (n + 1) ^ pubD + 1) ^ dm + 1) ^ dd)
-              (fun n => c * (pubC * (n + 1) ^ pubD + 1) ^ dm)
-              (fun n => c * (pubC * (n + 1) ^ pubD + 1) ^ dm +
-                c * (pubC * (n + 1) ^ pubD + 1) ^ dm + 1)
-              (fun n => c * (pubC * (n + 1) ^ pubD + 1) ^ dm)
+              (fun m => c * (pubC * (m + 1) ^ pubD + 1) ^ dm)
+              (fun m => 1 * (c * (pubC * (m + 1) ^ pubD + 1) ^ dm + 1) ^ 1)
+              (fun m => c * (pubC * (m + 1) ^ pubD + 1) ^ dm)
+              (fun m => c * (pubC * (m + 1) ^ pubD + 1) ^ dm +
+                c * (pubC * (m + 1) ^ pubD + 1) ^ dm + 1)
+              (fun m => c * (pubC * (m + 1) ^ pubD + 1) ^ dm)
               machine c dm pubC pubD) n) : ℝ)) :
-    ∃ (B : ControlProfile) (Q_real ringMaxReal Q_adv ringMax : ℕ → ℕ),
-      PolynomiallyBounded B.profile ∧
-      ComputableInPolyTime Q_real encUnary encUnary ∧
-      ComputableInPolyTime ringMaxReal encUnary encUnary ∧
-      ComputableInPolyTime Q_adv encUnary encUnary ∧
-      ComputableInPolyTime ringMax encUnary encUnary ∧
-      ∀ n : ℕ, (Game.succProbability (game program n) : ℝ) ≤
-        lsagConcreteError n (ringSize n) (chalBits n) (Q_real n) (ringMaxReal n)
-          (Q_adv n) (ringMax n) (εDL n B : ℝ) := by
-  obtain ⟨pubC, pubD, -, hlenIdeal⟩ :=
-    F.exists_length_encWordLSAGPublicInput_both_le setup hdesc hring
-  obtain ⟨t₀, ht₀, hcomp₀⟩ := isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn.mp hprog
-  obtain ⟨c, dm, htle⟩ := ht₀.exists_le
-  obtain ⟨_, k, Control, _, machine, hmach⟩ := hcomp₀.mono htle
-  obtain ⟨dc, dd, hreqLen⟩ := length_decoderWordLSAGSignReq_ring_le
-  let qc := hprog.query_bounds.choose
-  let qd := hprog.query_bounds.choose_spec.choose
-  let Q_real : ℕ → ℕ := fun n => qc * (pubC * (n + 1) ^ pubD + 1) ^ qd
-  let ringMaxReal : ℕ → ℕ := fun n => dc * (Q_real n + 1) ^ dd
-  let Q_adv : ℕ → ℕ := fun n => c * (pubC * (n + 1) ^ pubD + 1) ^ dm
-  let ringMax : ℕ → ℕ := fun n => dc * (Q_adv n + 1) ^ dd
-  let Q_fork : ℕ → ℕ := fun n => Q_adv n + Q_adv n + 1
-  let dlAdv := F.lsagGenericDLAdversary isLink ringSize chalBits Q_adv ringMax Q_adv Q_fork Q_adv
-    machine c dm pubC pubD
-  have hpoly (a b : ℕ) {f : ℕ → ℕ} (hf : ComputableInPolyTime f encUnary encUnary) :
-      ComputableInPolyTime (fun n => a * (f n + 1) ^ b) encUnary encUnary := by fun_prop
-  have hpub : ComputableInPolyTime (fun n => pubC * (n + 1) ^ pubD) encUnary encUnary :=
-    hpoly pubC pubD (by fun_prop)
-  have hQreal : ComputableInPolyTime Q_real encUnary encUnary := hpoly qc qd hpub
-  have hrmReal : ComputableInPolyTime ringMaxReal encUnary encUnary := hpoly dc dd hQreal
-  have hQadv : ComputableInPolyTime Q_adv encUnary encUnary := hpoly c dm hpub
-  have hrm : ComputableInPolyTime ringMax encUnary encUnary := hpoly dc dd hQadv
-  have hQfork : ComputableInPolyTime Q_fork encUnary encUnary := by
-    dsimp only [Q_fork]
-    fun_prop
-  have hdl : IsPPTOn F.toPrimeOrderGroupFamily.encDiscreteLogInput encBits
-      (fun x => dlAdv x.1 x.2) :=
-    F.isPPTOn_lsagGenericDLAdversary isLink hring hchal hQadv hrm hQadv hQfork hQadv
-      machine c dm pubC pubD
-  obtain ⟨B, hB, hwith⟩ := exists_withinControlProfile_of_isPPTOn hdl
-  refine ⟨B, Q_real, ringMaxReal, Q_adv, ringMax, hB, hQreal, hrmReal, hQadv, hrm, fun n => ?_⟩
-  have hred := hgame machine c dm pubC pubD dc dd n
-    (fun a _ _ Store oracle s => (hmach a Store oracle s).1) hreqLen Q_real ringMaxReal
-    (fun d _ hWord pkList hlen =>
-      F.lsagProgram_query_bounds_of_isOraclePPTOn hprog pubC pubD dc dd hreqLen n d hWord pkList
-        hlen)
-    (hchal_ord n) (hlenIdeal n)
-  exact hred.trans (lsagConcreteError_mono_dl (NNReal.coe_le_coe.mpr (hdlog n B dlAdv (hwith n))))
+    Game.SuccWithin game
+      (F.LSAGWithinMachineBudget encOut setup machine c dm pubC pubD)
+      (fun n budget => Real.toNNReal
+        (lsagConcreteError n (ringSize n) (chalBits n) budget.1 budget.2
+          (c * (pubC * (n + 1) ^ pubD + 1) ^ dm)
+          (c * (pubC * (n + 1) ^ pubD + 1) ^ dm + 1)
+          (εDL n B : ℝ))) := by
+  intro n budget program ⟨hrun, hqb⟩
+  have hreqLen : ∀ w : List Bool,
+      (decoderWordLSAGSignReq.decode w).ring.length ≤ 1 * (w.length + 1) ^ 1 := fun w => by
+    have h := length_decoderWordLSAGSignReq_ring_le_self w
+    simp only [one_mul, pow_one]
+    omega
+  have hred := hgame program n (fun _ => budget.1) (fun _ => budget.2) hrun hreqLen hqb
+    (hord n) (hlenIdeal n)
+  simp only [one_mul, pow_one] at hred
+  refine (Real.le_toNNReal_iff_coe_le (lsagConcreteError_nonneg ..)).mpr ?_
+  exact hred.trans (lsagConcreteError_mono_dl (NNReal.coe_le_coe.mpr (hdlog n B _ (hB n))))
 
-/-- Intermediate uniform `WithinDiscreteLogControl` EUF-CMA bound (fixed-tag-base, honest-ring
-model tracked in `#5293`, `#640`; existential `ControlProfile` tracked in `#4088`, `#5285`): any
-`Game.SuccWithin` bound `εDL` against `WithinDiscreteLogControl F` transfers across all `n` with an
-`n`-independent `ControlProfile` `B` (depending on the fixed scheme/setup parameters and `program`)
-and polynomial schedules `(Q_real, ringMaxReal, Q_adv, ringMax)` to `lsagEufCmaGame`. -/
-theorem lsagEufCmaGame_succProb_le_of_controlWithin
-    {setup : ℕ → PMF F.Desc} {εDL : ℕ → ControlProfile → ℝ≥0}
+/-- **Fixed-machine concrete `Game.SuccWithin` EUF-CMA reduction** (intermediate fixed-tag-base,
+honest-ring model tracked in `#5293`, `#640`): given an explicit `ControlProfile` `B` certifying
+`WithinDiscreteLogControl` for the explicit two-pass extractor `dlAdv` of `machine` and any
+`Game.SuccWithin` discrete-log bound `εDL`, every adversary in `LSAGWithinMachineBudget` at
+`(n, (Q_real, ringMaxReal))` has EUF-CMA success probability bounded by `lsagConcreteError` at
+explicit schedules `Q_adv n = c * (pubC * (n + 1) ^ pubD + 1) ^ dm` and `ringMax n = Q_adv n + 1`
+(zero existentials; applicable at fixed `n` whenever an explicit `B` with quantitative bounds
+strictly below `F.order d` is supplied). -/
+theorem lsagEufCma_succWithin_of_withinDiscreteLogControl
+    {setup : ℕ → PMF F.Desc} {ringSize chalBits : ℕ → ℕ}
+    {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool Control Bool)
+    (c dm pubC pubD : ℕ) {B : ControlProfile} {εDL : ℕ → ControlProfile → ℝ≥0}
     (hdlog : Game.SuccWithin (F.discreteLogGame setup)
       (PrimeOrderGroupFamily.WithinDiscreteLogControl F.toPrimeOrderGroupFamily) εDL)
+    (hB : ∀ n : ℕ, F.toPrimeOrderGroupFamily.WithinDiscreteLogControl n B
+      (F.lsagGenericDLAdversary false ringSize chalBits
+        (fun m => c * (pubC * (m + 1) ^ pubD + 1) ^ dm)
+        (fun m => c * (pubC * (m + 1) ^ pubD + 1) ^ dm + 1)
+        (fun m => c * (pubC * (m + 1) ^ pubD + 1) ^ dm)
+        (fun m => c * (pubC * (m + 1) ^ pubD + 1) ^ dm +
+          c * (pubC * (m + 1) ^ pubD + 1) ^ dm + 1)
+        (fun m => c * (pubC * (m + 1) ^ pubD + 1) ^ dm)
+        machine c dm pubC pubD))
+    (hord : ∀ n, ∀ d ∈ (setup n).support, 2 ^ chalBits n ≤ F.order d)
+    (hlenIdeal : ∀ n, ∀ d ∈ (setup n).support,
+      ∀ (beta : ZMod (F.order d)) (sks : Fin (ringSize n) → ZMod (F.order d)),
+        (encProd encUnary (encWordLSAGPublicInput F) (n, ⟨d, F.encode d (beta • F.generator d),
+          List.ofFn fun i => F.encode d (sks i • F.generator d)⟩)).length ≤
+          pubC * (n + 1) ^ pubD) :
+    Game.SuccWithin
+      (fun program m => F.lsagEufCmaGame setup ringSize chalBits program m)
+      (F.LSAGWithinMachineBudget encWordLSAGForge setup machine c dm pubC pubD)
+      (fun n budget => Real.toNNReal
+        (lsagConcreteError n (ringSize n) (chalBits n) budget.1 budget.2
+          (c * (pubC * (n + 1) ^ pubD + 1) ^ dm)
+          (c * (pubC * (n + 1) ^ pubD + 1) ^ dm + 1)
+          (εDL n B : ℝ))) :=
+  F.lsagGame_succWithin_of_withinDiscreteLogControl false
+    (fun program m => F.lsagEufCmaGame setup ringSize chalBits program m)
+    machine c dm pubC pubD hdlog hB hord hlenIdeal
+    fun _ n Q_real ringMaxReal hrun hreqLen hqb hordN hlenN =>
+      F.lsagEufCmaGame_succProb_le setup ringSize chalBits machine c dm pubC pubD 1 1 n hrun
+        hreqLen Q_real ringMaxReal hqb hordN hlenN
+
+/-- **Fixed-machine concrete `Game.SuccWithin` `t`-linkability reduction** (intermediate
+fixed-tag-base, witnessed-corruption model tracked in `#5293`, `#640`): given an explicit
+`ControlProfile` `B` certifying `WithinDiscreteLogControl` for the explicit two-pass extractor
+`dlAdv` of `machine` and any `Game.SuccWithin` discrete-log bound `εDL`, every adversary in
+`LSAGWithinMachineBudget` at `(n, (Q_real, ringMaxReal))` has linkability success probability
+bounded by `lsagConcreteError` at explicit schedules
+`Q_adv n = c * (pubC * (n + 1) ^ pubD + 1) ^ dm` and `ringMax n = Q_adv n + 1` (zero existentials;
+applicable at fixed `n` whenever an explicit `B` with quantitative bounds strictly below
+`F.order d` is supplied). -/
+theorem lsagLinkability_succWithin_of_withinDiscreteLogControl
+    {setup : ℕ → PMF F.Desc} {ringSize chalBits : ℕ → ℕ}
+    {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool Control Bool)
+    (c dm pubC pubD : ℕ) {B : ControlProfile} {εDL : ℕ → ControlProfile → ℝ≥0}
+    (hdlog : Game.SuccWithin (F.discreteLogGame setup)
+      (PrimeOrderGroupFamily.WithinDiscreteLogControl F.toPrimeOrderGroupFamily) εDL)
+    (hB : ∀ n : ℕ, F.toPrimeOrderGroupFamily.WithinDiscreteLogControl n B
+      (F.lsagGenericDLAdversary true ringSize chalBits
+        (fun m => c * (pubC * (m + 1) ^ pubD + 1) ^ dm)
+        (fun m => c * (pubC * (m + 1) ^ pubD + 1) ^ dm + 1)
+        (fun m => c * (pubC * (m + 1) ^ pubD + 1) ^ dm)
+        (fun m => c * (pubC * (m + 1) ^ pubD + 1) ^ dm +
+          c * (pubC * (m + 1) ^ pubD + 1) ^ dm + 1)
+        (fun m => c * (pubC * (m + 1) ^ pubD + 1) ^ dm)
+        machine c dm pubC pubD))
+    (hord : ∀ n, ∀ d ∈ (setup n).support, 2 ^ chalBits n ≤ F.order d)
+    (hlenIdeal : ∀ n, ∀ d ∈ (setup n).support,
+      ∀ (beta : ZMod (F.order d)) (sks : Fin (ringSize n) → ZMod (F.order d)),
+        (encProd encUnary (encWordLSAGPublicInput F) (n, ⟨d, F.encode d (beta • F.generator d),
+          List.ofFn fun i => F.encode d (sks i • F.generator d)⟩)).length ≤
+          pubC * (n + 1) ^ pubD) :
+    Game.SuccWithin
+      (fun program m => F.lsagLinkabilityGame setup ringSize chalBits program m)
+      (F.LSAGWithinMachineBudget encWordLSAGLinkOut setup machine c dm pubC pubD)
+      (fun n budget => Real.toNNReal
+        (lsagConcreteError n (ringSize n) (chalBits n) budget.1 budget.2
+          (c * (pubC * (n + 1) ^ pubD + 1) ^ dm)
+          (c * (pubC * (n + 1) ^ pubD + 1) ^ dm + 1)
+          (εDL n B : ℝ))) :=
+  F.lsagGame_succWithin_of_withinDiscreteLogControl true
+    (fun program m => F.lsagLinkabilityGame setup ringSize chalBits program m)
+    machine c dm pubC pubD hdlog hB hord hlenIdeal
+    fun _ n Q_real ringMaxReal hrun hreqLen hqb hordN hlenN =>
+      F.lsagLinkabilityGame_succProb_le setup ringSize chalBits machine c dm pubC pubD 1 1 n hrun
+        hreqLen Q_real ringMaxReal hqb hordN hlenN
+
+/-- **Hoisted growing-family finite-control `Game.SuccWithin` EUF-CMA reduction** (intermediate
+fixed-tag-base, honest-ring model tracked in `#5293`, `#640`; existential reduction profile
+tracked in `#5285`): for any fixed finite-control machine `machine` and explicit `(c, dm, pubC,
+pubD)` over unary polynomial-time `(ringSize, chalBits)`, one fixed polynomially bounded
+`ControlProfile` `B` (independent of `setup`, `εDL`, `n`, `budget`, and `program`) certifies
+`WithinDiscreteLogControl` for the explicit extractor `dlAdv` and transfers every
+`WithinDiscreteLogControl` bound `εDL` to `Game.SuccWithin` over `LSAGWithinMachineBudget` with
+explicit schedules `Q_adv n = c * (pubC * (n + 1) ^ pubD + 1) ^ dm` and `ringMax n = Q_adv n + 1`.
+
+Intended for growing-order group families (such as `schnorrDecodableGroups`, where `setup` ranges
+over unbounded group orders inside `∃ B`); on fixed-order curves (`F.Desc = Unit`), an unquantified
+`PolynomiallyBounded B.profile` does not rule out brute-force profiles exceeding `F.order ()`, so
+fixed-curve security requires supplying an explicit small `B` directly to
+`lsagEufCma_succWithin_of_withinDiscreteLogControl`. -/
+theorem exists_lsagEufCma_succWithin_of_machine
     {ringSize chalBits : ℕ → ℕ}
     (hring : ComputableInPolyTime ringSize encUnary encUnary)
     (hchal : ComputableInPolyTime chalBits encUnary encUnary)
-    (hchal_ord : ∀ n, ∀ d ∈ (setup n).support, 2 ^ chalBits n ≤ F.order d)
-    (hdesc : ∃ c k, ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ c * (n + 1) ^ k)
-    {program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool WordLSAGForge}
-    (hprog : IsOraclePPTOn (encProd encUnary (encWordLSAGPublicInput F)) encWordLSAGForge program) :
-    ∃ (B : ControlProfile) (Q_real ringMaxReal Q_adv ringMax : ℕ → ℕ),
+    {k : ℕ} {Control : Type} [Finite Control]
+    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool)
+    (c dm pubC pubD : ℕ) :
+    let Q_adv : ℕ → ℕ := fun m => c * (pubC * (m + 1) ^ pubD + 1) ^ dm
+    let ringMax : ℕ → ℕ := fun m => Q_adv m + 1
+    let dlAdv := F.lsagGenericDLAdversary false ringSize chalBits Q_adv ringMax Q_adv
+      (fun m => Q_adv m + Q_adv m + 1) Q_adv machine c dm pubC pubD
+    ∃ B : ControlProfile,
       PolynomiallyBounded B.profile ∧
-      ComputableInPolyTime Q_real encUnary encUnary ∧
-      ComputableInPolyTime ringMaxReal encUnary encUnary ∧
-      ComputableInPolyTime Q_adv encUnary encUnary ∧
-      ComputableInPolyTime ringMax encUnary encUnary ∧
-      ∀ n : ℕ, (Game.succProbability (F.lsagEufCmaGame setup ringSize chalBits program n) : ℝ) ≤
-        lsagConcreteError n (ringSize n) (chalBits n) (Q_real n) (ringMaxReal n)
-          (Q_adv n) (ringMax n) (εDL n B : ℝ) :=
-  F.lsagGame_succProb_le_of_controlWithin false
-    (fun p m => F.lsagEufCmaGame setup ringSize chalBits p m) hdlog hring hchal hchal_ord hdesc
-    hprog fun machine c dm pubC pubD dc dd n hrun hreqLen Q_real ringMaxReal =>
-      F.lsagEufCmaGame_succProb_le setup ringSize chalBits machine c dm pubC pubD dc dd n hrun
-        hreqLen Q_real ringMaxReal
+      (∀ n : ℕ, F.toPrimeOrderGroupFamily.WithinDiscreteLogControl n B dlAdv) ∧
+      ∀ (setup : ℕ → PMF F.Desc) {εDL : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin (F.discreteLogGame setup)
+          (PrimeOrderGroupFamily.WithinDiscreteLogControl F.toPrimeOrderGroupFamily) εDL →
+        (∀ n, ∀ d ∈ (setup n).support, 2 ^ chalBits n ≤ F.order d) →
+        (∀ n, ∀ d ∈ (setup n).support,
+          ∀ (beta : ZMod (F.order d)) (sks : Fin (ringSize n) → ZMod (F.order d)),
+            (encProd encUnary (encWordLSAGPublicInput F) (n, ⟨d, F.encode d (beta • F.generator d),
+              List.ofFn fun i => F.encode d (sks i • F.generator d)⟩)).length ≤
+              pubC * (n + 1) ^ pubD) →
+        Game.SuccWithin
+          (fun program m => F.lsagEufCmaGame setup ringSize chalBits program m)
+          (F.LSAGWithinMachineBudget encWordLSAGForge setup machine c dm pubC pubD)
+          (fun n budget => Real.toNNReal
+            (lsagConcreteError n (ringSize n) (chalBits n) budget.1 budget.2
+              (Q_adv n) (ringMax n) (εDL n B : ℝ))) := by
+  obtain ⟨B, hBpoly, hB⟩ :=
+    F.exists_withinDiscreteLogControl_lsagGenericDLAdversary false hring hchal machine c dm pubC
+      pubD
+  exact ⟨B, hBpoly, hB, fun _ _ hdlog hord hlenIdeal =>
+    F.lsagEufCma_succWithin_of_withinDiscreteLogControl machine c dm pubC pubD hdlog hB hord
+      hlenIdeal⟩
 
-/-- Intermediate uniform `WithinDiscreteLogControl` `t`-linkability bound (fixed-tag-base,
-witnessed-corruption model tracked in `#5293`, `#640`; existential `ControlProfile` tracked in
-`#4088`, `#5285`): any `Game.SuccWithin` bound `εDL` against `WithinDiscreteLogControl F` transfers
-across all `n` with an `n`-independent `ControlProfile` `B` (depending on the fixed scheme/setup
-parameters and `program`) and polynomial schedules `(Q_real, ringMaxReal, Q_adv, ringMax)` to
-`lsagLinkabilityGame`. -/
-theorem lsagLinkabilityGame_succProb_le_of_controlWithin
-    {setup : ℕ → PMF F.Desc} {εDL : ℕ → ControlProfile → ℝ≥0}
-    (hdlog : Game.SuccWithin (F.discreteLogGame setup)
-      (PrimeOrderGroupFamily.WithinDiscreteLogControl F.toPrimeOrderGroupFamily) εDL)
+/-- **Hoisted growing-family finite-control `Game.SuccWithin` `t`-linkability reduction**
+(intermediate fixed-tag-base, witnessed-corruption model tracked in `#5293`, `#640`; existential
+reduction profile tracked in `#5285`): for any fixed finite-control machine `machine` and explicit
+`(c, dm, pubC, pubD)` over unary polynomial-time `(ringSize, chalBits)`, one fixed polynomially
+bounded `ControlProfile` `B` (independent of `setup`, `εDL`, `n`, `budget`, and `program`)
+certifies `WithinDiscreteLogControl` for the explicit extractor `dlAdv` and transfers every
+`WithinDiscreteLogControl` bound `εDL` to `Game.SuccWithin` over `LSAGWithinMachineBudget` with
+explicit schedules `Q_adv n = c * (pubC * (n + 1) ^ pubD + 1) ^ dm` and `ringMax n = Q_adv n + 1`.
+
+Intended for growing-order group families (such as `schnorrDecodableGroups`, where `setup` ranges
+over unbounded group orders inside `∃ B`); on fixed-order curves (`F.Desc = Unit`), an unquantified
+`PolynomiallyBounded B.profile` does not rule out brute-force profiles exceeding `F.order ()`, so
+fixed-curve security requires supplying an explicit small `B` directly to
+`lsagLinkability_succWithin_of_withinDiscreteLogControl`. -/
+theorem exists_lsagLinkability_succWithin_of_machine
     {ringSize chalBits : ℕ → ℕ}
     (hring : ComputableInPolyTime ringSize encUnary encUnary)
     (hchal : ComputableInPolyTime chalBits encUnary encUnary)
-    (hchal_ord : ∀ n, ∀ d ∈ (setup n).support, 2 ^ chalBits n ≤ F.order d)
-    (hdesc : ∃ c k, ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ c * (n + 1) ^ k)
-    {program : ℕ × WordLSAGPublicInput F → FunctionOracleComp Bool WordLSAGLinkOut}
-    (hprog : IsOraclePPTOn (encProd encUnary (encWordLSAGPublicInput F)) encWordLSAGLinkOut
-      program) :
-    ∃ (B : ControlProfile) (Q_real ringMaxReal Q_adv ringMax : ℕ → ℕ),
+    {k : ℕ} {Control : Type} [Finite Control]
+    (machine : _root_.Turing.MultiTapePTM k Bool Control Bool)
+    (c dm pubC pubD : ℕ) :
+    let Q_adv : ℕ → ℕ := fun m => c * (pubC * (m + 1) ^ pubD + 1) ^ dm
+    let ringMax : ℕ → ℕ := fun m => Q_adv m + 1
+    let dlAdv := F.lsagGenericDLAdversary true ringSize chalBits Q_adv ringMax Q_adv
+      (fun m => Q_adv m + Q_adv m + 1) Q_adv machine c dm pubC pubD
+    ∃ B : ControlProfile,
       PolynomiallyBounded B.profile ∧
-      ComputableInPolyTime Q_real encUnary encUnary ∧
-      ComputableInPolyTime ringMaxReal encUnary encUnary ∧
-      ComputableInPolyTime Q_adv encUnary encUnary ∧
-      ComputableInPolyTime ringMax encUnary encUnary ∧
-      ∀ n : ℕ,
-        (Game.succProbability (F.lsagLinkabilityGame setup ringSize chalBits program n) : ℝ) ≤
-        lsagConcreteError n (ringSize n) (chalBits n) (Q_real n) (ringMaxReal n)
-          (Q_adv n) (ringMax n) (εDL n B : ℝ) :=
-  F.lsagGame_succProb_le_of_controlWithin true
-    (fun p m => F.lsagLinkabilityGame setup ringSize chalBits p m) hdlog hring hchal hchal_ord hdesc
-    hprog fun machine c dm pubC pubD dc dd n hrun hreqLen Q_real ringMaxReal =>
-      F.lsagLinkabilityGame_succProb_le setup ringSize chalBits machine c dm pubC pubD dc dd n hrun
-        hreqLen Q_real ringMaxReal
+      (∀ n : ℕ, F.toPrimeOrderGroupFamily.WithinDiscreteLogControl n B dlAdv) ∧
+      ∀ (setup : ℕ → PMF F.Desc) {εDL : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin (F.discreteLogGame setup)
+          (PrimeOrderGroupFamily.WithinDiscreteLogControl F.toPrimeOrderGroupFamily) εDL →
+        (∀ n, ∀ d ∈ (setup n).support, 2 ^ chalBits n ≤ F.order d) →
+        (∀ n, ∀ d ∈ (setup n).support,
+          ∀ (beta : ZMod (F.order d)) (sks : Fin (ringSize n) → ZMod (F.order d)),
+            (encProd encUnary (encWordLSAGPublicInput F) (n, ⟨d, F.encode d (beta • F.generator d),
+              List.ofFn fun i => F.encode d (sks i • F.generator d)⟩)).length ≤
+              pubC * (n + 1) ^ pubD) →
+        Game.SuccWithin
+          (fun program m => F.lsagLinkabilityGame setup ringSize chalBits program m)
+          (F.LSAGWithinMachineBudget encWordLSAGLinkOut setup machine c dm pubC pubD)
+          (fun n budget => Real.toNNReal
+            (lsagConcreteError n (ringSize n) (chalBits n) budget.1 budget.2
+              (Q_adv n) (ringMax n) (εDL n B : ℝ))) := by
+  obtain ⟨B, hBpoly, hB⟩ :=
+    F.exists_withinDiscreteLogControl_lsagGenericDLAdversary true hring hchal machine c dm pubC
+      pubD
+  exact ⟨B, hBpoly, hB, fun _ _ hdlog hord hlenIdeal =>
+    F.lsagLinkability_succWithin_of_withinDiscreteLogControl machine c dm pubC pubD hdlog hB hord
+      hlenIdeal⟩
 
 /-- **Asymptotic EUF-CMA recovery from finite-control `WithinDiscreteLogControl` bounds**:
-concrete `Game.SuccWithin` bounds `εDL` against `WithinDiscreteLogControl F` that are
-negligible along every polynomially bounded `ControlProfile` yield
-`LSAGFixedBaseHonestRingEufCmaSecure`. -/
+concrete `Game.SuccWithin` bounds `εDL` against `WithinDiscreteLogControl F` that are negligible
+along every polynomially bounded `ControlProfile` yield `LSAGFixedBaseHonestRingEufCmaSecure`.
+Requires a growing-order group family so `hchal_ord` and `hchal_neg` are jointly satisfiable. -/
 theorem lsagFixedBaseHonestRingEufCmaSecure_of_controlWithin
     {setup : ℕ → PMF F.Desc} {εDL : ℕ → ControlProfile → ℝ≥0}
     (hdlog : Game.SuccWithin (F.discreteLogGame setup)
@@ -340,9 +582,9 @@ theorem lsagFixedBaseHonestRingEufCmaSecure_of_controlWithin
     hring hchal hchal_ord hchal_neg hdesc
 
 /-- **Asymptotic `t`-linkability recovery from finite-control `WithinDiscreteLogControl` bounds**:
-concrete `Game.SuccWithin` bounds `εDL` against `WithinDiscreteLogControl F` that are
-negligible along every polynomially bounded `ControlProfile` yield
-`LSAGFixedBaseWitnessedLinkableSecure`. -/
+concrete `Game.SuccWithin` bounds `εDL` against `WithinDiscreteLogControl F` that are negligible
+along every polynomially bounded `ControlProfile` yield `LSAGFixedBaseWitnessedLinkableSecure`.
+Requires a growing-order group family so `hchal_ord` and `hchal_neg` are jointly satisfiable. -/
 theorem lsagFixedBaseWitnessedLinkableSecure_of_controlWithin
     {setup : ℕ → PMF F.Desc} {εDL : ℕ → ControlProfile → ℝ≥0}
     (hdlog : Game.SuccWithin (F.discreteLogGame setup)
@@ -446,30 +688,42 @@ theorem isQueryBounded_lsagSmallOrderLinkAdv (chalBits : ℕ → ℕ) (M : ℕ)
   (OracleComp.isCostBounded_map_iff _ _ _).mpr
     (F.isQueryBounded_lsagSmallOrderForge chalBits M input)
 
+/-- Every oracle query issued by `lsagSmallOrderForge` is a `Hash` (`true`) query. -/
+theorem queriesSatisfy_lsagSmallOrderForge (chalBits : ℕ → ℕ) (M : ℕ)
+    (input : ℕ × WordLSAGPublicInput F) {P : Bool × List Bool → Prop}
+    (hP : ∀ q, q.1 = true → P q) :
+    (F.lsagSmallOrderForge chalBits M input).QueriesSatisfy P := by
+  unfold lsagSmallOrderForge
+  exact ((OracleComp.queriesSatisfy_map_iff _ _).mpr
+    (ProbOracleComp.QueriesSatisfy.query (hP _ rfl))).bind fun _ => .pure _
+
+/-- Every oracle query issued by `lsagSmallOrderLinkAdv` is a `Hash` (`true`) query. -/
+theorem queriesSatisfy_lsagSmallOrderLinkAdv (chalBits : ℕ → ℕ) (M : ℕ)
+    (input : ℕ × WordLSAGPublicInput F) {P : Bool × List Bool → Prop}
+    (hP : ∀ q, q.1 = true → P q) :
+    (F.lsagSmallOrderLinkAdv chalBits M input).QueriesSatisfy P :=
+  (OracleComp.queriesSatisfy_map_iff _ _).mpr
+    (F.queriesSatisfy_lsagSmallOrderForge chalBits M input hP)
+
 private theorem lsagTagBaseGen_support_elem {n : ℕ} {d : F.Desc} {hWord : List Bool}
     (hh : hWord ∈ (ProbComp.eval (F.lsagTagBaseGen n d)).support) :
-    ∃ h : F.Carrier d, hWord = F.encode d h := by
-  rw [lsagTagBaseGen, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hh
-  rcases hh with ⟨β, _, h⟩
-  rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at h
-  exact ⟨(β : ZMod (F.order d)) • F.generator d, by rw [h, F.smul_encode]⟩
+    ∃ h : F.Carrier d, h ≠ 0 ∧ hWord = F.encode d h := by
+  obtain ⟨β, hβ, rfl⟩ := F.mem_support_lsagTagBaseGen hh
+  exact ⟨β • F.generator d, fun h0 => hβ (F.smul_generator_injective d
+    (by simpa only [zero_smul] using h0)), rfl⟩
 
 private theorem lsagKeysGen_support_head {ringLen n : ℕ} (hring : 1 ≤ ringLen) {d : F.Desc}
     {keyPairs : List (List Bool × List Bool)}
     (hkp : keyPairs ∈ (ProbComp.eval (F.lsagKeysGen ringLen n d)).support) :
     ∃ (α : ZMod (F.order d)) (tl : List (List Bool × List Bool)),
-      keyPairs =
+      α ≠ 0 ∧ keyPairs =
         (F.encode d (α • F.generator d), F.toPrimeOrderGroupFamily.encScalar d α) :: tl := by
-  obtain ⟨L, rfl⟩ := Nat.exists_eq_add_of_le' hring
-  rw [lsagKeysGen, OracleComp.replicate_succ, ProbComp.eval_bind,
-    PMF.mem_support_bind_iff] at hkp
-  rcases hkp with ⟨hd, hhd, htl⟩
-  rw [ProbComp.eval_map, PMF.mem_support_map_iff] at htl
-  rcases htl with ⟨tl, -, rfl⟩
-  rw [PrimeOrderGroupFamily.eval_schnorrSigKeyGen] at hhd
-  simp only [PMF.mem_support_map_iff] at hhd
-  rcases hhd with ⟨α, _, rfl⟩
-  exact ⟨α, tl, rfl⟩
+  obtain ⟨hlen, hall⟩ := F.mem_support_lsagKeysGen hkp
+  cases keyPairs with
+  | nil => simp at hlen; omega
+  | cons hd tl =>
+    obtain ⟨α, hα, rfl⟩ := hall hd List.mem_cons_self
+    exact ⟨α, tl, hα, rfl⟩
 
 private theorem lsagSmallOrderForge_commit_eq {M : ℕ} {d : F.Desc} (hd : F.order d ≤ M)
     (h : F.Carrier d) (α : ZMod (F.order d)) (cWord : List Bool) :
@@ -497,8 +751,8 @@ private theorem lsagSmallOrderForge_commit_eq {M : ℕ} {d : F.Desc} (hd : F.ord
   congr 1 <;> apply congrArg (F.encode d) <;> simp only [neg_smul, ← mul_smul, neg_add_cancel]
 
 private theorem lsagSmallOrderForge_run_accept {M n m : ℕ} {d : F.Desc} (hd : F.order d ≤ M)
-    {hWord : List Bool} (h : F.Carrier d) (hh : hWord = F.encode d h)
-    (keyPairs : List (List Bool × List Bool)) (α : ZMod (F.order d))
+    {hWord : List Bool} (h : F.Carrier d) (hhNe : h ≠ 0) (hh : hWord = F.encode d h)
+    (keyPairs : List (List Bool × List Bool)) (α : ZMod (F.order d)) (hαNe : α ≠ 0)
     (tl : List (List Bool × List Bool))
     (hkp : keyPairs = (F.encode d (α • F.generator d), F.toPrimeOrderGroupFamily.encScalar d α) ::
       tl) :
@@ -540,9 +794,15 @@ private theorem lsagSmallOrderForge_run_accept {M n m : ℕ} {d : F.Desc} (hd : 
   have hIelem : F.isElem (d, I) = true := by
     dsimp only [I, skWord, pk₀]
     rw [hI, F.isElem_encode]
+  have hpkNe : α • F.generator d ≠ 0 := fun h0 =>
+    hαNe (F.smul_generator_injective d (by simpa only [zero_smul] using h0))
+  have hINe : α • h ≠ 0 := smul_ne_zero hαNe hhNe
   have hfmt : F.lsagVerifyFormat d m (F.encode d h) [pk₀] ⟨I, List.ofFn c, [s₀]⟩ = true := by
-    have hsc : F.lsagIsScalarWord d s₀ = true := by simp [s₀, lsagIsScalarWord]
-    simp [lsagVerifyFormat, pk₀, F.isElem_encode, hIelem, hsc]
+    have hsc : F.toPrimeOrderGroupFamily.isScalarWord d s₀ = true := by
+      simp [s₀, PrimeOrderGroupFamily.isScalarWord]
+    have hI' : I = F.encode d (α • h) := hI
+    simp [lsagVerifyFormat, pk₀, hI', F.isElem_encode, (F.encode_injective d).eq_iff, hhNe,
+      hpkNe, hINe, hsc]
   have hpt : lsagHashPointWord [pk₀] I []
       (F.lsagStepCommitWord d (F.encode d h) I pk₀ s₀ (List.ofFn c)).1
       (F.lsagStepCommitWord d (F.encode d h) I pk₀ s₀ (List.ofFn c)).2 = pt := by
@@ -558,7 +818,8 @@ private theorem lsagSmallOrderForge_run_accept {M n m : ℕ} {d : F.Desc} (hd : 
     PMF.pure_map, PMF.pure_bind, Prod.map_apply, id_eq, htake, beq_self_eq_true]
 
 private theorem lsagSmallOrderForge_support_accept {M n m : ℕ} {d : F.Desc} (hd : F.order d ≤ M)
-    (h : F.Carrier d) (α : ZMod (F.order d)) (tl : List (List Bool × List Bool))
+    (h : F.Carrier d) (hhNe : h ≠ 0) (α : ZMod (F.order d)) (hαNe : α ≠ 0)
+    (tl : List (List Bool × List Bool))
     {fg : WordLSAGForge} {st : LSAGOracleState} {ver1 : Bool}
     {tbl1 : List (List Bool × List Bool)}
     (hfg : (fg, st) ∈ (ProbOracleComp.runWith
@@ -581,7 +842,8 @@ private theorem lsagSmallOrderForge_support_accept {M n m : ℕ} {d : F.Desc} (h
     (PMF.mem_support_bind_iff _ _ _).mpr ⟨(fg, st), hfg,
       (PMF.mem_support_bind_iff _ _ _).mpr ⟨(ver1, tbl1), hver,
         (PMF.mem_support_pure_iff _ _).mpr rfl⟩⟩
-  rw [F.lsagSmallOrderForge_run_accept hd h rfl _ α tl rfl, PMF.mem_support_map_iff] at hmem
+  rw [F.lsagSmallOrderForge_run_accept hd h hhNe rfl _ α hαNe tl rfl,
+    PMF.mem_support_map_iff] at hmem
   rcases hmem with ⟨_, -, hc⟩
   rcases Prod.mk.inj hc with ⟨rfl, hrest⟩
   rcases Prod.mk.inj hrest with ⟨rfl, rfl⟩
@@ -595,14 +857,13 @@ theorem succProbability_lsagEufCmaGame_smallOrder_eq_one (setup : ℕ → PMF F.
     (hord : ∀ d ∈ (setup n).support, F.order d ≤ M) :
     Game.succProbability
       (F.lsagEufCmaGame setup ringSize chalBits (F.lsagSmallOrderForge chalBits M) n) = 1 := by
-  refine Game.succProbability_eq_one_iff.mpr ((PMF.map_id _).symm.trans
-    (Probability.PMF.map_eq_pure_iff.mpr fun b hb => ?_))
+  refine Game.succProbability_eq_one_of_support fun b hb => ?_
   dsimp only [lsagEufCmaGame] at hb
   supp_cases hb with ⟨d, hd, hWord, hh, kp, hkp, res, hres, ver, hver, rfl⟩
-  obtain ⟨h, rfl⟩ := F.lsagTagBaseGen_support_elem hh
-  obtain ⟨α, tl, rfl⟩ := F.lsagKeysGen_support_head hring hkp
+  obtain ⟨h, hhNe, rfl⟩ := F.lsagTagBaseGen_support_elem hh
+  obtain ⟨α, tl, hαNe, rfl⟩ := F.lsagKeysGen_support_head hring hkp
   obtain ⟨hver1, hring1, hsp, _⟩ :=
-    F.lsagSmallOrderForge_support_accept (hord d hd) h α tl hres hver
+    F.lsagSmallOrderForge_support_accept (hord d hd) h hhNe α hαNe tl hres hver
   simp [lsagEufCmaAccept, hver1, hring1, hsp]
 
 /-- **Exact `q = 1` small-order `t`-linkability break**: whenever `1 ≤ ringSize n` and
@@ -614,12 +875,11 @@ theorem succProbability_lsagLinkabilityGame_smallOrder_eq_one (setup : ℕ → P
     Game.succProbability
       (F.lsagLinkabilityGame setup ringSize chalBits (F.lsagSmallOrderLinkAdv chalBits M) n) =
       1 := by
-  refine Game.succProbability_eq_one_iff.mpr ((PMF.map_id _).symm.trans
-    (Probability.PMF.map_eq_pure_iff.mpr fun b hb => ?_))
+  refine Game.succProbability_eq_one_of_support fun b hb => ?_
   dsimp only [lsagLinkabilityGame, lsagSmallOrderLinkAdv] at hb
   supp_cases hb with ⟨d, hd, hWord, hh, kp, hkp, res, hres, ver, hver, rfl⟩
-  obtain ⟨h, rfl⟩ := F.lsagTagBaseGen_support_elem hh
-  obtain ⟨α, tl, rfl⟩ := F.lsagKeysGen_support_head hring hkp
+  obtain ⟨h, hhNe, rfl⟩ := F.lsagTagBaseGen_support_elem hh
+  obtain ⟨α, tl, hαNe, rfl⟩ := F.lsagKeysGen_support_head hring hkp
   rw [ProbOracleComp.runWith_map, PMF.mem_support_map_iff] at hres
   rcases hres with ⟨⟨fg, st'⟩, hfg, hresEq⟩
   rcases Prod.mk.inj hresEq with ⟨hres1, hres2⟩
@@ -630,7 +890,7 @@ theorem succProbability_lsagLinkabilityGame_smallOrder_eq_one (setup : ℕ → P
     PMF.mem_support_pure_iff] at hver
   rcases hver with ⟨⟨ver1, tbl1⟩, hv1, rfl⟩
   obtain ⟨hver1, hring1, _, hshk⟩ :=
-    F.lsagSmallOrderForge_support_accept (hord d hd) h α tl hfg hv1
+    F.lsagSmallOrderForge_support_accept (hord d hd) h hhNe α hαNe tl hfg hv1
   simp [← hres1, ← hres2, lsagLinkabilityAccept, lsagValidCorruptPairs, lsagAllUnlinked,
     hver1, hring1, hshk]
 
@@ -739,15 +999,16 @@ theorem isOraclePPTOn_lsagZeroQueryChallengeLinkAdv {chalBits : ℕ → ℕ}
   (F.isOraclePPTOn_lsagZeroQueryChallengeForge hchal).map (by fun_prop)
 
 private theorem lsagZeroQueryChallenge_verify_prob {m : ℕ} {d : F.Desc}
-    {hWord pk₀ : List Bool} (hh : F.isElem (d, hWord) = true) (hpk : F.isElem (d, pk₀) = true) :
+    {hWord pk₀ : List Bool} (hh : F.isElem (d, hWord) = true) (hhNe : hWord ≠ F.encode d 0)
+    (hpk : F.isElem (d, pk₀) = true) (hpkNe : pk₀ ≠ F.encode d 0) :
     ((ProbOracleComp.runWith (fun (q : Bool × List Bool) s => lsagHashStep m q.2 s)
       (F.lsagVerifyWord d m hWord [pk₀] []
         ⟨pk₀, List.replicate m false, [[]]⟩) []).map Prod.fst) true =
       ((2 ^ m : ℕ) : ℝ≥0∞)⁻¹ := by
-  have hsc : F.lsagIsScalarWord d [] = true := by
-    simp [lsagIsScalarWord, ofBits]
+  have hsc : F.toPrimeOrderGroupFamily.isScalarWord d [] = true :=
+    F.toPrimeOrderGroupFamily.isScalarWord_nil d
   have hfmt : F.lsagVerifyFormat d m hWord [pk₀] ⟨pk₀, List.replicate m false, [[]]⟩ = true := by
-    simp [lsagVerifyFormat, hh, hpk, hsc]
+    simp [lsagVerifyFormat, hh, hhNe, hpk, hpkNe, hsc]
   have heq : ∀ c : BitString m,
       (List.take m (List.ofFn c) == List.replicate m false) = decide (c = fun _ => false) := by
     intro c
@@ -800,11 +1061,14 @@ private theorem lsagZeroQueryChallenge_bind_eq (setup : ℕ → PMF F.Desc)
   refine Game.succProbability_bind_eq_of_support _ fun d _ =>
     Game.succProbability_bind_eq_of_support _ fun hWord hh =>
       Game.succProbability_bind_eq_of_support _ fun kp hkp => ?_
-  obtain ⟨h, rfl⟩ := F.lsagTagBaseGen_support_elem hh
-  obtain ⟨α, tl, rfl⟩ := F.lsagKeysGen_support_head hring hkp
+  obtain ⟨h, hhNe, rfl⟩ := F.lsagTagBaseGen_support_elem hh
+  obtain ⟨α, tl, hαNe, rfl⟩ := F.lsagKeysGen_support_head hring hkp
+  have hpkNe : α • F.generator d ≠ 0 := fun h0 =>
+    hαNe (F.smul_generator_injective d (by simpa only [zero_smul] using h0))
   refine Game.succProbability_eq_iff_apply_true_eq.mpr ?_
   rw [hbody d h α tl, F.lsagZeroQueryChallenge_verify_prob (m := chalBits n)
-    (F.isElem_encode d h) (F.isElem_encode d (α • F.generator d))]
+    (F.isElem_encode d h) ((F.encode_injective d).ne hhNe)
+    (F.isElem_encode d (α • F.generator d)) ((F.encode_injective d).ne hpkNe)]
   simp [ENNReal.coe_inv]
 
 /-- **Exact `0`-query EUF-CMA challenge-guessing probability**: whenever `1 ≤ ringSize n`,
@@ -895,6 +1159,25 @@ theorem not_lsagFixedBaseWitnessedLinkableSecure_of_zeroQueryChallenge
     (hsec _ (F.isOraclePPTOn_lsagZeroQueryChallengeLinkAdv hchal))
     (hring.mono fun _ hn =>
       (F.succProbability_lsagLinkabilityGame_zeroQueryChallenge_eq setup ringSize chalBits hn).ge))
+
+-- Non-vacuity witness for `LSAGWithinMachineBudget`: the `1`-query input-reading adversary
+-- `lsagSmallOrderForge` (reading `desc`, `tagBase`, `ringKeys`, and `n`) inhabits
+-- `LSAGWithinMachineBudget` uniformly across every `setup`, `pubC`, `pubD`, and `n` at `(1, 0)`.
+private example {chalBits : ℕ → ℕ} (hchal : ComputableInPolyTime chalBits encUnary encUnary)
+    (M : ℕ) :
+    ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
+      (machine : _root_.Turing.MultiTapePTM k Bool Control Bool) (c dm : ℕ),
+      ∀ (setup : ℕ → PMF F.Desc) (pubC pubD n : ℕ),
+        F.LSAGWithinMachineBudget encWordLSAGForge setup machine c dm pubC pubD n (1, 0)
+          (F.lsagSmallOrderForge chalBits M) := by
+  obtain ⟨t, ht, hcomp⟩ := isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn.mp
+    (F.isOraclePPTOn_lsagSmallOrderForge hchal M)
+  obtain ⟨c, dm, htle⟩ := ht.exists_le
+  obtain ⟨_, k, Control, hfin, machine, hmach⟩ := hcomp.mono htle
+  exact ⟨k, Control, hfin, machine, c, dm, fun setup pubC pubD n =>
+    ⟨fun a _ _ Store oracle s => (hmach a Store oracle s).1, fun d _ hWord pkList _ =>
+      ⟨F.isQueryBounded_lsagSmallOrderForge chalBits M _,
+        F.queriesSatisfy_lsagSmallOrderForge chalBits M _ (by simp)⟩⟩⟩
 
 end DecodablePrimeOrderGroupFamily
 end Cslib.Crypto

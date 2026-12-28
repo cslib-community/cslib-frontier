@@ -9,16 +9,16 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.MPC.ABY3.Truncation
+public meta import CslibFrontier.Crypto.Protocols.MPC.ABY3.Conversions
 import CslibFrontier.Crypto.Protocols.MPC.ABY3.Concrete
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Checked Non-Vacuity and Boundary Witnesses for ABY3
 
 Evaluates the ABY3 dot-product sharing and fixed-point truncation (`Trunc1` and `Trunc2`) at
-concrete parameters (`k = 8, d = 2, x = -20` over `ZMod 256`), and checks that each no-wrap
-predicate is needed: when it fails, the truncation error exceeds `1`.
+concrete parameters (`k = 8, d = 2, x = -20` over `ZMod 256`), checks that each no-wrap
+predicate is needed: when it fails, the truncation error exceeds `1`, and verifies 64-bit
+`rippleCarryShare`, `rippleAddShare`, and `a2bShare` execution without exponential closure blowup.
 -/
 
 set_option linter.privateModule false
@@ -148,36 +148,88 @@ example :
       decide)
     (fun _ (_ : Unit) _ => True)
 
--- `t = 1` sharpness for `B2Y`: identical active labels yield `0`-indistinguishability at `I = {1}`,
--- while differing inactive labels yield exact advantage `1` at `I = {1, 2}`.
+-- 2-garbler `B2Y` inactive-label and `b₀`-hiding regimes:
+-- (1) at `I = {2}` (evaluator `P₂`), differing inactive wire labels are `0`-indistinguishable,
+--     whereas pooling `{1, 2}` transcripts recovers the inactive label with exact advantage `1`;
+-- (2) at `i = 1` (garbler `P₁` holding `(lbl0, perm)`), differing `b 0` shares are
+--     `0`-indistinguishable under uniform `pad`, whereas `pad = 0` leaks `b 0` with advantage `1`.
 example :
     let b : RSS3Share (BitString 4) := 0
+    let bAlt0 : RSS3Share (BitString 4) := fun p j => if p = 0 ∧ j = 0 then true else false
     let lbl0 : Fin 4 → Bool → ZMod 8 := fun _ _ => 0
     let lbl1 : Fin 4 → Bool → ZMod 8 := fun j bit => if j = 0 ∧ bit = true then 1 else 0
     let perm : BitString 4 := 0
-    let inp0 : (i : Fin 3) → B2YIn 4 (ZMod 8) i := fun i => match i with
-      | 0 => (partyHold b 0, (lbl0, perm)) | 1 => partyHold b 1 | 2 => partyHold b 2
-    let inp1 : (i : Fin 3) → B2YIn 4 (ZMod 8) i := fun i => match i with
-      | 0 => (partyHold b 0, (lbl1, perm)) | 1 => partyHold b 1 | 2 => partyHold b 2
+    let inp0 := b2yPartyIn b lbl0 perm
+    let inp1 := b2yPartyIn b lbl1 perm
+    let zeroPad : (j : Fin 3) → ProbComp (B2YCoins 4 (ZMod 8) j) := fun j => match j with
+      | 0 => pure 0 | 1 => pure () | 2 => pure ()
     Game.IndistinguishableWithin
-        (jointRealGame (b2yProtocol 4 (ZMod 8)) noOracleWorld ({1} : Finset (Fin 3)) inp0)
-        (jointRealGame (b2yProtocol 4 (ZMod 8)) noOracleWorld ({1} : Finset (Fin 3)) inp1)
+        (jointRealGame (b2yProtocol 4 (ZMod 8)) noOracleWorld ({2} : Finset (Fin 3)) inp0)
+        (jointRealGame (b2yProtocol 4 (ZMod 8)) noOracleWorld ({2} : Finset (Fin 3)) inp1)
         (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
       Game.advantage
         (jointRealGame (b2yProtocol 4 (ZMod 8)) noOracleWorld ({1, 2} : Finset (Fin 3)) inp0
           (b2yTwoPartyDist 4 (ZMod 8) 0 0) 0)
         (jointRealGame (b2yProtocol 4 (ZMod 8)) noOracleWorld ({1, 2} : Finset (Fin 3)) inp1
-          (b2yTwoPartyDist 4 (ZMod 8) 0 0) 0) = 1 := by
-  refine ⟨b2yProtocol_inputIndistinguishableWithin _ _ _ _ _ _ ({1} : Finset (Fin 3))
-    (by decide) ?_ ?_ _, ?_⟩
+          (b2yTwoPartyDist 4 (ZMod 8) 0 0) 0) = 1 ∧
+      Game.IndistinguishableWithin
+        (b2yPartyViewGame 4 (ZMod 8) (b2yProtocol 4 (ZMod 8)).sampleCoins 1
+          (b2yPartyIn b lbl0 perm))
+        (b2yPartyViewGame 4 (ZMod 8) (b2yProtocol 4 (ZMod 8)).sampleCoins 1
+          (b2yPartyIn bAlt0 lbl0 perm))
+        (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
+      Game.advantage
+        (b2yPartyViewGame 4 (ZMod 8) zeroPad 1 (b2yPartyIn b lbl0 perm)
+          (b2yZeroPadDist 4 (ZMod 8) 0 false) 0)
+        (b2yPartyViewGame 4 (ZMod 8) zeroPad 1 (b2yPartyIn bAlt0 lbl0 perm)
+          (b2yZeroPadDist 4 (ZMod 8) 0 false) 0) = 1 := by
+  intro b bAlt0 lbl0 lbl1 perm inp0 inp1 zeroPad
+  have hhold1 : partyHold b 1 = partyHold bAlt0 1 := by
+    ext j <;> simp [partyHold, b, bAlt0] <;> rfl
+  have hne0 : b 0 0 ≠ bAlt0 0 0 := by decide
+  refine ⟨b2yProtocol_inputIndistinguishableWithin b b lbl0 lbl1 perm perm
+    ({2} : Finset (Fin 3)) (by decide) ?_ ?_ (fun _ (_ : Unit) _ => True),
+    advantage_b2yTwoParty_eq_one b lbl0 lbl1 perm 0 (by decide) 0,
+    b2yPartyView_garbler_inputIndistinguishableWithin b bAlt0 lbl0 perm 1 (by decide) hhold1
+      (fun _ (_ : Unit) _ => True),
+    advantage_b2yZeroPad_garblerOne_eq_one b bAlt0 lbl0 perm 0 hne0 0⟩
   · funext ⟨i, hi⟩
-    have hi1 : i = 1 := Finset.mem_singleton.mp hi
-    subst hi1
+    have hi2 : i = 2 := Finset.mem_singleton.mp hi
+    subst hi2
     rfl
   · intro j
-    have hr : reconstruct (0 : RSS3Share (BitString 4)) j = false := rfl
-    simp [hr]
-  · refine advantage_b2yTwoParty_eq_one 0 _ _ 0 0 (by decide) 0
+    have hr : reconstruct b j = false := rfl
+    simp [hr, lbl0, lbl1]
+
+-- Evaluator (`I = {2}`) secret privacy under uniform shared garbler setup `(lbl, perm)` vs
+-- exact advantage-`1` secret recovery under fixed `perm = 0` (`reconstruct b0 ≠ reconstruct b1`
+-- with `partyHold b0 2 = partyHold b1 2`).
+example :
+    let b0 : RSS3Share (BitString 4) := 0
+    let b1 : RSS3Share (BitString 4) := fun p j => if p = 1 ∧ j = 0 then true else false
+    let lbl0 : Fin 4 → Bool → ZMod 8 := fun _ _ => 0
+    reconstruct b0 0 ≠ reconstruct b1 0 ∧
+      partyHold b0 2 = partyHold b1 2 ∧
+      Game.IndistinguishableWithin
+        (b2ySetupRealGame 4 (ZMod 8)
+          (ProbComp.uniform ((Fin 4 → Bool → ZMod 8) × BitString 4))
+          ({2} : Finset (Fin 3)) b0)
+        (b2ySetupRealGame 4 (ZMod 8)
+          (ProbComp.uniform ((Fin 4 → Bool → ZMod 8) × BitString 4))
+          ({2} : Finset (Fin 3)) b1)
+        (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
+      Game.advantage
+        (b2ySetupRealGame 4 (ZMod 8) (pure (lbl0, 0)) ({2} : Finset (Fin 3)) b0
+          (b2yEvaluatorColorDist 4 (ZMod 8) 0 false) 0)
+        (b2ySetupRealGame 4 (ZMod 8) (pure (lbl0, 0)) ({2} : Finset (Fin 3)) b1
+          (b2yEvaluatorColorDist 4 (ZMod 8) 0 false) 0) = 1 := by
+  intro b0 b1 lbl0
+  have hne : reconstruct b0 0 ≠ reconstruct b1 0 := by decide
+  have hhold2 : partyHold b0 2 = partyHold b1 2 := by
+    ext j <;> simp [partyHold, b0, b1] <;> rfl
+  exact ⟨hne, hhold2,
+    b2ySetup_evaluator_inputIndistinguishableWithin b0 b1 hhold2 (fun _ (_ : Unit) _ => True),
+    advantage_b2yFixedZeroPerm_evaluator_eq_one b0 b1 lbl0 0 hne 0⟩
 
 -- `< 1` truncation slack regime (`B = 2^8`, `k = 16`, bound `2^8 / 2^16 < 1`) paired with
 -- concrete admissible adversary `pure 256` and `|x| = 2^8` wrap refutation at `k = 8`.
@@ -293,6 +345,55 @@ example :
   rw [NNReal.coe_sub (pow_le_one₀ (by positivity) (by norm_num))] at hle'
   push_cast at hle'
   norm_num at hle'
+
+/-! ### 64-Bit `rippleCarryShare` / `a2bShare` Runtime Regression and Recurrence Checks -/
+
+private def a2b64Input : RSS3Share (ZMod (2 ^ 64))
+  | 0 => (0xffffffffffffffff : ZMod (2 ^ 64))
+  | 1 => (0x123456789abcdef0 : ZMod (2 ^ 64))
+  | 2 => (0xedcba98765432114 : ZMod (2 ^ 64))
+
+private def a2b64Mask : BitString 64 :=
+  fun j => j.val % 2 == 1
+
+private def a2b64CarryZero : Fin 64 → RSS3Share Bool :=
+  fun j p =>
+    let coin (q : Fin 3) : Bool := (q.val + j.val) % 3 == 1
+    coin p + coin (p + 1)
+
+private def a2b64OutZero : RSS3Share (BitString 64) :=
+  fun p j =>
+    let coin (q : Fin 3) : Bool := (q.val * 2 + j.val) % 3 == 0
+    coin p + coin (p + 1)
+
+-- Runtime regression check: full 64-bit `a2bShare` (and `rippleCarryShare` at bit 64 and
+-- out-of-range bit 65) evaluates in milliseconds without `Θ(5 ^ k)` closure blowup.
+set_option linter.hashCommand false in
+#guard
+  let out := a2bShare a2b64Input a2b64Mask a2b64CarryZero a2b64OutZero
+  let A : RSS3Share (BitString 64) := fun i => match i with
+    | 0 => a2b64Mask
+    | 1 => zmodToBits (a2b64Input 0 + a2b64Input 1) + a2b64Mask
+    | 2 => 0
+  let B : RSS3Share (BitString 64) :=
+    fun i => match i with | 0 => 0 | 1 => 0 | 2 => zmodToBits (a2b64Input 2)
+  bitsToZMod (2 ^ 64) (reconstruct out) == (3 : ZMod (2 ^ 64)) &&
+    reconstruct (rippleCarryShare A B a2b64CarryZero 64) == true &&
+    List.ofFn (rippleCarryShare A B a2b64CarryZero 65) == [false, false, false]
+
+-- Kernel-checked recurrence equivalence and boundary witness for `rippleCarryShare`.
+example :
+    let A : RSS3Share (BitString 2) := fun p _ => p == 0
+    let B : RSS3Share (BitString 2) := fun p _ => p != 2
+    let α : Fin 2 → RSS3Share Bool := fun _ _ => false
+    rippleCarryShare A B α 0 = 0 ∧
+      rippleCarryShare A B α 1 =
+        (let c := rippleCarryShare A B α 0
+         rss3MulLocal (fun p => A p 0 + c p) (fun p => B p 0 + c p) (α 0) + c) ∧
+      rippleCarryShare A B α 3 = 0 :=
+  ⟨rippleCarryShare_zero _ _ _,
+   (rippleCarryShare_succ _ _ _ 0).trans (dite_eq_left (by decide)),
+   (rippleCarryShare_succ _ _ _ 2).trans (dite_eq_right (by decide))⟩
 
 end ConcreteExamples
 

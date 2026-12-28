@@ -16,6 +16,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Lipschitz
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PRHL
 
 /-!
 # Concrete security bounds and attacks for Nyberg–Rueppel signatures
@@ -24,7 +25,8 @@ This module connects `Cslib.Crypto.Protocols.NybergRueppelSig` to
 `Cslib.Crypto.Game.IndistinguishableWithin` and `Cslib.Crypto.Game.SuccWithin`:
 
 1. **Multi-query `r`-component message privacy (`nrPartRMultiGame_indistinguishableWithin`):**
-   for prime `q`, `g ≠ 0`, and injective `f`, an oracle returning only `(sign g f sk m k).r` under
+   for prime `q`, `g ≠ 0`, and `f` injective on `Set.range (fun k : ZMod q => k • g)`, an oracle
+   returning only `(sign g f sk m k).r` under
    fresh `δ₀`/`δ₁`-close nonces keeps any `Q`-query adaptive distinguisher (`Game.WithinQueries`)
    within advantage `(Q : ℝ≥0) * (δ₀ n + δ₁ n)` (`0` over arbitrary `Within` for exact uniform
    nonces, `nrPartRMultiGame_uniform_indistinguishableWithin`, and `Game.Indistinguishable` when
@@ -94,7 +96,8 @@ variable {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
 
 /-- Single-query statistical closeness of `(sign g f sk m k).r` under `ν₀` and `ν₁`. -/
 theorem closeTo_nrPartR [Fact q.Prime] {g : G} (hg : g ≠ 0) (f : G → ZMod q)
-    (hf : Function.Injective f) (ν₀ ν₁ : PMF (ZMod q)) (sk m₀ m₁ : ZMod q) {δ₀ δ₁ : ℝ≥0∞}
+    (hf : Set.InjOn f (Set.range fun k : ZMod q => k • g)) (ν₀ ν₁ : PMF (ZMod q))
+    (sk m₀ m₁ : ZMod q) {δ₀ δ₁ : ℝ≥0∞}
     (h₀ : CloseTo ν₀ (PMF.uniformOfFintype (ZMod q)) δ₀)
     (h₁ : CloseTo ν₁ (PMF.uniformOfFintype (ZMod q)) δ₁) :
     CloseTo (ν₀.map fun k => (sign g f sk m₀ k).r)
@@ -129,7 +132,8 @@ variable {q : ℕ} {G : Type} [AddCommGroup G] [Module (ZMod q) G]
 /-- **Concrete `Q`-query `r`-component message privacy:** every `Q`-query adaptive distinguisher
 (`Game.WithinQueries`) has advantage at most `(Q : ℝ≥0) * (δ₀ n + δ₁ n)`. -/
 theorem nrPartRMultiGame_indistinguishableWithin [Fact q.Prime] {g : G} (hg : g ≠ 0)
-    (f : G → ZMod q) (hf : Function.Injective f) (ν₀ ν₁ : ℕ → PMF (ZMod q)) (sk : ZMod q)
+    (f : G → ZMod q) (hf : Set.InjOn f (Set.range fun k : ZMod q => k • g))
+    (ν₀ ν₁ : ℕ → PMF (ZMod q)) (sk : ZMod q)
     (δ₀ δ₁ : ℕ → ℝ≥0)
     (h₀ : ∀ n, CloseTo (ν₀ n) (PMF.uniformOfFintype (ZMod q)) (δ₀ n : ℝ≥0∞))
     (h₁ : ∀ n, CloseTo (ν₁ n) (PMF.uniformOfFintype (ZMod q)) (δ₁ n : ℝ≥0∞)) :
@@ -147,7 +151,8 @@ theorem nrPartRMultiGame_indistinguishableWithin [Fact q.Prime] {g : G} (hg : g 
 /-- With exact uniform nonces, `nrPartROracle` outputs `PMF.uniformOfFintype (ZMod q)` on both
 branches, giving zero distinguishing advantage over any predicate `Within`. -/
 theorem nrPartRMultiGame_uniform_indistinguishableWithin [Fact q.Prime] {g : G} (hg : g ≠ 0)
-    (f : G → ZMod q) (hf : Function.Injective f) (sk : ZMod q) {Resource : Type*}
+    (f : G → ZMod q) (hf : Set.InjOn f (Set.range fun k : ZMod q => k • g)) (sk : ZMod q)
+    {Resource : Type*}
     (Within : ℕ → Resource →
       (ℕ → List Bool → ProbOracleComp (NRComponentQuerySpec q) Bool) → Prop) :
     Game.IndistinguishableWithin
@@ -163,7 +168,8 @@ theorem nrPartRMultiGame_uniform_indistinguishableWithin [Fact q.Prime] {g : G} 
 /-- **Asymptotic `r`-component privacy:** negligible nonce closeness gives `Game.Indistinguishable`
 against all polynomially query-bounded `ProbOracleComp` distinguishers. -/
 theorem nrPartRMultiGame_indistinguishable [Fact q.Prime] {g : G} (hg : g ≠ 0)
-    (f : G → ZMod q) (hf : Function.Injective f) (ν₀ ν₁ : ℕ → PMF (ZMod q)) (sk : ZMod q)
+    (f : G → ZMod q) (hf : Set.InjOn f (Set.range fun k : ZMod q => k • g))
+    (ν₀ ν₁ : ℕ → PMF (ZMod q)) (sk : ZMod q)
     (δ₀ δ₁ : ℕ → ℝ≥0)
     (h₀ : ∀ n, CloseTo (ν₀ n) (PMF.uniformOfFintype (ZMod q)) (δ₀ n : ℝ≥0∞))
     (h₁ : ∀ n, CloseTo (ν₁ n) (PMF.uniformOfFintype (ZMod q)) (δ₁ n : ℝ≥0∞))
@@ -263,27 +269,15 @@ signature without `pk`. -/
 theorem nrSingleSigKeyGame_apply_true [NeZero q] (g : G) (f : G → ZMod q)
     (adv : Signature q → PMF (ZMod q)) :
     nrSingleSigKeyGame g f adv true = (q : ℝ≥0∞)⁻¹ := by
-  have hgame : nrSingleSigKeyGame g f adv =
+  have hsig (sk : ZMod q) :
+      ((PMF.uniformOfFintype (ZMod q × ZMod q)).bind fun mk =>
+        (adv (sign g f sk mk.fst mk.snd)).map fun sk' => decide (sk' = sk)) =
       (PMF.uniformOfFintype (Signature q)).bind fun sig =>
-        (adv sig).bind fun sk' =>
-          (PMF.uniformOfFintype (ZMod q)).bind fun sk => PMF.pure (decide (sk' = sk)) := by
-    calc nrSingleSigKeyGame g f adv
-        = (PMF.uniformOfFintype (ZMod q)).bind fun sk =>
-            (PMF.uniformOfFintype (Signature q)).bind fun sig =>
-              (adv sig).bind fun sk' => PMF.pure (decide (sk' = sk)) := by
-            refine congrArg (PMF.uniformOfFintype (ZMod q)).bind (funext fun sk => ?_)
-            rw [show (fun mk : ZMod q × ZMod q =>
-                (adv (sign g f sk mk.fst mk.snd)).map fun sk' => decide (sk' = sk)) =
-                (fun sig => (adv sig).bind fun sk' => PMF.pure (decide (sk' = sk))) ∘
-                  Function.uncurry (sign g f sk) from rfl,
-              ← PMF.bind_map, map_sign_eq_uniform]
-      _ = (PMF.uniformOfFintype (Signature q)).bind fun sig =>
-            (PMF.uniformOfFintype (ZMod q)).bind fun sk =>
-              (adv sig).bind fun sk' => PMF.pure (decide (sk' = sk)) := PMF.bind_comm _ _ _
-      _ = _ := by
-            refine congrArg (PMF.uniformOfFintype (Signature q)).bind
-              (funext fun sig => PMF.bind_comm _ _ _)
-  rw [hgame]
+        (adv sig).bind fun sk' => PMF.pure (decide (sk' = sk)) := by
+    rw [← map_sign_eq_uniform g f sk, PMF.bind_map]
+    rfl
+  simp only [nrSingleSigKeyGame, hsig]
+  rhl_swap left sk after sk'
   refine PMF.bind_apply_of_forall _ fun sig => PMF.bind_apply_of_forall _ fun sk' => ?_
   rw [PMF.uniformOfFintype_bind_decide_eq_apply_true, ZMod.card]
 

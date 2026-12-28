@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.SQL.QueryLaws
-public import Mathlib.Data.Fin.Tuple.Reflection
 
 /-!
 # A proof-producing SQL simplifier
@@ -61,7 +60,8 @@ the node in the typing context of the node's input, when that input is well-type
 
 * `WHERE p` over another `WHERE c` merges into `WHERE c AND p` when `p`, after simplification, is
   safe (`Query.select_select`); over a projection it moves below it with the projection substituted
-  when the projection is safe (`Query.select_project`); over a join it moves into the left or
+  when the projection is safe (`Query.select_project`) and substituting it does not duplicate any
+  non-atomic projected expression; over a join it moves into the left or
   right input when, after simplification, it mentions only that input's columns and both it and
   the join predicate are safe (`Query.select_join_left`, `Query.select_join_right`, with the
   decidable `Expr.lowerLeft` and `Expr.lowerRight` recognizing such a predicate); over a cross join
@@ -71,10 +71,10 @@ the node in the typing context of the node's input, when that input is well-type
   stops it is simplified in the context it reached; `WHERE TRUE` is dropped (`Query.select_true`).
   This is `Query.pushSelect`.
 * A projection over a projection fuses by substitution when the inner one is safe
-  (`Query.project_project`), and a projection that becomes `SELECT *` is dropped
-  (`Query.project_col`). This is `Query.fuseProject`. The simplified `SELECT` list is built by
-  `FinVec.map`, so the simplification of a literal `![…]` list is again a literal list, which
-  callers can compare by `rfl`.
+  (`Query.project_project`) and substituting it does not duplicate any non-atomic inner expression
+  across the outer list, and a projection that becomes `SELECT *` is dropped (`Query.project_col`).
+  This is `Query.fuseProject`. The simplified `SELECT` list is backed by a flat `Vector`
+  (`Vector.ofFn`) so column lookup is `O(1)` rather than exponential in the projection width.
 * A join predicate is simplified in the context of the joined rows (`Query.simpJoin`).
 
 Each of these recursions follows the structure of the query, so the simplifier terminates by
@@ -201,46 +201,31 @@ theorem equiv_simpUnary (Γ : Fin n → SqlType) (op : UnOp) (e : Expr n) :
   split
   next d h =>
     obtain ⟨d₀, h₀, h⟩ := Option.bind_eq_some_iff.mp h
-    refine Equiv.of_eval_eq_ok (fun r _ => ?_) _
+    refine Equiv.of_eval_eq_ok (fun _ _ => ?_) _
     rw [eval_unary, eval_of_asLiteral_eq_some h₀, Except.ok_bind]
     exact Except.toOption_eq_some_iff.mp h
   next =>
-    split
-    · exact Equiv.not_cmp _ _ _
-    · split_ifs with h
-      exacts [Equiv.not_not h, Equiv.refl _]
-    · exact Equiv.not_isNull _
-    · exact Equiv.not_isNotNull _
-    · split_ifs with h
-      exacts [Equiv.neg_neg h, Equiv.refl _]
-    · rfl
+    split <;> try split_ifs with h
+    exacts [Equiv.not_cmp _ _ _, Equiv.not_not h, Equiv.refl _, Equiv.not_isNull _,
+      Equiv.not_isNotNull _, Equiv.neg_neg h, Equiv.refl _, Equiv.refl _]
 
 theorem equiv_simpBinary (Γ : Fin n → SqlType) (op : BinOp) (e₁ e₂ : Expr n) :
     Equiv Γ (binary op e₁ e₂) (simpBinary Γ op e₁ e₂) := by
   unfold simpBinary
   split
   next d h =>
-    obtain ⟨d₁, h₁, h⟩ := Option.bind_eq_some_iff.mp h
-    obtain ⟨d₂, h₂, h⟩ := Option.bind_eq_some_iff.mp h
-    refine Equiv.of_eval_eq_ok (fun r _ => ?_) _
+    obtain ⟨d₁, h₁, d₂, h₂, h⟩ : ∃ d₁, e₁.asLiteral = some d₁ ∧ ∃ d₂, e₂.asLiteral = some d₂ ∧
+        (evalBinOp op d₁ d₂).toOption = some d := by simpa only [Option.bind_eq_some_iff] using h
+    refine Equiv.of_eval_eq_ok (fun _ _ => ?_) _
     rw [eval_binary, eval_of_asLiteral_eq_some h₁, eval_of_asLiteral_eq_some h₂, Except.ok_bind,
       Except.ok_bind]
     exact Except.toOption_eq_some_iff.mp h
   next =>
-    -- Each taken branch applies its guard's law, in the order of `simpBinary`; the last is `rfl`.
-    split
-    · split_ifs <;> (try obtain ⟨rfl, h⟩ := ‹_ ∧ _›) <;> first
-        | rfl | exact Equiv.and_true h | exact Equiv.true_and h | exact Equiv.and_false h
-        | exact Equiv.false_and h
-    · split_ifs <;> (try obtain ⟨rfl, h⟩ := ‹_ ∧ _›) <;> first
-        | rfl | exact Equiv.or_false h | exact Equiv.false_or h | exact Equiv.or_true h
-        | exact Equiv.true_or h
-    · split_ifs <;> (try obtain ⟨rfl, h⟩ := ‹_ ∧ _›) <;> first
-        | rfl | exact Equiv.add_zero h | exact Equiv.zero_add h
-    · split_ifs <;> (try obtain ⟨rfl, h⟩ := ‹_ ∧ _›) <;> first | rfl | exact Equiv.sub_zero h
-    · split_ifs <;> (try obtain ⟨rfl, h⟩ := ‹_ ∧ _›) <;> first
-        | rfl | exact Equiv.mul_one h | exact Equiv.one_mul h
-    · rfl
+    split <;> (try split_ifs) <;> try obtain ⟨rfl, h⟩ := ‹_ ∧ _›
+    exacts [Equiv.and_true h, Equiv.true_and h, Equiv.and_false h, Equiv.false_and h, Equiv.refl _,
+      Equiv.or_false h, Equiv.false_or h, Equiv.or_true h, Equiv.true_or h, Equiv.refl _,
+      Equiv.add_zero h, Equiv.zero_add h, Equiv.refl _, Equiv.sub_zero h, Equiv.refl _,
+      Equiv.mul_one h, Equiv.one_mul h, Equiv.refl _, Equiv.refl _]
 
 theorem equiv_simpInList (Γ : Fin n → SqlType) (e : Expr n) (vs : List Datum) :
     Equiv Γ (inList e vs) (simpInList Γ e vs) := by
@@ -248,25 +233,20 @@ theorem equiv_simpInList (Γ : Fin n → SqlType) (e : Expr n) (vs : List Datum)
   split
   next t h =>
     obtain ⟨d, hd, h⟩ := Option.bind_eq_some_iff.mp h
-    refine Equiv.of_eval_eq_ok (fun r _ => ?_) _
+    refine Equiv.of_eval_eq_ok (fun _ _ => ?_) _
     rw [eval_inList, eval_of_asLiteral_eq_some hd, Except.ok_bind,
       Except.toOption_eq_some_iff.mp h]
     rfl
   next =>
-    split
-    · split_ifs with h
-      exacts [Equiv.inList_nil h, Equiv.refl _]
-    · exact Equiv.inList_singleton _ _ _
-    · rfl
+    split <;> try split_ifs with h
+    exacts [Equiv.inList_nil h, Equiv.refl _, Equiv.inList_singleton _ _ _, Equiv.refl _]
 
 theorem equiv_simpCaseWhen (c a b : Expr n) :
     Equiv Γ (caseWhen c a b) (simpCaseWhen c a b) := by
   unfold simpCaseWhen
   split
-  · exact Equiv.caseWhen_true a b
-  · exact Equiv.caseWhen_false a b
-  · exact Equiv.caseWhen_null _ a b
-  · rfl
+  exacts [Equiv.caseWhen_true a b, Equiv.caseWhen_false a b, Equiv.caseWhen_null _ a b,
+    Equiv.refl _]
 
 /-- The expression simplifier is sound: on every row conforming to `Γ`, an expression and its
 simplification both fail or both succeed with the same datum. -/
@@ -277,6 +257,23 @@ theorem equiv_simplify (Γ : Fin n → SqlType) (e : Expr n) : Equiv Γ e (e.sim
   | binary op e₁ e₂ ih₁ ih₂ => exact (ih₁.binary op ih₂).trans (equiv_simpBinary Γ op _ _)
   | inList e vs ih => exact (ih.inList vs).trans (equiv_simpInList Γ _ vs)
   | caseWhen c a b ihc iha ihb => exact (ihc.caseWhen iha ihb).trans (equiv_simpCaseWhen _ _ _)
+
+/-- Whether an expression is a leaf (`lit`, `null`, or `col`), so substituting it never enlarges
+an expression tree. -/
+@[expose] def isAtomic : Expr n → Bool
+  | lit _ | null _ | col _ => true
+  | _ => false
+
+/-- Accumulate per-column reference counts of `e` into `counts`, saturating at `2` so repeated
+references are distinguished from single uses in linear time. -/
+@[expose] def addColUses (e : Expr n) (counts : Vector ℕ n) : Vector ℕ n :=
+  match e with
+  | lit _ | null _ => counts
+  | col i => if counts[i] < 2 then counts.set i.val (counts[i] + 1) i.isLt else counts
+  | unary _ e => e.addColUses counts
+  | binary _ e₁ e₂ => e₂.addColUses (e₁.addColUses counts)
+  | inList e _ => e.addColUses counts
+  | caseWhen c a b => b.addColUses (a.addColUses (c.addColUses counts))
 
 end Expr
 
@@ -297,12 +294,13 @@ open Expr (col lit binary)
 
 /-- `SELECT es FROM q`, simplified in place: the expressions are simplified in the typing context
 of `q` when `q` is well-typed, and the projection is dropped when it becomes `SELECT *`. The
-simplified list is built by `FinVec.map`, so that of a literal `![…]` list is a literal list. Over
-an ill-typed input, the list is returned as written. -/
+simplified list is backed by a flat `Vector` (`Vector.ofFn`) so column lookup is `O(1)` rather than
+exponential in `k`. Over an ill-typed input, the list is returned as written. -/
 @[expose] def simpProject (es : Fin k → Expr n) (q : Query S n) : Query S k :=
   match q.typeOf with
   | some Γ =>
-    let es' := FinVec.map (Expr.simplify Γ) es
+    let v := Vector.ofFn fun i => (es i).simplify Γ
+    let es' : Fin k → Expr n := fun i => v[i]
     if h : k = n then
       if ∀ i, es' i = col (Fin.cast h i) then h ▸ q else project es' q
     else project es' q
@@ -317,9 +315,10 @@ inputs are well-typed. -/
 
 /-- `WHERE p` over `q`, moved as far down as the guarded laws allow: simplified and merged into a
 `WHERE` below it when it simplifies to a safe predicate, moved below a safe projection with the
-projection substituted, into the input of a join that it reads when it and the join predicate are
-safe, into both inputs of a `UNION ALL`, or below a `DISTINCT`, and made the predicate of a cross
-join that it cannot enter. Where it stops, it is simplified in place (`Query.simpSelect`). -/
+projection substituted when no non-atomic projected expression would be duplicated, into the input
+of a join that it reads when it and the join predicate are safe, into both inputs of a `UNION ALL`,
+or below a `DISTINCT`, and made the predicate of a cross join that it cannot enter. Where it stops,
+it is simplified in place (`Query.simpSelect`). -/
 @[expose] def pushSelect : {n : ℕ} → Expr n → Query S n → Query S n
   | _, p, q@(table _) => simpSelect p q
   | _, p, select c q =>
@@ -328,10 +327,12 @@ join that it cannot enter. Where it stops, it is simplified in place (`Query.sim
       let p' := p.simplify Γ
       if p'.IsSafePredicate Γ then pushSelect (binary .and c p') q else simpSelect p (select c q)
     | none => simpSelect p (select c q)
-  | _, p, project es q =>
+  | n, p, project es q =>
     match q.typeOf with
     | some Γ =>
-      if ∀ i, (es i).IsSafe Γ then project es (pushSelect (p.subst es) q)
+      let counts := p.addColUses (Vector.replicate n 0)
+      if (∀ i, (es i).IsSafe Γ) ∧ ∀ i, !(es i).isAtomic → counts[i] ≤ 1 then
+        project es (pushSelect (p.subst es) q)
       else simpSelect p (project es q)
     | none => simpSelect p (project es q)
   | _, p, join θ q₁ q₂ =>
@@ -351,15 +352,18 @@ join that it cannot enter. Where it stops, it is simplified in place (`Query.sim
   | _, p, distinct q => distinct (pushSelect p q)
 
 /-- `SELECT es FROM q` with projections fused: over a safe projection, the two fuse by
-substitution, and the result fuses further down. Where it stops, it is simplified in place
-(`Query.simpProject`). -/
+substitution when no non-atomic inner expression occurs more than once across `es`, and the result
+fuses further down. Where it stops, it is simplified in place (`Query.simpProject`). -/
 @[expose] def fuseProject : {n k : ℕ} → (Fin k → Expr n) → Query S n → Query S k
   | _, _, es, q@(table _) => simpProject es q
   | _, _, es, select p q => simpProject es (select p q)
-  | _, _, es, project g q =>
+  | n, k, es, project g q =>
     match q.typeOf with
     | some Γ =>
-      if ∀ i, (g i).IsSafe Γ then fuseProject (fun j => (es j).subst g) q
+      let counts := Fin.foldr k (fun j acc => (es j).addColUses acc) (Vector.replicate n 0)
+      if (∀ i, (g i).IsSafe Γ) ∧ ∀ i, !(g i).isAtomic → counts[i] ≤ 1 then
+        let v := Vector.ofFn fun j => (es j).subst g
+        fuseProject (fun j => v[j]) q
       else simpProject es (project g q)
     | none => simpProject es (project g q)
   | _, _, es, join θ q₁ q₂ => simpProject es (join θ q₁ q₂)
@@ -392,9 +396,10 @@ theorem equiv_simpProject (es : Fin k → Expr n) (q : Query S n) :
   unfold simpProject
   split
   next Γ hq =>
-    have h : Equiv .ordered (project es q) (project (FinVec.map (Expr.simplify Γ) es) q) :=
-      Equiv.project_expr hq fun i =>
-        FinVec.map_eq (Expr.simplify Γ) es ▸ Expr.equiv_simplify Γ (es i)
+    have h : Equiv .ordered (project es q)
+        (project (fun i => (Vector.ofFn fun j => (es j).simplify Γ)[i]) q) :=
+      Equiv.project_expr hq fun i => by
+        simpa only [Fin.getElem_fin, Vector.getElem_ofFn] using Expr.equiv_simplify Γ (es i)
     dsimp only
     split_ifs with hk hcol
     · subst hk
@@ -406,30 +411,22 @@ theorem equiv_simpJoin (θ : Expr (n + m)) (q₁ : Query S n) (q₂ : Query S m)
     Equiv .ordered (join θ q₁ q₂) (simpJoin θ q₁ q₂) := by
   unfold simpJoin
   split
-  next Γ Δ h₁ h₂ => exact Equiv.join_expr h₁ h₂ (Expr.equiv_simplify _ θ)
-  next => rfl
+  exacts [Equiv.join_expr ‹_› ‹_› (Expr.equiv_simplify _ θ), Equiv.refl _]
 
 theorem equiv_pushSelect (p : Expr n) (q : Query S n) :
     Equiv .ordered (select p q) (pushSelect p q) := by
   induction q with
-  | table t => exact equiv_simpSelect p _
+  | table => exact equiv_simpSelect p _
   | select c q ih =>
     rw [pushSelect]
-    split
-    next Γ hq =>
-      dsimp only
-      split_ifs with hp
-      exacts [(Equiv.select_select_expr hq (Expr.equiv_simplify Γ p) c).trans
-          ((select_select hq hp c).trans (ih _)),
-        equiv_simpSelect p _]
-    next => exact equiv_simpSelect p _
+    split <;> (try dsimp only) <;> try split_ifs with hp
+    exacts [(Equiv.select_select_expr ‹_› (Expr.equiv_simplify _ p) c).trans
+      ((select_select ‹_› hp c).trans (ih _)), equiv_simpSelect p _, equiv_simpSelect p _]
   | project es q ih =>
     rw [pushSelect]
-    split
-    next Γ hq =>
-      split_ifs with hes
-      exacts [(select_project hq hes p).trans (Equiv.project es (ih _)), equiv_simpSelect p _]
-    next => exact equiv_simpSelect p _
+    split <;> (try dsimp only) <;> try split_ifs with hes
+    exacts [(select_project ‹_› hes.1 p).trans (Equiv.project es (ih _)),
+      equiv_simpSelect p _, equiv_simpSelect p _]
   | join θ q₁ q₂ ih₁ ih₂ =>
     rw [pushSelect]
     split
@@ -437,41 +434,39 @@ theorem equiv_pushSelect (p : Expr n) (q : Query S n) :
       by_cases hθ : θ.IsSafePredicate (Fin.append Γ Δ)
       · rw [ite_eq_left hθ]
         have hp := Equiv.select_expr (ℓ := .ordered)
-          (typeOf_join_eq_some.mpr ⟨Γ, Δ, h₁, h₂, hθ.1, rfl⟩)
-          (Expr.equiv_simplify (Fin.append Γ Δ) p)
-        refine hp.trans ?_
+          (typeOf_join_eq_some.mpr ⟨Γ, Δ, h₁, h₂, hθ.1, rfl⟩) (Expr.equiv_simplify _ p)
         dsimp only
         split
         next p₁ _ hl =>
           obtain ⟨hl, hs⟩ := Option.filter_eq_some_iff.mp hl
-          rw [← Expr.rename_castAdd_of_lowerLeft_eq_some hl]
-          exact (select_join_left h₁ h₂ (of_decide_eq_true hs) hθ).trans
-            (Equiv.join θ (ih₁ _) (Equiv.refl _))
+          exact (Expr.rename_castAdd_of_lowerLeft_eq_some hl ▸ hp).trans
+            ((select_join_left h₁ h₂ (of_decide_eq_true hs) hθ).trans (ih₁ _ |>.join θ (.refl _)))
         next p₂ _ hr =>
           obtain ⟨hr, hs⟩ := Option.filter_eq_some_iff.mp hr
-          rw [← Expr.rename_natAdd_of_lowerRight_eq_some hr]
-          exact (select_join_right h₁ h₂ (of_decide_eq_true hs) hθ).trans
-            (Equiv.join θ (Equiv.refl _) (ih₂ _))
+          exact (Expr.rename_natAdd_of_lowerRight_eq_some hr ▸ hp).trans
+            ((select_join_right h₁ h₂ (of_decide_eq_true hs) hθ).trans
+              (Equiv.join θ (.refl _) (ih₂ _)))
         next =>
           split_ifs with hT
-          exacts [hT ▸ select_join_true _ _ _, hp.symm.trans (equiv_simpSelect p _)]
+          exacts [hp.trans (hT ▸ select_join_true _ _ _), equiv_simpSelect p _]
       · exact (ite_eq_right hθ).symm ▸ equiv_simpSelect p _
     next => exact equiv_simpSelect p _
-  | unionAll q₁ q₂ ih₁ ih₂ =>
-    exact (select_unionAll p q₁ q₂).trans (Equiv.unionAll (ih₁ p) (ih₂ p))
-  | distinct q ih =>
-    exact (select_distinct p q).trans (Equiv.distinct (ih p))
+  | unionAll q₁ q₂ ih₁ ih₂ => exact (select_unionAll p q₁ q₂).trans (Equiv.unionAll (ih₁ p) (ih₂ p))
+  | distinct q ih => exact (select_distinct p q).trans (Equiv.distinct (ih p))
 
 theorem equiv_fuseProject (es : Fin k → Expr n) (q : Query S n) :
     Equiv .ordered (project es q) (fuseProject es q) := by
   induction q with
   | project g q ih =>
     rw [fuseProject]
-    split
-    next Γ hq =>
-      split_ifs with hg
-      exacts [(project_project hq hg es).trans (ih _), equiv_simpProject es _]
-    next => exact equiv_simpProject es _
+    split <;> (try dsimp only) <;> try split_ifs with hg
+    · refine (project_project ‹_› hg.1 es).trans ?_
+      rw [show project (fun j => (es j).subst g) q =
+          project (fun j => (Vector.ofFn fun j => (es j).subst g)[j]) q from
+        congrArg (project · q)
+          (funext fun _ => by simp only [Fin.getElem_fin, Vector.getElem_ofFn])]
+      exact ih _
+    all_goals exact equiv_simpProject es _
   | _ => exact equiv_simpProject es _
 
 /-- The query simplifier is sound: on every conforming instance, a query and its simplification

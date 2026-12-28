@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.Code.OmegaCodes
+import CslibFrontier.Foundations.Data.List.Append
 import Mathlib.Data.Set.Card
 import Mathlib.Tactic.IntervalCases
 
@@ -50,6 +51,7 @@ This file proves, for the noiseless channel:
 namespace Cslib.Language
 
 open InformationTheory
+open Cslib.ForMathlib.List (exists_cut_of_prefix)
 open scoped Computability
 
 variable {α : Type*}
@@ -169,6 +171,27 @@ def IsCircularCode (K : Language α) : Prop :=
   ∀ (U : List (List α)) (v₀ : List α) (V : List (List α)), (∀ z ∈ U, z ∈ K) → v₀ ∈ K →
     (∀ z ∈ V, z ∈ K) → ∀ w : List α, w ≠ [] → w.length < v₀.length →
       w ++ U.flatten ≠ v₀ ++ V.flatten ++ w
+
+/-- `K` is circular iff there are no nonempty words `w`, `s` and no message `y` with `w s ∈ K`
+and `s y w ∈ K*`: in condition (C_circular), `w` is a proper prefix of `v₀ = w s`, and the
+equation `w u₀ ⋯ u_{n-1} = w s v₁ ⋯ v_{m-1} w` says `u₀ ⋯ u_{n-1} = s (v₁ ⋯ v_{m-1}) w`. -/
+theorem isCircularCode_iff_forall_kstar {K : Language α} :
+    IsCircularCode K ↔ ∀ w s y : List α, w ≠ [] → s ≠ [] → w ++ s ∈ K → y ∈ K∗ →
+      s ++ y ++ w ∉ K∗ := by
+  constructor
+  · intro h w s y hw hs hws hy hsyw
+    obtain ⟨V, rfl, hV⟩ := Language.mem_kstar.mp hy
+    obtain ⟨U, hU, hUK⟩ := Language.mem_kstar.mp hsyw
+    refine h U (w ++ s) V hUK hws hV w hw (by simp [List.length_pos_of_ne_nil hs]) ?_
+    rw [← hU]
+    simp only [List.append_assoc]
+  · intro h U v₀ V hU hv₀ hV w hw hlt heq
+    obtain ⟨s, rfl⟩ : w <+: v₀ := List.prefix_of_prefix_length_le
+      (heq ▸ List.prefix_append w U.flatten) (by simp [List.append_assoc]) hlt.le
+    refine h w s V.flatten hw (by rintro rfl; simp at hlt) hv₀ (Language.join_mem_kstar hV) ?_
+    have hU' : U.flatten = s ++ V.flatten ++ w :=
+      List.append_cancel_left (by simpa only [List.append_assoc] using heq)
+    exact hU' ▸ Language.join_mem_kstar hU
 
 /-- If a list of words `Z₁ ++ Z₂` equals `P ++ v₀ :: R`, then `Z₁` cannot end strictly inside
 `v₀`. -/
@@ -300,30 +323,6 @@ theorem IsCircularCode.isUniquelyDecodable {K : Language α} (hnil : [] ∉ K)
 private theorem flatten_take_of_le (Ms : List (List α)) {a b : ℕ} (h : a ≤ b) :
     (Ms.take b).flatten = (Ms.take a).flatten ++ ((Ms.drop a).take (b - a)).flatten := by
   rw [← List.flatten_append, ← List.take_add, Nat.add_sub_cancel' h]
-
-/-- A prefix of a factorized word either ends at a cut of the factorization or strictly inside
-one of its factors. -/
-private theorem exists_cut_of_prefix {Ms : List (List α)} {p : List α} (hp : p <+: Ms.flatten) :
-    ∃ j, (Ms.take j).flatten = p ∨ ∃ z t, Ms[j]? = some z ∧ 0 < t ∧ t < z.length ∧
-      p = (Ms.take j).flatten ++ z.take t := by
-  induction Ms generalizing p with
-  | nil => exact ⟨0, Or.inl (List.eq_nil_of_prefix_nil hp).symm⟩
-  | cons z Ms ih =>
-    rw [List.flatten_cons] at hp
-    rcases lt_or_ge p.length z.length with hlt | hle
-    · have hpz : p <+: z := List.prefix_of_prefix_length_le hp (List.prefix_append _ _) hlt.le
-      rcases Nat.eq_zero_or_pos p.length with h0 | h0
-      · exact ⟨0, Or.inl (by simpa using (List.length_eq_zero_iff.mp h0).symm)⟩
-      · exact ⟨0, Or.inr ⟨z, p.length, rfl, h0, hlt, by
-          simpa using List.prefix_iff_eq_take.mp hpz⟩⟩
-    · obtain ⟨p', rfl⟩ : z <+: p :=
-        List.prefix_of_prefix_length_le (List.prefix_append _ _) hp hle
-      obtain ⟨j, hj⟩ := ih ((List.prefix_append_right_inj z).mp hp)
-      refine ⟨j + 1, ?_⟩
-      simp only [List.take_succ_cons, List.flatten_cons, List.getElem?_cons_succ]
-      rcases hj with hj | ⟨y, t, hy, ht, hty, hj⟩
-      · exact Or.inl (by rw [hj])
-      · exact Or.inr ⟨y, t, hy, ht, hty, by rw [hj, List.append_assoc]⟩
 
 /-- Two positions of a factorization `L` inside a message factorized as `Ms` that fall at the same
 offset of the same codeword of `Ms` give a circular dependence. -/

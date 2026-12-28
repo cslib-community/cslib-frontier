@@ -12,11 +12,11 @@ public import CslibFrontier.DataStructure.Dictionary.Spec
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.KWise
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.LinearProbing.FiveWise
 public import CslibFrontier.DataStructure.WordRAM.Randomized.StateTransition
+import CslibFrontier.DataStructure.WordRAM.Randomized.FixedSeed
 import CslibFrontier.Computability.WordRAM.GhostLoop
 import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
-import CslibFrontier.Probability.PMF.SupportTsum
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UpdateSimp
@@ -769,20 +769,15 @@ theorem tsum_probeLen_le {α : Type*} {U V n_max base : ℕ}
   obtain ⟨p₀, hp₀⟩ := ν.support_nonempty
   obtain ⟨_, hinv₀, _⟩ := hT p₀ hp₀
   set S := (Dictionary.dom s).erase u
-  calc (∑' p, ν p * (T_probe p : ℝ≥0∞))
-      ≤ ∑' p, ν p * (maxWitnessProbe U n_max S u p.1 : ℝ≥0∞) := by
-        refine Cslib.Probability.PMF.tsum_mul_mono_support ν fun p hp => ?_
-        obtain ⟨_, hinv, hle⟩ := hT p hp
-        exact Nat.cast_le.mpr <| hle.trans <| le_maxWitnessProbe
-          (hinv.probeLen_le_card_erase u _) fun ht => hinv.hasClusterWitness_probeLen u ht
-    _ = ∑' θ, (ν.map Prod.fst) θ * (maxWitnessProbe U n_max S u θ : ℝ≥0∞) :=
-        (Cslib.Probability.PMF.tsum_map_mul ν Prod.fst
-          fun θ => (maxWitnessProbe U n_max S u θ : ℝ≥0∞)).symm
-    _ ≤ ∑' θ, seedLaw U n_max θ * (maxWitnessProbe U n_max S u θ : ℝ≥0∞) :=
-        tsum_le_tsum fun θ => mul_le_mul_of_nonneg_right (hseed θ) zero_le
-    _ ≤ 288 := tsum_uniform_probe_le_of_cluster_witness (isKWiseIndependentHash_hashFn U n_max)
-        S (Finset.notMem_erase u _) (Finset.card_erase_le.trans hinv₀.card_dom_le)
-        (eight_mul_le_tableSize n_max) _ (hasClusterWitness_maxWitnessProbe U n_max S u)
+  refine (Cslib.DataStructure.SeedCoupled.tsum_le_of_seed_bound hseed
+    (fun θ => (maxWitnessProbe U n_max S u θ : ℝ≥0∞)) ?_).trans ?_
+  · intro p hp
+    obtain ⟨_, hinv, hle⟩ := hT p hp
+    exact Nat.cast_le.mpr <| hle.trans <| le_maxWitnessProbe
+      (hinv.probeLen_le_card_erase u _) fun ht => hinv.hasClusterWitness_probeLen u ht
+  · exact tsum_uniform_probe_le_of_cluster_witness (isKWiseIndependentHash_hashFn U n_max)
+      S (Finset.notMem_erase u _) (Finset.card_erase_le.trans hinv₀.card_dom_le)
+      (eight_mul_le_tableSize n_max) _ (hasClusterWitness_maxWitnessProbe U n_max S u)
 
 /-! ## Section 3: Word-RAM register layout, programs, and operational execution -/
 
@@ -1472,72 +1467,6 @@ private theorem impl_arguments_fit {U V n_max w : ℕ}
     dsimp only [encodeOp]
     split_ifs <;> fits
 
-private theorem impl_step_exec {U V n_max w base : ℕ}
-    (hw : 2 * trinomialDeg U (tableLog n_max) ≤ w)
-    (hfit_space : Fits w (base + space n_max)) (hfit_V : Fits w V)
-    {s : Dictionary.State U} {o : Dictionary.Op U} {ν : PMF (Seed U n_max × Data rLP)}
-    (hvalid : (Dictionary.spec U V n_max).valid s o)
-    (hseed : ∀ θ, (ν.map Prod.fst) θ ≤ 1 * seedLaw U n_max θ)
-    (hsupp : ∀ p ∈ ν.support, Rep U V n_max w base p.1 s p.2 ∧ argMatchOp o p.2.regs) :
-    ∃ (μ_step : Seed U n_max × Data rLP → PMF (Seed U n_max × Data rLP))
-      (T : Seed U n_max × Data rLP → ℝ≥0∞),
-      (∀ p ∈ ν.support,
-        ExecCodeDist w (subroutineCode U n_max).code p.2 ((μ_step p).map Prod.snd) (T p) ∧
-        ∀ q ∈ (μ_step p).support,
-          decodeOp o q.2.regs = some ((Dictionary.spec U V n_max).stepFn s o).2 ∧
-          Rep U V n_max w base q.1 ((Dictionary.spec U V n_max).stepFn s o).1 q.2 ∧
-          Modifies (Block.mk base (space n_max)).footprint p.2.mem q.2.mem) ∧
-      (∀ θ', ((ν.bind μ_step).map Prod.fst) θ' ≤ 1 * seedLaw U n_max θ') ∧
-      (∑' p, ν p * (T p + ∑' q, μ_step p q * ((0 : ℕ) : ℝ≥0∞))) ≤
-        (charge U n_max : ℝ≥0∞) + ∑' p, ν p * ((0 : ℕ) : ℝ≥0∞) := by
-  classical
-  let u := opKey o
-  let y (p : Seed U n_max × Data rLP) : Data rLP :=
-    if hp : p ∈ ν.support then
-      Classical.choose (opCode_execWithin hw hfit_space hfit_V (hsupp p hp).1 o hvalid
-        (hsupp p hp).2)
-    else p.2
-  let T_probe (p : Seed U n_max × Data rLP) : ℕ :=
-    if hp : p ∈ ν.support then (hsupp p hp).1.table_inv.probeLen u (hashFn U n_max p.1 u)
-    else 0
-  refine ⟨fun p => PMF.pure (p.1, y p),
-    fun p => (KWise.evalSteps n_max U (tableLog n_max) 5 + 12 * T_probe p + 27 : ℕ),
-    ?_, fun θ' => ?_, ?_⟩
-  · intro p hp
-    obtain ⟨hex, hdec, hrep', hmod⟩ := Classical.choose_spec
-      (opCode_execWithin hw hfit_space hfit_V (hsupp p hp).1 o hvalid (hsupp p hp).2)
-    have hy : y p = Classical.choose
-        (opCode_execWithin hw hfit_space hfit_V (hsupp p hp).1 o hvalid (hsupp p hp).2) := by
-      simp only [y, hp, ↓reduceDIte]
-    have hT : T_probe p = (hsupp p hp).1.table_inv.probeLen u (hashFn U n_max p.1 u) := by
-      simp only [T_probe, hp, ↓reduceDIte]
-    refine ⟨(ExecCodeDist.of_execWithin hex).congr_dist (by simp [hy]) ?_, fun q hq => ?_⟩
-    · dsimp only
-      rw [hT]
-    · obtain rfl : q = (p.1, y p) := by simpa using hq
-      exact ⟨by simpa only [hy] using hdec, by simpa only [hy] using hrep',
-        by simpa only [hy] using hmod⟩
-  · have hmap : (ν.bind fun p => PMF.pure (p.1, y p)).map Prod.fst = ν.map Prod.fst := by
-      rw [PMF.map_bind]
-      simp only [PMF.pure_map]
-      rfl
-    rw [hmap]
-    exact hseed θ'
-  · simp only [Nat.cast_zero, mul_zero, tsum_zero, add_zero]
-    have hprobe : (∑' p, ν p * (T_probe p : ℝ≥0∞)) ≤ 288 :=
-      tsum_probeLen_le (V := V) (base := base) (s := s) u ν
-        (fun θ => by simpa only [one_mul] using hseed θ) T_probe
-        fun p hp => ⟨p.2.mem, (hsupp p hp).1.table_inv,
-          by simp only [T_probe, hp, ↓reduceDIte, le_rfl]⟩
-    simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat]
-    simp_rw [add_comm (KWise.evalSteps n_max U (tableLog n_max) 5 : ℝ≥0∞), add_assoc]
-    rw [Cslib.Probability.PMF.tsum_mul_affine]
-    calc _ ≤ 12 * 288 + (KWise.evalSteps n_max U (tableLog n_max) 5 + 27 : ℝ≥0∞) := by gcongr
-      _ = (charge U n_max : ℝ≥0∞) := by
-          dsimp only [charge]
-          push_cast
-          ring
-
 /-- **`StateTransitionImpl` certificate for open-addressed linear probing on the randomized Word
 RAM**
 over `Cslib.WordRAM.Basis.exact`:
@@ -1587,8 +1516,26 @@ over `Cslib.WordRAM.Basis.exact`:
       obtain ⟨x₁, hex, hmem, hb, hfr'⟩ := allocSpan_execWithin hfr hfit_space
       exact ⟨x₁, hex, hmem, hb, hfr', fun j => j.elim0⟩)
     (setup_exec := fun hx₁ hb hfr _ hz => initSetup_exec hw hfit_space hx₁ hb hfr hz)
-    (step_exec := by
-      exact fun _ _ hvalid hseed hsupp => impl_step_exec hw hfit_space hfit_V hvalid hseed hsupp)
+    (step_exec := fun {s} o ν hvalid hseed hsupp => by
+      classical
+      let u := opKey o
+      let probes (p : Seed U n_max × Data rLP) :=
+        if hp : p ∈ ν.support then
+          (hsupp p hp).1.table_inv.probeLen u (hashFn U n_max p.1 u)
+        else 0
+      refine Randomized.StateTransitionImpl.step_exec_of_fixedSeed hseed probes
+        12 (KWise.evalSteps n_max U (tableLog n_max) 5 + 27) 288 ?_ ?_ ?_
+      · exact tsum_probeLen_le (V := V) (base := base) (s := s) u ν
+          (fun θ => (hseed θ).trans_eq (one_mul _)) probes fun p hp =>
+          ⟨p.2.mem, (hsupp p hp).1.table_inv, by simp only [probes, hp, ↓reduceDIte, le_rfl]⟩
+      · unfold charge
+        omega
+      · intro p hp
+        obtain ⟨y, he, hpost⟩ :=
+          opCode_execWithin hw hfit_space hfit_V (hsupp p hp).1 o hvalid (hsupp p hp).2
+        refine ⟨y, _, he, hpost, ?_⟩
+        simp only [probes, hp, ↓reduceDIte, u]
+        omega)
 
 /-- Standard-basis (`Basis.standard`) `StateTransitionImpl` certificate for linear probing,
 transported

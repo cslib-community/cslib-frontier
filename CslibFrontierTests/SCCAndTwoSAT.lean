@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.DFS.SCC
 public import CslibFrontier.Algorithms.Lean.TwoSAT
+public meta import CslibFrontier.Algorithms.Lean.TwoSAT
 public import CslibFrontier.Algorithms.WordRAM.DFS
 public meta import CslibFrontier.Algorithms.WordRAM.DFS
 public import CslibFrontier.Algorithms.WordRAM.TwoSAT
@@ -271,6 +272,27 @@ example : Cslib.Algorithms.WordRAM.TwoSAT.answerWords dupPosInst = [1, 1] ∧
 #guard_msgs in
 #eval (runTwoSAT tautInst 16, runTwoSAT unitClashInst 16)
 
+/-- `TwoSAT.decodeAnswer` accepts `1 :: bits` of exact length `G.n` over `{0, 1}` (including `n = 0`
+and `n = 1`) and rejects empty lists, non-`1` headers, truncated or oversized payloads, and
+non-Boolean words. -/
+example :
+    (Cslib.Algorithms.WordRAM.TwoSAT.decodeAnswer emptyFin0Inst [1]).isSome = true ∧
+      (Cslib.Algorithms.WordRAM.TwoSAT.decodeAnswer dupPosInst [1, 1]).map (fun σ => σ 0) =
+        some true ∧
+      (Cslib.Algorithms.WordRAM.TwoSAT.decodeAnswer satInst [1, 0, 1, 1]).map
+        (fun σ => (σ 0, σ 1, σ 2)) = some (false, true, true) ∧
+      ([[], [0], [1, 0]].map fun ws =>
+        (Cslib.Algorithms.WordRAM.TwoSAT.decodeAnswer emptyFin0Inst ws).isNone) =
+        [true, true, true] ∧
+      ([[], [0, 1], [1], [1, 1, 0], [1, 2]].map fun ws =>
+        (Cslib.Algorithms.WordRAM.TwoSAT.decodeAnswer dupPosInst ws).isNone) =
+        List.replicate 5 true ∧
+      ([[], [0, 1, 0, 0], [99, 1, 1, 0], [1], [1, 0, 1], [1, 1, 0, 0, 99, 42],
+        [1, 2, 3, 4], [1, 0, 2, 1]].map fun ws =>
+        (Cslib.Algorithms.WordRAM.TwoSAT.decodeAnswer satInst ws).isNone) =
+        List.replicate 8 true := by
+  decide +kernel
+
 /-- Symmetry-breaking `x₀ ↔ ¬x₁`: two incomparable literal SCCs. -/
 def xorTwo : CNF ℕ :=
   [[(0, true), (1, true)], [(0, false), (1, false)]]
@@ -331,5 +353,28 @@ example :
     ∃ (φ : CNF ℕ) (σ : ℕ → Bool),
       φ ∈ HornSAT ∧ φ.eval σ = true ∧ ∃ v ∈ φ.vars, σ v ≠ HornSAT.assignment φ v :=
   HornSAT.exists_multiple_models
+
+/-! ### 5. Executable polynomial-time 2-SAT regression checks (`n = 5, 20`) -/
+
+private meta def ringTwoSAT (n nc : ℕ) (hn : 0 < n) : CNF (Fin n) :=
+  (List.range nc).map fun k =>
+    [(⟨k % n, Nat.mod_lt k hn⟩, true), (⟨(k + 1) % n, Nat.mod_lt (k + 1) hn⟩, false)]
+
+private meta def checkRingTwoSAT (n nc : ℕ) (hn : 0 < n) : Bool :=
+  let φ := ringTwoSAT n nc hn
+  match Cslib.Algorithms.Lean.TwoSAT.solveFin n φ with
+  | none => false
+  | some σ => φ.eval σ
+
+private meta def unsatRing20 : CNF (Fin 20) :=
+  [(0, true)] :: [(19, false)] ::
+    (List.range 19).map fun k =>
+      if h : k + 1 < 20 then [(⟨k, by omega⟩, false), (⟨k + 1, h⟩, true)] else []
+
+/-- info: (true, true, true) -/
+#guard_msgs in
+#eval (checkRingTwoSAT 5 10 (by decide),
+  checkRingTwoSAT 20 40 (by decide),
+  (Cslib.Algorithms.Lean.TwoSAT.solveFin 20 unsatRing20).isNone)
 
 end CslibFrontierTests.SCCAndTwoSAT

@@ -2,7 +2,11 @@
 
 ## A randomized negation lower bound for HALF-CLIQUE
 
-[Check.lean](Check.lean) proves `Cslib.Circuits.Boolean.Signed.halfClique_negations`.
+[Check.lean](Check.lean) proves `Cslib.Circuits.Boolean.Signed.halfClique_negations` from the
+Walsh seed. The library proves the same statement with a native seed, perfect matching on hosts of
+degree at most three, in
+[HalfCliqueMatching.lean](../../CslibFrontier/Computability/Circuit/Boolean/HalfCliqueMatching.lean);
+this comparison is the independent second route.
 Write N = m(m−1)/2 for the number of input bits of an m-vertex undirected simple graph.
 For every fixed natural A there is an additive constant D such that, for every
 sufficiently large m, a randomized circuit with at most N^A gates and q NOT gates
@@ -73,12 +77,14 @@ treated as errors. Both applications reject any axiom outside `propext`,
 comparison clients and native transfer modules for kernel replay with
 `leanchecker`.
 
-The ordinary Frontier target contains the [general transfer](../../CslibFrontier/Computability/Circuit/Boolean/HalfCliqueNegations.lean).
+The ordinary Frontier target contains the [general transfer](../../CslibFrontier/Computability/Circuit/Boolean/HalfCliqueNegations.lean)
+and its native instantiation,
+[HalfCliqueMatching.lean](../../CslibFrontier/Computability/Circuit/Boolean/HalfCliqueMatching.lean),
+which closes [issue #19505](https://github.com/cslib-community/cslib-frontier/issues/19505).
 Both unconditional Walsh applications use this separate comparison, following the
-[MatrixExponent](../MatrixExponent/README.md) layout.
-[Issue #19505](https://github.com/cslib-community/cslib-frontier/issues/19505)
-tracks a seed for the ordinary library target. The native code builds on the
-signed decomposition, sampling and threshold constructions in the same checkout.
+[MatrixExponent](../MatrixExponent/README.md) layout. Since the native theorem has the same full
+name, no module should import both `HalfCliqueMatching` and this comparison's `Check`. The native
+code builds on the signed decomposition, sampling and threshold constructions in the same checkout.
 
 ## Proof of the HALF-CLIQUE bound
 
@@ -103,7 +109,12 @@ signed decomposition, sampling and threshold constructions in the same checkout.
    One unordered pair of distinct letters per coordinate gives a matching
    by all orientations. Crossing different orientations forces equality in
    some coordinate. Keeping l orientations per matching retains at least
-   a quarter of all possible edges. Certificate parts choose one symbol
+   a quarter of all possible edges. Each position also carries an h-bit
+   colour, and each matching shifts the colours of its left and right
+   endpoints by two masks of its own, so each side of a matching has
+   distinct colours. A clique then pays for at most 2^h ≤ 2l colours on
+   each side rather than for every position, as in [Nunley v1, §13](https://hexagonmath.org/pdf/2612.04373v1).
+   Certificate parts choose one symbol
    each and check pairwise compatibility and required input bits. With
    polynomially many parts (here at most (l+1)^3) and a fixed alphabet the
    construction fits Ω(N/l) copies for each fixed logarithmic block scale.

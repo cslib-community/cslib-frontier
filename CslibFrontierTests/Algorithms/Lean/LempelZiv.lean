@@ -6,7 +6,7 @@ Authors: Samuel Schlesinger
 
 module
 
-public import CslibFrontier.Algorithms.Lean.LempelZiv.LZ78Bits
+public meta import CslibFrontier.Algorithms.Lean.LempelZiv.LZ78Bits
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import Mathlib.Tactic.NormNum
 
@@ -96,6 +96,65 @@ example : decodeBits (Equiv.refl (Fin 3)) [true, true] = none := by
 /-- ... and so is a truncated pair. -/
 example : decodeBits (Equiv.refl (Fin 3)) [true] = none := by
   decide
+
+/-- Empty bit strings decode to `[]` when fuel is positive and fail on zero fuel. -/
+example : bitsToPairs (Equiv.refl (Fin 2)) 1 0 [] = some [] ∧
+    bitsToPairs (Equiv.refl (Fin 2)) 0 0 [] = none ∧
+    decodeBits (Equiv.refl (Fin 2)) [] = some [] := by
+  decide
+
+/-- At phrase `i = 2` (`w = ⌈log₂ 3⌉ = 2` pointer bits, valid pointers `{0, 1, 2}`), out-of-range
+pointer `3` (`[true, true]`) is rejected while valid pointer `2` (`[false, true]`) decodes. -/
+example :
+    bitsToPairs (Equiv.refl (Fin 2)) 7 0 [false, false, false, true, true, false] = none ∧
+    decodeBits (Equiv.refl (Fin 2)) [false, false, false, true, true, false] = none ∧
+    bitsToPairs (Equiv.refl (Fin 2)) 2 2 [true, true, false] = none ∧
+    bitsToPairs (Equiv.refl (Fin 2)) 2 2 [false, true, false] = some [(2, 0)] ∧
+    decodeBits (Equiv.refl (Fin 2)) [false, false, true, false, true, false] =
+      some [0, 1, 1, 0] := by
+  decide
+
+/-- `PointersLt` holds for valid pointer sequences and rejects out-of-range pointer `3` at
+position `2`. -/
+example :
+    PointersLt 0 [(0, 'a'), (0, 'a'), (2, 'a')] ∧
+    ¬ PointersLt 0 [(0, 'a'), (0, 'a'), (3, 'a')] := by
+  simp
+
+/-- Accepted bitstreams yield pointer-bounded pairs (`bitsToPairs_pointersLt`) and re-encode
+verbatim (`pairsToBits_of_bitsToPairs`). -/
+example :
+    PointersLt 0 [(0, (0 : Fin 2)), (0, 1), (2, 0)] ∧
+    pairsToBits (Equiv.refl (Fin 2)) 0 [(0, 0), (0, 1), (2, 0)] =
+      [false, false, true, false, true, false] :=
+  ⟨bitsToPairs_pointersLt (Equiv.refl (Fin 2)) 7 0 [false, false, true, false, true, false]
+      (by decide),
+    pairsToBits_of_bitsToPairs (Equiv.refl (Fin 2)) 7 0 [false, false, true, false, true, false]
+      (by decide)⟩
+
+-- Compiled `@[csimp]` implementations agree with the specifications on empty, singleton,
+-- repeated, Cover-Thomas, rejected, and bounded-alphabet inputs, and handle long inputs quickly.
+/-- info: [true, true, true, true, true, true, true, true, true, true] -/
+#guard_msgs in
+#eval
+  let e := Equiv.refl (Fin 2)
+  let ctChars := "ABBABBABBBAABABAA".toList
+  let ctPairs := [(0, 'A'), (0, 'B'), (2, 'A'), (2, 'B'), (1, 'B'), (4, 'A'), (5, 'A'), (3, 'A')]
+  let longInput : List (Fin 2) := (List.range 2000).map fun i =>
+    if (i * 1103515245 + 12345) / 65536 % 2 == 0 then 0 else 1
+  let longBits := encodeBits e longInput
+  [parseImpl ([] : List (Fin 2)) == parse [] && parseImpl [(0 : Fin 2)] == parse [0],
+    parseImpl "AA".toList == parse "AA".toList && parseImpl ctChars == parse ctChars,
+    encodeImpl ([] : List (Fin 2)) == encode [] && encodeImpl "AA".toList == encode "AA".toList,
+    encodeImpl ctChars == ctPairs,
+    decodePairsImpl [] [(0, 'A'), (0, 'B'), (2, 'A'), (1, 'B')] ==
+      decodePairs [] [(0, 'A'), (0, 'B'), (2, 'A'), (1, 'B')],
+    decodeImpl ctPairs == ctChars,
+    bitsToPairsImpl e 1 0 [] == some [] && bitsToPairsImpl e 0 0 [] == none,
+    bitsToPairsImpl e 7 0 [false, false, false, true, true, false] == none,
+    bitsToPairsImpl e 7 0 [false, false, true, false, true, false] == some [(0, 0), (0, 1), (2, 0)],
+    decodeBitsImpl e longBits == some longInput && decodeBits e longBits == some longInput &&
+      (parse longInput).flatten == longInput]
 
 /-! ### A long run -/
 

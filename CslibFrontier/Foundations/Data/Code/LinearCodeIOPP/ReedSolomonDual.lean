@@ -9,12 +9,10 @@ module
 
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.Coeff
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.Algebra.Polynomial.Degree.Operations
 import Mathlib.Algebra.Polynomial.Eval.Defs
-import Mathlib.Algebra.Polynomial.Monic
 import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.Tactic.Ring
 
@@ -46,29 +44,6 @@ namespace Cslib.Code.LinearCodeIOPP
 open Cslib.Code
 open scoped BigOperators
 
-/-- Leading (`N - 1`)-th coefficient of the `i`-th Lagrange basis polynomial on `Fin N` equals the
-barycentric weight `(∏ j ≠ i, (α i - α j))⁻¹`. -/
-private lemma lagrange_basis_topCoeff {F : Type*} [Field F] {N : ℕ} (α : Fin N → F) (i : Fin N) :
-    (Lagrange.basis (Finset.univ : Finset (Fin N)) α i).coeff (N - 1) =
-      (∏ j ∈ Finset.univ.erase i, (α i - α j))⁻¹ := by
-  have hprod_monic :
-      (∏ j ∈ Finset.univ.erase i, (Polynomial.X - Polynomial.C (α j))).Monic :=
-    Polynomial.monic_prod_of_monic _ _ (fun j _ => Polynomial.monic_X_sub_C (α j))
-  have hprod_deg :
-      (∏ j ∈ Finset.univ.erase i, (Polynomial.X - Polynomial.C (α j))).natDegree = N - 1 := by
-    rw [Polynomial.natDegree_prod_of_monic _ _ (fun j _ => Polynomial.monic_X_sub_C (α j))]
-    simp only [Polynomial.natDegree_X_sub_C, Finset.sum_const, smul_eq_mul, mul_one,
-      Finset.card_erase_of_mem (Finset.mem_univ i), Finset.card_univ, Fintype.card_fin]
-  have hbasis_eq : Lagrange.basis (Finset.univ : Finset (Fin N)) α i =
-      Polynomial.C (∏ j ∈ Finset.univ.erase i, (α i - α j))⁻¹ *
-        ∏ j ∈ Finset.univ.erase i, (Polynomial.X - Polynomial.C (α j)) := by
-    simp only [Lagrange.basis, Lagrange.basisDivisor]
-    have hC_inv : Polynomial.C (∏ j ∈ Finset.univ.erase i, (α i - α j))⁻¹ =
-        ∏ j ∈ Finset.univ.erase i, Polynomial.C (α i - α j)⁻¹ := by
-      rw [← Finset.prod_inv_distrib, map_prod]
-    rw [hC_inv, ← Finset.prod_mul_distrib]
-  rw [hbasis_eq, Polynomial.coeff_C_mul, ← hprod_deg, hprod_monic.coeff_natDegree, mul_one]
-
 /-- For any polynomial `Q` of degree `< N` and injective nodes `α : Fin N → F`, the `(N - 1)`-th
 coefficient of `Q` equals the barycentric-weighted evaluation sum `∑ i, Q.eval (α i) * w i`. -/
 private lemma poly_topCoeff_eq_sum_eval_weight {F : Type*} [Field F] {N : ℕ}
@@ -77,12 +52,8 @@ private lemma poly_topCoeff_eq_sum_eval_weight {F : Type*} [Field F] {N : ℕ}
       ∑ i : Fin N, Q.eval (α i) * (∏ j ∈ Finset.univ.erase i, (α i - α j))⁻¹ := by
   have hQ' : Q.degree < (Finset.univ : Finset (Fin N)).card := by
     simpa only [Finset.card_univ, Fintype.card_fin] using hQ
-  have hinterp :=
-    Lagrange.eq_interpolate (s := (Finset.univ : Finset (Fin N))) (v := α) hα.injOn hQ'
-  conv_lhs => rw [hinterp, Lagrange.interpolate_apply]
-  rw [Polynomial.finsetSum_coeff]
-  refine Finset.sum_congr rfl (fun i _ => ?_)
-  rw [Polynomial.coeff_C_mul, lagrange_basis_topCoeff α i]
+  simpa only [Finset.card_univ, Fintype.card_fin, div_eq_mul_inv] using
+    Lagrange.coeff_eq_sum (s := Finset.univ) hα.injOn hQ'
 
 /-- Leading-coefficient orthogonality characterization of canonical `Cslib.Code.reedSolomon α k`:
 for injective `α : Fin N → F` and `k ≤ N`, a word `c : Fin N → F` lies in `reedSolomon α k` iff
