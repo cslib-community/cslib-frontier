@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.GeneralK
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Algebra.Order.Ring.GeomSum
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.NumberTheory.ZetaValues
 
@@ -276,10 +277,6 @@ private def surv (b : ℕ) (x : ℝ) : ℕ → ℝ
  | j + 1 => F b (x * surv b x j)
 
 variable {b d : ℕ} {x y : ℝ}
-private theorem G_step (d : ℕ) (x : ℝ) : G (d + 1) x = 1 + x * G d x := by
-  simp [G, sum_range_succ', mul_sum, pow_succ', add_comm]
-private theorem G_pos (hd : 1 ≤ d) (hx : 0 ≤ x) : 0 < G d x :=
-  sum_pos' (fun _ _ => by positivity) ⟨0, mem_range.mpr hd, by simp⟩
 
 private theorem G_chord (h0 : 0 ≤ y) (h1 : y ≤ 1) :
     2 * G b y ≤ (b : ℝ) * (1 + y ^ (b - 1)) := by
@@ -351,8 +348,6 @@ end
 section
 
 variable {b d : ℕ} {x y : ℝ}
-private theorem bounded_mul {u v : ℝ} (h : u ≤ 1) (p : 0 ≤ v) (q : v ≤ 1) : u * v ≤ 1 :=
-  (mul_le_of_le_one_left p h).trans q
 
 private theorem cp (hb : 2 ≤ b) : 0 < c b := by linarith [(c_bounds hb).1]
 
@@ -367,7 +362,7 @@ private theorem surv_mem (hb : 2 ≤ b) (h0 : 0 ≤ x) (h1 : x ≤ 1) (d : ℕ) 
     0 ≤ surv b x d ∧ surv b x d ≤ 1 := by
   induction d with
   | zero => simp [surv]
-  | succ d ih => exact F_mem hb (mul_nonneg h0 ih.1) (bounded_mul h1 ih.1 ih.2)
+  | succ d ih => exact F_mem hb (mul_nonneg h0 ih.1) ((mul_le_of_le_one_left ih.1 h1).trans ih.2)
 
 private theorem surv_mono (hb : 2 ≤ b) (h0 : 0 ≤ x) (h : x ≤ y) (h1 : y ≤ 1) (d : ℕ) :
     surv b x d ≤ surv b y d := by
@@ -381,7 +376,7 @@ private theorem surv_mono (hb : 2 ≤ b) (h0 : 0 ≤ x) (h : x ≤ y) (h1 : y �
     apply sub_le_sub_left
     apply pow_le_pow_left₀
     · apply sub_nonneg.mpr
-      exact (div_le_one (by linarith)).mpr ((bounded_mul h1 Y.1 Y.2).trans hp)
+      exact (div_le_one (by linarith)).mpr (((mul_le_of_le_one_left Y.1 h1).trans Y.2).trans hp)
     · gcongr <;> linarith [X.1]
 
 private theorem surv_upper (hb : 2 ≤ b) (h0 : 0 ≤ x) (h1 : x ≤ 1) (d : ℕ) :
@@ -390,18 +385,18 @@ private theorem surv_upper (hb : 2 ≤ b) (h0 : 0 ≤ x) (h1 : x ≤ 1) (d : ℕ
   | zero => simp [G, surv]
   | succ d ih =>
     have X := surv_mem hb h0 h1 d
-    have j := (F_bounds hb (mul_nonneg h0 X.1) (bounded_mul h1 X.1 X.2)).2
+    have j := (F_bounds hb (mul_nonneg h0 X.1) ((mul_le_of_le_one_left X.1 h1).trans X.2)).2
     have i := mul_le_mul_of_nonneg_right j
       (show 0 ≤ 1 + c b * x * G d x by have := cp hb; unfold G; positivity)
     have k := mul_le_mul_of_nonneg_left ih h0
-    rw [show G (d + 1) x = G d x + x ^ d by simp [G, sum_range_succ], pow_succ']
+    rw [show G (d + 1) x = G d x + x ^ d from sum_range_succ .., pow_succ']
     -- The induction needs the stronger lower bound on x ^ d on the right via cancellation.
     rw [surv]
+    have hnext := surv_mem hb h0 h1 (d + 1)
     have u := mul_le_mul_of_nonneg_right
       (show 0 ≤ x * x ^ d - x * surv b x d * (1 + c b * x * G d x) by linarith)
       (show 0 ≤ 1 - c b * F b (x * surv b x d) from sub_nonneg.mpr
-        (bounded_mul (by linarith [(c_bounds hb).2]) (surv_mem hb h0 h1 (d + 1)).1
-          (surv_mem hb h0 h1 (d + 1)).2))
+        ((mul_le_of_le_one_left hnext.1 (by linarith [(c_bounds hb).2] : c b ≤ 1)).trans hnext.2))
     linarith only [i, u]
 
 private theorem cs_le (hb : 2 ≤ b) (h0 : 0 ≤ x) (h1 : x ≤ 1) (hd : 1 ≤ d) :
@@ -410,11 +405,12 @@ private theorem cs_le (hb : 2 ≤ b) (h0 : 0 ≤ x) (h1 : x ≤ 1) (hd : 1 ≤ d
   · cases d with
     | zero => omega
     | succ d =>
-      have gg := G_pos hd h0
+      have gg := geom_sum_pos h0 (Nat.succ_ne_zero d)
       simp only [surv, zero_mul, F, zero_div, sub_zero, one_pow, sub_self, mul_zero, Z]
       exact div_nonneg (by positivity) gg.le
   apply le_of_mul_le_mul_left _ hx
-  rw [Z, ← mul_div_assoc, ← pow_succ', Nat.sub_add_cancel hd, le_div_iff₀ (G_pos hd h0)]
+  have hdG : 0 < G d x := geom_sum_pos h0 (Nat.ne_of_gt hd)
+  rw [Z, ← mul_div_assoc, ← pow_succ', Nat.sub_add_cancel hd, le_div_iff₀ hdG]
   linarith only [surv_upper hb h0 h1 d, (surv_mem hb h0 h1 d).1]
 
 private theorem survival_time (hb : 2 ≤ b) (h0 : 0 ≤ x) (h1 : x ≤ 1) (d : ℕ) :
@@ -454,13 +450,13 @@ private theorem surv_lower (hb : 2 ≤ b) (h0 : 0 ≤ x) (h1 : x ≤ 1) {M : ℕ
     let u := x * surv b x d
     have s := surv_mem hb h0 h1 d
     have u0 : 0 ≤ u := mul_nonneg h0 s.1
-    have u1 : u ≤ 1 := bounded_mul h1 s.1 s.2
+    have u1 : u ≤ 1 := (mul_le_of_le_one_left s.1 h1).trans s.2
     have sd := (surv_mem hb h0 h1 (d + 1)).1
     let A := 1 + ((min d M:ℕ) : ℝ) + coeff b M * x * G d x
     have A0 : 0 ≤ A := by have := ha.1; unfold A G; positivity
     have hx : x ^ (d + 1) ≤ u * A := by
       rw [pow_succ']; exact (mul_le_mul_of_nonneg_left ih h0).trans_eq (mul_assoc ..).symm
-    rw [show G (d + 1) x = G d x + x ^ d by simp [G, sum_range_succ]]
+    rw [show G (d + 1) x = G d x + x ^ d from sum_range_succ ..]
     by_cases he : d < M
     · have j := inverse_step (a := 1) hb u0 u1 zero_le_one (by
         nlinarith [(c_bounds hb).2, cp hb])
@@ -504,11 +500,11 @@ private def J (d : ℕ) : ℝ := ∫ x in (0 : ℝ)..1, Z d x
 private def ζ₂ : ℝ := Real.pi ^ 2 / 6
 
 private theorem Z_nonneg (hd : 1 ≤ d) (hx : 0 ≤ x) : 0 ≤ Z d x :=
-  div_nonneg (pow_nonneg hx _) (G_pos hd hx).le
+  div_nonneg (pow_nonneg hx _) (geom_sum_pos hx (Nat.ne_of_gt hd)).le
 
 private theorem Z_cont (hd : 1 ≤ d) : ContinuousOn (Z d) (Icc 0 1) :=
   (continuousOn_id.pow (d - 1)).div (g := G d) (by unfold G; fun_prop) fun _ hx =>
-    (G_pos hd hx.1).ne'
+    (geom_sum_pos hx.1 (Nat.ne_of_gt hd)).ne'
 
 private theorem Z_int (hd : 1 ≤ d) : IntervalIntegrable (Z d) volume 0 1 :=
   (show ContinuousOn (Z d) (Set.uIcc 0 1) by
@@ -530,7 +526,7 @@ private theorem J_scaled_eq_mu (hd : 1 ≤ d) : (d : ℝ) ^ 2 * J d = mu (d + 1)
   apply integral_congr_uIoo
   rw [Set.uIoo_of_lt zero_lt_one]
   intro x hx
-  have hg := G_pos hd hx.1.le
+  have hg : 0 < G d x := geom_sum_pos hx.1.le (Nat.ne_of_gt hd)
   have hp : 0 < 1 - x ^ d := sub_pos.mpr (pow_lt_one₀ hx.1.le hx.2 hd0)
   simp only [Z, Function.comp_apply, S, Nat.cast_add, Nat.cast_one, add_sub_cancel_right,
     one_div, Real.pow_rpow_inv_natCast hx.1.le hd0]
@@ -559,20 +555,16 @@ private theorem J_bounds (hd : 1 ≤ d) :
         (mul_lt_mul_of_pos_left (lt_add_of_pos_right _ (by positivity)) (by positivity))
     exact (summable_mu hk).tsum_lt_tsum (fun j => (cmp j).le) (cmp 0) hz.summable
 
-private theorem ratio_lim : Tendsto (fun d : ℕ => (d : ℝ) / (d + 1)) atTop (𝓝 1) := by
-  have h := (tendsto_one_div_add_atTop_nhds_zero_nat (𝕜 := ℝ)).const_sub 1
-  rw [sub_zero] at h
-  exact h.congr' (Eventually.of_forall fun n => by field_simp; ring)
-
 private theorem J_lim : Tendsto (fun d : ℕ => (d : ℝ) ^ 2 * J d) atTop (𝓝 ζ₂) := by
-  have h := ratio_lim.mul_const ζ₂
+  have h := (tendsto_natCast_div_add_atTop (1 : ℝ)).mul_const ζ₂
   rw [one_mul] at h
   exact tendsto_of_tendsto_of_tendsto_of_le_of_le' h tendsto_const_nhds
     ((eventually_ge_atTop 1).mono fun _ hd => (J_bounds hd).1)
     ((eventually_ge_atTop 1).mono fun _ hd => (J_bounds hd).2.le)
 
 private theorem J_next_lim : Tendsto (fun d : ℕ => (d : ℝ) ^ 2 * J (d + 1)) atTop (𝓝 ζ₂) := by
-  have h := (ratio_lim.pow 2).mul (J_lim.comp (tendsto_add_atTop_nat 1))
+  have h := ((tendsto_natCast_div_add_atTop (1 : ℝ)).pow 2).mul
+    (J_lim.comp (tendsto_add_atTop_nat 1))
   simp only [one_pow, one_mul] at h
   refine h.congr' (Eventually.of_forall fun n => ?_)
   simp only [Function.comp_apply, Nat.cast_add, Nat.cast_one]
@@ -591,18 +583,18 @@ private def corr (b M d : ℕ) (x : ℝ) :=
 
 private theorem gap (hd : 1 ≤ d) (hx : 0 ≤ x) :
     Z d x - Z (d + 1) x = Z d x / G (d + 1) x := by
-  have h := G_pos hd hx
-  have h' := G_pos (Nat.succ_pos d) hx
+  have h : 0 < G d x := geom_sum_pos hx (Nat.ne_of_gt hd)
+  have h' : 0 < G (d + 1) x := geom_sum_pos hx (Nat.succ_ne_zero d)
   have hpow : x ^ d = x * x ^ (d - 1) := by rw [← pow_succ', Nat.sub_add_cancel hd]
   simp only [Z, Nat.add_sub_cancel]
   field_simp
-  rw [G_step, hpow]
+  simp only [G, geom_sum_succ, hpow]
   ring
 
 private theorem corr_le (hb : 2 ≤ b) (hm : 1 ≤ M) (hd : 1 ≤ d)
     (hx : x ∈ Icc (0 : ℝ) 1) (hr : 1 - ρ ≤ 4 * (1 - x)) :
     corr b M d x ≤ coeff b M * (ρ * surv b x d) := by
-  have h := G_pos (Nat.succ_pos d) hx.1
+  have h : 0 < G (d + 1) x := geom_sum_pos hx.1 (Nat.succ_ne_zero d)
   have s := (surv_mem hb hx.1 hx.2 d).1
   have hc := coeff_bounds hb hm
   have e : (1 - x) * G (d + 1) x ≤ 1 := by
@@ -615,7 +607,7 @@ private theorem corr_le (hb : 2 ≤ b) (hm : 1 ≤ M) (hd : 1 ≤ d)
   have t : (1 : ℝ) + (min d M:ℕ) + coeff b M * x * G d x ≤
       coeff b M * ρ * G (d + 1) x + ((M : ℝ) + 5) := by
     have f : ((min d M:ℕ) : ℝ) ≤ M := by exact_mod_cast min_le_right d M
-    rw [G_step] at w ⊢
+    simp only [G, geom_sum_succ] at w ⊢
     linarith only [f, w, hc.1]
   have u := (surv_lower hb hx.1 hx.2 hm d).trans (mul_le_mul_of_nonneg_left t s)
   have v : ((M : ℝ) + 5) * surv b x d ≤ ((M : ℝ) + 5) / c b * Z d x := by

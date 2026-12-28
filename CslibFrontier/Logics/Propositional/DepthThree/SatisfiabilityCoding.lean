@@ -13,7 +13,6 @@ public import CslibFrontier.Logics.Propositional.SigmaThree
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Computability.Circuit.Boolean.AltFormula.SigmaThree
-import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Unique
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.LinarithCast
 
@@ -25,8 +24,7 @@ satisfying assignments of a width-`k` CNF formula `φ` on `n` variables shows th
 `2 ^ ((1 - PPSZ.qbar k d) n)` of them.
 We combine `PPSZ.mu_div_sub_qbar_le_eps` and `PPSZ.mu_div_sub_qbar_quadratic` from
 `CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Quantitative` to refine the CNF
-bound and recover the `Σ₃^k` lower
-bounds of [Paturi, Pudlák, Saks, and Zane, Section 5][PaturiPudlakSaksZane2005]:
+bound and recover the `Σ₃^k` lower bounds in [Section 5][PaturiPudlakSaksZane2005].
 
 * `CNF.card_isIsolated_le`: for `k ≥ 3` and `d ≥ 1`, a width-`k` CNF formula on `n` variables has
   at most `2 ^ ((1 - μ_k / (k - 1) + δ_k^(d)) n)` `d`-isolated satisfying assignments, where
