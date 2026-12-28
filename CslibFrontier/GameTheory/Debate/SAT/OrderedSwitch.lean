@@ -13,20 +13,21 @@ public import CslibFrontier.GameTheory.Debate.SAT.Switch
 /-!
 # Ordered switches on a cubic graph
 
-`switchCount` counts ordered edge pairs, and `Switch.cubic` shows that a switch preserves
-degree three. The involution `reverseMarked` lets the comparison of adjacent corank
-classes count a graph together with its chosen switch [HeckettCostaWaldchen2026, Appendix A].
+`Switch.cubic` shows that a switch preserves degree three. The involution `reverseMarked`
+lets the comparison of adjacent corank classes count a graph together with its chosen switch
+[HeckettCostaWaldchen2026, Appendix A].
 
 Reversal pairs switches in the comparison of adjacent corank layers.
 
 ## Main definitions
 
-* `switchCount`
 * `Switch.reverse`
+* `reverseMarked`
 
 ## Main results
 
 * `Switch.cubic`
+* `Switch.reverse_switched`
 * `reverseMarked_involutive`
 
 ## References
@@ -42,16 +43,7 @@ noncomputable section
 
 variable {N : ℕ}
 
-variable (G : Fin N → Fin N → Prop)
-
-open Classical in
-/-- `switchCount G P` counts the ordered pairs of edges of `G` that form a switch satisfying
-`P`. -/
-@[expose] def switchCount (P : Switch G → Prop) : ℕ :=
-  #{p : (Fin N × Fin N) × (Fin N × Fin N) |
-    ∃ s : Switch G, ((s.i, s.a), (s.j, s.b)) = p ∧ P s}
-
-variable {G}
+variable {G : Fin N → Fin N → Prop}
 
 /-- `s.reverse` is the switch on the new graph that exchanges the columns back while keeping the
 rows in their original order. -/

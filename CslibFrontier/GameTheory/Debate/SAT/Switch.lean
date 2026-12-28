@@ -28,13 +28,17 @@ The ordered switch count uses both rank directions and the bound on tied pairs.
 
 * `BalancedMatrix`
 * `BalancedSpace`
+* `tiedPairs`
+* `unitPair`
 * `Switch`
 
 ## Main results
 
+* `Switch.matrix`
 * `Switch.lower`
 * `Switch.raise`
 * `BalancedSpace.tiedPairs_bound`
+* `separated_pairs`
 
 ## References
 
