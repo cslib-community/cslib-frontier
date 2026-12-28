@@ -562,9 +562,11 @@ theorem eval_wrapReal_eq (cap : ℕ → ℕ)
         (eval_init_absOld cap κ ∅)) ht)).symm ▸ ⟨.init cap κ ∅, rfl, fun _ => rfl, rfl⟩)
     (fun x ws ⟨st, sub⟩ h => ?_)
     (fun i x _ _ _ => closeEval_corruptRouter_inr_inl_notMem ∅ _ (h0 i) x _)
-    (fun q ws ⟨st, sub⟩ h => ⟨(closeEval_absBC_outer cap κ ∅ q ⟨st.party, ws.r1.base.view⟩
-      (slots cap κ ∅ ws.r1.base.bc sub)).trans ((congrArg (PMF.map _) (wrapReal_outer h q).1).trans
-        (PMF.map_comp _ _ _)), (wrapReal_outer h q).2⟩)
+    (fun q ws ⟨st, sub⟩ h =>
+      let ho := wrapReal_outer h q
+      ⟨(closeEval_absBC_outer cap κ ∅ q ⟨st.party, ws.r1.base.view⟩
+        (slots cap κ ∅ ws.r1.base.bc sub)).trans ((congrArg (PMF.map _) ho.1).trans
+          (PMF.map_comp _ _ _)), ho.2⟩)
     (fun q ws ⟨st, sub⟩ h => ⟨closeEval_absBC_sub0 cap κ ∅ q ⟨st.party, ws.r1.base.view⟩
       ws.r1.base sub, ⟨h.rel.broadcast q, h.zero, h.votes, h.noAbort⟩⟩)
     (fun j q ws ⟨st, sub⟩ h => ?_) (Z κ z)

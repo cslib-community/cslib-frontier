@@ -466,8 +466,10 @@ private theorem eval_wrapIdeal_eq (cap : ℕ → ℕ) (S : Sim1)
       exact he ▸ ⟨rfl, fun _ => rfl⟩)
     (fun x ws ⟨sS, sF⟩ h => ?_)
     (fun i x ws t _ => closeEval_relayOne_inr_pure cap S κ (.inl (i, x)) ws.r1 ws.r1 _ t rfl)
-    (fun q ws ⟨sS, sF⟩ h => ⟨(closeEval_relayOne_inr_map cap S κ (.inr (.outer q)) ws.r1 (sS, sF)
-      _ _ _ rfl (wrapIdeal_outer h q).1).trans (PMF.map_comp _ _ _), (wrapIdeal_outer h q).2⟩)
+    (fun q ws ⟨sS, sF⟩ h =>
+      let ho := wrapIdeal_outer h q
+      ⟨(closeEval_relayOne_inr_map cap S κ (.inr (.outer q)) ws.r1 (sS, sF)
+        _ _ _ rfl ho.1).trans (PMF.map_comp _ _ _), ho.2⟩)
     (fun q ws t h => ⟨closeEval_relayOne_inr_pure cap S κ (.inr (.sub 0 q)) ws.r1 _ _ t rfl, h⟩)
     (fun j q ws ⟨sS, sF⟩ h => ⟨closeEval_relayOne_inr_map cap S κ (.inr (.sub j.succ q)) ws.r1
       (sS, sF) _ _ _ rfl (runPeek_simCall cap S κ (.sub j q) (sS, sF)),

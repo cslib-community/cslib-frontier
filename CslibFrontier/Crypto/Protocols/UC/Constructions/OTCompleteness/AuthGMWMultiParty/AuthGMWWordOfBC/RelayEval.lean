@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordOfBC.Relay
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordState.HybridEquiv
+import CslibFrontier.Crypto.Protocols.UC.HetMultiSession.Execution
 import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 import CslibFrontier.Crypto.Protocols.UC.PPT.HetTwoSlot
 
@@ -131,64 +132,6 @@ theorem replySub_self {n : ℕ} (j : Fin (pairCount n + 1))
     (r : RoutedNetR (AuthGMWSubOut n j) (AuthGMWSubBackR n j)) :
     replySub j (.inr ⟨j, r⟩) = r :=
   dite_eq_left rfl
-
-/-! ### Generic `composeHetFamily` single-step laws -/
-
-private theorem closeEval_het_outer {m n : ℕ} {In Out NetQ NetR : Type}
-    {SubIn SubOut SubNQ SubNR : Fin m → Type}
-    (ρ : HetMultiHybridProtocol m n In Out NetQ NetR SubIn SubOut)
-    (σ : (j : Fin m) → Protocol n (SubIn j) (SubOut j) (SubNQ j) (SubNR j))
-    (κ : ℕ) (C : Finset (Fin n)) (q : NetQ) (st : (ρ κ C).State)
-    (sl : (j : Fin m) → (σ j κ C).State) :
-    Machine.closeEval (((corruptRouter C (composeHetFamily ρ σ κ C)).handle
-        (.inr (.inr (.outer q)))).run (st, sl)) =
-      (Machine.closeEval ((hetSessionRouter C fun j => σ j κ C).runFrom
-        (liftHetMultiParty (((ρ κ C).handle (.inr q)).run st)) sl)).map
-          fun y => (.inr (.inl y.1.1), (y.1.2, y.2)) := by
-  let R := hetSessionRouter C fun j => σ j κ C
-  refine (closeEval_corruptRouter_inr_inr C (composeHetFamily ρ σ κ C) (.outer q)
-    (st, sl)).trans ?_
-  have hrun : Machine.closeEval (R.runFrom (liftHetMultiParty
-      (((Sum.inl : NetR → NetR ⊕ ((j : Fin m) × RoutedNetR (SubOut j) (SubNR j))) <$>
-        (ρ κ C).handle (.inr q)).run st)) sl) =
-      (Machine.closeEval (R.runFrom
-        (liftHetMultiParty (((ρ κ C).handle (.inr q)).run st)) sl)).map
-          fun y => ((Sum.inl y.1.1, y.1.2), y.2) := by
-    rw [StateT.run_map, liftHetMultiParty_map]
-    exact Machine.closeEval_runFrom_map R _ _ sl
-  refine (congrArg (PMF.map _) (Machine.closeEval_map (Equiv.prodAssoc _ _ _) _)).trans ?_
-  refine (congrArg (PMF.map _) (congrArg (PMF.map _) hrun)).trans ?_
-  exact (congrArg (PMF.map _) (PMF.map_comp _ _ _)).trans (PMF.map_comp _ _ _)
-
-private theorem closeEval_het_sub {m n : ℕ} {In Out NetQ NetR : Type}
-    {SubIn SubOut SubNQ SubNR : Fin m → Type}
-    (ρ : HetMultiHybridProtocol m n In Out NetQ NetR SubIn SubOut)
-    (σ : (j : Fin m) → Protocol n (SubIn j) (SubOut j) (SubNQ j) (SubNR j))
-    (κ : ℕ) (C : Finset (Fin n)) (j : Fin m) (q : RoutedNetQ n (SubIn j) (SubNQ j))
-    (st : (ρ κ C).State) (sl : (j : Fin m) → (σ j κ C).State) :
-    Machine.closeEval (((corruptRouter C (composeHetFamily ρ σ κ C)).handle
-        (.inr (.inr (.sub j q)))).run (st, sl)) =
-      (Machine.closeEval (((corruptRouter C (σ j κ C)).handle (.inr q)).run (sl j))).map
-        fun y => (.inr (.inr ⟨j, y.1⟩), (st, Function.update sl j y.2)) := by
-  let R := hetSessionRouter C fun j => σ j κ C
-  refine (closeEval_corruptRouter_inr_inr C (composeHetFamily ρ σ κ C) (.sub j q)
-    (st, sl)).trans ?_
-  have hrun : Machine.closeEval (R.runFrom ((StateT.lift
-      ((fun r : RoutedNetR (SubOut j) (SubNR j) =>
-        (Sum.inr ⟨j, r⟩ : NetR ⊕ ((i : Fin m) × RoutedNetR (SubOut i) (SubNR i)))) <$>
-        ProbOracleComp.query (spec := hetSessionSpec n SubIn SubOut
-          (fun i => RoutedNetQ n (SubIn i) (SubNQ i))
-          (fun i => RoutedNetR (SubOut i) (SubNR i))) ⟨j, .inr q⟩)).run st) sl) =
-      (Machine.closeEval (((corruptRouter C (σ j κ C)).handle (.inr q)).run (sl j))).map
-        fun y => ((Sum.inr ⟨j, y.1⟩, st), Function.update sl j y.2) := by
-    rw [StateT.run_lift, bind_pure_comp, Functor.map_map]
-    refine (Machine.closeEval_runFrom_map R _ _ sl).trans ?_
-    refine (congrArg (PMF.map _) ((congrArg Machine.closeEval
-      (Machine.runFrom_query R ⟨j, .inr q⟩ sl)).trans (Machine.closeEval_map _ _))).trans ?_
-    exact PMF.map_comp _ _ _
-  refine (congrArg (PMF.map _) (Machine.closeEval_map (Equiv.prodAssoc _ _ _) _)).trans ?_
-  refine (congrArg (PMF.map _) (congrArg (PMF.map _) hrun)).trans ?_
-  exact (congrArg (PMF.map _) (PMF.map_comp _ _ _)).trans (PMF.map_comp _ _ _)
 
 section Eval
 
@@ -407,7 +350,8 @@ theorem closeEval_absBC_outer (q : AuthGMWBCNetQ n) (st : AuthGMWBCWordState n)
         (.inr (.inr (.outer q)))).run (st, sl)) =
       (runSlots cap κ C (authGMWBCNetHandle κ (cap κ) C q st) sl).map
         fun ((r, st'), sl') => (.inr (.inl r), (st', sl')) :=
-  closeEval_het_outer (authGMWHybridWordOfBC n cap) (absBCSubFamily n cap) κ C q st sl
+  closeEval_corruptRouter_composeHetFamily_outer (authGMWHybridWordOfBC n cap)
+    (absBCSubFamily n cap) κ C q st sl
 
 private theorem closeEval_absBC_sub (j : Fin (pairCount n + 2))
     (q : RoutedNetQ n (AuthGMWBCSubIn n j) (AuthGMWBCSubBackQ n j))
@@ -417,7 +361,8 @@ private theorem closeEval_absBC_sub (j : Fin (pairCount n + 2))
       (Machine.closeEval (((corruptRouter C (absBCSubFamily n cap j κ C)).handle
         (.inr q)).run (sl j))).map
           fun y => (.inr (.inr ⟨j, y.1⟩), (st, Function.update sl j y.2)) :=
-  closeEval_het_sub (authGMWHybridWordOfBC n cap) (absBCSubFamily n cap) κ C j q st sl
+  closeEval_corruptRouter_composeHetFamily_sub (authGMWHybridWordOfBC n cap)
+    (absBCSubFamily n cap) κ C j q st sl
 
 private theorem closeEval_bc_subNet (q : RoutedNetQ n (MultiBCInput n) (MultiBCBackQ n))
     (bc : MultiBCState n) :
@@ -488,7 +433,8 @@ theorem closeEval_absOld_outer (q : AuthGMWNetQ n) (st : HybridState n)
         (.inr (.inr (.outer q)))).run (st, sub)) =
       (runSubs cap κ C (netHandleWord κ (cap κ) C q st) sub).map
         fun ((r, st'), sub') => (.inr (.inl r), (st', sub')) :=
-  closeEval_het_outer (authGMWHybridWord n cap) (authGMWSubFamily n cap) κ C q st sub
+  closeEval_corruptRouter_composeHetFamily_outer (authGMWHybridWord n cap)
+    (authGMWSubFamily n cap) κ C q st sub
 
 /-- Closed subroutine-network activation of `corruptRouter C (absOldProto n cap κ C)`. -/
 theorem closeEval_absOld_sub (j : Fin (pairCount n + 1))
@@ -499,7 +445,8 @@ theorem closeEval_absOld_sub (j : Fin (pairCount n + 1))
       (Machine.closeEval (((corruptRouter C (authGMWSubFamily n cap j κ C)).handle
         (.inr q)).run (sub j))).map
           fun y => (.inr (.inr ⟨j, y.1⟩), (st, Function.update sub j y.2)) :=
-  closeEval_het_sub (authGMWHybridWord n cap) (authGMWSubFamily n cap) κ C j q st sub
+  closeEval_corruptRouter_composeHetFamily_sub (authGMWHybridWord n cap)
+    (authGMWSubFamily n cap) κ C j q st sub
 
 private theorem closeEval_absOld_party (i : Fin n) (x : AuthGMWInput n) (st : HybridState n)
     (sub : AuthGMWSubState n cap κ C) :

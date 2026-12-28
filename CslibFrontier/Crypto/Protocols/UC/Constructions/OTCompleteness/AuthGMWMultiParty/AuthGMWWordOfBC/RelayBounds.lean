@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordOfBC.HandlerBounds
 import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMW.PolyTime
+import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyAdversary
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Tactic.EncLen
@@ -94,15 +95,6 @@ private theorem computable_key_wire {n : ℕ} {γ : Type} {enc : γ ↪ List Boo
   computable_authGMWBCKey_elim (f := fun _ k => k.wire) hkey
     (by realize_ppt [AuthGMWBCKey.wire]) (by realize_ppt [AuthGMWBCKey.wire])
     (by realize_ppt [AuthGMWBCKey.wire])
-
-private theorem exists_pow_bound {K : Type} {eK : K ↪ List Bool} {F : ℕ × K → ℕ}
-    (hF : PolyBounded (fun x => (encProd encUnary eK x).length) F) :
-    ∃ c e, ∀ κ k m, (eK k).length ≤ m + 4 → F (κ, k) ≤ c * (κ + m + 1) ^ e := by
-  obtain ⟨c, e, h⟩ := hF.exists_le
-  refine ⟨c * 6 ^ e, e, fun κ k m hk => (h (κ, k)).trans ?_⟩
-  rw [Nat.mul_assoc, ← Nat.mul_pow]
-  refine Nat.mul_le_mul_left c (Nat.pow_le_pow_left ?_ e)
-  enc_len
 
 private theorem length_state {n : ℕ} {eB : MultiBCState n ↪ List Bool}
     (s : AuthGMWBCRelayState n) :
@@ -337,8 +329,8 @@ private theorem assemble_poly_bound {S NQ NR : Type} {eS : S ↪ List Bool} {cos
       (K * (((authGMWSubNetPort n j).query q).length + 1))) :
     ∃ c e : ℕ, ∀ κ C q s, ActBounded eS cost (handle κ C q s) s
       (c * (κ + ((authGMWBCRealNetPort n).query q).length + 1) ^ e) := by
-  obtain ⟨c₁, e₁, h₁⟩ := exists_pow_bound hF
-  obtain ⟨c₂, e₂, h₂⟩ := exists_pow_bound (polyBounded_recvGrowth (n := n) hg)
+  obtain ⟨c₁, e₁, h₁⟩ := exists_pow_bound_of_encProd_unary hF 4
+  obtain ⟨c₂, e₂, h₂⟩ := exists_pow_bound_of_encProd_unary (polyBounded_recvGrowth (n := n) hg) 0
   obtain ⟨c₃, e₃, h₃⟩ := hg.exists_le
   let E := e₁ + e₂ + e₃ + 1
   let C₀ := c₁ + mult * c₂ + 2 * mult * c₃ + K

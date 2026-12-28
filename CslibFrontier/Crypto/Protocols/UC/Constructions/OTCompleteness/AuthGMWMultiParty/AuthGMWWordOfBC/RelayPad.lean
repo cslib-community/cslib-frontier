@@ -54,32 +54,15 @@ open Cslib.Probability AuthGMWWordState AuthGMWSim
 
 /-! ### `HComMulState` capacity and `mulSlots.req` preservation -/
 
-private theorem hcomAnd_stepInput_cap (i : Fin 2) (x : HComAndInput) (h : HComAndState) :
-    ((h.stepInput i x).2.hcom.bank 0).cap = (h.hcom.bank 0).cap := by
-  cases x with
-  | commit _ _ | openLin _ =>
-    dsimp only [HComAndState.stepInput, HCom2State.stepInput]
-    by_cases hi : (0 : Fin 2) = i
-    · subst hi
-      simpa only [Function.update_self] using (h.hcom.bank 0).stepSender_cap _
-    · simp only [Function.update_of_ne hi]
-  | queryCommit _ | queryOpen _ => rfl
-  | proveAnd _ _ _ =>
-    dsimp only [HComAndState.stepInput]
-    split_ifs <;> rfl
-  | queryAnd _ _ idD =>
-    dsimp only [HComAndState.stepInput]
-    cases h.andSlots (1 - i) idD <;> dsimp only
-    split_ifs <;> rfl
-
 private theorem hcomMul_stepInput_cap (i : Fin 2) (x : HComMulInput) (s : HComMulState) :
     (s.stepInput i x).2.cap = s.cap := by
   cases x with
-  | commit _ _ | openLin _ | proveAnd _ _ _ => exact hcomAnd_stepInput_cap i _ s.hcomAnd
+  | commit _ _ | openLin _ | proveAnd _ _ _ =>
+    exact HComAndState.stepInput_cap s.hcomAnd i _ 0
   | queryCommit _ | queryOpen _ | queryAnd _ _ _ =>
     dsimp only [HComMulState.stepInput]
     split_ifs
-    · exact hcomAnd_stepInput_cap i _ s.hcomAnd
+    · exact HComAndState.stepInput_cap s.hcomAnd i _ 0
     · rfl
   | reqMul _ _ =>
     dsimp only [HComMulState.stepInput]
