@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Algorithms.Lean.GomoryHu.Construction
+import CslibFrontier.Algorithms.Lean.GomoryHu.OddCut
 import CslibFrontier.Algorithms.WordRAM.GomoryHu
 
 /-!
@@ -168,6 +169,35 @@ example : ¬ IsGomoryHuTree (cutWeight W') (SimpleGraph.pathGraph 4) := by
   decide
 
 /-! ### Edge cases -/
+
+/-- The graph on three vertices whose only edge is `01` of weight one. -/
+private def terminalEdgeWeights : Fin 3 → Fin 3 → ℕ := fun u v =>
+  match u.val, v.val with
+  | 0, 1 => 1
+  | 1, 0 => 1
+  | _, _ => 0
+
+/-- With terminals `0` and `1`, the singleton cut `{0}` bounds the minimum odd-terminal side. -/
+example :
+    let U : Finset (Fin 3) := {0, 1}
+    ∃ (T : SimpleGraph (Fin 3)) (d : T.Dart),
+      IsGomoryHuTree (cutWeight terminalEdgeWeights) T ∧
+      Odd (edgeSide T d.fst d.snd ∩ U).card ∧
+      cutWeight terminalEdgeWeights (edgeSide T d.fst d.snd) ≤ 1 := by
+  dsimp only
+  have hW : IsMultigraph terminalEdgeWeights := by
+    unfold IsMultigraph
+    decide
+  obtain ⟨T, hT⟩ := exists_isGomoryHuTree_cutWeight hW
+  obtain ⟨d, hodd, hmin⟩ := hT.exists_min_odd_edgeSide (U := {0, 1}) (by decide) (by decide)
+  have hsingleton := hmin {0} (by decide)
+  have hweight : cutWeight terminalEdgeWeights {0} = 1 := by decide
+  rw [hweight] at hsingleton
+  exact ⟨T, d, hT, hodd, hsingleton⟩
+
+/-- Evenness alone is insufficient because the empty terminal set admits no odd-terminal cut. -/
+example : ¬ ∃ X : Finset (Fin 3), Odd (X ∩ (∅ : Finset (Fin 3))).card := by
+  simp
 
 /-- The abstract theorem with values in `ℤ` rather than `ℕ`: the integer cut function of `W` is
 symmetric and submodular, so it has a Gomory–Hu tree. -/
