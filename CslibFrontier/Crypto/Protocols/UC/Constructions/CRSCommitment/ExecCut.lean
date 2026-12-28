@@ -217,22 +217,12 @@ private abbrev hybridI :
     WordInterface (protocolSpec 2 CommitmentInput CommitmentOutput CRSCommitNetQ CRSCommitNetR) :=
   WordInterface.protocol fcomPartyPort crsCommitRawNetPort
 
-private def toFlat (s : HybridState) : FixedCRSFlat where
-  sent := match s.1 with | .idle => false | _ => true
-  opened := match s.1 with | .opened _ _ => true | _ => false
-  msg := match s.1 with | .idle => ⟨[], []⟩ | .committed c _ | .opened c _ => c
-  opening := match s.1 with | .idle => ⟨false, 0⟩ | .committed _ o | .opened _ o => o
-  got := match s.2 with | .committed _ => true | _ => false
-  done := match s.2 with | .opened _ => true | _ => false
-  recMsg := match s.2 with | .committed c => c | _ => ⟨[], []⟩
-  bit := match s.2 with | .opened b => b | _ => false
-
 private def fromFlat (g : FixedCRSFlat) : HybridState :=
   (if g.sent then (if g.opened then .opened g.msg g.opening else .committed g.msg g.opening)
     else .idle,
    if g.done then .opened g.bit else if g.got then .committed g.recMsg else .waiting)
 
-private theorem fromFlat_toFlat (s : HybridState) : fromFlat (toFlat s) = s := by
+private theorem fromFlat_ofState (s : HybridState) : fromFlat (FixedCRSFlat.ofState s) = s := by
   rcases s with ⟨_ | _ | _, _ | _ | _⟩ <;> rfl
 
 private def fixedCRSFlatDecoder : Decoder encFixedCRSFlat :=
@@ -245,13 +235,13 @@ private def fixedCRSFlatDecoder : Decoder encFixedCRSFlat :=
     (fun _ => rfl) (fun _ => rfl)
 
 private def hybridCodec : WordCodec HybridState where
-  enc := (⟨toFlat, fun _ _ h => by
-    simpa only [fromFlat_toFlat] using congrArg fromFlat h⟩ :
+  enc := (⟨FixedCRSFlat.ofState, fun _ _ h => by
+    simpa only [fromFlat_ofState] using congrArg fromFlat h⟩ :
       HybridState ↪ FixedCRSFlat).trans encFixedCRSFlat
   decode w := fromFlat (fixedCRSFlatDecoder.decode w)
   decode_enc s := by
-    change fromFlat (fixedCRSFlatDecoder.decode (encFixedCRSFlat (toFlat s))) = s
-    rw [fixedCRSFlatDecoder.decode_enc, fromFlat_toFlat]
+    change fromFlat (fixedCRSFlatDecoder.decode (encFixedCRSFlat (FixedCRSFlat.ofState s))) = s
+    rw [fixedCRSFlatDecoder.decode_enc, fromFlat_ofState]
 
 private def canonFlat (g : FixedCRSFlat) : FixedCRSFlat where
   sent := g.sent
@@ -264,12 +254,13 @@ private def canonFlat (g : FixedCRSFlat) : FixedCRSFlat where
   bit := if g.done then g.bit else false
 
 private theorem computable_decodeFlat :
-    ComputableInPolyTime (fun w => toFlat (hybridCodec.decode w)) encBits encFixedCRSFlat := by
+    ComputableInPolyTime (fun w => FixedCRSFlat.ofState (hybridCodec.decode w))
+      encBits encFixedCRSFlat := by
   have hd := fixedCRSFlatDecoder.computableInPolyTime
   have hc : ComputableInPolyTime canonFlat encFixedCRSFlat encFixedCRSFlat := by
     realize_ppt [canonFlat]
   refine (hc.comp hd).of_enc_eq fun w => congrArg encFixedCRSFlat ?_
-  change toFlat (fromFlat (fixedCRSFlatDecoder.decode w)) =
+  change FixedCRSFlat.ofState (fromFlat (fixedCRSFlatDecoder.decode w)) =
     canonFlat (fixedCRSFlatDecoder.decode w)
   rcases fixedCRSFlatDecoder.decode w with ⟨_ | _, _ | _, _, _, _ | _, _ | _, _, _⟩ <;> rfl
 
@@ -289,31 +280,11 @@ private abbrev encHCall : HCall ↪ List Bool :=
   encHandlerCall (encPPTParam 2) (encFinite hybridI.Channel) encBits
 
 private def toHybInput (x : HCall) : HybInput :=
-  ⟨x.1, (x.2.1).2, toFlat (hybridCodec.decode x.2.2)⟩
+  ⟨x.1, (x.2.1).2, FixedCRSFlat.ofState (hybridCodec.decode x.2.2)⟩
 
 private theorem computable_toHybInput : ComputableInPolyTime toHybInput encHCall encHybInput := by
   have _ := computable_decodeFlat
   realize_ppt [toHybInput, encHCall, encHandlerCall]
-
-private def commitNow (C : Finset (Fin 2)) (iq : Fin 2 × CommitmentInput) (sent : Bool) : Bool :=
-  decide (iq.1 ∉ C ∧ iq.1 = 0) && !sent && match iq.2 with | .commit _ => true | _ => false
-
-private def openNow (C : Finset (Fin 2)) (iq : Fin 2 × CommitmentInput) (sent opened : Bool) :
-    Bool :=
-  decide (iq.1 ∉ C ∧ iq.1 = 0) && sent && !opened &&
-    match iq.2 with | .openCom => true | _ => false
-
-private def commitBit : Fin 2 × CommitmentInput → Bool
-  | (_, .commit b) => b
-  | _ => false
-
-private def partyReply (C : Finset (Fin 2)) (iq : Fin 2 × CommitmentInput)
-    (got done bit : Bool) : List Bool :=
-  fcomPartyPort.reply
-    (if iq.1 ∈ C ∨ iq.1 = 0 then none
-      else match iq.2 with
-        | .query => if done then some (.opened bit) else if got then some .receipt else none
-        | _ => none)
 
 private def partyCommit (F : PrimeOrderGroupFamily) (desc : F.Desc) (b : Bool) (g : FixedCRSFlat)
     (crs : CRSTriple) (r : ℕ) : List Bool × List Bool :=
@@ -329,7 +300,7 @@ private def partyCommitComp (F : PrimeOrderGroupFamily) (desc : F.Desc) (κ : �
 
 private def partyPure (C : Finset (Fin 2)) (iq : Fin 2 × CommitmentInput) (g : FixedCRSFlat) :
     List Bool × List Bool :=
-  (partyReply C iq g.got g.done g.bit,
+  (partyReplyWord C iq g.got g.done g.bit,
     encFixedCRSFlat { g with opened := g.opened || openNow C iq g.sent g.opened })
 
 private def rawKind (q : CRSCommitNetQ) : Fin 4 :=
@@ -387,7 +358,7 @@ private def hybridStep (F : PrimeOrderGroupFamily) (desc : F.Desc) (κ : ℕ) (C
     (crs? : Option CRSTriple) : ProbComp (List Bool × List Bool) :=
   match q with
   | .inl iq =>
-    if commitNow C iq g.sent then partyCommitComp F desc κ (commitBit iq) g crs?
+    if commitNow C iq g.sent then partyCommitComp F desc κ (commitBit iq.2) g crs?
     else pure (partyPure C iq g)
   | .inr nq =>
     if openCheckNow C (rawKind nq) (rawOpen nq) g then
@@ -408,36 +379,36 @@ private theorem map_crsCommitHybrid_handle (F : PrimeOrderGroupFamily) (desc : F
     (C : Finset (Fin 2)) (q : (Fin 2 × CommitmentInput) ⊕ CRSCommitNetQ) (st : HybridState) :
     (fun y => (hybridI.reply q y.1, hybridCodec.enc y.2)) <$>
         ((crsCommitHybridAt F desc κ C).handle q).run st =
-      hybridProg F desc κ C q (toFlat st) := by
+      hybridProg F desc κ C q (FixedCRSFlat.ofState st) := by
   rcases st with ⟨cs, rs⟩
   rcases q with ⟨i, x⟩ | nq
-  · change (fun y => (fcomPartyPort.reply y.1, encFixedCRSFlat (toFlat y.2))) <$>
+  · change (fun y => (fcomPartyPort.reply y.1, encFixedCRSFlat (FixedCRSFlat.ofState y.2))) <$>
       ((crsCommitHybridAt F desc κ C).handle (.inl (i, x))).run (cs, rs) = _
     dsimp only [crsCommitHybridAt, StateT.run, hybridProg, hybridCall, hybridStep]
     by_cases hi : i ∈ C
-    · simp only [commitNow, partyPure, partyReply, openNow, hi, not_true_eq_false, false_and,
+    · simp only [commitNow, partyPure, partyReplyWord, openNow, hi, not_true_eq_false, false_and,
         true_or, decide_false, Bool.false_and, Bool.or_false, Bool.false_eq_true, ↓reduceIte,
         map_pure, ProbOracleComp.sample_pure]
     · by_cases h0 : i = 0
       · subst h0
         rcases x with b | _ | _ <;> rcases cs with _ | _ | _
         on_goal 1 =>
-          simp only [commitNow, toFlat, hi, not_false_eq_true, and_self, decide_true,
+          simp only [commitNow, FixedCRSFlat.ofState, hi, not_false_eq_true, and_self, decide_true,
             Bool.not_false, Bool.and_self, ↓reduceIte, commitBit, map_bind]
           refine congrArg (Bind.bind _) (funext fun crs? => ?_)
           cases crs? <;> simp only [partyCommitComp, partyCommit, Option.isSome_none,
             Option.isSome_some, Option.getD_some, Bool.false_eq_true, ↓reduceIte, map_bind,
             map_pure, ProbOracleComp.sample_bind, ProbOracleComp.sample_pure]
         all_goals
-          simp only [commitNow, partyPure, partyReply, openNow, toFlat, hi, not_false_eq_true,
-            and_self, or_true, decide_true, Bool.not_true, Bool.not_false, Bool.and_true,
-            Bool.and_false, Bool.or_true, Bool.or_false, Bool.false_eq_true, ↓reduceIte, map_pure,
-            ProbOracleComp.sample_pure]
+          simp only [commitNow, partyPure, partyReplyWord, openNow, FixedCRSFlat.ofState, hi,
+            not_false_eq_true, and_self, or_true, decide_true, Bool.not_true, Bool.not_false,
+            Bool.and_true, Bool.and_false, Bool.or_true, Bool.or_false, Bool.false_eq_true,
+            ↓reduceIte, map_pure, ProbOracleComp.sample_pure]
       · rcases x with _ | _ | _ <;> rcases rs with _ | _ | _ <;>
-          simp only [commitNow, partyPure, partyReply, openNow, toFlat, hi, h0, and_false, or_self,
-            decide_false, Bool.false_and, Bool.or_false, Bool.false_eq_true, ↓reduceIte, map_pure,
-            ProbOracleComp.sample_pure]
-  · change (fun y => (crsCommitRawNetPort.reply y.1, encFixedCRSFlat (toFlat y.2))) <$>
+          simp only [commitNow, partyPure, partyReplyWord, openNow, FixedCRSFlat.ofState, hi, h0,
+            and_false, or_self, decide_false, Bool.false_and, Bool.or_false, Bool.false_eq_true,
+            ↓reduceIte, map_pure, ProbOracleComp.sample_pure]
+  · change (fun y => (crsCommitRawNetPort.reply y.1, encFixedCRSFlat (.ofState y.2))) <$>
       ((crsCommitHybridAt F desc κ C).handle (.inr nq)).run (cs, rs) = _
     rcases nq with _ | _ | c | o
     · rcases cs with _ | _ | _ <;> rfl
@@ -445,18 +416,19 @@ private theorem map_crsCommitHybrid_handle (F : PrimeOrderGroupFamily) (desc : F
     · by_cases h1 : (1 : Fin 2) ∈ C <;> by_cases h0 : (0 : Fin 2) ∈ C <;>
         rcases rs with _ | _ | _ <;> rcases cs with _ | ⟨c', _⟩ | ⟨c', _⟩ <;>
         simp only [crsCommitHybridAt, StateT.run, hybridProg, hybridCall, hybridStep, openCheckNow,
-          rawKind, rawCommit, netPure, toFlat, h0, h1, beq_eq_decide, decide_true, decide_false,
-          Bool.not_true, Bool.not_false, Bool.and_true, Bool.and_false, Bool.true_and,
-          Bool.false_and, Bool.true_or, Bool.false_or, Bool.false_eq_true, decide_eq_true_eq,
-          ↓reduceIte, Fin.reduceEq, map_pure, ProbOracleComp.sample_pure] <;>
+          rawKind, rawCommit, netPure, FixedCRSFlat.ofState, h0, h1, beq_eq_decide, decide_true,
+          decide_false, Bool.not_true, Bool.not_false, Bool.and_true, Bool.and_false,
+          Bool.true_and, Bool.false_and, Bool.true_or, Bool.false_or, Bool.false_eq_true,
+          decide_eq_true_eq, ↓reduceIte, Fin.reduceEq, map_pure, ProbOracleComp.sample_pure] <;>
         split_ifs <;> simp only [map_pure]
     · by_cases h1 : (1 : Fin 2) ∈ C <;> rcases rs with _ | c' | _ <;>
         by_cases h0 : (0 : Fin 2) ∈ C <;> rcases cs with _ | _ | ⟨_, o'⟩ <;>
         simp only [crsCommitHybridAt, StateT.run, hybridProg, hybridCall, hybridStep, openCheckNow,
-          rawKind, rawOpen, netPure, netOpenOut, toFlat, h0, h1, beq_eq_decide, decide_true,
-          decide_false, Bool.not_true, Bool.not_false, Bool.and_true, Bool.and_false, Bool.true_and,
-          Bool.false_and, Bool.or_false, Bool.true_or, Bool.false_or, Bool.false_eq_true,
-          ↓reduceIte, Fin.reduceEq, map_pure, map_bind, ProbOracleComp.sample_pure]
+          rawKind, rawOpen, netPure, netOpenOut, FixedCRSFlat.ofState, h0, h1, beq_eq_decide,
+          decide_true, decide_false, Bool.not_true, Bool.not_false, Bool.and_true, Bool.and_false,
+          Bool.true_and, Bool.false_and, Bool.or_false, Bool.true_or, Bool.false_or,
+          Bool.false_eq_true, ↓reduceIte, Fin.reduceEq, map_pure, map_bind,
+          ProbOracleComp.sample_pure]
       on_goal 4 => by_cases ho' : o = o' <;> simp only [ho', decide_true, decide_false,
         Bool.false_eq_true, ↓reduceIte, map_pure, map_bind, ProbOracleComp.sample_pure]
       all_goals
@@ -494,14 +466,14 @@ private theorem isOraclePPTOn_party (F : PrimeOrderGroupFamily) {d : ℕ → F.D
     (ComputableInPolyTime.of_finite (encIn := encPartyTag) (encOut := e) f).comp ht
   have hcN := hfin (e := encBool) fun ((C, iq), s, _) => commitNow C iq s
   have hoN := hfin (e := encBool) fun ((C, iq), s, o, _) => openNow C iq s o
-  have hrep := hfin (e := encBits) fun ((C, iq), _, _, g, dn, b) => partyReply C iq g dn b
-  dsimp only [Function.comp_def, partyTag] at hcN hoN hrep
-  have hcb : ComputableInPolyTime commitBit fcomPartyPort.query encBool := .of_finite _
+  have hrep := hfin (e := encBits) fun ((C, iq), _, _, g, dn, b) => partyReplyWord C iq g dn b
+  have hcb := hfin (e := encBool) fun ((_, iq), _) => commitBit iq.2
+  dsimp only [Function.comp_def, partyTag] at hcN hoN hrep hcb
   have hyes : IsOraclePPTOn (Operation := Unit) encHybInput (encProd encBits encBits) fun u =>
       ProbOracleComp.lowerWith (WordInterface.net crsPort) u.param.replyBound
         (queryNet (0, ()) >>= fun crs? => ProbOracleComp.sample (partyCommitComp F
           (d u.param.secParam) u.param.secParam
-          (commitBit (fcomPartyPort.queryDecoder.decode u.req)) u.flat crs?)) :=
+          (commitBit (fcomPartyPort.queryDecoder.decode u.req).2) u.flat crs?)) :=
     crsPort.lowerWith_bind (crsPort.isOraclePPTOn_netCall (.const (0, ())) (by realize_ppt))
       (crsPort.lowerWith_sample (show IsPPTOn (encProd encHybInput (encSilentOption encCRSTriple))
         (encProd encBits encBits) _ by realize_ppt [partyCommitComp, partyCommit]))
@@ -563,7 +535,7 @@ private theorem crsCommitHybrid_handle_isOraclePPTOn (F : PrimeOrderGroupFamily)
   have heq (x : HCall) :
       ProbOracleComp.lowerWith (WordInterface.net crsPort) x.1.replyBound
         (hybridProg F (d x.1.secParam) x.1.secParam x.1.corrupted
-          (hybridI.decodeQuery ch (x.2.1).2) (toFlat (hybridCodec.decode x.2.2))) =
+          (hybridI.decodeQuery ch (x.2.1).2) (FixedCRSFlat.ofState (hybridCodec.decode x.2.2))) =
         wordHandle (crsCommitHybrid F d) (WordInterface.net crsPort) hybridI
           (fun _ _ => hybridCodec) x.1 (ch, (x.2.1).2) x.2.2 :=
     (congrArg (ProbOracleComp.lowerWith (WordInterface.net crsPort) x.1.replyBound)
@@ -618,37 +590,34 @@ private theorem crsCommitHybrid_preserve (F : PrimeOrderGroupFamily) (d : ℕ �
   rw [hybridCodec.decode_enc, map_crsCommitHybrid_handle] at h1
   have h2 := ProbOracleComp.support_lowerWith_subset _ _ _ h1
   have ⟨crs?, hs⟩ : ∃ crs?, res ∈ (hybridStep F (d p.secParam) p.secParam p.corrupted q
-      (toFlat st) crs?).eval.support := by
+      (FixedCRSFlat.ofState st) crs?).eval.support := by
     dsimp only [hybridProg] at h2
     split at h2
     · exact ⟨none, by simpa only [ProbOracleComp.support_sample] using h2⟩
     · obtain ⟨crs?, -, h3⟩ := OracleComp.mem_supportWith_bind_iff.mp h2
       exact ⟨crs?, by simpa only [ProbOracleComp.support_sample] using h3⟩
-  have hlen (g : FixedCRSFlat) : (encFixedCRSFlat g).length = 2 * (encCRSCommitMsg g.msg).length +
-      2 * (encCRSOpenMsg g.opening).length + 2 * (encCRSCommitMsg g.recMsg).length + 16 := by
-    enc_len [encFixedCRSFlat_apply, encFixedCRSFlatFields]
-  change res.2.length ≤ (encFixedCRSFlat (toFlat st)).length + _
+  change res.2.length ≤ (encFixedCRSFlat (FixedCRSFlat.ofState st)).length + _
   rcases ch with ⟨⟨⟩⟩ | ⟨⟨⟩⟩
   · dsimp only [q, hybridI, WordInterface.protocol, WordInterface.sum, WordInterface.net,
       hybridStep, partyCommitComp] at hs
     split_ifs at hs
     · supp_cases hs with ⟨r, -, rfl⟩
       have := hKle p.secParam (crs?.getD ⟨[], [], []⟩)
-        (commitBit (fcomPartyPort.queryDecoder.decode w)) r
+        (commitBit (fcomPartyPort.queryDecoder.decode w).2) r
       have := length_encNat_mono (Nat.mod_lt r (F.prime_order (d p.secParam)).pos).le
-      simp only [partyCommit, hlen, length_encCRSOpenMsg]
+      simp only [partyCommit, length_encFixedCRSFlat, length_encCRSOpenMsg]
       omega
     · supp_cases hs
       exact Nat.le_add_right _ _
     · supp_cases hs
-      simp only [partyPure, hlen]
+      simp only [partyPure, length_encFixedCRSFlat]
       omega
   · dsimp only [q, hybridI, WordInterface.protocol, WordInterface.sum, WordInterface.net,
       hybridStep] at hs
     split_ifs at hs <;> supp_cases hs
     · dsimp only [netOpenOut]
       split_ifs <;>
-        simp only [hlen, length_encCRSCommitMsg, List.length_nil] <;> omega
+        simp only [length_encFixedCRSFlat, length_encCRSCommitMsg, List.length_nil] <;> omega
     · dsimp only [netPure]
       split_ifs
       · have hc : (encCRSCommitMsg (rawCommit (crsCommitRawNetPort.queryDecoder.decode w))).length ≤
@@ -660,7 +629,7 @@ private theorem crsCommitHybrid_preserve (F : PrimeOrderGroupFamily) (d : ℕ �
           all_goals
             simp only [rawCommit, length_encCRSCommitMsg, List.length_nil]
             omega
-        simp only [hlen]
+        simp only [length_encFixedCRSFlat]
         omega
       · exact Nat.le_add_right _ _
 
@@ -715,7 +684,7 @@ private theorem isCostBounded_crsCommitHybrid (F : PrimeOrderGroupFamily) (d : �
       ((crsCommitHybridAt F (d κ) κ C).handle q).run st) 6
   rw [map_crsCommitHybrid_handle]
   dsimp only [hybridProg]
-  cases hybridCall C q (toFlat st) with
+  cases hybridCall C q (FixedCRSFlat.ofState st) with
   | none => exact (ProbOracleComp.isCostBounded_sample _ _).mono (Nat.zero_le 6)
   | some i =>
     refine ((ProbOracleComp.isCostBounded_query (fun q => (crsPort.query q).length + 1)
