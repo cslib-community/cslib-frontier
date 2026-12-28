@@ -197,19 +197,20 @@ private theorem period_toneOmega_lt {I : ℕ} (hI : HasFrequency I) :
   rw [period_toneOmega hI, div_lt_iff₀ (by linarith)]
   linarith
 
+/-- The full-rate vocoder encodes each tone via the unclamped equation (45) floor without saturating
+at the upper clamp `207`. -/
+theorem encodePitch_toneOmega_eq_floor {I : ℕ} (hI : HasFrequency I) :
+    encodePitch (toneOmega I) = ⌊4 * π / toneOmega I - 39⌋₊ :=
+  encodePitch_eq_floor (period_toneOmega_lt hI)
+
 private theorem encodePitch_toneOmega {I : ℕ} (hI : HasFrequency I) :
     encodePitch (toneOmega I) = toneCode I := by
   have h : 4 * π / toneOmega I - 39 = ((16000 / (toneParams I).fundamental - 39 : ℚ) : ℝ) := by
     rw [show 4 * π / toneOmega I = 2 * (2 * π / toneOmega I) by ring, period_toneOmega hI]
     push_cast
     ring
-  rw [encodePitch_eq_floor (period_toneOmega_lt hI), h, toneCode, ← Int.floor_toNat,
+  rw [encodePitch_toneOmega_eq_floor hI, h, toneCode, ← Int.floor_toNat,
     ← Int.floor_toNat, Rat.floor_cast]
-
-/-- The full-rate vocoder has a valid pitch code for each tone. -/
-theorem encodePitch_toneOmega_le (I : ℕ) :
-    encodePitch (toneOmega I) ≤ 207 :=
-  encodePitch_le _
 
 private theorem le_period_toneOmega {I : ℕ} (hI : HasFrequency I) :
     19.5 ≤ 2 * π / toneOmega I := by

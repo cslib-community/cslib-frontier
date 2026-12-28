@@ -36,13 +36,13 @@ codes `0..207`. The standard says this without a proof. The frequencies are exac
 * `Cslib.IMBE.harmonicCount_decodePitch_of_div_eq`: the decoder finds the number of harmonics.
 * `Cslib.IMBE.harmonicCount_decodePitch_mem_Icc`: this number is from 9 to 56 for the codes up to
   207.
-* `Cslib.IMBE.encodePitch_le`: every encoded pitch code is at most 207.
+* `Cslib.IMBE.encodePitch_eq_floor`: for periods below 123.5 samples, `encodePitch` agrees with the
+  unclamped floor of equation (45).
 * `Cslib.IMBE.abs_period_sub_le`: the decoded period is within a quarter of a sample of any period
   in `[19.5, 123.5]` samples.
 * `Cslib.IMBE.encodePitch_decodePitch`: encoding a valid decoded frequency (`b ≤ 207`) gives the
   same code.
 * `Cslib.IMBE.decodeVoicing_encodeVoicing`: each harmonic gets the decision of its band.
-* `Cslib.IMBE.decodeVoicing_eq_false_of_gt`: harmonics above band `K` decode as unvoiced.
 
 ## References
 
@@ -144,10 +144,6 @@ theorem harmonicCount_decodePitch_mem_Icc {b : ℕ} (hb : b ≤ 207) :
   rw [harmonicCount_decodePitch, Set.mem_Icc]
   omega
 
-/-- Every fundamental frequency encodes to one of the 208 valid pitch codes `0..207`. -/
-theorem encodePitch_le (ω : ℝ) : encodePitch ω ≤ 207 :=
-  min_le_left 207 _
-
 /-- The period of the decoded frequency is within a quarter of a sample of the period that was
 encoded, for periods in `[19.5, 123.5]` samples. -/
 theorem abs_period_sub_le (hlo : 19.5 ≤ 2 * π / ω) (hhi : 2 * π / ω ≤ 123.5) :
@@ -173,29 +169,17 @@ when `1 ≤ bandCount l ≤ K`, and `false` outside `[1, K]`. -/
 def decodeVoicing (K b l : ℕ) : Bool :=
   decide (1 ≤ bandCount l) && decide (bandCount l ≤ K) && b.testBit (K - bandCount l)
 
-/-- Harmonics whose band index exceeds `K` are unvoiced (`false`) rather than aliasing to `K`. -/
-theorem decodeVoicing_eq_false_of_gt {K l : ℕ} (h : K < bandCount l) (b : ℕ) :
-    decodeVoicing K b l = false := by
-  have hn : ¬ bandCount l ≤ K := not_le.2 h
-  simp only [decodeVoicing, hn, decide_false, Bool.and_false, Bool.false_and]
-
-/-- The decoded voicing decision is given by equation (51) for every harmonic `1 ≤ l`. -/
-theorem toNat_decodeVoicing {l : ℕ} (hl : 1 ≤ l) (K b : ℕ) :
+/-- The decoded voicing decision is given by equation (51) for every in-range harmonic
+(`1 ≤ l` and `bandCount l ≤ K`). -/
+theorem toNat_decodeVoicing {K l : ℕ} (hl : 1 ≤ l) (h : bandCount l ≤ K) (b : ℕ) :
     (decodeVoicing K b l).toNat =
       b / 2 ^ (K - bandCount l) - 2 * (b / 2 ^ (K + 1 - bandCount l)) := by
   have h1 : 1 ≤ bandCount l := by
     unfold bandCount
     split <;> omega
-  rcases le_or_gt (bandCount l) K with h | h
-  · simp only [decodeVoicing, h1, h, decide_true, Bool.true_and]
-    rw [Nat.toNat_testBit, Nat.sub_add_comm h, pow_succ, ← Nat.div_div_eq_div_mul]
-    omega
-  · have hn : ¬ bandCount l ≤ K := not_le.2 h
-    have hs1 : K - bandCount l = 0 := Nat.sub_eq_zero_of_le h.le
-    have hs2 : K + 1 - bandCount l = 0 := Nat.sub_eq_zero_of_le h
-    simp only [decodeVoicing, hn, decide_false, Bool.and_false, Bool.false_and, Bool.toNat_false,
-      hs1, hs2, pow_zero, Nat.div_one]
-    omega
+  simp only [decodeVoicing, h1, h, decide_true, Bool.true_and]
+  rw [Nat.toNat_testBit, Nat.sub_add_comm h, pow_succ, ← Nat.div_div_eq_div_mul]
+  omega
 
 /-- Each harmonic gets the voicing decision of its band. -/
 theorem decodeVoicing_encodeVoicing (v : ℕ → Bool) {L l : ℕ} (hl : 1 ≤ l) (hL : l ≤ L) :

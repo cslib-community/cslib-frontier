@@ -7,8 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+public import CslibFrontier.Algorithms.Lean.SpeechCoding.HalfRate.ToneConversion
 public import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.Decoder
 public import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.HarmonicFit
+public import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.PitchRefinement
 
 /-!
 # Regression and boundary tests for Project 25 IMBE pitch, frame, and harmonic-fit modules
@@ -165,8 +167,51 @@ theorem pitch_clamping_and_roundtrip_boundary :
   have hd208 : encodePitch (decodePitch 208) = 207 :=
     hcl (by rw [decodePitch]; field_simp; norm_num)
   exact ⟨h130, h200, h295, h0,
-    fun ω => ⟨encodePitch_le ω, harmonicCount_decodePitch_mem_Icc (encodePitch_le ω)⟩,
+    fun ω => ⟨min_le_left 207 _, harmonicCount_decodePitch_mem_Icc (min_le_left 207 _)⟩,
     hd207, hd208, by rw [hd208]; decide⟩
+
+/-- Non-clipping and hypothesis-boundary witnesses for `encodePitch_eq_floor`,
+`encodePitch_refinedPitch_eq_floor`, and `Cslib.HalfRate.encodePitch_toneOmega_eq_floor`: valid
+initial estimates (`p ∈ periods`) and valid tones (`HasFrequency I`) agree with the unclamped
+equation (45) floor, while out-of-range inputs (`2 * π / ω = 123.5`, `p = 300 ∉ periods`, and
+`I = 1` with `¬ HasFrequency 1`) saturate at `207`. -/
+theorem encodePitch_nonclipping_and_boundaries :
+    let ω₂₄₇ : ℝ := 4 * π / 247
+    let ωr300 : ℝ := refinedPitch impulseWin (fun _ => 0) 300
+    encodePitch (refinedPitch impulseWin (fun _ => 0) 42) =
+      ⌊4 * π / refinedPitch impulseWin (fun _ => 0) 42 - 39⌋₊ ∧
+    encodePitch (Cslib.HalfRate.toneOmega 5) =
+      ⌊4 * π / Cslib.HalfRate.toneOmega 5 - 39⌋₊ ∧
+    encodePitch ω₂₄₇ ≠ ⌊4 * π / ω₂₄₇ - 39⌋₊ ∧
+    encodePitch ωr300 ≠ ⌊4 * π / ωr300 - 39⌋₊ ∧
+    encodePitch (Cslib.HalfRate.toneOmega 1) ≠
+      ⌊4 * π / Cslib.HalfRate.toneOmega 1 - 39⌋₊ := by
+  intro ω₂₄₇ ωr300
+  have hπ : (π : ℝ) ≠ 0 := pi_ne_zero
+  have h247 : encodePitch ω₂₄₇ ≠ ⌊4 * π / ω₂₄₇ - 39⌋₊ := by
+    have hf : ⌊4 * π / ω₂₄₇ - 39⌋₊ = 208 := by
+      rw [Nat.floor_eq_iff (by dsimp [ω₂₄₇]; field_simp; norm_num)]
+      dsimp [ω₂₄₇]; field_simp; constructor <;> norm_num
+    rw [encodePitch, hf]; decide
+  have hr300 : encodePitch ωr300 ≠ ⌊4 * π / ωr300 - 39⌋₊ := by
+    obtain ⟨j, hj, -⟩ := exists_refinedPitch_eq impulseWin (fun _ => 0) 300
+    have hj0 : (0 : ℝ) ≤ j := j.val.cast_nonneg
+    have hper : 2 * π / ωr300 = (300 : ℕ) / 2 + (2 * (j : ℝ) - 9) / 8 := by
+      rw [show ωr300 = refinementCandidate 300 j from hj, refinementCandidate,
+        div_div_cancel₀ (by positivity)]
+    have hge : 208 ≤ ⌊4 * π / ωr300 - 39⌋₊ := Nat.le_floor (by
+      push_cast; linarith [show 4 * π / ωr300 = 2 * (2 * π / ωr300) by ring])
+    rw [encodePitch, min_eq_left (by omega : 207 ≤ ⌊4 * π / ωr300 - 39⌋₊)]
+    omega
+  have ht1 : encodePitch (Cslib.HalfRate.toneOmega 1) ≠
+      ⌊4 * π / Cslib.HalfRate.toneOmega 1 - 39⌋₊ := by
+    have ht : (Cslib.HalfRate.toneParams 1).fundamental = 31.25 := by decide +kernel
+    have hf : ⌊4 * π / Cslib.HalfRate.toneOmega 1 - 39⌋₊ = 473 := by
+      rw [Cslib.HalfRate.toneOmega, ht, Nat.floor_eq_iff (by field_simp; norm_num)]
+      field_simp; constructor <;> norm_num
+    rw [encodePitch, hf]; decide
+  exact ⟨encodePitch_refinedPitch_eq_floor (by simp [mem_periods]),
+    Cslib.HalfRate.encodePitch_toneOmega_eq_floor (by decide), h247, hr300, ht1⟩
 
 /-- Hypothesis-boundary witnesses for `harmonicCount_decodePitch_of_div_eq` (`[19.5, 123.5)`) and
 `abs_period_sub_le` (`[19.5, 123.5]`). -/
@@ -230,7 +275,6 @@ theorem decodeVoicing_bounds_and_roundtrip :
     decodeVoicing (bandCount 9) (encodeVoicing (bandCount 9) v) 9 = true ∧
     decodeVoicing (bandCount 9) (encodeVoicing (bandCount 9) v) 1 = false ∧
     decodeVoicing (bandCount 9) (encodeVoicing (bandCount 9) v) 10 = false ∧
-    (decodeVoicing 3 1 10).toNat = 1 / 2 ^ (3 - bandCount 10) - 2 * (1 / 2 ^ (4 - bandCount 10)) ∧
     decodeVoicing 0 1 0 = false ∧
     (decodeVoicing 0 1 0).toNat ≠
       1 / 2 ^ (0 - bandCount 0) - 2 * (1 / 2 ^ (0 + 1 - bandCount 0)) := by
@@ -317,13 +361,13 @@ theorem valid_boundary_frames_preserve_sync_and_recover_burst :
     let bmin : ℕ → ℕ := fun i => if i = 11 then 1 else 0
     let bmax : ℕ → ℕ := fun i => if i = 0 then 207 else if i = 58 then 1 else 0
     (∃ f, encodeFrame 9 bmin = some f ∧ f.length = 144 ∧
-      receivedCount f = some 9 ∧ 9 ∈ Set.Icc 9 56 ∧
+      receivedCount f = some 9 ∧
       (decodeFrame f).map (· 11) = some 1 ∧
       let r := f.mapIdx fun p x => if p < 6 then !x else x
       receivedCount r = some 9 ∧
       (decodeFrame r).map (fun d => (d 2).testBit 5) = some false) ∧
     (∃ f, encodeFrame 56 bmax = some f ∧ f.length = 144 ∧
-      receivedCount f = some 56 ∧ 56 ∈ Set.Icc 9 56 ∧
+      receivedCount f = some 56 ∧
       (decodeFrame f).map (· 58) = some 1) := by
   intro bmin bmax
   let fmin := interleave (encodeVectors (.ofList payloadOrder (packBits 9 bmin)))
@@ -348,11 +392,11 @@ theorem valid_boundary_frames_preserve_sync_and_recover_burst :
     by_cases h6 : p < 6
     · omega
     · simp [h6] at hne
-  refine ⟨⟨fmin, hemin, length_encodeFrame hemin, hrc_min, receivedCount_mem_Icc hrc_min,
+  refine ⟨⟨fmin, hemin, length_encodeFrame hemin, hrc_min,
     decodeFrame_encodeFrame hemin (by decide),
     receivedCount_of_burst hemin hburst,
     by rw [testBit_decodeFrame_of_burst hemin hburst (i := 2) (j := 5) (by decide)]; decide⟩,
-    ⟨fmax, hemax, length_encodeFrame hemax, hrc_max, receivedCount_mem_Icc hrc_max,
+    ⟨fmax, hemax, length_encodeFrame hemax, hrc_max,
     decodeFrame_encodeFrame hemax (by decide)⟩⟩
 
 end CslibFrontierTests.Algorithms.Lean.SpeechCoding.IMBE

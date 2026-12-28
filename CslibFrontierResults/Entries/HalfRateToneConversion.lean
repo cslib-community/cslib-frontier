@@ -36,7 +36,7 @@ register_result "half-rate-tone-conversion" where
   ]
   corollaries := [
     Cslib.HalfRate.abs_toneParams_sub_le_of_single,
-    Cslib.HalfRate.encodePitch_toneOmega_le,
+    Cslib.HalfRate.encodePitch_toneOmega_eq_floor,
     Cslib.HalfRate.harmonicCount_decodePitch_toneOmega,
     Cslib.HalfRate.ncard_hasFrequency,
     Cslib.HalfRate.le_toneHarmonicCount
@@ -52,8 +52,9 @@ register_result "half-rate-tone-conversion" where
     the same frequency, and at most two more. The fourth says that the two numbers differ for 70 \
     tones. The fifth says that the harmonic of Annex J is above the number of the full-rate \
     vocoder exactly for the tones 120 to 122. The corollaries say that the harmonics of single \
-    tones are within 0.05 Hz, that each tone encodes to one of the 208 valid pitch codes 0..207, \
-    that the full-rate decoder finds the number of the full-rate encoder, that there are 154 \
+    tones are within 0.05 Hz, that each tone encodes via the unclamped equation (45) floor \
+    without saturating at the upper clamp 207, that the full-rate decoder finds the number of the \
+    full-rate encoder, that there are 154 \
     tones with a frequency, and that equation (66) gives enough harmonics for each tone. The \
     standard does not say which of the two numbers the quantizer of the converted frame uses. If \
     it uses its own and not equation (66), only the tones 120 to 122 are affected. The allocation \

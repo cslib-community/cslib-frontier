@@ -273,7 +273,7 @@ private theorem sum_norm_unvoicedSpectrum_sq (hω : 0 < f.fundamental) {l : ℕ}
         scaledNoise (noiseTransform u) f.fundamental γ (f.amplitude l) l m else 0 := by
     have h1 : m ∈ bins f.fundamental 1 (f.count + 1) := bins_subset _ hl hm
     have h2 : |m| = m := abs_of_pos (pos_of_mem_bins hω h1)
-    simp only [unvoicedSpectrum, h2, harmonic_eq_of_mem_bins hm, Option.getD_some,
+    simp only [unvoicedSpectrum, h2, harmonic_eq_some_natCast_iff.2 hm, Option.getD_some,
       Int.toNat_natCast, h1, true_and]
   rw [sum_congr rfl fun m hm => by rw [hS m hm]]
   split_ifs with hv

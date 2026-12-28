@@ -107,7 +107,7 @@ register_result "imbe-pitch-refinement" where
       locator := "Section 5.1.5, pp. 16-17; Annex K, pp. 117-118" }
   ]
   theorems := [
-    Cslib.IMBE.encodePitch_refinedPitch_le,
+    Cslib.IMBE.encodePitch_refinedPitch_eq_floor,
     Cslib.IMBE.refinementError_refinedPitch_eq_zero
   ]
   corollaries := [
@@ -119,17 +119,18 @@ register_result "imbe-pitch-refinement" where
   ]
   review := .recorded
   scope := "The standard gives the algorithm; the theorems are not in it. The spectrum is any \
-    sequence of complex numbers. The first theorem says that every refined frequency encodes to \
-    one of the 208 valid pitch codes 0..207. The second says that for an initial estimate in the \
-    203 periods of the standard, if the spectrum is harmonic for one of the ten candidates with \
-    any amplitudes, the refined frequency has error zero; it need not be that candidate. The \
-    window is nonnegative, not zero and supported on 221 samples. The corollaries say that the \
-    refined frequency is the candidate with the least error, and the one with the shortest period \
-    among several, that the periods of all candidates are between 19.875 and 123.125 samples and \
-    within 9/8 samples of the initial estimate, that the sum of the error ends between the bins \
-    99 and 117, and that a harmonic spectrum has the error zero at its own frequency. Speech is \
-    not exactly harmonic, and nothing is claimed about the accuracy of the pitch for it. Rounding \
-    and the running time are not included."
+    sequence of complex numbers. The first theorem says that for an initial estimate in the 203 \
+    periods of the standard, the refined frequency encodes via the unclamped equation (45) floor \
+    without saturating at the upper clamp 207 (so it lies in the 208 valid pitch codes 0..207 \
+    without clipping). The second says that for such an initial estimate, if the spectrum is \
+    harmonic for one of the ten candidates with any amplitudes, the refined frequency has error \
+    zero; it need not be that candidate. The window is nonnegative, not zero and supported on \
+    221 samples. The corollaries say that the refined frequency is the candidate with the least \
+    error, and the one with the shortest period among several, that the periods of all candidates \
+    are between 19.875 and 123.125 samples and within 9/8 samples of the initial estimate, that \
+    the sum of the error ends between the bins 99 and 117, and that a harmonic spectrum has the \
+    error zero at its own frequency. Speech is not exactly harmonic, and nothing is claimed about \
+    the accuracy of the pitch for it. Rounding and the running time are not included."
 
 register_result "imbe-spectral-amplitudes" where
   title := "The coder of the spectral amplitudes in the Project 25 IMBE vocoder"
@@ -215,10 +216,9 @@ register_result "imbe-pitch-code" where
   ]
   corollaries := [
     Cslib.IMBE.harmonicCount_decodePitch_mem_Icc,
-    Cslib.IMBE.encodePitch_le,
+    Cslib.IMBE.encodePitch_eq_floor,
     Cslib.IMBE.abs_period_sub_le,
-    Cslib.IMBE.encodePitch_decodePitch,
-    Cslib.IMBE.decodeVoicing_eq_false_of_gt
+    Cslib.IMBE.encodePitch_decodePitch
   ]
   review := .recorded
   scope := "The pitch code is clamped to the 208 valid codes 0..207 of Section 6.1. The number \
@@ -227,11 +227,13 @@ register_result "imbe-pitch-code" where
     code are right and the period lies in [19.5, 123.5) samples (covering the standard range \
     19.875 to 123.125 samples). The number of voicing decisions, a function of the number of \
     harmonics, is then right too. The second theorem says that each in-frame harmonic gets the \
-    voicing decision of its band, while decodeVoicing returns false outside bands 1..K. Every \
-    encoded pitch code is at most 207 and yields 9 to 56 harmonics; the decoded period is within \
-    a quarter of a sample for periods in [19.5, 123.5] samples; and encoding a decoded frequency \
-    for any code up to 207 gives the same code. The frequencies are exact real numbers. The \
-    estimate of the pitch and the error correction are not included."
+    voicing decision of its band, while decodeVoicing returns false outside bands 1..K. The \
+    corollaries say that codes up to 207 yield 9 to 56 harmonics, that encodePitch agrees with \
+    the unclamped equation (45) floor whenever the period is below 123.5 samples, that the \
+    decoded period is within a quarter of a sample for periods in [19.5, 123.5] samples, and \
+    that encoding a decoded frequency for any code up to 207 gives the same code. The \
+    frequencies are exact real numbers. The estimate of the pitch and the error correction are \
+    not included."
 
 register_result "imbe-bit-order" where
   title := "The Project 25 IMBE decoder finds the quantizer values from the ordered uncoded bits"

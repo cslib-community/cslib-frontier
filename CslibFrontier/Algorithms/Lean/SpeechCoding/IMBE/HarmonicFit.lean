@@ -117,11 +117,6 @@ theorem harmonic_eq_some_natCast_iff {ω : ℝ} {l : ℕ} {m : ℤ} :
     rw [harmonic, ite_eq_left hω, Option.some.injEq, Int.floor_eq_iff, Int.cast_natCast]
     constructor <;> linarith
 
-/-- `harmonic` inverts the bands. -/
-theorem harmonic_eq_of_mem_bins {ω : ℝ} {l : ℕ} {m : ℤ} (hm : m ∈ bins ω l (l + 1)) :
-    harmonic ω m = some (l : ℤ) :=
-  harmonic_eq_some_natCast_iff.2 hm
-
 private theorem monotone_ceil_bandEdge {ω : ℝ} (hω : 0 ≤ ω) : Monotone fun l => ⌈bandEdge ω l⌉ :=
   fun k l h => Int.ceil_mono <| by unfold bandEdge; gcongr
 
@@ -295,7 +290,7 @@ theorem fitError_eq (hω : 0 ≤ ω) (p q : ℕ) (a : ℕ → ℂ) :
     sum_coe_sort (bins ω l (l + 1)) fun m => ‖S m‖ ^ 2] at h
   rw [← h, ← sum_coe_sort]
   refine sum_congr rfl fun m _ => ?_
-  simp only [synthetic, harmonic_eq_of_mem_bins m.property]
+  simp only [synthetic, harmonic_eq_some_natCast_iff.2 m.property]
   rfl
 
 /-- **The amplitudes of the standard are optimal**: no other amplitudes give a smaller error. -/
