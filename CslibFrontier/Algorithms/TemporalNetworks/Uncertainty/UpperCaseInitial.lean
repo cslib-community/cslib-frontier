@@ -13,8 +13,13 @@ public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.UpperCaseSiz
 /-!
 # The first potential of the upper-case checker
 
-`STNU.relaxPass_iterate_spec` applies in-place Bellman–Ford to the requirement and lower-case
-arcs. If the network has a lower potential, the computed values lie between `-n * W` and zero.
+Run in-place Bellman–Ford on the requirement and lower-case arcs.
+
+## Main results
+
+* `STNU.isPotential_iff` identifies arc potentials with lower potentials of the network.
+* `STNU.relaxPass_iterate_spec` shows that if a lower potential exists, the passes find one
+  with values between `-n * W` and zero.
 -/
 
 public section
