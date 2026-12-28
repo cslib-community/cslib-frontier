@@ -59,9 +59,9 @@ interactive Turing machine UC [Canetti2020] is claimed. The remaining restrictio
 * **Implicit broadcast and synchronous abort (#1212):** `multiHComHybridWord` keeps its control
   messages in the shared write-once transcript `MultiHComHybridWordState.pub`, which acts as a
   non-equivocating authenticated broadcast, and aborts all honest parties at once through
-  `MultiHComHybridWordState.setAbortAll`, whatever the corruption set. Neither is realized from
-  `fbc` or from point-to-point channels. The suffix `_of_implicitBroadcast` marks the witnesses and
-  the emulation theorem that depend on these two stand-ins.
+  `MultiHComHybridWordState.setAbortAll` when `C.Nonempty` (no-op when `C = ∅`). Neither is
+  realized from `fbc` or from point-to-point channels. The suffix `_of_implicitBroadcast` marks the
+  witnesses and the emulation theorem that depend on these two stand-ins.
 * **Hybrid model (#1212):** the pairwise `fHCom2Word (multiHComPairCap n cap)` sessions are ideal
   functionalities, not realizations of them.
 * **Adversaries (#5293):** `SteadyAdversaryAdmissible`, as in `multiHComSource`.
@@ -75,6 +75,8 @@ interactive Turing machine UC [Canetti2020] is claimed. The remaining restrictio
   on the request cost of the environment.
 * `Cslib.Crypto.Protocols.UC.multiHComExecCutTarget`: the `Computational.Profile.execCut` target for
   `fMultiHComWord n cap`.
+* `Cslib.Crypto.Protocols.UC.multiHComExecCutRuntimeTarget`: the
+  `Computational.RuntimeBudget`-indexed form of `multiHComExecCutTarget` with reply-cap floor `0`.
 
 ## Main results
 
@@ -128,6 +130,15 @@ admits a test only when both links of the untruncated ideal execution carry repl
       (MultiHComBackdoor n) (Option (MultiHComOutput n)) Q R :=
   Computational.Profile.execCut (multiHComPartyPort n) (multiHComBackPort n) control
     (fMultiHComWord n cap).toProtocol
+
+/-- Library definition (no cited definition): `Computational.RuntimeBudget`-indexed form of the
+execution-capped target `multiHComExecCutTarget` with reply-cap floor `0` (#10521). -/
+@[expose] def multiHComExecCutRuntimeTarget (n : ℕ) [NeZero n] (cap : ℕ → ℕ) {Q R : Type}
+    (control : WordPort Q R) :
+    Computational.ConcreteProfile n (MultiHComInput n) (MultiHComOutput n)
+      (MultiHComBackdoor n) (Option (MultiHComOutput n)) Q R Computational.RuntimeBudget :=
+  Computational.ConcreteProfile.ofRuntime (multiHComPartyPort n) control
+    (multiHComExecCutTarget n cap control) (fun _ => 0)
 
 /-! ### Execution caps -/
 
