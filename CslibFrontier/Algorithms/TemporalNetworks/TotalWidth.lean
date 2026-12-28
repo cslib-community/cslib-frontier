@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.TemporalNetworks.WindowNetwork
-public import CslibFrontier.Algorithms.ShortestPaths.PotentialAssignment
+import CslibFrontier.Algorithms.ShortestPaths.PotentialAssignment
 import CslibFrontier.Algorithms.ShortestPaths.Closure
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.Group.Int -- shake: keep (ordered additive monoid instance on ℤ)
