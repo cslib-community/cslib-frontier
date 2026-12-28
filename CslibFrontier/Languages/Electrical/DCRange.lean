@@ -50,6 +50,14 @@ has one sign at all corners, the equations are regular on the whole box and the 
 are attained at corners; no monotonicity in a parameter has to be assumed. The check evaluates the
 `2 ^ m` corners of `m` parameters exactly over `ℚ`, so its cost doubles with each parameter.
 
+**Scope of the computed readings.** The computed readings (`DCRange.readings`) and violations
+(`DCRange.violations`) mean what their names say only for well-posed data
+(`DCRange.wellPosed P = true`), and the results below assume it. Outside that scope they are
+default values: where the determinant vanishes, `Netlist.readingForm` divides by zero and returns
+zero coefficients, so a reading of `0` is reported although the circuit may have no operating
+point, or many, or one with another reading. `DCRange.check` requires `wellPosed`, so an accepted
+check never rests on such values.
+
 As for `Cslib.Electrical.Text.DCThreshold`, each parameter may set **at most one** element.
 Element values are rational, as in `ToleranceDecl`; input values are real.
 
@@ -394,7 +402,8 @@ private theorem coordAffine_readDet (hD : ∀ t ∈ D, t.elems.length ≤ 1)
     (fun x => (D.substitute (pre ++ x :: post) P).netlist.branch) fun x => by
       funext q
       simp [Netlist.branch, Netlist.withPorts]
-  have hc (q : ℕ) := (hb q).2
+  have hrow := row_affine (N := fun x => (D.substitute (pre ++ x :: post) P).netlist)
+    (fun _ => rfl) hb
   simp only [Netlist.readDet_eq_det (hsize _)]
   refine det_affine (fun x => Matrix.of fun r j =>
     (D.substitute (pre ++ x :: post) P).netlist.readEntry p r
@@ -407,15 +416,12 @@ private theorem coordAffine_readDet (hD : ∀ t ∈ D, t.elems.length ≤ 1)
           (D.substitute (pre ++ 0 :: post) P).netlist.readEntry p r
             (if (j : ℕ) < P.netlist.size then j else P.netlist.size + t)) r := by
       funext j
-      simp only [Matrix.of_apply, Netlist.readEntry, Netlist.fEntry, Netlist.bEntry,
-        substitute_gEntry, hsize, hnodes, Branch.incidence, (hc _).pos y, (hc _).neg y]
-      split_ifs <;> first | rfl | rw [(hb _).1 (by omega) y]
+      simp only [Matrix.of_apply, Netlist.readEntry, substitute_gEntry, hsize, hnodes,
+        ((hrow y r).1 hr).1, ((hrow y r).1 hr).2]
     exact ⟨key x, key 1⟩
   · funext j
     simp only [Matrix.of_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul, Netlist.readEntry,
-      Netlist.fEntry, Netlist.bEntry, substitute_gEntry, hsize, hnodes, Branch.incidence,
-      (hc _).pos x, (hc _).neg x, (hc _).pos 1, (hc _).neg 1, (hc _).cp x, (hc _).cn x,
-      (hc _).cp 1, (hc _).cn 1, (hc _).fV x, (hc _).fI x, (hc _).fC x, (hc _).src x]
+      substitute_gEntry, hsize, hnodes, (hrow x r).2.1, (hrow x r).2.2]
     split_ifs <;> ring
 
 end ToleranceDecl
@@ -440,7 +446,8 @@ structure DCRange where
   hi : Option ℚ := none
 
 /-- **A computed reading**: at the corner `θ` of the tolerance box, with the input values `inputs`,
-the probe reads `value`. -/
+the probe reads `value`. This is what `value` means for well-posed data (`DCRange.wellPosed`);
+where the determinant of the instance vanishes it is a default value, not a reading. -/
 structure CornerReading where
   /-- The parameter values of the instance. -/
   θ : List ℚ
@@ -477,9 +484,11 @@ exactly one operating point, and the probe reads a value within the bounds there
     ∀ φ i, (S.circuit P θ).IsOperatingPoint u φ i → S.Within (S.reading.eval φ i)
 
 /-- **The structural check**: the declaration is attached to the netlist, with at most one element
-per parameter; the netlist is well formed; the probe names existing nodes or an existing branch
-(a probe outside the netlist would read zero); the input ranges are ordered; and at every corner
-the determinant has the sign it has at the nominal values. -/
+per parameter; the netlist is well formed; both nodes of a voltage probe are nodes of the netlist
+or the ground, and the branch of a current probe is a branch of the netlist (`Probe.check`;
+otherwise a missing node would read as the ground and a missing branch as no current); the input
+ranges are ordered; and at every corner the determinant is nonzero with the sign it has at the
+nominal values. -/
 @[expose] def wellPosed : Bool :=
   decide (S.tol.Declared P S.nominal) && S.tol.all (fun t => decide (t.elems.length ≤ 1)) &&
     P.netlist.check && S.reading.check P.netlist &&
@@ -487,14 +496,18 @@ the determinant has the sign it has at the nominal values. -/
     S.tol.corners.all fun θ => decide (0 < (S.form P S.nominal).det * (S.form P θ).det)
 
 /-- The least and the greatest reading over the input ranges at each corner of the tolerance box.
-The least and the greatest value among them are the exact ends of the range of the reading
-(`holds_iff_violations`). -/
+For well-posed data (`wellPosed P = true`), the least and the greatest value among them are the
+exact ends of the range of the reading (`holds_iff_violations`), and each is the reading at an
+operating point (`exists_of_mem_violations`). For other data the values carry no meaning: at a
+corner where the determinant vanishes the computed reading is `0`. -/
 @[expose] def readings : List CornerReading :=
   S.tol.corners.flatMap fun θ =>
     let f := S.form P θ
     [false, true].map fun up => ⟨θ, f.extreme S.sources up, f.read (f.extreme S.sources up)⟩
 
-/-- The corner readings outside the required bounds. -/
+/-- The corner readings outside the required bounds. They are certified violations for
+well-posed data only (`exists_of_mem_violations`); for other data an entry may come from a default
+value of `readings`. -/
 @[expose] def violations : List CornerReading :=
   (S.readings P).filter fun w => !S.within w.value
 
@@ -553,12 +566,9 @@ private theorem coordAffine_detAt (hw : S.wellPosed P = true) (t : ℕ) :
     exact ((hD.2.2.1 t ht).2.2 _ he).2.1.le) _ t
 
 private theorem coordAffine_numAt (hw : S.wellPosed P = true) (w : List ℚ) :
-    ToleranceDecl.CoordAffine (numAt S P w) := by
-  intro pre post x
-  simp only [numAt, coordAffine_detAt hw _ pre post x, mul_add, Finset.sum_add_distrib,
-    Finset.mul_sum]
-  rw [add_add_add_comm]
-  congr 2 <;> exact Finset.sum_congr rfl fun q _ => by ring
+    ToleranceDecl.CoordAffine (numAt S P w) :=
+  (coordAffine_detAt hw 1).add
+    (ToleranceDecl.CoordAffine.sum _ fun q _ => (coordAffine_detAt hw (q + 2)).const_mul _)
 
 /-- **Corners decide linear conditions on a reading**: if the determinant has a fixed sign at the
 corners, a condition `α y + δ > 0` (or `≥ 0`) on the reading `y` at the input values `w` holds on
@@ -569,28 +579,20 @@ private theorem forall_admits {T : Set ℚ} (hT : Convex ℚ T)
     {θ : List ℚ} (hθ : S.tol.Admits θ) :
     0 < (S.form P S.nominal).det * (S.form P θ).det ∧ α * (S.form P θ).read w + δ ∈ T := by
   obtain ⟨-, -, -, -, -, hcor⟩ := wellPosed_iff.1 hw
-  set d₀ := (S.form P S.nominal).det
-  have hdet : 0 < d₀ * (S.form P θ).det := form_det (S := S) θ ▸
-    ToleranceDecl.mem_of_forall_corner (convex_Ioi (0 : ℚ))
-      (g := fun θ => d₀ * detAt S P 0 θ)
-      (fun pre post x => by simp only [coordAffine_detAt hw 0 pre post x]; ring)
-      (fun θ hθ => form_det (S := S) θ ▸ hcor θ hθ) hθ
-  refine ⟨hdet, ?_⟩
-  -- The condition times `d₀ d` is a combination of the determinants.
-  have hg (θ : List ℚ) (h : 0 < d₀ * (S.form P θ).det) :
-      d₀ * (-(α * numAt S P w θ) + δ * detAt S P 0 θ) =
-        d₀ * (S.form P θ).det * (α * (S.form P θ).read w + δ) := by
-    have hd : detAt S P 0 θ ≠ 0 := fun h0 => by simp [form_det, h0] at h
-    rw [form_read, form_det]
+  -- The condition is a quotient of combinations of the determinants.
+  have hq (θ : List ℚ) (h : 0 < (S.form P S.nominal).det * detAt S P 0 θ) :
+      α * (S.form P θ).read w + δ =
+        (δ * detAt S P 0 θ + -α * numAt S P w θ) / detAt S P 0 θ := by
+    have hd : detAt S P 0 θ ≠ 0 := fun h0 => by simp [h0] at h
+    rw [form_read]
     field_simp
-  rw [← hpos _ _ hdet, ← hg θ hdet]
-  refine ToleranceDecl.mem_of_forall_corner hT
-    (g := fun θ => d₀ * (-(α * numAt S P w θ) + δ * detAt S P 0 θ))
-    (fun pre post x => ?_) (fun θ hθ => ?_) hθ
-  · simp only [coordAffine_numAt hw w pre post x, coordAffine_detAt hw 0 pre post x]
     ring
-  · have h := hcor θ hθ
-    simp only [hg θ h, hpos _ _ h, hc θ hθ]
+  have hcd (θ : List ℚ) (hθ : θ ∈ S.tol.corners) :
+      0 < (S.form P S.nominal).det * detAt S P 0 θ := form_det (S := S) θ ▸ hcor θ hθ
+  obtain ⟨h₁, h₂⟩ := ToleranceDecl.div_mem_of_forall_corner hT hpos
+    (((coordAffine_detAt hw 0).const_mul δ).add ((coordAffine_numAt hw w).const_mul (-α)))
+    (coordAffine_detAt hw 0) hcd (fun θ hθ => by rw [← hq θ (hcd θ hθ)]; exact hc θ hθ) hθ
+  exact ⟨by rw [form_det θ]; exact h₁, by rw [hq θ h₁]; exact h₂⟩
 
 /-- The operating points of an admitted instance, through its reading form. -/
 private theorem operatingPoint_spec (hw : S.wellPosed P = true) {θ : List ℚ}
