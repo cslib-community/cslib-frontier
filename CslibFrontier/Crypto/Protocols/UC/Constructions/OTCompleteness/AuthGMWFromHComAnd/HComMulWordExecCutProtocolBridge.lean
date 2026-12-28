@@ -111,17 +111,13 @@ private def HCom2SentinelInv (c : ℕ) (s : HCom2WordState) : Prop :=
     (∀ id ∈ (s.bank b).comDelivered, id < c) ∧
     (∀ id, ((s.bank b).bits.lookup id).isSome → id < c)
 
-private theorem hcom2_bank_setBank (s : HCom2WordState) (i b : Fin 2) (hw : HComWordState) :
-    (s.setBank i hw).bank b = if b = i then hw else s.bank b := by
-  fin_cases i <;> fin_cases b <;> rfl
-
 private theorem hcom2SentinelInv_stepInput {c : ℕ} {s : HCom2WordState}
     (hs : HCom2SentinelInv c s) (i : Fin 2) (x : HComInput) :
     HCom2SentinelInv c (s.stepInput i x).2 := by
   have hself : ∀ s₀ : HCom2WordState, HCom2SentinelInv c s₀ →
       HCom2SentinelInv c (s₀.setBank i (s₀.bank i)) := by
     intro s₀ hs₀ b
-    rw [hcom2_bank_setBank]
+    rw [HCom2WordState.bank_setBank]
     by_cases hbi : b = i
     · subst hbi
       simp only [↓reduceIte]
@@ -134,7 +130,7 @@ private theorem hcom2SentinelInv_stepInput {c : ℕ} {s : HCom2WordState}
     by_cases hcond : (id < (s.bank i).cap && ((s.bank i).bits.lookup id).isNone) = true <;>
       simp only [hcond, Bool.false_eq_true, ↓reduceIte]
     · intro b
-      rw [hcom2_bank_setBank]
+      rw [HCom2WordState.bank_setBank]
       by_cases hbi : b = i
       · subst hbi
         simp only [↓reduceIte]
@@ -151,7 +147,7 @@ private theorem hcom2SentinelInv_stepInput {c : ℕ} {s : HCom2WordState}
     by_cases hcond : (s.bank i).allCommitted ids = true <;>
       simp only [hcond, Bool.false_eq_true, ↓reduceIte]
     · intro b
-      rw [hcom2_bank_setBank]
+      rw [HCom2WordState.bank_setBank]
       by_cases hbi : b = i
       · subst hbi
         simp only [↓reduceIte]
@@ -166,7 +162,7 @@ private theorem hcom2SentinelInv_stepBackdoor {c : ℕ} {s : HCom2WordState}
     HCom2SentinelInv c (s.stepBackdoor bq).2 := by
   intro b
   dsimp only [HCom2WordState.stepBackdoor]
-  rw [hcom2_bank_setBank]
+  rw [HCom2WordState.bank_setBank]
   by_cases hbs : b = bq.sender
   · subst hbs
     obtain ⟨hcap, hdel, hbits⟩ := hs bq.sender
