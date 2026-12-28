@@ -117,10 +117,6 @@ universe u
 
 /-! ### Affine label combinators -/
 
-/-- Zero affine edge label `0`. -/
-@[expose] def zeroLabel {R : Type u} [Zero R] {n : ℕ} : AffineLabel R n :=
-  ⟨0, fun _ => 0⟩
-
 /-- Sum of two affine edge labels. -/
 @[expose] def addLabel {R : Type u} [Add R] {n : ℕ} (a b : AffineLabel R n) : AffineLabel R n :=
   ⟨a.const + b.const, fun i => a.coeff i + b.coeff i⟩
@@ -129,11 +125,6 @@ universe u
 @[expose] def scaleVarLabel {R : Type u} [Zero R] {n : ℕ} (c : R) (j : Fin n) :
     AffineLabel R n :=
   ⟨0, fun i => if i = j then c else 0⟩
-
-/-- Evaluating `zeroLabel` gives `0`. -/
-@[simp, scoped grind =] theorem eval_zeroLabel {R : Type u} [CommSemiring R] {n : ℕ}
-    (x : Fin n → R) : (zeroLabel (R := R) (n := n)).eval x = 0 := by
-  simp [zeroLabel, AffineLabel.eval]
 
 /-- Evaluating `addLabel` adds the evaluations. -/
 @[simp, scoped grind =] theorem eval_addLabel {R : Type u} [CommSemiring R] {n : ℕ}
@@ -408,7 +399,7 @@ computing `P.eval x * Q.eval x` with exact matrix dimension `m₁ + m₂`. -/
         ⟨p.col.val - m₁, by have := p.col.isLt; omega⟩,
         Nat.sub_lt_sub_right hi p.lt⟩
     else
-      zeroLabel
+      AffineLabel.ofScalar 0
 
 private theorem pathSums_mul_left [CommSemiring R] (P : MatrixABP R n m₁) (Q : MatrixABP R n m₂)
     (x : Fin n → R) :
@@ -443,7 +434,8 @@ private theorem pathSums_mul_right [CommSemiring R] (P : MatrixABP R n m₁) (Q 
           ⟨m₁ + k + 1, by omega⟩, (e (.inl a)).isLt⟩).eval x = 0 :=
       Finset.sum_eq_zero fun a _ => by
         have ha : a.val < m₁ := a.isLt
-        simp [e, mul, show ¬ (m₁ + k + 1 ≤ m₁) by omega, show ¬ (m₁ ≤ a.val) by omega]
+        simp [e, mul, AffineLabel.eval, AffineLabel.ofScalar,
+          show ¬ (m₁ + k + 1 ≤ m₁) by omega, show ¬ (m₁ ≤ a.val) by omega]
     rw [hleft, zero_add]
     refine Finset.sum_congr rfl fun j _ => ?_
     simp only [e, Equiv.trans_apply, finSumFinEquiv_apply_right, finCongr_apply, Fin.val_cast,
@@ -480,7 +472,7 @@ sharing source `0` and sink `m₁ + m₂ + 1` while keeping interior vertices di
       Q.edge ⟨⟨p.row.val - m₁, by have := Fin.lt_def.mp p.lt; omega⟩, Fin.last (m₂ + 1),
         Fin.lt_def.mpr (by simp only [Fin.val_last]; have := Fin.lt_def.mp p.lt; omega)⟩
     else
-      zeroLabel
+      AffineLabel.ofScalar 0
 
 private theorem pathSums_add_left [CommSemiring R] (P : MatrixABP R n (m₁ + 1))
     (Q : MatrixABP R n (m₂ + 1)) (x : Fin n → R) :
@@ -515,8 +507,8 @@ private theorem pathSums_add_right [CommSemiring R] (P : MatrixABP R n (m₁ + 1
         ((P.add Q).edge ⟨⟨a.val + 1, by omega⟩, ⟨m₁ + k + 1, by omega⟩,
           Nat.succ_lt_succ (by have := a.isLt; omega)⟩).eval x = 0 :=
       Finset.sum_eq_zero fun a _ => by
-        simp [add, show k ≠ m₂ by omega, show ¬ (m₁ + k + 1 ≤ m₁) by omega,
-          show ¬ (m₁ < a.val + 1) by have := a.isLt; omega]
+        simp [add, AffineLabel.eval, AffineLabel.ofScalar, show k ≠ m₂ by omega,
+          show ¬ (m₁ + k + 1 ≤ m₁) by omega, show ¬ (m₁ < a.val + 1) by have := a.isLt; omega]
     have hrest : ∑ b : Fin k, (P.add Q).pathSums x ⟨m₁ + b.val + 1, by omega⟩ *
         ((P.add Q).edge ⟨⟨m₁ + b.val + 1, by omega⟩, ⟨m₁ + k + 1, by omega⟩,
           Nat.succ_lt_succ (by have := b.isLt; omega)⟩).eval x =

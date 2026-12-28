@@ -28,8 +28,8 @@ set `S`.
   weighted total degree bound for a finite sum of polynomials.
 * `Cslib.ForMathlib.MvPolynomial.weightedTotalDegree_mul_le`:
   weighted total degree bound for a product of two polynomials.
-* `Cslib.ForMathlib.MvPolynomial.weightedTotalDegree_C_le`:
-  every constant polynomial has weighted total degree at most any bound.
+* `Cslib.ForMathlib.MvPolynomial.weightedTotalDegree_C`:
+  every constant polynomial has weighted total degree `0`.
 * `Cslib.ForMathlib.MvPolynomial.weightedTotalDegree_X_le`:
   a formal variable `X v` has weighted total degree at most any bound above `w v`.
 * `Cslib.ForMathlib.MvPolynomial.weightedTotalDegree_le_totalDegree_mul`:
@@ -86,11 +86,10 @@ theorem weightedTotalDegree_mul_le (w : σ → ℕ) {b₁ b₂ : ℕ} {p q : MvP
   exact Nat.add_le_add ((MvPolynomial.le_weightedTotalDegree w hd₁).trans hp)
     ((MvPolynomial.le_weightedTotalDegree w hd₂).trans hq)
 
-/-- Every constant polynomial has weighted total degree at most `bound`, without requiring
-`Nontrivial R`. -/
-theorem weightedTotalDegree_C_le (w : σ → ℕ) (c : R) (bound : ℕ) :
-    (C c : MvPolynomial σ R).weightedTotalDegree w ≤ bound := by
-  refine Finset.sup_le fun d hd => ?_
+/-- Every constant polynomial has weighted total degree `0`, without requiring `Nontrivial R`. -/
+@[simp, scoped grind =] theorem weightedTotalDegree_C (w : σ → ℕ) (c : R) :
+    (C c : MvPolynomial σ R).weightedTotalDegree w = 0 := by
+  refine Nat.eq_zero_of_le_zero (Finset.sup_le fun d hd => ?_)
   have hd0 : d = 0 := Finset.mem_singleton.mp (MvPolynomial.support_monomial_subset hd)
   subst hd0
   simp

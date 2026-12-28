@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ABP.IKRandomizedEncoding.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Computability.Probabilistic.PPT
+public import CslibFrontier.Foundations.Data.Nat.PairIdx
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -18,7 +19,6 @@ import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
-import CslibFrontier.Foundations.Data.Nat.PairIdx
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Tactic.EncLen
@@ -44,8 +44,8 @@ public-`x` degree-2 specialization, and degree-3 polynomial bounds) to provide e
 
 ## Main definitions
 
-* `Cslib.Circuits.Arithmetic.ABP.strictUpperFlatIdx`, `strictUpperFlatEquiv`: column-major flat
-  indexing `j * (j - 1) / 2 + i` of strictly upper-triangular entries.
+* `Cslib.Circuits.Arithmetic.ABP.strictUpperFlatEquiv`: canonical column-major bijection between
+  `StrictUpperIdx m` and `Fin (m * (m - 1) / 2)` via `Nat.pairIdx`.
 * `Cslib.Circuits.Arithmetic.ABP.IKEncodeRandInput`, `IKEncodeInput`, `IKSimRandInput`,
   `IKSimInput`, `IKDecodeInput`: framed `enc_structure` wire input records.
 * `Cslib.Circuits.Arithmetic.ABP.ikEncodeDetWord`, `ikSimDetWord`, `ikLinearDecodeWord`:
@@ -71,8 +71,8 @@ public-`x` degree-2 specialization, and degree-3 polynomial bounds) to provide e
 
 * [Y. Ishai, E. Kushilevitz, *Perfect Constant-Round Secure Computation via Perfect Randomizing
   Polynomials*][IshaiKushilevitz2002], ICALP 2002 (and FOCS 2000 *Randomizing Polynomials*).
-* Reuses `Cslib.ProbComp.sampleModNat`, `Cslib.Probability.IsPPTOn`, `Cslib.Probability.CloseTo`,
-  and `relabel_uniform` (Samuel Schlesinger).
+* Reuses `Nat.pairIdx`, `Cslib.ProbComp.sampleModNat`, `Cslib.Probability.IsPPTOn`,
+  `Cslib.Probability.CloseTo`, and `relabel_uniform` (Samuel Schlesinger).
 -/
 
 public section
@@ -85,22 +85,12 @@ open scoped BigOperators ENNReal Matrix
 
 /-! ### Column-major flat indexing of strictly upper-triangular entries -/
 
-/-- Column-major flat index `j * (j - 1) / 2 + i` of strictly upper-triangular pair `(i, j)`
-with `i < j`. -/
-@[expose] def strictUpperFlatIdx (i j : ℕ) : ℕ :=
-  j * (j - 1) / 2 + i
-
-/-- Column-major flat index `strictUpperFlatIdx i j` lies below `m * (m - 1) / 2` whenever
-`i < j < m`. -/
-theorem strictUpperFlatIdx_lt {m i j : ℕ} (hij : i < j) (hjm : j < m) :
-    strictUpperFlatIdx i j < m * (m - 1) / 2 :=
-  Nat.pairIdx_lt hij hjm
-
-/-- Canonical bijection between `StrictUpperIdx m` and `Fin (m * (m - 1) / 2)`. -/
+/-- Canonical bijection between `StrictUpperIdx m` and `Fin (m * (m - 1) / 2)` via
+`Nat.pairIdx`. -/
 @[expose] noncomputable def strictUpperFlatEquiv (m : ℕ) :
     StrictUpperIdx m ≃ Fin (m * (m - 1) / 2) :=
   Equiv.ofBijective
-    (fun p => ⟨strictUpperFlatIdx p.row.val p.col.val, strictUpperFlatIdx_lt p.lt p.col.isLt⟩)
+    (fun p => ⟨Nat.pairIdx p.row.val p.col.val, Nat.pairIdx_lt p.lt p.col.isLt⟩)
     ((Fintype.bijective_iff_injective_and_card _).mpr ⟨fun p q h => by
       obtain ⟨hrow, hcol⟩ := Nat.pairIdx_inj p.lt q.lt (congrArg Fin.val h)
       exact StrictUpperIdx.ext (Fin.ext hrow) (Fin.ext hcol),
@@ -225,7 +215,7 @@ private def canonicalEntryMod (p m value i j : ℕ) : ℕ :=
 
 private def unitUpperEntryMod (p : ℕ) (r : List ℕ) (i j : ℕ) : ℕ :=
   if i == j then 1 % p
-  else if i < j then r.getD (strictUpperFlatIdx i j) 0 % p
+  else if i < j then r.getD (Nat.pairIdx i j) 0 % p
   else 0
 
 private def matMulMod (p m : ℕ) (A B : List (List ℕ)) : List (List ℕ) :=
@@ -239,7 +229,7 @@ private def matMulMod (p m : ℕ) (A B : List (List ℕ)) : List (List ℕ) :=
   let m := inp.code.matrixDim
   let unitUpper (r : List ℕ) := (List.range m).map fun i => (List.range m).map fun j =>
     if i == j then 1 % p
-    else if i < j then r.getD (strictUpperFlatIdx i j) 0 % p
+    else if i < j then r.getD (Nat.pairIdx i j) 0 % p
     else 0
   let matMul (A B : List (List ℕ)) := (List.range m).map fun i => (List.range m).map fun j =>
     (((List.range m).map fun t => (A.getD i []).getD t 0 * (B.getD t []).getD j 0).sum) % p
@@ -261,7 +251,7 @@ private def matMulMod (p m : ℕ) (A B : List (List ℕ)) : List (List ℕ) :=
   let m := inp.dim
   let unitUpper (r : List ℕ) := (List.range m).map fun i => (List.range m).map fun j =>
     if i == j then 1 % p
-    else if i < j then r.getD (strictUpperFlatIdx i j) 0 % p
+    else if i < j then r.getD (Nat.pairIdx i j) 0 % p
     else 0
   let matMul (A B : List (List ℕ)) := (List.range m).map fun i => (List.range m).map fun j =>
     (((List.range m).map fun t => (A.getD i []).getD t 0 * (B.getD t []).getD j 0).sum) % p
@@ -370,7 +360,7 @@ private theorem matMulMod_eq_matrixToWord {p m : ℕ}
 private theorem unitUpperEntryMod_cast {p m : ℕ} (r : List ℕ) (i j : Fin m) :
     (unitUpperEntryMod p r i.val j.val : ZMod p) =
       unitUpperMatrix (fun q : StrictUpperIdx m =>
-        (r.getD (strictUpperFlatIdx q.row.val q.col.val) 0 : ZMod p)) i j := by
+        (r.getD (Nat.pairIdx q.row.val q.col.val) 0 : ZMod p)) i j := by
   rcases lt_trichotomy i j with hij | rfl | hji
   · have hne : i.val ≠ j.val := ne_of_lt hij
     have hlt : i.val < j.val := hij
@@ -384,11 +374,11 @@ private theorem getD_flatRandList {p k : ℕ} [NeZero p]
     (r : StrictUpperIdx (k + 1) → ZMod p) (q : StrictUpperIdx (k + 1)) :
     ((List.ofFn fun idx : Fin ((k + 1) * k / 2) =>
         (r ((strictUpperFlatEquiv (k + 1)).symm idx)).val).getD
-      (strictUpperFlatIdx q.row.val q.col.val) 0 : ZMod p) = r q := by
-  have hlt' : strictUpperFlatIdx q.row.val q.col.val < (k + 1) * k / 2 := by
-    simpa [Nat.add_sub_cancel] using strictUpperFlatIdx_lt q.lt q.col.isLt
+      (Nat.pairIdx q.row.val q.col.val) 0 : ZMod p) = r q := by
+  have hlt' : Nat.pairIdx q.row.val q.col.val < (k + 1) * k / 2 := by
+    simpa [Nat.add_sub_cancel] using Nat.pairIdx_lt q.lt q.col.isLt
   rw [List.getD_ofFn_of_lt _ hlt', ZMod.natCast_zmod_val]
-  have heq : (strictUpperFlatEquiv (k + 1)).symm ⟨strictUpperFlatIdx q.row.val q.col.val, hlt'⟩ =
+  have heq : (strictUpperFlatEquiv (k + 1)).symm ⟨Nat.pairIdx q.row.val q.col.val, hlt'⟩ =
       q := by
     apply (strictUpperFlatEquiv (k + 1)).injective
     simp [strictUpperFlatEquiv]
@@ -599,10 +589,10 @@ theorem ikLinearDecodeWord_matrixToWord {p k : ℕ} [NeZero p]
 
 open ComputableInPolyTime
 
-private theorem computableInPolyTime_strictUpperFlatIdx :
-    ComputableInPolyTime (fun p : ℕ × ℕ => strictUpperFlatIdx p.1 p.2)
+private theorem computableInPolyTime_pairIdx :
+    ComputableInPolyTime (fun p : ℕ × ℕ => Nat.pairIdx p.1 p.2)
       (encProd encUnary encUnary) encUnary := by
-  unfold strictUpperFlatIdx
+  dsimp only [Nat.pairIdx]
   have h1 : ComputableInPolyTime (fun p : ℕ × ℕ => p.2 * (p.2 - 1))
       (encProd encUnary encUnary) encUnary := by polytime
   exact unary_add' ((unary_div_const 2).comp h1) (fst encUnary encUnary)
@@ -656,16 +646,16 @@ private theorem computableInPolyTime_unitUpperEntryMod :
         unitUpperEntryMod q.1.1.1 q.1.1.2 q.1.2 q.2)
       (encProd (encProd (encProd encNat (encList encNat)) encUnary) encUnary) encNat := by
   have _ : ComputableInPolyTime (fun q : ((ℕ × List ℕ) × ℕ) × ℕ =>
-      strictUpperFlatIdx q.1.2 q.2)
+      Nat.pairIdx q.1.2 q.2)
       (encProd (encProd (encProd encNat (encList encNat)) encUnary) encUnary) encUnary :=
-    computableInPolyTime_strictUpperFlatIdx.comp
+    computableInPolyTime_pairIdx.comp
       (g := fun q : ((ℕ × List ℕ) × ℕ) × ℕ => (q.1.2, q.2)) (by polytime)
   unfold unitUpperEntryMod
   have hlt : ComputableInPolyTime (fun q : ((ℕ × List ℕ) × ℕ) × ℕ => decide (q.1.2 < q.2))
       (encProd (encProd (encProd encNat (encList encNat)) encUnary) encUnary) encBool := by
     polytime
   have hbranch : ComputableInPolyTime (fun q : ((ℕ × List ℕ) × ℕ) × ℕ =>
-      if q.1.2 < q.2 then q.1.1.2.getD (strictUpperFlatIdx q.1.2 q.2) 0 % q.1.1.1 else 0)
+      if q.1.2 < q.2 then q.1.1.2.getD (Nat.pairIdx q.1.2 q.2) 0 % q.1.1.1 else 0)
       (encProd (encProd (encProd encNat (encList encNat)) encUnary) encUnary) encNat := by
     simpa only [decide_eq_true_eq] using
       ite' hlt (binary_mod' (by polytime) (by polytime)) (const 0)

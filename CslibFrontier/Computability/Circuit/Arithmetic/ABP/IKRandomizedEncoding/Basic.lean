@@ -692,7 +692,7 @@ private theorem weightedTotalDegree_unitUpperMatrix_X_le {σ : Type*} (w : σ �
     (unitUpperMatrix (R := MvPolynomial σ R) (fun p => X (f p)) i j).weightedTotalDegree w ≤ b := by
   rcases lt_trichotomy i j with hij | rfl | hji
   · simpa [hij] using weightedTotalDegree_X_le (R := R) w (f ⟨i, j, hij⟩) (hf ⟨i, j, hij⟩)
-  · simpa using weightedTotalDegree_C_le (R := R) w (1 : R) b
+  · simpa using le_of_eq_of_le (weightedTotalDegree_C (R := R) w (1 : R)) (Nat.zero_le b)
   · simp [hji, MvPolynomial.weightedTotalDegree_zero]
 
 private theorem weightedTotalDegree_rename_ikPolyMatrix_le {σ : Type*} (P : MatrixABP R n m)
