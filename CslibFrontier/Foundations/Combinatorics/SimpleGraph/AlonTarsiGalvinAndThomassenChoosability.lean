@@ -39,7 +39,7 @@ together with Galvin's bipartite list edge-coloring theorem and Dinitz's list La
 * This module re-exports all four submodules and proves Galvin's `ch'(G) = Δ(G)` theorem on both
   bipartite edge sets and bipartite `SimpleGraph`s (`galvin_bipartite_list_edgeColoring`,
   `galvin_simpleGraph_edgeChoosable_maxDegree`, deriving the stable-matching kernel from
-  `Cslib.Combinatorics.exists_isStableBipartiteMatching`) and Dinitz's
+  `Cslib.Combinatorics.exists_indexedStableBipartiteMatching`) and Dinitz's
   `n × n` list Latin square theorem (`dinitz_list_latin_square`).
 
 ## Main results
@@ -109,37 +109,23 @@ theorem galvin_bipartite_list_edgeColoring {A B : Type u} [Fintype A] [Fintype B
   obtain ⟨col, hcol_lt, hcol_prop⟩ := konig_bipartite_edgeColoring E
   let D := galvinOrientation E col hcol_prop
   have hkp : D.IsKernelPerfect := fun S => by
-    let ES : Finset (A × B) := S.image Subtype.val
-    have hES_sub : ES ⊆ E := Finset.image_subset_iff.2 fun e _ => e.property
-    obtain ⟨M, ⟨hME, hM1, hM2⟩, hstab⟩ := exists_isStableBipartiteMatching ES
-      (ltA := fun a b₁ b₂ => col (a, b₁) < col (a, b₂))
-      (ltB := fun b a₁ a₂ => col (a₂, b) < col (a₁, b))
-      (fun _ _ => Nat.lt_irrefl _) (fun _ _ _ _ => Nat.lt_trans)
-      (fun a b₁ b₂ h1 h2 hne => Nat.lt_or_gt_of_ne <|
-        hcol_prop _ (hES_sub h1) _ (hES_sub h2) (fun h => hne (congrArg Prod.snd h)) (Or.inl rfl))
-      (fun _ _ _ _ h1 h2 => Nat.lt_trans h2 h1)
-      (fun b a₁ a₂ h1 h2 hne => (Nat.lt_or_gt_of_ne <|
-        hcol_prop _ (hES_sub h1) _ (hES_sub h2) (fun h => hne (congrArg Prod.fst h))
-          (Or.inr rfl)).symm)
-    refine ⟨S.filter fun e => e.val ∈ M, Finset.filter_subset _ S,
-      fun e₁ he₁ e₂ he₂ => by_contra fun h => ?_, fun e heS heK => ?_⟩
-    · have ⟨hne, hdir⟩ := of_decide_eq_true (Bool.eq_true_of_not_eq_false h)
-      have h1M := (Finset.mem_filter.1 he₁).2
-      have h2M := (Finset.mem_filter.1 he₂).2
-      rcases hdir with ⟨hf, _⟩ | ⟨hs, _⟩
-      · exact hne (Subtype.ext (Prod.ext hf (hM1 _ h1M _ h2M hf)))
-      · exact hne (Subtype.ext (Prod.ext (hM2 _ h1M _ h2M hs) hs))
-    · have heES : e.val ∈ ES := Finset.mem_image_of_mem Subtype.val heS
-      have heM : e.val ∉ M := fun h => heK (Finset.mem_filter.2 ⟨heS, h⟩)
-      rcases hstab e.val heES heM with ⟨b', hb'M, hlt⟩ | ⟨a', ha'M, hlt⟩
-      · obtain ⟨e', he'S, he'val⟩ := Finset.mem_image.1 (hME hb'M)
-        exact ⟨e', Finset.mem_filter.2 ⟨he'S, he'val.symm ▸ hb'M⟩,
-          decide_eq_true ⟨fun h => Nat.lt_irrefl (col e.val) (by rwa [← he'val, ← h] at hlt),
-            Or.inl ⟨(congrArg Prod.fst he'val).symm, by rwa [← he'val] at hlt⟩⟩⟩
-      · obtain ⟨e', he'S, he'val⟩ := Finset.mem_image.1 (hME ha'M)
-        exact ⟨e', Finset.mem_filter.2 ⟨he'S, he'val.symm ▸ ha'M⟩,
-          decide_eq_true ⟨fun h => Nat.lt_irrefl (col e.val) (by rwa [← he'val, ← h] at hlt),
-            Or.inr ⟨(congrArg Prod.snd he'val).symm, by rwa [← he'val] at hlt⟩⟩⟩
+    obtain ⟨M, hMS, hML, hMR, hstab⟩ := exists_indexedStableBipartiteMatching S
+      (fun e => e.val.fst) (fun e => e.val.snd)
+      (ltA := fun _ e f => col e.val < col f.val)
+      (ltB := fun _ e f => col f.val < col e.val)
+      (fun _ _ _ _ _ _ _ _ => Nat.lt_trans)
+      (fun e _ f _ hleft hne => Nat.lt_or_gt_of_ne <|
+        hcol_prop _ e.property _ f.property (fun h => hne (Subtype.ext h)) (Or.inl hleft))
+      (fun _ _ _ _ _ _ _ _ h₁ h₂ => Nat.lt_trans h₂ h₁)
+      (fun e _ f _ hright hne => (Nat.lt_or_gt_of_ne <|
+        hcol_prop _ e.property _ f.property (fun h => hne (Subtype.ext h)) (Or.inr hright)).symm)
+    refine ⟨M, hMS, fun e he f hf => by_contra fun h => ?_, fun e heS heM => ?_⟩
+    · obtain ⟨hne, ⟨hleft, _⟩ | ⟨hright, _⟩⟩ :=
+        of_decide_eq_true (Bool.eq_true_of_not_eq_false h)
+      · exact hne (hML he hf hleft)
+      · exact hne (hMR he hf hright)
+    · obtain ⟨f, hf, hpref⟩ := hstab e heS heM
+      exact ⟨f, hf, decide_eq_true ⟨fun h => heM (h ▸ hf), hpref⟩⟩
   obtain ⟨c_sub, hc_mem, hc_adj⟩ := (isSizeChoosable_of_isKernelPerfect D hkp).exists_listColoring
       (fun e : {e // e ∈ E} => L e.val) fun e => by
     have hle := Finset.card_le_card_of_injOn (fun e' : {e // e ∈ E} => col e'.val)
