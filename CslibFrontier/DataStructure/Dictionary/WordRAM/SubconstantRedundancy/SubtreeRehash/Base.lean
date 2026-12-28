@@ -67,8 +67,9 @@ invariant-transport lemmas supporting subtree-rehash composition on `coreSig`:
 * `depth_succ_sq_le_nFloor`: canonical schedule bound absorbing `(depth + 1) ^ 2` into `nFloor`.
 * `sampleSubtreeCost_le`, `prePassLvl1Cost_le`, `prePassGe2Cost_le`, `rebuildLvl1InitCost_le`,
   `rebuildLvl1OpCost_le`, `rebuildGe2AmortCost_le`: linear-in-`depth * nFloor ℓ₀` sampling and
-  level-`1` `opMode = 0` rebuild bounds, and quadratic-in-`nFloor ℓ₀` pre-pass and `opMode ≠ 0`
-  rebuild bounds (with no extra `depth + 1` factor).
+  level-`1` `opMode = 0` (`rebuildLvl1InitCost_le`) bounds, and quadratic-in-`nFloor ℓ₀`
+  pre-pass and rebuild bounds (with no extra `depth + 1` factor; `prePassGe2Cost_le` and
+  `rebuildGe2AmortCost_le` cover all `ℓ₀ ≤ depth`, and `rebuildLvl1OpCost_le` covers all `op`).
 * `subtreeBitFrame_to_coreModifies`, `sampleFp_subset_rehashLvl1Fp`,
   `prePassFp_subset_rehashLvl1Fp`, `rebuildFp_subset_rehashLvl1Fp`,
   `rehashLvl1Fp_subset_rootSubtreeWriteFp`, `prePassFp_subset_preRebuildFp`,
@@ -191,13 +192,6 @@ private theorem mul_sq_le_pow_nine {c s : ℕ} (hs : 256 ≤ s) (hc : c ≤ 256 
     _ = s ^ 4 := by ring
     _ ≤ s ^ 9 := Nat.pow_le_pow_right (by omega) (by decide)
 
-private theorem idComp_le_maxEdgeCost (P : TreeSchedule) {j : ℕ}
-    (h1 : 1 ≤ j) (hj : j ≤ P.depth) :
-    idCompressorCostBound P j P.cap ≤ maxEdgeCost P := by
-  have he := edgeCost_le_maxEdgeCost P (show j - 1 < P.depth by omega)
-  rw [Nat.sub_add_cancel h1] at he
-  exact (Nat.le_add_left _ _).trans he
-
 private theorem pass1EdgeCost_le_maxEdgeCost (P : TreeSchedule) {j : ℕ}
     (h1 : 1 ≤ j) (hj : j ≤ P.depth) :
     pass1EdgeCost P j ≤ maxEdgeCost P := by
@@ -259,12 +253,20 @@ private theorem effHalfLimbs_trinomialStep_le
 
 private theorem idCompressorCostBound_le_maxIdCompCost
     (h : ValidRegime U V n R p_min q_min p_max q_max) {ℓ : ℕ}
-    (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ (canonicalSchedule h).depth) :
+    (hℓ : ℓ ≤ (canonicalSchedule h).depth) :
     idCompressorCostBound (canonicalSchedule h) ℓ (canonicalSchedule h).cap ≤
-      maxIdCompCost p_max :=
-  trinomialEvalCost_mono
-    (effHalfLimbs_trinomialStep_le h (idCompRightUniv_le_paddedUniv (canonicalSchedule h) h1 hℓ)
-      (canonical_idBits_le_mul_log h hℓ)) le_rfl
+      maxIdCompCost p_max := by
+  have hid : (canonicalSchedule h).idCompRightUniv ℓ ≤ (canonicalSchedule h).paddedUniv := by
+    by_cases h0 : ℓ = 0
+    · subst h0
+      have h1 := idCompRightUniv_le_paddedUniv (canonicalSchedule h) le_rfl
+        (Nat.one_le_of_lt (canonicalSchedule h).two_le_depth)
+      dsimp only [TreeSchedule.idCompRightUniv] at h1 ⊢
+      rw [ite_eq_left (Nat.zero_le 1)]
+      rwa [ite_eq_left le_rfl] at h1
+    · exact idCompRightUniv_le_paddedUniv (canonicalSchedule h) (Nat.pos_of_ne_zero h0) hℓ
+  exact trinomialEvalCost_mono
+    (effHalfLimbs_trinomialStep_le h hid (canonical_idBits_le_mul_log h hℓ)) le_rfl
 
 private theorem routerRoundCostBound_le_maxRouterCost
     (h : ValidRegime U V n R p_min q_min p_max q_max) {ℓ : ℕ}
@@ -296,7 +298,7 @@ theorem maxEdgeCost_le_maxLevelStepCost
   refine Finset.sup_le fun j hj => ?_
   have hjd : j < (canonicalSchedule h).depth := Finset.mem_range.mp hj
   exact Nat.add_le_add (routerRoundCostBound_le_maxRouterCost h hjd)
-    (idCompressorCostBound_le_maxIdCompCost h (Nat.succ_pos j) hjd)
+    (idCompressorCostBound_le_maxIdCompCost h hjd)
 
 private theorem levelScale_pow_le_nFloor
     (h : ValidRegime U V n R p_min q_min p_max q_max) {j : ℕ}
@@ -329,10 +331,9 @@ private theorem log_univ_pow_le_nFloor_one
   rw [hs1] at hs256 hs9
   exact ⟨hs256, hs9⟩
 
-/-- Across `ValidRegime`, `(depth + 1) ^ 2 ≤ nFloor ℓ₀` at every level `ℓ₀ ≤ depth`. -/
+/-- Across `ValidRegime`, `(depth + 1) ^ 2 ≤ nFloor ℓ₀` at every level `ℓ₀ : ℕ`. -/
 theorem depth_succ_sq_le_nFloor
-    (h : ValidRegime U V n R p_min q_min p_max q_max) {ℓ₀ : ℕ}
-    (hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth) :
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (ℓ₀ : ℕ) :
     ((canonicalSchedule h).depth + 1) ^ 2 ≤ (canonicalSchedule h).nFloor ℓ₀ := by
   let r := redundancyRatio n R
   let k := treeDepth U r
@@ -348,9 +349,21 @@ theorem depth_succ_sq_le_nFloor
   have hdk : k ≤ r := h.treeDepth_le_redundancyRatio
   have h4 : (k + 1) ^ 2 ≤ 4 * r ^ 2 :=
     (Nat.pow_le_pow_left (show k + 1 ≤ 2 * r by omega) 2).trans_eq (by ring)
+  have hk2 : 2 ≤ k := hd_eq ▸ (canonicalSchedule h).two_le_depth
+  have ht_eq (m : ℕ) (hm : k ≤ m) :
+      cumBranchBits n U r k m = Nat.log 2 (n / max (r ^ 9) 1) := by
+    dsimp only [cumBranchBits, targetSize]
+    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
+  have hnf_le : (canonicalSchedule h).nFloor (canonicalSchedule h).depth ≤
+      (canonicalSchedule h).nFloor ℓ₀ := by
+    by_cases hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth
+    · exact (canonicalSchedule h).nFloor_antitone hℓ₀ le_rfl
+    · rw [canonicalSchedule_nFloor_eq, canonicalSchedule_nFloor_eq]
+      dsimp only [nFloor, numNodes]
+      dsimp only [r, k] at ht_eq hd_eq
+      rw [ht_eq ℓ₀ (by omega), ht_eq (canonicalSchedule h).depth hd_eq.ge]
   rw [show (canonicalSchedule h).depth + 1 = k + 1 by rw [hd_eq]]
-  exact h4.trans ((mul_sq_le_pow_nine hs256 (by decide)).trans
-    (hs9.trans ((canonicalSchedule h).nFloor_antitone hℓ₀ le_rfl)))
+  exact h4.trans ((mul_sq_le_pow_nine hs256 (by decide)).trans (hs9.trans hnf_le))
 
 private theorem two_pow_shiftBits_le_four_mul_nFloor
     (h : ValidRegime U V n R p_min q_min p_max q_max) {ℓ₀ : ℕ}
@@ -377,17 +390,22 @@ private theorem rootSlabSize_le_nFloor_one
 
 private theorem idBits_depth_le_sixteen_mul_nFloor
     (h : ValidRegime U V n R p_min q_min p_max q_max) {ℓ₀ : ℕ}
-    (h1 : 1 ≤ ℓ₀) (hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth) :
+    (hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth) :
     (canonicalSchedule h).idBits (canonicalSchedule h).depth ≤
       16 * (canonicalSchedule h).nFloor ℓ₀ := by
-  have hanti := idBits_anti_of_le (canonicalSchedule h) h1 hℓ₀ le_rfl
-  have hmul4 : (canonicalSchedule h).idBits ℓ₀ = 4 * ((canonicalSchedule h).idBits ℓ₀ / 4) := by
-    rw [canonicalSchedule_idBits_eq h ℓ₀]
+  have h1d : 1 ≤ (canonicalSchedule h).depth :=
+    Nat.one_le_of_lt (canonicalSchedule h).two_le_depth
+  have hm : max 1 ℓ₀ ≤ (canonicalSchedule h).depth := max_le h1d hℓ₀
+  have hanti := idBits_anti_of_le (canonicalSchedule h) (le_max_left 1 ℓ₀) hm le_rfl
+  have hmul4 : (canonicalSchedule h).idBits (max 1 ℓ₀) =
+      4 * ((canonicalSchedule h).idBits (max 1 ℓ₀) / 4) := by
+    rw [canonicalSchedule_idBits_eq h (max 1 ℓ₀)]
     dsimp only [idBits]
     rw [Nat.mul_div_cancel_left _ (by decide)]
-  have hlt : (canonicalSchedule h).idBits ℓ₀ / 4 < 2 ^ ((canonicalSchedule h).idBits ℓ₀ / 4) :=
-    Nat.lt_two_pow_self
-  have h2q := two_pow_shiftBits_le_four_mul_nFloor h hℓ₀
+  have hlt : (canonicalSchedule h).idBits (max 1 ℓ₀) / 4 <
+      2 ^ ((canonicalSchedule h).idBits (max 1 ℓ₀) / 4) := Nat.lt_two_pow_self
+  have h2q := two_pow_shiftBits_le_four_mul_nFloor h hm
+  have hnf := (canonicalSchedule h).nFloor_antitone (le_max_right 1 ℓ₀) hm
   omega
 
 private theorem nodeHashSeedBits_le_two_mul_nFloor
@@ -448,7 +466,7 @@ private theorem subtreeNodeCost_le
       (if j < P.depth then routerRoundCostBound P j P.cap else 0) + 1 ≤
       maxLevelStepCost q_min p_max + 1 :=
     Nat.add_le_add_right ((Nat.add_le_add
-      (idCompressorCostBound_le_maxIdCompCost h h1 hj) hrt).trans_eq (Nat.add_comm _ _)) 1
+      (idCompressorCostBound_le_maxIdCompCost h hj) hrt).trans_eq (Nat.add_comm _ _)) 1
   dsimp only [subtreeNodeCost]
   calc P.nodeHashSeedBits j + P.nFloor j * (idCompressorCostBound P j P.cap +
           (if j < P.depth then routerRoundCostBound P j P.cap else 0) + 1)
@@ -479,11 +497,16 @@ theorem sampleSubtreeCost_le
     _ ≤ 3 * K * P.nFloor ℓ₀ :=
         Nat.mul_le_mul_left _ (subtreeCount_mul_nFloor_le P h0j hjd)
 
-private theorem stepUpEmitCost_le (P : TreeSchedule) {ℓ₀ j : ℕ}
-    (h1 : 1 ≤ ℓ₀) (h0j : ℓ₀ ≤ j) (hjd : j ≤ P.depth) :
-    stepUpEmitCost P ℓ₀ j ≤ 120 * ((maxEdgeCost P + 1) * (P.depth + 1)) := by
-  set M := maxEdgeCost P
+private theorem stepUpEmitCost_le
+    (h : ValidRegime U V n R p_min q_min p_max q_max) {ℓ₀ j : ℕ}
+    (h0j : ℓ₀ ≤ j) (hjd : j ≤ (canonicalSchedule h).depth) :
+    let P := canonicalSchedule h
+    stepUpEmitCost P ℓ₀ j ≤ 120 * ((maxLevelStepCost q_min p_max + 1) * (P.depth + 1)) := by
+  intro P
+  set M := maxLevelStepCost q_min p_max
   set K := M + 1
+  have hM : maxEdgeCost P ≤ M := maxEdgeCost_le_maxLevelStepCost h
+  have hjd' : j ≤ P.depth := hjd
   have hcard : (Finset.range (j - ℓ₀)).card ≤ P.depth := by
     rw [Finset.card_range]
     omega
@@ -495,11 +518,12 @@ private theorem stepUpEmitCost_le (P : TreeSchedule) {ℓ₀ j : ℕ}
     have hlt : k < j - ℓ₀ := Finset.mem_range.mp hk
     have he := edgeCost_le_maxEdgeCost P (show j - k - 1 < P.depth by omega)
     rw [show j - k - 1 + 1 = j - k by omega] at he
-    dsimp only [K, M]
+    dsimp only [K]
     omega
-  have hic := idComp_le_maxEdgeCost P h1 (h0j.trans hjd)
+  have hic : idCompressorCostBound P ℓ₀ P.cap ≤ M :=
+    (idCompressorCostBound_le_maxIdCompCost h (h0j.trans hjd)).trans (Nat.le_add_left _ _)
   have htail : 120 + idCompressorCostBound P ℓ₀ P.cap ≤ 120 * K := by
-    dsimp only [K, M]
+    dsimp only [K]
     omega
   dsimp only [stepUpEmitCost]
   calc _ ≤ P.depth * (120 * K) + 120 * K := Nat.add_le_add hsum htail
@@ -507,14 +531,14 @@ private theorem stepUpEmitCost_le (P : TreeSchedule) {ℓ₀ j : ℕ}
 
 private theorem harvestInnerCost_le
     (h : ValidRegime U V n R p_min q_min p_max q_max) {ℓ₀ : ℕ}
-    (h1 : 1 ≤ ℓ₀) (hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth) :
+    (hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth) :
     let P := canonicalSchedule h
-    harvestInnerCost P ℓ₀ ≤ 274 * ((maxEdgeCost P + 1) * P.nFloor ℓ₀ ^ 2) := by
+    harvestInnerCost P ℓ₀ ≤ 274 * ((maxLevelStepCost q_min p_max + 1) * P.nFloor ℓ₀ ^ 2) := by
   intro P
-  set K := maxEdgeCost P + 1
+  set K := maxLevelStepCost q_min p_max + 1
   let D := P.depth + 1
   set nf := P.nFloor ℓ₀
-  have hD2 : D ^ 2 ≤ nf := depth_succ_sq_le_nFloor h hℓ₀
+  have hD2 : D ^ 2 ≤ nf := depth_succ_sq_le_nFloor h ℓ₀
   have hKD_pos : 1 ≤ K * D := Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)
   have hnf_pos : 1 ≤ nf := P.nFloor_pos ℓ₀ hℓ₀
   have hnf_le : nf ≤ K * D * nf := Nat.le_mul_of_pos_left nf hKD_pos
@@ -536,7 +560,7 @@ private theorem harvestInnerCost_le
     have hsc : subtreeCount P ℓ₀ j ≤ nf :=
       (Nat.le_mul_of_pos_right _ (P.nFloor_pos j hjd.le)).trans hsc_nf
     have hst : 6 + stepUpEmitCost P ℓ₀ j ≤ 126 * (K * D) := by
-      have hs : stepUpEmitCost P ℓ₀ j ≤ 120 * (K * D) := stepUpEmitCost_le P h1 h0j hjd.le
+      have hs : stepUpEmitCost P ℓ₀ j ≤ 120 * (K * D) := stepUpEmitCost_le h h0j hjd.le
       omega
     have hbody : (6 + stepUpEmitCost P ℓ₀ j) * P.tableCap j * subtreeCount P ℓ₀ j ≤
         126 * (K * D * nf) :=
@@ -556,16 +580,16 @@ private theorem harvestInnerCost_le
 
 private theorem harvestLeavesCost_le
     (h : ValidRegime U V n R p_min q_min p_max q_max) {ℓ₀ : ℕ}
-    (h1 : 1 ≤ ℓ₀) (hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth) :
+    (hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth) :
     let P := canonicalSchedule h
-    harvestLeavesCost P ℓ₀ 1 ≤ 270 * ((maxEdgeCost P + 1) * P.nFloor ℓ₀ ^ 2) := by
+    harvestLeavesCost P ℓ₀ 1 ≤ 270 * ((maxLevelStepCost q_min p_max + 1) * P.nFloor ℓ₀ ^ 2) := by
   intro P
-  set K := maxEdgeCost P + 1
+  set K := maxLevelStepCost q_min p_max + 1
   let D := P.depth + 1
   set nf := P.nFloor ℓ₀
   have hd2 : 2 ≤ P.depth := P.two_le_depth
   have hD_nf : D ≤ nf :=
-    (Nat.le_self_pow (by decide : 2 ≠ 0) D).trans (depth_succ_sq_le_nFloor h hℓ₀)
+    (Nat.le_self_pow (by decide : 2 ≠ 0) D).trans (depth_succ_sq_le_nFloor h ℓ₀)
   have hnf_pos : 1 ≤ nf := P.nFloor_pos ℓ₀ hℓ₀
   have hnf_K : nf ≤ K * nf := Nat.le_mul_of_pos_left nf (Nat.succ_pos _)
   have hKD_K : K * D ≤ K * nf := Nat.mul_le_mul_left K hD_nf
@@ -576,8 +600,8 @@ private theorem harvestLeavesCost_le
     subtreeCount_mul_nFloor_le P hℓ₀ le_rfl
   have hsc : subtreeCount P ℓ₀ P.depth ≤ nf :=
     (Nat.le_mul_of_pos_right _ (P.nFloor_pos P.depth le_rfl)).trans hsc_nf
-  have hid : P.idBits P.depth ≤ 16 * nf := idBits_depth_le_sixteen_mul_nFloor h h1 hℓ₀
-  have hst : stepUpEmitCost P ℓ₀ P.depth ≤ 120 * (K * D) := stepUpEmitCost_le P h1 hℓ₀ le_rfl
+  have hid : P.idBits P.depth ≤ 16 * nf := idBits_depth_le_sixteen_mul_nFloor h hℓ₀
+  have hst : stepUpEmitCost P ℓ₀ P.depth ≤ 120 * (K * D) := stepUpEmitCost_le h hℓ₀ le_rfl
   have hitem : 2 * P.idBits P.depth + 16 + stepUpEmitCost P ℓ₀ P.depth ≤ 168 * (K * nf) := by
     omega
   have hbody : (2 * P.idBits P.depth + 16 + stepUpEmitCost P ℓ₀ P.depth) * leafN P *
@@ -601,77 +625,76 @@ theorem prePassLvl1Cost_le
       1565 * (maxLevelStepCost q_min p_max + 1) * P.nFloor 1 ^ 2 := by
   intro P
   have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
-  set M := maxEdgeCost P
+  set M := maxLevelStepCost q_min p_max
   set K := M + 1
   let D := P.depth + 1
   set nf := P.nFloor 1
-  have hM : maxEdgeCost P = M := rfl
+  have hM : maxEdgeCost P ≤ M := maxEdgeCost_le_maxLevelStepCost h
   have hD_nf : D ≤ nf :=
-    (Nat.le_self_pow (by decide : 2 ≠ 0) D).trans (depth_succ_sq_le_nFloor h h1d)
+    (Nat.le_self_pow (by decide : 2 ≠ 0) D).trans (depth_succ_sq_le_nFloor h 1)
   have hK_KD : K ≤ K * D := Nat.le_mul_of_pos_right K (Nat.succ_pos _)
   have hD_KD : D ≤ K * D := Nat.le_mul_of_pos_left D (Nat.succ_pos _)
   have hKD_Knf : K * D ≤ K * nf := Nat.mul_le_mul_left K hD_nf
   have hKnf_U : K * nf ≤ K * nf ^ 2 :=
     Nat.mul_le_mul_left K (Nat.le_self_pow (by decide : 2 ≠ 0) nf)
-  have hrt : P.depth * (M + 104) ≤ 104 * (K * D) :=
+  have hrt : P.depth * (maxEdgeCost P + 104) ≤ 104 * (K * D) :=
     (Nat.mul_le_mul (show P.depth ≤ D from Nat.le_succ _)
-      (show M + 104 ≤ 104 * K by omega)).trans_eq (by ring)
-  have hic : idCompressorCostBound P 1 P.cap ≤ M := idComp_le_maxEdgeCost P le_rfl h1d
+      (show maxEdgeCost P + 104 ≤ 104 * K by omega)).trans_eq (by ring)
+  have hic : idCompressorCostBound P 1 P.cap ≤ M :=
+    (idCompressorCostBound_le_maxIdCompCost h h1d).trans (Nat.le_add_left _ _)
   have hhr : harvestRootCost P tc ≤ 2 + 260 * (K * nf) := by
     dsimp only [harvestRootCost]
     exact Nat.add_le_add_left
       ((Nat.mul_le_mul (show 130 + idCompressorCostBound P 1 P.cap ≤ 130 * K by omega)
         (show tc ≤ 2 * nf from htc)).trans_eq (by ring)) 2
-  have hin : harvestInnerCost P 1 ≤ 274 * (K * nf ^ 2) := harvestInnerCost_le h le_rfl h1d
-  have hlf : harvestLeavesCost P 1 1 ≤ 270 * (K * nf ^ 2) := harvestLeavesCost_le h le_rfl h1d
+  have hin : harvestInnerCost P 1 ≤ 274 * (K * nf ^ 2) := harvestInnerCost_le h h1d
+  have hlf : harvestLeavesCost P 1 1 ≤ 270 * (K * nf ^ 2) := harvestLeavesCost_le h h1d
   have hraw : 93 + prePassLvl1Cost P op tc ≤ 1565 * (K * nf ^ 2) := by
     dsimp only [prePassLvl1Cost]
-    rw [hM]
-    have h1 : (if op = 3 then 0 else P.depth * (M + 104)) ≤ 104 * (K * D) := by
+    have h1 : (if op = 3 then 0 else P.depth * (maxEdgeCost P + 104)) ≤ 104 * (K * D) := by
       split_ifs <;> omega
     have h2 : (if op = 2 then 284 + 58 * (P.depth - 2) else 0) ≤ 284 + 58 * D := by
       split_ifs <;> omega
     have h3 : (if op = 1 then 120 + idCompressorCostBound P 1 P.cap else 0) ≤ 120 * K := by
       split_ifs <;> omega
     omega
-  have hK_le : K ≤ maxLevelStepCost q_min p_max + 1 :=
-    Nat.add_le_add_right (maxEdgeCost_le_maxLevelStepCost h) 1
-  exact (hraw.trans (Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ hK_le))).trans_eq (by ring)
+  exact hraw.trans_eq (by ring)
 
-/-- Level-`ℓ₀ ≥ 2` amortized pre-pass `Store.cost` bound (`delRc = 1044`, `pushC = 200`, including
-the `93` configuration reads) is at most
+/-- Amortized pre-pass `Store.cost` bound (`prePassGe2Cost P ℓ₀ op 1044 200`, `ℓ₀ ≤ depth`,
+including the `93` configuration reads) is at most
 `4082 * (maxLevelStepCost q_min p_max + 1) * nFloor ℓ₀ ^ 2`. -/
 theorem prePassGe2Cost_le
     (h : ValidRegime U V n R p_min q_min p_max q_max) {ℓ₀ : ℕ} (op : ℕ)
-    (h2 : 2 ≤ ℓ₀) (hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth) :
+    (hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth) :
     let P := canonicalSchedule h
     93 + prePassGe2Cost P ℓ₀ op 1044 200 ≤
       4082 * (maxLevelStepCost q_min p_max + 1) * P.nFloor ℓ₀ ^ 2 := by
   intro P
-  have h1 : 1 ≤ ℓ₀ := Nat.one_le_of_lt h2
-  set M := maxEdgeCost P
+  set M := maxLevelStepCost q_min p_max
   set K := M + 1
   let D := P.depth + 1
   set nf := P.nFloor ℓ₀
-  have hM : maxEdgeCost P = M := rfl
+  have hM : maxEdgeCost P ≤ M := maxEdgeCost_le_maxLevelStepCost h
+  have hd2 : 2 ≤ P.depth := P.two_le_depth
   have hℓd : ℓ₀ ≤ P.depth := hℓ₀
   have hD_nf : D ≤ nf :=
-    (Nat.le_self_pow (by decide : 2 ≠ 0) D).trans (depth_succ_sq_le_nFloor h hℓ₀)
+    (Nat.le_self_pow (by decide : 2 ≠ 0) D).trans (depth_succ_sq_le_nFloor h ℓ₀)
   have hK_KD : K ≤ K * D := Nat.le_mul_of_pos_right K (Nat.succ_pos _)
   have hD_KD : D ≤ K * D := Nat.le_mul_of_pos_left D (Nat.succ_pos _)
   have hKD_U : K * D ≤ K * nf ^ 2 :=
     Nat.mul_le_mul_left K (hD_nf.trans (Nat.le_self_pow (by decide : 2 ≠ 0) nf))
-  have hrt : P.depth * (M + 104) ≤ 104 * (K * D) :=
+  have hrt : P.depth * (maxEdgeCost P + 104) ≤ 104 * (K * D) :=
     (Nat.mul_le_mul (show P.depth ≤ D from Nat.le_succ _)
-      (show M + 104 ≤ 104 * K by omega)).trans_eq (by ring)
-  have hdl : (ℓ₀ - 1 - 1) * (M + 606) ≤ 606 * (K * D) :=
+      (show maxEdgeCost P + 104 ≤ 104 * K by omega)).trans_eq (by ring)
+  have hdl : (ℓ₀ - 1 - 1) * (maxEdgeCost P + 606) ≤ 606 * (K * D) :=
     (Nat.mul_le_mul (show ℓ₀ - 1 - 1 ≤ D by omega)
-      (show M + 606 ≤ 606 * K by omega)).trans_eq (by ring)
+      (show maxEdgeCost P + 606 ≤ 606 * K by omega)).trans_eq (by ring)
   have hdp : deletePrefixAtCost P ℓ₀ 1044 ≤ 2170 * (K * nf ^ 2) := by
     dsimp only [deletePrefixAtCost, deleteFromCost]
-    rw [hM, ite_eq_right (show ℓ₀ - 1 ≠ P.depth by omega)]
+    rw [ite_eq_right (show ℓ₀ - 1 ≠ P.depth by omega)]
     omega
-  have hic : idCompressorCostBound P ℓ₀ P.cap ≤ M := idComp_le_maxEdgeCost P h1 hℓ₀
+  have hic : idCompressorCostBound P ℓ₀ P.cap ≤ M :=
+    (idCompressorCostBound_le_maxIdCompCost h hℓ₀).trans (Nat.le_add_left _ _)
   have hsd : drainStepDownCost P 1 ℓ₀ ≤ 96 * (K * D) := by
     have hcard : (Finset.Ico 1 ℓ₀).card ≤ D := by
       rw [Nat.card_Ico]
@@ -688,50 +711,52 @@ theorem prePassGe2Cost_le
     (Nat.mul_le_mul (hdr_step.trans (Nat.mul_le_mul_left 691 (Nat.mul_le_mul_left K hD_nf)))
       (show P.waitCap ℓ₀ ≤ nf from canonicalSchedule_two_mul_delta_le_nFloor h hℓ₀)).trans_eq
       (by ring)
-  have hin : harvestInnerCost P ℓ₀ ≤ 274 * (K * nf ^ 2) := harvestInnerCost_le h h1 hℓ₀
-  have hlf : harvestLeavesCost P ℓ₀ 1 ≤ 270 * (K * nf ^ 2) := harvestLeavesCost_le h h1 hℓ₀
+  have hin : harvestInnerCost P ℓ₀ ≤ 274 * (K * nf ^ 2) := harvestInnerCost_le h hℓ₀
+  have hlf : harvestLeavesCost P ℓ₀ 1 ≤ 270 * (K * nf ^ 2) := harvestLeavesCost_le h hℓ₀
   have hraw : 93 + prePassGe2Cost P ℓ₀ op 1044 200 ≤ 4082 * (K * nf ^ 2) := by
     dsimp only [prePassGe2Cost]
-    rw [hM]
-    have hp1 : (if op = 2 then deletePrefixAtCost P ℓ₀ 1044 else P.depth * (M + 104)) ≤
-        2170 * (K * nf ^ 2) := by split_ifs <;> omega
+    have hp1 : (if op = 2 then deletePrefixAtCost P ℓ₀ 1044 else
+        P.depth * (maxEdgeCost P + 104)) ≤ 2170 * (K * nf ^ 2) := by split_ifs <;> omega
     have hp2 : (if op = 3 then 0 else 120 + idCompressorCostBound P ℓ₀ P.cap) ≤ 120 * K := by
       split_ifs <;> omega
     have hp3 : (if op = 1 then 200 + 16 else 0) ≤ 216 := by split_ifs <;> omega
     omega
-  have hK_le : K ≤ maxLevelStepCost q_min p_max + 1 :=
-    Nat.add_le_add_right (maxEdgeCost_le_maxLevelStepCost h) 1
-  exact (hraw.trans (Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ hK_le))).trans_eq (by ring)
+  exact hraw.trans_eq (by ring)
 
 private theorem rebuildBaseCost_le
     (h : ValidRegime U V n R p_min q_min p_max q_max) {ℓ₀ len : ℕ}
-    (h1 : 1 ≤ ℓ₀) (hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth)
+    (hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth)
     (hlen : len ≤ 2 * (canonicalSchedule h).nFloor ℓ₀) :
     let P := canonicalSchedule h
+    let D' := if ℓ₀ = 0 then P.depth + 1 else P.depth
     rebuildBaseCost P ℓ₀ len ≤
-      3114 * (maxLevelStepCost q_min p_max + 1) * P.depth * P.nFloor ℓ₀ := by
-  intro P
+      3114 * (maxLevelStepCost q_min p_max + 1) * D' * P.nFloor ℓ₀ := by
+  intro P D'
   let M := maxEdgeCost P
   set nf := P.nFloor ℓ₀
   have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
   have hnf_pos : 1 ≤ nf := P.nFloor_pos ℓ₀ hℓ₀
+  have hd_le : P.depth ≤ D' := by
+    dsimp only [D']
+    split_ifs <;> omega
   have hsc (j : ℕ) (h0j : ℓ₀ ≤ j) (hjd : j ≤ P.depth) : subtreeCount P ℓ₀ j ≤ nf :=
     (Nat.le_mul_of_pos_right _ (P.nFloor_pos j hjd)).trans (subtreeCount_mul_nFloor_le P h0j hjd)
-  have hS : (∑ j ∈ Finset.Icc ℓ₀ P.depth, subtreeCount P ℓ₀ j * P.nFloor j) ≤ P.depth * nf := by
-    have hc : (Finset.Icc ℓ₀ P.depth).card ≤ P.depth := by
+  have hS : (∑ j ∈ Finset.Icc ℓ₀ P.depth, subtreeCount P ℓ₀ j * P.nFloor j) ≤ D' * nf := by
+    have hc : (Finset.Icc ℓ₀ P.depth).card ≤ D' := by
       rw [Nat.card_Icc]
-      omega
+      dsimp only [D']
+      split_ifs <;> omega
     exact le_trans (Finset.sum_le_card_nsmul _ _ nf fun j hj =>
       subtreeCount_mul_nFloor_le P (Finset.mem_Icc.mp hj).1 (Finset.mem_Icc.mp hj).2)
       (Nat.mul_le_mul_right _ hc)
-  have hE : (∑ j ∈ Finset.Icc (max 2 ℓ₀) P.depth, pass1EdgeCost P j) ≤ P.depth * M := by
-    have hc : (Finset.Icc (max 2 ℓ₀) P.depth).card ≤ P.depth := by
+  have hE : (∑ j ∈ Finset.Icc (max 2 ℓ₀) P.depth, pass1EdgeCost P j) ≤ D' * M := by
+    have hc : (Finset.Icc (max 2 ℓ₀) P.depth).card ≤ D' := by
       rw [Nat.card_Icc]
       omega
     refine le_trans (Finset.sum_le_card_nsmul _ _ M fun j hj => ?_) (Nat.mul_le_mul_right _ hc)
     obtain ⟨hmj, hjd⟩ := Finset.mem_Icc.mp hj
     exact pass1EdgeCost_le_maxEdgeCost P (by omega) hjd
-  have hI : pass3InitSubCost P ℓ₀ ≤ 202 * (P.depth * nf) := by
+  have hI : pass3InitSubCost P ℓ₀ ≤ 202 * (D' * nf) := by
     have hc : (Finset.Ico (max 2 ℓ₀) P.depth).card ≤ P.depth - 1 := by
       rw [Nat.card_Ico]
       omega
@@ -744,20 +769,24 @@ private theorem rebuildBaseCost_le
       omega
     have hsd := hsc P.depth hℓ₀ le_rfl
     dsimp only [pass3InitSubCost]
-    calc 96 + 58 * subtreeCount P ℓ₀ P.depth + _
-        ≤ 202 * nf + (P.depth - 1) * (202 * nf) := Nat.add_le_add (by omega) hsum
-      _ = (P.depth - 1 + 1) * (202 * nf) := by ring
-      _ = 202 * (P.depth * nf) := by
-          rw [Nat.sub_add_cancel h1d]
-          ring
+    have hp : 96 + 58 * subtreeCount P ℓ₀ P.depth +
+        ∑ j ∈ Finset.Ico (max 2 ℓ₀) P.depth, (96 + 106 * subtreeCount P ℓ₀ j) ≤
+        202 * (P.depth * nf) :=
+      calc 96 + 58 * subtreeCount P ℓ₀ P.depth + _
+          ≤ 202 * nf + (P.depth - 1) * (202 * nf) := Nat.add_le_add (by omega) hsum
+        _ = (P.depth - 1 + 1) * (202 * nf) := by ring
+        _ = 202 * (P.depth * nf) := by
+            rw [Nat.sub_add_cancel h1d]
+            ring
+    exact hp.trans (Nat.mul_le_mul_left 202 (Nat.mul_le_mul_right nf hd_le))
   have hM_le : M ≤ maxLevelStepCost q_min p_max := maxEdgeCost_le_maxLevelStepCost h
   dsimp only [rebuildBaseCost, rebuildPass1Cost]
-  calc _ ≤ 2912 * (P.depth * nf) + 2 * nf * (P.depth * M) + 202 * (P.depth * nf) :=
+  calc _ ≤ 2912 * (D' * nf) + 2 * nf * (D' * M) + 202 * (D' * nf) :=
         Nat.add_le_add (Nat.add_le_add (Nat.mul_le_mul_left _ hS) (Nat.mul_le_mul hlen hE)) hI
-    _ = (3114 + 2 * M) * (P.depth * nf) := by ring
-    _ ≤ 3114 * (maxLevelStepCost q_min p_max + 1) * (P.depth * nf) :=
+    _ = (3114 + 2 * M) * (D' * nf) := by ring
+    _ ≤ 3114 * (maxLevelStepCost q_min p_max + 1) * (D' * nf) :=
         Nat.mul_le_mul_right _ (by omega)
-    _ = 3114 * (maxLevelStepCost q_min p_max + 1) * P.depth * nf := by ring
+    _ = 3114 * (maxLevelStepCost q_min p_max + 1) * D' * nf := by ring
 
 private theorem pass3AncWalkCost_le
     (h : ValidRegime U V n R p_min q_min p_max q_max) {ℓ₀ : ℕ}
@@ -795,8 +824,12 @@ theorem rebuildLvl1InitCost_le
   have h1d : 1 ≤ P.depth := Nat.one_le_of_lt hd2
   have hnf_pos : 1 ≤ nf := P.nFloor_pos 1 h1d
   have hlen' : len ≤ 2 * nf := hlen
-  have hB : rebuildBaseCost P 1 len ≤ 3114 * (K * P.depth * nf) :=
-    (rebuildBaseCost_le h le_rfl h1d hlen).trans_eq (by ring)
+  have hB : rebuildBaseCost P 1 len ≤ 3114 * (K * P.depth * nf) := by
+    have hb : rebuildBaseCost P 1 len ≤
+        3114 * K * (if 1 = 0 then P.depth + 1 else P.depth) * nf :=
+      rebuildBaseCost_le h h1d hlen
+    rw [ite_eq_right Nat.one_ne_zero] at hb
+    exact hb.trans_eq (by ring)
   have h2nf : 2 * nf ≤ K * P.depth * nf :=
     Nat.mul_le_mul_right nf (hd2.trans (Nat.le_mul_of_pos_left P.depth (Nat.succ_pos _)))
   have hU_eq : 8335 * K * P.depth * nf = 8335 * (K * P.depth * nf) := by ring
@@ -808,12 +841,12 @@ theorem rebuildLvl1InitCost_le
   rw [hp]
   exact ⟨by omega, by omega⟩
 
-/-- Level-`1` non-initialization (`op ≠ 0`) deterministic rebuild cost bounds: `rebuildLvl1Cost` is
-at most `10415 * (maxLevelStepCost q_min p_max + 1) * nFloor 1 ^ 2`, and both amortized rebuild
-costs are at most `15523 * (maxLevelStepCost q_min p_max + 1) * nFloor 1 ^ 2`, whenever
+/-- Level-`1` deterministic rebuild cost bounds for any `op : ℕ`: `rebuildLvl1Cost` is at most
+`10415 * (maxLevelStepCost q_min p_max + 1) * nFloor 1 ^ 2`, and both amortized rebuild costs are
+at most `15523 * (maxLevelStepCost q_min p_max + 1) * nFloor 1 ^ 2`, whenever
 `len ≤ 2 * nFloor 1`. -/
 theorem rebuildLvl1OpCost_le
-    (h : ValidRegime U V n R p_min q_min p_max q_max) {len op : ℕ} (hop : op ≠ 0)
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (op : ℕ) {len : ℕ}
     (hlen : len ≤ 2 * (canonicalSchedule h).nFloor 1) :
     let P := canonicalSchedule h
     let K := maxLevelStepCost q_min p_max + 1
@@ -826,13 +859,15 @@ theorem rebuildLvl1OpCost_le
   have hnf_pos : 1 ≤ nf := P.nFloor_pos 1 h1d
   have hlen' : len ≤ 2 * nf := hlen
   have hd_nf : P.depth ≤ nf := (Nat.le_succ _).trans
-    ((Nat.le_self_pow (by decide : 2 ≠ 0) _).trans (depth_succ_sq_le_nFloor h h1d))
+    ((Nat.le_self_pow (by decide : 2 ≠ 0) _).trans (depth_succ_sq_le_nFloor h 1))
   let B := rebuildBaseCost P 1 len
   let Q := 2 ^ (P.idBits 1 / 4)
   let c1 := len - P.branchFactor 1 * P.nLow 2
-  have hB : B ≤ 3114 * (K * nf ^ 2) :=
-    (rebuildBaseCost_le h le_rfl h1d hlen).trans
-      ((Nat.mul_le_mul_right nf (Nat.mul_le_mul_left _ hd_nf)).trans_eq (by ring))
+  have hB : B ≤ 3114 * (K * nf ^ 2) := by
+    have hb : B ≤ 3114 * K * (if 1 = 0 then P.depth + 1 else P.depth) * nf :=
+      rebuildBaseCost_le h h1d hlen
+    rw [ite_eq_right Nat.one_ne_zero] at hb
+    exact hb.trans ((Nat.mul_le_mul_right nf (Nat.mul_le_mul_left _ hd_nf)).trans_eq (by ring))
   have hnf_U : nf ≤ K * nf ^ 2 :=
     (Nat.le_self_pow (by decide : 2 ≠ 0) nf).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
   have hKs : P.rootSlabSize ≤ nf := rootSlabSize_le_nFloor_one h
@@ -845,17 +880,27 @@ theorem rebuildLvl1OpCost_le
     ⟨by omega, by omega, by omega⟩
   rw [Nat.mul_assoc 10415, Nat.mul_assoc 15523]
   rcases op with _ | _ | _ | _
-  · exact (hop rfl).elim
+  · have hk : P.rootSlabSize * c1 ≤ 2 * (K * nf ^ 2) :=
+      ((Nat.mul_le_mul hKs (hc1.trans hlen')).trans_eq
+        (show nf * (2 * nf) = 2 * nf ^ 2 by ring)).trans
+        (Nat.mul_le_mul_left 2 (Nat.le_mul_of_pos_left (nf ^ 2) (Nat.succ_pos _)))
+    have h46 : (46 * P.rootSlabSize + 2412) * c1 =
+        46 * (P.rootSlabSize * c1) + 2412 * c1 := by ring
+    change B + 158 + 76 * len + (46 * P.rootSlabSize + 2412) * c1 ≤ 10415 * (K * nf ^ 2) ∧
+      B + 158 + 76 * len + 2566 * c1 ≤ 15523 * (K * nf ^ 2) ∧
+      B + 158 + 76 * len + 2566 * c1 + 2500 * c1 ≤ 15523 * (K * nf ^ 2)
+    rw [h46]
+    exact ⟨by omega, by omega, by omega⟩
   · exact hstep (B + 287 + 46 * P.rootSlabSize) 441 le_rfl le_rfl
   · exact hstep (B + 243 + 36 * P.rootSlabSize) 435 (by omega) (by decide)
   · exact hstep (B + 235) 235 (by omega) (by decide)
 
-/-- Amortized rebuild cost `rebuildGe2ForestAmortCost P ℓ₀ len extLen` (`1 ≤ ℓ₀ ≤ depth`,
+/-- Amortized rebuild cost `rebuildGe2ForestAmortCost P ℓ₀ len extLen` (`ℓ₀ ≤ depth`,
 `len ≤ 2 * nFloor ℓ₀`, `extLen ≤ 2 * nFloor ℓ₀`) is at most
 `16531 * (maxLevelStepCost q_min p_max + 1) * nFloor ℓ₀ ^ 2`. -/
 theorem rebuildGe2AmortCost_le
     (h : ValidRegime U V n R p_min q_min p_max q_max) {ℓ₀ len extLen : ℕ}
-    (h1 : 1 ≤ ℓ₀) (hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth)
+    (hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth)
     (hlen : len ≤ 2 * (canonicalSchedule h).nFloor ℓ₀)
     (hext : extLen ≤ 2 * (canonicalSchedule h).nFloor ℓ₀) :
     let P := canonicalSchedule h
@@ -866,11 +911,14 @@ theorem rebuildGe2AmortCost_le
   set nf := P.nFloor ℓ₀
   have hnf_pos : 1 ≤ nf := P.nFloor_pos ℓ₀ hℓ₀
   have hlen' : len ≤ 2 * nf := hlen
-  have hd_nf : P.depth ≤ nf := (Nat.le_succ _).trans
-    ((Nat.le_self_pow (by decide : 2 ≠ 0) _).trans (depth_succ_sq_le_nFloor h hℓ₀))
+  have hd1_nf : P.depth + 1 ≤ nf :=
+    (Nat.le_self_pow (by decide : 2 ≠ 0) _).trans (depth_succ_sq_le_nFloor h ℓ₀)
+  have hd_nf : P.depth ≤ nf := (Nat.le_succ _).trans hd1_nf
   have hB : rebuildBaseCost P ℓ₀ len ≤ 3114 * (K * nf ^ 2) :=
-    (rebuildBaseCost_le h h1 hℓ₀ hlen).trans
-      ((Nat.mul_le_mul_right nf (Nat.mul_le_mul_left _ hd_nf)).trans_eq (by ring))
+    (rebuildBaseCost_le h hℓ₀ hlen).trans
+      ((Nat.mul_le_mul_right nf (Nat.mul_le_mul_left _
+        (show (if ℓ₀ = 0 then P.depth + 1 else P.depth) ≤ nf by
+          split_ifs <;> omega))).trans_eq (by ring))
   have hnf_U : nf ≤ K * nf ^ 2 :=
     (Nat.le_self_pow (by decide : 2 ≠ 0) nf).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
   have hq : 2 ^ (P.idBits ℓ₀ / 4) ≤ 4 * nf := two_pow_shiftBits_le_four_mul_nFloor h hℓ₀
@@ -1555,11 +1603,10 @@ private example :
         exact Nat.le_mul_of_pos_right _ (by omega)⟩
   let P := canonicalSchedule hreg
   have h0d : 0 < P.depth := Nat.lt_of_lt_of_le Nat.zero_lt_two P.two_le_depth
-  have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
   have hr0 : routerRoundCostBound P 0 P.cap ≤ maxLevelStepCost 1 2 :=
     ((Nat.le_add_right _ _).trans (edgeCost_le_maxEdgeCost P h0d)).trans
       (maxEdgeCost_le_maxLevelStepCost hreg)
-  refine ⟨hreg, PMF.tsum_coe _, PMF.tsum_coe _, hr0, depth_succ_sq_le_nFloor hreg h1d,
+  refine ⟨hreg, PMF.tsum_coe _, PMF.tsum_coe _, hr0, depth_succ_sq_le_nFloor hreg 1,
     rootSlabSize_le_nFloor_one hreg, prePassLvl1Cost_le hreg 1 (Nat.zero_le _),
     ?_, rfl, rfl, rfl, rfl, ?_,
     sampleFp_disjoint_topSeedSpan ⟨0, P.numNodes_pos 1⟩⟩
@@ -1586,8 +1633,8 @@ private example :
   have h3d : 3 ≤ (canonicalSchedule h).depth := by omega
   exact ⟨L, h, Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self _),
     sampleSubtreeCost_le h (by decide),
-    prePassGe2Cost_le h 2 (by decide) h3d,
-    rebuildGe2AmortCost_le h (by decide) h3d (Nat.zero_le _) (Nat.zero_le _),
+    prePassGe2Cost_le h 2 h3d,
+    rebuildGe2AmortCost_le h h3d (Nat.zero_le _) (Nat.zero_le _),
     subtreeBitFrame_to_coreModifies (by decide) (fun _ _ _ _ => rfl)⟩
 
 private example :

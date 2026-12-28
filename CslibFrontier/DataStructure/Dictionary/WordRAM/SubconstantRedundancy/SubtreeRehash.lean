@@ -577,7 +577,7 @@ private theorem rehash_cost_le {ℓ₀ cSamp aPre aReb : ℕ}
   let unit := K * nf ^ 2
   have hu1 : 1 ≤ unit := Nat.mul_pos (Nat.succ_pos _) (Nat.one_le_pow 2 _ (P.nFloor_pos ℓ₀ hℓ₀))
   have hd_nf : P.depth ≤ nf := (Nat.le_succ _).trans
-    ((Nat.le_self_pow (by decide : 2 ≠ 0) _).trans (depth_succ_sq_le_nFloor h hℓ₀))
+    ((Nat.le_self_pow (by decide : 2 ≠ 0) _).trans (depth_succ_sq_le_nFloor h ℓ₀))
   have hs : (∑ j ∈ Finset.Icc ℓ₀ P.depth, subtreeCount P ℓ₀ j * subtreeNodeCost P j) ≤ 3 * unit :=
     (sampleSubtreeCost_le h h1).trans
       ((Nat.mul_le_mul_right nf (Nat.mul_le_mul_left (3 * K) hd_nf)).trans_eq (by
@@ -914,7 +914,7 @@ private theorem lvl1_run (E : RehashBundle)
           exact ctx.pool_cap h1)
         hss.ready hss.bit_frame hss.seed_off hss.seed_good hxi hxm hmo hbf'
         (fun h0 => (hne0 h0).elim) (fun _ => ⟨hpo.fresh_lt, hoi, hok⟩)
-  obtain ⟨hcr_w, hcr_p, hcr_f⟩ := rebuildLvl1OpCost_le h hne0
+  obtain ⟨hcr_w, hcr_p, hcr_f⟩ := rebuildLvl1OpCost_le h a.opMode
     (ctx.len_bounds.2.trans (P.nHigh_le_two_mul_nFloor (Nat.one_le_of_lt P.two_le_depth)))
   exact ⟨μ, T, hdist, hlaw,
     fun z hz => match hsup z hz with | ⟨hf, hd, _, _, ht⟩ => ⟨hf, hd, ht.post⟩,
@@ -1132,7 +1132,7 @@ private theorem full_lvl1_run (E : RehashBundle) {h1d : 1 ≤ (canonicalSchedule
       dsimp only at hfa
       rw [ite_eq_left rfl] at hfa
       exact (Nat.le_add_right _ _).trans hfa
-  obtain ⟨-, -, hcr_f⟩ := rebuildLvl1OpCost_le h (rebuild_mode_dom hrm).1
+  obtain ⟨-, -, hcr_f⟩ := rebuildLvl1OpCost_le h a.opMode
     (hb1.2.trans (P.nHigh_le_two_mul_nFloor h1d))
   exact ⟨μ, T, hdist, hlaw hb1.1,
     fun z hz => match hsup z hz with | ⟨hf, hd, _, _, hsp, _⟩ => ⟨hf, ⟨hsp, hd⟩⟩,
@@ -1338,8 +1338,8 @@ private theorem full_ge2_run (E : RehashBundle) (h2₀ : 2 ≤ ℓ₀)
       (93 + prePassGe2Cost P ℓ₀ a.opMode 1044 200)
       (rebuildGe2ForestAmortCost P ℓ₀ (st.seeds.activeAt (P.paddedDom d') ℓ₀ hℓ₀ u₀).card
         out.extLen) K hK ham_pre
-      (add_cost_le (prePassGe2Cost_le h a.opMode h2₀ hℓ₀)
-        (rebuildGe2AmortCost_le h h1₀ hℓ₀ hlen2 hext2) (by decide))
+      (add_cost_le (prePassGe2Cost_le h a.opMode hℓ₀)
+        (rebuildGe2AmortCost_le h hℓ₀ hlen2 hext2) (by decide))
       (fun _ _ _ ⟨_, he, ha⟩ => ⟨he, ha⟩)⟩
 
 end Full
