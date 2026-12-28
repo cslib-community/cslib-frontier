@@ -73,8 +73,12 @@ computable library infrastructure (no cited definition; no security or `Emulates
 
 * `Cslib.Crypto.Protocols.UC.length_syncNetBack_inject_le`,
   `Cslib.Crypto.Protocols.UC.length_encSyncSigChain_toChain_le`,
-  `Cslib.Crypto.Protocols.UC.syncNetStepsLeft_le`: signed-chain injection, signature-stripping,
-  and step-counter bounds.
+  `Cslib.Crypto.Protocols.UC.syncNetStepsLeft_le`,
+  `Cslib.Crypto.Protocols.UC.validSend_nodup_and_prefix`,
+  `Cslib.Crypto.Protocols.UC.sum_validSend_pos_le`,
+  `Cslib.Crypto.Protocols.UC.length_honestOutboxPkts_le`,
+  `Cslib.Crypto.Protocols.UC.length_advance_net_le`: signed-chain injection, signature-stripping,
+  step-counter, prefix-chain injection, honest-outbox, and round-advance network-length bounds.
 * `Cslib.Crypto.Protocols.UC.length_assembleSignedBatch_le`: prefix-injective batch length bound.
 * `Cslib.Crypto.Protocols.UC.length_syncSigProtocolStep_le`,
   `Cslib.Crypto.Protocols.UC.length_syncSigSim_handle_le`: additive per-step padded-state growth
@@ -249,6 +253,63 @@ theorem length_encSyncSigChain_toChain_le {n : ℕ} (sc : SyncSignedChain n) :
 
 /-! ### Batch-signing length bound -/
 
+/-- Every chain in `validSendChains` has duplicate-free signers and, for `curR ≠ 0`, a verified
+prefix chain in `prevPkts` returned by `pickPrefixChain?`. -/
+theorem validSend_nodup_and_prefix {n : ℕ} (S : WordSignatureScheme) (sender i : Fin n)
+    (curR : ℕ) (pks : Fin n → Option (List Bool)) (prevPkts : Finset (SyncSignedChain n))
+    {chains : Finset (SyncSigChain n (List Bool))} {ch : SyncSigChain n (List Bool)}
+    (hch : ch ∈ validSendChains S sender i curR pks prevPkts chains) :
+    ch.signers.Nodup ∧ (curR ≠ 0 → ∃ sc₀ ∈ prevPkts,
+      pickPrefixChain? (verifiedInbox S sender pks curR prevPkts) ch = some sc₀ ∧
+        sc₀.toChain = { msg := ch.msg, signers := ch.signers.dropLast } ∧
+        ch.signers.dropLast ++ [i] = ch.signers) := by
+  have hc := (Finset.mem_filter.mp hch).2
+  by_cases hr : curR = 0
+  · simp only [canSendFrom, hr, ↓reduceIte, decide_eq_true_eq] at hc
+    exact ⟨by simp [hc.2], fun h => absurd hr h⟩
+  · simp only [canSendFrom, hr, ↓reduceIte, decide_eq_true_eq] at hc
+    obtain ⟨sc₀, hm, hp, ht⟩ := pickPrefixChain?_spec hc.2.2
+    have hne : ch.signers ≠ [] := fun h => by simp [h] at hc
+    have hg : ch.signers.getLast hne = i :=
+      Option.some.inj ((List.getLast?_eq_some_getLast hne).symm.trans hc.1)
+    have happ : ch.signers.dropLast ++ [i] = ch.signers := hg ▸ List.dropLast_append_getLast hne
+    simp only [verifiedInbox, hr, ↓reduceIte, Finset.mem_filter] at hm
+    have hnd₀ : ch.signers.dropLast.Nodup := by
+      have := (SyncSignedChain.verify_iff.mp hm.2).2.1
+      rwa [ht] at this
+    refine ⟨happ ▸ List.nodup_append.mpr ⟨hnd₀, List.nodup_singleton i, fun a ha b hb hab =>
+      hc.2.1 (by rwa [hab, List.mem_singleton.mp hb] at ha)⟩, fun _ => ⟨sc₀, hm.1, hp, ht, happ⟩⟩
+
+/-- For `curR ≠ 0`, `pickPrefixChain?` injects `validSendChains` into `prevPkts`, bounding any
+nonnegative sum over selected prefix chains by the full sum over `prevPkts`. -/
+theorem sum_validSend_pos_le {n : ℕ} (S : WordSignatureScheme) (sender i : Fin n)
+    {curR : ℕ} (hr : curR ≠ 0) (pks : Fin n → Option (List Bool))
+    (prevPkts : Finset (SyncSignedChain n)) (chains : Finset (SyncSigChain n (List Bool)))
+    (g : SyncSignedChain n → ℕ) :
+    ∑ ch ∈ validSendChains S sender i curR pks prevPkts chains,
+        (pickPrefixChain? (verifiedInbox S sender pks curR prevPkts) ch).elim 0 g ≤
+      ∑ sc ∈ prevPkts, g sc := by
+  set vp := verifiedInbox S sender pks curR prevPkts
+  set vc := validSendChains S sender i curR pks prevPkts chains
+  have hinj : Set.InjOn (pickPrefixChain? vp) vc := by
+    rintro ⟨m₁, l₁⟩ h₁ ⟨m₂, l₂⟩ h₂ heq
+    obtain ⟨s₁, -, hp₁, ht₁, hl₁⟩ :=
+      (validSend_nodup_and_prefix S sender i curR pks prevPkts h₁).2 hr
+    obtain ⟨s₂, -, hp₂, ht₂, hl₂⟩ :=
+      (validSend_nodup_and_prefix S sender i curR pks prevPkts h₂).2 hr
+    have htc := ht₁.symm.trans ((Option.some.inj (hp₁.symm.trans (heq.trans hp₂))) ▸ ht₂)
+    exact congrArg₂ SyncSigChain.mk (congrArg SyncSigChain.msg htc)
+      (hl₁.symm.trans ((congrArg (· ++ [i]) (congrArg SyncSigChain.signers htc)).trans hl₂))
+  have hsub : vc.image (pickPrefixChain? vp) ⊆ prevPkts.image some := fun o ho => by
+    obtain ⟨ch, hch, rfl⟩ := Finset.mem_image.mp ho
+    obtain ⟨sc₀, hm, hp, -⟩ := (validSend_nodup_and_prefix S sender i curR pks prevPkts hch).2 hr
+    exact Finset.mem_image.mpr ⟨sc₀, hm, hp.symm⟩
+  calc ∑ ch ∈ vc, (pickPrefixChain? vp ch).elim 0 g
+      = ∑ o ∈ vc.image (pickPrefixChain? vp), o.elim 0 g :=
+        (Finset.sum_image (f := fun o => o.elim 0 g) hinj).symm
+    _ ≤ ∑ o ∈ prevPkts.image some, o.elim 0 g := Finset.sum_le_sum_of_subset hsub
+    _ = ∑ sc ∈ prevPkts, g sc := Finset.sum_image fun _ _ _ _ h => Option.some.inj h
+
 private theorem sum_pickPrefix_le {n : ℕ} (S : WordSignatureScheme) (sender i : Fin n)
     (curR : ℕ) (pks : Fin n → Option (List Bool)) (prevPkts : Finset (SyncSignedChain n))
     (chains : Finset (SyncSigChain n (List Bool))) :
@@ -260,45 +321,17 @@ private theorem sum_pickPrefix_le {n : ℕ} (S : WordSignatureScheme) (sender i 
   intro verPrev vc
   by_cases hr : curR = 0
   · simp [hr, encList_nil]
-  · let w : Option (SyncSignedChain n) → ℕ :=
-      fun o => o.elim 0 fun sc => 2 * (encSyncSignedChain n sc).length + 1
-    have hspec : ∀ ch ∈ vc, ∃ sc₀ ∈ verPrev, pickPrefixChain? verPrev ch = some sc₀ ∧
-        sc₀.toChain = { msg := ch.msg, signers := ch.signers.dropLast } ∧
-        ch.signers.dropLast ++ [i] = ch.signers := fun ch hch => by
-      have hc := (Finset.mem_filter.mp hch).2
-      simp only [canSendFrom, hr, ↓reduceIte, decide_eq_true_eq] at hc
-      obtain ⟨sc₀, hm, hp, ht⟩ := pickPrefixChain?_spec hc.2.2
-      have hne : ch.signers ≠ [] := fun h => by simp [h] at hc
-      have hg : ch.signers.getLast hne = i :=
-        Option.some.inj ((List.getLast?_eq_some_getLast hne).symm.trans hc.1)
-      exact ⟨sc₀, hm, hp, ht, hg ▸ List.dropLast_append_getLast hne⟩
-    have hinj : Set.InjOn (pickPrefixChain? verPrev) vc := by
-      rintro ⟨m₁, l₁⟩ hc₁ ⟨m₂, l₂⟩ hc₂ heq
-      obtain ⟨s₁, -, hp₁, ht₁, hl₁⟩ := hspec _ hc₁
-      obtain ⟨s₂, -, hp₂, ht₂, hl₂⟩ := hspec _ hc₂
-      have hs : s₁ = s₂ := Option.some.inj (hp₁.symm.trans (heq.trans hp₂))
-      have htc := ht₁.symm.trans (hs ▸ ht₂)
-      have hdl : l₁.dropLast = l₂.dropLast := congrArg SyncSigChain.signers htc
-      exact congrArg₂ SyncSigChain.mk (congrArg SyncSigChain.msg htc)
-        (hl₁.symm.trans ((congrArg (· ++ [i]) hdl).trans hl₂))
-    have hsub : vc.image (pickPrefixChain? verPrev) ⊆ verPrev.image some := fun o ho => by
-      obtain ⟨ch, hch, rfl⟩ := Finset.mem_image.mp ho
-      obtain ⟨sc₀, hm, hp, -⟩ := hspec ch hch
-      exact Finset.mem_image.mpr ⟨sc₀, hm, hp.symm⟩
-    have hterm : ∑ ch ∈ vc, 2 * (encList (encSyncSignedEntry n)
-        (if curR = 0 then [] else pickPrefixEntries verPrev ch)).length ≤
-        ∑ ch ∈ vc, w (pickPrefixChain? verPrev ch) := Finset.sum_le_sum fun ch hch => by
-      obtain ⟨sc₀, -, hp, -⟩ := hspec ch hch
-      simp only [hr, ↓reduceIte, pickPrefixEntries, hp, Option.elim_some, w,
-        length_encSyncSignedChain]
+  · rw [encSignedChainSet, length_encSortedFinset]
+    refine (Finset.sum_le_sum fun ch _ => ?_).trans
+      (sum_validSend_pos_le S sender i hr pks prevPkts chains
+        fun sc => 2 * (encSyncSignedChain n sc).length + 1)
+    dsimp only [pickPrefixEntries]
+    rw [ite_eq_right hr]
+    cases pickPrefixChain? verPrev ch with
+    | none => simp [encList_nil]
+    | some sc₀ =>
+      simp only [Option.elim_some, length_encSyncSignedChain]
       omega
-    refine hterm.trans ?_
-    rw [← Finset.sum_image hinj]
-    refine (Finset.sum_le_sum_of_subset hsub).trans ?_
-    rw [Finset.sum_image (fun _ _ _ _ h => Option.some.inj h)]
-    have hvp := length_encSortedFinset_subset (encSyncSignedChain n)
-      (s := verPrev) (t := prevPkts) (by simp [verPrev, verifiedInbox, hr])
-    simpa only [w, Option.elim_some, encSignedChainSet, length_encSortedFinset] using hvp
 
 /-- Encoded length of `assembleSignedBatch` on `validSendList` when every signature has length at
 most `B`. Because `pickPrefixChain?` is injective on `validSendChains`, copied prefix entries pay
@@ -668,7 +701,9 @@ theorem length_syncNet_setOutbox_le {m : ℕ}
     length_encFinFn_of_forall (m + 1) encBool _ (k := 1) (fun _ => rfl)]
   omega
 
-private theorem length_honestOutboxPkts_le {n : ℕ} (C : Finset (Fin n))
+/-- Encoded length of `honestOutboxPkts C outbox` is at most the sum of all parties' outbox
+lengths. -/
+theorem length_honestOutboxPkts_le {n : ℕ} (C : Finset (Fin n))
     (outbox : Fin n → Finset (SyncSignedChain n)) :
     (encSignedChainSet n (honestOutboxPkts C outbox)).length ≤
       ∑ p : Fin n, (encSignedChainSet n (outbox p)).length :=
@@ -868,6 +903,43 @@ theorem length_syncSigProtocolStep_le {m rounds cS dS : ℕ} {S : WordSignatureS
       (Nat.le_succ _).trans (Nat.le_succ _)
     exact length_simPadded_of_net_le ⟨keys, net⟩ hst hlen (by omega)
 
+/-- Encoded network-state growth under `SyncSigSimState.advance` with honest keys filled in. -/
+theorem length_advance_net_le {m : ℕ} (C : Finset (Fin (m + 1)))
+    (st : SyncSigSimState (m + 1))
+    (fullOut : Fin (m + 1) → Finset (SyncSignedChain (m + 1))) {H : ℕ}
+    (hho : (encSignedChainSet (m + 1) (honestOutboxPkts C fullOut)).length ≤ H) :
+    (encSyncNetState m (st.advance C
+        (fun j => if j ∉ C then some (st.keys j).pk else st.net.pks j) fullOut).net).length ≤
+      (encSyncNetState m st.net).length + 4 * (encSyncSigKeys (m + 1) st.keys).length +
+        2 * H + 10 * (m + 1) + 10 := by
+  let pksNow := fun j => if j ∉ C then some (st.keys j).pk else st.net.pks j
+  change (encSyncNetState m (st.advance C pksNow fullOut).net).length ≤ _
+  have hpks : (encSyncSigPks (m + 1) pksNow).length ≤
+      (encSyncSigPks (m + 1) st.net.pks).length +
+        2 * (encSyncSigKeys (m + 1) st.keys).length + 2 * (m + 1) := by
+    rw [encSyncSigPks, length_encFinFn, length_encFinFn]
+    have hsum : ∑ j : Fin (m + 1), (encSilentOption encBits (pksNow j)).length ≤
+        ∑ j : Fin (m + 1), ((encSilentOption encBits (st.net.pks j)).length +
+          (encSyncSigKeyPair (st.keys j)).length + 1) :=
+      Finset.sum_le_sum fun j _ => by
+        by_cases hj : j ∈ C
+        · simp only [pksNow, hj, not_true_eq_false, ↓reduceIte]
+          omega
+        · simp only [pksNow, hj, not_false_eq_true, ↓reduceIte, length_encKeyPair]
+          enc_len
+    have hk := sum_length_le_encFinFn encSyncSigKeyPair st.keys
+    simp only [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.card_univ,
+      Fintype.card_fin, smul_eq_mul, encSyncSigKeys] at hsum ⊢
+    omega
+  have hr := length_encNat_add_le st.net.currentRound 1
+  have h0 := length_encSyncNetState st.net
+  have h1 := length_encSyncNetState (st.advance C pksNow fullOut).net
+  rw [length_encFinFn_of_forall (m + 1) encBool _ (k := 1) (fun _ => rfl)] at h0 h1
+  dsimp only [SyncSigSimState.advance] at h1 ⊢
+  rw [length_encFinFn_of_forall (m + 1) (encSignedChainSet (m + 1)) (fun _ => ∅)
+    (fun _ => length_encSortedFinset_empty _)] at h1
+  omega
+
 private theorem length_simPadded_advance_le {m rounds cS dS δ B : ℕ} (C : Finset (Fin (m + 1)))
     (st : SyncSigSimState (m + 1)) (hlt : st.net.currentRound < rounds)
     (fullOut : Fin (m + 1) → Finset (SyncSignedChain (m + 1)))
@@ -886,23 +958,6 @@ private theorem length_simPadded_advance_le {m rounds cS dS δ B : ℕ} (C : Fin
   refine (length_encSyncSigPadded_of_drop _ _ _ (syncNetStepsLeft_advance_lt hlt rfl hcn)
     (δ := 4 * (m + 1) * δ + 16 * (m + 2)) ?_).trans
     (Nat.add_le_add_left (Nat.mul_le_mul_left _ hB) _)
-  have hpks : (encSyncSigPks (m + 1) pksNow).length ≤
-      (encSyncSigPks (m + 1) st.net.pks).length +
-        2 * (encSyncSigKeys (m + 1) st.keys).length + 2 * (m + 1) := by
-    rw [encSyncSigPks, length_encFinFn, length_encFinFn]
-    have hsum : ∑ j : Fin (m + 1), (encSilentOption encBits (pksNow j)).length ≤
-        ∑ j : Fin (m + 1), ((encSilentOption encBits (st.net.pks j)).length +
-          (encSyncSigKeyPair (st.keys j)).length + 1) :=
-      Finset.sum_le_sum fun j _ => by
-        by_cases hj : j ∈ C
-        · simp only [pksNow, hj, not_true_eq_false, ↓reduceIte]
-          omega
-        · simp only [pksNow, hj, not_false_eq_true, ↓reduceIte, length_encKeyPair]
-          enc_len
-    have hk := sum_length_le_encFinFn encSyncSigKeyPair st.keys
-    simp only [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.card_univ,
-      Fintype.card_fin, smul_eq_mul, encSyncSigKeys] at hsum ⊢
-    omega
   have hho : (encSignedChainSet (m + 1) (honestOutboxPkts C fullOut)).length ≤
       (encFinFn (m + 1) (encSignedChainSet (m + 1)) st.net.outbox).length +
         (m + 1) * ((encSyncNetState m st.net).length +
@@ -913,15 +968,13 @@ private theorem length_simPadded_advance_le {m rounds cS dS δ B : ℕ} (C : Fin
     simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
       smul_eq_mul, Nat.mul_add]
     omega
-  have hr := length_encNat_add_le st.net.currentRound 1
-  have h0 := length_encSyncNetState st.net
-  have h1 := length_encSyncNetState (st.advance C pksNow fullOut).net
-  dsimp only [SyncSigSimState.advance] at h1
-  rw [length_encFinFn_of_forall (m + 1) encBool _ (k := 1) (fun _ => rfl),
-    length_encFinFn_of_forall (m + 1) (encSignedChainSet (m + 1)) (fun _ => ∅)
-      (fun _ => length_encSortedFinset_empty _)] at h1
-  rw [length_encFinFn_of_forall (m + 1) encBool _ (k := 1) (fun _ => rfl)] at h0
-  dsimp only [syncSigPadBase, syncSigStepFactor, SyncSigSimState.advance]
+  have hnet := length_advance_net_le C st fullOut hho
+  have hob_le : 2 * (encFinFn (m + 1) (encSignedChainSet (m + 1)) st.net.outbox).length ≤
+      (encSyncNetState m st.net).length := by
+    have h0 := length_encSyncNetState st.net
+    omega
+  dsimp only [syncSigPadBase, syncSigStepFactor, SyncSigSimState.advance] at hnet ⊢
+  dsimp only [pksNow] at ⊢
   rw [length_encSimRaw, length_encSimRaw]
   nlinarith
 
