@@ -15,13 +15,13 @@ public import CslibFrontier.Crypto.Primitives.PRG.Circuit
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Probability.BitString
 public import Cslib.Computability.Circuit.Composition
-public import Mathlib.Data.Nat.Find
 import CslibFrontier.Computability.Circuit.Boolean.Substitution
 import CslibFrontier.Computability.Circuit.Boolean.TMToCircuit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Probabilistic.CoinTape
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Negligible.InversePolynomial
+import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -49,7 +49,6 @@ substitution costing at most two gates, and fixed-width ensembles embed into and
   distinguisher between two word distributions.
 * `Cslib.Crypto.CircuitIndistinguishableAt`: concrete `(sizeBound, err)` circuit
   indistinguishability at max word length `w`.
-* `Cslib.Crypto.natRoot`: integer `d`-th root `Nat.findGreatest (· ^ d ≤ κ) κ`.
 * `Cslib.Crypto.SubExpCircuitIndistinguishableWithExp`: sub-exponential circuit
   indistinguishability at reciprocal exponent `d > 0` (`m ^ d ≤ κ`, size `2 ^ m`, error `2 ^ -m`).
 * `Cslib.Crypto.SubExpCircuitIndistinguishable`: existential-exponent sub-exponential circuit
@@ -75,8 +74,6 @@ substitution costing at most two gates, and fixed-width ensembles embed into and
 * `Cslib.Crypto.CircuitIndistinguishableAt.advantage_le_of_computableInTime`,
   `Cslib.Crypto.CircuitIndistinguishableAt.advantage_le_of_computableInPolyTime`: concrete bridges
   from circuit indistinguishability to time-bounded and polynomial-time deterministic advised tests.
-* `Cslib.Crypto.eventually_mul_add_pow_le`: affine exponent-shift lemma for absorbing multiplicative
-  and additive integer-root overhead by incrementing the reciprocal exponent.
 * `Cslib.Crypto.SubExpCircuitIndistinguishableWithExp.nonuniformlyIndistinguishable`,
   `Cslib.Crypto.SubExpCircuitIndistinguishable.nonuniformlyIndistinguishable`,
   `Cslib.Crypto.SubExpCircuitIndistinguishable.computationallyIndistinguishable`: sub-exponential
@@ -157,14 +154,6 @@ private theorem delimit_append_eq_flatMap (u x : List Bool) :
     delimit (u ++ x) = (u.flatMap fun b => [true, b]) ++ delimit x := by
   simp only [delimit, List.flatMap_append, List.append_assoc]
 
-private theorem length_flatMap_tag (u : List Bool) :
-    (u.flatMap fun b => [true, b]).length = 2 * u.length := by
-  induction u with
-  | nil => rfl
-  | cons b u ih =>
-    simp only [List.flatMap_cons, List.length_append, List.length_cons, List.length_nil, ih]
-    omega
-
 private def prefixFixedSub (u : List Bool) (wX wTotal : ℕ)
     (j : Fin (2 * wTotal + 1)) : Fin (2 * wX + 1) ⊕ Bool :=
   if j.val < 2 * u.length then
@@ -182,7 +171,7 @@ private theorem toFixedBitString_append_eq_substitute {wX wTotal : ℕ} (u : Lis
   simp only [toFixedBitString, BitString.ofList, substitute, prefixFixedSub,
     delimit_append_eq_flatMap]
   set p := u.flatMap fun b => [true, b]
-  have hp : p.length = 2 * u.length := length_flatMap_tag u
+  have hp : p.length = 2 * u.length := Turing.MultiTapeTM.length_flatMap_pair u
   by_cases h₁ : j.val < 2 * u.length
   · simp only [h₁, ↓reduceIte, Sum.elim_inr, id_eq]
     rw [List.getD_eq_getElem?_getD, List.getElem?_append_left (by omega),
@@ -559,81 +548,6 @@ theorem CircuitIndistinguishableAt.advantage_le_of_computableInPolyTime
   rw [hcongr X hX, hcongr Y hY]
   exact hsec D hDsize
 
-/-! ### Integer root arithmetic for sub-exponential schedules -/
-
-/-- Integer `d`-th root `⌊κ ^ (1 / d)⌋`, defined in pure `ℕ` arithmetic via `Nat.findGreatest` to
-avoid real-power edge cases. -/
-@[expose] def natRoot (d κ : ℕ) : ℕ :=
-  Nat.findGreatest (fun m => m ^ d ≤ κ) κ
-
-/-- For `0 < d`, `(natRoot d κ) ^ d ≤ κ`. -/
-theorem natRoot_pow_le {d : ℕ} (hd : 0 < d) (κ : ℕ) : natRoot d κ ^ d ≤ κ := by
-  refine Nat.findGreatest_spec (P := fun m => m ^ d ≤ κ) (Nat.zero_le κ) ?_
-  rw [Nat.zero_pow hd]
-  exact Nat.zero_le κ
-
-/-- For `0 < d`, every `m` with `m ^ d ≤ κ` satisfies `m ≤ natRoot d κ`. -/
-theorem le_natRoot_of_pow_le {d m κ : ℕ} (hd : 0 < d) (h : m ^ d ≤ κ) : m ≤ natRoot d κ := by
-  have hmle : m ≤ κ :=
-    (Nat.le_self_pow (Nat.ne_of_gt hd) m).trans h
-  exact Nat.le_findGreatest hmle h
-
-/-- For `0 < d`, `κ < (natRoot d κ + 1) ^ d`. -/
-theorem lt_succ_natRoot_pow {d : ℕ} (hd : 0 < d) (κ : ℕ) : κ < (natRoot d κ + 1) ^ d := by
-  by_contra h
-  push Not at h
-  have hle := le_natRoot_of_pow_le hd h
-  omega
-
-/-- For `0 < d`, `natRoot d κ → ∞` as `κ → ∞`. -/
-theorem tendsto_natRoot_atTop {d : ℕ} (hd : 0 < d) :
-    Tendsto (natRoot d) atTop atTop :=
-  tendsto_atTop_atTop.mpr fun b => ⟨b ^ d, fun _ hk => le_natRoot_of_pow_le hd hk⟩
-
-/-- For `0 < d`, `2 ^ (-natRoot d κ)` is negligible in `κ`. -/
-theorem negligible_inv_two_pow_natRoot {d : ℕ} (hd : 0 < d) :
-    Negligible (fun κ => ((2 : ℝ≥0) ^ natRoot d κ)⁻¹) := by
-  have hgeom : Negligible (fun r : ℕ => ((2 : ℝ≥0) ^ r)⁻¹) := by
-    have h := negligible_geometric (ratio := (2 : ℝ≥0)⁻¹) (by norm_num)
-    simpa only [inv_pow] using h
-  refine hgeom.comp_of_polynomial_bound (bound := fun r => (r + 1) ^ d)
-    (tendsto_natRoot_atTop hd) (by fun_prop) ?_
-  exact Eventually.of_forall fun κ => (lt_succ_natRoot_pow hd κ).le
-
-/-- For `0 < d`, every polynomially bounded function `p` is eventually bounded by
-`2 ^ natRoot d κ`. -/
-theorem eventually_le_two_pow_natRoot {d : ℕ} (hd : 0 < d) {p : ℕ → ℕ}
-    (hp : PolynomiallyBounded p) :
-    ∀ᶠ κ in atTop, p κ ≤ 2 ^ natRoot d κ := by
-  have hneg := (negligible_inv_two_pow_natRoot hd).eventually_le_inv_polynomial
-    (p := fun κ => p κ + 1) (by fun_prop) (fun _ => Nat.succ_pos _)
-  filter_upwards [hneg] with κ hκ
-  rw [NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat, one_div] at hκ
-  have hle : ((p κ + 1 : ℕ) : ℝ) ≤ (2 : ℝ) ^ natRoot d κ :=
-    (inv_le_inv₀ (by positivity) (by positivity)).mp hκ
-  have hnat : p κ + 1 ≤ 2 ^ natRoot d κ := by exact_mod_cast hle
-  omega
-
-/-- For any reciprocal exponent `d`, multiplicative factor `c`, and additive shift `a`, eventually
-every `m` with `m ^ (d + 1) ≤ κ` satisfies `(c * m + a) ^ d ≤ κ`. -/
-theorem eventually_mul_add_pow_le {d c a : ℕ} :
-    ∀ᶠ κ in atTop, ∀ m : ℕ, m ^ (d + 1) ≤ κ → (c * m + a) ^ d ≤ κ := by
-  let B := (c + a) ^ d
-  let K := (c * B + a) ^ d
-  refine eventually_atTop.mpr ⟨K, fun κ hκ m hm => ?_⟩
-  by_cases hsmall : m < B
-  · exact (Nat.pow_le_pow_left
-      (Nat.add_le_add_right (Nat.mul_le_mul_left c hsmall.le) a) d).trans hκ
-  · push Not at hsmall
-    rcases Nat.eq_zero_or_pos m with rfl | hmpos
-    · exact (Nat.pow_le_pow_left (by omega : c * 0 + a ≤ c * B + a) d).trans hκ
-    · have hstep : c * m + a ≤ (c + a) * m := by nlinarith
-      calc (c * m + a) ^ d ≤ ((c + a) * m) ^ d := Nat.pow_le_pow_left hstep d
-        _ = B * m ^ d := Nat.mul_pow (c + a) m d
-        _ ≤ m * m ^ d := Nat.mul_le_mul_right (m ^ d) hsmall
-        _ = m ^ (d + 1) := by rw [pow_succ']
-        _ ≤ κ := hm
-
 /-! ### Sub-exponential circuit indistinguishability -/
 
 /-- **Sub-exponential circuit indistinguishability** with reciprocal exponent `d : ℕ` (following
@@ -699,7 +613,7 @@ theorem trans {d₁ d₂ : ℕ} {width : ℕ → ℕ} {X Y Z : ℕ → PMF (List
   obtain ⟨-, hX, -, hsec1⟩ := hXY.mono_exp (le_max_left d₁ d₂)
   obtain ⟨-, -, hZ, hsec2⟩ := hYZ.mono_exp (le_max_right d₁ d₂)
   refine ⟨Nat.succ_pos d, hX, hZ, ?_⟩
-  filter_upwards [hsec1, hsec2, eventually_mul_add_pow_le (d := d) (c := 1) (a := 1)]
+  filter_upwards [hsec1, hsec2, Nat.eventually_mul_add_pow_le d 1 1]
     with κ h1 h2 hshift m hm
   have hm1 : (m + 1) ^ d ≤ κ := by simpa only [one_mul] using hshift m hm
   have htri := (h1 (m + 1) hm1).trans (h2 (m + 1) hm1)
@@ -815,8 +729,12 @@ theorem SubExpCircuitIndistinguishableWithExp.nonuniformlyIndistinguishable
   have hauxPoly : PolynomiallyBounded auxBound := by
     dsimp only [auxBound, coinLen]
     fun_prop
-  refine negligible_of_eventually_le (negligible_inv_two_pow_natRoot hd) ?_
-  filter_upwards [hsec, eventually_le_two_pow_natRoot hd (hpolyC.comp hauxPoly)] with κ hκ hκbig
+  have hrootLow : PolynomiallyLowerBounded (Nat.nthRoot d) :=
+    ⟨1, d, fun κ => by simpa only [one_mul] using (Nat.lt_pow_nthRoot_add_one hd.ne' κ).le⟩
+  obtain ⟨C, k, hCk⟩ := polynomiallyBounded_iff_le.mp (hpolyC.comp hauxPoly)
+  refine negligible_of_eventually_le
+    (negligible_inv_two_pow_of_polynomiallyLowerBounded hrootLow) ?_
+  filter_upwards [hsec, Nat.eventually_mul_pow_le_two_pow_nthRoot hd C k] with κ hκ hκbig
   rw [distinguishingGame_advised_eq_bind_coins (advice κ) (X κ) (hXlen κ) hlaw,
     distinguishingGame_advised_eq_bind_coins (advice κ) (Y κ) (hYlen κ) hlaw]
   refine Game.advantage_bind_le_of_support (BitString.uniformList (coinLen κ)) _ _ fun coins
@@ -834,8 +752,8 @@ theorem SubExpCircuitIndistinguishableWithExp.nonuniformlyIndistinguishable
         undelimit_ofFn_toFixedBitString (hPlen bs hbs)] using
         congrArg PMF.pure (hDeval (toFixedBitString (width κ) bs)).symm
   rw [hmapEq (X κ) (hXlen κ), hmapEq (Y κ) (hYlen κ)]
-  obtain ⟨-, -, hsecκ⟩ := hκ (natRoot d κ) (natRoot_pow_le hd κ)
-  exact hsecκ D (hDsize.trans ((hmonoC hauxEq.le).trans hκbig))
+  obtain ⟨-, -, hsecκ⟩ := hκ (Nat.nthRoot d κ) (Nat.pow_nthRoot_le (Or.inl hd.ne'))
+  exact hsecκ D (hDsize.trans ((hmonoC hauxEq.le).trans ((hCk κ).trans hκbig)))
 
 /-- Existential-exponent form: sub-exponential circuit indistinguishability at a polynomially
 bounded width implies `NonuniformlyIndistinguishable`. -/
@@ -954,7 +872,7 @@ theorem SubExpCircuitIndistinguishableWithExp.of_isSubexponentiallySecure
     simp
   · intro k bs hbs
     exact (BitString.length_of_mem_support_uniformList hbs).le
-  · filter_upwards [h, eventually_mul_add_pow_le (d := d) (c := 1) (a := 2)] with k hk hshift m hm
+  · filter_upwards [h, Nat.eventually_mul_add_pow_le d 1 2] with k hk hshift m hm
     have hm2 : (m + 2) ^ d ≤ k := by simpa only [one_mul] using hshift m hm
     have hsec := hk (m + 2) hm2
     have hsz : 2 ^ m + 2 ≤ 2 ^ (m + 2) := by

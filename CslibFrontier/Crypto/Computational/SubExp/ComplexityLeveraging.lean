@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.SubExp.Hybrid
+import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
+import CslibFrontier.Foundations.Data.Nat.Subexponential
 
 /-!
 # Integer-root complexity leveraging for sub-exponential circuit security
@@ -22,12 +24,6 @@ including `d' = 1`).
 
 ## Main results
 
-* `Cslib.Crypto.eventually_le_two_pow_of_polynomiallyBounded`: every polynomially bounded function
-  is eventually bounded by `2 ^ u`.
-* `Cslib.Crypto.complexityLeveraging_size_le`: pure `ℕ` circuit-size absorption
-  `mulOverhead * 2 ^ m + addOverhead ≤ 2 ^ (3 * u)`.
-* `Cslib.Crypto.complexityLeveraging_adv_le`: pure `ℝ≥0` advantage absorption
-  `2 ^ n * loss * (2 ^ (3 * u))⁻¹ ≤ (2 ^ m)⁻¹`.
 * `Cslib.Crypto.SubExpCircuitIndistinguishableWithExp.of_complexityLeveraging`: full complexity
   leveraging lifting an inner `SubExpCircuitIndistinguishableWithExp d` primitive at
   `κ₂ λ ≥ (n λ + λ) ^ e` (`d < e`) across `2 ^ (n λ) * poly` advantage loss and `poly` circuit
@@ -53,21 +49,10 @@ open scoped NNReal
 
 /-! ### Elementary `ℕ`/`ℝ≥0` leveraging inequalities -/
 
-/-- Every polynomially bounded function `p : ℕ → ℕ` is eventually bounded by `2 ^ u`. -/
-theorem eventually_le_two_pow_of_polynomiallyBounded {p : ℕ → ℕ} (hp : PolynomiallyBounded p) :
-    ∀ᶠ u in atTop, p u ≤ 2 ^ u := by
-  have h := eventually_le_two_pow_natRoot Nat.one_pos hp
-  filter_upwards [h] with u hu
-  have hroot : natRoot 1 u = u := by
-    apply le_antisymm
-    · simpa only [pow_one] using natRoot_pow_le Nat.one_pos u
-    · exact le_natRoot_of_pow_le Nat.one_pos (by simp)
-  simpa only [hroot] using hu
-
 /-- Pure `ℕ` circuit-size absorption: when `mulOverhead, addOverhead ≤ 2 ^ u`, `m ≤ u`, and
 `1 ≤ u`, the transformed circuit size `mulOverhead * 2 ^ m + addOverhead` fits inside
 `2 ^ (3 * u)`. -/
-theorem complexityLeveraging_size_le {u m mulOverhead addOverhead : ℕ}
+private theorem complexityLeveraging_size_le {u m mulOverhead addOverhead : ℕ}
     (hu : 1 ≤ u) (hm : m ≤ u) (hmul : mulOverhead ≤ 2 ^ u) (hadd : addOverhead ≤ 2 ^ u) :
     mulOverhead * 2 ^ m + addOverhead ≤ 2 ^ (3 * u) := by
   have h1 : mulOverhead * 2 ^ m ≤ 2 ^ u * 2 ^ u :=
@@ -82,7 +67,7 @@ theorem complexityLeveraging_size_le {u m mulOverhead addOverhead : ℕ}
 
 /-- Pure `ℝ≥0` advantage absorption: when `n ≤ u`, `loss ≤ 2 ^ u`, and `m ≤ u`, the leveraged
 loss `2 ^ n * loss * (2 ^ (3 * u))⁻¹` is at most `(2 ^ m)⁻¹`. -/
-theorem complexityLeveraging_adv_le {u n m loss : ℕ}
+private theorem complexityLeveraging_adv_le {u n m loss : ℕ}
     (hn : n ≤ u) (hm : m ≤ u) (hloss : loss ≤ 2 ^ u) :
     ((2 : ℝ≥0) ^ n) * (loss : ℝ≥0) * ((2 : ℝ≥0) ^ (3 * u))⁻¹ ≤ ((2 : ℝ≥0) ^ m)⁻¹ := by
   have h2n : ((2 : ℝ≥0) ^ n) ≤ (2 : ℝ≥0) ^ u := by
@@ -98,26 +83,6 @@ theorem complexityLeveraging_adv_le {u n m loss : ℕ}
     _ = ((2 : ℝ≥0) ^ u)⁻¹ := by
         rw [hsplit, mul_inv, ← mul_assoc, mul_inv_cancel₀ (by positivity), one_mul]
     _ ≤ ((2 : ℝ≥0) ^ m)⁻¹ := h2m
-
-private theorem eventually_three_mul_pow_le {d e : ℕ} (he : d < e) :
-    ∀ᶠ u in atTop, (3 * u) ^ d ≤ u ^ e := by
-  refine eventually_atTop.mpr ⟨max 1 (3 ^ d), fun u hu => ?_⟩
-  have hu1 : 1 ≤ u := (le_max_left _ _).trans hu
-  have hu3 : 3 ^ d ≤ u := (le_max_right _ _).trans hu
-  calc (3 * u) ^ d = 3 ^ d * u ^ d := Nat.mul_pow 3 u d
-    _ ≤ u * u ^ d := Nat.mul_le_mul_right (u ^ d) hu3
-    _ = u ^ (d + 1) := by rw [pow_succ']
-    _ ≤ u ^ e := Nat.pow_le_pow_right hu1 he
-
-private theorem tendsto_add_self_atTop (n : ℕ → ℕ) :
-    Tendsto (fun l => n l + l) atTop atTop :=
-  tendsto_atTop_atTop.mpr fun b => ⟨b, fun _ hl => le_trans hl (Nat.le_add_left _ _)⟩
-
-private theorem tendsto_pow_add_self_atTop (n : ℕ → ℕ) {e : ℕ} (he : 0 < e) :
-    Tendsto (fun l => (n l + l) ^ e) atTop atTop :=
-  tendsto_atTop_atTop.mpr fun b =>
-    ⟨b, fun l hl =>
-      (hl.trans (Nat.le_add_left l (n l))).trans (Nat.le_self_pow (Nat.ne_of_gt he) _)⟩
 
 /-! ### Complexity-leveraging theorems -/
 
@@ -147,21 +112,25 @@ theorem SubExpCircuitIndistinguishableWithExp.of_complexityLeveraging
     SubExpCircuitIndistinguishableWithExp d' width X Y := by
   obtain ⟨hd, -, -, hsecInner⟩ := hinner
   have hepos : 0 < e := lt_trans hd he
+  have hu_top : Tendsto (fun l => n l + l) atTop atTop :=
+    tendsto_atTop_mono (fun l => Nat.le_add_left l (n l)) tendsto_id
   have hκ₂_top : Tendsto κ₂ atTop atTop :=
-    tendsto_atTop_mono' atTop hκ₂ (tendsto_pow_add_self_atTop n hepos)
-  have hu_top : Tendsto (fun l => n l + l) atTop atTop := tendsto_add_self_atTop n
+    tendsto_atTop_mono' atTop hκ₂ ((tendsto_pow_atTop hepos.ne').comp hu_top)
   have hinner_at := hκ₂_top.eventually hsecInner
-  have hthree := hu_top.eventually (eventually_three_mul_pow_le he)
-  have hpoly2 := hu_top.eventually (eventually_le_two_pow_of_polynomiallyBounded hpoly)
+  have hshift := hκ₂_top.eventually (Nat.eventually_mul_add_pow_le d 3 0)
+  have hpoly2 := hu_top.eventually (by
+    simpa only [Nat.div_one] using hpoly.subexponentiallyBounded.eventually_le_two_pow_div 1
+      Nat.one_pos)
   refine ⟨hd', hX, hY, ?_⟩
-  filter_upwards [hinner_at, hκ₂, hthree, hpoly2, hmul, hadd, hloss, hred, eventually_ge_atTop 1]
-    with l hsec hlκ₂ hl3 hlpoly hlmul hladd hlloss hlred hl1 m hm
+  filter_upwards [hinner_at, hκ₂, hshift, hpoly2, hmul, hadd, hloss, hred, eventually_ge_atTop 1]
+    with l hsec hlκ₂ hlshift hlpoly hlmul hladd hlloss hlred hl1 m hm
   set u := n l + l
   have hu1 : 1 ≤ u := by omega
   have hml : m ≤ l := (Nat.le_self_pow (Nat.ne_of_gt hd') m).trans hm
   have hmu : m ≤ u := by omega
   have hnu : n l ≤ u := Nat.le_add_right _ _
-  have hM : (3 * u) ^ d ≤ κ₂ l := hl3.trans hlκ₂
+  have hM : (3 * u) ^ d ≤ κ₂ l := by
+    simpa only [add_zero] using hlshift u ((Nat.pow_le_pow_right hu1 he).trans hlκ₂)
   have hsz : mulOverhead l * 2 ^ m + addOverhead l ≤ 2 ^ (3 * u) :=
     complexityLeveraging_size_le hu1 hmu (hlmul.trans hlpoly) (hladd.trans hlpoly)
   have hadv : ((2 : ℝ≥0) ^ n l) * (loss l : ℝ≥0) * ((2 : ℝ≥0) ^ (3 * u))⁻¹ ≤
@@ -207,18 +176,25 @@ theorem SubExpCircuitIndistinguishableWithExp.of_pow_two_hybrid
         CircuitIndistinguishableAt (wA l i) (2 ^ M) ((2 : ℝ≥0) ^ M)⁻¹
           (A l i a) (B l i a)) :
     SubExpCircuitIndistinguishableWithExp d' width (fun l => H l 0) (fun l => H l (2 ^ n l)) := by
-  have hu_top : Tendsto (fun l => n l + l) atTop atTop := tendsto_add_self_atTop n
-  have hthree := hu_top.eventually (eventually_three_mul_pow_le he)
-  have hpoly2 := hu_top.eventually (eventually_le_two_pow_of_polynomiallyBounded hpoly)
+  have hepos : 0 < e := Nat.zero_lt_of_lt he
+  have hu_top : Tendsto (fun l => n l + l) atTop atTop :=
+    tendsto_atTop_mono (fun l => Nat.le_add_left l (n l)) tendsto_id
+  have hκ₂_top : Tendsto κ₂ atTop atTop :=
+    tendsto_atTop_mono' atTop hκ₂ ((tendsto_pow_atTop hepos.ne').comp hu_top)
+  have hshift := hκ₂_top.eventually (Nat.eventually_mul_add_pow_le d 3 0)
+  have hpoly2 := hu_top.eventually (by
+    simpa only [Nat.div_one] using hpoly.subexponentiallyBounded.eventually_le_two_pow_div 1
+      Nat.one_pos)
   refine ⟨hd', hH0, hHend, ?_⟩
-  filter_upwards [hκ₂, hthree, hpoly2, hredSize, hH, hf, hR, hinner, eventually_ge_atTop 1]
-    with l hlκ₂ hl3 hlpoly hlredSz hlH hlf hlR hlinner hl1 m hm
+  filter_upwards [hκ₂, hshift, hpoly2, hredSize, hH, hf, hR, hinner, eventually_ge_atTop 1]
+    with l hlκ₂ hlshift hlpoly hlredSz hlH hlf hlR hlinner hl1 m hm
   set u := n l + l
   have hu1 : 1 ≤ u := by omega
   have hml : m ≤ l := (Nat.le_self_pow (Nat.ne_of_gt hd') m).trans hm
   have hmu : m ≤ u := by omega
   have hnu : n l ≤ u := Nat.le_add_right _ _
-  have hM : (3 * u) ^ d ≤ κ₂ l := hl3.trans hlκ₂
+  have hM : (3 * u) ^ d ≤ κ₂ l := by
+    simpa only [add_zero] using hlshift u ((Nat.pow_le_pow_right hu1 he).trans hlκ₂)
   have hsz : 2 ^ m + redSize l ≤ 2 ^ (3 * u) := by
     have h1 := complexityLeveraging_size_le (mulOverhead := 1) hu1 hmu
       (Nat.one_le_pow u 2 (by omega)) (hlredSz.trans hlpoly)
