@@ -21,15 +21,10 @@ import Mathlib.Analysis.SpecialFunctions.Log.Basic
 /-!
 # Matrix scaling for nonnegative real matrices
 
-This file develops row and column diagonal scaling and combinatorial **Property-S**.
-For a nonnegative real matrix with Property-S and a positive number of columns, positive row and
-column factors give row sums at most `1 + ε` and column sums at least the row-to-column count
-ratio minus `ε`, for every `ε > 0`.
-The historical background includes the work of Rothblum and Schneider
-[RothblumSchneider1989, Theorem 3] and the treatment in [DvirSarafWigderson2014, Theorem 2.3].
-Applying this result to the entrywise squares gives squared `ℓ₂` norm bounds for arbitrary real
-matrices with Property-S and a positive column count. Historical background for this application
-is [BarakDvirWigdersonYehudayoff2011], as cited in [DvirSarafWigderson2014, Corollary 2.4].
+Self-contained formalization of row/column diagonal scaling, combinatorial **Property-S**, the
+matrix scaling theorem of Rothblum and Schneider [RothblumSchneider1989, Theorem 3]
+([DvirSarafWigderson2014, Theorem 2.3]), and the `ℓ₂`-norm scaling corollary
+[BarakDvirWigdersonYehudayoff2011] ([DvirSarafWigderson2014, Corollary 2.4]).
 
 ## Main definitions
 
@@ -47,14 +42,10 @@ is [BarakDvirWigdersonYehudayoff2011], as cited in [DvirSarafWigderson2014, Coro
   characterization of Property-S via nonnegative balanced support matrices.
 * `Cslib.LinearAlgebra.MatrixScaling.exists_exact_scaling_of_pos`: exact positive row/column
   scaling for strictly positive matrices (Sinkhorn–Knopp / [RothblumSchneider1989]).
-* `Cslib.LinearAlgebra.MatrixScaling.exists_scaling_of_propertyS` gives positive row and column
-  factors for nonnegative real matrices with Property-S and a positive column count. For every
-  `ε > 0`, the scaled row sums are at most `1 + ε` and the column sums are at least
-  `|m| / |n| - ε`.
-* `Cslib.LinearAlgebra.MatrixScaling.exists_l2_scaling_of_propertyS` gives positive row and column
-  factors for arbitrary real matrices with Property-S and a positive column count. For every
-  `ε > 0`, the scaled squared row `ℓ₂` norms are at most `1 + ε` and the squared column `ℓ₂`
-  norms are at least `|m| / |n| - ε`.
+* `Cslib.LinearAlgebra.MatrixScaling.exists_scaling_of_propertyS`: [RothblumSchneider1989,
+  Theorem 3] / [DvirSarafWigderson2014, Theorem 2.3].
+* `Cslib.LinearAlgebra.MatrixScaling.exists_l2_scaling_of_propertyS`:
+  [BarakDvirWigdersonYehudayoff2011] / [DvirSarafWigderson2014, Corollary 2.4].
 
 ## References
 
@@ -124,8 +115,8 @@ theorem rank_scaleMatrix {m n K : Type*} [Finite m] [Finite n] [Field K]
   · conv_lhs => rw [h2]
     exact (Matrix.rank_mul_le_left _ _).trans (Matrix.rank_mul_le_right _ _)
 
-/-- Positive real row/column scaling relation between two real matrices of the same shape,
-using the diagonal scaling operation of [DvirSarafWigderson2014, Definition 2.1]. -/
+/-- Positive real row/column scaling relation between two real matrices of the same shape
+([DvirSarafWigderson2014, Definition 2.1 & Theorem 2.3]). -/
 @[expose] def IsRowColScaling {m n : Type*} (A A' : Matrix m n ℝ) : Prop :=
   ∃ (r : m → ℝ) (c : n → ℝ),
     (∀ i, 0 < r i) ∧ (∀ j, 0 < c j) ∧ ∀ i j, A' i j = r i * A i j * c j
@@ -403,10 +394,8 @@ theorem hasPropertyS_iff_exists_balanced_support {m n : Type*} [Fintype m] [Fint
 
 /-! ### Convex potential minimization
 
-Minimizing the exponential potential gives exact scaling for strictly positive real matrices.
-The approximation proof uses this exact scaling after positive regularization. Background on
-approximate scaling is given in [RothblumSchneider1989, Theorem 3] and
-[DvirSarafWigderson2014, Theorem 2.3]. -/
+Potential minimization proving [RothblumSchneider1989] Theorem 3 /
+[DvirSarafWigderson2014] Theorem 2.3. -/
 
 private noncomputable def scalingPot {m n : Type*} [Fintype m] [Fintype n]
     (A : Matrix m n ℝ) (x : m → ℝ) (y : n → ℝ) : ℝ :=
@@ -673,10 +662,9 @@ theorem exists_exact_scaling_of_pos {m n : Type*} [Fintype m] [Fintype n]
   · simpa only [scaleMatrix_apply, mul_assoc, mul_left_comm (Real.exp _), ← Real.exp_add] using
       scalingPot_col_sum_eq_div_of_min hmin j
 
-/-- A nonnegative real matrix `A` with Property-S and a positive column count admits, for each
-`ε > 0`, positive row and column scaling factors. The scaled matrix has row sums at most
-`1 + ε` and column sums at least `|m| / |n| - ε`, where `|m|` and `|n|` are the row and column
-counts. -/
+/-- **Matrix scaling theorem** ([RothblumSchneider1989, Theorem 3]; [DvirSarafWigderson2014,
+Theorem 2.3]): every nonnegative real `m × n` matrix `A` satisfying Property-S admits, for every
+`ε > 0`, a positive scaling `A'` with row sums `≤ 1 + ε` and column sums `≥ |m| / |n| - ε`. -/
 theorem exists_scaling_of_propertyS {m n : Type*} [Fintype m] [Fintype n]
     (hn : 0 < Fintype.card n) {A : Matrix m n ℝ} (hA : ∀ i j, 0 ≤ A i j) (hS : HasPropertyS A)
     {ε : ℝ} (hε : 0 < ε) :
@@ -757,11 +745,10 @@ theorem exists_scaling_of_propertyS {m n : Type*} [Fintype m] [Fintype n]
         (fun _ _ => Finset.sum_nonneg fun _ _ => (Real.exp_pos _).le) (Finset.mem_univ j)
     linarith [hP'col j, mul_le_mul_of_nonneg_left hcol_le_E hδ.le]
 
-/-- Every real matrix with Property-S and a positive column count admits, for every `ε > 0`,
-positive row and column scaling factors that give squared row `ℓ₂` norms at most `1 + ε` and
-squared column `ℓ₂` norms at least `|m| / |n| - ε`. Apply approximate scaling to the entrywise
-squares and take square roots of the resulting factors. Historical background is
-[BarakDvirWigdersonYehudayoff2011], as cited in [DvirSarafWigderson2014, Corollary 2.4]. -/
+/-- **`ℓ₂`-norm matrix scaling corollary** ([BarakDvirWigdersonYehudayoff2011];
+[DvirSarafWigderson2014, Corollary 2.4]): every real `m × n` matrix `A` satisfying Property-S
+admits, for every `ε > 0`, a positive scaling `A'` with row squared `ℓ₂` norms `≤ 1 + ε` and
+column squared `ℓ₂` norms `≥ |m| / |n| - ε`. -/
 theorem exists_l2_scaling_of_propertyS {m n : Type*} [Fintype m] [Fintype n]
     (hn : 0 < Fintype.card n) {A : Matrix m n ℝ} (hS : HasPropertyS A) {ε : ℝ} (hε : 0 < ε) :
     ∃ A' : Matrix m n ℝ,

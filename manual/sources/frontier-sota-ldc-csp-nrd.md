@@ -6,8 +6,7 @@ Boaz Barak, Zeev Dvir, Avi Wigderson, and Amir Yehudayoff.
 *Proceedings of the Forty-Third Annual ACM Symposium on Theory of Computing (STOC 2011)*, 519--528, 2011.
 BibTeX key `BarakDvirWigdersonYehudayoff2011`.
 Cited via [Dvir, Saraf, and Wigderson](#dvirsarafwigderson2014) (arXiv:1211.0330v1, Section 2, Corollary 2.4, p. 8, and Section 3.1, Lemmas 3.1 and 3.3, pp. 9--10) for the `ℓ₂`-norm matrix scaling corollary and the cover-based design-matrix scaling framework; the STOC 2011 proceedings text itself was not separately inspected.
-`CslibFrontier/Foundations/LinearAlgebra/Matrix/MatrixScaling.lean` proves squared `ℓ₂` norm bounds for real matrices with Property-S and a positive column count (`Cslib.LinearAlgebra.MatrixScaling.exists_l2_scaling_of_propertyS`), with Corollary 2.4 as historical background.
-The proof applies `exists_scaling_of_propertyS` to the entrywise squares and takes square roots of the positive scaling factors.
+`CslibFrontier/Foundations/LinearAlgebra/Matrix/MatrixScaling.lean` proves the real `ℓ₂`-norm scaling corollary (`Cslib.LinearAlgebra.MatrixScaling.exists_l2_scaling_of_propertyS`) directly from the nonnegative scaling theorem (`exists_scaling_of_propertyS`).
 
 <a id="brakensiekconlonguruswamiheniesankar2026"></a>
 ## brakensiekconlonguruswamiheniesankar2026
@@ -27,8 +26,7 @@ Zeev Dvir, Shubhangi Saraf, and Avi Wigderson.
 "Improved Rank Bounds for Design Matrices and a New Proof of Kelly's Theorem."
 *Forum of Mathematics, Sigma* 2, Paper No. e4, 24 pp., 2014; arXiv:1211.0330v1 [math.CO], 2 November 2012, https://arxiv.org/abs/1211.0330 . BibTeX key `DvirSarafWigderson2014`.
 Checked directly against arXiv:1211.0330v1 on 2026-12-20: Section 1.1 (Definition 1.1, Theorem 1.3, and Corollary 1.4, p. 2), Section 2 (Definitions 2.1--2.2, Theorem 2.3, and Corollary 2.4, pp. 7--8), and Section 3 (Lemmas 3.1, 3.3, 3.4, and 3.5, and the proof of Theorem 1.3, pp. 9--12).
-`CslibFrontier/Foundations/LinearAlgebra/Matrix/MatrixScaling.lean` develops diagonal scaling and Property-S (Definitions 2.1--2.2) and proves `exists_scaling_of_propertyS`, an approximate scaling result with Theorem 2.3 as historical background, giving positive row and column factors with row sums at most `1 + ε` and column sums at least `m / n - ε` for every `ε > 0` and every nonnegative real `m × n` matrix with Property-S and `n > 0`.
-With the complex result in Corollary 2.4 as historical background, `exists_l2_scaling_of_propertyS` gives positive row and column factors for every `ε > 0` and every real `m × n` matrix with Property-S and `n > 0`, with scaled squared row `ℓ₂` norms at most `1 + ε` and squared column `ℓ₂` norms at least `m / n - ε`.
+`CslibFrontier/Foundations/LinearAlgebra/Matrix/MatrixScaling.lean` formalizes Definitions 2.1--2.2, Theorem 2.3 (`exists_scaling_of_propertyS`), and Corollary 2.4 (`exists_l2_scaling_of_propertyS`) over `ℝ` with a completely self-contained Farkas and regularized-potential proof.
 `CslibFrontier/Foundations/LinearAlgebra/Matrix/DesignMatrixRank.lean` formalizes Definition 1.1 (`IsDesignMatrix`), Lemma 3.1 (`exists_qCover_propertyS`), Lemma 3.3 (`exists_l2_scaling_of_cover_propertyS`), Lemma 3.4 (`sum_offDiag_gram_sq_le`, `sum_offDiag_gram_sq_le_of_row_support_le`), Lemma 3.5 for real Gram matrices (`rank_ge_of_gram_diag_ge`, reusing `Cslib.ForMathlib.Matrix.sq_trace_le_rank_mul_trace_sq`), Theorem 1.3 (`rank_ge_div_of_isDesignMatrix_mt`, `rank_ge_of_isDesignMatrix_mt`), and Corollary 1.4 (`rank_ge_div_of_isDesignMatrix`, `rank_ge_of_isDesignMatrix`) over `ℝ`.
 
 <a id="dvirshpilka2005"></a>
@@ -47,6 +45,5 @@ Uriel G. Rothblum and Hans Schneider.
 "Scaling of Matrices Which Have Prespecified Row Sums and Column Sums via Optimization."
 *Linear Algebra and its Applications* 114--115, 737--764, 1989.
 BibTeX key `RothblumSchneider1989`.
-Cited via [Dvir, Saraf, and Wigderson](#dvirsarafwigderson2014) (arXiv:1211.0330v1, Section 2, Theorem 2.3, p. 8) for the connection between Property-S scaling and approximate scaling with prescribed row and column sums in Theorem 3 of the original paper.
-The original source check for this entry used the secondary account.
-`CslibFrontier/Foundations/LinearAlgebra/Matrix/MatrixScaling.lean` proves exact positive-matrix scaling (`Cslib.LinearAlgebra.MatrixScaling.exists_exact_scaling_of_pos`) and, with Rothblum and Schneider's Theorem 3 as historical background, proves approximate scaling (`Cslib.LinearAlgebra.MatrixScaling.exists_scaling_of_propertyS`) for nonnegative real matrices with Property-S and a positive column count using Farkas's lemma (`Cslib.ForMathlib.Matrix.exists_nonneg_mulVec_eq_iff`), finite layer-cake summation, and positive regularization with exact scaling obtained by minimizing the exponential potential.
+Cited via [Dvir, Saraf, and Wigderson](#dvirsarafwigderson2014) (arXiv:1211.0330v1, Section 2, Theorem 2.3, p. 8) for the Property-S matrix scaling theorem (Theorem 3 in the original paper); the 1989 journal article itself was not separately inspected.
+`CslibFrontier/Foundations/LinearAlgebra/Matrix/MatrixScaling.lean` proves exact positive-matrix scaling (`Cslib.LinearAlgebra.MatrixScaling.exists_exact_scaling_of_pos`) and gives a self-contained proof of Theorem 2.3 (`Cslib.LinearAlgebra.MatrixScaling.exists_scaling_of_propertyS`) via Farkas's lemma (`Cslib.ForMathlib.Matrix.exists_nonneg_mulVec_eq_iff`), finite layer-cake summation, and global minimization of the exponential potential.
