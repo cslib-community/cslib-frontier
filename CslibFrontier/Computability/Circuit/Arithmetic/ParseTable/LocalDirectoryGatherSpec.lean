@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.LocalDirectoryGather
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.LocalDirectoryLayout
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
@@ -434,8 +433,6 @@ theorem stepEmitPre_exec
         a < arCur ∨ arCur + pre.length ≤ a → y.mem a = z.mem a := by
   intro idx cell lane pre
   change Fits w (arCur + pre.length) at hFit
-  have hLen : pre.length ≥ (eLocalJobLane lane).length := by
-    simp only [pre, delimit_eLocalJobStatic, List.length_append, length_delimit]; omega
   obtain ⟨hsLt, hRec⟩ := spec.record_bounds b s
   have hLR : gcfg.laneBuf + (eLocalJobLane lane).length ≤ gcfg.recsBase := spec.laneRecs b s
   have := spec.outLane
