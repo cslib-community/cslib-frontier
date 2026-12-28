@@ -25,8 +25,8 @@ namespace Cslib.Algorithms.Lean.Matroid
 variable {L R : Type*}
 
 /-- The edge set `{e | G e = true}` of a bipartite graph `G : L × R → Bool` on finite vertex
-types. Reducible so unfolding EDCS's `edgeSet` still exposes the filter to rewriting. -/
-@[expose, reducible] def bipartiteEdges [Fintype L] [Fintype R]
+types. -/
+@[expose] def bipartiteEdges [Fintype L] [Fintype R]
     (G : L × R → Bool) : Finset (L × R) :=
   Finset.univ.filter fun e => G e = true
 
