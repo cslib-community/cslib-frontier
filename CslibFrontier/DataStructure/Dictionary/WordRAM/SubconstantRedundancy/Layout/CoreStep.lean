@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Lift
+public import CslibFrontier.Computability.WordRAM.AddressSpace.MapPort
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Ports
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.RouteZeroProg
 import CslibFrontier.Computability.WordRAM.AddressSpace.LiftRand
 import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Bounds
@@ -28,6 +30,8 @@ and `Code.ofCode` lifting lemmas on the two-port `coreSig` interface (`CorePort.
   `CorePort.core` width and frontier, core words at or above `L`, and registers outside `tmp`.
 * `CoreForestGeom`: shared `base = 0` canonical pointer-width, level-`1` root-count, and pre-forest
   `coreWords` fit bounds under `U ≤ 2 ^ w`.
+* `loadCfg01Code`: `(2 * k + 2)`-step `coreSig` prologue loading `k` `CorePort.cfg` slots into
+  `tmp[0..k)` and setting `tmp[k] = 0` and `tmp[k + 1] = 1`.
 
 ## Main results
 
@@ -38,9 +42,14 @@ and `Code.ofCode` lifting lemmas on the two-port `coreSig` interface (`CorePort.
 * `canonical_coreForestGeom`, `encSharedEvalScalars_of_cfg`: canonical `CoreForestGeom` certificate
   and `7`-word `encSharedEvalScalars` matching from `CorePort.cfg` slots
   `2, 3, 37, 38, 39, 40` plus `0` for `scratchBase`.
-* `loadCfg_step`, `spec_nrw_idx`, `runDetIdx`, `liftRandCore`: `CorePort.cfg` loading and
-  `Code.ofCode` lifting of `Realizes.SpecBounded` and `ExecCodeDistBounded` calls onto
-  `CorePort.core`.
+* `encDescLookupEnv_of_cfg`: `9`-word `Ops.encDescLookupEnv` matching extending
+  `encSharedEvalScalars_of_cfg` with `CorePort.cfg` slots `18` and `19`.
+* `loadCfg_step`, `loadCfg01_nrw`, `loadCfg01_exec`: `CorePort.cfg` loading and `loadCfg01Code`
+  width-blindness and `CoreStep` specifications.
+* `spec_nrw_idx`, `runDetIdx`, `liftRandCore`: `Code.ofCode` lifting of `Realizes.SpecBounded` and
+  `ExecCodeDistBounded` calls onto `CorePort.core`.
+* `exists_lowerCore_dirty_base_two`: lowers a width-blind `coreSig` randomized program onto flat
+  memory at `base = 2` over dirty (all-`1`) non-`cfg` ports, prefix, and tail.
 
 ## References
 
@@ -53,8 +62,9 @@ public section
 namespace Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout
 
 open Cslib.WordRAM Cslib.WordRAM.Realization
-open Cslib.WordRAM.AddressSpace (CodeExecDist CodeExecPeak)
-open Cslib.WordRAM.AddressSpace.Code (readsWidth_ofCode readsWidth_seq)
+open Cslib.WordRAM.AddressSpace (CodeExecDist CodeExecPeak ofMem_bounded)
+open Cslib.WordRAM.AddressSpace.Code
+  (readsWidth_mapPort readsWidth_ofCode readsWidth_op readsWidth_seq)
 open Cslib.WordRAM.AddressSpace.Data
   (embedWordRAM_addressSpaces_ne embedWordRAM_addressSpaces_self embedWordRAM_frontier
     embedWordRAM_width)
@@ -204,6 +214,29 @@ theorem encSharedEvalScalars_of_cfg {U V n R p_min q_min p_max q_max w : ℕ}
   | ⟨5, _⟩ => h5.trans (encSharedEvalScalars_coord_5 sc).symm
   | ⟨6, _⟩ => h6.trans (encSharedEvalScalars_coord_6 sc).symm
 
+/-- Match a `9`-word register tuple against `Ops.encDescLookupEnv` for the `base = 0` canonical
+level-descriptor environment from `CorePort.cfg` slots `2, 3, 37, 38, 39, 40, 18, 19` plus `0` for
+`scratchBase`. -/
+theorem encDescLookupEnv_of_cfg {U V n R p_min q_min p_max q_max w : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (f : Fin 9 → ℕ)
+    (h0 : f 0 = canonicalCfgWord h w 2) (h1 : f 1 = canonicalCfgWord h w 3)
+    (h2 : f 2 = canonicalCfgWord h w 37) (h3 : f 3 = 0)
+    (h4 : f 4 = canonicalCfgWord h w 38) (h5 : f 5 = canonicalCfgWord h w 39)
+    (h6 : f 6 = canonicalCfgWord h w 40) (h7 : f 7 = canonicalCfgWord h w 18)
+    (h8 : f 8 = canonicalCfgWord h w 19) :
+    ∀ i : Fin 9, f i = Ops.encDescLookupEnv
+      ⟨(canonicalTreeLayout h w 0).dfs.sc, (canonicalTreeLayout h w 0).dfs.descBaseOff,
+        (canonicalTreeLayout h w 0).dfs.descFieldBits⟩ i :=
+  let de : Ops.DescLookupEnv :=
+    ⟨(canonicalTreeLayout h w 0).dfs.sc, (canonicalTreeLayout h w 0).dfs.descBaseOff,
+      (canonicalTreeLayout h w 0).dfs.descFieldBits⟩
+  have hsc := encSharedEvalScalars_of_cfg h (fun j => f (Fin.castAdd 2 j)) h0 h1 h2 h3 h4 h5 h6
+  Fin.addCases (m := 7) (n := 2)
+    (fun j => (hsc j).trans (Ops.encDescLookupEnv_sc de j).symm)
+    (fun
+      | ⟨0, _⟩ => h7.trans (Ops.encDescLookupEnv_coord_7 de).symm
+      | ⟨1, _⟩ => h8.trans (Ops.encDescLookupEnv_coord_8 de).symm)
+
 /-- Load `k` canonical `CorePort.cfg` slots into `tmp[0..k)` as a `2 * k`-step `CoreStep`. -/
 theorem loadCfg_step {U V n R p_min q_min p_max q_max r m k w L : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w) (hV : V ≤ 2 ^ w)
@@ -224,6 +257,48 @@ theorem loadCfg_step {U V n R p_min q_min p_max q_max r m k w L : ℕ}
       (hcfg.2 _ (hslt i)).le.trans_lt (canonicalCfgWord_fits h hU hV _)⟩)
   exact ⟨y, CoreStep.of_reg hx hy hys (fun j hj => hyfr j fun i => hj ⟨i.val, by omega⟩),
     hys, fun i => (hyout i).trans (hcfg.2 _ (hslt i))⟩
+
+/-- Load `k` `CorePort.cfg` slots into `tmp[0..k)` and set `tmp[k] = 0` and `tmp[k + 1] = 1`. -/
+def loadCfg01Code {r m : ℕ} (k : ℕ) (slots : Fin k → ℕ)
+    (tmp : Fin m → Fin r) (hm : k + 2 ≤ m) : AddressSpace.Code coreSig .exact r :=
+  .seq (.seq (emitCfgWords k slots (fun i => tmp ⟨i.val, by omega⟩))
+      (.op (.const (tmp ⟨k, by omega⟩) 0)))
+    (.op (.const (tmp ⟨k + 1, by omega⟩) 1))
+
+/-- `loadCfg01Code` does not read the machine word width. -/
+theorem loadCfg01_nrw {r m k : ℕ} (slots : Fin k → ℕ)
+    (tmp : Fin m → Fin r) (hm : k + 2 ≤ m) : ¬(loadCfg01Code k slots tmp hm).ReadsWidth :=
+  nrw_seq (nrw_seq (emitCfgWords_not_readsWidth _ _ _)
+    (mt (readsWidth_op _).mp id)) (mt (readsWidth_op _).mp id)
+
+/-- Execute `loadCfg01Code` as a `(2 * k + 2)`-step `CoreStep`, leaving `CorePort.core` memory
+unchanged and loading `slots` into `tmp[0..k)`, `0` into `tmp[k]`, and `1` into `tmp[k + 1]`. -/
+theorem loadCfg01_exec {U V n R p_min q_min p_max q_max r m k w L : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w) (hV : V ≤ 2 ^ w)
+    (slots : Fin k → ℕ) (hslt : ∀ i, slots i < cfgWords)
+    {tmp : Fin m → Fin r} (htmp : Function.Injective tmp) (hm : k + 2 ≤ m)
+    {x : AddressSpace.Data CorePort r} (hx : x.Bounded w)
+    (hcfg : CfgRep h w (x.addressSpaces .cfg)) :
+    ∃ y, CoreStep w L tmp (loadCfg01Code k slots tmp hm) x y (2 * k + 2) ∧
+      (y.addressSpaces .core).mem = (x.addressSpaces .core).mem ∧
+      (∀ i : Fin k, y.regs (tmp ⟨i.val, by omega⟩) = canonicalCfgWord h w (slots i)) ∧
+      y.regs (tmp ⟨k, by omega⟩) = 0 ∧ y.regs (tmp ⟨k + 1, by omega⟩) = 1 := by
+  have ⟨hn2, h2n⟩ := And.intro h.two_le_n h.two_mul_n_le_univ
+  have h1_fit : Fits w 1 := (show 1 < U by omega).trans_le hU
+  obtain ⟨y₀, hy₀, hys, hyout⟩ := loadCfg_step (L := L) h hU hV slots hslt htmp (by omega) hx hcfg
+  let rk : Fin r := tmp ⟨k, by omega⟩
+  let rk1 : Fin r := tmp ⟨k + 1, by omega⟩
+  refine ⟨(y₀.set rk 0).set rk1 1,
+    (hy₀.setOp ⟨k, by omega⟩ (CodeExecPeak.const (fits_zero w))).setOp ⟨k + 1, by omega⟩
+      (CodeExecPeak.const h1_fit),
+    congrArg AddressSpace.mem (congrFun hys .core),
+    fun i => (Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne (Nat.lt_succ_of_lt i.isLt).ne))
+      _ _).trans ((Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne i.isLt.ne)) _ _).trans
+        (hyout i)),
+    (Function.update_of_ne (htmp.ne (Fin.ne_of_val_ne (Nat.ne_of_lt (Nat.lt_succ_self k))))
+      _ _).trans (show (y₀.set rk 0).regs rk = 0 by
+        rw [AddressSpace.Data.set_regs, Function.update_self]),
+    by rw [AddressSpace.Data.set_regs, Function.update_self]⟩
 
 /-- Width-blindness of a `Realizes.SpecBounded` callee lifted onto `CorePort.core` with frontier
 register `tmp 0`, inputs gathered from `tmp[1..off)`, and scratch starting at `tmp[off]`. -/
@@ -352,6 +427,80 @@ theorem liftRandCore {r m w L₁ L T₁ T₂ : ℕ} {tmp : Fin m → Fin r}
     fun a ha => ((congrFun (congrArg AddressSpace.mem
       (embedWordRAM_addressSpaces_self .core x₁ y)) a).trans
         (hex.mem_eq_of_ge y hy a (hL₁.trans ha))).trans (hpre.tail_eq a ha)⟩
+
+/-- Lower a width-blind two-port `coreSig` randomized program onto flat memory at `base = 2` over
+dirty (all-`1`) non-`cfg` ports, prefix, and tail via `loadCfgWidthCode`, `Code.mapPort`, and
+`compilePhysToFlat_execDist`. -/
+theorem exists_lowerCore_dirty_base_two {U V n R p_min q_min p_max q_max w nScr T : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w) (hV : V ≤ 2 ^ w)
+    {code : AddressSpace.Code coreSig .exact nScr} (hnw : ¬code.ReadsWidth)
+    {Q : PMF (AddressSpace.Data CorePort nScr) → Prop}
+    (hrun : ∀ x : AddressSpace.Data CorePort nScr, x.Bounded w → CfgRep h w (x.addressSpaces .cfg) →
+      (x.addressSpaces .core).width = w → coreWords h w ≤ (x.addressSpaces .core).frontier →
+      Fits w (x.addressSpaces .core).frontier →
+      ∃ μ, CodeExecDist w code x (fun t => (x.addressSpaces t).frontier) (T : ℝ≥0∞) μ ∧ Q μ) :
+    ∃ (flat : Cslib.WordRAM.Code .exact (nScr + 2 * 6 + 2 + 1 + 2))
+      (x₀ : Cslib.WordRAM.Data (nScr + 2 * 6 + 2 + 1 + 2))
+      (μ_c : PMF (AddressSpace.Data CorePort nScr))
+      (ν : PMF (Cslib.WordRAM.Data (nScr + 2 * 6 + 2 + 1 + 2))),
+      let Lf := 2 + fullSpaceWords h w
+      let rg := CoreFlatRegs.mkContiguous nScr
+      ¬flat.ReadsWidth ∧ ExecCodeDistBounded w Lf flat x₀ ν ((3 : ℕ) + (26 + 3 * (T : ℝ≥0∞))) ∧
+      Cslib.Probability.PMF.RepInv ν
+        (μ_c.map (AddressSpace.Data.embedPort CorePort.toPhys (decodePhysStore h w 2 Lf x₀.mem)))
+        (decodePhysData h w 2 Lf rg) (PhysFlatFrame h w 2 Lf rg (x₀.set rg.rW w)) ∧
+      Q μ_c ∧ ∀ z ∈ ν.support, z.Bounded w ∧ z.mem 0 = 1 ∧ z.mem 1 = 1 ∧ z.mem Lf = 1 := by
+  let Lf := 2 + fullSpaceWords h w
+  let rg := CoreFlatRegs.mkContiguous nScr
+  obtain ⟨h5, hfs_fit⟩ := fits_fullSpaceWords (w := w) h hU hV
+  have h5' : fullSpaceWords h w < 5 * (n * w) := h5.trans_eq (Nat.mul_assoc 5 n w)
+  have h8 : 8 * (n * w) < 2 ^ w := (Nat.mul_assoc 8 n w).symm.le.trans_lt
+    (validRegime_eight_mul_n_mul_w_lt_two_pow (w := w) h hU)
+  have hLf : Fits w Lf := show 2 + fullSpaceWords h w < 2 ^ w by omega
+  have h2 : Fits w 2 := (Nat.le_add_right 2 _).trans_lt hLf
+  have h1 : Fits w 1 := (by decide : 1 ≤ 2).trans_lt h2
+  let st (p : PhysPort) := AddressSpace.ofMem w (physPortWords h w p)
+    (if p = .cfg then canonicalCfgWord h w else fun _ => 1)
+  obtain ⟨mem, hmlt, hmpre, hmge, hhdr, hdec⟩ := exists_pack_decodePhysStore (base := 2) h
+    (fun _ => 1) (fun _ => 1) st (fun _ => h1)
+    (fun i => (physPrefixLens_le_fullSpaceWords h w i).trans_lt hfs_fit) (fun _ => rfl)
+    (fun _ => rfl) (fun p => ofMem_bounded fun a _ => by
+      cases p <;> first | exact h1 | exact canonicalCfgWord_fits h hU hV a)
+  let x₀ : Cslib.WordRAM.Data (nScr + 2 * 6 + 2 + 1 + 2) :=
+    ⟨fun j => if j = rg.rm rg.rBase0 then 2 else if j = rg.rLen then Lf else 0, mem⟩
+  have hx₀ : x₀.Bounded w := ⟨fun j => by
+      dsimp only [x₀]
+      split_ifs <;> first | exact h2 | exact hLf | exact fits_zero w,
+    fun a => (Nat.lt_or_ge a Lf).elim (hmlt a) fun ha => (hmge a ha).le.trans_lt h1⟩
+  have hb0 : x₀.regs (rg.rm rg.rBase0) = 2 := ite_eq_left rfl
+  have hLen : x₀.regs rg.rLen = Lf := by
+    dsimp only [x₀]
+    rw [ite_eq_right (fun he => rg.rLen_notMem ⟨_, he.symm⟩), ite_eq_left rfl]
+  let st₀ := decodePhysStore h w 2 Lf mem
+  have hcfg : CfgRep h w (st₀ .cfg) :=
+    Eq.mpr (congrArg (CfgRep h w) (congrFun hdec .cfg)) ⟨le_rfl, fun _ hi => ite_eq_left hi⟩
+  obtain ⟨hpre3, hx₃_bd, hx₃_rm, hx₃_Len, hxc_bd, hfr_ge, hext⟩ := CoreFlatRegs.loadCfgWidth_core h
+    rg (fun he => Nat.succ_ne_self (nScr + 2 * 6 + 2 + 1) (Fin.mk.inj he)) hx₀ hb0 hLen hhdr.1 hcfg
+  let x_c : AddressSpace.Data CorePort nScr :=
+    ⟨(x₀.set rg.rW w).regs ∘ rg.rm ∘ rg.pack.regMap, st₀ ∘ CorePort.toPhys⟩
+  obtain ⟨μ_c, hcore, hQ⟩ := hrun x_c hxc_bd hcfg rfl hfr_ge
+    ((congrArg AddressSpace.frontier (congrFun hdec .core)).le.trans_lt
+      (canonicalCfgWord_fits h hU hV 36))
+  have hmap := hcore.mapPort CorePort.toPhys CorePort.toPhys_injective coreSig_le_physSig st₀
+  rw [show x_c.embedPort CorePort.toPhys st₀ = decodePhysData h w 2 Lf rg (x₀.set rg.rW w)
+    from AddressSpace.Data.ext rfl hext] at hmap
+  let sim := RegisterReduce.exactAdditiveSimExact
+  obtain ⟨ν, hfl, hrep⟩ := compilePhysToFlat_execDist (base := 2) (L := Lf) h sim rg hx₃_bd
+    ((hx₃_rm _).trans hb0) hx₃_Len (Function.update_self _ _ _) hhdr hmap
+  exact ⟨.seq (loadCfgWidthCode (rg.rm rg.rBase0) rg.rW)
+      (compilePhysToFlat sim rg (code.mapPort CorePort.toPhys coreSig_le_physSig)), x₀, μ_c, ν,
+    fun hr => hr.elim (loadCfgWidth_not_readsWidth _ _)
+      (compilePhysToFlat_not_readsWidth _ _ (mt (readsWidth_mapPort ..).mp hnw)),
+    (ExecCodeDistBounded.of_execBounded hpre3).seq_pure hfl, hrep, hQ,
+    fun z hz => let hf := hrep.support_inv z hz
+      ⟨hf.bounded, (hf.below_eq 0 (by decide : 0 < 2)).trans (hmpre 0),
+        (hf.below_eq 1 (by decide : 1 < 2)).trans (hmpre 1),
+        (hf.modifies Lf Finset.notMem_range_self).trans (hmge Lf le_rfl)⟩⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout
 
