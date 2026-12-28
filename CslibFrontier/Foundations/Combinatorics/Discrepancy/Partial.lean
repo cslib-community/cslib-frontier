@@ -614,8 +614,8 @@ private example :
     simp [Matrix.one_apply]
   exact ⟨le_antisymm hle hge, hge.trans (partialDiscrepancy_le_hereditaryPartialDiscrepancy _)⟩
 
-/-- Concrete strict spectral witness on `I₂`: both the sharper full-matrix bound and the printed
-Proposition 5.11(1) submatrix bound hold strictly on `I₂`. -/
+/-- Concrete strict spectral witness on `I₂`: the sharper full-matrix bound
+`sqrt_div_ten_mul_singularValues_lt_partialDiscrepancy` holds strictly on `I₂`. -/
 private example :
     Real.sqrt ((Fintype.card (Fin 2) : ℝ) / (10 * Fintype.card (Fin 2))) *
         Cslib.ForMathlib.Matrix.singularValues (1 : Matrix (Fin 2) (Fin 2) ℝ)
