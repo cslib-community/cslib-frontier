@@ -4505,10 +4505,10 @@ Covers all public declarations of `ComAnd.WordExecCut` without privileged import
   corruption sets `C : Finset (Fin 2)` at `cap κ = κ + 3` and `cap κ = 0`, plus zero-state
   `RuntimeBudget` rejection and a strict `< 16⁻¹` concrete bound at `κ = 8`;
 * minimal-hypothesis capacity checks: super-polynomial `cap κ = 2 ^ κ` (proved not
-  `PolynomiallyBounded`) for `execCap_comAndWordProtocol_of_cost`, concrete emulation, and both
-  closed `IsPPT` output laws, plus arbitrary `cap : ℕ → ℕ` (including `2 ^ (2 ^ κ)`) for
-  `protocolCap_fHComAnd_of_cost`, `protocolCap_fHComAndWord_of_cost`,
-  `execCap_fHComAndWord_of_cost`, and `execCap_fHComAndWord_compSim_of_cost`;
+  `PolynomiallyBounded`) for concrete emulation and both closed `IsPPT` output laws, plus
+  arbitrary `cap : ℕ → ℕ` (including `2 ^ (2 ^ κ)`) for `protocolCap_fHComAnd_of_cost`,
+  `protocolCap_fHComAndWord_of_cost`, `execCap_fHComAndWord_of_cost`, and
+  `execCap_fHComAndWord_compSim_of_cost`;
 * stateful non-steady adversary (`stashAdv`) proved to fail `SteadyAdversaryAdmissible` (and
   `comAndWordExecCutSource` eligibility) yet accepted by all `ExecCap` and both closed `IsPPT`
   output-law theorems (including composing two non-steady machines at arbitrary `cap`);
@@ -4858,7 +4858,7 @@ private theorem not_steady_stashAdv {Q R : Type} (net : WordPort Q R) (q : Q) {r
 
 /-- Minimal-hypothesis non-steady adversary and super-polynomial `expCap κ = 2 ^ κ` check:
 `stashAdv` fails `SteadyAdversaryAdmissible` and `comAndWordExecCutSource` eligibility, and `expCap`
-fails `PolynomiallyBounded`, yet real/ideal `ExecCap`, `RuntimeBudget` concrete emulation (for
+fails `PolynomiallyBounded`, yet ideal `ExecCap`, `RuntimeBudget` concrete emulation (for
 eligible adversaries), and both closed `IsPPT` output laws hold across every `C`. -/
 private example (C : Finset (Fin 2)) :
     let q₀ : RealQ := .inl ((0 : Fin 2), .queryCommit 0)
@@ -4868,8 +4868,6 @@ private example (C : Finset (Fin 2)) :
     ¬ PolynomiallyBounded expCap ∧
       ¬ SteadyAdversaryAdmissible comAndRealNetPort bitsPort A ∧
       ¬ (comAndWordExecCutSource bitsPort).Eligible bitsPort A ∧
-      Computational.ExecCap hcomAndPartyPort comAndFullNetPort bitsPort
-        (comAndWordProtocol expCap) A C Z ∧
       Computational.ExecCap hcomAndPartyPort hcomAndBackPort bitsPort
         (fHComAndWord expCap).toProtocol (compSim (comAndSimWord expCap) A) C Z ∧
       IsPPT encBool (fun κ z =>
@@ -4898,7 +4896,6 @@ private example (C : Finset (Fin 2)) :
   have hcost := scaleEnv_cost bitsPort computable_bitsCtrl
   have hI := isPPT_ideal_exec_comAndWord_execCut hexp bitsPort hA hAc C hZ hcost
   exact ⟨hnotPoly, hns, fun h => hns h.2,
-    execCap_comAndWordProtocol_of_cost hexp hA hAc C Z hcost,
     execCap_fHComAndWord_compSim_of_cost expCap (comAndSimWord_isPPT hexp)
       (steadyAdversaryAdmissible_comAndSimWord hexp).requestCostBounded hA hAc C Z hcost,
     hI, hI.congr fun κ z => eval_exec_fHComAndWord_eq expCap _ C Z κ z,

@@ -62,16 +62,16 @@ concrete emulation and the asymptotic emulation into the `Computational.Profile.
   equal to `HasPolyRequestCost`, written out directly so `PPT.Concrete` and `PPT.CompAdversaryCap`
   remain private imports). The condition depends only on the environment, not on the adversary,
   simulator, protocol, capacity schedule, or corruption set.
-* **Real `Computational.ExecCap`.** `execCap_comAndWordProtocol_of_cost` transports the
-  environment's request-cost bound through any strict-PPT `AdversaryRequestCostBounded` adversary
-  `A` via `hasPolyRequestCost_absorbAdversary` and applies `Machine.IsPPTFamily.replyCapOn_of_cost`
-  to `comAndWordProtocol_isPPT`. It drops `SteadyAdversaryAdmissible`, `Environment.IsPPT`, and
-  `PolynomiallyBounded cap` (admitting e.g. `cap κ = 2 ^ κ`), retaining
-  `ComputableInPolyTime cap encUnary encNat` to reuse `comAndWordProtocol_isPPT` without
-  duplicating the private `comAndWordProtocol` step-invariant machinery in downstream
-  `AuthGMWFromHComAnd.HComMulWordExecCutProtocolBridge`.
+* **Real `Computational.ExecCap` (internal).** To feed `isPPT_real_exec_comAndWord_execCut`, a
+  `private` helper transports the environment's request-cost bound through any strict-PPT
+  `AdversaryRequestCostBounded` adversary `A` via `hasPolyRequestCost_absorbAdversary` and applies
+  `Machine.IsPPTFamily.replyCapOn_of_cost` to `comAndWordProtocol_isPPT`. It drops
+  `SteadyAdversaryAdmissible`, `Environment.IsPPT`, and `PolynomiallyBounded cap` (admitting e.g.
+  `cap κ = 2 ^ κ`), retaining `ComputableInPolyTime cap encUnary encNat` so it reuses
+  `comAndWordProtocol_isPPT` without duplicating the private step-invariant machinery of
+  `comAndWordProtocol`.
 * **Closed strict-PPT output laws (steadiness-free).** `isPPT_real_exec_comAndWord_execCut` pairs
-  `execCap_comAndWordProtocol_of_cost` with `isPPT_exec_of_reachable`.
+  this private real-side `Computational.ExecCap` helper with `isPPT_exec_of_reachable`.
   `isPPT_ideal_exec_comAndWord_execCut` absorbs `A` into `Z` along `exec_compSim` via
   `Environment.IsPPT.absorbAdversary_of_reachable` and `hasPolyRequestCost_absorbAdversary`, then
   applies `execCap_fHComAndWord_of_cost` and `isPPT_exec_of_reachable` to `comAndSimWord cap`
@@ -117,11 +117,11 @@ hardness assumptions. No equivalence with interactive Turing machine UC [Canetti
   rather than non-uniform advice. `protocolCap_fHComAnd_of_cost`,
   `protocolCap_fHComAndWord_of_cost`, `execCap_fHComAndWord_of_cost`, and
   `execCap_fHComAndWord_compSim_of_cost` hold for arbitrary
-  `cap : ℕ → ℕ`; `execCap_comAndWordProtocol_of_cost`, `comAndWord_execCut_concreteWitness`,
-  `comAndWord_execCut_concreteEmulates`, `isPPT_ideal_exec_comAndWord_execCut`, and
-  `isPPT_real_exec_comAndWord_execCut` require only `ComputableInPolyTime cap encUnary encNat` (no
-  `PolynomiallyBounded cap`); only the asymptotic witness and emulation theorems additionally
-  require `PolynomiallyBounded cap` so that `(cap κ : ℝ≥0) * 2⁻¹ ^ κ` is negligible.
+  `cap : ℕ → ℕ`; `comAndWord_execCut_concreteWitness`, `comAndWord_execCut_concreteEmulates`,
+  `isPPT_ideal_exec_comAndWord_execCut`, and `isPPT_real_exec_comAndWord_execCut` require only
+  `ComputableInPolyTime cap encUnary encNat` (no `PolynomiallyBounded cap`); only the asymptotic
+  witness and emulation theorems additionally require `PolynomiallyBounded cap` so that
+  `(cap κ : ℝ≥0) * 2⁻¹ ^ κ` is negligible.
 
 ## Main definitions
 
@@ -145,8 +145,6 @@ hardness assumptions. No equivalence with interactive Turing machine UC [Canetti
   `Cslib.Crypto.Protocols.UC.execCap_fHComAndWord_compSim_of_cost`: capacity-independent,
   steadiness-free ideal-side `Computational.ProtocolCap` and `Computational.ExecCap` bounds for
   `(fHComAnd cap).toProtocol` and `(fHComAndWord cap).toProtocol`.
-* `Cslib.Crypto.Protocols.UC.execCap_comAndWordProtocol_of_cost`: steadiness-free real-side
-  `Computational.ExecCap` for `comAndWordProtocol cap` (no `PolynomiallyBounded cap`).
 * `Cslib.Crypto.Protocols.UC.comAndWord_execCut_concreteWitness`,
   `Cslib.Crypto.Protocols.UC.comAndWord_execCut_concreteEmulates`:
   `Computational.RuntimeBudget`-indexed concrete witness and emulation into
@@ -516,14 +514,14 @@ theorem execCap_fHComAndWord_compSim_of_cost (cap : ℕ → ℕ)
       (hasPolyRequestCost_absorbAdversary hcomAndPartyPort comAndIdealNetPort control
         (hScost.compSim hAcost) C Z hcost)⟩
 
-/-- For every strict-PPT `AdversaryRequestCostBounded` adversary `A` (not requiring
-`SteadyAdversaryAdmissible`) and every environment `Z` with a polynomial-time computable unary
-`WordInterface.requestCost` bound (not requiring `Environment.IsPPT`), the untruncated real
-execution of `comAndWordProtocol cap` carries full `Computational.ExecCap` across every static
-corruption set `C : Finset (Fin 2)` (`#10521`, `#5293`). Requires
-`ComputableInPolyTime cap encUnary encNat` (to reuse `comAndWordProtocol_isPPT`);
-`PolynomiallyBounded cap` is not required. -/
-theorem execCap_comAndWordProtocol_of_cost {cap : ℕ → ℕ}
+/-- Private helper feeding `isPPT_real_exec_comAndWord_execCut`: for every strict-PPT
+`AdversaryRequestCostBounded` adversary `A` (not requiring `SteadyAdversaryAdmissible`) and every
+environment `Z` with a polynomial-time computable unary `WordInterface.requestCost` bound (not
+requiring `Environment.IsPPT`), the untruncated real execution of `comAndWordProtocol cap` carries
+full `Computational.ExecCap` across every static corruption set `C : Finset (Fin 2)`
+(`#10521`, `#5293`). Requires `ComputableInPolyTime cap encUnary encNat` (to reuse
+`comAndWordProtocol_isPPT`); `PolynomiallyBounded cap` is not required. -/
+private theorem execCap_comAndWordProtocol_of_cost {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) {Q R : Type} {control : WordPort Q R}
     {A : ExecAdversary 2 HComAndInput HComAndOutput ComAndFullNetQ ComAndFullNetR Q R}
     (hA : A.IsPPT comAndRealNetPort control)
