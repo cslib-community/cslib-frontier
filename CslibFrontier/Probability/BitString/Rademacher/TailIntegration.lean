@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.BitString.Rademacher
-public import CslibFrontier.Foundations.Probability.Gaussian.CDF
+public import Mathlib.Probability.CDF
+public import Mathlib.Probability.Distributions.Gaussian.Real
+import CslibFrontier.Foundations.Probability.Gaussian.CDF
 import CslibFrontier.Probability.BitString.Rademacher.Tail
 import CslibFrontier.Foundations.Probability.Gaussian.MillsRatio
 import CslibFrontier.Foundations.Probability.Gaussian.Moments
@@ -30,7 +32,7 @@ This proves [O'Donnell, Exercise 5.31][ODonnell2014] via one-sided CDFs.
 ## Main results
 
 * `Cslib.BitString.abs_expect_abs_sum_mul_signVal_sub_integral_le`: a uniform Berry–Esseen
-  comparison up to any cutoff `T ≥ 1` with an exponentially small remainder.
+  comparison up to any cutoff `T ≥ 0` with an exponentially small remainder.
 * `Cslib.BitString.abs_expect_abs_sum_mul_signVal_sub_sqrt_le_log`: error of order
   `ε √(log (1/ε))` for a regular unit vector.
 * `Cslib.BitString.abs_expect_abs_sum_mul_signVal_sub_sqrt_le_of_nonuniform`: linear error
@@ -201,20 +203,37 @@ private theorem abs_moment_comparison {ι : Type*} [Fintype ι] [DecidableEq ι]
 variable {n : ℕ} {a : Fin n → ℝ} {ε : ℝ}
 
 /-- **Tail-integral estimate** [O'Donnell, Exercise 5.31(b)][ODonnell2014].
-Integrate the uniform Berry–Esseen estimate on the positive half of the truncated
-interval. The discarded excess has exponentially small mean for both laws. -/
+For `T ≥ 1`, integrate the uniform Berry–Esseen estimate on the positive half of the
+truncated interval. For `0 ≤ T < 1`, the second moments suffice. -/
 theorem abs_expect_abs_sum_mul_signVal_sub_integral_le (ha : ∑ i, a i ^ 2 = 1)
-    (hreg : ∀ i, |a i| ≤ ε) {T : ℝ} (hT : 1 ≤ T) :
+    (hreg : ∀ i, |a i| ≤ ε) {T : ℝ} (hT : 0 ≤ T) :
     |(𝔼 x : Fin n → Bool, |∑ i, a i * signVal (x i)|) - ∫ z, |z| ∂gaussianReal 0 1| ≤
       2 * (30 * ε * T + exp (-(T ^ 2) / 2)) := by
   have hγ := sum_abs_cube_le_of_sum_sq_eq_one ha hreg
+  obtain hsmall | hlarge := lt_or_ge T 1
+  · have hε : 0 ≤ ε := le_trans (sum_nonneg fun _ _ => by positivity) hγ
+    have hS : (𝔼 x : Fin n → Bool, |∑ i, a i * signVal (x i)|) ≤ 1 := by
+      have haux (y : ℝ) : 2 * |y| ≤ y ^ 2 + 1 := by
+        nlinarith [sq_nonneg (|y| - 1), sq_abs y]
+      have h := expect_le_expect (s := univ) fun (x : Fin n → Bool) _ =>
+        haux (∑ i, a i * signVal (x i))
+      rw [← mul_expect, expect_add_distrib, expect_sq_sum_mul_signVal, ha] at h
+      simp at h
+      linarith
+    have h₀ : 0 ≤ 𝔼 x : Fin n → Bool, |∑ i, a i * signVal (x i)| :=
+      expect_nonneg fun _ _ => abs_nonneg _
+    rw [integral_abs_gaussianReal]
+    have hG : √(2 / π) ≤ 1 := sqrt_le_one.mpr ((div_le_one pi_pos).mpr two_le_pi)
+    refine le_trans (b := 1) (abs_sub_le_iff.mpr ⟨by linarith [sqrt_nonneg (2 / π)],
+      by linarith⟩) ?_
+    nlinarith [add_one_le_exp (-(T ^ 2) / 2), mul_nonneg hε hT]
   have hb (t : ℝ) (_ : t ∈ Set.Icc (0 : ℝ) T) :
       |(𝔼 x : Fin n → Bool, if ∑ i, a i * signVal (x i) ≤ t then (1 : ℝ) else 0) -
         cdf (gaussianReal 0 1) t| ≤ 30 * ε := by
     simpa only [mul_comm (a _)] using (rademacher_berryEsseen_signed ha t).trans
       (mul_le_mul_of_nonneg_left hγ (by norm_num))
   simpa only [intervalIntegral.integral_const, sub_zero, smul_eq_mul, mul_comm T] using
-    abs_moment_comparison ha hT (b := fun _ => 30 * ε) intervalIntegrable_const hb
+    abs_moment_comparison ha hlarge (b := fun _ => 30 * ε) intervalIntegrable_const hb
 
 private theorem rademacher_third_moment_sum_pos (ha : ∑ i, a i ^ 2 = 1) :
     0 < ∑ i, |a i| ^ 3 := by
@@ -233,7 +252,7 @@ theorem abs_expect_abs_sum_mul_signVal_sub_sqrt_le_log (ha : ∑ i, a i ^ 2 = 1)
   have hl : 1 ≤ log (1 / ε) := by
     rw [one_div, log_inv]
     linarith [log_le_log hε hsmall, log_exp (-1)]
-  have ht : 1 ≤ √(2 * log (1 / ε)) := one_le_sqrt.mpr (by linarith)
+  have ht : 0 ≤ √(2 * log (1 / ε)) := sqrt_nonneg _
   have h := abs_expect_abs_sum_mul_signVal_sub_integral_le ha hreg ht
   rw [integral_abs_gaussianReal, sq_sqrt (by linarith),
     show -(2 * log (1 / ε)) / 2 = log ε by rw [one_div, log_inv]; ring,

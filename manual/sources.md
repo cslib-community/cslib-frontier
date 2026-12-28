@@ -10426,7 +10426,8 @@ Read on 2026-11-12: §2.1, p. 43, Definition 2.1 (`Majₙ(x) = sgn(x₁ + ⋯ + 
 For Theorem 5.16 (§5.2, p. 119), [RegularLinearForm](../CslibFrontier/Foundations/BooleanAnalysis/RegularLinearForm.lean) proves that the expected absolute value of a unit linear form on uniform signs differs from `√(2/π)` by at most `4ε` when all coefficient magnitudes are at most `ε`.
 The proof uses [Mills's ratio](../CslibFrontier/Foundations/Probability/Gaussian/MillsRatio.lean) in the normal Stein equation for the absolute value and [resamples one coordinate](../CslibFrontier/Foundations/BooleanAnalysis/RademacherResampling.lean) at a time.
 For Exercise 5.31 (§5.6, p. 137), [TailIntegration](../CslibFrontier/Probability/BitString/Rademacher/TailIntegration.lean) checks the two tail bounds in (a) by [Rademacher concentration](../CslibFrontier/Probability/BitString/Rademacher/Tail.lean) and the [sub-Gaussian MGF inequality](../CslibFrontier/Probability/SubGaussian.lean).
-For (b), integrating the [signed-weight Berry–Esseen estimate](../CslibFrontier/Foundations/BooleanAnalysis/RademacherBerryEsseen.lean) up to `T ≥ 1` gives first absolute moment error at most `2(30εT + exp(−T²/2))`.
+For (b), the first absolute moment error is at most `2(30εT + exp(−T²/2))` for every `T ≥ 0`.
+Use the second moments below one and integrate the [signed-weight Berry–Esseen estimate](../CslibFrontier/Foundations/BooleanAnalysis/RademacherBerryEsseen.lean) for larger cutoffs.
 The cutoff `√(2 log(1/ε))` gives (c) with constant `2(30√2 + 1)` for `ε ≤ exp(−1)`.
 Part (d) assumes the supplied nonuniform CDF estimate `C Σ |aᵢ|³/(1 + |t|³)`, needed only for nonnegative thresholds, and deduces error at most `8Cε`.
 [ODonnellTailIntegration](../CslibFrontierResults/Entries/ODonnellTailIntegration.lean) registers (b–d).
