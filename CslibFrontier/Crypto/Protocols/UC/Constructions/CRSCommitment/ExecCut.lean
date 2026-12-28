@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.ConcreteSecurity
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Realize
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Concrete
+import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment.PPT
 import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
 import CslibFrontier.Tactic.EncLen
@@ -140,68 +141,6 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM CRSCommitmentInternal
-
-/-! ### Ideal `fcom` strict PPT and reply cap -/
-
-private def fcomStateEquiv : CommitmentState ≃ Option (Bool × Bool × Bool × Bool) where
-  toFun
-    | .idle => none
-    | .active b ph => some (b, ph.opened, ph.recDelivered, ph.openDelivered)
-  invFun
-    | none => .idle
-    | some (b, op, rd, od) => .active b ⟨op, rd, od⟩
-  left_inv := by rintro (_ | ⟨_, _, _, _⟩) <;> rfl
-  right_inv := by rintro (_ | ⟨_, _, _, _⟩) <;> rfl
-
-private abbrev encFcomState : CommitmentState ↪ List Bool :=
-  fcomStateEquiv.toEmbedding.trans
-    (encSilentOption (encProd encBool (encProd encBool (encProd encBool encBool))))
-
-private def fcomStateDecoder : Decoder encFcomState :=
-  (Decoder.option (Decoder.pair Decoder.bool (Decoder.pair Decoder.bool
-    (Decoder.pair Decoder.bool Decoder.bool)))).mapEquiv fcomStateEquiv
-
-private theorem fcom_isPPT : fcom.IsPPT fcomPartyPort fcomBackPort := by
-  have := finite_commitmentInput
-  have := finite_commitmentBackdoor
-  have : Finite CommitmentState := Finite.of_equiv _ fcomStateEquiv.symm
-  let sc : WordCodec CommitmentState := WordCodec.ofDecoder fcomStateDecoder
-  have hlen (s : CommitmentState) : (encFcomState s).length ≤ 11 := by
-    rcases s with _ | ⟨_ | _, _ | _, _ | _, _ | _⟩ <;> decide
-  have hstep {Q R : Type} [Finite Q] (port : WordPort Q R)
-      (f : Q → CommitmentState → R × CommitmentState) :
-      IsPPTOn (encProd encBits encBits) (encProd encBits encBits)
-        (IdealFunctionality.wordStep port sc fun q s => pure (f q s)) := by
-    have hqd := port.queryDecoder.computableInPolyTime
-    have hsd := fcomStateDecoder.computableInPolyTime
-    have hfn : ComputableInPolyTime
-        (fun p : Q × CommitmentState => (port.reply (f p.1 p.2).1, encFcomState (f p.1 p.2).2))
-        (encProd port.query encFcomState) (encProd encBits encBits) := .of_finite _
-    have hdec : ComputableInPolyTime
-        (fun p : List Bool × List Bool =>
-          (port.queryDecoder.decode p.1, fcomStateDecoder.decode p.2))
-        (encProd encBits encBits) (encProd port.query encFcomState) := by realize_ppt
-    exact (hfn.comp hdec).isPPTOn.congr fun _ => by
-      simp only [IdealFunctionality.wordStep, sc, StateT.run, map_pure, Function.comp_apply]
-  exact ⟨{
-    stateCodec := sc
-    init := (ComputableInPolyTime.const (encFcomState .idle)).isPPTOn
-    onInput := hstep fcomPartyPort fun q s => s.stepInput 0 q.1 q.2
-    onBackdoor := hstep fcomBackPort fun q s => s.stepBackdoor q
-    normalize := fcomStateDecoder.computableInPolyTime.encoding_comp
-    growth := fun _ => 11
-    growth_poly := .const 11
-    preserve_onInput := fun _ _ r _ => (hlen r.2).trans (Nat.le_add_left _ _)
-    preserve_onBackdoor := fun _ _ r _ => (hlen r.2).trans (Nat.le_add_left _ _) }⟩
-
-private theorem protocolCap_fcom {AdvQ AdvR : Type} (S : FcomAdversary AdvQ AdvR)
-    (C : Finset (Fin 2)) (Z : Environment 2 CommitmentInput CommitmentOutput AdvQ AdvR) :
-    Computational.ProtocolCap fcomPartyPort fcomBackPort fcom.toProtocol S C Z :=
-  have hrb : Machine.IsReplyBounded fcom.toProtocol WordInterface.empty
-      (WordInterface.protocol fcomPartyPort fcomBackPort) :=
-    ⟨fun _ => 3, .const 3, fun _ q _ x _ => by
-      rcases q with _ | _ <;> exact length_fcomPartyPort_reply_le x.1⟩
-  Computational.ReplyCap.of_global _ C hrb.routeCorrupt
 
 /-! ### Word presentation and strict PPT of `crsCommitHybrid` and `crsCommitProtocol` -/
 
