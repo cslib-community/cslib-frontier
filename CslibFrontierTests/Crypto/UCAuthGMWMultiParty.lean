@@ -2083,8 +2083,8 @@ private example (st : MultiHComBCWordState 3) (bc : MultiBCState 3) (hm : PairBa
   exact (PMF.pure_bind _ _).trans (runSlots_pure bcCap 1 {0, 1} _ _)
 
 /-- Concrete relay helpers, `handle_idle` with an already-populated response entry,
-`relayStateDecoder` round-trip, and the retained unconditional synchronous-abort boundary at
-`C = ∅`. -/
+`relayStateDecoder` round-trip, and the `C.Nonempty`-gated synchronous-abort boundary (no-op at
+`C = ∅`, aborting honest parties at `C = {2}`). -/
 private example (p : Fin 3 → MultiHComPartyWordState 3) (s : MultiHComBCRelayState 3)
     (hs : s.view 2 = {}) :
     forwardable 1 ({} : MultiHComPubWordState 3) (.deliverCommit 2 0 1) = false ∧
@@ -2099,17 +2099,29 @@ private example (p : Fin 3 → MultiHComPartyWordState 3) (s : MultiHComBCRelayS
           pure (r, ⟨p, { response := [(bcRound, true)] }⟩)) ∧
       (∃ (eB : MultiBCState 3 ↪ List Bool) (dB : Decoder eB),
         (relayStateDecoder dB).decode (encRelayState 3 eB s) = s) ∧
+      multiHComBCNetHandle 1 (bcCap 1) (∅ : Finset (Fin 3)) (.step (.abort 0)) {} =
+        pure (.ack, ({} : MultiHComBCWordState 3)) ∧
       (∃ st' : MultiHComBCWordState 3,
-        multiHComBCNetHandle 1 (bcCap 1) (∅ : Finset (Fin 3)) (.step (.abort 0)) {} =
-          pure (.ack, st') ∧ ∀ i : Fin 3, (st'.party i).aborted = [0]) := by
+        multiHComBCNetHandle 1 (bcCap 1) ({2} : Finset (Fin 3)) (.step (.abort 0)) {} =
+          pure (.ack, st') ∧
+          (st'.party 0).aborted = [0] ∧ (st'.party 1).aborted = [0] ∧
+          (st'.party 2).aborted = []) := by
   obtain ⟨eB, dB, _⟩ := fMultiBCWord_exists_computable_steps 3
     (computable_multiHComBCCap 3 bcCap_polyTime) (msgCap := multiHComBCMsgCap) (.const 1)
   refine ⟨by decide, rfl, ?_, rfl, rfl, rfl, rfl,
     handle_idle (key := .response bcRound) false (by decide),
-    ⟨eB, dB, (relayStateDecoder dB).decode_enc s⟩, ?_⟩
+    ⟨eB, dB, (relayStateDecoder dB).decode_enc s⟩, ?_, ?_⟩
   · simp only [relayOuter, MultiHComNetQ.bcKey, MultiHComNetQ.actor, hs]
     exact ite_eq_right (by decide)
-  · refine ⟨{ party := fun i => { aborted := [0] } }, ?_, fun _ => rfl⟩
+  · dsimp only [multiHComBCNetHandle, MultiHComProtocolWord.netHandleWord,
+      MultiHComHybridWordState.setAbortAll]
+    simp only [Finset.not_nonempty_empty, ↓reduceIte]
+    rfl
+  · refine ⟨{ party := fun i => if i ∈ ({2} : Finset (Fin 3)) then {} else { aborted := [0] } },
+      ?_, by decide, by decide, by decide⟩
+    dsimp only [multiHComBCNetHandle, MultiHComProtocolWord.netHandleWord,
+      MultiHComHybridWordState.setAbortAll]
+    simp only [Finset.singleton_nonempty, ↓reduceIte]
     rfl
 
 /-- Exact relay execution equivalence across `n = 0, 1, 2, 3` and empty, partial,
@@ -2914,7 +2926,8 @@ private example :
       ((fMultiHComWord 3 bcCap).toProtocol κ {0, 1})
     let L := liftAdversary (n := 3) (In := MultiHComInput 3) (Out := MultiHComOutput 3)
       (S κ {0, 1})
-    let s₀ : F.State := MultiHComWordState.init (bcCap κ)
+    let s₀ : F.State :=
+      MultiHComWordState.init (bcCap κ) (decide ({0, 1} : Finset (Fin 3)).Nonempty)
     have hq : (F.handle (.inl (2, .queryCommit 0 0))).run s₀ = pure (none, s₀) :=
       congrArg (StateT.run · s₀)
         (corruptRouter_handle_inl_of_notMem {0, 1} _ h2 (.queryCommit 0 0))

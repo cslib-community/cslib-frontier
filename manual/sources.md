@@ -1013,6 +1013,15 @@ Kenneth J. Arrow and Gerard Debreu.
 *Econometrica* 22(3), 265–290, 1954. https://doi.org/10.2307/1907353 . Bibliographic metadata only (library key `ArrowDebreu1954`); the journal PDF was not directly inspected, so internal theorem and page locators remain `unverified` in the results registry.
 Cited for the Arrow–Debreu competitive equilibrium and Pareto optimality (First Welfare Theorem) foundations in [Basic.lean](../CslibFrontier/GameTheory/Market/Basic.lean).
 
+<a id="artsemyeu2026coupledflow"></a>
+## artsemyeu2026coupledflow
+
+Uladzislau Artsemyeu.
+*Low-Rank Cutting Planes versus Local Exclusion Sharing on Regular Exact Cover*.
+[Hexagon 2612.02891v1](https://hexagonmath.org/2612.02891v1) (bibliography key `Artsemyeu2026CoupledFlow`).
+Theorem 1.1 and §2 give the original family and exclusion-sharing rules used in [Exchange.lean](../CslibFrontier/Logics/Propositional/Algebraic/CoupledFlow/Exchange.lean).
+The bound on the number of rounds concerns semantic closure.
+
 <a id="asharovjainlopezalttromervaikuntanathanwichs2012"></a>
 ## asharovjainlopezalttromervaikuntanathanwichs2012
 
@@ -8907,6 +8916,15 @@ Zeyong Li.
 Proceedings of the 56th Annual ACM Symposium on Theory of Computing (STOC 2024), 2000–2007, 2024; preprint arXiv:2310.17762 (bibliography key `Li2024`). https://doi.org/10.1145/3618260.3649615 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [Histree.lean](../CslibFrontier/Computability/Complexity/Classes/S2P/Histree.lean), [RangeAvoidance.lean](../CslibFrontier/Computability/Complexity/Classes/S2P/RangeAvoidance.lean), and [HistreeOrder.lean](../CslibFrontier/Computability/Complexity/Classes/L2P/HistreeOrder.lean) for the succinct GGM `Histree` description, deterministic symmetric selector, and single-valued `FS₂P` range avoidance.
 
+<a id="li2026synchronized"></a>
+## li2026synchronized
+
+Yangcheng Li.
+*Synchronized Algebraic Width, Case Rank, and the Power of Clause Exchange*.
+[Hexagon 2612.09224v1](https://hexagonmath.org/2612.09224v1) (bibliography key `Li2026Synchronized`).
+Definition 2.1 and §5 (Lemma 5.1, Theorem 5.2 and Corollary 5.3) motivate [Exchange.lean](../CslibFrontier/Logics/Propositional/Algebraic/CoupledFlow/Exchange.lean).
+The new argument uses surviving probes for exact cover and counts path supports directly, without invoking the full width characterization.
+
 <a id="libkin2004"></a>
 ## libkin2004
 
@@ -10606,6 +10624,17 @@ For a Boolean target, `δ = 1` gives a strict PTF and a majority of exactly `⌈
 Both statements use positive dimension as in the sampling argument.
 At `n = 0` the bound permits zero samples, which cannot approximate the constant one to strict error below one.
 [ODonnellSparseApproximation](../CslibFrontierResults/Entries/ODonnellSparseApproximation.lean) registers both results.
+§5.6, p. 135, Exercise 5.13 asks for a sparse PTF representing a DNF of size `s` (Definitions 4.1 and 4.3, pp. 93–94).
+[SparseThreshold](../CslibFrontier/Logics/Propositional/DNF/SparseThreshold.lean) treats each term as a system of singleton parity constraints, allowing repeated or contradictory literals.
+One minus twice the number of satisfied terms has the desired signs with margin at least one and Fourier one-norm at most `2s + 1`.
+Theorem 5.12 applied once to that function gives strict PTF sparsity at most `4n(2s + 1)²` for `n ≥ 1`, including the empty DNF.
+For `s ≥ 1` this is at most `36ns²`, proving both the cubic bound and the quadratic improvement in [ODonnellDNFSparseThreshold](../CslibFrontierResults/Entries/ODonnellDNFSparseThreshold.lean).
+§5.6, pp. 135–136, Exercise 5.15 uses the uniform truth tables of Exercise 1.7 (p. 35).
+[RandomThreshold](../CslibFrontier/Probability/BitString/RandomThreshold.lean) averages character products over a nonempty family `F` to obtain a symmetric kernel with diagonal one and off-diagonal squared sum `2ⁿ/|F| − 1`.
+For `n ≥ 1`, `0 < ε < 1` and `|F| ≥ (1 − ε²/(6n))2ⁿ`, a [Rademacher tail bound](../CslibFrontier/Probability/BitString/Rademacher/Tail.lean) gives failure probability at most `4⁻ⁿ` per input for interpolation to error below `ε`.
+A union bound gives uniform approximation with failure probability at most `2⁻ⁿ`.
+Taking `ε = 1/2` and all characters of degree at most `n/2 + √(n log(24n)/2)` gives a strict threshold representation with the same guarantee, using the natural logarithm.
+[ODonnellRandomThreshold](../CslibFrontierResults/Entries/ODonnellRandomThreshold.lean) registers all four parts.
 §2.6, p. 64, Exercise 2.39 (`NS_δ[f] ≤ 2α` for all `δ ∈ [0, 1]`, for `f : {−1, 1}ⁿ → {−1, 1}` with `α = min(Pr[f = 1], Pr[f = −1])`).
 [Noise](../CslibFrontier/Foundations/BooleanAnalysis/Noise.lean) proves it for every `δ ≤ 1`, with `α` written as the relative Hamming distance to the nearer constant, as for Theorem 2.39 in [EdgeIsoperimetry](../CslibFrontier/Foundations/BooleanAnalysis/EdgeIsoperimetry.lean), and also bounds `NS_δ[f]` by twice the distance to either constant.
 §9.6, p. 270, Corollary 9.32: if `Var[f] ≥ 1/2`, some `S` with `0 < |S| ≤ O(I[f])` has squared Fourier coefficient at least exp(−O(I[f]²)), proved by taking `ε = 1/8` in Friedgut's Junta Theorem (p. 269), whose spectral half comes from the proof of Theorem 9.28 (pp. 268–269); and Remark 9.33: if `Var[f] < 1/2`, the squared empty coefficient is at least `1/2`.
