@@ -195,14 +195,6 @@ private theorem computableInPolyTime_canonicalPk {α β : Type} {encIn : α ↪ 
       encIn (encProd encD encBits)).encoding_comp
   realize_ppt
 
-private theorem computableInPolyTime_optGuard {α β : Type} {encIn : α ↪ List Bool}
-    {encOut : β ↪ List Bool} {cond : α → Bool} {body : α → β}
-    (hcond : ComputableInPolyTime cond encIn encBool)
-    (hbody : ComputableInPolyTime body encIn encOut) :
-    ComputableInPolyTime (fun a => if cond a then some (body a) else none)
-      encIn (encSilentOption encOut) :=
-  hcond.ite ((ComputableInPolyTime.optionSome encOut).comp hbody) (ComputableInPolyTime.const none)
-
 private theorem computableInPolyTime_keyedBitwiseMap {β : Type} {encB : β ↪ List Bool}
     {stepFn : ℕ → List Bool → List Bool → β}
     (hstepFn : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => stepFn x.1 x.2.1 x.2.2)
@@ -254,7 +246,8 @@ private theorem computableInPolyTime_keyedBitwiseOpt {β γ : Type} {encB : β �
       (encKeyedInput encBits) encBool :=
     ((computableInPolyTime_frames.comp hct).encoding_comp).beq hct
   exact (hkey.bool_and' hcanon).ite
-    (computableInPolyTime_optGuard hall (hpost.comp hunwrap))
+    (hall.ite ((ComputableInPolyTime.optionSome encG).comp (hpost.comp hunwrap))
+      (ComputableInPolyTime.const none))
     (ComputableInPolyTime.const none)
 
 private theorem bitwiseDecryptOpt_bitwiseEncrypt
@@ -411,23 +404,10 @@ private theorem map_undelimit_twoKeyBundle {keyGen : ProbComp (List Bool × List
   simp only [pmf_norm, undelimit_encProd, encBits_apply, PMF.bind_const]
   exact PMF.bind_pure_comp _ _
 
-private theorem smul_generator_ne_zero (F : PrimeOrderGroupFamily) (d : F.Desc)
-    {α : ZMod (F.order d)} (hα : α ≠ 0) :
-    α • F.generator d ≠ 0 := by
-  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  intro h
-  rcases smul_eq_zero.mp h with rfl | hg
-  · exact hα rfl
-  · exact F.generator_ne_zero d hg
-
 private theorem encode_smul_generator_bne_zero (F : PrimeOrderGroupFamily) (d : F.Desc)
     {α : ZMod (F.order d)} (hα : α ≠ 0) :
     (F.encode d (α • F.generator d) != F.encode d 0) = true :=
-  bne_iff_ne.mpr <| (F.encode_injective d).ne (smul_generator_ne_zero F d hα)
-
-private theorem isElem₀_encode (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
-    (x : P.G₀.Carrier d) : P.isElem₀ (d, P.G₀.encode d x) = true :=
-  P.toDecodableG₀.isElem_encode d x
+  bne_iff_ne.mpr <| (F.encode_injective d).ne (smul_ne_zero hα (F.generator_ne_zero d))
 
 /-! ### Bidirectional Blaze-Bleumer-Strauss (`BBS`) word-level scheme -/
 
@@ -591,7 +571,8 @@ theorem computableInPolyTime_bbsReKeyGen {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => bbsReKeyGen F d x.1 x.2.1 x.2.2)
       (encKeyedInput encBits) (encSilentOption encBits) :=
-  computableInPolyTime_optGuard (by realize_ppt [encKeyedInput]) (by realize_ppt [encKeyedInput])
+  ComputableInPolyTime.ite (by realize_ppt [encKeyedInput])
+    (by realize_ppt [encKeyedInput]) (ComputableInPolyTime.const none)
 
 /-- `bbsEncryptEncoded` is uniformly strict PPT whenever `d` is computable in polynomial time. -/
 theorem isPPTOn_bbsEncryptEncoded {d : ℕ → F.Desc}
@@ -605,7 +586,8 @@ theorem computableInPolyTime_bbsReEncrypt {d : ℕ → F.Desc}
     (hd : ComputableInPolyTime d encUnary F.encDesc) :
     ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => bbsReEncrypt F d x.1 x.2.1 x.2.2)
       (encKeyedInput encBits) (encSilentOption encBits) :=
-  computableInPolyTime_optGuard (by realize_ppt [encKeyedInput]) (by realize_ppt [encKeyedInput])
+  ComputableInPolyTime.ite (by realize_ppt [encKeyedInput])
+    (by realize_ppt [encKeyedInput]) (ComputableInPolyTime.const none)
 
 /-- `bbsDecryptEncoded` is computable in polynomial time whenever `d` is. -/
 theorem computableInPolyTime_bbsDecryptEncoded {d : ℕ → F.Desc}
@@ -613,7 +595,8 @@ theorem computableInPolyTime_bbsDecryptEncoded {d : ℕ → F.Desc}
     ComputableInPolyTime
       (fun x : ℕ × List Bool × List Bool => bbsDecryptEncoded F d x.1 x.2.1 x.2.2)
       (encKeyedInput encBits) (encSilentOption encBits) :=
-  computableInPolyTime_optGuard (by realize_ppt [encKeyedInput]) (by realize_ppt [encKeyedInput])
+  ComputableInPolyTime.ite (by realize_ppt [encKeyedInput])
+    (by realize_ppt [encKeyedInput]) (ComputableInPolyTime.const none)
 
 /-- `bbsEncryptBit` is uniformly strict PPT whenever `d` is computable in polynomial time. -/
 theorem isPPTOn_bbsEncryptBit {d : ℕ → F.Desc} (hd : ComputableInPolyTime d encUnary F.encDesc) :
@@ -798,10 +781,9 @@ private theorem bbsDecryptEncoded_of_bbsEnc (F : DecodablePrimeOrderGroupFamily)
   have hinv := BinaryGcd.natCast_modInv_eq_inv_of_prime (F.prime_order (d n)) ha1 haq
   have ha0 : 0 < a := by omega
   have hc₁ : (F.encode (d n) (r • ((a : ZMod (F.order (d n))) • F.generator (d n))) !=
-      F.encode (d n) 0) = true := bne_iff_ne.mpr <| by
+      F.encode (d n) 0) = true := by
     rw [smul_smul]
-    exact (F.encode_injective (d n)).ne
-      (smul_generator_ne_zero F.toPrimeOrderGroupFamily (d n) (mul_ne_zero hr hane))
+    exact encode_smul_generator_bne_zero F.toPrimeOrderGroupFamily (d n) (mul_ne_zero hr hane)
   simp only [bbsDecryptEncoded, BBS.enc, ofBits_encNat, ha0, haq, and_self, decide_true,
     beq_self_eq_true, undelimit_encProd, dropDelimited_encProd_encBits, encBits_apply,
     F.isElem_encode, hc₁, Bool.and_self, ↓reduceIte, F.smul_encode, hinv, F.wordSub_encode]
@@ -1005,8 +987,9 @@ private example (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (n : �
     simp only [undelimit_encProd_encBits, BBS.enc] at hc1
     have h0 := F.encode_injective (d n) hc1
     rw [smul_smul] at h0
-    exact smul_generator_ne_zero F.toPrimeOrderGroupFamily (d n)
-      (mul_ne_zero (F.natCast_ne_zero_of_mem_sampleNonzeroExp n (d n) hr) hα') h0.symm
+    exact smul_ne_zero
+      (mul_ne_zero (F.natCast_ne_zero_of_mem_sampleNonzeroExp n (d n) hr) hα')
+      (F.generator_ne_zero (d n)) h0.symm
 
 private example (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (n : ℕ)
     (rk ct : List Bool)
@@ -1103,7 +1086,7 @@ private theorem afghG0_smul_valid (P : TargetDecodablePairing) (d : P.G₀.Desc)
     {α : ZMod (P.G₀.order d)} (hα : α ≠ 0) :
     P.isElem₀ (d, P.G₀.encode d (α • P.G₀.generator d)) = true ∧
       (P.G₀.encode d (α • P.G₀.generator d) != P.G₀.encode d 0) = true :=
-  ⟨isElem₀_encode P.toDecodablePairingGroupFamily d _,
+  ⟨P.toDecodableG₀.isElem_encode d _,
     encode_smul_generator_bne_zero P.G₀ d hα⟩
 
 variable (P : TargetDecodablePairing)
@@ -1342,7 +1325,8 @@ theorem computableInPolyTime_afghReKeyGen {d : ℕ → P.G₀.Desc}
     (hd : ComputableInPolyTime d encUnary P.G₀.encDesc) :
     ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => afghReKeyGen P d x.1 x.2.1 x.2.2)
       (encKeyedInput encBits) (encSilentOption encBits) :=
-  computableInPolyTime_optGuard (by realize_ppt [encKeyedInput]) (by realize_ppt [encKeyedInput])
+  ComputableInPolyTime.ite (by realize_ppt [encKeyedInput])
+    (by realize_ppt [encKeyedInput]) (ComputableInPolyTime.const none)
 
 /-- `afghEncrypt₁Encoded` is uniformly strict PPT whenever `d` is. -/
 theorem isPPTOn_afghEncrypt₁Encoded {d : ℕ → P.G₀.Desc}
@@ -1369,7 +1353,8 @@ theorem computableInPolyTime_afghReEncrypt {d : ℕ → P.G₀.Desc}
     ComputableInPolyTime
       (fun x : ℕ × List Bool × List Bool => afghReEncrypt P d x.1 x.2.1 x.2.2)
       (encKeyedInput encBits) (encSilentOption encBits) :=
-  computableInPolyTime_optGuard (by realize_ppt [encKeyedInput]) (by realize_ppt [encKeyedInput])
+  ComputableInPolyTime.ite (by realize_ppt [encKeyedInput])
+    (by realize_ppt [encKeyedInput]) (ComputableInPolyTime.const none)
 
 /-- `afghColludeWeakKey` is computable in polynomial time whenever `d` is. -/
 theorem computableInPolyTime_afghColludeWeakKey {d : ℕ → P.G₀.Desc}
@@ -1377,7 +1362,8 @@ theorem computableInPolyTime_afghColludeWeakKey {d : ℕ → P.G₀.Desc}
     ComputableInPolyTime
       (fun x : ℕ × List Bool × List Bool => afghColludeWeakKey P d x.1 x.2.1 x.2.2)
       (encKeyedInput encBits) (encSilentOption encBits) :=
-  computableInPolyTime_optGuard (by realize_ppt [encKeyedInput]) (by realize_ppt [encKeyedInput])
+  ComputableInPolyTime.ite (by realize_ppt [encKeyedInput])
+    (by realize_ppt [encKeyedInput]) (ComputableInPolyTime.const none)
 
 /-- `afghDecrypt₂WeakEncoded` is computable in polynomial time whenever `d` is. -/
 theorem computableInPolyTime_afghDecrypt₂WeakEncoded {d : ℕ → P.G₀.Desc}
@@ -1385,7 +1371,8 @@ theorem computableInPolyTime_afghDecrypt₂WeakEncoded {d : ℕ → P.G₀.Desc}
     ComputableInPolyTime
       (fun x : ℕ × List Bool × List Bool => afghDecrypt₂WeakEncoded P d x.1 x.2.1 x.2.2)
       (encKeyedInput encBits) (encSilentOption encBits) :=
-  computableInPolyTime_optGuard (by realize_ppt [encKeyedInput]) (by realize_ppt [encKeyedInput])
+  ComputableInPolyTime.ite (by realize_ppt [encKeyedInput])
+    (by realize_ppt [encKeyedInput]) (ComputableInPolyTime.const none)
 
 /-- `afghDecrypt₂Encoded` is computable in polynomial time whenever `d` is. -/
 theorem computableInPolyTime_afghDecrypt₂Encoded {d : ℕ → P.G₀.Desc}
@@ -1393,7 +1380,8 @@ theorem computableInPolyTime_afghDecrypt₂Encoded {d : ℕ → P.G₀.Desc}
     ComputableInPolyTime
       (fun x : ℕ × List Bool × List Bool => afghDecrypt₂Encoded P d x.1 x.2.1 x.2.2)
       (encKeyedInput encBits) (encSilentOption encBits) :=
-  computableInPolyTime_optGuard (by realize_ppt [encKeyedInput]) (by realize_ppt [encKeyedInput])
+  ComputableInPolyTime.ite (by realize_ppt [encKeyedInput])
+    (by realize_ppt [encKeyedInput]) (ComputableInPolyTime.const none)
 
 /-- `afghEncryptBit₁` is uniformly strict PPT whenever `d` is computable in polynomial time. -/
 theorem isPPTOn_afghEncryptBit₁ {d : ℕ → P.G₀.Desc}
@@ -1622,7 +1610,8 @@ theorem eval_afghEncrypt₂Encoded (d : ℕ → P.G₀.Desc) (n : ℕ)
               P.GT.encode (d n) ((r : ZMod (P.G₀.order (d n))) • P.GT.generator (d n))))) := by
   have hne : (P.G₀.encode (d n) u != P.G₀.encode (d n) 0) = true :=
     bne_iff_ne.mpr <| (P.G₀.encode_injective (d n)).ne hu
-  have his₀ := isElem₀_encode P.toDecodablePairingGroupFamily (d n) u
+  have his₀ : P.isElem₀ (d n, P.G₀.encode (d n) u) = true :=
+    P.toDecodableG₀.isElem_encode (d n) u
   have hisT : P.toDecodableGT.isElem (d n, m) = true :=
     (P.toDecodableGT.isElem_eq_true_iff (d n) m).mpr hm
   simp only [afghEncrypt₂Encoded, dropDelimited_encProd_encBits, beq_self_eq_true, his₀, hne, hisT,
@@ -1991,8 +1980,9 @@ private example (P : TargetDecodablePairing) (hsym : P.G₁ = P.G₀.self) (d : 
         simpa [BBS.enc] using congrArg undelimit heq
       have h0 := P.GT.encode_injective (d n) hc1
       rw [smul_smul] at h0
-      exact smul_generator_ne_zero P.GT.toFamily (d n)
-        (mul_ne_zero (P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n (d n) hr) hα') h0.symm
+      exact smul_ne_zero
+        (mul_ne_zero (P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n (d n) hr) hα')
+        (P.GT.toFamily.generator_ne_zero (d n)) h0.symm
     · intro hmem
       rw [hpkEq] at hmem
       obtain ⟨r, hr, heq⟩ := (mem_support_afghEncrypt₂Encoded_iff d n hα' m _).mp hmem
@@ -2002,8 +1992,9 @@ private example (P : TargetDecodablePairing) (hsym : P.G₁ = P.G₀.self) (d : 
         simpa using congrArg undelimit heq
       have h0 := P.G₀.encode_injective (d n) hc1
       rw [smul_smul] at h0
-      exact smul_generator_ne_zero P.G₀ (d n)
-        (mul_ne_zero (P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n (d n) hr) hα') h0.symm
+      exact smul_ne_zero
+        (mul_ne_zero (P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n (d n) hr) hα')
+        (P.G₀.generator_ne_zero (d n)) h0.symm
 
 private example (P : TargetDecodablePairing) (d : ℕ → P.G₀.Desc) (n : ℕ)
     (rk ct : List Bool)
