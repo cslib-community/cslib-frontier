@@ -21,7 +21,8 @@ Umbrella module re-exporting the purely algebraic and combinatorial formalizatio
 dependency, checked by `assert_not_exists Real`) of list coloring, Alon–Tarsi orientations,
 Erdős–Rubin–Taylor bipartite separations, kernel-perfect orientations, Kőnig's bipartite
 edge-coloring theorem, and the inductive `(1, 1, 3, 5)` list-coloring step after Thomassen,
-together with a bipartite list edge-coloring upper bound and Dinitz's list Latin square theorem:
+together with a bipartite list edge-coloring upper bound and a selection result for Dinitz's
+problem, with one color per cell and distinct colors within each row and column.
 
 * `AlonTarsi`: `IsProperListColoring`, `IsSizeChoosable`, `IsChoosable`, `GraphOrientation`,
   `orientationPoly`, `eulerianSubdigraphs`, `evenEulerianCount`, `oddEulerianCount`,
@@ -37,22 +38,29 @@ together with a bipartite list edge-coloring upper bound and Dinitz's list Latin
   `isChoosable_five_and_boundary_three_of_isThomassenReducible`, `wheelGraph`, `octahedronGraph`,
   `icosahedronGraph`, and `wheel_completeBipartite_octahedron_icosahedron_choosable`.
 * This module re-exports all four submodules and uses Galvin's argument [Galvin1995] to prove
-  the list edge-coloring upper bound for bipartite pair sets and bipartite `SimpleGraph`s
-  (`galvin_bipartite_list_edgeColoring`, `galvin_simpleGraph_edgeChoosable_maxDegree`).
+  the list edge-coloring upper bound for bipartite pair sets with finite endpoint types and
+  finite bipartite `SimpleGraph`s. Both results use a nonempty color type for the total maps
+  on ambient pairs.
   The stable-matching kernel comes from `Cslib.Combinatorics.exists_indexedStableBipartiteMatching`.
-  This module also proves Dinitz's `n × n` list Latin square theorem (`dinitz_list_latin_square`).
+  For Dinitz's problem, one can select one color per cell of an `n × n` array of finite lists
+  of size at least `n`, with distinct selections within each row and column. The color type
+  may be empty.
 
 The extension to bipartite graphs with parallel edges remains open in this formalization.
 
 ## Main results
 
-* `Cslib.Combinatorics.Choosability.galvin_bipartite_list_edgeColoring` gives a proper list edge
-  coloring of `E : Finset (A × B)` whenever each edge list has size at least `bipMaxDegree E`.
-* `Cslib.Combinatorics.Choosability.galvin_simpleGraph_edgeChoosable_maxDegree` gives a proper list
-  edge coloring of a finite bipartite `SimpleGraph` `G` whenever each edge list has size at least
-  `G.maxDegree`.
-* `Cslib.Combinatorics.Choosability.dinitz_list_latin_square`: Dinitz's `n × n` list Latin
-  square theorem.
+* `Cslib.Combinatorics.Choosability.galvin_bipartite_list_edgeColoring`: For finite endpoint types
+  `A` and `B` and a nonempty color type, a list assignment on all of `A × B` with lists of size
+  at least `bipMaxDegree E` on `E : Finset (A × B)` admits a coloring on all of `A × B` that is
+  proper and respects the lists on `E`.
+* `Cslib.Combinatorics.Choosability.galvin_simpleGraph_edgeChoosable_maxDegree`: For a bipartite
+  `SimpleGraph` `G` on a finite vertex type `V` and a nonempty color type, a list assignment on
+  all unordered vertex pairs `Sym2 V` with lists of size at least `G.maxDegree` on the edges
+  admits a coloring on all of `Sym2 V` that is proper and respects the lists on the edges.
+* `Cslib.Combinatorics.Choosability.dinitz_list_latin_square`: From an `n × n` array of finite lists
+  of size at least `n`, select one color per cell so that colors are distinct within each row and
+  column. The color type may be empty.
 
 ## References
 
@@ -101,9 +109,10 @@ private def galvinOrientation {A B : Type u} [DecidableEq A] [DecidableEq B]
     have hcne := hcol_prop _ e₁.property _ e₂.property (fun h => hne (Subtype.ext h)) hsh
     grind
 
-/-- Using Galvin's argument [Galvin1995], a bipartite pair set `E : Finset (A × B)` admits a
-proper list edge coloring whenever each edge list has size at least the maximum degree
-`bipMaxDegree E`. -/
+/-- Using Galvin's argument [Galvin1995], a bipartite pair set `E : Finset (A × B)` with finite
+endpoint types `A` and `B` admits a proper list edge coloring from a nonempty color type. The
+list assignment and the resulting coloring are total on `A × B`. Only edges in `E` need lists
+of size at least `bipMaxDegree E`, and only those edges must respect the lists and properness. -/
 theorem galvin_bipartite_list_edgeColoring {A B : Type u} [Fintype A] [Fintype B]
     [DecidableEq A] [DecidableEq B] {α : Type*} [Nonempty α]
     (E : Finset (A × B)) (L : A × B → Finset α)
@@ -167,8 +176,10 @@ private lemma bipMaxDegree_le_of_mapsTo {A B : Type u} [Fintype A] [Fintype B]
       (Finset.card_le_card_of_injOn Prod.fst (fun p hp => by grind)
         fun _ _ _ _ _ => by grind).trans hTd)
 
-/-- Using Galvin's argument [Galvin1995], a finite bipartite simple graph `G` admits a proper list
-edge coloring whenever each edge list has size at least the maximum degree `G.maxDegree`. -/
+/-- Using Galvin's argument [Galvin1995], a bipartite simple graph `G` on a finite vertex type `V`
+admits a proper list edge coloring from a nonempty color type. The list assignment and the
+resulting coloring are total on the unordered vertex pairs `Sym2 V`. Only edges of `G` need lists
+of size at least `G.maxDegree`, and only those edges must respect the lists and properness. -/
 theorem galvin_simpleGraph_edgeChoosable_maxDegree {V : Type u} [Fintype V]
     {α : Type*} [Nonempty α] (G : SimpleGraph V) [DecidableRel G.Adj]
     (hbip : G.IsBipartite) (L : Sym2 V → Finset α)
@@ -204,8 +215,9 @@ theorem galvin_simpleGraph_edgeChoosable_maxDegree {V : Type u} [Fintype V]
     (fun h => hne (hs₁.symm.trans (h ▸ hs₂)))
     (by grind [part.valid (Finset.mem_filter.1 hp₁).2.1, part.valid (Finset.mem_filter.1 hp₂).2.1])
 
-/-- Dinitz's conjecture (`[Galvin1995]`): every `n × n` array of lists of size `≥ n` admits a
-Latin-square transversal. -/
+/-- From an `n × n` array of finite lists of size at least `n`, select one color per cell so
+that the selected colors are distinct within each row and column. The color type may be empty.
+See [Galvin1995] for background on Dinitz's problem. -/
 theorem dinitz_list_latin_square {α : Type*} (n : ℕ)
     (L : Fin n → Fin n → Finset α) (hL : ∀ i j : Fin n, n ≤ (L i j).card) :
     ∃ M : Fin n → Fin n → α,
