@@ -28,13 +28,14 @@ at both ports of each edge and at the slots for the lower demands.
 ## Main definitions
 
 * `IsDegreeCover` says that a finite set of graph edges meets the lower degree demands.
-* `IsDegreeIntervalCover` adds upper degree bounds to a degree cover.
 * `degreeIntervalPolytope` is the fractional region with both degree bounds.
 * `degreeCoverPolytope` is the fractional degree-cover region inside the unit box.
 
 ## Main results
 
 * `matchingIndicator_mem_degreeCoverPolytope_iff` characterizes feasible indicators.
+* `matchingIndicator_mem_degreeIntervalPolytope_iff` adds both upper degree counts to that
+  characterization.
 * `degreeIntervalPolytope_eq_convexHull` gives the hull for simultaneous degree bounds.
 * `degreeCoverPolytope_eq_convexHull` gives the hull for arbitrary natural lower degree demands.
 
@@ -68,14 +69,6 @@ lower bounds on the row and column sums. -/
   {x | (∀ i j, 0 ≤ x i j ∧ x i j ≤ 1) ∧ (∀ i j, G (i, j) = false → x i j = 0) ∧
     (∀ i, (dL i : ℝ) ≤ ∑ j, x i j) ∧ ∀ j, (dR j : ℝ) ≤ ∑ i, x i j}
 
-/-- A degree cover satisfying the upper degree bound at each endpoint. -/
-@[expose] def IsDegreeIntervalCover [DecidableEq L] [DecidableEq R]
-    (G : L × R → Bool) (dL : L → ℕ) (dR : R → ℕ) (uL : L → ℕ) (uR : R → ℕ)
-    (M : Finset (L × R)) : Prop :=
-  IsDegreeCover G dL dR M ∧
-    (∀ i, #(M.filter fun e => e.1 = i) ≤ uL i) ∧
-    ∀ j, #(M.filter fun e => e.2 = j) ≤ uR j
-
 /-- The unit-box degree-cover region with natural lower and upper bounds at both endpoints. -/
 @[expose] def degreeIntervalPolytope [Fintype L] [Fintype R]
     (G : L × R → Bool) (dL : L → ℕ) (dR : R → ℕ) (uL : L → ℕ) (uR : R → ℕ) :
@@ -97,13 +90,17 @@ theorem matchingIndicator_mem_degreeCoverPolytope_iff
     matchingIndicator_support_iff]
   simp only [matchingIndicator, of_apply, hrow, hcol, Nat.cast_le]
 
-private theorem matchingIndicator_mem_degreeIntervalPolytope_iff
+/-- An indicator lies in the degree interval polytope exactly when its edge set is a degree
+cover whose incident-edge counts respect the upper bounds on both sides. -/
+theorem matchingIndicator_mem_degreeIntervalPolytope_iff
     (G : L × R → Bool) (dL : L → ℕ) (dR : R → ℕ) (uL : L → ℕ) (uR : R → ℕ)
     (M : Finset (L × R)) :
     matchingIndicator M ∈ degreeIntervalPolytope G dL dR uL uR ↔
-      IsDegreeIntervalCover G dL dR uL uR M := by
+      IsDegreeCover G dL dR M ∧
+        (∀ i, #(M.filter fun e => e.1 = i) ≤ uL i) ∧
+        ∀ j, #(M.filter fun e => e.2 = j) ≤ uR j := by
   obtain ⟨hrow, hcol⟩ := sum_degree_indicators (A := ℝ) M
-  simp only [degreeIntervalPolytope, Set.mem_ofPred_eq, IsDegreeIntervalCover,
+  simp only [degreeIntervalPolytope, Set.mem_ofPred_eq,
     matchingIndicator_mem_degreeCoverPolytope_iff]
   simp only [matchingIndicator, of_apply, hrow, hcol, Nat.cast_le]
 
@@ -426,7 +423,9 @@ private theorem coverProjection_indicator {G : L × R → Bool} {dL uL : L → �
     (hM : matchingIndicator M ∈ matchingPolytopeWithCoverage (coverGadget G dL dR uL uR)
       (coveredSlots dL uL) (coveredSlots dR uR)) :
     coverProjection G dL dR uL uR (matchingIndicator M) ∈
-      matchingIndicator '' {N | IsDegreeIntervalCover G dL dR uL uR N} := by
+      matchingIndicator '' {N | IsDegreeCover G dL dR N ∧
+        (∀ i, #(N.filter fun e => e.1 = i) ≤ uL i) ∧
+        ∀ j, #(N.filter fun e => e.2 = j) ≤ uR j} := by
   classical
   let N : Finset (L × R) := (bipartiteEdges G).filter fun e => (Sum.inr e, Sum.inr e) ∉ M
   have mem_N e : e ∈ N ↔ G e = true ∧ (Sum.inr e, Sum.inr e) ∉ M := by
@@ -447,7 +446,9 @@ hull of indicators of graph edge sets satisfying those bounds. Infeasible interv
 theorem degreeIntervalPolytope_eq_convexHull (G : L × R → Bool)
     (dL : L → ℕ) (dR : R → ℕ) (uL : L → ℕ) (uR : R → ℕ) :
     degreeIntervalPolytope G dL dR uL uR =
-      convexHull ℝ (matchingIndicator '' {M | IsDegreeIntervalCover G dL dR uL uR M}) := by
+      convexHull ℝ (matchingIndicator '' {M | IsDegreeCover G dL dR M ∧
+        (∀ i, #(M.filter fun e => e.1 = i) ≤ uL i) ∧
+        ∀ j, #(M.filter fun e => e.2 = j) ≤ uR j}) := by
   classical
   refine Set.Subset.antisymm ?_ (convexHull_min ?_ (convex_degreeIntervalPolytope G dL dR uL uR))
   · intro x hx
@@ -482,16 +483,15 @@ theorem degreeCoverPolytope_eq_convexHull (G : L × R → Bool) (dL : L → ℕ)
     · simpa using sum_le_sum (s := univ) (g := fun _ => (1 : ℝ)) (fun j _ => (h.1 i j).2)
     · simpa using sum_le_sum (s := univ) (g := fun _ => (1 : ℝ)) (fun i _ => (h.1 i j).2)
   have hsets :
-      {M | IsDegreeIntervalCover G dL dR (fun _ => Fintype.card R) (fun _ => Fintype.card L) M} =
-        {M | IsDegreeCover G dL dR M} := by
+      {M | IsDegreeCover G dL dR M ∧
+        (∀ i : L, #(M.filter fun e => e.1 = i) ≤ Fintype.card R) ∧
+        ∀ j : R, #(M.filter fun e => e.2 = j) ≤ Fintype.card L} =
+      {M | IsDegreeCover G dL dR M} := by
     ext M
-    obtain ⟨hrow, hcol⟩ := sum_degree_indicators (A := ℕ) M
-    simp only [sum_boole, Nat.cast_id] at hrow hcol
-    refine ⟨fun h => h.1, fun h => ⟨h, fun i => ?_, fun j => ?_⟩⟩
-    · rw [← hrow i]
-      exact (card_filter_le _ _).trans_eq (card_univ)
-    · rw [← hcol j]
-      exact (card_filter_le _ _).trans_eq (card_univ)
+    simp only [Set.mem_ofPred_eq]
+    rw [← matchingIndicator_mem_degreeIntervalPolytope_iff G dL dR
+      (fun _ => Fintype.card R) (fun _ => Fintype.card L) M, hpoly,
+      matchingIndicator_mem_degreeCoverPolytope_iff]
   rw [← hpoly, degreeIntervalPolytope_eq_convexHull, hsets]
 
 -- A finite edge set can meet demands on infinite vertex types.
@@ -529,25 +529,30 @@ private example :
     let G : Bool × Bool → Bool := fun e => e.1 == e.2
     let d : Bool → ℕ := fun v => if v then 0 else 1
     matchingIndicator {(false, false)} ∈
-      convexHull ℝ (matchingIndicator '' {M | IsDegreeIntervalCover G d d d d M}) := by
+      convexHull ℝ (matchingIndicator '' {M | IsDegreeCover G d d M ∧
+        (∀ i, #(M.filter fun e => e.1 = i) ≤ d i) ∧
+        ∀ j, #(M.filter fun e => e.2 = j) ≤ d j}) := by
   intro G d
   rw [← degreeIntervalPolytope_eq_convexHull, matchingIndicator_mem_degreeIntervalPolytope_iff]
-  unfold IsDegreeIntervalCover IsDegreeCover
+  unfold IsDegreeCover
   decide
 
 -- Each row and column has mass 3/2, strictly between the lower and upper bounds.
 private example :
     (of fun (_ _ : Bool) => (3 / 4 : ℝ)) ∈
-      convexHull ℝ (matchingIndicator '' {M | IsDegreeIntervalCover
-        (fun _ : Bool × Bool => true) (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => 2) M}) := by
+      convexHull ℝ (matchingIndicator '' {M |
+        IsDegreeCover (fun _ : Bool × Bool => true) (fun _ => 1) (fun _ => 1) M ∧
+        (∀ i, #(M.filter fun e => e.1 = i) ≤ 2) ∧
+        ∀ j, #(M.filter fun e => e.2 = j) ≤ 2}) := by
   rw [← degreeIntervalPolytope_eq_convexHull]
   norm_num [degreeIntervalPolytope, degreeCoverPolytope, Fintype.sum_bool, Matrix.of_apply]
 
 -- A positive lower bound and a zero upper bound at the same endpoint give an empty hull.
 private example :
-    convexHull ℝ (matchingIndicator '' {M | IsDegreeIntervalCover
-      (fun _ : Unit × Unit => true) (fun _ => 1) (fun _ => 0) (fun _ => 0) (fun _ => 1) M}) =
-      ∅ := by
+    convexHull ℝ (matchingIndicator '' {M |
+      IsDegreeCover (fun _ : Unit × Unit => true) (fun _ => 1) (fun _ => 0) M ∧
+      (∀ i, #(M.filter fun e => e.1 = i) ≤ 0) ∧
+      ∀ j, #(M.filter fun e => e.2 = j) ≤ 1}) = ∅ := by
   rw [← degreeIntervalPolytope_eq_convexHull]
   apply Set.not_nonempty_iff_eq_empty.mp
   rintro ⟨x, hx⟩
@@ -557,10 +562,23 @@ private example :
 -- With an empty opposite side, an optional slot can remain unmatched at a zero-mass vertex.
 private example :
     matchingIndicator (∅ : Finset (Unit × Fin 0)) ∈
-      convexHull ℝ (matchingIndicator '' {M | IsDegreeIntervalCover
-        (fun _ : Unit × Fin 0 => true) (fun _ => 0) (fun _ => 0) (fun _ => 1) (fun _ => 0) M}) := by
+      convexHull ℝ (matchingIndicator '' {M |
+        IsDegreeCover (fun _ : Unit × Fin 0 => true) (fun _ => 0) (fun _ => 0) M ∧
+        (∀ i, #(M.filter fun e => e.1 = i) ≤ 1) ∧
+        ∀ j, #(M.filter fun e => e.2 = j) ≤ 0}) := by
   rw [← degreeIntervalPolytope_eq_convexHull, matchingIndicator_mem_degreeIntervalPolytope_iff]
-  unfold IsDegreeIntervalCover IsDegreeCover
+  unfold IsDegreeCover
   decide
+
+-- On one supported edge, the zero lift has a port and an optional slot on each side.
+-- The zero row and column masses exercise both port saturation calls at mass zero.
+private example :
+    coverLift (fun _ => 0) (fun _ => 0) (fun _ => 1) (fun _ => 1) (0 : Matrix Unit Unit ℝ) ∈
+      matchingPolytopeWithCoverage
+        (coverGadget (fun _ : Unit × Unit => true) (fun _ => 0) (fun _ => 0)
+          (fun _ => 1) (fun _ => 1))
+        (coveredSlots (fun _ => 0) (fun _ => 1)) (coveredSlots (fun _ => 0) (fun _ => 1)) := by
+  apply coverLift_mem
+  norm_num [degreeIntervalPolytope, degreeCoverPolytope]
 
 end Cslib.Algorithms.Lean.MaxFlow
