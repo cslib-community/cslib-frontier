@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatchingHull
+import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteDegrees
 import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteEdges
 import CslibFrontier.Algorithms.Lean.MaxFlow.PerfectMatchingHull
 import Mathlib.Data.Matrix.Basic
@@ -82,31 +83,6 @@ lower bounds on the row and column sums. -/
   {x | x ∈ degreeCoverPolytope G dL dR ∧
     (∀ i, ∑ j, x i j ≤ (uL i : ℝ)) ∧ ∀ j, ∑ i, x i j ≤ (uR j : ℝ)}
 
-private theorem card_filter_incident {T E : Type*} [Fintype T] [DecidableEq E]
-    (M : Finset E) (edge : T ↪ E) (p : E → Prop) [DecidablePred p]
-    (h : ∀ e, e ∈ Set.range edge ↔ p e) :
-    #(univ.filter fun t => edge t ∈ M) = #(M.filter p) := by
-  classical
-  have hpre : (univ.filter fun t => edge t ∈ M) = M.preimage edge edge.injective.injOn := by
-    ext t
-    simp only [mem_filter, mem_univ, true_and, mem_preimage]
-  rw [hpre, Finset.card_preimage]
-  exact congrArg Finset.card (filter_congr fun e _ => h e)
-
-private theorem card_filter_left [Fintype R] [DecidableEq L] [DecidableEq R]
-    (M : Finset (L × R)) (i : L) :
-    #(univ.filter fun j => (i, j) ∈ M) = #(M.filter fun e => e.1 = i) := by
-  apply card_filter_incident M ⟨Prod.mk i, Prod.mk_right_injective i⟩ (fun e => e.1 = i)
-  rintro ⟨i', j⟩
-  simp [eq_comm]
-
-private theorem card_filter_right [Fintype L] [DecidableEq L] [DecidableEq R]
-    (M : Finset (L × R)) (j : R) :
-    #(univ.filter fun i => (i, j) ∈ M) = #(M.filter fun e => e.2 = j) := by
-  apply card_filter_incident M ⟨fun i => (i, j), Prod.mk_left_injective j⟩ (fun e => e.2 = j)
-  rintro ⟨i, j'⟩
-  simp [eq_comm]
-
 variable [Fintype L] [Fintype R] [DecidableEq L] [DecidableEq R]
 
 /-- An indicator lies in the degree-cover polytope exactly when its edge set meets
@@ -116,20 +92,20 @@ theorem matchingIndicator_mem_degreeCoverPolytope_iff
     matchingIndicator M ∈ degreeCoverPolytope G dL dR ↔ IsDegreeCover G dL dR M := by
   have hb (i : L) (j : R) : 0 ≤ matchingIndicator M i j ∧ matchingIndicator M i j ≤ 1 := by
     by_cases he : (i, j) ∈ M <;> simp [matchingIndicator, he, zero_le_one]
+  obtain ⟨hrow, hcol⟩ := sum_degree_indicators (A := ℝ) M
   simp only [degreeCoverPolytope, Set.mem_ofPred_eq, IsDegreeCover, hb, implies_true, true_and,
     matchingIndicator_support_iff]
-  simp only [matchingIndicator, of_apply, sum_boole, Nat.cast_le, card_filter_left,
-    card_filter_right]
+  simp only [matchingIndicator, of_apply, hrow, hcol, Nat.cast_le]
 
 private theorem matchingIndicator_mem_degreeIntervalPolytope_iff
     (G : L × R → Bool) (dL : L → ℕ) (dR : R → ℕ) (uL : L → ℕ) (uR : R → ℕ)
     (M : Finset (L × R)) :
     matchingIndicator M ∈ degreeIntervalPolytope G dL dR uL uR ↔
       IsDegreeIntervalCover G dL dR uL uR M := by
+  obtain ⟨hrow, hcol⟩ := sum_degree_indicators (A := ℝ) M
   simp only [degreeIntervalPolytope, Set.mem_ofPred_eq, IsDegreeIntervalCover,
     matchingIndicator_mem_degreeCoverPolytope_iff]
-  simp only [matchingIndicator, of_apply, sum_boole, Nat.cast_le, card_filter_left,
-    card_filter_right]
+  simp only [matchingIndicator, of_apply, hrow, hcol, Nat.cast_le]
 
 omit [DecidableEq L] [DecidableEq R] in
 private theorem convex_degreeIntervalPolytope (G : L × R → Bool)
@@ -509,10 +485,12 @@ theorem degreeCoverPolytope_eq_convexHull (G : L × R → Bool) (dL : L → ℕ)
       {M | IsDegreeIntervalCover G dL dR (fun _ => Fintype.card R) (fun _ => Fintype.card L) M} =
         {M | IsDegreeCover G dL dR M} := by
     ext M
+    obtain ⟨hrow, hcol⟩ := sum_degree_indicators (A := ℕ) M
+    simp only [sum_boole, Nat.cast_id] at hrow hcol
     refine ⟨fun h => h.1, fun h => ⟨h, fun i => ?_, fun j => ?_⟩⟩
-    · rw [← card_filter_left]
+    · rw [← hrow i]
       exact (card_filter_le _ _).trans_eq (card_univ)
-    · rw [← card_filter_right]
+    · rw [← hcol j]
       exact (card_filter_le _ _).trans_eq (card_univ)
   rw [← hpoly, degreeIntervalPolytope_eq_convexHull, hsets]
 
