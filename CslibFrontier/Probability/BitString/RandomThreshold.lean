@@ -23,7 +23,17 @@ import Mathlib.Tactic.Linarith
 The normalized projection of a point mass onto a character family has value one at the
 point. The sum of its squares off that point controls the error when interpolating a
 random truth table. This gives a uniform approximation and, for a Hamming ball of
-characters, a threshold degree bound [O'Donnell, Exercise 5.15][ODonnell2014].
+characters, a threshold degree bound.
+
+## Main results
+
+* `dens_abs_sum_erase_parityKernel_ge_le` bounds interpolation error at a fixed input.
+* `dens_not_exists_approx_of_card_ge` gives uniform approximation on a prescribed family.
+* `dens_not_isPTF_le` bounds the fraction of truth tables lacking a low-degree threshold.
+
+## References
+
+* [R. O'Donnell, *Analysis of Boolean Functions*, Exercises 1.7 and 5.15][ODonnell2014]
 -/
 
 public section
@@ -222,7 +232,8 @@ private theorem card_low_degree_ge (hn : 0 < n) :
 open Classical in
 /-- **Threshold degree of a random Boolean function** [O'Donnell, Exercise 5.15(d)][ODonnell2014].
 For positive dimension the degree is at most `n/2 + √(n log(24n)/2)` except on a
-fraction at most `2⁻ⁿ` of truth tables. The logarithm is natural. -/
+fraction at most `2⁻ⁿ` of truth tables. The logarithm is natural. The degree bound
+first improves on the trivial bound `n` at `n = 12`. -/
 theorem dens_not_isPTF_le (hn : 0 < n) :
     (dens ({f : (Fin n → Bool) → Bool |
       ¬ IsPTF ⌊(n : ℝ) / 2 + √(n * log (24 * n) / 2)⌋₊ f} : Finset _) : ℝ) ≤

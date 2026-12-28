@@ -21,7 +21,8 @@ register_result "odonnell-random-threshold-degree" where
       locator := "arXiv:2105.10386v1, §5.6, printed pp. 135–136, with Exercise 1.7, p. 35" }
   ]
   theorems := [Cslib.BitString.parityKernel_self, Cslib.BitString.parityKernel_comm,
-    Cslib.BitString.expect_sq_parityKernel, Cslib.BitString.sum_erase_sq_parityKernel,
+    Cslib.BitString.fourierCoeff_parityKernel, Cslib.BitString.expect_sq_parityKernel,
+    Cslib.BitString.sum_erase_sq_parityKernel,
     Cslib.BitString.dens_abs_sum_erase_parityKernel_ge_le,
     Cslib.BitString.dens_not_exists_approx_of_card_ge, Cslib.BitString.dens_not_isPTF_le]
   scope := "For a nonempty character family F, the symmetric normalized projection kernel \
