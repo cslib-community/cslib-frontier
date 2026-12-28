@@ -1053,9 +1053,7 @@ private theorem full_rebCont_of_triple {cWc : ℕ}
     {h1₀ : 1 ≤ ℓ₀} {hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth}
     {u₀ : Fin ((canonicalSchedule h).numNodes ℓ₀)}
     {rebA : RebuildArgs} {y : CoreData r} {Q : CoreData r → CoreData r → ℕ → Prop}
-    (hU : U ≤ 2 ^ w) (hy : CoreRehashReady h w y)
-    (hrdy_y : SeedsAndDescReady h w 0 (coreSeedsOf h w (y.addressSpaces .core).mem)
-      (y.addressSpaces .core).mem)
+    (hU : U ≤ 2 ^ w)
     (hsr : RebuildStorePre w rebA y.addressSpaces)
     (hstr : Store.StoreTriple w y.addressSpaces (subtreeRebuild rebA) cWc
       (StoreFootprint.only {.core}) fun _ s' =>
@@ -1069,10 +1067,12 @@ private theorem full_rebCont_of_triple {cWc : ℕ}
         (coreSeedsOf h w (z.addressSpaces .core).mem) d d' key (z.addressSpaces .core).mem ∧
       Q y' z mc := by
   refine ⟨cWc, _, hsr, hstr, fun _ _ hp => hp.cfg_eq, fun _ _ hp => hp.tail_eq,
-    fun z hz _ hp => ?_⟩
+    fun z _ _ hp => ?_⟩
+  obtain ⟨st', _, hseeds, -, hts, -⟩ := hp.splice
+  have htm := (treeMemRep_iff_treeStoreRep h hU le_rfl scheme st' _).mpr hts
   have hg : coreSeedsOf h w (z.addressSpaces .core).mem =
       coreSeedsOf h w (y.addressSpaces .core).mem :=
-    (rebuild_ready_after hU hy.wf.mem_fits hz.wf.mem_fits hp.modifies hrdy_y).seeds_eq
+    (extractAllSeeds_eq_of_treeMemRep htm).trans hseeds
   refine ⟨hg, ?_, hQ z hp⟩
   rw [hg]
   exact hp.splice
@@ -1127,7 +1127,7 @@ private theorem full_lvl1_run (E : RehashBundle) {h1d : 1 ≤ (canonicalSchedule
         ⟨hU, ctx.v_lt, hy.cfg, hy.width_eq, (Nat.zero_add _).symm.trans_le hy.space_le, hy.wf,
           rfl, rfl, rfl, htm, ctx.wf_padded, hrm, rfl, hgn, hmod_ps,
           hss.ready, hxi, hxm, hmo, hbf', hpo.fresh_lt, hoi, hok⟩
-      refine full_rebCont_of_triple hU hy hss.ready hsr hstr fun _ hp => ⟨hrf_s, ?_⟩
+      refine full_rebCont_of_triple hU hsr hstr fun _ hp => ⟨hrf_s, ?_⟩
       have hfa := hp.forest_amort
       dsimp only at hfa
       rw [ite_eq_left rfl] at hfa
@@ -1280,7 +1280,7 @@ private theorem full_ge2_cont {l : ℕ} (h2₀ : 2 ≤ ℓ₀) {hℓ₀ : ℓ₀
       rebuild_pool_of_mod h hU hV hmod_s (fun _ => Set.notMem_empty _)
         (fun _ _ => Set.notMem_empty _) hps.pool_rep,
       hss.ready, hxi, hxm, hmo, hbf', hps.buf.fresh_lt, hoi, hok⟩
-  refine full_rebCont_of_triple hU hy hss.ready hsr hstr fun _ hp => ⟨?_, ?_⟩
+  refine full_rebCont_of_triple hU hsr hstr fun _ hp => ⟨?_, ?_⟩
   · dsimp only [prePassForestPot, prePassCounts, fe]
     rw [hrc_s, (hhdr_s u₁.val u₁.isLt).1]
     exact congrArg₂ (fun p q : ℕ => 100 * p + 2500 * q) (hpp_s _)
