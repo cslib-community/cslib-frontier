@@ -61,9 +61,6 @@ noncomputable section
 /-- Inflow of the burst of length `T`. -/
 @[expose] def burst (ν T t : ℝ) : ℝ := if t ≤ T then ν + 1 else 1
 
-/-- Inflow of the burst that never ends. -/
-@[expose] def burstInf (ν : ℝ) (_t : ℝ) : ℝ := ν + 1
-
 /-- Net inflow into link 1 up to time `t`. -/
 @[expose] def netIn (ν : ℝ) (u y : ℝ → ℝ) (t : ℝ) : ℝ := ∫ s in (0 : ℝ)..t, (u s - y s - ν)
 
@@ -97,12 +94,13 @@ structure Feasible (ν : ℝ) (u y : ℝ → ℝ) : Prop where
 
 /-! ### Queue facts -/
 
+/-- The queue is at least the net inflow. -/
 lemma netIn_le_queue (ν : ℝ) (u y : ℝ → ℝ) (t : ℝ) : netIn ν u y t ≤ queue ν u y t := by
   unfold queue; linarith [min_le_left (0 : ℝ) (sInf (netIn ν u y '' Icc 0 t))]
 
 private lemma continuousOn_netIn {ν : ℝ} {u y : ℝ → ℝ} {t : ℝ} (ht : 0 ≤ t)
-    (hi : IntegrableOn (fun s => u s - y s - ν) (Icc 0 t)) : ContinuousOn (netIn ν u y)
-        (Icc 0 t) := by
+    (hi : IntegrableOn (fun s => u s - y s - ν) (Icc 0 t)) :
+    ContinuousOn (netIn ν u y) (Icc 0 t) := by
   have := intervalIntegral.continuousOn_primitive_interval (μ := volume) (a := 0) (b := t)
     (f := fun s => u s - y s - ν) (by rwa [uIcc_of_le ht])
   rw [uIcc_of_le ht] at this
@@ -118,9 +116,8 @@ private lemma queue_nonneg {ν : ℝ} {u y : ℝ → ℝ} {t : ℝ} (ht : 0 ≤ 
 private lemma measurable_burst (ν T : ℝ) : Measurable (burst ν T) := by
   unfold burst; exact Measurable.ite measurableSet_Iic measurable_const measurable_const
 
-private lemma intervalIntegrable_of_bdd {f : ℝ → ℝ} (hf : Measurable f) (M : ℝ) (hM : ∀ s, |f s| ≤
-    M)
-    (p q : ℝ) : IntervalIntegrable f volume p q :=
+private lemma intervalIntegrable_of_bdd {f : ℝ → ℝ} (hf : Measurable f) (M : ℝ)
+    (hM : ∀ s, |f s| ≤ M) (p q : ℝ) : IntervalIntegrable f volume p q :=
   (Measure.integrableOn_of_bounded (M := M) isCompact_uIcc.measure_lt_top.ne hf.aestronglyMeasurable
     (ae_of_all _ fun s => by rw [Real.norm_eq_abs]; exact hM s)).intervalIntegrable
 
@@ -140,13 +137,13 @@ private lemma integrand_integrableOn {ν T : ℝ} {y : ℝ → ℝ} (hF : Feasib
   ((integrableOn_burst ν T 0 t).sub (hF.int_detour.mono_set Icc_subset_Ici_self)).sub
     (integrableOn_const (s := Icc 0 t) (C := ν) (μ := volume) measure_Icc_lt_top.ne)
 
-lemma queue_nonneg_burst {ν T : ℝ} {y : ℝ → ℝ} (hF : Feasible ν (burst ν T) y) {t : ℝ} (ht : 0
-    ≤ t) :
-    0 ≤ queue ν (burst ν T) y t :=
+/-- The queue of a feasible routing of a burst is nonnegative. -/
+lemma queue_nonneg_burst {ν T : ℝ} {y : ℝ → ℝ} (hF : Feasible ν (burst ν T) y) {t : ℝ}
+    (ht : 0 ≤ t) : 0 ≤ queue ν (burst ν T) y t :=
   queue_nonneg ht (integrand_integrableOn hF t)
 
-private lemma cost_nonneg {ν T : ℝ} {y : ℝ → ℝ} (hF : Feasible ν (burst ν T) y) : 0 ≤ cost ν
-    (burst ν T) y :=
+private lemma cost_nonneg {ν T : ℝ} {y : ℝ → ℝ} (hF : Feasible ν (burst ν T) y) :
+    0 ≤ cost ν (burst ν T) y :=
   add_nonneg (setIntegral_nonneg measurableSet_Ici fun _ ht => queue_nonneg_burst hF ht)
     (setIntegral_nonneg measurableSet_Ici fun t _ => hF.nonneg t)
 
@@ -338,15 +335,15 @@ private lemma wit_feasible_cost {ν T : ℝ} (hν : 1 < ν) (hT : 0 ≤ T) :
   refine ⟨h.1, h.2.trans ?_⟩
   unfold witCost; ring
 
+/-- The optimum of a burst costs at most as much as the offline routing with cost `witCost`. -/
 lemma opt_le_witCost {ν T : ℝ} (hν : 1 < ν) (hT : 0 ≤ T) : opt ν (burst ν T) ≤ witCost ν T := by
   obtain ⟨hF, hc⟩ := wit_feasible_cost hν hT
   rw [← hc]
   exact csInf_le ⟨0, by rintro _ ⟨y, hy, rfl⟩; exact cost_nonneg hy⟩ ⟨wit T, hF, rfl⟩
 
-lemma opt_nonneg {ν T : ℝ} (hν : 1 < ν) (hT : 0 ≤ T) : 0 ≤ opt ν (burst ν T) := by
-  refine le_csInf ⟨_, wit T, (wit_feasible_cost hν hT).1, rfl⟩ ?_
-  rintro _ ⟨y, hy, rfl⟩
-  exact cost_nonneg hy
+/-- The optimum of a burst is nonnegative. -/
+lemma opt_nonneg (ν T : ℝ) : 0 ≤ opt ν (burst ν T) :=
+  Real.sInf_nonneg (by rintro _ ⟨y, hy, rfl⟩; exact cost_nonneg hy)
 
 /-! ### A lower bound on the optimum -/
 
@@ -426,6 +423,7 @@ private lemma opt_ge {ν T : ℝ} (hν : 1 < ν) (hT : 0 ≤ T) : optLow T ≤ o
 /-- Online rule: queue the excess up to time 1 and send it to link 2 afterwards. -/
 @[expose] def thr (ν : ℝ) (u : ℝ → ℝ) (s : ℝ) : ℝ := if 1 < s ∧ ν < u s then u s - ν else 0
 
+/-- The threshold rule is an online rule. -/
 lemma causal_thr (ν : ℝ) : Causal (thr ν) := by
   intro u₁ u₂ t h s hs
   simp only [thr, h s hs]
@@ -452,6 +450,7 @@ private lemma thr_feasible_cost {ν T : ℝ} (hν : 1 < ν) (hT : 0 ≤ T) :
   refine ⟨h.1, h.2.trans ?_⟩
   unfold thrCost; ring
 
+/-- The threshold rule has the competitive ratio `16 + 4 / (ν - 1)` on bursts. -/
 lemma competitive_thr {ν : ℝ} (hν : 1 < ν) : CompetitiveOnBursts ν (16 + 4 / (ν - 1)) (thr ν) := by
   intro T hT
   obtain ⟨hF, hc⟩ := thr_feasible_cost hν hT
@@ -477,10 +476,10 @@ lemma competitive_thr {ν : ℝ} (hν : 1 < ν) : CompetitiveOnBursts ν (16 + 4
         (0 : ℝ) ≤ T + 1)]
     · push Not at h2; nlinarith [mul_nonneg hk0.le (by linarith : (0 : ℝ) ≤ T - 1 / 2)]
 
-/-- Some causal rule has a finite competitive ratio on all bursts: the threshold rule. -/
+/-- Some online rule has a finite competitive ratio on all bursts. -/
 theorem exists_causal_competitiveOnBursts {ν : ℝ} (hν : 1 < ν) :
-    Causal (thr ν) ∧ CompetitiveOnBursts ν (16 + 4 / (ν - 1)) (thr ν) :=
-  ⟨causal_thr ν, competitive_thr hν⟩
+    ∃ c rule, Causal rule ∧ CompetitiveOnBursts ν c rule :=
+  ⟨_, thr ν, causal_thr ν, competitive_thr hν⟩
 
 end
 
