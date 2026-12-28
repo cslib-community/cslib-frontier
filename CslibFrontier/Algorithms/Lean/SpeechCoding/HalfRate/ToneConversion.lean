@@ -85,9 +85,9 @@ structure ToneParams where
   /-- The fundamental frequency `f₀` in Hz. -/
   fundamental : ℚ
   /-- The harmonic `l₁` for the lower frequency. -/
-  low : ℕ
+  lowHarmonic : ℕ
   /-- The harmonic `l₂` for the higher frequency. -/
-  high : ℕ
+  highHarmonic : ℕ
 
 /-- The frequencies of the tones 128 to 163, Table 9, the lower one first. -/
 def dualTones : List ToneFrequencies :=
@@ -121,7 +121,8 @@ def singleToneFactors : List ℚ :=
 /-- The harmonic for the single tone with the index `I`, Annex J. -/
 def singleToneHarmonic (I : ℕ) : ℕ := (10 * I + 127) / 128
 
-/-- The parameters `f₀`, `l₁` and `l₂` of the tone with the index `I`, Annex J. -/
+/-- The parameters `f₀`, `l₁` and `l₂` of the tone with the index `I`, Annex J. This is meant for
+the indices 5 to 122 and 128 to 163. -/
 def toneParams (I : ℕ) : ToneParams :=
   if I < 128 then
     ⟨singleToneFactors.getD (singleToneHarmonic I - 1) 0 * I,
@@ -160,18 +161,19 @@ private theorem forall_tone {p : ℕ → Prop} (h : ∀ I ∈ List.range 164, Ha
 
 /-- **The harmonics are near the tone.** They are within 20 Hz of the two frequencies. -/
 theorem abs_toneParams_sub_le {I : ℕ} (hI : HasFrequency I) :
-    |(toneParams I).low * (toneParams I).fundamental - (toneFrequencies I).low| ≤ 20 ∧
-      |(toneParams I).high * (toneParams I).fundamental - (toneFrequencies I).high| ≤ 20 :=
+    |(toneParams I).lowHarmonic * (toneParams I).fundamental - (toneFrequencies I).low| ≤ 20 ∧
+      |(toneParams I).highHarmonic * (toneParams I).fundamental - (toneFrequencies I).high| ≤ 20 :=
   forall_tone (p := fun I =>
-    |(toneParams I).low * (toneParams I).fundamental - (toneFrequencies I).low| ≤ 20 ∧
-      |(toneParams I).high * (toneParams I).fundamental - (toneFrequencies I).high| ≤ 20)
+    |(toneParams I).lowHarmonic * (toneParams I).fundamental - (toneFrequencies I).low| ≤ 20 ∧
+      |(toneParams I).highHarmonic * (toneParams I).fundamental - (toneFrequencies I).high| ≤ 20)
     (by decide +kernel) hI
 
 /-- The harmonic for a single tone is within 0.05 Hz of its frequency. -/
 theorem abs_toneParams_sub_le_of_single {I : ℕ} (h5 : 5 ≤ I) (h122 : I ≤ 122) :
-    |(toneParams I).low * (toneParams I).fundamental - 31.25 * I| ≤ 0.05 := by
+    |(toneParams I).lowHarmonic * (toneParams I).fundamental - 31.25 * I| ≤ 0.05 := by
   have : ∀ I ∈ List.range' 5 118,
-      |(toneParams I).low * (toneParams I).fundamental - 31.25 * I| ≤ 0.05 := by decide +kernel
+      |(toneParams I).lowHarmonic * (toneParams I).fundamental - 31.25 * I| ≤ 0.05 := by
+    decide +kernel
   exact this I (List.mem_range'_1.2 ⟨h5, by omega⟩)
 
 /-- The pitch code of the tone, computed with rational numbers. -/
@@ -226,11 +228,11 @@ theorem harmonicCount_decodePitch_toneOmega {I : ℕ} (hI : HasFrequency I) :
 pitch code. The harmonics of the decoded frequency, in Hz, are within 43 Hz of the tone. -/
 theorem abs_decodePitch_toneOmega_sub_le {I : ℕ} (hI : HasFrequency I) :
     let f : ℝ := 8000 * decodePitch (encodePitch (toneOmega I)) / (2 * π)
-    |(toneParams I).low * f - (toneFrequencies I).low| ≤ 43 ∧
-      |(toneParams I).high * f - (toneFrequencies I).high| ≤ 43 := by
+    |(toneParams I).lowHarmonic * f - (toneFrequencies I).low| ≤ 43 ∧
+      |(toneParams I).highHarmonic * f - (toneFrequencies I).high| ≤ 43 := by
   have h := forall_tone (p := fun I =>
-    |(toneParams I).low * (16000 / (toneCode I + 39.5)) - (toneFrequencies I).low| ≤ 43 ∧
-      |(toneParams I).high * (16000 / (toneCode I + 39.5)) - (toneFrequencies I).high| ≤ 43)
+    |(toneParams I).lowHarmonic * (16000 / (toneCode I + 39.5)) - (toneFrequencies I).low| ≤ 43 ∧
+      |(toneParams I).highHarmonic * (16000 / (toneCode I + 39.5)) - (toneFrequencies I).high| ≤ 43)
     (by decide +kernel) hI
   have hf : 8000 * decodePitch (encodePitch (toneOmega I)) / (2 * π) =
       ((16000 / (toneCode I + 39.5) : ℚ) : ℝ) := by
@@ -278,16 +280,18 @@ theorem ncard_toneHarmonicCount_ne :
 
 /-- Equation (66) gives enough harmonics for each tone. -/
 theorem le_toneHarmonicCount {I : ℕ} (hI : HasFrequency I) :
-    (toneParams I).high ≤ toneHarmonicCount I :=
-  forall_tone (p := fun I => (toneParams I).high ≤ toneHarmonicCount I) (by decide +kernel) hI
+    (toneParams I).highHarmonic ≤ toneHarmonicCount I :=
+  forall_tone (p := fun I => (toneParams I).highHarmonic ≤ toneHarmonicCount I)
+    (by decide +kernel) hI
 
 /-- **Three tones have a harmonic above the number of the full-rate vocoder.** They are the single
 tones 120 to 122, at 3750, 3781.25 and 3812.5 Hz. The full-rate decoder finds the same number by
 `harmonicCount_decodePitch_toneOmega`, so its frame does not have this harmonic. -/
 theorem harmonicCount_lt_iff {I : ℕ} (hI : HasFrequency I) :
-    harmonicCount (toneOmega I) < (toneParams I).high ↔ 120 ≤ I ∧ I ≤ 122 := by
+    harmonicCount (toneOmega I) < (toneParams I).highHarmonic ↔ 120 ≤ I ∧ I ≤ 122 := by
   rw [harmonicCount_toneOmega hI]
-  exact forall_tone (p := fun I => 9254 * (toneCode I / 4 + 10) / 10000 < (toneParams I).high ↔
-    120 ≤ I ∧ I ≤ 122) (by decide +kernel) hI
+  exact forall_tone (p := fun I =>
+    9254 * (toneCode I / 4 + 10) / 10000 < (toneParams I).highHarmonic ↔ 120 ≤ I ∧ I ≤ 122)
+    (by decide +kernel) hI
 
 end Cslib.HalfRate
