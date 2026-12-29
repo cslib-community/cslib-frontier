@@ -237,9 +237,9 @@ private theorem step (h : IsRun (51 / 50) (1 / 5) f u v q) (hf : ∀ n, |f n| �
     modulator.Step 2 1 ![u n, v n] ![u (n + 1), v (n + 1)] := by
   have hw : ![f n] ∈ polyhedron 1 modulator.input := by
     have := abs_le.1 (hf n)
-    simp only [polyhedron, modulator, Set.mem_ofPred_eq, List.mem_cons, List.not_mem_nil, or_false,
-      forall_eq_or_imp, forall_eq]
-    simp [dotProduct, realOfList, ofList_apply]
+    simp only [polyhedron, modulator, Set.mem_ofPred_eq, List.forall_mem_cons, dotProduct,
+      realOfList, ofList_apply, Fin.sum_univ_one]
+    norm_num
     constructor <;> linarith
   rcases h.bit n with ⟨hq, hs⟩ | ⟨hq, hs⟩
   · refine ⟨_, List.mem_cons_self .., ?_, _, hw, ?_⟩
