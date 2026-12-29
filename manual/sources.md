@@ -3702,6 +3702,9 @@ Lemma 4.1 is stated for the stages of §2, and the lists of Phase 0 are shown to
 [Phase.lean](../CslibFrontier/Algorithms/Lean/ChongHanLam/Phase.lean) defines a phase of a thread on those lists (steps 1 to 3 of procedure Thread i, p. 317), and [Preservation.lean](../CslibFrontier/Algorithms/Lean/ChongHanLam/Preservation.lean) proves that the lists after a phase that receives further stages satisfy the requirements for the new forest (§5, pp. 307–316).
 The length bound of step 1(b) is a parameter that is at least the paper's bound, and the removal of step 2(b) is a test on the lists alone.
 [Threads.lean](../CslibFrontier/Algorithms/Lean/ChongHanLam/Threads.lean) defines the threads on those lists, with the stages each phase receives (§3.2, pp. 303–304) and the report of procedure Thread i (p. 317), and proves that the reports are stages of §2, so that the first `⌊log₂ |V|⌋` of them are the minimum spanning forest of a finite graph with distinct weights and no loops or parallel edges.
+If the reports received through a phase form a forest, no edge stored at both ends for that merge closes a circuit with the old groups and the other merging edges.
+[InitialPhase.lean](../CslibFrontier/Algorithms/Lean/ChongHanLam/InitialPhase.lean) implements Phase 0 (§4, p. 305) by applying one phase with no incoming edges to the full lists, recovering the entries, groups and thresholds.
+The paper initializes from sorted adjacency lists (§6, pp. 317–318).
 [CircularLists.lean](../CslibFrontier/Foundations/Combinatorics/Multigraph/CircularLists.lean) formalizes the merging of §3.3 (p. 304, Figure 3 on p. 305) for lists given as the cycles of a permutation of entries: if every edge of a forest and its mate exchange their successors, the resulting lists are those of the trees of the forest.
 It states the merge for lists that may have been merged before, and for finitely many stored entries.
 The paper states the merge by an example, without proof, and credits the technique to Tarjan and Vishkin [1985] (p. 304).
@@ -3714,7 +3717,10 @@ This development uses the least entry number as leader and tests whether the lis
 For step 2(b) it takes a minimum for each entry where §5.1 (p. 312) sorts by the list identities received from available mates.
 For step 3(a) it implements selection by counting strictly lighter cleaned entries.
 The file gives recurrences without a machine program.
-Not formalized: the running times stated in §2 (p. 301), the supersteps at which the phases of §3.2 run, the pointers and the `O(1)` time of the merging of §3.3 with its remark on missing mates, that the edges merged in a phase close no circuit, and the time and processor bounds of §6.
+[ThreadTables.lean](../CslibFrontier/Algorithms/PRAM/ComponentLabeling/ThreadTables.lean) iterates the phase on tables given the earlier reports and reads the output, which is the report at the last phase.
+It uses `(c + 1) ^ 2` in place of `c ^ 2` for the length test, a power of two for the bounds `c = 2 ^ k - 1` of a thread.
+This can change individual reports while retaining the guarantee that the reports are Borůvka stages.
+Not formalized: the running times stated in §2 (p. 301), the supersteps at which the phases of §3.2 run, the pointers and the `O(1)` time of the merging of §3.3 with its remark on missing mates, and the time and processor bounds of §6.
 Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) as context for the intermediate `O(log n)`-round parallel pointer-jumping forest-flattening step (Chong–Han–Lam's `O(log n)`-time `EREW` PRAM optimal MST algorithm is not formalized there).
 
 <a id="choukumarsolomon2019"></a>
@@ -10618,10 +10624,19 @@ Each translated outer strip has mass at most `B = 7 d^(1/4) ε/(r |t|) + 2δ`, s
 [CutoffStein](../CslibFrontier/Foundations/Probability/Gaussian/CutoffStein.lean) bounds the absolute value of the expectation of `(f(sG + a) − f(sG + b)) (⟪u,G⟫² − ‖u‖²)` for standard Gaussian G in the target space by `32 B ‖a − b‖ |s| ‖u‖² √(2/π)/ε²`.
 The [registry entries](../CslibFrontierResults/Entries/ODonnellCutoffStein.lean) record these estimates for the small-noise part of the comparison.
 [WeightedShift](../CslibFrontier/Foundations/Probability/Gaussian/WeightedShift.lean) proves the weighted directional integration by parts identity `E[Dᵥg(G) w(G)] = E[g(G) (w(G) ⟪v,G⟫ − Dᵥw(G))]` for directionally differentiable g and w along v, assuming integrability of `g w`, `(Dᵥg) w`, `g (Dᵥw)` and `g w ⟪v,·⟫` under the standard Gaussian.
-The same identity yields the centered quadratic formula in CutoffStein and controls the change of a weighted Gaussian integral under translation of a bounded continuous test with bounded derivative along the shift.
+This identity yields the centered quadratic formula in CutoffStein.
+For finite translations of a bounded test g, it suffices that g be almost everywhere strongly measurable under the standard Gaussian.
+If w has derivative `Dᵥw` along v and both w and `w(G) ⟪v,G⟫ − Dᵥw(G)` are integrable, the expectation of `(g(G + v) − g(G)) w(G)` equals the integral over 0 ≤ t ≤ 1 of the expectation of `g(G + t v) (w(G) ⟪v,G⟫ − Dᵥw(G))`.
+Shifting the density and weight together keeps this formula valid for discontinuous tests.
 [ProjectionMoments](../CslibFrontier/Foundations/Probability/Gaussian/ProjectionMoments.lean) reduces the absolute first moment and all natural powers of a Gaussian projection to scalar Gaussian moments, including the zero direction.
 [ProjectionShift](../CslibFrontier/Foundations/Probability/Gaussian/ProjectionShift.lean) gives bounds of `2 B ‖u‖ ‖v‖` and `4 B ‖u‖² ‖v‖` for a test bounded in absolute value by B, shift v and respective weights `⟪u,G⟫` and `⟪u,G⟫² − ‖u‖²`.
 The [registry](../CslibFrontierResults/Entries/ODonnellProjectionShift.lean) records the general translation estimate and both projection bounds.
+[CutoffComparison](../CslibFrontier/Foundations/Probability/Gaussian/CutoffComparison.lean) applies the quadratic estimate when f is the difference of the cutoff averages at `t y + z` under two finite Borel measures within δ on measurable convex events.
+For any convex K and nonzero noise scale s the absolute value of the expectation of `(f(sG + a) − f(sG + b)) (⟪u,G⟫² − ‖u‖²)` is then at most `4δ ‖u‖² ‖a − b‖/|s|`.
+[ShiftDerivative](../CslibFrontier/Foundations/Probability/Gaussian/ShiftDerivative.lean) uses the linear estimate to control the first-order remainder of the Gaussian average of a bounded measurable test `h`.
+For a surjective linear map T and G standard Gaussian in its domain, the derivative of `E[h(T G + z)]` in direction T u equals `E[h(T G + z) ⟪u,G⟫]`.
+The controlled lifts above give a derivative Lipschitz bound of `2 B/r²` for |h| ≤ B, hence `2/r²` for the cutoff of any set, irrespective of convexity.
+The [registry](../CslibFrontierResults/Entries/ODonnellCutoffComparison.lean) records both width-independent estimates.
 The general third-moment estimate in Theorem 5.38 remains open in this formalization.
 Exercise 5.32 (§5.6, p. 138) asks for the limiting noise stability of the strict upper Hamming balls of Proposition 5.25.
 [HammingBallStability](../CslibFrontier/Foundations/BooleanAnalysis/HammingBallStability.lean) proves convergence to `Λρ(μ, μ)` uniformly over every real threshold `t` and `−1 ≤ ρ ≤ 1`, where `μ = 1 − Φ(t)`.
@@ -11211,6 +11226,8 @@ Source issue: the printed statements of Theorem 6.25 on p. 151 and Exercise 6.14
 §6.6, p. 165, Exercise 6.12(a–b): [GranularDegree](../CslibFrontier/Foundations/BooleanAnalysis/GranularDegree.lean) proves that `2^(-k)`-granularity of `(bitVal ℝ ∘ f)^` implies `deg_{𝔽₂}(f) ≤ k` over every commutative ring of characteristic two, and deduces `deg_{𝔽₂}(f) ≤ Nat.log 2 (sparsity)` via `SparseGranularity`.
 §6.6, p. 167, Exercise 6.29: [ConvolutionFooling](../CslibFrontier/Probability/SmallBias/ConvolutionFooling.lean) proves that `xorPMF X Y` preserves `ε`-fooling for any translation-closed class of real functions on the cube, including `lowDegree R ι d` in characteristic two.
 §6.6, p. 164, Exercise 6.7: [InnerProductSupport](../CslibFrontier/Probability/SmallBias/InnerProductSupport.lean) defines the uniform distribution on the support of `IP_{2m}` for `0 < m` and proves that every nonempty character has exact bias magnitude `2^(-m) / (1 - 2^(-m))`, characterizing `IsSmallBias ε`.
+Read in the arXiv edition on 2026-12-28: §6.6, p. 166, Exercise 6.23(a–b) (sharpening AGHP powering bias from `2^(-t)` to `2^(-t) - 2^(-ℓ)` via powers `0..n-1` and expanding the output length from `n` to `nℓ` bits via an `𝔽₂`-basis of `GF(2^ℓ)`).
+[BlockPowering](../CslibFrontier/Probability/SmallBias/BlockPowering.lean) proves Exercise 6.23(a) (`isSmallBias_poweringBits_sub_two_zpow`, `exists_isSmallBias_sub_two_zpow`), the literal `1..n` Exercise 6.23(b) basis-block expansion (`blockPoweringPos`, `blockPoweringPosBits`, `isSmallBias_blockPoweringPos`, `isSmallBias_blockPoweringPosBits`, `isSmallBias_blockPoweringPosBits_two_zpow`), and the combined `0..n-1` basis-block expansion (`blockPowering`, `blockPoweringBits`, `bias_blockPowering`, `isSmallBias_blockPowering`, `isSmallBias_blockPoweringBits`, `isSmallBias_blockPoweringBits_sub_two_zpow`, `exists_isSmallBias_blockPowering`, `exists_isSmallBias_blockPowering_sub_two_zpow`), sharing `bias_dotProduct_bits`, `poweringSeedEquiv`, and `uniformOfFintype_map_comp_poweringSeedEquiv` with [Powering](../CslibFrontier/Probability/SmallBias/Powering.lean) and `IsSmallBias.map_comp_embedding` with [SmallBias](../CslibFrontier/Probability/SmallBias.lean).
 
 <a id="odonnellwimmer2013"></a>
 ## odonnellwimmer2013
