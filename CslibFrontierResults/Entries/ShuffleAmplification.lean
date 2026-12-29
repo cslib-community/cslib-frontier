@@ -18,7 +18,7 @@ register_result "dp-shuffle-amplification" where
   topic := "differential privacy"
   sources := [
     { paper := FeldmanMcMillanTalwar2021,
-      theorem := "Theorems 3.1, 3.2, and 3.8; Lemmas 3.3, 3.4, 3.5, 3.7, A.1, and C.1",
+      theorem := "Theorems 3.1, 3.2, and 3.8; Lemmas 3.3, 3.4, 3.5, 3.7, and A.1",
       locator := "arXiv:2012.12803v3 (7 Sep 2021): Section 2 (pp. 4–5), Section 3 (pp. 5–11), \
         Section 6.1 (p. 19), Appendix A (pp. 25–27), Appendix C (pp. 27–31)" }
   ]
@@ -38,6 +38,7 @@ register_result "dp-shuffle-amplification" where
     Cslib.Privacy.le_log_div_iff_mul_log_le_exp_neg_mul,
     Cslib.Privacy.cloneQ0_eq_map_swap,
     Cslib.Privacy.cloneQ_eq_map_swap,
+    Cslib.Privacy.clonePairLaw_apply,
     Cslib.Privacy.exists_leftover_decomp,
     Cslib.Privacy.shuffleReports_eq_adaptiveShuffle,
     Cslib.Privacy.shuffleReports_map_multiset,
@@ -69,6 +70,7 @@ register_result "dp-shuffle-amplification" where
     le_log_div_iff_mul_log_le_exp_neg_mul equates this to ε₀ ≤ log (n / (16 * log (2 / δ))) for \
     0 < n); (5) Theorem 3.1 pure-LDP shuffle \
     amplification (with valid-budget, non-adaptive shuffleReports, multiset, and binary randomized \
-    response corollaries); and (6) Lemma 3.7 (ε, δ)-to-ε projection and Theorem 3.8 approximate \
-    (ε₀, δ₀)-LDP shuffle amplification. Numerical optimization algorithms (Section 4), frequency \
+    response corollaries); and (6) Lemma 3.7 per-distribution (ε, δ)-to-ε projection (without \
+    restating the 2ε replacement corollary) and Theorem 3.8 approximate (ε₀, δ₀)-LDP shuffle \
+    amplification. Numerical optimization algorithms (Section 4), frequency \
     estimation (Section 5), and noisy SGD applications (Section 6.2) are outside scope."

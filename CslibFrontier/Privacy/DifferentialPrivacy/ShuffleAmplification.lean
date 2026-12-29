@@ -17,10 +17,14 @@ public import CslibFrontier.Probability.Uniform.Shuffle
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.Multiset.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
+import CslibFrontier.Privacy.DifferentialPrivacy.SmoothedDP
 import CslibFrontier.Probability.Chernoff
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.HockeyStickMixture
+import CslibFrontier.Probability.PMF.DensityBounds
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Probability.Product.Resample
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
@@ -114,20 +118,21 @@ public section
 namespace Cslib.Privacy
 
 open Cslib.Probability (CloseTo shuffleList shuffleList_perm
-  closeTo_iff_tsum_tsub_le exists_weight_between_tsum_eq)
+  closeTo_iff_tsum_tsub_le)
 open Cslib.Probability.PMF
-  (bind_mix chernoff_lower_tail coin coin_apply coin_apply_toReal efDiv efDiv_bind_le
+  (bind_map_apply_eq_of_unique bind_mix chernoff_lower_tail coin coin_apply coin_apply_toReal
+   efDiv efDiv_bind_le eq_of_le
    hockeyStick hockeyStick_anti hockeyStick_bind_le hockeyStick_bind_mixture_le
    hockeyStick_bind_mixture_le_of_le hockeyStick_eq_zero_iff hockeyStick_le_one hockeyStick_map_le
    hockeyStick_mix_le
    hockeyStick_one_comm hockeyStick_one_le_iff_closeTo hockeyStick_self iid iid_apply
-   IsFDivGen map_apply_of_injective map_congr_on_support mix mix_apply mix_bind mix_map mix_one
+   IsFDivGen map_apply_of_injective map_congr_on_support
+   map_pi_count_eq_poissonBinomial_replicate mix mix_apply mix_bind mix_map mix_one
    mix_self mix_symm
    pi piFin piFin_apply piFin_bind piFin_const piFin_eq_pi piFin_map pi_apply pi_bind_update
-   pi_map pi_sum_ge_mean_add poissonBinomial poissonBinomial_cons poissonBinomial_eq_map_pi
+   pi_map pi_sum_ge_mean_add pi_update_pure poissonBinomial poissonBinomial_cons
    poissonBinomial_nil poissonBinomial_replicate_apply_toReal renyiDiv renyiDiv_bind_le
-   toOuterMeasure_le_mul_add_hockeyStick uniformOfFintype
-   forall_toOuterMeasure_le_iff_hockeyStick_le)
+   uniformOfFintype)
 
 section CloneDistributions
 
@@ -215,20 +220,6 @@ theorem le_log_div_iff_mul_log_le_exp_neg_mul {n : ℕ} (hn : 0 < n) {ε₀ δ :
   rw [Real.le_log_iff_exp_le harg, le_div_iff₀ hden, Real.exp_neg, inv_mul_eq_div,
     le_div_iff₀ (Real.exp_pos ε₀), mul_comm (Real.exp ε₀)]
 
-/-- `poissonBinomial (List.replicate c p)` is the sum of `c` independent `coin p` indicators. -/
-private theorem poissonBinomial_replicate_eq_map_pi (c : ℕ) (p : I) :
-    poissonBinomial (List.replicate c p) =
-      (pi fun _ : Fin c => coin p).map fun f => ∑ i : Fin c, if f i then 1 else 0 := by
-  have hpb := poissonBinomial_eq_map_pi (List.replicate c p)
-  simp only [Fin.getElem_fin, List.getElem_replicate] at hpb
-  have hcast : ∀ m (_ : m = c),
-      (pi fun _ : Fin m => coin p).map (fun f => ∑ i : Fin m, if f i then 1 else 0) =
-        (pi fun _ : Fin c => coin p).map (fun f => ∑ i : Fin c, if f i then 1 else 0) :=
-    fun _ h => by
-      subst h
-      rfl
-  exact hpb.trans (hcast _ List.length_replicate)
-
 /-- Flipping every fair coin preserves `Bin(c, 1 / 2)` and sends `a` to `c - a`. -/
 private theorem map_sub_poissonBinomial_half (c : ℕ) :
     (poissonBinomial (List.replicate c halfI)).map (fun a => c - a) =
@@ -246,11 +237,11 @@ private theorem map_sub_poissonBinomial_half (c : ℕ) :
       pi fun _ : Fin c => coin halfI := by
     rw [← pi_map]
     simp only [hnot]
-  rw [poissonBinomial_replicate_eq_map_pi, PMF.map_comp]
+  rw [← map_pi_count_eq_poissonBinomial_replicate (coin halfI) id (PMF.map_id _) c, PMF.map_comp]
   conv_rhs => rw [← hpi, PMF.map_comp]
   congr 1
   funext f
-  simp only [Function.comp_apply]
+  simp only [Function.comp_apply, id_eq]
   have hsum : (∑ i : Fin c, if !(f i) then 1 else 0) + (∑ i : Fin c, if f i then 1 else 0) = c := by
     rw [← Finset.sum_add_distrib]
     trans ∑ _i : Fin c, 1
@@ -325,43 +316,42 @@ section LocalDecompositions
 
 variable {S : Type*}
 
-/-- Construct the residual PMF `(c * a - b) / (c - 1)` when `b ≤ c * a` pointwise and `1 < c`. -/
+/-- Total mass of the residual weight `c * a - b` when `b ≤ c * a` pointwise and `1 < c`. -/
+private theorem tsum_scaledDiff {c : ℝ} (hc : 1 < c) (a b : PMF S)
+    (hba : ∀ s, b s ≤ ENNReal.ofReal c * a s) :
+    ∑' s, (ENNReal.ofReal c * a s - b s) = ENNReal.ofReal (c - 1) := by
+  have hadd : ∑' s, (ENNReal.ofReal c * a s - b s) + 1 = ENNReal.ofReal c := by
+    calc ∑' s, (ENNReal.ofReal c * a s - b s) + 1
+        = ∑' s, (ENNReal.ofReal c * a s - b s) + ∑' s, b s := by rw [b.tsum_coe]
+      _ = ∑' s, ((ENNReal.ofReal c * a s - b s) + b s) := tsum_add.symm
+      _ = ∑' s, ENNReal.ofReal c * a s := tsum_congr fun s => tsub_add_cancel_of_le (hba s)
+      _ = ENNReal.ofReal c := by rw [ENNReal.tsum_mul_left, a.tsum_coe, mul_one]
+  have heq : ENNReal.ofReal (c - 1) + 1 = ENNReal.ofReal c := by
+    rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_add (sub_pos.mpr hc).le zero_le_one, sub_add_cancel]
+  exact (ENNReal.add_left_inj ENNReal.one_ne_top).mp (hadd.trans heq.symm)
+
+/-- Construct the residual PMF `(c * a - b) / (c - 1)` via `PMF.normalize`. -/
 private noncomputable def scaledDiffPMF {c : ℝ} (hc : 1 < c) (a b : PMF S)
     (hba : ∀ s, b s ≤ ENNReal.ofReal c * a s) : PMF S :=
-  ⟨fun s => (ENNReal.ofReal c * a s - b s) / ENNReal.ofReal (c - 1), by
-    have hsub : 0 < c - 1 := sub_pos.mpr hc
-    have hden0 : ENNReal.ofReal (c - 1) ≠ 0 := (ENNReal.ofReal_pos.mpr hsub).ne'
-    have hsum : ∑' s, (ENNReal.ofReal c * a s - b s) = ENNReal.ofReal (c - 1) := by
-      have hadd : ∑' s, (ENNReal.ofReal c * a s - b s) + 1 = ENNReal.ofReal c := by
-        calc ∑' s, (ENNReal.ofReal c * a s - b s) + 1
-            = ∑' s, (ENNReal.ofReal c * a s - b s) + ∑' s, b s := by rw [b.tsum_coe]
-          _ = ∑' s, ((ENNReal.ofReal c * a s - b s) + b s) := tsum_add.symm
-          _ = ∑' s, ENNReal.ofReal c * a s := tsum_congr fun s => tsub_add_cancel_of_le (hba s)
-          _ = ENNReal.ofReal c := by rw [ENNReal.tsum_mul_left, a.tsum_coe, mul_one]
-      have heq : ENNReal.ofReal (c - 1) + 1 = ENNReal.ofReal c := by
-        rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_add hsub.le zero_le_one, sub_add_cancel]
-      exact (ENNReal.add_left_inj ENNReal.one_ne_top).mp (hadd.trans heq.symm)
-    exact CompleteLattice.summable.hasSum_iff.mpr <| by
-      simp_rw [div_eq_mul_inv]
-      rw [ENNReal.tsum_mul_right, hsum, ← div_eq_mul_inv,
-        ENNReal.div_self hden0 ENNReal.ofReal_ne_top]⟩
+  PMF.normalize (fun s => ENNReal.ofReal c * a s - b s)
+    ((tsum_scaledDiff hc a b hba).symm ▸ (ENNReal.ofReal_pos.mpr (sub_pos.mpr hc)).ne')
+    ((tsum_scaledDiff hc a b hba).symm ▸ ENNReal.ofReal_ne_top)
 
 /-- **[FeldmanMcMillanTalwar2021, Lemma 3.4]** (binary randomized-response decomposition):
-any two `ε₀`-indistinguishable discrete distributions `p₀, p₁` (`0 ≤ ε₀`) can be written as a
-post-processing of binary randomized response with bias `exp ε₀ / (exp ε₀ + 1)`, namely
+any two `ε₀`-indistinguishable discrete distributions `p₀, p₁` can be written as a post-processing
+of binary randomized response with bias `exp ε₀ / (exp ε₀ + 1)`, namely
 `p₀ = mix (rrBias ε₀) q₀ q₁` and `p₁ = mix (rrBias ε₀) q₁ q₀` with
 `mix halfI q₀ q₁ = mix halfI p₀ p₁`. -/
-theorem exists_binaryRR_decomp {ε₀ : ℝ} (hε₀ : 0 ≤ ε₀) (p₀ p₁ : PMF S)
+theorem exists_binaryRR_decomp {ε₀ : ℝ} (p₀ p₁ : PMF S)
     (h01 : ∀ s, p₀ s ≤ ENNReal.ofReal (Real.exp ε₀) * p₁ s)
     (h10 : ∀ s, p₁ s ≤ ENNReal.ofReal (Real.exp ε₀) * p₀ s) :
     ∃ q₀ q₁ : PMF S,
       p₀ = mix (rrBias ε₀) q₀ q₁ ∧
       p₁ = mix (rrBias ε₀) q₁ q₀ ∧
       mix halfI q₀ q₁ = mix halfI p₀ p₁ := by
+  have hε₀ : 0 ≤ ε₀ := nonneg_of_apply_le_exp_mul h01
   rcases hε₀.eq_or_lt with rfl | hpos
-  · have heq : p₀ = p₁ := by
-      ext s
-      exact le_antisymm (by simpa using h01 s) (by simpa using h10 s)
+  · have heq : p₀ = p₁ := eq_of_le fun s => by simpa using h01 s
     subst heq
     exact ⟨p₀, p₀, by simp, by simp, by simp⟩
   have hexp_gt : 1 < Real.exp ε₀ := Real.one_lt_exp_iff.mpr hpos
@@ -370,19 +360,21 @@ theorem exists_binaryRR_decomp {ε₀ : ℝ} (hε₀ : 0 ≤ ε₀) (p₀ p₁ :
   have h1m : 1 - Real.exp ε₀ / (Real.exp ε₀ + 1) = 1 / (Real.exp ε₀ + 1) := by
     field_simp
     ring
+  have hsd (u v : PMF S) (hvu : ∀ s, v s ≤ ENNReal.ofReal (Real.exp ε₀) * u s) (s : S) :
+      scaledDiffPMF hexp_gt u v hvu s =
+        (ENNReal.ofReal (Real.exp ε₀) * u s - v s) * (ENNReal.ofReal (Real.exp ε₀ - 1))⁻¹ := by
+    rw [scaledDiffPMF, PMF.normalize_apply, tsum_scaledDiff hexp_gt u v hvu]
   have hmix (u v : PMF S) (huv : ∀ s, u s ≤ ENNReal.ofReal (Real.exp ε₀) * v s)
       (hvu : ∀ s, v s ≤ ENNReal.ofReal (Real.exp ε₀) * u s) :
       u = mix (rrBias ε₀) (scaledDiffPMF hexp_gt u v hvu) (scaledDiffPMF hexp_gt v u huv) := by
     ext s
-    rw [mix_apply]
+    rw [mix_apply, hsd, hsd]
     have h1 := hvu s
     have h2 := huv s
     have hut := u.apply_ne_top s
     have hvt := v.apply_ne_top s
-    change u s = ENNReal.ofReal (Real.exp ε₀ / (Real.exp ε₀ + 1)) *
-        ((ENNReal.ofReal (Real.exp ε₀) * u s - v s) / ENNReal.ofReal (Real.exp ε₀ - 1)) +
-      ENNReal.ofReal (1 - Real.exp ε₀ / (Real.exp ε₀ + 1)) *
-        ((ENNReal.ofReal (Real.exp ε₀) * v s - u s) / ENNReal.ofReal (Real.exp ε₀ - 1))
+    change u s = ENNReal.ofReal (Real.exp ε₀ / (Real.exp ε₀ + 1)) * _ +
+      ENNReal.ofReal (1 - Real.exp ε₀ / (Real.exp ε₀ + 1)) * _
     rw [h1m]
     ennreal_to_real
     field_simp
@@ -390,15 +382,12 @@ theorem exists_binaryRR_decomp {ε₀ : ℝ} (hε₀ : 0 ≤ ε₀) (p₀ p₁ :
   refine ⟨scaledDiffPMF hexp_gt p₀ p₁ h10, scaledDiffPMF hexp_gt p₁ p₀ h01,
     hmix p₀ p₁ h01 h10, hmix p₁ p₀ h10 h01, ?_⟩
   ext s
-  rw [mix_apply, mix_apply]
+  rw [mix_apply, mix_apply, hsd, hsd]
   have h1 := h10 s
   have h2 := h01 s
   have hp0t := p₀.apply_ne_top s
   have hp1t := p₁.apply_ne_top s
-  change ENNReal.ofReal (1 / 2) *
-      ((ENNReal.ofReal (Real.exp ε₀) * p₀ s - p₁ s) / ENNReal.ofReal (Real.exp ε₀ - 1)) +
-    ENNReal.ofReal (1 - 1 / 2) *
-      ((ENNReal.ofReal (Real.exp ε₀) * p₁ s - p₀ s) / ENNReal.ofReal (Real.exp ε₀ - 1)) =
+  change ENNReal.ofReal (1 / 2) * _ + ENNReal.ofReal (1 - 1 / 2) * _ =
     ENNReal.ofReal (1 / 2) * p₀ s + ENNReal.ofReal (1 - 1 / 2) * p₁ s
   ennreal_to_real
   field_simp
@@ -413,44 +402,27 @@ private theorem exists_mix_of_mul_le (γ : I) (p q : PMF S)
     subst hγ
     refine ⟨p, ?_⟩
     rw [mix_one]
-    have hq_le : ∀ s, q s ≤ p s := fun s => by simpa using hle s
-    have hzero : ∑' t, (p t - q t) = 0 := by
-      have hadd : ∑' t, (p t - q t) + 1 = 1 := by
-        calc ∑' t, (p t - q t) + 1 = ∑' t, (p t - q t) + ∑' t, q t := by rw [q.tsum_coe]
-          _ = ∑' t, ((p t - q t) + q t) := tsum_add.symm
-          _ = ∑' t, p t := tsum_congr fun t => tsub_add_cancel_of_le (hq_le t)
-          _ = 1 := p.tsum_coe
-      exact (ENNReal.add_left_inj ENNReal.one_ne_top).mp (by simpa using hadd)
-    ext s
-    exact le_antisymm (tsub_eq_zero_iff_le.mp ((tsum_eq_zero_iff.mp hzero) s)) (hq_le s)
+    exact (eq_of_le fun s => by simpa using hle s).symm
   have hsub_pos : 0 < 1 - (γ : ℝ) := sub_pos.mpr hγlt
   have hden0 : ENNReal.ofReal (1 - (γ : ℝ)) ≠ 0 := (ENNReal.ofReal_pos.mpr hsub_pos).ne'
-  let lo : PMF S :=
-    ⟨fun s => (p s - ENNReal.ofReal (γ : ℝ) * q s) / ENNReal.ofReal (1 - (γ : ℝ)), by
-      have hsum : ∑' s, (p s - ENNReal.ofReal (γ : ℝ) * q s) = ENNReal.ofReal (1 - (γ : ℝ)) := by
-        have hadd : ∑' s, (p s - ENNReal.ofReal (γ : ℝ) * q s) + ENNReal.ofReal (γ : ℝ) = 1 := by
-          calc ∑' s, (p s - ENNReal.ofReal (γ : ℝ) * q s) + ENNReal.ofReal (γ : ℝ)
-              = ∑' s, (p s - ENNReal.ofReal (γ : ℝ) * q s) +
-                  ∑' s, ENNReal.ofReal (γ : ℝ) * q s := by
-                rw [ENNReal.tsum_mul_left, q.tsum_coe, mul_one]
-            _ = ∑' s, ((p s - ENNReal.ofReal (γ : ℝ) * q s) + ENNReal.ofReal (γ : ℝ) * q s) :=
-                tsum_add.symm
-            _ = ∑' s, p s := tsum_congr fun s => tsub_add_cancel_of_le (hle s)
-            _ = 1 := p.tsum_coe
-        have heq : ENNReal.ofReal (1 - (γ : ℝ)) + ENNReal.ofReal (γ : ℝ) = 1 := by
-          rw [← ENNReal.ofReal_add hsub_pos.le γ.property.1, sub_add_cancel, ENNReal.ofReal_one]
-        exact (ENNReal.add_left_inj ENNReal.ofReal_ne_top).mp (hadd.trans heq.symm)
-      exact CompleteLattice.summable.hasSum_iff.mpr <| by
-        simp_rw [div_eq_mul_inv]
-        rw [ENNReal.tsum_mul_right, hsum, ← div_eq_mul_inv,
-          ENNReal.div_self hden0 ENNReal.ofReal_ne_top]⟩
-  refine ⟨lo, ?_⟩
+  have hsum : ∑' s, (p s - ENNReal.ofReal (γ : ℝ) * q s) = ENNReal.ofReal (1 - (γ : ℝ)) := by
+    have hadd : ∑' s, (p s - ENNReal.ofReal (γ : ℝ) * q s) + ENNReal.ofReal (γ : ℝ) = 1 := by
+      calc ∑' s, (p s - ENNReal.ofReal (γ : ℝ) * q s) + ENNReal.ofReal (γ : ℝ)
+          = ∑' s, (p s - ENNReal.ofReal (γ : ℝ) * q s) +
+              ∑' s, ENNReal.ofReal (γ : ℝ) * q s := by
+            rw [ENNReal.tsum_mul_left, q.tsum_coe, mul_one]
+        _ = ∑' s, ((p s - ENNReal.ofReal (γ : ℝ) * q s) + ENNReal.ofReal (γ : ℝ) * q s) :=
+            tsum_add.symm
+        _ = ∑' s, p s := tsum_congr fun s => tsub_add_cancel_of_le (hle s)
+        _ = 1 := p.tsum_coe
+    have heq : ENNReal.ofReal (1 - (γ : ℝ)) + ENNReal.ofReal (γ : ℝ) = 1 := by
+      rw [← ENNReal.ofReal_add hsub_pos.le γ.property.1, sub_add_cancel, ENNReal.ofReal_one]
+    exact (ENNReal.add_left_inj ENNReal.ofReal_ne_top).mp (hadd.trans heq.symm)
+  refine ⟨PMF.normalize (fun s => p s - ENNReal.ofReal (γ : ℝ) * q s)
+    (hsum ▸ hden0) (hsum ▸ ENNReal.ofReal_ne_top), ?_⟩
   ext s
-  rw [mix_apply]
-  change p s = ENNReal.ofReal (γ : ℝ) * q s +
-    ENNReal.ofReal (1 - (γ : ℝ)) *
-      ((p s - ENNReal.ofReal (γ : ℝ) * q s) / ENNReal.ofReal (1 - (γ : ℝ)))
-  rw [ENNReal.mul_div_cancel hden0 ENNReal.ofReal_ne_top, add_tsub_cancel_of_le (hle s)]
+  rw [mix_apply, PMF.normalize_apply, hsum, mul_left_comm,
+    ENNReal.mul_inv_cancel hden0 ENNReal.ofReal_ne_top, mul_one, add_tsub_cancel_of_le (hle s)]
 
 /-- **[FeldmanMcMillanTalwar2021, §3, eq. (5)]** (clone-and-leftover decomposition):
 if `p₀ s ≤ exp ε₀ * p s` and `p₁ s ≤ exp ε₀ * p s` for all `s` (with `0 ≤ ε₀`), there exists a
@@ -641,55 +613,35 @@ private def canonTagVec (k : ℕ) (ab : ℕ × ℕ) : Fin k → Fin 3 :=
 /-- For `a + b ≤ k`, `canonTagVec k (a, b)` has exactly `a` zeros and `b` ones. -/
 private theorem tagCounts_canonTagVec {k a b : ℕ} (hab : a + b ≤ k) :
     tagCounts (canonTagVec k (a, b)) = (a, b) := by
-  have h0 : (Finset.univ.filter fun i : Fin k => canonTagVec k (a, b) i = 0).card = a := by
-    have hfilt : (Finset.univ.filter fun i : Fin k => canonTagVec k (a, b) i = 0) =
-        Finset.univ.filter fun i : Fin k => i.val < a := by
+  have hcard (lo hi : ℕ) (hhi : hi ≤ k) :
+      (Finset.univ.filter fun i : Fin k => lo ≤ i.val ∧ i.val < hi).card = hi - lo := by
+    rw [← Nat.card_Ico lo hi]
+    exact Finset.card_bij (fun i _ => i.val)
+      (fun i h => Finset.mem_Ico.mpr (Finset.mem_filter.mp h).2)
+      (fun _ _ _ _ h => Fin.ext h)
+      (fun j hj => ⟨⟨j, lt_of_lt_of_le (Finset.mem_Ico.mp hj).2 hhi⟩,
+        Finset.mem_filter.mpr ⟨Finset.mem_univ _, Finset.mem_Ico.mp hj⟩, rfl⟩)
+  refine Prod.ext ?_ ?_
+  · have hf : (Finset.univ.filter fun i : Fin k => canonTagVec k (a, b) i = 0) =
+        Finset.univ.filter fun i : Fin k => 0 ≤ i.val ∧ i.val < a := by
       ext i
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, canonTagVec]
-      split_ifs with hlt1 hlt2
-      · simp [hlt1]
-      · have h10 : (1 : Fin 3) ≠ 0 := by decide
-        simp [hlt1, h10]
-      · have h20 : (2 : Fin 3) ≠ 0 := by decide
-        simp [hlt1, h20]
-    rw [hfilt]
-    have hbij : (Finset.univ.filter fun i : Fin k => i.val < a).card = (Finset.range a).card :=
-      Finset.card_bij (fun i _ => i.val)
-        (fun i hi => Finset.mem_range.mpr (Finset.mem_filter.mp hi).2)
-        (fun i₁ _ i₂ _ h => Fin.ext h) (fun j hj =>
-          ⟨⟨j, lt_of_lt_of_le (Finset.mem_range.mp hj) (by omega)⟩,
-            Finset.mem_filter.mpr ⟨Finset.mem_univ _, Finset.mem_range.mp hj⟩, rfl⟩)
-    rw [hbij, Finset.card_range]
-  have h1 : (Finset.univ.filter fun i : Fin k => canonTagVec k (a, b) i = 1).card = b := by
-    have hfilt : (Finset.univ.filter fun i : Fin k => canonTagVec k (a, b) i = 1) =
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Nat.zero_le, canonTagVec]
+      split_ifs <;> simp_all [show (1 : Fin 3) ≠ 0 by decide, show (2 : Fin 3) ≠ 0 by decide]
+    dsimp only [tagCounts]
+    rw [hf, hcard 0 a (by omega)]
+    simp
+  · have hf : (Finset.univ.filter fun i : Fin k => canonTagVec k (a, b) i = 1) =
         Finset.univ.filter fun i : Fin k => a ≤ i.val ∧ i.val < a + b := by
       ext i
       simp only [Finset.mem_filter, Finset.mem_univ, true_and, canonTagVec]
-      split_ifs with hlt1 hlt2
-      · have h01 : (0 : Fin 3) ≠ 1 := by decide
-        simp [h01, Nat.not_le.mpr hlt1]
-      · simp [Nat.not_lt.mp hlt1, hlt2]
-      · have h21 : (2 : Fin 3) ≠ 1 := by decide
-        simp [h21, hlt2]
-    rw [hfilt]
-    have hbij : (Finset.univ.filter fun i : Fin k => a ≤ i.val ∧ i.val < a + b).card =
-        (Finset.Ico a (a + b)).card :=
-      Finset.card_bij (fun i _ => i.val)
-        (fun i hi => Finset.mem_Ico.mpr (Finset.mem_filter.mp hi).2)
-        (fun i₁ _ i₂ _ h => Fin.ext h)
-        (fun j hj => ⟨⟨j, lt_of_lt_of_le (Finset.mem_Ico.mp hj).2 hab⟩,
-          Finset.mem_filter.mpr ⟨Finset.mem_univ _, Finset.mem_Ico.mp hj⟩, rfl⟩)
-    rw [hbij, Nat.card_Ico, Nat.add_sub_cancel_left]
-  exact Prod.ext h0 h1
+      split_ifs <;> simp_all [show (0 : Fin 3) ≠ 1 by decide, show (2 : Fin 3) ≠ 1 by decide]
+    dsimp only [tagCounts]
+    rw [hf, hcard a (a + b) hab, Nat.add_sub_cancel_left]
 
 /-- Two `Fin 3`-valued vectors with equal counts of `0`s and `1`s differ by a permutation. -/
 private theorem exists_perm_of_tagCounts_eq {k : ℕ} {v w : Fin k → Fin 3}
     (h : tagCounts v = tagCounts w) :
     ∃ τ : Equiv.Perm (Fin k), w ∘ τ = v := by
-  have h0 : (Finset.univ.filter fun i => v i = 0).card =
-      (Finset.univ.filter fun i => w i = 0).card := congrArg Prod.fst h
-  have h1 : (Finset.univ.filter fun i => v i = 1).card =
-      (Finset.univ.filter fun i => w i = 1).card := congrArg Prod.snd h
   have htot (u : Fin k → Fin 3) :
       (Finset.univ.filter fun i => u i = 0).card +
         (Finset.univ.filter fun i => u i = 1).card +
@@ -697,58 +649,24 @@ private theorem exists_perm_of_tagCounts_eq {k : ℕ} {v w : Fin k → Fin 3}
     have hs := Finset.card_eq_sum_card_fiberwise (f := u) (s := Finset.univ)
       (t := (Finset.univ : Finset (Fin 3))) (fun _ _ => Finset.mem_univ _)
     simpa [Fin.sum_univ_three, add_assoc] using hs.symm
-  have h2 : (Finset.univ.filter fun i => v i = 2).card =
-      (Finset.univ.filter fun i => w i = 2).card := by
-    linarith [htot v, htot w]
+  have h0 : (Finset.univ.filter fun i => v i = 0).card =
+      (Finset.univ.filter fun i => w i = 0).card := congrArg Prod.fst h
+  have h1 : (Finset.univ.filter fun i => v i = 1).card =
+      (Finset.univ.filter fun i => w i = 1).card := congrArg Prod.snd h
   have hcard (t : Fin 3) : Fintype.card {i : Fin k // v i = t} =
       Fintype.card {i : Fin k // w i = t} := by
     simp only [Fintype.card_subtype]
     fin_cases t
     · exact h0
     · exact h1
-    · exact h2
+    · change (Finset.univ.filter fun i => v i = 2).card =
+        (Finset.univ.filter fun i => w i = 2).card
+      linarith [htot v, htot w]
   let e (t : Fin 3) : {i : Fin k // v i = t} ≃ {i : Fin k // w i = t} :=
     Fintype.equivOfCardEq (hcard t)
   refine ⟨(Equiv.sigmaFiberEquiv v).symm.trans
-    ((Equiv.sigmaCongrRight e).trans (Equiv.sigmaFiberEquiv w)), ?_⟩
-  funext i
+    ((Equiv.sigmaCongrRight e).trans (Equiv.sigmaFiberEquiv w)), funext fun i => ?_⟩
   exact (e (v i) ⟨i, rfl⟩).property
-
-/-- Two functions injective on a finite set `s` into `Fin m` are linked on `s` by a permutation of
-`Fin m`. -/
-private theorem exists_perm_of_injOn {α : Type*} {m : ℕ}
-    (s : Finset α) {f g : α → Fin m}
-    (hf : Set.InjOn f (s : Set α)) (hg : Set.InjOn g (s : Set α)) :
-    ∃ τ : Equiv.Perm (Fin m), ∀ k ∈ s, τ (f k) = g k := by
-  classical
-  let A : Finset (Fin m) := s.image f
-  let B : Finset (Fin m) := s.image g
-  let eA : s ≃ A := Equiv.ofBijective
-    (fun x => ⟨f x.val, Finset.mem_image_of_mem f x.property⟩)
-    ⟨fun x y hxy => Subtype.ext (hf x.property y.property (congrArg Subtype.val hxy)),
-     fun y =>
-      let ⟨x, hx, hfx⟩ := Finset.mem_image.mp y.property
-      ⟨⟨x, hx⟩, Subtype.ext hfx⟩⟩
-  let eB : s ≃ B := Equiv.ofBijective
-    (fun x => ⟨g x.val, Finset.mem_image_of_mem g x.property⟩)
-    ⟨fun x y hxy => Subtype.ext (hg x.property y.property (congrArg Subtype.val hxy)),
-     fun y =>
-      let ⟨x, hx, hgx⟩ := Finset.mem_image.mp y.property
-      ⟨⟨x, hx⟩, Subtype.ext hgx⟩⟩
-  have hAB : A.card = B.card :=
-    (Finset.card_image_of_injOn hf).trans (Finset.card_image_of_injOn hg).symm
-  have hcomp : Fintype.card {x : Fin m // x ∉ A} = Fintype.card {x : Fin m // x ∉ B} := by
-    simp only [Fintype.card_subtype_compl, Fintype.card_coe, hAB]
-  let eC : {x : Fin m // x ∉ A} ≃ {x : Fin m // x ∉ B} := Fintype.equivOfCardEq hcomp
-  let τ : Equiv.Perm (Fin m) :=
-    (Equiv.sumCompl (· ∈ A)).symm.trans (((eA.symm.trans eB).sumCongr eC).trans
-      (Equiv.sumCompl (· ∈ B)))
-  refine ⟨τ, fun k hk => ?_⟩
-  have hfk : f k ∈ A := Finset.mem_image_of_mem f hk
-  have heA : eA.symm ⟨f k, hfk⟩ = ⟨k, hk⟩ := eA.symm_apply_apply ⟨k, hk⟩
-  simp only [τ, Equiv.trans_apply, Equiv.sumCompl_symm_apply_of_pos hfk, Equiv.sumCongr_apply,
-    Sum.map_inl, heA, Equiv.sumCompl_apply_inl]
-  rfl
 
 /-- The tag counts of `m` i.i.d. draws from `tagLaw p` follow `clonePairLaw m p`. -/
 private theorem iid_tagLaw_map_tagCounts (m : ℕ) (p : I) :
@@ -849,37 +767,18 @@ private theorem runIndexed_mix_first {m : ℕ} (γ : I) (Q0 Q1 : List S → PMF 
       runIndexed (fun h => mix γ (Q0 h) (Q1 h)) (fun h => mix γ (Q1 h) (Q0 h)) Rrest true π hist
           ks =
         mix γ (runIndexed Q0 Q1 Rrest true π hist ks) (runIndexed Q0 Q1 Rrest false π hist ks)
-  | [], _, hist => by
-      simp [runIndexed]
+  | [], _, hist => by simp [runIndexed]
   | k :: ks, hnd, hist => by
       obtain ⟨hk_notMem, hks_nd⟩ := List.nodup_cons.mp hnd
-      have hcongr (h : List S) (h0 : ∀ k' ∈ ks, π k' ≠ 0) :
-          ∀ b₁ b₂ : Bool,
-            runIndexed Q0 Q1 Rrest b₁ π h ks = runIndexed Q0 Q1 Rrest b₂ π h ks := by
-        intro b₁ b₂
-        clear hk_notMem hks_nd hnd
-        induction ks generalizing h with
-        | nil => rfl
-        | cons k' ks' ih =>
-            simp only [runIndexed]
-            cases hπk' : π k' using Fin.cases with
-            | zero => exact absurd hπk' (h0 k' List.mem_cons_self)
-            | succ j =>
-                simp only [Fin.cases_succ]
-                congr 1
-                funext z
-                exact ih (z :: h) fun k'' hk'' => h0 k'' (List.mem_cons_of_mem k' hk'')
       cases hπk : π k using Fin.cases with
       | zero =>
           simp only [runIndexed, hπk, Fin.cases_zero, ↓reduceIte, Bool.false_eq_true, mix_bind]
           have h0 : ∀ k' ∈ ks, π k' ≠ 0 := fun k' hk' heq =>
             hk_notMem ((π.injective (heq.trans hπk.symm)) ▸ hk')
-          have heq_sub (z : S) :
-              runIndexed (fun h => mix γ (Q0 h) (Q1 h)) (fun h => mix γ (Q1 h) (Q0 h))
-                Rrest true π (z :: hist) ks =
-              runIndexed Q0 Q1 Rrest true π (z :: hist) ks := by
-            clear hπk hk_notMem hnd hks_nd hcongr
-            induction ks generalizing hist z with
+          have hne (A0 A1 : List S → PMF S) (b₁ b₂ : Bool) (h : List S) :
+              runIndexed A0 A1 Rrest b₁ π h ks = runIndexed Q0 Q1 Rrest b₂ π h ks := by
+            clear hπk hk_notMem hnd hks_nd
+            induction ks generalizing h with
             | nil => rfl
             | cons k' ks' ih =>
                 simp only [runIndexed]
@@ -887,14 +786,10 @@ private theorem runIndexed_mix_first {m : ℕ} (γ : I) (Q0 Q1 : List S → PMF 
                 | zero => exact absurd hπk' (h0 k' List.mem_cons_self)
                 | succ j =>
                     simp only [Fin.cases_succ]
-                    congr 1
-                    funext z'
-                    exact ih (z :: hist)
-                      (fun k'' hk'' => h0 k'' (List.mem_cons_of_mem k' hk'')) z'
-          simp_rw [heq_sub]
-          congr 2
-          funext z
-          exact hcongr (z :: hist) h0 true false
+                    exact congrArg _ (funext fun z =>
+                      ih (fun k'' hk'' => h0 k'' (List.mem_cons_of_mem k' hk'')) (z :: h))
+          congr 1 <;>
+            exact congrArg _ (funext fun z => hne _ _ _ _ (z :: hist))
       | succ j =>
           simp only [runIndexed, hπk, Fin.cases_succ]
           simp_rw [runIndexed_mix_first γ Q0 Q1 Rrest π ks hks_nd]
@@ -980,22 +875,6 @@ private def extendPermZero {m : ℕ} (ρ : Equiv.Perm (Fin m)) : Equiv.Perm (Fin
     left_inv := fun i => by cases i using Fin.cases <;> simp
     right_inv := fun i => by cases i using Fin.cases <;> simp }
 
-/-- Overwriting coordinate `j` of a finite product distribution with a deterministic value `t`. -/
-private theorem pi_update_pure_eq_map {ι α : Type*} [Fintype ι] [DecidableEq ι] [Finite α]
-    (p : ι → PMF α) (j : ι) (t : α) :
-    pi (Function.update p j (PMF.pure t)) = (pi p).map fun u => Function.update u j t := by
-  have hcoord : Function.update p j (PMF.pure t) =
-      fun i => (p i).map (if i = j then Function.const α t else id) := by
-    funext i
-    by_cases hi : i = j
-    · subst hi
-      rw [Function.update_self, ite_eq_left rfl, PMF.map_const]
-    · rw [Function.update_of_ne hi, ite_eq_right hi, PMF.map_id]
-  rw [hcoord, pi_map]
-  congr 1
-  funext u i
-  by_cases hi : i = j <;> simp [hi]
-
 /-- Step 1 of Lemma 3.3: averaging `runWithIdx` over independent clone tags `u ∼ (tagLaw p)^m`
 recovers `runIndexed` with each non-differing user `j` using
 `mix p (mix halfI (R0 hist) (R1 hist)) (LO hist j)`. -/
@@ -1029,7 +908,7 @@ private theorem bind_pi_tagLaw_runWithIdx {m : ℕ} (R0 R1 : List S → PMF S)
                 (pi fun _ : Fin m => tagLaw p).bind fun u =>
                   runWithIdx R0 R1 LO (permIdx π)
                     ((Fin.cons (if b then (0 : Fin 3) else 1) u) ∘ π) (z :: hist) ks := by
-            rw [pi_update_pure_eq_map, PMF.bind_map]
+            rw [pi_update_pure, PMF.bind_map]
             have hupd : ∀ (u : Fin m → Fin 3) (z : S),
                 runWithIdx R0 R1 LO (permIdx π)
                   ((Fin.cons (if b then (0 : Fin 3) else 1) (Function.update u j t)) ∘ π)
@@ -1054,9 +933,8 @@ private theorem bind_pi_tagLaw_runWithIdx {m : ℕ} (R0 R1 : List S → PMF S)
               mix p (mix halfI (R0 hist) (R1 hist)) (LO hist j) := by simp [tagLaw, mix_bind]
           rw [htag]
           simp only [runIndexed, hπk, Fin.cases_succ]
-          congr 1
-          funext z
-          exact bind_pi_tagLaw_runWithIdx R0 R1 LO p b π ks hks_nd (z :: hist)
+          exact congrArg _ (funext fun z =>
+            bind_pi_tagLaw_runWithIdx R0 R1 LO p b π ks hks_nd (z :: hist))
 
 /-- Step 2 of Lemma 3.3: averaging `runWithIdx` over a uniform leftover permutation `ρ` depends
 only on the shuffled tag vector `v` and not on `π`. -/
@@ -1069,53 +947,32 @@ private theorem bind_uniform_runWithIdx_eq_canon {m : ℕ} (R0 R1 : List S → P
       runWithIdx R0 R1 LO (Option.map ρ ∘ canonIdx v) v [] (List.finRange (m + 1))) := by
   intro v
   set s := Finset.univ.filter fun k : Fin (m + 1) => v k = 2
-  have hne0 : ∀ k ∈ s, π k ≠ 0 := by
-    intro k hk h0
+  have hne0 : ∀ k ∈ s, π k ≠ 0 := fun k hk h0 => by
     have hv2 : v k = 2 := (Finset.mem_filter.mp hk).2
     have hbv : v k = if b then 0 else 1 := by simp [v, h0]
     cases b <;> simp_all
-  by_cases hs : s.Nonempty
-  · have hm : 0 < m := by
-      obtain ⟨k₀, hk₀⟩ := hs
-      exact Nat.pos_of_ne_zero fun hm0 => by
-        subst hm0
-        exact hne0 k₀ hk₀ (Fin.eq_zero (π k₀))
-    let gπ : Fin (m + 1) → Fin m := fun k =>
-      if h : k ∈ s then (π k).pred (hne0 k h) else ⟨0, hm⟩
-    have hgπ_inj : Set.InjOn gπ (s : Set (Fin (m + 1))) := fun k₁ hk₁ k₂ hk₂ heq => by
-      simp only [gπ, dite_eq_left (Finset.mem_coe.mp hk₁),
-        dite_eq_left (Finset.mem_coe.mp hk₂)] at heq
-      exact π.injective (by
-        rw [← Fin.succ_pred (π k₁) (hne0 k₁ hk₁), ← Fin.succ_pred (π k₂) (hne0 k₂ hk₂), heq])
-    have hcard : s.card ≤ m := by
-      calc s.card = (s.image gπ).card := (Finset.card_image_of_injOn hgπ_inj).symm
-        _ ≤ Finset.univ.card := Finset.card_le_univ _
-        _ = m := by simp
-    let gc : Fin (m + 1) → Fin m := fun k =>
-      if hk : k ∈ s then Fin.castLE hcard ((s.orderIsoOfFin rfl).symm ⟨k, hk⟩) else ⟨0, hm⟩
-    have hgc_inj : Set.InjOn gc (s : Set (Fin (m + 1))) := fun k₁ hk₁ k₂ hk₂ heq => by
-      simp only [gc, dite_eq_left (Finset.mem_coe.mp hk₁),
-        dite_eq_left (Finset.mem_coe.mp hk₂)] at heq
-      exact congrArg Subtype.val
-        (((s.orderIsoOfFin rfl).symm).injective (Fin.castLE_injective hcard heq))
-    obtain ⟨τ, hτ⟩ := exists_perm_of_injOn s hgπ_inj hgc_inj
-    relabel_uniform ← (Equiv.mulRight τ) with ρ
-    refine runWithIdx_congr_idx R0 R1 LO [] (List.finRange (m + 1)) fun k _ hk2 => ?_
-    have hks : k ∈ s := Finset.mem_filter.mpr ⟨Finset.mem_univ k, hk2⟩
-    have hperm : permIdx π k = some (gπ k) := by
-      simp only [permIdx, gπ, dite_eq_left hks]
-      obtain ⟨j, hj⟩ : ∃ j : Fin m, π k = j.succ :=
-        ⟨(π k).pred (hne0 k hks), (Fin.succ_pred _ _).symm⟩
-      simp [hj]
-    have hcan : canonIdx v k = some (gc k) := by
-      simp only [gc, canonIdx, s, dite_eq_left hcard, dite_eq_left hks]
-    simp only [Function.comp_apply, Equiv.coe_mulRight, hperm, hcan, Option.map_some,
-      Equiv.Perm.mul_apply, hτ k hks]
-  · rw [Finset.not_nonempty_iff_eq_empty] at hs
-    congr 1
-    funext ρ
-    refine runWithIdx_congr_idx R0 R1 LO [] (List.finRange (m + 1)) fun k _ hk2 =>
-      absurd (hs ▸ Finset.mem_filter.mpr ⟨Finset.mem_univ k, hk2⟩) (Finset.notMem_empty k)
+  let gπ : s → Fin m := fun x => (π x.val).pred (hne0 x.val x.property)
+  have hgπ_inj : Function.Injective gπ := fun x₁ x₂ heq => Subtype.ext <| π.injective <| by
+    dsimp only [gπ] at heq
+    rw [← Fin.succ_pred (π x₁.val) (hne0 x₁.val x₁.property),
+      ← Fin.succ_pred (π x₂.val) (hne0 x₂.val x₂.property), heq]
+  have hcard : s.card ≤ m := by
+    simpa [Fintype.card_coe] using Fintype.card_le_of_injective gπ hgπ_inj
+  let gc : s → Fin m := fun x => Fin.castLE hcard ((s.orderIsoOfFin rfl).symm x)
+  have hgc_inj : Function.Injective gc := fun _ _ heq =>
+    ((s.orderIsoOfFin rfl).symm).injective (Fin.castLE_injective hcard heq)
+  obtain ⟨τ, hτ⟩ := Equiv.Perm.exists_extending_pair gπ gc hgπ_inj hgc_inj
+  relabel_uniform ← (Equiv.mulRight τ) with ρ
+  refine runWithIdx_congr_idx R0 R1 LO [] (List.finRange (m + 1)) fun k _ hk2 => ?_
+  have hks : k ∈ s := Finset.mem_filter.mpr ⟨Finset.mem_univ k, hk2⟩
+  have hperm : permIdx π k = some (gπ ⟨k, hks⟩) := by
+    obtain ⟨j, hj⟩ : ∃ j : Fin m, π k = j.succ :=
+      ⟨(π k).pred (hne0 k hks), (Fin.succ_pred _ _).symm⟩
+    simp [permIdx, gπ, hj]
+  have hcan : canonIdx v k = some (gc ⟨k, hks⟩) := by
+    simp only [gc, canonIdx, s, dite_eq_left hcard, dite_eq_left hks]
+  simp only [Function.comp_apply, Equiv.coe_mulRight, hperm, hcan, Option.map_some,
+    Equiv.Perm.mul_apply, hτ ⟨k, hks⟩]
 
 /-- Internal post-processing reduction for `runIndexed` (the engine behind Lemma 3.3 and
 Theorem 3.2). -/
@@ -1161,64 +1018,50 @@ private theorem exists_postprocessing_runIndexed_of_cloneDecomp {m : ℕ} (p : I
       conv_lhs => rw [← hpi_perm, PMF.bind_map]
       refine congrArg _ (funext fun u => ?_)
       have hvec : (Fin.cons (if b then (0 : Fin 3) else 1) (u ∘ ρ.symm)) ∘
-          ⇑(extendPermZero ρ * π) = (Fin.cons (if b then (0 : Fin 3) else 1) u) ∘ π := by
-        funext k
-        simp only [Function.comp_apply, Equiv.Perm.mul_apply, extendPermZero, Equiv.coe_fn_mk]
-        cases π k using Fin.cases <;> simp
-      have hidx : permIdx (extendPermZero ρ * π) = Option.map ρ ∘ permIdx π := by
-        funext k
-        simp only [permIdx, Function.comp_apply, Equiv.Perm.mul_apply, extendPermZero,
-          Equiv.coe_fn_mk]
-        cases π k using Fin.cases <;> simp
+          ⇑(extendPermZero ρ * π) = (Fin.cons (if b then (0 : Fin 3) else 1) u) ∘ π :=
+        funext fun k => by
+          simp only [Function.comp_apply, Equiv.Perm.mul_apply, extendPermZero, Equiv.coe_fn_mk]
+          cases π k using Fin.cases <;> simp
+      have hidx : permIdx (extendPermZero ρ * π) = Option.map ρ ∘ permIdx π :=
+        funext fun k => by
+          simp only [permIdx, Function.comp_apply, Equiv.Perm.mul_apply, extendPermZero,
+            Equiv.coe_fn_mk]
+          cases π k using Fin.cases <;> simp
       simp only [Function.comp_apply, hvec, hidx]
-    rw [hstep1]
-    have hcanon :
-        ((uniformOfFintype (Equiv.Perm (Fin m))).bind fun ρ =>
+    rw [hstep1, show ((uniformOfFintype (Equiv.Perm (Fin m))).bind fun ρ =>
           (uniformOfFintype (Equiv.Perm (Fin (m + 1)))).bind fun π =>
             (pi fun _ : Fin m => tagLaw p).bind fun u =>
               runWithIdx R0 R1 LO (Option.map ρ ∘ permIdx π)
                 ((Fin.cons (if b then (0 : Fin 3) else 1) u) ∘ π) [] (List.finRange (m + 1))) =
         (pi fun _ : Fin m => tagLaw p).bind fun u =>
           (uniformOfFintype (Equiv.Perm (Fin (m + 1)))).bind fun π =>
-            postVec ((Fin.cons (if b then (0 : Fin 3) else 1) u) ∘ π) := by
+            postVec ((Fin.cons (if b then (0 : Fin 3) else 1) u) ∘ π) by
       pmf_swap with u π
-      exact bind_uniform_runWithIdx_eq_canon R0 R1 LO b π u
-    rw [hcanon, ← piFin_eq_pi, piFin_const, PMF.bind_map]
+      exact bind_uniform_runWithIdx_eq_canon R0 R1 LO b π u]
+    rw [← piFin_eq_pi, piFin_const, PMF.bind_map]
     refine congrArg _ (funext fun u => ?_)
     simp only [Φ, Function.comp_apply, PMF.bind_map]
-    have hsum : (tagCounts (Fin.cons (if b then (0 : Fin 3) else 1) u)).1 +
-        (tagCounts (Fin.cons (if b then (0 : Fin 3) else 1) u)).2 ≤ m + 1 := by
-      have hdisj : Disjoint
-          (Finset.univ.filter fun i : Fin (m + 1) =>
-            Fin.cons (α := fun _ => Fin 3) (if b then (0 : Fin 3) else 1) u i = 0)
-          (Finset.univ.filter fun i : Fin (m + 1) =>
-            Fin.cons (α := fun _ => Fin 3) (if b then (0 : Fin 3) else 1) u i = 1) :=
+    set v : Fin (m + 1) → Fin 3 := Fin.cons (if b then (0 : Fin 3) else 1) u
+    have hsum : (tagCounts v).1 + (tagCounts v).2 ≤ m + 1 := by
+      have hdisj : Disjoint (Finset.univ.filter fun i : Fin (m + 1) => v i = 0)
+          (Finset.univ.filter fun i : Fin (m + 1) => v i = 1) :=
         Finset.disjoint_filter.mpr fun _ _ h0 h1 => by simp [h0] at h1
-      calc (tagCounts (Fin.cons (if b then (0 : Fin 3) else 1) u)).1 +
-            (tagCounts (Fin.cons (if b then (0 : Fin 3) else 1) u)).2
-          = ((Finset.univ.filter fun i : Fin (m + 1) =>
-                Fin.cons (α := fun _ => Fin 3) (if b then (0 : Fin 3) else 1) u i = 0) ∪
-              (Finset.univ.filter fun i : Fin (m + 1) =>
-                Fin.cons (α := fun _ => Fin 3) (if b then (0 : Fin 3) else 1) u i = 1)).card :=
-            (Finset.card_union_of_disjoint hdisj).symm
-        _ ≤ (Finset.univ : Finset (Fin (m + 1))).card := Finset.card_le_univ _
-        _ = m + 1 := by simp
+      simpa [tagCounts, ← Finset.card_union_of_disjoint hdisj] using
+        Finset.card_le_univ ((Finset.univ.filter fun i => v i = 0) ∪
+          (Finset.univ.filter fun i => v i = 1))
     obtain ⟨τ, hτ⟩ := exists_perm_of_tagCounts_eq (tagCounts_canonTagVec hsum).symm
     relabel_uniform ← (Equiv.mulLeft τ.symm) with π
-    congr 1
-    funext k
-    simpa [Equiv.Perm.mul_apply] using (congrFun hτ (τ.symm (π k))).symm
+    exact congrArg postVec (funext fun k => by
+      simpa [Equiv.Perm.mul_apply] using (congrFun hτ (τ.symm (π k))).symm)
   refine ⟨Φ, ?_, ?_⟩
   · rw [hrun true, cloneP0, ← iid_tagLaw_map_tagCounts, PMF.map_comp]
     congr 2
     funext u
-    have h01 : (0 : Fin 3) ≠ 1 := by decide
-    simp [tagCounts, Fin.card_filter_univ_succ, h01, add_comm]
+    simp [tagCounts, Fin.card_filter_univ_succ, show (0 : Fin 3) ≠ 1 by decide, add_comm]
   · rw [hrun false, cloneQ0, ← iid_tagLaw_map_tagCounts, PMF.map_comp]
     congr 2
     funext u
-    have h10 : (1 : Fin 3) ≠ 0 := by decide
-    simp [tagCounts, Fin.card_filter_univ_succ, h10, add_comm]
+    simp [tagCounts, Fin.card_filter_univ_succ, show (1 : Fin 3) ≠ 0 by decide, add_comm]
 
 /-- **[FeldmanMcMillanTalwar2021, Lemma 3.3]** (abstract clone reduction):
 if for every history `hist` and every non-differing user `j : Fin m`, `R hist (rest j)` decomposes
@@ -1351,7 +1194,7 @@ theorem exists_postprocessing_adaptiveShuffle {n : ℕ} {ε₀ : ℝ} (hε₀ : 
   | zero => exact absurd (funext fun i => i.elim0) heq
   | succ m =>
       obtain ⟨ρ, a₀, a₁, rest, hxρ, hyρ⟩ := exists_cons_perm_of_hammingAdjacent hxy heq
-      have hRR (hist : List S) := exists_binaryRR_decomp hε₀ (R hist a₀) (R hist a₁)
+      have hRR (hist : List S) := exists_binaryRR_decomp (R hist a₀) (R hist a₁)
         (DifferentiallyPrivate.iff_apply_le.mp (hR hist) trivial)
         (DifferentiallyPrivate.iff_apply_le.mp (hR hist) trivial)
       choose Q0 Q1 hQ0 hQ1 hQmid using hRR
@@ -1423,36 +1266,24 @@ end CloneReduction
 section ConcentrationBounds
 
 /-- Pointwise mass formula for `clonePairLaw m p` at `(a, b)`. -/
-private theorem clonePairLaw_apply (m : ℕ) (p : I) (a b : ℕ) :
+theorem clonePairLaw_apply (m : ℕ) (p : I) (a b : ℕ) :
     clonePairLaw m p (a, b) =
       poissonBinomial (List.replicate m p) (a + b) *
         poissonBinomial (List.replicate (a + b) halfI) a := by
-  rw [clonePairLaw, PMF.bind_apply, tsum_eq_single (a + b)]
-  · rw [PMF.map_apply, tsum_eq_single a]
-    · simp
-    · intro a' ha'
-      rw [ite_eq_right]
-      intro heq
-      exact ha' (Prod.mk.inj heq).1.symm
-  · intro c hc
-    rw [PMF.map_apply, tsum_eq_zero_iff.mpr fun a' => ?_, mul_zero]
-    by_cases h : (a, b) = (a', c - a')
-    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
-      by_cases hac : a ≤ c
-      · exact absurd (Nat.add_sub_of_le hac).symm hc
-      · rw [Cslib.Probability.PMF.poissonBinomial_eq_zero_of_lt
-          (by simpa [List.length_replicate] using Nat.lt_of_not_ge hac)]
-        simp
-    · rw [ite_eq_right h]
+  refine bind_map_apply_eq_of_unique (poissonBinomial (List.replicate m p))
+    (f := fun c a' => (a', c - a')) (a₀ := a + b) (b₀ := a) (by simp) fun c _ a' ha' heq => ?_
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+  have ha'c : a' ≤ c := by
+    simpa only [List.length_replicate] using
+      Cslib.Probability.PMF.mem_support_poissonBinomial_le ha'
+  exact ⟨(Nat.add_sub_of_le ha'c).symm, rfl⟩
 
 /-- Exact likelihood-ratio identity `b * cloneP0 m p (a + 1, b) = (a + 1) * cloneQ0 m p (a + 1, b)`
 ([FeldmanMcMillanTalwar2021, proof of Lemma A.1, p. 25]). -/
 private theorem mul_cloneP0_eq_mul_cloneQ0 (m : ℕ) (p : I) (a b : ℕ) :
     (b : ℝ≥0∞) * cloneP0 m p (a + 1, b) = ((a + 1 : ℕ) : ℝ≥0∞) * cloneQ0 m p (a + 1, b) := by
-  have hp0 : cloneP0 m p (a + 1, b) = clonePairLaw m p (a, b) := by
-    rw [cloneP0, map_apply_of_injective _ (fun ⟨x₁, y₁⟩ ⟨x₂, y₂⟩ h => by
-      obtain ⟨hx, hy⟩ := Prod.mk.inj h
-      exact Prod.ext (Nat.succ.inj hx) hy) (a, b)]
+  have hp0 : cloneP0 m p (a + 1, b) = clonePairLaw m p (a, b) :=
+    map_apply_of_injective _ (fun _ _ h => by grind) (a, b)
   rw [hp0, clonePairLaw_apply]
   cases b with
   | zero =>
@@ -1461,43 +1292,34 @@ private theorem mul_cloneP0_eq_mul_cloneQ0 (m : ℕ) (p : I) (a b : ℕ) :
         exact tsum_eq_zero_iff.mpr fun ⟨_, _⟩ => by simp
       simp [hq0]
   | succ b' =>
-      have hq0 : cloneQ0 m p (a + 1, b' + 1) = clonePairLaw m p (a + 1, b') := by
-        rw [cloneQ0, map_apply_of_injective _ (fun ⟨x₁, y₁⟩ ⟨x₂, y₂⟩ h => by
-          obtain ⟨hx, hy⟩ := Prod.mk.inj h
-          exact Prod.ext hx (Nat.succ.inj hy)) (a + 1, b')]
-      rw [hq0, clonePairLaw_apply, show a + 1 + b' = a + (b' + 1) by omega]
-      rw [mul_left_comm, mul_left_comm ((a + 1 : ℕ) : ℝ≥0∞)]
+      have hq0 : cloneQ0 m p (a + 1, b' + 1) = clonePairLaw m p (a + 1, b') :=
+        map_apply_of_injective _ (fun _ _ h => by grind) (a + 1, b')
+      rw [hq0, clonePairLaw_apply, show a + 1 + b' = a + (b' + 1) by omega,
+        mul_left_comm, mul_left_comm ((a + 1 : ℕ) : ℝ≥0∞)]
       congr 1
-      have hbin : ((b' + 1 : ℕ) : ℝ) *
-            (poissonBinomial (List.replicate (a + (b' + 1)) halfI) a).toReal =
-          ((a + 1 : ℕ) : ℝ) *
-            (poissonBinomial (List.replicate (a + (b' + 1)) halfI) (a + 1)).toReal := by
-        rw [poissonBinomial_replicate_apply_toReal, poissonBinomial_replicate_apply_toReal]
-        have hhalf : (1 : ℝ) - (halfI : ℝ) = (halfI : ℝ) := by
-          simp [halfI]
-          norm_num
-        rw [hhalf, mul_assoc, mul_assoc, ← pow_add, ← pow_add,
-          show a + (a + (b' + 1) - a) = a + (b' + 1) by omega,
-          show a + 1 + (a + (b' + 1) - (a + 1)) = a + (b' + 1) by omega]
-        have hch : (a + (b' + 1)).choose (a + 1) * (a + 1) =
-            (a + (b' + 1)).choose a * (b' + 1) := by
-          simpa [Nat.add_sub_cancel_left] using Nat.choose_succ_right_eq (a + (b' + 1)) a
-        have hchR : ((a + (b' + 1)).choose (a + 1) : ℝ) * ((a + 1 : ℕ) : ℝ) =
-            ((a + (b' + 1)).choose a : ℝ) * ((b' + 1 : ℕ) : ℝ) := by
-          exact_mod_cast hch
-        calc ((b' + 1 : ℕ) : ℝ) * (((a + (b' + 1)).choose a : ℝ) * (halfI : ℝ) ^ (a + (b' + 1)))
-            = (((a + (b' + 1)).choose a : ℝ) * ((b' + 1 : ℕ) : ℝ)) *
-                (halfI : ℝ) ^ (a + (b' + 1)) := by ring
-          _ = (((a + (b' + 1)).choose (a + 1) : ℝ) * ((a + 1 : ℕ) : ℝ)) *
-                (halfI : ℝ) ^ (a + (b' + 1)) := by rw [← hchR]
-          _ = ((a + 1 : ℕ) : ℝ) *
-                (((a + (b' + 1)).choose (a + 1) : ℝ) * (halfI : ℝ) ^ (a + (b' + 1))) := by ring
-      have hne1 : poissonBinomial (List.replicate (a + (b' + 1)) halfI) a ≠ ⊤ :=
-        PMF.apply_ne_top _ _
-      have hne2 : poissonBinomial (List.replicate (a + (b' + 1)) halfI) (a + 1) ≠ ⊤ :=
-        PMF.apply_ne_top _ _
+      have hne1 := (poissonBinomial (List.replicate (a + (b' + 1)) halfI)).apply_ne_top a
+      have hne2 := (poissonBinomial (List.replicate (a + (b' + 1)) halfI)).apply_ne_top (a + 1)
       ennreal_to_real
-      exact hbin
+      have hhalf : (1 : ℝ) - (halfI : ℝ) = (halfI : ℝ) := by
+        simp only [halfI]
+        norm_num
+      rw [poissonBinomial_replicate_apply_toReal, poissonBinomial_replicate_apply_toReal, hhalf,
+        mul_assoc, mul_assoc, ← pow_add, ← pow_add,
+        show a + (a + (b' + 1) - a) = a + (b' + 1) by omega,
+        show a + 1 + (a + (b' + 1) - (a + 1)) = a + (b' + 1) by omega]
+      have hchR : ((a + (b' + 1)).choose (a + 1) : ℝ) * ((a + 1 : ℕ) : ℝ) =
+          ((a + (b' + 1)).choose a : ℝ) * ((b' + 1 : ℕ) : ℝ) := by
+        exact_mod_cast (by simpa [Nat.add_sub_cancel_left] using
+          Nat.choose_succ_right_eq (a + (b' + 1)) a :
+          (a + (b' + 1)).choose (a + 1) * (a + 1) = (a + (b' + 1)).choose a * (b' + 1))
+      linear_combination -(halfI : ℝ) ^ (a + (b' + 1)) * hchR
+
+/-- Casting a Boolean indicator sum from `ℕ` to `ℝ`. -/
+private theorem sum_ite_bool_cast {c : ℕ} (f : Fin c → Bool) :
+    (∑ i : Fin c, if f i then (1 : ℝ) else 0) =
+      ((∑ i : Fin c, if f i then (1 : ℕ) else 0 : ℕ) : ℝ) := by
+  push_cast
+  exact Finset.sum_congr rfl fun i _ => by cases f i <;> simp
 
 /-- Lower-tail concentration of `C ∼ Bin(n - 1, p)`: when `16 * log (2 / δ) ≤ p * n` and
 `0 < δ ≤ 1`, `Pr[C < p * n / 2] ≤ δ / 2`. -/
@@ -1510,57 +1332,39 @@ private theorem prob_bin_lt_half_le {n : ℕ} {p : I} {δ : ℝ} (hδ0 : 0 < δ)
     norm_num at h
     exact h
   have hlog_ge : (2 : ℝ) / 3 ≤ Real.log (2 / δ) :=
-    hlog2.trans (Real.log_le_log (by norm_num) (by
-      rw [le_div_iff₀ hδ0]
-      linarith))
+    hlog2.trans (Real.log_le_log (by norm_num) ((le_div_iff₀ hδ0).mpr (by linarith)))
   have hpn10 : 10 ≤ (p : ℝ) * n := by linarith
-  have hn1 : 1 ≤ n := by
-    by_contra hlt
-    have hn0 : n = 0 := by omega
+  have hn1 : 1 ≤ n := Nat.pos_of_ne_zero fun hn0 => by
     subst hn0
     simp only [Nat.cast_zero, mul_zero] at hpn10
     linarith
-  have hμ : (9 : ℝ) / 10 * ((p : ℝ) * n) ≤ (p : ℝ) * ((n - 1 : ℕ) : ℝ) := by
-    rw [Nat.cast_sub hn1, Nat.cast_one]
-    nlinarith [p.property.2]
-  have hμ_pos : 0 < (p : ℝ) * ((n - 1 : ℕ) : ℝ) := by linarith
   set μ : ℝ := (p : ℝ) * ((n - 1 : ℕ) : ℝ)
+  have hμ : (9 : ℝ) / 10 * ((p : ℝ) * n) ≤ μ := by
+    simp only [μ, Nat.cast_sub hn1, Nat.cast_one]
+    nlinarith [p.property.2]
+  have hμ_pos : 0 < μ := by linarith
   set η : ℝ := 1 - (p : ℝ) * n / (2 * μ)
   have hη_ge : (4 : ℝ) / 9 ≤ η := by
-    have hdiv : (p : ℝ) * n / (2 * μ) ≤ 5 / 9 := by
-      rw [div_le_iff₀ (by positivity)]
-      linarith
+    have : (p : ℝ) * n / (2 * μ) ≤ 5 / 9 := (div_le_iff₀ (by positivity)).mpr (by linarith)
     linarith
-  have hη0 : 0 ≤ η := by linarith
   have hthr : (1 - η) * μ = (p : ℝ) * n / 2 := by
     dsimp only [η]
     field_simp
     ring
-  have hch := chernoff_lower_tail (n - 1) p hη0
   rw [ENNReal.le_ofReal_iff_toReal_le (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)
-    (by positivity), poissonBinomial_replicate_eq_map_pi, PMF.toOuterMeasure_map_apply]
-  have hsub : (fun f : Fin (n - 1) → Bool => ∑ i : Fin (n - 1), if f i then 1 else 0) ⁻¹'
-      {c : ℕ | (c : ℝ) < (p : ℝ) * n / 2} ⊆
-      {x : Fin (n - 1) → Bool | ∑ i : Fin (n - 1), (if x i then (1 : ℝ) else 0) ≤ (1 - η) * μ} := by
-    intro f hf
-    simp only [Set.mem_preimage, Set.mem_ofPred_eq] at hf ⊢
-    rw [hthr]
-    have hcast : (∑ i : Fin (n - 1), if f i then (1 : ℝ) else 0) =
-        ((∑ i : Fin (n - 1), if f i then (1 : ℕ) else 0 : ℕ) : ℝ) := by
-      push_cast
-      refine Finset.sum_congr rfl fun i _ => ?_
-      cases f i <;> simp
-    rw [hcast]
+    (by positivity), ← map_pi_count_eq_poissonBinomial_replicate (coin p) id (PMF.map_id _) (n - 1),
+    PMF.toOuterMeasure_map_apply]
+  refine (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ fun f hf => ?_).trans
+    ((chernoff_lower_tail (n - 1) p (by linarith : 0 ≤ η)).trans ?_)
+  · simp only [Set.mem_preimage, Set.mem_ofPred_eq, id_eq] at hf ⊢
+    rw [hthr, sum_ite_bool_cast]
     exact hf.le
-  refine (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ hsub).trans (hch.trans ?_)
-  have hexp_le : Real.log (2 / δ) ≤ η ^ 2 * μ / 2 := by
-    have hsq : ((4 : ℝ) / 9) ^ 2 ≤ η ^ 2 := by nlinarith
-    have h1 : (4 : ℝ) / 45 * ((p : ℝ) * n) ≤ η ^ 2 * μ / 2 := by nlinarith
-    linarith
-  calc Real.exp (-(η ^ 2 * μ / 2))
-      ≤ Real.exp (-Real.log (2 / δ)) := Real.exp_le_exp.mpr (neg_le_neg hexp_le)
-    _ = δ / 2 := by
-        rw [Real.exp_neg, Real.exp_log (div_pos two_pos hδ0), inv_div]
+  · have hexp_le : Real.log (2 / δ) ≤ η ^ 2 * μ / 2 := by
+      have : ((4 : ℝ) / 9) ^ 2 ≤ η ^ 2 := by nlinarith
+      nlinarith
+    calc Real.exp (-(η ^ 2 * μ / 2))
+        ≤ Real.exp (-Real.log (2 / δ)) := Real.exp_le_exp.mpr (neg_le_neg hexp_le)
+      _ = δ / 2 := by rw [Real.exp_neg, Real.exp_log (div_pos two_pos hδ0), inv_div]
 
 /-- Upper-tail Hoeffding bound for `A ∼ Bin(c, 1 / 2)` when `0 < c` and `0 < δ ≤ 1`:
 `Pr[c / 2 + √(c / 2 * log (2 / δ)) < A] ≤ δ / 2`. -/
@@ -1569,39 +1373,28 @@ private theorem prob_half_bin_gt_le {c : ℕ} (hc : 0 < c) {δ : ℝ} (hδ0 : 0 
         {a : ℕ | (c : ℝ) / 2 + Real.sqrt ((c : ℝ) / 2 * Real.log (2 / δ)) < (a : ℝ)} ≤
       ENNReal.ofReal (δ / 2) := by
   have : Nonempty (Fin c) := Fin.pos_iff_nonempty.mp hc
-  have hlog0 : 0 ≤ Real.log (2 / δ) := Real.log_nonneg (by
-    rw [one_le_div hδ0]
-    linarith)
+  have hlog0 : 0 ≤ Real.log (2 / δ) := Real.log_nonneg ((one_le_div hδ0).mpr (by linarith))
   set t : ℝ := Real.sqrt ((c : ℝ) / 2 * Real.log (2 / δ))
   have ht0 : 0 ≤ t := Real.sqrt_nonneg _
-  have hmean : ∑ _i : Fin c, ∑ b : Bool, (coin halfI b).toReal * (if b then (1 : ℝ) else 0) =
-      (c : ℝ) / 2 := by
-    simp [coin_apply_toReal, halfI, div_eq_mul_inv]
   have hhoeff := pi_sum_ge_mean_add (fun _ : Fin c => coin halfI)
     (fun _ b => if b then (1 : ℝ) else 0) (bound := 1) zero_lt_one
     (fun _ b _ => by cases b <;> simp) ht0
+  have hmean : ∑ _i : Fin c, ∑ b : Bool, (coin halfI b).toReal * (if b then (1 : ℝ) else 0) =
+      (c : ℝ) / 2 := by simp [coin_apply_toReal, halfI, div_eq_mul_inv]
   rw [hmean, Fintype.card_fin] at hhoeff
   rw [ENNReal.le_ofReal_iff_toReal_le (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)
-    (by positivity), poissonBinomial_replicate_eq_map_pi, PMF.toOuterMeasure_map_apply]
-  have hsub : (fun f : Fin c → Bool => ∑ i : Fin c, if f i then 1 else 0) ⁻¹'
-      {a : ℕ | (c : ℝ) / 2 + t < (a : ℝ)} ⊆
-      {x : Fin c → Bool | (c : ℝ) / 2 + t ≤ ∑ i : Fin c, if x i then (1 : ℝ) else 0} := by
-    intro f hf
-    simp only [Set.mem_preimage, Set.mem_ofPred_eq] at hf ⊢
-    have hcast : (∑ i : Fin c, if f i then (1 : ℝ) else 0) =
-        ((∑ i : Fin c, if f i then (1 : ℕ) else 0 : ℕ) : ℝ) := by
-      push_cast
-      refine Finset.sum_congr rfl fun i _ => ?_
-      cases f i <;> simp
-    rw [hcast]
+    (by positivity), ← map_pi_count_eq_poissonBinomial_replicate (coin halfI) id (PMF.map_id _) c,
+    PMF.toOuterMeasure_map_apply]
+  refine (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ fun f hf => ?_).trans
+    (hhoeff.trans ?_)
+  · simp only [Set.mem_preimage, Set.mem_ofPred_eq, id_eq] at hf ⊢
+    rw [sum_ite_bool_cast]
     exact hf.le
-  refine (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ hsub).trans (hhoeff.trans ?_)
-  have hcR : (0 : ℝ) < c := Nat.cast_pos.mpr hc
-  have ht_sq : t ^ 2 = (c : ℝ) / 2 * Real.log (2 / δ) := Real.sq_sqrt (by positivity)
-  have hexp : -2 * t ^ 2 / ((c : ℝ) * 1 ^ 2) = -Real.log (2 / δ) := by
-    rw [ht_sq]
-    field_simp
-  rw [hexp, Real.exp_neg, Real.exp_log (div_pos two_pos hδ0), inv_div]
+  · have hcR : (0 : ℝ) < c := Nat.cast_pos.mpr hc
+    have hexp : -2 * t ^ 2 / ((c : ℝ) * 1 ^ 2) = -Real.log (2 / δ) := by
+      rw [Real.sq_sqrt (by positivity)]
+      field_simp
+    rw [hexp, Real.exp_neg, Real.exp_log (div_pos two_pos hδ0), inv_div]
 
 /-- Algebraic ratio step of [FeldmanMcMillanTalwar2021, Lemma A.1]: when `16 * log (2 / δ) ≤ pn`,
 `pn / 2 ≤ c`, and `a ≤ c / 2 + √(c / 2 * log (2 / δ))`, we have `0 < c - a` and
@@ -1611,40 +1404,28 @@ private theorem ratio_bound_of_good {pn c a : ℝ} {δ : ℝ} (hδ0 : 0 < δ) (h
     (ha : a ≤ c / 2 + Real.sqrt (c / 2 * Real.log (2 / δ))) :
     0 < c - a ∧
       a + 1 ≤ (1 + 8 * Real.sqrt (Real.log (2 / δ)) / Real.sqrt pn + 8 / pn) * (c - a) := by
-  have hlog : 0 < Real.log (2 / δ) := Real.log_pos (by
-    rw [one_lt_div hδ0]
-    linarith)
+  have hlog : 0 < Real.log (2 / δ) := Real.log_pos ((one_lt_div hδ0).mpr (by linarith))
   have hpn_pos : 0 < pn := by linarith
   have hc_pos : 0 < c := by linarith
   set t : ℝ := Real.sqrt (c / 2 * Real.log (2 / δ))
-  have ht_le : t ≤ c / 4 := by
-    rw [Real.sqrt_le_iff]
-    refine ⟨by linarith, ?_⟩
-    have hlog_le : Real.log (2 / δ) ≤ c / 8 := by linarith
-    nlinarith
+  have ht_le : t ≤ c / 4 := Real.sqrt_le_iff.mpr ⟨by linarith, by nlinarith⟩
   have hca_ge : c / 4 ≤ c - a := by linarith
   have hca_pos : 0 < c - a := by linarith
   refine ⟨hca_pos, ?_⟩
   have h8t : 8 * t / c ≤ 8 * Real.sqrt (Real.log (2 / δ)) / Real.sqrt pn := by
-    have ht_eq : t / c = Real.sqrt (Real.log (2 / δ)) / Real.sqrt (2 * c) := by
-      have h1 : Real.sqrt (2 * c) * t = c * Real.sqrt (Real.log (2 / δ)) := by
-        have hpos1 : 0 ≤ Real.sqrt (2 * c) * t := by positivity
-        have hpos2 : 0 ≤ c * Real.sqrt (Real.log (2 / δ)) := by positivity
-        refine (sq_eq_sq₀ hpos1 hpos2).mp ?_
+    have h1 : Real.sqrt (2 * c) * t = c * Real.sqrt (Real.log (2 / δ)) :=
+      (sq_eq_sq₀ (by positivity) (by positivity)).mp <| by
         rw [mul_pow, mul_pow, Real.sq_sqrt (by linarith), Real.sq_sqrt (by positivity),
           Real.sq_sqrt hlog.le]
         ring
-      have hsc_ne : Real.sqrt (2 * c) ≠ 0 := (Real.sqrt_pos.mpr (by linarith)).ne'
-      rw [div_eq_div_iff hc_pos.ne' hsc_ne, mul_comm t, h1, mul_comm]
+    have ht_eq : t / c = Real.sqrt (Real.log (2 / δ)) / Real.sqrt (2 * c) := by
+      rw [div_eq_div_iff hc_pos.ne' (Real.sqrt_pos.mpr (by linarith)).ne', mul_comm t, h1, mul_comm]
     rw [mul_div_assoc, ht_eq, ← mul_div_assoc]
     exact div_le_div_of_nonneg_left (by positivity) (Real.sqrt_pos.mpr hpn_pos)
       (Real.sqrt_le_sqrt (by linarith))
-  have h4c : 4 / c ≤ 8 / pn := by
-    rw [div_le_div_iff₀ hc_pos hpn_pos]
-    linarith
+  have h4c : 4 / c ≤ 8 / pn := (div_le_div_iff₀ hc_pos hpn_pos).mpr (by linarith)
   have hrat : (a + 1) / (c - a) ≤ 1 + 8 * t / c + 4 / c := by
     rw [div_le_iff₀ hca_pos]
-    have hstep1 : a + 1 - (c - a) ≤ 2 * t + 1 := by linarith
     have hstep2 : (8 * t / c + 4 / c) * (c - a) ≥ (8 * t / c + 4 / c) * (c / 4) :=
       mul_le_mul_of_nonneg_left hca_ge (by positivity)
     have hstep3 : (8 * t / c + 4 / c) * (c / 4) = 2 * t + 1 := by
@@ -1679,8 +1460,8 @@ theorem hockeyStick_cloneP0_cloneQ0_le_log_two {n : ℕ} {p : I} {δ : ℝ} (hδ
       obtain ⟨a, rfl⟩ : ∃ a, a₁ = a + 1 := ⟨a₁ - 1, by omega⟩
       simp only [Nat.add_sub_cancel, Nat.cast_add] at hc_ge ha_le
       obtain ⟨hb_pos, hrat⟩ := ratio_bound_of_good hδ0 hδ1 hpn hc_ge ha_le
-      have hb_nat : 0 < b := by exact_mod_cast (show (0 : ℝ) < b by linarith)
-      have hb0 : (b : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hb_nat.ne'
+      have hb0 : (b : ℝ≥0∞) ≠ 0 :=
+        Nat.cast_ne_zero.mpr (by exact_mod_cast (show (0 : ℝ) < b by linarith).ne')
       have hle_mul : (b : ℝ≥0∞) * cloneP0 (n - 1) p (a + 1, b) ≤
           (b : ℝ≥0∞) * (ENNReal.ofReal R * cloneQ0 (n - 1) p (a + 1, b)) := by
         rw [mul_cloneP0_eq_mul_cloneQ0, ← mul_assoc, mul_comm (b : ℝ≥0∞)]
@@ -1689,15 +1470,13 @@ theorem hockeyStick_cloneP0_cloneQ0_le_log_two {n : ℕ} {p : I} {δ : ℝ} (hδ
         refine ENNReal.ofReal_le_ofReal ?_
         rw [Nat.cast_add, Nat.cast_one]
         linarith
-      have hpt := (ENNReal.mul_le_mul_iff_right hb0 (ENNReal.natCast_ne_top b)).mp hle_mul
-      simp [hx, tsub_eq_zero_of_le hpt]
+      simp [hx, tsub_eq_zero_of_le
+        ((ENNReal.mul_le_mul_iff_right hb0 (ENNReal.natCast_ne_top b)).mp hle_mul)]
     · simp [hx]
   refine hhs_le.trans ?_
   rw [cloneP0, clonePairLaw, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_bind_apply]
   have hpn_pos : 0 < (p : ℝ) * n := by
-    have : 0 < Real.log (2 / δ) := Real.log_pos (by
-      rw [one_lt_div hδ0]
-      linarith)
+    have : 0 < Real.log (2 / δ) := Real.log_pos ((one_lt_div hδ0).mpr (by linarith))
     linarith
   have hsplit (c : ℕ) :
       poissonBinomial (List.replicate (n - 1) p) c *
@@ -1736,12 +1515,9 @@ theorem hockeyStick_cloneP0_cloneQ0_le_log_two {n : ℕ} {p : I} {δ : ℝ} (hδ
   calc ∑' c, poissonBinomial (List.replicate (n - 1) p) c *
           ((poissonBinomial (List.replicate c halfI)).map fun a => (a, c - a)).toOuterMeasure
             ((fun ab : ℕ × ℕ => (ab.1 + 1, ab.2)) ⁻¹' goodᶜ)
-      ≤ ∑' c, (Set.indicator {c : ℕ | (c : ℝ) < (p : ℝ) * n / 2}
-            (fun c => poissonBinomial (List.replicate (n - 1) p) c) c +
-          poissonBinomial (List.replicate (n - 1) p) c * ENNReal.ofReal (δ / 2)) :=
-        tsum_le_tsum hsplit
-    _ = (poissonBinomial (List.replicate (n - 1) p)).toOuterMeasure
+      ≤ (poissonBinomial (List.replicate (n - 1) p)).toOuterMeasure
           {c : ℕ | (c : ℝ) < (p : ℝ) * n / 2} + ENNReal.ofReal (δ / 2) := by
+        refine (tsum_le_tsum hsplit).trans_eq ?_
         rw [tsum_add, ← PMF.toOuterMeasure_apply, ENNReal.tsum_mul_right,
           (poissonBinomial (List.replicate (n - 1) p)).tsum_coe, one_mul]
     _ ≤ ENNReal.ofReal (δ / 2) + ENNReal.ofReal (δ / 2) :=
@@ -1823,7 +1599,7 @@ theorem hockeyStick_cloneP_cloneQ_le_mul {n : ℕ} {ε₀ δ : ℝ} (hε₀ : 0 
         (cloneQ0 (n - 1) (expNegI ε₀ hε₀)) := by
     conv_lhs =>
       arg 2
-      rw [← PMF.bind_const (coin halfI) (cloneP0 (n - 1) (expNegI ε₀ hε₀))]
+      rw [← mix_self halfI (cloneP0 (n - 1) (expNegI ε₀ hε₀))]
     exact hockeyStick_bind_mixture_le_of_le α (coin halfI) _ _ fun b _ => by
       cases b <;> simp [hockeyStick_self hα1]
   refine (hockeyStick_mix_le hα1 (rrSubsampleRate ε₀ hε₀) _ _ _).trans ?_
@@ -1937,56 +1713,11 @@ theorem exists_pure_closeTo_of_hockeyStick_le {ε : ℝ} (hε : 0 ≤ ε) (p ρ 
       (∀ s, p' s ≤ ENNReal.ofReal (Real.exp ε) * ρ s) ∧
       (∀ s, ρ s ≤ ENNReal.ofReal (Real.exp ε) * p' s) ∧
       CloseTo p p' δ := by
-  set c : ℝ≥0∞ := ENNReal.ofReal (Real.exp ε)
-  set ci : ℝ≥0∞ := ENNReal.ofReal (Real.exp (-ε))
-  have hc1 : 1 ≤ c := ENNReal.one_le_ofReal.mpr (Real.one_le_exp hε)
-  have hci1 : ci ≤ 1 := ENNReal.ofReal_le_one.mpr (Real.exp_le_one_iff.mpr (neg_nonpos.mpr hε))
-  have hcci : c * ci = 1 := by
-    rw [← ENNReal.ofReal_mul (Real.exp_pos _).le, ← Real.exp_add, add_neg_cancel, Real.exp_zero,
-      ENNReal.ofReal_one]
-  let q₀ : S → ℝ≥0∞ := fun s => max (min (p s) (c * ρ s)) (ci * ρ s)
-  have hq₀_le (s : S) : q₀ s ≤ c * ρ s :=
-    max_le (min_le_right _ _) (mul_le_mul_left (hci1.trans hc1) _)
-  have hρ_le_q₀ (s : S) : ρ s ≤ c * q₀ s := by
-    calc ρ s = c * (ci * ρ s) := by rw [← mul_assoc, hcci, one_mul]
-      _ ≤ c * q₀ s := mul_le_mul_right (le_max_right _ _) c
-  have hsub_left : ∑' s, (p s - q₀ s) ≤ δ :=
-    (tsum_le_tsum fun s => (tsub_le_tsub_left (le_max_left _ _) (p s)).trans <| by
-      rcases le_total (p s) (c * ρ s) with h | h <;> simp [h]).trans hpρ
-  have hsub_right : ∑' s, (q₀ s - p s) ≤ δ := by
-    have hpt (s : S) : q₀ s - p s ≤ ci * (ρ s - c * p s) := by
-      rcases le_total (min (p s) (c * ρ s)) (ci * ρ s) with h | h
-      · simp only [q₀, max_eq_right h, tsub_le_iff_left]
-        calc ci * ρ s ≤ ci * (c * p s + (ρ s - c * p s)) := mul_le_mul_right le_add_tsub ci
-          _ = (c * ci) * p s + ci * (ρ s - c * p s) := by ring
-          _ = p s + ci * (ρ s - c * p s) := by rw [hcci, one_mul]
-      · simp [q₀, max_eq_left h, tsub_eq_zero_of_le (min_le_left _ _)]
-    calc ∑' s, (q₀ s - p s)
-        ≤ ci * hockeyStick c ρ p := by
-          rw [hockeyStick, ← ENNReal.tsum_mul_left]
-          exact tsum_le_tsum hpt
-      _ ≤ δ := (mul_le_of_le_one_left' hci1).trans hρp
-  rcases le_total (∑' s, q₀ s) 1 with hle1 | hge1
-  · obtain ⟨w, hqw, hwv, hw1⟩ := exists_weight_between_tsum_eq
-      (fun s => le_max_left (q₀ s) (ρ s)) hle1
-      (ρ.tsum_coe.symm.trans_le (tsum_le_tsum fun s => le_max_right (q₀ s) (ρ s)))
-    refine ⟨⟨w, CompleteLattice.summable.hasSum_iff.mpr hw1⟩,
-      fun s => (hwv s).trans (max_le (hq₀_le s) (le_mul_of_one_le_left' hc1)),
-      fun s => (hρ_le_q₀ s).trans (mul_le_mul_right (hqw s) c),
-      closeTo_iff_tsum_tsub_le.mpr ((tsum_le_tsum fun s => tsub_le_tsub_left (hqw s) (p s)).trans
-        hsub_left)⟩
-  · obtain ⟨w, huw, hwq, hw1⟩ := exists_weight_between_tsum_eq
-      (fun s => min_le_left (q₀ s) (ρ s))
-      ((tsum_le_tsum fun s => min_le_right (q₀ s) (ρ s)).trans_eq ρ.tsum_coe) hge1
-    refine ⟨⟨w, CompleteLattice.summable.hasSum_iff.mpr hw1⟩,
-      fun s => (hwq s).trans (hq₀_le s), fun s => ?_,
-      (closeTo_iff_tsum_tsub_le.mpr ((tsum_le_tsum fun s => tsub_le_tsub_right (hwq s) (p s)).trans
-        hsub_right)).symm⟩
-    have hρu : ρ s ≤ c * min (q₀ s) (ρ s) := by
-      rcases le_total (q₀ s) (ρ s) with h | h
-      · simpa [min_eq_left h] using hρ_le_q₀ s
-      · simpa [min_eq_right h] using le_mul_of_one_le_left' hc1
-    exact hρu.trans (mul_le_mul_right (huw s) c)
+  have h1 : (1 : ℝ≥0∞) ≤ ENNReal.ofReal (Real.exp ε) :=
+    ENNReal.one_le_ofReal.mpr (Real.one_le_exp hε)
+  obtain ⟨p', hcl, hle1, hle2⟩ := (hockeyStick_le_iff_exists_closeTo p ρ hε δ).mp
+    ⟨hpρ, hρp.trans (le_mul_of_one_le_left' h1)⟩
+  exact ⟨p', hle1, hle2, hcl⟩
 
 /-- Statistical distance between `runIndexed` protocols accumulates at most additively across
 steps. -/
@@ -2011,25 +1742,6 @@ private theorem closeTo_runIndexed {m : ℕ}
           · exact h1 hist
           · exact h0 hist
       | succ j => exact hr hist j
-
-/-- Hockey-stick transfer across `CloseTo` approximations
-([FeldmanMcMillanTalwar2021, Lemma C.1]). -/
-private theorem hockeyStick_of_closeTo {α : Type*} {c : ℝ≥0∞} (hc : c ≠ ⊤)
-    {p q p' q' : PMF α} {δ η : ℝ≥0∞}
-    (h' : hockeyStick c p' q' ≤ δ) (hp : CloseTo p p' η) (hq : CloseTo q q' η) :
-    hockeyStick c p q ≤ δ + (1 + c) * η := by
-  rw [← forall_toOuterMeasure_le_iff_hockeyStick_le hc]
-  intro E
-  calc p.toOuterMeasure E
-      ≤ p'.toOuterMeasure E + η := hp E
-    _ ≤ (c * q'.toOuterMeasure E + δ) + η := add_le_add
-        ((toOuterMeasure_le_mul_add_hockeyStick c p' q' E).trans (add_le_add le_rfl h')) le_rfl
-    _ ≤ (c * (q.toOuterMeasure E + η) + δ) + η := by
-        gcongr
-        exact hq.symm E
-    _ = c * q.toOuterMeasure E + (δ + (1 + c) * η) := by
-        rw [mul_add, add_mul, one_mul]
-        ac_rfl
 
 /-- Mixing preserves `CloseTo` in the second sub-component with scaled error. -/
 private theorem closeTo_mix_right {α : Type*} (γ : I) (μ ν₁ ν₂ : PMF α) {η : ℝ≥0∞}
@@ -2073,24 +1785,21 @@ private theorem exists_approx_clone_decomp {m : ℕ} {ε₀ : ℝ} (hε₀ : 0 �
   have hhs := DifferentiallyPrivate.iff_hockeyStick_le.mp hR
   obtain ⟨R1', h1'0, h01', hclose1⟩ :=
     exists_pure_closeTo_of_hockeyStick_le hε₀ (R a₁) (R a₀) (hhs trivial) (hhs trivial)
-  obtain ⟨Q0, Q1, hQ0, hQ1, hQmid⟩ := exists_binaryRR_decomp hε₀ (R a₀) R1' h01' h1'0
+  obtain ⟨Q0, Q1, hQ0, hQ1, hQmid⟩ := exists_binaryRR_decomp (R a₀) R1' h01' h1'0
   have hstep_rest (j : Fin m) :
       ∃ lo : PMF S,
         CloseTo (R (rest j)) (mix (expNegI ε₀ hε₀) (mix halfI Q0 Q1) lo)
           (ENNReal.ofReal (1 + Real.exp (-ε₀) / 2) * δ₀) := by
     set mid := mix halfI (R a₀) (R a₁)
-    have hrm : hockeyStick (ENNReal.ofReal (Real.exp ε₀)) (R (rest j)) mid ≤ δ₀ := by
-      rw [← PMF.bind_const (coin halfI) (R (rest j)), show mid = mix halfI (R a₀) (R a₁) from rfl,
-        mix]
-      exact hockeyStick_bind_mixture_le_of_le _ (coin halfI) _ _ fun b _ => by
-        cases b <;> exact hhs trivial
-    have hmr : hockeyStick (ENNReal.ofReal (Real.exp ε₀)) mid (R (rest j)) ≤ δ₀ := by
-      rw [← PMF.bind_const (coin halfI) (R (rest j)), show mid = mix halfI (R a₀) (R a₁) from rfl,
-        mix]
-      exact hockeyStick_bind_mixture_le_of_le _ (coin halfI) _ _ fun b _ => by
-        cases b <;> exact hhs trivial
+    have hboth :
+        hockeyStick (ENNReal.ofReal (Real.exp ε₀)) (R (rest j)) mid ≤ δ₀ ∧
+        hockeyStick (ENNReal.ofReal (Real.exp ε₀)) mid (R (rest j)) ≤ δ₀ := by
+      constructor <;>
+        (rw [← mix_self halfI (R (rest j)), show mid = mix halfI (R a₀) (R a₁) from rfl, mix]
+         exact hockeyStick_bind_mixture_le_of_le _ (coin halfI) _ _ fun b _ => by
+           cases b <;> exact hhs trivial)
     obtain ⟨R'', _, hmidR'', hclose_r⟩ :=
-      exists_pure_closeTo_of_hockeyStick_le hε₀ (R (rest j)) mid hrm hmr
+      exists_pure_closeTo_of_hockeyStick_le hε₀ (R (rest j)) mid hboth.1 hboth.2
     obtain ⟨lo, hlo⟩ := exists_mix_of_mul_le (expNegI ε₀ hε₀) R'' mid fun s => by
       have h1 := hmidR'' s
       have hmt := mid.apply_ne_top s
@@ -2143,13 +1852,12 @@ theorem differentiallyPrivate_adaptiveShuffle_approx {n : ℕ} {ε₀ δ : ℝ} 
       (ENNReal.ofReal δ +
         (1 + ENNReal.ofReal (Real.exp (shuffleEpsilon n ε₀ δ))) *
           (n * (ENNReal.ofReal (1 + Real.exp (-ε₀) / 2) * δ₀))) := by
-  rw [DifferentiallyPrivate.iff_hockeyStick_le]
-  intro x y hxy
+  intro x y hxy E
   by_cases heq : x = y
   · subst heq
-    rw [hockeyStick_self
-      (ENNReal.one_le_ofReal.mpr (Real.one_le_exp (shuffleEpsilon_nonneg n hε₀ δ)))]
-    exact zero_le
+    have h1 : (1 : ℝ≥0∞) ≤ ENNReal.ofReal (Real.exp (shuffleEpsilon n ε₀ δ)) :=
+      ENNReal.one_le_ofReal.mpr (Real.one_le_exp (shuffleEpsilon_nonneg n hε₀ δ))
+    exact (le_mul_of_one_le_left' h1).trans le_self_add
   cases n with
   | zero => exact absurd (funext fun i => i.elim0) heq
   | succ m =>
@@ -2157,11 +1865,6 @@ theorem differentiallyPrivate_adaptiveShuffle_approx {n : ℕ} {ε₀ δ : ℝ} 
       choose Q0 Q1 LO hcl0 hcl1 hcl_r using fun hist =>
         exists_approx_clone_decomp hε₀ (R hist) (hR hist) a₀ a₁ rest
       obtain ⟨Φ, hΦ0, hΦ1⟩ := exists_postprocessing_of_rrDecomp hε₀ Q0 Q1 LO
-      have hhs_AL : hockeyStick (ENNReal.ofReal (Real.exp (shuffleEpsilon (m + 1) ε₀ δ)))
-          ((cloneP m ε₀ hε₀).bind Φ) ((cloneQ m ε₀ hε₀).bind Φ) ≤ ENNReal.ofReal δ :=
-        (hockeyStick_bind_le _ _ _ Φ).trans
-          (by simpa only [Nat.add_sub_cancel] using
-            hockeyStick_cloneP_cloneQ_le (n := m + 1) hε₀ hδ0 hδ1 hthr)
       have hclose (b : Bool) (z : Fin (m + 1) → D)
           (hz : z ∘ ρ = Fin.cons (if b then a₀ else a₁) rest) :
           CloseTo (adaptiveShuffle R z)
@@ -2185,8 +1888,22 @@ theorem differentiallyPrivate_adaptiveShuffle_approx {n : ℕ} {ε₀ δ : ℝ} 
             (fun h j => R h (rest j))
             (fun h j => mix (expNegI ε₀ hε₀) (mix halfI (Q0 h) (Q1 h)) (LO h j))
             b π hcl0 hcl1 hcl_r (List.finRange (m + 1)) []
-      exact hockeyStick_of_closeTo ENNReal.ofReal_ne_top hhs_AL
-        (hΦ0 ▸ hclose true x hxρ) (hΦ1 ▸ hclose false y hyρ)
+      have hdp_pair : DifferentiallyPrivate (fun a b : Bool => a = true ∧ b = false)
+          (fun b => (if b then cloneP m ε₀ hε₀ else cloneQ m ε₀ hε₀).bind Φ)
+          (shuffleEpsilon (m + 1) ε₀ δ) (ENNReal.ofReal δ) := by
+        rw [DifferentiallyPrivate.iff_hockeyStick_le]
+        rintro _ _ ⟨rfl, rfl⟩
+        exact (hockeyStick_bind_le _ _ _ Φ).trans
+          (by simpa only [↓reduceIte, Bool.false_eq_true, Nat.add_sub_cancel] using
+            hockeyStick_cloneP_cloneQ_le (n := m + 1) hε₀ hδ0 hδ1 hthr)
+      have hcl_b (b : Bool) :
+          CloseTo (adaptiveShuffle R (if b then x else y))
+            ((if b then cloneP m ε₀ hε₀ else cloneQ m ε₀ hε₀).bind Φ)
+            ((m + 1 : ℕ) * (ENNReal.ofReal (1 + Real.exp (-ε₀) / 2) * δ₀)) := by
+        cases b
+        · exact hΦ1 ▸ hclose false y hyρ
+        · exact hΦ0 ▸ hclose true x hxρ
+      exact (hdp_pair.of_closeTo hcl_b) ⟨rfl, rfl⟩ E
 
 end ApproxLocalDP
 
