@@ -88,6 +88,8 @@ private theorem restrict_cost (b : Pin w I d) {l : ℕ}
     exact ne (by rw [← eq, bad]; rfl)
   exact (Set.ncard_le_ncard sub (hfin.image f)).trans (Set.ncard_image_le hfin)
 open Classical in
+/-- Over `K₂`, the indicator of the words `x` whose pinned version `b.put x` lies
+outside `R`. -/
 def badSource (b : Pin w I d) (R : Set (Word w I)) (x : Word w I) : K₂ :=
   if b.put x ∈ R then 0 else 1
 

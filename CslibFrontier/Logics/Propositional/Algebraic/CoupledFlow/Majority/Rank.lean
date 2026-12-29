@@ -36,6 +36,7 @@ noncomputable section
 
 variable {w : ℕ} {I : Type} {t D : ℕ}
 open Classical in
+/-- Majority decoding: block `i` takes the majority value of its `2 * w + 1` copies. -/
 def decode (x : Word w I) (i : I) := majority (bits w) (fun j => x (i,j))
 
 open Classical in
@@ -126,8 +127,10 @@ theorem extract (S U : Finset (Raw w I)) (same : #S = #U) (x : I → Bool) :
 
 variable [Fintype I]
 open Classical in
+/-- Index type for the `Good` supports of size `t`. -/
 abbrev Tags (w : ℕ) (I : Type) [Fintype I] (t : ℕ) := ↥(supports w I t)
 open Classical in
+/-- The support named by a tag. -/
 def positions (j : Tags w I t) := j.val
 open Classical in
 theorem positions_card (j : Tags w I t) : #(positions j) = t :=
@@ -217,11 +220,14 @@ open Classical in
 /-- Cutoff in the depth-four rank theorem and sufficient base exclusion width per unit of t. -/
 def cutoff (w : ℕ) := 8 * loss w * (2 * bits w)^w
 open Classical in
+/-- Width budget per unit of `r`: the hybrid lower bounds assume `scale w * r ≤ d`. -/
 def scale (w : ℕ) := 12 + 3 * (1 + 3 * bits w + cutoff w * w)
 open Classical in
 theorem scale_min (w t : ℕ) : 12 * t ≤ scale w * t :=
   Nat.mul_le_mul_right _ (Nat.le_add_right _ _)
 open Classical in
+/-- Exponent of the size lower bound: the hybrid lower bounds rule out size `s` with
+`2 * s < exp (rate w N r)`. -/
 def rate (w N t : ℕ) : ℝ := mass w N t / (2 * (bits w:ℝ))
 open Classical in
 theorem rate_le_loss (w N t : ℕ) : rate w N t ≤ loss w * mass w N t := by
@@ -247,6 +253,8 @@ private theorem balance {c z s a : ℝ} (pos : 0 < c)
       rw [← Real.exp_add, ← Real.exp_add, show -(2*a)+a+a = 0 by ring,
         Real.exp_zero,mul_one]
 open Classical in
+/-- Every factor of every product term of the depth-four lines `π` has degree at most `w`
+on the lifted cube. -/
 def Bottom {l : ℕ} (π : Fin l → SigmaPiSigmaPi (Raw w I)) : Prop :=
   ∀ j, ∀ T ∈ π j, ∀ p ∈ T, p ∈ lowDegree K₂ (Raw w I) w
 

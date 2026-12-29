@@ -31,16 +31,25 @@ variable {a b : Pin w I d} {P C : Msg w I} {Γ : Set (Msg w I)}
 
 open MvPolynomial
 open Classical in
+/-- Polynomials over `K` with one variable for each literal over the lifted variables. -/
 abbrev Poly (w : ℕ) (I K : Type) [Field K] := MvPolynomial (Literal (Raw w I)) K
 open Classical in
+/-- Value of `f` at a lifted word: each literal variable takes `1` if its literal is true
+and `0` otherwise. -/
 def val (f : Poly w I K) (x : Word w I) := eval (Literal.toPolyAssignment K x) f
 open Classical in
+/-- Admissible inputs for excluding `C` under the path `P`: polynomials that vanish on
+the whole cube, and polynomials with at most one monomial that vanish on one of the
+`Sources`. -/
 def RuleInput (H : I → Finset J) (P C : Msg w I) (Γ : Set (Msg w I)) (f : Poly w I K) :=
   (∀ x, val f x = 0) ∨
     (#f.support ≤ 1 ∧ ∃ R ∈ Sources H P C Γ, ∀ x ∈ R, val f x = 0)
 open Classical in
+/-- The lifted word that gives every copy of block `i` the value `x i`, overwritten by the
+pin `b` on its blocks. -/
 def view (b : Pin w I d) (x : I → Bool) : Word w I := b.put (pick ∅ ∅ x)
 open Classical in
+/-- Every monomial of `f`, read as a term, is `Narrow` for `a` with parameter `r`. -/
 def thin (a : Pin w I d) (r : ℕ) (f : Poly w I K) :=
   ∀ m ∈ f.support, Pin.Narrow a r m.support
 

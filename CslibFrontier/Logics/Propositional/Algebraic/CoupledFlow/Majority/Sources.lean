@@ -54,6 +54,7 @@ structure Context (H : I → Finset J) (F : Set (Pattern I d)) (a b : Pin w I d)
   bank : Respects F a P Γ
   small : ∀ T ∈ Γ, Pin.Narrow a r T
 open Classical in
+/-- `x` and `y` agree on every copy of every block in `U`. -/
 def agree (U : Finset I) (x y : Word w I) :=
   ∀ v : Raw w I, v.1 ∈ U → x v = y v
 
@@ -68,7 +69,7 @@ omit [Fintype I] in
 open Classical in
 theorem agree.holds {U : Finset I} {x y : Word w I} (h : agree U x y) {T : Msg w I}
     (sub : scope T ⊆ U) : Holds T x ↔ Holds T y := by
-  have eq (l) (hl : l ∈ T) := h l.1 (sub (scope_mem hl))
+  have eq (l) (hl : l ∈ T) := h l.1 (sub (mem_image_of_mem (Prod.fst ∘ Prod.fst) hl))
   exact ⟨fun p l hl => (eq l hl).symm.trans (p l hl),
     fun p l hl => (eq l hl).trans (p l hl)⟩
 

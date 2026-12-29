@@ -90,44 +90,58 @@ theorem local_hard (st : Stable H F) {b : Pattern I d} (ok : b ∉ F) (hd : 0 < 
     obtain ⟨i,_,rfl⟩ := List.mem_map.mp hf
     exact (hg i).2.1.trans (by omega)
 open Classical in
+/-- A term over the lifted variables: a set of literals, read as their conjunction
+(see `Holds`). -/
 abbrev Msg (w : ℕ) (I : Type) := Finset (Literal (Raw w I))
 
 open Classical in
-/-- The raw block support may include already fixed positions. -/
-def scope (T : Msg w I) := T.image fun l => l.1.1
+/-- The blocks that `T` mentions, including blocks that are already pinned. -/
+def scope (T : Msg w I) := T.image (Prod.fst ∘ Prod.fst)
 
 omit [Fintype I] in
 open Classical in
-theorem scope_mem {T : Msg w I} {l} (h : l ∈ T) : l.1.1 ∈ scope T :=
+private theorem scope_mem {T : Msg w I} {l} (h : l ∈ T) : l.1.1 ∈ scope T :=
   mem_image.mpr ⟨l,h,rfl⟩
 
 open Classical in
 /-- Pin all coordinates of selected blocks. -/
 structure Pin (w : ℕ) (I : Type) (d : ℕ) where
+  /-- Pinned blocks, named by their original variables. -/
   vars : Finset I
   small : #vars ≤ d
+  /-- Values of the lifted variables; only the copies in pinned blocks are read. -/
   word : Word w I
 
 namespace Pin
 variable {a b c : Pin w I d} {T : Msg w I}
 open Classical in
+/-- The pattern on the original variables: each pinned block with the majority value of
+its copies. -/
 def base (a : Pin w I d) : Pattern I d := ⟨a.vars,a.small,decode a.word⟩
 open Classical in
+/-- The base pattern of the pin is not among the patterns `F`. -/
 def safe (F : Set (Pattern I d)) (a : Pin w I d) := a.base ∉ F
 open Classical in
+/-- `x` agrees with the pin on every copy of every pinned block. -/
 def agrees (a : Pin w I d) (x : Word w I) :=
   ∀ v : Raw w I, v.1 ∈ a.vars → x v = a.word v
 open Classical in
+/-- `b` extends `a`: it pins every block that `a` pins, with the same values. -/
 def Ext (a b : Pin w I d) := a.vars ⊆ b.vars ∧ a.agrees b.word
 open Classical in
+/-- The term `T` mentions only pinned blocks and holds under the pinned values. -/
 def Hit (a : Pin w I d) (T : Msg w I) := scope T ⊆ a.vars ∧ Holds T a.word
 open Classical in
+/-- If some assignment that agrees with the pin satisfies `T`, then `T` mentions at most
+`2 * r` blocks. -/
 def Narrow (a : Pin w I d) (r : ℕ) (T : Msg w I) :=
   ∀ x, a.agrees x → Holds T x → #(scope T) ≤ 2 * r
 open Classical in
+/-- No safe extension of `a` that hits the path term `P` hits a term of the bank `Γ`. -/
 def Respects (F : Set (Pattern I d)) (a : Pin w I d) (P : Msg w I) (Γ : Set (Msg w I)) :=
   ∀ b, safe F b → Ext a b → Hit b P → ∀ T ∈ Γ, ¬Hit b T
 open Classical in
+/-- Overwrite `x` with the pinned values on the pinned blocks. -/
 def put (a : Pin w I d) (x : Word w I) (v : Raw w I) :=
   if v.1 ∈ a.vars then a.word v else x v
 
@@ -216,6 +230,7 @@ theorem choose_query (hw : 0 < w) {P : Msg w I} (st : Stable H F) (ha : #a.vars 
 open Classical in
 private def live (a : Pin w I d) (T : Msg w I) := T.filter fun l => l.1.1 ∉ a.vars
 open Classical in
+/-- Number of literals over the lifted variables. -/
 abbrev amount (w : ℕ) (I : Type) [Fintype I] := Fintype.card (Literal (Raw w I))
 
 open Classical in

@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SigmaPiSigmaPiSize
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Data.Finset.Powerset
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.FieldSimp
 
@@ -29,25 +28,35 @@ fresh blocks, then double count the resulting relation. -/
 namespace Cslib.Logic.PL.CoupledFlow.Majority
 noncomputable section
 open Classical in
+/-- Number of copies of each original variable in the majority-`w` lift: `2 * w + 1`. -/
 abbrev bits (w : ℕ) := 2 * w + 1
 
 open Classical in
 /-- Cost of forbidding every internal set of size w+1. -/
 def loss (w : ℕ) := (bits w).choose (w + 1) * 2^(w + 1)
 open Classical in
+/-- The ratio `t ^ (w + 1) / N ^ w` that controls the counting loss for `t`-element
+supports over `N` blocks. -/
 def mass (w N t : ℕ) : ℝ := (t:ℝ)^(w + 1) / (N:ℝ)^w
 open Classical in
+/-- Lifted variables: `(i, j)` is copy `j` of original variable `i`. -/
 abbrev Raw (w : ℕ) (I : Type) := I × Fin (bits w)
 open Classical in
+/-- An assignment to the lifted variables. -/
 abbrev Word (w : ℕ) (I : Type) := Raw w I → Bool
 open Classical in
+/-- The two-element field of the depth-four results. -/
 abbrev K₂ := ZMod 2
 variable {w : ℕ} {I : Type} [Fintype I] {t : ℕ}
 open Classical in
+/-- The copies of block `i` that lie in `S`. -/
 def fiber (S : Finset (Raw w I)) (i : I) := univ.filter fun j => (i,j) ∈ S
 open Classical in
+/-- `S` contains at most `w` of the `2 * w + 1` copies of each block, so the copies
+outside `S` fix every majority. -/
 def Good (S : Finset (Raw w I)) := ∀ i, #(fiber S i) ≤ w
 open Classical in
+/-- The `t`-element sets of lifted variables that are `Good`. -/
 def supports (w : ℕ) (I : Type) [Fintype I] (t : ℕ) :=
   (univ.powersetCard t).filter fun S : Finset (Raw w I) => Good S
 open Classical in
