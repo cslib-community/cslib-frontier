@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Languages.Code.ChannelsAnySchemaOnesInsertion
 public import CslibFrontier.Computability.Languages.Code.ChannelsAnySchemaDeletionPChannel
+public import Mathlib.Order.Int.ConditionallyCompleteOrder
 
 /-!
 # The channel `insertOnesEvenTail` is a P-channel
