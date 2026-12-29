@@ -7,12 +7,12 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Finite
+public import CslibFrontier.Computability.Probabilistic.Memoize
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ProgrammableROConcrete
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.PPT.GlobalSetup
-public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.AcceptCount
 import CslibFrontier.Computability.Probabilistic.Finite
 import CslibFrontier.Computability.Probabilistic.Sampling.Dyadic
@@ -20,9 +20,7 @@ import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
 import CslibFrontier.Crypto.Protocols.UC.WordInterface.Finite
-import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -31,8 +29,11 @@ import CslibFrontier.Tactic.RealizePPT
 Original library infrastructure (no cited theorem endpoint is claimed) advancing `#10521`, `#6043`,
 and `#11047` on top of `ProgrammableROConcrete` and `ProgrammableRO`:
 
-* **Ports & `Profile.execCut` profiles (`progRO*`):** plain-UC ports, a `2`-channel authenticated
-  `WordInterface` (`progROGlobalInterface`), and matched `Profile.execCut`/`RuntimeBudget` profiles.
+* **`Profile.execCut` profiles & global interface (`progRO*`):** matched
+  `Profile.execCut`/`RuntimeBudget` profiles parameterized over arbitrary `(party, back, control)`
+  word ports (concrete callers can supply `roUnitNetPort` and `roBitsPort` from
+  `CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ExecCut`), and an exposed
+  `2`-channel authenticated `WordInterface` (`progROGlobalInterface`) with `@[simp]` field lemmas.
 * **Dyadic-free, arbitrary-`X` caps & realization:** global reply bounds, unconditional
   `ProtocolCap`, steadiness-free `ExecCap`, and `0`-error concrete/asymptotic `Profile.execCut`
   realization of `indepTypedROFunc` by `localProgROProto`.
@@ -42,9 +43,8 @@ and `#11047` on top of `ProgrammableROConcrete` and `ProgrammableRO`:
 * **Authenticated global-setup strict PPT:** polytime batch writes (`computable_progRO_patch`,
   `computable_progRO_program`), `GlobalSetup.IsPPT` for `ProgrammableRO.resource`,
   `GlobalProtocol.IsPPT` for `progROReaderProto`/`progROReinstallProto`, and `isPPT_globalExec`.
-* **Sharp `Profile.execCut` separations:** `#10521` echo-doubling separation and sharp `< 1`
-  programming-drift emulation (`(card Val)⁻¹`) with concrete/asymptotic/`BoundedEmulation`
-  refutations.
+* **Sharp `Profile.execCut` drift separation:** sharp `< 1` programming-drift emulation
+  (`(card Val)⁻¹`) with concrete/asymptotic/`BoundedEmulation` refutations.
 
 ## Model boundary
 
@@ -57,11 +57,10 @@ and `#11047` on top of `ProgrammableROConcrete` and `ProgrammableRO`:
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.ProgrammableRO.progROBackPort`, `progROPartyPort`,
-  `progRORoutedNetPort`, `progROBitsPort`, `progROGlobalInterface`, `progROExecCutTarget`,
-  `progROExecCutSource`, `progRODriftExecCutTarget`, `progROExecCutRuntimeSource`,
-  `progROExecCutRuntimeTarget`, `progRODriftExecCutRuntimeTarget`, `progRODoublingAdv`,
-  `progROFeedbackEnv`.
+* `Cslib.Crypto.Protocols.UC.ProgrammableRO.progROExecCutTarget`, `progROExecCutSource`,
+  `progRODriftExecCutTarget`, `progROExecCutRuntimeSource`, `progROExecCutRuntimeTarget`,
+  `progRODriftExecCutRuntimeTarget`, `progROCallerEquiv`, `encProgROCaller`, `progROCallerDecoder`,
+  `progROGlobalInterface`.
 
 ## Main results
 
@@ -86,9 +85,7 @@ and `#11047` on top of `ProgrammableROConcrete` and `ProgrammableRO`:
   `progROReaderProto_isReplyBounded`, `progROReinstallProto_isReplyBounded`,
   `progROReaderProto_isPPT_of_fixedFinite`, `progROReinstallProto_isPPT_of_fixedFinite`,
   `isPPT_globalExec_progROReader_of_fixedFinite`, `isPPT_globalExec_progROReinstall_of_fixedFinite`.
-* Separations: `progRODoublingAdv_isPPT`, `progROFeedbackEnv_isPPT`,
-  `not_adversaryCap_progRODoubling`, `progRO_echoDoubling_separation`,
-  `localProgRO_drift_execCut_concreteEmulates`, `localProgRODriftCheckEnv_isPPT`,
+* Drift separation: `localProgRO_drift_execCut_concreteEmulates`, `localProgRODriftCheckEnv_isPPT`,
   `localProgRODriftCheckEnv_hasPolyRequestCost`,
   `exists_budget_not_localProgRO_drift_concreteEmulates`,
   `not_localProgRO_drift_execCut_emulatesOn`, `not_localProgRO_drift_boundedEmulation`.
@@ -108,27 +105,9 @@ open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.Glob
 open Cslib.Probability Turing.MultiTapeTM
 open scoped ENNReal NNReal
 
-/-! ### 1. Word-Level Ports and `Profile.execCut` Profiles -/
+/-! ### 1. `Profile.execCut` Profiles -/
 
-section PortsAndProfiles
-
-/-- Canonical unit backdoor word port for plain-UC `ProgrammableRO` protocols. -/
-abbrev progROBackPort : WordPort Unit Unit := WordPort.ofDecoder Decoder.unit Decoder.unit
-
-/-- Canonical single-party word port for typed local `ProgrammableRO` protocols on `(X, Val)`. -/
-abbrev progROPartyPort {X Val : Type} {encX : X ↪ List Bool} {encVal : Val ↪ List Bool}
-    (decX : Decoder encX) (decVal : Decoder encVal) : WordPort (Fin 1 × X) (Option Val) :=
-  WordPort.party (n := 1) (WordPort.ofDecoder decX decVal)
-
-/-- Canonical routed network word port for single-party plain-UC `ProgrammableRO` protocols. -/
-abbrev progRORoutedNetPort {X Val : Type} {encX : X ↪ List Bool} {encVal : Val ↪ List Bool}
-    (decX : Decoder encX) (decVal : Decoder encVal) :
-    WordPort (RoutedNetQ 1 X Unit) (RoutedNetR Val Unit) :=
-  WordPort.sum (progROPartyPort decX decVal) progROBackPort
-
-/-- Unbounded bitstring control word port used by the `#10521` echo-doubling separation witness. -/
-abbrev progROBitsPort : WordPort (List Bool) (List Bool) :=
-  WordPort.ofDecoder Decoder.bits Decoder.bits
+section Profiles
 
 variable (X Val : Type) [DecidableEq X] [Fintype Val] [Nonempty Val]
 variable {AdvQ AdvR : Type} (party : WordPort (Fin 1 × X) (Option Val))
@@ -314,7 +293,7 @@ theorem localProgRO_execCut_emulatesOn :
       (localProgROProto X Val) (indepTypedROFunc X Val).toProtocol :=
   fun _ hA => ⟨_, localProgRO_execCut_witness X Val party back control hA⟩
 
-end PortsAndProfiles
+end Profiles
 
 /-! ### 4. Uniform Strict-PPT Certificates, `BoundedEmulation`, and Sharpness Boundaries -/
 
@@ -324,11 +303,6 @@ private theorem computable_partyIndex_fin1 {X Val : Type}
     (party : WordPort (Fin 1 × X) (Option Val)) :
     ComputableInPolyTime (fun w => (party.queryDecoder.decode w).1) encBits (encFinite (Fin 1)) :=
   (ComputableInPolyTime.const (0 : Fin 1)).of_enc_eq fun _ => congrArg _ (Fin.eq_zero _)
-
-private theorem finite_progROState (Sid X Val : Type) [Finite Sid] [Finite X] [Finite Val] :
-    Finite (State (X := X) Sid (fun _ => Val)) :=
-  Finite.of_injective (fun s : State (X := X) Sid (fun _ => Val) => s.cells)
-    fun ⟨_⟩ ⟨_⟩ h => congrArg State.mk h
 
 private theorem queriesSatisfy_read_dyadic {Sid X Val : Type} [DecidableEq Sid] [DecidableEq X]
     [Fintype Val] [Nonempty Val] (hdyad : ∃ k, Fintype.card Val = 2 ^ k)
@@ -376,7 +350,6 @@ variable (X Val : Type) [Finite X] [DecidableEq X] [Fintype Val] [Nonempty Val]
 /-- Fixed-instance (`#5285`) strict-PPT certificate for `indepTypedROFunc X Val` (sharp). -/
 theorem indepTypedROFunc_isPPT_of_fixedFinite (hdyad : ∃ k, Fintype.card Val = 2 ^ k) :
     (indepTypedROFunc X Val).IsPPT party back := by
-  let _ : Finite (State (X := X) Unit (fun _ => Val)) := finite_progROState Unit X Val
   let _ : Nonempty (State (X := X) Unit (fun _ => Val)) := ⟨empty⟩
   let decS := Decoder.finite (State (X := X) Unit (fun _ => Val))
   let codec := WordCodec.ofDecoder decS
@@ -415,7 +388,6 @@ theorem indepTypedROFunc_isPPT_of_fixedFinite (hdyad : ∃ k, Fintype.card Val =
 /-- Fixed-instance (`#5285`) strict-PPT certificate for `localProgROProto X Val` (sharp). -/
 theorem localProgROProto_isPPT_of_fixedFinite (hdyad : ∃ k, Fintype.card Val = 2 ^ k) :
     (localProgROProto X Val).IsPPT party back := by
-  let _ : Finite (State (X := X) Unit (fun _ => Val)) := finite_progROState Unit X Val
   refine progRO_closed_protocol_isPPT (localProgROProto X Val) (fun _ _ => rfl)
     (inferInstanceAs (Finite (Unit × State (X := X) Unit (fun _ => Val))))
     (.pure _) (fun q ⟨⟨⟩, s⟩ => ?_) party back
@@ -432,7 +404,6 @@ theorem localProgROProto_isPPT_of_fixedFinite (hdyad : ∃ k, Fintype.card Val =
 theorem localProgRODriftProto_isPPT_of_fixedFinite [DecidableEq Val] (x₀ : X) (v₀ v₁ : Val)
     (hdyad : ∃ k, Fintype.card Val = 2 ^ k) :
     (localProgRODriftProto X Val x₀ v₀ v₁).IsPPT party back := by
-  let _ : Finite (State (X := X) Unit (fun _ => Val)) := finite_progROState Unit X Val
   refine progRO_closed_protocol_isPPT (localProgRODriftProto X Val x₀ v₀ v₁) (fun _ _ => rfl)
     (inferInstanceAs (Finite (Unit × State (X := X) Unit (fun _ => Val))))
     (.pure _) (fun q ⟨⟨⟩, s⟩ => ?_) party back
@@ -513,25 +484,12 @@ private theorem progROPeekEnv_isPPT {X Val : Type} [Finite Val] [DecidableEq Val
   rw [party.replyDecoder.decode_enc]
   rfl
 
-private theorem exists_odd_prime_dvd_of_not_two_pow {m : ℕ} (hm : 0 < m)
-    (hnd : ¬ ∃ k, m = 2 ^ k) : ∃ p, p.Prime ∧ p ≠ 2 ∧ p ∣ m := by
-  induction m using Nat.strong_induction_on with
-  | ind m ih =>
-    by_cases h2 : 2 ∣ m
-    · obtain ⟨q, rfl⟩ := h2
-      obtain ⟨p, hpp, hp2, hpq⟩ := ih q (by omega) (by omega)
-        fun ⟨k, hk⟩ => hnd ⟨k + 1, by rw [hk, pow_succ']⟩
-      exact ⟨p, hpp, hp2, dvd_mul_of_dvd_right hpq 2⟩
-    · obtain ⟨p, hpp, hpm⟩ := Nat.exists_prime_and_dvd fun h1 => hnd ⟨0, h1⟩
-      exact ⟨p, hpp, fun h => h2 (h ▸ hpm), hpm⟩
-
 private theorem not_isPPT_of_eval_peek_uniform {X Val : Type} [Fintype Val] [Nonempty Val]
     [DecidableEq Val] (x₀ : X) (v₀ : Val) (hnd : ¬ ∃ k, Fintype.card Val = 2 ^ k)
     (party : WordPort (Fin 1 × X) (Option Val)) (back : WordPort Unit Unit)
     {π : Protocol 1 X Val Unit Unit} (hπ : π.IsPPT party back)
     (heval : (exec π (dummyAdversary 1 _ _) ∅ (progROPeekEnv x₀ v₀) 0 []).eval =
       (PMF.uniformOfFintype Val).map fun v => decide (v = v₀)) : False := by
-  obtain ⟨p, hpp, hp2, hpm⟩ := exists_odd_prime_dvd_of_not_two_pow Fintype.card_pos hnd
   have hp : IsPPT encBool fun κ z => exec π (dummyAdversary 1 _ _) ∅ (progROPeekEnv x₀ v₀) κ z :=
     isPPT_exec (computable_partyIndex_fin1 party) hπ
       (Machine.isReplyBounded_protocol_of_finite _ _ party back)
@@ -546,7 +504,8 @@ private theorem not_isPPT_of_eval_peek_uniform {X Val : Type} [Fintype Val] [Non
     rw [PMF.map_apply, tsum_fintype, Fintype.sum_bool, heval,
       Probability.PMF.map_decide_eq_apply_true, Probability.PMF.uniformOfFintype_apply]
     simp only [hne, ↓reduceIte, add_zero]
-  exact machine.eval_runClosed_apply_ne_inv _ _ (encBool true) hpp hp2 hpm (htm.symm.trans hmap)
+  exact machine.eval_runClosed_apply_ne_inv_of_not_two_pow _ _ (encBool true) hnd
+    (htm.symm.trans hmap)
 
 private theorem eval_exec_indepTypedRO_peek {X Val : Type} [DecidableEq X] [Fintype Val]
     [Nonempty Val] [DecidableEq Val] (x₀ : X) (v₀ : Val) :
@@ -646,46 +605,51 @@ end StrictPPTAndSharpness
 
 section GlobalSetupPPT
 
-private def posEquiv (Sid : Type) (n : ℕ) : Position Sid n ≃ Sid × Option (Fin n) :=
-  ⟨fun p => (p.sid, p.party), fun p => ⟨p.1, p.2⟩, fun _ => rfl, fun _ => rfl⟩
+/-- Equivalence flattening authenticated `ProgrammableRO` callers `Caller (Position Sid n)` to
+`Bool ⊕ Sid × Option (Fin n)` (`false` for `.environment`, `true` for `.adversary`). -/
+@[expose] def progROCallerEquiv (Sid : Type) (n : ℕ) :
+    Caller (Position Sid n) ≃ Bool ⊕ Sid × Option (Fin n) :=
+  ⟨fun
+    | .environment => .inl false
+    | .adversary => .inl true
+    | .component p => .inr (p.sid, p.party),
+   fun
+    | .inl false => .environment
+    | .inl true => .adversary
+    | .inr (sid, party) => .component ⟨sid, party⟩,
+   fun c => by rcases c with _ | _ | ⟨_, _⟩ <;> rfl,
+   fun x => by rcases x with (_ | _) | ⟨_, _⟩ <;> rfl⟩
 
-private def callerEquiv (I : Type) : Caller I ≃ Bool ⊕ I :=
-  ⟨fun | .environment => .inl false | .adversary => .inl true | .component i => .inr i,
-   fun | .inl false => .environment | .inl true => .adversary | .inr i => .component i,
-   fun c => by cases c <;> rfl, fun x => by rcases x with (_ | _) | _ <;> rfl⟩
-
-private def writesEquiv (X Val : Type) : Writes (fun _ : X => Val) ≃ List (X × Val) :=
-  ⟨fun w => w.map fun e => (e.1, e.2), fun l => l.map fun p => ⟨p.1, p.2⟩,
-   fun w => by induction w with | nil => rfl | cons e _ ih => exact congrArg (List.cons e) ih,
-   fun l => by induction l with | nil => rfl | cons p _ ih => exact congrArg (List.cons p) ih⟩
-
-private noncomputable def callerEnc (n : ℕ) {Sid : Type} (encSid : Sid ↪ List Bool) :
+/-- Word encoding of authenticated `ProgrammableRO` callers `Caller (Position Sid n)`. -/
+noncomputable abbrev encProgROCaller (n : ℕ) {Sid : Type} (encSid : Sid ↪ List Bool) :
     Caller (Position Sid n) ↪ List Bool :=
-  (callerEquiv (Position Sid n)).toEmbedding.trans
-    (encSum encBool ((posEquiv Sid n).toEmbedding.trans
-      (encProd encSid (encFinite (Option (Fin n))))))
+  (progROCallerEquiv Sid n).toEmbedding.trans
+    (encSum encBool (encProd encSid (encFinite (Option (Fin n)))))
 
-private noncomputable def callerDecoder (n : ℕ) {Sid : Type} {encSid : Sid ↪ List Bool}
-    (decSid : Decoder encSid) : Decoder (callerEnc n encSid) :=
-  let _ : Nonempty (Option (Fin n)) := ⟨none⟩
+/-- Total polynomial-time decoder for `encProgROCaller n encSid`. -/
+@[expose] noncomputable def progROCallerDecoder (n : ℕ) {Sid : Type} {encSid : Sid ↪ List Bool}
+    (decSid : Decoder encSid) : Decoder (encProgROCaller n encSid) :=
   Decoder.mapEquiv
-    (Decoder.sum Decoder.bool
-      (Decoder.mapEquiv (Decoder.pair decSid (Decoder.finite (Option (Fin n)))) (posEquiv Sid n)))
-    (callerEquiv (Position Sid n))
+    (Decoder.sum Decoder.bool (Decoder.pair decSid (Decoder.finite (Option (Fin n)))))
+    (progROCallerEquiv Sid n)
 
-/-- Constructive two-channel `WordInterface` for
+/-- Two-channel `WordInterface` for
 `Stamped (Position Sid n) (Reply Sid (fun _ : X => Val))`: channel `false` carries `.read sid x`
 (reply `Val`) and channel `true` carries `.program w` batch writes (reply `Bool`). -/
-noncomputable def progROGlobalInterface (n : ℕ) {Sid X Val : Type}
+@[expose] noncomputable def progROGlobalInterface (n : ℕ) {Sid X Val : Type}
     {encSid : Sid ↪ List Bool} {encX : X ↪ List Bool} {encVal : Val ↪ List Bool}
     (decSid : Decoder encSid) (decX : Decoder encX) (decVal : Decoder encVal) :
     WordInterface (Stamped (Position Sid n) (Reply Sid (fun _ : X => Val))) :=
-  let encRead := encProd (callerEnc n encSid) (encProd encSid encX)
-  let encProg := encProd (callerEnc n encSid)
-    ((writesEquiv X Val).toEmbedding.trans (encList (encProd encX encVal)))
-  let dRead : Decoder encRead := (callerDecoder n decSid).pair (decSid.pair decX)
+  let writesEquiv : Writes (fun _ : X => Val) ≃ List (X × Val) :=
+    ⟨fun w => w.map fun e => (e.1, e.2), fun l => l.map fun p => ⟨p.1, p.2⟩,
+     fun w => by induction w with | nil => rfl | cons e _ ih => exact congrArg (List.cons e) ih,
+     fun l => by induction l with | nil => rfl | cons p _ ih => exact congrArg (List.cons p) ih⟩
+  let encRead := encProd (encProgROCaller n encSid) (encProd encSid encX)
+  let encProg := encProd (encProgROCaller n encSid)
+    (writesEquiv.toEmbedding.trans (encMemoCache encX encVal))
+  let dRead : Decoder encRead := (progROCallerDecoder n decSid).pair (decSid.pair decX)
   let dProg : Decoder encProg :=
-    (callerDecoder n decSid).pair ((decX.pair decVal).list.mapEquiv (writesEquiv X Val))
+    (progROCallerDecoder n decSid).pair ((decX.pair decVal).list.mapEquiv writesEquiv)
   { Channel := Bool
     channel := fun | (_, .read _ _) => false | (_, .program _) => true
     request := fun | (c, .read sid x) => encRead (c, (sid, x)) | (c, .program w) => encProg (c, w)
@@ -704,8 +668,8 @@ noncomputable def progROGlobalInterface (n : ℕ) {Sid X Val : Type}
       | false, w => encVal (decVal.decode w)
       | true, w => encBool (Decoder.bool.decode w)
     reply_decodeReply | (_, .read _ _), _ => rfl | (_, .program _), _ => rfl
-    computable_replyNormalize :=
-      (ComputableInPolyTime.finite_cases (tag := Prod.fst)
+    computable_replyNormalize := by
+      exact (ComputableInPolyTime.finite_cases (tag := Prod.fst)
         (branch := fun b (p : Bool × List Bool) =>
           cond b (encBool (Decoder.bool.decode p.2)) (encVal (decVal.decode p.2)))
         (.fst _ _) fun
@@ -716,14 +680,71 @@ noncomputable def progROGlobalInterface (n : ℕ) {Sid X Val : Type}
       | false, w => encRead (dRead.decode w)
       | true, w => encProg (dProg.decode w)
     request_decodeQuery | false, _ => ⟨rfl, rfl⟩ | true, _ => ⟨rfl, rfl⟩
-    computable_requestNormalize :=
-      (ComputableInPolyTime.finite_cases (tag := Prod.fst)
+    computable_requestNormalize := by
+      exact (ComputableInPolyTime.finite_cases (tag := Prod.fst)
         (branch := fun b (p : Bool × List Bool) =>
           cond b (encProg (dProg.decode p.2)) (encRead (dRead.decode p.2)))
         (.fst _ _) fun
           | false => dRead.computableInPolyTime.encoding_comp.comp (.snd _ _)
           | true => dProg.computableInPolyTime.encoding_comp.comp (.snd _ _)).of_enc_eq
         fun ⟨b, _⟩ => by cases b <;> rfl }
+
+section GlobalInterfaceSimp
+
+variable (n : ℕ) {Sid X Val : Type}
+  {encSid : Sid ↪ List Bool} {encX : X ↪ List Bool} {encVal : Val ↪ List Bool}
+  (decSid : Decoder encSid) (decX : Decoder encX) (decVal : Decoder encVal)
+
+/-- `progROGlobalInterface` uses `Bool` as its channel type. -/
+@[simp] theorem progROGlobalInterface_Channel :
+    (progROGlobalInterface n decSid decX decVal).Channel = Bool := rfl
+
+/-- `.read` queries on `progROGlobalInterface` use channel `false`. -/
+@[simp] theorem progROGlobalInterface_channel_read
+    (c : Caller (Position Sid n)) (sid : Sid) (x : X) :
+    (progROGlobalInterface n decSid decX decVal).channel (c, .read sid x) = false := rfl
+
+/-- `.program` queries on `progROGlobalInterface` use channel `true`. -/
+@[simp] theorem progROGlobalInterface_channel_program
+    (c : Caller (Position Sid n)) (w : Writes (fun _ : X => Val)) :
+    (progROGlobalInterface n decSid decX decVal).channel (c, .program w) = true := rfl
+
+/-- Request encoding of a `.read` query on `progROGlobalInterface`. -/
+@[simp] theorem progROGlobalInterface_request_read
+    (c : Caller (Position Sid n)) (sid : Sid) (x : X) :
+    (progROGlobalInterface n decSid decX decVal).request (c, .read sid x) =
+      encProd (encProgROCaller n encSid) (encProd encSid encX) (c, (sid, x)) := rfl
+
+/-- Request encoding of a `.program` query on `progROGlobalInterface`. -/
+@[simp] theorem progROGlobalInterface_request_program
+    (c : Caller (Position Sid n)) (w : Writes (fun _ : X => Val)) :
+    (progROGlobalInterface n decSid decX decVal).request (c, .program w) =
+      encProd (encProgROCaller n encSid) (encMemoCache encX encVal)
+        (c, w.map fun e => (e.1, e.2)) := rfl
+
+/-- Reply encoding of a `.read` query on `progROGlobalInterface`. -/
+@[simp] theorem progROGlobalInterface_reply_read
+    (c : Caller (Position Sid n)) (sid : Sid) (x : X) :
+    (progROGlobalInterface n decSid decX decVal).reply (c, .read sid x) = encVal := rfl
+
+/-- Reply encoding of a `.program` query on `progROGlobalInterface`. -/
+@[simp] theorem progROGlobalInterface_reply_program
+    (c : Caller (Position Sid n)) (w : Writes (fun _ : X => Val)) :
+    (progROGlobalInterface n decSid decX decVal).reply (c, .program w) = encBool := rfl
+
+/-- Reply decoder of a `.read` query on `progROGlobalInterface`. -/
+@[simp] theorem progROGlobalInterface_decodeReply_read
+    (c : Caller (Position Sid n)) (sid : Sid) (x : X) :
+    (progROGlobalInterface n decSid decX decVal).decodeReply (c, .read sid x) =
+      decVal.decode := rfl
+
+/-- Reply decoder of a `.program` query on `progROGlobalInterface`. -/
+@[simp] theorem progROGlobalInterface_decodeReply_program
+    (c : Caller (Position Sid n)) (w : Writes (fun _ : X => Val)) :
+    (progROGlobalInterface n decSid decX decVal).decodeReply (c, .program w) =
+      Decoder.bool.decode := rfl
+
+end GlobalInterfaceSimp
 
 /-- Global reply bound for `ProgrammableRO.resource n Sid (fun _ => Val)` (dyadic-free). -/
 theorem progROResource_isReplyBounded (n : ℕ) {Sid X Val : Type} [DecidableEq Sid] [DecidableEq X]
@@ -740,8 +761,7 @@ theorem progROResource_isReplyBounded (n : ℕ) {Sid X Val : Type} [DecidableEq 
 
 private theorem finite_progROCaller (n : ℕ) (Sid : Type) [Finite Sid] :
     Finite (Caller (Position Sid n)) :=
-  let _ : Finite (Position Sid n) := Finite.of_equiv _ (posEquiv Sid n).symm
-  Finite.of_equiv _ (callerEquiv (Position Sid n)).symm
+  Finite.of_equiv _ (progROCallerEquiv Sid n).symm
 
 /-- Polynomial-time evaluation of `ProgrammableRO.patch` on arbitrary-length write lists
 `List (X × Val)` over a fixed finite domain `X` (`#5285`). -/
@@ -750,7 +770,7 @@ theorem computable_progRO_patch {X Val : Type} [Finite X] [DecidableEq X] [Finit
     ComputableInPolyTime
       (fun p : List (X × Val) × (X → Option Val) =>
         patch (X := X) (V := fun _ => Val) (p.1.map fun q => ⟨q.1, q.2⟩) p.2)
-      (encProd (encList (encProd encX encVal)) (encFinite (X → Option Val)))
+      (encProd (encMemoCache encX encVal) (encFinite (X → Option Val)))
       (encFinite (X → Option Val)) := by
   let _ := Fintype.ofFinite X
   have hrec : ∀ xs : List X, ComputableInPolyTime
@@ -797,12 +817,11 @@ theorem computable_progRO_patch {X Val : Type} [Finite X] [DecidableEq X] [Finit
 arbitrary-length `List (X × Val)` batches for fixed finite `Sid, X, Val` (`#5285`). -/
 theorem computable_progRO_program (n : ℕ) {Sid X Val : Type}
     [Finite Sid] [DecidableEq Sid] [Finite X] [DecidableEq X] [Finite Val]
-    [Finite (State (X := X) Sid (fun _ => Val))]
     {encC : Caller (Position Sid n) ↪ List Bool} {encX : X ↪ List Bool} {encVal : Val ↪ List Bool} :
     ComputableInPolyTime
       (fun ⟨c, ls, s⟩ => program c (ls.map fun q => ⟨q.1, q.2⟩) s)
       (encProd encC
-        (encProd (encList (encProd encX encVal)) (encFinite (State (X := X) Sid (fun _ => Val)))))
+        (encProd (encMemoCache encX encVal) (encFinite (State (X := X) Sid (fun _ => Val)))))
       (encProd encBool (encFinite (State (X := X) Sid (fun _ => Val)))) := by
   let _ := finite_progROCaller n Sid
   let applyTab : Caller (Position Sid n) × (X → Option Val) × State (X := X) Sid (fun _ => Val) →
@@ -835,14 +854,13 @@ theorem progROResource_isPPT_of_fixedFinite (n : ℕ) {Sid X Val : Type}
     {encSid : Sid ↪ List Bool} {encX : X ↪ List Bool} {encVal : Val ↪ List Bool}
     (decSid : Decoder encSid) (decX : Decoder encX) (decVal : Decoder encVal) :
     (resource n Sid (fun _ => Val)).IsPPT (progROGlobalInterface n decSid decX decVal) := by
-  let _ : Finite (State (X := X) Sid (fun _ => Val)) := finite_progROState Sid X Val
   let _ : Nonempty (State (X := X) Sid (fun _ => Val)) := ⟨empty⟩
   let _ := finite_progROCaller n Sid
   let decS := Decoder.finite (State (X := X) Sid (fun _ => Val))
   let codec := WordCodec.ofDecoder decS
   let encCall := encHandlerCall (encPPTParam 0) (encFinite Bool) encBits
-  let dRead := (callerDecoder n decSid).pair (decSid.pair decX)
-  let dPairs := (callerDecoder n decSid).pair (decX.pair decVal).list
+  let dRead := (progROCallerDecoder n decSid).pair (decSid.pair decX)
+  let dPairs := (progROCallerDecoder n decSid).pair (decX.pair decVal).list
   let getCh : ComputableInPolyTime (fun ⟨_, ⟨ch, _⟩, _⟩ => ch) encCall (encFinite Bool) :=
     (ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.fst _ _).comp (.snd _ _))
   let getW : ComputableInPolyTime (fun ⟨_, ⟨_, w⟩, _⟩ => w) encCall encBits :=
@@ -862,7 +880,7 @@ theorem progROResource_isPPT_of_fixedFinite (n : ℕ) {Sid X Val : Type}
       cases b
       · refine (IsPPTOn.finite_cases
           (tag := fun ⟨_, ⟨_, w⟩, sw⟩ => (dRead.decode w, decS.decode sw))
-          (tagEncoding := encProd (encProd (callerEnc n encSid) (encProd encSid encX))
+          (tagEncoding := encProd (encProd (encProgROCaller n encSid) (encProd encSid encX))
             (encFinite (State (X := X) Sid (fun _ => Val))))
           (branch := fun ⟨⟨_, sid, x₀⟩, s⟩ _ => (fun r => (encVal r.1, codec.enc r.2)) <$>
             read (X := X) (V := fun _ => Val) sid x₀ s)
@@ -876,7 +894,7 @@ theorem progROResource_isPPT_of_fixedFinite (n : ℕ) {Sid X Val : Type}
                 (ProbOracleComp.lowerWith_sample WordInterface.empty p.replyBound _).symm))
       · refine ((((ComputableInPolyTime.fst _ _).encoding_comp).prod
           ((ComputableInPolyTime.snd _ _).encoding_comp)).comp
-            ((computable_progRO_program n (encC := callerEnc n encSid) (encX := encX)
+            ((computable_progRO_program n (encC := encProgROCaller n encSid) (encX := encX)
               (encVal := encVal)).comp
               (((ComputableInPolyTime.fst _ _).comp (dPairs.computableInPolyTime.comp getW)).prod
                 (((ComputableInPolyTime.snd _ _).comp (dPairs.computableInPolyTime.comp getW)).prod
@@ -1031,214 +1049,9 @@ end GlobalProtocols
 
 end GlobalSetupPPT
 
-/-! ### 6. Echo-Doubling `#10521` and Sharp `< 1` Drift `Profile.execCut` Separations -/
+/-! ### 6. Sharp `< 1` Programming-Drift `Profile.execCut` Bound and Refutations -/
 
 section Separations
-
-/-- Stateless strict-PPT control-doubling adversary over `progROBitsPort`. -/
-@[expose] def progRODoublingAdv (X Val : Type) :
-    ExecAdversary 1 X Val Unit Unit (List Bool) (List Bool) :=
-  fun _ _ => ⟨PUnit, pure PUnit.unit, fun w _ => pure (w ++ w, PUnit.unit)⟩
-
-/-- `κ + 1`-round adaptive feedback environment over `progROBitsPort` outputting `true`. -/
-@[expose] def progROFeedbackEnv (X Val : Type) : Environment 1 X Val (List Bool) (List Bool) :=
-  fun κ _ => (fun _ => true) <$>
-    OracleComp.iterate (κ + 1) (fun w => queryAdv (n := 1) (In := X) (Out := Val) w) [true]
-
-private theorem stateless_adv_isPPT {X Val AdvQ AdvR : Type}
-    (party : WordPort (Fin 1 × X) (Option Val)) (back : WordPort Unit Unit)
-    (control : WordPort AdvQ AdvR) (f : AdvQ → AdvR)
-    (hf : ComputableInPolyTime (fun ⟨_, ⟨_, w⟩, _⟩ =>
-        (control.reply (f (control.queryDecoder.decode w)), ([] : List Bool)))
-      (encHandlerCall (encPPTParam 1) (encFinite Unit) encBits) (encProd encBits encBits)) :
-    Adversary.IsPPT
-      (fun _ _ => ⟨PUnit, pure PUnit.unit, fun q _ => pure (f q, .unit)⟩ :
-        ExecAdversary 1 X Val Unit Unit AdvQ AdvR) (WordPort.sum party back) control :=
-  ⟨{ codec := fun _ _ => punitWordCodec
-     init := (ComputableInPolyTime.const ([] : List Bool)).isPPTOn.congr fun _ => by
-       simp only [punitWordCodec, map_pure]
-       rfl
-     handle := hf.isPPTOn.isOraclePPTOn.congr fun _ _ _ _ => by
-       rw [ProbOracleComp.sample_pure]
-       refine congrArg (fun m => ProbOracleComp.runWith _ m _) ?_
-       dsimp only [wordHandle, punitWordCodec, StateT.run]
-       rw [ProbOracleComp.lowerWith_pure, map_pure]
-       rfl
-     normalize := by realize_ppt [punitWordCodec]
-     growth := fun _ _ => 0
-     growth_poly := PolyBounded.const 0
-     preserve := fun _ _ _ res hmem => by
-       dsimp only [wordHandle, StateT.run] at hmem
-       rw [ProbOracleComp.lowerWith_pure, map_pure] at hmem
-       obtain rfl := Set.mem_singleton_iff.mp hmem
-       exact Nat.zero_le _ }⟩
-
-/-- `progRODoublingAdv X Val` is uniform strict PPT over any routed network port and
-`progROBitsPort`. -/
-theorem progRODoublingAdv_isPPT (X Val : Type) (party : WordPort (Fin 1 × X) (Option Val))
-    (back : WordPort Unit Unit) :
-    (progRODoublingAdv X Val).IsPPT (WordPort.sum party back) progROBitsPort :=
-  stateless_adv_isPPT party back progROBitsPort (fun w => w ++ w)
-    ((by realize_ppt : ComputableInPolyTime (fun w : List Bool => (w ++ w, ([] : List Bool)))
-        encBits (encProd encBits encBits)).comp
-      ((ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.fst _ _).comp (.snd _ _))))
-
-/-- `progROFeedbackEnv X Val` is uniform strict oracle PPT over `party` and `progROBitsPort`. -/
-theorem progROFeedbackEnv_isPPT (X Val : Type) (party : WordPort (Fin 1 × X) (Option Val)) :
-    (progROFeedbackEnv X Val).IsPPT party progROBitsPort := by
-  let iE := WordInterface.exec party progROBitsPort
-  have hStep : IsOraclePPTOn (Operation := iE.Channel) (encProd encEnvParam encBits) encBits
-      (fun pair : EnvParam × List Bool =>
-        List.take pair.1.replyBound <$> ProbOracleComp.query
-          (spec := fun _ : iE.Channel × List Bool => List Bool)
-          (iE.channel (.inr pair.2), iE.request (.inr pair.2))) :=
-    IsOraclePPTOn.query_take_with (opEncoding := encFinite iE.Channel)
-      (.const (iE.channel (.inr [])))
-      ((ComputableInPolyTime.snd encEnvParam encBits).of_enc_eq fun ⟨_, w⟩ => by
-        simp only [iE, WordInterface.sum, WordInterface.net, progROBitsPort, WordPort.ofDecoder,
-          Decoder.bits, Sum.elim_inr, encBits_apply]) (by realize_ppt)
-  have hSize : PolyBounded (fun e : EnvParam => (encEnvParam e).length)
-      (fun e => 1 + e.replyBound) :=
-    ((PolyBounded.const 1).add PolyBounded.self).mono fun e => by
-      have : e.replyBound ≤ (encEnvParam e).length := by enc_len [encEnvParam_apply]
-      omega
-  have hIter : IsOraclePPTOn (Operation := iE.Channel) encEnvParam encBits
-      (fun e : EnvParam => OracleComp.iterate (e.secParam + 1)
-        (fun w : List Bool => List.take e.replyBound <$> ProbOracleComp.query
-          (spec := fun _ : iE.Channel × List Bool => List Bool)
-          (iE.channel (.inr w), iE.request (.inr w))) [true]) :=
-    (IsOraclePPTOn.iterateWith_spec (initial := fun _ : EnvParam => [true])
-      (count := fun e : EnvParam => e.secParam + 1) (by realize_ppt) (.const [true]) hStep
-      (fun e _ w => w.length ≤ 1 + e.replyBound)
-      (fun _ => by simp only [List.length_singleton, Nat.le_add_right])
-      (fun _ _ _ _ _ _ hmem => by
-        obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hmem
-        exact (List.length_take_le _ _).trans (Nat.le_add_left _ _))
-      (size := fun e => 1 + e.replyBound) hSize
-      (fun _ _ _ _ h => by simpa only [encBits_apply] using h)).1
-  refine (hIter.map (.const true)).congr fun e _ _ _ => ?_
-  have hlo : ∀ k w, ProbOracleComp.lowerWith iE e.replyBound
-      (OracleComp.iterate k (fun u => queryAdv (n := 1) (In := X) (Out := Val) u) w) =
-      OracleComp.iterate k (fun u => List.take e.replyBound <$> ProbOracleComp.query
-        (spec := fun _ : iE.Channel × List Bool => List Bool)
-        (iE.channel (.inr u), iE.request (.inr u))) w := fun k => by
-    induction k with
-    | zero => exact fun _ => rfl
-    | succ k ih =>
-      intro w
-      rw [OracleComp.iterate_succ, OracleComp.iterate_succ, ProbOracleComp.lowerWith_bind, ih]
-      rfl
-  change ProbOracleComp.runWith _ _ _ =
-    ProbOracleComp.runWith _ (ProbOracleComp.lowerWith iE e.replyBound _) _
-  simp only [progROFeedbackEnv, ProbOracleComp.lowerWith_map, hlo]
-
-private theorem progRO_repliesFitOn_of_map {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
-    {iI : WordInterface I} {iE : WordInterface E} {m : Machine I E}
-    {limit L : ℕ} {State : Type} {oracle : iI.Channel × List Bool → StateT State PMF (List Bool)}
-    {α β : Type} (f : α → β) {p : ProbOracleComp E α} {s0 : m.State} {s : State}
-    (h : RepliesFitOn m iI iE limit L oracle (f <$> p) s0 s) :
-    RepliesFitOn m iI iE limit L oracle p s0 s := by
-  induction p using OracleComp.induction generalizing s0 s with
-  | pure _ => exact .pure _ _ _
-  | query_bind q _ ih =>
-    rcases q with _ | _
-    · cases h with | coin next => exact .coin fun a => ih a (next a)
-    · cases h with
-      | query fits next => exact .query fits fun ⟨⟨a, _⟩, _⟩ hx => ih a (next _ hx)
-
-private theorem progRO_two_pow_mul_le_of_repliesFitOn {X Val : Type} {ιI : Type} {I : ιI → Type}
-    {iI : WordInterface I} {party : WordPort (Fin 1 × X) (Option Val)}
-    {m : Machine I (execSpec 1 X Val (List Bool) (List Bool))} {L : ℕ} {State : Type}
-    (oracle : iI.Channel × List Bool → StateT State PMF (List Bool))
-    (hm : ∀ (w : List Bool) (s0 : m.State) (s : State),
-      ProbOracleComp.runWith oracle (ProbOracleComp.lowerWith iI 0
-        ((m.handle (.inr w)).run s0)) s = PMF.pure ((w ++ w, s0), s))
-    (k : ℕ) (w : List Bool) (s0 : m.State) (s : State)
-    (hfit : RepliesFitOn m iI (WordInterface.exec party progROBitsPort) 0 L oracle
-      (OracleComp.iterate (k + 1) (fun u => queryAdv (n := 1) (In := X) (Out := Val) u) w)
-      s0 s) :
-    w.length * 2 ^ (k + 1) ≤ L := by
-  induction k generalizing w s0 s with
-  | zero =>
-    rw [OracleComp.iterate_succ_bind] at hfit
-    cases hfit with
-    | query fits _ =>
-      have hlen := fits _ ((hm w s0 s).symm ▸ (PMF.mem_support_pure_iff _ _).mpr rfl)
-      simp only [WordInterface.exec, WordInterface.sum, WordInterface.net, progROBitsPort,
-        WordPort.ofDecoder, Decoder.bits, encBits_apply, List.length_append] at hlen
-      omega
-  | succ k ih =>
-    rw [OracleComp.iterate_succ_bind] at hfit
-    cases hfit with
-    | query _ next =>
-      have hsub := ih (w ++ w) s0 s (by
-        simpa only [PFunctor.FreeM.bind_eq_bind, pure_bind] using
-          next _ ((hm w s0 s).symm ▸ (PMF.mem_support_pure_iff _ _).mpr rfl))
-      rw [List.length_append] at hsub
-      calc w.length * 2 ^ (k + 2) = (w.length + w.length) * 2 ^ (k + 1) := by ring
-        _ ≤ L := hsub
-
-/-- `progRODoublingAdv X Val` paired with `progROFeedbackEnv X Val` fails `AdversaryCap` across
-every static corruption set `C : Finset (Fin 1)` (`#10521`). -/
-theorem not_adversaryCap_progRODoubling (X Val : Type)
-    (party : WordPort (Fin 1 × X) (Option Val)) (back : WordPort Unit Unit) (C : Finset (Fin 1)) :
-    ¬ Computational.AdversaryCap party (WordPort.sum party back) progROBitsPort
-      (progRODoublingAdv X Val) C (progROFeedbackEnv X Val) := by
-  rintro ⟨cap, hcap, hfit⟩
-  obtain ⟨c₀, d₀, hbound⟩ := hcap.polyBounded.exists_le
-  have hpow : ∀ κ : ℕ, 2 ^ (κ + 1) ≤ c₀ * (2 * κ + 12) ^ d₀ := fun κ => by
-    have hf := hfit ⟨κ, 0, []⟩ Unit (fun _ => StateT.lift (PMF.pure [])) () PUnit.unit (by
-      simp only [liftAdversary, Machine.liftRight, progRODoublingAdv, ProbComp.eval_pure,
-        PMF.support_pure]
-      exact Set.mem_singleton PUnit.unit)
-    have hmul : 2 ^ (κ + 1) ≤ cap ⟨κ, 0, []⟩ := by
-      simpa only [List.length_singleton, one_mul] using
-        progRO_two_pow_mul_le_of_repliesFitOn (party := party)
-          (m := liftAdversary (progRODoublingAdv X Val κ C))
-          (fun _ => StateT.lift (PMF.pure []))
-          (fun u s0 s => by
-            change ProbOracleComp.runWith _
-              (ProbOracleComp.lowerWith _ 0 (pure (u ++ u, s0))) s = _
-            simp only [ProbOracleComp.lowerWith_pure, ProbOracleComp.runWith_pure])
-          κ [true] PUnit.unit () (progRO_repliesFitOn_of_map (fun _ => true) hf)
-    have henc : (encEnvParam ⟨κ, 0, []⟩).length + 1 ≤ 2 * κ + 12 := by enc_len [encEnvParam_apply]
-    exact hmul.trans
-      ((hbound ⟨κ, 0, []⟩).trans (Nat.mul_le_mul_left c₀ (Nat.pow_le_pow_left henc d₀)))
-  obtain ⟨n, hn⟩ := (Cslib.ForMathlib.eventually_mul_add_one_pow_lt_pow
-    ((c₀ : ℝ) * 12 ^ d₀) d₀ (by norm_num : (1 : ℝ) < 2)).exists
-  have hleR : ((2 : ℝ) ^ (n + 1)) ≤ (c₀ : ℝ) * ((2 * (n : ℝ) + 12) ^ d₀) := by
-    exact_mod_cast hpow n
-  have h2 : (2 * (n : ℝ) + 12) ^ d₀ ≤ (12 : ℝ) ^ d₀ * ((n : ℝ) + 1) ^ d₀ := by
-    rw [← mul_pow]
-    exact pow_le_pow_left₀ (by positivity) (by linarith) d₀
-  nlinarith [pow_pos (by norm_num : (0 : ℝ) < 2) n, pow_succ (2 : ℝ) n]
-
-/-- `#10521` echo-doubling separation: uncapped `Profile.all` admits `(progRODoublingAdv,
-progROFeedbackEnv)` (and `ProtocolCap` holds unconditionally), whereas `progROExecCutSource` and
-`progROExecCutTarget` reject it across all `C : Finset (Fin 1)`. -/
-theorem progRO_echoDoubling_separation (X Val : Type) [DecidableEq X] [Fintype Val] [Nonempty Val]
-    (party : WordPort (Fin 1 × X) (Option Val)) (back : WordPort Unit Unit) (C : Finset (Fin 1)) :
-    (Computational.Profile.all (n := 1) (I := X) (O := Val) (Q := List Bool) (R := List Bool)
-        (WordPort.sum party back)).Eligible progROBitsPort (progRODoublingAdv X Val) ∧
-      (Computational.Profile.all (n := 1) (I := X) (O := Val) (Q := List Bool) (R := List Bool)
-        (WordPort.sum party back)).Tests party progROBitsPort (progRODoublingAdv X Val) C
-        (progROFeedbackEnv X Val) ∧
-      Computational.ProtocolCap party back (localProgROProto X Val)
-        (progRODoublingAdv X Val) C (progROFeedbackEnv X Val) ∧
-      Computational.ProtocolCap party back (indepTypedROFunc X Val).toProtocol
-        (progRODoublingAdv X Val) C (progROFeedbackEnv X Val) ∧
-      ¬ (progROExecCutSource X Val party back progROBitsPort).Tests party progROBitsPort
-        (progRODoublingAdv X Val) C (progROFeedbackEnv X Val) ∧
-      ¬ (progROExecCutTarget X Val party back progROBitsPort).Tests party progROBitsPort
-        (progRODoublingAdv X Val) C (progROFeedbackEnv X Val) :=
-  ⟨⟨progRODoublingAdv_isPPT X Val party back, trivial⟩,
-    ⟨progROFeedbackEnv_isPPT X Val party, trivial⟩,
-    protocolCap_localProgROProto X Val party back _ C _,
-    protocolCap_indepTypedROFunc X Val party back _ C _,
-    fun ⟨_, hAdv, _⟩ => not_adversaryCap_progRODoubling X Val party back C hAdv,
-    fun ⟨_, hAdv, _⟩ => not_adversaryCap_progRODoubling X Val party back C hAdv⟩
-
-/-! #### Sharp `< 1` programming-drift `Profile.execCut` bound and refutations -/
 
 /-- `localProgRODriftCheckEnv X Val x₀` is uniform strict oracle PPT over arbitrary `X`, finite
 `Val`, and arbitrary `(party, control)` (dyadic-free). -/
@@ -1298,7 +1111,17 @@ private theorem constReplyAdv_isPPT {X Val AdvQ AdvR : Type}
     (party : WordPort (Fin 1 × X) (Option Val)) (back : WordPort Unit Unit)
     (control : WordPort AdvQ AdvR) :
     (constReplyAdv (X := X) (Val := Val) control).IsPPT (WordPort.sum party back) control :=
-  stateless_adv_isPPT party back control (fun _ => control.replyDecoder.decode []) (.const _)
+  ⟨{ codec := fun _ _ => punitWordCodec
+     init := (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
+     handle := (ComputableInPolyTime.const
+       (control.reply (control.replyDecoder.decode []), ([] : List Bool))).isOraclePPTOn.congr
+       fun _ _ o t => congrArg (fun prog => ProbOracleComp.runWith o prog t) rfl
+     normalize := ComputableInPolyTime.const []
+     growth := fun _ _ => 0
+     growth_poly := PolyBounded.const 0
+     preserve := fun _ _ _ _ hx => by
+       obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hx
+       exact le_rfl }⟩
 
 section DriftExecCut
 
