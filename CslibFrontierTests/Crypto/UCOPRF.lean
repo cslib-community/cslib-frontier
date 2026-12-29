@@ -1429,43 +1429,6 @@ private theorem probe_pt {α : Type} {e : α ↪ List Bool} {k : α → ℕ} {z 
         fun _ => rfl
   realize_ppt [probe, real, oprfRealNetPort, WordPort.sum]
 
-private abbrev codec := oprfSimStateCodec G twoDescDecoder
-
--- Typed activation, specialized to the off-session query with input from the actual tester.
-private example : IsOraclePPTOn (encProd (encProd (encPPTParam 2) codec.enc) encBits)
-    (encProd real.reply codec.enc) fun x =>
-    ProbOracleComp.lowerWith (WordInterface.net ideal) x.1.1.replyBound
-      (oprfSimSampledHandle G width x.1.1.secParam x.1.1.corrupted
-        (probe x.1.1.secParam x.2) x.1.2) := by
-  refine (isOraclePPTOn_oprfSimSampledHandle G twoDescDecoder width_pt).preprocess
-    (prepare := fun x : (PPTParam 2 × OPRFSimState G) × List Bool =>
-      (x.1, probe x.1.1.secParam x.2)) ?_
-  exact (ComputableInPolyTime.fst _ _).prod (probe_pt (by fun_prop) (by fun_prop))
-
-private example (κ b : ℕ) (z : List Bool) (C : Finset (Fin 2)) :
-    ∃ M : ℕ, ∀ s s' : OPRFSimState G, ∀ v : RR,
-      (v, s') ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net ideal) b
-        (oprfSimSampledHandle G width κ C (probe κ z) s)) →
-      (codec.enc s').length ≤ (codec.enc s).length + M := by
-  obtain ⟨a, e, h⟩ := ideal.exists_decodeReply_length_bound
-  let D := a * (b + 1) ^ e
-  let size (d : G.Desc) := (encNat (G.order d)).length + G.elemLenBound d
-  let B := oprfExecPayloadLen G (.inr (probe κ z)) + width κ + D + size td23 + size td47
-  refine ⟨68 * B + 80, fun s s' v hv => length_oprfSimSampledHandle G twoDescDecoder
-    (B := B) ?_ ?_ (h b) ?_ ?_ hv⟩
-  · unfold B
-    omega
-  · unfold B
-    omega
-  · unfold B D
-    omega
-  · rintro ⟨d, hd | hd⟩ _
-    all_goals
-      subst d
-      unfold B size
-      dsimp only [td23, td47]
-      omega
-
 private theorem tester_ppt : tester.IsPPT party real := by
   let I := WordInterface.exec party real
   have h := I.isOraclePPTOn_lowerWith_query (input := encEnvParam)

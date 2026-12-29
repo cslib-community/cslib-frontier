@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Crypto.Computational.DiffieHellman.OneMoreGapDH
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.ExecCut.Simulator
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Sampling
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Sampling
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Sampling.Internal
 import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.CompAdversaryCap
@@ -36,6 +37,11 @@ Neither a global reply bound nor a request cost bound on the simulator is assume
 This is `Computational.EmulatesOn`, not unprofiled realization or a closed running-time result.
 `Protocol.IsPPT` for the endpoints and `Computational.BoundedEmulation` require a separate bridge
 for unreachable states with oversized stored parameters (#8377, #10521).
+
+## Main definitions
+
+* `Cslib.Crypto.Protocols.UC.OPRF.oprfExecCutSource`: source profile admitting steady adversaries
+  and request-cost-bounded testers under a chosen static corruption policy.
 
 ## Main results
 

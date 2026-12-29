@@ -14,7 +14,6 @@ import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Protocols.UC.PPT.StepBounds
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Strict PPT for the fair-coin OPRF simulator
@@ -23,13 +22,18 @@ In the pull-based word-port model, `oprfSimSampled` stores replies across activa
 The descriptor guard bounds fresh state by the decoded status reply even from an arbitrary
 initial state. This gives additive growth depending on the reply window, not steadiness.
 
+## Main definitions
+
+* `Cslib.Crypto.Protocols.UC.OPRF.oprfBackPort`: word port for the ideal OPRF backdoor.
+* `Cslib.Crypto.Protocols.UC.OPRF.oprfIdealNetPort`: routed ideal network word port.
+
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.OPRF.isOraclePPTOn_oprfSimSampledHandle`: uniform computation of
-  the typed activation before the raw-word wrapper.
-* `Cslib.Crypto.Protocols.UC.OPRF.length_oprfSimSampledHandle`: explicit per-activation storage
-  estimate for the same codec, also on states outside the reachable invariant.
-* `Cslib.Crypto.Protocols.UC.OPRF.isPPT_oprfSimSampled`: the full word-machine certificate.
+* `Cslib.Crypto.Protocols.UC.OPRF.length_oprfBackPort_status`,
+  `Cslib.Crypto.Protocols.UC.OPRF.length_oprfBackPort_evalResult`: reply-length formulas for the
+  ideal backdoor port.
+* `Cslib.Crypto.Protocols.UC.OPRF.isPPT_oprfSimSampled`: uniform strict-PPT certificate for the
+  fair-coin simulator.
 -/
 
 public section
@@ -242,6 +246,21 @@ private theorem hashGroupStep_ppt (outBits : ℕ → ℕ) :
       ProbOracleComp.lowerWith_sample, ProbOracleComp.lowerWith_pure]
     realize_ppt
 
+private theorem sampleH2_ppt {outBits : ℕ → ℕ}
+    (hout : ComputableInPolyTime outBits encUnary encUnary)
+    {α : Type} {e : α ↪ List Bool}
+    {p : α → PPTParam 2} {x u : α → List Bool} {c : α → OPRFSimCore F}
+    (hp : ComputableInPolyTime p e (encPPTParam 2))
+    (hx : ComputableInPolyTime x e encBits)
+    (hu : ComputableInPolyTime u e encBits)
+    (hc : ComputableInPolyTime c e (encCore F dd)) :
+    IsOraclePPTOn e (encProd (oprfROPort F dd).reply (encCore F dd)) fun a =>
+      ProbOracleComp.lowerWith (wire F dd) (p a).replyBound
+        (simSampleH2 F outBits (p a).secParam (x a) (u a) (c a)) := by
+  simp only [simSampleH2, ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample,
+    ProbOracleComp.lowerWith_pure]
+  realize_ppt
+
 private theorem hashOutStep_ppt {outBits : ℕ → ℕ}
     (hout : ComputableInPolyTime outBits encUnary encUnary) :
     IsOraclePPTOn (encProd (encProd (encPPTParam 2) (encCore F dd)) (encProd encBits encBits))
@@ -266,26 +285,26 @@ private theorem hashOutStep_ppt {outBits : ℕ → ℕ}
     · refine WordInterface.isOraclePPTOn_lowerWith_bind _
         ((oprfIdealNetPort F dd).isOraclePPTOn_netCall ?_ (by fun_prop)) ?_
       · realize_ppt [oprfIdealNetPort, WordPort.sum]
-      · refine replyCases F dd ?_ ?_ ?_ ?_ ?_ ?_ <;> dsimp only <;>
-          simp only [simSampleH2, ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample,
-            ProbOracleComp.lowerWith_pure] <;> realize_ppt
-    · simp only [simSampleH2, ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample,
-        ProbOracleComp.lowerWith_pure]
-      realize_ppt
+      · refine replyCases F dd ?_ ?_ ?_ ?_ ?_ (by
+          dsimp only
+          simp only [ProbOracleComp.lowerWith_pure]
+          realize_ppt)
+        all_goals
+          exact sampleH2_ppt F dd hout (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+    · exact sampleH2_ppt F dd hout (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
   · refine WordInterface.isOraclePPTOn_lowerWith_bind _ he ?_
     refine WordInterface.isOraclePPTOn_lowerWith_ite _ (by realize_ppt) ?_ ?_
     · refine WordInterface.isOraclePPTOn_lowerWith_bind _
         ((oprfIdealNetPort F dd).isOraclePPTOn_netCall ?_ (by fun_prop)) ?_
       · realize_ppt [oprfIdealNetPort, WordPort.sum, oprfPartyPort, WordPort.party]
-      · refine replyCases F dd ?_ ?_ ?_ ?_ ?_ ?_ <;> dsimp only <;>
-          simp only [simSampleH2, ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample,
-            ProbOracleComp.lowerWith_pure] <;> realize_ppt
-    · simp only [simSampleH2, ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample,
-        ProbOracleComp.lowerWith_pure]
-      realize_ppt
-  · simp only [simSampleH2, ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample,
-      ProbOracleComp.lowerWith_pure]
-    realize_ppt
+      · refine replyCases F dd ?_ ?_ (by
+          dsimp only
+          simp only [ProbOracleComp.lowerWith_pure]
+          realize_ppt) ?_ ?_ ?_
+        all_goals
+          exact sampleH2_ppt F dd hout (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+    · exact sampleH2_ppt F dd hout (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+  · exact sampleH2_ppt F dd hout (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
 
 private abbrev RealR := RoutedNetR (OPRFOutput F.Desc) (OPRFRealNetR F)
 
@@ -332,15 +351,10 @@ private theorem withCore_ppt {Q R : Type} (eq : Q ↪ List Bool) (er : R ↪ Lis
   · simp only [ProbOracleComp.lowerWith_pure]
     realize_ppt
 
-/-- Simulator state codec for typed cost bounds. The unary security parameter precedes the
-optional core. Core fields use descriptor words, binary counters and scalars, framed lists for
-caches, and optional pending values. -/
-def oprfSimStateCodec : WordCodec (OPRFSimState F) :=
+private def oprfSimStateCodec : WordCodec (OPRFSimState F) :=
   WordCodec.ofDecoder (stateDecoder F dd)
 
-/-- Computing the typed, reply-windowed activation is uniform strict oracle PPT with the
-simulator state codec on both sides. -/
-theorem isOraclePPTOn_oprfSimSampledHandle {outBits : ℕ → ℕ}
+private theorem isOraclePPTOn_oprfSimSampledHandle {outBits : ℕ → ℕ}
     (hout : ComputableInPolyTime outBits encUnary encUnary) :
     IsOraclePPTOn (encProd (encProd (encPPTParam 2) (oprfSimStateCodec F dd).enc)
         (oprfRealNetPort F dd).query)
@@ -635,10 +649,7 @@ private theorem withCore_growth {α β : Type} {b k B D : ℕ} {C : Finset (Fin 
   · obtain ⟨_, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hf)
     omega
 
-/-- A single activation adds at most `68 * B + 80` bits, where `D` bounds decoded replies
-and `B` covers the request payload (including off-group element sizes), digest width and
-group sizes for descriptors up to `D` bits. The current state need not be reachable. -/
-theorem length_oprfSimSampledHandle {out : ℕ → ℕ} {k b B D : ℕ} {C : Finset (Fin 2)}
+private theorem length_oprfSimSampledHandle {out : ℕ → ℕ} {k b B D : ℕ} {C : Finset (Fin 2)}
     {s s' : OPRFSimState F}
     {v : RoutedNetR (OPRFOutput F.Desc) (OPRFRealNetR F)}
     {q : RoutedNetQ 2 OPRFInput (OPRFRealNetQ F)}
@@ -688,7 +699,7 @@ theorem isPPT_oprfSimSampled {out : ℕ → ℕ} (hout : ComputableInPolyTime ou
   have hi : ComputableInPolyTime (fun p : PPTParam 2 =>
       ({ secParam := p.secParam } : OPRFSimState F)) (encPPTParam 2) (encState F dd) := by fun_prop
   refine ⟨{
-    codec := fun _ _ => WordCodec.ofDecoder (stateDecoder F dd)
+    codec := fun _ _ => oprfSimStateCodec F dd
     init := (isPPTOn_iff_encoded.mp hi.isPPTOn).congr fun _ => rfl
     handle := (PPTCertificate.ofDecoder_branch (stateDecoder F dd) (oprfRealNetPort F dd)
       (isOraclePPTOn_oprfSimSampledHandle F dd hout)).congr fun _ _ _ _ => rfl
