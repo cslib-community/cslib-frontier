@@ -706,20 +706,21 @@ private example (decTrit : Decoder encTrit) (shouldLog : Caller (Position Unit 2
   exact absurd (Nat.prime_three.dvd_of_dvd_pow hdvd) (by decide)
 
 /-- The `Profile.execCut` source class with a logged party is inhabited: it admits the replay
-environment, and the closed real execution is strict PPT on that test. -/
+environment, and the closed real execution is strict PPT on that test. The inputs are bitstrings, so
+the domain is infinite and the protocol itself is not strict PPT. -/
 private example (C : Finset (Fin 2)) :
-    let party := obsROPartyPort 2 Decoder.bool Decoder.bool
-    let net := WordPort.sum party (obsROLogPort Decoder.bool Decoder.bool)
-    (obsROExecCutSource Decoder.bool Decoder.bool nonFuncLog net).Tests party net
-        (dummyAdversary 2 _ _) C (obsROReplayEnv 0 true) ∧
-      IsPPT encBool fun κ z => exec (obsROTranscriptProto 2 Bool Bool nonFuncLog)
-        (dummyAdversary 2 _ _) C (obsROReplayEnv 0 true) κ z := by
+    let party := obsROPartyPort 2 Decoder.bits Decoder.bool
+    let net := WordPort.sum party (obsROLogPort Decoder.bits Decoder.bool)
+    (obsROExecCutSource Decoder.bits Decoder.bool nonFuncLog net).Tests party net
+        (dummyAdversary 2 _ _) C (obsROReplayEnv 0 [true]) ∧
+      IsPPT encBool fun κ z => exec (obsROTranscriptProto 2 (List Bool) Bool nonFuncLog)
+        (dummyAdversary 2 _ _) C (obsROReplayEnv 0 [true]) κ z := by
   intro party net
-  have htests : (obsROExecCutSource Decoder.bool Decoder.bool nonFuncLog net).Tests party net
-      (dummyAdversary 2 _ _) C (obsROReplayEnv 0 true) :=
-    ⟨obsROReplayEnv_isPPT _ _ 0 true, execCap_obsROTranscriptProto_of_cost _ _ _ net
+  have htests : (obsROExecCutSource Decoder.bits Decoder.bool nonFuncLog net).Tests party net
+      (dummyAdversary 2 _ _) C (obsROReplayEnv 0 [true]) :=
+    ⟨obsROReplayEnv_isPPT _ _ 0 [true], execCap_obsROTranscriptProto_of_cost _ _ _ net
       (Adversary.isPPT_dummyAdversary 2 net) (adversaryRequestCostBounded_dummyAdversary 2 net) C
-      (obsROReplayEnv_hasPolyRequestCost _ _ 0 true)⟩
+      (obsROReplayEnv_hasPolyRequestCost _ _ 0 [true])⟩
   exact ⟨htests, isPPT_exec_obsROTranscriptProto _ _ ⟨1, by decide⟩
     ⟨Adversary.isPPT_dummyAdversary 2 net, trivial⟩ htests⟩
 

@@ -33,7 +33,7 @@ hence every lowered word activation, is unchanged. The equivalences need not be 
 theorem Machine.IsPPTFamily.of_stateEquiv {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
     {M M' : ℕ → Finset (Fin n) → Machine I E} {iI : WordInterface I} {iE : WordInterface E}
     (e : ∀ κ C, (M κ C).State ≃ (M' κ C).State)
-    (hinit : ∀ κ C, e κ C <$> (M κ C).init = (M' κ C).init)
+    (hinit : ∀ κ C, (M κ C).init.eval.map (e κ C) = (M' κ C).init.eval)
     (hstep : ∀ κ C q s, Prod.map _root_.id (e κ C) <$> ((M κ C).handle q).run s =
       ((M' κ C).handle q).run (e κ C s))
     (h : Machine.IsPPTFamily M' iI iE) : Machine.IsPPTFamily M iI iE := by
@@ -52,7 +52,7 @@ theorem Machine.IsPPTFamily.of_stateEquiv {n : ℕ} {ιI ιE : Type} {I : ιI �
   exact ⟨{
     codec := codec
     init := cert.init.congr fun p => by
-      rw [← hinit, Functor.map_map]
+      rw [ProbComp.eval_map, ← hinit, PMF.map_comp, ProbComp.eval_map]
       rfl
     handle := cert.handle.congr fun x _ _ _ => by rw [hword]
     normalize := cert.normalize.of_enc_eq fun x => by simp [codec]

@@ -12,7 +12,9 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.AcceptCount
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Finite
+import CslibFrontier.Computability.Probabilistic.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.Sampling.Dyadic
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
@@ -38,7 +40,9 @@ certificate is available. This file provides:
 * `Computational.ProtocolCap` from a bound on the *logged-query cost* of the absorbed environment
   alone, hence unconditionally when no party is logged;
 * zero-error concrete and asymptotic `Computational.Profile.execCut` emulation,
-  `Computational.BoundedEmulation`, and closed strict-PPT laws of both executions.
+  `Computational.BoundedEmulation`, and, for every encoded input domain and dyadic digest range,
+  closed strict-PPT laws of both executions. The latter go through a list-cached form of the
+  functionality, whose state has a word codec although the function table does not.
 
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCGlobalSetup/ObservableROExecCutSeparation.lean`
 shows that the cost hypothesis is needed and that the logging policy matters.
@@ -214,10 +218,10 @@ private theorem transcriptProto_handle
 
 private theorem transcriptProto_init
     (shouldLog : Caller (Position Unit n) → Unit → Bool) (κ : ℕ) (C : Finset (Fin n)) :
-    transcriptStateEquiv X Val <$> (obsROTranscriptProto n X Val shouldLog κ C).init =
+    (obsROTranscriptProto n X Val shouldLog κ C).init.eval.map (transcriptStateEquiv X Val) =
       ((obsROTranscriptFunc n X Val fun i =>
-        shouldLog (.component ⟨(), some i⟩) ()).toProtocol κ C).init := by
-  rfl
+        shouldLog (.component ⟨(), some i⟩) ()).toProtocol κ C).init.eval :=
+  (ProbComp.eval_map _ _).symm
 
 /-- Closing `obsResource` under any logging policy `shouldLog` has exactly the execution law of the
 transcript functionality that logs the parties selected by `shouldLog`, for every adversary,
@@ -229,7 +233,7 @@ theorem eval_exec_obsROTranscriptProto (shouldLog : Caller (Position Unit n) →
       (exec (obsROTranscriptFunc n X Val fun i =>
         shouldLog (.component ⟨(), some i⟩) ()).toProtocol A C Z κ z).eval :=
   eval_exec_eq_of_protocol_represent _ _ A C Z κ z (transcriptStateEquiv X Val)
-    ((ProbComp.eval_map _ _).symm.trans (congrArg ProbComp.eval (transcriptProto_init _ κ C)))
+    (transcriptProto_init _ κ C)
     fun q s => (Machine.closeEval_map _ _).symm.trans
       (congrArg Machine.closeEval (transcriptProto_handle _ κ C q s))
 
@@ -264,6 +268,47 @@ theorem eval_obsROTranscriptFunc_onInput_empty (logged : Fin n → Bool) (i : Fi
     rw [ProgrammableRO.read_miss () x _ rfl, ProbComp.eval_map, ProbComp.eval_uniform]
   exact (ProbComp.eval_map _ _).trans ((congrArg _ hread).trans (PMF.map_comp _ _ _))
 
+/-- List-cached form of `obsROTranscriptFunc`: its state has a word codec over every encoded domain,
+unlike the function table of `ProgrammableRO.State`. -/
+private noncomputable def listTranscriptFunc (logged : Fin n → Bool) :
+    IdealFunctionality n X Val Unit (List (X × Val)) where
+  State := List (X × Val) × List (X × Val)
+  init := fun _ _ => pure ([], [])
+  onInput := fun i x s =>
+    (fun r => (some r.1, (r.2, if logged i then (x, r.1) :: s.2 else s.2))) <$>
+      memoize (fun _ => ProbComp.uniform Val) x s.1
+  onBackdoor := fun _ s => pure (s.2, s)
+
+private theorem eval_exec_listTranscriptFunc (logged : Fin n → Bool) {AdvQ AdvR : Type}
+    (A : ExecAdversary n X Val Unit (List (X × Val)) AdvQ AdvR) (C : Finset (Fin n))
+    (Z : Environment n X Val AdvQ AdvR) (κ : ℕ) (z : List Bool) :
+    (exec (listTranscriptFunc logged).toProtocol A C Z κ z).eval =
+      (exec (obsROTranscriptFunc n X Val logged).toProtocol A C Z κ z).eval := by
+  let rep (s : List (X × Val) × List (X × Val)) : ObsROTranscriptState X Val :=
+    ⟨⟨fun _ => RandomOracle.ofList s.1⟩, s.2⟩
+  refine eval_exec_eq_of_protocol_represent _ _ A C Z κ z rep (PMF.pure_map _ _) ?_
+  rintro (⟨i, x⟩ | ⟨⟩) ⟨tbl, log⟩
+  · have hstep : Prod.map _root_.id rep <$> (listTranscriptFunc logged).onInput i x
+        (tbl, log) = (obsROTranscriptFunc n X Val logged).onInput i x (rep (tbl, log)) := by
+      dsimp only [listTranscriptFunc, obsROTranscriptFunc]
+      rw [Functor.map_map]
+      cases h : tbl.lookup x with
+      | some v =>
+        rw [memoize_of_some _ _ _ _ h, ProgrammableRO.read_hit () x _ v h]
+        rfl
+      | none =>
+        rw [memoize_of_none _ _ _ h, ProgrammableRO.read_miss () x _ h]
+        have hcommit (v : Val) :
+            ProgrammableRO.commit () [⟨x, v⟩] ⟨fun _ => RandomOracle.ofList tbl⟩ =
+              ⟨fun _ => RandomOracle.ofList ((x, v) :: tbl)⟩ := by
+          rw [RandomOracle.ofList_cons]
+          exact congrArg ProgrammableRO.State.mk (funext fun ⟨⟩ => Function.update_self _ _ _)
+        simp [rep, hcommit]
+    exact (congrArg (PMF.map _) (Machine.closeEval_sample _)).trans
+      ((ProbComp.eval_map _ _).symm.trans ((congrArg ProbComp.eval hstep).trans
+        (Machine.closeEval_sample _).symm))
+  · exact PMF.pure_map _ _
+
 end Correspondence
 
 /-! ### Strict PPT exactly for finite domains and dyadic ranges -/
@@ -282,60 +327,78 @@ private theorem finite_roState (X Val : Type) [Finite X] [Finite Val] :
   Finite.of_injective (fun s : ProgrammableRO.State (X := X) Unit (fun _ => Val) => s.cells)
     fun ⟨_⟩ ⟨_⟩ h => congrArg ProgrammableRO.State.mk h
 
-private theorem isPPTOn_transcriptFunc_onInput [Finite X] (decX : Decoder encX)
-    (decVal : Decoder encVal) (hdyad : ∃ k, Fintype.card Val = 2 ^ k) (logged : Fin n → Bool)
-    {encS : ProgrammableRO.State (X := X) Unit (fun _ => Val) ↪ List Bool} (decS : Decoder encS) :
-    IsPPTOn (encProd encBits encBits) (encProd encBits encBits)
-      (IdealFunctionality.wordStep (obsROPartyPort n decX decVal)
-        (WordCodec.ofDecoder
-          ((decS.pair (decX.pair decVal).list).mapEquiv (transcriptStateProd X Val)))
-        fun q => (obsROTranscriptFunc n X Val logged).onInput q.1 q.2) := by
-  let _ := finite_roState X Val
+private theorem queriesSatisfy_isDyadicDraw_uniform (hdyad : ∃ k, Fintype.card Val = 2 ^ k) :
+    OracleComp.QueriesSatisfy IsDyadicDraw (ProbComp.uniform Val) := by
+  obtain ⟨k, hk⟩ := hdyad
+  exact (OracleComp.queriesSatisfy_map_iff _ _).mpr
+    (OracleComp.QueriesSatisfy.query ⟨k, (Nat.sub_add_cancel Fintype.card_pos).trans hk⟩)
+
+omit [DecidableEq X] [Fintype Val] [Nonempty Val] in
+/-- Any functionality whose state splits along `e` into an oracle table and the transcript is strict
+PPT once reading the table is, with table growth linear in the encoded input. -/
+private theorem isPPT_of_table [Finite Val] (decX : Decoder encX) (decVal : Decoder encVal)
+    (logged : Fin n → Bool) {S : Type} {encS : S ↪ List Bool} (decS : Decoder encS)
+    {F : IdealFunctionality n X Val Unit (List (X × Val))} (e : F.State ≃ S × List (X × Val))
+    {s₀ : S} (hinit : ∀ κ C, F.init κ C = pure (e.symm (s₀, [])))
+    {read : X → S → ProbComp (Val × S)}
+    (hinput : ∀ i x s, (F.onInput i x).run s = (fun r => (some r.1, e.symm (r.2,
+      if logged i then (x, r.1) :: (e s).2 else (e s).2))) <$> read x (e s).1)
+    (hback : ∀ s, (F.onBackdoor ()).run s = pure ((e s).2, s))
+    (hread : IsPPTOn (encProd encX encS) (encProd encVal encS) fun p => read p.1 p.2) {g : ℕ}
+    (hgrow : ∀ x s, ∀ r ∈ (read x s).eval.support,
+      (encS r.2).length ≤ (encS s).length + 4 * (encX x).length + g) :
+    F.IsPPT (obsROPartyPort n decX decVal) (obsROLogPort decX decVal) := by
   let party := obsROPartyPort n decX decVal
   let decT := decS.pair (decX.pair decVal).list
-  have hq : ComputableInPolyTime (fun p : List Bool × List Bool => party.queryDecoder.decode p.1)
-      (encProd encBits encBits) party.query :=
-    party.queryDecoder.computableInPolyTime.comp (.fst _ _)
-  have ht : ComputableInPolyTime (fun p : List Bool × List Bool => decT.decode p.2)
-      (encProd encBits encBits) (encProd encS (encList (encProd encX encVal))) :=
-    decT.computableInPolyTime.comp (.snd _ _)
-  have hsamp : IsPPTOn (encProd encBits encBits) (encProd encVal encS)
-      (fun p : List Bool × List Bool => ProgrammableRO.read (X := X) (V := fun _ => Val) ()
-        (party.queryDecoder.decode p.1).2 (decT.decode p.2).1) := by
-    refine IsPPTOn.finite_cases (hq.prod ((ComputableInPolyTime.fst _ _).comp ht))
-      (branch := fun t _ => ProgrammableRO.read (X := X) (V := fun _ => Val) () t.1.2 t.2)
-      fun ⟨⟨_, x⟩, s⟩ => isPPTOn_fixedDyadic _ _ _ ?_
-    cases h : s.cells () x with
-    | some v =>
-      rw [ProgrammableRO.read_hit () x s v h]
-      exact .pure _
-    | none =>
-      obtain ⟨k, hk⟩ := hdyad
-      rw [ProgrammableRO.read_miss () x s h, OracleComp.queriesSatisfy_map_iff]
-      exact (OracleComp.queriesSatisfy_map_iff _ _).mpr
-        (OracleComp.QueriesSatisfy.query ⟨k, (Nat.sub_add_cancel Fintype.card_pos).trans hk⟩)
-  refine (hsamp.map_with (f := fun p r => (party.reply (some r.1), encProd encS
-    (encList (encProd encX encVal)) (r.2, if logged (party.queryDecoder.decode p.1).1 then
-      ((party.queryDecoder.decode p.1).2, r.1) :: (decT.decode p.2).2 else (decT.decode p.2).2)))
-    ?_).congr fun p => ?_
-  · have hlogged : ComputableInPolyTime logged (encFinEnum (Fin n)) encBool := .of_finite logged
-    have hreply : ComputableInPolyTime (fun v : Val => party.reply (some v)) encVal encBits := by
-      change ComputableInPolyTime (fun v => encSilentOption encVal (some v)) encVal encBits
-      realize_ppt
-    realize_ppt
-  · dsimp only [IdealFunctionality.wordStep, obsROTranscriptFunc, StateT.run]
-    rw [Functor.map_map]
-    rfl
-
-private theorem length_encTranscriptState_le {S P : Type} {encS : S ↪ List Bool}
-    {encP : P ↪ List Bool} {s s' : S × List P} {p : P} {b : Bool} {c B : ℕ}
-    (hlog : s'.2 = if b then p :: s.2 else s.2) (hs : (encS s'.1).length ≤ c)
-    (hp : (encList encP [p]).length ≤ B) :
-    (encProd encS (encList encP) s').length ≤ (encProd encS (encList encP) s).length +
-      (2 * c + B) := by
-  rcases s' with ⟨t, l⟩
-  subst hlog
-  cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> enc_len at hs hp ⊢
+  have hq : ComputableInPolyTime (fun w => (party.queryDecoder.decode w).2) encBits encX :=
+    party.queryDecoder.computableInPolyTime.snd'
+  have hlog : ComputableInPolyTime (fun w => logged (party.queryDecoder.decode w).1)
+      encBits encBool :=
+    (ComputableInPolyTime.of_finite logged).comp party.queryDecoder.computableInPolyTime.fst'
+  have ht := decT.computableInPolyTime
+  let encT := encProd encS (encList (encProd encX encVal))
+  have he : ComputableInPolyTime (fun p : Unit × F.State => e p.2)
+      (encProd (obsROLogPort decX decVal).query (e.toEmbedding.trans encT)) encT :=
+    (ComputableInPolyTime.snd _ (e.toEmbedding.trans encT)).of_enc_eq fun _ => rfl
+  let codec : WordCodec F.State := .ofDecoder (decT.mapEquiv e)
+  have hdec (w) : e (codec.decode w) = decT.decode w := e.apply_symm_apply _
+  have henc (t) : codec.enc (e.symm t) = encT t := congrArg encT (e.apply_symm_apply t)
+  obtain ⟨V, hV⟩ := (Set.finite_range fun v : Val => (encVal v).length).bddAbove
+  exact ⟨{
+    stateCodec := codec
+    init := (ComputableInPolyTime.const (encProd _ _ (s₀, []))).isPPTOn.congr fun p => by
+      rw [hinit, map_pure, henc]
+    onInput := by
+      have hsamp : IsPPTOn (encProd encBits encBits) (encProd encVal encS)
+          (fun p : List Bool × List Bool => read (party.queryDecoder.decode p.1).2
+            (decT.decode p.2).1) :=
+        hread.preprocess ((hq.comp (.fst _ _)).prod (ht.comp (.snd _ _)).fst')
+      refine (hsamp.map_with (f := fun p r => (party.reply (some r.1), encT (r.2,
+        if logged (party.queryDecoder.decode p.1).1 then
+          ((party.queryDecoder.decode p.1).2, r.1) :: (decT.decode p.2).2
+        else (decT.decode p.2).2))) ?_).congr fun p => ?_
+      · have hreply : ComputableInPolyTime (fun v => party.reply (some v)) encVal encBits := by
+          change ComputableInPolyTime (fun v => encSilentOption encVal (some v)) encVal encBits
+          realize_ppt
+        realize_ppt
+      · simp only [IdealFunctionality.wordStep, hinput, Functor.map_map, henc, hdec, party]
+    onBackdoor := IdealFunctionality.wordStep_isPPTOn (decT.mapEquiv e)
+      (fun p => ((e p.2).2, p.2)) _ (fun _ => hback) (he.snd'.prod (.snd _ _))
+    normalize := (decT.mapEquiv e).computableInPolyTime.encoding_comp
+    growth := fun w => 12 * (encX (party.queryDecoder.decode w).2).length + 2 * g + 2 * V + 3
+    growth_poly := by growth_poly [hq.polyBounded_length]
+    preserve_onInput := fun req s res hres => by
+      rw [hinput, ProbComp.eval_map, PMF.mem_support_map_iff] at hres
+      obtain ⟨r, hr, rfl⟩ := hres
+      have hs := hgrow _ _ r hr
+      have hv : (encVal r.1).length ≤ V := hV ⟨r.1, rfl⟩
+      rw [henc, show codec.enc s = encT (e s) from rfl]
+      dsimp only [party, encT]
+      split_ifs <;> enc_len
+    preserve_onBackdoor := fun _ s res hres => by
+      rw [hback] at hres
+      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hres
+      exact Nat.le_add_right _ _ }⟩
 
 private theorem transcriptFunc_isPPT [Finite X] (decX : Decoder encX) (decVal : Decoder encVal)
     (hdyad : ∃ k, Fintype.card Val = 2 ^ k) (logged : Fin n → Bool) :
@@ -343,29 +406,33 @@ private theorem transcriptFunc_isPPT [Finite X] (decX : Decoder encX) (decVal : 
       (obsROLogPort decX decVal) := by
   let _ := finite_roState X Val
   let _ : Nonempty (ProgrammableRO.State (X := X) Unit (fun _ => Val)) := ⟨ProgrammableRO.empty⟩
-  let decS := Decoder.finite (ProgrammableRO.State (X := X) Unit (fun _ => Val))
-  let decT := decS.pair (decX.pair decVal).list
-  obtain ⟨B, hB⟩ := (Set.finite_range fun p : X × Val =>
-    (encList (encProd encX encVal) [p]).length).bddAbove
-  exact ⟨{
-    stateCodec := WordCodec.ofDecoder (decT.mapEquiv (transcriptStateProd X Val))
-    init := (ComputableInPolyTime.const (encProd _ _ (ProgrammableRO.empty, []))).isPPTOn.congr
-      fun _ => rfl
-    onInput := isPPTOn_transcriptFunc_onInput decX decVal hdyad logged decS
-    onBackdoor := IdealFunctionality.wordStep_isPPTOn decT (fun p => (p.2.2, p.2)) _
-      (fun _ _ => rfl) (((ComputableInPolyTime.snd _ _).comp (.snd _ _)).prod (.snd _ _))
-    normalize := decT.computableInPolyTime.encoding_comp
-    growth := fun _ => 2 * Nat.card (ProgrammableRO.State (X := X) Unit (fun _ => Val)) + B
-    growth_poly := .const _
-    preserve_onInput := fun req s res hres => by
-      obtain ⟨v, -, hlog⟩ := mem_support_obsROTranscriptFunc_onInput hres
-      have hs := length_encFinite_lt res.2.table
-      have hv := hB ⟨(((obsROPartyPort n decX decVal).queryDecoder.decode req).2, v), rfl⟩
-      exact length_encTranscriptState_le (s := transcriptStateProd X Val s)
-        (s' := transcriptStateProd X Val res.2) hlog hs.le hv
-    preserve_onBackdoor := fun _ s res hres => by
-      obtain rfl := (PMF.mem_support_pure_iff _ _).mp hres
-      exact Nat.le_add_right _ _ }⟩
+  refine isPPT_of_table decX decVal logged
+    (Decoder.finite (ProgrammableRO.State (X := X) Unit (fun _ => Val)))
+    (transcriptStateProd X Val) (s₀ := ProgrammableRO.empty) (fun _ _ => rfl)
+    (read := ProgrammableRO.read (X := X) (V := fun _ => Val) ()) (fun _ _ _ => rfl)
+    (fun _ => rfl) ?_ fun _ s r _ => (length_encFinite_lt r.2).le.trans (Nat.le_add_left _ _)
+  refine IsPPTOn.finite_cases (Tag := X × ProgrammableRO.State (X := X) Unit (fun _ => Val)) .id'
+    (branch := fun t _ => ProgrammableRO.read () t.1 t.2)
+    fun ⟨x, s⟩ => isPPTOn_fixedDyadic _ _ _ ?_
+  cases h : s.cells () x with
+  | some v =>
+    rw [ProgrammableRO.read_hit () x s v h]
+    exact .pure _
+  | none =>
+    rw [ProgrammableRO.read_miss () x s h, OracleComp.queriesSatisfy_map_iff]
+    exact queriesSatisfy_isDyadicDraw_uniform hdyad
+
+private theorem listTranscriptFunc_isPPT (decX : Decoder encX) (decVal : Decoder encVal)
+    (hdyad : ∃ k, Fintype.card Val = 2 ^ k) (logged : Fin n → Bool) :
+    (listTranscriptFunc logged).IsPPT (obsROPartyPort n decX decVal)
+      (obsROLogPort decX decVal) := by
+  obtain ⟨V, hV⟩ := (Set.finite_range fun v : Val => (encVal v).length).bddAbove
+  refine isPPT_of_table decX decVal logged (decX.pair decVal).list (.refl _) (fun _ _ => rfl)
+    (fun _ _ _ => rfl) (fun _ => rfl) (g := 2 * V + 3) ?_ fun x tbl r hr => ?_
+  · exact .memoize (isPPTOn_fixedDyadic _ _ _ (queriesSatisfy_isDyadicDraw_uniform hdyad))
+      (.fst _ _) (.snd _ _)
+  · rw [ProbComp.eval_memoize] at hr
+    exact memoize_cache_growth_le encX encVal _ x tbl V (fun v _ => hV ⟨v, rfl⟩) r hr
 
 private theorem finite_of_injective_state_listBool {X Val : Type} [Nonempty Val]
     (enc : ProgrammableRO.State (X := X) Unit (fun _ => Val) → List Bool)
@@ -442,7 +509,8 @@ theorem obsROTranscriptProto_isPPT_iff (decX : Decoder encX) (decVal : Decoder e
   let e : ∀ κ C, (obsROTranscriptProto n X Val shouldLog κ C).State ≃ (F.toProtocol κ C).State :=
     fun _ _ => transcriptStateEquiv X Val
   refine ⟨fun h => finite_and_dyadic_of_isPPT decX decVal (Machine.IsPPTFamily.of_stateEquiv
-    (M := F.toProtocol) (fun κ C => (e κ C).symm) (fun _ _ => rfl) (fun κ C q s => ?_) h),
+    (M := F.toProtocol) (fun κ C => (e κ C).symm)
+    (fun _ _ => (ProbComp.eval_map _ _).symm) (fun κ C q s => ?_) h),
     fun ⟨_, hdyad⟩ => Machine.IsPPTFamily.of_stateEquiv e (transcriptProto_init shouldLog)
       (transcriptProto_handle shouldLog) (transcriptFunc_isPPT decX decVal hdyad _).toProtocol⟩
   have hs := transcriptProto_handle shouldLog κ C q ((e κ C).symm s)
@@ -466,6 +534,19 @@ whether issued on the party port or on the routed network port, and `0` for ever
     ℕ ⊕ ((Fin n × X) ⊕ RoutedNetQ n X Unit) → ℕ
   | .inr (.inl q) | .inr (.inr (.inl q)) => if logged q.1 then (party.query q).length + 1 else 0
   | _ => 0
+
+private theorem protocolCap_of_eval_exec_eq {In Out NetQ NetR AdvQ AdvR : Type}
+    {party : WordPort (Fin n × In) (Option Out)} {net : WordPort NetQ NetR}
+    {π π' : Protocol n In Out NetQ NetR} {A : ExecAdversary n In Out NetQ NetR AdvQ AdvR}
+    {C : Finset (Fin n)} {Z : Environment n In Out AdvQ AdvR}
+    (heval : ∀ (Z : Environment n In Out _ _) κ, (exec π (dummyAdversary n _ _) C Z κ []).eval =
+      (exec π' (dummyAdversary n _ _) C Z κ []).eval)
+    (h : Computational.ProtocolCap party net π' A C Z) :
+    Computational.ProtocolCap party net π A C Z := by
+  obtain ⟨cap, hcap, hreach⟩ := h
+  simp only [exec_dummyAdversary] at heval
+  exact ⟨cap, hcap, fun e _ o sO _ hs0 =>
+    .of_eval_run_eq (fun p => heval (fun _ _ => p) e.secParam) hs0 (hreach e _ o sO)⟩
 
 private abbrev encTranscript (encX : X ↪ List Bool) (encVal : Val ↪ List Bool) :
     List (X × Val) ↪ List Bool := encList (encProd encX encVal)
@@ -530,22 +611,24 @@ private theorem transcriptFunc_router_step (decX : Decoder encX) (decVal : Decod
     obtain rfl := (PMF.mem_support_pure_iff _ _).mp hy'
     exact ⟨Nat.succ_le_succ (Nat.le_add_right _ (V + 1)), Nat.le_add_right _ _⟩
 
-/-- `Computational.ProtocolCap` for the transcript functionality from a polynomial-time computable
-bound on the logged-query cost of the absorbed environment alone: no strict-PPT, request-cost, or
-steadiness hypothesis on `A` or `Z`, no finiteness hypothesis on `X`, and no dyadic hypothesis on
-`Val` (apart from the ambient `[Fintype Val]` of the RO, which bounds encoded output lengths). -/
+/-- `Computational.ProtocolCap` for the transcript functionality from a polynomial bound, which need
+not be computable, on the logged-query cost of the absorbed environment alone: no strict-PPT,
+request-cost, or steadiness hypothesis on `A` or `Z`, no finiteness hypothesis on `X`, and no dyadic
+hypothesis on `Val` (apart from the ambient `[Fintype Val]` of the RO, which bounds encoded output
+lengths). -/
 theorem protocolCap_obsROTranscriptFunc_of_logCost (decX : Decoder encX) (decVal : Decoder encVal)
     (logged : Fin n → Bool) {AdvQ AdvR : Type}
     (A : ExecAdversary n X Val Unit (List (X × Val)) AdvQ AdvR) (C : Finset (Fin n))
     (Z : Environment n X Val AdvQ AdvR) {B : ℕ × List Bool → ℕ}
-    (hB : ComputableInPolyTime B (encProd encUnary encBits) encUnary)
+    (hB : PolyBounded (fun p => (encProd encUnary encBits p).length) B)
     (hcost : ∀ κ z, OracleComp.IsCostBounded (obsROLogCost (obsROPartyPort n decX decVal) logged)
       (absorbAdversary C A Z κ z) (B (κ, z))) :
     Computational.ProtocolCap (obsROPartyPort n decX decVal) (obsROLogPort decX decVal)
       (obsROTranscriptFunc n X Val logged).toProtocol A C Z := by
   obtain ⟨V, hV⟩ := (Set.finite_range fun v : Val => (encVal v).length).bddAbove
-  refine ⟨fun e => (2 * V + 12) * B (e.secParam, e.aux) + V + 2, by realize_ppt,
-    fun e State o sO s0 hs0 => ?_⟩
+  obtain ⟨c, d, hcd⟩ := hB.exists_le
+  let T (e : EnvParam) := c * ((encProd encUnary encBits (e.secParam, e.aux)).length + 1) ^ d
+  refine ⟨fun e => (2 * V + 12) * T e + V + 2, by realize_ppt [T], fun e State o sO s0 hs0 => ?_⟩
   obtain rfl : s0 = (⟨ProgrammableRO.empty, []⟩ : ObsROTranscriptState X Val) :=
     (PMF.mem_support_pure_iff _ _).mp hs0
   suffices hrec : ∀ {α : Type} {prog : ProbOracleComp (execSpec n X Val (RoutedNetQ n X Unit)
@@ -553,13 +636,13 @@ theorem protocolCap_obsROTranscriptFunc_of_logCost (decX : Decoder encX) (decVal
       OracleComp.IsCostBounded (obsROLogCost (obsROPartyPort n decX decVal) logged) prog k →
       ∀ (s : ObsROTranscriptState X Val) (sO : State),
         (encTranscript encX encVal s.transcript).length + (2 * V + 12) * k ≤
-          (2 * V + 12) * B (e.secParam, e.aux) →
+          (2 * V + 12) * T e →
         RepliesFitOn
           (corruptRouter C ((obsROTranscriptFunc n X Val logged).toProtocol e.secParam C))
           WordInterface.empty (WordInterface.exec (obsROPartyPort n decX decVal)
             (WordPort.sum (obsROPartyPort n decX decVal) (obsROLogPort decX decVal)))
-          e.replyBound ((2 * V + 12) * B (e.secParam, e.aux) + V + 2) o prog s sO from
-    hrec (hcost e.secParam e.aux) _ sO (by simp)
+          e.replyBound ((2 * V + 12) * T e + V + 2) o prog s sO from
+    hrec ((hcost e.secParam e.aux).mono (hcd _)) _ sO (by simp [T])
   intro α prog k h
   induction h with
   | pure a _ => exact fun s sO _ => .pure a _ _
@@ -587,14 +670,10 @@ theorem protocolCap_obsROTranscriptProto_iff (decX : Decoder encX) (decVal : Dec
         (obsROTranscriptProto n X Val shouldLog) A C Z ↔
       Computational.ProtocolCap (obsROPartyPort n decX decVal) (obsROLogPort decX decVal)
         (obsROTranscriptFunc n X Val fun i =>
-          shouldLog (.component ⟨(), some i⟩) ()).toProtocol A C Z := by
-  have heval : ∀ (κ : ℕ) (p : ProbOracleComp (execSpec n X Val _ _) Bool), _ := fun κ p =>
-    eval_exec_obsROTranscriptProto shouldLog (dummyAdversary n _ _) C (fun _ _ => p) κ []
-  simp only [exec_dummyAdversary] at heval
-  constructor <;> rintro ⟨cap, hcap, hreach⟩ <;> refine ⟨cap, hcap, fun e _ o sO s0 hs0 => ?_⟩
-  · exact .of_eval_run_eq (fun p => (heval e.secParam p).symm) hs0
-      fun s hs => hreach e _ o sO s hs
-  · exact .of_eval_run_eq (heval e.secParam) hs0 fun s hs => hreach e _ o sO s hs
+          shouldLog (.component ⟨(), some i⟩) ()).toProtocol A C Z :=
+  ⟨protocolCap_of_eval_exec_eq fun Z κ =>
+      (eval_exec_obsROTranscriptProto shouldLog _ C Z κ []).symm,
+    protocolCap_of_eval_exec_eq fun Z κ => eval_exec_obsROTranscriptProto shouldLog _ C Z κ []⟩
 
 /-- When no party is logged (in particular under `crossSessionLog`), `ProtocolCap` holds for every
 adversary, corruption set, and environment. -/
@@ -626,7 +705,7 @@ theorem execCap_obsROTranscriptProto_of_cost (decX : Decoder encX) (decVal : Dec
   refine ⟨(hA.liftAdversary (party := obsROPartyPort n decX decVal)).replyCapOn_of_cost C Z hZ, ?_⟩
   obtain ⟨B, hB, hcost⟩ := hasPolyRequestCost_absorbAdversary _ _ control hAcost C Z hZ
   refine (protocolCap_obsROTranscriptProto_iff decX decVal shouldLog A C Z).mpr <|
-    protocolCap_obsROTranscriptFunc_of_logCost decX decVal _ A C Z hB fun κ z =>
+    protocolCap_obsROTranscriptFunc_of_logCost decX decVal _ A C Z hB.polyBounded fun κ z =>
       (hcost κ z).of_le fun q => ?_
   rcases q with _ | q | q | _
   · exact Nat.zero_le _
@@ -716,23 +795,10 @@ theorem obsROTranscriptProto_boundedEmulation [Finite X] (hdyad : ∃ k, Fintype
   ideal := ((obsROTranscriptFunc_isPPT_iff decX decVal _).mpr ⟨‹_›, hdyad⟩).toProtocol
   emulates := obsROTranscriptProto_execCut_emulatesOn decX decVal shouldLog control
 
-/-- Closed untruncated strict-PPT output law of the real execution on every test admitted by the
-`Profile.execCut` source profile. -/
-theorem isPPT_exec_obsROTranscriptProto [Finite X] (hdyad : ∃ k, Fintype.card Val = 2 ^ k)
-    {shouldLog : Caller (Position Unit n) → Unit → Bool} {AdvQ AdvR : Type}
-    {control : WordPort AdvQ AdvR} {A : ExecAdversary n X Val Unit (List (X × Val)) AdvQ AdvR}
-    (hA : (obsROExecCutSource decX decVal shouldLog control).Eligible control A)
-    {C : Finset (Fin n)} {Z : Environment n X Val AdvQ AdvR}
-    (hZ : (obsROExecCutSource decX decVal shouldLog control).Tests (obsROPartyPort n decX decVal)
-      control A C Z) :
-    IsPPT encBool fun κ z => exec (obsROTranscriptProto n X Val shouldLog) A C Z κ z :=
-  isPPT_exec_of_reachable (WordPort.computable_partyIndex _)
-    ((obsROTranscriptProto_isPPT_iff decX decVal shouldLog).mpr ⟨‹_›, hdyad⟩) hA.1 hZ.1 C hZ.2.1
-    hZ.2.2
-
 /-- Closed untruncated strict-PPT output law of the ideal execution on every test admitted by the
-`Profile.execCut` target profile. -/
-theorem isPPT_exec_obsROTranscriptFunc [Finite X] (hdyad : ∃ k, Fintype.card Val = 2 ^ k)
+`Profile.execCut` target profile, for every encoded domain: unlike `obsROTranscriptFunc_isPPT_iff`,
+it does not need `[Finite X]`. -/
+theorem isPPT_exec_obsROTranscriptFunc (hdyad : ∃ k, Fintype.card Val = 2 ^ k)
     {logged : Fin n → Bool} {AdvQ AdvR : Type}
     {control : WordPort AdvQ AdvR} {S : ExecAdversary n X Val Unit (List (X × Val)) AdvQ AdvR}
     (hS : (obsROExecCutTarget decX decVal logged control).Eligible control S)
@@ -740,9 +806,24 @@ theorem isPPT_exec_obsROTranscriptFunc [Finite X] (hdyad : ∃ k, Fintype.card V
     (hZ : (obsROExecCutTarget decX decVal logged control).Tests (obsROPartyPort n decX decVal)
       control S C Z) :
     IsPPT encBool fun κ z => exec (obsROTranscriptFunc n X Val logged).toProtocol S C Z κ z :=
-  isPPT_exec_of_reachable (WordPort.computable_partyIndex _)
-    ((obsROTranscriptFunc_isPPT_iff decX decVal logged).mpr ⟨‹_›, hdyad⟩).toProtocol hS.1 hZ.1 C
-    hZ.2.1 hZ.2.2
+  (isPPT_exec_of_reachable (WordPort.computable_partyIndex _)
+    (listTranscriptFunc_isPPT decX decVal hdyad logged).toProtocol hS.1 hZ.1 C hZ.2.1
+    (protocolCap_of_eval_exec_eq (fun Z κ => eval_exec_listTranscriptFunc logged _ C Z κ [])
+      hZ.2.2)).congr (eval_exec_listTranscriptFunc logged S C Z)
+
+/-- Closed untruncated strict-PPT output law of the real execution on every test admitted by the
+`Profile.execCut` source profile, for every encoded domain. -/
+theorem isPPT_exec_obsROTranscriptProto (hdyad : ∃ k, Fintype.card Val = 2 ^ k)
+    {shouldLog : Caller (Position Unit n) → Unit → Bool} {AdvQ AdvR : Type}
+    {control : WordPort AdvQ AdvR} {A : ExecAdversary n X Val Unit (List (X × Val)) AdvQ AdvR}
+    (hA : (obsROExecCutSource decX decVal shouldLog control).Eligible control A)
+    {C : Finset (Fin n)} {Z : Environment n X Val AdvQ AdvR}
+    (hZ : (obsROExecCutSource decX decVal shouldLog control).Tests (obsROPartyPort n decX decVal)
+      control A C Z) :
+    IsPPT encBool fun κ z => exec (obsROTranscriptProto n X Val shouldLog) A C Z κ z :=
+  (isPPT_exec_obsROTranscriptFunc decX decVal hdyad hA ⟨hZ.1, hZ.2.1,
+    (protocolCap_obsROTranscriptProto_iff decX decVal shouldLog A C Z).mp hZ.2.2⟩).congr
+      fun κ z => (eval_exec_obsROTranscriptProto shouldLog A C Z κ z).symm
 
 end Emulation
 
