@@ -224,7 +224,7 @@ theorem ae_not_tendsto_of_check (h : cert.check c K R m = true) (u : Fin c.input
   simp only [check, Bool.and_eq_true, List.all_eq_true, List.mem_finRange, true_implies,
     decide_eq_true_eq] at h
   obtain ⟨⟨⟨hc, hR⟩, hinst⟩, hrate⟩ := h
-  obtain ⟨f, e, X, Φ, I, hΦ, -, hX, hV, -, htraj, -, S, -, hS⟩ :=
+  obtain ⟨f, e, X, Φ, I, hΦ, -, hX, hV, -, htraj, -, S, -, hS, -⟩ :=
     ClampLoopCert.exists_coordinates hc (fun k => (R k).lipschitzWith_current.continuous) u
   filter_upwards [Netlist.ae_notMem_of_volume_eq_zero hX
     (ClampLoopCert.volume_mode_eq_zero hR hinst hrate f e)]

@@ -169,6 +169,7 @@ give. -/
 private theorem exists_loop (h : cert.check c K = true) (u : Fin c.inputs → ℝ) :
     ∃ (D : (c.withClamps K).mna.IndexOneDecoupling (Fin cert.dec.k) (Fin cert.dec.r))
       (f : Fin cert.dec.k → ℝ) (e : Fin K.length → ℝ),
+      D.Q₁' = realOfSparse cert.dec.k (c.withClamps K).size cert.dec.Uᵢ ∧
       ∀ (x : Fin cert.dec.k → ℝ) (w : Fin K.length → ℝ),
         D.A *ᵥ x + D.B *ᵥ ports u w + D.c =
           (cert.model c K).toSystem.A *ᵥ x + (cert.model c K).toSystem.B *ᵥ w + f ∧
@@ -194,7 +195,9 @@ private theorem exists_loop (h : cert.check c K = true) (u : Fin c.inputs → �
     ((congrArg (· *ᵥ _) (congrArg LTISystem.D hS)).trans (realOfSparse_mulVec_append _ _)).trans
       ((congrArg (· *ᵥ w) hD₀).trans (zero_mulVec w))
   refine ⟨D, D.B *ᵥ ports u 0 + D.c, H *ᵥ (D.Q₂ *ᵥ (D.P₂ *ᵥ ((c.withClamps K).mna.G *ᵥ
-    ports u 0 + (c.withClamps K).mna.b))), fun x w => ⟨?_, fun k => ?_⟩⟩
+    ports u 0 + (c.withClamps K).mna.b))),
+    SparseDecouplingCert.Q₁'_toDecoupling Netlist.mna_E_eq Netlist.mna_F_eq hd,
+    fun x w => ⟨?_, fun k => ?_⟩⟩
   · rw [ports_eq_add, mulVec_add, hA, hB]
     abel
   · rw [← neg_neg (Netlist.clampVoltage _ k), ← clampRows_mulVec (c := c) (D.reconstruct x _),
@@ -206,8 +209,8 @@ section
 variable {g : Fin K.length → ℝ → ℝ} {u : Fin c.inputs → ℝ}
 
 /-- **The circuit and the system seen by the clamps have the same solutions.** The state `X (φ, i)`
-is a surjective linear function of the unknowns and a continuous function `S` of the charges and
-fluxes, and all unknowns are a continuous function `(Φ, I)` of it. -/
+is a surjective linear function of the unknowns, given by rows of the certificate, and a continuous
+function `S` of the charges and fluxes. All unknowns are a continuous function `(Φ, I)` of it. -/
 theorem exists_coordinates (h : cert.check c K = true) (hg : ∀ k, Continuous (g k))
     (u : Fin c.inputs → ℝ) :
     ∃ (f : Fin cert.dec.k → ℝ) (e : Fin K.length → ℝ)
@@ -227,8 +230,10 @@ theorem exists_coordinates (h : cert.check c K = true) (hg : ∀ k, Continuous (
       (∀ φ₀ i₀, (c.withClamps K).stored (Φ (X (φ₀, i₀))) (I (X (φ₀, i₀))) =
         (c.withClamps K).stored φ₀ i₀) ∧
       ∃ S : (Fin (c.withClamps K).branches.length → ℝ) → Fin cert.dec.k → ℝ, Continuous S ∧
-        ∀ φ i, X (φ, i) = S ((c.withClamps K).stored φ i) := by
-  obtain ⟨D, f, e, hD⟩ := exists_loop h u
+        (∀ φ i, X (φ, i) = S ((c.withClamps K).stored φ i)) ∧
+        ∀ φ i, X (φ, i) = realOfSparse cert.dec.k (c.withClamps K).size cert.dec.Uᵢ *ᵥ
+          (Fin.append φ i : Fin (c.withClamps K).size → ℝ) := by
+  obtain ⟨D, f, e, hQ, hD⟩ := exists_loop h u
   simp only [check, Bool.and_eq_true] at h
   obtain ⟨⟨⟨⟨-, hc⟩, -⟩, -⟩, -⟩ := h
   -- the clamp currents and all unknowns as functions of the state
@@ -254,7 +259,7 @@ theorem exists_coordinates (h : cert.check c K = true) (hg : ∀ k, Continuous (
     by fun_prop, by fun_prop, hX, fun x => (hD x (W x)).2, fun x hx => ?_, fun φ i hφ => ?_,
     fun φ₀ i₀ => (hXs φ₀ i₀).symm ▸ Netlist.stored_reconstruct D φ₀ i₀ _ rfl,
     fun y => D.P₁ *ᵥ (Fin.append 0 y : Fin (c.withClamps K).size → ℝ),
-    continuous_const.matrix_mulVec (by fun_prop), fun φ i => ?_⟩
+    continuous_const.matrix_mulVec (by fun_prop), fun φ i => ?_, fun φ i => hQ ▸ hXs φ i⟩
   · have := Netlist.isTrajectoryOn_of_isSolutionOn hc (uniqueDiffOn_Ici 0)
       (D.isSolutionOn_reconstruct (u := fun t => ports u (W (x t)))
         fun t ht => (hx t ht).congr_deriv (hD (x t) _).1.symm)

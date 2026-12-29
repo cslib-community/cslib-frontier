@@ -194,7 +194,7 @@ private theorem ratCast_vecMul {m n : ℕ} (w : Fin m → ℚ) (A : Matrix (Fin 
   funext fun j => (RingHom.map_vecMul (Rat.castHom ℝ) A w j).symm
 
 /-- The real forcing vector `G u₀ + b` is the cast of the rational one (`Netlist.dcForcing`). -/
-private theorem forcing_cast (u₀ : List ℚ) :
+theorem forcing_cast (u₀ : List ℚ) :
     c.mna.G *ᵥ realOfList c.inputs u₀ + c.mna.b = realOfList c.size (c.dcForcing u₀) := by
   funext r
   rw [Pi.add_apply, realOfList, ofList_dcForcing, Pi.add_apply, Rat.cast_add]
