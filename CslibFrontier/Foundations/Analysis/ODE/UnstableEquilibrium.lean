@@ -21,11 +21,12 @@ import Mathlib.MeasureTheory.Measure.Lebesgue.EqHaar
 /-!
 # Almost no solution comes to rest at an unstable equilibrium
 
-Let `v` be a Lipschitz field on `ℝᵐ` that is linear near the point `e`, `v x = A (x - e)`, and let
+Let `v` be a Lipschitz field on `ℝᵐ` that is affine on an open set `s`, `v x = A x + f`, and let
 some solution `exp (t A) y` of the linear equation be unbounded on `[0, ∞)`. Then the starts from
-which a solution of `ẋ = v x` converges to `e` form a set of Lebesgue measure zero
-(`volume_setOf_tendsto_eq_zero`); even the starts from which it stays near `e` from some time on do
-(`volume_setOf_eventually_mem_closedBall_eq_zero`). In particular the other starts are dense
+which a solution of `ẋ = v x` converges to a point of `s` form a set of Lebesgue measure zero
+(`volume_setOf_tendsto_eq_zero`). So do the starts from which it is bounded and stays in `s` from
+some time on (`volume_setOf_eventually_mem_eq_zero`). In particular, if `s` is a ball around the
+equilibrium `e`, the starts of solutions that do not converge to `e` are dense
 (`dense_not_tendsto_of_eq_mulVec`).
 
 This is stronger than instability, which only says that solutions from starts near `e` leave a fixed
@@ -35,16 +36,17 @@ neighbourhood: they could all return to `e` later.
 
 * Nothing is said about where the other solutions go. They may converge to another equilibrium,
   oscillate, or be unbounded.
-* The exceptional set need not be empty, and it may be dense: a null set is not nowhere dense in
-  general.
+* "Almost every" does not decide any one start, such as the zero state at which a system is
+  switched on. The exceptional set need not be empty, and it may be dense: a null set is not nowhere
+  dense in general.
 
 ## Proof
 
 The solutions exist for all times (`exists_isIntegralCurve_of_lipschitzWith`) and form a flow that
-is Lipschitz in the start at each time, also backwards. A solution that stays in the region where
-`v` is linear from time `n` on differs from `e` at time `n` by a vector `z` for which `exp (t A) z`
-is bounded. These vectors form a proper subspace, a null set. So the exceptional set lies in the
-union over `n : ℕ` of the images of a null set under Lipschitz maps, the flow backwards by `n`.
+is Lipschitz in the start at each time, also backwards. Two bounded solutions that stay in `s` from
+time `n` on differ at time `n` by a vector `z` for which `exp (t A) z` is bounded. These vectors
+form a proper subspace, a null set. So the exceptional set lies in the union over `n : ℕ` of the
+images of null sets under Lipschitz maps, the flow backwards by `n`.
 -/
 
 public section
@@ -165,65 +167,79 @@ private def boundedStarts : Submodule ℝ (ι → ℝ) where
     rw [mulVec_smul, norm_smul]
     exact mul_le_mul_of_nonneg_left (hC t ht) (norm_nonneg c)
 
-/-- A solution that stays where the field is linear starts in `e + boundedStarts A`. -/
-private theorem sub_mem_boundedStarts (hA : ∀ x ∈ closedBall e r, v x = A *ᵥ (x - e))
-    {x : ℝ → ι → ℝ} (hx : IsIntegralCurve x fun _ => v) (hxr : ∀ t ≥ 0, x t ∈ closedBall e r) :
-    x 0 - e ∈ boundedStarts A := by
-  refine ⟨r, fun t ht => ?_⟩
-  have h := Matrix.eq_exp_smul_mulVec_of_hasDerivWithinAt (A := A) (x := fun t => x t - e)
-    (fun s hs => ((hx s).sub_const e).hasDerivWithinAt.congr_deriv (hA _ (hxr s hs))) ht
+/-- Two bounded solutions that stay where the field is affine differ by a bounded solution of the
+linear equation. -/
+private theorem sub_mem_boundedStarts {s : Set (ι → ℝ)} {f : ι → ℝ}
+    (hA : ∀ x ∈ s, v x = A *ᵥ x + f) {x y : ℝ → ι → ℝ} (hx : IsIntegralCurve x fun _ => v)
+    (hy : IsIntegralCurve y fun _ => v) {C D : ℝ} (hxs : ∀ t ≥ 0, x t ∈ s ∧ ‖x t‖ ≤ C)
+    (hys : ∀ t ≥ 0, y t ∈ s ∧ ‖y t‖ ≤ D) : x 0 - y 0 ∈ boundedStarts A := by
+  refine ⟨C + D, fun t ht => ?_⟩
+  have h := Matrix.eq_exp_smul_mulVec_of_hasDerivWithinAt (A := A) (x := fun t => x t - y t)
+    (fun s hs => ((hx s).sub (hy s)).hasDerivWithinAt.congr_deriv (by
+      beta_reduce
+      rw [hA _ (hxs s hs).1, hA _ (hys s hs).1, add_sub_add_right_eq_sub, mulVec_sub])) ht
   rw [← h]
-  exact mem_closedBall_iff_norm.1 (hxr t ht)
+  exact norm_sub_le_of_le (hxs t ht).2 (hys t ht).2
 
-/-- **Almost no solution stays near an unstable equilibrium.** Let the Lipschitz field `v` be
-`x ↦ A (x - e)` on a ball around `e`, and let `exp (t A) y` be unbounded on `[0, ∞)` for some `y`.
-Then the starts from which a solution of `ẋ = v x` is in that ball from some time on form a null
-set. -/
-theorem volume_setOf_eventually_mem_closedBall_eq_zero (hv : LipschitzWith K v)
-    (hA : ∀ x ∈ closedBall e r, v x = A *ᵥ (x - e)) {y : ι → ℝ}
+/-- **Almost no solution stays in a region where the field is affine and unstable, unless it is
+unbounded.** Let the Lipschitz field `v` be `x ↦ A x + f` on a set `s`, and let `exp (t A) y` be
+unbounded on `[0, ∞)` for some `y`. Then the starts from which a solution of `ẋ = v x` is bounded
+and in `s` from some time on form a null set. -/
+theorem volume_setOf_eventually_mem_eq_zero (hv : LipschitzWith K v) {s : Set (ι → ℝ)} {f : ι → ℝ}
+    (hA : ∀ x ∈ s, v x = A *ᵥ x + f) {y : ι → ℝ}
     (hy : ∀ C, ∃ t : ℝ, 0 ≤ t ∧ C < ‖exp (t • A) *ᵥ y‖) :
     volume {a | ∃ x : ℝ → ι → ℝ, x 0 = a ∧ IsIntegralCurveOn x (fun _ => v) (Ici 0) ∧
-      ∀ᶠ t in atTop, x t ∈ closedBall e r} = 0 := by
+      (∀ᶠ t in atTop, x t ∈ s) ∧ IsBoundedUnder (· ≤ ·) atTop fun t => ‖x t‖} = 0 := by
   obtain ⟨X, hX₀, hX, hXL, hXg, hXu⟩ := exists_flow hv
   have hB : volume (boundedStarts A : Set (ι → ℝ)) = 0 := by
     refine Measure.addHaar_submodule _ _ fun htop => ?_
     obtain ⟨C, hC⟩ : y ∈ boundedStarts A := htop ▸ Submodule.mem_top
     obtain ⟨t, ht, hlt⟩ := hy C
     exact (hC t ht).not_gt hlt
-  refine measure_mono_null ?_ (measure_iUnion_null fun n : ℕ => volume_image_eq_zero
-    ((hXL (-n)).comp ((LipschitzWith.id (X := ι → ℝ)).add (LipschitzWith.const e))) hB)
-  rintro _ ⟨x, rfl, hx, hlim⟩
-  obtain ⟨T, hT⟩ := eventually_atTop.1 hlim
+  -- the solutions that are bounded and in `s` from time `n` on
+  let S (n : ℕ) : Set (ι → ℝ) := {a | ∃ C, ∀ t ≥ 0, X (X a n) t ∈ s ∧ ‖X (X a n) t‖ ≤ C}
+  have hS (n : ℕ) : volume (S n) = 0 := by
+    rcases (S n).eq_empty_or_nonempty with h | ⟨b, D, hb⟩
+    · rw [h, measure_empty]
+    refine measure_mono_null (fun a ⟨C, ha⟩ => ?_) (volume_image_eq_zero
+      ((hXL (-n)).comp ((LipschitzWith.id (X := ι → ℝ)).add (LipschitzWith.const (X b n)))) hB)
+    have := sub_mem_boundedStarts hA (hX _) (hX _) ha hb
+    rw [hX₀, hX₀] at this
+    exact ⟨_, this, by simp [hXg, hX₀]⟩
+  refine measure_mono_null ?_ (measure_iUnion_null hS)
+  rintro _ ⟨x, rfl, hx, hs, C, hC⟩
+  obtain ⟨T, hT⟩ := eventually_atTop.1 (hs.and (eventually_map.1 hC))
   have hT' : T ≤ ⌈T⌉₊ := Nat.le_ceil T
-  refine mem_iUnion.2 ⟨⌈T⌉₊, X (x 0) ⌈T⌉₊ - e, ?_, by simp [hXg, hX₀]⟩
-  have := sub_mem_boundedStarts hA (hX (X (x 0) ⌈T⌉₊)) fun t ht => by
-    rw [hXg, hXu x hx _ (by positivity)]
-    exact hT _ (by linarith)
-  rwa [hX₀] at this
+  refine mem_iUnion.2 ⟨⌈T⌉₊, C, fun t ht => ?_⟩
+  rw [hXg, hXu x hx _ (by positivity)]
+  exact hT _ (by linarith)
 
-/-- **Almost no solution converges to an unstable equilibrium**: under the assumptions of
-`volume_setOf_eventually_mem_closedBall_eq_zero`, the starts from which a solution of `ẋ = v x`
-converges to `e` form a null set. -/
-theorem volume_setOf_tendsto_eq_zero (hv : LipschitzWith K v) (hr : 0 < r)
-    (hA : ∀ x ∈ closedBall e r, v x = A *ᵥ (x - e)) {y : ι → ℝ}
+/-- **Almost no solution converges to a point where the field is affine and unstable**: under the
+assumptions of `volume_setOf_eventually_mem_eq_zero`, for an open set `s`, the starts from which a
+solution of `ẋ = v x` converges to some point of `s` form a null set. -/
+theorem volume_setOf_tendsto_eq_zero (hv : LipschitzWith K v) {s : Set (ι → ℝ)} (hs : IsOpen s)
+    {f : ι → ℝ} (hA : ∀ x ∈ s, v x = A *ᵥ x + f) {y : ι → ℝ}
     (hy : ∀ C, ∃ t : ℝ, 0 ≤ t ∧ C < ‖exp (t • A) *ᵥ y‖) :
     volume {a | ∃ x : ℝ → ι → ℝ, x 0 = a ∧ IsIntegralCurveOn x (fun _ => v) (Ici 0) ∧
-      Tendsto x atTop (𝓝 e)} = 0 :=
-  measure_mono_null (ofPred_subset_ofPred.2 fun _ ⟨x, hx₀, hx, hlim⟩ =>
-    ⟨x, hx₀, hx, hlim.eventually (closedBall_mem_nhds e hr)⟩)
-    (volume_setOf_eventually_mem_closedBall_eq_zero hv hA hy)
+      ∃ z ∈ s, Tendsto x atTop (𝓝 z)} = 0 :=
+  measure_mono_null (ofPred_subset_ofPred.2 fun _ ⟨x, hx₀, hx, _, hz, hlim⟩ =>
+    ⟨x, hx₀, hx, hlim.eventually (hs.mem_nhds hz), hlim.norm.isBoundedUnder_le⟩)
+    (volume_setOf_eventually_mem_eq_zero hv hA hy)
 
-/-- **The starts of solutions that do not converge to an unstable equilibrium are dense**: under the
-assumptions of `volume_setOf_tendsto_eq_zero`, arbitrarily near to every point there is the start of
-a solution of `ẋ = v x`, on all of `ℝ`, that does not converge to `e`. -/
+/-- **The starts of solutions that do not converge to an unstable equilibrium are dense.** Let the
+Lipschitz field `v` be `x ↦ A (x - e)` on a ball around `e`, and let `exp (t A) y` be unbounded on
+`[0, ∞)` for some `y`. Then arbitrarily near to every point there is the start of a solution of
+`ẋ = v x`, on all of `ℝ`, that does not converge to `e`. -/
 theorem dense_not_tendsto_of_eq_mulVec (hv : LipschitzWith K v) (hr : 0 < r)
     (hA : ∀ x ∈ closedBall e r, v x = A *ᵥ (x - e)) {y : ι → ℝ}
     (hy : ∀ C, ∃ t : ℝ, 0 ≤ t ∧ C < ‖exp (t • A) *ᵥ y‖) :
     Dense {a | ∃ x : ℝ → ι → ℝ, x 0 = a ∧ IsIntegralCurve x (fun _ => v) ∧
       ¬Tendsto x atTop (𝓝 e)} := by
-  refine Measure.dense_of_ae (μ := volume)
-    (measure_mono_null (fun a ha => ?_) (volume_setOf_tendsto_eq_zero hv hr hA hy))
+  refine Measure.dense_of_ae (μ := volume) (measure_mono_null (fun a ha => ?_)
+    (volume_setOf_tendsto_eq_zero hv isOpen_ball (f := -(A *ᵥ e))
+      (fun x hx => by rw [hA x (ball_subset_closedBall hx), mulVec_sub, sub_eq_add_neg]) hy))
   obtain ⟨x, hx₀, hx⟩ := exists_isIntegralCurve_of_lipschitzWith hv a
-  exact ⟨x, hx₀, hx.isIntegralCurveOn _, by_contra fun h => ha ⟨x, hx₀, hx, h⟩⟩
+  exact ⟨x, hx₀, hx.isIntegralCurveOn _, e, mem_ball_self hr,
+    by_contra fun h => ha ⟨x, hx₀, hx, h⟩⟩
 
 end Cslib.ForMathlib

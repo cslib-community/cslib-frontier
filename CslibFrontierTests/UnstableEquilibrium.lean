@@ -40,7 +40,7 @@ theorem lipschitzWith_saddle : LipschitzWith 1 saddle := by
   · simpa [saddle] using dist_le_pi_dist x y 1
 
 theorem saddle_eq (x : Fin 2 → ℝ) (hx : x ∈ closedBall (0 : Fin 2 → ℝ) 1) :
-    saddle x = diagonal ![1, -1] *ᵥ (x - 0) := by
+    saddle x = diagonal ![1, -1] *ᵥ x + 0 := by
   have h := abs_le.1 ((norm_le_pi_norm x 0).trans (mem_closedBall_zero_iff.1 hx))
   ext i
   fin_cases i <;> simp [saddle, mulVec_diagonal, h.1, h.2]
@@ -56,15 +56,17 @@ theorem growing (C : ℝ) :
     Real.norm_eq_abs, Real.abs_exp]
   linarith [le_abs_self C, Real.add_one_le_exp |C|]
 
-/-- Almost no start leads to the origin. -/
+/-- Almost no start leads to the origin, or to any other point of the unit ball. -/
 example : volume {a | ∃ x : ℝ → Fin 2 → ℝ, x 0 = a ∧
-    IsIntegralCurveOn x (fun _ => saddle) (Ici 0) ∧ Tendsto x atTop (𝓝 0)} = 0 :=
-  volume_setOf_tendsto_eq_zero lipschitzWith_saddle one_pos saddle_eq growing
+    IsIntegralCurveOn x (fun _ => saddle) (Ici 0) ∧ ∃ z ∈ ball 0 1, Tendsto x atTop (𝓝 z)} = 0 :=
+  volume_setOf_tendsto_eq_zero lipschitzWith_saddle isOpen_ball
+    (fun x hx => saddle_eq x (ball_subset_closedBall hx)) growing
 
 /-- The null set is not empty: every start on the line `x = 0` leads to the origin. -/
 example (y : ℝ) : ![0, y] ∈ {a | ∃ x : ℝ → Fin 2 → ℝ, x 0 = a ∧
-    IsIntegralCurveOn x (fun _ => saddle) (Ici 0) ∧ Tendsto x atTop (𝓝 0)} := by
-  refine ⟨fun t => ![0, y * Real.exp (-t)], by simp, fun t _ => ?_, ?_⟩
+    IsIntegralCurveOn x (fun _ => saddle) (Ici 0) ∧ ∃ z ∈ ball 0 1, Tendsto x atTop (𝓝 z)} := by
+  refine ⟨fun t => ![0, y * Real.exp (-t)], by simp, fun t _ => ?_, 0,
+    mem_ball_self one_pos, ?_⟩
   · refine (hasDerivAt_pi.2 fun i => ?_).hasDerivWithinAt
     fin_cases i
     · simpa [saddle] using hasDerivAt_const t (0 : ℝ)
