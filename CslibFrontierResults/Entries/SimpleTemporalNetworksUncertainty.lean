@@ -17,7 +17,9 @@ import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.EntryRemoval
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.ExtremeDurations
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.InstantaneousReaction
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.MinimalDispatchability
+import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.PossibilityLevel
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.QuickRemoval
+import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.StrategyExtension
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.UpperCaseChecker
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.UpperCaseClosure
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.UpperCaseReduction
@@ -778,3 +780,80 @@ register_result "cairo-hunsberger-rizzi-running-time" where
     those of the entry cairo-hunsberger-rizzi-upper-case-reduction. The input lists the \
     requirements, and may list several for a pair of time-points. The program follows \
     cairo-hunsberger-rizzi-checker, with a Fibonacci heap for the searches."
+
+register_result "stnu-possibility-of-failure" where
+  title := "A simple temporal network with uncertainty whose bounds are a cut of possibility \
+    profiles is dynamically controllable iff some dynamic strategy for all positive durations \
+    fails with at most that possibility"
+  topic := "graph algorithms"
+  original := true
+  sources := [
+    { paper := Klir2006,
+      theorem := "Equations (5.1), (5.3), (5.4) and (5.19), Sections 5.2.1 and 5.2.5 (definitions)",
+      locator := "Section 5.2, pp. 144, 146, 147, 149, 154 and 158" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.STNU.exists_possibility_failure_le_iff
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.STNU.IsDynamic.exists_extension
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Fable 5.2), 2026-12-28, at commit a798a7726efedeb033d35ea6e17e6a6e409ad341, recorded \
+    on #24088 \
+    (https://github.com/cslib-community/cslib-frontier/pull/24088#issuecomment-8165283276)."
+  scope := "Finitely many time-points, positive least durations, distinct contingent time-points \
+    for distinct links, and times in any linearly ordered commutative group, for delayed and for \
+    instantaneous reaction. The strategies are dynamic on all positive durations, not only on \
+    those within the bounds, and give every link its duration. A strategy fails where it does \
+    not meet every requirement. The possibility of a set of durations for all links is the \
+    supremum over it of the least possibility of a duration. The source has this supremum in \
+    Section 5.2.5, with values in [0, 1] and greatest value 1, and the joint profile of two \
+    variables that do not interact. It calls a profile a basic possibility function. Here the \
+    values are in any complete linear order, the profiles need not be normalized, and there is \
+    one for each link. The level is below the greatest value, and the durations with possibility \
+    above it are exactly those within the bounds. The source has no temporal networks. \
+    IsDynamic.exists_extension extends a dynamic strategy that gives every link its duration to \
+    all positive durations and is the main step of the proof. Nothing is said about probability, \
+    and no level is computed."
+
+register_result "stnu-least-possibility-of-failure" where
+  title := "Bisection with at most ⌊log₂ L⌋ + 1 controllability checks finds the least \
+    possibility of failure of a dynamic strategy for a simple temporal network with \
+    uncertainty, if the bounds of one of its L levels are controllable, and a lower bound \
+    otherwise"
+  topic := "graph algorithms"
+  original := true
+  sources := [
+    { paper := Klir2006,
+      theorem := "Equations (5.3) and (5.19), Sections 5.2.1, 5.2.3 and 5.2.5 (definitions)",
+      locator := "Section 5.2, pp. 146, 149, 153–154 and 158" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.STNU.IsLevelled.failureLevel_spec,
+    Cslib.Algorithms.TemporalNetworks.STNU.failureLevel_le_possibility,
+    Cslib.Algorithms.TemporalNetworks.STNU.exists_possibility_eq_failureLevel,
+    Cslib.Algorithms.TemporalNetworks.STNU.failureLevel_eq_eval_and_countQueries_le
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Fable 5.2), 2026-12-29, at commit 9bdf23f21ac55dcdc218a4493b48144716adf226, \
+    recorded on #24111 \
+    (https://github.com/cslib-community/cslib-frontier/pull/24111#issuecomment-8170928813)."
+  scope := "Finitely many numbered time-points and links, times in any linearly ordered \
+    commutative group, and delayed reaction. The terms are those of \
+    stnu-possibility-of-failure: a strategy is dynamic on all positive durations and gives \
+    every link its duration, it fails where it does not meet every requirement, and the \
+    possibility of a set of durations for all links is the supremum over it of the infimum of \
+    the possibilities of its durations. There is one profile for each link, which the source \
+    calls a basic possibility function, and it need not be normalized. The profiles take their \
+    values in a nondecreasing sequence α 0 ≤ α 1 ≤ … in any complete lattice, where α 0 is the \
+    least element. For each level below L, the bounds that are the cut of the profiles above it \
+    are given, not computed, and make a well-formed network. The bounds of the network itself \
+    play no role. The program returns an index that is at most L, and the levels below L that \
+    are dynamically controllable are those from this index on. Every strategy fails with at \
+    least the possibility at that index, and if the index is below L, some strategy fails with \
+    exactly this possibility. At index L, where no level is controllable, attainment is not \
+    claimed. The bound counts calls of the controllability program, not its running time. The \
+    source has no temporal networks and no such search."
