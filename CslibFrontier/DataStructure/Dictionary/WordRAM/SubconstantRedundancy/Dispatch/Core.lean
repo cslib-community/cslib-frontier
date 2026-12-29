@@ -13,6 +13,7 @@ public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.SeedT
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeModel
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Ports
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSort.WaitEntries
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRehash.Base
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.LoopGeom
 
 /-!
@@ -47,6 +48,10 @@ and present deletes always delete before inserting so the intermediate set has s
 * `coreMemOf`: backing memory of the decoded `PhysPort.core` slice of a flat packed footprint.
 * `obsSWMem`: `noncomputable` `(seeds, waitEntries)` extractor from a `base = 0` core memory.
 * `obsSW`: `noncomputable` memory-only `(seeds, waitEntries)` extractor from a flat `Data r`.
+* `CoreTreeRep`: quiescent `base = 0` core-memory invariant coupling `TreeMemRep` (`padCard = 1`),
+  `MatchesExternal`, `WellFormedPadded`, and `sentCount = n - (Dictionary.dom dict).card`.
+* `opPhysArgMatch`: register-entry contract on registers `0..2` for a `Dynamic.Op U`.
+* `updAmortBound`: `noncomputable` parameterized per-update amortized cost expression in `ℝ≥0∞`.
 
 ## Main results
 
@@ -73,10 +78,10 @@ and present deletes always delete before inserting so the intermediate set has s
 ## Implementation notes
 
 * `minBadLevel`, `rehashSqCost`, `idealStepSeedLaw`, `stepWaitPadded`, `stepSeedWaitLaw`,
-  `opSeedWaitLaw`, `leafRoundsOf`, `obsSWMem`, and `obsSW` are `noncomputable` because they depend
-  on classical decidability of seed goodness, `PMF` oracle evaluation, or noncomputable routing and
-  seed extraction. The one-line congruence lemma `obsSW_congr_mem` shows `obsSW` ignores registers
-  and is omitted from `## Main results`.
+  `opSeedWaitLaw`, `leafRoundsOf`, `obsSWMem`, `obsSW`, and `updAmortBound` are `noncomputable`
+  because they depend on classical decidability of seed goodness, `PMF` oracle evaluation, or
+  noncomputable routing and seed extraction. The one-line congruence lemma `obsSW_congr_mem` shows
+  `obsSW` ignores registers and is omitted from `## Main results`.
 * The two-port `Store.Prog coreSig` wrappers and sentinel-counter header frame live in
   `Dispatch.Wrappers`, the seven-port dispatcher lives in `Dispatch.Phys`, and the flat
   `SubroutineCode` lowering lives in `Dispatch.Ops`.
@@ -96,6 +101,8 @@ open Cslib.DataStructure
 open Cslib.DataStructure.Dictionary Cslib.DataStructure.Dictionary.SubconstantRedundancy
 open Cslib.DataStructure.Dictionary.SubconstantRedundancy.TreeSchedule.TreeState (hasBadSeedOn)
 open Layout LeafSort SubtreeSample
+open SubtreeRehash (maxLevelStepCost)
+open scoped ENNReal
 
 /-! ## Section 1: Always-Full Sentinel-Padding Key Sets and Swap Transitions -/
 
@@ -574,6 +581,60 @@ theorem obsSWMem_of_treeMemRep {w padCard : ℕ}
   Prod.ext (extractAllSeeds_eq_of_treeMemRep hrep) (extractWaitEntries_of_treeMemRep hrep)
 
 end Laws
+
+/-! ## Section 3: Shared Quiescent-State, Register-Entry, and Cost Contracts -/
+
+/-- Quiescent `base = 0` core-memory invariant for an external dictionary state `dict` under the
+always-full sentinel-padding protocol (`padCard = 1`,
+`sentCount = n - (Dictionary.dom dict).card`). -/
+@[expose] def CoreTreeRep {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (w : ℕ)
+    (scheme : DynamicMatching.Scheme (leafU (canonicalSchedule h)) (leafN (canonicalSchedule h)))
+    (dict : Dictionary.State U) (mem : ℕ → ℕ) : Prop :=
+  let P := canonicalSchedule h
+  ∃ (st : P.TreeState) (dp : P.PaddedDict) (sl : Fin P.paddedUniv → ℕ),
+    TreeMemRep h w 0 scheme st 1 mem ∧
+    P.MatchesExternal dp st.sentCount (castDict h dict) ∧
+    st.WellFormedPadded scheme dp sl ∧
+    st.sentCount = n - (Dictionary.dom dict).card
+
+/-- Register-entry contract on registers `0` (tag), `1` (key), and `2` (value) for
+`Dynamic.Op U`. -/
+@[expose] def opPhysArgMatch {U r : ℕ} (hr : 3 ≤ r) : Dynamic.Op U → (Fin r → ℕ) → Prop
+  | .query u, regs =>
+    regs ⟨0, Nat.lt_of_lt_of_le (by decide) hr⟩ = 0 ∧
+      regs ⟨1, Nat.lt_of_lt_of_le (by decide) hr⟩ = u.val
+  | .insert u v, regs =>
+    regs ⟨0, Nat.lt_of_lt_of_le (by decide) hr⟩ = 1 ∧
+    regs ⟨1, Nat.lt_of_lt_of_le (by decide) hr⟩ = u.val ∧
+    regs ⟨2, Nat.lt_of_lt_of_le (by decide) hr⟩ = v
+  | .delete u, regs =>
+    regs ⟨0, Nat.lt_of_lt_of_le (by decide) hr⟩ = 2 ∧
+    regs ⟨1, Nat.lt_of_lt_of_le (by decide) hr⟩ = u.val
+
+/-- `noncomputable` parameterized per-update amortized cost bound in `ℝ≥0∞` (base `cB`,
+leaf-matching rounds `cR`, and quadratic rehash `cH`), shared between the seven-port dispatcher and
+its flat lowering. -/
+@[expose] noncomputable def updAmortBound {U V n R p_min q_min p_max q_max : ℕ}
+    (cB cR cH : ℕ) (h : ValidRegime U V n R p_min q_min p_max q_max)
+    (scheme : DynamicMatching.Scheme (leafU (canonicalSchedule h)) (leafN (canonicalSchedule h)))
+    (s : Dictionary.State U) (o : Dynamic.Op U)
+    (sw : (canonicalSchedule h).SeedAssignment × WaitEntries) : ℝ≥0∞ :=
+  let P := canonicalSchedule h
+  let hcr := canonicalSchedule_concentrationReady h
+  let Mq := maxLevelStepCost q_min p_max + 1
+  let D := P.depth + 1
+  match opSwapKeys h s o with
+  | none => ((cB * Mq * D : ℕ) : ℝ≥0∞)
+  | some (z, x) =>
+    let S₀ := canonPaddedSet h s
+    let S₁ := S₀.erase z
+    let S₂ := Insert.insert x S₁
+    ((cB * Mq * D : ℕ) : ℝ≥0∞) +
+      ((cR * leafRoundsOf P scheme sw S₀ z : ℕ) : ℝ≥0∞) +
+      ((cH * Mq : ℕ) : ℝ≥0∞) *
+        ((rehashSqCost P sw.1 S₁ : ℝ≥0∞) +
+          ∑' g₁, idealStepSeedLaw P hcr S₁ sw.1 g₁ * (rehashSqCost P g₁ S₂ : ℝ≥0∞))
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Dispatch
 
