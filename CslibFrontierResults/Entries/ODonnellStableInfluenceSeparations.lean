@@ -22,13 +22,13 @@ register_result "odonnell-stable-influence-random-and-junta" where
       locator := "arXiv:2105.10386v1, §6.1 and §6.6, printed pp. 145, 163" }
   ]
   theorems := [
-    Cslib.BitString.expect_fourierCoeff_signVal_sq,
     Cslib.BitString.expect_stableInfluence_signVal,
     Cslib.BitString.exists_stableInfluence_ge_of_dependsOn
   ]
   scope := "Fact 6.8: for a uniformly random Boolean function f : (ι → Bool) → Bool, every \
-    Fourier coefficient satisfies 𝔼_f f̂(S)^2 = 2^(-n), and for every coordinate i and every \
-    δ ≠ 2 (in particular δ ∈ [0, 1]), 𝔼_f Inf_i^(1 - δ)[f] = (1 - δ/2)^n / (2 - δ). \
+    coordinate i and every δ ≠ 2 (in particular δ ∈ [0, 1]) satisfy \
+    𝔼_f Inf_i^(1 - δ)[f] = (1 - δ/2)^n / (2 - δ) (using expect_fourierCoeff_signVal_sq from \
+    SpectrumObstructions). \
     Exercise 6.3: every nonconstant Boolean function f : (ι → Bool) → Bool depending on a set J \
     of at most k coordinates (DependsOn f J, #J ≤ k) has some i ∈ J with \
     Inf_i^(1 - δ)[f] ≥ (1/2 - δ/2)^(k - 1) / k for every δ ∈ [0, 1]."

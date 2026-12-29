@@ -7,11 +7,10 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.BooleanAnalysis.InnerProduct
 public import CslibFrontier.Probability.SmallBias
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Foundations.BooleanAnalysis.FourierBitVal
-import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.BooleanAnalysis.InnerProduct
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 

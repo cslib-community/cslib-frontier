@@ -7,14 +7,14 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.BooleanAnalysis.InnerProduct
 public import CslibFrontier.Foundations.BooleanAnalysis.MajorityStability
 public import CslibFrontier.Foundations.BooleanAnalysis.Monotone
 public import CslibFrontier.Foundations.BooleanAnalysis.Regularity
 public import CslibFrontier.Foundations.BooleanAnalysis.StableInfluence
 public import Mathlib.Logic.Function.DependsOn
+import CslibFrontier.Foundations.BooleanAnalysis.InnerProduct
+import CslibFrontier.Foundations.BooleanAnalysis.SpectrumObstructions
 import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Convex.SpecificFunctions.Deriv
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv
 import Mathlib.Tactic.FieldSimp
@@ -60,8 +60,7 @@ and small stable influences [O'Donnell, Fact 6.8, Exercises 6.3 and 6.5(a–h)][
 
 ## Main results
 
-* `Cslib.BitString.expect_fourierCoeff_signVal_sq`,
-  `Cslib.BitString.expect_stableInfluence_signVal`: Fact 6.8.
+* `Cslib.BitString.expect_stableInfluence_signVal`: Fact 6.8.
 * `Cslib.BitString.exists_stableInfluence_ge_of_dependsOn`: Exercise 6.3.
 * `Cslib.BitString.isFourierRegular_sqrt_of_influence_le`: Exercise 6.5(a).
 * `Cslib.BitString.exists_isFourierRegular_two_pow_neg_not_influence_le`: Exercise 6.5(b).
@@ -102,65 +101,6 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 /-! ### Fact 6.8: Expected stable influence of a random Boolean function -/
 
-/-- For distinct inputs `x ≠ y`, the signs `signVal (f x)` and `signVal (f y)` of a uniformly
-random Boolean function `f` are uncorrelated. -/
-private theorem expect_signVal_mul_signVal_of_ne {x y : ι → Bool} (hxy : x ≠ y) :
-    𝔼 f : (ι → Bool) → Bool, signVal (f x) * signVal (f y) = 0 := by
-  have hinv : Function.Involutive (fun f : (ι → Bool) → Bool => update f x (!f x)) := fun f => by
-    funext z
-    by_cases hz : z = x
-    · subst hz; simp
-    · simp [hz]
-  let flip : ((ι → Bool) → Bool) ≃ ((ι → Bool) → Bool) :=
-    ⟨fun f => update f x (!f x), fun f => update f x (!f x), hinv, hinv⟩
-  have hneg : ∀ f, signVal (flip f x) * signVal (flip f y) = -(signVal (f x) * signVal (f y)) :=
-    fun f => by
-      have hff : flip f = update f x (!f x) := rfl
-      rw [hff, update_self, update_of_ne hxy.symm, signVal_not, neg_mul]
-  have hsum : ∑ f : (ι → Bool) → Bool, signVal (f x) * signVal (f y) =
-      -(∑ f : (ι → Bool) → Bool, signVal (f x) * signVal (f y)) := by
-    calc ∑ f : (ι → Bool) → Bool, signVal (f x) * signVal (f y)
-        = ∑ f : (ι → Bool) → Bool, signVal (flip f x) * signVal (flip f y) :=
-            (Fintype.sum_equiv flip _ _ fun _ => rfl).symm
-      _ = ∑ f : (ι → Bool) → Bool, -(signVal (f x) * signVal (f y)) :=
-            sum_congr rfl fun f _ => hneg f
-      _ = -(∑ f : (ι → Bool) → Bool, signVal (f x) * signVal (f y)) := by rw [sum_neg_distrib]
-  rw [Fintype.expect_eq_sum_div_card, show ∑ f : (ι → Bool) → Bool,
-    signVal (f x) * signVal (f y) = 0 by linarith, zero_div]
-
-/-- The expected squared Fourier coefficient of a uniformly random Boolean function on `n` bits is
-`2⁻ⁿ` for every subset `S`. -/
-theorem expect_fourierCoeff_signVal_sq (S : Finset ι) :
-    𝔼 f : (ι → Bool) → Bool, fourierCoeff (fun x => signVal (f x)) S ^ 2 =
-      1 / (2 : ℝ) ^ Fintype.card ι := by
-  have hsq (f : (ι → Bool) → Bool) :
-      fourierCoeff (fun x => signVal (f x)) S ^ 2 =
-        (∑ x : ι → Bool, ∑ y : ι → Bool,
-          (signVal (f x) * signVal (f y)) * (chi ℝ S x * chi ℝ S y)) /
-            ((2 : ℝ) ^ Fintype.card ι) ^ 2 := by
-    rw [fourierCoeff, Fintype.expect_eq_sum_div_card, div_pow, Fintype.card_fun, Fintype.card_bool,
-      Nat.cast_pow, Nat.cast_ofNat, sq, sum_mul_sum]
-    congr 1
-    refine sum_congr rfl fun x _ => sum_congr rfl fun y _ => ?_
-    ring
-  simp_rw [hsq]
-  rw [← expect_div]
-  simp_rw [expect_sum_comm, ← expect_mul]
-  have hinner (x : ι → Bool) :
-      ∑ y : ι → Bool, (𝔼 f : (ι → Bool) → Bool, signVal (f x) * signVal (f y)) *
-        (chi ℝ S x * chi ℝ S y) = 1 := by
-    rw [sum_eq_single x]
-    · simp [signVal_mul_self, chi_mul_chi]
-    · intro y _ hyx
-      rw [expect_signVal_mul_signVal_of_ne hyx.symm, zero_mul]
-    · intro h
-      exact absurd (mem_univ x) h
-  simp_rw [hinner]
-  rw [sum_const, card_univ, Fintype.card_fun, Fintype.card_bool, nsmul_one, Nat.cast_pow,
-    Nat.cast_ofNat]
-  have hpos : (2 : ℝ) ^ Fintype.card ι ≠ 0 := by positivity
-  field_simp
-
 /-- **Expected stable influence of a random Boolean function**
 [O'Donnell, Fact 6.8][ODonnell2014]: for a uniformly random Boolean function
 `f : (ι → Bool) → Bool`, any coordinate `i : ι`, and any `δ ≠ 2` (in particular `δ ∈ [0, 1]`),
@@ -170,7 +110,7 @@ theorem expect_stableInfluence_signVal {δ : ℝ} (hδ : δ ≠ 2) (i : ι) :
       (1 - δ / 2) ^ Fintype.card ι / (2 - δ) := by
   simp_rw [stableInfluence_eq_sum]
   rw [expect_sum_comm]
-  simp_rw [← mul_expect, expect_fourierCoeff_signVal_sq]
+  simp_rw [← mul_expect, expect_fourierCoeff_signVal_sq, inv_pow, ← one_div]
   have hbij : ∑ S with i ∈ S, (1 - δ) ^ (#S - 1) * (1 / (2 : ℝ) ^ Fintype.card ι) =
       (∑ T ∈ (univ.erase i).powerset, (1 - δ) ^ #T) * (1 / (2 : ℝ) ^ Fintype.card ι) := by
     rw [← sum_mul]
