@@ -55,9 +55,9 @@ a centered Gaussian of variance `‖WithLp.toLp 2 a‖ ^ 2`, the squared Euclide
   `√(a ⬝ᵥ a)` is the Euclidean norm of `a`, positive for `a ≠ 0`.
 * `ProbabilityTheory.measureReal_pi_gaussianReal_eq`: the product measure of standard Gaussians
   carries events to the standard Gaussian measure on `EuclideanSpace ℝ ι`.
-* `ProbabilityTheory.measurePreserving_rot_prod_gaussianReal`,
-  `ProbabilityTheory.gaussianReal_prod_map_rot`: rotational invariance of 2D unit-variance
-  Gaussian products.
+* `Cslib.ForMathlib.ProbabilityTheory.measurePreserving_rot_prod_gaussianReal`,
+  `Cslib.ForMathlib.ProbabilityTheory.gaussianReal_prod_map_rot`: rotational invariance of 2D
+  unit-variance Gaussian products.
 -/
 
 public section
@@ -183,6 +183,12 @@ theorem measureReal_pi_gaussianReal_eq {ι : Type*} [Fintype ι]
       (stdGaussian (EuclideanSpace ℝ ι)).real s :=
   (measurePreserving_toLp_pi_gaussianReal ι).measureReal_preimage hs.nullMeasurableSet
 
+end ProbabilityTheory
+
+open ProbabilityTheory
+
+namespace Cslib.ForMathlib.ProbabilityTheory
+
 /-- **2D rotational invariance of standard Gaussians.** Any planar rotation
 `(x, y) ↦ (c * x + s * y, -s * x + c * y)` with `c ^ 2 + s ^ 2 = 1` preserves
 `(gaussianReal 0 1).prod (gaussianReal 0 1)`. -/
@@ -252,4 +258,4 @@ theorem gaussianReal_prod_map_rot {c s : ℝ} (hcs : c ^ 2 + s ^ 2 = 1) (a b : �
     _ = (gaussianReal (c * a + s * b) 1).prod (gaussianReal (-s * a + c * b) 1) :=
         (hshift _ _).symm
 
-end ProbabilityTheory
+end Cslib.ForMathlib.ProbabilityTheory

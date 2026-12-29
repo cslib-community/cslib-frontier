@@ -59,7 +59,7 @@ This module develops the pure-probability theory of `gaussianTradeOff`:
 
 public section
 
-open MeasureTheory ProbabilityTheory Set Filter
+open MeasureTheory ProbabilityTheory Cslib.ForMathlib.ProbabilityTheory Set Filter
 open scoped ENNReal NNReal
 
 namespace Cslib.Probability
