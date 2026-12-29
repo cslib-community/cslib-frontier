@@ -22,7 +22,7 @@ Two refinements of the Alon–Goldreich–Håstad–Peralta powering sample spac
    (`Cslib.BitString.isSmallBias_poweringBits_sub_two_zpow`,
    `Cslib.BitString.exists_isSmallBias_sub_two_zpow`, Exercise 6.23(a)): because `powering` indexes
    powers `r ^ 0, …, r ^ (n - 1)` of degree at most `n - 1`, its bias `(n - 1) / 2 ^ ℓ` is at most
-   `2 ^ (-t) - 2 ^ (-ℓ)` whenever `1 ≤ n` and `n ≤ 2 ^ (ℓ - t)` with `t ≤ ℓ`.
+   `2 ^ (-t) - 2 ^ (-ℓ)` whenever `n ≤ 2 ^ (ℓ - t)` with `t ≤ ℓ` (including `n = 0`).
 2. **Basis-block powering expands the output length to `n * ℓ` without losing bias**
    (`Cslib.BitString.blockPowering`, `Cslib.BitString.isSmallBias_blockPowering`,
    `Cslib.BitString.isSmallBias_blockPoweringBits`,
@@ -31,7 +31,7 @@ Two refinements of the Alon–Goldreich–Håstad–Peralta powering sample spac
    additive encoding `bits : F ≃+ BitString ℓ` and any `𝔽₂`-linearly independent family
    `v : Fin ℓ → F` (such as a basis of `F` over `𝔽₂`), the `n * ℓ`-bit sample space
    `y_{i,j} = ⟨bits (v j * r ^ i), bits s⟩` still has bias at most `(n - 1) / |F|` (hence at most
-   `2 ^ (-t) - 2 ^ (-ℓ) ≤ 2 ^ (-t)` when `1 ≤ n ≤ 2 ^ (ℓ - t)`), because any nonempty subset of
+   `2 ^ (-t) - 2 ^ (-ℓ) ≤ 2 ^ (-t)` when `n ≤ 2 ^ (ℓ - t)`), because any nonempty subset of
    `Fin n × Fin ℓ` produces a nonzero coefficient `∑_{j} v j` at some degree `i < n`.
 
 ## Main definitions
@@ -63,34 +63,37 @@ open scoped BigOperators
 
 section SharpBias
 
-private theorem nat_sub_one_div_two_pow_le {n t ℓ : ℕ} (hn : 1 ≤ n) (ht : t ≤ ℓ)
-    (hle : n ≤ 2 ^ (ℓ - t)) :
+private theorem nat_sub_one_div_two_pow_le {n t ℓ : ℕ} (ht : t ≤ ℓ) (hle : n ≤ 2 ^ (ℓ - t)) :
     ((n - 1 : ℕ) : ℝ) / (2 : ℝ) ^ ℓ ≤ (2 : ℝ) ^ (-(t : ℤ)) - (2 : ℝ) ^ (-(ℓ : ℤ)) := by
-  have hcast : ((n - 1 : ℕ) : ℝ) = (n : ℝ) - 1 := by simpa using Nat.cast_sub (R := ℝ) hn
-  have hn_real : (n : ℝ) ≤ (2 : ℝ) ^ (ℓ - t) := by exact_mod_cast hle
-  have hpos : (0 : ℝ) < (2 : ℝ) ^ ℓ := by positivity
-  have hpow : (2 : ℝ) ^ (ℓ - t) / (2 : ℝ) ^ ℓ = (2 : ℝ) ^ (-(t : ℤ)) := by
-    rw [zpow_neg, zpow_natCast, div_eq_iff hpos.ne', eq_comm,
-      inv_mul_eq_iff_eq_mul₀ (by positivity), ← pow_add, Nat.add_sub_of_le ht]
-  rw [hcast, sub_div, zpow_neg (2 : ℝ) (ℓ : ℤ), zpow_natCast, ← one_div]
-  refine sub_le_sub_right ?_ _
-  rw [← hpow]
-  exact div_le_div_of_nonneg_right hn_real hpos.le
+  rcases n with _ | n
+  · simp only [Nat.zero_sub, Nat.cast_zero, zero_div, sub_nonneg]
+    exact zpow_le_zpow_right₀ (by norm_num) (by omega)
+  · have hcast : ((n + 1 - 1 : ℕ) : ℝ) = ((n + 1 : ℕ) : ℝ) - 1 := by
+      simp
+    have hn_real : ((n + 1 : ℕ) : ℝ) ≤ (2 : ℝ) ^ (ℓ - t) := by exact_mod_cast hle
+    have hpos : (0 : ℝ) < (2 : ℝ) ^ ℓ := by positivity
+    have hpow : (2 : ℝ) ^ (ℓ - t) / (2 : ℝ) ^ ℓ = (2 : ℝ) ^ (-(t : ℤ)) := by
+      rw [zpow_neg, zpow_natCast, div_eq_iff hpos.ne', eq_comm,
+        inv_mul_eq_iff_eq_mul₀ (by positivity), ← pow_add, Nat.add_sub_of_le ht]
+    rw [hcast, sub_div, zpow_neg (2 : ℝ) (ℓ : ℤ), zpow_natCast, ← one_div]
+    refine sub_le_sub_right ?_ _
+    rw [← hpow]
+    exact div_le_div_of_nonneg_right hn_real hpos.le
 
 /-- **Sharpened `(2⁻ᵗ - 2⁻ˡ)`-bias of degree-`(n - 1)` powering**
-[O'Donnell, Exercise 6.23(a)][ODonnell2014]: if `1 ≤ n ≤ 2 ^ (ℓ - t)` with `t ≤ ℓ`, then
+[O'Donnell, Exercise 6.23(a)][ODonnell2014]: if `n ≤ 2 ^ (ℓ - t)` with `t ≤ ℓ`, then
 `poweringBits bits n` is `(2 ^ (-t) - 2 ^ (-ℓ))`-biased. -/
 theorem isSmallBias_poweringBits_sub_two_zpow {F : Type*} [Field F] {n t ℓ : ℕ}
-    (bits : F ≃+ BitString ℓ) (hn : 1 ≤ n) (ht : t ≤ ℓ) (hle : n ≤ 2 ^ (ℓ - t)) :
+    (bits : F ≃+ BitString ℓ) (ht : t ≤ ℓ) (hle : n ≤ 2 ^ (ℓ - t)) :
     IsSmallBias ((2 : ℝ) ^ (-(t : ℤ)) - (2 : ℝ) ^ (-(ℓ : ℤ)))
       ((PMF.uniformOfFintype (BitString (2 * ℓ))).map (poweringBits bits n)) :=
-  (isSmallBias_poweringBits bits n).mono (nat_sub_one_div_two_pow_le hn ht hle)
+  (isSmallBias_poweringBits bits n).mono (nat_sub_one_div_two_pow_le ht hle)
 
 /-- **Existence of a `(2⁻ᵗ - 2⁻ˡ)`-biased powering space**
-[O'Donnell, Exercise 6.23(a)][ODonnell2014]: for `ℓ ≠ 0`, `t ≤ ℓ`, and `1 ≤ n ≤ 2 ^ (ℓ - t)`,
+[O'Donnell, Exercise 6.23(a)][ODonnell2014]: for `ℓ ≠ 0`, `t ≤ ℓ`, and `n ≤ 2 ^ (ℓ - t)`,
 there is a map `BitString (2 * ℓ) → BitString n` whose image of uniform is
 `(2 ^ (-t) - 2 ^ (-ℓ))`-biased. -/
-theorem exists_isSmallBias_sub_two_zpow {n t ℓ : ℕ} (hℓ : ℓ ≠ 0) (hn : 1 ≤ n) (ht : t ≤ ℓ)
+theorem exists_isSmallBias_sub_two_zpow {n t ℓ : ℕ} (hℓ : ℓ ≠ 0) (ht : t ≤ ℓ)
     (hle : n ≤ 2 ^ (ℓ - t)) :
     ∃ g : BitString (2 * ℓ) → BitString n,
       IsSmallBias ((2 : ℝ) ^ (-(t : ℤ)) - (2 : ℝ) ^ (-(ℓ : ℤ)))
@@ -98,7 +101,7 @@ theorem exists_isSmallBias_sub_two_zpow {n t ℓ : ℕ} (hℓ : ℓ ≠ 0) (hn :
   obtain ⟨F, _, _, _, hF⟩ := exists_field_card_eq_two_pow hℓ
   classical
   obtain ⟨bits⟩ := nonempty_addEquiv_bitString hF
-  exact ⟨poweringBits bits n, isSmallBias_poweringBits_sub_two_zpow bits hn ht hle⟩
+  exact ⟨poweringBits bits n, isSmallBias_poweringBits_sub_two_zpow bits ht hle⟩
 
 end SharpBias
 
@@ -207,11 +210,14 @@ theorem isSmallBias_blockPoweringBits (bits : F ≃+ BitString ℓ) {v : Fin ℓ
   exact h
 
 /-- **Existence of an `n * ℓ`-bit block-powering small-bias space**
-[O'Donnell, Exercise 6.23(b)][ODonnell2014]: for every `ℓ ≠ 0` and `n`, there is a map
+[O'Donnell, Exercise 6.23(b)][ODonnell2014]: for every `n` and `ℓ`, there is a map
 `BitString (2 * ℓ) → BitString (n * ℓ)` whose image of uniform is `((n - 1) / 2 ^ ℓ)`-biased. -/
-theorem exists_isSmallBias_blockPowering (n : ℕ) {ℓ : ℕ} (hℓ : ℓ ≠ 0) :
+theorem exists_isSmallBias_blockPowering (n ℓ : ℕ) :
     ∃ g : BitString (2 * ℓ) → BitString (n * ℓ),
       IsSmallBias (((n - 1 : ℕ) : ℝ) / 2 ^ ℓ) ((PMF.uniformOfFintype _).map g) := by
+  by_cases hℓ : ℓ = 0
+  · subst hℓ
+    exact ⟨fun _ _ => false, fun S ⟨k, _⟩ => Fin.elim0 (by simpa using k)⟩
   obtain ⟨F, _, _, _, hF⟩ := exists_field_card_eq_two_pow hℓ
   classical
   obtain ⟨bits⟩ := nonempty_addEquiv_bitString hF
@@ -232,16 +238,16 @@ theorem exists_isSmallBias_blockPowering (n : ℕ) {ℓ : ℕ} (hℓ : ℓ ≠ 0
   exact ⟨blockPoweringBits bits v n, isSmallBias_blockPoweringBits bits hv n⟩
 
 /-- **Existence of an `n * ℓ`-bit `(2⁻ᵗ - 2⁻ˡ)`-biased space from `2 * ℓ` random bits**
-[O'Donnell, Exercise 6.23(b)][ODonnell2014]: for `ℓ ≠ 0`, `t ≤ ℓ`, and `1 ≤ n ≤ 2 ^ (ℓ - t)`,
+[O'Donnell, Exercise 6.23(b)][ODonnell2014]: for `t ≤ ℓ` and `n ≤ 2 ^ (ℓ - t)`,
 basis-block powering produces a `(2 ^ (-t) - 2 ^ (-ℓ))`-biased (hence `2 ^ (-t)`-biased) sample
 space over `n * ℓ` bits from a `2 * ℓ`-bit seed. -/
-theorem exists_isSmallBias_blockPowering_sub_two_zpow {n t ℓ : ℕ} (hℓ : ℓ ≠ 0) (hn : 1 ≤ n)
-    (ht : t ≤ ℓ) (hle : n ≤ 2 ^ (ℓ - t)) :
+theorem exists_isSmallBias_blockPowering_sub_two_zpow {n t ℓ : ℕ} (ht : t ≤ ℓ)
+    (hle : n ≤ 2 ^ (ℓ - t)) :
     ∃ g : BitString (2 * ℓ) → BitString (n * ℓ),
       IsSmallBias ((2 : ℝ) ^ (-(t : ℤ)) - (2 : ℝ) ^ (-(ℓ : ℤ)))
         ((PMF.uniformOfFintype _).map g) :=
-  let ⟨g, hg⟩ := exists_isSmallBias_blockPowering n hℓ
-  ⟨g, hg.mono (nat_sub_one_div_two_pow_le hn ht hle)⟩
+  let ⟨g, hg⟩ := exists_isSmallBias_blockPowering n ℓ
+  ⟨g, hg.mono (nat_sub_one_div_two_pow_le ht hle)⟩
 
 end BlockPowering
 

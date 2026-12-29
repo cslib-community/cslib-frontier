@@ -52,7 +52,8 @@ register_result "odonnell-aghp-powering-refinements" where
   ]
   scope := "Refinements of the Alon–Goldreich–Håstad–Peralta powering small-bias construction \
     over finite fields of size 2^ℓ. Part (a) sharpens the bias bound from 2^(-t) to \
-    2^(-t) - 2^(-ℓ) whenever 1 ≤ n ≤ 2^(ℓ - t) and t ≤ ℓ. Part (b) defines the basis-block \
-    powering map y_{i,j} = ⟨bits (v j * r^i), bits s⟩ stretching 2ℓ uniform bits to nℓ bits \
-    with bias at most (n - 1) / 2^ℓ (hence at most 2^(-t) - 2^(-ℓ) ≤ 2^(-t) when \
-    1 ≤ n ≤ 2^(ℓ - t)), proved as distributional statements without certified arithmetic time."
+    2^(-t) - 2^(-ℓ) whenever n ≤ 2^(ℓ - t) and t ≤ ℓ (with ℓ ≠ 0 for the existential version). \
+    Part (b) defines the basis-block powering map y_{i,j} = ⟨bits (v j * r^i), bits s⟩ \
+    stretching 2ℓ uniform bits to nℓ bits with bias at most (n - 1) / 2^ℓ (hence at most \
+    2^(-t) - 2^(-ℓ) ≤ 2^(-t) when n ≤ 2^(ℓ - t) and t ≤ ℓ, for all n, ℓ : ℕ), proved as \
+    distributional statements without certified arithmetic time."

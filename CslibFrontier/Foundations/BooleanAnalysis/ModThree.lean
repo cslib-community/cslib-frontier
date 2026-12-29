@@ -89,131 +89,104 @@ private theorem omega3_inv : omega3⁻¹ = ⟨-1 / 2, -(Real.sqrt 3 / 2)⟩ := b
 
 private theorem one_add_two_mul_omega3_zpow_re (k : ℤ) :
     (1 + 2 * (omega3 ^ k).re) / 3 = if (3 : ℤ) ∣ k then 1 else 0 := by
-  have hk : k = 3 * (k / 3) + k % 3 := (Int.mul_ediv_add_emod k 3).symm
   have hpow : omega3 ^ k = omega3 ^ (k % 3) := by
-    conv_lhs => rw [hk]
-    rw [zpow_add₀ omega3_ne_zero, zpow_mul, show omega3 ^ (3 : ℤ) = 1 from by
-      simpa using omega3_cube, one_zpow, one_mul]
+    conv_lhs => rw [← Int.mul_ediv_add_emod k 3]
+    rw [zpow_add₀ omega3_ne_zero, zpow_mul,
+      show omega3 ^ (3 : ℤ) = 1 from by simpa using omega3_cube, one_zpow, one_mul]
   rw [hpow]
   have hmod_ge : 0 ≤ k % 3 := Int.emod_nonneg k (by norm_num)
   have hmod_lt : k % 3 < 3 := Int.emod_lt_of_pos k (by norm_num)
   have hcases : k % 3 = 0 ∨ k % 3 = 1 ∨ k % 3 = 2 := by omega
   rcases hcases with h0 | h1 | h2
-  · have hdvd : (3 : ℤ) ∣ k := Int.dvd_of_emod_eq_zero h0
-    rw [h0, zpow_zero, ite_eq_left hdvd]
+  · rw [h0, zpow_zero, ite_eq_left (Int.dvd_of_emod_eq_zero h0)]
     norm_num
-  · have hndvd : ¬(3 : ℤ) ∣ k := fun h => by have := Int.emod_eq_zero_of_dvd h; omega
-    rw [h1, zpow_one, ite_eq_right hndvd]
+  · rw [h1, zpow_one, ite_eq_right fun h => by have := Int.emod_eq_zero_of_dvd h; omega]
     norm_num [omega3]
-  · have hndvd : ¬(3 : ℤ) ∣ k := fun h => by have := Int.emod_eq_zero_of_dvd h; omega
-    rw [h2, show omega3 ^ (2 : ℤ) = omega3 ^ 2 from rfl, omega3_sq, ite_eq_right hndvd]
+  · rw [h2, show omega3 ^ (2 : ℤ) = omega3 ^ 2 from rfl, omega3_sq,
+      ite_eq_right fun h => by have := Int.emod_eq_zero_of_dvd h; omega]
     norm_num
 
 private theorem omega3_zpow_sign (b : Bool) :
     omega3 ^ (if b then (-1 : ℤ) else 1) =
-      (-1 / 2 : ℂ) + Complex.I * (Real.sqrt 3 / 2 : ℝ) * (signVal b : ℂ) := by
+      (-1 / 2 : ℂ) * (1 + (-Complex.I * (Real.sqrt 3 : ℂ)) * (signVal b : ℂ)) := by
   cases b
   · simp only [Bool.false_eq_true, ↓reduceIte, zpow_one, signVal_false, Complex.ofReal_one, mul_one]
-    apply Complex.ext <;> simp [omega3]
+    apply Complex.ext
+    · simp [omega3]
+    · simp [omega3]
+      ring
   · simp only [↓reduceIte, zpow_neg_one, omega3_inv, signVal_true, Complex.ofReal_neg,
       Complex.ofReal_one, mul_neg, mul_one]
-    apply Complex.ext <;> simp
+    apply Complex.ext
+    · simp
+    · simp
+      ring
 
 private theorem re_neg_I_pow (k : ℕ) :
-    ((-Complex.I) ^ k).re = if Even k then (-1 : ℝ) ^ ((k % 4) / 2) else 0 := by
-  have hk : k = 4 * (k / 4) + k % 4 := (Nat.div_add_mod k 4).symm
-  have hpow : (-Complex.I) ^ k = (-Complex.I) ^ (k % 4) := by
-    conv_lhs => rw [hk]
-    have h4 : (-Complex.I) ^ 4 = 1 := by
-      rw [neg_pow, show (-1 : ℂ) ^ 4 = 1 by norm_num, one_mul, Complex.I_pow_four]
-    rw [pow_add, pow_mul, h4, one_pow, one_mul]
-  rw [hpow]
-  have hlt : k % 4 < 4 := Nat.mod_lt k (by norm_num)
-  have hcases : k % 4 = 0 ∨ k % 4 = 1 ∨ k % 4 = 2 ∨ k % 4 = 3 := by omega
-  rcases hcases with h0 | h1 | h2 | h3
-  · have hev : Even k := ⟨2 * (k / 4), by omega⟩
-    rw [h0, pow_zero, ite_eq_left hev]; norm_num
-  · have hodd : ¬Even k := by rw [Nat.not_even_iff_odd]; exact ⟨2 * (k / 4), by omega⟩
-    rw [h1, pow_one, ite_eq_right hodd]; simp
-  · have hev : Even k := ⟨2 * (k / 4) + 1, by omega⟩
-    rw [h2, ite_eq_left hev]; norm_num [sq]
-  · have hodd : ¬Even k := by rw [Nat.not_even_iff_odd]; exact ⟨2 * (k / 4) + 1, by omega⟩
-    rw [h3, ite_eq_right hodd]; simp [pow_succ]
+    ((-Complex.I) ^ k).re = if Even k then (-1 : ℝ) ^ (k / 2) else 0 := by
+  have hsq : (-Complex.I) ^ 2 = (-1 : ℂ) := by
+    rw [neg_sq, Complex.I_sq]
+  rcases Nat.even_or_odd k with ⟨m, rfl⟩ | ⟨m, rfl⟩
+  · rw [← two_mul, pow_mul, hsq, ite_eq_left ⟨m, two_mul m⟩, Nat.mul_div_right m (by decide)]
+    have hcast : (-1 : ℂ) ^ m = (((-1 : ℝ) ^ m : ℝ) : ℂ) := by
+      push_cast
+      rfl
+    rw [hcast, Complex.ofReal_re]
+  · have hodd : ¬Even (2 * m + 1) := Nat.not_even_iff_odd.2 ⟨m, rfl⟩
+    rw [pow_succ, pow_mul, hsq, ite_eq_right hodd]
+    have hcast : (-1 : ℂ) ^ m = (((-1 : ℝ) ^ m : ℝ) : ℂ) := by
+      push_cast
+      rfl
+    rw [hcast, Complex.re_ofReal_mul]
+    simp
 
 private theorem re_omega3_zpow_sum (x : ι → Bool) :
     (omega3 ^ (∑ i : ι, if x i then (-1 : ℤ) else 1)).re =
       (-1 / 2 : ℝ) ^ Fintype.card ι *
         ∑ S : Finset ι with Even #S,
-          (-1 : ℝ) ^ ((#S % 4) / 2) * Real.sqrt 3 ^ #S * chi ℝ S x := by
+          (-1 : ℝ) ^ (#S / 2) * Real.sqrt 3 ^ #S * chi ℝ S x := by
   classical
   have hzpow_sum : ∀ s : Finset ι,
       omega3 ^ (∑ i ∈ s, if x i then (-1 : ℤ) else 1) =
-        ∏ i ∈ s, omega3 ^ (if x i then (-1 : ℤ) else 1) := by
-    intro s
+        ∏ i ∈ s, omega3 ^ (if x i then (-1 : ℤ) else 1) := fun s => by
     induction s using Finset.induction_on with
     | empty => simp
-    | insert a s ha ih =>
-      rw [sum_insert ha, prod_insert ha, zpow_add₀ omega3_ne_zero, ih]
+    | insert a s ha ih => rw [sum_insert ha, prod_insert ha, zpow_add₀ omega3_ne_zero, ih]
   have hprod : omega3 ^ (∑ i : ι, if x i then (-1 : ℤ) else 1) =
-      ∏ i : ι, ((-1 / 2 : ℂ) + Complex.I * (Real.sqrt 3 / 2 : ℝ) * (signVal (x i) : ℂ)) := by
-    rw [hzpow_sum]
-    exact prod_congr rfl fun i _ => omega3_zpow_sign (x i)
-  rw [hprod, prod_add]
-  have hpowerset :
-      (∑ S ∈ (univ : Finset ι).powerset,
-          (∏ _i ∈ S, (-1 / 2 : ℂ)) *
-            ∏ i ∈ univ \ S, (Complex.I * (Real.sqrt 3 / 2 : ℝ) * (signVal (x i) : ℂ))) =
-        ∑ S : Finset ι,
-          (-1 / 2 : ℂ) ^ Fintype.card ι *
-            ((-Complex.I) ^ #S * ((Real.sqrt 3 ^ #S * chi ℝ S x : ℝ) : ℂ)) := by
-    rw [powerset_univ]
-    refine Fintype.sum_equiv ⟨compl, compl, compl_compl, compl_compl⟩ _ _ fun S => ?_
-    change (∏ _i ∈ S, (-1 / 2 : ℂ)) *
-        ∏ i ∈ univ \ S, (Complex.I * (Real.sqrt 3 / 2 : ℝ) * (signVal (x i) : ℂ)) =
       (-1 / 2 : ℂ) ^ Fintype.card ι *
-        ((-Complex.I) ^ #Sᶜ * ((Real.sqrt 3 ^ #Sᶜ * chi ℝ Sᶜ x : ℝ) : ℂ))
-    rw [← compl_eq_univ_sdiff, prod_const, prod_mul_distrib, prod_const]
-    have hchi : (∏ i ∈ Sᶜ, (signVal (x i) : ℂ)) = (chi ℝ Sᶜ x : ℂ) := by
-      rw [chi_eq_prod_signVal]
-      induction Sᶜ using Finset.induction_on with
+        ∑ S : Finset ι, (-Complex.I) ^ #S * ((Real.sqrt 3 ^ #S * chi ℝ S x : ℝ) : ℂ) := by
+    rw [hzpow_sum, prod_congr rfl fun i _ => omega3_zpow_sign (x i), prod_mul_distrib, prod_const,
+      card_univ, prod_one_add, powerset_univ]
+    congr 1
+    refine sum_congr rfl fun S _ => ?_
+    rw [prod_mul_distrib, prod_mul_distrib, prod_const, prod_const, chi_eq_prod_signVal]
+    have hofReal : (∏ i ∈ S, (signVal (x i) : ℂ)) = ((∏ i ∈ S, signVal (x i) : ℝ) : ℂ) := by
+      induction S using Finset.induction_on with
       | empty => simp
       | insert a s ha ih => simp [prod_insert ha, ih]
-    rw [hchi, Complex.ofReal_mul, Complex.ofReal_pow]
-    have hfactor : Complex.I * ((Real.sqrt 3 / 2 : ℝ) : ℂ) =
-        (-1 / 2 : ℂ) * (-Complex.I * (Real.sqrt 3 : ℂ)) := by
-      push_cast; ring
-    rw [hfactor, mul_pow, mul_pow, ← card_add_card_compl S, pow_add]
+    rw [hofReal, Complex.ofReal_mul, Complex.ofReal_pow]
     ring
-  have hre_sum :
-      (∑ S : Finset ι,
-        (-1 / 2 : ℂ) ^ Fintype.card ι *
-          ((-Complex.I) ^ #S * ((Real.sqrt 3 ^ #S * chi ℝ S x : ℝ) : ℂ))).re =
-      ∑ S : Finset ι,
-        ((-1 / 2 : ℂ) ^ Fintype.card ι *
-          ((-Complex.I) ^ #S * ((Real.sqrt 3 ^ #S * chi ℝ S x : ℝ) : ℂ))).re :=
-    map_sum Complex.reAddGroupHom _ _
-  rw [hpowerset, hre_sum]
-  have hterm : ∀ S : Finset ι,
-      ((-1 / 2 : ℂ) ^ Fintype.card ι *
-        ((-Complex.I) ^ #S * ((Real.sqrt 3 ^ #S * chi ℝ S x : ℝ) : ℂ))).re =
-      (-1 / 2 : ℝ) ^ Fintype.card ι *
-        (if Even #S then (-1 : ℝ) ^ ((#S % 4) / 2) * Real.sqrt 3 ^ #S * chi ℝ S x else 0) := by
-    intro S
-    have h1 : (-1 / 2 : ℂ) ^ Fintype.card ι = (((-1 / 2 : ℝ) ^ Fintype.card ι : ℝ) : ℂ) := by
-      push_cast; rfl
-    rw [h1, Complex.re_ofReal_mul, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im,
-      mul_zero, sub_zero, re_neg_I_pow]
-    split_ifs <;> ring
-  simp_rw [hterm, ← mul_sum, sum_ite, sum_const_zero, add_zero]
+  have h1 : (-1 / 2 : ℂ) ^ Fintype.card ι = (((-1 / 2 : ℝ) ^ Fintype.card ι : ℝ) : ℂ) := by
+    push_cast
+    rfl
+  rw [hprod, h1, Complex.re_ofReal_mul]
+  congr 1
+  rw [show (∑ S : Finset ι, (-Complex.I) ^ #S * ((Real.sqrt 3 ^ #S * chi ℝ S x : ℝ) : ℂ)).re =
+      ∑ S : Finset ι, ((-Complex.I) ^ #S * ((Real.sqrt 3 ^ #S * chi ℝ S x : ℝ) : ℂ)).re from
+    map_sum Complex.reAddGroupHom _ _]
+  rw [sum_filter]
+  refine sum_congr rfl fun S _ => ?_
+  rw [Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im, mul_zero, sub_zero, re_neg_I_pow]
+  split_ifs <;> ring
 
 /-- **Exact Fourier expansion of `mod₃`** [O'Donnell, Exercise 6.21][ODonnell2014]:
-`mod₃(x) = 1 / 3 + (2 / 3) * (-1 / 2) ^ n *`
-`∑_{|S| even} (-1) ^ ((|S| mod 4) / 2) * √3 ^ |S| * χ_S(x)`. -/
+`mod₃(x) = 1 / 3 + (2 / 3) * (-1 / 2) ^ n * ∑_{|S| even} (-1) ^ (|S| / 2) * √3 ^ |S| * χ_S(x)`
+(noting `(-1) ^ (|S| / 2) = (-1) ^ ((|S| mod 4) / 2)` for even `|S|`). -/
 theorem bitVal_mod3_eq_sum (x : ι → Bool) :
     bitVal ℝ (mod3 x) =
       1 / 3 + 2 / 3 * (-1 / 2 : ℝ) ^ Fintype.card ι *
         ∑ S : Finset ι with Even #S,
-          (-1 : ℝ) ^ ((#S % 4) / 2) * Real.sqrt 3 ^ #S * chi ℝ S x := by
+          (-1 : ℝ) ^ (#S / 2) * Real.sqrt 3 ^ #S * chi ℝ S x := by
   have hbit : bitVal ℝ (mod3 x) =
       if (3 : ℤ) ∣ ∑ i : ι, if x i then (-1 : ℤ) else 1 then 1 else 0 := by
     simp only [mod3, bitVal]
@@ -225,11 +198,11 @@ private theorem fourierCoeff_bitVal_mod3 [DecidableEq ι] (S : Finset ι) :
     fourierCoeff (fun x : ι → Bool => bitVal ℝ (mod3 x)) S =
       (if S = ∅ then (1 / 3 : ℝ) else 0) +
         if Even #S then
-          2 / 3 * (-1 / 2 : ℝ) ^ Fintype.card ι * (-1 : ℝ) ^ ((#S % 4) / 2) * Real.sqrt 3 ^ #S
+          2 / 3 * (-1 / 2 : ℝ) ^ Fintype.card ι * (-1 : ℝ) ^ (#S / 2) * Real.sqrt 3 ^ #S
         else 0 := by
   let c : Finset ι → ℝ := fun T =>
     if Even #T then
-      2 / 3 * (-1 / 2 : ℝ) ^ Fintype.card ι * (-1 : ℝ) ^ ((#T % 4) / 2) * Real.sqrt 3 ^ #T
+      2 / 3 * (-1 / 2 : ℝ) ^ Fintype.card ι * (-1 : ℝ) ^ (#T / 2) * Real.sqrt 3 ^ #T
     else 0
   have hexp : (fun x : ι → Bool => bitVal ℝ (mod3 x)) =
       fun x => (1 / 3 : ℝ) + ∑ T : Finset ι, c T * chi ℝ T x := by
@@ -246,15 +219,15 @@ theorem fourierCoeff_bitVal_mod3_empty [DecidableEq ι] :
     fourierCoeff (fun x : ι → Bool => bitVal ℝ (mod3 x)) ∅ =
       1 / 3 + 2 / 3 * (-1 / 2 : ℝ) ^ Fintype.card ι := by
   rw [fourierCoeff_bitVal_mod3]
-  simp only [↓reduceIte, card_empty, Even.zero, Nat.zero_mod, Nat.zero_div, pow_zero, mul_one]
+  simp only [↓reduceIte, card_empty, Even.zero, Nat.zero_div, pow_zero, mul_one]
 
 /-- The nonempty Fourier coefficients of `mod₃` [O'Donnell, Exercise 6.21][ODonnell2014]:
-for `S.Nonempty`, `mod₃^(S)` is `(2 / 3) * (-1 / 2) ^ n * (-1) ^ ((|S| mod 4) / 2) * √3 ^ |S|`
+for `S.Nonempty`, `mod₃^(S)` is `(2 / 3) * (-1 / 2) ^ n * (-1) ^ (|S| / 2) * √3 ^ |S|`
 when `|S|` is even and `0` when `|S|` is odd. -/
 theorem fourierCoeff_bitVal_mod3_of_nonempty [DecidableEq ι] {S : Finset ι} (hS : S.Nonempty) :
     fourierCoeff (fun x : ι → Bool => bitVal ℝ (mod3 x)) S =
       if Even #S then
-        2 / 3 * (-1 / 2 : ℝ) ^ Fintype.card ι * (-1 : ℝ) ^ ((#S % 4) / 2) * Real.sqrt 3 ^ #S
+        2 / 3 * (-1 / 2 : ℝ) ^ Fintype.card ι * (-1 : ℝ) ^ (#S / 2) * Real.sqrt 3 ^ #S
       else 0 := by
   rw [fourierCoeff_bitVal_mod3, ite_eq_right hS.ne_empty, zero_add]
 
@@ -272,7 +245,7 @@ theorem isFourierRegular_bitVal_mod3 [DecidableEq ι] :
     have hpow_le : Real.sqrt 3 ^ #S ≤ Real.sqrt 3 ^ Fintype.card ι :=
       pow_le_pow_right₀ hsqrt1 (card_le_univ S)
     have habs :
-        |2 / 3 * (-1 / 2 : ℝ) ^ Fintype.card ι * (-1 : ℝ) ^ ((#S % 4) / 2) * Real.sqrt 3 ^ #S| =
+        |2 / 3 * (-1 / 2 : ℝ) ^ Fintype.card ι * (-1 : ℝ) ^ (#S / 2) * Real.sqrt 3 ^ #S| =
           2 / 3 * (1 / 2 : ℝ) ^ Fintype.card ι * Real.sqrt 3 ^ #S := by
       rw [abs_mul, abs_mul, abs_mul, abs_pow, abs_pow, abs_pow]
       have h1 : |(2 / 3 : ℝ)| = 2 / 3 := by norm_num
