@@ -59,5 +59,6 @@ register_result "gaussian-convex-smoothing" where
     integral gap at most δ on the quadratic cutoffs of all closed convex sets at a \
     fixed width ε > 0, their mass gap on every convex set is at most δ + 7 d^(1/4) ε. \
     A uniform bound on closed convex sets transfers to the cutoff integrals without \
-    loss for any two finite Borel measures. The smoothing step alone gives no \
-    third-moment estimate for independent sums in Theorem 5.38."
+    loss for any two finite measures on a real normed space with all open sets \
+    measurable. This step alone gives no third-moment estimate for independent \
+    sums in Theorem 5.38."

@@ -89,10 +89,11 @@ private theorem convex_core (hK : Convex ℝ K) (ε : ℝ) :
   have ht := hK ((hmem x).mp hx z hz) ((hmem y).mp hy z hz) ha hb hab
   rwa [smul_add, smul_add, add_add_add_comm, ← add_smul, hab, one_smul] at ht
 
-variable [MeasurableSpace E] [BorelSpace E] {μ ν : Measure E}
+variable [MeasurableSpace E] [OpensMeasurableSpace E] {μ ν : Measure E}
   [IsFiniteMeasure μ] [IsFiniteMeasure ν]
 
-/-- Closed convex tests dominate the quadratic cutoffs, at every width. -/
+/-- Closed convex tests dominate the quadratic cutoffs at every width.
+The measurable space need only contain the open sets. -/
 theorem abs_integral_convexCutoff_sub_le (hK : Convex ℝ K) (ε : ℝ)
     (h : ∀ s : Set E, IsClosed s → Convex ℝ s → |μ.real s - ν.real s| ≤ δ) :
     |(∫ x, convexCutoff ε K x ∂μ) - ∫ x, convexCutoff ε K x ∂ν| ≤ δ := by

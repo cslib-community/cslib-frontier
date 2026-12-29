@@ -10548,7 +10548,7 @@ The [boundary registry entry](../CslibFrontierResults/Entries/ODonnellGaussianBo
 [ConvexCutoff](../CslibFrontier/Foundations/Analysis/InnerProductSpace/ConvexCutoff.lean) takes a second difference of squared distances to construct a differentiable test equal to one on the set and zero outside its open ε-neighborhood for ε > 0.
 It takes values in [0,1] and has convex upper levels, Lipschitz constant at most `2/ε` and derivative Lipschitz constant at most `16/ε²`.
 [ConvexSmoothing](../CslibFrontier/Foundations/Probability/Gaussian/ConvexSmoothing.lean) shows that a uniform bound δ on the difference of cutoff integrals for closed convex sets at one width gives a bound `δ + 7 d^(1/4) ε` on the mass gap on every convex set for a finite Borel measure against a standard Gaussian.
-Conversely a comparison on closed convex sets transfers to the cutoff integrals without loss for any two finite Borel measures.
+Conversely a comparison on closed convex sets transfers to the cutoff integrals without loss for any two finite measures on a real normed space where every open set is measurable.
 [Bentkus, Lemmas 2.1–2.2, p. 402](https://doi.org/10.4213/tvp230) gives a smoothing inequality for random vectors and a Euclidean cutoff with derivative Lipschitz constant at most `8/ε²`.
 The Hilbert-space construction uses the outer profile in [Raič, Lemma 2.1, pp. 8–9](https://arxiv.org/pdf/1802.06475v4#page=8).
 The [smoothing registry entries](../CslibFrontierResults/Entries/ODonnellConvexSmoothing.lean) record both independent results.
