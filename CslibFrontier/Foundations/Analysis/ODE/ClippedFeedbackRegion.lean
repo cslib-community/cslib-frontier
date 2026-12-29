@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Analysis.ODE.ClippedFeedback
 public import Mathlib.Analysis.Convex.Hull
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
+import CslibFrontier.Foundations.Analysis.Convex.QuadraticForm
 import CslibFrontier.Foundations.Analysis.Normed.Coercive
 import CslibFrontier.Foundations.Analysis.ODE.ClippedFeedbackConvergence
 import CslibFrontier.Foundations.Analysis.ODE.LinearLyapunov
@@ -225,17 +226,6 @@ private theorem regionStorage_le_regionBound {g : m → ℝ → ℝ} {e : m → 
   refine le_trans (le_of_eq ?_) h
   rw [he k]
   field_simp [(hr k).ne']
-
-/-- The quadratic form of a positive semidefinite matrix is convex. -/
-private theorem convexOn_dotProduct_mulVec (hP : P.PosSemidef) :
-    ConvexOn ℝ univ fun z : n → ℝ => z ⬝ᵥ P *ᵥ z := by
-  refine ⟨convex_univ, fun x _ y _ a b ha hb hab => ?_⟩
-  have h := hP.dotProduct_mulVec_nonneg (x - y)
-  obtain rfl : b = 1 - a := by linarith
-  simp only [star_trivial, mulVec_sub, dotProduct_sub, sub_dotProduct] at h
-  simp only [mulVec_add, mulVec_smul, dotProduct_add, add_dotProduct, dotProduct_smul,
-    smul_dotProduct, smul_eq_mul]
-  nlinarith [mul_nonneg (mul_nonneg ha hb) h]
 
 private theorem convexOn_regionBound (hP : P.PosSemidef) (hr : ∀ k, 0 < r k) (hq : ∀ k, 0 ≤ q k) :
     ConvexOn ℝ univ (regionBound C P q r lo hi v₀) := by

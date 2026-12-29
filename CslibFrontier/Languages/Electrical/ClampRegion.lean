@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.LinearAlgebra.ClippedFeedbackRegionCertificate
-public import CslibFrontier.Languages.Electrical.ClampedNetlistRefutation
+public import CslibFrontier.Languages.Electrical.CircuitState
 public import CslibFrontier.Languages.Electrical.DCCertificate
+public import CslibFrontier.Languages.Electrical.Rails
 public import CslibFrontier.Languages.Electrical.SeveralClamps
 public import CslibFrontier.Languages.Electrical.SignalRange
 import Mathlib.Data.List.Sections
@@ -35,10 +36,10 @@ many corners (potentials and currents, of which only the charges and fluxes matt
 * `ClampRegionCert.recovers_of_ranges`: from every start with each charge and flux in a range, if
   all corners of the ranges are listed. **Power-on** is the case of ranges that are zero;
 * `ClampRegionCert.recovers_of_rests`: after a **step of the inputs**, from every steady state for
-  constant inputs in stated ranges in which no clamp acts.
+  constant inputs in stated ranges that has every clamp voltage between its rails, or at one.
 
 In each case there is a trajectory from the start, for locally Lipschitz laws, and every trajectory
-from it converges to the steady state, a trajectory in which no clamp acts
+from it converges to the steady state, a trajectory with every clamp voltage between its rails
 (`ClampRegionCert.isClippedTrajectoryOn_rest`). Nothing is said about other starts, nor about how
 long recovery takes.
 -/
@@ -201,10 +202,11 @@ private theorem IsRestAt.isClippedTrajectoryOn (hc : (c.withClamps K).check = tr
     (h : IsRestAt c K w s) (hg : ∀ k, g k (Netlist.clampVoltage s.1 k) = 0) :
     c.IsClippedTrajectoryOn K g w (fun _ => s.1) (fun _ => s.2) (Ici 0) := by
   have h₀ : (fun k => g k (Netlist.clampVoltage s.1 k)) = 0 := funext hg
-  have := (Netlist.isTrajectoryOn_iff hc (uniqueDiffOn_Ici 0)
-    (u := fun _ => Fin.append w (0 : Fin K.length → ℝ)) (φ := fun _ => s.1) (i := fun _ => s.2)).2
-      fun t _ => (hasDerivWithinAt_const t _ _).congr_deriv (Eq.symm h)
-  rw [← h₀] at this
+  have := Netlist.isTrajectoryOn_const_of_residual_eq_zero hc (uniqueDiffOn_Ici 0) h
+  rw [← h₀, show (fun j => (Fin.append s.1 s.2 : Fin (c.withClamps K).size → ℝ) (Fin.castAdd _ j)) =
+    s.1 from funext (Fin.append_left _ _), show (fun b => (Fin.append s.1 s.2 :
+      Fin (c.withClamps K).size → ℝ) (Fin.natAdd _ b)) = s.2 from funext (Fin.append_right _ _)]
+    at this
   exact this
 
 end ClampRegionCert
@@ -268,7 +270,7 @@ private theorem rest_mem (h : cert.check c K R u = true) (k : Fin K.length) :
   exact ⟨by linarith, by linarith, by linarith, by linarith⟩
 
 /-- **The steady state** of the certificate is a constant trajectory for all laws of the clamps,
-and no clamp acts in it. -/
+with every clamp voltage between its rails. -/
 theorem isClippedTrajectoryOn_rest (h : cert.check c K R u = true)
     (hg : ∀ k, IsRailLaw (1 / (R k).conductance : ℚ) (R k).lo (R k).hi (g k)) :
     c.IsClippedTrajectoryOn K g (realOfList c.inputs u) (fun _ => (unknowns c K cert.rest).1)
@@ -326,9 +328,7 @@ private theorem recovers_of_state_eq (h : cert.check c K R u = true)
     refine regionStorage_le_one_of_mem_convexHull hst.posDef.posSemidef (fun k => ?_) hst.q_nonneg
       hg he (fun k => (rest_mem h k).2.2) (S := S.state '' (unknowns c K '' {s | s ∈ cert.corners}))
       ?_ ?_
-    · have := hR k
-      simp only [Rails.check, Bool.and_eq_true, decide_eq_true_eq] at this
-      exact Rat.cast_pos.2 (one_div_pos.2 this.2)
+    · simpa using Rails.conductance_pos (hR k)
     · rintro _ ⟨_, ⟨v, hv, rfl⟩, rfl⟩
       obtain ⟨hlen, hle⟩ := hcorner v hv
       have hlen₁ : cert.rest.length = (c.withClamps K).size := by
@@ -352,20 +352,6 @@ private theorem recovers_of_state_eq (h : cert.check c K R u = true)
       ((S.continuous_currents.tendsto x₁).comp hlim).congr'
         ((eventually_ge_atTop 0).mono fun t ht => (hr t ht).2.symm)⟩
 
-/-- Charges and fluxes are linear in the potentials and currents. -/
-private theorem isLinearMap_stored (c : Netlist) :
-    IsLinearMap ℝ fun s : (Fin c.nodes → ℝ) × (Fin c.branches.length → ℝ) => c.stored s.1 s.2 := by
-  have hpot (φ φ' : Fin c.nodes → ℝ) (p : ℕ) :
-      potential (φ + φ') p = potential φ p + potential φ' p := by
-    simp [potential_eq_sum, Finset.sum_add_distrib, ite_add_zero]
-  have hpot' (a : ℝ) (φ : Fin c.nodes → ℝ) (p : ℕ) :
-      potential (a • φ) p = a * potential φ p := by
-    simp [potential_eq_sum, Finset.mul_sum]
-  refine ⟨fun s t => funext fun b => ?_, fun a s => funext fun b => ?_⟩ <;>
-    simp only [Netlist.stored, Prod.fst_add, Prod.snd_add, Prod.smul_fst, Prod.smul_snd,
-      Pi.add_apply, Pi.smul_apply, smul_eq_mul] <;>
-    cases (c.branches.get b).elem <;> simp only [hpot, hpot'] <;> ring
-
 /-- **Recovery from the convex hull of the corners.** Let the certificate be accepted for the
 constant inputs `u`. For all clamp laws with the stated rails and at most the stated conductances,
 the circuit recovers from every start whose charges and fluxes lie in the convex hull of those of
@@ -377,7 +363,7 @@ theorem recovers_of_check (h : cert.check c K R u = true)
       (unknowns c K s).1 (unknowns c K s).2) '' {s | s ∈ cert.corners})) :
     c.RecoversFrom K g (realOfList c.inputs u) (unknowns c K cert.rest).1
       (unknowns c K cert.rest).2 φ₀ i₀ := by
-  let L := (isLinearMap_stored (c.withClamps K)).mk' _
+  let L := (Netlist.isLinearMap_stored (c.withClamps K)).mk' _
   rw [show (fun s => (c.withClamps K).stored (unknowns c K s).1 (unknowns c K s).2) ''
       {s | s ∈ cert.corners} = L '' (unknowns c K '' {s | s ∈ cert.corners}) from
     (image_image L (unknowns c K) _).symm, ← L.image_convexHull] at hs
@@ -531,7 +517,9 @@ private theorem convex_rests (R : Fin K.length → Rails) :
   · have happ {p q : ℕ} (x x' : Fin p → ℝ) (y y' : Fin q → ℝ) :
         Fin.append (a • x + b • x') (a • y + b • y') =
           a • Fin.append x y + b • Fin.append x' y' :=
-      funext (Fin.addCases (fun j => by simp) fun j => by simp)
+      (Netlist.isLinearMap_append.map_add (a • (x, y)) (b • (x', y'))).trans (congrArg₂ (· + ·)
+        (Netlist.isLinearMap_append.map_smul a (x, y))
+        (Netlist.isLinearMap_append.map_smul b (x', y')))
     have h₁ := happ s.1 s'.1 s.2 s'.2
     have h₂ := happ w w' (0 : Fin K.length → ℝ) 0
     simp only [smul_zero, add_zero] at h₂
@@ -544,8 +532,10 @@ private theorem convex_rests (R : Fin K.length → Rails) :
     exact h₁ ▸ convex_Icc _ _ (hs k) (hs' k) ha hb hab
 
 /-- **Recovery after a step of the inputs.** Let the corners be steady states for the corners of
-the input ranges `U`. For all inputs `w` in these ranges there is a steady state in which no clamp
-acts; and from every such state the circuit recovers when the inputs step to `u`. -/
+the input ranges `U`. For all inputs `w` in these ranges there is a steady state with every clamp
+voltage in the closed interval between its rails; and from every such state the circuit recovers
+when the inputs step to `u`. A steady state with a clamp voltage beyond a rail is not covered, even
+if the law carries no current there. -/
 theorem recovers_of_rests (h : cert.check c K R u = true) {U : List SignalRange}
     (hU : cert.checkRests c K R U = true)
     (hg : ∀ k, IsRailLaw (1 / (R k).conductance : ℚ) (R k).lo (R k).hi (g k))

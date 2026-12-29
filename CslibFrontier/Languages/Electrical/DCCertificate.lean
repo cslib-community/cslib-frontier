@@ -213,7 +213,7 @@ private theorem residual_eq_zero_of_isTrajectoryOn_const (hc : c.check = true) {
   exact (hs t ht).eq_deriv _ ((isTrajectoryOn_iff hc hs).1 h t ht) (hasDerivWithinAt_const t s _)
 
 /-- A solution of the DC equations is a constant trajectory. -/
-private theorem isTrajectoryOn_const_of_residual_eq_zero (hc : c.check = true) {s : Set ℝ}
+theorem isTrajectoryOn_const_of_residual_eq_zero (hc : c.check = true) {s : Set ℝ}
     (hs : UniqueDiffOn ℝ s) {u₀ : Fin c.inputs → ℝ} {z : Fin c.size → ℝ}
     (h : c.mna.F *ᵥ z + c.mna.G *ᵥ u₀ + c.mna.b = 0) :
     c.IsTrajectoryOn (fun _ => u₀) (fun _ => fun j => z (Fin.castAdd _ j))
