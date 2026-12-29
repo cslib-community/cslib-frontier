@@ -5,9 +5,10 @@ Authors: Christian Reitwiessner
 -/
 
 module
--- upstream: local-only (formalization of JurgensenKonstantinidis1997, §9)
+-- upstream: candidate
 public import CslibFrontier.Computability.Languages.Code.StorageTypes
 import CslibFrontier.Foundations.Order.FiniteFixedPoint
+import CslibFrontier.Foundations.Computability.MyhillNerodeMinimalDFAAndSyntacticMonoid
 
 /-!
 # The storage type pushdown
@@ -51,7 +52,7 @@ can also be read; that storage type is not covered here.
   Languages*, Vol. 1, Ch. 8, pp. 511–607, 1997.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Language
 
@@ -71,7 +72,7 @@ variable {Z Γ Q : Type} [DecidableEq Z]
 alphabet `Z`: a configuration is a stack (its head is the top), initially empty; the test `τ`
 checks that the topmost symbol is `τ` (`none` for the empty stack), and the instructions push a
 symbol or pop the stack. -/
-def pushdown (Z : Type) [DecidableEq Z] : StorageType where
+@[expose] def pushdown (Z : Type) [DecidableEq Z] : StorageType where
   Config := List Z
   init := []
   Test := Option Z
@@ -83,7 +84,7 @@ def pushdown (Z : Type) [DecidableEq Z] : StorageType where
     | .pop, _ :: c => some c
 
 /-- An optional test requirement, evaluated on a stack with top `b`. -/
-def gOk : Option (Option Z × Bool) → Option Z → Bool
+@[expose] def gOk : Option (Option Z × Bool) → Option Z → Bool
   | none, _ => true
   | some g, b => decide (b = g.1) == g.2
 
@@ -167,17 +168,17 @@ theorem AccR.exists_reaches {p : Q} {b : Option Z} (h : AccR A p b) (γ : List Z
 
 /-- From `p` on the stack `β`, an accepting state is reachable: either above `β`, or after the
 top of `β` is popped for the first time. -/
-def AccP (A : (pushdown Z).Automaton Γ Q) : Q → List Z → Prop
+private def AccP (A : (pushdown Z).Automaton Γ Q) : Q → List Z → Prop
   | p, [] => AccR A p none
   | p, z :: β => AccR A p (some z) ∨ ∃ t ∈ A.trans, Summ A (some z) p t.src ∧
       t.instr = some .pop ∧ gOk t.guard (some z) = true ∧ AccP A t.dst β
 
-theorem accP_of_accR {p : Q} {β : List Z} (h : AccR A p β.head?) : AccP A p β := by
+private theorem accP_of_accR {p : Q} {β : List Z} (h : AccR A p β.head?) : AccP A p β := by
   cases β with
   | nil => exact h
   | cons z β => exact .inl h
 
-theorem accP_of_summ {p r : Q} {β : List Z} (hs : Summ A β.head? p r) (h : AccP A r β) :
+private theorem accP_of_summ {p r : Q} {β : List Z} (hs : Summ A β.head? p r) (h : AccP A r β) :
     AccP A p β := by
   cases β with
   | nil => exact .summ hs h
@@ -186,7 +187,7 @@ theorem accP_of_summ {p r : Q} {β : List Z} (hs : Summ A β.head? p r) (h : Acc
     · exact .inl (.summ hs h)
     · exact .inr ⟨t, ht, hs.trans' hs', hi, hg, h⟩
 
-theorem accP_of_reaches {p q : Q} {β d : (pushdown Z).Config} {w : List Γ}
+private theorem accP_of_reaches {p q : Q} {β d : (pushdown Z).Config} {w : List Γ}
     (h : A.Reaches p β w q d) :
     A.accept q = true → AccP A p β := by
   induction h with
@@ -225,30 +226,12 @@ theorem accepts_eq_empty_iff_not_accR : A.accepts = ∅ ↔ ¬ AccR A A.start no
 
 /-! ### Saturation -/
 
-/-- If an extensive map `F` on `Finset β` turns sets of elements satisfying `P` into such sets,
-and every `F`-closed set contains all elements satisfying `P`, then `P` holds exactly on the
-closure of `∅` under `F` (computed in at most `|β|` rounds). -/
-theorem mem_iterate_card_iff {β : Type} [Fintype β] [DecidableEq β] {F : Finset β → Finset β}
-    (hF : ∀ X, X ⊆ F X) {P : β → Prop} (hs : ∀ X : Finset β, (∀ x ∈ X, P x) → ∀ x ∈ F X, P x)
-    (hc : ∀ X, F X ⊆ X → ∀ x, P x → x ∈ X) (x : β) :
-    x ∈ DFA.finsetClosure F (Finset.univ : Finset β).card ∅ ↔ P x := by
-  rw [DFA.finsetClosure_eq_iterate]
-  have key : ∀ k, ∀ x ∈ F^[k] ∅, P x := by
-    intro k
-    induction k with
-    | zero => simp
-    | succ k ih =>
-      rw [Function.iterate_succ_apply']
-      exact hs _ ih
-  refine ⟨key _ x, fun hx => hc _ ?_ x hx⟩
-  rw [Finset.iterate_fixed_of_subset hF (fun _ _ => Finset.subset_univ _)
-    (Finset.empty_subset _)]
-
 /-- Some transition of `A` satisfies `P`. -/
-def ExTrans (A : (pushdown Z).Automaton Γ Q) (P : (pushdown Z).Trans Γ Q → Prop) : Prop :=
+private def ExTrans (A : (pushdown Z).Automaton Γ Q) (P : (pushdown Z).Trans Γ Q → Prop) : Prop :=
   ∃ t ∈ A.trans, P t
 
-instance (P : (pushdown Z).Trans Γ Q → Prop) [DecidablePred P] : Decidable (ExTrans A P) :=
+private instance (P : (pushdown Z).Trans Γ Q → Prop) [DecidablePred P] :
+    Decidable (ExTrans A P) :=
   Multiset.decidableExistsMultiset
 
 instance : DecidableEq (pushdown Z).Instr := inferInstanceAs (DecidableEq (PDInstr Z))
@@ -256,7 +239,7 @@ instance : DecidableEq (pushdown Z).Instr := inferInstanceAs (DecidableEq (PDIns
 variable [Fintype Z] [Fintype Q] [DecidableEq Q]
 
 /-- One application of the rules of `Summ` to the triples in `X`. -/
-def SummRule (A : (pushdown Z).Automaton Γ Q) (X : Finset (Option Z × Q × Q)) :
+private def SummRule (A : (pushdown Z).Automaton Γ Q) (X : Finset (Option Z × Q × Q)) :
     Option Z × Q × Q → Prop
   | (b, p, q) => p = q ∨
     ExTrans A (fun t => t.src = p ∧ t.instr = none ∧ gOk t.guard b = true ∧ (b, t.dst, q) ∈ X) ∨
@@ -264,7 +247,8 @@ def SummRule (A : (pushdown Z).Automaton Γ Q) (X : Finset (Option Z × Q × Q))
       gOk t.guard b = true ∧ (some z, t.dst, t'.src) ∈ X ∧ t'.instr = some .pop ∧
       gOk t'.guard (some z) = true ∧ (b, t'.dst, q) ∈ X
 
-instance (X : Finset (Option Z × Q × Q)) : DecidablePred (SummRule A X) := fun (_, _, _) => by
+private instance (X : Finset (Option Z × Q × Q)) : DecidablePred (SummRule A X) :=
+    fun (_, _, _) => by
   unfold SummRule
   have (t : (pushdown Z).Trans Γ Q) : Decidable (t.instr = none) := inferInstance
   have (t : (pushdown Z).Trans Γ Q) (z : Z) : Decidable (t.instr = some (.push z)) :=
@@ -274,16 +258,18 @@ instance (X : Finset (Option Z × Q × Q)) : DecidablePred (SummRule A X) := fun
   infer_instance
 
 /-- The saturation step for `Summ`. -/
-def summStep (A : (pushdown Z).Automaton Γ Q) (X : Finset (Option Z × Q × Q)) :
+private def summStep (A : (pushdown Z).Automaton Γ Q) (X : Finset (Option Z × Q × Q)) :
     Finset (Option Z × Q × Q) :=
   X ∪ Finset.univ.filter (SummRule A X)
 
 /-- The summaries of `A`, computed by saturation. -/
-def summSet (A : (pushdown Z).Automaton Γ Q) : Finset (Option Z × Q × Q) :=
+private def summSet (A : (pushdown Z).Automaton Γ Q) : Finset (Option Z × Q × Q) :=
   DFA.finsetClosure (summStep A) (Finset.univ : Finset (Option Z × Q × Q)).card ∅
 
-theorem summ_iff_mem (b : Option Z) (p q : Q) : Summ A b p q ↔ (b, p, q) ∈ summSet A := by
-  refine (mem_iterate_card_iff (P := fun x => Summ A x.1 x.2.1 x.2.2)
+private theorem summ_iff_mem (b : Option Z) (p q : Q) :
+    Summ A b p q ↔ (b, p, q) ∈ summSet A := by
+  rw [summSet, DFA.finsetClosure_eq_iterate, Finset.card_univ]
+  refine (Cslib.ForMathlib.Finset.mem_iterate_card_iff (P := fun x => Summ A x.1 x.2.1 x.2.2)
     (fun _ => Finset.subset_union_left) ?_ ?_ (b, p, q)).symm
   · intro X hX x hx
     rcases Finset.mem_union.mp hx with hx | hx
@@ -307,26 +293,27 @@ theorem summ_iff_mem (b : Option Z) (p q : Q) : Summ A b p q ↔ (b, p, q) ∈ s
       exact hm (Or.inr (Or.inr ⟨_, ht, _, ht', _, rfl, hi, hg, hX ih, hi', hg', hX ih'⟩))
 
 /-- One application of the rules of `AccR` to the pairs in `X`, given the summaries `S`. -/
-def AccRule (A : (pushdown Z).Automaton Γ Q) (S : Finset (Option Z × Q × Q))
+private def AccRule (A : (pushdown Z).Automaton Γ Q) (S : Finset (Option Z × Q × Q))
     (X : Finset (Q × Option Z)) (x : Q × Option Z) : Prop :=
   A.accept x.1 = true ∨ (∃ q, (x.2, x.1, q) ∈ S ∧ (q, x.2) ∈ X) ∨
     ExTrans A fun t => ∃ z : Z, t.src = x.1 ∧ t.instr = some (.push z) ∧
       gOk t.guard x.2 = true ∧ (t.dst, some z) ∈ X
 
-instance (S : Finset (Option Z × Q × Q)) (X : Finset (Q × Option Z)) :
+private instance (S : Finset (Option Z × Q × Q)) (X : Finset (Q × Option Z)) :
     DecidablePred (AccRule A S X) := fun _ => by
   unfold AccRule
   infer_instance
 
 /-- The saturation step for `AccR`. -/
-def accStep (A : (pushdown Z).Automaton Γ Q) (S : Finset (Option Z × Q × Q))
+private def accStep (A : (pushdown Z).Automaton Γ Q) (S : Finset (Option Z × Q × Q))
     (X : Finset (Q × Option Z)) : Finset (Q × Option Z) :=
   X ∪ Finset.univ.filter (AccRule A S X)
 
-theorem accR_iff_mem (p : Q) (b : Option Z) :
+private theorem accR_iff_mem (p : Q) (b : Option Z) :
     AccR A p b ↔ (p, b) ∈ DFA.finsetClosure (accStep A (summSet A))
       (Finset.univ : Finset (Q × Option Z)).card ∅ := by
-  refine (mem_iterate_card_iff (P := fun x => AccR A x.1 x.2)
+  rw [DFA.finsetClosure_eq_iterate, Finset.card_univ]
+  refine (Cslib.ForMathlib.Finset.mem_iterate_card_iff (P := fun x => AccR A x.1 x.2)
     (fun _ => Finset.subset_union_left) ?_ ?_ (p, b)).symm
   · intro X hX x hx
     rcases Finset.mem_union.mp hx with hx | hx
@@ -346,7 +333,7 @@ theorem accR_iff_mem (p : Q) (b : Option Z) :
     | summ hs _ ih => exact hm (Or.inr (Or.inl ⟨_, (summ_iff_mem _ _ _).mp hs, hX ih⟩))
     | push ht hi hg _ ih => exact hm (Or.inr (Or.inr ⟨_, ht, _, rfl, hi, hg, hX ih⟩))
 
-instance (p : Q) (b : Option Z) : Decidable (AccR A p b) :=
+private instance (p : Q) (b : Option Z) : Decidable (AccR A p b) :=
   decidable_of_iff _ (accR_iff_mem p b).symm
 
 end StorageType
