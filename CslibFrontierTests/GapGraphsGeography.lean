@@ -9,6 +9,7 @@ module
 import CslibFrontier.Computability.Complexity.Classes.Space.GeneralizedGeography
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.AnyEndpoints
 import CslibFrontier.Computability.Complexity.Problems.SetCover.IncidenceDual
+import CslibFrontier.Computability.Complexity.Problems.XORSAT.Assignment
 import CslibFrontier.Computability.PCP.Approximation.GapLin
 import CslibFrontier.Computability.PCP.Approximation.IndependentSet
 
@@ -86,14 +87,15 @@ private theorem nonempty_of_polyTimeReducible {α β : Type} {encA : α ↪ List
   let ⟨f, _, hyes, hno⟩ := h
   ⟨⟨f a, hyes ha⟩, ⟨f b, hno hb⟩⟩
 
-/-- The fixed GapLin thresholds have both promised sides. Empty formulas still emit equations. -/
+/-- Width-three GapLin has both promised sides at the upper soundness endpoint. Empty formulas
+still emit equations. -/
 example :
-    (∃ x, x ∈ (GapLin (4 / 7) (4 / 7 * (1 - 1 / (6 * 2 ^ 77)))).yes) ∧
-    (∃ x, x ∈ (GapLin (4 / 7) (4 / 7 * (1 - 1 / (6 * 2 ^ 77)))).no) ∧
-    (GapLin.reduce []).length = 7 := by
+    let Q := (GapLin (4 / 7) (4 / 7)).restrict {F | ∀ e ∈ F, e.vars.length ≤ 3}
+    (∃ x, x ∈ Q.yes) ∧ (∃ x, x ∈ Q.no) ∧ (GapLin.reduce []).length = 7 := by
   obtain ⟨hyes, hno⟩ := GapLin.mapsTo_reduce (s₀ := s₀)
-    (s := 4 / 7 * (1 - 1 / (6 * 2 ^ 77))) (by norm_num [s₀]) (by norm_num)
-  refine ⟨⟨_, hyes satFormula_mem_yes⟩, ⟨_, hno contradiction_mem_no⟩, ?_⟩
+    (s := 4 / 7) (by norm_num [s₀]) le_rfl
+  refine ⟨⟨_, hyes satFormula_mem_yes, fun _ he => GapLin.width_reduce satFormula he⟩,
+    ⟨_, hno contradiction_mem_no, fun _ he => GapLin.width_reduce _ he⟩, ?_⟩
   rw [GapLin.length_reduce]
   decide
 
@@ -300,6 +302,17 @@ namespace CslibFrontierTests.GapLin
 
 open Cslib.Complexity Cslib.Logic.PL
 
+/-- The two occurrences of the large label cancel in the first equation. A short assignment
+defaults the second coordinate to false. -/
+example :
+    let F : XORSAT.System := [⟨[2 ^ 128, 2 ^ 128, 7], true⟩, ⟨[2 ^ 128], true⟩]
+    (∀ e ∈ F, e.vars.length ≤ 3) ∧
+      F.countSat (XORSAT.assignment F [true, true]) = 2 ∧
+      F.countSat (XORSAT.assignment F [true]) = 1 := by
+  refine ⟨fun e he => ?_, by decide⟩
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at he
+  rcases he with rfl | rfl <;> decide
+
 /-- The clause `x₀ ∨ ¬x₀ ∨ x₁` is satisfied by every assignment, so four of its seven equations
 hold, even though a variable repeats. -/
 example (σ : ℕ → Bool) :
@@ -320,18 +333,33 @@ namespace CslibFrontierTests.GapTwoCSPUpperBounds
 open Cslib Cslib.Complexity Cslib.PCP Cslib.PCP.Encoded
 
 /-- A well-formed loop forbidding every pair of labels: every labelling violates it. -/
-private def unsatGraph : Graph (Bool → Bool → Bool) := ⟨1, [⟨0, 0, fun _ _ => false⟩]⟩
+private def unsatGraph (α : Type) : Graph (α → α → Bool) := ⟨1, [⟨0, 0, fun _ _ => false⟩]⟩
 
-example : unsatGraph ∈ ((GapTwoCSP Bool (1 - 1 / 2)).restrict {g | g.WellFormed}).no := by
-  refine ⟨(mem_no_GapTwoCSP (by norm_num)).2 ?_, (Graph.isWellFormed_eq_true _).1 rfl⟩
-  have h := (unsatGraph.toGraph id).inv_card_le_unsatVal fun ⟨σ, hσ⟩ => by
-    simpa [ConstraintGraph.Satisfies, Graph.toGraph, unsatGraph] using hσ ⟨0, by decide⟩
-  have h1 : (1 : ℝ) ≤ (unsatGraph.toGraph id).unsatVal := by simpa [unsatGraph] using h
+/-- The rejecting loop is a no-instance for every soundness in `[0, 1)`. -/
+private theorem unsatGraph_mem_no (α : Type) {s : ℝ} (h₀ : 0 ≤ s) (h₁ : s < 1) :
+    unsatGraph α ∈ ((GapTwoCSP α s).restrict {g | g.WellFormed}).no := by
+  refine ⟨(mem_no_GapTwoCSP h₁).2 ?_, (Graph.isWellFormed_eq_true _).1 rfl⟩
+  have h := ((unsatGraph α).toGraph id).inv_card_le_unsatVal fun ⟨σ, hσ⟩ => by
+    simpa [ConstraintGraph.Satisfies, Graph.toGraph, unsatGraph] using
+      hσ ⟨0, by simp [unsatGraph]⟩
+  have hgap : (1 : ℝ) ≤ ((unsatGraph α).toGraph id).unsatVal := by simpa [unsatGraph] using h
   linarith
+
+example : unsatGraph Bool ∈ ((GapTwoCSP Bool (1 - 1 / 2)).restrict {g | g.WellFormed}).no :=
+  unsatGraph_mem_no Bool (by norm_num) (by norm_num)
+
+example : unsatGraph (Fin 3 → Bool) ∈
+    ((GapTwoCSP (Fin 3 → Bool) (1 - 1 / (9 * 2 ^ 77))).restrict {g | g.WellFormed}).no :=
+  unsatGraph_mem_no (Fin 3 → Bool) (by norm_num) (by norm_num)
 
 example : (⟨1, [⟨0, 0, fun a b => a == b⟩]⟩ : Graph (Bool → Bool → Bool)) ∈
     ((GapTwoCSP Bool (1 - 1 / 2)).restrict {g | g.WellFormed}).yes :=
   ⟨mem_yes_GapTwoCSP.2 ⟨fun _ => true, fun i => by
+    simp [ConstraintGraph.Satisfies, Graph.toGraph]⟩, (Graph.isWellFormed_eq_true _).1 rfl⟩
+
+example : (⟨1, [⟨0, 0, fun a _ => a 0⟩]⟩ : Graph ((Fin 3 → Bool) → (Fin 3 → Bool) → Bool)) ∈
+    ((GapTwoCSP (Fin 3 → Bool) (1 - 1 / (9 * 2 ^ 77))).restrict {g | g.WellFormed}).yes :=
+  ⟨mem_yes_GapTwoCSP.2 ⟨fun _ _ => true, fun i => by
     simp [ConstraintGraph.Satisfies, Graph.toGraph]⟩, (Graph.isWellFormed_eq_true _).1 rfl⟩
 
 end CslibFrontierTests.GapTwoCSPUpperBounds
