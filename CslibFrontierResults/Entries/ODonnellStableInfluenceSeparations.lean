@@ -47,9 +47,8 @@ register_result "odonnell-pseudorandomness-separations" where
     Cslib.BitString.stableInfluence_zero_xor_majority,
     Cslib.BitString.one_sub_sqrt_le_stableInfluence_zero_xor_majority,
     Cslib.BitString.isFourierRegular_xor_majority,
-    Cslib.BitString.abs_fourierCoeff_le_sqrt_div_of_stableInfluence_le,
-    Cslib.BitString.stableInfluence_zero,
-    Cslib.BitString.forall_stableInfluence_zero_le_iff_abs_fourierCoeff_le_sqrt,
+    Cslib.BitString.isKWiseFourierRegular_sqrt_div_of_stableInfluence_le,
+    Cslib.BitString.forall_stableInfluence_zero_le_iff_isKWiseFourierRegular_sqrt,
     Cslib.BitString.influence_le_of_monotone_of_abs_fourierCoeff_singleton_le,
     Cslib.BitString.isFourierRegular_of_monotone_of_abs_fourierCoeff_singleton_le
   ]
@@ -58,7 +57,7 @@ register_result "odonnell-pseudorandomness-separations" where
     influences for any ε < 1/2. (c) On any nonempty cube, full parity has ((1 - δ)^(n - 1), δ)- \
     small stable influences yet is not ε-regular for any ε < 1. (d–e) For \
     f(x) = x_0 Maj_{2m+1}(x'), Inf_0^(1 - δ)[f] = Stab_{1 - δ}[Maj_{2m+1}] ≥ 1 - √δ for \
-    δ ∈ [0, 1], while f is 1 / √(2m + 1)-regular. (f) (ε, δ)-small stable influences \
+    δ ∈ [0, 1], while f is 1 / √(2m + 1)-regular. (f) (ε, δ)-small stable influences imply \
     (√(ε / (1 - δ)^(k - 1)), k)-regularity. (g) For 0 ≤ ε, (ε, 1)-small stable influences are \
     equivalent to (√ε, 1)-regularity. (h) A monotone (ε, 1)-regular Boolean function is ε-regular \
     and has ε-small influences."

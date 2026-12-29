@@ -7,13 +7,15 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.BooleanAnalysis.MajorityStability
-public import CslibFrontier.Foundations.BooleanAnalysis.Monotone
 public import CslibFrontier.Foundations.BooleanAnalysis.Regularity
 public import CslibFrontier.Foundations.BooleanAnalysis.StableInfluence
+public import CslibFrontier.Foundations.Data.BitString.Threshold
 public import Mathlib.Logic.Function.DependsOn
 import CslibFrontier.Foundations.BooleanAnalysis.InnerProduct
+import CslibFrontier.Foundations.BooleanAnalysis.MajorityStability
+import CslibFrontier.Foundations.BooleanAnalysis.Monotone
 import CslibFrontier.Foundations.BooleanAnalysis.SpectrumObstructions
+import CslibFrontier.Foundations.BooleanAnalysis.Variance
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Analysis.Convex.SpecificFunctions.Deriv
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv
@@ -51,9 +53,9 @@ and small stable influences [O'Donnell, Fact 6.8, Exercises 6.3 and 6.5(a–h)][
     (`BitString.one_sub_sqrt_le_stableInfluence_zero_xor_majority`), while `f` is
     `1 / √(2 m + 1)`-regular (`BitString.isFourierRegular_xor_majority`).
   - (f) `(ε, δ)`-small stable influences (`0 ≤ δ < 1`) imply `(√(ε / (1 - δ) ^ (k - 1)), k)`-
-    regularity (`BitString.abs_fourierCoeff_le_sqrt_div_of_stableInfluence_le`).
+    regularity (`BitString.isKWiseFourierRegular_sqrt_div_of_stableInfluence_le`).
   - (g) `(ε, 1)`-small stable influences are equivalent to `(√ε, 1)`-regularity for `0 ≤ ε`
-    (`BitString.forall_stableInfluence_zero_le_iff_abs_fourierCoeff_le_sqrt`).
+    (`BitString.forall_stableInfluence_zero_le_iff_isKWiseFourierRegular_sqrt`).
   - (h) A monotone Boolean function that is `(ε, 1)`-regular is both `ε`-regular and has `ε`-small
     influences (`BitString.isFourierRegular_of_monotone_of_abs_fourierCoeff_singleton_le`,
     `BitString.influence_le_of_monotone_of_abs_fourierCoeff_singleton_le`).
@@ -68,9 +70,8 @@ and small stable influences [O'Donnell, Fact 6.8, Exercises 6.3 and 6.5(a–h)][
 * `Cslib.BitString.stableInfluence_zero_xor_majority`,
   `Cslib.BitString.one_sub_sqrt_le_stableInfluence_zero_xor_majority`: Exercise 6.5(d).
 * `Cslib.BitString.isFourierRegular_xor_majority`: Exercise 6.5(e).
-* `Cslib.BitString.abs_fourierCoeff_le_sqrt_div_of_stableInfluence_le`: Exercise 6.5(f).
-* `Cslib.BitString.stableInfluence_zero`,
-  `Cslib.BitString.forall_stableInfluence_zero_le_iff_abs_fourierCoeff_le_sqrt`: Exercise 6.5(g).
+* `Cslib.BitString.isKWiseFourierRegular_sqrt_div_of_stableInfluence_le`: Exercise 6.5(f).
+* `Cslib.BitString.forall_stableInfluence_zero_le_iff_isKWiseFourierRegular_sqrt`: Exercise 6.5(g).
 * `Cslib.BitString.isFourierRegular_of_monotone_of_abs_fourierCoeff_singleton_le`,
   `Cslib.BitString.influence_le_of_monotone_of_abs_fourierCoeff_singleton_le`: Exercise 6.5(h).
 
@@ -144,41 +145,8 @@ theorem expect_stableInfluence_signVal {δ : ℝ} (hδ : δ ≠ 2) (i : ι) :
 
 /-! ### Exercise 6.3: Nonconstant `k`-juntas have a notable coordinate -/
 
-/-- If `f` depends only on `J`, then every Fourier coefficient outside the subsets of `J`
-vanishes. -/
-private theorem fourierCoeff_eq_zero_of_dependsOn {f : (ι → Bool) → ℝ} {J S : Finset ι}
-    (hdep : DependsOn f (J : Set ι)) (hS : ¬S ⊆ J) : fourierCoeff f S = 0 := by
-  obtain ⟨j, hjS, hjJ⟩ := not_subset.1 hS
-  have hinv : Function.Involutive (fun x : ι → Bool => update x j (!x j)) := fun x => by
-    funext i
-    by_cases hi : i = j
-    · subst hi; simp
-    · simp [hi]
-  let flip : (ι → Bool) ≃ (ι → Bool) :=
-    ⟨fun x => update x j (!x j), fun x => update x j (!x j), hinv, hinv⟩
-  have hneg : ∀ x, f (flip x) * chi ℝ S (flip x) = -(f x * chi ℝ S x) := fun x => by
-    have hfx : flip x = update x j (!x j) := rfl
-    have hf : f (flip x) = f x := hdep fun i hi => by
-      have hij : i ≠ j := fun h => hjJ (h ▸ hi)
-      rw [hfx, update_of_ne hij]
-    have hchi : chi ℝ S (flip x) = -chi ℝ S x := by
-      rw [chi, chi, ← mul_prod_erase _ _ hjS, ← mul_prod_erase _ _ hjS]
-      have hrest : ∏ i ∈ S.erase j, (-1 : ℝ) ^ (flip x i).toNat =
-          ∏ i ∈ S.erase j, (-1 : ℝ) ^ (x i).toNat :=
-        prod_congr rfl fun i hi => by rw [hfx, update_of_ne (ne_of_mem_erase hi)]
-      rw [hrest, hfx, update_self]
-      cases x j <;> norm_num
-    rw [hf, hchi, mul_neg]
-  have hsum : ∑ x, f x * chi ℝ S x = -(∑ x, f x * chi ℝ S x) := by
-    calc ∑ x, f x * chi ℝ S x
-        = ∑ x, f (flip x) * chi ℝ S (flip x) := (Fintype.sum_equiv flip _ _ fun _ => rfl).symm
-      _ = ∑ x, -(f x * chi ℝ S x) := sum_congr rfl fun x _ => hneg x
-      _ = -(∑ x, f x * chi ℝ S x) := by rw [sum_neg_distrib]
-  rw [fourierCoeff, Fintype.expect_eq_sum_div_card,
-    show ∑ x, f x * chi ℝ S x = 0 by linarith, zero_div]
-
 /-- The expectation of a `J`-junta equals the expectation of its restriction to `J → Bool`. -/
-theorem expect_signVal_eq_restrict {f : (ι → Bool) → Bool} {J : Finset ι}
+private theorem expect_signVal_eq_restrict {f : (ι → Bool) → Bool} {J : Finset ι}
     (hdep : DependsOn f (J : Set ι)) :
     (𝔼 x : ι → Bool, signVal (f x)) =
       𝔼 a : J → Bool, signVal (f fun i => if hi : i ∈ J then a ⟨i, hi⟩ else false) := by
@@ -198,66 +166,34 @@ theorem expect_signVal_eq_restrict {f : (ι → Bool) → Bool} {J : Finset ι}
       signVal (g p.fst)))
   simpa [Fintype.expect_const] using h1
 
-/-- A nonconstant Boolean function on a finite nonempty cube `α` has variance at least
+/-- A nonconstant Boolean function on a finite cube `α` has variance at least
 `(1 / 2) ^ (card α - 1)`. -/
-theorem variance_ge_of_nonconst {α : Type*} [Fintype α] [DecidableEq α]
-    {g : (α → Bool) → Bool} (hnc : ∃ a b, g a ≠ g b) (hpos_card : 1 ≤ Fintype.card α) :
+private theorem variance_ge_of_nonconst {α : Type*} [Fintype α] [DecidableEq α]
+    {g : (α → Bool) → Bool} (hnc : ∃ a b, g a ≠ g b) :
     (1 / 2 : ℝ) ^ (Fintype.card α - 1) ≤ 1 - (𝔼 a : α → Bool, signVal (g a)) ^ 2 := by
-  let c : ℕ := #{a : α → Bool | g a = true}
   obtain ⟨a₀, b₀, hab⟩ := hnc
-  have hc_pos : 1 ≤ c := by
-    have ⟨z, hz⟩ : ∃ z, g z = true := by
-      cases ha : g a₀ <;> cases hb : g b₀
-      · exact absurd (ha.trans hb.symm) hab
-      · exact ⟨b₀, hb⟩
-      · exact ⟨a₀, ha⟩
-      · exact absurd (ha.trans hb.symm) hab
-    exact card_pos.2 ⟨z, mem_filter.2 ⟨mem_univ _, hz⟩⟩
-  have hc_lt : c ≤ 2 ^ Fintype.card α - 1 := by
-    have ⟨z, hz⟩ : ∃ z, g z = false := by
-      cases ha : g a₀ <;> cases hb : g b₀
-      · exact ⟨a₀, ha⟩
-      · exact ⟨a₀, ha⟩
-      · exact ⟨b₀, hb⟩
-      · exact absurd (ha.trans hb.symm) hab
-    have hlt : c < #(univ : Finset (α → Bool)) :=
-      card_lt_card (Finset.ssubset_iff_subset_ne.2 ⟨filter_subset _ _, fun heq => by
-        have hmem : z ∈ univ.filter (fun u => g u = true) := by rw [heq]; exact mem_univ _
-        rw [mem_filter, hz] at hmem
-        exact Bool.false_ne_true hmem.right⟩)
-    rw [card_univ, Fintype.card_fun, Fintype.card_bool] at hlt
-    omega
-  have hmean : 𝔼 a : α → Bool, signVal (g a) = 1 - 2 * ((c : ℝ) / (2 : ℝ) ^ Fintype.card α) := by
-    rw [Fintype.expect_eq_sum_div_card, Fintype.card_fun, Fintype.card_bool, Nat.cast_pow,
-      Nat.cast_ofNat]
-    have hsum : ∑ a : α → Bool, signVal (g a) = (2 : ℝ) ^ Fintype.card α - 2 * (c : ℝ) := by
-      have hsign (a : α → Bool) : signVal (g a) = 1 - if g a = true then 2 else 0 := by
-        cases g a <;> norm_num
-      simp_rw [hsign, sum_sub_distrib, sum_const, card_univ, Fintype.card_fun, Fintype.card_bool,
-        nsmul_one, Nat.cast_pow, Nat.cast_ofNat, sum_ite, sum_const_zero, add_zero, sum_const,
-        nsmul_eq_mul, mul_comm _ (2 : ℝ)]
-      rfl
-    rw [hsum]
-    have h2 : (2 : ℝ) ^ Fintype.card α ≠ 0 := by positivity
+  have hpos_card : 1 ≤ Fintype.card α := by
+    by_contra h
+    have : IsEmpty α := Fintype.card_eq_zero_iff.1 (by omega)
+    exact hab (congrArg g (Subsingleton.elim a₀ b₀))
+  have hdist (c : Bool) : (1 : ℝ) ≤ hammingDist g (fun _ => c) := by
+    exact_mod_cast Nat.succ_le_of_lt (hammingDist_pos.2 fun h => by
+      have ha : g a₀ = c := congrFun h a₀
+      have hb : g b₀ = c := congrFun h b₀
+      exact hab (ha.trans hb.symm))
+  have hmin : (1 : ℝ) / (2 : ℝ) ^ Fintype.card α ≤
+      min ((hammingDist g (fun _ => false) : ℝ) / 2 ^ Fintype.card α)
+        (hammingDist g (fun _ => true) / 2 ^ Fintype.card α) :=
+    le_min (div_le_div_of_nonneg_right (hdist false) (by positivity))
+      (div_le_div_of_nonneg_right (hdist true) (by positivity))
+  have hlhs : (1 / 2 : ℝ) ^ (Fintype.card α - 1) = 2 * ((1 : ℝ) / (2 : ℝ) ^ Fintype.card α) := by
+    have h2pow : (2 : ℝ) ^ Fintype.card α = 2 * (2 : ℝ) ^ (Fintype.card α - 1) := by
+      conv_lhs => rw [show Fintype.card α = (Fintype.card α - 1) + 1 by omega, pow_succ']
+    rw [one_div_pow, h2pow]
     field_simp
-  rw [hmean]
-  have h2pow : (2 : ℝ) ^ Fintype.card α = 2 * (2 : ℝ) ^ (Fintype.card α - 1) := by
-    conv_lhs => rw [show Fintype.card α = (Fintype.card α - 1) + 1 by omega, pow_succ']
-  have hprod : ((2 : ℝ) ^ Fintype.card α - 1) ≤ (c : ℝ) * ((2 : ℝ) ^ Fintype.card α - (c : ℝ)) := by
-    have h1 : (1 : ℝ) ≤ (c : ℝ) := by exact_mod_cast hc_pos
-    have h2 : (c : ℝ) + 1 ≤ (2 : ℝ) ^ Fintype.card α := by
-      exact_mod_cast (show c + 1 ≤ 2 ^ Fintype.card α by omega)
-    nlinarith
-  have h2ge : (2 : ℝ) ≤ (2 : ℝ) ^ Fintype.card α := by
-    exact_mod_cast (show 2 ^ 1 ≤ 2 ^ Fintype.card α from Nat.pow_le_pow_right (by omega) hpos_card)
-  have hpos : (0 : ℝ) < (2 : ℝ) ^ Fintype.card α := by positivity
-  have hpowpos : (0 : ℝ) < (2 : ℝ) ^ (Fintype.card α - 1) := by positivity
-  rw [one_div, inv_pow, show (1 : ℝ) - (1 - 2 * ((c : ℝ) / (2 : ℝ) ^ Fintype.card α)) ^ 2 =
-      4 * ((c : ℝ) * ((2 : ℝ) ^ Fintype.card α - (c : ℝ))) / ((2 : ℝ) ^ Fintype.card α) ^ 2 by
-      field_simp; ring,
-    le_div_iff₀ (sq_pos_of_pos hpos), h2pow, ← le_div_iff₀' (inv_pos.2 hpowpos)]
-  field_simp
-  nlinarith
+  rw [hlhs, ← expect_sub_expect_sq_signVal]
+  exact (mul_le_mul_of_nonneg_left hmin (by norm_num)).trans
+    (two_mul_min_le_expect_sub_expect_sq_signVal g)
 
 /-- **Nonconstant `k`-juntas have a notable coordinate**
 [O'Donnell, Exercise 6.3][ODonnell2014]: if `f : (ι → Bool) → Bool` is nonconstant and depends on
@@ -282,12 +218,7 @@ theorem exists_stableInfluence_ge_of_dependsOn {f : (ι → Bool) → Bool} {J :
       rw [stableInfluence_eq_sum]
       refine sum_eq_zero fun S hS => ?_
       rw [fourierCoeff_eq_zero_of_dependsOn hdepF fun hsub => hi (hsub (mem_filter.1 hS).right)]
-      ring]
-    simp_rw [stableInfluence_eq_sum, sum_filter]
-    rw [sum_comm]
-    refine sum_congr rfl fun S _ => ?_
-    rw [sum_ite_mem, univ_inter, sum_const, nsmul_eq_mul]
-    ring
+      ring, ← totalStableInfluence_eq_sum_stableInfluence, totalStableInfluence_eq_sum]
   have hvar : (1 / 2 : ℝ) ^ (k - 1) ≤ 𝔼 x, (F x - 𝔼 y, F y) ^ 2 := by
     rw [expect_sub_expect_sq_eq_sum_fourierCoeff_sq, show ∑ S with S ≠ ∅, fourierCoeff F S ^ 2 =
         1 - (𝔼 x, signVal (f x)) ^ 2 by
@@ -301,7 +232,7 @@ theorem exists_stableInfluence_ge_of_dependsOn {f : (ι → Bool) → Bool} {J :
       ⟨fun i => x i.val, fun i => y i.val, fun h => hxy <|
         (hdep fun i hi => by have hiJ : i ∈ J := hi; simp [hiJ]).trans
           (h.trans (hdep fun i hi => by have hiJ : i ∈ J := hi; simp [hiJ]).symm)⟩
-    have h1 := variance_ge_of_nonconst hncJ (by simpa using card_pos.2 hJne)
+    have h1 := variance_ge_of_nonconst hncJ
     rw [Fintype.card_coe] at h1
     exact (pow_le_pow_of_le_one (by norm_num) (by norm_num) (show #J - 1 ≤ k - 1 by omega)).trans h1
   have htotal : (1 / 2 - δ / 2) ^ (k - 1) ≤ ∑ i ∈ J, stableInfluence (1 - δ) i F := by
@@ -412,7 +343,7 @@ theorem exists_stableInfluence_le_not_isFourierRegular [Nonempty ι] (δ : ℝ) 
     exact not_isFourierRegular_chi univ_nonempty hε
 
 /-- On `[0, 1]`, `cos (π / 2 * t) ≤ 1 - t ^ 2`. -/
-theorem cos_pi_div_two_mul_le_one_sub_sq {t : ℝ} (ht₀ : 0 ≤ t) (ht₁ : t ≤ 1) :
+private theorem cos_pi_div_two_mul_le_one_sub_sq {t : ℝ} (ht₀ : 0 ≤ t) (ht₁ : t ≤ 1) :
     cos (π / 2 * t) ≤ 1 - t ^ 2 := by
   rcases eq_or_lt_of_le ht₀ with rfl | ht₀'
   · simp
@@ -467,7 +398,7 @@ theorem cos_pi_div_two_mul_le_one_sub_sq {t : ℝ} (ht₀ : 0 ≤ t) (ht₁ : t 
   linarith
 
 /-- On `[0, 1]`, `1 - √δ ≤ (2 / π) * arcsin (1 - δ)`. -/
-theorem one_sub_sqrt_le_two_div_pi_mul_arcsin {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ ≤ 1) :
+private theorem one_sub_sqrt_le_two_div_pi_mul_arcsin {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ ≤ 1) :
     1 - √δ ≤ 2 / π * arcsin (1 - δ) := by
   have hsq : √δ ^ 2 = δ := sq_sqrt hδ₀
   have ht₀ : 0 ≤ √δ := sqrt_nonneg δ
@@ -636,10 +567,10 @@ theorem isFourierRegular_xor_majority (m : ℕ) :
 /-- **Exercise 6.5(f)** [O'Donnell, Exercise 6.5(f)][ODonnell2014]: if `f : (ι → Bool) → ℝ` has
 `(ε, δ)`-small stable influences with `0 ≤ δ < 1`, then `f` is `(η, k)`-regular for
 `η = √(ε / (1 - δ) ^ (k - 1))`. -/
-theorem abs_fourierCoeff_le_sqrt_div_of_stableInfluence_le {ε δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1)
-    {k : ℕ} {f : (ι → Bool) → ℝ} (hinf : ∀ i, stableInfluence (1 - δ) i f ≤ ε)
-    {S : Finset ι} (hS : S.Nonempty) (hSk : #S ≤ k) :
-    |fourierCoeff f S| ≤ √(ε / (1 - δ) ^ (k - 1)) := by
+theorem isKWiseFourierRegular_sqrt_div_of_stableInfluence_le {ε δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1)
+    {k : ℕ} {f : (ι → Bool) → ℝ} (hinf : ∀ i, stableInfluence (1 - δ) i f ≤ ε) :
+    IsKWiseFourierRegular (√(ε / (1 - δ) ^ (k - 1))) k f := by
+  intro S hS hSk
   obtain ⟨i, hi⟩ := hS
   have h1 := pow_mul_fourierCoeff_sq_le_stableInfluence (ρ := 1 - δ) (by linarith) hi f
   have hpow : (1 - δ) ^ (k - 1) ≤ (1 - δ) ^ (#S - 1) :=
@@ -652,27 +583,13 @@ theorem abs_fourierCoeff_le_sqrt_div_of_stableInfluence_le {ε δ : ℝ} (hδ₀
   rw [← sqrt_sq_eq_abs]
   exact sqrt_le_sqrt hsq
 
-/-- At rate `ρ = 0`, the stable influence of `i` equals `f̂({i}) ^ 2`. -/
-theorem stableInfluence_zero (i : ι) (f : (ι → Bool) → ℝ) :
-    stableInfluence 0 i f = fourierCoeff f {i} ^ 2 := by
-  rw [stableInfluence_eq_sum, sum_eq_single {i}]
-  · simp
-  · intro S hS hne
-    have hi : i ∈ S := (mem_filter.1 hS).right
-    have hgt : 1 < #S := by
-      have hsub : {i} ⊂ S := Finset.ssubset_iff_subset_ne.2 ⟨singleton_subset_iff.2 hi, hne.symm⟩
-      simpa using card_lt_card hsub
-    rw [zero_pow (by omega), zero_mul]
-  · intro h
-    exact absurd (mem_filter.2 ⟨mem_univ ({i} : Finset ι), mem_singleton_self i⟩) h
-
 /-- **Exercise 6.5(g)** [O'Donnell, Exercise 6.5(g)][ODonnell2014]: for `0 ≤ ε`, a function
-`f : (ι → Bool) → ℝ` has `(ε, 1)`-small stable influences if and only if it is `(√ε, 1)`-regular. -/
-theorem forall_stableInfluence_zero_le_iff_abs_fourierCoeff_le_sqrt {ε : ℝ} (hε : 0 ≤ ε)
+`f : (ι → Bool) → ℝ` has `(ε, 1)`-small stable influences (`ρ = 0`) if and only if it is
+`(√ε, 1)`-regular. -/
+theorem forall_stableInfluence_zero_le_iff_isKWiseFourierRegular_sqrt {ε : ℝ} (hε : 0 ≤ ε)
     (f : (ι → Bool) → ℝ) :
-    (∀ i, stableInfluence (1 - 1) i f ≤ ε) ↔
-      ∀ S : Finset ι, S.Nonempty → #S ≤ 1 → |fourierCoeff f S| ≤ √ε := by
-  simp only [sub_self, stableInfluence_zero]
+    (∀ i, stableInfluence 0 i f ≤ ε) ↔ IsKWiseFourierRegular (√ε) 1 f := by
+  simp only [stableInfluence_zero, IsKWiseFourierRegular]
   constructor
   · intro h S hSne hS1
     obtain ⟨i, rfl⟩ := card_eq_one.1 (le_antisymm hS1 (card_pos.2 hSne))
@@ -734,14 +651,13 @@ private example (f : (Fin 0 → Bool) → Bool) :
   exact Fin.elim0 i
 
 /-- The hypothesis `0 ≤ ε` in Exercise 6.5(g) is necessary in Lean because `√(-1) = 0`: the zero
-function on `Fin 1` satisfies `|f̂(S)| ≤ √(-1)` for all `S`, yet `Inf₀^{(0)}[0] = 0 > -1`. -/
+function on `Fin 1` is `(√(-1), 1)`-regular, yet `Inf₀^{(0)}[0] = 0 > -1`. -/
 private example :
-    (∀ S : Finset (Fin 1), S.Nonempty → #S ≤ 1 →
-        |fourierCoeff (fun _ : Fin 1 → Bool => (0 : ℝ)) S| ≤ √(-1)) ∧
-      ¬∀ i : Fin 1, stableInfluence (1 - 1) i (fun _ : Fin 1 → Bool => (0 : ℝ)) ≤ -1 := by
+    IsKWiseFourierRegular (√(-1)) 1 (fun _ : Fin 1 → Bool => (0 : ℝ)) ∧
+      ¬∀ i : Fin 1, stableInfluence 0 i (fun _ : Fin 1 → Bool => (0 : ℝ)) ≤ -1 := by
   refine ⟨fun S _ _ => by simp [fourierCoeff_const], fun h => ?_⟩
   have := h 0
-  rw [sub_self, stableInfluence_zero, fourierCoeff_const] at this
+  rw [stableInfluence_zero, fourierCoeff_const] at this
   simp at this
   linarith
 

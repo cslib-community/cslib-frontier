@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.SmallBias
-public import CslibFrontier.Probability.PMF
 import CslibFrontier.Foundations.BooleanAnalysis.FourierBitVal
-import CslibFrontier.Foundations.BooleanAnalysis.InnerProduct
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 
@@ -56,8 +54,8 @@ namespace Cslib.BitString
 open Finset Probability
 open scoped BigOperators
 
-/-- For every `m > 0`, the support of `IP_{2m}` is nonempty (witnessed by the all-`true` string).
--/
+/-- For every `m > 0`, the support of `IP_{2m}` is nonempty (witnessed by the string with only
+coordinates `0` and `m` set to `true`). -/
 theorem nonempty_innerProductSupport {m : ℕ} (hm : 0 < m) :
     Nonempty {z : BitString (m + m) // fstBits z ⬝ᵥ sndBits z = true} := by
   let z : BitString (m + m) := fun i => decide (i.val = 0 ∨ i.val = m)
