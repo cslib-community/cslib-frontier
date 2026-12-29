@@ -410,19 +410,19 @@ theorem exists_constantPower {u₁ : Fin c₁.inputs → ℝ} (hu₁ : c₁.Inpu
     (ClampCert.clampInput c₁ p q u₁ 0) l₁ (Fin.append φ₀ i₀) (Fin.append φ₁ i₁) (fun l hl => by
       rw [hports]
       refine Fin.lastCases (n := c₁.inputs) ?_ fun j => ?_
-      · simpa [ClampCert.clampInput, portRange, hc₁.inputs, SignalRange.toSet] using hl
+      · simpa [ClampCert.clampInput, portRange, hc₁.inputs, RatInterval.toSet] using hl
       · simpa [ClampCert.clampInput, portRange, ← hc₁.inputs] using hu₁ j) hl₁
     (by
       rw [hports]
       exact Netlist.IsTrajectoryOn.isSolutionOn (check_instance h hc₁ hv) h₁)
-    (ClampCert.stored_eq_iff.1 hs₁)
+    (Netlist.stored_eq_iff.1 hs₁)
   simp only [hports] at hz
   have hvolt t : voltage c p q (z t) = potential (fun j => z t (Fin.castAdd _ j)) p -
       potential (fun j => z t (Fin.castAdd _ j)) q :=
     (congrArg (voltage c p q) (Fin.append_castAdd_natAdd (f := z t)).symm).trans
       (voltage_append hc₁ _ fun b => z t (Fin.natAdd _ b))
   exact ⟨l, _, _, hlc, ClampCert.isClampedTrajectoryOn_of_isSolutionOn (g := fun t _ => l t)
-    (check_instance h hc₁ hv) hz fun _ _ => rfl, ClampCert.stored_eq_iff.2
+    (check_instance h hc₁ hv) hz fun _ _ => rfl, Netlist.stored_eq_iff.2
       ((congrArg _ Fin.append_castAdd_natAdd).trans hz₀), fun t ht => hvolt t ▸ hl t ht⟩
 
 end Circuits

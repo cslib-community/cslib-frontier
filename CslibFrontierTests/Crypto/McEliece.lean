@@ -405,11 +405,13 @@ private example :
     some (List.range 7) ∉ (ProbComp.eval (samplePermList 7 0)).support ∧
     ProbComp.eval (mcElieceWordKeyGen hamming7WordParams 0) = PMF.pure none ∧
     ProbComp.eval (niederreiterWordKeyGen hamming7WordParams 0) = PMF.pure none ∧
-    (mcElieceWordPKE hamming7WordParams 0).decrypt none [] = none ∧
-    (niederreiterWordPKE hamming7WordParams 0).decrypt none [] = none := by
+    (mcElieceWordPKE hamming7WordParams 0).decrypt none none = none ∧
+    (mcElieceWordPKE hamming7WordParams 0).decrypt none (some []) = none ∧
+    (niederreiterWordPKE hamming7WordParams 0).decrypt none none = none ∧
+    (niederreiterWordPKE hamming7WordParams 0).decrypt none (some []) = none := by
   refine ⟨sampleGLBits_zero 4, ?_, samplePermList_zero_of_pos (by decide), ?_,
     mcElieceWordKeyGen_zero hamming7WordParams, niederreiterWordKeyGen_zero hamming7WordParams,
-    rfl, rfl⟩
+    rfl, rfl, rfl, rfl⟩
   · simp
   · rw [samplePermList_zero_of_pos (by decide)]; simp
 
@@ -478,8 +480,9 @@ private example :
           some [true, false, true, true]) ∧
     (∃ pk sk, some (pk, sk) ∈
         (ProbComp.eval (niederreiterWordKeyGen hamming7WordParams 1)).support ∧
-      (niederreiterWordPKE hamming7WordParams 1).decrypt (some sk)
-        (wordHash 3 pk [false, false, false, true, false, false, false]) =
+      ∃ s ∈ (ProbComp.eval ((niederreiterWordPKE hamming7WordParams 1).encrypt (some pk)
+        [false, false, false, true, false, false, false])).support,
+        (niederreiterWordPKE hamming7WordParams 1).decrypt (some sk) s =
           some [false, false, false, true, false, false, false]) := by
   have hlt1 : (3 / 4 : ℝ≥0) ^ (4 * 1) + (2⁻¹ : ℝ≥0) ^ 1 < 1 := by norm_num
   have hex_some {α : Type} (μ : PMF (Option α)) (h : (μ none).toNNReal < 1) :
@@ -496,12 +499,82 @@ private example :
     exact ⟨some (pkM, skM), hM, rfl⟩
   obtain ⟨⟨pkN, skN⟩, hN⟩ := hex_some _ ((eval_niederreiterWordKeyGen_none_le hamming7WordParams
     1).trans_lt hlt1)
+  obtain ⟨s, hs⟩ := (ProbComp.eval ((niederreiterWordPKE hamming7WordParams 1).encrypt (some pkN)
+    [false, false, false, true, false, false, false])).support_nonempty
   have hN_pke : (some pkN, some skN) ∈
       (ProbComp.eval (niederreiterWordPKE hamming7WordParams 1).keyGen).support := by
     rw [niederreiterWordPKE, ProbComp.eval_map, PMF.mem_support_map_iff]
     exact ⟨some (pkN, skN), hN, rfl⟩
   exact ⟨⟨pkM, skM, hM, c, hc, mcElieceWordPKE_correct hamming7WordParams 1 hM_pke rfl hc⟩,
-    ⟨pkN, skN, hN, niederreiterWordPKE_correct hamming7WordParams 1 hN_pke rfl (by decide)⟩⟩
+    ⟨pkN, skN, hN, s, hs, niederreiterWordPKE_correct hamming7WordParams 1 hN_pke rfl rfl hs⟩⟩
+
+-- Concrete `[7, 4, 3]` Hamming word-level boundary checks: exact-length/exact-weight acceptance
+-- for `niederreiterWordEncrypt`, and rejection of truncated/suffixed keys, stride-confusion
+-- oversized ciphertexts/messages/syndromes, empty inputs, and wrong Hamming weights (`0` and `2`).
+private example :
+    let pkM := matToBits (mcEliecePubKey S7 G7 P7)
+    let skM := rightInverseBits 4 4 (matToBits S7) ++ permMatBits 7 (permOfEquiv P7)
+    let ctM := vecXorBits (vecMatBits 4 7 pkM [true, false, true, true])
+      [false, false, false, true, false, false, false]
+    let pkN := matToBits (niederreiterPubKey M7 H7 P7)
+    let skN := rightInverseBits 3 3 (matToBits M7) ++ permMatBits 7 (permOfEquiv P7)
+    let synN := wordHash 3 pkN [false, false, false, true, false, false, false]
+    mcElieceWordEncrypt hamming7WordParams 1 (pkM ++ [false]) [true, false, true, true] =
+      pure none ∧
+    mcElieceWordEncrypt hamming7WordParams 1 pkM (List.replicate 28 false ++ [true]) = pure none ∧
+    mcElieceWordDecrypt hamming7WordParams 1 (skM ++ [false]) ctM = none ∧
+    mcElieceWordDecrypt hamming7WordParams 1 (skM.take 64) ctM = none ∧
+    mcElieceWordDecrypt hamming7WordParams 1 skM [] = none ∧
+    mcElieceWordDecrypt hamming7WordParams 1 skM (List.replicate 49 false ++ [true]) = none ∧
+    niederreiterWordEncrypt hamming7WordParams 1 pkN
+        [false, false, false, true, false, false, false] = pure (some synN) ∧
+    niederreiterWordEncrypt hamming7WordParams 1 (pkN ++ [false])
+        [false, false, false, true, false, false, false] = pure none ∧
+    niederreiterWordEncrypt hamming7WordParams 1 pkN [] = pure none ∧
+    niederreiterWordEncrypt hamming7WordParams 1 pkN (List.replicate 7 false) = pure none ∧
+    niederreiterWordEncrypt hamming7WordParams 1 pkN
+        [true, true, false, false, false, false, false] = pure none ∧
+    niederreiterWordEncrypt hamming7WordParams 1 pkN (List.replicate 21 false ++ [true]) =
+      pure none ∧
+    niederreiterWordDecrypt hamming7WordParams 1 (skN ++ [false]) synN = none ∧
+    niederreiterWordDecrypt hamming7WordParams 1 (skN.take 57) synN = none ∧
+    niederreiterWordDecrypt hamming7WordParams 1 skN [] = none ∧
+    niederreiterWordDecrypt hamming7WordParams 1 skN (List.replicate 3 false) = none ∧
+    niederreiterWordDecrypt hamming7WordParams 1 skN (List.replicate 9 false ++ [true]) = none := by
+  intro pkM skM ctM pkN skN synN
+  have hpkM : pkM.length = 28 := length_matToBits _
+  have hskM : skM.length = 65 := by
+    simp only [skM, List.length_append, length_rightInverseBits, length_permMatBits]
+  have hpkN : pkN.length = 21 := length_matToBits _
+  have hskN : skN.length = 58 := by
+    simp only [skN, List.length_append, length_rightInverseBits, length_permMatBits]
+  have hzeroN :
+      niederreiterWordDecrypt hamming7WordParams 1 skN (List.replicate 3 false) = none := by
+    have hwh : wordHash 3 (Cslib.BitString.listRow (3 * 3) 0 skN) (List.replicate 3 false) =
+        [false, false, false] := wordHash_replicate_false 3 3 _
+    have hrow : Cslib.BitString.listRow 7 0 [false, false, false, false, false, false, false] =
+        List.replicate 7 false := by decide
+    simp only [niederreiterWordDecrypt, hamming7WordParams, hskN, List.length_replicate,
+      beq_self_eq_true, Bool.and_self, ↓reduceIte, hwh, hamming7SynDecodeWord, hamming7SynTable,
+      List.lookup, Option.bind_some, hrow, vecMatBits_replicate_false, List.count_replicate]
+    rfl
+  exact ⟨by simp [mcElieceWordEncrypt, hamming7WordParams, hpkM],
+    by simp [mcElieceWordEncrypt, hamming7WordParams],
+    by simp [mcElieceWordDecrypt, hamming7WordParams, hskM],
+    by simp [mcElieceWordDecrypt, hamming7WordParams, hskM],
+    by simp [mcElieceWordDecrypt, hamming7WordParams],
+    by simp [mcElieceWordDecrypt, hamming7WordParams],
+    by simp [niederreiterWordEncrypt, hamming7WordParams, hpkN, synN],
+    by simp [niederreiterWordEncrypt, hamming7WordParams, hpkN],
+    by simp [niederreiterWordEncrypt, hamming7WordParams],
+    by simp [niederreiterWordEncrypt, hamming7WordParams],
+    by simp [niederreiterWordEncrypt, hamming7WordParams],
+    by simp [niederreiterWordEncrypt, hamming7WordParams],
+    by simp [niederreiterWordDecrypt, hamming7WordParams, hskN],
+    by simp [niederreiterWordDecrypt, hamming7WordParams, hskN],
+    by simp [niederreiterWordDecrypt, hamming7WordParams],
+    hzeroN,
+    by simp [niederreiterWordDecrypt, hamming7WordParams]⟩
 
 end OWCPAWitnesses
 
@@ -632,10 +705,11 @@ private theorem two_le_goppaDim_goppa8Code : 2 ≤ goppaDim goppa8Params := by
   rw [hdeg] at h
   omega
 
-/-- Genuine full-RHS `< 1` witness for `goppaNiederreiter_foQrom_advantage_le_semiclassical` on
-the `[8, ≥ 2, ≥ 5]` binary irreducible Goppa code `goppa8Params` (`t = 2`, `8.choose 2 = 28`):
-for a `1`-query adversary querying only `FOQromQuery.decaps 0`, `foQromFindProb = 0` and the full
-QROM RHS equals `4 / √28 < 1`. -/
+/-- Genuine full-RHS `< 1` witness for `goppaNiederreiter_foQrom_advantage_le_semiclassical` and
+`goppaNiederreiter_foQrom_advantage_le_owCpa` on the `[8, ≥ 2, ≥ 5]` binary irreducible Goppa code
+`goppa8Params` (`t = 2`, `8.choose 2 = 28`): for a `1`-query adversary querying only
+`FOQromQuery.decaps 0`, `foQromFindProb = 0` and `foQromOwCpaExtractProb = 0`, so both full QROM
+RHS bounds equal `4 / √28 < 1`. -/
 private example :
     have ht : goppa8Params.poly.natDegree ≤ 8 := by
       change (X ^ 2 + X + 1 : (BinaryField 3)[X]).natDegree ≤ 8
@@ -655,38 +729,59 @@ private example :
         queryBound := 1
         queries_le := fun _ => le_rfl
         norm_init := fun _ => norm_ket _ }
-    let rhs :=
+    let rhsSC :=
       4 * (A.queryBound : ℝ) / Real.sqrt ((8 : ℕ).choose goppa8Params.poly.natDegree : ℝ) +
         2 * Real.sqrt ((A.queryBound : ℝ) * foQromFindProb S step A)
-    (Game.advantage (foQromRealGame S step A) (foQromIdealGame S step A) : ℝ) ≤ rhs ∧
-      rhs = 4 / Real.sqrt 28 ∧ rhs < 1 := by
-  intro ht S step A rhs
-  have hle := goppaNiederreiter_foQrom_advantage_le_semiclassical goppa8Params irreducible_quad_gf8
-    ht step A
-  have hsc (ch) (O) (e : McElieceError 8 goppa8Params.poly.natDegree) :
-      semiClassicalFindProb step (A.alg ch) O (foTargetSet e) = 0 := by
-    rw [semiClassicalFindProb, Finset.range_one, Finset.sum_singleton]
-    dsimp only [A, runPunctured, LinearIsometry.id_apply]
+    let rhsOW :=
+      4 * (A.queryBound : ℝ) / Real.sqrt ((8 : ℕ).choose goppa8Params.poly.natDegree : ℝ) +
+        4 * (A.queryBound : ℝ) * Real.sqrt (foQromOwCpaExtractProb S step A)
+    ((Game.advantage (foQromRealGame S step A) (foQromIdealGame S step A) : ℝ) ≤ rhsSC ∧
+      rhsSC = 4 / Real.sqrt 28 ∧ rhsSC < 1) ∧
+    ((Game.advantage (foQromRealGame S step A) (foQromIdealGame S step A) : ℝ) ≤ rhsOW ∧
+      rhsOW = 4 / Real.sqrt 28 ∧ rhsOW < 1) := by
+  intro ht S step A rhsSC rhsOW
+  have hleSC := goppaNiederreiter_foQrom_advantage_le_semiclassical goppa8Params
+    irreducible_quad_gf8 ht step A
+  have hleOW := goppaNiederreiter_foQrom_advantage_le_owCpa goppa8Params
+    irreducible_quad_gf8 ht step A
+  have hproj (e : McElieceError 8 goppa8Params.poly.natDegree) :
+      ‖setQueryProj (foTargetSet (CT := Fin (goppaCodim goppa8Params) → ZMod 2) e)
+        (ket (FOQromQuery.decaps (0 : Fin (goppaCodim goppa8Params) → ZMod 2), (), ()))‖ ^ 2 =
+      0 := by
     rw [norm_sq_setQueryProj_eq_measureProb, measureProb_ket]
     simp
+  have hsc (ch) (O) (e : McElieceError 8 goppa8Params.poly.natDegree) :
+      semiClassicalFindProb step (A.alg ch) O (foTargetSet e) = 0 := by
+    simp only [semiClassicalFindProb, A, Finset.range_one, Finset.sum_singleton, runPunctured,
+      LinearIsometry.id_apply, hproj]
+  have hext (ch) (O) (e : McElieceError 8 goppa8Params.poly.natDegree) :
+      extractProb step (A.alg ch) O (foTargetSet e) = 0 := by
+    simp only [extractProb, A, one_ne_zero, ↓reduceIte, Nat.cast_one, inv_one, one_mul,
+      Finset.range_one, Finset.sum_singleton, QuantumOracleAlg.runAt, runValue,
+      LinearIsometry.id_apply, hproj]
   have hfind : foQromFindProb S step A = 0 := by
     unfold foQromFindProb foQromKeylessFindProbAt
     simp_rw [hsc]
+    simp only [mul_zero, Finset.sum_const_zero]
+  have how : foQromOwCpaExtractProb S step A = 0 := by
+    unfold foQromOwCpaExtractProb
+    simp_rw [hext]
     simp only [mul_zero, Finset.sum_const_zero]
   have hchoose : (8 : ℕ).choose goppa8Params.poly.natDegree = 28 := by
     change (8 : ℕ).choose (X ^ 2 + X + 1 : (BinaryField 3)[X]).natDegree = 28
     rw [natDegree_quad_gf8]
     decide
-  have hrhs : rhs = 4 / Real.sqrt 28 := by
-    dsimp only [rhs]
-    rw [hfind, hchoose]
-    dsimp only [A]
-    simp only [Nat.cast_one, Nat.cast_ofNat, mul_one, mul_zero, Real.sqrt_zero, add_zero]
+  have hrhsSC : rhsSC = 4 / Real.sqrt 28 := by
+    simp only [rhsSC, A, hfind, hchoose, Nat.cast_one, Nat.cast_ofNat, mul_one, mul_zero,
+      Real.sqrt_zero, add_zero]
+  have hrhsOW : rhsOW = 4 / Real.sqrt 28 := by
+    simp only [rhsOW, A, how, hchoose, Nat.cast_one, Nat.cast_ofNat, mul_one, mul_zero,
+      Real.sqrt_zero, add_zero]
   have hlt : 4 / Real.sqrt 28 < 1 := by
     rw [div_lt_one (Real.sqrt_pos.mpr (by norm_num))]
     rw [show (4 : ℝ) = Real.sqrt (4 ^ 2) by rw [Real.sqrt_sq (by norm_num)]]
     exact Real.sqrt_lt_sqrt (by norm_num) (by norm_num)
-  exact ⟨hle, hrhs, hrhs ▸ hlt⟩
+  exact ⟨⟨hleSC, hrhsSC, hrhsSC ▸ hlt⟩, ⟨hleOW, hrhsOW, hrhsOW ▸ hlt⟩⟩
 
 end GoppaAndNiederreiter
 

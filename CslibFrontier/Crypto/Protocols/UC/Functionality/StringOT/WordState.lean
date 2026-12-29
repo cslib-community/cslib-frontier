@@ -32,11 +32,11 @@ equivalence with interactive Turing machine UC [Canetti2020] is claimed.
   and `fotFixedLenIdealNetPort` wrap `fotBitsIn` (`UC.Functionality.StringOT.Ports`) and
   `fotBoolBackPort` (`UC.ObliviousTransfer.Ports`) directly without duplicate definitions.
 * **Pre-padded state codec:** `IdealFunctionality.PPTCertificate.preserve_onInput` bounds additive
-  state growth by the request word alone, whereas `fotFixedLenInput` eagerly stores
-  `fitOTMessages s.msgLen msgs` on the first `send`. The private `WordCodec FixedLenOTState` stores
-  `msgLen` in unary and pads `senderMsgs = none` with `3 * msgLen + 1` zero bits—matching the exact
-  length of `encOTBitsMsgs` on any `msgLen`-bit pair—so `send` has zero growth and every step
-  grows the encoded state by at most `4` bits without a wrapper functionality.
+  state growth by the request word alone, whereas `fotFixedLenInput` stores exact-`msgLen`
+  message pairs on the first valid `send`. The private `WordCodec FixedLenOTState` stores
+  `msgLen` in unary and pads `senderMsgs = none` with `3 * msgLen + 1` zero bits, matching the
+  exact length of `encOTBitsMsgs` on any `msgLen`-bit pair, so `send` has zero growth and every
+  step grows the encoded state by at most `4` bits without a wrapper functionality.
 * **Length schedule:** `fotFixedLen_isPPT` takes `ComputableInPolyTime len encUnary encUnary`
   (equivalent to binary poly-time computability plus a polynomial bound via
   `ComputableInPolyTime.binary_to_unary_bounded`). A polynomial bound is necessary because delivery
@@ -47,6 +47,8 @@ equivalence with interactive Turing machine UC [Canetti2020] is claimed.
 * Ports/lemmas: `fotFixedLenPartyPort`, `fotFixedLenIdealNetPort`,
   `length_fotFixedLenPartyPort_reply`, `length_fotBoolBackPort_reply_le`, `otBitsInputTag`,
   `otBitsInputMsgs`, `otBitsInputChoice`.
+* Reachable-state invariant: `FixedLenOTWf`, `fixedLenOTWf_init`, `fixedLenOTWf_input`,
+  `fixedLenOTWf_backdoor`.
 * Certificates: `fotBool_isPPT`, `fotBool_isReplyBounded`, `fotFixedLen_isPPT`, and
   `fotFixedLen_exists_stepPolyBounded` (`StepPolyBounded cert 11 0`).
 
@@ -94,6 +96,61 @@ theorem length_fotBoolBackPort_reply_le (r : OTBackdoorReply) :
   rcases r with ⟨a, b, c, d⟩ | _
   · cases a <;> cases b <;> cases c <;> cases d <;> decide
   · decide
+
+/-! ### Reachable-state invariant for `fotFixedLen` -/
+
+/-- Reachable-state length invariant for `FixedLenOTState` at message width `l`: `s.msgLen = l` and
+any stored sender message pair has both strings of exact length `l`. -/
+@[expose] def FixedLenOTWf (l : ℕ) (s : FixedLenOTState) : Prop :=
+  s.msgLen = l ∧ ∀ msgs ∈ s.ot.senderMsgs, msgs.m₀.length = l ∧ msgs.m₁.length = l
+
+/-- The initial `FixedLenOTState` `{ msgLen := l }` satisfies `FixedLenOTWf l`. -/
+theorem fixedLenOTWf_init (l : ℕ) : FixedLenOTWf l { msgLen := l } := ⟨rfl, by simp⟩
+
+/-- Every `fotFixedLenInput` step preserves `FixedLenOTWf l` and produces a `fotFixedLenPartyPort`
+reply of length at most `l + 2`. -/
+theorem fixedLenOTWf_input {l : ℕ} (i : Fin 2) (x : OTInput (List Bool))
+    {s : FixedLenOTState} (hs : FixedLenOTWf l s) :
+    FixedLenOTWf l (fotFixedLenInput i x s).2 ∧
+      (fotFixedLenPartyPort.reply (fotFixedLenInput i x s).1).length ≤ l + 2 := by
+  have hnone : (fotFixedLenPartyPort.reply none).length ≤ l + 2 := by
+    rw [length_fotFixedLenPartyPort_reply]
+    exact Nat.zero_le _
+  dsimp only [fotFixedLenInput]
+  by_cases hi : i = 0
+  · simp only [hi, ↓reduceIte]
+    cases x with
+    | send msgs =>
+      dsimp only
+      split_ifs with hok
+      · simp only [Bool.and_eq_true, beq_iff_eq, hs.1] at hok
+        exact ⟨⟨hs.1, fun m hm => Option.some.inj hm ▸ ⟨hok.1.2, hok.2⟩⟩, hnone⟩
+      · exact ⟨hs, hnone⟩
+    | choose _ | query => exact ⟨hs, hnone⟩
+  · simp only [hi, ↓reduceIte]
+    cases x with
+    | send _ => exact ⟨hs, hnone⟩
+    | choose _ => split_ifs <;> exact ⟨hs, hnone⟩
+    | query =>
+      refine ⟨hs, ?_⟩
+      dsimp only [OTState.receiverOutput]
+      split_ifs
+      · simp [length_fotFixedLenPartyPort_reply]
+      · rcases hm : s.ot.senderMsgs with _ | msgs <;>
+          rcases s.ot.receiverChoice with _ | bit <;> try exact hnone
+        obtain ⟨h0, h1⟩ := hs.2 msgs hm
+        rw [length_fotFixedLenPartyPort_reply]
+        cases bit <;> simp [OTMessages.select, h0, h1]
+      · exact hnone
+
+/-- Every `fotFixedLenBackdoor` step preserves `FixedLenOTWf l` and produces a `fotBoolBackPort`
+reply of length at most `11`. -/
+theorem fixedLenOTWf_backdoor {l : ℕ} (q : OTBackdoor)
+    {s : FixedLenOTState} (hs : FixedLenOTWf l s) :
+    FixedLenOTWf l (fotFixedLenBackdoor q s).2 ∧
+      (fotBoolBackPort.reply (fotFixedLenBackdoor q s).1).length ≤ 11 := by
+  refine ⟨?_, length_fotBoolBackPort_reply_le _⟩
+  cases q <;> dsimp only [fotFixedLenBackdoor] <;> (try split_ifs) <;> exact hs
 
 /-! ### Shared polynomial-time helpers for `OTInput (List Bool)` and `fitOTMessages` -/
 
@@ -290,9 +347,10 @@ private theorem computable_fixedLenOT_stepInput :
       Option (OTOutput (List Bool)) × FixedLenOTRaw
     | 0 => fun p =>
       let r' := normFixedLenOTRaw p.2
-      if p.1.1 == 0 && (decodeSenderRaw p.2.senderRaw).isNone then
-        (none, { r' with senderRaw :=
-          encodeSenderRaw p.2.msgLen (some (fitOTMessages p.2.msgLen (otBitsInputMsgs p.1.2))) })
+      let msgs := otBitsInputMsgs p.1.2
+      if p.1.1 == 0 && (decodeSenderRaw p.2.senderRaw).isNone &&
+          msgs.m₀.length == p.2.msgLen && msgs.m₁.length == p.2.msgLen then
+        (none, { r' with senderRaw := encodeSenderRaw p.2.msgLen (some msgs) })
       else (none, r')
     | 1 => fun p =>
       let r' := normFixedLenOTRaw p.2
@@ -309,17 +367,34 @@ private theorem computable_fixedLenOT_stepInput :
     (branch := branch) (by realize_ppt [fotFixedLenPartyPort, WordPort.party])
     fun t => ?_).of_enc_eq fun ⟨⟨i, x⟩, r⟩ => congrArg _ ?_
   · fin_cases t <;> dsimp only [branch] <;> realize_ppt [fotFixedLenPartyPort, WordPort.party]
-  · have h1ne : (1 : Fin 2) ≠ 0 := by decide
-    fin_cases i <;> cases x <;>
-      dsimp only [branch, fotFixedLenInput, normFixedLenOTRaw, encodeFixedLenOT, decodeFixedLenOT,
-        otBitsInputTag, otBitsInputMsgs, otBitsInputChoice, otInputEquiv, Equiv.coe_fn_mk,
-        Sum.elim_inl, Sum.elim_inr, Option.isSome_some, Option.isSome_none, Option.getD_some]
-    · by_cases h : (decodeSenderRaw r.senderRaw).isNone = true <;> simp [h]
-    · rfl
-    · rfl
-    · rfl
-    · by_cases h : r.receiverChoice.isNone = true <;> simp [h]
-    · simp only [Fin.mk_one, h1ne, ↓reduceIte, Bool.false_eq_true]; rfl
+  · have h0eq : ((0 : Fin 2) == 0) = true := rfl
+    have h1eq : ((1 : Fin 2) == 0) = false := rfl
+    have h1ne : (1 : Fin 2) ≠ 0 := by decide
+    rcases (show i = 0 ∨ i = 1 by fin_cases i <;> simp) with rfl | rfl
+    · cases x with
+      | send msgs =>
+        simp only [branch, fotFixedLenInput, normFixedLenOTRaw, encodeFixedLenOT, decodeFixedLenOT,
+          otBitsInputTag, otBitsInputMsgs, otInputEquiv, Equiv.coe_fn_mk, Sum.elim_inl, id_eq,
+          h0eq, Bool.true_and, ↓reduceIte]
+        by_cases hc : ((decodeSenderRaw r.senderRaw).isNone &&
+            msgs.m₀.length == r.msgLen && msgs.m₁.length == r.msgLen) = true <;>
+          simp only [hc, ↓reduceIte, Bool.false_eq_true]
+      | choose _ => rfl
+      | query => rfl
+    · cases x with
+      | send _ => rfl
+      | choose b =>
+        simp only [branch, fotFixedLenInput, normFixedLenOTRaw, encodeFixedLenOT, decodeFixedLenOT,
+          otBitsInputTag, otBitsInputChoice, otInputEquiv, Equiv.coe_fn_mk, Sum.elim_inr,
+          Option.isSome_some, Option.getD_some, h1eq, h1ne, Bool.not_false, Bool.true_and,
+          ↓reduceIte]
+        by_cases hc : r.receiverChoice.isNone = true <;>
+          simp only [hc, ↓reduceIte, Bool.false_eq_true]
+      | query =>
+        simp only [branch, fotFixedLenInput, normFixedLenOTRaw, encodeFixedLenOT, decodeFixedLenOT,
+          otBitsInputTag, otInputEquiv, Equiv.coe_fn_mk, Sum.elim_inr, Option.isSome_none,
+          h1ne, ↓reduceIte]
+        rfl
 
 private theorem computable_fixedLenOT_stepBackdoor :
     ComputableInPolyTime
@@ -387,12 +462,19 @@ private theorem length_fixedLenOT_input_le (q : Fin 2 × OTInput (List Bool))
     cases x with
     | send msgs =>
       rcases s with ⟨l, ⟨_ | cur, rc, d, a⟩⟩
-      · have hfit : (encOTBitsMsgs (fitOTMessages l msgs)).length = 3 * l + 1 := by
-          rw [length_encOTBitsMsgs, length_fitOTMessages_m₀, length_fitOTMessages_m₁]; omega
-        refine ⟨?_, hnone⟩
-        simp only [fotFixedLenInput, ↓reduceIte, Option.isNone_none, length_fixedLenOTCodec,
-          encodeSenderRaw, List.length_cons, List.length_replicate, hfit]
-        omega
+      · by_cases hl : (msgs.m₀.length == l && msgs.m₁.length == l) = true
+        · have ⟨h0, h1⟩ : msgs.m₀.length = l ∧ msgs.m₁.length = l := by
+            simpa only [Bool.and_eq_true, beq_iff_eq] using hl
+          have hfit : (encOTBitsMsgs msgs).length = 3 * l + 1 := by
+            rw [length_encOTBitsMsgs, h0, h1]; omega
+          simp only [fotFixedLenInput, ↓reduceIte, Option.isNone_none, Bool.true_and, hl]
+          refine ⟨?_, hnone⟩
+          simp only [length_fixedLenOTCodec, encodeSenderRaw, List.length_cons,
+            List.length_replicate, hfit]
+          omega
+        · simp only [fotFixedLenInput, ↓reduceIte, Option.isNone_none, Bool.true_and, hl,
+            Bool.false_eq_true]
+          exact ⟨Nat.le_add_right _ _, hnone⟩
       · exact ⟨Nat.le_add_right _ _, hnone⟩
     | choose _ | query => exact ⟨Nat.le_add_right _ _, hnone⟩
   · cases x with
@@ -534,11 +616,12 @@ private example :
 
 private example :
     let s0 : FixedLenOTState := { msgLen := 0 }
-    let s1 := (fotFixedLenInput 0 (.send ⟨[true, false], [true]⟩) s0).2
+    let sRej := (fotFixedLenInput 0 (.send ⟨[true, false], [true]⟩) s0).2
+    let s1 := (fotFixedLenInput 0 (.send ⟨[], []⟩) sRej).2
     let s2 := (fotFixedLenInput 1 (.choose false) s1).2
     let s3 := (fotFixedLenBackdoor .deliver s2).2
-    (fotFixedLenInput 1 .query s3).1 = some (.delivered []) :=
-  rfl
+    sRej.ot.senderMsgs = none ∧ (fotFixedLenInput 1 .query s3).1 = some (.delivered []) :=
+  ⟨rfl, rfl⟩
 
 end Cslib.Crypto.Protocols.UC
 

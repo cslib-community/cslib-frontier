@@ -7,51 +7,11 @@ Authors: Pierre Tholoniat
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Foundations.Combinatorics.Discrepancy.Partial
 import CslibFrontier.Privacy.DifferentialPrivacy.DiscrepancyLowerBound
 
 /-!
-# Collected results: Partial discrepancy and discrepancy lower bounds for differential privacy
+# Collected results: Partial and hereditary discrepancy lower bounds for differential privacy
 -/
-
-register_result "vadhan2016-partial-discrepancy-spectral" where
-  title := "Partial discrepancy, hereditary partial discrepancy, and spectral lower bound"
-  topic := "combinatorics"
-  sources := [
-    { paper := Vadhan2016,
-      theorem := "Section 5.1 Definition 5.4, all-subsets remark, HerPDisc eq. (5), and \
-        Proposition 5.11(1)",
-      locator := "August 9, 2016 tutorial manuscript, §5.1, printed pp. 35, 38–39 \
-        (PDF pp. 36, 39–40)" }
-  ]
-  theorems := [
-    Cslib.Combinatorics.Discrepancy.singularValues_submatrix_lt_partialDiscrepancy,
-    Cslib.Combinatorics.Discrepancy.card_div_twenty_lt_partialDiscrepancy_of_forall_bool
-  ]
-  corollaries := [
-    Cslib.Combinatorics.Discrepancy.partialDiscrepancy_le_matrixDiscrepancy,
-    Cslib.Combinatorics.Discrepancy.hereditaryPartialDiscrepancy_le_hereditaryDiscrepancy,
-    Cslib.Combinatorics.Discrepancy.partialDiscrepancy_submatrix_le_erase_add_one,
-    Cslib.Combinatorics.Discrepancy.singularValues_mul_sqrt_lt_partialDiscrepancy,
-    Cslib.Combinatorics.Discrepancy.singularValues_mul_sqrt_le_partialDiscrepancy,
-    Cslib.Combinatorics.Discrepancy.singularValues_submatrix_le_partialDiscrepancy
-  ]
-  review := .agentReviewed
-  reviewNote := "Separate-context 6-point primary-source audit (checker \
-    tholop-source-23914-r2, 2026-12-28, commit ce282746147f, verdict SOURCE PASS, not human \
-    review; Round-1 full audit tholop-source-vadhan-discrepancy-dp + Round-2 delta check): \
-    verified firsthand against Vadhan2016 August 9, 2016 tutorial manuscript PDF (SHA-256 \
-    f5faee4d46634b9b9ca6c7c655f773ce428fc393ed485d53e4dabfd96da5b692), §5.1 (printed pp. 35, \
-    38–39 / PDF pp. 36, 39–40); full 6-point audit report and Round-2 delta check recorded in \
-    https://github.com/cslib-community/cslib-frontier/pull/23914."
-  scope := "Finite real matrices A : Matrix m n ℝ with partialDiscrepancy returning 0 when n is \
-    empty, hereditaryPartialDiscrepancy as the Finset.univ supremum over column subsets J : Finset \
-    n, and singular values via Cslib.ForMathlib.Matrix.singularValues. In Proposition 5.11(1), \
-    singularValues_submatrix_lt_partialDiscrepancy requires S.Nonempty and 0 < σ_min(A_S^T) for \
-    strict inequality (which automatically implies |S| ≤ |T|, hence T nonempty), because both \
-    sides vanish when σ_min = 0; singularValues_submatrix_le_partialDiscrepancy requires nonempty \
-    S and nonempty T (and singularValues_mul_sqrt_le_partialDiscrepancy requires nonempty m and \
-    n, avoiding / 0 at |m| = 0 or |T| = 0)."
 
 register_result "vadhan2016-discrepancy-lower-bounds" where
   title := "Partial and hereditary discrepancy lower bounds for differential privacy"

@@ -45,6 +45,8 @@ and `SubtreeRebuild` under `#5349`):
 
 * `Cslib.DataStructure.Dictionary.SubconstantRedundancy.primCoordAt_one_snd_eq`: level-`1`
   primitive coordinates are independent of the `SeedAssignment`.
+* `levelCoordEquiv_of_primCoordAt_one`: level-`j` (`1 ≤ j ≤ depth`) coordinate congruence across
+  two seed assignments agreeing at all levels `j ≥ 1` for keys sharing a level-`1` `primCoordAt`.
 * `card_primSetAt_one_filter_eq`: filtered level-`1` `primSetAt` cardinality counts filtered keys
   routed to `u`.
 * `log_n_ge_2560000`, `canonical_nFloor_one_bounds`: canonical `Nat.log 2 n` floor and two-sided
@@ -59,9 +61,11 @@ and `SubtreeRebuild` under `#5349`):
   `card_le_two_mul_card_isGoodNodeSeed_lvl1_reduced`: level-`1` node-seed concentration on the
   relaxed bridge window `[nLow 1 - 2 * delta 1, nHigh 1]`.
 * `Cslib.DataStructure.Dictionary.SubconstantRedundancy.leafDom_eq_of_wellFormedPadded`,
+  `mem_waitDom_iff_any`, `waitEntriesOf_eq`, `storeLvlOfWaitEntries_eq`,
   `storeLvl_eq_of_waitEntries`, `waitEntriesOf_rawOverwrite`, `waitEntriesOf_normalInsertFresh`,
   `waitEntriesOf_deleteAndGetQuotient`, `waitEntriesOf_normalDeleteMem`,
-  `waitEntriesOf_deletePrefix_eq`, `stepWaitDeleteAt_eq_of_ne_ancestor`: scheme-independent
+  `waitEntriesOf_deletePrefix_eq`, `stepWaitDeleteAt_eq_of_ne_ancestor`,
+  `mem_of_stepWaitDeleteAt`: scheme-independent
   recovery, frame, and update laws for leaf domains, storage levels, and waiting lists.
 
 ## References
@@ -149,6 +153,52 @@ theorem primSetAt_one_map_liftPrimOne (A : Finset (P.PrimId 1)) :
     fun hp => ⟨liftPrimOne seeds u p, ⟨⟨p, hp, rfl⟩, congrArg Prod.fst (hc p)⟩, by grind⟩⟩
 
 end PrimOne
+
+/-- Two keys sharing the same level-`1` `primCoordAt` under seed assignments `s₁` and `s₂` that
+agree on every seed at levels `1 ≤ j ≤ P.depth` (possibly differing at level `0`) receive the same
+`levelCoordEquiv` at every level `1 ≤ j ≤ P.depth`. -/
+theorem levelCoordEquiv_of_primCoordAt_one {P : TreeSchedule} {s₁ s₂ : P.SeedAssignment}
+    (hs : ∀ j (hj : j ≤ P.depth), 1 ≤ j → ∀ v, s₁.seed j hj v = s₂.seed j hj v)
+    {x₁ x₂ : Fin P.paddedUniv}
+    (hp : s₁.primCoordAt 1 (Nat.one_le_of_lt P.two_le_depth) x₁ =
+      s₂.primCoordAt 1 (Nat.one_le_of_lt P.two_le_depth) x₂) :
+    ∀ j (h1 : 1 ≤ j) (hj : j ≤ P.depth),
+      s₁.levelCoordEquiv j h1 hj x₁ = s₂.levelCoordEquiv j h1 hj x₂ := by
+  intro j
+  induction j with
+  | zero =>
+    intro h1
+    omega
+  | succ m ih =>
+    intro h1 hj
+    cases m with
+    | zero =>
+      rw [s₁.levelCoordEquiv_one, s₂.levelCoordEquiv_one, s₁.levelOneCoordEquiv_apply,
+        s₂.levelOneCoordEquiv_apply, ← s₁.primCoordAt_one hj, ← s₂.primCoordAt_one hj, hp,
+        s₁.primOneToCoordOneEquiv_apply, s₂.primOneToCoordOneEquiv_apply, hs 1 hj le_rfl]
+    | succ k =>
+      have h1m : 1 ≤ k + 1 := Nat.succ_pos k
+      have hm : k + 1 < P.depth := hj
+      rw [s₁.levelCoordEquiv_succ h1m hm, s₂.levelCoordEquiv_succ h1m hm, Equiv.trans_apply,
+        Equiv.trans_apply, ih h1m hm.le, s₁.stepCoordEquiv_apply, s₂.stepCoordEquiv_apply]
+      set cd := s₂.levelCoordEquiv (k + 1) h1m hm.le x₂
+      rw [TreeSchedule.SeedAssignment.routeIdToPrimEquiv_congr h1m hm (cd.node, cd.id)
+        (hs (k + 1) hm.le h1m _)]
+      let pn := s₂.routeIdToPrimEquiv h1m hm (cd.node, cd.id)
+      have hps : s₁.primSuccToIdRemEquiv h1m hm pn = s₂.primSuccToIdRemEquiv h1m hm pn := by
+        have ha1 := s₁.primSuccToIdRemEquiv_apply h1m hm pn
+        have ha2 := s₂.primSuccToIdRemEquiv_apply h1m hm pn
+        rcases hq1 : s₁.primSuccToIdRemEquiv h1m hm pn with ⟨u1, i1, r1⟩
+        rcases hq2 : s₂.primSuccToIdRemEquiv h1m hm pn with ⟨u2, i2, r2⟩
+        rw [hq1] at ha1
+        rw [hq2] at ha2
+        obtain ⟨hu1, hi1, hr1⟩ := ha1
+        obtain ⟨hu2, hi2, hr2⟩ := ha2
+        refine Prod.ext (hu1.trans hu2.symm) (Prod.ext ?_ (Fin.ext (hr1.trans hr2.symm)))
+        rw [hi1, hi2, hs (k + 2) hj (by omega)]
+      dsimp only [pn] at hps
+      dsimp only
+      rw [hps]
 
 /-- Cardinality of a filtered level-`1` `primSetAt` equals the number of keys in `S` routed to `u`
 whose seed-independent `prim1OfPaddedKey` satisfies `pred`. -/
@@ -840,13 +890,21 @@ variable (g : P.SeedAssignment) (we : WaitEntries)
 
 variable {P} {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
 
-private theorem mem_waitDom_iff_any {I_cur I_prev cap : ℕ}
+/-- Membership in `wl.dom` expressed as `List.any` over the raw `(ℕ × ℕ)` waiting-list entries. -/
+theorem mem_waitDom_iff_any {I_cur I_prev cap : ℕ}
     (wl : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur)) :
     k ∈ wl.dom ↔ (wl.entries.map fun p => (p.1.val, p.2.val)).any (·.1 == k.val) = true := by
   rw [wl.mem_dom_iff, List.any_eq_true]
   simp only [List.mem_map, Prod.exists, beq_iff_eq]
   exact ⟨fun ⟨a, b, hp, h⟩ => ⟨a.val, b.val, ⟨a, b, hp, rfl⟩, by grind⟩,
     fun ⟨_, _, ⟨a, b, hp, h⟩, hk⟩ => ⟨a, b, hp, Fin.ext (by grind)⟩⟩
+
+/-- Evaluate `waitEntriesOf P st` at a valid node `(j, u)` with `2 ≤ j ≤ P.depth`. -/
+theorem waitEntriesOf_eq (st : P.TreeState) {j : ℕ} (h2 : 2 ≤ j) (hj : j ≤ P.depth)
+    (u : Fin (P.numNodes j)) :
+    waitEntriesOf P st j u.val =
+      (st.nodeWait j h2 hj u).entries.map fun p => (p.1.val, p.2.val) :=
+  dite_eq_left (And.intro h2 (And.intro hj u.isLt))
 
 private theorem find?_waitListRaw {I_cur I_prev cap : ℕ}
     (wl : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur)) :
@@ -927,6 +985,58 @@ theorem stepWaitDeleteAt_eq_of_ne_ancestor (we : WaitEntries) :
         exact (ite_eq_right hnot).trans
           (stepWaitDeleteAt_eq_of_ne_ancestor we (P.parentNode (m + 1) u₀) _ u hne_p)
 
+/-- `stepWaitDeleteAt` only drops entries; every surviving entry was already in `we ℓ v`. -/
+theorem mem_of_stepWaitDeleteAt (we : WaitEntries) :
+    ∀ (m u zId ℓ v : ℕ) {p : ℕ × ℕ}, p ∈ stepWaitDeleteAt P we m u zId ℓ v → p ∈ we ℓ v
+  | 0, _, _, _, _, _, hp | 1, _, _, _, _, _, hp => hp
+  | m + 2, u, zId, ℓ, v, _, hp => by
+    dsimp only [stepWaitDeleteAt] at hp
+    split_ifs at hp with hu
+    · cases hf : (we (m + 2) u).find? (·.1 == zId) with
+      | some q =>
+        rcases q with ⟨_, _⟩
+        rw [hf] at hp
+        dsimp only at hp
+        split_ifs at hp
+        · exact mem_of_stepWaitDeleteAt we (m + 1) _ _ ℓ v (List.mem_filter.mp hp).1
+        · exact mem_of_stepWaitDeleteAt we (m + 1) _ _ ℓ v hp
+      | none =>
+        rw [hf] at hp
+        dsimp only at hp
+        cases hl : we (m + 2) u with
+        | nil =>
+          rw [hl] at hp
+          exact hp
+        | cons q _ =>
+          rcases q with ⟨_, _⟩
+          rw [hl] at hp
+          dsimp only at hp
+          split_ifs at hp
+          · exact mem_of_stepWaitDeleteAt we (m + 1) _ _ ℓ v (List.mem_filter.mp hp).1
+          · exact mem_of_stepWaitDeleteAt we (m + 1) _ _ ℓ v hp
+    · exact hp
+
+/-- Characterize `storeLvlOfWaitEntries P g we x` as `k` (`1 ≤ k ≤ P.depth`) whenever `x`'s
+level-`m` ID occurs in `we m (g.nodeAt m hm x).val` iff `k < m` for every `2 ≤ m ≤ P.depth`. -/
+theorem storeLvlOfWaitEntries_eq {g : P.SeedAssignment} {we : WaitEntries}
+    {x : Fin P.paddedUniv} {k : ℕ} (h1 : 1 ≤ k) (hk : k ≤ P.depth)
+    (hiff : ∀ m (h2 : 2 ≤ m) (hm : m ≤ P.depth),
+      (we m (g.nodeAt m hm x).val).any
+        (·.1 == (g.idAt m (Nat.one_le_of_lt h2) hm x).val) = true ↔ k < m) :
+    k = storeLvlOfWaitEntries P g we x := by
+  have hfilt : ((Finset.Icc 2 P.depth).filter fun m =>
+      if hm : 2 ≤ m ∧ m ≤ P.depth then
+        !(we m (g.nodeAt m hm.2 x).val).any (·.1 == (g.idAt m (by omega) hm.2 x).val)
+      else false) = Finset.Icc 2 k := by
+    ext m
+    simp only [Finset.mem_filter, Finset.mem_Icc]
+    split_ifs with hm
+    · rw [Bool.not_eq_true', Bool.eq_false_iff, Ne, hiff m hm.1 hm.2]
+      omega
+    · omega
+  rw [storeLvlOfWaitEntries, hfilt, Nat.card_Icc]
+  omega
+
 private theorem nodeDom_deleteAndGetQuotient_of_lt (st' : P.TreeState)
     {ℓ j : ℕ} (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ))
     (zId : Fin (2 ^ P.idBits ℓ)) (h1j : 1 ≤ j) (hj : j ≤ P.depth) (hlt : ℓ < j)
@@ -983,26 +1093,12 @@ theorem leafDom_eq_of_wellFormedPadded (u : Fin (P.numNodes P.depth)) :
   have := (waitEntriesOf_not_any_iff_le hwf P.two_le_depth le_rfl hx_S).mp (hid ▸ hmf)
   exact ⟨x, ⟨hx, by omega⟩, hid⟩
 
-private theorem storeLvl_filter_eq_Icc {x : Fin P.paddedUniv} (hx : x ∈ Sd) :
-    ((Finset.Icc 2 P.depth).filter fun m =>
-      if hm : 2 ≤ m ∧ m ≤ P.depth then
-        !(wSt m (st.seeds.nodeAt m hm.2 x).val).any
-          (·.1 == (st.seeds.idAt m (by omega) hm.2 x).val)
-      else false) = Finset.Icc 2 (sl x) := by
-  have := hwf.storeLvl_bounds x hx
-  ext m
-  simp only [Finset.mem_filter, Finset.mem_Icc]
-  split_ifs with hm
-  · rw [Bool.not_eq_true', waitEntriesOf_not_any_iff_le hwf hm.1 hm.2 hx]
-    omega
-  · omega
-
 /-- Under `WellFormedPadded`, `sl x` equals `storeLvlOfWaitEntries` for every `x ∈ Sd`. -/
 theorem storeLvl_eq_of_waitEntries {x : Fin P.paddedUniv} (hx : x ∈ Sd) :
-    sl x = storeLvlOfWaitEntries P st.seeds wSt x := by
-  have := hwf.storeLvl_bounds x hx
-  rw [storeLvlOfWaitEntries, storeLvl_filter_eq_Icc hwf hx, Nat.card_Icc]
-  omega
+    sl x = storeLvlOfWaitEntries P st.seeds wSt x :=
+  have ⟨h1, hk⟩ := hwf.storeLvl_bounds x hx
+  storeLvlOfWaitEntries_eq h1 hk fun _ h2 hm => by
+    rw [← not_le, ← waitEntriesOf_not_any_iff_le hwf h2 hm hx, Bool.eq_false_iff, Ne, not_not]
 
 /-- Exact `waitEntriesOf` transition for `normalInsertFresh`. -/
 theorem waitEntriesOf_normalInsertFresh (x : Fin P.paddedUniv) (v : Fin P.valBound) (hf : x ∉ Sd)

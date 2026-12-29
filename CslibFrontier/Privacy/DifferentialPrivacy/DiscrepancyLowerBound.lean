@@ -246,9 +246,9 @@ theorem normInnerProd_of_isEmpty {Q ι : Type*} [Fintype ι] [IsEmpty ι]
   simp [normInnerProd]
 
 /-- `{0, 1}` query matrix of a Boolean query family `q : Q → X → Bool`
-([Vadhan2016, §5.1.1–§5.1.2, pp. 35, 37]). -/
+([Vadhan2016, §5.1.1–§5.1.2, pp. 35, 37]), whose columns are `vertexVec q x`. -/
 @[expose] def queryMatrix {Q X : Type*} (q : Q → X → Bool) : Matrix Q X ℝ :=
-  Matrix.of fun j x => if q j x then 1 else 0
+  Matrix.of fun j x => vertexVec q x j
 
 private theorem sum_queryMatrix_mul_diffPattern {Q ι : Type*} [Fintype ι]
     (q : Q → ι → Bool) (x x' : ι → Bool) (j : Q) :
@@ -259,7 +259,7 @@ private theorem sum_queryMatrix_mul_diffPattern {Q ι : Type*} [Fintype ι]
       = ∑ i : ι, ((if q j i = true ∧ x i = true then (1 : ℝ) else 0) -
           (if q j i = true ∧ x' i = true then (1 : ℝ) else 0)) :=
         Finset.sum_congr rfl fun i _ => by
-          unfold queryMatrix diffPattern
+          unfold queryMatrix vertexVec diffPattern
           cases hq : q j i <;> cases x i <;> cases x' i <;> simp [hq]
     _ = (∑ i : ι, if q j i = true ∧ x i = true then (1 : ℝ) else 0) -
           ∑ i : ι, if q j i = true ∧ x' i = true then (1 : ℝ) else 0 :=
@@ -580,7 +580,7 @@ theorem hereditaryPartialDiscrepancy_sub_one_div_le {Q ι X : Type*} [Fintype Q]
         obtain ⟨k, hk⟩ := hSo
         omega)
       have hA : ∀ j, |queryMatrix q j a| ≤ 1 := fun j => by
-        unfold queryMatrix
+        unfold queryMatrix vertexVec
         simp only [Matrix.of_apply]
         cases q j a <;> simp
       have herase := partialDiscrepancy_submatrix_le_erase_add_one (queryMatrix q) ha hA
@@ -635,7 +635,7 @@ private theorem card_div_twenty_lt_partialDiscrepancy_of_shattered {Q X : Type*}
     refine ⟨j, fun s => ?_⟩
     have hiff : q j s.val = true ↔ f s = true := by
       simpa [T, s.property] using eval_eq_bool_of_inter_eq hj s.property
-    simp only [Matrix.submatrix_apply, id_eq, queryMatrix, Matrix.of_apply]
+    simp only [Matrix.submatrix_apply, id_eq, queryMatrix, vertexVec, Matrix.of_apply]
     cases hq : q j s.val <;> cases hf : f s <;> simp_all
   simpa only [Fintype.card_coe] using h
 
@@ -718,9 +718,18 @@ theorem singularValues_lower_bound_of_countingQueryVec {Q ι X : Type*} [Fintype
         ⟨Fintype.card S - 1, Nat.sub_lt (Fintype.card_pos_iff.mpr hS.to_subtype) one_pos⟩ ≤
       partialDiscrepancy ((queryMatrix qT).submatrix id (Subtype.val : S → X)) := by
     rw [hmat]
-    simpa only [Fintype.card_coe] using
-      singularValues_mul_sqrt_le_partialDiscrepancy
-        ((queryMatrix q).submatrix (Subtype.val : T → Q) (Subtype.val : S → X))
+    have h1 := sqrt_div_ten_mul_singularValues_le_partialDiscrepancy
+      ((queryMatrix q).submatrix (Subtype.val : T → Q) (Subtype.val : S → X))
+    have hconst : (1 / 10 : ℝ) * Real.sqrt ((S.card : ℝ) / T.card) ≤
+        Real.sqrt ((Fintype.card S : ℝ) / (10 * Fintype.card T)) := by
+      rw [Fintype.card_coe, Fintype.card_coe,
+        ← Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 1 / 10), ← Real.sqrt_mul (by positivity)]
+      refine Real.sqrt_le_sqrt ?_
+      have hnn : 0 ≤ (S.card : ℝ) / T.card := by positivity
+      rw [div_mul_eq_div_div_swap]
+      linarith
+    exact (mul_le_mul_of_nonneg_right hconst
+      (Cslib.ForMathlib.Matrix.singularValues_nonneg _ _)).trans h1
   have h58 := (hM.map res).partialDiscrepancy_div_two_mul_card_le (q := qT) hδ hα0 hparam
     (fun x => (hacc x).trans (by
       rw [PMF.toOuterMeasure_map_apply]

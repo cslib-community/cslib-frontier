@@ -74,7 +74,8 @@ interactive Turing machine UC [Canetti2020] is claimed.
   stand-ins inherited from `authGMWHybridWord` (monolithic `AuthGMWNetQ.finalizeWire` and
   `AuthGMWNetQ.abort` steps, branching on the corruption set, implicit relay of the input owner's
   linear-opening check, and a shared write-once public transcript) and from `multiHComHybridWord`
-  (implicit non-equivocating broadcast and unconditional synchronous abort).
+  (implicit non-equivocating broadcast and `Cset.Nonempty`-gated synchronous abort, no-op when
+  `Cset = ∅`).
 * **Hybrid functionalities (`#1212`).** `fHCom2Word` and `fot Bool` are ideal and local to each
   pairwise session. Authenticated channels inside the string-OT and committed-AND layers are
   modelled inline, as described in `AuthGMWMultiParty.AuthGMWWordOfHCom2OT`.
@@ -103,9 +104,8 @@ interactive Turing machine UC [Canetti2020] is claimed.
 * `Cslib.Crypto.Protocols.UC.maliciousGMWWordOfHCom2OTErr`: the call-indexed statistical error.
 * `Cslib.Crypto.Protocols.UC.maliciousGMWWordOfHCom2OTSource`,
   `Cslib.Crypto.Protocols.UC.maliciousGMWWordOfHCom2OTCallSource`,
-  `Cslib.Crypto.Protocols.UC.maliciousGMWWordCallTarget`,
   `Cslib.Crypto.Protocols.UC.maliciousGMWWordOfHCom2OTExecCutSource`: asymptotic, call-indexed, and
-  execution-capped profiles.
+  execution-capped source profiles.
 
 ## Main results
 
@@ -200,7 +200,7 @@ absorbing `maliciousGMWAuthHybrid` (call budget `gmwHybridBudget n wIn wOut C`).
   authGMWOfHCom2OTErr n (gmwCap n wIn wOut C) κ
     (ucAbsorbBound q (gmwHybridBudget n wIn wOut C))
 
-/-! ### Source and target profiles -/
+/-! ### Source profiles -/
 
 /-- Library construction (no cited definition): real-world profile of
 `maliciousGMWWordProtocolOfHCom2OT` over control port `control`. Adversaries are
@@ -225,15 +225,6 @@ is downward closed, and otherwise `absorbAdversary Cset A Z` must make polynomia
   adversary := (maliciousGMWWordOfHCom2OTSource n wIn wOut control).Eligible control
   tester κ q A Cset Z draw := (∀ i j : Fin n, i < j → j ∈ Cset → i ∈ Cset) ∨
     ∀ z ∈ (draw κ).eval.support, OracleComp.IsQueryBounded (absorbAdversary Cset A Z κ z) q
-
-/-- `maliciousGMWAuthTarget n wIn wOut Q R` over control port `control`, with a trivial call index
-and no `Computational.ExecCap` bound (`#10521`). -/
-@[expose] def maliciousGMWWordCallTarget (n wIn wOut : ℕ) [NeZero n] {Q R : Type}
-    (control : WordPort Q R) :
-    Computational.ConcreteProfile n (SFEInput (BitString wIn)) (SFEOutput (BitString wOut))
-      (SFEBackdoor n) (SFEBackdoorReply n) Q R ℕ where
-  adversary := (maliciousGMWAuthTarget n wIn wOut Q R).Eligible control
-  tester _ _ _ _ _ _ := True
 
 /-- Library construction (no cited definition): `maliciousGMWWordOfHCom2OTSource n wIn wOut control`
 restricted to environments with a polynomial-time unary bound on their total

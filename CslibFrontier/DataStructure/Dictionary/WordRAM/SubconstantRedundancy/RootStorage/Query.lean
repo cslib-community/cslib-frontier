@@ -44,9 +44,10 @@ Extends `CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ro
   `RootStorage.rootPool_mem_congr`, `RootStorage.rootMapPrefix_congr`,
   `RootStorage.of_rootMapPrefix_eq_some`, `RootStorage.rootMapPrefix_eq_some_iff`,
   `RootStorage.rootCountsOf_apply_congr`, `RootStorage.rootCountsOf_congr`,
-  `RootStorage.rootForestPot_eq_of_hdr_dir`, `RootStorage.RootStorageRep.count_eq_card_dom`,
-  `RootStorage.RootStorageRep.congr`: header/array/pool/count/potential/representation congruence,
-  root-array lookup characterization, and active-count vs. `StorageTable` domain-cardinality
+  `RootStorage.rootForestPot_eq_of_hdr_dir`, `RootStorage.rootForestPot_le`,
+  `RootStorage.RootStorageRep.count_eq_card_dom`, `RootStorage.RootStorageRep.congr`:
+  header/array/pool/count/potential/representation congruence, the `10100 * n` potential upper
+  bound, root-array lookup characterization, and active-count vs. `StorageTable` domain-cardinality
   equality.
 * `RootStorage.realizesBounded_mkRootSliceEnvGen`, `RootStorage.realizesBounded_mkRootPoolEnvGen`:
   uniform frontier-bounded `RealizesBounded .exact` (`work = 0`) certificates for
@@ -63,7 +64,8 @@ Extends `CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ro
 
 ## Implementation notes
 
-* Exports `RootStorage.rootCount_le_tc`, `RootStorage.rootOff_le`, `RootStorage.RootLocalSlotPre`,
+* Exports `RootStorage.rootCount_le_tc`, `RootStorage.rootOff_le`,
+  `RootStorage.mem_dom_iff_isSome_of_query_map`, `RootStorage.RootLocalSlotPre`,
   `RootStorage.rootForestEnvValid_arith`, `RootStorage.rootForest_subterms_lt_pow`,
   `RootStorage.mkRootSliceEnvGenProg`, and `RootStorage.mkRootPoolEnvGenProg` (with
   `MkRootSliceEnvPre`, `MkRootPoolEnvPre`, and equation/`clientState`/`clientResult` lemmas) for
@@ -201,6 +203,44 @@ theorem rootForestPot_eq_of_hdr_dir {fe : RootForestEnv} {mem mem' : ℕ → ℕ
     (Finset.sum_congr rfl fun _ hu =>
       rootHdr_read_congr (Nat.lt_of_succ_le (Nat.mul_le_mul_left 2 (mem_range.mp hu))) hhdr)
 
+/-- Under `RootForestCoreRep`, the level-1 forest potential is at most `10100 * n`. -/
+theorem rootForestPot_le {U V n R p_min q_min p_max q_max : ℕ}
+    {h : ValidRegime U V n R p_min q_min p_max q_max} {fe : RootForestEnv}
+    {vals : ℕ → ℕ → ℕ} {mem : ℕ → ℕ}
+    (hcore : RootForestCoreRep h fe vals mem) :
+    rootForestPot fe mem ≤ 10100 * n := by
+  let P := canonicalSchedule h
+  have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
+  have hnr : fe.numRoots = P.numNodes 1 := congrArg RootForestEnv.numRoots hcore.fe_eq
+  have htc : fe.tableCap1 = P.tableCap 1 := congrArg RootForestEnv.tableCap1 hcore.fe_eq
+  have hpc : fe.poolCap = P.rootValPoolCap := congrArg RootForestEnv.poolCap hcore.fe_eq
+  have hpool : rootPoolPot (rootPoolEnv fe) (rootCountsOf fe mem) mem ≤ n :=
+    calc rootPoolPot (rootPoolEnv fe) (rootCountsOf fe mem) mem
+        ≤ ∑ u ∈ range (rootPoolEnv fe).numRoots, rootCountsOf fe mem u :=
+          Finset.sum_le_sum fun u hu => by
+            obtain ⟨_, hqK, _, _⟩ := hcore.pool.root_bounds u (mem_range.mp hu)
+            exact rootSlabPot_le_count hqK
+      _ ≤ fe.poolCap := hcore.pool.sum_le
+      _ ≤ P.cap := hpc.le.trans (Nat.sub_le P.cap _)
+      _ = n := canonicalSchedule_cap h
+  have htc_le : P.tableCap 1 ≤ 2 * P.nFloor 1 :=
+    (Nat.sub_le (P.nHigh 1) (P.branchFactor 1 * P.nLow 2)).trans (P.nHigh_le_two_mul_nFloor h1d)
+  have hNnf : P.numNodes 1 * P.nFloor 1 ≤ n :=
+    (P.numNodes_mul_nFloor_le_cap h1d).trans_eq (canonicalSchedule_cap h)
+  have hins : ∑ u ∈ range fe.numRoots, readRootInsCount fe mem u ≤ 4 * n :=
+    calc ∑ u ∈ range fe.numRoots, readRootInsCount fe mem u
+        ≤ ∑ _u ∈ range fe.numRoots, (2 * fe.tableCap1) :=
+          Finset.sum_le_sum fun u hu => hcore.insCount_le u (mem_range.mp hu)
+      _ = fe.numRoots * (2 * fe.tableCap1) := by
+          rw [Finset.sum_const, Finset.card_range, smul_eq_mul]
+      _ ≤ P.numNodes 1 * (4 * P.nFloor 1) := by
+          rw [hnr, htc]
+          exact Nat.mul_le_mul_left _ (by omega)
+      _ = 4 * (P.numNodes 1 * P.nFloor 1) := Nat.mul_left_comm _ 4 _
+      _ ≤ 4 * n := Nat.mul_le_mul_left 4 hNnf
+  dsimp only [rootForestPot]
+  omega
+
 /-- `rootMapPrefix` depends only on `readRootKey` values at indices `< len`. -/
 theorem rootMapPrefix_congr {fe : RootForestEnv} {mem mem' : ℕ → ℕ} {u₁ len : ℕ}
     (hkey : ∀ idx < len, readRootKey fe mem' u₁ idx = readRootKey fe mem u₁ idx) :
@@ -227,17 +267,12 @@ theorem rootMapPrefix_eq_some_iff {fe : RootForestEnv} {mem : ℕ → ℕ} {u₁
   · obtain ⟨hj, hkj⟩ := of_rootMapPrefix_eq_some hf
     exact congrArg some (hinj j hj idx hidx (hkj.trans hk.symm))
 
-private theorem mem_dom_iff_isSome_rootMapOf {U V n R p_min q_min p_max q_max : ℕ}
-    {h : ValidRegime U V n R p_min q_min p_max q_max} {fe : RootForestEnv} {vals : ℕ → ℕ → ℕ}
-    {mem : ℕ → ℕ}
-    {tbl :
-      StorageTable ((canonicalSchedule h).idBits 1) ((canonicalSchedule h).tableCap 1)
-        ((canonicalSchedule h).quotUniv 1) (canonicalSchedule h).valBound}
-    {u₁ : Fin ((canonicalSchedule h).numNodes 1)} {k : Fin (2 ^ (canonicalSchedule h).idBits 1)}
-    (hq : (tbl.query k).map (fun qv => (qv.1.val, qv.2.val)) =
-      (rootMapOf fe mem u₁.val k.val).map fun idx =>
-        (readRootQuot fe mem u₁.val idx, vals u₁.val idx)) :
-    k ∈ tbl.tableMeta.dom ↔ (rootMapOf fe mem u₁.val k.val).isSome := by
+/-- Domain membership of `k` in a `StorageTable` whose mapped query equals `o.map f` reduces to
+`o.isSome`. -/
+theorem mem_dom_iff_isSome_of_query_map {I cap Q V' : ℕ} {tbl : StorageTable I cap Q V'}
+    {k : Fin (2 ^ I)} {o : Option ℕ} {f : ℕ → ℕ × ℕ}
+    (hq : (tbl.query k).map (fun qv => (qv.1.val, qv.2.val)) = o.map f) :
+    k ∈ tbl.tableMeta.dom ↔ o.isSome := by
   rw [← tbl.isSome_query_iff k, ← Option.isSome_map (f := fun qv => (qv.1.val, qv.2.val)), hq,
     Option.isSome_map]
 
@@ -259,13 +294,13 @@ theorem RootStorageRep.count_eq_card_dom {U V n R p_min q_min p_max q_max : ℕ}
     (fun idx _ => ⟨readRootKey fe mem u₁.val idx,
       Nat.lt_of_lt_of_eq (readBitsAt_lt _ _ _ _ _)
         (congrArg (2 ^ ·) (congrArg RootForestEnv.fpBits hcore.fe_eq))⟩)
-    (fun idx hi => (mem_dom_iff_isSome_rootMapOf (hq_eq u₁ _)).mpr <|
+    (fun idx hi => (mem_dom_iff_isSome_of_query_map (hq_eq u₁ _)).mpr <|
       (show rootMapOf fe mem u₁.val _ = some idx from
         (rootMapPrefix_eq_some_iff (hcore.key_inj _ hu)).mpr ⟨mem_range.mp hi, rfl⟩) ▸ rfl)
     (fun _ hi _ hj he => hcore.key_inj _ hu _ (mem_range.mp hi) _ (mem_range.mp hj)
       (congrArg Fin.val he)) fun k hk => ?_
   obtain ⟨idx, hs⟩ := Option.isSome_iff_exists.mp
-    ((mem_dom_iff_isSome_rootMapOf (hq_eq u₁ k)).mp hk)
+    ((mem_dom_iff_isSome_of_query_map (hq_eq u₁ k)).mp hk)
   obtain ⟨hi, he⟩ := (rootMapPrefix_eq_some_iff (hcore.key_inj _ hu)).mp hs
   exact ⟨idx, mem_range.mpr hi, Fin.ext he⟩
 
@@ -365,7 +400,7 @@ structure RootOverwriteArgs where
   rootIdx : ℕ
   /-- Root-local fingerprint key `k < 2 ^ fe.fpBits`. -/
   key : ℕ
-  /-- Replacement quotient `qNew < 2 ^ fe.quot1Bits`. -/
+  /-- Replacement quotient `qNew < (canonicalSchedule h).quotUniv 1`. -/
   quot : ℕ
   /-- Replacement value `vNew < V`. -/
   val : ℕ
@@ -805,7 +840,8 @@ def rootOverwriteGenProg : RootForestEnv × RootOverwriteArgs → Memory.Prog Un
     else
       pure ()
 
-/-- Admissibility domain for `rootOverwriteGenProg`. -/
+/-- Admissibility domain for `rootOverwriteGenProg`, enforcing the canonical level-1 quotient
+bound `args.quot < (canonicalSchedule h).quotUniv 1`. -/
 @[expose] def RootOverwritePre (w : ℕ) : RootForestEnv × RootOverwriteArgs → Memory.State → Prop
   | (fe, args), s =>
     ∃ U V n R p_min q_min p_max q_max totalBits vals,
@@ -814,7 +850,7 @@ def rootOverwriteGenProg : RootForestEnv × RootOverwriteArgs → Memory.Prog Un
         RootForestCoreRep h fe vals s.mem ∧
         args.rootIdx < fe.numRoots ∧
         args.key < 2 ^ fe.fpBits ∧
-        args.quot < 2 ^ fe.quot1Bits ∧
+        args.quot < (canonicalSchedule h).quotUniv 1 ∧
         args.val < V
 
 private theorem rootOverwrite_hit_rep {U V n R p_min q_min p_max q_max idx : ℕ}
@@ -931,12 +967,12 @@ theorem rootOverwriteGenProg_framedTriple {U V n R p_min q_min p_max q_max w tot
     fun _ t ⟨ht, hlk⟩ => ?_).bind (c₁ := 262) (c₂ := 12)).frame_mono (Set.empty_union _).subset
   rw [ht, hlk]
   rcases hmap : rootMapOf fe s.mem u₁.val k.val with _ | idx
-  · rw [dite_eq_right ((mem_dom_iff_isSome_rootMapOf (hq_tbl u₁ k)).not.mpr
+  · rw [dite_eq_right ((mem_dom_iff_isSome_of_query_map (hq_tbl u₁ k)).not.mpr
       (hmap ▸ Bool.false_ne_true)), Function.update_eq_self]
     exact ((Memory.FramedTriple.pure ⟨hwf, rfl, rfl, ⟨vals, hcore, hq_tbl⟩,
       fun _ _ _ => rfl⟩).mono (Nat.zero_le 12) fun _ _ h => h).frame_mono (Set.empty_subset _)
   · have hk_in : k ∈ (rootsTbl u₁).tableMeta.dom :=
-      (mem_dom_iff_isSome_rootMapOf (hq_tbl u₁ k)).mpr (hmap ▸ rfl)
+      (mem_dom_iff_isSome_of_query_map (hq_tbl u₁ k)).mpr (hmap ▸ rfl)
     obtain ⟨hidx_cnt, _⟩ := (rootMapPrefix_eq_some_iff (hcore.key_inj u₁.val hu)).mp hmap
     have hidx_tc := hidx_cnt.trans_le (rootCount_le_tc hcore hu)
     simp only [↓reduceIte]
@@ -987,7 +1023,9 @@ theorem realizesBounded_rootOverwriteGen :
     exact Nat.one_lt_two_pow (Nat.lt_of_lt_of_le (by decide : 0 < 96) hv.w_ge).ne'
   · obtain ⟨_, V, _, _, _, _, _, _, t, _, _, hv, hcore, hu, hk, hq_lt, _⟩ := h
     obtain ⟨_, hst, hres, _, htc⟩ := rootLookup_hit hv hcore hu hk hc
-    exact hst.symm ▸ hres.symm ▸ ⟨t, V, hv, hu, htc, hq_lt⟩
+    exact hst.symm ▸ hres.symm ▸ ⟨t, V, hv, hu, htc,
+      (congrArg (2 ^ RootForestEnv.quot1Bits ·) hcore.fe_eq).symm ▸
+        hq_lt.trans_le (Nat.le_pow_clog Nat.one_lt_two _)⟩
   · obtain ⟨_, V, _, _, _, _, _, _, t, _, _, hv, hcore, hu, hk, _, _⟩ := h
     obtain ⟨_, hst, _, _, _⟩ := rootLookup_hit hv hcore hu hk hc
     rw [hst, writeRootQuotGenProg, rootQuotSlotOffProg, pure_bind, clientState_writeBitsAtGenProg]

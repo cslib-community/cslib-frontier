@@ -13,8 +13,10 @@ import CslibFrontier.Computability.Languages.Code.RegularCircular
 import CslibFrontier.Computability.Languages.Code.RegularDecipheringDelay
 import CslibFrontier.Computability.Languages.Code.RegularFinite
 import CslibFrontier.Computability.Languages.Code.RegularIntercode
+import CslibFrontier.Computability.Languages.Code.RegularLeftDecodable
 import CslibFrontier.Computability.Languages.Code.RegularSemaphore
 import CslibFrontier.Computability.Languages.Code.RegularSyntacticMonoid
+import CslibFrontier.Computability.Languages.Code.RegularUniformSynchronization
 import CslibFrontier.Computability.Languages.Code.ImplicationalConditions
 import CslibFrontier.Computability.Languages.Code.MultitapeDecidability
 meta import CslibFrontier.Computability.Languages.Code.DependenceDecision
@@ -23,12 +25,14 @@ meta import CslibFrontier.Computability.Languages.Code.RegularCircular
 meta import CslibFrontier.Computability.Languages.Code.RegularDecipheringDelay
 meta import CslibFrontier.Computability.Languages.Code.RegularFinite
 meta import CslibFrontier.Computability.Languages.Code.RegularIntercode
+meta import CslibFrontier.Computability.Languages.Code.RegularLeftDecodable
 meta import CslibFrontier.Computability.Languages.Code.RegularOutfix
 meta import CslibFrontier.Computability.Languages.Code.RegularPSCodes
 meta import CslibFrontier.Computability.Languages.Code.RegularSemaphore
 meta import CslibFrontier.Computability.Languages.Code.RegularSolid
 meta import CslibFrontier.Computability.Languages.Code.RegularSyntacticMonoid
 meta import CslibFrontier.Computability.Languages.Code.RegularTwoCode
+meta import CslibFrontier.Computability.Languages.Code.RegularUniformSynchronization
 
 /-!
 # Executable checks for the regular-language code-property decision procedures
@@ -80,6 +84,17 @@ The bounded deciphering delay procedure (`decidableRightDecodableAccepts`, in
 `RegularDecipheringDelay`) accepts `0*1`, `10*` and `{0, 01}`, and rejects `{0, 01, 11}` (a code
 without finite delay: `0 (11)ⁿ` is a prefix of `01 (11)ⁿ`) and `{0, 01, 10}` (not a code). At
 the boundaries it accepts the empty language and rejects `{ε, 1}` and `0*` (empty word).
+
+The left decodable code procedure (`decidableLeftDecodableAccepts`, in `RegularLeftDecodable`)
+accepts `0*1`, `10*` and `{0, 01, 11}` (its reversal `{0, 10, 11}` is a prefix code), and
+rejects `{0, 10, 11}` (the reversal of `{0, 01, 11}`) and `{0, 01, 10}`; it accepts the empty
+language and rejects `{ε, 1}`.
+
+The uniformly synchronous code procedure for regular languages
+(`decidableUniformlySynchronousCodeAccepts`, in `RegularUniformSynchronization`) accepts the
+infinite codes `0*1` and `10*`, the code `{1}` and the empty language. It rejects the infinite
+prefix code `{1} ∪ 01*0` (the product `1ⁿ` of codewords occurs inside the codeword `01ⁿ0`),
+`{0, 01, 10}` (not a code) and `{ε, 1}` (contains the empty word).
 -/
 
 set_option linter.privateModule false
@@ -603,5 +618,39 @@ instance : DecidablePred (· ∈ zeroOneEleven.accept) :=
 #guard (decidableRightDecodableAccepts emptyLang).decide
 #guard !(decidableRightDecodableAccepts emptyOrOne).decide
 #guard !(decidableRightDecodableAccepts zeroStar).decide
+
+/-- A DFA for `{0, 10, 11}`: state `1` is `0`, `2` is `1`, `3` is `10` or `11`, and `4` is a
+sink. -/
+def zeroTenEleven : DFA Bool (Fin 5) :=
+  ⟨fun q b => match q.val, b with
+    | 0, false => 1 | 0, true => 2 | 2, _ => 3 | _, _ => 4, 0, {1, 3}⟩
+
+instance : DecidablePred (· ∈ zeroTenEleven.accept) :=
+  fun q => inferInstanceAs (Decidable (q = 1 ∨ q = 3))
+
+#guard (decidableLeftDecodableAccepts zeroStarOne).decide
+#guard (decidableLeftDecodableAccepts oneZeroStar).decide
+#guard (decidableLeftDecodableAccepts zeroOneEleven).decide
+#guard !(decidableLeftDecodableAccepts zeroTenEleven).decide
+#guard !(decidableLeftDecodableAccepts zeroOneTen).decide
+#guard (decidableLeftDecodableAccepts emptyLang).decide
+#guard !(decidableLeftDecodableAccepts emptyOrOne).decide
+
+/-- A DFA for the prefix code `{1} ∪ 01*0`: state `1` accepts, `2` reads `01*`, and `3` is a
+sink. -/
+def oneOrZeroOnesZero : DFA Bool (Fin 4) :=
+  ⟨fun q b => match q.val, b with
+    | 0, true => 1 | 0, false => 2 | 2, true => 2 | 2, false => 1 | _, _ => 3, 0, {1}⟩
+
+instance : DecidablePred (· ∈ oneOrZeroOnesZero.accept) :=
+  fun q => inferInstanceAs (Decidable (q = 1))
+
+#guard (decidableUniformlySynchronousCodeAccepts zeroStarOne).decide
+#guard (decidableUniformlySynchronousCodeAccepts oneZeroStar).decide
+#guard (decidableUniformlySynchronousCodeAccepts single).decide
+#guard (decidableUniformlySynchronousCodeAccepts emptyLang).decide
+#guard !(decidableUniformlySynchronousCodeAccepts oneOrZeroOnesZero).decide
+#guard !(decidableUniformlySynchronousCodeAccepts zeroOneTen).decide
+#guard !(decidableUniformlySynchronousCodeAccepts emptyOrOne).decide
 
 end CslibFrontierTests.RegularCodeProperties

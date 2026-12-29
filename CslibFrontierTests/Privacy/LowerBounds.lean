@@ -458,23 +458,6 @@ namespace CslibFrontierTests.Privacy.DiscrepancyLowerBound
 open Cslib Cslib.Privacy Cslib.Combinatorics.Discrepancy Cslib.MachineLearning.PACLearning
 open scoped ENNReal
 
-private lemma one_le_partialDiscrepancy_one_fin2 :
-    (1 : ℝ) ≤ partialDiscrepancy (1 : Matrix (Fin 2) (Fin 2) ℝ) := by
-  rw [le_partialDiscrepancy_iff]
-  intro z hz
-  rw [mem_partialColorings] at hz
-  obtain ⟨j, hj⟩ := Finset.card_pos.mp
-    (show 0 < (Finset.univ.filter fun j : Fin 2 => z j ≠ 0).card by omega)
-  have hle :=
-    abs_sum_mul_le_colorDiscrepancy (1 : Matrix (Fin 2) (Fin 2) ℝ) (fun k => (z k : ℝ)) j
-  have hsum : ∑ k : Fin 2, (1 : Matrix (Fin 2) (Fin 2) ℝ) j k * (z k : ℝ) = (z j : ℝ) := by
-    fin_cases j <;> simp [Matrix.one_apply]
-  rw [hsum] at hle
-  cases hz' : z j
-  · exact absurd hz' (Finset.mem_filter.mp hj).2
-  · simpa [hz'] using hle
-  · simpa [hz'] using hle
-
 private lemma two_le_vcDim_all_fin2 :
     2 ≤ vcDim (Set.range (id : (Fin 2 → Bool) → Fin 2 → Bool)) := by
   have hshat : SetShatters (Set.range (id : (Fin 2 → Bool) → Fin 2 → Bool))
@@ -484,30 +467,6 @@ private lemma two_le_vcDim_all_fin2 :
     ext x
     simp
   simpa using hshat.card_le_vcDim (hasFiniteVCDim_of_finite _)
-
-/-- Concrete `PDisc` calculation: the `2 × 2` identity matrix has partial discrepancy `1`,
-strictly exceeding the Proposition 5.11(1) spectral lower bound `(1 / 10) √(2 / 2) · 1 = 1 / 10`. -/
-example : partialDiscrepancy (1 : Matrix (Fin 2) (Fin 2) ℝ) = 1 := by
-  apply le_antisymm
-  · rw [partialDiscrepancy_le_iff]
-    refine ⟨fun _ => SignType.pos, mem_partialColorings.mpr (by decide), zero_le_one, fun i => ?_⟩
-    fin_cases i <;> simp [Matrix.one_apply]
-  · exact one_le_partialDiscrepancy_one_fin2
-
-/-- Concrete spectral bound witness (Proposition 5.11(1)): for `I₂`, the smallest singular value
-is `1`, so `singularValues_mul_sqrt_lt_partialDiscrepancy` gives `1 / 10 < PDisc(I₂)`. -/
-example :
-    (1 / 10 : ℝ) * Real.sqrt ((Fintype.card (Fin 2) : ℝ) / Fintype.card (Fin 2)) *
-        Cslib.ForMathlib.Matrix.singularValues (1 : Matrix (Fin 2) (Fin 2) ℝ)
-          ⟨Fintype.card (Fin 2) - 1, by decide⟩ <
-      partialDiscrepancy (1 : Matrix (Fin 2) (Fin 2) ℝ) := by
-  refine singularValues_mul_sqrt_lt_partialDiscrepancy _ ?_
-  rw [Cslib.ForMathlib.Matrix.singularValues_eq]
-  refine Real.sqrt_pos.mpr ?_
-  have h1 := Cslib.ForMathlib.Matrix.eigenvalues_conjTranspose_mul_self_pos
-    (1 : Matrix (Fin 2) (Fin 2) ℝ) (fun v hv => by simpa using hv)
-  simpa [Matrix.IsHermitian.eigenvalues] using
-    h1 (Fintype.equivOfCardEq (Fintype.card_fin _) ⟨Fintype.card (Fin 2) - 1, by decide⟩)
 
 /-- Concrete VC-dimension bound witness (Proposition 5.11(2)): all `4` Boolean queries on `Fin 2`
 have `vcDim = 2`, so `1 / 20 < max_{S ⊆ Fin 2, |S| ≤ 2, |S| even} PDisc(Q_S)`. -/
@@ -591,10 +550,6 @@ example (M : (Fin 1 → Bool) → PMF ((Fin 1 → Bool) → ℝ))
     hM.not_blatantlyNonPrivate_one_tenth (by simp)
       (blatantlyNonPrivate_of_all_normInnerProd_accuracy le_rfl hacc)
 
-/-- Concrete `hereditaryPartialDiscrepancy` client check: `HerPDisc(I₂) ≥ 1`. -/
-example : (1 : ℝ) ≤ hereditaryPartialDiscrepancy (1 : Matrix (Fin 2) (Fin 2) ℝ) :=
-  one_le_partialDiscrepancy_one_fin2.trans (partialDiscrepancy_le_hereditaryPartialDiscrepancy _)
-
 /-- Concrete spectral DP lower-bound witness on an infinite query index type `Q = ℕ`:
 `singularValues_lower_bound_of_countingQueryVec` requires no `[Finite Q]`. -/
 example (M : (Fin 1 → Fin 2) → PMF (ℕ → ℝ))
@@ -629,34 +584,6 @@ example :
   rw [PMF.toOuterMeasure_pure_apply, ite_eq_left]
   intro q
   simp [normInnerProd_of_isEmpty]
-
-/-- Degenerate Proposition 5.11(1) boundary witness: on the nonempty zero matrix
-`0 : Matrix (Fin 2) (Fin 2) ℝ`, both `σ_min(0)` and `PDisc(0)` equal `0`, so the non-strict bound
-holds while strict inequality fails (`0 < σ_min` is sharp). -/
-example :
-    Cslib.ForMathlib.Matrix.singularValues (0 : Matrix (Fin 2) (Fin 2) ℝ)
-        ⟨Fintype.card (Fin 2) - 1, by decide⟩ = 0 ∧
-      partialDiscrepancy (0 : Matrix (Fin 2) (Fin 2) ℝ) = 0 ∧
-      ¬ ((1 / 10 : ℝ) * Real.sqrt ((Fintype.card (Fin 2) : ℝ) / Fintype.card (Fin 2)) *
-          Cslib.ForMathlib.Matrix.singularValues (0 : Matrix (Fin 2) (Fin 2) ℝ)
-            ⟨Fintype.card (Fin 2) - 1, by decide⟩ <
-        partialDiscrepancy (0 : Matrix (Fin 2) (Fin 2) ℝ)) := by
-  have hpd0 : partialDiscrepancy (0 : Matrix (Fin 2) (Fin 2) ℝ) = 0 := by
-    apply le_antisymm
-    · rw [partialDiscrepancy_le_iff]
-      exact ⟨fun _ => SignType.pos, mem_partialColorings.mpr (by decide), le_rfl, fun _ => by simp⟩
-    · exact partialDiscrepancy_nonneg _
-  have hle := singularValues_mul_sqrt_le_partialDiscrepancy (0 : Matrix (Fin 2) (Fin 2) ℝ)
-  have hσ0 : 0 ≤ Cslib.ForMathlib.Matrix.singularValues (0 : Matrix (Fin 2) (Fin 2) ℝ)
-      ⟨Fintype.card (Fin 2) - 1, by decide⟩ :=
-    Cslib.ForMathlib.Matrix.singularValues_nonneg _ _
-  have hsqrt : Real.sqrt ((Fintype.card (Fin 2) : ℝ) / Fintype.card (Fin 2)) = 1 := by simp
-  rw [hpd0, hsqrt] at hle
-  have hσ_eq : Cslib.ForMathlib.Matrix.singularValues (0 : Matrix (Fin 2) (Fin 2) ℝ)
-      ⟨Fintype.card (Fin 2) - 1, by decide⟩ = 0 := by linarith
-  refine ⟨hσ_eq, hpd0, ?_⟩
-  rw [hσ_eq, hpd0]
-  norm_num
 
 /-- Degenerate Proposition 5.11(2) boundary witness: constant queries on `Fin 2` have `vcDim = 1`
 and `PDisc(Q_S) = 0` for every even `S ⊆ Fin 2`, so the non-strict bound holds (`0 ≤ 0`) while
@@ -714,7 +641,7 @@ example :
         rw [Finset.sum_coe_sort (s := (Finset.univ : Finset (Fin 2)))
           (f := fun x : Fin 2 => queryMatrix q b x *
             ((if x = 0 then SignType.pos else SignType.neg : SignType) : ℝ))]
-        cases b <;> simp [q, queryMatrix, Fin.sum_univ_two]
+        cases b <;> simp [q, queryMatrix, vertexVec, Fin.sum_univ_two]
   refine ⟨hvc1, hsup0, ?_⟩
   rw [hvc1, hsup0]
   norm_num

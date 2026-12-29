@@ -40,7 +40,9 @@ sensitivity at most `1 / n`.
 ## Main definitions
 
 * `Cslib.Privacy.HammingAdjacent`: datasets differing in at most one row.
+* `Cslib.Privacy.queryAvg`: empirical average `|ι|⁻¹ ∑ i, f (x i)` of a row function on a dataset.
 * `Cslib.Privacy.padDataset`: embed a dataset `κ → X` into `ι → X` along `κ ↪ ι` with filler `w₀`.
+* `Cslib.Privacy.vertexVec`: `{0, 1}` query answer vector achieved on a single universe element.
 * `Cslib.Privacy.countingQueryVec`: empirical counting-query answer vector on a dataset `ι → X`.
 
 ## Main results
@@ -138,6 +140,10 @@ theorem exists_hammingDist_le_and_hammingAdjacent [Fintype ι] [DecidableEq X] {
   omega
 
 end Hamming
+
+/-- Empirical average of a row function `f : X → ℝ` over a finite dataset `x : ι → X`. -/
+@[expose] noncomputable def queryAvg {ι X : Type*} [Fintype ι] (f : X → ℝ) (x : ι → X) : ℝ :=
+  (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, f (x i)
 
 section Sensitivity
 
@@ -327,6 +333,11 @@ end PadDataset
 section CountingQuery
 
 variable {X : Type u} {Q : Type v} {ι : Type w}
+
+/-- The `{0, 1}` answer vector `a_w = (q j w)_{j ∈ Q}` achieved on a single universe element
+`w : X` [Vadhan2016, §5.2, p. 43]. -/
+@[expose] def vertexVec (q : Q → X → Bool) (w : X) : Q → ℝ :=
+  fun j => if q j w then 1 else 0
 
 /-- The empirical counting-query answer vector `a_x = (q_j(x))_{j ∈ Q}` on a dataset `x : ι → X`
 [Vadhan2016, §5.2, pp. 43–44]. -/

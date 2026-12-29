@@ -40,10 +40,13 @@ This module defines the single canonical specifications for:
      `hash`, instantiated with SHA-256 / HKDF-SHA-256 in
      `CslibFrontier.Crypto.Protocols.IoT.SHA256Suite`).
 2. **Part B — Typed RFC 9528 EDHOC SIGMA-I 3-message handshake (`EDHOCSigmaScheme`):**
-   * Ephemeral Diffie–Hellman over an additive `ZMod q`-module `G`, XOR-masked `message_2`
-     (`KEYSTREAM_2`), AEAD-protected `message_3` (`Cslib.Crypto.NonceCipher`), signature-based
-     authentication (`Cslib.Crypto.Signature.Scheme`) over role-separated MAC-binding payloads,
-     and exact honest-run agreement (`edhocSigma_honest_agreement`).
+   * Ephemeral Diffie-Hellman over an additive `ZMod q`-module `G` with RFC 9528 (locator not
+     verified) and RFC 7748 §6.1 zero-share and zero-DH shared-secret rejection (`init1`,
+     `resp1WithSig`, `resp1`, `init2WithSig`, `init2` fail closed with `none` on identity shares or
+     identity `G_XY`), XOR-masked `message_2` (`KEYSTREAM_2`), AEAD-protected `message_3`
+     (`Cslib.Crypto.NonceCipher`), signature-based authentication (`Cslib.Crypto.Signature.Scheme`)
+     over role-separated MAC-binding payloads, and exact honest-run agreement
+     (`edhocSigma_honest_agreement`).
 3. **Part C — Typed `AuthKEM-EDHOC` KEM-authenticated 3-message handshake (`AuthKEMEDHOCScheme`):**
    * Signature-free post-quantum variant modeled on IETF LAKE `AuthKEM-EDHOC`
      (`draft-ietf-lake-authkem-edhoc`, locator not verified) with pre-known static peer KEM public
@@ -71,8 +74,10 @@ This module defines the single canonical specifications for:
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.IoT.edhocKDFInfo_injective`: exact domain separation of `EDHOC_KDF`
-  CBOR sequence inputs across `(label, context, length)`.
+* `Cslib.Crypto.Protocols.IoT.edhocKDFInfo_injective`,
+  `Cslib.Crypto.Protocols.IoT.edhocKDF_isSome_iff`: exact domain separation of `EDHOC_KDF` CBOR
+  sequence inputs across `(label, context, length)` and exact fail-closed validity conditions for
+  `edhocKDF`.
 * `Cslib.Crypto.Protocols.IoT.EDHOCSigmaScheme.edhocSigma_honest_agreement`: honest initiator and
   responder in `EDHOCSigmaScheme` agree on peer identity, EADs, transcript hashes, `PRK_out`,
   `PRK_exporter`, and exported OSCORE master secret and salt.
@@ -91,6 +96,8 @@ This module defines the single canonical specifications for:
   draft (locator not verified).
 * [H. Krawczyk and P. Eronen, *HMAC-based Extract-and-Expand Key Derivation Function (HKDF)*,
   RFC 5869, May 2010][RFC5869].
+* [A. Langley, M. Hamburg, and S. Turner, *Elliptic Curves for Security*, RFC 7748,
+  January 2016][LangleyHamburgTurner2016], Section 6.1.
 -/
 
 public section
@@ -166,15 +173,11 @@ def edhocKDFInfo (label : ℕ) (context : List Byte) (length : ℕ) : Option (Li
   let len ← cborUInt length
   pure (lb ++ ctx ++ len)
 
-/-- Total byte wrapper for `edhocKDFInfo`, returning `[]` when an argument exceeds `256 ^ 4`. -/
-def edhocKDFInfoBytes (label : ℕ) (context : List Byte) (length : ℕ) : List Byte :=
-  (edhocKDFInfo label context length).getD []
-
-/-- `edhocKDFInfo` succeeds iff `label`, `context.length`, and `length` are `< 256 ^ 4`. -/
+/-- `edhocKDFInfo` succeeds iff `label`, `context.length`, and `length` are `< 256 ^ 8`. -/
 @[simp, scoped grind =] theorem edhocKDFInfo_isSome_iff {label : ℕ} {context : List Byte}
     {length : ℕ} :
     (edhocKDFInfo label context length).isSome ↔
-      label < 256 ^ 4 ∧ context.length < 256 ^ 4 ∧ length < 256 ^ 4 := by
+      label < 256 ^ 8 ∧ context.length < 256 ^ 8 ∧ length < 256 ^ 8 := by
   unfold edhocKDFInfo
   simp only [Option.bind_eq_bind, Option.pure_def, Option.isSome_iff_exists,
     Option.bind_eq_some_iff, Option.some.injEq]
@@ -220,98 +223,159 @@ structure EDHOCHashKDF extends KDF.ByteKDF where
 attribute [simp, scoped grind =] EDHOCHashKDF.hash_length
 
 /-- RFC 9528 Section 4.1.2 single-expansion `EDHOC_KDF(PRK, label, context, length)` for SHA-2/HKDF
-suites, returning `none` when `length > suite.maxExpandLen` (`255 * suite.digestLen` for HKDF; the
-optional Appendix G long-plaintext path is out of scope). -/
+suites, returning `none` if any CBOR `info` argument reaches `256 ^ 8` or if
+`length > suite.maxExpandLen` (`255 * suite.digestLen` for HKDF; the optional Appendix G
+long-plaintext path is out of scope). -/
 def edhocKDF (suite : EDHOCHashKDF) (prk : List Byte) (label : ℕ) (context : List Byte)
-    (length : ℕ) : Option (List Byte) :=
-  suite.expand prk (edhocKDFInfoBytes label context length) length
+    (length : ℕ) : Option (List Byte) := do
+  let info ← edhocKDFInfo label context length
+  suite.expand prk info length
 
-/-- `edhocKDF` returns `some` of length `length` when `length ≤ suite.maxExpandLen`, and `none`
-otherwise. -/
+/-- `edhocKDF` returns `some` of length `length` iff all CBOR `info` arguments are `< 256 ^ 8` and
+`length ≤ suite.maxExpandLen`, and `none` otherwise. -/
 @[simp, scoped grind =] theorem length_edhocKDF (suite : EDHOCHashKDF) (prk : List Byte)
     (label : ℕ) (context : List Byte) (length : ℕ) :
     (edhocKDF suite prk label context length).map List.length =
-      if length ≤ suite.maxExpandLen then some length else none :=
-  suite.expand_length _ _ _
+      if label < 256 ^ 8 ∧ context.length < 256 ^ 8 ∧
+          length < 256 ^ 8 ∧ length ≤ suite.maxExpandLen then
+        some length
+      else none := by
+  unfold edhocKDF
+  cases hinfo : edhocKDFInfo label context length with
+  | none =>
+    have hnot : ¬ (label < 256 ^ 8 ∧ context.length < 256 ^ 8 ∧ length < 256 ^ 8) := by
+      rw [← edhocKDFInfo_isSome_iff, hinfo]
+      decide
+    split_ifs with hc
+    · exact absurd ⟨hc.1, hc.2.1, hc.2.2.1⟩ hnot
+    · rfl
+  | some info =>
+    have hok : label < 256 ^ 8 ∧ context.length < 256 ^ 8 ∧ length < 256 ^ 8 := by
+      rw [← edhocKDFInfo_isSome_iff, hinfo]
+      rfl
+    simp only [Option.bind_eq_bind, Option.bind_some, suite.expand_length, hok, true_and]
+
+/-- `edhocKDF` succeeds iff all CBOR `info` arguments are `< 256 ^ 8` and
+`length ≤ suite.maxExpandLen`. -/
+@[simp, scoped grind =] theorem edhocKDF_isSome_iff (suite : EDHOCHashKDF) (prk : List Byte)
+    (label : ℕ) (context : List Byte) (length : ℕ) :
+    (edhocKDF suite prk label context length).isSome ↔
+      label < 256 ^ 8 ∧ context.length < 256 ^ 8 ∧
+        length < 256 ^ 8 ∧ length ≤ suite.maxExpandLen := by
+  rw [← Option.isSome_map (f := List.length), length_edhocKDF]
+  split_ifs with hc
+  · simp only [Option.isSome_some, true_iff]
+    exact hc
+  · simp only [Option.isSome_none, Bool.false_eq_true, false_iff]
+    exact hc
 
 /-- RFC 9528 Section 4.2 `EDHOC_Exporter(exporter_label, context, length)` expanding from
-`PRK_exporter`, returning `none` when `length > suite.maxExpandLen`. -/
+`PRK_exporter`, returning `none` if any CBOR `info` argument reaches `256 ^ 8` or if
+`length > suite.maxExpandLen`. -/
 def edhocExporter (suite : EDHOCHashKDF) (prkExporter : List Byte) (exporterLabel : ℕ)
     (context : List Byte) (length : ℕ) : Option (List Byte) :=
   edhocKDF suite prkExporter exporterLabel context length
 
-/-- `edhocExporter` returns `some` of length `length` when `length ≤ suite.maxExpandLen`, and
-`none` otherwise. -/
+/-- `edhocExporter` returns `some` of length `length` iff all CBOR `info` arguments are `< 256 ^ 8`
+and `length ≤ suite.maxExpandLen`, and `none` otherwise. -/
 @[simp, scoped grind =] theorem length_edhocExporter (suite : EDHOCHashKDF)
     (prkExporter : List Byte) (exporterLabel : ℕ) (context : List Byte) (length : ℕ) :
     (edhocExporter suite prkExporter exporterLabel context length).map List.length =
-      if length ≤ suite.maxExpandLen then some length else none :=
+      if exporterLabel < 256 ^ 8 ∧ context.length < 256 ^ 8 ∧
+          length < 256 ^ 8 ∧ length ≤ suite.maxExpandLen then
+        some length
+      else none :=
   length_edhocKDF suite prkExporter exporterLabel context length
 
-/-- RFC 9528 Appendix A.1 (locator not verified) OSCORE Master Secret export
-`EDHOC_Exporter(0, h'', keyLen)`. -/
+/-- RFC 9528 Appendix A.1 OSCORE Master Secret export `EDHOC_Exporter(0, h'', keyLen)`. -/
 def edhocExportOSCOREMasterSecret (suite : EDHOCHashKDF) (prkExporter : List Byte)
     (keyLen : ℕ := 16) : Option (List Byte) :=
   edhocExporter suite prkExporter 0 [] keyLen
 
-/-- RFC 9528 Appendix A.1 (locator not verified) OSCORE Master Salt export
-`EDHOC_Exporter(1, h'', saltLen)`. -/
+/-- RFC 9528 Appendix A.1 OSCORE Master Salt export `EDHOC_Exporter(1, h'', saltLen)`. -/
 def edhocExportOSCOREMasterSalt (suite : EDHOCHashKDF) (prkExporter : List Byte)
     (saltLen : ℕ := 8) : Option (List Byte) :=
   edhocExporter suite prkExporter 1 [] saltLen
 
 /-- `edhocExportOSCOREMasterSecret` returns `some` of length `keyLen` when
-`keyLen ≤ suite.maxExpandLen`, and `none` otherwise. -/
+`keyLen < 256 ^ 8` and `keyLen ≤ suite.maxExpandLen`, and `none` otherwise. -/
 @[simp, scoped grind =] theorem length_edhocExportOSCOREMasterSecret (suite : EDHOCHashKDF)
     (prkExporter : List Byte) (keyLen : ℕ) :
     (edhocExportOSCOREMasterSecret suite prkExporter keyLen).map List.length =
-      if keyLen ≤ suite.maxExpandLen then some keyLen else none :=
-  length_edhocExporter suite prkExporter 0 [] keyLen
+      if keyLen < 256 ^ 8 ∧ keyLen ≤ suite.maxExpandLen then some keyLen else none := by
+  rw [edhocExportOSCOREMasterSecret, length_edhocExporter]
+  simp only [List.length_nil, show (0 : ℕ) < 256 ^ 8 by decide, true_and]
 
 /-- `edhocExportOSCOREMasterSalt` returns `some` of length `saltLen` when
-`saltLen ≤ suite.maxExpandLen`, and `none` otherwise. -/
+`saltLen < 256 ^ 8` and `saltLen ≤ suite.maxExpandLen`, and `none` otherwise. -/
 @[simp, scoped grind =] theorem length_edhocExportOSCOREMasterSalt (suite : EDHOCHashKDF)
     (prkExporter : List Byte) (saltLen : ℕ) :
     (edhocExportOSCOREMasterSalt suite prkExporter saltLen).map List.length =
-      if saltLen ≤ suite.maxExpandLen then some saltLen else none :=
-  length_edhocExporter suite prkExporter 1 [] saltLen
+      if saltLen < 256 ^ 8 ∧ saltLen ≤ suite.maxExpandLen then some saltLen else none := by
+  rw [edhocExportOSCOREMasterSalt, length_edhocExporter]
+  simp only [List.length_nil, show (1 : ℕ) < 256 ^ 8 by decide, show (0 : ℕ) < 256 ^ 8 by decide,
+    true_and]
 
-/-- RFC 9528 Section 5.3.2 (locator not verified) transcript hash `TH_2 = H(G_Y, H(message_1))`
-using CBOR byte-string framing. -/
-def edhocTH2 (suite : EDHOCHashKDF) (gY msg1 : List Byte) : List Byte :=
-  suite.hash (cborBstrBytes gY ++ cborBstrBytes (suite.hash msg1))
+/-- RFC 9528 Section 5.3.2 transcript hash `TH_2 = H(G_Y, H(message_1))` using deterministic CBOR
+byte-string framing, returning `none` if either framed byte string reaches `256 ^ 8` bytes. -/
+def edhocTH2 (suite : EDHOCHashKDF) (gY msg1 : List Byte) : Option (List Byte) := do
+  let gYB ← cborBstr gY
+  let h1B ← cborBstr (suite.hash msg1)
+  pure (suite.hash (gYB ++ h1B))
 
-private example (suite : EDHOCHashKDF) (gY msg1 : List Byte) :
-    (edhocTH2 suite gY msg1).length = suite.digestLen := by
-  grind [edhocTH2]
+private example (suite : EDHOCHashKDF) (gY msg1 th2 : List Byte)
+    (h : edhocTH2 suite gY msg1 = some th2) :
+    th2.length = suite.digestLen := by
+  simp only [edhocTH2, Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
+    Option.some.injEq] at h
+  obtain ⟨_, _, _, _, rfl⟩ := h
+  grind
 
-/-- RFC 9528 Section 5.3.2 (locator not verified) `context_2` sequence
-`C_R || ID_CRED_R || TH_2 || CRED_R [|| EAD_2]` with CBOR framing. -/
-def edhocContext2 (cR idCredR th2 credR : List Byte) (ead2 : Option (List Byte)) : List Byte :=
-  cborBstrBytes cR ++ cborBstrBytes idCredR ++ cborBstrBytes th2 ++ cborBstrBytes credR ++
-    match ead2 with
-    | none => []
-    | some e => cborBstrBytes e
+/-- RFC 9528 Section 5.3.2 `context_2` sequence `C_R || ID_CRED_R || TH_2 || CRED_R [|| EAD_2]`
+with deterministic CBOR byte-string framing, returning `none` if any field reaches `256 ^ 8`
+bytes. -/
+def edhocContext2 (cR idCredR th2 credR : List Byte) (ead2 : Option (List Byte)) :
+    Option (List Byte) := do
+  let cRB ← cborBstr cR
+  let idRB ← cborBstr idCredR
+  let th2B ← cborBstr th2
+  let credRB ← cborBstr credR
+  let ead2B ← match ead2 with
+    | none => some []
+    | some e => cborBstr e
+  pure (cRB ++ idRB ++ th2B ++ credRB ++ ead2B)
 
-/-- Modeled transcript hash `TH_3 = H(TH_2, PLAINTEXT_2, CRED_R)` following RFC 9528 Section
-5.3.2 / 5.4.2 (locator not verified) using abstract CBOR byte-string framing around each field
-(in the wire format, `PLAINTEXT_2` is an unboxed CBOR sequence rather than a single `bstr`). -/
-def edhocTH3 (suite : EDHOCHashKDF) (th2 plaintext2 credR : List Byte) : List Byte :=
-  suite.hash (cborBstrBytes th2 ++ cborBstrBytes plaintext2 ++ cborBstrBytes credR)
+/-- Modeled transcript hash `TH_3 = H(TH_2, PLAINTEXT_2, CRED_R)` following RFC 9528 Sections
+5.3.2 and 5.4.2 using abstract CBOR byte-string framing around each field (in the wire format,
+`PLAINTEXT_2` is an unboxed CBOR sequence rather than a single `bstr`), returning `none` if any
+field reaches `256 ^ 8` bytes. -/
+def edhocTH3 (suite : EDHOCHashKDF) (th2 plaintext2 credR : List Byte) : Option (List Byte) := do
+  let th2B ← cborBstr th2
+  let pt2B ← cborBstr plaintext2
+  let credRB ← cborBstr credR
+  pure (suite.hash (th2B ++ pt2B ++ credRB))
 
-/-- RFC 9528 Section 5.4.2 (locator not verified) `context_3` sequence
-`ID_CRED_I || TH_3 || CRED_I [|| EAD_3]` with CBOR framing. -/
-def edhocContext3 (idCredI th3 credI : List Byte) (ead3 : Option (List Byte)) : List Byte :=
-  cborBstrBytes idCredI ++ cborBstrBytes th3 ++ cborBstrBytes credI ++
-    match ead3 with
-    | none => []
-    | some e => cborBstrBytes e
+/-- RFC 9528 Section 5.4.2 `context_3` sequence `ID_CRED_I || TH_3 || CRED_I [|| EAD_3]` with
+deterministic CBOR byte-string framing, returning `none` if any field reaches `256 ^ 8` bytes. -/
+def edhocContext3 (idCredI th3 credI : List Byte) (ead3 : Option (List Byte)) :
+    Option (List Byte) := do
+  let idIB ← cborBstr idCredI
+  let th3B ← cborBstr th3
+  let credIB ← cborBstr credI
+  let ead3B ← match ead3 with
+    | none => some []
+    | some e => cborBstr e
+  pure (idIB ++ th3B ++ credIB ++ ead3B)
 
 /-- Modeled transcript hash `TH_4 = H(TH_3, PLAINTEXT_3, CRED_I)` following RFC 9528 Section 5.4.2
-(locator not verified) using abstract CBOR byte-string framing around each field (in the wire
-format, `PLAINTEXT_3` is an unboxed CBOR sequence rather than a single `bstr`). -/
-def edhocTH4 (suite : EDHOCHashKDF) (th3 plaintext3 credI : List Byte) : List Byte :=
-  suite.hash (cborBstrBytes th3 ++ cborBstrBytes plaintext3 ++ cborBstrBytes credI)
+using abstract CBOR byte-string framing around each field (in the wire format, `PLAINTEXT_3` is an
+unboxed CBOR sequence rather than a single `bstr`), returning `none` if any field reaches `256 ^ 8`
+bytes. -/
+def edhocTH4 (suite : EDHOCHashKDF) (th3 plaintext3 credI : List Byte) : Option (List Byte) := do
+  let th3B ← cborBstr th3
+  let pt3B ← cborBstr plaintext3
+  let credIB ← cborBstr credI
+  pure (suite.hash (th3B ++ pt3B ++ credIB))
 
 /-- Input record for the byte-level RFC 9528 Section 4.1.2 SHA-2/HKDF EDHOC key schedule
 (single-expansion path; SHAKE/KMAC suites and optional Appendix G long-plaintext chunking are out
@@ -401,31 +465,32 @@ structure EDHOCByteSchedule where
   deriving DecidableEq, Repr
 
 /-- Derive the byte-level RFC 9528 Section 4.1.2 SHA-2/HKDF EDHOC key schedule (single-expansion
-path) and OSCORE exports from `inp`, returning `none` if any requested KDF output length exceeds
-`suite.maxExpandLen` (`255 * suite.digestLen` for HKDF suites). RFC 9528 SHAKE/KMAC suites and the
-optional Appendix G long-plaintext path are out of scope. -/
+path) and OSCORE exports from `inp`, returning `none` if any CBOR-framed input reaches `256 ^ 8`
+or if any requested KDF output length exceeds `suite.maxExpandLen` (`255 * suite.digestLen` for
+HKDF suites). RFC 9528 SHAKE/KMAC suites and the optional Appendix G long-plaintext path are out
+of scope. -/
 def deriveEDHOCByteSchedule (suite : EDHOCHashKDF) (inp : EDHOCByteInputs) :
     Option EDHOCByteSchedule := do
-  let th2 := edhocTH2 suite inp.gY inp.msg1
+  let th2 ← edhocTH2 suite inp.gY inp.msg1
   let prk2e := suite.extract th2 inp.gXY
   let keystream2 ← edhocKDF suite prk2e EDHOCLabel.keystream2.toNat th2 inp.plaintext2.length
   let salt3e2m ← edhocKDF suite prk2e EDHOCLabel.salt3e2m.toNat th2 suite.digestLen
   let prk3e2m := match inp.ikm3e2m with
     | none => prk2e
     | some ss => suite.extract salt3e2m ss
-  let ctx2 := edhocContext2 inp.cR inp.idCredR th2 inp.credR inp.ead2
+  let ctx2 ← edhocContext2 inp.cR inp.idCredR th2 inp.credR inp.ead2
   let mac2 ← edhocKDF suite prk3e2m EDHOCLabel.mac2.toNat ctx2 inp.macLen
   let ciphertext2 := xorBytes inp.plaintext2 keystream2
-  let th3 := edhocTH3 suite th2 inp.plaintext2 inp.credR
+  let th3 ← edhocTH3 suite th2 inp.plaintext2 inp.credR
   let k3 ← edhocKDF suite prk3e2m EDHOCLabel.k3.toNat th3 inp.aeadKeyLen
   let iv3 ← edhocKDF suite prk3e2m EDHOCLabel.iv3.toNat th3 inp.aeadIVLen
   let salt4e3m ← edhocKDF suite prk3e2m EDHOCLabel.salt4e3m.toNat th3 suite.digestLen
   let prk4e3m := match inp.ikm4e3m with
     | none => prk3e2m
     | some ss => suite.extract salt4e3m ss
-  let ctx3 := edhocContext3 inp.idCredI th3 inp.credI inp.ead3
+  let ctx3 ← edhocContext3 inp.idCredI th3 inp.credI inp.ead3
   let mac3 ← edhocKDF suite prk4e3m EDHOCLabel.mac3.toNat ctx3 inp.macLen
-  let th4 := edhocTH4 suite th3 inp.plaintext3 inp.credI
+  let th4 ← edhocTH4 suite th3 inp.plaintext3 inp.credI
   let prkOut ← edhocKDF suite prk4e3m EDHOCLabel.prkOut.toNat th4 suite.digestLen
   let prkExporter ← edhocKDF suite prkOut EDHOCLabel.prkExporter.toNat [] suite.digestLen
   let masterSecret ← edhocExportOSCOREMasterSecret suite prkExporter inp.oscoreKeyLen
@@ -438,10 +503,16 @@ derived `EDHOCByteSchedule`. -/
 theorem edhocByteSchedule_unmask_ciphertext2 {suite : EDHOCHashKDF} {inp : EDHOCByteInputs}
     {sc : EDHOCByteSchedule} (h : deriveEDHOCByteSchedule suite inp = some sc) :
     xorBytes sc.ciphertext2 sc.keystream2 = inp.plaintext2 := by
-  simp only [deriveEDHOCByteSchedule, Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
-    Option.some.injEq] at h
-  obtain ⟨ks2, hks2, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := h
-  exact xorBytes_cancel_right (KDF.ByteKDF.length_of_expand_eq_some hks2).symm.le
+  unfold deriveEDHOCByteSchedule at h
+  obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨ks2, hks2, h⟩ := Option.bind_eq_some_iff.mp h
+  have hlen : ks2.length = inp.plaintext2.length := by
+    obtain ⟨_, _, hexp⟩ := Option.bind_eq_some_iff.mp hks2
+    exact KDF.ByteKDF.length_of_expand_eq_some hexp
+  iterate 14
+    obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  cases Option.some.inj h
+  exact xorBytes_cancel_right hlen.symm.le
 
 end ByteLevel
 
@@ -608,10 +679,12 @@ variable {G K D CID Cred EAD PK SK Sig CT3 : Type} {q : ℕ}
   [AddCommGroup G] [Module (ZMod q) G]
   (S : EDHOCSigmaScheme G q K D CID Cred EAD PK SK Sig CT3)
 
-/-- Initiator step 1: emit `message_1` with ephemeral share `x • g`. -/
-@[expose] def init1 (method suite : ℕ) (x : ZMod q) (cI : CID) (ead1 : EAD) :
-    EDHOCMsg1 G CID EAD :=
-  ⟨method, suite, x • S.g, cI, ead1⟩
+/-- Initiator step 1: emit `message_1` with ephemeral share `x • g`, failing closed to `none` if
+`x • g = 0` per RFC 9528 (locator not verified). -/
+@[expose] def init1 [DecidableEq G] (method suite : ℕ) (x : ZMod q) (cI : CID) (ead1 : EAD) :
+    Option (EDHOCMsg1 G CID EAD) :=
+  let gX := x • S.g
+  if gX = 0 then none else some ⟨method, suite, gX, cI, ead1⟩
 
 /-- Responder intermediate state retained between sending `message_2` and receiving `message_3`. -/
 structure RespState (G K D CID Cred EAD : Type) where
@@ -633,80 +706,117 @@ structure RespState (G K D CID Cred EAD : Type) where
   iv3 : K
 
 /-- Responder step 1: given `msg1` and a chosen responder signature `sig2` (or sampled via
-`resp1`), construct `message_2` and intermediate responder state. -/
-@[expose] def resp1WithSig (y : ZMod q) (cR : CID) (idCredR : Cred) (ead2 : EAD)
+`resp1`), validate that `msg1.gX ≠ 0`, `y • g ≠ 0`, and the ECDH shared secret `y • msg1.gX ≠ 0`
+per RFC 9528 (locator not verified) and RFC 7748 §6.1, and construct `message_2` and intermediate
+responder state (`none` on zero-share or zero-DH validation failure). -/
+@[expose] def resp1WithSig [DecidableEq G] (y : ZMod q) (cR : CID) (idCredR : Cred) (ead2 : EAD)
     (msg1 : EDHOCMsg1 G CID EAD) (sig2 : Sig) :
-    EDHOCMsg2 G (EDHOCPlaintext2 CID Cred Sig EAD) × RespState (q := q) G K D CID Cred EAD :=
+    Option (EDHOCMsg2 G (EDHOCPlaintext2 CID Cred Sig EAD) ×
+      RespState (q := q) G K D CID Cred EAD) :=
   let gY := y • S.g
-  let th2 := S.hashTH2 gY msg1
-  let prk2e := S.extractDH th2 (y • msg1.gX)
-  let ks2 := S.expand prk2e .keystream2 th2
-  let pt2 : EDHOCPlaintext2 CID Cred Sig EAD := ⟨cR, idCredR, sig2, ead2⟩
-  let ct2 := S.mask2 ks2 pt2
-  let th3 := S.hashTH3 th2 pt2
-  let k3 := S.expand prk2e .k3 th3
-  let iv3 := S.expand prk2e .iv3 th3
-  (⟨gY, ct2⟩, ⟨y, msg1, th2, th3, ead2, prk2e, k3, iv3⟩)
+  if msg1.gX = 0 ∨ gY = 0 then
+    none
+  else
+    let gXY := y • msg1.gX
+    if gXY = 0 then
+      none
+    else
+      let th2 := S.hashTH2 gY msg1
+      let prk2e := S.extractDH th2 gXY
+      let ks2 := S.expand prk2e .keystream2 th2
+      let pt2 : EDHOCPlaintext2 CID Cred Sig EAD := ⟨cR, idCredR, sig2, ead2⟩
+      let ct2 := S.mask2 ks2 pt2
+      let th3 := S.hashTH3 th2 pt2
+      let k3 := S.expand prk2e .k3 th3
+      let iv3 := S.expand prk2e .iv3 th3
+      some (⟨gY, ct2⟩, ⟨y, msg1, th2, th3, ead2, prk2e, k3, iv3⟩)
 
-/-- Responder step 1 (probabilistic): compute `TH_2`, `PRK_2e`, `MAC_2`, sign with `skR`, and
-produce `message_2` plus retained responder state. -/
-@[expose] def resp1 (skR : SK) (y : ZMod q) (cR : CID) (idCredR : Cred) (ead2 : EAD)
-    (msg1 : EDHOCMsg1 G CID EAD) :
-    ProbComp (EDHOCMsg2 G (EDHOCPlaintext2 CID Cred Sig EAD) ×
-      RespState (q := q) G K D CID Cred EAD) := do
+/-- Responder step 1 (probabilistic): validate `msg1.gX ≠ 0`, `y • g ≠ 0`, and `y • msg1.gX ≠ 0`
+before computing `TH_2`, `PRK_2e`, `MAC_2`, and signing with `skR`, returning `pure none` on
+zero-share or zero-DH validation failure. -/
+@[expose] def resp1 [DecidableEq G] (skR : SK) (y : ZMod q) (cR : CID) (idCredR : Cred)
+    (ead2 : EAD) (msg1 : EDHOCMsg1 G CID EAD) :
+    ProbComp (Option (EDHOCMsg2 G (EDHOCPlaintext2 CID Cred Sig EAD) ×
+      RespState (q := q) G K D CID Cred EAD)) := do
   let gY := y • S.g
-  let th2 := S.hashTH2 gY msg1
-  let prk2e := S.extractDH th2 (y • msg1.gX)
-  let ctx2 := S.hashCtx2 cR idCredR th2 ead2
-  let mac2 := S.expand prk2e .mac2 ctx2
-  let sig2 ← S.sigScheme.sign skR ⟨.responder, ctx2, mac2⟩
-  return S.resp1WithSig y cR idCredR ead2 msg1 sig2
+  if msg1.gX = 0 ∨ gY = 0 then
+    return none
+  else
+    let gXY := y • msg1.gX
+    if gXY = 0 then
+      return none
+    else
+      let th2 := S.hashTH2 gY msg1
+      let prk2e := S.extractDH th2 gXY
+      let ctx2 := S.hashCtx2 cR idCredR th2 ead2
+      let mac2 := S.expand prk2e .mac2 ctx2
+      let sig2 ← S.sigScheme.sign skR ⟨.responder, ctx2, mac2⟩
+      return S.resp1WithSig y cR idCredR ead2 msg1 sig2
 
-/-- Initiator step 2 (given `sig3`): verify `message_2`, emit `message_3`, and output the
-completed `EDHOCSession` (`none` if responder signature verification fails). -/
-@[expose] def init2WithSig (pkR : PK) (x : ZMod q) (idCredI : Cred) (ead3 : EAD)
+/-- Initiator step 2 (given `sig3`): validate `msg1.gX ≠ 0`, `msg2.gY ≠ 0`, and the ECDH shared
+secret `x • msg2.gY ≠ 0` per RFC 9528 (locator not verified) and RFC 7748 §6.1, verify
+`message_2`, emit `message_3`, and output the completed `EDHOCSession` (`none` if share/DH
+validation or responder signature verification fails). -/
+@[expose] def init2WithSig [DecidableEq G] (pkR : PK) (x : ZMod q) (idCredI : Cred) (ead3 : EAD)
     (msg1 : EDHOCMsg1 G CID EAD) (msg2 : EDHOCMsg2 G (EDHOCPlaintext2 CID Cred Sig EAD))
     (sig3 : Sig) : Option (EDHOCMsg3 CT3 × EDHOCSession Cred EAD K D) :=
-  let th2 := S.hashTH2 msg2.gY msg1
-  let prk2e := S.extractDH th2 (x • msg2.gY)
-  let ks2 := S.expand prk2e .keystream2 th2
-  let pt2 := S.mask2 ks2 msg2.ciphertext2
-  let ctx2 := S.hashCtx2 pt2.cR pt2.idCredR th2 pt2.ead2
-  let mac2 := S.expand prk2e .mac2 ctx2
-  if S.sigScheme.verify pkR ⟨.responder, ctx2, mac2⟩ pt2.sig2 then
-    let th3 := S.hashTH3 th2 pt2
-    let k3 := S.expand prk2e .k3 th3
-    let iv3 := S.expand prk2e .iv3 th3
-    let pt3 : EDHOCPlaintext3 Cred Sig EAD := ⟨idCredI, sig3, ead3⟩
-    let ct3 := S.aead3.encrypt k3 pt3 th3 iv3
-    let th4 := S.hashTH4 th3 pt3
-    let prkOut := S.expand prk2e .prkOut th4
-    let prkExp := S.expand prkOut .prkExporter S.emptyDigest
-    some (⟨ct3⟩,
-      ⟨pt2.idCredR, pt2.ead2, ead3, th2, th3, th4, prkOut, prkExp,
-        S.exportKey prkExp false, S.exportKey prkExp true⟩)
-  else
+  if msg1.gX = 0 ∨ msg2.gY = 0 then
     none
-
-/-- Initiator step 2 (probabilistic): verify responder's `sig2`, compute `MAC_3`, sign with `skI`,
-encrypt `message_3`, and output the completed `EDHOCSession`. -/
-@[expose] def init2 (pkR : PK) (skI : SK) (x : ZMod q) (idCredI : Cred) (ead3 : EAD)
-    (msg1 : EDHOCMsg1 G CID EAD) (msg2 : EDHOCMsg2 G (EDHOCPlaintext2 CID Cred Sig EAD)) :
-    ProbComp (Option (EDHOCMsg3 CT3 × EDHOCSession Cred EAD K D)) := do
-  let th2 := S.hashTH2 msg2.gY msg1
-  let prk2e := S.extractDH th2 (x • msg2.gY)
-  let ks2 := S.expand prk2e .keystream2 th2
-  let pt2 := S.mask2 ks2 msg2.ciphertext2
-  let ctx2 := S.hashCtx2 pt2.cR pt2.idCredR th2 pt2.ead2
-  let mac2 := S.expand prk2e .mac2 ctx2
-  if S.sigScheme.verify pkR ⟨.responder, ctx2, mac2⟩ pt2.sig2 then
-    let th3 := S.hashTH3 th2 pt2
-    let ctx3 := S.hashCtx3 idCredI th3 ead3
-    let mac3 := S.expand prk2e .mac3 ctx3
-    let sig3 ← S.sigScheme.sign skI ⟨.initiator, ctx3, mac3⟩
-    return S.init2WithSig pkR x idCredI ead3 msg1 msg2 sig3
   else
+    let gXY := x • msg2.gY
+    if gXY = 0 then
+      none
+    else
+      let th2 := S.hashTH2 msg2.gY msg1
+      let prk2e := S.extractDH th2 gXY
+      let ks2 := S.expand prk2e .keystream2 th2
+      let pt2 := S.mask2 ks2 msg2.ciphertext2
+      let ctx2 := S.hashCtx2 pt2.cR pt2.idCredR th2 pt2.ead2
+      let mac2 := S.expand prk2e .mac2 ctx2
+      if S.sigScheme.verify pkR ⟨.responder, ctx2, mac2⟩ pt2.sig2 then
+        let th3 := S.hashTH3 th2 pt2
+        let k3 := S.expand prk2e .k3 th3
+        let iv3 := S.expand prk2e .iv3 th3
+        let pt3 : EDHOCPlaintext3 Cred Sig EAD := ⟨idCredI, sig3, ead3⟩
+        let ct3 := S.aead3.encrypt k3 pt3 th3 iv3
+        let th4 := S.hashTH4 th3 pt3
+        let prkOut := S.expand prk2e .prkOut th4
+        let prkExp := S.expand prkOut .prkExporter S.emptyDigest
+        some (⟨ct3⟩,
+          ⟨pt2.idCredR, pt2.ead2, ead3, th2, th3, th4, prkOut, prkExp,
+            S.exportKey prkExp false, S.exportKey prkExp true⟩)
+      else
+        none
+
+/-- Initiator step 2 (probabilistic): validate `msg1.gX ≠ 0`, `msg2.gY ≠ 0`, and `x • msg2.gY ≠ 0`
+before unmasking `message_2`, verifying responder's `sig2`, computing `MAC_3`, signing with `skI`,
+encrypting `message_3`, and outputting the completed `EDHOCSession` (`pure none` on validation or
+verification failure). -/
+@[expose] def init2 [DecidableEq G] (pkR : PK) (skI : SK) (x : ZMod q) (idCredI : Cred)
+    (ead3 : EAD) (msg1 : EDHOCMsg1 G CID EAD)
+    (msg2 : EDHOCMsg2 G (EDHOCPlaintext2 CID Cred Sig EAD)) :
+    ProbComp (Option (EDHOCMsg3 CT3 × EDHOCSession Cred EAD K D)) := do
+  if msg1.gX = 0 ∨ msg2.gY = 0 then
     return none
+  else
+    let gXY := x • msg2.gY
+    if gXY = 0 then
+      return none
+    else
+      let th2 := S.hashTH2 msg2.gY msg1
+      let prk2e := S.extractDH th2 gXY
+      let ks2 := S.expand prk2e .keystream2 th2
+      let pt2 := S.mask2 ks2 msg2.ciphertext2
+      let ctx2 := S.hashCtx2 pt2.cR pt2.idCredR th2 pt2.ead2
+      let mac2 := S.expand prk2e .mac2 ctx2
+      if S.sigScheme.verify pkR ⟨.responder, ctx2, mac2⟩ pt2.sig2 then
+        let th3 := S.hashTH3 th2 pt2
+        let ctx3 := S.hashCtx3 idCredI th3 ead3
+        let mac3 := S.expand prk2e .mac3 ctx3
+        let sig3 ← S.sigScheme.sign skI ⟨.initiator, ctx3, mac3⟩
+        return S.init2WithSig pkR x idCredI ead3 msg1 msg2 sig3
+      else
+        return none
 
 /-- Responder step 2: AEAD-decrypt `message_3`, verify initiator's `sig3` over `(ctx3, MAC_3)`,
 and output the completed `EDHOCSession`. -/
@@ -727,32 +837,34 @@ and output the completed `EDHOCSession`. -/
       none
 
 /-- **Exact honest-run agreement for RFC 9528 EDHOC SIGMA-I:** whenever `mask2` is an involution,
-`aead3` is correct, and both `sig2` and `sig3` verify, honest initiator and responder accept with
+`aead3` is correct, the shared DH secret `(x * y) • S.g` is nonzero (which implies `x • S.g ≠ 0`
+and `y • S.g ≠ 0`), and both `sig2` and `sig3` verify, honest initiator and responder accept with
 identical transcript hashes (`TH_2`, `TH_3`, `TH_4`), bound EADs (`EAD_2`, `EAD_3`), peer
 credential identifiers (`ID_CRED_R` / `ID_CRED_I`), `PRK_out`, `PRK_exporter`, and exported OSCORE
 Master Secret and Master Salt. -/
-theorem edhocSigma_honest_agreement
+theorem edhocSigma_honest_agreement [DecidableEq G]
     (hmask : ∀ k pt, S.mask2 k (S.mask2 k pt) = pt)
     (haead : S.aead3.Correct)
     (pkR pkI : PK) (method suite : ℕ) (x y : ZMod q)
+    (hgXY : (x * y) • S.g ≠ 0)
     (cI cR : CID) (idCredI idCredR : Cred) (ead1 ead2 ead3 : EAD)
     (sig2 sig3 : Sig)
     (hver2 :
-      let msg1 := S.init1 method suite x cI ead1
+      let msg1 : EDHOCMsg1 G CID EAD := ⟨method, suite, x • S.g, cI, ead1⟩
       let th2 := S.hashTH2 (y • S.g) msg1
       let prk2e := S.extractDH th2 ((x * y) • S.g)
       let ctx2 := S.hashCtx2 cR idCredR th2 ead2
       S.sigScheme.verify pkR ⟨.responder, ctx2, S.expand prk2e .mac2 ctx2⟩ sig2 = true)
     (hver3 :
-      let msg1 := S.init1 method suite x cI ead1
+      let msg1 : EDHOCMsg1 G CID EAD := ⟨method, suite, x • S.g, cI, ead1⟩
       let th2 := S.hashTH2 (y • S.g) msg1
       let prk2e := S.extractDH th2 ((x * y) • S.g)
       let th3 := S.hashTH3 th2 ⟨cR, idCredR, sig2, ead2⟩
       let ctx3 := S.hashCtx3 idCredI th3 ead3
       S.sigScheme.verify pkI ⟨.initiator, ctx3, S.expand prk2e .mac3 ctx3⟩ sig3 = true) :
-    let msg1 := S.init1 method suite x cI ead1
-    let (msg2, stR) := S.resp1WithSig y cR idCredR ead2 msg1 sig2
-    ∃ msg3 sessI sessR,
+    ∃ msg1 msg2 stR msg3 sessI sessR,
+      S.init1 method suite x cI ead1 = some msg1 ∧
+      S.resp1WithSig y cR idCredR ead2 msg1 sig2 = some (msg2, stR) ∧
       S.init2WithSig pkR x idCredI ead3 msg1 msg2 sig3 = some (msg3, sessI) ∧
       S.resp2 pkI stR msg3 = some sessR ∧
       sessI.peerIdCred = idCredR ∧
@@ -766,14 +878,19 @@ theorem edhocSigma_honest_agreement
       sessI.prkExporter = sessR.prkExporter ∧
       sessI.oscoreMasterSecret = sessR.oscoreMasterSecret ∧
       sessI.oscoreMasterSalt = sessR.oscoreMasterSalt := by
-  dsimp only [init1] at hver2 hver3 ⊢
   have hdh : x • (y • S.g) = (x * y) • S.g := by rw [smul_smul]
   have hdhR : y • (x • S.g) = (x * y) • S.g := by rw [smul_smul, mul_comm]
+  have hgX : x • S.g ≠ 0 := fun h => hgXY (by rw [← hdhR, h, smul_zero])
+  have hgY : y • S.g ≠ 0 := fun h => hgXY (by rw [← hdh, h, smul_zero])
   let msg1 : EDHOCMsg1 G CID EAD := ⟨method, suite, x • S.g, cI, ead1⟩
   let th2 := S.hashTH2 (y • S.g) msg1
   let prk2e := S.extractDH th2 ((x * y) • S.g)
   let pt2 : EDHOCPlaintext2 CID Cred Sig EAD := ⟨cR, idCredR, sig2, ead2⟩
+  let msg2 : EDHOCMsg2 G (EDHOCPlaintext2 CID Cred Sig EAD) :=
+    ⟨y • S.g, S.mask2 (S.expand prk2e .keystream2 th2) pt2⟩
   let th3 := S.hashTH3 th2 pt2
+  let stR : RespState (q := q) G K D CID Cred EAD :=
+    ⟨y, msg1, th2, th3, ead2, prk2e, S.expand prk2e .k3 th3, S.expand prk2e .iv3 th3⟩
   let pt3 : EDHOCPlaintext3 Cred Sig EAD := ⟨idCredI, sig3, ead3⟩
   let ct3 := S.aead3.encrypt (S.expand prk2e .k3 th3) pt3 th3 (S.expand prk2e .iv3 th3)
   let th4 := S.hashTH4 th3 pt3
@@ -785,13 +902,84 @@ theorem edhocSigma_honest_agreement
   let sessR : EDHOCSession Cred EAD K D :=
     ⟨idCredI, ead2, ead3, th2, th3, th4, prkOut, prkExp,
       S.exportKey prkExp false, S.exportKey prkExp true⟩
-  refine ⟨⟨ct3⟩, sessI, sessR, ?_, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · simp only [resp1WithSig, init2WithSig, msg1, th2, prk2e, pt2, th3, pt3, ct3, th4, prkOut,
-      prkExp, sessI, hdh, hdhR, hmask, hver2, ↓reduceIte]
-  · dsimp only [resp1WithSig, resp2, msg1, th2, prk2e, pt2, th3, pt3, ct3, th4, prkOut, prkExp,
-      sessR]
-    rw [hdhR, haead]
+  refine ⟨msg1, msg2, stR, ⟨ct3⟩, sessI, sessR, ?_, ?_, ?_, ?_,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · simp only [init1, hgX, ↓reduceIte, msg1]
+  · simp only [resp1WithSig, msg1, hgX, hgY, or_self, ↓reduceIte, hdhR, hgXY, msg2, stR, th2,
+      prk2e, pt2, th3]
+  · simp only [init2WithSig, msg1, msg2, hgX, hgY, or_self, ↓reduceIte, hdh, hgXY, th2, prk2e,
+      pt2, th3, pt3, ct3, th4, prkOut, prkExp, sessI, hmask, hver2]
+  · dsimp only [resp2, stR, msg1, th2, prk2e, pt2, th3, pt3, ct3, th4, prkOut, prkExp, sessR]
+    rw [haead]
     simp only [hver3, ↓reduceIte]
+
+private example [DecidableEq G] (method suite : ℕ) (x : ZMod q) (cI : CID) (ead1 : EAD)
+    (hx : x • S.g = 0) :
+    S.init1 method suite x cI ead1 = none := by
+  simp only [init1, hx, ↓reduceIte]
+
+private example [DecidableEq G] (method suite : ℕ) (y : ZMod q) (cI cR : CID) (idCredR : Cred)
+    (ead1 ead2 : EAD) (sig2 : Sig) :
+    S.resp1WithSig y cR idCredR ead2 ⟨method, suite, 0, cI, ead1⟩ sig2 = none := by
+  simp only [resp1WithSig, true_or, ↓reduceIte]
+
+private example [DecidableEq G] (y : ZMod q) (cR : CID) (idCredR : Cred) (ead2 : EAD)
+    (msg1 : EDHOCMsg1 G CID EAD) (sig2 : Sig) (hgY : y • S.g = 0) :
+    S.resp1WithSig y cR idCredR ead2 msg1 sig2 = none := by
+  simp only [resp1WithSig, hgY, or_true, ↓reduceIte]
+
+private example [DecidableEq G] (y : ZMod q) (cR : CID) (idCredR : Cred) (ead2 : EAD)
+    (msg1 : EDHOCMsg1 G CID EAD) (sig2 : Sig) (hgXY : y • msg1.gX = 0) :
+    S.resp1WithSig y cR idCredR ead2 msg1 sig2 = none := by
+  simp only [resp1WithSig, hgXY, ↓reduceIte, ite_self]
+
+private example [DecidableEq G] (skR : SK) (method suite : ℕ) (y : ZMod q) (cI cR : CID)
+    (idCredR : Cred) (ead1 ead2 : EAD) :
+    S.resp1 skR y cR idCredR ead2 ⟨method, suite, 0, cI, ead1⟩ = pure none := by
+  simp only [resp1, true_or, ↓reduceIte]
+
+private example [DecidableEq G] (skR : SK) (y : ZMod q) (cR : CID) (idCredR : Cred) (ead2 : EAD)
+    (msg1 : EDHOCMsg1 G CID EAD) (hgY : y • S.g = 0) :
+    S.resp1 skR y cR idCredR ead2 msg1 = pure none := by
+  simp only [resp1, hgY, or_true, ↓reduceIte]
+
+private example [DecidableEq G] (skR : SK) (y : ZMod q) (cR : CID) (idCredR : Cred) (ead2 : EAD)
+    (msg1 : EDHOCMsg1 G CID EAD) (hgXY : y • msg1.gX = 0) :
+    S.resp1 skR y cR idCredR ead2 msg1 = pure none := by
+  simp only [resp1, hgXY, ↓reduceIte, ite_self]
+
+private example [DecidableEq G] (pkR : PK) (method suite : ℕ) (x : ZMod q) (cI : CID)
+    (idCredI : Cred) (ead1 ead3 : EAD) (msg2 : EDHOCMsg2 G (EDHOCPlaintext2 CID Cred Sig EAD))
+    (sig3 : Sig) :
+    S.init2WithSig pkR x idCredI ead3 ⟨method, suite, 0, cI, ead1⟩ msg2 sig3 = none := by
+  simp only [init2WithSig, true_or, ↓reduceIte]
+
+private example [DecidableEq G] (pkR : PK) (x : ZMod q) (idCredI : Cred) (ead3 : EAD)
+    (msg1 : EDHOCMsg1 G CID EAD) (ct2 : EDHOCPlaintext2 CID Cred Sig EAD) (sig3 : Sig) :
+    S.init2WithSig pkR x idCredI ead3 msg1 ⟨0, ct2⟩ sig3 = none := by
+  simp only [init2WithSig, or_true, ↓reduceIte]
+
+private example [DecidableEq G] (pkR : PK) (x : ZMod q) (idCredI : Cred) (ead3 : EAD)
+    (msg1 : EDHOCMsg1 G CID EAD) (msg2 : EDHOCMsg2 G (EDHOCPlaintext2 CID Cred Sig EAD))
+    (sig3 : Sig) (hgXY : x • msg2.gY = 0) :
+    S.init2WithSig pkR x idCredI ead3 msg1 msg2 sig3 = none := by
+  simp only [init2WithSig, hgXY, ↓reduceIte, ite_self]
+
+private example [DecidableEq G] (pkR : PK) (skI : SK) (method suite : ℕ) (x : ZMod q) (cI : CID)
+    (idCredI : Cred) (ead1 ead3 : EAD) (msg2 : EDHOCMsg2 G (EDHOCPlaintext2 CID Cred Sig EAD)) :
+    S.init2 pkR skI x idCredI ead3 ⟨method, suite, 0, cI, ead1⟩ msg2 = pure none := by
+  simp only [init2, true_or, ↓reduceIte]
+
+private example [DecidableEq G] (pkR : PK) (skI : SK) (x : ZMod q) (idCredI : Cred) (ead3 : EAD)
+    (msg1 : EDHOCMsg1 G CID EAD) (ct2 : EDHOCPlaintext2 CID Cred Sig EAD) :
+    S.init2 pkR skI x idCredI ead3 msg1 ⟨0, ct2⟩ = pure none := by
+  simp only [init2, or_true, ↓reduceIte]
+
+private example [DecidableEq G] (pkR : PK) (skI : SK) (x : ZMod q) (idCredI : Cred) (ead3 : EAD)
+    (msg1 : EDHOCMsg1 G CID EAD) (msg2 : EDHOCMsg2 G (EDHOCPlaintext2 CID Cred Sig EAD))
+    (hgXY : x • msg2.gY = 0) :
+    S.init2 pkR skI x idCredI ead3 msg1 msg2 = pure none := by
+  simp only [init2, hgXY, ↓reduceIte, ite_self]
 
 end EDHOCSigmaScheme
 

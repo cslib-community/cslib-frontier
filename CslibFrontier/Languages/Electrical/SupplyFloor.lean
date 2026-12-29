@@ -7,6 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
+public import CslibFrontier.Languages.Electrical.CircuitState
 public import CslibFrontier.Languages.Electrical.ClampedNetlist
 import CslibFrontier.Foundations.Analysis.ODE.InvariantEllipsoid
 import CslibFrontier.Foundations.Analysis.ODE.UnstableEquilibrium
@@ -560,7 +561,7 @@ theorem Supports.exists_lipschitzLoad (h : cert.Supports c p q L u) {W : ℝ →
       (continuous_iff_continuousAt.2 fun t => (hx t).continuousAt)),
     ClampCert.isClampedTrajectoryOn_of_isSolutionOn (g := fun t _ => W (V (x t)))
     (w := fun t => W (V (x t))) (c := c) h.circuit hsol fun _ _ => rfl,
-    ClampCert.stored_reconstruct D φ₀ i₀ _ (by rw [hx₀]), fun t =>
+    Netlist.stored_reconstruct D φ₀ i₀ _ (by rw [hx₀]), fun t =>
       congrArg W (hD (x t) _).2.symm⟩
 
 /-- A trajectory from every start for the law of a constant power, continued below the floor. -/

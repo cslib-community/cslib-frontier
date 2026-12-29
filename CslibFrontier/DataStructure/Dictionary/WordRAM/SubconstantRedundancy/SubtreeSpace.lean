@@ -40,12 +40,16 @@ read bounds directly from `U ≤ 2 ^ w` and `V ≤ 2 ^ w` (with `V ≤ 2 ^ w` su
 
 * `leaf_header_div_eq_subset`: identifies the quotient of a leaf node's packed minimap header by
   `leafSpillRadix P ^ leafN P` with the `subsetEquiv` rank of `ln.dom`.
-* `clmulRep_core_iff`, `innerTableRep_core_iff`, `waitRep_core_iff`, `splitLeafRep_core_iff`,
-  `sharedRootPoolRep_core_iff`, `extractBTreeSlice_core_eq`, `rootNodeRep_core_iff`,
-  `rootStorageRep_core_iff`: component equivalences and root B+-tree slice extraction identity
-  between flat canonical predicates and projected `coreLayout` views.
+* `seed_span_core_eq`, `clmulRep_core_iff`, `innerTableRep_core_iff`, `waitRep_core_iff`,
+  `splitLeafRep_core_iff`, `sharedRootPoolRep_core_iff`, `extractBTreeSlice_core_eq`,
+  `rootNodeRep_core_iff`, `rootStorageRep_core_iff`, `sub3_node_core_eq`: component equivalences,
+  primary-seed and level-3 mirrored-node extraction identities, and root B+-tree slice extraction
+  identity between flat canonical predicates and projected `coreLayout` views.
 * `rootForestPot_congr`: `rootForestPot` invariance under equal `toBits` views of the `rootMeta`
   and `rootPoolDir` ports (requiring only `U ≤ 2 ^ w`).
+* `staticTabsRep_core_iff`, `hdr_top_core_eq`: static-table equivalence and header/top-seed
+  projections between flat memory and the `CoreRegion.tabs`, `CoreRegion.hdr`, and
+  `CoreRegion.seeds` views under `U ≤ 2 ^ w`.
 * `treeMemRep_iff_treeStoreRep`: full equivalence between `Layout.TreeMemRep` and `TreeStoreRep`
   on `(coreLayout h w base).get (ofMemStore w fr mem)`.
 * `readBitsAt_eq_of_coreView`: recovers equality of a `k ≤ w` `readBitsAt` slice inside one
@@ -55,6 +59,8 @@ read bounds directly from `U ≤ 2 ^ w` and `V ≤ 2 ^ w` (with `V ≤ 2 ^ w` su
   `NodeSlot`s of one node `(ℓ, u)` (`2 ≤ ℓ ≤ depth`), checked via single-bit agreement outside.
 * `congrTreeMemRep_nonwork`, `congrTreeMemRep_stream`: non-workspace and whole-bitstream
   preservation of both `TreeMemRep` and `rootForestPot` under `U ≤ 2 ^ w`.
+* `coreModifies_of_rootPool`: lifts a flat bitstream mutation preserving reads outside the shared
+  root-pool directory and value array into `ModifiesStore ⟨G.bits, ∅⟩` on `coreView`.
 
 ## Implementation notes
 
@@ -180,7 +186,9 @@ theorem basic_widths_of_hU {w : ℕ}
   rw [canonicalSchedule_cap h]
   omega
 
-private theorem seed_span_core_eq {w fr base ℓ u : ℕ}
+/-- Extracting node `(ℓ, u)`'s hash seed from its projected primary `.seeds` span matches flat
+`extractNodeSeed` at `seedBaseOffOf P ℓ + u * P.nodeHashSeedBits ℓ` under `U ≤ 2 ^ w`. -/
+theorem seed_span_core_eq {w fr base ℓ u : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w)
     (hfr : base + totalSpaceWords h w ≤ fr)
     (hℓ : ℓ ≤ (canonicalSchedule h).depth) (hu : u < (canonicalSchedule h).numNodes ℓ)
@@ -897,7 +905,9 @@ private theorem dfsTabRep_congr_base {P : TreeSchedule} {w sb₁ cb₁ scb₁ sb
   rw [hrd h3 M hM id3]
   exact ⟨hw, ht, fun st u₃ q₃ hsm => hspec st u₃ q₃ (sub3Matches_of_base hsm)⟩
 
-private theorem staticTabsRep_core_iff {w fr base : ℕ}
+/-- Equivalence between the six flat static-table invariants and `StaticTabsRep` on the projected
+`CoreRegion.tabs` view under `U ≤ 2 ^ w` (no `Memory.WellFormed` required). -/
+theorem staticTabsRep_core_iff {w fr base : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w)
     (hfr : base + totalSpaceWords h w ≤ fr)
     (scheme : DynamicMatching.Scheme
@@ -976,7 +986,9 @@ private theorem staticTabsRep_core_iff {w fr base : ℕ}
     exact ⟨b1, b2, b3, b4, fun ℓ hℓ => (hdsc ℓ hℓ).symm.trans (a5 ℓ hℓ),
       dfsTabRep_congr_base (fun h3 M hM id3 => (hdfs h3 M hM id3).symm) a6⟩
 
-private theorem sub3_node_core_eq {w fr base j : ℕ}
+/-- Alignment between projected `.sub3Seed` and `.nodeMeta` spans of a level-`3+` node `(j, u)` and
+flat `sub3NodeOff` extraction when `sub3TotalBits P (leafSubBitsOf P) ≤ w`. -/
+theorem sub3_node_core_eq {w fr base j : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max)
     (hfr : base + totalSpaceWords h w ≤ fr)
     (hlen : sub3TotalBits (canonicalSchedule h) (leafSubBitsOf (canonicalSchedule h)) ≤ w)
@@ -1111,7 +1123,9 @@ private theorem sub3Matches_core_iff {w fr base : ℕ}
       exact ⟨(st.seeds_depth hjd u_j).trans (hsl.trans hsd),
         ((hls rfl).symm.trans hsub_eq).trans (leaf_header_div_eq_subset P (st.leaves u_j))⟩
 
-private theorem hdr_top_core_eq {w fr base : ℕ}
+/-- Header-field reads on `CoreRegion.hdr` and level-`0` seed extraction on `topSeedSpan P` equal
+the corresponding flat bitstream reads under `U ≤ 2 ^ w`. -/
+theorem hdr_top_core_eq {w fr base : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w)
     (hfr : base + totalSpaceWords h w ≤ fr) (mem : ℕ → ℕ) :
     let P := canonicalSchedule h
@@ -1437,6 +1451,47 @@ theorem congrTreeMemRep_stream {w base padCard : ℕ}
     (fun _ hhi => readBitsAt_congr_of_add_le hw_pos (hhi.trans hwth_le) hst)
     (fun _ _ hhi =>
       readBitsAt_congr_of_add_le hw_pos (hhi.trans (Nat.sub_le (layoutTotalBits h) 1)) hst)
+
+/-- Lift a flat bitstream mutation confined to the canonical `RootPool` directory and value array
+into `ModifiesStore ⟨G.bits, ∅⟩` on `coreView h w base`, for any footprint `G` covering all of
+`CoreRegion.rootPoolDir` and `(rootPoolValSpan h).bits` inside `CoreRegion.valStore`. -/
+theorem coreModifies_of_rootPool {w base : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (G : StoreFootprint CoreRegion)
+    {s s' : Memory.State}
+    (hmod : Memory.Modifies
+      (Set.Ico (canonicalTreeLayout h w base).fe.streamBase
+        ((canonicalTreeLayout h w base).fe.streamBase + packedWords (layoutTotalBits h) 1 w))
+      s s')
+    (hfr : base + totalSpaceWords h w ≤ s.frontier)
+    (hdir_in : ∀ j, j ∈ G.bits .rootPoolDir)
+    (hval_in : ∀ j ∈ (rootPoolValSpan h).bits, j ∈ G.bits .valStore)
+    (hdisj : let pe := rootPoolEnv (canonicalTreeLayout h w base).fe
+      ∀ off width,
+        (off + width ≤ pe.dirBitOff ∨
+          (pe.dirBitOff + poolDirBits pe ≤ off ∧ off + width ≤ pe.valPoolBitOff) ∨
+          pe.valPoolBitOff + poolValBits pe ≤ off) →
+        readBitsAt pe.streamBase off width w s'.mem =
+          readBitsAt pe.streamBase off width w s.mem) :
+    ModifiesStore ⟨G.bits, ∅⟩ (coreView h w base s.mem) (coreView h w base s'.mem) := by
+  let P := canonicalSchedule h
+  let fe := (canonicalTreeLayout h w base).fe
+  let fe0 := canonicalRootForestEnv h 0 0 (forestBitOffOf P)
+  have hpo : (rootPoolEnv fe).dirBitOff = rootPoolOff fe0 := rfl
+  have hpend : (rootPoolEnv fe).valPoolBitOff + poolValBits (rootPoolEnv fe) =
+      rootPoolValOff fe0 + P.rootValPoolCap * Nat.clog 2 P.valBound := rfl
+  refine coreModifies_of_stream_bits h G hmod hfr fun o _ hcb => ?_
+  have hd : o + 1 ≤ rootPoolOff fe0 ∨ rootPoolValOff fe0 ≤ o :=
+    hcb .rootPoolDir le_rfl le_rfl fun j _ _ => hdir_in j
+  have hv : o + 1 ≤ rootPoolValOff fe0 + 0 ∨
+      rootPoolValOff fe0 + 0 + P.rootValPoolCap * Nat.clog 2 P.valBound ≤ o :=
+    coreSpan_disj_of_cb h hcb (rootPoolValSpan h) (rootPoolValSpan_fit h) hval_in
+  refine hdisj o 1 ?_
+  change o + 1 ≤ (rootPoolEnv fe).dirBitOff ∨
+    ((rootPoolEnv fe).dirBitOff + poolDirBits (rootPoolEnv fe) ≤ o ∧
+      o + 1 ≤ (rootPoolEnv fe).valPoolBitOff) ∨
+    (rootPoolEnv fe).valPoolBitOff + poolValBits (rootPoolEnv fe) ≤ o
+  rw [hpend, hpo]
+  omega
 
 /-! ## Section 6: Non-Vacuity Witness -/
 

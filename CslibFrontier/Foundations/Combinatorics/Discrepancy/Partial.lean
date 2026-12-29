@@ -42,14 +42,21 @@ discrepancy notions and lower bounds from [Vadhan2016, §5.1]:
 * `Cslib.Combinatorics.Discrepancy.card_div_twenty_lt_partialDiscrepancy_of_forall_bool`: if `n`
   is nonempty and the rows of `A` realize every `{0, 1}` vector on `n`, then
   `|n| / 20 < PDisc(A)` ([Vadhan2016, §5.1.1, p. 35; §5.1.3, Proposition 5.11(2) proof, p. 39]).
-* `Cslib.Combinatorics.Discrepancy.singularValues_mul_sqrt_le_partialDiscrepancy`
-  (with strict and submatrix variants): spectral lower bound
-  `PDisc(A_S) ≥ (1 / 10) √(|S| / |T|) σ_min(A_S^T)` (and strict `>` whenever `0 < σ_min(A_S^T)`)
+* `Cslib.Combinatorics.Discrepancy.sqrt_div_ten_mul_singularValues_lt_partialDiscrepancy`,
+  `Cslib.Combinatorics.Discrepancy.sqrt_div_ten_mul_singularValues_le_partialDiscrepancy`,
+  `Cslib.Combinatorics.Discrepancy.singularValues_submatrix_lt_partialDiscrepancy`, and
+  `Cslib.Combinatorics.Discrepancy.singularValues_submatrix_le_partialDiscrepancy`: sharper
+  spectral lower bound `√(|n| / (10 |m|)) σ_min(A) < PDisc(A)` and the printed submatrix form
+  `PDisc(A_S) > (1 / 10) √(|S| / |T|) σ_min(A_S^T)` (and non-strict companions)
   ([Vadhan2016, §5.1.3, Proposition 5.11(1), printed p. 39 / PDF p. 40]).
 
 ## Scope and model notes
 
 * When `n` is empty, no `z : n → SignType` satisfies `‖z‖₁ > 0`, so `partialDiscrepancy A = 0`.
+* For `{0, ±1}` partial colorings, `‖z‖₂² = ‖z‖₁ > |n| / 10` yields the `√10`-sharper constant
+  `√(|n| / (10 |m|))` in `sqrt_div_ten_mul_singularValues_{lt,le}_partialDiscrepancy`, from which
+  the printed `(1 / 10) √(|S| / |T|)` form of [Vadhan2016, Proposition 5.11(1), p. 39] follows
+  immediately in `singularValues_submatrix_{lt,le}_partialDiscrepancy`.
 * In Proposition 5.11(1), [Vadhan2016, p. 39] writes a strict inequality `PDisc(Q_S) > (1 / 10)
   √(|S| / |T|) σ_min(Q_S^T)`. When `σ_min(Q_S^T) = 0` (e.g. `Q = 0` or `|T| < |S|`), both sides can
   be `0`, so the non-strict inequality holds for all nonempty `S` and nonempty `T` while the strict
@@ -202,53 +209,45 @@ theorem partialDiscrepancy_le_matrixDiscrepancy (A : Matrix m n ℝ) :
       _ = colorDiscrepancy A (fun j => if x j then 1 else -1) := by rw [hfun]
       _ = matrixDiscrepancy A := hx
 
-/-- Restricting or reindexing rows cannot increase `partialDiscrepancy`. -/
-theorem partialDiscrepancy_submatrix_rows_le {m' : Type*} [Fintype m'] (A : Matrix m n ℝ)
-    (f : m' → m) :
-    partialDiscrepancy (A.submatrix f id) ≤ partialDiscrepancy A := by
-  rcases isEmpty_or_nonempty n with _ | _
-  · rw [partialDiscrepancy_of_isEmpty_right, partialDiscrepancy_of_isEmpty_right]
-  · obtain ⟨z, hz, hzeq⟩ := exists_partialColoring_eq_partialDiscrepancy A
-    rw [partialDiscrepancy_le_iff]
-    refine ⟨z, hz, partialDiscrepancy_nonneg A, fun i' => ?_⟩
-    simpa only [Matrix.submatrix_apply, id_eq, ← hzeq] using
-      abs_sum_mul_le_colorDiscrepancy A (fun j => (z j : ℝ)) (f i')
-
-private theorem partialDiscrepancy_submatrix_equiv_le {m' n' : Type*} [Fintype m'] [Fintype n']
-    [DecidableEq n'] (A : Matrix m n ℝ) (e₁ : m' ≃ m) (e₂ : n' ≃ n) :
-    partialDiscrepancy (A.submatrix e₁ e₂) ≤ partialDiscrepancy A := by
+private theorem partialDiscrepancy_submatrix_le {m' n' : Type*} [Fintype m'] [Fintype n']
+    [DecidableEq n'] (A : Matrix m n ℝ) (f : m' → m) (e₂ : n' ≃ n) :
+    partialDiscrepancy (A.submatrix f e₂) ≤ partialDiscrepancy A := by
   rcases isEmpty_or_nonempty n with _ | _
   · have : IsEmpty n' := e₂.isEmpty
     rw [partialDiscrepancy_of_isEmpty_right, partialDiscrepancy_of_isEmpty_right]
-  · have hne' : Nonempty n' := ‹Nonempty n›.map e₂.symm
-    obtain ⟨z, hz, hzeq⟩ := exists_partialColoring_eq_partialDiscrepancy A
-    have hz' : (fun j' => z (e₂ j')) ∈ partialColorings n' := by
+  · obtain ⟨z, hz, hzeq⟩ := exists_partialColoring_eq_partialDiscrepancy A
+    have hz' : (z ∘ e₂) ∈ partialColorings n' := by
       rw [mem_partialColorings] at hz ⊢
-      have hcard_eq : (Finset.univ.filter fun j' : n' => z (e₂ j') ≠ 0).card =
+      have hcard_eq : (Finset.univ.filter fun j' : n' => (z ∘ e₂) j' ≠ 0).card =
           (Finset.univ.filter fun j : n => z j ≠ 0).card :=
         Finset.card_bij (fun j' _ => e₂ j') (fun j' hj' => by simpa using hj')
           (fun _ _ _ _ h => e₂.injective h)
           (fun j hj => ⟨e₂.symm j, by simpa using hj, e₂.apply_symm_apply j⟩)
       rw [hcard_eq, Fintype.card_congr e₂]
       exact hz
-    rw [@partialDiscrepancy_le_iff m' n' _ _ _ hne']
-    refine ⟨fun j' => z (e₂ j'), hz', partialDiscrepancy_nonneg A, fun i' => ?_⟩
-    have hsum : ∑ j' : n', A.submatrix e₁ e₂ i' j' * ((z (e₂ j') : SignType) : ℝ) =
-        ∑ j : n, A (e₁ i') j * (z j : ℝ) :=
-      Equiv.sum_comp e₂ fun j => A (e₁ i') j * (z j : ℝ)
-    rw [hsum, ← hzeq]
-    exact abs_sum_mul_le_colorDiscrepancy A (fun j => (z j : ℝ)) (e₁ i')
+    calc partialDiscrepancy (A.submatrix f e₂)
+        ≤ colorDiscrepancy (A.submatrix f e₂) ((fun j => (z j : ℝ)) ∘ e₂) :=
+          partialDiscrepancy_le_colorDiscrepancy _ hz'
+      _ ≤ colorDiscrepancy A (fun j => (z j : ℝ)) :=
+          colorDiscrepancy_submatrix_le A f e₂ _
+      _ = partialDiscrepancy A := hzeq
+
+/-- Restricting or reindexing rows cannot increase `partialDiscrepancy`. -/
+theorem partialDiscrepancy_submatrix_rows_le {m' : Type*} [Fintype m'] (A : Matrix m n ℝ)
+    (f : m' → m) :
+    partialDiscrepancy (A.submatrix f id) ≤ partialDiscrepancy A :=
+  partialDiscrepancy_submatrix_le A f (Equiv.refl n)
 
 /-- Reindexing rows and columns by equivalences preserves `partialDiscrepancy`. -/
 theorem partialDiscrepancy_submatrix_equiv {m' n' : Type*} [Fintype m'] [Fintype n']
     [DecidableEq n'] (A : Matrix m n ℝ) (e₁ : m' ≃ m) (e₂ : n' ≃ n) :
     partialDiscrepancy (A.submatrix e₁ e₂) = partialDiscrepancy A := by
-  refine le_antisymm (partialDiscrepancy_submatrix_equiv_le A e₁ e₂) ?_
+  refine le_antisymm (partialDiscrepancy_submatrix_le A e₁ e₂) ?_
   have hback : (A.submatrix e₁ e₂).submatrix e₁.symm e₂.symm = A := by
     ext i j
     simp only [Matrix.submatrix_apply, Equiv.apply_symm_apply]
   simpa only [hback] using
-    partialDiscrepancy_submatrix_equiv_le (A.submatrix e₁ e₂) e₁.symm e₂.symm
+    partialDiscrepancy_submatrix_le (A.submatrix e₁ e₂) e₁.symm e₂.symm
 
 theorem partialDiscrepancy_submatrix_le_hereditaryPartialDiscrepancy (A : Matrix m n ℝ)
     (J : Finset n) :
@@ -259,12 +258,8 @@ theorem partialDiscrepancy_submatrix_le_hereditaryPartialDiscrepancy (A : Matrix
 
 theorem partialDiscrepancy_le_hereditaryPartialDiscrepancy (A : Matrix m n ℝ) :
     partialDiscrepancy A ≤ hereditaryPartialDiscrepancy A := by
-  let eU : (Finset.univ : Finset n) ≃ n :=
-    { toFun := Subtype.val
-      invFun := fun j => ⟨j, mem_univ j⟩
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
-  rw [← partialDiscrepancy_submatrix_equiv A (Equiv.refl m) eU]
+  rw [← partialDiscrepancy_submatrix_equiv A (Equiv.refl m)
+    (Equiv.subtypeUnivEquiv Finset.mem_univ)]
   exact partialDiscrepancy_submatrix_le_hereditaryPartialDiscrepancy A Finset.univ
 
 theorem hereditaryPartialDiscrepancy_nonneg (A : Matrix m n ℝ) :
@@ -451,17 +446,9 @@ private theorem singularValues_last_sq_mul_card_lt [Nonempty n] (A : Matrix m n 
     simp only [hterm, Finset.sum_boole]
   have hAv_sq : ‖Matrix.toEuclideanLin A v‖ ^ 2 ≤
       (Fintype.card m : ℝ) * partialDiscrepancy A ^ 2 := by
-    rw [EuclideanSpace.norm_sq_eq]
-    calc ∑ i : m, ‖(Matrix.toEuclideanLin A v).ofLp i‖ ^ 2
-        ≤ ∑ _i : m, partialDiscrepancy A ^ 2 := Finset.sum_le_sum fun i _ => by
-          have h1 : |∑ j : n, A i j * (z j : ℝ)| ≤ partialDiscrepancy A := by
-            rw [← hzeq]
-            exact abs_sum_mul_le_colorDiscrepancy A (fun j => (z j : ℝ)) i
-          have h2 : |∑ j : n, A i j * (z j : ℝ)| ^ 2 ≤ partialDiscrepancy A ^ 2 :=
-            pow_le_pow_left₀ (abs_nonneg _) h1 2
-          simpa only [Matrix.toLpLin_apply, Matrix.mulVec, dotProduct, Real.norm_eq_abs, v] using h2
-      _ = (Fintype.card m : ℝ) * partialDiscrepancy A ^ 2 := by
-          rw [Finset.sum_const, card_univ, nsmul_eq_mul]
+    rw [EuclideanSpace.norm_sq_eq, ← hzeq]
+    simpa only [Matrix.toLpLin_apply, Real.norm_eq_abs, sq_abs, v] using
+      sum_sq_mulVec_le_card_mul_sq_colorDiscrepancy A (fun j => (z j : ℝ))
   have hstretch : σ ^ 2 * ‖v‖ ^ 2 ≤ ‖Matrix.toEuclideanLin A v‖ ^ 2 := by
     have h := singularValues_last_mul_norm_le A v
     have hsq := pow_le_pow_left₀ (mul_nonneg hσ.le (norm_nonneg v)) h 2
@@ -471,15 +458,16 @@ private theorem singularValues_last_sq_mul_card_lt [Nonempty n] (A : Matrix m n 
   have hσ2 : 0 < σ ^ 2 := sq_pos_of_pos hσ
   nlinarith [hv_sq, hAv_sq, hstretch]
 
-/-- **Spectral lower bound on partial discrepancy, strict form** ([Vadhan2016, §5.1.3,
-Proposition 5.11(1), printed p. 39 / PDF p. 40]): for nonempty `n`, whenever the smallest singular
-value `σ_min(A)` is positive (which forces `|n| ≤ |m|`, hence `m` nonempty),
-`(1 / 10) √(|n| / |m|) · σ_min(A) < PDisc(A)`. -/
-theorem singularValues_mul_sqrt_lt_partialDiscrepancy [Nonempty n]
+/-- **Sharper spectral lower bound on partial discrepancy, strict form** (strengthening
+[Vadhan2016, §5.1.3, Proposition 5.11(1), printed p. 39 / PDF p. 40] by a factor of `√10` via
+`‖z‖₂² = ‖z‖₁` for `z ∈ {0, ±1}^n`): for nonempty `n`, whenever the smallest singular value
+`σ_min(A)` is positive (which forces `|n| ≤ |m|`, hence `m` nonempty),
+`√(|n| / (10 |m|)) · σ_min(A) < PDisc(A)`. -/
+theorem sqrt_div_ten_mul_singularValues_lt_partialDiscrepancy [Nonempty n]
     (A : Matrix m n ℝ)
     (hσ : 0 < Cslib.ForMathlib.Matrix.singularValues A
       ⟨Fintype.card n - 1, Nat.sub_lt Fintype.card_pos one_pos⟩) :
-    (1 / 10 : ℝ) * Real.sqrt ((Fintype.card n : ℝ) / Fintype.card m) *
+    Real.sqrt ((Fintype.card n : ℝ) / (10 * Fintype.card m)) *
         Cslib.ForMathlib.Matrix.singularValues A
           ⟨Fintype.card n - 1, Nat.sub_lt Fintype.card_pos one_pos⟩ <
       partialDiscrepancy A := by
@@ -492,40 +480,32 @@ theorem singularValues_mul_sqrt_lt_partialDiscrepancy [Nonempty n]
       (k := ⟨Fintype.card n - 1, Nat.sub_lt Fintype.card_pos one_pos⟩) hle
     exact hσ.ne' hzero
   have hmR : (0 : ℝ) < Fintype.card m := Nat.cast_pos.mpr hm_pos
-  have hnR : (0 : ℝ) < Fintype.card n := Nat.cast_pos.mpr Fintype.card_pos
   have hlt := singularValues_last_sq_mul_card_lt A hσ
-  have hsq_lt : ((1 / 10 : ℝ) * Real.sqrt ((Fintype.card n : ℝ) / Fintype.card m) * σ) ^ 2 <
+  have hsq_lt : (Real.sqrt ((Fintype.card n : ℝ) / (10 * Fintype.card m)) * σ) ^ 2 <
       partialDiscrepancy A ^ 2 := by
-    have hsqrt : Real.sqrt ((Fintype.card n : ℝ) / Fintype.card m) ^ 2 =
-        (Fintype.card n : ℝ) / Fintype.card m := Real.sq_sqrt (by positivity)
-    rw [mul_pow, mul_pow, hsqrt]
-    have hdiv : σ ^ 2 * ((Fintype.card n : ℝ) / Fintype.card m) / 10 <
-        partialDiscrepancy A ^ 2 := by
-      rw [div_lt_iff₀ (by norm_num : (0 : ℝ) < 10)]
-      have : σ ^ 2 * ((Fintype.card n : ℝ) / Fintype.card m) <
-          10 * partialDiscrepancy A ^ 2 := by
-        rw [mul_div_assoc', div_lt_iff₀ hmR]
-        linarith
-      linarith
-    have hpos_term : 0 < σ ^ 2 * ((Fintype.card n : ℝ) / Fintype.card m) := by positivity
+    have hsqrt : Real.sqrt ((Fintype.card n : ℝ) / (10 * Fintype.card m)) ^ 2 =
+        (Fintype.card n : ℝ) / (10 * Fintype.card m) := Real.sq_sqrt (by positivity)
+    rw [mul_pow, hsqrt, div_mul_eq_mul_div,
+      div_lt_iff₀ (by positivity : (0 : ℝ) < 10 * Fintype.card m)]
     linarith
   exact lt_of_pow_lt_pow_left₀ 2 (partialDiscrepancy_nonneg A) hsq_lt
 
-/-- **Spectral lower bound on partial discrepancy, non-strict form** ([Vadhan2016,
-§5.1.3, Proposition 5.11(1), p. 39]): for nonempty `m` and `n`,
-`(1 / 10) √(|n| / |m|) · σ_min(A) ≤ PDisc(A)`. -/
-theorem singularValues_mul_sqrt_le_partialDiscrepancy [Nonempty m] [Nonempty n]
+/-- **Sharper spectral lower bound on partial discrepancy, non-strict form** (strengthening
+[Vadhan2016, §5.1.3, Proposition 5.11(1), p. 39] by `√10`): for nonempty `m` and `n`,
+`√(|n| / (10 |m|)) · σ_min(A) ≤ PDisc(A)`. -/
+theorem sqrt_div_ten_mul_singularValues_le_partialDiscrepancy [Nonempty m] [Nonempty n]
     (A : Matrix m n ℝ) :
-    (1 / 10 : ℝ) * Real.sqrt ((Fintype.card n : ℝ) / Fintype.card m) *
+    Real.sqrt ((Fintype.card n : ℝ) / (10 * Fintype.card m)) *
         Cslib.ForMathlib.Matrix.singularValues A
           ⟨Fintype.card n - 1, Nat.sub_lt Fintype.card_pos one_pos⟩ ≤
       partialDiscrepancy A := by
+  -- Guard against `|m| = 0` (`x / 0 = 0` junk) in the statement; `hpos` provides `|m| > 0`.
   have _ : 0 < Fintype.card m := Fintype.card_pos
   rcases eq_or_lt_of_le (Cslib.ForMathlib.Matrix.singularValues_nonneg A
       ⟨Fintype.card n - 1, Nat.sub_lt Fintype.card_pos one_pos⟩) with h0 | hpos
   · rw [← h0, mul_zero]
     exact partialDiscrepancy_nonneg A
-  · exact (singularValues_mul_sqrt_lt_partialDiscrepancy A hpos).le
+  · exact (sqrt_div_ten_mul_singularValues_lt_partialDiscrepancy A hpos).le
 
 omit [Fintype n] in
 /-- **Submatrix spectral lower bound on partial discrepancy, strict form** ([Vadhan2016, §5.1.3,
@@ -542,14 +522,26 @@ theorem singularValues_submatrix_lt_partialDiscrepancy
           ⟨Fintype.card S - 1, Nat.sub_lt (Fintype.card_pos_iff.mpr hS.to_subtype) one_pos⟩ <
       partialDiscrepancy (A.submatrix id (Subtype.val : S → n)) := by
   have : Nonempty S := hS.to_subtype
-  have h1 := singularValues_mul_sqrt_lt_partialDiscrepancy
+  have h1 := sqrt_div_ten_mul_singularValues_lt_partialDiscrepancy
     (A.submatrix (Subtype.val : T → m) (Subtype.val : S → n)) hσ
   have h2 : partialDiscrepancy (A.submatrix (Subtype.val : T → m) (Subtype.val : S → n)) ≤
       partialDiscrepancy (A.submatrix id (Subtype.val : S → n)) := by
     simpa only [Matrix.submatrix_submatrix, Function.id_comp, Function.comp_id] using
       partialDiscrepancy_submatrix_rows_le (A.submatrix id (Subtype.val : S → n))
         (Subtype.val : T → m)
-  simpa only [Fintype.card_coe] using h1.trans_le h2
+  have hconst : (1 / 10 : ℝ) * Real.sqrt ((Fintype.card S : ℝ) / Fintype.card T) ≤
+      Real.sqrt ((Fintype.card S : ℝ) / (10 * Fintype.card T)) := by
+    have hsq : ((1 / 10 : ℝ) * Real.sqrt ((Fintype.card S : ℝ) / Fintype.card T)) ^ 2 ≤
+        Real.sqrt ((Fintype.card S : ℝ) / (10 * Fintype.card T)) ^ 2 := by
+      rw [mul_pow, Real.sq_sqrt (by positivity), Real.sq_sqrt (by positivity),
+        div_mul_eq_div_div_swap]
+      have hnn : 0 ≤ (Fintype.card S : ℝ) / Fintype.card T := by positivity
+      linarith
+    exact le_of_pow_le_pow_left₀ (by norm_num) (Real.sqrt_nonneg _) hsq
+  have hmul := mul_le_mul_of_nonneg_right hconst hσ.le
+  have hratio : (S.card : ℝ) / T.card = (Fintype.card S : ℝ) / Fintype.card T := by simp
+  rw [hratio]
+  exact (hmul.trans_lt h1).trans_le h2
 
 omit [Fintype n] in
 /-- **Submatrix spectral lower bound on partial discrepancy, non-strict form**
@@ -562,6 +554,7 @@ theorem singularValues_submatrix_le_partialDiscrepancy
           (A.submatrix (Subtype.val : T → m) (Subtype.val : S → n))
           ⟨Fintype.card S - 1, Nat.sub_lt (Fintype.card_pos_iff.mpr hS.to_subtype) one_pos⟩ ≤
       partialDiscrepancy (A.submatrix id (Subtype.val : S → n)) := by
+  -- Guard against `T = ∅` (`x / 0 = 0` junk) in the statement; `hpos` provides `T.Nonempty`.
   have _ := hT
   rcases eq_or_lt_of_le (Cslib.ForMathlib.Matrix.singularValues_nonneg
       (A.submatrix (Subtype.val : T → m) (Subtype.val : S → n))
@@ -572,5 +565,104 @@ theorem singularValues_submatrix_le_partialDiscrepancy
   · exact (singularValues_submatrix_lt_partialDiscrepancy A hS T hpos).le
 
 end Spectral
+
+section Witnesses
+
+/-- Concrete `PDisc` and `HerPDisc` witness: the `2 × 2` identity matrix satisfies `PDisc(I₂) = 1`
+and `1 ≤ HerPDisc(I₂)`. -/
+private example :
+    partialDiscrepancy (1 : Matrix (Fin 2) (Fin 2) ℝ) = 1 ∧
+      (1 : ℝ) ≤ hereditaryPartialDiscrepancy (1 : Matrix (Fin 2) (Fin 2) ℝ) := by
+  have hge : (1 : ℝ) ≤ partialDiscrepancy (1 : Matrix (Fin 2) (Fin 2) ℝ) := by
+    rw [le_partialDiscrepancy_iff]
+    intro z hz
+    rw [mem_partialColorings] at hz
+    obtain ⟨j, hj⟩ := Finset.card_pos.mp
+      (show 0 < (Finset.univ.filter fun j : Fin 2 => z j ≠ 0).card by omega)
+    have hle :=
+      abs_sum_mul_le_colorDiscrepancy (1 : Matrix (Fin 2) (Fin 2) ℝ) (fun k => (z k : ℝ)) j
+    have hsum : ∑ k : Fin 2, (1 : Matrix (Fin 2) (Fin 2) ℝ) j k * (z k : ℝ) = (z j : ℝ) := by
+      simp [Matrix.one_apply]
+    rw [hsum] at hle
+    cases hz' : z j
+    · exact absurd hz' (Finset.mem_filter.mp hj).2
+    · simpa [hz'] using hle
+    · simpa [hz'] using hle
+  have hle : partialDiscrepancy (1 : Matrix (Fin 2) (Fin 2) ℝ) ≤ 1 := by
+    rw [partialDiscrepancy_le_iff]
+    refine ⟨fun _ => SignType.pos, mem_partialColorings.mpr (by decide), zero_le_one, fun i => ?_⟩
+    simp [Matrix.one_apply]
+  exact ⟨le_antisymm hle hge, hge.trans (partialDiscrepancy_le_hereditaryPartialDiscrepancy _)⟩
+
+/-- Concrete strict spectral witness on `I₂`: the sharper full-matrix bound
+`sqrt_div_ten_mul_singularValues_lt_partialDiscrepancy` holds strictly on `I₂`. -/
+private example :
+    Real.sqrt ((Fintype.card (Fin 2) : ℝ) / (10 * Fintype.card (Fin 2))) *
+        Cslib.ForMathlib.Matrix.singularValues (1 : Matrix (Fin 2) (Fin 2) ℝ)
+          ⟨Fintype.card (Fin 2) - 1, by decide⟩ <
+      partialDiscrepancy (1 : Matrix (Fin 2) (Fin 2) ℝ) := by
+  refine sqrt_div_ten_mul_singularValues_lt_partialDiscrepancy _ ?_
+  rw [Cslib.ForMathlib.Matrix.singularValues_eq]
+  refine Real.sqrt_pos.mpr ?_
+  have h1 := Cslib.ForMathlib.Matrix.eigenvalues_conjTranspose_mul_self_pos
+    (1 : Matrix (Fin 2) (Fin 2) ℝ) (fun v hv => by simpa using hv)
+  simpa [Matrix.IsHermitian.eigenvalues] using
+    h1 (Fintype.equivOfCardEq (Fintype.card_fin _) ⟨Fintype.card (Fin 2) - 1, by decide⟩)
+
+/-- Degenerate Proposition 5.11(1) boundary witness: on the nonempty zero matrix
+`0 : Matrix (Fin 2) (Fin 2) ℝ`, both `σ_min(0)` and `PDisc(0)` equal `0`, so the non-strict bound
+holds while strict inequality fails (`0 < σ_min` is sharp). -/
+private example :
+    Cslib.ForMathlib.Matrix.singularValues (0 : Matrix (Fin 2) (Fin 2) ℝ)
+        ⟨Fintype.card (Fin 2) - 1, by decide⟩ = 0 ∧
+      partialDiscrepancy (0 : Matrix (Fin 2) (Fin 2) ℝ) = 0 ∧
+      ¬ (Real.sqrt ((Fintype.card (Fin 2) : ℝ) / (10 * Fintype.card (Fin 2))) *
+          Cslib.ForMathlib.Matrix.singularValues (0 : Matrix (Fin 2) (Fin 2) ℝ)
+            ⟨Fintype.card (Fin 2) - 1, by decide⟩ <
+        partialDiscrepancy (0 : Matrix (Fin 2) (Fin 2) ℝ)) := by
+  have hpd0 : partialDiscrepancy (0 : Matrix (Fin 2) (Fin 2) ℝ) = 0 := by
+    apply le_antisymm
+    · rw [partialDiscrepancy_le_iff]
+      exact ⟨fun _ => SignType.pos, mem_partialColorings.mpr (by decide), le_rfl, fun _ => by simp⟩
+    · exact partialDiscrepancy_nonneg _
+  have hσ_eq : Cslib.ForMathlib.Matrix.singularValues (0 : Matrix (Fin 2) (Fin 2) ℝ)
+      ⟨Fintype.card (Fin 2) - 1, by decide⟩ = 0 :=
+    Cslib.ForMathlib.Matrix.singularValues_zero _
+  refine ⟨hσ_eq, hpd0, ?_⟩
+  rw [hσ_eq, hpd0]
+  norm_num
+
+/-- Concrete all-subsets witness (`card_div_twenty_lt_partialDiscrepancy_of_forall_bool`): the
+`2 × 1` matrix with rows `[0]` and `[1]` realizes every Boolean row on `Fin 1`, yielding
+`1 / 20 < PDisc(A)` and `PDisc(A) = 1`. -/
+private example :
+    let A : Matrix Bool (Fin 1) ℝ := Matrix.of fun b _ => if b then 1 else 0
+    (1 / 20 : ℝ) < partialDiscrepancy A ∧ partialDiscrepancy A = 1 := by
+  intro A
+  have hlt : (1 / 20 : ℝ) < partialDiscrepancy A := by
+    simpa only [Fintype.card_fin, Nat.cast_one] using
+      card_div_twenty_lt_partialDiscrepancy_of_forall_bool A fun f =>
+        ⟨f 0, fun j => by simp only [A, Matrix.of_apply, Fin.eq_zero j]⟩
+  have hle : partialDiscrepancy A ≤ 1 := by
+    rw [partialDiscrepancy_le_iff]
+    refine ⟨fun _ => SignType.pos, mem_partialColorings.mpr (by decide), zero_le_one, fun b => ?_⟩
+    cases b <;> simp [A]
+  have hge : 1 ≤ partialDiscrepancy A := by
+    rw [le_partialDiscrepancy_iff]
+    intro z hz
+    rw [mem_partialColorings] at hz
+    have hz0 : z 0 ≠ 0 := by
+      obtain ⟨j, hj⟩ := Finset.card_pos.mp
+        (show 0 < (Finset.univ.filter fun j : Fin 1 => z j ≠ 0).card by omega)
+      rw [Fin.eq_zero j] at hj
+      exact (Finset.mem_filter.mp hj).2
+    have hrow := abs_sum_mul_le_colorDiscrepancy A (fun j => (z j : ℝ)) true
+    cases hz' : z 0
+    · exact absurd hz' hz0
+    · simpa [A, hz'] using hrow
+    · simpa [A, hz'] using hrow
+  exact ⟨hlt, le_antisymm hle hge⟩
+
+end Witnesses
 
 end Cslib.Combinatorics.Discrepancy
