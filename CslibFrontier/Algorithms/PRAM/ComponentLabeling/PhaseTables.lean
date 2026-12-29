@@ -152,7 +152,8 @@ which is its own or shares a lighter edge with its list. -/
 @[expose] def rank (d : ℕ) : ℕ :=
   Doubling.window (· + ·) (FunctionalGraph.absorb a.ptr (· = d)) (a.cntV d) a.R (a.ptr d)
 
-/-- The entry survives cleaning and has rank strictly below `cap`. -/
+/-- For a stored entry on a short list, test whether it survives cleaning and has rank
+strictly below `cap`. -/
 @[expose] def trunc (d : ℕ) : ℕ :=
   if a.red d = 0 ∧ a.rank d < a.cap then 1 else 0
 
@@ -161,7 +162,7 @@ which is its own or shares a lighter edge with its list. -/
   Doubling.window min a.ptr
     (fun x => if a.red x = 0 ∧ a.trunc x = 0 then a.wt (x / 2) else a.top) a.R d
 
-/-- The threshold after the phase. -/
+/-- The encoded threshold after the phase for a stored entry on a short merged list. -/
 @[expose] def nthr (d : ℕ) : ℕ :=
   min (a.mthr d) (a.cut d)
 
@@ -367,13 +368,10 @@ private theorem red_iff (h : Setting a ends lv rv σ I f P) {d : Fin (2 * m)} (h
     (k := a.light d) rfl
   refine or_congr ⟨fun hl => h.sameCycle_of_lead_eq hl,
     fun hc => (h.lead_eq_of_sameCycle hper hc).symm⟩ ⟨fun hlt => ?_, ?_⟩
-  · by_cases hex : ∃ y ∈ {y | P.SameCycle d y},
-        a.pres (pairSwap y) ≠ 0 ∧ a.lead (pairSwap y) = a.lead (pairSwap d)
-    · obtain ⟨-, ⟨y, hc, ⟨hmy, hl⟩, hval⟩, -⟩ := hsent.1 hex
-      exact ⟨y, hc, hmy, (h.sameCycle_of_lead_eq (x := pairSwapFin y) (y := pairSwapFin d) hl).symm,
-        lt_of_eq_of_lt hval.symm hlt⟩
-    · rw [hsent.2 hex] at hlt
-      exact absurd hlt (h.wt_lt d hd).not_gt
+  · -- The mate of `d` is stored, so `d` itself contributes to the minimum.
+    obtain ⟨-, ⟨y, hc, ⟨hmy, hl⟩, hval⟩, -⟩ := hsent.1 ⟨d, SameCycle.refl _ _, hmd, rfl⟩
+    exact ⟨y, hc, hmy, (h.sameCycle_of_lead_eq (x := pairSwapFin y) (y := pairSwapFin d) hl).symm,
+      lt_of_eq_of_lt hval.symm hlt⟩
   · rintro ⟨y, hc, hmy, hc', hlt⟩
     have hl : a.lead (pairSwap y) = a.lead (pairSwap d) :=
       h.lead_eq_of_sameCycle (x := pairSwapFin d) (y := pairSwapFin y) hperm hc'
