@@ -1,0 +1,24 @@
+# Copyright (c) 2026 Karn Seth. All rights reserved.
+# Released under Apache 2.0 license as described in the file LICENSE.
+# Authors: Karn Seth
+
+[package]
+name = "p521_sec1_codec"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+description = "Minimal safe, no_std SEC 1 v2.0 uncompressed NIST P-521 point codec"
+
+[lib]
+name = "p521_sec1_codec"
+path = "src/lib.rs"
+doctest = false
+
+[dependencies]
+
+[profile.dev]
+overflow-checks = true
+
+[profile.release]
+overflow-checks = true
