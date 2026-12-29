@@ -13,7 +13,6 @@ import CslibFrontier.Foundations.BooleanAnalysis.SpectralNorm
 import CslibFrontier.Foundations.BooleanAnalysis.Subcube
 import CslibFrontier.Foundations.Data.BitString.AgreeExpect
 import CslibFrontier.Foundations.Data.BitString.Balanced
-import CslibFrontier.Foundations.Data.Finset.SymmDiff
 
 /-!
 # Correlation immunity, Siegenthaler's theorem, and Bierbrauer–Friedman
@@ -215,12 +214,13 @@ private theorem card_add_card_add_card_symmDiff (S T : Finset ι) :
 
 /-- **Multilinear squaring lemma** [O'Donnell, Exercise 6.14(a)][ODonnell2014]: if every nonzero
 Fourier coefficient of `p` on a nonempty set has cardinality strictly above `(2 / 3) * n`, then
-for any nonempty `S` with `#S > (2 / 3) * n` the Fourier coefficient of `p ^ 2` at `S` equals
+for any `S` with `#S > (2 / 3) * n` the Fourier coefficient of `p ^ 2` at `S` equals
 `2 * p^(∅) * p^(S)` (no cross-terms can pair up to produce `S`). -/
 theorem fourierCoeff_sq_of_forall_card_gt_two_thirds {p : (ι → Bool) → ℝ}
     (hp : ∀ T : Finset ι, T.Nonempty → fourierCoeff p T ≠ 0 → 2 * Fintype.card ι < 3 * #T)
-    {S : Finset ι} (hS : S.Nonempty) (hScard : 2 * Fintype.card ι < 3 * #S) :
+    {S : Finset ι} (hScard : 2 * Fintype.card ι < 3 * #S) :
     fourierCoeff (fun x => p x ^ 2) S = 2 * fourierCoeff p ∅ * fourierCoeff p S := by
+  have hS : S.Nonempty := card_pos.1 (by omega)
   have hsq : (fun x => p x ^ 2) = fun x => p x * p x := funext fun x => sq (p x)
   rw [hsq, fourierCoeff_mul]
   have hvanish : ∀ T ∈ (univ : Finset (Finset ι)), T ∉ ({∅, S} : Finset (Finset ι)) →
@@ -270,7 +270,7 @@ theorem IsCorrelationImmune.three_mul_succ_le_two_mul_card {k : ℕ} {f : (ι �
       by_contra! hle
       exact hTcoeff (hf T hTne hle)
     omega
-  have hsq := fourierCoeff_sq_of_forall_card_gt_two_thirds hbig hSne (hbig S hSne hScoeff)
+  have hsq := fourierCoeff_sq_of_forall_card_gt_two_thirds hbig (hbig S hSne hScoeff)
   have hone : (fun x => F x ^ 2) = fun _ => (1 : ℝ) :=
     funext fun x => by simp [F, sq, signVal_mul_self]
   rw [hone, fourierCoeff_const, ite_eq_right hSne.ne_empty, fourierCoeff_empty] at hsq
@@ -306,72 +306,35 @@ omit [Fintype ι] [DecidableEq ι] in
 /-- If every coordinate in `A` is `false`, then `parityOn A x = false`. -/
 private theorem parityOn_eq_false_of_forall_false {A : Finset ι} {x : ι → Bool}
     (hx : ∀ i ∈ A, x i = false) : parityOn A x = false := by
-  have hchi : chi ℝ A x = 1 := prod_eq_one fun i hi => by simp [hx i hi]
-  rw [chi_eq_signVal_parityOn] at hchi
-  cases h : parityOn A x
-  · rfl
-  · simp [h] at hchi
-    norm_num at hchi
-
-omit [Fintype ι] in
-/-- Flipping one coordinate in `A` flips `parityOn A`. -/
-private theorem parityOn_update_not_of_mem {A : Finset ι} {j : ι} (hj : j ∈ A) (x : ι → Bool) :
-    parityOn A (Function.update x j (!x j)) = !parityOn A x := by
-  have hchi : chi ℝ A (Function.update x j (!x j)) = -chi ℝ A x := by
-    rw [chi, chi, ← mul_prod_erase _ _ hj, ← mul_prod_erase _ _ hj]
-    have hrest : ∏ i ∈ A.erase j, (-1 : ℝ) ^ (Function.update x j (!x j) i).toNat =
-        ∏ i ∈ A.erase j, (-1 : ℝ) ^ (x i).toNat :=
-      prod_congr rfl fun i hi => by simp [ne_of_mem_erase hi]
-    rw [hrest, Function.update_self]
-    cases x j <;> norm_num
-  rw [chi_eq_signVal_parityOn, chi_eq_signVal_parityOn] at hchi
-  cases h1 : parityOn A (Function.update x j (!x j)) <;> cases h2 : parityOn A x <;>
-    simp [h1, h2] at hchi ⊢ <;> norm_num at hchi
+  rw [parityOn_eq_sum]
+  exact sum_eq_zero fun i hi => hx i hi
 
 omit [Fintype ι] in
 /-- Evaluating `parityOn T` on the single-coordinate indicator `fun i => decide (i = b0)` returns
 `decide (b0 ∈ T)`. -/
 private theorem parityOn_indicator_eq_decide (T : Finset ι) (b0 : ι) :
     parityOn T (fun i => decide (i = b0)) = decide (b0 ∈ T) := by
-  have hchi : chi ℝ T (fun i => decide (i = b0)) = if b0 ∈ T then -1 else 1 := by
-    rw [chi]
-    by_cases hb : b0 ∈ T
-    · rw [ite_eq_left hb, ← mul_prod_erase _ _ hb]
-      have hrest : ∏ i ∈ T.erase b0, (-1 : ℝ) ^ (decide (i = b0)).toNat = 1 :=
-        prod_eq_one fun i hi => by simp [ne_of_mem_erase hi]
-      simp [hrest]
-    · rw [ite_eq_right hb]
-      exact prod_eq_one fun i hi => by
-        have hij : i ≠ b0 := fun h => hb (h ▸ hi)
-        simp [hij]
-  rw [chi_eq_signVal_parityOn] at hchi
-  by_cases hb : b0 ∈ T <;> cases h : parityOn T (fun i => decide (i = b0)) <;>
-    simp [hb, h] at hchi ⊢ <;> norm_num at hchi
+  rw [parityOn_eq_sum]
+  by_cases hb : b0 ∈ T
+  · rw [sum_eq_single b0]
+    · simp [hb]
+    · intro i _ hi; simp [hi, Bool.zero_eq_false]
+    · intro h; exact absurd hb h
+  · rw [sum_eq_zero fun i hi => by simp [show i ≠ b0 from fun h => hb (h ▸ hi), Bool.zero_eq_false]]
+    simp [hb, Bool.zero_eq_false]
 
 /-- If negating coordinate `j ∉ S` flips `f`, then the Fourier coefficient `f̂(S)` vanishes. -/
-theorem fourierCoeff_eq_zero_of_update_not {f : (ι → Bool) → Bool} {S : Finset ι} {j : ι}
+private theorem fourierCoeff_eq_zero_of_update_not {f : (ι → Bool) → Bool} {S : Finset ι} {j : ι}
     (hjS : j ∉ S) (hflip : ∀ x, f (Function.update x j (!x j)) = !f x) :
     fourierCoeff (fun x => signVal (f x)) S = 0 := by
-  have hinv : Function.Involutive (fun x : ι → Bool => Function.update x j (!x j)) := fun x => by
-    funext i
-    by_cases hi : i = j
-    · subst hi; simp
-    · simp [hi]
   let flip : (ι → Bool) ≃ (ι → Bool) :=
-    ⟨fun x => Function.update x j (!x j), fun x => Function.update x j (!x j), hinv, hinv⟩
-  have hneg : ∀ x, signVal (f (flip x)) * chi ℝ S (flip x) =
-      -(signVal (f x) * chi ℝ S x) := fun x => by
-    have hfx : flip x = Function.update x j (!x j) := rfl
-    have hchi_eq : chi ℝ S (flip x) = chi ℝ S x := prod_congr rfl fun i hi => by
-      have hij : i ≠ j := fun h => hjS (h ▸ hi)
-      rw [hfx, Function.update_of_ne hij]
-    rw [hchi_eq, hfx, hflip x, signVal_not, neg_mul]
+    Equiv.ofBijective (fun x => Function.update x j (!x j))
+      (Function.Involutive.bijective fun x => by
+        funext i; by_cases hi : i = j <;> simp [hi])
   have hsum_neg : ∑ x, signVal (f x) * chi ℝ S x = -(∑ x, signVal (f x) * chi ℝ S x) := by
-    calc ∑ x, signVal (f x) * chi ℝ S x
-        = ∑ x, signVal (f (flip x)) * chi ℝ S (flip x) :=
-            (Fintype.sum_equiv flip _ _ fun _ => rfl).symm
-      _ = ∑ x, -(signVal (f x) * chi ℝ S x) := sum_congr rfl fun x _ => hneg x
-      _ = -(∑ x, signVal (f x) * chi ℝ S x) := by rw [sum_neg_distrib]
+    rw [← sum_neg_distrib, ← Fintype.sum_equiv flip _ _ fun x => ?_]
+    change _ = signVal (f (Function.update x j (!x j))) * chi ℝ S (Function.update x j (!x j))
+    rw [chi_update_of_notMem hjS x (!x j), hflip x, signVal_not, neg_mul]
   rw [fourierCoeff, expect_eq_sum_div_card, show ∑ x, signVal (f x) * chi ℝ S x = 0 by linarith,
     zero_div]
 
@@ -417,7 +380,7 @@ theorem exists_isCorrelationImmune_unbiased_totalDegree_eq {R : Type*} [CommRing
       forall₂_congr fun i hi => by
         have hij : i ≠ j := fun h => hjB (h ▸ hi)
         simp [hij]
-    simp only [f, parityOn_update_not_of_mem hjA x, hB_eq]
+    simp only [f, parityOn_update_not hjA x, hB_eq]
     cases parityOn A x <;> cases decide (∀ i ∈ B, x i = true) <;> rfl
   have hci : IsCorrelationImmune k f := fun S _ hSk => hcoeff_zero S hSk
   have hbal : 𝔼 x, signVal (f x) = 0 := by
@@ -450,12 +413,13 @@ theorem exists_isCorrelationImmune_unbiased_totalDegree_eq {R : Type*} [CommRing
     convert hcard
 
 /-- **Sharpness of Siegenthaler's Theorem at `k = 1`** [O'Donnell, Exercise 6.15(b)][ODonnell2014]:
-for every `n ≥ 2` (in particular `n ≥ 3`), the indicator of `{0ⁿ, 1ⁿ}` on `Fin n` is `1`st-order
-correlation immune and has `𝔽₂`-degree `n - 1`. -/
+for every `n ≥ 2` (in particular `n ≥ 3`), the indicator of `{0ⁿ, 1ⁿ}` on `Fin n` is a nonconstant
+`1`st-order correlation immune Boolean function of `𝔽₂`-degree `n - 1`. -/
 theorem exists_isCorrelationImmune_one_totalDegree_eq {R : Type*} [CommRing R] [CharP R 2]
     {n : ℕ} (hn : 2 ≤ n) :
     ∃ f : (Fin n → Bool) → Bool,
-      IsCorrelationImmune 1 f ∧ totalDegree (fun x => bitVal R (f x)) = n - 1 := by
+      IsCorrelationImmune 1 f ∧ totalDegree (fun x => bitVal R (f x)) = n - 1 ∧
+        ∃ x y, f x ≠ f y := by
   let z0 : Fin n → Bool := fun _ => false
   let z1 : Fin n → Bool := fun _ => true
   have hz01 : z0 ≠ z1 := fun h => by
@@ -477,7 +441,12 @@ theorem exists_isCorrelationImmune_one_totalDegree_eq {R : Type*} [CommRing R] [
       rw [hsum, zero_div]
     rw [fourierCoeff_bitVal_of_nonempty f (singleton_nonempty i)] at hbit
     linarith
-  refine ⟨f, hci, le_antisymm ?_ ?_⟩
+  have hnc : ∃ x y, f x ≠ f y := by
+    let w : Fin n → Bool := fun i => decide (i.val = 0)
+    have hw0 : w ≠ z0 := fun h => by simpa [w, z0] using congrFun h ⟨0, by omega⟩
+    have hw1 : w ≠ z1 := fun h => by simpa [w, z1] using congrFun h ⟨1, by omega⟩
+    exact ⟨z0, w, by simp [f, hw0, hw1]⟩
+  refine ⟨f, hci, le_antisymm ?_ ?_, hnc⟩
   · simpa [Fintype.card_fin] using hci.totalDegree_le_card_sub (R := R)
   · let i0 : Fin n := ⟨0, by omega⟩
     let S : Finset (Fin n) := univ.erase i0
@@ -527,8 +496,7 @@ theorem exists_isCorrelationImmune_biased_two_thirds {n : ℕ} (hn0 : 0 < n) (h3
       (1 + chi ℝ (A ∪ B) x + chi ℝ (B ∪ C) x - chi ℝ (A ∪ C) x) / 2 := fun x => by
     have hpair : ∀ {U V : Finset (Fin (3 * m))}, Disjoint U V →
         chi ℝ (U ∪ V) x = signVal (parityOn U x ^^ parityOn V x) := fun hUV => by
-      rw [chi, prod_union hUV, ← chi, ← chi, chi_eq_signVal_parityOn, chi_eq_signVal_parityOn,
-        signVal_xor]
+      rw [chi_eq_signVal_parityOn, parityOn_union hUV]
     rw [hpair hAB, hpair hBC, hpair hAC]
     simp only [f]
     cases parityOn A x <;> cases parityOn B x <;> cases parityOn C x <;> norm_num
