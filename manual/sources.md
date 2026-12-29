@@ -11134,8 +11134,6 @@ Read in the arXiv edition on 2026-12-27: §2.6, p. 67, Exercise 2.58 (extending 
 
 §6.6, p. 165, Exercise 6.12(a–b): [GranularDegree](../CslibFrontier/Foundations/BooleanAnalysis/GranularDegree.lean) proves that `2^(-k)`-granularity of `(bitVal ℝ ∘ f)^` implies `deg_{𝔽₂}(f) ≤ k` over every commutative ring of characteristic two, and deduces `deg_{𝔽₂}(f) ≤ Nat.log 2 (sparsity)` via `SparseGranularity`.
 §6.6, p. 167, Exercise 6.29: [ConvolutionFooling](../CslibFrontier/Probability/SmallBias/ConvolutionFooling.lean) proves that `xorPMF X Y` preserves `ε`-fooling for any translation-closed class of real functions on the cube, including `lowDegree R ι d` in characteristic two.
-§6.6, p. 168, Exercise 6.32(a–b): [SharpenedFooling](../CslibFrontier/Probability/SmallBias/SharpenedFooling.lean) sharpens Lemma 6.38 to `(‖f̂‖₁ - |f̂(∅)|) ε`, Corollary 6.39 to `(‖f̂‖₁² - 𝔼[f²]) ε`, and Theorem 6.44 to `√(θ² - ε) / √(1 - ε)` for `0 ≤ ε < 1`.
-Source issue: §6.6, p. 168, Exercise 6.33 is false as printed even at `ε = 0` (uniform `X`), as [SharpenedFooling](../CslibFrontier/Probability/SmallBias/SharpenedFooling.lean) formally refutes with `f(x) = (weight x = 1 ∨ weight x = 4)` on `Fin 4 → Bool`, which passes BLR with probability `83/128 = 1 - 45/128` while every Fourier coefficient has magnitude at most `3/8 < √(19/64) = √(1 - 2(45/128))`.
 
 <a id="odonnellwimmer2013"></a>
 ## odonnellwimmer2013
