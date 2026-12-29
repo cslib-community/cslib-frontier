@@ -15,14 +15,15 @@ import Mathlib.Data.Fintype.Order
 # Possibility for variables that do not interact
 
 Each variable `i` has a possibility profile `π i`, which gives each of its values a degree of
-possibility. If the variables do not interact, an assignment `x` is as possible as the least
-possible of its values, and a set of assignments is as possible as the most possible of its members
-([Klir2006][Klir2006], Section 5.2). `Cslib.Order.possibility π S` is this degree for the set `S`.
+possibility. If the variables do not interact, the possibility of an assignment `x` is the infimum
+of the possibilities of its values `x i`, and the possibility of a set of assignments is the
+supremum of the possibilities of its members ([Klir2006][Klir2006], Section 5.2).
+`Cslib.Order.possibility π S` is this degree for the set `S`.
 
-For finitely many variables, everything outside `S` has possibility at most `α` if and only if `S`
-contains every assignment whose values all have possibility above `α`
-(`Cslib.Order.possibility_compl_le_iff`). So a bound on the possibility of failure is success on a
-box, the product of the cuts of the profiles.
+For finitely many variables, linearly ordered degrees and `α < ⊤`, everything outside `S` has
+possibility at most `α` if and only if `S` contains every assignment whose values all have
+possibility above `α` (`Cslib.Order.possibility_compl_le_iff`). So a bound on the possibility of
+failure is success on a box, the product of the cuts of the profiles.
 
 ## Relation to the source
 
