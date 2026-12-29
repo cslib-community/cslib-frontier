@@ -16,6 +16,7 @@ import CslibFrontier.Computability.WordRAM.AddressSpace.CodeMacro.Structured
 import CslibFrontier.Computability.WordRAM.AddressSpace.MapPort
 import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
 import CslibFrontier.Computability.WordRAM.AddressSpace.ToFlat
+import CslibFrontier.Computability.WordRAM.BoundedExecStore
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Bounds
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Regions
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Ready
@@ -136,7 +137,8 @@ open Cslib.Probability (trinomialDeg trinomialStep)
 open Cslib.Probability.PMF (LoopStateInv RepInv mem_support_loopExit)
 open Cslib.WordRAM
 open Cslib.WordRAM.AddressSpace
-  (CodeExecDist CodeExecPeak HasPackHeaderAt PackExitRelAt PackRegs embedFlat embedFlat_regs_apply
+  (CodeExecDist CodeExecPeak HasPackHeaderAt PackExitRelAt PackRegs codeExecPeak_fixed_eq
+    embedFlat embedFlat_regs_apply
     embedFlat_regs_of_notMem embedPeak_apply_self hasPackHeader_packBank packBank packBank_frontier
     packDecodeAt packOffset packWithHeaderAt packWithHeaderAt_execDist packWithHeaderAt_execPeak
     packWithHeaderAt_not_readsWidth prependBank prependMem prependMem_add prependMem_lt
@@ -415,6 +417,30 @@ theorem fullSpaceWords_le {w : ℕ} (h : ValidRegime U V n R p_min q_min p_max q
   omega
 
 /-- Under weak `U ≤ 2 ^ w` and `V ≤ 2 ^ w` (with no extra lower bound on `w`), the full packed
+seven-port footprint is at most `3 * n + 133` words. -/
+theorem fullSpaceWords_le_three_mul {w : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w) (hV : V ≤ 2 ^ w) :
+    fullSpaceWords h w ≤ 3 * n + 133 := by
+  have hn2 := h.two_le_n
+  have h2n := h.two_mul_n_le_univ
+  have hp := h.mul_param_le_log le_rfl
+  have hL_lt : Nat.log 2 n < w :=
+    (Nat.log_lt_iff_lt_pow Nat.one_lt_two (by omega)).mpr (by omega)
+  have hw_pos : 0 < w := by omega
+  have hib : infoBits U V n ≤ 2 * n * w := infoBits_le_two_mul_mul hU hV
+  have hRw : (layoutSpaceConst + 28) * R ≤ n * w :=
+    (Nat.mul_le_mul (show layoutSpaceConst + 28 ≤ w by
+      dsimp only [layoutSpaceConst]
+      omega) h.redundancy_le).trans_eq (Nat.mul_comm w n)
+  have h2a := Nat.mul_assoc 2 n w
+  have h3a := Nat.mul_assoc 3 n w
+  have hdiv : (infoBits U V n + (layoutSpaceConst + 28) * R + w - 1) / w ≤ 3 * n := by
+    refine Nat.le_of_lt_succ ((Nat.div_lt_iff_lt_mul hw_pos).mpr ?_)
+    rw [Nat.succ_mul (3 * n) w]
+    omega
+  exact (fullSpaceWords_le (w := w) h).trans (Nat.add_le_add_right hdiv 133)
+
+/-- Under weak `U ≤ 2 ^ w` and `V ≤ 2 ^ w` (with no extra lower bound on `w`), the full packed
 footprint lies strictly below `5 * n * w` and fits in a `w`-bit word. -/
 theorem fits_fullSpaceWords {w : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w) (hV : V ≤ 2 ^ w) :
@@ -424,18 +450,10 @@ theorem fits_fullSpaceWords {w : ℕ}
   have hp := h.mul_param_le_log le_rfl
   have hL_lt : Nat.log 2 n < w :=
     (Nat.log_lt_iff_lt_pow Nat.one_lt_two (by omega)).mpr (by omega)
-  have hib : infoBits U V n ≤ 2 * n * w := infoBits_le_two_mul_mul hU hV
-  have hfs := fullSpaceWords_le (w := w) h
-  have hdiv : (infoBits U V n + (layoutSpaceConst + 28) * R + w - 1) / w ≤
-      infoBits U V n + (layoutSpaceConst + 28) * R + w :=
-    (Nat.div_le_self _ _).trans (Nat.sub_le _ 1)
-  have hRw : (layoutSpaceConst + 28) * R ≤ n * w :=
-    (Nat.mul_le_mul (show layoutSpaceConst + 28 ≤ w by
-      dsimp only [layoutSpaceConst]
-      omega) h.redundancy_le).trans_eq (Nat.mul_comm w n)
+  have hfs := fullSpaceWords_le_three_mul (w := w) h hU hV
+  have hn_nw : n ≤ n * w := Nat.le_mul_of_pos_right n (by omega)
   have hw_nw : w ≤ n * w := Nat.le_mul_of_pos_left w (by omega)
   have h8 := validRegime_eight_mul_n_mul_w_lt_two_pow h hU
-  have h2a := Nat.mul_assoc 2 n w
   have h5a := Nat.mul_assoc 5 n w
   have h8a := Nat.mul_assoc 8 n w
   exact ⟨by omega, show fullSpaceWords h w < 2 ^ w by omega⟩
@@ -1020,13 +1038,7 @@ theorem loadCfgWidth_exec {U V n R p_min q_min p_max q_max r' w base L : ℕ}
       hcfg.2 2 (by decide)
     rw [ite_eq_left ⟨by decide, by omega⟩, ite_eq_left (by omega)] at hs
     exact hs
-  have hadd : ExecBounded w L (.op (.exactBin .add rW rBase rW))
-      (x₀.set rW 8) (x₀.set rW (base + 8)) 1 :=
-    ExecBounded.op (o := .exactBin .add rW rBase rW) trivial (by
-      rw [Op.eval_exactBin, Cslib.WordRAM.Data.set_regs, Function.update_of_ne hne,
-        Function.update_self, hb0]
-      exact (Cslib.WordRAM.Data.put_of_fits hfit8).trans
-        (congrArg some (Cslib.WordRAM.Data.set_set x₀ rW 8 (base + 8))))
+  have hadd := execBounded_add_base (L := L) hne hb0 hfit8
   have hx₂r : (x₀.set rW (base + 8)).regs rW = base + 8 := Function.update_self _ _ _
   have hld := ExecBounded.load (B := .exact) (w := w) (L := L)
     (d := rW) (a := rW) (x := x₀.set rW (base + 8)) (by omega)
@@ -1069,21 +1081,6 @@ theorem CoreFlatRegs.loadCfgWidth_core {U V n R p_min q_min p_max q_max r_c r_p 
     funext fun p => (Classical.em (p ∈ Set.range CorePort.toPhys)).elim
       (fun ⟨q, hq⟩ => hq ▸ CorePort.toPhys_injective.extend_apply _ _ q)
       (Function.extend_apply' _ _ p)⟩
-
-private theorem codeExecPeak_fixed_eq {ι : Type*} [DecidableEq ι] {σ : AddressSpaceSig ι}
-    {B : Basis} {r w bound : ℕ} {c : AddressSpace.Code σ B r} {x : AddressSpace.Data ι r}
-    {post : AddressSpace.Data ι r → (ι → ℕ) → Prop}
-    (hfix : ∀ t, (σ t).canGrow = false ∧ (σ t).canShrink = false)
-    (hc : CodeExecPeak w c x post bound) :
-    ∃ y pk, post y pk ∧
-      (∀ t, (y.addressSpaces t).frontier = (x.addressSpaces t).frontier) ∧
-      (∀ t, pk t = (x.addressSpaces t).frontier) ∧
-      CodeExecPeak w c x (fun z p => z = y ∧ p = pk) bound := by
-  obtain ⟨y, pk, hpost, heq⟩ := hc.exists_eq_post
-  obtain ⟨_, _, ⟨_, _, _, hpk⟩, hle⟩ :=
-    heq.program_halts.frontier_le_of_not_canGrow.exists_post
-  exact ⟨y, pk, hpost, fun t => heq.frontier_eq (fun _ _ h => h.1) (hfix t).1 (hfix t).2,
-    fun t => (congrFun hpk.symm t).trans (hle t (hfix t).1).2, heq⟩
 
 private theorem codeExecDist_tighten_fixed {ι : Type*} [DecidableEq ι] {σ : AddressSpaceSig ι}
     {B : Basis} {r w : ℕ} {c : AddressSpace.Code σ B r} {x : AddressSpace.Data ι r}
