@@ -47,13 +47,13 @@ finite-domain CSP instances (`MultiSortedCSP`):
    `U = Set.univ`) has nonempty constraints, is active-connected, and is linked on every active
    variable (and at `x₀` in the subdomain-target case).
 4. **Synchronized path-tail coverings with absorption propagation**
-   (`MultiSortedCSP.exists_sync_pathCovering_of_linked`): on a well-formed, cycle-consistent,
-   `w`-invariant instance `J` that is linked at `x₀`, any nonempty `B ⊆ J.domSet d x₀.val` admits
-   a closed path `q` at `x₀` with nontrivial step positions (`srcPos ≠ dstPos`) covering
-   `J.domSet d x₀.val` from `B`, propagating term absorption (`IdemAlg.IsAbsorbingInBy`) along
-   every prefix `p₁` of `q`, and lifting to a well-formed, cycle-consistent, `w`-invariant
-   covering `J'` with a fresh spine `v` from `root` to `incl x₀` and solution lifting into
-   `σ' root ∈ B`.
+   (`MultiSortedCSP.exists_sync_pathCovering_of_linked`): on a well-formed, cycle-consistent
+   instance `J` that is linked at `x₀`, any nonempty `B ⊆ J.domSet d x₀.val` admits a closed path
+   `q` at `x₀` with nontrivial step positions (`srcPos ≠ dstPos`) covering `J.domSet d x₀.val`
+   from `B`, propagating term absorption (`IdemAlg.IsAbsorbingInBy`) for every idempotent `m`-ary
+   polymorphism `w` of `J` along every valid path `p₁` from `x₀`, and lifting to a well-formed,
+   cycle-consistent covering `J'` preserving arbitrary-arity polymorphisms, with a fresh spine `v`
+   from `root` to `incl x₀` and solution lifting into `σ' root ∈ B`.
 
 ## Scope and limitations
 
@@ -63,9 +63,9 @@ Independent formulation referencing [Barto and Kozik][BartoKozik2012] and
 subinstances, native `ComputableInPolyTime`, semantic irreducibility, crucial-weakening
 connectivity and linkedness, and synchronized path-tail coverings with absorption propagation
 (including non-vacuity and boundary witnesses for `Fin 3` unshrunk counterexamples, `Fin 2`
-irreducible cruciality, proper-subset path coverings, `d = 0`, empty domains, singleton domains,
-and isolated variables). Does not cover rectangularity bridges, subdirect-algebra reduction steps,
-or the full finite-domain CSP dichotomy algorithm.
+2-coloring edge vs. triangle `IsShrunkProjSAT` separation, proper-subset path coverings, `d = 0`,
+empty domains, singleton domains, and isolated variables). Does not cover rectangularity bridges,
+subdirect-algebra reduction steps, or the full finite-domain CSP dichotomy algorithm.
 
 ## Main definitions
 
@@ -503,6 +503,16 @@ theorem length_encMultiConstraint_projectTo_le {d n : ℕ} {c : MultiConstraint}
       exact length_encList_sublist encUnary hsub
   enc_len [encMultiConstraint_apply]
 
+/-- Each variable `i < S.length` of `I₁.projectVars S` inherits its domain set from `S[i]` in
+`I₁`. -/
+theorem domSet_projectVars {d : ℕ} {I₁ : MultiSortedCSP} {S : List ℕ}
+    (i : Fin (I₁.projectVars S).numVars) :
+    (I₁.projectVars S).domSet d i.val = I₁.domSet d (S[i.val]'(i.isLt)) := by
+  ext a
+  simp only [MultiSortedCSP.domSet, MultiSortedCSP.projectVars, Set.mem_ofPred_eq,
+    List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem i.isLt,
+    Option.map_some, Option.getD_some]
+
 /-- Structural, encoded-length, solution-projection, and polymorphism specification of
 `MultiSortedCSP.projectVars` on a strictly increasing sublist `S` of `List.range I₁.numVars`. -/
 theorem projectVars_spec {d : ℕ} {I₁ : MultiSortedCSP} (hwf₁ : I₁.WellFormed d)
@@ -518,12 +528,6 @@ theorem projectVars_spec {d : ℕ} {I₁ : MultiSortedCSP} (hwf₁ : I₁.WellFo
     (∀ {K : Type*} {f : (K → Fin d) → Fin d},
       I₁.HasPolymorphism d f → (I₁.projectVars S).HasPolymorphism d f) := by
   have hS_lt : ∀ x ∈ S, x < I₁.numVars := fun x hx => List.mem_range.mp (hsub.subset hx)
-  have hdom_eq (i : Fin (I₁.projectVars S).numVars) :
-      (I₁.projectVars S).domSet d i.val = I₁.domSet d (S[i.val]'(i.isLt)) := by
-    ext a
-    simp only [MultiSortedCSP.domSet, MultiSortedCSP.projectVars, Set.mem_ofPred_eq,
-      List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem i.isLt,
-      Option.map_some, Option.getD_some]
   have hwf : (I₁.projectVars S).WellFormed d := by
     refine ⟨List.length_map _, fun dom hdom v hv => ?_, fun c' hc' => ?_⟩
     · obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hdom
@@ -546,8 +550,9 @@ theorem projectVars_spec {d : ℕ} {I₁ : MultiSortedCSP} (hwf₁ : I₁.WellFo
       length_encList_map_le encMultiConstraint encMultiConstraint fun c hc =>
         length_encMultiConstraint_projectTo_le (hwf₁.2.2 c hc) hpair
     enc_len [encMultiSortedCSP_apply, MultiSortedCSP.projectVars]
-  refine ⟨hwf, hdom_eq, hlen, fun σ hσ => ?_, fun hpoly => ?_⟩
-  · refine ⟨fun i => (hdom_eq i).symm ▸ hσ.1 ⟨S[i.val]'(i.isLt), hS_lt _ (List.getElem_mem i.isLt)⟩,
+  refine ⟨hwf, domSet_projectVars, hlen, fun σ hσ => ?_, fun hpoly => ?_⟩
+  · refine ⟨fun i => (domSet_projectVars i).symm ▸
+        hσ.1 ⟨S[i.val]'(i.isLt), hS_lt _ (List.getElem_mem i.isLt)⟩,
       fun c' hc' => ?_⟩
     obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hc'
     obtain ⟨hsc, ht⟩ := hσ.2 c hc
@@ -556,7 +561,7 @@ theorem projectVars_spec {d : ℕ} {I₁ : MultiSortedCSP} (hwf₁ : I₁.WellFo
       hrel ▸ ⟨fun j => σ ⟨c.scope[j.val], hsc j⟩, ht, funext fun k => congrArg σ (Fin.ext ?_)⟩⟩
     simp only [(hp_spec k).2, List.getElem_idxOf (List.idxOf_lt_length_of_mem (hp_spec k).1)]
   · refine ⟨fun i hi a ha => ?_, fun c' hc' => ?_⟩
-    · rw [hdom_eq ⟨i, hi⟩] at ha ⊢
+    · rw [domSet_projectVars ⟨i, hi⟩] at ha ⊢
       exact hpoly.1 (S[i]'hi) (hS_lt _ (List.getElem_mem hi)) a ha
     · obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hc'
       exact (projectTo_spec (hwf₁.2.2 c hc) S).2.2.2 (hpoly.2 c hc)
@@ -676,10 +681,8 @@ theorem lift_shrunkSubinstance_solution_to_weakening {d : ℕ} {I J : MultiSorte
       τ ⟨S.idxOf y, List.idxOf_lt_length_of_mem hyS⟩ ∈ I₁.domSet d y := by
     have hk_lt := List.idxOf_lt_length_of_mem hyS
     have hmem : τ ⟨S.idxOf y, hk_lt⟩ ∈ (I₁.projectVars S).domSet d (S.idxOf y) := hτ.1 _
-    rw [MultiSortedCSP.mem_domSet_iff_of_lt
-      (by simpa only [MultiSortedCSP.projectVars, List.length_map] using hk_lt)] at hmem
-    simpa only [MultiSortedCSP.domSet, Set.mem_ofPred_eq, MultiSortedCSP.projectVars,
-      List.getElem_map, List.getElem_idxOf hk_lt] using hmem
+    rw [domSet_projectVars ⟨S.idxOf y, hk_lt⟩] at hmem
+    exact (congrArg (I₁.domSet d) (List.getElem_idxOf hk_lt)) ▸ hmem
   let σ : Fin J.numVars → Fin d := fun y =>
     if y = x then a
     else if hyS : y.val ∈ S then
@@ -1017,7 +1020,7 @@ theorem MultiSortedCSP.crucial_connected_and_linked_of_isIrreducible
     (∀ c ∈ J.constraints, ∀ x ∈ c.scope,
       ∀ a₁ ∈ J.domSet d x, ∀ a₂ ∈ J.domSet d x, (a₁, a₂) ∈ J.linkedRel d x) ∧
     (∀ (x₀ : Fin J.numVars) (B : Set (Fin d)),
-      B.Nonempty → B ⊆ J.domSet d x₀.val → U = {σ | σ x₀ ∈ B} → (I.solutionSet d).Nonempty →
+      U = {σ | σ x₀ ∈ B} → (I.solutionSet d).Nonempty →
       (∀ c ∈ J.constraints, ∀ x ∈ c.scope, ∃ p : List PathStep, J.IsPath x₀.val x p) ∧
       ∀ a₁ ∈ J.domSet d x₀.val, ∀ a₂ ∈ J.domSet d x₀.val, (a₁, a₂) ∈ J.linkedRel d x₀.val) := by
   have hJne : J.constraints ≠ [] :=
@@ -1061,7 +1064,7 @@ theorem MultiSortedCSP.crucial_connected_and_linked_of_isIrreducible
         obtain ⟨σ, hσsol, _⟩ := hsub ⟨x, (hwfJ.2.2 c hc).1 x hx⟩ a₁ ha₁
         exact ⟨σ, hσsol, hUeq.symm ▸ Set.mem_univ _⟩
     exact Set.eq_empty_iff_forall_notMem.mp hcruc.1 σ ⟨hσsol, hσU⟩
-  refine ⟨hJne, hconn, hlink, fun x₀ B _ _ hUeq hIsat => ?_⟩
+  refine ⟨hJne, hconn, hlink, fun x₀ B hUeq hIsat => ?_⟩
   have hreach := hreach_sub x₀ B hUeq hIsat
   refine ⟨hreach, fun a₁ ha₁ a₂ ha₂ => ?_⟩
   have h0lt : 0 < J.constraints.length := List.length_pos_of_ne_nil hJne
@@ -1082,16 +1085,16 @@ theorem MultiSortedCSP.crucial_connected_and_linked_of_isIrreducible
     exact hlink s.constraint hs_mem x₀.val (hsrc ▸ List.getElem_mem hi) a₁ ha₁ a₂ ha₂
 
 /-- **Synchronized path-tail covering with absorption propagation:** on a well-formed,
-cycle-consistent, `w`-invariant instance `J` that is linked at `x₀`, any nonempty subdomain
-subset `B ⊆ J.domSet d x₀.val` admits a closed path `q` at `x₀` with nontrivial step positions
-covering `J.domSet d x₀.val` from `B`, propagating `IdemAlg.IsAbsorbingInBy` along every prefix
-`p₁` of `q`, and lifting to a well-formed, cycle-consistent, `w`-invariant covering `J'` with a
-fresh spine `v` from `root` to `incl x₀` and solution lifting into `σ' root ∈ B`. -/
+cycle-consistent instance `J` that is linked at `x₀`, any nonempty subdomain subset
+`B ⊆ J.domSet d x₀.val` admits a closed path `q` at `x₀` with nontrivial step positions covering
+`J.domSet d x₀.val` from `B`, propagating `IdemAlg.IsAbsorbingInBy` for every idempotent `m`-ary
+polymorphism `w` of `J` along every valid path `p₁` from `x₀`, and lifting to a well-formed,
+cycle-consistent covering `J'` preserving arbitrary-arity polymorphisms, with a fresh spine `v`
+from `root` to `incl x₀` and solution lifting into `σ' root ∈ B`. -/
 theorem MultiSortedCSP.exists_sync_pathCovering_of_linked
-    {d m : ℕ} [NeZero m] {J : MultiSortedCSP}
-    {w : (Fin m → Fin d) → Fin d} (hw_idem : ∀ a : Fin d, w (fun _ => a) = a)
+    {d : ℕ} {J : MultiSortedCSP}
     (hwf : J.WellFormed d)
-    (hcc : J.IsCycleConsistent d) (hpoly : J.HasPolymorphism d w)
+    (hcc : J.IsCycleConsistent d)
     (x₀ : Fin J.numVars)
     (hlink : ∀ a₁ ∈ J.domSet d x₀.val, ∀ a₂ ∈ J.domSet d x₀.val,
       (a₁, a₂) ∈ J.linkedRel d x₀.val)
@@ -1100,11 +1103,13 @@ theorem MultiSortedCSP.exists_sync_pathCovering_of_linked
       J.IsPath x₀.val x₀.val q ∧
       (∀ s ∈ q, s.srcPos ≠ s.dstPos) ∧
       (∀ b ∈ J.domSet d x₀.val, ∃ a ∈ B, (a, b) ∈ pathRel d q) ∧
-      (∀ {k : ℕ} (t : (IdemAlg.wnuSig m).toLanguage.Term (Fin k)),
+      (∀ {m : ℕ} [NeZero m] {w : (Fin m → Fin d) → Fin d}
+        (hw_idem : ∀ a : Fin d, w (fun _ => a) = a) (hpoly : J.HasPolymorphism d w)
+        {k : ℕ} (t : (IdemAlg.wnuSig m).toLanguage.Term (Fin k)),
         (J.domWNUAlg d w hw_idem hpoly x₀).IsAbsorbingInBy t
           {a : J.domSet d x₀.val | a.val ∈ B} Set.univ →
-        ∀ (p₁ p₂ : List PathStep) (y : Fin J.numVars),
-          q = p₁ ++ p₂ → J.IsPath x₀.val y.val p₁ →
+        ∀ (p₁ : List PathStep) (y : Fin J.numVars),
+          J.IsPath x₀.val y.val p₁ →
           (J.domWNUAlg d w hw_idem hpoly y).IsAbsorbingInBy t
             {b : J.domSet d y.val | ∃ a ∈ B, (a, b.val) ∈ pathRel d p₁} Set.univ) ∧
       ∃ (J' : MultiSortedCSP) (φ : Fin J'.numVars → Fin J.numVars)
@@ -1114,7 +1119,8 @@ theorem MultiSortedCSP.exists_sync_pathCovering_of_linked
         J'.WellFormed d ∧
         J'.IsCovering d J φ ∧
         J'.IsCycleConsistent d ∧
-        J'.HasPolymorphism d w ∧
+        (∀ {K : Type*} {f : (K → Fin d) → Fin d},
+          J.HasPolymorphism d f → J'.HasPolymorphism d f) ∧
         (∀ x : Fin J.numVars, φ (incl x) = x) ∧
         φ root = x₀ ∧
         Function.Injective v ∧
@@ -1152,12 +1158,12 @@ theorem MultiSortedCSP.exists_sync_pathCovering_of_linked
       hwf', hcov, hφ_incl, hφ_root, hv_inj, hv0, hvL, hv_steps,
       hpath', hpathRel', hpull, hlift⟩ :=
     MultiSortedCSP.exists_pathTailCovering hwf hdom_tup x₀ q hq hneq hcovB
-  have hcov_spec := MultiSortedCSP.isCovering_spec.{0} hcov
+  have hcov_spec := MultiSortedCSP.isCovering_spec hcov
   exact ⟨q, hq, hneq, hcovB,
-    fun t htabs p₁ p₂ y _ hp₁ =>
+    fun {m} _ {w} hw_idem hpoly {k} t htabs p₁ y hp₁ =>
       MultiSortedCSP.isAbsorbingInBy_pathRel_image hw_idem hcc.1 hpoly hp₁ htabs,
     J', φ, incl, root, q', hq'len, v,
-    hwf', hcov, hcov_spec.2.2.2.1 hcc, hcov_spec.2.2.2.2.1 hpoly,
+    hwf', hcov, hcov_spec.2.2.2.1 hcc, hcov_spec.2.2.2.2.1,
     hφ_incl, hφ_root, hv_inj, hv0, hvL, hv_steps, hpath', hpathRel', hpull, hlift⟩
 
 end Cslib.Complexity.FinCSP

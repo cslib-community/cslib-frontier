@@ -47,8 +47,9 @@ register_result "fin-csp-irreducible-covering" where
     variable (and at x₀ in the subdomain-target case); and \
     (5) MultiSortedCSP.exists_sync_pathCovering_of_linked — synchronized nontrivial-step closed \
     path q covering J.domSet d x₀.val from B, forward propagation of IdemAlg.IsAbsorbingInBy \
-    along every prefix p₁ of q, and construction of a well-formed, cycle-consistent, w-invariant \
-    path-tail covering (J', φ, incl, root, q', v) with solution pullback along incl and solution \
+    for any idempotent m-ary polymorphism w of J along any valid path p₁ from x₀, and \
+    construction of a well-formed, cycle-consistent path-tail covering (J', φ, incl, root, q', v) \
+    preserving arbitrary-arity polymorphisms with solution pullback along incl and solution \
     lifting into σ' root ∈ B (handling proper B ⊂ J.domSet d x₀.val, singleton/empty-path \
     domains, d = 0, empty domains, and isolated variables). \
     Does not cover rectangularity bridges, subdirect-algebra reduction steps, or the full \

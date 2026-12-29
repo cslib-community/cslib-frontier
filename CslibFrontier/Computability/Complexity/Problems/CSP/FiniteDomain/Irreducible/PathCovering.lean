@@ -72,8 +72,8 @@ theorem isSubalg_pathRel_domWNUAlg {d m : ℕ} [NeZero m] {J : MultiSortedCSP}
 
 /-! ### Internal path-tail covering construction -/
 
-/-- Tagged finite vertex set for the nonempty path-tail covering of `J` along `q`: base copy of
-`J`, `q.length` fresh spine vertices, and fresh off-spine scope-position vertices per step. -/
+/-- Tagged finite vertex set for the path-tail covering of `J` along `q`: base copy of `J`,
+`q.length` fresh spine vertices, and fresh off-spine scope-position vertices per step. -/
 abbrev PathTailVertex (J : MultiSortedCSP) (q : List PathStep) : Type :=
   Fin J.numVars ⊕ Fin q.length ⊕ (Σ k : Fin q.length, Fin q[k.val].constraint.scope.length)
 
@@ -134,7 +134,7 @@ noncomputable def pathTailStepConstraint (J : MultiSortedCSP) (x₀ : Fin J.numV
   { scope := List.ofFn fun r => (pathTailStepVar J x₀ q k r).val
     tuples := q[k.val].constraint.tuples }
 
-/-- Full path-tail covering `MultiSortedCSP` instance for a nonempty closed path `q`. -/
+/-- Full path-tail covering `MultiSortedCSP` instance for a closed path `q`. -/
 noncomputable def pathTailInst (J : MultiSortedCSP) (x₀ : Fin J.numVars) (q : List PathStep)
     (hJsc : ∀ c ∈ J.constraints, ∀ v ∈ c.scope, v < J.numVars)
     (hscope : ∀ s ∈ q, ∀ v ∈ s.constraint.scope, v < J.numVars)
@@ -231,6 +231,13 @@ theorem pathRel_eq_of_stepRel_eq {d : ℕ} {q' q : List PathStep}
         ih (Nat.succ.inj hlen) fun k => hstep k.succ
       simp only [pathRel, hs, hps]
 
+/-- `pathTailPhi` is a left inverse to `pathTailIncl`. -/
+theorem pathTailPhi_incl {J : MultiSortedCSP} {q : List PathStep}
+    {hscope : ∀ s ∈ q, ∀ v ∈ s.constraint.scope, v < J.numVars}
+    {u : Fin (q.length + 1) → Fin J.numVars} (x : Fin J.numVars) :
+    pathTailPhi J q hscope u (pathTailIncl J q x) = x := by
+  simp only [pathTailPhi, pathTailIncl, Equiv.symm_apply_apply]
+
 /-- Every vertex `z` of `pathTailInst` inherits its domain set from `pathTailPhi ... z`. -/
 theorem pathTailInst_domSet {d : ℕ} {J : MultiSortedCSP} (x₀ : Fin J.numVars)
     (q : List PathStep)
@@ -267,8 +274,7 @@ theorem pathTailInst_wellFormed_and_covering {d : ℕ} {J : MultiSortedCSP}
     v ⟨q.length, Nat.lt_succ_self _⟩ = incl x₀ ∧
     (∀ k : Fin q.length, ∀ x : Fin J.numVars, v k.castSucc ≠ incl x) := by
   intro J' φ incl v root
-  have hφ_incl (x : Fin J.numVars) : φ (incl x) = x := by
-    simp only [φ, incl, pathTailPhi, pathTailIncl, Equiv.symm_apply_apply]
+  have hφ_incl : ∀ x : Fin J.numVars, φ (incl x) = x := pathTailPhi_incl
   have hv_cast (k : Fin q.length) : v k.castSucc = pathTailEquiv J q (.inr (.inl k)) := by
     simp only [v, pathTailV, Fin.val_castSucc, k.isLt, ↓reduceDIte]
   have hv_last : v (Fin.last q.length) = incl x₀ := by
@@ -392,11 +398,11 @@ theorem pathTailInst_path_spec {d : ℕ} {J : MultiSortedCSP}
   exact ⟨hq'len, hsteps, hpath, pathRel_eq_of_stepRel_eq hq'len fun k => (hsteps k).2⟩
 
 /-- Solution pullback along `pathTailIncl` and solution lifting into `σ' root ∈ B` for
-`pathTailInst` when `0 < q.length`. -/
+`pathTailInst`. -/
 theorem pathTailInst_solution_lift {d : ℕ} {J : MultiSortedCSP}
     (hdom_tup : ∀ c ∈ J.constraints, ∀ t ∈ c.relSet d,
       ∀ i : Fin c.scope.length, t i ∈ J.domSet d c.scope[i.val])
-    (x₀ : Fin J.numVars) (q : List PathStep) (hqpos : 0 < q.length)
+    (x₀ : Fin J.numVars) (q : List PathStep)
     (hJsc : ∀ c ∈ J.constraints, ∀ v ∈ c.scope, v < J.numVars)
     (hscope : ∀ s ∈ q, ∀ v ∈ s.constraint.scope, v < J.numVars)
     (u : Fin (q.length + 1) → Fin J.numVars)
@@ -411,25 +417,24 @@ theorem pathTailInst_solution_lift {d : ℕ} {J : MultiSortedCSP}
       σ' ∘ incl = σ ∧ σ' root ∈ B) := by
   let J' := pathTailInst J x₀ q hJsc hscope u
   have hdom := pathTailInst_domSet (d := d) x₀ q hJsc hscope u
-  have hrel_ofFn {c : MultiConstraint} {f : Fin c.scope.length → Fin J'.numVars}
+  have hofFn {c : MultiConstraint} {f : Fin c.scope.length → Fin J'.numVars}
       {τ : Fin J'.numVars → Fin d} {t : Fin c.scope.length → Fin d} (heq : ∀ i, τ (f i) = t i)
       (hsc : ∀ i : Fin (List.ofFn fun j => (f j).val).length,
         (List.ofFn fun j => (f j).val)[i.val] < J'.numVars) :
       (fun i => τ ⟨(List.ofFn fun j => (f j).val)[i.val], hsc i⟩) ∈
         (⟨List.ofFn fun j => (f j).val, c.tuples⟩ : MultiConstraint).relSet d ↔ t ∈ c.relSet d :=
-    iff_of_eq (congrArg (· ∈ c.tuples) (List.ext_getElem (by simp only [List.length_ofFn])
-      fun i hi _ => by
-        simpa only [List.getElem_ofFn] using
-          congrArg Fin.val (heq ⟨i, by simpa only [List.length_ofFn] using hi⟩)))
+    ((funext fun i : Fin (List.ofFn fun j => (f j).val).length =>
+      (congrArg τ (Fin.ext (List.getElem_ofFn i.isLt))).trans (heq _)) :
+      (fun i => τ ⟨(List.ofFn fun j => (f j).val)[i.val], hsc i⟩) =
+        fun i => t (i.cast List.length_ofFn)) ▸
+      (mem_relSet_mk_iff List.length_ofFn.symm t).symm
   refine ⟨fun σ hσ => ⟨fun x => ?_, fun c hc => ?_⟩, fun σ hσ => ?_⟩
-  · have hφ : pathTailPhi J q hscope u (pathTailIncl J q x) = x := by
-      simp only [pathTailPhi, pathTailIncl, Equiv.symm_apply_apply]
-    have hx := hσ.1 (pathTailIncl J q x)
-    rwa [hdom, hφ] at hx
+  · have hx := hσ.1 (pathTailIncl J q x)
+    rwa [hdom, pathTailPhi_incl] at hx
   · obtain ⟨hsc', ht'⟩ := hσ.2 (pathTailBaseConstraint J q c (hJsc c hc))
       (List.mem_append_left _ (List.mem_map.mpr ⟨⟨c, hc⟩, List.mem_attach _ _, rfl⟩))
     exact ⟨fun i => hJsc c hc _ (List.getElem_mem i.isLt),
-      (hrel_ofFn (τ := σ) (fun _ => rfl) hsc').mp ht'⟩
+      (hofFn (τ := σ) (fun _ => rfl) hsc').mp ht'⟩
   · obtain ⟨a, haB, hab⟩ := hcovB (σ x₀) (hσ.1 x₀)
     obtain ⟨val, hval0, hvalL, hsteps⟩ := exists_pathRel_tuples hab
     choose hi hj tup htup hsrc hdst using hsteps
@@ -446,7 +451,8 @@ theorem pathTailInst_solution_lift {d : ℕ} {J : MultiSortedCSP}
         (fun k => by
           simp only [σ', pathTailV, Fin.val_castSucc, k.isLt, ↓reduceDIte, Equiv.symm_apply_apply])
         j
-    refine ⟨σ', ⟨fun z => ?_, fun c' hc' => ?_⟩, funext hσ'_incl, ?_⟩
+    refine ⟨σ', ⟨fun z => ?_, fun c' hc' => ?_⟩, funext hσ'_incl,
+      (hσ'_v ⟨0, Nat.zero_lt_succ _⟩).trans hval0 ▸ haB⟩
     · rw [hdom z]
       rcases hz : (pathTailEquiv J q).symm z with x | k | ⟨k, r⟩
       · simpa only [σ', pathTailPhi, hz] using hσ.1 x
@@ -458,17 +464,15 @@ theorem pathTailInst_solution_lift {d : ℕ} {J : MultiSortedCSP}
       · obtain ⟨⟨c, hc⟩, _, rfl⟩ := List.mem_map.mp hcBase
         obtain ⟨hsc, ht⟩ := hσ.2 c hc
         exact ⟨fun i => (List.getElem_ofFn i.isLt).trans_lt (Fin.isLt _),
-          (hrel_ofFn (fun i => hσ'_incl ⟨c.scope[i.val], hsc i⟩) _).mpr ht⟩
+          (hofFn (fun i => hσ'_incl ⟨c.scope[i.val], hsc i⟩) _).mpr ht⟩
       · obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hcStep
         refine ⟨fun i => (List.getElem_ofFn i.isLt).trans_lt (Fin.isLt _),
-          (hrel_ofFn (f := pathTailStepVar J x₀ q k) (fun r => ?_) _).mpr (htup k)⟩
+          (hofFn (f := pathTailStepVar J x₀ q k) (fun r => ?_) _).mpr (htup k)⟩
         dsimp only [pathTailStepVar]
         split_ifs with h1 h2
         · exact (hσ'_v _).trans ((hsrc k).symm.trans (congrArg (tup k) (Fin.ext h1.symm)))
         · exact (hσ'_v _).trans ((hdst k).symm.trans (congrArg (tup k) (Fin.ext h2.symm)))
         · simp only [σ', Equiv.symm_apply_apply]
-    · simp only [σ', pathTailV, dite_eq_left hqpos, Equiv.symm_apply_apply]
-      exact hval0.symm ▸ haB
 
 /-! ### Public cross-module path-covering API -/
 
@@ -551,8 +555,8 @@ theorem MultiSortedCSP.isAbsorbingInBy_pathRel_image
 
 /-- Construct a well-formed path-tail covering `(J', φ, incl, root, q', v)` of `J` from any valid
 closed path `q` at `x₀` with `∀ s ∈ q, s.srcPos ≠ s.dstPos` whose `pathRel d q` covers
-`J.domSet d x₀.val` from `B` (collapsing to `J' = J` when `q = []`, and attaching a fresh spine
-disjoint from `Set.range incl` when `q ≠ []`). -/
+`J.domSet d x₀.val` from `B`, attaching a fresh spine `v` disjoint from `Set.range incl` on all
+steps of `q` and ending at `incl x₀`. -/
 theorem MultiSortedCSP.exists_pathTailCovering
     {d : ℕ} {J : MultiSortedCSP}
     (hwf : J.WellFormed d)
@@ -583,43 +587,29 @@ theorem MultiSortedCSP.exists_pathTailCovering
       (∀ σ ∈ J'.solutionSet d, (σ ∘ incl) ∈ J.solutionSet d) ∧
       (∀ σ ∈ J.solutionSet d, ∃ σ' ∈ J'.solutionSet d,
         σ' ∘ incl = σ ∧ σ' root ∈ B) := by
-  cases q with
-  | nil =>
-    refine ⟨J, id, id, x₀, [], rfl, fun _ => x₀, hwf,
-      ⟨fun _ => rfl, fun c hc => ⟨c, hc, rfl,
-        fun i => ⟨(hwf.2.2 c hc).1 _ (List.getElem_mem i.isLt), rfl⟩, fun _ => Iff.rfl⟩⟩,
-      fun _ => rfl, rfl,
-      fun i j _ => Fin.ext ((Nat.lt_one_iff.mp i.isLt).trans (Nat.lt_one_iff.mp j.isLt).symm),
-      rfl, rfl,
-      fun k => Fin.elim0 k, rfl, rfl, fun _ hσ => hσ, fun σ hσ => ?_⟩
-    obtain ⟨a, haB, hab⟩ := hcovB (σ x₀) (hσ.1 x₀)
-    cases hab
-    exact ⟨σ, hσ, rfl, haB⟩
-  | cons s ps =>
-    have hqpos : 0 < (s :: ps).length := Nat.succ_pos ps.length
-    have hJsc : ∀ c ∈ J.constraints, ∀ v ∈ c.scope, v < J.numVars :=
-      fun c hc => (hwf.2.2 c hc).1
-    obtain ⟨u, hu0, huL, hustep⟩ := isPath_spineVars hJsc hq
-    have hscope : ∀ t ∈ s :: ps, ∀ v ∈ t.constraint.scope, v < J.numVars := by
-      intro t ht
-      obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp ht
-      exact hJsc _ (hustep ⟨i, hi⟩).1
-    obtain ⟨hwf', hcov, hφ_incl, hφ_root, hv_inj, hv0, hvL, hv_ne_incl⟩ :=
-      pathTailInst_wellFormed_and_covering hwf x₀ (s :: ps) hJsc hscope u hu0 huL hustep
-    obtain ⟨hq'len, hsteps, hpath, hpathRel⟩ :=
-      pathTailInst_path_spec x₀ (s :: ps) hneq hJsc hscope u hustep
-    obtain ⟨hpull, hlift⟩ :=
-      pathTailInst_solution_lift hdom_tup x₀ (s :: ps) hqpos hJsc hscope u hustep hcovB
-    exact ⟨pathTailInst J x₀ (s :: ps) hJsc hscope u,
-      pathTailPhi J (s :: ps) hscope u,
-      pathTailIncl J (s :: ps),
-      pathTailV J x₀ (s :: ps) ⟨0, Nat.zero_lt_succ _⟩,
-      pathTailPath J x₀ (s :: ps),
-      hq'len,
-      pathTailV J x₀ (s :: ps),
-      hwf', hcov, hφ_incl, hφ_root, hv_inj, hv0, hvL,
-      fun k => ⟨(hsteps k).1, (hsteps k).2, hv_ne_incl k⟩,
-      hpath, hpathRel, hpull, hlift⟩
+  have hJsc : ∀ c ∈ J.constraints, ∀ v ∈ c.scope, v < J.numVars :=
+    fun c hc => (hwf.2.2 c hc).1
+  obtain ⟨u, hu0, huL, hustep⟩ := isPath_spineVars hJsc hq
+  have hscope : ∀ t ∈ q, ∀ v ∈ t.constraint.scope, v < J.numVars := by
+    intro t ht
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp ht
+    exact hJsc _ (hustep ⟨i, hi⟩).1
+  obtain ⟨hwf', hcov, hφ_incl, hφ_root, hv_inj, hv0, hvL, hv_ne_incl⟩ :=
+    pathTailInst_wellFormed_and_covering hwf x₀ q hJsc hscope u hu0 huL hustep
+  obtain ⟨hq'len, hsteps, hpath, hpathRel⟩ :=
+    pathTailInst_path_spec x₀ q hneq hJsc hscope u hustep
+  obtain ⟨hpull, hlift⟩ :=
+    pathTailInst_solution_lift hdom_tup x₀ q hJsc hscope u hustep hcovB
+  exact ⟨pathTailInst J x₀ q hJsc hscope u,
+    pathTailPhi J q hscope u,
+    pathTailIncl J q,
+    pathTailV J x₀ q ⟨0, Nat.zero_lt_succ _⟩,
+    pathTailPath J x₀ q,
+    hq'len,
+    pathTailV J x₀ q,
+    hwf', hcov, hφ_incl, hφ_root, hv_inj, hv0, hvL,
+    fun k => ⟨(hsteps k).1, (hsteps k).2, hv_ne_incl k⟩,
+    hpath, hpathRel, hpull, hlift⟩
 
 end
 
