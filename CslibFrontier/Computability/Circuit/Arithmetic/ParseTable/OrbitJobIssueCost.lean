@@ -27,10 +27,15 @@ directory record. The issuer then reads all of them. This file bounds the arena 
 clock of these segments, and the step budget of the gather, by quantities linear in the number of
 jobs, the bits of the directory record and the charge `diagonalWindowCost` of the lane entries.
 
-The window records are charged lane by lane. The encoded job has at most twice the bits of its
-encoded lane data, in which an entry without a window takes one bit and an entry with a window
-record `win` takes `2 * (eFreeWindowParamsBin win).length + 3` bits, and twice that is at most the
-charge `diagonalWindowCost` of the entry. So the window term of the bound is the sum of
+The window records are charged lane by lane. The issuer segments of a job have as many bits as
+the encoded job (`localJobSegments_bits`), and by `length_eLocalJob_orbit_le` the encoded job has
+at most four times the bits of its encoded base, plus twice the bits of its encoded lane data,
+plus `4 * (cc * (2 * digits + 1))` bits for a claim of `cc` words of `digits` bits,
+`4 * (unionLengthBound T T.fieldGrowth depth Wd * 3)` bits for the halo, two bits per received
+bit and `9` more. The encoded lane data have `2 * T.inputLanes r depth + 1` bits for the shift,
+plus one bit for each entry without a window and `2 * (eFreeWindowParamsBin win).length + 3` bits
+for each entry with a window record `win` (`length_eLocalJobLane`), and twice the bits of an
+entry are at most its charge `diagonalWindowCost`. So the window term of the bound is the sum of
 `diagonalWindowCost` over the lane data of all terminal positions, which
 `diagonal_orbit_windows_le` bounds through the partition of the lanes into orbits.
 
@@ -100,7 +105,8 @@ private theorem sum_min_width_le {n d r q size : ℕ} (dir : DirectoryTape.Rec n
         Finset.inter_subset_right)).trans_eq (Finset.card_range size)
 
 /-- All positions of a level receive every arc twice, each time with its `q`-bit directory word and
-the part of its payload slice inside the `size` payload bits of the directory record. -/
+the part of its payload slice inside the `size` payload bits of the directory record, so they
+receive at most `2 * (n * d * 2 ^ r * q + size)` bits in all. -/
 private theorem sum_length_recvList_le {n d r q size : ℕ} (L : Level n d r)
     (dir : DirectoryTape.Rec n d r q size) :
     ∑ x, (DirectoryTape.recvList L x dir).length ≤ 2 * (n * d * 2 ^ r * q + size) := by
@@ -176,8 +182,9 @@ theorem orbit_job_caps (b : Fin (T.outputBases depth k)) (s : BitString r) (base
     omega
 
 /-- The issuer segments of the job at a terminal position `x` with a base of at most `baseMax`
-bits: a fixed number of bits, two per received bit and the charge `diagonalWindowCost` of the
-entries of its lane data. -/
+bits have at most `4 * baseMax + 4 * T.inputLanes r depth + cc * (8 * digits + 4) +
+12 * unionLengthBound T T.fieldGrowth depth Wd + 11` bits, plus two per received bit and the
+charge `diagonalWindowCost` of the entries of its lane data. -/
 private theorem bits_length_le (base : LocalJobBase) {baseMax : ℕ}
     (hBase : (eLocalJobBase base).length ≤ baseMax) {Wd : ℕ}
     (c : BitString (guessBitCharge T T.fieldGrowth r depth k Wd))
@@ -212,8 +219,8 @@ Let `B` be the sum of three terms: for each of the `J` jobs,
 `q`-bit directory words of the `T.outputBases depth k * deg * 2 ^ r` arcs and the `Rc` payload
 bits; and the charge
 `diagonalWindowCost d pref` of every entry of the lane data of every position. Then the arenas
-`jobArena` of the issuer segments `localJobSegments` of the jobs sum to at most `B`, and this
-bounds the issue clock, the sum over the jobs of one more than their steps `ticks`, by
+`jobArena` of the issuer segments `localJobSegments` of the jobs sum to at most `B`, and the
+issue clock, the sum over the jobs of one more than their steps `ticks`, is at most
 `5 * B + 41 * J`. -/
 theorem orbit_jobs_issue_le (base : Fin (T.outputBases depth k) → LocalJobBase) {baseMax : ℕ}
     (hBase : ∀ b, (eLocalJobBase (base b)).length ≤ baseMax) {Wd : ℕ}

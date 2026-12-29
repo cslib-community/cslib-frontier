@@ -27,11 +27,12 @@ recipe has hidden width at most `iterOpsCountBound T.degrees k * root ^ 10` once
 An issued job is its base, its lane data, the words of its claim, its halo words and its received
 bits. Its lane data have one shift bit per input lane and at most `divisor T.degrees ^ depth`
 window records, its claim has `card` words of at most `digits` bits, and its halo has at most
-`unionLengthBound T T.fieldGrowth depth Wd` words of one bit
-(`NativeLocalJob.length_eLocalJob_orbit_le`, for any base and lane data). So the encoded job is
-bounded by its encoded base, a bound on the window records and the number of received bits,
-uniformly in the terminal position, the layout bits, the guess bits and the claim
-(`NativeLocalJob.length_eLocalJob_orbitLocalJob_le`).
+`unionLengthBound T T.fieldGrowth depth Wd` words of one bit. For any base and lane data, a job
+with such a claim and halo has at most four times the bits of its encoded base, plus twice the bits
+of its encoded lane data, terms for the claim and the halo, two bits per received bit and `9` more
+(`NativeLocalJob.length_eLocalJob_orbit_le`). So the encoded job is bounded by its encoded base, a
+bound on the window records and the number of received bits, uniformly in the terminal position,
+the layout bits, the guess bits and the claim (`NativeLocalJob.length_eLocalJob_orbitLocalJob_le`).
 
 ## Main results
 
