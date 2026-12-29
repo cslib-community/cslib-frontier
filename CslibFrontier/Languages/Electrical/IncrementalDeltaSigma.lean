@@ -30,6 +30,12 @@ Each integrator step may miss its ideal value by a bounded disturbance, and each
 bounded residue. A leak, a gain error or incomplete settling is such a disturbance once the states
 are bounded.
 
+## Main definitions
+
+* `Decides`: a one-bit comparator with a band of uncertainty.
+* `runningTotal`, `rampMean`, `estimate`: the two-counter decoder of the second order, and the
+  weighted mean of the input that it measures.
+
 ## Main results
 
 * `abs_integrator_le`: the integrator of the first-order modulator stays bounded for every input
