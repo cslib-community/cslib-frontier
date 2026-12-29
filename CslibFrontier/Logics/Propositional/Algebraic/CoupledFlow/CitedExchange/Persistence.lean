@@ -54,6 +54,8 @@ theorem freeze {U : Term I (b + 1)} (q : Equation I (b + 1))
   intro i hi
   simpa only [bit,same i (incl hi)] using match' i hi
 open Classical in
+/-- Proof sizes small enough for the persistent lower bounds: `s < 2 ^ t` and
+`4 * s < exp (loss w * mass w n t)`. -/
 def Budget (w n t s : ℕ) :=
   s < 2 ^ t ∧ 4 * (s:ℝ) < Real.exp (loss w * Majority.mass w n t)
 open Classical in

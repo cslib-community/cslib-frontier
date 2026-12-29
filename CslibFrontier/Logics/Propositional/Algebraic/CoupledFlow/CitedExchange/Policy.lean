@@ -41,9 +41,11 @@ def rows {V : Type} [Fintype V] (q : Message I b) (p : V → Bit I b) :
   map_add' x y := by ext; simp [mul_add,sum_add_distrib]
   map_smul' c x := by ext; simp [mul_sum,mul_left_comm]
 open Classical in
+/-- The submatrix of `q` on the address bits of copy `c` of block `i`. -/
 def address (q : Message I b) (i : I) (c : Bool) :=
   rows q (fun j : Fin b => Sum.inl (i,some (c, j)))
 open Classical in
+/-- The submatrix of `q` on the data table of copy `c` of block `i`. -/
 def data (q : Message I b) (i : I) (c : Bool) :=
   rows q (fun j : Addr b => Sum.inr (i,c,j))
 

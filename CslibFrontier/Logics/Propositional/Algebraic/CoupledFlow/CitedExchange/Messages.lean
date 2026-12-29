@@ -40,6 +40,7 @@ inductive Proof (w : ℕ) (H : I → Finset J) (Γ : Set (Term I b)) (D : Domain
       (ref : IsSemanticRefutation (Assumptions H Γ D) fun j => Z (π j).eval) :
       Proof w H Γ D (topProductTerms π).ncard
 open Classical in
+/-- The part of the domain `D` on which the path term `P` holds. -/
 def onPath (P : Term I b) (D : Domain I b) : Domain I b := {z | z ∈ D ∧ Holds P z}
 
 open Classical in

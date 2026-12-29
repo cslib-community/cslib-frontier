@@ -59,6 +59,7 @@ private theorem freeze_many [Finite I] {m : ℕ} {U : Term I (b + 1)}
   intro i hi
   simpa only [bit,same i (incl hi)] using match' i hi
 open Classical in
+/-- The bound `24 * ⌈log₂ n⌉` on the block size `2 * w + 1` in the safe-bank results. -/
 def reserve (n : ℕ) := 24 * Nat.clog 2 n
 open Classical in
 private theorem tree_bound (st : Stable H F) (hc : Cubic H) (pos : 0 < w)

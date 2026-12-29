@@ -83,25 +83,33 @@ private theorem address_fiber {S : Finset (Fin (b + 1))} (non : S.Nonempty) (c :
     | x => simp
     | p i => simp only [put,v,Fin.insertNth_apply_succAbove,implies_true]
 open Classical in
+/-- Addresses of a table with `b` address bits. -/
 abbrev Addr (b : ℕ) := Fin (2^b)
 open Classical in
+/-- A data table indexed by addresses. -/
 abbrev DataWord (b : ℕ) := Addr b → Bool
 
 open Classical in
 /-- A full smaller index gadget inside the old block. Alice and Bob can
 apply the embedding independently. Address bits remain affine. -/
 structure Grid (b big : ℕ) where
+  /-- Embedding of the addresses. -/
   A : Addr b → Addr big
+  /-- Embedding of the data tables. -/
   B : DataWord b → DataWord big
   read : ∀ x y, B y (A x) = y x
   linear : ∀ j, (fun x => bitVal K₂ ((BitString.equivFin big).symm (A
     (BitString.equivFin b x)) j)) ∈
     lowDegree K₂ (Fin b) 1
 open Classical in
+/-- Embed a block of the smaller gadget into the larger one. -/
 def Grid.run {B : ℕ} (s : Grid b B) (v : Block b) : Block B := (s.A v.1,s.B v.2)
 open Classical in
+/-- A grid from `b` address bits into `b + 1`. -/
 abbrev Slice (b : ℕ) := Grid b (b + 1)
 open Classical in
+/-- The sum over `K₂` of the address bits in `S` and the table entries in `D` of the
+block `v`. -/
 def score (S : Finset (Fin b)) (D : Finset (Addr b)) (v : Block b) :=
   dot S ((BitString.equivFin b).symm v.1) + dot D v.2
 open Classical in

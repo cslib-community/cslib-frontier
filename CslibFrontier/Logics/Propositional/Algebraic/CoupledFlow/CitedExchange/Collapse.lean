@@ -36,6 +36,7 @@ open Classical in
 def mask (V : Type) [Fintype V] (r : K₂) : LinEq V K₂ :=
   ⟨Finsupp.equivFunOnFinite.symm (fun _ => 1),r⟩
 open Classical in
+/-- The unsatisfiable linear equation `0 = 1`. -/
 def oneEq (V : Type) : LinEq V K₂ := ⟨0,1⟩
 
 variable [DecidableEq V]
@@ -107,6 +108,7 @@ theorem piece_dense (c : Clause (Bit I b)) (r : K₂) : dense (piece c r) := by
   rw [← card_univ]
   exact (card_le_card sub).trans (card_insert_le _ _)
 open Classical in
+/-- The policy that allows every message. -/
 def anyClause (_ : Message I b) := True
 
 open Classical in

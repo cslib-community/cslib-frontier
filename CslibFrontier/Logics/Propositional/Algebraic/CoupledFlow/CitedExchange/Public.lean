@@ -30,17 +30,25 @@ open Classical in
 /-- Select any subset of the selector bits, both address arrays and both data
 arrays, grouped by the original column. The target is a single GF(2) bit. -/
 structure Equation (I : Type) (b : ℕ) where
+  /-- Blocks whose selector bit occurs in the equation. -/
   selector : I → Bool
+  /-- For each block and copy, the address bits that occur in the equation. -/
   addr : I → Bool → Finset (Fin b)
+  /-- For each block and copy, the data-table entries that occur in the equation. -/
   data : I → Bool → Finset (Addr b)
+  /-- Right-hand side of the equation. -/
   rhs : K₂
 open Classical in
+/-- A set of raw assignments, used as a semantic domain. -/
 abbrev Domain (I : Type) (b : ℕ) := Set (Bit I b → Bool)
 open Classical in
+/-- The contribution to the left-hand side of the address bits and data-table entries of
+copy `c` of block `i`, under `z`. -/
 def Equation.part (q : Equation I b) (z : Bit I b → Bool) (i : I) (c : Bool) :=
   dot (q.addr i c) (fun j => z (.inl (i,some (c, j)))) +
   dot (q.data i c) (fun j => z (.inr (i,c,j)))
 open Classical in
+/-- The raw assignments that satisfy the parity equation. -/
 def Equation.set [Fintype I] (q : Equation I b) : Domain I b :=
   {z | (∑ i, ((if q.selector i then bitVal K₂ (z (.inl (i, none))) else 0)
     + q.part z i false + q.part z i true)) = q.rhs}
@@ -91,21 +99,27 @@ open Classical in
 /-- Data shared by the three lower-bound arguments at a threatened publication. -/
 structure Frame (F : Set (Pattern I d)) (ρ : I → Mode) (P : Term I (b + 1))
     (D : Domain I (b + 1)) (t m : ℕ) where
+  /-- The safe pattern that covers the path. -/
   a : Pattern I d
   safe : a ∉ F
   small : #a.vars ≤ 2 * t
   sub : SwitchedIndex.scope P ⊆ a.vars
+  /-- Witness blocks on which the path holds; on the pinned columns they give `a`. -/
   v : I → Block (b + 1)
   eq : a.bits = bit v
   hit : Holds P (place ρ v)
+  /-- Grids that embed smaller blocks into each column. -/
   L : I → Grid m (b + 1)
   legal : ∀ u : I → Block m, place ρ (patch a v (fun i => (L i).run (u i))) ∈ D
 
 namespace Frame
 variable {m : ℕ} (f : Frame F ρ P D t m)
 open Classical in
+/-- The witness blocks on the pinned columns and the blocks `u`, embedded by the grids,
+elsewhere. -/
 def words (u : I → Block m) := patch f.a f.v (fun i => (f.L i).run (u i))
 open Classical in
+/-- The raw assignment of `f.words u`. -/
 def apply (u : I → Block m) := place ρ (f.words u)
 open Classical in
 theorem allowed (u : I → Block m) : f.apply u ∈ D := f.legal u

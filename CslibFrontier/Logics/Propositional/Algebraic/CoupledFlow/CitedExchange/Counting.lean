@@ -38,6 +38,9 @@ def Answer (H : I → Finset J) (Γ : Set (Term I b))
     (x : Address I b → Bool) (y : Data I b → Bool) (T : Term I b) :=
   Available H Γ T ∧ Holds T (Sum.elim x y)
 open Classical in
+/-- Triangle-DAG programs of size `s`, correct on inputs in `D`, that receive the address
+bits and the data bits on the two sides and output an available term that holds on the
+input. -/
 abbrev Counter (H : I → Finset J) (Γ : Set (Term I b)) (D : Domain I b) (s : ℕ) :=
   Conditional.Program (fun x y => Sum.elim x y ∈ D) (Answer H Γ) s
 open Classical in

@@ -29,10 +29,14 @@ variable {I J : Type} {w b d t s : ℕ} {H : I → Finset J}
 open Cslib.Communication.Lifting
 variable [Fintype I] {D : Domain I b}
 open Classical in
+/-- A published message: a disjunction of linear equations over `K₂` in the raw bits,
+that is, a Res(⊕) clause. -/
 abbrev Message (I : Type) (b : ℕ) := LinClause (Bit I b) K₂
 open Classical in
+/-- The raw assignments that satisfy the message. -/
 def region (q : Message I b) : Domain I b := {z | q.Holds z}
 open Classical in
+/-- Which messages may be published. -/
 abbrev Policy (I : Type) (b : ℕ) := Message I b → Prop
 
 open Classical in

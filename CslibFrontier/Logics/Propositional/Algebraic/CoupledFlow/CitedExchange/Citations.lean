@@ -45,6 +45,7 @@ inductive Cert (w : ℕ) (H : I → Finset J) (Γ : Set (Term I b))
       (ref : IsSemanticRefutation (Inputs H Γ Q D) fun j => Z (π j).eval) :
       Cert w H Γ Q D (topProductTerms π).ncard
 open Classical in
+/-- The raw assignments on which the path term `P` holds. -/
 def pins (P : Term I b) : Domain I b := {z | Holds P z}
 
 open Classical in

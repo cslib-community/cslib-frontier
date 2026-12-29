@@ -28,8 +28,10 @@ open Cslib.Logic.PL.CoupledFlow.Majority Cslib.Logic.PL.CoupledFlow.CitedExchang
 open Module
 variable {b m r : ℕ} {ι κ : Type}
 open Classical in
+/-- A Boolean vector read in `K₂`. -/
 def vector (z : ι → Bool) : ι → K₂ := fun i => bitVal K₂ (z i)
 open Classical in
+/-- A vector over `K₂` read as a Boolean vector. -/
 def binary (v : ι → K₂) : ι → Bool := fun i => decide (v i = 1)
 open Classical in
 @[simp] theorem vector_binary (v : ι → K₂) : vector (binary v) = v := by

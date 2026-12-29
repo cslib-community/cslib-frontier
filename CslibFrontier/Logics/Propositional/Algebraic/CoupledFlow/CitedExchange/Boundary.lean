@@ -160,6 +160,7 @@ theorem logarithmic {q : Message I (addrLen (Fintype.card I))}
   change 24 * k + Nat.clog 2 (#q + 1) + #q ≤ 1000 * k
   omega
 open Classical in
+/-- The message has at most `r` linear equations. -/
 def width (r : ℕ) (q : Message I b) := #q ≤ r
 
 open Classical in

@@ -109,6 +109,8 @@ theorem exp_bound (h : Survives H d) (hc : Cubic H) (pos : 0 < w)
     exact_mod_cast sw.trans (Nat.mul_le_mul_right _ (by omega : s ≤ 4 * s))
   exact (Real.exp_le_exp.mpr (rate_le_loss w _ _)).trans alg
 open Classical in
+/-- Address length of the switched-index gadget for `N` base columns:
+`1000 * ⌈log₂ N⌉`. -/
 def addrLen (N : ℕ) := 1000 * Nat.clog 2 N
 
 open Classical in

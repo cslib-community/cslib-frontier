@@ -30,6 +30,8 @@ variable {I J : Type} [Fintype I] {w b d t s : ℕ} {H : I → Finset J}
 
 variable {V : Type} [Fintype V]
 open Classical in
+/-- Compose every factor of the product term `T` with `φ`, turning a product term over `V`
+into one over the lifted variables. -/
 def restrictTerm (φ : Word w I → V → Bool) (T : PiSigmaPi V) : PiSigmaPi (Raw w I) :=
   T.map fun p => p ∘ φ
 
@@ -44,6 +46,7 @@ theorem restrictTerm_eval (φ : Word w I → V → Bool) (f : PiSigmaPi V) :
     rw [ih]
     rfl
 open Classical in
+/-- Apply `restrictTerm φ` to every product term of the line `g`. -/
 def restrictLine (φ : Word w I → V → Bool) (g : SigmaPiSigmaPi V) : SigmaPiSigmaPi (Raw w I) :=
   g.map (restrictTerm φ)
 

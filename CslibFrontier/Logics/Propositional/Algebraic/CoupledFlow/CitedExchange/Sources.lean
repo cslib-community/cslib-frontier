@@ -65,16 +65,22 @@ def Inputs (H : I → Finset J) (Γ : Set (Term I b)) (Q : Set (Message I b))
     (D : Domain I b) :=
   {B : Domain I b | (D ⊆ B) ∨ ∃ R ∈ Pool H Γ Q, ∀ z ∈ D, z ∉ B → z ∈ R}
 open Classical in
+/-- Admissible input polynomials on the domain `D`: those that vanish on `D`, and those that
+vanish on the points of `D` outside the false set of one premise in `Pool`. -/
 def Polynomial {K : Type} [Field K] (H : I → Finset J) (Γ : Set (Term I b))
     (Q : Set (Message I b)) (D : Domain I b)
     (p : MvPolynomial (Literal (Bit I b)) K) :=
   (∀ z ∈ D, MvPolynomial.eval (Literal.toPolyAssignment K z) p = 0) ∨
     ∃ R ∈ Pool H Γ Q, ∀ z ∈ D, z ∉ R → MvPolynomial.eval (Literal.toPolyAssignment K z) p = 0
 open Classical in
+/-- `R` is the false set of a premise in `Pool` and contains the input `(x, y)`. -/
 def Answer (H : I → Finset J) (Γ : Set (Term I b)) (Q : Set (Message I b))
     (x : Address I b → Bool) (y : Data I b → Bool) (R : Domain I b) :=
   R ∈ Pool H Γ Q ∧ Sum.elim x y ∈ R
 open Classical in
+/-- Triangle-DAG programs of size `s`, correct on inputs in `D`, that receive the address
+bits and the data bits on the two sides and output a premise of `Pool` that the input
+falsifies. -/
 abbrev Counter (H : I → Finset J) (Γ : Set (Term I b)) (Q : Set (Message I b))
     (D : Domain I b) (s : ℕ) :=
   Conditional.Program (fun x y => Sum.elim x y ∈ D) (Answer H Γ Q) s
@@ -87,6 +93,8 @@ def Rejects (F : Set (Pattern I d)) (ρ : I → Mode) (P : Term I b)
   ∀ v, Holds P (place ρ v) → place ρ v ∈ R →
     (∀ a ∈ F, a.vars ⊆ SwitchedIndex.scope P ∪ U → ¬ matchesOn a (bit v)) → False
 open Classical in
+/-- Every message in `Q` satisfies `Rejects` on the path `P` with its false set and at most
+`t` extra columns. -/
 def Kept (F : Set (Pattern I d)) (ρ : I → Mode) (P : Term I b)
     (Q : Set (Message I b)) (t : ℕ) :=
   ∀ q ∈ Q, ∃ U : Finset I, #U ≤ t ∧ Rejects F ρ P (region q)ᶜ U
@@ -101,6 +109,8 @@ theorem Kept.next (h : Kept F ρ P Q t) (l : Literal (Bit I b)) : Kept F ρ (ins
   exact good a ha (sub.trans (union_subset_union (image_subset_image
     (subset_insert _ _)) Subset.rfl))
 open Classical in
+/-- Every false set in `Pool` satisfies `Rejects` on the path `P` with at most `t` extra
+columns. -/
 def Localized (H : I → Finset J) (Γ : Set (Term I b)) (Q : Set (Message I b))
     (F : Set (Pattern I d)) (ρ : I → Mode) (P : Term I b) (t : ℕ) :=
   ∀ R ∈ Pool H Γ Q, ∃ U : Finset I, #U ≤ t ∧ Rejects F ρ P R U

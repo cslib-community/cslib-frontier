@@ -27,6 +27,7 @@ variable {I J : Type} [Fintype I] {w b d t s : ℕ} {H : I → Finset J}
   {F : Set (Pattern I d)} {a : Pattern I d} {ρ : I → Mode}
   {P C T : Term I b} {Γ : Set (Term I b)}
 open Classical in
+/-- Every term of the bank `Γ` is short and is not live together with the path `P`. -/
 def Bank (F : Set (Pattern I d)) (ρ : I → Mode) (t : ℕ)
     (P : Term I b) (Γ : Set (Term I b)) :=
   ∀ T ∈ Γ, Short ρ t T ∧ ¬ SwitchedIndex.Live F ρ (P ∪ T)

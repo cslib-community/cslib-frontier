@@ -44,6 +44,7 @@ open Classical in
 def guard (ψ : Word w I → Bit I b → Bool) (T : Term I b) (z : Word w I) : K₂ :=
   if Holds T (ψ z) then 1 else 0
 open Classical in
+/-- The zero function together with the guards of the available terms. -/
 def Exact (H : I → Finset J) (Γ : Set (Term I b)) (ψ : Word w I → Bit I b → Bool) :=
   insert 0 (guard ψ '' {T | Available H Γ T})
 

@@ -23,28 +23,37 @@ open Cslib.Logic.PL.CoupledFlow.Majority
 
 variable {V : Type} {w : ℕ}
 open Classical in
+/-- Functions from the Boolean cube on `V` to `K₂`. -/
 abbrev Fn (V : Type) := (V → Bool) → K₂
 open Classical in
+/-- The zero set of `f`. -/
 def Z (f : Fn V) : Set (V → Bool) := {x | f x = 0}
 open Classical in
+/-- Every factor of every product term of the line `g` has degree at most `w`. -/
 def Degree (w : ℕ) (g : SigmaPiSigmaPi V) :=
   ∀ T ∈ g, ∀ p ∈ T, p ∈ lowDegree K₂ V w
 open Classical in
+/-- The line `g` has bottom degree at most `w`, and each of its product terms with a nonzero
+value lies in the pool `U`. -/
 def Uses (w : ℕ) (U : Set (Fn V)) (g : SigmaPiSigmaPi V) :=
   Degree w g ∧ ∀ T ∈ g, T.eval ≠ 0 → T.eval ∈ U
 
 open Classical in
 /-- Finite semantic derivation using only functions in the specified product pool. -/
 structure Book (w : ℕ) (G U : Set (Fn V)) where
+  /-- Number of lines. -/
   n : ℕ
+  /-- The lines of the derivation. -/
   line : Fin n → SigmaPiSigmaPi V
   ok : ∀ i, Uses w U (line i)
   valid : IsSemanticDerivation (Z '' G) fun i => Z (line i).eval
 
 variable {G U : Set (Fn V)} {f g h : Fn V}
 open Classical in
+/-- Some line of `A` evaluates to `f`. -/
 def Book.Has (A : Book w G U) (f : Fn V) := ∃ i, (A.line i).eval = f
 open Classical in
+/-- `B` has every function that `A` has. -/
 def Book.Keep (A B : Book w G U) := ∀ f, A.Has f → B.Has f
 
 open Classical in
@@ -81,9 +90,11 @@ theorem Book.push (A : Book w G U) (p : SigmaPiSigmaPi V) (ok : Uses w U p)
     exact ⟨i.castSucc,congrArg SigmaPiSigmaPi.eval (old i)⟩
   exact ⟨Fin.last A.n, congrArg SigmaPiSigmaPi.eval last⟩
 open Classical in
+/-- Every book extends to a book that has `f`. -/
 def Build (w : ℕ) (G U : Set (Fn V)) (f : Fn V) :=
   ∀ A : Book w G U, ∃ B : Book w G U, A.Keep B ∧ B.Has f
 open Classical in
+/-- `f` is the value of a line that uses the pool `U` with bottom degree at most `w`. -/
 def Repr (w : ℕ) (U : Set (Fn V)) (f : Fn V) :=
   ∃ p, Uses w U p ∧ p.eval = f
 open Classical in
