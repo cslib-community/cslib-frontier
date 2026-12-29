@@ -40,8 +40,11 @@ Material deviations from [LiLiangYuZhou2024, Section 5.5, Lemma 5.3]:
   (`TreeSchedule.levelQueryCost ℓ`) or their `(P.nFloor ℓ) ^ 2`-weighted sum
   (`TreeSchedule.sqQueryCost`), while `expectedCost_initIdealTrunc_eq_sum` and
   `expectedCost_execInitSeeds_le` measure arbitrary level weights `w : ℕ → ℝ≥0∞`; there are no
-  Word-RAM running-time claims on `OracleComp`. Full tree execution and running-time bounds remain
-  tracked under `#5349`.
+  Word-RAM running-time claims on `OracleComp`. The Section 5 large-`R` flat Word-RAM endpoint
+  (`CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy`, via
+  `Dispatch.Amortized`) consumes `expectedCost_runIdealTruncSteps_sqQueryCost_le` for its
+  post-initialization resampling bound; a standalone Word-RAM Lemma 5.3 and the remaining paper
+  regimes remain tracked under `#5349`.
 
 ## Main definitions
 

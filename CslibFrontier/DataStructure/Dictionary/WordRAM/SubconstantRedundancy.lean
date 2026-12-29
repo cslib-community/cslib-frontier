@@ -175,11 +175,11 @@ amortized steps per update (plus `O(n)` initial potential).
   carries a coarse `O_{q_min, p_max}(n ^ 2)` update charge while supplying `ExecStepsOfFn`,
   `prepare`, `span_exec`, and `clear_nodup`. `obliviousImpl` and `obliviousImplStandard` are the
   certificates carrying `amortCharge`.
-* `obliviousImplStandard` is written as an `@[expose]` structure literal on
-  `(subroutineCode h w).toStandard` rather than through `ObliviousSequenceImpl.mapSimulates`
-  because `mapSimulates` is unexposed in
-  `CslibFrontier/DataStructure/WordRAM/Randomized/ObliviousSequence.lean`, keeping
-  `space`, `charge`, `initPotential`, and `initClearTime` definitionally visible to callers. The
+* `obliviousImplStandard` transports `obliviousImpl` to `(subroutineCode h w).toStandard` via
+  `ObliviousSequenceImpl.toStandard` (using the exposed `ObliviousSequenceImpl.mapSimulates`
+  in `CslibFrontier/DataStructure/WordRAM/Randomized/ObliviousSequence.lean`), keeping `space`,
+  `spanTime`, `setupTime`, `charge`, `initPotential`, `initTime`, and `initClearTime`
+  definitionally visible to callers. The
   bundled `setup_exec` and `initFresh_exec` of `obliviousImpl` and `obliviousImplStandard` inherit
   `ObliviousSequenceImpl`'s zeroed-footprint precondition (discarded in the proof), whereas
   `seq_expected_amortized`, `seq_expected_amortized_standard`, `Dispatch.initFresh_exec_coupled`,
@@ -202,7 +202,7 @@ namespace Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy
 
 open Cslib.WordRAM Cslib.Probability
 open Cslib.DataStructure Cslib.DataStructure.Dictionary
-open Cslib.DataStructure.WordRAM.Randomized (ObliviousSequenceImpl ExecSteps ExecStepsBy)
+open Cslib.DataStructure.WordRAM.Randomized (ObliviousSequenceImpl ExecStepsBy)
 open Cslib.DataStructure.SeedCoupled (LatentState StepOutcome SeqOutcome)
 open Cslib.CellProbe (persCount persRegs mem_persRegs)
 open Cslib.DataStructure.Dictionary.CellProbe (benchmarkBits benchmarkBits_eq)
@@ -676,42 +676,16 @@ the amortized per-operation charge `amortCharge q_min p_max n R`. -/
         hc, hcost⟩ }
 
 /-- `noncomputable` flat `Basis.standard` `Randomized.ObliviousSequenceImpl` certificate on
-`(subroutineCode h w).toStandard`, written as an `@[expose]` structure literal (rather than via
-the unexposed `ObliviousSequenceImpl.mapSimulates`) so `space`, `spanTime`, `setupTime`,
-`initPotential`, `charge`, and `initClearTime` remain definitionally equal to those of
-`obliviousImpl`. -/
+`(subroutineCode h w).toStandard`, transported from `obliviousImpl` via
+`ObliviousSequenceImpl.toStandard` (whose underlying `ObliviousSequenceImpl.mapSimulates` is
+`@[expose]`), so `space`, `spanTime`, `setupTime`, `initPotential`, `charge`, `initTime`, and
+`initClearTime` remain definitionally equal to those of `obliviousImpl`. -/
 @[expose] noncomputable def obliviousImplStandard {w base : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max)
     (hU : Fits w U) (hV : Fits w V) (hfit : Fits w (base + fullSpaceWords h w)) :
     ObliviousSequenceImpl.{0, 0, 0} (subroutineCode h w).toStandard
       ((Dynamic.spec U V n).toObliviousSequenceSpec (Dictionary.empty U)) w base Fin.elim0 :=
-  let C := (safeChargeImpl h hU hV hfit).toStandard
-  { Latent := Scheme (leafU (canonicalSchedule h)) (leafN (canonicalSchedule h))
-    space := fullSpaceWords h w
-    spanTime := 3
-    setupTime := (setupTimeBound q_min p_max n : ℝ≥0∞)
-    initPotential := cInitPot * n
-    charge := amortCharge q_min p_max n R
-    initInv := fun ν => InitDistInv h w base (ν.map fun t => (t.latent, t.data))
-    encode := encode
-    decode := decode
-    bounded := by exact fun hinv => obliviousImpl_bounded hinv
-    clear_nodup := C.clear_nodup
-    params_not_clear := C.params_not_clear
-    incCur_eval := C.incCur_eval
-    span_exec := C.span_exec
-    setup_exec := by
-      refine fun hx₁ hb hfr _ _ => ?_
-      obtain ⟨ν₀, he, hinv, hsup⟩ := obliviousImpl_setup_exec h hU hV hx₁ hb hfr
-      exact ⟨ν₀, he.mapSimulates .exactStandard, hinv, hsup⟩
-    steps_exec := by
-      refine fun ops ν₀ hv hinv => ?_
-      obtain ⟨ν_f, T_ops, hex, hc, hcost⟩ :=
-        obliviousImpl_steps_exec h hU hV hfit ops ν₀ hv hinv
-      exact ⟨ν_f, T_ops,
-        ExecSteps.mapSimulates .exactStandard
-          (hex.mono_step fun hm => ExecCodeDistBounded.toExecCodeDist hm),
-        hc, hcost⟩ }
+  (obliviousImpl h hU hV hfit).toStandard
 
 /-- Access-bounded `Basis.exact` operation-sequence companion to `obliviousImpl`: every valid
 oblivious sequence keeps all intermediate loads and stores strictly below
