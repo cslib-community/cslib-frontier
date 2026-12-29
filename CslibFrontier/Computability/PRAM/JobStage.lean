@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PRAM.StageSpec
-public import Mathlib.Data.List.Nodup
 
 /-!
 # Stages that run a list of jobs

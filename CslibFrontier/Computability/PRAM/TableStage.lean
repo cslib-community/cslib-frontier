@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.PRAM.IndexedRead
 public import CslibFrontier.Computability.PRAM.JobStage
 public import CslibFrontier.Computability.PRAM.Tables
+import CslibFrontier.Computability.PRAM.IndexedRead
 
 /-!
 # Stages that fill tables from tables
@@ -42,8 +42,8 @@ machine is needed once, in `Tables.stages_spec`.
 ## Main results
 
 * `Cslib.PRAM.Tables.Holds.evaluates`: a safe term evaluates to its value.
-* `Cslib.PRAM.Tables.fillStage_spec`: a stage of fills computes its view, in three
-  steps more than its longest term, under either write rule.
+* `Cslib.PRAM.Tables.fillStage_spec`: a stage of fills computes its view under either
+  write rule in at most `steps + 3` steps, where `steps` bounds each term.
 * `Cslib.PRAM.Tables.stages_spec`: a sequence of stages computes its view.
 -/
 
@@ -245,8 +245,8 @@ def fillStage (fs : List (Fill len)) : Stage P :=
 
 /-- **A stage of fills computes its view.** If the memory holds the view `ρ` and the
 fills can be run in `ρ` by `L ≤ P` processors, then afterwards the memory holds the view
-of the stage, and only cells of the filled tables have changed. The stage takes three
-steps more than the longest term. -/
+of the stage, and only cells of the filled tables have changed. The stage takes at most
+`steps + 3` steps, where `steps` bounds each term. -/
 theorem fillStage_spec (fs : List (Fill len)) {L steps registers : ℕ} (lanes : L ≤ P)
     {memory : Memory M w} (width : M ≤ 2 ^ w) {ρ : ι → ℕ → ℕ} (holds : T.Holds ρ memory)
     (safe : StageSafe w L steps registers ρ fs) (rule : WriteRule) :

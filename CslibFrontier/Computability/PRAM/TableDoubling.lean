@@ -19,10 +19,12 @@ value by its combination with the value its pointer names, and every pointer by 
 pointer of its pointer. Both are read before the round, so a round is one stage of two
 fills (`doubleStage`).
 
-After `R` rounds the pointer of `x` is `2 ^ R` steps along the pointers, and the value of
-`x` is `Cslib.FunctionalGraph.Doubling.window` of the first values: their combination
-over the `2 ^ R` entries `x, P[x], P[P[x]], …`. With the minimum this is the least of
-them (`Doubling.isLeast_window_min`).
+For distinct tables, consider a common prefix closed under the pointers. After `R` rounds
+the pointer of `x` in this prefix is `2 ^ R` steps along the pointers. The value of `x` is
+`Cslib.FunctionalGraph.Doubling.window` of the original values over the `2 ^ R` entries
+`x, P[x], P[P[x]], …`. With the minimum this is the least of them
+(`Doubling.isLeast_window_min`). The machine safety results cover every row of two
+equal-length tables and require the indices to fit a word.
 
 ## Main definitions
 
@@ -33,10 +35,9 @@ them (`Doubling.isLeast_window_min`).
 
 * `Cslib.PRAM.stagesView_doubleStage_ptr`, `Cslib.PRAM.stagesView_doubleStage`: the
   pointers and the values after `R` rounds.
-* `Cslib.PRAM.stagesSafe_doubleStage`: the rounds can be run when the pointers stay inside
-  their table and the combined term is safe in every round.
-* `Cslib.PRAM.stagesSafe_doubleStage_min`: with the minimum, pointers inside their table
-  are enough.
+* `Cslib.PRAM.stagesSafe_doubleStage`: stage safety from pointer closure, safety of the
+  combined term in every round and bounds on resources.
+* `Cslib.PRAM.stagesSafe_doubleStage_min`: the minimum needs no further data bounds.
 -/
 
 public section
@@ -101,9 +102,12 @@ theorem stagesView_doubleStage_ptr (hne : val ≠ ptr) (hptr : N ≤ len ptr) {�
       ← Function.iterate_add_apply, pow_succ, Nat.mul_two]
 
 /-- **Pointer doubling.** After `R` rounds, `val[x]` combines the first values at the
-`2 ^ R` entries `x, ptr[x], ptr[ptr[x]], …`. -/
+`2 ^ R` entries `x, ptr[x], ptr[ptr[x]], …`. The law for `op` is needed only on the two
+lookups used for rows in the prefix. -/
 theorem stagesView_doubleStage {f : ℕ → ℕ → ℕ}
-    (hop : ∀ (σ : ι → ℕ → ℕ) (s t : TableTerm ι), (op s t).den σ = f (s.den σ) (t.den σ))
+    (hop : ∀ (σ : ι → ℕ → ℕ) (x : ℕ), x < N →
+      (op (.get val (.lit x)) (.get val (.get ptr (.lit x)))).den σ =
+        f (σ val x) (σ val (σ ptr x)))
     (hne : val ≠ ptr) (hval : N ≤ len val) (hptr : N ≤ len ptr) {ρ : ι → ℕ → ℕ}
     (hρ : ∀ x < N, ρ ptr x < N) (R : ℕ) {x : ℕ} (hx : x < N) :
     stagesView ρ (List.replicate R (doubleStage len op val ptr)) val x =
@@ -114,14 +118,13 @@ theorem stagesView_doubleStage {f : ℕ → ℕ → ℕ}
     rw [List.replicate_succ', stagesView_append]
     refine (stageView_of_mem _ (nodup_doubleStage hne) List.mem_cons_self
       ⟨x, hx.trans_le hval⟩).trans ?_
-    rw [hop]
-    change f (stagesView ρ _ val x) (stagesView ρ _ val (stagesView ρ _ ptr x)) = _
+    rw [hop _ _ hx]
     rw [ih hx, stagesView_doubleStage_ptr hne hptr hρ r hx,
       ih (Set.MapsTo.iterate (s := Set.Iio N) hρ (2 ^ r) hx)]
     rfl
 
-/-- The rounds of pointer doubling can be run when the pointers are inside their table
-and, in every round, the combined term is safe as soon as its two arguments are. -/
+/-- For two distinct tables of length `N`, check the pointer range, index width and
+resource bounds. In each round the combined term must be safe when its arguments are. -/
 theorem stagesSafe_doubleStage {L steps registers : ℕ} (hne : val ≠ ptr)
     (hval : len val = N) (hptr : len ptr = N) (hL : N + N ≤ L) (hN : N ≤ 2 ^ w)
     (hsteps : 7 ≤ steps) (hregisters : 2 ≤ registers) {ρ : ι → ℕ → ℕ}
@@ -162,8 +165,9 @@ theorem stagesSafe_doubleStage {L steps registers : ℕ} (hne : val ≠ ptr)
       · exact (hbound x).2
       · exact hregisters
 
-/-- Pointer doubling with the minimum can be run when the pointers are inside their
-table. -/
+/-- For two distinct tables of length `N` with indices fitting a word, a minimum round
+uses at most `N + N` lanes with terms bounded by 20 steps and 3 registers. Only the
+pointers need to stay in range. -/
 theorem stagesSafe_doubleStage_min {L steps registers : ℕ} (hne : val ≠ ptr)
     (hval : len val = N) (hptr : len ptr = N) (hL : N + N ≤ L) (hN : N ≤ 2 ^ w)
     (hsteps : 20 ≤ steps) (hregisters : 3 ≤ registers) {ρ : ι → ℕ → ℕ}

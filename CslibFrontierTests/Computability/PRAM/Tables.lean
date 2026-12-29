@@ -18,8 +18,8 @@ back, and `Cslib.PRAM.Tables.stages_spec` gives the memory afterwards. The terms
 every constructor. Two boundaries of `TableTerm.Safe` are checked: an unsafe arm that is
 not selected, and an equality test on words of no bits.
 
-The last example runs `R` rounds of pointer doubling with the minimum: every entry then
-holds the least value among the `2 ^ R` entries its pointers reach.
+Doubling tests cover aliased tables and indices that do not fit a word. The last
+example checks the values, pointers and resource bounds after `R` minimum rounds.
 
 This is a client of the table stages until a library module uses them.
 -/
@@ -94,20 +94,44 @@ example {ρ : Fin 3 → ℕ → ℕ} :
     ¬(TableTerm.eq (.lit 0) (.lit 0)).Safe (fun _ : Fin 3 => 2) 0 ρ :=
   fun h => Nat.lt_irrefl 1 h.2.2
 
+-- Aliasing still creates two fills. The view takes the first, so the second fails
+-- to square the pointer at row 1. The stage also violates exclusive destinations.
+private def flipView (_ : Unit) (x : ℕ) : ℕ := 1 - x
+
+private def aliased := doubleStage (fun _ => 2) TableTerm.min () ()
+
+example : aliased.length = 2 ∧ stageView flipView aliased () 1 = 0 ∧
+    flipView () (flipView () 1) = 1 ∧ ¬ StageSafe 2 4 20 3 flipView aliased := by
+  refine ⟨rfl, ?_, rfl, fun h => ?_⟩
+  · simp [aliased, doubleStage, stageView, TableTerm.den_min, TableTerm.den, flipView]
+  · simpa [aliased, doubleStage] using h.apart
+
+-- Every pointer is in range, but literal index 1 does not fit a zero-bit word.
+example : let ρ : Bool → ℕ → ℕ := fun _ _ => 0
+    (∀ x < 2, ρ true x < 2) ∧
+      ¬ StageSafe 0 4 20 3 ρ (doubleStage (fun _ => 2) TableTerm.min false true) := by
+  refine ⟨fun _ _ => Nat.zero_lt_succ 1, fun h => ?_⟩
+  have hp := h.safe _ (List.mem_cons_of_mem _ List.mem_cons_self) ⟨1, by decide⟩
+  exact (Nat.lt_irrefl 1) hp.1.1
+
 -- Doubling the values of table 0 along the pointers of table 1.
 example {w P : ℕ} {memory : Memory 6 w} (width : 6 ≤ 2 ^ w) (lanes : 4 ≤ P)
     {ρ : Fin 3 → ℕ → ℕ} (holds : threeTables.Holds ρ memory) (hρ : ∀ x < 2, ρ 1 x < 2)
     (R : ℕ) (rule : WriteRule) :
     ∃ out, (threeTables.stages (List.replicate R (doubleStage _ TableTerm.min 0 1)) :
         Program P).run rule memory = some out ∧
-      ∀ x : Fin 2, IsLeast ((fun k => ρ 0 ((ρ 1)^[k] x)) '' Set.Iio (2 ^ R))
-        (out.memory (threeTables.block 0 |>.cell x)).val := by
+      out.usage ≤ ⟨R * 23, R * 89, 22⟩ ∧
+      ∀ x : Fin 2, (out.memory (threeTables.block 1 |>.cell x)).val = (ρ 1)^[2 ^ R] x ∧
+        IsLeast ((fun k => ρ 0 ((ρ 1)^[k] x)) '' Set.Iio (2 ^ R))
+          (out.memory (threeTables.block 0 |>.cell x)).val := by
   have hne : (0 : Fin 3) ≠ 1 := by decide
-  obtain ⟨out, run, -, -, final⟩ := threeTables.stages_spec (P := P) _ lanes width holds
+  obtain ⟨out, run, -, cost, final⟩ := threeTables.stages_spec (P := P) _ lanes width holds
     (stagesSafe_doubleStage_min (N := 2) hne rfl rfl le_rfl
       (le_trans (by decide) width) le_rfl le_rfl hρ R) rule
-  refine ⟨out, run, fun x => ?_⟩
-  rw [final 0 x, stagesView_doubleStage TableTerm.den_min hne le_rfl le_rfl hρ R x.isLt]
+  refine ⟨out, run, by simpa using cost, fun x => ⟨?_, ?_⟩⟩
+  · rw [final 1 x, stagesView_doubleStage_ptr hne le_rfl hρ R x.isLt]
+  rw [final 0 x, stagesView_doubleStage (op := TableTerm.min) (f := min)
+    (fun σ _ _ => TableTerm.den_min σ _ _) hne le_rfl le_rfl hρ R x.isLt]
   exact Doubling.isLeast_window_min _ _ R _
 
 end CslibFrontierTests.PRAM.Tables
