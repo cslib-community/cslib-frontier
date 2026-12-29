@@ -12,10 +12,8 @@ public import CslibFrontier.Foundations.Analysis.InnerProductSpace.ConvexCutoff
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.ConvexGradient
 import CslibFrontier.Foundations.Probability.Gaussian.LipschitzConcentration
-import CslibFrontier.Foundations.Probability.Gaussian.Moments
-import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
+import CslibFrontier.Foundations.Probability.Gaussian.ProjectionMoments
 import Mathlib.Analysis.Calculus.LineDeriv.Measurable
-import Mathlib.Analysis.Normed.Module.Normalize
 import Mathlib.Probability.Distributions.Gaussian.Fernique
 
 /-!
@@ -37,20 +35,6 @@ namespace Cslib.ForMathlib.ProbabilityTheory
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
   [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
-
-/-- First absolute moment of a linear projection of a standard Gaussian. -/
-theorem integral_abs_inner_stdGaussian (u : E) :
-    (∫ x, |⟪u, x⟫| ∂stdGaussian E) = ‖u‖ * √(2 / π) := by
-  by_cases hu : u = 0
-  · simp [hu]
-  let v := NormedSpace.normalize u
-  have hv : ‖v‖ = 1 := NormedSpace.norm_normalize hu
-  have he (x : E) : |⟪u, x⟫| = ‖u‖ * |⟪v, x⟫| := by
-    rw [← abs_of_nonneg (norm_nonneg u), ← abs_mul, ← real_inner_smul_left,
-      show ‖u‖ • v = u from NormedSpace.norm_smul_normalize _]
-  simp_rw [he]
-  rw [integral_const_mul, ← integral_map (f := fun r : ℝ => |r|)
-    (by fun_prop) (by fun_prop), stdGaussian_map_inner_unit hv, integral_abs_gaussianReal]
 
 private theorem centered_sq_stein {f f' : E → ℝ} {u : E} {B C : ℝ} (hf : Continuous f)
     (hb : ∀ x, ‖f x‖ ≤ B) (hd : ∀ x, HasLineDerivAt ℝ f (f' x) x u)
