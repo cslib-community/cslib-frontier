@@ -368,7 +368,7 @@ private theorem inv_two_mul_le_goodFrac_amp {C_frac : ℕ} (hCf : 0 < C_frac) :
 given `N * m` encoded rows split into `N` disjoint `m`-row blocks, counts how many blocks
 `adversary κ` accepts (`cIn`), draws `N` independent approximate uniform `m`-row blocks via
 `ProbComp.sampleModNat width q` to obtain `cU`, and accepts iff `N ≤ 2 * C * countDist cIn cU`. -/
-noncomputable def amplifyDistinguisherWord (κ n m q N width C : ℕ)
+@[expose] noncomputable def amplifyDistinguisherWord (κ n m q N width C : ℕ)
     (adversary : ℕ → List Bool → ProbComp Bool) (word : List Bool) : ProbComp Bool := do
   let rows := decodeZModRows q word
   let res ← (List.range N).mapM fun t =>
@@ -1326,7 +1326,9 @@ theorem one_sub_inv_two_pow_le_reduceSearchFromGoodFractionWord
 
 /-! ### Asymptotic worst-case search-to-decision theorems (after `[Regev2009]` Lemma 4.2) -/
 
-private theorem poly_bound_pos {p : ℕ → ℕ} (hp : PolynomiallyBounded p) (hpos : ∀ κ, 0 < p κ) :
+/-- Every positive polynomially bounded natural-number schedule is bounded above by
+`c * (κ + 1) ^ d` for some `0 < c` and `d : ℕ`. -/
+theorem poly_bound_pos {p : ℕ → ℕ} (hp : PolynomiallyBounded p) (hpos : ∀ κ, 0 < p κ) :
     ∃ c d : ℕ, 0 < c ∧ ∀ κ, p κ ≤ c * (κ + 1) ^ d := by
   obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.mp hp
   refine ⟨c, d, ?_, hcd⟩
