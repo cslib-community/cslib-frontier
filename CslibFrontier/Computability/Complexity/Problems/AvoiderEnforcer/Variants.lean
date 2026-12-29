@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.AvoiderEnforcer.Basic
 import CslibFrontier.GameTheory.Positional.AvoiderEnforcer.DeadCell
 import CslibFrontier.GameTheory.Positional.AvoiderEnforcer.Padding
+import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Tactic.PolyTime
@@ -80,40 +81,36 @@ namespace AvoiderEnforcerInstance
 variable (x : AvoiderEnforcerInstance)
 
 /-- A number above every cell and every entry of an avoider set. -/
-@[expose] def fresh : ℕ := (x.cells ++ x.sets.flatten).foldl max 0 + 1
-
-private theorem le_foldl_max_init (l : List ℕ) (init : ℕ) : init ≤ l.foldl max init := by
-  induction l generalizing init with
-  | nil => rfl
-  | cons a l ih => exact (le_max_left _ _).trans (ih _)
-
-private theorem le_foldl_max {l : List ℕ} {c : ℕ} (hc : c ∈ l) (init : ℕ) :
-    c ≤ l.foldl max init := by
-  induction l generalizing init with
-  | nil => simp at hc
-  | cons a l ih =>
-    rw [List.foldl_cons]
-    rcases List.mem_cons.1 hc with rfl | hc
-    · exact (le_max_right _ _).trans (le_foldl_max_init _ _)
-    · exact ih hc _
+private def fresh : ℕ := (x.cells ++ x.sets.flatten).foldl max 0 + 1
 
 variable {x}
 
 private theorem lt_fresh_of_mem_cells {c : ℕ} (hc : c ∈ x.cells) : c < x.fresh :=
-  Nat.lt_succ_of_le (le_foldl_max (List.mem_append_left _ hc) 0)
+  Nat.lt_succ_of_le (List.mem_le_foldl_max (List.mem_append_left _ hc))
 
 private theorem lt_fresh_of_mem_sets {s : List ℕ} (hs : s ∈ x.sets) {c : ℕ} (hc : c ∈ s) :
     c < x.fresh :=
-  Nat.lt_succ_of_le (le_foldl_max (List.mem_append_right _ (List.mem_flatten.2 ⟨s, hs, hc⟩)) 0)
+  Nat.lt_succ_of_le
+    (List.mem_le_foldl_max (List.mem_append_right _ (List.mem_flatten.2 ⟨s, hs, hc⟩)))
 
 variable (x)
 
-/-- **A dead cell, and the other player first**: the instance with the new cell `x.fresh`, which
-lies in no avoider set, and with the first move passed to the other player. -/
-@[expose] def flipFirst : AvoiderEnforcerInstance :=
+/-- **A dead cell, and the other player first**: the instance with a new cell, above every cell
+and every entry of an avoider set, so in no avoider set, and with the first move passed to the
+other player. -/
+def flipFirst : AvoiderEnforcerInstance :=
   ⟨x.fresh :: x.cells, x.sets, !x.avoiderFirst⟩
 
 variable {x}
+
+theorem sets_flipFirst : x.flipFirst.sets = x.sets := by
+  simp [flipFirst]
+
+theorem avoiderFirst_flipFirst : x.flipFirst.avoiderFirst = !x.avoiderFirst := by
+  simp [flipFirst]
+
+theorem mem_cells_flipFirst {c : ℕ} (hc : c ∈ x.cells) : c ∈ x.flipFirst.cells := by
+  simp [flipFirst, hc]
 
 /-- **`flipFirst` keeps the winner.** -/
 theorem flipFirst_mem_iff : x.flipFirst ∈ AvoiderEnforcer ↔ x ∈ AvoiderEnforcer := by
@@ -150,7 +147,7 @@ private theorem mem_AvoiderEnforcer_of_sets {y : AvoiderEnforcerInstance} (hb : 
 variable (x) (k : ℕ)
 
 /-- Keeps the entries of each avoider set that are cells, once each. -/
-@[expose] def normalizeSets : AvoiderEnforcerInstance :=
+private def normalizeSets : AvoiderEnforcerInstance :=
   ⟨x.cells, x.sets.map fun s => (s.filter fun c => c ∈ x.cells).dedup, x.avoiderFirst⟩
 
 variable {x}
@@ -173,12 +170,12 @@ private theorem normalizeSets_mem_iff :
 variable (x)
 
 /-- An avoider set `s` of fewer than `k` entries, padded by the entry `a`. -/
-@[expose] def padSet (a : ℕ) (s : List ℕ) : List ℕ := if s.length < k then a :: s else s
+private def padSet (a : ℕ) (s : List ℕ) : List ℕ := if s.length < k then a :: s else s
 
 /-- **One round of padding**: two new cells `a₁ = x.fresh` and `a₂ = x.fresh + 1`, and each
 avoider set `S` of fewer than `k` entries replaced by `S ∪ {a₁}` and `S ∪ {a₂}`, every other one
 by two copies of itself. -/
-@[expose] def padStep : AvoiderEnforcerInstance :=
+private def padStep : AvoiderEnforcerInstance :=
   ⟨x.cells ++ [x.fresh, x.fresh + 1],
     x.sets.map (padSet k x.fresh) ++ x.sets.map (padSet k (x.fresh + 1)), x.avoiderFirst⟩
 
@@ -300,8 +297,10 @@ private theorem Padded.step {r : ℕ} (h : Padded k r x) : Padded k (r + 1) (x.p
 
 variable (x k)
 
-/-- **Padding to a `k`-uniform instance**: `normalizeSets`, then `k` rounds of `padStep k`. -/
-@[expose] def uniformize : AvoiderEnforcerInstance := (padStep · k)^[k] x.normalizeSets
+/-- **Padding to a `k`-uniform instance**: the entries of each avoider set that are cells, once
+each, then `k` rounds of padding, each with two new cells, of every avoider set of fewer than `k`
+entries. -/
+def uniformize : AvoiderEnforcerInstance := (padStep · k)^[k] x.normalizeSets
 
 variable {x k}
 

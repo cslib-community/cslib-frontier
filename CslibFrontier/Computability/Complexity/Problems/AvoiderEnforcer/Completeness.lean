@@ -267,15 +267,18 @@ theorem AvoiderEnforcerAtMost_avoiderFirst_mem_PSPACE (k : ℕ) :
     (P_subset_PSPACE ⟨_, by polytime, fun _ => Iff.rfl⟩)
 
 /-- **Avoider-enforcer games with the avoider first and avoider sets of at most six cells are
-`PSPACE`-complete** [Gledel and Oijid, Theorem 2][GledelOijid2023]. -/
+`PSPACE`-complete** [Gledel and Oijid, Theorem 2][GledelOijid2023]. The bound is on the raw lists
+of the instance: each avoider set is a list of at most six entries. On lists of distinct cells of
+the board, as in the paper's hypergraphs, this is the bound on the avoider sets themselves. -/
 theorem AvoiderEnforcerAtMost_avoiderFirst_pspaceComplete :
     PSPACEComplete encAvoiderEnforcer (AvoiderEnforcerAtMost 6 ∩ {x | x.avoiderFirst}) := by
   refine ⟨AvoiderEnforcerAtMost_avoiderFirst_mem_PSPACE 6, TQBFCNF_pspaceHard.trans
     ⟨fun x => (reduceSix x).flipFirst,
       computableInPolyTime_flipFirst.comp computableInPolyTime_reduceSix, fun x => ?_⟩⟩
   rw [← reduceSix_mem_iff, ← flipFirst_mem_iff]
-  exact ⟨fun h => ⟨⟨h, length_le_six_reduceSix x⟩, by simp [flipFirst, reduceSix, reduce,
-    gameInstance]⟩, fun h => h.1.1⟩
+  refine ⟨fun h => ⟨⟨h, ?_⟩, ?_⟩, fun h => h.1.1⟩
+  · simpa only [sets_flipFirst] using length_le_six_reduceSix x
+  · simp [avoiderFirst_flipFirst, reduceSix, reduce, gameInstance]
 
 /-! ### The avoider first, `6`-uniform -/
 
@@ -301,8 +304,8 @@ theorem AvoiderEnforcerUniform_avoiderFirst_pspaceComplete :
       ((computableInPolyTime_uniformize 6).comp computableInPolyTime_reduceSix), fun x => ?_⟩⟩
   rw [← reduceSix_mem_iff, ← uniformize_mem_iff (k := 6), ← flipFirst_mem_iff]
   refine ⟨fun h => ⟨⟨h, fun s hs => ?_⟩, ?_⟩, fun h => h.1.1⟩
-  · obtain ⟨h₁, h₂, h₃⟩ := uniformize_uniform (length_le_six_reduceSix x) s hs
-    exact ⟨h₁, h₂, fun c hc => List.mem_cons_of_mem _ (h₃ c hc)⟩
-  · simp [flipFirst, avoiderFirst_uniformize, reduceSix, reduce, gameInstance]
+  · obtain ⟨h₁, h₂, h₃⟩ := uniformize_uniform (length_le_six_reduceSix x) s (sets_flipFirst ▸ hs)
+    exact ⟨h₁, h₂, fun c hc => mem_cells_flipFirst (h₃ c hc)⟩
+  · simp [avoiderFirst_flipFirst, avoiderFirst_uniformize, reduceSix, reduce, gameInstance]
 
 end Cslib.Complexity
