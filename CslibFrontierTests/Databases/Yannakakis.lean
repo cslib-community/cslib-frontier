@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Databases.Relational.Yannakakis
 import all CslibFrontier.Databases.Relational.Yannakakis
 public import CslibFrontier.Databases.Relational.GYO
-import all CslibFrontier.Databases.Relational.GYO
 
 /-! Concrete tree clients: both passes must remove rows, and results are checked exactly.
 
