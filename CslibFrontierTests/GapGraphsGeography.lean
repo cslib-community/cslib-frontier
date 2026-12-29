@@ -9,6 +9,7 @@ module
 import CslibFrontier.Computability.Complexity.Classes.Space.GeneralizedGeography
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.AnyEndpoints
 import CslibFrontier.Computability.Complexity.Problems.SetCover.IncidenceDual
+import CslibFrontier.Computability.Complexity.Problems.XORSAT.Assignment
 import CslibFrontier.Computability.PCP.Approximation.GapLin
 import CslibFrontier.Computability.PCP.Approximation.IndependentSet
 
@@ -86,13 +87,14 @@ private theorem nonempty_of_polyTimeReducible {α β : Type} {encA : α ↪ List
   let ⟨f, _, hyes, hno⟩ := h
   ⟨⟨f a, hyes ha⟩, ⟨f b, hno hb⟩⟩
 
-/-- The fixed GapLin thresholds have both promised sides. Empty formulas still emit equations. -/
+/-- GapLin has both promised sides at the upper soundness endpoint. Empty formulas still emit
+equations. -/
 example :
-    (∃ x, x ∈ (GapLin (4 / 7) (4 / 7 * (1 - 1 / (6 * 2 ^ 77)))).yes) ∧
-    (∃ x, x ∈ (GapLin (4 / 7) (4 / 7 * (1 - 1 / (6 * 2 ^ 77)))).no) ∧
+    (∃ x, x ∈ (GapLin (4 / 7) (4 / 7)).yes) ∧
+    (∃ x, x ∈ (GapLin (4 / 7) (4 / 7)).no) ∧
     (GapLin.reduce []).length = 7 := by
   obtain ⟨hyes, hno⟩ := GapLin.mapsTo_reduce (s₀ := s₀)
-    (s := 4 / 7 * (1 - 1 / (6 * 2 ^ 77))) (by norm_num [s₀]) (by norm_num)
+    (s := 4 / 7) (by norm_num [s₀]) le_rfl
   refine ⟨⟨_, hyes satFormula_mem_yes⟩, ⟨_, hno contradiction_mem_no⟩, ?_⟩
   rw [GapLin.length_reduce]
   decide
@@ -299,6 +301,13 @@ end CslibFrontierTests.GapGraphsGeography
 namespace CslibFrontierTests.GapLin
 
 open Cslib.Complexity Cslib.Logic.PL
+
+/-- The two occurrences of the large label cancel in the first equation. A short assignment
+defaults the second coordinate to false. -/
+example :
+    let F : XORSAT.System := [⟨[2 ^ 128, 2 ^ 128, 7], true⟩, ⟨[2 ^ 128], true⟩]
+    F.countSat (XORSAT.assignment F [true, true]) = 2 ∧
+      F.countSat (XORSAT.assignment F [true]) = 1 := by decide
 
 /-- The clause `x₀ ∨ ¬x₀ ∨ x₁` is satisfied by every assignment, so four of its seven equations
 hold, even though a variable repeats. -/

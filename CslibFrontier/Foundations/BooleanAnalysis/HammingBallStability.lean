@@ -15,7 +15,6 @@ import CslibFrontier.Foundations.BooleanAnalysis.NoiseAffine
 import CslibFrontier.Foundations.BooleanAnalysis.Peres
 import CslibFrontier.Foundations.BooleanAnalysis.RegularStability
 import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Foundations.Probability.Gaussian.QuadrantMono
 import Mathlib.Analysis.Real.Sqrt
 
 /-!
@@ -23,12 +22,12 @@ import Mathlib.Analysis.Real.Sqrt
 
 The Hamming ball in [O'Donnell, Proposition 5.25][ODonnell2014] uses a strict upper
 threshold. Its limiting mass is the upper tail `1 - Φ(t)`. The Gaussian quadrant
-function is defined with lower tails. Complementing both coordinates accounts for
-the difference, also when the correlation is 1 or −1.
+function is defined with lower tails. The upper quadrant identity follows from
+`Cslib.ForMathlib.ProbabilityTheory.gaussianQuadrant_one_sub_cdf`, including at
+correlations 1 and −1.
 
 ## Main results
 
-* `Cslib.BitString.gaussianQuadrant_one_sub_cdf` identifies the upper quadrant.
 * `Cslib.BitString.abs_noiseStability_strictHalfspace_sub_gaussianQuadrant_le`
   bounds the error by `48 √ε` for a unit vector with entries of magnitude ≤ `ε`.
   For `1024 ε ≤ 1`, multiplying the correlation by `1 - 1024 ε` moves it away
@@ -46,34 +45,6 @@ open scoped BigOperators
 namespace Cslib.BitString
 
 local notation "Φ" => cdf (gaussianReal 0 1)
-
-/-- The upper-tail version of the Gaussian quadrant, including both degenerate
-correlations [O'Donnell, Exercise 5.32][ODonnell2014]. The lower-tail version is
-`ProbabilityTheory.gaussianQuadrant_cdf_cdf`. -/
-theorem gaussianQuadrant_one_sub_cdf {ρ : ℝ} (hρ : |ρ| ≤ 1) (t : ℝ) :
-    gaussianQuadrant ρ (1 - Φ t) (1 - Φ t) =
-      (correlatedGaussian ρ).real {z | t < z.1 ∧ t < z.2} := by
-  let μ := correlatedGaussian ρ
-  let A := {z : ℝ × ℝ | z.1 ≤ t}
-  let B := {z : ℝ × ℝ | z.2 ≤ t}
-  have hA : MeasurableSet A := measurableSet_le measurable_fst measurable_const
-  have hB : MeasurableSet B := measurableSet_le measurable_snd measurable_const
-  have ha : μ.real A = Φ t := by
-    rw [cdf_eq_real, ← correlatedGaussian_map_fst ρ,
-      map_measureReal_apply measurable_fst measurableSet_Iic]
-    rfl
-  have hb : μ.real B = Φ t := by
-    rw [cdf_eq_real, ← correlatedGaussian_map_snd hρ,
-      map_measureReal_apply measurable_snd measurableSet_Iic]
-    rfl
-  have hs : {z : ℝ × ℝ | t < z.1 ∧ t < z.2} = (A ∪ B)ᶜ := by
-    ext z
-    simp [A, B]
-  rw [gaussianQuadrant_one_sub_one_sub hρ (cdf_nonneg _ _) (cdf_le_one _ _)
-    (cdf_nonneg _ _) (cdf_le_one _ _), gaussianQuadrant_cdf_cdf,
-    hs, probReal_compl_eq_one_sub (hA.union hB)]
-  change 1 - Φ t - Φ t + μ.real (A ∩ B) = 1 - μ.real (A ∪ B)
-  linarith [measureReal_union_add_inter (μ := μ) (s := A) hB]
 
 private theorem strict_halfspace_comparison {n : ℕ} {a : Fin n → ℝ} {ρ ε : ℝ}
     (hρ : |ρ| < 1) (ha : ∑ i, a i ^ 2 = 1)
@@ -93,7 +64,7 @@ private theorem strict_halfspace_comparison {n : ℕ} {a : Fin n → ℝ} {ρ ε
   change |(𝔼 x, noiseOp ρ (fun y => U.indicator (fun _ => (1 : ℝ)) (L x, L y)) x) -
       (correlatedGaussian ρ).real U| ≤ _ at h
   simp_rw [he, noiseOp_const_mul] at h
-  rw [gaussianQuadrant_one_sub_cdf hρ.le]
+  rw [Cslib.ForMathlib.ProbabilityTheory.gaussianQuadrant_one_sub_cdf]
   exact h
 
 private theorem equal_weights_unit {n : ℕ} (hn : 0 < n) :
