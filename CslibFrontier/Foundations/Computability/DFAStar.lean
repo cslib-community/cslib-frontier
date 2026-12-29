@@ -94,7 +94,7 @@ variable {α : Type u} {σ : Type v} (M : DFA α σ)
 `M.accepts∗` and a nonempty started factor, together with the start state when
 `x ∈ M.accepts∗`. These are the states of Yu's subset automaton for the star
 [Yu1997, §5.1.2, proof of Theorem 5.4]. -/
-def starStates (x : List α) : Set σ :=
+@[expose] def starStates (x : List α) : Set σ :=
   {q | ∃ u v, u ++ v = x ∧ u ∈ M.accepts∗ ∧ v ≠ [] ∧ M.eval v = q} ∪
     {q | q = M.start ∧ x ∈ M.accepts∗}
 
