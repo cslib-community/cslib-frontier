@@ -11,7 +11,6 @@ public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.Entries
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Doubling
 public import CslibFrontier.Foundations.Combinatorics.Multigraph.CircularLists
 import CslibFrontier.Foundations.GroupTheory.Perm.CycleWindow
-import Mathlib.Dynamics.PeriodicPts.Lemmas
 
 /-!
 # Labelling the trees of a forest by doubling
