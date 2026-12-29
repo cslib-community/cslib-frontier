@@ -51,9 +51,10 @@ indistinguishability and standard adaptive uniform `Encryption.INDCPA`) directly
 * `Cslib.Crypto.Homomorphic.PrimeGSW.closeTo_uniformEncryptSingle_ideal`,
   `.closeTo_uniformEncryptList_ideal`: unconditional single- and multi-bit statistical hiding under
   a uniform public matrix via `BitString.SubsetSum.dist_mul_le`.
-* `Cslib.Crypto.Homomorphic.PrimeGSW.baseIdealEncEnsemble_subExpINDCPA`,
-  `.baseEncEnsemble_subExpINDCPA`, `.baseScheme_indCPA`: sub-exponential and uniform IND-CPA for
-  base `PrimeGSW`.
+* `Cslib.Crypto.Homomorphic.PrimeGSW.baseScheme_indCPA_of_subExpPrimeDecisionLWE`,
+  `.baseIdealEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE`,
+  `.baseEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE`: uniform and sub-exponential IND-CPA
+  for base `PrimeGSW` from `SubExpPrimeDecisionLWE`.
 
 ## References
 
@@ -703,7 +704,8 @@ private theorem baseIdealEncEnsemble_to_target {k p : ℕ → ℕ} [∀ κ, Fact
 
 /-- Base exact-law `PrimeGSW` achieves sub-exponential IND-CPA directly from
 `SubExpPrimeDecisionLWE`. -/
-theorem baseIdealEncEnsemble_subExpINDCPA {k p : ℕ → ℕ} [∀ κ, Fact (Nat.Prime (p κ))]
+theorem baseIdealEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE {k p : ℕ → ℕ}
+    [∀ κ, Fact (Nat.Prime (p κ))]
     {noise : PrimeLWE.BoundedPrimeNoise p} {ε : ℝ}
     (hLWE : PrimeLWE.SubExpPrimeDecisionLWE p k noise ε) :
     SubExpCircuitIndistinguishable (baseEncWidth k p)
@@ -720,7 +722,8 @@ theorem baseIdealEncEnsemble_subExpINDCPA {k p : ℕ → ℕ} [∀ κ, Fact (Nat
 
 /-- Strict-PPT base `PrimeGSW` achieves sub-exponential IND-CPA from `SubExpPrimeDecisionLWE`
 whenever the noise sampler's total-variation error `noise.tvErr` decays sub-exponentially. -/
-theorem baseEncEnsemble_subExpINDCPA {k p : ℕ → ℕ} [∀ κ, Fact (Nat.Prime (p κ))]
+theorem baseEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE {k p : ℕ → ℕ}
+    [∀ κ, Fact (Nat.Prime (p κ))]
     {noise : PrimeLWE.BoundedPrimeNoise p} {ε : ℝ}
     (hLWE : PrimeLWE.SubExpPrimeDecisionLWE p k noise ε)
     (htv : SubExpTVErr noise.tvErr) :
@@ -753,7 +756,8 @@ theorem baseEncEnsemble_subExpINDCPA {k p : ℕ → ℕ} [∀ κ, Fact (Nat.Prim
         fun κ => (closeTo_idealKeyGen_noise (k := k κ) (m := samples (k κ) (p κ) κ) (p := p κ)
           (noise.sample_closeTo κ)).bind_left _
     exact h1.trans h2
-  exact ((hclose false).trans (baseIdealEncEnsemble_subExpINDCPA hLWE)).trans (hclose true).symm
+  exact ((hclose false).trans
+    (baseIdealEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE hLWE)).trans (hclose true).symm
 
 private theorem advantage_publicKeyGame_uniform_le {k p : ℕ → ℕ} [∀ κ, Fact (Nat.Prime (p κ))]
     (noise : PrimeLWE.BoundedPrimeNoise p) (adversary : Encryption.Adversary) (κ : ℕ) :
@@ -855,7 +859,7 @@ private theorem baseScheme_indCPA_pointwise {k p : ℕ → ℕ} [∀ κ, Fact (N
 
 /-- Standard adaptive two-stage uniform `Encryption.INDCPA` for `baseScheme k p noise` directly
 from `SubExpPrimeDecisionLWE` (requiring only the built-in `noise.tvErr_negligible`). -/
-theorem baseScheme_indCPA {k p : ℕ → ℕ} [∀ κ, Fact (Nat.Prime (p κ))]
+theorem baseScheme_indCPA_of_subExpPrimeDecisionLWE {k p : ℕ → ℕ} [∀ κ, Fact (Nat.Prime (p κ))]
     {noise : PrimeLWE.BoundedPrimeNoise p} {ε : ℝ}
     (hk : ComputableInPolyTime k encUnary encUnary)
     (hp : ComputableInPolyTime p encUnary encNat)

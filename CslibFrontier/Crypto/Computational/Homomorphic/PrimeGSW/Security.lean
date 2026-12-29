@@ -20,23 +20,25 @@ This module proves security and asymptotic bootstrappability of acyclic leveled 
 `PrimeLWE.SubExpPrimeDecisionLWE`:
 
 1. **Sub-exponential IND-CPA for leveled `PrimeGSW`:** via a `(2 * budget κ + 1)`-step top-down
-   acyclic hybrid argument (`leveledIdealEncEnsemble_subExpINDCPA`), peeling one public key at a
-   time from the top of the key chain (`LWE` computational hop followed by unconditional multi-bit
-   uniform-matrix statistical hiding via `closeTo_uniformEncryptList_ideal` and
-   `closeTo_uniformEncryptSingle_ideal`), with no circular-security assumption. When `noise.tvErr`
-   also decays sub-exponentially (`SubExpTVErr noise.tvErr`), `leveledEncEnsemble_subExpINDCPA`
-   lifts this to the actual strict-PPT leveled encryption ensemble.
-2. **Uniform `Encryption.INDCPA`:** `leveledScheme_indCPA` establishes standard adaptive two-stage
-   IND-CPA for the actual PPT leveled scheme from `SubExpPrimeDecisionLWE` alone.
+   acyclic hybrid argument (`leveledIdealEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE`),
+   peeling one public key at a time from the top of the key chain (`LWE` computational hop
+   followed by unconditional multi-bit uniform-matrix statistical hiding via
+   `closeTo_uniformEncryptList_ideal` and `closeTo_uniformEncryptSingle_ideal`), with no
+   circular-security assumption. When `noise.tvErr` also decays sub-exponentially
+   (`SubExpTVErr noise.tvErr`), `leveledEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE` lifts
+   this to the actual strict-PPT leveled encryption ensemble.
+2. **Uniform `Encryption.INDCPA`:** `leveledScheme_indCPA_of_subExpPrimeDecisionLWE` establishes
+   standard adaptive two-stage IND-CPA for the actual PPT leveled scheme from
+   `SubExpPrimeDecisionLWE` alone.
 3. **Asymptotic non-vacuity of bootstrappability:** `eventually_bootstrappable_of_quasiPoly_le`
    proves that every prime modulus family with `2 ^ (Nat.clog 2 (κ + 2) ^ 3) ≤ p κ` and
    polynomially bounded `k`, `B`, `bitWidth (p κ)` eventually satisfies the exact bootstrappability
    margin while remaining compatible with `SubExpPrimeDecisionLWE`'s ratio
    `p κ ≤ B κ * 2 ^ ((k κ) ^ ε)`.
-4. **Headline leveled FHE assembly:** `exists_leveled_of_subExpPrimeDecisionLWE` combines exact
+4. **Leveled FHE assembly:** `exists_leveled_of_subExpPrimeDecisionLWE` combines exact
    correctness, fixed budget-independent widths, strict-PPT algorithms, budget-independent `NC^1`
    decryption circuits (depth `O(log(k * log p))` with uniform polynomial-time synthesis), uniform
-   `Encryption.INDCPA`, and sub-exponential circuit IND-CPA into one top-level theorem.
+   `Encryption.INDCPA`, and sub-exponential circuit IND-CPA under `SubExpPrimeDecisionLWE`.
 
 ## Main definitions
 
@@ -45,13 +47,14 @@ This module proves security and asymptotic bootstrappability of acyclic leveled 
 
 ## Main results
 
-* `Cslib.Crypto.Homomorphic.PrimeGSW.leveledIdealEncEnsemble_subExpINDCPA`,
-  `.leveledEncEnsemble_subExpINDCPA`, `.leveledScheme_indCPA`: sub-exponential and uniform IND-CPA
-  for leveled `PrimeGSW`.
+* `Cslib.Crypto.Homomorphic.PrimeGSW.leveledScheme_indCPA_of_subExpPrimeDecisionLWE`,
+  `.leveledIdealEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE`,
+  `.leveledEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE`: uniform and sub-exponential
+  IND-CPA for leveled `PrimeGSW` from `SubExpPrimeDecisionLWE`.
 * `Cslib.Crypto.Homomorphic.PrimeGSW.eventually_bootstrappable_of_quasiPoly_le`: asymptotic
   satisfiability of the bootstrappability margin.
-* `Cslib.Crypto.Homomorphic.PrimeGSW.exists_leveled_of_subExpPrimeDecisionLWE`: headline leveled FHE
-  theorem from `SubExpPrimeDecisionLWE`.
+* `Cslib.Crypto.Homomorphic.PrimeGSW.exists_leveled_of_subExpPrimeDecisionLWE`: combined leveled
+  FHE assembly step from `SubExpPrimeDecisionLWE`.
 
 ## References
 
@@ -793,7 +796,7 @@ private theorem length_leveledHybridTransform_of_mem {k p : ℕ → ℕ} [∀ κ
 /-- Exact-law leveled `PrimeGSW` achieves sub-exponential IND-CPA directly from
 `SubExpPrimeDecisionLWE` for any polynomially bounded depth budget `budget`, without any
 circular-security assumption. -/
-theorem leveledIdealEncEnsemble_subExpINDCPA {k p budget : ℕ → ℕ}
+theorem leveledIdealEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE {k p budget : ℕ → ℕ}
     [∀ κ, Fact (Nat.Prime (p κ))] {noise : PrimeLWE.BoundedPrimeNoise p} {ε : ℝ}
     (hLWE : PrimeLWE.SubExpPrimeDecisionLWE p k noise ε)
     (hbudget : PolynomiallyBounded budget) :
@@ -923,7 +926,7 @@ private theorem leveledEncEnsemble_close_ideal {k p budget : ℕ → ℕ}
 
 /-- Strict-PPT leveled `PrimeGSW` achieves sub-exponential IND-CPA from `SubExpPrimeDecisionLWE`
 whenever `noise.tvErr` decays sub-exponentially. -/
-theorem leveledEncEnsemble_subExpINDCPA {k p budget : ℕ → ℕ}
+theorem leveledEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE {k p budget : ℕ → ℕ}
     [∀ κ, Fact (Nat.Prime (p κ))] {noise : PrimeLWE.BoundedPrimeNoise p} {ε : ℝ}
     (hLWE : PrimeLWE.SubExpPrimeDecisionLWE p k noise ε)
     (hbudget : PolynomiallyBounded budget) (htv : SubExpTVErr noise.tvErr) :
@@ -937,11 +940,13 @@ theorem leveledEncEnsemble_subExpINDCPA {k p budget : ℕ → ℕ}
     unfold samples rows; fun_prop
   have h0 := leveledEncEnsemble_close_ideal noise hkPoly hmPoly hbudget htv false
   have h1 := leveledEncEnsemble_close_ideal noise hkPoly hmPoly hbudget htv true
-  exact (h0.trans (leveledIdealEncEnsemble_subExpINDCPA hLWE hbudget)).trans h1.symm
+  exact (h0.trans
+    (leveledIdealEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE hLWE hbudget)).trans h1.symm
 
 /-- Standard uniform adaptive two-stage `Encryption.INDCPA` for leveled `PrimeGSW` from
 `SubExpPrimeDecisionLWE`. -/
-theorem leveledScheme_indCPA {k p budget : ℕ → ℕ} [∀ κ, Fact (Nat.Prime (p κ))]
+theorem leveledScheme_indCPA_of_subExpPrimeDecisionLWE {k p budget : ℕ → ℕ}
+    [∀ κ, Fact (Nat.Prime (p κ))]
     {noise : PrimeLWE.BoundedPrimeNoise p} {ε : ℝ}
     (hk : ComputableInPolyTime k encUnary encUnary)
     (hp : ComputableInPolyTime p encUnary encNat)
@@ -950,7 +955,7 @@ theorem leveledScheme_indCPA {k p budget : ℕ → ℕ} [∀ κ, Fact (Nat.Prime
     Encryption.INDCPA
       (Leveled.scheme (decryptionCircuits k p noise) budget).keyGen
       (Leveled.scheme (decryptionCircuits k p noise) budget).encrypt :=
-  Leveled.indCPA_scheme (baseScheme_indCPA hk hp hLWE)
+  Leveled.indCPA_scheme (baseScheme_indCPA_of_subExpPrimeDecisionLWE hk hp hLWE)
     (isPPTOn_baseScheme_keyGen noise hk hp) (isPPTOn_baseScheme_encrypt noise hk hp)
     (baseScheme_fixedWidth k p noise).secret_length hbudget (decryptionCircuits k p noise)
 
@@ -1027,8 +1032,8 @@ theorem eventually_bootstrappable_of_quasiPoly_le {k p B : ℕ → ℕ}
       _ = t ^ 3 := by ring
   exact lt_of_lt_of_le hprod ((Nat.pow_le_pow_right (by decide) hexp).trans hpl)
 
-/-- Headline leveled FHE theorem for prime-modulus GSW from `SubExpPrimeDecisionLWE`:
-for any poly-time prime-modulus family `(k, p, noise)` satisfying `SubExpPrimeDecisionLWE` and the
+/-- Assembly step for leveled prime-modulus GSW FHE under `SubExpPrimeDecisionLWE`: for any
+poly-time prime-modulus family `(k, p, noise)` satisfying `SubExpPrimeDecisionLWE` and the
 bootstrappability margin, there is one budget-independent `NC^1` leveled decryption circuit family
 (`DecryptionCircuit.leveledCircuit`, depth `O(log(k * log p))`, uniformly generated in polynomial
 time), and every polynomially bounded depth family `depth` is covered by an actual strict-PPT
@@ -1096,7 +1101,7 @@ theorem exists_leveled_of_subExpPrimeDecisionLWE {k p : ℕ → ℕ}
     (fresh_margin_of_bootstrappable_margin k p noise.bound hmargin)
   have hfw := baseScheme_fixedWidth k p noise
   have hboot := bootstrappable_of_margin k p noise hmargin
-  have hind := baseScheme_indCPA hk hp hLWE
+  have hind := baseScheme_indCPA_of_subExpPrimeDecisionLWE hk hp hLWE
   refine ⟨DecryptionCircuit.computableInPolyTime_leveledCircuit.comp (hk.prod hp),
     fun κ => DecryptionCircuit.depth_leveledCircuit_le_log (k κ) (p κ),
     fun budget κ first last payload tag hf hl hc =>
@@ -1109,7 +1114,7 @@ theorem exists_leveled_of_subExpPrimeDecisionLWE {k p : ℕ → ℕ}
       (isPPTOn_baseScheme_evaluate noise hk hp) hD hdepth
   have hbudgetPoly : PolynomiallyBounded budget := hbudget.polynomiallyBounded
   exact ⟨budget, hbudget, hle, hLcorr, hLperm, hLfw, hLkg, hLenc, hLdec, hLeval, hLind,
-    leveledIdealEncEnsemble_subExpINDCPA hLWE hbudgetPoly,
-    fun htv => leveledEncEnsemble_subExpINDCPA hLWE hbudgetPoly htv⟩
+    leveledIdealEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE hLWE hbudgetPoly,
+    fun htv => leveledEncEnsemble_subExpINDCPA_of_subExpPrimeDecisionLWE hLWE hbudgetPoly htv⟩
 
 end Cslib.Crypto.Homomorphic.PrimeGSW
