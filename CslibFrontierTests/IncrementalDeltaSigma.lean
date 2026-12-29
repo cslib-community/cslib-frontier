@@ -5,15 +5,15 @@ Authors: Matthew Doty
 -/
 
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Languages.Electrical.IncrementalDeltaSigma
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Fin.VecNotation
-import Mathlib.Data.Fintype.Basic
+import Mathlib.Data.Fintype.Basic -- shake: keep (instance for `fin_cases`)
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.NormNum.Abs
 import Mathlib.Tactic.Ring
 
 /-!
