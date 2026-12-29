@@ -13,7 +13,6 @@ public import Mathlib.MeasureTheory.Integral.Bochner.Basic
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.ConvexBoundary
 import Mathlib.MeasureTheory.Integral.Layercake
-import Mathlib.Tactic.Linarith
 
 /-!
 # Smoothing a comparison on convex sets
@@ -47,7 +46,7 @@ variable {X : Type*} [MeasurableSpace X] {μ ν : Measure X}
 
 /-- A uniform comparison on the positive upper levels of a unit-interval-valued
 test transfers to its expectations under arbitrary finite measures. -/
-theorem abs_integral_sub_le_of_superlevels {f : X → ℝ} (hμ : AEMeasurable f μ)
+private theorem abs_integral_sub_le_of_superlevels {f : X → ℝ} (hμ : AEMeasurable f μ)
     (hν : AEMeasurable f ν) (hb : ∀ x, f x ∈ Icc (0 : ℝ) 1)
     (h : ∀ t ∈ Ioc (0 : ℝ) 1, |μ.real {x | t ≤ f x} - ν.real {x | t ≤ f x}| ≤ δ) :
     |(∫ x, f x ∂μ) - ∫ x, f x ∂ν| ≤ δ := by
@@ -176,5 +175,20 @@ theorem abs_measureReal_sub_stdGaussian_le_of_convexCutoff (hε : 0 < ε)
     rw [zero_add] at hb
     unfold G at *
     linarith [measureReal_mono (μ := μ) hsub]
+
+-- The scaled Gaussian has mass gap 1/4 on the whole line. At width 1/28 the
+-- two transfers together give a bound of 1/2 on every convex event.
+private example {K : Set ℝ} (hK : Convex ℝ K) :
+    |((3 / 4 : NNReal) • stdGaussian ℝ).real K - (stdGaussian ℝ).real K| ≤ 1 / 2 := by
+  have hgap (s : Set ℝ) :
+      |((3 / 4 : NNReal) • stdGaussian ℝ).real s - (stdGaussian ℝ).real s| ≤ 1 / 4 := by
+    rw [measureReal_nnreal_smul_apply, abs_le]
+    norm_num
+    constructor <;> linarith [measureReal_le_one (μ := stdGaussian ℝ) (s := s),
+      measureReal_nonneg (μ := stdGaussian ℝ) (s := s)]
+  refine (abs_measureReal_sub_stdGaussian_le_of_convexCutoff
+    (by norm_num : (0 : ℝ) < 1 / 28) (δ := 1 / 4) (fun s _ hs =>
+      abs_integral_convexCutoff_sub_le hs _ fun t _ _ => hgap t) hK).trans ?_
+  norm_num
 
 end Cslib.ForMathlib.ProbabilityTheory
