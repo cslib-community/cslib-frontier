@@ -2295,17 +2295,14 @@ private theorem roExecCut_echoDouble_separation (outLen : ℕ → ℕ) (C : Fins
     fun h => roEcho_not_adversaryCap_feedbackEnv C h.2.1,
     roEcho_not_hasPolyRequestCost⟩
 
-/-- Positive witnesses exercising all public `UCGlobalSetup.ExecCut` declarations on
-`outLen := fun κ => κ + 1` (plus `fun _ => 1` and `id` for binary-to-unary and impossibility). -/
-private example (C : Finset (Fin 1)) {Q R : Type} (control : WordPort Q R)
-    (minCap : ℕ → ℕ) (A : ExecAdversary 1 (List Bool) (List Bool) Unit Unit Q R)
-    (hA : A.IsPPT (WordPort.sum localROPartyPort roUnitNetPort) control)
-    (Z : Environment 1 (List Bool) (List Bool) Q R)
-    (hZ : Z.IsPPT localROPartyPort control)
-    (hZCost : HasPolyRequestCost localROPartyPort control Z) :
+/-- Closed positive witnesses exercising all public `UCGlobalSetup.ExecCut` declarations (plus
+`eval_exec_localROProto`) on `outLen := fun κ => κ + 1`, instantiated with
+`(dummyAdversary, roSameKeyEnv)` (plus `id` for impossibility). -/
+private example (C : Finset (Fin 1)) (minCap : ℕ → ℕ) :
     let outLen : ℕ → ℕ := fun κ => κ + 1
     let ctl := WordPort.sum localROPartyPort roUnitNetPort
-    ComputableInPolyTime (fun _ : ℕ => 1) encUnary encUnary ∧
+    let A := dummyAdversary 1 (RoutedNetQ 1 (List Bool) Unit) (RoutedNetR (List Bool) Unit)
+    let Z := roSameKeyEnv
     (localROProto outLen).IsPPT localROPartyPort roUnitNetPort ∧
     (localUncachedROProto outLen).IsPPT localROPartyPort roUnitNetPort ∧
     ¬ (indepROFunc id).IsPPT localROPartyPort roUnitNetPort ∧
@@ -2314,74 +2311,78 @@ private example (C : Finset (Fin 1)) {Q R : Type} (control : WordPort Q R)
     (Computational.ProtocolCap localROPartyPort roUnitNetPort (localROProto outLen) A C Z ↔
       Computational.ProtocolCap localROPartyPort roUnitNetPort
         (indepROFunc outLen).toProtocol A C Z) ∧
-    (Computational.ExecCap localROPartyPort roUnitNetPort control (localROProto outLen) A C Z ↔
-      Computational.ExecCap localROPartyPort roUnitNetPort control
+    (Computational.ExecCap localROPartyPort roUnitNetPort ctl (localROProto outLen) A C Z ↔
+      Computational.ExecCap localROPartyPort roUnitNetPort ctl
         (indepROFunc outLen).toProtocol A C Z) ∧
     Computational.ProtocolCap localROPartyPort roUnitNetPort (localROProto outLen) A C Z ∧
     Computational.ProtocolCap localROPartyPort roUnitNetPort (indepROFunc outLen).toProtocol A C Z ∧
     Computational.ProtocolCap localROPartyPort roUnitNetPort (localUncachedROProto outLen) A C Z ∧
-    Computational.ExecCap localROPartyPort roUnitNetPort control (localROProto outLen) A C Z ∧
-    Computational.ExecCap localROPartyPort roUnitNetPort control
+    Computational.ExecCap localROPartyPort roUnitNetPort ctl (localROProto outLen) A C Z ∧
+    Computational.ExecCap localROPartyPort roUnitNetPort ctl
       (indepROFunc outLen).toProtocol A C Z ∧
-    (localROExecCutSource outLen control).Tests localROPartyPort control A C Z ∧
+    (localROExecCutSource outLen ctl).Tests localROPartyPort ctl A C Z ∧
     Computational.ConcreteEmulates
-      (localROExecCutPPTBudgetSource outLen control minCap)
-      (indepROExecCutPPTBudgetTarget outLen control minCap)
+      (localROExecCutPPTBudgetSource outLen ctl minCap)
+      (indepROExecCutPPTBudgetTarget outLen ctl minCap)
       (localROProto outLen) (indepROFunc outLen).toProtocol (fun _ r => r) (fun _ _ => 0) ∧
     Computational.ConcreteEmulates
-      (localROExecCutRuntimeSource outLen control minCap)
-      (indepROExecCutRuntimeTarget outLen control minCap)
+      (localROExecCutRuntimeSource outLen ctl minCap)
+      (indepROExecCutRuntimeTarget outLen ctl minCap)
       (localROProto outLen) (indepROFunc outLen).toProtocol (fun _ r => r) (fun _ _ => 0) ∧
-    Computational.EmulatesOn localROPartyPort control
-      (localROExecCutSource outLen control) (indepROExecCutTarget outLen control)
+    Computational.EmulatesOn localROPartyPort ctl
+      (localROExecCutSource outLen ctl) (indepROExecCutTarget outLen ctl)
       (localROProto outLen) (indepROFunc outLen).toProtocol ∧
     IsPPT encBool (fun κ z => exec (localROProto outLen) A C Z κ z) ∧
     IsPPT encBool (fun κ z => exec (indepROFunc outLen).toProtocol A C Z κ z) ∧
     roSameKeyEnv.IsPPT localROPartyPort ctl ∧
     HasPolyRequestCost localROPartyPort ctl roSameKeyEnv ∧
     (∀ S κ z, advantage (localROProto outLen) (localUncachedROProto outLen)
-      (dummyAdversary 1 _ _) S ∅ roSameKeyEnv κ z = 1 - (2⁻¹ : ℝ≥0) ^ outLen κ) ∧
+      A S ∅ roSameKeyEnv κ z = 1 - (2⁻¹ : ℝ≥0) ^ outLen κ) ∧
     ¬ Computational.EmulatesOn localROPartyPort ctl
       (localROExecCutSource outLen ctl)
       (Computational.Profile.execCut localROPartyPort roUnitNetPort ctl
         (localUncachedROProto outLen))
       (localROProto outLen) (localUncachedROProto outLen) := by
-  intro outLen ctl
-  have hpoly : PolynomiallyBounded outLen := by
-    exact PolynomiallyBounded.of_forall_le 1 1 fun κ => by simp [outLen]
+  intro outLen ctl A Z
+  have hpoly : PolynomiallyBounded outLen :=
+    PolynomiallyBounded.of_forall_le 1 1 fun κ => by simp [outLen]
   have hout : ComputableInPolyTime outLen encUnary encUnary := by
     dsimp only [outLen]
     realize_ppt
-  have hTests := localROExecCutSource_tests_of_cost hpoly control hA C hZ hZCost
-  have hTargetTests : (indepROExecCutTarget outLen control).Tests localROPartyPort control A C Z :=
-    ⟨hZ, execCap_indepROFunc_of_cost hpoly control hA C Z hZCost⟩
-  have _ := localROProto_execCut_pptBudget_witness outLen control minCap ⟨hA, trivial⟩
-  have _ := localROProto_execCut_runtime_witness outLen control minCap ⟨hA, trivial⟩
-  have _ := localROProto_execCut_witness_indepROFunc outLen control ⟨hA, trivial⟩
-  have _ := isPPT_real_exec_localROProto_execCut hout control ⟨hA, trivial⟩ C hTests
-  have _ := isPPT_ideal_exec_indepROFunc_execCut hout control ⟨hA, trivial⟩ C hTargetTests
-  exact ⟨computableInPolyTime_unary_of_binary_polyBounded (.const 1)
-      (PolynomiallyBounded.const 1),
-    localROProto_isPPT hout, localUncachedROProto_isPPT hout, not_isPPT_indepROFunc_id,
-    eval_exec_localROProto_eq_indepROFunc outLen A C Z,
+  have hA : A.IsPPT (WordPort.sum localROPartyPort roUnitNetPort) ctl :=
+    Adversary.isPPT_dummyAdversary 1 ctl
+  have hTests :=
+    localROExecCutSource_tests_of_cost hpoly ctl hA C roSameKeyEnv_isPPT
+      roSameKeyEnv_hasPolyRequestCost
+  have hTargetTests : (indepROExecCutTarget outLen ctl).Tests localROPartyPort ctl A C Z :=
+    ⟨roSameKeyEnv_isPPT,
+      execCap_indepROFunc_of_cost hpoly ctl hA C Z roSameKeyEnv_hasPolyRequestCost⟩
+  have _ := localROProto_execCut_pptBudget_witness outLen ctl minCap ⟨hA, trivial⟩
+  have _ := localROProto_execCut_runtime_witness outLen ctl minCap ⟨hA, trivial⟩
+  have _ := localROProto_execCut_witness_indepROFunc outLen ctl ⟨hA, trivial⟩
+  have _ := isPPT_real_exec_localROProto_execCut hout ctl ⟨hA, trivial⟩ C hTests
+  have _ := isPPT_ideal_exec_indepROFunc_execCut hout ctl ⟨hA, trivial⟩ C hTargetTests
+  exact ⟨localROProto_isPPT hout, localUncachedROProto_isPPT hout, not_isPPT_indepROFunc_id,
+    eval_exec_localROProto outLen A C Z,
     protocolCap_localROProto_iff_indepROFunc outLen A C Z,
-    execCap_localROProto_iff_indepROFunc outLen control A C Z,
+    execCap_localROProto_iff_indepROFunc outLen ctl A C Z,
     protocolCap_localROProto_of_length hpoly A C Z,
     protocolCap_indepROFunc_of_length hpoly A C Z,
     protocolCap_localUncachedROProto_of_length hpoly A C Z,
-    execCap_localROProto_of_cost hpoly control hA C Z hZCost,
-    execCap_indepROFunc_of_cost hpoly control hA C Z hZCost,
+    execCap_localROProto_of_cost hpoly ctl hA C Z roSameKeyEnv_hasPolyRequestCost,
+    execCap_indepROFunc_of_cost hpoly ctl hA C Z roSameKeyEnv_hasPolyRequestCost,
     hTests,
-    localROProto_execCut_concreteEmulates_indepROFunc outLen control minCap,
-    localROProto_execCut_concreteEmulates_indepROFunc_runtime outLen control minCap,
-    localROProto_execCut_emulatesOn_indepROFunc outLen control,
-    isPPT_real_exec_localROProto_of_cost hout control hA C hZ hZCost,
-    isPPT_ideal_exec_indepROFunc_of_cost hout control hA C hZ hZCost,
+    localROProto_execCut_concreteEmulates_indepROFunc outLen ctl minCap,
+    localROProto_execCut_concreteEmulates_indepROFunc_runtime outLen ctl minCap,
+    localROProto_execCut_emulatesOn_indepROFunc outLen ctl,
+    isPPT_real_exec_localROProto_of_cost hout ctl hA C roSameKeyEnv_isPPT
+      roSameKeyEnv_hasPolyRequestCost,
+    isPPT_ideal_exec_indepROFunc_of_cost hout ctl hA C roSameKeyEnv_isPPT
+      roSameKeyEnv_hasPolyRequestCost,
     roSameKeyEnv_isPPT, roSameKeyEnv_hasPolyRequestCost,
     advantage_localRO_uncachedRO_roSameKeyEnv_eq outLen,
-    not_emulatesOn_execCut_localRO_uncachedRO hpoly (Filter.Eventually.of_forall fun _ => by
-      dsimp only [outLen]
-      omega)⟩
+    not_emulatesOn_execCut_localRO_uncachedRO hpoly
+      (Filter.Eventually.of_forall fun _ => Nat.succ_pos _).frequently⟩
 
 end ExecCutROTests
 

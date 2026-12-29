@@ -7,16 +7,15 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.ComputationalConcrete
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.GlobalROConcrete
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Sampling.BitString
-import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Crypto.Protocols.UC.PPT.RepliesFitPost
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
-import CslibFrontier.Foundations.Data.BitString.WordsOfLength
+import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
@@ -34,7 +33,7 @@ execution PPT laws, and non-vacuity / impossibility separations for `localROProt
 
 * **Word ports:** `roBitsPort` wraps `Decoder.bits` on `List Bool`, `localROPartyPort :=
   WordPort.party roBitsPort` serves single-party bitstring queries and optional replies, and
-  `roUnitNetPort` reuses `Computational.UCSharpnessInternal.unitPort`.
+  `roUnitNetPort := WordPort.ofDecoder .unit .unit` serves the unit network/backdoor channel.
 * **Weakest `outLen` hypotheses:**
   - `localROProto_execCut_pptBudget_witness`, `localROProto_execCut_concreteEmulates_indepROFunc`,
     `localROProto_execCut_runtime_witness`,
@@ -52,9 +51,7 @@ execution PPT laws, and non-vacuity / impossibility separations for `localROProt
     `AdversaryRequestCostBounded` and no `SteadyAdversaryAdmissible`).
   - `localROProto_isPPT`, `localUncachedROProto_isPPT`, `isPPT_real_exec_localROProto_of_cost`,
     and `isPPT_ideal_exec_indepROFunc_of_cost` require `ComputableInPolyTime outLen encUnary
-    encUnary` (matching `ComputableInPolyTime.uniformBits`, and implied by
-    `ComputableInPolyTime outLen encUnary encNat` plus `PolynomiallyBounded outLen` via
-    `computableInPolyTime_unary_of_binary_polyBounded`).
+    encUnary` (matching `ComputableInPolyTime.uniformBits`).
 * **Why `indepROFunc` is certified via `localROProto`:** `indepROFunc outLen` stores the security
   parameter `s.1 : ℕ` inside its state rather than reading `κ` from the outer machine parameter,
   while `IdealFunctionality.PPTCertificate` uses a `κ`-independent `stateCodec` and `growth req`.
@@ -131,8 +128,9 @@ open scoped ENNReal NNReal
 @[expose] def localROPartyPort : WordPort (Fin 1 × List Bool) (Option (List Bool)) :=
   WordPort.party roBitsPort
 
-/-- Unit network/backdoor word port, reusing `Computational.UCSharpnessInternal.unitPort`. -/
-abbrev roUnitNetPort : WordPort Unit Unit := Computational.UCSharpnessInternal.unitPort
+/-- Unit network/backdoor word port for `localROProto`, `indepROFunc`, and
+`localUncachedROProto`. -/
+abbrev roUnitNetPort : WordPort Unit Unit := WordPort.ofDecoder .unit .unit
 
 /-- `Computational.Profile.execCut`-hardened source profile for `localROProto outLen` over
 control port `control` (`#10521`). -/
@@ -192,18 +190,6 @@ instance, used to separate memoized `localROProto` from a stateless oracle under
       onBackdoor := fun _ => pure () }
     (fun κ _ => uncachedROSetup outLen κ)
 
-/-- Binary-time plus polynomially bounded `outLen` yields unary-time `outLen`, matching
-`ComputableInPolyTime.uniformBits`. -/
-theorem computableInPolyTime_unary_of_binary_polyBounded {outLen : ℕ → ℕ}
-    (hbin : ComputableInPolyTime outLen encUnary encNat)
-    (hpoly : PolynomiallyBounded outLen) :
-    ComputableInPolyTime outLen encUnary encUnary := by
-  obtain ⟨c, d, -, -, hcd⟩ := ControlTime.exists_le_gluePoly hpoly
-  exact ComputableInPolyTime.binary_to_unary_bounded hbin
-    (by
-      unfold ControlTime.gluePoly
-      realize_ppt) hcd
-
 /-! ### Uniform strict-PPT certificates -/
 
 private def roCacheDec : Decoder (encMemoCache encBits encBits) :=
@@ -211,34 +197,6 @@ private def roCacheDec : Decoder (encMemoCache encBits encBits) :=
 
 private def localROStateCodec : WordCodec (Unit × List (List Bool × List Bool)) :=
   WordCodec.prod punitWordCodec (WordCodec.ofDecoder roCacheDec)
-
-private theorem eval_memoize_uniformBits (n : ℕ) (x : List Bool)
-    (cache : List (List Bool × List Bool)) :
-    (memoize (fun _ => BitString.uniformBits n) x cache).eval =
-      memoize (fun _ => BitString.uniformList n) x cache := by
-  cases hlu : cache.lookup x with
-  | some v => simp [memoize_of_some _ _ _ v hlu]
-  | none =>
-    rw [memoize_of_none _ _ _ hlu, memoize_of_none _ _ _ hlu, ProbComp.eval_bind]
-    simp only [BitString.eval_uniformBits, ProbComp.eval_pure]
-    rfl
-
-private theorem mem_closeEval_of_mem_support_lowerWith_empty {α : Type}
-    (p : ProbOracleComp OracleSpec.empty α) {a : α}
-    (ha : a ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty 0 p)) :
-    a ∈ (Machine.closeEval p).support := by
-  induction p using ProbOracleComp.induction with
-  | pure y =>
-    rw [ProbOracleComp.lowerWith_pure] at ha
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure ha
-    simp
-  | sample_bind n cont ih =>
-    rw [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample,
-      ProbOracleComp.sample_unifFin] at ha
-    obtain ⟨i, _, hi⟩ := OracleComp.mem_supportWith_freeMBind_iff.mp ha
-    rw [Machine.closeEval_bind, Machine.closeEval_sample, PMF.mem_support_bind_iff]
-    exact ⟨i, by simp [ProbComp.eval_unifFin, Probability.PMF.uniformOfFintype_apply], ih i hi⟩
-  | query_bind q _ _ => exact q.elim
 
 private theorem localROProto_handle_inl (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 1))
     (i : Fin 1) (x : List Bool) (s : Unit × List (List Bool × List Bool)) :
@@ -291,22 +249,18 @@ private theorem localROProto_wordStep_inl_isPPT {outLen : ℕ → ℕ}
         wordHandle (localROProto outLen) WordInterface.empty
           (WordInterface.protocol localROPartyPort roUnitNetPort)
           (fun _ _ => localROStateCodec) x.1 (.inl (), x.2.1.2) x.2.2) := by
+  let X := PPTParam 1 × ((Unit ⊕ Unit) × List Bool) × List Bool
   let encIn := encHandlerCall (encPPTParam 1) (encFinite (Unit ⊕ Unit)) encBits
   have _ := localROPartyPort.queryDecoder.computableInPolyTime
   have _ := roCacheDec.computableInPolyTime
-  have hdecQ : ComputableInPolyTime (fun x : PPTParam 1 × ((Unit ⊕ Unit) × List Bool) × List Bool =>
-      (localROPartyPort.queryDecoder.decode x.2.1.2).2) encIn encBits := by
-    unfold encIn encHandlerCall
-    realize_ppt
-  have hdecC : ComputableInPolyTime (fun x : PPTParam 1 × ((Unit ⊕ Unit) × List Bool) × List Bool =>
-      (localROStateCodec.decode x.2.2).2) encIn (encMemoCache encBits encBits) := by
-    change ComputableInPolyTime (fun x => roCacheDec.decode (dropDelimited x.2.2)) encIn _
-    unfold encIn encHandlerCall
-    realize_ppt
-  have hlen : ComputableInPolyTime (fun x : PPTParam 1 × ((Unit ⊕ Unit) × List Bool) × List Bool =>
-      outLen x.1.secParam) encIn encUnary := by
-    unfold encIn encHandlerCall
-    realize_ppt
+  have hdecQ : ComputableInPolyTime (fun x : X => (localROPartyPort.queryDecoder.decode x.2.1.2).2)
+      encIn encBits := by realize_ppt [X, encIn, encHandlerCall]
+  have hdecC : ComputableInPolyTime (fun x : X => (localROStateCodec.decode x.2.2).2)
+      encIn (encMemoCache encBits encBits) := by
+    change ComputableInPolyTime (fun x : X => roCacheDec.decode (dropDelimited x.2.2)) encIn _
+    realize_ppt [X, encIn, encHandlerCall]
+  have hlen : ComputableInPolyTime (fun x : X => outLen x.1.secParam) encIn encUnary := by
+    realize_ppt [X, encIn, encHandlerCall]
   have hpost : ComputableInPolyTime (fun r : List Bool × List (List Bool × List Bool) =>
       (localROPartyPort.reply (some r.1), localROStateCodec.enc ((), r.2)))
       (encProd encBits (encMemoCache encBits encBits)) (encProd encBits encBits) := by
@@ -328,8 +282,7 @@ private theorem localROProto_wordStep_inr_isPPT (outLen : ℕ → ℕ) :
           (fun _ _ => localROStateCodec) x.1 (.inr (), x.2.1.2) x.2.2) := by
   have hst : ComputableInPolyTime (fun x : PPTParam 1 × ((Unit ⊕ Unit) × List Bool) × List Bool =>
       x.2.2) (encHandlerCall (encPPTParam 1) (encFinite (Unit ⊕ Unit)) encBits) encBits := by
-    unfold encHandlerCall
-    realize_ppt
+    realize_ppt [encHandlerCall]
   have hnp := WordCodec.normalize_prod (e := encUnit) (fun _ => punitWordCodec)
     (fun _ => WordCodec.ofDecoder roCacheDec) (by realize_ppt [punitWordCodec])
     (roCacheDec.computableInPolyTime.encoding_comp.comp (.snd encUnit encBits))
@@ -344,26 +297,23 @@ private theorem localROProto_wordStep_inr_isPPT (outLen : ℕ → ℕ) :
 theorem localROProto_isPPT {outLen : ℕ → ℕ}
     (hout : ComputableInPolyTime outLen encUnary encUnary) :
     (localROProto outLen).IsPPT localROPartyPort roUnitNetPort := by
+  let iE := WordInterface.protocol localROPartyPort roUnitNetPort
   have hlenEq (c' : List (List Bool × List Bool)) :
       (localROStateCodec.enc ((), c')).length = 1 + (encMemoCache encBits encBits c').length := by
     change (delimit ([] : List Bool) ++ encMemoCache encBits encBits c').length = _
     simp [delimit_nil, Nat.add_comm]
   exact ⟨{
     codec := fun _ _ => localROStateCodec
-    init := (ComputableInPolyTime.const (localROStateCodec.enc ((), []))).isPPTOn.congr fun _ =>
-      by
-        simp only [localROProto, HybridFunctionality.close, HybridFunctionality.toMachine,
-          Machine.comp, gRO, map_pure, bind_pure_comp, ProbComp.eval_pure]
-        rfl
+    init := (ComputableInPolyTime.const (localROStateCodec.enc ((), []))).isPPTOn.congr fun _ => by
+      simp only [localROProto, HybridFunctionality.close, HybridFunctionality.toMachine,
+        Machine.comp, gRO, map_pure, bind_pure_comp, ProbComp.eval_pure]
+      rfl
     handle := IsOraclePPTOn.finite_cases (Operation := Empty) (Tag := Unit ⊕ Unit)
       (tagEncoding := encFinite (Unit ⊕ Unit))
       (tag := fun x : PPTParam 1 × ((Unit ⊕ Unit) × List Bool) × List Bool => x.2.1.1)
-      (branch := fun ch x => wordHandle (localROProto outLen) WordInterface.empty
-        (WordInterface.protocol localROPartyPort roUnitNetPort) (fun _ _ => localROStateCodec)
-        x.1 (ch, x.2.1.2) x.2.2)
-      (by
-        unfold encHandlerCall
-        realize_ppt) fun
+      (branch := fun ch x => wordHandle (localROProto outLen) WordInterface.empty iE
+        (fun _ _ => localROStateCodec) x.1 (ch, x.2.1.2) x.2.2)
+      (by realize_ppt [encHandlerCall]) fun
         | .inl () => localROProto_wordStep_inl_isPPT hout
         | .inr () => localROProto_wordStep_inr_isPPT outLen
     normalize := (WordCodec.normalize_prod (e := encPPTParam 1) (fun _ => punitWordCodec)
@@ -377,20 +327,20 @@ theorem localROProto_isPPT {outLen : ℕ → ℕ}
     preserve := fun p req s res hres => by
       rcases s with ⟨⟨⟩, cache⟩
       rcases req with ⟨⟨⟩ | ⟨⟩, w⟩
-      · have hres' : res ∈ OracleComp.support (wordHandle (localROProto outLen)
-            WordInterface.empty (WordInterface.protocol localROPartyPort roUnitNetPort)
-            (fun _ _ => localROStateCodec) p (.inl (), w) (localROStateCodec.enc ((), cache))) :=
+      · have hres' : res ∈ OracleComp.support (wordHandle (localROProto outLen) WordInterface.empty
+            iE (fun _ _ => localROStateCodec) p (.inl (), w) (localROStateCodec.enc ((), cache))) :=
           hres
         rw [localROProto_wordHandle_inl, localROStateCodec.decode_enc,
           ProbOracleComp.sample_map, OracleComp.mem_supportWith_map_iff] at hres'
         obtain ⟨r, hr, rfl⟩ := hres'
+        have hcl := mem_closeEval_of_mem_lowerWith_empty
+          ((ProbOracleComp.lowerWith_sample WordInterface.empty 0 _).symm ▸ hr)
+        rw [Machine.closeEval_sample, ProbComp.eval_memoize] at hcl
         have hgr := memoize_cache_growth_le encBits encBits
           (fun _ => BitString.uniformList (outLen p.secParam))
           (localROPartyPort.queryDecoder.decode w).2 cache (outLen p.secParam)
           (fun _ hw => (BitString.length_of_mem_support_uniformList hw).le) r
-          (eval_memoize_uniformBits .. ▸ Machine.closeEval_sample .. ▸
-            mem_closeEval_of_mem_support_lowerWith_empty _
-              ((ProbOracleComp.lowerWith_sample _ _ _).symm ▸ hr))
+          (by simpa only [BitString.eval_uniformBits] using hcl)
         have hq : (localROPartyPort.queryDecoder.decode w).2.length ≤ w.length :=
           length_dropDelimited_le w
         rw [encBits_apply] at hgr
@@ -398,9 +348,8 @@ theorem localROProto_isPPT {outLen : ℕ → ℕ}
           (localROStateCodec.enc ((), cache)).length + (4 * w.length + 2 * outLen p.secParam + 3)
         rw [hlenEq r.2, hlenEq cache]
         omega
-      · have hres' : res ∈ OracleComp.support (wordHandle (localROProto outLen)
-            WordInterface.empty (WordInterface.protocol localROPartyPort roUnitNetPort)
-            (fun _ _ => localROStateCodec) p (.inr (), w) (localROStateCodec.enc ((), cache))) :=
+      · have hres' : res ∈ OracleComp.support (wordHandle (localROProto outLen) WordInterface.empty
+            iE (fun _ _ => localROStateCodec) p (.inr (), w) (localROStateCodec.enc ((), cache))) :=
           hres
         rw [localROProto_wordHandle_inr, localROStateCodec.decode_enc] at hres'
         exact (OracleComp.eq_of_mem_supportWith_pure hres').symm ▸ Nat.le_add_right _ _ }⟩
@@ -513,15 +462,6 @@ theorem localUncachedROProto_isPPT {outLen : ℕ → ℕ}
 
 /-! ### Impossibility of `IdealFunctionality.IsPPT` for `indepROFunc id` -/
 
-private theorem card_words_length_le_lt (B : ℕ) :
-    ((Finset.range (B + 1)).biUnion BitString.wordsOfLength).card < 2 ^ (B + 1) := by
-  induction B with
-  | zero => simp [BitString.card_wordsOfLength]
-  | succ B ih =>
-    rw [Finset.range_add_one, Finset.biUnion_insert, pow_succ]
-    exact lt_of_le_of_lt (Finset.card_union_le _ _)
-      ((Nat.add_lt_add_of_le_of_lt (BitString.card_wordsOfLength (B + 1)).le ih).trans_eq (by ring))
-
 private theorem enc_cache_length_le_of_cert
     (cert : IdealFunctionality.PPTCertificate (indepROFunc id) localROPartyPort roUnitNetPort)
     (κ G : ℕ) (qs : List (List Bool))
@@ -545,12 +485,11 @@ private theorem enc_cache_length_le_of_cert
         rw [localROPartyPort.queryDecoder.decode_enc]
         dsimp only [indepROFunc, StateT.run]
         rw [ProbComp.eval_bind]
-        refine (PMF.mem_support_bind_iff _ _ _).mpr ⟨(v, (q, v) :: qs.zip vs), by
-          rw [ProbComp.eval_memoize, memoize_of_none _ _ _ hmiss]
-          exact (PMF.mem_support_bind_iff _ _ _).mpr ⟨v, by
-            simp only [id_eq, BitString.eval_uniformBits]
-            exact BitString.mem_support_uniformList_iff.mpr (hv v (List.mem_cons_self ..)),
-            by simp⟩, by simp⟩)
+        refine (PMF.mem_support_bind_iff _ _ _).mpr ⟨(v, (q, v) :: qs.zip vs), ?_, by simp⟩
+        rw [ProbComp.eval_memoize, memoize_of_none _ _ _ hmiss]
+        exact (PMF.mem_support_bind_iff _ _ _).mpr ⟨v, by
+          simpa only [id_eq, BitString.eval_uniformBits] using
+            BitString.mem_support_uniformList_iff.mpr (hv v (List.mem_cons_self ..)), by simp⟩)
     have hih := ih (fun q' hq' => hG q' (List.mem_cons_of_mem _ hq')) hnd'.2 vs hl'
       (fun w hw => hv w (List.mem_cons_of_mem _ hw))
     have hgq := hG q (List.mem_cons_self ..)
@@ -572,22 +511,20 @@ private theorem indepROFunc_id_pigeonhole
     funext j
     exact Subtype.ext (by simpa [List.getElem?_ofFn, j.isLt] using congrArg (·[j.val]?) hm)
   let B := (cert.stateCodec.enc (κ, [])).length + 2 ^ r * G
-  have hsub : Finset.univ.image encF ⊆ (Finset.range (B + 1)).biUnion BitString.wordsOfLength := by
+  have hsub : Finset.univ.image encF ⊆ BitString.shortWords B := by
     rintro _ hw
     obtain ⟨f, _, rfl⟩ := Finset.mem_image.mp hw
-    have hbd := enc_cache_length_le_of_cert cert κ G qs
+    refine BitString.mem_shortWords.mpr ((enc_cache_length_le_of_cert cert κ G qs
       (fun q hq => hG q (BitString.mem_wordsOfLength.mp (Finset.mem_toList.mp hq)))
       (Finset.nodup_toList _) (List.ofFn fun j => (f j).val) (by simp) fun v hv => by
         obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hv
-        exact (f j).property
-    exact Finset.mem_biUnion.mpr ⟨(encF f).length, Finset.mem_range.mpr
-      (Nat.lt_succ_of_le (hbd.trans_eq (by rw [hlen]))), BitString.mem_wordsOfLength.mpr rfl⟩
+        exact (f j).property).trans_eq (by rw [hlen]))
   have hcard : 2 ^ (2 ^ r * κ) < 2 ^ (B + 1) :=
     calc 2 ^ (2 ^ r * κ) = (Finset.univ.image encF).card := by
             rw [Finset.card_image_of_injective _ hinj]
             simp [← pow_mul, hlen, mul_comm]
-      _ ≤ ((Finset.range (B + 1)).biUnion BitString.wordsOfLength).card := Finset.card_le_card hsub
-      _ < 2 ^ (B + 1) := card_words_length_le_lt B
+      _ ≤ (BitString.shortWords B).card := Finset.card_le_card hsub
+      _ < 2 ^ (B + 1) := BitString.card_shortWords_lt B
   exact Nat.le_of_lt_succ ((Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp hcard)
 
 /-- `indepROFunc id` cannot satisfy `IdealFunctionality.IsPPT`: because `stateCodec` and `growth`
@@ -634,141 +571,7 @@ theorem not_isPPT_indepROFunc_id :
     rw [mul_pow, Nat.add_mul, Nat.one_mul, ← mul_assoc]
     exact Nat.add_le_add_right (Nat.one_le_pow dG (t + 1) (Nat.succ_pos t)) _)) ht
 
-/-! ### Exact execution transfer, unconditional `ProtocolCap`, and `ExecCap` -/
-
-/-- Exact execution-distribution equality between `localROProto outLen` and
-`(indepROFunc outLen).toProtocol` for every adversary `A`, corruption set `C`, environment `Z`,
-security parameter `κ`, and auxiliary word `z` (for arbitrary `outLen : ℕ → ℕ`). -/
-theorem eval_exec_localROProto_eq_indepROFunc (outLen : ℕ → ℕ)
-    {AdvQ AdvR : Type} (A : ExecAdversary 1 (List Bool) (List Bool) Unit Unit AdvQ AdvR)
-    (C : Finset (Fin 1)) (Z : Environment 1 (List Bool) (List Bool) AdvQ AdvR)
-    (κ : ℕ) (z : List Bool) :
-    (exec (localROProto outLen) A C Z κ z).eval =
-      (exec (indepROFunc outLen).toProtocol A C Z κ z).eval := by
-  refine eval_exec_eq_of_protocol_represent (localROProto outLen)
-    (indepROFunc outLen).toProtocol A C Z κ z (fun p => (κ, p.2))
-    (by uc_norm [localROProto, HybridFunctionality.close, HybridFunctionality.toMachine,
-      Machine.comp, indepROFunc, IdealFunctionality.toProtocol]) fun q s => ?_
-  rcases q with ⟨i, x⟩ | _
-  · uc_norm [localROProto, HybridFunctionality.close, HybridFunctionality.toMachine,
-      Machine.comp, indepROFunc, IdealFunctionality.toProtocol, protocolSpec, gRO,
-      StateT.run, StateT.lift, Equiv.prodAssoc_apply]
-  · uc_norm [localROProto, HybridFunctionality.close, HybridFunctionality.toMachine,
-      Machine.comp, indepROFunc, IdealFunctionality.toProtocol, Equiv.prodAssoc_apply]
-    uc_norm [StateT.run]
-
-private theorem repliesFitOn_of_stateMap_inv {ιE α σ : Type} {E : ιE → Type}
-    (m₁ m₂ : Machine OracleSpec.empty E) (iE : WordInterface E) (b L : ℕ)
-    (inv : m₁.State → Prop) (f : m₁.State → m₂.State)
-    (hstep : ∀ q s, inv s → Machine.closeEval ((m₂.handle q).run (f s)) =
-      (Machine.closeEval ((m₁.handle q).run s)).map (Prod.map id f) ∧
-      ∀ x ∈ (Machine.closeEval ((m₁.handle q).run s)).support, inv x.2)
-    (o : WordInterface.empty.Channel × List Bool → StateT σ PMF (List Bool))
-    (prog : ProbOracleComp E α) (s : m₁.State) (hs : inv s) (t : σ)
-    (hfit : RepliesFitOn m₁ WordInterface.empty iE b L o prog s t) :
-    RepliesFitOn m₂ WordInterface.empty iE b L o prog (f s) t := by
-  induction hfit with
-  | pure a st u => exact .pure a (f st) u
-  | coin next ih => exact .coin fun u => ih u hs
-  | @query q cont st u fits next ih =>
-    obtain ⟨heq, hinv⟩ := hstep q st hs
-    have hmap : ProbOracleComp.runWith o (ProbOracleComp.lowerWith WordInterface.empty b
-        ((m₂.handle q).run (f st))) u =
-      (ProbOracleComp.runWith o (ProbOracleComp.lowerWith WordInterface.empty b
-        ((m₁.handle q).run st)) u).map (fun x => ((x.1.1, f x.1.2), x.2)) := by
-      rw [runWith_lowerWith_empty, runWith_lowerWith_empty, heq, PMF.map_comp, PMF.map_comp]
-      rfl
-    refine .query (fun x hx => ?_) (fun x hx => ?_)
-    · rw [hmap, PMF.mem_support_map_iff] at hx
-      obtain ⟨y, hy, rfl⟩ := hx
-      exact fits y hy
-    · rw [hmap, PMF.mem_support_map_iff] at hx
-      obtain ⟨y, hy, rfl⟩ := hx
-      have hcl : y.1 ∈ (Machine.closeEval ((m₁.handle q).run st)).support := by
-        rw [runWith_lowerWith_empty, PMF.mem_support_map_iff] at hy
-        obtain ⟨z, hz, hEq⟩ := hy
-        cases hEq
-        exact hz
-      exact ih y hy (hinv y.1 hcl)
-
-private theorem closeEval_corruptRouter_localRO_indepRO (outLen : ℕ → ℕ) (κ : ℕ)
-    (C : Finset (Fin 1))
-    (q : (Fin 1 × List Bool) ⊕ RoutedNetQ 1 (List Bool) Unit)
-    (s : Unit × List (List Bool × List Bool)) :
-    Machine.closeEval (((corruptRouter C ((indepROFunc outLen).toProtocol κ C)).handle q).run
-        (κ, s.2)) =
-      (Machine.closeEval (((corruptRouter C (localROProto outLen κ C)).handle q).run s)).map
-        (Prod.map id (fun p : Unit × List (List Bool × List Bool) => (κ, p.2))) := by
-  have hIn (i : Fin 1) (x : List Bool) :
-      Machine.closeEval ((((indepROFunc outLen).toProtocol κ C).handle (.inl (i, x))).run
-        (κ, s.2)) =
-      (Machine.closeEval (((localROProto outLen κ C).handle (.inl (i, x))).run s)).map
-        (Prod.map id (fun p : Unit × List (List Bool × List Bool) => (κ, p.2))) := by
-    have hL := localROProto_handle_inl outLen κ C i x s
-    dsimp only [localROProto, HybridFunctionality.close, HybridFunctionality.toMachine,
-      Machine.comp, gRO, indepROFunc, IdealFunctionality.toProtocol, StateT.run] at hL ⊢
-    rw [hL, Machine.closeEval_map, Machine.closeEval_sample, ProbComp.eval_bind]
-    simp only [PMF.map, ProbComp.eval_pure, PMF.bind_bind]
-    rw [← Machine.closeEval_sample]
-    congr 1
-    funext a
-    simp only [Function.comp_apply, PMF.pure_bind, Prod.map_apply, id_eq]
-  have hmap_eq : ∀ {α β : Type} (g : α → β)
-      (m₁ : StateT (ℕ × List (List Bool × List Bool)) (ProbOracleComp OracleSpec.empty) α)
-      (m₂ : StateT (Unit × List (List Bool × List Bool)) (ProbOracleComp OracleSpec.empty) α),
-      Machine.closeEval (m₁.run (κ, s.2)) =
-        (Machine.closeEval (m₂.run s)).map
-          (Prod.map id (fun p : Unit × List (List Bool × List Bool) => (κ, p.2))) →
-      Machine.closeEval ((g <$> m₁).run (κ, s.2)) =
-        (Machine.closeEval ((g <$> m₂).run s)).map
-          (Prod.map id (fun p : Unit × List (List Bool × List Bool) => (κ, p.2))) :=
-    fun g m₁ m₂ heq => by
-      rw [StateT.run_map, StateT.run_map, Machine.closeEval_map, Machine.closeEval_map, heq,
-        PMF.map_comp, PMF.map_comp]
-      rfl
-  rcases q with ⟨i, x⟩ | (⟨i, x⟩ | u)
-  · by_cases hi : i ∈ C
-    · uc_norm [corruptRouter_handle_inl_of_mem C _ hi]
-    · rw [corruptRouter_handle_inl_of_notMem C _ hi, corruptRouter_handle_inl_of_notMem C _ hi]
-      exact hIn i x
-  · by_cases hi : i ∈ C
-    · rw [corruptRouter_handle_inr_inl_of_mem C _ hi, corruptRouter_handle_inr_inl_of_mem C _ hi]
-      exact hmap_eq (Sum.inl (β := Unit)) _ _ (hIn i x)
-    · uc_norm [corruptRouter_handle_inr_inl_of_notMem C _ hi]
-  · rw [corruptRouter_handle_inr_inr, corruptRouter_handle_inr_inr]
-    refine hmap_eq (Sum.inr (α := Option (List Bool))) _ _ ?_
-    have hL := localROProto_handle_inr outLen κ C u s
-    dsimp only [localROProto, HybridFunctionality.close, HybridFunctionality.toMachine,
-      Machine.comp, gRO, indepROFunc, IdealFunctionality.toProtocol, StateT.run] at hL ⊢
-    rw [hL]
-    change PMF.pure ((), (κ, s.2)) = PMF.map (Prod.map id (fun p => (κ, p.2))) (PMF.pure ((), s))
-    simp only [PMF.pure_map, Prod.map_apply, id_eq]
-
-private theorem closeEval_corruptRouter_indepRO_localRO (outLen : ℕ → ℕ) (κ : ℕ)
-    (C : Finset (Fin 1))
-    (q : (Fin 1 × List Bool) ⊕ RoutedNetQ 1 (List Bool) Unit)
-    (s : ℕ × List (List Bool × List Bool)) (hs : s.1 = κ) :
-    Machine.closeEval (((corruptRouter C (localROProto outLen κ C)).handle q).run ((), s.2)) =
-      (Machine.closeEval (((corruptRouter C ((indepROFunc outLen).toProtocol κ C)).handle q).run
-        s)).map (Prod.map id (fun p : ℕ × List (List Bool × List Bool) => ((), p.2))) ∧
-    ∀ x ∈ (Machine.closeEval
-      (((corruptRouter C ((indepROFunc outLen).toProtocol κ C)).handle q).run s)).support,
-      x.2.1 = κ := by
-  rcases s with ⟨s1, cache⟩
-  dsimp only at hs
-  subst hs
-  have heq := closeEval_corruptRouter_localRO_indepRO outLen s1 C q ((), cache)
-  dsimp only [corruptRouter, localROProto, HybridFunctionality.close,
-    HybridFunctionality.toMachine, Machine.comp, gRO, indepROFunc,
-    IdealFunctionality.toProtocol] at heq ⊢
-  refine ⟨?_, fun x hx => ?_⟩
-  · rw [heq, PMF.map_comp]
-    exact (PMF.map_id _).symm
-  have hx' : x ∈ (PMF.map (Prod.map id (fun p : Unit × List (List Bool × List Bool) => (s1, p.2)))
-      (Machine.closeEval (((corruptRouter C (localROProto outLen s1 C)).handle q).run
-        ((), cache)))).support := heq ▸ hx
-  obtain ⟨y, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx'
-  rfl
+/-! ### Unconditional `ProtocolCap` and `ExecCap` transfer -/
 
 /-- `Computational.ProtocolCap` is equivalent for `localROProto outLen` and
 `(indepROFunc outLen).toProtocol` for every `outLen`, adversary `A`, corruption set `C`, and
@@ -778,41 +581,19 @@ theorem protocolCap_localROProto_iff_indepROFunc (outLen : ℕ → ℕ) {Q R : T
     (C : Finset (Fin 1)) (Z : Environment 1 (List Bool) (List Bool) Q R) :
     Computational.ProtocolCap localROPartyPort roUnitNetPort (localROProto outLen) A C Z ↔
       Computational.ProtocolCap localROPartyPort roUnitNetPort
-        (indepROFunc outLen).toProtocol A C Z :=
-  by
+        (indepROFunc outLen).toProtocol A C Z := by
   constructor <;> rintro ⟨cap, hcap, hreach⟩ <;> refine ⟨cap, hcap, fun e _ o sO s0 hs0 => ?_⟩
-  · have h0 : s0 = (e.secParam, []) := (PMF.mem_support_pure_iff _ _).mp
-      (by simpa [corruptRouter, indepROFunc, IdealFunctionality.toProtocol] using hs0)
-    subst h0
-    have hinit : (((), []) : (corruptRouter C (localROProto outLen e.secParam C)).State) ∈
-        (corruptRouter C (localROProto outLen e.secParam C)).init.eval.support := by
-      rw [show (corruptRouter C (localROProto outLen e.secParam C)).init.eval = PMF.pure ((), [])
-        by uc_norm [corruptRouter, localROProto, HybridFunctionality.close,
-          HybridFunctionality.toMachine, Machine.comp, gRO]]
-      exact (PMF.mem_support_pure_iff _ _).mpr rfl
-    exact repliesFitOn_of_stateMap_inv
-      (corruptRouter C (localROProto outLen e.secParam C))
-      (corruptRouter C ((indepROFunc outLen).toProtocol e.secParam C)) _ _ _
-      (fun _ => True) (fun p : Unit × List (List Bool × List Bool) => (e.secParam, p.2))
-      (fun q s _ => ⟨closeEval_corruptRouter_localRO_indepRO outLen e.secParam C q s,
-        fun _ _ => trivial⟩) o _ ((), []) trivial sO (hreach e _ o sO ((), []) hinit)
-  · have h0 : s0 = ((), []) := (PMF.mem_support_pure_iff _ _).mp
-      (by simpa [corruptRouter, localROProto, HybridFunctionality.close,
-        HybridFunctionality.toMachine, Machine.comp, gRO] using hs0)
-    subst h0
-    have hinit : ((e.secParam, []) :
-        (corruptRouter C ((indepROFunc outLen).toProtocol e.secParam C)).State) ∈
-        (corruptRouter C ((indepROFunc outLen).toProtocol e.secParam C)).init.eval.support := by
-      simp only [corruptRouter, indepROFunc, IdealFunctionality.toProtocol,
-        ProbComp.eval_pure, PMF.support_pure]
-      exact Set.mem_singleton _
-    exact repliesFitOn_of_stateMap_inv
-      (corruptRouter C ((indepROFunc outLen).toProtocol e.secParam C))
-      (corruptRouter C (localROProto outLen e.secParam C)) _ _ _
-      (fun s : ℕ × List (List Bool × List Bool) => s.1 = e.secParam)
-      (fun p : ℕ × List (List Bool × List Bool) => ((), p.2))
-      (closeEval_corruptRouter_indepRO_localRO outLen e.secParam C) o _ (e.secParam, []) rfl sO
-      (hreach e _ o sO (e.secParam, []) hinit)
+  · exact RepliesFitOn.of_eval_run_eq
+      (fun p => by
+        simpa only [exec_dummyAdversary] using
+          (eval_exec_localROProto outLen (dummyAdversary 1 _ _) C (fun _ _ => p)
+            e.secParam []).symm)
+      hs0 fun s₂ hs₂ => hreach e _ o sO s₂ hs₂
+  · exact RepliesFitOn.of_eval_run_eq
+      (fun p => by
+        simpa only [exec_dummyAdversary] using
+          eval_exec_localROProto outLen (dummyAdversary 1 _ _) C (fun _ _ => p) e.secParam [])
+      hs0 fun s₂ hs₂ => hreach e _ o sO s₂ hs₂
 
 /-- `Computational.ExecCap` is equivalent for `localROProto outLen` and
 `(indepROFunc outLen).toProtocol` for every `outLen`, control port, adversary, `C`, and `Z`. -/
@@ -828,22 +609,6 @@ theorem execCap_localROProto_iff_indepROFunc (outLen : ℕ → ℕ) {Q R : Type}
 private theorem length_roPartyReply_le {v : List Bool} {L : ℕ} (hv : v.length ≤ L) :
     (localROPartyPort.reply (some v)).length ≤ L + 1 := by
   enc_len [localROPartyPort, roBitsPort, WordPort.party, WordPort.ofDecoder]
-
-private theorem roMemo_step_length_le (outLen : ℕ → ℕ) (κ : ℕ) (x : List Bool)
-    (cache : List (List Bool × List Bool)) (hs : ∀ entry ∈ cache, entry.2.length ≤ outLen κ)
-    {p : List Bool × List (List Bool × List Bool)}
-    (hp : p ∈ (memoize (fun _ => BitString.uniformList (outLen κ)) x cache).support) :
-    p.1.length ≤ outLen κ ∧ ∀ entry ∈ p.2, entry.2.length ≤ outLen κ := by
-  rcases (RandomOracle.mem_support_memoize_iff _ _ _ _).mp hp with ⟨hl, he⟩ | ⟨_, hv, he⟩
-  · have hmem : (x, p.1) ∈ cache := by
-      obtain ⟨l₁, l₂, hEq, _⟩ := List.lookup_eq_some_iff.mp hl
-      simp [hEq]
-    exact ⟨hs (x, p.1) hmem, he ▸ hs⟩
-  · have hvl := (BitString.length_of_mem_support_uniformList hv).le
-    refine ⟨hvl, fun entry he' => ?_⟩
-    rcases List.mem_cons.mp (he ▸ he') with rfl | he''
-    · exact hvl
-    · exact hs entry he''
 
 private theorem protocol_step_reply_le_aux (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 1))
     (M : Machine OracleSpec.empty (protocolSpec 1 (List Bool) (List Bool) Unit Unit))
@@ -900,7 +665,7 @@ private theorem protocol_step_reply_le_aux (outLen : ℕ → ℕ) (κ : ℕ) (C 
       cases r0
       rfl
     exact ⟨by enc_len [WordInterface.protocol, WordInterface.sum, WordInterface.net,
-      WordPort.sum, roUnitNetPort, Computational.UCSharpnessInternal.unitPort, encUnit, hr0len],
+      WordPort.sum, roUnitNetPort, WordPort.ofDecoder, encUnit, hr0len],
       hOut u s hs r0 s0 hr0⟩
 
 /-- Unconditional `Computational.ProtocolCap` for `localROProto outLen` whenever
@@ -925,7 +690,6 @@ theorem protocolCap_localROProto_of_length {outLen : ℕ → ℕ}
     (fun s : Unit × List (List Bool × List Bool) =>
       ∀ entry ∈ s.2, entry.2.length ≤ outLen e.secParam)
     (fun q s x hs hx => ?_) o _ ((), []) (fun _ h => by cases h) sO
-  rw [ProbOracleComp.lowerWith_empty_eq_zero] at hx
   rcases x with ⟨r, s'⟩
   have hstep := protocol_step_reply_le_aux outLen e.secParam C (localROProto outLen e.secParam C)
     (fun t : Unit × List (List Bool × List Bool) =>
@@ -942,8 +706,15 @@ theorem protocolCap_localROProto_of_length {outLen : ℕ → ℕ}
       obtain ⟨p, hp, hEq⟩ := hr0'
       obtain ⟨rfl, hp2⟩ := Prod.mk.inj hEq
       obtain ⟨_, rfl⟩ := Prod.mk.inj hp2
-      have hp' := roMemo_step_length_le outLen e.secParam x cache ht
-        ((eval_memoize_uniformBits (outLen e.secParam) x cache) ▸ hp)
+      let cache' : List (List Bool × List Bool) := cache
+      have hp0 : p ∈ (memoize (fun _ => BitString.uniformBits (outLen e.secParam)) x
+          cache').eval.support := hp
+      rw [ProbComp.eval_memoize] at hp0
+      have hp' := RandomOracle.memoize_invariant
+        (fun _ : List Bool => BitString.uniformList (outLen e.secParam))
+        (fun _ v => v.length ≤ outLen e.secParam) x cache' ht
+        (fun _ hv => (BitString.length_of_mem_support_uniformList hv).le) p
+        (by simpa only [BitString.eval_uniformBits] using hp0)
       exact ⟨length_roPartyReply_le hp'.1, hp'.2⟩)
     (fun u t ht r0 t0 hr0 => by
       rcases t with ⟨⟨⟩, cache⟩
@@ -954,7 +725,7 @@ theorem protocolCap_localROProto_of_length {outLen : ℕ → ℕ}
         simpa only [Machine.closeEval_pure] using (this ▸ hr0)
       obtain ⟨_, hEq⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hr0')
       exact hEq ▸ ht)
-    q s hs (mem_closeEval_of_mem_support_lowerWith_empty _ hx)
+    q s hs (mem_closeEval_of_mem_lowerWith_empty hx)
   exact ⟨hstep.1.trans (Nat.add_le_add_right (hcd e.secParam) 3), hstep.2⟩
 
 /-- Unconditional `Computational.ProtocolCap` for `(indepROFunc outLen).toProtocol` whenever
@@ -984,7 +755,6 @@ theorem protocolCap_localUncachedROProto_of_length {outLen : ℕ → ℕ}
     (WordInterface.protocol localROPartyPort (WordPort.sum localROPartyPort roUnitNetPort))
     e.replyBound (c * (e.secParam + 1) ^ d + 3) (fun _ : Unit × Unit => True)
     (fun q s x _ hx => ?_) o _ s0 trivial sO
-  rw [ProbOracleComp.lowerWith_empty_eq_zero] at hx
   rcases x with ⟨r, s'⟩
   have hstep := protocol_step_reply_le_aux outLen e.secParam C
     (localUncachedROProto outLen e.secParam C) (fun _ : Unit × Unit => True)
@@ -1001,7 +771,7 @@ theorem protocolCap_localUncachedROProto_of_length {outLen : ℕ → ℕ}
       have hvl := (BitString.length_of_mem_support_uniformList
         (by simpa [BitString.eval_uniformBits] using hv)).le
       exact ⟨length_roPartyReply_le hvl, trivial⟩)
-    (fun _ _ _ _ _ _ => trivial) q s trivial (mem_closeEval_of_mem_support_lowerWith_empty _ hx)
+    (fun _ _ _ _ _ _ => trivial) q s trivial (mem_closeEval_of_mem_lowerWith_empty hx)
   exact ⟨hstep.1.trans (Nat.add_le_add_right (hcd e.secParam) 3), trivial⟩
 
 /-- `Computational.ExecCap` for `localROProto outLen` requiring only `PolynomiallyBounded outLen`,
@@ -1060,7 +830,7 @@ theorem localROProto_execCut_pptBudget_witness (outLen : ℕ → ℕ) {Q R : Typ
   Computational.ConcreteWitness.of_eval_eq hA
     (fun _ _ C Z _ h =>
       ⟨(execCap_localROProto_iff_indepROFunc outLen control A C Z).mp h.1, h.2.1, h.2.2⟩)
-    (eval_exec_localROProto_eq_indepROFunc outLen A)
+    (eval_exec_localROProto outLen A)
 
 /-- Zero-error `PPTEnvBudget`-indexed `Computational.ConcreteEmulates` from
 `localROExecCutPPTBudgetSource` into `indepROExecCutPPTBudgetTarget` for arbitrary `outLen`. -/
@@ -1085,7 +855,7 @@ theorem localROProto_execCut_runtime_witness (outLen : ℕ → ℕ) {Q R : Type}
   Computational.ConcreteWitness.of_eval_eq hA
     (fun _ _ C Z _ h =>
       ⟨(execCap_localROProto_iff_indepROFunc outLen control A C Z).mp h.1, h.2.1, h.2.2⟩)
-    (eval_exec_localROProto_eq_indepROFunc outLen A)
+    (eval_exec_localROProto outLen A)
 
 /-- Zero-error `RuntimeBudget`-indexed `Computational.ConcreteEmulates` from
 `localROExecCutRuntimeSource` into `indepROExecCutRuntimeTarget` for arbitrary `outLen`. -/
@@ -1108,7 +878,7 @@ theorem localROProto_execCut_witness_indepROFunc (outLen : ℕ → ℕ) {Q R : T
       (localROProto outLen) (indepROFunc outLen).toProtocol A A where
   eligible := hA
   carry C Z hZ := ⟨hZ.1, (execCap_localROProto_iff_indepROFunc outLen control A C Z).mp hZ.2⟩
-  close C Z _ := Computational.Close.of_eval_eq (eval_exec_localROProto_eq_indepROFunc outLen A C Z)
+  close C Z _ := Computational.Close.of_eval_eq (eval_exec_localROProto outLen A C Z)
 
 /-- Asymptotic `Profile.execCut`-hardened `Computational.EmulatesOn` of
 `(indepROFunc outLen).toProtocol` by `localROProto outLen` for arbitrary `outLen` and control port
@@ -1157,7 +927,7 @@ theorem isPPT_ideal_exec_indepROFunc_execCut {outLen : ℕ → ℕ}
     IsPPT encBool fun κ z => exec (indepROFunc outLen).toProtocol S C Z κ z :=
   (isPPT_real_exec_localROProto_execCut hout control hS C
     ⟨hZ.1, (execCap_localROProto_iff_indepROFunc outLen control S C Z).mpr hZ.2⟩).congr
-    fun κ z => eval_exec_localROProto_eq_indepROFunc outLen S C Z κ z
+    fun κ z => eval_exec_localROProto outLen S C Z κ z
 
 /-- Closed untruncated ideal-execution strict-PPT output law for `(indepROFunc outLen).toProtocol`
 requiring only `ComputableInPolyTime outLen encUnary encUnary`, `S.IsPPT`, `Z.IsPPT`, and
@@ -1171,7 +941,7 @@ theorem isPPT_ideal_exec_indepROFunc_of_cost {outLen : ℕ → ℕ}
     (hZCost : HasPolyRequestCost localROPartyPort control Z) :
     IsPPT encBool fun κ z => exec (indepROFunc outLen).toProtocol S C Z κ z :=
   (isPPT_real_exec_localROProto_of_cost hout control hS C hZ hZCost).congr
-    fun κ z => eval_exec_localROProto_eq_indepROFunc outLen S C Z κ z
+    fun κ z => eval_exec_localROProto outLen S C Z κ z
 
 /-! ### Non-vacuity separation: `localROProto` vs. `localUncachedROProto` under `execCut` -/
 
@@ -1312,12 +1082,12 @@ theorem advantage_localRO_uncachedRO_roSameKeyEnv_eq (outLen : ℕ → ℕ)
     gRO_advantage_uncached_twoQueries_eq]
 
 /-- Non-vacuity separation under `Profile.execCut`: whenever `PolynomiallyBounded outLen` and
-`∀ᶠ κ in Filter.atTop, 1 ≤ outLen κ`, memoized `localROProto outLen` does not emulate stateless
+`∃ᶠ κ in Filter.atTop, 1 ≤ outLen κ`, memoized `localROProto outLen` does not emulate stateless
 `localUncachedROProto outLen` between their matched `Profile.execCut` profiles (the `2`-query
 strict-PPT `HasPolyRequestCost` environment `roSameKeyEnv` achieves advantage
 `1 - (2⁻¹) ^ outLen κ ≥ 1 / 2` against every simulator `S`). -/
 theorem not_emulatesOn_execCut_localRO_uncachedRO {outLen : ℕ → ℕ}
-    (hout : PolynomiallyBounded outLen) (hpos : ∀ᶠ κ in Filter.atTop, 1 ≤ outLen κ) :
+    (hout : PolynomiallyBounded outLen) (hpos : ∃ᶠ κ in Filter.atTop, 1 ≤ outLen κ) :
     let ctl := WordPort.sum localROPartyPort roUnitNetPort
     ¬ Computational.EmulatesOn localROPartyPort ctl
       (localROExecCutSource outLen ctl)
@@ -1331,13 +1101,12 @@ theorem not_emulatesOn_execCut_localRO_uncachedRO {outLen : ℕ → ℕ}
       roSameKeyEnv_isPPT roSameKeyEnv_hasPolyRequestCost)
     (fun _ => pure []) (ComputableInPolyTime.const []).isPPTOn
   obtain ⟨κ₀, hκ₀⟩ := (negligible_iff _).mp hneg 0 (1 / 2 : ℝ≥0) (by norm_num)
-  obtain ⟨κ₁, hκ₁⟩ := Filter.eventually_atTop.mp hpos
-  let κ := max κ₀ κ₁
-  have hlt := hκ₀ κ (le_max_left _ _)
+  obtain ⟨κ, hκge, hκpos⟩ := Filter.frequently_atTop.mp hpos κ₀
+  have hlt := hκ₀ κ hκge
   rw [pow_zero, one_mul] at hlt
   have hpow : (2⁻¹ : ℝ≥0) ^ outLen κ ≤ 1 / 2 := by
     simpa only [pow_one, one_div] using
-      pow_le_pow_of_le_one (by norm_num : (0 : ℝ≥0) ≤ 2⁻¹) (by norm_num) (hκ₁ κ (le_max_right _ _))
+      pow_le_pow_of_le_one (by norm_num : (0 : ℝ≥0) ≤ 2⁻¹) (by norm_num) hκpos
   have hge : (1 / 2 : ℝ≥0) ≤ 1 - (2⁻¹ : ℝ≥0) ^ outLen κ :=
     (eq_tsub_of_add_eq (by norm_num) : (1 / 2 : ℝ≥0) = 1 - 1 / 2).trans_le
       (tsub_le_tsub_left hpow 1)
