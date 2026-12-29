@@ -16,7 +16,7 @@ import CslibFrontier.Foundations.Data.BitString.Balanced
 import CslibFrontier.Foundations.Data.Fin.CardFilter
 
 /-!
-# Correlation immunity, Siegenthaler's theorem, and Bierbrauer–Friedman
+# Correlation immunity, Siegenthaler's theorem, and the Fon-Der-Flaass bound
 
 A Boolean function `f` is *`k`th-order correlation immune* if, read as signs, its Fourier
 coefficients vanish on every nonempty set of at most `k` coordinates
@@ -36,10 +36,11 @@ total degree over every commutative ring of characteristic two, of which `ZMod 2
 in the source.
 
 For biased (`𝔼 x, signVal (f x) ≠ 0`), nonconstant `k`th-order correlation immune Boolean
-functions on `n` coordinates, the **Bierbrauer–Friedman bound** gives `3 * (k + 1) ≤ 2 * n`,
-i.e., `k + 1 ≤ (2 / 3) * n` (`Cslib.BitString.IsCorrelationImmune.three_mul_succ_le_two_mul_card`)
-[O'Donnell, Theorem 6.25 and Exercise 6.14(b)][ODonnell2014]. Its proof uses the multilinear
-squaring lemma (`Cslib.BitString.fourierCoeff_sq_of_forall_card_gt_two_thirds`)
+functions on `n` coordinates, the **correlation-immunity bound** (Fon-Der-Flaass, 2007;
+[O'Donnell, Theorem 6.25 and Exercise 6.14(b)][ODonnell2014]) gives `3 * (k + 1) ≤ 2 * n`,
+i.e., `k + 1 ≤ (2 / 3) * n` (`Cslib.BitString.IsCorrelationImmune.three_mul_succ_le_two_mul_card`).
+Its proof uses the multilinear squaring lemma
+(`Cslib.BitString.fourierCoeff_sq_of_forall_card_gt_two_thirds`)
 [O'Donnell, Exercise 6.14(a)][ODonnell2014]: if every nonzero Fourier coefficient of `p` on a
 nonempty set has size strictly above `(2 / 3) * n`, then `(p ^ 2)^ (S) = 2 * p^(∅) * p^(S)` for
 every `S` with `|S| > (2 / 3) * n`, because `#S + #T + #(T ∆ S) = 2 * #(S ∪ T) ≤ 2 * n` forbids
@@ -56,9 +57,9 @@ Theorem 6.25 [O'Donnell, Exercise 6.15][ODonnell2014]:
   correlation immune function on `Fin n`
   (`Cslib.BitString.exists_isCorrelationImmune_biased_two_thirds`).
 
-The definitions, statements and proofs here are O'Donnell's, checked against the arXiv edition of
-the book. The book names the theorem after Siegenthaler [Siegenthaler1984]; that 1984 paper was
-not read, so nothing here is checked against it.
+The textbook definitions, statements, and exercises here are checked against the arXiv edition of
+O'Donnell's book [ODonnell2014]. The book names the degree theorem after Siegenthaler
+[Siegenthaler1984]; that 1984 paper was not read, so nothing here is checked against it.
 
 ## Main definitions
 
@@ -241,12 +242,12 @@ theorem fourierCoeff_sq_of_forall_card_gt_two_thirds {p : (ι → Bool) → ℝ}
     sum_pair hS.ne_empty.symm, bot_eq_empty.symm, bot_symmDiff, symmDiff_self, bot_eq_empty]
   ring
 
-/-- **Bierbrauer–Friedman bound for biased correlation-immune functions**
-[O'Donnell, Theorem 6.25 and Exercise 6.14(b)][ODonnell2014]: if `f` is a nonconstant, biased
+/-- **Correlation-immunity bound for biased functions** (Fon-Der-Flaass, 2007;
+[O'Donnell, Theorem 6.25 and Exercise 6.14(b)][ODonnell2014]): if `f` is a nonconstant, biased
 (`𝔼 x, signVal (f x) ≠ 0`), `k`th-order correlation immune Boolean function on `n` coordinates,
-then `3 * (k + 1) ≤ 2 * n` (i.e., `k + 1 ≤ (2 / 3) * n`). The printed statement of Theorem 6.25
-omits the nonconstancy hypothesis, which is needed because constant functions are `k`th-order
-correlation immune and biased for every `k`. -/
+then `3 * (k + 1) ≤ 2 * n` (i.e., `k + 1 ≤ (2 / 3) * n`). The printed statements of Theorem 6.25
+and Exercise 6.14(b) omit the nonconstancy hypothesis, which is needed because constant functions
+are `k`th-order correlation immune and biased for every `k`. -/
 theorem IsCorrelationImmune.three_mul_succ_le_two_mul_card {k : ℕ} {f : (ι → Bool) → Bool}
     (hf : IsCorrelationImmune k f) (hbias : 𝔼 x, signVal (f x) ≠ 0)
     (hnc : ∃ x y, f x ≠ f y) :

@@ -10,11 +10,11 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Foundations.BooleanAnalysis.CorrelationImmunity
 
 /-!
-# Collected results: Bierbrauer–Friedman bound and Siegenthaler sharpness
+# Collected results: correlation-immunity bound and Siegenthaler sharpness
 -/
 
-register_result "odonnell-bierbrauer-friedman" where
-  title := "Bierbrauer–Friedman bound for biased correlation-immune functions"
+register_result "odonnell-correlation-immunity-bound" where
+  title := "Correlation-immunity bound (Fon-Der-Flaass) for biased Boolean functions"
   topic := "analysis of Boolean functions"
   sources := [
     { paper := ODonnell2014, theorem := "Theorem 6.25, Exercise 6.14(a–b)",
@@ -27,11 +27,12 @@ register_result "odonnell-bierbrauer-friedman" where
   scope := "Multilinear squaring lemma (Exercise 6.14(a)): if every nonzero Fourier coefficient of \
     a real function p on (ι → Bool) on a nonempty set has cardinality strictly above (2/3) n, then \
     for any nonempty S with #S > (2/3) n the Fourier coefficient of p^2 at S equals \
-    2 p̂(∅) p̂(S). Bierbrauer–Friedman bound (Theorem 6.25, Exercise 6.14(b)): any nonconstant, \
-    biased (𝔼 x, signVal (f x) ≠ 0), kth-order correlation immune Boolean function f on n \
-    coordinates satisfies 3 (k + 1) ≤ 2 n (equivalently k + 1 ≤ (2/3) n). Source correction: the \
-    printed statement of Theorem 6.25 omits nonconstancy, which is required since constant \
-    functions are biased and k-correlation immune for every k."
+    2 p̂(∅) p̂(S). Correlation-immunity bound (Fon-Der-Flaass bound; O'Donnell Theorem 6.25 and \
+    Exercise 6.14(b)): any nonconstant, biased (𝔼 x, signVal (f x) ≠ 0), kth-order correlation \
+    immune Boolean function f on n coordinates satisfies 3 (k + 1) ≤ 2 n (equivalently \
+    k + 1 ≤ (2/3) n). Source correction: the printed statements of Theorem 6.25 and Exercise \
+    6.14(b) omit nonconstancy, which is required since constant functions are biased and \
+    k-correlation immune for every k."
 
 register_result "odonnell-siegenthaler-sharpness" where
   title := "Sharpness constructions for Siegenthaler's Theorem and Theorem 6.25"
