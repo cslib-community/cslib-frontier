@@ -31,7 +31,8 @@ By `NativeLocalJob.length_eLocalJob_orbitLocalJob_le`, an issued job encodes in 
 `NativeLocalJob.orbitJobLength` of its encoded base, its input lanes, the length of its window
 records, its claim and its received bits. With at most `wc + 1` input lanes, window records with
 the room `NativeLocalJob.DiagonalWindowRoom rV wc low`, which encode in at most
-`NativeLocalJob.diagonalWindowLength rV wc low` bits, and `2 * 2 ^ T.degrees.headD T.port`
+`24 * wc + 37 + (4 * wc + 6) * (rV + 5 * 2 ^ low + 26) + (2 * wc + 3) * 2 ^ low` bits, and
+`2 * 2 ^ T.degrees.headD T.port`
 received directory words of `qDir` bits with payloads of fewer than `2 ^ qDir` bits, a bound
 `baseMax` on the encoded base gives the job length `NativeLocalJob.diagonalJobLength`
 (`NativeLocalJob.length_eLocalJob_le_diagonalJobLength`).
@@ -46,8 +47,6 @@ the base, the halo and the payloads are bounded by premises.
 
 ## Main definitions
 
-* `Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob.diagonalWindowLength`: the bound on an
-  encoded window record with room.
 * `Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob.diagonalJobLength`: the bound on an encoded
   job of the diagonal verifier.
 
@@ -71,10 +70,10 @@ open Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.BlockTables
 open Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock
 open CompressorClaims
 
-/-- **The bound on an encoded window record with room** `DiagonalWindowRoom rV wc low`: the bound
-of `length_eFreeWindowParamsBin_le_of_room`, with `5 * 2 ^ low` in place of
+/-- The bound on an encoded window record with room `DiagonalWindowRoom rV wc low`: the bound of
+`length_eFreeWindowParamsBin_le_of_room`, with `5 * 2 ^ low` in place of
 `2 * (2 ^ low / 4) + 4 * 2 ^ low`, so that it has no division. -/
-def diagonalWindowLength (rV wc low : ℕ) : ℕ :=
+private def diagonalWindowLength (rV wc low : ℕ) : ℕ :=
   24 * wc + 37 + (4 * wc + 6) * (rV + 5 * 2 ^ low + 26) + (2 * wc + 3) * 2 ^ low
 
 private theorem length_le_diagonalWindowLength {rV wc low : ℕ} {x : FreeWindowParams}
@@ -89,9 +88,10 @@ private theorem length_le_diagonalWindowLength {rV wc low : ℕ} {x : FreeWindow
 
 /-- **The bound on an encoded job of the diagonal verifier**: `orbitJobLength` at depth `depth`
 and public widths from `Wd`, for an encoded base of at most `baseMax` bits, `wc + 1` input lanes,
-window records of at most `diagonalWindowLength rV wc low` bits, a claim of `card` words of
-`digits` bits and `(d + d) * (qDir + 2 ^ qDir)` received bits, for `d = 2 ^ T.degrees.headD T.port`.
--/
+window records with the room `DiagonalWindowRoom rV wc low`, each of at most
+`24 * wc + 37 + (4 * wc + 6) * (rV + 5 * 2 ^ low + 26) + (2 * wc + 3) * 2 ^ low` bits, a claim of
+`card` words of `digits` bits and `(d + d) * (qDir + 2 ^ qDir)` received bits, for
+`d = 2 ^ T.degrees.headD T.port`. -/
 def diagonalJobLength {K D : Type} [Fintype D] (T : BlockTables K D)
     (depth Wd baseMax rV wc low card digits qDir : ℕ) : ℕ :=
   orbitJobLength T depth Wd baseMax (wc + 1) (diagonalWindowLength rV wc low) card digits
